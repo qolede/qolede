@@ -225,6 +225,9 @@ export interface KernelsExports {
   // 【追加 0.10611】一太郎の本文の段落・表 (jtd_blocks.rs。jtd_paragraphs は jtd_parse の結果と同じ形の字句、jtd_layout_boxes は LayoutBoxText)
   jtd_paragraphs(data: number, len: number): number;
   jtd_layout_boxes(data: number, len: number, scan: number, limit: number): number;
+  // 【追加 0.10651】一太郎の図形 (jtd_fig.rs。lim は u32 × 6 の上限、nums は f64 の並び)
+  jtd_figures(data: number, len: number, bm: number, bl: number, lim: number): number;
+  jtd_frame_figures(nums: number, nl: number, data: number, dl: number, lim: number): number;
   // 【追加 0.9381】MPEG のプログラムストリーム・MPEG-TS の分け方、AC-3・ADTS の区切り、DVD の LPCM (demux.rs)
   ps_parse(data: number, len: number, ts: number, last: number, state: number): number;
   audio_frames(data: number, len: number, kind: number): number;

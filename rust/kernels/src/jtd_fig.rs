@@ -1,0 +1,434 @@
+// 【追加 0.10651】一太郎の図形 (/Frame の種類 4 の枠) を SVG にする所と、枠に図形を結ぶ所
+// (作者の方針 2026-12-18「WebAssembly で処理できない処理を除き、なるべく Rust/WebAssembly で。直すときに両方を触らずに済むように」)。
+// 0.10650 までの src/office-core/jtd-figure.ts (0.1023。ezpzfile-jtd 0.5.14 (MIT) の figure.rs の figures_with・figure_rec・outline・
+// figure_box・texture_png と、frames.rs の read_pictures_with・match_figures を移したもの) をそのまま写した。
+// 前の TypeScript は tests/unit/ref/jtd-figure-ts.ts に凍結し、tests/unit/wasm-kernels-10651.test.ts が同じ結果かを比べる。
+//   図形は /FigureData/main_data/FDMVector と /FigureData/layout_data n/FDMVector に入る。一番外側のレコード 1 つが図形 1 つ。
+//   レコードは u8 印、u8、u16 種類 (LE)、u16 長さ (BE、レコードの頭から)、u16 数 (BE、最上位ビットは「線なし」):
+//   - 600b 組: 12 バイト、外形 (i32 × 4 BE: x1 y1 x2 y2)、16 バイト、子の位置 (組の頭から) u16 × 数
+//   - 600a 形: u32、u32 塗りの模様 (0 = 単色、5 = 斜めの縞、256 = 上から下へのグラデーション、ほかは点)、u16 線の太さ、2 バイト、
+//     外形、塗りの色、線の色 (00 BB GG RR)、輪郭の位置 (形の頭から) u16。輪郭は印 2 バイトの後に u16 種類 (LE)、u16 長さ (BE)
+//   - 輪郭: 6004 楕円 (中心 i32 × 2 は +14、半径 u16 × 2 は +22)、6006 多角形・6009 曲線 (点の数 u32 は +12、点は +16 から。
+//     曲線は続けて区間ごとに両端からの制御の向き 2 つと、区間ごとの印 1 バイト: 0x30 曲線、0x02 塗るが線を引かない辺)
+//   - 6001・6005 線 (6001 は 2 点、6005 は点の数 u32 が +14)、600f テクスチャ (/FDMBitmap の絵を敷き詰める)
+//   - 63xx は 60xx と同じ形
+//   単位は 1/40 mm。図形の外形 × 2.5 が枠の大きさ (1/100 mm) になるので、それで枠と図形を結ぶ
+//
+//   jtd_figures: FDMVector (と FDMBitmap) → [{ w, h, svg, alt }] の JSON
+//   jtd_frame_figures: 枠・FDMVector の並び・文字枠の目印 → [[枠の番号 (渡した並びの何番目), svg, layout]] の JSON
+
+use crate::jsutil::{js_num_push, js_to_fixed};
+use crate::{bytes, set_result};
+use std::fmt::Write;
+
+const HAIR: i64 = 6;   // 一番細い線 (1/40 mm)
+
+/// 上限 (src/common/limits.ts の JTD_FIGURES・JTD_FIGURE_CMDS・JTD_FIGURE_DEPTH・JTD_FIGURE_SIDE・JTD_FIGURE_SVG_CHARS・JTD_TEXTURE_PIXELS)
+#[derive(Clone, Copy)]
+struct Lim { figures: usize, cmds: i64, depth: i64, side: i64, chars: usize, pixels: i64 }
+
+struct B<'a>(&'a [u8]);
+impl B<'_> {
+    fn ok(&self, o: i64, n: i64) -> bool { o >= 0 && o + n <= self.0.len() as i64 }
+    fn be16(&self, o: i64) -> Option<i64> { if self.ok(o, 2) { let p = o as usize; Some(((self.0[p] as i64) << 8) | self.0[p + 1] as i64) } else { None } }
+    fn le16(&self, o: i64) -> Option<i64> { if self.ok(o, 2) { let p = o as usize; Some(self.0[p] as i64 | ((self.0[p + 1] as i64) << 8)) } else { None } }
+    fn bei(&self, o: i64) -> Option<i64> { if self.ok(o, 4) { let p = o as usize; Some(i32::from_be_bytes([self.0[p], self.0[p + 1], self.0[p + 2], self.0[p + 3]]) as i64) } else { None } }
+    fn lei(&self, o: i64) -> Option<i64> { if self.ok(o, 4) { let p = o as usize; Some(i32::from_le_bytes([self.0[p], self.0[p + 1], self.0[p + 2], self.0[p + 3]]) as i64) } else { None } }
+    fn at(&self, o: i64) -> i64 { if o >= 0 && (o as usize) < self.0.len() { self.0[o as usize] as i64 } else { 0 } }
+    /// 00 BB GG RR の色。読めなければ黒
+    fn bgr(&self, o: i64) -> String {
+        if o + 4 <= self.0.len() as i64 { let p = o as usize; format!("#{:02x}{:02x}{:02x}", self.0[p + 3], self.0[p + 2], self.0[p + 1]) } else { "#000000".to_string() }
+    }
+    fn len(&self) -> i64 { self.0.len() as i64 }
+}
+fn clamp(v: i64, lo: i64, hi: i64) -> i64 { hi.min(lo.max(v)) }
+
+struct Out<'a> { s: String, cmds: i64, ids: i64, bm: &'a [u8], lim: Lim }
+impl Out<'_> { fn full(&self) -> bool { self.cmds > self.lim.cmds || self.s.len() > self.lim.chars } }
+
+/// テクスチャの絵 (24 ビット、RGB の順) を BMP にする。figure.rs は PNG にするが、Qolédé には PNG を書く部品が無いので BMP で埋め込む
+fn texture_bmp(p: &[u8], pixels: i64) -> Option<(i64, i64, Vec<u8>)> {
+    let b = B(p);
+    let (w, h, st, bpp, at) = (b.be16(16), b.be16(18), b.be16(20), b.be16(22), b.bei(28));
+    let (w, h) = (w.unwrap_or(0), h.unwrap_or(0));
+    if w == 0 || h == 0 { return None; }
+    let (st, at) = (st?, at?);
+    if at < 0 || w > 4096 || h > 4096 || w * h > pixels || bpp != Some(24) || st < w * 3 { return None; }
+    if at + st * h > p.len() as i64 { return None; }
+    let row = (w * 3 + 3) & !3;
+    let size = 54 + row * h;
+    let mut out = vec![0u8; size as usize];
+    out[0] = 0x42; out[1] = 0x4d;
+    out[2..6].copy_from_slice(&(size as u32).to_le_bytes());
+    out[10..14].copy_from_slice(&54u32.to_le_bytes());
+    out[14..18].copy_from_slice(&40u32.to_le_bytes());
+    out[18..22].copy_from_slice(&(w as i32).to_le_bytes());
+    out[22..26].copy_from_slice(&(h as i32).to_le_bytes());
+    out[26..28].copy_from_slice(&1u16.to_le_bytes());
+    out[28..30].copy_from_slice(&24u16.to_le_bytes());
+    out[34..38].copy_from_slice(&((row * h) as u32).to_le_bytes());
+    for r in 0..h {
+        let d = (54 + (h - 1 - r) * row) as usize;
+        for x in 0..w {
+            let q = (at + r * st + x * 3) as usize;
+            let o = d + x as usize * 3;
+            out[o] = p[q + 2]; out[o + 1] = p[q + 1]; out[o + 2] = p[q];
+        }
+    }
+    Some((w, h, out))
+}
+
+/// q (輪郭の種類の語) からの輪郭を SVG の path にする。[塗る形, 線を引く形 (引かない辺があるとき)]
+fn outline(b: &B, q: i64, end: i64, out: &mut Out) -> Option<(String, Option<String>)> {
+    let (t0, l) = (b.le16(q)?, b.be16(q + 2)?);
+    let t = t0 & 0xfcff;
+    let lim = (q + l).min(end).min(b.len());
+    if t == 0x6004 {
+        let (cx, cy, rx, ry) = (b.bei(q + 14)?, b.bei(q + 18)?, b.be16(q + 22)?, b.be16(q + 24)?);
+        out.cmds += 4;
+        return Some((format!("M{} {}a{} {} 0 1 0 {} 0a{} {} 0 1 0 {} 0Z", cx - rx, cy, rx, ry, 2 * rx, rx, ry, -2 * rx), None));
+    }
+    if t != 0x6006 && t != 0x6009 { return None; }
+    let n = b.bei(q + 12)?;
+    if n < 2 || q + 16 + 8 * n > lim { return None; }
+    out.cmds += n;
+    if out.full() { return None; }
+    let pt = |i: i64| (b.bei(q + 16 + 8 * i).unwrap_or(0), b.bei(q + 20 + 8 * i).unwrap_or(0));
+    let p0 = pt(0);
+    let mut d = format!("M{} {}", p0.0, p0.1);
+    let lines = |mut d: String| { for i in 1..n { let p = pt(i); let _ = write!(d, "L{} {}", p.0, p.1); } Some((d, None)) };
+    if t == 0x6006 { return lines(d); }
+    let v0 = q + 16 + 8 * n;
+    let nv = 2 * (n - 1);
+    if v0 + 8 * nv > lim { return lines(d); }
+    let v = |i: i64| (b.bei(v0 + 8 * i).unwrap_or(0), b.bei(v0 + 4 + 8 * i).unwrap_or(0));
+    let fb = v0 + 8 * nv;
+    let has_flags = fb + (n - 1) <= lim;
+    let mut e = d.clone();
+    let mut gaps = false;
+    for i in 0..n - 1 {
+        let (p, r, a, c) = (pt(i), pt(i + 1), v(2 * i), v(2 * i + 1));
+        let f = if has_flags { b.at(fb + i) } else { 0x31 };
+        let seg = if f & 0x30 != 0 && (a.0 != 0 || a.1 != 0 || c.0 != 0 || c.1 != 0) {
+            format!("C{} {} {} {} {} {}", p.0 + a.0, p.1 + a.1, r.0 + c.0, r.1 + c.1, r.0, r.1)
+        } else { format!("L{} {}", r.0, r.1) };
+        d.push_str(&seg);
+        if f & 0x02 != 0 { let _ = write!(e, "M{} {}", r.0, r.1); gaps = true; } else { e.push_str(&seg); }
+    }
+    Some((d, if gaps { Some(e) } else { None }))
+}
+
+/// 一太郎の図の記録 1 つ (線・四角・円・折れ線・組など) を SVG の部品にして out に足す。組は子の記録を深さの上限まで読む
+fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
+    if depth > out.lim.depth || out.full() { return; }
+    // 読んだ記録も描画の数に数える (0.3411。組の子が同じ記録を何度も指すと固まるため)
+    out.cmds += 1;
+    let (Some(ty), Some(ln), Some(n0)) = (b.le16(o + 2), b.be16(o + 4), b.be16(o + 6)) else { return };
+    if ln < 8 || o + ln > b.len() { return; }
+    // 数の語の最上位ビット: 線を引かない (線なし)。文字枠の外形 (枠の大きさの黒い四角) に立っている
+    let no_line = n0 & 0x8000 != 0;
+    let (n, end, body) = (n0 & 0x7fff, o + ln, o + 8);
+    if ty == 0x600f {
+        // 枠いっぱいの絵 (テクスチャ): +6 に外形、+26・+30 に /FDMBitmap の中の位置と長さ
+        let (Some(x1), Some(y1), Some(x2), Some(y2), Some(at), Some(len)) = (b.bei(o + 6), b.bei(o + 10), b.bei(o + 14), b.bei(o + 18), b.bei(o + 26), b.bei(o + 30)) else { return };
+        if at < 0 || len < 0 || at + len > out.bm.len() as i64 { return; }
+        let Some(pic) = texture_bmp(&out.bm[at as usize..(at + len) as usize], out.lim.pixels) else { return };
+        out.ids += 1;
+        let id = out.ids;
+        let (tw, th) = (js_to_fixed(pic.0 as f64 * 10.583, 1), js_to_fixed(pic.1 as f64 * 10.583, 1));   // 96 dpi で敷き詰める (1 画素 = 25.4 / 96 mm)
+        let mut b64 = Vec::new();
+        crate::jtd::encode_into(&mut b64, &pic.2, &[]);
+        let _ = write!(out.s, "<defs><pattern id=\"t{id}\" patternUnits=\"userSpaceOnUse\" x=\"{x1}\" y=\"{y1}\" width=\"{tw}\" height=\"{th}\"><image width=\"{tw}\" height=\"{th}\" preserveAspectRatio=\"none\" href=\"data:image/bmp;base64,");
+        out.s.push_str(std::str::from_utf8(&b64).unwrap_or(""));
+        let _ = write!(out.s, "\"/></pattern></defs><rect x=\"{x1}\" y=\"{y1}\" width=\"{}\" height=\"{}\" fill=\"url(#t{id})\"/>", 1.max(x2 - x1), 1.max(y2 - y1));
+        out.cmds += 1;
+        return;
+    }
+    if ty == 0x600b {
+        for k in 0..n {
+            let Some(c) = b.be16(body + 44 + 2 * k) else { break };
+            if c > 0 && o + c + 8 <= end { figure_rec(b, o + c, depth + 1, out); }
+        }
+        return;
+    }
+    if ty == 0x600a {
+        let pat = b.lei(body + 4).unwrap_or(0);
+        let lw0 = clamp(b.le16(body + 8).unwrap_or(8), HAIR, 400);
+        let (fill0, line0) = (b.bgr(body + 28), b.bgr(body + 32));
+        let Some(first) = b.be16(body + 36) else { return };
+        let mut offs = vec![first];
+        let mut r = body + 38;
+        while r < o + first && offs.len() < 64 { let Some(x) = b.be16(r) else { break }; offs.push(x); r += 2; }
+        let mut fill = fill0.clone();
+        if pat == 5 {
+            out.ids += 1;
+            let id = out.ids;
+            let _ = write!(out.s, "<defs><pattern id=\"p{id}\" width=\"48\" height=\"48\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(45)\"><rect width=\"48\" height=\"48\" fill=\"{fill0}\"/><rect width=\"24\" height=\"48\" fill=\"{line0}\"/></pattern></defs>");
+            fill = format!("url(#p{id})");
+        } else if pat == 256 {
+            out.ids += 1;
+            let id = out.ids;
+            let _ = write!(out.s, "<defs><linearGradient id=\"g{id}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"{fill0}\"/><stop offset=\"1\" stop-color=\"{line0}\"/></linearGradient></defs>");
+            fill = format!("url(#g{id})");
+        } else if pat != 0 {
+            out.ids += 1;
+            let id = out.ids;
+            let _ = write!(out.s, "<defs><pattern id=\"p{id}\" width=\"24\" height=\"24\" patternUnits=\"userSpaceOnUse\"><circle cx=\"6\" cy=\"6\" r=\"4.5\" fill=\"{fill0}\"/><circle cx=\"18\" cy=\"18\" r=\"4.5\" fill=\"{fill0}\"/></pattern></defs>");
+            fill = format!("url(#p{id})");
+        }
+        for off in offs {
+            if off + 10 > ln { break; }
+            let r0 = o + off;
+            let f = b.be16(r0 + 6);
+            let line = if no_line { "none".to_string() } else if f.is_some_and(|f| f & 0x8000 == 0) && pat != 256 { b.bgr(r0 + 10) } else { "none".to_string() };
+            let w1 = b.be16(r0 + 8);
+            let lw = HAIR.max(match w1 { Some(w) if w > 0 && w <= 400 => w, _ => lw0 });
+            let Some(ol) = outline(b, r0 + 2, end, out) else { continue };
+            match ol.1 {
+                None => { let _ = write!(out.s, "<path d=\"{}\" fill=\"{fill}\" stroke=\"{line}\" stroke-width=\"{lw}\" stroke-linejoin=\"round\" fill-rule=\"evenodd\"/>", ol.0); }
+                Some(e) => { let _ = write!(out.s, "<path d=\"{}\" fill=\"{fill}\" fill-rule=\"evenodd\"/><path d=\"{e}\" fill=\"none\" stroke=\"{line}\" stroke-width=\"{lw}\" stroke-linejoin=\"round\"/>", ol.0); }
+            }
+        }
+        return;
+    }
+    let t = ty & 0xfcff;
+    if t == 0x6004 || t == 0x6006 || t == 0x6009 {
+        if no_line { return; }
+        if let Some(ol) = outline(b, o + 2, end, out) {
+            let d = ol.1.unwrap_or(ol.0);
+            let _ = write!(out.s, "<path d=\"{d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\" stroke-linejoin=\"round\"/>", b.bgr(o + 10), clamp(b.be16(o + 8).unwrap_or(8), HAIR, 400));
+        }
+        return;
+    }
+    if t == 0x6001 || t == 0x6005 {
+        if no_line { return; }
+        let k = if t == 0x6001 { 2 } else { clamp(b.bei(o + 14).unwrap_or(0), 0, 100000) };
+        let at = if t == 0x6001 { o + 16 } else { o + 18 };
+        if k < 2 || at + 8 * k > end { return; }
+        out.cmds += k;
+        let mut d = String::new();
+        for i in 0..k { let _ = write!(d, "{}{} {}", if i > 0 { "L" } else { "M" }, b.bei(at + 8 * i).unwrap_or(0), b.bei(at + 4 + 8 * i).unwrap_or(0)); }
+        let _ = write!(out.s, "<path d=\"{d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>", b.bgr(o + 10), clamp(b.be16(o + 8).unwrap_or(8), HAIR, 400));
+    }
+}
+
+type BoxR = [i64; 4];
+/// 図の記録の外枠 (左・上・右・下) を、記録の種類ごとの位置から読む。読めなければ None
+fn figure_box(b: &B, o: i64) -> Option<BoxR> {
+    let ty = b.le16(o + 2)?;
+    let four = |p: i64| -> Option<BoxR> { Some([b.bei(p)?, b.bei(p + 4)?, b.bei(p + 8)?, b.bei(p + 12)?]) };
+    if ty == 0x600a || ty == 0x600b { return four(o + 20); }
+    if ty == 0x600f { return four(o + 6); }
+    let t = ty & 0xfcff;
+    if t == 0x6001 && (ty == 0x6001 || ty == 0x6301) {
+        let q = four(o + 16)?;
+        return Some([q[0].min(q[2]), q[1].min(q[3]), q[0].max(q[2]), q[1].max(q[3])]);
+    }
+    if ![0x6005, 0x6305, 0x6006, 0x6009, 0x6306, 0x6309].contains(&ty) { return None; }
+    let q = o + 2;
+    let n = clamp(b.bei(q + 12)?, 0, 100000);
+    let (mut x1, mut y1, mut x2, mut y2) = (i64::MAX, i64::MAX, i64::MIN, i64::MIN);
+    for i in 0..n {
+        let (x, y) = (b.bei(q + 16 + 8 * i)?, b.bei(q + 20 + 8 * i)?);
+        x1 = x1.min(x); y1 = y1.min(y); x2 = x2.max(x); y2 = y2.max(y);
+    }
+    if (ty & 0xff) == 0x09 && n >= 2 {
+        // 曲線は制御点で膨らむ分も外形に入れる (16 分割で測る)。式の順は前の TypeScript と同じ (値を同じにする)
+        let v0 = q + 16 + 8 * n;
+        let fb = v0 + 16 * (n - 1);
+        let end = match b.be16(o + 4) { Some(ln) => o + ln, None => 0 };
+        if fb <= end {
+            let pt = |i: i64| [b.bei(q + 16 + 8 * i).unwrap_or(0) as f64, b.bei(q + 20 + 8 * i).unwrap_or(0) as f64];
+            let v = |i: i64| [b.bei(v0 + 8 * i).unwrap_or(0) as f64, b.bei(v0 + 4 + 8 * i).unwrap_or(0) as f64];
+            for i in 0..n - 1 {
+                let f = if fb + n - 1 <= end { b.at(fb + i) } else { 0x31 };
+                if f & 0x30 == 0 { continue; }
+                let (p0, p3, a, c) = (pt(i), pt(i + 1), v(2 * i), v(2 * i + 1));
+                let p1 = [p0[0] + a[0], p0[1] + a[1]];
+                let p2 = [p3[0] + c[0], p3[1] + c[1]];
+                for k in 1..16 {
+                    let s = k as f64 / 16.0;
+                    let u = 1.0 - s;
+                    let bz = |j: usize| (u * u * u * p0[j] + 3.0 * u * u * s * p1[j] + 3.0 * u * s * s * p2[j] + s * s * s * p3[j]).trunc() as i64;
+                    let (bx, by) = (bz(0), bz(1));
+                    x1 = x1.min(bx); y1 = y1.min(by); x2 = x2.max(bx); y2 = y2.max(by);
+                }
+            }
+        }
+    }
+    if n > 0 { Some([x1, y1, x2, y2]) } else { None }
+}
+
+/// 図形 1 つ。w・h: 大きさ (1/100 mm)。alt: 手前の形の外形で描いたもの (その形の中にある線のとき)
+struct Fig { w: i64, h: i64, svg: String, alt: Option<(i64, i64, String)> }
+
+fn make(bx: &BoxR, body: &str, lim: &Lim) -> Option<(i64, i64, String)> {
+    let (w, h) = (1.max(bx[2] - bx[0]), 1.max(bx[3] - bx[1]));
+    if w >= lim.side || h >= lim.side { return None; }
+    let pad = 20;
+    Some((w * 5 / 2, h * 5 / 2, format!("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{} {} {} {}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\">{body}</svg>",
+        bx[0] - pad, bx[1] - pad, w + 2 * pad, h + 2 * pad, 1.max(w / 4), 1.max(h / 4))))
+}
+
+/// FDMVector の図形を並びの順に SVG にする。bm: 同じ格納庫の FDMBitmap (テクスチャ)
+fn figures(data: &[u8], bm: &[u8], lim: Lim) -> Vec<Fig> {
+    let b = B(data);
+    let mut v: Vec<Fig> = Vec::new();
+    let mut o: i64 = 0;
+    let mut prev: Option<BoxR> = None;
+    while o + 8 <= b.len() && v.len() < lim.figures {
+        let Some(ln) = b.be16(o + 4) else { break };
+        if ln < 8 || o + ln > b.len() { break; }
+        if let Some(bx) = figure_box(&b, o) {
+            let ty = b.le16(o + 2).unwrap_or(0) & 0xfcff;
+            let mut out = Out { s: String::new(), cmds: 0, ids: 0, bm, lim };
+            figure_rec(&b, o, 0, &mut out);
+            if let Some(m) = make(&bx, &out.s, &lim) {
+                let alt = match prev {
+                    Some(p) if bx[0] >= p[0] - 8 && bx[1] >= p[1] - 8 && bx[2] <= p[2] + 8 && bx[3] <= p[3] + 8 && p != bx && [0x6001, 0x6005, 0x6006, 0x6009].contains(&ty) => make(&p, &out.s, &lim),
+                    _ => None,
+                };
+                v.push(Fig { w: m.0, h: m.1, svg: m.2, alt });
+            }
+            if ty == 0x600a || ty == 0x600b { prev = Some(bx); }
+        }
+        o += ln;
+    }
+    v
+}
+
+/// JSON の文字列 (ASCII の SVG と数だけ)
+fn json_str(o: &mut String, s: &str) {
+    o.push('"');
+    for c in s.chars() { match c { '"' => o.push_str("\\\""), '\\' => o.push_str("\\\\"), c if (c as u32) < 0x20 => { let _ = write!(o, "\\u{:04x}", c as u32); } c => o.push(c) } }
+    o.push('"');
+}
+
+fn lim_of(l: &[u32; 6]) -> Lim { Lim { figures: l[0] as usize, cmds: l[1] as i64, depth: l[2] as i64, side: l[3] as i64, chars: l[4] as usize, pixels: l[5] as i64 } }
+unsafe fn lims(p: *const u8) -> [u32; 6] { let s = bytes(p, 24); let w = |i: usize| u32::from_le_bytes([s[i * 4], s[i * 4 + 1], s[i * 4 + 2], s[i * 4 + 3]]); [w(0), w(1), w(2), w(3), w(4), w(5)] }
+
+/// 【jtd_figures】FDMVector (data) と FDMBitmap (bm) の図形 → [{ w, h, svg, alt: [w, h, svg] | null }] の JSON。
+/// lim は u32 LE × 6 (JTD_FIGURES・JTD_FIGURE_CMDS・JTD_FIGURE_DEPTH・JTD_FIGURE_SIDE・JTD_FIGURE_SVG_CHARS・JTD_TEXTURE_PIXELS)
+#[no_mangle]
+pub unsafe extern "C" fn jtd_figures(data: *const u8, len: usize, bm: *const u8, bl: usize, lim: *const u8) -> u32 {
+    let figs = figures(bytes(data, len), bytes(bm, bl), lim_of(&lims(lim)));
+    let mut o = String::from("[");
+    for (i, g) in figs.iter().enumerate() {
+        if i > 0 { o.push(','); }
+        let _ = write!(o, "{{\"w\":{},\"h\":{},\"svg\":", g.w, g.h);
+        json_str(&mut o, &g.svg);
+        o.push_str(",\"alt\":");
+        match &g.alt { Some((w, h, s)) => { let _ = write!(o, "[{w},{h},"); json_str(&mut o, s); o.push(']'); } None => o.push_str("null") }
+        o.push('}');
+    }
+    o.push(']');
+    set_result(o.into_bytes());
+    1
+}
+
+/// 枠の a と c の大きさが近いか (1/100 mm。20 か a の 1/50 まで)
+fn near(a: f64, c: f64) -> bool { (a - c).abs() <= f64::max(20.0, (a / 50.0).trunc()) }
+/// 枠 1 つ (kind・item・id・w・h と、渡した並びの何番目か)
+struct Fr { k: usize, kind: f64, item: f64, id: f64, w: f64, h: f64 }
+
+/// 各枠が見せる図形 (図形の番号, 手前の形の外形で描いたものを使うか)。図形は枠のほぼ順に並ぶが、文字枠の図形が後ろに来るなどで
+/// ずれるので、枠は前の枠が取った図形の次から数えて同じ大きさの図形を取る。同じ大きさの図形が無い枠 (枠より小さく描いた組) は、
+/// 前後の枠が取った図形の間のものを取る
+fn match_figures(fr: &[&Fr], idx: &[usize], figs: &[Option<Fig>]) -> Vec<Option<(usize, bool)>> {
+    let n = idx.len();
+    let mut used = vec![false; n];
+    let mut out: Vec<Option<(usize, bool)>> = vec![None; fr.len()];
+    let mut pos: Vec<Option<usize>> = vec![None; fr.len()];
+    let fits = |j: usize, f: &Fr| -> Option<bool> {
+        let g = figs[idx[j]].as_ref()?;
+        if near(g.w as f64, f.w) && near(g.h as f64, f.h) { return Some(false); }
+        if let Some(a) = &g.alt { if near(a.0 as f64, f.w) && near(a.1 as f64, f.h) { return Some(true); } }
+        None
+    };
+    let mut cursor = 0;
+    for (k, f) in fr.iter().enumerate() {
+        for d in 0..n {
+            let j = (cursor + d) % n;
+            if used[j] { continue; }
+            let Some(a) = fits(j, f) else { continue };
+            used[j] = true; out[k] = Some((idx[j], a)); pos[k] = Some(j); cursor = j + 1;
+            break;
+        }
+    }
+    for k in 0..fr.len() {
+        if pos[k].is_some() { continue; }
+        let mut lo = 0;
+        let mut hi = n;
+        for i in (0..k).rev() { if let Some(q) = pos[i] { lo = q + 1; break; } }
+        for i in k + 1..fr.len() { if let Some(q) = pos[i] { hi = q; break; } }
+        for j in lo..hi { if !used[j] { used[j] = true; out[k] = Some((idx[j], false)); pos[k] = Some(j); break; } }
+    }
+    out
+}
+
+/// JS の比べ関数の値の符号 (NaN は等しい)
+fn sign(d: f64) -> std::cmp::Ordering { if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } }
+
+/// 【jtd_frame_figures】種類 4 の枠に図形を結ぶ。結果は [[枠の番号 (frames の何番目), svg, layout | null], …] の JSON。
+/// nums (f64 の並び): 枠の数、枠ごとに kind・item・id・w・h、FDMVector の数、それぞれ layout の有無 (1/0)・layout・FDMVector の長さ・FDMBitmap の長さ、
+///   文字枠の数、文字枠ごとに文字枠の番号・目印の数・目印の枠の番号…
+/// data: FDMVector・FDMBitmap を順に続けたもの。文字枠の中の枠はその文字枠の layout_data の図形を、ほかの枠は main_data の図形を、
+/// それぞれ枠の (item, id) の順に見る。自分の layout_data に無い文字枠の中の枠は main_data も見る
+#[no_mangle]
+pub unsafe extern "C" fn jtd_frame_figures(nums: *const u8, nl: usize, data: *const u8, dl: usize, lim: *const u8) -> u32 {
+    let nb = bytes(nums, nl);
+    let d = bytes(data, dl);
+    let lim = lim_of(&lims(lim));
+    let mut at = 0usize;
+    let mut num = || -> f64 { let v = if at + 8 <= nb.len() { f64::from_le_bytes(nb[at..at + 8].try_into().unwrap()) } else { 0.0 }; at += 8; v };
+    let nf = num() as usize;
+    let frames: Vec<Fr> = (0..nf).map(|k| Fr { k, kind: num(), item: num(), id: num(), w: num(), h: num() }).collect();
+    let ns = num() as usize;
+    let mut stores: Vec<(Option<f64>, usize, usize, usize)> = Vec::with_capacity(ns);   // (layout, 位置, FDMVector の長さ, FDMBitmap の長さ)
+    let mut p = 0usize;
+    for _ in 0..ns {
+        let (has, layout, vl, bl) = (num(), num(), num() as usize, num() as usize);
+        stores.push((if has != 0.0 { Some(layout) } else { None }, p, vl, bl));
+        p += vl + bl;
+    }
+    let nbx = num() as usize;
+    let mut box_anchors: Vec<(f64, Vec<f64>)> = Vec::with_capacity(nbx);
+    for _ in 0..nbx { let layout = num(); let m = num() as usize; box_anchors.push((layout, (0..m).map(|_| num()).collect())); }
+    let mut o = String::from("[");
+    let mut k4: Vec<&Fr> = frames.iter().filter(|f| f.kind == 4.0).collect();
+    if !k4.is_empty() && p <= d.len() {
+        k4.sort_by(|a, c| { let x = a.item - c.item; if x != 0.0 && !x.is_nan() { sign(x) } else { sign(a.id - c.id) } });
+        stores.sort_by(|a, c| sign(a.0.unwrap_or(-1.0) - c.0.unwrap_or(-1.0)));
+        let mut figs: Vec<Option<Fig>> = Vec::new();
+        let mut layout_of: Vec<Option<f64>> = Vec::new();
+        for &(layout, at, vl, bl) in &stores {
+            for g in figures(&d[at..at + vl], &d[at + vl..at + vl + bl], lim) { figs.push(Some(g)); layout_of.push(layout); }
+        }
+        let same = |a: f64, c: f64| a == c || (a.is_nan() && c.is_nan());   // includes・Set は SameValueZero
+        let anchored: Vec<f64> = box_anchors.iter().flat_map(|(_, ids)| ids.iter().copied()).collect();
+        let mut scopes: Vec<(Option<f64>, Vec<&Fr>)> = box_anchors.iter().map(|(layout, ids)| (Some(*layout), k4.iter().copied().filter(|f| ids.iter().any(|&i| same(i, f.id))).collect())).collect();
+        scopes.push((None, k4.iter().copied().filter(|f| !anchored.iter().any(|&i| same(i, f.id))).collect()));
+        let mut stray: Vec<&Fr> = Vec::new();
+        let mut first = true;
+        for (want, fr0) in scopes {
+            let idx: Vec<usize> = (0..figs.len()).filter(|&i| figs[i].is_some() && layout_of[i] == want).collect();
+            let fr: Vec<&Fr> = if want.is_none() { let mut x = fr0; x.append(&mut stray); x } else { fr0 };
+            if idx.is_empty() { stray.extend(fr); continue; }
+            let picked = match_figures(&fr, &idx, &figs);
+            for (k, f) in fr.iter().enumerate() {
+                let Some((gi, use_alt)) = picked[k] else { if want.is_some() { stray.push(f); } continue };
+                let Some(g) = figs[gi].take() else { if want.is_some() { stray.push(f); } continue };
+                if !first { o.push(','); }
+                first = false;
+                let _ = write!(o, "[{},", f.k);
+                json_str(&mut o, match (&g.alt, use_alt) { (Some(a), true) => &a.2, _ => &g.svg });
+                o.push(',');
+                match layout_of[gi] { Some(l) => js_num_push(&mut o, l), None => o.push_str("null") }
+                o.push(']');
+            }
+        }
+    }
+    o.push(']');
+    set_result(o.into_bytes());
+    1
+}
