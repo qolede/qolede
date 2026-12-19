@@ -571,6 +571,16 @@ export interface KernelsExports {
   diff_pdf(pool: number, poolLen: number, shape: number, shapeLen: number): void;
   diff_xlsx(pool: number, poolLen: number, shape: number, shapeLen: number): number;
   diff_xml(pool: number, poolLen: number, shape: number, shapeLen: number): void;
+  // 【追加 0.10714】図面で測るときの線の形 (cad_pick.rs。呼ぶ所は cad-engine/cad-pick.ts。pieces_* は PieceGrid の部品で)
+  seg_dist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number;
+  in_sweep(a: number, a0: number, sw: number, eps: number): number;
+  pieces_isect2(a: number, b: number): number;
+  pieces_grid(p: number, n: number): void;
+  pieces_near(x: number, y: number, r: number, max: number): number;
+  pieces_cross(x: number, y: number, r: number, max: number): number;
+  pieces_pick(x: number, y: number, r: number): number;
+  poly_in(x: number, y: number, p: number, n: number): number;
+  poly_measure(p: number, n: number, closed: number): void;
   zip_dos(y: number, mo: number, d: number, h: number, mi: number, s: number): number;
 }
 
