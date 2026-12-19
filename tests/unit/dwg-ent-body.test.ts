@@ -52,6 +52,7 @@ const KINDS: [number, string][] = [
   [20, '_entDimension'], [21, '_entDimension'], [22, '_entDimension'], [23, '_entDimension'],   // 【追加 0.10661】
   [24, '_entDimension'], [25, '_entDimension'], [26, '_entDimension'], [1003, '_entDimension'], [1013, '_entDimension'],
   [45, '_entLeader'], [47, '_entMline'],   // 【追加 0.10662】
+  [1004, '_entMultiLeader'],   // 【追加 0.10663】
 ];
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s; }; }
@@ -280,6 +281,67 @@ describe.skipIf(!has)('LEADER・MLINE の並び (0.10662)', () => {
         }
       }
       expect(full).toBeGreaterThan(0);
+    });
+  }
+});
+
+// 【追加 0.10663】MULTILEADER の根・線・内容 (文字かブロック)・色 (CMC) も、並びどおりに書いて終わりを 1 ビットずつ縮めながら比べる。
+// R2007 からの文字は文字の流れに UTF-16 で書く
+function mleaderBits(v: number, block: boolean) {
+  const w = new W(), sw = new W();
+  const T = (s: string) => { if (v >= 21) { sw.bs(s.length); for (const c of s) { sw.rc(c.charCodeAt(0)); sw.rc(0); } } else w.text(s, v); };
+  const cmc = (fl: number) => { w.bs(7); if (v >= 18) { w.bl(0xC2102030).rc(fl); if (fl & 1) T('C1'); if (fl & 2) T('BK'); } };
+  if (v >= 24) w.bs(2);
+  w.bl(1).b(1).b(1).p3(10, 5, 0).p3(1, 0, 0).bl(0).bl(0).bd(2.5).bl(2);
+  for (let j = 0; j < 2; j++) {
+    w.bl(2).p3(0, j, 0).p3(10, 5, 0).bl(0).bl(j);
+    if (v >= 24) { w.bs(1); cmc(1); w.bl(0).bd(1.5).bl(0); }
+  }
+  if (v >= 24) w.bs(0);
+  w.bd(1).p3(0, 0, 0).bd(2.5).bd(3).bd(0.5).bs(1).bs(1).bs(2).bs(0);
+  if (!block) {
+    w.b(1); T('Hi');
+    w.p3(0, 0, 1).p3(11, 6, 0).p3(1, 0, 0).bd(0).bd(20).bd(5).bd(1).bs(1); cmc(3); w.bs(1).bs(1); cmc(0);
+    w.bd(1.5).bl(0).b(0).b(0).bs(0).b(0).bd(0).bd(0).b(0).bl(2).bd(1).bd(2).b(0).b(0);
+  } else {
+    w.b(0).b(1).p3(0, 0, 1).p3(11, 6, 0).p3(2, 2, 1).bd(0.5); cmc(0);
+    for (let k = 0; k < 16; k++) w.bd(k === 0 || k === 5 || k === 10 || k === 15 ? 1 : 0);
+  }
+  w.p3(0, 0, 0).p3(1, 0, 0).p3(0, 1, 0).b(0);
+  if (v >= 24) w.bs(0).bs(0);
+  w.bl(0).bs(1); cmc(2); w.bl(0).b(1).b(1).bd(2).bd(3);
+  const { u: u0, n } = bitsOf(w);
+  const at = u0.length + 8, u = new Uint8Array(at + Math.ceil(sw.bits.length / 8) + 16);
+  u.set(u0);
+  sw.bits.forEach((x, i) => { if (x) u[at + (i >> 3)] |= 0x80 >> (i & 7); });
+  return { u, n, sAt: at * 8, sN: sw.bits.length };
+}
+describe.skipIf(!has)('MULTILEADER の並び (0.10663)', () => {
+  for (const ver of [15, 18, 21, 24, 32]) {
+    test('版 ' + ver, async () => {
+      const M = { ...(await import('./ref/dwg-ts/dwg-2000')), ...(await import('./ref/dwg-ts/dwg-2004')), ...(await import('./ref/dwg-ts/dwg-2007')), ...(await import('./ref/dwg-ts/dwg-2010')) };
+      const { DwgBitReader: RefReader } = await import('./ref/dwg-ts/dwg-bits');
+      const Ref = pick(M, ver), Now = pick({ Dwg2000Parser, Dwg2004Parser, Dwg2007Parser, Dwg2010Parser }, ver);
+      let full = 0;
+      for (const block of [false, true]) {
+        const { u, n, sAt, sN } = mleaderBits(ver, block);
+        const one = (P: any, Rd: any, end: number, send: number) => {
+          const p = make(P, ver, u);
+          const r = new Rd(u, 0, end), sr = new Rd(u, 0, send);
+          sr.positionSet(sAt);
+          p._pend = null;
+          let ent: unknown;
+          try { ent = p._entMultiLeader({ r, type: 1004, sr, info: {} }); } catch (e) { ent = 'E:' + (e as Error).name + ':' + (e as Error).message; }
+          return show([ent, p._pend, r.position(), sr.position()]);
+        };
+        for (let end = 0; end <= n + 8; end++) {
+          const send = end >= n ? sAt + sN : sAt + Math.min(sN, end);
+          const a = one(Ref, RefReader, end, send), b = one(Now, DwgBitReader, end, send);
+          expect(b, (block ? 'ブロック' : '文字') + ' 終わり ' + end).toBe(a);
+          if (end >= n && a.includes('"mleader"')) full++;
+        }
+      }
+      expect(full).toBeGreaterThan(1);
     });
   }
 });
