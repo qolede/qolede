@@ -42,11 +42,14 @@ function fingerprint(doc: object): string {
   return h.digest('hex');
 }
 let utf8Docs = 0;
-const seenKinds = { rasters: 0, crop: 0, data: 0 };   // 【追加 0.9951】画像の枠の出た図面の数 (偏りを見る)
+// 【追加 0.9952】部品が文字の高さの直しの倍率を返した図面の数 (偏りを見る)
+const scaleTexts0 = JwwReader.scaleTexts;
+JwwReader.scaleTexts = (e, k) => { if (k !== 0) seenKinds.scaled++; scaleTexts0(e, k); };
+const seenKinds = { rasters: 0, crop: 0, data: 0, marks: 0, overlaps: 0, scaled: 0 };   // 【追加 0.9951】画像の枠の出た図面の数 (偏りを見る)
 async function run(f: () => Promise<object>): Promise<string> {
   ParseWarn.reset();
   let out: string;
-  try { const doc = await f(); if ((doc as { header(): { variables: Record<string, string> } }).header().variables.$JWWTEXTENC === 'UTF-8') utf8Docs++; const rs = (doc as { _sxfRasters?: Array<{ crop?: object; data?: object }> })._sxfRasters; if (rs?.length) { seenKinds.rasters++; if (rs.some(r => r.crop)) seenKinds.crop++; if (rs.some(r => r.data)) seenKinds.data++; } out = 'ok ' + fingerprint(doc); } catch (e) { out = 'err ' + (e as Error).constructor.name + ': ' + (e as Error).message; }
+  try { const doc = await f(); if ((doc as { header(): { variables: Record<string, string> } }).header().variables.$JWWTEXTENC === 'UTF-8') utf8Docs++; const rs = (doc as { _sxfRasters?: Array<{ crop?: object; data?: object }> })._sxfRasters; if (rs?.length) { seenKinds.rasters++; if (rs.some(r => r.crop)) seenKinds.crop++; if (rs.some(r => r.data)) seenKinds.data++; } const jj = (doc as { _jww?: { marks?: unknown[]; overlaps?: unknown } })._jww; if (jj?.marks) seenKinds.marks++; if (jj?.overlaps) seenKinds.overlaps++; out = 'ok ' + fingerprint(doc); } catch (e) { out = 'err ' + (e as Error).constructor.name + ': ' + (e as Error).message; }
   return out + ' | ' + JSON.stringify({ samples: ParseWarn.samples.map(String), count: ParseWarn.count, kinds: ParseWarn.kinds, truncated: ParseWarn.truncated });
 }
 async function same(u8: Uint8Array, tag: string, name = 'x.jww') {
@@ -96,7 +99,7 @@ function entity(v: number, k: number): number[] {
     case 1: return moji(v);
     case 2: return [...cbase(v), ...d(num()), ...d(num()), ...d(Math.abs(num())), ...d(num()), ...d(num()), ...d(num()), ...d(pick([1, 0.5, num()])), ...dw(rnd(2))];
     case 3: return ten(v);
-    case 4: return [...cbase(v), ...d(num()), ...d(num()), ...d(pick([1, -1, 2])), ...d(pick([1, -1])), ...d(num()), ...dw(rnd(4))];
+    case 4: return [...cbase(v), ...d(num()), ...d(num()), ...d(pick([1, -1, 2])), ...d(insertSy), ...d(num()), ...dw(rnd(4))];   // 【変更 0.9952】縦の倍率をそろえる (文字の高さの直し)
     case 5: {
       const color = pick([1, 10, 10, 110]); const style = pick([1, 101, 105, 106, 111, 101, 105]); const b = [...cbase(v, style, color)];
       // 【追加 0.9902】円のソリッドらしい値 (中心・半径・扁平率・傾き・開始角・円弧角・種類) も混ぜる
@@ -134,11 +137,15 @@ function objects(v: number, n: number, mfc: { count: number; at: Map<string, num
   }
   return b;
 }
+let insertSy = 1;
+   // 【追加 0.9952】図面ごとの部分図の縦の倍率 (ときどきそろえる)
+const view = (): [number, number, number] => [pick([1, 1, 0, 2, 0.5, 1e-4, 2e6, NaN, -1, 1 + 1e-12]), pick([0, 0, 10, -20.5, 2e7, Infinity, num()]), pick([0, 0, 5, -1e8, num()])];
 function makeJww(): Uint8Array {
   utf8Mode = rnd(4) === 0;
+  insertSy = rnd(2) ? pick([1, -1]) : pick([2, -2, 2.0005, 1.0005, 10, NaN, 0, 3]);
   const v = pick(VERSIONS);
   const full = rnd(3) > 0;
-  const b: number[] = full ? fullHeader({ version: v, maxDraw: pick([0, -1, 100]), pens: [0, 13, 18, 25, 35, 50, 70, 100, 40, 13], dpiFlag: pick([0, 13, 25]), flags: { 5: rnd(2), 1: rnd(2) }, lineTypes: rnd(2) ? { 2: [0x0f0f0f0f, 8, 1, 32] } : undefined }) : header(v);
+  const b: number[] = full ? fullHeader({ version: v, paper: pick([0, 3, 4, 8, 11, 5, 12, 3, 3]), views: rnd(2) ? Array.from({ length: 10 }, view) : undefined, maxDraw: pick([0, -1, 100]), pens: [0, 13, 18, 25, 35, 50, 70, 100, 40, 13], dpiFlag: pick([0, 13, 25]), flags: { 5: rnd(2), 1: rnd(2) }, lineTypes: rnd(2) ? { 2: [0x0f0f0f0f, 8, 1, 32] } : undefined }) : header(v);
   if (!full) for (let i = 0; i < 200; i++) b.push(rnd(4) ? 0 : rnd(256));   // 見出しの残りの代わり
   const mfc = { count: 1, at: new Map<string, number>() };
   const n = rnd(30);
@@ -188,7 +195,7 @@ describe('wasm-kernels-9901 JWW', () => {
     }
     expect(ok).toBeGreaterThan(N * 0.3);
     expect(utf8Docs).toBeGreaterThan(0);
-    process.stderr.write(`jww fuzz: ${N} 個、読めた ${ok}、UTF-8 で読み直した ${utf8Docs / 2}、画像の枠 ${seenKinds.rasters / 2} (トリミング ${seenKinds.crop / 2}・同梱の中身 ${seenKinds.data / 2})\n`);
+    process.stderr.write(`jww fuzz: ${N} 個、読めた ${ok}、UTF-8 で読み直した ${utf8Docs / 2}、画像の枠 ${seenKinds.rasters / 2} (トリミング ${seenKinds.crop / 2}・同梱の中身 ${seenKinds.data / 2})、表示の印 ${seenKinds.marks / 2}、重なった文字 ${seenKinds.overlaps / 2}、文字の高さの直し ${seenKinds.scaled}\n`);
   }, 600000);
   test('埋め込み文字の記号の見分け (乱数の字の並び、0.9951)', async () => {
     const A = '&%$_=FfSsPpmM12aJj3GEYydwhHnNx.';
@@ -203,6 +210,22 @@ describe('wasm-kernels-9901 JWW', () => {
       b.push(...count(0), ...dw(0));
       expect((await same(Uint8Array.from(b), 'embed ' + k)).out.startsWith('ok')).toBe(true);
     }
+  });
+  test('同じ位置の違う文字 (0.9952)', async () => {
+    const v = 700;
+    const before = seenKinds.overlaps;
+    const T = [ascii('A'), ascii('B'), ascii(' A '), ascii('C'), [], ascii('  '), [0x82, 0xa0], ascii('D'), ascii('E')];
+    for (let k = 0; k < 300; k++) {
+      const n = 2 + rnd(30);
+      const b = [...fullHeader({ version: v, states: () => rnd(6) ? 2 : 0 }), ...count(n)];
+      for (let i = 0; i < n; i++) {
+        const bs = base({ style: 1, color: 1, layer: rnd(2), group: 0, width: 0 });
+        b.push(...(i ? w(0x8001) : newClass('CDataMoji', v)), ...text(pick(T), { base: bs, x: pick([0, 1, 1.0004, 0.9996, -0.0004, 2.5]), y: pick([0, 3, 3.0005]), rot: pick([0, 0, 90, -0, 1e-7]) }));
+      }
+      b.push(...count(0), ...dw(0));
+      expect((await same(Uint8Array.from(b), 'overlap ' + k)).out.startsWith('ok')).toBe(true);
+    }
+    expect(seenKinds.overlaps - before).toBeGreaterThan(100);   // 重なった文字のある図面 (新しい版と控えで 2 つずつ数える)
   });
   test('壊れていない小さな図面', async () => {
     const v = 700;
