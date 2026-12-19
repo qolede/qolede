@@ -43,6 +43,7 @@ pub extern "C" fn dwg_tbl(kind: i32, pos: f64, end: f64, ver: i32, flags: i32, s
         2006 => xclip(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some()),   // 【追加 0.11811】ブロックの切り抜き
         65 => vport(&mut r, sr.as_mut(), ver, flags, &mut out),       // 【追加 0.11812】ビューポートの表 (保存時の画面)
         2007 => geodata(&mut r, sr.as_mut(), ver, flags, &mut out),    // 【追加 0.11813】地理位置 (GEODATA)
+        2008 => control(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some()),   // 【追加 0.11814】表の管理 (LAYER_CONTROL・BLOCK_CONTROL など)
         2002 => image_def(&mut r, sr.as_mut(), ver, flags, &mut out),  // 【追加 0.11808】画像の定義 (IMAGEDEF) のファイル名
         73 => mline_style(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.11806】
         69 => dimstyle(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.11805】
@@ -447,5 +448,34 @@ fn geodata(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, flags: i32, out: &mu
         name(r, sr.as_deref_mut(), out, 16)?;
         name(r, sr.as_deref_mut(), out, 19)?;
     }
+    Ok(())
+}
+
+/// 【追加 0.11814】表の管理のオブジェクト (LAYER_CONTROL・BLOCK_CONTROL など。0.11813 までの parseLayers と _openBlockControl)。
+/// 見出しの後の 件数 BL、ハンドルの区画の 親・反応・外部辞書 (ここまでで止まれば状態を返す)、続く件数 + 2 個 (BLOCK_CONTROL はモデル空間と
+/// 用紙空間) までのハンドル。REC 8 = 件数、9 = 読めたハンドルの数、10 = ハンドルの所で止まった状態 (0 = 止まらず)。OUT_F64 = ハンドル 5 つの数ずつ
+fn control(r: &mut Bits, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds_in: f64, has_sr: bool) -> R<()> {
+    let (reac, xdm) = tbl_head(r, v, flags)?;
+    let ds = if rec()[2].is_nan() { ds_in } else { rec()[2] };
+    let f = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    f.clear();
+    let n = r.bl()?;
+    { let o = rec(); o[8] = n as f64; o[9] = 0.0; o[10] = 0.0; }
+    match hr {
+        Some(h) => control_handles(h, reac, xdm, n, f),
+        None => { handle_section(r, v, start, ds, has_sr)?; control_handles(r, reac, xdm, n, f) }
+    }
+}
+
+fn control_handles(h: &mut Bits, reac: i32, xdm: bool, n: i32, f: &mut Vec<f64>) -> R<()> {
+    h.handle()?;
+    for _ in 0..reac.max(0) { h.handle()?; }
+    if !xdm { h.handle()?; }
+    let want = n.max(0) as i64 + 2;
+    let mut k: i64 = 0;
+    while k < want {
+        match h.handle() { Ok(x) => { push_h(f, x); k += 1; } Err(e) => { rec()[10] = e as f64; break; } }
+    }
+    rec()[9] = k as f64;
     Ok(())
 }

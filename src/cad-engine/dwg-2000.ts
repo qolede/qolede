@@ -88,11 +88,11 @@ export class Dwg2000Parser extends BaseDwgParser {
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.1671】BLOCK_CONTROL を開いてハンドル部の頭を読む所は、R2004 以降と同じ BaseDwgParser._openBlockControl を使う (0.1670 までは同じ 7 行の写し)
   readControlEntries() {
-    const { hr, nEnt } = this._openBlockControl();
+    const c = this._openBlockControl();   // 【変更 0.11814】読みは rust/kernels の dwg_tbl.rs (dwg_tbl の 2008)
     const hdrs: bigint[] = [];
-    for (let i = 0; i < nEnt; i++) hdrs.push(DwgHelpers.resolveHandle(hr.readHandle(), this.blockCtrl));
-    const msH = DwgHelpers.resolveHandle(hr.readHandle(), this.blockCtrl);
-    const psH = DwgHelpers.resolveHandle(hr.readHandle(), this.blockCtrl);
+    for (let i = 0; i < c.nEnt; i++) hdrs.push(c.next());
+    const msH = c.next();
+    const psH = c.next();
     return { hdrs, msH, psH };
   }
   // -------------------------------------------------------------------------------------------------
