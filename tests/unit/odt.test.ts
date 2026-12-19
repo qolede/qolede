@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { OfficeCore } from '../../src/office-core/index';
-import { docBorder, odfNumber, readOdt } from '../../src/office-core/odt';
+import { odfNumber, readOdt } from '../../src/office-core/odt';
+import { docBorder } from './ref/odt-ts';   // 【変更 0.9912】罫線の読みは rust/kernels/src/odt.rs (wasm-kernels-9912 で 0.9911 と突き合わせ)
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)
 import { buildZip } from '../fixtures/zip-make.mjs';
 
@@ -74,8 +75,7 @@ describe('ODT の小道具', () => {
 
 describe('odt を読む', () => {
   test('段落・書式・箇条書き・表・図・脚注・用紙', async () => {
-    const parse = (x: string) => new DOMParser().parseFromString(x, 'application/xml');
-    const m = await readOdt({ content: parse(CONTENT), styles: parse(STYLES_XML), media: null, urls: [] });
+    const m = await readOdt({ content: CONTENT, styles: STYLES_XML, meta: null, flat: false, media: null, urls: [] });
     const paras = m.blocks.filter(b => b.para).map(b => b.para as any);
     expect(paras.map(textOf)).toEqual(['見出し', '本文太字赤、  空白\tタブ\n改行[1]', '• 記号の一', '1. 番号の一', '2. 番号の二', '(a) 入れ子の一', '(b) 入れ子の二', '[図]', '横の用紙']);
     // 見出し: 中央・14pt・太字・色 (既定の「自動の色」より子の色)
@@ -160,7 +160,7 @@ describe('LibreOffice のマスター文書 (控えの無いリンク)', () => {
     const body = '<office:body><office:text><text:p>報告書</text:p><text:section text:name="S"><text:section-source xlink:href="../sub1.odt" text:filter-name="writer8"/>' +
       '<text:h text:outline-level="1"/><text:h text:outline-level="2"/></text:section></office:text></office:body>';
     const content = '<?xml version="1.0" encoding="UTF-8"?><office:document-content ' + NS + '>' + body + '</office:document-content>';
-    const m = await readOdt({ content: new DOMParser().parseFromString(content, 'application/xml'), styles: null, media: null, urls: [] });
+    const m = await readOdt({ content, styles: null, meta: null, flat: false, media: null, urls: [] });
     const texts = m.blocks.filter(b => b.para).map(b => (b.para as any).items.map((it: any) => it.text || '').join(''));
     expect(texts).toEqual(['報告書', '[サブ文書: sub1.odt (中身はこのファイルに無いため表示できません)]']);
   });
@@ -174,7 +174,7 @@ describe('細工した表 (N1)', () => {
       '</table:table></office:text></office:body>';
     const content = '<?xml version="1.0" encoding="UTF-8"?><office:document-content ' + NS + '>' + body + '</office:document-content>';
     const t0 = Date.now();
-    const m = await readOdt({ content: new DOMParser().parseFromString(content, 'application/xml'), styles: null, media: null, urls: [] });
+    const m = await readOdt({ content, styles: null, meta: null, flat: false, media: null, urls: [] });
     expect(Date.now() - t0).toBeLessThan(10000);
     const rows = m.blocks.filter(b => b.row) as any[];
     expect(rows.length).toBeLessThanOrEqual(101);

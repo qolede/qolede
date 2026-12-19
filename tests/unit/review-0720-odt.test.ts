@@ -10,10 +10,9 @@ const NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmln
   'xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" ' +
   'xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:xml="http://www.w3.org/XML/1998/namespace"';
 const STY = '<office:document-styles ' + NS + '><office:styles><text:list-style style:name="Numbers"><text:list-level-style-number text:level="1" style:num-suffix="." style:num-format="1"/></text:list-style></office:styles></office:document-styles>';
-const parse = (x: string) => new DOMParser().parseFromString(x, 'application/xml');
 const body = (x: string) => '<office:document-content ' + NS + '><office:body><office:text>' + x + '</office:text></office:body></office:document-content>';
 const textOf = (p: any) => p.items.map((it: any) => it.text !== undefined ? it.text : (it.img ? '[図]' : '')).join('').replace(/\s+/g, ' ');
-const read = async (x: string, media: any = null) => readOdt({ content: parse(body(x)), styles: parse(STY), media, urls: [] });
+const read = async (x: string, media: any = null) => readOdt({ content: body(x), styles: STY, meta: null, flat: false, media, urls: [] });
 const paras = async (x: string, media: any = null) => (await read(x, media)).blocks.filter((b: any) => b.para).map((b: any) => textOf(b.para));
 
 describe('文書', () => {
