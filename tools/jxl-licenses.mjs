@@ -10,7 +10,7 @@ import { root } from './assemble.mjs';
 
 // 【追加 0.1193】部品の名前を渡せる (node tools/jxl-licenses.mjs sevenz で rust/sevenz/LICENSES.txt)。既定は jxl
 const NAME = process.argv[2] || 'jxl';
-const WHAT = { jxl: 'JPEG XL の復号', sevenz: '7z 書庫の展開', xdw: 'DocuWorks の文書の読み取り', brotli: '同梱の部品を Brotli から広げる所', kernels: '計算の芯', md: 'Markdown の整形', laszip: 'LAZ の点の記録の展開', draco: 'glTF の Draco 圧縮の復号' }[NAME];   // 【変更 0.2662】xdw 【変更 0.9711】brotli 【変更 0.9931】kernels 【変更 0.10001】md 【変更 0.10011】laszip 【変更 0.10012】draco
+const WHAT = { jxl: 'JPEG XL の復号', sevenz: '7z 書庫の展開', xdw: 'DocuWorks の文書の読み取り', brotli: '同梱の部品を Brotli から広げる所', kernels: '計算の芯', md: 'Markdown の整形', laszip: 'LAZ の点の記録の展開', draco: 'glTF の Draco 圧縮の復号', ppt: 'PowerPoint 97-2003 (.ppt) の予備の読み取り' }[NAME];   // 【変更 0.2662】xdw 【変更 0.9711】brotli 【変更 0.9931】kernels 【変更 0.10001】md 【変更 0.10011】laszip 【変更 0.10012】draco 【変更 0.10751】ppt
 if (!WHAT) { console.error('部品の名前が違います: ' + NAME); process.exit(1); }
 
 // rust/ で cargo を走らせて出力を返す (失敗したら止まる)

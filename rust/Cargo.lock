@@ -818,6 +818,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4edb17caef3dff99bf51ec861740f49c9f101414b977badc7799eaa8e3f5784c"
 
 [[package]]
+name = "ppt"
+version = "0.0.0"
+dependencies = [
+ "sha1",
+]
+
+[[package]]
 name = "proc-macro2"
 version = "1.0.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"

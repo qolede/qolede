@@ -35,6 +35,7 @@ const MODULES = [
   { name: 'draco', pack: 'draco/draco.wasm.gz.b64.txt', gzip: true },
   // 【追加 0.1591】計算の芯 (展開・照合値など)。呼ぶ所が同期なので gzip にせず base64 だけにする (new WebAssembly.Module で同期に組み立てる)。
   // 【変更 0.1601】HTML に 1 回だけ埋め込む (src/manifest.json、id="qd-kernels-pack")。0.1600 までは common/kernels.ts が ?raw で読んでいた
+  { name: 'ppt', pack: 'ppt/ppt.wasm.br.b64.txt' },   // 【追加 0.10751】PowerPoint 97-2003 (.ppt) の予備の読み取り (自前、[MS-PPT] ほかの公開仕様から)。formats/office/ppt-wasm.ts が ?pack で読む
   { name: 'kernels', pack: 'kernels/kernels.wasm.b64.txt', raw: true },
 ];
 const check = process.argv.includes('--check');

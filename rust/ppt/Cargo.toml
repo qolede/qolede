@@ -1,0 +1,15 @@
+[package]
+name = "ppt"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+# 【追加 0.10751】PowerPoint 97-2003 (.ppt・.pps・.pot) の予備の読み取り (自前)。作者の決定 (2026-12-19「仕様から自前で書く」):
+# 同梱の @file-viewer/ppt・@web-ppt/core (JS) の代わりに、Microsoft の公開仕様 [MS-PPT]・[MS-ODRAW]・[MS-CFB]・[MS-OFFCRYPTO] と
+# 2 つの部品の動き (読み飛ばし方) を読み取って書いた 1 つの読み取り。.ppt を開いたときだけ展開する別の部品 (Brotli)。
+# 計画と段は /mnt/project-files/ppt-wasm-10801/ の報告。版は rust/Cargo.lock で固定する。
+[dependencies]
+sha1 = { version = "=0.11.0", default-features = false }
