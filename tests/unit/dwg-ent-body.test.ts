@@ -33,6 +33,9 @@ const KINDS: [number, string][] = [
   [12, '_readVertex'],
   [13, '_readVertex'],
   [14, '_readVertex'],
+  [28, '_entFace3d'],   // 【追加 0.9923】
+  [29, '_entPolyFaceMesh'],   // 【追加 0.9923】
+  [30, '_entPolygonMesh'],   // 【追加 0.9923】
 ];
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s; }; }

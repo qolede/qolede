@@ -2263,35 +2263,21 @@ export class BaseDwgParser {
     this._pend = { kind: two ? 'poly2d' : 'poly3d', owned: R[9], closed, ex, ez, dsw, dew, segDash };
     return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
   }
+  // 【変更 0.9923】POLYLINE_PFACE・POLYLINE_MESH・3DFACE の読みは dwg_ent.rs。ここは読んだ数から控えと辺を作るだけ
   _entPolyFaceMesh(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】POLYLINE_PFACE
-    const r = o.r, v = this.ver, P0 = entityP0;
-    const nv = r.readBS(), nf = r.readBS();
-    this._pend = { kind: 'pface', m: nv, n: nf, owned: v >= 18 ? r.readBL() : 0 };
-    return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
+    const R = this._kernOf(o.r).body(29, o.r, this.ver);
+    this._pend = { kind: 'pface', m: R[2], n: R[3], owned: R[4] };
+    return entityP0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
   }
   _entPolygonMesh(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】POLYLINE_MESH
-    const r = o.r, v = this.ver, P0 = entityP0;
-    const mFlags = r.readBS(); r.readBS();   // 【変更 0.977】旗 (DXF の 70。1 = M の向きに閉じる・32 = N の向きに閉じる) を残す
-    const m = r.readBS(), n = r.readBS();
-    r.readBS(); r.readBS();
-    this._pend = { kind: 'mesh', m, n, owned: v >= 18 ? r.readBL() : 0, flags: mFlags };
-    return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
+    const R = this._kernOf(o.r).body(30, o.r, this.ver);   // 【変更 0.977】旗 (DXF の 70。1 = M の向きに閉じる・32 = N の向きに閉じる) を残す
+    this._pend = { kind: 'mesh', m: R[3], n: R[4], owned: R[5], flags: R[2] };
+    return entityP0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
   }
   _entFace3d(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】3DFACE。見える辺を線で描く
-    const r = o.r, pre = this.ver <= 14, P0 = entityP0;
-    let p1, p2, p3, p4, inv = 0;
-    if (pre) {
-      p1 = r.read3BD(); p2 = r.read3BD(); p3 = r.read3BD(); p4 = r.read3BD();
-      inv = r.readBS();
-    } else {
-      const noFlags = r.readBit(), zZero = r.readBit();
-      const x = r.readRD(), y = r.readRD(), z = zZero ? 0 : r.readRD();
-      p1 = [x, y, z];
-      const dd = (q: number[]) => [r.readDD(q[0]), r.readDD(q[1]), r.readDD(q[2])];
-      p2 = dd(p1); p3 = dd(p2); p4 = dd(p3);
-      if (!noFlags) inv = r.readBS();
-    }
-    return DwgHelpers.faceEdges([p1, p2, p3, p4], inv, P0());
+    const R = this._kernOf(o.r).body(28, o.r, this.ver);
+    const p = (i: number) => [R[2 + 3 * i], R[3 + 3 * i], R[4 + 3 * i]];
+    return DwgHelpers.faceEdges([p(0), p(1), p(2), p(3)], R[14], entityP0());
   }
   _entLeader(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】LEADER。【変更 0.1211】矢印とスプラインの引出線も描く
     const r = o.r, v = this.ver, P0 = entityP0;
