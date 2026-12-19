@@ -11,6 +11,7 @@ import { Dwg2007Parser } from '../../src/cad-engine/dwg-2007';
 import { Dwg2010Parser } from '../../src/cad-engine/dwg-2010';
 import { DwgBitReader } from '../../src/cad-engine/dwg-bits';
 import { DwgKernel } from '../../src/cad-engine/dwg-kernel';
+import { CadWipeout } from '../../src/cad-engine/model';
 
 const REF = path.resolve(__dirname, 'ref/dwg-ts/dwg-base.ts');
 const has = fs.existsSync(REF);
@@ -784,6 +785,8 @@ describe.skipIf(!has)('表のオブジェクト (0.11802〜)', () => {
     [600, '色見本', p => p._dbColorRgb(0x10n)],   // 【追加 0.11807】型は図面ごとの番号 (classNames で DBCOLOR)
     [601, '下敷きの定義の名前', p => p._underlayDefName(0x10n)],   // 【追加 0.11808】
     [602, '画像の定義の名前', p => p._imageDefName(0x10n)],   // 【追加 0.11808】
+    [603, '持ち主', p => p._ownerOf(0x10n)],   // 【追加 0.11809】
+    [604, 'WIPEOUT の枠', p => { const w = Object.create(CadWipeout.prototype); w.frame = null; p.wipeoutVarsHandle = 0x10n; p.applyWipeoutFrame([w], {}); return w.frame; }],   // 【追加 0.11809】
   ];
   for (const ver of [14, 15, 18, 21, 24, 27, 32]) {
     test('版 ' + ver, async () => {

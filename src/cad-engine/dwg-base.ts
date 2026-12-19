@@ -1505,8 +1505,10 @@ export class BaseDwgParser {
     try {
       if (!h || !this.objectMap.has(h)) return 0n;
       const info = this.getObjectReaderAndType(this.objectMap.get(h));
-      this._objHead(info);
-      return DwgHelpers.resolveHandle(this.handleSectionReader(info).readHandle(), h);
+      // 【変更 0.11809】読み (見出し・ハンドルの区画の位置決め・先頭のハンドル) は rust/kernels の dwg_tbl.rs (dwg_tbl の 2003)
+      const { R, st } = this._kernOf(info.reader).tbl(2003, info, this.ver);
+      if (st) return 0n;
+      return DwgHelpers.resolveHandle(DwgKernel.ref(R, 14)!, h);
     } catch { return 0n; }
   }
   /** 【追加 0.1185】ブロックの切り抜き (SPATIAL_FILTER) を読み、挿入に境界を付ける (acad-ts の _readSpatialFilter と同じ並び) */
@@ -1544,8 +1546,10 @@ export class BaseDwgParser {
     let frame: boolean;
     try {
       const info = this.getObjectReaderAndType(this.objectMap.get(h));
-      this._objHead(info);
-      frame = info.reader.readBS() !== 0;
+      // 【変更 0.11809】読み (見出しと BS) は rust/kernels の dwg_tbl.rs (dwg_tbl の 2004)
+      const { R, st } = this._kernOf(info.reader).tbl(2004, info, this.ver);
+      if (st) throw DwgKernel.error(st);
+      frame = R[8] !== 0;
     } catch (e) { ParseWarn.skip('BaseDwgParser.wipeoutVars', e); return; }
     for (const list of [modelEnts, ...Object.values(blocks).map(b => b.entities())]) for (const e of list) if (e instanceof CadWipeout) e.frame = frame;
   }
