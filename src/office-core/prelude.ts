@@ -127,7 +127,8 @@ export function elTree(el: Element | null | undefined, out: string[] = []): stri
   if (!el) { out.push('\u0002\u0003'); return out; }
   out.push('\u0002' + el.localName);
   const a = el.attributes;
-  if (a && el.hasAttributes?.() !== false) for (let i = 0, n = a.length; i < n; i++) out.push('\u0001' + a[i].localName + '\u0001' + a[i].value);
+  // 【変更 0.10403】名前空間のある属性は 名前空間 U+0005 局所名 (r:embed などの関係 Id を見分ける)
+  if (a && el.hasAttributes?.() !== false) for (let i = 0, n = a.length; i < n; i++) { const x = a[i]; out.push('\u0001' + (x.namespaceURI ? x.namespaceURI + '\u0005' : '') + x.localName + '\u0001' + x.value); }
   // 【変更 0.10402】子の文字と CDATA も U+0004 文字 で渡す (部品の textContent を同じにする)
   for (let c = el.firstChild; c; c = c.nextSibling) {
     if (c.nodeType === 1) elTree(c as Element, out);

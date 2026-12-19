@@ -7,7 +7,7 @@
 //! XML の文字に U+0001〜U+0004 は入らないので区切りに使える。図形の部品の XML を丸ごと Rust で読むようになるまでの橋。
 
 use crate::jsutil::json_num_push as json_num;
-use crate::ooxml::{dml_color, index, kid, kids, oa, onum, slice, theme_from_pairs, Theme, S};
+use crate::ooxml::{dml_color, index, kid, kids, oa, onum, rel_id, slice, theme_from_pairs, Theme, S};
 use crate::set_result;
 use crate::xml::{eq, json_str, js_number, Attr, Child, Doc, Elem};
 
@@ -28,7 +28,16 @@ pub(crate) fn tree_doc(t: &[u16]) -> (Doc, Vec<Option<usize>>) {
                     i += 1;
                     let k = field(&mut i);
                     let v = if i < t.len() && t[i] == 1 { i += 1; field(&mut i) } else { Vec::new() };
-                    attrs.push(Attr { qname: k.clone(), local: k, ns: None, value: v });
+                    // 【追加 0.10403】名前空間のある属性は 名前空間 U+0005 局所名
+                    let (ns, k) = match k.iter().position(|&c| c == 5) {
+                        Some(q) => {
+                            let u = k[..q].to_vec();
+                            let n = match d.nss.iter().position(|x| *x == u) { Some(n) => n, None => { d.nss.push(u); d.nss.len() - 1 } };
+                            (Some(n), k[q + 1..].to_vec())
+                        }
+                        None => (None, k),
+                    };
+                    attrs.push(Attr { qname: k.clone(), local: k, ns, value: v });
                 }
                 let e = d.els.len();
                 let parent = stack.last().copied();
@@ -307,6 +316,37 @@ pub unsafe extern "C" fn dml_text(tp: *const u16, tn: usize, hp: *const u16, hn:
         }
         s.push(']');
     }
+    s.push('}');
+    set_result(s.into_bytes());
+    0
+}
+
+// ---- 【追加 0.10403】画像の塗り (src/office-core/dml.ts の fillImage の読み) ----
+
+/// blipFill を読む。tp = elTree の字 (blipFill 1 つ)。結果は JSON {"id": 画像の関係 Id (SVG があればそちら) | null,
+/// "crop": [左, 上, 幅, 高さ] (% 。切り取りが無い・幅か高さが 0 以下なら null), "gray": 灰色にするか, "opacity": 不透明度 | null}
+#[no_mangle]
+pub unsafe extern "C" fn dml_blip(tp: *const u16, tn: usize) -> i32 {
+    let (d, tops) = tree_doc(slice(tp, tn));
+    let bf = tops.first().copied().flatten();
+    let blip = kid(&d, bf, "blip");
+    let mut id = rel_id(&d, blip, "embed");
+    let found = |name: &str| { let mut o = Vec::new(); if let Some(b) = blip { desc(&d, b, name, &mut o); } o };
+    for e in found("svgBlip") { if let Some(x) = truthy(rel_id(&d, Some(e), "embed")) { id = Some(x); } }
+    let mut s = String::from("{\"id\":");
+    opt_json(&mut s, id);
+    let sr = kid(&d, bf, "srcRect");
+    let q = |n: &str| num0(&d, sr, n) / 100000.0;
+    let (l, t, r, b) = (q("l"), q("t"), q("r"), q("b"));
+    s.push_str(",\"crop\":");
+    let (fw, fh) = (1.0 - l - r, 1.0 - t - b);
+    if (l != 0.0 || t != 0.0 || r != 0.0 || b != 0.0) && fw > 0.0 && fh > 0.0 {
+        s.push('['); json_num(&mut s, -l / fw * 100.0); s.push(','); json_num(&mut s, -t / fh * 100.0);
+        s.push(','); json_num(&mut s, 100.0 / fw); s.push(','); json_num(&mut s, 100.0 / fh); s.push(']');
+    } else { s.push_str("null"); }
+    s.push_str(if found("grayscl").is_empty() { ",\"gray\":false" } else { ",\"gray\":true" });
+    s.push_str(",\"opacity\":");
+    match found("alphaModFix").first() { Some(&a) => json_num(&mut s, onum(oa(&d, Some(a), "amt")).unwrap_or(100000.0) / 100000.0), None => s.push_str("null") }
     s.push('}');
     set_result(s.into_bytes());
     0
