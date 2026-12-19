@@ -291,6 +291,27 @@ export const JwwColor = {
   }
 };
 // =================================================================================================
+// 【追加 0.10902】図面の描き方 (作者の依頼 2026-12-19「設定で選べるのはいい」)。auto (既定) は使えれば GPU (WebGL2)、無ければ canvas。
+// webgl2 は GPU を使う (使えないときは canvas)。canvas は GPU を使わない (表示が崩れる・遅いときの逃げ道)。WebGPU を足したら選択肢を加える
+export const DrawEngine = {
+  current: 'auto' as 'auto' | 'webgl2' | 'canvas',
+  KEY: 'edeliv-viewer-draw-engine',
+  init() {
+    let v = null;
+    try { v = localStorage.getItem(DrawEngine.KEY); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
+    DrawEngine.current = v === 'webgl2' || v === 'canvas' ? v : 'auto';
+  },
+  apply(v: string) {
+    const next = v === 'webgl2' || v === 'canvas' ? v : 'auto';
+    if (next === DrawEngine.current) return;
+    DrawEngine.current = next;
+    try { localStorage.setItem(DrawEngine.KEY, next); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
+    const sel = document.getElementById('set-draw-engine') as HTMLSelectElement | null;
+    if (sel) sel.value = next;
+    if (window.currentCadRenderer) window.currentCadRenderer.setTheme(window.currentCadRenderer.theme);
+  }
+};
+// =================================================================================================
 // 【追加 0.918】標準PDF (ブラウザ内蔵の PDF ビューワー) のツールバーを出すか (作者の依頼)。既定は出さない。
 // ツールバーには手書き・強調表示・テキストの追加などの書き込みのボタンがある。Qolédé はファイルの写し (blob) を見せているので、
 // 書き込んでも元のファイルは変わらず、残すには別のファイルとして保存するしかない。紛らわしいので既定では隠す。

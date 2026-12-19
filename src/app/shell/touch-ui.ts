@@ -1,7 +1,7 @@
 import { devLog, ignored } from '../../common/ignore';   // 【追加 0.562】
 import { anchorPop, coveredByOverlay, escapeHtml, focusFirstShown, focusInside, hidePop, holdNavKeys, initPop, pageEl, showPop } from '../base/prelude';
 import { ViewMode } from '../base/view-mode';   // 【追加 0.514】
-import { clearSavedPrefs, GalleryTip, ImgSelf, INITIAL_FIT_CHOICES, InitialFit, JwwColor, JwwEmbed, NativePdfBar, RecentPref, ToolbarSize, TreeTip, UiText, type TipPref } from '../base/view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
+import { clearSavedPrefs, DrawEngine, GalleryTip, ImgSelf, INITIAL_FIT_CHOICES, InitialFit, JwwColor, JwwEmbed, NativePdfBar, RecentPref, ToolbarSize, TreeTip, UiText, type TipPref } from '../base/view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { NativeImg } from '../formats/image/native-img';   // 【追加 0.802】
 import { AppState } from '../base/app-state';
 import { PdfPane } from '../formats/pdf/pdf-view';
@@ -1017,6 +1017,24 @@ const TouchUi_ = {
       sel.addEventListener('change', () => JwwColor.apply(sel.value));
       g.appendChild(sel);
       row('JWW の線の色', g, '印刷向けは線色 1〜7 を黒、8 を灰、9 を薄灰で描きます。jw_cad の画面の色 (既定) は、図面に保存された画面の色 (水色・緑・紫など) とソリッドの任意色で描きます。印刷にも効きます');
+    }
+    // 【追加 0.10902】図面の描き方
+    {
+      const g = document.createElement('div');
+      g.className = 'tb-group';
+      const sel = document.createElement('select');
+      sel.id = 'set-draw-engine';
+      sel.setAttribute('aria-label', '図面の描き方');
+      for (const [v, t] of [['auto', '自動 (既定)'], ['webgl2', 'GPU (WebGL2)'], ['canvas', 'canvas (GPU を使わない)']]) {
+        const o = document.createElement('option');
+        o.value = v;
+        o.textContent = t;
+        sel.appendChild(o);
+      }
+      sel.value = DrawEngine.current;
+      sel.addEventListener('change', () => DrawEngine.apply(sel.value));
+      g.appendChild(sel);
+      row('図面の描き方', g, '自動 (既定) は、使えれば GPU で線・円・円弧・折れ線・塗りを描き、拡大や移動を速くします。表示が崩れる・かえって遅いときは canvas を選んでください');
     }
     // 【追加 0.3405】JWW の埋め込み文字
     {
