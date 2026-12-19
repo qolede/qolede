@@ -372,7 +372,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     else if (wrapLines.has(p)) { el.style.textAlign = 'justify'; el.style.textAlignLast = 'justify'; }   // 【追加 0.6901】折り返した行は両端揃え
     const ind: JtdxIndent | null | undefined = p.indent;
     if (ind) {
-      const u = (v: number) => ind.mm ? v / 100 + 'mm' : v / 2 + 'em';
+      // 【変更 0.10861】字下げの 1 字は字送り (文字の大きさ + 字間)。一太郎の PDF で、4 字下げの行の頭は余白から 4 × 字送りの所にあった
+      // (字送り 3.95 mm・文字の大きさ 3.70 mm の文書で 1 字あたり 0.25 mm、8 字下げで 2 mm 左にずれていた)。0.10860 までは文字の大きさ (em) で測っていた
+      const u = (v: number) => ind.mm ? v / 100 + 'mm' : 'calc(' + v / 2 + ' * (1em + var(--jtd-ls, 0em)))';
       if (ind.left) el.style.paddingInlineStart = u(ind.left);   // 【変更 0.275】行の始まりの側 (横書きは左、縦書きは上)
       if (ind.right) el.style.paddingInlineEnd = u(ind.right);
       if (ind.firstLeft !== ind.left) el.style.textIndent = u(ind.firstLeft - ind.left);

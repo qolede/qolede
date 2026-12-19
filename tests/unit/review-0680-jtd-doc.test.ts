@@ -28,7 +28,7 @@ describe('一太郎の書式付きの本文', () => {
     let host = await jtd({ runs: [{ text: 'あいう' }], indent: { mm: false, left: 0, right: 3, firstLeft: 0, firstRight: 40 } });
     const sp = host.querySelector<HTMLElement>('.jtd-fp > .jtd-first-right');
     expect(sp).toBeTruthy();
-    expect(sp?.style.inlineSize).toBe('18.5em');   // (40 − 3) ÷ 2 字
+    expect(sp?.style.inlineSize).toBe('calc(18.5 * (1em + var(--jtd-ls, 0em)))');   // (40 − 3) ÷ 2 字 (【変更 0.10861】1 字は字送り)
     expect(host.querySelector('.jtd-fp')?.firstElementChild).toBe(sp);
     host.remove();
     host = await jtd({ runs: [{ text: 'あいう' }], indent: { mm: false, left: 0, right: 14, firstLeft: 0, firstRight: 0 } });
