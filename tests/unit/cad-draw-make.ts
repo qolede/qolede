@@ -88,7 +88,22 @@ export function makeDxf(seed: number, n: number): string {
       // 【追加 0.10906】XLINE・RAY
       g(0, R() < 0.5 ? 'XLINE' : 'RAY'); common(); g(10, P()); g(20, P()); g(11, (R() * 2 - 1).toFixed(3)); g(21, (R() * 2 - 1).toFixed(3));
     }
-    else { g(0, 'POINT'); common(); g(10, P()); g(20, P()); }
+    else if (t < 0.98) { g(0, 'POINT'); common(); g(10, P()); g(20, P()); }
+    else {
+      // 【追加 0.10908】複数行の文字: 字ごとの色・高さ・幅・斜体・書体・太字・斜字・下線・上線・取り消し線・タブ・折り返し・付け位置・回転
+      //   (積み上げ \\S と字間 \\T は JS で描く)
+      const parts = ['\\C1;赤い字', '\\H2x;大きな字', '\\Lunder\\l', '\\Oover\\o', '\\Kstrike\\k', '\\fArial|b1|i1;bold italic', '\\Q15;oblique',
+        '\\W0.7;narrow', '\\c16711680;rgb', '\\C256;bylayer', '\\fMS Gothic|b0|i0;ゴシック', 'tab\tafter', '長い文の折り返しを試す長い文の折り返し', '\\T1.5;track', '\\S1/2;'];
+      let txt = 'M' + i;
+      const m = 1 + Math.floor(R() * 5);
+      for (let j = 0; j < m; j++) txt += (R() < 0.4 ? '\\P' : ' ') + parts[Math.floor(R() * parts.length)];
+      g(0, 'MTEXT'); common(); g(10, P()); g(20, P()); g(40, (1 + R() * 20).toFixed(2));
+      if (R() < 0.6) g(41, (20 + R() * 200).toFixed(2));
+      g(71, 1 + Math.floor(R() * 9));
+      if (R() < 0.4) g(50, (R() * 360).toFixed(2));
+      if (R() < 0.15) g(230, -1);
+      g(1, txt);
+    }
   }
   g(0, 'ENDSEC'); g(0, 'EOF');
   return o.join('\n') + '\n';
