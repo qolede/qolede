@@ -431,6 +431,231 @@ pub(crate) fn anchor_json(s: &mut String, d: &Doc, el: usize) {
     }
     s.push('}');
 }
+// ---- 【追加 0.11207】VML の図形 (w:pict・w:object の中。page-flow.ts の vml・vmlShape と docx.ts の vmlStyle・vmlLen・vmlColor が読んでいた所。
+//      0.11206 までは tests/unit/ref/docx-vml-ts.ts) ----
+/// 数 (NaN・無限大は JSON に書けないので "\u0000NaN" などの文字にし、JS の reviver が戻す)
+fn jnum(s: &mut String, v: f64) {
+    if v.is_nan() { s.push_str("\"\\u0000NaN\""); } else if v.is_infinite() { s.push_str(if v > 0.0 { "\"\\u0000Infinity\"" } else { "\"\\u0000-Infinity\"" }); } else { json_num(s, v); }
+}
+fn jopt(s: &mut String, v: Option<f64>) { match v { Some(v) => jnum(s, v), None => s.push_str("null") } }
+/// VML の style 属性 (「名前:値;」の並び。名前は前後の空白を除いて小文字、値は前後の空白を除く。同じ名前は後のもの)
+struct VStyle { kv: Vec<(String, S)> }
+impl VStyle {
+    fn parse(v: Option<&[u16]>) -> VStyle {
+        let mut kv = Vec::new();
+        for part in v.unwrap_or(&[]).split(|&c| c == 0x3B) {
+            let Some(i) = part.iter().position(|&c| c == 0x3A) else { continue };
+            if i == 0 { continue; }
+            let k = String::from_utf16_lossy(trim16(&part[..i])).to_lowercase();
+            kv.push((k, trim16(&part[i + 1..]).to_vec()));
+        }
+        VStyle { kv }
+    }
+    fn get(&self, k: &str) -> Option<&[u16]> { self.kv.iter().rev().find(|x| x.0 == k).map(|x| &x.1[..]) }
+    fn set(&mut self, k: &str, v: S) { self.kv.push((k.to_string(), v)); }
+    /// JS の真 (あって空でない)
+    fn t(&self, k: &str) -> Option<&[u16]> { truthy(self.get(k)) }
+}
+/// vmlLen: /^\s*(-?[\d.]+)\s*(pt|in|cm|mm|px|em|pc)?/i
+fn vml_len(v: Option<&[u16]>) -> Option<f64> {
+    let v = v.unwrap_or(&[]);
+    let mut i = 0;
+    while i < v.len() && js_ws16(v[i]) { i += 1; }
+    let a = i;
+    if i < v.len() && v[i] == 0x2D { i += 1; }
+    let d0 = i;
+    while i < v.len() && (v[i] == 0x2E || (0x30..=0x39).contains(&v[i])) { i += 1; }
+    if i == d0 { return None; }
+    let n = crate::xml::js_number(&v[a..i]);
+    while i < v.len() && js_ws16(v[i]) { i += 1; }
+    let lc = |c: u16| if (0x41..=0x5A).contains(&c) { c + 32 } else { c };
+    let unit = if i + 1 < v.len() { [lc(v[i]) as u8 as char, lc(v[i + 1]) as u8 as char] } else { [' ', ' '] };
+    let ok = |c: u16| c < 0x80;
+    let unit = if i + 1 < v.len() && ok(v[i]) && ok(v[i + 1]) { unit.iter().collect::<String>() } else { String::new() };
+    Some(match unit.as_str() { "pt" => n * 96.0 / 72.0, "in" => n * 96.0, "cm" => n * 96.0 / 2.54, "mm" => n * 96.0 / 25.4, "pc" => n * 12.0 * 96.0 / 72.0, "em" => n * 16.0, _ => n })
+}
+/// JS の (v || 0) (NaN・0・-0 は 0)
+/// JS の (v || 1)
+fn or1(v: Option<f64>) -> f64 { match v { Some(x) if !x.is_nan() && x != 0.0 => x, _ => 1.0 } }
+fn or0(v: Option<f64>) -> f64 { match v { Some(x) if !x.is_nan() && x != 0.0 => x, _ => 0.0 } }
+fn num_str(v: f64) -> S { let mut t = String::new(); js_num_push(&mut t, v); u(&t) }
+const VML_COLORS: [(&str, &str); 18] = [("black", "#000000"), ("white", "#FFFFFF"), ("red", "#FF0000"), ("green", "#008000"), ("blue", "#0000FF"), ("yellow", "#FFFF00"),
+    ("gray", "#808080"), ("silver", "#C0C0C0"), ("navy", "#000080"), ("maroon", "#800000"), ("lime", "#00FF00"), ("aqua", "#00FFFF"), ("teal", "#008080"),
+    ("fuchsia", "#FF00FF"), ("purple", "#800080"), ("olive", "#808000"), ("window", "#FFFFFF"), ("windowText", "#000000")];
+/// VML の色 (#rgb・#rrggbb・色の名前) を #RRGGBB に。読めなければ None (0.11206 までは constructor などの名前が Object の性質に当たっていた)
+pub(crate) fn vml_color(v: Option<&[u16]>) -> Option<String> {
+    let v = truthy(v)?;
+    let end = v.iter().position(|&c| js_ws16(c) || c == 0x5B).unwrap_or(v.len());
+    let t = String::from_utf16_lossy(trim16(&v[..end]));
+    let hex = |x: &str| x.bytes().all(|b| b.is_ascii_hexdigit());
+    if t.len() == 4 && t.starts_with('#') && hex(&t[1..]) { let b: Vec<char> = t.chars().collect(); return Some(format!("#{0}{0}{1}{1}{2}{2}", b[1], b[2], b[3]).to_uppercase()); }
+    if t.len() == 7 && t.starts_with('#') && hex(&t[1..]) { return Some(t.to_uppercase()); }
+    let lo = t.to_lowercase();
+    VML_COLORS.iter().find(|x| x.0 == t).or_else(|| VML_COLORS.iter().find(|x| x.0 == lo)).map(|x| x.1.to_string())
+}
+fn jstr_opt(s: &mut String, v: Option<String>) { match v { Some(v) => json_str(s, &u(&v)), None => s.push_str("null") } }
+/// 子孫の要素から局所名の最初のもの (自分は入れない。getElementsByTagNameNS('*', 名) の [0])
+fn desc_first(d: &Doc, e: usize, name: &str) -> Option<usize> {
+    let mut st: Vec<usize> = d.els[e].kids.iter().rev().filter_map(|c| if let crate::xml::Child::E(k) = c { Some(*k) } else { None }).collect();
+    while let Some(x) = st.pop() {
+        if eq(&d.els[x].local, name) { return Some(x); }
+        for c in d.els[x].kids.iter().rev() { if let crate::xml::Child::E(k) = c { st.push(*k); } }
+    }
+    None
+}
+const VML_TOP: [&str; 9] = ["shape", "rect", "roundrect", "oval", "line", "image", "group", "polyline", "arc"];
+/// 図形 1 つ (vmlShape) を読んで節を足す。グループの子は積み上げで後から読む
+fn vml_node(s: &mut String, d: &Doc, e: usize, st: &mut VStyle, parent: i64, k: usize, pos: Option<(f64, f64)>, todo: &mut Vec<(usize, i64, VStyle, usize, (f64, f64))>, idx: i64) {
+    let ln = &d.els[e].local;
+    let mut w = or0(vml_len(st.get("width")));
+    let mut h = or0(vml_len(st.get("height")));
+    s.push_str("{\"p\":"); json_num(s, parent as f64);
+    s.push_str(",\"k\":"); json_num(s, k as f64);
+    s.push_str(",\"ln\":"); json_str(s, ln);
+    if let Some((l, t)) = pos { s.push_str(",\"pos\":["); jnum(s, l); s.push(','); jnum(s, t); s.push(']'); }
+    if eq(ln, "line") {
+        let pair = |n: &str| -> (f64, f64) {
+            let v = truthy(attr(d, e, n)).map(|x| x.to_vec()).unwrap_or_else(|| u("0,0"));
+            let mut it = v.split(|&c| c == 0x2C);
+            let a = it.next().map(|x| x.to_vec());
+            let b = it.next().map(|x| x.to_vec());
+            (or0(vml_len(a.as_deref())), or0(vml_len(b.as_deref())))
+        };
+        let (x1, y1) = pair("from");
+        let (x2, y2) = pair("to");
+        w = crate::xmlss::jmax(1.0, (x2 - x1).abs()); h = crate::xmlss::jmax(1.0, (y2 - y1).abs());
+        let (mx, my) = (crate::xmlss::jmin(x1, x2), crate::xmlss::jmin(y1, y2));
+        let mut ml = num_str(mx * 0.75); ml.extend(u("pt")); st.set("margin-left", ml);
+        let mut mt = num_str(my * 0.75); mt.extend(u("pt")); st.set("margin-top", mt);
+        s.push_str(",\"line\":["); jnum(s, x1 - mx); s.push(','); jnum(s, y1 - my); s.push(','); jnum(s, x2 - mx); s.push(','); jnum(s, y2 - my); s.push(',');
+        json_str(s, &u(&vml_color(attr(d, e, "strokecolor")).unwrap_or_else(|| "#000000".into()))); s.push(',');
+        jnum(s, or1(vml_len(Some(truthy(attr(d, e, "strokeweight")).unwrap_or(&u("0.75pt")))))); s.push(']');
+    }
+    s.push_str(",\"w\":"); jnum(s, w);
+    s.push_str(",\"h\":"); jnum(s, h);
+    if let Some(r) = st.t("rotation") { s.push_str(",\"rot\":"); jnum(s, crate::ods::parse_float(&String::from_utf16_lossy(r))); }
+    if eq(ln, "group") {
+        let nums = |n: &str, dflt: &str| -> Vec<f64> { let v = truthy(attr(d, e, n)).map(|x| x.to_vec()).unwrap_or_else(|| u(dflt)); v.split(|&c| c == 0x2C).map(|x| crate::xml::js_number(x)).collect() };
+        let cs = nums("coordsize", "1000,1000");
+        let co = nums("coordorigin", "0,0");
+        let at = |v: &Vec<f64>, i: usize| v.get(i).copied();
+        let (sx, sy) = (w / at(&cs, 0).filter(|x| !x.is_nan() && *x != 0.0).unwrap_or(1.0), h / at(&cs, 1).filter(|x| !x.is_nan() && *x != 0.0).unwrap_or(1.0));
+        let (co0, co1) = (or0(at(&co, 0)), or0(at(&co, 1)));
+        s.push_str(",\"grp\":true}");
+        let mut add = Vec::new();
+        for (ck, c) in kids(d, Some(e), None).into_iter().enumerate() {
+            let cl = &d.els[c].local;
+            if !["shape", "rect", "roundrect", "oval", "line", "image", "group", "polyline"].iter().any(|n| eq(cl, n)) { continue; }
+            let cst = VStyle::parse(attr(d, c, "style"));
+            let pf = |k: &str| crate::ods::parse_float(&String::from_utf16_lossy(cst.get(k).unwrap_or(&[])));
+            let pfu = |k: &str| if cst.get(k).is_some() { pf(k) } else { f64::NAN };
+            let (cw, ch) = (or0(Some(pfu("width"))) * sx, or0(Some(pfu("height"))) * sy);
+            let (left, top) = ((or0(Some(pfu("left"))) - co0) * sx, (or0(Some(pfu("top"))) - co1) * sy);
+            let mut sub = cst;
+            let mut wv = num_str(cw); wv.extend(u("px")); sub.set("width", wv);
+            let mut hv = num_str(ch); hv.extend(u("px")); sub.set("height", hv);
+            add.push((c, idx, sub, ck, (left, top)));
+        }
+        for x in add.into_iter().rev() { todo.push(x); }
+        return;
+    }
+    if let Some(imd) = kid(d, Some(e), "imagedata") {
+        s.push_str(",\"img\":"); opt_str(s, truthy(crate::ooxml::rel_id(d, Some(imd), "id")).or_else(|| attr(d, imd, "relid")));
+        s.push('}');
+        return;
+    }
+    if !eq(ln, "line") {
+        let no = |v: Option<&[u16]>| { let v = v.unwrap_or(&[]); let l = String::from_utf16_lossy(v).to_ascii_lowercase(); v.iter().all(|&c| c < 0x80) && (l == "f" || l == "false") };
+        let filled = !no(attr(d, e, "filled"));
+        let stroked = !no(attr(d, e, "stroked"));
+        let fill_el = kid(d, Some(e), "fill");
+        let fc = if filled { Some(vml_color(oa(d, fill_el, "color")).or_else(|| vml_color(attr(d, e, "fillcolor"))).unwrap_or_else(|| "#FFFFFF".into())) } else { None };
+        let sc = if stroked { Some(vml_color(oa(d, kid(d, Some(e), "stroke"), "color")).or_else(|| vml_color(attr(d, e, "strokecolor"))).unwrap_or_else(|| "#000000".into())) } else { None };
+        let sw = or1(vml_len(Some(truthy(attr(d, e, "strokeweight")).unwrap_or(&u("0.75pt")))));
+        let ty = attr(d, e, "type").unwrap_or(&[]);
+        let t202 = u("t202");
+        let tbx = kid(d, Some(e), "textbox");
+        let is_text = ty.windows(4).any(|x| x == &t202[..]) || tbx.is_some();
+        let custom = eq(ln, "shape") && truthy(attr(d, e, "path")).is_some() && !is_text;
+        if (fc.is_some() || sc.is_some()) && !custom && w > 0.0 && h > 0.0 {
+            s.push_str(",\"g\":[");
+            if eq(ln, "oval") {
+                s.push_str("\"ellipse\","); jnum(s, w / 2.0); s.push(','); jnum(s, h / 2.0); s.push(',');
+                jnum(s, crate::xmlss::jmax(0.0, w / 2.0 - sw / 2.0)); s.push(','); jnum(s, crate::xmlss::jmax(0.0, h / 2.0 - sw / 2.0));
+            } else {
+                let arc = if eq(ln, "roundrect") {
+                    let a = truthy(attr(d, e, "arcsize"));
+                    let v = crate::ods::parse_float(&String::from_utf16_lossy(a.unwrap_or(&u("0.2"))));
+                    v / if a.is_some_and(|a| a.last() == Some(&0x66)) { 65536.0 } else { 1.0 }
+                } else { 0.0 };
+                s.push_str("\"rect\","); jnum(s, sw / 2.0); s.push(','); jnum(s, sw / 2.0); s.push(',');
+                jnum(s, crate::xmlss::jmax(0.0, w - sw)); s.push(','); jnum(s, crate::xmlss::jmax(0.0, h - sw)); s.push(','); jnum(s, crate::xmlss::jmin(w, h) * arc);
+            }
+            s.push_str("],\"fc\":"); jstr_opt(s, fc);
+            s.push_str(",\"sc\":"); jstr_opt(s, sc);
+            s.push_str(",\"sw\":"); jnum(s, sw);
+            if let Some(op) = truthy(oa(d, fill_el, "opacity")) {
+                s.push_str(",\"op\":"); jnum(s, crate::ods::parse_float(&String::from_utf16_lossy(op)) / if op.last() == Some(&0x66) { 65536.0 } else { 1.0 });
+            }
+        }
+        if let Some(tb) = tbx {
+            let ins = truthy(attr(d, tb, "inset")).map(|x| x.to_vec()).unwrap_or_else(|| u("7.2pt,3.6pt,7.2pt,3.6pt"));
+            let parts: Vec<&[u16]> = ins.split(|&c| c == 0x2C).collect();
+            let iv = |i: usize, dflt: &str| { let dv = u(dflt); let v = parts.get(i).copied().filter(|x| !x.is_empty()).unwrap_or(&dv); vml_len(Some(v)).or_else(|| vml_len(Some(&dv))) };
+            s.push_str(",\"tbx\":["); jopt(s, iv(1, "3.6pt")); s.push(','); jopt(s, iv(2, "7.2pt")); s.push(','); jopt(s, iv(3, "3.6pt")); s.push(','); jopt(s, iv(0, "7.2pt"));
+            let stl = String::from_utf16_lossy(attr(d, tb, "style").unwrap_or(&[]));
+            let vert = stl.match_indices("layout-flow:").any(|(i, m)| stl[i + m.len()..].trim_start_matches(|c: char| crate::jsutil::js_ws(c)).starts_with("vertical"));
+            s.push(','); s.push_str(if vert { "true" } else { "false" }); s.push(']');
+        }
+    }
+    s.push('}');
+}
+/// w:pict・w:object → [{k: 子の番号, f: 浮動の置き方 (null なら文字の中), n: [節…]}…] (節は文書の順、p は親の節の番号、k は親の要素の子の番号)
+pub(crate) fn vml_json(s: &mut String, d: &Doc, c: usize) {
+    s.push('[');
+    let mut first = true;
+    for (k, e) in kids(d, Some(c), None).into_iter().enumerate() {
+        if !VML_TOP.iter().any(|n| eq(&d.els[e].local, n)) { continue; }
+        if !first { s.push(','); }
+        first = false;
+        let mut st = VStyle::parse(attr(d, e, "style"));
+        s.push_str("{\"k\":"); json_num(s, k as f64); s.push_str(",\"n\":[");
+        let mut todo: Vec<(usize, i64, VStyle, usize, (f64, f64))> = Vec::new();
+        vml_node(s, d, e, &mut st, -1, k, None, &mut todo, 0);
+        let mut n: i64 = 1;
+        while let Some((ce, p, mut cst, ck, pos)) = todo.pop() {
+            s.push(',');
+            let idx = n; n += 1;
+            vml_node(s, d, ce, &mut cst, p, ck, Some(pos), &mut todo, idx);
+        }
+        s.push_str("],\"f\":");
+        let hrel = st.get("mso-position-horizontal-relative");
+        if st.get("position").is_some_and(|v| eq(v, "absolute")) && !(hrel.is_some_and(|v| eq(v, "char")) && truthy(st.get("mso-position-vertical-relative")).is_none()) {
+            let rel = |v: Option<&[u16]>, dflt: &str| -> String {
+                let m = [("page", "page"), ("margin", "margin"), ("char", "character"), ("line", "line"), ("left-margin-area", "leftMargin"), ("right-margin-area", "rightMargin"), ("top-margin-area", "topMargin"), ("bottom-margin-area", "bottomMargin")];
+                v.and_then(|v| m.iter().find(|x| eq(v, x.0)).map(|x| x.1.to_string())).unwrap_or_else(|| dflt.to_string())
+            };
+            let wrap = desc_first(d, e, "wrap");
+            let wt = wrap.and_then(|w| attr(d, w, "type"));
+            let al = |k: &str| st.t(k).filter(|v| !eq(v, "absolute"));
+            let off = |a: &str, b: &str| vml_len(Some(st.t(a).or(st.t(b)).unwrap_or(&[0x30])));
+            let (alh, alv) = (al("mso-position-horizontal"), al("mso-position-vertical"));
+            s.push_str("{\"rH\":"); json_str(s, &u(&rel(st.get("mso-position-horizontal-relative"), "column")));
+            s.push_str(",\"offH\":"); if alh.is_some() { s.push_str("null"); } else { jopt(s, off("margin-left", "left")); }
+            s.push_str(",\"alH\":"); opt_str(s, alh);
+            s.push_str(",\"rV\":"); json_str(s, &u(&rel(st.get("mso-position-vertical-relative"), "paragraph")));
+            s.push_str(",\"offV\":"); if alv.is_some() { s.push_str("null"); } else { jopt(s, off("margin-top", "top")); }
+            s.push_str(",\"alV\":"); opt_str(s, alv);
+            s.push_str(",\"wrap\":");
+            s.push_str(match wt { Some(t) if eq(t, "topAndBottom") => "\"topBottom\"", Some(t) if eq(t, "square") || eq(t, "tight") || eq(t, "through") => "\"square\"", _ => "\"none\"" });
+            let z = st.get("z-index").map(|v| crate::xml::js_number(v)).unwrap_or(f64::NAN);
+            s.push_str(",\"behind\":"); s.push_str(if z < 0.0 { "true" } else { "false" });
+            s.push_str(",\"dist\":{\"l\":0,\"r\":0,\"t\":0,\"b\":0}}");
+        } else { s.push_str("null"); }
+        s.push('}');
+    }
+    s.push(']');
+}
 fn prop_json(s: &mut String, d: &Doc, e: usize, kind: u32) {
     match kind {
         0 => ppr_ops(s, d, e),
@@ -442,7 +667,8 @@ fn prop_json(s: &mut String, d: &Doc, e: usize, kind: u32) {
         6 => trpr_json(s, d, e),
         7 => sect_json(s, d, e),
         8 => run_items(s, d, e),
-        _ => anchor_json(s, d, e),
+        9 => anchor_json(s, d, e),
+        _ => vml_json(s, d, e),
     }
 }
 
@@ -480,6 +706,7 @@ pub unsafe extern "C" fn docx_props(tp: *const u16, tn: usize) -> i32 {
         let kind = if eq(ln, "pPr") { 0 } else if eq(ln, "rPr") { 1 } else if eq(ln, "shd") { 3 }
             else if eq(ln, "tblPr") { 4 } else if eq(ln, "tcPr") { 5 } else if eq(ln, "trPr") { 6 } else if eq(ln, "sectPr") { 7 } else if eq(ln, "r") && d.els[e].ns.is_some_and(|n| d.nss[n] == u("http://schemas.openxmlformats.org/wordprocessingml/2006/main")) { 8 }
             else if (eq(ln, "anchor") || eq(ln, "inline")) && d.els[e].ns.is_some_and(|n| d.nss[n] == u("http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing")) { 9 }
+            else if (eq(ln, "pict") || eq(ln, "object")) && d.els[e].ns.is_some_and(|n| d.nss[n] == u("http://schemas.openxmlformats.org/wordprocessingml/2006/main")) { 10 }
             else if d.els[e].parent.is_some_and(|p| { let pl = &d.els[p].local; eq(pl, "pBdr") || eq(pl, "tblBorders") || eq(pl, "tcBorders") }) { 2 } else { continue };
         if n > 0 { s.push(','); }
         n += 1;
