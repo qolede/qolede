@@ -22,7 +22,7 @@ type S = Vec<u16>;
 fn s(a: &str) -> S { a.encode_utf16().collect() }
 
 /// JS の TextDecoder を呼ぶ。投げたら None
-fn td(b: &[u8], label: &[u16], fatal: bool) -> Option<S> {
+pub(crate) fn td(b: &[u8], label: &[u16], fatal: bool) -> Option<S> {
     unsafe {
         let n = js_td(b.as_ptr(), b.len(), label.as_ptr(), label.len(), fatal as u32);
         if n < 0 { return None; }
@@ -33,19 +33,19 @@ fn td(b: &[u8], label: &[u16], fatal: bool) -> Option<S> {
 }
 
 /// JS の \s と trim の空白 (行の終わりも)
-fn js_space(c: u16) -> bool {
+pub(crate) fn js_space(c: u16) -> bool {
     matches!(c, 9..=13 | 0x20 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff)
 }
 /// 正規表現の . に合わない字 (行の終わり)
 fn line_term(c: u16) -> bool { matches!(c, 10 | 13 | 0x2028 | 0x2029) }
-fn trim(u: &[u16]) -> &[u16] {
+pub(crate) fn trim(u: &[u16]) -> &[u16] {
     let mut a = 0; let mut b = u.len();
     while a < b && js_space(u[a]) { a += 1; }
     while b > a && js_space(u[b - 1]) { b -= 1; }
     &u[a..b]
 }
 /// JS の toLowerCase (latin1 は表で。ほかは Rust の小文字化 (Final_Sigma も同じ))
-fn lower(u: &[u16]) -> S {
+pub(crate) fn lower(u: &[u16]) -> S {
     if u.iter().all(|&c| c < 0x100) {
         return u.iter().map(|&c| if (0x41..=0x5a).contains(&c) || ((0xc0..=0xde).contains(&c) && c != 0xd7) { c + 0x20 } else { c }).collect();
     }
@@ -110,7 +110,7 @@ fn decode_charset(b: &[u8], charset: &[u16]) -> S {
     guess_decode(b)
 }
 /// guessDecode: ISO-2022-JP → UTF-8 → Shift_JIS
-fn guess_decode(b: &[u8]) -> S {
+pub(crate) fn guess_decode(b: &[u8]) -> S {
     let mut ascii = true; let mut esc = false;
     for &c in b { if c >= 0x80 { ascii = false; break; } if c == 0x1b { esc = true; } }
     if ascii {
