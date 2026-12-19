@@ -47,6 +47,7 @@ mod demux;   // 【追加 0.9381】MPEG のプログラムストリーム・MPEG
 mod avi;   // 【追加 0.9381】AVI の見出し (hdrl) とチャンクの位置の並び (idx1・movi)
 mod disc;   // 【追加 0.9381】CD・DVD・BD のイメージ (ISO 9660・UDF) の目次のバイトをなめる所
 mod landxml;   // 【追加 0.9391】大きな LandXML の面 (Pnts・Faces) の点・三角形を読む
+mod lx_align;   // 【追加 0.11331】LandXML の平面線形 (直線・円弧・クロソイド・交点) と測点の距離
 mod geo_photo;   // 【追加 0.9411】写真地図の重ねの GeoTIFF の座標のタグとワールドファイル
 mod plane;   // 【追加 0.9411】平面直角座標と緯度経度の変換 (三角関数は JS の Math を import)
 mod dgn;   // 【追加 0.9421】DGN V7・V8 の読み取りのうちバイトをなめる所 (手順の並びを返す)

@@ -27,7 +27,7 @@ import { ViewTurn } from '../../base/view-turn';   // 【追加 0.2221】表示�
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 import { xmlErrorText, xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
-import { openKernels, type KernelsExports } from '../../../common/kernels';   // 【追加 0.9391】
+import { openKernels, takeF64, withKernels, type KernelsExports } from '../../../common/kernels';   // 【追加 0.9391】【変更 0.11331】takeF64・withKernels
 
 type P2 = [number, number];
 interface Box { x0: number; y0: number; x1: number; y1: number }
@@ -95,12 +95,7 @@ const fin = (n: number) => typeof n === 'number' && Number.isFinite(n);
  *   平面の範囲がその点まで伸びて図が白くなり、1e15 の高さ 1 つで面の色分けが 1 色になった。そうした点は読めない点 (NaN) と同じに扱う
  */
 const crd = (n: number) => fin(n) && Math.abs(n) <= LANDXML_COORD_ABS;
-// 「北 東」の並びの座標を [東, 北] にする
-const pEN = (el: Element | null): P2 | null => {
-  if (!el) return null;
-  const a = nums(el.textContent);
-  return a.length >= 2 && crd(a[0]) && crd(a[1]) ? [a[1], a[0]] : null;
-};
+// 【変更 0.11331】「北 東」の並びの座標を [東, 北] にする pEN は rust/kernels の lx_align.rs に移した
 const niceStep = (raw: number) => {
   if (!(raw > 0)) return 1;
   const e = 10 ** Math.floor(Math.log10(raw)), f = raw / e;
@@ -134,115 +129,62 @@ const grow = (b: Box | null, x: number, y: number): Box => {
 //   座標の丸めで終点がわずかにずれるので、ずれを長さに比例して配る。ずれが長さの 2 % + 2 cm を超える (属性と点が食い違う) ときや、
 //   クロソイド以外 (spiType が clothoid 以外の 3 次放物線など) は null を返し、呼び手が 2 次曲線で略す。
 //   長さが無くクロソイドパラメータ A (Feature の Property "A") があれば、L = A² / R で長さを出す (片方の半径が無限のとき)
-const radiusOf = (v: string | null) => {
-  if (v == null || v.trim() === '' || /^inf/i.test(v.trim())) return Infinity;
-  const r = Number(v);
-  return fin(r) && r !== 0 ? Math.abs(r) : NaN;
+// 【変更 0.11331】計算は rust/kernels の lx_align.rs (0.10871 までの TypeScript は tests/unit/ref/landxml-draw-ts.ts)。ここは属性を渡すだけ
+/** 緩和曲線の Property "A" の value (無ければ '') */
+const spiralA = (spiral: Element) => {
+  const ap = Array.from(spiral.getElementsByTagName('*')).find(x => x.localName === 'Property' && (x.getAttribute('label') || '').trim() === 'A');
+  return ap ? ap.getAttribute('value') ?? '' : '';
 };
+const spiralAttrs = (c: Element) => [c.getAttribute('spiType') ?? '', c.getAttribute('radiusStart') ?? '', c.getAttribute('radiusEnd') ?? '', c.getAttribute('length') ?? '', c.getAttribute('rot') ?? '', spiralA(c)];
 // 緩和曲線 (クロソイド) の点の並びを作る (始まり・終わりの半径と長さから)。クロソイドでなければ null
 export function clothoidPoints(spiral: Element, s: P2, pi: P2, e: P2): P2[] | null {
-  const type = (spiral.getAttribute('spiType') || 'clothoid').toLowerCase();
-  if (type !== 'clothoid') return null;
-  const rs = radiusOf(spiral.getAttribute('radiusStart')), re = radiusOf(spiral.getAttribute('radiusEnd'));
-  if (Number.isNaN(rs) || Number.isNaN(re) || (rs === Infinity && re === Infinity)) return null;
-  let L = Number(spiral.getAttribute('length'));
-  if (!(L > 0)) {
-    const aProp = Array.from(spiral.getElementsByTagName('*')).find(x => x.localName === 'Property' && (x.getAttribute('label') || '').trim() === 'A');
-    const A = Number(aProp?.getAttribute('value'));
-    const R = rs === Infinity ? re : re === Infinity ? rs : NaN;
-    if (!(A > 0) || !(R > 0)) return null;
-    L = A * A / R;
-  }
-  const rot = (spiral.getAttribute('rot') || '').toLowerCase();
-  if (rot !== 'cw' && rot !== 'ccw') return null;
-  const sg = rot === 'ccw' ? 1 : -1;
-  const k0 = rs === Infinity ? 0 : 1 / rs, k1 = re === Infinity ? 0 : 1 / re;
-  const th0 = Math.atan2(pi[1] - s[1], pi[0] - s[0]);
-  if (!(Math.hypot(pi[0] - s[0], pi[1] - s[1]) > 0)) return null;
-  const theta = (u: number) => th0 + sg * (k0 * u + (k1 - k0) * u * u / (2 * L));
-  const turn = Math.abs(theta(L) - th0);
-  const n = Math.min(64, Math.max(12, Math.ceil(turn / (Math.PI / 72))));
-  const SUB = 8;   // 1 区間をさらに分けてシンプソン則で積分する
-  const pts: P2[] = [];
-  let x = s[0], y = s[1];
-  for (let i = 1; i <= n; i++) {
-    const a = L * (i - 1) / n, b = L * i / n, h = (b - a) / SUB;
-    let sx = 0, sy = 0;
-    for (let j = 0; j <= SUB; j++) {
-      const w = j === 0 || j === SUB ? 1 : j % 2 ? 4 : 2, t = theta(a + h * j);
-      sx += w * Math.cos(t); sy += w * Math.sin(t);
+  return withKernels((k, put) => {
+    const d = put(new TextEncoder().encode(spiralAttrs(spiral).join('\0')));
+    if (k.lx_clothoid(d.ptr, d.len, s[0], s[1], pi[0], pi[1], e[0], e[1]) === 1) { takeF64(k); return null; }
+    const f = takeF64(k), out: P2[] = [];
+    for (let i = 0; i + 1 < f.length; i += 2) out.push([f[i], f[i + 1]]);
+    return out;
+  });
+}
+/**
+ * 【追加 0.11331】平面線形の点と測点の距離 (rust/kernels の lx_plan)。CoordGeom の Line・Curve・Spiral・IrregularLine (Chain の中も) の文字と属性を
+ * NUL で区切って渡す。点が 2 つに足りないときだけ交点 (AlignPI の PI) も渡して呼び直す。mode 0 = 図 (交点で描いたら usedPi、length 属性で距離を合わせる)、
+ * 1 = 縮小画像 (交点の折れ線に代えるだけ)
+ */
+function planOf(al: Element, mode: 0 | 1): { plan: P2[]; cum: number[]; total: number; usedPi: boolean } {
+  const cg = kid(al, 'CoordGeom');
+  const t = (e: Element | null) => (e ? e.textContent ?? '' : '');
+  const parts: string[] = [al.getAttribute('length') ?? '', cg ? '1' : '0'];
+  const walk = (parent: Element) => {
+    for (const c of Array.from(parent.children)) {
+      switch (c.localName) {
+        case 'Line': parts.push('L', t(kid(c, 'Start')), t(kid(c, 'End'))); break;
+        case 'Curve': parts.push('C', t(kid(c, 'Start')), t(kid(c, 'End')), t(kid(c, 'Center')), c.getAttribute('rot') ?? ''); break;
+        case 'Spiral': parts.push('S', t(kid(c, 'Start')), t(kid(c, 'End')), t(kid(c, 'PI')), ...spiralAttrs(c)); break;
+        case 'IrregularLine': { const ls = kids(c, 'PntList2D'); parts.push('I', t(kid(c, 'Start')), t(kid(c, 'End')), String(ls.length), ...ls.map(t)); break; }
+        case 'Chain': walk(c); break;
+        default: break;
+      }
     }
-    x += sx * h / 3; y += sy * h / 3;
-    pts.push([x, y]);
-  }
-  const dx = e[0] - x, dy = e[1] - y;
-  if (Math.hypot(dx, dy) > L * 0.02 + 0.02) return null;
-  pts.pop();   // 最後は終点そのもの
-  return pts.map((p, i) => [p[0] + dx * (i + 1) / n, p[1] + dy * (i + 1) / n] as P2);
+  };
+  if (cg) walk(cg);
+  return withKernels((k, put) => {
+    const call = (q: string[]) => { const d = put(new TextEncoder().encode(q.join('\0'))); return k.lx_plan(d.ptr, d.len, mode, LANDXML_COORD_ABS); };
+    if (call(parts) === 1) {
+      const pis = all(al, 'AlignPI').map(api => t(kid(api, 'PI')));
+      call(parts.concat('P', String(pis.length), pis));
+    }
+    const f = takeF64(k), n = f[1], plan: P2[] = [];
+    for (let i = 0; i < n; i++) plan.push([f[2 + 2 * i], f[3 + 2 * i]]);
+    const c0 = 2 + 2 * n, cum = Array.from(f.subarray(c0, c0 + Math.max(n, 1)));
+    return { plan, cum, total: f[f.length - 1], usedPi: f[0] === 1 };
+  });
 }
 
 // ---- 読み取り ----
 const Read = {
-  // 平面線形 (CoordGeom) を点の並び [東, 北] にする。円弧は 5 度ごと、緩和曲線はクロソイド (0.1113。計算できなければ 2 次曲線で 12 分割に略す)
-  coordGeom(cg: Element): P2[] {
-    const out: P2[] = [];
-    // push は前の点と同じでなければ足す。walk は線・円弧・緩和曲線の要素を順に点にする
-    const push = (p: P2) => { const l = out[out.length - 1]; if (!l || l[0] !== p[0] || l[1] !== p[1]) out.push(p); };
-    const walk = (parent: Element) => {
-      for (const c of Array.from(parent.children)) {
-        const s = pEN(kid(c, 'Start')), e = pEN(kid(c, 'End'));
-        switch (c.localName) {
-          case 'Line':
-            if (s && e) { push(s); push(e); }
-            break;
-          case 'Curve': {
-            if (!s || !e) break;
-            const m = pEN(kid(c, 'Center'));
-            push(s);
-            if (m) {
-              const cw = (c.getAttribute('rot') || '').toLowerCase() === 'cw';
-              const a0 = Math.atan2(s[1] - m[1], s[0] - m[0]);
-              let a1 = Math.atan2(e[1] - m[1], e[0] - m[0]);
-              if (cw) { while (a1 > a0) a1 -= 2 * Math.PI; } else { while (a1 < a0) a1 += 2 * Math.PI; }
-              const r = Math.hypot(s[0] - m[0], s[1] - m[1]);
-              const n = Math.max(2, Math.ceil(Math.abs(a1 - a0) / (Math.PI / 36)));
-              for (let i = 1; i < n; i++) { const a = a0 + (a1 - a0) * i / n; push([m[0] + r * Math.cos(a), m[1] + r * Math.sin(a)]); }
-            }
-            push(e);
-            break;
-          }
-          case 'Spiral': {
-            if (!s || !e) break;
-            const pi = pEN(kid(c, 'PI'));
-            push(s);
-            const cl = pi ? clothoidPoints(c, s, pi, e) : null;
-            if (cl) cl.forEach(push);
-            else if (pi) {
-              for (let i = 1; i < 12; i++) {
-                const t = i / 12, u = 1 - t;
-                push([u * u * s[0] + 2 * u * t * pi[0] + t * t * e[0], u * u * s[1] + 2 * u * t * pi[1] + t * t * e[1]]);
-              }
-            }
-            push(e);
-            break;
-          }
-          case 'IrregularLine': {
-            if (s) push(s);
-            for (const l of kids(c, 'PntList2D')) {
-              const a = nums(l.textContent);
-              for (let i = 0; i + 1 < a.length; i += 2) if (crd(a[i]) && crd(a[i + 1])) push([a[i + 1], a[i]]);
-            }
-            if (e) push(e);
-            break;
-          }
-          case 'Chain': walk(c); break;
-          default: break;
-        }
-      }
-    };
-    walk(cg);
-    return out;
-  },
+  // 【変更 0.11331】平面線形 (CoordGeom) を点の並び [東, 北] にする所 (円弧は 5 度ごと、緩和曲線はクロソイドか 2 次曲線で 12 分割) と
+  //   交点だけの線形 (piPlan) は planOf (rust/kernels の lx_align.rs)
   // 縦断: PVI・縦断曲線 (放物線・円。2 次曲線で略す)・地盤線。点は [測点, 標高]
   profile(pr: Element): Prof[] {
     const out: Prof[] = [];
@@ -323,35 +265,13 @@ const Read = {
     }
     return out;
   },
-  // 平面線形に CoordGeom が無く、交点 (AlignPIs の PI) だけで書かれた線形 (LandXML 1.1 の SDMS など) は、交点を結んだ折れ線にする
-  piPlan(al: Element): P2[] {
-    const out: P2[] = [];
-    for (const api of all(al, 'AlignPI')) {
-      const p = pEN(kid(api, 'PI'));
-      if (p) out.push(p);
-    }
-    return out;
-  },
   // LandXML から描くもの (線形の平面・縦断・横断、地形の TIN、構造物、点) を集める
   model(doc: Document, extra?: Box | null): Model {
     const notes: string[] = [];
     const aligns: Align[] = [];
     for (const al of all(doc, 'Alignment')) {
-      const cg = kid(al, 'CoordGeom');
-      let plan = cg ? Read.coordGeom(cg) : [];
-      if (plan.length < 2) {
-        const pi = Read.piPlan(al);
-        if (pi.length >= 2) { plan = pi; notes.push('線形「' + (al.getAttribute('name') || '').trim() + '」は曲線の座標が無いので、交点 (PI) を結んだ折れ線で描いています'); }
-      }
-      const cum: number[] = [0];
-      for (let i = 1; i < plan.length; i++) cum.push(cum[i - 1] + Math.hypot(plan[i][0] - plan[i - 1][0], plan[i][1] - plan[i - 1][1]));
-      let total = cum.length ? cum[cum.length - 1] : 0;
-      const len = Number(al.getAttribute('length'));
-      if (fin(len) && len > 0 && total > 0 && Math.abs(len - total) / len < 0.2) {   // 円弧を折れ線にした分の足りなさを合わせる
-        const k = len / total;
-        for (let i = 0; i < cum.length; i++) cum[i] *= k;
-        total = len;
-      }
+      const { plan, cum, total, usedPi } = planOf(al, 0);   // 【変更 0.11331】点と測点の距離 (円弧を折れ線にした分の足りなさは length 属性で合わせる) は rust/kernels
+      if (usedPi) notes.push('線形「' + (al.getAttribute('name') || '').trim() + '」は曲線の座標が無いので、交点 (PI) を結んだ折れ線で描いています');
       const profs: Prof[] = [];
       for (const p of kids(al, 'Profile')) profs.push(...Read.profile(p));
       const csEl = kid(al, 'CrossSects');
@@ -809,7 +729,7 @@ const PALETTE = ['#e8590c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#d6336c', '#0c8599
 
 // ---- 【追加 0.681】一覧の縮小画像 (Canvas 2D。作者の依頼) ----
 // 文字の縮小画像の代わりに、平面の形を描く。北が上・東が右 (LandXML の座標は「北 東」の順なので入れ替える)。
-//   ・線形: CoordGeom の Line・Curve・Spiral・IrregularLine を Read.coordGeom で折れ線にしたもの (図の表示と同じ略し方)。
+//   ・線形: CoordGeom の Line・Curve・Spiral・IrregularLine を planOf (rust/kernels の lx_plan) で折れ線にしたもの (図の表示と同じ略し方)。
 //   ・横断: 測点ごとに、線形に直交する短い線 (横断面の左右の幅) を薄く。
 //   ・面 (TIN): 三角形を薄く塗る。三角形が多い面は点だけを間引いて描く。
 //   ・座標点 (CgPoint): 小さな点。線形の始点 (BP) に丸。右上に北の矢印。
@@ -820,12 +740,8 @@ const Thumb = {
   collect(doc: Document, tins?: RawTin[]) {
     const aligns: ThumbAlign[] = [];
     for (const al of all(doc, 'Alignment')) {
-      const cg = kid(al, 'CoordGeom');
-      let pts = cg ? Read.coordGeom(cg) : [];
-      if (pts.length < 2) pts = Read.piPlan(al);   // 交点だけの線形は、交点を結んだ折れ線
+      const { plan: pts, cum } = planOf(al, 1);   // 交点だけの線形は、交点を結んだ折れ線。【変更 0.11331】rust/kernels
       if (pts.length < 2) continue;
-      const cum: number[] = [0];
-      for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
       const staStart = Number(al.getAttribute('staStart')) || 0;
       const sects: ThumbAlign['sects'] = [];
       const csEl = kid(al, 'CrossSects');
