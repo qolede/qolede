@@ -85,8 +85,8 @@ export function readOds(src: OdsSources): { wb: XlWorkbook; props: DocProps } {
     load: async () => toSheet(JSON.parse(raws[i]) as RawSheet, mdw, src) }));
   return { wb: { format: src.format, date1904: book.date1904, sheets, active: book.active, xfs, defaultFont }, props: metaProps(book.meta) };
 }
-/** 文書のプロパティ (meta.xml、fods は office:meta。部品が返す文字の項目) */
-function metaProps(m: Record<string, string>): DocProps {
+/** 文書のプロパティ (meta.xml、fods は office:meta。部品が返す文字の項目)。【変更 0.9842】odt も使う */
+export function metaProps(m: Record<string, string>): DocProps {
   const out: DocProps = {};
   if (m.title) out.title = m.title;
   if (m.subject) out.subject = m.subject;
