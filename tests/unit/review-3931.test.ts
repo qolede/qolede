@@ -35,7 +35,7 @@ describe('MPEG-TS の映像と音を分ける', () => {
     const st = tsProbe(ts);
     expect(st).toEqual({ videoPid: 0x101, videoType: 0x02, audioPid: 0x102, audioKind: 'aac' });
     expect(tsIsMpegVideo(st)).toBe(true);
-    expect(tsIsMpegVideo({ ...st!, videoType: 0x1B })).toBe(false);   // H.264 は今までどおり mediabunny で詰め替える
+    expect(tsIsMpegVideo({ ...st!, videoType: 0x1B })).toBe(false);   // H.264 は今までどおり詰め替える (0.10771 から FFmpeg の部品)
   });
   it('区切りの中身を順に返し、時刻は PES の見出しから。どこで切って渡しても同じ', () => {
     for (const step of [1, 7, 188, 189, ts.length]) {

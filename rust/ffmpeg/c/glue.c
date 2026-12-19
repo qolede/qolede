@@ -321,3 +321,120 @@ EXPORT("qd_rx_finish") int qd_rx_finish(void) {
   snprintf(info, sizeof info, "%d", skipped);
   return 0;
 }
+
+// ---- 符号化した区切りを MP4 にまとめる (【追加 0.10772】WebCodecs の VideoEncoder・AudioEncoder の出力と、写すだけの AC-3・AAC。
+//      formats/media/mp4-writer.ts が使う。0.10771 までは mediabunny の Output) ----
+static AVFormatContext *mx;
+static AVIOContext *mxio;
+static int64_t mx_last[4];
+EXPORT("qd_mux_close") void qd_mux_close(void) {
+  if (mx) avformat_free_context(mx);
+  mx = NULL;
+  if (mxio) { av_freep(&mxio->buffer); avio_context_free(&mxio); }
+}
+EXPORT("qd_mux_open") int qd_mux_open(void) {
+  qd_mux_close();
+  av_log_set_level(AV_LOG_QUIET);
+  out_pos = out_end = 0;
+  int e = avformat_alloc_output_context2(&mx, NULL, "mp4", NULL);
+  if (e < 0) return fail("MP4 の書き出しを用意できません", e);
+  mxio = avio_alloc_context(av_malloc(65536), 65536, 1, NULL, NULL, wr, wsk);
+  if (!mxio) return fail("メモリーが足りません", AVERROR(ENOMEM));
+  mx->pb = mxio;
+  mx->flags |= AVFMT_FLAG_CUSTOM_IO;
+  for (int i = 0; i < 4; i++) mx_last[i] = AV_NOPTS_VALUE;
+  return 0;
+}
+// 流れを足す。codec: 0 = H.264 (ex は avcC)、1 = VP9、2 = AAC (ex は AudioSpecificConfig)、3 = Opus (ex は OpusHead)、4 = AC-3。
+// 映像は w・h と画素の縦横比 (sar_n / sar_d、1 / 1 なら書かない)、音は rate・ch。時刻はマイクロ秒。返り値は流れの番号 (負なら失敗)
+EXPORT("qd_mux_stream") int qd_mux_stream(int codec, int w, int h, int rate, int ch, const uint8_t *ex, int exlen, int sar_n, int sar_d) {
+  static const enum AVCodecID ids[] = { AV_CODEC_ID_H264, AV_CODEC_ID_VP9, AV_CODEC_ID_AAC, AV_CODEC_ID_OPUS, AV_CODEC_ID_AC3 };
+  if (!mx || codec < 0 || codec > 4 || mx->nb_streams >= 4) return fail("流れを足せません", AVERROR(EINVAL));
+  AVStream *s = avformat_new_stream(mx, NULL);
+  if (!s) return fail("メモリーが足りません", AVERROR(ENOMEM));
+  AVCodecParameters *p = s->codecpar;
+  p->codec_type = codec < 2 ? AVMEDIA_TYPE_VIDEO : AVMEDIA_TYPE_AUDIO;
+  p->codec_id = ids[codec];
+  if (codec < 2) {
+    p->width = w;
+    p->height = h;
+    if (sar_n > 0 && sar_d > 0 && sar_n != sar_d) { p->sample_aspect_ratio = (AVRational){sar_n, sar_d}; s->sample_aspect_ratio = p->sample_aspect_ratio; }
+  } else {
+    p->sample_rate = rate;
+    av_channel_layout_default(&p->ch_layout, ch);
+    p->frame_size = codec == 2 ? 1024 : codec == 3 ? 960 : 1536;
+  }
+  if (exlen > 0) {
+    p->extradata = av_mallocz(exlen + AV_INPUT_BUFFER_PADDING_SIZE);
+    if (!p->extradata) return fail("メモリーが足りません", AVERROR(ENOMEM));
+    memcpy(p->extradata, ex, exlen);
+    p->extradata_size = exlen;
+  }
+  s->time_base = (AVRational){1, 1000000};
+  return s->index;
+}
+EXPORT("qd_mux_start") int qd_mux_start(void) {
+  int e = avformat_write_header(mx, NULL);
+  return e < 0 ? fail("MP4 の頭を書けません", e) : 0;
+}
+// 区切りを書く (時刻はマイクロ秒)。復号の順の時刻 (dts) が戻ったものは 1 つ先にずらす
+EXPORT("qd_mux_packet") int qd_mux_packet(int st, const uint8_t *d, int n, double pts, double dts, double dur, int key) {
+  if (!mx || st < 0 || st >= (int)mx->nb_streams) return fail("流れがありません", AVERROR(EINVAL));
+  AVPacket *pk = av_packet_alloc();
+  if (!pk || av_new_packet(pk, n) < 0) { av_packet_free(&pk); return fail("メモリーが足りません", AVERROR(ENOMEM)); }
+  memcpy(pk->data, d, n);
+  pk->stream_index = st;
+  pk->pts = (int64_t)pts;
+  pk->dts = (int64_t)dts;
+  pk->duration = (int64_t)dur;
+  if (key) pk->flags |= AV_PKT_FLAG_KEY;
+  av_packet_rescale_ts(pk, (AVRational){1, 1000000}, mx->streams[st]->time_base);
+  // ずらすのは書き出しの時刻の単位にしてから (音は 1/48000 秒などになり、違うマイクロ秒が同じ値になることがある)
+  if (mx_last[st] != AV_NOPTS_VALUE && pk->dts <= mx_last[st]) pk->dts = mx_last[st] + 1;
+  if (pk->pts < pk->dts) pk->pts = pk->dts;
+  mx_last[st] = pk->dts;
+  int e = av_interleaved_write_frame(mx, pk);
+  av_packet_free(&pk);
+  return e < 0 ? fail("MP4 に書けません", e) : 0;
+}
+EXPORT("qd_mux_finish") int qd_mux_finish(void) {
+  int e = av_write_trailer(mx);
+  if (e < 0) return fail("MP4 の終わりを書けません", e);
+  avio_flush(mxio);
+  return 0;
+}
+
+// ---- 音を 48 kHz の f32 (交互) にする (【追加 0.10772】AVI・MPEG の音を AudioEncoder に渡す前。0.10771 までは mediabunny が直した) ----
+static SwrContext *rs;
+static int rs_ch;
+EXPORT("qd_swr_close") void qd_swr_close(void) { if (rs) swr_free(&rs); }
+// in_fmt: 0 = s16 (交互)、1 = f32 (交互)。in_ch・out_ch は 1 か 2 (3 つ以上の音は呼ぶ側が先にまとめる)
+EXPORT("qd_swr_open") int qd_swr_open(int in_fmt, int in_ch, int in_rate, int out_ch) {
+  qd_swr_close();
+  AVChannelLayout il, ol;
+  av_channel_layout_default(&il, in_ch);
+  av_channel_layout_default(&ol, out_ch);
+  int e = swr_alloc_set_opts2(&rs, &ol, AV_SAMPLE_FMT_FLT, 48000, &il, in_fmt ? AV_SAMPLE_FMT_FLT : AV_SAMPLE_FMT_S16, in_rate, 0, NULL);
+  if (e >= 0) e = swr_init(rs);
+  if (e < 0) return fail("音を変換できません", e);
+  rs_ch = out_ch;
+  return 0;
+}
+// in に frames 個 (交互) を渡す。in が NULL なら残りを出す。結果は qd_pcm_ptr・qd_pcm_frames (out_ch 個ずつ交互)
+EXPORT("qd_swr_run") int qd_swr_run(const uint8_t *in, int frames) {
+  pcm_n = 0;
+  if (!rs) return fail("音の変換を用意していません", AVERROR(EINVAL));
+  int cap = swr_get_out_samples(rs, in ? frames : 0);
+  if (cap <= 0) return 0;
+  if ((size_t)cap * rs_ch > (size_t)pcm_cap * 2) {
+    float *p = realloc(pcm, (size_t)cap * rs_ch * sizeof(float));
+    if (!p) return fail("メモリーが足りません", AVERROR(ENOMEM));
+    pcm = p;
+    pcm_cap = (cap * rs_ch + 1) / 2;
+  }
+  uint8_t *out = (uint8_t *)pcm;
+  int got = swr_convert(rs, &out, cap, in ? &in : NULL, in ? frames : 0);
+  if (got < 0) return fail("音を変換できません", got);
+  pcm_n = got;
+  return got;
+}

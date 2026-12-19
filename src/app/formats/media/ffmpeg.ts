@@ -9,7 +9,7 @@ import ffPack from '../../../vendor/ffmpeg/ffmpeg.wasm.br.b64.txt?pack';
 import { unpackGzipBase64 } from '../../../common/base64';
 import { FormatError } from '../../../common/errors';
 import { ignored } from '../../../common/ignore';
-import { ffRemux, FfRemuxError, type FfRemuxResult, type Playable } from './ffmpeg-remux';
+import { ffProbe, ffRemux, FfRemuxError, type FfProbeInfo, type FfRemuxResult, type Playable } from './ffmpeg-remux';
 import FfmpegWorker from './ffmpeg-worker.ts?worker&inline';
 
 let modPromise: Promise<WebAssembly.Module> | null = null;
@@ -34,7 +34,7 @@ export function playableInMp4(): Playable {
   return out;
 }
 
-type Msg = { id: number; type: 'progress'; f: number } | { id: number; type: 'done'; blob: Blob; notes: string[] } | { id: number; type: 'error'; kind: string; message: string };
+type Msg = { id: number; type: 'progress'; f: number } | { id: number; type: 'done'; blob: Blob; notes: string[] } | { id: number; type: 'probe'; info: FfProbeInfo | null } | { id: number; type: 'error'; kind: string; message: string };
 const Runner = {
   worker: null as Worker | null,
   broken: false,
@@ -74,6 +74,26 @@ const Runner = {
 
 const abortError = () => { const x = new Error('中止しました'); x.name = 'AbortError'; return x; };
 
+/** Worker に頼んで答えを待つ。Worker を起こせなければ null。onProgress が false を返したら Worker ごと止める (中止で返る) */
+async function ask(w: Worker, payload: Record<string, unknown>, onProgress?: (f: number) => boolean): Promise<Msg> {
+  if (Runner.idle) { clearTimeout(Runner.idle); Runner.idle = 0; }
+  const id = ++Runner.seq;
+  const d = await new Promise<Msg>(res => {
+    Runner.waits.set(id, m => {
+      if (m.type === 'progress') {
+        // 中止は Worker ごと止める (詰め替えの途中は Worker が手を離さない)。止めると待っているものは中止で返る
+        if (onProgress && !onProgress(m.f)) Runner.stop();
+        return;
+      }
+      Runner.waits.delete(id);
+      res(m);
+    });
+    try { w.postMessage({ id, ...payload }); } catch (e) { Runner.waits.delete(id); res({ id, type: 'error', kind: 'worker', message: String((e as Error)?.message || e) }); }
+  });
+  if (!Runner.waits.size && Runner.worker) Runner.idle = setTimeout(() => { Runner.idle = 0; if (!Runner.waits.size) Runner.stop(); }, 30000);
+  return d;
+}
+
 /** MPEG-TS・MP4 を MP4 に詰め替える (formats/media/ts-remux が呼ぶ)。progress は 0〜1。stale が true を返したら中止 (AbortError) */
 export async function ffmpegRemux(file: Blob, from: 'ts' | 'mp4', opts: { progress?: (f: number) => void; stale?: () => boolean } = {}): Promise<FfRemuxResult> {
   const mod = await ffmpegModule();
@@ -82,22 +102,7 @@ export async function ffmpegRemux(file: Blob, from: 'ts' | 'mp4', opts: { progre
   const w = Runner.start();
   let r: FfRemuxResult;
   if (w) {
-    if (Runner.idle) { clearTimeout(Runner.idle); Runner.idle = 0; }
-    const id = ++Runner.seq;
-    const d = await new Promise<Msg>(res => {
-      Runner.waits.set(id, m => {
-        if (m.type === 'progress') {
-          // 中止は Worker ごと止める (詰め替えの途中は Worker が手を離さない)。止めると待っているものは中止で返る
-          if (opts.stale?.()) { Runner.stop(); return; }
-          opts.progress?.(m.f);
-          return;
-        }
-        Runner.waits.delete(id);
-        res(m);
-      });
-      try { w.postMessage({ id, mod, file, from, playable }); } catch (e) { Runner.waits.delete(id); res({ id, type: 'error', kind: 'worker', message: String((e as Error)?.message || e) }); }
-    });
-    if (!Runner.waits.size && Runner.worker) Runner.idle = setTimeout(() => { Runner.idle = 0; if (!Runner.waits.size) Runner.stop(); }, 30000);
+    const d = await ask(w, { mod, file, from, playable }, f => { if (opts.stale?.()) return false; opts.progress?.(f); return true; });
     if (d.type === 'error') {
       if (d.kind === 'abort') throw abortError();
       if (d.kind !== 'worker') throw new FormatError(d.message);
@@ -117,4 +122,19 @@ export async function ffmpegRemux(file: Blob, from: 'ts' | 'mp4', opts: { progre
   }
   if (opts.stale?.()) throw abortError();
   return r;
+}
+
+/** 本体で調べるときに丸ごと読む大きさの上限 (Worker を起こせないとき。超えたら先頭だけ読む) */
+const PROBE_WHOLE_BYTES = 64 << 20;
+/** 【追加 0.10772】動画の入れ物と方式の名前 (FFmpeg の名前) を調べる (再生できない動画の案内)。分からなければ null */
+export async function ffmpegProbe(file: Blob): Promise<FfProbeInfo | null> {
+  const mod = await ffmpegModule();
+  const w = Runner.start();
+  if (w) {
+    const d = await ask(w, { mod, file, probe: true });
+    if (d.type === 'probe') return d.info;
+    if (!(d.type === 'error' && d.kind === 'worker')) return null;
+  }
+  const all = new Uint8Array(await file.slice(0, PROBE_WHOLE_BYTES).arrayBuffer());
+  return ffProbe(mod, all.length, (pos, n) => all.subarray(pos, pos + n));
 }

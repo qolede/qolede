@@ -174,7 +174,6 @@ describe('台帳の外で書き換えない', () => {
       "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.wasm.br.b64.txt?pack'",
       "laszip.ts from '../vendor/laszip/laszip.wasm.br.b64.txt?pack'",   // 【追加 0.10011】rust/laszip (laz-rs) の wasm (書き換えない)
       "md-render.ts from '../../../vendor/md/md.wasm.br.b64.txt?pack'",   // 【追加 0.10001】
-      "mediabunny.ts from '../../../vendor/mediabunny/mediabunny.mjs.br.b64.txt?pack'",   // 【追加 0.3362】mediabunny (npm の束ねた版を書き換えない)
       "mpeg1.ts from '../../../vendor/mpeg1/mpeg1.wasm.br.b64.txt?pack'",   // 【追加 0.1713】pl_mpeg (自前で組んだ wasm、書き換えない)
       "mpeg2.ts from '../../../vendor/mpeg2/mpeg2.wasm.br.b64.txt?pack'",   // 【追加 0.3461】libmpeg2・pl_mpeg (自前で組んだ wasm、書き換えない)
       "ppt-wasm.ts from '../../../vendor/ppt/ppt.wasm.br.b64.txt?pack'",   // 【追加 0.10751】rust/ppt (自前の .ppt の読み取り) の wasm

@@ -3,21 +3,21 @@
 //
 // 平成 10 年代〜20 年代前半の DVD ビデオカメラ・DVD レコーダー・工事記録の動画の多くは、MPEG プログラムストリームに MPEG-2 の映像と
 // MP2・AC-3 (Dolby Digital)・LPCM の音を入れたもので、Chrome・Edge の video 要素は開かない。0.1713 の MPEG-1 (formats/media/mpeg1) と同じく、
-// 1 コマずつ復号して、ブラウザーの符号化 (WebCodecs) で H.264 (無ければ VP9・VP8) に直し、mediabunny で MP4 にまとめる。
+// 1 コマずつ復号して、ブラウザーの符号化 (WebCodecs) で H.264 (無ければ VP9) に直し、MP4 にまとめる (【変更 0.10772】まとめるのは FFmpeg の部品、
+// formats/media/mp4-writer。0.10771 までは mediabunny 1.66.8 で、VP8 も候補にしていた)。
 //   ・分け方 (包み・PES) は formats/media/mpeg-ps。映像の復号は libmpeg2 0.5.1 (GPL-2.0 以降。rust/mpeg2 で WebAssembly にした)。
 //   ・音: MP2 は同じ部品の中の pl_mpeg (MIT)、LPCM はここで直す。AC-3 はいったん MP4 にそのまま入れ、MPEG-TS (AVCHD) と同じ部品
 //     (【変更 0.10771】FFmpeg の部品と AudioEncoder。0.10770 までは @mediabunny/ac3。formats/media/ts-remux の fixAc3Mp4) で AAC か Opus に直す。
 //   ・飛び越し走査 (インターレース) のコマは、上下の行を混ぜて横縞 (櫛) を目立たなくする。画素の縦横比 (DVD の 16:9 など) は MP4 に書く。
 //   ・ファイルは 1 MB ずつ読む (全体をメモリーに持たない)。どこへも送らない。
 // =================================================================================================
-import type { AudioSampleSource, EncodedAudioPacketSource, Output, StreamTargetChunk } from 'mediabunny';
-import { mediabunny } from './mediabunny';   // 使うときに読む (本体のスクリプトに束ねない)
 import { FormatError } from '../../../common/errors';
 import { devLog, ignored } from '../../../common/ignore';
 import { MPEG1_PROBE_BYTES, TS_REMUX_BYTES } from '../../../common/limits';
 import { unpackGzipBase64 } from '../../../common/base64';
 import mpeg2WasmGz from '../../../vendor/mpeg2/mpeg2.wasm.br.b64.txt?pack';
-import { BlobSink, fixAc3Mp4 } from './ts-remux';
+import { fixAc3Mp4 } from './ts-remux';
+import { AudioTrackEncoder, Mp4Writer, pickAudioEncoder, pickVideoEncoder, VideoTrackEncoder } from './mp4-writer';   // 【追加 0.10772】
 import { isMpegPs, mpegPsStart, mpegVideoKind, tsIsMpegVideo, tsProbe } from './mpeg-kind';
 import { Ac3Framer, AdtsFramer, PsDemuxer, lpcmToF32 } from './mpeg-ps';
 import type { PsAudioKind, PsLpcm } from './mpeg-ps';
@@ -84,10 +84,9 @@ const AUDIO_NAME: Record<PsAudioKind, string> = { mpa: 'MPEG Audio', ac3: 'AC-3 
 async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; stale?: () => boolean }): Promise<RemuxResult> {
   if (opts.stale && opts.stale()) throw abortErr();
   const m = await mpeg2Mod();
-  const { AudioSample, AudioSampleSource, EncodedAudioPacketSource, EncodedPacket, Mp4OutputFormat, Output, StreamTarget, VideoSample, VideoSampleSource,
-    QUALITY_HIGH, getFirstEncodableAudioCodec, getFirstEncodableVideoCodec } = await mediabunny();
   const notes: string[] = [];
-  let output: Output | null = null;
+  let mp4: Mp4Writer | null = null;
+  let venc: VideoTrackEncoder | null = null, asrc: AudioTrackEncoder | null = null;
   let imgPtr = 0, imgLen = 0;   // 【追加 0.9965】部品の中の 1 コマの受け皿
   try {
     if (!m.v_open() || !m.a_open()) throw new FormatError('MPEG-2 の動画を読むメモリーが足りません。');
@@ -147,31 +146,24 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
     if (!(s0.w > 0 && s0.h > 0 && s0.w <= 4096 && s0.h <= 4096)) throw new FormatError('MPEG-2 の映像の大きさが読めません (' + s0.w + ' × ' + s0.h + ')。');
     if (!(s0.fps > 0 && s0.fps < 1000)) throw new FormatError('MPEG-2 のコマの速さが読めません。');
     const evenW = s0.w & ~1, evenH = s0.h & ~1;
-    const vcodec = await getFirstEncodableVideoCodec(['avc', 'vp9', 'vp8'], { width: evenW, height: evenH });
+    const vcodec = await pickVideoEncoder(evenW, evenH, s0.fps, 'high');
     if (!vcodec) throw new FormatError('このブラウザーでは動画を符号化できないため、再生できる形に直せません。');
     // ---- 音の種類 (頭の数 MB で最初に見つかったもの) ----
     while (!demux.audioKind && pos < Math.min(file.size, 4 * CHUNK)) await readMore();
     const akind = demux.audioKind;
-    const sink = new BlobSink();
-    output = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target: new StreamTarget(new WritableStream<StreamTargetChunk>({ write: c => sink.write(c) }), { chunked: true }) });
-    const vsrc = new VideoSampleSource({ codec: vcodec, quality: QUALITY_HIGH, sizeChangeBehavior: 'contain' });
-    output.addVideoTrack(vsrc, { frameRate: s0.fps });
-    let asrc: AudioSampleSource | null = null, ac3src: EncodedAudioPacketSource | null = null, aacsrc: EncodedAudioPacketSource | null = null;
-    if (akind === 'ac3') {
-      ac3src = new EncodedAudioPacketSource('ac3');
-      output.addAudioTrack(ac3src);
-    } else if (akind === 'aac') {
-      // 【追加 0.3931】デジタル放送の録画 (MPEG-TS) の AAC は、MP4 にそのまま入れる (ブラウザーが再生できる)
-      aacsrc = new EncodedAudioPacketSource('aac');
-      output.addAudioTrack(aacsrc);
-    } else if (akind) {
-      const acodec = await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: 48000 });
-      if (acodec) {
-        asrc = new AudioSampleSource({ codec: acodec, quality: QUALITY_HIGH, transform: { sampleRate: 48000, numberOfChannels: 2 } });
-        output.addAudioTrack(asrc);
-      } else notes.push('音 (' + AUDIO_NAME[akind] + ') は、このブラウザーで直せないため省き、無音で再生します。');
+    mp4 = await Mp4Writer.create();
+    // 画素の縦横比 (DVD の 4:3・16:9 など) は MP4 に書く (pasp)。0.10771 までは見せる幅で mediabunny に伝えた
+    venc = new VideoTrackEncoder(mp4, vcodec.kind, vcodec.config, s0.parW !== s0.parH ? [s0.parW, s0.parH] : [1, 1]);
+    // AC-3・AAC は写すだけ。AC-3 の流れの形と AAC の頭は最初の区切りで分かるので、流れは最初の区切りで足す (それまで映像は溜まる)
+    let ac3Track = -1, aacTrack = -1;
+    const ac3src = akind === 'ac3', aacsrc = akind === 'aac';   // 【追加 0.3931】デジタル放送の録画 (MPEG-TS) の AAC は、MP4 にそのまま入れる
+    if (akind && !ac3src && !aacsrc) {
+      const acodec = await pickAudioEncoder(2, 'high');
+      if (acodec) asrc = new AudioTrackEncoder(mp4, acodec.kind, acodec.config);
+      else notes.push('音 (' + AUDIO_NAME[akind] + ') は、このブラウザーで直せないため省き、無音で再生します。');
     }
-    await output.start();
+    if (ac3src) ac3Track = mp4.addAudio('ac3', 48000, 2, null);
+    if (aacsrc) aacTrack = mp4.addAudio('aac', 48000, 2, null);
     // 音の始まりのずれ (映像の最初のコマに合わせる)。0.5 秒より大きくずれるのは読み違いとみなして合わせない
     let aOffset = st.firstAPts !== null && st.firstVPts !== null ? st.firstAPts - st.firstVPts : 0;
     if (!(Math.abs(aOffset) < 0.5)) aOffset = 0;
@@ -190,9 +182,7 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
       aTime += aLen / aRate;
       aParts = []; aLen = 0;
       if (!all.length) return;
-      const smp = new AudioSample({ data: all, format: 'f32', numberOfChannels: 2, sampleRate: aRate, timestamp: ts });
-      await asrc.add(smp);
-      smp.close();
+      await asrc.add(all, 2, aRate, ts);   // 48 kHz にするのは mp4-writer
     };
     const addPcm = async (x: Float32Array, rate: number) => {
       if (aRate && rate !== aRate) await flushPcm();
@@ -218,8 +208,8 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
           for (const f of framer.push(a.bytes)) {
             const dur = 1536 / f.rate;
             if (ac3Time >= 0) {
-              const pk = new EncodedPacket(f.bytes, 'key', ac3Time, dur);
-              await ac3src.add(pk, ac3First ? { decoderConfig: { codec: 'ac-3', sampleRate: f.rate, numberOfChannels: f.channels } } : undefined);
+              if (ac3First) mp4!.setAudioFormat(ac3Track, f.rate, f.channels, null);
+              mp4!.packet(ac3Track, f.bytes, Math.round(ac3Time * 1e6), Math.round(dur * 1e6), true);
               ac3First = false;
             }
             ac3Time += dur;
@@ -232,8 +222,8 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
             if (aacTime >= 0) {
               const first = !aacConfig;
               if (first) { aacConfig = f.config; aacRate = f.rate; aacChannels = f.channels; }
-              const pk = new EncodedPacket(f.bytes, 'key', aacTime, dur);
-              await aacsrc.add(pk, first ? { decoderConfig: { codec: 'mp4a.40.' + (f.config[0] >> 3), sampleRate: f.rate, numberOfChannels: f.channels, description: f.config } } : undefined);
+              if (first) mp4!.setAudioFormat(aacTrack, f.rate, f.channels, f.config);
+              mp4!.packet(aacTrack, f.bytes, Math.round(aacTime * 1e6), Math.round(dur * 1e6), true);
             }
             aacTime += dur;
           }
@@ -258,14 +248,9 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
       img.set(new Uint8Array(m.memory.buffer, imgPtr, imgLen));
       const dur = (m.v_fields() / 2) * sq.period / CLOCK_HZ;
       const hd = sq.matrix === 1 || (sq.matrix !== 5 && sq.matrix !== 6 && sq.h > 576);
-      // 画素の縦横比 (DVD の 4:3・16:9 など) は、見せる幅で伝える
-      const dispW = sq.parW !== sq.parH ? Math.max(2, Math.round(w * sq.parW / sq.parH / 2) * 2) : w;
-      const smp = new VideoSample(img.subarray(0, w * h * 3 / 2), { format: 'I420', codedWidth: w, codedHeight: h, timestamp: t, duration: dur,
-        displayWidth: dispW, displayHeight: h,
+      await venc!.add({ i420: img.subarray(0, w * h * 3 / 2), w, h,
         colorSpace: hd ? { matrix: 'bt709', primaries: 'bt709', transfer: 'bt709', fullRange: false }
-          : { matrix: 'smpte170m', primaries: 'smpte170m', transfer: 'smpte170m', fullRange: false } });
-      await vsrc.add(smp);
-      smp.close();
+          : { matrix: 'smpte170m', primaries: 'smpte170m', transfer: 'smpte170m', fullRange: false } }, t, dur);
       t += dur; n++;
       if (opts.progress && (n & 15) === 0) opts.progress(Math.min(0.99, pos / file.size) * (ac3src ? 0.9 : 1));
     };
@@ -281,13 +266,9 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
     await flushPcm();
     if (!n) throw new FormatError('MPEG-2 の映像のコマを 1 枚も復号できませんでした (壊れているかもしれません)。');
     if (demux.skipped > 0) devLog('MPEG-2 で読み飛ばしたバイト', demux.skipped);
-    if (asrc) asrc.close();
-    if (ac3src) ac3src.close();
-    if (aacsrc) aacsrc.close();
-    vsrc.close();
-    await output.finalize();
-    output = null;
-    let result: RemuxResult = { blob: sink.blob('video/mp4'), notes };
+    if (asrc) await asrc.close();
+    await venc.close();
+    let result: RemuxResult = { blob: mp4.finish(), notes };
     if (ac3src) {
       // AC-3 はいったんそのまま入れた。AVCHD と同じ部品で AAC か Opus に直す (このブラウザーが MP4 の中の AC-3 を再生できればそのまま)
       if (opts.stale && opts.stale()) throw abortErr();
@@ -297,10 +278,12 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
     if (opts.progress) opts.progress(1);
     return result;
   } catch (e) {
-    if (output) await output.cancel().catch(e2 => devLog('作り直しの取り消し', e2));
     if (e instanceof WebAssembly.RuntimeError) { modPromise = null; throw new FormatError('MPEG-2 の動画を復号できません (' + String(e.message).slice(0, 120) + ')。', { cause: e }); }
     throw e;
   } finally {
+    venc?.dispose();
+    asrc?.dispose();
+    mp4?.close();
     try { if (imgPtr) m.free(imgPtr, imgLen); m.v_close(); m.a_close(); } catch (e) { devLog('MPEG-2 の部品を閉じる', e); }
   }
 }

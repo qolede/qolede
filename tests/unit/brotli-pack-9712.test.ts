@@ -61,6 +61,6 @@ describe('同梱の部品の縮め方', () => {
   test('?pack の部品はすべて広がる (大きさ・CRC-32 が頭と合う)', () => {
     let n = 0;
     for (const [file, how] of uses) if (how.has('pack')) { expect(decodePack(fs.readFileSync(file, 'utf8')).length).toBeGreaterThan(0); n++; }
-    expect(n).toBeGreaterThan(30);
+    expect(n).toBeGreaterThan(25);   // 【変更 0.10772】30 から (ppt の予備 2 つと mediabunny を外して 30 になった)
   }, 60000);
 });
