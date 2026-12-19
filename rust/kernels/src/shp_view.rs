@@ -327,7 +327,16 @@ pub unsafe extern "C" fn prj_zone_from_params(p: *const u16, n: usize) -> f64 { 
 /// 【追加 0.9721】Prj.describe。f64 の置き場に [経緯度か, 系, ラベルの位置, 長さ, 名前の位置, 長さ] を置き、ラベルと名前は文の置き場
 #[no_mangle]
 pub unsafe extern "C" fn prj_describe(p: *const u16, n: usize) -> u32 {
-    let mut t = units(p, n);
+    let (geographic, zone, label, name) = describe(units(p, n));
+    text_clear_all();
+    let a = text_push_u16(&label);
+    let b = text_push_u16(&name);
+    f64_set(vec![if geographic { 1.0 } else { 0.0 }, zone, a.0, a.1, b.0, b.1]);
+    0
+}
+/// Prj.describe の中身 (経緯度か・系・ラベル・名前)。【変更 0.10716】CadGeo (cs_name.rs) からも使う
+pub(crate) fn describe(t0: &[u16]) -> (bool, f64, Vec<u16>, Vec<u16>) {
+    let mut t = t0;
     if t.first() == Some(&0xFEFF) { t = &t[1..]; }
     let t = trim(t);
     // /^\s*(PROJCS|PROJCRS|GEOGCS|GEOGCRS|GEODCRS|COMPD_CS|COMPOUNDCRS)\s*\[\s*"([^"]*)"/i
@@ -375,11 +384,7 @@ pub unsafe extern "C" fn prj_describe(p: *const u16, n: usize) -> u32 {
         }
     };
     if epsg != 0.0 { label.extend(u16s(&format!("、EPSG:{}", crate::dbf::js_num(epsg)))); }
-    text_clear_all();
-    let a = text_push_u16(&label);
-    let b = text_push_u16(name);
-    f64_set(vec![if geographic { 1.0 } else { 0.0 }, zone, a.0, a.1, b.0, b.1]);
-    0
+    (geographic, zone, label, name.to_vec())
 }
 
 // ---- 地物の選び方 ---------------------------------------------------------------------------------------
