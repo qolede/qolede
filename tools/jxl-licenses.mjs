@@ -10,7 +10,7 @@ import { root } from './assemble.mjs';
 
 // 【追加 0.1193】部品の名前を渡せる (node tools/jxl-licenses.mjs sevenz で rust/sevenz/LICENSES.txt)。既定は jxl
 const NAME = process.argv[2] || 'jxl';
-const WHAT = { jxl: 'JPEG XL の復号', sevenz: '7z 書庫の展開', xdw: 'DocuWorks の文書の読み取り', brotli: '同梱の部品を Brotli から広げる所', kernels: '計算の芯' }[NAME];   // 【変更 0.2662】xdw 【変更 0.9711】brotli 【変更 0.9931】kernels
+const WHAT = { jxl: 'JPEG XL の復号', sevenz: '7z 書庫の展開', xdw: 'DocuWorks の文書の読み取り', brotli: '同梱の部品を Brotli から広げる所', kernels: '計算の芯', md: 'Markdown の整形' }[NAME];   // 【変更 0.2662】xdw 【変更 0.9711】brotli 【変更 0.9931】kernels 【変更 0.9992】md
 if (!WHAT) { console.error('部品の名前が違います: ' + NAME); process.exit(1); }
 
 // rust/ で cargo を走らせて出力を返す (失敗したら止まる)
@@ -30,12 +30,12 @@ while (stack.length) {
   for (const d of nodes.get(id).deps) {
     if (!d.dep_kinds.some(k => k.kind == null)) continue;
     // 【追加 0.9931】kernels では、組み立てのときだけ動く proc-macro (thiserror-impl など) とその先は wasm に入らないので数えない
-    if (NAME === 'kernels' && byId.get(d.pkg).targets.some(t => t.kind.includes('proc-macro'))) continue;
+    if ((NAME === 'kernels' || NAME === 'md') && byId.get(d.pkg).targets.some(t => t.kind.includes('proc-macro'))) continue;
     if (!seen.has(d.pkg)) { seen.add(d.pkg); stack.push(d.pkg); }
   }
 }
 const pkgs = [...seen].map(id => byId.get(id)).sort((a, b) => a.name.localeCompare(b.name));
-const FILES = ['LICENSE-MIT', 'LICENSE-MIT.txt', 'LICENSE-MIT.md', 'LICENSE-MIT-0.md', 'LICENSE', 'LICENSE.md', 'LICENSE.txt'];   // 【変更 0.1193】ppmd-rust は MIT-0
+const FILES = ['LICENSE-MIT', 'LICENSE-MIT.txt', 'LICENSE-MIT.md', 'LICENSE-MIT-0.md', 'LICENSE', 'LICENSE.md', 'LICENSE.txt', 'COPYING'];   // 【変更 0.1193】ppmd-rust は MIT-0 【変更 0.9992】comrak は COPYING
 const groups = new Map();
 for (const p of pkgs) {
   let dir = path.dirname(p.manifest_path);
@@ -58,6 +58,13 @@ for (const p of pkgs) {
     const t = fs.readFileSync(wg, 'utf8').replaceAll('\r\n', '\n').trim() + '\n';
     if (!groups.has(t)) groups.set(t, []);
     groups.get(t).push(p.name + ' ' + p.version + ' の中の WHATWG Encoding Standard の表 (BSD-3-Clause)');
+  }
+  // 【追加 0.9992】Unicode の表を持つ crate (finl_unicode・unicode-normalization) は、その表の許諾 (Unicode License) の文も要る
+  const uni = path.join(dir, 'LICENSE-UNICODE');
+  if (fs.existsSync(uni)) {
+    const t = fs.readFileSync(uni, 'utf8').replaceAll('\r\n', '\n').trim() + '\n';
+    if (!groups.has(t)) groups.set(t, []);
+    groups.get(t).push(p.name + ' ' + p.version + ' の中の Unicode の文字の表 (' + (/AND ([\w.-]+)/.exec(lic)?.[1] || 'Unicode License') + ')');
   }
 }
 const sysroot = run('rustc', ['--print', 'sysroot']).trim();
@@ -164,4 +171,49 @@ if (NAME === 'kernels') {
 ${body}    ================================================================================================= -->
 `);
   console.log('src/html/23-kernels-crates-note.html を書きました');
+}
+// 【追加 0.9992】Markdown の整形部品 (rust/md) の注釈 (src/html/23-md-note.html) もここで書く。
+// rust/md の描き手は markdown-it とその部品 (JS) の規則を Rust に写したものなので、それらの許諾の文も載せる
+// (devDependencies に残した node_modules の LICENSE から読む。比べる試験にも使う版)
+if (NAME === 'md') {
+  const rec = fs.readFileSync(path.join(root, 'docs', 'wasm.txt'), 'utf8').split('\n').find(l => l.startsWith('md '));
+  if (!rec) { console.error('docs/wasm.txt に md の行がありません (npm run wasm -- --only md を先に)'); process.exit(1); }
+  const [, bytes, , sha] = rec.split(' ');
+  const cm = pkgs.find(p => p.name === 'comrak');
+  const list = pkgs.map(p => `${p.name} ${p.version} (${p.license})`).join('・');
+  const JS = [
+    ['markdown-it', 'HTML の書き方・行き先の確かめ (validateLink)・URL の整え (normalizeLink)'],
+    ['linkify-it', 'URL・メールの切り出し (rust/md/src/linkify.rs)'],
+    ['mdurl', 'URL の分け方・符号化 (rust/md/src/url.rs)'],
+    ['uc.micro', '句読点などの字の表 (rust/md/src/uc_p.rs)'],
+    ['punycode.js', '国際化ドメイン名の変換 (rust/md/src/url.rs)'],
+    ['markdown-it-footnote', '脚注の書き方'],
+    ['markdown-it-task-lists', 'チェックボックスの書き方'],
+  ];
+  const jsText = JS.map(([n, what]) => {
+    const dir = path.join(root, 'node_modules', n);
+    const v = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version;
+    const f = ['LICENSE', 'LICENSE.txt', 'LICENSE-MIT.txt', 'LICENSE.md'].map(x => path.join(dir, x)).find(x => fs.existsSync(x));
+    if (!f) { console.error(n + ' の許諾の文が見つかりません (npm ci を先に)'); process.exit(1); }
+    const lic = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).license;
+    return `---- ${n} ${v} (${lic}。${what}) ----\n\n` + fs.readFileSync(f, 'utf8').replaceAll('\r\n', '\n').trim() + '\n';
+  }).join('\n');
+  const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
+  const body = safe(out.slice(3).join('\n').trim() + '\n\n' + jsText.trim()) + '\n';
+  fs.writeFileSync(path.join(root, 'src', 'html', '23-md-note.html'), `    <!-- =================================================================================================
+     【追加 0.9992】Markdown (.md) の整形部品。Markdown のファイルを開くとき (src/app/formats/text/md-render.ts) に初めて展開する。起動時には読まない。
+     作り方は npm run wasm -- --only md、使用許諾の文は node tools/jxl-licenses.mjs md (このファイルもそれが書く)。
+
+     ・comrak ${cm.version} (BSD-2-Clause。Comrak contributors、https://github.com/kivikakk/comrak) を rust/patches/comrak に写して直し (README_qolede.txt)、
+       rust/md の描き手と一緒に Rust で WebAssembly にしたもの (md.wasm、${Number(bytes).toLocaleString()} バイト、SHA-256 ${sha}。使う crate の版は rust/Cargo.lock)。
+     ・組み込んだ crate: ${list}
+       組み立てのときだけ動く proc-macro (fearless_simd_macros・syn など) は wasm に入らないので除いた。
+     ・0.9931 までは markdown-it 15.1.0 と追加部品 (cjk-friendly・task-lists・footnote) を使っていた。同じ HTML を出すように、描き手は
+       markdown-it・linkify-it・mdurl・uc.micro・punycode.js・markdown-it-footnote・markdown-it-task-lists の規則を Rust に写した (下にそれらの許諾の文も載せる)。
+
+     使用許諾の全文 (同じ文のものはまとめた):
+
+${body}    ================================================================================================= -->
+`);
+  console.log('src/html/23-md-note.html を書きました');
 }

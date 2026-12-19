@@ -561,6 +561,10 @@ const TextView_ = {
         TextView.fill(text);
       });
     } else if (mode === 'md') {     // 【追加 0.183】Markdown の整形表示
+      // 【追加 0.9992】整形の部品 (rust/md の WebAssembly) を初めて使うときは読み込みを待つ。読めなければ下で文字のまま出す
+      let mdReady = true;
+      try { await MdRender.ready(); } catch (e) { mdReady = false; console.warn('Markdown の整形の部品:', e); }
+      if (isPreviewStale(token) || seq !== TextView.seq || TextView.mode !== mode) return;
       OfficeView.dispose();
       office.style.display = 'none';
       TextView.el.style.display = 'none';
@@ -569,12 +573,15 @@ const TextView_ = {
       body.className = 'md-body';
       // 【追加 0.185】万一整形に失敗しても、真っ白にせず文字のまま出す
       let html;
-      try { html = MdRender.render(text); } catch (e) {
+      try {
+        if (!mdReady) throw new Error('Markdown の整形の部品を読み込めませんでした');
+        html = MdRender.render(text);
+      } catch (e) {
         console.warn('Markdown の整形:', e);
         notes.push('整形できなかったため、文字のまま表示しています');
         html = '<pre class="md-code"><code>' + MdRender.esc(text) + '</code></pre>';
       }
-      body.innerHTML = safeSanitizeMarkdown(html);   // 【変更 0.542】markdown-it の規則に加えて、入れる前に消毒する
+      body.innerHTML = safeSanitizeMarkdown(html);   // 【変更 0.542】整形の規則 (0.9992 からは rust/md) に加えて、入れる前に消毒する
       // 【追加 0.189】脚注の行き来 (#fn-…・#fnref-…) は、アドレスを変えずに表示の中で移動する
       body.addEventListener('click', (ev) => {
         // 【追加 0.978】成果品の中のファイルへの相対リンク: そのファイルを開く (大文字・小文字の違いは許す)。見つからなければ知らせる

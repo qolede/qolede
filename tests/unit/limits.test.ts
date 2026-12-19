@@ -15,6 +15,7 @@ describe('台帳の値', () => {
     expect(L.ZIP_UNKNOWN_SIZE_BYTES).toBe(512 * MB);
     expect(L.ZIP_EXPAND_BYTES).toBe(1024 * MB);
     expect(L.ZIP_FIRST_ALLOC_BYTES).toBe(64 * MB);
+    expect(L.MD_WASM_KEEP_BYTES).toBe(64 * MB);   // 【追加 0.9992】
     expect(L.ODT_SPAN).toBe(1024);   // 【追加 0.784】
     expect(L.IFC_GLASS_SORT_PIECES).toBe(4096);   // 【追加 0.787】
     expect(L.IFC_DETAIL_SECTIONS).toBe(2000);   // 【追加 0.875】
