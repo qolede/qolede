@@ -51,6 +51,7 @@ const KINDS: [number, string][] = [
   [1012, '_entSpline'],   // 【追加 0.10603】HELIX
   [20, '_entDimension'], [21, '_entDimension'], [22, '_entDimension'], [23, '_entDimension'],   // 【追加 0.10604】
   [24, '_entDimension'], [25, '_entDimension'], [26, '_entDimension'], [1003, '_entDimension'], [1013, '_entDimension'],
+  [45, '_entLeader'], [47, '_entMline'],   // 【追加 0.10605】
 ];
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s; }; }
@@ -221,6 +222,61 @@ describe.skipIf(!has)('SPLINE の場合 1・2 (0.10603)', () => {
           const a = one(Ref, RefReader, end), b = one(Now, DwgBitReader, end);
           expect(b, '場合 ' + sc + ' 旗 ' + fl + ' 終わり ' + end).toBe(a);
           if (end >= n && !a.startsWith('"E:')) full++;
+        }
+      }
+      expect(full).toBeGreaterThan(0);
+    });
+  }
+});
+
+// 【追加 0.10605】LEADER の後ろの欄と MLINE の頂点・線ごとの媒介変数も、並びどおりに書いて終わりを 1 ビットずつ縮めながら比べる
+function bitsOf(w: W) {
+  const u = new Uint8Array(Math.ceil(w.bits.length / 8) + 16);
+  w.bits.forEach((x, i) => { if (x) u[i >> 3] |= 0x80 >> (i & 7); });
+  return { u, n: w.bits.length };
+}
+function leaderBits(v: number, at: number) {
+  const w = new W();
+  w.b(0).bs(0).bs(0).bl(3).p3(0, 0, 0).p3(5, 5, 0).p3(8, 5.5, 0);
+  w.p3(0, 0, 0).p3(0, 0, 1).p3(1, 0.2, 0).p3(0, 0, 0);
+  if (v >= 14) w.p3(0, 0, 0);
+  if (v <= 14) w.bd(0.5);
+  if (v <= 21) w.bd(2).bd(4);
+  w.b(1).b(1).bs(at);
+  if (v <= 14) w.bd(1.5);
+  return bitsOf(w);
+}
+function mlineBits() {
+  const w = new W();
+  w.bd(1).rc(0).p3(0, 0, 0).p3(0, 0, 1).bs(3).rc(2).bs(3);
+  for (let i = 0; i < 3; i++) {
+    w.p3(i * 10, i, 0).p3(1, 0, 0).p3(0, 1, 0);
+    for (let j = 0; j < 2; j++) { w.bs(2).bd(j * 0.5).bd(0); w.bs(1).bd(9); }
+  }
+  return bitsOf(w);
+}
+describe.skipIf(!has)('LEADER・MLINE の並び (0.10605)', () => {
+  for (const ver of [14, 15, 21, 24]) {
+    test('版 ' + ver, async () => {
+      const M = { ...(await import('./ref/dwg-ts/dwg-2000')), ...(await import('./ref/dwg-ts/dwg-2004')), ...(await import('./ref/dwg-ts/dwg-2007')), ...(await import('./ref/dwg-ts/dwg-2010')) };
+      const { DwgBitReader: RefReader } = await import('./ref/dwg-ts/dwg-bits');
+      const Ref = pick(M, ver), Now = pick({ Dwg2000Parser, Dwg2004Parser, Dwg2007Parser, Dwg2010Parser }, ver);
+      let full = 0;
+      const cases: [string, number, { u: Uint8Array; n: number }][] = [['_entLeader', 45, leaderBits(ver, 0)], ['_entLeader', 45, leaderBits(ver, 8)], ['_entMline', 47, mlineBits()]];
+      for (const [method, type, { u, n }] of cases) {
+        const one = (P: any, Rd: any, end: number) => {
+          const p = make(P, ver, u);
+          const r = new Rd(u, 0, end);
+          r.preR2000 = ver <= 14;
+          p._pend = null;
+          let ent: unknown;
+          try { ent = p[method]({ r, type, info: {} }); } catch (e) { ent = 'E:' + (e as Error).name + ':' + (e as Error).message; }
+          return show([ent, p._pend, r.position()]);
+        };
+        for (let end = 0; end <= n + 8; end++) {
+          const a = one(Ref, RefReader, end), b = one(Now, DwgBitReader, end);
+          expect(b, method + ' 終わり ' + end).toBe(a);
+          if (end >= n && a.includes('"kind"')) full++;
         }
       }
       expect(full).toBeGreaterThan(0);

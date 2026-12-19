@@ -65,6 +65,8 @@ pub extern "C" fn dwg_ent_body(kind: i32, pos: f64, end: f64, ver: i32) -> i32 {
         VIEWPORT => viewport(&mut r, ver),
         40 | 41 => xline(&mut r),   // 【追加 0.10602】RAY・XLINE
         36 | 1012 => spline(&mut r, ver),   // 【追加 0.10603】SPLINE・HELIX
+        45 => leader(&mut r, ver),   // 【追加 0.10605】
+        47 => mline(&mut r),   // 【追加 0.10605】
         _ => Err(-1),
     };
     rec()[1] = r.pos as f64;
@@ -588,6 +590,83 @@ fn dim_tail(r: &mut Bits, kind: i32) -> R<()> {
     let o = rec();
     o[6] = def[0]; o[7] = def[1]; o[13] = rot;
     if let Some((a, b)) = fp { o[8] = 1.0; o[9] = a[0]; o[10] = a[1]; o[11] = b[0]; o[12] = b[1]; }
+    Ok(())
+}
+
+/// 1 つの図形の中の件数の上限 (src/common/limits.ts の DWG_ITEM_COUNT と同じ)
+const ITEM_COUNT: i32 = 200_000;
+
+/// 【追加 0.10605】LEADER (仕様書 20.4.46、LibreDWG の dwg.spec と照らした並び)。
+/// REC 2 = 注記の種類、3 = 線の種類 (1 スプライン)、4 = 図形にしない (1: 点の数が範囲の外か 2 つ未満)、5 = 後ろの欄の状態 (0 読めた)、
+/// 6・7 = X の向き、8 = 引っかけ線の向きの印、9 = 矢印あり、10 = 矢印の種類、11 = 矢印の大きさ (R14 まで。後は 0)、12 = 点の数。
+/// OUT_F64: 点 X・Y。引っかけ線を足すかの計算は JS
+fn leader(r: &mut Bits, v: i32) -> R<()> {
+    let out = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    out.clear();
+    r.bit()?;
+    let ann = r.bs()?;
+    let path = r.bs()?;
+    let n = r.bl()?;
+    let o = rec();
+    for i in 2..=12 { o[i] = 0.0; }
+    o[2] = ann as f64; o[3] = path as f64; o[4] = 1.0;
+    if !(n >= 0 && n <= ITEM_COUNT) { return Ok(()); }
+    for _ in 0..n {
+        let q = r.bd3()?;
+        out.push(q[0]); out.push(q[1]);
+    }
+    let o = rec();
+    o[12] = n as f64;
+    if n < 2 { return Ok(()); }
+    o[4] = 0.0;
+    o[5] = match leader_tail(r, v) { Ok(()) => 0.0, Err(e) => e as f64 };
+    Ok(())
+}
+
+fn leader_tail(r: &mut Bits, v: i32) -> R<()> {
+    r.bd3()?; r.bd3()?;
+    let xd = r.bd3()?;
+    r.bd3()?;
+    if v >= 14 { r.bd3()?; }
+    if v <= 14 { r.bd()?; }
+    if v <= 21 { r.bd()?; r.bd()?; }
+    let same = r.bit()?;
+    let arrow = r.bit()?;
+    let at = r.bs()?;
+    let asz = if v <= 14 { r.bd()? } else { 0.0 };
+    let o = rec();
+    o[6] = xd[0]; o[7] = xd[1]; o[8] = if same { 1.0 } else { 0.0 }; o[9] = if arrow { 1.0 } else { 0.0 }; o[10] = at as f64; o[11] = asz;
+    Ok(())
+}
+
+/// 【追加 0.10605】MLINE (仕様書 20.4.47)。REC 2 = 旗 (開閉)、3 = 線の数、4 = 頂点の数、5 = 図形にしない (1: 数が上限を越えた。そこで止める)。
+/// OUT_F64: 頂点ごとに 位置 X・Y、向き X・Y、留めの向き X・Y、続けて線ごとに 媒介変数の数と値 (面の媒介変数は読み飛ばす)
+fn mline(r: &mut Bits) -> R<()> {
+    let out = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    out.clear();
+    r.bd()?;
+    r.ub()?;
+    r.bd3()?; r.bd3()?;
+    let oc = r.bs()?;
+    let ls = r.ub()?;
+    let nv = r.bs()?;
+    let o = rec();
+    o[2] = oc as f64; o[3] = ls as f64; o[4] = nv as f64; o[5] = 1.0;
+    if !(ls <= 64 && nv <= ITEM_COUNT) { return Ok(()); }
+    for _ in 0..nv {
+        let q = r.bd3()?; let d = r.bd3()?; let m = r.bd3()?;
+        out.push(q[0]); out.push(q[1]); out.push(d[0]); out.push(d[1]); out.push(m[0]); out.push(m[1]);
+        for _ in 0..ls {
+            let ns = r.bs()?;
+            if ns > 1024 { return Ok(()); }
+            out.push(ns as f64);
+            for _ in 0..ns { let x = r.bd()?; out.push(x); }
+            let na = r.bs()?;
+            if na > 1024 { return Ok(()); }
+            for _ in 0..na { r.bd()?; }
+        }
+    }
+    rec()[5] = 0.0;
     Ok(())
 }
 
