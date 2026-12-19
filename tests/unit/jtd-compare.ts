@@ -14,6 +14,8 @@ import * as RefJtdx from './ref/jtdx-ts';
 import * as RefFig from './ref/jtd-figure-ts';   // 【追加 0.10651】
 import { JtdFig } from '../../src/office-core/jtd-figure';   // 【追加 0.10651】
 import type { JtdxFrame } from '../../src/office-core/jtdx';
+import { readJtdSheets } from '../../src/office-core/jtd-read';   // 【追加 0.10652】
+import * as RefRead from './ref/jtd-read-ts';   // 【追加 0.10652】
 
 const sha = (b: Uint8Array) => crypto.createHash('sha256').update(b).digest('hex');
 /** 物の指紋 (Map・型付き配列・-0・NaN・undefined も区別する)。【変更 0.9861】JSON.stringify をやめ、鍵の順・配列に足した鍵 (tabMm など)・
@@ -203,6 +205,7 @@ export function compareJtdFile(bytes: Uint8Array): { bad: string[]; streams: num
   const a = open(readCfb), b = open(RefCfb.readCfb);
   if (typeof a === 'string' || typeof b === 'string') { if (a !== b) bad.push('readCfb ' + (typeof a === 'string' ? a : 'ok') + ' / ' + (typeof b === 'string' ? b : 'ok')); return { bad, streams: 0 }; }
   found = walkCfb(a, b, bad);
+  if (run(() => readJtdSheets(a)) !== run(() => RefRead.readJtdSheets(a))) bad.push('readJtdSheets');   // 【追加 0.10652】シートの並び
   // 圧縮した一太郎文書は中の文書も
   const packed = found.find(f => f.path.length === 1 && /^JSCompDocument$/i.test(f.path[0]));
   if (packed) {

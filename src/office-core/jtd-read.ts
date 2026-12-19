@@ -5,6 +5,7 @@ import { JtdX } from './jtdx';
 import type { JtdxBlocks, JtdxHeader, JtdxTextBox } from './jtdx';
 import { JtdFig } from './jtd-figure';
 import type { Cfb } from './cfb';
+import { jtdSheets } from './jtd-kernels';   // 【追加 0.10652】
 // 【追加 0.311】型。埋め込みの 1 件 (番号と中身)
 export interface JtdPart { n: number; bytes: Uint8Array; }
 /** 埋め込みの位置の手がかり (EmbeddingInfo・Frame の中身) */
@@ -158,120 +159,23 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
 }
 // 【追加 0.253】一太郎の「シート」(一太郎文書ファイル解析フォルダの jtd.js の readSheets を移した)。
 // 1 枚目は根の /DocumentText、2 枚目からは /ObjectSheets/DocSheet/DOCS_nnnn/DocumentText。
-//   /ObjectSheets/SheetInfo: +0 u32 シート数、+36 u32 開いたときに表示するシート (0 始まり)、
-//     +58 u32 1 枚目の名前の文字数、+62 名前 (UTF-16LE)。
-//   /ObjectSheets/DocSheet/DocItemInfo: +0 u32 項目数、各項目 = u32 番号、u32 文字数、名前、30 バイト。
-// どれもサンプル 2 文書で確かめた推測。形が合わなければ名前なし・1 枚目を表示に戻す。返り値: null (シートなし) か
-// { sheets: [{ name, bytes }] (bytes は 2 枚目から), active }
-// 【追加 0.460】/ObjectSheets/SheetInfo の並びのとおりに読む (一太郎文書ファイル解析フォルダの round63 の 6・7。SheetInfo のある 221 文書で
-// 名前・参照・格納庫が全部そろった)。0.459 までの読み方 (+36・+58・+62 の決まった位置、格納庫の名前の順、10 進の DOCS_nnnn) は
-// シートが 2 枚のときしか合わず、3 枚以上で開くシートを読み違え、名前と本文が入れ替わる文書・16 進の格納庫 (DOCS_000A) を落とす文書があった。
-//   SheetInfo: +0 LE32 シート数 N、+4 から 16 バイト × N (LE16 種類、LE16 参照の番号、12 バイトの 0)、A = 4 + 16N に LE32 開くシート
-//     (並びの何番目か)、A + 22 に LE32 根のシートの名前の字数 M、A + 26 から名前 (UTF-16LE)、最後に 8 バイト。
-//     種類 2 = 根のシート (1 つだけ)、0 = DocItemInfo の何番目の項目か、1 = OLE のシート (表示しない)。
-//   DocItemInfo: +0 LE32 項目数、項目ごとに LE32 (フラグの候補)、LE32 名前の字数 n、名前 (UTF-16LE)、30 バイト (先頭の LE32 が格納庫の番号。
-//     DOCS_ + 16 進 4 桁)。形が合わなければ null (下の今までの読み方に戻る)
-function sheetsByInfo(cfb: Cfb): { sheets: JtdSheet[]; active: number } | null {
-  const info = cfb.at('ObjectSheets', 'SheetInfo'), items = cfb.at('ObjectSheets', 'DocSheet', 'DocItemInfo');
-  if (!info || info.length < 4) return null;
-  const vi = new DataView(info.buffer, info.byteOffset, info.length);
-  const n = vi.getUint32(0, true), a = 4 + 16 * n;
-  if (n < 1 || n > 256 || a + 26 > info.length) return null;
-  const sel = vi.getUint32(a, true), m = vi.getUint32(a + 22, true);
-  if (m > 64 || a + 26 + 2 * m + 8 !== info.length) return null;
-  const utf16 = (b: Uint8Array, p: number, k: number) => new TextDecoder('utf-16le').decode(b.subarray(p, p + k * 2));
-  const rootName = utf16(info, a + 26, m).replace(/\0+$/, '');
-  const docItems: { name: string; id: number }[] = [];
-  if (items && items.length >= 4) {
-    const v = new DataView(items.buffer, items.byteOffset, items.length);
-    let p = 4;
-    for (let i = 0, cnt = v.getUint32(0, true); i < cnt; i++) {
-      if (p + 8 > items.length) return null;
-      const k = v.getUint32(p + 4, true), at = p + 8 + k * 2;
-      if (k > 64 || at + 30 > items.length) return null;
-      docItems.push({ name: utf16(items, p + 8, k).replace(/\0+$/, ''), id: v.getUint32(at, true) });
-      p = at + 30;
-    }
-    if (p !== items.length) return null;
-  }
-  // 【追加 0.477】/ObjectSheets/OleSheet/ItemInfo (round64): +0 LE32 項目数、項目ごとに LE32 (256)、LE32 (2)、LE32 格納庫の番号、
-  // LE32 シート名の字数、シート名 (UTF-16LE)、LE32 アプリケーション名の字数、アプリケーション名、86 バイト。SheetInfo の種類 1 の参照の番号は
-  // この並びの何番目か。読み切れなければ名前なし (中身は表示しないので、名前だけに使う)
-  const oleItems: { name: string; app: string }[] = [];
-  const oi = cfb.at('ObjectSheets', 'OleSheet', 'ItemInfo');
-  if (oi && oi.length >= 4) {
-    const v = new DataView(oi.buffer, oi.byteOffset, oi.length);
-    let p = 4;
-    const str = () => { if (p + 4 > oi.length) return null; const k = v.getUint32(p, true); if (k > 256 || p + 4 + k * 2 > oi.length) return null; const t = utf16(oi, p + 4, k).replace(/\0+$/, ''); p += 4 + k * 2; return t; };
-    for (let i = 0, cnt = v.getUint32(0, true); i < cnt && i < 256; i++) {
-      if (p + 12 > oi.length) break;
-      p += 12;
-      const name = str(), app = name === null ? null : str();
-      if (name === null || app === null || p + 86 > oi.length) break;
-      p += 86;
-      oleItems.push({ name, app });
-    }
-  }
-  const dirs = cfb.sub('ObjectSheets', 'DocSheet');
-  const sheets: JtdSheet[] = [];
-  let roots = 0;
-  for (let k = 0; k < n; k++) {
-    const type = vi.getUint16(4 + 16 * k, true), ref = vi.getUint16(6 + 16 * k, true);
-    if (type === 2) { roots++; sheets.push({ name: rootName || 'Sheet' + (k + 1), bytes: null, root: true }); }
-    else if (type === 0) {
-      const it = docItems[ref];
-      if (!it || it.id > 0xffff) return null;
-      const want = 'DOCS_' + it.id.toString(16).toUpperCase().padStart(4, '0');
-      const dir = dirs.find(d => d.toUpperCase() === want);
-      if (!dir) return null;
-      sheets.push({ name: it.name || 'Sheet' + (k + 1), dir, bytes: cfb.at('ObjectSheets', 'DocSheet', dir, 'DocumentText') || null });
-    } else if (type === 1) {
-      const it = oleItems[ref];   // 【変更 0.477】OLE のシートの名前とアプリケーション名 (round64)
-      sheets.push({ name: (it?.name) || 'Sheet' + (k + 1), bytes: null, ole: true, app: it ? it.app : undefined });
-    }
-    else return null;
-  }
-  if (roots !== 1) return null;
-  return { sheets, active: sel < n ? sel : sheets.findIndex(s => s.root) };
-}
+// 【変更 0.10652】/ObjectSheets の SheetInfo・DocItemInfo・OleSheet/ItemInfo の読み (0.460 sheetsByInfo・0.477 OLE のシートの名前・
+// 0.3143 格納庫の番号) は rust/kernels (jtd_sheets.rs の jtd_sheets。jtd-kernels.ts の jtdSheets) に移した
+// (作者の方針 2026-12-18「WebAssembly で処理できない処理を除き、なるべく Rust/WebAssembly で。直すときに両方を触らずに済むように」)。
+// 形の説明も jtd_sheets.rs に移した。結果は 0.10651 までと同じ。0.10651 までの TypeScript は tests/unit/ref/jtd-read-ts.ts に凍結してある。
+// ここは格納庫の名前と中身 (DocumentText) を入れるだけ
 // 一太郎の文書の中のシート (複数の文書) を並べる。シートの情報があればそれから、無ければ DOCS_ の格納庫の名前の順で。1 枚なら null
 export function readJtdSheets(cfb: Cfb): { sheets: JtdSheet[]; active: number } | null {
-  let byInfo: { sheets: JtdSheet[]; active: number } | null = null;
-  try { byInfo = sheetsByInfo(cfb); } catch { byInfo = null; }
-  if (byInfo) return byInfo.sheets.length > 1 ? byInfo : null;
-  // 【変更 0.3143】格納庫の名前は DOCS_ + 16 進 4 桁 (sheetsByInfo と同じ)。0.3142 までは 10 進の 4 桁だけを拾い、DOCS_000A ほかを落としていた
-  const docId = (n: string) => parseInt(n.slice(5), 16);
-  const docs = cfb.sub('ObjectSheets', 'DocSheet').filter(n => /^DOCS_[0-9A-F]{4}$/i.test(n)).sort((x, y) => docId(x) - docId(y))
-    .filter(n => cfb.at('ObjectSheets', 'DocSheet', n, 'DocumentText'));
-  if (!docs.length) return null;
-  const utf16 = (b: Uint8Array, p: number, n: number) => p + n * 2 <= b.length ? new TextDecoder('utf-16le').decode(b.subarray(p, p + n * 2)) : null;
-  const names: string[] = [], byId = new Map<number, string>();
-  let active = 0, rootName = '';
-  const info = cfb.at('ObjectSheets', 'SheetInfo');
-  if (info && info.length >= 62) {
-    const v = new DataView(info.buffer, info.byteOffset, info.length);
-    const count = v.getUint32(0, true), cur = v.getUint32(36, true), n = v.getUint32(58, true);
-    if (count === docs.length + 1 && cur < count) active = cur;
-    if (n <= 64) rootName = utf16(info, 62, n) || '';
-  }
-  const items = cfb.at('ObjectSheets', 'DocSheet', 'DocItemInfo');
-  if (items && items.length >= 4) {
-    const v = new DataView(items.buffer, items.byteOffset, items.length);
-    let p = 4;
-    for (let i = 0; i < v.getUint32(0, true) && i < 256 && p + 8 <= items.length; i++) {
-      const n = v.getUint32(p + 4, true);
-      if (n > 64) break;
-      const name = utf16(items, p + 8, n);
-      if (name === null) break;
-      names.push(name);
-      // 【追加 0.3143】項目の終わりの 30 バイトの先頭の LE32 が格納庫の番号 (sheetsByInfo と同じ)。名前は番号で当てる (並び順では
-      // 格納庫が抜けた文書で名前がずれる)
-      const at = p + 8 + n * 2;
-      if (at + 30 <= items.length) byId.set(v.getUint32(at, true), name);
-      p = at + 30;
-    }
-  }
-  const sheets: JtdSheet[] = [{ name: rootName || 'Sheet1', bytes: null, root: true }];
-  docs.forEach((d, i) => sheets.push({ name: byId.get(docId(d)) || (byId.size ? '' : names[i]) || 'Sheet' + (i + 2), dir: d, bytes: cfb.at('ObjectSheets', 'DocSheet', d, 'DocumentText') }));   // 【変更 0.260】dir: 格納庫の名前
-  return { sheets, active };
+  const names = cfb.sub('ObjectSheets', 'DocSheet');
+  const texts = names.map(d => cfb.at('ObjectSheets', 'DocSheet', d, 'DocumentText'));
+  const r = jtdSheets(cfb.at('ObjectSheets', 'SheetInfo'), cfb.at('ObjectSheets', 'DocSheet', 'DocItemInfo'), cfb.at('ObjectSheets', 'OleSheet', 'ItemInfo'),
+    names.map((name, i) => ({ name, doc: !!texts[i] })));
+  if (!r) return null;
+  const sheets: JtdSheet[] = r.sheets.map(s => {
+    const x = s as unknown as JtdSheet;
+    if (s.dir !== undefined) { const i = s.dir; x.dir = names[i]; x.bytes = texts[i] || null; }
+    else if (s.ole && !('app' in s)) x.app = undefined;   // OLE のシートの項目が読めないときも app の鍵は置く (前と同じ形)
+    return x;
+  });
+  return { sheets, active: r.active };
 }
