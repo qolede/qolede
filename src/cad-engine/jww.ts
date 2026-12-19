@@ -1,6 +1,4 @@
 import type { JwwGlyph } from './jww-special';   // 【追加 0.3401】
-import { jwwHasEmbed } from './jww-embed';   // 【追加 0.3405】埋め込み文字
-import { jwwImageTrim } from './jww-image';   // 【追加 0.3404】画像のトリミング
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.567】
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEntity, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './model';
 import type { SxfRaster } from './model';
@@ -60,18 +58,18 @@ function jwwCall(buffer: ArrayBuffer): { j: JwwJson; ops: Float64Array; str: (p:
  * 【追加 0.9942】DOS 版 Jw_cad (JWC・JWK、jwc_doc.rs) の図形の並びを図形にする。JWW と同じ並び・属性の表で、埋め込み文字・2.5D の文字は無い。
  * 0.9941 の jwwShapeTexts (JWC の文字の形だけを部品で決めた) の代わり
  */
-export function jwcEntities(keys: string[], props: JwwPropRow[], ops: Float64Array, str: (p: number, n: number) => string): CadEntity[] {
-  const ctx: JwwCtx = { j: { keys, props } as JwwJson, ops, str, jwc: true };
+export function jwcEntities(keys: string[], props: JwwPropRow[], ops: Float64Array, str: (p: number, n: number) => string): { entities: CadEntity[]; rasters: SxfRaster[] } {
+  const ctx: JwwCtx = { j: { keys, props } as JwwJson, ops, str, jwc: true, images: [], rasters: [] };
   const out: CadEntity[] = [];
   JwwReader.buildList(ctx, 0, out, null);
-  return out;
+  return { entities: out, rasters: ctx.rasters! };   // 【変更 0.10021】画像を置く文字の枠も (部品の jww_image.rs が決めた)
 }
 /** 図形の並びの種類 (jww.rs の OP_*) */
-const OP = { LINE: 1, TEXT: 2, CIRCLE: 3, INSERT: 4, POINT: 5, SOLID: 6, BLOCK: 7, BLOCK_END: 8, MAIN_END: 9, ARC: 10, ELLIPSE: 11, MARK: 12, HATCH: 13, D25: 14 } as const;
+const OP = { LINE: 1, TEXT: 2, CIRCLE: 3, INSERT: 4, POINT: 5, SOLID: 6, BLOCK: 7, BLOCK_END: 8, MAIN_END: 9, ARC: 10, ELLIPSE: 11, MARK: 12, HATCH: 13, D25: 14, IMAGE: 15 } as const;
 /** 【追加 0.9941】文字の代入の欄 (jww_text.rs の SET_*) ごとの値の数 */
 const TEXT_SET_LEN: Record<number, number> = { 1: 2, 2: 2, 3: 1, 4: 1, 5: 1, 6: 0, 7: 0, 8: 1, 9: 1, 10: 1, 11: 2, 12: 1, 13: 1, 14: 0 };
 /** 図形を作るときに使う、部品の結果と見出しの色 */
-interface JwwCtx { j: JwwJson; ops: Float64Array; str: (p: number, n: number) => string; jwc?: boolean }   // jwc: DOS 版 (埋め込み文字を見ない)
+interface JwwCtx { j: JwwJson; ops: Float64Array; str: (p: number, n: number) => string; jwc?: boolean; images?: JwwImage[]; rasters?: SxfRaster[] }   // jwc: DOS 版。【追加 0.10021】images: 同梱画像、rasters: 画像の枠 (OP.IMAGE が番号の所に入れる)
 /**
  * JWW (Jw_cad) の 2 進のファイルの読み手。
  * <p>
@@ -203,78 +201,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     return doc;
   }
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.1031】同梱画像の名前を、画像を置く文字の名前と比べる形にする (フォルダ・.gz を除き、大文字小文字を問わない) */
-  static imageKey(name: string) {
-    const base = name.split(/[\\/]/).pop() || name;
-    return base.replace(/\.gz$/i, '').toLowerCase();
-  }
-  // -------------------------------------------------------------------------------------------------
-  /**
-   * 【追加 0.1031】画像を置く文字「^@BM<ファイル>,<幅>,<高さ>[,切り抜き・透過などの値]」を、画像の範囲の枠 (閉じた折線) に替える。
-   * 幅と高さは用紙の mm、文字の始点が画像の左下で、文字の角度で回す (Jw_cad の画像編集。4〜6 番目はトリミング (0.3404 から使う)、その後ろの値は使わない)。
-   * ファイルが「%temp%」で始まるものは図面に同梱した画像 (同じ名前か .gz を付けた名前)、ほかは図面と同じフォルダから探す。
-   * 枠は SXF のラスタと同じに青くし、画像を描けたら枠の代わりに画像を描く。ほかの「^@」で始まる文字は Jw_cad の指示なので描かない。
-   * 0.1030 までは、どれも文字のまま描いていた
-   */
-  static placeImages(entities: CadEntity[], blocks: Record<string, CadBlock>, images: JwwImage[]): SxfRaster[] {
-    const rasters: SxfRaster[] = [];
-    const byName = new Map<string, JwwImage>();
-    for (const im of images) if (!byName.has(JwwReader.imageKey(im.name))) byName.set(JwwReader.imageKey(im.name), im);
-    const done = new Set<CadEntity[]>();
-    // 図形の並びの中の画像の文字 (^@ で始まる) を、置き場所の画像にする (同じ並びは 1 度だけ)
-    const fix = (list: CadEntity[]) => {
-      if (done.has(list)) return;   // 同じ部分図を 2 つの名前で登録しているので、1 回だけ直す
-      done.add(list);
-      let drop = 0;
-      for (let i = 0; i < list.length; i++) {   // 図面の順に番号を付ける
-        const e = list[i];
-        if (!(e instanceof CadText) || !e.text().startsWith('^@')) continue;
-        const ref = JwwReader.parseImageText(e.text());
-        if (!ref) { drop++; continue; }
-        const p0 = e.position(), r = e.rotation() * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
-        const at = (u: number, v: number) => new CadPolyline.Vertex(new Point2D(p0.x + u * c - v * s, p0.y + u * s + v * c));
-        // 左下・左上・右上・右下 (描く側は第 2 点を画像の左上、第 3 点を右上、第 1 点を左下とする)
-        const props = e.properties();   // 文字ごとに作った属性なので、そのまま枠に使う
-        props.lineTypeName = '';
-        props.rasterIdx = rasters.length;
-        props.rasterColor = props.color;   // SXF のラスタと同じ青 (sxf-sfc の markRasterBlue。描けた画像は枠の代わりに描く)
-        props.color = CadColor.of('#0000FF');
-        delete props.jwwScreenColor;
-        list[i] = new CadPolyline([at(0, 0), at(0, ref.height), at(ref.width, ref.height), at(ref.width, 0)], true, props);
-        const embedded = /^%temp%/i.test(ref.path);
-        const file = (embedded ? ref.path.slice(6) : ref.path).split(/[\\/]/).pop() || null;
-        const r0: SxfRaster = { figId: '', name: ref.path, file };
-        // 【追加 0.3404】トリミング (4〜6 番目の値 = 左・下・幅、どれも画像の幅に対する割合)。描くときに画像のその部分だけを範囲に描く
-        const trim = jwwImageTrim(ref);
-        if (trim) r0.crop = trim;
-        if (embedded) {
-          r0.embedded = true;
-          const im = file ? byName.get(JwwReader.imageKey(file)) : undefined;
-          if (im) { r0.data = im.data; r0.packed = /\.gz$/i.test(im.name); }
-        }
-        rasters.push(r0);
-      }
-      if (drop) {   // 描かない「^@」の文字を除く (同じ配列のまま。部分図は 2 つの名前で同じ配列を持つ)
-        let k = 0;
-        for (const e of list) if (!(e instanceof CadText && e.text().startsWith('^@'))) list[k++] = e;
-        list.length = k;
-      }
-    };
-    fix(entities);
-    for (const k of Object.keys(blocks)) fix(blocks[k].entities());
-    return rasters;
-  }
-  // -------------------------------------------------------------------------------------------------
-  // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.1031】「^@BM<ファイル>,<幅>,<高さ>[,...]」を読む。画像でない「^@」の文字・幅か高さが数でないもの・0 のものは null */
-  static parseImageText(text: string): { path: string; width: number; height: number; extra: string[] } | null {
-    if (!text.startsWith('^@BM')) return null;
-    const parts = text.slice(4).split(',');
-    if (parts.length < 3) return null;
-    const path = parts[0], width = Number(parts[1].trim()), height = Number(parts[2].trim());
-    if (!path || parts[1].trim() === '' || parts[2].trim() === '' || !Number.isFinite(width) || !Number.isFinite(height) || width === 0 || height === 0) return null;   // 大きさ 0 は描けない
-    return { path, width, height, extra: parts.slice(3).map(x => x.trim()) };
-  }
+  // 【変更 0.10021】画像を置く文字「^@BM<ファイル>,<幅>,<高さ>[,…]」を画像の枠にする所 (0.1031〜0.9943 の imageKey・placeImages・parseImageText と
+  //   jww-image.ts の jwwImageTrim) は部品 (rust/kernels の jww_image.rs) に移した。buildList が OP.IMAGE から枠とラスタを作る。
+  //   前の TypeScript は tests/unit/ref/jww-9851-ts.ts (jwwImageTrim は tests/unit/ref/jww-image-ts.ts)
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.604】jw_cad の線種の番号 → 線種の名前 (コードレビュー_0602 の R1)。
   //   1 実線、2〜4 点線 1〜3、5・6 一点鎖 1・2、7・8 二点鎖 1・2、9 補助線種、11〜15 ランダム線 1〜5、16〜19 倍長線種 6〜9、30 以上 SXF の拡張線種。
@@ -328,6 +257,8 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    */
   static buildBody(ctx: JwwCtx, at: number, hidden: Set<string>, images: JwwImage[]) {
     const { ops, str } = ctx;
+    ctx.images = images;   // 【追加 0.10021】OP.IMAGE が同梱画像の番号で引く
+    ctx.rasters = [];
     let entities: CadEntity[] = [];
     const blocks: Record<string, CadBlock> = {};
     // 【追加 0.4303】2.5D の文字は図形の一覧の分だけ (部分図の中の文字は部分図の中の位置なので使わない)
@@ -346,7 +277,8 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       if (name !== "BLOCK_" + bNum) blocks["BLOCK_" + bNum] = new CadBlock("BLOCK_" + bNum, new Point2D(0, 0), bEnts);
     }
     // 【追加 0.1031】画像。版 700 からは部分図の後ろに同梱の画像ファイルが続く。画像を置く「^@BM」の文字は枠に替え、本体は表示のときに描く
-    const rasters = JwwReader.placeImages(entities, blocks, images);
+    // 【変更 0.10021】画像を置く「^@BM」の文字は部品が枠 (OP.IMAGE) に替えた。並べた枠の画像は ctx.rasters (部品が決めた番号の所)
+    const rasters = ctx.rasters!;
     JwwReader.applyTextHeightCorrection(entities, blocks);
     const expanded = [];
     const toRemove = new Set();
@@ -446,6 +378,28 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         }
         out.push(Object.assign(new CadHatch(loops, CadHatch.HatchType.SOLID, 'SOLID', 0, 1, p), { opaque: true }));
         i = k;
+      } else if (op === OP.IMAGE) {
+        // 【追加 0.10021】画像を置く文字 (jww_image.rs): 画像の範囲の枠 (左下・左上・右上・右下。描く側は第 2 点を画像の左上、第 3 点を右上、第 1 点を左下とする)。
+        //   枠は SXF のラスタと同じに青くし、画像を描けたら枠の代わりに画像を描く
+        const p = JwwReader.props(ctx, o[i + 1]);
+        if ((o[i + 2] & 1) && d25) d25.push({ layer: p.layerName, x: o[i + 3], y: o[i + 4], text: ctx.str(o[i + 5], o[i + 6]) });
+        const r = o[i + 15];
+        p.lineTypeName = '';
+        p.rasterIdx = r;
+        p.rasterColor = p.color;   // SXF のラスタと同じ青 (sxf-sfc の markRasterBlue)
+        p.color = CadColor.of('#0000FF');
+        delete p.jwwScreenColor;
+        const V = (k: number) => new CadPolyline.Vertex(P(k));
+        out.push(new CadPolyline([V(i + 7), V(i + 9), V(i + 11), V(i + 13)], true, p));
+        const r0: SxfRaster = { figId: '', name: ctx.str(o[i + 16], o[i + 17]), file: o[i + 18] < 0 ? null : ctx.str(o[i + 18], o[i + 19]) };
+        if (!Number.isNaN(o[i + 23])) r0.crop = { left: o[i + 23], bottom: o[i + 24], width: o[i + 25], aspect: o[i + 26] };   // 【追加 0.3404】トリミング
+        if (o[i + 20]) {
+          r0.embedded = true;
+          const im = o[i + 21] >= 0 ? ctx.images?.[o[i + 21]] : undefined;
+          if (im) { r0.data = im.data; r0.packed = !!o[i + 22]; }
+        }
+        ctx.rasters![r] = r0;
+        i += 27;
       } else if (op === OP.D25) {
         // 図形にしない文字 (y=-1000 の設定の文字) の 2.5D の印
         if (d25) d25.push({ layer: JwwReader.props(ctx, o[i + 1]).layerName, x: o[i + 2], y: o[i + 3], text: ctx.str(o[i + 4], o[i + 5]) });
@@ -527,8 +481,8 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const text = ctx.str(o[k + 8], o[k + 9]);
     const t = Object.assign(new CadText(new Point2D(sx, sy), o[k + 3], text, o[k + 4], 1.0, ctx.str(o[k + 6], o[k + 7]), 0, 0, new Point2D(sx, sy), p), { literal: true });   // 【追加 0.475】書式の除去をしない (SXF・JWW の文字)
     t.jwwCell = true;   // 【追加 0.3403】始点は字の枠の下の端
-    if (!ctx.jwc && jwwHasEmbed(text)) t.jwwEmbed = 1;   // 【追加 0.3405】埋め込み文字 (縮尺は読み終えてからレイヤグループの縮尺にする)
-    if (o[k + 5] && d25) d25.push({ layer: p.layerName, x: sx, y: sy, text });   // 【追加 0.4303】2.5D の高さ・奥行の文字
+    if (o[k + 5] & 2) t.jwwEmbed = 1;   // 【追加 0.3405】埋め込み文字 (縮尺は読み終えてからレイヤグループの縮尺にする)。【変更 0.10021】見分けは部品 (jww_image.rs の has_embed)
+    if ((o[k + 5] & 1) && d25) d25.push({ layer: p.layerName, x: sx, y: sy, text });   // 【追加 0.4303】2.5D の高さ・奥行の文字
     JwwReader.applySets(t, o, k + 11, ctx.str);
     return t;
   }

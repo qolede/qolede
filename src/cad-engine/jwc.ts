@@ -70,9 +70,8 @@ export function jwcDocument(buffer: ArrayBuffer, kind: 0 | 1): { doc: CadDocumen
   });
   for (const [where, msg] of j.warns) ParseWarn.skip(where, new Error(msg));
   if (j.err) throw j.err[0] === 'UserError' ? new UserError(j.err[1]) : new FormatError(j.err[1]);
-  const entities = jwcEntities(j.keys, j.props, ops, str);
-  // 【追加 0.3402】画像を置く文字「^@BM…」は、JWW と同じく画像の範囲の枠に替える (JWC は画像の中身を持たないので枠だけ)
-  const rasters = JwwReader.placeImages(entities, {}, []);
+  // 【追加 0.3402】画像を置く文字「^@BM…」は、JWW と同じく画像の範囲の枠に替える (JWC は画像の中身を持たないので枠だけ)。【変更 0.10021】替えるのは部品 (jww_image.rs)
+  const { entities, rasters } = jwcEntities(j.keys, j.props, ops, str);
   // レイヤ: 見せるか・表示のみ (表示するが編集しない) かは部品が決めた
   const lay = new Map(j.keys.map((key, i) => [key, j.lay[i]]));
   const layers: Record<string, CadLayer> = { "0": CadLayer.defaultLayer() };
