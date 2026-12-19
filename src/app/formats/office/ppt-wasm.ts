@@ -90,6 +90,7 @@ export function pptWasm(): Promise<PptMod> {
 /** .ppt を開く (部品の中に文書を残す。次の段で描くときに使う)。password が無ければ既定の合言葉 (読み取り専用の暗号化) で試す */
 export async function pptOpen(buf: ArrayBuffer | Uint8Array, password?: string): Promise<PptOpenResult> {
   const m = await pptWasm();
+  openedBy = null;
   const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
   const pw = password === undefined ? null : new TextEncoder().encode(password);
   const p = m.alloc(b.length + (pw ? pw.length : 0)) >>> 0;
@@ -181,4 +182,24 @@ export async function pptPictForTest(b: Uint8Array): Promise<string | null> {
   const p = m.alloc(b.length) >>> 0;
   new Uint8Array(m.memory.buffer).set(b, p);
   return m.ppt_pict_buf(b.length) ? outText(m) : null;
+}
+
+// 【追加 0.10757】部品は開いた文書を 1 つだけ持つ。画面が描く途中で別の .ppt が開かれても困らないように、描く前に自分の文書か確かめ、
+// 違えば開き直す (開くのは速い。文書のバイトは呼んだ側の写しを持つ)
+let openedBy: object | null = null;
+/** 開いた .ppt 1 つ (pptDocument の結果) */
+export interface PptDocument { res: PptOpenResult; svg(i: number, now?: Date): Promise<string | null> }
+/** .ppt を開き、スライドを描く口を返す (別の文書が間に開かれても描ける) */
+export async function pptDocument(buf: ArrayBuffer | Uint8Array, password?: string): Promise<PptDocument> {
+  const bytes = (buf instanceof Uint8Array ? buf : new Uint8Array(buf)).slice();
+  const res = await pptOpen(bytes, password);
+  const token = {};
+  openedBy = token;
+  return {
+    res,
+    async svg(i: number, now = new Date()) {
+      if (openedBy !== token) { const r = await pptOpen(bytes, password); if (!r.ok) return null; openedBy = token; }
+      return await pptSvg(0, i, now);
+    },
+  };
 }
