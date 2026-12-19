@@ -47,7 +47,7 @@ async function record(dxf: string, opt: { thumb?: boolean; enabled: boolean; vie
   // WIPEOUT のある DXF は定義の順に描く (この段では JS)。WIPEOUT を Rust で描く所を試すため、並びを外して描き直す
   if (opt.wipe) { r._seqOf = new WeakMap(); spy.mockClear(); log.push('--- no seq'); r.draw(); }
   for (const v of opt.views ?? []) { r.view.scale = v.scale; r.view.tx = v.tx; r.view.ty = v.ty; log.push('--- view'); r.draw(); }
-  return { log, js: spy.mock.calls.length };
+  return { log, js: spy.mock.calls.length, kinds: new Set(spy.mock.calls.map(c => (c[0] as object).constructor.name)) };
 }
 
 afterEach(() => { CadDrawKernel.enabled = true; });
@@ -64,6 +64,8 @@ describe('0.10741 図面を Rust の命令の束で描く', () => {
       for (let i = 0; i < a.log.length; i++) if (a.log[i] !== b.log[i]) expect(b.log.slice(Math.max(0, i - 8), i + 4)).toEqual(a.log.slice(Math.max(0, i - 8), i + 4));
       // 線・円・円弧・折れ線・SOLID は Rust が描き、renderEntity を呼ぶのは文字・楕円・点だけ
       expect(b.js).toBeLessThan(a.js * 0.35);
+      // 【追加 0.10906】楕円・スプライン・点・XLINE も Rust が描く (JS で描くのは文字だけ)
+      expect([...b.kinds]).toEqual(['CadText']);
       if (seed === 1) expect(b.log.filter(l => l === 'fill ').length).toBeGreaterThan(0);
     });
   }
