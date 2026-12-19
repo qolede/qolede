@@ -101,6 +101,7 @@ mod jxl_jxr;   // 【追加 0.9968】JPEG XL・JPEG XR の先頭の欄と JPEG X
 mod mime;   // 【追加 0.9969】MIME (メール・MHT) の読み取り (見出し・引数・multipart・base64・quoted-printable・format=flowed)
 mod audio_tags;   // 【追加 0.9970】音声ファイルの方式と中の情報 (WAV・MP3・FLAC)
 mod text_encoding;   // 【追加 0.9971】文字コードの見分け (BOM・XML と HTML の宣言・推し量り・短い文字列)
+mod csv;   // 【追加 0.9973】CSV・TSV を表にする所 (区切り・引用・セルの見分け・列の幅)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate.rs の展開が置き、consumed() で読む)
