@@ -1,6 +1,8 @@
 import { FormatError, UserError, errProp } from '../../../common/errors';   // 【追加 0.846】
 import { SVGZ_EXPANDED_BYTES, SVG_SKIM_VALUE_CHARS } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
+import { utf16Bytes, withKernels } from '../../../common/kernels';   // 【追加 0.9815】SVG らしいか・下見の文字 (svgz.rs)
+const svgEnc = new TextEncoder();
 // 【追加 0.450】SVGZ (gzip で圧縮した SVG) を展開する (Svgz)。
 // 0.449 までは 15-file-info.ts にあった (中身は変えずに、機能ごとのファイルに分けた)。
 // =================================================================================================
@@ -40,19 +42,10 @@ export const Svgz = {
   // 先頭が SVG の文書らしいか (UTF-16 の BOM も見る)
   // 【変更 0.251】先頭 64 KB まで見る。0.250 は 4 KB で、長い注記や DOCTYPE の後に <svg が来る SVG を断っていた (R10)
   HEAD_BYTES: 65536,
+  // 【変更 0.9815】見分けは Rust (rust/kernels/src/svgz.rs の svg_looks。BOM に合わせて字にするのは部品が JS の TextDecoder を呼ぶ)。
+  //   0.9814 までの TypeScript は tests/unit/ref/svgz-ts.ts に凍結した
   looksSvg(u8: Uint8Array) {
-    const head = u8.subarray(0, Svgz.HEAD_BYTES);
-    let enc = 'utf-8';
-    if (head.length >= 2 && head[0] === 0xFF && head[1] === 0xFE) enc = 'utf-16le';
-    else if (head.length >= 2 && head[0] === 0xFE && head[1] === 0xFF) enc = 'utf-16be';
-    // 【変更 0.769】根の要素の接頭辞が svg 以外 (<p:svg xmlns:p="http://www.w3.org/2000/svg">) でも、SVG の名前空間の svg なら SVG とする。
-    // 0.766 までは <svg の文字だけを見て、別の接頭辞の SVG を断った (0.701 のレビューの SVGZ 名前空間接頭辞)
-    const t = new TextDecoder(enc).decode(head);
-    if (/<svg[\s>:]/i.test(t)) return true;
-    const m = /<([A-Za-z_][\w.-]*):svg[\s>/]/.exec(t);
-    // 【修正 0.857】逆斜線を重ねる。0.769 の式は普通の文字列の中に \s・\. を書いたので s・. になり、「=」の前後に空白や改行のある宣言
-    // (xmlns:p = "…") を SVG と認めなかった (0.802 のレビューの A4)
-    return !!m && new RegExp('xmlns:' + m[1].replace(/[.]/g, '\\.') + '\\s*=\\s*["\']http://www\\.w3\\.org/2000/svg["\']').test(t);
+    return withKernels((k, put) => { const h = put(u8.subarray(0, Svgz.HEAD_BYTES)); return k.svg_looks(h.ptr, h.len) === 1; });
   },
   // SVGZ (gzip の SVG) を展開した SVG のファイルを返す。結果は少しの数だけ覚えておく
   toSvg(file: File, remember = true): Promise<File> {
@@ -151,16 +144,27 @@ export const SvgParse = {
    *  ・中身に < > & " ' と XML で使えない字 (制御文字・U+FFFE・U+FFFF・サロゲート) のどれかがあるものは触らない。属性の値・文字・注釈の中に
    *    留まり、要素の境・実体の参照をまたがず、XML として読めるかも変わらない (引用符は残すので、消した前後の字がつながらない)。
    *  ・名前空間の宣言 (xmlns…) は残す (要素の名前空間が変わるため)。href は data: なら「data:,」に、ほかは残す (外の画像の見分けのため) */
+  // 【変更 0.9815】探すのは Rust (rust/kernels/src/svgz.rs の svg_skim)。文字は TextEncoder.encodeInto で UTF-8 にして置き (対になっていない
+  //   サロゲートがある文字だけは UTF-16 のまま)、空にする値の位置 (この文字列の UTF-16 の位置) を受け取って、切ってつなぐだけ。
+  //   0.9814 までの TypeScript (正規表現の置き換え) は tests/unit/ref/svgz-ts.ts に凍結した
   skimText(text: string): string | null {
-    let n = 0;
-    const re = new RegExp('([\\w:.-]+)(\\s*=\\s*)(["\'])([^"\'<>&\\0-\\x08\\x0b\\x0c\\x0e-\\x1f\\ud800-\\udfff\\ufffe\\uffff]{' + SVG_SKIM_VALUE_CHARS + ',})\\3', 'g');
-    const out = text.replace(re, (m, name: string, eq: string, q: string, v: string) => {
-      if (name.startsWith('xmlns')) return m;
-      if (/href$/i.test(name)) { if (!/^\s*data:/i.test(v)) return m; n++; return name + eq + q + 'data:,' + q; }
-      n++;
-      return name + eq + q + q;
+    return withKernels((k, put) => {
+      let n: number;
+      if (text.isWellFormed()) {
+        const cap = Math.max(1, text.length * 3), ptr = k.alloc8(cap) >>> 0;
+        const len = svgEnc.encodeInto(text, new Uint8Array(k.memory.buffer, ptr, cap)).written;
+        n = k.svg_skim(ptr, len, 0, SVG_SKIM_VALUE_CHARS);
+        k.free8(ptr, cap);
+      } else {
+        n = k.svg_skim(put(utf16Bytes(text)).ptr, text.length, 1, SVG_SKIM_VALUE_CHARS);
+      }
+      if (!n) { k.i32_free(); return null; }
+      const v = new Int32Array(k.memory.buffer, k.i32_ptr() >>> 0, k.i32_len() >>> 0);
+      let out = '', at = 0;
+      for (let i = 0; i < v.length; i += 3) { out += text.slice(at, v[i]) + (v[i + 2] ? 'data:,' : ''); at = v[i + 1]; }
+      k.i32_free();
+      return out + text.slice(at);
     });
-    return n ? out : null;
   },
   clear() { SvgParse.last = null; SvgParse.lastSkim = null; },
 };
