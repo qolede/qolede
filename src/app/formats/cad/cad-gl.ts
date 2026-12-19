@@ -357,7 +357,7 @@ export const CadGl = { enabled: true, lastMs: 0, /** 区切りの上限 (描く�
  */
 export function glDraw(r: any, cache: Cache, compositionScale: number): boolean {
   CadGl.used = '';
-  if (!CadGl.enabled || r.isThumbnail || !canDraw(r, cache)) return false;
+  if (!CadGl.enabled || r.isThumbnail || r._printing || !canDraw(r, cache)) return false;   // 【変更 0.10791】印刷は SVG に書くので GPU を使わない
   const ctx: CanvasRenderingContext2D = r.ctx;
   const W = ctx.canvas.width, H = ctx.canvas.height;
   if (!(W > 0 && H > 0)) return false;

@@ -179,7 +179,7 @@ export function sceneFor(r: any, cache: Cache): CadDrawScene | null {
 /** この仕分け先を命令の束で描けるか (この段で扱わない図面・状態なら偽) */
 export function canDraw(r: any, cache: Cache): boolean {
   if (!CadDrawKernel.enabled || typeof WebAssembly !== 'object') return false;
-  if (r._printing) return false;
+  // 【変更 0.10791】印刷 (SVG に書く) も命令の束で描く (作者の順 ②)。0.10744 までは JS で描いた
   if (r._seqOf && r._seqOf.get(cache)) return false;
   if (r.rasterImgs && r.rasterImgs.size) return false;
   if (r._diff && r.diffRef) return false;
@@ -207,7 +207,8 @@ export function* drawGen(r: any, cache: Cache, compositionScale: number): Genera
   const pxPerMm = pol.pxPerMm && !r.scaleLineWeight && !r._printing ? pol.pxPerMm : 0;
   const cull = r._cullRect;
   const params = new Float64Array([r.view.scale, r.view.tx, r.view.ty, compositionScale, r.isThumbnail ? 1 : 0, pxPerMm, pol.pxBaseMm || 0,
-    pol.show ? 1 : 0, cap, lwScale, r._printing ? 0 : 1, cull ? 1 : 0, cull ? cull.minX : 0, cull ? cull.minY : 0, cull ? cull.maxX : 0, cull ? cull.maxY : 0]);
+    pol.show ? 1 : 0, cap, lwScale, r._printing ? 0 : 1, cull ? 1 : 0, cull ? cull.minX : 0, cull ? cull.minY : 0, cull ? cull.maxX : 0, cull ? cull.maxY : 0,
+    r._printing && r._printLwMm > 0 ? r._printLwMm : 0]);
   const layers = sc.layers.map(ln => r.doc.layer(ln));
   const vis = new Uint8Array(layers.map(l => (l.visible && l.plottable) ? 1 : 0));
   const k = kern();
@@ -217,7 +218,7 @@ export function* drawGen(r: any, cache: Cache, compositionScale: number): Genera
     const pp = kernPut(k, params), pv = kernPut(k, vis);
     try { h = k.cad_draw_begin(sc.id, pp, pv, vis.length); }
     catch (e) { broken(e); return false; }
-    finally { if (K === k) { k.free8(pp, 128); k.free8(pv, Math.max(8, vis.length)); } }
+    finally { if (K === k) { k.free8(pp, params.byteLength); k.free8(pv, Math.max(8, vis.length)); } }
   }
   if (h < 0) return false;
   const bg = r.constructor.themeBg(r.theme);
