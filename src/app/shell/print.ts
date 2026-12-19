@@ -440,7 +440,7 @@ export const CadPrint = {
     // 合成の縮尺 (例 1/100) をもう一度掛けられて、最も細い線になっていた。
     r.scaleLineWeight = false;
     r._printing = true;
-    if (o.lw === 'thin') r.resolveStrokeWidth = () => 0.13;
+    if (o.lw === 'thin') { r.resolveStrokeWidth = () => 0.13; r._printLwMm = 0.13; }   // 【変更 0.10791】命令の束 (cad_draw.rs) にも同じ太さを渡す
     const baseRender = CadRenderer.prototype.renderEntitiesByLayer;
     r.renderEntitiesByLayer = function (cache: LayerCache, cs = 1.0) {
       let mpu = 1;
