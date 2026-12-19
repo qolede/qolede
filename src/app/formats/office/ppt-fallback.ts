@@ -15,6 +15,10 @@
 // ・用紙の形 (.ofd-page) で出すので、拡大縮小・合わせる・印刷は内蔵の読み取りの Word と同じ所を通る。
 //   見えている所から先に描き、残りも順に描いておく (印刷のとき全部のスライドが入るように)。
 // ・暗号化されたものは、これまでどおり「パスワードで保護」と断る。
+// 【変更 0.10807】予備の読み取りの 1 番目を自前の Rust/WebAssembly (rust/ppt、ppt-wasm.ts) にした (作者の決定 2026-12-19「仕様から自前で書く」)。
+// 物差しの 220 個では、2 つの部品の開ける範囲の和 (182 個) を全部開け (188 個)、LibreOffice と見比べて描きも見劣りしない。
+// 自前の読み取りが開けないとき (壊れていて断ったもの) だけ、これまでの 2 つの部品 (@file-viewer/ppt → @web-ppt/core) を試す。
+// 2 つの部品は次の段で外す。
 // =================================================================================================
 import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-code';
 import { ignored } from '../../../common/ignore';
@@ -24,6 +28,7 @@ import type { DocProps } from '../../../office-core/cfb';
 import pptGz from '../../../vendor/pptjs/pptjs.mjs.br.b64.txt?pack';
 import webPptGz from '../../../vendor/webppt/webppt.mjs.br.b64.txt?pack';   // 【追加 0.8511】2 番目の予備 (@web-ppt/core)
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
+import { pptDocument } from './ppt-wasm';   // 【追加 0.10807】自前の読み取り (rust/ppt)
 
 /** 部品の文書 (必要な所だけ) */
 export interface PptAsset { id: string; mimeType?: string; bytes: Uint8Array; unsupported?: boolean }
@@ -146,9 +151,103 @@ export function pptErrorText(e: unknown): string {
   return 'この PowerPoint のファイルは、予備の読み取りでも開けませんでした' + (code ? ' (' + code + ')' : '') + '。';
 }
 
+/** 【追加 0.10807】スライドを用紙の形 (.ofd-page) に並べ、見えている所から描き、残りも順に描いておく。draw(k) は SVG の文字 (null は描けない) */
+function slideView(n: number, W: number, H: number, drawSvg: (k: number) => Promise<string | null>) {
+  const urls: string[] = [];
+  let io: IntersectionObserver | null = null;
+  let alive = true;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  return {
+    async render(box: HTMLElement, opt?: { stale?: () => boolean }) {
+      const slides: { sec: HTMLElement; img: HTMLImageElement; done: boolean }[] = [];
+      const fail = (k: number, e: unknown) => {
+        ignored('描けないスライドは知らせの文だけにする', e);
+        const s = slides[k];
+        s.img.remove();
+        const q = document.createElement('p');
+        q.className = 'oc-ppt-fail';
+        q.textContent = 'スライド ' + (k + 1) + ' を描けませんでした。';
+        s.sec.appendChild(q);
+      };
+      const draw = (k: number) => {
+        const s = slides[k];
+        if (!alive || !s || s.done) return;
+        s.done = true;
+        drawSvg(k).then(svg => {
+          if (!alive) return;
+          if (svg === null) { fail(k, null); return; }
+          const u = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+          urls.push(u);
+          s.img.src = u;
+        }, e => { if (alive) fail(k, e); });
+      };
+      for (let k = 0; k < n; k++) {
+        const sec = document.createElement('section');
+        sec.className = 'ofd-page oc-ppt-slide';
+        sec.style.width = W + 'px';
+        sec.style.height = H + 'px';
+        sec.dataset.slide = String(k);
+        const img = document.createElement('img');
+        img.alt = 'スライド ' + (k + 1);
+        img.decoding = 'async';
+        img.draggable = false;
+        sec.appendChild(img);
+        box.appendChild(sec);
+        slides.push({ sec, img, done: false });
+      }
+      io = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) draw(Number((e.target as HTMLElement).dataset.slide)); }, { rootMargin: '600px 0px' });
+      for (const s of slides) io.observe(s.sec);
+      draw(0);
+      let next = 0;
+      const rest = () => {
+        timer = null;
+        if (!alive || (opt?.stale && opt.stale())) return;
+        while (next < slides.length && slides[next].done) next++;
+        if (next >= slides.length) return;
+        draw(next);
+        timer = setTimeout(rest, 30);
+      };
+      timer = setTimeout(rest, 300);
+    },
+    destroy() {
+      alive = false;
+      if (timer) clearTimeout(timer);
+      if (io) io.disconnect();
+      for (const u of urls) URL.revokeObjectURL(u);
+      urls.length = 0;
+    },
+  };
+}
+/** 自前の読み取りの名前 (ステータスバーの「予備の読み取り」に出す) */
+export const PPT_OWN_NAME = 'Qolédé (rust/ppt)';
+
 export const PptFallback = {
+  /** 【追加 0.10807】自前の読み取り (rust/ppt) で開く。開けなければ null (暗号は OfficePasswordError) */
+  async openOwn(buf: ArrayBuffer, info: DocProps | null, password?: string) {
+    let doc;
+    try { doc = await pptDocument(buf, password); }
+    catch (e) { ignored('自前の読み取りが止まった (これまでの部品で試す)', e); return null; }
+    const r = doc.res;
+    if (!r.ok) {
+      if (r.err === 'password') throw new OfficeCore.OfficePasswordError(false);
+      if (r.err === 'wrong_password') throw new OfficeCore.OfficePasswordError(true);
+      ignored('自前の読み取りが断った (これまでの部品で試す)', r.err);
+      return null;
+    }
+    if (!r.slides.length) return null;
+    const W = Math.max(1, Math.round(r.w / 6)), H = Math.max(1, Math.round(r.h / 6));
+    const view = slideView(r.slides.length, W, H, (k) => doc.svg(k));
+    return { kind: 'word', format: 'ppt', info: { ...info }, pages: r.slides.length, lib: PPT_OWN_NAME, spare: PPT_OWN_NAME, render: view.render, destroy: view.destroy };
+  },
   /** .ppt を読み、内蔵の読み取りの文書と同じ形 (kind 'word'・render・destroy) で返す */
   async open(buf: ArrayBuffer, info: DocProps | null, password?: string) {   // 【変更 0.8512】password: 利用者が入れたパスワード (2 番目の予備で解く)
+    // 【変更 0.10807】まず自前の読み取り。暗号は自前の読み取りが解く (パスワードを聞くのも、ここで OfficePasswordError)
+    const own = await PptFallback.openOwn(buf, info, password);
+    if (own) return own;
+    return await PptFallback.openLegacy(buf, info, password);
+  },
+  /** 【追加 0.10807】これまでの 2 つの部品で開く (@file-viewer/ppt、断ったら @web-ppt/core)。自前の読み取りが開けないときだけ使う */
+  async openLegacy(buf: ArrayBuffer, info: DocProps | null, password?: string) {
     if (password) return await PptFallback.openWeb(buf, info, undefined, password);
     const m = await pptJs();
     let d: PptDoc;
