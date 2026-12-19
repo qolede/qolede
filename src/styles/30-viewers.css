@@ -1133,12 +1133,15 @@
         .ifc-eye:hover { color: inherit; }
         .ifc-eye-off { opacity: 0.6; }
         .ifc-types .ifc-eye:empty { display: none; }
-        .ifc-vis { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-        .ifc-bar .ifc-vis { margin-inline-start: auto; }
+        .ifc-vis, .ifc-cam { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+        .ifc-bar .ifc-cam { margin-inline-start: auto; }   /* 【変更 0.10814】見方・隠す・断面を右寄せ (見方が先頭) */
+        .ifc-bar .ifc-cam + .ifc-vis { margin-inline-start: 6px; }
+        .ifc-bar .ifc-vis:first-child, .ifc-bar :not(.ifc-cam) + .ifc-vis { margin-inline-start: auto; }
+        .ifc-gl > .ifc-cam { position: absolute; inset-inline-start: 8px; bottom: 62px; z-index: 1; }
         .ifc-bar .ifc-vis + .ifc-cut { margin-inline-start: 6px; }
         .ifc-gl > .ifc-vis { position: absolute; inset-inline-start: 8px; bottom: 34px; z-index: 1; }
         .ifc-vis button:disabled { opacity: 0.45; cursor: default; }
-        @media print { .ifc-eye, .ifc-vis { display: none; } }
+        @media print { .ifc-eye, .ifc-vis, .ifc-cam { display: none; } }
         /* 【追加 0.10812】断面の箱のつまみ・ふた */
         .ifc-cut-box { display: inline-flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; }
         .ifc-cut-box > span { display: inline-flex; gap: 2px; align-items: center; }

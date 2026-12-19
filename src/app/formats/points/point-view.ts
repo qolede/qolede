@@ -15,7 +15,7 @@ import { fileOf } from '../../base/file-rec';
 import type { FileRec } from '../../base/file-rec';
 import { PointRead, plyFaceCount } from './point-read';
 import type { PointSet } from './point-read';
-import { compileGlProgram, mat4LookAt, mat4MulF32, mat4Perspective } from '../landxml/landxml-gl';
+import { compileGlProgram, mat4LookAt, mat4MulF32, mat4Perspective } from '../../../common/gl-common';   // 【変更 0.10814】
 import { PlaneCoords, zoneOfEpsg } from '../geo/plane-coords';   // 【変更 0.1513】zoneOfEpsg も (0.1512 までは point-grid の別のもの)
 import { PointMap } from './point-map';   // 0.484 の 3D (Gl3d) と行列・シェーダの部品を共有する
 import { Busy } from '../../base/busy';   // 【追加 0.864】

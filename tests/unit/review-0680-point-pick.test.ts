@@ -2,7 +2,7 @@
 // 【追加 0.813】0.680 のレビューの点群測定のクリップとクリック位置。レビューの台本は 0.762 からの組み立てでは中を取り出せないので、
 // 同じ条件 (視点 (0,-10,0)・近 0.02・遠 70 の透視、100×100 と 500×500 の画面) をここで作る
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { mat4LookAt, mat4MulF32, mat4Perspective } from '../../src/app/formats/landxml/landxml-gl';
+import { mat4LookAt, mat4MulF32, mat4Perspective } from '../../src/common/gl-common';
 import { PointView } from '../../src/app/formats/points/point-view';
 
 function setup(pts: number[][], size: number, W: number) {

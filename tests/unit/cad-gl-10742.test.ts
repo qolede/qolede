@@ -2,7 +2,7 @@
 // 描く絵そのものは本物のブラウザーで canvas の絵と見比べる (試験の環境には WebGL2 が無い)。ここでは並びの形と数を確かめる。
 import { describe, expect, test } from 'vitest';
 import { openKernels } from '../../src/common/kernels';
-import { rgba } from '../../src/app/formats/cad/cad-gl';
+import { rgba } from '../../src/common/gl-common';
 
 const S = 16;
 type Ent = number[];
