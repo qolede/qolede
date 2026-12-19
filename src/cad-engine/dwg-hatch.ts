@@ -99,10 +99,6 @@ export function appendEdge(loop: Point2D[], edge: Point2D[]) {
     loop.push(p);
   }
 }
-/** 接線らしい実数か (接線の組があるかを、次の 4 つの実数で見分ける) */
-function tangentLike(v: number) {
-  return Number.isFinite(v) && (v === 0 || (Math.abs(v) >= 1e-9 && Math.abs(v) <= 1e8));
-}
 /** 模様の線の間隔 (線の向きに直角なずれ) */
 function hatchLineSpacing(angleRad: number, ox: number, oy: number) {
   return Math.abs(-Math.sin(angleRad) * ox + Math.cos(angleRad) * oy);
@@ -112,75 +108,84 @@ function checkCount(n: number, what: string) {
   if (!(n >= 0 && n <= DWG_ITEM_COUNT)) throw new RangeError('HATCH: ' + what + ' の数が正しくない (' + n + ')');
   return n;
 }
-/** HATCH の本体を読む。ver は 15 (R2000)・18 (R2004)・21 (R2007)・24 以降 */
-export function readDwgHatch(r: DwgBitReader, sr: DwgBitReader | null, ver: number, props: EntityProperties): CadHatch | null {
-  // 文字を読む (R2007 からは文字の流れ sr から)
-  const T = () => (ver >= 21 ? (sr ? sr.readTU() : '') : r.readText());
-  const grad = ver >= 18 ? readGradient(r, sr, ver, T) : null;   // 【変更 0.4164】グラデーションを読んで使う (0.4163 までは読み飛ばした)
-  const elev = r.readBD();    // 高さ (【変更 0.8202】傾いた押し出しで使う)
-  const extrusion = r.read3BD();
-  const name = T();
-  const solid = r.readBit();
-  r.readBit();   // 自動調整
-  const nPaths = checkCount(r.readBL(), '境界');
+/** 【変更 0.10722】HATCH の本体の読み (並びは仕様書 20.4.75) は rust/kernels の dwg_ent.rs に移した。ここは部品が返した数 (R は REC、
+ *  F は OUT_F64 の並び。中身は dwg_ent.rs の hatch の説明) と文字から境界の点・模様・グラデーションを作るだけ */
+export function buildDwgHatch(R: ArrayLike<number>, F: ArrayLike<number>, name: string, gradName: string, ver: number, props: EntityProperties): CadHatch | null {
+  let at = 0;
+  const color = (): CadColor | null => {
+    const k = F[at], a = F[at + 1];
+    at += 2;
+    return k === 2 ? new CadColor(CadColor.RGB, (a >> 16) & 255, (a >> 8) & 255, a & 255) : k === 1 ? CadColor.byIndex(a) : null;
+  };
+  const pt = () => { const q = new Point2D(F[at], F[at + 1]); at += 2; return q; };
+  let grad: CadHatchGradient | null = null;
+  if (ver >= 18) {   // 【変更 0.4164】グラデーションを読んで使う (0.4163 までは読み飛ばした)
+    const on = F[at], ang = F[at + 1], shift = F[at + 2], one = F[at + 3] !== 0, tint = F[at + 4], nc = F[at + 5];
+    at += 6;
+    const cols: CadColor[] = [];
+    for (let i = 0; i < nc; i++) { const c = color(); if (c) cols.push(c); }
+    grad = on ? hatchGradient(gradName, ang, shift, one, tint, cols) : null;
+  }
+  const elev = R[2], extrusion = [R[3], R[4], R[5]], solid = R[9] !== 0;   // 高さ (【変更 0.8202】傾いた押し出しで使う)
+  const nPaths = F[at++];
   const loops: Point2D[][] = [], tb: number[] = [];
   for (let i = 0; i < nPaths; i++) {
-    const flag = r.readBL();
+    const flag = F[at++];
     const loop: Point2D[] = [];
     if (flag & 2) {   // 折れ線の境界
-      const hasB = r.readBit(), closed = r.readBit(), n = checkCount(r.readBL(), '頂点');
+      const hasB = F[at] !== 0, closed = F[at + 1] !== 0, n = F[at + 2];
+      at += 3;
       const pts: Point2D[] = [], bs: number[] = [];
-      for (let j = 0; j < n; j++) { pts.push(pt2(r)); if (hasB) bs.push(r.readBD()); }
+      for (let j = 0; j < n; j++) { pts.push(pt()); if (hasB) bs.push(F[at++]); }
       appendEdge(loop, hasB ? bulgePathPoints(pts, bs, closed) : pts);
     } else {
-      const ne = checkCount(r.readBL(), '辺');
+      const ne = F[at++];
       for (let j = 0; j < ne; j++) {
-        const ty = r.readUnsignedByte();
+        const ty = F[at++];
         if (ty === 1) {
-          const a = pt2(r), b = pt2(r);
+          const a = pt(), b = pt();
           appendEdge(loop, [a, b]);
         } else if (ty === 2) {
-          const c = pt2(r), rad = r.readBD(), sa = r.readBD(), ea = r.readBD(), ccw = r.readBit();
+          const c = pt(), rad = F[at], sa = F[at + 1], ea = F[at + 2], ccw = F[at + 3] !== 0;
+          at += 4;
           appendEdge(loop, arcEdgePoints(c.x, c.y, rad, sa, ea, ccw));
         } else if (ty === 3) {
-          const c = pt2(r), m = pt2(r), ra = r.readBD(), sa = r.readBD(), ea = r.readBD(), ccw = r.readBit();
+          const c = pt(), m = pt(), ra = F[at], sa = F[at + 1], ea = F[at + 2], ccw = F[at + 3] !== 0;
+          at += 4;
           appendEdge(loop, ellipseEdgePoints(c.x, c.y, m.x, m.y, ra, sa, ea, ccw));
-        } else if (ty === 4) {
-          const deg = r.readBL(), rational = r.readBit();
-          r.readBit();   // 周期
-          const nk = checkCount(r.readBL(), '結び目'), ncp = checkCount(r.readBL(), '制御点');
+        } else {   // 4 スプライン (ほかの種類は部品が止める)
+          const deg = F[at], rational = F[at + 1] !== 0, nk = F[at + 2], ncp = F[at + 3];
+          at += 4;
           const knots: number[] = [], ctrl: Point2D[] = [], ws: number[] = [];
-          for (let k = 0; k < nk; k++) knots.push(r.readBD());
-          for (let k = 0; k < ncp; k++) { ctrl.push(pt2(r)); if (rational) ws.push(r.readBD()); }
+          for (let k = 0; k < nk; k++) knots.push(F[at++]);
+          for (let k = 0; k < ncp; k++) { ctrl.push(pt()); if (rational) ws.push(F[at++]); }
           const fit: Point2D[] = [];
-          if (ver >= 24) {
-            const nf = checkCount(r.readBL(), 'フィットポイント');
-            for (let k = 0; k < nf; k++) fit.push(pt2(r));
-            let tangents = nf > 0;
-            if (!tangents) {
-              const save = r.position();
-              try { tangents = [r.readRD(), r.readRD(), r.readRD(), r.readRD()].every(tangentLike); } catch { tangents = false; }
-              r.positionSet(save);
-            }
-            if (tangents) { pt2(r); pt2(r); }
-          }
+          for (let k = 0, nf = F[at++]; k < nf; k++) fit.push(pt());
           appendEdge(loop, splineEdgePoints(deg, knots, ctrl, rational ? ws : null) || (fit.length >= 2 ? fit : ctrl));
-        } else throw new RangeError('HATCH: 辺の種類が正しくない (' + ty + ')');
+        }
       }
     }
-    r.readBL();   // 境界の図形の参照の数 (ハンドル部)
     if (loop.length) { if (flag & 8) tb.push(loops.length); loops.push(loop); }   // 【追加 0.8203】文字の枠の境界 (8) の番号を控える
   }
   // 模様の定義。ここから先が読めなくても、境界は描ける
   // 【変更 0.953】ハッチングの方式 (DXF の 75) と、模様の線の組の全部 (角度・基準点・ずれ・破線) を持つ (DXF は 0.706 から)。
   // 0.952 までは DWG では 1 本目の線の組の角度と間隔だけを使い、網目の模様 (ANSI37・NET) が片方向だけ、破線の模様が実線になり、
   // 「外側だけ」「内側も塗る」の方式も 1 つおきの塗りになった (0.952 のレビュー G-5)
-  let hStyle = 0;
+  const hStyle = F[at], patOk = F[at + 1] === 0, pa = F[at + 2], scale = F[at + 3], nl = F[at + 4];
+  at += 5;
   const pat: DwgPattern = { ang: 0, sp: NaN, lines: [] };
-  try {
-    hStyle = r.readBS(); r.readBS();
-    if (!solid) readPattern(r, pat);
-  } catch { if (!(pat.sp > 0)) pat.sp = 5; pat.lines.length = 0; }
+  if (!solid) {
+    for (let i = 0; i < nl; i++) {
+      const la = F[at], bx = F[at + 1], by = F[at + 2], ox = F[at + 3], oy = F[at + 4], nd = F[at + 5];
+      at += 6;
+      const dash: number[] = [];
+      for (let k = 0; k < nd; k++) dash.push(F[at++]);
+      if ([la, bx, by, ox, oy].every(Number.isFinite) && dash.every(Number.isFinite)) pat.lines.push({ a: la * 180 / Math.PI, x: bx, y: by, dx: ox, dy: oy, dash });
+      if (i === 0) { const d = hatchLineSpacing(la, ox, oy); if (d > 0) { pat.sp = d; pat.ang = la * 180 / Math.PI; } }
+    }
+    if (patOk && !(pat.sp > 0)) { pat.sp = 3.175 * (scale || 1); pat.ang = pa * 180 / Math.PI; }
+  }
+  if (!patOk) { if (!(pat.sp > 0)) pat.sp = 5; pat.lines.length = 0; }
   // 【追加 0.8203】文字の枠の境界 (path の 8) を DXF の 92 の 8 と同じに扱う: 通常の方式では塗らずに抜き (枠だけのときは普通に塗る)、
   //   外側だけ・無視の方式では捨てて塗り通す (枠だけなら描かない)。0.8202 までは DWG では印を読まず、枠も普通の境界として 1 つおきに塗った
   if (tb.length && (hStyle === 1 || hStyle === 2)) {

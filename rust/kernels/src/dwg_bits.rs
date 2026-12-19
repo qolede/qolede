@@ -24,6 +24,10 @@ pub(crate) const E_LWPL_COUNT: i32 = 6;
 pub(crate) const E_SPL_COUNT: i32 = 7;
 /// 【追加 0.10721】MULTILEADER の数が正しくありません (JS は RangeError にし、数は REC 40)
 pub(crate) const E_ML_COUNT: i32 = 8;
+/// 【追加 0.10722】HATCH: 〜の数が正しくない (JS は RangeError にし、数は REC 40、何の数かは REC 41)
+pub(crate) const E_HATCH_COUNT: i32 = 9;
+/// 【追加 0.10722】HATCH: 辺の種類が正しくない (JS は RangeError にし、種類は REC 40)
+pub(crate) const E_HATCH_EDGE: i32 = 10;
 
 pub(crate) type R<T> = Result<T, i32>;
 

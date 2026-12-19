@@ -3,7 +3,7 @@
 // JS (src/cad-engine/dwg-kernel.ts の body) は、読んだ数から図形の物 (CadLine など) を作るだけ。
 // 受け渡し: dwg_ent_body(種類, 位置, 終わり, 版)。REC[1] は読み終えた位置、REC[2..] は種類ごとの数 (下の各関数の説明)。
 // 状態の値は dwg_bits の E_* (0 = できた)。段ごとに 1〜2 種ずつ足す。
-use crate::dwg_bits::{Bits, R, E_LWPL_COUNT, E_SPL_COUNT, E_ML_COUNT};
+use crate::dwg_bits::{Bits, R, E_LWPL_COUNT, E_SPL_COUNT, E_ML_COUNT, E_HATCH_COUNT, E_HATCH_EDGE};
 use crate::dwg_obj::{data, rec};
 
 /// 本体を読む種類 (DWG の図形の型の番号と同じ)
@@ -38,6 +38,7 @@ pub extern "C" fn dwg_ent_body_s(kind: i32, pos: f64, end: f64, ver: i32, spos: 
         46 => tolerance(&mut r, sr.as_mut(), ver),   // 【追加 0.10641】
         20..=26 | 1003 | 1013 => dimension(&mut r, sr.as_mut(), ver, kind),   // 【追加 0.10661】
         1004 => mleader(&mut r, sr.as_mut(), ver),   // 【追加 0.10721】MULTILEADER
+        78 => hatch(&mut r, sr.as_mut(), ver),   // 【追加 0.10722】HATCH
         _ => Err(-1),
     };
     let o = rec();
@@ -724,6 +725,138 @@ fn mleader(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
 
 /// 1 つの図形の中の件数の上限 (src/common/limits.ts の DWG_ITEM_COUNT と同じ)
 const ITEM_COUNT: i32 = 200_000;
+
+/// 【追加 0.10722】HATCH の数の確かめ (0.10721 までの dwg-hatch.ts の checkCount)。what は JS の文の表の番号
+/// (0 境界・1 頂点・2 辺・3 結び目・4 制御点・5 フィットポイント・6 グラデーションの色・7 模様の線・8 破線)
+fn hatch_count(n: i32, what: i32) -> R<i32> {
+    if !(n >= 0 && n <= ITEM_COUNT) { let o = rec(); o[40] = n as f64; o[41] = what as f64; return Err(E_HATCH_COUNT); }
+    Ok(n)
+}
+/// HATCH・MPOLYGON の色 (dwg-hatch.ts の readCmc と同じ並び)。out に 種類 (0 無し・1 番号・2 RGB) と値を積む
+fn hatch_cmc(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, out: &mut Vec<f64>) -> R<()> {
+    if v < 18 {
+        let n = r.bs()?;
+        if n > 0 && n < 256 { out.push(1.0); out.push(n as f64); } else { out.push(0.0); out.push(0.0); }
+        return Ok(());
+    }
+    r.bs()?;
+    let val = r.bl()? as u32;
+    let f = r.ub()?;
+    let mut skip: Vec<u8> = Vec::new();
+    if f & 1 != 0 { ent_t(r, sr.as_deref_mut(), v, &mut skip, 60)?; }
+    if f & 2 != 0 { ent_t(r, sr.as_deref_mut(), v, &mut skip, 60)?; }
+    let kind = val >> 24;
+    if kind == 0xC2 { out.push(2.0); out.push((val & 0xFFFFFF) as f64); }
+    else if kind == 0xC3 && (val & 255) > 0 { out.push(1.0); out.push((val & 255) as f64); }
+    else { out.push(0.0); out.push(0.0); }
+    Ok(())
+}
+/// 接線らしい実数か (dwg-hatch.ts の tangentLike)
+fn tangent_like(v: f64) -> bool { v.is_finite() && (v == 0.0 || (v.abs() >= 1e-9 && v.abs() <= 1e8)) }
+
+/// 【追加 0.10722】HATCH (仕様書 20.4.75。並びは 0.10721 までの dwg-hatch.ts の readDwgHatch と同じ)。
+/// REC 2 = 高さ、3〜5 = 押し出し、6〜8 = 模様の名前 (ent_t)、9 = 塗りの印、10〜12 = グラデーションの名前 (ent_t)。文字のバイトは RESULT。
+/// OUT_F64 (順に): R2004 からは グラデーション (印・向き・ずれ・1 色・色合い・色の数、色ごとに 種類と値)、境界の数、境界ごとに 印、
+/// 折れ線 (印の 2) なら ふくらみの有無・閉じ・頂点の数・頂点 X・Y (・ふくらみ)、ほかは 辺の数と辺ごとに 種類と値
+/// (1 線: 始め・終わり、2 円弧: 中心・半径・始め・終わり・左回り、3 楕円の弧: 中心・長軸の端・比・始め・終わり・左回り、
+/// 4 スプライン: 次数・有理・結び目の数・制御点の数・結び目・制御点 X・Y (・重み)・通過点の数・通過点 X・Y)、
+/// 続けて 方式 (読めなければ 0)・模様の状態 (0 読めた)・角度・尺度・読み終えた線の組の数、線の組ごとに 角度・基準点・ずれ・破線の数・破線
+fn hatch(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
+    let out = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    out.clear();
+    let mut txt: Vec<u8> = Vec::new();
+    { let o = rec(); o[10] = 0.0; o[11] = 0.0; o[12] = 0.0; }
+    if v >= 18 {
+        let on = r.bl()?; r.bl()?;
+        let ang = r.bd()?; let shift = r.bd()?; let one = r.bl()? != 0; let tint = r.bd()?;
+        let nc = hatch_count(r.bl()?, 6)?;
+        out.push(on as f64); out.push(ang); out.push(shift); out.push(if one { 1.0 } else { 0.0 }); out.push(tint); out.push(nc as f64);
+        for _ in 0..nc { r.bd()?; hatch_cmc(r, sr.as_deref_mut(), v, out)?; }
+        ent_t(r, sr.as_deref_mut(), v, &mut txt, 10)?;
+    }
+    let elev = r.bd()?;
+    let ex = r.bd3()?;
+    ent_t(r, sr.as_deref_mut(), v, &mut txt, 6)?;
+    crate::set_result(txt);
+    let solid = r.bit()?;
+    r.bit()?;
+    { let o = rec(); o[2] = elev; o[3] = ex[0]; o[4] = ex[1]; o[5] = ex[2]; o[9] = if solid { 1.0 } else { 0.0 }; }
+    let np = hatch_count(r.bl()?, 0)?;
+    out.push(np as f64);
+    for _ in 0..np {
+        let flag = r.bl()?;
+        out.push(flag as f64);
+        if flag & 2 != 0 {
+            let hb = r.bit()?; let cl = r.bit()?; let n = hatch_count(r.bl()?, 1)?;
+            out.push(if hb { 1.0 } else { 0.0 }); out.push(if cl { 1.0 } else { 0.0 }); out.push(n as f64);
+            for _ in 0..n { let a = r.rd2()?; out.extend_from_slice(&a); if hb { let b = r.bd()?; out.push(b); } }
+        } else {
+            let ne = hatch_count(r.bl()?, 2)?;
+            out.push(ne as f64);
+            for _ in 0..ne {
+                let ty = r.ub()?;
+                out.push(ty as f64);
+                match ty {
+                    1 => { let a = r.rd2()?; let b = r.rd2()?; out.extend_from_slice(&a); out.extend_from_slice(&b); }
+                    2 => {
+                        let c = r.rd2()?; let rad = r.bd()?; let sa = r.bd()?; let ea = r.bd()?; let ccw = r.bit()?;
+                        out.extend_from_slice(&c); out.push(rad); out.push(sa); out.push(ea); out.push(if ccw { 1.0 } else { 0.0 });
+                    }
+                    3 => {
+                        let c = r.rd2()?; let m = r.rd2()?; let ra = r.bd()?; let sa = r.bd()?; let ea = r.bd()?; let ccw = r.bit()?;
+                        out.extend_from_slice(&c); out.extend_from_slice(&m); out.push(ra); out.push(sa); out.push(ea); out.push(if ccw { 1.0 } else { 0.0 });
+                    }
+                    4 => {
+                        let deg = r.bl()?; let rat = r.bit()?;
+                        r.bit()?;
+                        let nk = hatch_count(r.bl()?, 3)?; let nc = hatch_count(r.bl()?, 4)?;
+                        out.push(deg as f64); out.push(if rat { 1.0 } else { 0.0 }); out.push(nk as f64); out.push(nc as f64);
+                        for _ in 0..nk { let k = r.bd()?; out.push(k); }
+                        for _ in 0..nc { let a = r.rd2()?; out.extend_from_slice(&a); if rat { let w = r.bd()?; out.push(w); } }
+                        if v >= 24 {
+                            let nf = hatch_count(r.bl()?, 5)?;
+                            out.push(nf as f64);
+                            for _ in 0..nf { let a = r.rd2()?; out.extend_from_slice(&a); }
+                            let mut tan = nf > 0;
+                            if !tan {
+                                let save = r.pos;
+                                tan = (|| -> R<bool> { Ok([r.rd()?, r.rd()?, r.rd()?, r.rd()?].iter().all(|&x| tangent_like(x))) })().unwrap_or(false);
+                                r.pos = save;
+                            }
+                            if tan { r.rd2()?; r.rd2()?; }
+                        } else { out.push(0.0); }
+                    }
+                    _ => { rec()[40] = ty as f64; return Err(E_HATCH_EDGE); }
+                }
+            }
+        }
+        r.bl()?;
+    }
+    // 模様の定義。ここから先が読めなくても境界は描ける (JS が状態を見て既定の間隔にする)
+    let at = out.len();
+    out.push(0.0); out.push(0.0); out.push(0.0); out.push(0.0); out.push(0.0);
+    let st = (|| -> R<()> {
+        let hs = r.bs()?;
+        out[at] = hs as f64;
+        r.bs()?;
+        if solid { return Ok(()); }
+        let pa = r.bd()?; let sc = r.bd()?;
+        out[at + 2] = pa; out[at + 3] = sc;
+        r.bit()?;
+        let nl = hatch_count(r.bs()?, 7)?;
+        for _ in 0..nl {
+            let la = r.bd()?; let bx = r.bd()?; let by = r.bd()?; let ox = r.bd()?; let oy = r.bd()?;
+            let nd = hatch_count(r.bs()?, 8)?;
+            let mut d: Vec<f64> = Vec::with_capacity(nd as usize);
+            for _ in 0..nd { d.push(r.bd()?); }
+            out.push(la); out.push(bx); out.push(by); out.push(ox); out.push(oy); out.push(nd as f64); out.extend_from_slice(&d);
+            out[at + 4] += 1.0;
+        }
+        Ok(())
+    })();
+    out[at + 1] = match st { Ok(()) => 0.0, Err(e) => e as f64 };
+    Ok(())
+}
 
 /// 【追加 0.10662】LEADER (仕様書 20.4.46、LibreDWG の dwg.spec と照らした並び)。
 /// REC 2 = 注記の種類、3 = 線の種類 (1 スプライン)、4 = 図形にしない (1: 点の数が範囲の外か 2 つ未満)、5 = 後ろの欄の状態 (0 読めた)、

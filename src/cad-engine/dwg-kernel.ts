@@ -23,6 +23,8 @@ const MESSAGES = [
   'DWG のオブジェクトのハンドルの流れの大きさの記録が正しくありません',
 ];
 
+/** 【追加 0.10722】HATCH の数の確かめの名前 (dwg_ent.rs の hatch_count の番号) */
+const HATCH_WHAT = ['境界', '頂点', '辺', '結び目', '制御点', 'フィットポイント', 'グラデーションの色', '模様の線', '破線'];
 export class DwgKernel {
   readonly k: KernelsExports;
   readonly data: Uint8Array;
@@ -109,7 +111,9 @@ export class DwgKernel {
     const R = this.R();
     r.positionSet(R[1]);
     if (sr) sr.positionSet(R[63]);
-    if (st === 8) throw new RangeError('MULTILEADER の数が正しくありません: ' + R[40]);   // 【追加 0.10721】0.10662 までの dwg-annot.ts と同じ文
+    if (st === 8) throw new RangeError('MULTILEADER の数が正しくありません: ' + R[40]);
+    if (st === 9) throw new RangeError('HATCH: ' + HATCH_WHAT[R[41]] + ' の数が正しくない (' + R[40] + ')');   // 【追加 0.10722】0.10721 までの dwg-hatch.ts と同じ文
+    if (st === 10) throw new RangeError('HATCH: 辺の種類が正しくない (' + R[40] + ')');   // 【追加 0.10721】0.10662 までの dwg-annot.ts と同じ文
     if (st) throw DwgKernel.error(st);
     return R;
   }
