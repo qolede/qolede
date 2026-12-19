@@ -141,6 +141,14 @@ export class BaseDwgParser {
     if (!this._dwgK || this._dwgK.data !== d) this._dwgK = new DwgKernel(d);
     return this._dwgK;
   }
+  /** 【追加 0.9873】読み手 r のデータを置いた部品 (ふつうはオブジェクトの区画の部品。別のバイト列の読み手なら、それを置いた部品を 1 つ控えて使い回す) */
+  _dwgKx: DwgKernel | null = null;
+  _kernOf(r: DwgBitReader): DwgKernel {
+    const K = this._dwgK;
+    if (K && K.data === r.data) return K;
+    if (!this._dwgKx || this._dwgKx.data !== r.data) this._dwgKx = new DwgKernel(r.data);
+    return this._dwgKx;
+  }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.1561】図面を読む流れ。0.1560 までは R13〜R2000・R2004・R2007・R2010 の 4 つの読み手が同じ parse() をそれぞれ持ち、
   // 描く順 (0.1184)・ブロックの切り抜き (0.1185)・WIPEOUT の枠 (0.1341) を足すたびに 4 か所を直していた。
@@ -1799,17 +1807,17 @@ export class BaseDwgParser {
   // r・v (版)・pre (R14 まで)・stringReader (R2007 からの文字列のストリーム) は o と this から取る。T は文字列を読む、P0 は仮の属性
   // 【変更 0.9871】LINE・POINT の読みは計算の部品 (rust/kernels の dwg_ent.rs)。ここは読んだ数から物を作るだけ
   _entLine(o: DwgEntityHead): DwgEntityBody {   // CadLine
-    const R = this._dwgK!.body(19, o.r, this.ver);
+    const R = this._kernOf(o.r).body(19, o.r, this.ver);
     return new CadLine(new Point2D(R[2], R[3]), new Point2D(R[4], R[5]), entityP0());
   }
   // 【変更 0.9872】CIRCLE・ARC の読みは dwg_ent.rs。押し出しの向きで傾ける所 (applyOcs) と角度を度にする所は JS のまま
   _entCircle(o: DwgEntityHead): DwgEntityBody {   // CadCircle
-    const R = this._dwgK!.body(18, o.r, this.ver);
+    const R = this._kernOf(o.r).body(18, o.r, this.ver);
     const ent = new CadCircle(new Point2D(R[2], R[3]), R[5], entityP0());
     return DwgHelpers.applyOcs(ent, [R[6], R[7], R[8]], R[4]);   // 【変更 0.8202】傾いた押し出しも (楕円になる)
   }
   _entArc(o: DwgEntityHead): DwgEntityBody {   // CadArc
-    const R = this._dwgK!.body(17, o.r, this.ver);
+    const R = this._kernOf(o.r).body(17, o.r, this.ver);
     const ent = new CadArc(new Point2D(R[2], R[3]), R[5], R[9] * 180 / Math.PI, R[10] * 180 / Math.PI, entityP0());
     return DwgHelpers.applyOcs(ent, [R[6], R[7], R[8]], R[4]);   // 【変更 0.8202】傾いた押し出しも (楕円の弧になる)
   }
@@ -2108,38 +2116,19 @@ export class BaseDwgParser {
     return ent;
   }
   _entPoint(o: DwgEntityHead): DwgEntityBody {   // CadPoint (20.4.28 POINT)。【変更 0.9871】読みは dwg_ent.rs
-    const R = this._dwgK!.body(27, o.r, this.ver);
+    const R = this._kernOf(o.r).body(27, o.r, this.ver);
     return new CadPoint(new Point2D(R[2], R[3]), entityP0());
   }
+  // 【変更 0.9873】SOLID・TRACE・ELLIPSE の読みは dwg_ent.rs。押し出しで傾ける所 (applyOcs)・楕円のパラメーターの向き (ellipseParams) は JS のまま
   _entSolid(o: DwgEntityHead): DwgEntityBody {   // CadSolid (20.4.30 SOLID)・TRACE (【追加 0.580】同じ並び)
-    const r = o.r, P0 = entityP0;
-    let ent = null;
-    r.readBT(); // 厚さ (thickness)
-    const elev = r.readBD(); // 高さ (elevation)
-    const c1 = r.read2RD(),
-      c2 = r.read2RD(),
-      c3 = r.read2RD(),
-      c4 = r.read2RD();
-    const ex = r.readBE(); // 押し出しの向き (extrusion)
-    ent = new CadSolid(new Point2D(c1[0], c1[1]), new Point2D(c2[0], c2[1]), new Point2D(c3[0], c3[1]), new Point2D(c4[0], c4[1]), P0());
-    return DwgHelpers.applyOcs(ent, ex, elev);   // 【変更 0.8202】傾いた押し出しも
+    const R = this._kernOf(o.r).body(31, o.r, this.ver);   // TRACE も同じ並び
+    const ent = new CadSolid(new Point2D(R[3], R[4]), new Point2D(R[5], R[6]), new Point2D(R[7], R[8]), new Point2D(R[9], R[10]), entityP0());
+    return DwgHelpers.applyOcs(ent, [R[11], R[12], R[13]], R[2]);   // 【変更 0.8202】傾いた押し出しも
   }
   _entEllipse(o: DwgEntityHead): DwgEntityBody {   // CadEllipse (20.4.36 ELLIPSE)
-    const r = o.r, P0 = entityP0;
-    let ent = null;
-    const ecx = r.readBD(),
-      ecy = r.readBD();
-    r.readBD(); // cz
-    const smX = r.readBD(),
-      smY = r.readBD();
-    r.readBD(); // 短軸の Z (smAxisZ)
-    const eEx = r.read3BD(); // 押し出しの向き (extrusion)
-    const axisRatio = r.readBD(),
-      eSa0 = r.readBD(),
-      eEa0 = r.readBD();
-    const [eSa, eEa] = DwgHelpers.ellipseParams(eSa0, eEa0, Math.abs(eEx[0]) < 1e-6 && Math.abs(eEx[1]) < 1e-6 ? eEx[2] : 1);   // 【変更 0.953】G-9
-    ent = new CadEllipse(new Point2D(ecx, ecy), new Point2D(smX, smY), axisRatio, eSa, eEa, P0());
-    return ent;
+    const R = this._kernOf(o.r).body(35, o.r, this.ver);
+    const [eSa, eEa] = DwgHelpers.ellipseParams(R[10], R[11], Math.abs(R[6]) < 1e-6 && Math.abs(R[7]) < 1e-6 ? R[8] : 1);   // 【変更 0.953】G-9
+    return new CadEllipse(new Point2D(R[2], R[3]), new Point2D(R[4], R[5]), R[9], eSa, eEa, entityP0());
   }
   _entSpline(o: DwgEntityHead): DwgEntityBody {   // CadSpline (20.4.37 SPLINE)。【追加 0.1214】つる巻き (HELIX) も前半は SPLINE と同じ並び (LibreDWG の dwg2.spec)。軸などの後半は使わない (DXF も同じ)
     const r = o.r, v = this.ver, P0 = entityP0;

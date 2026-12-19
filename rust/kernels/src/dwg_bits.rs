@@ -162,8 +162,7 @@ impl<'a> Bits<'a> {
     /// 【追加 0.9871】3BD
     #[inline]
     pub fn bd3(&mut self) -> R<[f64; 3]> { Ok([self.bd()?, self.bd()?, self.bd()?]) }
-    /// 【追加 0.9871】2RD (SOLID の段で使う)
-    #[allow(dead_code)]
+    /// 【追加 0.9871】2RD
     #[inline]
     pub fn rd2(&mut self) -> R<[f64; 2]> { Ok([self.rd()?, self.rd()?]) }
     /// 【追加 0.9871】BE: 押し出しの向き (R14 までは 3BD、R2000 からは 1 ビットで 0,0,1)
