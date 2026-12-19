@@ -1,17 +1,14 @@
-import { OfficeError, elTree, parseXml, ooxmlAll, ooxmlAttr, fontStack, ooxmlChild, ooxmlChildren, makeMedia, ooxmlNum, onOff, parseTheme, ooxmlPath, ptToPx, readRels, relOfType } from './prelude';
+import { OfficeError, elTree, parseXml, ooxmlAll, ooxmlAttr, fontStack, ooxmlChild, ooxmlChildren, makeMedia, ooxmlNum, onOff, parseTheme, ptToPx, readRels, relOfType } from './prelude';
 import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeUrls, OfficeZip } from './prelude';
 import { TWIPS_PER_PT } from './units';
 import { takeResult, utf16Bytes, withKernels } from '../common/kernels';
 /** 【追加 0.857】番号の階層 (w:ilvl) を 0〜8 の整数にして返す。0.802 までは範囲を見なかったので、w:ilvl="-1000000000000" の docx を内蔵の表示で開くと、
  * nextNumber の「これより深い階層を戻す」輪が 10^12 回まわり、画面が止まったままになった (0.802 のレビューの D2) */
-// 【変更 0.10781】段落の書式の中の番号の階層は rust/kernels/src/docx.rs の ilvl_of。ここは番号の定義 (numbering.xml) の読みだけが使う
-function ilvlOf(v: string | null | undefined): number {
-  const n = Math.trunc(ooxmlNum(v, 0));
-  return n >= 0 && n <= 8 ? n : n > 8 ? 8 : 0;
-}   // 【変更 0.442】0.441 まではここで決めていた
 // 【変更 0.10781】書式の要素 (w:pPr・w:rPr・罫線・w:shd) の読みは rust/kernels/src/docx.rs の docx_prop。ここは部品が返す「重ね方の並び」を
 //   受け継いだ書式に順に当てるだけ (同じ要素は 1 度だけ部品に渡す)。0.10672 までの readPPr・readRPr・readBorder・shdFill は tests/unit/ref/docx-props-ts.ts
 type PropOp = [string, unknown];
+/** 部品が読んだ書式の重ね方の並び */
+export type PropOps = PropOp[];
 const propCache: WeakMap<Element, unknown>[] = [new WeakMap(), new WeakMap(), new WeakMap(), new WeakMap()];
 function propOf(el: Element, kind: 0 | 1 | 2 | 3): unknown {
   const cache = propCache[kind];
@@ -45,6 +42,8 @@ export function docxPropsOf(doc: Document, text: string) {
   if (els.length !== r.n) return;
   for (const [i, kind, v] of r.e) propCache[kind].set(els[i], v);
 }
+/** 【追加 0.10783】重ね方の並びを当てる (並びが無ければ X0 のまま) */
+export function applyProps<T extends Record<string, any>>(X0: T, ops: PropOps | null | undefined): T { return ops ? applyOps(X0, ops) : X0; }
 /** 重ね方の並びを当てる (["k", 値] は置く、["=", k] は受け継いだ値のまま [無ければ null]、tabs はタブ位置の表、bdr は段落の罫線) */
 function applyOps<T extends Record<string, any>>(X0: T, ops: PropOp[]): T {
   const X: Record<string, any> = { ...X0 };
@@ -87,9 +86,10 @@ export interface WRPr {
   fitW?: number; fitId?: string | null; eaVert?: boolean; eaCombine?: string | null; hintEa?: boolean; _ea?: WRPr;
 }
 /** スタイル 1 つ (cond は表の条件付き書式: 見出し行・縞模様など) */
+/** 【変更 0.10783】pPr・rPr は部品 (rust/kernels/src/docx.rs) が読んだ重ね方の並び (無ければ null)。tblPr・tcPr は表を描く所が読む要素 */
 export interface WStyle {
-  type: string | null; basedOn: string | null; pPr: Element | null; rPr: Element | null; tblPr: Element | null; tcPr: Element | null;
-  cond: Map<string, { pPr: Element | null; rPr: Element | null; tblPr: Element | null; tcPr: Element | null; trPr: Element | null }>; name: string;
+  type: string | null; basedOn: string | null; pPr: PropOps | null; rPr: PropOps | null; tblPr: Element | null; tcPr: Element | null;
+  cond: Map<string, { pPr: PropOps | null; rPr: PropOps | null; tblPr: Element | null; tcPr: Element | null; trPr: Element | null }>; name: string;
 }
 /** 表のスタイルを継承の順に重ねたもの */
 export interface WTableStyle {
@@ -99,7 +99,7 @@ export interface WTableStyle {
 /** 箇条書きの 1 段 */
 export interface WLvl {
   start: number; fmt: string; text: string; suff: string; restart: number | null; isLgl: boolean; jc: string | null;
-  pPr: Element | null; rPr: Element | null;
+  pPr: PropOps | null; rPr: PropOps | null;   // 【変更 0.10783】重ね方の並び (applyProps で当てる)
 }
 interface WNum { abs: string | null; ov: Map<number, { start: number | null; lvl: WLvl | null }>; }
 /** 行の高さを決めるのに使うセクションの値 (文書グリッド) */
@@ -183,6 +183,7 @@ export class DocxDoc {
   declare defP: WPPr;
   declare defR: WRPr;
   declare styles: Map<string, WStyle>;
+  declare chains: Map<string, WStyle[]>;   // 【追加 0.10783】styleId ごとの継承の並び (部品が決めたもの)
   declare defParaStyle: string | null;
   declare defTableStyle: string | null;
   declare cacheP: Map<string, WPPr>;
@@ -203,11 +204,15 @@ export class DocxDoc {
   }
   /** 【追加 0.10781】部品の XML を読み、中の書式の要素を部品 (rust/kernels/src/docx.rs) にまとめて読ませておく */
   async xml(name: string): Promise<Document | null> {
+    return (await this.xmlText(name))?.doc ?? null;
+  }
+  /** 【追加 0.10783】xml と同じで、読んだ元の文字も返す */
+  async xmlText(name: string): Promise<{ doc: Document; text: string } | null> {
     const t = await this.z.text(name);
     if (t === null) return null;
     const doc = parseXml(t, name);
     docxPropsOf(doc, t);
-    return doc;
+    return { doc, text: t };
   }
   // 文書の部品を読む: 本体 (document.xml) の場所を関係から引き、スタイル・番号・テーマ・脚注・節の設定などを読み込む
   async load() {
@@ -222,10 +227,12 @@ export class DocxDoc {
     const rel = (t: string) => relOfType(this.rels, t);
     const thr = rel('theme');
     this.theme = parseTheme(thr ? await z.text(thr.target) : null, thr?.target);   // 【変更 0.9914】テーマの読みは部品 (ooxml.rs)
+    // 【変更 0.10783】スタイルと番号の定義の読みは rust/kernels/src/docx.rs の docx_defs (numbering.xml は DOM にしない)
     const st = rel('styles');
-    this.parseStyles(st ? await this.xml(st.target) : null);
+    const sx = st ? await this.xmlText(st.target) : null;
     const nu = rel('numbering');
-    this.parseNumbering(nu ? await this.xml(nu.target) : null);
+    const nt = nu ? await this.z.text(nu.target) : null;
+    this.parseDefs(sx, nt, nu ? nu.target : '');
     const se = rel('settings');
     const sd = se ? await z.xml(se.target) : null;
     this.defTab = 720;
@@ -252,45 +259,57 @@ export class DocxDoc {
   }
 
   // ---- スタイル --------------------------------------------------------------------------------
-  parseStyles(doc: Document | null) {
+  /** 【変更 0.10783】スタイル (styles.xml の文字と DOM) と番号の定義 (numbering.xml の文字) を部品に読ませる。0.10782 までの parseStyles・chain・
+   *  parseNumbering は tests/unit/ref/docx-defs-ts.ts。表のスタイルの tblPr・tcPr は表を描く所が要素で読むので、style の何番目かから要素を引く */
+  parseDefs(sx: { doc: Document; text: string } | null, nt: string | null, nName: string) {
     this.defP = {};
     this.defR = { sz: 21 };
     this.styles = new Map();
+    this.chains = new Map();
     this.defParaStyle = null;
     this.defTableStyle = null;
     this.cacheP = new Map();
     this.cacheR = new Map();
     this.cacheT = new Map();
-    if (!doc) return;
-    const dd = ooxmlAll(doc, 'docDefaults')[0];
-    if (dd) {
-      this.defR = readRPr(ooxmlPath(dd, 'rPrDefault', 'rPr'), { sz: 20 });
-      this.defP = readPPr(ooxmlPath(dd, 'pPrDefault', 'pPr'), {});
-    } else this.defR = { sz: 20 };
-    for (const s of ooxmlChildren(doc.documentElement, 'style')) {
-      const id = ooxmlAttr(s, 'styleId');
-      const type = ooxmlAttr(s, 'type');
-      const cond: WStyle['cond'] = new Map();
-      for (const c of ooxmlChildren(s, 'tblStylePr')) cond.set(ooxmlAttr(c, 'type') || '', { pPr: ooxmlChild(c, 'pPr'), rPr: ooxmlChild(c, 'rPr'), tblPr: ooxmlChild(c, 'tblPr'), tcPr: ooxmlChild(c, 'tcPr'), trPr: ooxmlChild(c, 'trPr') });
-      if (!id) continue;   // 【変更 0.382】番号の無いスタイルは引けないので入れない
-      this.styles.set(id, { type, basedOn: ooxmlAttr(ooxmlChild(s, 'basedOn'), 'val'), pPr: ooxmlChild(s, 'pPr'), rPr: ooxmlChild(s, 'rPr'), tblPr: ooxmlChild(s, 'tblPr'), tcPr: ooxmlChild(s, 'tcPr'), cond,
-        name: ooxmlAttr(ooxmlChild(s, 'name'), 'val') || '' });
-      const isDef = ooxmlAttr(s, 'default') === '1' || ooxmlAttr(s, 'default') === 'true';
-      if (isDef && type === 'paragraph') this.defParaStyle = id;
-      if (isDef && type === 'table') this.defTableStyle = id;
+    this.abs = new Map();
+    this.nums = new Map();
+    this.counters = new Map();
+    this.numStarted = new Set();
+    const r = withKernels((k, put) => {
+      const st = sx ? sx.text : '', nn = nt ?? '';
+      const a = put(utf16Bytes(st)), b = put(utf16Bytes(nn));
+      if (k.docx_defs(a.ptr, st.length, sx ? 1 : 0, b.ptr, nn.length, nt === null ? 0 : 1) === -2) throw new OfficeError(nName + ' を読めませんでした (XML として壊れています)。');
+      return JSON.parse(new TextDecoder().decode(takeResult(k))) as {
+        dd?: boolean; defR?: PropOps | null; defP?: PropOps | null;
+        styles?: [string, string | null, string | null, string, number, PropOps | null, PropOps | null, [string, number, PropOps | null, PropOps | null][]][];
+        chains?: Record<string, number[]>; defPara?: string | null; defTable?: string | null;
+        abs: [string, string | null, [number, WLvl][]][]; nums: [string, string | null, [number, number | null, WLvl | null][]][];
+      };
+    });
+    if (sx && r.styles) {
+      this.defR = { sz: 20 };
+      if (r.dd) { this.defR = applyProps(this.defR, r.defR); this.defP = applyProps(this.defP, r.defP); }
+      const stEls = ooxmlChildren(sx.doc.documentElement, 'style');
+      const list: WStyle[] = [];
+      for (const [id, type, basedOn, name, k, pPr, rPr, conds] of r.styles) {
+        const el = stEls[k];
+        const cond: WStyle['cond'] = new Map();
+        const cEls = ooxmlChildren(el, 'tblStylePr');
+        for (const [t, j, cp, cr] of conds) { const c = cEls[j]; cond.set(t, { pPr: cp, rPr: cr, tblPr: ooxmlChild(c, 'tblPr'), tcPr: ooxmlChild(c, 'tcPr'), trPr: ooxmlChild(c, 'trPr') }); }
+        const ws: WStyle = { type, basedOn, pPr, rPr, tblPr: ooxmlChild(el, 'tblPr'), tcPr: ooxmlChild(el, 'tcPr'), cond, name };
+        list.push(ws);
+        this.styles.set(id, ws);
+      }
+      for (const [id, ks] of Object.entries(r.chains || {})) this.chains.set(id, ks.map(k => list[k]));
+      this.defParaStyle = r.defPara ?? null;
+      this.defTableStyle = r.defTable ?? null;
     }
+    for (const [aid, link, lvls] of r.abs) this.abs.set(aid, { lvls: new Map(lvls), link });
+    for (const [nid, abs, ovs] of r.nums) this.nums.set(nid, { abs, ov: new Map(ovs.map(([il, start, lvl]) => [il, { start, lvl }])) });
   }
-  // スタイルの継承 (basedOn) をたどり、いちばん元のスタイルから順の並びにする (循環と 32 段を超えるものは止める)
-  chain(id: string | null) {
-    const out: WStyle[] = [];
-    const seen = new Set<string>();
-    let s: WStyle | undefined;
-    while (id && (s = this.styles.get(id)) && !seen.has(id) && out.length < 32) {
-      seen.add(id);
-      out.unshift(s);
-      id = s.basedOn;
-    }
-    return out;
+  /** スタイルの継承 (basedOn) の並び (いちばん元から。循環と 32 段を超えるものは部品が止めた) */
+  chain(id: string | null): WStyle[] {
+    return (id && this.chains.get(id)) || [];
   }
   // スタイルの段落の書式 (継承を重ねたもの)。作ったものは覚えて使い回す
   styleP(id: string | null): WPPr {
@@ -298,7 +317,7 @@ export class DocxDoc {
     let P = this.cacheP.get(id);
     if (!P) {
       P = {};
-      for (const s of this.chain(id)) P = readPPr(s.pPr, P);
+      for (const s of this.chain(id)) P = applyProps(P, s.pPr);
       this.cacheP.set(id, P);
     }
     return P;
@@ -309,7 +328,7 @@ export class DocxDoc {
     let R = this.cacheR.get(id);
     if (!R) {
       R = {};
-      for (const s of this.chain(id)) R = readRPr(s.rPr, R);
+      for (const s of this.chain(id)) R = applyProps(R, s.rPr);
       this.cacheR.set(id, R);
     }
     return R;
@@ -323,12 +342,12 @@ export class DocxDoc {
     for (const s of this.chain(id)) {
       if (s.tblPr) T.tblPr.push(s.tblPr);
       if (s.tcPr) T.tcPr.push(s.tcPr);
-      T.pPr = readPPr(s.pPr, T.pPr);
-      T.rPr = readRPr(s.rPr, T.rPr);
+      T.pPr = applyProps(T.pPr, s.pPr);
+      T.rPr = applyProps(T.rPr, s.rPr);
       for (const [k, v] of s.cond) {
         const cur = T.cond.get(k) || { pPr: {}, rPr: {}, tblPr: [], tcPr: [] };
-        cur.pPr = readPPr(v.pPr, cur.pPr);
-        cur.rPr = readRPr(v.rPr, cur.rPr);
+        cur.pPr = applyProps(cur.pPr, v.pPr);
+        cur.rPr = applyProps(cur.rPr, v.rPr);
         if (v.tblPr) cur.tblPr.push(v.tblPr);
         if (v.tcPr) cur.tcPr.push(v.tcPr);
         T.cond.set(k, cur);
@@ -339,39 +358,6 @@ export class DocxDoc {
   }
 
   // ---- 箇条書きの番号 -------------------------------------------------------------------------
-  parseNumbering(doc: Document | null) {
-    this.abs = new Map();
-    this.nums = new Map();
-    this.counters = new Map();
-    this.numStarted = new Set();
-    if (!doc) return;
-    const readLvl = (l: Element): WLvl => ({
-      start: ooxmlNum(ooxmlAttr(ooxmlChild(l, 'start'), 'val'), 1),
-      fmt: ooxmlAttr(ooxmlChild(l, 'numFmt'), 'val') || 'decimal',
-      text: ooxmlChild(l, 'lvlText') ? (ooxmlAttr(ooxmlChild(l, 'lvlText'), 'val') || '') : '',
-      suff: ooxmlAttr(ooxmlChild(l, 'suff'), 'val') || 'tab',
-      restart: ooxmlChild(l, 'lvlRestart') ? ooxmlNum(ooxmlAttr(ooxmlChild(l, 'lvlRestart'), 'val'), null) : null,
-      isLgl: !!onOff(ooxmlChild(l, 'isLgl')),
-      jc: ooxmlAttr(ooxmlChild(l, 'lvlJc'), 'val'),
-      pPr: ooxmlChild(l, 'pPr'),
-      rPr: ooxmlChild(l, 'rPr')
-    });
-    for (const a of ooxmlChildren(doc.documentElement, 'abstractNum')) {
-      const lv = new Map<number, WLvl>();
-      for (const l of ooxmlChildren(a, 'lvl')) lv.set(ilvlOf(ooxmlAttr(l, 'ilvl')), readLvl(l));
-      const aid = ooxmlAttr(a, 'abstractNumId');
-      if (aid) this.abs.set(aid, { lvls: lv, link: ooxmlAttr(ooxmlChild(a, 'numStyleLink'), 'val') });
-    }
-    for (const n of ooxmlChildren(doc.documentElement, 'num')) {
-      const ov: WNum['ov'] = new Map();
-      for (const o of ooxmlChildren(n, 'lvlOverride')) {
-        const so = ooxmlChild(o, 'startOverride'), l = ooxmlChild(o, 'lvl');
-        ov.set(ilvlOf(ooxmlAttr(o, 'ilvl')), { start: so ? ooxmlNum(ooxmlAttr(so, 'val'), null) : null, lvl: l ? readLvl(l) : null });
-      }
-      const nid = ooxmlAttr(n, 'numId');
-      if (nid) this.nums.set(nid, { abs: ooxmlAttr(ooxmlChild(n, 'abstractNumId'), 'val'), ov });
-    }
-  }
   // 番号付けの定義 (numId) と段 (ilvl) から、その段の書式 (番号の形・字下げなど) を引く。スタイルにつないだ定義 (numStyleLink) もたどる
   lvlOf(numId: string, ilvl: number) {
     const n = this.nums.get(numId);
@@ -414,7 +400,7 @@ export class DocxDoc {
     }
     let text = lvl.text;
     if (lvl.fmt === 'bullet') {
-      const R = readRPr(lvl.rPr, {});
+      const R = applyProps({} as WRPr, lvl.rPr);
       const font = R.fA || R.fH || '';
       text = Array.from(text).map(ch => /symbol|wingdings/i.test(font) || ch.charCodeAt(0) >= 0xF000 ? mapSymbol(font, ch.charCodeAt(0)) : ch).join('');
     } else {
