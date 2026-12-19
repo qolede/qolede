@@ -22,12 +22,12 @@ describe('CAD', () => {
     expect(performance.now() - t).toBeLessThan(2000);
     expect(parseXpsData('M 0 0 L 10 0 L 10 10 Z M 20 20 L 30 30').length).toBe(2);   // ふつうの Data は今までどおり
   });
-  test('S4 DXF の MLINE の要素数 (73) は 64 までに切る', () => {
+  // 【変更 0.10691】MLINE の値は部品 (dxf_doc.rs) が読むので、図面として読ませる (0.10634 までは handleEntity を組で直に呼んだ)
+  test('S4 DXF の MLINE の要素数 (73) は 64 までに切る', async () => {
     const t = performance.now();
-    const codes = [{ code: 73, value: '300000000' }];
-    const e = (DxfReader as any).handleEntity('MLINE', codes.map(c => ({ code: c.code, value: c.value })));
+    const dxf = '0\nSECTION\n2\nENTITIES\n0\nMLINE\n73\n300000000\n11\n0\n21\n0\n74\n2\n41\n0\n41\n1\n0\nENDSEC\n0\nEOF\n';
+    await DxfReader.parse(new TextEncoder().encode(dxf).buffer, 'a.dxf');
     expect(performance.now() - t).toBeLessThan(2000);
-    void e;
   });
   test('S3 DWG の展開後の大きさの記録が偽 (圧縮データに比べて大きすぎる) なら、確保する前に断る', () => {
     expect(() => DwgDecompressor.decompress(new Uint8Array([0x11]), 0x7fffffff)).toThrow();

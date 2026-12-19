@@ -410,6 +410,38 @@ fn put_geom(d: &Doc, t: usize, idx: &[u32], out: &mut Vec<f64>) {
             out.extend_from_slice(&[n0, m0, g(44, 0.0), g(45, 0.0)]);   // 【追加 0.10684】列・行に並べる数と間隔 (insertArrayOf)
         }
         b"TEXT" | b"ATTRIB" => text_vals(d, idx, ty == b"ATTRIB", out),
+        // ---- 【追加 0.10691】段 D5 の 1 ----
+        b"ACAD_TABLE" => out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), pos_of(d, idx, 2)]),
+        b"OLE2FRAME" => out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(11, 0.0), g(21, 0.0), pos_of(d, idx, 3)]),
+        b"SHAPE" => { let w = g(41, 1.0); out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(40, 1.0), g(50, 0.0), pos_of(d, idx, 2), if w == 0.0 { 1.0 } else { w }]); }
+        b"GEOPOSITIONMARKER" => out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(40, 0.0)]),
+        b"SECTION" => section(d, idx, out),
+        b"PDFUNDERLAY" | b"DWFUNDERLAY" | b"DGNUNDERLAY" => {
+            out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(41, 1.0), g(42, 1.0), g(50, 0.0), pos_of(d, idx, 340)]);
+            let mut pts: Vec<f64> = Vec::new();
+            let mut x = f64::NAN;
+            for &k in idx { let k = k as usize; match d.toks[k].code { 11 => x = parse_float(d.val(k)), 21 if x.is_finite() => { pts.push(x); pts.push(parse_float(d.val(k))); } _ => {} } }
+            out.push((pts.len() / 2) as f64); out.extend_from_slice(&pts);
+        }
+        b"IMAGE" => {
+            let fl = g(70, 1.0);
+            let has14 = first(d, idx, 14).is_some();
+            let clipped = crate::dxf_tables::to_i32(fl) & 4 != 0 && g(280, 0.0) == 1.0 && has14;
+            out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(11, 0.0), g(21, 0.0), g(12, 0.0), g(22, 0.0), g(13, 0.0), g(23, 0.0), pos_of(d, idx, 340), fl, if clipped { 1.0 } else { 0.0 }]);
+            if clipped {
+                let raw = clip_raw(d, idx);
+                out.push((raw.len() / 2) as f64); out.extend_from_slice(&raw);
+                let c = clip_path(d, idx);
+                out.push((c.len() / 2) as f64); out.extend_from_slice(&c);
+            }
+        }
+        b"WIPEOUT" => {
+            let c = clip_path(d, idx);
+            let ok = c.len() >= 6 && c.iter().all(|v| v.is_finite());
+            out.push(if ok { (c.len() / 2) as f64 } else { 0.0 });
+            if ok { out.extend_from_slice(&c); }
+        }
+        b"MLINE" => mline(d, idx, out),
         b"ATTDEF" => {
             // 【追加 0.10684】属性の定義 (attdefOf): [70, 1 の位置, 2 の位置, 文字の値…]。文字の値は 101 より前の組から 1・2 を除いたもので読む
             //   (JS はその組に 1 の値を足して ATTRIB として作る。7 の位置はその組の中の番号)
@@ -424,7 +456,85 @@ fn put_geom(d: &Doc, t: usize, idx: &[u32], out: &mut Vec<f64>) {
     out[at] = (out.len() - at - 1) as f64;
 }
 
-/// 【追加 0.10684】1 行の文字 (dxf.ts の textOf と ATTRIB の 70)。[10, 20, 40, 50, 41, 72, 73 (属性は 74), 11 (無ければ 10), 21 (無ければ 20),
+/// 【追加 0.10691】群コード c の最初の組の、図形の組の中の番号 (-1 = 無し)
+fn pos_of(d: &Doc, idx: &[u32], c: i32) -> f64 { idx.iter().position(|&x| d.toks[x as usize].code == c).map_or(-1.0, |k| k as f64) }
+/// DWG_ITEM_COUNT (src/common/limits.ts)
+const ITEM_COUNT: usize = 200000;
+/// 【追加 0.10691】SECTION (sectionOf)。[A の数, (x, y)…, B の数, (x, y)…] (11・12 は同じ x の入れ物、21 が A・22 が B。数でない点は除いたもの)
+fn section(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
+    let (mut a, mut b): (Vec<(f64, f64)>, Vec<(f64, f64)>) = (Vec::new(), Vec::new());
+    let mut x = f64::NAN;
+    for &k in idx {
+        let k = k as usize;
+        match d.toks[k].code {
+            11 | 12 => x = parse_float(d.val(k)),
+            21 if a.len() < ITEM_COUNT => a.push((x, parse_float(d.val(k)))),
+            22 if b.len() < ITEM_COUNT => b.push((x, parse_float(d.val(k)))),
+            _ => {}
+        }
+    }
+    for l in [&a, &b] {
+        let ok: Vec<&(f64, f64)> = l.iter().filter(|q| q.0.is_finite() && q.1.is_finite()).collect();
+        out.push(ok.len() as f64);
+        for q in ok { out.push(q.0); out.push(q.1); }
+    }
+}
+/// 切り抜きの輪の 14・24 (14 が数のときの 24 ごとに 1 点)
+fn clip_raw(d: &Doc, idx: &[u32]) -> Vec<f64> {
+    let mut pts: Vec<f64> = Vec::new();
+    let mut x = f64::NAN;
+    for &k in idx { let k = k as usize; match d.toks[k].code { 14 => x = parse_float(d.val(k)), 24 if x.is_finite() => { pts.push(x); pts.push(parse_float(d.val(k))); } _ => {} } }
+    pts
+}
+/// 【追加 0.10691】画像・WIPEOUT の切り抜きの輪を図面の座標に (imageClipPath)。2 点なら長方形、3 点に足りなければ画像の全体
+fn clip_path(d: &Doc, idx: &[u32]) -> Vec<f64> {
+    let g = |c: i32| get_num(d, idx, c, 0.0);
+    let (ix, iy, ux, uy, vx, vy, sx, sy) = (g(10), g(20), g(11), g(21), g(12), g(22), g(13), g(23));
+    let mut p = clip_raw(d, idx);
+    if p.len() == 4 { let (ax, ay, bx, by) = (p[0], p[1], p[2], p[3]); p = vec![ax, ay, bx, ay, bx, by, ax, by]; }
+    if p.len() < 6 { p = vec![-0.5, -0.5, sx - 0.5, -0.5, sx - 0.5, sy - 0.5, -0.5, sy - 0.5]; }
+    let (ox, oy, hgt) = (ix + ux * 0.5 - vx * 0.5, iy + uy * 0.5 - vy * 0.5, sy);
+    let mut r = Vec::with_capacity(p.len());
+    for q in p.chunks(2) { r.push(ox + ux * q[0] + vx * (hgt - q[1])); r.push(oy + uy * q[0] + vy * (hgt - q[1])); }
+    r
+}
+/// 【追加 0.10691】MLINE (mlineOf)。[要素の数 (0〜64), 71, 340 の位置, 2 の位置, 頂点の数, (x, y, 向き x, y, 留め継ぎ x, y, 要素の数, (値の数, 値…)…)…]
+fn mline(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
+    let nl0 = int_or0(get_num(d, idx, 73, 0.0));
+    let nl = nl0.floor().min(64.0).max(0.0);
+    let nli = nl as i64;
+    out.extend_from_slice(&[nl, get_num(d, idx, 71, 0.0), pos_of(d, idx, 340), pos_of(d, idx, 2)]);
+    struct V { p: [f64; 6], params: Vec<Vec<f64>> }
+    let mut vs: Vec<V> = Vec::new();
+    let (mut x, mut el, mut left, mut mode) = (0f64, -1i64, 0f64, 0);
+    for &k in idx {
+        let k = k as usize;
+        let c = d.toks[k].code;
+        let has = !vs.is_empty();
+        match c {
+            11 | 12 | 13 => x = parse_float(d.val(k)),
+            21 => { vs.push(V { p: [x, parse_float(d.val(k)), 1.0, 0.0, 0.0, 1.0], params: Vec::new() }); el = -1; left = 0.0; mode = 0; if vs.len() > ITEM_COUNT { break; } }
+            22 if has => { let v = vs.last_mut().unwrap(); v.p[2] = x; v.p[3] = parse_float(d.val(k)); }
+            23 if has => { let v = vs.last_mut().unwrap(); v.p[4] = x; v.p[5] = parse_float(d.val(k)); }
+            74 if has => {
+                el += 1;
+                left = int_or0(parse_int_auto(d.val(k))).min(1024.0).max(0.0);
+                mode = 41;
+                if el < nli { vs.last_mut().unwrap().params.push(Vec::new()); }
+            }
+            41 if has && mode == 41 && left > 0.0 => { left -= 1.0; if el >= 0 && el < nli { vs.last_mut().unwrap().params[el as usize].push(parse_float(d.val(k))); } }
+            75 => mode = 0,
+            _ => {}
+        }
+    }
+    out.push(vs.len() as f64);
+    for v in &vs {
+        out.extend_from_slice(&v.p);
+        out.push(v.params.len() as f64);
+        for pr in &v.params { out.push(pr.len() as f64); out.extend_from_slice(pr); }
+    }
+}
+/// 【追加 0.10634】1 行の文字 (dxf.ts の textOf と ATTRIB の 70)。[10, 20, 40, 50, 41, 72, 73 (属性は 74), 11 (無ければ 10), 21 (無ければ 20),
 ///   鏡像 (71 の 2・4), 斜体 (51 を -180〜180 にし、0 に近いか 85 度以上なら NaN), 70, 1 の位置, 7 の位置]
 fn text_vals(d: &Doc, idx: &[u32], attrib: bool, out: &mut Vec<f64>) {
     let g = |c: i32, def: f64| get_num(d, idx, c, def);
