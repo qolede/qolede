@@ -3,6 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import { DxfReader } from '../../src/cad-engine/index';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
+import { CadDrawKernel } from '../../src/app/formats/cad/cad-draw-kernel';
 import { CadGrid } from '../../src/app/formats/cad/cad-grid';
 
 const ascii = (s: string) => { const u = new TextEncoder().encode(s); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer; };
@@ -54,6 +55,8 @@ describe('格子の索引 (0.1169)', () => {
   test('図形の多い図面を拡大したとき、描く手順は全部を見て間引いたときと同じ', async () => {
     const doc = await bigDoc();
     const logA: string[] = [], logB: string[] = [];
+    // 【変更 0.10741】格子の索引は JS で描く図面 (定義の順の図面など) で使う。命令の束 (Rust) を止めて JS の道を確かめる
+    CadDrawKernel.enabled = false;
     const a: any = new CadRenderer(fakeCanvas(logA), true), b: any = new CadRenderer(fakeCanvas(logB), true);
     a.render(doc); b.render(doc);
     b._gridFor = () => null;   // 0.1168 までのやり方
@@ -67,6 +70,7 @@ describe('格子の索引 (0.1169)', () => {
       expect(logA).toEqual(logB);
     }
     expect(a._grids).toBeTruthy();
+    CadDrawKernel.enabled = true;
   });
   test('区切って描いても、1 回で描いたときと同じ手順', async () => {
     const doc = await bigDoc();
