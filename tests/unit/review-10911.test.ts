@@ -3,9 +3,8 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import zlib from 'node:zlib';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { dczMarkSubViews } from '../../src/cad-engine/dcz';
+import { dczLayout } from '../../src/cad-engine/dcz';
 import { DwgDecompressor } from '../../src/cad-engine/dwg-bits';
-import { Point2D } from '../../src/cad-engine/model';
 import { TiffDecoder } from '../../src/tiff/tiff-decoder';
 import { FormatError } from '../../src/common/errors';
 
@@ -44,29 +43,27 @@ test('A3 DWG の圧縮の切れの知らせに中の名前 (DwgDecompressor:) �
 });
 
 describe('A6 部品のファイル (.pzd) の版 7 の部品の中身を部分図の中身と見ない', () => {
+  // 【変更 0.10941】印を付けるのは rust/kernels の dcz_layout。dcz-4501 の試験と同じ並び (部品の表の行 10、名前 11、区分の表 12〜14、中身 15〜24) を dczLayout で確かめる
   const ROW = 32;
-  /** dcz-4501 の試験と同じ並び: 部品の表の行 10、名前 11、区分の表 12〜14、中身 15〜24 */
   const make = () => {
     const data = new Uint8Array(40 * ROW), dv = new DataView(data.buffer);
     const set = (r: number, o: number, v: number) => dv.setUint32(r * ROW + o, v >>> 0, true);
-    const rows = { U32: (r: number, o: number) => dv.getUint32(r * ROW + o, true), B: (r: number, o: number) => data[r * ROW + o] } as any;
+    const rec = (r: number, t: number, n: number, b2: number, b3: number) => { data.set([t, 0, b2, b3], r * ROW); set(r, 4, n); };
+    data.set([0x31, 0x3a, 0x31], 10 * ROW + 8);
     set(11, 4, 1); set(11, 8, 0x8a8a); set(12, 4, 3); set(12, 8, 10);
     set(13, 4, 0); set(13, 8, 6); set(13, 12, 3); set(14, 4, 6); set(14, 8, 4); set(14, 12, 5);
-    const P0 = new Point2D(0, 0);
-    const defs = [{ base: P0, min: P0, max: P0, ents: [] as unknown[], flagged: false, row: 10 }];
-    const recs = [{ t: 0x81, r: 15, n: 3, part: false, hidden: false } as { t: number; r: number; n: number; part: boolean; hidden: boolean; sub?: boolean }];
-    return { rows, defs, recs };
+    rec(15, 0x81, 3, 0, 0xc0);
+    return data;
   };
   test('図面 (.dcz) は今までどおり部分図の中身に印を付ける', () => {
-    const { rows, defs, recs } = make();
-    expect(dczMarkSubViews(rows, recs, defs as any, '7')).toBe(1);
+    const { recs, layout } = dczLayout(make(), '7');
+    expect(layout.subViews).toBe(1);
     expect(recs[0].sub).toBe(true);
   });
   test('部品のファイルは印を付けない (0.10910 までは中身を描かず「描ける図形が見つかりません」で開けなかった)', () => {
-    const { rows, defs, recs } = make();
-    expect(dczMarkSubViews(rows, recs, defs as any, '7', true)).toBe(0);
+    const { recs, layout } = dczLayout(make(), '7', true);
+    expect(layout.subViews).toBe(0);
     expect(recs[0].sub).toBeFalsy();
-    expect(defs[0].ents).toEqual([]);
   });
 });
 
