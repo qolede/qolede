@@ -19,6 +19,9 @@ const POLYLINE_3D: i32 = 16;   // 【追加 0.9922】
 const FACE3D: i32 = 28;   // 【追加 0.9923】
 const PFACE: i32 = 29;   // 【追加 0.9923】
 const MESH: i32 = 30;   // 【追加 0.9923】
+const INSERT: i32 = 7;   // 【追加 0.9925】
+const MINSERT: i32 = 8;   // 【追加 0.9925】
+const ACAD_TABLE: i32 = 1005;   // 【追加 0.9925】先頭は INSERT と同じ並び
 /// LWPOLYLINE などの点の数の上限 (src/common/limits.ts の DWG_POLY_POINTS と同じ)
 const POLY_POINTS: i32 = 2_000_000;
 
@@ -54,6 +57,7 @@ pub extern "C" fn dwg_ent_body(kind: i32, pos: f64, end: f64, ver: i32) -> i32 {
         FACE3D => face3d(&mut r, ver),
         PFACE => pface(&mut r, ver),
         MESH => mesh(&mut r, ver),
+        INSERT | MINSERT | ACAD_TABLE => insert(&mut r, ver, kind == MINSERT),
         _ => Err(-1),
     };
     rec()[1] = r.pos as f64;
@@ -356,5 +360,42 @@ fn text(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, kind: i32) -> R<()> {
         }
     }
     crate::set_result(out);
+    Ok(())
+}
+
+/// 【追加 0.9925】INSERT・MINSERT・ACAD_TABLE の先頭 (仕様書 20.4.7・20.4.8・20.4.96)。
+/// REC 2〜4 = 挿入点、5・6 = X・Y の尺度 (Z は読み飛ばす)、7 = 回転、8〜10 = 押し出し (3BD)、11 = 属性あり (1/0)、
+/// 12 = 属性の数 (R2004 から、属性があるときだけ)、MINSERT は 13・14 = 列・行の数、15・16 = 列・行の間隔。
+/// 尺度は R14 までは BD 3 つ、R2000 からは BB の種類 (0: RD と DD 2 つ、1: X は 1 で DD 2 つ、2: RD 1 つで X = Y、3: 1)
+fn insert(r: &mut Bits, v: i32, minsert: bool) -> R<()> {
+    let ip = r.bd3()?;
+    let (mut sx, mut sy) = (1.0, 1.0);
+    if v <= 14 {
+        sx = r.bd()?; sy = r.bd()?; r.bd()?;
+    } else {
+        match r.bb()? {
+            0 => { sx = r.rd()?; sy = r.dd(sx)?; r.dd(sx)?; }
+            1 => { sy = r.dd(1.0)?; r.dd(1.0)?; }
+            2 => { sx = r.rd()?; sy = sx; }
+            _ => {}
+        }
+    }
+    let rot = r.bd()?;
+    let ex = r.bd3()?;
+    let has = r.bit()?;
+    let owned = if v >= 18 && has { r.bl()? } else { 0 };
+    {
+        let o = rec();
+        o[2] = ip[0]; o[3] = ip[1]; o[4] = ip[2]; o[5] = sx; o[6] = sy; o[7] = rot; o[8] = ex[0]; o[9] = ex[1]; o[10] = ex[2];
+        o[11] = if has { 1.0 } else { 0.0 }; o[12] = owned as f64;
+    }
+    if minsert {
+        let cols = r.bs()?;
+        let rows = r.bs()?;
+        let dx = r.bd()?;
+        let dy = r.bd()?;
+        let o = rec();
+        o[13] = cols as f64; o[14] = rows as f64; o[15] = dx; o[16] = dy;
+    }
     Ok(())
 }
