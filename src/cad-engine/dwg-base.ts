@@ -13,7 +13,7 @@ import type { CadEntity, SxfRaster } from './model';
 import { DwgBitReader } from './dwg-bits';
 import { kernelsF64 } from '../common/kernels';   // 【追加 0.9921】
 import { DwgKernel } from './dwg-kernel';   // 【追加 0.9851】オブジェクトの読みは計算の部品 (rust/kernels の dwg_obj.rs)
-import { buildDwgHatch, mpolygonParts, readDwgMPolygon } from './dwg-hatch';
+import { buildDwgHatch, buildDwgMPolygon, mpolygonParts } from './dwg-hatch';
 import type { MPolygonTail } from './dwg-hatch';
 import { DwgHelpers } from './dwg-helpers';
 import type { DwgHeaderVars } from './dwg-helpers';   // 【追加 0.1212】
@@ -2178,14 +2178,16 @@ export class BaseDwgParser {
     const b = K.takeBytes();
     return buildDwgHatch(R, kernelsF64(K.k), DwgKernel.text(R, 6, b, r), DwgKernel.text(R, 10, b, r), v, entityP0());
   }
-  _entMPolygon(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.1171】MPOLYGON。HATCH に似た並び (dwg-hatch.ts の readDwgMPolygon)。
-    const r = o.r, stringReader = o.sr, v = this.ver, P0 = entityP0;
+  _entMPolygon(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.1171】MPOLYGON。HATCH に似た並び。【変更 0.10723】読みは dwg_ent.rs (dwg-hatch.ts の buildDwgMPolygon で作る)
     // 塗り (または模様) を塗りの色で、境界の輪郭線を図形の色で描く
+    const r = o.r, v = this.ver, K = this._kernOf(r), P0 = entityP0;
+    const R = K.bodyS(1006, r, v >= 21 ? (o.sr || null) : null, v);
     const mp: MPolygonTail = {};
-    const h = readDwgMPolygon(r, stringReader, v, P0(), mp);
+    const h = buildDwgMPolygon(R, kernelsF64(K.k), DwgKernel.text(R, 5, K.takeBytes(), r), P0(), mp);
     this._pend = { kind: 'mpolygon', fill: mp.fill || null };
     return mpolygonParts(h, mp.loops || [], P0(), mp.extrusion, mp.closed);
   }
+
   _entXline(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.973】RAY・XLINE (仕様書 20.4.42・43: 点 3BD・向き 3BD)。画面の端まで伸ばして描く。【変更 0.10641】読みは dwg_ent.rs
     const R = this._kernOf(o.r).body(o.type === 40 ? 40 : 41, o.r, this.ver);
     if (!(R[5] !== 0 || R[6] !== 0)) return null;

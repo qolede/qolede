@@ -39,6 +39,7 @@ pub extern "C" fn dwg_ent_body_s(kind: i32, pos: f64, end: f64, ver: i32, spos: 
         20..=26 | 1003 | 1013 => dimension(&mut r, sr.as_mut(), ver, kind),   // 【追加 0.10661】
         1004 => mleader(&mut r, sr.as_mut(), ver),   // 【追加 0.10721】MULTILEADER
         78 => hatch(&mut r, sr.as_mut(), ver),   // 【追加 0.10722】HATCH
+        1006 => mpolygon(&mut r, sr.as_mut(), ver),   // 【追加 0.10723】MPOLYGON
         _ => Err(-1),
     };
     let o = rec();
@@ -751,6 +752,72 @@ fn hatch_cmc(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, out: &mut Vec<f64>
     else { out.push(0.0); out.push(0.0); }
     Ok(())
 }
+/// 模様の定義 (0.10721 までの dwg-hatch.ts の readPattern の並び): out[hdr] = 角度、hdr+1 = 尺度、hdr+2 = 読み終えた線の組の数。
+/// 線の組ごとに 角度・基準点 X・Y・ずれ X・Y・破線の数・破線を積む (途中で止まった組は積まない)
+fn hatch_pattern(r: &mut Bits, out: &mut Vec<f64>, hdr: usize) -> R<()> {
+    let pa = r.bd()?; let sc = r.bd()?;
+    out[hdr] = pa; out[hdr + 1] = sc;
+    r.bit()?;
+    let nl = hatch_count(r.bs()?, 7)?;
+    for _ in 0..nl {
+        let la = r.bd()?; let bx = r.bd()?; let by = r.bd()?; let ox = r.bd()?; let oy = r.bd()?;
+        let nd = hatch_count(r.bs()?, 8)?;
+        let mut d: Vec<f64> = Vec::with_capacity(nd as usize);
+        for _ in 0..nd { d.push(r.bd()?); }
+        out.push(la); out.push(bx); out.push(by); out.push(ox); out.push(oy); out.push(nd as f64); out.extend_from_slice(&d);
+        out[hdr + 2] += 1.0;
+    }
+    Ok(())
+}
+
+/// 【追加 0.10723】MPOLYGON (並びは 0.10722 までの dwg-hatch.ts の readDwgMPolygon と同じ)。グラデーションは読み進めるだけ。
+/// REC 2〜4 = 押し出し、5〜7 = 模様の名前 (ent_t)、8 = 塗りの印、9 = 後ろの欄の進み (0 なし・1 模様の種類・2 模様・3 塗りの色・4 ずらしまで)、
+/// 10・11 = 塗りの色 (種類 0 無し・1 番号・2 RGB と値)、12・13 = ずらし。文字のバイトは RESULT。
+/// OUT_F64: 境界の数、境界ごとに 閉じ・ふくらみの有無・頂点の数・頂点 X・Y (・ふくらみ)、続けて 模様の角度・尺度・読み終えた線の組の数と線の組 (hatch_pattern)
+fn mpolygon(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
+    let out = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    out.clear();
+    let mut txt: Vec<u8> = Vec::new();
+    r.bs()?;
+    if v >= 18 {
+        let mut g: Vec<f64> = Vec::new();
+        r.bl()?; r.bl()?; r.bd()?; r.bd()?; r.bl()?; r.bd()?;
+        let nc = hatch_count(r.bl()?, 6)?;
+        for _ in 0..nc { r.bd()?; hatch_cmc(r, sr.as_deref_mut(), v, &mut g)?; }
+        let mut skip: Vec<u8> = Vec::new();
+        ent_t(r, sr.as_deref_mut(), v, &mut skip, 60)?;
+    }
+    r.bd()?;
+    let ex = r.bd3()?;
+    ent_t(r, sr.as_deref_mut(), v, &mut txt, 5)?;
+    crate::set_result(txt);
+    let solid = r.bit()?;
+    { let o = rec(); o[2] = ex[0]; o[3] = ex[1]; o[4] = ex[2]; o[8] = if solid { 1.0 } else { 0.0 }; o[9] = 0.0; o[10] = 0.0; o[11] = 0.0; o[12] = 0.0; o[13] = 0.0; }
+    let np = hatch_count(r.bl()?, 0)?;
+    out.push(np as f64);
+    for _ in 0..np {
+        let cl = r.bit()?; let hb = r.bit()?; let n = hatch_count(r.bl()?, 1)?;
+        out.push(if cl { 1.0 } else { 0.0 }); out.push(if hb { 1.0 } else { 0.0 }); out.push(n as f64);
+        for _ in 0..n { let a = r.rd2()?; out.extend_from_slice(&a); if hb { let b = r.bd()?; out.push(b); } }
+    }
+    let at = out.len();
+    out.push(0.0); out.push(0.0); out.push(0.0);
+    let _ = (|| -> R<()> {
+        r.bs()?;
+        rec()[9] = 1.0;
+        if !solid { hatch_pattern(r, out, at)?; }
+        rec()[9] = 2.0;
+        let mut c: Vec<f64> = Vec::new();
+        hatch_cmc(r, sr.as_deref_mut(), v, &mut c)?;
+        { let o = rec(); o[9] = 3.0; o[10] = c[0]; o[11] = c[1]; }
+        let off = r.rd2()?;
+        let o = rec();
+        o[9] = 4.0; o[12] = off[0]; o[13] = off[1];
+        Ok(())
+    })();
+    Ok(())
+}
+
 /// 接線らしい実数か (dwg-hatch.ts の tangentLike)
 fn tangent_like(v: f64) -> bool { v.is_finite() && (v == 0.0 || (v.abs() >= 1e-9 && v.abs() <= 1e8)) }
 
@@ -840,19 +907,7 @@ fn hatch(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
         out[at] = hs as f64;
         r.bs()?;
         if solid { return Ok(()); }
-        let pa = r.bd()?; let sc = r.bd()?;
-        out[at + 2] = pa; out[at + 3] = sc;
-        r.bit()?;
-        let nl = hatch_count(r.bs()?, 7)?;
-        for _ in 0..nl {
-            let la = r.bd()?; let bx = r.bd()?; let by = r.bd()?; let ox = r.bd()?; let oy = r.bd()?;
-            let nd = hatch_count(r.bs()?, 8)?;
-            let mut d: Vec<f64> = Vec::with_capacity(nd as usize);
-            for _ in 0..nd { d.push(r.bd()?); }
-            out.push(la); out.push(bx); out.push(by); out.push(ox); out.push(oy); out.push(nd as f64); out.extend_from_slice(&d);
-            out[at + 4] += 1.0;
-        }
-        Ok(())
+        hatch_pattern(r, out, at + 2)
     })();
     out[at + 1] = match st { Ok(()) => 0.0, Err(e) => e as f64 };
     Ok(())
