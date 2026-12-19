@@ -566,6 +566,11 @@ export interface KernelsExports {
   // 【追加 0.10712】外接矩形の格子の索引 (box_grid.rs。部品 1 つに 1 つ。呼ぶ所は cad-engine/box-grid.ts)
   grid_build(bb: number, n: number, perCell: number, maxSide: number, bigCells: number, mode: number): void;
   grid_query(minX: number, minY: number, maxX: number, maxY: number): number;
+  // 【追加 0.10713】納品の比べ合わせの違いの文 (office_diff.rs。呼ぶ所は common/office-diff.ts・delivery-diff.ts)
+  diff_seq(pool: number, poolLen: number, shape: number, shapeLen: number): void;
+  diff_pdf(pool: number, poolLen: number, shape: number, shapeLen: number): void;
+  diff_xlsx(pool: number, poolLen: number, shape: number, shapeLen: number): number;
+  diff_xml(pool: number, poolLen: number, shape: number, shapeLen: number): void;
   zip_dos(y: number, mo: number, d: number, h: number, mi: number, s: number): number;
 }
 
