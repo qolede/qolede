@@ -237,6 +237,7 @@ export interface KernelsExports {
   te_detect(p: number, n: number, off: number, total: number, sniff: number, step: number): number;
   te_op(op: number, p: number, n: number): number;
   te_names(mode: number, data: number, n: number, meta: number, count: number): number;
+  csv_parse(p: number, n: number, skipBom: number, delim: number, maxCells: number, info: number): number;   // 【追加 0.9814】CSV・TSV (csv.rs)。OUT_I32 = 欄ごとの位置と見分け、OUT_F64 = 行の数・cut・unclosed・列の幅・行ごとの欄の数
   // 【追加 0.9381】AVI の見出しとチャンクの位置の並び (avi.rs)
   avi_hdrl(data: number, len: number): number;
   avi_idx1(data: number, len: number, n: number, base: number, count: number, max: number): number;
