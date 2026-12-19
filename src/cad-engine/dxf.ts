@@ -79,6 +79,8 @@ const DIM_CODE_KEY = new Map<number, keyof DimStyleVars>([...DIM_VAR_CODES.map((
 /** 【追加 0.10631】図形の組の並び → 部品 (dxf_doc.rs の put_props) が読んだ共通の値 (計画の中の 14 個) */
 const DXF_PROPS_N = 14;
 const propsRec = new WeakMap<DxfCode[], Float64Array>();
+/** 【追加 0.10632】図形の組の並び → 部品 (dxf_doc.rs の put_geom) が読んだ簡単な図形の値 */
+const geomRec = new WeakMap<DxfCode[], Float64Array>();
 /** 【追加 0.5651】数として読めた値 (有限) ならそのまま、NaN・無限大なら既定の値 */
 const finiteOr = (v: number, d: number) => Number.isFinite(v) ? v : d;
 /** VERTEX を種別つきで取り出したもの (メッシュの判定用) */
@@ -643,10 +645,12 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     };
     while (i < v.length) {
       if (v[i] === 1) {
-        // [1, 種類の組, 用紙空間, 共通の値 (DXF_PROPS_N 個、【追加 0.10631】), 範囲…]
+        // [1, 種類の組, 用紙空間, 共通の値 (DXF_PROPS_N 個、【追加 0.10631】), 簡単な図形の値の数と値 (【追加 0.10632】), 範囲…]
         const currentType = codes[v[i + 1] - plan!.base].value.trim(), paperSpace = v[i + 2] === 1;
-        const [currentCodes, ni] = this.planCodes(codes, plan!, i + 3 + DXF_PROPS_N);
-        propsRec.set(currentCodes, v.subarray(i + 3, i + 3 + DXF_PROPS_N));
+        const gi = i + 3 + DXF_PROPS_N, gn = v[gi];
+        const [currentCodes, ni] = this.planCodes(codes, plan!, gi + 1 + gn);
+        propsRec.set(currentCodes, v.subarray(i + 3, gi));
+        if (gn) geomRec.set(currentCodes, v.subarray(gi + 1, gi + 1 + gn));
         i = ni;
         if (currentType) flush(currentType, currentCodes, paperSpace);   // 種類が空の図形は作らない (前と同じ)
         continue;
@@ -1287,9 +1291,11 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const P = (c: number) => new Point2D(this.getNum(codes, c, 0), this.getNum(codes, c + 10, 0));
     // 【変更 0.971】4 つ目の角 (13) が無ければ 3 つ目と同じ (仕様書の SOLID・TRACE・3DFACE「If only three corners are entered ... the same as the third」)。
     // 0.970 までは (0,0) にして、AutoCAD でない道具の書いた三角形が原点まで伸びた
-    const P4 = () => codes.some(gc => gc.code === 13) ? P(13) : P(12);
-    if (type === "SOLID" || type === "TRACE") return new CadSolid(P(10), P(11), P(12), P4(), p);
-    if (type === "3DFACE") return DwgHelpers.faceEdges([P(10), P(11), P(12), P4()].map(q => [q.x, q.y, 0]), this.getNum(codes, 70, 0), p);
+    // 【変更 0.10632】LINE・CIRCLE・ARC・POINT・SOLID・TRACE・3DFACE・XLINE・RAY・ELLIPSE・INSERT の値は部品 (dxf_doc.rs の put_geom) が読む
+    const g = geomRec.get(codes) || new Float64Array(16);
+    const G = (k: number) => new Point2D(g[k], g[k + 1]);
+    if (type === "SOLID" || type === "TRACE") return new CadSolid(G(0), G(2), G(4), G(6), p);
+    if (type === "3DFACE") return DwgHelpers.faceEdges([G(0), G(2), G(4), G(6)].map(q => [q.x, q.y, 0]), g[8], p);
     // 【変更 0.971】属性の表示は $ATTMODE にも従う (仕様書のヘッダー変数 ATTMODE: 0 = None・1 = Normal・2 = All)。0.970 までは 70 の 1 (隠す) だけを見た
     if (type === "ATTRIB") {
       const am = this._attMode ?? 1;
@@ -1303,15 +1309,15 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       const bn = this.getStr(codes, 2, "");
       return bn ? new CadInsert(bn, P(10), 1, 1, 0, p) : null;
     }
-    if (type === "INSERT" && Math.max(1, this.getNum(codes, 70, 1)) * Math.max(1, this.getNum(codes, 71, 1)) > 1) return this.insertArrayOf(codes, p);
+    if (type === "INSERT" && g[0] === 1) return this.insertArrayOf(codes, p);
     if (type === "LEADER") return this.leaderOf(codes, p);
     if (type === "MLINE") return this.mlineOf(codes, p);
     if (type === "IMAGE") return this.imageOf(codes, p);
     // ---- 【追加 0.971】0.970 まで描かなかった図形 (仕様書の各図形の群コードどおりに読む) ----
     if (type === "XLINE" || type === "RAY") {
       // 10 = 点 (WCS)、11 = 向きの単位ベクトル (WCS)
-      const d = P(11);
-      return Math.hypot(d.x, d.y) > 0 ? new CadXline(P(10), d, type === "RAY", p) : null;
+      const d = G(2);
+      return Math.hypot(d.x, d.y) > 0 ? new CadXline(G(0), d, type === "RAY", p) : null;
     }
     if (type === "ATTDEF") return this.attdefOf(codes);
     if (type === "ARC_DIMENSION" || type === "LARGE_RADIAL_DIMENSION") return this.handleEntity0("DIMENSION", codes);   // 寸法の絵はブロック (2) にある
@@ -1348,20 +1354,19 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (type === "SHAPE") return this.shapeOf(codes, P, p);   // 【追加 0.4144】形の印 (【変更 0.4163】名前を添える)
     if (type === "SECTION") return this.sectionOf(codes, p);
     if (type === "GEOPOSITIONMARKER") return this.geoMarkerOf(codes, P, p);
-    if (type === "LINE") return new CadLine(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), new Point2D(this.getNum(codes, 11, 0), this.getNum(codes, 21, 0)), p);
-    if (type === "CIRCLE") return new CadCircle(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 1), p);
-    if (type === "ARC") return new CadArc(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 1), this.getNum(codes, 50, 0), this.getNum(codes, 51, 360), p);
-    if (type === "POINT") return new CadPoint(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), p);
+    if (type === "LINE") return new CadLine(G(0), G(2), p);
+    if (type === "CIRCLE") return new CadCircle(G(0), g[2], p);
+    if (type === "ARC") return new CadArc(G(0), g[2], g[3], g[4], p);
+    if (type === "POINT") return new CadPoint(G(0), p);
     if (type === "TEXT" || type === "ATTRIB") return this.textOf(type, codes, p);
     if (type === "MTEXT") return this.mtextOf(codes, p);
     if (type === "LWPOLYLINE") return this.lwpolylineOf(codes, p);
     if (type === "ELLIPSE") {
-      // 【変更 0.953】法線が下向きのだ円弧は、パラメーターの向きを返す (0.952 のレビュー G-9)
-      const nz = Math.abs(this.getNum(codes, 210, 0)) < 1e-6 && Math.abs(this.getNum(codes, 220, 0)) < 1e-6 ? this.getNum(codes, 230, 1) : 1;
-      const [esp, eep] = DwgHelpers.ellipseParams(this.getNum(codes, 41, 0), this.getNum(codes, 42, Math.PI * 2), nz);
-      return new CadEllipse(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), new Point2D(this.getNum(codes, 11, 0), this.getNum(codes, 21, 0)), this.getNum(codes, 40, 1), esp, eep, p);
+      // 【変更 0.953】法線が下向きのだ円弧は、パラメーターの向きを返す (0.952 のレビュー G-9。法線の Z は g[7])
+      const [esp, eep] = DwgHelpers.ellipseParams(g[5], g[6], g[7]);
+      return new CadEllipse(G(0), G(2), g[4], esp, eep, p);
     }
-    if (type === "INSERT") return new CadInsert(this.getStr(codes, 2, ""), new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 41, 1), this.getNum(codes, 42, 1), this.getNum(codes, 50, 0), p);
+    if (type === "INSERT") return new CadInsert(g[6] >= 0 ? codes[g[6]].value.trim() : "", G(1), g[3], g[4], g[5], p);
     if (type === "DIMENSION") {
       const fp1X = this.getNum(codes, 13, NaN),
         fp1Y = this.getNum(codes, 23, NaN),
