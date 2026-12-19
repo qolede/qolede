@@ -120,6 +120,17 @@ export function ooxmlChild(el: XmlNode, name: string): Element | null {
   for (let c = el.firstElementChild; c; c = c.nextElementSibling) if (c.localName === name) return c;
   return null;
 }
+// 【追加 0.10401】要素の木を部品に渡す字にする (要素は U+0002 局所名 (U+0001 属性の局所名 U+0001 値)… 子… U+0003。el が無ければ名前の空の要素)。
+//   読みは rust/kernels/src/dml_sp.rs の tree_doc。部品の XML を丸ごと Rust で読むようになるまでの橋 (局所名だけを見る所に使う)
+export function elTree(el: Element | null | undefined, out: string[] = []): string[] {
+  if (!el) { out.push('\u0002\u0003'); return out; }
+  out.push('\u0002' + el.localName);
+  const a = el.attributes;
+  if (a && el.hasAttributes?.() !== false) for (let i = 0, n = a.length; i < n; i++) out.push('\u0001' + a[i].localName + '\u0001' + a[i].value);
+  for (let c = el.firstElementChild; c; c = c.nextElementSibling) elTree(c, out);
+  out.push('\u0003');
+  return out;
+}
 export function ooxmlPath(el: XmlNode, ...names: string[]): Element | null {
   for (const n of names) { el = ooxmlChild(el, n); if (!el) return null; }
   return el as Element;
