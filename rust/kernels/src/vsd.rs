@@ -8,12 +8,16 @@ use crate::{bytes, set_result};
 /// 戻り値は 0 = できた、1 = ほどいた大きさが上限を超えた (TypeScript は RangeError。上限は limit と 64 の大きい方)
 #[no_mangle]
 pub unsafe extern "C" fn vsd_inflate(data: *const u8, len: usize, limit: usize) -> u32 {
-    let src = bytes(data, len);
+    match inflate(bytes(data, len), limit) { Some(v) => { set_result(v); 0 } None => { set_result(Vec::new()); 1 } }
+}
+/// 【変更 0.11515】ほどく本体 (vsd_doc.rs も使う)。上限を超えたら None
+pub(crate) fn inflate(src: &[u8], limit: usize) -> Option<Vec<u8>> {
+    // 【変更 0.11515】4096 バイトの窓 (最初は 0) を別に持たず、書いた結果を窓にする。窓の位置 p からの写しは、
+    // 書く位置との差 d = (書く位置 − p) mod 4096 (0 なら 4096) だけ前の結果の写しで、それより前 (始まりの前) は 0 (前と同じ結果)
+    let len = src.len();
     let max = limit.max(64);
-    let mut win = [0u8; 4096];
     let mut out: Vec<u8> = Vec::with_capacity(len.saturating_mul(4).min(max).max(64));
-    let (mut pos, mut o) = (0usize, 0usize);
-    macro_rules! put { ($b:expr) => { if out.len() >= max { set_result(Vec::new()); return 1; } out.push($b); } }
+    let mut o = 0usize;
     while o < len {
         let flag = src[o];
         o += 1;
@@ -21,11 +25,9 @@ pub unsafe extern "C" fn vsd_inflate(data: *const u8, len: usize, limit: usize) 
         let mut bit = 0;
         while bit < 8 && o < len {
             if flag & (1 << bit) != 0 {
-                let b = src[o];
+                if out.len() >= max { return None; }
+                out.push(src[o]);
                 o += 1;
-                win[pos & 4095] = b;
-                put!(b);
-                pos += 1;
             } else {
                 if o + 2 > len { o = len; break; }
                 let (a1, a2) = (src[o] as usize, src[o + 1] as usize);
@@ -33,18 +35,25 @@ pub unsafe extern "C" fn vsd_inflate(data: *const u8, len: usize, limit: usize) 
                 let n = (a2 & 15) + 3;
                 let mut p = ((a2 & 0xf0) << 4) | a1;
                 p = if p > 4078 { p - 4078 } else { p + 18 };
-                for j in 0..n {
-                    let b = win[(p + j) & 4095];
-                    win[(pos + j) & 4095] = b;
-                    put!(b);
+                let pos = out.len();
+                let d = match pos.wrapping_sub(p) & 4095 { 0 => 4096, d => d };
+                let room = max.saturating_sub(pos);
+                let m = n.min(room);
+                if pos >= d && d >= m { out.extend_from_within(pos - d..pos - d + m); }
+                else {
+                    out.reserve(m);
+                    for j in 0..m {
+                        let q = pos + j;
+                        let b = if q >= d { out[q - d] } else { 0 };
+                        out.push(b);
+                    }
                 }
-                pos += n;
+                if m < n { return None; }
             }
             bit += 1;
         }
     }
-    set_result(out);
-    0
+    Some(out)
 }
 
 const TRAILER8_11: [u32; 8] = [0x71, 0x70, 0x6b, 0x6a, 0x69, 0x66, 0x65, 0x2c];
@@ -56,9 +65,16 @@ const TRAILER8_6: [u32; 19] = [0x76, 0x73, 0x72, 0x71, 0x70, 0x6f, 0x6e, 0x6d, 0
 /// (中身は添え物も含む)。戻り値はチャンクの数
 #[no_mangle]
 pub unsafe extern "C" fn vsd_chunks(data: *const u8, len: usize, version: u32, max_chunks: usize) -> u32 {
-    let u = bytes(data, len);
+    let v = chunks(bytes(data, len), version, max_chunks);
     let out = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
     out.clear();
+    for c in &v { out.extend_from_slice(c); }
+    v.len() as u32
+}
+/// 【変更 0.11515】分ける本体 (vsd_doc.rs も使う)。7 つずつ: 種類、番号、リスト、段、添え物の長さ、中身の頭、中身の終わり
+pub(crate) fn chunks(u: &[u8], version: u32, max_chunks: usize) -> Vec<[f64; 7]> {
+    let len = u.len();
+    let mut out: Vec<[f64; 7]> = Vec::new();
     let u32at = |p: usize| u32::from_le_bytes([u[p], u[p + 1], u[p + 2], u[p + 3]]);
     let mut pos = 0usize;
     let mut count = 0usize;
@@ -82,10 +98,10 @@ pub unsafe extern "C" fn vsd_chunks(data: *const u8, len: usize, version: u32, m
         let start = pos as u64;
         let end = (len as u64).min(start + clen as u64);
         let dend = (len as u64).min(end + trailer as u64);
-        for v in [typ as f64, id as f64, list as f64, level as f64, trailer as f64, start as f64, dend as f64] { out.push(v); }
+        out.push([typ as f64, id as f64, list as f64, level as f64, trailer as f64, start as f64, dend as f64]);
         count += 1;
         if clen as u64 > len as u64 - start { break; }
         pos = (len as u64).min(start + clen as u64 + trailer as u64) as usize;
     }
-    count as u32
+    out
 }
