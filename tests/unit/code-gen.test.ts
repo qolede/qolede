@@ -23,6 +23,7 @@ const ALLOW: [string, string, string][] = [
   ['app/formats/ifc/ifc-reserve.ts', "worker.ts?worker&inline'", 'Vite が組み立てる IfcOpenShell の Worker (形の取り直し)。同上。0.1128 から'],
   ['app/formats/ifc/ifc-geom-run.ts', "worker.ts?worker&inline'", 'Vite が組み立てる IFC の形状の Worker (web-ifc)。同上。0.3981 から'],
   ['app/formats/media/ffmpeg.ts', "worker.ts?worker&inline'", 'Vite が組み立てる FFmpeg の Worker (動画の詰め替え)。同上。0.10771 から'],
+  ['app/formats/ifc/mesh-tools.ts', "worker.ts?worker&inline'", 'Vite が組み立てる 3D の切り口・押した面の Worker (kernels の mesh_cut)。同上。0.10812 から'],
   ['app/formats/pdf/pdf-facts.ts', "worker.ts?worker&inline'", 'Vite が組み立てる PDF の簡易な確かめの Worker (ファイルを読んで文字を探す)。同上。0.3771 から'],
   ['entry/probe.ts', 'new Worker(', '下調べの部品。QD_PROBE=1 のときだけ組み込む (配る HTML には入らない)'],
   ['common/lib-patches.mjs', "'import(self.QdOoxmlUrl('", '埋め込みの部品の import の文字を書き換える台帳 (R2)。動かすのは OoxmlLib'],

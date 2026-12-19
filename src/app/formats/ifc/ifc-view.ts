@@ -420,16 +420,21 @@ export const IfcView = {
   lightUp(id: number | null) {
     if (IfcView.gl) IfcView.gl.setSelected(id === null ? [] : IfcView.ordsUnder(id));
   },
-  focusSel() {
-    const gl = IfcView.gl;
-    if (!gl || IfcView.sel === null) return;
+  /** 【追加 0.10812】選んだ物 (配下の形のある物) の範囲。無ければ null (0.10811 までは focusSel の中) */
+  selBox(): number[] | null {
+    if (IfcView.sel === null) return null;
     const ords = IfcView.ordsUnder(IfcView.sel);
-    if (!ords.length) return;
     const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
     for (const o of ords) {
-      const x = IfcView.elems[o].box;
+      const x = IfcView.elems[o]?.box;
+      if (!x) continue;
       for (let i = 0; i < 3; i++) { b[i] = Math.min(b[i], x[i]); b[i + 3] = Math.max(b[i + 3], x[i + 3]); }
     }
+    return b[3] >= b[0] ? b : null;
+  },
+  focusSel() {
+    const gl = IfcView.gl, b = IfcView.selBox();
+    if (!gl || !b) return;
     gl.focus(b);
     gl.touched = true;
   },
@@ -464,6 +469,7 @@ export const IfcView = {
     const seq = IfcView.seq, alive = () => seq === IfcView.seq;
     gl.onPick = ord => { const e = IfcView.elems[ord]; IfcView.select(e ? e.id : null); };
     gl.onVis = () => IfcView.refreshEyes();   // 【追加 0.10811】
+    gl.selBox = () => IfcView.selBox();   // 【追加 0.10812】箱で切るときの「選んだ物の範囲」
     info.textContent = '';
     // 【変更 0.864】待ちの表示を共通の型 (Busy) にした。割合は取り出した数から出す
     const busy = Busy.show(box, '形状の部品を用意しています');
