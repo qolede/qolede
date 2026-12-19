@@ -1,8 +1,9 @@
 // 【追加 0.1030】JWW の部分図の件数 (G1) と、裏返した文字 (G2)。ezjww (MIT) の読み方と、cad-geometry-test-suite の見本で確かめる。
 import fs from 'node:fs';
 import path from 'node:path';
+import { JwwBinaryReader, MfcClassTracker, JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
-import { JwwBinaryReader, JwwReader, MfcClassTracker } from '../../src/cad-engine/jww';
+import { JwwReader } from '../../src/cad-engine/jww';
 import { CadLine, CadText } from '../../src/cad-engine/model';
 import { ascii, base, buf, count, cs, d, dw, header, line, newClass, text, w } from './jww-make';
 
@@ -39,7 +40,7 @@ describe('G1 部分図の件数', () => {
     const r = new JwwBinaryReader(buf(b));
     r.setPosition(header().length + 2);
     const blocks: any = {};
-    JwwReader.parseBlockDefinitions(r, new MfcClassTracker(), blocks, 600);
+    (JwwRef as any).parseBlockDefinitions(r, new MfcClassTracker(), blocks, 600);
     expect(blocks.BIG.entities().length).toBe(n);
   });
   test('ezjww 0.6 より前の書き方 (部分図の件数が DWORD) も読む', async () => {
@@ -58,7 +59,7 @@ describe('G1 部分図の件数', () => {
 describe('G2 裏返した文字 (Jw_cad 10.03 から、文字の大きさにマイナス)', () => {
   const read = (sx: number, sy: number) => {
     const r = new JwwBinaryReader(buf(text(ascii('ABC'), { sx, sy, ex: sx < 0 ? -7.5 : 7.5 })));
-    return JwwReader.parseCDataMoji(r, 600) as CadText;
+    return (JwwRef as any).parseCDataMoji(r, 600) as CadText;
   };
   test('横がマイナスは左右に裏返す (高さ・幅の比は絶対値)', () => {
     const t = read(-2.5, 3);

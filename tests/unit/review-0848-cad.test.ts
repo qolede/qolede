@@ -2,8 +2,9 @@
 // 実物 (公開の道路台帳の SFC) で見つけた形を、同じ並びで合成している。見本がある環境では、見本でも確かめる (末尾)。
 import fs from 'node:fs';
 import path from 'node:path';
+import { JwwBinaryReader, JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
-import { CadHatch, CadInsert, CadLine, CadPoint, CadPolyline, CadText, DocumentPostProcessor, DxfReader, JwwBinaryReader, JwwReader, P21Reader, SfcReader, SxfConstants } from '../../src/cad-engine/index';
+import { CadHatch, CadInsert, CadLine, CadPoint, CadPolyline, CadText, DocumentPostProcessor, DxfReader, JwwReader, P21Reader, SfcReader, SxfConstants } from '../../src/cad-engine/index';
 
 const enc = (s: string) => { const u = new TextEncoder().encode(s); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer; };
 const F = (n: number, s: string) => `/*SXF\n#${n} = ${s}\nSXF*/\n`;
@@ -340,13 +341,13 @@ describe('JWW の点 (C10)', () => {
     return new JwwBinaryReader(dv.buffer);
   };
   test('仮点でない点 (実点) は描く。仮点は描かない', () => {
-    const real = JwwReader.parseCDataTen(ten(1, 0), 600);
+    const real = (JwwRef as any).parseCDataTen(ten(1, 0), 600);
     expect(real instanceof CadPoint && [real.position().x, real.position().y]).toEqual([12.5, -3]);
-    expect(JwwReader.parseCDataTen(ten(1, 1), 600)).toBe(null);
+    expect((JwwRef as any).parseCDataTen(ten(1, 1), 600)).toBe(null);
   });
   test('読む長さは今までと同じ (印つきの点は 20 バイト多い)', () => {
-    const a = ten(1, 0); JwwReader.parseCDataTen(a, 600); expect(a.position()).toBe(35);
-    const b = ten(100, 0); expect(JwwReader.parseCDataTen(b, 600) instanceof CadPoint).toBe(true); expect(b.position()).toBe(55);
+    const a = ten(1, 0); (JwwRef as any).parseCDataTen(a, 600); expect(a.position()).toBe(35);
+    const b = ten(100, 0); expect((JwwRef as any).parseCDataTen(b, 600) instanceof CadPoint).toBe(true); expect(b.position()).toBe(55);
   });
 });
 

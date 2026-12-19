@@ -1,7 +1,8 @@
 // JWW の寸法データ (CDataSunpou) の読み取り (0.602)。jwdatafmt.txt のとおりに作った小さな列を読み、
 // Ver4.20 以降の続き (SXF のモード・補助線 2 本・点 4 つ) まで読み切ることを確かめる。見本の .jww に寸法データが無いための合成。
+import { JwwBinaryReader, JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
-import { JwwBinaryReader, JwwReader } from '../../src/cad-engine/jww';
+import { JwwReader } from '../../src/cad-engine/jww';
 
 function bytes(parts: number[][]): ArrayBuffer {
   return new Uint8Array(parts.flat()).buffer;
@@ -24,10 +25,10 @@ describe('JWW 寸法データ (CDataSunpou)', () => {
     ]);
     const r = new JwwBinaryReader(buf);
     const out: any[] = [];
-    JwwReader.parseEntityInto(r, 'CDataSunpou', 700, out);
+    (JwwRef as any).parseEntityInto(r, 'CDataSunpou', 700, out);
     // 線 + 文字 + 長さのある補助線 1 本 (長さ 0 の補助線は描かない)
     expect(out.length).toBe(3);
-    const next = JwwReader.parseCDataSen(r, 700);
+    const next = (JwwRef as any).parseCDataSen(r, 700);
     expect(next.end().x).toBe(3);
     expect(r.remaining()).toBe(0);
   });
@@ -36,7 +37,7 @@ describe('JWW 寸法データ (CDataSunpou)', () => {
     const buf = bytes([base(), line(0, 0, 100, 0), moji('100')]);
     const r = new JwwBinaryReader(buf);
     const out: any[] = [];
-    JwwReader.parseEntityInto(r, 'CDataSunpou', 351, out);
+    (JwwRef as any).parseEntityInto(r, 'CDataSunpou', 351, out);
     expect(out.length).toBe(2);
     expect(r.remaining()).toBe(0);
   });

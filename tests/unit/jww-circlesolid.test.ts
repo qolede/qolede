@@ -2,9 +2,10 @@
 // 見本の mensekihyo.jww (全円 7 個と弓形 1 個) で確かめる。
 import fs from 'node:fs';
 import path from 'node:path';
+import { JwwBinaryReader, JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
 import { CadCircle, CadHatch, CadSolid } from '../../src/cad-engine/model';
-import { JwwBinaryReader, JwwReader } from '../../src/cad-engine/jww';
+import { JwwReader } from '../../src/cad-engine/jww';
 
 const w = (v: number) => [v & 255, (v >> 8) & 255];
 const d = (v: number) => Array.from(new Uint8Array(new Float64Array([v]).buffer));
@@ -14,7 +15,7 @@ const base = (style: number, pen = 1) => [...dw(0), style, pen, 0, ...w(2), ...w
 const solid = (style: number, v: number[], pen = 1) => [...base(style, pen), ...v.flatMap(d), ...(pen === 10 ? dw(0x123456) : [])];
 function read(bytes: number[]) {
   const r = new JwwBinaryReader(new Uint8Array(bytes).buffer);
-  const e: any = JwwReader.parseCDataSolid(r, 700);
+  const e: any = (JwwRef as any).parseCDataSolid(r, 700);
   expect(r.remaining()).toBe(0);
   return e;
 }

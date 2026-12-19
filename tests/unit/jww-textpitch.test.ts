@@ -1,9 +1,10 @@
 // JWW の文字の幅と字間 (0.616)。jwdatafmt.txt の文字データのとおりに作った列と、見本の @2Dxf.jww で確かめる。
 import fs from 'node:fs';
 import path from 'node:path';
+import { JwwBinaryReader, JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
 import { CadText } from '../../src/cad-engine/model';
-import { JwwBinaryReader, JwwReader } from '../../src/cad-engine/jww';
+import { JwwReader } from '../../src/cad-engine/jww';
 
 const w = (v: number) => [v & 255, (v >> 8) & 255];
 const d = (v: number) => Array.from(new Uint8Array(new Float64Array([v]).buffer));
@@ -15,7 +16,7 @@ const moji = (end: number, sx: number, sy: number, sp: number, text: number[]) =
   [...base(), ...d(0), ...d(0), ...d(end), ...d(0), ...dw(0), ...d(sx), ...d(sy), ...d(sp), ...d(0), ...str([0x4d, 0x53]), ...str(text)];
 function read(bytes: number[]): CadText {
   const r = new JwwBinaryReader(new Uint8Array(bytes).buffer);
-  const t = JwwReader.parseCDataMoji(r, 700);
+  const t = (JwwRef as any).parseCDataMoji(r, 700);
   expect(r.remaining()).toBe(0);
   return t;
 }

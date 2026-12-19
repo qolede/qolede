@@ -1,4 +1,5 @@
-// 【追加 0.6961】0.6960 までの TypeScript の JWW の読み取りを凍結したもの (wasm-kernels-6961.test.ts が新しい版と比べる)。import の置き場以外そのまま。
+// 【追加 0.9941】0.9851 の TypeScript の JWW の読み取りを凍結したもの (wasm-kernels-9941.test.ts が新しい版と比べる)。import の置き場と、
+// 部品のテープを使わない (前の TypeScript だけで読む)・Shift_JIS をブラウザと同じ表 (sjis-whatwg) で読む所のほかはそのまま。
 import { jwwSpecialLayout } from '../../../src/cad-engine/jww-special';   // 【追加 0.3401】
 import { jwwHasEmbed } from '../../../src/cad-engine/jww-embed';   // 【追加 0.3405】埋め込み文字
 import { jwwImageTrim } from '../../../src/cad-engine/jww-image';   // 【追加 0.3404】画像のトリミング
@@ -12,7 +13,7 @@ import { SxfConstants } from '../../../src/cad-engine/sxf-constants';   // 【�
 import { colorrefHex } from '../../../src/common/color';   // 【追加 0.1951】
 import { Jww25dBuilder, type Jww25dLabel } from '../../../src/cad-engine/jww-25d';   // 【追加 0.4303】2.5D の立体の線
 import { trimEndChars } from '../../../src/common/text-clip';
-import { JwwReader as JwwNow } from '../../../src/cad-engine/jww';   // 【追加 0.7431】
+import { sjisDecode } from './sjis-whatwg';   // 試験用: ブラウザと同じ Shift_JIS
 /** 【追加 0.1031】版 700 の同梱画像 1 つ (名前は書かれたまま。.gz で終わるものは圧縮した中身) */
 export interface JwwImage { name: string; data: Uint8Array }
 // =================================================================================================
@@ -86,7 +87,20 @@ export interface JwwHeaderInfo {
 interface JwwDrawOrder { first: number; solidOrder: number; textLast: boolean }
 /** 【追加 0.1034】見出しの線種 1 つ (ビットの形・単位のドット数・画面のピッチ・プリンタのピッチ) */
 export interface JwwLinePattern { pattern: number; unit: number; pitch: number; printerPitch: number }
-/** 【0.9641 の jww.ts と同じ】ファイルの終わりを越えて読んだときは ParseWarn.cut */
+/** 【追加 0.6961】部品が先に読んだ所の鍵 (位置 × 8 + 種類。1 BYTE・2 WORD・3 DWORD・4 実数) と値 */
+interface JwwTape { keys: Uint32Array; vals: Float64Array }
+const EMPTY_VALS = new Float64Array(0);
+/** 【追加 0.6961】部品を使うか (試験で切り替える)。last は最後の読みで部品を使ったか ('kernel'・'ts')、missed はテープの途中で読みが食い違った回数 (試験で見る) */
+export const jwwKernelTuning = { kernel: true, last: '', missed: 0 };
+/**
+ * 【追加 0.6961】部品 (rust/kernels/src/jww.rs) に JWW を読み進めさせ、読んだ値のテープを返す (mode 0 = 見出し、1 = start から図形 count 個・部分図・画像)。
+ * 部品が使えなければ null (TypeScript がファイルから読む)
+ */
+function jwwTape(_buffer: ArrayBuffer, _mode: number, _start: number, _version: number, _count: number): JwwTape | null { jwwKernelTuning.last = 'ts'; return null; }
+function jwwFirstClass(_buffer: ArrayBuffer): number | null { return null; }
+// =================================================================================================
+/** 【追加 0.9641】JWW の図形を読む途中の例外を控える。ファイルの終わりを越えて読もうとした (切れた JWW) ときは「途中で切れている」と知らせる
+ *  (ParseWarn.cut。状態の欄に出る)。0.9621 までは「範囲の外を読もうとしました (途中で切れているか、壊れています)」だけだった */
 function jwwSkip(where: string, e: unknown, reader: JwwBinaryReader) {
   if (e instanceof RangeError && reader.position() + 8 >= reader.view.byteLength) ParseWarn.cut(where, new Error('ファイルが途中で切れている (読めた所までを表示)'));
   else ParseWarn.skip(where, e);
@@ -103,6 +117,9 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
   declare hdr?: JwwHeaderInfo;      // 【追加 0.1034】見出しから読んだもの (線色の線幅・線種)
   declare lastFlag?: number;        // 【追加 0.1263】直前に読んだ図形の属性のフラグ (CData の m_sFlg。文字の 0x20 は縦字)
   declare d25?: Jww25dLabel[];      // 【追加 0.4303】2.5D の文字 (フラグ 0x8000) の始点と中身 (図形の一覧の分だけ。JwwReader.readBody)
+  declare tape: Uint32Array | null;   // 【追加 0.6961】rust/kernels (jww.rs) が先に読んだ所の鍵 (位置 × 8 + 種類) の並び。合わなくなったら null (以後はファイルから読む)
+  declare tapeVals: Float64Array;      // 【追加 0.6961】その値
+  declare ti: number;                  // 【追加 0.6961】テープの次の組の番号
   // -------------------------------------------------------------------------------------------------
   constructor(buffer: ArrayBuffer, enc: 'cp932' | 'utf-8' = 'cp932') {
     this.view = new DataView(buffer);
@@ -111,6 +128,20 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
     this.ev = { nonAscii: 0, utf8Valid: 0, seq: 0, anomalies: 0 };
     this.layerKeys = [];
     this.layerGroupOf = new Map();
+    this.tape = null;
+    this.tapeVals = EMPTY_VALS;
+    this.ti = 0;
+  }
+  /** 【追加 0.6961】部品 (rust/kernels の jww_tape) が先に読んだ値を使う。null ならファイルから読む */
+  useTape(t: JwwTape | null) {
+    this.tape = t ? t.keys : null;
+    this.tapeVals = t ? t.vals : EMPTY_VALS;
+    this.ti = 0;
+  }
+  /** 【追加 0.6961】テープが今の読みに合わない (i が終わりより前なら食い違い。部品の読みと TypeScript の読みが違う所) */
+  dropTape(i: number) {
+    if (this.tape && i < this.tape.length) jwwKernelTuning.missed++;
+    this.tape = null;
   }
   /** 【追加 0.1033】図形のレイヤの名前。見出しの名前が無ければ 16 進の番号だけ (0.1032 までは G0-L1 の形) */
   layerKey(g: number, l: number) {
@@ -138,25 +169,51 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
     return v;
   }
   // -------------------------------------------------------------------------------------------------
+  // 【変更 0.6961】テープの次の組が今の位置と種類 (1 BYTE・2 WORD・3 DWORD・4 実数) に合えばその値を使う (部品が同じ所を同じに読んだ値)。
+  //   合わなければテープをやめてファイルから読む (どこで食い違っても値は同じ。ファイルの終わりの例外もこれまでどおり)
   readUByte() {
+    const t = this.tape;
+    if (t) {
+      const i = this.ti;
+      if (t[i] === this.pos * 8 + 1) { this.ti = i + 1; this.pos += 1; return this.tapeVals[i]; }
+      this.dropTape(i);
+    }
     const v = this.view.getUint8(this.pos);
     this.pos += 1;
     return v;
   }
   // -------------------------------------------------------------------------------------------------
   readWord() {
+    const t = this.tape;
+    if (t) {
+      const i = this.ti;
+      if (t[i] === this.pos * 8 + 2) { this.ti = i + 1; this.pos += 2; return this.tapeVals[i]; }
+      this.dropTape(i);
+    }
     const v = this.view.getUint16(this.pos, true);
     this.pos += 2;
     return v;
   }
   // -------------------------------------------------------------------------------------------------
   readDword() {
+    const t = this.tape;
+    if (t) {
+      const i = this.ti;
+      if (t[i] === this.pos * 8 + 3) { this.ti = i + 1; this.pos += 4; return this.tapeVals[i]; }
+      this.dropTape(i);
+    }
     const v = this.view.getInt32(this.pos, true);
     this.pos += 4;
     return v;
   }
   // -------------------------------------------------------------------------------------------------
   readDouble() {
+    const t = this.tape;
+    if (t) {
+      const i = this.ti;
+      if (t[i] === this.pos * 8 + 4) { this.ti = i + 1; this.pos += 8; return this.tapeVals[i]; }
+      this.dropTape(i);
+    }
     const v = this.view.getFloat64(this.pos, true);
     this.pos += 8;
     return v;
@@ -223,7 +280,7 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
       const n = utf8Prefix(bytes);
       return trimNul(new TextDecoder('utf-8').decode(n > 0 ? bytes.subarray(0, n) : bytes));   // 終わりで切れた文字は捨てる
     }
-    const text = new TextDecoder('shift_jis').decode(bytes);
+    const text = sjisDecode(bytes);
     if (!system) observeText(this.ev, bytes, text);
     return trimNul(text);
   }
@@ -400,11 +457,15 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       }
     }
     reader.setPosition(basePos + 16 * 148);
-    let entityStart = -1;
-    for (const cn of ["CDataSen", "CDataMoji", "CDataEnko", "CDataTen", "CDataBlock", "CDataSolid", "CDataSunpou"]) {
-      reader.setPosition(0);
-      const pos = reader.findMfcClassTag(cn);
-      if (pos > 0 && (entityStart === -1 || pos < entityStart)) entityStart = pos;
+    // 【変更 0.6961】図形のクラスの印を探すのは部品 (rust/kernels の jww_first_class)。使えなければこれまでの TypeScript
+    let entityStart = jwwFirstClass(buffer);
+    if (entityStart === null) {
+      entityStart = -1;
+      for (const cn of ["CDataSen", "CDataMoji", "CDataEnko", "CDataTen", "CDataBlock", "CDataSolid", "CDataSunpou"]) {
+        reader.setPosition(0);
+        const pos = reader.findMfcClassTag(cn);
+        if (pos > 0 && (entityStart === -1 || pos < entityStart)) entityStart = pos;
+      }
     }
     // 【追加 0.1033】版 700 で見出しを終わりまで読めたら、そこが図形の一覧 (ezjww と同じ)。件数のあとが新しいクラスの印 (FF FF) か、
     //   件数が 0 のときだけ使う。図形の無い図面はクラスの印を探しても見つからないか、部分図の中の印を見つけてしまう。
@@ -731,6 +792,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    */
   static readBody(reader: JwwBinaryReader, version: number, entityCount: number, hidden: Set<string>, withImages: boolean) {
     const mfc = new MfcClassTracker();
+    reader.useTape(jwwTape(reader.view.buffer as ArrayBuffer, 1, reader.position(), version, entityCount));   // 【追加 0.6961】図形・部分図・画像の一覧は部品が先に読む
     let entities: CadEntity[] = [];
     const blocks: Record<string, CadBlock> = {};
     let listDone = true;   // 【追加 0.1031】図形の一覧を終わりまで読めたか (読めなければ後ろの部分図・画像の場所が分からない)
@@ -764,6 +826,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const blocksDone = JwwReader.parseBlockDefinitions(reader, mfc, blocks, version);
     // 【追加 0.1031】画像。版 700 からは部分図の後ろに同梱の画像ファイルが続く。画像を置く「^@BM」の文字は枠に替え、本体は表示のときに描く
     const images = version >= 700 && listDone && blocksDone && withImages ? JwwReader.readImageList(reader) : [];
+    reader.useTape(null);
     const rasters = JwwReader.placeImages(entities, blocks, images);
     JwwReader.applyTextHeightCorrection(entities, blocks);
     const expanded = [];
@@ -869,6 +932,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const info: JwwHeaderInfo = { colors: null, layerNames: [], groupNames: [], end: -1, ev: { nonAscii: 0, utf8Valid: 0, seq: 0, anomalies: 0 }, lineTypes: {}, lineTypeNames: {} };
     try {
       const r = new JwwBinaryReader(buffer, enc);
+      r.useTape(jwwTape(buffer, 0, 0, 0, 0));   // 【追加 0.6961】
       r.setPosition(8);
       const ver = r.readDword();
       r.readCString(true);                              // ファイルメモ (図形の一覧の側で読み、証拠に数える)
@@ -877,7 +941,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       for (let i = 0; i < 14 + 5 + 1; i++) r.readDword();   // ダミー 14、寸法関係の設定 5、ダミー 1
       const maxDraw = r.readDword();                     // 線描画の最大幅 (負の値は線幅の単位が mm の分数)
       const width100 = maxDraw < 0;
-      // 【追加 0.7432】今の版と同じ直し。線幅の単位。-1〜-100 は「1/N mm」(N = 値の大きさ。Jw_cad の設定の欄「線幅の単位 (1/Nmm:-1〜-100)」に
+      // 【追加 0.7432】線幅の単位。-1〜-100 は「1/N mm」(N = 値の大きさ。Jw_cad の設定の欄「線幅の単位 (1/Nmm:-1〜-100)」に
       // 入れた値がそのまま書かれる)、ほかの負の値 (「線幅を 1/100mm 単位とする」で書かれる -201〜-300・-401〜-500 など) は 1/100 mm。
       // 0.7431 までは負ならすべて 1/100 mm にしていた (jwwkit の Jw_cad 10.03.6 で確かめた見本: -13 の図面は線幅を 1/13 mm で持つ)
       const widthDiv = maxDraw < 0 ? (maxDraw >= -100 ? -maxDraw : 100) : 0;
@@ -1576,18 +1640,18 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    * 仕切り線が無ければ決まった升目に分ける。
    */
   static createPageLayouts(entities: CadEntity[], paperW: number, paperH: number) {
-    // 【変更 0.7431】用紙の割り付けは読み取りと別の話なので、今の版に任せる (比べるのは読み取り)
-    if (paperW > 0) return JwwNow.createPageLayouts(entities, paperW, paperH);
+    // 【変更 0.9521】図形の範囲は 1 度だけ求めて並びに持ち、用紙ごとの振り分けで使い回す。0.9511 までは升目・仕切りごとに
+    //   図形の bounds() を作り直し、決まった升目 (最大 400) では 図形の数 × 升目の数 だけ範囲を作っていた
+    const bb = JwwReader.boxes(entities);
     let minX = Infinity,
       maxX = -Infinity,
       minY = Infinity,
       maxY = -Infinity;
-    for (const e of entities) {
-      const b = e.bounds();
-      if (b.minX < minX) minX = b.minX;
-      if (b.maxX > maxX) maxX = b.maxX;
-      if (b.minY < minY) minY = b.minY;
-      if (b.maxY > maxY) maxY = b.maxY;
+    for (let k = 0; k < bb.length; k += 4) {
+      if (bb[k] < minX) minX = bb[k];
+      if (bb[k + 2] > maxX) maxX = bb[k + 2];
+      if (bb[k + 1] < minY) minY = bb[k + 1];
+      if (bb[k + 3] > maxY) maxY = bb[k + 3];
     }
     // 中身が 1 枚の用紙に収まれば、中央に置いた 1 枚のレイアウトを返す
     if (maxX - minX <= paperW * 1.1 && maxY - minY <= paperH * 1.1) {
@@ -1597,8 +1661,56 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       return [new PaperLayout(entities, fb, fb, [], paperW, paperH, 0)];
     }
     const sep = JwwReader.detectPageSeparators(entities, paperW);
-    if (sep) return JwwReader.createPagesFromSeparators(entities, paperW, paperH, sep);
-    return JwwReader.createPagesWithFixedGrid(entities, paperW, paperH, minX, maxX, minY, maxY);
+    const lays = sep ? JwwReader.createPagesFromSeparators(entities, paperW, paperH, sep, bb)
+      : JwwReader.createPagesWithFixedGrid(entities, paperW, paperH, minX, maxX, minY, maxY, bb);
+    return JwwReader.assignLeftovers(entities, lays, bb);
+  }
+  /** 【追加 0.9521】図形ごとの範囲 [minX, minY, maxX, maxY] を並べたもの (図形の順) */
+  static boxes(entities: CadEntity[]) {
+    const bb = new Float64Array(entities.length * 4);
+    for (let i = 0; i < entities.length; i++) {
+      const b = entities[i].bounds();
+      bb[i * 4] = b.minX; bb[i * 4 + 1] = b.minY; bb[i * 4 + 2] = b.maxX; bb[i * 4 + 3] = b.maxY;
+    }
+    return bb;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * 【追加 0.7431】どの用紙にも入らなかった図形を、いちばん近い用紙に足す (図形を消さない)。
+   * 0.7430 までは用紙を作ると残りの図形を捨てていた (仕切りの外・升目の 1 割に届かない所の図形が描かれなかった。
+   * OSS の見本で 9 万 4 千個のうち 8 万個、Jw_cad 付属の見本でも 2 個)。用紙ごとの並びは元の順 (描く順) のまま
+   */
+  static assignLeftovers(entities: CadEntity[], lays: PaperLayout[], bb = JwwReader.boxes(entities)) {
+    if (!lays.length) return lays;
+    const used = new Set<CadEntity>();
+    for (const l of lays) for (const e of l.entitiesArr) used.add(e);
+    if (used.size === entities.length) return lays;
+    const extra: CadEntity[][] = lays.map(() => []);
+    for (let n = 0; n < entities.length; n++) {
+      const e = entities[n];
+      if (used.has(e)) continue;
+      const cx = (bb[n * 4] + bb[n * 4 + 2]) / 2,
+        cy = (bb[n * 4 + 1] + bb[n * 4 + 3]) / 2;
+      let best = 0,
+        bestD = Infinity;
+      for (let i = 0; i < lays.length; i++) {
+        const f = lays[i].frameBds!;
+        const dx = Math.max(f.minX - cx, 0, cx - f.maxX),
+          dy = Math.max(f.minY - cy, 0, cy - f.maxY),
+          dd = dx * dx + dy * dy;
+        if (dd < bestD) { bestD = dd; best = i; }   // NaN の座標は最初の用紙へ
+      }
+      extra[best].push(e);
+    }
+    const order = new Map<CadEntity, number>();
+    entities.forEach((e, i) => order.set(e, i));
+    lays.forEach((l, i) => {
+      if (!extra[i].length) return;
+      const all = l.entitiesArr.concat(extra[i]);
+      all.sort((a, b) => order.get(a)! - order.get(b)!);
+      l.entitiesArr = all;
+    });
+    return lays;
   }
   // -------------------------------------------------------------------------------------------------
   /**
@@ -1662,7 +1774,11 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     };
   }
   // -------------------------------------------------------------------------------------------------
-  static createPagesFromSeparators(entities: CadEntity[], paperW: number, paperH: number, sep: NonNullable<ReturnType<typeof JwwReader.detectPageSeparators>>) {
+  static createPagesFromSeparators(entities: CadEntity[], paperW: number, paperH: number, sep: NonNullable<ReturnType<typeof JwwReader.detectPageSeparators>>, bb = JwwReader.boxes(entities)) {
+    // 【追加 0.7431】用紙が縦にも並ぶ (横の枠線が用紙の高さおきにある) ときは、行ごとに分ける。
+    // 0.7430 までは真ん中の 1 行だけを用紙にし、ほかの行の図形を捨てていた
+    const rows = JwwReader.detectRowSeparators(entities, paperW, paperH);
+    if (rows) return JwwReader.createPagesFromGrid(entities, paperW, paperH, sep.splits, rows, bb);
     const cy = (sep.fMinY + sep.fMaxY) / 2,
       yMin = cy - paperH / 2,
       yMax = cy + paperH / 2;
@@ -1671,10 +1787,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       const sC = (sep.splits[i] + sep.splits[i + 1]) / 2;
       const xMin = sC - paperW / 2,
         xMax = sC + paperW / 2;
-      const pEnts = entities.filter(e => {
-        const b = e.bounds(),
-          ecx = (b.minX + b.maxX) / 2;
-        return ecx >= sep.splits[i] && ecx <= sep.splits[i + 1] && b.maxY >= yMin && b.minY <= yMax;
+      const pEnts = entities.filter((_e, n) => {
+        const ecx = (bb[n * 4] + bb[n * 4 + 2]) / 2;
+        return ecx >= sep.splits[i] && ecx <= sep.splits[i + 1] && bb[n * 4 + 3] >= yMin && bb[n * 4 + 1] <= yMax;
       });
       if (pEnts.length) lays.push(new PaperLayout(pEnts, new Bounds2D(xMin, yMin, xMax, yMax), new Bounds2D(xMin, yMin, xMax, yMax), [], paperW, paperH, 0));
     }
@@ -1682,9 +1797,91 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   }
   // -------------------------------------------------------------------------------------------------
   /**
+   * 【追加 0.7431】用紙の行の境目を決める横の枠線を探す (縦の仕切りと同じ決まり)。
+   * 長い横線の Y を寄せ、間が用紙の高さの 0.6〜1.4 倍で 2 行以上あれば、分ける Y (下から) を返す。無ければ null
+   */
+  static detectRowSeparators(entities: CadEntity[], paperW: number, paperH: number) {
+    let maxHSpan = 0;
+    for (const e of entities) {
+      if (e instanceof CadLine) {
+        const dx = Math.abs(e.endPt.x - e.startPt.x),
+          dy = Math.abs(e.endPt.y - e.startPt.y);
+        if (dy < 1.0 && dx > maxHSpan) maxHSpan = dx;
+      }
+    }
+    if (maxHSpan < paperW * 0.5) return null;
+    const minXSpan = maxHSpan * 0.9;
+    const yPos: number[] = [];
+    for (const e of entities) {
+      if (e instanceof CadLine) {
+        const dx = Math.abs(e.endPt.x - e.startPt.x),
+          dy = Math.abs(e.endPt.y - e.startPt.y);
+        if (dy < 1.0 && dx >= minXSpan) yPos.push((e.startPt.y + e.endPt.y) / 2);
+      }
+    }
+    if (yPos.length < 3) return null;
+    yPos.sort((a, b) => a - b);
+    const merged: number[][] = [[yPos[0]]];
+    for (let i = 1; i < yPos.length; i++) {
+      const y = yPos[i],
+        cur = merged[merged.length - 1];
+      if (y - cur[cur.length - 1] < paperH * 0.25) cur.push(y);
+      else merged.push([y]);
+    }
+    if (merged.length < 3) return null;
+    const splits = merged.map(c => c.reduce((a, b) => a + b, 0) / c.length);
+    for (let j = 0; j < splits.length - 1; j++) {
+      const h = splits[j + 1] - splits[j];
+      if (!(h >= paperH * 0.6 && h <= paperH * 1.4)) return null;
+    }
+    return splits;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * 【追加 0.7431】縦と横の仕切りで分けた升目ごとに用紙を作る (上の行から、左から)。図形は中心の入る升目へ
+   */
+  static createPagesFromGrid(entities: CadEntity[], paperW: number, paperH: number, xs: number[], ys: number[], bb = JwwReader.boxes(entities)) {
+    const nx = xs.length - 1,
+      ny = ys.length - 1;
+    const cells: CadEntity[][] = Array.from({ length: nx * ny }, () => []);
+    const at: number[][] = Array.from({ length: nx * ny }, () => []);   // 【追加 0.9521】升目の図形の番号 (範囲の並びを引く)
+    const find = (v: number, s: number[]) => {
+      if (!(v >= s[0] && v <= s[s.length - 1])) return -1;
+      let k = 0;
+      while (k < s.length - 2 && v > s[k + 1]) k++;
+      return k;
+    };
+    for (let n = 0; n < entities.length; n++) {
+      const i = find((bb[n * 4] + bb[n * 4 + 2]) / 2, xs),
+        j = find((bb[n * 4 + 1] + bb[n * 4 + 3]) / 2, ys);
+      if (i >= 0 && j >= 0) { cells[j * nx + i].push(entities[n]); at[j * nx + i].push(n); }
+    }
+    // 用紙は升目の中の図形の範囲 (升目で切った所) の中央に置く。範囲が用紙の 1 割に届かない升目は用紙にしない
+    // (はみ出した線の端だけの升目。その図形は後で近い用紙に足す)
+    const lays = [];
+    for (let j = ny - 1; j >= 0; j--) {
+      for (let i = 0; i < nx; i++) {
+        const pEnts = cells[j * nx + i];
+        if (!pEnts.length) continue;
+        let x1 = Infinity, x2 = -Infinity, y1 = Infinity, y2 = -Infinity;
+        for (const n of at[j * nx + i]) {
+          x1 = Math.min(x1, Math.max(bb[n * 4], xs[i])); x2 = Math.max(x2, Math.min(bb[n * 4 + 2], xs[i + 1]));
+          y1 = Math.min(y1, Math.max(bb[n * 4 + 1], ys[j])); y2 = Math.max(y2, Math.min(bb[n * 4 + 3], ys[j + 1]));
+        }
+        if (!((x2 - x1) * (y2 - y1) >= paperW * paperH * 0.10)) continue;
+        const cx = (x1 + x2) / 2,
+          cy = (y1 + y2) / 2;
+        const fb = new Bounds2D(cx - paperW / 2, cy - paperH / 2, cx + paperW / 2, cy + paperH / 2);
+        lays.push(new PaperLayout(pEnts, fb, fb, [], paperW, paperH, 0));
+      }
+    }
+    return lays;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
    * 予備: 決まった升目に用紙を並べ、中身が十分に入った升目だけ使う
    */
-  static createPagesWithFixedGrid(entities: CadEntity[], paperW: number, paperH: number, minX: number, maxX: number, minY: number, maxY: number) {
+  static createPagesWithFixedGrid(entities: CadEntity[], paperW: number, paperH: number, minX: number, maxX: number, minY: number, maxY: number, bb = JwwReader.boxes(entities)) {
     const iMin = Math.floor((minX + paperW / 2) / paperW),
       iMax = Math.floor((maxX + paperW / 2 - 0.001) / paperW);
     const jMin = Math.floor((minY + paperH / 2) / paperH),
@@ -1693,7 +1890,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     // 【追加 0.475】升目が多すぎるとき (遠く離れた図形が 1 つあるなど) は割り付けない (呼び出し側がモデル空間に残す)。
     // 0.474 までは升目の数 (離れた距離の 2 乗) × 図形の数だけ調べ、(1e6, 1e6) の線 1 本で 1 分を超えた
     if (!((iMax - iMin + 1) * (jMax - jMin + 1) <= 400)) return [];
-    // 【追加 0.6961、凍結の後に直した (同じ直しを src にも)】升目の番号が 2^53 を超える遠い図形 (座標が 1e18 mm を超える壊れた値) では i++ で番号が変わらず止まっていた。番号は安全な整数 (2^53 未満) だけ
+    // 【追加 0.6961】升目の番号が 2^53 を超える遠い図形 (座標が 1e18 mm を超える壊れた値) では i++ で番号が変わらず止まっていた。番号は安全な整数 (2^53 未満) だけ
     if (![iMin, iMax, jMin, jMax].every(Number.isSafeInteger)) return [];
     for (let j = jMax; j >= jMin; j--) {
       for (let i = iMin; i <= iMax; i++) {
@@ -1701,21 +1898,20 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
           pMinY = j * paperH - paperH / 2,
           pMaxX = pMinX + paperW,
           pMaxY = pMinY + paperH;
-        const pEnts = entities.filter(e => {
-          const b = e.bounds();
-          return b.maxX >= pMinX && b.minX <= pMaxX && b.maxY >= pMinY && b.minY <= pMaxY;
-        });
+        const pEnts: CadEntity[] = [], pAt: number[] = [];
+        for (let n = 0; n < entities.length; n++) {
+          if (bb[n * 4 + 2] >= pMinX && bb[n * 4] <= pMaxX && bb[n * 4 + 3] >= pMinY && bb[n * 4 + 1] <= pMaxY) { pEnts.push(entities[n]); pAt.push(n); }
+        }
         if (pEnts.length) {
           let emx = Infinity,
             eMx = -Infinity,
             emy = Infinity,
             eMy = -Infinity;
-          for (const e of pEnts) {
-            const b = e.bounds(),
-              cx1 = Math.max(b.minX, pMinX),
-              cy1 = Math.max(b.minY, pMinY),
-              cx2 = Math.min(b.maxX, pMaxX),
-              cy2 = Math.min(b.maxY, pMaxY);
+          for (const n of pAt) {
+            const cx1 = Math.max(bb[n * 4], pMinX),
+              cy1 = Math.max(bb[n * 4 + 1], pMinY),
+              cx2 = Math.min(bb[n * 4 + 2], pMaxX),
+              cy2 = Math.min(bb[n * 4 + 3], pMaxY);
             if (cx1 <= cx2 && cy1 <= cy2) {
               if (cx1 < emx) emx = cx1;
               if (cx2 > eMx) eMx = cx2;

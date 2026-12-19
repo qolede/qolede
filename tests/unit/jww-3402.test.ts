@@ -1,4 +1,5 @@
 // 【追加 0.3402】JWW・JWC の表示のみレイヤ・補助線種・カラー印刷・交わるソリッド・扁平率 1 超えの楕円の欄・JWC の画像の文字
+import { JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
 import { JwwReader } from '../../src/cad-engine/jww';
 import { JwcReader } from '../../src/cad-engine/jwc';
@@ -16,10 +17,10 @@ const docOf = (h: number[], ents: number[][], cls = 'CDataSen') =>
 describe('印刷の設定', () => {
   test('カラー印刷・表示のみレイヤのグレー出力・表示のみレイヤを出力しない (dpi の十位は除く) を読む', () => {
     const h = Uint8Array.from(fullHeader({ lineTypes, flags: { 5: 1, 9: 1 }, dpiFlag: 21, prtColors: [0, 0x0000ff, 0x00ff00] })).buffer as ArrayBuffer;
-    const p = JwwReader.readHeader(h).print!;
+    const p = (JwwRef as any).readHeader(h).print!;
     expect([p.color, p.gray, p.noDispOnly]).toEqual([true, true, true]);
     expect(p.printColors.slice(1, 3)).toEqual(['#ff0000', '#00ff00']);
-    const q = JwwReader.readHeader(Uint8Array.from(fullHeader({ lineTypes, dpiFlag: 20 })).buffer as ArrayBuffer).print!;
+    const q = (JwwRef as any).readHeader(Uint8Array.from(fullHeader({ lineTypes, dpiFlag: 20 })).buffer as ArrayBuffer).print!;
     expect([q.color, q.gray, q.noDispOnly]).toEqual([false, false, false]);
   });
   test('カラー印刷の図面は、線色 1〜8 の印刷向けの色をプリンタ出力色にする', async () => {

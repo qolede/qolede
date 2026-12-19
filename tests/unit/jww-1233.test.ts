@@ -1,4 +1,5 @@
 // 【追加 0.1233】JWW の保存時の表示・マークジャンプ、ランダム線の波、測る道具の面積の坪 (JwwExchange・jwwkit・jww-cad-specs-jp との突き合わせ)
+import { JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
 import { JwwReader } from '../../src/cad-engine/jww';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
@@ -19,7 +20,7 @@ describe('保存時の表示・マークジャンプ', () => {
     const doc: any = await JwwReader.parse(buf([...fullHeader({ lineTypes: LT, views }), ...w(0), ...w(0), ...dw(0)]));
     expect(doc._jww.marks?.map((x: any) => x.label)).toEqual(['マーク 1']);
     // 版 3.00 より前はマークジャンプが 4 つで、レイヤグループを持たない
-    const old = JwwReader.readHeader(buf(fullHeader({ version: 230, lineTypes: LT, views })));
+    const old = (JwwRef as any).readHeader(buf(fullHeader({ version: 230, lineTypes: LT, views })));
     expect(old.views?.length).toBe(6);
     expect(old.views?.[2]).toEqual({ scale: 1.8, x: 19, y: -116.6 });
     const plain: any = await JwwReader.parse(buf([...fullHeader({ lineTypes: LT }), ...w(0), ...w(0), ...dw(0)]));
@@ -29,10 +30,10 @@ describe('保存時の表示・マークジャンプ', () => {
 
 describe('ランダム線', () => {
   test('見出しの形・振幅・ピッチを読む (でたらめな値は使わない)', () => {
-    const h = JwwReader.readHeader(buf(fullHeader({ lineTypes: LT, rand: DEF_RAND })));
+    const h = (JwwRef as any).readHeader(buf(fullHeader({ lineTypes: LT, rand: DEF_RAND })));
     expect(h.randomLines?.[0]).toEqual({ pattern: 0xccb2b32a, wide: 1, pitch: 3 });
     expect(h.randomLines?.length).toBe(5);
-    expect(JwwReader.readHeader(buf(fullHeader({ lineTypes: LT }))).randomLines).toBeUndefined();
+    expect((JwwRef as any).readHeader(buf(fullHeader({ lineTypes: LT }))).randomLines).toBeUndefined();
   });
   test('波は形のビットの順に上下へ振幅だけずれ、両端は元の点', () => {
     const w2 = CadRenderer.randomWave([[0, 0], [30, 0]], { pattern: 0b0101, wide: 2, pitch: 5 });

@@ -3,11 +3,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { deflateSync } from 'node:zlib';
+import { JwwBinaryReader, JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
 import { FormatError, UserError } from '../../src/common/errors';
 import { W2D_ASCII_DEPTH, W2D_NEST } from '../../src/common/limits';
 import { CadPoint, CadPolyline, CadText } from '../../src/cad-engine/model';
-import { JwwBinaryReader, JwwReader } from '../../src/cad-engine/jww';
+import { JwwReader } from '../../src/cad-engine/jww';
 import { DwfReader, xmlTags } from '../../src/cad-engine/dwf';
 import { decodeW2d } from '../../src/cad-engine/dwf-w2d';
 import { DgnReader } from '../../src/cad-engine/dgn-v8';   // 【変更 0.9421】複合文書の読み (readCompound) は rust/kernels の dgn.rs に移ったので、DGN として開いて確かめる
@@ -51,7 +52,7 @@ const rd = (parts: number[][]) => new JwwBinaryReader(new Uint8Array(parts.flat(
 
 describe('R1 JWW の線種 (BYTE 線種・WORD 線色)', () => {
   test('線種の番号から jw_cad の線の形を選ぶ', () => {
-    const name = (style: number) => JwwReader.parseCDataSen(rd([line(0, 0, 10, 0, style)]), 700).properties().lineTypeName;
+    const name = (style: number) => (JwwRef as any).parseCDataSen(rd([line(0, 0, 10, 0, style)]), 700).properties().lineTypeName;
     expect(name(1)).toBe('');
     expect([2, 3, 4].map(name)).toEqual(['JWW_DOT1', 'JWW_DOT2', 'JWW_DOT3']);
     expect([5, 6].map(name)).toEqual(['JWW_CHAIN1', 'JWW_CHAIN2']);
@@ -63,20 +64,20 @@ describe('R1 JWW の線種 (BYTE 線種・WORD 線色)', () => {
     for (const n of Object.values(JwwReader.JWW_LT_NAMES)) expect(lts[n].length).toBeGreaterThan(1);
   });
   test('線色は WORD で読む (上位バイトを線種にしない)。線色 100 以上は拡張線色', () => {
-    const e = JwwReader.parseCDataSen(rd([line(0, 0, 10, 0, 1, 0x0105)]), 700);
+    const e = (JwwRef as any).parseCDataSen(rd([line(0, 0, 10, 0, 1, 0x0105)]), 700);
     expect(e.properties().lineTypeName).toBe('');
     // 【変更 0.758】penNumber はファイルの線色番号のまま (ソリッドの任意色 10 の判定に使う。拡張線色 110 を 10 と取り違えない。0.720 のレビュー)
     expect(e.properties().penNumber).toBe(0x0105);
-    expect(JwwReader.parseCDataSen(rd([line(0, 0, 10, 0, 1, 8)]), 700).properties().penNumber).toBe(8);
+    expect((JwwRef as any).parseCDataSen(rd([line(0, 0, 10, 0, 1, 8)]), 700).properties().penNumber).toBe(8);
   });
   test('線種の BYTE が 100 の点は印つき。文字の BYTE (基点の位置) は線種にしない', () => {
     // 【変更 0.4101】点コード 1 (白抜きの矢印) は矢印の形 (下を隠す三角) で描く。0.4062 までは点
-    const mk = JwwReader.parseCDataTen(rd([ten(true)]), 700) as any;
+    const mk = (JwwRef as any).parseCDataTen(rd([ten(true)]), 700) as any;
     expect(Array.isArray(mk) && mk[0].constructor.name).toBe('CadWipeout');
     // 【変更 0.872】仮点でない点 (実点) は描く。描かないのは仮点だけ (0.848 のレビュー C10)
-    expect(JwwReader.parseCDataTen(rd([ten(false)]), 700)).toBeInstanceOf(CadPoint);
-    expect(JwwReader.parseCDataTen(rd([ten(false, 1)]), 700)).toBeNull();
-    const t = JwwReader.parseCDataMoji(rd([moji(5)]), 700);
+    expect((JwwRef as any).parseCDataTen(rd([ten(false)]), 700)).toBeInstanceOf(CadPoint);
+    expect((JwwRef as any).parseCDataTen(rd([ten(false, 1)]), 700)).toBeNull();
+    const t = (JwwRef as any).parseCDataMoji(rd([moji(5)]), 700);
     expect(t).toBeInstanceOf(CadText);
     expect(t.properties().lineTypeName).toBe('');
   });
@@ -86,15 +87,15 @@ describe('R2 JWW の寸法の矢印', () => {
   test('Ver4.20 以降の点 4 つのうち、前の 2 つ (矢印) を描き、後ろの 2 つは読むだけ', () => {
     const r = rd([base(), line(0, 0, 100, 0), moji(), w(1), line(0, 0, 0, 10), line(100, 0, 100, 10), ten(true), ten(true), ten(true), ten(true), line(1, 2, 3, 4)]);
     const out: any[] = [];
-    JwwReader.parseEntityInto(r, 'CDataSunpou', 700, out);
+    (JwwRef as any).parseEntityInto(r, 'CDataSunpou', 700, out);
     expect(out.filter(e => e.constructor.name === 'CadWipeout').length).toBe(2);   // 【変更 0.4101】矢印の形 (点コード 1)
-    expect(JwwReader.parseCDataSen(r, 700).end().x).toBe(3);
+    expect((JwwRef as any).parseCDataSen(r, 700).end().x).toBe(3);
     expect(r.remaining()).toBe(0);
   });
   test('印の無い矢印の点は描かない', () => {
     const r = rd([base(), line(0, 0, 100, 0), moji(), w(1), line(0, 0, 0, 10), line(100, 0, 100, 10), ten(), ten(), ten(), ten()]);
     const out: any[] = [];
-    JwwReader.parseEntityInto(r, 'CDataSunpou', 700, out);
+    (JwwRef as any).parseEntityInto(r, 'CDataSunpou', 700, out);
     expect(out.filter(e => e instanceof CadPoint).length).toBe(0);
     expect(r.remaining()).toBe(0);
   });
