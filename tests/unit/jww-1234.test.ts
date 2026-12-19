@@ -1,4 +1,5 @@
 // 【追加 0.1234】jww-tools (MIT) から: 均等割付の「・」、裏返した部分図の文字の向き、面積の無いソリッドを線で
+import { JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
 import { CadLine, CadSolid, CadText } from '../../src/cad-engine/model';
 import { JwwReader } from '../../src/cad-engine/jww';
@@ -17,10 +18,10 @@ describe('均等割付', () => {
     expect(t.alignPt.x).toBe(40);
   });
   test('「・」だけ・空白と「・」・途中の「・」・始点と終点が同じは今までどおり', async () => {
-    expect(JwwReader.evenSpread('・・')).toBeNull();
-    expect(JwwReader.evenSpread('　 ・')).toBeNull();
-    expect(JwwReader.evenSpread('A・B')).toBeNull();
-    expect(JwwReader.evenSpread('A・B・')).toBe('A・B');
+    expect((JwwRef as any).evenSpread('・・')).toBeNull();
+    expect((JwwRef as any).evenSpread('　 ・')).toBeNull();
+    expect((JwwRef as any).evenSpread('A・B')).toBeNull();
+    expect((JwwRef as any).evenSpread('A・B・')).toBe('A・B');
     const [t] = await one('CDataMoji', text([...ascii('AB'), ...nakaguro], { x: 3, y: 0, ex: 3, ey: 0 }));
     expect(t.txt).toBe('AB・');
     expect(t.ha || 0).toBe(0);

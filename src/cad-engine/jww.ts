@@ -6,7 +6,6 @@ import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEntity
 import type { SxfRaster } from './model';
 import { DocumentPostProcessor } from './post-process';
 import { SxfAnnot } from './sxf-annot';   // 【追加 0.4101】点の矢印・点マーカー
-import { colorrefHex } from '../common/color';   // 【追加 0.1951】
 import { Jww25dBuilder, type Jww25dLabel } from './jww-25d';   // 【追加 0.4303】2.5D の立体の線
 import { kernelsF64, withKernels, takeResult } from '../common/kernels';   // 【変更 0.9901】読み取りは部品 (rust/kernels の jww.rs)
 /** 【追加 0.1031】版 700 の同梱画像 1 つ (名前は書かれたまま。.gz で終わるものは圧縮した中身) */
@@ -37,7 +36,7 @@ interface JwwJson {
   jws?: number; version?: number; paper?: number; memo?: string; scales?: number[]; hidden?: string[]; dispOnly?: string[];
   images?: Array<[number, number, number, number]>;
   keys: string[]; lg: Array<[number, number]>;
-  props: Array<[number, string, string, number, string | null, number, number]>;
+  props: Array<[number, string, string, number, string | null, number, number, number?]>;
 }
 const UTF8 = new TextDecoder();
 const UTF16 = new TextDecoder('utf-16le', { ignoreBOM: true });   // 文字列の頭の U+FEFF も字として残す
@@ -56,7 +55,7 @@ function jwwCall(buffer: ArrayBuffer): { j: JwwJson; ops: Float64Array; str: (p:
   });
 }
 /** 図形の並びの種類 (jww.rs の OP_*) */
-const OP = { LINE: 1, TEXT: 2, ENKO: 3, INSERT: 4, TEN: 5, SOLID: 6, BLOCK: 7, BLOCK_END: 8, MAIN_END: 9 } as const;
+const OP = { LINE: 1, TEXT: 2, CIRCLE: 3, INSERT: 4, POINT: 5, SOLID: 6, BLOCK: 7, BLOCK_END: 8, MAIN_END: 9, ARC: 10, ELLIPSE: 11, MARK: 12, HATCH: 13, D25: 14 } as const;
 /** 図形を作るときに使う、部品の結果と見出しの色 */
 interface JwwCtx { j: JwwJson; ops: Float64Array; str: (p: number, n: number) => string; pal: { print: string[]; screen: string[] } }
 /**
@@ -320,16 +319,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     // 【追加 0.4303】2.5D の文字は図形の一覧の分だけ (部分図の中の文字は部分図の中の位置なので使わない)
     const d25: Jww25dLabel[] = [];
     let i = JwwReader.buildList(ctx, at, entities, d25);
-    // 【重大バグ修正】jw_cadは印刷設定等のアプリケーション内部設定を、
-    // CDataMoji(テキスト)エンティティとしてy=-1000という固定の特殊座標に
-    // 埋め込んで保存することがある(実データで確認: 「Printer_Orientation = 0」
-    // 「View_Direct2d = 0」等)。これは可視の図面内容ではなく、jw_cad自身も
-    // 画面上には表示しない。以前はこれをそのまま図面エンティティとして扱って
-    // いたため、図面全体のバウンディングボックス計算がy=-1000まで異常に拡大され、
-    // 本来1ページに収まるはずの図面が「複数ページへの分割が必要」と誤判定され、
-    // かつ分割後の各ページが最小カバレッジ閾値を満たせず全ページが棄却される
-    // (=画面が真っ白になる)という致命的なバグを引き起こしていた。
-    entities = entities.filter(e => !(e instanceof CadText && e.position().y === -1000 && /^[A-Za-z][A-Za-z0-9_]*\s*=\s*-?[\d.]+$/.test(e.text())));
+    // jw_cad が y=-1000 に置く設定の文字 (「Printer_Orientation = 0」など。画面にも出ない) は部品が図形の一覧から除いた (【変更 0.9902】)
     // 部分図 (名前が無ければ BLOCK_番号。名前でも "BLOCK_番号" でも引けるように、同じ図形の並びを 2 つの名前で登録する)
     while (i < ops.length && ops[i] === OP.BLOCK) {
       const bName = str(ops[i + 1], ops[i + 2]), bNum = ops[i + 3];
@@ -380,9 +370,10 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   static props(ctx: JwwCtx, n: number) {
     const q = ctx.j.props[n];
     const p = EntityProperties.of(ctx.j.keys[q[0]], CadColor.fromHex(q[1], CadColor.RGB), q[2], q[3]);
-    if (q[4]) p.jwwScreenColor = CadColor.fromHex(q[4], CadColor.RGB);
+    if (q[4] && !q[7]) p.jwwScreenColor = CadColor.fromHex(q[4], CadColor.RGB);
     p.penAttr = q[5];
     p.penNumber = q[6];   // 【変更 0.758】ファイルの線色番号のまま (ソリッドの任意色 10 の判定に使う。拡張線色 110 を 10 と取り違えない)
+    if (q[7]) p.jwwScreenColor = CadColor.fromHex(q[4]!, CadColor.RGB);   // ソリッドの任意色 (前と同じ欄の順)
     return p;
   }
   /**
@@ -391,36 +382,60 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    */
   static buildList(ctx: JwwCtx, i: number, out: CadEntity[], d25: Jww25dLabel[] | null) {
     const o = ctx.ops;
+    const P = (k: number) => new Point2D(o[k], o[k + 1]);
     while (i < o.length) {
       const op = o[i];
       if (op === OP.LINE) {
-        out.push(new CadLine(new Point2D(o[i + 2], o[i + 3]), new Point2D(o[i + 4], o[i + 5]), JwwReader.props(ctx, o[i + 1])));
+        out.push(new CadLine(P(i + 2), P(i + 4), JwwReader.props(ctx, o[i + 1])));
         i += 6;
       } else if (op === OP.TEXT) {
-        const t = JwwReader.buildText(ctx, o.subarray(i + 1, i + 17), d25);
-        if (!o[i + 16] || t.text()) out.push(t);   // 寸法の文字は空なら足さない
-        i += 17;
-      } else if (op === OP.ENKO) {
-        out.push(JwwReader.enkoOutline(o[i + 2], o[i + 3], o[i + 4], o[i + 5], o[i + 6], o[i + 7], o[i + 8], o[i + 9] !== 0, JwwReader.props(ctx, o[i + 1])));
-        i += 10;
+        const t = JwwReader.buildText(ctx, o.subarray(i + 1, i + 22), d25);
+        if (!o[i + 21] || t.text()) out.push(t);   // 寸法の文字は空なら足さない
+        i += 22;
+      } else if (op === OP.CIRCLE) {
+        out.push(new CadCircle(P(i + 2), o[i + 4], JwwReader.props(ctx, o[i + 1])));
+        i += 5;
+      } else if (op === OP.ARC) {
+        out.push(new CadArc(P(i + 2), o[i + 4], o[i + 5], o[i + 6], JwwReader.props(ctx, o[i + 1])));
+        i += 7;
+      } else if (op === OP.ELLIPSE) {
+        out.push(new CadEllipse(P(i + 2), P(i + 4), o[i + 6], o[i + 7], o[i + 8], JwwReader.props(ctx, o[i + 1])));
+        i += 9;
       } else if (op === OP.INSERT) {
-        // 【重大修正】mathacad の実構造は rx,ry,sx,sy,rotation(5×double)+blockIndex(dword) (jww.rs が読む)
         const p = JwwReader.props(ctx, o[i + 1]);
         p.lineTypeName = '';   // 【追加 0.604】部品の線種は部品の中の図形が持つ
-        out.push(new CadInsert("BLOCK_" + o[i + 7], new Point2D(o[i + 2], o[i + 3]), o[i + 4], o[i + 5], o[i + 6] * 180 / Math.PI, p));
+        out.push(new CadInsert("BLOCK_" + o[i + 7], P(i + 2), o[i + 4], o[i + 5], o[i + 6], p));
         i += 8;
-      } else if (op === OP.TEN) {
-        // 実点と印つきの点 (仮点は部品が除いた)。【追加 0.1232】実点を指定半径で描く図面は、線色ごとの実点の半径 (mm) を持たせる
+      } else if (op === OP.POINT) {
+        // 実点 (仮点は部品が除いた)。【追加 0.1232】実点を指定半径で描く図面は、線色ごとの実点の半径 (mm) を持たせる
         const p = JwwReader.props(ctx, o[i + 1]);
-        if (o[i + 8] > 0) p.pointMm = o[i + 8];
-        if (o[i + 4]) {
-          const e = JwwReader.tenMarker(o[i + 5], o[i + 2], o[i + 3], o[i + 6], o[i + 7], p);
-          if (Array.isArray(e)) out.push(...e); else out.push(e);
-        } else out.push(new CadPoint(new Point2D(o[i + 2], o[i + 3]), p));
-        i += 9;
+        if (o[i + 4] > 0) p.pointMm = o[i + 4];
+        out.push(new CadPoint(P(i + 2), p));
+        i += 5;
+      } else if (op === OP.MARK) {
+        const p = JwwReader.props(ctx, o[i + 1]);
+        if (o[i + 9] > 0) p.pointMm = o[i + 9];
+        out.push(...JwwReader.tenMarker(o[i + 4], o[i + 2], o[i + 3], o[i + 5], o[i + 6], o[i + 7], o[i + 8], p));
+        i += 10;
       } else if (op === OP.SOLID) {
-        out.push(JwwReader.buildSolid(o.subarray(i + 2, i + 11), JwwReader.props(ctx, o[i + 1])));
-        i += 11;
+        out.push(new CadSolid(P(i + 2), P(i + 4), P(i + 6), P(i + 8), JwwReader.props(ctx, o[i + 1])));
+        i += 10;
+      } else if (op === OP.HATCH) {
+        // 円のソリッドの塗り (輪の点は部品が計算した)
+        const p = JwwReader.props(ctx, o[i + 1]);
+        const loops: Point2D[][] = [];
+        let k = i + 3;
+        for (let n = o[i + 2]; n > 0; n--) {
+          const m = o[k++], pts: Point2D[] = [];
+          for (let j = 0; j < m; j++, k += 2) pts.push(P(k));
+          loops.push(pts);
+        }
+        out.push(Object.assign(new CadHatch(loops, CadHatch.HatchType.SOLID, 'SOLID', 0, 1, p), { opaque: true }));
+        i = k;
+      } else if (op === OP.D25) {
+        // 図形にしない文字 (y=-1000 の設定の文字) の 2.5D の印
+        if (d25) d25.push({ layer: JwwReader.props(ctx, o[i + 1]).layerName, x: o[i + 2], y: o[i + 3], text: ctx.str(o[i + 4], o[i + 5]) });
+        i += 6;
       } else break;   // 一覧・部分図の終わり (OP.MAIN_END・OP.BLOCK_END)
     }
     if (i < o.length && o[i] === OP.MAIN_END) i++;
@@ -491,52 +506,30 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    * 0.9851 までの parseCDataMoji の読んだ後の所
    */
   static buildText(ctx: JwwCtx, v: Float64Array, d25: Jww25dLabel[] | null) {
+    // 【変更 0.9902】大きさ (絶対値、高さが無ければ幅、それも無ければ 2.5)・裏返し (Jw_cad 10.03 からのマイナスの大きさ)・斜体と太字・
+    //   縦字 (属性のフラグの 0x20 か書体名の頭の「@」)・均等割付 (末尾の「・」)・終点までの長さは部品 (jww.rs の moji) が決める
     const p = JwwReader.props(ctx, v[0]);
-    const flag = v[1];
-    const sx = v[2], sy = v[3], ex = v[4], ey = v[5];
-    const kind = v[6];   // 文字種 (1〜10。斜体・太字は 10000・20000 を足す)
-    const sizeX = v[7], sizeY = v[8];
-    const spacing = v[9];   // 文字間隔
-    const rot = v[10]; // 度 (CDataEnko・CDataBlock はラジアン)
-    let fontName = ctx.str(v[11], v[12]);   // 【変更 0.1032】書体名は Jw_cad の表から写す文字列 (Wine でも CP932)
-    const text = ctx.str(v[13], v[14]);
-    // 【追加 0.1263】縦字 (属性のフラグの 0x20。書体名の頭の「@」も縦字として扱う)。0.1262 までは縦字も横書きで描いていた
-    const vert = (flag & 0x20) !== 0 || fontName.startsWith('@');
-    if (fontName.startsWith('@')) fontName = fontName.slice(1);
-    // JWW の CDataMoji は文字の大きさを (sizeX, sizeY) = (幅, 高さ) で持つ。
-    // 高さは sizeY をそのまま使う (LibreCAD と同じ)。
-    // 【変更 0.1030】Jw_cad 10.03 から、文字の大きさにマイナスを入れられる (横がマイナスなら左右、縦がマイナスなら上下に裏返した文字)。
-    //   大きさは絶対値で組み、裏返しは DXF の文字と同じ印 (mirror: 2 左右・4 上下。始点を軸に裏返す) で描く。
-    //   0.1029 までは、縦がマイナスだと横の絶対値を高さにし、横がマイナスだと幅の比を 1 にして、裏返さずに描いていた。
-    const mirror = (sizeX < 0 ? 2 : 0) | (sizeY < 0 ? 4 : 0);
-    const ax = Math.abs(sizeX);
-    let h = Math.abs(sizeY);
-    if (!(h > 0)) h = ax;
-    if (!(h > 0)) h = 2.5;
+    const sx = v[1], sy = v[2], h = v[3], rot = v[4], ex = v[5], ey = v[6], ax = v[7], spacing = v[8], end = v[9];
+    const mirror = v[10], style = v[11], vert = v[12] !== 0, fitLen = v[13], wfFit = v[14];
+    const fontName = ctx.str(v[16], v[17]);
+    const text = ctx.str(v[18], v[19]);
     const t = Object.assign(new CadText(new Point2D(sx, sy), h, text, rot, 1.0, fontName, 0, 0, new Point2D(sx, sy), p), { literal: true });   // 【追加 0.475】書式の除去をしない (SXF・JWW の文字)
     t.jwwCell = true;   // 【追加 0.3403】始点は字の枠の下の端
     if (jwwHasEmbed(text)) t.jwwEmbed = 1;   // 【追加 0.3405】埋め込み文字 (縮尺は読み終えてからレイヤグループの縮尺にする)
-    if (mirror) t.mirror = mirror;
-    if ((flag & 0x8000) && d25) d25.push({ layer: p.layerName, x: sx, y: sy, text });   // 【追加 0.4303】2.5D の高さ・奥行の文字
-    // 【追加 0.1232】斜体・太字 (jwdatafmt.txt の CDataMoji::Serialize の例のとおり、斜体 +10000・太字 +20000。説明の文は逆に書いてあるが、
-    //   例のコードの方に合わせた。0.1231 までは描き分けなかった)。斜体は 15° 傾ける
-    const style = Math.floor((kind >>> 0) / 10000);
-    if (style >= 1 && style <= 3) {
-      if (style & 1) t.oblique = 15;
-      if (style & 2) t.bold = true;
-    }
-    // 【追加 0.1234】末尾を「・」で埋めた文字 (均等割付) は、「・」を除いた字を始点から終点までに割り付ける (DXF のフィット と同じ描き方)。
-    //   jww-tools (MIT) が Jw_cad 自身の DXF 出力と同じにしている扱い。残りが空白だけ・始点と終点が同じなら今までどおり
-    const fit = vert ? null : JwwReader.evenSpread(text);
-    if (fit !== null && (ex !== sx || ey !== sy)) {
-      t.txt = fit;
+    if (mirror) t.mirror = mirror;   // 2 左右・4 上下 (DXF の文字と同じ印。始点を軸に裏返す)
+    if (v[15] && d25) d25.push({ layer: p.layerName, x: sx, y: sy, text });   // 【追加 0.4303】2.5D の高さ・奥行の文字
+    if (style & 1) t.oblique = 15;   // 【追加 0.1232】斜体は 15° 傾ける
+    if (style & 2) t.bold = true;
+    if (fitLen >= 0) {
+      // 【追加 0.1234】均等割付: 「・」を除いた字を始点から終点までに割り付ける (DXF のフィット と同じ描き方)
+      t.txt = text.slice(0, fitLen);
       t.ha = 5;
       t.alignPt = new Point2D(ex, ey);
-      t.wf = ax > 0 && ax / h > 0.1 && ax / h < 10 ? ax / h : 1;
+      t.wf = wfFit;
       return t;
     }
     if (!vert) JwwReader.applySpecial(t, ctx.pal);   // 【追加 0.3401】特殊文字 (^u など)。【変更 0.3404】^$n の色は図面の線色
-    JwwReader.applyTextPitch(t, ax, h, spacing, Math.hypot(ex - sx, ey - sy));
+    JwwReader.applyTextPitch(t, ax, h, spacing, end);
     if (vert) JwwReader.toVertical(t, ax, h);
     return t;
   }
@@ -581,12 +574,6 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     return { print, screen: hdr?.screen || JwwReader.JWW_SCREEN_COLORS };
   }
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.1234】均等割付の文字 (末尾が「・」の並び) なら「・」を除いた文字列、そうでなければ null (残りが空白だけのときも null) */
-  static evenSpread(text: string): string | null {
-    const m = /^(.*?)・+$/s.exec(text);
-    if (!m || !m[1] || /^[ 　]*$/.test(m[1])) return null;
-    return m[1];
-  }
   /**
    * 【追加 0.616】文字の幅と字間。jw_cad は全角を横のサイズ、半角をその半分で送り、字間も半角のあとは半分にする。
    * 見本の文字 1,646 個のうち 1,595 個は、この送りの合計が始点から終点までの長さにちょうど合う。
@@ -653,12 +640,12 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    * マーカーの回転、表示倍率は大きさの倍率 (0 は 1)。0.4062 までは、どれも点として描いていた (SXF 形式の寸法の矢印も)。
    * 知らないコード・0 は今までどおり点
    */
-  static tenMarker(code: number, x: number, y: number, rad: number, scale: number, p: EntityProperties): CadEntity | CadEntity[] {
-    const a = Number.isFinite(rad) ? rad : 0;
+  static tenMarker(code: number, x: number, y: number, cos: number, sin: number, deg: number, scale: number, p: EntityProperties): CadEntity[] {
+    // 【変更 0.9902】向き (矢印の cos・sin、点マーカーの角度) は部品が計算する
     let out: CadEntity[] = [];
-    if (code >= 1 && code <= 11) out = SxfAnnot.arrow(code, x, y, Math.cos(a), Math.sin(a), scale, p);
-    else if (code <= -1 && code >= -7) out = SxfAnnot.marker(-code, x, y, a * 180 / Math.PI, scale, p);
-    if (!out.length) return new CadPoint(new Point2D(x, y), p);
+    if (code >= 1 && code <= 11) out = SxfAnnot.arrow(code, x, y, cos, sin, scale, p);
+    else if (code <= -1 && code >= -7) out = SxfAnnot.marker(-code, x, y, deg, scale, p);
+    if (!out.length) return [new CadPoint(new Point2D(x, y), p)];
     // 形の属性は SXF の記号の属性 (実線・置き場所つき) なので、JWW の線色の番号と画面の色を写す (設定の「Jw_cad の画面の色」で描くため)
     for (const e of out) {
       const q = e.properties();
@@ -667,30 +654,6 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       if (p.jwwScreenColor) q.jwwScreenColor = p.jwwScreenColor;
     }
     return out;
-  }
-  // -------------------------------------------------------------------------------------------------
-  /**
-   * 【変更 0.9901】ソリッド (CDataSolid) を作る。v は部品の並び (角 p1, p2, p4, p3 の x, y と任意色 (-1 は無し))。0.9851 までの parseCDataSolid の読んだ後の所。
-   * 【重大バグ修正】ファイルは四角形の頂点を順番 (隣接順) に格納しており、p1,p2,p4,p3 とラベル付けすることで
-   * 共通描画ロジック (p1→p2→p4→p3) がそのまま正しい非交差の四角形を描く
-   */
-  static buildSolid(a: Float64Array, p: EntityProperties) {
-    const p1x = a[0], p1y = a[1], p2x = a[2], p2y = a[3], p4x = a[4], p4y = a[5], p3x = a[6], p3y = a[7];
-    // 【変更 0.758】線色 10 (任意色) の RGB (COLORREF)。既定の描き方では使わず、jw_cad の画面の色にしたときに使う
-    if (a[8] >= 0) p.jwwScreenColor = CadColor.fromHex(colorrefHex(a[8]), CadColor.RGB);
-    // 【追加 0.605】線種 (m_nPenStyle、ここでは penAttr) が 101 以上は円のソリッド (jwdatafmt.txt「円のソリッド」)。
-    // 四角形として読んでいたので、中心・半径などを角の座標とみなした形の崩れた四角形を描いていた。
-    if (p.penAttr >= 101) return JwwReader.circleSolid(p1x, p1y, p2x, p2y, p4x, p4y, p3x, p3y, p);
-    // 【変更 0.3402】角はファイルの順に結ぶ (辺が交わる蝶ネクタイ形は 2 つの三角形に塗れる)。Jw_cad 10.02.1 がそう塗ることを cad2d-ir (MIT) が
-    //   確かめている。0.1232〜0.3401 は ezjww の DXF への変換をまねて中心のまわりの角度の順に並べ直していたが、矢じりのような凹んだ形が
-    //   別の (数倍の面積の) 形になる誤りだった
-    const q = [new Point2D(p1x, p1y), new Point2D(p2x, p2y), new Point2D(p4x, p4y), new Point2D(p3x, p3y)];
-    // 【追加 0.1234】角が 2 点に重なった (面積の無い) ソリッドは、その色の線で描く (jww-tools (MIT) が Jw_cad の描き方として扱う)。0.1233 までは何も描かなかった
-    const v: Point2D[] = [];
-    for (const c of q) if (!v.length || c.x !== v[v.length - 1].x || c.y !== v[v.length - 1].y) v.push(c);
-    if (v.length > 1 && v[0].x === v[v.length - 1].x && v[0].y === v[v.length - 1].y) v.pop();
-    if (v.length === 2) return new CadLine(v[0], v[1], p);
-    return new CadSolid(q[0], q[1], q[3], q[2], p);
   }
   // -------------------------------------------------------------------------------------------------
   /**
@@ -707,49 +670,6 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       out.push({ label: i === 0 ? '保存時の表示' : i === 1 ? '範囲記憶' : 'マーク ' + (i - 1), box: [v.x - hw, v.y - hh, v.x + hw, v.y + hh] });
     });
     return out;
-  }
-  // -------------------------------------------------------------------------------------------------
-  /**
-   * 【追加 0.605】円のソリッド。値は読んだ順に 中心 X・Y、半径、扁平率、傾き角、開始角、円弧角、種類 (角度は弧度)。
-   * 塗りつぶし (CadHatch) の多角形にする。角度は円弧データと同じく傾き角 + 開始角から、円弧角の向き (負は時計回り) に取る。
-   *   線種 101: 種類 100 は全円、0 は扇形、5 は弓形、-1 は外側円弧 (円弧と両端の接線で囲む所。円弧角は 90° 以下)
-   *   線種 105・106: 円環。種類の欄が内側の円の半径。106 の楕円は外と内の差を長軸と短軸で同じにする。全円かは円弧角で決まる
-   *   線種 111 (円周) と仕様に無い線種: 塗り方が分からないので、外形の線だけ描く
-   */
-  static circleSolid(cx: number, cy: number, r: number, ecc: number, rot: number, sa: number, arc: number, kind: number, p: EntityProperties): CadEntity {
-    const style = p.penAttr;
-    const full = (style === 101 && kind === 100) || Math.abs(arc) >= 2 * Math.PI - 1e-9;
-    if (!(r > 0) || !(ecc > 0) || (style !== 101 && style !== 105 && style !== 106)) {
-      return JwwReader.enkoOutline(cx, cy, r, sa, arc, rot, ecc, style === 111 ? kind === 100 : full, p);
-    }
-    const cos = Math.cos(rot), sin = Math.sin(rot);
-    // 楕円の上の点 (k 倍した位置まで出せる。外側円弧の角に使う)
-    const at = (rx: number, ry: number, t: number, k = 1) => {
-      const x = rx * k * Math.cos(t), y = ry * k * Math.sin(t);
-      return new Point2D(cx + x * cos - y * sin, cy + x * sin + y * cos);
-    };
-    const sweep = full ? 2 * Math.PI : arc;
-    const n = Math.max(8, Math.ceil(Math.abs(sweep) / (2 * Math.PI) * 128));
-    const curve = (rx: number, ry: number) => {
-      const pts: Point2D[] = [];
-      for (let i = 0; i <= n; i++) if (!(full && i === n)) pts.push(at(rx, ry, sa + sweep * i / n));
-      return pts;
-    };
-    const outer = curve(r, r * ecc);
-    let loops: Point2D[][];
-    if (style === 105 || style === 106) {
-      const ri = kind, riy = style === 106 ? r * ecc - (r - ri) : ri * ecc;
-      const inner = ri > 0 && riy > 0 ? curve(ri, riy) : [];
-      if (full) loops = inner.length ? [outer, inner] : [outer];
-      else loops = [outer.concat(inner.length ? inner.reverse() : [new Point2D(cx, cy)])];
-    } else if (full || kind === 5) {
-      loops = [outer];
-    } else if (kind === -1 && Math.cos(sweep / 2) > 1e-6) {
-      loops = [outer.concat([at(r, r * ecc, sa + sweep / 2, 1 / Math.cos(sweep / 2))])];
-    } else {
-      loops = [[new Point2D(cx, cy)].concat(outer)];   // 扇形 (仕様に無い種類もここ)
-    }
-    return Object.assign(new CadHatch(loops, CadHatch.HatchType.SOLID, 'SOLID', 0, 1, p), { opaque: true });
   }
   // -------------------------------------------------------------------------------------------------
   /**
