@@ -101,6 +101,12 @@ export interface KernelsExports {
   tds_use(i: number): number;
   tds_emit_group(g: number, want: number, x0: number, x1: number, x2: number, x3: number): void;
   tds_read_free(): void;
+  fbx_sniff(head: number, len: number, total: number): number;   // 【追加 0.11510】FBX の節の木・場面 (fbx_read.rs)
+  fbx_open(data: number, len: number): void;
+  fbx_model(i: number): void;
+  fbx_tex(i: number): void;
+  fbx_end(): void;
+  fbx_close(): void;
   tiff_pages(data: number, len: number, budget: number, values: number, pagesMax: number): number;
   /** 【追加 0.11504】JPEG 圧縮の YCbCr のブロック (RGBA) を RGB に (takeResult) */
   tiff_ycc_rgba(data: number, len: number, prm: number): number;

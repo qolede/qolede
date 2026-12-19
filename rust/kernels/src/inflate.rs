@@ -131,3 +131,30 @@ pub unsafe extern "C" fn zip_inflate(input: *const u8, input_len: usize, hint: u
         End::Short => { set_result(out); CONSUMED = used; 3 }
     }
 }
+
+/// 【追加 0.11510】DecompressionStream('deflate') (zlib の頭つき) を need バイト読むまで読むのと同じ結果 (FBX の圧縮した配列。src/mesh/fbx.ts の 0.11509 までの inflate)。
+/// 出力は 16 KB ずつ届く (Node・ブラウザーの zlib の塊の大きさ)。壊れていれば、その塊の前までしか届かず、need に届かなければ None。
+/// 入力が途中で終わるのも None (終わりで壊れと分かる)。need に届いたらそこで止める (細工した塊が膨らんでも読まない)。返すのは先頭の need バイトまで
+pub(crate) fn zlib_stream(src: &[u8], need: usize) -> Option<Vec<u8>> {
+    let mut out: Vec<u8> = Vec::new();
+    if need == 0 { return Some(out); }
+    let mut z = Inflate::new(true, 15);
+    let mut used = 0usize;
+    loop {
+        let at = out.len();
+        out.resize(at + 16384, 0);
+        let (i0, o0) = (z.total_in(), z.total_out());
+        let r = z.decompress(&src[used..], &mut out[at..], InflateFlush::NoFlush);
+        let wrote = (z.total_out() - o0) as usize;
+        used += (z.total_in() - i0) as usize;
+        out.truncate(at + wrote);
+        match r {
+            Err(_) => return None,
+            Ok(Status::StreamEnd) => { out.truncate(need); return Some(out); }
+            Ok(_) => {
+                if out.len() >= need { out.truncate(need); return Some(out); }
+                if wrote < 16384 { return None; }
+            }
+        }
+    }
+}
