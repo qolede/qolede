@@ -13,16 +13,15 @@ const xml = (s: string) => new DOMParser().parseFromString(s, 'application/xml')
 // 部品の名前 → XML の文字の、小さな書庫の代わり
 const zipOf = (parts: Record<string, string>): any => ({
   xml: async (p: string) => (parts[p] !== undefined ? xml(parts[p]) : null),
+  text: async (p: string) => (parts[p] !== undefined ? parts[p] : null),   // 【追加 0.9914】
   bytes: async () => null,
   size: () => 0,   // 【追加 0.904】シートの大きさ (小さなシートは丸ごと解析する)
 });
 
 describe('Office の関係 (rels)', () => {
   test('Id の無い関係は入れない', async () => {
-    // happy-dom の getElementsByTagNameNS('*', …) は名前空間付きの要素を拾わないので、関係の要素の代わりを渡す
-    const rel = (a: Record<string, string>) => ({ getAttribute: (k: string) => (k in a ? a[k] : null) });
-    const doc = { getElementsByTagNameNS: () => [rel({ Type: 'x/image', Target: 'a.png' }), rel({ Id: 'rId2', Type: 'x/image', Target: 'b.png' })] };
-    const z: any = { xml: async () => doc };
+    // 【変更 0.9914】関係は部品 (ooxml.rs) が文字で読む
+    const z: any = { text: async () => '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="x/image" Target="a.png"/><Relationship Id="rId2" Type="x/image" Target="b.png"/></Relationships>' };
     const m = await readRels(z, 'xl/worksheets/sheet1.xml');
     expect([...m.keys()]).toEqual(['rId2']);
   });

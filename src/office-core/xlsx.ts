@@ -1,8 +1,9 @@
 import { OOXML_LIB_PRECOUNT_BYTES, SHEET_COLS, SHEET_LINKS, SHEET_ROWS, XLSX_SHEET_PIECE_CHARS, XLSX_SHEET_SPLIT_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { OfficeError, ooxmlAll, ooxmlAttr, hex6, ooxmlChild, ooxmlChildren, makeMedia, mixHex, ooxmlNum, onOff, parseTheme, parseXml, ooxmlPath, readRels, relOfType, ooxmlRelId, safeUrl, ooxmlText, xlColor } from './prelude';
+import { OfficeError, ooxmlAll, ooxmlAttr, ooxmlChild, ooxmlChildren, makeMedia, ooxmlNum, onOff, parseXml, ooxmlPath, readRels, relOfType, relsFromText, relsPathFor, ooxmlRelId, safeUrl, ooxmlText, xlColor } from './prelude';
+import { takeResult, utf16Bytes, withKernels } from '../common/kernels';   // 【追加 0.9914】
 import { unescapeX } from '../common/ooxml-escape';   // 【変更 0.3481】prelude から移した
 import { NumFmt } from './numfmt';
-import type { OfficeMedia, OfficeMediaRef, OfficeTheme, OfficeUrls, OfficeZip } from './prelude';
+import type { OfficeMedia, OfficeMediaRef, OfficeRel, OfficeTheme, OfficeUrls, OfficeZip } from './prelude';
 import type { DmlCtx } from './dml';
 import type { OdfChart } from './odf-chart';
 import { chartPartOfDrawing, readDmlChart } from './dml-chart';
@@ -138,50 +139,66 @@ function xlFont(el: Element | null, theme: OfficeTheme | null, indexed: (string 
   return f;
 }
 
+// ---- ブックの全体 (【変更 0.9914】rust/kernels/src/xlsx.rs の xlsx_book に移した) ------------------------------------------
+// workbook.xml (シートの一覧・日付の基準・開くシート)・書式 (書体・塗り・罫線・揃え・表示形式)・共有文字列 (書式付き文字)・テーマは部品が読み、
+// JSON で返す。ここは ZIP から部品の文字を出し、JSON を物にするだけ (組み込みの表示形式の文字は NumFmt.codeFor)。0.9913 までの TypeScript は
+// tests/unit/ref/xlsx-ts.ts。部品の文字を先にまとめて出すので、壊れた XML と大きすぎる・暗号化された部品が重なったときに先に出る知らせだけが
+// 0.9913 までと違うことがある (どちらも OfficeError)
+type RawXf = [number | null, string | null, number | null, XlAlign | null, string | number] | null;
+interface RawBook {
+  date1904: boolean; active: number; sheets: [string, string, string, string | null][]; theme: OfficeTheme;
+  fonts: XlFont[]; indexed: (string | null)[] | null; defaultFont: { name: string; sz: number }; borders: XlBorder[]; xfs: RawXf[];
+  sst: [string, [string, number | null][]?][];
+}
+interface BookSrc { wb: string; part: string; rels: string | null; relsName: string; theme: [string, string | null] | null; sst: [string, string | null] | null; styles: [string, string | null] | null }
+function readBook(src: BookSrc): RawBook {
+  return withKernels((k, put) => {
+    const at = (t: string | null | undefined) => t ? put(utf16Bytes(t)).ptr : 0;
+    const len = (t: string | null | undefined) => t ? t.length : 0;
+    const th = src.theme?.[1], ss = src.sst?.[1], sy = src.styles?.[1];
+    const has = (th != null ? 1 : 0) | (ss != null ? 2 : 0) | (sy != null ? 4 : 0) | (src.rels !== null ? 8 : 0);
+    const rc = k.xlsx_book(at(src.wb), len(src.wb), at(src.rels), len(src.rels), at(src.part), len(src.part), at(th), len(th), at(ss), len(ss), at(sy), len(sy), has);
+    const name = rc === -1 ? src.part : rc === -2 ? src.relsName : rc === -3 ? src.theme?.[0] : rc === -4 ? src.sst?.[0] : src.styles?.[0];
+    if (rc < 0) throw new OfficeError(name + ' を読めませんでした (XML として壊れています)。');
+    return JSON.parse(new TextDecoder().decode(takeResult(k))) as RawBook;
+  });
+}
+/** 部品の返した書式を物にする (書体・罫線は同じ番号のものを同じ物で持つ) */
+function stylesOf(raw: RawBook): XlStyles {
+  const xfs = raw.xfs.map((x): XlXf => x ? {
+    font: x[0] === null ? null : raw.fonts[x[0]], fill: x[1], border: x[2] === null ? null : raw.borders[x[2]], align: x[3],
+    fmt: typeof x[4] === 'number' ? NumFmt.codeFor(x[4], null) : x[4]
+  } : defaultXf());
+  return { xfs, defaultFont: raw.defaultFont, indexed: raw.indexed };
+}
 // Excel のブック (xlsx・xlsm) を読む。workbook.xml・書式・共有文字列・テーマを読み、シートの一覧を作る (シートの中身は readXlsxSheet)
 export async function readXlsx(z: OfficeZip, info: { urls: OfficeUrls }): Promise<XlWorkbook> {
   const rootRels = await readRels(z, '');
   const off = relOfType(rootRels, 'officeDocument');
   const wbPart = off ? off.target : 'xl/workbook.xml';
-  const wbDoc = await z.xml(wbPart);
-  if (!wbDoc) throw new OfficeError('ブックの本体 (workbook.xml) が見つかりませんでした。');
-  const wbRels = await readRels(z, wbPart);
-  const themeRel = relOfType(wbRels, 'theme');
-  const theme = parseTheme(themeRel ? await z.xml(themeRel.target) : null);
-  const wbPr = ooxmlAll(wbDoc, 'workbookPr')[0];
-  const date1904 = ooxmlAttr(wbPr, 'date1904') === '1' || ooxmlAttr(wbPr, 'date1904') === 'true';
-  // 共有文字列
-  const sstRel = relOfType(wbRels, 'sharedStrings');
-  const sst: XlRichText[] = [];
-  if (sstRel) {
-    const sd = await z.xml(sstRel.target);
-    if (sd) for (const si of ooxmlChildren(sd.documentElement, 'si')) sst.push(readRichText(si, theme, null));
-  }
-  // 書式
-  const stRel = relOfType(wbRels, 'styles');
-  const styles = await readXlsxStyles(stRel ? await z.xml(stRel.target) : null, theme);
-  // 共有文字列の書式付き文字の色は、ブックの色番号表で読み直す
-  if (styles.indexed) for (const s of sst) if (s.runs) s.runs.forEach(r => { if (r.fontEl) r.font = xlFont(r.fontEl, theme, styles.indexed); });
+  const wb = await z.text(wbPart);
+  if (wb === null) throw new OfficeError('ブックの本体 (workbook.xml) が見つかりませんでした。');
+  const relsName = relsPathFor(wbPart);
+  const rels = await z.text(relsName);
+  // 関係が壊れていれば、部品は出さずにブックの読みに任せる (workbook.xml が壊れていればそちらを知らせる。0.9913 までと同じ順)
+  let wbRels = new Map<string, OfficeRel>();
+  if (rels !== null) { try { wbRels = relsFromText(rels, wbPart, relsName); } catch (e) { if (!(e instanceof OfficeError)) throw e; } }
+  const part = async (type: string): Promise<[string, string | null] | null> => {
+    const r = relOfType(wbRels, type);
+    return r ? [r.target, await z.text(r.target)] : null;
+  };
+  const raw = readBook({ wb, part: wbPart, rels, relsName, theme: await part('theme'), sst: await part('sharedStrings'), styles: await part('styles') });
+  const theme = raw.theme, date1904 = raw.date1904;
+  const styles = stylesOf(raw);
+  const sst: XlRichText[] = raw.sst.map(([text, runs]) => runs ? { text, runs: runs.map(([t, f]) => ({ text: t, font: f === null ? null : raw.fonts[f] })) } : { text });
   const media = makeMedia(z, info.urls);
-  const sheets: XlSheetEntry[] = [];
-  const view = ooxmlAll(wbDoc, 'workbookView')[0];
-  for (const sh of ooxmlAll(wbDoc, 'sheet')) {
-    const id = ooxmlRelId(sh);
-    const r = id ? wbRels.get(id) : undefined;
-    const kind = !r ? 'other' : (r.type === 'worksheet' ? 'sheet' : (r.type === 'chartsheet' ? 'chart' : 'other'));
-    const part = r ? r.target : null;
-    sheets.push({
-      name: ooxmlAttr(sh, 'name') || '',
-      state: ooxmlAttr(sh, 'state') || 'visible',
-      kind,
-      load: kind === 'sheet' && part ? () => readXlsxSheet(z, part, sst, theme, styles, media, date1904) : null,
-      chart: kind === 'chart' && part ? () => readChartSheet(z, part, theme, date1904) : null
-    });
-  }
+  const sheets: XlSheetEntry[] = raw.sheets.map(([name, state, kind, part]) => ({
+    name, state, kind,
+    load: kind === 'sheet' && part ? () => readXlsxSheet(z, part, sst, theme, styles, media, date1904) : null,
+    chart: kind === 'chart' && part ? () => readChartSheet(z, part, theme, date1904) : null
+  }));
   if (!sheets.length) throw new OfficeError('シートが 1 枚もありませんでした。');
-  let active = ooxmlNum(ooxmlAttr(view, 'activeTab'), 0);
-  if (!sheets[active] || sheets[active].state !== 'visible') active = Math.max(0, sheets.findIndex(s => s.state === 'visible'));
-  return { format: 'xlsx', date1904, sheets, active, xfs: styles.xfs, defaultFont: styles.defaultFont, theme };
+  return { format: 'xlsx', date1904, sheets, active: raw.active, xfs: styles.xfs, defaultFont: styles.defaultFont, theme };
 }
 
 /**
@@ -230,65 +247,9 @@ function readRichText(si: Element, theme: OfficeTheme | null, indexed: (string |
   return { text: whole, runs };
 }
 
-// 【変更 0.3483】試験のため export
-export function readXlsxStyles(doc: Document | null, theme: OfficeTheme) {
-  const st: XlStyles = { xfs: [], defaultFont: { name: 'ＭＳ Ｐゴシック', sz: 11 }, indexed: null };
-  if (!doc) { st.xfs.push(defaultXf()); return st; }
-  const root = doc.documentElement;
-  const ic = ooxmlPath(root, 'colors', 'indexedColors');
-  if (ic) st.indexed = ooxmlChildren(ic, 'rgbColor').map(c => hex6(ooxmlAttr(c, 'rgb')));
-  const fmts = new Map();
-  for (const nf of ooxmlChildren(ooxmlChild(root, 'numFmts'), 'numFmt')) fmts.set(ooxmlNum(ooxmlAttr(nf, 'numFmtId'), 0), ooxmlAttr(nf, 'formatCode') || 'General');
-  const fonts = ooxmlChildren(ooxmlChild(root, 'fonts'), 'font').map(f => xlFont(f, theme, st.indexed));
-  if (fonts[0]) st.defaultFont = { name: fonts[0].name || 'ＭＳ Ｐゴシック', sz: fonts[0].sz || 11 };
-  const fills = ooxmlChildren(ooxmlChild(root, 'fills'), 'fill').map(f => {
-    const pf = ooxmlChild(f, 'patternFill');
-    if (pf) {
-      const pt = ooxmlAttr(pf, 'patternType');
-      if (!pt || pt === 'none') return null;
-      const fg = xlColor(ooxmlChild(pf, 'fgColor'), theme, st.indexed);
-      const bg = xlColor(ooxmlChild(pf, 'bgColor'), theme, st.indexed);
-      if (pt === 'solid') return fg || bg || null;
-      // 網掛けの模様は再現しない。前景と背景の中間の色で塗る。
-      const ratio = ({ gray125: 0.125, gray0625: 0.0625, lightGray: 0.25, mediumGray: 0.5, darkGray: 0.75 } as Record<string, number>)[pt] || 0.5;
-      return mixHex(bg || '#FFFFFF', fg || '#000000', ratio);
-    }
-    const gf = ooxmlChild(f, 'gradientFill');
-    if (gf) {
-      const stop = ooxmlChildren(gf, 'stop')[0];
-      return stop ? xlColor(ooxmlChild(stop, 'color'), theme, st.indexed) : null;
-    }
-    return null;
-  });
-  const borders = ooxmlChildren(ooxmlChild(root, 'borders'), 'border').map(b => {
-    const side = (n: string): XlBorderSide | null => {
-      const e = ooxmlChild(b, n);
-      const s = ooxmlAttr(e, 'style');
-      if (!e || !s || s === 'none') return null;
-      return { style: s, color: xlColor(ooxmlChild(e, 'color'), theme, st.indexed) || '#000000' };
-    };
-    // 【追加 0.3483】斜線 (diagonal の線を diagonalUp・diagonalDown の向きに引く)
-    const dg = side('diagonal'), on = (n: string) => xsdBool(ooxmlAttr(b, n), false);
-    return { l: side('left') || side('start'), r: side('right') || side('end'), t: side('top'), b: side('bottom'),
-      ...(dg && on('diagonalUp') ? { up: dg } : {}), ...(dg && on('diagonalDown') ? { down: dg } : {}) };
-  });
-  for (const xf of ooxmlChildren(ooxmlChild(root, 'cellXfs'), 'xf')) {
-    const al = ooxmlChild(xf, 'alignment');
-    const id = ooxmlNum(ooxmlAttr(xf, 'numFmtId'), 0);
-    st.xfs.push({
-      font: fonts[ooxmlNum(ooxmlAttr(xf, 'fontId'), 0)] || fonts[0] || null,
-      fill: fills[ooxmlNum(ooxmlAttr(xf, 'fillId'), 0)] || null,
-      border: borders[ooxmlNum(ooxmlAttr(xf, 'borderId'), 0)] || null,
-      align: al ? {
-        h: ooxmlAttr(al, 'horizontal'), v: ooxmlAttr(al, 'vertical'), wrap: ooxmlAttr(al, 'wrapText') === '1' || ooxmlAttr(al, 'wrapText') === 'true',
-        indent: ooxmlNum(ooxmlAttr(al, 'indent'), 0), rot: ooxmlNum(ooxmlAttr(al, 'textRotation'), 0),
-        shrink: xsdBool(ooxmlAttr(al, 'shrinkToFit'), false)   // 【変更 0.3483】true も (E7)
-      } : null,
-      fmt: NumFmt.codeFor(id, fmts)
-    });
-  }
-  if (!st.xfs.length) st.xfs.push(defaultXf());
-  return st;
+// 【変更 0.9914】試験のため export。書式の XML (styles.xml の文字。null なら無い) を部品 (xlsx.rs) で読む。theme はテーマの XML の文字
+export function readXlsxStyles(text: string | null, theme: string | null = null): XlStyles {
+  return stylesOf(readBook({ wb: '<workbook/>', part: 'xl/workbook.xml', rels: null, relsName: '', theme: theme === null ? null : ['theme', theme], sst: null, styles: text === null ? null : ['styles', text] }));
 }
 export function defaultXf(): XlXf {
   return { font: null, fill: null, border: null, align: null, fmt: 'General' };

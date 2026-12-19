@@ -9,6 +9,7 @@ import { parseDelimited } from '../../src/office-core/office-open';
 const xml = (s: string) => new DOMParser().parseFromString(s, 'application/xml');
 const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 /** 部品の名前 → XML の小さな書庫の代わり。関係 (rels) は happy-dom が名前空間付きの要素を拾わないので、要素の代わりを渡す */
+const relsText = (rels: Record<string, string>[]) => '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + rels.map(a => '<Relationship' + Object.entries(a).map(([k, v]) => ' ' + k + '="' + v.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;') + '"').join('') + '/>').join('') + '</Relationships>';   // 【追加 0.9914】関係は部品が文字で読む
 function zipOf(sheet: string, rels: Record<string, string>[] = []): any {
   const rel = (a: Record<string, string>) => ({ getAttribute: (k: string) => (k in a ? a[k] : null) });
   const relDoc = { getElementsByTagNameNS: () => rels.map(rel), getElementsByTagName: () => rels.map(rel) };
@@ -23,6 +24,7 @@ function zipOf(sheet: string, rels: Record<string, string>[] = []): any {
   };
   return {
     xml: async (p: string) => (p.endsWith('.rels') ? relDoc : p === 'xl/worksheets/sheet1.xml' ? sheetDoc() : null),
+    text: async (p: string) => (p.endsWith('.rels') ? relsText(rels) : null),
     bytes: async () => null,
     size: () => 0,   // 【追加 0.904】シートの大きさ (小さなシートは丸ごと解析する)
   };
