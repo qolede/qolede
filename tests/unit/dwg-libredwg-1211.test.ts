@@ -147,13 +147,15 @@ describe('0.1214 MESH・HELIX・OLE の枠', () => {
       expect(sp[0].knotsArr.length).toBe(sp[0].cpts.length + 4);
     }, 60000);
   }
-  test('DXF の MESH: 代理図形の長さの 92 を頂点の数と取り違えない', () => {
-    const c = (code: number, value: string | number) => ({ code, value: String(value) });
+  test('DXF の MESH: 代理図形の長さの 92 を頂点の数と取り違えない', async () => {
+    // 【変更 0.10856】値は部品 (dxf_doc.rs の mesh) が読むので、図面として読ませる (0.10855 までは meshOf を組で直に呼んだ)
+    const c = (code: number, value: string | number) => `${code}\n${value}\n`;
     const codes = [c(100, 'AcDbEntity'), c(92, 1376), c(100, 'AcDbSubDMesh'), c(71, 2), c(72, 0), c(91, 0), c(92, 3),
       c(10, 0), c(20, 0), c(30, 0), c(10, 1), c(20, 0), c(30, 0), c(10, 0), c(20, 1), c(30, 0),
       c(93, 4), c(90, 3), c(90, 0), c(90, 1), c(90, 2), c(94, 3), c(90, 0), c(90, 1), c(90, 1), c(90, 2), c(90, 2), c(90, 0)];
-    const out: any = (DxfReader as any).meshOf(codes, undefined);
-    expect(out.map((e: any) => e.constructor.name)).toEqual(['CadLine', 'CadLine', 'CadLine']);
+    const dxf = '0\nSECTION\n2\nENTITIES\n0\nMESH\n' + codes.join('') + '0\nENDSEC\n0\nEOF\n';
+    const doc: any = await DxfReader.parse(new TextEncoder().encode(dxf).buffer, 'a.dxf');
+    expect(doc._entities.map((e: any) => e.constructor.name)).toEqual(['CadLine', 'CadLine', 'CadLine']);
   });
 });
 

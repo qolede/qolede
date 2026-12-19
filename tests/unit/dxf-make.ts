@@ -180,7 +180,8 @@ export class DxfMaker {
   /** 群コードの並び codes に沿って 1 つの記録を作る (ときどき抜く・重ねる・入れ替える・点を繰り返す) */
   record(type: string, codes: number[]): Pair[] {
     const r = this.rnd, out: Pair[] = [{ c: 0, v: type }];
-    if ((type === 'MULTILEADER' || type === 'MLEADER') && r(3) > 0) return this.mleader(type);   // 【追加 0.10854】CONTEXT_DATA{ の入れ子の並び
+    if ((type === 'MULTILEADER' || type === 'MLEADER') && r(3) > 0) return this.mleader(type);
+    if (type === 'MESH' && r(3) > 0) return this.mesh();   // 【追加 0.10856】頂点・面・辺の並び   // 【追加 0.10854】CONTEXT_DATA{ の入れ子の並び
     let list = codes.length ? codes.slice() : GENERIC;
     if (r(6) === 0) list = list.filter(() => r(3) > 0);
     // 点を繰り返す図形 (折れ線・スプライン・ハッチング・引出線など)
@@ -196,6 +197,23 @@ export class DxfMaker {
     if (r(this.weird * 2) === 0 && out.length > 3) { const i = 1 + r(out.length - 1), j = 1 + r(out.length - 1); [out[i], out[j]] = [out[j], out[i]]; }
     if (type === 'MTEXT' && r(3) === 0) out.push(...this.mtextCols());   // 【追加 0.10855】段組み
     if (r(8) === 0) out.push({ c: 1001, v: this.pick(['ACAD', 'AcadAnnotative', 'DSTYLE']) }, { c: 1000, v: 'DSTYLE' }, { c: 1002, v: '{' }, { c: 1070, v: this.numText(this.pick([40, 140, 147, 41, 77, 271, 173, 342])) }, { c: this.pick([1040, 1070, 1005]), v: this.numText(this.num()) }, { c: 1002, v: '}' });
+    return out;
+  }
+  /** 【追加 0.10856】MESH: 代理図形の 92 (ときどき)・100 AcDbSubDMesh・92 頂点の数と頂点・93 と面の並び・94 と辺の並び (数はときどき合わない) */
+  mesh(): Pair[] {
+    const r = this.rnd, out: Pair[] = [{ c: 0, v: 'MESH' }, { c: 5, v: this.handle() }, { c: 8, v: this.pick(this.layers) }];
+    const cnt = (n: number) => this.numText(r(5) ? n : this.pick([n + 1, n - 1, -1, 0, NaN, 0x10]));
+    const put = (c: number, v: string) => { if (r(this.weird * 4)) out.push({ c, v }); };
+    if (r(3) === 0) put(92, this.numText(r(40)));
+    if (r(6)) put(100, 'AcDbSubDMesh');
+    put(71, '2'); put(72, '0'); put(91, this.numText(r(3)));
+    const nv = r(7); put(92, cnt(nv));
+    for (let k = 0; k < nv; k++) { put(10, this.numText(this.num())); put(20, this.numText(this.num())); put(30, '0'); }
+    const nf = r(3), fl: string[] = [];
+    for (let f = 0; f < nf; f++) { const m = 3 + r(2); fl.push(String(m)); for (let q = 0; q < m; q++) fl.push(this.numText(r(nv + 2))); }
+    put(93, cnt(fl.length)); for (const v of fl) put(90, v);
+    const ne = r(4); put(94, cnt(ne)); for (let e = 0; e < ne * 2; e++) put(90, this.numText(r(nv + 2)));
+    put(95, '0'); put(90, '0');
     return out;
   }
   /** 【追加 0.10855】MTEXT の段組み: R2007 の 75〜50 の並び・R2018 の埋め込みの物 (101)・R2000 の拡張データ (ACAD_MTEXT_*) のどれか (重ねることも) */
