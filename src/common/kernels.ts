@@ -12,7 +12,6 @@
 //   試験 (Node) は tests/unit/setup-kernels.ts が渡す。
 // =================================================================================================
 import { base64ToBytes } from './base64';
-import { decodeShortText } from './text-encoding';   // 【追加 0.9421】W2D の文字 (js_text_decode)
 
 export interface KernelsExports {
   memory: WebAssembly.Memory;
@@ -234,6 +233,9 @@ export interface KernelsExports {
   // 【追加 0.9811】JWK (jwk.rs)。jwk_read は 0 できた・1 UserError (OUT_F64 と OUT_TEXT)
   jwk_is(data: number, len: number): number;
   jwk_read(data: number, len: number, recordsMax: number, poolMax: number, textBytes: number): number;
+  // 【追加 0.9812】文字コードの見分け (text_encoding.rs)。te_detect は 0 答え・1 次に置く所 (OUT_F64)。te_op は小さな確かめ
+  te_detect(p: number, n: number, off: number, total: number, sniff: number, step: number): number;
+  te_op(op: number, p: number, n: number): number;
   // 【追加 0.9381】AVI の見出しとチャンクの位置の並び (avi.rs)
   avi_hdrl(data: number, len: number): number;
   avi_idx1(data: number, len: number, n: number, base: number, count: number, max: number): number;
@@ -370,12 +372,13 @@ export function kernelsModule(): WebAssembly.Module {
 }
 // 【追加 0.9421】DGN の読み取り (dgn.rs) は Math.hypot (2 つと 4 つの引数) と、名前を JS の文字にして番号にする所 (setNameHook) も呼ぶ
 let nameHook: ((ptr: number, len: number) => number) | null = null;
+const enc8 = new TextEncoder();   // 【追加 0.9812】js_td8
 /** 【追加 0.9431】部品が名前のバイト列 (部品のメモリーの ptr・len) を渡してくる所を差し替える。null なら -1 を返す */
 export function setNameHook(f: ((ptr: number, len: number) => number) | null): void { nameHook = f; }
 /**
  * 【追加 0.6952】部品が呼ぶ JS の関数。SXF の第 2 段の三角関数は JS の Math と 1 ビットも同じ値にするため JS のものを使う。
  * 【変更 0.9451】部品ごとに作る (W2D の文字を読む js_text_decode・js_text_take はその部品のメモリーを読み書きする)。
- *   js_text_decode(p, n): p から n バイトを decodeShortText (読めなければ Shift_JIS) で読み、UTF-16 の符号の数を返す。
+ *   【変更 0.9812】js_text_decode (W2D の文字を JS の decodeShortText で読む) はやめた (text_encoding.rs の short_text)。
  * 【変更 0.9411】平面直角座標の変換 (plane.rs) も、前の TypeScript と同じ値にするため sinh・cosh・asin・atan・atanh・pow (** と同じ) を JS のものを使う
  *   js_text_take(dst): 直前に読んだ文字の符号を dst に写す。js_hypot は Math.hypot (W2D の文字の高さ)
  */
@@ -388,11 +391,6 @@ function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExpo
     js_sinh: Math.sinh, js_cosh: Math.cosh, js_asin: Math.asin, js_atan: Math.atan, js_atanh: Math.atanh, js_pow: Math.pow, js_hypot4: Math.hypot,
     js_hypot2: Math.hypot, js_hypot3: Math.hypot,   // 【追加 0.9481】ACIS・代理図形 (acis.rs・proxy_gfx.rs)
     js_dgn_name: (ptr: number, len: number) => (nameHook ? nameHook(ptr >>> 0, len >>> 0) : -1),
-    js_text_decode(p: number, n: number): number {
-      const b = new Uint8Array(k!.memory.buffer, p >>> 0, n >>> 0).slice();
-      pending = decodeShortText(b) ?? new TextDecoder('shift_jis').decode(b);
-      return pending.length;
-    },
     // 【追加 0.9809】MIME の文字 (mime.rs): new TextDecoder(label).decode。投げたら -1。文字は js_text_take で渡す
     js_td(p: number, n: number, lp: number, ln: number, fatal: number): number {
       const m = k!.memory.buffer;
@@ -404,6 +402,20 @@ function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExpo
         pending = td.decode(new Uint8Array(m, p >>> 0, n >>> 0));
       } catch { return -1; }
       return pending.length;
+    },
+    // 【追加 0.9812】new TextDecoder(label).encoding (文字コードの名前の本当の名前。text_encoding.rs)。作れなければ -1
+    js_td_enc(lp: number, ln: number): number {
+      try { pending = new TextDecoder(u16String(new Uint16Array(k!.memory.buffer, lp >>> 0, ln >>> 0))).encoding; } catch { return -1; }
+      return pending.length;
+    },
+    // 【追加 0.9812】new TextDecoder(label).decode の字を UTF-8 にして dst に書く (text_encoding.rs が字を数える)。投げたら -1
+    js_td8(p: number, n: number, lp: number, ln: number, dst: number, cap: number): number {
+      const m = k!.memory.buffer;
+      const label = u16String(new Uint16Array(m, lp >>> 0, ln >>> 0));
+      let td = decoders.get('0' + label);
+      try { if (!td) { td = new TextDecoder(label); if (decoders.size < 64) decoders.set('0' + label, td); } } catch { return -1; }
+      const t = td.decode(new Uint8Array(m, p >>> 0, n >>> 0));
+      return enc8.encodeInto(t, new Uint8Array(m, dst >>> 0, cap >>> 0)).written;
     },
     js_text_take(dst: number): void {
       const u = new Uint16Array(k!.memory.buffer, dst >>> 0, pending.length);
