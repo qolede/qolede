@@ -60,7 +60,7 @@ describe.skipIf(!has)('POI の見本', () => {
     expect((errOf(() => readXls(cfbOf('password.xls'))) as OfficePasswordError).wrong).toBe(false);
     expect((errOf(() => readXls(cfbOf('xor-encryption-abc.xls'), 'abd')) as OfficePasswordError).wrong).toBe(true);
   });
-  it('.ppt は 2 番目の予備 (@web-ppt/core) がパスワードで解く', async () => {
+  it('.ppt は予備の読み取りがパスワードで解く (【変更 0.10758】自前の rust/ppt。0.10757 までは @web-ppt/core)', async () => {
     await expect(PptFallback.open(ab('Password_Protected-hello.ppt'), null)).rejects.toBeInstanceOf(OfficePasswordError);
     const doc = await PptFallback.open(ab('Password_Protected-hello.ppt'), null, 'hello');
     expect(doc.pages).toBe(1);
