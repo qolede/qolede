@@ -197,3 +197,34 @@ export function decodeShortText(b: Uint8Array): string | null { return opBytes(5
  * 無く、2 バイトの字 (かな・漢字・全角の記号) が 2 つ以上あり、ASCII でない字の半分以上がそれであること
  */
 export function sjisLooksJapanese(u8: Uint8Array): boolean { return opBytesNum(7, u8) === 1; }
+
+/**
+ * 【追加 0.9813】書庫の中の名前をまとめて文字にする (text_encoding.rs の te_names)。zip は ZIP の決め方 (flags は名前ごとに 1 = UTF-8 の印、
+ * 2 = Unicode Path があるので読まない (空を返す))、ほか (LZH・tar・ISO・RAR) は書庫ごとに UTF-8・Shift_JIS・1 つずつを決める
+ * (0.2501 の archiveNameMode)。0.9812 までの決め方は common/zip.ts の _nameAll と common/archive.ts の archiveNameMode
+ */
+export function archiveNames(names: Uint8Array[], zipFlags?: number[]): string[] {
+  if (!names.length) return [];
+  let total = 0;
+  for (const b of names) total += b.length;
+  const all = new Uint8Array(total);
+  const meta = new Float64Array(names.length * 2);
+  let p = 0;
+  names.forEach((b, i) => { all.set(b, p); p += b.length; meta[2 * i] = b.length; meta[2 * i + 1] = zipFlags?.[i] ?? 0; });
+  return withTe((k, put) => {
+    k.te_names(zipFlags ? 1 : 0, put(all), all.length, put(new Uint8Array(meta.buffer)), names.length);
+    const lens = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
+    let n = 0;
+    for (const l of lens) n += l;
+    // 名前は TextDecoder・CP437 で作った字だけ (対になっていないサロゲートが無い) なので、UTF-16LE として一度に読む (速い)
+    const t = n ? new TextDecoder('utf-16le', { ignoreBOM: true }).decode(new Uint16Array(k.memory.buffer, k.text_ptr() >>> 0, n)) : '';
+    const out: string[] = [];
+    let q = 0;
+    for (const l of lens) { out.push(t.slice(q, q + l)); q += l; }
+    return out;
+  });
+}
+/** 【追加 0.9813】書庫の名前 1 つ (ASCII だけならそのまま、decodeShortText、読めなければ Shift_JIS)。0.9812 までは common/archive.ts の nameText */
+export function archiveNameText(b: Uint8Array): string { return opBytes(16, b)!; }
+/** 【移動 0.9813】CP437 (ZIP の決まりで、UTF-8 の印の無い名前の既定の文字コード。RTF の 437 も)。0.9812 までは common/zip.ts */
+export function cp437(b: Uint8Array): string { return opBytes(15, b)!; }

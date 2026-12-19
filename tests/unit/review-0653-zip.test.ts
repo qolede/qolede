@@ -3,7 +3,8 @@
 // 入力はレビューの台本 (reports/review-0653-cp437-name-check.cjs・zip-eocd-comment-check.cjs・zip-entry-times-check.cjs) と同じ形。
 import { deflateRawSync } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
-import { cp437, ZipReader } from '../../src/common/zip';
+import { ZipReader } from '../../src/common/zip';
+import { cp437 } from '../../src/common/text-encoding';   // 【変更 0.9813】common/zip から
 import { crc32 } from '../../src/common/crc32';
 import { ZipDelivery } from '../../src/common/zip-delivery';
 
