@@ -40,6 +40,7 @@ pub extern "C" fn dwg_ent_body_s(kind: i32, pos: f64, end: f64, ver: i32, spos: 
         1004 => mleader(&mut r, sr.as_mut(), ver),   // 【追加 0.10721】MULTILEADER
         78 => hatch(&mut r, sr.as_mut(), ver),   // 【追加 0.10722】HATCH
         1006 => mpolygon(&mut r, sr.as_mut(), ver),   // 【追加 0.10723】MPOLYGON
+        1014 => arc_text(&mut r, sr.as_mut(), ver),   // 【追加 0.10801】ARCALIGNEDTEXT
         _ => Err(-1),
     };
     let o = rec();
@@ -1107,6 +1108,26 @@ fn ole(r: &mut Bits, v: i32, r13: bool) -> R<()> {
         if !eq(ul[1], ur[1]) || !eq(ll[1], lr[1]) || !eq(ul[0], ll[0]) || !eq(ur[0], lr[0]) { return Ok(()); }
     }
     o[2] = 1.0; o[3] = ul[0]; o[4] = ul[1]; o[5] = lr[0]; o[6] = lr[1];
+    Ok(())
+}
+
+/// 【追加 0.10801】円弧に沿う文字 (ARCALIGNEDTEXT)。並びは LibreDWG の dwg2.spec: 高さ・幅の倍率・字間 (数を文字で)・スタイル・書体・
+/// 大きな書体・文字・円弧からの離れ・右と左の空き (数を文字で)・中心 3BD・半径 BD・始めと終わりの角度 BD・押し出し 3BD・円弧の色 BL・
+/// BS が 6 つ・揃え・逆・ウィザード・位置・向き (BS)。文字 10 個は REC 10 + 3i (ent_t、i = 0〜9、数を文字にしたものも JS が読む)、
+/// 2〜4 = 中心、5 = 半径、6・7 = 始めと終わりの角度 (弧度)、8 = 揃え、9 = 逆、40 = 位置、41 = 向き。文字のバイトは RESULT
+fn arc_text(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
+    let mut out: Vec<u8> = Vec::new();
+    for i in 0..10 { ent_t(r, sr.as_deref_mut(), v, &mut out, 10 + 3 * i)?; }
+    let c = r.bd3()?; let radius = r.bd()?; let sa = r.bd()?; let ea = r.bd()?;
+    r.bd3()?; r.bl()?;
+    for _ in 0..6 { r.bs()?; }
+    let align = r.bs()?; let reverse = r.bs()?;
+    r.bs()?;
+    let position = r.bs()?; let direction = r.bs()?;
+    crate::set_result(out);
+    let o = rec();
+    o[2] = c[0]; o[3] = c[1]; o[4] = c[2]; o[5] = radius; o[6] = sa; o[7] = ea;
+    o[8] = align as f64; o[9] = reverse as f64; o[40] = position as f64; o[41] = direction as f64;
     Ok(())
 }
 
