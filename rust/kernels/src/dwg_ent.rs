@@ -3,7 +3,7 @@
 // JS (src/cad-engine/dwg-kernel.ts の body) は、読んだ数から図形の物 (CadLine など) を作るだけ。
 // 受け渡し: dwg_ent_body(種類, 位置, 終わり, 版)。REC[1] は読み終えた位置、REC[2..] は種類ごとの数 (下の各関数の説明)。
 // 状態の値は dwg_bits の E_* (0 = できた)。段ごとに 1〜2 種ずつ足す。
-use crate::dwg_bits::{Bits, R, E_LWPL_COUNT, E_SPL_COUNT};
+use crate::dwg_bits::{Bits, R, E_LWPL_COUNT, E_SPL_COUNT, E_ML_COUNT};
 use crate::dwg_obj::{data, rec};
 
 /// 本体を読む種類 (DWG の図形の型の番号と同じ)
@@ -37,6 +37,7 @@ pub extern "C" fn dwg_ent_body_s(kind: i32, pos: f64, end: f64, ver: i32, spos: 
         44 => mtext(&mut r, sr.as_mut(), ver),   // 【追加 0.10601】
         46 => tolerance(&mut r, sr.as_mut(), ver),   // 【追加 0.10641】
         20..=26 | 1003 | 1013 => dimension(&mut r, sr.as_mut(), ver, kind),   // 【追加 0.10661】
+        1004 => mleader(&mut r, sr.as_mut(), ver),   // 【追加 0.10721】MULTILEADER
         _ => Err(-1),
     };
     let o = rec();
@@ -590,6 +591,134 @@ fn dim_tail(r: &mut Bits, kind: i32) -> R<()> {
     let o = rec();
     o[6] = def[0]; o[7] = def[1]; o[13] = rot;
     if let Some((a, b)) = fp { o[8] = 1.0; o[9] = a[0]; o[10] = a[1]; o[11] = b[0]; o[12] = b[1]; }
+    Ok(())
+}
+
+/// 【追加 0.10721】CMC (dwg-annot.ts の readDwgCmc と同じ並び): REC[at] = 番号、at+1 = RGB (無ければ NaN)、at+2 = 値 (u32。R2000 までは NaN)。名前は読み飛ばす
+fn cmc_rec(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, at: usize) -> R<()> {
+    let idx = r.bs()?;
+    if v < 18 { let o = rec(); o[at] = idx as f64; o[at + 1] = f64::NAN; o[at + 2] = f64::NAN; return Ok(()); }
+    let val = r.bl()?;
+    let fl = r.ub()?;
+    let mut skip: Vec<u8> = Vec::new();
+    if fl & 1 != 0 { ent_t(r, sr.as_deref_mut(), v, &mut skip, 60)?; }
+    if fl & 2 != 0 { ent_t(r, sr.as_deref_mut(), v, &mut skip, 60)?; }
+    let u = val as u32;
+    let kind = (u >> 24) & 0xFF;
+    let o = rec();
+    o[at] = if kind == 0xC3 { (u & 0xFF) as f64 } else { idx as f64 };
+    o[at + 1] = if kind == 0xC2 { (u & 0xFFFFFF) as f64 } else { f64::NAN };
+    o[at + 2] = u as f64;
+    Ok(())
+}
+
+/// MULTILEADER の数の上限 (dwg-annot.ts の MAX と同じ)。越えれば E_ML_COUNT (REC 40 = その数)
+const ML_MAX: i32 = 5000;
+fn ml_count(n: i32) -> R<i32> {
+    if !(n >= 0 && n <= ML_MAX) { rec()[40] = n as f64; return Err(E_ML_COUNT); }
+    Ok(n)
+}
+
+/// 【追加 0.10721】MULTILEADER (仕様書 20.4.48・20.4.86。並びは 0.10662 までの dwg-annot.ts の readDwgMLeader と同じ)。
+/// OUT_F64: 根の数、根ごとに 点の有無・点 3・向きの有無・向き 3 (無ければ 0)・折れの長さ・線の数、線ごとに 点の数・点 X・Y・Z…。
+/// REC 2 = 尺度、3 = 文字の高さ、4 = 矢印の大きさ、5 = 隙間、6 = 文字のそろえ方、7 = 内容 (0 無し・1 文字・2 ブロック)、
+/// 8〜10 = 位置、11〜13 = 文字の向きかブロックの尺度、14 = 回転、15 = 幅、16 = 高さ、17 = 行送り、18〜20 = 色 (cmc_rec)、21〜23 = 文字 (ent_t)、
+/// 24 = 引出線の種類、25〜27 = 引出線の色、28 = 着地、29 = 折れ、30 = 着地の距離、31 = スタイルの矢印の大きさ、32 = 線の数の合計。文字のバイトは RESULT
+fn mleader(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
+    let out = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    out.clear();
+    let mut txt: Vec<u8> = Vec::new();
+    for i in 2..=32 { rec()[i] = 0.0; }
+    if v >= 24 { r.bs()?; }
+    let nr = ml_count(r.bl()?)?;
+    out.push(nr as f64);
+    let mut lines_all = 0;
+    for _ in 0..nr {
+        let hp = r.bit()?;
+        let hd = r.bit()?;
+        let c = if hp { r.bd3()? } else { [0.0; 3] };
+        let d = if hd { r.bd3()? } else { [0.0; 3] };
+        out.push(if hp { 1.0 } else { 0.0 }); out.extend_from_slice(&c);
+        out.push(if hd { 1.0 } else { 0.0 }); out.extend_from_slice(&d);
+        let nb = ml_count(r.bl()?)?;
+        for _ in 0..nb { r.bd3()?; r.bd3()?; }
+        r.bl()?;
+        let dl = r.bd()?;
+        out.push(dl);
+        let nl = ml_count(r.bl()?)?;
+        out.push(nl as f64);
+        for _ in 0..nl {
+            let np = ml_count(r.bl()?)?;
+            out.push(np as f64);
+            for _ in 0..np { let q = r.bd3()?; out.extend_from_slice(&q); }
+            let nlb = ml_count(r.bl()?)?;
+            for _ in 0..nlb { r.bd3()?; r.bd3()?; }
+            r.bl()?;
+            if v >= 24 {
+                r.bs()?;
+                cmc_rec(r, sr.as_deref_mut(), v, 41)?;
+                r.bl()?; r.bd()?; r.bl()?;
+            }
+            lines_all += 1;
+        }
+        if v >= 24 { r.bs()?; }
+    }
+    let scale = r.bd()?;
+    r.bd3()?;
+    let th = r.bd()?;
+    let asz = r.bd()?;
+    let gap = r.bd()?;
+    r.bs()?; r.bs()?;
+    let align = r.bs()?;
+    r.bs()?;
+    {
+        let o = rec();
+        o[2] = scale; o[3] = th; o[4] = asz; o[5] = gap; o[6] = align as f64; o[32] = lines_all as f64;
+    }
+    if r.bit()? {
+        ent_t(r, sr.as_deref_mut(), v, &mut txt, 21)?;
+        r.bd3()?;
+        let loc = r.bd3()?;
+        let dir = r.bd3()?;
+        let rot = r.bd()?; let w = r.bd()?; let h = r.bd()?; let sp = r.bd()?;
+        r.bs()?;
+        cmc_rec(r, sr.as_deref_mut(), v, 18)?;
+        r.bs()?; r.bs()?;
+        cmc_rec(r, sr.as_deref_mut(), v, 41)?;
+        r.bd()?; r.bl()?; r.bit()?; r.bit()?;
+        r.bs()?;
+        r.bit()?;
+        r.bd()?; r.bd()?;
+        r.bit()?;
+        let nc = ml_count(r.bl()?)?;
+        for _ in 0..nc { r.bd()?; }
+        r.bit()?; r.bit()?;
+        let o = rec();
+        o[7] = 1.0; o[8] = loc[0]; o[9] = loc[1]; o[10] = loc[2]; o[11] = dir[0]; o[12] = dir[1]; o[13] = dir[2];
+        o[14] = rot; o[15] = w; o[16] = h; o[17] = sp;
+    } else if r.bit()? {
+        r.bd3()?;
+        let loc = r.bd3()?;
+        let sc = r.bd3()?;
+        let rot = r.bd()?;
+        cmc_rec(r, sr.as_deref_mut(), v, 18)?;
+        for _ in 0..16 { r.bd()?; }
+        let o = rec();
+        o[7] = 2.0; o[8] = loc[0]; o[9] = loc[1]; o[10] = loc[2]; o[11] = sc[0]; o[12] = sc[1]; o[13] = sc[2]; o[14] = rot;
+    }
+    r.bd3()?; r.bd3()?; r.bd3()?; r.bit()?;
+    if v >= 24 { r.bs()?; r.bs()?; }
+    r.bl()?;
+    let lt = r.bs()?;
+    cmc_rec(r, sr.as_deref_mut(), v, 25)?;
+    r.bl()?;
+    let landing = r.bit()?;
+    let dogleg = r.bit()?;
+    let ld = r.bd()?;
+    let sa = r.bd()?;
+    crate::set_result(txt);
+    let o = rec();
+    o[24] = lt as f64; o[28] = if landing { 1.0 } else { 0.0 }; o[29] = if dogleg { 1.0 } else { 0.0 }; o[30] = ld; o[31] = sa;
     Ok(())
 }
 

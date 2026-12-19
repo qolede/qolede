@@ -21,7 +21,7 @@ import { readDwgAppInfo, readDwgSummaryInfo } from './dwg-info';   // 【追加 
 import type { DwgFileInfo } from './dwg-info';
 import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
 import { ttfFamily } from './text-font';   // 【追加 0.4062】
-import { readDwgCmc, readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader, skipDwgEmbeddedMtextTail } from './dwg-annot';   // 【追加 0.973】
+import { readDwgCmc, readDwgDimStyleSizes, readDwgEmbeddedMtext, skipDwgEmbeddedMtextTail } from './dwg-annot';   // 【追加 0.973】
 import type { DwgMLeader } from './dwg-annot';
 import { CadWipeout, CadXline } from './model';   // 【追加 0.973】
 import { buildArcText, buildShapeMark, buildMesh, leaderArrow, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, mtextColumnsOf, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
@@ -2199,11 +2199,36 @@ export class BaseDwgParser {
     this._pend = { kind: 'tolerance', tol: { text, ins, xdir: (xdir[0] !== 0 || xdir[1] !== 0) ? xdir : [1, 0, 0], height, gap } };
     return entityP0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
   }
+  // 【変更 0.10721】MULTILEADER の読みは dwg_ent.rs (0.10662 までの dwg-annot.ts の readDwgMLeader と同じ並び)。ここは読んだ数と文字から控えを作るだけ
   _entMultiLeader(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.973】MULTILEADER (仕様書 20.4.48・20.4.86)
-    const r = o.r, v = this.ver, T = () => this._entT(o), P0 = entityP0;
-    const ml = readDwgMLeader(r, T, v);
+    const r = o.r, v = this.ver, K = this._kernOf(r);
+    const R = K.bodyS(1004, r, v >= 21 ? (o.sr || null) : null, v);
+    const F = kernelsF64(K.k);
+    type P3 = [number, number, number];
+    const p3 = (A: ArrayLike<number>, i: number): P3 => [A[i], A[i + 1], A[i + 2]];
+    const color = (i: number) => v < 18 ? { index: R[i], rgb: null } : { index: R[i], rgb: Number.isNaN(R[i + 1]) ? null : R[i + 1], raw: R[i + 2] };
+    const roots: DwgMLeader['roots'] = [];
+    let at = 1;
+    for (let i = 0, nr = F[0]; i < nr; i++) {
+      const conn = F[at] ? p3(F, at + 1) : null, dir = F[at + 4] ? p3(F, at + 5) : null, doglegLen = F[at + 8], nl = F[at + 9];
+      at += 10;
+      const lines: P3[][] = [];
+      for (let j = 0; j < nl; j++) {
+        const np = F[at++], pts: P3[] = [];
+        for (let k = 0; k < np; k++, at += 3) pts.push(p3(F, at));
+        lines.push(pts);
+      }
+      roots.push({ conn, dir, doglegLen, lines });
+    }
+    const lineHandles = v >= 24 ? 2 * R[32] : 0;   // 線ごとのハンドル (R2010 から 線種・矢印の 2 つずつ)
+    let text: DwgMLeader['text'] = null, block: DwgMLeader['block'] = null;
+    if (R[7] === 1) {
+      const content = DwgKernel.text(R, 21, K.takeBytes(), r);
+      text = { content, loc: p3(R, 8), dir: p3(R, 11), rot: R[14], width: R[15], height: R[16], spacing: R[17], color: color(18), align: R[6] };
+    } else if (R[7] === 2) block = { loc: p3(R, 8), scale: p3(R, 11), rot: R[14], color: color(18) };
+    const ml: DwgMLeader = { roots, lineHandles, scale: R[2], textHeight: R[3], arrowSize: R[4], landingGap: R[5], text, block, leaderType: R[24], leaderColor: color(25), landing: R[28] !== 0, dogleg: R[29] !== 0, landingDist: R[30], styleArrowSize: R[31] };
     this._pend = { kind: 'mleader', ml };
-    return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
+    return entityP0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
   }
   _entUnderlay(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.1225】PDF・DWF・DGN の下敷き。0.1224 までは代理図形 (たいてい空) だけで何も出なかった
     const r = o.r, type = o.type, P0 = entityP0;

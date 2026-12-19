@@ -22,6 +22,8 @@ pub(crate) const E_HSTREAM: i32 = 5;
 pub(crate) const E_LWPL_COUNT: i32 = 6;
 /// 【追加 0.10642】SPLINE の件数が大きすぎます (JS は RangeError にする)
 pub(crate) const E_SPL_COUNT: i32 = 7;
+/// 【追加 0.10721】MULTILEADER の数が正しくありません (JS は RangeError にし、数は REC 40)
+pub(crate) const E_ML_COUNT: i32 = 8;
 
 pub(crate) type R<T> = Result<T, i32>;
 

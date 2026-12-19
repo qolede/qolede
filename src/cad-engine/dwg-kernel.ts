@@ -109,6 +109,7 @@ export class DwgKernel {
     const R = this.R();
     r.positionSet(R[1]);
     if (sr) sr.positionSet(R[63]);
+    if (st === 8) throw new RangeError('MULTILEADER の数が正しくありません: ' + R[40]);   // 【追加 0.10721】0.10662 までの dwg-annot.ts と同じ文
     if (st) throw DwgKernel.error(st);
     return R;
   }
