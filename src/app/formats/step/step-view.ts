@@ -8,7 +8,7 @@ import { STEP_AUTO_BYTES, STEP_FILE_BYTES, IFC_TREE_PAGE } from '../../../common
 import type { StepGeom, StepNode } from '../../../occt/convert';
 import type { IfcRow } from '../ifc/ifc-read';
 import { IfcGl } from '../ifc/ifc-gl';
-import { addGeomLoadButton, propTable, treeSetOpen } from '../ifc/ifc-view';   // 【追加 0.2281】木の開け閉めと属性の表 (48 回目のレビュー RF2)
+import { addGeomLoadButton, eyeSpan, propTable, setEye, toggleHidden, treeSetOpen } from '../ifc/ifc-view';   // 【追加 0.2281】木の開け閉めと属性の表 (48 回目のレビュー RF2)
 import { isIfcSchema, isMeshFormat, isSxfSchema, readMeshGeometry, readStepGeometry, readStepHeadOf, type StepFormat, STEP_FORMAT_NAME, type StepHead, StepReadError } from './step-read';
 import type { MeshExtras } from './step-read';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
@@ -179,6 +179,7 @@ export const StepView = {
     for (const b of geom.batches) gl.addBatch(b);
     geom.batches = [];   // 頂点は GPU に渡したので持たない
     gl.onPick = ord => StepView.select(ord < 0 ? null : StepView.rowOfMesh(ord));
+    gl.onVis = () => StepView.refreshEyes();   // 【追加 0.10811】
     gl.refit();
     StepView.buildTree();
     StepView.select(null);
@@ -259,13 +260,24 @@ export const StepView = {
     const h = htmlEl('div', 'ifc-h');
     const kids = StepView.hasKids(id);
     h.appendChild(htmlEl('span', 'ifc-tg', kids ? '▸' : ''));
+    h.appendChild(eyeSpan());   // 【追加 0.10811】
     h.appendChild(htmlEl('span', 'ifc-ty', kids ? '組立' : '部品'));
     h.appendChild(htmlEl('span', 'ifc-name', StepView.label(r.node)));
     if (kids) n.setAttribute('aria-expanded', 'false');
     n.appendChild(h);
     StepView.rows.set(id, n);
+    StepView.eyeOf(id, n);   // 【追加 0.10811】
     return n;
   },
+  /** 【追加 0.10811】行の目の印 (配下の形のある部品のうち隠した数) */
+  eyeOf(id: number, row: HTMLElement) {
+    const gl = StepView.gl, g = StepView.geom;
+    if (!gl || !g) return;
+    let total = 0, hid = 0;
+    for (const o of StepView.meshesUnder(id)) if (g.parts[o]?.tris) { total++; if (gl.isHidden(o)) hid++; }
+    setEye(row, total, hid);
+  },
+  refreshEyes() { for (const [id, row] of StepView.rows) StepView.eyeOf(id, row); },
   setOpen(id: number, open: boolean) {
     treeSetOpen(StepView.rows, id, open, box => StepView.fill(box, StepView.kids(id), 0));   // 【変更 0.2281】IfcView と分け合う (48 回目のレビュー RF2)
   },
@@ -276,6 +288,7 @@ export const StepView = {
     const n = h.parentElement as HTMLElement;
     const id = Number(n.dataset.id);
     if (t.classList.contains('ifc-tg')) { StepView.setOpen(id, n.getAttribute('aria-expanded') !== 'true'); return; }
+    if (t.classList.contains('ifc-eye')) { if (StepView.gl && t.textContent) toggleHidden(StepView.gl, Array.from(StepView.meshesUnder(id))); return; }   // 【追加 0.10811】
     if (n.hasAttribute('aria-expanded') && StepView.sel === id) StepView.setOpen(id, n.getAttribute('aria-expanded') !== 'true');
     StepView.select(id);
   },
