@@ -2294,24 +2294,19 @@ export class BaseDwgParser {
     this._pend = { kind: 'mpolygon', fill: mp.fill || null };
     return mpolygonParts(h, mp.loops || [], P0(), mp.extrusion, mp.closed);
   }
-  _entXline(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.973】RAY・XLINE (仕様書 20.4.42・43: 点 3BD・向き 3BD)。画面の端まで伸ばして描く
-    const r = o.r, type = o.type, P0 = entityP0;
-    let ent = null;
-    const p = r.read3BD(), d = r.read3BD();
-    if (!(d[0] !== 0 || d[1] !== 0)) return null;
-    ent = new CadXline(new Point2D(p[0], p[1]), new Point2D(d[0], d[1]), type === 40, P0());
-    return ent;
+  _entXline(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.973】RAY・XLINE (仕様書 20.4.42・43: 点 3BD・向き 3BD)。画面の端まで伸ばして描く。【変更 0.10641】読みは dwg_ent.rs
+    const R = this._kernOf(o.r).body(o.type === 40 ? 40 : 41, o.r, this.ver);
+    if (!(R[5] !== 0 || R[6] !== 0)) return null;
+    return new CadXline(new Point2D(R[2], R[3]), new Point2D(R[5], R[6]), o.type === 40, entityP0());
   }
-  _entTolerance(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.973】TOLERANCE (仕様書 20.4.49)。R13・R14 は高さと隙間を持つ。R2000 からは寸法スタイルから
-    const r = o.r, pre = this.ver <= 14, T = () => this._entT(o), P0 = entityP0;
-    let height = 0, gap = -1;
-    if (pre) { r.readBS(); height = r.readBD(); gap = r.readBD(); }
-    const ins = r.read3BD(), xdir = r.read3BD();
-    r.read3BD();   // 押し出し
-    const text = T();
+  _entTolerance(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.973】TOLERANCE (仕様書 20.4.49)。R13・R14 は高さと隙間を持つ。R2000 からは寸法スタイルから。【変更 0.10641】読みは dwg_ent.rs
+    const r = o.r, v = this.ver, K = this._kernOf(r);
+    const R = K.bodyS(46, r, v >= 21 ? (o.sr || null) : null, v);
+    const height = R[2], gap = R[3], ins = [R[4], R[5], R[6]], xdir = [R[7], R[8], R[9]];
+    const text = DwgKernel.text(R, 10, K.takeBytes(), r);
     if (!text) return null;
     this._pend = { kind: 'tolerance', tol: { text, ins, xdir: (xdir[0] !== 0 || xdir[1] !== 0) ? xdir : [1, 0, 0], height, gap } };
-    return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
+    return entityP0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
   }
   _entMultiLeader(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.973】MULTILEADER (仕様書 20.4.48・20.4.86)
     const r = o.r, v = this.ver, T = () => this._entT(o), P0 = entityP0;
