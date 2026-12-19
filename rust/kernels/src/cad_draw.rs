@@ -45,6 +45,8 @@ pub(crate) const K_XLINE: u32 = 10;
 pub(crate) const K_TEXT: u32 = 11;
 /// 【追加 0.10843】複数行の文字 (MTEXT)。組み版 (字の幅を量る) は JS、積み上げと字間のある字を含むものは JS のまま
 pub(crate) const K_MTEXT: u32 = 12;
+/// 【追加 0.10844】寸法の頭 (線の太さ・線種・色だけ。後に *D ブロックの子が続く)。値は子の数
+pub(crate) const K_GROUP: u32 = 13;
 /// 図形の見出しの長さ: 種類・印・外接矩形 4 (最小 x・y、最大 x・y。外接矩形が無ければ NaN)・線幅 (mm)・線種の模様の番号 (-1 は実線)・
 /// 線種の尺度 (ltScale || 1)・線種の名前の番号 (破線の続きを見る。名前が無いのも 1 つの番号)。色の番号は別の並び
 pub(crate) const HEAD: usize = 10;
@@ -159,6 +161,7 @@ pub unsafe extern "C" fn cad_draw_scene(data: *const f64, len: usize, n: usize, 
             K_ELLIPSE => 7, K_POINT => 4, K_XLINE => 5,
             K_SPLINE => { if g + 2 > d.len() { return -1; } 2 + 2 * (d[g + 1] as usize) }
             K_TEXT => { if g + 17 > d.len() { return -1; } 17 + (d[g + 16] as usize) }
+            K_GROUP => 1,
             K_MTEXT => { if g + 9 > d.len() { return -1; } 9 + MT_ITEM * (d[g + 8] as usize) }
             _ => 0,
         };
@@ -252,7 +255,7 @@ pub extern "C" fn cad_draw_step(h: usize, budget: usize) -> i32 {
         }
         r.last_layer = r.layer as i64;
         let k = e[0] as u32;
-        if k == K_JS || k > K_MTEXT {
+        if k == K_JS || k > K_GROUP {
             o.push(O_JS); o.push(i as f64); o.push(r.layer as f64);
             // JS の renderEntity が状態を変えるので、次は線の太さ・模様・色を出し直す。破線の続きも JS の図形 (線・円弧でない) で切れる
             r.out_lw = None; r.out_dash = None; r.out_color = None; r.ctx_doff = 0.0;

@@ -18,6 +18,30 @@ export function makeDxf(seed: number, n: number): string {
   const layers = [['0', 7, 'CONTINUOUS', 25], ['A', 1, 'DASHED', 50], ['B', 3, 'CONTINUOUS', 35], ['C', 5, 'CENTER', 18], ['HID', 2, 'DOT', 13]];
   for (const [nm, col, lt, lw] of layers) { g(0, 'LAYER'); g(2, nm); g(70, 0); g(62, nm === 'HID' ? -2 : col); g(6, lt); g(370, lw); }
   g(0, 'ENDTAB'); g(0, 'ENDSEC');
+  // 【追加 0.10844】寸法のブロック (*D0〜*D5): 寸法線・補助線 (BYBLOCK の色・線種も)・矢印の SOLID・端の印のブロック (入れ子の INSERT)・文字・複数行の文字・点
+  g(0, 'SECTION'); g(2, 'BLOCKS');
+  g(0, 'BLOCK'); g(8, '0'); g(2, '_TICK'); g(70, 0); g(10, 0); g(20, 0); g(3, '_TICK');
+  g(0, 'LINE'); g(8, '0'); g(62, 0); g(10, -0.5); g(20, -0.5); g(11, 0.5); g(21, 0.5);
+  g(0, 'SOLID'); g(8, '0'); g(10, 0); g(20, 0); g(11, -1); g(21, 0.2); g(12, -1); g(22, -0.2);
+  g(0, 'ENDBLK'); g(8, '0');
+  for (let d = 0; d < 6; d++) {
+    g(0, 'BLOCK'); g(8, '0'); g(2, '*D' + d); g(70, 1); g(10, 0); g(20, 0); g(3, '*D' + d);
+    const x0 = R() * 1600 - 800, y0 = R() * 1600 - 800, len = 20 + R() * 300, ang = R() < 0.5 ? 0 : R() * Math.PI;
+    const cx = Math.cos(ang), cy = Math.sin(ang), x1 = x0 + cx * len, y1 = y0 + cy * len;
+    const byb = R() < 0.5;
+    g(0, 'LINE'); g(8, '0'); if (byb) { g(62, 0); g(6, 'BYBLOCK'); } g(10, x0); g(20, y0); g(11, x1); g(21, y1);
+    g(0, 'LINE'); g(8, '0'); g(62, 1 + d); g(10, x0); g(20, y0 - 30); g(11, x0); g(21, y0 + 5);
+    g(0, 'LINE'); g(8, 'A'); g(6, 'DASHED'); g(10, x1); g(20, y1 - 30); g(11, x1); g(21, y1 + 5);
+    if (R() < 0.5) { g(0, 'SOLID'); g(8, '0'); g(62, 0); g(10, x0); g(20, y0); g(11, x0 + 8); g(21, y0 + 2); g(12, x0 + 8); g(22, y0 - 2); }
+    else { g(0, 'INSERT'); g(8, '0'); g(2, '_TICK'); g(10, x0); g(20, y0); g(41, 3); g(42, 3); g(50, ang * 180 / Math.PI); }
+    g(0, 'INSERT'); g(8, '0'); g(2, '_TICK'); g(10, x1); g(20, y1); g(41, 3); g(42, 3);
+    if (d % 2) { g(0, 'MTEXT'); g(8, '0'); g(62, 0); g(10, (x0 + x1) / 2); g(20, (y0 + y1) / 2 + 3); g(40, 2.5 + d); g(71, 8); g(50, ang * 180 / Math.PI); g(1, '\\A1;' + len.toFixed(1) + (d === 3 ? '\\P\\C1;+0.5' : '')); }
+    else { g(0, 'TEXT'); g(8, '0'); g(10, (x0 + x1) / 2); g(20, (y0 + y1) / 2 + 3); g(40, 2.5 + d); g(1, len.toFixed(2)); g(72, 1); g(11, (x0 + x1) / 2); g(21, (y0 + y1) / 2 + 3); }
+    if (d === 4) { g(0, 'POINT'); g(8, 'DEFPOINTS'); g(10, x0); g(20, y0); }
+    if (d === 5) { g(0, 'INSERT'); g(8, '0'); g(2, 'NO_SUCH_BLOCK'); g(10, x1); g(20, y1); }
+    g(0, 'ENDBLK'); g(8, '0');
+  }
+  g(0, 'ENDSEC');
   g(0, 'SECTION'); g(2, 'ENTITIES');
   const lay = () => layers[Math.floor(R() * layers.length)][0];
   const lts = ['BYLAYER', 'BYLAYER', 'DASHED', 'DOT', 'CENTER', 'CONTINUOUS', ''];
@@ -88,7 +112,12 @@ export function makeDxf(seed: number, n: number): string {
       // 【追加 0.10841】XLINE・RAY
       g(0, R() < 0.5 ? 'XLINE' : 'RAY'); common(); g(10, P()); g(20, P()); g(11, (R() * 2 - 1).toFixed(3)); g(21, (R() * 2 - 1).toFixed(3));
     }
-    else if (t < 0.98) { g(0, 'POINT'); common(); g(10, P()); g(20, P()); }
+    else if (t < 0.97) { g(0, 'POINT'); common(); g(10, P()); g(20, P()); }
+    else if (t < 0.98) {
+      // 【追加 0.10844】寸法 (*D0〜*D5 はブロック、*D6・*D7 は無いので測った点から描く)
+      g(0, 'DIMENSION'); common(); g(2, '*D' + Math.floor(R() * 8)); g(10, P()); g(20, P()); g(11, P()); g(21, P()); g(70, 32); g(1, '');
+      g(13, P()); g(23, P()); g(14, P()); g(24, P());
+    }
     else {
       // 【追加 0.10843】複数行の文字: 字ごとの色・高さ・幅・斜体・書体・太字・斜字・下線・上線・取り消し線・タブ・折り返し・付け位置・回転
       //   (積み上げ \\S と字間 \\T は JS で描く)
