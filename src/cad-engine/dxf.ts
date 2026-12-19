@@ -16,7 +16,7 @@ import { DwgHelpers } from './dwg-helpers';   // 【変更 0.1088】dwg.ts を�
 import { appendEdge, arcEdgePoints, bulgePathPoints, ellipseEdgePoints, mpolygonParts, splineEdgePoints } from './dwg-hatch';
 import type { CadEntity } from './model';
 import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
-import { annotRawColor, leaderArrow, mtextColumnsOf, buildArcText, buildShapeMark, buildMesh, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, obliqueDeg } from './annot';   // 【追加 0.971】
+import { annotRawColor, leaderArrow, mtextColumnsOf, buildArcText, buildShapeMark, buildMesh, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground } from './annot';   // 【追加 0.971】
 import type { MLeaderLine } from './annot';
 import { ttfFamily } from './text-font';   // 【追加 0.4062】
 import { proxyBytesFromDxf, proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
@@ -1268,7 +1268,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // 【変更 0.971】属性の表示は $ATTMODE にも従う (仕様書のヘッダー変数 ATTMODE: 0 = None・1 = Normal・2 = All)。0.970 までは 70 の 1 (隠す) だけを見た
     if (type === "ATTRIB") {
       const am = this._attMode ?? 1;
-      if (am === 0 || (am !== 2 && (this.getNum(codes, 70, 0) & 1))) return null;
+      if (am === 0 || (am !== 2 && ((geomRec.get(codes)![11]) & 1))) return null;   // 【変更 0.10684】70 は部品が読む
       // 【追加 0.1221】複数行の属性 (R2018 から) は、101 の後の埋め込みの MTEXT で描く。1 の値は 1 行目しか持たない
       const mt = this.embeddedMtextOf(codes);
       if (mt) return mt;
@@ -1330,7 +1330,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (type === "CIRCLE") return new CadCircle(G(0), g[2], p);
     if (type === "ARC") return new CadArc(G(0), g[2], g[3], g[4], p);
     if (type === "POINT") return new CadPoint(G(0), p);
-    if (type === "TEXT" || type === "ATTRIB") return this.textOf(type, codes, p);
+    if (type === "TEXT" || type === "ATTRIB") return this.textOf(codes, p);   // 【変更 0.10684】73 か 74 かは部品が種類で決める
     if (type === "MTEXT") return this.mtextOf(codes, p);
     if (type === "LWPOLYLINE") return this.lwpolylineOf(codes, p);
     if (type === "ELLIPSE") {
@@ -1366,9 +1366,10 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   // -------------------------------------------------------------------------------------------------
   /** 【変更 0.1672】列・行に並べる挿入 (INSERT の 70・71 が 2 つ以上)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
   static insertArrayOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
-    const P = (c: number) => new Point2D(this.getNum(codes, c, 0), this.getNum(codes, c + 10, 0));
+    // 【変更 0.10684】値は部品 (dxf_doc.rs の INSERT): [配列か, 10, 20, 41, 42, 50, 2 の位置, 列の数, 行の数, 44, 45]
+    const g = geomRec.get(codes)!;
     // 【変更 0.8201】列・行の数 0 は 1 とみなす (DWG と同じ。0.8200 までは 0 を書いた配列は何も描かなかった)
-    const n0 = Math.max(1, this.getNum(codes, 70, 1)), m0 = Math.max(1, this.getNum(codes, 71, 1));
+    const n0 = g[7], m0 = g[8];
     const n = Math.min(n0, 1024), m = Math.min(m0, 1024);
     // 【追加 0.706】1,024 を超える列・行は描かないので、描かなかった数を読み飛ばしとして知らせる。0.701 までは黙って途中まで描いた
     // (0.680 のレビューの DXF 配列挿入の上限)
@@ -1376,11 +1377,12 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       ParseWarn.skip("DxfReader 配列挿入", new Error('列 ' + n0 + '・行 ' + m0 + ' の配列を 1,024 × 1,024 までにしました'));
       ParseWarn.count += n0 * m0 - n * m - 1;
     }
-    const dx = this.getNum(codes, 44, 0), dy = this.getNum(codes, 45, 0), a = this.getNum(codes, 50, 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), o = P(10);
+    const dx = g[9], dy = g[10], a = g[5] * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), o = new Point2D(g[1], g[2]);
+    const name = g[6] >= 0 ? codes[g[6]].value.trim() : "";
     const out: CadEntity[] = [];
     for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
       const u = i * dx, v = j * dy;
-      out.push(this.flipByCodes(new CadInsert(this.getStr(codes, 2, ""), new Point2D(o.x + u * c - v * s, o.y + u * s + v * c), this.getNum(codes, 41, 1), this.getNum(codes, 42, 1), this.getNum(codes, 50, 0), p), codes));
+      out.push(this.flipByCodes(new CadInsert(name, new Point2D(o.x + u * c - v * s, o.y + u * s + v * c), g[3], g[4], g[5], p), codes));
     }
     return out;
   }
@@ -1476,31 +1478,36 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   /** 【変更 0.1672】属性の定義 (ATTDEF)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
   static attdefOf(codes: DxfCode[]): CadEntity | CadEntity[] | null {
     // ブロックの定義の中では、定数の属性 (70 の 2) だけが挿入した所に出る (値は 1 の既定値)。ブロックの外 (図面に直に置いた属性の定義) は名札 (2) を出す
-    const fl = this.getNum(codes, 70, 0), am = this._attMode ?? 1;
+    // 【変更 0.10684】値は部品 (dxf_doc.rs): [70, 1 の位置, 2 の位置, 101 より前の 1・2 を除いた組の文字の値…]
+    const g = geomRec.get(codes)!;
+    const fl = g[0], am = this._attMode ?? 1;
     if (am === 0 || (am !== 2 && (fl & 1))) return null;
     // 【追加 0.1221】ブロックの中の定数の複数行の属性は、埋め込みの MTEXT (既定値) で描く
     if (this._inBlock && (fl & 2)) { const mt = this.embeddedMtextOf(codes); if (mt) return mt; }
-    const str = this._inBlock ? ((fl & 2) ? this.getStr(codes, 1, "") : "") : this.getStr(codes, 2, "");
+    const at = (k: number) => k >= 0 ? codes[k].value.trim() : "";
+    const str = this._inBlock ? ((fl & 2) ? at(g[1]) : "") : at(g[2]);
     if (!str) return null;
     // 【変更 0.1221】埋め込みの MTEXT (101 の後) は名札・1 行の値には使わない
     const k101 = codes.findIndex(gc => gc.code === 101);
     const head = k101 < 0 ? codes : codes.slice(0, k101);
-    const t0 = this.handleEntity0("ATTRIB", head.filter(gc => gc.code !== 1 && gc.code !== 2).concat([{ code: 1, value: str }]));
+    const synth = head.filter(gc => gc.code !== 1 && gc.code !== 2).concat([{ code: 1, value: str }]);
+    const tg = g.slice(3);
+    tg[12] = synth.length - 1;   // 1 の値は足した組
+    geomRec.set(synth, tg);
+    const t0 = this.handleEntity0("ATTRIB", synth);
     return t0;
   }
   /** 【変更 0.1672】1 行の文字 (TEXT・ATTRIB)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
-  static textOf(type: string, codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
-    const px = this.getNum(codes, 10, 0),
-      py = this.getNum(codes, 20, 0);
-    const ax = this.getNum(codes, 11, px),
-      ay = this.getNum(codes, 21, py);
-    const t = new CadText(new Point2D(px, py), this.getNum(codes, 40, 2.5), this.getStr(codes, 1, ""), this.getNum(codes, 50, 0), this.getNum(codes, 41, 1), this.getStr(codes, 7, ""), this.getNum(codes, 72, 0), this.getNum(codes, type === "ATTRIB" ? 74 : 73, 0), new Point2D(ax, ay), false, p);
+  static textOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
+    // 【変更 0.10684】値の読みは部品 (dxf_doc.rs の text_vals): [10, 20, 40, 50, 41, 72, 73 か 74, 11, 21, 鏡像, 斜体, 70, 1 の位置, 7 の位置]
+    const g = geomRec.get(codes)!;
+    const str = (k: number) => k >= 0 ? codes[k].value.trim() : "";
+    const t = new CadText(new Point2D(g[0], g[1]), g[2], str(g[12]), g[3], g[4], str(g[13]), g[5], g[6], new Point2D(g[7], g[8]), false, p);
     // 【追加 0.706】71 の 2 = 左右の鏡像、4 = 上下の鏡像。0.701 までは読まず、反転した注記も普通の向きで出た (0.680 のレビューの DXF 文字の鏡像)
-    const mir = this.getNum(codes, 71, 0) & 6;
-    if (mir) t.mirror = mir;
-    // 【追加 0.971】斜体の角度 (51、度)。0.970 までは読まず、傾けた文字もまっすぐに描いた (仕様書の TEXT・ATTRIB の 51 Oblique angle)
-    const obl = obliqueDeg(this.getNum(codes, 51, 0));   // 【変更 0.977】345° は左へ 15° (-180〜180 に直す)
-    if (Number.isFinite(obl) && Math.abs(obl) > 1e-6 && Math.abs(obl) < 85) t.oblique = obl;
+    if (g[9]) t.mirror = g[9];
+    // 【追加 0.971】斜体の角度 (51、度)。0.970 までは読まず、傾けた文字もまっすぐに描いた (仕様書の TEXT・ATTRIB の 51 Oblique angle)。
+    // 【変更 0.977】345° は左へ 15° (-180〜180 に直す)。直して 0 に近いか 85 度以上なら NaN (部品が決める)
+    if (!Number.isNaN(g[10])) t.oblique = g[10];
     // 【追加 0.971】縦書きの文字スタイル (STYLE の 70 の 4「Vertical text」) の文字は縦に並べる。0.970 までは STYLE の表を読まなかった
     if (this._verticalStyles?.has(t.style.toUpperCase())) t.isVert = true;
     return t;
