@@ -137,6 +137,9 @@ export interface KernelsExports {
   sxf_cut_free(): void;
   sxf_vals_ptr(): number;   // 【追加 0.9691】記録 7 の値 (mode 4)
   sxf_vals_len(): number;
+  // 【追加 0.11501】SXF のフィーチャの形 (SFC・P21) の図面の組み立て (rust/kernels/src/sxf_feat.rs)。並びは f64、文字は result (UTF-16LE)
+  sxf_feat_convert(kind: number, curveMembers: number, ellipseMax: number, tileMax: number, tileSegs: number): number;
+  sxf_feat_free(): void;
   // 【追加 0.6952】SXF の第 2 段 (rust/kernels/src/sxf_ap202.rs): AP202 のインスタンスを部品に蓄えて表を作る
   sxf_store_clear(): void;
   sxf_store_failed(): number;

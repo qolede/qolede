@@ -1,10 +1,9 @@
 import { FormatError } from '../common/errors';   // 【追加 0.567】
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadEllipse, CadEntity, CadColor, CadDocument, CadHatch, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, PaperLayout, Point2D } from './model';
 import { DocumentPostProcessor } from './post-process';
-import { SxfFeatureParser, sxfNoteCut } from './sxf-sfc';   // 【変更 0.9601】sxfNoteCut
+import { SxfFeatureParser, sxfFeatDoc, sxfNoteCut } from './sxf-sfc';   // 【変更 0.9601】sxfNoteCut【変更 0.11501】sxfFeatDoc
 import { SxfConstants } from './sxf-constants';   // 【変更 0.446】0.445 までは 02-sxf から
 import { p21DecodeStepString, p21ParamList, p21RefList, p21StripQuotes, p21Unquote, sxfCut } from './p21-text';   // 【変更 0.1671】p21ParamList
-import type { SxfFeat } from './p21-text';   // 【追加 0.9692】
 import { SxfAnnot } from './sxf-annot';
 import { SxfCheck } from './sxf-check';   // 【追加 0.1096】
 import { SxfHatchParser } from './sxf-hatch';   // 【追加 0.977】既定義ハッチングの角度   // 【追加 0.974】矢印・点マーカの形
@@ -51,12 +50,15 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
     if (text.includes("AP202_mode")) {
       return P21Ap202Parser.parse(text, headerVars);
     } else {
-      const instances = this.parseInstances(text);
       // 【統一 v0.89】mathacad は SFC も P21(フィーチャーモード)も同一の
       // SxfFeatureParser に委譲している。JS版は SxfFeatureParser と
       // P21FeatureParser の2実装に分裂しており、対応フィーチャーや
       // レイヤ名解決の挙動が形式ごとに食い違っていた。実装を1本化する。
-      const doc = SxfFeatureParser.convert(instances, headerVars, SxfFeatureParser.headerVersion(text));   // 【変更 0.974】SXF の版 (図面確認)
+      // 【変更 0.11501】切り分け (注釈のフィーチャと素のインスタンス。素は先の番号を残し、注釈は後のもので上書き) と図面の組み立ては
+      //   部品 (rust/kernels/src/sxf_feat.rs、SFC と同じ)。0.10815 までは parseInstances → SxfFeatureParser.convert (tests/unit/ref/sxf-11501/sxf-sfc.ts)
+      const dataStart = text.indexOf("DATA;");
+      if (dataStart < 0) throw new FormatError("P21 ファイルに DATA の部 (DATA;) がありません");   // 【変更 0.1301】0.1282 までは英語
+      const doc = sxfFeatDoc(text.substring(dataStart + 5), 1, headerVars, SxfFeatureParser.headerVersion(text));   // 【変更 0.974】SXF の版 (図面確認)
       const bg = SxfCheck.backgroundNote(text);   // 【追加 0.2544】
       if (bg && doc._sxfCheck) doc._sxfCheck.push(bg);
       return doc;
@@ -127,52 +129,7 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
     return vars;
   }
   // -------------------------------------------------------------------------------------------------
-  static parseInstances(text: string): SxfFeat[] {
-    const instances = new Map<number, SxfFeat>();
-    const dataStart = text.indexOf("DATA;");
-    if (dataStart < 0) throw new FormatError("P21 ファイルに DATA の部 (DATA;) がありません");   // 【変更 0.1301】0.1282 までは英語
-    const dataSection = text.substring(dataStart + 5);
-    // 【重大な性能バグ修正 0.106】P21 が全く表示されない原因。
-    //
-    // 以前はこの関数が 2 周していた。
-    //   1周目: フィーチャコメントごとに 'SXF*/' 'SXF3*/' 'SXF3.1*/' の
-    //          3 つをデータ部全体から indexOf していた。ファイル中に
-    //          出てこない綴りは毎回末尾まで走査になる。
-    //   2周目: '#' 1 個ごとに lastIndexOf('/*') と lastIndexOf('*/') で
-    //          先頭方向へ逆走査し、コメント内かどうかを判定していた。
-    //          '#' の位置が後ろになるほど走査距離が伸びる。
-    // どちらもインスタンス数×ファイル長で効くので実質 O(n²) であり、
-    // 2.4MB の P21 で解析に 19.5 秒 (プロファイル上 96.8% がこの関数)、
-    // 6MB では 30 秒のワーカータイムアウトに達して解析結果が返らず、
-    // サムネイルも主表示も何も出ない状態になっていた。
-    // (同じ内容の SFC は 0.3 秒で読めていた)
-    //
-    // コメントと素の STEP インスタンスを 1 回の前進走査で拾うように改めた。
-    // 次の '/*' と '#' の位置は控えておき、通り過ぎたときだけ探し直すので
-    // 全体で線形になる。
-    //
-    // 併せて 2 点直した。
-    //  ・終端の ';' を indexOf(';') で探していたため、文字列パラメータに
-    //    ';' を含むインスタンスが途中で切られて丸ごと捨てられていた。
-    //    引用符の内外を見ながら終端を探すようにした。
-    //  ・元の実装の優先順位 (コメント側のフィーチャが素のインスタンスに
-    //    優先する) はそのまま保つ。
-    // 【変更 0.6951】下の 1 回の前進走査 (注釈のフィーチャと素のインスタンスを拾う) は rust/kernels の sxf_text (p21-text の sxfCut) に移した。
-    //   中身は 0.6950 のまま (tests/unit/ref/sxf-cut-ts.ts と突き合わせる)。素のインスタンスは先に出た番号を残し、注釈のフィーチャは後のもので上書き
-    // 【変更 0.9692】mode 5: 引数の数も部品が読む (rust/kernels/src/sxf_sfc.rs。SFC の第 2 段と同じ SxfFeatureParser.convert が使う)
-    const fromComment = new Map<number, SxfFeat>();
-    const plain = new Map<number, SxfFeat>();
-    sxfCut(dataSection, 5, {
-      inst: () => { /* mode 5 は feat だけ */ },
-      feat: (f, comment) => {
-        if (comment) fromComment.set(f.id, f);
-        else if (!plain.has(f.id)) plain.set(f.id, f);
-      },
-    });
-    for (const [id, v] of plain) instances.set(id, v);
-    for (const [id, v] of fromComment) instances.set(id, v);
-    return Array.from(instances.values());
-  }
+  // 【削除 0.11501】parseInstances (フィーチャの形の切り分け) は部品 (sxf_text.rs の mode 7・sxf_feat.rs) に移した (tests/unit/ref/sxf-11501/sxf-sfc.ts の refP21Instances)
   // -------------------------------------------------------------------------------------------------
   static findMatchingParen(text: string, openPos: number) {
     let depth = 0,

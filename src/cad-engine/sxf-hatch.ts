@@ -1,7 +1,4 @@
-import { Bounds2D, CadHatch, CadLine, CadPolyline, Point2D } from './model';
-import type { CadEntity } from './model';
-import { SxfConstants } from './sxf-constants';   // 【変更 0.446】0.445 までは 02-sxf から
-import { p21RefList, p21Unquote } from './p21-text';   // 【変更 0.446】0.445 までは P21Reader・P21Ap202Parser (03-p21) から
+import { Bounds2D, Point2D } from './model';
 // =================================================================================================
 // =================================================================================================
 /**
@@ -16,87 +13,12 @@ import { p21RefList, p21Unquote } from './p21-text';   // 【変更 0.446】0.44
  */
 /** SXF の番号から名前・色を引く表 (Map か、番号をキーにしたオブジェクト)。【追加 0.310】型 */
 export type SxfLookup = Map<number | string, string> | Record<string, string>;
-/** SXF のフィーチャー 1 つ (名前と、文字のままの引数) */
-export interface SxfFeature { id?: number; name: string; params: string[]; }   // id は SFC のフィーチャ番号
 
 /** 【追加 0.974】パターンハッチングで並べるシンボルの数・線分の数の上限 (細かすぎる格子で止まらないように) */
-const SXF_TILE_MAX = 200000, SXF_TILE_SEGS = 400000;
+export const SXF_TILE_MAX = 200000, SXF_TILE_SEGS = 400000;   // 【変更 0.11501】export (SFC の塗りの部品 sxf_feat.rs に渡す)
 export class SxfHatchParser { // mathacad/reader/sxf/SxfFeatureParser.java (parseHatchFeature 相当)
-  // 【変更 0.858】引数を SXF Ver.3 のフィーチャ仕様の並びで読む (0.802 のレビューの C1)。どの種類も、終わりの 3 つが
-  //   外形の複合曲線の番号、中抜きの数、中抜きの複合曲線の番号の並び  ('1','0','()')
-  // で、番号は複合曲線定義の出現順 (1 から)。実物: fill_area_style_colour_feature('2','15','1','0','()')。
-  // 0.857 までは、引用符の付いたままの引数を parseInt に渡して NaN にし (SFC の引数はすべて '…' で囲まれている)、番号をフィーチャ番号として引き、
-  // 並びも「件数、(番号の列)」と見ていたので、SFC・SFZ の塗りとハッチングは 1 つも作られていなかった (見本の 見本の平面例.sfc で 79 個)。
-  //   塗り        fill_area_style_colour_feature(レイヤ, 色, 外形, 数, (中抜き))
-  //   既定義      externally_defined_hatch_feature(レイヤ, 名前, 外形, 数, (中抜き))
-  //   ユーザ定義  fill_area_style_hatching_feature(レイヤ, 線の数, (色), (線種), (線幅), (始点 X), (始点 Y), (間隔), (角度), 外形, 数, (中抜き))
-  //   パターン    fill_area_style_tiles_feature(レイヤ, 名前, 色, …, 外形, 数, (中抜き))   … 模様は描かず、範囲を薄く塗る
-  // 既定義・ユーザ定義・パターンは実物の見本が無く、仕様の並びだけで書いている (角度は SFC のほかの角度と同じ度)
-  // 【変更 0.974】フィーチャ仕様編・SFC 編の並びに直した (実物の 102 個と同じ並び)。
-  //   ユーザ定義  fill_area_style_hatching_feature(レイヤ, 線の数 n, '(色,線種,線幅,通過点 X,通過点 Y,間隔,角度)' を n 個, 外形, 数, (中抜き))
-  //   既定義      externally_defined_hatch_feature(レイヤ, 名前, 外形, 数, (中抜き))。既定義のハッチングは Area_control だけで、形の無い空白の領域 (共通既定義要素編 1-6)
-  //   パターン    fill_area_style_tiles_feature(レイヤ, 既定義シンボル名, 色, 配置 X, 配置 Y, ベクトル 1 の大きさ, 角度, ベクトル 2 の大きさ, 角度, X 尺度, Y 尺度, 向き, 外形, 数, (中抜き))
-  // 0.973 までは、ユーザ定義を「色・線種… をそれぞれ配列で並べた 12 個以上」と読み、実物 (6〜9 個) は 1 つも描けなかった。Area_control には 45° の線を引き、
-  // パターンは模様の代わりに 45° の線を引いていた
-  /** 本体のハッチング 1 つ (試験と、前からの呼び出しのため)。描く図形の全部は parseHatchEntities */
-  static parseHatchFeature(f: SxfFeature, curves: Map<number, Point2D[]>, layerNames: SxfLookup, userColors: SxfLookup): CadHatch | null {
-    const es = this.parseHatchEntities(f, curves, layerNames, userColors);
-    return es && es[0] instanceof CadHatch ? es[0] : null;
-  }
-  // ハッチングのフィーチャ (塗り・ハッチング線・パターン) を、境界の曲線の表から輪を作ってハッチングの図形にする
-  static parseHatchEntities(f: SxfFeature, curves: Map<number, Point2D[]>, layerNames: SxfLookup, userColors: SxfLookup): CadEntity[] | null {
-    const n = f.name.toLowerCase();
-    // 【追加 0.9691】塗りでないフィーチャは引数を読まない (SFC の部品が数を読んだフィーチャは、引数の文字を使うときに作るため)。返すものは前と同じ null
-    if (n !== "fill_area_style_colour_feature" && n !== "externally_defined_hatch_feature" && n !== "fill_area_style_hatching_feature" && n !== "fill_area_style_tiles_feature") return null;
-    const ps = f.params;
-    const q = (i: number) => p21Unquote((ps[i] ?? '').trim()).trim();
-    const int = (i: number) => parseInt(q(i), 10);
-    const num = (i: number) => parseFloat(q(i));
-    if (n === "fill_area_style_colour_feature" && ps.length >= 5) {
-      const boundaries = this.extractBoundaries(ps, curves);
-      if (boundaries.length) return [new CadHatch(boundaries, CadHatch.HatchType.SOLID, "", 0, 1.0, SxfConstants.propsForEntity(int(0), int(1), 1, 1, layerNames, userColors))];
-    } else if (n === "externally_defined_hatch_feature" && ps.length >= 5) {
-      const pattern = q(1);
-      // Area_control は描かない (空白の領域の定義。背景色などの属性の置き場にも使われる。実装規約 1-3)
-      if (pattern.toLowerCase() === 'area_control') return [];
-      const boundaries = this.extractBoundaries(ps, curves);
-      if (boundaries.length) {
-        // 仕様に無い名前 (旧版の sxf_hatch_style_1 など) は今までどおり線で示す
-        const angle = SxfHatchParser.resolvePredefHatchAngle(pattern);
-        return [new CadHatch(boundaries, CadHatch.HatchType.PREDEFINED, pattern, angle, 5.0, SxfConstants.propsForEntity(int(0), 1, 1, 1, layerNames, userColors))];
-      }
-    } else if (n === "fill_area_style_hatching_feature" && ps.length >= 6) {
-      const boundaries = this.extractBoundaries(ps, curves);
-      if (!boundaries.length) return null;
-      const count = int(1);
-      const out: CadEntity[] = [];
-      for (let k = 0; k < count && 2 + k < ps.length - 3; k++) {
-        const v = q(2 + k).replace(/^\(|\)$/g, '').split(',').map(t => parseFloat(t.trim()));
-        if (v.length < 7) continue;
-        const [col, lt, lw, sx, sy, gap, ang] = v;
-        if (!(gap > 0) || ![sx, sy, ang].every(isFinite)) continue;
-        const r = ang * Math.PI / 180;
-        const h = new CadHatch(boundaries, CadHatch.HatchType.LINE_PATTERN, "", ang, gap, SxfConstants.propsForEntity(int(0), col, lt, lw, layerNames, userColors));
-        // ハッチング線は通過点を通り、間隔ずつ垂直にずらす。線種は通過点から始める (実装規約 1-7 (2))。線種の長さは用紙の上の mm
-        const dash = SxfConstants.lineTypePattern(lt) || [];
-        h.patLines = [{ a: ang, x: sx, y: sy, dx: -Math.sin(r) * gap, dy: Math.cos(r) * gap, dash: dash.slice() }];
-        h.patPaper = true;
-        out.push(h);
-      }
-      return out.length ? out : null;
-    } else if (n === "fill_area_style_tiles_feature" && ps.length >= 15) {
-      const boundaries = this.extractBoundaries(ps, curves);
-      if (!boundaries.length) return null;
-      const props = SxfConstants.propsForEntity(int(0), int(2), 1, 1, layerNames, userColors);
-      const segs = SxfHatchParser.tileSegments(q(1), num(3), num(4), num(5), num(6), num(7), num(8), num(9), num(10), num(11), boundaries);
-      // 形の分からないシンボル (既定義の 2 つ以外) は範囲だけを示す (外形の線。実装規約 1-10 の文字はパターンには当てない)
-      if (!segs) return boundaries.map(l => new CadPolyline(l.map(p => new CadPolyline.Vertex(p)), true, props));
-      const out: CadEntity[] = [];
-      for (const [a, b] of segs) out.push(new CadLine(a, b, props));
-      return out.length ? out : null;
-    }
-    return null;
-  }
+  // 【削除 0.11501】SFC・P21 のフィーチャの形の塗り・ハッチング (parseHatchFeature・parseHatchEntities・extractBoundaries) は部品 (rust/kernels/src/sxf_feat.rs) に
+  //   移した (0.10815 の写しは tests/unit/ref/sxf-11501/sxf-hatch.ts)。残るのは P21 の AP202 の形 (sxf-p21.ts) も使う tileSegments・resolvePredefHatchAngle
   // 既定義シンボル (共通既定義要素編 1-5) の線分。基準点を原点、mm
   //   馬踏み sxf_hatch_style_7_symbol (200 × 100 の煉瓦を 100 ずらして 2 段)
   //   45 度重ねあじろ sxf_hatch_style_8_symbol (200 × 100 の煉瓦を 45° と 135° に交互に重ねる。図からの近似)
@@ -128,6 +50,9 @@ export class SxfHatchParser { // mathacad/reader/sxf/SxfFeatureParser.java (pars
       i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j);
     }
     i0 = Math.floor(i0); i1 = Math.ceil(i1); j0 = Math.floor(j0); j1 = Math.ceil(j1);
+    // 【修正 0.11501】格子の範囲が数でない (外形に無限大の点があり、一方の向きが NaN) ときは並べない。0.10815 までは (i1 - i0 + 1) * NaN が
+    //   上限を超えないので、終わらない i の繰り返しに入って止まった (SFC の部品 sxf_feat.rs の乱数の図面の試験で見つけた)
+    if (![i0, i1, j0, j1].every(Number.isFinite)) return [];
     if ((i1 - i0 + 1) * (j1 - j0 + 1) > SXF_TILE_MAX) return [];
     const out: Array<[Point2D, Point2D]> = [];
     const edges: Array<[Point2D, Point2D]> = [];
@@ -201,20 +126,5 @@ export class SxfHatchParser { // mathacad/reader/sxf/SxfFeatureParser.java (pars
       default:
         return 45;
     }
-  }
-  // -------------------------------------------------------------------------------------------------
-  // 【変更 0.858】終わりの 3 つ (外形、中抜きの数、中抜きの並び) から、複合曲線の番号で外形と中抜きを引く
-  static extractBoundaries(ps: string[], curves: Map<number, Point2D[]>): Point2D[][] {
-    const boundaries: Point2D[][] = [];
-    if (ps.length < 3) return boundaries;
-    const q = (i: number) => p21Unquote((ps[i] ?? '').trim()).trim();
-    const outer = curves.get(parseInt(q(ps.length - 3), 10));
-    if (!outer || outer.length < 3) return boundaries;   // 外形が無ければ塗らない
-    boundaries.push(outer);
-    for (const ref of p21RefList(q(ps.length - 1))) {
-      const pts = curves.get(ref);
-      if (pts && pts.length >= 3) boundaries.push(pts);
-    }
-    return boundaries;
   }
 }
