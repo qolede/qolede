@@ -13,6 +13,7 @@
 use crate::bytes;
 use crate::jsutil::{js_num_str, js_trim, sjis_decode, FxMap, Json};
 use std::collections::BTreeMap;
+use std::f64::consts::PI;
 use std::fmt::Write;
 
 const KINDS: [&[u8]; 7] = [b"CDataSen", b"CDataMoji", b"CDataEnko", b"CDataTen", b"CDataBlock", b"CDataSolid", b"CDataSunpou"];
@@ -28,14 +29,22 @@ const MSG_CUT: &str = "ファイルが途中で切れている (読めた所ま�
 
 // 図形の並びの種類 (jww.ts の JwwReader.build が読む)
 const OP_LINE: f64 = 1.0;     // 属性, x1, y1, x2, y2
-const OP_TEXT: f64 = 2.0;     // 属性, フラグ, sx, sy, ex, ey, 文字種, 幅, 高さ, 字間, 角度, 書体 (位置, 長さ), 文字 (位置, 長さ), 寸法の文字 (1 なら空の文字は足さない)
-const OP_ENKO: f64 = 3.0;     // 属性, cx, cy, r, 始まりの角, 開き, 傾き, 扁平率, 全周 (0・1)
-const OP_INSERT: f64 = 4.0;   // 属性, x, y, 倍率 x, y, 角度 (ラジアン), 部分図の番号
-const OP_TEN: f64 = 5.0;      // 属性, x, y, 印つき (0・1), 点コード, 表示角, 表示倍率, 実点の半径 (mm、0 は無し)
-const OP_SOLID: f64 = 6.0;    // 属性, p1, p2, p4, p3 (x, y), 任意色 (COLORREF、-1 は無し)
+// 【変更 0.9942】文字は形を決めた値: 属性, sx, sy, 高さ, 角度, ex, ey, 幅 (絶対値), 字間, 始点から終点までの長さ, 裏返し (2 左右・4 上下),
+//   斜体と太字 (1・2), 縦字 (0・1), 均等割付の字数 (UTF-16、-1 は無し), 均等割付の幅の係数, 2.5D の文字 (0・1), 書体 (位置, 長さ), 文字 (位置, 長さ),
+//   寸法の文字 (1 なら空の文字は足さない)
+const OP_TEXT: f64 = 2.0;
+const OP_CIRCLE: f64 = 3.0;   // 属性, cx, cy, r
+const OP_INSERT: f64 = 4.0;   // 属性, x, y, 倍率 x, y, 角度 (度), 部分図の番号
+const OP_POINT: f64 = 5.0;    // 属性, x, y, 実点の半径 (mm、0 は無し)
+const OP_SOLID: f64 = 6.0;    // 属性, CadSolid の 4 つの角 (x, y)
 const OP_BLOCK: f64 = 7.0;    // 部分図の始まり: 名前 (位置, 長さ), 番号
 const OP_BLOCK_END: f64 = 8.0;   // 部分図の終わり (ここまで読めた部分図だけを登録する)
 const OP_MAIN_END: f64 = 9.0;    // 図形の一覧の終わり
+const OP_ARC: f64 = 10.0;     // 属性, cx, cy, r, 始まり (度), 終わり (度)
+const OP_ELLIPSE: f64 = 11.0; // 属性, cx, cy, 長軸 x, y, 扁平率, 始まり, 終わり (弧度)
+const OP_MARK: f64 = 12.0;    // 属性, x, y, 点コード, cos, sin, 角度 (度), 表示倍率, 実点の半径 (矢印 1〜11 は cos・sin、点マーカー −1〜−7 は角度)
+const OP_D25: f64 = 14.0;     // 属性, x, y, 文字 (位置, 長さ): 図形にしない 2.5D の文字 (除いた設定の文字)
+const OP_HATCH: f64 = 13.0;   // 属性, 輪の数, (点の数, x, y …) … (円のソリッドの塗り)
 
 /// 読みの誤り。Range は DataView の範囲の外 (JS の RangeError)、Fmt は FormatError、User は UserError
 enum E { Range, Fmt(String), User(String) }
@@ -345,7 +354,7 @@ fn warn(warns: &mut Vec<(String, String, bool)>, where_: &str, e: &E, cut: bool)
 // ---- 図形 (JwwReader.readBody・parseEntityInto・readCDataBase) ----
 /// 図形の属性 (EntityProperties にするもの)
 #[derive(Clone, PartialEq)]
-struct Prop { layer: u32, color: String, lt: String, lw: f64, screen: Option<String>, pen_attr: u32, pen: u32 }
+struct Prop { layer: u32, color: String, lt: String, lw: f64, screen: Option<String>, pen_attr: u32, pen: u32, late: bool }   // late: 画面の色を線色の番号の後に持たせた (ソリッドの任意色。前の TS の欄の順)
 
 struct Doc<'a> {
     r: Rd<'a>,
@@ -356,14 +365,41 @@ struct Doc<'a> {
     lg: Vec<(u32, u32)>,             // layerGroupOf (名前の番号 → グループ、最初に出た順)
     lg_seen: Vec<bool>,
     props: Vec<Prop>,
-    prop_at: FxMap<(u32, String, String, u64, Option<String>, u32, u32), u32>,
+    prop_at: FxMap<(u32, String, String, u64, Option<String>, u32, u32, bool), u32>,
     ops: Vec<f64>,
     warns: Vec<(String, String, bool)>,
     mfc_count: u32,
     mfc_at: FxMap<u32, Vec<u8>>,     // クラスの番号 → 名前 (MfcClassTracker)
+    in_block: bool,                  // 部分図の中の図形を読んでいる (設定の文字を除くのは図形の一覧だけ)
 }
 fn hex_up(n: u32) -> String { format!("{:X}", n) }
 fn push_str_u16(out: &mut Vec<u16>, s: &str) { out.extend(s.encode_utf16()); }
+
+/// evenSpread: 末尾を「・」で埋めた文字なら「・」を除いた字数 (UTF-16)。残りが空・空白 (半角・全角) だけなら None
+fn even_spread(t: &[u16]) -> Option<usize> {
+    let mut n = t.len();
+    while n > 0 && t[n - 1] == 0x30FB { n -= 1; }
+    if n == t.len() || n == 0 || t[..n].iter().all(|&c| c == 0x20 || c == 0x3000) { return None; }
+    Some(n)
+}
+/// JS の正規表現の \s
+fn js_space(c: u16) -> bool { matches!(c, 0x09..=0x0D | 0x20 | 0xA0 | 0x1680 | 0x2000..=0x200A | 0x2028 | 0x2029 | 0x202F | 0x205F | 0x3000 | 0xFEFF) }
+/// jw_cad の設定の文字か (/^[A-Za-z][A-Za-z0-9_]*\s*=\s*-?[\d.]+$/)
+fn is_setting(t: &[u16]) -> bool {
+    let alpha = |c: u16| (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A);
+    let mut i = 0;
+    if t.is_empty() || !alpha(t[0]) { return false; }
+    i += 1;
+    while i < t.len() && (alpha(t[i]) || (t[i] >= 0x30 && t[i] <= 0x39) || t[i] == 0x5F) { i += 1; }
+    while i < t.len() && js_space(t[i]) { i += 1; }
+    if i >= t.len() || t[i] != 0x3D { return false; }
+    i += 1;
+    while i < t.len() && js_space(t[i]) { i += 1; }
+    if i < t.len() && t[i] == 0x2D { i += 1; }
+    let st = i;
+    while i < t.len() && ((t[i] >= 0x30 && t[i] <= 0x39) || t[i] == 0x2E) { i += 1; }
+    i > st && i == t.len()
+}
 
 impl<'a> Doc<'a> {
     fn key_id(&mut self, k: Vec<u16>) -> u32 {
@@ -445,12 +481,12 @@ impl<'a> Doc<'a> {
         let layer = self.layer_key(group_num, layer_num);
         let screen = match screen { Some(s) if s != color => Some(s), _ => None };
         let lt = if is_text { String::new() } else { lt };
-        let key = (layer, color.clone(), lt.clone(), lw.to_bits(), screen.clone(), line_style, color_num);
+        let key = (layer, color.clone(), lt.clone(), lw.to_bits(), screen.clone(), line_style, color_num, false);
         let id = match self.prop_at.get(&key) {
             Some(&i) => i,
             None => {
                 let i = self.props.len() as u32;
-                self.props.push(Prop { layer, color, lt, lw, screen, pen_attr: line_style, pen: color_num });
+                self.props.push(Prop { layer, color, lt, lw, screen, pen_attr: line_style, pen: color_num, late: false });
                 self.prop_at.insert(key, i);
                 i
             }
@@ -469,6 +505,7 @@ impl<'a> Doc<'a> {
         let a = self.r.f64()?; let b = self.r.f64()?; let c = self.r.f64()?; let d = self.r.f64()?;
         Ok([p as f64, a, b, c, d])
     }
+    /// parseCDataMoji と buildText の形の決め方 (【変更 0.9942】大きさ・裏返し・斜体・縦字・均等割付・終点までの長さは部品が決める)
     fn moji(&mut self, v: i32, sunpou: bool) -> R<()> {
         let (p, _, _) = self.base(v, true)?;
         let flag = self.r.flag;
@@ -476,13 +513,36 @@ impl<'a> Doc<'a> {
         for i in 0..4 { nums[i] = self.r.f64()?; }
         nums[4] = self.r.i32()? as f64;
         for i in 5..9 { nums[i] = self.r.f64()?; }
-        let font = self.r.cstring(true)?;
+        let mut font = self.r.cstring(true)?;
         let text = self.r.cstring(false)?;
+        let [sx, sy, ex, ey, kind, size_x, size_y, spacing, rot] = nums;
+        // 縦字 (属性のフラグの 0x20。書体名の頭の「@」も縦字として扱い、書体名からは外す)
+        let vert = flag & 0x20 != 0 || font.first() == Some(&0x40);
+        if font.first() == Some(&0x40) { font.remove(0); }
+        // 大きさは絶対値、マイナスは裏返し (2 左右・4 上下)。高さが無ければ幅、それも無ければ 2.5
+        let mirror = (if size_x < 0.0 { 2.0 } else { 0.0 }) + (if size_y < 0.0 { 4.0 } else { 0.0 });
+        let ax = size_x.abs();
+        let mut h = size_y.abs();
+        if !(h > 0.0) { h = ax; }
+        if !(h > 0.0) { h = 2.5; }
+        // 斜体 +10000・太字 +20000
+        let st = ((kind as i32 as u32) / 10000) as f64;
+        let style = if (1.0..=3.0).contains(&st) { st } else { 0.0 };
+        // 均等割付 (末尾を「・」で埋めた文字。縦字では使わない)。始点と終点が同じなら使わない
+        let fit = if vert { None } else { even_spread(&text) };
+        let fit = if fit.is_some() && (ex != sx || ey != sy) { fit } else { None };
+        let wf = if ax > 0.0 && ax / h > 0.1 && ax / h < 10.0 { ax / h } else { 1.0 };
+        // jw_cad が y=-1000 に置く設定の文字 (「Printer_Orientation = 0」など) は図形の一覧から除く (描かない・範囲に入れない)
+        if !self.in_block && sy == -1000.0 && is_setting(match fit { Some(n) => &text[..n], None => &text }) {
+            // 2.5D の文字の印があれば、その文字だけは前と同じく 2.5D の文字に数える
+            if flag & 0x8000 != 0 { let (tp, tl) = self.text(&text); self.ops.extend_from_slice(&[OP_D25, p as f64, sx, sy, tp, tl]); }
+            return Ok(());
+        }
+        let end = crate::acis::hypot2(ex - sx, ey - sy);
         let (fp, fl) = self.text(&font);
         let (tp, tl) = self.text(&text);
-        self.ops.extend_from_slice(&[OP_TEXT, p as f64, flag as f64]);
-        self.ops.extend_from_slice(&nums);
-        self.ops.extend_from_slice(&[fp, fl, tp, tl, if sunpou { 1.0 } else { 0.0 }]);
+        self.ops.extend_from_slice(&[OP_TEXT, p as f64, sx, sy, h, rot, ex, ey, ax, spacing, end, mirror, style, if vert { 1.0 } else { 0.0 },
+            match fit { Some(n) => n as f64, None => -1.0 }, wf, if flag & 0x8000 != 0 { 1.0 } else { 0.0 }, fp, fl, tp, tl, if sunpou { 1.0 } else { 0.0 }]);
         Ok(())
     }
     /// parseCDataTen。描く点なら並びに足す (仮点は足さない)。印つきでない点を足さないなら only_marker
@@ -500,10 +560,14 @@ impl<'a> Doc<'a> {
             let rad = self.r.f64()?;
             let scale = self.r.f64()?;
             if kariten != 0 { return Ok(()); }
-            self.ops.extend_from_slice(&[OP_TEN, p as f64, x, y, 1.0, code as f64, rad, scale, pmm]);
+            // 点コードの付いた点 (tenMarker): 矢印 1〜11 は向きの cos・sin、点マーカー −1〜−7 は角度 (度)。ほかは点
+            let a = if rad.is_finite() { rad } else { 0.0 };
+            if (1..=11).contains(&code) { self.ops.extend_from_slice(&[OP_MARK, p as f64, x, y, code as f64, crate::acis::cos(a), crate::acis::sin(a), 0.0, scale, pmm]); }
+            else if (-7..=-1).contains(&code) { self.ops.extend_from_slice(&[OP_MARK, p as f64, x, y, code as f64, 0.0, 0.0, a * 180.0 / PI, scale, pmm]); }
+            else { self.ops.extend_from_slice(&[OP_POINT, p as f64, x, y, pmm]); }
             return Ok(());
         }
-        if kariten == 0 && !only_marker { self.ops.extend_from_slice(&[OP_TEN, p as f64, x, y, 0.0, 0.0, 0.0, 0.0, pmm]); }
+        if kariten == 0 && !only_marker { self.ops.extend_from_slice(&[OP_POINT, p as f64, x, y, pmm]); }
         Ok(())
     }
     /// parseEntityInto
@@ -531,9 +595,7 @@ impl<'a> Doc<'a> {
                 let mut a = [0f64; 7];
                 for x in a.iter_mut() { *x = self.r.f64()?; }
                 let full = self.r.i32()?;
-                self.ops.extend_from_slice(&[OP_ENKO, p as f64]);
-                self.ops.extend_from_slice(&a);
-                self.ops.push(if full != 0 { 1.0 } else { 0.0 });
+                self.enko(p, a[0], a[1], a[2], a[3], a[4], a[5], a[6], full != 0);
                 Ok(())
             }
             b"CDataBlock" => {
@@ -541,24 +603,108 @@ impl<'a> Doc<'a> {
                 let mut a = [0f64; 5];
                 for x in a.iter_mut() { *x = self.r.f64()?; }
                 let idx = self.r.i32()?;
-                self.ops.extend_from_slice(&[OP_INSERT, p as f64]);
-                self.ops.extend_from_slice(&a);
-                self.ops.push(idx as f64);
+                self.ops.extend_from_slice(&[OP_INSERT, p as f64, a[0], a[1], a[2], a[3], a[4] * 180.0 / PI, idx as f64]);
                 Ok(())
             }
             b"CDataTen" => self.ten(v, false),
             b"CDataSolid" => {
-                let (p, _, pen) = self.base(v, false)?;
+                let (mut p, style, pen) = self.base(v, false)?;
                 let mut a = [0f64; 8];
                 for x in a.iter_mut() { *x = self.r.f64()?; }
-                let mut sc = -1.0;
-                if pen == 10 { let c = self.r.i32()? as u32; if c <= 0xFF_FFFF { sc = c as f64; } }
-                self.ops.extend_from_slice(&[OP_SOLID, p as f64]);
-                self.ops.extend_from_slice(&a);
-                self.ops.push(sc);
+                // 線色 10 (任意色) の RGB (COLORREF)。jw_cad の画面の色にしたときに使う
+                if pen == 10 { let c = self.r.i32()? as u32; if c <= 0xFF_FFFF { p = self.prop_screen(p, format!("#{:02x}{:02x}{:02x}", c & 255, (c >> 8) & 255, (c >> 16) & 255)); } }
+                self.solid(p, style, &a);
                 Ok(())
             }
             _ => Err(E::Fmt(format!("JWW の知らない図形の種類です: {}", self.class_name(name)))),
+        }
+    }
+    /// 属性に jw_cad の画面の色を持たせた属性 (ソリッドの任意色)
+    fn prop_screen(&mut self, id: u32, hex: String) -> u32 {
+        let mut q = self.props[id as usize].clone();
+        if q.screen.is_none() { q.late = true; }
+        q.screen = Some(hex);
+        let key = (q.layer, q.color.clone(), q.lt.clone(), q.lw.to_bits(), q.screen.clone(), q.pen_attr, q.pen, q.late);
+        if let Some(&i) = self.prop_at.get(&key) { return i; }
+        let i = self.props.len() as u32;
+        self.props.push(q);
+        self.prop_at.insert(key, i);
+        i
+    }
+    /// enkoOutline: 円・円弧・楕円の外形 (角度は弧度)
+    fn enko(&mut self, p: u32, cx: f64, cy: f64, r: f64, sa: f64, arc: f64, rot: f64, ecc: f64, full: bool) {
+        let circle = (ecc - 1.0).abs() < 1e-6;
+        if full {
+            if circle { self.ops.extend_from_slice(&[OP_CIRCLE, p as f64, cx, cy, r]); }
+            else { self.ops.extend_from_slice(&[OP_ELLIPSE, p as f64, cx, cy, r * crate::acis::cos(rot), r * crate::acis::sin(rot), ecc, 0.0, 2.0 * PI]); }
+        } else if circle {
+            // 負の開き (時計回り) は始まりと終わりを入れ替える
+            let norm = |d: f64| ((d % 360.0) + 360.0) % 360.0;
+            let mut s = norm((sa + rot) * 180.0 / PI);
+            let mut e = norm((sa + arc + rot) * 180.0 / PI);
+            if arc < 0.0 { std::mem::swap(&mut s, &mut e); }
+            self.ops.extend_from_slice(&[OP_ARC, p as f64, cx, cy, r, s, e]);
+        } else {
+            self.ops.extend_from_slice(&[OP_ELLIPSE, p as f64, cx, cy, r * crate::acis::cos(rot), r * crate::acis::sin(rot), ecc, if arc < 0.0 { sa + arc } else { sa }, if arc < 0.0 { sa } else { sa + arc }]);
+        }
+    }
+    /// buildSolid: 角はファイルの順 (p1, p2, p4, p3)。線種 101 以上は円のソリッド。角が 2 点に重なったものは線
+    fn solid(&mut self, p: u32, style: u32, a: &[f64; 8]) {
+        if style >= 101 { return self.circle_solid(p, style, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]); }
+        let q = [(a[0], a[1]), (a[2], a[3]), (a[4], a[5]), (a[6], a[7])];
+        let mut v: Vec<(f64, f64)> = Vec::new();
+        for c in q { if v.is_empty() || c.0 != v[v.len() - 1].0 || c.1 != v[v.len() - 1].1 { v.push(c); } }
+        if v.len() > 1 && v[0].0 == v[v.len() - 1].0 && v[0].1 == v[v.len() - 1].1 { v.pop(); }
+        if v.len() == 2 { self.ops.extend_from_slice(&[OP_LINE, p as f64, v[0].0, v[0].1, v[1].0, v[1].1]); return; }
+        self.ops.extend_from_slice(&[OP_SOLID, p as f64, a[0], a[1], a[2], a[3], a[6], a[7], a[4], a[5]]);
+    }
+    /// circleSolid: 円のソリッドを塗りの多角形にする (線種 101 全円・扇形・弓形・外側円弧、105・106 円環)。ほかは外形の線
+    fn circle_solid(&mut self, p: u32, style: u32, cx: f64, cy: f64, r: f64, ecc: f64, rot: f64, sa: f64, arc: f64, kind: f64) {
+        let full = (style == 101 && kind == 100.0) || arc.abs() >= 2.0 * PI - 1e-9;
+        if !(r > 0.0) || !(ecc > 0.0) || (style != 101 && style != 105 && style != 106) {
+            return self.enko(p, cx, cy, r, sa, arc, rot, ecc, if style == 111 { kind == 100.0 } else { full });
+        }
+        let (cs, sn) = (crate::acis::cos(rot), crate::acis::sin(rot));
+        let at = |rx: f64, ry: f64, t: f64, k: f64| {
+            let x = rx * k * crate::acis::cos(t);
+            let y = ry * k * crate::acis::sin(t);
+            (cx + x * cs - y * sn, cy + x * sn + y * cs)
+        };
+        let sweep = if full { 2.0 * PI } else { arc };
+        let nn = (sweep.abs() / (2.0 * PI) * 128.0).ceil();
+        let n = if nn.is_nan() { f64::NAN } else { nn.max(8.0) };   // Math.max (NaN は NaN)
+        let curve = |rx: f64, ry: f64| {
+            let mut pts = Vec::new();
+            let mut i = 0.0;
+            while i <= n { if !(full && i == n) { pts.push(at(rx, ry, sa + sweep * i / n, 1.0)); } i += 1.0; }
+            pts
+        };
+        let outer = curve(r, r * ecc);
+        let loops: Vec<Vec<(f64, f64)>> = if style == 105 || style == 106 {
+            let ri = kind;
+            let riy = if style == 106 { r * ecc - (r - ri) } else { ri * ecc };
+            let inner = if ri > 0.0 && riy > 0.0 { curve(ri, riy) } else { Vec::new() };
+            if full { if !inner.is_empty() { vec![outer, inner] } else { vec![outer] } }
+            else {
+                let mut o = outer;
+                if !inner.is_empty() { o.extend(inner.into_iter().rev()); } else { o.push((cx, cy)); }
+                vec![o]
+            }
+        } else if full || kind == 5.0 {
+            vec![outer]
+        } else if kind == -1.0 && crate::acis::cos(sweep / 2.0) > 1e-6 {
+            let mut o = outer;
+            o.push(at(r, r * ecc, sa + sweep / 2.0, 1.0 / crate::acis::cos(sweep / 2.0)));
+            vec![o]
+        } else {
+            let mut o = vec![(cx, cy)];   // 扇形 (仕様に無い種類もここ)
+            o.extend(outer);
+            vec![o]
+        };
+        self.ops.extend_from_slice(&[OP_HATCH, p as f64, loops.len() as f64]);
+        for l in &loops {
+            self.ops.push(l.len() as f64);
+            for &(x, y) in l { self.ops.push(x); self.ops.push(y); }
         }
     }
     /// jwwSkip: ファイルの終わりを越えて読もうとした (切れた JWW) ときは「途中で切れている」
@@ -601,11 +747,13 @@ impl<'a> Doc<'a> {
             let mark = self.ops.len();
             self.ops.extend_from_slice(&[OP_BLOCK, np, nl, b_num as f64]);
             let mut done = true;
+            self.in_block = true;
             for _ in 0..n_cnt {
-                let c = match self.class_tag() { Ok(c) => c, Err(e) => { self.ops.truncate(mark); return Err(e); } };
+                let c = match self.class_tag() { Ok(c) => c, Err(e) => { self.ops.truncate(mark); self.in_block = false; return Err(e); } };
                 let c = match c { Some(c) => c, None => continue };
                 if let Err(e) = self.entity(&c, version) { self.skip("JwwReader.blockEntity", &e); done = false; break; }
             }
+            self.in_block = false;
             self.ops.push(OP_BLOCK_END);
             if !done { return Ok(false); }
         }
@@ -651,7 +799,7 @@ fn layer_keys(layer_names: &[Vec<u16>], group_names: &[Vec<u16>]) -> Vec<Vec<u16
 struct Pass<'a> { d: Doc<'a>, ev: Ev, meta: Json, err: Option<(&'static str, String)> }
 
 fn new_doc(b: &[u8], utf8: bool) -> Doc<'_> {
-    Doc { r: Rd { b, pos: 0, utf8, ev: Ev::default(), flag: 0 }, hdr: None, layer_keys: Vec::new(), keys: Vec::new(), key_at: FxMap::default(), lg: Vec::new(), lg_seen: Vec::new(), props: Vec::new(), prop_at: FxMap::default(), ops: Vec::new(), warns: Vec::new(), mfc_count: 1, mfc_at: FxMap::default() }
+    Doc { r: Rd { b, pos: 0, utf8, ev: Ev::default(), flag: 0 }, hdr: None, layer_keys: Vec::new(), keys: Vec::new(), key_at: FxMap::default(), lg: Vec::new(), lg_seen: Vec::new(), props: Vec::new(), prop_at: FxMap::default(), ops: Vec::new(), warns: Vec::new(), mfc_count: 1, mfc_at: FxMap::default(), in_block: false }
 }
 fn err_of(e: E) -> (&'static str, String) {
     match e { E::Range => ("RangeError", "Offset is outside the bounds of the DataView".into()), E::Fmt(m) => ("FormatError", m), E::User(m) => ("UserError", m) }
@@ -859,7 +1007,9 @@ pub unsafe extern "C" fn jww_read(p: *const u8, n: usize) {
     for p in &d.props {
         j.sep().raw("[").num(p.layer as f64).raw(",").str(&p.color).raw(",").str(&p.lt).raw(",").num(p.lw).raw(",");
         match &p.screen { Some(s) => { j.str(s); } None => { j.raw("null"); } }
-        j.raw(",").num(p.pen_attr as f64).raw(",").num(p.pen as f64).raw("]");
+        j.raw(",").num(p.pen_attr as f64).raw(",").num(p.pen as f64);
+            if p.late { j.raw(",1"); }
+            j.raw("]");
     }
     j.raw("]}");
     crate::set_result(j.s.into_bytes());
