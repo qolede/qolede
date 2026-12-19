@@ -7,7 +7,7 @@ import type { CadActiveView, CadGeoData } from './model';
 import { FormatError } from '../common/errors';   // 【追加 0.995】
 import { expandWidePolyline, hasWidth } from './wide-polyline';
 import type { WideVertex } from './wide-polyline';
-import { CAD_ACIS_BYTES, CAD_EXPAND_DOC_ENTITIES, CAD_PROXY_GFX_BYTES, DWG_ITEM_COUNT, DWG_LAYER_ENTRIES, DWG_POLY_POINTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { CAD_ACIS_BYTES, CAD_EXPAND_DOC_ENTITIES, CAD_PROXY_GFX_BYTES, DWG_LAYER_ENTRIES, DWG_POLY_POINTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadEllipse, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, ParseProgress, ParseWarn, Point2D } from './model';
 import type { CadEntity, SxfRaster } from './model';
 import { DwgBitReader } from './dwg-bits';
@@ -1559,19 +1559,17 @@ export class BaseDwgParser {
     for (const h of this.sortHandles || []) {
       try {
         const info = this.getObjectReaderAndType(this.objectMap.get(h));
-        const { numReactors, xDicMissing } = this._objHead(info);
-        const r = info.reader;
-        const n = r.readBL();
-        if (!(n > 0) || n > DWG_ITEM_COUNT) continue;
+        // 【変更 0.11810】読み (見出し・数・並べ替えのハンドル・ハンドルの区画の持ち主とブロックの見出しと図形) は rust/kernels の dwg_tbl.rs
+        // (dwg_tbl の 2005)。ハンドルは OUT_F64 に 5 つの数ずつ
+        const K = this._kernOf(info.reader), { R, st } = K.tbl(2005, info, this.ver);
+        if (st) throw DwgKernel.error(st);
+        if (R[9]) continue;
+        const n = R[8], F = kernelsF64(K.k).slice(0, 10 * n + 5);
         const sorts: bigint[] = [];
-        for (let i = 0; i < n; i++) sorts.push(r.readHandle().offset);   // 並べ替えのハンドル (本体にある)
-        const hr = this.handleSectionReader(info);
-        hr.readHandle();   // 持ち主 (辞書)
-        for (let i = 0; i < numReactors; i++) hr.readHandle();
-        if (!xDicMissing) hr.readHandle();
-        const owner = DwgHelpers.resolveHandle(hr.readHandle(), h);
+        for (let i = 0; i < n; i++) sorts.push(DwgKernel.ref(F, 5 * i)!.offset);   // 並べ替えのハンドル (本体にある)
+        const owner = DwgHelpers.resolveHandle(DwgKernel.ref(F, 5 * n)!, h);
         const t: SortTable = { owner: owner.toString(16).toUpperCase(), sort: new Map() };
-        for (let i = 0; i < n; i++) t.sort.set(DwgHelpers.resolveHandle(hr.readHandle(), h).toString(16).toUpperCase(), sorts[i]);
+        for (let i = 0; i < n; i++) t.sort.set(DwgHelpers.resolveHandle(DwgKernel.ref(F, 5 * n + 5 + 5 * i)!, h).toString(16).toUpperCase(), sorts[i]);
         const name = this.readBlockHeaderName(owner) || '';
         const list = /^\*model_space$/i.test(name) ? modelEnts
           : (/^\*paper_space/i.test(name) ? blocks[this.psBlockKeyByHandle?.get(owner) || '']   /* 【変更 0.1561】宣言済み (0.1512) なので any を外した */ : blocks[name])?.entities();
