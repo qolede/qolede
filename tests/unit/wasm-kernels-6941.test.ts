@@ -5,12 +5,18 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { DczReader, dczRepair } from '../../src/cad-engine/dcz';
 import { dczPaperScore, dilate, rasterize, thumbMask, type ThumbSeg } from '../../src/cad-engine/dcz-paper';
 import { dczPaper, dczThumbnail } from '../../src/cad-engine/dcz-thumb';
 import { Bounds2D, CadCircle, CadLine, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/model';
 import * as Ref from './ref/dcz-ts';
+// 【追加 0.11322】図形の数の上限 (CAD_EXPAND_DOC_ENTITIES) を試験の中で小さくする (上限で止める所を両方で比べる)
+const budget = vi.hoisted(() => ({ n: 0 }));
+vi.mock('../../src/common/limits', async orig => {
+  const m = await orig<typeof import('../../src/common/limits')>();
+  return { ...m, get CAD_EXPAND_DOC_ENTITIES() { return budget.n || m.CAD_EXPAND_DOC_ENTITIES; } };
+});
 import * as RefPaper from './ref/dcz-paper-ts';
 import * as RefThumb from './ref/dcz-thumb-ts';
 
@@ -54,7 +60,7 @@ function run(f: () => object): string {
 const res = (f: () => unknown) => { try { return 'ok ' + JSON.stringify(f()); } catch (e) { return 'err ' + (e as Error).constructor.name + ': ' + (e as Error).message; } };
 const sameParse = (u8: Uint8Array, tag: string) => {
   const a = run(() => DczReader.parse(u8.slice().buffer, 'x.dcz')), b = run(() => Ref.DczReader.parse(u8.slice().buffer, 'x.dcz'));
-  if (a !== b && process.env.KERNELS_DUMP) fs.writeFileSync(process.env.KERNELS_DUMP, u8);
+  if (a !== b && process.env.KERNELS_DUMP) { fs.writeFileSync(process.env.KERNELS_DUMP, u8); fs.writeFileSync(process.env.KERNELS_DUMP + '.txt', a + '\n' + b + '\n'); }
   expect(a, tag).toBe(b);
   return a;
 };
@@ -67,13 +73,15 @@ const u32 = (r: Row, o: number, v: number) => { new DataView(r.buffer).setUint32
 const f64 = (r: Row, o: number, v: number) => { new DataView(r.buffer).setFloat64(o, v, true); return r; };
 const SJ: Record<string, number[]> = { 'テ': [0x83, 0x65], 'ス': [0x83, 0x58], 'ト': [0x83, 0x67], '図': [0x90, 0x7d], '画': [0x89, 0xe6], '像': [0x91, 0x9c], '測': [0x91, 0xaa] };
 const sj = (s: string) => { const out: number[] = []; for (const ch of s) out.push(...(SJ[ch] || [ch.charCodeAt(0) & 0x7f])); return out; };
-const coord = () => [0, 1, -1, 12.5, 300, -841.5, 1e6, 2e7, 1e-9, NaN, Infinity, 1e300][rnd(12)] * (rnd(4) ? Math.random() : 1);
+let sane = false;   // 【追加 0.11322】まともな数だけの図面 (部品を裏返して置く・楕円・塗りの大きさなど、図形になる記録を多く)
+const coord = () => (sane ? pick([0, 0, 1 + rnd(50), -(1 + rnd(50)), rnd(200) - 100 + Math.random(), 0.5 + Math.random()]) : [0, 1, -1, 12.5, 300, -841.5, 1e6, 2e7, 1e-9, NaN, Infinity, 1e300][rnd(12)] * (rnd(4) ? Math.random() : 1));
 const TYPES: [number, number[]][] = [[0x81, [2, 3]], [0x82, [0]], [0x83, [0]], [0x85, [6, 7]], [0x8a, [4]], [0x8b, [7, 9]], [0x8c, [5]], [0x8d, [8]], [0x88, [6]], [0x89, [9]], [0x8e, [0]],
   [0x95, [5]], [0x96, [6]], [0x97, [6]], [0x10, [7]], [0x20, [3]], [0x21, [3]], [0x22, [3]], [0x90, [0]], [0x94, [7, 8]], [0x86, [5]], [0x98, [0]], [0x93, [0]], [0x91, [0]], [0xa5, [0]], [0x9b, [3, 4, 5]]];
 /** 記録 1 つ (見出しの行と中身の行) */
 let noInsert = false, noMark = false;   // noMark: 部品の中身に印 (0x20) を付けない   // 【追加 0.11321】図面に見える配置 (0x10) を作らない (版 7 の部分図に印を付ける図面)
 function record(groups: number, parts: number): Row[] {
   let [t, ns] = pick(TYPES);
+  if (sane && rnd(2)) [t, ns] = pick<[number, number[]]>([[0x10, [7]], [0x8b, [7, 9]], [0x8d, [8]], [0x94, [7, 8]], [0x91, [6, 8]], [0x8e, [0]], [0x93, [0]]]);   // 【追加 0.11322】部品の中の弧・塗り・文字を多めに
   if (t === 0x10 && noInsert) [t, ns] = [0x81, [2, 3]];
   let n = pick(ns);
   if (n === 0) n = 4 + rnd(12);
@@ -94,7 +102,8 @@ function record(groups: number, parts: number): Row[] {
   }
   if (n >= 3 && (t === 0x20 || t === 0x21 || t === 0x90 || t === 0x94)) u32(rs[2], 4, 1 + rnd(groups + 1));
   if (n >= 3 && t === 0x10) u32(rs[2], 4, 1 + rnd(parts + 1));
-  if (t === 0x8e && n >= 4) { u32(rs[n - 1], 4, 1); rs[n - 1].set(sj('テスト図' + rnd(100)).slice(0, 24), 8); }
+  if (n >= 3 && t === 0x94) u32(rs[2], 8, pick([11, 11, 12, 13, rnd(8)]));   // 【追加 0.11322】11 = 塗りつぶし、12・13 = 模様
+  if (t === 0x8e && n >= 4) { u32(rs[n - 1], 4, 1); rs[n - 1].set(sj(pick(['テスト図', 'テスト\r\n図', 'テ\rス\r\nト  ', 'テスト\n\n']) + rnd(100)).slice(0, 24), 8); }   // 【変更 0.11322】改行・行末の空白も
   if (t === 0x9b && n >= 3) {   // 【変更 0.11321】名前の形を色々に (番号の 0・空の欄・合わない形・2 行にまたがる名前)
     const q = 2 + rnd(n - 2), r = rs[q];
     const nm = pick(['$$ATRU$$1$$J$$P$$a.jpg', '$$ATRU$$01$$$$$$b', '$$ATRU$$2$$J$$P$$', '$$ATRU$$$$J$$P$$c', '$ATRU$$1$$J$$P$$d', '$$ATRU$$3$$J$P$$e', '$$ATRU$$1$$J$$P$$ a ', '$$ATRU$$99999999999999999999$$J$$P$$f', '$$ATRU$$2$$J$$P$$\r', '$$ATRU$$1$$J$$P$$x$$y']);
@@ -130,6 +139,7 @@ const recordsOf = (n: number, groups: number, parts: number) => { const rs: Row[
 function body(): Row[] {
   const rows: Row[] = [];
   noInsert = rnd(3) === 0;
+  sane = rnd(3) === 0;
   noMark = rnd(4) === 0;
   const nl = rnd(10) === 0 ? 0 : 1 + rnd(4);
   rows.push(...layerRows(nl));
@@ -323,6 +333,37 @@ describe('DynaCAD の読み取り (rust/kernels の dcz_doc)', () => {
       expect(JSON.stringify(dczPaperScore(thumb, ents, win, ext)), tag).toBe(JSON.stringify(RefPaper.dczPaperScore(thumb, ents, win, ext)));
     }
   }, 1800000);
+
+  test(`図形の数の上限を小さくして ${Math.ceil(N / 5)} 回`, () => {   // 【追加 0.11322】
+    try {
+      for (let i = 0; i < Math.ceil(N / 5); i++) { budget.n = 1 + rnd(40); sameParse(randomFile(), 'i=' + i + ' 上限 ' + budget.n); }
+    } finally { budget.n = 0; }
+  }, 1800000);
+
+  // 【追加 0.11322】部品を裏返して・倍率を付けて置いたときの楕円弧・円弧・塗り (乱数の図面ではまず出ない形を手で組む)
+  test('裏返して置いた部品の弧と塗り', () => {
+    const hd = (t: number, n: number, part: boolean) => { const r = u32(row(), 4, n); r.set([t, 0, part ? 0x20 : 0, 0xc0], 0); r.set([0, 0, 255], 8); return r; };
+    const pr = (t: number, x: number, y: number, a = 0, b = 0) => { const r = f64(f64(row(), 16, x), 24, y); r[0] = t; if (a) u32(r, 4, a); if (b) u32(r, 8, b); return r; };
+    const ell = (part: boolean) => [hd(0x8d, 8, part), pr(0x8d, 0, 0), pr(0x8d, 5, 5), pr(0x8d, 10, 0), pr(0x8d, 30, 20), pr(0x8d, 10, 90), pr(0x8d, 0, 0), pr(0x8d, 0, 0)];
+    const arc = (part: boolean) => [hd(0x8b, 7, part), pr(0x8b, 0, 0), pr(0x8b, 5, 5), pr(0x8b, 4, 0), pr(0x8b, 15, 120), pr(0x8b, 0, 0), pr(0x8b, 0, 0)];
+    const fill = (part: boolean) => [hd(0x94, 7, part), pr(0x94, 0, 0), pr(0x94, 1, 1, 1, 11), pr(0x94, 0, 0), pr(0x94, 0, 0), pr(0x94, 0, 0), pr(0x94, 0, 0)];
+    const pat = (part: boolean) => [hd(0x94, 7, part), pr(0x94, 0, 0), pr(0x94, 2, 1, 1, 12), pr(0x94, 0, 0), pr(0x94, 0, 0), pr(0x94, 0, 0), pr(0x94, 0, 0)];
+    let checked = 0;
+    for (const [a, b, c, e] of [[-0.5, 0, 0, 0.5], [0.5, 0, 0, 0.5], [0, 2, 2, 0], [1, 0, 0, -1], [-3, 0, 0, 3], [2, 0, 0, 2], [0.7, -0.7, 0.7, 0.7]]) {
+      const ins = [hd(0x81, 2, false), pr(0x81, 1, 2), hd(0x10, 7, false), pr(0x10, 0, 0), pr(0x10, 100, 100, 1), pr(0x10, 1, 1), pr(0x10, 0, 0), pr(0x10, a, b), pr(0x10, c, e)];
+      const bound = [hd(0x91, 6, false), pr(0x91, 0, 0), pr(0x91, 0, 0, 4), pr(0x91, 7, 0), pr(0x91, 7, 7), pr(0x91, 0, 7)];
+      const content = [...ell(true), ...arc(true), ...fill(true), ...pat(true)];
+      const rows: Row[] = [...layerRows(1), ...runTable([ins.length], () => 0, () => 1), ...ins, ...runTable([bound.length, bound.length], () => 0x200, () => 0), ...bound, ...bound.map(r => r.slice())];
+      rows.push(f64(f64(u32(u32(row(), 4, 0), 8, content.length), 16, -10), 24, -10), f64(f64(row(), 16, 1e4), 24, 1e4), f64(f64(row(), 16, 0), 24, 0), row(), row(), row());
+      const lab = row(); lab.set(sj('1:1'), 8); rows.push(lab);
+      rows.push(...runTable([content.length], () => 0, () => 1), ...content);
+      const u8 = build(rows, { version: '16', declare: 0, palette: false, pens: false, lt: false, decoy: 0, tail: [], pzd: false, dib: false });
+      sameParse(u8, 'matrix ' + [a, b, c, e]);
+      const m = (DczReader.parse(u8.slice().buffer, 'x.dcz') as unknown as { _dcz: { insertsDrawn: number; counts: Record<string, number> } })._dcz;
+      if (m.insertsDrawn && m.counts['楕円弧'] && m.counts['円弧'] && m.counts['塗りつぶし']) checked++;
+    }
+    expect(checked).toBe(7);   // 部品を置いて、弧と塗りを描いた
+  });
 
   const dirs = (process.env.KERNELS_DCZ || '').split(';').filter(Boolean);
   test.skipIf(!dirs.length)('実物', () => {
