@@ -60,7 +60,8 @@ async function record(dxf: string, opt: { thumb?: boolean; enabled: boolean; vie
   // WIPEOUT のある DXF は定義の順に描く (この段では JS)。WIPEOUT を Rust で描く所を試すため、並びを外して描き直す
   if (opt.wipe) { r._seqOf = new WeakMap(); spy.mockClear(); log.push('--- no seq'); r.draw(); }
   for (const v of opt.views ?? []) { r.view.scale = v.scale; r.view.tx = v.tx; r.view.ty = v.ty; log.push('--- view'); r.draw(); }
-  return { log, js: spy.mock.calls.length, kinds: new Set(spy.mock.calls.map(c => (c[0] as object).constructor.name)) };
+  const names = spy.mock.calls.map(c => (c[0] as object).constructor.name);
+  return { log, js: spy.mock.calls.length, kinds: new Set(names), mtext: names.filter(n => n === 'CadMtext').length };
 }
 
 afterEach(() => { CadDrawKernel.enabled = true; });
@@ -79,8 +80,11 @@ describe('0.10741 図面を Rust の命令の束で描く', () => {
       expect(b.js).toBeLessThan(a.js * 0.35);
       // 【追加 0.10841】楕円・スプライン・点・XLINE も Rust が描く (JS で描くのは文字だけ)
       // 【変更 0.10842】文字も (JS で描くのは字の幅を測る両端揃え・フィット・下線の文字だけ)
-      for (const c of b.kinds) expect(c).toBe('CadText');
+      // 【変更 0.10843】複数行の文字も (JS で描くのは積み上げと字間のある複数行の文字だけ)
+      for (const c of b.kinds) expect(['CadText', 'CadMtext']).toContain(c);
       expect(b.js).toBeLessThan(a.js * 0.15);
+      expect(a.mtext).toBeGreaterThan(0);
+      expect(b.mtext).toBeLessThan(a.mtext * 0.7);
       if (seed === 1) expect(b.log.filter(l => l === 'fill ').length).toBeGreaterThan(0);
     });
   }

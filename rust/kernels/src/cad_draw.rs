@@ -43,6 +43,8 @@ pub(crate) const K_POINT: u32 = 9;
 pub(crate) const K_XLINE: u32 = 10;
 /// 【追加 0.10842】1 行の文字 (TEXT・ATTRIB)。字の幅を測る所 (両端揃え・フィット・飾りの線) と JWW の文字は JS のまま
 pub(crate) const K_TEXT: u32 = 11;
+/// 【追加 0.10843】複数行の文字 (MTEXT)。組み版 (字の幅を量る) は JS、積み上げと字間のある字を含むものは JS のまま
+pub(crate) const K_MTEXT: u32 = 12;
 /// 図形の見出しの長さ: 種類・印・外接矩形 4 (最小 x・y、最大 x・y。外接矩形が無ければ NaN)・線幅 (mm)・線種の模様の番号 (-1 は実線)・
 /// 線種の尺度 (ltScale || 1)・線種の名前の番号 (破線の続きを見る。名前が無いのも 1 つの番号)。色の番号は別の並び
 pub(crate) const HEAD: usize = 10;
@@ -75,7 +77,13 @@ const O_TRANSLATE: f64 = 22.0;
 const O_ROTATE: f64 = 23.0;
 const O_SCALE: f64 = 24.0;
 const O_TRANSFORM: f64 = 25.0;
-const O_TEXT: f64 = 26.0;      // 文字の番号、UTF-16 の始め・終わり、x・y   // 【追加 0.10841】ctx.ellipse (中心 x・y、長径・短径、傾き、始め・終わり、反時計回り)
+const O_TEXT: f64 = 26.0;
+// 【追加 0.10843】複数行の文字 (MTEXT)
+const O_MTBEGIN: f64 = 27.0;   // 図形の番号、レイヤの番号 (JS が図形の色と不透明度を控える)
+const O_MTCOL: f64 = 28.0;     // 字の色の書式の番号
+const O_RAWLW: f64 = 29.0;     // 線の太さ (save の中なので控えは変えない)
+const O_MTEND: f64 = 30.0;     // 色を図形の色に戻す
+      // 文字の番号、UTF-16 の始め・終わり、x・y   // 【追加 0.10841】ctx.ellipse (中心 x・y、長径・短径、傾き、始め・終わり、反時計回り)
 
 const POLY_SKIP_PX: f64 = 0.4;
 
@@ -151,6 +159,7 @@ pub unsafe extern "C" fn cad_draw_scene(data: *const f64, len: usize, n: usize, 
             K_ELLIPSE => 7, K_POINT => 4, K_XLINE => 5,
             K_SPLINE => { if g + 2 > d.len() { return -1; } 2 + 2 * (d[g + 1] as usize) }
             K_TEXT => { if g + 17 > d.len() { return -1; } 17 + (d[g + 16] as usize) }
+            K_MTEXT => { if g + 9 > d.len() { return -1; } 9 + MT_ITEM * (d[g + 8] as usize) }
             _ => 0,
         };
     }
@@ -243,7 +252,7 @@ pub extern "C" fn cad_draw_step(h: usize, budget: usize) -> i32 {
         }
         r.last_layer = r.layer as i64;
         let k = e[0] as u32;
-        if k == K_JS || k > K_TEXT {
+        if k == K_JS || k > K_MTEXT {
             o.push(O_JS); o.push(i as f64); o.push(r.layer as f64);
             // JS の renderEntity が状態を変えるので、次は線の太さ・模様・色を出し直す。破線の続きも JS の図形 (線・円弧でない) で切れる
             r.out_lw = None; r.out_dash = None; r.out_color = None; r.ctx_doff = 0.0;
@@ -408,6 +417,7 @@ fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: 
             o.extend_from_slice(&[O_BEGIN, O_CIRCLE, c.0, c.1, rad, O_FILL]);
         }
         K_TEXT => paint_text(r, g, o),
+        K_MTEXT => paint_mtext(r, i, g, o),
         K_XLINE => {
             // _paintXline と同じ: 画面の外まで伸ばして引く (g は 基点 x・y、向き x・y、RAY か)
             let d = hypot(g[2], g[3]);
@@ -542,6 +552,64 @@ fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
         for (i, &(a, b)) in lines.iter().enumerate() { text_op(o, idx, a, b, 0.0, start_y + (i as f64) * line_h); }
     }
     o.push(O_RESTORE);
+}
+
+/// 【追加 0.10843】MTEXT の置いた字 1 つの値の数
+const MT_ITEM: usize = 16;
+
+/// 【追加 0.10843】複数行の文字 (_paintMtext の、積み上げと字間を除く所と同じ手順)。g は
+/// [位置 x・y, 付け位置, 回転 (度), 裏から, 組み版の幅・高さ, 字の高さ, 置いた字の数] と、置いた字ごとに
+/// [x, y, 幅, 高さの倍率, 書体の倍率, 書体の番号, 幅の比, 斜体 (度), 1 太字 + 2 斜体, 下線, 上線, 取り消し線, 色の書式の番号, 字か (タブは 0), 文字の番号, UTF-16 の数]
+fn paint_mtext(r: &mut Run, i: usize, g: &[f64], o: &mut Vec<f64>) {
+    let n = g[8] as usize;
+    if n == 0 { return; }
+    let (sx, sy) = to_screen(r, g[0], g[1]);
+    let k = r.scale;
+    let ap = if g[2] >= 1.0 && g[2] <= 9.0 { g[2] } else { 1.0 };
+    let h_ap = (ap - 1.0) % 3.0;
+    let v_ap = ((ap - 1.0) / 3.0).floor();
+    let ox = -g[5] * h_ap / 2.0;
+    let oy = -g[6] * v_ap / 2.0;
+    let h = g[7];
+    o.extend_from_slice(&[O_MTBEGIN, i as f64, r.layer as f64, O_SAVE, O_NODASH, O_TRANSLATE, sx, sy, O_ROTATE, -g[3] * PI / 180.0]);
+    if g[4] != 0.0 { o.extend_from_slice(&[O_SCALE, 1.0, -1.0]); }
+    o.extend_from_slice(&[O_ALIGN, 0.0, O_BASE, 3.0]);
+    for j in 0..n {
+        let p = &g[9 + j * MT_ITEM..9 + (j + 1) * MT_ITEM];
+        let h_abs = h * p[3];
+        let fk = p[4];
+        let fs = jmax(r.min_font, (h_abs * k).abs() * fk);
+        let x = (ox + p[0]) * k;
+        let y_top = (oy + p[1] - h_abs) * k;
+        let is_text = p[13] != 0.0;
+        o.extend_from_slice(&[O_MTCOL, p[12], O_SAVE, O_TRANSLATE, x, y_top]);
+        let ttf = fk != 1.0 && is_text;
+        let h_px = (h_abs * k).abs();
+        if ttf { o.extend_from_slice(&[O_BASE, 0.0, O_TRANSLATE, 0.0, h_px]); }
+        let squeeze = if fs > 0.0 { jmin(1.0, h_px * fk / fs) } else { 1.0 };
+        let sxw = (if p[6] > 0.0 { p[6] } else { 1.0 }) * squeeze;
+        if (sxw - 1.0).abs() > 0.001 { o.extend_from_slice(&[O_SCALE, sxw, 1.0]); }
+        let oy0 = if ttf { 0.0 } else { fs };
+        if truthy(p[7]) { o.extend_from_slice(&[O_TRANSLATE, 0.0, oy0, O_TRANSFORM, 1.0, 0.0, -tan(p[7] * PI / 180.0), 1.0, 0.0, 0.0, O_TRANSLATE, 0.0, -oy0]); }
+        if is_text {
+            o.extend_from_slice(&[O_FONT, fs, p[5], p[8]]);
+            text_op(o, p[14], 0, p[15] as usize, 0.0, 0.0);
+            let lw = jmax(1.0, fs * 0.06);
+            let wpx = p[2] * k / sxw;
+            let mut hline = |yy: f64| o.extend_from_slice(&[O_BEGIN, O_RAWLW, lw, O_MOVE, 0.0, yy, O_LINE, wpx, yy, O_STROKE]);
+            if ttf {
+                if p[9] != 0.0 { hline(h_px * 0.15); }
+                if p[10] != 0.0 { hline(-h_px * 1.15); }
+                if p[11] != 0.0 { hline(-h_px * 0.5); }
+            } else {
+                if p[9] != 0.0 { hline(fs * 1.08); }
+                if p[10] != 0.0 { hline(-fs * 0.08); }
+                if p[11] != 0.0 { hline(fs * 0.5); }
+            }
+        }
+        o.push(O_RESTORE);
+    }
+    o.extend_from_slice(&[O_RESTORE, O_MTEND]);
 }
 
 /// ふくらみのある折れ線 (_paintPolyline と同じ手順)

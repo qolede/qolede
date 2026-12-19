@@ -3075,13 +3075,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const minPx = this._minFontPx(4);
     const baseFill = ctx.fillStyle;
     const pa = ent.properties().alpha, alpha = (pa !== undefined && pa >= 0) ? pa : (this._layerAlpha ?? 1);
-    const colorOf = (st: MtStyle) => {
-      let c: CadColor | null = null;
-      if (st.rgb !== null) c = new CadColor(CadColor.RGB, (st.rgb >> 16) & 255, (st.rgb >> 8) & 255, st.rgb & 255);
-      else if (st.aci !== null && st.aci > 0 && st.aci < 256) c = CadColor.byIndex(st.aci);
-      else if (st.aci === 256 && layerColor) c = CadColor.of(layerColor);
-      return c ? CadRenderer.withAlpha(CadRenderer.resolveDisplayColor(c.toHex(), this.theme), alpha) : baseFill;
-    };
+    const colorOf = (st: MtStyle) => CadRenderer.mtextColor(st, layerColor, this.theme, alpha, baseFill);
     ctx.save();
     ctx.setLineDash([]);
     ctx.translate(sx, sy);
@@ -3157,6 +3151,14 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     ctx.restore();
     ctx.fillStyle = baseFill;
     ctx.strokeStyle = baseFill;
+  }
+  /** 【変更 0.10843】MTEXT の字ごとの色 (命令の束 cad-draw-kernel.ts と同じ決め方にするため _paintMtext の中から出した)。色の無い字は base (図形の色) */
+  static mtextColor(st: Pick<MtStyle, 'rgb' | 'aci'>, layerColor: CadColor | undefined | null, theme: string, alpha: number, base: string | CanvasGradient | CanvasPattern) {
+    let c: CadColor | null = null;
+    if (st.rgb !== null) c = new CadColor(CadColor.RGB, (st.rgb >> 16) & 255, (st.rgb >> 8) & 255, st.rgb & 255);
+    else if (st.aci !== null && st.aci > 0 && st.aci < 256) c = CadColor.byIndex(st.aci);
+    else if (st.aci === 256 && layerColor) c = CadColor.of(layerColor);
+    return c ? CadRenderer.withAlpha(CadRenderer.resolveDisplayColor(c.toHex(), theme), alpha) : base;
   }
   /** 【追加 0.3434】MTEXT の組み版 (文字・高さ・幅などが変わらない限り作り直さない) */
   static _mtLayouts = new WeakMap<CadMtext, { key: string; lay: MtLayout }>();
