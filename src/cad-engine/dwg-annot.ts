@@ -2,20 +2,9 @@
 // 並びは Open Design Specification for .dwg files 5.4.1 の 20.4.48 MLEADER・20.4.86 MLeaderAnnotContext・20.4.4 ATTRIB・
 // 20.4.68 DIMSTYLE。仕様書の書き方があいまいな所は、公開の参照の実装の読み方と見本の DXF の値で確かめた (コードは写していない)。
 // ハンドル (H) はオブジェクトの後ろのハンドルの流れにあるので、ここでは読まない (数だけ返し、呼ぶ側がハンドルの流れから読む)。
-import type { DwgBitReader } from './dwg-bits';
 
 type DwgPoint3 = [number, number, number];
-/** CMC (仕様書 2.11)。R2004 から 番号 BS・値 BL・種類 RC (1 色の名前・2 色見本の名前が続く)。R2000 までは番号 BS だけ */
-export function readDwgCmc(r: DwgBitReader, T: () => string, v: number): { index: number; rgb: number | null; raw?: number } {
-  const idx = r.readBS();
-  if (v < 18) return { index: idx, rgb: null };
-  const val = r.readBL();
-  const fl = r.readUnsignedByte();
-  if (fl & 1) T();
-  if (fl & 2) T();
-  const kind = (val >>> 24) & 0xFF;
-  return { index: kind === 0xC3 ? (val & 0xFF) : idx, rgb: kind === 0xC2 ? (val & 0xFFFFFF) : null, raw: val >>> 0 };
-}
+// 【変更 0.11806】CMC の読み (readDwgCmc) は rust/kernels (図形は dwg_ent.rs の cmc_rec、表は dwg_tbl.rs の cmc) に移した
 
 // 【変更 0.10821】埋め込まれた複数行の文字 (readDwgEmbeddedMtext) と後ろの欄 (skipDwgEmbeddedMtextTail) の読みは rust/kernels の dwg_ent.rs
 // (embedded_mtext・att_tail) に移した

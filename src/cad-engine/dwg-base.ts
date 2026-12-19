@@ -21,7 +21,6 @@ import { readDwgAppInfo, readDwgSummaryInfo } from './dwg-info';   // 【追加 
 import type { DwgFileInfo } from './dwg-info';
 import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
 import { ttfFamily } from './text-font';   // 【追加 0.4062】
-import { readDwgCmc } from './dwg-annot';   // 【追加 0.973】
 import type { DwgMLeader } from './dwg-annot';
 import { CadWipeout, CadXline } from './model';   // 【追加 0.973】
 import { buildArcText, buildShapeMark, buildMesh, leaderArrow, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, mtextColumnsOf, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
@@ -836,10 +835,12 @@ export class BaseDwgParser {
       // CadInsertのブロック名が空文字列・文字化け・途中切れ・EOF例外の
       // いずれかになっていたことを確認した。
       const info = this.getObjectReaderAndType(this.objectMap.get(handle));
-      const { reader: r, type, stringReader } = info;
+      const { reader: r, type } = info;
       if (type === 49) { // BLOCK_HEADERオブジェクトである場合のみ
-        this._objHead(info);
-        result = this.readNameString(r, stringReader);
+        // 【変更 0.11806】読み (見出しと名前) は rust/kernels の dwg_tbl.rs (dwg_tbl の 49)
+        const { R, st, b } = this._kernOf(r).tbl(49, info, this.ver);
+        if (st) throw DwgKernel.error(st);
+        result = DwgKernel.text(R, 5, b, r);
         // 【重大バグ修正】DWG形式の既知の仕様として、無名ブロック("*U"等の
         // アスタリスク始まりの名前)は複数の異なるブロック間で生の名前が
         // 重複しうる(Java版のコメント「*D uniquification」が示唆する既知の
@@ -1414,36 +1415,32 @@ export class BaseDwgParser {
     try {
       const info = this.getObjectReaderAndType(this.objectMap.get(h));
       if (info.type === 73) {
-        const { numReactors, xDicMissing } = this._objHead(info);
-        const r = info.reader, sr = info.stringReader, v = this.ver;
-        const T = () => (sr ? sr.readTU() : r.readText());
-        const name = this.readNameString(r, sr);
-        T();   // 説明
-        const flags = mlineFlagsFromDwg(r.readBS());
-        const cmc = () => { const c = readDwgCmc(r, T, v), raw = c.raw ?? 0, kind = raw >>> 24;
-          const byBlock = v >= 18 ? kind === 0xC1 : c.index === 0, byLayer = v >= 18 ? kind === 0xC0 : c.index === 256;
-          const color = c.rgb !== null ? new CadColor(CadColor.RGB, (c.rgb >> 16) & 255, (c.rgb >> 8) & 255, c.rgb & 255) : !byBlock && !byLayer && c.index > 0 && c.index < 256 ? CadColor.byIndex(c.index) : null;
+        // 【変更 0.11806】読み (見出し・名前・印・塗りの色・線ごとの離れ・色・線種の番号、R2018 からはハンドルの区画の線種) は
+        // rust/kernels の dwg_tbl.rs (dwg_tbl の 73)。止まれば何も作らない (0.11805 まで同じ)
+        const r = info.reader, v = this.ver;
+        const { R, st: kst, b } = this._kernOf(r).tbl(73, info, v);
+        if (kst) throw DwgKernel.error(kst);
+        const nl = R[12], F = kernelsF64(this._kernOf(r).k).slice(0, (v >= 32 ? 10 : 5) * nl);
+        const name = DwgKernel.text(R, 5, b, r);
+        const flags = mlineFlagsFromDwg(R[8]);
+        const cmc = (index: number, rgbN: number, rawN: number) => { const rgb = Number.isNaN(rgbN) ? null : rgbN, raw = Number.isNaN(rawN) ? 0 : rawN, kind = raw >>> 24;
+          const byBlock = v >= 18 ? kind === 0xC1 : index === 0, byLayer = v >= 18 ? kind === 0xC0 : index === 256;
+          const color = rgb !== null ? new CadColor(CadColor.RGB, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255) : !byBlock && !byLayer && index > 0 && index < 256 ? CadColor.byIndex(index) : null;
           return { color, byBlock };
         };
-        const fill = cmc();
-        r.readBD(); r.readBD();
-        const nl = r.readUnsignedByte();
+        const fill = cmc(R[9], R[10], R[11]);
         const elements: MlineElement[] = [], ltIdx: number[] = [];
         for (let i = 0; i < nl; i++) {
-          const offset = r.readBD(), c = cmc();
-          elements.push({ offset, color: c.color, byBlock: c.byBlock, ltype: 'BYLAYER' });
-          if (v < 32) ltIdx.push(r.readBS());
+          const c = cmc(F[5 * i + 1], F[5 * i + 2], F[5 * i + 3]);
+          elements.push({ offset: F[5 * i], color: c.color, byBlock: c.byBlock, ltype: 'BYLAYER' });
+          if (v < 32) ltIdx.push(F[5 * i + 4]);
         }
         if (v >= 32) {
-          // ハンドル部: 親・リアクタ・拡張辞書の後に線ごとの線種
-          const hr = this.handleSectionReader(info);
-          hr.readHandle();
-          for (let i = 0; i < numReactors; i++) hr.readHandle();
-          if (!xDicMissing) hr.readHandle();
-          for (const el of elements) {
-            const lh = DwgHelpers.resolveHandle(hr.readHandle(), h);
+          // ハンドル部: 親・リアクタ・拡張辞書の後に線ごとの線種 (部品が読んだ)
+          elements.forEach((el, i) => {
+            const lh = DwgHelpers.resolveHandle(DwgKernel.ref(F, 5 * nl + 5 * i)!, h);
             el.ltype = this.resolveLineTypeName(lh) || 'BYLAYER';
-          }
+          });
         } else {
           // 番号: 32767 = ByLayer、32766 = ByBlock、ほかは線種の表の並び (0 は CONTINUOUS)
           const list = this.ltypeHandles || [];
