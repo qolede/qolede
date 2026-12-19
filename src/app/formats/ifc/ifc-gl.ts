@@ -13,14 +13,17 @@
 //     その面の向きで切る)・箱 (X・Y・高さの始めと終わりの 6 面)。切り口のふた (物の色を暗くして斜線) と切り口の線 (太い線) は、
 //     計算の Worker (formats/ifc/mesh-tools、芯は rust/kernels の mesh_cut.rs) が三角形の写しから作る。閉じていない形はふたを作らず線だけ。
 //     面を動かしている間も頼むが、Worker が前の答えを返すまでは最後の頼みだけを残す
+//   ・【追加 0.11103】物の縁の線: 束を渡すときに同じ Worker が折れ目 (面の向きが 30 度より大きく変わる辺) と開いた縁を線分にして返し、
+//     太さ 1 画素の線で面の上に描く。平らな面を割った三角形の辺・なめらかな曲面の細かい辺は描かない。帯の「縁の線」で消せる
 // =================================================================================================
 import { compileGlProgram, Gl3d, mat4LookAt, mat4MulF32, mat4Perspective, type Scene } from '../landxml/landxml-gl';
 import { IFC_VERTEX_BYTES, type IfcBatch } from './ifc-geom';
-import { IFC_GLASS_SORT_PIECES } from '../../../common/limits';   // 【追加 0.787】
+import { IFC_GLASS_SORT_PIECES, MESH_EDGE_SEGS } from '../../../common/limits';   // 【追加 0.787】【変更 0.11103】縁の線の上限
 import { GlLines, MAX_CLIPS, setClipUniforms } from './gl-lines';   // 【追加 0.11102】
 import { MeshTools, type CutResult } from './mesh-tools';   // 【追加 0.11102】
 
 const SEL_W = 4096;
+const EDGE_COS = Math.cos(Math.PI / 6);   // 【追加 0.11103】縁の線にする折れ角 (30 度)
 const SEL = 1, HID = 2;   // 【追加 0.11101】物ごとの印のビット (選んだ・隠した)
 const VS = `#version 300 es
 layout(location = 0) in vec3 aPos;
@@ -190,7 +193,7 @@ export class IfcGl extends Gl3d {
   nOrd = 0;
   /** 【追加 0.11101】隠した物が変わったとき (木の目の印を直す) */
   onVis: (() => void) | null = null;
-  visEls: { hide: HTMLButtonElement; only: HTMLButtonElement; all: HTMLButtonElement } | null = null;
+  visEls: { hide: HTMLButtonElement; only: HTMLButtonElement; all: HTMLButtonElement; edge: HTMLInputElement; edgeL: HTMLLabelElement } | null = null;
   visPanel: HTMLElement | null = null;
   fbo: WebGLFramebuffer | null = null;
   fboTex: WebGLTexture | null = null;
@@ -217,6 +220,10 @@ export class IfcGl extends Gl3d {
   lineGl: GlLines | null = null;
   capPart: { vao: WebGLVertexArrayObject | null; vb: WebGLBuffer | null; cb: WebGLBuffer | null; n: number } | null = null;
   cutLines: ReturnType<GlLines['add']> = null;
+  /** 【追加 0.11103】物の縁の線 (束ごと)・描くか・上限を超えて作らなかったか */
+  edgeSets: NonNullable<ReturnType<GlLines['add']>>[] = [];
+  edgesOn = true;
+  edgesFull = false;
   private cutTimer = 0;
   private cutNote = '';
   cutPanel: HTMLElement | null = null;
@@ -299,8 +306,11 @@ export class IfcGl extends Gl3d {
     gl.bindVertexArray(null);
     const part: Part = { vao, vb, ib, n: b.idx.length, ...(ub ? { ub, tex: b.tex } : {}) };
     // 【追加 0.11102】断面のふた・線・押した面のために、三角形の写しを計算の Worker へ (Worker は初めの束で起こす)
-    this.tools ??= new MeshTools();
-    this.tools.add(b.data, b.idx);
+    if (!this.tools) {
+      this.tools = new MeshTools();
+      this.tools.onEdges = (_k, l) => this.addEdges(l);   // 【追加 0.11103】
+    }
+    this.tools.add(b.data, b.idx, this.edgesFull ? undefined : EDGE_COS);
     if (this.cut.axis >= 0) this.requestCut();
     (b.alpha ? this.glass : this.parts).push(part);
     if (b.alpha) {   // 【追加 0.787】
@@ -433,7 +443,15 @@ export class IfcGl extends Gl3d {
     const hide = b('隠す', '選んだ物を隠す (木の行の ● を押しても隠せる)', () => this.hideSelected());
     const only = b('選んだ物だけ', '選んだ物だけを出し、ほかを隠す', () => this.showOnlySelected());
     const all = b('全部出す', '隠した物を全部出す', () => this.showAll());
-    this.visEls = { hide, only, all };
+    // 【追加 0.11103】縁の線
+    const edgeL = document.createElement('label');
+    const edge = document.createElement('input');
+    edge.type = 'checkbox'; edge.checked = this.edgesOn;
+    edge.addEventListener('change', () => this.setEdges(edge.checked));
+    edgeL.title = '物の縁 (面の折れ目と開いた縁) を線で描く';
+    edgeL.append(edge, '縁の線');
+    box.appendChild(edgeL);
+    this.visEls = { hide, only, all, edge, edgeL };
     this.syncVisPanel();
     return box;
   }
@@ -444,6 +462,8 @@ export class IfcGl extends Gl3d {
     const n = this.hiddenCount();
     e.all.disabled = n === 0;
     e.all.textContent = n ? '全部出す (' + n.toLocaleString('ja-JP') + ' 物を隠し中)' : '全部出す';
+    e.edge.checked = this.edgesOn;
+    e.edgeL.title = '物の縁 (面の折れ目と開いた縁) を線で描く' + (this.edgesFull ? '。形が多いので、後から読んだ物には縁の線を作っていません' : '');
   }
   /** 範囲が画面に入るところまで寄る */
   focus(box: number[]) {
@@ -551,6 +571,25 @@ export class IfcGl extends Gl3d {
       this.cutNote = this.tools?.full ? '形が多いので、後から読んだ物には切り口を作っていません' : '';
     }
     this.syncCutPanel();
+    this.schedule();
+  }
+  /** 【追加 0.11103】Worker が作った縁の線を GPU に置く (上限を超えたら、それより後は作らない) */
+  private addEdges(l: Float32Array) {
+    if (!this.lineGl || this.edgesFull) return;
+    if (this.edgeCount() + l.length / 10 > MESH_EDGE_SEGS) { this.edgesFull = true; this.syncVisPanel(); return; }
+    const s = this.lineGl.add(l);
+    if (!s) return;
+    this.lineGl.sets = this.lineGl.sets.filter(x => x !== s);   // 切り口の線とは別に持つ
+    this.edgeSets.push(s);
+    this.canvas.dataset.edges = String(this.edgeCount());   // 試験が縁の線の届くのを待てるように
+    if (this.edgesOn) this.schedule();
+  }
+  /** 【追加 0.11103】縁の線の数 */
+  edgeCount() { return this.edgeSets.reduce((a, s) => a + s.n, 0); }
+  /** 【追加 0.11103】縁の線を描くか */
+  setEdges(on: boolean) {
+    this.edgesOn = on;
+    this.syncVisPanel();
     this.schedule();
   }
   /** 【追加 0.11102】切り口の線分とふたの三角形の数 (試験と知らせに) */
@@ -748,6 +787,10 @@ export class IfcGl extends Gl3d {
       gl.useProgram(prog);
     }
     gl.disable(gl.POLYGON_OFFSET_FILL);
+    if (this.lineGl && this.edgesOn && this.edgeSets.length) {   // 【追加 0.11103】物の縁の線 (太さ 1 画素)
+      this.lineGl.draw(m, [w, h], dpr, [0.18, 0.18, 0.18, 1], [0.85, 0.35, 0.05, 1], clips, this.selTex, this.edgeSets);
+      gl.useProgram(prog);
+    }
     if (this.lineGl && this.cutLines && clips.length) {   // 【追加 0.11102】切り口の線 (太さ 2 画素)
       this.lineGl.draw(m, [w, h], 2 * dpr, [0.08, 0.08, 0.08, 1], [0.9, 0.4, 0.05, 1], clips, this.selTex, [this.cutLines]);
       gl.useProgram(prog);
@@ -831,6 +874,8 @@ export class IfcGl extends Gl3d {
       if (this.progP) gl.deleteProgram(this.progP);
       if (this.progC) gl.deleteProgram(this.progC);   // 【追加 0.11102】
       if (this.capPart) { gl.deleteBuffer(this.capPart.vb); gl.deleteBuffer(this.capPart.cb); gl.deleteVertexArray(this.capPart.vao); }
+      for (const x of this.edgeSets) { gl.deleteBuffer(x.vb); gl.deleteVertexArray(x.vao); }
+      this.edgeSets = [];
       this.lineGl?.dispose();
       if (this.selTex) gl.deleteTexture(this.selTex);
       if (this.fbo) { gl.deleteFramebuffer(this.fbo); gl.deleteTexture(this.fboTex); gl.deleteRenderbuffer(this.fboDepth); }

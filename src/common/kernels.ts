@@ -456,6 +456,8 @@ export interface KernelsExports {
   mc_add(data: number, nv: number, idx: number, ni: number): number;
   mc_section(planes: number, nPlanes: number, flags: number, nFlags: number, caps: number): number;
   mc_ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, planes: number, nPlanes: number, flags: number, nFlags: number): number;
+  /** 【追加 0.11103】物の縁の線 (折れ目・開いた縁)。渡した束だけを見て線分を mc_ptr(0) に置き、本数を返す */
+  mc_edges(data: number, nv: number, idx: number, ni: number, cosMax: number): number;
   pv_ptr(k: number): number;
   pv_len(k: number): number;
   pv_stat(k: number): number;

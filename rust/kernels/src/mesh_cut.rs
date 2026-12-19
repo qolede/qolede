@@ -315,3 +315,84 @@ pub unsafe extern "C" fn mc_ray(ox: f64, oy: f64, oz: f64, dx: f64, dy: f64, dz:
         None => 0,
     }
 }
+
+/// 【追加 0.11103】物の縁の線 (折れ目と開いた縁)。渡した三角形の束 (mc_add と同じ並び) だけを見て、F32A に線分を置き、本数を返す。
+/// 同じ物 (通し番号) の中で、位置の同じ頂点をまとめ (範囲の対角の 100 万分の 1 で丸める)、辺を共有する三角形の面の向きの
+/// なす角の cos が cos_max より小さい辺 (折れ目)、三角形が 1 つしかない辺 (開いた縁)、3 つ以上の辺 (向きが違うものがあれば) を出す。
+/// 平らな面を割った三角形の間の辺・なめらかな曲面の細かい辺は出さない。線分は [x y z 通し番号 -1] × 2 (面の番号 -1 = どの面でも切る)。
+#[no_mangle]
+#[allow(static_mut_refs)]
+pub unsafe extern "C" fn mc_edges(data: *const u8, nv: usize, idx: *const u32, ni: usize, cos_max: f64) -> f64 {
+    F32A = Vec::new();
+    if data.is_null() || idx.is_null() || nv == 0 { return 0.0; }
+    let d = std::slice::from_raw_parts(data, nv * 32);
+    let ix = std::slice::from_raw_parts(idx, ni - ni % 3);
+    let f = |v: usize, k: usize| f32::from_le_bytes([d[v * 32 + k * 4], d[v * 32 + k * 4 + 1], d[v * 32 + k * 4 + 2], d[v * 32 + k * 4 + 3]]) as f64;
+    let p = |v: usize| -> P3 { [f(v, 0), f(v, 1), f(v, 2)] };
+    // 範囲と丸めの幅
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for v in 0..nv { let q = p(v); for k in 0..3 { if q[k].is_finite() { lo[k] = lo[k].min(q[k]); hi[k] = hi[k].max(q[k]); } } }
+    if !(hi[0] >= lo[0]) { return 0.0; }
+    let diag = ((hi[0] - lo[0]).powi(2) + (hi[1] - lo[1]).powi(2) + (hi[2] - lo[2]).powi(2)).sqrt();
+    let eps = (diag * 1e-6).max(1e-12);
+    // 頂点をまとめる (丸めた位置で並べ、同じ位置に同じ番号)
+    crate::reserve_heap(nv * 32 + ix.len() * 24 + (1 << 16));
+    let mut qs: Vec<([i64; 3], u32)> = (0..nv).map(|v| {
+        let q = p(v);
+        ([((q[0] - lo[0]) / eps).round() as i64, ((q[1] - lo[1]) / eps).round() as i64, ((q[2] - lo[2]) / eps).round() as i64], v as u32)
+    }).collect();
+    qs.sort_unstable();
+    let mut weld = vec![0u32; nv];
+    let mut id = 0u32;
+    for i in 0..qs.len() {
+        if i > 0 && qs[i].0 != qs[i - 1].0 { id += 1; }
+        weld[qs[i].1 as usize] = id;
+    }
+    drop(qs);
+    // 三角形の面の向き (面積 0 の三角形は使わない)
+    let nt = ix.len() / 3;
+    let mut nrm: Vec<[f32; 3]> = Vec::with_capacity(nt);
+    let mut edges: Vec<(u32, u32, u32, u32)> = Vec::with_capacity(nt * 3);
+    for t in 0..nt {
+        let (a, b, c) = (ix[t * 3] as usize, ix[t * 3 + 1] as usize, ix[t * 3 + 2] as usize);
+        if a >= nv || b >= nv || c >= nv { nrm.push([0.0; 3]); continue; }
+        let (pa, pb, pc) = (p(a), p(b), p(c));
+        let e1 = [pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]];
+        let e2 = [pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2]];
+        let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+        let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+        if !(l > 0.0) || !l.is_finite() { nrm.push([0.0; 3]); continue; }
+        nrm.push([(n[0] / l) as f32, (n[1] / l) as f32, (n[2] / l) as f32]);
+        let ord = f(a, 7);
+        let ord = if ord.is_finite() && ord >= 0.0 { ord as u32 } else { u32::MAX };
+        let w = [weld[a], weld[b], weld[c]];
+        for k in 0..3 {
+            let (u, v) = (w[k], w[(k + 1) % 3]);
+            if u == v { continue; }
+            edges.push((ord, u.min(v), u.max(v), (t * 3 + k) as u32));
+        }
+    }
+    edges.sort_unstable();
+    let out = &mut F32A;
+    let mut emit = |slot: u32, ord: u32| {
+        let t = slot as usize / 3;
+        let k = slot as usize % 3;
+        let (a, b) = (ix[t * 3 + k] as usize, ix[t * 3 + (k + 1) % 3] as usize);
+        let o = if ord == u32::MAX { -1.0 } else { ord as f32 };
+        let (pa, pb) = (p(a), p(b));
+        out.extend_from_slice(&[pa[0] as f32, pa[1] as f32, pa[2] as f32, o, -1.0, pb[0] as f32, pb[1] as f32, pb[2] as f32, o, -1.0]);
+    };
+    let mut i = 0;
+    while i < edges.len() {
+        let mut j = i + 1;
+        while j < edges.len() && edges[j].0 == edges[i].0 && edges[j].1 == edges[i].1 && edges[j].2 == edges[i].2 { j += 1; }
+        let n0 = nrm[edges[i].3 as usize / 3];
+        let show = j - i == 1 || (i + 1..j).any(|m| {
+            let n = nrm[edges[m].3 as usize / 3];
+            ((n0[0] * n[0] + n0[1] * n[1] + n0[2] * n[2]) as f64) < cos_max
+        });
+        if show { emit(edges[i].3, edges[i].0); }
+        i = j;
+    }
+    (out.len() / 10) as f64
+}
