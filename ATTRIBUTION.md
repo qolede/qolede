@@ -82,7 +82,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | markdown-it-cjk-friendly | MIT | [github.com/tats-u/markdown-cjk-friendly](https://github.com/tats-u/markdown-cjk-friendly) | Markdown の日本語の強調 |
 | get-east-asian-width (markdown-it-cjk-friendly の中) | MIT | [github.com/sindresorhus/get-east-asian-width](https://github.com/sindresorhus/get-east-asian-width) | 文字の幅の判定 |
 | markdown-it-task-lists | ISC | [github.com/revin/markdown-it-task-lists](https://github.com/revin/markdown-it-task-lists) | Markdown のチェックリスト |
-| saphyr-parser 0.4.1 (と arraydeque・thiserror) | MIT (MIT と Apache-2.0 から選択) | [github.com/saphyr-rs/saphyr](https://github.com/saphyr-rs/saphyr) | YAML の読み取り (`rust/kernels` に組み込む。全文は `rust/kernels/LICENSES.txt`。0.9931 から。0.9925 までは js-yaml) |
+| js-yaml | MIT | [github.com/nodeca/js-yaml](https://github.com/nodeca/js-yaml) | YAML の読み取り |
 | DOMPurify | Apache-2.0 (MPL-2.0 との選択式) | [github.com/cure53/DOMPurify](https://github.com/cure53/DOMPurify) | HTML の安全な表示 |
 | regenerator-runtime (DOMPurify の中) | MIT | [github.com/facebook/regenerator](https://github.com/facebook/regenerator) | |
 | web-ifc | MPL-2.0 | [github.com/ThatOpen/engine_web-ifc](https://github.com/ThatOpen/engine_web-ifc) | IFC の形状の取り出し (書き換えずに使用)。中の予備の形の計算部品 geokernel も使う (0.1112 から) |
@@ -102,6 +102,8 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | そのほか zesven が使う Rust の crate (lzma-rust2・ppmd-rust・libbz2-rs-sys・flate2・zlib-rs など 23 個) | Apache-2.0・MIT・MIT-0・Zlib・bzip2-1.0.6 | [crates.io](https://crates.io/) | 7z の LZMA・PPMd・BZip2・Deflate (全文は `rust/sevenz/LICENSES.txt`) |
 | zlib-rs | Zlib | [github.com/trifectatechfoundation/zlib-rs](https://github.com/trifectatechfoundation/zlib-rs) | Deflate の展開 (ZIP・gzip・DWF・DGN・Office の中身。`rust/kernels` に組む。0.9951 から。全文は `rust/kernels/LICENSES.txt`) |
 | deflate64 | MIT | [github.com/anatawa12/deflate64-rs](https://github.com/anatawa12/deflate64-rs) | ZIP の Deflate64 (方式 9) の展開 (`rust/kernels` に組む。0.9951 から) |
+| RustCrypto の crate (sha2・md-5・sha1・blowfish・cfb-mode・argon2・blake2 とその土台の digest・cipher など) | MIT OR Apache-2.0 (MIT を選ぶ) | [github.com/RustCrypto](https://github.com/RustCrypto) | SHA-256・MD5・SHA-1・Blowfish CFB・Argon2id (ファイルの値・Office と OpenDocument の暗号。`rust/kernels` に組む。0.9952 から。全文は `rust/kernels/LICENSES.txt`) |
+| crc32fast | MIT OR Apache-2.0 (MIT を選ぶ) | [github.com/srijs/rust-crc32fast](https://github.com/srijs/rust-crc32fast) | CRC-32 (ZIP・gzip・PNG。`rust/kernels` に組む。0.9952 から) |
 | libarchive 3.8.11 (RAR・RAR5 の読み取りだけ) | BSD-2-Clause (BLAKE2 は CC0 1.0 を選択、PPMd はパブリックドメイン) | [github.com/libarchive/libarchive](https://github.com/libarchive/libarchive) | RAR 書庫の展開 (`rust/rar` で C を WebAssembly に組む。0.4842 から。RARLAB の unrar は使わない) |
 | wasi-libc (wasi-sdk 30) | MIT (Apache-2.0 WITH LLVM-exception・Apache-2.0・MIT から選択。中の musl は MIT、cloudlibc は BSD-2-Clause、dlmalloc は CC0) | [github.com/WebAssembly/wasi-libc](https://github.com/WebAssembly/wasi-libc) | RAR の部品の標準ライブラリ (全文は `rust/rar/LICENSES.txt`) |
 | pl_mpeg | MIT | [github.com/phoboslab/pl_mpeg](https://github.com/phoboslab/pl_mpeg) | MPEG-1 の動画 (.mpg) の映像・MP2 の音の復号 (`rust/mpeg1` で WebAssembly に組む。0.1713 から。全文は `rust/mpeg1/LICENSE-pl_mpeg.txt`) |
