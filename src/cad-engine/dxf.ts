@@ -935,83 +935,32 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   /** 【追加 0.971】MULTILEADER (仕様書の MLEADER の 4 つの表)。CONTEXT_DATA{ の中の文字 (290・304・12・41・13・43・171)、ブロック (296・341・15・16・46)、
    * LEADER{ の着地点 (10)・折れの向き (11)・長さ (40)、LEADER_LINE{ の頂点 (10)。CONTEXT_DATA の外の 170 (線の種類)・342 (矢印のブロック)・42 (矢印の大きさ)・
    * 290/291 (着地・折れを使う)・91・92 (線・文字の色) */
+  /** 【変更 0.10854】読みと線の組み立ては部品 (dxf_doc.rs の mleader)。ここはブロックの名前 (BLOCK_RECORD のハンドル) を引き、物を作るだけ */
   static mleaderOf(codes: DxfCode[], p: EntityProperties) {
+    const g = geomRec.get(codes)!;
     const leaders: MLeaderLine[] = [];
-    let depth = 0, inCtx = false;
-    let text: { ins: Point2D; height: number; content: string; width: number; attachment: number; rotation: number; color?: CadColor | null } | null = null;
-    let hasText = false, hasBlock = false, ctxArrow = NaN, ctxScale = 1;
-    let tIns: Point2D | null = null, tDir: Point2D | null = null, tH = NaN, tW = 0, tAtt = 1, tStr = '', tRot = NaN;
-    let bName = '', bIns: Point2D | null = null, bSx = 1, bSy = 1, bRot = 0;
-    let lineType = 1, arrowBlk: string | null = null, arrowSz = NaN, enableDogleg = true, lineColor: CadColor | null = null, textColor: CadColor | null = null;
-    interface MlNode { last: Point2D | null; dog: Point2D | null; dogLen: number; lines: Point2D[][] }
-    let cur: MlNode | null = null;
-    let line: Point2D[] | null = null;
-    const nodes: MlNode[] = [];
-    let x = NaN;
-    // 群コードの値を数に
-    const num = (gc: DxfCode) => parseFloat(gc.value);
-    for (const gc of codes) {
-      const c = gc.code, v = gc.value.trim();
-      if (c === 300 && v === 'CONTEXT_DATA{') { inCtx = true; depth = 0; continue; }
-      if (c === 301) { inCtx = false; continue; }
-      if (inCtx && c === 302 && v === 'LEADER{') { cur = { last: null, dog: null, dogLen: 0, lines: [] }; nodes.push(cur); depth = 1; continue; }
-      if (inCtx && c === 303) { cur = null; depth = 0; continue; }
-      if (inCtx && c === 304 && v === 'LEADER_LINE{') { line = []; if (cur) cur.lines.push(line); depth = 2; continue; }
-      if (inCtx && c === 305) { line = null; depth = 1; continue; }
-      if (inCtx) {
-        if (depth === 2 && line) {
-          if (c === 10) x = num(gc); else if (c === 20) line.push(new Point2D(x, num(gc)));
-        } else if (depth === 1 && cur) {
-          if (c === 10) x = num(gc); else if (c === 20) cur.last = new Point2D(x, num(gc));
-          else if (c === 11) x = num(gc); else if (c === 21) cur.dog = new Point2D(x, num(gc));
-          else if (c === 40) cur.dogLen = num(gc);
-        } else if (depth === 0) {
-          if (c === 40) ctxScale = num(gc);
-          else if (c === 140) ctxArrow = num(gc);
-          else if (c === 41) tH = num(gc);
-          else if (c === 290) hasText = parseInt(v) !== 0;
-          else if (c === 304) tStr = gc.value;
-          else if (c === 12) x = num(gc); else if (c === 22) tIns = new Point2D(x, num(gc));
-          else if (c === 13) x = num(gc); else if (c === 23) tDir = new Point2D(x, num(gc));
-          else if (c === 42) tRot = num(gc);
-          else if (c === 43) tW = num(gc);
-          else if (c === 171) tAtt = parseInt(v) || 1;
-          else if (c === 90) textColor = annotRawColor(parseInt(v));
-          else if (c === 296) hasBlock = parseInt(v) !== 0;
-          else if (c === 341) bName = (this._blockRecHandles || {})[v.toUpperCase()] || '';
-          else if (c === 15) x = num(gc); else if (c === 25) bIns = new Point2D(x, num(gc));
-          else if (c === 16) { bSx = num(gc); bSy = bSx; }
-          else if (c === 46) bRot = num(gc);
-        }
-        continue;
-      }
-      // CONTEXT_DATA の外 (共通の群コード)
-      if (c === 170) lineType = parseInt(v);
-      else if (c === 91) lineColor = annotRawColor(parseInt(v));
-      else if (c === 291) enableDogleg = parseInt(v) !== 0;
-      else if (c === 342) arrowBlk = (this._blockRecHandles || {})[v.toUpperCase()] || null;
-      else if (c === 42) arrowSz = num(gc);
-    }
-    if (lineType !== 0) for (const n of nodes) {
-      // 各線: 頂点の後に着地点、折れがあれば着地点から折れの向きに長さの分
-      for (const l of n.lines) {
-        const pts = l.slice();
-        if (n.last) pts.push(n.last);
-        if (pts.length >= 2) leaders.push({ pts, arrow: true });
-      }
-      if (n.last && enableDogleg && n.dog && n.dogLen > 0) {
-        const d = Math.hypot(n.dog.x, n.dog.y);
-        if (d > 0) leaders.push({ pts: [n.last, new Point2D(n.last.x + n.dog.x / d * n.dogLen, n.last.y + n.dog.y / d * n.dogLen)], arrow: false });
+    let o = 1;
+    for (let n = g[0]; n > 0; n--) {
+      const last = g[o] ? new Point2D(g[o + 1], g[o + 2]) : null;   // 着地点は線どうしで同じ物 (前の JS と同じ)
+      let m = g[o + 3];
+      o += 4;
+      for (; m > 0; m--) {
+        const kind = g[o], pts: Point2D[] = kind === 0 ? [last!] : [];
+        for (let k = g[o + 1], q = o + 2; k > 0; k--, q += 2) pts.push(new Point2D(g[q], g[q + 1]));
+        if (kind === 1) pts.push(last!);
+        o += 2 + 2 * g[o + 1];
+        leaders.push({ pts, arrow: kind !== 0 });
       }
     }
-    if (hasText && tStr && tIns) {
-      let rot = Number.isFinite(tRot) ? tRot * 180 / Math.PI : 0;
-      if (tDir && (tDir.x !== 0 || tDir.y !== 0)) rot = Math.atan2(tDir.y, tDir.x) * 180 / Math.PI;
-      text = { ins: tIns, height: tH > 0 ? tH : 2.5, content: tStr, width: tW, attachment: tAtt, rotation: rot, color: textColor };
-    }
-    const size = ctxArrow > 0 ? ctxArrow : (arrowSz > 0 ? arrowSz * (ctxScale > 0 ? ctxScale : 1) : 0);
-    return buildMLeader({ leaders, arrowSize: size, arrowBlock: arrowBlk, spline: lineType === 2, lineColor, text,
-      block: hasBlock && bName && bIns ? { name: bName, ins: bIns, sx: bSx, sy: bSy, rot: bRot * 180 / Math.PI } : null }, p);
+    const blk = (k: number) => k >= 0 ? (this._blockRecHandles || {})[codes[k].value.trim().toUpperCase()] || '' : '';
+    const size = g[o], arrowBlk = blk(g[o + 1]) || null, spline = g[o + 2] === 1, lineColor = g[o + 3] ? annotRawColor(g[o + 4]) : null;
+    o += 5;
+    const text = g[o] ? { ins: new Point2D(g[o + 1], g[o + 2]), height: g[o + 3], content: codes[g[o + 4]].value, width: g[o + 5], attachment: g[o + 6], rotation: g[o + 7],
+      color: g[o + 8] ? annotRawColor(g[o + 9]) : null } : null;
+    o += 10;
+    const bName = g[o] ? blk(g[o + 1]) : '';
+    return buildMLeader({ leaders, arrowSize: size, arrowBlock: arrowBlk, spline, lineColor, text,
+      block: bName ? { name: bName, ins: new Point2D(g[o + 2], g[o + 3]), sx: g[o + 4], sy: g[o + 5], rot: g[o + 6] } : null }, p);
   }
   /** 【追加 0.971】MESH (仕様書の MESH: 92 頂点の数・10 頂点、93 面の並びの長さ・90 面の並び、94 辺の数・90 辺の両端の番号)。辺を線で描く。
    * 辺が無ければ面の輪郭を描く */
