@@ -1374,22 +1374,15 @@ export class BaseDwgParser {
         this._commonHandles(o);
         o.r.positionSet(pos);
       }
-      const r = o.r;
+      // 【変更 0.9922】頂点の読みは dwg_ent.rs (vertex)。負の開始幅は終了幅と同じ (【変更 0.953】幅を控える G-10) のも部品が読む
+      if (o.type < 10 || o.type > 14) return null;
+      const R = this._kernOf(o.r).body(o.type, o.r, this.ver);
       if (o.type === 14) {
-        const idx = [r.readBS(), r.readBS(), r.readBS(), r.readBS()].filter(i => i !== 0);
+        const idx = [R[2], R[3], R[4], R[5]].filter(i => i !== 0);
         return { x: 0, y: 0, b: 0, flags: 128, idx, sw: 0, ew: 0 };
       }
-      if (o.type < 10 || o.type > 13) return null;
-      const flags = r.readUnsignedByte(), p = r.read3BD();
-      let b = 0, vsw = 0, vew = 0;
-      if (o.type === 10) {
-        const sw = r.readBD();
-        // 負の開始幅は、終了幅と同じ。【変更 0.953】幅を控える (G-10)
-        if (sw >= 0) { vsw = sw; vew = r.readBD(); } else { vsw = vew = -sw; }
-        b = r.readBD();
-        // R2010 以降は接線の前に頂点の番号がある。接線は読まないので、ここでは読み進めない
-      }
-      return { x: p[0], y: p[1], b, flags: o.type === 13 ? (flags | 64 | 128) : flags, idx: [] as number[], sw: vsw, ew: vew };
+      const flags = R[2];
+      return { x: R[3], y: R[4], b: R[8], flags: o.type === 13 ? (flags | 64 | 128) : flags, idx: [] as number[], sw: R[6], ew: R[7] };
     } catch {
       return null;
     }
@@ -2260,25 +2253,14 @@ export class BaseDwgParser {
     ent = new CadDimension("", toP(def), new Point2D(textMid[0], textMid[1]), fp1 ? toP(fp1) : null, fp2 ? toP(fp2) : null, dimType, userText, actual, rot, P0());
     return ent;
   }
-  _entPolyline(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】POLYLINE_2D・3D
-    const r = o.r, type = o.type, v = this.ver, P0 = entityP0;
-    let closed = false, ex: number[] | undefined, dsw = 0, dew = 0, segDash = false, ez = 0;
-    if (type === 15) {
-      const f = r.readBS();
-      r.readBS();
-      dsw = r.readBD(); dew = r.readBD();   // 【変更 0.953】既定の幅 (G-10)
-      r.readBT();
-      ez = r.readBD();   // 【変更 0.8202】高さ (傾いた押し出しで使う)
-      ex = r.readBE();
-      closed = (f & 1) !== 0;
-      segDash = (f & (8 | 16 | 64 | 128)) === 0;   // 【追加 0.2841】線種の生成 (128) が無い 2D ポリライン
-    } else {
-      r.readUnsignedByte();
-      closed = (r.readUnsignedByte() & 1) !== 0;
-    }
+  _entPolyline(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】POLYLINE_2D・3D。【変更 0.9922】読みは dwg_ent.rs (polyline)
+    const type = o.type, R = this._kernOf(o.r).body(type === 15 ? 15 : 16, o.r, this.ver), P0 = entityP0;
+    const f = R[2], two = type === 15;
+    const closed = (f & 1) !== 0;
+    const ex = two ? [R[6], R[7], R[8]] : undefined, ez = two ? R[5] : 0, dsw = R[3], dew = R[4];   // 【変更 0.953】既定の幅 (G-10)・【変更 0.8202】高さ
+    const segDash = two && (f & (8 | 16 | 64 | 128)) === 0;   // 【追加 0.2841】線種の生成 (128) が無い 2D ポリライン
     // Owned Object Count は R2004 から (R2000 で読むと大半の 2D ポリラインが落ちる。ezdwg の CHANGELOG の失敗の型)
-    const owned = v >= 18 ? r.readBL() : 0;
-    this._pend = { kind: type === 15 ? 'poly2d' : 'poly3d', owned, closed, ex, ez, dsw, dew, segDash };
+    this._pend = { kind: two ? 'poly2d' : 'poly3d', owned: R[9], closed, ex, ez, dsw, dew, segDash };
     return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
   }
   _entPolyFaceMesh(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】POLYLINE_PFACE

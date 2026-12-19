@@ -14,6 +14,8 @@ const ARC: i32 = 17;   // 【追加 0.9872】
 const SOLID: i32 = 31;   // 【追加 0.9873】TRACE (32) も同じ並び
 const ELLIPSE: i32 = 35;   // 【追加 0.9873】
 const LWPOLYLINE: i32 = 77;   // 【追加 0.9921】
+const POLYLINE_2D: i32 = 15;   // 【追加 0.9922】
+const POLYLINE_3D: i32 = 16;   // 【追加 0.9922】
 /// LWPOLYLINE などの点の数の上限 (src/common/limits.ts の DWG_POLY_POINTS と同じ)
 const POLY_POINTS: i32 = 2_000_000;
 
@@ -28,6 +30,8 @@ pub extern "C" fn dwg_ent_body(kind: i32, pos: f64, end: f64, ver: i32) -> i32 {
         SOLID | 32 => solid(&mut r, ver),
         ELLIPSE => ellipse(&mut r),
         LWPOLYLINE => lwpolyline(&mut r, ver),
+        POLYLINE_2D | POLYLINE_3D => polyline(&mut r, ver, kind == POLYLINE_2D),
+        10..=14 => vertex(&mut r, kind),
         _ => Err(-1),
     };
     rec()[1] = r.pos as f64;
@@ -153,5 +157,52 @@ fn lwpolyline(r: &mut Bits, v: i32) -> R<()> {
     o[2] = f as f64; o[3] = cw; o[4] = elev;
     match ex { Some(e) => { o[5] = 1.0; o[6] = e[0]; o[7] = e[1]; o[8] = e[2]; } None => { o[5] = 0.0; } }
     o[9] = np.max(0) as f64; o[10] = nb.max(0) as f64; o[11] = nw.max(0) as f64;
+    Ok(())
+}
+
+/// 【追加 0.9922】POLYLINE_2D・3D (仕様書 20.4.16・20.4.17) の本体。頂点は別のオブジェクト (下の vertex)。
+/// REC 2 = 旗 (2D は BS の旗、3D は 2 つ目の RC)、3・4 = 既定の始めと終わりの幅、5 = 高さ、6〜8 = 押し出しの向き (3D は読まない)、
+/// 9 = 持っている頂点の数 (R2004 から。前は 0)
+fn polyline(r: &mut Bits, v: i32, two_d: bool) -> R<()> {
+    let f;
+    let (mut dsw, mut dew, mut ez, mut ex) = (0.0, 0.0, 0.0, [0.0; 3]);
+    if two_d {
+        f = r.bs()?;
+        r.bs()?;
+        dsw = r.bd()?;
+        dew = r.bd()?;
+        r.bt(v <= 14)?;
+        ez = r.bd()?;
+        ex = r.be(v <= 14)?;
+    } else {
+        r.ub()?;
+        f = r.ub()?;
+    }
+    let owned = if v >= 18 { r.bl()? } else { 0 };
+    let o = rec();
+    o[2] = f as f64; o[3] = dsw; o[4] = dew; o[5] = ez; o[6] = ex[0]; o[7] = ex[1]; o[8] = ex[2]; o[9] = owned as f64;
+    Ok(())
+}
+
+/// 【追加 0.9922】頂点 (VERTEX_2D 10・3D 11・メッシュ 12・面の頂点 13・面 14、仕様書 20.4.10〜20.4.14)。
+/// 10〜13: REC 2 = 旗 (RC)、3〜5 = 位置、2D (10) は 6 = 始めの幅 (負なら終わりの幅も同じで、読まない)、7 = 終わりの幅、8 = ふくらみ。
+/// 14: REC 2〜5 = 頂点の番号 4 つ (BS)。R2010 からの頂点の番号と接線は使わないので読まない
+fn vertex(r: &mut Bits, kind: i32) -> R<()> {
+    if kind == 14 {
+        let a = [r.bs()?, r.bs()?, r.bs()?, r.bs()?];
+        let o = rec();
+        for i in 0..4 { o[2 + i] = a[i] as f64; }
+        return Ok(());
+    }
+    let flags = r.ub()?;
+    let p = r.bd3()?;
+    let (mut sw, mut ew, mut b) = (0.0, 0.0, 0.0);
+    if kind == 10 {
+        let s = r.bd()?;
+        if s >= 0.0 { sw = s; ew = r.bd()?; } else { sw = -s; ew = -s; }
+        b = r.bd()?;
+    }
+    let o = rec();
+    o[2] = flags as f64; o[3] = p[0]; o[4] = p[1]; o[5] = p[2]; o[6] = sw; o[7] = ew; o[8] = b;
     Ok(())
 }
