@@ -6,6 +6,7 @@
 import { specRoots } from './spec-check';
 import { bareXml } from './xml-prolog';
 import { xmlParserError } from './xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { DiffArgs } from './office-diff';   // 【追加 0.10713】
 
 interface DiffSide<T> { path: string; key: string; item: T; }
 // 【追加 0.994】outA・outB: 基準のフォルダの外にあって比べなかったファイルの数 (0.994 のレビュー R3。0.993 は黙って比べず、
@@ -83,22 +84,23 @@ export function xmlLeaves(text: string, allIdx = false): Map<string, string> | n
   return out;
 }
 export interface XmlDiffLine { path: string; a: string | null; b: string | null; }
-/** 2 つの管理ファイルの項目の違い (a: 今の値、b: 相手の値、無ければ null)。max 件まで。読めなければ null */
+/** 2 つの管理ファイルの項目の違い (a: 今の値、b: 相手の値、無ければ null)。max 件まで。読めなければ null
+ *  【変更 0.10713】葉を比べて道筋を見せる形にする所は Rust の diff_xml (rust/kernels/src/office_diff.rs)。葉を取り出すのは DOMParser (xmlLeaves) */
 export function xmlDiff(textA: string, textB: string, max = 50): { lines: XmlDiffLine[]; more: number } | null {
   // 【修正 0.5571】道筋はどちらの文書でも [何番目] を付けてそろえ、見せるときにどちらにも 2 つ目の無い要素の [1] を外す。0.5561 までは
   // 文書ごとに「兄弟が 2 つ以上なら [何番目]」としたので、片方で 1 つ・相手で 2 つの要素 (図面情報を 1 枚足した訂正など) は、
   // 1 つ目の中身が同じでも道筋が違い、全部の項目が「無い」と「足された」の両方に並んだ
   const a = xmlLeaves(textA, true), b = xmlLeaves(textB, true);
   if (!a || !b) return null;
-  const multi = new Set<string>();
-  for (const m of [a, b]) for (const k of m.keys()) for (let r = /\[(\d+)\]/g, x; (x = r.exec(k));) if (x[1] !== '1') multi.add(k.slice(0, x.index));
-  const show = (k: string) => k.replaceAll('[1]', (all, at: number) => multi.has(k.slice(0, at)) ? all : '');
-  const lines: XmlDiffLine[] = [];
-  let more = 0;
-  const push = (l: XmlDiffLine) => { if (lines.length < max) lines.push({ ...l, path: show(l.path) }); else more++; };
-  for (const [k, v] of a) { const w = b.get(k); if (w === undefined) push({ path: k, a: v, b: null }); else if (w !== v) push({ path: k, a: v, b: w }); }
-  for (const [k, w] of b) if (!a.has(k)) push({ path: k, a: null, b: w });
-  return { lines, more };
+  const g = new DiffArgs().num(max);
+  for (const m of [a, b]) { g.num(m.size); for (const [k, v] of m) g.str(k).str(v); }
+  return g.call((k, ...v) => k.diff_xml(...v), (_r, f, text) => {
+    const lines: XmlDiffLine[] = [];
+    for (let i = 1; i + 5 < f.length; i += 6) {
+      lines.push({ path: text(f[i]!, f[i + 1]!), a: f[i + 3]! < 0 ? null : text(f[i + 2]!, f[i + 3]!), b: f[i + 5]! < 0 ? null : text(f[i + 4]!, f[i + 5]!) });
+    }
+    return { lines, more: f[0] ?? 0 };
+  });
 }
 /** 道筋を読みやすく (先頭のルート要素を落とす) */
 export function shortPath(p: string): string { return p.replace(/^[^/]+\//, ''); }
