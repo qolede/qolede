@@ -206,8 +206,9 @@ pub fn custom(verts: &[(f64, f64)], segs: &[u16], geo: [f64; 4], w: f64, h: f64)
                 match esc {
                     0xA => fill = false,
                     0xB => stroke = false,
-                    0xC | 0xE | 0x10 | 0x12 => for _ in 0..n.max(1) { if let Some(q) = p(vi) { put(&mut o, 'L', q); } vi += 1; },
-                    0xD | 0xF | 0x11 | 0x13 => for _ in 0..n.max(1) {
+                    // 頂点の種類の印 (数 0 なら次の区切りへの注記だけ)
+                    0xC | 0xE | 0x10 | 0x12 => for _ in 0..n { if let Some(q) = p(vi) { put(&mut o, 'L', q); } vi += 1; },
+                    0xD | 0xF | 0x11 | 0x13 => for _ in 0..n {
                         if let (Some(a), Some(b), Some(c)) = (p(vi), p(vi + 1), p(vi + 2)) { o.push('C'); for q in [a, b, c] { f(&mut o, q.0); o.push(','); f(&mut o, q.1); o.push(' '); } }
                         vi += 3;
                     },
@@ -247,4 +248,31 @@ pub fn custom(verts: &[(f64, f64)], segs: &[u16], geo: [f64; 4], w: f64, h: f64)
     }
     if o.is_empty() { return vec![]; }
     vec![Part { d: o, fill, stroke }]
+}
+
+/// 【追加 0.10755】形 19 (円弧、msosptArc): 角度 (16.16 の度、画面の向きで時計回り。既定 270→0) の弧を、その弧の外の四角が図形の枠に
+/// 合うように描く (PowerPoint 97 の弧は枠が弧そのものを囲む)。塗りは中心までの扇
+pub fn arc_fit(a0: Option<i32>, a1: Option<i32>, w: f64, h: f64) -> Vec<Part> {
+    let deg = |v: Option<i32>, d: f64| v.map_or(d, |v| v as f64 / 65536.0);
+    let (s0, mut s1) = (deg(a0, 270.0), deg(a1, 0.0));
+    while s1 <= s0 { s1 += 360.0; }
+    if s1 - s0 > 360.0 { s1 = s0 + 360.0; }
+    let n = (((s1 - s0) / 3.0).ceil() as usize).clamp(2, 240);
+    let pts: Vec<(f64, f64)> = (0..=n).map(|i| { let t = (s0 + (s1 - s0) * i as f64 / n as f64).to_radians(); (t.cos(), t.sin()) }).collect();
+    let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+    for &(x, y) in &pts { x0 = x0.min(x); y0 = y0.min(y); x1 = x1.max(x); y1 = y1.max(y); }
+    let (bw, bh) = ((x1 - x0).max(1e-6), (y1 - y0).max(1e-6));
+    let m = |x: f64, y: f64| (((x - x0) / bw) * w, ((y - y0) / bh) * h);
+    let (rx, ry) = (w / bw, h / bh);
+    let (p0, p1, c) = (m(pts[0].0, pts[0].1), m(pts[n].0, pts[n].1), m(0.0, 0.0));
+    let mut d = String::from("M"); f(&mut d, p0.0); d.push(','); f(&mut d, p0.1);
+    let arc = |d: &mut String| {
+        d.push_str(" A"); f(d, rx); d.push(','); f(d, ry);
+        d.push_str(if s1 - s0 > 180.0 { " 0 1 1 " } else { " 0 0 1 " });
+        f(d, p1.0); d.push(','); f(d, p1.1);
+    };
+    arc(&mut d);
+    let mut fd = d.clone();
+    fd.push_str(" L"); f(&mut fd, c.0); fd.push(','); f(&mut fd, c.1); fd.push_str(" Z");
+    vec![Part { d: fd, fill: true, stroke: false }, Part { d, fill: false, stroke: true }]
 }

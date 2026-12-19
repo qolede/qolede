@@ -8,6 +8,7 @@ mod cfb;
 mod crypt;
 mod doc;
 mod geom;
+mod pict;
 mod rec;
 mod render;
 mod slide;
@@ -138,3 +139,20 @@ pub extern "C" fn ppt_svg(kind: i32, i: usize) -> i32 {
 pub extern "C" fn ppt_blip_w() -> u32 { unsafe { art::LAST_EXT.0 } }
 #[no_mangle]
 pub extern "C" fn ppt_blip_h() -> u32 { unsafe { art::LAST_EXT.1 } }
+/// 【追加 0.10755】最後に ppt_blip で読んだ PICT (種類 7) を SVG にして OUT に置く。描けなければ 0 (OUT は空)
+#[allow(static_mut_refs)]
+#[no_mangle]
+pub extern "C" fn ppt_pict() -> i32 {
+    unsafe {
+        match pict::to_svg(&OUT) { Some(s) => { OUT = s.into_bytes(); 1 } None => { OUT.clear(); 0 } }
+    }
+}
+/// 【追加 0.10755】試験用: BUF の先頭 len バイトの PICT を SVG にして OUT に置く。描けなければ 0
+#[allow(static_mut_refs)]
+#[no_mangle]
+pub extern "C" fn ppt_pict_buf(len: usize) -> i32 {
+    unsafe {
+        let n = len.min(BUF.len());
+        match pict::to_svg(&BUF[..n]) { Some(s) => { OUT = s.into_bytes(); 1 } None => { OUT.clear(); 0 } }
+    }
+}

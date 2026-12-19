@@ -24,7 +24,8 @@ describe.skipIf(!has)('POI の見本', () => {
       const r = await pptOpen(fs.readFileSync(path.join(FX, f)));
       if (!r.ok) throw new Error(f);
       for (let i = 0; i < r.slides.length; i++) {
-        const words = arts((await pptSlide(0, i))!.tree).flatMap((a) => (a.body?.text ?? '').split(/[\s\r\v*]+/)).filter((w) => w.length > 1);
+        // 【変更 0.10755】記号の書体の字 (U+F0xx) は Unicode の字に換わるので語の区切りにする
+        const words = arts((await pptSlide(0, i))!.tree).flatMap((a) => (a.body?.text ?? '').split(/[\s\r\v*\uF000-\uF0FF]+/)).filter((w) => w.length > 1);
         const svg = await pptSvg(0, i, NOW);
         expect(svg, f + ' ' + i).not.toBe(null);
         const doc = new DOMParser().parseFromString(svg!, 'image/svg+xml');
