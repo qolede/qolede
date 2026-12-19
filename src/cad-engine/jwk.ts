@@ -20,16 +20,18 @@
 //   ・ファイルの終わりに、数えた記録の後ろに余りのあるものが 28 個 (別の図形の切れ端・0 の線など、前に使ったメモリの残りらしい)。
 //     Jw_cad は数のとおり読むはずなので、余りは描かない。
 //   見本は配布の条件があるのでリポジトリに入れない (試験は作った小さなファイルと、手元の見本のフォルダー JWK_SAMPLES)。
+// 【変更 0.9811】見出しと記録の読み (署名・CSV の数・上限・記録の並び・角度・文字の番地と置き場・断る理由・飛ばした記録の知らせ) は
+//   rust/kernels/src/jwk.rs に移した。ここは部品の結果から記録を作り、用紙の mm に直して図面にするだけ (JWC と共通の所)。
+//   0.9810 までの TypeScript は tests/unit/ref/jwk-ts.ts に凍結した。
 // =================================================================================================
 import { UserError } from '../common/errors';
 import { JWC_RECORDS, JWC_TEXT_BYTES, JWC_TEXT_POOL_BYTES } from '../common/limits';
+import { kernelsTextExact, takeF64, withKernels } from '../common/kernels';
 import { CadDocument, ParseWarn } from './model';
 import { JwcReader } from './jwc';
 import type { JwcHeader, JwcRecord, JwcShape } from './jwc';
 
-const SIGNATURE = 'jw_cad(c)sym';
 const HEADER = 400;
-const sjis = new TextDecoder('shift_jis');
 /** Jw_cad の文字種 1〜10 の既定 (色, 幅, 高さ, 字間。0.1 mm)。0 は使わない (自由な大きさは基線から) */
 const PRESETS: Array<[number, number, number, number]> = [
   [0, 0, 0, 0], [1, 20, 20, 0], [1, 25, 25, 0], [2, 30, 30, 5], [2, 40, 40, 5], [3, 50, 50, 5],
@@ -47,97 +49,48 @@ export interface JwkHeader {
   trailing: number;       // 終わりの後ろの余り (描かない)
 }
 
-// bad は対応していない作りのときの知らせ。cstr はバイト a〜b の 0 で終わる Shift_JIS の字
-const bad = (at: number, why: string) => new UserError('対応していない作りの JWK です (' + at + ' バイト目: ' + why + ')');
-const cstr = (u8: Uint8Array, a: number, b: number) => { const s = u8.subarray(a, b); const z = s.indexOf(0); return sjis.decode(z < 0 ? s : s.subarray(0, z)).trim(); };
+/** 部品 (jwk.rs の jwk_read) で見出しと記録を読む。作りが合わなければ UserError。飛ばした記録は ParseWarn に数える (warn が false なら数えない) */
+function readAll(u8: Uint8Array, warn = true): { h: JwkHeader; records: JwcRecord[] } {
+  const r = withKernels((k, put) => {
+    const d = put(u8);
+    const s = k.jwk_read(d.ptr, d.len, JWC_RECORDS, JWC_TEXT_POOL_BYTES, JWC_TEXT_BYTES);
+    const tx = kernelsTextExact(k);
+    k.text_free();
+    return { s, f: takeF64(k), tx };
+  });
+  const { f, tx } = r;
+  if (r.s !== 0) throw new UserError(tx(f[0]!, f[1]!));
+  const h: JwkHeader = {
+    name: tx(f[13]!, f[14]!), note: tx(f[15]!, f[16]!), counts: { lines: f[0]!, arcs: f[1]!, points: f[2]!, texts: f[3]! }, poolLength: f[4]!, scale: f[5]!,
+    linesAt: f[6]!, arcsAt: f[7]!, pointsAt: f[8]!, textsAt: f[9]!, poolAt: f[10]!, end: f[11]!, trailing: f[12]!,
+  };
+  const records: JwcRecord[] = [];
+  const stroke = (a: number) => ({ style: f[a]!, color: f[a + 1]!, group: f[a + 2]!, layer: f[a + 3]!, flags: f[a + 4]! });
+  for (let at = 17; at < f.length;) {
+    const kind = f[at]!;
+    if (kind === 0) { records.push({ kind: 'line', x1: f[at + 1]!, y1: f[at + 2]!, x2: f[at + 3]!, y2: f[at + 4]!, stroke: stroke(at + 5) }); at += 10; }
+    else if (kind === 1) { records.push({ kind: 'arc', cx: f[at + 1]!, cy: f[at + 2]!, r: f[at + 3]!, flatness: f[at + 4]!, start: f[at + 5]!, end: f[at + 6]!, tilt: f[at + 7]!, full: f[at + 8] === 1, stroke: stroke(at + 9) }); at += 14; }
+    else if (kind === 2) { records.push({ kind: 'point', x: f[at + 1]!, y: f[at + 2]!, layer: { group: f[at + 3]!, layer: f[at + 4]! }, color: f[at + 5]!, flags: f[at + 6]! }); at += 7; }
+    else if (kind === 3) { records.push({ kind: 'text', x1: f[at + 1]!, y1: f[at + 2]!, x2: f[at + 3]!, y2: f[at + 4]!, layer: { group: f[at + 5]!, layer: f[at + 6]! }, preset: f[at + 7]!, content: tx(f[at + 8]!, f[at + 9]!), bytes: f[at + 10]! }); at += 11; }
+    else { if (warn) ParseWarn.skip(tx(f[at + 1]!, f[at + 2]!), tx(f[at + 3]!, f[at + 4]!)); at += 5; }
+  }
+  return { h, records };
+}
 
 export const JwkReader = {
   /** 先頭が "jw_cad(c)sym" か */
   isJwk(u8: Uint8Array) {
-    if (u8.length < SIGNATURE.length) return false;
-    for (let i = 0; i < SIGNATURE.length; i++) if (u8[i] !== SIGNATURE.charCodeAt(i)) return false;
-    return true;
+    return withKernels((k, put) => { const d = put(u8.subarray(0, 16)); return k.jwk_is(d.ptr, d.len) === 1; });
   },
   // -------------------------------------------------------------------------------------------------
   /** 見出し (400 バイト) と記録の並び。作りが合わなければ UserError */
   readHeader(u8: Uint8Array): JwkHeader {
-    if (!JwkReader.isJwk(u8)) throw new UserError('DOS 版 Jw_cad の図形 (JWK) として見分けられませんでした (先頭が "jw_cad(c)sym" ではありません)。');
-    if (u8.length < HEADER) throw bad(u8.length, '見出し (400 バイト) の途中で終わっている');
-    if (u8[199] !== 0x0A || u8[399] !== 0x0A) throw bad(u8[199] !== 0x0A ? 199 : 399, '見出しの区切りの改行が無い');
-    let csvEnd = u8.indexOf(0, 200);
-    if (csvEnd < 0 || csvEnd > 399) csvEnd = 399;
-    const csv = String.fromCharCode(...u8.subarray(200, csvEnd)).trim();
-    if (!/^[-+0-9.,eE ]*$/.test(csv)) throw bad(200, '図形の数の欄が数字でない');
-    const f = csv.split(',').map(s => s.trim());
-    if (f.length < 9) throw bad(200, '図形の数の欄が 9 個に足りない');
-    const int = (i: number) => {
-      const v = Number(f[i]);
-      if (!Number.isInteger(v) || v < 0) throw bad(200, (i + 1) + ' 番目の数が 0 以上の整数でない');
-      return v;
-    };
-    const counts = { lines: int(0), arcs: int(1), points: int(2), texts: int(3) };
-    const poolLength = int(7);
-    if (counts.lines + counts.arcs + counts.points + counts.texts > JWC_RECORDS) throw bad(200, '図形の数が多すぎる');
-    if (poolLength > JWC_TEXT_POOL_BYTES) throw bad(200, '文字列の置き場が大きすぎる');
-    const sc = Number(f[8]);
-    const scale = sc > 0 && Number.isFinite(sc) ? sc : 1;
-    const linesAt = HEADER, arcsAt = linesAt + counts.lines * 22, pointsAt = arcsAt + counts.arcs * 32;
-    const textsAt = pointsAt + counts.points * 12, poolAt = textsAt + counts.texts * 24, end = poolAt + poolLength;
-    if (u8.length < end) throw bad(u8.length, 'ファイルが図形の数より短い (途中で切れている)');
-    return { name: cstr(u8, 40, 72), note: cstr(u8, 72, 104), counts, poolLength, scale, linesAt, arcsAt, pointsAt, textsAt, poolAt, end, trailing: u8.length - end };
+    return readAll(u8, false).h;
   },
   // -------------------------------------------------------------------------------------------------
-  /** 記録 (座標はファイルの実寸のまま)。並びは 線・円弧・点・文字。壊れた記録は飛ばして ParseWarn に数える */
-  readRecords(u8: Uint8Array, h: JwkHeader): JwcRecord[] {
-    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-    const f32 = (at: number) => dv.getFloat32(at, true);
-    const out: JwcRecord[] = [];
-    const stroke = (at: number) => ({ style: u8[at], color: u8[at + 1], group: u8[at + 2] >> 4, layer: u8[at + 2] & 15, flags: dv.getUint16(at + 4, true) });
-    const fin = (...v: number[]) => v.every(Number.isFinite);
-    for (let i = 0; i < h.counts.lines; i++) {
-      const at = h.linesAt + i * 22;
-      const x1 = f32(at), y1 = f32(at + 4), x2 = f32(at + 8), y2 = f32(at + 12);
-      if (!fin(x1, y1, x2, y2)) { ParseWarn.skip('JWK の線 (' + at + ' バイト目)', '座標が数でない'); continue; }
-      out.push({ kind: 'line', x1, y1, x2, y2, stroke: stroke(at + 16) });
-    }
-    const angle = (at: number) => dv.getInt32(at, true) / 65536;
-    const wrap = (v: number) => { const w = ((v % 360) + 360) % 360; return w >= 360 ? 0 : w; };
-    for (let i = 0; i < h.counts.arcs; i++) {
-      const at = h.arcsAt + i * 32;
-      const cx = f32(at), cy = f32(at + 4), r = f32(at + 8), fl = dv.getUint16(at + 12, true);
-      if (!fin(cx, cy, r) || !(r > 0) || fl === 0) { ParseWarn.skip('JWK の円弧 (' + at + ' バイト目)', !fin(cx, cy, r) ? '座標が数でない' : r > 0 ? '扁平率が 0' : '半径が正でない'); continue; }
-      // 角度は JWC と同じ (1/65536 度)。始まりと終わりの差が 360° なら全周、終わり 0 は 360° (始まり 283.5° 終わり 0 の円弧がある)
-      const s0 = angle(at + 14), e0 = angle(at + 18), t0 = angle(at + 22);
-      const closed = Math.abs(Math.abs(e0 - s0) - 360) <= 2 / 65536;
-      const start = wrap(s0), end = closed ? start : wrap(e0);
-      out.push({ kind: 'arc', cx, cy, r, flatness: fl / 10000, start, end, tilt: wrap(t0), full: start === end, stroke: stroke(at + 26) });
-    }
-    for (let i = 0; i < h.counts.points; i++) {
-      const at = h.pointsAt + i * 12;
-      const x = f32(at), y = f32(at + 4);
-      if (!fin(x, y)) { ParseWarn.skip('JWK の点 (' + at + ' バイト目)', '座標が数でない'); continue; }
-      out.push({ kind: 'point', x, y, layer: { group: u8[at + 8] >> 4, layer: u8[at + 8] & 15 }, color: u8[at + 9], flags: dv.getUint16(at + 10, true) });
-    }
-    // 文字の番地は DOS の far ポインタ (例 4000:0009)。1 つ目の文字が置き場の先頭なので、1 つ目の番地を引いた値が置き場の中の位置。
-    //   番地が合わないときは、置き場の頭から NUL で区切って順に読む
-    const refs: number[] = [];
-    for (let i = 0; i < h.counts.texts; i++) refs.push(dv.getUint32(h.textsAt + i * 24 + 16, true));
-    const base = refs.length ? refs[0] : 0;
-    let seq = 0;
-    for (let i = 0; i < h.counts.texts; i++) {
-      const at = h.textsAt + i * 24;
-      const x1 = f32(at), y1 = f32(at + 4), x2 = f32(at + 8), y2 = f32(at + 12);
-      let rel = (refs[i] - base) >>> 0;
-      if (rel >= h.poolLength) rel = seq;
-      const sAt = h.poolAt + rel, lim = Math.min(h.poolAt + h.poolLength, sAt + JWC_TEXT_BYTES + 1);
-      let n = u8.subarray(sAt, lim).indexOf(0);
-      if (n < 0) n = Math.max(0, lim - sAt);
-      seq = rel + n + 1;
-      if (!fin(x1, y1, x2, y2)) { ParseWarn.skip('JWK の文字 (' + at + ' バイト目)', '座標が数でない'); continue; }
-      const lay = u8[at + 21];
-      out.push({ kind: 'text', x1, y1, x2, y2, layer: { group: lay >> 4, layer: lay & 15 }, preset: u8[at + 20], content: sjis.decode(u8.subarray(sAt, sAt + n)), bytes: n });
-    }
-    return out;
+  /** 記録 (座標はファイルの実寸のまま)。並びは 線・円弧・点・文字。壊れた記録は飛ばして ParseWarn に数える。h は同じ u8 の readHeader */
+  readRecords(u8: Uint8Array, _h: JwkHeader): JwcRecord[] {
+    return readAll(u8).records;
   },
   // -------------------------------------------------------------------------------------------------
   /** 用紙の mm にする (実寸を縮尺の分母で割る。原点は図形の基準点のまま) */
@@ -167,9 +120,8 @@ export const JwkReader = {
   // -------------------------------------------------------------------------------------------------
   /** JWK を図面にする (用紙に並べず、図形の基準点を原点に。グループの縮尺は CSV の縮尺) */
   async parse(buffer: ArrayBuffer, _fileName: string | null = null): Promise<CadDocument> {
-    const u8 = new Uint8Array(buffer);
-    const h = JwkReader.readHeader(u8);
-    const shapes = JwkReader.normalize(h, JwkReader.readRecords(u8, h));
+    const { h, records } = readAll(new Uint8Array(buffer));
+    const shapes = JwkReader.normalize(h, records);
     // JWC の図面にする所 (レイヤ・線色・線種・文字の組み方) をそのまま使う。見出しは JWK に無いものを既定にする
     const visible = { editable: true, visible: true, protected: false };
     const jh: JwcHeader = {
