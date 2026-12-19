@@ -1,4 +1,4 @@
-import { jwwSpecialLayout } from './jww-special';   // 【追加 0.3401】
+import type { JwwGlyph } from './jww-special';   // 【追加 0.3401】
 import { jwwHasEmbed } from './jww-embed';   // 【追加 0.3405】埋め込み文字
 import { jwwImageTrim } from './jww-image';   // 【追加 0.3404】画像のトリミング
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.567】
@@ -54,10 +54,40 @@ function jwwCall(buffer: ArrayBuffer): { j: JwwJson; ops: Float64Array; str: (p:
     return { j, ops, str: (p: number, l: number) => all.slice(p, p + l) };
   });
 }
+/**
+ * 【追加 0.9941】文字の形 (特殊文字・字の幅と字間) を部品 (jww_text.rs の jww_texts) でまとめて決め、CadText に入れる。JWC が使う。
+ * 色は既定の表 (見出しの無い JWC)
+ */
+export function jwwShapeTexts(list: Array<{ t: CadText; sizeX: number; h: number; spacing: number; end: number; special: boolean }>) {
+  if (!list.length) return;
+  const all = list.map(e => e.t.txt).join('');
+  const u16 = new Uint16Array(all.length);
+  for (let i = 0; i < all.length; i++) u16[i] = all.charCodeAt(i);
+  const prm = new Float64Array(list.length * 8);
+  let at = 0;
+  list.forEach((e, i) => { prm.set([at, e.t.txt.length, e.sizeX, e.h, e.spacing, e.end, e.t.rot, e.special ? 1 : 0], i * 8); at += e.t.txt.length; });
+  const { ops, str } = withKernels((k, put) => {
+    const d = put(new Uint8Array(u16.buffer)), q = put(new Uint8Array(prm.buffer));
+    k.jww_texts(d.ptr, u16.length, q.ptr, list.length);
+    const ops = kernelsF64(k).slice();
+    k.f64_free();
+    const n = k.text_len() >>> 0;
+    const s = n ? UTF16.decode(new Uint16Array(k.memory.buffer, k.text_ptr() >>> 0, n)) : '';
+    k.text_free();
+    return { ops, str: (p: number, l: number) => s.slice(p, p + l) };
+  });
+  let k = 0;
+  for (const e of list) {
+    JwwReader.applySets(e.t, ops, k, str);
+    k = JwwReader.setsEnd(ops, k);
+  }
+}
 /** 図形の並びの種類 (jww.rs の OP_*) */
 const OP = { LINE: 1, TEXT: 2, CIRCLE: 3, INSERT: 4, POINT: 5, SOLID: 6, BLOCK: 7, BLOCK_END: 8, MAIN_END: 9, ARC: 10, ELLIPSE: 11, MARK: 12, HATCH: 13, D25: 14 } as const;
+/** 【追加 0.9941】文字の代入の欄 (jww_text.rs の SET_*) ごとの値の数 */
+const TEXT_SET_LEN: Record<number, number> = { 1: 2, 2: 2, 3: 1, 4: 1, 5: 1, 6: 0, 7: 0, 8: 1, 9: 1, 10: 1, 11: 2, 12: 1, 13: 1, 14: 0 };
 /** 図形を作るときに使う、部品の結果と見出しの色 */
-interface JwwCtx { j: JwwJson; ops: Float64Array; str: (p: number, n: number) => string; pal: { print: string[]; screen: string[] } }
+interface JwwCtx { j: JwwJson; ops: Float64Array; str: (p: number, n: number) => string }
 /**
  * JWW (Jw_cad) の 2 進のファイルの読み手。
  * <p>
@@ -83,7 +113,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       const [cls, msg] = j.err;
       throw cls === 'UserError' ? new UserError(msg) : cls === 'RangeError' ? new RangeError(msg) : new FormatError(msg);
     }
-    const ctx: JwwCtx = { j, ops, str, pal: JwwReader.penPalette(j.hdr) };
+    const ctx: JwwCtx = { j, ops, str };
     const doc = j.jws !== undefined ? JwwReader.buildJws(ctx) : JwwReader.buildJww(buffer, ctx);
     if (j.utf8) doc.header().variables["$JWWTEXTENC"] = 'UTF-8';
     return doc;
@@ -389,9 +419,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         out.push(new CadLine(P(i + 2), P(i + 4), JwwReader.props(ctx, o[i + 1])));
         i += 6;
       } else if (op === OP.TEXT) {
-        const t = JwwReader.buildText(ctx, o.subarray(i + 1, i + 22), d25);
-        if (!o[i + 21] || t.text()) out.push(t);   // 寸法の文字は空なら足さない
-        i += 22;
+        const t = JwwReader.buildText(ctx, o, i + 1, d25);
+        if (!o[i + 11] || t.text()) out.push(t);   // 寸法の文字は空なら足さない
+        i = JwwReader.textEnd(o, i);
       } else if (op === OP.CIRCLE) {
         out.push(new CadCircle(P(i + 2), o[i + 4], JwwReader.props(ctx, o[i + 1])));
         i += 5;
@@ -505,98 +535,53 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    * 【変更 0.9901】文字 (CDataMoji) を作る。v は部品の並び (属性, フラグ, sx, sy, ex, ey, 文字種, 幅, 高さ, 字間, 角度, 書体, 文字, 寸法の文字)。
    * 0.9851 までの parseCDataMoji の読んだ後の所
    */
-  static buildText(ctx: JwwCtx, v: Float64Array, d25: Jww25dLabel[] | null) {
-    // 【変更 0.9902】大きさ (絶対値、高さが無ければ幅、それも無ければ 2.5)・裏返し (Jw_cad 10.03 からのマイナスの大きさ)・斜体と太字・
-    //   縦字 (属性のフラグの 0x20 か書体名の頭の「@」)・均等割付 (末尾の「・」)・終点までの長さは部品 (jww.rs の moji) が決める
-    const p = JwwReader.props(ctx, v[0]);
-    const sx = v[1], sy = v[2], h = v[3], rot = v[4], ex = v[5], ey = v[6], ax = v[7], spacing = v[8], end = v[9];
-    const mirror = v[10], style = v[11], vert = v[12] !== 0, fitLen = v[13], wfFit = v[14];
-    const fontName = ctx.str(v[16], v[17]);
-    const text = ctx.str(v[18], v[19]);
-    const t = Object.assign(new CadText(new Point2D(sx, sy), h, text, rot, 1.0, fontName, 0, 0, new Point2D(sx, sy), p), { literal: true });   // 【追加 0.475】書式の除去をしない (SXF・JWW の文字)
+  static buildText(ctx: JwwCtx, o: Float64Array, k: number, d25: Jww25dLabel[] | null) {
+    // 【変更 0.9941】形は部品 (jww.rs の moji・jww_text.rs) が決め、CadText に代入する欄を前の TypeScript と同じ順で並べて返す
+    //   (裏返し・斜体・太字・均等割付・特殊文字の字の並び・字の幅と字間・縦字の積み方)
+    const p = JwwReader.props(ctx, o[k]);
+    const sx = o[k + 1], sy = o[k + 2];
+    const text = ctx.str(o[k + 8], o[k + 9]);
+    const t = Object.assign(new CadText(new Point2D(sx, sy), o[k + 3], text, o[k + 4], 1.0, ctx.str(o[k + 6], o[k + 7]), 0, 0, new Point2D(sx, sy), p), { literal: true });   // 【追加 0.475】書式の除去をしない (SXF・JWW の文字)
     t.jwwCell = true;   // 【追加 0.3403】始点は字の枠の下の端
     if (jwwHasEmbed(text)) t.jwwEmbed = 1;   // 【追加 0.3405】埋め込み文字 (縮尺は読み終えてからレイヤグループの縮尺にする)
-    if (mirror) t.mirror = mirror;   // 2 左右・4 上下 (DXF の文字と同じ印。始点を軸に裏返す)
-    if (v[15] && d25) d25.push({ layer: p.layerName, x: sx, y: sy, text });   // 【追加 0.4303】2.5D の高さ・奥行の文字
-    if (style & 1) t.oblique = 15;   // 【追加 0.1232】斜体は 15° 傾ける
-    if (style & 2) t.bold = true;
-    if (fitLen >= 0) {
-      // 【追加 0.1234】均等割付: 「・」を除いた字を始点から終点までに割り付ける (DXF のフィット と同じ描き方)
-      t.txt = text.slice(0, fitLen);
-      t.ha = 5;
-      t.alignPt = new Point2D(ex, ey);
-      t.wf = wfFit;
-      return t;
-    }
-    if (!vert) JwwReader.applySpecial(t, ctx.pal);   // 【追加 0.3401】特殊文字 (^u など)。【変更 0.3404】^$n の色は図面の線色
-    JwwReader.applyTextPitch(t, ax, h, spacing, end);
-    if (vert) JwwReader.toVertical(t, ax, h);
+    if (o[k + 5] && d25) d25.push({ layer: p.layerName, x: sx, y: sy, text });   // 【追加 0.4303】2.5D の高さ・奥行の文字
+    JwwReader.applySets(t, o, k + 11, ctx.str);
     return t;
   }
-  // 【追加 0.1263】Jw_cad の縦字を、描画の縦書き (isVert。字を上から下へ積む) に直す。Jw_cad の縦字は、文字の角度の向きへ字を送り、
-  //   全角の字は角度 + 90° を上にして立てる (角度 -90° = 垂直で、ふつうの縦書き)。字の枠は横書きと同じで、始点から角度の向きに
-  //   文字列の長さ、角度 + 90° の向きに字の幅。描画の縦書きは角度 0° で下へ積むので、角度に 90° を足し、始点を枠の上の左にして積む。
-  //   半角の字は寝かせて (右へ 90° 回して) 半分の送りで描く (halfSp。Jw_cad の画面と同じ)
-  static toVertical(t: CadText, sizeX: number, h: number) {
-    const unit = sizeX > 0 ? sizeX : h;
-    t.isVert = true;
-    t.rot = t.rot + 90;
-    t.ha = 0;
-    t.va = 3;
-    // 縦書きは字を下へ積むので、横の伸び (wf) は字送りに掛けず、文字列の長さ・字間を図面の長さに戻す (字は高さ h の正方の枠で描く)
-    if (Number.isFinite(t.fitW) && t.fitW > 0) t.fitW *= t.wf;
-    if (Number.isFinite(t.fitSp) && t.fitSp > 0) t.fitSp *= t.wf;
-    t.wf = 1;
-    t.halfSp = true;
-    if (!(Number.isFinite(t.fitW) && t.fitW > 0)) {
-      const full = (ch: string) => (ch.codePointAt(0) ?? 0) >= 0x100 && !/[\uFF61-\uFF9F]/.test(ch);
-      t.fitW = Array.from(t.text()).reduce((a, ch) => a + (full(ch) ? 1 : 0.5) * unit, 0);
+  /** 【追加 0.9941】OP.TEXT の終わりの位置 (代入の欄の数だけ進む) */
+  static textEnd(o: Float64Array, i: number) { return JwwReader.setsEnd(o, i + 12); }
+  /** 【追加 0.9941】代入の欄の並び (k は数の位置) の次の位置 */
+  static setsEnd(o: Float64Array, k: number) {
+    let i = k + 1;
+    for (let n = o[k]; n > 0; n--) i += 1 + (TEXT_SET_LEN[o[i]] ?? 0);
+    return i;
+  }
+  /** 【追加 0.9941】部品が返した代入の欄 (jww_text.rs の SET_*) を順に CadText に入れる。k は数の位置 */
+  static applySets(t: CadText, o: Float64Array, k: number, str: (p: number, n: number) => string) {
+    let i = k + 1;
+    for (let n = o[k]; n > 0; n--) {
+      const c = o[i], a = o[i + 1];
+      switch (c) {
+        case 1: t.txt = str(a, o[i + 2]); break;
+        case 2: t.jwwGlyphs = JSON.parse(str(a, o[i + 2])) as JwwGlyph[]; break;
+        case 3: t.wf = a; break;
+        case 4: t.fitW = a; break;
+        case 5: t.fitSp = a; break;
+        case 6: t.halfSp = true; break;
+        case 7: t.isVert = true; break;
+        case 8: t.rot = a; break;
+        case 9: t.ha = a; break;
+        case 10: t.va = a; break;
+        case 11: t.alignPt = new Point2D(a, o[i + 2]); break;
+        case 12: t.mirror = a; break;
+        case 13: t.oblique = a; break;
+        case 14: t.bold = true; break;
+      }
+      i += 1 + (TEXT_SET_LEN[c] ?? 0);
     }
   }
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.3401】Jw_cad の特殊文字 (^u 上付き・^d 下付き・^o 重ね文字・末尾の ^1〜^9 など、jww-special.ts) を描く字の並びに直す。
-   *  文字は印を除いたもの (探す・調べるもこの文字) にし、字の並びを jwwGlyphs に持たせる。横書きの文字だけ (縦字では Jw_cad も効かせない) */
-  static applySpecial(t: CadText, pal?: { print: string[]; screen: string[] }) {
-    if (t.txt.startsWith('^@')) return;   // 画像などの Jw_cad への指示 (placeImages)
-    const lay = jwwSpecialLayout(t.txt);
-    if (!lay) return;
-    t.txt = lay.plain;
-    t.jwwGlyphs = lay.glyphs;
-    // 【追加 0.3404】^$1〜^$9 の文字色を、線色の印刷向けの色・Jw_cad の画面の色にする (図形の線色と同じ決め方。readCDataBase)
-    const print = pal?.print || JwwReader.JWW_PRINT_COLORS, screen = pal?.screen || JwwReader.JWW_SCREEN_COLORS;
-    for (const g of lay.glyphs) if (g.st?.pen) { g.st.c = print[g.st.pen] || '#000000'; g.st.cs = screen[g.st.pen] || g.st.c; }
-  }
-  /** 【追加 0.3404】線色 0〜9 の印刷向けの色 (カラー印刷ならプリンタ出力色) と画面の色 (見出しの画面の色)。【変更 0.9901】見出しは部品の JSON */
-  static penPalette(hdr?: JwwHdrJson): { print: string[]; screen: string[] } {
-    const print = JwwReader.JWW_PRINT_COLORS.slice();
-    const pc = hdr?.print;
-    if (pc && pc.color) for (let n = 1; n <= 8; n++) if (pc.printColors[n]) print[n] = pc.printColors[n];
-    return { print, screen: hdr?.screen || JwwReader.JWW_SCREEN_COLORS };
-  }
   // -------------------------------------------------------------------------------------------------
-  /**
-   * 【追加 0.616】文字の幅と字間。jw_cad は全角を横のサイズ、半角をその半分で送り、字間も半角のあとは半分にする。
-   * 見本の文字 1,646 個のうち 1,595 個は、この送りの合計が始点から終点までの長さにちょうど合う。
-   * 描画の等幅組み (SXF と同じ fitW・fitSp) に渡す。等幅組みは全角の幅を文字の高さとして組むので、
-   * 横と縦の比を幅の係数 wf にし、長さと字間は wf で割っておく (描画で wf 倍に縮めるため)。
-   * 長さは終点までの距離を使う (送りの合計と少し違う文字 ― Shift_JIS で 2 バイトの「×」や特殊文字 ― も終点に揃う)。
-   */
-  static applyTextPitch(t: CadText, sizeX: number, h: number, spacing: number, endDist: number) {
-    const wf = sizeX > 0 && sizeX / h > 0.1 && sizeX / h < 10 ? sizeX / h : 1;
-    t.wf = wf;
-    const s = Array.from(t.text());
-    if (s.length < 2 && !(spacing > 0)) return;   // 1 文字で字間も無いなら、組む必要がない
-    let len = endDist;
-    if (!(len > 0)) {
-      // 終点が始点と同じとき (古い版など) は、送りの合計から決める
-      const full = (ch: string) => (ch.codePointAt(0) ?? 0) >= 0x100 && !/[\uFF61-\uFF9F]/.test(ch);
-      len = s.reduce((a, ch, i) => a + (full(ch) ? 1 : 0.5) * (sizeX + (i < s.length - 1 ? spacing : 0)), 0);
-    }
-    if (!(len > 0)) return;
-    t.fitW = len / wf;
-    if (spacing > 0) t.fitSp = spacing / wf;
-    t.halfSp = true;
-  }
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.605】円・円弧・楕円の外形。円弧データと、外形だけで描く円のソリッドで使う (角度は弧度)
   static enkoOutline(cx: number, cy: number, r: number, sa: number, arc: number, rot: number, ecc: number, isFull: boolean, p: EntityProperties) {
