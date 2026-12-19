@@ -15,8 +15,10 @@
 //     面を動かしている間も頼むが、Worker が前の答えを返すまでは最後の頼みだけを残す
 //   ・【追加 0.11103】物の縁の線: 束を渡すときに同じ Worker が折れ目 (面の向きが 30 度より大きく変わる辺) と開いた縁を線分にして返し、
 //     太さ 1 画素の線で面の上に描く。平らな面を割った三角形の辺・なめらかな曲面の細かい辺は描かない。帯の「縁の線」で消せる
+//   ・【追加 0.11104】見方: 正射影 (遠近なし)・決まった向き (上・下・前・後・左・右・等角)・ホイールでカーソルの所へ寄る・
+//     ドラッグで押した所 (光線が当たった面の点) を中心に回す。真上・真下まで回せる (Gl3d は 0.05〜1.5 の仰ぎ)
 // =================================================================================================
-import { compileGlProgram, Gl3d, mat4LookAt, mat4MulF32, mat4Perspective, type Scene } from '../landxml/landxml-gl';
+import { compileGlProgram, Gl3d, mat4LookAt, mat4MulF32, mat4Ortho, mat4Perspective, type Scene } from '../landxml/landxml-gl';
 import { IFC_VERTEX_BYTES, type IfcBatch } from './ifc-geom';
 import { IFC_GLASS_SORT_PIECES, MESH_EDGE_SEGS } from '../../../common/limits';   // 【追加 0.787】【変更 0.11103】縁の線の上限
 import { GlLines, MAX_CLIPS, setClipUniforms } from './gl-lines';   // 【追加 0.11102】
@@ -24,7 +26,17 @@ import { MeshTools, type CutResult } from './mesh-tools';   // 【追加 0.11102
 
 const SEL_W = 4096;
 const EDGE_COS = Math.cos(Math.PI / 6);   // 【追加 0.11103】縁の線にする折れ角 (30 度)
-const SEL = 1, HID = 2;   // 【追加 0.11101】物ごとの印のビット (選んだ・隠した)
+const SEL = 1, HID = 2;
+// 【追加 0.11104】見方: 仰ぎの限り (真上・真下の少し手前。真上ちょうどでは画面の上の向きが決まらない) と決まった向き (yaw・pitch)
+const PITCH_MAX = Math.PI / 2 - 1e-3;
+const VIEWS: Record<string, [number, number]> = { top: [0, PITCH_MAX], bottom: [0, -PITCH_MAX], front: [0, 0], back: [Math.PI, 0], right: [Math.PI / 2, 0], left: [-Math.PI / 2, 0], iso: [Math.PI / 4, Math.atan(1 / Math.SQRT2)] };
+const v3n = (a: number[]) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const v3x = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+/** v を単位の向き k の周りに角 a だけ回す (Rodrigues) */
+function v3rot(v: number[], k: number[], a: number): number[] {
+  const c = Math.cos(a), s = Math.sin(a), d = (k[0] * v[0] + k[1] * v[1] + k[2] * v[2]) * (1 - c), x = v3x(k, v);
+  return [v[0] * c + x[0] * s + k[0] * d, v[1] * c + x[1] * s + k[1] * d, v[2] * c + x[2] * s + k[2] * d];
+}   // 【追加 0.11101】物ごとの印のビット (選んだ・隠した)
 const VS = `#version 300 es
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNor;
@@ -224,6 +236,12 @@ export class IfcGl extends Gl3d {
   edgeSets: NonNullable<ReturnType<GlLines['add']>>[] = [];
   edgesOn = true;
   edgesFull = false;
+  /** 【追加 0.11104】正射影・回す中心 (押した所の面の点)・見方の欄 */
+  ortho = false;
+  pivot: number[] | null = null;
+  private pivotSeq = 0;
+  camEls: { sel: HTMLSelectElement; ortho: HTMLInputElement } | null = null;
+  camPanel: HTMLElement | null = null;
   private cutTimer = 0;
   private cutNote = '';
   cutPanel: HTMLElement | null = null;
@@ -250,9 +268,15 @@ export class IfcGl extends Gl3d {
     (bar || view).appendChild(this.cutPanel);
     this.visPanel = this.makeVisPanel();   // 【追加 0.11101】隠す・選んだ物だけ・全部出す (断面の欄の前)
     this.cutPanel.before(this.visPanel);
+    this.camPanel = this.makeCamPanel();   // 【追加 0.11104】見方 (隠すの欄の前)
+    this.visPanel.before(this.camPanel);
     const c = this.canvas;
     c.addEventListener('wheel', () => { this.touched = true; }, { passive: true });
-    c.addEventListener('pointerdown', e => { this.touched = true; this.downAt = e.button === 0 && !e.shiftKey ? [e.clientX, e.clientY] : null; });
+    c.addEventListener('pointerdown', e => {
+      this.touched = true;
+      this.downAt = e.button === 0 && !e.shiftKey ? [e.clientX, e.clientY] : null;
+      if (this.downAt && !this.awaitFace) { const r = c.getBoundingClientRect(); void this.pivotAt(e.clientX - r.left, e.clientY - r.top); }   // 【追加 0.11104】
+    });
     c.addEventListener('pointerup', e => {
       const d = this.downAt;
       this.downAt = null;
@@ -472,8 +496,96 @@ export class IfcGl extends Gl3d {
     this.schedule();
   }
   private matrix(w: number, h: number) {
-    const near = Math.max(this.dist - this.radius * 1.6, this.dist * 0.01), far = this.dist + this.radius * 3;
-    return mat4MulF32(mat4Perspective(Math.PI / 4, w / h, near, far), mat4LookAt(this.eye(), this.target, [0, 0, 1]));
+    const far = this.dist + this.radius * 3;
+    const lookAt = mat4LookAt(this.eye(), this.target, [0, 0, 1]);
+    if (this.ortho) return mat4MulF32(mat4Ortho(this.dist * Math.tan(Math.PI / 8), w / h, this.dist - this.radius * 3, far), lookAt);   // 【追加 0.11104】
+    const near = Math.max(this.dist - this.radius * 1.6, this.dist * 0.01);
+    return mat4MulF32(mat4Perspective(Math.PI / 4, w / h, near, far), lookAt);
+  }
+  /** 【追加 0.11104】画面の向き (目→注目点 f・右 r・上 u) */
+  private basis() {
+    const e = this.eye(), t = this.target;
+    const f = v3n([t[0] - e[0], t[1] - e[1], t[2] - e[2]]), r = v3n(v3x(f, [0, 0, 1])), u = v3x(r, f);
+    return { e, f, r, u };
+  }
+  /** 【追加 0.11104】画面の点を、注目点を通り画面に平行な面の上の点にする (カーソルの所へ寄るときの中心) */
+  private focalAt(x: number, y: number): number[] {
+    const { r, u } = this.basis(), t = this.target;
+    const k = this.dist * Math.tan(Math.PI / 8), asp = this.W / Math.max(1, this.H);
+    const nx = (2 * x / Math.max(1, this.W) - 1) * k * asp, ny = (1 - 2 * y / Math.max(1, this.H)) * k;
+    return [t[0] + r[0] * nx + u[0] * ny, t[1] + r[1] * nx + u[1] * ny, t[2] + r[2] * nx + u[2] * ny];
+  }
+  /** 【追加 0.11104】ホイール: カーソルの下の点が画面の同じ所に残るように寄る・離れる */
+  override zoomAt(f: number, x: number, y: number) {
+    const p = this.focalAt(x, y), d0 = this.dist;
+    this.zoomBy(f);
+    const k = this.dist / d0;
+    this.target = [p[0] + (this.target[0] - p[0]) * k, p[1] + (this.target[1] - p[1]) * k, p[2] + (this.target[2] - p[2]) * k];
+    this.touched = true;
+    this.schedule();
+  }
+  /** 【追加 0.11104】ドラッグで回す。押した所に面があればその点を中心に (目と注目点をいっしょに回す)、無ければ注目点の周り */
+  override orbit(dYaw: number, dPitch: number) {
+    const p0 = this.pitch, p1 = Math.min(PITCH_MAX, Math.max(-PITCH_MAX, p0 + dPitch)), c = this.pivot;
+    if (c) {
+      let v = [this.target[0] - c[0], this.target[1] - c[1], this.target[2] - c[2]];
+      v = v3rot(v, [0, 0, 1], dYaw);
+      this.yaw += dYaw;
+      if (p1 !== p0) v = v3rot(v, this.basis().r, -(p1 - p0));   // 仰ぎを上げる = 右の向きの周りに負の向きに回す
+      this.target = [c[0] + v[0], c[1] + v[1], c[2] + v[2]];
+    } else this.yaw += dYaw;
+    this.pitch = p1;
+    this.schedule();
+  }
+  /** 【追加 0.11104】決まった向きから見る (全体が入るように寄り直す)。等角は右前の上から */
+  setView(v: string) {
+    const a = VIEWS[v];
+    if (!a) return;
+    this.fit();
+    this.dist *= this.wide();
+    this.yaw = a[0];
+    this.pitch = a[1];
+    this.pivot = null;
+    this.touched = true;
+    this.schedule();
+  }
+  /** 【追加 0.11104】正射影にするか */
+  setOrtho(on: boolean) {
+    this.ortho = on;
+    if (this.camEls) this.camEls.ortho.checked = on;
+    this.schedule();
+  }
+  /** 【追加 0.11104】回す中心を、押した所の面の点にする (当たらなければ注目点の周り) */
+  private async pivotAt(x: number, y: number) {
+    const t = this.tools;
+    this.pivot = null;
+    if (!t?.ok) return;
+    const { o, dir } = this.rayAt(x, y);
+    const seq = ++this.pivotSeq;
+    const hit = await t.ray(o, dir, this.clipPlanes(), this.selData);
+    if (seq === this.pivotSeq) this.pivot = hit ? hit.p : null;
+  }
+  /** 【追加 0.11104】見方の欄: 向き・正射影 */
+  private makeCamPanel(): HTMLElement {
+    const box = document.createElement('span');
+    box.className = 'ifc-cam';
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', '見方');
+    const sel = document.createElement('select');
+    sel.title = '決まった向きから見る (全体が入るように寄り直す)';
+    sel.setAttribute('aria-label', '見る向き');
+    for (const [v, t] of [['', '向き'], ['top', '上'], ['front', '前'], ['right', '右'], ['back', '後'], ['left', '左'], ['bottom', '下'], ['iso', '等角']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); }
+    sel.addEventListener('change', () => { if (sel.value) this.setView(sel.value); sel.value = ''; });
+    sel.addEventListener('keydown', e => e.stopPropagation());   // 矢印でファイルが動かないように
+    const l = document.createElement('label');
+    const ortho = document.createElement('input');
+    ortho.type = 'checkbox'; ortho.checked = this.ortho;
+    ortho.addEventListener('change', () => this.setOrtho(ortho.checked));
+    l.title = '正射影 (遠近を付けない。平行な線は平行のまま、図面のように見える)';
+    l.append(ortho, '正射影');
+    box.append(sel, l);
+    this.camEls = { sel, ortho };
+    return box;
   }
   /** 【追加 0.2661】断面の面 (残す側は dot(位置, n) <= d)。切っていない・範囲がまだ無いときは null。【変更 0.11102】面が 2 つ以上 (箱) なら最初の面 */
   cutPlane(): [number, number, number, number] | null {
@@ -596,13 +708,10 @@ export class IfcGl extends Gl3d {
   cutStats() { return { lines: this.cutLines?.n ?? 0, caps: (this.capPart?.n ?? 0) / 3 }; }
   /** 【追加 0.11102】画面の点 (CSS の画素) から奥へ向かう光線 (始点と向き) */
   rayAt(x: number, y: number): { o: number[]; dir: number[] } {
-    const e = this.eye(), t = this.target;
-    const nrm = (a: number[]) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
-    const crs = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-    const f = nrm([t[0] - e[0], t[1] - e[1], t[2] - e[2]]), r = nrm(crs(f, [0, 0, 1])), u = crs(r, f);
-    const k = Math.tan(Math.PI / 8), asp = this.W / Math.max(1, this.H);
-    const nx = (2 * x / Math.max(1, this.W) - 1) * k * asp, ny = (1 - 2 * y / Math.max(1, this.H)) * k;
-    return { o: [e[0], e[1], e[2]], dir: nrm([f[0] + r[0] * nx + u[0] * ny, f[1] + r[1] * nx + u[1] * ny, f[2] + r[2] * nx + u[2] * ny]) };
+    const { e, f } = this.basis(), p = this.focalAt(x, y);
+    // 【変更 0.11104】正射影は、画面の点の真後ろの目の高さから画面に垂直に (目の後ろの物も拾えるよう範囲の分だけ下げる)
+    if (this.ortho) { const b = this.dist + this.radius * 3; return { o: [p[0] - f[0] * b, p[1] - f[1] * b, p[2] - f[2] * b], dir: f }; }
+    return { o: e, dir: v3n([p[0] - e[0], p[1] - e[1], p[2] - e[2]]) };
   }
   /** 【追加 0.11102】押した所の面 (光線が当たった一番近い三角形) で切る */
   async faceAt(x: number, y: number) {
@@ -861,6 +970,7 @@ export class IfcGl extends Gl3d {
   override dispose() {
     this.cutPanel?.remove();   // 【追加 0.2661】
     this.visPanel?.remove();   // 【追加 0.11101】
+    this.camPanel?.remove();   // 【追加 0.11104】
     clearTimeout(this.cutTimer);   // 【追加 0.11102】
     this.tools?.dispose();
     this.tools = null;

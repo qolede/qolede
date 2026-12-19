@@ -175,6 +175,11 @@ export const mat4Perspective = (fovy: number, aspect: number, n: number, f: numb
   const t = 1 / Math.tan(fovy / 2);
   return new Float32Array([t / aspect, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]);
 };
+/** 【追加 0.11104】正射影 (縦の半分の幅 hh、横は aspect 倍。近い・遠いは目からの距離で、近いは負でもよい) */
+export const mat4Ortho = (hh: number, aspect: number, n: number, f: number) => {
+  const hw = hh * aspect;
+  return new Float32Array([1 / hw, 0, 0, 0, 0, 1 / hh, 0, 0, 0, 0, -2 / (f - n), 0, 0, 0, -(f + n) / (f - n), 1]);
+};
 export const mat4LookAt = (eye: Vec3, c: Vec3, up: Vec3) => {
   const f = norm(sub(c, eye)), s = norm(cross(f, up)), u = cross(s, f);
   return new Float32Array([s[0], u[0], -f[0], 0, s[1], u[1], -f[1], 0, s[2], u[2], -f[2], 0, -dot(s, eye), -dot(u, eye), dot(f, eye), 1]);
@@ -321,6 +326,10 @@ export class Gl3d {
     this.schedule();
   }
   zoomBy(f: number) { this.dist = Math.min(this.radius * 30, Math.max(this.radius * 0.02, this.dist / f)); this.schedule(); }
+  /** 【追加 0.11104】ホイールの拡大縮小 (x・y はカーソルの CSS の画素)。ここでは真ん中に向けて。IfcGl はカーソルの所へ寄る */
+  zoomAt(f: number, _x: number, _y: number) { this.zoomBy(f); }
+  /** 【追加 0.11104】ドラッグで回す (向きの角の増し分)。IfcGl は押した所を中心に回す */
+  orbit(dYaw: number, dPitch: number) { this.yaw += dYaw; this.pitch = Math.min(1.5, Math.max(0.05, this.pitch + dPitch)); this.schedule(); }
   eye(): Vec3 {
     const cp = Math.cos(this.pitch);
     return [this.target[0] + this.dist * Math.sin(this.yaw) * cp, this.target[1] - this.dist * Math.cos(this.yaw) * cp, this.target[2] + this.dist * Math.sin(this.pitch)];
@@ -337,7 +346,7 @@ export class Gl3d {
   bind() {
     const c = this.canvas;
     c.addEventListener('contextmenu', e => e.preventDefault());
-    c.addEventListener('wheel', e => { e.preventDefault(); if (!e.deltaY) return; this.zoomBy(WheelZoomDir.isZoomIn(e.deltaY) ? 1.2 : 1 / 1.2); }, { passive: false });   // 【変更 0.506】ホイールの向きの設定に従う
+    c.addEventListener('wheel', e => { e.preventDefault(); if (!e.deltaY) return; this.zoomAt(WheelZoomDir.isZoomIn(e.deltaY) ? 1.2 : 1 / 1.2, e.offsetX, e.offsetY); }, { passive: false });   // 【変更 0.506】ホイールの向きの設定に従う
     c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); this.down.set(e.pointerId, [e.clientX, e.clientY]); this.lastPinch = 0; });
     c.addEventListener('pointermove', e => {
       const p = this.down.get(e.pointerId);
@@ -346,7 +355,7 @@ export class Gl3d {
       this.down.set(e.pointerId, [e.clientX, e.clientY]);
       if (this.down.size === 1) {
         if (e.shiftKey || e.buttons === 2 || e.buttons === 4) this.pan(dx, dy);
-        else { this.yaw -= dx * 0.005; this.pitch = Math.min(1.5, Math.max(0.05, this.pitch + dy * 0.005)); this.schedule(); }
+        else this.orbit(-dx * 0.005, dy * 0.005);   // 【変更 0.11104】orbit に分けた (回し方は同じ)
       } else if (this.down.size === 2) {       // 2 本指: 広げ縮めで拡大縮小、動かして移動
         const [a, b] = Array.from(this.down.values());
         const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
