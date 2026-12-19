@@ -10,7 +10,7 @@ import { CAD_EXPAND_DOC_ENTITIES, DWG_ITEM_COUNT, DXF_LTYPE_DASHES } from '../co
 import { sjisLooksJapanese } from '../common/text-encoding';   // 【追加 0.2501】宣言が Windows-1252 の Shift_JIS (P6)
 import { expandWidePolyline } from './wide-polyline';
 import type { WideVertex } from './wide-polyline';
-import { kernelsF64, kernelsText, openKernels, takeResult, withKernels } from '../common/kernels';   // 【追加 0.6346】DXF の行分け
+import { kernelsF64, kernelsText, openKernels, takeF64, takeResult, withKernels } from '../common/kernels';   // 【追加 0.6346】DXF の行分け
 import type { KernelsExports } from '../common/kernels';
 import { DwgHelpers } from './dwg-helpers';   // 【変更 0.1088】dwg.ts を通さない (dwg.ts が R12 の読み取りで dxf.ts を読むので、回り込みになる)
 import { appendEdge, arcEdgePoints, bulgePathPoints, ellipseEdgePoints, mpolygonParts, splineEdgePoints } from './dwg-hatch';
@@ -42,6 +42,8 @@ export class DxfBinCode implements DxfCode {
   }
 }
 /** 【追加 0.1089】バイトの 16 進 2 桁 (大文字) */
+/** 【追加 0.10052】部品から組の位置を 1 度に受け取る数 (26 万組 = 8 MB) */
+const DXF_DOC_CHUNK = 1 << 18;
 /** 【追加 0.10052】文字列を UTF-8 にしたときのバイト数 (TextEncoder と同じ。対でない代理は U+FFFD の 3 バイト) */
 function utf8Length(t: string): number {
   let n = 0;
@@ -81,6 +83,10 @@ interface DxfVertexRec { x: number; y: number; b: number; flags: number; idx: nu
 type DxfDimVars = DimStyleVars;
 /** 【追加 0.10051】dxf_enc (rust/kernels/src/dxf_enc.rs) の結果。ask: 1 = Shift_JIS として日本語らしければ、2 = Shift_JIS として置換文字が出なければ shift_jis */
 interface DxfEnc { bin: number; enc: string | null; valid: number; ask: number; }
+/** 【追加 0.10052】部品 (dxf_doc.rs) が作った記録の切り分けの計画 (v) と、その節の始めの組の番号 (base) */
+interface DxfPlan { base: number; v: Float64Array }
+/** 【追加 0.10052】節 (名前 → 組) と、ENTITIES・BLOCKS の計画 */
+interface DxfSections { sections: Record<string, DxfCode[]>; plans: { ents: DxfPlan | null; blocks: DxfPlan | null } }
 /** OBJECTS の LAYOUT から拾った用紙の大きさ */
 interface DxfPaperSize { tab: number; w: number; h: number; rot: number; name: string; units: number; margins: number[]; bName: string | null; }
 // =================================================================================================
@@ -149,9 +155,12 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return (s, e) => {
       e = Math.min(e, n);
       if (e <= s) return [];
-      k.dxf_doc_toks(s, e);
-      const v = kernelsF64(k), out: DxfCode[] = new Array(e - s);
-      for (let i = 0, j = 0; j < v.length; i++, j += 4) out[i] = { code: v[j], value: (v[j + 1] ? extra : text).slice(v[j + 2], v[j + 2] + v[j + 3]) };
+      const out: DxfCode[] = [];   // new Array(大きな数) は疎な配列になって遅いので push で積む
+      for (let c = s; c < e; c += DXF_DOC_CHUNK) {   // 位置の置き場が大きくならないよう区切って受け取る
+        k.dxf_doc_toks(c, Math.min(e, c + DXF_DOC_CHUNK));
+        const v = kernelsF64(k);
+        for (let j = 0; j < v.length; j += 4) out.push({ code: v[j], value: (v[j + 1] ? extra : text).slice(v[j + 2], v[j + 2] + v[j + 3]) });
+      }
       return out;
     };
   }
@@ -171,17 +180,19 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return this.splitDoc(k, (s, e) => codes.slice(s, e));
   }
   /** 【追加 0.10052】部品 (dxf_doc.rs) が分けた節を、名前 → 組の並び にする (0.10051 までの splitSections と同じ順・同じ知らせ)。切り出しは cut */
-  static splitDoc(k: KernelsExports, cut: (s: number, e: number) => DxfCode[]) {
+  static splitDoc(k: KernelsExports, cut: (s: number, e: number) => DxfCode[]): DxfSections {
     k.dxf_doc_split();
     const r = JSON.parse(new TextDecoder().decode(takeResult(k))) as { sec: number[][]; warn: string[]; trunc: number };
-    const sections: Record<string, DxfCode[]> = {};
-    for (const [ni, s, e] of r.sec) sections[cut(ni, ni + 1)[0].value.trim()] = cut(s, e);
+    const sections: Record<string, DxfCode[]> = {}, at = new Map<string, number[]>();
+    for (const [ni, s, e] of r.sec) { const nm = cut(ni, ni + 1)[0].value.trim(); sections[nm] = cut(s, e); at.set(nm, [s, e]); }
     if (r.trunc) ParseWarn.truncated = true;
     for (const w of r.warn) ParseWarn.skip('DxfReader', new Error(w));
-    return sections;
+    // 図形とブロックの記録の切り分けの計画 (組の番号は並び全体の番号、base は節の始め)
+    const plan = (nm: string, f: (s: number, e: number) => void): DxfPlan | null => { const x = at.get(nm); if (!x) return null; f(x[0], x[1]); return { base: x[0], v: takeF64(k) }; };
+    return { sections, plans: { ents: plan('ENTITIES', (s, e) => k.dxf_doc_ents(s, e)), blocks: plan('BLOCKS', (s, e) => k.dxf_doc_blocks(s, e)) } };
   }
   /** 【変更 0.10052】節から図面を作る (0.10051 までの parseCodes の後半) */
-  static parseSections(sections: Record<string, DxfCode[]>) {
+  static parseSections({ sections, plans }: DxfSections) {
     this._imageDefs = this.parseImageDefs(sections['OBJECTS'] || []);
     const header = this.parseHeader(sections['HEADER'] || []);
     const tables = sections['TABLES'] || [];
@@ -220,8 +231,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     this._mlineStyles = this.parseMlineStyles(objs);   // 【追加 0.4161】
     this._rasters = [];   // 【追加 0.4162】
     this._inBlock = false;
-    const blocks = this.parseBlocks(sections['BLOCKS'] || []);
-    const entResult = this.parseEntitiesSplit(sections['ENTITIES'] || []);
+    const blocks = this.parseBlocks(sections['BLOCKS'] || [], plans.blocks);
+    const entResult = this.parseEntitiesSplit(sections['ENTITIES'] || [], plans.ents);
     const modelEntities = entResult.modelEntities;
     // 【追加 0.1184】描く順 (SORTENTSTABLE) で、空間・ブロックの図形を並べ替える
     let drawOrder = false;
@@ -750,89 +761,53 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return out;
   }
   // -------------------------------------------------------------------------------------------------
-  static parseBlocks(codes: DxfCode[]) {
+  /** 【変更 0.10052】BLOCKS の節のブロックを作る。見出しと中身の区切り・名前・基点・フラグの読みは rust/kernels の dxf_doc.rs の計画 (dxf_doc_blocks)。
+   *  0.10051 までは組を 1 つずつたどってここで決めていた */
+  static parseBlocks(codes: DxfCode[], plan: DxfPlan | null) {
     const blocks: Record<string, CadBlock> = {};
-    let inHdr = false,
-      inEnts = false,
-      bName: string | null = null,
+    const v = plan ? plan.v : new Float64Array(0);
+    let bName: string | null = null,
       bx = 0,
-      by = 0,
-      bFlag = 0,       // 【追加 0.1087】70 のフラグ (4 = 外部参照、8 = 上書きの外部参照)
-      bXref = '',      // 1 = 外部参照のファイル
-      ents: CadEntity[] = [],
-      body: DxfCode[] = [];
-    // 【バグ修正 0.580】ブロックの中身も ENTITIES と同じ読み方にする。0.579 までブロックの中の POLYLINE は
-    // VERTEX ごと捨てられていた (POLYLINE の図枠や部品が消えていた)
-    const finish = () => {
-      this._inBlock = true;
-      let r;
-      try { r = this.parseEntitiesSplit(body); } finally { this._inBlock = false; }
-      ents = r.modelEntities.concat(r.paperEntities);
-      if (bName) blocks[bName] = new CadBlock(bName, new Point2D(bx, by), ents);
-    };
-    for (const gc of codes) {
-      if (!inHdr && !inEnts) {
-        if (gc.code === 0 && gc.value.trim() === "BLOCK") {
-          inHdr = true;
-          bName = null;
-          bx = 0;
-          by = 0;
-          bFlag = 0;
-          bXref = '';
-          ents = [];
-          body = [];
-        }
-      } else if (inHdr) {
-        if (gc.code === 0) {
-          if (bName && bFlag & 12) ParseWarn.xref(bName, bXref);   // 【追加 0.1087】外部参照は中身が無い。読み込みの記録に出す
-          if (gc.value.trim() === "ENDBLK") {
-            if (bName) blocks[bName] = new CadBlock(bName, new Point2D(bx, by), ents);
-            inHdr = false;
-          } else {
-            inHdr = false;
-            inEnts = true;
-            body.push(gc);
-          }
-        } else {
-          if (gc.code === 2) bName = gc.value.trim();
-          else if (gc.code === 70) bFlag = parseInt(gc.value, 10) || 0;
-          else if (gc.code === 1) bXref = gc.value.trim();
-          // 【変更 0.5651】読めない基点 (空・nan など) は 0 にする。0.5641 までは NaN のままにし、そのブロックを挿入した図形がすべて消えた
-          else if (gc.code === 10) bx = finiteOr(parseFloat(gc.value), 0);
-          else if (gc.code === 20) by = finiteOr(parseFloat(gc.value), 0);
-        }
-      } else if (inEnts) {
-        if (gc.code === 0 && gc.value.trim() === "ENDBLK") {
-          finish();
-          inEnts = false;
-        } else body.push(gc);
-      }
+      by = 0;
+    for (let i = 0; i < v.length;) {
+      if (v[i] === 3) {
+        // 見出しの終わり: [3, 名前の組, 10 の X, 20 の Y, 70, 1 の組]。読めない基点 (空・nan など) は 0 (【変更 0.5651】)
+        bName = v[i + 1] >= 0 ? codes[v[i + 1] - plan!.base].value.trim() : null;
+        bx = v[i + 2]; by = v[i + 3];
+        const bFlag = v[i + 4];   // 【追加 0.1087】70 のフラグ (4 = 外部参照、8 = 上書きの外部参照)
+        if (bName && bFlag & 12) ParseWarn.xref(bName, v[i + 5] >= 0 ? codes[v[i + 5] - plan!.base].value.trim() : '');   // 外部参照は中身が無い。読み込みの記録に出す
+        i += 6;
+      } else if (v[i] === 4) {
+        // 中身の無いブロック
+        if (bName) blocks[bName] = new CadBlock(bName, new Point2D(bx, by), []);
+        i++;
+      } else if (v[i] === 5) {
+        // 【バグ修正 0.580】ブロックの中身も ENTITIES と同じ読み方にする (POLYLINE の図枠や部品が消えていた)
+        this._inBlock = true;
+        let r;
+        try { r = this.parseEntitiesSplit(codes, plan, i + 1); } finally { this._inBlock = false; }
+        i = r.next + 1;   // 終わりの 6
+        if (bName) blocks[bName] = new CadBlock(bName, new Point2D(bx, by), r.modelEntities.concat(r.paperEntities));
+      } else break;
     }
     return blocks;
   }
   // -------------------------------------------------------------------------------------------------
-  static parseEntitiesSplit(codes: DxfCode[]) {
+  /**
+   * 【変更 0.10052】ENTITIES の節 (やブロックの中身) の図形を作る。どの組がどの図形か (0 の組で区切る・102 の群を外す・67 で用紙空間・POLYLINE と
+   * VERTEX・SEQEND のまとめ) は rust/kernels の dxf_doc.rs が決めた計画 plan (dxf_doc_ents) で受け取り、ここは組を切り出して図形を作るだけ。
+   * 0.10051 までは組を 1 つずつたどってここで決めていた。plan の i から 1 (図形)・2 (POLYLINE) の記録を読み、ほか (ブロックの終わりの 6) で止まる
+   */
+  static parseEntitiesSplit(codes: DxfCode[], plan: DxfPlan | null, i = 0) {
     const modelEntities: CadEntity[] = [],
       paperEntities: CadEntity[] = [],
       paperViewports: CadViewport[] = [];
-    let currentType: string | null = null,
-      currentCodes: DxfCode[] = [],
-      paperSpace = false;
-    let inPoly = false,
-      polyHdrs: DxfCode[] = [],
-      verts: InstanceType<typeof CadPolyline.Vertex>[] = [],
-      vrecs: DxfVertexRec[] = [],
-      polyFlags = 0,
-      polyM = 0,
-      polyN = 0,
-      polyClosed = false,
-      polyPS = false;
     let seenVp = false;
+    const v = plan ? plan.v : new Float64Array(0);
     // 【追加 0.760】作る図形の合計の上限 (部分図の展開と同じ 200 万)。MINSERT・INSERT の配列 (1024 × 1024 で 105 万個) を並べた数 MB の細工した図面で、
     // 数億個の図形を作ってメモリー切れになった。超えたら以降は読まず、警告で知らせる
     // 【変更 0.857】数は parse() 1 回で通して持つ (上の parse() の注)
-    const flush = () => {
-      if (!currentType) return;
+    const flush = (currentType: string, currentCodes: DxfCode[], paperSpace: boolean) => {
       if ((this._producedTotal || 0) > CAD_EXPAND_DOC_ENTITIES) {
         if (!this._producedWarned) { this._producedWarned = true; ParseWarn.skip("DxfReader 図形の総数", new Error('図形が ' + CAD_EXPAND_DOC_ENTITIES.toLocaleString('ja-JP') + ' 個を超えたので、残りは読みませんでした')); }
         return;
@@ -854,125 +829,88 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         }
       }
     };
-    let in102 = false;
-    // 【変更 0.8401】添え字でたどる。この関数は大きく最適化されないので、for…of の繰り返しの結果 ({ value, done }) を組ごとに作り、10 MB の DXF で約 30 MB のごみになっていた
-    for (let gi = 0; gi < codes.length; gi++) {
-      const gc = codes[gi];
-      if (gc.code === 0) {
-        in102 = false;
-        const nt = gc.value.trim();
-        if (inPoly) {
-          if (nt === "VERTEX") {
-            if (currentType === "VERTEX") {
-              verts.push(this.extractVertex(currentCodes));
-              vrecs.push(this.extractVertexRecord(currentCodes));
-            }
-            currentType = "VERTEX";
-            currentCodes = [];
-          } else if (nt === "SEQEND") {
-            if (currentType === "VERTEX") {
-              verts.push(this.extractVertex(currentCodes));
-              vrecs.push(this.extractVertexRecord(currentCodes));
-            }
-            // 【追加 0.953】60 が 1 (表示しない) の POLYLINE は描かない。ほかの図形は 0.698 から見ているが、POLYLINE は別の道を通るので
-            // 抜けていた (0.952 のレビュー G-3)
-            if (polyHdrs.some(c => c.code === 60 && parseInt(c.value) === 1)) { inPoly = false; currentType = null; currentCodes = []; continue; }
-            // 【重大バグ修正 0.106】3Dメッシュ(ポリフェイスメッシュ /
-            // 多角形メッシュ)を、ただの折れ線として読んでいた。
-            //
-            // ポリフェイスメッシュ(POLYLINE の 70 に 64 のビット)では、
-            // 続く VERTEX が 2 種類ある。
-            //   70 = 192 … 実際の頂点。10/20/30 に座標が入る
-            //   70 = 128 … 面の定義。71〜74 に頂点番号が入るだけで、
-            //               10/20/30 は 0 のまま
-            // 以前は後者も座標付きの頂点として扱っていたため、原点(0,0)へ
-            // 向かう線が面の数だけ引かれ、図面の一点から放射状に線が
-            // 伸びる状態になっていた(実データ shade.DXF / AutoCAD.DXF /
-            // DRACAD.DXF は 46,124 頂点に対し面定義が 41,811 個ある)。
-            // 面ごとに閉じた輪郭を作るように改めた。
-            const meshOut = DwgHelpers.buildMeshEntities(vrecs, polyFlags, polyM, polyN, this.extractProps(polyHdrs));
-            if (meshOut) {
-              for (const e of meshOut) {
-                if (polyPS) paperEntities.push(e);
-                else modelEntities.push(e);
-              }
-            } else if (verts.length) {
-              // 【追加 0.580】曲線にしたポリラインの制御点 (頂点のフラグ 16) は描かない
-              const shown = verts.filter((_, i) => (vrecs[i].flags & 16) === 0);
-              // 【追加 0.616】幅のある 2D ポリライン。見出しの 40・41 が既定の幅、頂点の 40・41 がそれを上書きする
-              const dsw = this.getNum(polyHdrs, 40, 0) || 0, dew = this.getNum(polyHdrs, 41, 0) || 0;
-              const recs = vrecs.filter(r => (r.flags & 16) === 0);
-              if ((dsw > 0 || dew > 0 || recs.some(r => (r.sw || 0) > 0 || (r.ew || 0) > 0)) && (polyFlags & 8) === 0 && (polyFlags & 64) === 0) {
-                const wv: WideVertex[] = recs.map(r => { const own = (r.sw || 0) > 0 || (r.ew || 0) > 0; return { x: r.x, y: r.y, bulge: r.b, sw: own ? r.sw || 0 : dsw, ew: own ? r.ew || 0 : dew }; });
-                const wide = expandWidePolyline(wv, polyClosed, this.extractProps(polyHdrs));
-                if (wide) {
-                  for (const w of wide) { const e = this.flipByCodes(w, polyHdrs); if (polyPS) paperEntities.push(e); else modelEntities.push(e); }
-                  inPoly = false; currentType = null; currentCodes = [];
-                  continue;
-                }
-              }
-              let poly: CadEntity = new CadPolyline(shown.length ? shown : verts, polyClosed, this.extractProps(polyHdrs));
-              // 【追加 0.2841】2D ポリライン (8・16・64 でない) で線種の生成 (128) が無ければ、頂点ごとに線種の模様を始め直す
-              if ((polyFlags & (8 | 16 | 64 | 128)) === 0) (poly as CadPolyline).segDash = true;
-              // 【変更 0.706】3D ポリライン (70 の 8) の頂点は WCS なので、押し出し方向で裏返さない。0.701 までは負の押し出しで左右反転した
-              // (0.701 のレビューの DXF の 3D ポリライン)
-              if ((polyFlags & 8) === 0) poly = this.flipByCodes(poly, polyHdrs);
-              if (polyPS) paperEntities.push(poly);
-              else modelEntities.push(poly);
-            }
-            inPoly = false;
-            currentType = null;
-            currentCodes = [];
-          } else {
-            currentType = nt;
-            currentCodes = [];
+    while (i < v.length) {
+      if (v[i] === 1) {
+        // [1, 種類の組, 用紙空間, 範囲…]
+        const currentType = codes[v[i + 1] - plan!.base].value.trim(), paperSpace = v[i + 2] === 1;
+        const [currentCodes, ni] = this.planCodes(codes, plan!, i + 3);
+        i = ni;
+        if (currentType) flush(currentType, currentCodes, paperSpace);   // 種類が空の図形は作らない (前と同じ)
+        continue;
+      }
+      if (v[i] !== 2) break;
+      // [2, 用紙空間, 70, 71, 72, 隠す, 見出しの範囲…, 頂点の数, (頂点の範囲…)…]
+      const polyPS = v[i + 1] === 1, polyFlags = v[i + 2], polyM = v[i + 3], polyN = v[i + 4], hidden = v[i + 5] === 1;
+      const polyClosed = (polyFlags & 1) !== 0;
+      const [polyHdrs, ni] = this.planCodes(codes, plan!, i + 6);
+      i = ni;
+      const verts: InstanceType<typeof CadPolyline.Vertex>[] = [], vrecs: DxfVertexRec[] = [];
+      for (let nv = v[i++]; nv > 0; nv--) {
+        const [vc, n2] = this.planCodes(codes, plan!, i);
+        i = n2;
+        verts.push(this.extractVertex(vc));
+        vrecs.push(this.extractVertexRecord(vc));
+      }
+      // 【追加 0.953】60 が 1 (表示しない) の POLYLINE は描かない。ほかの図形は 0.698 から見ているが、POLYLINE は別の道を通るので
+      // 抜けていた (0.952 のレビュー G-3)
+      if (hidden) continue;
+      // 【重大バグ修正 0.106】3Dメッシュ(ポリフェイスメッシュ /
+      // 多角形メッシュ)を、ただの折れ線として読んでいた。
+      //
+      // ポリフェイスメッシュ(POLYLINE の 70 に 64 のビット)では、
+      // 続く VERTEX が 2 種類ある。
+      //   70 = 192 … 実際の頂点。10/20/30 に座標が入る
+      //   70 = 128 … 面の定義。71〜74 に頂点番号が入るだけで、
+      //               10/20/30 は 0 のまま
+      // 以前は後者も座標付きの頂点として扱っていたため、原点(0,0)へ
+      // 向かう線が面の数だけ引かれ、図面の一点から放射状に線が
+      // 伸びる状態になっていた(実データ shade.DXF / AutoCAD.DXF /
+      // DRACAD.DXF は 46,124 頂点に対し面定義が 41,811 個ある)。
+      // 面ごとに閉じた輪郭を作るように改めた。
+      const meshOut = DwgHelpers.buildMeshEntities(vrecs, polyFlags, polyM, polyN, this.extractProps(polyHdrs));
+      if (meshOut) {
+        for (const e of meshOut) {
+          if (polyPS) paperEntities.push(e);
+          else modelEntities.push(e);
+        }
+      } else if (verts.length) {
+        // 【追加 0.580】曲線にしたポリラインの制御点 (頂点のフラグ 16) は描かない
+        const shown = verts.filter((_, i) => (vrecs[i].flags & 16) === 0);
+        // 【追加 0.616】幅のある 2D ポリライン。見出しの 40・41 が既定の幅、頂点の 40・41 がそれを上書きする
+        const dsw = this.getNum(polyHdrs, 40, 0) || 0, dew = this.getNum(polyHdrs, 41, 0) || 0;
+        const recs = vrecs.filter(r => (r.flags & 16) === 0);
+        if ((dsw > 0 || dew > 0 || recs.some(r => (r.sw || 0) > 0 || (r.ew || 0) > 0)) && (polyFlags & 8) === 0 && (polyFlags & 64) === 0) {
+          const wv: WideVertex[] = recs.map(r => { const own = (r.sw || 0) > 0 || (r.ew || 0) > 0; return { x: r.x, y: r.y, bulge: r.b, sw: own ? r.sw || 0 : dsw, ew: own ? r.ew || 0 : dew }; });
+          const wide = expandWidePolyline(wv, polyClosed, this.extractProps(polyHdrs));
+          if (wide) {
+            for (const w of wide) { const e = this.flipByCodes(w, polyHdrs); if (polyPS) paperEntities.push(e); else modelEntities.push(e); }
+            continue;
           }
-          continue;
         }
-        if (currentType !== null && currentType !== "POLYLINE") flush();
-        if (nt === "POLYLINE") {
-          inPoly = true;
-          polyHdrs = [];
-          verts = [];
-          vrecs = [];
-          polyFlags = 0;
-          polyM = 0;
-          polyN = 0;
-          polyClosed = false;
-          polyPS = false;
-          currentType = "POLYLINE";
-          currentCodes = [];
-          paperSpace = false;
-        } else {
-          currentType = nt;
-          currentCodes = [];
-          paperSpace = false;
-        }
-      } else {
-        // 【追加 0.971】102 の「{名前」から「}」までは、アプリケーションが決めた群 (仕様書「Common Group Codes for Entities」の 102)。
-        // 中の群コードは図形の値ではないので取り込まない。0.970 までは中の 10・40・70 などを図形の値として拾うことがあった
-        if (gc.code === 102) { in102 = gc.value.trim().startsWith('{'); continue; }
-        if (in102) continue;
-        currentCodes.push(gc);
-        if (gc.code === 67 && parseInt(gc.value) === 1) paperSpace = true;
-        if (inPoly && currentType === "POLYLINE") {
-          polyHdrs.push(gc);
-          if (gc.code === 70) {
-            polyFlags = parseInt(gc.value) || 0;
-            polyClosed = (polyFlags & 1) !== 0;
-          }
-          if (gc.code === 71) polyM = parseInt(gc.value) || 0;
-          if (gc.code === 72) polyN = parseInt(gc.value) || 0;
-          if (gc.code === 67 && parseInt(gc.value) === 1) polyPS = true;
-        }
+        let poly: CadEntity = new CadPolyline(shown.length ? shown : verts, polyClosed, this.extractProps(polyHdrs));
+        // 【追加 0.2841】2D ポリライン (8・16・64 でない) で線種の生成 (128) が無ければ、頂点ごとに線種の模様を始め直す
+        if ((polyFlags & (8 | 16 | 64 | 128)) === 0) (poly as CadPolyline).segDash = true;
+        // 【変更 0.706】3D ポリライン (70 の 8) の頂点は WCS なので、押し出し方向で裏返さない。0.701 までは負の押し出しで左右反転した
+        // (0.701 のレビューの DXF の 3D ポリライン)
+        if ((polyFlags & 8) === 0) poly = this.flipByCodes(poly, polyHdrs);
+        if (polyPS) paperEntities.push(poly);
+        else modelEntities.push(poly);
       }
     }
-    if (currentType !== null && !inPoly) flush();
     return {
       modelEntities,
       paperEntities,
-      paperViewports
+      paperViewports,
+      next: i
     };
+  }
+  /** 【追加 0.10052】計画の「範囲の数, (始め, 終わり)…」(組の番号は部品の並びの番号) を読んで、節の組を切り出してつなぐ。戻り値は組と次の位置 */
+  static planCodes(codes: DxfCode[], plan: DxfPlan, i: number): [DxfCode[], number] {
+    const v = plan.v, b = plan.base, n = v[i++];
+    if (n === 1) return [codes.slice(v[i] - b, v[i + 1] - b), i + 2];
+    const out: DxfCode[] = [];
+    for (let k = 0; k < n; k++, i += 2) for (let j = v[i] - b; j < v[i + 1] - b; j++) out.push(codes[j]);
+    return [out, i];
   }
   // -------------------------------------------------------------------------------------------------
   static extractVertex(codes: DxfCode[]) {

@@ -172,7 +172,7 @@ describe('DXF の読み (src) が凍結した TS (ref/dxf-ts) と同じ図面を
         else codes.push({ code: pick([1, 8, 10, NaN, 70, -0, 1e10, 2.5, 999]), value: pick(['a', '', ' x ', 'SECTION', 'ENDSEC', '2']) });
       }
       ParseWarn.reset();
-      const a = DxfReader.splitCodes(codes), wa = warns(), ta = ParseWarn.truncated;
+      const a = DxfReader.splitCodes(codes).sections, wa = warns(), ta = ParseWarn.truncated;
       ParseWarn.reset();
       const b = (Ref.DxfReader as unknown as { splitSections(c: object[]): Record<string, object[]> }).splitSections(codes), wb = warns(), tb = ParseWarn.truncated;
       const tag = 'split #' + i + ' ' + JSON.stringify(codes);
@@ -183,6 +183,44 @@ describe('DXF の読み (src) が凍結した TS (ref/dxf-ts) と同じ図面を
       expect(ta, tag).toBe(tb);
     }
   });
+
+  // 【追加 0.10052】図形とブロックの記録の切り分け (dxf_doc.rs の dxf_doc_ents・dxf_doc_blocks) を狙った ENTITIES・BLOCKS。POLYLINE の中の POLYLINE・
+  //   ほかの図形、VERTEX の無い POLYLINE・SEQEND の無いもの、60 と 67 (数の書き方も)、102 の群 (閉じないもの・中の 0)、種類が空の図形、
+  //   用紙空間のビューポート、名前・基点の無いブロック・外部参照 (70 の 4・8 と 1)・ENDBLK の無いブロックを入れる
+  test(`図形とブロックの記録の切り分け ${N} 個`, async () => {
+    const num = () => pick(['0', '1', '-1', '2.5', '1e3', '', 'nan', ' 3 ', '0x10', '-0']);
+    const flag = () => pick(['0', '1', '01', ' 1', '1.9', '0x1', '', 'x', '8', '64', '16', '192', '128', '9', '65']);
+    const ent = (): [number, string][] => {
+      const t = pick(['LINE', 'LINE', 'CIRCLE', 'POLYLINE', 'POLYLINE', 'VERTEX', 'SEQEND', 'VIEWPORT', '', ' ', 'TEXT', 'POINT', ' POLYLINE ', 'polyline', 'INSERT']);
+      const out: [number, string][] = [[pick([0, 0, 0, -0]), t]];
+      for (let k = rnd(8); k > 0; k--) {
+        const r = rnd(14);
+        if (r === 0) out.push([102, pick(['{ACAD_REACTORS', ' {X', '}', '{', 'x'])]);
+        else if (r === 1) out.push([67, flag()]);
+        else if (r === 2) out.push([60, flag()]);
+        else if (r < 6) out.push([pick([70, 71, 72, 40, 41, 42]), flag()]);
+        else if (r < 10) out.push([pick([10, 20, 30, 11, 21]), num()]);
+        else out.push([pick([8, 1, 330, 5, 62]), pick(['0', 'A', 'L1', '7'])]);
+      }
+      return out;
+    };
+    for (let i = 0; i < N; i++) {
+      const pairs: [number, string][] = [[0, 'SECTION'], [2, 'BLOCKS']];
+      for (let b = rnd(4); b > 0; b--) {
+        pairs.push([0, pick(['BLOCK', 'BLOCK', ' BLOCK'])]);
+        for (let k = rnd(7); k > 0; k--) { const c = pick([2, 2, 70, 1, 10, 20, 8, 3]); pairs.push([c, c === 2 ? pick(['B1', '*Paper_Space', '', ' B2 ', '*D1']) : c === 70 ? flag() : c === 1 ? pick(['x.dwg', '']) : num()]); }
+        for (let k = rnd(5); k > 0; k--) pairs.push(...ent());
+        if (rnd(8)) pairs.push([0, pick(['ENDBLK', 'ENDBLK', ' ENDBLK'])]);
+      }
+      pairs.push([0, 'ENDSEC'], [0, 'SECTION'], [2, 'ENTITIES']);
+      for (let k = rnd(14); k > 0; k--) pairs.push(...ent());
+      if (rnd(6)) pairs.push([0, 'ENDSEC']);
+      if (rnd(4)) pairs.push([0, 'EOF']);
+      const text = pairs.map(([c, v]) => (Object.is(c, -0) ? '-0' : String(c)) + '\n' + v).join('\n') + '\n';
+      await same(new TextEncoder().encode(text), 'rec #' + i);
+      if (i % 4 === 0) await same(toBinary(pairs.map(([c, v]) => ({ c: Object.is(c, -0) ? 0 : c, v }))), 'rec-bin #' + i);
+    }
+  }, 600_000);
 
   const dirs = (process.env.KERNELS_DXF || '').split(';').filter(Boolean);
   test.skipIf(!dirs.length)('実物の DXF (KERNELS_DXF) と、それを壊したもの', async () => {
