@@ -1582,15 +1582,13 @@ export class BaseDwgParser {
       try {
         const info = this.getObjectReaderAndType(this.objectMap.get(h));
         if (info.type !== 65) continue;
-        const r = info.reader;
-        this._objHead(info);
-        if (!/^\*active$/i.test(this.readNameString(r, info.stringReader) || '')) continue;
-        r.readBit();
-        if (!info.dsAlreadyConsumed) r.readBS();
-        r.readBit();
-        const height = r.readBD(), width = r.readBD(), cx = r.readRD(), cy = r.readRD();
-        r.read3BD();   // 目標点
-        const dir = r.read3BD() as [number, number, number];   // 視点の向き
+        // 【変更 0.10902】読み (見出し・名前・高さ・幅・中心・目標点・視点の向き) は rust/kernels の dwg_tbl.rs (dwg_tbl の 65)
+        const r = info.reader, { R, st, b } = this._kernOf(r).tbl(65, info, this.ver);
+        if (st) throw DwgKernel.error(st);
+        if (!/^\*active$/i.test(DwgKernel.text(R, 5, b, r) || '')) continue;
+        if (R[8]) throw DwgKernel.error(R[8]);
+        const height = R[9], width = R[10], cx = R[11], cy = R[12];
+        const dir: [number, number, number] = [R[13], R[14], R[15]];   // 視点の向き
         if ([height, width, cx, cy].every(Number.isFinite) && height > 0 && width > 0) return { cx, cy, width, height, dir };
       } catch (e) { ParseWarn.skip('BaseDwgParser.activeView', e); }
     }

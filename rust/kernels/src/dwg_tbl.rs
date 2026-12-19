@@ -41,6 +41,7 @@ pub extern "C" fn dwg_tbl(kind: i32, pos: f64, end: f64, ver: i32, flags: i32, s
         2004 => wipeout_vars(&mut r, ver, flags),                     // 【追加 0.10899】WIPEOUTVARIABLES
         2005 => sortents(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some()),   // 【追加 0.10900】描く順の表
         2006 => xclip(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some()),   // 【追加 0.10901】ブロックの切り抜き
+        65 => vport(&mut r, sr.as_mut(), ver, flags, &mut out),       // 【追加 0.10902】ビューポートの表 (保存時の画面)
         2002 => image_def(&mut r, sr.as_mut(), ver, flags, &mut out),  // 【追加 0.10898】画像の定義 (IMAGEDEF) のファイル名
         73 => mline_style(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.10896】
         69 => dimstyle(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.10895】
@@ -391,5 +392,27 @@ fn xclip(r: &mut Bits, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds
         None => { handle_section(r, v, start, ds, has_sr)?; r.handle()? }
     };
     put_h(14, Some(x));
+    Ok(())
+}
+
+/// 【追加 0.10902】ビューポートの表 (VPORT、型 65。0.10901 までの activeView)。名前まで読めなければ状態を返す。続き (64 のビット・外部参照の番号・
+/// 依存のビット・高さ BD・幅 BD・中心 2RD・目標点 3BD・視点の向き 3BD) は止まっても名前を返し、REC 8 = 続きで止まった状態、
+/// 9 = 高さ、10 = 幅、11・12 = 中心、13〜15 = 視点の向き
+fn vport(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, flags: i32, out: &mut Vec<u8>) -> R<()> {
+    tbl_head(r, v, flags)?;
+    rec()[8] = 0.0;
+    name(r, sr.as_deref_mut(), out, 5)?;
+    let res = (|| -> R<()> {
+        r.bit()?;
+        if flags & 1 == 0 { r.bs()?; }
+        r.bit()?;
+        let h = r.bd()?; let w = r.bd()?; let cx = r.rd()?; let cy = r.rd()?;
+        r.bd3()?;
+        let d = r.bd3()?;
+        let o = rec();
+        o[9] = h; o[10] = w; o[11] = cx; o[12] = cy; o[13] = d[0]; o[14] = d[1]; o[15] = d[2];
+        Ok(())
+    })();
+    if let Err(e) = res { rec()[8] = e as f64; }
     Ok(())
 }

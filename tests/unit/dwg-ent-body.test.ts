@@ -803,6 +803,7 @@ describe.skipIf(!has)('表のオブジェクト (0.10892〜)', () => {
       const n = p.applyXclips([ins], {});
       return [n, seen, ins.clip ?? null, ins.clipInv ?? null];
     }],
+    [65, '保存時の画面', p => { p.vportHandles = [0x10n]; return p.activeView(); }],   // 【追加 0.10902】
     [604, 'WIPEOUT の枠', p => { const w = Object.create(CadWipeout.prototype); w.frame = null; p.wipeoutVarsHandle = 0x10n; p.applyWipeoutFrame([w], {}); return w.frame; }],   // 【追加 0.10899】
   ];
   for (const ver of [14, 15, 18, 21, 24, 27, 32]) {
@@ -829,6 +830,55 @@ describe.skipIf(!has)('表のオブジェクト (0.10892〜)', () => {
       expect(same).toBe(TABLES.length * 4 * N);
       if (process.env.QD_SHOW_MADE) console.log("made", ver, made);
       expect(made).toBeGreaterThan(TABLES.length);
+    });
+  }
+});
+
+// 【追加 0.10902】保存時の画面 (ビューポートの表の *ACTIVE) は乱数では名前が合わないので、R2000 と R2010 の並びどおりに書いた表のオブジェクトを、
+// 終わりを 1 ビットずつ縮めながら凍結した TypeScript と比べる
+function vportObj(v: number, nm: string) {
+  const w = new W(), sw = new W();
+  if (v <= 18) {
+    for (const x of [0xFF, 0xFF, 0, 0]) w.rc(x);
+    w.n(0, 4).n(1, 4).rc(1).bs(0).bl(0);
+    w.bs(nm.length); for (const c of nm) w.rc(c.charCodeAt(0));
+    w.b(0).bs(0).b(0);
+  } else {
+    w.bl(0).b(1).b(0).b(0);
+    sw.bs(nm.length); for (const c of nm) { sw.rc(c.charCodeAt(0)); sw.rc(0); }
+  }
+  w.bd(30).bd(45.5).rd(12.25).rd(-7.5).p3(1, 2, 3).p3(0, 0.6, 0.8).bd(9);
+  const at = Math.ceil(w.bits.length / 8) + 8, u = new Uint8Array(at + Math.ceil(sw.bits.length / 8) + 8);
+  w.bits.forEach((x, i) => { if (x) u[i >> 3] |= 0x80 >> (i & 7); });
+  sw.bits.forEach((x, i) => { if (x) u[at + (i >> 3)] |= 0x80 >> (i & 7); });
+  return { u, n: w.bits.length, sAt: at * 8, sEnd: u.length * 8 };
+}
+describe.skipIf(!has)('保存時の画面 (0.10902)', () => {
+  for (const ver of [15, 24]) {
+    test('版 ' + ver, async () => {
+      const M = { ...(await import('./ref/dwg-ts/dwg-2000')), ...(await import('./ref/dwg-ts/dwg-2010')) };
+      const { DwgBitReader: RefReader } = await import('./ref/dwg-ts/dwg-bits');
+      const Ref = pick(M, ver), Now = pick({ Dwg2000Parser, Dwg2010Parser }, ver);
+      let full = 0;
+      for (const nm of ['*Active', 'Other']) {
+        const { u, n, sAt, sEnd } = vportObj(ver, nm);
+        const one = (P: any, Rd: any, end: number) => {
+          const p = Object.create(P.prototype);
+          Object.assign(p, { ver, objectsData: u, data: u, objectMap: new Map([[0x10n, 0]]), textDecoder: null, _prev: 0n, _next: 0n, vportHandles: [0x10n] });
+          if (typeof p._kern === 'function') p._kern();
+          const mk = (a: number, b: number) => { const r = new Rd(u, 0, b); r.positionSet(a); return r; };
+          p.getObjectReaderAndType = () => ver >= 24
+            ? { type: 65, reader: mk(0, end), stringReader: mk(sAt, sEnd), handleReader: null, dsAlreadyConsumed: true, selfHandleAndEedConsumed: true }
+            : { type: 65, reader: mk(0, end), stringReader: null, handleReader: null, dsAlreadyConsumed: false, selfHandleAndEedConsumed: false, start: 0 };
+          try { return show(p.activeView()); } catch (e) { return 'E:' + (e as Error).message; }
+        };
+        for (let end = n; end >= 0; end--) {
+          const a = one(Ref, RefReader, end), b = one(Now, DwgBitReader, end);
+          expect(b, nm + ' ' + end).toBe(a);
+          if (end === n && nm === '*Active') { expect(a).toContain('"width":"45.5"'); full++; }
+        }
+      }
+      expect(full).toBe(1);
     });
   }
 });
