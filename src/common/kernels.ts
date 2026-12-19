@@ -94,6 +94,12 @@ export interface KernelsExports {
   cad_draw_last_layer(h: number): number;
   cad_draw_out_ptr(): number;
   cad_draw_out_len(): number;
+  cad_gl_build(id: number, lod: number, ox: number, oy: number): number;   // 【追加 0.10902】図面のかけらを GPU に送る並びに (cad_gl.rs)
+  cad_gl_inst_ptr(): number;
+  cad_gl_inst_len(): number;
+  cad_gl_js_ptr(): number;
+  cad_gl_js_len(): number;
+  cad_gl_release(): void;
   dcz_file(len: number): number;   // 【追加 0.6941】DynaCAD の読み取り (rust/kernels/src/dcz_doc.rs)。図面ごとに起こした部品にファイルと戻した本体を置く
   dcz_file_free(): void;
   dcz_candidates(data: number, len: number): number;

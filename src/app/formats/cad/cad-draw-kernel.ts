@@ -21,29 +21,31 @@ const O_LW = 1, O_COLOR = 2, O_DASH = 3, O_DOFF = 4, O_BEGIN = 5, O_MOVE = 6, O_
 /** 1 回に命令にする図形の数 (この数ごとに描く時間の持ち時間を見る) */
 const STEP_ENTS = 256;
 
-type Cache = Record<string, CadEntity[]>;
-interface Scene { gen: number; id: number; ents: CadEntity[]; layers: string[]; layerCounts: number[]; shapeKey: string; colorKey: string; colors: string[] }
+export type Cache = Record<string, CadEntity[]>;
+export interface CadDrawScene { gen: number; id: number; ents: CadEntity[]; layers: string[]; layerCounts: number[]; dashes: number[][]; shapeKey: string; colorKey: string; colors: string[] }
 
 /** 描画で使う部品 (図面をまたいで 1 つ。止まったら起こし直し、場面は作り直す) */
 let K: KernelsExports | null = null;
 let gen = 0;
-function kern(): KernelsExports {
+export function kern(): KernelsExports {
   if (!K) { K = openKernels(); gen++; }
   return K;
 }
+/** 部品を起こし直した回数 (場面の番号が変わる) */
+export function kernGen(): number { return gen; }
 /** 部品の中で止まったら捨てる (次に起こし直す) */
-function broken(e: unknown) {
+export function broken(e: unknown) {
   if (e instanceof WebAssembly.RuntimeError || e instanceof RangeError) K = null;
 }
 // 仕分け先が要らなくなったら場面を放す
 const reg = typeof FinalizationRegistry === 'function' ? new FinalizationRegistry<{ gen: number; id: number }>(s => { if (K && s.gen === gen) { try { K.cad_draw_free(s.id); } catch (e) { broken(e); } } }) : null;
 
 /** 仕分け先 → 場面 (場面を置けない仕分け先は null) */
-const SCENES = new WeakMap<Cache, Scene | null>();
+const SCENES = new WeakMap<Cache, CadDrawScene | null>();
 const SCENES_KEY = new WeakMap<Cache, string>();
 
 /** 数を部品に置く */
-function put(k: KernelsExports, a: Float64Array | Int32Array | Uint32Array | Uint8Array): number {
+export function kernPut(k: KernelsExports, a: Float64Array | Int32Array | Uint32Array | Uint8Array): number {
   const n = a.byteLength;
   const p = k.alloc8(Math.max(8, n)) >>> 0;
   new Uint8Array(k.memory.buffer, p, n).set(new Uint8Array(a.buffer, a.byteOffset, n));
@@ -51,7 +53,7 @@ function put(k: KernelsExports, a: Float64Array | Int32Array | Uint32Array | Uin
 }
 
 /** 場面を作って置く。切り抜きのある図形があれば null (この仕分け先は JS で描く) */
-function build(r: any, cache: Cache): Scene | null {
+function build(r: any, cache: Cache): CadDrawScene | null {
   const R = r.constructor;
   const ents: CadEntity[] = [], layers: string[] = [], layerEnd: number[] = [];
   const data: number[] = [];
@@ -107,19 +109,19 @@ function build(r: any, cache: Cache): Scene | null {
   for (const p of patList) { dash.push(p.length); for (const v of p) dash.push(Number(v)); }
   const k = kern();
   const a = new Float64Array(data), le = new Uint32Array(layerEnd), d = new Float64Array(dash);
-  const pa = put(k, a), pl = put(k, le), pd = put(k, d);
+  const pa = kernPut(k, a), pl = kernPut(k, le), pd = kernPut(k, d);
   let id: number;
   try { id = k.cad_draw_scene(pa, a.length, ents.length, pl, le.length, pd, d.length); }
   finally { k.free8(pa, Math.max(8, a.byteLength)); k.free8(pl, Math.max(8, le.byteLength)); k.free8(pd, Math.max(8, d.byteLength)); }
   if (id < 0) return null;
   const layerCounts = layerEnd.map((e, i) => e - (i ? layerEnd[i - 1] : 0));
-  const sc: Scene = { gen, id, ents, layers, layerCounts, shapeKey: '', colorKey: '', colors: [] };
+  const sc: CadDrawScene = { gen, id, ents, layers, layerCounts, dashes: patList.map(p => p.map(Number)), shapeKey: '', colorKey: '', colors: [] };
   reg?.register(cache, { gen, id }, sc);
   return sc;
 }
 
 /** 図形ごとの色 (renderEntity と同じ決め方。テーマ・Jw_cad の色の設定・レイヤの色と不透明度で変わる) */
-function colorsFor(r: any, sc: Scene, layerOf: any[]) {
+function colorsFor(r: any, sc: CadDrawScene, layerOf: any[]) {
   const R = r.constructor;
   let key = r.theme + '|' + JwwColor.current;
   for (const l of layerOf) key += '|' + JSON.stringify(l.color) + '/' + String(l.alpha);
@@ -140,7 +142,7 @@ function colorsFor(r: any, sc: Scene, layerOf: any[]) {
     }
   }
   const k = kern();
-  const p = put(k, ids);
+  const p = kernPut(k, ids);
   try { k.cad_draw_colors(sc.id, p, ids.length); } finally { k.free8(p, Math.max(8, ids.byteLength)); }
   sc.colors = list;
   sc.colorKey = key;
@@ -154,7 +156,7 @@ function shapeKey(cache: Cache, layerOf: any[]): string {
 }
 
 /** 仕分け先の場面 (無ければ作る)。使えなければ null */
-function sceneFor(r: any, cache: Cache): Scene | null {
+export function sceneFor(r: any, cache: Cache): CadDrawScene | null {
   kern();
   const layerOf: any[] = [];
   for (const ln in cache) layerOf.push(r.doc.layer(ln));
@@ -191,7 +193,7 @@ export function canDraw(r: any, cache: Cache): boolean {
  * 場面を置けなかったら false を返す (呼んだ側が JS で描く)
  */
 export function* drawGen(r: any, cache: Cache, compositionScale: number): Generator<void, boolean, void> {
-  let sc: Scene | null;
+  let sc: CadDrawScene | null;
   try { sc = sceneFor(r, cache); } catch (e) { broken(e); return false; }
   if (!sc) return false;
   const ctx = r.ctx;
@@ -212,7 +214,7 @@ export function* drawGen(r: any, cache: Cache, compositionScale: number): Genera
   const kgen = gen;
   let h: number;
   {
-    const pp = put(k, params), pv = put(k, vis);
+    const pp = kernPut(k, params), pv = kernPut(k, vis);
     try { h = k.cad_draw_begin(sc.id, pp, pv, vis.length); }
     catch (e) { broken(e); return false; }
     finally { if (K === k) { k.free8(pp, 128); k.free8(pv, Math.max(8, vis.length)); } }
@@ -239,7 +241,7 @@ export function* drawGen(r: any, cache: Cache, compositionScale: number): Genera
 }
 
 /** 命令を canvas に流す。線の太さ・模様・色は renderEntity と同じく、控え (_lastLineWidth・_lastDashKey・_lastColor) と違うときだけ設定する */
-function replay(r: any, ctx: CanvasRenderingContext2D, o: Float64Array, sc: Scene, layers: any[], compositionScale: number, bg: string) {
+function replay(r: any, ctx: CanvasRenderingContext2D, o: Float64Array, sc: CadDrawScene, layers: any[], compositionScale: number, bg: string) {
   const n = o.length;
   let i = 0;
   while (i < n) {
