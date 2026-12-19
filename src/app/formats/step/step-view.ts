@@ -180,6 +180,7 @@ export const StepView = {
     geom.batches = [];   // 頂点は GPU に渡したので持たない
     gl.onPick = ord => StepView.select(ord < 0 ? null : StepView.rowOfMesh(ord));
     gl.onVis = () => StepView.refreshEyes();   // 【追加 0.10811】
+    gl.selBox = () => StepView.sel === null ? null : StepView.boxOf(Array.from(StepView.meshesUnder(StepView.sel)));   // 【追加 0.10812】
     gl.refit();
     StepView.buildTree();
     StepView.select(null);

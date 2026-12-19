@@ -48,10 +48,10 @@ try {
   });
   const panel = page.locator('#view-md .ifc-cut');
   check('断面の欄が出る', await panel.count() === 1);
-  check('最初は断面なし (位置のつまみは隠す)', await panel.locator('select').inputValue() === '-1' && await panel.locator('input[type=range]').isHidden());
+  check('最初は断面なし (位置のつまみは隠す)', await panel.locator('select').inputValue() === '-1' && await panel.locator('input[type=range]').first().isHidden());
   const p0 = await shot();
   await panel.locator('select').selectOption('2');
-  await panel.locator('input[type=range]').fill('300');
+  await panel.locator('input[type=range]').first().fill('300');
   await page.waitForTimeout(300);
   const p1 = await shot();
   const val = await panel.locator('.ifc-cut-val').innerText();
@@ -59,7 +59,7 @@ try {
   check('位置の値を出す', /^高さ: 下端から .+ までを表示$/.test(val), val);
   if (shots) await page.screenshot({ path: path.join(shots, 'cut-1.png') });
   if (shots) await page.screenshot({ path: path.join(shots, 'cut-0.png') });
-  await panel.locator('button').click({ timeout: 5000 });
+  await panel.locator('button', { hasText: '反転' }).click({ timeout: 5000 });
   await page.waitForTimeout(300);
   const p2 = await shot();
   check('反転で残す側が変わる', p2.sum !== p1.sum && /より先を表示/.test(await panel.locator('.ifc-cut-val').innerText()));
