@@ -47,17 +47,8 @@ export function displaySta(eqs: StaEq[], s: number): number {
   for (const e of eqs) { if (e.internal <= s + 1e-9) off = e.ahead - e.internal; else break; }
   return s + off;
 }
-/** 【追加 0.3392】線形の StaEquation を読む (内部の測点の順。値の足りないものは使わない) */
-export function readStaEquations(al: Element): StaEq[] {
-  const out: StaEq[] = [];
-  for (const e of Array.from(al.children)) {
-    if (e.localName !== 'StaEquation') continue;
-    const internal = Number(e.getAttribute('staInternal')), ahead = Number(e.getAttribute('staAhead'));
-    const back = e.getAttribute('staBack') !== null ? Number(e.getAttribute('staBack')) : internal;
-    if (Number.isFinite(internal) && Number.isFinite(ahead) && e.getAttribute('staInternal') !== null && e.getAttribute('staAhead') !== null) out.push({ internal, back: Number.isFinite(back) ? back : internal, ahead });
-  }
-  return out.sort((a, b) => a.internal - b.internal);
-}
+/** 【追加 0.3392】線形の StaEquation を読む (内部の測点の順。値の足りないものは使わない)。【変更 0.11332】読みは rust/kernels の lx_prof.rs */
+export function readStaEquations(al: Element): StaEq[] { return restOf(al, 0).eqs; }
 interface Cg { name: string; code: string; p: P2; z: number | null }
 interface Model {
   aligns: Align[]; cg: Cg[]; tin: string; tinFaces: number; tinPts: number;
@@ -181,90 +172,97 @@ function planOf(al: Element, mode: 0 | 1): { plan: P2[]; cum: number[]; total: n
   });
 }
 
+/**
+ * 【追加 0.11332】縦断・横断・測点の付け替え (rust/kernels の lx_prof)。JS は Profile・CrossSects・StaEquation の要素の文字と属性を NUL で
+ * 区切って渡し、返った数に名前を付けるだけ。mode 0 = 図 (縦断の 2 次曲線・地盤線、横断の面 (fhOffset は計画高から標高に)、付け替え)、
+ * 1 = 縮小画像 (横断の測点と左右の端だけ)
+ */
+function restOf(al: Element, mode: 0): { staStart: number; eqs: StaEq[]; profs: Prof[]; sects: Sect[] };
+function restOf(al: Element, mode: 1): { staStart: number; sects: ThumbAlign['sects'] };
+function restOf(al: Element, mode: 0 | 1) {
+  const t = (e: Element) => e.textContent ?? '';
+  const a = (e: Element, n: string) => e.getAttribute(n) ?? '';
+  const q: string[] = [a(al, 'staStart')];
+  const pNames: [string, boolean][] = [];
+  if (mode === 0) {
+    const eqs = Array.from(al.children).filter(e => e.localName === 'StaEquation');
+    q.push(String(eqs.length));
+    for (const e of eqs) {
+      const has = ['staInternal', 'staBack', 'staAhead'].map(n => (e.getAttribute(n) !== null ? '1' : '0')).join('');
+      q.push(has, a(e, 'staInternal'), a(e, 'staBack'), a(e, 'staAhead'));
+    }
+    const prs = kids(al, 'Profile');
+    q.push(String(prs.length));
+    for (const pr of prs) {
+      const pas = kids(pr, 'ProfAlign');
+      q.push(String(pas.length));
+      for (const pa of pas) {
+        pNames.push([pa.getAttribute('name') || '計画縦断', false]);
+        const cs = Array.from(pa.children).filter(c => c.localName === 'PVI' || c.localName === 'ParaCurve' || c.localName === 'CircCurve' || c.localName === 'UnsymParaCurve');
+        q.push(String(cs.length));
+        for (const c of cs) q.push(c.localName === 'PVI' ? 'V' : c.localName === 'ParaCurve' ? 'P' : c.localName === 'CircCurve' ? 'C' : 'U', t(c), a(c, 'length'), a(c, 'lengthIn'), a(c, 'lengthOut'));
+      }
+      const pss = kids(pr, 'ProfSurf');
+      q.push(String(pss.length));
+      for (const ps of pss) {
+        pNames.push([ps.getAttribute('name') || '地盤線', true]);
+        const ls = kids(ps, 'PntList2D');
+        q.push(String(ls.length), ...ls.map(t));
+      }
+    }
+  }
+  const csEl = kid(al, 'CrossSects');
+  const css = csEl ? kids(csEl, 'CrossSect') : [];
+  const fs: Element[] = [];
+  q.push(String(css.length));
+  for (const s of css) {
+    const f = Array.from(s.children).filter(c => c.localName === 'CrossSectSurf' || c.localName === 'DesignCrossSectSurf');
+    q.push(a(s, 'sta'), String(f.length));
+    for (const e of f) {
+      fs.push(e);
+      const ht = mode === 0 ? Array.from(e.getElementsByTagName('*')).find(x => x.localName === 'Property' && x.getAttribute('label') === 'heightType') : undefined;
+      const ps = kids(e, 'CrossSectPnt'), ls = kids(e, 'PntList2D');
+      q.push(e.localName === 'DesignCrossSectSurf' ? '1' : '0', ht ? a(ht, 'value') : '', String(ps.length), ...ps.map(t), String(ls.length), ...ls.map(t));
+    }
+  }
+  return withKernels((k, put) => {
+    const d = put(new TextEncoder().encode(q.join('\0')));
+    k.lx_prof(d.ptr, d.len, mode, LANDXML_COORD_ABS);
+    const f = takeF64(k);
+    let i = 0;
+    const pts = (n: number) => { const o: P2[] = []; for (let j = 0; j < n; j++, i += 2) o.push([f[i], f[i + 1]]); return o; };
+    const staStart = f[i++];
+    if (mode === 1) {
+      const sects: ThumbAlign['sects'] = [];
+      for (let n = f[i++]; n > 0; n--, i += 3) sects.push({ d: f[i], lo: f[i + 1], hi: f[i + 2] });
+      return { staStart, sects };
+    }
+    const eqs: StaEq[] = [];
+    for (let n = f[i++]; n > 0; n--, i += 3) eqs.push({ internal: f[i], back: f[i + 1], ahead: f[i + 2] });
+    const profs: Prof[] = [];
+    for (let n = f[i++]; n > 0; n--) { const src = f[i], np = f[i + 2]; i += 3; profs.push({ name: pNames[src][0], pts: pts(np), ground: pNames[src][1] }); }
+    const sects: Sect[] = [];
+    for (let n = f[i++]; n > 0; n--) {
+      const s = css[f[i]], sta = f[i + 1], nf = f[i + 2];
+      i += 3;
+      const surfs: Surf[] = [];
+      for (let m = nf; m > 0; m--) {
+        const e = fs[f[i]], np = f[i + 1];
+        i += 2;
+        surfs.push({ name: e.getAttribute('name') || (e.localName === 'CrossSectSurf' ? '現況地盤' : '計画'), side: e.getAttribute('side') || '', design: e.localName === 'DesignCrossSectSurf', pts: pts(np) });
+      }
+      sects.push({ sta, name: s.getAttribute('name') || '', surfs });
+    }
+    return { staStart, eqs, profs, sects };
+  });
+}
+
 // ---- 読み取り ----
 const Read = {
   // 【変更 0.11331】平面線形 (CoordGeom) を点の並び [東, 北] にする所 (円弧は 5 度ごと、緩和曲線はクロソイドか 2 次曲線で 12 分割) と
   //   交点だけの線形 (piPlan) は planOf (rust/kernels の lx_align.rs)
-  // 縦断: PVI・縦断曲線 (放物線・円。2 次曲線で略す)・地盤線。点は [測点, 標高]
-  profile(pr: Element): Prof[] {
-    const out: Prof[] = [];
-    for (const pa of kids(pr, 'ProfAlign')) {
-      const vs: { kind: string; sta: number; z: number; lenIn: number; lenOut: number }[] = [];
-      for (const c of Array.from(pa.children)) {
-        // 【変更 0.506】UnsymParaCurve (前後で長さの違う放物線) も読む。0.503 までは読み飛ばし、その変化点が線から消えて折れ方が変わった
-        if (c.localName !== 'PVI' && c.localName !== 'ParaCurve' && c.localName !== 'CircCurve' && c.localName !== 'UnsymParaCurve') continue;
-        const a = nums(c.textContent);
-        if (a.length < 2 || !crd(a[0]) || !crd(a[1])) continue;
-        const len = Number(c.getAttribute('length')) || 0;
-        vs.push({ kind: c.localName, sta: a[0], z: a[1],
-          lenIn: c.localName === 'UnsymParaCurve' ? Number(c.getAttribute('lengthIn')) || 0 : len / 2,
-          lenOut: c.localName === 'UnsymParaCurve' ? Number(c.getAttribute('lengthOut')) || 0 : len / 2 });
-      }
-      const pts: P2[] = [];
-      vs.forEach((v, i) => {
-        const prev = vs[i - 1], next = vs[i + 1];
-        if (v.kind === 'PVI' || !prev || !next || !(v.lenIn + v.lenOut > 0)) { pts.push([v.sta, v.z]); return; }
-        const x0 = Math.max(prev.sta, v.sta - v.lenIn), x2 = Math.min(next.sta, v.sta + v.lenOut);
-        const z0 = prev.z + (v.z - prev.z) * (x0 - prev.sta) / ((v.sta - prev.sta) || 1);
-        const z2 = v.z + (next.z - v.z) * (x2 - v.sta) / ((next.sta - v.sta) || 1);
-        for (let j = 0; j <= 16; j++) {
-          const t = j / 16, u = 1 - t;
-          pts.push([u * u * x0 + 2 * u * t * v.sta + t * t * x2, u * u * z0 + 2 * u * t * v.z + t * t * z2]);
-        }
-      });
-      if (pts.length) out.push({ name: pa.getAttribute('name') || '計画縦断', pts, ground: false });
-    }
-    // 【変更 0.796】地盤線の点列 (PntList2D) が複数あれば、別々の線にする (点列の間は記録の無い区間)。0.762 までは 1 本につなぎ、
-    // 記録の無い区間にも線を引いた (0.723 のレビューの LandXML の縦断の地盤線の空き。J-LandXML Ver.1.7 の ProfSurf)
-    for (const ps of kids(pr, 'ProfSurf')) {
-      for (const l of kids(ps, 'PntList2D')) {
-        const pts: P2[] = [];
-        const a = nums(l.textContent);
-        for (let i = 0; i + 1 < a.length; i += 2) if (crd(a[i]) && crd(a[i + 1])) pts.push([a[i], a[i + 1]]);
-        if (pts.length) out.push({ name: ps.getAttribute('name') || '地盤線', pts, ground: true });
-      }
-    }
-    return out;
-  },
-  // 横断: 測点ごとの面 (点は [中心からの距離, 標高])
-  // 【変更 0.796】zAt は計画縦断の高さ (測点 → 標高)。heightType が fhOffset の面は、第 2 値を計画高からの鉛直離れとして標高に直す
-  sections(cs: Element, zAt?: ((sta: number) => number | null) | null): Sect[] {
-    const out: Sect[] = [];
-    for (const s of kids(cs, 'CrossSect')) {
-      const sta = Number(s.getAttribute('sta'));
-      if (!fin(sta)) continue;
-      const surfs: Surf[] = [];
-      for (const f of Array.from(s.children)) {
-        if (f.localName !== 'CrossSectSurf' && f.localName !== 'DesignCrossSectSurf') continue;
-        // 【追加 0.796】heightType = fhOffset (計画高からの鉛直離れ)。0.762 までは見ずに第 2 値を標高とし、計画高 100 m の 0 m の点を標高 0 m と出した
-        // (0.720 のレビューの LandXML の横断の相対高さ。J-LandXML Ver.1.7 の 4-3-42。省略は標高)
-        let off = 0;
-        const ht = Array.from(f.getElementsByTagName('*')).find(q => q.localName === 'Property' && q.getAttribute('label') === 'heightType');
-        if (ht && ht.getAttribute('value') === 'fhOffset') {
-          const z0 = zAt ? zAt(sta) : null;
-          if (z0 === null || !fin(z0)) continue;   // 計画高が分からなければ描かない (標高と取り違えない)
-          off = z0;
-        }
-        const name = f.getAttribute('name') || (f.localName === 'CrossSectSurf' ? '現況地盤' : '計画');
-        const base = { name, side: f.getAttribute('side') || '', design: f.localName === 'DesignCrossSectSurf' };
-        const pts: P2[] = [];
-        for (const p of kids(f, 'CrossSectPnt')) {
-          const a = nums(p.textContent);
-          if (a.length >= 2 && crd(a[0]) && crd(a[1])) pts.push([a[0], a[1] + off]);
-        }
-        if (pts.length) surfs.push({ ...base, pts });
-        // 【追加 0.796】現況地形の点列 (CrossSectSurf の PntList2D: 中心からの離れと標高の組)。点列ごとに別の線にする。0.762 までは CrossSectPnt
-        // だけを読み、現況地盤が横断図から消えた (0.720 のレビューの LandXML の横断の地形線。J-LandXML Ver.1.7 の 4-3-43)
-        else for (const l of kids(f, 'PntList2D')) {
-          const a = nums(l.textContent), lp: P2[] = [];
-          for (let i = 0; i + 1 < a.length; i += 2) if (crd(a[i]) && crd(a[i + 1])) lp.push([a[i], a[i + 1] + off]);
-          if (lp.length) surfs.push({ ...base, pts: lp });
-        }
-      }
-      out.push({ sta, name: s.getAttribute('name') || '', surfs });
-    }
-    return out;
-  },
+  // 【変更 0.11332】縦断 (PVI・縦断曲線を 2 次曲線で略す所・地盤線)・横断 (測点ごとの面、heightType が fhOffset の面を計画高から標高に直す所)・
+  //   測点の付け替え (StaEquation) は restOf (rust/kernels の lx_prof.rs)
   // LandXML から描くもの (線形の平面・縦断・横断、地形の TIN、構造物、点) を集める
   model(doc: Document, extra?: Box | null): Model {
     const notes: string[] = [];
@@ -272,20 +270,9 @@ const Read = {
     for (const al of all(doc, 'Alignment')) {
       const { plan, cum, total, usedPi } = planOf(al, 0);   // 【変更 0.11331】点と測点の距離 (円弧を折れ線にした分の足りなさは length 属性で合わせる) は rust/kernels
       if (usedPi) notes.push('線形「' + (al.getAttribute('name') || '').trim() + '」は曲線の座標が無いので、交点 (PI) を結んだ折れ線で描いています');
-      const profs: Prof[] = [];
-      for (const p of kids(al, 'Profile')) profs.push(...Read.profile(p));
-      const csEl = kid(al, 'CrossSects');
-      // 【追加 0.796】計画縦断の高さ (横断の fhOffset に使う。測点の間は直線で補う)
-      const dp = profs.find(q => !q.ground && q.pts.length >= 1);
-      const zAt = dp ? (sta: number) => {
-        const q = dp.pts;
-        if (sta < q[0][0] || sta > q[q.length - 1][0]) return null;
-        for (let i = 1; i < q.length; i++) if (sta <= q[i][0]) { const t = (sta - q[i - 1][0]) / ((q[i][0] - q[i - 1][0]) || 1); return q[i - 1][1] + (q[i][1] - q[i - 1][1]) * t; }
-        return q[q.length - 1][1];
-      } : null;
-      const eqs = readStaEquations(al);   // 【追加 0.3392】
+      const { staStart, eqs, profs, sects } = restOf(al, 0);   // 【変更 0.11332】縦断・横断・計画高・測点の付け替えは rust/kernels
       if (eqs.length) notes.push('線形「' + (al.getAttribute('name') || '').trim() + '」は測点の付け替え (StaEquation) が ' + eqs.length + ' か所あります。目盛り・縦断・横断の測点は付け替えた後の値で出します');
-      aligns.push({ name: al.getAttribute('name') || '線形', staStart: Number(al.getAttribute('staStart')) || 0, plan, cum, total, profs, sects: csEl ? Read.sections(csEl, zAt) : [], eqs });
+      aligns.push({ name: al.getAttribute('name') || '線形', staStart, plan, cum, total, profs, sects, eqs });
     }
     const cg: Cg[] = [];
     // 【追加 0.796】座標を書かずに pntRef で別の点を指す CgPoint は、指された点 (name) の座標を使う。0.762 までは読み落とした
@@ -742,22 +729,7 @@ const Thumb = {
     for (const al of all(doc, 'Alignment')) {
       const { plan: pts, cum } = planOf(al, 1);   // 交点だけの線形は、交点を結んだ折れ線。【変更 0.11331】rust/kernels
       if (pts.length < 2) continue;
-      const staStart = Number(al.getAttribute('staStart')) || 0;
-      const sects: ThumbAlign['sects'] = [];
-      const csEl = kid(al, 'CrossSects');
-      // 横断の幅: CrossSectPnt に加えて、PntList2D (現況地盤を点の並びで書く J-LandXML がある) も見る
-      if (csEl) for (const s of kids(csEl, 'CrossSect')) {
-        const sta = Number(s.getAttribute('sta'));
-        if (!fin(sta)) continue;
-        let lo = Infinity, hi = -Infinity;
-        const add = (x: number) => { if (fin(x)) { if (x < lo) lo = x; if (x > hi) hi = x; } };
-        for (const f of Array.from(s.children)) {
-          if (f.localName !== 'CrossSectSurf' && f.localName !== 'DesignCrossSectSurf') continue;
-          for (const q of kids(f, 'CrossSectPnt')) add(nums(q.textContent)[0]);
-          for (const l of kids(f, 'PntList2D')) { const a = nums(l.textContent); for (let i = 0; i + 1 < a.length; i += 2) add(a[i]); }
-        }
-        if (hi > lo) sects.push({ d: sta - staStart, lo, hi });
-      }
+      const { sects } = restOf(al, 1);   // 横断の幅 (CrossSectPnt と PntList2D の離れ)。【変更 0.11332】rust/kernels
       aligns.push({ pts, cum, sects });
     }
     const cg: P2[] = [];
