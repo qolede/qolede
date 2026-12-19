@@ -57,6 +57,7 @@ const KINDS: [number, string][] = [
   [1006, '_entMPolygon'],   // 【追加 0.10723】
   [1001, '_entImageFrame'], [1002, '_entImageFrame'], [1007, '_entUnderlay'], [1008, '_entUnderlay'], [1009, '_entUnderlay'],   // 【追加 0.10761】
   [1011, '_entMesh'], [33, '_entShape'],   // 【追加 0.10762】
+  [74, '_entOleFrame'], [43, '_entOleFrameR13'],   // 【追加 0.10763】
 ];
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s; }; }
@@ -536,4 +537,44 @@ describe.skipIf(!has)('MESH の並び (0.10762)', () => {
     }
     expect(full).toBeGreaterThan(1);
   });
+});
+
+// 【追加 0.10763】OLE の枠も、並びどおりに書いて終わりを 1 ビットずつ縮めながら比べる (OLEFRAME は長方形のときだけ描く所も)
+function oleBits(ver: number, size: number, rect: boolean) {
+  const w = new W();
+  w.bs(2);
+  if (ver >= 15) w.bs(1);
+  w.bl(size).rc(0x34).rc(0x12);
+  const c = [[1, 9, 0], [7, 9, 0], [7, rect ? 2 : 2.5, 0], [1, 2, 0]];
+  for (const q of c) for (const x of q) w.rd(x);
+  return bitsOf(w);
+}
+describe.skipIf(!has)('OLE の枠の並び (0.10763)', () => {
+  for (const ver of [14, 15]) {
+    test('版 ' + ver, async () => {
+      const M = { ...(await import('./ref/dwg-ts/dwg-2000')) };
+      const { DwgBitReader: RefReader } = await import('./ref/dwg-ts/dwg-bits');
+      const Ref = pick(M, ver), Now = pick({ Dwg2000Parser }, ver);
+      let full = 0;
+      for (const [type, method] of [[74, '_entOleFrame'], [43, '_entOleFrameR13']] as const) {
+        for (const [size, rect] of [[200, true], [200, false], [100, true]] as const) {
+          const { u, n } = oleBits(ver, size, rect);
+          const one = (P: any, Rd: any, end: number) => {
+            const p = make(P, ver, u);
+            const r = new Rd(u, 0, end);
+            r.preR2000 = ver <= 14;
+            let ent: unknown;
+            try { ent = p[method]({ r, type, info: {} }); } catch (e) { ent = 'E:' + (e as Error).name + ':' + (e as Error).message; }
+            return show([ent, r.position()]);
+          };
+          for (let end = 0; end <= n + 8; end++) {
+            const a = one(Ref, RefReader, end), b = one(Now, DwgBitReader, end);
+            expect(b, method + ' ' + size + ' ' + rect + ' 終わり ' + end).toBe(a);
+            if (end >= n && !a.startsWith('"E:') && !a.startsWith('[null')) full++;
+          }
+        }
+      }
+      expect(full).toBeGreaterThan(4);
+    });
+  }
 });
