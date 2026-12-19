@@ -227,6 +227,8 @@ export interface KernelsExports {
   // 【追加 0.10621】一太郎の図形 (jtd_fig.rs。lim は u32 × 6 の上限、nums は f64 の並び)
   jtd_figures(data: number, len: number, bm: number, bl: number, lim: number): number;
   jtd_frame_figures(nums: number, nl: number, data: number, dl: number, lim: number): number;
+  // 【追加 0.10631】一太郎のシートの並び (jtd_sheets.rs。has: 1 SheetInfo・2 DocItemInfo・4 OleSheet/ItemInfo があるか)
+  jtd_sheets(info: number, il: number, items: number, tl: number, oi: number, ol: number, has: number, dirs: number, dl: number): number;
   // 【追加 0.9381】MPEG のプログラムストリーム・MPEG-TS の分け方、AC-3・ADTS の区切り、DVD の LPCM (demux.rs)
   ps_parse(data: number, len: number, ts: number, last: number, state: number): number;
   audio_frames(data: number, len: number, kind: number): number;

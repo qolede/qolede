@@ -10,6 +10,7 @@
 //     jtdxSubs・jtdxDoc・jtdxSpans・jtdxTokens (書式の範囲・字句の区切りを JS に渡す口) はこの中に入れて消した
 //   0.9371 jtdParse・jtdFragments: 本文の流れの字句 (jtd.ts の parse・fragments)
 //   0.9891 jtdPic・jtdGci・jtdLinks: 埋め込みの画像 (JPEG・PNG・GIF・DIB)・JSSnapShot32 の画像と文字・図の SVG・埋め込みと枠の組 (jtd_pic.rs)
+//   0.10631 jtdSheets: シート (複数の文書) の並び (jtd-read.ts の readJtdSheets・sheetsByInfo。jtd_sheets.rs)
 //   0.10621 jtdFigures・jtdFrameFigures: 図形 (/FigureData の FDMVector) の SVG と枠に結ぶ所 (jtd-figure.ts の figures・frameFigures。jtd_fig.rs)
 //   0.10611 jtdParagraphs・jtdLayoutBoxes: 字句を段落・表・改ページ・画像の参照の組 (blocks) にする所と枠の文字 (jtd.ts の paragraphs・layoutBoxes。jtd_blocks.rs)
 // 画面に触らない。
@@ -170,5 +171,23 @@ export function jtdFrameFigures(frames: [number, number, number, number, number]
   let p = 0;
   for (const [, vec, bm] of stores) { data.set(vec, p); p += vec.length; if (bm) { data.set(bm, p); p += bm.length; } }
   const r = withKernels((k, put) => { const n = put(new Uint8Array(new Float64Array(nums).buffer)), d = put(data), l = put(FIG_LIMITS); k.jtd_frame_figures(n.ptr, n.len, d.ptr, d.len, l.ptr); return takeResult(k); });
+  return JSON.parse(utf8.decode(r));
+}
+
+/** 【追加 0.10631】シートの並び (jtd_sheets.rs の jtd_sheets)。dirs は /ObjectSheets/DocSheet の子の名前と、その下に /DocumentText があるか。
+ *  結果の dir は dirs の何番目か (名前は呼ぶ側が入れる)。シートが 1 枚・無ければ null */
+export function jtdSheets(info: Uint8Array | null, items: Uint8Array | null, oi: Uint8Array | null, dirs: { name: string; doc: boolean }[]):
+  { sheets: { name: string; dir?: number; bytes: null; root?: boolean; ole?: boolean; app?: string }[]; active: number } | null {
+  let size = 4;
+  for (const d of dirs) size += 8 + d.name.length * 2;
+  const buf = new Uint8Array(size), v = new DataView(buf.buffer);
+  v.setUint32(0, dirs.length, true);
+  let p = 4;
+  for (const d of dirs) {
+    v.setUint32(p, d.doc ? 1 : 0, true); v.setUint32(p + 4, d.name.length, true); p += 8;
+    for (let i = 0; i < d.name.length; i++, p += 2) v.setUint16(p, d.name.charCodeAt(i), true);
+  }
+  const e = new Uint8Array(0), has = (info ? 1 : 0) | (items ? 2 : 0) | (oi ? 4 : 0);
+  const r = withKernels((k, put) => { const a = put(info ?? e), b = put(items ?? e), c = put(oi ?? e), d = put(buf); k.jtd_sheets(a.ptr, a.len, b.ptr, b.len, c.ptr, c.len, has, d.ptr, d.len); return takeResult(k); });
   return JSON.parse(utf8.decode(r));
 }
