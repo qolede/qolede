@@ -1,4 +1,4 @@
-import { OfficeError, elTree, parseXml, ooxmlAll, ooxmlAttr, fontStack, ooxmlChild, ooxmlChildren, makeMedia, ooxmlNum, onOff, parseTheme, ptToPx, readRels, relOfType } from './prelude';
+import { OfficeError, elTree, parseXml, ooxmlAll, ooxmlAttr, fontStack, ooxmlChild, ooxmlChildren, makeMedia, ooxmlNum, onOff, parseTheme, readRels, relOfType } from './prelude';
 import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeUrls, OfficeZip } from './prelude';
 import { TWIPS_PER_PT } from './units';
 import { takeResult, utf16Bytes, withKernels } from '../common/kernels';
@@ -9,8 +9,10 @@ import { takeResult, utf16Bytes, withKernels } from '../common/kernels';
 type PropOp = [string, unknown];
 /** 部品が読んだ書式の重ね方の並び */
 export type PropOps = PropOp[];
-type PropKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
-const propCache: WeakMap<Element, unknown>[] = Array.from({ length: 10 }, () => new WeakMap());
+type PropKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+const propCache: WeakMap<Element, unknown>[] = Array.from({ length: 11 }, () => new WeakMap());
+/** 【追加 0.10881】部品が JSON に文字で書いた NaN・無限大を数に戻す (XML の文字に U+0000 は無いので取り違えない) */
+const numReviver = (_k: string, v: unknown) => v === '\u0000NaN' ? NaN : v === '\u0000Infinity' ? Infinity : v === '\u0000-Infinity' ? -Infinity : v;
 function propOf(el: Element, kind: PropKind): unknown {
   const cache = propCache[kind];
   if (cache.has(el)) return cache.get(el);
@@ -18,7 +20,7 @@ function propOf(el: Element, kind: PropKind): unknown {
   const v = withKernels((k, put) => {
     const t = put(utf16Bytes(text));
     k.docx_prop(t.ptr, text.length, kind);
-    return JSON.parse(new TextDecoder().decode(takeResult(k)));
+    return JSON.parse(new TextDecoder().decode(takeResult(k)), numReviver);
   });
   cache.set(el, v);
   return v;
@@ -29,7 +31,7 @@ export function docxPropsOf(doc: Document, text: string) {
   const r = withKernels((k, put) => {
     const t = put(utf16Bytes(text));
     k.docx_props(t.ptr, text.length);
-    return JSON.parse(new TextDecoder().decode(takeResult(k))) as { n: number; e: [number, PropKind, unknown][] };
+    return JSON.parse(new TextDecoder().decode(takeResult(k)), numReviver) as { n: number; e: [number, PropKind, unknown][] };
   });
   const els: Element[] = [];
   const skip = (e: Element) => e.localName === 'parsererror' && e.namespaceURI === 'http://www.w3.org/1999/xhtml';
@@ -103,6 +105,18 @@ export interface AnchorProps {
   f?: { rH: string; offH: number | null; alH: string | null; rV: string; offV: number | null; alV: string | null; wrap: string; behind: boolean; dist: { l: number; r: number; t: number; b: number } };
 }
 export function readAnchor(el: Element): AnchorProps { return propOf(el, 9) as AnchorProps; }
+/** 【追加 0.10881】VML の図形の節 (読みは rust/kernels/src/docx.rs の vml_json。p は親の節の番号 [-1 は上]、k は親の要素の子の番号、
+ *  pos はグループの中の位置 px、line は線 [x1, y1, x2, y2, 色, 太さ]、g は描く形 [ellipse, cx, cy, rx, ry] か [rect, x, y, 幅, 高さ, rx]、
+ *  img は画像の関係 Id、tbx は文字の枠の余白 [上, 右, 下, 左] と縦書き) */
+export interface VmlNode {
+  p: number; k: number; ln: string; w: number; h: number; pos?: [number, number]; rot?: number; grp?: true;
+  line?: [number, number, number, number, string, number]; img?: string | null;
+  g?: ['ellipse', number, number, number, number] | ['rect', number, number, number, number, number]; fc?: string | null; sc?: string | null; sw?: number; op?: number;
+  tbx?: [number | null, number | null, number | null, number | null, boolean];
+}
+/** w:pict・w:object の中の上の図形 (k は子の番号、f は浮動の置き方 [null なら文字の中]、n は節の並び [文書の順]) */
+export interface VmlTop { k: number; n: VmlNode[]; f: { rH: string; offH: number | null; alH: string | null; rV: string; offV: number | null; alV: string | null; wrap: string; behind: boolean; dist: { l: number; r: number; t: number; b: number } } | null; }
+export function readVml(el: Element): VmlTop[] { return propOf(el, 10) as VmlTop[]; }
 /** 【追加 0.10783】重ね方の並びを当てる (並びが無ければ X0 のまま) */
 export function applyProps<T extends Record<string, any>>(X0: T, ops: PropOps | null | undefined): T { return ops ? applyOps(X0, ops) : X0; }
 /** 重ね方の並びを当てる (["k", 値] は置く、["=", k] は受け継いだ値のまま [無ければ null]、tabs はタブ位置の表、bdr は段落の罫線) */
@@ -547,41 +561,6 @@ export class DocxDoc {
 export function fieldKind(instr: string | null | undefined) {
   const m = /^\s*([A-Za-z]+)/.exec(instr || '');
   return m ? m[1].toUpperCase() : '';
-}
-// VML の長さ (pt・in・cm・mm・px・em・pc。単位が無ければ px) を px にする。読めなければ null
-export function vmlLen(v: string | null | undefined) {
-  const m = /^\s*(-?[\d.]+)\s*(pt|in|cm|mm|px|em|pc)?/i.exec(v || '');
-  if (!m) return null;
-  const n = Number(m[1]);
-  switch ((m[2] || 'px').toLowerCase()) {
-    case 'pt': return ptToPx(n);
-    case 'in': return n * 96;
-    case 'cm': return n * 96 / 2.54;
-    case 'mm': return n * 96 / 25.4;
-    case 'pc': return ptToPx(n * 12);
-    case 'em': return n * 16;
-  }
-  return n;
-}
-// VML の style 属性 (「名前:値;」の並び) を、名前 (小文字) → 値の表にする
-export function vmlStyle(s: string | null | undefined) {
-  const o: Record<string, string> = {};
-  for (const part of String(s || '').split(';')) {
-    const i = part.indexOf(':');
-    if (i > 0) o[part.slice(0, i).trim().toLowerCase()] = part.slice(i + 1).trim();
-  }
-  return o;
-}
-const VML_COLORS: Record<string, string> = { black: '#000000', white: '#FFFFFF', red: '#FF0000', green: '#008000', blue: '#0000FF', yellow: '#FFFF00',
-  gray: '#808080', silver: '#C0C0C0', navy: '#000080', maroon: '#800000', lime: '#00FF00', aqua: '#00FFFF', teal: '#008080',
-  fuchsia: '#FF00FF', purple: '#800080', olive: '#808000', window: '#FFFFFF', windowText: '#000000' };
-// VML の色 (#rgb・#rrggbb・色の名前) を #RRGGBB にする。読めなければ null
-export function vmlColor(v: string | null | undefined) {
-  if (!v) return null;
-  const s = String(v).split(/[\s\[]/)[0].trim();
-  if (/^#[0-9a-f]{3}$/i.test(s)) return ('#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3]).toUpperCase();
-  if (/^#[0-9a-f]{6}$/i.test(s)) return s.toUpperCase();
-  return VML_COLORS[s] || VML_COLORS[s.toLowerCase()] || null;
 }
 export function simpleFlow(host: HTMLElement): WFlow {
   return { cur: null, append(el) { host.appendChild(el); }, breakPage() {} };
