@@ -54,17 +54,6 @@ pub(crate) fn dxf_charset(v: &str) -> &'static str {
     "windows-1252"
 }
 
-/// DxfReader.kernelsMode (dxf_lines に渡す文字コードの印。0 = 1 バイト 1 文字、1 = UTF-8、2 = Shift_JIS、-1 = 使えない)。
-/// 名前は dxf_charset の返すもの (TextDecoder の名前にすると iso-8859-9 は windows-1254)
-fn kernels_mode(enc: Option<&str>, valid: bool) -> i32 {
-    match enc.unwrap_or("utf-8") {
-        "utf-8" => if valid { 1 } else { -1 },
-        "shift_jis" => 2,
-        "euc-jp" | "gbk" | "big5" | "euc-kr" => -1,
-        _ => 0,   // windows-874・125x・iso-8859-2〜9・macintosh・ibm866
-    }
-}
-
 /// DxfReader.findCodePage: $DWGCODEPAGE (英字の大小は問わない) の前が「空白* 改行 空白* 9 空白* (改行か頭)」、後ろが
 /// 「空白* 改行 空白* 3 空白* 改行」なら、その次の行 (改行の手前まで)。空白は JS の \s から改行を除いたもの
 fn find_code_page(t: &str) -> Option<&str> {
@@ -161,7 +150,7 @@ fn ver_utf8(ver: &str) -> bool {
     b.len() == 6 && &b[..2] == b"AC" && b[2..].iter().all(|c| c.is_ascii_digit()) && ver[2..].parse::<u32>().unwrap_or(0) >= 1021
 }
 
-/// 文字コードを決める。結果は JSON: {"bin":1,"enc":名前} か {"bin":0,"enc":名前か null,"valid":UTF-8 として正しいか,"ask":0|1|2,"mode":…,"modeAsk":…}
+/// 文字コードを決める。結果は JSON: {"bin":1,"enc":名前} か {"bin":0,"enc":名前か null,"valid":UTF-8 として正しいか,"ask":0|1|2}
 #[no_mangle]
 pub unsafe extern "C" fn dxf_enc(data: *const u8, len: usize) -> u32 {
     let s = bytes(data, len);
@@ -205,8 +194,7 @@ pub unsafe extern "C" fn dxf_enc(data: *const u8, len: usize) -> u32 {
     else if enc.is_none() && text.contains('\u{FFFD}') { ask = 2; }
     j.k("bin").num(0.0).k("enc");
     match enc { Some(e) => { j.str(e); } None => { j.raw("null"); } }
-    j.k("valid").num(if valid { 1.0 } else { 0.0 }).k("ask").num(ask as f64)
-        .k("mode").num(kernels_mode(enc, valid) as f64).k("modeAsk").num(2.0).raw("}");
+    j.k("valid").num(if valid { 1.0 } else { 0.0 }).k("ask").num(ask as f64).raw("}");   // 【変更 0.9962】mode (dxf_lines の文字コードの印) は要らなくなった
     crate::set_result(j.s.into_bytes());
     0
 }
