@@ -5,7 +5,10 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 // 【変更 0.11502】端末記号・点マーカの表は Rust (sxf_ap202/doc.rs) に移した。前の書き方は凍結した控えで確かめる
 import { P21Ap202Parser } from './ref/sxf-11502/sxf-p21';
-import { CadArc, CadCircle, CadHatch, CadInsert, CadLine, CadPoint, CadPolyline, CadSolid, CadText, DocumentPostProcessor, P21Reader, SfcReader, SxfAnnot, SxfCheck, SxfFeatureParser, SxfHatchParser } from '../../src/cad-engine/index';
+import { CadArc, CadCircle, CadHatch, CadInsert, CadLine, CadPoint, CadPolyline, CadSolid, CadText, DocumentPostProcessor, P21Reader, SfcReader, SxfCheck, SxfFeatureParser } from '../../src/cad-engine/index';
+// 【変更 0.11503】矢印・点マーカ・パターンの格子は部品 (sxf_feat.rs)。前の TS は凍結した控えで確かめる
+import { SxfAnnot } from './ref/sxf-11501/sxf-annot';
+import { SxfHatchParser } from './ref/sxf-11501/sxf-hatch';
 
 const enc = (s: string) => { const u = new TextEncoder().encode(s); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer; };
 const F = (n: number, s: string) => `/*SXF\n#${n} = ${s}\nSXF*/\n`;

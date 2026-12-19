@@ -2,7 +2,8 @@
 // 0.977 8 回目のコード全体レビュー (0.969〜0.976 で大きく変わった Shapefile・DWG・DXF・SXF・TIFF と画面側) の直しの試験。
 // 見本はここで小さく組み立てる (リポジトリに見本のファイルは入れない)。直す前 (0.976) はどれも落ちる
 import { describe, expect, test } from 'vitest';
-import { CadBlock, CadColor, CadDocument, CadHatch, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadText, DxfReader, EntityProperties, P21Reader, Point2D, SfcReader, ShpReader, SxfHatchParser, shxMaxBytes } from '../../src/cad-engine/index';
+import { CadBlock, CadColor, CadDocument, CadHatch, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadText, DxfReader, EntityProperties, P21Reader, Point2D, SfcReader, ShpReader, shxMaxBytes } from '../../src/cad-engine/index';
+import { SxfHatchParser } from './ref/sxf-11501/sxf-hatch';   // 【変更 0.11503】パターンの格子は部品 (sxf_feat.rs)。前の TS の確かめ
 import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
 import { buildTolerance, obliqueDeg } from '../../src/cad-engine/annot';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';

@@ -146,6 +146,8 @@ export interface KernelsExports {
   sxf_ap202_finish(): number;
   /** 【追加 0.11502】AP202 の図形を作る (0 = 出来た: takeF64・takeResult、1 = 例外の文が takeResult) */
   sxf_ap202_doc(tileMax: number, tileSegs: number): number;
+  /** 【追加 0.11503】Jw_cad の点の矢印・点マーカー (結果は sxfFeatOut の並び、図形の数を返す) */
+  sxf_mark(code: number, x: number, y: number, ux: number, uy: number, deg: number, scale: number): number;
   sxf_tab_ptr(): number;
   sxf_tab_len(): number;
   sxf_kept(): number;

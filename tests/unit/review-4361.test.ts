@@ -60,7 +60,7 @@ describe('R1・R3 終わらない繰り返し (値がとても大きい)', () =>
 
 describe('R2 SXF のクロソイドの A がとても小さい・大きい', () => {
   test('A² が 0・無限になる A は描かず (null)、すぐ終わる。ふつうの A は今までどおり描く', async () => {
-    const { SxfAnnot } = await import('../../src/cad-engine/sxf-annot');
+    const { SxfAnnot } = await import('./ref/sxf-11501/sxf-annot')   /* 【変更 0.11503】クロソイドは部品 (sxf_feat.rs)。前の TS の確かめ */;
     const { EntityProperties } = await import('../../src/cad-engine/index');
     const p = EntityProperties.of('1', '0', '#000000', 'CONTINUOUS', 0.25);
     const t = performance.now();

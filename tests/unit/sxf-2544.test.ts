@@ -2,7 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { CadPolyline, CadWipeout, P21Reader, SfcReader, SxfAnnot, SxfCheck, EntityProperties } from '../../src/cad-engine/index';
+import { CadPolyline, CadWipeout, P21Reader, SfcReader, SxfCheck, EntityProperties } from '../../src/cad-engine/index';
+import { SxfAnnot } from './ref/sxf-11501/sxf-annot';   // 【変更 0.11503】矢印の形は部品 (sxf_feat.rs)。前の TS の確かめ
 
 const P = EntityProperties.of('0', '#000000', 'CONTINUOUS', 0.25);
 describe('白抜きの記号', () => {
