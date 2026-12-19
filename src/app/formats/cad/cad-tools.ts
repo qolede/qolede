@@ -20,6 +20,7 @@ import { collectSnaps, collectTexts, findTexts, fmtAngle, fmtArea, fmtLen, fmtSi
 import type { CadTextHit, SnapPt } from '../../../cad-engine/cad-measure';
 import { addEntityPieces, describeEntity, nearestIntersection, pickEntity, PIECE_ARC, PIECE_STRIDE, pieceGrid, PieceSet } from '../../../cad-engine/cad-pick';   // 【追加 0.1351】describeEntity・pickEntity は 0.1352
 import type { BoxGrid } from '../../../cad-engine/box-grid';   // 【変更 0.1563】0.1562 までは cad-pick の出し直しから
+import type { PieceGrid } from '../../../cad-engine/cad-pick';   // 【追加 0.10714】
 import type { CadEntity, CadDocument, SxfAttrGroup } from '../../../cad-engine/index';
 import { SxfAttrPick } from '../../../cad-engine/index';
 import { SxfSaf } from './sxf-saf';   // 【追加 0.1100】
@@ -44,7 +45,7 @@ export const CadTools = {
   snapsCut: false,
   sgrid: null as BoxGrid | null,   // 【追加 0.1354】吸い付く点の格子の索引
   pieces: null as PieceSet | null,   // 【追加 0.1351】線の形 (交点・押して調べる)。欄を開いたときに描くための図形から 1 回だけ作る
-  pgrid: null as BoxGrid | null,
+  pgrid: null as PieceGrid | null,   // 【変更 0.10714】形の並びと索引を置いた部品
   texts: [] as CadTextHit[],
   hits: [] as CadTextHit[],
   hitAt: -1,
