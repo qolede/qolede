@@ -11,12 +11,14 @@ import { occtScriptSource } from '../common/lib-patches.mjs';
 import glueGz from '../vendor/occt/occt-import-js.glue.gz.b64.txt?raw';
 import { convertOcct, type OcctResult } from './convert';
 import { postGeomThumb } from '../common/geom-thumb';   // 【追加 0.2241】【変更 0.2261】
+import { provideKernels } from '../common/kernels';   // 【追加 0.11311】
 import { unpackGzipBase64 } from '../common/base64';   // 【追加 0.1241】
 
 const unpack = async (b64: string) => new TextDecoder().decode(await unpackGzipBase64(b64));   // 【変更 0.1562】common/base64 の 1 つを使う
 
 self.onmessage = async (e: MessageEvent) => {
-  const { wasm, buffer, format, thumb } = e.data as { wasm: ArrayBuffer; buffer: ArrayBuffer; format: 'step' | 'iges' | 'brep'; thumb?: number };
+  const { wasm, buffer, format, thumb, kernels } = e.data as { wasm: ArrayBuffer; buffer: ArrayBuffer; format: 'step' | 'iges' | 'brep'; thumb?: number; kernels?: WebAssembly.Module | null };   // 【変更 0.11311】kernels
+  if (kernels) provideKernels(kernels);   // 【追加 0.11311】本体が組み立てた計算の部品 (縮小画像を描く geom_thumb.rs)
   try {
     const factory = runBundledScript(bundled(occtScriptSource(await unpack(glueGz)))) as (o: object) => Promise<{ ReadFile(f: string, b: Uint8Array, p: object): OcctResult }>;
     const occt = await factory({ wasmBinary: new Uint8Array(wasm), print: () => {}, printErr: () => {} });

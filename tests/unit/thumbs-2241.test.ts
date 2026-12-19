@@ -2,7 +2,8 @@
 import { describe, it, expect } from 'vitest';
 import { readMesh } from '../../src/mesh/index';
 import { meshToStepGeom } from '../../src/mesh/convert';
-import { renderGeomThumb, renderPointsThumb, heightColor } from '../../src/common/geom-thumb';
+import { renderGeomThumb, renderPointsThumb } from '../../src/common/geom-thumb';
+import { heightColor } from './ref/geom-thumb-ts';   // 【変更 0.11311】色の決め方は rust/kernels の geom_thumb.rs (前の TypeScript の控え)
 import { STEP_VERTEX_BYTES } from '../../src/occt/convert';
 
 const enc = (s: string) => new TextEncoder().encode(s);
