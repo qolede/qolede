@@ -237,7 +237,7 @@ describe('A: 書庫', () => {
 });
 
 // ---- F: Office・グラフ・一太郎 ----------------------------------------------------------------------
-const parse = (s: string) => new DOMParser().parseFromString(s, 'application/xml');
+const parse = (s: string) => s;   // 【変更 0.9991】readDmlChart は部品の文字を受ける
 describe('F: グラフ', () => {
   test('F-4 項目の軸の反転 (maxMin) と、値の軸の最小・最大', () => {
     const a = readDmlChart(parse(chartSpaceXml({ ...SAMPLE_BAR, barDir: 'bar' })), null)!;

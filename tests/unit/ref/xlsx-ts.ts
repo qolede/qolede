@@ -7,7 +7,7 @@ import { NumFmt } from '../../../src/office-core/numfmt';
 import type { OfficeMedia, OfficeMediaRef, OfficeTheme, OfficeUrls, OfficeZip } from '../../../src/office-core/prelude';
 import type { DmlCtx } from '../../../src/office-core/dml';
 import type { OdfChart } from '../../../src/office-core/odf-chart';
-import { chartPartOfDrawing, readDmlChart } from '../../../src/office-core/dml-chart';
+import { chartPartOfDrawing, readDmlChart } from './dml-chart-ts';   // 【変更 0.9991】グラフの読みの凍結
 import { xmlParserError } from '../../../src/common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { yieldToMain } from '../../../src/common/yield-main';   // 【追加 0.3756】K9
 // 【追加 0.185】書式の処理で例外が出ても、そのセルを書式なしで出して表の描画を続ける

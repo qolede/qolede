@@ -2,12 +2,12 @@
 // 【追加 0.961】Excel・Word のグラフ (DrawingML の c:chartSpace) を読んで描く (内蔵の読み取り = 簡易表示・グラフシート)
 // 見本は tests/fixtures/dml-chart-make.mjs が Excel の書き方に合わせて手で組む
 import { describe, expect, test } from 'vitest';
-import { chartAccent, readDmlChart } from '../../src/office-core/dml-chart';
+import { readDmlChart } from '../../src/office-core/dml-chart';
 import { chartSvg } from '../../src/office-core/odf-chart';
 // @ts-ignore 試験用の見本を作る道具 (.mjs)
 import { SAMPLE_BAR, SAMPLE_PIE, chartSpaceXml } from '../fixtures/dml-chart-make.mjs';
 
-const parse = (x: string) => new DOMParser().parseFromString(x, 'application/xml');
+const parse = (x: string) => x;   // 【変更 0.9991】部品の文字をそのまま渡す
 const read = (o: unknown) => readDmlChart(parse(chartSpaceXml(o)), null);
 
 describe('グラフの部品を読む', () => {
@@ -57,8 +57,10 @@ describe('グラフの部品を読む', () => {
     expect(readDmlChart(null, null)).toBeNull();
   });
   test('既定の色: 7 個目からは暗くした accent', () => {
-    expect(chartAccent(0, null)).toBe('#4472C4');
-    expect(chartAccent(6, null)).not.toBe('#4472C4');
+    // 【変更 0.9991】chartAccent は rust/kernels に移したので、系列が 7 つのグラフの色で見る
+    const c = read({ kind: 'bar', cats: ['a'], series: [1, 2, 3, 4, 5, 6, 7].map(i => ({ name: 'S' + i, values: [i] })) })!;
+    expect(c.series[0].color).toBe('#4472C4');
+    expect(c.series[6].color).not.toBe('#4472C4');
   });
   test('SVG に描ける', () => {
     const svg = chartSvg(read(SAMPLE_BAR)!, 480, 320);
