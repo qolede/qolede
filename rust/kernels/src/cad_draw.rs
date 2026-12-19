@@ -34,6 +34,11 @@ pub(crate) const K_ARC: u32 = 3;
 pub(crate) const K_POLY: u32 = 4;
 pub(crate) const K_SOLID: u32 = 5;
 pub(crate) const K_WIPEOUT: u32 = 6;
+// 【追加 0.10906】楕円・スプライン (JS が求めた折れ線)・点・XLINE と RAY。GPU の再生器 (cad_gl.rs) はまだ JS で描く図形として扱う
+pub(crate) const K_ELLIPSE: u32 = 7;
+pub(crate) const K_SPLINE: u32 = 8;
+pub(crate) const K_POINT: u32 = 9;
+pub(crate) const K_XLINE: u32 = 10;
 /// 図形の見出しの長さ: 種類・印・外接矩形 4 (最小 x・y、最大 x・y。外接矩形が無ければ NaN)・線幅 (mm)・線種の模様の番号 (-1 は実線)・
 /// 線種の尺度 (ltScale || 1)・線種の名前の番号 (破線の続きを見る。名前が無いのも 1 つの番号)。色の番号は別の並び
 pub(crate) const HEAD: usize = 10;
@@ -54,6 +59,7 @@ const O_FILL: f64 = 11.0;
 const O_WIPEFILL: f64 = 12.0;
 const O_JS: f64 = 13.0;
 const O_CIRCLE: f64 = 14.0;
+const O_ELLIPSE: f64 = 15.0;   // 【追加 0.10906】ctx.ellipse (中心 x・y、長径・短径、傾き、始め・終わり、反時計回り)
 
 const POLY_SKIP_PX: f64 = 0.4;
 
@@ -76,6 +82,8 @@ struct Run {
     thumb: bool, px_per_mm: f64, px_base: f64, show: bool, cap: f64, lw_scale: f64, thin_ok: bool,
     /// 【追加 0.10905】印刷の「すべて細線」の線の太さ (mm)。0 は図形ごとの太さ
     lw_force: f64,
+    /// 【追加 0.10906】仮の画面の中心の図面の座標と、仮の画面の対角線の長さ (XLINE を伸ばす長さ)
+    vc_x: f64, vc_y: f64, vdiag: f64,
     cull: Option<[f64; 4]>,
     vis: Vec<u8>,
     // なめている所
@@ -122,6 +130,8 @@ pub unsafe extern "C" fn cad_draw_scene(data: *const f64, len: usize, n: usize, 
             K_LINE => 4, K_CIRCLE => 3, K_ARC => 6, K_SOLID => 8,
             K_POLY => { if g + 3 > d.len() { return -1; } 3 + 3 * (d[g + 2] as usize) }
             K_WIPEOUT => { if g + 2 > d.len() { return -1; } 2 + 2 * (d[g + 1] as usize) }
+            K_ELLIPSE => 7, K_POINT => 4, K_XLINE => 5,
+            K_SPLINE => { if g + 2 > d.len() { return -1; } 2 + 2 * (d[g + 1] as usize) }
             _ => 0,
         };
     }
@@ -152,15 +162,15 @@ pub extern "C" fn cad_draw_free(id: usize) {
 }
 
 /// 1 コマを描き始める。p は [倍率, ずらし x, ずらし y, 用紙合成の倍率, 縮小画像か, 線幅の画素/mm (0 は使わない), 基準の線幅,
-/// 線幅を出すか, 線幅の上限, 線幅の換算, 間引いてよいか, 画面の範囲があるか, 範囲 4, 【追加 0.10905】決めた線の太さ (mm、0 は使わない)]、vis はレイヤごとの表示 (1 = 描く)。返すのは手順の番号
+/// 線幅を出すか, 線幅の上限, 線幅の換算, 間引いてよいか, 画面の範囲があるか, 範囲 4, 【追加 0.10905】決めた線の太さ (mm、0 は使わない), 【追加 0.10906】仮の画面の中心の図面の x・y, 仮の画面の対角線]、vis はレイヤごとの表示 (1 = 描く)。返すのは手順の番号
 #[no_mangle]
 pub unsafe extern "C" fn cad_draw_begin(id: usize, p: *const f64, vis: *const u8, nv: usize) -> i32 {
     let ok = scenes().get(id).map(|s| s.is_some()).unwrap_or(false);
     if !ok { return -1; }
-    let p = std::slice::from_raw_parts(p, 17);
+    let p = std::slice::from_raw_parts(p, 20);
     let r = Run {
         scene: id, scale: p[0], tx: p[1], ty: p[2], comp: p[3], thumb: p[4] != 0.0, px_per_mm: p[5], px_base: p[6], show: p[7] != 0.0,
-        cap: p[8], lw_scale: p[9], thin_ok: p[10] != 0.0, lw_force: p[16],
+        cap: p[8], lw_scale: p[9], thin_ok: p[10] != 0.0, lw_force: p[16], vc_x: p[17], vc_y: p[18], vdiag: p[19],
         cull: if p[11] != 0.0 { Some([p[12], p[13], p[14], p[15]]) } else { None },
         vis: if nv == 0 { Vec::new() } else { std::slice::from_raw_parts(vis, nv).to_vec() },
         layer: 0, ent: 0, layer_started: false, last_pt: None, last_lt: -1.0, phase: 0.0, ctx_doff: 0.0,
@@ -214,7 +224,7 @@ pub extern "C" fn cad_draw_step(h: usize, budget: usize) -> i32 {
         }
         r.last_layer = r.layer as i64;
         let k = e[0] as u32;
-        if k == K_JS || k > K_WIPEOUT {
+        if k == K_JS || k > K_XLINE {
             o.push(O_JS); o.push(i as f64); o.push(r.layer as f64);
             // JS の renderEntity が状態を変えるので、次は線の太さ・模様・色を出し直す。破線の続きも JS の図形 (線・円弧でない) で切れる
             r.out_lw = None; r.out_dash = None; r.out_color = None; r.ctx_doff = 0.0;
@@ -348,6 +358,48 @@ fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: 
             }
             o.push(O_CLOSE); o.push(O_WIPEFILL);
             if frame { o.push(O_STROKE); }
+        }
+        K_ELLIPSE => {
+            // _paintEllipse と同じ (傾き・媒介変数の符号を返し、反時計回りで描く)
+            let c = to_screen(r, g[0], g[1]);
+            let (mx, my) = (g[2], g[3]);
+            let rot = atan2(my, mx);
+            let major = (mx * mx + my * my).sqrt() * r.scale;
+            let minor = major * g[4];
+            o.extend_from_slice(&[O_BEGIN, O_ELLIPSE, c.0, c.1, major, minor, -rot, -g[5], -g[6], 1.0, O_STROKE]);
+        }
+        K_SPLINE => {
+            // _paintSpline と同じ (点は SplineEvaluator.evaluate の折れ線)
+            let closed = g[0] != 0.0;
+            let n = g[1] as usize;
+            if n < 2 { return; }
+            o.push(O_BEGIN);
+            for j in 0..n {
+                let q = to_screen(r, g[2 + 2 * j], g[3 + 2 * j]);
+                o.push(if j > 0 { O_LINE } else { O_MOVE }); o.push(q.0); o.push(q.1);
+            }
+            if closed { o.push(O_CLOSE); }
+            o.push(O_STROKE);
+        }
+        K_POINT => {
+            // _paintPoint と同じ: g[2] は線色ごとの半径 (用紙の mm、0 は無し)、g[3] は無いときの半径 (画素)
+            let c = to_screen(r, g[0], g[1]);
+            let pm = g[2];
+            let rad = if truthy(pm) && pm > 0.0 { jmax(0.75, pm * eff) } else { g[3] };
+            o.extend_from_slice(&[O_BEGIN, O_CIRCLE, c.0, c.1, rad, O_FILL]);
+        }
+        K_XLINE => {
+            // _paintXline と同じ: 画面の外まで伸ばして引く (g は 基点 x・y、向き x・y、RAY か)
+            let d = hypot(g[2], g[3]);
+            if !(d > 0.0) || !d.is_finite() { return; }
+            let (ux, uy) = (g[2] / d, g[3] / d);
+            let sc = if truthy(r.scale) { r.scale } else { 1.0 };
+            let far = hypot(r.vc_x - g[0], r.vc_y - g[1]) + 3.0 * r.vdiag / sc.abs();
+            if !(far > 0.0) || !far.is_finite() { return; }
+            let ray = g[4] != 0.0;
+            let a = to_screen(r, if ray { g[0] } else { g[0] - ux * far }, if ray { g[1] } else { g[1] - uy * far });
+            let b = to_screen(r, g[0] + ux * far, g[1] + uy * far);
+            o.extend_from_slice(&[O_BEGIN, O_MOVE, a.0, a.1, O_LINE, b.0, b.1, O_STROKE]);
         }
         _ => {}
     }

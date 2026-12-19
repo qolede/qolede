@@ -62,7 +62,22 @@ export function makeDxf(seed: number, n: number): string {
       g(0, 'SOLID'); common();
       g(10, P()); g(20, P()); g(11, P()); g(21, P()); g(12, P()); g(22, P()); if (R() < 0.7) { g(13, P()); g(23, P()); }
     } else if (t < 0.9) { g(0, 'TEXT'); common(); g(10, P()); g(20, P()); g(40, (1 + R() * 20).toFixed(2)); g(1, 'T' + i); }
-    else if (t < 0.95) { g(0, 'ELLIPSE'); common(); g(10, P()); g(20, P()); g(11, (R() * 50).toFixed(2)); g(21, (R() * 50).toFixed(2)); g(40, (0.1 + R() * 0.9).toFixed(3)); g(41, 0); g(42, 6.283185307179586); }
+    else if (t < 0.93) {
+      // 【変更 0.10906】楕円の一部 (媒介変数の始め・終わり) も
+      const part = R() < 0.4;
+      g(0, 'ELLIPSE'); common(); g(10, P()); g(20, P()); g(11, (R() * 100 - 50).toFixed(2)); g(21, (R() * 100 - 50).toFixed(2)); g(40, (0.1 + R() * 0.9).toFixed(3));
+      g(41, part ? (R() * 6).toFixed(3) : 0); g(42, part ? (R() * 12 - 3).toFixed(3) : 6.283185307179586);
+    } else if (t < 0.955) {
+      // 【追加 0.10906】スプライン (3 次・制御点とノット、閉じたものも)
+      const m = 4 + Math.floor(R() * 6), closed = R() < 0.3;
+      g(0, 'SPLINE'); common(); g(70, closed ? 1 : 0); g(71, 3); g(72, m + 4); g(73, m);
+      for (let j = 0; j < m + 4; j++) g(40, j < 4 ? 0 : j >= m ? m - 3 : j - 3);
+      let x = R() * 2000 - 1000, y = R() * 2000 - 1000;
+      for (let j = 0; j < m; j++) { g(10, x.toFixed(3)); g(20, y.toFixed(3)); x += R() * 80 - 40; y += R() * 80 - 40; }
+    } else if (t < 0.965) {
+      // 【追加 0.10906】XLINE・RAY
+      g(0, R() < 0.5 ? 'XLINE' : 'RAY'); common(); g(10, P()); g(20, P()); g(11, (R() * 2 - 1).toFixed(3)); g(21, (R() * 2 - 1).toFixed(3));
+    }
     else { g(0, 'POINT'); common(); g(10, P()); g(20, P()); }
   }
   g(0, 'ENDSEC'); g(0, 'EOF');

@@ -9,15 +9,16 @@
 //     ブロックの切り抜き (XCLIP) のある図形を含む仕分け先。これらは今までどおり _renderGen の JS で描く (次の段で移す)。
 import { openKernels } from '../../../common/kernels';
 import type { KernelsExports } from '../../../common/kernels';
-import { CadArc, CadCircle, CadLine, CadPolyline, CadSolid, CadWipeout, DocumentPostProcessor } from '../../../cad-engine/index';
+import { CadArc, CadCircle, CadEllipse, CadLine, CadPoint, CadPolyline, CadSolid, CadSpline, CadWipeout, CadXline, DocumentPostProcessor, SplineEvaluator } from '../../../cad-engine/index';
 import type { CadEntity } from '../../../cad-engine/index';
 import { JwwColor } from '../../base/view-prefs';
 
 // 図形の種類 (cad_draw.rs の K_… と同じ番号)
-const K_JS = 0, K_LINE = 1, K_CIRCLE = 2, K_ARC = 3, K_POLY = 4, K_SOLID = 5, K_WIPEOUT = 6;
+const K_JS = 0, K_LINE = 1, K_CIRCLE = 2, K_ARC = 3, K_POLY = 4, K_SOLID = 5, K_WIPEOUT = 6,
+  K_ELLIPSE = 7, K_SPLINE = 8, K_POINT = 9, K_XLINE = 10;   // 【追加 0.10906】
 // 命令 (cad_draw.rs の O_… と同じ番号)
 const O_LW = 1, O_COLOR = 2, O_DASH = 3, O_DOFF = 4, O_BEGIN = 5, O_MOVE = 6, O_LINE = 7, O_ARC = 8, O_CLOSE = 9, O_STROKE = 10, O_FILL = 11,
-  O_WIPEFILL = 12, O_JS = 13, O_CIRCLE = 14;
+  O_WIPEFILL = 12, O_JS = 13, O_CIRCLE = 14, O_ELLIPSE = 15;
 /** 1 回に命令にする図形の数 (この数ごとに描く時間の持ち時間を見る) */
 const STEP_ENTS = 256;
 
@@ -72,6 +73,10 @@ function build(r: any, cache: Cache): CadDrawScene | null {
       else if (ent instanceof CadPolyline) k = K_POLY;
       else if (ent instanceof CadSolid) k = K_SOLID;
       else if (ent instanceof CadWipeout) k = K_WIPEOUT;
+      else if (ent instanceof CadEllipse) k = K_ELLIPSE;   // 【追加 0.10906】
+      else if (ent instanceof CadSpline) k = K_SPLINE;
+      else if (ent instanceof CadPoint) k = K_POINT;
+      else if (ent instanceof CadXline) k = K_XLINE;
       const b = R.cullBounds(ent);
       let pat = -1, lts = 1, lt = 0;
       if (k !== K_JS) {
@@ -101,6 +106,21 @@ function build(r: any, cache: Cache): CadDrawScene | null {
         const e = ent as CadWipeout;
         data.push(e.frame ? 1 : 0, e.boundary.length);
         for (const q of e.boundary) data.push(q.x, q.y);
+      } else if (k === K_ELLIPSE) {
+        const e = ent as CadEllipse, c = e.center(), m = e.majorAxisEndpoint();
+        data.push(c.x, c.y, m.x, m.y, e.minorRatio(), e.startParam(), e.endParam());
+      } else if (k === K_SPLINE) {
+        // 曲線を折れ線にするのは今までどおり SplineEvaluator (図形に覚える)
+        const e = ent as CadSpline, pts = SplineEvaluator.evaluate(e);
+        data.push(e.isClosed() ? 1 : 0, pts.length);
+        for (const q of pts) data.push(q.x, q.y);
+      } else if (k === K_POINT) {
+        // 半径: 線色ごとの半径 (JWW、用紙の mm) か、Shapefile・SIMA・DM の点は 2.5 画素、ほかは 0.75 画素 (_paintPoint と同じ)
+        const e = ent as CadPoint, pm = e._props?.pointMm;
+        data.push(e.pos.x, e.pos.y, pm && pm > 0 ? pm : 0, r.doc && (r.doc._shp || r.doc._sima || r.doc._dm) ? 2.5 : 0.75);
+      } else if (k === K_XLINE) {
+        const e = ent as CadXline;
+        data.push(e.base.x, e.base.y, e.dir.x, e.dir.y, e.ray ? 1 : 0);
       }
     }
     layerEnd.push(ents.length);
@@ -206,9 +226,11 @@ export function* drawGen(r: any, cache: Cache, compositionScale: number): Genera
   const cap = r._printing ? Infinity : Math.max(2, Math.min(6, (r.canvas.width || 900) * 0.004));
   const pxPerMm = pol.pxPerMm && !r.scaleLineWeight && !r._printing ? pol.pxPerMm : 0;
   const cull = r._cullRect;
+  // 【追加 0.10906】XLINE を伸ばす長さ (仮の画面の中心の図面の座標と対角線。_paintXline と同じ)
+  const vs = r._vsize(), vc = r._screenToWorld(vs.w / 2, vs.h / 2);
   const params = new Float64Array([r.view.scale, r.view.tx, r.view.ty, compositionScale, r.isThumbnail ? 1 : 0, pxPerMm, pol.pxBaseMm || 0,
     pol.show ? 1 : 0, cap, lwScale, r._printing ? 0 : 1, cull ? 1 : 0, cull ? cull.minX : 0, cull ? cull.minY : 0, cull ? cull.maxX : 0, cull ? cull.maxY : 0,
-    r._printing && r._printLwMm > 0 ? r._printLwMm : 0]);
+    r._printing && r._printLwMm > 0 ? r._printLwMm : 0, vc[0], vc[1], Math.hypot(vs.w, vs.h)]);
   const layers = sc.layers.map(ln => r.doc.layer(ln));
   const vis = new Uint8Array(layers.map(l => (l.visible && l.plottable) ? 1 : 0));
   const k = kern();
@@ -266,6 +288,7 @@ function replay(r: any, ctx: CanvasRenderingContext2D, o: Float64Array, sc: CadD
       case O_LINE: ctx.lineTo(o[i + 1], o[i + 2]); i += 3; break;
       case O_ARC: ctx.arc(o[i + 1], o[i + 2], o[i + 3], o[i + 4], o[i + 5], o[i + 6] !== 0); i += 7; break;
       case O_CIRCLE: ctx.arc(o[i + 1], o[i + 2], o[i + 3], 0, Math.PI * 2); i += 4; break;
+      case O_ELLIPSE: ctx.ellipse(o[i + 1], o[i + 2], o[i + 3], o[i + 4], o[i + 5], o[i + 6], o[i + 7], o[i + 8] !== 0); i += 9; break;
       case O_CLOSE: ctx.closePath(); i += 1; break;
       case O_STROKE: ctx.stroke(); i += 1; break;
       case O_FILL: ctx.fill(); i += 1; break;
