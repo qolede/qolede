@@ -1,5 +1,5 @@
-import { EMF_RECORDS_JTD, JTD_LAYOUT_BOXES, PARA_HEAD_SCAN } from '../common/limits';   // 【変更 0.516】上限は台帳から (【変更 0.9891】画像・図の上限は jtd-kernels.ts から部品へ)
-import { jtdFragments, jtdGci, jtdLinks, jtdParse, jtdPic } from './jtd-kernels';   // 【追加 0.9371】rust/kernels に移した所
+import { EMF_RECORDS_JTD, PARA_HEAD_SCAN } from '../common/limits';   // 【変更 0.516】上限は台帳から (【変更 0.9891】画像・図の上限は jtd-kernels.ts から部品へ。0.10611 枠の数の上限も)
+import { jtdFragments, jtdGci, jtdLayoutBoxes, jtdLinks, jtdParagraphs, jtdParse, jtdPic } from './jtd-kernels';   // 【追加 0.9371】rust/kernels に移した所 (0.10611 jtdParagraphs・jtdLayoutBoxes)
 import { emfSvgK, pressSvgK, wmfSvgK } from '../common/metafile-kernels';   // 【追加 0.9771】EMF・WMF の図は rust/kernels (metafile.rs)
 // -------------------------------------------------------------------------------------------------
 // 入口: ファイルの中身 (拡張子ではなく先頭のバイト) で形式を見分けて開く
@@ -35,8 +35,7 @@ export interface JtdImage { width: number; height: number; data: Uint8Array; mim
 export interface JtdVector { format: string; width: number; height: number; svg: string; texts: string[]; unsupportedRecords: (number | string)[];
   approximate: boolean; n?: number; geometry?: any; frame?: number[]; byteStart?: number; byteEnd?: number; truncated?: boolean; frameId?: number; }   // 【変更 0.1023】frameId: 図形の枠の番号
 
-const MAGIC = 'SsmgV.01', SEGMENT = 'TextV.01';
-const match = (b: Uint8Array, p: number, s: string) => p >= 0 && p + s.length <= b.length && [...s].every((c, i) => b[p + i] === c.charCodeAt(0));
+// 【変更 0.10611】space・blank は jtd-read.ts の空の枠・文字の確かめにも使う (同じ決まりを rust/kernels/src/jtd_blocks.rs の space・blank にも写してある)
 const space = (c: number) => (c >= 9 && c <= 13) || (c >= 0x1c && c <= 0x20) || c === 0x1680 || (c >= 0x2000 && c <= 0x2006) ||
   (c >= 0x2008 && c <= 0x200a) || [0x2028, 0x2029, 0x205f, 0x3000].includes(c);
 const blank = (s: string) => [...s].every(ch => space(ch.codePointAt(0) ?? 0));
@@ -54,85 +53,18 @@ function fragments(data: Uint8Array): Uint8Array[] {
 }
 // tokens を本文の並び (blocks) にする。
 //   段落 = { items: [{ text } | { base, rt }] }、改ページ = { page: true }、
-//   表 = { rows: [[セル = 段落の配列, …], …] } (【追加 0.249】セルの印で始まり、制御コード 0x0E で行が終わる)
+//   表 = { rows: [[セル = 段落の配列, …], …] } (【追加 0.249】セルの印で始まり、制御コード 0x0E で行が終わる)、画像の参照の組 = { anchors: [字句, …] }
+// 【変更 0.10611】組み立ては rust/kernels (jtd_blocks.rs の jtd_paragraphs。jtd-kernels.ts の jtdParagraphs) に移した
+// (作者の方針 2026-12-18「WebAssembly で処理できない処理を除き、なるべく Rust/WebAssembly で。直すときに両方を触らずに済むように」)。
+// 表・ルビ・画像の参照の組・文字の無い表を落とす所 (0.251)・本文の後ろの書式領域のかけらを落とす所の説明も jtd_blocks.rs に移した。
+// 結果は 0.10610 までと同じ (画像の参照の組は渡した字句の物を指す)。0.10610 までの TypeScript は tests/unit/ref/jtd-ts.ts に凍結してある
 function paragraphs(tokens: JtdToken[]): JtdBlock[] {
-  const out: JtdBlock[] = [];
-  let cur: JtdItem[] = [], table: JtdBlock | null = null, row: JtdBlock[][] | null = null, cell: JtdBlock[] | null = null;
-  // 段落・セル・行の終わりの始末。target は今の段落の行き先 (セルの中ならセル、外なら本文 out)。
-  // end は段落を 1 つ閉じ、endCell・endRow はセル・行を閉じて表に足す
-  const target = () => cell || out;
-  const end = () => { target().push({ items: cur }); cur = []; };
-  const endCell = () => { if (cell) { if (cur.length || !cell.length) end(); cell = null; } };
-  const endRow = () => { endCell(); if (row) { if (table) (table.rows || (table.rows = [])).push(row); row = null; } };
-  // 【変更 0.251】文字の無い表 (図や飾りをセルで作った所) は組まない (コードレビュー_0250 の R9)
-  const endTable = () => { endRow(); if (table) { if (table.rows?.length && !blank(textOf([table]))) out.push(table); table = null; } };
-  for (let k = 0; k < tokens.length; k++) {
-    const t = tokens[k];
-    if (t.kind === 'cell') {
-      if (!table) { if (cur.length) end(); table = { rows: [] }; }
-      endCell();
-      if (!row) row = [];
-      cell = [];
-      row.push(cell);
-    } else if (t.kind === 'ctrl' && t.code === 14) {
-      if (table) endRow();
-      else if (cur.length && !cur.every(x => x.text !== undefined && blank(x.text))) end();
-    } else if (t.kind === 'text') {
-      // 表の行が終わった後に文字が来たら、表はそこまで
-      const tx = t.text || '';
-      if (table && !row) { if (blank(tx)) continue; endTable(); }
-      tx.replace(/\r\n?/g, '\n').split(/[\n\v]/).forEach((s, i) => { if (i) end(); if (s) cur.push({ text: s }); });
-    } else if (t.kind === 'inline') {
-      if (table && !row) endTable();
-      const n = tokens[k + 1];
-      if (t.selector === 3 && n && n.kind === 'skipped' && n.selector === 0x82) { cur.push({ base: t.text, rt: n.text }); k++; }
-      else cur.push({ text: t.text });
-    } else if (t.kind === 'ctrl' && t.code === 12) {
-      endTable();
-      if (cur.length) end();
-      out.push({ page: true });
-    } else if (t.kind === 'imageAnchor') {
-      // 【追加 0.254】画像の参照。間に文字の無い参照は 1 つの組 (横に並べる) にまとめる
-      const list = target();
-      if (cur.length) end();
-      const last = list[list.length - 1];
-      if (last?.anchors) last.anchors.push(t);
-      else list.push({ anchors: [t] });
-    }
-  }
-  endTable();
-  if (cur.length) end();
-  // 本文の後ろに付く書式領域のかけら (Ѐ Ґ ︔ など) と空の段落は落とす
-  const junk = /^[\sЀҐ︔​]*$/;
-  while (out.length) {
-    const p = out[out.length - 1];
-    if (p.page || (p.items?.every(x => x.text !== undefined && junk.test(x.text)))) out.pop();
-    else break;
-  }
-  return out;
+  return jtdParagraphs(tokens);
 }
 // 【追加 0.249】枠 (レイアウト枠) の中の文字 (LayoutBoxText)。TextV.01 の区間ごとに 1 つの枠として読む。
-// 区間の境目は OpenJTD の資料 (RFC 0003) と実データで確かめたもの。枠の位置 (用紙の座標) はまだ読めない。
+// 【変更 0.10611】区間の分け方と段落の組み立ては rust/kernels (jtd_blocks.rs の jtd_layout_boxes)。結果は 0.10610 までと同じ
 function layoutBoxes(data: Uint8Array): JtdBox[] {
-  const boxes: JtdBox[] = [];
-  for (let p = 0; p + 12 <= data.length;) {
-    if (!match(data, p, SEGMENT)) { p++; continue; }
-    const count = new DataView(data.buffer, data.byteOffset + p + 8, 4).getUint32(0, false);
-    const start = p + 12, declaredEnd = start + count * 2;
-    let end = Math.min(data.length, declaredEnd);
-    for (let q = start; q + 8 <= end; q++) if (match(data, q, SEGMENT)) { end = q; break; }
-    end = start + Math.floor((end - start) / 2) * 2;
-    const wrapped = new Uint8Array(32 + end - start);
-    for (let i = 0; i < MAGIC.length; i++) wrapped[i] = MAGIC.charCodeAt(i);
-    for (let i = 0; i < SEGMENT.length; i++) wrapped[20 + i] = SEGMENT.charCodeAt(i);
-    new DataView(wrapped.buffer).setUint32(28, (end - start) / 2, false);
-    wrapped.set(data.subarray(start, end), 32);
-    const blocks = paragraphs(parse(wrapped));
-    boxes.push({ index: boxes.length, truncated: end < declaredEnd, blocks });
-    p = Math.max(end, p + 12);
-    if (boxes.length > JTD_LAYOUT_BOXES) break;
-  }
-  return boxes;
+  return jtdLayoutBoxes(data);
 }
 // 段落・表から見えている文字だけを取り出す (空の枠を除く・文字数を数えるため)
 function textOf(blocks: JtdBlock[]): string {

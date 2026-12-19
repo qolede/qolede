@@ -10,11 +10,12 @@
 //     jtdxSubs・jtdxDoc・jtdxSpans・jtdxTokens (書式の範囲・字句の区切りを JS に渡す口) はこの中に入れて消した
 //   0.9371 jtdParse・jtdFragments: 本文の流れの字句 (jtd.ts の parse・fragments)
 //   0.9891 jtdPic・jtdGci・jtdLinks: 埋め込みの画像 (JPEG・PNG・GIF・DIB)・JSSnapShot32 の画像と文字・図の SVG・埋め込みと枠の組 (jtd_pic.rs)
+//   0.10611 jtdParagraphs・jtdLayoutBoxes: 字句を段落・表・改ページ・画像の参照の組 (blocks) にする所と枠の文字 (jtd.ts の paragraphs・layoutBoxes。jtd_blocks.rs)
 // 画面に触らない。
 // =================================================================================================
 import { takeResult, withKernels } from '../common/kernels';
-import { JTD_DRAW_SIDE, JTD_FRAMES, JTD_IMAGE_PIXELS, JTD_SNAPSHOT_RECORDS } from '../common/limits';   // 【追加 0.9891】
-import type { JtdToken } from './jtd';
+import { JTD_DRAW_SIDE, JTD_FRAMES, JTD_IMAGE_PIXELS, JTD_LAYOUT_BOXES, JTD_SNAPSHOT_RECORDS, PARA_HEAD_SCAN } from '../common/limits';   // 【追加 0.9891】(0.10611 JTD_LAYOUT_BOXES・PARA_HEAD_SCAN)
+import type { JtdBlock, JtdBox, JtdToken } from './jtd';
 
 const ascii = new TextDecoder('latin1');   // base64 の文字は ASCII だけ (windows-1252 でも同じ)
 // 【追加 0.9371】字句の字 (UTF-16)。Rust の側で使えない符号は U+FFFD にしてあるので、整った UTF-16 だけが来る。先頭の U+FEFF も字として残す
@@ -90,4 +91,60 @@ export function jtdGci(data: Uint8Array): unknown {
 export function jtdLinks(info: Uint8Array, frame: Uint8Array): [number, number, number, number, number, number, boolean | null][] | null {
   const r = withKernels((k, put) => { const a = put(info), b = put(frame); return k.jtd_links(a.ptr, a.len, b.ptr, b.len, JTD_FRAMES) === 1 ? takeResult(k) : null; });
   return r ? JSON.parse(utf8.decode(r)) : null;
+}
+
+/** 【追加 0.10611】字句を本文の並び (blocks) にする (jtd_blocks.rs の jtd_paragraphs)。字句は jtd_parse の結果と同じ形にして渡す。
+ *  文字は渡した字句の文字から切り出し、画像の参照の組 (anchors) は渡した字句の物を指す (本文の参照の一覧と同じ物) */
+export function jtdParagraphs(tokens: JtdToken[]): JtdBlock[] {
+  let m = 0;
+  for (const t of tokens) if (t.kind === 'text' || t.kind === 'inline' || t.kind === 'skipped') m += (t.text || '').length;
+  const buf = new ArrayBuffer(8 + tokens.length * 16 + m * 2), w = new Uint32Array(buf, 0, 2 + tokens.length * 4), u = new Uint16Array(buf, 8 + tokens.length * 16, m);
+  w[0] = tokens.length; w[1] = m;
+  let p = 0;
+  const put = (s: string | undefined) => { const at = p; s = s || ''; for (let i = 0; i < s.length; i++) u[p++] = s.charCodeAt(i); return [at, s.length]; };
+  tokens.forEach((t, i) => {
+    const q = 2 + i * 4;
+    if (t.kind === 'text') { const [a, n] = put(t.text); w[q + 1] = a; w[q + 2] = n; }
+    else if (t.kind === 'inline' || t.kind === 'skipped') { w[q] = t.kind === 'inline' ? 1 : 2; w[q + 1] = t.selector ?? 0; const [a, n] = put(t.text); w[q + 2] = a; w[q + 3] = n; }
+    else if (t.kind === 'ctrl') { w[q] = 3; w[q + 1] = t.code ?? 0; }
+    else if (t.kind === 'cell') w[q] = 4;
+    else { w[q] = 5; w[q + 1] = t.frameRef ?? 0; w[q + 2] = t.byteStart ?? 0; }
+  });
+  const r = withKernels((k, put2) => { const d = put2(new Uint8Array(buf)); return k.jtd_paragraphs(d.ptr, d.len) === 1 ? takeResult(k) : null; });
+  if (!r) return [];
+  // jtd_blocks.rs の put_blocks の並びを物にする。文字は字句の文字から切り出し、画像の参照は字句の物を指す
+  const v = new Uint32Array(r.buffer, r.byteOffset, r.byteLength >> 2);
+  let at = 0;
+  const blocks = (): JtdBlock[] => {
+    const out: JtdBlock[] = [];
+    for (let n = v[at++]; n > 0; n--) {
+      const kind = v[at++];
+      if (kind === 0) {
+        const items: { text?: string; base?: string; rt?: string }[] = [];
+        for (let m = v[at++]; m > 0; m--) {
+          const ik = v[at++], ti = v[at++], t = tokens[ti];
+          if (ik === 0) { const s0 = v[at++], l = v[at++]; items.push({ text: (t.text || '').substring(s0, s0 + l) }); }
+          else if (ik === 1) items.push({ text: t.text });
+          else items.push({ base: t.text, rt: tokens[ti + 1].text });
+        }
+        out.push({ items });
+      } else if (kind === 1) out.push({ page: true });
+      else if (kind === 2) {
+        const rows: JtdBlock[][][] = [];
+        for (let rn = v[at++]; rn > 0; rn--) { const row: JtdBlock[][] = []; for (let cn = v[at++]; cn > 0; cn--) row.push(blocks()); rows.push(row); }
+        out.push({ rows });
+      } else {
+        const anchors: JtdToken[] = [];
+        for (let m = v[at++]; m > 0; m--) anchors.push(tokens[v[at++]]);
+        out.push({ anchors });
+      }
+    }
+    return out;
+  };
+  return blocks();
+}
+/** 【追加 0.10611】枠 (LayoutBoxText) の中の文字 (jtd_blocks.rs の jtd_layout_boxes)。画像の参照は字句の物 ({ kind, frameRef, byteStart }) */
+export function jtdLayoutBoxes(data: Uint8Array): JtdBox[] {
+  const r = withKernels((k, put) => { const d = put(data); return k.jtd_layout_boxes(d.ptr, d.len, PARA_HEAD_SCAN, JTD_LAYOUT_BOXES) === 1 ? takeResult(k) : null; });
+  return r ? JSON.parse(utf8.decode(r)) : [];
 }

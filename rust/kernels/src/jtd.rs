@@ -357,7 +357,19 @@ fn read_inline(u: &Units, i: i64, max: i64, out: &mut Vec<u16>) -> (i64, bool) {
 /// 4 = セル、5 = 画像の参照 (a = frameRef, b = byteStart)。scan は PARA_HEAD_SCAN
 #[no_mangle]
 pub unsafe extern "C" fn jtd_parse(data: *const u8, len: usize, scan: u32) -> u32 {
-    let d = bytes(data, len);
+    let (toks, text) = parse_tokens(bytes(data, len), scan);
+    let mut out = Vec::with_capacity(8 + toks.len() * 16 + text.len() * 2);
+    le_push(&mut out, toks.len() as u32);
+    le_push(&mut out, text.len() as u32);
+    for t in &toks { for v in t { le_push(&mut out, *v); } }
+    for x in &text { out.extend_from_slice(&x.to_le_bytes()); }
+    set_result(out);
+    0
+}
+/// 【変更 0.10611】jtd_parse の本体。字句 [種類, a, b, c] の並びと、字句の文字を続けたもの (UTF-16)。
+/// 種類 0 文字 (a 文字の始まり・b 長さ)、1 インライン (a selector・b 始まり・c 長さ)、2 読み飛ばし (同じ)、3 制御 (a 符号)、4 セル、5 画像の参照 (a frameRef・b byteStart)。
+/// jtd_blocks.rs (段落・枠の文字) も使う
+pub(crate) fn parse_tokens(d: &[u8], scan: u32) -> (Vec<[u32; 4]>, Vec<u16>) {
     let all: Vec<u16> = d.chunks_exact(2).map(|c| (c[0] as u16) << 8 | c[1] as u16).collect();
     let header = d.len() >= 32 && &d[0..8] == b"SsmgV.01" && &d[20..28] == b"TextV.01";
     let length = if header { u32::from_be_bytes([d[28], d[29], d[30], d[31]]) as usize } else { all.len() };
@@ -439,13 +451,7 @@ pub unsafe extern "C" fn jtd_parse(data: *const u8, len: usize, scan: u32) -> u3
         i += 1;
     }
     flush(&mut toks, &mut text, &mut run);
-    let mut out = Vec::with_capacity(8 + toks.len() * 16 + text.len() * 2);
-    le_push(&mut out, toks.len() as u32);
-    le_push(&mut out, text.len() as u32);
-    for t in &toks { for v in t { le_push(&mut out, *v); } }
-    for x in &text { out.extend_from_slice(&x.to_le_bytes()); }
-    set_result(out);
-    0
+    (toks, text)
 }
 
 /// 【jtd_fragments】OLE 複合文書でない一太郎文書の本文の断片 (SsmgV.01 + TextV.01) の (始まり, 終わり) の並び (jtd.ts の fragments)
