@@ -492,6 +492,14 @@ export interface KernelsExports {
   zip_cd_ok(cdOff: number, cdSize: number, size: number, max: number): number;
   zip_central(data: number, len: number, cdOff: number, count: number, max: number): number;
   zip_salvage(data: number, len: number, withPartial: number, max: number): number;
+  // 【追加 0.9963】LZH・tar・gz の目次 (archive_toc.rs。呼ぶ所は common/archive.ts)
+  lzh_find(data: number, len: number): number;
+  lzh_head(data: number, len: number, p: number, l3: number): number;
+  lzh_list(data: number, len: number, max: number, l3: number): number;
+  tar_head(data: number, len: number, p: number, total: number): number;
+  tar_pax(data: number, len: number): number;
+  gz_name(data: number, len: number): number;
+  gz_members(data: number, len: number, limit: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;

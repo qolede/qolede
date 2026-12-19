@@ -63,6 +63,16 @@ pub(crate) fn run(input: &[u8], start: usize, prefix: &[u8], limit: usize) -> Re
     }
 }
 
+/// 【追加 0.9963】Deflate を初めから展開し、cap バイトで止める (止めたときも Ok)。inflate64 の deflate64 = 0 と同じ。
+/// メンバーが 2 つ以上の gzip (archive_toc.rs の gz_members) が使う。返すのは (出力, 使った入力のバイト数)
+pub(crate) fn run_cap(src: &[u8], cap: usize) -> Result<(Vec<u8>, usize), E> {
+    let mut out = Vec::new();
+    match raw(src, &[], &mut out, cap, src.len().saturating_mul(4).min(cap)) {
+        (End::Done, used) | (End::Full, used) => Ok((out, used)),
+        _ => Err(E::Broken),
+    }
+}
+
 /// 0 = できた (result に辞書を除いた出力、consumed に使った入力のバイト数)、1 = 壊れている、2 = 上限を超えた
 #[no_mangle]
 pub unsafe extern "C" fn inflate_raw(input: *const u8, input_len: usize, start: usize, prefix: *const u8, prefix_len: usize, limit: usize) -> i32 {

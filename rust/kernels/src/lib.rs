@@ -94,6 +94,7 @@ mod xlsx;   // 【追加 0.9914】Excel ブック (xlsx) の全体 (シートの
 mod yaml;   // 【追加 0.9931】YAML の読み (saphyr-parser の出来事から js-yaml の Core Schema と同じ値に)
 mod cad_thumb;   // 【追加 0.9961】DWG・DXF の埋め込み縮小画像の取り出しと一覧に置く RGBA
 mod zip_toc;   // 【追加 0.9962】ZIP 書庫の目次 (終端レコード・ZIP64・中央ディレクトリ・頭からたどる)
+mod archive_toc;   // 【追加 0.9963】LZH・tar・gz の目次 (LZH の頭・tar の見出し・pax の path・gzip の名前とメンバーの展開)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate.rs の展開が置き、consumed() で読む)
