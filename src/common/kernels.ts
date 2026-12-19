@@ -221,7 +221,6 @@ export interface KernelsExports {
   // 【追加 0.9891】一太郎の埋め込みの画像・JSSnapShot32・図 (gciSvg)・埋め込みと枠の組 (jtd_pic.rs。kind 1 JPEG・2 画像・3 DIB・4 JSSnapShot32)
   jtd_pic(kind: number, data: number, len: number, pix: number, recs: number): number;
   jtd_gci(data: number, len: number, side: number): number;
-  jtd_links(info: number, il: number, frame: number, fl: number, maxFrames: number): number;
   // 【追加 0.10611】一太郎の本文の段落・表 (jtd_blocks.rs。jtd_paragraphs は jtd_parse の結果と同じ形の字句、jtd_layout_boxes は LayoutBoxText)
   jtd_paragraphs(data: number, len: number): number;
   jtd_layout_boxes(data: number, len: number, scan: number, limit: number): number;
@@ -230,6 +229,13 @@ export interface KernelsExports {
   jtd_frame_figures(nums: number, nl: number, data: number, dl: number, lim: number): number;
   // 【追加 0.10652】一太郎のシートの並び (jtd_sheets.rs。has: 1 SheetInfo・2 DocItemInfo・4 OleSheet/ItemInfo があるか)
   jtd_sheets(info: number, il: number, items: number, tl: number, oi: number, ol: number, has: number, dirs: number, dl: number): number;
+  // 【追加 0.10731】一太郎の文書 1 枚の読みの段取り (jtd_read.rs。1 枚ごとに起こした部品で begin → embed・press → figs → end の順に呼ぶ)
+  jtd_read_begin(cfg: number, cl: number, data: number, dl: number): number;
+  jtd_read_embed(n: number, data: number, len: number): number;
+  jtd_read_press(n: number, data: number, len: number): number;
+  jtd_read_figs(nums: number, nl: number, data: number, dl: number, lim: number): number;
+  jtd_read_end(): number;
+  jtd_link_match(info: number, il: number, frame: number, fl: number, maxFrames: number, nums: number, nl: number): number;   // 【追加 0.10731】画像・図と本文の目印 (Jtd.linkAnchors)
   // 【追加 0.9381】MPEG のプログラムストリーム・MPEG-TS の分け方、AC-3・ADTS の区切り、DVD の LPCM (demux.rs)
   ps_parse(data: number, len: number, ts: number, last: number, state: number): number;
   audio_frames(data: number, len: number, kind: number): number;

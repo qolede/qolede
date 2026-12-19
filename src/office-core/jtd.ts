@@ -1,5 +1,5 @@
 import { EMF_RECORDS_JTD, PARA_HEAD_SCAN } from '../common/limits';   // 【変更 0.516】上限は台帳から (【変更 0.9891】画像・図の上限は jtd-kernels.ts から部品へ。0.10611 枠の数の上限も)
-import { jtdFragments, jtdGci, jtdLayoutBoxes, jtdLinks, jtdParagraphs, jtdParse, jtdPic } from './jtd-kernels';   // 【追加 0.9371】rust/kernels に移した所 (0.10611 jtdParagraphs・jtdLayoutBoxes)
+import { jtdFragments, jtdGci, jtdLayoutBoxes, jtdLinkMatch, jtdParagraphs, jtdParse, jtdPic, snapOf } from './jtd-kernels';   // 【追加 0.9371】rust/kernels に移した所 (0.10611 jtdParagraphs・jtdLayoutBoxes)
 import { emfSvgK, pressSvgK, wmfSvgK } from '../common/metafile-kernels';   // 【追加 0.9771】EMF・WMF の図は rust/kernels (metafile.rs)
 // -------------------------------------------------------------------------------------------------
 // 入口: ファイルの中身 (拡張子ではなく先頭のバイト) で形式を見分けて開く
@@ -35,10 +35,6 @@ export interface JtdImage { width: number; height: number; data: Uint8Array; mim
 export interface JtdVector { format: string; width: number; height: number; svg: string; texts: string[]; unsupportedRecords: (number | string)[];
   approximate: boolean; n?: number; geometry?: any; frame?: number[]; byteStart?: number; byteEnd?: number; truncated?: boolean; frameId?: number; }   // 【変更 0.1023】frameId: 図形の枠の番号
 
-// 【変更 0.10611】space・blank は jtd-read.ts の空の枠・文字の確かめにも使う (同じ決まりを rust/kernels/src/jtd_blocks.rs の space・blank にも写してある)
-const space = (c: number) => (c >= 9 && c <= 13) || (c >= 0x1c && c <= 0x20) || c === 0x1680 || (c >= 0x2000 && c <= 0x2006) ||
-  (c >= 0x2008 && c <= 0x200a) || [0x2028, 0x2029, 0x205f, 0x3000].includes(c);
-const blank = (s: string) => [...s].every(ch => space(ch.codePointAt(0) ?? 0));
 // 本文の流れ (または本文の断片) を、文字・インライン区間・制御コードの並び (tokens) にする。
 // 【変更 0.9371】字句に分けるのは rust/kernels (jtd.rs の jtd_parse。jtd-kernels.ts の jtdParse)。0.9371 までの TypeScript
 //   (段落の頭の自動番号 paragraphPrefix・段落の始まり runStart・セルの印・インライン区間 readInline・罫線の字の読み飛ばしを含む) を
@@ -66,21 +62,12 @@ function paragraphs(tokens: JtdToken[]): JtdBlock[] {
 function layoutBoxes(data: Uint8Array): JtdBox[] {
   return jtdLayoutBoxes(data);
 }
-// 段落・表から見えている文字だけを取り出す (空の枠を除く・文字数を数えるため)
-function textOf(blocks: JtdBlock[]): string {
-  let s = '';
-  for (const b of blocks) {
-    if (b.items) for (const x of b.items) s += x.base !== undefined ? x.base : x.text;
-    else if (b.rows) for (const r of b.rows) for (const c of r) s += textOf(c);
-  }
-  return s;
-}
+// 【変更 0.10731】textOf・blank (段落・表から見えている文字・空白だけか) は rust/kernels (jtd_blocks.rs の text_of・blank) だけにした (readJtd の数え・枠の文字の空の見分けは jtd_read.rs)
 // 【変更 0.9891】埋め込みの画像 (0.252 embeddedJpeg・0.254 embeddedImage・0.262 embeddedDib)、JSSnapShot32 の画像と文字 (0.268 snapshot32)、
 // その線・図形・文字の SVG (0.270 gciSvg)、/EmbeddingInfo と /Frame の組 (0.254 linkAnchors のバイトを読む所) は rust/kernels (jtd_pic.rs) に移した
 // (作者の方針 2026-12-18「WebAssembly で処理できない処理を除き、なるべく Rust/WebAssembly で。直すときに両方を触らずに済むように」)。
 // 読み方 (形・印・上限・SVG の文字) の説明も jtd_pic.rs に移した。結果は 0.9861 までと同じ。0.9861 までの TypeScript は tests/unit/ref/jtd-ts.ts に凍結してある。
 // ここでは結果のバイト列を画像・図の物にするだけ
-const utf8 = new TextDecoder('utf-8');
 /** 埋め込み (/EmbedItems/Embedding N/Contents) の JPEG。合わなければ null */
 function embeddedJpeg(b: Uint8Array): JtdImage | null {
   const r = b ? jtdPic(1, b) : null;
@@ -111,11 +98,7 @@ function embeddedDib(b: Uint8Array): JtdImage | null {
 /** \x03EmbeddedPress の JSSnapShot32 (GCI) の画像 (BMP) と文字 (同じ Y の字をつないだ行と書体名)。形が合わなければ null */
 function snapshot32(b: Uint8Array): { images: JtdImage[]; texts: { s: string; font: string | null }[] } | null {
   const r = b ? jtdPic(4, b) : null;
-  if (!r) return null;
-  const jl = new DataView(r.buffer).getUint32(r.length - 4, true);
-  const j = JSON.parse(utf8.decode(r.subarray(0, jl))) as { i: [number, number, number, number][]; t: [string, string | null][] };
-  const images: JtdImage[] = j.i.map(([width, height, o, n]) => ({ width, height, data: r.slice(jl + o, jl + o + n), mime: 'image/bmp' }));
-  return { images, texts: j.t.map(([s, font]) => ({ s, font })) };
+  return r ? snapOf(r) : null;
 }
 /** JSSnapShot32 (GCI) の線・図形・文字を SVG にする。描けるものが無ければ null (snapshot32 が通ったものだけに使う) */
 function gciSvg(b: Uint8Array): JtdVector | null {
@@ -124,23 +107,17 @@ function gciSvg(b: Uint8Array): JtdVector | null {
 // 【追加 0.254】画像と本文の参照を結び付ける (jtd.js の linkImageAnchors を移した。OpenJTD の rjtd-model の
 // EmbeddingInfo・Frame の観察の控えめな部分)。寸法が一致し、画像・枠・参照が 1 対 1 のものだけ placement を付ける
 // 【変更 0.255】図形の項目 (クラス名の長さ 0) も読み進める。vectors (文字枠・図形) には placement ではなく geometry (寸法の控え) を付ける
-// 【変更 0.9891】/EmbeddingInfo と /Frame から埋め込みと枠の組を作る所は rust/kernels (jtd_pic.rs の jtd_links)。ここは本文の目印と結ぶだけ
+// 【変更 0.9891】/EmbeddingInfo と /Frame から埋め込みと枠の組を作る所は rust/kernels (jtd_pic.rs の links)。【変更 0.10731】本文の目印と結ぶ所も (jtd_read.rs の link_match)。ここは結果を物に書くだけ
 function linkAnchors(info: Uint8Array | null, frame: Uint8Array | null, images: JtdImage[], tokens: JtdToken[], vectors: JtdVector[] | null) {
   if (!info || !frame) return;
-  const found = jtdLinks(info, frame);
+  // 【変更 0.10731】組と目印の結び付け (寸法・1 対 1・同じ埋め込みの画像と図は先の 1 つだけ) は rust/kernels (jtd_read.rs の link_match。readJtd と同じ所)
+  const anchors = tokens.filter(t => t.kind === 'imageAnchor');
+  const found = jtdLinkMatch(info, frame, images.map(im => im.n), (vectors || []).map(v => v.n), anchors.map(t => [t.frameRef ?? NaN, t.byteStart ?? 0]));
   if (!found) return;
-  const links = found.map(([index, frameRef, x, y, width, height, vector]) => ({ index, frameRef, x, y, width, height, vector }));
-  const objs: [JtdImage | JtdVector, boolean][] = (images.map(im => [im, false]) as [JtdImage | JtdVector, boolean][]).concat((vectors || []).map(v => [v, true] as [JtdVector, boolean]));
-  const used = new Set<object>();
-  for (const [im, vec] of objs) {
-    const m = links.filter(l => l.index === im.n && (l.vector === vec || l.vector === null));
-    if (m.length !== 1 || used.has(m[0])) continue;   // 【変更 0.6903】同じ埋め込みから画像と図形の両方が読めたときは、先の 1 つだけ (二重に描かない)
-    const link = m[0], anchors = tokens.filter(t => t.kind === 'imageAnchor' && t.frameRef === link.frameRef);
-    if (anchors.length !== 1 || links.filter(l => l.frameRef === link.frameRef).length !== 1) continue;
-    const g = { ...link, vector: vec, anchorByte: anchors[0].byteStart };   // 寸法の単位は 0.01mm
-    used.add(link);
-    if (vec) (im as JtdVector).geometry = g;   // 図形は寸法の控えだけ (重ね合わせの位置はまだ分からない)
-    else (im as JtdImage).placement = g;
+  for (const [vec, i, index, frameRef, x, y, width, height, anchorByte] of found) {
+    const g = { index, frameRef, x, y, width, height, vector: vec === 1, anchorByte };   // 寸法の単位は 0.01mm
+    if (vec) (vectors as JtdVector[])[i].geometry = g;   // 図形は寸法の控えだけ (重ね合わせの位置はまだ分からない)
+    else images[i].placement = g;
   }
 }
 // 【変更 0.9771】文字枠・図形 (/EmbedItems/Embedding N/\x03EmbeddedPress の METAFILE > WMF > WMFC > EMF、ENHMETA の包み) と EMF・WMF を
@@ -156,4 +133,4 @@ const emfSvg = (b: Uint8Array, start: number, length: number, maxRecords: number
 /** "METAFILE" の包装 (48 バイト。+36・+40 が 0.01 mm の幅・高さ) の後ろの WMF の命令を SVG にする。WMFC (EMF を包んだもの) は null */
 const wmfSvg = (input: Uint8Array | ArrayBuffer): JtdVector | null => wmfSvgK(bytes(input));
 // 【変更 0.1734】即時関数 (export const Jtd = (() => { … return { … }; })()) をやめ、中の関数をモジュールの直下に置いた (中身はそのまま、字下げだけ)
-export const Jtd = { parse, fragments, paragraphs, layoutBoxes, textOf, blank, embeddedJpeg, embeddedImage, embeddedDib, snapshot32, gciSvg, linkAnchors, parseEmbeddedPress, wmfSvg, emfSvg };   // 【変更 0.262】embeddedDib (0.268 snapshot32、0.270 gciSvg、0.275 wmfSvg、0.405 emfSvg)
+export const Jtd = { parse, fragments, paragraphs, layoutBoxes, embeddedJpeg, embeddedImage, embeddedDib, snapshot32, gciSvg, linkAnchors, parseEmbeddedPress, wmfSvg, emfSvg };   // 【変更 0.262】embeddedDib (0.268 snapshot32、0.270 gciSvg、0.275 wmfSvg、0.405 emfSvg)

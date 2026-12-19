@@ -25,7 +25,7 @@ const HAIR: i64 = 6;   // 一番細い線 (1/40 mm)
 
 /// 上限 (src/common/limits.ts の JTD_FIGURES・JTD_FIGURE_CMDS・JTD_FIGURE_DEPTH・JTD_FIGURE_SIDE・JTD_FIGURE_SVG_CHARS・JTD_TEXTURE_PIXELS)
 #[derive(Clone, Copy)]
-struct Lim { figures: usize, cmds: i64, depth: i64, side: i64, chars: usize, pixels: i64 }
+pub(crate) struct Lim { figures: usize, cmds: i64, depth: i64, side: i64, chars: usize, pixels: i64 }
 
 struct B<'a>(&'a [u8]);
 impl B<'_> {
@@ -304,8 +304,8 @@ fn json_str(o: &mut String, s: &str) {
     o.push('"');
 }
 
-fn lim_of(l: &[u32; 6]) -> Lim { Lim { figures: l[0] as usize, cmds: l[1] as i64, depth: l[2] as i64, side: l[3] as i64, chars: l[4] as usize, pixels: l[5] as i64 } }
-unsafe fn lims(p: *const u8) -> [u32; 6] { let s = bytes(p, 24); let w = |i: usize| u32::from_le_bytes([s[i * 4], s[i * 4 + 1], s[i * 4 + 2], s[i * 4 + 3]]); [w(0), w(1), w(2), w(3), w(4), w(5)] }
+pub(crate) fn lim_of(l: &[u32; 6]) -> Lim { Lim { figures: l[0] as usize, cmds: l[1] as i64, depth: l[2] as i64, side: l[3] as i64, chars: l[4] as usize, pixels: l[5] as i64 } }
+pub(crate) unsafe fn lims(p: *const u8) -> [u32; 6] { let s = bytes(p, 24); let w = |i: usize| u32::from_le_bytes([s[i * 4], s[i * 4 + 1], s[i * 4 + 2], s[i * 4 + 3]]); [w(0), w(1), w(2), w(3), w(4), w(5)] }
 
 /// 【jtd_figures】FDMVector (data) と FDMBitmap (bm) の図形 → [{ w, h, svg, alt: [w, h, svg] | null }] の JSON。
 /// lim は u32 LE × 6 (JTD_FIGURES・JTD_FIGURE_CMDS・JTD_FIGURE_DEPTH・JTD_FIGURE_SIDE・JTD_FIGURE_SVG_CHARS・JTD_TEXTURE_PIXELS)
@@ -329,7 +329,7 @@ pub unsafe extern "C" fn jtd_figures(data: *const u8, len: usize, bm: *const u8,
 /// 枠の a と c の大きさが近いか (1/100 mm。20 か a の 1/50 まで)
 fn near(a: f64, c: f64) -> bool { (a - c).abs() <= f64::max(20.0, (a / 50.0).trunc()) }
 /// 枠 1 つ (kind・item・id・w・h と、渡した並びの何番目か)
-struct Fr { k: usize, kind: f64, item: f64, id: f64, w: f64, h: f64 }
+pub(crate) struct Fr { pub(crate) k: usize, pub(crate) kind: f64, pub(crate) item: f64, pub(crate) id: f64, pub(crate) w: f64, pub(crate) h: f64 }
 
 /// 各枠が見せる図形 (図形の番号, 手前の形の外形で描いたものを使うか)。図形は枠のほぼ順に並ぶが、文字枠の図形が後ろに来るなどで
 /// ずれるので、枠は前の枠が取った図形の次から数えて同じ大きさの図形を取る。同じ大きさの図形が無い枠 (枠より小さく描いた組) は、
@@ -395,6 +395,21 @@ pub unsafe extern "C" fn jtd_frame_figures(nums: *const u8, nl: usize, data: *co
     let mut box_anchors: Vec<(f64, Vec<f64>)> = Vec::with_capacity(nbx);
     for _ in 0..nbx { let layout = num(); let m = num() as usize; box_anchors.push((layout, (0..m).map(|_| num()).collect())); }
     let mut o = String::from("[");
+    for (n, (k, svg, layout)) in frame_figures(&frames, stores, p, d, &box_anchors, lim).iter().enumerate() {
+        if n > 0 { o.push(','); }
+        let _ = write!(o, "[{},", k);
+        json_str(&mut o, svg);
+        o.push(',');
+        match layout { Some(l) => js_num_push(&mut o, *l), None => o.push_str("null") }
+        o.push(']');
+    }
+    o.push(']');
+    set_result(o.into_bytes());
+    1
+}
+/// 【追加 0.10731】jtd_frame_figures の本体: [(枠の番号 (frames の何番目), svg, layout)]。stores は (layout, 位置, FDMVector の長さ, FDMBitmap の長さ)、p はその合計 (jtd_read.rs も使う)
+pub(crate) fn frame_figures(frames: &[Fr], mut stores: Vec<(Option<f64>, usize, usize, usize)>, p: usize, d: &[u8], box_anchors: &[(f64, Vec<f64>)], lim: Lim) -> Vec<(usize, String, Option<f64>)> {
+    let mut out: Vec<(usize, String, Option<f64>)> = Vec::new();
     let mut k4: Vec<&Fr> = frames.iter().filter(|f| f.kind == 4.0).collect();
     if !k4.is_empty() && p <= d.len() {
         k4.sort_by(|a, c| { let x = a.item - c.item; if x != 0.0 && !x.is_nan() { sign(x) } else { sign(a.id - c.id) } });
@@ -409,7 +424,6 @@ pub unsafe extern "C" fn jtd_frame_figures(nums: *const u8, nl: usize, data: *co
         let mut scopes: Vec<(Option<f64>, Vec<&Fr>)> = box_anchors.iter().map(|(layout, ids)| (Some(*layout), k4.iter().copied().filter(|f| ids.iter().any(|&i| same(i, f.id))).collect())).collect();
         scopes.push((None, k4.iter().copied().filter(|f| !anchored.iter().any(|&i| same(i, f.id))).collect()));
         let mut stray: Vec<&Fr> = Vec::new();
-        let mut first = true;
         for (want, fr0) in scopes {
             let idx: Vec<usize> = (0..figs.len()).filter(|&i| figs[i].is_some() && layout_of[i] == want).collect();
             let fr: Vec<&Fr> = if want.is_none() { let mut x = fr0; x.append(&mut stray); x } else { fr0 };
@@ -418,17 +432,10 @@ pub unsafe extern "C" fn jtd_frame_figures(nums: *const u8, nl: usize, data: *co
             for (k, f) in fr.iter().enumerate() {
                 let Some((gi, use_alt)) = picked[k] else { if want.is_some() { stray.push(f); } continue };
                 let Some(g) = figs[gi].take() else { if want.is_some() { stray.push(f); } continue };
-                if !first { o.push(','); }
-                first = false;
-                let _ = write!(o, "[{},", f.k);
-                json_str(&mut o, match (&g.alt, use_alt) { (Some(a), true) => &a.2, _ => &g.svg });
-                o.push(',');
-                match layout_of[gi] { Some(l) => js_num_push(&mut o, l), None => o.push_str("null") }
-                o.push(']');
+                out.push((f.k, match g.alt { Some(a) if use_alt => a.2, _ => g.svg }, layout_of[gi]));
             }
         }
     }
-    o.push(']');
-    set_result(o.into_bytes());
-    1
+    out
 }
+

@@ -121,4 +121,16 @@ function fonts(b: Uint8Array | null | undefined): Map<number, string> {
 }
 // 【変更 0.1734】即時関数 (export const JtdX = (() => { … return { … }; })()) をやめ、中の関数をモジュールの直下に置いた
 // 【変更 0.9861】mergeCells (セルの縦の結合) は jtdx.rs の中だけで使うので外した (試験は tests/unit/ref/jtdx-ts.ts の mergeCells で確かめる)
-export const JtdX = { normalize, parseBlocks, pageSetup, fonts, headerTexts, frames, textBoxes, background, footnotes };   // 【変更 0.1024】background (0.1025 footnotes、0.1026 mergeCells)   // 【変更 0.267】pageNumberFormat (0.1019 headerTexts に替えた)
+/** 【追加 0.10731】readJtd の書式付きの本文 (jtd_read.rs が 1 つの JSON にしたもの) の組み立てを物にする。bg: /HtmlAdditionalData (背景の絵を写す元)。
+ *  鍵の並びは 0.10652 までの readJtd と同じ (blocks・page・fonts・textBoxes・background・footnotes・枠の番号) */
+function formattedOf(f: Record<string, unknown> & { blocks: Graph }, bg: Uint8Array | null | undefined): unknown {
+  const x = f as Record<string, any>;   // JSON の形はこの関数の中だけ
+  x.blocks = blocksOf(f.blocks);
+  if (x.page) for (const hd of x.page.headers) if ('blocks' in hd) hd.blocks = blocksOf(hd.blocks);
+  x.fonts = new Map(x.fonts);
+  if (x.textBoxes) for (const b of x.textBoxes) b.blocks = blocksOf(b.blocks);
+  if ('background' in x) { const r = x.background; x.background = r && bg ? { color: r.color, pic: r.pic ? { mime: r.pic.mime, data: bg.slice(r.pic.at, r.pic.at + r.pic.len) } : null } : null; }
+  if (x.footnotes) x.footnotes = x.footnotes.map(([marker, g]: [string, Graph]) => ({ marker, blocks: blocksOf(g) }));
+  return x;
+}
+export const JtdX = { normalize, parseBlocks, pageSetup, fonts, headerTexts, frames, textBoxes, background, footnotes, formattedOf };   // 【変更 0.10731】formattedOf   // 【変更 0.1024】background (0.1025 footnotes、0.1026 mergeCells)   // 【変更 0.267】pageNumberFormat (0.1019 headerTexts に替えた)
