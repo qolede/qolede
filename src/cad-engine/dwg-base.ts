@@ -306,18 +306,12 @@ export class BaseDwgParser {
     const ctrl = this.layerCtrl;
     if (ctrl && this.objectMap.has(ctrl)) {
       try {
-        const info = this.getObjectReaderAndType(this.objectMap.get(ctrl));
-        const r = info.reader;
-        const { numReactors, xDicMissing } = this._objHead(info);
-        const numEntries = r.readBL();
-        const hr = this.handleSectionReader(info);
-        hr.readHandle(); // parent
-        for (let i = 0; i < numReactors; i++) hr.readHandle();
-        if (!xDicMissing) hr.readHandle();
+        // 【変更 0.10904】読み (見出し・件数・ハンドルの区画) は rust/kernels の dwg_tbl.rs (dwg_tbl の 2008)。画層を読む前にハンドルを写しておく
+        const c = this._openControl(ctrl);
         // 【安全策】壊れたファイルでは numEntries が巨大値になりうるので上限を設ける
-        const n = Math.max(0, Math.min(numEntries, DWG_LAYER_ENTRIES));
+        const n = Math.max(0, Math.min(c.nEnt, DWG_LAYER_ENTRIES));
         for (let i = 0; i < n; i++) {
-          const h = DwgHelpers.resolveHandle(hr.readHandle(), ctrl);
+          const h = c.next();
           const lay = this.parseLayerObject(h);
           if (lay) layers[lay.name] = lay;
         }
@@ -479,17 +473,26 @@ export class BaseDwgParser {
   // 読む順と、壊れたときに止まる所は 0.1511 と同じ (見本 661 個の DWG で読み取りの結果が同じことを確かめた)。R2000 までは Dwg2000Parser が持つ
   // (【変更 0.1671】_openBlockControl は R2000 の readControlEntries も使う)
   /** BLOCK_CONTROL を開き、ハンドル部の親・反応・外部辞書を読み終えた所のリーダーと、ブロックの数を返す */
-  _openBlockControl() {
-    const info = this.getObjectReaderAndType(this.objectMap.get(this.blockCtrl));
-    const { numReactors, xDicMissing } = this._objHead(info);
-    const nEnt = info.reader.readBL();
-    // 【変更 0.1223】ds の誤った制御オブジェクトは読み終えた所から (handleSectionReader)
-    const hr = this.handleSectionReader(info);
-    hr.readHandle();
-    for (let i = 0; i < numReactors; i++) hr.readHandle();
-    if (!xDicMissing) hr.readHandle();
-    return { hr, nEnt };
+  _openBlockControl() { return this._openControl(this.blockCtrl); }
+  /** 【追加 0.10904】表の管理のオブジェクト (LAYER_CONTROL・BLOCK_CONTROL など) を開き、件数と、ハンドルの並び (親・反応・外部辞書の後) を
+   *  前から 1 つずつ返す next を返す。読みは rust/kernels の dwg_tbl.rs (dwg_tbl の 2008) で、件数 + 2 個までを先に読む。
+   *  読めなかった所の next は、その所で止まった知らせを投げる (0.10903 までの readHandle と同じ) */
+  _openControl(ctrl: bigint): { nEnt: number; next(): bigint } {
+    const info = this.getObjectReaderAndType(this.objectMap.get(ctrl));
+    const K = this._kernOf(info.reader), { R, st } = K.tbl(2008, info, this.ver);
+    if (!Number.isNaN(R[2])) info.ds = R[2];
+    if (st) throw DwgKernel.error(st);
+    const nEnt = R[8], got = R[9], hst = R[10], F = kernelsF64(K.k).slice(0, 5 * got);
+    let i = 0;
+    return {
+      nEnt,
+      next: () => {
+        if (i >= got) throw DwgKernel.error(hst);
+        return DwgHelpers.resolveHandle(DwgKernel.ref(F, 5 * i++)!, ctrl);
+      }
+    };
   }
+
   /** ブロックの見出しを読み、名前・基点・持っている図形のハンドルを返す。ブロックの見出しでない・*Model_Space は null。
    *  model は *MODEL_SPACE を読むとき (種類と名前を確かめない。外部参照でも図形の数を読む。0.1511 までと同じ) */
   _readBlockHeader(h: bigint, model: boolean): { rawBName: string; basePt: number[]; oHdrs: bigint[] } | null {
@@ -545,12 +548,12 @@ export class BaseDwgParser {
     const blocks: Record<string, CadBlock> = {};
     if (!this.blockCtrl) return blocks;
     try {
-      const { hr, nEnt } = this._openBlockControl();
+      const c = this._openBlockControl(), nEnt = c.nEnt;
       const hdrs: bigint[] = [];
-      for (let i = 0; i < nEnt; i++) hdrs.push(DwgHelpers.resolveHandle(hr.readHandle(), this.blockCtrl));
+      for (let i = 0; i < nEnt; i++) hdrs.push(c.next());
       // 【追加 0.133】末尾は *MODEL_SPACE, *PAPER_SPACE の順
-      hr.readHandle();   // *MODEL_SPACE (読み進めるだけ。図形は下のブロックの並びから読む)
-      const psH = DwgHelpers.resolveHandle(hr.readHandle(), this.blockCtrl);
+      c.next();   // *MODEL_SPACE (読み進めるだけ。図形は下のブロックの並びから読む)
+      const psH = c.next();
       DwgHelpers.appendPaperSpaceHandle(hdrs, psH);   // 末尾の *PAPER_SPACE も読む
       // 【修正 0.858】ブロック見出し 1 つずつを try で囲む (1 つ壊れても後ろのブロックを読む。0.802 のレビューの C13)。
       // 【修正 0.948】同じブロック見出しを何度も並べた細工を除き、図形の数の上限はブロックごとではなく全部のブロックの合計で見る
@@ -604,9 +607,9 @@ export class BaseDwgParser {
     const ents: CadEntity[] = [];
     if (!this.blockCtrl) return ents;
     try {
-      const { hr, nEnt } = this._openBlockControl();
-      for (let i = 0; i < nEnt; i++) hr.readHandle();
-      const msH = DwgHelpers.resolveHandle(hr.readHandle(), this.blockCtrl);
+      const c = this._openBlockControl();
+      for (let i = 0; i < c.nEnt; i++) c.next();
+      const msH = c.next();
       const b = this._readBlockHeader(msH, true)!;
       this._collectOwned(ents, b.oHdrs, CAD_EXPAND_DOC_ENTITIES);
     } catch (e) { ParseWarn.skip(this.parserName + ".parseModelSpaceEntities", e); }

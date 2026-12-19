@@ -11,6 +11,7 @@ import { Dwg2007Parser } from '../../src/cad-engine/dwg-2007';
 import { Dwg2010Parser } from '../../src/cad-engine/dwg-2010';
 import { DwgBitReader } from '../../src/cad-engine/dwg-bits';
 import { DwgKernel } from '../../src/cad-engine/dwg-kernel';
+import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
 import { CadInsert, CadWipeout } from '../../src/cad-engine/model';
 
 const REF = path.resolve(__dirname, 'ref/dwg-ts/dwg-base.ts');
@@ -804,6 +805,14 @@ describe.skipIf(!has)('表のオブジェクト (0.10892〜)', () => {
       return [n, seen, ins.clip ?? null, ins.clipInv ?? null];
     }],
     [607, '地理位置', p => { p.geoHandle = 0x10n; return p.attachGeoData({})._geo ?? null; }],   // 【追加 0.10903】
+    [608, '画層の表', p => { p.layerCtrl = 0x10n; return p.parseLayers(); }],   // 【追加 0.10904】
+    [609, 'ブロックの表', p => {   // 【追加 0.10904】凍結した TypeScript は {hr, nEnt}、今は {nEnt, next} を返す。件数と並びを前から読む
+      p.blockCtrl = 0x10n;
+      const c = p._openBlockControl(), out: unknown[] = [c.nEnt];
+      const next = c.next ? () => c.next() : () => DwgHelpers.resolveHandle(c.hr.readHandle(), 0x10n);
+      try { for (let i = 0; i < Math.min(Math.max(c.nEnt, 0), 500) + 2; i++) out.push(next()); } catch (e) { out.push('E:' + (e as Error).message); }
+      return out;
+    }],
     [65, '保存時の画面', p => { p.vportHandles = [0x10n]; return p.activeView(); }],   // 【追加 0.10902】
     [604, 'WIPEOUT の枠', p => { const w = Object.create(CadWipeout.prototype); w.frame = null; p.wipeoutVarsHandle = 0x10n; p.applyWipeoutFrame([w], {}); return w.frame; }],   // 【追加 0.10899】
   ];

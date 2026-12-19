@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { Dwg2004Parser, DwgReader } from '../../src/cad-engine/dwg';
+import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
 import { CadLine, EntityProperties, Point2D } from '../../src/cad-engine/model';
 
 const h = (offset: bigint) => ({ code: 2, offset, counter: 0 });
@@ -43,6 +44,11 @@ describe('拡張データのあるブロック', () => {
     // (部品の _objHead は dwg-ent-body.test.ts で凍結したものと比べている)
     const { Dwg2004Parser: Ref } = await import('./ref/dwg-ts/dwg-2004');
     p._objHead = (Ref.prototype as any)._objHead;
+    // 【変更 0.10904】表の管理のオブジェクトの読み (_openBlockControl) も部品に移したので、凍結した TypeScript を今の形 (nEnt と next) に包んで差す
+    p._openBlockControl = function (this: any) {
+      const { hr, nEnt } = (Ref.prototype as any)._openBlockControl.call(this);
+      return { nEnt, next: () => DwgHelpers.resolveHandle(hr.readHandle(), this.blockCtrl) };
+    };
     const readers = new Map<number, ReturnType<typeof scripted>>([
       [1, scripted([48, 50, h(0n), 5, h(9n), 0, 0, 1, 2, h(0n), h(10n), h(11n), h(0n), h(0n)])],   // 表 (拡張データつき)。項目 2 つ
       [10, blockHeader('_ArchTick', 31, 100n)],
