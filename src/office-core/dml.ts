@@ -1,11 +1,11 @@
-import { EMU_PER_PX, OfficeError, ooxmlAll, ooxmlAttr, dmlColor, fontStack, imagePlaceholder, mixHex, ooxmlChild, ooxmlChildren, ooxmlNum, ooxmlPath, readRels, ooxmlRelId, svgEl } from './prelude';
+import { EMU_PER_PX, OfficeError, ooxmlAll, ooxmlAttr, fontStack, imagePlaceholder, mixHex, ooxmlChild, ooxmlChildren, ooxmlNum, ooxmlPath, readRels, ooxmlRelId, svgEl } from './prelude';
 import { shapeParts } from './dml-geom';   // 【追加 0.3484】【変更 0.9992】形の計算は rust/kernels/src/dml_geom.rs
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeZip } from './prelude';
 import { ignored } from '../common/ignore';
 import { chartSvg } from './odf-chart';
 import { dmlChartRead } from './dml-chart';
-import { dmlSp, xfrmOf, SP_FILL, SP_LINE, SP_XF } from './dml-sp';   // 【追加 0.10401】
+import { dmlSp, dmlTextRead, xfrmOf, SP_FILL, SP_LINE, SP_XF } from './dml-sp';   // 【追加 0.10401】【変更 0.10402】dmlTextRead
 import type { DmlColor, DmlLineEnd, DmlSpFill, DmlXfrm } from './dml-sp';
 // 【追加 0.323】型。図を置く箱 (親の座標系での位置と大きさ、px)
 export interface DmlBox { x: number; y: number; w: number; h: number; }
@@ -343,95 +343,52 @@ async function renderShape(node: Element, box: DmlBox, ctx: DmlCtx) {
     }
     el.appendChild(svg);
   }
-  // 図形の中の文字
-  const tb = ooxmlChild(node, 'txBody');
-  const txbx = ooxmlChild(node, 'txbx');
-  const bodyPr = ooxmlChild(node, 'bodyPr') || ooxmlChild(tb, 'bodyPr');
-  if ((tb && hasText(tb)) || txbx) {
-    const t = htmlEl('div', 'oc-tx');
-    // 文字の枠の内側の余白 n (EMU、指定が無ければ d) を画素に
-    const ins = (n: string, d: number) => ooxmlNum(ooxmlAttr(bodyPr, n), d) / EMU_PER_PX;
-    t.style.padding = f(ins('tIns', 45720)) + 'px ' + f(ins('rIns', 91440)) + 'px ' + f(ins('bIns', 45720)) + 'px ' + f(ins('lIns', 91440)) + 'px';
-    const anc = ooxmlAttr(bodyPr, 'anchor') || 't';
-    t.style.justifyContent = anc === 'ctr' ? 'center' : (anc === 'b' ? 'flex-end' : 'flex-start');
-    const vert = ooxmlAttr(bodyPr, 'vert');
-    if (vert === 'vert' || vert === 'eaVert' || vert === 'wordArtVertRtl' || vert === 'mongolianVert') t.style.writingMode = 'vertical-rl';
-    else if (vert === 'vert270') { t.style.writingMode = 'vertical-rl'; t.style.transform = 'rotate(180deg)'; }
-    if (ooxmlAttr(bodyPr, 'wrap') === 'none') t.style.whiteSpace = 'nowrap';
+  // 図形の中の文字 (【変更 0.10402】読みは rust/kernels/src/dml_sp.rs の dml_text、ここは要素を作るだけ)
+  const t = shapeText(node, style, ctx);
+  if (t) {
     // 【修正 0.948】SmartArt の深さ (dgDepth) をテキストボックスの中の Word の図まで引き継ぐ。0.946 までは Word の側で 0 に戻り、
     // SmartArt → テキストボックス → 同じ SmartArt … が終わらなかった (0.185 の上限のすり抜け)
+    const txbx = ooxmlChild(node, 'txbx');
     if (txbx && ctx.renderTxbx) await ctx.renderTxbx(t, ooxmlChild(txbx, 'txbxContent'), ctx.dgDepth || 0);
-    else if (tb) dmlText(t, tb, style, ctx);
     el.appendChild(t);
   }
   return el;
 }
-function hasText(tb: Element) {
-  return ooxmlAll(tb, 't').some(t => t.textContent.length > 0);
-}
-// DrawingML の文字 (a:p / a:r)
-function dmlText(host: HTMLElement, tb: Element, style: Element | null, ctx: DmlCtx) {
-  const th = ctx.theme;
-  const fref = ooxmlChild(style, 'fontRef');
-  const defColor = fref ? dmlColor(fref, th) : null;
-  const major = fref && ooxmlAttr(fref, 'idx') === 'major';
-  const lst = ooxmlChild(tb, 'lstStyle');
-  const lvl1 = ooxmlPath(lst, 'lvl1pPr', 'defRPr');
-  for (const p of ooxmlChildren(tb, 'p')) {
+/** 【変更 0.10402】図形の文字の枠 (文字が無く Word の文字枠も無ければ null)。Word の文字枠の中身は呼ぶ側が描く。
+ *   0.10401 までの hasText・dmlText・runStyle は tests/unit/ref/dml-text-ts.ts */
+export function shapeText(node: Element, style: Element | null, ctx: DmlCtx): HTMLElement | null {
+  const tb = ooxmlChild(node, 'txBody');
+  const txbx = ooxmlChild(node, 'txbx');
+  if (!tb && !txbx) return null;
+  const bodyPr = ooxmlChild(node, 'bodyPr') || ooxmlChild(tb, 'bodyPr');
+  const r = dmlTextRead(tb, style, bodyPr, ctx.theme, !(txbx && ctx.renderTxbx));
+  if (!r.has && !txbx) return null;
+  const t = htmlEl('div', 'oc-tx');
+  t.style.padding = r.pad.map(x => f(x) + 'px').join(' ');
+  t.style.justifyContent = r.justify;
+  if (r.writing) t.style.writingMode = 'vertical-rl';
+  if (r.writing === 'v180') t.style.transform = 'rotate(180deg)';
+  if (r.nowrap) t.style.whiteSpace = 'nowrap';
+  for (const p of r.paras || []) {
     const pe = htmlEl('div', 'oc-tp');
-    const pPr = ooxmlChild(p, 'pPr');
-    const algn = ooxmlAttr(pPr, 'algn');
-    if (algn) pe.style.textAlign = ({ l: 'left', ctr: 'center', r: 'right', just: 'justify', dist: 'justify' } as Record<string, string>)[algn] || 'left';
-    const marL = ooxmlNum(ooxmlAttr(pPr, 'marL'), 0), ind = ooxmlNum(ooxmlAttr(pPr, 'indent'), 0);
-    if (marL) pe.style.paddingLeft = f(marL / EMU_PER_PX) + 'px';
-    if (ind) pe.style.textIndent = f(ind / EMU_PER_PX) + 'px';
-    const end = ooxmlChild(p, 'endParaRPr');
-    let any = false;
-    for (const r of ooxmlChildren(p)) {
-      if (r.localName === 'br') { pe.appendChild(htmlEl('br')); continue; }
-      if (r.localName !== 'r' && r.localName !== 'fld') continue;
-      const te = ooxmlChild(r, 't');
-      const s = htmlEl('span', null, te ? te.textContent : '');
-      runStyle(s, ooxmlChild(r, 'rPr') || lvl1, defColor, major, ctx);
-      pe.appendChild(s);
-      any = true;
-    }
-    if (!any) {
-      const s = htmlEl('span', null, '​');
-      runStyle(s, end || lvl1, defColor, major, ctx);
+    if (p.align) pe.style.textAlign = p.align;
+    if (p.marL) pe.style.paddingLeft = f(p.marL) + 'px';
+    if (p.ind) pe.style.textIndent = f(p.ind) + 'px';
+    for (const x of p.runs) {
+      if (x.br) { pe.appendChild(htmlEl('br')); continue; }
+      const s = htmlEl('span', null, x.t);
+      s.style.fontSize = (x.sz ?? (ctx.defaultSz || 11)) + 'pt';
+      if (x.b) s.style.fontWeight = 'bold';
+      if (x.i) s.style.fontStyle = 'italic';
+      if (x.deco) s.style.textDecoration = x.deco;
+      if (x.base) { s.style.verticalAlign = x.base; s.style.fontSize = 'smaller'; }
+      s.style.color = x.color;
+      s.style.fontFamily = fontStack([x.lat, x.ea || ctx.defaultFont, ctx.defaultFont]);
       pe.appendChild(s);
     }
-    host.appendChild(pe);
+    t.appendChild(pe);
   }
-}
-// 文字の書式 (rPr: 大きさ・太字・斜体・下線・取り消し線・色・書体) を span の CSS にする。指定の無い色は defColor、書体はテーマから引く
-function runStyle(s: HTMLElement, rPr: Element | null, defColor: DmlColor | null, major: boolean | null, ctx: DmlCtx) {
-  const th = ctx.theme;
-  const sz = ooxmlNum(ooxmlAttr(rPr, 'sz'), null);
-  s.style.fontSize = (sz ? sz / 100 : (ctx.defaultSz || 11)) + 'pt';
-  if (ooxmlAttr(rPr, 'b') === '1') s.style.fontWeight = 'bold';
-  if (ooxmlAttr(rPr, 'i') === '1') s.style.fontStyle = 'italic';
-  const u = ooxmlAttr(rPr, 'u'), st = ooxmlAttr(rPr, 'strike');
-  const deco: string[] = [];
-  if (u && u !== 'none') deco.push('underline');
-  if (st && st !== 'noStrike') deco.push('line-through');
-  if (deco.length) s.style.textDecoration = deco.join(' ');
-  const bl = ooxmlNum(ooxmlAttr(rPr, 'baseline'), 0);
-  if (bl) { s.style.verticalAlign = bl > 0 ? 'super' : 'sub'; s.style.fontSize = 'smaller'; }
-  const c = dmlColor(ooxmlChild(rPr, 'solidFill'), th) || defColor;
-  s.style.color = c ? c.color : '#000000';
-  const tf = (e: Element | null) => {
-    const v = ooxmlAttr(e, 'typeface');
-    if (!v) return null;
-    if (v === '+mn-lt') return th.fonts.minorLatin;
-    if (v === '+mj-lt') return th.fonts.majorLatin;
-    if (v === '+mn-ea') return th.fonts.minorEa;
-    if (v === '+mj-ea') return th.fonts.majorEa;
-    return v;
-  };
-  const lat = tf(ooxmlChild(rPr, 'latin')) || (major ? th.fonts.majorLatin : th.fonts.minorLatin);
-  const ea = tf(ooxmlChild(rPr, 'ea')) || (major ? th.fonts.majorEa : th.fonts.minorEa) || ctx.defaultFont;
-  s.style.fontFamily = fontStack([lat, ea, ctx.defaultFont]);
+  return t;
 }
 
 // 【変更 0.1734】即時関数 (export const Dml = (() => { … return { … }; })()) をやめ、中の関数をモジュールの直下に置いた (中身はそのまま、字下げだけ)

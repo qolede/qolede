@@ -13,7 +13,8 @@
 // 近く描くもの: 3D は平らに、株価・レーダー・等高線は折れ線、バブルは散布図、補助円グラフ付きは円。
 // =================================================================================================
 import { CHART_POINTS, CHART_SERIES, CHART_VALUES } from '../../../src/common/limits';
-import { ooxmlAll, ooxmlAttr, dmlColor, ooxmlChild, ooxmlChildren, lumModOff, ooxmlNum } from '../../../src/office-core/prelude';
+import { ooxmlAll, ooxmlAttr, ooxmlChild, ooxmlChildren, ooxmlNum } from '../../../src/office-core/prelude';
+import { dmlColor, lumModOff } from './dml-color-ts';   // 【変更 0.10402】
 import type { OfficeTheme } from '../../../src/office-core/prelude';
 import { NumFmt } from '../../../src/office-core/numfmt';
 import type { ChartSeries, OdfChart } from '../../../src/office-core/odf-chart';

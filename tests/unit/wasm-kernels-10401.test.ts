@@ -24,7 +24,8 @@ function compare(xml: string, theme: Parameters<typeof dmlSp>[2]) {
 describe('DrawingML の図形の性質を rust/kernels に (0.10401)', () => {
   test('要素の木の字 (elTree)', () => {
     const d = new DOMParser().parseFromString('<x id="1" b=""><y/>t<z q="&lt;"/></x>', 'application/xml').documentElement;
-    expect(elTree(d).join('')).toBe('\u0002x\u0001id\u00011\u0001b\u0001\u0002y\u0003\u0002z\u0001q\u0001<\u0003\u0003');
+    // 【変更 0.10402】子の文字も U+0004 で渡す
+    expect(elTree(d).join('')).toBe('\u0002x\u0001id\u00011\u0001b\u0001\u0002y\u0003\u0004t\u0002z\u0001q\u0001<\u0003\u0003');
     expect(elTree(null).join('')).toBe('\u0002\u0003');
   });
   test('xfrm が無い・要素が無い', () => {
