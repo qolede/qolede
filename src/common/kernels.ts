@@ -591,7 +591,14 @@ export interface KernelsExports {
   // 【追加 0.10717】JPEG 2000 (jpx.rs。頭の読み・PDF に包む・RGBA に)
   jpx_parse(p: number, n: number): number;
   jpx_pdf(w: number, h: number, len: number): number;
-  jpx_rgba(p: number, n: number, w: number, h: number, comps: number, bits: number, signed: number, enumcs: number): number;   // 【追加 0.10715】座標系の名前・番号の見分け (cs_name.rs。PlaneCoords.info)
+  jpx_rgba(p: number, n: number, w: number, h: number, comps: number, bits: number, signed: number, enumcs: number): number;
+  // 【追加 0.10718】Excel の表示形式 (numfmt.rs)
+  numfmt_compile(p: number, n: number): number;
+  numfmt_is_date(id: number): number;
+  numfmt_num(id: number, v: number, width: number, date1904: number): number;
+  numfmt_str(id: number, p: number, n: number): number;
+  numfmt_general(v: number, width: number): number;
+  numfmt_buf(): number;   // 【追加 0.10715】座標系の名前・番号の見分け (cs_name.rs。PlaneCoords.info)
   zip_dos(y: number, mo: number, d: number, h: number, mi: number, s: number): number;
 }
 
@@ -631,6 +638,7 @@ function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExpo
     js_atan2: Math.atan2, js_sin: Math.sin, js_cos: Math.cos, js_hypot: Math.hypot, js_tan: Math.tan,   // 【変更 0.9992】js_tan (DrawingML の形の計算 dml_geom.rs)
     js_sinh: Math.sinh, js_cosh: Math.cosh, js_asin: Math.asin, js_atan: Math.atan, js_atanh: Math.atanh, js_pow: Math.pow, js_hypot4: Math.hypot,
     js_hypot2: Math.hypot, js_hypot3: Math.hypot,   // 【追加 0.9481】ACIS・代理図形 (acis.rs・proxy_gfx.rs)
+    js_log10: Math.log10,   // 【追加 0.10718】Excel の表示形式の指数 (numfmt.rs)
     js_dgn_name: (ptr: number, len: number) => (nameHook ? nameHook(ptr >>> 0, len >>> 0) : -1),
     js_rtf_font: (p: number, n: number, cp: number, cpn: number, semi: number) => (rtfFont ? rtfFont(p, n, cp, cpn, semi) : 1),   // 【追加 0.9838】
     // 【変更 0.10041】js_td・js_td_enc・js_td8・js_text_take (文字コードの名前とバイトを文字にする所を JS の TextDecoder で) はやめた。
