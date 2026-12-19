@@ -5,7 +5,7 @@ import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeZip } from './prelude';
 import { ignored } from '../common/ignore';
 import { chartSvg } from './odf-chart';
 import { dmlChartRead } from './dml-chart';
-import { dmlSp, dmlTextRead, xfrmOf, SP_FILL, SP_LINE, SP_XF } from './dml-sp';   // 【追加 0.10401】【変更 0.10402】dmlTextRead
+import { dmlBlip, dmlSp, dmlTextRead, xfrmOf, SP_FILL, SP_LINE, SP_XF } from './dml-sp';   // 【追加 0.10401】【変更 0.10402】dmlTextRead
 import type { DmlColor, DmlLineEnd, DmlSpFill, DmlXfrm } from './dml-sp';
 // 【追加 0.323】型。図を置く箱 (親の座標系での位置と大きさ、px)
 export interface DmlBox { x: number; y: number; w: number; h: number; }
@@ -155,13 +155,10 @@ async function renderPic(node: Element, box: DmlBox, ctx: DmlCtx) {
   if (ln) wrap.style.outline = f(ln.width) + 'px solid ' + ln.color;
   return wrap;
 }
-// 画像を箱いっぱいに置く (トリミング srcRect も反映)
+// 画像を箱いっぱいに置く (トリミング srcRect も反映)。【変更 0.10403】blipFill の読みは rust/kernels/src/dml_sp.rs の dml_blip (dml-sp.ts の dmlBlip)
 async function fillImage(wrap: HTMLElement, bf: Element | null, ctx: DmlCtx, xf: DmlXfrm | null) {   // 【変更 0.1633】使っていなかった box を外した
-  const blip = ooxmlChild(bf, 'blip');
-  let id = ooxmlRelId(blip, 'embed');
-  // SVG 画像があれば、くっきりする方を使う
-  for (const e of ooxmlAll(blip, 'svgBlip')) { const s = ooxmlRelId(e, 'embed'); if (s) id = s; }
-  const rel = id && ctx.rels ? ctx.rels.get(id) : null;
+  const r = dmlBlip(bf);
+  const rel = r.id && ctx.rels ? ctx.rels.get(r.id) : null;
   const m = rel && !rel.external && ctx.media ? await ctx.media.get(rel.target) : null;
   if (!m || !m.url) {
     const ph = imagePlaceholder(m ? m.kind : 'unknown');
@@ -175,25 +172,17 @@ async function fillImage(wrap: HTMLElement, bf: Element | null, ctx: DmlCtx, xf:
   img.decoding = 'async';
   img.draggable = false;
   img.src = m.url;
-  const sr = ooxmlChild(bf, 'srcRect');
-  const l = ooxmlNum(ooxmlAttr(sr, 'l'), 0) / 100000, t = ooxmlNum(ooxmlAttr(sr, 't'), 0) / 100000, r = ooxmlNum(ooxmlAttr(sr, 'r'), 0) / 100000, b = ooxmlNum(ooxmlAttr(sr, 'b'), 0) / 100000;
-  if (l || t || r || b) {
-    const fw = 1 - l - r, fh = 1 - t - b;
-    if (fw > 0 && fh > 0) {
-      img.style.position = 'absolute';
-      img.style.left = f(-l / fw * 100) + '%';
-      img.style.top = f(-t / fh * 100) + '%';
-      img.style.width = f(100 / fw) + '%';
-      img.style.height = f(100 / fh) + '%';
-      img.style.maxWidth = 'none';
-    }
+  if (r.crop) {
+    img.style.position = 'absolute';
+    img.style.left = f(r.crop[0]) + '%';
+    img.style.top = f(r.crop[1]) + '%';
+    img.style.width = f(r.crop[2]) + '%';
+    img.style.height = f(r.crop[3]) + '%';
+    img.style.maxWidth = 'none';
   }
   if (xf && (xf.flipH || xf.flipV)) img.style.transform = 'scale(' + (xf.flipH ? -1 : 1) + ',' + (xf.flipV ? -1 : 1) + ')';
-  const filters: string[] = [];
-  if (ooxmlAll(blip, 'grayscl').length) filters.push('grayscale(1)');
-  const amf = ooxmlAll(blip, 'alphaModFix')[0];
-  if (amf) img.style.opacity = String(ooxmlNum(ooxmlAttr(amf, 'amt'), 100000) / 100000);
-  if (filters.length) img.style.filter = filters.join(' ');
+  if (r.opacity !== null) img.style.opacity = String(r.opacity);
+  if (r.gray) img.style.filter = 'grayscale(1)';
   wrap.appendChild(img);
 }
 
