@@ -29,6 +29,7 @@ mod dxf_tables;   // 【追加 0.10621】DXF の HEADER と表 (LAYER・LTYPE・
 mod dxf_doc;   // 【追加 0.10052】DXF の字句・節の切り分け (群コードの並びを部品の中に持つ)
 mod cad_annot;   // 【追加 0.10855】DXF と DWG で分け合う注記の読み (MTEXT の段組み)
 mod dxf_objects;   // 【追加 0.10860】DXF の OBJECTS の残り (描く順・切り抜き・地理的位置・図面のプロパティ) と ACDSDATA の読み
+mod geom_thumb;   // 【追加 0.10871】3D の形と点群の一覧の縮小画像 (z バッファーの小さな描き手)
 mod tiff_page;   // 【追加 0.6931】TIFF の 1 ページの復号 (JPEG のほか全部)
 mod dcz_doc;   // 【追加 0.6941】DynaCAD の読み取り (本体の直し・表・画像・縮小画像との見比べ)
 mod sxf_text;   // 【追加 0.6951】SXF (P21・SFC) の文字をインスタンス・フィーチャに切り分ける

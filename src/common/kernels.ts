@@ -72,6 +72,13 @@ export interface KernelsExports {
   dxf_doc_paper(bs: number, be: number, os: number, oe: number): number;   // 【追加 0.10859】用紙空間のビューポートと LAYOUT の用紙
   dxf_doc_objects(os: number, oe: number): number;   // 【追加 0.10860】OBJECTS の描く順・切り抜き・地理的位置・図面のプロパティ
   dxf_doc_acds(s: number, e: number): number;   // 【追加 0.10860】ACDSDATA の ASM_Data
+  // 【追加 0.10871】3D の形と点群の一覧の縮小画像 (geom_thumb.rs)
+  gt_begin(size: number): void;
+  gt_bounds(ptr: number, n: number): void;
+  gt_setup(): number;
+  gt_draw(ptr: number, n: number, idx: number, m: number): void;
+  gt_finish(): number;
+  points_thumb(pos: number, n: number, col: number, size: number): number;
   dxf_doc_tables(hs: number, he: number, ts: number, te: number, os: number, oe: number, maxDashes: number): number;   // 【追加 0.10621】HEADER と表 (dxf_tables.rs、結果は JSON)。【変更 0.10622】OBJECTS の範囲も (寸法スタイル・小さな表)
   dxf_doc_dimvars(): number;   // 【追加 0.10852】図形の寸法の変数の表 (結果は JSON)
   dxf_enc(data: number, len: number): number;   // 【追加 0.10051】DXF の文字コードの決め方 (結果は JSON)
