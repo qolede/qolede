@@ -268,3 +268,35 @@ fn ent_handles(r: &mut Bits, v: i32, a: &[f64]) -> R<()> {
     fl |= 32; o[2] = fl as f64;
     Ok(())
 }
+
+/// 【追加 0.11801】表のオブジェクトの共通の見出し (BaseDwgParser._objHead の読み、0.10821 までの TypeScript と同じ並び)。
+/// flags: 1 = 大きさ (ds) は読み済み、2 = 自己ハンドルと拡張データは読み済み。R13・R14 は自己ハンドルの後に大きさ (RL)、
+/// R2004 より前は外部辞書の有無のビットが無い。REC: 1 読み終えた位置 (止まったときも)、2 ds (読んだときだけ。読まなければ NaN)、
+/// 3 反応の数、4 外部辞書なし (0 / 1)
+#[no_mangle]
+pub extern "C" fn dwg_obj_tbl_head(pos: f64, end: f64, ver: i32, flags: i32) -> i32 {
+    let mut r = Bits::new(data(), pos as i64, end as i64);
+    let st = (|| -> R<()> {
+        let o = rec();
+        o[2] = f64::NAN;
+        if flags & 1 == 0 && ver >= 15 { let ds = r.rl()?; rec()[2] = ds as f64; }
+        if flags & 2 == 0 {
+            r.handle()?;
+            let mut eed = r.bs()?;
+            while eed > 0 {
+                r.handle()?;
+                r.skip(eed as f64 * 8.0);
+                eed = r.bs()?;
+            }
+        }
+        if ver <= 14 { let ds = r.rl()?; rec()[2] = ds as f64; }
+        let reac = r.bl()?;
+        let xdm = if ver >= 18 { r.bit()? } else { false };
+        if ver >= 27 { r.bit()?; }   // has_ds_data
+        let o = rec();
+        o[3] = reac as f64; o[4] = xdm as i32 as f64;
+        Ok(())
+    })();
+    rec()[1] = r.pos as f64;
+    match st { Ok(()) => 0, Err(e) => e }
+}

@@ -37,8 +37,12 @@ describe('拡張データのあるブロック', () => {
     expect(r.skipped).toBe((31 + 12) * 8);
     expect(r.readBS()).toBe(777);   // 次の値から読める
   });
-  test('parseBlocks は拡張データのある定義も、ブロック表に拡張データがあっても読む', () => {
+  test('parseBlocks は拡張データのある定義も、ブロック表に拡張データがあっても読む', async () => {
     const p: any = Object.create(Dwg2004Parser.prototype);
+    // 【変更 0.11801】表の見出しの読み (_objHead) は計算の部品に移したので、台本の読み手には凍結した TypeScript の _objHead を差す
+    // (部品の _objHead は dwg-ent-body.test.ts で凍結したものと比べている)
+    const { Dwg2004Parser: Ref } = await import('./ref/dwg-ts/dwg-2004');
+    p._objHead = (Ref.prototype as any)._objHead;
     const readers = new Map<number, ReturnType<typeof scripted>>([
       [1, scripted([48, 50, h(0n), 5, h(9n), 0, 0, 1, 2, h(0n), h(10n), h(11n), h(0n), h(0n)])],   // 表 (拡張データつき)。項目 2 つ
       [10, blockHeader('_ArchTick', 31, 100n)],
