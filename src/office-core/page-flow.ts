@@ -1,9 +1,9 @@
-import { EMU_PER_PX, OfficeError, diagonalLinesCss, ooxmlAll, ooxmlAttr, fontStack, imagePlaceholder, ooxmlChild, ooxmlChildren, ooxmlNum, ooxmlPath, ptToPx, readRels, ooxmlRelId, safeUrl, svgEl, ooxmlText } from './prelude';
+import { OfficeError, diagonalLinesCss, ooxmlAll, ooxmlAttr, fontStack, imagePlaceholder, ooxmlChild, ooxmlChildren, ooxmlNum, ooxmlPath, ptToPx, readRels, ooxmlRelId, safeUrl, svgEl } from './prelude';
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { ommlParaMaths, ommlToMath } from './omml';
 import { mathDom } from './odf-math';
 import { Dml } from './dml';
-import { DocxDoc, applyProps, fieldKind, readPPr, readRPr, readSectPr, readTblPr, readTcPr, readTrPr, roman, runItems, simpleFlow, tblLookOf, tblPrInto, tcPrInto, vmlColor, vmlLen, vmlStyle, wBorderCss } from './docx';
+import { DocxDoc, applyProps, fieldKind, readPPr, readRPr, readSectPr, readTblPr, readTcPr, readTrPr, readAnchor, roman, runItems, simpleFlow, tblLookOf, tblPrInto, tcPrInto, vmlColor, vmlLen, vmlStyle, wBorderCss } from './docx';
 import { TWIPS_PER_PT, twPx } from './units';
 import type { OfficeRel } from './prelude';
 import type { DmlCtx } from './dml';
@@ -809,8 +809,9 @@ const docxFlow = {
     const inl = ooxmlChild(dr, 'inline'), anc = ooxmlChild(dr, 'anchor');
     const el = inl || anc;
     if (!el) return;
-    const ext = ooxmlChild(el, 'extent');
-    const w = ooxmlNum(ooxmlAttr(ext, 'cx'), 0) / EMU_PER_PX, hh = ooxmlNum(ooxmlAttr(ext, 'cy'), 0) / EMU_PER_PX;
+    // 【変更 0.11206】大きさと浮動の置き方の読みは rust/kernels/src/docx.rs の anchor_json
+    const ap = readAnchor(el);
+    const w = ap.w, hh = ap.h;
     const gd = ooxmlPath(el, 'graphic', 'graphicData');
     const node = ooxmlChildren(gd)[0];
     if (!node) return;
@@ -836,18 +837,8 @@ const docxFlow = {
       pb.add(box);
       return;
     }
-    const posH = ooxmlChild(anc, 'positionH'), posV = ooxmlChild(anc, 'positionV');
-    const off = (p: Element | null) => ooxmlChild(p, 'posOffset') ? ooxmlNum(ooxmlText(ooxmlChild(p, 'posOffset')), 0) / EMU_PER_PX : null;
-    const wrapEl = ooxmlChildren(anc).find(k => /^wrap/.test(k.localName));
-    const wrapName = wrapEl ? wrapEl.localName : 'wrapNone';
-    const sp = ooxmlAttr(anc, 'simplePos') === '1' ? ooxmlChild(anc, 'simplePos') : null;
-    const spec: WFloatSpec = {
-      rH: sp ? 'page' : (ooxmlAttr(posH, 'relativeFrom') || 'column'), offH: sp ? ooxmlNum(ooxmlAttr(sp, 'x'), 0) / EMU_PER_PX : off(posH), alH: ooxmlText(ooxmlChild(posH, 'align')).trim() || null,
-      rV: sp ? 'page' : (ooxmlAttr(posV, 'relativeFrom') || 'paragraph'), offV: sp ? ooxmlNum(ooxmlAttr(sp, 'y'), 0) / EMU_PER_PX : off(posV), alV: ooxmlText(ooxmlChild(posV, 'align')).trim() || null,
-      wrap: wrapName === 'wrapTopAndBottom' ? 'topBottom' : (wrapName === 'wrapNone' ? 'none' : 'square'),
-      behind: ooxmlAttr(anc, 'behindDoc') === '1' || ooxmlAttr(anc, 'behindDoc') === 'true',
-      dist: { l: ooxmlNum(ooxmlAttr(anc, 'distL'), 0) / EMU_PER_PX, r: ooxmlNum(ooxmlAttr(anc, 'distR'), 0) / EMU_PER_PX, t: ooxmlNum(ooxmlAttr(anc, 'distT'), 0) / EMU_PER_PX, b: ooxmlNum(ooxmlAttr(anc, 'distB'), 0) / EMU_PER_PX }
-    };
+    const f = ap.f!;
+    const spec: WFloatSpec = { ...f, dist: { ...f.dist } };
     this.placeFloat(spec, shape, w, hh, pb, ctx);
   },
   // 浮動する図 (アンカー) を置く。
