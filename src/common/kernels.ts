@@ -581,7 +581,13 @@ export interface KernelsExports {
   pieces_pick(x: number, y: number, r: number): number;
   poly_in(x: number, y: number, p: number, n: number): number;
   poly_measure(p: number, n: number, closed: number): void;
-  plane_info(pool: number, lens: number): void;   // 【追加 0.10715】座標系の名前・番号の見分け (cs_name.rs。PlaneCoords.info)
+  plane_info(pool: number, lens: number): void;
+  // 【追加 0.10716】DWG・DXF の地理的位置 (cs_name.rs。CadGeo の座標系の見分け・GeoRSS・接平面・図面の点 → 緯度経度)
+  cad_geo_cs(p: number, n: number): void;
+  cad_geo_rss(p: number, n: number): number;
+  cad_geo_offset(lat0: number, lon0: number, n: number, e: number): number;
+  cad_geo_pt(mode: number, zone: number, r0: number, r1: number, nx: number, ny: number, k: number, dx0: number, dy0: number, x: number, y: number): number;
+  cad_geo_out1(): number;   // 【追加 0.10715】座標系の名前・番号の見分け (cs_name.rs。PlaneCoords.info)
   zip_dos(y: number, mo: number, d: number, h: number, mi: number, s: number): number;
 }
 
