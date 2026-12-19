@@ -206,6 +206,10 @@ export interface KernelsExports {
   // 【追加 0.9371】一太郎の本文の流れの字句 (jtd.rs)
   jtd_parse(data: number, len: number, scan: number): number;
   jtd_fragments(data: number, len: number): number;
+  // 【追加 0.9871】一太郎の埋め込みの画像・JSSnapShot32・図 (gciSvg)・埋め込みと枠の組 (jtd_pic.rs。kind 1 JPEG・2 画像・3 DIB・4 JSSnapShot32)
+  jtd_pic(kind: number, data: number, len: number, pix: number, recs: number): number;
+  jtd_gci(data: number, len: number, side: number): number;
+  jtd_links(info: number, il: number, frame: number, fl: number, maxFrames: number): number;
   // 【追加 0.9381】MPEG のプログラムストリーム・MPEG-TS の分け方、AC-3・ADTS の区切り、DVD の LPCM (demux.rs)
   ps_parse(data: number, len: number, ts: number, last: number, state: number): number;
   audio_frames(data: number, len: number, kind: number): number;

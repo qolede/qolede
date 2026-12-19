@@ -9,9 +9,11 @@
 //   0.9861 jtdxJson: 一太郎 2004 以降の書式付きの本文の読み全部 (段落・表・用紙・柱・枠・文字枠・脚注・背景・書体。jtdx.rs)。0.9371 の
 //     jtdxSubs・jtdxDoc・jtdxSpans・jtdxTokens (書式の範囲・字句の区切りを JS に渡す口) はこの中に入れて消した
 //   0.9371 jtdParse・jtdFragments: 本文の流れの字句 (jtd.ts の parse・fragments)
+//   0.9871 jtdPic・jtdGci・jtdLinks: 埋め込みの画像 (JPEG・PNG・GIF・DIB)・JSSnapShot32 の画像と文字・図の SVG・埋め込みと枠の組 (jtd_pic.rs)
 // 画面に触らない。
 // =================================================================================================
 import { takeResult, withKernels } from '../common/kernels';
+import { JTD_DRAW_SIDE, JTD_FRAMES, JTD_IMAGE_PIXELS, JTD_SNAPSHOT_RECORDS } from '../common/limits';   // 【追加 0.9871】
 import type { JtdToken } from './jtd';
 
 const ascii = new TextDecoder('latin1');   // base64 の文字は ASCII だけ (windows-1252 でも同じ)
@@ -72,4 +74,20 @@ export function jtdFragments(data: Uint8Array): Uint8Array[] {
   const v = new DataView(r.buffer, r.byteOffset, r.byteLength), out: Uint8Array[] = [];
   for (let o = 0; o + 16 <= r.length; o += 16) out.push(data.subarray(v.getFloat64(o, true), v.getFloat64(o + 8, true)));
   return out;
+}
+
+/** 【追加 0.9871】埋め込みの画像・JSSnapShot32 (jtd_pic.rs の jtd_pic)。kind 1 JPEG・2 画像・3 DIB・4 JSSnapShot32。読めなければ null、読めれば結果のバイト列 */
+export function jtdPic(kind: number, data: Uint8Array): Uint8Array | null {
+  return withKernels((k, put) => { const d = put(data); return k.jtd_pic(kind, d.ptr, d.len, JTD_IMAGE_PIXELS, JTD_SNAPSHOT_RECORDS) === 1 ? takeResult(k) : null; });
+}
+/** 【追加 0.9871】JSSnapShot32 の線・図形・文字の SVG (jtd_pic.rs の jtd_gci)。描けなければ null。0.9861 までの TypeScript で範囲の外の読みの例外になった入力は同じ例外 */
+export function jtdGci(data: Uint8Array): unknown {
+  const [s, r] = withKernels((k, put) => { const d = put(data); const s = k.jtd_gci(d.ptr, d.len, JTD_DRAW_SIDE); return [s, s === 1 ? takeResult(k) : null] as const; });
+  if (s === 2) throw new RangeError('Offset is outside the bounds of the DataView');
+  return r ? JSON.parse(utf8.decode(r)) : null;
+}
+/** 【追加 0.9871】/EmbeddingInfo と /Frame から埋め込みと枠の組 (jtd_pic.rs の jtd_links)。[埋め込みの番号, 枠の番号, x, y, 幅, 高さ, 図形か] の並び。読めなければ null */
+export function jtdLinks(info: Uint8Array, frame: Uint8Array): [number, number, number, number, number, number, boolean | null][] | null {
+  const r = withKernels((k, put) => { const a = put(info), b = put(frame); return k.jtd_links(a.ptr, a.len, b.ptr, b.len, JTD_FRAMES) === 1 ? takeResult(k) : null; });
+  return r ? JSON.parse(utf8.decode(r)) : null;
 }
