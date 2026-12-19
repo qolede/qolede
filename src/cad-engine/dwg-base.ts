@@ -615,45 +615,38 @@ export class BaseDwgParser {
   // ビットフィールド flag0 の並び(ODA 仕様):
   //   bit0 = 凍結 / bit1 = 非表示 / bit2 = 新しいビューポートで凍結 / bit3 = ロック
   //   bit4=plotflag / bit5-9=線幅インデックス
+  // 【変更 0.10892】読みは rust/kernels の dwg_tbl.rs (dwg_tbl の 51)。ここは名前・線種の解決と画層を作るだけ
   parseLayerObject(handle: bigint) {
     if (!handle || !this.objectMap.has(handle)) return null;
     try {
       const info = this.getObjectReaderAndType(this.objectMap.get(handle));
       if (info.type !== 51) return null; // LAYER 以外は無視する
       const r = info.reader;
-      const { numReactors, xDicMissing } = this._objHead(info);
-      const entryName = this.readNameString(r, info.stringReader);
+      const { R, st, b } = this._kernOf(r).tbl(51, info, this.ver);
+      if (!Number.isNaN(R[2])) info.ds = R[2];
+      if (st) return null;
+      // 値はほかの部品の呼び出し (resolveLineTypeName) の前に写しておく
+      const entryName = DwgKernel.text(R, 5, b, r);
       if (!entryName) return null;
-      r.readBit(); // 64bit フラグ
-      // R2004 以前のみ xrefindex_plus1(BS)が存在する。R2007 以降は無い。
-      if (!info.dsAlreadyConsumed) r.readBS();
-      r.readBit(); // xDep (外部参照から来た)
-      // 【追加 0.580】R13・R14 は 4 つのビットで持ち、線幅と印刷の有無が無い
+      // 【追加 0.580】R13・R14 は 4 つのビットで持ち、線幅と印刷の有無が無い。R2000 からは旗 BS (1 凍結・2 非表示・16 印刷・線幅は 5 ビット目から)
       let frozen, on, plotflag = true, linewt = 29;
-      if (this.ver <= 14) {
-        frozen = r.readBit();
-        on = !r.readBit();   // 立っていると OFF (R14 の見本の DXF と比べて確かめた)
-        r.readBit();
-        r.readBit();
-      } else {
-        const flag0 = r.readBS();
+      if (this.ver <= 14) { frozen = R[8] !== 0; on = R[9] !== 0; }
+      else {
+        const flag0 = R[10];
         frozen = (flag0 & 1) !== 0;
         on = (flag0 & 2) === 0; // bit1 が立っていると OFF
         plotflag = (flag0 & 16) !== 0;
         linewt = (flag0 >> 5) & 0x1F;
       }
-      // 色。【変更 0.580】R2004 以降の CMC は、番号 BS (いつも 0)・値 BL (上の 1 バイトが種類)・RC。
-      // 0.579 は BS を 2 つ読んで値の下 2 バイトを番号として使っていたので、実 RGB の画層の色が別の色になった。
-      // R2000 までは番号の BS だけで、負の番号は非表示の印
+      // 色。【変更 0.580】R2004 以降の CMC は、番号 BS (いつも 0)・値 BL (上の 1 バイトが種類)・RC。R2000 までは番号の BS だけで、負の番号は非表示の印
       let layerColor: CadColor | null = null;
       let colorIndex;
       if (this.ver >= 18) {
-        r.readBS();
-        const cv = r.readBL();
+        const cv = R[11];
         colorIndex = cv & 0xFF;
         if (((cv >>> 24) & 0xFF) === 0xC2) layerColor = new CadColor(CadColor.RGB, (cv >> 16) & 255, (cv >> 8) & 255, cv & 255);
       } else {
-        const raw = r.readCMC();
+        const raw = R[11];
         if (raw < 0) on = false;
         colorIndex = Math.abs(raw);
       }
@@ -663,24 +656,17 @@ export class BaseDwgParser {
       const plottable = plotflag && upper !== "DEFPOINTS" &&
         upper !== "_LAYERNAMEFORDYNAMICCONSTRAINT";
       const lwMm = DwgHelpers.dwgLineWeightToMm(linewt);
-      // 線種はハンドルセクション側にある。外部参照/プロットスタイル/
-      // マテリアル(R2007+)などが先に並ぶため、LTYPE(型 52)に解決できる
-      // 最初のハンドルを採用する(mathacad と同じく最大 5 個試す)。
+      // 線種はハンドルの区画にある。外部参照・印刷スタイル・材質 (R2007 から) などが先に並ぶので、LTYPE に解決できる最初のハンドルを
+      // 採用する (最大 5 個試す)。部品は親・反応・外部辞書を読み飛ばして候補を 5 つまで読んだ (止まった所は知らせの数に)
+      const cand: (DwgHandleRef | null)[] = [];
+      for (let i = 0; i < R[12]; i++) cand.push(DwgKernel.ref(R, 14 + 5 * i));
+      const hst = R[13];
       let layerLineType = "";
-      try {
-        const hr = this.handleSectionReader(info);
-        hr.readHandle(); // parent
-        for (let i = 0; i < numReactors; i++) hr.readHandle();
-        if (!xDicMissing) hr.readHandle();
-        for (let i = 0; i < 5; i++) {
-          const resolved = DwgHelpers.resolveHandle(hr.readHandle(), handle);
-          const ltName = this.resolveLineTypeName(resolved);
-          if (ltName) {
-            layerLineType = ltName;
-            break;
-          }
-        }
-      } catch (e) { ParseWarn.skip("BaseDwgParser.parseLayerObject", e); }
+      for (const c of cand) {
+        const ltName = this.resolveLineTypeName(DwgHelpers.resolveHandle(c!, handle));
+        if (ltName) { layerLineType = ltName; break; }
+      }
+      if (hst && !layerLineType) ParseWarn.skip("BaseDwgParser.parseLayerObject", DwgKernel.error(hst));
       return new CadLayer(entryName, layerColor || CadColor.byIndex(colorIndex),
         on && !frozen, plottable, layerLineType, lwMm);
     } catch {

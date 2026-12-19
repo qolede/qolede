@@ -106,6 +106,18 @@ export class DwgKernel {
     r.positionSet(R[1]);
     return { R, st };
   }
+  /** 【追加 0.10892】表のオブジェクトを 1 回で読む (dwg_tbl.rs の dwg_tbl): 共通の見出し・種類ごとのデータ・ハンドルの区画のハンドル。
+   * 本体の読み手の位置は読み終えた所へ動かす。止まっても結果 (読めた所まで) を返し、状態は st で。名前などのバイトは b (RESULT) */
+  tbl(kind: number, info: { reader: BodyReader; stringReader: BodyReader | null; handleReader: BodyReader | null; dsAlreadyConsumed: boolean; selfHandleAndEedConsumed: boolean; start: number; ds: number }, ver: number): { R: Float64Array; st: number; b: Uint8Array } {
+    const r = info.reader, sr = info.stringReader, hr = info.handleReader;
+    if (r.data !== this.data || (sr && sr.data !== this.data) || (hr && hr.data !== this.data)) throw new Error('DwgKernel.tbl: 読み手のデータが部品に置いた区画と違います');
+    const flags = (info.dsAlreadyConsumed ? 1 : 0) | (info.selfHandleAndEedConsumed ? 2 : 0);
+    const st = this.k.dwg_tbl(kind, r.position(), r.endBit, ver, flags, sr ? sr.position() : NaN, sr ? sr.endBit : 0,
+      hr ? hr.position() : NaN, hr ? hr.endBit : 0, info.start ?? NaN, info.ds ?? NaN);
+    const R = this.R();
+    r.positionSet(R[1]);
+    return { R, st, b: this.takeBytes() };
+  }
   /** 【追加 0.9871】図形ごとの本体 (dwg_ent_body)。読み手の位置は読み終えた所へ動かす (止まったときも)。止まれば FormatError */
   body(kind: number, r: BodyReader, ver: number): Float64Array {
     if (r.data !== this.data) throw new Error('DwgKernel.body: 読み手のデータが部品に置いた区画と違います');

@@ -201,6 +201,8 @@ export interface KernelsExports {
   dwg_ent_body_s(kind: number, pos: number, end: number, ver: number, spos: number, send: number): number;
   /** 【追加 0.10891】DWG の表のオブジェクトの共通の見出し (dwg_obj.rs)。REC[1] は読み終えた位置、2 = ds、3 = 反応の数、4 = 外部辞書なし */
   dwg_obj_tbl_head(pos: number, end: number, ver: number, flags: number): number;
+  /** 【追加 0.10892】DWG の表のオブジェクトを 1 回で読む (dwg_tbl.rs)。REC[1] は読み終えた位置、2〜4 は見出し、5〜 は種類ごと。名前などのバイトは RESULT */
+  dwg_tbl(kind: number, pos: number, end: number, ver: number, flags: number, spos: number, send: number, hpos: number, hend: number, start: number, ds: number): number;
   // 【追加 0.7551】Argon2id (argon2.rs。合言葉つきの OpenDocument の鍵)
   // 【追加 0.9481】DWG・DXF の ACIS (acis.rs) と代理図形 (proxy_gfx.rs)。結果は f64 の置き場
   acis_wire(data: number, len: number, mode: number, maxRecs: number, maxEdges: number, maxKnots: number, maxCtrl: number): number;
