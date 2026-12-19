@@ -1,5 +1,5 @@
 import { OOXML_LIB_PRECOUNT_BYTES, SHEET_COLS, SHEET_LINKS, SHEET_ROWS, XLSX_SHEET_PIECE_CHARS, XLSX_SHEET_SPLIT_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { OfficeError, ooxmlAll, ooxmlAttr, ooxmlChild, ooxmlChildren, makeMedia, ooxmlNum, readRels, relOfType, relsFromText, relsPathFor, ooxmlRelId, ooxmlText } from './prelude';
+import { OfficeError, ooxmlAll, ooxmlAttr, makeMedia, ooxmlNum, readRels, relOfType, relsFromText, relsPathFor, ooxmlRelId } from './prelude';
 import { kernelsText, takeF64, takeResult, utf16Bytes, withKernels } from '../common/kernels';   // 【追加 0.9914】
 import { NumFmt } from './numfmt';
 import type { OfficeMedia, OfficeMediaRef, OfficeRel, OfficeTheme, OfficeUrls, OfficeZip } from './prelude';
@@ -58,10 +58,10 @@ export interface XlCol { min: number; max: number; width: number | null; hidden:
 /** 範囲 (1 始まりの行・列) */
 export interface XlRange { r1: number; c1: number; r2: number; c2: number; }
 interface XlAnchorPos { c: number; cOff: number; r: number; rOff: number; }
-/** シートの図 (位置はセルの番地 + EMU のずれ。node は描く要素、ctx は Dml.render に渡すもの) */
+/** シートの図 (位置はセルの番地 + EMU のずれ。tree は描く図の要素の木の字 [prelude.ts の elTree と同じ形]、ctx は Dml.renderTree に渡すもの) */
 export interface XlDrawing {
   kind: string; from: XlAnchorPos | null; to: XlAnchorPos | null;
-  ext: { cx: number; cy: number } | null; pos: { x: number; y: number } | null; node: Element; ctx: DmlCtx;
+  ext: { cx: number; cy: number } | null; pos: { x: number; y: number } | null; tree?: string; ctx?: DmlCtx;   // 【変更 0.10672】0.10671 までは node (要素)
   pic?: OfficeMediaRef;   // 【追加 0.614】画像そのもの (ods の draw:image)。あれば Dml を通さずに箱いっぱいに置く
 }
 export interface XlSheet {
@@ -260,29 +260,24 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
 }
 
 // シートの図 (画像・図形・グラフ)。位置はセルの番地 + EMU のずれで持つ。
+// 【変更 0.10672】部品の読みは rust/kernels/src/dml_sp.rs の xlsx_drawing (DOM を作らない)。図は要素の木の字 (tree) で持ち、置く箱が決まってから
+//   Dml.renderTree が部品の dml_node に渡す。0.10671 までの TypeScript は tests/unit/ref/xlsx-drawing-ts.ts
+/** 図の部品の文字を読む (ctx は付けない。根から壊れていれば OfficeError) */
+export function sheetDrawingOf(text: string, part: string): XlDrawing[] {
+  return withKernels((k, put) => {
+    const t = put(utf16Bytes(text));
+    if (k.xlsx_drawing(t.ptr, text.length) < 0) throw new OfficeError(part + ' を読めませんでした (XML として壊れています)。');
+    return JSON.parse(new TextDecoder().decode(takeResult(k))) as XlDrawing[];
+  });
+}
 async function readSheetDrawing(z: OfficeZip, part: string, theme: OfficeTheme, media: OfficeMedia, date1904 = false): Promise<XlDrawing[]> {
-  const doc = await z.xml(part);
-  if (!doc) return [];
+  const text = await z.text(part);
+  if (text === null) return [];
+  const list = sheetDrawingOf(text, part);
   const rels = await readRels(z, part);
-  const out: XlDrawing[] = [];
-  const anchorPos = (e: Element | null): XlAnchorPos | null => e ? {
-    c: ooxmlNum(ooxmlText(ooxmlChild(e, 'col')), 0), cOff: ooxmlNum(ooxmlText(ooxmlChild(e, 'colOff')), 0),
-    r: ooxmlNum(ooxmlText(ooxmlChild(e, 'row')), 0), rOff: ooxmlNum(ooxmlText(ooxmlChild(e, 'rowOff')), 0)
-  } : null;
-  for (const a of ooxmlChildren(doc.documentElement)) {
-    const ln = a.localName;
-    if (ln !== 'twoCellAnchor' && ln !== 'oneCellAnchor' && ln !== 'absoluteAnchor') continue;
-    const ext = ooxmlChild(a, 'ext'), pos = ooxmlChild(a, 'pos');
-    const node = ooxmlChildren(a).find(k => ['sp', 'pic', 'grpSp', 'cxnSp', 'graphicFrame', 'AlternateContent'].includes(k.localName));
-    if (!node) continue;
-    out.push({
-      kind: ln, from: anchorPos(ooxmlChild(a, 'from')), to: anchorPos(ooxmlChild(a, 'to')),
-      ext: ext ? { cx: ooxmlNum(ooxmlAttr(ext, 'cx'), 0), cy: ooxmlNum(ooxmlAttr(ext, 'cy'), 0) } : null,
-      pos: pos ? { x: ooxmlNum(ooxmlAttr(pos, 'x'), 0), y: ooxmlNum(ooxmlAttr(pos, 'y'), 0) } : null,
-      node, ctx: { z, part, rels, theme, media, date1904 }
-    });
-  }
-  return out;
+  const ctx: DmlCtx = { z, part, rels, theme, media, date1904 };
+  for (const d of list) d.ctx = ctx;
+  return list;
 }
 
 // 【追加 0.961】グラフシート (xl/chartsheets/sheetN.xml): 描画の部品 (drawing) の中のグラフ 1 つを読む。読めなければ null

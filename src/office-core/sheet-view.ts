@@ -867,7 +867,9 @@ export class SheetView {
       if (!box || box.w <= 0 || box.h <= 0) continue;
       if (d.pic) { this.draw.appendChild(picBox(d.pic, box)); continue; }   // 【追加 0.614】画像そのもの (ods)
       try {
-        const el = await Dml.render(d.node, box, Object.assign({ defaultSz: 11, defaultFont: df.name }, d.ctx));
+        if (d.tree === undefined || !d.ctx) continue;
+        // 【変更 0.10672】図は部品が読んだ要素の木の字 (0.10671 までは要素を Dml.render に)
+        const el = await Dml.renderTree(d.tree, box, Object.assign({ defaultSz: 11, defaultFont: df.name }, d.ctx));
         if (el && !this.dead) this.draw.appendChild(el);
       } catch { /* 1 つの図が壊れていても他は描く */ }
     }
