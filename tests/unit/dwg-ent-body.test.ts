@@ -56,6 +56,7 @@ const KINDS: [number, string][] = [
   [78, '_entHatch'],   // 【追加 0.10722】
   [1006, '_entMPolygon'],   // 【追加 0.10723】
   [1001, '_entImageFrame'], [1002, '_entImageFrame'], [1007, '_entUnderlay'], [1008, '_entUnderlay'], [1009, '_entUnderlay'],   // 【追加 0.10724】
+  [1011, '_entMesh'], [33, '_entShape'],   // 【追加 0.10725】
 ];
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s; }; }
@@ -501,4 +502,38 @@ describe.skipIf(!has)('IMAGE・WIPEOUT・下敷きの並び (0.10724)', () => {
       expect(full).toBeGreaterThan(5);
     });
   }
+});
+
+// 【追加 0.10725】MESH の頂点・面・辺も、並びどおりに書いて終わりを 1 ビットずつ縮めながら比べる
+function meshBits(withEdges: boolean) {
+  const w = new W();
+  w.bs(2).b(1).bl(0).bl(4);
+  for (const [x, y, z] of [[0, 0, 0], [4, 0, 1], [4, 3, 2], [0, 3, 0]]) w.p3(x, y, z);
+  w.bl(5).bl(4).bl(0).bl(1).bl(2).bl(3);
+  if (withEdges) w.bl(2).bl(0).bl(2).bl(1).bl(3); else w.bl(0);
+  return bitsOf(w);
+}
+describe.skipIf(!has)('MESH の並び (0.10725)', () => {
+  test('版 24', async () => {
+    const M = { ...(await import('./ref/dwg-ts/dwg-2010')) };
+    const { DwgBitReader: RefReader } = await import('./ref/dwg-ts/dwg-bits');
+    const Ref = pick(M, 24), Now = pick({ Dwg2010Parser }, 24);
+    let full = 0;
+    for (const withEdges of [true, false]) {
+    const { u, n } = meshBits(withEdges);
+    const one = (P: any, Rd: any, end: number) => {
+      const p = make(P, 24, u);
+      const r = new Rd(u, 0, end);
+      let ent: unknown;
+      try { ent = p._entMesh({ r, type: 1011, info: {} }); } catch (e) { ent = 'E:' + (e as Error).name + ':' + (e as Error).message; }
+      return show([ent, r.position()]);
+    };
+    for (let end = 0; end <= n + 8; end++) {
+      const a = one(Ref, RefReader, end), b = one(Now, DwgBitReader, end);
+      expect(b, '終わり ' + end).toBe(a);
+      if (end >= n && !a.startsWith('"E:') && !a.startsWith('[null')) full++;
+    }
+    }
+    expect(full).toBeGreaterThan(1);
+  });
 });
