@@ -1,0 +1,7 @@
+# 【追加 0.11701】WebAssembly の部品を組む Rust の版を決める (rustup がこのフォルダーで自動で使う。無ければ取ってくる)。
+# Rust の版が違うと wasm のバイトも変わり、npm run wasm -- --check が「違う」になるので、全員が同じ版で組む。
+# 0.11700 までは決めておらず、rustc 1.97.0 で組んでいた。上げるときは npm run wasm で全部の部品を作り直し、試験を通す。
+[toolchain]
+channel = "1.100.1"
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"
