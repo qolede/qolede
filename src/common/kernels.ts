@@ -231,6 +231,9 @@ export interface KernelsExports {
   audio_run(size: number, name: number, nameLen: number): number;
   wav_codec_name(tag: number): number;
   mpa_header(data: number, len: number, from: number): number;
+  // 【追加 0.9811】JWK (jwk.rs)。jwk_read は 0 できた・1 UserError (OUT_F64 と OUT_TEXT)
+  jwk_is(data: number, len: number): number;
+  jwk_read(data: number, len: number, recordsMax: number, poolMax: number, textBytes: number): number;
   // 【追加 0.9381】AVI の見出しとチャンクの位置の並び (avi.rs)
   avi_hdrl(data: number, len: number): number;
   avi_idx1(data: number, len: number, n: number, base: number, count: number, max: number): number;
@@ -379,6 +382,7 @@ export function setNameHook(f: ((ptr: number, len: number) => number) | null): v
 function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExports) => void } {
   let k: KernelsExports | null = null;
   let pending = '';
+  const decoders = new Map<string, TextDecoder>();   // 【追加 0.9811】js_td の TextDecoder を名前ごとに使い回す (作るのが重い)
   const env = {
     js_atan2: Math.atan2, js_sin: Math.sin, js_cos: Math.cos, js_hypot: Math.hypot,
     js_sinh: Math.sinh, js_cosh: Math.cosh, js_asin: Math.asin, js_atan: Math.atan, js_atanh: Math.atanh, js_pow: Math.pow, js_hypot4: Math.hypot,
@@ -393,7 +397,12 @@ function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExpo
     js_td(p: number, n: number, lp: number, ln: number, fatal: number): number {
       const m = k!.memory.buffer;
       const label = u16String(new Uint16Array(m, lp >>> 0, ln >>> 0));
-      try { pending = new TextDecoder(label, fatal ? { fatal: true } : undefined).decode(new Uint8Array(m, p >>> 0, n >>> 0)); } catch { return -1; }
+      const key = (fatal ? '1' : '0') + label;
+      try {
+        let td = decoders.get(key);
+        if (!td) { td = new TextDecoder(label, fatal ? { fatal: true } : undefined); if (decoders.size < 64) decoders.set(key, td); }
+        pending = td.decode(new Uint8Array(m, p >>> 0, n >>> 0));
+      } catch { return -1; }
       return pending.length;
     },
     js_text_take(dst: number): void {
