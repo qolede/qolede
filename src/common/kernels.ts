@@ -460,6 +460,8 @@ export interface KernelsExports {
   rtf_read(ptr: number, len: number): number;   // 【追加 0.9838】
   xmlss_read(ptr: number, len: number, lim: number): number;   // 【追加 0.9839】
   wordml_parts(ptr: number, len: number): number;   // 【追加 0.9840】
+  /** 【追加 0.9991】YAML の読み (yaml.rs、saphyr-parser)。手順の並びは f64_ptr・f64_len、字は text_ptr・text_len。読めなければ 1 (知らせは字、行・桁は f64) */
+  yaml_read(ptr: number, len: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
