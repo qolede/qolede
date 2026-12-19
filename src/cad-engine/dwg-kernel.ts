@@ -54,6 +54,7 @@ export class DwgKernel {
   }
   static error(st: number): Error {
     if (st === 6) return new RangeError('LWPOLYLINE の件数が大きすぎます');   // 【追加 0.9921】0.9873 までの TypeScript と同じ RangeError
+    if (st === 7) return new RangeError('SPLINE の件数が大きすぎます');   // 【追加 0.10603】
     return new FormatError(MESSAGES[st] || ('DWG の読み取りの部品の状態が正しくありません (' + st + ')'));
   }
   /** rec[at..at+5] のハンドル (code が負なら null) */

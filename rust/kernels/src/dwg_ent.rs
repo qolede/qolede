@@ -3,7 +3,7 @@
 // JS (src/cad-engine/dwg-kernel.ts の body) は、読んだ数から図形の物 (CadLine など) を作るだけ。
 // 受け渡し: dwg_ent_body(種類, 位置, 終わり, 版)。REC[1] は読み終えた位置、REC[2..] は種類ごとの数 (下の各関数の説明)。
 // 状態の値は dwg_bits の E_* (0 = できた)。段ごとに 1〜2 種ずつ足す。
-use crate::dwg_bits::{Bits, R, E_LWPL_COUNT};
+use crate::dwg_bits::{Bits, R, E_LWPL_COUNT, E_SPL_COUNT};
 use crate::dwg_obj::{data, rec};
 
 /// 本体を読む種類 (DWG の図形の型の番号と同じ)
@@ -63,6 +63,7 @@ pub extern "C" fn dwg_ent_body(kind: i32, pos: f64, end: f64, ver: i32) -> i32 {
         INSERT | MINSERT | ACAD_TABLE => insert(&mut r, ver, kind == MINSERT),
         VIEWPORT => viewport(&mut r, ver),
         40 | 41 => xline(&mut r),   // 【追加 0.10602】RAY・XLINE
+        36 | 1012 => spline(&mut r, ver),   // 【追加 0.10603】SPLINE・HELIX
         _ => Err(-1),
     };
     rec()[1] = r.pos as f64;
@@ -531,6 +532,67 @@ fn mtext(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
         Ok(())
     })();
     match cols { Ok(()) => rec()[26] = 0.0, Err(e) => rec()[26] = e as f64 }
+    Ok(())
+}
+
+/// 【追加 0.10603】SPLINE (仕様書 20.4.37)。HELIX も前半は同じ並び (後半は読まない)。
+/// REC 2 = 場合 (1 制御点・2 通過点)、3 = 閉じた通過点 (R2013 からの旗の 4)、4 = 媒介変数の取り方、5 = 次数、
+/// 6 = 旗 (1 閉じた・2 周期・4 有理)、7〜9 = 始めの接線、10〜12 = 終わりの接線、13 = 通過点の数、14 = ノットの数、15 = 制御点の数、16 = 重みの有無。
+/// OUT_F64: 場合 2 は通過点 X・Y・Z、場合 1 はノット、続けて制御点 X・Y (重みがあれば X・Y・重み)。数が上限を越えれば E_SPL_COUNT
+fn spline(r: &mut Bits, v: i32) -> R<()> {
+    let out = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    out.clear();
+    let mut sc = r.bl()?;
+    let mut fit_closed = false;
+    let mut kp = 0;
+    if v >= 27 {
+        let fl = r.bl()?;
+        kp = r.bl()?;
+        if fl & 1 != 0 { sc = 2; }
+        if kp == 15 { sc = 1; }
+        fit_closed = fl & 4 != 0;
+    }
+    let degree = r.bl()?;
+    let o = rec();
+    for i in 2..=16 { o[i] = 0.0; }
+    if sc == 2 {
+        r.bd()?;
+        let bt = r.bd3()?;
+        let et = r.bd3()?;
+        let n = r.bl()?;
+        if !(n <= POLY_POINTS) { return Err(E_SPL_COUNT); }
+        for _ in 0..n.max(0) {
+            let x = r.bd()?; let y = r.bd()?; let z = r.bd()?;
+            out.push(x); out.push(y); out.push(z);
+        }
+        let o = rec();
+        o[7] = bt[0]; o[8] = bt[1]; o[9] = bt[2]; o[10] = et[0]; o[11] = et[1]; o[12] = et[2];
+        o[13] = n.max(0) as f64;
+    } else {
+        let rational = r.bit()?;
+        let closed = r.bit()?;
+        let periodic = r.bit()?;
+        r.bd()?;
+        r.bd()?;
+        let nk = r.bl()?;
+        let nc = r.bl()?;
+        let wp = r.bit()?;
+        if !(nk <= POLY_POINTS && nc <= POLY_POINTS) { return Err(E_SPL_COUNT); }
+        let mut f = 0;
+        if closed { f |= 1; }
+        if periodic { f |= 2; }
+        if rational { f |= 4; }
+        let o = rec();
+        o[6] = f as f64; o[14] = nk.max(0) as f64; o[15] = nc.max(0) as f64; o[16] = if wp { 1.0 } else { 0.0 };
+        for _ in 0..nk.max(0) { let k = r.bd()?; out.push(k); }
+        for _ in 0..nc.max(0) {
+            let x = r.bd()?; let y = r.bd()?; r.bd()?;
+            out.push(x); out.push(y);
+            if wp { let w = r.bd()?; out.push(w); }
+        }
+    }
+    let o = rec();
+    o[2] = sc as f64; o[3] = if fit_closed { 1.0 } else { 0.0 }; o[4] = kp as f64; o[5] = degree as f64;
     Ok(())
 }
 
