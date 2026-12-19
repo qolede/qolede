@@ -222,6 +222,37 @@ describe('DXF の読み (src) が凍結した TS (ref/dxf-ts) と同じ図面を
     }
   }, 600_000);
 
+  // 【追加 0.10621】HEADER と表 (LAYER・LTYPE・STYLE・BLOCK_RECORD) の読み (dxf_tables.rs) を狙った図面。数の書き方 (NaN・Infinity・長い桁・16 進)・
+  //   大文字にすると変わる字・同じ名前・ENDTAB の無い表・TABLE の次が 2 でないもの・拡張データの透明度と書体名を入れ、図面と読み手の表 (_textStyles など) を比べる
+  test(`HEADER と表 ${N} 個`, async () => {
+    const nums = ['0', '1', '-1', '7', '256', '-7', '', 'x', '1e3', '0x10', ' 5 ', '9'.repeat(400), '33554432', '-0', '4', '5', '12', '2.5', 'Infinity', '-Infinity', '1e400', '0.5', '99', '100', '84.9', '-85'];
+    const names = ['0', 'A', 'a', 'Defpoints', 'DEFPOINTS', 'straße', 'ıx', 'ſ', '日本', ' B ', '', 'STANDARD', 'Vert', '10', '*Model_Space', '*Paper_Space'];
+    const statics = (R: unknown) => { const r = R as Record<string, unknown>; return JSON.stringify([r._textStyles, r._verticalStyles, r._layerHandles, r._blockRecHandles].map(x => x instanceof Map ? [...x] : x instanceof Set ? [...x] : x)); };
+    for (let i = 0; i < N; i++) {
+      const p: [number, string][] = [[0, 'SECTION'], [2, 'HEADER']];
+      for (let k = rnd(6); k > 0; k--) { p.push([9, pick(['$LTSCALE', '$ATTMODE', '$DIMTXT', '', ' $X ', '$PDMODE'])]); for (let m = rnd(3); m > 0; m--) p.push([pick([1, 40, 70, 10, 20]), pick(nums)]); }
+      p.push([0, 'ENDSEC'], [0, 'SECTION'], [2, 'TABLES']);
+      for (let t = rnd(5); t > 0; t--) {
+        const tab = pick(['LAYER', 'LTYPE', 'STYLE', 'BLOCK_RECORD', 'LAYER', 'STYLE']);
+        p.push([0, 'TABLE'], [rnd(6) ? 2 : 5, rnd(8) ? tab : tab.toLowerCase()]);
+        for (let e = rnd(5); e > 0; e--) {
+          p.push([0, rnd(10) ? tab : 'X']);
+          for (let k = rnd(9); k > 0; k--) {
+            const c = pick([2, 2, 5, 105, 62, 420, 290, 370, 70, 6, 49, 49, 41, 50, 3, 1001, 1071, 1000, 999, 1070]);
+            p.push([c, c === 2 || c === 6 ? pick(names) : c === 5 || c === 105 ? pick(['1A', '1a', 'ff', '', ' 2B ']) : c === 1001 ? pick(['AcCmTransparency', 'ACAD', 'acad', 'X']) : c === 3 ? pick(['arial.ttf', 'romans.shx', 'msgothic.ttc', '', 'Times New Roman.ttf']) : c === 1000 ? pick(['Arial', 'ＭＳ ゴシック', '', '@MS Mincho']) : pick(nums)]);
+          }
+        }
+        if (rnd(6)) p.push([0, 'ENDTAB']);
+      }
+      p.push([0, 'ENDSEC'], [0, 'SECTION'], [2, 'ENTITIES']);
+      for (let k = rnd(4); k > 0; k--) p.push([0, pick(['TEXT', 'MTEXT', 'LINE'])], [8, pick(names)], [7, pick(names)], [10, '0'], [20, '0'], [11, '1'], [21, '1'], [40, '2'], [1, 'ab']);
+      p.push([0, 'ENDSEC'], [0, 'EOF']);
+      const text = p.map(([c, v]) => c + '\n' + v).join('\n') + '\n';
+      await same(new TextEncoder().encode(text), 'tab #' + i);
+      expect(statics(DxfReader), 'tab #' + i).toBe(statics(Ref.DxfReader));
+    }
+  }, 600_000);
+
   const dirs = (process.env.KERNELS_DXF || '').split(';').filter(Boolean);
   test.skipIf(!dirs.length)('実物の DXF (KERNELS_DXF) と、それを壊したもの', async () => {
     const files: string[] = [];
