@@ -1,9 +1,9 @@
 // =================================================================================================
 // 【追加 0.10812】3D の形 (IFC・STEP・3D メッシュ) の計算の Worker。IfcGl (formats/ifc/ifc-gl) が描く三角形の写しを計算の部品
 // (rust/kernels の mesh_cut.rs) に持ち、断面の切り口の線とふた・押した所の光線を返す。画面は止まらない。
-//   受け取り {t: 'init', kernels} / {t: 'add', data, idx} (描くのと同じ頂点の並びと索引) /
-//     {t: 'cut', seq, planes, flags, caps} / {t: 'ray', seq, o, dir, planes, flags}
-//   返す {t: 'cut', seq, lines, caps, cols, nCap} / {t: 'ray', seq, hit} / {t: 'full'} (持てる三角形の上限を超えた) / {t: 'err', seq, message}
+//   受け取り {t: 'init', kernels} / {t: 'add', data, idx, edges, key} (描くのと同じ頂点の並びと索引。edges は縁の線の折れ角の cos で、
+//     無ければ縁の線を作らない。key は返す縁の線の印、0.10813) / {t: 'cut', seq, planes, flags, caps} / {t: 'ray', seq, o, dir, planes, flags}
+//   返す {t: 'edges', key, lines} (縁の線、0.10813) / {t: 'cut', seq, lines, caps, cols, nCap} / {t: 'ray', seq, hit} / {t: 'full'} (持てる三角形の上限を超えた) / {t: 'err', seq, message}
 // 呼ぶ所は formats/ifc/mesh-tools の MeshTools。部品のメモリーは Worker ごと (ファイルを閉じたら Worker ごと捨てる)
 // =================================================================================================
 import { openKernels, provideKernels, type KernelsExports } from '../../../common/kernels';
@@ -29,15 +29,24 @@ const take = <T extends Float32Array | Uint8Array>(C: new (b: ArrayBuffer, o: nu
 };
 
 self.onmessage = (e: MessageEvent) => {
-  const d = e.data as { t: string; seq?: number; kernels?: WebAssembly.Module; data?: ArrayBuffer; idx?: Uint32Array; planes?: Float64Array; flags?: Uint8Array; caps?: boolean; o?: number[]; dir?: number[] };
+  const d = e.data as { t: string; seq?: number; kernels?: WebAssembly.Module; data?: ArrayBuffer; idx?: Uint32Array; planes?: Float64Array; flags?: Uint8Array; caps?: boolean; o?: number[]; dir?: number[]; edges?: number; key?: number };
   try {
     if (d.t === 'init') { if (d.kernels) provideKernels(d.kernels); k = openKernels(); return; }
     if (!k) return;
     if (d.t === 'add') {
-      if (full || !d.data || !d.idx) return;
-      if (k.mc_tris() + d.idx.length / 3 > MESH_CUT_TRIS) { full = true; post({ t: 'full' }); return; }
-      const nv = d.data.byteLength / 32;
-      withPut([new Uint8Array(d.data), d.idx], ([pd, pi]) => k!.mc_add(pd, nv, pi, d.idx!.length));
+      if (!d.data || !d.idx) return;
+      const nv = d.data.byteLength / 32, ni = d.idx.length;
+      const keep = !full && k.mc_tris() + ni / 3 <= MESH_CUT_TRIS;
+      if (!full && !keep) { full = true; post({ t: 'full' }); }
+      withPut([new Uint8Array(d.data), d.idx], ([pd, pi]) => {
+        // 【追加 0.10813】縁の線は持てる三角形の上限に関わらず束ごとに作る
+        if (d.edges !== undefined && k!.mc_edges(pd, nv, pi, ni, d.edges) > 0) {
+          const lines = take(Float32Array, 0);
+          k!.mc_free();
+          post({ t: 'edges', key: d.key, lines }, [lines.buffer]);
+        }
+        if (keep) k!.mc_add(pd, nv, pi, ni);
+      });
       return;
     }
     if (d.t === 'cut') {

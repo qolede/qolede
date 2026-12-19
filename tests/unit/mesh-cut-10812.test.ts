@@ -53,3 +53,43 @@ describe('mesh_cut', () => {
     k.mc_free();
   });
 });
+
+// 【追加 0.10813】縁の線
+describe('mesh_cut の縁の線 (0.10813)', () => {
+  const k = openKernels();
+  const edges = (b: { data: Uint8Array; idx: Uint32Array }, cos = Math.cos(Math.PI / 6)) => k.mc_edges(put(k, b.data), b.data.length / 32, put(k, b.idx), b.idx.length, cos);
+  test('箱は 12 本の辺', () => {
+    expect(edges(box(0, 0, 0, 1, 1, 1, 3))).toBe(12);
+    const l = new Float32Array(k.memory.buffer, k.mc_ptr(0) >>> 0, k.mc_len(0));
+    expect(l.length).toBe(120);
+    expect([l[3], l[4], l[8], l[9]]).toEqual([3, -1, 3, -1]);
+    k.mc_free();
+  });
+  test('面ごとに頂点が分かれていても同じ (位置でまとめる)', () => {
+    const b = box(0, 0, 0, 2, 1, 1, 0), f = new Float32Array(b.data.buffer);
+    const buf = new ArrayBuffer(36 * 32), g = new Float32Array(buf), u = new Uint8Array(buf);
+    b.idx.forEach((v, i) => { g.set(f.subarray(v * 8, v * 8 + 8), i * 8); });
+    void u;
+    expect(edges({ data: new Uint8Array(buf), idx: Uint32Array.from({ length: 36 }, (_, i) => i) })).toBe(12);
+    k.mc_free();
+  });
+  test('平らな四角は外の 4 本だけ (割った斜めの辺は出さない)', () => {
+    const buf = new ArrayBuffer(4 * 32), g = new Float32Array(buf);
+    [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]].forEach((p, i) => g.set([...p, 0, 0, 1, 0, 5], i * 8));
+    expect(edges({ data: new Uint8Array(buf), idx: new Uint32Array([0, 1, 2, 0, 2, 3]) })).toBe(4);
+    k.mc_free();
+  });
+  test('別の物どうしの重なった辺はそれぞれの縁', () => {
+    const a = box(0, 0, 0, 1, 1, 1, 0), b = box(1, 0, 0, 2, 1, 1, 1);
+    const data = new Uint8Array(16 * 32); data.set(a.data); data.set(b.data, 8 * 32);
+    const idx = new Uint32Array(72); idx.set(a.idx); idx.set(b.idx.map(v => v + 8), 36);
+    expect(edges({ data, idx })).toBe(24);
+    k.mc_free();
+  });
+  test('なめらかな筒 (64 角) の側面の縦の辺は出さない', () => {
+    const n = 64, buf = new ArrayBuffer(n * 2 * 32), g = new Float32Array(buf), idx: number[] = [];
+    for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; g.set([Math.cos(a), Math.sin(a), 0], i * 16); g.set([Math.cos(a), Math.sin(a), 1], i * 16 + 8); const j = (i + 1) % n; idx.push(i * 2, j * 2, j * 2 + 1, i * 2, j * 2 + 1, i * 2 + 1); }
+    expect(edges({ data: new Uint8Array(buf), idx: new Uint32Array(idx) })).toBe(2 * n);   // 上と下の開いた縁だけ
+    k.mc_free();
+  });
+});
