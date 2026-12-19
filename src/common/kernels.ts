@@ -485,6 +485,13 @@ export interface KernelsExports {
   cad_dxf_tail(data: number, len: number, binary: number): number;
   cad_dib(data: number, len: number): number;
   cad_for_list(data: number, n: number): number;
+  // 【追加 0.9962】ZIP 書庫の目次 (zip_toc.rs。呼ぶ所は common/zip.ts)。目次は f64 の置き場
+  zip_list(data: number, len: number, max: number): number;
+  zip_tail(data: number, len: number, tailStart: number, size: number): number;
+  zip_z64(data: number, len: number): number;
+  zip_cd_ok(cdOff: number, cdSize: number, size: number, max: number): number;
+  zip_central(data: number, len: number, cdOff: number, count: number, max: number): number;
+  zip_salvage(data: number, len: number, withPartial: number, max: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
