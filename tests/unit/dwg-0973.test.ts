@@ -1,8 +1,9 @@
 // 【追加 0.973】DWG の注記の図形の読み取り (仕様書 20.4.48 MLEADER・20.4.86・20.4.4 の埋め込みの MTEXT・20.4.68 DIMSTYLE・2.11 CMC)
 import { describe, expect, test } from 'vitest';
 import { DwgBitReader } from '../../src/cad-engine/dwg-bits';
-import { readDwgCmc, readDwgDimStyleSizes } from '../../src/cad-engine/dwg-annot';
+import { readDwgCmc } from '../../src/cad-engine/dwg-annot';
 import type { DwgMLeader } from '../../src/cad-engine/dwg-annot';
+import { Dwg2000Parser } from '../../src/cad-engine/dwg-2000';
 import { Dwg2007Parser } from '../../src/cad-engine/dwg-2007';
 import { Dwg2010Parser } from '../../src/cad-engine/dwg-2010';
 
@@ -57,8 +58,46 @@ describe('埋め込みの複数行の文字 (地理位置の印・R2018 の複�
   });
 });
 
+// 【変更 0.10895】寸法スタイルの読みは rust/kernels の dwg_tbl.rs (readDwgDimStyleSizes は消した)。表のオブジェクト全体を書いて _dimStyleSizes を通す
+function runDimStyle(data: W, v: number) {
+  const u8 = (w: W, extra = 0) => { const u = new Uint8Array(Math.ceil(w.bits.length / 8) + 8 + extra); w.bits.forEach((b, i) => { if (b) u[i >> 3] |= 0x80 >> (i & 7); }); return u; };
+  const hw = new W();
+  const H = (code: number, val: number) => hw.n(code, 4).n(1, 4).rc(val);
+  const w = new W();
+  if (v <= 18) {   // R2000: 大きさ RL (終わりを越える値 = ハンドルは読み終えた所から)・自分のハンドル・拡張データ無し・反応 0・名前 T
+    for (const x of [0xFF, 0xFF, 0, 0]) w.rc(x);
+    w.n(0, 4).n(1, 4).rc(1).bs(0).bl(0).bs(3);
+    for (const c of 'DIM') w.rc(c.charCodeAt(0));
+    w.b(0).bs(0).b(0);
+    for (const s of data.strs) { w.bs(s.length); for (const c of s) w.rc(c.charCodeAt(0)); }
+    w.bits.push(...data.bits);
+    H(3, 0); H(3, 0); H(5, 0); H(5, 0x21); H(5, 0x30);   // 親・外部辞書・外部参照・DIMTXSTY・DIMLDRBLK
+    w.bits.push(...hw.bits);
+  } else {         // R2010: 大きさと自分のハンドルは読み済み。反応 0・外部辞書無し、名前と文字は文字の流れ (UTF-16)、ハンドルは別の流れ
+    w.bl(0).b(1).b(0).b(0);
+    w.bits.push(...data.bits);
+    H(3, 0); H(5, 0); H(5, 0x21); H(5, 0x30);
+  }
+  const sw = new W();
+  for (const s of ['DIM', ...data.strs]) { sw.bs(s.length); for (const c of s) { const k = c.charCodeAt(0); sw.rc(k & 255); sw.rc(k >> 8); } }
+  const body = u8(w), at = body.length, hat = at + Math.ceil(sw.bits.length / 8) + 8;
+  const u = new Uint8Array(hat + Math.ceil(hw.bits.length / 8) + 8);
+  u.set(body);
+  sw.bits.forEach((b, i) => { if (b) u[at + (i >> 3)] |= 0x80 >> (i & 7); });
+  hw.bits.forEach((b, i) => { if (b) u[hat + (i >> 3)] |= 0x80 >> (i & 7); });
+  const P: any = v >= 24 ? Dwg2010Parser : Dwg2000Parser;
+  const p = Object.create(P.prototype);
+  Object.assign(p, { ver: v, objectsData: u, data: u, objectMap: new Map([[0x10n, 0], [0x30n, 1]]), textDecoder: null, _prev: 0n, _next: 0n });
+  if (typeof p._kern === 'function') p._kern();
+  p.readBlockHeaderName = (h: bigint) => 'BLK' + h.toString(16);
+  const mk = (from: number, to: number) => { const r = new DwgBitReader(u, 0, to); r.positionSet(from); return r; };
+  p.getObjectReaderAndType = () => v >= 24
+    ? { type: 69, reader: mk(0, w.bits.length), stringReader: mk(at * 8, hat * 8), handleReader: mk(hat * 8, u.length * 8), dsAlreadyConsumed: true, selfHandleAndEedConsumed: true }
+    : { type: 69, reader: mk(0, w.bits.length), stringReader: null, handleReader: null, dsAlreadyConsumed: false, selfHandleAndEedConsumed: false, start: 0 };
+  return p._dimStyleSizes(0x10n);
+}
 describe('寸法スタイル (仕様書 20.4.68) の文字の高さ', () => {
-  test('R2000: DIMPOST・DIMAPOST の後の DIMSCALE、DIMTXT、DIMGAP', () => {
+  test('R2000: DIMPOST・DIMAPOST の後の DIMSCALE、DIMTXT、DIMGAP と DIMLDRBLK', () => {
     const w = new W().t('').t('').bd(100);
     for (let i = 0; i < 8; i++) w.bd(1);
     for (let i = 0; i < 6; i++) w.b(0);
@@ -66,7 +105,7 @@ describe('寸法スタイル (仕様書 20.4.68) の文字の高さ', () => {
     for (let i = 0; i < 6; i++) w.bd(0);
     w.bd(0.625);
     // 【変更 0.1211】8 つの BD の 1 つ目は DIMASZ (引出線の矢印の大きさ) で、これも返す
-    expect(readDwgDimStyleSizes(w.reader(), w.T(), 15)).toEqual({ scale: 100, txt: 2.5, gap: 0.625, asz: 1 });
+    expect(runDimStyle(w, 15)).toEqual({ scale: 100, txt: 2.5, gap: 0.625, asz: 1, ldrBlk: 'BLK30' });
   });
   test('R2007 から DIMFXL・DIMJOGANG・DIMTFILL・DIMTFILLCLR と DIMARCSYM が入る', () => {
     const w = new W().t('').t('').bd(2);
@@ -76,7 +115,7 @@ describe('寸法スタイル (仕様書 20.4.68) の文字の高さ', () => {
     w.bs(0).bs(0).bs(0).bs(0).bd(3.5);
     for (let i = 0; i < 6; i++) w.bd(0);
     w.bd(1);
-    expect(readDwgDimStyleSizes(w.reader(), w.T(), 24)).toEqual({ scale: 2, txt: 3.5, gap: 1, asz: 1 });
+    expect(runDimStyle(w, 24)).toEqual({ scale: 2, txt: 3.5, gap: 1, asz: 1, ldrBlk: 'BLK30' });
   });
 });
 
