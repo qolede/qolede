@@ -16,6 +16,9 @@ const ELLIPSE: i32 = 35;   // 【追加 0.9873】
 const LWPOLYLINE: i32 = 77;   // 【追加 0.9921】
 const POLYLINE_2D: i32 = 15;   // 【追加 0.9922】
 const POLYLINE_3D: i32 = 16;   // 【追加 0.9922】
+const FACE3D: i32 = 28;   // 【追加 0.9923】
+const PFACE: i32 = 29;   // 【追加 0.9923】
+const MESH: i32 = 30;   // 【追加 0.9923】
 /// LWPOLYLINE などの点の数の上限 (src/common/limits.ts の DWG_POLY_POINTS と同じ)
 const POLY_POINTS: i32 = 2_000_000;
 
@@ -32,6 +35,9 @@ pub extern "C" fn dwg_ent_body(kind: i32, pos: f64, end: f64, ver: i32) -> i32 {
         LWPOLYLINE => lwpolyline(&mut r, ver),
         POLYLINE_2D | POLYLINE_3D => polyline(&mut r, ver, kind == POLYLINE_2D),
         10..=14 => vertex(&mut r, kind),
+        FACE3D => face3d(&mut r, ver),
+        PFACE => pface(&mut r, ver),
+        MESH => mesh(&mut r, ver),
         _ => Err(-1),
     };
     rec()[1] = r.pos as f64;
@@ -204,5 +210,58 @@ fn vertex(r: &mut Bits, kind: i32) -> R<()> {
     }
     let o = rec();
     o[2] = flags as f64; o[3] = p[0]; o[4] = p[1]; o[5] = p[2]; o[6] = sw; o[7] = ew; o[8] = b;
+    Ok(())
+}
+
+/// 【追加 0.9923】3DFACE (仕様書 20.4.29): REC 2〜13 = 4 つの角の X・Y・Z、14 = 見えない辺の旗。
+/// R14 までは 3BD を 4 つと BS。R2000 からは旗の有無・Z が 0 か (B 2 つ)、1 つ目は RD、2〜4 つ目は前の角を既定にした DD
+fn face3d(r: &mut Bits, v: i32) -> R<()> {
+    let mut p = [[0.0f64; 3]; 4];
+    let mut inv = 0;
+    if v <= 14 {
+        for q in p.iter_mut() { *q = r.bd3()?; }
+        inv = r.bs()?;
+    } else {
+        let no_flags = r.bit()?;
+        let z_zero = r.bit()?;
+        let x = r.rd()?;
+        let y = r.rd()?;
+        let z = if z_zero { 0.0 } else { r.rd()? };
+        p[0] = [x, y, z];
+        for i in 1..4 {
+            let a = r.dd(p[i - 1][0])?;
+            let b = r.dd(p[i - 1][1])?;
+            let c = r.dd(p[i - 1][2])?;
+            p[i] = [a, b, c];
+        }
+        if !no_flags { inv = r.bs()?; }
+    }
+    let o = rec();
+    for i in 0..4 { for k in 0..3 { o[2 + 3 * i + k] = p[i][k]; } }
+    o[14] = inv as f64;
+    Ok(())
+}
+
+/// 【追加 0.9923】POLYLINE_PFACE (仕様書 20.4.18 の後): REC 2 = 頂点の数、3 = 面の数、4 = 持っている頂点の数 (R2004 から)
+fn pface(r: &mut Bits, v: i32) -> R<()> {
+    let nv = r.bs()?;
+    let nf = r.bs()?;
+    let owned = if v >= 18 { r.bl()? } else { 0 };
+    let o = rec();
+    o[2] = nv as f64; o[3] = nf as f64; o[4] = owned as f64;
+    Ok(())
+}
+
+/// 【追加 0.9923】POLYLINE_MESH: REC 2 = 旗、3 = M の数、4 = N の数、5 = 持っている頂点の数 (R2004 から)。曲面の種類・密度は読み飛ばす
+fn mesh(r: &mut Bits, v: i32) -> R<()> {
+    let flags = r.bs()?;
+    r.bs()?;
+    let m = r.bs()?;
+    let n = r.bs()?;
+    r.bs()?;
+    r.bs()?;
+    let owned = if v >= 18 { r.bl()? } else { 0 };
+    let o = rec();
+    o[2] = flags as f64; o[3] = m as f64; o[4] = n as f64; o[5] = owned as f64;
     Ok(())
 }
