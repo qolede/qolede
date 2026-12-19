@@ -32,6 +32,7 @@ pub extern "C" fn dwg_tbl(kind: i32, pos: f64, end: f64, ver: i32, flags: i32, s
     let mut out: Vec<u8> = Vec::new();
     let st = match kind {
         51 => layer(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),
+        57 => ltype(&mut r, sr.as_mut(), ver, flags, &mut out),   // 【追加 0.10893】
         _ => Err(-1),
     };
     crate::set_result(out);
@@ -87,5 +88,36 @@ fn layer_handles(h: &mut Bits, reac: i32, xdm: bool) -> R<()> {
     for _ in 0..reac.max(0) { h.handle()?; }
     if !xdm { h.handle()?; }
     handles(h, 5, 14, 12);
+    Ok(())
+}
+
+/// 【追加 0.10893】線種 (LTYPE、型 57。0.10892 までの parseLineTypes・resolveLineTypeName)。名前まで読めなければ止まる (状態を返す)。
+/// REC 5〜7 = 名前。続き (64 ビットの印・外部参照の番号 (R2004 まで)・外部参照の印・説明・全長・揃え・破線の数と破線ごとの
+/// 長さ・形の番号・ずらし X・Y・尺度・回転・形の旗) は止まっても名前を返し、REC 8 = 続きで止まった状態 (0 = 読めた)、9 = 破線の数。
+/// 破線の長さは OUT_F64
+fn ltype(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, flags: i32, out: &mut Vec<u8>) -> R<()> {
+    let (reac, xdm) = tbl_head(r, v, flags)?;
+    { let o = rec(); o[3] = reac as f64; o[4] = xdm as i32 as f64; o[8] = 0.0; o[9] = 0.0; }
+    name(r, sr.as_deref_mut(), out, 5)?;
+    let f = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    f.clear();
+    let res = (|| -> R<()> {
+        r.bit()?;
+        if v <= 18 { r.bs()?; }
+        r.bit()?;
+        let mut skip: Vec<u8> = Vec::new();
+        match sr { Some(s) => { s.tu_raw(&mut skip)?; } None => { r.text_raw(&mut skip)?; } }
+        r.bd()?;
+        r.ub()?;
+        let n = r.ub()?;
+        for _ in 0..n {
+            f.push(r.bd()?);
+            r.bs()?; r.rd()?; r.rd()?; r.bd()?; r.bd()?; r.bs()?;
+        }
+        Ok(())
+    })();
+    let o = rec();
+    o[9] = f.len() as f64;
+    if let Err(e) = res { o[8] = e as f64; }
     Ok(())
 }

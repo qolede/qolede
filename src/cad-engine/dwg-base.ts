@@ -684,10 +684,11 @@ export class BaseDwgParser {
     let result = "";
     try {
       const info = this.getObjectReaderAndType(this.objectMap.get(handle));
-      const { reader: r, type, stringReader } = info;
-      if (type === 57) { // LTYPEオブジェクトである場合のみ。【バグ修正 0.580】LTYPE は 57 (52 は STYLE_CONTROL)。0.579 は線種の名前が 1 つも引けていなかった
-        this._objHead(info);
-        result = this.readNameString(r, stringReader);
+      if (info.type === 57) { // LTYPEオブジェクトである場合のみ。【バグ修正 0.580】LTYPE は 57 (52 は STYLE_CONTROL)。0.579 は線種の名前が 1 つも引けていなかった
+        // 【変更 0.10893】読みは rust/kernels の dwg_tbl.rs (dwg_tbl の 57)。名前まで読めれば名前を使う
+        const r = info.reader, { R, st, b } = this._kernOf(r).tbl(57, info, this.ver);
+        if (st) throw DwgKernel.error(st);
+        result = DwgKernel.text(R, 5, b, r);
       }
     } catch (e) { ParseWarn.skip("BaseDwgParser.resolveLineTypeName", e); }
     this._lineTypeNameCache.set(handle, result);
@@ -1494,23 +1495,12 @@ export class BaseDwgParser {
       try {
         const info = this.getObjectReaderAndType(this.objectMap.get(h));
         if (info.type !== 57) continue;
-        this._objHead(info);
-        const r = info.reader, S = info.stringReader;
-        const name = this.readNameString(r, S);
-        r.readBit();
-        if (this.ver <= 18) r.readBS();
-        r.readBit();
-        const textInline = !S;
-        if (textInline) r.readText();   // 説明
-        else S!.readTU();
-        r.readBD();   // 全長
-        r.readUnsignedByte();   // 揃え
-        const n = r.readUnsignedByte();
-        const dashes: number[] = [];
-        for (let i = 0; i < n; i++) {
-          dashes.push(r.readBD());
-          r.readBS(); r.readRD(); r.readRD(); r.readBD(); r.readBD(); r.readBS();
-        }
+        // 【変更 0.10893】読み (見出し・名前・説明・全長・揃え・破線) は rust/kernels の dwg_tbl.rs (dwg_tbl の 57)。破線の長さは OUT_F64
+        const r = info.reader, K = this._kernOf(r), { R, st, b } = K.tbl(57, info, this.ver);
+        if (st) throw DwgKernel.error(st);
+        if (R[8]) throw DwgKernel.error(R[8]);
+        const name = DwgKernel.text(R, 5, b, r);
+        const dashes = Array.from(kernelsF64(K.k).subarray(0, R[9]));
         if (name && dashes.length) out[name] = dashes;
       } catch (e) { ParseWarn.skip("BaseDwgParser.parseLineTypes", e); }
     }
