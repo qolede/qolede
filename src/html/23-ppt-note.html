@@ -4,8 +4,8 @@
      作り方は npm run wasm -- --only ppt、使用許諾の文は node tools/jxl-licenses.mjs ppt (このファイルもそれが書く)。
 
      ・rust/ppt は、公開の仕様 ([MS-PPT]・[MS-ODRAW]・[MS-CFB]・[MS-OFFCRYPTO]・Inside Macintosh の QuickDraw の PICT) から自前で書いた
-       読み取りと描き手 (スライドを SVG にする) で、Qolédé の一部 (GPL-3.0)。WebAssembly にしたもの (ppt.wasm、466,293 バイト、
-       SHA-256 2937e0dd43770936a5af70fc252a2d80859ca54cbb3f16db8fb8a329026a1444。使う crate の版は rust/Cargo.lock)。図形の形の定義は rust/kernels の preset_shapes.txt (23-kernels-crates の注釈) を使う。
+       読み取りと描き手 (スライドを SVG にする) で、Qolédé の一部 (GPL-3.0)。WebAssembly にしたもの (ppt.wasm、466,633 バイト、
+       SHA-256 281cc6b4d41c22cb554a4f9f79b2ce7e85733d57490013cebfea410d0bb2dec2。使う crate の版は rust/Cargo.lock)。図形の形の定義は rust/kernels の preset_shapes.txt (23-kernels-crates の注釈) を使う。
      ・組み込んだ crate: block-buffer 0.12.3 (MIT OR Apache-2.0)・cfg-if 1.0.5 (MIT OR Apache-2.0)・cmov 0.5.4 (Apache-2.0 OR MIT)・crypto-common 0.2.2 (MIT OR Apache-2.0)・ctutils 0.4.9 (Apache-2.0 OR MIT)・digest 0.11.3 (MIT OR Apache-2.0)・hybrid-array 0.4.16 (MIT OR Apache-2.0)・sha1 0.11.0 (MIT OR Apache-2.0)・typenum 1.20.1 (MIT OR Apache-2.0)・zlib-rs 0.6.10 (Zlib)
      ・0.10757 までは @file-viewer/ppt 1.0.2 (Apache-2.0、0.1082 から) と @web-ppt/core 0.9.0-beta.6 (MIT、0.8511 から) を同梱していた。
        今は同梱しない (作るときの見比べ tools/ppt-yardstick.mjs にだけ使う)。

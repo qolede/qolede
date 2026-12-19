@@ -6,7 +6,8 @@
 //   npm run wasm -- --only jxl   (【追加 0.1018】名前を挙げた部品だけ書く・確かめる。Rust の版が違うと、ほかの部品のバイトも変わるため)
 // できた pack はコミットするので、Rust が無くても npm run release は通る。大きさとハッシュは docs/wasm.txt に残す。
 // target は OneDrive の同期を避けて一時フォルダに置く。
-// 【追加 0.1018】Rust の版が違うと wasm のバイトも変わる (jxl・sevenz・kernels は rustc 1.97.0 で作った)。
+// 【追加 0.1018】Rust の版が違うと wasm のバイトも変わる (0.10921 までは rustc 1.97.0 で作った)。
+// 【変更 0.10931】版は rust/rust-toolchain.toml で決める (今は 1.100.1。rustup が rust/ の中で自動でその版を使う)。
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
