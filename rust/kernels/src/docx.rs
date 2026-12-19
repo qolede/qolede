@@ -353,6 +353,41 @@ pub(crate) fn sect_json(s: &mut String, d: &Doc, sp: usize) {
     match c("pgNumType") { Some(e) if attr(d, e, "start").is_some() => json_num(s, num_or(attr(d, e, "start"), 1.0)), _ => s.push_str("null") }
     s.push('}');
 }
+// ---- 【追加 0.11205】ラン (w:r) の中身の並び (page-flow.ts の renderRun が子を読んでいた所。0.10784 までは tests/unit/ref/docx-run-ts.ts) ----
+/// w:r → [[種類, 値?]…] (子の順、w:rPr は飛ばす)。f = fldChar の種類、i = instrText の文字、t = 文字、tab、br (改ページなら true)、cr、lrpb、
+/// x = そのまま足す字 (改行しないハイフン・任意のハイフン・w:sym を書体で写した字)、e = 要素が要るもの (子の要素の何番目か: 図・VML・AlternateContent・
+/// 脚注の参照・ルビ)、nr = 脚注の番号の印、pg = ページ番号、sep = 脚注の区切り線。知らない子は入れない
+pub(crate) fn run_items(s: &mut String, d: &Doc, r: usize) {
+    s.push('[');
+    let mut n = 0;
+    for (k, c) in kids(d, Some(r), None).into_iter().enumerate() {
+        let ln = &d.els[c].local[..];
+        let mut it = |s: &mut String, tag: &str| { if n > 0 { s.push(','); } n += 1; s.push_str("[\""); s.push_str(tag); s.push('"'); };
+        if eq(ln, "rPr") { continue; }
+        if eq(ln, "fldChar") { it(s, "f"); s.push(','); opt_str(s, attr(d, c, "fldCharType")); }
+        else if eq(ln, "instrText") { it(s, "i"); s.push(','); json_str(s, &d.text(c)); }
+        else if eq(ln, "t") { it(s, "t"); s.push(','); json_str(s, &d.text(c)); }
+        else if eq(ln, "tab") || eq(ln, "ptab") { it(s, "tab"); }
+        else if eq(ln, "br") { it(s, "br"); s.push_str(if attr(d, c, "type").is_some_and(|v| eq(v, "page")) { ",true" } else { ",false" }); }
+        else if eq(ln, "cr") { it(s, "cr"); }
+        else if eq(ln, "lastRenderedPageBreak") { it(s, "lrpb"); }
+        else if eq(ln, "noBreakHyphen") { it(s, "x"); s.push_str(",\"\u{2011}\""); }
+        else if eq(ln, "softHyphen") { it(s, "x"); s.push_str(",\"\u{AD}\""); }
+        else if eq(ln, "sym") {
+            let code = parse_hex(truthy(attr(d, c, "char")).unwrap_or(&[0x30]));
+            it(s, "x"); s.push(','); json_str(s, &map_symbol(truthy(attr(d, c, "font")).unwrap_or(&[]), code));
+        }
+        else if eq(ln, "drawing") || eq(ln, "pict") || eq(ln, "object") || eq(ln, "AlternateContent") || eq(ln, "footnoteReference") || eq(ln, "endnoteReference") || eq(ln, "ruby") {
+            it(s, "e"); s.push(','); json_num(s, k as f64);
+        }
+        else if eq(ln, "footnoteRef") || eq(ln, "endnoteRef") { it(s, "nr"); }
+        else if eq(ln, "pgNum") { it(s, "pg"); }
+        else if eq(ln, "separator") || eq(ln, "continuationSeparator") { it(s, "sep"); }
+        else { continue; }
+        s.push(']');
+    }
+    s.push(']');
+}
 fn prop_json(s: &mut String, d: &Doc, e: usize, kind: u32) {
     match kind {
         0 => ppr_ops(s, d, e),
@@ -362,12 +397,13 @@ fn prop_json(s: &mut String, d: &Doc, e: usize, kind: u32) {
         4 => tblpr_json(s, d, e),
         5 => tcpr_json(s, d, e),
         6 => trpr_json(s, d, e),
-        _ => sect_json(s, d, e),
+        7 => sect_json(s, d, e),
+        _ => run_items(s, d, e),
     }
 }
 
 /// 書式の要素 1 つを読む。tp・tn は elTree の字、kind: 0 = 段落の書式 (ops)、1 = 文字の書式 (ops)、2 = 罫線、3 = 網掛けの色 (文字か null)、
-/// 【追加 0.10784】4 = 表の設定 w:tblPr、5 = セルの設定 w:tcPr、6 = 行の設定 w:trPr、7 = セクションの設定 w:sectPr
+/// 【追加 0.10784】4 = 表の設定 w:tblPr、5 = セルの設定 w:tcPr、6 = 行の設定 w:trPr、7 = セクションの設定 w:sectPr、【追加 0.11205】8 = ランの中身 w:r
 #[no_mangle]
 pub unsafe extern "C" fn docx_prop(tp: *const u16, tn: usize, kind: u32) -> i32 {
     let (d, tops) = tree_doc(slice(tp, tn));
@@ -398,7 +434,7 @@ pub unsafe extern "C" fn docx_props(tp: *const u16, tn: usize) -> i32 {
     for (ord, &e) in order.iter().enumerate() {
         let ln = &d.els[e].local;
         let kind = if eq(ln, "pPr") { 0 } else if eq(ln, "rPr") { 1 } else if eq(ln, "shd") { 3 }
-            else if eq(ln, "tblPr") { 4 } else if eq(ln, "tcPr") { 5 } else if eq(ln, "trPr") { 6 } else if eq(ln, "sectPr") { 7 }
+            else if eq(ln, "tblPr") { 4 } else if eq(ln, "tcPr") { 5 } else if eq(ln, "trPr") { 6 } else if eq(ln, "sectPr") { 7 } else if eq(ln, "r") && d.els[e].ns.is_some_and(|n| d.nss[n] == u("http://schemas.openxmlformats.org/wordprocessingml/2006/main")) { 8 }
             else if d.els[e].parent.is_some_and(|p| { let pl = &d.els[p].local; eq(pl, "pBdr") || eq(pl, "tblBorders") || eq(pl, "tcBorders") }) { 2 } else { continue };
         if n > 0 { s.push(','); }
         n += 1;
