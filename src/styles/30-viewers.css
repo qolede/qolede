@@ -1139,4 +1139,10 @@
         .ifc-gl > .ifc-vis { position: absolute; inset-inline-start: 8px; bottom: 34px; z-index: 1; }
         .ifc-vis button:disabled { opacity: 0.45; cursor: default; }
         @media print { .ifc-eye, .ifc-vis { display: none; } }
+        /* 【追加 0.11102】断面の箱のつまみ・ふた */
+        .ifc-cut-box { display: inline-flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; }
+        .ifc-cut-box > span { display: inline-flex; gap: 2px; align-items: center; }
+        .ifc-cut .ifc-cut-box input[type=range] { width: 5em; }
+        .ifc-cut label { display: inline-flex; gap: 2px; align-items: center; }
+        .ifc-cut [hidden] { display: none !important; }
       }   /* @layer qd-viewers */

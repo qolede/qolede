@@ -12,8 +12,10 @@
        (rust/kernels/src/textdec.rs)。WHATWG Encoding の表を含む (BSD-3-Clause)。0.10031 までは Shift_JIS だけ自前の表、ほかはブラウザの TextDecoder を呼んでいた。
      ・【追加 0.10715】座標系の名前の全角の字を直す NFKC に unicode-normalization (https://github.com/unicode-rs/unicode-normalization) を使う
        (rust/kernels/src/cs_name.rs)。Unicode の表を含む (Unicode License)。0.10714 までは JS の String.prototype.normalize を使っていた。
-     ・組み込んだ crate: argon2 0.6.0 (MIT OR Apache-2.0)・arraydeque 0.5.1 (MIT/Apache-2.0)・base64ct 1.8.3 (Apache-2.0 OR MIT)・blake2 0.11.0 (MIT OR Apache-2.0)・block-buffer 0.12.3 (MIT OR Apache-2.0)・blowfish 0.10.0 (MIT OR Apache-2.0)・byteorder 1.5.1 (Unlicense OR MIT)・cfb-mode 0.9.1 (MIT OR Apache-2.0)・cfg-if 1.0.5 (MIT OR Apache-2.0)・cipher 0.5.2 (MIT OR Apache-2.0)・cmov 0.5.4 (Apache-2.0 OR MIT)・crc32fast 1.5.6 (MIT OR Apache-2.0)・crypto-common 0.2.2 (MIT OR Apache-2.0)・ctutils 0.4.9 (Apache-2.0 OR MIT)・deflate64 0.1.12 (MIT)・digest 0.11.3 (MIT OR Apache-2.0)・encoding_rs 0.8.44 ((Apache-2.0 OR MIT) AND BSD-3-Clause)・hybrid-array 0.4.16 (MIT OR Apache-2.0)・inout 0.2.6 (MIT OR Apache-2.0)・md-5 0.11.0 (MIT OR Apache-2.0)・password-hash 0.6.1 (MIT OR Apache-2.0)・phc 0.6.1 (Apache-2.0 OR MIT)・saphyr-parser 0.4.1 (MIT OR Apache-2.0)・scopeguard 1.2.0 (MIT OR Apache-2.0)・sha1 0.11.0 (MIT OR Apache-2.0)・sha2 0.11.3 (MIT OR Apache-2.0)・thiserror 2.0.21 (MIT OR Apache-2.0)・tinyvec 1.13.3 (Zlib OR Apache-2.0 OR MIT)・typenum 1.20.1 (MIT OR Apache-2.0)・unicode-normalization 0.1.26 ((MIT OR Apache-2.0) AND Unicode-3.0)・zlib-rs 0.6.10 (Zlib)
-       (kernels.wasm、4,417,006 バイト、SHA-256 03d94b3033cf91bafd6bcb8722cac641f9b5beba0e94dd454c2a2e94ca9f9708。使う crate の版は rust/Cargo.lock)。
+     ・【追加 0.11102】3D の切り口のふた (閉じた輪を三角形にする) に earcut (https://github.com/georust/earcut、mapbox の earcut の Rust 版) を使う
+       (rust/kernels/src/mesh_cut.rs)。
+     ・組み込んだ crate: argon2 0.6.0 (MIT OR Apache-2.0)・arraydeque 0.5.1 (MIT/Apache-2.0)・base64ct 1.8.3 (Apache-2.0 OR MIT)・blake2 0.11.0 (MIT OR Apache-2.0)・block-buffer 0.12.3 (MIT OR Apache-2.0)・blowfish 0.10.0 (MIT OR Apache-2.0)・byteorder 1.5.1 (Unlicense OR MIT)・cfb-mode 0.9.1 (MIT OR Apache-2.0)・cfg-if 1.0.5 (MIT OR Apache-2.0)・cipher 0.5.2 (MIT OR Apache-2.0)・cmov 0.5.4 (Apache-2.0 OR MIT)・crc32fast 1.5.6 (MIT OR Apache-2.0)・crypto-common 0.2.2 (MIT OR Apache-2.0)・ctutils 0.4.9 (Apache-2.0 OR MIT)・deflate64 0.1.12 (MIT)・digest 0.11.3 (MIT OR Apache-2.0)・earcut 0.4.12 (MIT OR Apache-2.0)・encoding_rs 0.8.44 ((Apache-2.0 OR MIT) AND BSD-3-Clause)・hybrid-array 0.4.16 (MIT OR Apache-2.0)・inout 0.2.6 (MIT OR Apache-2.0)・md-5 0.11.0 (MIT OR Apache-2.0)・num-traits 0.2.19 (MIT OR Apache-2.0)・password-hash 0.6.1 (MIT OR Apache-2.0)・phc 0.6.1 (Apache-2.0 OR MIT)・saphyr-parser 0.4.1 (MIT OR Apache-2.0)・scopeguard 1.2.0 (MIT OR Apache-2.0)・sha1 0.11.0 (MIT OR Apache-2.0)・sha2 0.11.3 (MIT OR Apache-2.0)・thiserror 2.0.21 (MIT OR Apache-2.0)・tinyvec 1.13.3 (Zlib OR Apache-2.0 OR MIT)・typenum 1.20.1 (MIT OR Apache-2.0)・unicode-normalization 0.1.26 ((MIT OR Apache-2.0) AND Unicode-3.0)・zlib-rs 0.6.10 (Zlib)
+       (kernels.wasm、4,827,771 バイト、SHA-256 ed0957f43268a376200831bf61fa7348dd6d87347744abdad961288b12c654b9。使う crate の版は rust/Cargo.lock)。
        組み立てのときだけ動く proc-macro (thiserror-impl・syn など) は wasm に入らないので除いた。二つ以上から選べる許諾は、GPL-3.0 と両立する MIT を選んだ。
 
      使用許諾の全文 (同じ文のものはまとめた):
@@ -458,6 +460,34 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
+---- earcut 0.4.12 (MIT OR Apache-2.0。作者: Taku Fukada。MIT を選ぶ) ----
+
+Copyright (c) 2026 The GeoRust Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
 ---- encoding_rs 0.8.44 ((Apache-2.0 OR MIT) AND BSD-3-Clause。作者: Henri Sivonen。MIT を選ぶ) ----
 
 Copyright Mozilla Foundation
@@ -550,6 +580,34 @@ Copyright (c) 2016-2026 The RustCrypto Project Developers
 Copyright (c) 2016 Artyom Pavlov
 Copyright (c) 2009-2013 Mozilla Foundation
 Copyright (c) 2006-2009 Graydon Hoare
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+---- num-traits 0.2.19 (MIT OR Apache-2.0。作者: The Rust Project Developers。MIT を選ぶ) ----
+
+Copyright (c) 2014 The Rust Project Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated

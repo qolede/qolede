@@ -446,6 +446,16 @@ export interface KernelsExports {
   gltf_lines_ptr(): number;
   gltf_free(): void;
   // 【追加 0.9811】点群の画面の操作 (pts_view.rs)。結果は pv_ptr・pv_len (0 U8・1〜3 F32・4 U32) と pv_stat
+  // 【追加 0.11102】3D の形の断面と光線 (mesh_cut.rs)。結果は mc_ptr・mc_len (0 線・1 ふた・2 ふたの色) と mc_stat
+  mc_ptr(k: number): number;
+  mc_len(k: number): number;
+  mc_stat(k: number): number;
+  mc_free(): void;
+  mc_reset(): void;
+  mc_tris(): number;
+  mc_add(data: number, nv: number, idx: number, ni: number): number;
+  mc_section(planes: number, nPlanes: number, flags: number, nFlags: number, caps: number): number;
+  mc_ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, planes: number, nPlanes: number, flags: number, nFlags: number): number;
   pv_ptr(k: number): number;
   pv_len(k: number): number;
   pv_stat(k: number): number;
