@@ -21,7 +21,7 @@ pub struct Doc {
     pub diag: Vec<String>,
 }
 #[derive(Clone)]
-pub struct SlideRef { pub id: u32, pub persist: u32, pub rec: Rec, pub master: u32 }
+pub struct SlideRef { pub id: u32, pub persist: u32, pub rec: Option<Rec>, pub master: u32, pub outline: Vec<Vec<Rec>> }
 
 pub enum OpenErr { NoStream, NoSlides, Password, WrongPassword, BadCrypt, NotCfb }
 impl OpenErr {
@@ -87,20 +87,45 @@ fn scan(s: &[u8]) -> Vec<Rec> {
     out
 }
 
+/// SlideListWithText の文字の組: TextHeaderAtom で始まり、次の TextHeaderAtom までの記録
+fn push_outline(o: &mut Vec<Vec<Rec>>, r: Rec) {
+    if r.typ == crate::text::RT_TEXT_HEADER || o.is_empty() { o.push(vec![]); }
+    o.last_mut().unwrap().push(r);
+}
+/// 入れ物の中を深さ depth まで探す (最初の 1 つ)
+pub fn find_deep(s: &[u8], r: &Rec, typ: u16, inst: Option<u16>, depth: u32) -> Option<Rec> {
+    for k in kids(s, r) {
+        if k.typ == typ && inst.map_or(true, |i| i == k.inst) { return Some(k); }
+        if k.ver == 0xF && depth > 0 { if let Some(x) = find_deep(s, &k, typ, inst, depth - 1) { return Some(x); } }
+    }
+    None
+}
 type Lists = (Vec<SlideRef>, Vec<SlideRef>, usize);
 /// 文書の SlideListWithText (0 = スライド、1 = マスター、2 = ノート) を持続オブジェクトの表で引く。引けなかった数も返す
 fn slide_lists(s: &[u8], dr: &Rec, map: &HashMap<u32, usize>) -> (Lists, usize) {
     let mut out: Lists = (vec![], vec![], 0);
     let mut miss = 0;
     for l in kids(s, dr).filter(|k| k.typ == RT_SLIDE_LIST_WITH_TEXT) {
-        for a in kids(s, &l).filter(|k| k.typ == RT_SLIDE_PERSIST_ATOM && k.len() >= 16) {
+        let mut cur: Option<usize> = None;   // 今のスライド (out.0 の番号)。文字の組はそのスライドの outline に入る
+        for a in kids(s, &l) {
+            if a.typ != RT_SLIDE_PERSIST_ATOM {
+                if l.inst == 0 { if let Some(c) = cur { push_outline(&mut out.0[c].outline, a); } }
+                continue;
+            }
+            cur = None;
+            if a.len() < 16 { continue; }
             let pref = u32le(s, a.start);
             let id = u32le(s, a.start + 12);
             let want: &[u16] = match l.inst { 0 => &[RT_SLIDE], 1 => &[RT_MAIN_MASTER, RT_SLIDE], _ => &[RT_NOTES] };
-            let Some(r) = map.get(&pref).and_then(|&off| rec_at(s, off)).filter(|r| want.contains(&r.typ)) else { miss += 1; continue };
+            let Some(r) = map.get(&pref).and_then(|&off| rec_at(s, off)).filter(|r| want.contains(&r.typ)) else {
+                miss += 1;
+                // スライドの入れ物が引けなくても、一覧の文字の組があれば文字だけのスライドにする (組が無ければ後で外す)
+                if l.inst == 0 { out.0.push(SlideRef { id, persist: pref, rec: None, master: 0, outline: vec![] }); cur = Some(out.0.len() - 1); }
+                continue
+            };
             let master = if r.typ == RT_SLIDE { kid(s, &r, RT_SLIDE_ATOM).map_or(0, |sa| u32le(s, sa.start + 12)) } else { 0 };
-            let sr = SlideRef { id, persist: pref, rec: r, master };
-            match l.inst { 0 => out.0.push(sr), 1 => out.1.push(sr), _ => out.2 += 1 }
+            let sr = SlideRef { id, persist: pref, rec: Some(r), master, outline: vec![] };
+            match l.inst { 0 => { out.0.push(sr); cur = Some(out.0.len() - 1); } 1 => out.1.push(sr), _ => out.2 += 1 }
         }
     }
     (out, miss)
@@ -196,21 +221,37 @@ pub fn open(file: &[u8], password: Option<&str>) -> Result<Doc, OpenErr> {
             let mut all = HashMap::new();
             for r in top.iter().filter(|r| r.typ == RT_PERSIST_DIRECTORY_ATOM) { read_dir(s, r, &mut all, true); }
             let (l2, m2) = slide_lists(s, &dr, &all);
-            if l2.0.len() > lists.0.len() { d.diag.push(format!("dirs_retry {}", miss)); lists = l2; miss = m2; map = all; d.mode = "dirs"; }
+            let found = |l: &Lists| l.0.iter().filter(|x| x.rec.is_some()).count();
+            if found(&l2) > found(&lists) { d.diag.push(format!("dirs_retry {}", miss)); lists = l2; miss = m2; map = all; d.mode = "dirs"; }
         }
         if miss > 0 { d.diag.push(format!("persist_missing {}", miss)); }
         (d.slides, d.masters, d.notes) = lists;
+        d.slides.retain(|x| x.rec.is_some() || !x.outline.is_empty());
     }
     d.persist = map;
-    if d.slides.is_empty() {
-        // 3. スライドの一覧が使えなければ、なめた中のスライドの入れ物を並びの順に
-        let mut ids = HashSet::new();
+    if d.slides.iter().all(|x| x.rec.is_none()) {
+        // 3. スライドの一覧が使えなければ (引けたスライドが 1 枚も無ければ)、なめた中のスライドの入れ物を並びの順に。
+        //    タイトルのマスターもスライドの入れ物 (0x03EE) なので、マスターに使ったものは除く
+        let mut ids: HashSet<usize> = d.masters.iter().filter_map(|m| m.rec.map(|r| r.pos)).collect();
+        let mut got = vec![];
         for r in top.iter().filter(|r| r.typ == RT_SLIDE) {
             if !ids.insert(r.pos) { continue; }
             let master = kid(&s, r, RT_SLIDE_ATOM).map_or(0, |sa| u32le(&s, sa.start + 12));
-            d.slides.push(SlideRef { id: 0, persist: 0, rec: *r, master });
+            got.push(SlideRef { id: 0, persist: 0, rec: Some(*r), master, outline: vec![] });
         }
-        if !d.slides.is_empty() { d.mode = "direct"; d.diag.push("slides_by_scan".into()); }
+        if !got.is_empty() { d.slides = got; d.mode = "direct"; d.diag.push("slides_by_scan".into()); }
+        else if !d.slides.is_empty() { d.mode = "outline"; d.diag.push("slides_by_outline".into()); }
+    }
+    if d.slides.is_empty() {
+        // 4. スライドの入れ物も無ければ、SlideListWithText (スライドの一覧) の文字だけのスライドにする (@web-ppt/core と同じ)
+        let whole = Rec { ver: 0xF, inst: 0, typ: 0, pos: 0, start: 0, end: s.len(), cut: false };
+        if let Some(l) = find_deep(&s, &whole, RT_SLIDE_LIST_WITH_TEXT, Some(0), 4) {
+            for a in kids(&s, &l) {
+                if a.typ == RT_SLIDE_PERSIST_ATOM { d.slides.push(SlideRef { id: if a.len() >= 16 { u32le(&s, a.start + 12) } else { 0 }, persist: 0, rec: None, master: 0, outline: vec![] }); }
+                else if let Some(last) = d.slides.last_mut() { push_outline(&mut last.outline, a); }
+            }
+            if !d.slides.is_empty() { d.mode = "outline"; d.diag.push("slides_by_outline".into()); }
+        }
     }
     if d.slides.is_empty() { return Err(OpenErr::NoSlides); }
     d.s = s;

@@ -7,6 +7,8 @@ mod cfb;
 mod crypt;
 mod doc;
 mod rec;
+mod slide;
+mod text;
 
 use std::fmt::Write as _;
 
@@ -49,10 +51,17 @@ pub extern "C" fn ppt_open(len: usize, pw_len: i32) -> i32 {
         Ok(d) => {
             let _ = write!(o, "{{\"ok\":1,\"w\":{},\"h\":{},\"mode\":", d.w, d.h);
             esc(&mut o, d.mode);
-            let _ = write!(o, ",\"encrypted\":{},\"notes\":{},\"masters\":{},\"slides\":[", d.encrypted as u8, d.notes, d.masters.len());
+            let _ = write!(o, ",\"encrypted\":{},\"notes\":{},\"masters\":[", d.encrypted as u8, d.notes);
+            for (i, s) in d.masters.iter().enumerate() {
+                if i > 0 { o.push(','); }
+                let (pos, len) = s.rec.map_or((0, 0), |r| (r.pos, r.end - r.pos));
+                let _ = write!(o, "{{\"id\":{},\"persist\":{},\"master\":{},\"pos\":{},\"len\":{}}}", s.id, s.persist, s.master, pos, len);
+            }
+            o.push_str("],\"slides\":[");
             for (i, s) in d.slides.iter().enumerate() {
                 if i > 0 { o.push(','); }
-                let _ = write!(o, "{{\"id\":{},\"persist\":{},\"master\":{},\"pos\":{},\"len\":{}}}", s.id, s.persist, s.master, s.rec.pos, s.rec.end - s.rec.pos);
+                let (pos, len) = s.rec.map_or((0, 0), |r| (r.pos, r.end - r.pos));
+                let _ = write!(o, "{{\"id\":{},\"persist\":{},\"master\":{},\"pos\":{},\"len\":{}}}", s.id, s.persist, s.master, pos, len);
             }
             o.push_str("],\"diag\":[");
             for (i, g) in d.diag.iter().take(50).enumerate() { if i > 0 { o.push(','); } esc(&mut o, g); }
@@ -63,4 +72,26 @@ pub extern "C" fn ppt_open(len: usize, pw_len: i32) -> i32 {
     };
     unsafe { OUT = o.into_bytes(); }
     ok
+}
+
+/// 【追加 0.10802】開いた文書のスライド (kind 0) かマスター (kind 1) の i 番目の図形と本文 (JSON)。無ければ 0
+#[allow(static_mut_refs)]
+#[no_mangle]
+pub extern "C" fn ppt_slide(kind: i32, i: usize) -> i32 {
+    let o = unsafe {
+        let Some(d) = DOC.as_ref() else { OUT.clear(); return 0 };
+        let list = if kind == 1 { &d.masters } else { &d.slides };
+        let Some(sr) = list.get(i) else { OUT.clear(); return 0 };
+        slide::slide_json(d, sr)
+    };
+    unsafe { OUT = o.into_bytes(); }
+    1
+}
+/// 【追加 0.10802】開いた文書の書体の一覧と文字の書式 (JSON)
+#[allow(static_mut_refs)]
+#[no_mangle]
+pub extern "C" fn ppt_info() -> i32 {
+    let o = unsafe { let Some(d) = DOC.as_ref() else { OUT.clear(); return 0 }; slide::info_json(d) };
+    unsafe { OUT = o.into_bytes(); }
+    1
 }
