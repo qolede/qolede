@@ -569,6 +569,12 @@ export interface KernelsExports {
   jww_25d(ents: number, ne: number, labs: number, nl: number, t: number, nt: number, scales: number, nlay: number, unitMm: number, maxMm: number): void;
   /** 【追加 0.11521】2.5D の文字 1 つの値。takeF64 = [a, b] (mm) か空 */
   jww_25d_values(t: number, n: number, unitMm: number, maxMm: number): void;
+  /** 【追加 0.11522】電子小黒板の記入内容 (mode 0 JPEG の頭・1 区画の並び [マーカー, 長さ (4 バイト LE), 中身]…)。takeResult = Board の JSON (terms は組の並び) か null */
+  chalk_board(p: number, n: number, mode: number): void;
+  /** 【追加 0.11522】写真の XMP (t は UTF-16) から黒板の項目。takeResult = Board の JSON か null */
+  chalk_xmp(t: number, n: number): void;
+  /** 【追加 0.11522】蔵衛門の独自の記録 (t は UTF-16) の欄。takeResult = [[名前, 値]…] か null */
+  chalk_vendor(t: number, n: number): void;
   gltf_arr_ptr(id: number): number;
   gltf_arr_len(id: number): number;
   gltf_arr_kind(id: number): number;
