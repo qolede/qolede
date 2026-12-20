@@ -1,4 +1,4 @@
-// 【追加 0.11252】0.11251 までの point-compare.ts の全体の凍結 (HeightGrid・NearIndex の升分け・emptyDistance・volumeBetween・cloudDiffRange・zAt などが TypeScript だった版)。
+// 【追加 0.11252】0.11281 までの point-compare.ts の全体の凍結 (HeightGrid・NearIndex の升分け・emptyDistance・volumeBetween・cloudDiffRange・zAt などが TypeScript だった版)。
 // rust/kernels/src/pts_cmp.rs の hg_*・near_build・volume_between・empty_distance と wasm-kernels-11252 が比べる。
 // =================================================================================================
 // 【追加 0.1074】点群と面・点群どうしを比べる計算 (作者の依頼「CloudCompare のような機能を」の 4 本目・5 本目)
@@ -16,7 +16,7 @@
 
 import { POINT_HEIGHT_GRID_CELLS, POINT_TIN_INDEX_CELLS } from '../../../src/common/limits';
 import { csvGuard } from '../../../src/common/csv';   // 【追加 0.1281】
-import { openKernels, takeF64, takeResult, withKernels } from '../../../src/common/kernels';   // 【追加 0.1596】(【変更 0.11251】withKernels・takeF64・takeResult)
+import { openKernels, takeF64, takeResult, withKernels } from '../../../src/common/kernels';   // 【追加 0.1596】(【変更 0.11281】withKernels・takeF64・takeResult)
 import type { KernelsExports } from '../../../src/common/kernels';
 
 /**
@@ -45,11 +45,11 @@ function runChunk(k: KernelsExports, pos: Float32Array, out: Float32Array, i0: n
 }
 
 
-/** 【追加 0.11251】型付き配列のバイト (部品に置く) */
+/** 【追加 0.11281】型付き配列のバイト (部品に置く) */
 const rawBytes = (a: ArrayBufferView) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
-/** 【追加 0.11251】部品の結果 (RESULT) の off バイト目から n 個の u32 を、整列した配列に写す */
+/** 【追加 0.11281】部品の結果 (RESULT) の off バイト目から n 個の u32 を、整列した配列に写す */
 const u32At = (b: Uint8Array, off: number, n: number) => new Uint32Array(b.buffer.slice(b.byteOffset + off, b.byteOffset + off + n * 4));
-/** 【追加 0.11251】a が n 個に足りなければ NaN で埋めた配列にする (JS の範囲外の読み = undefined → NaN と同じにするため) */
+/** 【追加 0.11281】a が n 個に足りなければ NaN で埋めた配列にする (JS の範囲外の読み = undefined → NaN と同じにするため) */
 const padF32 = (a: Float32Array, n: number) => { if (a.length >= n) return a; const o = new Float32Array(n).fill(NaN); o.set(a); return o; };
 
 /** 面の外・比べられない点の差 (シェーダにも渡す。NaN を避けるための大きな数) */
@@ -65,7 +65,7 @@ export class TinIndex {
   pts: Float64Array;
   tri: Uint32Array;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
   constructor(pts: Float64Array, tri: Uint32Array, maxCells = POINT_TIN_INDEX_CELLS) { this.pts = pts; this.tri = tri;
-    // 【変更 0.11251】升分け (範囲・升の大きさ・升ごとの三角形の表) は rust/kernels の tin_build (0.12301 までの TypeScript は tests/unit/ref/point-compare-11251-ts.ts)
+    // 【変更 0.11281】升分け (範囲・升の大きさ・升ごとの三角形の表) は rust/kernels の tin_build (0.12301 までの TypeScript は tests/unit/ref/point-compare-11251-ts.ts)
     const { h, b } = withKernels((k, put) => {
       const p = put(rawBytes(pts)), t = put(rawBytes(tri));
       const st = k.tin_build(p.ptr, pts.length, t.ptr, tri.length, maxCells);
@@ -150,7 +150,7 @@ export function surfaceDiffRange(pos: Float32Array, org: number[], idx: TinIndex
  * 高さの無い点を使う三角形は除く。返り値は点 (x, y, z) と三角形の番号
  */
 export function surfaceMesh(pts: Float64Array, tri: Uint32Array, org: number[], flip: boolean): { v: Float32Array; i: Uint32Array } {
-  // 【変更 0.11251】計算は rust/kernels の surface_mesh (0.12301 までの TypeScript は tests/unit/ref/point-compare-11251-ts.ts)
+  // 【変更 0.11281】計算は rust/kernels の surface_mesh (0.12301 までの TypeScript は tests/unit/ref/point-compare-11251-ts.ts)
   return withKernels((k, put) => {
     const p = put(rawBytes(pts)), t = put(rawBytes(tri));
     k.surface_mesh(p.ptr, pts.length, t.ptr, tri.length, org[0], org[1], org[2], flip ? 1 : 0);
@@ -194,7 +194,7 @@ export interface DiffStats {
  * (flip は升を切るときの向き。どちらでも升の数は同じ)
  */
 export function diffStats(diff: Float32Array, n: number, tol: number, cell = 0, pos?: Float32Array, shown?: ((i: number) => boolean) | null): DiffStats {
-  // 【変更 0.11251】集計は rust/kernels の diff_stats (升の平均は初めて出た順に足す。0.12301 までの TypeScript は tests/unit/ref/point-compare-11251-ts.ts)。
+  // 【変更 0.11281】集計は rust/kernels の diff_stats (升の平均は初めて出た順に足す。0.12301 までの TypeScript は tests/unit/ref/point-compare-11251-ts.ts)。
   //   見せる印 shown は点ごとに 1 度だけ呼んで 1 バイトの並びにする
   let mask: Uint8Array | null = null;
   if (shown) { mask = new Uint8Array(n); for (let i = 0; i < n; i++) mask[i] = shown(i) ? 1 : 0; }
@@ -458,7 +458,7 @@ export function emptyDistance(start: Uint32Array, nx: number, ny: number): Uint8
  * swap なら点の y を東・x を北として升を決める (面の向きに合わせる)。升が多すぎれば大きくする
  */
 export function cellOrder(pos: Float32Array, n: number, cell: number, swap = false, maxCells = POINT_HEIGHT_GRID_CELLS): Uint32Array {
-  // 【変更 0.11251】並べ方は rust/kernels の cell_order (0.12301 までの TypeScript は tests/unit/ref/point-compare-11251-ts.ts)
+  // 【変更 0.11281】並べ方は rust/kernels の cell_order (0.12301 までの TypeScript は tests/unit/ref/point-compare-11251-ts.ts)
   return withKernels((k, put) => {
     const p = put(rawBytes(padF32(pos, n * 3)));
     k.cell_order(p.ptr, n, cell, swap ? 1 : 0, maxCells);

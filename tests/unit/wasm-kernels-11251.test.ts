@@ -1,4 +1,4 @@
-// 【追加 0.11251】点群と面の比べの前処理 (TIN の升分け・面の描く形・差の集計・点を升の順に) を rust/kernels/src/pts_cmp.rs にした。
+// 【追加 0.11281】点群と面の比べの前処理 (TIN の升分け・面の描く形・差の集計・点を升の順に) を rust/kernels/src/pts_cmp.rs にした。
 // 0.12301 の TypeScript (tests/unit/ref/point-compare-11251-ts.ts に凍結) と、乱数の面・点 (NaN・無限大・範囲外の番号・小数の長さを含む) で比べる
 import { describe, expect, test } from 'vitest';
 import { TinIndex, cellOrder, diffStats, surfaceMesh } from '../../src/app/formats/points/point-compare';
@@ -22,7 +22,7 @@ function mkMesh() {
 }
 const same = (a: ArrayLike<number>, b: ArrayLike<number>, what: string, info: unknown) => expect(Array.from(a), what + ' ' + JSON.stringify(info)).toEqual(Array.from(b));
 
-describe('点群と面の比べの前処理を rust/kernels に (0.11251)', () => {
+describe('点群と面の比べの前処理を rust/kernels に (0.11281)', () => {
   test('TIN の升分けが同じ', () => {
     for (let i = 0; i < N; i++) {
       const { pts, tri } = mkMesh(), mc = [4000000, 1, 3, 50][ri(4)];

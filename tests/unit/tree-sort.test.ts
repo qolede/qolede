@@ -298,7 +298,8 @@ describe('比較の一貫性 (レビュー指摘: 同値の比較が循環しな
 });
 
 // 【追加 0.992】台帳 (REGISTER.XML)
-import { groupSpecForFolder, extractGroupPath } from '../../src/app/delivery/file-kinds';
+import { groupSpecForFolder } from '../../src/app/delivery/file-kinds';
+import { extractGroupPath } from './ref/folder-scan-ts/records';
 import { detectXmlProfile } from './ref/folder-scan-ts/items';   // 【変更 0.11072】フォルダの項目・XML の種類は rust/kernels に移した。0.11071 までの控えで試す (突き合わせは wasm-kernels-scan)
 describe('台帳 (REGISTER.XML、0.992)', () => {
   const reg = (root: string) => '<?xml version="1.0"?>\n<!DOCTYPE ' + root + ' SYSTEM "REGIST06.DTD">\n<' + root + '><台帳情報><資料名>舗装台帳</資料名>' +

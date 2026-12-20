@@ -1,6 +1,7 @@
 // 【追加 0.11151】0.11091 までの TypeScript の控え (src/app/delivery/file-kinds.ts の ownLeaves・extractSmartLabel)。
 // rust/kernels の scan_meta.rs の scan_smart と突き合わせる (tests/unit/wasm-kernels-scan.test.ts)。書き換えたのは import だけ
-import { namesDeliveredFile, recordLeaves } from '../../../../src/app/delivery/file-kinds';
+import { namesDeliveredFile } from '../../../../src/app/delivery/file-kinds';
+import { recordLeaves } from './records';
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.557】1 つの記録に同じ形の塊がいくつもあるとき (打合せ簿のオリジナルファイル情報など)、ほかのファイルの塊の葉を除く。
 // 0.552 までは記録の葉を前から見ていたので、2 つ目以降のファイルにも 1 つ目の日本語名と内容が付いていた
