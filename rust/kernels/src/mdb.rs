@@ -158,7 +158,7 @@ fn table_pages(first: i64) -> R<(Vec<u8>, Vec<f64>)> {
 // ---- 文字 ----
 // Jet 4 以降の文字: 先頭が FF FE なら 0 で切り替える「1 バイト / 2 バイト」の詰め方、ほかは UTF-16LE (端の 1 バイトは捨てる。Buffer の 'ucs-2' と同じ)
 fn ucs2(b: &[u8], out: &mut Vec<u16>) { for i in 0..b.len() / 2 { out.push(b[i * 2] as u16 | (b[i * 2 + 1] as u16) << 8); } }
-fn uncompress(b: &[u8], out: &mut Vec<u16>) {
+fn uncompress(b: &[u8], out: &mut Vec<u16>) {   // Jet4 の圧縮 Unicode の文字 (先頭が FF FE) を UTF-16 にする。FF FE でなければそのまま UCS-2
     if b.len() <= 2 || b[0] != 0xff || b[1] != 0xfe { ucs2(b, out); return; }
     let (mut comp, mut p) = (true, 2usize);
     let mut tmp: Vec<u8> = Vec::with_capacity((b.len() - 2) * 2);
@@ -184,7 +184,7 @@ fn text(b: &[u8], blob: &mut Vec<u8>) -> (f64, f64, f64) {
 struct Col { ty: u8, index: usize, var_index: usize, fixed: bool, fixed_index: usize, size: usize, flags: u8, precision: u8, scale: u8, complex: i32, name: (f64, f64, f64) }
 const KNOWN: [u8; 17] = [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0f, 0x10, 0x12, 0x13, 0x14];
 
-fn columns(def: &[u8], col_count: usize, real_idx: i64, blob: &mut Vec<u8>) -> R<Vec<Col>> {
+fn columns(def: &[u8], col_count: usize, real_idx: i64, blob: &mut Vec<u8>) -> R<Vec<Col>> {   // 表の定義 def から列の並び (名前・型・大きさ・位置) を読む (Jet3 と Jet4 で見出しの大きさが違う)
     let j3 = jet3();
     let (entry, nlen) = if j3 { (18i64, 1usize) } else { (25i64, 2usize) };
     let mut pos = (if j3 { 43 } else { 63 }) + real_idx * if j3 { 8 } else { 12 };
@@ -214,7 +214,7 @@ fn columns(def: &[u8], col_count: usize, real_idx: i64, blob: &mut Vec<u8>) -> R
     Ok(out)
 }
 
-fn tbl(first: u32) -> R<&'static Tbl> {
+fn tbl(first: u32) -> R<&'static Tbl> {   // 最初のページ first の表の定義とページ列を読み、列とページの表にして覚える (同じ表は覚えたものを返す)
     let ts = unsafe { &mut *std::ptr::addr_of_mut!(TABLES) };
     if let Some(i) = ts.iter().position(|t| t.0 == first) { return Ok(&ts[i].1); }
     let (def, pages) = table_pages(first as i64)?;
@@ -292,7 +292,7 @@ fn memo(b: &[u8]) -> R<Vec<u8>> {
         _ => Err(format!("Unknown memo type {}", t)),
     }
 }
-fn ole(b: &[u8]) -> R<Vec<u8>> {
+fn ole(b: &[u8]) -> R<Vec<u8>> {   // OLE 型・長文の値の入れ物 (最初の 4 バイトの印で、そのまま・別のページ・ページの鎖) から中身のバイト列を取り出す
     let n = rd(b, 0, 3)? as usize;
     let t = u8at(b, 3)?;
     match t {
@@ -404,7 +404,7 @@ fn civil(days: i64) -> (i64, i64, i64) {
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     (yoe + era * 400 + if m <= 2 { 1 } else { 0 }, m, d)
 }
-fn datetime_ext(b: &[u8]) -> R<String> {
+fn datetime_ext(b: &[u8]) -> R<String> {   // 拡張の日時型 (日・秒・小数の文字) を文字にする
     let asc = |s: usize, n: usize| -> String { b[s.min(b.len())..(s + n).min(b.len())].iter().map(|&x| (x & 0x7f) as char).collect() };
     let (days, _) = js_bigint(&asc(0, 19))?;
     let (secs, _) = js_bigint(&asc(20, 12))?;
@@ -450,7 +450,7 @@ fn value(c: &Col, raw: &[u8], blob: &mut Vec<u8>) -> R<(f64, f64, f64)> {
     })
 }
 
-fn rows(first: u32, want: &[usize], limit: f64, out: &mut Vec<f64>, blob: &mut Vec<u8>) -> R<usize> {
+fn rows(first: u32, want: &[usize], limit: f64, out: &mut Vec<f64>, blob: &mut Vec<u8>) -> R<usize> {   // 表 first の行を読み、want の列だけの値を out に、文字や長い値の中身を blob に並べて、読んだ行の数を返す (limit まで)
     let d = db();
     let t = tbl(first)?;
     if let Some(e) = &t.cols_err { return Err(e.clone()); }

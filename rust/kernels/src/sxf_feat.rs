@@ -698,7 +698,7 @@ impl<'a> Ctx<'a> {
         self.pt(at.0, at.1);
         Ok(if fin(at.0) && fin(at.1) { Some((code, io, at)) } else { None })
     }
-    fn arrow_line(&mut self, out: &mut Vec<u32>, f: F, k: usize, a: (f64, f64), b: (f64, f64), other: Option<usize>) -> R<()> {
+    fn arrow_line(&mut self, out: &mut Vec<u32>, f: F, k: usize, a: (f64, f64), b: (f64, f64), other: Option<usize>) -> R<()> {   // 直線の端の矢印を足す。寸法線の両端のうち k 番目の矢印の位置と向きを、もう一方の矢印 other があればその位置の向きから、無ければ線の近い端から決める (io 2 は向きが逆)
         let Some((code, io, at)) = self.arrow_at(f, k)? else { return Ok(()) };
         let o = match other { Some(q) => self.arrow_at(f, q)?, None => None };
         let (ux, uy);
@@ -720,7 +720,7 @@ impl<'a> Ctx<'a> {
         self.arrow(out, code, at.0, at.1, ux, uy, r, p);
         Ok(())
     }
-    fn arrow_arc(&mut self, out: &mut Vec<u32>, f: F, k: usize, cx: f64, cy: f64, r: f64, a0: f64, a1: f64, other: Option<usize>) -> R<()> {
+    fn arrow_arc(&mut self, out: &mut Vec<u32>, f: F, k: usize, cx: f64, cy: f64, r: f64, a0: f64, a1: f64, other: Option<usize>) -> R<()> {   // 円弧の端の矢印を足す。矢印の位置が弧の始点・終点のどちらかを決め、その点の接線の向きにする (io 2 は逆向き)
         let Some((code, io, at)) = self.arrow_at(f, k)? else { return Ok(()) };
         let o = match other { Some(q) => self.arrow_at(f, q)?, None => None };
         let (ang, is_start);
