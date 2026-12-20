@@ -151,6 +151,7 @@ describe('0.10741 図面を Rust の命令の束で描く', () => {
       for (let ha = 0; ha < 3; ha++) for (let va = 0; va < 4; va++) for (const vert of [false, true]) {
         const t = new CadText(new Point2D(-900 + ha * 250 + (vert ? 60 : 0), 600 - va * 160), 12, vert ? '縦書きの字' : '升目 ABC 12', 20 * ha, 1, ['ＭＳ ゴシック', 'ＭＳ 明朝', ''][ha], ha, va, null, vert, EntityProperties.of('B', CadColor.byLayer(), '', EntityProperties.LW_BY_LAYER));
         t.literal = true; t.jwwCell = true; if (ha === 1) t.oblique = 15;
+        t.halfSp = ha !== 2; if (va === 1) { t.fitW = 120; t.fitSp = 2; }   // 0.12403: 半角の字送り・字間 (縦字は寝かせる)・字の並びの長さ
         doc.entities().push(t);
       }
       doc.entities().forEach((e: any, i: number) => { const p = e.properties(); if (i % 7 === 0) p.penAttr = 9; else if (i % 11 === 0) p.penAttr = 11 + (i % 2); });
