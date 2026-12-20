@@ -6,7 +6,7 @@ import { RecentOpen } from '../shell/recent-open';   // 【追加 0.929】
 import { AppState, HIDDEN_EXTENSIONS } from '../base/app-state';
 import { showPreview } from '../shell/show-preview';
 import { TreeMode, buildClassTreeData, isSpecFolder } from './class-tree';
-import { decodeMetaXmlBytes, detectEncodingAndReadText, sizeSummaryHtml, extractSmartLabel, findRecordNode, namesDeliveredFile, folderItemsHtml, getFileCategory, recordFieldsOf, recordItemsHtml, recordLeaves } from './file-kinds';
+import { decodeMetaXmlBytes, detectEncodingAndReadText, sizeSummaryHtml, findRecordNode, namesDeliveredFile, folderItemsHtml, getFileCategory, recordFieldsOf, recordItemsHtml, recordLeaves } from './file-kinds';
 import type { RecordItem } from './file-kinds';
 import { buildRefIndex, deliveryOfPath, treeRefMark } from './ref-index';
 import { TreeAuth } from './tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
@@ -605,7 +605,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
           const r = rec();
           if (tooBig(rn, r.n)) rn = null;
           const items = rn ? r.items : [];
-          const smart = extractSmartLabel(rn, textVal);
+          const smart = rn ? scan.smart(xmlFile, r.rec, textVal) : null;   // 【変更 0.11092】Rust の scan_smart
           missingRecs.push({ xmlKey, xmlDir: (xmlFile.customPath || xmlFile.name).replace(/[^/]*$/, ''), rel: textVal.replaceAll('\\', '/'),
             meta: { html: rn ? recordItemsHtml(textVal, items) : '', treeExtra: smart ? smart.full : '', hasRef: false, refFiles: [],
               group: rn ? r.group : null, fields: recordFieldsOf(items), title: smart ? smart.title : '', attrs: items },
@@ -642,7 +642,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
           if (tooBig(recordNode, r.n)) recordNode = null;   // 【追加 0.859】属性・表題・分類は付けず、木には出す
           const items = recordNode ? r.items : [];
           let attrHtml = recordNode ? recordItemsHtml(textVal, items) : "";
-          const smart = extractSmartLabel(recordNode, textVal);
+          const smart = recordNode ? scan.smart(xmlFile, r.rec, textVal) : null;   // 【変更 0.11092】
           let treeExtraText = smart ? smart.full : "";
           // 【v1.00】表題だけの形。サムネイルのキャプションと分類ツリーで使う。
           let titleText = smart ? smart.title : "";

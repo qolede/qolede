@@ -573,3 +573,92 @@ pub extern "C" fn scan_hints(id: u32, idx: u32, rec: u32) -> i32 {
     set_result(o.into_bytes());
     0
 }
+
+// 【追加 0.11092】管理ファイルの記録から、ツリーに出す名前 (種類・表題) を選ぶ (file-kinds.ts の ownLeaves・extractSmartLabel)。
+//   0.11091 までの TypeScript は tests/unit/ref/folder-scan-ts/smart.ts
+/// anc が e を含むか (DOM の contains。自分自身も含む。anc が None (文書) なら必ず含む)
+fn within(d: &Doc, anc: Node, e: usize) -> bool {
+    let Some(a) = anc else { return true };
+    let mut cur = Some(e);
+    while let Some(c) = cur { if c == a { return true; } cur = d.els[c].parent; }
+    false
+}
+fn own_leaves(d: &Doc, rec: Node, actual: &[u16]) -> Vec<usize> {
+    let leaves = leaves_of(d, rec);
+    let Some(&selfe) = leaves.iter().find(|&&l| val_of(d, l) == actual) else { return leaves };
+    let own = d.els[selfe].parent;
+    let Some(own_e) = own else { return leaves };
+    if own == rec { return leaves; }
+    let own_par = d.els[own_e].parent;
+    let others: Vec<usize> = kid_els(d, own_par).into_iter().filter(|&c| c != own_e && d.els[c].qname == d.els[own_e].qname).collect();
+    if others.is_empty() { return leaves; }
+    leaves.into_iter().filter(|&l| !others.iter().any(|&o| within(d, Some(o), l))).collect()
+}
+fn has_any(t: &[u16], tags: &[&str]) -> bool { tags.iter().any(|x| contains(t, x)) }
+const EXTS: [&str; 41] = ["tif", "tiff", "jpg", "jpeg", "jpe", "jfif", "jif", "pjpeg", "pjp", "webp", "gif", "png", "apng", "svg", "svgz", "bmp", "ico", "cur", "jxl",
+    "heic", "heif", "heifs", "heics", "avci", "avcs", "hif", "avif", "jp2", "j2k", "j2c", "jpx", "jpf", "jpc", "jxr", "hdp", "wdp",
+    ".pdf", ".sfc", ".sxf", ".p21", ".dxf"];
+const EXTS2: [&str; 7] = [".dwg", ".jww", "jwc", ".jws", ".jwk", ".dgn", ".dwf"];
+fn smart_label(d: &Doc, rec: Node, actual: &[u16]) -> (S, S, S) {
+    let mut leaves = own_leaves(d, rec, actual);
+    let self_leaf = leaves.iter().copied().find(|&l| val_of(d, l) == actual);
+    let own_block: Option<Node> = self_leaf.map(|s| d.els[s].parent);
+    let mut foreign: Vec<Node> = Vec::new();
+    for &l in &leaves {
+        let v = val_of(d, l);
+        let par = d.els[l].parent;
+        if par != rec && Some(par) != own_block && v != actual && names_delivered(&d.els[l].qname, &v) && !self_leaf.is_some_and(|s| within(d, par, s)) { foreign.push(par); }
+    }
+    if !foreign.is_empty() { leaves.retain(|&l| !foreign.iter().any(|&f| within(d, f, l))); }
+    let (mut ftype, mut ftitle, mut fjpn, mut fcont) = (S::new(), S::new(), S::new(), S::new());
+    if let Some(ob) = own_block {
+        if ob != rec {
+            for &l in &leaves {
+                if d.els[l].parent != ob { continue; }
+                let v = val_of(d, l);
+                let q = &d.els[l].qname;
+                if !v.is_empty() && v != actual && contains(q, "日本語名") && !contains(q, "参考") { fjpn = v; break; }
+            }
+        }
+    }
+    for &l in &leaves {
+        let n = upper(&d.els[l].qname);
+        let val = val_of(d, l);
+        if val.is_empty() || val == actual { continue; }
+        let lv = lower(&val);
+        if EXTS.iter().chain(EXTS2.iter()).any(|x| ends(&lv, x)) || ends(&lv, ".dwfx") { continue; }
+        if ftype.is_empty() && has_any(&n, &["CLASS", "TYPE", "種類", "区分", "工種"]) { ftype = val; continue; }
+        let jpn = contains(&n, "JPN") || contains(&n, "日本語名");
+        if jpn && (contains(&n, "参考") || contains(&n, "REF")) { continue; }
+        if fjpn.is_empty() && jpn { fjpn = val; continue; }
+        if ftitle.is_empty() && (has_any(&n, &["TITLE", "名称", "タイトル", "DRAWING", "図面", "SUBJECT", "被写体", "件名", "品名", "報告書名"])
+            || (contains(&n, "NAME") && !contains(&n, "FILE_NAME") && !contains(&n, "DIR_NAME"))) { ftitle = val; continue; }
+        if fcont.is_empty() && has_any(&n, &["CONT", "内容", "DESC", "説明", "概要", "副題"]) { fcont = val; continue; }
+    }
+    let mut parts: Vec<S> = Vec::new();
+    if !ftitle.is_empty() { parts.push(ftitle); }
+    if !fjpn.is_empty() && !parts.contains(&fjpn) { parts.push(fjpn); }
+    if !fcont.is_empty() && !parts.contains(&fcont) { parts.push(fcont); }
+    let mut title = S::new();
+    for (i, p) in parts.iter().enumerate() { if i > 0 { title.push(0xFF1A); } title.extend_from_slice(p); }
+    let mut full = S::new();
+    if !ftype.is_empty() { full.push(0x5B); full.extend_from_slice(&ftype); full.push(0x5D); }
+    if !ftype.is_empty() && !title.is_empty() { full.push(0x20); }
+    full.extend_from_slice(&title);
+    (ftype, title, full)
+}
+/// 記録の表題・種類。buf = [そのファイルの名前 (actualFileName)]。rec は scan_record の rec。RESULT に {"type","title","full"}
+#[no_mangle]
+pub unsafe extern "C" fn scan_smart(id: u32, idx: u32, rec: u32, p: *const u16, n: usize) -> i32 {
+    let a = unpack(u16s(p, n));
+    let Some(&actual) = a.first() else { return -1 };
+    let Some(sess) = sessions().get(&id) else { return -1 };
+    let Some(d) = sess.docs.get(idx as usize) else { return -1 };
+    let (t, ti, f) = smart_label(d, id_node(rec as usize), actual);
+    let mut o = String::from("{\"type\":"); json_str(&mut o, &t);
+    o.push_str(",\"title\":"); json_str(&mut o, &ti);
+    o.push_str(",\"full\":"); json_str(&mut o, &f);
+    o.push('}');
+    set_result(o.into_bytes());
+    0
+}
