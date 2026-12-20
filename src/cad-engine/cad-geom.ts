@@ -102,3 +102,29 @@ export function dimDedupe(px: Float64Array, py: Float64Array, hh: Float64Array, 
   } finally { kk.free8(dp, nb); kk.free8(sp, sb); }
   return done(kk, F => Array.from(F));
 }
+
+/** 【追加 0.11221】寸法のブロックに入れる文 (rust/kernels の cad_dim.rs の cad_dim_fill)。定義点の初めの 2 つと寸法の文から、
+ *  測った値 (整数か小数 4 桁) を入れた文を返す。何もしない寸法 (空白 1 つ) は null */
+export function dimFillText(x0: number, y0: number, x1: number, y1: number, text: string): string | null {
+  const kk = k(), tb = Math.max(8, text.length * 2), tp = kk.alloc8(tb) >>> 0;
+  let S = '';
+  try {
+    const T = new Uint16Array(kk.memory.buffer, tp, text.length);
+    for (let i = 0; i < text.length; i++) T[i] = text.charCodeAt(i);
+    kk.cad_dim_fill(x0, y0, x1, y1, tp, text.length);
+    const rp = kk.result_ptr() >>> 0, rn = kk.result_len() >>> 0, R = new Uint8Array(kk.memory.buffer, rp, rn);
+    for (let i = 0; i + 1 < rn; i += 2) S += String.fromCharCode(R[i] | (R[i + 1] << 8));
+    kk.result_clear();
+  } finally { kk.free8(tp, tb); }
+  return done(kk, F => (F[0] === 1 ? S : null));
+}
+/** 【追加 0.11221】寸法の文字の高さの見積り (cad_dim.rs の cad_dim_text_h)。mh = MTEXT の高さの並び、ln = 線の始点と終点 (4 つずつ) */
+export function dimTextHeight(mh: number[], ln: number[]): number {
+  const n = 1 + mh.length + ln.length, kk = k(), nb = n * 8, dp = kk.alloc8(nb) >>> 0;
+  try {
+    const D = new Float64Array(kk.memory.buffer, dp, n);
+    D[0] = mh.length; D.set(mh, 1); D.set(ln, 1 + mh.length);
+    kk.cad_dim_text_h(dp, n);
+  } finally { kk.free8(dp, nb); }
+  return done(kk, F => F[0]);
+}
