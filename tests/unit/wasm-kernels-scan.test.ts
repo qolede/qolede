@@ -7,6 +7,7 @@ import { describe, expect, test } from 'vitest';
 import { metaScan, type MetaXmlFile } from '../../src/app/delivery/meta-scan';
 import * as Ref from './ref/folder-scan-ts/pass1';
 import { detectXmlProfileRef, extractFolderItems } from './ref/folder-scan-ts/items';
+import { extractGroupPath, extractRecordItems, findRecordNode, recordLeaves } from '../../src/app/delivery/file-kinds';
 
 const N = Number(process.env.KERNELS_FUZZ || 400);
 let seed = Number(process.env.KERNELS_SEED || 11345) >>> 0;
@@ -19,7 +20,7 @@ const FILES = ['P0001.JPG', 'p0002.jpg', 'DRAW001.P21', 'MEET.PDF', 'ORG001.DOCX
 const DIRS = ['PHOTO', 'photo', 'PIC', 'DRAWINGF', 'MEET', 'OTHRS', 'ORG001', 'OTHRS/ORG001', 'PHOTO/PIC', './PHOTO/', '/PHOTO', '///PIC/', './/PHOTO', 'Sub\\Dir', 'constructor', '__proto__', 'toString', 'ICON', 'ﾌｫﾙﾀﾞ', '', 'A.B'];
 const TAGS = ['工事写真フォルダ名', '写真フォルダ名', '図面フォルダ名', 'その他フォルダ名', 'オリジナルファイルフォルダ名', 'ディレクトリ名', 'DIR_NAME', 'dir_name', 'フォルダ', 'サブフォルダ名'];
 const JPT = ['工事写真フォルダ日本語名', '写真フォルダ日本語名', '図面フォルダ日本語名', 'その他フォルダ日本語名', '日本語名', 'JPN_NAME', 'jpn', '名称'];
-const LEAF = () => pick(['工事名称', '写真ファイル名', '図面ファイル名', '打合せ簿オリジナルファイル名', '参考図ファイル名', '日本語名ファイル名', 'シリアル番号', 'value', 'a:b', 'ファイル']);
+const LEAF = () => pick(['工事名称', '写真ファイル名', '図面ファイル名', '打合せ簿オリジナルファイル名', '参考図ファイル名', '日本語名ファイル名', 'シリアル番号', 'value', 'a:b', 'ファイル', '写真区分', '工種', '種別', '細別', '写真-大分類', '打合せ簿種類', '管理区分', '図面種類', '対象工種', '台帳管理区分-大分類', '台帳管理区分-小分類', '工種名', 'koshu', 'photo-class', '撮影工種区分', '追加図面種類', 'ファイル参考図名', '参考図ファイル名', 'タイトル', '図面タイトル', 'TITLE', '参考図タイトル', 'ref', '日本語名']);
 const VAL = (names: string[]) => pick([...names, ...names.map(n => n.toUpperCase()), '..\\PIC\\' + pick(names), 'PIC/' + pick(names), 'NONE.JPG', '1.5', 'abc', '工事', '', 'x.toolong', 'P0003.JPG', 'A&amp;B.JPG', 'a\u00a0b.txt', 'PIC/a\u00a0b.txt']);   // 名前の中の NBSP は空白と同じに引く (skim の道)
 const el = (n: string, b: string) => '<' + n + '>' + b + '</' + n + '>';
 const v = (s: string) => pick(WS) + s + pick(WS);
@@ -38,7 +39,7 @@ function mgmt(names: string[]): string {
     } else if (r < 4) parts.push(el(LEAF(), v(esc(VAL(names)))));
     else {
       let inner = el(LEAF(), esc(VAL(names))) + (rnd(2) ? '<empty/>' : '') + el(LEAF(), esc(VAL(names)));
-      for (let d = 1 + rnd(4); d > 0; d--) inner = pick(['', '', '']) + el(pick(['情報', '写真情報', 'REC_X', 'rec', 'File', 'FILE', 'サブフォルダ情報', 'ファイル情報', 'g', 'g', 'g']), inner + (rnd(3) === 0 ? el(LEAF(), esc(VAL(names))) : ''));
+      for (let d = 1 + rnd(8); d > 0; d--) inner = pick(['', '', '']) + el(pick(['情報', '写真情報', 'REC_X', 'rec', 'File', 'FILE', 'サブフォルダ情報', 'ファイル情報', 'g', 'g', 'g', 'PHOTO', 'photo', 'DATA', 'ORG', 'pic', '写真ファイル情報', '報告書ファイル情報', 'x', 'y', 'MEET', '参考図情報', 'REF_X', 'ref']), inner + (rnd(3) === 0 ? el(LEAF(), esc(VAL(names))) : '') + (rnd(3) === 0 ? el(pick(['フォルダ名', 'DIR', 'サブフォルダ名', 'folder', 'dir_x']), esc(pick(['PIC', 'ORG', 'photo', 'a/b', 'x.y']))) : ''));
       const reps = 1 + rnd(3);   // 同じ名前のまとまりが並ぶ (group に (1)・(2) が付く)
       if (reps > 1 && rnd(2)) parts.push(el(pick(['top', 'データ', 'REC']), inner.repeat(reps))); else for (let k = 0; k < reps; k++) parts.push(inner);
     }
@@ -87,6 +88,8 @@ function caseOf() {
   const k = pick([1, 50, 300, 2000, 1e9, -1]);
   return { names, xmls, skim: k < 0 ? xmls[rnd(xmls.length)].text.length : k };   // -1: ちょうどその長さ (以上か超えるかの境目)
 }
+const FOLDERS = ['photo', 'meet', 'drawingf', 'register', 'other', 'root', 'pic', 'org', 'ドロー', 'othrs', 'log'];
+const ACTUAL = (text: string, no: number) => no % 3 === 0 ? text.split(/[/\\]/).pop()! : no % 3 === 1 ? 'P0001.JPG' : text.toUpperCase();
 function newPass(names: string[], xmls: { path: string; name: string; text: string }[], skim: number) {
   const s = metaScan(names, skim);
   const out: [string | undefined, boolean, string][] = [];
@@ -102,26 +105,50 @@ function newPass(names: string[], xmls: { path: string; name: string; text: stri
     xmls.forEach((x, i) => {
       if (!out[i][1]) return;
       const f = fs[i];
-      used.push([f.xmlProfile, s.items(f, false), s.items(f, true)]);
+      used.push([f.xmlProfile, s.items(f, false), s.items(f, true), s.leaves(f).map(l => {
+        const folder = FOLDERS[(l.no * 7 + i) % FOLDERS.length], actual = ACTUAL(l.text, l.no);
+        const r = s.record(f, l.no, folder, actual);
+        return [l.no, l.tag, l.text, r.n, r.items, r.group, s.hints(f, r.rec)];
+      })]);
     });
     return { out, folders: s.folders(), used };
   } finally { s.end(); }
+}
+
+/** 前の TypeScript の、葉ごとの記録 (findRecordNode・extractRecordItems・extractGroupPath・pickXmlTarget の手掛かり) */
+function refLeaves(d: Document, xi: number) {
+  const all = Array.from(d.querySelectorAll('*')).filter(el => !el.firstElementChild);
+  const out: unknown[] = [];
+  all.forEach((leaf, no) => {
+    const text = (leaf.textContent || '').trim();
+    if (!text.includes('.')) return;
+    const folder = FOLDERS[(no * 7 + xi) % FOLDERS.length], actual = ACTUAL(text, no);
+    const rn = findRecordNode(leaf, folder);
+    const hints: string[] = [];
+    const hint = (l: Element) => { const v = l.textContent!.trim(); if (v && !v.includes('.') && !/[\/\\]/.test(v) && /フォルダ|FOLDER|DIR/i.test(l.nodeName)) hints.push('/' + v.toLowerCase() + '/'); };
+    for (const l of recordLeaves(rn)) hint(l);
+    if (!hints.length && rn) { for (let p = rn.parentNode; p && p.nodeType === 1; p = p.parentNode) { for (const c of (p as Element).children) if (!c.firstElementChild) hint(c); if (hints.length) break; } }
+    out.push([no, leaf.nodeName, text, rn!.querySelectorAll('*').length, extractRecordItems(rn, actual), extractGroupPath(rn, folder), hints]);
+  });
+  return out;
 }
 
 describe('1 回目のなめ (scan_meta.rs) が 0.11344 の TypeScript と同じ', () => {
   test('乱数の成果品 ' + N + ' 個', () => {
     let land = 0, skimmed = 0, kept = 0, broken = 0, folders = 0, shallow = 0, deepItems = 0, grouped = 0, numbered = 0;
     const profiles = new Set<number>();
+    let leafN = 0, grp = 0, refs = 0, hintN = 0, multi = 0;
     for (let i = 0; i < N; i++) {
       const c = caseOf();
       const want: any = Ref.metaPass1(c.names, c.xmls, c.skim);
-      want.used = c.xmls.filter((_, k) => want.out[k][1]).map(x => { const d = new DOMParser().parseFromString(Ref.stripXmlDeclEncoding(x.text).replace(/\bxmlns="[^"]*"/gi, ''), 'text/xml'); return [detectXmlProfileRef(d), extractFolderItems(d), extractFolderItems(d, true)]; });
+      want.used = c.xmls.filter((_, k) => want.out[k][1]).map(x => { const d = new DOMParser().parseFromString(Ref.stripXmlDeclEncoding(x.text).replace(/\bxmlns="[^"]*"/gi, ''), 'text/xml'); return [detectXmlProfileRef(d), extractFolderItems(d), extractFolderItems(d, true), refLeaves(d, c.xmls.indexOf(x))]; });
       const got = newPass(c.names, c.xmls, c.skim);
       if (JSON.stringify(got) !== JSON.stringify(want) && process.env.KERNELS_DUMP) require("fs").writeFileSync(process.env.KERNELS_DUMP, JSON.stringify({ c, got, want }, null, 1));
       if (JSON.stringify(got) !== JSON.stringify(want)) expect({ i, c, got }).toEqual({ i, c, got: want });
       for (const o of want.out) { if (o[0] === 'LandXML') land++; else if (o[2]) broken++; else if (o[1]) kept++; }
       folders += Object.keys(want.folders).length;
-      for (const u of want.used as [number, { group?: string }[], { group?: string }[]][]) {
+      for (const u of want.used as [number, { group?: string }[], { group?: string }[], [number, string, string, number, { isRef: boolean }[], unknown, string[]][]][]) {
+        for (const l of u[3]) { leafN++; if (l[5]) grp++; if (l[4].some(x => x.isRef)) refs++; if (l[6].length) hintN++; if (l[4].length > 1) multi++; }
         if (u[0] >= 0) profiles.add(u[0]);
         shallow += u[1].length; deepItems += u[2].length; grouped += u[2].filter(x => x.group).length; numbered += u[2].filter(x => x.group?.includes(' (')).length;
       }
@@ -132,6 +159,7 @@ describe('1 回目のなめ (scan_meta.rs) が 0.11344 の TypeScript と同じ'
     expect(kept).toBeGreaterThan(N);
     expect(skimmed).toBeGreaterThan(N / 5);
     expect(folders).toBeGreaterThan(N / 2);
+    process.stderr.write(JSON.stringify({ leafN, grp, refs, hintN, multi }) + '\n');
     expect(profiles.size).toBe(6);   // 6 種類とも当たる
     expect(shallow).toBeGreaterThan(N);
     expect(deepItems).toBeGreaterThan(shallow);
