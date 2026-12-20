@@ -102,9 +102,6 @@ const ALLOW: [string, string | null, string][] = [
   // 【変更 0.10718】numfmt.ts の「ms >= 86400000」(1 日のミリ秒) は rust/kernels/src/numfmt.rs に移った
   // 【変更 0.9731】dwg-r12.ts の「d < 1e7」(R12 の頭の日時の確かめ) は rust/kernels/src/dwg_r12.rs に移った
   ['app/formats/cad/dwg-info.ts', 'jd < 3e6', 'ユリウス日の範囲 (日付が書かれているか)'],
-  ['cad-engine/dwg-info.ts', 'edit < 1e6', '編集時間 (日) の範囲'],
-  ['cad-engine/dwg-info.ts', 'cre < 3e6', 'ユリウス日の範囲 (日付が書かれているか)'],
-  ['cad-engine/dwg-info.ts', 'upd < 3e6', 'ユリウス日の範囲 (日付が書かれているか)'],
   ['tiff/check-memory.ts', 'pixels / 1e8', '文言の単位 (億画素。0.688 で百万画素から)'],
   ['app/shell/preview-strategies.ts', '(px / 1e8)', '文言の単位 (億画素。0.688)'],
   ['app/shell/preview-strategies.ts', '(limit / 1e8)', '文言の単位 (億画素。0.688)'],

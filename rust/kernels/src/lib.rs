@@ -182,6 +182,7 @@ mod gs_spz;   // 【追加 0.11201】SPZ (gzip の 1 つの流れ) からガウ�
 mod gs;   // 【追加 0.11081】3D Gaussian Splatting の読みと並べ替え・canvas 用の射影
 mod wav_peak;   // 【追加 0.11253】WAV の縮小画像の波形 (見出しの読み・列ごとの高低)
 mod pts_cmp;   // 【追加 0.11251】点群と面の比べの前処理 (TIN の升分け・面の描く形・差の集計・点を升の順に)
+mod dwg_info;   // 【追加 0.11271】DWG のファイルの情報 (SummaryInfo・AppInfo。src/cad-engine/dwg-info.ts から)
 mod file_head;   // 【追加 0.10994】ファイルの属性の欄の頭の読み (src/app/shell/file-info.ts から)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
