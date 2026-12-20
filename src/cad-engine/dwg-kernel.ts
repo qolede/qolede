@@ -188,14 +188,20 @@ export class DwgKernel {
   }
   /** 部品の RESULT (代理図形・拡張データのバイト) を写して受け取る */
   takeBytes(): Uint8Array { return takeResult(this.k); }
-  /** RESULT の拡張データの塊 (長さ u32 LE とバイト) を n 個、at から読む */
-  static eedChunks(b: Uint8Array, at: number, n: number): Uint8Array[] {
-    const out: Uint8Array[] = [];
+  /** 【変更 0.11823】RESULT の拡張データの項目 (部品の eed_decode の形) を n 個、at から読む。0.11822 までは塊を返し DwgHelpers.decodeEed が読んだ */
+  static eedItems(b: Uint8Array, at: number, n: number): { code: number; value: string }[] {
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    const out: { code: number; value: string }[] = [];
     for (let i = 0; i < n; i++) {
-      const len = (b[at] | (b[at + 1] << 8) | (b[at + 2] << 16) | (b[at + 3] << 24)) >>> 0;
+      const code = dv.getInt32(at, true), kind = b[at + 4];
+      at += 5;
+      if (kind === 2) { out.push({ code, value: String(dv.getFloat64(at, true)) }); at += 8; continue; }
+      const len = dv.getUint32(at, true);
       at += 4;
-      out.push(b.subarray(at, at + len));
-      at += len;
+      let str = '';
+      if (kind === 1) { for (let k = 0; k < len; k++) str += String.fromCharCode(dv.getUint16(at + k * 2, true)); at += len * 2; }
+      else { for (let k = 0; k < len; k++) str += String.fromCharCode(b[at + k]); at += len; }
+      out.push({ code, value: str });
     }
     return out;
   }

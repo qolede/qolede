@@ -3,11 +3,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { CadMtext, DwgReader, DxfReader } from '../../src/cad-engine/index';
-import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { DwgKernel } from '../../src/cad-engine/dwg-kernel';
 
 const OMD = process.env.QD_OMD_SAMPLES || '';
 const omd = (f: string) => path.join(OMD, f);
 const has = (...fs0: string[]) => !!OMD && fs0.every(f => fs.existsSync(omd(f)));
+/** 【変更 0.11823】拡張データの中身の読みは計算の部品 (dwg_eed_decode) に移した (0.11822 までは DwgHelpers.decodeEed) */
+function decodeEed(b: Uint8Array, ver: number, out: { code: number; value: string }[]) {
+  const K = new DwgKernel(b);
+  K.k.dwg_eed_decode(0, b.length, ver);
+  const n = K.R()[8];
+  if (n > 0) out.push(...DwgKernel.eedItems(K.takeBytes(), 0, n));
+}
 const load = async (f: string) => (/\.dwg$/.test(f) ? DwgReader : DxfReader).parse(fs.readFileSync(omd(f)).buffer.slice(0) as ArrayBuffer, f);
 
 describe('0.8205 拡張データ (EED) の中身を読む', () => {
@@ -20,17 +27,17 @@ describe('0.8205 拡張データ (EED) の中身を読む', () => {
     b.push(40, ...new Uint8Array(f.buffer));
     b.push(5, 0, 0, 0, 0, 0, 0, 0x02, 0xF5);
     const out: { code: number; value: string }[] = [];
-    DwgHelpers.decodeEed(new Uint8Array(b), 24, out);
+    decodeEed(new Uint8Array(b), 24, out);
     expect(out).toEqual([{ code: 1000, value: s }, { code: 1070, value: '75' }, { code: 1070, value: '1' }, { code: 1040, value: '12.5' }, { code: 1005, value: '2F5' }]);
   });
   test('R2004 までの文字は長さ RC・コードページ RS・バイト', () => {
     const out: { code: number; value: string }[] = [];
-    DwgHelpers.decodeEed(new Uint8Array([0, 2, 0x1E, 0x03, 0x41, 0x42, 2, 0]), 18, out);
+    decodeEed(new Uint8Array([0, 2, 0x1E, 0x03, 0x41, 0x42, 2, 0]), 18, out);
     expect(out).toEqual([{ code: 1000, value: 'AB' }, { code: 1002, value: '{' }]);
   });
   test('知らない種類が来たらそこで止める', () => {
     const out: { code: number; value: string }[] = [];
-    DwgHelpers.decodeEed(new Uint8Array([70, 1, 0, 99, 1, 2, 3]), 24, out);
+    decodeEed(new Uint8Array([70, 1, 0, 99, 1, 2, 3]), 24, out);
     expect(out).toEqual([{ code: 1070, value: '1' }]);
   });
 });
