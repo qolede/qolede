@@ -16,11 +16,11 @@
 // 画面に触らない (結果は SpecFinding の並び)。
 // 【変更 0.11343】管理ファイルの中身を見る所 (1 の全部と 2) と表 (住所コード・試験コード・図面のファイル名・JIS X 0208・DTD) は rust/kernels の
 //   spec_xml.rs・spec_tables.rs (0.11342 までの TypeScript は tests/unit/ref/spec-check-ts/)。DOMParser は、XML の書き方の誤りの理由の字を出すときだけ使う
+// 【変更 0.11344】3・4 と要領の版・直し方の文も rust/kernels の spec_names.rs。ここは部品を呼んで結果を並べるだけ
 // =================================================================================================
 
-import { CAD_EXTS, CAD_FOLDER, CAD_RASTER_EXTS, cadNameIssues } from './cad-name';   // 【追加 0.1189】
 import { bareXml } from './xml-prolog';
-import { takeResult, utf16Bytes, withKernels } from './kernels';   // 【追加 0.11343】
+import { openKernels, takeResult, utf16Bytes, withKernels, type Placed } from './kernels';   // 【追加 0.11343】
 import { SpecOp, specProbe } from './spec-probe';   // 【追加 0.11343】
 import { xmlErrorText, xmlParserError } from './xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 
@@ -39,47 +39,26 @@ export interface SpecInput {
 }
 export interface SpecResult { findings: SpecFinding[]; roots: { path: string; spec: string; dtdVersion: string }[]; }
 
-const MAX_PER_KIND = 20;   // 同じ種類の指摘を並べる数 (超えた分は「ほか n 件」。管理ファイルの中身は spec_xml.rs の MAX_PER_KIND)
-const SPEC_STEP_FILES = 5000;   // 【追加 0.2141】specCheckSteps の区切り (ファイルの数)
-const RESERVED = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/;
 /** 機種依存文字 (JIS X 0208 に無い字) の最初の 1 字。無ければ ''。【変更 0.11343】spec_tables.rs の machine_dep */
 export function machineDependentChar(v: string): string { return specProbe<string>(SpecOp.MachineDep, v); }
 
-const up = (s: string) => s.toUpperCase();
-const dirOf = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);
-const baseOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
-/** 管理ファイルか (INDEX_*.XML (【変更 0.2951】農林水産省の INDEX_MC・INDEX_EC のような 2 字も)、フォルダと同じ名前の XML、測量の SURV_xxx.XML、地質の COREPIC・GRNDTST・OTHRFLS.XML) */
-// 【変更 0.964】測量 (SURV_xxx.XML) と地質・土質調査 (COREPIC.XML・GRNDTST.XML・OTHRFLS.XML) の管理ファイルも読む (ツリーの
-// delivery/xml-in-tree の見分けと同じ)。0.963 では読まなかったので、コア写真・試験・測量のファイルが全部「BORING.XML (SURVEY.XML) に
-// 書かれていない」と出た (0.963 のレビュー D-1)
-export function isManagementXml(path: string): boolean {
-  const parts = path.split('/').filter(Boolean);
-  const name = up(parts[parts.length - 1] || '');
-  if (!name.endsWith('.XML')) return false;
-  if (/^INDEX_[A-Z]{1,2}\.XML$/.test(name)) return true;
-  if (/^SURV_[A-Z]{3}\.XML$/.test(name) || /^(COREPIC|GRNDTST|OTHRFLS)\.XML$/.test(name)) return true;
-  return parts.length >= 2 && up(parts[parts.length - 2]) + '.XML' === name;
-}
-/** 成果品の根 (INDEX_C.XML・INDEX_D.XML・【変更 0.2951】農林水産省の INDEX_MC.XML・INDEX_EC.XML などのあるフォルダ。末尾は /) */
-export function specRoots(files: string[]): string[] {
-  return Array.from(new Set(files.filter(p => /^INDEX_[A-Z]{1,2}\.XML$/i.test(baseOf(p))).map(dirOf)));
-}
+// 【変更 0.11344】根・管理ファイルの名前の打ち間違い・管理ファイルか・要領の版・直し方の文・名前と置き場所・フォルダの中身は rust/kernels の
+//   spec_names.rs (0.11343 までの TypeScript は tests/unit/ref/spec-check-ts/spec-check.ts)
+/** 管理ファイルか (INDEX_*.XML (農林水産省の INDEX_MC・INDEX_EC のような 2 字も)、フォルダと同じ名前の XML、測量の SURV_xxx.XML、地質の COREPIC・GRNDTST・OTHRFLS.XML) */
+export function isManagementXml(path: string): boolean { return specProbe<boolean>(SpecOp.IsMgmt, path); }
+/** 成果品の根 (INDEX_C.XML・INDEX_D.XML・INDEX_MC.XML などのあるフォルダ。末尾は /) */
+export function specRoots(files: string[]): string[] { return specList<string[]>(1, files); }
 
 // ---- DTD (要素の宣言から、必須の子と葉を読む。【変更 0.11343】spec_tables.rs の parse_dtd_list) ---------------------------------
 interface DtdElem { required: string[]; pcdata: boolean; }
 /** DTD の要素の宣言から、必須の子要素と文字を持つか (#PCDATA) を読む */
 export function parseDtd(text: string): Map<string, DtdElem> {
-  return new Map(specProbe<[string, string[], boolean][]>(SpecOp.Dtd, text).map(([n, required, pcdata]) => [n, { required, pcdata }]));
+  const m = new Map<string, DtdElem>();
+  for (const [name, required, pcdata] of specProbe<[string, string[], boolean][]>(SpecOp.Dtd, text)) m.set(name, { required, pcdata });
+  return m;
 }
 
-// ---- 【追加 0.11343】管理ファイルの中身 (spec_xml.rs) -----------------------------------------------------------------------
-interface SpecXmlRead {
-  data?: 1; broken?: 1;
-  index?: { spec: string; ver: string; dt: string | null };
-  refs?: string[]; folders?: string[]; orgs?: string[];
-  notes: [SpecLevel, string][];
-}
-// 字を長さ (u32、null は 0xFFFFFFFF) を前に付けて UTF-16 で並べる
+// 長さ (u32、null は 0xFFFFFFFF) を前に付けて UTF-16 の字を並べる (spec_xml.rs の unpack)
 function packU16(strs: (string | null)[]): Uint8Array {
   let n = 0;
   for (const s of strs) n += 2 + (s ? s.length : 0);
@@ -92,189 +71,103 @@ function packU16(strs: (string | null)[]): Uint8Array {
   }
   return new Uint8Array(a.buffer);
 }
-// 成果品のファイルの一覧と DTD を部品に 1 度だけ渡し、管理ファイルを 1 つずつ見る (end で放す)
+/** 字の並びを渡して引く (spec_xml.rs の spec_list) */
+function specList<T>(op: number, strs: string[]): T {
+  return withKernels((k, put) => {
+    const b = put(packU16(strs));
+    if (k.spec_list(op, b.ptr, b.len / 2) !== 0) throw new Error('spec_list ' + op);
+    return JSON.parse(new TextDecoder().decode(takeResult(k))) as T;
+  });
+}
+type Found = [string, SpecLevel, string, string?];   // [path, level, msg, fix]
+interface SpecXmlRead { skip?: 1; data?: 1; broken?: 1; index?: { spec: string; ver: string }; notes: Found[] }
+// 成果品のファイルの一覧と DTD を部品に 1 度だけ渡し、管理ファイルを 1 つずつ見る (end で放す)。
+// 【変更 0.11344】部品はこの確かめのために起こす (openKernels)。0.11343 は共有の部品で、大きな管理ファイルを置いて部品が膨らむと起こし直され、会が消えた
 function specSession(files: string[], dtds: Map<string, string>) {
+  const k = openKernels();
+  const call = <T>(f: (put: (b: Uint8Array) => Placed) => T): T => {
+    const placed: Placed[] = [];
+    try {
+      return f(b => { const ptr = k.alloc8(b.length) >>> 0; new Uint8Array(k.memory.buffer, ptr, b.length).set(b); const p = { ptr, len: b.length }; placed.push(p); return p; });
+    } finally { for (const p of placed) k.free8(p.ptr, p.len); }
+  };
+  const json = <T>(rc: number, what: string): T => {
+    if (rc < 0) throw new Error(what);
+    return JSON.parse(new TextDecoder().decode(takeResult(k))) as T;
+  };
   const dl: string[] = [];
-  for (const [k, v] of dtds) dl.push(k, v);
-  const id = withKernels((k, put) => { const f = put(packU16(files)), d = put(packU16(dl)); return k.spec_begin(f.ptr, f.len / 2, d.ptr, d.len / 2); });
+  for (const [key, v] of dtds) dl.push(key, v);
+  const id = call(put => { const f = put(packU16(files)), d = put(packU16(dl)); return k.spec_begin(f.ptr, f.len / 2, d.ptr, d.len / 2); });
   return {
-    index(text: string) { withKernels((k, put) => { const b = put(utf16Bytes(text)); k.spec_index(id, b.ptr, text.length); }); },
-    xml(x: SpecXml, root: string): SpecXmlRead {
-      return withKernels((k, put) => {
-        const b = put(packU16([x.path, root, x.text, x.encoding ?? null, x.bom ?? null]));
-        if (k.spec_xml(id, b.ptr, b.len / 2) !== 0) throw new Error('spec_xml');
-        return JSON.parse(new TextDecoder().decode(takeResult(k))) as SpecXmlRead;
+    /** 管理ファイルの名前の打ち間違い (根が無くても) と、読まなかった管理ファイル */
+    head(known: Set<string>, unread: { path: string; why: string }[]): { roots: number; f: Found[] } {
+      return call(put => {
+        const kb = put(packU16([...known])), ub = put(packU16(unread.flatMap(u => [u.path, u.why])));
+        return json(k.spec_head(id, kb.ptr, kb.len / 2, ub.ptr, ub.len / 2), 'spec_head');
       });
     },
-    end() { withKernels(k => k.spec_end(id)); },
+    index(text: string) { call(put => { const b = put(utf16Bytes(text)); k.spec_index(id, b.ptr, text.length); }); },
+    xml(x: SpecXml): SpecXmlRead {
+      return call(put => {
+        const b = put(packU16([x.path, x.text, x.encoding ?? null, x.bom ?? null]));
+        return json<SpecXmlRead>(k.spec_xml(id, b.ptr, b.len / 2), 'spec_xml');
+      });
+    },
+    /** 名前・置き場所・フォルダの中身 (ファイル 5,000 個ごとに done = false で返る) */
+    walk(): { done: boolean; f: Found[] } {
+      const rc = k.spec_walk(id);
+      return { done: rc === 1, f: json<Found[]>(rc, 'spec_walk') };
+    },
+    end() { k.spec_end(id); },
   };
 }
 
 // ---- 簡易整合確認 -------------------------------------------------------------------------------------
+/** 成果品を簡易整合確認する (一度に全部) */
 export function specCheck(inp: SpecInput): SpecResult {
-  const it = specCheckSteps(inp);
-  for (;;) { const r = it.next(); if (r.done) return r.value; }
+  const g = specCheckSteps(inp);
+  for (;;) { const r = g.next(); if (r.done) return r.value; }
 }
-/** 【追加 0.2141】specCheck を区切って進める形 (44 回目のレビュー、速さ)。yield のところで呼ぶ側が手を離してよい (画面を止めない)。
- *  区切りは、管理ファイル 1 つの後・ファイル SPEC_STEP_FILES 個ごと (【変更 0.11343】管理ファイルの中は spec_xml.rs で一度に見る)。
- *  0.2140 までは成果品を開いた後に 1 つのタスクで全部を見て、写真 3 万枚の成果品では画面が 3〜4 秒 (写真の確かめの段取りと合わせて 6〜7 秒) 止まった。
- *  結果は区切らずに回したとき (specCheck) と同じ */
+/** 【追加 0.2141】簡易整合確認を少しずつ (管理ファイル 1 つ・ファイル 5,000 個ごとに yield。画面が止まらないように) */
 export function* specCheckSteps(inp: SpecInput): Generator<void, SpecResult, void> {
   const findings: SpecFinding[] = [];
-  // 見つけたことを足す (直し方の案内があれば付ける)
-  const add = (path: string, level: SpecLevel, msg: string) => { const fix = fixFor(msg); findings.push(fix ? { path, level, msg, fix } : { path, level, msg }); };
-  const roots = specRoots(inp.files);
+  const take = (list: Found[]) => { for (const [path, level, msg, fix] of list) findings.push(fix ? { path, level, msg, fix } : { path, level, msg }); };
   const rootInfo: SpecResult['roots'] = [];
-  // 【追加 0.989】管理ファイルの名前の打ち間違い (INDEX_C.XLM・INDEX-C.XML など)。根が 1 つも無いときにも出す
-  for (const t of indexTypos(inp.files)) add(t.path, 'error', t.msg);
-  if (!roots.length) return { findings, roots: rootInfo };
-  // パスがどの根 (管理ファイルのある所) の下か (いちばん深い根)
-  const rootOf = (p: string) => roots.filter(r => p.startsWith(r)).sort((a, b) => b.length - a.length)[0] || null;
-  const filesUp = new Set(inp.files.map(up));
-  const byBase = new Map<string, string[]>();   // ファイル名 (大文字) → 格納パス (大文字)
-  for (const p of filesUp) { const b = baseOf(p); let a = byBase.get(b); if (!a) byBase.set(b, a = []); a.push(p); }
-  // フォルダの下のファイルの名前 (大文字) を、フォルダ (大文字、末尾 /) ごとに
-  const declaredFolders = new Set<string>();      // 管理ファイルに書かれたフォルダ名 (大文字)
-  const orgFolders = new Set<string>();           // 【追加 0.964】…オリジナルファイルフォルダ名 に書かれたフォルダ (拡張子の長さを見ない)
-  const dataXml = new Set<string>();              // 【追加 0.964】管理ファイルの形の名前でも LandXML だったもの (格納パス、大文字)
-  // 【追加 0.964】分けて納めた成果品 (メディア総枚数が 2 以上) では、書かれたファイルがほかのメディアにあるかもしれない (0.963 のレビュー D-6)
-  const referenced = new Map<string, Set<string>>();   // 管理ファイルのフォルダ (大文字) → 書かれたファイル名 (大文字)
-  const editions = new Map<string, SpecEdition>();     // 【追加 0.991】成果品の根 → DTD から分かった要領の版
-  // 【追加 0.2951】官庁営繕の成果品の根 (INDEX_C.XML の DTD が IDXC_B04.DTD などの IDXC_B)。営繕工事電子納品要領の図面のファイル名は
-  //   8 文字以内・半角英大文字・数字・_ の決まりだけ (例 DRAW008.P21) で、土木の CAD 製図基準の形 (001D0PL1-平面図.P21) は求めない。
-  //   0.2401 までは営繕の図面すべてに「CAD 製図基準の形に合いません」の注意が出た
-  const eizenRoots = new Set<string>();
-
-  // 【追加 0.967】大きすぎて (SPEC_XML_BYTES を超える) 読まなかった・読めなかった管理ファイルを知らせる。0.966 までは黙って飛ばし、
-  // その管理ファイルの指摘も、書かれていないファイルの指摘も出ないまま「誤り 0」と見えた (写真 3 万枚ほどの PHOTO.XML は 20 MB を超える)
-  for (const u of inp.unread || []) if (rootOf(u.path)) add(u.path, 'warn', '管理ファイルを簡易整合確認で読んでいません (' + u.why + ')。この管理ファイルの項目と、書かれたファイルの有無は見ていません');
-  const sess = specSession(inp.files, inp.dtds);   // 【変更 0.11343】管理ファイルの中身は spec_xml.rs で見る
+  const sess = specSession(inp.files, inp.dtds);
   try {
-    // 【追加 0.964】分けて納めた成果品 (メディア総枚数が 2 以上) では、書かれたファイルがほかのメディアにあるかもしれない (0.963 のレビュー D-6)
+    // 管理ファイルの名前の打ち間違い (INDEX_C.XLM・INDEX-C.XML など。根が 1 つも無いときにも出す) と、大きすぎて読まなかった管理ファイル
+    const h = sess.head(inp.knownFolders, inp.unread || []);
+    take(h.f);
+    if (!h.roots) return { findings, roots: rootInfo };
+    // 分けて納めた成果品 (メディア総枚数が 2 以上) では、書かれたファイルがほかのメディアにあるかもしれない
     for (const x of inp.xmls) if (/^INDEX_/i.test(baseOf(x.path))) sess.index(x.text);
     for (const x of inp.xmls) {
-      const root = rootOf(x.path);
-      if (!root) continue;
-      const r = sess.xml(x, root);
-      if (r.data) { dataXml.add(up(x.path)); continue; }   // 管理ファイルの形の名前でも LandXML
+      const r = sess.xml(x);
+      if (r.skip || r.data) continue;   // 根の下でない・管理ファイルの形の名前でも LandXML
       if (r.broken) {
         // 理由の字はブラウザーの parsererror から (写真の確かめ (photo-check の photoPlan) と同じ解析を使い回す)
         const perr = xmlParserError(specDoc(x, inp.docs));
-        add(x.path, 'error', 'XML の書き方に誤りがあります' + (perr ? ' (' + xmlErrorText(perr, 120) + ')' : ''));   // 【変更 0.1931】0.1911 までは Chromium の英語の前置き「This page contains the following errors:」から出ていた (R1)
-        for (const [l, m] of r.notes) add(x.path, l, m);
+        const msg = 'XML の書き方に誤りがあります' + (perr ? ' (' + xmlErrorText(perr, 120) + ')' : '');   // 【変更 0.1931】0.1911 までは Chromium の英語の前置き「This page contains the following errors:」から出ていた (R1)
+        take([[x.path, 'error', msg, fixFor(msg)]]);
+        take(r.notes);
         continue;
       }
-      if (r.index) {
-        const { spec, ver, dt } = r.index;
-        rootInfo.push({ path: x.path, spec, dtdVersion: ver });
-        // 【変更 0.991】DTD のファイル名から要領の版が分かれば、その版の決まりでも見る (specEdition)
-        // 【変更 0.2951】版の決まり (国交省の工事・業務の要領) は INDEX_C・INDEX_D だけに当てる。農林水産省の機械設備・電気通信設備の
-        //   工事 (INDEX_MC.XML・INDEX_EC.XML) は 0.2401 まで根と見なさず、簡易整合確認が何も見なかった
-        const cd = /^INDEX_[CD]\.XML$/i.test(baseOf(x.path));
-        if (cd && dt && dirOf(x.path) === root && /^IDXC_B\d*\.DTD$/i.test(dt.replace(/^.*[\\/]/, ''))) eizenRoots.add(root);
-        const ed = cd && dt && dirOf(x.path) === root ? specEdition(dt, spec) : null;   // 【変更 0.1109】適用要領基準も見る
-        if (ed) editions.set(root, ed);
-        const mis = cd && dt ? specMismatch(dt, spec, ver) : '';   // 【追加 0.1109】
-        if (mis) add(x.path, 'warn', mis);
-        add(x.path, 'info', '適用要領基準 ' + (spec || '(書かれていません)') + (ver ? '・DTD_version ' + ver : '') + (ed ? ' (' + ed.label + ' のフォルダ構成でも見ています)' : ''));
-      }
-      const folderUp = up(dirOf(x.path));
-      let refs = referenced.get(folderUp);
-      if (!refs) referenced.set(folderUp, refs = new Set());
-      for (const f of r.refs || []) refs.add(f);
-      for (const f of r.folders || []) declaredFolders.add(f);
-      for (const f of r.orgs || []) orgFolders.add(f);
-      for (const [l, m] of r.notes) add(x.path, l, m);
+      if (r.index) rootInfo.push({ path: x.path, spec: r.index.spec, dtdVersion: r.index.ver });
+      take(r.notes);
+      yield;
+    }
+    // 名前・置き場所・フォルダの中身
+    for (;;) {
+      const r = sess.walk();
+      take(r.f);
+      if (r.done) break;
       yield;
     }
   } finally { sess.end(); }
-
-  // ---- 名前・置き場所 ----
-  const folderSeen = new Set<string>();
-  // 【追加 0.964】ファイルの名前の指摘は、同じフォルダの同じ種類を MAX_PER_KIND 件まで並べ、残りはフォルダに件数だけ出す。
-  // 0.963 では写真 3 万枚の名前が全部小文字だと 3 万行になり、一覧を開くのに 30 秒ほど止まった (0.963 のレビュー D-5)
-  const perFolder = new Map<string, { n: number; level: SpecLevel; dir: string; kind: string }>();
-  const addFile = (path: string, level: SpecLevel, kind: string, msg: string) => {
-    const dir = dirOf(path), k = dir + '\n' + kind;
-    let c = perFolder.get(k);
-    if (!c) perFolder.set(k, c = { n: 0, level, dir, kind });
-    if (++c.n <= MAX_PER_KIND) add(path, level, msg);
-  };
-  let seenFiles = 0;
-  for (const p of inp.files) {
-    if (++seenFiles % SPEC_STEP_FILES === 0) yield;
-    const root = rootOf(p);
-    if (!root) continue;
-    const rel = p.slice(root.length);
-    const segs = rel.split('/');
-    const file = segs[segs.length - 1];
-    const fileUp = up(file);
-    // パスの長さ (根のフォルダ名から)
-    const rootName = root.split('/').filter(Boolean).pop() || '';
-    if ((rootName + '/' + rel).length > 255) addFile(p, 'error', 'path', 'パスが 255 文字を超えています (' + (rootName + '/' + rel).length + ' 文字)');
-    // フォルダ名 (1 つのフォルダは 1 回だけ)
-    let acc = root;
-    for (let i = 0; i < segs.length - 1; i++) {
-      const seg = segs[i];
-      acc += seg + '/';
-      if (folderSeen.has(acc)) continue;
-      folderSeen.add(acc);
-      const s = up(seg);
-      const msgs: string[] = [];
-      if (seg !== s || !/^[A-Z0-9_]+$/.test(s)) msgs.push('フォルダ名 ' + seg + ' に、半角英大文字・数字・_ 以外の文字があります');
-      if (RESERVED.test(s)) msgs.push('フォルダ名 ' + seg + ' は Windows の予約語です');
-      if (!inp.knownFolders.has(s) && !declaredFolders.has(s) && !inBimcim(segs.slice(0, i)) && !/^(ORG|DRA|PIC|SUB|TEST|LOG|DATA)\d*$/.test(s) && !/^(BRG|SIT)\d{4}$/.test(s)) msgs.push('フォルダ名 ' + seg + ' は要領に無く、管理ファイルにも書かれていません');
-      for (const m of msgs) add(acc, 'warn', m);
-    }
-    // ファイル名
-    const dot = fileUp.lastIndexOf('.');
-    const base = dot >= 0 ? fileUp.slice(0, dot) : fileUp, ext = dot >= 0 ? fileUp.slice(dot + 1) : '';
-    const inOrg = segs.slice(0, -1).some(s => /^(ORG\d*|OTHRS)$/i.test(s) || orgFolders.has(up(s)));
-    // 【変更 0.964】BIM/CIM のフォルダ (BIMCIM) の下は、ICON と同じく 8.3 の名前の決まりを見ない (0.963 のレビュー D-3)
-    const inIcon = segs.slice(0, -1).some(s => /^ICON$/i.test(s)) || inBimcim(segs.slice(0, -1));
-    // 【追加 0.964】オンライン電子納品の ZIP の、PRODUCT の外のチェック結果 (chkres.pdf) は成果品の一部として見ない (0.963 のレビュー D-4)
-    if (segs.length === 1 && fileUp === 'CHKRES.PDF') continue;
-    // 【変更 0.1189】図面 (P21・P2Z・SFC・SFZ・SAF と、図面のフォルダの TIF・JPG) の名前は、要領の 8 字の決まりでなく CAD 製図基準の形
-    // (common/cad-name) で見る。0.1188 までは基準どおりの 001C0PL1-全体平面図.P21 に「半角以外の文字」「8 文字を超えています」が出た
-    const isCad = !eizenRoots.has(root) && (CAD_EXTS.has(ext) || (CAD_RASTER_EXTS.has(ext) && segs.slice(0, -1).some(s => CAD_FOLDER.test(s))));   // 【変更 0.2951】営繕は 8 文字の決まりで見る
-    if (isCad) {
-      if (file !== fileUp && /[a-z]/.test(file.slice(0, 8) + file.slice(file.lastIndexOf('.')))) addFile(p, 'warn', 'chars', 'ファイル名に、半角英大文字・数字・_ 以外の文字があります');
-      for (const m of cadNameIssues(file)) addFile(p, 'warn', 'cad', m);
-    } else {
-      if (file !== fileUp || !/^[A-Z0-9_\-]+(\.[A-Z0-9]+)?$/.test(fileUp)) addFile(p, 'warn', 'chars', 'ファイル名に、半角英大文字・数字・_ 以外の文字があります');
-      if (!inIcon && base.length > 8 && !/^INDEX_[A-Z]{1,2}$/.test(base)) addFile(p, 'warn', 'len', 'ファイル名が 8 文字を超えています (' + base.length + ' 文字)');
-    }
-    if (RESERVED.test(base)) addFile(p, 'error', 'reserved', 'ファイル名 ' + file + ' は Windows の予約語です');
-    if (!inIcon && !inOrg && ext.length > 3) addFile(p, 'warn', 'ext', '拡張子が 3 文字を超えています (' + ext + ')');
-    // 管理ファイルに書かれていないファイル
-    if ((isManagementXml(p) && !dataXml.has(up(p))) || ext === 'DTD' || ext === 'XSL' || inIcon) continue;
-    if (segs.length === 1) { addFile(p, 'warn', 'root', '成果品の根に、管理ファイル・DTD 以外のファイルがあります'); continue; }
-    // 根より下の、管理ファイルのある一番近いフォルダ
-    // 【変更 0.964】その上の管理ファイル (根の INDEX_C.XML を含む) に書かれていれば、書かれたものとする (特記仕様書のオリジナル
-    // ファイルは DRAWINGS/SPEC にあり、INDEX_C.XML に書く。0.963 のレビュー D-3)
-    let owner: string | null = null, written = false;
-    for (let i = segs.length - 1; i >= 0; i--) {
-      const f = up(root + segs.slice(0, i).join('/') + (i ? '/' : ''));
-      const r = referenced.get(f);
-      if (!r) continue;
-      if (i >= 1 && !owner) owner = f;
-      if (r.has(fileUp)) { written = true; break; }
-    }
-    // 【追加 0.1044】版の決まりで名前の決まったファイル (工事 R8.2 の REGISTER/PRE-PIC.JPG・POST-PIC.JPG) は管理ファイルに書かないので、書かれていないとは言わない (#7)
-    const edNow = editions.get(root);
-    if (edNow?.files.some(f => up(f.path) === up(p.slice(root.length)))) continue;
-    if (owner && !written) addFile(p, 'warn', 'unlisted', '管理ファイル (' + baseOf(owner.slice(0, -1)) + '.XML) に書かれていないファイルです');
-  }
-  for (const c of perFolder.values()) if (c.n > MAX_PER_KIND)
-    add(c.dir, c.level, '(このフォルダのファイルに、同じ種類の指摘がほかに ' + (c.n - MAX_PER_KIND) + ' 件あります)');
-  for (const root of roots) folderContents(root, inp.files.filter(p => rootOf(p) === root), add, editions.get(root) || null, inp.knownFolders);   // 【追加 0.989】
   return { findings, roots: rootInfo };
 }
 
-/** BIM/CIM のフォルダ (BIMCIM) の下か (segs は根からのフォルダ名) */
-function inBimcim(segs: string[]): boolean {
-  return segs.some(s => /^BIMCIM$/i.test(s));
-}
+const baseOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
 /** 【追加 0.2141】管理ファイルを DOMParser で読む (前置きと既定の名前空間を外す)。docs を渡せば、同じ管理ファイルの 2 回目からは同じ解析を返す
  *  (簡易整合確認と写真の確かめ (photo-check) が同じ PHOTO.XML を読んでいた。写真 3 万枚で 1 回 1.2 秒) */
 export function specDoc(x: SpecXml, docs?: Map<SpecXml, Document>): Document {
@@ -284,215 +177,23 @@ export function specDoc(x: SpecXml, docs?: Map<SpecXml, Document>): Document {
 }
 /** CCYY-MM-DD のありうる日付か。【変更 0.11343】spec_tables.rs の valid_date */
 export function validDate(v: string): boolean { return specProbe<boolean>(SpecOp.ValidDate, v); }
-
-// ---- 【追加 0.989】INDEX_C・INDEX_D の中身どうしの整合 (工期・住所コード・発注者コード・発注年度・境界座標) は 【変更 0.11343】spec_xml.rs の index_values
-/** 発注年度の値を西暦の年に (「2025」「2025年度」。和暦や 2 桁は null) */
-export function fiscalYear(v: string): number | null { return specProbe<number | null>(SpecOp.FiscalYear, v); }   // 【変更 0.11343】spec_tables.rs の fiscal_year
-
-// ---- 【追加 0.989】管理ファイルの名前の打ち間違い ------------------------------------------------
-// INDEX_C.XML が無いフォルダに、名前の近いファイル (INDEX_C.XLM・INDEX-C.XML・INDEXC.XML・INDEX_C.XML.TXT など) があれば知らせる。
-// 根が見つからないと簡易整合確認そのものが走らないので、ここだけは根の外も見る
+/** 発注年度の値を西暦の年に (「2025」「2025年度」。和暦や 2 桁は null)。【変更 0.11343】spec_tables.rs の fiscal_year */
+export function fiscalYear(v: string): number | null { return specProbe<number | null>(SpecOp.FiscalYear, v); }
+/** 【追加 0.989】管理ファイルの名前の打ち間違い (INDEX_C.XLM・INDEX-C.XML・INDEXC.XML・INDEX_C.XML.TXT など)。根の外も見る */
 export function indexTypos(files: string[]): { path: string; msg: string }[] {
-  const out: { path: string; msg: string }[] = [];
-  const has = new Set(files.filter(p => /^INDEX_[A-Z]{1,2}\.XML$/i.test(baseOf(p))).map(p => up(dirOf(p))));
-  for (const p of files) {
-    const b = up(baseOf(p));
-    if (/^INDEX_[A-Z]{1,2}\.XML$/.test(b) || has.has(up(dirOf(p)))) continue;
-    const m = /^INDEX[-_ ]?([CD])(\.[A-Z]{3,4})*$/.exec(b);
-    if (!m || /^INDEX_[CD]\.(DTD|XSL)$/.test(b)) continue;
-    if (/\.(JPG|PDF|PNG|TIF|DOCX?|XLSX?)$/.test(b)) continue;
-    out.push({ path: p, msg: '管理ファイルの名前が INDEX_' + m[1] + '.XML ではありません (' + baseOf(p) + ')。このフォルダには INDEX_' + m[1] + '.XML がありません' });
-  }
-  return out;
+  return specList<[string, string][]>(2, files).map(([path, msg]) => ({ path, msg }));
 }
+/** 【追加 0.989】指摘の文の形から、直し方の一文 (表の上から最初に合ったもの。無ければ '') */
+export function fixFor(msg: string): string { return specProbe<string>(SpecOp.FixFor, msg); }
 
-// ---- 【追加 0.989】フォルダの中身 (0 件・形式・書庫) --------------------------------------------------
-// 根の直下のフォルダについて、
-//   ・管理ファイル (フォルダと同じ名前の XML) が無い (中にファイルがあるのに)
-//   ・PHOTO があるのに PIC に写真が 1 枚も無い、DRAWINGF (DRAWING) に図面 (SXF) が 1 つも無い
-//   ・PIC の写真が JPEG でない、DRA の参考図が JPEG・TIFF でない (協議で決めた形式なら問題ない)
-//   ・書庫 (ZIP・LZH など) のまま納められている
-// を注意として出す。形式は拡張子で見る (中身の照合は「形式の照合」が別に見る)
-const OWN_XML = new Set(['MEET', 'PLAN', 'PHOTO', 'DRAWING', 'DRAWINGF', 'OTHRS', 'REPORT', 'BORING', 'SURVEY', 'REGISTER', 'OPENREP']);   // 【変更 0.991】REGISTER・OPENREP (R8.2)
-const ARCHIVE_EXT = /\.(ZIP|LZH|LHA|7Z|RAR|GZ|TGZ|TAR|CAB|ISO|UDF)$/;   // 【変更 0.4843】ISO・UDF (ディスクのイメージ)
-// フォルダの構成 (決まったフォルダ・ファイル名・書庫の有無・版の違い) を確かめる
-function folderContents(root: string, files: string[], add: (p: string, l: SpecLevel, m: string) => void, ed: SpecEdition | null = null, known: Set<string> = new Set()) {
-  const rel = files.map(p => ({ p, r: up(p.slice(root.length)) }));
-  const tops = new Set(rel.map(x => x.r.split('/')).filter(a => a.length > 1).map(a => a[0]));
-  // 【追加 0.991】版の決まり: その版のフォルダ構成に無い (ほかの版の) フォルダ、決まった名前のファイルが無い
-  if (ed) {
-    for (const t of tops) if (known.has(t) && !ed.folders.includes(t)) {
-      // 【変更 0.1044】工事の PHOTO は写真管理基準で同じ媒体に納めることが多いので、注意にせず参考として言い方を変える (使う人の目で通しで使った確認_1011 の #7)
-      if (t === 'PHOTO' && ed.folders.includes('MEET')) add(root + t + '/', 'info', 'フォルダ PHOTO は ' + ed.label + ' の工事完成図書の要領のフォルダ構成にはありません (写真管理基準に沿って工事写真を同じ媒体で納めているのなら問題ありません)');
-      else add(root + t + '/', 'warn', 'フォルダ ' + t + ' は ' + ed.label + ' の要領のフォルダ構成にありません');
-    }
-    for (const f of ed.files) if (!rel.some(x => x.r === f.path)) add(root, 'warn', ed.label + ' の要領で決まった ' + f.what + ' (' + f.path + ') がありません');
-    // 【追加 0.1109】BIM/CIM の実施計画書 (BIMCIMPLAnn_mm.PDF。nn は変更回数で当初 00) と実施報告書 (BIMCIMREP_mm.PDF) の名前 (R5.3 から)。
-    // ほかの BIM/CIM の書類は名前を決めていない
-    if (ed.bimcimNames) for (const x of rel) {
-      if (!x.r.startsWith('BIMCIM/')) continue;
-      const b = baseOf(x.r);
-      if (/^BIMCIMPLA/.test(b) && !/^BIMCIMPLA\d{2}_\d{2}\.PDF$/.test(b)) add(x.p, 'warn', 'BIM/CIM 実施計画書の名前が ' + ed.label + ' の要領の決まり (BIMCIMPLAnn_mm.PDF) と違います');
-      else if (/^BIMCIMREP/.test(b) && !/^BIMCIMREP_\d{2}\.PDF$/.test(b)) add(x.p, 'warn', 'BIM/CIM 実施報告書の名前が ' + ed.label + ' の要領の決まり (BIMCIMREP_mm.PDF) と違います');
-    }
-  }
-  for (const t of tops) {
-    const inT = rel.filter(x => x.r.startsWith(t + '/'));
-    if (OWN_XML.has(t) && !inT.some(x => x.r === t + '/' + t + '.XML') && inT.some(x => !/\.(DTD|XSL)$/.test(x.r)))
-      add(root + t + '/', 'warn', 'フォルダ ' + t + ' に管理ファイル ' + t + '.XML がありません');
-    if (t === 'PHOTO') {
-      const pic = inT.filter(x => x.r.startsWith('PHOTO/PIC/')), dra = inT.filter(x => x.r.startsWith('PHOTO/DRA/'));
-      if (!pic.length) add(root + 'PHOTO/', 'warn', 'PHOTO/PIC に写真が 1 枚もありません');
-      const badPic = pic.filter(x => !/\.(JPG|JPEG)$/.test(x.r)), badDra = dra.filter(x => !/\.(JPG|JPEG|TIF|TIFF)$/.test(x.r));
-      if (badPic.length) add(root + 'PHOTO/PIC/', 'warn', 'PHOTO/PIC に JPEG でないファイルが ' + badPic.length + ' 個あります (' + badPic.slice(0, 3).map(x => baseOf(x.p)).join('・') + (badPic.length > 3 ? ' ほか' : '') + ')');
-      if (badDra.length) add(root + 'PHOTO/DRA/', 'warn', 'PHOTO/DRA に JPEG・TIFF でない参考図が ' + badDra.length + ' 個あります (' + badDra.slice(0, 3).map(x => baseOf(x.p)).join('・') + (badDra.length > 3 ? ' ほか' : '') + ')');
-    }
-    if ((t === 'DRAWINGF' || t === 'DRAWING') && !inT.some(x => /\.(P21|SFC|P2Z|SFZ)$/.test(x.r)))
-      add(root + t + '/', 'warn', 'フォルダ ' + t + ' に図面 (SXF の P21・SFC・P2Z・SFZ) が 1 つもありません');
-  }
-  const arch = rel.filter(x => ARCHIVE_EXT.test(x.r));
-  for (const x of arch.slice(0, MAX_PER_KIND)) add(x.p, 'warn', '書庫 (' + x.r.slice(x.r.lastIndexOf('.') + 1) + ') のまま納められています');
-  if (arch.length > MAX_PER_KIND) add(root, 'warn', '(書庫のまま納められたファイルが、ほかに ' + (arch.length - MAX_PER_KIND) + ' 個あります)');
-}
-
-// ---- 【追加 0.989】直し方 -----------------------------------------------------------------------
-// 指摘の文の形から、直し方の一文を選ぶ。表の上から最初に合ったもの。直し方の決まらない指摘 (知らせ・件数のまとめ) には付けない
-const FIXES: [RegExp, string][] = [
-  [/^管理ファイルの名前が INDEX_/, '名前を INDEX_C.XML (業務は INDEX_D.XML) に直し、成果品の根に置いてください'],
-  [/^管理ファイルを簡易整合確認で読んでいません/, '公式の電子納品チェックシステムで、この管理ファイルを確かめてください'],
-  [/^XML 宣言 \(/, '先頭に <?xml version="1.0" encoding="Shift_JIS"?> を書き、Shift_JIS で保存し直してください'],
-  [/^XML 宣言に文字コード/, 'XML 宣言に encoding="Shift_JIS" を書き、Shift_JIS で保存し直してください'],
-  [/^文字コードの宣言が Shift_JIS ではありません/, '電子納品作成ソフトで、Shift_JIS の管理ファイルとして作り直してください'],
-  [/の BOM があります/, '電子納品作成ソフトで、Shift_JIS の管理ファイルとして作り直してください'],
-  [/^DOCTYPE \(/, '<!DOCTYPE … SYSTEM "DTD のファイル名"> を書き、要領の版に合う DTD を同じフォルダに置いてください'],
-  [/^適用要領基準 .* と DTD .* の版が合いません/, '契約で決まった要領の版に合わせて、適用要領基準か DTD (DOCTYPE とファイル) のどちらかを直してください (電子納品作成ソフトの要領の版の設定を確かめる)'],   // 【追加 0.1109】
-  [/^DTD_version .* の版番号が合いません/, 'INDEX の DTD_version の値を、DTD のファイル名の版番号 (INDE_C09.DTD なら 09) に合わせてください'],
-  [/^BIM\/CIM 実施(計画|報告)書の名前が/, '実施計画書は BIMCIMPLAnn_mm.PDF (nn は変更回数で当初 00、mm は連番 01〜99)、実施報告書は BIMCIMREP_mm.PDF にしてください'],
-  [/^DTD のファイル .* が同じフォルダにありません/, '要領の版に合う DTD のファイルを、管理ファイルと同じフォルダに置いてください'],
-  [/^XML の書き方に誤りがあります/, '電子納品作成ソフトで管理ファイルを作り直すか、タグの閉じ忘れ・使えない文字 (& < など) を直してください'],
-  [/^必須の項目 <.*> がありません/, '要領の管理項目の表を見て、この項目を書き足してください'],
-  [/^必須の項目 <.*> が空です/, '要領の管理項目の表を見て、値を書いてください (書くことが無い項目でも、決まった書き方があるものがあります)'],
-  [/の日付 .* が CCYY-MM-DD の形ではありません/, '西暦の年 4 桁・月 2 桁・日 2 桁をハイフンでつないで書いてください (例 2026-04-01)。ありえない日付も直してください'],
-  [/に半角カナがあります/, '全角のカタカナに直してください'],
-  [/に機種依存文字があります/, '①は (1)、㈱は (株)、㎝は cm のように、JIS の文字に書き換えてください'],
-  [/のシリアル番号が重なっています/, 'シリアル番号を 1 から重ならないように振り直してください'],
-  [/のシリアル番号に抜けがあります/, 'シリアル番号を 1 から抜けなく振り直すか、抜けた番号のデータが漏れていないか確かめてください'],
-  [/^メディア番号 .* がメディア総枚数/, 'メディア番号とメディア総枚数を、実際の枚数に合わせてください'],
-  [/^<.*> に書かれたファイル .* が、このメディアにありません/, 'ほかのメディアにそのファイルがあるか確かめてください'],
-  [/^<.*> に書かれたファイル .* が、/, 'ファイルを書かれた場所に置くか、管理ファイルの記載を実際のファイル名に合わせてください'],
-  [/^(工期|履行期間)の始まり/, '契約書の工期 (履行期間) のとおりに、始まりと終わりの日付を直してください'],
-  [/^<住所コード> が地方公共団体コードの表/, '総務省の全国地方公共団体コードの頭 5 桁と見比べてください。表の後にできた市区町村 (合併など) なら、そのままでかまいません'],   // 【追加 0.1066】
-  [/^<住所コード> の市区町村と <住所> が合いません/, '住所コードと住所のどちらが正しいか確かめ、同じ市区町村にそろえてください'],   // 【追加 0.1066】
-  [/^<住所コード>/, '施工場所の住所コード (都道府県と市区町村の 5 桁のコード) を書いてください'],
-  [/^<発注者コード>/, '発注者のコード (8 桁) を、発注者に確かめて書いてください'],
-  [/^<発注年度> .* が西暦 4 桁の年ではありません/, '西暦の年 4 桁で書いてください (例 2026)'],
-  [/^<発注年度>/, '契約の年度を確かめてください。繰越などで工期の始まりの年度と違うのが正しいときは、そのままでかまいません'],
-  [/境界座標.* が 7 桁の数字/, '度 3 桁・分 2 桁・秒 2 桁の 7 桁で、頭の 0 を省かずに書いてください (例 東経 139 度 5 分 3 秒は 1390503)'],
-  [/境界座標.* の分か秒が 60 以上です/, '度・分・秒 (60 進) で書いてください。10 進の度のままではありませんか'],
-  [/境界座標.* が日本のおおよその範囲/, '経度と緯度を取り違えていないか、度の桁がずれていないか確かめてください'],
-  [/^(西側|南側)境界座標/, '西と東 (南と北) を取り違えていないか確かめてください'],
-  [/^フォルダ名 .* に、半角英大文字/, 'フォルダ名を半角英大文字・数字・_ に直してください (管理ファイルの記載も合わせて)'],
-  [/^フォルダ名 .* は Windows の予約語です/, 'フォルダ名を別の名前に直してください'],
-  [/^フォルダ名 .* は要領に無く/, '要領のフォルダ構成に合わせるか、オリジナルファイルのフォルダなら管理ファイルにフォルダ名を書いてください'],
-  [/^パスが 255 文字を超えています/, 'フォルダやファイルの名前を短くしてください'],
-  [/^ファイル名に、半角英大文字/, 'ファイル名を半角英大文字・数字・_ に直してください (管理ファイルの記載も合わせて)'],
-  [/^ファイル名 .* は Windows の予約語です/, 'ファイル名を別の名前に直してください'],
-  [/^ファイル名が 8 文字を超えています/, '要領のファイル名の決まり (8 文字 + 拡張子 3 文字) に合わせてください。オリジナルファイルなら、置き場所が ORG などのフォルダか確かめてください'],
-  [/^拡張子が 3 文字を超えています/, '拡張子を 3 文字にしてください (例 .JPEG は .JPG)。オリジナルファイルなら、置き場所が ORG などのフォルダか確かめてください'],
-  [/^成果品の根に、管理ファイル・DTD 以外/, '要領で決まったフォルダに移し、管理ファイルに書いてください'],
-  [/^管理ファイル \(.*\) に書かれていないファイルです/, '管理ファイルに書き足すか、要らないファイルなら成果品から外してください'],
-  [/^フォルダ .* に管理ファイル .* がありません/, '電子納品作成ソフトで、このフォルダの管理ファイルと DTD を作って置いてください'],
-  [/^PHOTO\/PIC に写真が 1 枚もありません/, '写真を PHOTO/PIC に入れ、PHOTO.XML に書いてください。写真が無い工事なら PHOTO フォルダごと要るか確かめてください'],
-  [/^PHOTO\/PIC に JPEG でないファイル/, '写真は JPEG で納めます。ほかの形式を協議で決めたのなら、そのままでかまいません'],
-  [/^PHOTO\/DRA に JPEG・TIFF でない参考図/, '参考図は JPEG か TIFF で納めます。ほかの形式を協議で決めたのなら、そのままでかまいません'],
-  [/に図面 \(SXF の/, '図面を SXF (P21・SFC など) で入れるか、協議で決めた形式か確かめてください'],
-  [/^フォルダ .* は .* の要領のフォルダ構成にありません/, '古い版のフォルダ構成のまま作っていないか、適用要領基準と DTD の版 (INDEX_C.XML の DOCTYPE) を確かめてください'],
-  [/ の要領で決まった .* がありません$/, '要領で決まった名前のファイルを、決まった場所に置いてください'],
-  [/^書庫 \(.*\) のまま納められています/, '要領では原則として圧縮しないで納めます。展開して納めるか、圧縮のまま納めることを協議で決めたか確かめてください'],
-];
-// 【追加 0.1044】PDF の簡易整合確認の直し方 (#21)。写真の分 (#6) は 0.1062 から common/photo-check が指摘に直し方を付ける
-FIXES.push(
-  // 【追加 0.1192】
-  [/^<試験コード> .* の試験コードの表にありません/, '要領の表 4-2〜4-6 の 5 字の試験コードを書いてください。表に無い試験は 99999 (上記以外の試験)'],
-  [/^<(規格|基準)番号> .* と合いません/, '試験コードと規格・基準の番号のどちらかが誤っていないか、要領の表 4-2〜4-6 で確かめてください'],
-  // 【追加 0.1190】
-  [/^<図面番号> .* と図面ファイル名/, '表題欄の図面番号に合わせて、<図面番号> か図面ファイル名の先頭 3 字のどちらかを直してください'],
-  [/^完成図 .* の改訂履歴が/, '完成図として納める最終の図面なら、ファイル名の 8 字目 (改訂履歴) を Z にしてください'],
-  [/^図面ファイル名 .* の図面種類 .* が、CAD 製図基準の表にも/, '基準の表に無い図面種類を使うときは、図面管理ファイルの <追加図面種類> に略語と概要を書いてください'],
-  // 【追加 0.1189】
-  [/^図面のファイル名/, 'CAD 製図基準 (1-5-2〜1-5-4) の形に直してください。例 001D0PL1-○○区間平面図.P21 (図面番号 3 字・ライフサイクル S/D/C/M・整理番号・図面種類 2 字・改訂履歴、続けて「-」と図面名。全体 64 字以下)'],
-  [/^PDF のフォントが埋め込まれていません/, 'PDF を作るときにフォントを埋め込む設定にしてください']
-);
-export function fixFor(msg: string): string {
-  for (const [re, fix] of FIXES) if (re.test(msg)) return fix;
-  return '';
-}
-
-// ---- 【追加 0.991】要領の版ごとの決まり -----------------------------------------------------------------
-// INDEX_C.XML・INDEX_D.XML の DOCTYPE に書かれた DTD のファイル名から版を決め、その版のフォルダ構成と、決まった名前のファイルを見る。
-// 必須の項目・文字種は成果品に入っている DTD から読むので (版に依らず正しい)、ここに載せるのはフォルダとファイルだけ。
-// 出典は国の要領の本編 (工事完成図書の電子納品等要領 R8.2・土木設計業務等の電子納品要領 R8.2。reports/電子納品データの対応可否検討_0510.md)。
-// 載っていない版 (古い版・ほかの機関) は、この決まりでは見ない。版が増えたら、この表に足す
-// 【変更 0.1109】版の表を H31.3〜R8.2 にした (0.1108 までは R8.2 だけ。オンライン電子納品はまだ R4.3〜も受け付ける)。版は 適用要領基準 (土木YYYYMM-01) で
-// 決め、無いか表に無いときは DTD のファイル名で決める。同じ DTD を使う版がある (工事 R5.3 と R8.2 は INDE_C09、業務 R5.3・R6.3・R8.2 は INDE_D08、
-// 工事 R2.3 と R3.3 は INDE_C07) ので、DTD だけで決めたときは版を並べて出す (同じ DTD の版はフォルダ構成も同じ)。
-// 出典: cals-ed.go.jp の各版の要領の本編 (3 フォルダ構成・6 ファイルの命名規則・改定履歴) と「DTD・XML記入例」(INDEX_C.XML・INDEX_D.XML の DOCTYPE と適用要領基準)。2026-12-05 に確かめた
+// ---- 【追加 0.991】要領の版ごとの決まり (表と出典は spec_names.rs) -------------------------------------------------
 export interface SpecEdition { label: string; folders: string[]; files: { path: string; what: string }[]; dtd: string; code: string; bimcimNames: boolean; }
-const PICS = [{ path: 'REGISTER/PRE-PIC.JPG', what: '着手前の写真' }, { path: 'REGISTER/POST-PIC.JPG', what: '完成の写真' }];
-const C_FOLDERS = ['MEET', 'PLAN', 'DRAWINGF', 'REGISTER', 'BORING', 'OTHRS', 'ICON'];
-const D_FOLDERS = ['REPORT', 'REGISTER', 'DRAWING', 'PHOTO', 'SURVEY', 'BORING', 'ICON'];
-// [種類, 版, 適用要領基準の年月, DTD, BIMCIM (と業務の OPENREP) があるか, 着手前・完成の写真 (工事), BIM/CIM の実施計画書・報告書の名前の決まり]
-const ED_ROWS: ReadonlyArray<readonly ['C' | 'D', string, string, string, boolean, boolean, boolean]> = [
-  ['C', 'H31.3', '201903', 'INDE_C06.DTD', false, false, false],
-  ['C', 'R2.3', '202003', 'INDE_C07.DTD', false, true, false],
-  ['C', 'R3.3', '202103', 'INDE_C07.DTD', false, true, false],
-  ['C', 'R4.3', '202203', 'INDE_C08.DTD', true, true, false],
-  ['C', 'R5.3', '202303', 'INDE_C09.DTD', true, true, true],
-  ['C', 'R8.2', '202602', 'INDE_C09.DTD', true, true, true],
-  ['D', 'H31.3', '201903', 'INDE_D05.DTD', false, false, false],
-  ['D', 'R2.3', '202003', 'INDE_D06.DTD', false, false, false],
-  ['D', 'R4.3', '202203', 'INDE_D07.DTD', true, false, false],
-  ['D', 'R5.3', '202303', 'INDE_D08.DTD', true, false, true],
-  ['D', 'R6.3', '202403', 'INDE_D08.DTD', true, false, true],
-  ['D', 'R8.2', '202602', 'INDE_D08.DTD', true, false, true],
-];
-const EDITIONS: SpecEdition[] = ED_ROWS.map(([k, v, code, dtd, bim, pics, names]) => ({
-  label: (k === 'C' ? '工事 ' : '業務 ') + v, code, dtd, bimcimNames: names, files: pics ? PICS : [],
-  folders: k === 'C' ? [...C_FOLDERS, ...(bim ? ['BIMCIM'] : [])] : [...D_FOLDERS, ...(bim ? ['OPENREP', 'BIMCIM'] : [])],
-}));
 /** 適用要領基準 (土木202303-01 など) の年月 (6 桁)。形が違えば '' */
-export function specCode(spec: string): string {
-  const m = /土木\s*(\d{6})(?:-\d+)?/.exec(String(spec || '').normalize('NFKC'));
-  return m ? m[1] : '';
-}
-/** DTD のファイル名 (パスでもよい) と、分かれば適用要領基準から要領の版。表に無ければ null。
- *  適用要領基準が表にあれば、その版 (DTD が合わなくても。食い違いは specMismatch が言う)。無ければ DTD の名前で、同じ DTD の版を並べた名前にする */
-export function specEdition(dtdName: string, spec = ''): SpecEdition | null {
-  const b = baseOf(String(dtdName || '').replaceAll('\\', '/')).toUpperCase();
-  const kind = /^INDE_C/.test(b) ? '工事' : /^INDE_D/.test(b) ? '業務' : '';
-  const code = specCode(spec);
-  const byCode = code ? EDITIONS.find(e => e.code === code && (!kind || e.label.startsWith(kind))) : undefined;
-  if (byCode) return byCode;
-  const same = EDITIONS.filter(e => e.dtd === b);
-  if (!same.length) return null;
-  const last = same[same.length - 1];
-  return same.length === 1 ? last : { ...last, label: last.label.split(' ')[0] + ' ' + same.map(e => e.label.split(' ')[1]).join('・') };
-}
+export function specCode(spec: string): string { return specProbe<string>(SpecOp.SpecCode, String(spec || '')); }
+/** DTD のファイル名 (パスでもよい) と、分かれば適用要領基準から要領の版。表に無ければ null */
+export function specEdition(dtdName: string, spec = ''): SpecEdition | null { return specList<SpecEdition | null>(3, [String(dtdName || ''), spec]); }
 /** 【追加 0.1109】適用要領基準・DOCTYPE の DTD・DTD_version の食い違い。無ければ '' */
-export function specMismatch(dtdName: string, spec: string, dtdVersion: string): string {
-  const b = baseOf(String(dtdName || '').replaceAll('\\', '/')).toUpperCase();
-  const code = specCode(spec);
-  const kind = /^INDE_C/.test(b) ? '工事' : /^INDE_D/.test(b) ? '業務' : '';
-  const ed = code ? EDITIONS.find(e => e.code === code && (!kind || e.label.startsWith(kind))) : undefined;
-  if (ed && ed.dtd !== b) {
-    const other = specEdition(b);
-    return '適用要領基準 (' + spec.trim() + ' = ' + ed.label + ') と DTD (' + b + (other ? ' = ' + other.label : '') + ') の版が合いません (' + ed.label + ' の DTD は ' + ed.dtd + ')';
-  }
-  const num = /^INDE_[CD](\d{2})\.DTD$/.exec(b);
-  if (num && /^\d{1,2}$/.test(dtdVersion.trim()) && Number(dtdVersion) !== Number(num[1]))
-    return 'DTD_version (' + dtdVersion.trim() + ') と DTD のファイル名 (' + b + ') の版番号が合いません';
-  return '';
-}
+export function specMismatch(dtdName: string, spec: string, dtdVersion: string): string { return specList<string>(4, [String(dtdName || ''), spec, dtdVersion]); }
 
 // ---- 【削除 0.1062】0.1044 の写真の中身の簡易整合確認 (photoFindings・photoDates・workPeriod) は common/photo-check の photoSpecFindings にまとめた
 // ---- 【追加 0.1044】PDF の簡易整合確認 (#21)。保護・フォントの埋め込み・しおり (報告書) を、PdfFacts の拾った事実から ---------------

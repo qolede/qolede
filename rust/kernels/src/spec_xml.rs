@@ -3,17 +3,20 @@
 //   文字コードの宣言・DOCTYPE と DTD (必須の項目と空欄)・図面情報 (図面番号・改訂履歴・図面種類)・地質の試験コード・日付の書式・半角カナ・
 //   機種依存文字・シリアル番号の重なりと抜け・メディア番号・書かれたフォルダとファイル (あるか)・INDEX_C/D の中身どうしの整合 (工期・住所コード・
 //   発注者コード・発注年度・境界座標)。
-// 指摘は種類ごとにまとめ (MAX_PER_KIND 件まで並べ、残りは件数)、JS に出す順に並べて返す。直し方の文 (fixFor)・要領の版 (specEdition)・
-// XML の書き方の誤りの理由の字 (ブラウザーの parsererror) は JS。
+// 指摘は種類ごとにまとめ (MAX_PER_KIND 件まで並べ、残りは件数)、JS に出す順に並べて返す。XML の書き方の誤りの理由の字 (ブラウザーの parsererror) は JS。
 // 成果品のファイルの一覧と DTD は spec_begin で 1 度だけ渡し (番号で持つ。同時に 2 つの成果品を見ても混ざらない)、spec_end で放す。
+// 【変更 0.11344】直し方の文 (fixFor)・要領の版 (specEdition)・根・名前と置き場所・フォルダの中身も Rust (spec_names.rs)。指摘は [path, level, msg, fix?]。
+// 会は JS が簡易整合確認ごとに起こした部品 (openKernels) に持つ (0.11343 は共有の部品で、大きな管理ファイルで部品が起こし直されると会が消えた)
 use crate::set_result;
 use crate::spec_tables::*;
+use crate::spec_names::{self, finding, root_of, Facts, Walk};
 use crate::xml::{js_number, json_str, parse, Child, Doc};
 use std::collections::{HashMap, HashSet};
 
-const MAX_PER_KIND: usize = 20;
+use spec_names::MAX_PER_KIND;
 
-struct Sess { by_base: HashMap<S, Vec<S>>, files_up: HashSet<S>, dtds: HashMap<S, S>, dtd_cache: HashMap<S, HashMap<S, DtdElem>>, split: bool }
+struct Sess { by_base: HashMap<S, Vec<S>>, files_up: HashSet<S>, dtds: HashMap<S, S>, dtd_cache: HashMap<S, HashMap<S, DtdElem>>, split: bool,
+    files: Vec<S>, roots: Vec<S>, known: HashSet<S>, facts: Facts, walk: Walk }
 static mut SESS: Option<HashMap<u32, Sess>> = None;
 static mut NEXT: u32 = 1;
 #[allow(static_mut_refs)]
@@ -34,8 +37,7 @@ fn unpack(b: &[u16]) -> Vec<Option<&[u16]>> {
     out
 }
 unsafe fn u16s<'a>(p: *const u16, n: usize) -> &'a [u16] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }
-fn base_of(p: &[u16]) -> &[u16] { match p.iter().rposition(|&c| c == 0x2F) { Some(i) => &p[i + 1..], None => p } }
-fn dir_of(p: &[u16]) -> &[u16] { match p.iter().rposition(|&c| c == 0x2F) { Some(i) => &p[..i + 1], None => &p[..0] } }
+use spec_names::{base_of, dir_of};
 fn slashes(v: &[u16]) -> S { v.iter().map(|&c| if c == 0x5C { 0x2F } else { c }).collect() }
 
 /// 成果品のファイル (格納パス) と DTD (格納パスの大文字, 中身) を渡して番号をもらう
@@ -43,7 +45,8 @@ fn slashes(v: &[u16]) -> S { v.iter().map(|&c| if c == 0x5C { 0x2F } else { c })
 pub unsafe extern "C" fn spec_begin(fp: *const u16, fl: usize, dp: *const u16, dl: usize) -> u32 {
     let mut by_base: HashMap<S, Vec<S>> = HashMap::new();
     let mut files_up = HashSet::new();
-    for f in unpack(u16s(fp, fl)).into_iter().flatten() {
+    let files: Vec<S> = unpack(u16s(fp, fl)).into_iter().map(|f| f.unwrap_or(&[]).to_vec()).collect();
+    for f in &files {
         let up = upper(f);
         if files_up.insert(up.clone()) { by_base.entry(base_of(&up).to_vec()).or_default().push(up); }
     }
@@ -52,11 +55,46 @@ pub unsafe extern "C" fn spec_begin(fp: *const u16, fl: usize, dp: *const u16, d
     for pair in d.chunks(2) { if let [Some(k), Some(v)] = pair { dtds.insert(k.to_vec(), v.to_vec()); } }
     let id = NEXT;
     NEXT = NEXT.wrapping_add(1).max(1);
-    sessions().insert(id, Sess { by_base, files_up, dtds, dtd_cache: HashMap::new(), split: false });
+    let roots = spec_names::roots(&files);
+    sessions().insert(id, Sess { by_base, files_up, dtds, dtd_cache: HashMap::new(), split: false, files, roots, known: HashSet::new(), facts: Facts::default(), walk: Walk::default() });
     id
 }
 #[no_mangle]
 pub extern "C" fn spec_end(id: u32) { sessions().remove(&id); }
+/// 【追加 0.11344】始まり: known = 要領のフォルダ名 (大文字)、unread = [path, why]…。RESULT に {"roots":根の数,"f":[指摘…]}
+///   (管理ファイルの名前の打ち間違いは根が無くても出す。読まなかった管理ファイルは根があるときだけ)
+#[no_mangle]
+pub unsafe extern "C" fn spec_head(id: u32, kp: *const u16, kl: usize, up: *const u16, ul: usize) -> i32 {
+    let Some(sess) = sessions().get_mut(&id) else { return -1 };
+    sess.known = unpack(u16s(kp, kl)).into_iter().flatten().map(|s| s.to_vec()).collect();
+    let mut o = format!("{{\"roots\":{},\"f\":[", sess.roots.len());
+    let mut first = true;
+    for (p, m) in spec_names::typos(&sess.files) { finding(&mut o, &mut first, &p, "error", &m); }
+    if !sess.roots.is_empty() {
+        let u = unpack(u16s(up, ul));
+        for pair in u.chunks(2) {
+            let (Some(Some(p)), Some(why)) = (pair.first(), pair.get(1)) else { continue };
+            if root_of(&sess.roots, p).is_none() { continue; }
+            let mut m = w("管理ファイルを簡易整合確認で読んでいません ("); m.extend_from_slice(why.unwrap_or(&[])); m.extend(w(")。この管理ファイルの項目と、書かれたファイルの有無は見ていません"));
+            finding(&mut o, &mut first, p, "warn", &m);
+        }
+    }
+    o.push_str("]}");
+    set_result(o.into_bytes());
+    0
+}
+/// 【追加 0.11344】管理ファイルを見た後: ファイルの名前・置き場所・フォルダの中身を、ファイル 5,000 個ごとに区切って見る。
+/// RESULT に指摘の並び。返り 1 = 済み、0 = まだ (JS は 1 度 yield して呼び直す)
+#[no_mangle]
+pub extern "C" fn spec_walk(id: u32) -> i32 {
+    let Some(sess) = sessions().get_mut(&id) else { return -1 };
+    let mut o = String::from("[");
+    let mut first = true;
+    let done = spec_names::walk(&sess.files, &sess.roots, &sess.known, &sess.facts, &mut sess.walk, &mut o, &mut first);
+    o.push(']');
+    set_result(o.into_bytes());
+    done as i32
+}
 /// INDEX_*.XML の字から、分けて納めた成果品 (<メディア総枚数> が 2 以上) かを覚える (/<メディア総枚数>\s*(\d+)\s*</ の最初の合う所)
 #[no_mangle]
 pub unsafe extern "C" fn spec_index(id: u32, p: *const u16, n: usize) {
@@ -87,12 +125,13 @@ impl Notes {
         k.2 += 1;
         if k.1.len() < MAX_PER_KIND { k.1.push(msg); }
     }
-    fn flush(&self, out: &mut String) {
+    fn flush(&self, out: &mut String, path: &[u16], head: &[(&str, S)]) {
         out.push_str("\"notes\":[");
         let mut first = true;
+        for (l, m) in head { finding(out, &mut first, path, l, m); }
         for (kind, list, n) in &self.kinds {
             let level = kind.split(':').next().unwrap_or("");
-            let mut put = |m: &[u16]| { if !first { out.push(','); } first = false; out.push_str("[\""); out.push_str(level); out.push_str("\","); json_str(out, m); out.push(']'); };
+            let mut put = |m: &[u16]| finding(out, &mut first, path, level, m);
             for m in list { put(m); }
             if *n > MAX_PER_KIND { put(&w(&format!("(同じ種類の指摘が、ほかに {} 件あります)", n - MAX_PER_KIND))); }
         }
@@ -239,20 +278,23 @@ fn kid(d: &Doc, e: usize, name: &str) -> Option<usize> { kids_el(d, e).find(|&k|
 
 fn rx_end(name: &[u16], alts: &[&str]) -> bool { alts.iter().any(|a| ends(name, a)) }
 
-/// 管理ファイル 1 つを見る。buf = [path, root, text, encoding|null, bom|null] (長さを前に付けて)。RESULT に JSON:
-///   {"data":1} (LandXML) / {"broken":1, notes} / {"index":{spec,ver,dt}|null, "refs":[…], "folders":[…], "orgs":[…], notes}
+/// 管理ファイル 1 つを見る。buf = [path, text, encoding|null, bom|null] (長さを前に付けて)。RESULT に JSON:
+///   {"skip":1} (根の下でない) / {"data":1} (LandXML) / {"broken":1, notes} / {"index":{spec,ver}?, notes}
+///   【変更 0.11344】書かれたファイル・フォルダ・LandXML だったもの・要領の版は会に溜める (0.11343 は JS に返した)。notes は [path, level, msg, fix?]
 #[no_mangle]
 pub unsafe extern "C" fn spec_xml(id: u32, p: *const u16, n: usize) -> i32 {
     let a = unpack(u16s(p, n));
-    let (Some(Some(path)), Some(Some(root)), Some(Some(text))) = (a.first(), a.get(1), a.get(2)) else { return -1 };
-    let enc_in = a.get(3).copied().flatten();
-    let bom = a.get(4).copied().flatten();
+    let (Some(Some(path)), Some(Some(text))) = (a.first(), a.get(1)) else { return -1 };
+    let enc_in = a.get(2).copied().flatten();
+    let bom = a.get(3).copied().flatten();
     let Some(sess) = sessions().get_mut(&id) else { return -1 };
+    let Some(root) = root_of(&sess.roots, path).cloned() else { set_result(b"{\"skip\":1}".to_vec()); return 0 };
+    let root = &root[..];
     let base = base_of(path);
     let ci = |v: &[u16], s: &str| v.len() == s.len() && v.iter().zip(s.bytes()).all(|(&c, b)| c < 0x80 && (c as u8).to_ascii_uppercase() == b);
     let is_index = base.len() >= 6 && ci(&base[..6], "INDEX_");
     let mut out = String::from("{");
-    if !is_index && is_data_xml(text) { set_result(b"{\"data\":1}".to_vec()); return 0; }
+    if !is_index && is_data_xml(text) { sess.facts.data_xml.insert(upper(path)); set_result(b"{\"data\":1}".to_vec()); return 0; }
     let mut notes = Notes { kinds: Vec::new() };
     // 文字コードの宣言
     let decl = decl_body(text);
@@ -286,20 +328,42 @@ pub unsafe extern "C" fn spec_xml(id: u32, p: *const u16, n: usize) -> i32 {
     let d = parse(&bare(text));
     let Some(root_el) = d.root.filter(|_| !d.broken) else {
         out.push_str("\"broken\":1,");
-        notes.flush(&mut out);
+        notes.flush(&mut out, path, &[]);
         out.push('}');
         set_result(out.into_bytes());
         return 0;
     };
     let dtd = dtd_key.as_ref().map(|k| &sess.dtd_cache[k]);
+    let mut head: Vec<(&str, S)> = Vec::new();
     if is_index {
+        let spec = leaf_text(&d, root_el, "適用要領基準");
+        let ver = d.attr(root_el, &w("DTD_version")).unwrap_or(&[]).to_vec();
         out.push_str("\"index\":{\"spec\":");
-        json_str(&mut out, &leaf_text(&d, root_el, "適用要領基準"));
+        json_str(&mut out, &spec);
         out.push_str(",\"ver\":");
-        json_str(&mut out, d.attr(root_el, &w("DTD_version")).unwrap_or(&[]));
-        out.push_str(",\"dt\":");
-        match dt { Some(s) => json_str(&mut out, s), None => out.push_str("null") }
+        json_str(&mut out, &ver);
         out.push_str("},");
+        // 要領の版 (INDEX_C・INDEX_D だけ。DTD のファイル名から版が分かれば、その版のフォルダ構成でも見る)。営繕は IDXC_B*.DTD
+        let cd = ci(base, "INDEX_C.XML") || ci(base, "INDEX_D.XML");
+        let at_root = dir_of(path) == root;
+        let dt = dt.filter(|t| !t.is_empty());
+        let mut ed_label: Option<String> = None;
+        if let (true, Some(dt)) = (cd, dt) {
+            if at_root {
+                // dt.replace(/^.*[\\/]/, '') が /^IDXC_B\d*\.DTD$/i
+                let line = dt.iter().position(|&c| line_end(c)).unwrap_or(dt.len());
+                let nm = match dt[..line].iter().rposition(|&c| c == 0x2F || c == 0x5C) { Some(k) => &dt[k + 1..], None => dt };
+                if nm.len() >= 10 && ci(&nm[..6], "IDXC_B") && ci(&nm[nm.len() - 4..], ".DTD") && nm[6..nm.len() - 4].iter().all(|&c| (0x30..=0x39).contains(&c)) { sess.facts.eizen.insert(root.to_vec()); }
+                if let Some(ed) = spec_names::edition(dt, &spec) { ed_label = Some(ed.label.clone()); sess.facts.editions.insert(root.to_vec(), ed); }
+            }
+            let mis = spec_names::mismatch(dt, &spec, &ver);
+            if !mis.is_empty() { head.push(("warn", mis)); }
+        }
+        let mut info = w("適用要領基準 ");
+        if spec.is_empty() { info.extend(w("(書かれていません)")); } else { info.extend_from_slice(&spec); }
+        if !ver.is_empty() { info.extend(w("・DTD_version ")); info.extend_from_slice(&ver); }
+        if let Some(l) = ed_label { info.extend(w(&format!(" ({} のフォルダ構成でも見ています)", l))); }
+        head.push(("info", info));
     }
     let folder_up = upper(dir_of(path));
     let root_up = upper(root);
@@ -436,11 +500,11 @@ pub unsafe extern "C" fn spec_xml(id: u32, p: *const u16, n: usize) -> i32 {
         }
     }
     if media.is_finite() && media_all.is_finite() && media > media_all { notes.note("warn:media", msg!("メディア番号 ", num(media), " がメディア総枚数 ", num(media_all), " を超えています")); }
-    let list = |out: &mut String, k: &str, v: &[S]| { out.push('"'); out.push_str(k); out.push_str("\":["); for (i, x) in v.iter().enumerate() { if i > 0 { out.push(','); } json_str(out, x); } out.push_str("],"); };
-    list(&mut out, "refs", &refs);
-    list(&mut out, "folders", &folders);
-    list(&mut out, "orgs", &orgs);
-    notes.flush(&mut out);
+    let r = sess.facts.referenced.entry(folder_up.clone()).or_default();
+    r.extend(refs);
+    sess.facts.declared.extend(folders);
+    sess.facts.orgs.extend(orgs);
+    notes.flush(&mut out, path, &head);
     out.push('}');
     set_result(out.into_bytes());
     0
@@ -557,6 +621,30 @@ pub unsafe extern "C" fn spec_probe(op: u32, p: *const u16, n: usize) -> i32 {
         9 => { let (g, f) = geo(); json_str(&mut o, &cad_name_label(f, g)); }
         10 => json_str(&mut o, &w(soil_test_name(t))),
         11 => json_str(&mut o, &soil_std_key(t)),
+        12 => o.push_str(if spec_names::is_mgmt(t) { "true" } else { "false" }),   // 【追加 0.11344】
+        13 => json_str(&mut o, &w(spec_names::fix_for(t))),
+        14 => json_str(&mut o, &spec_names::spec_code(t)),
+        _ => return -1,
+    }
+    set_result(o.into_bytes());
+    0
+}
+/// 【追加 0.11344】字の並び (unpack の形) を渡して引く。1 根 (files) → [根…]、2 管理ファイルの名前の打ち間違い (files) → [[path, msg]…]、
+/// 3 要領の版 [dt, spec] → 版の JSON か null、4 版の食い違い [dt, spec, ver] → 字
+#[no_mangle]
+pub unsafe extern "C" fn spec_list(op: u32, p: *const u16, n: usize) -> i32 {
+    let a: Vec<S> = unpack(u16s(p, n)).into_iter().map(|x| x.unwrap_or(&[]).to_vec()).collect();
+    let g = |i: usize| a.get(i).map_or(&[][..], |v| &v[..]);
+    let mut o = String::new();
+    match op {
+        1 => { o.push('['); for (i, r) in spec_names::roots(&a).iter().enumerate() { if i > 0 { o.push(','); } json_str(&mut o, r); } o.push(']'); }
+        2 => {
+            o.push('[');
+            for (i, (p, m)) in spec_names::typos(&a).iter().enumerate() { if i > 0 { o.push(','); } o.push('['); json_str(&mut o, p); o.push(','); json_str(&mut o, m); o.push(']'); }
+            o.push(']');
+        }
+        3 => match spec_names::edition(g(0), g(1)) { Some(e) => spec_names::ed_json(&mut o, &e), None => o.push_str("null") },
+        4 => json_str(&mut o, &spec_names::mismatch(g(0), g(1), g(2))),
         _ => return -1,
     }
     set_result(o.into_bytes());
