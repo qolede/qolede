@@ -6,7 +6,7 @@ import { RecentOpen } from '../shell/recent-open';   // 【追加 0.929】
 import { AppState, HIDDEN_EXTENSIONS } from '../base/app-state';
 import { showPreview } from '../shell/show-preview';
 import { TreeMode, buildClassTreeData, isSpecFolder } from './class-tree';
-import { decodeMetaXmlBytes, detectEncodingAndReadText, sizeSummaryHtml, extractGroupPath, extractRecordItems, extractSmartLabel, findRecordNode, namesDeliveredFile, folderItemsHtml, getFileCategory, recordFieldsOf, recordItemsHtml, recordLeaves } from './file-kinds';
+import { decodeMetaXmlBytes, detectEncodingAndReadText, sizeSummaryHtml, extractSmartLabel, findRecordNode, namesDeliveredFile, folderItemsHtml, getFileCategory, recordFieldsOf, recordItemsHtml, recordLeaves } from './file-kinds';
 import type { RecordItem } from './file-kinds';
 import { buildRefIndex, deliveryOfPath, treeRefMark } from './ref-index';
 import { TreeAuth } from './tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
@@ -329,6 +329,29 @@ export async function startBuild(filesArray: ScanFile[]) {
 // 【変更 0.693】relPath (記録の値がフォルダ付き: B/map.jpg など。小文字・区切りは /) があれば、パスの後ろがそれに合う候補を先に絞る。
 // ちょうど 1 つならそれ。0.653 までは名前だけで選び、A/map.jpg と B/map.jpg があると並び順で付く先が変わった (0.653 のレビュー。既報 R7 に関わる経路)
 export function pickXmlTarget(cands: ScanFile[], xmlDirLower: string, folderLower: string, recordNode: ParentNode | null, xmlDelivery: string | undefined, relPath = '') {
+  // 【変更 0.11091】手掛かりを求める所は pickXmlTargetHints に分けた (本体は部品が求めた手掛かりを渡す。これは DOM の記録から求める入口で、試験が使う)
+  return pickXmlTargetHints(cands, xmlDirLower, folderLower, recordNode ? () => domHints(recordNode) : null, xmlDelivery, relPath);
+}
+function domHints(recordNode: ParentNode): string[] {
+  const hints: string[] = [];
+  const hint = (l: Element) => {
+    const v = l.textContent.trim();
+    if (v && !v.includes('.') && !/[\/\\]/.test(v) && /フォルダ|FOLDER|DIR/i.test(l.nodeName)) hints.push('/' + v.toLowerCase() + '/');
+  };
+  for (const l of recordLeaves(recordNode)) hint(l);
+  // 【追加 0.280】記録の中に無ければ、記録の祖先の直下の葉からも拾う (コードレビュー_0279 の C3)。
+  // OTHRS.XML はフォルダの名前 (その他サブフォルダ名) を記録 (その他資料情報) の外、1 つ上の
+  // サブフォルダ情報の直下に書くので、0.279 では手掛かりが無く、同じ名前のファイルの最初のものに付いていた
+  if (!hints.length) {
+    for (let p = recordNode.parentNode; p && p.nodeType === 1; p = p.parentNode) {
+      for (const c of p.children) if (!c.firstElementChild) hint(c);
+      if (hints.length) break;
+    }
+  }
+  return hints;
+}
+/** 【追加 0.11091】pickXmlTarget の本体。hintsOf は、記録があるとき (無ければ null) フォルダの名前の手掛かりを返す */
+export function pickXmlTargetHints(cands: ScanFile[], xmlDirLower: string, folderLower: string, hintsOf: (() => string[]) | null, xmlDelivery: string | undefined, relPath = '') {
   if (xmlDelivery !== undefined && AppState.deliveryRoots.length >= 2) {
     cands = cands.filter(c => deliveryOfPath(c.customPath) === xmlDelivery);
     if (!cands.length) return null;
@@ -342,22 +365,8 @@ export function pickXmlTarget(cands: ScanFile[], xmlDirLower: string, folderLowe
   if (cands.length === 1) return cands[0];
   let pool = cands.filter(c => lp(c).startsWith(xmlDirLower));
   if (!pool.length) pool = cands;
-  if (pool.length > 1 && recordNode) {
-    const hints: string[] = [];
-    const hint = (l: Element) => {
-      const v = l.textContent.trim();
-      if (v && !v.includes('.') && !/[\/\\]/.test(v) && /フォルダ|FOLDER|DIR/i.test(l.nodeName)) hints.push('/' + v.toLowerCase() + '/');
-    };
-    for (const l of recordLeaves(recordNode)) hint(l);
-    // 【追加 0.280】記録の中に無ければ、記録の祖先の直下の葉からも拾う (コードレビュー_0279 の C3)。
-    // OTHRS.XML はフォルダの名前 (その他サブフォルダ名) を記録 (その他資料情報) の外、1 つ上の
-    // サブフォルダ情報の直下に書くので、0.279 では手掛かりが無く、同じ名前のファイルの最初のものに付いていた
-    if (!hints.length) {
-      for (let p = recordNode.parentNode; p && p.nodeType === 1; p = p.parentNode) {
-        for (const c of p.children) if (!c.firstElementChild) hint(c);
-        if (hints.length) break;
-      }
-    }
+  if (pool.length > 1 && hintsOf) {
+    const hints = hintsOf();
     if (hints.length) {
       const h = pool.filter(c => hints.some(x => lp(c).includes(x)));
       if (h.length) pool = h;
@@ -544,16 +553,18 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       }
     }
     const leaves = Array.from(doc.querySelectorAll('*')).filter(el => !el.firstElementChild);   // 【変更 0.2141】同上
+    // 【変更 0.11091】「.」を含む葉 (ファイルの名前かもしれないもの) と、その記録の項目・分類・手掛かりは部品 (scan_meta.rs) が求める。DOM の葉は、
+    //   表題・順序の材料を作る所 (extractSmartLabel・orderCol) がまだ使う
+    const dotted = scan.leaves(xmlFile);
+    const hintCache = new Map<number, string[]>();
     // 【追加 0.859】大きな記録 (要素が RECORD_BIG 個を超える) から属性を作る手間を、管理ファイル 1 つにつき RECORD_WORK までにする。
     //   記録の要素が無く、1 つの親の下にファイル名が何千個も並ぶ XML (壊れた管理ファイル・独自の形式) では、どの葉にも同じ親が記録として返り、
     //   葉ごとにその親の全部の葉から属性を作るので、時間もメモリーも件数の 2 乗になった (6,000 個でタブが落ちた。0.802 のレビューの A3)。
     //   ふつうの記録 (写真 1 枚で数十個) は数えないので、今までどおり。
-    const recSize = new Map<ParentNode, number>();
     let recWork = 0, recSkipped = 0;
-    const tooBig = (n: ParentNode | null) => {
+    // 【変更 0.11091】記録の大きさ (子孫の要素の数) は部品が数える (scan.record の n)
+    const tooBig = (n: ParentNode | null, c: number) => {
       if (!n) return false;
-      let c = recSize.get(n);
-      if (c === undefined) { c = n.querySelectorAll('*').length; recSize.set(n, c); }
       if (c <= RECORD_BIG) return false;
       recWork += c;
       if (recWork <= RECORD_WORK) return false;
@@ -561,17 +572,20 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       return true;
     };
     let sliceT0 = performance.now(), leafN = 0;
-    for (let leaf of leaves) {
+    for (const dl of dotted) {
+      const leaf = leaves[dl.no];
       // 【追加 0.2141】大きな管理ファイル (写真 3 万枚の PHOTO.XML で約 1 秒) の途中でも、SCAN_SLICE_MS ごとに手を離す (進み具合の表示と「中止」が効くように)
       if ((++leafN & 1023) === 0 && performance.now() - sliceT0 > SCAN_SLICE_MS) {
-        loadingStatus.innerText = `ファイル情報を構築中... (${i + 1} / ${xmlFiles.length}・${xmlFile.name} ${Math.floor(leafN * 100 / leaves.length)}%)`;
+        loadingStatus.innerText = `ファイル情報を構築中... (${i + 1} / ${xmlFiles.length}・${xmlFile.name} ${Math.floor(leafN * 100 / dotted.length)}%)`;
         await yieldToMain();   // 【変更 0.5021】
         LoadCancel.check();
         sliceT0 = performance.now();
       }
-      let textVal = (leaf as any).textContent.trim().replaceAll(' ', ' ');
-      if (textVal.includes('.')) {
-        let fileNameLower = textVal.split(/[/\\]/).pop().toLowerCase();
+      let textVal = dl.text;
+      {
+        let rr: ReturnType<typeof scan.record> | null = null;
+        const rec = () => rr ??= scan.record(xmlFile, dl.no, folderName, textVal);
+        let fileNameLower = textVal.split(/[/\\]/).pop()!.toLowerCase();
         let folderLower = folderName.toLowerCase();
         let actualFile = null;
         let candidates = fileNameMap.get(fileNameLower);
@@ -580,19 +594,21 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
           // 【変更 0.279】XML のある場所の下を先に探す (pickXmlTarget。コードレビュー_0277 の R1)
           recordNode = findRecordNode(leaf as Node, folderName);
           const relPath = textVal.replaceAll('\\', '/').split('/').map((x: string) => x.trim()).filter((x: string) => x !== '' && x !== '.').join('/').toLowerCase();   // 【追加 0.693】
-          actualFile = pickXmlTarget(candidates, xmlDirLower, folderLower, recordNode, xmlDelivery, relPath);
+          const r = rec();
+          actualFile = pickXmlTargetHints(candidates, xmlDirLower, folderLower, () => { let h = hintCache.get(r.rec); if (!h) hintCache.set(r.rec, h = scan.hints(xmlFile, r.rec)); return h; }, xmlDelivery, relPath);
         }
         // 【追加 0.557】書いてあるのに実体が無いファイルを数える。木に出ないだけで気づけなかった
         if (!actualFile && namesDeliveredFile((leaf as Element).nodeName, textVal)) {
           AppState.fileMissing.push(textVal);
           // 【追加 0.1040】無いファイルの記録も、属性・分類・一覧の項目を作って控える (置き場は下で決める)
           let rn = findRecordNode(leaf as Node, folderName);
-          if (tooBig(rn)) rn = null;
-          const items = extractRecordItems(rn, textVal);
+          const r = rec();
+          if (tooBig(rn, r.n)) rn = null;
+          const items = rn ? r.items : [];
           const smart = extractSmartLabel(rn, textVal);
           missingRecs.push({ xmlKey, xmlDir: (xmlFile.customPath || xmlFile.name).replace(/[^/]*$/, ''), rel: textVal.replaceAll('\\', '/'),
             meta: { html: rn ? recordItemsHtml(textVal, items) : '', treeExtra: smart ? smart.full : '', hasRef: false, refFiles: [],
-              group: extractGroupPath(rn, folderName), fields: recordFieldsOf(items), title: smart ? smart.title : '', attrs: items },
+              group: rn ? r.group : null, fields: recordFieldsOf(items), title: smart ? smart.title : '', attrs: items },
             leaf: leaf as Element, profile: orderProfile, xmlDirLower });
         }
         if (actualFile) {
@@ -622,8 +638,9 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
           // 0.278 までと同じく、後の記録で上書きする
           // 【変更 0.449】項目をデータ (RecordItem) として 1 回だけ取り出し、属性の HTML・参考図・一覧表の項目をそこから作る。
           // 0.448 までは、それぞれが同じ葉をたどっていた (中身は同じ)
-          if (tooBig(recordNode)) recordNode = null;   // 【追加 0.859】属性・表題・分類は付けず、木には出す
-          const items = extractRecordItems(recordNode, textVal);
+          const r = rec();
+          if (tooBig(recordNode, r.n)) recordNode = null;   // 【追加 0.859】属性・表題・分類は付けず、木には出す
+          const items = recordNode ? r.items : [];
           let attrHtml = recordNode ? recordItemsHtml(textVal, items) : "";
           const smart = extractSmartLabel(recordNode, textVal);
           let treeExtraText = smart ? smart.full : "";
@@ -636,7 +653,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
             hasRef: refFiles.length > 0,
             refFiles: refFiles,
             // 【v0.95】分類表示モード用。写真なら 写真-大分類/写真区分/工種/種別/細別
-            group: extractGroupPath(recordNode, folderName),
+            group: recordNode ? r.group : null,
             // 【v0.98】管理項目一覧表用
             fields: recordFieldsOf(items),
             // 【v1.00】表題だけ(種類の接頭辞なし)

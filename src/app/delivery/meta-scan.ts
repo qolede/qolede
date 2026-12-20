@@ -4,6 +4,7 @@
 // 部品はフォルダを開くごとに起こす (openKernels。会がフォルダの間で混ざらず、大きな XML で共有の部品が膨らまない)
 import { openKernels, takeResult, type Placed } from '../../common/kernels';
 import { xmlErrorText, xmlParserError } from '../../common/xml-error';
+import { GROUP_SPECS } from './file-kinds';
 
 /** 長さ (u32) を前に付けて UTF-16 の字を並べる (scan_meta.rs の unpack) */
 function packU16(strs: string[]): Uint8Array {
@@ -30,6 +31,8 @@ export function metaScan(names: string[], skimChars: number) {
     } finally { for (const p of placed) k.free8(p.ptr, p.len); }
   };
   const id = call(put => { const b = put(packU16(names)); return k.scan_begin(b.ptr, b.len / 2, skimChars); });
+  // 【追加 0.11091】分類の定義 (GROUP_SPECS) を部品に渡す (記録から分類を引く所が部品に移ったため。表は file-kinds.ts の 1 か所のまま)
+  call(put => { const b = put(packU16(Object.entries(GROUP_SPECS).map(([key, sp]) => key + '\u0002' + sp.folders.join('\u0001') + '\u0002' + sp.levels.map(l => l.tags.join('\u0001')).join('\u0003')))); return k.scan_specs(id, b.ptr, b.len / 2); });
   const clean = () => { if (k.scan_clean(id) < 0) throw new Error('scan_clean'); return new TextDecoder('utf-16le', { ignoreBOM: true }).decode(takeResult(k)); };
   return {
     /** XML 1 つ。xmlRoot を付け、後の走査で使うものには parsedDoc を付ける。読めなければ投げる */
@@ -54,6 +57,30 @@ export function metaScan(names: string[], skimChars: number) {
       return call(() => {
         if (f.scanIdx === undefined || k.scan_items(id, f.scanIdx, deep ? 1 : 0) !== 0) throw new Error('scan_items');
         return (JSON.parse(new TextDecoder().decode(takeResult(k))) as [string, string, string?][]).map(([tag, value, group]) => group === undefined ? { tag, value, isRef: false as const } : { tag, value, isRef: false as const, group });
+      });
+    },
+    /** 【追加 0.11091】「.」を含む葉 (後の走査が見るもの)。no は全部の葉の中での位置 (DOM の葉の並びと同じ) */
+    leaves(f: MetaXmlFile): { no: number; tag: string; text: string }[] {
+      return call(() => {
+        if (f.scanIdx === undefined || k.scan_leaves(id, f.scanIdx) !== 0) throw new Error('scan_leaves');
+        return (JSON.parse(new TextDecoder().decode(takeResult(k))) as [number, string, string][]).map(([no, tag, text]) => ({ no, tag, text }));
+      });
+    },
+    /** 【追加 0.11091】葉の記録 (findRecordNode と、その項目・分類・要素の数)。rec は記録の節の番号 (0 = 文書) */
+    record(f: MetaXmlFile, leafNo: number, folderLower: string, actual: string): { rec: number; n: number; items: { tag: string; value: string; isRef: boolean }[]; group: { key: string; values: string[] } | null } {
+      return call(put => {
+        const b = put(packU16([folderLower, actual]));
+        if (f.scanIdx === undefined || k.scan_record(id, f.scanIdx, leafNo, b.ptr, b.len / 2) !== 0) throw new Error('scan_record');
+        const r = JSON.parse(new TextDecoder().decode(takeResult(k)));
+        r.items = (r.items as [string, string, number][]).map(([tag, value, isRef]) => ({ tag, value, isRef: isRef === 1 }));
+        return r;
+      });
+    },
+    /** 【追加 0.11091】pickXmlTarget の手掛かり (記録の中の、フォルダの名前を書いた葉) */
+    hints(f: MetaXmlFile, rec: number): string[] {
+      return call(() => {
+        if (f.scanIdx === undefined || k.scan_hints(id, f.scanIdx, rec) !== 0) throw new Error('scan_hints');
+        return JSON.parse(new TextDecoder().decode(takeResult(k))) as string[];
       });
     },
     /** 管理ファイルに書かれたフォルダ (開いたフォルダからの道筋の小文字) と日本語名。順はツリーの順 */
