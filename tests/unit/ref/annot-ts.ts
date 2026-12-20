@@ -6,7 +6,7 @@
 import { estimateMeasure, layoutMtext } from '../../../src/cad-engine/mtext-layout';   // 【追加 0.3434】
 import { CadColor, CadHatch, CadInsert, CadLine, CadMtext, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, EntityProperties, Point2D } from '../../../src/cad-engine/model';
 import type { CadEntity } from '../../../src/cad-engine/model';
-import { SplineEvaluator } from '../../../src/cad-engine/transform';
+import { fromFitPointsRef } from './spline-fit-ts';   // 【変更 0.11834】凍結した通過点の当てはめ
 
 /** MLEADER などの色の値 (32 ビット)。上の 1 バイトが 0xC0 = ByLayer・0xC1 = ByBlock・0xC2 = RGB・0xC3 = 色番号。ByLayer・ByBlock・分からない値は null (図形の色を使う) */
 export function annotRawColor(v: number): CadColor | null {
@@ -126,7 +126,7 @@ export function buildMLeader(m: MLeaderSpec, props: EntityProperties): CadEntity
     if (pts.length < 2) continue;
     let done = false;
     if (m.spline && pts.length >= 3) {
-      const fit = SplineEvaluator.fromFitPoints(pts, null, null, false);
+      const fit = fromFitPointsRef(pts, null, null, false);
       if (fit) { out.push(new CadSpline(3, 0, fit.knots, fit.ctrl, pts, lp)); done = true; }
     }
     if (!done) out.push(new CadPolyline(pts.map(p => new CadPolyline.Vertex(p, 0)), false, lp));

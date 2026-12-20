@@ -80,6 +80,7 @@ export interface KernelsExports {
   js_sort_check(ptr: number, n: number): void;   // 【追加 0.11055】V8 と同じ並べ替え (jsutil.rs の js_sort_by) の答え合わせ用
   cad_mline(ptr: number, n: number): void;   // 【追加 0.11055】多重線の組み立て (cad_mline.rs)
   cad_annot_build(kind: number, ptr: number, n: number, tp: number, tn: number): void;   // 【追加 0.11056】注釈の図形の組み立て (cad_build.rs)
+  cad_fit_spline(ptr: number, n: number): void;   // 【追加 0.11834】通過点のスプラインの制御点とノット (cad_spline.rs)
   dxf_doc_acds(s: number, e: number): number;   // 【追加 0.10860】ACDSDATA の ASM_Data
   // 【追加 0.10871】3D の形と点群の一覧の縮小画像 (geom_thumb.rs)
   gt_begin(size: number): void;
