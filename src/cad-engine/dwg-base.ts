@@ -10,9 +10,8 @@ import type { WideVertex } from './wide-polyline';
 import { CAD_ACIS_BYTES, CAD_EXPAND_DOC_ENTITIES, CAD_PROXY_GFX_BYTES, DWG_LAYER_ENTRIES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadEllipse, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, ParseProgress, ParseWarn, Point2D } from './model';
 import type { CadEntity, SxfRaster } from './model';
-import { DwgBitReader } from './dwg-bits';
 import { kernelsF64 } from '../common/kernels';   // 【追加 0.9921】
-import { DwgKernel } from './dwg-kernel';   // 【追加 0.9851】オブジェクトの読みは計算の部品 (rust/kernels の dwg_obj.rs)
+import { DwgKernel, DwgPos } from './dwg-kernel';   // 【変更 0.11824】DwgPos (読み手の位置) も。【追加 0.9851】オブジェクトの読みは計算の部品 (rust/kernels の dwg_obj.rs)
 import { buildDwgHatch, buildDwgMPolygon, mpolygonParts } from './dwg-hatch';
 import type { MPolygonTail } from './dwg-hatch';
 import { DwgHelpers } from './dwg-helpers';
@@ -33,13 +32,13 @@ export interface DwgHandleRef { code: number; offset: bigint; }
 /** オブジェクトを読むリーダーと、型・大きさ (getObjectReaderAndType の結果) */
 // 【削除 0.9851】DwgObjCtx (R2007・R2010 の createObjCtx が返したもの)。オブジェクトを開く読みは計算の部品 (dwg_obj.rs) に移した
 export interface DwgObjInfo {
-  reader: DwgBitReader; type: number; dsAlreadyConsumed: boolean; selfHandleAndEedConsumed: boolean;
-  stringReader: DwgBitReader | null; handleReader: DwgBitReader | null; start: number; ds: number; selfH?: bigint;
+  reader: DwgPos; type: number; dsAlreadyConsumed: boolean; selfHandleAndEedConsumed: boolean;
+  stringReader: DwgPos | null; handleReader: DwgPos | null; start: number; ds: number; selfH?: bigint;
   eed?: { code: number; value: string }[] | null;   // 【追加 0.8205】
 }
 /** 【追加 0.580】図形の共通の見出しを読んだ結果 (版の違いは _openEntity の中で吸収する) */
 export interface DwgEntityHead {
-  info: DwgObjInfo; r: DwgBitReader; sr: DwgBitReader | null; type: number; selfH: bigint;
+  info: DwgObjInfo; r: DwgPos; sr: DwgPos | null; type: number; selfH: bigint;
   mode: number; reac: number; xDicMissing: boolean; col: number; rgb: number | null; hasBook: boolean;
   ltF: number; plF: number; matF: number; shF: number; vis: number; lw: number; noLinks: boolean; byLayerLt: boolean;
   invis?: number;   // 【追加 0.953】
@@ -186,17 +185,16 @@ export class BaseDwgParser {
     const K = this._kern();
     K.setMtextTypes(this.classMap);
     const R = K.open(offset, mode), d = K.data;
-    const reader = new DwgBitReader(d, R[2], R[3]);
+    const reader = new DwgPos(d, R[2], R[3]);
     reader.positionSet(R[4]);
     const type = this._canonType(R[1]);
     if (mode === 0) {
-      if (this.textDecoder) reader.setDecoder(this.textDecoder);
-      reader.preR2000 = v <= 14;
+      if (this.textDecoder) reader.textDecoder = this.textDecoder;
       return { reader, type, dsAlreadyConsumed: false, selfHandleAndEedConsumed: false, stringReader: null, handleReader: null, start: R[5], ds: 0 };
     }
-    const stringReader = R[7] ? new DwgBitReader(d, R[8], R[9]) : null;
+    const stringReader = R[7] ? new DwgPos(d, R[8], R[9]) : null;
     if (mode === 1) return { reader, type, dsAlreadyConsumed: true, selfHandleAndEedConsumed: false, stringReader, handleReader: null, start: R[5], ds: R[6] };
-    const handleReader = new DwgBitReader(d, R[11], R[12]);
+    const handleReader = new DwgPos(d, R[11], R[12]);
     const selfH = DwgHelpers.resolveHandle(DwgKernel.ref(R, 13)!, 0n);
     const n = R[18];
     let eed: { code: number; value: string }[] | null = null;
@@ -400,7 +398,7 @@ export class BaseDwgParser {
     // 出なかった (LibreDWG は読める)。呼ぶのはデータを読み終えた所から
     // R2007 は文字列の流れの印 (1 ビット) がデータの終わりにあるので、それを読み飛ばしてから (文字列を持つオブジェクトは ds が正しい)
     if (info.ds > 0 && info.start + info.ds + 8 > info.reader.endBit && (this.ver <= 18 || (this.ver === 21 && !info.stringReader))) {
-      if (this.ver === 21) info.reader.readBit();
+      if (this.ver === 21) info.reader.skipBit();
       return info.reader;
     }
     info.reader.positionSet(info.start + info.ds);
@@ -1009,7 +1007,7 @@ export class BaseDwgParser {
   // -------------------------------------------------------------------------------------------------
   /** 【追加 0.10951】ハンドルの区画の続きから n 個のハンドルを先に読み (rust/kernels の dwg_tbl.rs の dwg_hseq)、前から 1 つずつ返す next を返す。
    *  読めなかった所の next は、その所で止まった知らせを投げる (0.10921 までの hr.readHandle と同じ) */
-  _hseq(hr: DwgBitReader, n: number, selfH: bigint): { next(): bigint } {
+  _hseq(hr: DwgPos, n: number, selfH: bigint): { next(): bigint } {
     const { F, got, st } = this._kernOf(hr).hseq(hr, n);
     let i = 0;
     return {
@@ -1019,7 +1017,7 @@ export class BaseDwgParser {
       },
     };
   }
-  _ownedHandles(hr: DwgBitReader, selfH: bigint, owned: number): bigint[] | null {
+  _ownedHandles(hr: DwgPos, selfH: bigint, owned: number): bigint[] | null {
     if (this.ver >= 18) {
       // ハンドルは 1 つ 1 バイト以上。壊れた数で回り続けない (数が 0 以上で残りのバイト数以下のときだけ読む。確かめも部品の中)
       const { F, got, st, over } = this._kernOf(hr).hseq(hr, owned, true);
@@ -1033,7 +1031,7 @@ export class BaseDwgParser {
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】ハンドル部の続きを読んで図形を仕上げる
-  _entityTail(o: DwgEntityHead, ent0: CadEntity | CadViewport | EntityProperties, pend: DwgPending | null, hr: DwgBitReader, layerName: string, lineTypeName: string): CadEntity | CadEntity[] | null {
+  _entityTail(o: DwgEntityHead, ent0: CadEntity | CadViewport | EntityProperties, pend: DwgPending | null, hr: DwgPos, layerName: string, lineTypeName: string): CadEntity | CadEntity[] | null {
     const selfH = o.selfH;
     const ent = ent0 as CadEntity | CadViewport;   // 【追加 0.1561】図形として使う所 (属性だけが来るのは _pend を置いたときで、下で別に扱う)
     const finish = (e: CadEntity | CadViewport) => DwgHelpers.setEntityProps(e, selfH, layerName, o.col, lineTypeName, o.lw, o.rgb, o.ltScale, o.tr);
@@ -1230,7 +1228,7 @@ export class BaseDwgParser {
     return finish(ent);
   }
   // -------------------------------------------------------------------------------------------------
-  _readAttribs(hr: DwgBitReader, selfH: bigint, owned: number, out: CadEntity[]) {
+  _readAttribs(hr: DwgPos, selfH: bigint, owned: number, out: CadEntity[]) {
     // 【修正 0.760】属性が属性を持つことはない。INSERT の所有ハンドルに自分や互いを指す INSERT を並べた細工で、読み取りが 2 のべきで増え
     // (呼び出し 300 万回・14 秒)、Worker が 30 秒で打ち切られた。属性を読んでいる最中の INSERT は、自分の属性を読まない
     if (this._attribDepth >= 1) return;
@@ -1248,7 +1246,7 @@ export class BaseDwgParser {
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】ポリラインの頂点を読む。R2004 以降は Owned Object Count の数のハンドル、R13〜R2000 は最初・最後と次の参照
-  _readVertices(hr: DwgBitReader, selfH: bigint, owned: number) {
+  _readVertices(hr: DwgPos, selfH: bigint, owned: number) {
     const recs: { x: number; y: number; b: number; flags: number; idx: number[]; sw: number; ew: number }[] = [];
     const list = this._ownedHandles(hr, selfH, owned);
     const one = (h: bigint) => {
@@ -1600,7 +1598,7 @@ export class BaseDwgParser {
         const sb = DwgHelpers.stringStreamRange(data, start, end);
         if (!sb) continue;
         const m = new Map<number, number>();
-        if (this._readClassItems(data, start, sb[0], new DwgBitReader(data, sb[0], sb[1]), m)) {
+        if (this._readClassItems(data, start, sb[0], new DwgPos(data, sb[0], sb[1]), m)) {
           for (const [k, c] of m) this.classMap.set(k, c);
           return;
         }
@@ -1610,7 +1608,7 @@ export class BaseDwgParser {
   // 【追加 0.647】クラスの項目の列を読む。番号が 500 から順で名前が妥当なら true。classMap にはクラス番号 → 内部の番号を入れる
   // 【変更 0.10953】読みは rust/kernels の dwg_tbl.rs の dwg_classes。ここは項目を前から見て、番号の並びと名前を確かめて表に入れるだけ。
   // 不正な項目があればそこで false。読みが途中で止まったときは、そこまでの項目を見た後で、0.10952 までの catch と同じにする
-  _readClassItems(data: Uint8Array, start: number, end: number, sr: DwgBitReader | null, out?: Map<number, number>): boolean {
+  _readClassItems(data: Uint8Array, start: number, end: number, sr: DwgPos | null, out?: Map<number, number>): boolean {
     const map = out || this.classMap!;
     const { F, n: cnt, st, b } = this._kernOf({ data }).classes(start, end, sr, this.ver);
     const dec = { textDecoder: this.textDecoder };
@@ -1633,7 +1631,6 @@ export class BaseDwgParser {
   // 図形の本体を読む。【変更 0.580】版の違いは this.ver で見る
   parseEntityBody(o: DwgEntityHead): DwgEntityBody {   // 【変更 0.1561】_pend を置いたときは属性 (EntityProperties) を返す (0.1560 までは any にして返していた)
     const type = o.type;
-    o.r.preR2000 = this.ver <= 14;
     if (type === 19) return this._entLine(o);   // CadLine
     if (type === 18) return this._entCircle(o);   // CadCircle
     if (type === 17) return this._entArc(o);   // CadArc

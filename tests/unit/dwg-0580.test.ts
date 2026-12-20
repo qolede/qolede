@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { CadHatch, CadPolyline, CadText, DwgReader, DxfReader, EntityProperties, Point2D } from '../../src/cad-engine/index';
-import { DwgBitReader } from '../../src/cad-engine/dwg-bits';
+import { DwgKernel, DwgPos } from '../../src/cad-engine/dwg-kernel';   // 【変更 0.11824】DwgBitReader は本体から外した
 import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
 import { arcEdgePoints, bulgePathPoints, splineEdgePoints } from '../../src/cad-engine/dwg-hatch';
 import { readHatchViaKernel } from './dwg-hatch-kernel';   // 【変更 0.10722】HATCH の読みは dwg_ent.rs
@@ -26,38 +26,43 @@ class W {
   reader() {
     const u = new Uint8Array(Math.ceil(this.bits.length / 8) + 8);
     this.bits.forEach((b, i) => { if (b) u[i >> 3] |= 0x80 >> (i & 7); });
-    return new DwgBitReader(u, 0, u.length * 8);
+    return new DwgPos(u, 0, u.length * 8);
   }
 }
 const props = () => EntityProperties.of('1', '0', '#000', '', -1);
 
+// 【変更 0.11824】色 (ENC) の読みは計算の部品 (rust/kernels の dwg_bits.rs の enc)。0.11823 までは DwgBitReader.readENC を直に試した。
+// 部品は図形の共通の見出し (dwg_ent_head) で ENC を読むので、R2004 の見出しの色の所に書いて、色 (REC 15)・実 RGB (16)・色見本 (17)・
+// 透過 (18) と、続く線種の尺度 (BD、REC 19) がずれないかを見る
+/** R2004 の見出し (大きさ・自分のハンドル・拡張データは読み済み) の色の前まで: 代理図形なし・mode・反応 0・外部辞書なしの印 */
+const headEnc = (enc: (w: W) => W, ltScale: number) => {
+  const w = enc(new W().b(0).n(0, 2).bl(0).b(0)).bd(ltScale);
+  const u = new Uint8Array(Math.ceil(w.bits.length / 8) + 16);
+  w.bits.forEach((b, i) => { if (b) u[i >> 3] |= 0x80 >> (i & 7); });
+  return new DwgKernel(u).head(0, u.length * 8, 18, 1 | 2, 1e6);
+};
 describe('色 (ENC)', () => {
   test('0x8000 は実 RGB の BL。続く値がずれない', () => {
-    const r = new W().bs(0x8000 | 7).bl(0xC2123456 | 0).bd(2.5).reader();
-    expect(r.readENC()).toBe(7);
-    expect(r.lastRgb).toBe(0x123456);
-    expect(r.readBD()).toBe(2.5);
+    const R = headEnc(w => w.bs(0x8000 | 7).bl(0xC2123456 | 0), 2.5);
+    expect(R[15]).toBe(7);
+    expect(R[16]).toBe(0x123456);
+    expect(R[19]).toBe(2.5);
   });
   test('0x4000 は色見本。色はハンドル部の DBCOLOR で、0x8000 が立っていても RGB の BL は無い (0.1223。0.970〜0.1222 は読んだ)', () => {
-    const r = new W().bs(0x4000 | 0x8000 | 42).bd(1.5).reader();
-    expect(r.readENC()).toBe(42);
-    expect(r.lastHasBook).toBe(true);
-    expect(r.lastRgb).toBe(null);
-    expect(r.readBD()).toBe(1.5);
+    const R = headEnc(w => w.bs(0x4000 | 0x8000 | 42), 1.5);
+    expect(R[15]).toBe(42);
+    expect(R[17]).toBe(1);
+    expect(R[16]).toBeNaN();
+    expect(R[19]).toBe(1.5);
   });
   test('0x2000 の透過は RGB の後', () => {
-    const r = new W().bs(0x8000 | 0x2000 | 1).bl(0xC2FF0000 | 0).bl(0x02000050).bd(3.5).reader();
-    r.readENC();
-    expect(r.lastRgb).toBe(0xFF0000);
-    expect(r.readBD()).toBe(3.5);
+    const R = headEnc(w => w.bs(0x8000 | 0x2000 | 1).bl(0xC2FF0000 | 0).bl(0x02000050), 3.5);
+    expect(R[16]).toBe(0xFF0000);
+    expect(R[19]).toBe(3.5);
   });
 });
-
-test('readUnsignedByte はビットの位置がずれていても正しく、終わりを越えない', () => {
-  const r = new DwgBitReader(new Uint8Array([0b10101010, 0b11001100]), 3, 16);
-  expect(r.readUnsignedByte()).toBe(0b01010110);
-  expect(() => r.readUnsignedByte()).toThrow();
-});
+// 【削除 0.11824】「readUnsignedByte はビットの位置がずれていても正しく、終わりを越えない」。DwgBitReader は本体から外した
+// (バイトの読みは dwg_bits.rs。凍結した TypeScript とは dwg-kernel-9851.test.ts などで比べている)
 
 describe('HATCH', () => {
   // 折れ線の境界 1 つ + 模様

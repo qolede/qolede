@@ -19,8 +19,8 @@ const has = fs.existsSync(REF);
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s; }; }
 
 const show = (x: unknown) => JSON.stringify(x, (_k, v) => typeof v === 'bigint' ? 'h' + v.toString(16) : v instanceof Uint8Array ? 'u8:' + Array.from(v).join(',') : v);
-// 読み手は位置と終わりだけを見る
-const rd = (r: { bitPosition: number; endBit: number } | null | undefined) => r ? [r.bitPosition, r.endBit] : null;
+// 読み手は位置と終わりだけを見る (【変更 0.11824】本体の読み手は DwgPos になったので position() で見る)
+const rd = (r: { position(): number; endBit: number } | null | undefined) => r ? [r.position(), r.endBit] : null;
 
 function run(P: any, ver: number, data: Uint8Array, offs: number[], classMap?: Map<number, number>) {
   const p = Object.create(P.prototype);
