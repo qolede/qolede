@@ -32,6 +32,7 @@ import { GridRead } from '../formats/geo/grid-read';
 import { LoopPath, type PathSink } from '../../common/loop-path';   // 【追加 0.4441】
 import { cellMeters, gridShade, parseGridBytes } from '../formats/geo/grid-view';
 import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
+import { takeF64, withKernels } from '../../common/kernels';   // 【追加 0.11253】
 import { adpcmBlock, isAdpcmHead, readWavHead } from '../formats/media/wav-adpcm';   // 【追加 0.3111】
 import type { WavHead } from '../formats/media/wav-adpcm';
 
@@ -317,38 +318,23 @@ const waves = new WeakMap<Blob, Wave>();
 /** WAV (PCM の 8〜32 ビット (8 の倍数でないものは入れ物の大きさで) と 32 ビットの浮動小数) の波形を、全体を読まずに cols か所から拾う。読めない形なら null */
 export async function wavPeaks(file: File, cols: number): Promise<Wave | null> {
   const head = new Uint8Array(await file.slice(0, 65536).arrayBuffer());
-  const dv = new DataView(head.buffer);
-  const tag = (o: number) => String.fromCharCode(head[o], head[o + 1], head[o + 2], head[o + 3]);
-  if (head.length < 12 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE') return null;
+  // 【変更 0.11253】見出しの読みと列ごとの高低は rust/kernels の wav_info・wav_peak (0.11252 までの TypeScript は tests/unit/ref/thumb-extra-11253-ts.ts)。
+  //   ファイルを区切って読むのはここ (非同期)
+  if (head.length < 12 || String.fromCharCode(head[0], head[1], head[2], head[3]) !== 'RIFF' || String.fromCharCode(head[8], head[9], head[10], head[11]) !== 'WAVE') return null;
   // 【追加 0.3111】IMA ADPCM・Microsoft ADPCM は、塊ごとに独り立ちしているので、cols か所の塊を 1 つずつ展開して拾う
   const ah = readWavHead(head, file.size);
   if (isAdpcmHead(ah)) return adpcmPeaks(file, ah, cols);
-  let fmt = 0, ch = 0, rate = 0, bits = 0, align = 0, dataAt = -1, dataLen = 0;
-  for (let p = 12; p + 8 <= head.length;) {
-    const id = tag(p), len = dv.getUint32(p + 4, true);
-    if (id === 'fmt ' && p + 24 <= head.length) {
-      fmt = dv.getUint16(p + 8, true); ch = dv.getUint16(p + 10, true); rate = dv.getUint32(p + 12, true); align = dv.getUint16(p + 20, true); bits = dv.getUint16(p + 22, true);
-      if (fmt === 0xFFFE && p + 34 <= head.length) fmt = dv.getUint16(p + 32, true);   // WAVE_FORMAT_EXTENSIBLE: 中の形
-    } else if (id === 'data') { dataAt = p + 8; dataLen = Math.min(len, file.size - dataAt); break; }
-    p += 8 + len + (len & 1);
-  }
-  const bytes = (bits + 7) >> 3;   // 【変更 0.2261】入れ物のバイト数 (12 ビットは 2 バイト、20 ビットは 3 バイトに左詰め)。0.2241 は切り捨てで 12 ビットを 1 バイトずつ読んだ
-  if (dataAt < 0 || !ch || !rate || !align || !(fmt === 1 && bytes >= 1 && bytes <= 4 || fmt === 3 && bytes === 4) || align < ch * bytes) return null;
-  const frames = Math.floor(dataLen / align);
-  if (!frames) return null;
-  const sample = (d: DataView, o: number) => fmt === 3 ? d.getFloat32(o, true)
-    : bytes === 1 ? (d.getUint8(o) - 128) / 128 : bytes === 2 ? d.getInt16(o, true) / 32768
-    : bytes === 3 ? ((d.getUint8(o) | (d.getUint8(o + 1) << 8) | (d.getInt8(o + 2) << 16)) / 8388608) : d.getInt32(o, true) / 2147483648;
+  const info = withKernels((k, put) => { const h = put(head); return k.wav_info(h.ptr, head.length, file.size, cols) === 0 ? takeF64(k) : null; });
+  if (!info) return null;
+  const [fmt, , rate, align, , bytes, dataAt, , per, frames] = info;
   const lo = new Float32Array(cols), hi = new Float32Array(cols);
-  const per = Math.max(1, Math.min(Math.floor(frames / cols), 2048));   // 1 か所で読む数
   // 【追加 0.4561】音のデータが小さければ 1 回で読む (512 か所を 1 つずつ待って読むと、2.8 MB の WAV で 66 ms、1 回なら 3 ms。拾う所は同じ)
   const whole = frames * align <= AUDIO_THUMB_WAV_WHOLE_BYTES ? await file.slice(dataAt, dataAt + frames * align).arrayBuffer() : null;
   for (let c = 0; c < cols; c++) {
     const f0 = Math.floor(c * frames / cols);
     const a = f0 * align, b = Math.min(frames, f0 + per) * align;
-    const d = whole ? new DataView(whole, a, b - a) : new DataView(await file.slice(dataAt + a, dataAt + b).arrayBuffer());
-    let mn = 0, mx = 0;
-    for (let o = 0; o + bytes <= d.byteLength; o += align) { const v = sample(d, o); if (v < mn) mn = v; if (v > mx) mx = v; }
+    const d = whole ? new Uint8Array(whole, a, b - a) : new Uint8Array(await file.slice(dataAt + a, dataAt + b).arrayBuffer());
+    const [mn, mx] = withKernels((k, put) => { const q = put(d); k.wav_peak(q.ptr, d.length, align, bytes, fmt); return takeF64(k); });
     lo[c] = mn; hi[c] = mx;
   }
   return { lo, hi, seconds: frames / rate };
@@ -364,8 +350,7 @@ async function adpcmPeaks(file: File, h: WavHead, cols: number): Promise<Wave | 
   for (let c = 0; c < cols; c++) {
     const k = Math.floor(c * blocks / cols), rel = k * h.blockAlign, end = Math.min(h.dataLen, rel + h.blockAlign);
     const s = adpcmBlock(h, whole ? whole.subarray(rel, end) : new Uint8Array(await file.slice(h.dataAt + rel, h.dataAt + end).arrayBuffer()));
-    let mn = 0, mx = 0;
-    for (let i = 0; i < s.length; i += h.channels) { const v = s[i] / 32768; if (v < mn) mn = v; if (v > mx) mx = v; }
+    const [mn, mx] = withKernels((k, put) => { const q = put(new Uint8Array(s.buffer, s.byteOffset, s.byteLength)); k.wav_peak_i16(q.ptr, s.length, h.channels); return takeF64(k); });   // 【変更 0.11253】rust/kernels の wav_peak_i16
     lo[c] = mn; hi[c] = mx;
     if (!samples) samples = s.length / h.channels;
   }

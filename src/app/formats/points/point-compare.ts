@@ -14,7 +14,7 @@
 
 import { POINT_HEIGHT_GRID_CELLS, POINT_TIN_INDEX_CELLS } from '../../../common/limits';
 import { csvGuard } from '../../../common/csv';   // 【追加 0.1281】
-import { openKernels } from '../../../common/kernels';   // 【追加 0.1596】
+import { openKernels, takeF64, takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.1596】(【変更 0.11251】withKernels・takeF64・takeResult)
 import type { KernelsExports } from '../../../common/kernels';
 
 /**
@@ -42,6 +42,16 @@ function runChunk(k: KernelsExports, pos: Float32Array, out: Float32Array, i0: n
   } finally { k.free8(qp, n * 12); k.free8(op, n * 4); }
 }
 
+
+/** 【追加 0.11251】型付き配列のバイト (部品に置く) */
+const rawBytes = (a: ArrayBufferView) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+/** 【追加 0.11251】部品の結果 (RESULT) の off バイト目から n 個の u32 を、整列した配列に写す */
+const u32At = (b: Uint8Array, off: number, n: number) => new Uint32Array(b.buffer.slice(b.byteOffset + off, b.byteOffset + off + n * 4));
+/** 【追加 0.11252】見せる印の関数を、点ごとに 1 度だけ呼んで 1 バイトの並びにする */
+const maskOf = (shown: (i: number) => boolean, n: number) => { const m = new Uint8Array(n); for (let i = 0; i < n; i++) m[i] = shown(i) ? 1 : 0; return m; };
+/** 【追加 0.11251】a が n 個に足りなければ NaN で埋めた配列にする (JS の範囲外の読み = undefined → NaN と同じにするため) */
+const padF32 = (a: Float32Array, n: number) => { if (a.length >= n) return a; const o = new Float32Array(n).fill(NaN); o.set(a); return o; };
+
 /** 面の外・比べられない点の差 (シェーダにも渡す。NaN を避けるための大きな数) */
 export const NO_DIFF = 3e38;
 /** 比べられない点か (Float32 に入れると 3e38 は少し変わるので、シェーダと同じく 1e37 より大きいかで見る) */
@@ -55,35 +65,16 @@ export class TinIndex {
   pts: Float64Array;
   tri: Uint32Array;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
   constructor(pts: Float64Array, tri: Uint32Array, maxCells = POINT_TIN_INDEX_CELLS) { this.pts = pts; this.tri = tri;
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    const nt = tri.length / 3;
-    for (let k = 0; k < tri.length; k++) {
-      const i = tri[k], x = pts[i * 3], y = pts[i * 3 + 1];
-      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-    }
-    if (!(x1 >= x0)) { x0 = y0 = 0; x1 = y1 = 1; }
-    const w = Math.max(x1 - x0, 1e-9), h = Math.max(y1 - y0, 1e-9);
-    // 升の数は三角形の数ほど (多すぎないように上限)
-    const cells = Math.max(1, Math.min(maxCells, nt));
-    const cell = Math.max(Math.sqrt(w * h / cells), 1e-6);
-    this.x0 = x0; this.y0 = y0; this.cell = cell;
-    this.nx = Math.max(1, Math.ceil(w / cell)); this.ny = Math.max(1, Math.ceil(h / cell));
-    const NC = this.nx * this.ny, cnt = new Uint32Array(NC + 1);
-    const each = (fn: (c: number, t: number) => void) => {
-      for (let t = 0; t < nt; t++) {
-        const a = tri[t * 3], b = tri[t * 3 + 1], c = tri[t * 3 + 2];
-        const xa = pts[a * 3], ya = pts[a * 3 + 1], xb = pts[b * 3], yb = pts[b * 3 + 1], xc = pts[c * 3], yc = pts[c * 3 + 1];
-        const i0 = this.cx(Math.min(xa, xb, xc)), i1 = this.cx(Math.max(xa, xb, xc));
-        const j0 = this.cy(Math.min(ya, yb, yc)), j1 = this.cy(Math.max(ya, yb, yc));
-        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) fn(j * this.nx + i, t);
-      }
-    };
-    each(c => { cnt[c + 1]++; });
-    for (let c = 0; c < NC; c++) cnt[c + 1] += cnt[c];
-    this.start = cnt;
-    this.items = new Uint32Array(cnt[NC]);
-    const fill = cnt.slice(0, NC);
-    each((c, t) => { this.items[fill[c]++] = t; });
+    // 【変更 0.11251】升分け (範囲・升の大きさ・升ごとの三角形の表) は rust/kernels の tin_build (0.12301 までの TypeScript は tests/unit/ref/point-compare-11251-ts.ts)
+    const { h, b } = withKernels((k, put) => {
+      const p = put(rawBytes(pts)), t = put(rawBytes(tri));
+      const st = k.tin_build(p.ptr, pts.length, t.ptr, tri.length, maxCells);
+      if (st) throw new RangeError('面の升が多すぎます');
+      return { h: takeF64(k), b: takeResult(k) };
+    });
+    this.x0 = h[0]; this.y0 = h[1]; this.cell = h[2]; this.nx = h[3]; this.ny = h[4];
+    this.start = u32At(b, 0, h[5]);
+    this.items = u32At(b, h[5] * 4, h[6]);
   }
   /** 【追加 0.1596】この索引を写した計算の芯 (面との差を計算するとき初めて作る) */
   private k: KernelsExports | null = null;
@@ -97,8 +88,6 @@ export class TinIndex {
   }
   /** 【追加 0.1596】部品の中で止まったときに捨てる */
   dropKernel() { this.k = null; }
-  private cx(x: number) { return Math.max(0, Math.min(this.nx - 1, Math.floor((x - this.x0) / this.cell))); }
-  private cy(y: number) { return Math.max(0, Math.min(this.ny - 1, Math.floor((y - this.y0) / this.cell))); }
   /**
    * (x, y) の面の高さ。面の外 (どの三角形にも入らない・高さの無い点の三角形) は NaN。
    * 【変更 0.1596】点群ごとの差 (surfaceDiffRange) は rust/kernels の surface_diff が同じ計算をする。ここは向きの見分け (detectFlip) の
@@ -161,19 +150,14 @@ export function surfaceDiffRange(pos: Float32Array, org: number[], idx: TinIndex
  * 高さの無い点を使う三角形は除く。返り値は点 (x, y, z) と三角形の番号
  */
 export function surfaceMesh(pts: Float64Array, tri: Uint32Array, org: number[], flip: boolean): { v: Float32Array; i: Uint32Array } {
-  const n = pts.length / 3, v = new Float32Array(n * 3);
-  for (let k = 0; k < n; k++) {
-    const e = pts[k * 3], no = pts[k * 3 + 1];
-    v[k * 3] = (flip ? no : e) - org[0]; v[k * 3 + 1] = (flip ? e : no) - org[1]; v[k * 3 + 2] = pts[k * 3 + 2] - org[2];
-  }
-  let m = 0;
-  const ix = new Uint32Array(tri.length);
-  for (let t = 0; t + 2 < tri.length; t += 3) {
-    const a = tri[t], b = tri[t + 1], c = tri[t + 2];
-    if (a >= n || b >= n || c >= n || !Number.isFinite(v[a * 3 + 2]) || !Number.isFinite(v[b * 3 + 2]) || !Number.isFinite(v[c * 3 + 2])) continue;
-    ix[m++] = a; ix[m++] = b; ix[m++] = c;
-  }
-  return { v, i: ix.slice(0, m) };
+  // 【変更 0.11251】計算は rust/kernels の surface_mesh (0.12301 までの TypeScript は tests/unit/ref/point-compare-11251-ts.ts)
+  return withKernels((k, put) => {
+    const p = put(rawBytes(pts)), t = put(rawBytes(tri));
+    k.surface_mesh(p.ptr, pts.length, t.ptr, tri.length, org[0], org[1], org[2], flip ? 1 : 0);
+    const m = takeF64(k)[0], b = takeResult(k);
+    const nv = pts.length;
+    return { v: new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + nv * 4)), i: u32At(b, nv * 4, m) };
+  });
 }
 /** 差の集計を CSV に (項目, 値)。単位は m など */
 export function diffStatsCsv(st: DiffStats, unit: string, title: string, vol?: Volume | null): string {
@@ -210,39 +194,19 @@ export interface DiffStats {
  * (flip は升を切るときの向き。どちらでも升の数は同じ)
  */
 export function diffStats(diff: Float32Array, n: number, tol: number, cell = 0, pos?: Float32Array, shown?: ((i: number) => boolean) | null): DiffStats {
-  let cnt = 0, out = 0, s = 0, s2 = 0, mn = Infinity, mx = -Infinity, win = 0;
-  const B = 40, hb = new Uint32Array(B), lo = -2 * tol, hi = 2 * tol;
-  for (let i = 0; i < n; i++) {
-    if (shown && !shown(i)) continue;
-    const d = diff[i];
-    if (isNoDiff(d)) { out++; continue; }
-    cnt++; s += d; s2 += d * d;
-    if (d < mn) mn = d; if (d > mx) mx = d;
-    if (Math.abs(d) <= tol) win++;
-    let b = Math.floor((d - lo) / (hi - lo) * B);
-    if (b < 0) b = 0; else if (b >= B) b = B - 1;
-    hb[b]++;
-  }
-  const mean = cnt ? s / cnt : NaN;
-  const sd = cnt ? Math.sqrt(Math.max(0, s2 / cnt - mean * mean)) : NaN;
-  let cells: DiffStats['cells'] = null;
-  if (cell > 0 && pos && cnt) {
-    const sum = new Map<number, [number, number]>();
-    for (let i = 0; i < n; i++) {
-      if (shown && !shown(i)) continue;
-      const d = diff[i];
-      if (isNoDiff(d)) continue;
-      // 【変更 0.1714】升の X の番号に掛ける数を 2^22 → 2^26 に。Y の番号が ±2^21 (0.1 m の升で約 210 km) を超えると隣の列の升と鍵が重なった
-      // (12 回目のレビューの X4。27 回目のレビューの見直しで採用、R7)。2^26 なら ±3,300 km まで重ならず、鍵は 2^53 の内に収まる
-      const key = Math.floor(pos[i * 3] / cell) * 67108864 + Math.floor(pos[i * 3 + 1] / cell);
-      const v = sum.get(key);
-      if (v) { v[0] += d; v[1]++; } else sum.set(key, [d, 1]);
-    }
-    let cw = 0, cs = 0, cmx = -Infinity, cmn = Infinity;
-    for (const [d, c] of sum.values()) { const m = d / c; cs += m; if (Math.abs(m) <= tol) cw++; if (m > cmx) cmx = m; if (m < cmn) cmn = m; }
-    cells = { size: cell, n: sum.size, within: cw, mean: sum.size ? cs / sum.size : NaN, max: cmx, min: cmn };
-  }
-  return { n: cnt, outside: out, mean, sd, min: cnt ? mn : NaN, max: cnt ? mx : NaN, within: win, tol, cells, hist: { lo, hi, bins: hb } };
+  // 【変更 0.11251】集計は rust/kernels の diff_stats (升の平均は初めて出た順に足す。0.12301 までの TypeScript は tests/unit/ref/point-compare-11251-ts.ts)。
+  //   見せる印 shown は点ごとに 1 度だけ呼んで 1 バイトの並びにする
+  const mask = shown ? maskOf(shown, n) : null;
+  const useCells = cell > 0 && !!pos;
+  const r = withKernels((k, put) => {
+    const d = put(rawBytes(padF32(diff, n))), m = mask ? put(mask) : null, q = useCells ? put(rawBytes(padF32(pos!, n * 3))) : null;
+    k.diff_stats(d.ptr, n, tol, cell, q ? q.ptr : 0, m ? m.ptr : 0);
+    return takeF64(k);
+  });
+  const bins = new Uint32Array(40);
+  for (let b = 0; b < 40; b++) bins[b] = r[14 + b];
+  const cells: DiffStats['cells'] = r[7] ? { size: cell, n: r[8], within: r[9], mean: r[10], max: r[11], min: r[12] } : null;
+  return { n: r[0], outside: r[1], mean: r[2], sd: r[3], min: r[4], max: r[5], within: r[6], tol, cells, hist: { lo: -2 * tol, hi: 2 * tol, bins } };
 }
 
 /** 差の色 (−規格値 → 青、0 → 緑、+規格値 → 赤。規格値の外は、下が紺・上が赤紫)。シェーダの dcol と同じ */
@@ -264,65 +228,45 @@ export class HeightGrid {
   /** cell は升の大きさ。升が多すぎるときは大きくする (cell を見て確かめる) */
   cell: number;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
   constructor(pos: Float32Array, n: number, org: number[], cell: number, shown?: ((i: number) => boolean) | null, maxCells = POINT_HEIGHT_GRID_CELLS) { this.cell = cell;
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (let i = 0; i < n; i++) {
-      if (shown && !shown(i)) continue;
-      const x = pos[i * 3], y = pos[i * 3 + 1];
-      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    // 【変更 0.11252】升分け (範囲・升の大きさ・升ごとの和と数) は rust/kernels の hg_build (0.11251 までの TypeScript は tests/unit/ref/point-compare-11252-ts.ts)。
+    //   座標・升の大きさが有限でなければ空 (升は 0)
+    const mask = shown ? maskOf(shown, n) : null;
+    const { h, b } = withKernels((k, put) => {
+      const p = put(rawBytes(padF32(pos, n * 3))), m = mask ? put(mask) : null;
+      k.hg_build(p.ptr, n, org[0], org[1], org[2], cell, m ? m.ptr : 0, maxCells);
+      return { h: takeF64(k), b: takeResult(k) };
+    });
+    this.i0 = h[1]; this.j0 = h[2]; this.nx = h[3]; this.ny = h[4]; this.cell = h[5];
+    const nc = this.nx * this.ny;
+    this.sum = new Float64Array(b.buffer.slice(b.byteOffset, b.byteOffset + nc * 8));
+    this.cnt = u32At(b, nc * 8, nc);
+  }
+  /** 【追加 0.11252】この升の表を写した計算の芯 (高さを引くとき初めて作る) */
+  private k: KernelsExports | null = null;
+  kernel(): KernelsExports {
+    if (!this.k) {
+      const k = openKernels();
+      k.hg_init(upload(k, this.sum), upload(k, this.cnt), this.nx, this.ny, this.i0, this.j0, this.cell);
+      this.k = k;
     }
-    // 【修正 0.1151】座標・升の大きさが有限でなければ空 (0.1150 までは下の升を広げる繰り返しが終わらなかった)
-    if (!(x1 >= x0) || !Number.isFinite(x1 - x0) || !Number.isFinite(y1 - y0) || !(this.cell > 0 && Number.isFinite(this.cell))) { this.sum = new Float64Array(0); this.cnt = new Uint32Array(0); return; }
-    for (;;) {
-      this.i0 = Math.floor((x0 + org[0]) / this.cell); this.j0 = Math.floor((y0 + org[1]) / this.cell);
-      this.nx = Math.floor((x1 + org[0]) / this.cell) - this.i0 + 1; this.ny = Math.floor((y1 + org[1]) / this.cell) - this.j0 + 1;
-      if (this.nx * this.ny <= maxCells) break;
-      this.cell *= 2;
-    }
-    const NC = this.nx * this.ny;
-    this.sum = new Float64Array(NC); this.cnt = new Uint32Array(NC);
-    for (let i = 0; i < n; i++) {
-      if (shown && !shown(i)) continue;
-      const c = this.index(pos[i * 3] + org[0], pos[i * 3 + 1] + org[1]);
-      if (c < 0) continue;
-      this.sum[c] += pos[i * 3 + 2] + org[2]; this.cnt[c]++;
-    }
+    return this.k;
+  }
+  dropKernel() { this.k = null; }
+  private z(x: number, y: number, mode: number): number {
+    const k = this.kernel();
+    try { return k.hg_z(x, y, mode); } catch (e) { this.dropKernel(); throw e; }
   }
   /** 世界座標 (x, y) の升の番号 (外は −1) */
   index(x: number, y: number): number {
     const i = Math.floor(x / this.cell) - this.i0, j = Math.floor(y / this.cell) - this.j0;
     return i < 0 || j < 0 || i >= this.nx || j >= this.ny ? -1 : j * this.nx + i;
   }
-  /** 升の高さの平均 (点が無ければ NaN) */
-  zAt(x: number, y: number): number {
-    const c = this.index(x, y);
-    return c >= 0 && this.cnt[c] ? this.sum[c] / this.cnt[c] : NaN;
-  }
+  /** 升の高さの平均 (点が無ければ NaN)。【変更 0.11252】引く計算は rust/kernels の hg_z (zNear・zSmooth も) */
+  zAt(x: number, y: number): number { return this.z(x, y, 0); }
   /** 升に点が無ければ、周りの 8 升の平均 (小さな穴を埋める) */
-  zNear(x: number, y: number): number {
-    const z = this.zAt(x, y);
-    if (Number.isFinite(z)) return z;
-    const i = Math.floor(x / this.cell) - this.i0, j = Math.floor(y / this.cell) - this.j0;
-    let s = 0, k = 0;
-    for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) {
-      if (a < 0 || b < 0 || a >= this.nx || b >= this.ny) continue;
-      const c = b * this.nx + a;
-      if (this.cnt[c]) { s += this.sum[c] / this.cnt[c]; k++; }
-    }
-    return k ? s / k : NaN;
-  }
+  zNear(x: number, y: number): number { return this.z(x, y, 1); }
   /** 升の中心の高さを 4 つ使って滑らかに (双一次) 引く。4 つ揃わなければ zNear */
-  zSmooth(x: number, y: number): number {
-    const fx = x / this.cell - this.i0 - 0.5, fy = y / this.cell - this.j0 - 0.5;
-    const i = Math.floor(fx), j = Math.floor(fy), t = fx - i, u = fy - j;
-    if (i >= 0 && j >= 0 && i + 1 < this.nx && j + 1 < this.ny) {
-      const c = j * this.nx + i, n = this.cnt, s = this.sum, W = this.nx;
-      if (n[c] && n[c + 1] && n[c + W] && n[c + W + 1]) {
-        const a = s[c] / n[c], b = s[c + 1] / n[c + 1], d = s[c + W] / n[c + W], e = s[c + W + 1] / n[c + W + 1];
-        return (a * (1 - t) + b * t) * (1 - u) + (d * (1 - t) + e * t) * u;
-      }
-    }
-    return this.zNear(x, y);
-  }
+  zSmooth(x: number, y: number): number { return this.z(x, y, 2); }
   /** 点の入った升の数 */
   filled(): number { let k = 0; for (let c = 0; c < this.cnt.length; c++) if (this.cnt[c]) k++; return k; }
 }
@@ -338,10 +282,9 @@ export function autoCell(min: number[], max: number[], n: number): number {
 
 /** 点ごとの「点の高さ − 相手の升の高さ (升の中心から双一次で引く)」(i0 〜 i1 − 1)。相手の点の無い所は NO_DIFF */
 export function cloudDiffRange(pos: Float32Array, org: number[], ref: HeightGrid, out: Float32Array, i0: number, i1: number) {
-  for (let i = i0; i < i1; i++) {
-    const z = ref.zSmooth(pos[i * 3] + org[0], pos[i * 3 + 1] + org[1]);
-    out[i] = Number.isFinite(z) ? pos[i * 3 + 2] + org[2] - z : NO_DIFF;
-  }
+  // 【変更 0.11252】計算は rust/kernels の hg_diff (0.11251 までの TypeScript は tests/unit/ref/point-compare-11252-ts.ts)
+  const k = ref.kernel();
+  try { runChunk(k, pos, out, i0, i1, undefined, (qp, n, op) => k.hg_diff(qp, n, org[0], org[1], org[2], op)); } catch (e) { ref.dropKernel(); throw e; }
 }
 
 export interface Volume {
@@ -358,37 +301,14 @@ export interface Volume {
  * 差の無い点 (相手の外) だけの升は数えない。升が多すぎるときは升を大きくする
  */
 export function volumeBetween(pos: Float32Array, n: number, org: number[], cell: number, shown: ((i: number) => boolean) | null, diff: Float32Array, maxCells = POINT_HEIGHT_GRID_CELLS): Volume {
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  const use = (i: number) => !isNoDiff(diff[i]) && (!shown || shown(i));
-  for (let i = 0; i < n; i++) {
-    if (!use(i)) continue;
-    const x = pos[i * 3], y = pos[i * 3 + 1];
-    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-  }
-  const empty = { cell, cells: 0, area: 0, fill: 0, cut: 0, fillArea: 0, cutArea: 0 };
-  if (!(x1 >= x0)) return empty;
-  let i0 = 0, j0 = 0, nx = 0, ny = 0;
-  for (;;) {
-    i0 = Math.floor((x0 + org[0]) / cell); j0 = Math.floor((y0 + org[1]) / cell);
-    nx = Math.floor((x1 + org[0]) / cell) - i0 + 1; ny = Math.floor((y1 + org[1]) / cell) - j0 + 1;
-    if (nx * ny <= maxCells) break;
-    cell *= 2;
-  }
-  const sum = new Float64Array(nx * ny), cnt = new Uint32Array(nx * ny);
-  for (let i = 0; i < n; i++) {
-    if (!use(i)) continue;
-    const c = (Math.floor((pos[i * 3 + 1] + org[1]) / cell) - j0) * nx + Math.floor((pos[i * 3] + org[0]) / cell) - i0;
-    sum[c] += diff[i]; cnt[c]++;
-  }
-  const A = cell * cell;
-  let cells = 0, fill = 0, cut = 0, fa = 0, ca = 0;
-  for (let c = 0; c < cnt.length; c++) {
-    if (!cnt[c]) continue;
-    const d = sum[c] / cnt[c];
-    cells++;
-    if (d > 0) { fill += d * A; fa += A; } else if (d < 0) { cut -= d * A; ca += A; }
-  }
-  return { cell, cells, area: cells * A, fill, cut, fillArea: fa, cutArea: ca };
+  // 【変更 0.11252】計算は rust/kernels の volume_between (0.11251 までの TypeScript は tests/unit/ref/point-compare-11252-ts.ts)
+  const mask = shown ? maskOf(shown, n) : null;
+  const r = withKernels((k, put) => {
+    const p = put(rawBytes(padF32(pos, n * 3))), m = mask ? put(mask) : null, d = put(rawBytes(padF32(diff, n)));
+    k.volume_between(p.ptr, n, org[0], org[1], cell, m ? m.ptr : 0, d.ptr, maxCells);
+    return takeF64(k);
+  });
+  return { cell: r[0], cells: r[1], area: r[2], fill: r[3], cut: r[4], fillArea: r[5], cutArea: r[6] };
 }
 
 // ---- 【追加 0.1142】最も近い点との距離 (C2C、3D) ----
@@ -401,36 +321,21 @@ export class NearIndex {
   org: number[];
   cell: number;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
   constructor(pos: Float32Array, n: number, org: number[], cell: number, use?: ((i: number) => boolean) | null, maxCells = POINT_HEIGHT_GRID_CELLS) { this.pos = pos; this.org = org; this.cell = cell;
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (let i = 0; i < n; i++) {
-      if (use && !use(i)) continue;
-      const x = pos[i * 3], y = pos[i * 3 + 1];
-      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-    }
-    if (!(x1 >= x0)) { this.start = new Uint32Array(1); this.items = new Uint32Array(0); return; }
-    for (;;) {
-      this.i0 = Math.floor((x0 + org[0]) / this.cell); this.j0 = Math.floor((y0 + org[1]) / this.cell);
-      this.nx = Math.floor((x1 + org[0]) / this.cell) - this.i0 + 1; this.ny = Math.floor((y1 + org[1]) / this.cell) - this.j0 + 1;
-      if (this.nx * this.ny <= maxCells) break;
-      this.cell *= 2;
-    }
-    const NC = this.nx * this.ny, cnt = new Uint32Array(NC + 1), at = new Int32Array(n).fill(-1);
-    for (let i = 0; i < n; i++) {
-      if (use && !use(i)) continue;
-      const c = (Math.floor((pos[i * 3 + 1] + org[1]) / this.cell) - this.j0) * this.nx + Math.floor((pos[i * 3] + org[0]) / this.cell) - this.i0;
-      at[i] = c; cnt[c + 1]++;
-    }
-    for (let c = 0; c < NC; c++) cnt[c + 1] += cnt[c];
-    this.start = cnt;
-    this.items = new Uint32Array(cnt[NC]);
-    const fill = cnt.slice(0, NC);
-    for (let i = 0; i < n; i++) if (at[i] >= 0) this.items[fill[at[i]]++] = i;
-    // 【追加 0.1501】点の座標を升の順に写して持つ (升の中の順は items と同じ)。0.1500 までは items から pos のばらばらな所を引き、
-    // メモリーの読みがキャッシュに乗らず遅かった (500 万点どうしで 15〜22 秒。reports/WASM化の再検討_1461.md)
-    const m = this.items.length, xyz = new Float32Array(m * 3);
-    for (let q = 0; q < m; q++) { const t = this.items[q] * 3; xyz[q * 3] = pos[t]; xyz[q * 3 + 1] = pos[t + 1]; xyz[q * 3 + 2] = pos[t + 2]; }
-    this.xyz = xyz;
-    this.empty = emptyDistance(cnt, this.nx, this.ny);
+    // 【変更 0.11252】升分け (升ごとの点の番号・升の順の座標・空の升の距離) は rust/kernels の near_build (0.11251 までの TypeScript は tests/unit/ref/point-compare-11252-ts.ts)
+    const mask = use ? maskOf(use, n) : null;
+    const { h, b } = withKernels((k, put) => {
+      const p = put(rawBytes(padF32(pos, n * 3))), m = mask ? put(mask) : null;
+      k.near_build(p.ptr, n, org[0], org[1], cell, m ? m.ptr : 0, maxCells);
+      return { h: takeF64(k), b: takeResult(k) };
+    });
+    if (!h[0]) { this.start = new Uint32Array(1); this.items = new Uint32Array(0); return; }
+    this.i0 = h[1]; this.j0 = h[2]; this.nx = h[3]; this.ny = h[4]; this.cell = h[5];
+    const nc = this.nx * this.ny, m = h[6];
+    this.start = u32At(b, 0, nc + 1);
+    this.items = u32At(b, (nc + 1) * 4, m);
+    const o = (nc + 1 + m) * 4;
+    this.xyz = new Float32Array(b.buffer.slice(b.byteOffset + o, b.byteOffset + o + m * 12));
+    this.empty = new Uint8Array(b.buffer.slice(b.byteOffset + o + m * 12, b.byteOffset + o + m * 12 + nc));
   }
   /** 【追加 0.1501】升の順に並べた点の座標 (原点からの差) */
   xyz: Float32Array = new Float32Array(0);
@@ -466,25 +371,12 @@ export class NearIndex {
  * start は升ごとの点の始まり (升の数 + 1)。前と後ろから 1 回ずつなぞる
  */
 export function emptyDistance(start: Uint32Array, nx: number, ny: number): Uint8Array {
-  const d = new Uint8Array(nx * ny);
-  for (let k = 0; k < nx * ny; k++) d[k] = start[k + 1] > start[k] ? 0 : 255;
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const k = j * nx + i;
-    let v = d[k];
-    if (!v) continue;
-    if (i > 0) v = Math.min(v, d[k - 1] + 1);
-    if (j > 0) { v = Math.min(v, d[k - nx] + 1); if (i > 0) v = Math.min(v, d[k - nx - 1] + 1); if (i < nx - 1) v = Math.min(v, d[k - nx + 1] + 1); }
-    d[k] = v;
-  }
-  for (let j = ny - 1; j >= 0; j--) for (let i = nx - 1; i >= 0; i--) {
-    const k = j * nx + i;
-    let v = d[k];
-    if (!v) continue;
-    if (i < nx - 1) v = Math.min(v, d[k + 1] + 1);
-    if (j < ny - 1) { v = Math.min(v, d[k + nx] + 1); if (i < nx - 1) v = Math.min(v, d[k + nx + 1] + 1); if (i > 0) v = Math.min(v, d[k + nx - 1] + 1); }
-    d[k] = v;
-  }
-  return d;
+  // 【変更 0.11252】rust/kernels の empty_distance (0.11251 までの TypeScript は tests/unit/ref/point-compare-11252-ts.ts)
+  return withKernels((k, put) => {
+    const p = put(rawBytes(start));
+    k.empty_distance(p.ptr, nx, ny);
+    return takeResult(k);
+  });
 }
 
 /**
@@ -493,31 +385,12 @@ export function emptyDistance(start: Uint32Array, nx: number, ny: number): Uint8
  * swap なら点の y を東・x を北として升を決める (面の向きに合わせる)。升が多すぎれば大きくする
  */
 export function cellOrder(pos: Float32Array, n: number, cell: number, swap = false, maxCells = POINT_HEIGHT_GRID_CELLS): Uint32Array {
-  const ord = new Uint32Array(n);
-  const ax = swap ? 1 : 0, ay = swap ? 0 : 1;
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (let i = 0; i < n; i++) {
-    const x = pos[i * 3 + ax], y = pos[i * 3 + ay];
-    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-  }
-  if (!(x1 >= x0 && y1 >= y0) || !(cell > 0) || !Number.isFinite(x1 - x0) || !Number.isFinite(y1 - y0)) { for (let i = 0; i < n; i++) ord[i] = i; return ord; }
-  let c = cell, nx = 0, ny = 0;
-  for (;;) {
-    nx = Math.floor((x1 - x0) / c) + 1; ny = Math.floor((y1 - y0) / c) + 1;
-    if (nx * ny <= maxCells) break;
-    c *= 2;
-  }
-  const cnt = new Uint32Array(nx * ny + 1), at = new Uint32Array(n);
-  for (let i = 0; i < n; i++) {
-    const x = pos[i * 3 + ax], y = pos[i * 3 + ay];
-    // 有限でない座標の点は最初の升に (どこで計算しても結果は同じ)
-    const gi = Math.floor((x - x0) / c), gj = Math.floor((y - y0) / c);
-    const k = gi >= 0 && gi < nx && gj >= 0 && gj < ny ? gj * nx + gi : 0;
-    at[i] = k; cnt[k + 1]++;
-  }
-  for (let k = 0; k < nx * ny; k++) cnt[k + 1] += cnt[k];
-  for (let i = 0; i < n; i++) ord[cnt[at[i]]++] = i;
-  return ord;
+  // 【変更 0.11251】並べ方は rust/kernels の cell_order (0.12301 までの TypeScript は tests/unit/ref/point-compare-11251-ts.ts)
+  return withKernels((k, put) => {
+    const p = put(rawBytes(padF32(pos, n * 3)));
+    k.cell_order(p.ptr, n, cell, swap ? 1 : 0, maxCells);
+    return u32At(takeResult(k), 0, n);
+  });
 }
 
 /** 点ごとの最も近い相手の点との距離 (上が正、i0 〜 i1 − 1)。maxDist より遠い点は NO_DIFF */
