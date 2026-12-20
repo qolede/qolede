@@ -147,6 +147,7 @@ mod fbx_read;   // 【追加 0.10980】FBX の節の木・配列・属性・行�
 mod gltf_read;   // 【追加 0.10981】glTF の JSON・GLB・バッファー・accessor・材質・節の木・Draco の当てはめ (src/mesh/gltf.ts の readGltf)
 mod mesh_tex;   // 【追加 0.10982】材質のファイル (.mtl) と TGA (src/mesh/obj.ts の parseMtl・parseMapArgs、mesh-texture.ts の decodeTga)
 mod step_geom;   // 【追加 0.10983】STEP・IGES と 3D メッシュの三角形を表示の頂点の束に (src/occt/convert.ts の convertOcct)
+mod vsd_doc;   // 【追加 0.10985】Visio (.vsd) の VisioDocument を模型の材料に (src/office-core/visio/vsd.ts の readVsd・vsd-stream.ts の vsdTree)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate.rs の展開が置き、consumed() で読む)
