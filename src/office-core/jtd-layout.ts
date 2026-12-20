@@ -75,6 +75,10 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   const colW = (innerW - colGapPx * (nCols - 1)) / nCols;
   const textWMm = !ps ? 0 : vert ? ps.paperMm[1] - ps.marginsMm[0] - ps.marginsMm[1]
     : (ps.paperMm[0] - ps.marginsMm[2] - ps.marginsMm[3] - (nCols > 1 ? ps.colGapMm * (nCols - 1) : 0)) / nCols;   // 1 行の長さ (mm)
+  // 【追加 0.11041】横書きの字送り (mm) = 本文の幅 ÷ 1 行の字数。ただし字の大きさより狭くはしない。一太郎は、字数 × 字の大きさが
+  // 本文の幅より広い文書 (12 pt・37.5 字・幅 155 mm など) でも字を詰めず、字の大きさの字送りで並べて行を右の余白へはみ出させる
+  // (公告の PDF で 1 行が 185.7 mm まで)。0.10962 までは字間を負にして詰めていた (14,274 件のうち 1,322 件)
+  const hCharMm = !ps ? 0 : Math.max(textWMm / ps.charsPerLine, ps.fontPt * 25.4 / 72);
   // 【追加 0.261】段落ごとの行送り (改行幅) と、表・罫線の字の格子。標準の行送り = (用紙の高さ − 上下の余白) ÷ 行数 (mm)、
   // 1 字 = 本文の幅 ÷ 1 行の字数、格子の 1 単位 = 1 字の 1/4。格子で表が本文の幅より 2 字を超えて広いときは縮める (ezpz の layout.rs)
   const pitchMm = !ps ? 0 : (vert ? ps.paperMm[0] - ps.marginsMm[2] - ps.marginsMm[3] : ps.paperMm[1] - ps.marginsMm[0] - ps.marginsMm[1]) / ps.linesPerPage;   // 【変更 0.275】縦書きは横に並ぶ
@@ -134,7 +138,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       pg.style.setProperty('--jtd-lh', pitchMm.toFixed(2) + 'mm');   // 【変更 0.275】縦書きは (用紙の幅 − 左右の余白) ÷ 行数
       // 字送り = (用紙の幅 − 左右の余白) ÷ 1 行の字数。文字の大きさとの差を字間にして、1 行に入る字数を一太郎に近づける。
       // ぴったりにすると、端数の丸めで 1 行の字数ちょうどの行 (右寄せの日付など) が折り返すので、字送りを 1% 詰める
-      const ls = (vCharMm !== null ? vCharMm : textWMm / ps.charsPerLine) * FIT_PITCH - ps.fontPt * 25.4 / 72;   // 【変更 0.273】段組のときは 1 段の幅 (【変更 0.1201】縦書きの段組は vCharMm)
+      const ls = (vCharMm !== null ? vCharMm : hCharMm) * FIT_PITCH - ps.fontPt * 25.4 / 72;   // 【変更 0.273】段組のときは 1 段の幅 (【変更 0.1201】縦書きの段組は vCharMm)
       if (Math.abs(ls) < 3) pg.style.setProperty('--jtd-ls', (ls / (ps.fontPt * 25.4 / 72)).toFixed(4) + 'em');   // 【変更 0.282】文字の大きさに比例 (em)   // 半角の文字はこの半分 (CSS の .jtd-h)
       // 【追加 0.262】タブの間隔。文書にタブ位置の一覧があればその間隔、無ければ標準の文字の大きさの 4 字分
       const tab = fmTabMm > 0 ? fmTabMm : ps.fontPt * 25.4 / 72 * 4;
@@ -334,7 +338,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 字下げの単位は半角の桁 (0.5em) か 1/100 mm。1 行目の位置は余白から測る
   // 【追加 0.263】タブの桁。tabPitch = 1 字の字送り (mm。--jtd-ls と同じく 1% 詰め)、tabCols = タブ位置の間隔 (半角の桁)。
   // 文書にタブ位置の一覧 (0x2A) があればその間隔を桁に直し、無ければ 4 字 (8 桁)
-  const tabPitch = ps ? textWMm / ps.charsPerLine * FIT_PITCH : null;   // 【変更 0.273】段組のときは 1 段の幅
+  const tabPitch = ps ? hCharMm * FIT_PITCH : null;   // 【変更 0.11041】字の大きさより狭くしない   // 【変更 0.273】段組のときは 1 段の幅
   const tabCols = tabPitch && fmTabMm > 0 ? Math.max(1, Math.round(fmTabMm / (tabPitch / 2))) : 8;
   // 【追加 0.351】LineMark の行で改行するか。縦書きの文書では使わない (N_A4TT3_23_28_10.JTD は縦書きの 3 段組で、一太郎の 1 行は
   // 23 字。Qolédé は縦書きの段組を組まないので、23 字で改行すると 1 段に長さの 1/3 しか入らず、3 枚が 7 枚になった)
