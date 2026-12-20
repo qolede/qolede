@@ -68,7 +68,7 @@ fn strip_q(s: &str) -> String {
     if b > a && q(w[b - 1]) { b -= 1; }
     w[a..b].iter().collect()
 }
-pub(crate) fn collect_styles(d: &Doc, st: &mut St, root: usize) {
+pub(crate) fn collect_styles(d: &Doc, st: &mut St, root: usize) {   // font-face-decls・styles・automatic-styles を読み、書体・既定のスタイル・段落や文字のスタイル・リスト・ページの配置を St の表に集める
     for sec in kids(d, Some(root)) {
         let n = lname(d, sec);
         if n == "font-face-decls" {
@@ -153,7 +153,7 @@ fn pt_of(s: Option<&str>, base: f64) -> Option<f64> {
     }
     len_px(Some(s)).map(|px| px * 0.75)
 }
-pub(crate) fn apply_text(st: &St, r: &mut Chp, t: &Rec) {
+pub(crate) fn apply_text(st: &St, r: &mut Chp, t: &Rec) {   // 文字の性質 t (書体・大きさ・太さ・斜体・線・色など) を、文字の書式 r に重ねる
     let fa = font_name(st, rget(t, "font-name"), rget(t, "font-family"));
     let fe = font_name(st, rget(t, "font-name-asian"), rget(t, "font-family-asian"));
     if fa.is_some() { r.fa = fa; }
@@ -180,7 +180,7 @@ pub(crate) fn apply_text(st: &St, r: &mut Chp, t: &Rec) {
 #[derive(Clone, Default)]
 pub(crate) struct Pap { pub(crate) jc: Option<f64>, pub(crate) ind_l: Option<f64>, pub(crate) ind_r: Option<f64>, pub(crate) ind_f: Option<f64>, pub(crate) sp_b: Option<f64>, pub(crate) sp_a: Option<f64>, pub(crate) line: Option<f64>, pub(crate) mult: Option<bool>, pub(crate) pbb: bool }
 fn nz(v: Option<f64>) -> Option<f64> { v.filter(|x| *x != 0.0 && !x.is_nan()) }
-pub(crate) fn pap_of(p: &Rec) -> Pap {
+pub(crate) fn pap_of(p: &Rec) -> Pap {   // 段落の性質 p (揃え・字下げ・行間・前後の間隔・罫線・塗りなど) から段落の書式 Pap を作る
     let mut pp = Pap::default();
     pp.jc = match rget(p, "text-align") { Some("start") | Some("left") => Some(0.0), Some("center") => Some(1.0), Some("end") | Some("right") => Some(2.0), Some("justify") => Some(3.0), _ => None };
     if pp.jc == Some(3.0) && rget(p, "text-align-last") == Some("justify") { pp.jc = Some(4.0); }
@@ -204,7 +204,7 @@ pub(crate) fn pap_of(p: &Rec) -> Pap {
 // ---- 箇条書き ----
 #[derive(Clone)]
 pub(crate) struct ListLevel { pub(crate) kind: u8, pub(crate) bullet: S, pub(crate) fmt: S, pub(crate) prefix: S, pub(crate) suffix: S, pub(crate) start: f64, pub(crate) ind_l: Option<f64>, pub(crate) ind_f: Option<f64>, pub(crate) display: f64 }   // kind: 0 なし・1 記号・2 番号
-pub(crate) fn list_level(d: &Doc, st: &St, style: Option<&str>, level: f64) -> Option<ListLevel> {
+pub(crate) fn list_level(d: &Doc, st: &St, style: Option<&str>, level: f64) -> Option<ListLevel> {   // リストのスタイル名 style の level の水準 (番号の書式・接頭・接尾・字下げ) を読む。無ければ None
     let ls = *st.lists.get(tro(style)?)?;
     let e = kids(d, Some(ls)).into_iter().find(|&k| nums(oas(d, Some(k), "level").as_deref(), 1.0) == level)?;
     let n = lname(d, e);
@@ -242,7 +242,7 @@ fn fcc(x: f64) -> u16 { if !x.is_finite() { 0 } else { (x.trunc() as i64).rem_eu
 fn jsn(n: f64) -> S { us(&js_num_str(n)) }
 /// String(x).replace(/\d/g, c => d[+c])
 fn digitwise(x: f64, d: &str) -> S { let dd: Vec<char> = d.chars().collect(); js_num_str(x).chars().map(|c| if let Some(v) = c.to_digit(10) { dd[v as usize] } else { c }).collect::<String>().encode_utf16().collect() }
-fn zh_number(n: f64, digits: &str, mult: &str, man: &str, lead10: bool) -> S {
+fn zh_number(n: f64, digits: &str, mult: &str, man: &str, lead10: bool) -> S {   // 漢数字・大字などの位取りの数 (1 以上 1 億未満の整数) を digits・mult・man の字で作る (範囲外は普通の数の文字)
     if !(n >= 1.0 && n < 1e8) || n != n.floor() { return jsn(n); }
     let dg: Vec<char> = digits.chars().collect(); let ml: Vec<char> = mult.chars().collect();
     let under = |x: f64, lead: bool| -> String {
@@ -332,7 +332,7 @@ fn safe_decode(s: &str) -> String {
 // ---- 用紙 ----
 #[derive(Clone)]
 struct Sect { cp_end: Option<f64>, pg_w: f64, pg_h: f64, mt: f64, mb: f64, ml: f64, mr: f64, cols: f64, pitch: Option<f64>, vertical: bool }
-fn sect_of(d: &Doc, st: &St, master: Option<&str>) -> Sect {
+fn sect_of(d: &Doc, st: &St, master: Option<&str>) -> Sect {   // マスターページ名 master のページの配置 (用紙・余白・段組み・行の格子) を節 Sect にする。無ければ最初のマスターを使う
     let mut s = Sect { cp_end: None, pg_w: 11906.0, pg_h: 16838.0, mt: 1440.0, mb: 1440.0, ml: 1440.0, mr: 1440.0, cols: 1.0, pitch: None, vertical: false };
     let key = tro(master).map(|x| x.to_string()).or(st.first_master.clone().filter(|x| !x.is_empty())).unwrap_or_else(|| "Standard".into());
     let mp = st.masters.get(&key).copied().or_else(|| st.first_master.as_ref().and_then(|f| st.masters.get(f).copied()));
@@ -399,7 +399,7 @@ pub(crate) fn spaces(n: f64) -> R<S> {
 pub(crate) fn attr_num(d: &Doc, e: usize, name: &str, def: f64) -> f64 { nums(oas(d, Some(e), name).as_deref(), def) }
 
 impl<'a> Ctx<'a> {
-    fn para_style(&mut self, name: Option<&str>) -> &PS {
+    fn para_style(&mut self, name: Option<&str>) -> &PS {   // 段落のスタイル名 name の性質を継承をたどって求め、覚えておく (同じ名前は覚えたものを返す)
         let key = name.unwrap_or("").to_string();
         if !self.para_cache.contains_key(&key) {
             let nm = tro(name).unwrap_or("Standard");
@@ -538,7 +538,7 @@ impl<'a> Ctx<'a> {
         self.counters.insert(key.into(), c.clone());
         Ok(c)
     }
-    fn number_label(&mut self, key: &str, level: f64, lv: &ListLevel) -> R<S> {
+    fn number_label(&mut self, key: &str, level: f64, lv: &ListLevel) -> R<S> {   // 番号付きリストの水準 level の見出しの文字 (接頭・数・接尾) を作る。表示する水準の数 (display) 分の数を . でつなぐ
         let c = self.count_only(key, level, lv.start)?;
         let mut out = lv.prefix.clone();
         let mut dd = jmax(1.0, level - lv.display + 1.0);

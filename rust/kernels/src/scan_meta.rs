@@ -454,7 +454,7 @@ fn record_items(d: &Doc, rec: Node, actual: &[u16], o: &mut String) {
     }
     o.push(']');
 }
-fn pick_level(d: &Doc, leaves: &[usize], names: &[S], tags: &[S]) -> S {
+fn pick_level(d: &Doc, leaves: &[usize], names: &[S], tags: &[S]) -> S {   // ラベルの候補 tags に合う葉の値を返す。名前が完全に一致するものを先に、無ければ名前が含む形で一番短い名前のものを選ぶ
     for t in tags {
         let up = upper(t);
         for (i, &e) in leaves.iter().enumerate() { if names[i] == up { let v = val_of(d, e); if !v.is_empty() { return v; } } }
@@ -599,7 +599,7 @@ const EXTS: [&str; 41] = ["tif", "tiff", "jpg", "jpeg", "jpe", "jfif", "jif", "p
     "heic", "heif", "heifs", "heics", "avci", "avcs", "hif", "avif", "jp2", "j2k", "j2c", "jpx", "jpf", "jpc", "jxr", "hdp", "wdp",
     ".pdf", ".sfc", ".sxf", ".p21", ".dxf"];
 const EXTS2: [&str; 7] = [".dwg", ".jww", "jwc", ".jws", ".jwk", ".dgn", ".dwf"];
-fn smart_label(d: &Doc, rec: Node, actual: &[u16]) -> (S, S, S) {
+fn smart_label(d: &Doc, rec: Node, actual: &[u16]) -> (S, S, S) {   // 記録 rec の中から実際の値 actual を持つ葉を見つけ、その前後の項目の名前から、ふさわしい 3 つの表示用の文字 (見出しなど) を作る
     let mut leaves = own_leaves(d, rec, actual);
     let self_leaf = leaves.iter().copied().find(|&l| val_of(d, l) == actual);
     let own_block: Option<Node> = self_leaf.map(|s| d.els[s].parent);
@@ -734,7 +734,7 @@ fn text_at(d: &Doc, rec: usize, path: &[&str]) -> Option<(S, S)> {
     for (i, n) in path.iter().enumerate() { if i > 0 { tag.push(0x2F); } tag.extend(n.encode_utf16()); }
     Some((tag, t))
 }
-fn profile_record_of(d: &Doc, leaf: usize, p: &Prof, root: usize) -> Option<usize> {
+fn profile_record_of(d: &Doc, leaf: usize, p: &Prof, root: usize) -> Option<usize> {   // 項目 leaf が属する記録の要素を、様式 p の記録名から親をたどって探す (根までに無ければ None)
     let par = d.els[leaf].parent;
     if !p.record.is_empty() {
         let mut e = par;
@@ -823,7 +823,7 @@ fn pick(d: &Doc, tags: &[&str]) -> S {
     S::new()
 }
 #[no_mangle]
-pub extern "C" fn scan_info(id: u32, idx: u32) -> i32 {
+pub extern "C" fn scan_info(id: u32, idx: u32) -> i32 {   // 読み込んだ管理ファイル idx から、工事名称・業務名称・発注者・受注者・場所などの全体の情報を探して結果に出す
     let Some(sess) = sessions().get(&id) else { return -1 };
     let Some(d) = sess.docs.get(idx as usize) else { return -1 };
     let mut name = pick(d, &["工事名称", "KOUJI_NAME"]);

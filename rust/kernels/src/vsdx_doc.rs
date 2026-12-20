@@ -89,7 +89,7 @@ fn read_sheet(d: &Doc, el: usize) -> Sheet {
     }
     sh
 }
-fn j_sheet(o: &mut String, sh: &Sheet) {
+fn j_sheet(o: &mut String, sh: &Sheet) {   // 形 (または様式) の Sheet のセルと節を JSON にする
     j_cells(o, &sh.cells);
     o.push_str(",[");
     for (i, (k, s)) in sh.secs.keys.iter().zip(&sh.secs.vals).enumerate() {
@@ -111,7 +111,7 @@ fn j_cells(o: &mut String, c: &OMap<S>) {
 }
 /// <Text> の中身を、Character (cp)・Paragraph (pp) の印ごとに分ける。fld は表示の値がそのまま入っている
 fn read_text(d: &Doc, el: usize, o: &mut String) {
-    fn walk(d: &Doc, e: usize, cp: &mut S, pp: &mut S, o: &mut String, first: &mut bool) {
+    fn walk(d: &Doc, e: usize, cp: &mut S, pp: &mut S, o: &mut String, first: &mut bool) {   // 文字の要素の並び e をたどり、書式の指定 (cp・pp) が変わるごとに区切って文字の断片を JSON に出す
         for c in &d.els[e].kids {
             let push = |o: &mut String, first: &mut bool, t: &[u16], cp: &S, pp: &S| {
                 if !*first { o.push(','); }
@@ -232,7 +232,7 @@ fn js_upper(s: &[u16]) -> S {
 fn attr_num(d: &Doc, e: usize, n: &str) -> f64 { match oa(d, Some(e), n) { Some(v) => js_number(v), None => 0.0 } }
 #[derive(Clone)]
 struct Clr { color: Option<S>, ph: bool, tint: f64, shade: f64, scheme: Option<S> }
-fn read_clr(d: &Doc, el: Option<usize>) -> Clr {
+fn read_clr(d: &Doc, el: Option<usize>) -> Clr {   // 色の要素 (srgbClr・sysClr・schemeClr・prstClr) を読み、色・明るさの係数 (tint・shade)・テーマの名前を Clr にする
     let mut out = Clr { color: None, ph: false, tint: 1.0, shade: 1.0, scheme: None };
     let Some(el) = el else { return out };
     let Some(c) = child_of(d, el, &["srgbClr", "sysClr", "schemeClr", "prstClr"]) else { return out };
@@ -254,7 +254,7 @@ fn j_fill(o: &mut String, color: &Option<S>, ph: bool, tint: f64, shade: f64) {
 }
 /// 数 (±Infinity は ±1e999。JSON.parse で ±Infinity に戻る)
 fn jinf(o: &mut String, v: f64) { if v.is_infinite() { o.push_str(if v > 0.0 { "1e999" } else { "-1e999" }); } else { jn(o, v); } }
-fn theme(d: &Doc, root: Option<usize>, o: &mut String) {
+fn theme(d: &Doc, root: Option<usize>, o: &mut String) {   // テーマの clrScheme から 12 色 (dk1・lt1・…・folHlink) を読んで JSON にする。無ければ null
     let Some(cs) = first_of(d, root, "clrScheme", true) else { o.push_str("null"); return };
     let names = ["dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"];
     let mut sch: Vec<(&str, S)> = Vec::new();

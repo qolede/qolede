@@ -64,7 +64,7 @@ fn thunder(u8s: &[u8], w: usize, h: usize) -> Vec<u8> {
     }
     out
 }
-fn next2(u8s: &[u8], w: usize, h: usize) -> Vec<u8> {
+fn next2(u8s: &[u8], w: usize, h: usize) -> Vec<u8> {   // NeXT 方式の圧縮 (2 ビット/画素) を行ごとの並びに広げる (0 は行そのまま、0x40 は位置と長さつきの複写)
     let row_bytes = w.div_ceil(4);
     let mut out = vec![0xFFu8; row_bytes * h];
     let len = u8s.len();
@@ -205,7 +205,7 @@ fn float_predictor(b: &[u8], width: usize, spp: usize, bps: u32, lsb: bool) -> V
     }
     out
 }
-fn float_roughness(b: &[u8], bps: u32, strict: bool) -> f64 {
+fn float_roughness(b: &[u8], bps: u32, strict: bool) -> f64 {   // 浮動小数の画素 (bps ビット) の先頭 512 個の隣どうしの差の平均から「粗さ」を求める (strict なら不正な値で打ち切る)
     let nb = (bps / 8) as usize;
     let n = 512.min(b.len() / nb);
     let (mut prev, mut sum, mut cnt, mut prev_bad, mut seen) = (0f64, 0f64, 0usize, false, false);
@@ -220,7 +220,7 @@ fn float_roughness(b: &[u8], bps: u32, strict: bool) -> f64 {
     if strict && (cnt as f64) < n as f64 / 4.0 { return 1.0; }
     if cnt > 0 { sum / cnt as f64 } else { 0.0 }
 }
-fn predictor_odd(b: &mut [u8], width: usize, spp: usize, bps: u32, le: bool) {
+fn predictor_odd(b: &mut [u8], width: usize, spp: usize, bps: u32, le: bool) {   // predictor (差分) を、8 ビットの倍数でないビット数 (bps) の画素に対して行ごとに戻す
     let row_samples = width * spp;
     let row_bytes = (row_samples as u64 * bps as u64).div_ceil(8) as usize;
     if row_bytes == 0 { return; }
@@ -242,7 +242,7 @@ fn predictor_odd(b: &mut [u8], width: usize, spp: usize, bps: u32, le: bool) {
         y += 1;
     }
 }
-fn unpack_odd(b: &[u8], row_samples: usize, rows: usize, bps: u32, sfmt: u32) -> Vec<f64> {
+fn unpack_odd(b: &[u8], row_samples: usize, rows: usize, bps: u32, sfmt: u32) -> Vec<f64> {   // 8 ビットの倍数でないビット数 (bps) の画素を行ごとに取り出し、符号つき・浮動小数などの形式 sfmt に従って数にする
     let mut out = vec![0f64; row_samples * rows];
     let row_bits = (row_samples as u64 * bps as u64).div_ceil(8) * 8;
     let (half, full) = (1u64 << (bps - 1), 2f64.powi(bps as i32));
@@ -574,7 +574,7 @@ pub unsafe extern "C" fn tiff_lab(samples: *const u8, n: usize, spp: usize, icc:
     set_result(out);
     0
 }
-fn lab_to_rgb(l: f64, a: f64, b: f64) -> [u8; 3] {
+fn lab_to_rgb(l: f64, a: f64, b: f64) -> [u8; 3] {   // CIE L*a*b* を sRGB の 3 バイトにする
     let fy = (l + 16.0) / 116.0;
     let fx = fy + a / 500.0;
     let fz = fy - b / 200.0;

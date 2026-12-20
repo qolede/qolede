@@ -161,7 +161,7 @@ fn split_cells(s: &[u16]) -> Vec<&[u16]> {
     out.push(&s[a..]);
     out
 }
-fn tolerance(o: &mut Out, d: &[f64], text: &[u16]) {
+fn tolerance(o: &mut Out, d: &[f64], text: &[u16]) {   // 幾何公差の枠 (記号・値・基準の欄) を描く線と文字にする。文字の高さと隙間が無ければ 2.5・高さの 1/4 を使う
     let (insx, insy, xdx, xdy, height, gap) = (d[0], d[1], d[2], d[3], d[4], d[5]);
     let h = if height > 0.0 && height.is_finite() { height } else { 2.5 };
     let g = if gap > 0.0 && gap.is_finite() { gap } else { h * 0.25 };
@@ -205,7 +205,7 @@ fn slice_range(len: usize, start: f64, end: f64) -> (usize, usize) {
     let (a, b) = (rel(start), rel(end));
     (a, if b > a { b } else { a })
 }
-fn mesh(o: &mut Out, d: &[f64]) {
+fn mesh(o: &mut Out, d: &[f64]) {   // メッシュを描く。辺 (2 つ組) があれば線に、無ければ面 (点の数つきの並び) を折れ線・多角形にする。範囲外の番号は捨てる
     let (np, nf, ne) = (d[0], d[1] as usize, d[2] as usize);
     let faces = &d[3..3 + nf];
     let edges = &d[3 + nf..3 + nf + ne];
@@ -230,7 +230,7 @@ fn mesh(o: &mut Out, d: &[f64]) {
         }
     }
 }
-fn ole(o: &mut Out, d: &[f64], name: Option<&[u16]>) {
+fn ole(o: &mut Out, d: &[f64], name: Option<&[u16]>) {   // OLE の貼り付けの枠 (2 点の長方形) を、名前の文字つきの枠にする。2 点が縦か横にそろっていれば何も描かない
     let a = P { x: d[0], y: d[1], id: 1.0 };
     let b = P { x: d[2], y: d[3], id: 2.0 };
     if !(finite(a) && finite(b)) || a.x == b.x || a.y == b.y { return; }
@@ -252,7 +252,7 @@ fn shape(o: &mut Out, d: &[f64]) {
     let q = [at(0.0, 0.0), at(1.0, 0.0), at(1.0, 1.0), at(0.0, 1.0)];
     o.poly(true, &q);
 }
-fn underlay(o: &mut Out, d: &[f64], typ: &[u16], file: Option<&[u16]>) {
+fn underlay(o: &mut Out, d: &[f64], typ: &[u16], file: Option<&[u16]>) {   // PDF・DWF などの下敷き (underlay) の挿入位置・倍率・回転・切り抜きの枠・ファイル名を、枠と文字の描画にする
     let ins = P { x: d[0], y: d[1], id: 1.0 };
     let (sx, sy, rot) = (d[2], d[3], d[4]);
     let n = d[5] as usize;
@@ -292,7 +292,7 @@ fn arc_char_w(c: u32) -> f64 {
     0.6
 }
 fn or0(v: f64) -> f64 { if v != 0.0 && !v.is_nan() { v } else { 0.0 } }
-fn arc_text(o: &mut Out, d: &[f64], text: &[u16]) {
+fn arc_text(o: &mut Out, d: &[f64], text: &[u16]) {   // 弧に沿った文字を、中心・半径・始終の角度・字間・向きに従って 1 字ずつの置き場にする
     let (cx, cy, radius, sdeg, edeg, height, wf0, char_sp, off_arc, off_right, off_left) = (d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[8], d[9], d[10]);
     let (reverse, direction, align, position) = (d[11] != 0.0, d[12], d[13], d[14]);
     // 字 (サロゲートの対は 1 字、対になっていないものも 1 字)
