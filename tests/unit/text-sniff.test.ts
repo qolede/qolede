@@ -57,8 +57,8 @@ describe('表にする前と同じ答え', () => {
 });
 
 test('表の順と、見る拡張子・先頭の長さ', () => {
-  expect(TEXT_SNIFFS.map(d => d.key)).toEqual(['isGeo', 'isLx', 'isBed', 'soilKind', 'isPts', 'gridKind']);
-  expect(TEXT_SNIFFS.map(d => d.head('xml'))).toEqual([65536, 8192, 8192, 8192, 16384, 65536]);
+  expect(TEXT_SNIFFS.map(d => d.key)).toEqual(['isGeo', 'isLx', 'isBed', 'soilKind', 'isPts', 'isPts', 'gridKind']);   // 【変更 0.12302】.json の isPts (展開した SOG の meta.json) を足した
+  expect(TEXT_SNIFFS.map(d => d.head('xml'))).toEqual([65536, 8192, 8192, 8192, 16384, 1 << 20, 65536]);
   expect(TEXT_SNIFFS[0].head('json')).toBe(GEOJSON_SNIFF_BYTES);
   expect(TEXT_SNIFFS[0].head('kml')).toBe(4096);
 });
