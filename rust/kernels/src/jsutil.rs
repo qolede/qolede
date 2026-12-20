@@ -80,9 +80,14 @@ fn push_dec(out: &mut String, m: u64, f: usize, strip: bool) {
     let p = [1u64, 10, 100, 1000, 10_000, 100_000, 1_000_000][f];
     let _ = write!(out, "{}", m / p);
     if f == 0 { return; }
-    let mut d = format!("{:0w$}", m % p, w = f);
-    if strip { while d.ends_with('0') { d.pop(); } if d.is_empty() { return; } }
-    out.push('.'); out.push_str(&d);
+    // 小数の桁 (前に 0 を詰める。【変更 0.10988】format! の文字列を作らない)
+    let mut d = [b'0'; 6];
+    let mut r = m % p;
+    for i in (0..f).rev() { d[i] = b'0' + (r % 10) as u8; r /= 10; }
+    let mut n = f;
+    if strip { while n > 0 && d[n - 1] == b'0' { n -= 1; } if n == 0 { return; } }
+    out.push('.');
+    for &c in &d[..n] { out.push(c as char); }
 }
 /// (x).toFixed(f) (f は 0〜20。正確な 10 進で丸め、真ん中は大きい方へ。1e21 以上は String(x))
 /// 【変更 0.9811】sima.rs から移した (点群の CSV も使う)。小数 f 桁にちょうど当たる数は桁をそのまま書く早道
@@ -95,6 +100,15 @@ pub(crate) fn js_to_fixed_push(out: &mut String, x: f64, f: usize) {
     let ax = x.abs();
     if neg { out.push('-'); }
     if let Some(m) = exact_dec(ax, f) { push_dec(out, m, f, false); return; }
+    // 【追加 0.10988】早道: x·10^f が 1e9 未満なら掛け算の誤差は 1.2e-7 未満。小数部が真ん中 (0.5) から 1e-6 より離れていれば
+    // 丸めの向きは正確な 10 進と同じ (Visio の道筋の座標など、toFixed(2) を多く書く所が 2 倍余り速い)
+    if f <= 6 {
+        let k = ax * [1.0, 10.0, 100.0, 1e3, 1e4, 1e5, 1e6][f];
+        if k < 1e9 {
+            let fl = k.floor(); let fr = k - fl;
+            if (fr - 0.5).abs() > 1e-6 { push_dec(out, (if fr > 0.5 { fl + 1.0 } else { fl }) as u64, f, false); return; }
+        }
+    }
     let long = format!("{:.*}", f + 30, ax);   // Rust の桁は正確な 10 進 (30 桁足せば真ん中かどうかが分かる)
     let cut = long.len() - 30;
     let (head, tail) = long.split_at(cut);
