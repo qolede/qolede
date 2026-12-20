@@ -428,6 +428,8 @@ export function decodeCadTextCodes(s: string) {
   if (kk.memory.buffer.byteLength > 32 << 20) textK = null;
   return out;
 }
+// 【追加 0.11838】parseMtext に渡されたとき、同じ置き換えを部品の中で掛ける印 (mtext.ts から model.ts を読むと回り込みになるので印で見分ける)
+decodeCadTextCodes.inKernel = true;
 // 図面の頭の変数 (DXF の HEADER・DWG のヘッダー。$INSUNITS など) を名前で引く表
 export class CadHeader { // mathacad/model/CadHeader.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)

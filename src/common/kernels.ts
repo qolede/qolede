@@ -83,6 +83,7 @@ export interface KernelsExports {
   cad_annot_build(kind: number, ptr: number, n: number, tp: number, tn: number): void;   // 【追加 0.11056】注釈の図形の組み立て (cad_build.rs)
   cad_fit_spline(ptr: number, n: number): void;   // 【追加 0.11111】通過点のスプラインの制御点とノット (cad_spline.rs)
   cad_text_decode(ptr: number, n: number): void;   // 【追加 0.11114】図面の文字の書き方の印を直す (cad_mtext.rs)
+  cad_mtext_parse(ptr: number, n: number, h: number, wf: number, trk: number, deco: number, height: number, mode: number): void;   // 【追加 0.11838】MTEXT の書式の読み (cad_mtext.rs)
   dxf_doc_acds(s: number, e: number): number;   // 【追加 0.10860】ACDSDATA の ASM_Data
   // 【追加 0.10871】3D の形と点群の一覧の縮小画像 (geom_thumb.rs)
   gt_begin(size: number): void;
