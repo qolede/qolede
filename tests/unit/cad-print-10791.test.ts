@@ -33,6 +33,9 @@ async function svgOf(dxf: string, enabled: boolean, o: Record<string, unknown>, 
 // 【追加 0.10842】試験の DOM には字の幅を測る canvas が無いので、字の数で決める (両端揃え・フィットの文字は JS で測る)
 vi.spyOn(SvgPrintContext.prototype, 'measureText').mockImplementation(function (this: unknown, s: string) { return { width: 7 * String(s).length } as TextMetrics; });
 
+// 【追加 0.11171】画面の描きで使う Path2D (試験の DOM には無い。印刷の間は print.ts が自前の道に替える)
+if (!(globalThis as any).Path2D) (globalThis as any).Path2D = class { moveTo() {} lineTo() {} closePath() {} rect() {} arc() {} ellipse() {} addPath() {} };
+
 afterEach(() => { CadDrawKernel.enabled = true; });
 
 describe('0.10791 図面の印刷も命令の束で描く', () => {

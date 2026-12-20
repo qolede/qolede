@@ -35,7 +35,9 @@ const O_LW = 1, O_COLOR = 2, O_DASH = 3, O_DOFF = 4, O_BEGIN = 5, O_MOVE = 6, O_
   O_PBEGIN = 31, O_PMOVE = 32, O_PLINE = 33, O_PCLOSE = 34, O_PDONE = 35, O_PFILL = 36, O_PSTROKE = 37, O_PCLIP = 38, O_ALPHA = 39, O_PSEL = 40,
   O_RAWDASH = 41,
   // 【追加 0.11061】幅を測って収める文字・飾りの線
-  O_FITM = 42, O_FITSCALE = 43, O_DECO = 44;   // 【追加 0.11021】setLineDash (save の中なので模様の控えは変えない)
+  O_FITM = 42, O_FITSCALE = 43, O_DECO = 44,
+  // 【追加 0.11171】ハッチングの文字の枠の切り抜き・グラデーション
+  O_TBCLIP = 45, O_GRADFILL = 46;   // 【追加 0.11021】setLineDash (save の中なので模様の控えは変えない)
 const ALIGNS: CanvasTextAlign[] = ['left', 'center', 'right'];
 const BASES: CanvasTextBaseline[] = ['alphabetic', 'bottom', 'middle', 'top'];
 /** 1 回に命令にする図形の数 (この数ごとに描く時間の持ち時間を見る) */
@@ -197,13 +199,14 @@ function build(r: any, cache: Cache): CadDrawScene | null {
         } else if (k === K_GROUP) data.push(kids!.length);
         else if (k === K_HATCH) {
           // 塗りと模様に使う輪 (方式 75 で選ぶ) と輪郭の輪。線の位置を決める外接矩形・角度・間隔 (並べ方は cad_draw.rs の paint_hatch)
-          const e = ent as CadHatch, loops = e.boundaries().filter(l => l.length >= 3);
+          const e = ent as CadHatch, tbSet = e.textBoxes && e.textBoxes.length ? new Set(e.textBoxes) : null;
+          const loops = e.boundaries().filter((l, kk) => l.length >= 3 && !tbSet?.has(kk));   // 【変更 0.11171】文字の枠の輪は塗らない (切り抜きに使う)
           const fill = e.style ? R.hatchLoopsForStyle(e, loops) as typeof loops : loops;
           // 【変更 0.11021】方式 3 = 模様の線の組 (基準点・ずれ・破線)。組は輪の後に [角度, 基準点 x・y, ずれ x・y, 破線の数, 破線…]
           const mode = e.opaque ? 0 : e.hType === CadHatch.HatchType.SOLID ? 1 : patHatch(e) ? 3 : 2;
           const bb = mode >= 2 && loops.length ? e.bounds() : null;
           const at = data.length;
-          data.push(0, mode, fill === loops ? 1 : 0, bb ? bb.minX : NaN, bb ? bb.minY : NaN, bb ? bb.maxX : NaN, bb ? bb.maxY : NaN, e.ang || 0, e.scl,
+          data.push(0, mode, (fill === loops ? 1 : 0) | (tbSet && e.boundaries().some((l, kk) => l.length >= 3 && tbSet.has(kk)) ? 2 : 0) | (e.opaque && e.grad ? 4 : 0), bb ? bb.minX : NaN, bb ? bb.minY : NaN, bb ? bb.maxX : NaN, bb ? bb.maxY : NaN, e.ang || 0, e.scl,
             loops.length, fill === loops ? 0 : fill.length);
           for (const l of fill === loops ? loops : [...fill, ...loops]) { data.push(l.length); for (const q of l) data.push(q.x, q.y); }
           if (mode === 3) { data.push(e.patLines!.length); for (const l of e.patLines!) data.push(l.a, l.x, l.y, l.dx, l.dy, l.dash.length, ...l.dash); }
@@ -326,10 +329,8 @@ function dimKids(r: any, ent: CadEntity): CadEntity[] | null {
  * 【追加 0.10845】ハッチングを命令の束で描けるか。文字の枠を切り抜くもの・グラデーション・模様の線の組が 2 つ以上か破線のあるものは
  * 今までどおり JS の _paintHatch で描く
  */
-function hatchByKernel(e: CadHatch): boolean {
-  if (e.textBoxes && e.textBoxes.length) return false;
-  if (e.opaque) return !e.grad;
-  return true;   // 【変更 0.11021】模様の線の組が 2 つ以上か破線のあるもの (drawHatchPatLines) も束で描く
+function hatchByKernel(_e: CadHatch): boolean {
+  return true;   // 【変更 0.11171】文字の枠の切り抜き・グラデーションも束 (O_TBCLIP・O_GRADFILL)。【変更 0.11021】模様の線の組が 2 つ以上か破線のあるもの (drawHatchPatLines) も束で描く
 }
 /** 【追加 0.11021】模様の線の組で引くハッチングか (_paintHatch と同じ見分け) */
 function patHatch(e: CadHatch): boolean {
@@ -480,6 +481,33 @@ function replay(r: any, ctx: CanvasRenderingContext2D, o: Float64Array, sc: CadD
       case O_FITM: { const t = sc.texts[o[i + 1]]; fitW = ctx.measureText(t.slice(o[i + 2], o[i + 3])).width; i += 4; break; }
       case O_FITSCALE: { if (fitW > 0.01) { const k = o[i + 1] / fitW; ctx.scale(k, o[i + 2] ? k : 1); } i += 3; break; }
       case O_DECO: { const t = sc.texts[o[i + 3]]; r._strokeDeco(t.slice(o[i + 4], o[i + 5]), (sc.decos[o[i + 1]] as any)[o[i + 2]], o[i + 6], o[i + 7], o[i + 8]); i += 9; break; }
+      case O_TBCLIP: {
+        // 画面より広い四角と文字の枠を 1 つおきで切り抜くと、文字の枠の外だけが残る (_paintHatch と同じ。座標は画面の上)
+        const e = sc.ents[o[i + 1]] as CadHatch, tbs = new Set(e.textBoxes);
+        const cut = new Path2D();
+        const rc = r._coverRect();
+        cut.rect(rc[0], rc[1], rc[2], rc[3]);
+        e.boundaries().forEach((loop, kk) => {
+          if (loop.length < 3 || !tbs.has(kk)) return;
+          const p0 = r.toScreen(loop[0].x, loop[0].y, r._scratchPt1);
+          cut.moveTo(p0[0], p0[1]);
+          for (let j = 1; j < loop.length; j++) { const pq = r.toScreen(loop[j].x, loop[j].y, r._scratchPt1); cut.lineTo(pq[0], pq[1]); }
+          cut.closePath();
+        });
+        ctx.save();
+        ctx.clip(cut, 'evenodd');
+        i += 2; break;
+      }
+      case O_GRADFILL: {
+        // グラデーション (0.4164)。白黒の印刷は 1 色
+        const e = sc.ents[o[i + 1]] as CadHatch, tbs = e.textBoxes && e.textBoxes.length ? new Set(e.textBoxes) : null;
+        const loops = e.boundaries().filter((l, kk) => l.length >= 3 && !tbs?.has(kk));
+        const fillLoops = e.style ? r.constructor.hatchLoopsForStyle(e, loops) : loops;
+        const gr = (ctx as any).mono ? null : r._hatchGradient(e.grad!, fillLoops);
+        if (gr) { ctx.save(); ctx.fillStyle = gr; ctx.fill(done[o[i + 2]]!, 'evenodd'); ctx.restore(); }
+        else ctx.fill(done[o[i + 2]]!, 'evenodd');
+        i += 3; break;
+      }
       case O_RAWDASH: { const m = o[i + 1]; ctx.setLineDash(Array.from(o.subarray(i + 2, i + 2 + m))); i += 2 + m; break; }
       case O_PSEL: cur = paths[o[i + 1]]; i += 2; break;
       case O_PMOVE: cur!.moveTo(o[i + 1], o[i + 2]); i += 3; break;
