@@ -38,6 +38,10 @@ export interface KernelsExports {
   c2c(q: number, n: number, ox: number, oy: number, oz: number, maxDist: number, out: number): void;
   tin_init(pts: number, tri: number, start: number, items: number, nx: number, ny: number, x0: number, y0: number, cell: number): void;
   surface_diff(q: number, n: number, ox: number, oy: number, oz: number, flip: number, out: number): void;
+  tin_build(pts: number, np: number, tri: number, nt: number, maxCells: number): number;   // 【追加 0.12401】TIN の升分け (0 = 出来た: takeF64 = [x0, y0, cell, nx, ny, 始まりの数, 三角形の表の数]・takeResult = u32 の始まりと表、1 = 升が多すぎる)
+  surface_mesh(pts: number, np: number, tri: number, nt: number, o0: number, o1: number, o2: number, flip: number): void;   // 【追加 0.12401】面の描く形 (takeF64 = [番号の数]・takeResult = f32 の点と u32 の番号)
+  diff_stats(diff: number, n: number, tol: number, cell: number, pos: number, shown: number): void;   // 【追加 0.12401】差の集計 (takeF64 = 14 個 + ヒストグラム 40 個)
+  cell_order(pos: number, n: number, cell: number, swap: number, maxCells: number): void;   // 【追加 0.12401】点を升の順に回す番号の並び (takeResult = u32 × n)
   near_one(x: number, y: number, z: number, maxDist: number): number;
   tin_z(x: number, y: number): number;
   text_points(buf: number, len: number, a: number, nl: number, delim: number, cols: number, skip: number, lineNo: number, k: number, last: number, max: number): number;   // 【追加 0.1597】
