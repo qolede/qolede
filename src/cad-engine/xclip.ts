@@ -17,36 +17,28 @@
 import { CadInsert, Point2D } from './model';
 import type { CadEntity } from './model';
 
-/** 境界の点 (切り抜いたときの図面の座標) と、図面 → ブロックの座標の 4×3 の行列 (行ごと) から、ブロックの座標の多角形を作る */
-export function xclipPolygon(pts: Array<[number, number]>, inv: number[]): Point2D[] | null {
-  if (pts.length < 2 || inv.length < 12 || !inv.every(Number.isFinite) || !pts.every(p => Number.isFinite(p[0]) && Number.isFinite(p[1]))) return null;
-  const ring = pts.length === 2 ? [pts[0], [pts[1][0], pts[0][1]], pts[1], [pts[0][0], pts[1][1]]] as Array<[number, number]> : pts.slice();
-  const out = ring.map(([x, y]) => new Point2D(inv[0] * x + inv[1] * y + inv[3], inv[4] * x + inv[5] * y + inv[7]));
-  if (out.length > 3 && out[0].x === out[out.length - 1].x && out[0].y === out[out.length - 1].y) out.pop();
-  return out.length >= 3 ? out : null;
+// 【削除 0.11827】境界の点と行列からブロックの座標の多角形を作る xclipPolygon と、反転の内側選びは rust/kernels の cad_geom.rs
+// (xclip_polygon・xclip_pick) に移した。DXF は dxf_objects.rs、DWG は dwg_tbl.rs (dwg_tbl の 2006) が多角形まで作って返す。凍結した写しは
+// tests/unit/ref/xclip-poly-ts.ts
+
+/** 【追加 0.11827】部品が返した点の並び [x0, y0, x1, y1, …] を点の列に */
+export function xclipPoints(f: ArrayLike<number>, at = 0, n = (f.length - at) >> 1): Point2D[] {
+  const out: Point2D[] = [];
+  for (let i = 0; i < n; i++) out.push(new Point2D(f[at + 2 * i], f[at + 2 * i + 1]));
+  return out;
 }
 
 export const XClip = {
-  /** 【追加 0.3436】反転した切り抜きの境界 (fromDxf が返す多角形のうち、これに入るもの)。attach が挿入の clipInv にする */
+  /** 【追加 0.3436】反転した切り抜きの境界 (fromRead が返す多角形のうち、これに入るもの)。attach が挿入の clipInv にする */
   inverted: new WeakSet<Point2D[]>(),
-  /** 【変更 0.10860】DXF の切り抜きの読み (dxf_objects.rs の xclip が持ち主をたどって並べた [挿入, 境界の x, y…, 4×3 の行列, 反転の内側か null]) から、
-   *  挿入のハンドル (大文字) → ブロックの座標の境界。0.10859 までは OBJECTS の群コードをここで読んだ (fromDxf) */
-  fromRead(list: Array<[string, number[], number[], number[] | null]>): Map<string, Point2D[]> {
-    const pairs = (f: number[]) => { const p: Array<[number, number]> = []; for (let i = 0; i + 1 < f.length; i += 2) p.push([f[i], f[i + 1]]); return p; };
-    const area = (q: Point2D[]) => {
-      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      for (const p of q) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
-      return (x1 - x0) * (y1 - y0);
-    };
+  /** 【変更 0.10860】DXF の切り抜きの読み (dxf_objects.rs の xclip が持ち主をたどって並べたもの) から、挿入のハンドル (大文字) → ブロックの座標の境界。
+   *  【変更 0.11827】部品が境界の多角形まで作って [挿入, 境界の x, y…, 反転なら 1] を返す。0.11826 までは点と行列からここで作った */
+  fromRead(list: Array<[string, number[], number]>): Map<string, Point2D[]> {
     const out = new Map<string, Point2D[]>();
-    for (const [ins, pts, m, ip] of list) {
-      let poly = xclipPolygon(pairs(pts), m);
-      if (poly && ip) {
-        const inner = xclipPolygon(pairs(ip), m);
-        if (inner && area(inner) < area(poly)) poly = inner;
-        XClip.inverted.add(poly);
-      }
-      if (poly) out.set(ins, poly);
+    for (const [ins, f, inv] of list) {
+      const poly = xclipPoints(f);
+      if (inv) XClip.inverted.add(poly);
+      out.set(ins, poly);
     }
     return out;
   },
