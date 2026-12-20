@@ -199,7 +199,7 @@ pub(crate) fn rep(s: &str, n: f64) -> String { if n.is_finite() && n >= 1.0 { s.
 fn quote_lit(s: &str) -> String { if s.is_empty() { String::new() } else { format!("\"{}\"", s.replace('"', "")) } }
 const FMT_COLORS: [(&str, &str); 8] = [("#FF0000", "[Red]"), ("#0000FF", "[Blue]"), ("#00FF00", "[Green]"), ("#000000", "[Black]"), ("#FFFFFF", "[White]"), ("#FFFF00", "[Yellow]"), ("#FF00FF", "[Magenta]"), ("#00FFFF", "[Cyan]")];
 
-fn data_style_code(d: &Doc, sty: usize) -> Option<String> {
+fn data_style_code(d: &Doc, sty: usize) -> Option<String> {   // ODF のデータスタイル (number・date・time・percentage などの style) を Excel の表示形式コードにする。文字色は [Red] のような色の印に、和暦は元号の記号にする
     let kind = lname(d, sty);
     let mut out = String::new();
     if let Some(c) = hex6(oa(d, kid(d, Some(sty), "text-properties"), "color")) {
@@ -351,7 +351,7 @@ fn quoted_sign(s: &str) -> bool {
     let parts: Vec<&str> = s.split('"').collect();
     parts.len() >= 3 && parts[1..parts.len() - 1].iter().any(|p| p.contains(['-', '(', '−']))
 }
-fn format_code(d: &Doc, name: &str, data: &HashMap<String, usize>, depth: u32) -> Option<String> {
+fn format_code(d: &Doc, name: &str, data: &HashMap<String, usize>, depth: u32) -> Option<String> {   // スタイル名 name の表示形式コードを返す。漢数字の変換 (DBNum) と、条件つき (map) の [条件]コード;主コードの形も作る (参照の深さは 3 まで)
     let &sty = data.get(name)?;
     if depth > 3 { return None; }
     let mut main = data_style_code(d, sty)?;
@@ -379,7 +379,7 @@ fn format_code(d: &Doc, name: &str, data: &HashMap<String, usize>, depth: u32) -
 // ---- 書式 ----
 #[derive(Default)]
 struct Set { cell: HashMap<String, usize>, text: HashMap<String, usize>, table: HashMap<String, usize>, col: HashMap<String, usize>, row: HashMap<String, usize>, data: HashMap<String, usize>, defaults: HashMap<String, usize>, fonts: HashMap<String, String> }
-fn collect_styles(d: &Doc, set: &mut Set, root: usize) {
+fn collect_styles(d: &Doc, set: &mut Set, root: usize) {   // styles・automatic-styles・font-face-decls を読み、書体・既定のスタイル・データスタイル・セルのスタイルの表を set に集める
     for sec in kids(d, Some(root)) {
         let n = lname(d, sec);
         if n == "font-face-decls" {
@@ -427,7 +427,7 @@ pub(crate) fn attrs_into(d: &Doc, e: Option<usize>, into: &mut Rec) {
 }
 struct Props { cell: Rec, para: Rec, text: Rec, data: Option<String> }
 #[inline(never)]
-fn cell_props(d: &Doc, set: &Set, name: Option<&str>) -> Props {
+fn cell_props(d: &Doc, set: &Set, name: Option<&str>) -> Props {   // セルのスタイル名から parent-style-name の鎖 (16 段まで・輪は断つ) をたどり、親から子の順で重ねたセル・段落・文字の性質を返す
     let mut chain: Vec<usize> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
     let mut cur = name.map(|x| x.to_string());
@@ -455,7 +455,7 @@ fn cell_props(d: &Doc, set: &Set, name: Option<&str>) -> Props {
 struct Font { name: Option<String>, name_ea: Option<String>, sz: Option<f64>, b: bool, i: bool, u: Option<&'static str>, strike: bool, color: Option<String>, va: Option<&'static str> }
 fn cf(s: Option<&str>) -> Option<String> { clean_font(s.map(u16s).as_deref()).map(|x| st(&x)) }
 #[inline(never)]
-fn font_of(set: &Set, t: &Rec) -> Font {
+fn font_of(set: &Set, t: &Rec) -> Font {   // 文字の性質から書体 (名前・東アジアの書体・大きさ・太さ・斜体・線・色・上付き下付き) を作る
     let g = |k: &str| rget(t, k).filter(|x| !x.is_empty());
     let nm = match g("font-name") { Some(n) => Some(set.fonts.get(n).filter(|x| !x.is_empty()).cloned().unwrap_or(n.to_string())), None => g("font-family").map(|x| x.to_string()) };
     let ea = match g("font-name-asian") { Some(n) => Some(set.fonts.get(n).filter(|x| !x.is_empty()).cloned().unwrap_or(n.to_string())), None => g("font-family-asian").map(|x| x.to_string()) };
@@ -498,7 +498,7 @@ fn border(s: Option<&str>) -> Option<Bd> {
     Some(Bd { style: xs, color })
 }
 struct Xf { font: Font, fill: Option<String>, border: Option<[Option<Bd>; 6]>, align: Option<(Option<&'static str>, Option<&'static str>, bool, f64, f64, bool)>, fmt: String }
-fn xf_of(set: &Set, p: &Props, code: Option<String>) -> Xf {
+fn xf_of(set: &Set, p: &Props, code: Option<String>) -> Xf {   // セルの性質から書式 (書体・塗り・罫線・配置・折り返し・字下げ・表示形式) を作る
     let c = &p.cell;
     let fill = match rget(c, "background-color") { Some(bg) if !bg.is_empty() && bg != "transparent" => hex6(Some(&u16s(bg))).map(|x| st(&x)), _ => None };
     let all4 = border(rget(c, "border"));
@@ -544,7 +544,7 @@ fn font_json(s: &mut String, f: &Font) {
     s.push('}');
 }
 #[inline(never)]
-fn xf_json(s: &mut String, x: &Xf) {
+fn xf_json(s: &mut String, x: &Xf) {   // 書式 1 つを JSON にする (斜めの罫線は無ければ出さない)
     s.push_str("{\"font\":"); font_json(s, &x.font);
     s.push_str(",\"fill\":"); jopt(s, x.fill.as_deref());
     s.push_str(",\"border\":");
@@ -638,7 +638,7 @@ pub(crate) fn safe_url(s: Option<&str>) -> Option<String> {
     if l.starts_with("http:") || l.starts_with("https:") || l.starts_with("mailto:") { Some(t) } else { None }
 }
 #[inline(never)]
-fn cell_text(d: &Doc, cell: usize, set: &Set, fonts: &mut Vec<Font>) -> CellText {
+fn cell_text(d: &Doc, cell: usize, set: &Set, fonts: &mut Vec<Font>) -> CellText {   // セルの段落 (p・h) を順にたどって文字の並び (書体が変わるごとの区切り) とリンクを作る。深さの限りで入れ子の span・a・改行などを読む
     let mut runs: Vec<(String, Option<usize>)> = Vec::new();
     let mut link: Option<String> = None;
     let mut styled = false;
@@ -727,7 +727,7 @@ fn cell_text(d: &Doc, cell: usize, set: &Set, fonts: &mut Vec<Font>) -> CellText
 
 // ---- 設定と文書の情報 ----
 struct Settings { active: Option<String>, tables: HashMap<String, Rec>, show_grid: Option<bool> }
-fn read_settings(d: &Doc) -> Settings {
+fn read_settings(d: &Doc) -> Settings {   // settings.xml の ooo:view-settings から、開いていたシートと、シートごとの設定 (枠の固定・目盛線など) を読む
     let mut out = Settings { active: None, tables: HashMap::new(), show_grid: None };
     let Some(root) = d.root else { return out };
     let settings = kid(d, Some(root), "settings");
@@ -809,7 +809,7 @@ pub(crate) fn ns_decls(d: &Doc, e: usize) -> String {
 // ---- シート ----
 struct Book<'a> { d: &'a Doc, set: Set, xfs: Vec<Xf>, xf_idx: HashMap<String, usize>, raw_xf: Vec<bool>, fonts: Vec<Font> }
 impl Book<'_> {
-    fn xf_for(&mut self, style: Option<&str>, force_right: bool) -> usize {
+    fn xf_for(&mut self, style: Option<&str>, force_right: bool) -> usize {   // スタイル名 (と右寄せの強制) に対応する書式の番号を返す。初めてなら作って表に足す (同じ鍵は同じ番号)
         let key = format!("{}{}", style.unwrap_or(""), if force_right { "\u{1}R" } else { "" });
         if let Some(&k) = self.xf_idx.get(&key) { return k; }
         let nm = style.filter(|x| !x.is_empty()).unwrap_or("Default");
@@ -828,7 +828,7 @@ impl Book<'_> {
     }
     fn visible_xf(&self, s: usize) -> bool { self.xfs.get(s).is_some_and(|x| x.fill.is_some() || x.border.is_some()) }
 
-    fn table(&mut self, t: usize, cfg: &Rec, show_grid: Option<bool>, date_shift: f64, lim: &Lim) -> String {
+    fn table(&mut self, t: usize, cfg: &Rec, show_grid: Option<bool>, date_shift: f64, lim: &Lim) -> String {   // シート 1 つを JSON にする。見出し (目盛線・0 の表示・枠の固定)、列、行、セル、結合などを上限 lim の範囲で読む
         let d = self.d;
         let mut s = String::from("{\"showGrid\":");
         let sg = match rget(cfg, "ShowGrid").filter(|x| !x.is_empty()) { Some(v) => v == "true", None => show_grid.unwrap_or(true) };

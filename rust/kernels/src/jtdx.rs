@@ -77,7 +77,7 @@ fn get(m: Option<&Vec<(u32, u32)>>, id: u32) -> Option<u32> { m.and_then(|m| m.i
 struct Look { bold: bool, italic: bool, size_pt: Option<f64>, font: Option<u32>, underline: Option<u32>, color: Option<u32>, baseline: Option<i32>, emphasis: Option<bool>, sx: Option<u32>, sy: Option<u32> }
 const ATTR_ON: u32 = 0x8000_0000;
 fn flag_on(flags: u32, shift: u32) -> bool { flags & ATTR_ON != 0 && ((flags >> shift) & 3) % 3 != 0 }
-fn char_style(raw: Option<&Vec<(u32, u32)>>) -> Look {
+fn char_style(raw: Option<&Vec<(u32, u32)>>) -> Look {   // 文字の属性の表 (番号, 値) から Look (太字・斜体・大きさ pt・書体・下線・色・基準線) を作る。属性が有効の印 (ATTR_ON) が無ければ大きさ以降は読まない
     let mut s = Look::default();
     let Some(raw) = raw else { return s; };
     let flags = get(Some(raw), 20).unwrap_or(0);
@@ -96,7 +96,7 @@ fn char_style(raw: Option<&Vec<(u32, u32)>>) -> Look {
     if let Some(v) = sy { if v > 0 && v != 100 && v <= 400 { s.sy = Some(v); } }
     s
 }
-fn w_look(j: &mut J, s: &Look) {
+fn w_look(j: &mut J, s: &Look) {   // Look を JSON にする (既定の値は鍵ごと出さない)
     j.s("{");
     let mut first = true;
     let mut key = |j: &mut J, k: &str| { if !first { j.s(","); } first = false; j.s("\""); j.s(k); j.s("\":"); };
@@ -184,7 +184,7 @@ fn parse_rules(v: &[u16]) -> (u32, Vec<Rule>) {
     }
     (x0, rules)
 }
-fn rule_kinds(at: &At, v0: i64, n: usize) -> Vec<(Kind, KindC)> {
+fn rule_kinds(at: &At, v0: i64, n: usize) -> Vec<(Kind, KindC)> {   // 罫線の属性 v0 から n 個ぶんを読み、各区間の線の種類 (2〜16) と色の組を並べて返す (次の区間まで読める時だけ次の値も読む)
     let gk = |u: i64, id: u32| match get(at.at(u), id) { Some(k) if (2..=16).contains(&k) => k, _ => 0 };
     let col = |u: i64, id: u32| match get(at.at(u), id) { Some(v) if v <= 0xffffff => Some(rgb(v)), _ => None };
     let mut out = Vec::new();
@@ -201,7 +201,7 @@ fn rule_kinds(at: &At, v0: i64, n: usize) -> Vec<(Kind, KindC)> {
     }
     out
 }
-fn row_lines(x0: u32, rules: &[Rule], kinds: Option<&Vec<(Kind, KindC)>>) -> Option<Lines> {
+fn row_lines(x0: u32, rules: &[Rule], kinds: Option<&Vec<(Kind, KindC)>>) -> Option<Lines> {   // 行の罫線 (rules) を x0 から並べ、縦線・下線・中線の一覧 (Lines) にする (線が何も無ければ None)
     let mut out = Lines { verticals: Vec::new(), below: Vec::new(), middle: Vec::new() };
     let none = (Kind::default(), KindC::default());
     let mut c = x0 as i64 + 1;
@@ -270,7 +270,7 @@ impl<'a> B<'a> {
         self.look_of = Some((key, l.clone()));
         l
     }
-    fn push_text(&mut self, start: i64, s: &[u16]) {
+    fn push_text(&mut self, start: i64, s: &[u16]) {   // 文字列 s (UTF-16、元の位置 start) を段落に足す。代理対は 1 まとまりとして扱い、待たせた改行・区切りの印を先に処理する
         let mut k = 0usize;
         while k < s.len() {
             let n = if (0xd800..=0xdbff).contains(&s[k]) && k + 1 < s.len() && (0xdc00..=0xdfff).contains(&s[k + 1]) { 2 } else { 1 };
@@ -299,7 +299,7 @@ impl<'a> B<'a> {
     }
     fn table_or_new(&mut self) -> usize { match self.table { Some(t) => t, None => { let t = self.new_table(); self.table = Some(t); t } } }
     fn add_para(&mut self, p: Para) -> usize { self.g.paras.push(p); self.g.paras.len() - 1 }
-    fn push_table(&mut self, t: usize) {
+    fn push_table(&mut self, t: usize) {   // いまの表 t を blocks に出す。行が空なら改ページだけ足し、全行が 1 セル以下なら段落の並びに直し、そうでなければ表のまま出す
         if self.g.tables[t].rows.is_empty() { if self.g.tables[t].pbb { self.page_break += self.g.tables[t].page_breaks.unwrap_or(1); } return; }
         if self.g.tables[t].rows.iter().all(|&r| self.g.rows[r].cells.len() <= 1) {
             let from = self.g.blocks.len();
@@ -366,7 +366,7 @@ impl<'a> B<'a> {
         }
         if let Some(t) = self.table.take() { self.push_table(t); }
     }
-    fn flush_para(&mut self, force: bool) {
+    fn flush_para(&mut self, force: bool) {   // 作りかけの段落を確定して足す (force でなければ空は捨てる)。行・表の中なら配置や字下げを外してセルの段落にする
         self.break_pending = false;
         if !force && self.para.runs.is_empty() { return; }
         let mut p = std::mem::replace(&mut self.para, new_para());
@@ -397,7 +397,7 @@ impl<'a> B<'a> {
     }
 }
 
-fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {
+fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎の本文の字句 (7 つ組) を順に読み、段落・表・行・罫線・改ページなどの Graph を組み立てる
     let tokens = tokens_of(units);
     let mut b = B { at, g: Graph { paras: Vec::new(), rows: Vec::new(), tables: Vec::new(), blocks: Vec::new(), tab_mm: None, line_mark: false, cols: None }, para: new_para(),
         align: "left", indent: None, feed: None, para_align: None, para_fmt: None, table: None, row: None, page_break: 0,
@@ -562,7 +562,7 @@ fn w_run(j: &mut J, r: &Run) {
     if let Some(l) = r.leader { j.s(",\"leader\":"); j.int(l as i64); }
     j.s("}");
 }
-fn w_graph(j: &mut J, g: &Graph) {
+fn w_graph(j: &mut J, g: &Graph) {   // Graph (段落 p・行 r・表・ブロック) を JSON にする。鍵の順は前の TypeScript と同じ
     j.s("{\"p\":[");
     for (i, p) in g.paras.iter().enumerate() {
         if i > 0 { j.s(","); }
@@ -811,7 +811,7 @@ fn header_graphs(b: &[u8]) -> Vec<(u32, Graph)> {
 
 /// frames
 pub(crate) struct Frame { pub(crate) id: u32, pub(crate) kind: u32, pub(crate) item: u32, pub(crate) x: i32, pub(crate) y: i32, pub(crate) w: u32, pub(crate) h: u32, pub(crate) fixed: bool, pub(crate) on_text: bool, pub(crate) wrap: u32, pub(crate) h_align: u32 }
-pub(crate) fn frames_of(b: &[u8]) -> Vec<Frame> {
+pub(crate) fn frames_of(b: &[u8]) -> Vec<Frame> {   // 枠の記録 (0x0102) の並びを読んで Frame の一覧にする (4096 まで)。先頭が文書全体の枠で、ほかがすべてその中に収まるなら、全体の枠を外して座標を差し引く
     let mut out: Vec<Frame> = Vec::new();
     let mut o = 8usize;
     while o + 4 <= b.len() && out.len() < 4096 {
@@ -902,7 +902,7 @@ pub(crate) fn background(b: &[u8], j: &mut J) {
 /// /LayoutBox の枠のスタイル (boxStyles)
 struct BoxStyle { pad: [u32; 4], pad_bits: [Option<u32>; 4], vertical: bool, size: Option<u32>, line: Option<u32>, gap: Option<u32>, half_chars: Option<u32>, text_color: Option<String>,
     end6009: Option<u32>, line_u8: bool, kind: u32, shape: Option<(u32, u32, String, u32, u32, String)>, tail: Option<Vec<u8>>, fill_type: u32, fill_color: String, stops: Vec<(f64, String)>, angle: u32 }
-fn box_styles(b: &[u8]) -> Vec<BoxStyle> {
+fn box_styles(b: &[u8]) -> Vec<BoxStyle> {   // 囲みの様式の記録 (0x0201 と中の 0x6668 の下位記録) を読んで BoxStyle の一覧にする (余白・縦書き・大きさ・線・塗り・影など)
     let mut out: Vec<BoxStyle> = Vec::new();
     let mut o = 8usize;
     let b32 = |o: usize| be32(b, o).unwrap_or(0);
@@ -980,7 +980,7 @@ fn box_styles(b: &[u8]) -> Vec<BoxStyle> {
     out
 }
 fn clamp(v: f64, a: f64, z: f64) -> f64 { a.max(z.min(v)) }
-fn w_border(j: &mut J, s: &BoxStyle) {
+fn w_border(j: &mut J, s: &BoxStyle) {   // BoxStyle を囲みの罫線の JSON (色・太さ mm・角の丸み・点線・二重線・塗り・影) にする。線も塗りも無ければ null
     let fill: Vec<(f64, String)> = if s.fill_type == 1 { vec![(0.0, s.fill_color.clone())] } else if s.fill_type == 2 && !s.stops.is_empty() { s.stops.clone() } else { Vec::new() };
     let Some((r, w, color, sx, sy, sc)) = &s.shape else { j.s("null"); return; };
     let (r, w, sx, sy) = (*r as f64, *w as f64, *sx as f64, *sy as f64);
