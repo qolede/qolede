@@ -413,6 +413,78 @@ describe.skipIf(!has)('HATCH の並び (0.10722)', () => {
   }
 });
 
+// 【追加 0.11825】ハッチングの境界の辺を点の列にする所 (rust/kernels の cad_geom.rs) の答え合わせ。辺の値を乱数にし (NaN・無限大・-0・
+// とても大きい値・ふくらみの小さい値・合わない結び目・負の重み・次数 0〜5)、凍結した TypeScript (辺を点にする所は dwg-hatch.ts) と点を比べる
+function hatchEdgeBits(v: number, rnd: () => number) {
+  const w = new W(), sw = new W();
+  const T = (s: string) => { if (v >= 21) { sw.bs(s.length); for (const c of s) { sw.rc(c.charCodeAt(0)); sw.rc(0); } } else w.text(s, v); };
+  const odd = [NaN, Infinity, -Infinity, -0, 0, 1e-11, -1e-11, 1e300, -1e300, 2 * Math.PI, -7 * Math.PI, 1e-300];
+  const num = (scale: number) => rnd() % 6 === 0 ? odd[rnd() % odd.length] : ((rnd() % 20001) - 10000) / 10000 * scale;
+  const ang = () => rnd() % 5 === 0 ? odd[rnd() % odd.length] : ((rnd() % 20001) - 10000) / 1000;
+  if (v >= 18) { w.bl(0).bl(0).bd(0).bd(0).bl(0).bd(0).bl(0); T(''); }
+  w.bd(0).p3(0, 0, 1); T('SOLID');
+  const np = 1 + (rnd() % 3);
+  w.b(1).b(0).bl(np);
+  for (let i = 0; i < np; i++) {
+    if (rnd() % 3 === 0) {
+      const hb = rnd() % 2, n = rnd() % 6;
+      w.bl(2 | (rnd() % 2 ? 8 : 0)).b(hb).b(rnd() % 2).bl(n);
+      for (let j = 0; j < n; j++) { w.rd(num(10)).rd(num(10)); if (hb) w.bd(rnd() % 3 === 0 ? odd[rnd() % odd.length] : ((rnd() % 4001) - 2000) / 1000); }
+    } else {
+      const ne = rnd() % 5;
+      w.bl(rnd() % 2 ? 1 : 0).bl(ne);
+      for (let k = 0; k < ne; k++) {
+        const ty = 1 + (rnd() % 4);
+        w.rc(ty);
+        if (ty === 1) w.rd(num(10)).rd(num(10)).rd(num(10)).rd(num(10));
+        else if (ty === 2) w.rd(num(10)).rd(num(10)).bd(num(5)).bd(ang()).bd(ang()).b(rnd() % 2);
+        else if (ty === 3) w.rd(num(10)).rd(num(10)).rd(num(5)).rd(num(5)).bd(num(1)).bd(ang()).bd(ang()).b(rnd() % 2);
+        else {
+          const deg = rnd() % 6, rat = rnd() % 2, nc = rnd() % 7, nk = rnd() % 3 === 0 ? rnd() % 12 : nc + deg + 1;
+          w.bl(deg).b(rat).b(0).bl(nk).bl(nc);
+          let t = 0;
+          for (let q = 0; q < nk; q++) { if (rnd() % 7 === 0) w.bd(odd[rnd() % odd.length]); else { t += rnd() % 3 === 0 ? 0 : (rnd() % 100) / 50; w.bd(rnd() % 9 === 0 ? -t : t); } }
+          for (let q = 0; q < nc; q++) { w.rd(num(10)).rd(num(10)); if (rat) w.bd(rnd() % 4 === 0 ? -(rnd() % 3) : (rnd() % 30) / 10); }
+          if (v >= 24) { const nf = rnd() % 4; w.bl(nf); for (let q = 0; q < nf; q++) w.rd(num(10)).rd(num(10)); if (nf) w.rd(1).rd(0).rd(0).rd(1); }
+        }
+      }
+    }
+    w.bl(0);
+  }
+  w.bs(rnd() % 3).bs(1);
+  const { u: u0, n } = bitsOf(w);
+  const at = u0.length + 8, u = new Uint8Array(at + Math.ceil(sw.bits.length / 8) + 16);
+  u.set(u0);
+  sw.bits.forEach((x, i) => { if (x) u[at + (i >> 3)] |= 0x80 >> (i & 7); });
+  return { u, n, sAt: at * 8, sN: sw.bits.length };
+}
+describe.skipIf(!has)('ハッチングの境界の辺を点に (0.11825)', () => {
+  for (const ver of [15, 18, 24]) {
+    test('版 ' + ver, async () => {
+      const M = { ...(await import('./ref/dwg-ts/dwg-2000')), ...(await import('./ref/dwg-ts/dwg-2004')), ...(await import('./ref/dwg-ts/dwg-2007')), ...(await import('./ref/dwg-ts/dwg-2010')) };
+      const { DwgBitReader: RefReader } = await import('./ref/dwg-ts/dwg-bits');
+      const Ref = pick(M, ver), Now = pick({ Dwg2000Parser, Dwg2004Parser, Dwg2007Parser, Dwg2010Parser }, ver);
+      const rnd = rng(11825 + ver);
+      let pts = 0;
+      for (let i = 0; i < 300; i++) {
+        const { u, n, sAt, sN } = hatchEdgeBits(ver, rnd);
+        const one = (P: any, Rd: any) => {
+          const p = make(P, ver, u);
+          const r = new Rd(u, 0, n + 64), sr = new Rd(u, 0, sAt + sN);
+          sr.positionSet(sAt);
+          let ent: any;
+          try { ent = p._entHatch({ r, type: 78, sr, info: {} }); } catch (e) { ent = 'E:' + (e as Error).name + ':' + (e as Error).message; }
+          return { s: show([ent, r.position(), sr.position()]), k: ent && ent.boundaries ? ent.boundaries().reduce((a: number, l: unknown[]) => a + l.length, 0) : 0 };
+        };
+        const a = one(Ref, RefReader), b = one(Now, DwgPos);
+        expect(b.s, '回 ' + i).toBe(a.s);
+        pts += a.k;
+      }
+      expect(pts).toBeGreaterThan(3000);
+    });
+  }
+});
+
 // 【追加 0.10723】MPOLYGON の境界・模様・塗りの色・ずらしも、並びどおりに書いて終わりを 1 ビットずつ縮めながら比べる
 // (後ろの欄が途中で切れたときの扱い (模様の線を残す・塗りの色を持たない・ずらさない) も前と同じか)
 function mpolygonBits(v: number, solid: boolean) {
