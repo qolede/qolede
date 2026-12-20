@@ -10,7 +10,7 @@
 //!   [4, 先, a, b] 塗った三角 / [5, 点, 高さ, 向き] 文字 (MTEXT) / [6, 中心, 半径, 始め, 終わり] 円弧。点は [id, x, y] (P の注釈)
 use crate::acis::{atan2, cos, hypot2, js_max, js_min, sin};
 use crate::dxf_tables::to_i32;
-use crate::jsutil::{js_num_push, js_to_fixed};
+use crate::jsutil::{js_num_push, js_to_fixed, js_to_fixed_push};
 
 const EPS: f64 = 1e-9;
 const PI: f64 = std::f64::consts::PI;
@@ -436,4 +436,47 @@ pub unsafe extern "C" fn cad_dim_dedupe(dp: *const f64, n: usize, sp: *const u16
         for j in cand { test(&mut removed, i, j); }
     }
     crate::OUT_F64 = (0..n).filter(|&i| removed[i]).map(|i| i as f64).collect();
+}
+
+// ================================================================================================
+// 【追加 0.11843】寸法のブロックに寸法の文字を入れる所の計算 (post-process.ts の fillDimensionBlockText・formatMeasurement・
+//   estimateDimTextHeight)。0.11842 までの TypeScript は tests/unit/ref/post-process-ts.ts
+/// 測った長さの字 (整数ならそのまま、ほかは小数 4 桁で後ろの 0 を落とす)
+fn fmt_meas(v: f64) -> String {
+    let mut s = String::new();
+    if v.is_finite() && v == v.floor() { js_num_push(&mut s, v.trunc()); return s; }
+    js_to_fixed_push(&mut s, v, 4);
+    if s.contains('.') { trim_zeros(&mut s); if s.ends_with('.') { s.pop(); } }
+    s
+}
+/// 定義点の初めの 2 つ (x0, y0, x1, y1) と寸法の文 (UTF-16、tn 個) から入れる文を作る。
+/// OUT_F64 = [0] (何もしない) か [1] (RESULT に入れる文、UTF-16 LE)
+#[no_mangle]
+pub unsafe extern "C" fn cad_dim_fill(x0: f64, y0: f64, x1: f64, y1: f64, tp: *const u16, tn: usize) {
+    let t = if tn == 0 { &[][..] } else { std::slice::from_raw_parts(tp, tn) };
+    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    o.clear();
+    let (dx, dy) = (x1 - x0, y1 - y0);
+    let m = u16s(&fmt_meas((dx * dx + dy * dy).sqrt()));
+    if m.is_empty() || t == [0x20] { o.push(0.0); crate::set_result(Vec::new()); return; }
+    let lt = u16s("<>");
+    let s = if t.is_empty() || t == &lt[..] { m } else if find(t, &lt).is_some() { split_join(t, &lt, &m) } else { t.to_vec() };
+    o.push(1.0);
+    crate::set_result(s.iter().flat_map(|c| c.to_le_bytes()).collect());
+}
+/// 寸法の文字の高さの見積り。d = [MTEXT の数 nm, 高さ…, 線の始点と終点 (4 つずつ)…]。OUT_F64 = [高さ]
+#[no_mangle]
+pub unsafe extern "C" fn cad_dim_text_h(dp: *const f64, n: usize) {
+    let d = if n == 0 { &[][..] } else { std::slice::from_raw_parts(dp, n) };
+    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    o.clear();
+    let nm = if d.is_empty() { 0 } else { d[0] as usize };
+    for &h in &d[1..1 + nm] { if h > 0.0 { o.push(h); return; } }
+    let (mut total, mut cnt) = (0.0, 0usize);
+    for l in d[1 + nm..].chunks_exact(4) {
+        let (dx, dy) = (l[2] - l[0], l[3] - l[1]);
+        total += (dx * dx + dy * dy).sqrt();
+        cnt += 1;
+    }
+    o.push(if cnt > 0 { (total / cnt as f64) * 0.02 } else { 2.5 });
 }

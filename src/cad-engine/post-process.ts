@@ -1,5 +1,5 @@
 import { CAD_EXPAND_CALLS, CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CAD_EXPAND_ONE_ENTITIES } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { bulgePoints, linearEllipse, place, placePoints, textAffine, vpClip, dimDedupe } from './cad-geom';   // 【追加 0.11051】(place は 0.11052)
+import { bulgePoints, linearEllipse, place, placePoints, textAffine, vpClip, dimDedupe, dimFillText, dimTextHeight } from './cad-geom';   // 【追加 0.11051】(place は 0.11052)
 import { CadArc, CadBlock, CadEntity, CadCircle, CadDimension, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, ownEntry, PaperLayout, Point2D } from './model';
 // =================================================================================================
 /**
@@ -85,7 +85,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   }
   // -------------------------------------------------------------------------------------------------
   /**
-   * 下の fillDimensionBlockText の説明: *D ブロックに寸法の文字を入れる (次の 2 つの関数はその手伝い)。
+   * 下の fillDimensionBlockText の説明: *D ブロックに寸法の文字を入れる。
    * DWG の寸法ブロックは MTEXT が空のことが多く、測った値は定義点からしか分からない。
    * そこで次のことをする。
    * 1. ブロックの中の点 (CadPoint) の初めの 2 つの距離を測る (画層は見ない)。
@@ -93,34 +93,8 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
    * 3. 文字の無いブロックには、文字の位置があれば MTEXT を足す。
    * (値が求まらない寸法と、空白 1 つの寸法は何もしない)
    */
-  // mathacad/reader/DocumentPostProcessor.java: formatMeasurement()
-  static formatMeasurement(value: number): string {
-    if (value === Math.floor(value) && Number.isFinite(value)) {
-      return String(Math.trunc(value));
-    }
-    let s = value.toFixed(4);
-    if (s.includes('.')) s = s.replace(/0+$/, '').replace(/\.$/, '');
-    return s;
-  }
-  // -------------------------------------------------------------------------------------------------
-  // mathacad/reader/DocumentPostProcessor.java: estimateDimTextHeight()
-  static estimateDimTextHeight(block: CadBlock): number {
-    for (const e of block.entities()) {
-      if (e instanceof CadMtext && e.h > 0) return e.h;
-    }
-    let totalLength = 0,
-      lineCount = 0;
-    for (const e of block.entities()) {
-      if (e instanceof CadLine) {
-        const dx = e.endPt.x - e.startPt.x,
-          dy = e.endPt.y - e.startPt.y;
-        totalLength += Math.sqrt(dx * dx + dy * dy);
-        lineCount++;
-      }
-    }
-    if (lineCount > 0) return (totalLength / lineCount) * 0.02;
-    return 2.5;
-  }
+  // 【変更 0.11843】formatMeasurement (測った長さの字) と estimateDimTextHeight (文字の高さの見積り) は rust/kernels の cad_dim.rs
+  // (cad_dim_fill・cad_dim_text_h) に移した。前の TypeScript は tests/unit/ref/post-process-ts.ts
   // -------------------------------------------------------------------------------------------------
   static fillDimensionBlockText(entities: CadEntity[], blocks: CadBlocks): void {
     for (const e of entities) {
@@ -128,19 +102,10 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       const block = ownEntry(blocks, e.blockName());   // 【変更 0.857】自分の持ち物だけ (ブロック名 constructor で TypeError になっていた)
       if (!block) continue;
       const defPoints = block.entities().filter((be: CadEntity): be is CadPoint => be instanceof CadPoint).map((pt: CadPoint) => pt.pos);
-      let measurement = null;
-      if (defPoints.length >= 2) {
-        const dx = defPoints[1].x - defPoints[0].x,
-          dy = defPoints[1].y - defPoints[0].y;
-        measurement = this.formatMeasurement(Math.sqrt(dx * dx + dy * dy));
-      }
-      if (!measurement) continue; // mathacadは計測値を算出できない場合その寸法をスキップする
-      let dimText = e.dimensionText();
-      // 【変更 0.971】空白 1 つは「寸法の値を出さない」、文の中の <> は測った値に置き換える (仕様書の DIMENSION の 1)。
-      // 0.970 までは「<>」だけのときしか置き換えず、空白 1 つの寸法に空白を足し、「L=<>」はそのまま出した
-      if (dimText === " ") continue;
-      if (!dimText || dimText === "<>") dimText = measurement;
-      else if (dimText.includes("<>")) dimText = dimText.split("<>").join(measurement);
+      if (defPoints.length < 2) continue; // mathacadは計測値を算出できない場合その寸法をスキップする
+      // 【変更 0.11843】測った値の字と、空白 1 つ (値を出さない)・<> の置き換えは cad_dim.rs (cad_dim_fill)
+      const dimText = dimFillText(defPoints[0].x, defPoints[0].y, defPoints[1].x, defPoints[1].y, e.dimensionText() || '');
+      if (dimText === null) continue;
       let hasMtext = false,
         needsTextFill = false;
       for (const be of block.entities()) {
@@ -162,7 +127,12 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         });
         blocks[e.blockName()] = new CadBlock(block.name(), block.basePoint(), newEnts);
       } else if (!hasMtext && textMid) {   // 【変更 0.381】文字の位置の無い寸法には、文字を足さない
-        const textHeight = this.estimateDimTextHeight(block);
+        const mh: number[] = [], ln: number[] = [];   // 【変更 0.11843】高さの見積りは cad_dim.rs (cad_dim_text_h)
+        for (const be of block.entities()) {
+          if (be instanceof CadMtext) mh.push(be.h);
+          else if (be instanceof CadLine) ln.push(be.startPt.x, be.startPt.y, be.endPt.x, be.endPt.y);
+        }
+        const textHeight = dimTextHeight(mh, ln);
         blocks[e.blockName()] = new CadBlock(block.name(), block.basePoint(), [...block.entities(), new CadMtext(textMid, textHeight, dimText, 0, 0, 5, "", EntityProperties.of("0", "0", "#000000", "CONTINUOUS", 0.25))]);
       }
     }
