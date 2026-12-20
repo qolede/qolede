@@ -103,6 +103,8 @@ const O_PSEL: f64 = 40.0;      // 番号 (足し先を替える)
 const O_FITM: f64 = 42.0;      // 【追加 0.11061】文字の番号、UTF-16 の始め・終わり (今の書体で幅を測って控える)
 const O_FITSCALE: f64 = 43.0;  // 点 10 から点 11 までの長さ (画素)、両端揃えか (控えた幅に合わせて scale)
 const O_DECO: f64 = 44.0;      // 飾りの表の番号、行の番号、文字の番号、始め・終わり、x・y、字の大きさ (下線・上線・取り消し線)
+const O_TBCLIP: f64 = 45.0;    // 【追加 0.12201】図形の番号 (ハッチングの文字の枠を抜く切り抜き。JS が画面の四角と枠で作る)
+const O_GRADFILL: f64 = 46.0;  // 【追加 0.12201】図形の番号、塗りの道の番号 (グラデーションの塗り。白黒の印刷は 1 色)
 const O_RAWDASH: f64 = 41.0;   // 【追加 0.11021】数、値… (setLineDash。save の中なので模様の控えは変えない)
       // 文字の番号、UTF-16 の始め・終わり、x・y   // 【追加 0.10841】ctx.ellipse (中心 x・y、長径・短径、傾き、始め・終わり、反時計回り)
 
@@ -442,7 +444,7 @@ fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: 
         }
         K_TEXT => paint_text(r, g, o),
         K_MTEXT => paint_mtext(r, i, g, o),
-        K_HATCH => paint_hatch(r, g, o),
+        K_HATCH => paint_hatch(r, i, g, o),
         K_DIMPT => paint_dimpt(r, g, o),
         K_XLINE => {
             // _paintXline と同じ: 画面の外まで伸ばして引く (g は 基点 x・y、向き x・y、RAY か)
@@ -613,9 +615,17 @@ fn proj_range(rc: &[f64; 4], px: f64, py: f64, vx: f64, vy: f64) -> (f64, f64) {
 /// 【追加 0.10845】ハッチング (_paintHatch の、文字の枠・グラデーション・模様の線の組を除く所と同じ手順)。g は
 /// [長さ, 方式 (0 濃く塗る・1 SOLID・2 線), 塗りと輪郭が同じ輪か, 外接矩形 4, 角度 (度), 間隔, 輪郭の輪の数, 塗りの輪の数] と、
 /// 輪ごとに [点の数, x・y…] (塗りの輪が別なら先に塗りの輪、後に輪郭の輪)
-fn paint_hatch(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
+fn paint_hatch(r: &mut Run, i: usize, g: &[f64], o: &mut Vec<f64>) {
+    let tb = (g[2] as u32) & 2 != 0;
+    paint_hatch_inner(r, i, g, o, tb);
+    // 【追加 0.12201】文字の枠で切り抜いたときは、描き終わりに戻す (_paintHatch の最後の ctx.restore())
+    if tb && (g[9] as usize) > 0 { o.push(O_RESTORE); }
+}
+fn paint_hatch_inner(r: &mut Run, i: usize, g: &[f64], o: &mut Vec<f64>, tb: bool) {
     let mode = g[1];
-    let same = g[2] != 0.0;
+    let flags = g[2] as u32;
+    let same = flags & 1 != 0;
+    let grad = flags & 4 != 0;
     let nl = g[9] as usize;
     let nf = g[10] as usize;
     if nl == 0 { return; }
@@ -637,6 +647,8 @@ fn paint_hatch(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
     put(o, nl, &mut p);
     let fl = if same { 1.0 } else { 0.0 };
     o.extend_from_slice(&[O_PDONE, 1.0, O_PDONE, fl]);
+    if tb { o.extend_from_slice(&[O_TBCLIP, i as f64]); }   // JS が切り抜きの道を作ってから save・clip する (_paintHatch と同じ順)
+    if mode == 0.0 && grad { o.extend_from_slice(&[O_GRADFILL, i as f64, fl]); return; }
     if mode == 0.0 { o.extend_from_slice(&[O_PFILL, fl]); return; }
     if mode == 1.0 { o.extend_from_slice(&[O_SAVE, O_ALPHA, 0.3, O_PFILL, fl, O_RESTORE, O_PSTROKE, 1.0]); return; }
     o.extend_from_slice(&[O_PSTROKE, 1.0, O_SAVE, O_PCLIP, fl]);
