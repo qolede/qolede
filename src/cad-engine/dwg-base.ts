@@ -21,8 +21,8 @@ import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点�
 import { ttfFamily } from './text-font';   // 【追加 0.4062】
 import type { DwgMLeader } from './dwg-annot';
 import { CadWipeout, CadXline } from './model';   // 【追加 0.973】
-import { buildArcText, buildShapeMark, buildMesh, leaderArrow, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, mtextColumnsOf, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
-import { buildMline, mlineFlagsFromDwg } from './mline';   // 【追加 0.4161】多重線スタイル
+import { buildArcText, buildShapeMark, buildMesh, leaderArrow, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, mtextColumnsOf } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
+import { buildMline } from './mline';   // 【追加 0.4161】多重線スタイル
 import type { MlineElement, MlineStyle, MlineVertex } from './mline';
 import { proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
 import { acisWireframe, parseAcis, parseSab } from './acis';   // 【追加 0.1089】3D のソリッドの形 (ACIS)
@@ -1325,7 +1325,7 @@ export class BaseDwgParser {
   // 【追加 0.1225】下敷きの定義 (PDFDEFINITION など) のファイル名。並びは名前の後に ファイル名 T・シート名 T
   /** 【追加 0.4161】多重線スタイル (MLINESTYLE、型 73)。ODA の仕様書・LibreDWG の dwg.spec の並び: 名前 T・説明 T・印 BS・塗りの色 CMC・
    *  始め・終わりの角度 BD・線の数 RC、線ごとに 離れ BD・色 CMC・線種 (R2018 からハンドル部、それより前は線種の番号 BS)。
-   *  印は DWG の並び (mlineFlagsFromDwg で DXF の並びに)。同じハンドルは 1 度だけ読む */
+   *  印は DXF の並び (【変更 0.11113】入れ替えは dwg_tbl.rs)。同じハンドルは 1 度だけ読む */
   declare _mlineStyles: Map<bigint, MlineStyle | null> | undefined;
   _mlineStyle(h: bigint): MlineStyle | null {
     if (!h || !this.objectMap.has(h)) return null;
@@ -1342,7 +1342,7 @@ export class BaseDwgParser {
         if (kst) throw DwgKernel.error(kst);
         const nl = R[12], F = kernelsF64(this._kernOf(r).k).slice(0, (v >= 32 ? 10 : 5) * nl);
         const name = DwgKernel.text(R, 5, b, r);
-        const flags = mlineFlagsFromDwg(R[8]);
+        const flags = R[8];   // 【変更 0.11113】DXF の並びに直すのは dwg_tbl.rs
         const cmc = (index: number, rgbN: number, rawN: number) => { const rgb = Number.isNaN(rgbN) ? null : rgbN, raw = Number.isNaN(rawN) ? 0 : rawN, kind = raw >>> 24;
           const byBlock = v >= 18 ? kind === 0xC1 : index === 0, byLayer = v >= 18 ? kind === 0xC0 : index === 256;
           const color = rgb !== null ? new CadColor(CadColor.RGB, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255) : !byBlock && !byLayer && index > 0 && index < 256 ? CadColor.byIndex(index) : null;
@@ -1835,8 +1835,8 @@ export class BaseDwgParser {
     if (gen & 6) (ent as CadText).mirror = gen & 6;   // 【追加 0.952】DXF の 71 と同じ
     // 【追加 0.971】斜体の角度 (ラジアン)。DXF の 51 と同じに度で持つ
     // 【変更 0.977】左へ傾けた文字は 360° から引いた角度 (例 -15° は 345°) で書かれる。-180〜180 に直してから見る (0.976 は左へ傾けた文字をまっすぐに描いた)
-    const obDeg = obliqueDeg(oblique * 180 / Math.PI);
-    if (Number.isFinite(obDeg) && Math.abs(obDeg) > 1e-6 && Math.abs(obDeg) < 85) (ent as CadText).oblique = obDeg;
+    // 【変更 0.11113】度に直して範囲を見るのは dwg_ent.rs の oblique_deg (描かないものは NaN)
+    if (!Number.isNaN(oblique)) (ent as CadText).oblique = oblique;
     return DwgHelpers.applyOcs(ent, ex, elev);   // 【変更 0.8202】傾いた押し出しも (高さ・幅係数・向きを合わせる)
   }
   _entInsert(o: DwgEntityHead): DwgEntityBody {   // CadInsert・MINSERT・【追加 0.973】ACAD_TABLE (仕様書 20.4.96: 先頭は INSERT と同じ並び)
