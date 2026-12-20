@@ -343,6 +343,63 @@ fn arc_text(o: &mut Out, d: &[f64], text: &[u16]) {
     }
 }
 
+// ---- マルチ引出線 ----
+/// 【追加 0.11112】マルチ引出線 (buildMLeader)。線ごとに数でない点を除き、2 点以上なら スプライン (3 点以上で当てはめられたとき) か折れ線、
+/// 印があれば先の点に矢印。文字と挿入は大きさ・向きの既定を入れた数だけ返す
+fn mleader(o: &mut Out, d: &[f64], block: Option<&[u16]>) {
+    let (spline, size) = (d[0] != 0.0, d[1]);
+    let nl = d[13] as usize;
+    let mut at = 14;
+    let mut id = 3.0;
+    for _ in 0..nl {
+        let (has_arrow, m) = (d[at] != 0.0, d[at + 1] as usize);
+        at += 2;
+        let mut f: Vec<P> = Vec::new();
+        for i in 0..m {
+            let q = P { x: d[at + 2 * i], y: d[at + 2 * i + 1], id: id + i as f64 };
+            if finite(q) { f.push(q); }
+        }
+        at += 2 * m;
+        id += m as f64;
+        if f.len() < 2 { continue; }
+        let mut done = false;
+        if spline && f.len() >= 3 {
+            let mut inp = vec![f.len() as f64, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, f64::NAN, f64::NAN, f64::NAN, 0.0];
+            for q in &f { inp.push(q.x); inp.push(q.y); }
+            let mut r = Vec::new();
+            if crate::cad_spline::fit(&inp, &mut r).is_some() {
+                o.o.push(6.0); o.o.push(f.len() as f64);
+                for q in &f { o.o.push(q.id); }
+                let nk = r[1] as usize;
+                o.o.extend_from_slice(&r[1..2 + nk]);
+                let nc = r[2 + nk] as usize;
+                o.o.push(nc as f64);
+                for c in 0..nc {
+                    let j = 3 + nk + 3 * c;
+                    let q = if r[j] != 0.0 { f[r[j] as usize - 1] } else { o.p(r[j + 1], r[j + 2]) };
+                    o.put(q);
+                }
+                done = true;
+            }
+        }
+        if !done { o.poly(false, &f); }
+        if has_arrow {
+            let mut k = 1;
+            while k < f.len() - 1 && f[k].x == f[0].x && f[k].y == f[0].y { k += 1; }
+            arrow(o, f[0], f[k], size, block);
+        }
+    }
+    if d[2] != 0.0 && d[3].is_finite() && d[4].is_finite() {
+        let (h, w, att) = (d[5], d[6], d[7]);
+        o.o.extend_from_slice(&[7.0, if h > 0.0 { h } else { 2.5 }, or0(d[8]), if w > 0.0 { w } else { 0.0 }, if (1.0..=9.0).contains(&att) { att } else { 1.0 }]);
+    }
+    if d[9] != 0.0 {
+        let or1 = |v: f64| if v != 0.0 && !v.is_nan() { v } else { 1.0 };
+        o.o.extend_from_slice(&[8.0, or1(d[10]), or1(d[11]), or0(d[12])]);
+    }
+}
+
+
 /// 【追加 0.11056】注釈の図形を組み立てる。種類と入力 (数・字):
 ///   1 矢印 [先 x, y (点 1), 手前 x, y (点 2), 大きさ]、字 = ブロックの名前 (長さ −1 は無し)
 ///   2 引出線の矢印 [大きさ, n, 点 × n (点 1〜n)]、字 = ブロックの名前
@@ -351,6 +408,9 @@ fn arc_text(o: &mut Out, d: &[f64], text: &[u16]) {
 ///   5 OLE の枠 [左上 x, y (点 1), 右下 x, y (点 2)]、字 = 名前
 ///   6 形の印 [挿入点 x, y, 大きさ, 向き]
 ///   7 下敷き [挿入点 x, y (点 1), 倍率 x, y, 向き, 切り抜きの点の数 n, 点 × n]、字 = 種類と名前 (長さは数の並びの後ろ 2 つ)
+///   9 マルチ引出線 [スプラインか, 矢印の大きさ, 文字があるか, 挿入点 x, y, 高さ, 幅, 付け位置, 向き, 挿入があるか, 倍率 x, y, 向き, 線の数,
+///     (矢印か, 点の数 m, 点 × m) × 線の数] (点の番号は 3 から順に)、字 = 矢印のブロックの名前。記録 6 スプライン [通過点の数 m, 番号 × m,
+///     ノットの数, ノット…, 制御点の数, 点…]・7 文字 [高さ, 向き, 幅, 付け位置]・8 挿入 [倍率 x, y, 向き]
 ///   8 円弧に沿う文字 [中心 x, y, 半径, 始め, 終わり, 高さ, 幅係数, 字間, 円弧からの離れ, 右の離れ, 左の離れ, 逆さ, 向き, 揃え, 位置]、字 = 文
 #[no_mangle]
 pub unsafe extern "C" fn cad_annot_build(kind: u32, ptr: *const f64, n: usize, tp: *const u16, tn: isize) {
@@ -382,6 +442,7 @@ pub unsafe extern "C" fn cad_annot_build(kind: u32, ptr: *const f64, n: usize, t
             underlay(&mut o, &d[..n - 2], typ, file);
         }
         8 => arc_text(&mut o, d, tx),
+        9 => mleader(&mut o, d, t),
         _ => {}
     }
     let s = std::mem::take(&mut o.s);
