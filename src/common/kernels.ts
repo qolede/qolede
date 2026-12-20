@@ -199,6 +199,7 @@ export interface KernelsExports {
   dwg_acis(pos: number, end: number, start: number, ds: number, max: number): number;   // 【追加 0.11819】図形の中の ACIS (版 1 の SAT・版 2 の SAB)
   dwg_classes(start: number, end: number, spos: number, send: number, ver: number): number;   // 【追加 0.11820】クラスの表の項目
   dwg_header(ver: number, maint: number): number;   // 【追加 0.11821】ヘッダーの変数
+  dwg_xrec(pos: number, end: number, uni: number, max: number): number;   // 【追加 0.11822】XRECORD の群コードと値
   /** 【追加 0.9871】DWG の図形ごとの本体 (dwg_ent.rs)。REC[1] は読み終えた位置、REC[2..] は種類ごとの数 */
   dwg_ent_body(kind: number, pos: number, end: number, ver: number): number;
   /** 【追加 0.9924】文字の流れも使う本体 (TEXT・ATTRIB・ATTDEF)。REC[63] は文字の流れの読み終えた位置、文字のバイトは RESULT */

@@ -37,7 +37,8 @@ function fakeParser(recs: Uint8Array[], ver = 15, types?: number[]) {
   const map = new Map<bigint, number>();
   let p = 0;
   recs.forEach((r, i) => { data.set(r, p); map.set(BigInt(i + 1), p); p += r.length; });
-  return {
+  // 【変更 0.11822】読みは部品 (dwg_xrec) なので、部品を呼べるよう BaseDwgParser の性質を持たせる (0.11821 までは素の物)
+  return Object.assign(Object.create(BaseDwgParser.prototype), {
     ver, objectsData: data, objectMap: map, xrecordHandles: [...map.keys()], textDecoder: new TextDecoder('utf-8'),
     classNames: new Map([[537, 'XRECORD']]),
     getObjectReaderAndType(off: number) {
@@ -45,7 +46,7 @@ function fakeParser(recs: Uint8Array[], ver = 15, types?: number[]) {
       return { reader: new DwgBitReader(data, off * 8, (off + recs[i].length) * 8), type: types ? types[i] : 79 };
     },
     _objHead() { return { numReactors: 0, xDicMissing: false }; }
-  };
+  });
 }
 const PROPS: [number, string | number][] = [[1, 'DWGPROPS COOKIE'], [2, '平面図'], [3, ''], [4, '作者'], [6, ''], [7, ''], [8, '保存した人'], [9, ''],
   [300, '工事名=〇〇工事'], [301, '='], [40, 0.5], [41, 2460100.25], [42, 2460200.75], [1, ''], [90, 0]];

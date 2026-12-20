@@ -883,3 +883,46 @@ fn header_rest(r: &mut Bits, v: i32, out: &mut Vec<u8>) -> R<()> {
     if iu >= 0 && iu <= 24 { o[30] = iu as f64; o[31] = if flags & 0x200 == 0 { 1.0 } else { 0.0 }; }
     Ok(())
 }
+
+/// 【追加 0.11822】XRECORD の群コードと値の並び (0.11821 までの _readDwgProps の読み。図面のプロパティ DWGPROPS COOKIE を探す)。
+/// 本体の位置 pos (共通の見出しの後) から 数 BL (0 以下なら無し、REC 8 = 0)、その数のバイトの中で 群コード RS と値を、残りが 16 ビット以上ある間
+/// max 個まで読む。文字 (0〜9・300〜309・999・1000〜1009) は 長さ RS と、R2007 からは UTF-16 のバイト、それより前は 文字コードの印 RC と
+/// バイト。点 (10〜18) は 3 つの RD を読み捨て、実数 (40〜59) は RD、整数は RS・RL・RC を読み捨てる。知らない群コードで止まる。
+/// REC 8 = 1 読んだ、9 = 項目の数。OUT_F64 = 項目ごとに 群コード・種類 (1 文字・2 数)・値 (文字は位置)・長さ。RESULT = 文字のバイト
+#[no_mangle]
+pub extern "C" fn dwg_xrec(pos: f64, end: f64, uni: i32, max: f64) -> i32 {
+    let mut r = Bits::new(data(), pos as i64, end as i64);
+    let f = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    f.clear();
+    let mut out: Vec<u8> = Vec::new();
+    let o = rec();
+    o[8] = 0.0; o[9] = 0.0;
+    let res = xrec(&mut r, uni != 0, max, f, &mut out);
+    o[9] = (f.len() / 4) as f64;
+    set_result(out);
+    match res { Ok(()) => 0, Err(e) => e }
+}
+fn xrec(r: &mut Bits, uni: bool, max: f64, f: &mut Vec<f64>, out: &mut Vec<u8>) -> R<()> {
+    let n = r.bl()?;
+    if n <= 0 { return Ok(()); }
+    rec()[8] = 1.0;
+    let end = r.pos + n as i64 * 8;
+    let mut k = 0.0;
+    while r.pos + 16 <= end && k < max {
+        let code = r.rs()?;
+        if (0..=9).contains(&code) || (300..=309).contains(&code) || code == 999 || (1000..=1009).contains(&code) {
+            let len = r.urs()? as i64;
+            if !uni { r.ub()?; }
+            let at = out.len();
+            byte_run(r, if uni { len * 2 } else { len }, out)?;
+            f.extend_from_slice(&[code as f64, 1.0, at as f64, (out.len() - at) as f64]);
+        } else if (10..=18).contains(&code) { r.rd()?; r.rd()?; r.rd()?; }
+        else if (40..=59).contains(&code) { let x = r.rd()?; f.extend_from_slice(&[code as f64, 2.0, x, 0.0]); }
+        else if (60..=79).contains(&code) || (170..=179).contains(&code) { r.rs()?; }
+        else if (90..=99).contains(&code) { r.rl()?; }
+        else if (280..=299).contains(&code) { r.ub()?; }
+        else { break; }
+        k += 1.0;
+    }
+    Ok(())
+}
