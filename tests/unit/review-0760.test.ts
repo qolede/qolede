@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'vitest';
 import { DxfReader } from '../../src/cad-engine/index';
 import { DwgDecompressor } from '../../src/cad-engine/dwg-bits';
-import { parseXpsData } from '../../src/cad-engine/dwf';
+import { parseXpsData } from './ref/dwf-11519/dwf';   // 【変更 0.11519】XML・XPS の読みは Rust に移した (前の TS を見る。Rust の側は wasm-kernels-11519 で比べる)
 import { odfFormatCode } from './ods-fmt-live';   // 【変更 0.9911】書式記号は rust/kernels で作る
 import { odfNumber } from './odf-number-live';   // 【変更 0.9913】番号の字は部品で作る
 import { soilKind } from '../../src/app/formats/geotech/boring-draw';

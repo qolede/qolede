@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { DxfReader } from '../../src/cad-engine/index';
 import { CadDocument, CadSpline, CadText, EntityProperties, Point2D, ownEntry } from '../../src/cad-engine/model';
 import { DwgDecompressor } from '../../src/cad-engine/dwg-bits';
-import { xmlTags } from '../../src/cad-engine/dwf';
+import { xmlTags } from './ref/dwf-11519/dwf';   // 【変更 0.11519】XML・XPS の読みは Rust に移した (前の TS を見る。Rust の側は wasm-kernels-11519 で比べる)
 import { SplineEvaluator } from '../../src/cad-engine/transform';
 import { CAD_EXPAND_DOC_ENTITIES, DXF_LTYPE_DASHES, RTF_GROUP_DEPTH } from '../../src/common/limits';
 import { OfficeCore } from '../../src/office-core/index';
