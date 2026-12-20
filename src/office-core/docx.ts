@@ -9,8 +9,8 @@ import { takeResult, utf16Bytes, withKernels } from '../common/kernels';
 type PropOp = [string, unknown];
 /** 部品が読んだ書式の重ね方の並び */
 export type PropOps = PropOp[];
-type PropKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
-const propCache: WeakMap<Element, unknown>[] = Array.from({ length: 14 }, () => new WeakMap());
+type PropKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
+const propCache: WeakMap<Element, unknown>[] = Array.from({ length: 16 }, () => new WeakMap());
 /** 【追加 0.10881】部品が JSON に文字で書いた NaN・無限大を数に戻す (XML の文字に U+0000 は無いので取り違えない) */
 const numReviver = (_k: string, v: unknown) => v === '\u0000NaN' ? NaN : v === '\u0000Infinity' ? Infinity : v === '\u0000-Infinity' ? -Infinity : v;
 function propOf(el: Element, kind: PropKind): unknown {
@@ -43,7 +43,8 @@ export function docxPropsOf(doc: Document, text: string) {
     e = nx;
   }
   if (els.length !== r.n) return;
-  for (const [i, kind, v] of r.e) propCache[kind].set(els[i], v);
+  // 【変更 0.11132】kind 14・15 (入れ物の中の段落と表の並び) は部品の何番目かの並びで来るので、要素にして控える
+  for (const [i, kind, v] of r.e) propCache[kind].set(els[i], kind >= 14 ? (v as number[]).map(o => els[o]) : v);
 }
 // ---- 【追加 0.10784】表・行・セル・セクションの設定の要素 (読みは rust/kernels/src/docx.rs の tblpr_json・tcpr_json・trpr_json・sect_json。
 //      0.10783 までの page-flow.ts の読みは tests/unit/ref/docx-table-ts.ts) ----
@@ -63,6 +64,24 @@ export interface TblState { borders: Record<string, WBorder | null>; mar: Record
 /** セルを描くときにセルの設定を重ねる先 */
 export interface TcState { tb: Record<string, WBorder | null>; shd: string | null; va: string | null; dirV: string | null; mar: Record<string, number>; }
 const TBL_LOOK0: TblLook = { firstRow: true, lastRow: false, firstCol: true, lastCol: false, noH: false, noV: true };
+/** 【追加 0.11132】入れ物 (本文・セル・テキストボックス・ヘッダー・脚注) の中の段落 (w:p) と表 (w:tbl) の並び。sdt・customXml・ins・AlternateContent の中は開く。
+ *  flat = true は本文用 (moveTo も開く)。rust/kernels/src/docx.rs の blocks_json (0.11131 までは page-flow.ts の flatten・renderBlocks。tests/unit/ref/docx-blocks-ts.ts) */
+export function blocksOf(el: Element, flat = false): Element[] {
+  const kind: PropKind = flat ? 15 : 14;
+  const cache = propCache[kind];
+  const hit = cache.get(el) as Element[] | undefined;
+  if (hit) return hit;
+  const text = elTree(el).join('');
+  const rel = withKernels((k, put) => {
+    const t = put(utf16Bytes(text));
+    k.docx_prop(t.ptr, text.length, kind);
+    return JSON.parse(new TextDecoder().decode(takeResult(k))) as number[];
+  });
+  const ds = descendants(el);
+  const v = rel.map(i => ds[i]);
+  cache.set(el, v);
+  return v;
+}
 export function readTblPr(el: Element | null): TblProps | null { return el ? propOf(el, 4) as TblProps : null; }
 export function readTcPr(el: Element | null): TcProps | null { return el ? propOf(el, 5) as TcProps : null; }
 export function readTrPr(el: Element | null): TrProps | null { return el ? propOf(el, 6) as TrProps : null; }
