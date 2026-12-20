@@ -141,6 +141,7 @@ mod docx;   // 【追加 0.10781】Word (docx) の書式の要素 (段落・文�
 mod tiff_ifd;   // 【追加 0.10974】TIFF の IFD とページの一覧 (tiff-decoder.ts の readIfd・readBigIfd・listPages)
 mod pts_head;   // 【追加 0.10975】点群の LAS・LAZ の見出し (point-read.ts の lasHeader・lasCs・lasNotes・colScaleOf)
 mod pts_text_head;   // 【追加 0.10976】点群の PLY・PCD の見出し (point-read.ts の readPly・readPcd・plyFaceCount)
+mod mesh_stl;   // 【追加 0.10978】STL の見分け・2 進の見出しと色の組分け・文字の STL の行 (src/mesh/stl.ts)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate.rs の展開が置き、consumed() で読む)
