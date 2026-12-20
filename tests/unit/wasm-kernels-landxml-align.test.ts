@@ -3,7 +3,8 @@
 // lx_align.rs に移した。0.10871 までの TypeScript (ref/landxml-draw-ts.ts) と、図の中身 (LandXmlDraw.read の全体)・緩和曲線の点
 // (clothoidPoints)・一覧の縮小画像の描き方 (canvas への命令の並び) が 1 ビットも同じかを、乱数で作った線形で比べる。
 // 数の書き方 (コンマ・全角の空白・0x・Infinity・INF・壊れた数)、回る向き (cw・CCW・無し)、spiType、Property "A"、Chain の入れ子、
-// 交点 (AlignPI) だけの線形、length 属性も混ぜる。KERNELS_FUZZ・KERNELS_SEED で数と種を変えられる
+// 交点 (AlignPI) だけの線形、length 属性も混ぜる。【追加 0.10944】縦断 (PVI・ParaCurve・CircCurve・UnsymParaCurve・地盤線)・横断 (CrossSectPnt・PntList2D・
+// heightType の fhOffset)・測点の付け替え (StaEquation) を rust/kernels の lx_prof.rs に移した分も、同じ乱数の線形に混ぜて比べる。KERNELS_FUZZ・KERNELS_SEED で数と種を変えられる
 import { describe, expect, test } from 'vitest';
 import { LandXmlDraw, clothoidPoints } from '../../src/app/formats/landxml/landxml-draw';
 import * as Ref from './ref/landxml-draw-ts';
@@ -103,6 +104,61 @@ function coordGeom(depth = 0): string {
   }
   return out.join(rnd(3) === 0 ? '\n' : '');
 }
+/** 縦断 (PVI・ParaCurve・CircCurve・UnsymParaCurve・地盤線) を 0〜2 個 */
+function profiles(): string {
+  const out: string[] = [];
+  for (let k = rnd(3); k > 0; k--) {
+    const pa: string[] = [];
+    for (let m = rnd(3); m > 0; m--) {
+      const v: string[] = [];
+      let sta = rnd(3) === 0 ? -rnd(50) : rnd(100);
+      for (let j = rnd(7); j >= 0; j--) {
+        const kind = pick(['PVI', 'PVI', 'ParaCurve', 'ParaCurve', 'CircCurve', 'UnsymParaCurve', 'Foo']);
+        const at = kind === 'UnsymParaCurve' ? attr('lengthIn', pick([num(rnd(80)), '', 'x', 'Infinity', null])) + attr('lengthOut', pick([num(rnd(80)), '', '-5', null])) + attr('length', rnd(4) ? null : num(rnd(40)))
+          : attr('length', pick([num(rnd(120)), num(rnd(30)), '', '0', '-20', 'Infinity', 'x', null]));
+        v.push('<' + kind + at + '>' + (rnd(25) === 0 ? pick(['', '5', 'a b', '1e20 3']) : num(sta) + pick(WS) + num(5 + rnd(3000) / 100)) + '</' + kind + '>');
+        sta += rnd(10) === 0 ? 0 : rnd(10) === 0 ? -rnd(30) : 1 + rnd(150);
+      }
+      pa.push('<ProfAlign' + attr('name', pick(['', 'p', null, ' 計画 '])) + '>' + v.join('') + '</ProfAlign>');
+    }
+    for (let m = rnd(3); m > 0; m--) {
+      const ls: string[] = [];
+      for (let j = rnd(3); j > 0; j--) { const a: string[] = []; for (let q = rnd(8); q >= 0; q--) a.push(num(rnd(300)) + pick(WS) + num(rnd(40))); ls.push('<PntList2D>' + a.join(pick(WS)) + (rnd(6) === 0 ? ' 9' : '') + '</PntList2D>'); }
+      pa.push('<ProfSurf' + attr('name', pick(['', 'g', null])) + '>' + ls.join('') + '</ProfSurf>');
+    }
+    if (rnd(3) === 0) pa.reverse();
+    out.push('<Profile>' + pa.join('') + '</Profile>');
+  }
+  return out.join('');
+}
+/** 横断 (計画・現況、CrossSectPnt・PntList2D、heightType) */
+function crossSects(): string {
+  const cs: string[] = [];
+  for (let k = rnd(6); k > 0; k--) {
+    const f: string[] = [];
+    for (let m = rnd(4); m > 0; m--) {
+      const tag = pick(['CrossSectSurf', 'DesignCrossSectSurf', 'DesignCrossSectSurf', 'Other']);
+      const ht = rnd(3) === 0 ? '<Feature><Property label="' + pick(['heightType', 'heightType', ' heightType', 'x']) + '" value="' + pick(['fhOffset', 'fhOffset', 'elevation', 'FHOFFSET', '']) + '"/></Feature>' : '';
+      const pn: string[] = [];
+      for (let j = rnd(5); j > 0; j--) pn.push('<CrossSectPnt>' + (rnd(15) === 0 ? pick(['', '3', 'x 1']) : num(rnd(40) - 20) + pick(WS) + num(rnd(400) / 10)) + '</CrossSectPnt>');
+      const ls: string[] = [];
+      for (let j = rnd(3); j > 0; j--) { const a: string[] = []; for (let q = rnd(6); q >= 0; q--) a.push(num(rnd(40) - 20) + pick(WS) + num(rnd(30))); ls.push('<PntList2D>' + a.join(' ') + (rnd(5) === 0 ? ' 4' : '') + '</PntList2D>'); }
+      f.push('<' + tag + attr('name', pick(['', 'n', null])) + attr('side', pick(['left', 'right', '', null])) + '>' + ht + (rnd(2) ? pn.join('') + ls.join('') : ls.join('') + pn.join('')) + '</' + tag + '>');
+    }
+    cs.push('<CrossSect' + attr('name', pick(['No.1', '', null])) + attr('sta', pick([num(rnd(400)), num(rnd(400)), '', 'x', 'Infinity', null])) + '>' + f.join('') + '</CrossSect>');
+  }
+  return '<CrossSects>' + cs.join('') + '</CrossSects>';
+}
+/** 測点の付け替え (StaEquation) を 0〜3 個 */
+function staEqs(): string {
+  if (rnd(3)) return '';
+  const out: string[] = [];
+  for (let k = rnd(4); k > 0; k--) {
+    const v = () => pick([num(rnd(500)), num(rnd(500)), '', 'x', 'Infinity', null]);
+    out.push('<StaEquation' + attr('staInternal', v()) + attr('staBack', v()) + attr('staAhead', v()) + '/>');
+  }
+  return out.join('');
+}
 function alignment(i: number): string {
   const name = pick(['', 'a' + i, ' 本線 ', '線形&amp;' + i]);
   const len = rnd(3) === 0 ? attr('length', pick([num(100 + rnd(2000)), '0', '', 'x', '-5', num(1 + rnd(5))])) : '';
@@ -113,11 +169,12 @@ function alignment(i: number): string {
     for (let j = rnd(6); j >= 0; j--) a.push('<AlignPI>' + (rnd(15) ? '<PI>' + pt(rnd(1000), rnd(1000)) + '</PI>' : '') + '</AlignPI>');
     pis = rnd(4) === 0 ? a.join('') : '<AlignPIs>' + a.join('') + '</AlignPIs>';
   }
-  const prof = rnd(4) === 0 ? '<Profile><ProfAlign name="p"><PVI>0 10</PVI><ParaCurve length="20">50 12</ParaCurve><PVI>100 10</PVI></ProfAlign></Profile>' : '';
+  const prof = rnd(4) === 0 ? '<Profile><ProfAlign name="p"><PVI>0 10</PVI><ParaCurve length="20">50 12</ParaCurve><PVI>100 10</PVI></ProfAlign></Profile>' : rnd(2) ? profiles() : '';
   const cs = rnd(3) === 0 ? '<CrossSects><CrossSect sta="' + num(rnd(300)) + '"><DesignCrossSectSurf><CrossSectPnt>-5 10</CrossSectPnt><CrossSectPnt>6 9</CrossSectPnt></DesignCrossSectSurf></CrossSect>' +
-    '<CrossSect sta="' + num(rnd(300)) + '"><CrossSectSurf><PntList2D>-8 1 0 2 9 3</PntList2D></CrossSectSurf></CrossSect></CrossSects>' : '';
-  const parts = [cg, pis, prof, cs];
+    '<CrossSect sta="' + num(rnd(300)) + '"><CrossSectSurf><PntList2D>-8 1 0 2 9 3</PntList2D></CrossSectSurf></CrossSect></CrossSects>' : rnd(2) ? crossSects() : '';
+  const parts = [cg, pis, prof, cs, staEqs()];
   if (rnd(4) === 0) parts.reverse();
+  else if (rnd(4) === 0) parts.sort(() => rnd(3) - 1);
   return '<Alignment name="' + name + '"' + len + attr('staStart', rnd(3) ? null : num(rnd(500))) + '>' + parts.join('') + '</Alignment>';
 }
 const NS = ['xmlns="http://www.landxml.org/schema/LandXML-1.2"', 'xmlns:lx="http://www.landxml.org/schema/LandXML-1.2" xmlns="http://www.landxml.org/schema/LandXML-1.2"'];
@@ -146,7 +203,7 @@ function thumbLog(draw: typeof LandXmlDraw.thumb, text: string, size: number) {
 
 describe('LandXML の平面線形を Rust に移しても前の TypeScript と同じ', () => {
   test('乱数の線形 ' + N + ' 個で図の中身と縮小画像の命令が同じ', () => {
-    let used = 0, pis = 0;
+    let used = 0, pis = 0, prof = 0, sect = 0, eq = 0;
     for (let i = 0; i < N; i++) {
       const text = docText();
       const doc1 = new DOMParser().parseFromString(text, 'application/xml');
@@ -155,6 +212,9 @@ describe('LandXML の平面線形を Rust に移しても前の TypeScript と�
       if (a !== b) { expect(b, text).toBe(a); }
       if (/"plan":\[\[/.test(b)) used++;
       if (/交点 \(PI\)/.test(b)) pis++;
+      if (/"profs":\[\{/.test(b)) prof++;
+      if (/"surfs":\[\{/.test(b)) sect++;
+      if (/"eqs":\[\{/.test(b)) eq++;
       const size = pick([64, 120, 33.5, 200]);
       const ta = thumbLog(Ref.LandXmlDraw.thumb.bind(Ref.LandXmlDraw), text, size), tb = thumbLog(LandXmlDraw.thumb.bind(LandXmlDraw), text, size);
       if (ta !== tb) { expect(tb, text).toBe(ta); }
@@ -162,6 +222,9 @@ describe('LandXML の平面線形を Rust に移しても前の TypeScript と�
     // 線を描けた線形・交点で描いた線形が十分に混ざっていること (乱数の作りが偏っていない)
     expect(used).toBeGreaterThan(N / 3);
     expect(pis).toBeGreaterThan(N / 40);
+    expect(prof).toBeGreaterThan(N / 5);
+    expect(sect).toBeGreaterThan(N / 5);
+    expect(eq).toBeGreaterThan(N / 20);
   });
 
   test('緩和曲線の点 (clothoidPoints) が ' + N * 5 + ' 通りで同じ', () => {
