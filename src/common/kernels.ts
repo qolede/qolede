@@ -114,6 +114,9 @@ export interface KernelsExports {
   cad_bulge_points(ptr: number, n: number, closed: number): void;
   cad_wide_pl(ptr: number, n: number, closed: number): void;   // 【追加 0.11261】幅のある折れ線の帯 (cad_geom.rs)
   dwg_info(ptr: number, n: number, ver: number, kind: number, lp: number, ln: number, maxChars: number, maxProps: number): void;   // 【追加 0.11271】DWG のファイルの情報 (dwg_info.rs)
+  dwg_page_map(ptr: number, n: number, fileLength: number): void;   // 【追加 0.11848】DWG の R2004 形式のページの表 (dwg_maps.rs)
+  dwg_sec_map(ptr: number, n: number): void;   // 【追加 0.11848】DWG の R2004 形式の区画の表 (dwg_maps.rs)
+  dwg_assemble_len(p: number, n: number, size: number, max: number): number;   // 【追加 0.11848】ページを区画に置くときの長さ (dwg_maps.rs)
   cad_text_affine(rotDeg: number, a: number, b: number, c: number, d: number): void;
   cad_linear_ellipse(ux: number, uy: number, vx: number, vy: number, sp: number, ep: number, a: number, b: number, c: number, d: number): void;
   cad_place(kind: number, ptr: number, n: number): void;   // 【追加 0.11052】ブロックの展開で図形 1 つの形を置く先へ
