@@ -31,7 +31,8 @@ const O_LW = 1, O_COLOR = 2, O_DASH = 3, O_DOFF = 4, O_BEGIN = 5, O_MOVE = 6, O_
   // 【追加 0.10843】複数行の文字 (MTEXT)
   O_MTBEGIN = 27, O_MTCOL = 28, O_RAWLW = 29, O_MTEND = 30,
   // 【追加 0.10845】ハッチング: 輪の道 (LoopPath) を作り、塗る・線を引く・切り抜く
-  O_PBEGIN = 31, O_PMOVE = 32, O_PLINE = 33, O_PCLOSE = 34, O_PDONE = 35, O_PFILL = 36, O_PSTROKE = 37, O_PCLIP = 38, O_ALPHA = 39, O_PSEL = 40;
+  O_PBEGIN = 31, O_PMOVE = 32, O_PLINE = 33, O_PCLOSE = 34, O_PDONE = 35, O_PFILL = 36, O_PSTROKE = 37, O_PCLIP = 38, O_ALPHA = 39, O_PSEL = 40,
+  O_RAWDASH = 41;   // 【追加 0.12101】setLineDash (save の中なので模様の控えは変えない)
 const ALIGNS: CanvasTextAlign[] = ['left', 'center', 'right'];
 const BASES: CanvasTextBaseline[] = ['alphabetic', 'bottom', 'middle', 'top'];
 /** 1 回に命令にする図形の数 (この数ごとに描く時間の持ち時間を見る) */
@@ -187,12 +188,14 @@ function build(r: any, cache: Cache): CadDrawScene | null {
           // 塗りと模様に使う輪 (方式 75 で選ぶ) と輪郭の輪。線の位置を決める外接矩形・角度・間隔 (並べ方は cad_draw.rs の paint_hatch)
           const e = ent as CadHatch, loops = e.boundaries().filter(l => l.length >= 3);
           const fill = e.style ? R.hatchLoopsForStyle(e, loops) as typeof loops : loops;
-          const mode = e.opaque ? 0 : e.hType === CadHatch.HatchType.SOLID ? 1 : 2;
-          const bb = mode === 2 && loops.length ? e.bounds() : null;
+          // 【変更 0.12101】方式 3 = 模様の線の組 (基準点・ずれ・破線)。組は輪の後に [角度, 基準点 x・y, ずれ x・y, 破線の数, 破線…]
+          const mode = e.opaque ? 0 : e.hType === CadHatch.HatchType.SOLID ? 1 : patHatch(e) ? 3 : 2;
+          const bb = mode >= 2 && loops.length ? e.bounds() : null;
           const at = data.length;
           data.push(0, mode, fill === loops ? 1 : 0, bb ? bb.minX : NaN, bb ? bb.minY : NaN, bb ? bb.maxX : NaN, bb ? bb.maxY : NaN, e.ang || 0, e.scl,
             loops.length, fill === loops ? 0 : fill.length);
           for (const l of fill === loops ? loops : [...fill, ...loops]) { data.push(l.length); for (const q of l) data.push(q.x, q.y); }
+          if (mode === 3) { data.push(e.patLines!.length); for (const l of e.patLines!) data.push(l.a, l.x, l.y, l.dx, l.dy, l.dash.length, ...l.dash); }
           data[at] = data.length - at;
         }
       }
@@ -309,8 +312,11 @@ function dimKids(r: any, ent: CadEntity): CadEntity[] | null {
 function hatchByKernel(e: CadHatch): boolean {
   if (e.textBoxes && e.textBoxes.length) return false;
   if (e.opaque) return !e.grad;
-  if (e.hType === CadHatch.HatchType.SOLID) return true;
-  return !(e.patLines && (e.patLines.length > 1 || e.patLines.some(l => l.dash.length > 0)));
+  return true;   // 【変更 0.12101】模様の線の組が 2 つ以上か破線のあるもの (drawHatchPatLines) も束で描く
+}
+/** 【追加 0.12101】模様の線の組で引くハッチングか (_paintHatch と同じ見分け) */
+function patHatch(e: CadHatch): boolean {
+  return !!e.patLines && (e.patLines.length > 1 || e.patLines.some(l => l.dash.length > 0));
 }
 
 /** 【追加 0.10843】複数行の文字を命令の束で描けるか。字を測って置く積み上げ (分数・公差) と字間のある字は今までどおり JS の _paintMtext */
@@ -453,6 +459,7 @@ function replay(r: any, ctx: CanvasRenderingContext2D, o: Float64Array, sc: CadD
       case O_MTEND: ctx.fillStyle = mt!.base; ctx.strokeStyle = mt!.base; i += 1; break;
       // 【追加 0.10845】ハッチングの輪 (_paintHatch と同じく LoopPath に足す)
       case O_PBEGIN: cur = paths[o[i + 1]] = new LoopPath(); i += 2; break;
+      case O_RAWDASH: { const m = o[i + 1]; ctx.setLineDash(Array.from(o.subarray(i + 2, i + 2 + m))); i += 2 + m; break; }
       case O_PSEL: cur = paths[o[i + 1]]; i += 2; break;
       case O_PMOVE: cur!.moveTo(o[i + 1], o[i + 2]); i += 3; break;
       case O_PLINE: cur!.lineTo(o[i + 1], o[i + 2]); i += 3; break;
