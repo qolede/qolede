@@ -49,6 +49,8 @@ pub(crate) const K_MTEXT: u32 = 12;
 pub(crate) const K_GROUP: u32 = 13;
 /// 【追加 0.10845】ハッチング (塗り・SOLID・1 組の実線の模様)。文字の枠・グラデーション・複数の組や破線の模様は JS のまま
 pub(crate) const K_HATCH: u32 = 14;
+/// 【追加 0.12102】ブロックの無い寸法 (測った点から延長線・寸法線・開いた矢印・文字を描く)
+pub(crate) const K_DIMPT: u32 = 15;
 /// 図形の見出しの長さ: 種類・印・外接矩形 4 (最小 x・y、最大 x・y。外接矩形が無ければ NaN)・線幅 (mm)・線種の模様の番号 (-1 は実線)・
 /// 線種の尺度 (ltScale || 1)・線種の名前の番号 (破線の続きを見る。名前が無いのも 1 つの番号)。色の番号は別の並び
 pub(crate) const HEAD: usize = 10;
@@ -176,6 +178,7 @@ pub unsafe extern "C" fn cad_draw_scene(data: *const f64, len: usize, n: usize, 
             K_SPLINE => { if g + 2 > d.len() { return -1; } 2 + 2 * (d[g + 1] as usize) }
             K_TEXT => { if g + 17 > d.len() { return -1; } 17 + (d[g + 16] as usize) }
             K_GROUP => 1,
+            K_DIMPT => 18,
             K_HATCH => { if g + 1 > d.len() { return -1; } let m = d[g] as usize; if m < 11 { return -1; } m }
             K_MTEXT => { if g + 9 > d.len() { return -1; } 9 + MT_ITEM * (d[g + 8] as usize) }
             _ => 0,
@@ -270,7 +273,7 @@ pub extern "C" fn cad_draw_step(h: usize, budget: usize) -> i32 {
         }
         r.last_layer = r.layer as i64;
         let k = e[0] as u32;
-        if k == K_JS || k > K_HATCH {
+        if k == K_JS || k > K_DIMPT {
             o.push(O_JS); o.push(i as f64); o.push(r.layer as f64);
             // JS の renderEntity が状態を変えるので、次は線の太さ・模様・色を出し直す。破線の続きも JS の図形 (線・円弧でない) で切れる
             r.out_lw = None; r.out_dash = None; r.out_color = None; r.ctx_doff = 0.0;
@@ -437,6 +440,7 @@ fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: 
         K_TEXT => paint_text(r, g, o),
         K_MTEXT => paint_mtext(r, i, g, o),
         K_HATCH => paint_hatch(r, g, o),
+        K_DIMPT => paint_dimpt(r, g, o),
         K_XLINE => {
             // _paintXline と同じ: 画面の外まで伸ばして引く (g は 基点 x・y、向き x・y、RAY か)
             let d = hypot(g[2], g[3]);
@@ -642,6 +646,92 @@ fn paint_hatch(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
             o.extend_from_slice(&[O_BEGIN, O_MOVE, w1.0, w1.1, O_LINE, w2.0, w2.1, O_STROKE]);
             i += 1.0;
         }
+    }
+    o.push(O_RESTORE);
+}
+
+/// 【追加 0.12102】寸法の線 (drawDimLine)
+fn dim_line(r: &Run, x1: f64, y1: f64, x2: f64, y2: f64, o: &mut Vec<f64>) {
+    let a = to_screen(r, x1, y1);
+    let b = to_screen(r, x2, y2);
+    o.extend_from_slice(&[O_BEGIN, O_MOVE, a.0, a.1, O_LINE, b.0, b.1, O_STROKE]);
+}
+/// 【追加 0.12102】(tip) に (from) から離れる向きの開いた山形の矢印 (drawArrowhead)
+fn dim_arrow(r: &Run, tip_x: f64, tip_y: f64, from_x: f64, from_y: f64, sw: f64, o: &mut Vec<f64>) {
+    let mut dx = tip_x - from_x;
+    let mut dy = tip_y - from_y;
+    let len = (dx * dx + dy * dy).sqrt();
+    if len < 1e-10 { return; }
+    dx /= len; dy /= len;
+    let alen = sw * 4.0;
+    let half = 15.0 * PI / 180.0;
+    let (ca, sa) = (cos(half), sin(half));
+    let (tx, ty) = to_screen(r, tip_x, tip_y);
+    let d = to_screen(r, tip_x + dx, tip_y + dy);
+    let mut sdx = d.0 - tx;
+    let mut sdy = d.1 - ty;
+    let slen = (sdx * sdx + sdy * sdy).sqrt();
+    if slen < 1e-10 { return; }
+    sdx /= slen; sdy /= slen;
+    let lwx = -(ca * sdx - sa * sdy);
+    let lwy = -(ca * sdy + sa * sdx);
+    let rwx = -(ca * sdx + sa * sdy);
+    let rwy = -(ca * sdy - sa * sdx);
+    o.extend_from_slice(&[O_BEGIN, O_MOVE, tx + lwx * alen, ty + lwy * alen, O_LINE, tx, ty, O_LINE, tx + rwx * alen, ty + rwy * alen, O_STROKE]);
+}
+/// 【追加 0.12102】ブロックの無い寸法 (_paintDimension の、ブロックの無い所と同じ手順)。g は
+/// [点 1 x・y, 点 2 x・y, 両方あるか, 定義点 x・y, あるか, 文字の位置 x・y, あるか, 種類 (下 4 ビット), 向き (ラジアン), 文字の高さ, 文字の角度 (度), 書体の番号, 文字の番号, UTF-16 の数]
+fn paint_dimpt(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
+    if g[4] == 0.0 { return; }
+    let (f1x, f1y, f2x, f2y) = (g[0], g[1], g[2], g[3]);
+    let (dx, dy) = if g[7] != 0.0 { (g[5], g[6]) } else { (f2x, f2y) };
+    let (mx, my) = if g[10] != 0.0 { (g[8], g[9]) } else { (dx, dy) };
+    let base = g[11];
+    let off = jmax((my - dy).abs(), (mx - dx).abs());
+    let sw = if off > 0.001 { jmax(0.5, off * 0.03 * r.scale) } else { jmax(0.5, 0.5 * r.scale) };
+    if base == 0.0 || base == 1.0 {
+        let rot = g[12];
+        let (l1x, l1y, l2x, l2y);
+        if !rot.is_nan() && rot.abs() > 0.001 {
+            let (c, s) = (cos(rot), sin(rot));
+            let p1 = (f1x - dx) * c + (f1y - dy) * s;
+            l1x = dx + p1 * c; l1y = dy + p1 * s;
+            let p2 = (f2x - dx) * c + (f2y - dy) * s;
+            l2x = dx + p2 * c; l2y = dy + p2 * s;
+        } else { l1x = f1x; l1y = dy; l2x = f2x; l2y = dy; }
+        dim_line(r, f1x, f1y, l1x, l1y, o);
+        dim_line(r, f2x, f2y, l2x, l2y, o);
+        dim_line(r, l1x, l1y, l2x, l2y, o);
+        dim_arrow(r, l1x, l1y, l2x, l2y, sw, o);
+        dim_arrow(r, l2x, l2y, l1x, l1y, sw, o);
+    } else if base == 4.0 || base == 3.0 {
+        dim_line(r, f1x, f1y, f2x, f2y, o);
+        dim_arrow(r, f2x, f2y, f1x, f1y, sw, o);
+    } else {
+        dim_line(r, f1x, f1y, f2x, f2y, o);
+    }
+    // 文字 (文字があり、文字の位置があるときだけ)
+    let n = g[17] as usize;
+    if n == 0 || g[10] == 0.0 { return; }
+    let (tx, ty) = (g[8], g[9]);
+    let b = to_screen(r, tx, ty);
+    let tiny = r.thumb || !r.thin_ok;   // _minFontPx: 縮小画像・印刷は 0.05
+    let th = g[13];
+    let fs = if th.is_finite() && th > 0.0 {
+        jmax(if tiny { 0.05 } else { 1.0 }, th * r.scale)
+    } else {
+        let off2 = if g[7] != 0.0 { jmax((ty - g[6]).abs(), (tx - g[5]).abs()) } else { 0.0 };
+        jmax(if tiny { 0.05 } else { 8.0 }, (if off2 > 0.001 { off2 * 0.7 } else { 2.5 }) * r.scale)
+    };
+    o.extend_from_slice(&[O_SAVE, O_FONT, fs, g[15], 0.0, O_ALIGN, 1.0, O_BASE, 2.0, O_NODASH]);
+    let tr = g[14];
+    let rd = if tr.is_finite() { ((tr % 360.0) + 360.0) % 360.0 } else { 0.0 };
+    let nrm = if rd > 180.0 { rd - 360.0 } else { rd };
+    if nrm.abs() > 0.5 {
+        o.extend_from_slice(&[O_TRANSLATE, b.0, b.1, O_ROTATE, -nrm * PI / 180.0]);
+        text_op(o, g[16], 0, n, 0.0, 0.0);
+    } else {
+        text_op(o, g[16], 0, n, b.0, b.1);
     }
     o.push(O_RESTORE);
 }
