@@ -1,0 +1,471 @@
+// 【追加 0.12404】グラフを SVG の文字列にする所 (src/office-core/odf-chart.ts の chartSvg・niceScale・fmtNum・labelText)。
+// 0.12403 までの TypeScript は tests/unit/ref/odf-chart-12404-ts.ts に凍結し、wasm-kernels-12404 が文字列まで同じかを比べる。
+// 入力は TypeScript が OdfChart を数の並び (nums) と文字の並び (strs、UTF-8 を NUL でつなぐ) に写したもの。並びは odf-chart.ts の packChart と同じ。
+// 数の扱いは JS と同じ: Math.round は半分を大きい方へ、Math.max・Math.min は NaN を通す、空の Math.max(...[]) は -Infinity、
+// 文字の長さは UTF-16 の数、toLocaleString('en-US')・('ja-JP') は 3 桁ごとの , 。
+use crate::jsutil::{ja_int, js_num_str};
+use crate::numfmt::to_precision;
+use crate::set_result;
+
+const PALETTE: [&str; 12] = ["#004586", "#FF420E", "#FFD320", "#579D1C", "#7E0021", "#83CAFF", "#314004", "#AECF00", "#4B1F6F", "#FF950E", "#C5000B", "#0084D1"];
+const FONT: &str = "font-family=\"Meiryo, 'Yu Gothic', 'MS PGothic', sans-serif\"";
+const CHART_DRAW_POINTS: f64 = 20000.0;
+
+#[inline]
+fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a >= b { a } else { b } }
+#[inline]
+fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a <= b { a } else { b } }
+fn jround(x: f64) -> f64 { if !x.is_finite() { return x; } let r = x.floor(); if x - r >= 0.5 { r + 1.0 } else { r } }
+fn f(n: f64) -> String { js_num_str(jround(n * 100.0) / 100.0) }
+fn u16len(s: &str) -> f64 { s.encode_utf16().count() as f64 }
+fn esc(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }
+/// Math.max(...a) (空は -Infinity)
+fn max_of(a: impl Iterator<Item = f64>) -> f64 { let mut m = f64::NEG_INFINITY; for v in a { m = jmax(m, v); } m }
+fn group3(s: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() { if i > 0 && (s.len() - i) % 3 == 0 { out.push(','); } out.push(c); }
+    out
+}
+
+fn fmt_num(v: f64, pct: bool) -> String {
+    let r: f64 = to_precision(v, 12).parse().unwrap_or(f64::NAN);
+    let s = if r.abs() >= 1000.0 {
+        if r.is_infinite() { (if r < 0.0 { "-∞" } else { "∞" }).to_string() }
+        else if r.abs() >= 1e21 { js_num_str(r) }
+        else {
+            // ICU は最短の 10 進の桁 (String(数) と同じ) を小数 2 桁に、半分は大きい方へ (halfExpand) 丸める。toFixed の「正確な 2 進の値で丸める」とは違う
+            let t = js_num_str(r.abs());
+            let (i, fr) = t.split_once('.').unwrap_or((&t, ""));
+            let mut digits: Vec<u8> = i.bytes().chain(fr.bytes().take(2)).collect();
+            let ilen = i.len();
+            let frd: Vec<u8> = fr.bytes().collect();
+            if frd.len() > 2 && frd[2] >= b'5' {
+                let mut k = digits.len();
+                loop {
+                    if k == 0 { digits.insert(0, b'1'); break; }
+                    k -= 1;
+                    if digits[k] == b'9' { digits[k] = b'0'; } else { digits[k] += 1; break; }
+                }
+            }
+            let ilen = if digits.len() > ilen + frd.len().min(2) { ilen + 1 } else { ilen };
+            let ip = String::from_utf8(digits[..ilen].to_vec()).unwrap();
+            let fp = String::from_utf8(digits[ilen..].to_vec()).unwrap();
+            let fp = fp.trim_end_matches('0');
+            format!("{}{}{}{}", if r < 0.0 { "-" } else { "" }, group3(&ip), if fp.is_empty() { "" } else { "." }, fp)
+        }
+    } else { js_num_str(r) };
+    if pct { s + "%" } else { s }
+}
+
+struct Scale { lo: f64, hi: f64, ticks: Vec<f64> }
+fn nice_scale(mut min: f64, mut max: f64) -> Scale {
+    let ticks = 5.0;
+    if !min.is_finite() || !max.is_finite() { min = 0.0; max = 1.0; }
+    if min == max { if min == 0.0 { max = 1.0; } else if min > 0.0 { min = 0.0; } else { max = 0.0; } }
+    let span = max - min;
+    let raw = span / jmax(1.0, ticks);
+    let p = 10f64.powf(raw.log10().floor());
+    let mut step = 10.0 * p;
+    for m in [1.0, 2.0, 5.0, 10.0] { if m * p >= raw { step = m * p; break; } }
+    let lo = (min / step).floor() * step;
+    let hi = (max / step).ceil() * step;
+    let mut out = Vec::new();
+    let mut v = lo;
+    while v <= hi + step / 2.0 && out.len() < 50 { out.push(jround(v / step) * step); v += step; }
+    Scale { lo, hi, ticks: out }
+}
+
+struct Ser { vals: Vec<f64>, xs: Option<Vec<f64>>, marks: u8, line: u8, stack: u8, axis2: bool, labels: i32, name: String, color: String, kind: String }
+impl Ser {
+    fn v(&self, i: usize) -> Option<f64> { match self.vals.get(i) { Some(x) if !x.is_nan() => Some(*x), _ => None } }
+}
+
+struct Svg { parts: String }
+impl Svg {
+    fn text(&mut self, x: f64, y: f64, s: &str, size: i32, anchor: &str, extra: &str) {
+        self.parts.push_str(&format!("<text x=\"{}\" y=\"{}\" font-size=\"{}\" text-anchor=\"{}\" {}>{}</text>", f(x), f(y), size, anchor, extra, esc(s)));
+    }
+}
+
+fn label_text(lb: i32, v: Option<f64>, pct: Option<f64>, cat: &str, ser: &str) -> String {
+    let mut out: Vec<String> = Vec::new();
+    if lb & 8 != 0 && !ser.is_empty() { out.push(ser.to_string()); }
+    if lb & 4 != 0 && !cat.is_empty() { out.push(cat.to_string()); }
+    if lb & 1 != 0 { if let Some(v) = v { out.push(fmt_num(v, false)); } }
+    if lb & 2 != 0 { if let Some(p) = pct { if p.is_finite() { out.push(format!("{}%", js_num_str(jround(p)))); } } }
+    out.join(", ")
+}
+
+/// nums・strs はファイル先頭の説明どおり。結果の SVG (UTF-8) は RESULT に置く
+#[no_mangle]
+pub unsafe extern "C" fn chart_svg(nums: *const f64, nn: usize, strs: *const u8, ns: usize) {
+    let nums: &[f64] = if nn == 0 { &[] } else { std::slice::from_raw_parts(nums, nn) };
+    let strs: &[u8] = if ns == 0 { &[] } else { std::slice::from_raw_parts(strs, ns) };
+    let svg = build(nums, strs);
+    set_result(svg.into_bytes());
+}
+
+fn build(g: &[f64], sb: &[u8]) -> String {
+    let all = String::from_utf8_lossy(sb).into_owned();
+    let mut st = all.split('\0').map(|s| s.to_string());
+    let mut next = || st.next().unwrap_or_default();
+    // 数の見出し
+    let (w0, h0, cw, ch) = (g[0], g[1], g[2], g[3]);
+    let truthy = |x: f64| x != 0.0 && !x.is_nan();
+    let horizontal = g[4] != 0.0; let stacked = g[5] != 0.0; let percent = g[6] != 0.0; let lines = g[7] != 0.0; let symbols = g[8] != 0.0;
+    let series_all = g[9]; let y_min = g[10]; let y_max = g[11]; let legend = g[12] as i32; let blanks = g[13] as i32;
+    let ncat = g[14] as usize; let nser = g[15] as usize; let npc = g[16] as i64;
+    // 文字
+    let ckind = next(); let title = next(); let subtitle = next(); let x_title = next(); let y_title = next(); let y2_title = next();
+    let cats: Vec<String> = (0..ncat).map(|_| next()).collect();
+    let mut sers: Vec<Ser> = Vec::new();
+    let mut at = 17;
+    for _ in 0..nser {
+        let (nv, has_xs, nx) = (g[at] as usize, g[at + 1] != 0.0, g[at + 2] as usize);
+        let (marks, line, stack, axis2, labels) = (g[at + 3] as u8, g[at + 4] as u8, g[at + 5] as u8, g[at + 6] != 0.0, g[at + 7] as i32);
+        at += 8;
+        let vals = g[at..at + nv].to_vec(); at += nv;
+        let xs = if has_xs { let v = g[at..at + nx].to_vec(); at += nx; Some(v) } else { None };
+        let (name, color, mut kind) = (next(), next(), next());
+        if kind.is_empty() { kind = ckind.clone(); }
+        sers.push(Ser { vals, xs, marks, line, stack, axis2, labels, name, color, kind });
+    }
+    let pcs: Vec<String> = (0..npc.max(0)).map(|_| next()).collect();
+
+    let mut w = jmax(80.0, if truthy(w0) { w0 } else if truthy(cw) { cw } else { 480.0 });
+    let mut h = jmax(60.0, if truthy(h0) { h0 } else if truthy(ch) { ch } else { 320.0 });
+    if w.is_nan() { w = f64::NAN; } if h.is_nan() { h = f64::NAN; }
+    let mut s = Svg { parts: String::new() };
+    let (mut top, mut bottom, mut left, mut right) = (8.0, h - 8.0, 8.0, w - 8.0);
+    if !title.is_empty() { s.text(w / 2.0, top + 16.0, &title, 15, "middle", "font-weight=\"bold\""); top += 24.0; }
+    if !subtitle.is_empty() { s.text(w / 2.0, top + 12.0, &subtitle, 11, "middle", ""); top += 18.0; }
+    let color_of = |i: usize, x: &Ser| -> String { if x.color.is_empty() { PALETTE[i % 12].to_string() } else { x.color.clone() } };
+    let longest = sers.iter().fold(0.0f64, |a, x| jmax(a, x.vals.len() as f64));
+    let step = jmax(1.0, (longest * sers.len() as f64 / CHART_DRAW_POINTS).ceil());
+    let stepu = if step.is_finite() { step as usize } else { 1 };
+    let mut notes: Vec<String> = Vec::new();
+    if truthy(series_all) { notes.push(format!("系列が多いため、{} 個のうち先頭の {} 個だけを描いています", ja_int(series_all as u64), ja_int(sers.len() as u64))); }
+    let pie = ckind == "circle" || ckind == "ring";
+    if step > 1.0 && !pie { notes.push(format!("点が多いため、{} 個に 1 個だけを描いています", js_num_str(step))); }
+    if !notes.is_empty() { bottom -= 14.0; s.text(left, h - 6.0, &notes.join("。"), 10, "start", "fill=\"#666\""); }
+    // 凡例
+    let items: Vec<(String, String)> = if pie {
+        cats.iter().enumerate().map(|(i, name)| {
+            let pc = if i < pcs.len() && !pcs[i].is_empty() && !sers.is_empty() { pcs[i].clone() } else { PALETTE[i % 12].to_string() };
+            (name.clone(), pc)
+        }).collect()
+    } else { sers.iter().enumerate().map(|(i, x)| (x.name.clone(), color_of(i, x))).collect() };
+    if legend != 0 && !items.is_empty() {
+        let lw = jmin(w * 0.35, 24.0 + max_of(items.iter().map(|it| u16len(&it.0))) * 11.0);
+        if legend == 1 || legend == 2 {
+            let y = if legend == 1 { bottom - 6.0 } else { top + 10.0 };
+            let total_w: f64 = items.iter().fold(0.0, |a, it| a + 22.0 + u16len(&it.0) * 11.0 + 10.0);
+            let mut x = jmax(left, (w - total_w) / 2.0);
+            for it in &items {
+                s.parts.push_str(&format!("<rect x=\"{}\" y=\"{}\" width=\"10\" height=\"10\" fill=\"{}\"/>", f(x), f(y - 9.0), it.1));
+                s.text(x + 14.0, y, &it.0, 11, "start", "");
+                x += 22.0 + u16len(&it.0) * 11.0 + 10.0;
+            }
+            if legend == 1 { bottom -= 22.0; } else { top += 22.0; }
+        } else {
+            let x0 = if legend == 3 { left } else { right - lw };
+            let mut y = (top + bottom) / 2.0 - items.len() as f64 * 9.0;
+            for it in &items {
+                s.parts.push_str(&format!("<rect x=\"{}\" y=\"{}\" width=\"10\" height=\"10\" fill=\"{}\"/>", f(x0), f(y - 9.0), it.1));
+                s.text(x0 + 14.0, y, &it.0, 11, "start", "");
+                y += 18.0;
+            }
+            if legend == 3 { left += lw + 8.0; } else { right -= lw + 8.0; }
+        }
+    }
+    let wrap = |parts: &str| -> String {
+        format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\" {} fill=\"#000\"><rect width=\"100%\" height=\"100%\" fill=\"#ffffff\"/>{}</svg>", f(w), f(h), f(w), f(h), FONT, parts)
+    };
+    if pie {
+        let vals: Vec<f64> = match sers.first() { Some(x) => x.vals.iter().map(|&v| if v.is_nan() { 0.0 } else { jmax(0.0, v) }).collect(), None => vec![] };
+        let mut sum = vals.iter().fold(0.0, |a, b| a + b);
+        if sum == 0.0 || sum.is_nan() { sum = 1.0; }
+        let (cx, cy) = ((left + right) / 2.0, (top + bottom) / 2.0);
+        let r = jmax(10.0, jmin(right - left, bottom - top) / 2.0 - 4.0);
+        let r0 = if ckind == "ring" { r * 0.5 } else { 0.0 };
+        let mut a = -std::f64::consts::PI / 2.0;
+        let pi2 = std::f64::consts::PI * 2.0;
+        for (i, &v) in vals.iter().enumerate() {
+            let da = v / sum * pi2;
+            if da <= 0.0 || da.is_nan() { continue; }
+            let color = if i < items.len() { items[i].1.clone() } else { PALETTE[i % 12].to_string() };
+            if da >= pi2 - 1e-9 {
+                s.parts.push_str(&format!("<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"{}\" stroke=\"#fff\"/>", f(cx), f(cy), f(r), color));
+                a += da; continue;
+            }
+            let p = |ang: f64, rr: f64| format!("{} {}", f(cx + rr * ang.cos()), f(cy + rr * ang.sin()));
+            let large = if da > std::f64::consts::PI { 1 } else { 0 };
+            let d = if r0 != 0.0 {
+                format!("M{} A{} {} 0 {} 1 {} L{} A{} {} 0 {} 0 {} Z", p(a, r), f(r), f(r), large, p(a + da, r), p(a + da, r0), f(r0), f(r0), large, p(a, r0))
+            } else {
+                format!("M{} {} L{} A{} {} 0 {} 1 {} Z", f(cx), f(cy), p(a, r), f(r), f(r), large, p(a + da, r))
+            };
+            s.parts.push_str(&format!("<path d=\"{}\" fill=\"{}\" stroke=\"#fff\" stroke-width=\"1\"/>", d, color));
+            a += da;
+        }
+        if let Some(s0) = sers.first() {
+            if s0.labels >= 0 {
+                let mut a2 = -std::f64::consts::PI / 2.0;
+                for (i, &v) in vals.iter().enumerate() {
+                    let da = v / sum * pi2;
+                    let cat = cats.get(i).map(|x| x.as_str()).unwrap_or("");
+                    let t = label_text(s0.labels, Some(v), Some(v / sum * 100.0), cat, &s0.name);
+                    let m = a2 + da / 2.0;
+                    let rr = if r0 != 0.0 { (r + r0) / 2.0 } else { r * 0.7 };
+                    if !t.is_empty() && da > 0.0 {
+                        s.text(cx + rr * m.cos(), cy + rr * m.sin() + 4.0, &t, 10, "middle", "fill=\"#000\" stroke=\"#fff\" stroke-width=\"2.5\" paint-order=\"stroke\"");
+                    }
+                    a2 += da;
+                }
+            }
+        }
+        return wrap(&s.parts);
+    }
+    // 軸のある形
+    let scatter = ckind == "scatter" || ckind == "bubble";
+    let n_f = if scatter { 0.0 } else { sers.iter().fold(cats.len() as f64, |a, x| jmax(a, x.vals.len() as f64)) };
+    let n = n_f as usize;
+    let (mut vmin, mut vmax) = (f64::INFINITY, f64::NEG_INFINITY);
+    let stk = |x: &Ser| stacked && x.stack != 2;
+    let is_bar = |x: &Ser| x.kind == "bar";
+    let val0 = |x: &Ser, i: usize| -> f64 { x.v(i).unwrap_or(0.0) };
+    let stack_tot = |i: usize, bar: bool| -> f64 { sers.iter().fold(0.0, |a, t| a + if stk(t) && is_bar(t) == bar { val0(t, i).abs() } else { 0.0 }) };
+    if stacked && !scatter {
+        for bar in [true, false] {
+            for i in 0..n {
+                let (mut pos, mut neg, mut tot, mut any) = (0.0, 0.0, 0.0, false);
+                for x in &sers {
+                    if !stk(x) || is_bar(x) != bar { continue; }
+                    any = true;
+                    let v = val0(x, i);
+                    if v >= 0.0 { pos += v; } else { neg += v; }
+                    tot += v.abs();
+                }
+                if !any { continue; }
+                if percent {
+                    vmin = jmin(vmin, if tot != 0.0 { neg / tot * 100.0 } else { 0.0 });
+                    vmax = jmax(vmax, if tot != 0.0 { pos / tot * 100.0 } else { 0.0 });
+                } else { vmin = jmin(vmin, neg); vmax = jmax(vmax, pos); }
+            }
+        }
+        for x in &sers { if !stk(x) { for i in 0..x.vals.len() { if let Some(v) = x.v(i) { vmin = jmin(vmin, v); vmax = jmax(vmax, v); } } } }
+    } else {
+        for x in &sers { if !x.axis2 { for i in 0..x.vals.len() { if let Some(v) = x.v(i) { vmin = jmin(vmin, v); vmax = jmax(vmax, v); } } } }
+    }
+    if ckind == "bar" || ckind == "area" || stacked { vmin = jmin(vmin, 0.0); vmax = jmax(vmax, 0.0); }
+    if blanks == 2 { vmin = jmin(vmin, 0.0); vmax = jmax(vmax, 0.0); }
+    let sec: Vec<&Ser> = if !scatter { sers.iter().filter(|x| x.axis2).collect() } else { vec![] };
+    let mut y2: Option<Scale> = None;
+    if !sec.is_empty() {
+        let (mut a, mut b) = (f64::INFINITY, f64::NEG_INFINITY);
+        for x in &sec { for i in 0..x.vals.len() { if let Some(v) = x.v(i) { a = jmin(a, v); b = jmax(b, v); } } }
+        if sec.iter().any(|x| { x.kind == "bar" || x.kind == "area" }) || blanks == 2 { a = jmin(a, 0.0); b = jmax(b, 0.0); }
+        y2 = Some(nice_scale(a, b));
+    }
+    if !vmin.is_finite() { if let Some(y) = &y2 { vmin = y.lo; vmax = y.hi; } }
+    let fix_lo = if y_min.is_finite() { Some(y_min) } else { None };
+    let fix_hi = if y_max.is_finite() { Some(y_max) } else { None };
+    let mut ys = nice_scale(fix_lo.unwrap_or(vmin), fix_hi.unwrap_or(vmax));
+    if let (Some(lo), Some(hi)) = (fix_lo, fix_hi) {
+        if hi > lo { ys.lo = lo; ys.hi = hi; }
+        else if lo < ys.hi { ys.lo = lo; }
+        else if hi > ys.lo { ys.hi = hi; }
+    } else if let Some(lo) = fix_lo { if lo < ys.hi { ys.lo = lo; } }
+    else if let Some(hi) = fix_hi { if hi > ys.lo { ys.hi = hi; } }
+    { let (lo, hi) = (ys.lo, ys.hi); ys.ticks.retain(|&t| t >= lo - 1e-9 && t <= hi + 1e-9); }
+    let mut xs = Scale { lo: 0.0, hi: 1.0, ticks: vec![0.0, 1.0] };
+    if scatter {
+        let (mut xmin, mut xmax) = (f64::INFINITY, f64::NEG_INFINITY);
+        for x in &sers {
+            let k = match &x.xs { Some(v) => v.len(), None => x.vals.len() };
+            for i in 0..k {
+                let xv = match &x.xs { Some(v) => v[i], None => (i + 1) as f64 };
+                if !xv.is_nan() { xmin = jmin(xmin, xv); xmax = jmax(xmax, xv); }
+            }
+        }
+        xs = nice_scale(xmin, xmax);
+    }
+    let val_labels: Vec<String> = ys.ticks.iter().map(|&v| fmt_num(v, percent)).collect();
+    let val_w = max_of(val_labels.iter().map(|x| u16len(x))) * 7.0 + 8.0;
+    if !y_title.is_empty() {
+        if horizontal { bottom -= 18.0; }
+        else { s.text(left + 8.0, (top + bottom) / 2.0, &y_title, 11, "middle", &format!("transform=\"rotate(-90 {} {})\"", f(left + 8.0), f((top + bottom) / 2.0))); left += 18.0; }
+    }
+    if !x_title.is_empty() {
+        if horizontal { s.text(left + 8.0, (top + bottom) / 2.0, &x_title, 11, "middle", &format!("transform=\"rotate(-90 {} {})\"", f(left + 8.0), f((top + bottom) / 2.0))); left += 18.0; }
+        else { s.text((left + right) / 2.0, bottom - 4.0, &x_title, 11, "middle", ""); bottom -= 18.0; }
+    }
+    let cat_w = if horizontal { jmin(w * 0.3, jmax(0.0, max_of(cats.iter().map(|x| u16len(x)))) * 11.0 + 8.0) } else { 0.0 };
+    let val2_labels: Vec<String> = match &y2 { Some(y) => y.ticks.iter().map(|&v| fmt_num(v, false)).collect(), None => vec![] };
+    let val2_w = if y2.is_some() && !horizontal { max_of(val2_labels.iter().map(|x| u16len(x))) * 7.0 + 8.0 + if !y2_title.is_empty() { 18.0 } else { 0.0 } } else { 0.0 };
+    if y2.is_some() && horizontal { top += 16.0; }
+    let px0 = left + if horizontal { cat_w } else { val_w };
+    let px1 = right - 4.0 - val2_w;
+    let py0 = top + 4.0;
+    let py1 = bottom - 18.0;
+    if horizontal && !y_title.is_empty() { s.text((px0 + px1) / 2.0, bottom + 14.0, &y_title, 11, "middle", ""); }
+    let ww = jmax(10.0, px1 - px0);
+    let hh = jmax(10.0, py1 - py0);
+    let (ylo, yhi) = (ys.lo, ys.hi);
+    let vy = |v: f64| -> f64 { if horizontal { px0 + (v - ylo) / (yhi - ylo) * ww } else { py1 - (v - ylo) / (yhi - ylo) * hh } };
+    for (i, &v) in ys.ticks.iter().enumerate() {
+        let p = vy(v);
+        if horizontal {
+            s.parts.push_str(&format!("<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"#b3b3b3\" stroke-width=\"0.6\"/>", f(p), f(py0), f(p), f(py1)));
+            s.text(p, py1 + 13.0, &val_labels[i], 10, "middle", "");
+        } else {
+            s.parts.push_str(&format!("<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"#b3b3b3\" stroke-width=\"0.6\"/>", f(px0), f(p), f(px1), f(p)));
+            s.text(px0 - 4.0, p + 3.5, &val_labels[i], 10, "end", "");
+        }
+    }
+    s.parts.push_str(&format!("<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"none\" stroke=\"#b3b3b3\" stroke-width=\"0.6\"/>", f(px0), f(py0), f(ww), f(hh)));
+    let (y2lo, y2hi) = match &y2 { Some(y) => (y.lo, y.hi), None => (0.0, 0.0) };
+    let has_y2 = y2.is_some();
+    let vy2 = |v: f64| -> f64 { if !has_y2 { vy(v) } else if horizontal { px0 + (v - y2lo) / (y2hi - y2lo) * ww } else { py1 - (v - y2lo) / (y2hi - y2lo) * hh } };
+    let vy_of = |x: &Ser, v: f64| -> f64 { if x.axis2 && has_y2 { vy2(v) } else { vy(v) } };
+    if let Some(y) = &y2 {
+        for (i, &v) in y.ticks.iter().enumerate() {
+            let p = vy2(v);
+            if horizontal { s.text(p, py0 - 4.0, &val2_labels[i], 10, "middle", ""); } else { s.text(px1 + 4.0, p + 3.5, &val2_labels[i], 10, "start", ""); }
+        }
+        if !y2_title.is_empty() && !horizontal {
+            let x = px1 + val2_w - 6.0;
+            s.text(x, (py0 + py1) / 2.0, &y2_title, 11, "middle", &format!("transform=\"rotate(90 {} {})\"", f(x), f((py0 + py1) / 2.0)));
+        }
+    }
+    if scatter {
+        let sx = |x: f64| -> f64 { px0 + (x - xs.lo) / (xs.hi - xs.lo) * ww };
+        for &x in &xs.ticks {
+            let p = sx(x);
+            s.parts.push_str(&format!("<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"#e0e0e0\" stroke-width=\"0.6\"/>", f(p), f(py0), f(p), f(py1)));
+            s.text(p, py1 + 13.0, &fmt_num(x, false), 10, "middle", "");
+        }
+        for (si, x) in sers.iter().enumerate() {
+            let col = color_of(si, x);
+            let mut pts: Vec<String> = Vec::new();
+            for i in 0..x.vals.len() {
+                if i % stepu != 0 { continue; }
+                let xv = match &x.xs { Some(v) => v.get(i).copied().unwrap_or(f64::NAN), None => (i + 1) as f64 };
+                let v = match x.v(i) { Some(v) => v, None => continue };
+                if xv.is_nan() { continue; }
+                let (bx, by) = (sx(xv), vy(v));
+                pts.push(format!("{},{}", f(bx), f(by)));
+                if x.marks != 2 { s.parts.push_str(&format!("<rect x=\"{}\" y=\"{}\" width=\"6\" height=\"6\" fill=\"{}\"/>", f(bx - 3.0), f(by - 3.0), col)); }
+            }
+            let show = if x.line == 0 { lines } else { x.line == 1 };
+            if show && pts.len() > 1 { s.parts.push_str(&format!("<polyline points=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"2\"/>", pts.join(" "), col)); }
+        }
+        return wrap(&s.parts);
+    }
+    let slot = (if horizontal { hh } else { ww }) / jmax(1.0, n as f64);
+    let cpos = |i: usize| -> f64 { if horizontal { py1 - slot * (i as f64 + 0.5) } else { px0 + slot * (i as f64 + 0.5) } };
+    for (i, name) in cats.iter().take(n).enumerate() {
+        if horizontal { s.text(px0 - 4.0, cpos(i) + 3.5, name, 10, "end", ""); }
+        else if n <= 40 || (i as f64) % (n as f64 / 40.0).ceil() == 0.0 { s.text(cpos(i), py1 + 13.0, name, 10, "middle", ""); }
+    }
+    let bar_idx: Vec<usize> = (0..sers.len()).filter(|&i| sers[i].kind == "bar").collect();
+    let base = vy(jmax(ys.lo, jmin(ys.hi, 0.0)));
+    let mut label_parts = String::new();
+    let mut label = |x: f64, y: f64, t: &str, anchor: &str| {
+        if !t.is_empty() { label_parts.push_str(&format!("<text x=\"{}\" y=\"{}\" font-size=\"10\" text-anchor=\"{}\" stroke=\"#fff\" stroke-width=\"2.5\" paint-order=\"stroke\">{}</text>", f(x), f(y), anchor, esc(t))); }
+    };
+    let pct_of = |x: &Ser, i: usize, v: f64| -> Option<f64> { let tot = stack_tot(i, is_bar(x)); if tot != 0.0 { Some(v.abs() / tot * 100.0) } else { None } };
+    if !bar_idx.is_empty() {
+        let mut pos_acc = vec![0.0f64; n];
+        let mut neg_acc = vec![0.0f64; n];
+        for (si, x) in sers.iter().enumerate() {
+            if x.kind != "bar" { continue; }
+            let g: Vec<usize> = bar_idx.iter().copied().filter(|&j| sers[j].axis2 == x.axis2).collect();
+            let bi = g.iter().position(|&j| j == si).unwrap_or(0) as f64;
+            let nb = if stacked && !x.axis2 { 1.0 } else { g.len() as f64 };
+            let bw = slot * 0.7 / nb * step;
+            let col = color_of(si, x);
+            let mut i = 0usize;
+            while i < n {
+                let mut v = x.v(i);
+                if v.is_none() && blanks == 2 { v = Some(0.0); }
+                if let Some(raw) = v {
+                    let mut v = raw;
+                    if percent && stk(x) { let tot = stack_tot(i, is_bar(x)); v = if tot != 0.0 { v / tot * 100.0 } else { 0.0 }; }
+                    let mut a0 = 0.0;
+                    if stk(x) && !x.axis2 {
+                        if v >= 0.0 { a0 = pos_acc[i]; pos_acc[i] = a0 + v; } else { a0 = neg_acc[i]; neg_acc[i] = a0 + v; }
+                    }
+                    let (p0, p1) = (vy_of(x, a0), vy_of(x, a0 + v));
+                    let off = if stacked && !x.axis2 { -bw / 2.0 } else if horizontal { slot * 0.35 - (bi + 1.0) * bw } else { -slot * 0.35 + bi * bw };
+                    if x.labels >= 0 {
+                        let t = label_text(x.labels, Some(raw), pct_of(x, i, raw), cats.get(i).map(|c| c.as_str()).unwrap_or(""), &x.name);
+                        if horizontal { label(jmax(p0, p1) + 3.0, cpos(i) + off + bw / 2.0 + 3.5, &t, "start"); }
+                        else { label(cpos(i) + off + bw / 2.0, jmin(p0, p1) - 3.0, &t, "middle"); }
+                    }
+                    if horizontal {
+                        s.parts.push_str(&format!("<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"/>", f(jmin(p0, p1)), f(cpos(i) + off), f((p1 - p0).abs()), f(bw), col));
+                    } else {
+                        s.parts.push_str(&format!("<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"/>", f(cpos(i) + off), f(jmin(p0, p1)), f(bw), f((p1 - p0).abs()), col));
+                    }
+                }
+                i += stepu;
+            }
+        }
+    }
+    let mut acc = vec![0.0f64; n];
+    for (si, x) in sers.iter().enumerate() {
+        let k = x.kind.clone();
+        if k == "bar" { continue; }
+        let col = color_of(si, x);
+        let mut pts: Vec<(f64, f64)> = Vec::new();
+        let prev = acc.clone();
+        let st = stk(x) && !x.axis2;
+        let mut runs: Vec<Vec<(f64, f64)>> = vec![vec![]];
+        let mut i = 0usize;
+        while i < n {
+            let mut v = x.v(i);
+            if v.is_none() && blanks == 2 { v = Some(0.0); }
+            let raw = match v {
+                Some(r) => r,
+                None => { if blanks == 1 && !runs.last().unwrap().is_empty() { runs.push(vec![]); } i += stepu; continue; }
+            };
+            let mut v = raw;
+            if percent && stk(x) { let tot = stack_tot(i, is_bar(x)); v = if tot != 0.0 { v / tot * 100.0 } else { 0.0 }; }
+            let val = if st { acc[i] + v } else { v };
+            if st { acc[i] = val; }
+            let vv = vy_of(x, val);
+            let pt = if horizontal { (vv, cpos(i)) } else { (cpos(i), vv) };
+            pts.push(pt);
+            runs.last_mut().unwrap().push(pt);
+            if x.labels >= 0 { label(pt.0, pt.1 - 6.0, &label_text(x.labels, Some(raw), pct_of(x, i, raw), cats.get(i).map(|c| c.as_str()).unwrap_or(""), &x.name), "middle"); }
+            i += stepu;
+        }
+        if pts.is_empty() { continue; }
+        let pl = |a: &[(f64, f64)]| a.iter().map(|p| format!("{},{}", f(p.0), f(p.1))).collect::<Vec<_>>().join(" ");
+        if k == "area" {
+            let back: Vec<(f64, f64)> = if stk(x) {
+                let mut b: Vec<(f64, f64)> = pts.iter().enumerate().map(|(j, p)| {
+                    let b = prev.get(j * stepu).copied().unwrap_or(0.0);
+                    if horizontal { (vy(b), p.1) } else { (p.0, vy(b)) }
+                }).collect();
+                b.reverse(); b
+            } else {
+                let last = pts[pts.len() - 1]; let first = pts[0];
+                vec![if horizontal { (base, last.1) } else { (last.0, base) }, if horizontal { (base, first.1) } else { (first.0, base) }]
+            };
+            s.parts.push_str(&format!("<polygon points=\"{} {}\" fill=\"{}\" fill-opacity=\"0.85\"/>", pl(&pts), pl(&back), col));
+        } else {
+            let show_line = if x.line == 0 { lines } else { x.line == 1 };
+            if show_line { for r in &runs { if r.len() > 1 { s.parts.push_str(&format!("<polyline points=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"2\"/>", pl(r), col)); } } }
+            let marks = if x.marks == 0 { symbols || !show_line } else { x.marks == 1 };
+            if marks { for p in &pts { s.parts.push_str(&format!("<rect x=\"{}\" y=\"{}\" width=\"6\" height=\"6\" fill=\"{}\"/>", f(p.0 - 3.0), f(p.1 - 3.0), col)); } }
+        }
+    }
+    if ys.lo < 0.0 && ys.hi > 0.0 {
+        if horizontal { s.parts.push_str(&format!("<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"#666\" stroke-width=\"0.8\"/>", f(base), f(py0), f(base), f(py1))); }
+        else { s.parts.push_str(&format!("<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"#666\" stroke-width=\"0.8\"/>", f(px0), f(base), f(px1), f(base))); }
+    }
+    s.parts.push_str(&label_parts);
+    wrap(&s.parts)
+}

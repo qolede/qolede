@@ -44,6 +44,7 @@ export interface KernelsExports {
   cell_order(pos: number, n: number, cell: number, swap: number, maxCells: number): void;
   wav_info(head: number, n: number, fsize: number, cols: number): number;   // 【追加 0.12403】WAV の見出し (0 = 読めた: takeF64 = [fmt, 声, 速さ, align, ビット, 1 標本のバイト, データの始まり, 長さ, 1 列の組の数, 組の数]、1 = 読めない形)
   wav_peak(d: number, n: number, align: number, by: number, fmt: number): void;   // 【追加 0.12403】区切りの最小・最大 (takeF64 = 2 個)
+  chart_svg(nums: number, nn: number, strs: number, ns: number): void;   // 【追加 0.12404】グラフの SVG の文字列 (takeResult = UTF-8)
   wav_peak_i16(s: number, n: number, channels: number): void;   // 【追加 0.12403】ADPCM を展開した標本の最小・最大 (takeF64 = 2 個)
   hg_build(pos: number, n: number, o0: number, o1: number, o2: number, cell: number, shown: number, maxCells: number): void;   // 【追加 0.12402】HeightGrid の升分け (takeF64 = [有る, i0, j0, nx, ny, cell]・takeResult = f64 の和と u32 の数)
   hg_init(sum: number, cnt: number, nx: number, ny: number, i0: number, j0: number, cell: number): void;   // 【追加 0.12402】升の表を渡す
