@@ -119,6 +119,20 @@ export function metaScan(names: string[], skimChars: number) {
         return JSON.parse(new TextDecoder().decode(takeResult(k))) as string[];
       });
     },
+    /** 【追加 0.11311】成果品の全ファイルの表 (pick が使う)。lp はパス (customPath || name) の小文字、nameLower は名前の小文字、delivery は成果品の番号。順は filesArray と同じ */
+    files(list: { lp: string; nameLower: string; delivery: number }[]): void {
+      call(put => { const b = put(packU16(list.flatMap(f => [f.lp, f.nameLower, String(f.delivery)]))); if (k.scan_files(id, b.ptr, b.len / 2) !== 0) throw new Error('scan_files'); });
+    },
+    /** 【追加 0.11311】同じ名前のファイルから記録の付く先を選ぶ (pickXmlTargetHints)。ファイルの番号 (files の順)。名前の合うファイルが無ければ -2、選べなければ -1 */
+    pick(f: MetaXmlFile, rec: number, a: { nameLower: string; rel: string; xmlDirLower: string; folderLower: string; delivery: number; multi: boolean }): number {
+      return call(put => {
+        const b = put(packU16([a.nameLower, a.rel, a.xmlDirLower, a.folderLower, String(a.delivery), a.multi ? '1' : '0']));
+        if (f.scanIdx === undefined) throw new Error('scan_pick');
+        const r = k.scan_pick(id, f.scanIdx, rec, b.ptr, b.len / 2);
+        if (r < -2) throw new Error('scan_pick');
+        return r;
+      });
+    },
     /** 管理ファイルに書かれたフォルダ (開いたフォルダからの道筋の小文字) と日本語名。順はツリーの順 */
     folders(): Record<string, { order: number; jpName: string }> {
       if (k.scan_folders(id) !== 0) throw new Error('scan_folders');
