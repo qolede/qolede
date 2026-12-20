@@ -5,7 +5,9 @@
 //   version 4 (NGSP、ZSTD。32 バイトの見出し・目次 (u64 の圧縮後・展開後の大きさ × 流れの数)・流れごとの ZSTD) は、流れを展開して version 3 と同じ並びに直してから読む。
 //   回転: version 3 は 4 バイト (最大の成分の番号 2 ビット + 他の 3 成分 10 ビット (符号 1 + 大きさ 9)、1/√2 倍)、version 2 は xyz の 3 バイト (w は求める)。
 //   座標は RUB (右・上・後ろ)。このビューアーは PLY の RDF (右・下・前) なので y・z を反転する (位置は y z の符号、回転は x 以外の符号を反転)。
-// 値: 位置 = 固定小数 / 2^小数のビット数、大きさ = u8/16 - 10 (対数)、色 (SH の 0 次) = (u8/255 - 0.5) / 0.15、不透明度 = u8/255。SH の高次は読まない。
+// 値: 位置 = 固定小数 / 2^小数のビット数、大きさ = u8/16 - 10 (対数)、色 (SH の 0 次) = (u8/255 - 0.5) / 0.15、不透明度 = u8/255。
+//   【0.12317】SH の高次 (1〜3 次。4 次は 3 次までを使う): 点ごとに「係数 × RGB」を (u8 - 128) / 128 で並べたもの (チャンネルが内側)。RUB → RDF (y・z を反転) で基底の偶奇どおりに符号を替える
+//   (1 次 [-,-,+]・2 次 [-,+,+,-,+]・3 次 [-,+,-,-,+,-,+])。gs.rs の sh (チャンネルごと・8 ビット) に置く。
 use crate::bytes;
 use std::io::Read;
 
@@ -77,6 +79,11 @@ pub unsafe extern "C" fn gs_spz_build(data: *const u8, len: usize, max: usize) -
     let step = crate::gs::begin(n, max);
     let inv = 1.0 / (1u32 << frac) as f32;
     let mut out = Vec::with_capacity(n.div_ceil(step) * 16);
+    // 【0.12317】SH の高次: 3 次まで (sh_dim 3・8・15・24 の先頭の 3・8・15 個)
+    let kk = [0usize, 3, 8, 15, 15][sh_deg];
+    const FLIP: [f32; 15] = [-1.0, -1.0, 1.0, -1.0, 1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, -1.0, 1.0, -1.0, 1.0];
+    let sh_at = rot_at + n * rot_b;
+    let mut sh: Vec<u8> = Vec::new();
     let mut i = 0;
     while i < n {
         let p: [f32; 3] = std::array::from_fn(|a| {
@@ -114,9 +121,13 @@ pub unsafe extern "C" fn gs_spz_build(data: *const u8, len: usize, max: usize) -
             q[3] = (1.0 - s).max(0.0).sqrt();
         }
         let quat = [q[3], q[0], -q[1], -q[2]];
-        crate::gs::push_into(&mut out, pos, col, op, scale, quat);
+        if crate::gs::push_into(&mut out, pos, col, op, scale, quat) && kk > 0 {
+            let base = sh_at + i * sh_dim * 3;
+            for c in 0..3 { for j in 0..kk { sh.push(crate::gs::quant_sh_pub((d[base + j * 3 + c] as f32 - 128.0) / 128.0 * FLIP[j])); } }
+        }
         i += step;
     }
     crate::gs::set_out(out);
+    if kk > 0 { crate::gs::set_sh(kk, sh); }
     0
 }
