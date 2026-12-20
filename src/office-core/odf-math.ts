@@ -9,9 +9,10 @@
 //   ・単独のファイル: 作り直した MathML の要素を用紙 1 枚の上にそのまま置く (大きさは中身なり)。
 // MathML Core に無い mfenced は、かっこの mo と mrow に直す (Chrome 系は mfenced を描かない)。
 // =================================================================================================
-import { MATH_FIND_NODES, MFENCED_CHARS, ODT_DEPTH } from '../common/limits';
+import { MATH_FIND_NODES, ODT_DEPTH } from '../common/limits';
+import { takeResult, utf16Bytes, withKernels } from '../common/kernels';
 import { ignored } from '../common/ignore';
-import { mediaFromBytes } from './prelude';
+import { elTree, mediaFromBytes } from './prelude';
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { odfLocalName, odfAttr, odfChild, odfChildren } from './odf-xml';
 import { chartImage, embeddedChart } from './odf-chart';
@@ -19,60 +20,17 @@ import type { OfficeMediaRef, OfficeUrls, OfficeZip } from './prelude';
 import type { DocProps } from './cfb';
 
 const MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
-const TAGS = new Set(['math', 'mrow', 'mi', 'mn', 'mo', 'ms', 'mtext', 'mspace', 'msub', 'msup', 'msubsup', 'mfrac', 'msqrt', 'mroot', 'munder', 'mover', 'munderover',
-  'mtable', 'mtr', 'mtd', 'mstyle', 'mpadded', 'mphantom', 'merror', 'mmultiscripts', 'mprescripts', 'none', 'semantics', 'menclose', 'mfenced', 'mlabeledtr']);
-const ATTRS = new Set(['mathvariant', 'display', 'stretchy', 'fence', 'separator', 'lspace', 'rspace', 'linethickness', 'accent', 'accentunder', 'displaystyle', 'scriptlevel',
-  'columnalign', 'rowalign', 'columnspan', 'rowspan', 'mathsize', 'mathcolor', 'mathbackground', 'width', 'height', 'depth', 'symmetric', 'largeop', 'movablelimits',
-  'minsize', 'maxsize', 'form', 'notation', 'columnlines', 'rowlines', 'frame', 'columnspacing', 'rowspacing', 'voffset', 'numalign', 'denomalign', 'bevelled']);
-// 値として許す形 (色・長さ・語。url( や式の文字を通さない)
-const SAFE_VALUE = /^[#\w.%+\- ]{0,64}$/;
-
 /** 許した要素と属性だけで作り直した MathML の木 (DOM に依らない形)。読めなければ null */
 export interface MNode { tag: string; attrs: [string, string][]; kids: (MNode | string)[]; }
-// MathML を、許した要素と属性だけで作り直す (DOM に依らない木にする)。semantics は式そのものだけを残す
+// 【変更 0.11134】MathML を許した要素・属性だけで作り直す所 (mfenced をかっこの mo と mrow に直すことも) は rust/kernels/src/odf_math.rs の odf_math_clean。
+//   ここは math 要素を elTree にして渡し、返った木を受けるだけ。0.11133 までの TypeScript は tests/unit/ref/odf-math-ts.ts
 export function cleanMath(root: Element): MNode | null {
-  // MathML の要素を、決まった要素・属性だけの木にする (知らない要素・深すぎる所は null。semantics は式の部分だけ)
-  const walk = (e: Element, depth: number): MNode | null => {
-    if (depth > ODT_DEPTH) return null;
-    let tag = odfLocalName(e);
-    if (!TAGS.has(tag)) return null;
-    // semantics は最初の子 (式そのもの) だけ。annotation (StarMath の元の式) は描かない
-    if (tag === 'semantics') { const first = Array.from(e.children).find(c => odfLocalName(c) !== 'annotation' && odfLocalName(c) !== 'annotation-xml'); return first ? walk(first, depth + 1) : null; }
-    const attrs: [string, string][] = [];
-    for (let i = 0; i < e.attributes.length; i++) {
-      let n = e.attributes[i].localName || e.attributes[i].name;
-      const k = n.indexOf(':'); if (k >= 0) n = n.slice(k + 1);
-      const v = e.attributes[i].value;
-      if (ATTRS.has(n) && SAFE_VALUE.test(v)) attrs.push([n, v]);
-    }
-    const kids: (MNode | string)[] = [];
-    for (let c = e.firstChild; c; c = c.nextSibling) {
-      if (c.nodeType === 3) { const t = c.nodeValue || ''; if (t.trim() || /^(mi|mn|mo|ms|mtext)$/.test(tag)) kids.push(t); }
-      else if (c.nodeType === 1) { const m = walk(c as Element, depth + 1); if (m) kids.push(m); }
-    }
-    if (tag === 'mfenced') {
-      // <mfenced open="(" close=")" separators=","> a b </mfenced> → <mrow><mo>(</mo> a <mo>,</mo> b <mo>)</mo></mrow>
-      // 【修正 0.900】open・close・separators は要素から直に読む。0.887 までは許した属性 (attrs) から引いたが、この 3 つは許した名前に無く、
-      // [ { | も許した値の形に合わないので、いつも既定の ( ) , になり、角括弧・波括弧・絶対値の縦線が全部丸括弧で出た (0.877 のレビュー R8)。
-      // 値は <mo> の中の文字として入れるだけ (書き出すときに escText で逃がす) なので、長さだけ切る。「書かれていて空」は括弧なし・区切りなし
-      const get = (n: string, d: string) => {
-        for (let i = 0; i < e.attributes.length; i++) {
-          let an = e.attributes[i].localName || e.attributes[i].name;
-          const k = an.indexOf(':'); if (k >= 0) an = an.slice(k + 1);
-          if (an === n) return Array.from(e.attributes[i].value).slice(0, MFENCED_CHARS).join('');
-        }
-        return d;
-      };
-      const open = get('open', '(').trim(), close = get('close', ')').trim(), seps = Array.from(get('separators', ',').replace(/\s+/g, ''));
-      const out: (MNode | string)[] = [];
-      if (open) out.push({ tag: 'mo', attrs: [['fence', 'true']], kids: [open] });
-      kids.filter(k => typeof k !== 'string').forEach((k, i, arr) => { out.push(k); if (i < arr.length - 1 && seps.length) out.push({ tag: 'mo', attrs: [['separator', 'true']], kids: [seps[Math.min(i, seps.length - 1)]] }); });
-      if (close) out.push({ tag: 'mo', attrs: [['fence', 'true']], kids: [close] });
-      return { tag: 'mrow', attrs: [], kids: out };
-    }
-    return { tag, attrs, kids };
-  };
-  return walk(root, 0);
+  const text = elTree(root).join('');
+  return withKernels((k, put) => {
+    const t = put(utf16Bytes(text));
+    k.odf_math_clean(t.ptr, text.length);
+    return JSON.parse(new TextDecoder().decode(takeResult(k))) as MNode | null;
+  });
 }
 const escText = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const escAttr = (s: string) => escText(s).replaceAll('"', '&quot;');
