@@ -1829,3 +1829,6 @@ export const PointView = {
     await PointView.show(host, fileOf(fileData), alive);
   }
 };
+
+// 【追加 0.11202】KHR_gaussian_splatting の GLB を、3D・部品の画面 (StepView) から点群の画面へ渡す口
+StepView.openGaussian = (host, file, alive) => { void PointView.show(host, file, alive); };
