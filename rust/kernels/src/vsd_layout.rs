@@ -184,7 +184,7 @@ fn theme_color<'a>(t: &Theme<'a>, idx: f64, variation: f64) -> Option<T<'a>> {
 }
 /// 配列の添字 (整数で範囲の中だけ。-0 は 0)
 fn arr<T>(a: &[T], i: f64) -> Option<&T> { if i >= 0.0 && i.fract() == 0.0 && i < a.len() as f64 { a.get(i as usize) } else { None } }
-fn adjust(hex: &[u16], tint: f64, shade: f64) -> S {
+fn adjust(hex: &[u16], tint: f64, shade: f64) -> S {   // 色 hex (#RRGGBB) に明るさの係数 tint と暗さの係数 shade を掛けて新しい色の文字にする (どちらも 1 なら変えない)
     if tint == 1.0 && shade == 1.0 { return hex.to_vec(); }
     let n = parse_int16(&hex[hex.len().min(1)..]);
     let ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(|c| {
@@ -253,7 +253,7 @@ impl<'a> Res<'a> {
         if sh.master.is_some() { return if m.n_shapes == 1 { m.first } else { None }; }
         None
     }
-    fn from_style(&self, mut id: Option<f64>, kind: Kind, name: &str, sec: Option<(&[u16], &[u16], Option<&[u16]>)>) -> Option<T<'a>> {
+    fn from_style(&self, mut id: Option<f64>, kind: Kind, name: &str, sec: Option<(&[u16], &[u16], Option<&[u16]>)>) -> Option<T<'a>> {   // 様式の番号 id から、親の様式の鎖 (64 段まで・輪は断つ) をたどって、名前 name のセルの値を探す
         let mut seen: Vec<f64> = Vec::new();
         while let Some(i) = id {
             if seen.contains(&i) || seen.len() >= 64 { break; }
@@ -284,7 +284,7 @@ impl<'a> Res<'a> {
         let k = sec_style_kind(n)?;
         self.from_style(self.style_id_of(chain, k), k, name, Some((n, ix, row)))
     }
-    fn chain_of(&self, s: usize, master_of: Option<f64>) -> Vec<usize> {
+    fn chain_of(&self, s: usize, master_of: Option<f64>) -> Vec<usize> {   // 形 s の継承の鎖 (自分 → マスターの形 → …、8 段まで) の番号の並びを返す
         let mut out = vec![s];
         let (mut cur, mut mo) = (s, master_of);
         while out.len() < 8 {

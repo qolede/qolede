@@ -33,7 +33,7 @@ const M0: f64 = 0.9999;
 /// 楕円体と級数の係数 (TypeScript の A_BAR・ALPHA・BETA・DELTA・AM・RAD・ORIGIN と同じ式)
 struct K { n: f64, a_bar: f64, alpha: [f64; 4], beta: [f64; 4], delta: [f64; 4], am: [f64; 4], rad: f64, origin: [[f64; 2]; 19] }
 static KK: OnceLock<K> = OnceLock::new();
-fn k() -> &'static K {
+fn k() -> &'static K {   // 平面直角座標の換算の係数 (楕円体の級数・19 系の原点) を、最初の 1 回だけ計算して返す
     KK.get_or_init(|| {
         let n = 1.0 / (2.0 * F - 1.0);
         let n2 = n * n;

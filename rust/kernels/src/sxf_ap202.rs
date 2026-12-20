@@ -53,7 +53,7 @@ enum K {
     Bezier, Clothoid, CompSeg, CompCurve, SymbolTarget, SymbolRepMap, Subfig, PreTerminator, ExtSymbol, PreMarker, PlanarExtent,
     TextStyleFont, AnnFillArea, TrimmedCurve, DefinedSymbol, TextLiteral, Direction, Vector, TwoDirRepeat, TileSymbol,
 }
-fn kind_of(n: &[u8]) -> K {
+fn kind_of(n: &[u8]) -> K {   // STEP の実体の名前 (CARTESIAN_POINT・COLOUR_RGB など) を種類 K に引く。知らない名前は不明の種類
     match n {
         b"CARTESIAN_POINT" => K::CartesianPoint, b"AXIS2_PLACEMENT_2D" => K::Axis2, b"DRAUGHTING_PRE_DEFINED_COLOUR" => K::PreColour,
         b"COLOUR_RGB" => K::ColourRgb, b"DRAUGHTING_PRE_DEFINED_CURVE_FONT" => K::PreCurveFont, b"CURVE_STYLE_FONT_PATTERN" => K::FontPattern,
@@ -494,7 +494,7 @@ fn hash_refs(p: &[u8], out: &mut Vec<f64>) {
         i = j;
     }
 }
-fn referenced_first() {
+fn referenced_first() {   // 実体が、自分より後ろの番号を指していないか (前方参照) を調べる。番号が昇順なら参照先を見るだけ、そうでなければ並びを確かめる
     let st = s();
     let order = &st.order;
     let mut up = true;
