@@ -52,6 +52,8 @@ mod disc;   // 【追加 0.9381】CD・DVD・BD のイメージ (ISO 9660・UDF)
 mod landxml;   // 【追加 0.9391】大きな LandXML の面 (Pnts・Faces) の点・三角形を読む
 mod lx_align;   // 【追加 0.10943】LandXML の平面線形 (直線・円弧・クロソイド・交点) と測点の距離
 mod lx_prof;   // 【追加 0.10944】LandXML の縦断・横断・測点の付け替え
+mod geotech;   // 【追加 0.10945】地質・土質の XML で分け合う表 (測地系)
+mod soil;   // 【追加 0.10945】土質試験結果一覧表・データシートの読み
 mod geo_photo;   // 【追加 0.9411】写真地図の重ねの GeoTIFF の座標のタグとワールドファイル
 mod plane;   // 【追加 0.9411】平面直角座標と緯度経度の変換 (三角関数は JS の Math を import)
 mod dgn;   // 【追加 0.9421】DGN V7・V8 の読み取りのうちバイトをなめる所 (手順の並びを返す)

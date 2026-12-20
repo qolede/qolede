@@ -2,7 +2,9 @@
 // 【追加 0.543】IFC の読み取りと、土質試験の XML を表にする部分。画面の出来は煙試験 (tests/regress/ifc-soil-smoke.mjs) で見る
 import { describe, expect, it } from 'vitest';
 import { IfcModel, parseIfcArgs, readIfc, scanIfcText } from '../../src/app/formats/ifc/ifc-read';
-import { SoilTable, readSheetBlock, readSoilList, soilUnit } from '../../src/app/formats/geotech/soil-table';
+import { SoilTable, readSoil } from '../../src/app/formats/geotech/soil-table';
+// 【変更 0.10945】読みは rust/kernels の soil.rs (readSoil が文字から読む)
+const readSoilList = (t: string) => { const r = readSoil(t); if (!r || r.kind !== 'list') throw new Error('一覧表でない'); return r; };
 // @ts-ignore 試験用の見本を作る道具 (.mjs)
 import { IFC_TEXT, SHEET_A1216, SOIL_LIST } from '../fixtures/ifc-soil-make.mjs';
 
@@ -108,16 +110,17 @@ describe('土質試験の見分け', () => {
     expect(SoilTable.kindOf('<!DOCTYPE ボーリング情報 SYSTEM "BED0500.DTD">')).toBeNull();
   });
   it('単位は DTD の版で変わる', () => {
-    expect(soilUnit('湿潤密度', 5)).toBe('Mg/m³');
-    expect(soilUnit('湿潤密度', 4)).toBe('g/cm³');
-    expect(soilUnit('透水係数', 4)).toBe('m/s');
-    expect(soilUnit('透水係数', 3)).toBe('cm/s');
+    const unit = (name: string, ver: string) => readSoilList('<SOILTESTLIST DTD_version="' + ver + '"><試験情報><一般><' + name + '>1</' + name + '></一般></試験情報></SOILTESTLIST>').cols[0].unit;
+    expect(unit('湿潤密度', '5.00')).toBe('Mg/m³');
+    expect(unit('湿潤密度', '4.00')).toBe('g/cm³');
+    expect(unit('透水係数', '4.00')).toBe('m/s');
+    expect(unit('透水係数', '3.00')).toBe('cm/s');
   });
 });
 
 describe('土質試験結果一覧表', () => {
   it('試料 1 つが 1 行、値のある列だけ、繰り返しは 1 つの欄に', () => {
-    const m = readSoilList(xml(SOIL_LIST));
+    const m = readSoilList(SOIL_LIST);
     expect(m.rows.length).toBe(2);
     const at = (r: number, label: string) => m.rows[r][m.cols.findIndex(c => c.label === label)];
     expect(at(0, '試料番号')).toBe('L001');
@@ -132,23 +135,23 @@ describe('土質試験結果一覧表', () => {
     expect(groups.indexOf('分類')).toBeLessThan(groups.indexOf('一般'));   // 2 行目にしか無い分類も決まった順に
   });
   it('見出しに調査名・地点・座標', () => {
-    const h = Object.fromEntries(readSoilList(xml(SOIL_LIST)).head);
+    const h = Object.fromEntries(readSoilList(SOIL_LIST).head);
     expect(h['調査名']).toBe('○○地区土質調査');
     expect(h['地点名']).toBe('B-1');
     expect(h['経度']).toBe('135°35′58.2″');
     expect(h['ローカル座標']).toBe('X=3000.000');
   });
   it('試験情報が無いときは知らせる', () => {
-    expect(readSoilList(xml('<SOILTESTLIST DTD_version="5.00"/>')).notes.length).toBe(1);
+    expect(readSoilList('<SOILTESTLIST DTD_version="5.00"/>').notes.length).toBe(1);
   });
 });
 
 describe('データシート', () => {
   it('繰り返しは表、1 つきりは項目と値、グラフは数えるだけ', () => {
-    const g = { n: 0 };
-    const root = xml(SHEET_A1216);
-    const b = readSheetBlock(Array.from(root.children).find(c => c.localName === '試験情報')!, '', g);
-    expect(g.n).toBe(1);
+    const r = readSoil(SHEET_A1216);
+    if (!r || r.kind !== 'sheet' || !r.block) throw new Error('データシートでない');
+    const b = r.block;
+    expect(r.graphs).toBe(1);
     const sample = b.blocks.find(x => x.title === '試料情報')!;
     expect(sample.kv).toEqual([['土質名称', '粘土'], ['液性限界', '50.0']]);
     const p1 = b.blocks.find(x => x.title === '供試体 1')!;
