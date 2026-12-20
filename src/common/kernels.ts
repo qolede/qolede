@@ -309,6 +309,8 @@ export interface KernelsExports {
   scan_record(id: number, idx: number, leaf: number, p: number, n: number): number;   // 【追加 0.11091】葉の記録 (項目・分類)
   scan_hints(id: number, idx: number, rec: number): number;   // 【追加 0.11091】pickXmlTarget の手掛かり
   scan_files(id: number, p: number, n: number): number;   // 【追加 0.11311】成果品の全ファイルの表
+  scan_claim(id: number, file: number, strong: number, p: number, n: number): number;   // 【追加 0.11321】近い XML の記録を先にする
+  scan_phantom(id: number, p: number, n: number): number;   // 【追加 0.11321】無いファイルの行の置き場
   scan_pick(id: number, idx: number, rec: number, p: number, n: number): number;   // 【追加 0.11311】同じ名前のファイルから記録の付く先を選ぶ
   scan_note(id: number, idx: number, leaf: number, prof: number, p: number, n: number): number;   // 【追加 0.11231】管理ファイルに書かれた順・管理番号・日付を集める
   scan_orders(id: number): number;   // 【追加 0.11231】集めた記載
