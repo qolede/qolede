@@ -341,7 +341,7 @@ export const CadGl = { enabled: true, lastMs: 0, /** 区切りの上限 (描く�
  */
 export function glDraw(r: any, cache: Cache, compositionScale: number): boolean {
   CadGl.used = '';
-  if (!CadGl.enabled || r.isThumbnail || r._printing || !canDraw(r, cache)) return false;   // 【変更 0.10791】印刷は SVG に書くので GPU を使わない
+  if (!CadGl.enabled || r.isThumbnail || r._printing || !canDraw(r, cache) || (r.rasterImgs && r.rasterImgs.size)) return false;   // 【追加 0.11191】ラスタ画像のある図面は canvas の束で描く (画像を図形の下・順に重ねるため)   // 【変更 0.10791】印刷は SVG に書くので GPU を使わない
   const ctx: CanvasRenderingContext2D = r.ctx;
   const W = ctx.canvas.width, H = ctx.canvas.height;
   if (!(W > 0 && H > 0)) return false;
