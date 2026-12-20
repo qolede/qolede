@@ -292,7 +292,7 @@ impl<'a> V7<'a> {
         self.polyline(&pts, true, p);
         Ok(())
     }
-    fn ellipse_geom(&self, r: &Rec, xf: Option<&Xf>) -> R<Geom> {
+    fn ellipse_geom(&self, r: &Rec, xf: Option<&Xf>) -> R<Geom> {   // 型 15 (楕円)・16 (円弧) の中心・長軸・短軸の向きと始点・掃引角を求める (共有セルの変換 xf があれば掛ける)
         let b = self.rb(r);
         let is_arc = r.typ == ARC;
         let base: u64 = if is_arc { 44 } else { 36 };
@@ -323,14 +323,14 @@ impl<'a> V7<'a> {
         }
         Ok(Geom { c, ux, uy, vx, vy, start, sweep })
     }
-    fn quat_axes(b: &[u8], o: u64) -> [f64; 4] {
+    fn quat_axes(b: &[u8], o: u64) -> [f64; 4] {   // V7 3D の向きの 4 元数 (中端の並び) から、x・y 軸の向きの成分 [ux, uy, vx, vy] を求める (大きさが小さすぎれば単位の向き)
         let (mut w, mut x, mut y, mut z) = (i32mid(b, o), i32mid(b, o + 4), i32mid(b, o + 8), i32mid(b, o + 12));
         let n = hypot4(w, x, y, z);
         if !(n > 2147.483648) { return [1.0, 0.0, 0.0, 1.0]; }
         w /= n; x /= n; y /= n; z /= n;
         [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + z * w), 2.0 * (x * y - z * w), 1.0 - 2.0 * (x * x + z * z)]
     }
-    fn text(&mut self, r: &Rec, xf: Option<&Xf>) -> R<()> {
+    fn text(&mut self, r: &Rec, xf: Option<&Xf>) -> R<()> {   // 型 17 (文字) の置き場・高さ・角度・幅の比を求めて TEXT の手順にする (共有セルの変換があれば高さと角度に掛ける)
         let b = self.rb(r);
         let off: usize = if self.three { 76 } else { 60 };
         if b.len() < off { return er(E_SHORT); }
@@ -358,7 +358,7 @@ impl<'a> V7<'a> {
         self.t.p4(pr);
         Ok(())
     }
-    fn fill_complex_shape(&mut self, i: usize, recs: &[Rec], xf: Option<&Xf>) -> R<()> {
+    fn fill_complex_shape(&mut self, i: usize, recs: &[Rec], xf: Option<&Xf>) -> R<()> {   // 型 14 (複合の形) の塗りの手順 (H7B…H7END) を作る。続く部品 (線・形・曲線・円弧) を点の並びにして集め、塗らない印があれば何も出さない
         let h = recs[i];
         let hb = self.rb(&h);
         let fill = Self::fill_color(hb);
@@ -424,7 +424,7 @@ impl<'a> V7<'a> {
         while e < b.len().min(180) && b[e] != 0 { e += 1; }
         if e <= 164 { &[] } else { &b[164..e] }
     }
-    fn shared_cell_instance(&mut self, r: &Rec, defs: &HashMap<Vec<u8>, Vec<usize>>) -> R<()> {
+    fn shared_cell_instance(&mut self, r: &Rec, defs: &HashMap<Vec<u8>, Vec<usize>>) -> R<()> {   // 型 35 (共有セルの配置) を、名前で見つけた定義の部品を行列と原点で変換しながら手順にする。定義が無い・行列が不正なら例外
         if self.three { return er(E_SC3D); }
         let b = self.rb(r);
         if b.len() < 164 { return er(E_SHORT); }
@@ -447,7 +447,7 @@ impl<'a> V7<'a> {
         }
         Ok(())
     }
-    fn collect_shared_cells(&self) -> (HashMap<Vec<u8>, Vec<usize>>, HashMap<usize, usize>) {
+    fn collect_shared_cells(&self) -> (HashMap<Vec<u8>, Vec<usize>>, HashMap<usize, usize>) {   // 型 34 (共有セルの定義) を集め、名前 → 部品の記録の番号の表と、定義の番号 → 最後の部品の番号の表を返す (壊れた並びは捨てる)
         let (mut map, mut end_index) = (HashMap::new(), HashMap::new());
         if self.three { return (map, end_index); }
         let recs = &self.recs;
@@ -469,7 +469,7 @@ impl<'a> V7<'a> {
         }
         (map, end_index)
     }
-    fn run(&mut self, limit_doc: f64) -> u32 {
+    fn run(&mut self, limit_doc: f64) -> u32 {   // V7 全体を読み、設定 (単位・原点)・色の表・記録ごとの手順を Tape に出す。先頭が TCB でなければ E_NOTCB を返す
         let _ = limit_doc;
         self.three = self.b.first() == Some(&0xc8);
         self.stride = if self.three { 12 } else { 8 };
@@ -581,7 +581,7 @@ pub unsafe extern "C" fn dgn7_read(data: *const u8, len: usize) -> u32 {
 /** 読むだけの複合文書 (readCompound) */
 struct Cfb<'a> { u: &'a [u8], ss: u64, ms: f64, fat: Vec<u32>, mini_fat: Vec<u32>, mini: Vec<u8>, names: Vec<Vec<u16>>, files: HashMap<Vec<u16>, (u32, u32)>, cut: bool }
 fn bad<T>(k: u32) -> R<T> { er(E_CFB + k) }
-fn chain(start: u32, table: &[u32]) -> R<Vec<u32>> {
+fn chain(start: u32, table: &[u32]) -> R<Vec<u32>> {   // FAT の鎖を start からたどって区画の番号の並びにする (表の外・輪になる鎖は例外)
     let mut out = Vec::new();
     let lim = table.len() + 1;
     let mut s = start;
@@ -594,7 +594,7 @@ fn chain(start: u32, table: &[u32]) -> R<Vec<u32>> {
 }
 impl<'a> Cfb<'a> {
     fn sector(&self, n: u32) -> u64 { (n as u64 + 1) * self.ss }
-    fn big(&self, start: u32, size: u64) -> R<Vec<u8>> {
+    fn big(&self, start: u32, size: u64) -> R<Vec<u8>> {   // 通常の区画の鎖から size バイトを集める (満たなければ例外)
         let u = self.u;
         if size > u.len() as u64 { return bad(5); }
         let mut out = vec![0u8; size as usize];
@@ -609,7 +609,7 @@ impl<'a> Cfb<'a> {
         if at < size { return bad(7); }
         Ok(out)
     }
-    fn open(u: &'a [u8], difat_max: f64, tree_depth: f64) -> R<Cfb<'a>> {
+    fn open(u: &'a [u8], difat_max: f64, tree_depth: f64) -> R<Cfb<'a>> {   // 複合文書 (CFB) の見出し・FAT・DIFAT・ミニ FAT・目次の木を読んで Cfb を作る
         if u.len() < 512 { return bad(0); }
         let ss = 1u64.wrapping_shl(u16le(u, 30) & 31) as i32 as i64;
         let ms = (1i32.wrapping_shl(u16le(u, 32) & 31)) as f64;
@@ -703,7 +703,7 @@ impl<'a> Cfb<'a> {
         }
         Ok(c)
     }
-    fn read(&self, path: &[u16]) -> R<Option<Vec<u8>>> {
+    fn read(&self, path: &[u16]) -> R<Option<Vec<u8>>> {   // 目次の path にある流れを読む。4096 バイト以上は通常の区画、未満はミニ流れから集める (無ければ None)
         let (start, size) = match self.files.get(path) { Some(&f) => f, None => return Ok(None) };
         if size >= 4096 { return self.big(start, size as u64).map(Some); }
         if size as usize > self.mini.len() { return bad(8); }
@@ -873,7 +873,7 @@ impl<'d> Mr<'d> {
         self.t.n(FILL); self.t.n(if set { 1.0 } else { 0.0 }); self.t.pts(&lp); self.t.p4(p);
         if set { self.fill_target = true; }
     }
-    fn element(&mut self, buf: &[u8], objs: &[Obj], i: usize) -> R<()> {
+    fn element(&mut self, buf: &[u8], objs: &[Obj], i: usize) -> R<()> {   // V8 の要素 1 つを型ごとに手順にする。隠し・小さすぎるものは数えて飛ばす
         let o = objs[i];
         let b = &buf[o.s..o.e];
         let in_cell = o.role == 0x40000000 || self.depth > 0.0;
@@ -941,7 +941,7 @@ impl<'d> Mr<'d> {
         }
         Ok(())
     }
-    fn complex_shape_fill(&mut self, buf: &[u8], objs: &[Obj], i: usize, in_cell: bool) -> R<()> {
+    fn complex_shape_fill(&mut self, buf: &[u8], objs: &[Obj], i: usize, in_cell: bool) -> R<()> {   // V8 の複合の形 (型 14) の塗りの輪を、続く部品 (線・折れ線) の点から作って塗る
         let o = objs[i]; let ob = &buf[o.s..o.e];
         let hole = u32le(ob, 0x28) & PROP_HOLE != 0;
         if !hole && fill_linkage(ob, o.attr) < 0.0 { return Ok(()); }
@@ -961,7 +961,7 @@ impl<'d> Mr<'d> {
         self.fill_loop(ob, o.attr, &pts, in_cell);
         Ok(())
     }
-    fn shared_cell(&mut self, buf: &[u8], o: &Obj) -> R<()> {
+    fn shared_cell(&mut self, buf: &[u8], o: &Obj) -> R<()> {   // V8 の共有セルの配置を、定義の部品を行列と原点で変換しながら手順にする (深さ・数の上限を超えたら数えて飛ばす)
         let b = &buf[o.s..o.e];
         let id = self.names.id(name_linkage(b, o.attr));
         let defs = self.defs;
@@ -996,7 +996,7 @@ impl<'d> Mr<'d> {
         let ux = dx / l; let uy = dy / l; let bx = tip.0 - ux * len; let by = tip.1 - uy * len; let hw = wid / 2.0;
         self.t.n(HATCH); self.t.pts(&[tip, (bx - uy * hw, by + ux * hw), (bx + uy * hw, by - ux * hw)]); self.t.p4(p);
     }
-    fn dimension(&mut self, b: &[u8], attr: u64) -> R<bool> {
+    fn dimension(&mut self, b: &[u8], attr: u64) -> R<bool> {   // V8 の寸法 (線形・半径などの印のもの) を点・矢じり・文字の手順にする。読めなければ false を返し通常の要素として扱わせる
         if b.len() <= 0x85 { return Ok(false); }   // 種類 (b[0x85]) が undefined
         let kind = b8(b, 0x85); let n = b8(b, 0x87) as u64;
         if kind != 1 && kind != 0x35 { return Ok(false); }
@@ -1102,7 +1102,7 @@ impl<'d> Mr<'d> {
         self.t.p4(props);
         Ok(true)
     }
-    fn tag(&mut self, b: &[u8], three: bool) -> R<()> {
+    fn tag(&mut self, b: &[u8], three: bool) -> R<()> {   // V8 のタグ (属性の見出し) の文字・数・置き場・向き・揃えを TAG の手順にする
         if b.len() < 0x140 { self.sk_tags += 1.0; return Ok(()); }
         let typ = u16le(b, 0xd2); let len = u32le(b, 0x138) as u64;
         if 0x140 + len > b.len() as u64 { self.sk_tags += 1.0; return Ok(()); }
@@ -1127,7 +1127,7 @@ impl<'d> Mr<'d> {
         self.t.p4(pr);
         Ok(())
     }
-    fn mesh(&mut self, buf: &[u8], objs: &[Obj], i: usize) -> R<()> {
+    fn mesh(&mut self, buf: &[u8], objs: &[Obj], i: usize) -> R<()> {   // V8 のメッシュ (型 102・103 の組) を面ごとの閉じた折れ線にする
         let (mut dbl, mut int) = (None, None);
         let mut j = i + 1;
         while j < objs.len() && j <= i + 4 { if objs[j].typ == 103 { dbl = Some(objs[j]); } if objs[j].typ == 102 { int = Some(objs[j]); } j += 1; }

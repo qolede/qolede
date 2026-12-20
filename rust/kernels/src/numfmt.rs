@@ -72,7 +72,7 @@ fn carry(d: &mut Vec<u8>) -> i32 {
         if d[i] == b'9' { d[i] = b'0'; } else { d[i] += 1; return 0; }
     }
 }
-pub(crate) fn to_precision(x: f64, p: usize) -> String {
+pub(crate) fn to_precision(x: f64, p: usize) -> String {   // JS の Number.prototype.toPrecision(p) と同じ文字にする (有効数字 p 桁。有限でなければ NaN・Infinity の文字、0 は 0.000… の形)
     if !x.is_finite() { return ns(x); }
     if x == 0.0 { return if p > 1 { format!("0.{}", "0".repeat(p - 1)) } else { "0".into() }; }
     let neg = x < 0.0;
@@ -168,7 +168,7 @@ fn el_body(b: &[u16]) -> bool {
     !b.is_empty() && b[0] < 128 && matches!((b[0] as u8).to_ascii_lowercase(), b'h' | b'm' | b's') && b.iter().all(|&x| x < 128 && (x as u8).eq_ignore_ascii_case(&(b[0] as u8)))
 }
 
-fn split_sections(code: &[u16]) -> Vec<W> {
+fn split_sections(code: &[u16]) -> Vec<W> {   // 表示形式コードを ; で区分けに分ける。"…"・\ の次の 1 字・[…] の中の ; は区切りにしない
     let mut out = Vec::new();
     let (mut cur, mut q, mut br) = (Vec::new(), false, false);
     let mut i = 0;
@@ -188,7 +188,7 @@ fn split_sections(code: &[u16]) -> Vec<W> {
 }
 
 fn has_ci(s: &[u16], word: &str) -> bool { (0..s.len()).any(|i| ci_at(s, i, word)) }
-fn parse_section(s0: &[u16]) -> Sec {
+fn parse_section(s0: &[u16]) -> Sec {   // 区分け 1 つを字句に分けて Sec にする。システムの日付・時刻の指定 ([$-F800] など) は書式の文字に置き換える
     let mut s: W = s0.to_vec();
     let sys = if has_ci(&s, "[$-f800]") || has_ci(&s, "[$-x-sysdate]") { "[$-411]yyyy\"年\"m\"月\"d\"日\"dddd" }
         else if has_ci(&s, "[$-f400]") || has_ci(&s, "[$-x-systime]") { "h:mm:ss" } else { "" };
@@ -351,7 +351,7 @@ fn parse_section(s0: &[u16]) -> Sec {
     sec
 }
 
-fn analyze_number(sec: &mut Sec) {
+fn analyze_number(sec: &mut Sec) {   // 数の区分けの字句を調べ、百分率の数・小数点・指数・分数の有無・整数部の桁などを Sec に求める
     let t = &mut sec.toks;
     sec.pct = t.iter().filter(|x| x.t == TT::Pct).count() as f64;
     let find = |tt: TT, t: &Vec<Tok>| t.iter().position(|x| x.t == tt).map_or(-1i64, |p| p as i64);
@@ -392,7 +392,7 @@ fn db_digits(s: &[u16], k: u32) -> W {
 }
 /// s.replace(/^0+(?=\d)/, '')
 fn strip_zeros(s: &[u16]) -> &[u16] { let mut i = 0; while i + 1 < s.len() && s[i] == b'0' as u16 && is_digit(s[i + 1]) { i += 1; } &s[i..] }
-fn db_place(int: &[u16], k: u32, lo: bool) -> W {
+fn db_place(int: &[u16], k: u32, lo: bool) -> W {   // 整数の文字 int を DBNum の位取り (十・百・千・万…) の漢数字にする。k は DBNum の番号 (1〜3)、lo は 1 の省き方の違い。0 だけなら 0 の字、20 桁を超えたら位取りせず桁ごとの字
     let dd = w(DB_DIGITS[(k - 1) as usize]);
     let (sm, bg) = (DB_SMALL[(k - 1) as usize], DB_BIG[(k - 1) as usize]);
     let ds = strip_zeros(int);
@@ -430,7 +430,7 @@ fn db_man(int: &[u16], k: u32) -> W {
     }
     if out.is_empty() { vec![w(DB_DIGITS[(k - 1) as usize])[0]] } else { out }
 }
-fn db_general(s: &[u16], k: u32) -> W {
+fn db_general(s: &[u16], k: u32) -> W {   // 標準の書式 (G) の文字を DBNum にする。符号の後の整数の並びは位取りの漢数字、残りは桁ごとの字にし、整数が無い・改行や指数を含むときは全体を桁ごとの字にする
     let mut i = 0;
     if s.first() == Some(&(b'-' as u16)) { i = 1; }
     let d0 = i;
@@ -454,7 +454,7 @@ fn replace_first_num(raw: &[u16], f: impl Fn(&[u16]) -> W) -> W {
     o.extend_from_slice(&raw[b..]);
     o
 }
-fn db_number_text(sec: &Sec, v: f64, abs: bool, width: f64) -> W {
+fn db_number_text(sec: &Sec, v: f64, abs: bool, width: f64) -> W {   // 数の区分けを DBNum で出す。字面 (Lit) は私用領域の字に一時置き換えて数だけ変換し、あとで戻す。位取り・万の区切り・桁ごとのどれかは区分けの指定による
     let mut lits: Vec<W> = Vec::new();
     let mut s2 = sec.clone();
     for t in s2.toks.iter_mut() {
@@ -500,7 +500,7 @@ fn expo(v: f64, d: usize) -> String {
 fn test(c: &Cond, v: f64) -> bool {
     match c.op { "<" => v < c.v, "<=" => v <= c.v, ">" => v > c.v, ">=" => v >= c.v, "=" => v == c.v, "<>" => v != c.v, _ => false }
 }
-fn pick_section(all: &[Sec], v: f64) -> (&Sec, bool) {
+fn pick_section(all: &[Sec], v: f64) -> (&Sec, bool) {   // 値 v に使う区分けを選び、符号を表に出さなくてよいか (条件が負の側) も返す。条件があれば最初の 2 つで、無ければ 正・負・零 の順
     let nums: Vec<&Sec> = all.iter().filter(|s| !(s.is_text && !s.has_digits && !s.is_date)).collect();
     let secs: Vec<&Sec> = if nums.is_empty() { all.iter().collect() } else { nums };
     let n = secs.len();
@@ -533,7 +533,7 @@ fn fixed15(n: f64, dd: usize) -> String {
     fp.truncate(dd);
     if dd > 0 { format!("{}.{}", ip, fp) } else { ip }
 }
-fn fill_int(toks: &[Tok], digits: &str, thousands: bool) -> W {
+fn fill_int(toks: &[Tok], digits: &str, thousands: bool) -> W {   // 整数の桁 digits を、# と 0 の字句の位置に当てはめる。thousands なら 3 桁ごとに , を入れ、末尾の 0 の桁数までは前をゼロで埋める
     let ph: Vec<&Tok> = toks.iter().filter(|t| t.t == TT::D).collect();
     if thousands {
         let mut min_digits = 0;
@@ -583,7 +583,7 @@ fn fill_int(toks: &[Tok], digits: &str, thousands: bool) -> W {
     }
     parts.into_iter().rev().flatten().collect()
 }
-fn best_frac(x: f64, max_den: f64) -> (f64, f64) {
+fn best_frac(x: f64, max_den: f64) -> (f64, f64) {   // x に最も近い分数 (分母が max_den 以下) を連分数で求め、(分子, 分母) を返す
     let (mut p2, mut p1, mut q2, mut q1, mut b) = (0.0, 1.0, 1.0, 0.0, x);
     let mut k = 0;
     while k < 64 && q1 <= max_den {
@@ -598,7 +598,7 @@ fn best_frac(x: f64, max_den: f64) -> (f64, f64) {
     }
     if q1 > 0.0 { (p1, q1) } else { (js_round(x), 1.0) }
 }
-fn fmt_fraction(x: f64, sec: &Sec) -> (W, bool) {
+fn fmt_fraction(x: f64, sec: &Sec) -> (W, bool) {   // 分数の書式 (# ?/? など) で x を出す。分母が数字で決まっていればその分母、無ければ最良の近似。(文字, 0 かどうか) を返す
     let t = &sec.toks;
     let si = t.iter().position(|x| x.t == TT::Slash).map_or(-1i64, |p| p as i64);
     let mut den_toks: Vec<&Tok> = Vec::new();
@@ -684,7 +684,7 @@ fn shift(n: f64, k: f64) -> f64 {
     let (mm, ee) = split_e(&s, "0");
     num_of(&format!("{}e{}", mm, ns(num_of(ee) + k)))
 }
-fn fmt_number(v: f64, sec: &Sec, abs: bool, width: f64) -> W {
+fn fmt_number(v: f64, sec: &Sec, abs: bool, width: f64) -> W {   // 数の区分け sec で v を文字にする。数字の字句が無ければ文字だけ、あれば百分率・千倍の縮め・分数・指数・小数点以下を処理する
     let t = &sec.toks;
     if !sec.has_digits {
         let mut out = Vec::new();
@@ -774,7 +774,7 @@ struct Parts { y: f64, m: f64, d: f64, wd: f64, hh: f64, mi: f64, ss: f64, ms: f
 fn mk(y: f64, m: f64, d: f64, wd: f64, ms: f64, t: f64) -> Parts {
     Parts { y, m, d, wd, hh: (ms / 3600000.0).floor(), mi: (ms / 60000.0).floor() % 60.0, ss: (ms / 1000.0).floor() % 60.0, ms: ms % 1000.0, t }
 }
-fn parts(v: f64, d1904: bool) -> Parts {
+fn parts(v: f64, d1904: bool) -> Parts {   // Excel のシリアル値 v を年月日時分秒などに分ける (1900 年は閏年の誤りを写して 2/29 を認め、d1904 なら 1904 年起点)
     let mut days = v.floor();
     let mut ms = js_round((v - days) * 86400000.0);
     if ms >= 86400000.0 { ms -= 86400000.0; days += 1.0; }
@@ -812,7 +812,7 @@ const DAY: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", 
 const JDAY: [&str; 7] = ["日", "月", "火", "水", "木", "金", "土"];
 fn idx(a: f64, n: usize) -> Option<usize> { if a >= 0.0 && a.fract() == 0.0 && (a as usize) < n { Some(a as usize) } else { None } }
 fn pad(n: f64, k: f64) -> W { pad_start(wn(n), k, b'0' as u16) }
-fn fmt_date(v: f64, sec: &Sec, d1904: bool, width: f64) -> W {
+fn fmt_date(v: f64, sec: &Sec, d1904: bool, width: f64) -> W {   // 日付・時刻の区分け sec で v を文字にする。範囲外 (負・上限超え) は幅 width の # の並びにする
     let t = &sec.toks;
     let only_el = t.iter().all(|x| x.t == TT::El || x.t == TT::Lit) && t.iter().filter(|x| x.t == TT::El).count() == 1;
     if only_el && v < 0.0 { let mut o = w("-"); o.extend(fmt_date(-v, sec, d1904, width)); return o; }

@@ -171,7 +171,7 @@ impl W {
     fn count(&mut self) -> R<f64> { let f = self.u8()?; if f == 0 { Ok(self.ru16()? + 256.0) } else { Ok(f as f64) } }
     fn rel16(&mut self, o: &mut Vec<f64>) -> R<()> { let dx = self.i16()?; let dy = self.i16()?; self.cx += dx; self.cy += dy; o.push(self.cx); o.push(self.cy); Ok(()) }
     fn rel32(&mut self, o: &mut Vec<f64>) -> R<()> { let dx = self.i32()?; let dy = self.i32()?; self.cx += dx; self.cy += dy; o.push(self.cx); o.push(self.cy); Ok(()) }
-    fn pts(&mut self, n: f64, wide: bool) -> R<Vec<f64>> {
+    fn pts(&mut self, n: f64, wide: bool) -> R<Vec<f64>> {   // n 個の点の並びを読む。座標は前の点からの差分 (wide なら 32 ビット・でなければ 16 ビット) で、足しながら絶対の座標にして返す (残りが足りなければ E_EOF)
         if n * (if wide { 8.0 } else { 4.0 }) > (self.len() - self.p) as f64 { return er(E_EOF); }
         let mut o = std::mem::take(&mut self.tmp);   // 使い回しの器 (形ごとに Vec を作らない。使い終わったら give で返す)
         o.clear();
@@ -461,7 +461,7 @@ impl W {
             Err(crate::inflate::E::TooBig) => er(E_TOO_BIG),
         }
     }
-    fn expand_lz(&self, start: i64) -> R<(Vec<u8>, i64)> {
+    fn expand_lz(&self, start: i64) -> R<(Vec<u8>, i64)> {   // 古い LZ の圧縮を start から展開する。版 23 以上は前の履歴 (lzhist) を足し、コピー元は末尾から (符号+1) 戻る。古い版は窓 (64KB) の先頭からの位置。0 の符号で終わり、展開後の大きさとたどったバイト数を返す
         const HIST: usize = 65536;
         let newer = self.revision >= 23.0;
         let preset: &[u8] = if newer { &self.lzhist } else { &[] };
@@ -660,7 +660,7 @@ impl W {
         Ok(())
     }
 
-    fn header(&mut self) -> R<()> {
+    fn header(&mut self) -> R<()> {   // W2D の見出し (…) を読み、版の文字 (V を除く) の「主.副」から revision (主 × 100 + 副) を決める (読めなければ revision は 0、rev は無限大)
         self.skip_ws();
         if self.at(self.p) != Some(0x28) { return er(E_NO_HEAD); }
         let end = self.scan_ascii(self.p)?;

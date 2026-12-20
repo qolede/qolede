@@ -165,7 +165,7 @@ impl Stream { fn blob(&self) -> Option<&[u8]> { self.blob.map(|a| &self.data[a..
 struct Tree<'a> { u: &'a [u8], version: u8, count: usize, total: u64, visited: std::collections::HashSet<u32>, lim_streams: usize, lim_bytes: f64, lim_chunks: usize }
 fn read_ptr(r: &mut R) -> Result<Ptr, E> { let typ = r.u32()?; r.skip(4)?; let offset = r.u32()?; let length = r.u32()?; let format = r.u16()?; Ok(Ptr { typ, offset, length, format }) }
 impl Tree<'_> {
-    fn open(&mut self, ptr: Ptr, idx: usize, depth: u32) -> Result<Stream, E> {
+    fn open(&mut self, ptr: Ptr, idx: usize, depth: u32) -> Result<Stream, E> {   // ポインタ ptr の流れを 1 つ開く (圧縮なら展開し、総量・個数の上限を超えたら致命的な例外)。形式の上位 4 ビットで、子の目次を持つ・チャンクの列を持つ・ただの塊に分ける
         self.count += 1;
         if self.count > self.lim_streams { return Err(E::Fatal("ストリームが多すぎます")); }
         let n = self.u.len() as u64;
@@ -197,7 +197,7 @@ impl Tree<'_> {
         let mut out = Vec::new();
         match self.children_in(s, depth, &mut out) { Ok(()) | Err(E::Short) => Ok(out), Err(e) => Err(e) }
     }
-    fn children_in(&mut self, s: &Stream, depth: u32, out: &mut Vec<Stream>) -> Result<(), E> {
+    fn children_in(&mut self, s: &Stream, depth: u32, out: &mut Vec<Stream>) -> Result<(), E> {   // 目次を持つ流れの子のポインタを読み、先に出す型 (0xd8・0x32・0xc9・0x34) → 順の表の順 → 残りの順で開いて out に足す
         let mut rr = R::new(&s.data, s.shift as i64);
         let off = rr.u32()?;
         rr.pos = off as i64 + s.shift as i64 - 4;
@@ -279,7 +279,7 @@ fn prop_chunk(typ: u32, d: &[u8], cells: &mut Cells, ctx: &Ctx) -> bool {
     let _ = prop_in(typ, &mut r, cells, ctx);
     true
 }
-fn prop_in(typ: u32, r: &mut R, cells: &mut Cells, ctx: &Ctx) -> Result<(), E> {
+fn prop_in(typ: u32, r: &mut R, cells: &mut Cells, ctx: &Ctx) -> Result<(), E> {   // チャンクの型 typ ごとに、位置・線・塗り・文字の枠などの固定の並びを読んでセルに入れる (読み終わる前に切れたら例外)
     let setn = |cells: &mut Cells, n: &str, v: f64| cells.set(u(n), fmt(v));
     match typ {
         0x9b => {
@@ -344,7 +344,7 @@ fn prop_in(typ: u32, r: &mut R, cells: &mut Cells, ctx: &Ctx) -> Result<(), E> {
 /// Math.max(0, v)
 fn js_max0(v: f64) -> f64 { if v.is_nan() { v } else if v > 0.0 { v } else { 0.0 } }
 
-fn char_row(d: &[u8], s: &mut Sec, key: &str) -> f64 {
+fn char_row(d: &[u8], s: &mut Sec, key: &str) -> f64 {   // 文字の書式の行 (書体・色・スタイル・大きさ) を読んで節に足し、文字数を返す (読めなければ 0)
     let mut r = R::new(d, 0);
     let res = (|| -> Result<f64, E> {
         let count = r.u32()?; let font = r.u16()?;
@@ -377,7 +377,7 @@ fn join_nums(head: &str, v: &[f64]) -> S {
     o.push(')' as u16);
     o
 }
-fn geom_row(c: &Chunk, d: &[u8], s: &mut Sec, data: &HashMap<u32, S>, ctx: &Ctx) {
+fn geom_row(c: &Chunk, d: &[u8], s: &mut Sec, data: &HashMap<u32, S>, ctx: &Ctx) {   // 図形の幾何の行 (0x89 は塗り・線・表示の印、ほかは点・円弧などの行) を読んで節に足す
     let mut r = R::new(d, 0);
     let k = c.id.to_string();
     if c.typ == 0x89 {
@@ -421,7 +421,7 @@ fn geom_row(c: &Chunk, d: &[u8], s: &mut Sec, data: &HashMap<u32, S>, ctx: &Ctx)
         Ok(())
     })();
 }
-fn find_block(d: &[u8], start: i64, cell_ix: u8) -> Option<(i64, i64)> {
+fn find_block(d: &[u8], start: i64, cell_ix: u8) -> Option<(i64, i64)> {   // start から長さ付きのブロックの列をたどり、番号 cell_ix のブロックの (中身の始め, 終わり) を返す (無ければ None)
     let mut r = R::new(d, start);
     let res = (|| -> Result<Option<(i64, i64)>, E> {
         while r.left() > 4 {
@@ -439,7 +439,7 @@ fn find_block(d: &[u8], start: i64, cell_ix: u8) -> Option<(i64, i64)> {
     res.unwrap_or(None)
 }
 fn typed_num(r: &mut R, t: u8) -> Result<f64, E> { if t == 0x20 { r.f64() } else { Ok(r.u16()? as f64) } }
-fn poly_formula(d: &[u8], ctx: &Ctx) -> Option<S> {
+fn poly_formula(d: &[u8], ctx: &Ctx) -> Option<S> {   // 形の行の式 POLYLINE(...) を、点の並びから文字にして返す (読めなければ None)
     let (pos, end) = find_block(d, 0x30 - 19, 2)?;
     let mut r = R::new(d, pos);
     let res = (|| -> Result<S, E> {
@@ -455,7 +455,7 @@ fn poly_formula(d: &[u8], ctx: &Ctx) -> Option<S> {
     })();
     res.ok()
 }
-fn nurbs_formula(d: &[u8], ctx: &Ctx) -> Option<S> {
+fn nurbs_formula(d: &[u8], ctx: &Ctx) -> Option<S> {   // 形の行の式 NURBS(...) を、節・次数・点・重みから文字にして返す (0x8a は点が 4 つ組の並び、ほかは型付きの数)
     let (pos, end) = find_block(d, 0x50 - 19, 6)?;
     let mut r = R::new(d, pos);
     let res = (|| -> Result<S, E> {
@@ -480,7 +480,7 @@ fn nurbs_formula(d: &[u8], ctx: &Ctx) -> Option<S> {
     })();
     res.ok()
 }
-fn shape_data(d: &[u8]) -> Option<S> {
+fn shape_data(d: &[u8]) -> Option<S> {   // 形のデータの塊 (0x80 = 折れ線、0x82 = NURBS) を式の文字にして返す (ほかは None)
     let mut r = R::new(d, 0);
     let res = (|| -> Result<Option<S>, E> {
         let t = r.u8()?;
@@ -542,7 +542,7 @@ fn list_order(f: &Forest, n: usize) -> Vec<usize> {
     });
     ks
 }
-fn field_raw(d: &[u8], names: &HashMap<i64, S>) -> FieldRaw {
+fn field_raw(d: &[u8], names: &HashMap<i64, S>) -> FieldRaw {   // 差し込みの項目の塊から、種類・値・書式の番号と名前を読む (種類 232 は名前の表の文字そのもの)
     let mut o = FieldRaw { str: Some(Vec::new()), ct: 0, v: 0.0, fmt: -1.0, fmt_name: None };
     let mut r = R::new(d, 0);
     let _ = (|| -> Result<(), E> {
@@ -594,7 +594,7 @@ fn civil(z: i64) -> (i64, i64, i64) {
     (if m <= 2 { y + 1 } else { y }, m, d)
 }
 fn p2(n: i64) -> String { format!("{:02}", n) }
-fn field_text(f: &FieldRaw, base: Option<&FieldRaw>) -> S {
+fn field_text(f: &FieldRaw, base: Option<&FieldRaw>) -> S {   // 差し込みの項目を画面に出す文字にする。書式が無ければ元の項目 base のものを使い、日付・時刻の名前なら日付・時刻の文字に直す
     if let Some(s) = &f.str { return s.clone(); }
     let v = f.v;
     if !v.is_finite() { return Vec::new(); }
@@ -676,7 +676,7 @@ fn split_runs(s: &[u16], cc: &[(S, f64)], pc: &[(S, f64)]) -> Vec<Run> {
     }
     out
 }
-fn sniff_image(b: &[u8]) -> Option<&'static str> {
+fn sniff_image(b: &[u8]) -> Option<&'static str> {   // 貼った画像の先頭のバイトから種類 (png・jpeg・gif・bmp・webp・tiff・emf・wmf・svg) を見分ける (8 バイト未満・不明は None)
     if b.len() < 8 { return None; }
     if b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47 { return Some("png"); }
     if b[0] == 0xFF && b[1] == 0xD8 { return Some("jpeg"); }
@@ -884,7 +884,7 @@ fn shapes_of(nodes: &[(usize, usize, f64)], forests: &[Forest], ctx: &mut Ctx, l
     let _ = by_id;
     (top, all)
 }
-fn names_of(list: Option<&Stream>, version: u8) -> HashMap<usize, S> {
+fn names_of(list: Option<&Stream>, version: u8) -> HashMap<usize, S> {   // 名前の一覧の流れの子 (型 0x33) から、番号 → 名前の文字の表を作る (版 11 以上は UTF-16、それ以前は 1 バイトの文字)
     let mut m = HashMap::new();
     let Some(list) = list else { return m };
     for s in &list.children {
@@ -958,7 +958,7 @@ pub unsafe extern "C" fn vsd_doc(p: *const u8, n: usize, lims: *const f64) {
 #[no_mangle]
 pub unsafe extern "C" fn vsd_doc_bytes() { crate::set_result(std::mem::take(&mut *std::ptr::addr_of_mut!(FOREIGN))); }
 
-fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {
+fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {   // VisioDocument ストリーム全体を読む入口。ストリームの木を開き、色の表・書体・スタイル・マスター・ページ・図形を集めて Out にする (短すぎれば致命的な例外)
     if u8s.len() < 0x36 { return Err(E::Fatal("VisioDocument が短すぎます")); }
     let version = u8s[0x1a];
     let mut r = R::new(u8s, 0x24);
