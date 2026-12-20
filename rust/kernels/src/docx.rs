@@ -581,30 +581,79 @@ fn flat_named(d: &Doc, parent: usize, name: &str) -> Vec<usize> {
     }
     out
 }
-/// 【追加 0.11035】w:tbl → {t: w:tblPr の設定 (tblpr_json。無ければ null), g: 列の幅 (w:tblGrid の w:gridCol の w)、
-/// r: 行の並び [{k: w:tr の子孫の番号 (docx.ts の descendants)、p: w:trPr の設定 (無ければ null)、c: [[w:tc の番号, w:tcPr の設定 (無ければ null)]…]}…]}。
-/// 0.11034 までは page-flow.ts の renderTable が要素をたどっていた (tests/unit/ref/docx-tbl-ts.ts)
+/// w:tcPr の gridSpan (1 以上。tcpr_json の span と同じ)
+fn tc_span(d: &Doc, tcpr: Option<usize>) -> f64 {
+    match tcpr { Some(p) => crate::xmlss::jmax(1.0, num_or(kid(d, Some(p), "gridSpan").and_then(|e| attr(d, e, "val")), 1.0)), None => 1.0 }
+}
+/// w:tcPr の vMerge (0 = 無し、1 = restart、2 = 続き。tcpr_json の vm と同じ)
+fn tc_vm(d: &Doc, tcpr: Option<usize>) -> u8 {
+    match tcpr.and_then(|p| kid(d, Some(p), "vMerge")) { None => 0, Some(e) => if attr(d, e, "val").is_some_and(|v| eq(v, "restart")) { 1 } else { 2 } }
+}
+/// 【追加 0.11035】w:tbl → {t: w:tblPr の設定 (tblpr_json。無ければ null), g: 列の幅 (w:tblGrid の w:gridCol の w)、ge: 列の数の最大 (列の幅の数と各行の終わりの大きい方)、
+/// r: 行の並び (変更履歴で削除した行は除く) [{k: w:tr の子孫の番号 (docx.ts の descendants)、p: w:trPr の設定 (無ければ null)、b・a: 行の前後の空き列、e: 行の終わりの列、
+/// c: [[w:tc の番号, w:tcPr の設定 (無ければ null)、開始列 g、幅 span、縦の結合で伸びた行の数 rs、縦の結合の続きで描かない 1]…]}…]}。
+/// 【変更 0.11044】開始列・縦の結合の計算も Rust が行う。0.11043 までは page-flow.ts の renderTable が計算していた (tests/unit/ref/docx-tbl2-ts.ts)
 pub(crate) fn tbl_json(s: &mut String, d: &Doc, tbl: usize) {
     let pre = pre_index(d, tbl);
     s.push_str("{\"t\":");
     match kid(d, Some(tbl), "tblPr") { Some(e) => tblpr_json(s, d, e), None => s.push_str("null") }
+    let grid = kids(d, kid(d, Some(tbl), "tblGrid"), Some("gridCol"));
     s.push_str(",\"g\":[");
-    for (i, g) in kids(d, kid(d, Some(tbl), "tblGrid"), Some("gridCol")).into_iter().enumerate() {
+    for (i, g) in grid.iter().enumerate() {
         if i > 0 { s.push(','); }
-        json_num(s, num_or(attr(d, g, "w"), 0.0));
+        json_num(s, num_or(attr(d, *g, "w"), 0.0));
     }
-    s.push_str("],\"r\":[");
-    for (i, tr) in flat_named(d, tbl, "tr").into_iter().enumerate() {
+    s.push(']');
+    struct Cell { tc: usize, tcpr: Option<usize>, g: f64, span: f64, vm: u8, rs: u32, hidden: bool }
+    struct Row { tr: usize, trpr: Option<usize>, before: f64, after: f64, cells: Vec<Cell>, end: f64 }
+    let mut rows: Vec<Row> = Vec::new();
+    for tr in flat_named(d, tbl, "tr") {
+        let trpr = kid(d, Some(tr), "trPr");
+        if trpr.is_some_and(|p| kid(d, Some(p), "del").is_some()) { continue; }
+        let n = |name: &str| num_or(trpr.and_then(|p| kid(d, Some(p), name)).and_then(|e| attr(d, e, "val")), 0.0);
+        let (before, after) = (n("gridBefore"), n("gridAfter"));
+        let mut g = before;
+        let mut cells = Vec::new();
+        for tc in flat_named(d, tr, "tc") {
+            let tcpr = kid(d, Some(tc), "tcPr");
+            let span = tc_span(d, tcpr);
+            cells.push(Cell { tc, tcpr, g, span, vm: tc_vm(d, tcpr), rs: 1, hidden: false });
+            g += span;
+        }
+        rows.push(Row { tr, trpr, before, after, cells, end: g });
+    }
+    // 縦の結合
+    for r in 0..rows.len() {
+        for ci in 0..rows[r].cells.len() {
+            if rows[r].cells[ci].vm != 1 { continue; }
+            let cg = rows[r].cells[ci].g;
+            for k in r + 1..rows.len() {
+                match rows[k].cells.iter().position(|x| x.g == cg) {
+                    Some(di) if rows[k].cells[di].vm == 2 => { rows[r].cells[ci].rs += 1; rows[k].cells[di].hidden = true; }
+                    _ => break,
+                }
+            }
+        }
+    }
+    let mut ge = grid.len() as f64;
+    for r in &rows { if r.end > ge { ge = r.end; } }
+    s.push_str(",\"ge\":"); json_num(s, ge);
+    s.push_str(",\"r\":[");
+    for (i, r) in rows.iter().enumerate() {
         if i > 0 { s.push(','); }
-        s.push_str("{\"k\":"); json_num(s, pre.at(tr) as f64);
+        s.push_str("{\"k\":"); json_num(s, pre.at(r.tr) as f64);
         s.push_str(",\"p\":");
-        match kid(d, Some(tr), "trPr") { Some(e) => trpr_json(s, d, e), None => s.push_str("null") }
+        match r.trpr { Some(e) => trpr_json(s, d, e), None => s.push_str("null") }
+        s.push_str(",\"b\":"); json_num(s, r.before);
+        s.push_str(",\"a\":"); json_num(s, r.after);
+        s.push_str(",\"e\":"); json_num(s, r.end);
         s.push_str(",\"c\":[");
-        for (j, tc) in flat_named(d, tr, "tc").into_iter().enumerate() {
+        for (j, c) in r.cells.iter().enumerate() {
             if j > 0 { s.push(','); }
-            s.push('['); json_num(s, pre.at(tc) as f64); s.push(',');
-            match kid(d, Some(tc), "tcPr") { Some(e) => tcpr_json(s, d, e), None => s.push_str("null") }
-            s.push(']');
+            s.push('['); json_num(s, pre.at(c.tc) as f64); s.push(',');
+            match c.tcpr { Some(e) => tcpr_json(s, d, e), None => s.push_str("null") }
+            s.push(','); json_num(s, c.g); s.push(','); json_num(s, c.span); s.push(','); json_num(s, c.rs as f64);
+            s.push_str(if c.hidden { ",1]" } else { ",0]" });
         }
         s.push_str("]}");
     }
