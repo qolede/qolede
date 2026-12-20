@@ -27,13 +27,13 @@ const delivery = (n: number) => {
 };
 
 describe('簡易整合確認を区切って進める (specCheckSteps)', () => {
-  // 【削除 0.11343】nextInTree (管理ファイルの木をたどる) は spec_xml.rs に移して無くした
+  // 【削除 0.11011】nextInTree (管理ファイルの木をたどる) は spec_xml.rs に移して無くした
   test('写真の多い成果品では途中で何度も手を離し、結果は区切らずに回したときと同じ', () => {
     const inp = delivery(3000);
     const it = specCheckSteps(inp);
     let yields = 0, r = it.next();
     while (!r.done) { yields++; r = it.next(); }
-    expect(yields).toBeGreaterThan(1);   // 管理ファイルごと (【変更 0.11343】管理ファイルの中は spec_xml.rs で一度に見るので、要素 2 万個ごとの区切りは無くした)
+    expect(yields).toBeGreaterThan(1);   // 管理ファイルごと (【変更 0.11011】管理ファイルの中は spec_xml.rs で一度に見るので、要素 2 万個ごとの区切りは無くした)
     expect(r.value).toEqual(specCheck(inp));
   });
   test('簡易整合確認と写真の段取りに同じ控え (docs) を渡すと、PHOTO.XML を 1 回だけ読む', () => {

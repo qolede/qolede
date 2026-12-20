@@ -6,7 +6,7 @@
 //   全体 (拡張子まで) で 64 字以下。例 001D0PL1-○○区間平面図.P21
 // 古い形 (平成 16〜20 年の基準): ライフサイクル + 整理番号 + 図面種類 + 図面番号 + 改訂履歴 の 8 字。例 D0PL001Z.P21
 // 要領の「ファイル名は半角英数大文字 8 字 + 拡張子 3 字」の決まりは、図面には当てない (CAD 製図基準が決める)。
-// 【変更 0.11343】読み・指摘・図面種類の表は rust/kernels の spec_tables.rs (0.11342 までの TypeScript は tests/unit/ref/spec-check-ts/cad-name.ts)。
+// 【変更 0.11011】読み・指摘・図面種類の表は rust/kernels の spec_tables.rs (0.11342 までの TypeScript は tests/unit/ref/spec-check-ts/cad-name.ts)。
 // ここは spec-probe で引く薄い入口と、拡張子・フォルダの小さな決まり。spec-check と本体の表示の両方から使う。
 
 import { SpecOp, specProbe } from './spec-probe';

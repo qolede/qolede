@@ -1,4 +1,4 @@
-// 【追加 0.11343】簡易整合確認 (spec-check) と本体の表示が使う表と小道具。0.11342 までは TypeScript の
+// 【追加 0.11011】簡易整合確認 (spec-check) と本体の表示が使う表と小道具。0.11342 までは TypeScript の
 //   src/common/lg-codes.ts (地方公共団体コード)・soil-test-codes.ts (地質の試験コード)・cad-name.ts (CAD 製図基準の図面のファイル名)・
 //   spec-check.ts の machineDependentChar (JIS X 0208 に無い字)・validDate・fiscalYear・parseDtd (tests/unit/ref/spec-check-ts/ に凍結)。
 // 表はここだけに置く。JS (cad-name.ts・soil-test-codes.ts・spec-check.ts) は spec_probe で引く薄い入口だけ。
@@ -65,7 +65,7 @@ pub(crate) fn lg_name(code: &[u16]) -> Option<(&'static str, &'static str)> {
 }
 
 // ---- 地質の試験コード ----
-// 【追加 0.11343】地質・土質調査成果電子納品要領 R8.2 第 6 編 表 4-2〜4-6 の試験コード (0.11342 までは src/common/soil-test-codes.ts)。
+// 【追加 0.11011】地質・土質調査成果電子納品要領 R8.2 第 6 編 表 4-2〜4-6 の試験コード (0.11342 までは src/common/soil-test-codes.ts)。
 // 正誤表 (2026-09-04) を当てた後のもの: B2564「パルス透過法による岩石の超音波速度測定」は削除 (「岩石の弾性波速度計測」へ)、B2551 の基準番号は JGS 2551-2020。
 // 国の要領の表の値を書き写したもの。(コード, 試験名称, JIS 規格番号, JGS 基準番号) (無いものは "")
 pub(crate) const SOIL_TEST_CODES: &[(&str, &str, &str, &str)] = &[

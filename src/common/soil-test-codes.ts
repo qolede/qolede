@@ -1,5 +1,5 @@
 // 【追加 0.1192】地質・土質調査成果電子納品要領 R8.2 第 6 編 表 4-2〜4-6 の試験コード (土質試験及び地盤調査管理ファイル GRNDTST.XML の <試験コード>)。
-// 【変更 0.11343】表と規格・基準の番号の見比べは rust/kernels の spec_tables.rs (0.11342 までの TypeScript は tests/unit/ref/spec-check-ts/soil-test-codes.ts)。
+// 【変更 0.11011】表と規格・基準の番号の見比べは rust/kernels の spec_tables.rs (0.11342 までの TypeScript は tests/unit/ref/spec-check-ts/soil-test-codes.ts)。
 // ここは spec-probe で引く薄い入口。ほかの分野を import しない (spec-check と本体の表示の両方から使う)。
 import { SpecOp, specProbe } from './spec-probe';
 

@@ -1,4 +1,4 @@
-// 【0.11343】凍結: 0.11342 の src/common/soil-test-codes.ts (簡易整合確認の管理ファイルの中身を rust/kernels の spec_xml.rs・spec_tables.rs に移す前)。突き合わせ (wasm-kernels-spec.test.ts) の答え
+// 【0.11011】凍結: 0.11342 の src/common/soil-test-codes.ts (簡易整合確認の管理ファイルの中身を rust/kernels の spec_xml.rs・spec_tables.rs に移す前)。突き合わせ (wasm-kernels-spec.test.ts) の答え
 // 【追加 0.1192】地質・土質調査成果電子納品要領 R8.2 第 6 編 表 4-2〜4-6 の試験コード (土質試験及び地盤調査管理ファイル GRNDTST.XML の
 // <試験コード>)。正誤表 (2026-09-04) を当てた後のもの: B2564「パルス透過法による岩石の超音波速度測定」は削除 (「岩石の弾性波速度計測」へ)、
 // B2551 の基準番号は JGS 2551-2020。国の要領の表の値を書き写したもの。[試験名称, JIS 規格番号, JGS 基準番号] (無いものは '')
