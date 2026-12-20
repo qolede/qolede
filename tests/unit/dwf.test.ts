@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
-import { DwfReader, parseXpsData, xmlTags, xpsColor } from '../../src/cad-engine/dwf';
+import { DwfReader } from '../../src/cad-engine/dwf';
+import { parseXpsData, xmlTags, xpsColor } from './ref/dwf-10989/dwf';   // 【変更 0.10989】XML・XPS の読みは Rust に移した (前の TS を見る。Rust の側は wasm-kernels-10989 で比べる)
 import { adler32, expandLz, expandZlib } from './ref/w2d-inflate-ts';
 import { inflateRaw } from '../../src/cad-engine/inflate-raw';
 import { w2dLzHistory, w2dZlibDictionary } from '../../src/cad-engine/w2d-dict';
