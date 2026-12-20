@@ -141,7 +141,8 @@ mod cad_measure;   // 【追加 0.12407】図面で測る・文字を探す (cad
 mod jpeg_scan;   // 【追加 0.12406】JPEG の区画・DCPMI (photo-auth.ts)
 mod photo_album;   // 【追加 0.12405】工事写真台帳の数の計算 (photo-album.ts)
 mod chart_svg;
-mod boring_svg;   // 【追加 0.12409】ボーリング柱状図の SVG の文字列 (boring-draw.ts の buildSvg)
+mod boring_svg;
+mod w2d_emit;   // 【追加 0.12410】DWF の形を図形の記録にする (dwf.ts の shapesToEntities の計算と shapesBounds)   // 【追加 0.12409】ボーリング柱状図の SVG の文字列 (boring-draw.ts の buildSvg)
 mod dml_chart;   // 【追加 0.9991】Office のグラフ (DrawingML の c:chartSpace)
 mod dml_geom;   // 【追加 0.9992】DrawingML の形の計算 (既定図形 187 種・自由曲線)
 mod dml_sp;   // 【追加 0.10401】DrawingML の図形の性質 (xfrm・塗り・線)
