@@ -44,7 +44,7 @@ import { CadArc, CadCircle, CadColor, CadDocument, CadEllipse, CadHatch, CadHead
 import type { CadEntity, SxfRaster } from '../../../src/cad-engine/model';
 import type { DczPaperScore } from './dcz-paper-ts';   // 【追加 0.1781】
 import { sjisDecode } from './sjis-whatwg';
-const SJIS_WHATWG = { decode: (b: Uint8Array) => sjisDecode(b) };   // 【追加 0.10941】Rust に移した所 (レイヤ・部品の表・画像の名前) の字はブラウザと同じ変換で比べる
+const SJIS_WHATWG = { decode: (b: Uint8Array) => sjisDecode(b) };   // 【追加 0.10941】Rust に移した所 (レイヤ・部品の表・画像の名前、0.10942 から図形の字も) の字はブラウザと同じ変換で比べる
 
 const ROW = 32;
 const DCZ_CHUNK_ROWS = 1 << 18;   // 【追加 0.6344】本体を戻すとき WebAssembly に 1 度に渡す行の数 (8 MB。入力と合わせて部品のメモリーが 32 MB を超えないように)
@@ -764,9 +764,8 @@ function dczRows(data: Uint8Array): DczRows {
   const Y = (r: number) => dv.getFloat64(r * ROW + 24, true);
   const ok = (v: number) => Number.isFinite(v) && Math.abs(v) < 1e12;
   const pt = (r: number) => { const x = X(r), y = Y(r); return ok(x) && ok(y) ? new Point2D(x, y) : null; };
-  const sjis = new TextDecoder('shift_jis');
   /** r 行目の from バイト目からの文字 (Shift_JIS、NUL まで)。続きの行は 8 バイト目から 24 バイトずつ */
-  const str = (r: number, from = 8, rowsN = 1, dec: { decode(b: Uint8Array): string } = sjis) => {
+  const str = (r: number, from = 8, rowsN = 1, dec: { decode(b: Uint8Array): string } = SJIS_WHATWG) => {   // 【変更 0.10942】図形の字も Rust に移したのでブラウザと同じ変換で比べる
     // 【変更 0.1691】NUL で読むのをやめる (0.1690 までは行の数だけ全部を数の配列に写してから NUL を探していた)
     const rowsIn = Math.max(0, Math.min(rowsN, Math.floor(data.length / ROW) - r));
     const out = new Uint8Array(rowsIn * ROW);

@@ -24,6 +24,9 @@ fn body() -> &'static mut Vec<u8> { unsafe { &mut BODY } }
 /// 【追加 0.10941】戻した本体と dcz_tables の結果 (dcz_layout.rs)
 #[allow(static_mut_refs)]
 pub(crate) fn body_and_tables() -> (&'static [u8], &'static [u32]) { unsafe { (&BODY, &TAB) } }
+/// 【追加 0.10942】行ごとのレイヤの番号 (dcz_tables の後)
+#[allow(static_mut_refs)]
+pub(crate) fn sec() -> &'static [i32] { unsafe { &SEC } }
 
 fn put_u32s(v: &[u32]) { let mut o = Vec::with_capacity(v.len() * 4); for x in v { o.extend_from_slice(&x.to_le_bytes()); } set_result(o); }
 #[inline] fn rd32(s: &[u8], k: usize) -> u32 { u32::from_le_bytes([s[k], s[k + 1], s[k + 2], s[k + 3]]) }

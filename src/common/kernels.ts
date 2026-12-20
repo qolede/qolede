@@ -131,6 +131,7 @@ export interface KernelsExports {
   dcz_tables(layers: number, recordRows: number): number;
   dcz_sec_ptr(): number;
   dcz_layout(v7: number, partFile: number, layers: number): number;   // 【追加 0.10941】
+  dcz_emit(budget: number): number;   // 【追加 0.10942】
   dcz_dib(data: number, len: number, total: number): number;
   dcz_thumb(data: number, len: number, at: number, w: number, h0: number, nCol: number, pix: number, stride: number): number;
   thumb_mask(rgba: number, n: number): number;
