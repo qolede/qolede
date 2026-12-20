@@ -7,7 +7,7 @@ import { DocxDoc, applyProps, descendants, fieldKind, paraItems, readPPr, readRP
 import { TWIPS_PER_PT, twPx } from './units';
 import type { OfficeRel } from './prelude';
 import type { DmlCtx } from './dml';
-import type { ParaItem, VmlNode, TblProps, TblState, TcProps, TcState, WBorder, WFlow, WPPr, WRPr } from './docx';
+import type { ParaItem, RunHead, RunItem, RunRuby, VmlNode, TblProps, TblState, TcProps, TcState, WBorder, WFlow, WPPr, WRPr } from './docx';
 import { yieldToMain } from '../common/yield-main';   // 【追加 0.3756】K9
 import { WORD_NEST_DEPTH } from '../common/limits';   // 【追加 0.5381】
 // 【追加 0.325】型。セクション (用紙の大きさ・余白・段組み・文書グリッド・ヘッダーとフッターの関係 ID。長さは twip)
@@ -340,8 +340,8 @@ const docxFlow = {
     }
     ctx.prev = { el: pb.p, sid, ctxSp: !!P.ctxSp };
   },
-  runBase(R0: WRPr, rPr: Element | null) {
-    const rs = ooxmlAttr(ooxmlChild(rPr, 'rStyle'), 'val');
+  // 【変更 0.11032】文字スタイルの名前 (w:rStyle の val) を受ける。0.11031 までは w:rPr の要素を読んでいた
+  runBase(R0: WRPr, rs: string | null) {
     return rs ? { ...R0, ...this.styleR(rs) } : R0;
   },
   // 【変更 0.11031】段落の中の並び (ハイパーリンク・フィールド・しおり・数式と、ins・sdt などの入れ物のほどき、入れ子の深さ WORD_NEST_DEPTH まで) の読みは
@@ -373,7 +373,7 @@ const docxFlow = {
         case 'f': {
           const [, kind, ri, rs, n] = o;
           if ((kind === 'PAGE' || kind === 'NUMPAGES' || kind === 'SECTIONPAGES') && ctx.pageNum !== undefined) {
-            this.text(pb, this.fieldValue(kind, ctx), readRPr(ri >= 0 ? el(ri) : null, rs ? { ...R0, ...this.styleR(rs) } : R0), ctx);
+            this.text(pb, this.fieldValue(kind, ctx), readRPr(ri >= 0 ? el(ri) : null, this.runBase(R0, rs)), ctx);
             i += n;
           }
           break;
@@ -422,13 +422,17 @@ const docxFlow = {
   },
   // ラン (w:r) の中身 (文字・タブ・改行・図・脚注の印・フィールドの印など) を順に段落へ足す
   async renderRun(r: Element, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr) {
-    const rPr = ooxmlChild(r, 'rPr');
-    const R = readRPr(rPr, this.runBase(R0, rPr));
+    // 【変更 0.10831】子の読み (文字・フィールドの印・記号の字など) は rust/kernels/src/docx.rs の run_items。
+    // 【変更 0.11032】書式 (w:rPr・rStyle)・図 (AlternateContent の選び)・脚注の参照・ルビも run_items が読む。要素が要る図だけ子孫の番号で引く
+    //   (0.11031 までの renderRun・ruby・noteRef は tests/unit/ref/docx-run2-ts.ts)
+    const items = runItems(r);
+    const [, ops, rs] = items[0] as RunHead;
+    const R = applyProps(this.runBase(R0, rs), ops);
     const fld = ctx.fld;
-    // 【変更 0.10831】子の読み (文字・フィールドの印・記号の字など) は rust/kernels/src/docx.rs の run_items。要素が要るもの (図・脚注の参照・ルビ) だけ子を引く
-    let kids: Element[] | null = null;
-    const kid = (k: number) => (kids ??= ooxmlChildren(r))[k];
-    for (const it of runItems(r)) {
+    let els: Element[] | null = null;
+    const el = (i: number) => (els ??= descendants(r))[i];
+    for (let ii = 1; ii < items.length; ii++) {
+      const it = items[ii] as RunItem;
       const n = it[0];
       if (n === 'f') {
         const t = it[1];
@@ -457,26 +461,10 @@ const docxFlow = {
         case 'br': if (it[1] && pb.splitPage) await pb.splitPage(); else pb.add(htmlEl('br')); break;
         case 'cr': pb.add(htmlEl('br')); break;
         case 'lrpb': if (ctx.lrpb && pb.splitPage) await pb.splitPage(); break;
-        case 'e': {
-          const c = kid(it[1]);
-          switch (c.localName) {
-            case 'drawing': await this.drawing(c, pb, ctx); break;
-            case 'pict': case 'object': await this.vml(c, pb, ctx); break;
-            case 'AlternateContent': {
-              const ch = ooxmlChild(c, 'Choice');
-              const d = ch ? ooxmlChildren(ch).find(k => k.localName === 'drawing') : null;
-              if (d) await this.drawing(d, pb, ctx);
-              else {
-                const fb = ooxmlChild(c, 'Fallback');
-                for (const k of ooxmlChildren(fb)) if (k.localName === 'pict' || k.localName === 'object') await this.vml(k, pb, ctx);
-              }
-              break;
-            }
-            case 'footnoteReference': case 'endnoteReference': this.noteRef(c, pb, ctx, R, c.localName === 'footnoteReference' ? 'fn' : 'en'); break;
-            case 'ruby': this.ruby(c, pb, ctx, R0); break;
-          }
-          break;
-        }
+        case 'd': await this.drawing(el(it[1]), pb, ctx); break;
+        case 'v': await this.vml(el(it[1]), pb, ctx); break;
+        case 'n': this.noteRef(it[2], pb, ctx, R, it[1]); break;
+        case 'ruby': this.ruby(it, pb, ctx, R0); break;
         case 'nr':
           if (ctx.noteNum) this.text(pb, String(ctx.noteNum), { ...R, va: 'superscript' }, ctx);
           break;
@@ -549,21 +537,19 @@ const docxFlow = {
     } else this.text(pb, '\t', R, ctx);
   },
   // ルビ (w:ruby) を ruby 要素にする。ルビの字の大きさは rt の書式から
-  ruby(c: Element, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr) {
-    const base = ooxmlChild(c, 'rubyBase'), rt = ooxmlChild(c, 'rt');
-    const r1 = ooxmlAll(base, 'r')[0];
-    const rPr = ooxmlChild(r1, 'rPr');
-    const R = readRPr(rPr, this.runBase(R0, rPr));
+  // 【変更 0.11032】読みは run_items (親字の最初のランの書式と文字スタイル・親字・ルビの字)
+  ruby(it: RunRuby, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr) {
+    const [, ops, rs, baseText, rtText] = it;
+    const R = applyProps(this.runBase(R0, rs), ops);
     const rb = htmlEl('ruby');
     rb.style.cssText = this.runCss(R, pb.P, ctx);
-    rb.appendChild(document.createTextNode(ooxmlAll(base, 't').map((x: any) => x.textContent).join('')));
-    const rtE = htmlEl('rt', null, ooxmlAll(rt, 't').map((x: any) => x.textContent).join(''));
-    rb.appendChild(rtE);
+    rb.appendChild(document.createTextNode(baseText));
+    rb.appendChild(htmlEl('rt', null, rtText));
     pb.add(rb);
   },
   // 脚注・文末脚注の印 (上付きの番号) を足し、後で本文を出す一覧に入れる
-  noteRef(c: Element, pb: WParaBuilder, ctx: WRenderCtx, R: WRPr, kind: 'fn' | 'en') {
-    const id = ooxmlAttr(c, 'id');
+  // 【変更 0.11032】id は run_items が読んだ w:id
+  noteRef(id: string | null, pb: WParaBuilder, ctx: WRenderCtx, R: WRPr, kind: 'fn' | 'en') {
     const n = ++this.noteCount[kind];
     const s = htmlEl('sup', 'ofd-noteref', kind === 'en' ? roman(n).toLowerCase() : String(n));
     s.style.fontSize = (this.szOf(R) * 0.65) + 'pt';

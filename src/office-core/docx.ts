@@ -96,9 +96,13 @@ export interface SectProps {
   hdrs: [string, string | null][]; ftrs: [string, string | null][]; pgStart: number | null;
 }
 export function readSectPr(el: Element): SectProps { return propOf(el, 7) as SectProps; }
-/** 【追加 0.10831】ラン (w:r) の中身の並び (読みは rust/kernels/src/docx.rs の run_items。e は子の要素の何番目か) */
-export type RunItem = ['f', string | null] | ['i' | 't' | 'x', string] | ['tab' | 'cr' | 'lrpb' | 'nr' | 'pg' | 'sep'] | ['br', boolean] | ['e', number];
-export function runItems(r: Element): RunItem[] { return propOf(r, 8) as RunItem[]; }
+/** 【追加 0.10831】ラン (w:r) の中身の並び (読みは rust/kernels/src/docx.rs の run_items)。
+ *  【変更 0.11032】頭は RunHead (w:rPr の重ね方の並びと rStyle)。図は d (DrawingML)・v (VML) とランの子孫の番号 [descendants]、
+ *  n は脚注・文末脚注の参照 [種類, id]、ruby は RunRuby */
+export type RunHead = ['R', PropOps | null, string | null];
+export type RunRuby = ['ruby', PropOps | null, string | null, string, string];
+export type RunItem = ['f', string | null] | ['i' | 't' | 'x', string] | ['tab' | 'cr' | 'lrpb' | 'nr' | 'pg' | 'sep'] | ['br', boolean] | ['d' | 'v', number] | ['n', 'fn' | 'en', string | null] | RunRuby;
+export function runItems(r: Element): [RunHead, ...RunItem[]] { return propOf(r, 8) as [RunHead, ...RunItem[]]; }
 /** 【追加 0.10832】図の置き方 (wp:inline・wp:anchor。読みは rust/kernels/src/docx.rs の anchor_json。w・h は px、f は anchor の浮動の置き方) */
 export interface AnchorProps {
   w: number; h: number;
