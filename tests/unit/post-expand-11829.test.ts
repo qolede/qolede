@@ -56,6 +56,7 @@ describe('ブロックの展開 (0.11829〜)', () => {
       case 4: {
         const t = new CadText(P(), num(), 'T', num(), num(), 'S', rnd() % 6, rnd() % 4, rnd() & 1 ? P() : null, !!(rnd() % 5 === 0), pr);
         if (rnd() & 1) t.fitW = num();
+        if (rnd() % 3 === 0) t.fitSp = num();   // 0.11830
         if (rnd() & 1) t.fitSp = num();
         if (rnd() % 5 === 0) t.oblique = 15;
         if (rnd() % 5 === 0) t.mirror = 2;
@@ -63,6 +64,7 @@ describe('ブロックの展開 (0.11829〜)', () => {
       }
       case 5: {
         const m = new CadMtext(P(), num(), 'M', num(), num(), 1 + rnd() % 9, 'S', pr);
+        if (rnd() % 3 === 0) m.defH = num();   // 0.11830
         if (rnd() % 3 === 0) m.cols = { type: 1, count: 2, width: num(), gutter: num(), heights: [num(), num()], auto: false } as any;
         if (rnd() % 3 === 0) m.defH = num();
         return m;
@@ -81,6 +83,8 @@ describe('ブロックの展開 (0.11829〜)', () => {
         const h = new CadHatch([[P(), P(), P()], ...(rnd() & 1 ? [[P(), P(), P(), P()]] : [])], rnd() % 2, pick(['SOLID', 'ANSI31']), num(), num(), pr);
         if (rnd() % 3 === 0) h.patLines = [{ a: num(), x: num(), y: num(), dx: num(), dy: num(), dash: [num(), num()] }] as any;
         if (rnd() % 4 === 0) h.grad = { ang: num() } as any;
+        if (rnd() % 4 === 0) h.patPaper = true;   // 0.11830
+        if (rnd() % 5 === 0) h.patLines = [{ a: num(), x: num(), y: num(), dx: num(), dy: num(), dash: [] }, { a: num(), x: num(), y: num(), dx: num(), dy: num(), dash: [num(), num(), num()] }] as any;
         if (rnd() % 4 === 0) h.patPaper = true;
         return h;
       }
@@ -126,6 +130,21 @@ describe('ブロックの展開 (0.11829〜)', () => {
     }
     expect(made).toBeGreaterThan(N / 3);
   }, 600_000);
+
+  // 【追加 0.11830】模様の線の向きが数でない (NaN・無限大) ときの破線の伸び (Math.hypot の答えが NaN なら 1) は乱数で当たりにくいので並べて確かめる
+  test('模様の線の向きが数でないハッチング', () => {
+    for (const a of [NaN, Infinity, -Infinity, 0, 30]) for (const sx of [1, 2, -0.5]) for (const rot of [0, 30, NaN]) {
+      const run = (D: typeof Now) => {
+        const h = new CadHatch([[new Point2D(0, 0), new Point2D(1, 0), new Point2D(0, 1)]], 0, 'ANSI31', 45, 1, EntityProperties.of('', '0', CadColor.byLayer(), '', 0.25));
+        h.patLines = [{ a, x: 1, y: 2, dx: 0.5, dy: 0.25, dash: [1, -0.5] }] as any;
+        const b = new CadBlock('B', new Point2D(0, 0), [h]);
+        const ins = new CadInsert('B', new Point2D(3, 4), sx, 1, rot, EntityProperties.of('T', 'L', CadColor.byIndex(5), '', 0.35));
+        D.clips = new WeakMap();
+        return JSON.stringify(ser(D.transformInsertEntities(ins, b, { B: b }, 0)));
+      };
+      expect(run(Now), `${a} ${sx} ${rot}`).toBe(run(Ref as unknown as typeof Now));
+    }
+  });
 });
 
 // 手元の図面 (QD_EXPAND_SAMPLES = フォルダー、「;」区切り。DWG・DXF。リポジトリには入れない): 図面の直下とブロックの中の挿入を 1 つずつ、
