@@ -142,6 +142,7 @@ export class DwgHelpers {
   }
   // -------------------------------------------------------------------------------------------------
   // 【削除 0.11848】extractString (区画の表の名前。dwg_maps.rs で読む)
+  // 【削除 0.11849】objectSize (0.9851 から rust/kernels の dwg_bits.rs の object_size だけを使う)・stringStreamRange (クラスの表は dwg_tbl.rs の str_range)
   // -------------------------------------------------------------------------------------------------
   static findSentinel(data: Uint8Array, sentinel: Uint8Array) {
     for (let i = 0; i <= data.length - sentinel.length; i++) {
@@ -519,38 +520,7 @@ export class DwgHelpers {
     return pages;
   }
   // -------------------------------------------------------------------------------------------------
-  // 【追加 0.1145】オブジェクトの頭の大きさ (MS、仕様書 2.6・20.1)。15 ビットずつの語を、上の 0x8000 が立っている間つなぐ。
-  // オブジェクトの大きさは 32 ビットに収まるので、語は 3 つまで (45 ビット)。3 つ目にまで 0x8000 が立っていれば壊れている。
-  // 0.1144 までは R2004 以降で語の数を見ず、0xFF が並ぶ所を指すハンドルごとに区画の終わりまで読み進んだ。すべてのハンドルを開く
-  // scanObjectTypes では「ハンドルの数 × 区画の大きさ」になり、小さな細工で何十分も止まった (LibreDWG 0.15 の GHSA-w5cw・qr3r と同じ
-  // 「2 乗に重くなる」型)。値は掛け算で積む (3 語目の << 30 は 32 ビットの符号に食い込む)。返すのは [大きさ, 中身の始まりの位置]
-  static objectSize(u: Uint8Array, pos: number): [number, number] {
-    let size = 0, mul = 1;
-    for (let k = 0; ; k++) {
-      if (k >= 3) throw new FormatError('DWG のオブジェクトの大きさの記録が正しくありません');
-      if (!(pos >= 0 && pos + 2 <= u.length)) throw new FormatError('DWG のオブジェクトの位置がオブジェクトの区画の外です');
-      const w = u[pos] | (u[pos + 1] << 8);
-      pos += 2;
-      size += (w & 0x7FFF) * mul;
-      mul *= 0x8000;
-      if (!(w & 0x8000)) return [size, pos];
-    }
-  }
   // -------------------------------------------------------------------------------------------------
-  // 【追加 0.580】文字列のストリームの範囲を、データの終わりの印から出す (AcDb:Classes で使う。オブジェクトと同じ決まり)
-  static stringStreamRange(data: Uint8Array, start: number, end: number): [number, number] | null {
-    const fb = end - 1;
-    if (fb < start || ((data[fb >> 3] >> (7 - (fb & 7))) & 1) !== 1) return null;
-    const rd = (p: number) => {
-      let v = 0;
-      for (let i = 0; i < 16; i++) { const q = p + i; v = (v * 2) + ((data[q >> 3] >> (7 - (q & 7))) & 1); }
-      return ((v >> 8) & 0xFF) | ((v & 0xFF) << 8);
-    };
-    let size = rd(fb - 16), info = 17;
-    if (size & 0x8000) { size = (size & 0x7FFF) | (rd(fb - 32) << 15); info += 16; }
-    const e = end - info, st = e - size;
-    return st >= start && st < e ? [st, e] : null;
-  }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.970】パスワードで保護 (暗号化) された DWG を開けないことを知らせる文。仕様書 4.1 の Security flags (0x18) の 1 と、
   // 区画の表 (4.5・5) の Encrypted = 1。0.969 までは見ずに暗号のまま展開し、壊れた図面か「図形がありません」になった

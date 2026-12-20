@@ -10,21 +10,29 @@ import { FormatError } from '../../src/common/errors';
 import { readAcDsSolids } from '../../src/cad-engine/dwg-acds';
 import { DwgReader, DxfReader } from '../../src/cad-engine/index';
 import { ParseWarn } from '../../src/cad-engine/model';
+import { DwgKernel } from '../../src/cad-engine/dwg-kernel';
 
 describe('0.1145 オブジェクトの大きさ (MS) は 3 語まで', () => {
+  // 【変更 0.11849】DwgHelpers.objectSize を消したので、部品の object_size (dwg_obj_open の頭) で確かめる。返すのは [大きさ, 中身の始まり] か誤りの文
   const u = (...v: number[]) => new Uint8Array(v);
-  test('1 語・2 語・3 語を読む (3 語目は 2^30 の桁)', () => {
-    expect(DwgHelpers.objectSize(u(0x34, 0x12), 0)).toEqual([0x1234, 2]);
-    expect(DwgHelpers.objectSize(u(0xff, 0xff, 0x01, 0x00), 0)).toEqual([0x7fff + 0x8000, 4]);
-    expect(DwgHelpers.objectSize(u(0, 0x80, 0, 0x80, 3, 0), 0)).toEqual([3 * 2 ** 30, 6]);
+  const size = (d: Uint8Array, at: number) => {
+    const K = new DwgKernel(d), st = K.k.dwg_obj_open(at, 0), R = K.R();
+    if (st === 3 || st === 4) throw DwgKernel.error(st);
+    return [(R[3] - R[2]) / 8, R[2] / 8];
+  };
+  test('1 語・2 語・3 語を読む (3 語目は 2^30 の桁。後ろは型を読む分の 0)', () => {
+    const pad = (...v: number[]) => new Uint8Array([...v, ...new Array(24).fill(0)]);
+    expect(size(pad(0x34, 0x12), 0)).toEqual([0x1234, 2]);
+    expect(size(pad(0xff, 0xff, 0x01, 0x00), 0)).toEqual([0x7fff + 0x8000, 4]);
+    expect(size(pad(0, 0x80, 0, 0x80, 3, 0), 0)).toEqual([3 * 2 ** 30, 6]);
   });
   test('3 語目にも続きの印があれば壊れている', () => {
-    expect(() => DwgHelpers.objectSize(u(0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0, 0), 0)).toThrow(FormatError);
+    expect(() => size(u(0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0, 0), 0)).toThrow(FormatError);
   });
   test('区画の外は形式の誤り', () => {
-    expect(() => DwgHelpers.objectSize(u(0x34), 0)).toThrow(FormatError);
-    expect(() => DwgHelpers.objectSize(u(0x34, 0x12), 2)).toThrow(FormatError);
-    expect(() => DwgHelpers.objectSize(u(0xff, 0xff), 0)).toThrow(FormatError);
+    expect(() => size(u(0x34), 0)).toThrow(FormatError);
+    expect(() => size(u(0x34, 0x12), 2)).toThrow(FormatError);
+    expect(() => size(u(0xff, 0xff), 0)).toThrow(FormatError);
   });
   // 0xFF だけの区画を 2 万のハンドルが指す細工。0.1144 までは 1 つごとに区画の終わりまで読み (2 万 × 50 万語)、何十秒も止まった
   for (const [name, P] of [['R2004', Dwg2004Parser], ['R2007', Dwg2007Parser], ['R2010', Dwg2010Parser]] as const) {

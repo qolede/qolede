@@ -5,7 +5,7 @@
 // 部品の状態の値は、0.9811 までの TypeScript と同じ文の FormatError にする。
 // =================================================================================================
 import { FormatError } from '../common/errors';
-import { kernelsF64, openKernels, takeResult } from '../common/kernels';
+import { kernelsF64, openKernels, takeResult, u16String } from '../common/kernels';   // 【変更 0.11849】u16String
 import type { KernelsExports } from '../common/kernels';
 import type { DwgHandleRef } from './dwg-base';
 import { trimEndChars } from '../common/text-clip';
@@ -131,6 +131,19 @@ export class DwgKernel {
     const st = this.k.dwg_classes(start, end, sr ? sr.position() : NaN, sr ? sr.endBit : 0, ver);
     const n = this.R()[8];
     return { F: kernelsF64(this.k).slice(0, 4 * n), n, st, b: this.takeBytes() };
+  }
+  /** 【追加 0.11849】クラスの表の全部 (dwg_classes_all)。部品に置いたデータが AcDb:Classes の区画。F = (0 名前の表・1 クラスの表, 番号, 字数) を
+   * 入れる順に、S = 名前 (大文字) を続けたもの、st = 0 知らせ無し・-1 見出しが区画の外・正 = 項目の読みが止まった状態 */
+  classesAll(ver: number, maint: number, label: string): { F: Float64Array; S: string; st: number } {
+    const lb = Math.max(8, label.length * 2), lp = this.k.alloc8(lb) >>> 0;
+    try {
+      const L = new Uint16Array(this.k.memory.buffer, lp, label.length);
+      for (let i = 0; i < label.length; i++) L[i] = label.charCodeAt(i);
+      const st = this.k.dwg_classes_all(ver, maint, lp, label.length);
+      const F = kernelsF64(this.k).slice();
+      const b = this.takeBytes();
+      return { F, S: u16String(new Uint16Array(b.buffer, b.byteOffset, b.byteLength >> 1)), st };
+    } finally { this.k.free8(lp, lb); }
   }
   /** 【追加 0.10952】図形の中の形 (ACIS、dwg_acis)。読み手の位置は読み終えた所へ動かす。kind は 0 空・1 SAT の文字 (隠しを戻したバイト)・2 SAB・
    * 3 知らない版。止まれば投げる (合計の上限を越えたら RangeError) */
