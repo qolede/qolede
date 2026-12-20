@@ -79,10 +79,8 @@ describe('確保の前に弾くヘルパー', () => {
 // 【変更 0.9861】office-core/jtdx.ts の 2 つ (文字枠の文字の大きさの範囲・開始ページの値の確かめ) は rust/kernels/src/jtdx.rs に移ったので消した
 const ALLOW: [string, string | null, string][] = [
   ['app/formats/points/point-read.ts', '64 * 1024 + 375', 'LAS の先頭だけ読む長さ'],
-  ['app/formats/points/point-read.ts', '? off * 1e6 : 1e9', 'LAS 1.5 の GPS 時刻の基準 (Adjusted Standard GPS Time は 10^9 秒、Offset GPS Time は 10^6 × Time Offset 秒。形式の決まり、0.1191)'],
   ['common/reader-context.ts', '(4 * 1024 * 1024)', '少しずつ読む 1 回の長さ'],
   ['app/formats/points/point-read.ts', 'e57Read(file, pos, 4 * 1024 * 1024)', 'E57 を少しずつ読む 1 回の長さ'],
-  ['app/formats/points/point-read.ts', 'val < 32767', 'GeoTIFF の EPSG の番号の範囲 (形式の決まり)'],
   ['app/formats/points/point-read.ts', '16 * 1024 * 1024', 'LAZ を少しずつ写す 1 回の長さ'],
   ['app/formats/cad/cad-renderer.ts', '7: 1e6', '単位の換算の表'],
   ['app/formats/media/ffmpeg-remux.ts', 'performance.now() * 1e6', 'WASI の時計 (ナノ秒) にするミリ秒からの換算 (0.10771)'],

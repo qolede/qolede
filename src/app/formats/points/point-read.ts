@@ -15,7 +15,7 @@ import { FormatError, UserError } from '../../../common/errors';   // 【追加 
 import { COPC_HIERARCHY_PAGES, COPC_NODES, E57_IMAGE_BYTES, E57_XML_BYTES, LAS_BLOCK_BYTES, LAS_COLOR_PROBE_POINTS, LAS_EVLR_CS_BYTES, LAS_EVLR_SCAN, LAS_HEAD_BYTES, LAZ_FILE_BYTES, LAZ_TABLE_BYTES, PCD_COMPRESSED_BYTES, PCD_LZF_RATIO, PCD_UNPACKED_BYTES, POINT_CLOUD_POINTS, POINT_REC_BATCH_BYTES } from '../../../common/limits';   // 【変更 0.522】上限は台帳から
 import { Laszip } from '../../../common/laszip';   // 【追加 0.10011】LAZ の展開 (rust/laszip = laz-rs)。0.10010 までは laz-perf
 import type { LazChunk } from '../../../common/laszip';
-import { openKernels, takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.1595】E57 の整数の取り出し・【追加 0.1597】文字の点群・【追加 0.9781】間引き (openKernels)
+import { openKernels, takeF64, takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.1595】E57 の整数の取り出し・【追加 0.1597】文字の点群・【追加 0.9781】間引き (openKernels)
 import type { KernelsExports } from '../../../common/kernels';
 import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
@@ -190,41 +190,27 @@ function recDesc(little: boolean, fields: RecField[], o: { affine?: number[]; co
   return d;
 }
 // ---- LAS / LAZ ----
-// 座標系の手がかり: GeoKey (投影座標系の番号 3072) の EPSG 番号、なければ WKT の文字
-function lasCs(buf: ArrayBuffer, vlrs: { user: string; id: number; at: number; len: number }[]): string {
-  const dv = new DataView(buf);
-  let wkt = '';
-  for (const v of vlrs) {
-    if (v.at + v.len > buf.byteLength) continue;
-    if (v.user === 'LASF_Projection' && v.id === 34735 && v.len >= 8) {
-      const n = dv.getUint16(v.at + 6, true);
-      for (let i = 0; i < n && 8 + i * 8 + 8 <= v.len; i++) {
-        const o = v.at + 8 + i * 8;
-        if (dv.getUint16(o, true) === 3072 && dv.getUint16(o + 2, true) === 0) { const val = dv.getUint16(o + 6, true); if (val > 0 && val < 32767) return 'EPSG:' + val; }
-      }
-    }
-    // 【修正 0.769】座標系の WKT は 2112 (OGC の座標系) だけ。2111 は座標の変換 (数式) の WKT なので使わない。0.766 までは先に来た方を採り、
-    // 変換の記録が前にあると後ろの座標系を使わず、系を自動で選べなかった (0.680 のレビューの LAS 座標系レコード順)
-    if (v.user === 'LASF_Projection' && v.id === 2112 && !wkt) wkt = ascii(dv, v.at, Math.min(v.len, 4000));
-  }
-  return wkt;
+// 【変更 0.10975】見出し (lasHeader)・座標系 (lasCs と lasEvlrCs の見出しの読み)・LAS 1.5 の知らせ (lasNotes)・色の枠 (colScaleOf)・
+//   laszip と COPC の VLR を探す所は部品 (rust/kernels の pts_head.rs) で読む。ファイルを切り出すのは今までどおりここ。
+//   0.10974 までの TypeScript は tests/unit/ref/points-10975/point-read.ts (試験 wasm-kernels-10975 が結果を比べる)
+const latin1 = (pool: Uint8Array, a: number, n: number) => { let s = ''; for (let i = 0; i < n; i++) s += String.fromCharCode(pool[a + i]); return s; };
+// 座標系の手がかり: GeoKey (投影座標系の番号 3072) の EPSG 番号、なければ WKT の文字 (見出しの VLR)
+function lasCs(head: ArrayBuffer): string {
+  return withKernels((k, put) => { const d = put(new Uint8Array(head)); k.las_cs(d.ptr, d.len); return latin1Of(takeResult(k)); });
 }
+const latin1Of = (u: Uint8Array) => latin1(u, 0, u.length);
 // 【追加 0.769】LAS 1.4 の EVLR (点の後ろ) にある座標系 (GeoKey・WKT)。60 バイトの見出しだけを File.slice で読み、関係のない記録は
 // 中身を読まずに飛ばす。0.766 までは見ず、座標系が EVLR にある LAS 1.4 で系を自動で選べなかった (0.680 のレビューの LAS 座標系 EVLR)
-async function lasEvlrCs(file: File, head: ArrayBuffer): Promise<string> {
-  if (head.byteLength < 375) return '';
-  const dv = new DataView(head);
-  if (dv.getUint8(24) !== 1 || dv.getUint8(25) < 4) return '';
-  let at = Number(dv.getBigUint64(235, true));
-  const n = Math.min(dv.getUint32(243, true), LAS_EVLR_SCAN);
+async function lasEvlrCs(file: File, h: LasHeader): Promise<string> {
+  let at = h.evAt;
+  const n = Math.min(h.evN, LAS_EVLR_SCAN);
   for (let i = 0; i < n && at > 0 && at + 60 <= file.size; i++) {
-    const hd = new DataView(await file.slice(at, at + 60).arrayBuffer());
-    const user = ascii(hd, 2, 16), id = hd.getUint16(18, true);
-    const lenBig = hd.getBigUint64(20, true);
-    if (lenBig > BigInt(file.size - at - 60)) break;
-    const len = Number(lenBig);
-    if (user === 'LASF_Projection' && (id === 2112 || id === 34735) && len <= LAS_EVLR_CS_BYTES) {
-      const cs = lasCs(await file.slice(at + 60, at + 60 + len).arrayBuffer(), [{ user, id, at: 0, len }]);
+    const hd = new Uint8Array(await file.slice(at, at + 60).arrayBuffer());
+    const [want, len, id] = withKernels((k, put) => { const d = put(hd); k.las_evlr(d.ptr, d.len, file.size - at - 60, LAS_EVLR_CS_BYTES); return takeF64(k); });
+    if (want < 0) break;
+    if (want) {
+      const body = new Uint8Array(await file.slice(at + 60, at + 60 + len).arrayBuffer());
+      const cs = withKernels((k, put) => { const d = put(body); k.las_evlr_cs(d.ptr, d.len, id); return latin1Of(takeResult(k)); });
       if (cs) return cs;
     }
     at += 60 + len;
@@ -236,103 +222,28 @@ interface LasHeader {
   sc: [number, number, number]; off: [number, number, number]; laszip: boolean; sys: string; vlrs: { user: string; id: number; at: number; len: number }[];
   /** 【追加 0.1712】除外の印 (withheld) を見るか (LAS 1.1 から。1.0 は分類が 1 バイトまるごと) と、読んだ点・除いた点の数 (写した見出しと分け合う) */
   wh: { on: boolean; seen: number; n: number };
+  /** 【追加 0.10975】laszip の VLR・COPC の VLR の番号 (無ければ -1)、EVLR の位置と数 (LAS 1.4 から) */
+  lz: number; copc: number; evAt: number; evN: number;
 }
 const POINT_RGB_AT: Record<number, number> = { 2: 20, 3: 28, 5: 28, 7: 30, 8: 30, 10: 30 };
-const POINT_LEN: Record<number, number> = { 0: 20, 1: 28, 2: 26, 3: 34, 4: 57, 5: 63, 6: 30, 7: 36, 8: 38, 9: 59, 10: 67 };
-const ascii = (dv: DataView, at: number, len: number) => {
-  let s = '';
-  for (let i = 0; i < len; i++) { const c = dv.getUint8(at + i); if (!c) break; s += String.fromCharCode(c); }
-  return s;
-};
 // LAS の見出し (版・点の形式・数・倍率と原点・VLR) を読む
 function lasHeader(buf: ArrayBuffer, fileSize: number): LasHeader {
-  const dv = new DataView(buf);
-  if (buf.byteLength < 227 || ascii(dv, 0, 4) !== 'LASF') throw new FormatError('LAS ファイルではありません (先頭が LASF ではない)');
-  const major = dv.getUint8(24), minor = dv.getUint8(25);
-  const hdrSize = dv.getUint16(94, true), dataOff = dv.getUint32(96, true), nVlr = dv.getUint32(100, true);
-  let pdrf = dv.getUint8(104) & 0x3f;
-  const recLen = dv.getUint16(105, true);
-  let count = dv.getUint32(107, true);
-  if (major === 1 && minor >= 4 && hdrSize >= 375 && buf.byteLength >= 375) {
-    const big = dv.getBigUint64(247, true);
-    if (count === 0 || big > BigInt(count)) count = Number(big);
-  }
-  const sc: [number, number, number] = [dv.getFloat64(131, true), dv.getFloat64(139, true), dv.getFloat64(147, true)];
-  const off: [number, number, number] = [dv.getFloat64(155, true), dv.getFloat64(163, true), dv.getFloat64(171, true)];
+  const r = withKernels((k, put) => { const d = put(new Uint8Array(buf)); const st = k.las_head(d.ptr, d.len, fileSize); return { st, o: takeF64(k), pool: st === 0 ? takeResult(k) : new Uint8Array(0) }; });
+  if (r.st === 1) throw new FormatError('LAS ファイルではありません (先頭が LASF ではない)');
+  const o = r.o, pool = r.pool;
+  if (r.st === 2) throw new UserError('対応していない LAS の点形式です (形式 ' + o[0] + '、1 点 ' + o[1] + ' バイト)');
   const vlrs: LasHeader['vlrs'] = [];
-  let at = hdrSize, laszip = false;
-  for (let i = 0; i < nVlr && at + 54 <= buf.byteLength; i++) {
-    const user = ascii(dv, at + 2, 16), id = dv.getUint16(at + 18, true), len = dv.getUint16(at + 20, true);
-    vlrs.push({ user, id, at: at + 54, len });
-    if (user === 'laszip encoded' && id === 22204) laszip = true;
-    at += 54 + len;
-  }
-  if (!(POINT_LEN[pdrf] !== undefined) || recLen < POINT_LEN[pdrf]) throw new UserError('対応していない LAS の点形式です (形式 ' + pdrf + '、1 点 ' + recLen + ' バイト)');
-  // 【修正 0.769】LAS 1.4 の拡張 VLR (EVLR) は点の後ろにあるので、点として読む範囲は最初の EVLR の手前まで。0.766 までは点数 0 の
-  // LAS 1.4 で、ファイルの終わりまでの EVLR のバイトを点として読んだ (0.701 のレビューの LAS ゼロ点 EVLR 誤読)
-  let dataEnd = fileSize;
-  if (major === 1 && minor >= 4 && hdrSize >= 375 && buf.byteLength >= 375) {
-    const ev = Number(dv.getBigUint64(235, true));
-    if (dv.getUint32(243, true) > 0 && ev >= dataOff && ev < dataEnd) dataEnd = ev;
-  }
-  if (!laszip) { const avail = Math.floor(Math.max(0, dataEnd - dataOff) / recLen); if (count === 0 || count > avail) count = avail; }
-  return { ver: major + '.' + minor, hdrSize, dataOff, nVlr, pdrf, recLen, count, sc, off, laszip, sys: ascii(dv, 26, 32), vlrs, wh: { on: major > 1 || minor >= 1, seen: 0, n: 0 } };
+  for (let i = 0, q = 23; i < o[22]; i++, q += 5) vlrs.push({ user: latin1(pool, o[q], o[q + 1]), id: o[q + 2], at: o[q + 3], len: o[q + 4] });
+  return { ver: o[0] + '.' + o[1], hdrSize: o[2], dataOff: o[3], nVlr: o[4], pdrf: o[5], recLen: o[6], count: o[7], sc: [o[8], o[9], o[10]], off: [o[11], o[12], o[13]],
+    laszip: o[14] === 1, sys: latin1(pool, o[16], o[17]), vlrs, wh: { on: o[15] === 1, seen: 0, n: 0 }, lz: o[18], copc: o[19], evAt: o[20], evN: o[21] };
 }
-// 【追加 0.1191】LAS 1.5 (ASPRS 2025-08。見出し 393 バイト) の知らせ。見出しの 375 バイト目から GPS 時刻の最大・最小 (double)、391 バイト目に
-// 時刻の基準 Time Offset (uint16)。Global Encoding (6 バイト目) の bit 0 が Adjusted Standard GPS Time (GPS 時刻 - 10^9 秒)、bit 6 が
-// Offset GPS Time (GPS 時刻 - 10^6 × Time Offset 秒)。1.5 では点形式 0〜5 は無効、座標系は WKT (bit 4) だけ。
-// 計測の日時 (GPS 時刻の範囲) を UTC で出す。GPS 時刻は UTC より閏秒の分 (2017 年から 18 秒。0.1281 から時期ごと) 進んでいるので引く
-const GPS_EPOCH_MS = Date.UTC(1980, 0, 6);
-// 【変更 0.1281】閏秒は計測の時期で違う (2017 年から 18 秒、2015-07 から 17 秒、2012-07 から 16 秒…)。0.1280 までは 18 秒で引いたので、
-// 2016 年までの計測の時刻が 1〜5 秒ずれた (16 回目のコード全体レビューの R5)。[その時刻からの GPS − UTC (秒), GPS 時刻で数えた始まり (ミリ秒)]
-const GPS_LEAPS: ReadonlyArray<readonly [number, number]> = [
-  [18, Date.UTC(2017, 0, 1, 0, 0, 18)], [17, Date.UTC(2015, 6, 1, 0, 0, 17)], [16, Date.UTC(2012, 6, 1, 0, 0, 16)],
-  [15, Date.UTC(2009, 0, 1, 0, 0, 15)], [14, Date.UTC(2006, 0, 1, 0, 0, 14)], [13, Date.UTC(1999, 0, 1, 0, 0, 13)],
-  // 【追加 0.1301】1999 年より前も (0.1282 までは 1998 年以前をすべて 12 秒とし、1997 年 7 月より前の時刻が 1〜12 秒ずれた)。IERS の閏秒の表
-  [12, Date.UTC(1997, 6, 1, 0, 0, 12)], [11, Date.UTC(1996, 0, 1, 0, 0, 11)], [10, Date.UTC(1994, 6, 1, 0, 0, 10)],
-  [9, Date.UTC(1993, 6, 1, 0, 0, 9)], [8, Date.UTC(1992, 6, 1, 0, 0, 8)], [7, Date.UTC(1991, 0, 1, 0, 0, 7)],
-  [6, Date.UTC(1990, 0, 1, 0, 0, 6)], [5, Date.UTC(1988, 0, 1, 0, 0, 5)], [4, Date.UTC(1985, 6, 1, 0, 0, 4)],
-  [3, Date.UTC(1983, 6, 1, 0, 0, 3)], [2, Date.UTC(1982, 6, 1, 0, 0, 2)], [1, Date.UTC(1981, 6, 1, 0, 0, 1)],
-];
-/** GPS 時刻 (1980-01-06 からのミリ秒を UTC の暦に当てたもの) から UTC へ引く閏秒 */
-export function gpsLeapSeconds(gpsMs: number): number {
-  for (const [s, from] of GPS_LEAPS) if (gpsMs >= from) return s;
-  return 0;   // 1980-01-06 (GPS 時刻の始まり) から 1981 年 6 月までは UTC と同じ
-}
-// LAS 1.5 の見出しにある注意 (時刻の種類など) を文にする
+// LAS 1.5 (ASPRS 2025-08。見出し 393 バイト) の知らせ (点形式・WKT の印・計測の日時)。【変更 0.10975】文を作るのは部品 (las_notes。GPS 時刻・閏秒・暦も)
 export function lasNotes(head: ArrayBuffer): string[] {
-  const out: string[] = [];
-  if (head.byteLength < 227) return out;
-  const dv = new DataView(head);
-  const major = dv.getUint8(24), minor = dv.getUint8(25), hdrSize = dv.getUint16(94, true), pdrf = dv.getUint8(104) & 0x3f;
-  if (major !== 1 || minor < 5) return out;
-  const ge = dv.getUint16(6, true);
-  if (pdrf < 6) out.push('LAS 1.5 では点形式 ' + pdrf + ' は無効です (1.5 は点形式 6〜10)。読めるので表示しています');
-  if (!(ge & 0x10)) out.push('LAS 1.5 では座標系を WKT で書く決まりですが、見出しの WKT の印 (Global Encoding の bit 4) がありません');
-  if (hdrSize < 393 || head.byteLength < 393) return out;
-  const tMax = dv.getFloat64(375, true), tMin = dv.getFloat64(383, true), off = dv.getUint16(391, true);
-  if (!(ge & 1) || !Number.isFinite(tMin) || !Number.isFinite(tMax) || tMax < tMin || (tMin === 0 && tMax === 0)) return out;   // 週の秒 (bit 0 が無い) は日付にできない
-  const base = (ge & 0x40) ? off * 1e6 : 1e9;
-  const at = (t: number) => { const g = GPS_EPOCH_MS + (t + base) * 1000; return new Date(g - gpsLeapSeconds(g) * 1000); };
-  const a = at(tMin), b = at(tMax);
-  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime()) || a.getUTCFullYear() < 1980 || b.getUTCFullYear() > 2200) return out;
-  const fmt = (d: Date) => d.toISOString().slice(0, 19).replace('T', ' ');
-  out.push('計測の日時 (GPS 時刻の範囲、UTC): ' + fmt(a) + ' 〜 ' + fmt(b) + ((ge & 0x40) ? ' (時刻の基準 Time Offset ' + off + ')' : ''));
-  return out;
+  return withKernels((k, put) => { const d = put(new Uint8Array(head)); k.las_notes(d.ptr, d.len); return JSON.parse(new TextDecoder().decode(takeResult(k))) as string[]; });
 }
-// 色が 16 ビット (最大が 255 を超える) の点群は、読みながら 8 ビットへ縮める。
-// 最大値は先に分からないので、まず先頭の 2 万点で、0〜255 の枠か 0〜65535 の枠かを見分ける
+// 色が 16 ビット (最大が 255 を超える) の点群は、読みながら 8 ビットへ縮める。先頭の 2 万点で 0〜255 の枠か 0〜65535 の枠かを見分ける (部品の las_col_scale)
 function colScaleOf(buf: ArrayBuffer, h: LasHeader): number {
-  const rgb = POINT_RGB_AT[h.pdrf];
-  if (rgb === undefined) return 1;
-  const dv = new DataView(buf);
-  const n = Math.min(Math.floor(buf.byteLength / h.recLen), LAS_COLOR_PROBE_POINTS);
-  let m = 0;
-  for (let i = 0; i < n; i++) {
-    const o = i * h.recLen + rgb;
-    m = Math.max(m, dv.getUint16(o, true), dv.getUint16(o + 2, true), dv.getUint16(o + 4, true));
-  }
-  return m > 255 ? 8 : 0;   // 右へ寄せるビット数
+  return withKernels((k, put) => { const d = put(new Uint8Array(buf)); return k.las_col_scale(d.ptr, d.len, h.pdrf, h.recLen, LAS_COLOR_PROBE_POINTS); });
 }
 // 16 ビットの色を 8 ビットにする (0.9780 までの ColShift。今は部品の pts_records が記録を読むときに行う。shift は colScaleOf の値)。
 // 【変更 0.689】先頭の見本で 8 ビットとみた後に 255 を超える値が来たら、16 ビットとして 8 ビットへ縮める。
@@ -409,7 +320,7 @@ async function readLas(file: File, o: PointCtx): Promise<PointSet | null> {
   }
   const ps = sp.finish(h.count, 'LAS ' + h.ver + ' (点形式 ' + h.pdrf + ')', notes.concat(lasWithheldNote(h, h.count)));   // 【変更 0.1712】
   if (!ps) allWithheld(h);
-  if (ps) ps.cs = lasCs(head, h.vlrs) || await lasEvlrCs(file, head);   // 【変更 0.769】EVLR も
+  if (ps) ps.cs = lasCs(head) || await lasEvlrCs(file, h);   // 【変更 0.769】EVLR も
   return ps;
 }
 
@@ -445,7 +356,7 @@ export async function sampleLas(file: File, cap: number, blocks: number): Promis
 //     0.10010 までは約 1.5 GB までだった)。塊の表の無い LAZ だけは、前と同じくファイル全体を置いて頭から広げる (LAZ_FILE_BYTES まで)。
 /** 【追加 0.10011】見出しの VLR の並びから laszip の VLR (user "laszip encoded"・id 22204) の中身を取り出す */
 function laszipVlr(head: ArrayBuffer, h: LasHeader): Uint8Array {
-  const v = h.vlrs.find(x => x.user === 'laszip encoded' && x.id === 22204);
+  const v = h.lz >= 0 ? h.vlrs[h.lz] : undefined;   // 【変更 0.10975】探すのは部品 (user "laszip encoded"・id 22204 の最初のもの)
   if (!v || v.at + v.len > head.byteLength) throw new FormatError('LAZ の圧縮の情報 (laszip の VLR) が見つかりません');
   return new Uint8Array(head, v.at, v.len);
 }
@@ -513,7 +424,7 @@ async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at:
   const notes = sum < total ? ['COPC の浅い階層 (深さ 0〜' + maxD + ') だけを読みました (全体 ' + total.toLocaleString('ja-JP') + ' 点のうち ' + sum.toLocaleString('ja-JP') + ' 点)'] : [];
   const ps = sp.finish(total, 'COPC (点形式 ' + h.pdrf + ')', notes.concat(lasWithheldNote(h, sum)));   // 【変更 0.1712】
   if (!ps) allWithheld(h);
-  if (ps) ps.cs = lasCs(head, h.vlrs) || await lasEvlrCs(file, head);   // 【変更 0.769】EVLR も
+  if (ps) ps.cs = lasCs(head) || await lasEvlrCs(file, h);   // 【変更 0.769】EVLR も
   return ps;
 }
 const LAZ_MAX_BYTES = LAZ_FILE_BYTES;
@@ -550,7 +461,7 @@ async function lazChunks(file: File, lz: Laszip, h: LasHeader, tableAt: number):
 async function readLaz(file: File, o: PointCtx): Promise<PointSet | null> {
   const { head, h } = await lasHeadOf(file);   // 【変更 0.689】X16
   if (!h.laszip) throw new FormatError('LAZ の圧縮の情報 (laszip の VLR) が見つかりません');
-  const copc = h.vlrs.find(v => v.user === 'copc' && v.id === 1 && v.len >= 56);
+  const copc = h.copc >= 0 ? h.vlrs[h.copc] : undefined;   // 【変更 0.10975】探すのは部品 (user "copc"・id 1・56 バイト以上の最初のもの)
   try {
     if (copc) return await readCopc(file, h, head, copc, o);
     if (!h.count) throw new FormatError('点がありません');
@@ -617,7 +528,7 @@ async function readLaz(file: File, o: PointCtx): Promise<PointSet | null> {
     sp.useHeaderRange(dv);
     const ps = sp.finish(count, 'LAZ ' + h.ver + ' (点形式 ' + h.pdrf + ')', lasNotes(head).concat(lasWithheldNote(h, count)));   // 【変更 0.1191】LAS 1.5【変更 0.1712】
     if (!ps) allWithheld(h);
-    if (ps) ps.cs = lasCs(head, h.vlrs) || await lasEvlrCs(file, head);   // 【変更 0.769】EVLR も
+    if (ps) ps.cs = lasCs(head) || await lasEvlrCs(file, h);   // 【変更 0.769】EVLR も
     return ps;
   } catch (e) { throw lazFail(e); }   // 【修正 0.900】R3
 }
