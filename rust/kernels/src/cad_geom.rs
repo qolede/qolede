@@ -255,7 +255,7 @@ pub extern "C" fn cad_linear_ellipse(ux: f64, uy: f64, vx: f64, vy: f64, sp: f64
 }
 
 /// 【追加 0.11052】ブロックの挿入 1 つの置き方 (post-process.ts の transformInsertEntities の tp と線形の部分 LA〜LD)
-struct Place { bpx: f64, bpy: f64, tsx: f64, tsy: f64, ipx: f64, ipy: f64, cos: f64, sin: f64, non_uni: bool, la: f64, lb: f64, lc: f64, ld: f64 }
+struct Place { bpx: f64, bpy: f64, tsx: f64, tsy: f64, ipx: f64, ipy: f64, rot: f64, cos: f64, sin: f64, non_uni: bool, la: f64, lb: f64, lc: f64, ld: f64 }
 impl Place {
     /// p = [基点 x, y, 倍率 x, y, 挿入点 x, y, 回転 (度)]
     fn new(p: &[f64]) -> Place {
@@ -263,7 +263,7 @@ impl Place {
         let (c, s) = (cos(rot), sin(rot));
         let (sx, sy) = (p[2], p[3]);
         let non_uni = ((sx.abs() - sy.abs()).abs()) > 1e-9 * js_max(sx.abs(), sy.abs());
-        Place { bpx: p[0], bpy: p[1], tsx: sx, tsy: sy, ipx: p[4], ipy: p[5], cos: c, sin: s, non_uni, la: c * sx, lb: -s * sy, lc: s * sx, ld: c * sy }
+        Place { bpx: p[0], bpy: p[1], tsx: sx, tsy: sy, ipx: p[4], ipy: p[5], rot: p[6], cos: c, sin: s, non_uni, la: c * sx, lb: -s * sy, lc: s * sx, ld: c * sy }
     }
     fn tp(&self, x: f64, y: f64, o: &mut Vec<f64>) {
         let (dx, dy) = ((x - self.bpx) * self.tsx, (y - self.bpy) * self.tsy);
@@ -277,9 +277,11 @@ impl Place {
 ///   0 点の列 [x, y, …] → [x, y, …]
 ///   1 円 [cx, cy, r] → 縦横の尺度が同じなら [0, cx, cy, r]、違えば楕円 [1, cx, cy, mx, my, 比, 始め, 終わり]
 ///   2 円弧 [cx, cy, r, 始め, 終わり, 時計回り] → [0, cx, cy, r, 始め, 終わり, 時計回り] か楕円 (1 と同じ)
-///   3 折れ線 [閉じ, n, (x, y, ふくらみ) × n] → [(x, y, ふくらみ) × m] (尺度が違いふくらみがあれば点に分けてふくらみ 0)
+///   3 折れ線 [閉じ, n, (x, y, ふくらみ) × n] → [点に分けたか, (x, y, ふくらみ) × m] (尺度が違いふくらみがあれば点に分けてふくらみ 0)
 ///   4 楕円 [cx, cy, mx, my, 比, 始め, 終わり] → [cx, cy, mx, my, 比, 始め, 終わり]
 ///   5 XLINE [x, y, 向き x, y] → [x, y, 向き x, y]
+///   6 文字・7 MTEXT・8 ハッチング (place_text・place_mtext・place_hatch の注釈)
+///   9 寸法・10 入れ子の挿入 (下の注釈)
 #[no_mangle]
 pub unsafe extern "C" fn cad_place(kind: u32, ptr: *const f64, n: usize) {
     let a = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
@@ -319,6 +321,7 @@ pub unsafe extern "C" fn cad_place(kind: u32, ptr: *const f64, n: usize) {
             let m = d[1] as usize;
             let vs = &d[2..2 + 3 * m];
             let has_bulge = vs.chunks_exact(3).any(|v| v[2] != 0.0 && !v[2].is_nan());
+            o.push(if pl.non_uni && has_bulge { 1.0 } else { 0.0 });
             if pl.non_uni && has_bulge {
                 let mut pts = Vec::new();
                 bulge_arc_points(vs, closed, &mut pts);
@@ -350,6 +353,92 @@ pub unsafe extern "C" fn cad_place(kind: u32, ptr: *const f64, n: usize) {
             let (dx, dy) = (d[2], d[3]);
             o.push(pl.la * dx + pl.lb * dy); o.push(pl.lc * dx + pl.ld * dy);
         }
+        6 => place_text(&pl, d, o),
+        7 => place_mtext(&pl, d, o),
+        8 => place_hatch(&pl, d, o),
+        9 => {
+            // 寸法 [向き (弧度), 測った値, 文字の高さ, 文字の向き (度), 点 4 つ (x, y)] → [向き, 測った値, 文字の高さ, 文字の向き, 点 4 つ]
+            let rd = atan2(pl.sin, pl.cos);
+            o.push(d[0] + rd);
+            o.push(d[1] * pl.tsx.abs());
+            o.push(if d[2].is_finite() { d[2] * pl.tsy.abs() } else { f64::NAN });
+            o.push(if d[3].is_finite() { d[3] + rd * 180.0 / PI } else { f64::NAN });
+            for q in d[4..12].chunks_exact(2) { pl.tp(q[0], q[1], o); }
+        }
+        10 => {
+            // 入れ子の挿入 [位置 x, y, 倍率 x, y, 回転 (度)] → [子をこのブロックの座標で展開するか, 位置 x, y, 倍率 x, y, 回転]
+            let (x, y, sx, sy, r) = (d[0], d[1], d[2], d[3], d[4]);
+            o.push(if pl.non_uni && sin(r * PI / 180.0).abs() > 1e-12 { 1.0 } else { 0.0 });
+            pl.tp(x, y, o);
+            o.push(sx * pl.tsx); o.push(sy * pl.tsy);
+            o.push(if pl.tsx * pl.tsy < 0.0 { pl.rot - r } else { r + pl.rot });
+        }
         _ => {}
+    }
+}
+
+/// 【追加 0.11053】文字 [向き (度), 高さ, 幅係数, 等幅の幅, 字間, 裏返さない (JWW), 位置 x, y, 揃えの点 x, y]
+///   → [向き, 高さ, 縦横の尺度が違ったか (1 なら幅係数を使う), 幅係数, 等幅の幅を置くか, 幅, 字間を置くか, 字間, 位置 x, y, 揃えの点 x, y]
+fn place_text(pl: &Place, d: &[f64], o: &mut Vec<f64>) {
+    let (r0, h, wf, fit_w, fit_sp, unmir) = (d[0], d[1], d[2], d[3], d[4], d[5] != 0.0);
+    let mut rot = r0 + atan2(pl.sin, pl.cos) * 180.0 / PI;
+    let flip = unmir && pl.tsx * pl.tsy < 0.0;
+    if flip {
+        let t = r0 * PI / 180.0;
+        let (ct, st) = (cos(t), sin(t));
+        rot = atan2(pl.lc * ct + pl.ld * st, pl.la * ct + pl.lb * st) * 180.0 / PI;
+    }
+    let aff = if pl.non_uni { Some(text_affine(r0, pl.la, pl.lb, pl.lc, pl.ld)) } else { None };
+    if let Some(a) = aff { if !flip && pl.la * pl.ld - pl.lb * pl.lc > 0.0 { rot = a[0]; } }
+    o.push(rot);
+    o.push(match aff { Some(a) => h * a[1], None => h * pl.tsy.abs() });
+    o.push(if aff.is_some() { 1.0 } else { 0.0 });
+    o.push(match aff { Some(a) => wf * a[2], None => wf });
+    let xk = match aff { Some(a) => a[3], None => pl.tsx.abs() };
+    let set_w = fit_w.is_finite() && fit_w > 0.0;
+    o.push(if set_w { 1.0 } else { 0.0 }); o.push(fit_w * xk);
+    let set_sp = fit_sp.is_finite() && fit_sp != 0.0;
+    o.push(if set_sp { 1.0 } else { 0.0 }); o.push(fit_sp * xk);
+    pl.tp(d[6], d[7], o);
+    pl.tp(d[8], d[9], o);
+}
+/// 【追加 0.11053】MTEXT [向き (度), 高さ, 枠の幅, 位置 x, y, 既定の高さ, 段の幅, 段の間, 段の高さの数 n, 高さ × n]
+///   → [向き, 高さ, 枠の幅, 位置 x, y, 既定の高さ, 段の幅, 段の間, 高さ × n]
+fn place_mtext(pl: &Place, d: &[f64], o: &mut Vec<f64>) {
+    let (r0, h, ref_w) = (d[0], d[1], d[2]);
+    let aff = if pl.non_uni { Some(text_affine(r0, pl.la, pl.lb, pl.lc, pl.ld)) } else { None };
+    let det_pos = pl.la * pl.ld - pl.lb * pl.lc > 0.0;
+    o.push(match aff { Some(a) if det_pos => a[0], _ => r0 + atan2(pl.sin, pl.cos) * 180.0 / PI });
+    o.push(match aff { Some(a) => h * a[1], None => h * pl.tsy.abs() });
+    o.push(ref_w * match aff { Some(a) => a[3], None => pl.tsx.abs() });
+    pl.tp(d[3], d[4], o);
+    let (kx, ky) = (pl.tsx.abs(), pl.tsy.abs());
+    o.push(d[5] * ky);
+    o.push(d[6] * kx); o.push(d[7] * kx);
+    let n = d[8] as usize;
+    for v in &d[9..9 + n] { o.push(v * ky); }
+}
+/// 【追加 0.11053】ハッチング [向き (度), 尺度, グラデーションの向き (度), 用紙の mm の破線か, 模様の線の数 n, (向き, 基準 x, y, ずれ x, y, 破線の数 m, 破線 × m) × n]
+///   → [向き, 尺度, グラデーションの向き, (向き, 基準 x, y, ずれ x, y, 破線 × m) × n] (境界の点は種類 0 で)
+fn place_hatch(pl: &Place, d: &[f64], o: &mut Vec<f64>) {
+    o.push(d[0] + atan2(pl.sin, pl.cos) * 180.0 / PI);
+    o.push(d[1] * pl.tsx.abs());
+    let g = d[2] * PI / 180.0;
+    o.push(atan2(pl.lc * cos(g) + pl.ld * sin(g), pl.la * cos(g) + pl.lb * sin(g)) * 180.0 / PI);
+    let paper = d[3] != 0.0;
+    let n = d[4] as usize;
+    let mut i = 5;
+    for _ in 0..n {
+        let (a, x, y, dx, dy, m) = (d[i], d[i + 1], d[i + 2], d[i + 3], d[i + 4], d[i + 5] as usize);
+        let r = a * PI / 180.0;
+        let (ux, uy) = (cos(r), sin(r));
+        let (uxx, uyy) = (pl.la * ux + pl.lb * uy, pl.lc * ux + pl.ld * uy);
+        let hk = hypot2(uxx, uyy);
+        let k = if hk == 0.0 || hk.is_nan() { 1.0 } else { hk };
+        o.push(atan2(uyy, uxx) * 180.0 / PI);
+        pl.tp(x, y, o);
+        o.push(pl.la * dx + pl.lb * dy); o.push(pl.lc * dx + pl.ld * dy);
+        for v in &d[i + 6..i + 6 + m] { o.push(if paper { *v } else { v * k }); }
+        i += 6 + m;
     }
 }

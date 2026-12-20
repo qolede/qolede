@@ -1,6 +1,6 @@
 import { CAD_EXPAND_CALLS, CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CAD_EXPAND_ONE_ENTITIES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { bulgePoints, linearEllipse, place, placePoints, textAffine } from './cad-geom';   // 【追加 0.11051】(place は 0.11052)
-import { CadArc, CadBlock, CadEntity, CadCircle, CadDimension, CadDocument, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, ownEntry, PaperLayout, Point2D } from './model';
+import { CadArc, CadBlock, CadEntity, CadCircle, CadDimension, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, ownEntry, PaperLayout, Point2D } from './model';
 // =================================================================================================
 /**
  * DxfReader と DwgReader (ほかの CAD の読み取りも) が共に使う後始末。
@@ -389,10 +389,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     if (visitedNames.has(insert.blockName())) return [];
     const nextVisited = new Set(visitedNames);
     nextVisited.add(insert.blockName());
-    const result: CadEntity[] = [],
-      rotRad = insert.rotation() * Math.PI / 180,
-      cos = Math.cos(rotRad),
-      sin = Math.sin(rotRad);
+    const result: CadEntity[] = [];
     // 【機能追加 v0.90】ブロック内エンティティの色が ByBlock (ACI 0) の場合、
     // AutoCAD の仕様では挿入(INSERT)側の色を使う。CadColor 導入により
     // ByBlock を判定できるようになったので、展開時に解決しておく。
@@ -423,20 +420,12 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       if (p.pointMm) np.pointMm = p.pointMm;   // 【追加 0.1232】
       return np;
     };
-    // 【追加 0.706】縦横の尺度が違う (非一様) ときの線形の部分 (ブロックの座標の差 → 置く先の差)
-    const isxU = insert.xScale(), isyU = insert.yScale();
-    const nonUni = Math.abs(Math.abs(isxU) - Math.abs(isyU)) > 1e-9 * Math.max(Math.abs(isxU), Math.abs(isyU));
-    const LA = cos * isxU, LB = -sin * isyU, LC = sin * isxU, LD = cos * isyU;
-    // 【変更 0.9551】基点・倍率・挿入点は置き方ごとに 1 度だけ読む (0.9541 までは点ごとに読み直した)。式は CadDocument.transformPt と同じ
-    const bpx = block.basePoint().x, bpy = block.basePoint().y, tsx = insert.xScale(), tsy = insert.yScale(), ipx = insert.position().x, ipy = insert.position().y;
-    const tp = (pt: Point2D) => {
-      const dx = (pt.x - bpx) * tsx, dy = (pt.y - bpy) * tsy;
-      return new Point2D(dx * cos - dy * sin + ipx, dx * sin + dy * cos + ipy);
-    };
-    // 【追加 0.11052】線・円・円弧・折れ線・SOLID・点・XLINE・WIPEOUT・楕円・スプラインの形は rust/kernels の cad_geom.rs の cad_place で置く
-    //   (cad-geom.ts の place・placePoints)。置き方の 7 数 (基点・倍率・挿入点・回転) を毎回渡す (入れ子の展開で部品に状態を持たない)
-    const PL = [bpx, bpy, tsx, tsy, ipx, ipy, insert.rotation()];
+    // 【追加 0.11052】図形の形は rust/kernels の cad_geom.rs の cad_place で置く (cad-geom.ts の place・placePoints)。
+    //   置き方の 7 数 (基点・倍率・挿入点・回転) を毎回渡す (入れ子の展開で部品に状態を持たない)。
+    //   【変更 0.11053】文字・MTEXT・ハッチング・寸法・入れ子の挿入も。縦横の尺度が違う置き方 (0.706) の線形の部分 (LA〜LD) の式もそちら
+    const PL = [block.basePoint().x, block.basePoint().y, insert.xScale(), insert.yScale(), insert.position().x, insert.position().y, insert.rotation()];
     const pts = (a: readonly Point2D[]) => placePoints(PL, a);
+    const tp = (q: Point2D) => pts([q])[0];
     const pt2 = (F: ArrayLike<number>, i: number) => new Point2D(F[i], F[i + 1]);
     // 【変更 0.706】図形 1 つを置く先へ変える (0.701 まではループの中にあった。入れ子の展開の後にも使う)
     const emit = (e: CadEntity) => {
@@ -480,28 +469,21 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           d[0] = e.closedFlag ? 1 : 0; d[1] = vs.length;
           vs.forEach((v: { point: Point2D; bulge: number }, i: number) => { d[2 + 3 * i] = v.point.x; d[3 + 3 * i] = v.point.y; d[4 + 3 * i] = v.bulge; });
           const F = place(3, PL, d), out: InstanceType<typeof CadPolyline.Vertex>[] = [];
-          const split = nonUni && vs.some((v: { bulge: number }) => !!v.bulge);
-          for (let i = 0; i + 2 < F.length; i += 3) out.push(new CadPolyline.Vertex(pt2(F, i), split ? 0 : vs[i / 3].bulge ? F[i + 2] : vs[i / 3].bulge));
+          const split = !!F[0];   // 点に分けた
+          for (let i = 1; i + 2 < F.length; i += 3) out.push(new CadPolyline.Vertex(pt2(F, i), split ? 0 : vs[(i - 1) / 3].bulge ? F[i + 2] : vs[(i - 1) / 3].bulge));
           const pl = new CadPolyline(out, e.closedFlag, resolveByBlock(e._props));
           if (e.segDash && !split) pl.segDash = true;   // 【追加 0.2841】線種の模様を頂点ごとに始め直す印も写す (点に分けたふくらみの道は写さない)
           result.push(pl);
         } else if (e instanceof CadText) {
           {
-            let rot = e.rot + Math.atan2(sin, cos) * 180 / Math.PI;
-            // 【追加 0.1234】JWW の裏返しの置き方: 文字の向き (基線の方向) を置き方の線形の部分で写した向きにする (字は裏返さない)。
-            //   0.1233 までは回転だけを足したので、始点だけ裏返った位置から元の向きに書き、文字が隣へはみ出していた
-            if (DocumentPostProcessor._textUnmirrored && isxU * isyU < 0) {
-              const t = e.rot * Math.PI / 180, ct = Math.cos(t), st = Math.sin(t);
-              rot = Math.atan2(LC * ct + LD * st, LA * ct + LB * st) * 180 / Math.PI;
-            }
-            // 【追加 0.2847】縦横の尺度が違う置き方では、基線の向き・字の高さ・幅係数を置き方の線形の部分で写す (aff = 基線方向の伸び・高さ・回転)
-            const aff = nonUni ? DocumentPostProcessor.textAffine(e.rot, LA, LB, LC, LD) : null;
-            if (aff && !(DocumentPostProcessor._textUnmirrored && isxU * isyU < 0) && LA * LD - LB * LC > 0) rot = aff.rot;
-            const nt = new CadText(tp(e.pos), aff ? e.h * aff.hk : e.h * Math.abs(insert.yScale()), e.txt, rot, aff ? e.wf * aff.wk : e.wf, e.style, e.ha, e.va, e.alignPt ? tp(e.alignPt) : null, e.isVert, resolveByBlock(e._props));
-            // 【修正 0.103】文字列長も部分図の縮尺を受ける。
-            const xk = aff ? aff.uk : Math.abs(insert.xScale());   // 【変更 0.2847】縦横の尺度が違うときは基線の方向の伸び
-            if (Number.isFinite(e.fitW) && e.fitW > 0) nt.fitW = e.fitW * xk;
-            if (Number.isFinite(e.fitSp) && e.fitSp !== 0) nt.fitSp = e.fitSp * xk;
+            // 【追加 0.1234】JWW の裏返しの置き方は、文字の向き (基線の方向) を置き方の線形の部分で写した向きにする (字は裏返さない)。
+            // 【追加 0.2847】縦横の尺度が違う置き方では、基線の向き・字の高さ・幅係数を置き方の線形の部分で写す。
+            // 【修正 0.103】文字列長 (fitW・fitSp) も部分図の縮尺を受ける。式は cad_geom.rs の place_text (【変更 0.11053】)
+            const al = e.alignPt;
+            const F = place(6, PL, [e.rot, e.h, e.wf, e.fitW, e.fitSp, DocumentPostProcessor._textUnmirrored ? 1 : 0, e.pos.x, e.pos.y, al ? al.x : NaN, al ? al.y : NaN]);
+            const nt = new CadText(pt2(F, 8), F[1], e.txt, F[0], F[2] ? F[3] : e.wf, e.style, e.ha, e.va, al ? pt2(F, 10) : null, e.isVert, resolveByBlock(e._props));
+            if (F[4]) nt.fitW = F[5];
+            if (F[6]) nt.fitSp = F[7];
             if (e.literal) nt.literal = true;   // 【追加 0.475】
             if (e.halfSp) nt.halfSp = true;   // 【追加 0.616】
             if (e.jwwGlyphs) nt.jwwGlyphs = e.jwwGlyphs;   // 【追加 0.3401】特殊文字の字の並び
@@ -514,14 +496,13 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           }
         } else if (e instanceof CadMtext) {
           // 【変更 0.2847】縦横の尺度が違う置き方では、向き・字の高さ・枠の幅を基線の方向の伸びで写す (字の幅は MTEXT に係数が無いので変えない)
-          const aff = nonUni ? DocumentPostProcessor.textAffine(e.rot, LA, LB, LC, LD) : null;
-          const mrot = aff && LA * LD - LB * LC > 0 ? aff.rot : e.rot + Math.atan2(sin, cos) * 180 / Math.PI;
-          const mt = new CadMtext(tp(e.pos), aff ? e.h * aff.hk : e.h * Math.abs(insert.yScale()), e.txt, mrot, e.refW * (aff ? aff.uk : Math.abs(insert.xScale())), e.ap, e.style, resolveByBlock(e._props));
+          // 【追加 0.3434】段組みの長さは横の倍率、図形の高さは縦の倍率を掛ける。式は cad_geom.rs の place_mtext (【変更 0.11053】)
+          const c = e.cols, hs = c ? c.heights : [];
+          const F = place(7, PL, [e.rot, e.h, e.refW, e.pos.x, e.pos.y, e.defH ?? NaN, c ? c.width : NaN, c ? c.gutter : NaN, hs.length, ...hs]);
+          const mt = new CadMtext(pt2(F, 3), F[1], e.txt, F[0], F[2], e.ap, e.style, resolveByBlock(e._props));
           if (e.spacing) mt.spacing = e.spacing;   // 【追加 0.706】
-          // 【追加 0.3434】段組みの長さは横の倍率、図形の高さは縦の倍率を掛ける
-          const kx = Math.abs(insert.xScale()), ky = Math.abs(insert.yScale());
-          if (e.cols) mt.cols = { ...e.cols, width: e.cols.width * kx, gutter: e.cols.gutter * kx, heights: e.cols.heights.map(v => v * ky) };
-          if (e.defH) mt.defH = e.defH * ky;
+          if (c) mt.cols = { ...c, width: F[6], gutter: F[7], heights: Array.from(F.subarray(8)) };
+          if (e.defH) mt.defH = F[5];
           if (e.styleWf) mt.styleWf = e.styleWf;
           if (e.styleObl) mt.styleObl = e.styleObl;
           if (e.back) mt.back = true;
@@ -547,32 +528,33 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           if (e.weights) sp.weights = e.weights;   // 【追加 0.706】重みはアフィン変換で変わらない
           result.push(sp);
         } else if (e instanceof CadHatch) {
-          const newAngle = e.ang + Math.atan2(sin, cos) * 180 / Math.PI;
-          const newScale = e.scl * Math.abs(insert.xScale());
-          const h = new CadHatch(e.boundariesArr.map((loop: Point2D[]) => loop.map(tp)), e.hType, e.pattern, newAngle, newScale, resolveByBlock(e._props));
+          // 向き・尺度・グラデーションの向き (【追加 0.4164】鏡像なら向きを返す)・模様の線の組 (【追加 0.706】基準点は点として、向き・ずれ・破線の長さは
+          // 線形の部分で変える。【変更 0.974】用紙の mm の破線はそのまま) は cad_geom.rs の place_hatch (【変更 0.11053】)
+          const L = e.patLines || [], d: number[] = [e.ang, e.scl, e.grad ? e.grad.ang : NaN, e.patPaper ? 1 : 0, L.length];
+          for (const l of L) d.push(l.a, l.x, l.y, l.dx, l.dy, l.dash.length, ...l.dash);
+          const F = place(8, PL, d);
+          const h = new CadHatch(e.boundariesArr.map((loop: Point2D[]) => pts(loop)), e.hType, e.pattern, F[0], F[1], resolveByBlock(e._props));
           if (e.opaque) h.opaque = true;   // 【追加 0.605】
           if (e.style) h.style = e.style;   // 【追加 0.706】
           if (e.patPaper) h.patPaper = true;   // 【追加 0.974】
           if (e.textBoxes) h.textBoxes = e.textBoxes;   // 【追加 0.3435】
-          // 【追加 0.4164】グラデーションの向きも置く先へ (鏡像なら向きを返す)
-          if (e.grad) { const g = Math.atan2(LC * Math.cos(e.grad.ang * Math.PI / 180) + LD * Math.sin(e.grad.ang * Math.PI / 180), LA * Math.cos(e.grad.ang * Math.PI / 180) + LB * Math.sin(e.grad.ang * Math.PI / 180)); h.grad = { ...e.grad, ang: g * 180 / Math.PI }; }
-          // 【追加 0.706】模様の線の組も置く先へ: 基準点は点として、向き・ずれ・破線の長さは線形の部分 (LA〜LD) で変える
-          if (e.patLines) h.patLines = e.patLines.map(l => {
-            const r = l.a * Math.PI / 180, ux = Math.cos(r), uy = Math.sin(r);
-            const Ux = LA * ux + LB * uy, Uy = LC * ux + LD * uy, k = Math.hypot(Ux, Uy) || 1;
-            const b = tp(new Point2D(l.x, l.y));
-            return { a: Math.atan2(Uy, Ux) * 180 / Math.PI, x: b.x, y: b.y, dx: LA * l.dx + LB * l.dy, dy: LC * l.dx + LD * l.dy, dash: e.patPaper ? l.dash : l.dash.map(d => d * k) };   // 【変更 0.974】用紙の mm の破線はそのまま
-          });
+          if (e.grad) h.grad = { ...e.grad, ang: F[2] };
+          if (e.patLines) {
+            let i = 3;
+            h.patLines = e.patLines.map(l => {
+              const m = l.dash.length, o = { a: F[i], x: F[i + 1], y: F[i + 2], dx: F[i + 3], dy: F[i + 4], dash: e.patPaper ? l.dash : Array.from(F.subarray(i + 5, i + 5 + m)) };
+              i += 5 + m;
+              return o;
+            });
+          }
           result.push(h);
         } else if (e instanceof CadDimension) {
-          // 【修正 0.209】寸法の向き (ang) は弧度で持っている。度を足していたので、回したブロックの中の寸法が別の向きになっていた
-          const newAngle = e.ang + Math.atan2(sin, cos);
-          const newMeas = e.meas * Math.abs(insert.xScale());
-          result.push(new CadDimension(e.blkName, e.defPt ? tp(e.defPt) : null, e.txtPos ? tp(e.txtPos) : null, e.fp1 ? tp(e.fp1) : null, e.fp2 ? tp(e.fp2) : null, e.dimType, e.txt, newMeas, newAngle, resolveByBlock(e._props),
-            // 【修正 0.103】部分図(sfig)の縮尺を寸法文字高にも適用する。
-            // これを忘れると 1/100 の部分図の中の寸法値だけが100倍で描かれる。
-            Number.isFinite(e.txtH) ? e.txtH * Math.abs(insert.yScale()) : NaN,
-            Number.isFinite(e.txtRot) ? e.txtRot + Math.atan2(sin, cos) * 180 / Math.PI : NaN));
+          // 【修正 0.209】寸法の向き (ang) は弧度で持っている。【修正 0.103】部分図 (sfig) の縮尺を寸法の文字の高さにも掛ける。
+          //   式は cad_geom.rs の cad_place の種類 9 (【変更 0.11053】)
+          const q = [e.defPt, e.txtPos, e.fp1, e.fp2];
+          const F = place(9, PL, [e.ang, e.meas, e.txtH, e.txtRot, ...q.flatMap(p => (p ? [p.x, p.y] : [NaN, NaN]))]);
+          const at = (i: number) => (q[i] ? pt2(F, 4 + 2 * i) : null);
+          result.push(new CadDimension(e.blkName, at(0), at(1), at(2), at(3), e.dimType, e.txt, F[1], F[0], resolveByBlock(e._props), F[2], F[3]));
         } else {
           result.push(e);
         }
@@ -591,7 +573,9 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         // 【追加 0.706】縦横の尺度が違う親に、180° の倍数でない向きの子を入れるときは、尺度と回転を掛け合わせて 1 つの INSERT にできない
         // (順を入れ替えられない)。子を親のブロックの座標で展開してから、親の変換を図形ごとに掛ける。0.701 までは掛け合わせたので、
         // 90° 回した子の線の長さが変わった (0.680 のレビューの DXF ブロックの異なる尺度)
-        if (nonUni && Math.abs(Math.sin(e.rotation() * Math.PI / 180)) > 1e-12) {
+        // 【変更 0.11053】見分けと、掛け合わせた置き方の式は cad_geom.rs の cad_place の種類 10
+        const C = place(10, PL, [e.position().x, e.position().y, e.xScale(), e.yScale(), e.rotation()]);
+        if (C[0]) {
           const child = new CadInsert(e.blockName(), e.position(), e.xScale(), e.yScale(), e.rotation(), resolveByBlock(e._props));
           if (e.clip) { child.clip = e.clip; if (e.clipInv) child.clipInv = true; }   // 【追加 0.1185】(反転 0.3436)
           const pl = DocumentPostProcessor.placements;
@@ -610,7 +594,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         } else {
           const own = DocumentPostProcessor.owners, ol = e.properties().layerName;   // 【追加 0.974】
           const pl = DocumentPostProcessor.placements;   // 【追加 0.1100】
-          const child = new CadInsert(e.blockName(), CadDocument.transformPt(e.position(), block.basePoint().x, block.basePoint().y, insert.xScale(), insert.yScale(), cos, sin, insert.position().x, insert.position().y), e.xScale() * insert.xScale(), e.yScale() * insert.yScale(), (insert.xScale() * insert.yScale() < 0 ? insert.rotation() - e.rotation() : e.rotation() + insert.rotation()), resolveByBlock(e._props));
+          const child = new CadInsert(e.blockName(), pt2(C, 1), C[3], C[4], C[5], resolveByBlock(e._props));
           if (e.clip) { child.clip = e.clip; if (e.clipInv) child.clipInv = true; }   // 【追加 0.1185】ブロックの座標の境界は、合わせた置き方でそのまま使える (反転 0.3436)
           if (pc) { const r = pc.cull(child, child, blocks[e.blockName()]); if (r !== undefined) { if (r) result.push(r); continue; } }   // 【追加 0.8361】
           for (const x of this.transformInsertEntities(child, blocks[e.blockName()], blocks, depth + 1, nextVisited)) {
@@ -632,7 +616,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     }
     // 【追加 0.1185】ブロックの切り抜き (XCLIP): 境界を置いた先の座標にして、展開した図形ごとに控える (入れ子の内側の境界の後に足す)
     if (insert.clip && insert.clip.length >= 3) {
-      const poly = insert.clip.map(tp);
+      const poly = pts(insert.clip);
       if (insert.clipInv) this.invClips.add(poly);   // 【追加 0.3436】
       for (const r of result) { const a = this.clips.get(r); this.clips.set(r, a ? a.concat([poly]) : [poly]); }
     }
