@@ -32,6 +32,7 @@ mod cad_geom;   // 【追加 0.11002】CAD の共通の後始末のうち形の�
 mod cad_dim;   // 【追加 0.11831】寸法のブロックの無い寸法の組み立て (dim-build.ts の計算)
 mod cad_mline;   // 【追加 0.11832】多重線の組み立て (mline.ts の計算)
 mod cad_build;   // 【追加 0.11833】注釈の図形の組み立て (annot.ts の build* の計算)
+mod cad_spline;   // 【追加 0.11834】通過点だけのスプラインの当てはめ (SplineEvaluator.fromFitPoints)
 mod cad_annot;   // 【追加 0.10855】DXF と DWG で分け合う注記の読み (MTEXT の段組み)
 mod dxf_objects;   // 【追加 0.10860】DXF の OBJECTS の残り (描く順・切り抜き・地理的位置・図面のプロパティ) と ACDSDATA の読み
 mod geom_thumb;   // 【追加 0.10871】3D の形と点群の一覧の縮小画像 (z バッファーの小さな描き手)
