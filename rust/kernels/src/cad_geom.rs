@@ -468,3 +468,111 @@ pub unsafe extern "C" fn cad_vp_clip(kind: u32, ptr: *const f64, n: usize) {
     o.push(pts.len() as f64);
     for q in pts { o.push(q.2); o.push(q.0); o.push(q.1); }
 }
+
+// ================================================================================================
+// 【追加 0.11261】幅のある折れ線を塗りの帯にする計算 (0.11222 までの wide-polyline.ts の toSegments・expandWidePolyline。
+//   写しは tests/unit/ref/wide-polyline-ts.ts)。三角関数と Math.hypot は JS の Math
+const WIDE_ARC_STEP: f64 = std::f64::consts::PI / 18.0;   // 円弧の区間は 10 度ごとに刻む
+const WIDE_MITRE_MIN: f64 = -0.82;   // 折れ曲がりが急すぎるときは接がずに別々に立てる (法線の内積がこれ未満)
+struct WideSeg { ax: f64, ay: f64, bx: f64, by: f64, w0: f64, w1: f64 }
+/// 頂点 (x, y, ふくらみ, 始まりの幅, 終わりの幅) の列を、両端の幅を持つ小さな直線の列にする (円弧は刻む)
+fn wide_segments(v: &[f64], n: usize, closed: bool) -> Vec<WideSeg> {
+    let mut out = Vec::new();
+    let last = if closed { n } else { n.saturating_sub(1) };
+    for i in 0..last {
+        let a = &v[i * 5..i * 5 + 5];
+        let j = (i + 1) % n;
+        let b = &v[j * 5..j * 5 + 5];
+        let (ax, ay, ab, asw, aew) = (a[0], a[1], a[2], a[3], a[4]);
+        let (bx, by) = (b[0], b[1]);
+        if !(ax.is_finite() && ay.is_finite() && bx.is_finite() && by.is_finite()) { continue; }
+        let (dx, dy) = (bx - ax, by - ay);
+        if hypot2(dx, dy) < 1e-12 { continue; }
+        let mut pts: Vec<(f64, f64)> = vec![(ax, ay), (bx, by)];
+        if ab.abs() > 1e-10 {
+            let theta = 4.0 * atan(ab);   // 中心角 (符号つき)
+            let d = hypot2(dx, dy);
+            let r = d / (2.0 * sin(theta.abs() / 2.0));
+            let (mx, my) = ((ax + bx) / 2.0, (ay + by) / 2.0);
+            let h = r * cos(theta / 2.0);   // 弦の中点から中心まで
+            let sgn = if ab > 0.0 { 1.0 } else { -1.0 };
+            let (cx, cy) = (mx - sgn * h * dy / d, my + sgn * h * dx / d);
+            let sa = atan2(ay - cy, ax - cx);
+            let steps = js_max(2.0, (theta.abs() / WIDE_ARC_STEP).ceil());
+            let st = steps as usize;
+            pts.clear();
+            for k in 0..=st {
+                if k == 0 { pts.push((ax, ay)); continue; }
+                if k == st { pts.push((bx, by)); continue; }
+                let ang = sa + theta * k as f64 / steps;
+                pts.push((cx + r * cos(ang), cy + r * sin(ang)));
+            }
+        }
+        let m = (pts.len() - 1) as f64;
+        for k in 0..pts.len() - 1 {
+            out.push(WideSeg {
+                ax: pts[k].0, ay: pts[k].1, bx: pts[k + 1].0, by: pts[k + 1].1,
+                w0: asw + (aew - asw) * k as f64 / m, w1: asw + (aew - asw) * (k + 1) as f64 / m,
+            });
+        }
+    }
+    out
+}
+/// 幅のある折れ線を塗りの帯の並びにする。ptr = 頂点ごとに x・y・ふくらみ・始まりの幅・終わりの幅 (n 個)。
+/// OUT_F64 = [0] (幅が無い・区間が無い) か [1, 続けて区間ごとに 0 と線の 2 点 (4 つ) / 1 と帯の 4 点 (8 つ、CadSolid の p1・p2・p3・p4)]
+#[no_mangle]
+pub unsafe extern "C" fn cad_wide_pl(ptr: *const f64, n: usize, closed: u32) {
+    let v = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n * 5) };
+    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    o.clear();
+    let closed = closed != 0;
+    if !(0..n).any(|i| v[i * 5 + 3] > 0.0 || v[i * 5 + 4] > 0.0) { o.push(0.0); return; }
+    let segs = wide_segments(v, n, closed);
+    if segs.is_empty() { o.push(0.0); return; }
+    let ns = segs.len();
+    let mut nx = Vec::with_capacity(ns);
+    let mut ny = Vec::with_capacity(ns);
+    for s in &segs {
+        let l = hypot2(s.bx - s.ax, s.by - s.ay);
+        nx.push(-(s.by - s.ay) / l); ny.push((s.bx - s.ax) / l);
+    }
+    // 区間 j の端で左右の端をどこに置くか ([左x, 左y, 右x, 右y])。k は接ぐ区間 (無ければ None)
+    let joint = |j: usize, k: Option<usize>, at_end: bool| -> [f64; 4] {
+        let s = &segs[j];
+        let (px, py) = if at_end { (s.bx, s.by) } else { (s.ax, s.ay) };
+        let h = (if at_end { s.w1 } else { s.w0 }) / 2.0;
+        if let Some(k) = k {
+            let t = &segs[k];
+            let h2 = (if at_end { t.w0 } else { t.w1 }) / 2.0;
+            let dot = nx[j] * nx[k] + ny[j] * ny[k];
+            if (h - h2).abs() < 1e-9 * (1.0 + h.abs()) && dot >= WIDE_MITRE_MIN {
+                let (mut mx, mut my) = (nx[j] + nx[k], ny[j] + ny[k]);
+                let ml = hypot2(mx, my);
+                mx /= ml; my /= ml;
+                let md = mx * nx[j] + my * ny[j];
+                let sc = h / md;
+                return [px + mx * sc, py + my * sc, px - mx * sc, py - my * sc];
+            }
+        }
+        [px + nx[j] * h, py + ny[j] * h, px - nx[j] * h, py - ny[j] * h]
+    };
+    o.push(1.0);
+    for j in 0..ns {
+        let s = &segs[j];
+        if !(s.w0 > 0.0 || s.w1 > 0.0) { o.extend_from_slice(&[0.0, s.ax, s.ay, s.bx, s.by]); continue; }
+        let prev = if j > 0 { Some(j - 1) } else if closed { Some(ns - 1) } else { None };
+        let next = if j < ns - 1 { Some(j + 1) } else if closed { Some(0) } else { None };
+        // 始まりは前の区間の終わりと同じ点にする
+        let a = match prev {
+            Some(p) => {
+                let t = &segs[p];
+                let (h1, h2) = (t.w1 / 2.0, s.w0 / 2.0);
+                let dot = nx[p] * nx[j] + ny[p] * ny[j];
+                if (h1 - h2).abs() < 1e-9 * (1.0 + h1.abs()) && dot >= WIDE_MITRE_MIN { joint(p, Some(j), true) } else { joint(j, None, false) }
+            }
+            None => joint(j, None, false),
+        };
+        let b = joint(j, next, true);
+        o.push(1.0); o.extend_from_slice(&a); o.extend_from_slice(&b);
+    }
+}
