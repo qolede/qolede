@@ -23,6 +23,7 @@ import { detectEncodingAndReadText } from '../delivery/file-kinds';
 import { STEP_EXTS, isMeshFormat, readGeomThumb } from '../formats/step/step-read';
 import { meshExtras } from '../formats/step/mesh-side';
 import { PointRead, sampleLas } from '../formats/points/point-read';
+import { GsView } from '../formats/points/gs-view';
 import { ZipReader } from '../../common/zip';
 import { archiveKind, listArchive, lzhHeads, sevenzHeads } from '../../common/archive';   // 【変更 0.5621】lzhHeads・sevenzHeads
 import { ShpView } from '../formats/geo/shapefile-view';
@@ -146,6 +147,16 @@ export const ThumbExtra = {
   // ---- 点群 ----
   async points(file: File, canvas: ThumbCanvas, size: number, alive: () => boolean): Promise<boolean> {
     const ext = fileExt(file.name);
+    // 【追加 0.12313】3D Gaussian Splatting は楕円を重ねた絵にする (点の絵より実物に近い)。3DGS でなければ下の点群の道へ
+    if (/^(ply|splat|sog|spz|ksplat)$/.test(ext)) {
+      const c = await GsView.thumb(file, size, alive);
+      if (c && alive()) {
+        const ctx = square(canvas, size);
+        ctx.drawImage(c, 0, 0, size, size);
+        return true;
+      }
+      if (!alive()) return false;
+    }
     let ps;
     if (ext === 'las') ps = await sampleLas(file, POINT_THUMB_POINTS, POINT_THUMB_LAS_BLOCKS);
     else {

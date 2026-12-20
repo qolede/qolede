@@ -37,6 +37,22 @@ try {
     await page.goto(pathToFileURL(path.resolve(html)).href, { waitUntil: 'load' });
     await page.locator('#folder-btn').first().click({ timeout: 3000 });
     await page.waitForFunction(() => getComputedStyle(document.getElementById('start-screen')).display === 'none', null, { timeout: 30000 });
+    if (engine === 'canvas') {   // 【0.12313】一覧の縮小画像: 3DGS の楕円の絵 (白紙でない) が出る
+      const stats = await page.waitForFunction(() => {
+        const out = {};
+        for (const it of document.querySelectorAll('.gallery-item')) {
+          const c = it.querySelector('canvas'); if (!c || !c.width) continue;
+          const nm = it.textContent.trim();
+          const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+          let dark = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 250 || d[i + 1] < 250 || d[i + 2] < 250) dark++;
+          out[nm] = dark / (d.length / 4);
+        }
+        return Object.keys(out).length >= 3 ? out : false;
+      }, null, { timeout: 60000 }).then(h => h.jsonValue()).catch(() => ({}));
+      const ks = Object.keys(stats);
+      check('一覧の縮小画像が出る', ks.length >= 3, JSON.stringify(stats));
+      for (const nm of ks) if (/scene(-sh)?\.(ply|splat)|\.spz|\.ksplat/.test(nm)) check('縮小画像 ' + nm + ' が白紙でない', stats[nm] > 0.05, String(stats[nm]));
+    }
     for (const n of names) {
       // .glb は「3D・部品」の入口 (文書の画面) から開くので、画面の id は問わず canvas と情報の欄で見る
       await page.evaluate(x => window.EDelivViewer.jumpToFileName(x), n);

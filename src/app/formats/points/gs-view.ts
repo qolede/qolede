@@ -11,12 +11,12 @@ import { openKernels } from '../../../common/kernels';
 import { ZipReader } from '../../../common/zip';
 import type { KernelsExports } from '../../../common/kernels';
 import { FormatError, UserError, failText } from '../../../common/errors';
-import { GS_CHUNK_BYTES as CHUNK_BYTES, GS_HEAD_BYTES as HEAD_BYTES, GS_MAX_SPLATS as MAX_SPLATS, GS_SPZ_BYTES as SPZ_BYTES, GS_GLB_BYTES as GLB_BYTES, GS_KSPLAT_BYTES as KSPLAT_BYTES } from '../../../common/limits';
+import { GS_CHUNK_BYTES as CHUNK_BYTES, GS_HEAD_BYTES as HEAD_BYTES, GS_MAX_SPLATS as MAX_SPLATS, GS_SPZ_BYTES as SPZ_BYTES, GS_GLB_BYTES as GLB_BYTES, GS_KSPLAT_BYTES as KSPLAT_BYTES, POINT_THUMB_BYTES as THUMB_BYTES } from '../../../common/limits';
 import { mat4LookAt, mat4Perspective } from '../../../common/gl-common';
 import { htmlButton, htmlEl } from '../../../common/html';
 import { mbText } from '../../../common/size-text';
 import { Busy } from '../../base/busy';
-import { makeGsRenderer } from './gs-render';
+import { canvasRenderer, makeGsRenderer } from './gs-render';
 import type { GsCam, GsKind, GsRenderer } from './gs-render';
 
 const UP_LABEL = { yDown: 'Y が下 (COLMAP・既定)', zUp: 'Z が上', yUp: 'Y が上' } as const;
@@ -305,6 +305,46 @@ export const GsView = {
 
   /** 3DGS として開けるファイルか (PointView.show が最初に呼ぶ) */
   sniff,
+
+  /**
+   * 【追加 0.12313】一覧の縮小画像: 3DGS を読み (自分の部品の記憶で。開いている画面とは別)、canvas の描き手で size × size に描いて canvas を返す。
+   * 3DGS でない・大きすぎる (点群の縮小画像と同じ上限)・読めないときは null (投げない)。展開した SOG の meta.json は対象外 (同じフォルダの WebP が要る)
+   */
+  async thumb(file: File, size: number, alive: () => boolean): Promise<HTMLCanvasElement | null> {
+    if (file.size > THUMB_BYTES || /\.json$/i.test(file.name) || !(await sniff(file))) return null;
+    let d: Loaded | null = null;
+    try {
+      d = await (/\.sog$/i.test(file.name) ? loadSog : /\.spz$/i.test(file.name) ? loadSpz : /\.glb$/i.test(file.name) ? loadGlb : /\.ksplat$/i.test(file.name) ? loadKsplat : load)(file, alive, () => { /* 進みは出さない */ });
+      if (!alive()) return null;
+      const k = d.k;
+      const U = UP_VEC.yDown;
+      const A = norm(cross(U, [1, 0, 0])), B = cross(U, A);
+      const [yaw, pitch, dist] = [0.6, 0.35, d.radius * 4.5];
+      const cp = Math.cos(pitch), sp = Math.sin(pitch);
+      const eye = [0, 1, 2].map(i => d!.center[i] + dist * (cp * Math.cos(yaw) * A[i] + cp * Math.sin(yaw) * B[i] + sp * U[i])) as V3;
+      const fwd = norm([d.center[0] - eye[0], d.center[1] - eye[1], d.center[2] - eye[2]]);
+      k.gs_sort(fwd[0], fwd[1], fwd[2]);
+      if (k.gs_sh_degree() > 0) k.gs_colors(eye[0], eye[1], eye[2]);
+      const project = (cam: GsCam, every: number, max: number): Float32Array => {
+        const vp = k.alloc8(64) >>> 0;
+        new Float32Array(k.memory.buffer, vp, 16).set(cam.view);
+        const m = k.gs_project(vp, cam.fx, cam.fy, cam.w, cam.h, cam.near, every, max);
+        k.free8(vp, 64);
+        return new Float32Array(k.memory.buffer, k.gs_proj_ptr() >>> 0, m * 10);
+      };
+      const rend = canvasRenderer(project);
+      if (!rend) return null;
+      rend.setSplats(new Float32Array(k.memory.buffer, k.gs_ptr() >>> 0, d.n * 16));   // canvas の描き手は点の数だけ覚える (中身は部品の中)
+      const fovy = (50 * Math.PI) / 180, near = Math.max(d.radius * 0.002, 1e-4), f = size / 2 / Math.tan(fovy / 2);
+      rend.draw({ view: mat4LookAt(eye, d.center, U), proj: mat4Perspective(fovy, 1, near, d.radius * 200), w: size, h: size, fx: f, fy: f, near, bg: [0.05, 0.05, 0.06] });
+      return rend.canvas;
+    } catch (e) {
+      console.debug('3DGS の縮小画像', file.name, e);
+      return null;
+    } finally {
+      try { d?.k.gs_free(); } catch { /* 無視 */ }
+    }
+  },
 
   /** wrap (点群の画面の入れ物) に 3DGS の画面を作って読み込む。onPoints があれば「点群として開く」を出す */
   async show(wrap: HTMLElement, file: File, alive: () => boolean, onPoints?: () => void): Promise<boolean> {

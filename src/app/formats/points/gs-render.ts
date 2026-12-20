@@ -295,7 +295,8 @@ async function webgpuRenderer(): Promise<GsRenderer | null> {
 
 // ---- canvas (GPU を使わない予備) ----
 const CANVAS_MAX = GS_CANVAS_SPLATS;   // 1 コマに描く楕円の数の上限 (これより多いときは並びの中の every 個おきに間引く)
-function canvasRenderer(project: GsProject): GsRenderer | null {
+/** GPU を使わない描き手 (一覧の縮小画像も使う) */
+export function canvasRenderer(project: GsProject): GsRenderer | null {
   const canvas = document.createElement('canvas');
   const c2 = canvas.getContext('2d', { alpha: false });
   if (!c2) return null;
