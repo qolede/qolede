@@ -50,7 +50,44 @@ export interface CadDrawScene { gen: number; id: number; ents: CadEntity[]; laye
   /** 【追加 0.10843】MTEXT の字の色の書式 (rgb・aci、無ければ null) */
   mtCols: [number | null, number | null][];
   /** 【追加 0.11061】文字の飾りの線 (下線・上線・取り消し線) の範囲 (行ごと) */
-  decos: unknown[][] }
+  decos: unknown[][];
+  /** 【追加 0.11172】区間 (同じレイヤ・同じ配置の持ち主が続く図形の並び) ごとの SXF の持ち主 (配置のレイヤ)。無ければ undefined */
+  owners: (string[] | undefined)[];
+  /** 【追加 0.11172】重ならないレイヤ名 (色の表の印に使う) */
+  uniq: string[] }
+
+/** 【追加 0.11172】場面の区間。仕分け先のレイヤごと、描く順の指定のある図面 (SXF・WIPEOUT のある DXF/DWG) は定義の順に同じレイヤが続く所ごと */
+interface Seg { ln: string; ents: CadEntity[]; own?: string[] }
+interface SegSet { own: unknown; n: number; segs: Seg[]; uniq: string[]; seq: boolean }
+const SEGS = new WeakMap<object, SegSet>();
+function segsOf(r: any, cache: Cache): SegSet {
+  const seq: CadEntity[] | undefined = r._seqOf ? r._seqOf.get(cache) : undefined;
+  if (!seq) {
+    const uniq = Object.keys(cache);
+    return { own: undefined, n: -1, segs: uniq.map(ln => ({ ln, ents: cache[ln] })), uniq, seq: false };
+  }
+  const hit = SEGS.get(seq);
+  const own = r._sxfOwners as Map<CadEntity, string[]> | undefined;
+  if (hit && hit.n === seq.length && hit.own === own) return hit;
+  const segs: Seg[] = [], names = new Set<string>();
+  let cur: Seg | null = null;
+  for (const e of seq) {
+    const ln = e.properties().layerName, ow = own ? own.get(e) : undefined;
+    if (!cur || cur.ln !== ln || cur.own !== ow) { cur = { ln, ents: [], own: ow }; segs.push(cur); names.add(ln); }
+    cur.ents.push(e);
+  }
+  const set = { own, n: seq.length, segs, uniq: [...names], seq: true };
+  SEGS.set(seq, set);
+  return set;
+}
+/** 【追加 0.11172】区間ごとに見えるか (レイヤが見えて印刷できる。SXF の持ち主のレイヤも同じ) */
+export function segVisible(r: any, sc: CadDrawScene, layers: any[]): boolean[] {
+  return layers.map((l, i) => {
+    if (!l.visible || !l.plottable) return false;
+    const ow = sc.owners[i];
+    return !(ow && ow.some(o => { const q = r.doc.layer(o); return !q.visible || !q.plottable; }));
+  });
+}
 
 /** 描画で使う部品 (図面をまたいで 1 つ。止まったら起こし直し、場面は作り直す) */
 let K: KernelsExports | null = null;
@@ -84,6 +121,7 @@ export function kernPut(k: KernelsExports, a: Float64Array | Int32Array | Uint32
 function build(r: any, cache: Cache): CadDrawScene | null {
   const R = r.constructor;
   const ents: CadEntity[] = [], layers: string[] = [], layerEnd: number[] = [];
+  const owners: (string[] | undefined)[] = [];
   const data: number[] = [];
   const pats = new Map<number[], number>(), patList: number[][] = [];
   const ltIds = new Map<unknown, number>();
@@ -95,9 +133,10 @@ function build(r: any, cache: Cache): CadDrawScene | null {
     if (fi === undefined) { fi = faces.length; faceIds.set(css, fi); faces.push(css); }
     return fi;
   };
-  for (const ln in cache) {
-    layers.push(ln);
-    for (const top of cache[ln]) {
+  const segSet = segsOf(r, cache);
+  for (const sg of segSet.segs) {
+    layers.push(sg.ln); owners.push(sg.own);
+    for (const top of sg.ents) {
       if (DocumentPostProcessor.clips.get(top)) return null;
       // 【追加 0.10844】寸法は頭 (K_GROUP) の後に *D ブロックの子を並べる (_paintDimension と同じ順と色・線の太さ)。画面の外かは寸法の外接矩形で見る
       const kids = dimKids(r, top);
@@ -234,17 +273,24 @@ function build(r: any, cache: Cache): CadDrawScene | null {
   finally { k.free8(pa, Math.max(8, a.byteLength)); k.free8(pl, Math.max(8, le.byteLength)); k.free8(pd, Math.max(8, d.byteLength)); }
   if (id < 0) return null;
   const layerCounts = layerEnd.map((e, i) => e - (i ? layerEnd[i - 1] : 0));
-  const sc: CadDrawScene = { gen, id, ents, layers, layerCounts, dashes: patList.map(p => p.map(Number)), shapeKey: '', colorKey: '', colors: [], texts, faces, mtCols, decos };
+  const sc: CadDrawScene = { gen, id, ents, layers, layerCounts, dashes: patList.map(p => p.map(Number)), shapeKey: '', colorKey: '', colors: [], texts, faces, mtCols, decos, owners, uniq: segSet.uniq };
+  if (segSet.seq) {
+    const ix = new Map<string, number>(); segSet.uniq.forEach((n, i) => ix.set(n, i));
+    const ids = new Uint32Array(layers.map(n => ix.get(n)!)), pi = kernPut(k, ids);
+    try { k.cad_draw_seg_names(id, pi, ids.length); } finally { k.free8(pi, Math.max(8, ids.byteLength)); }
+  }
   reg?.register(cache, { gen, id }, sc);
   return sc;
 }
 
 /** 図形ごとの色 (renderEntity と同じ決め方。テーマ・Jw_cad の色の設定・レイヤの色と不透明度で変わる) */
-function colorsFor(r: any, sc: CadDrawScene, layerOf: any[]) {
+function colorsFor(r: any, sc: CadDrawScene) {
   const R = r.constructor;
   let key = r.theme + '|' + JwwColor.current;
-  for (const l of layerOf) key += '|' + JSON.stringify(l.color) + '/' + String(l.alpha);
+  const byName = new Map<string, any>();
+  for (const ln of sc.uniq) { const l = r.doc.layer(ln); byName.set(ln, l); key += '|' + JSON.stringify(l.color) + '/' + String(l.alpha); }
   if (sc.colorKey === key) return;
+  const layerOf = sc.layers.map(ln => byName.get(ln));
   const table = new Map<string, number>(), list: string[] = [];
   const ids = new Int32Array(sc.ents.length);
   let pos = 0;
@@ -268,18 +314,21 @@ function colorsFor(r: any, sc: CadDrawScene, layerOf: any[]) {
 }
 
 /** 場面を作り直す印 (図形の数と、線の太さ・線種を決めるレイヤの値) */
-function shapeKey(cache: Cache, layerOf: any[]): string {
-  let key = '', i = 0;
-  for (const ln in cache) { const l = layerOf[i++]; key += cache[ln].length + '/' + String(l.lineWeightMm) + '/' + String(l.lineTypeName) + '|'; }
+function shapeKey(r: any, cache: Cache, set: SegSet): string {
+  let key = '';
+  if (set.seq) {
+    key = 'S' + set.n + '#' + set.segs.length + (set.own ? 'o' : '') + '|';   // 【追加 0.11172】描く順の指定のある図面 (定義の順の並びの長さと区間の数)
+    for (const ln of set.uniq) { const l = r.doc.layer(ln); key += String(l.lineWeightMm) + '/' + String(l.lineTypeName) + '|'; }
+    return key;
+  }
+  for (const ln in cache) { const l = r.doc.layer(ln); key += cache[ln].length + '/' + String(l.lineWeightMm) + '/' + String(l.lineTypeName) + '|'; }
   return key;
 }
 
 /** 仕分け先の場面 (無ければ作る)。使えなければ null */
 export function sceneFor(r: any, cache: Cache): CadDrawScene | null {
   kern();
-  const layerOf: any[] = [];
-  for (const ln in cache) layerOf.push(r.doc.layer(ln));
-  const sk = shapeKey(cache, layerOf);
+  const sk = shapeKey(r, cache, segsOf(r, cache));
   let sc = SCENES.get(cache);
   if (sc === null && SCENES.has(cache) && (SCENES_KEY.get(cache) === sk)) return null;
   if (!sc || sc.gen !== gen || sc.shapeKey !== sk) {
@@ -291,7 +340,7 @@ export function sceneFor(r: any, cache: Cache): CadDrawScene | null {
     SCENES_KEY.set(cache, sk);
     if (!sc) return null;
   }
-  colorsFor(r, sc, layerOf);
+  colorsFor(r, sc);
   return sc;
 }
 
@@ -347,10 +396,9 @@ function mtextByKernel(lay: MtLayout): boolean {
   return true;
 }
 
-export function canDraw(r: any, cache: Cache): boolean {
+export function canDraw(r: any, _cache: Cache): boolean {
   if (!CadDrawKernel.enabled || typeof WebAssembly !== 'object') return false;
   // 【変更 0.10791】印刷 (SVG に書く) も命令の束で描く (作者の順 ②)。0.10744 までは JS で描いた
-  if (r._seqOf && r._seqOf.get(cache)) return false;
   if (r.rasterImgs && r.rasterImgs.size) return false;
   if (r._diff && r.diffRef) return false;
   if (r.styleFilter?.active()) return false;
@@ -382,7 +430,7 @@ export function* drawGen(r: any, cache: Cache, compositionScale: number): Genera
     pol.show ? 1 : 0, cap, lwScale, r._printing ? 0 : 1, cull ? 1 : 0, cull ? cull.minX : 0, cull ? cull.minY : 0, cull ? cull.maxX : 0, cull ? cull.maxY : 0,
     r._printing && r._printLwMm > 0 ? r._printLwMm : 0, vc[0], vc[1], Math.hypot(vs.w, vs.h), r._minFontPx(4)]);
   const layers = sc.layers.map(ln => r.doc.layer(ln));
-  const vis = new Uint8Array(layers.map(l => (l.visible && l.plottable) ? 1 : 0));
+  const vis = new Uint8Array(segVisible(r, sc, layers).map(v => v ? 1 : 0));
   const k = kern();
   const kgen = gen;
   let h: number;

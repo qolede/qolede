@@ -8,7 +8,7 @@
 //   ・WebGL2 が無い・失われた・倍率が大きすぎて GPU の数 (f32) の桁が足りないときは、偽を返して命令の束 (canvas) で描く。
 import { CadHatch } from '../../../cad-engine/index';
 import type { CadEntity } from '../../../cad-engine/index';
-import { broken, canDraw, kern, kernGen, sceneFor } from './cad-draw-kernel';
+import { broken, canDraw, kern, kernGen, sceneFor, segVisible } from './cad-draw-kernel';
 import type { Cache, CadDrawScene } from './cad-draw-kernel';
 import { DrawEngine } from '../../base/view-prefs';
 import { webgpuBackend, webgpuFail } from './cad-gpu';
@@ -378,7 +378,8 @@ export function glDraw(r: any, cache: Cache, compositionScale: number): boolean 
     g.colKey = sc.colorKey;
   }
   const layers = sc.layers.map(ln => r.doc.layer(ln));
-  const vis = new Uint8Array(layers.map(l => (l.visible && l.plottable) ? 255 : 0));
+  const segVis = segVisible(r, sc, layers);
+  const vis = new Uint8Array(segVis.map(v => v ? 255 : 0));
   // 1 コマの値
   const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
   const c = r._csize();
@@ -406,7 +407,7 @@ export function glDraw(r: any, cache: Cache, compositionScale: number): boolean 
     const R = r.constructor;
     const drawJs = (ei: number, li: number) => {
       const layer = layers[li];
-      if (!layer.visible || !layer.plottable) return;
+      if (!segVis[li]) return;
       const ent: CadEntity = sc!.ents[ei];
       if (cull) {
         const b = R.cullBounds(ent);
