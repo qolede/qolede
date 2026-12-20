@@ -119,10 +119,11 @@ export function makeDxf(seed: number, n: number): string {
       const x = R() * 1600 - 800, y = R() * 1600 - 800, w = 20 + R() * 300, h = 20 + R() * 300, isl = R() < 0.5;
       g(0, 'HATCH'); common(); g(10, 0); g(20, 0); g(30, 0); g(210, 0); g(220, 0); g(230, 1); g(2, solid ? 'SOLID' : 'ANSI31'); g(70, solid ? 1 : 0); g(71, 0);
       g(91, isl ? 2 : 1);
-      const loop = (a: number, b: number, c: number, d: number) => { g(92, 2); g(72, 0); g(73, 1); g(93, 4); g(10, a); g(20, b); g(10, c); g(20, b); g(10, c); g(20, d); g(10, a); g(20, d); g(97, 0); };
+      const tbox = isl && R() < 0.4, grad = solid && R() < 0.6;   // 【追加 0.12201】文字の枠の島 (92 の 8、75 = 0)・グラデーション
+      const loop = (a: number, b: number, c: number, d: number, fl = 2) => { g(92, fl); g(72, 0); g(73, 1); g(93, 4); g(10, a); g(20, b); g(10, c); g(20, b); g(10, c); g(20, d); g(10, a); g(20, d); g(97, 0); };
       loop(x, y, x + w, y + h);
-      if (isl) loop(x + w * 0.3, y + h * 0.3, x + w * 0.6, y + h * 0.6);
-      g(75, Math.floor(R() * 3)); g(76, 1);
+      if (isl) loop(x + w * 0.3, y + h * 0.3, x + w * 0.6, y + h * 0.6, tbox ? 2 | 8 : 2);
+      g(75, tbox ? 0 : Math.floor(R() * 3)); g(76, 1);
       if (!solid) {
         const ang = (R() * 180).toFixed(1), sp = (R() < 0.2 ? 0.01 : 1 + R() * 20).toFixed(3);
         g(52, ang); g(41, sp); g(77, 0);
@@ -130,6 +131,11 @@ export function makeDxf(seed: number, n: number): string {
         else { g(78, 1); g(53, ang); g(43, 0); g(44, 0); g(45, 0); g(46, sp); g(79, 0); }
       }
       g(98, 0);
+      if (grad) {
+        const names = ['LINEAR', 'CYLINDER', 'SPHERICAL', 'HEMISPHERICAL', 'CURVED', 'INVLINEAR', 'INVCYLINDER'];
+        g(450, 1); g(451, 0); g(452, R() < 0.5 ? 0 : 1); g(460, (R() * 6.28).toFixed(3)); g(461, R() < 0.5 ? 0 : 1); g(462, 1); g(463, 0); g(470, names[Math.floor(R() * names.length)]);
+        g(453, 2); g(463, 0); g(63, 5); g(421, 0xff0000); g(463, 1); g(63, 3); g(421, 0x00ff00);
+      }
     }
     else if (t < 0.98) {
       // 【追加 0.10844】寸法 (*D0〜*D5 はブロック、*D6・*D7 は無いので測った点から描く)
