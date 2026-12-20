@@ -97,6 +97,14 @@ export class DwgKernel {
     this.args.set(a);
     return this.k.dwg_ent_handles(pos, end, ver, this.argP);
   }
+  /** 【追加 0.11822】XRECORD の群コードと値の並び (dwg_xrec)。読み手の位置からで、位置は動かさない。max 個まで (読み捨てる群コードも数える)。
+   * has = 中身があった、F = 項目ごとに 群コード・種類 (1 文字・2 数)・値 (文字は b の位置)・長さ、n = 項目の数、st = 止まった状態 */
+  xrec(r: BodyReader, uni: boolean, max: number): { has: boolean; F: Float64Array; n: number; st: number; b: Uint8Array } {
+    if (r.data !== this.data) throw new Error('DwgKernel.xrec: 読み手のデータが部品に置いた区画と違います');
+    const st = this.k.dwg_xrec(r.position(), r.endBit, uni ? 1 : 0, max);
+    const R = this.R(), n = R[9];
+    return { has: R[8] === 1, F: kernelsF64(this.k).slice(0, 4 * n), n, st, b: this.takeBytes() };
+  }
   /** 【追加 0.11820】クラスの表の項目 (dwg_classes)。本体は部品に置いたデータの start〜end、文字の流れ sr があればそこから TU で。
    * F = 項目ごとに 番号・名前の種類・位置・長さ (text で開く)、n = 読めた項目の数、st = 止まった状態 (止まる前の項目は F にある)、b = 名前のバイト */
   classes(start: number, end: number, sr: BodyReader | null, ver: number): { F: Float64Array; n: number; st: number; b: Uint8Array } {

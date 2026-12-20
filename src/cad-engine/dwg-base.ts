@@ -668,26 +668,23 @@ export class BaseDwgParser {
         const oi = this.getObjectReaderAndType(off);
         if (oi.type !== 79 && !(oi.type >= 500 && this.classNames?.get(oi.type) === 'XRECORD')) continue;
         this._objHead(oi);
-        const r = oi.reader;
-        const n = r.readBL();
-        if (!(n > 0)) continue;
-        const end = r.position() + n * 8;
-        for (let k = 0; r.position() + 16 <= end; k++) {
-          if (k === 1 && !(got.length === 1 && got[0][0] === 1 && String(got[0][1]).trim() === 'DWGPROPS COOKIE')) break;   // ほかの XRECORD は 1 つ目で見切る
-          const code = r.readRS();
-          if ((code >= 0 && code <= 9) || (code >= 300 && code <= 309) || code === 999 || (code >= 1000 && code <= 1009)) {
-            const len = r.readUnsignedRS();
-            let v: string;
-            if (uni) v = new TextDecoder('utf-16le').decode(r.readByteRun(len * 2));
-            else { r.readUnsignedByte(); v = dec.decode(r.readByteRun(len)); }
-            got.push([code, v.replace(/\0+$/, '')]);
-          } else if (code >= 10 && code <= 18) { r.readRD(); r.readRD(); r.readRD(); }
-          else if (code >= 40 && code <= 59) got.push([code, r.readRD()]);
-          else if ((code >= 60 && code <= 79) || (code >= 170 && code <= 179)) r.readRS();
-          else if (code >= 90 && code <= 99) r.readRL();
-          else if (code >= 280 && code <= 299) r.readUnsignedByte();
-          else break;
-        }
+        // 【変更 0.11822】読みは rust/kernels の dwg_tbl.rs の dwg_xrec。まず 1 つ目だけを読み、印 (DWGPROPS COOKIE) のときだけ全部を読む
+        // (ほかの XRECORD は 1 つ目で見切る)。途中で止まったときは、読めた所までを使う
+        const r = oi.reader, K = this._kernOf(r);
+        const take = (max: number) => {
+          const { has, F, n, st, b } = K.xrec(r, uni, max);
+          got.length = 0;
+          for (let i = 0; i < n; i++) {
+            const code = F[4 * i];
+            if (F[4 * i + 1] === 2) { got.push([code, F[4 * i + 2]]); continue; }
+            const bytes = b.subarray(F[4 * i + 2], F[4 * i + 2] + F[4 * i + 3]);
+            got.push([code, (uni ? new TextDecoder('utf-16le') : dec).decode(bytes).replace(/\0+$/, '')]);
+          }
+          return has && !(st && !n);
+        };
+        if (!take(1)) continue;
+        if (!(got.length === 1 && got[0][0] === 1 && String(got[0][1]).trim() === 'DWGPROPS COOKIE')) continue;
+        take(Infinity);
       } catch {
         if (!got.length) continue;   // 途中で読めなくなっても、読めた所までは使う
       }
