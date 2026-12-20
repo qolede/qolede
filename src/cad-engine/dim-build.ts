@@ -9,7 +9,15 @@
 //   文字は DIMTXT × DIMSCALE の高さで 11 の点を真ん中に置き、DIMTAD が 0 (寸法線の上に載せない) で文字が寸法線に重なるときは、
 //   寸法線を文字の幅と DIMGAP の分だけ切る。値は DIMLFAC を掛け DIMRND で丸め、DIMDEC 桁 (角度は DIMADEC 桁) で、DIMZIN の 8 は
 //   末尾の 0 を、4 は先頭の 0 を省く。DIMDSEP は小数点の字、DIMPOST は前後に付ける字 (<> の所に値)。
+import { kernelsF64, openKernels } from '../common/kernels';
+import type { KernelsExports } from '../common/kernels';
 import { CadArc, CadColor, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadSolid, EntityProperties, Point2D } from './model';
+
+let K: KernelsExports | null = null;
+function k(): KernelsExports {
+  K ??= openKernels();
+  return K;
+}
 
 /** 寸法スタイルの値 (DXF の DIMSTYLE と拡張データの上書きから)。長さは DIMSCALE を掛ける前 */
 export interface DimStyleVars {
@@ -28,57 +36,6 @@ export interface DimGeom {
   meas: number;    // 42 (無ければ NaN)
   text: string;    // 1 (無ければ '')
 }
-const EPS = 1e-9;
-// 2 次元の点の小さな計算 (作る・引く・足す・倍・長さ・内積・単位ベクトル)。unit は長さが 0 なら x の向き、
-// ok は x・y がどちらも有限の数か
-const P = (x: number, y: number) => new Point2D(x, y);
-const sub = (a: Point2D, b: Point2D) => P(a.x - b.x, a.y - b.y);
-const add = (a: Point2D, b: Point2D) => P(a.x + b.x, a.y + b.y);
-const mul = (a: Point2D, k: number) => P(a.x * k, a.y * k);
-const len = (a: Point2D) => Math.hypot(a.x, a.y);
-const dot = (a: Point2D, b: Point2D) => a.x * b.x + a.y * b.y;
-const unit = (a: Point2D) => { const l = len(a); return l > EPS ? mul(a, 1 / l) : P(1, 0); };
-const ok = (p: Point2D | null | undefined): p is Point2D => !!p && Number.isFinite(p.x) && Number.isFinite(p.y);
-
-/** 値を寸法スタイルどおりの字にする */
-export function formatDimValue(v: number, vars: DimStyleVars, angular = false): string {
-  if (!Number.isFinite(v)) return '';
-  let x = angular ? v : v * (vars.lfac && vars.lfac !== 0 ? Math.abs(vars.lfac) : 1);
-  if (!angular && vars.rnd && vars.rnd > 0) x = Math.round(x / vars.rnd) * vars.rnd;
-  const decV = angular ? vars.adec : vars.dec;
-  let s: string;
-  if (decV === undefined || !(decV >= 0 && decV <= 8)) {
-    s = Math.abs(x - Math.round(x)) < 1e-9 ? String(Math.round(x)) : x.toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
-  } else {
-    s = x.toFixed(decV);
-    const zin = (angular ? vars.azin : vars.zin) || 0;
-    const trail = angular ? (zin & 2) !== 0 : (zin & 8) !== 0;
-    const lead = angular ? (zin & 1) !== 0 : (zin & 4) !== 0;
-    if (trail && s.includes('.')) s = s.replace(/0+$/, '').replace(/\.$/, '');
-    if (lead) s = s.replace(/^(-?)0\./, '$1.');
-  }
-  if (s === '-0') s = '0';
-  if (vars.dsep && vars.dsep !== 46 && vars.dsep > 32) s = s.replace('.', String.fromCharCode(vars.dsep));
-  if (angular) return s + '%%d';
-  const post = vars.post || '';
-  if (post) return post.includes('<>') ? post.split('<>').join(s) : s + post;
-  return s;
-}
-/** 上書きの文字 (1) と値から、描く字を決める。空白 1 つは字なし */
-export function dimDisplayText(text: string, value: string): string {
-  if (text === ' ') return '';
-  if (!text || text === '<>') return value;
-  return text.includes('<>') ? text.split('<>').join(value) : text;
-}
-/** 字の幅のおおよそ (全角は高さ、半角は高さの 0.6) */
-function textWidth(s: string, h: number) {
-  let w = 0;
-  for (const ch of s.replace(/\\[A-Za-z][^;\\]*;|[{}]|%%[a-zA-Z]/g, 'x')) {
-    const c = ch.codePointAt(0) || 0;
-    w += c >= 0x2e80 && !(c >= 0xff61 && c <= 0xff9f) ? 1 : 0.6;
-  }
-  return w * h;
-}
 /** 色の変数 (ACI) を図形の属性に。0 (ByBlock) と 256 (ByLayer) と無しは寸法の色のまま */
 function propsWith(base: EntityProperties, aci: number | undefined): EntityProperties {
   const p = new EntityProperties(base.handle, base.layerName, base.color, base.lineTypeName, base.lineWeightMm);
@@ -88,196 +45,58 @@ function propsWith(base: EntityProperties, aci: number | undefined): EntityPrope
 }
 
 /**
- * 寸法を線・矢印・文字の図形の並びにする (図面の座標)。blockExists は矢印のブロックがあるか (あれば挿入にする)
+ * 寸法を線・矢印・文字の図形の並びにする (図面の座標)。blockExists は矢印のブロックがあるか (あれば挿入にする)。
+ * 【変更 0.11831】組み立ての計算 (点・矢印・値の書き方・字の幅) は rust/kernels の cad_dim.rs。ここは並びを渡し、答えの記録から図形を作るだけ
+ *   (0.11830 までの式は凍結した tests/unit/ref/dxf-ts/dim-build.ts)
  */
 export function buildDimension(g: DimGeom, vars: DimStyleVars, props: EntityProperties, blockExists: (name: string) => boolean): CadEntity[] {
-  const sc = vars.scale > 0 ? vars.scale : 1;
-  const h = (vars.txt > 0 ? vars.txt : 2.5) * sc;
-  const asz = (vars.asz >= 0 ? vars.asz : 2.5) * sc;
-  const tsz = (vars.tsz || 0) * sc;
-  const gap = Math.abs(vars.gap || 0) * sc;
-  const exo = (vars.exo ?? 0.625) * sc, exe = (vars.exe ?? 1.25) * sc, dle = (vars.dle || 0) * sc;
+  const xy = (q: Point2D | null | undefined) => (q ? [q.x, q.y] : [NaN, NaN]);
+  const has = (v: number | undefined) => (v === undefined ? 0 : 1);
+  const strs = [g.text, vars.post, vars.blk, vars.blk1, vars.blk2];
+  const blk = (i: 0 | 1) => { const n = (vars.sah ? (i === 0 ? vars.blk1 : vars.blk2) : vars.blk) || ''; return n && blockExists(n) ? 1 : 0; };
+  const d = [g.type, ...xy(g.p10), ...xy(g.p11), ...xy(g.p13), ...xy(g.p14), ...xy(g.p15), ...xy(g.p16), g.rot50, g.rot53, g.meas,
+    vars.txt, vars.scale, vars.gap, vars.asz, has(vars.exo), vars.exo ?? NaN, has(vars.exe), vars.exe ?? NaN, vars.dle, vars.tsz, vars.lfac, vars.rnd,
+    vars.dec, vars.adec, vars.zin, vars.azin, vars.dsep, vars.sah, vars.se1, vars.se2, vars.sd1, vars.sd2, vars.tad, blk(0), blk(1),
+    ...strs.map(t => (typeof t === 'string' ? t.length : -1))].map(v => (typeof v === 'number' ? v : NaN));
+  const text = strs.map(t => (typeof t === 'string' ? t : '')).join('');
+  const kk = k(), nb = d.length * 8, tb = Math.max(8, text.length * 2), dp = kk.alloc8(nb) >>> 0, tp = kk.alloc8(tb) >>> 0;
+  let s = '';
+  let F: Float64Array;
+  try {
+    new Float64Array(kk.memory.buffer, dp, d.length).set(d);
+    const T = new Uint16Array(kk.memory.buffer, tp, text.length);
+    for (let i = 0; i < text.length; i++) T[i] = text.charCodeAt(i);
+    kk.cad_dim_build(dp, d.length, tp, text.length);
+    const rp = kk.result_ptr() >>> 0, rn = kk.result_len() >>> 0;
+    const R = new Uint8Array(kk.memory.buffer, rp, rn);
+    for (let i = 0; i + 1 < rn; i += 2) s += String.fromCharCode(R[i] | (R[i + 1] << 8));
+    kk.result_clear();
+    F = kernelsF64(kk).slice();
+    kk.f64_free();
+  } finally { kk.free8(dp, nb); kk.free8(tp, tb); }
+  if (kk.memory.buffer.byteLength > 32 << 20) K = null;
   const pd = propsWith(props, vars.clrd), pe = propsWith(props, vars.clre), pt = propsWith(props, vars.clrt);
+  // 点は [id, x, y]。同じ id は同じ物 (1〜6 は g の点、前の TypeScript と同じく図形どうしで分け合う)
+  const ids = new Map<number, Point2D>([[1, g.p10], [2, g.p11!], [3, g.p13!], [4, g.p14!], [5, g.p15!], [6, g.p16!]]);
+  const P = (i: number) => { let q = ids.get(F[i]); if (!q) ids.set(F[i], q = new Point2D(F[i + 1], F[i + 2])); return q; };
   const out: CadEntity[] = [];
-  // out に線を足す (端が数でないもの・長さ 0 のものは足さない)
-  const line = (a: Point2D, b: Point2D, p: EntityProperties) => { if (ok(a) && ok(b) && len(sub(a, b)) > EPS) out.push(new CadLine(a, b, p)); };
-  // 矢印 i (0 は 1 本目、1 は 2 本目の端) のブロックの名前。矢印を別々にする設定 (DIMSAH) なら DIMBLK1・DIMBLK2
-  const blkOf = (i: 0 | 1) => (vars.sah ? (i === 0 ? vars.blk1 : vars.blk2) : vars.blk) || '';
-  // tip に、dir (単位ベクトル) の向きを指す矢印を置く (矢印の本体は tip から −dir の側)
-  const arrow = (tip: Point2D, dir: Point2D, i: 0 | 1) => {
-    if (!(asz > 0) && !(tsz > 0)) return;
-    const name = blkOf(i);
-    const key = name.toUpperCase().replace(/^_/, '');
-    const nrm = P(-dir.y, dir.x);
-    if (tsz > 0 || key === 'ARCHTICK' || key === 'OBLIQUE' || key === 'INTEGRAL') {
-      const s = (tsz > 0 ? tsz : asz) / 2;
-      const d = mul(add(dir, nrm), s);   // 45 度の斜線
-      line(sub(tip, d), add(tip, d), pd);
-      return;
-    }
-    if (key === 'NONE') return;
-    const back = sub(tip, mul(dir, asz));
-    if (key === 'OPEN' || key === 'OPEN30' || key === 'OPEN90') {
-      const w = key === 'OPEN90' ? asz : key === 'OPEN30' ? asz * Math.tan(Math.PI / 12) : asz / 6;
-      line(tip, add(back, mul(nrm, w)), pd);
-      line(tip, sub(back, mul(nrm, w)), pd);
-      return;
-    }
-    if (key === 'DOT' || key === 'DOTSMALL' || key === 'DOTBLANK' || key === 'ORIGIN' || key === 'ORIGIN2' || key === 'SMALL') {
-      const r = key === 'DOTSMALL' || key === 'SMALL' ? asz / 8 : asz / 4;
-      const ring = Array.from({ length: 24 }, (_, k) => add(tip, P(r * Math.cos(k * Math.PI / 12), r * Math.sin(k * Math.PI / 12))));
-      if (key === 'DOTBLANK' || key === 'ORIGIN' || key === 'ORIGIN2') { for (let k = 0; k < 24; k++) line(ring[k], ring[(k + 1) % 24], pd); return; }
-      const hz = new CadHatch([ring], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, pd);
-      hz.opaque = true;
-      out.push(hz);
-      return;
-    }
-    if (name && !/^_?(CLOSEDFILLED|CLOSED|CLOSEDBLANK)$/i.test(name) && blockExists(name)) {
-      out.push(new CadInsert(name, tip, asz, asz, Math.atan2(dir.y, dir.x) * 180 / Math.PI, pd));
-      return;
-    }
-    const a = add(back, mul(nrm, asz / 6)), b = sub(back, mul(nrm, asz / 6));
-    if (key === 'CLOSED' || key === 'CLOSEDBLANK') { line(tip, a, pd); line(a, b, pd); line(b, tip, pd); return; }
-    out.push(new CadSolid(tip, a, b, b, pd));
-  };
-  // 文字 (11 の点が真ん中)。ang は度
-  const text = (s: string, at: Point2D, ang: number) => {
-    if (!s || !ok(at)) return;
-    let a = ((ang % 360) + 360) % 360;
-    if (a > 90 + 1e-6 && a <= 270 + 1e-6) a -= 180;   // 逆さにしない
-    out.push(new CadMtext(at, h, s, a + (g.rot53 || 0), 0, 5, '', pt));
-  };
-  const kind = g.type & 7;
-  if (kind === 0 || kind === 1) {
-    const p1 = g.p13, p2 = g.p14;
-    if (!ok(p1) || !ok(p2)) return out;
-    const dir = kind === 1 ? unit(sub(p2, p1)) : P(Math.cos(g.rot50 * Math.PI / 180), Math.sin(g.rot50 * Math.PI / 180));
-    const d1 = add(g.p10, mul(dir, dot(sub(p1, g.p10), dir)));
-    const d2 = add(g.p10, mul(dir, dot(sub(p2, g.p10), dir)));
-    const span = len(sub(d2, d1));
-    const meas = Number.isFinite(g.meas) && g.meas >= 0 ? g.meas : span;
-    const s = dimDisplayText(g.text, formatDimValue(meas, vars));
-    // 延長線
-    const ext = (base: Point2D, dp: Point2D, suppress: number | undefined) => {
-      if (suppress) return;
-      const v = sub(dp, base);
-      if (len(v) < EPS) return;
-      const u = unit(v);
-      line(add(base, mul(u, exo)), add(dp, mul(u, exe)), pe);
-    };
-    ext(p1, d1, vars.se1);
-    ext(p2, d2, vars.se2);
-    const u = span > EPS ? unit(sub(d2, d1)) : dir;
-    const inside = span >= 2 * asz + EPS;
-    // 寸法線 (文字が線に重なるときは切る)
-    const tm = ok(g.p11) ? g.p11 : add(mul(add(d1, d2), 0.5), mul(P(-u.y, u.x), vars.tad ? h * 0.5 + gap : 0));
-    const a0 = sub(d1, mul(u, dle)), b0 = add(d2, mul(u, dle));
-    const along = dot(sub(tm, d1), u), off = Math.abs(dot(sub(tm, d1), P(-u.y, u.x)));
-    const half = s ? textWidth(s, h) / 2 + gap : 0;
-    if (span > EPS) {
-      if (s && off < h * 0.5 && along - half > 0 && along + half < span) {
-        if (!vars.sd1) line(a0, add(d1, mul(u, along - half)), pd);
-        if (!vars.sd2) line(add(d1, mul(u, along + half)), b0, pd);
-      } else {
-        if (!vars.sd1 && !vars.sd2) line(a0, b0, pd);
-        else if (!vars.sd1) line(a0, mul(add(d1, d2), 0.5), pd);
-        else if (!vars.sd2) line(mul(add(d1, d2), 0.5), b0, pd);
+  for (let i = 0; i < F.length;) {
+    switch (F[i]) {
+      case 1: out.push(new CadLine(P(i + 2), P(i + 5), F[i + 1] ? pe : pd)); i += 8; break;
+      case 2: {
+        const ring = Array.from({ length: 24 }, (_, q) => P(i + 1 + 3 * q));
+        const hz = new CadHatch([ring], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, pd);
+        hz.opaque = true;
+        out.push(hz);
+        i += 73;
+        break;
       }
-      if (!inside) {   // 外に向けた矢印の先に寸法線を少し延ばす
-        line(d1, sub(d1, mul(u, asz * 2)), pd);
-        line(d2, add(d2, mul(u, asz * 2)), pd);
-      }
-      arrow(d1, inside ? mul(u, -1) : u, 0);
-      arrow(d2, inside ? u : mul(u, -1), 1);
+      case 3: out.push(new CadInsert(((F[i + 1] ? (vars.sah ? vars.blk2 : vars.blk) : (vars.sah ? vars.blk1 : vars.blk)) || ''), P(i + 2), F[i + 5], F[i + 5], F[i + 6], pd)); i += 7; break;
+      case 4: { const b = P(i + 7); out.push(new CadSolid(P(i + 1), P(i + 4), b, b, pd)); i += 10; break; }
+      case 5: out.push(new CadMtext(P(i + 1), F[i + 4], s, F[i + 5], 0, 5, '', pt)); i += 6; break;
+      case 6: out.push(new CadArc(P(i + 1), F[i + 4], F[i + 5], F[i + 6], pd)); i += 7; break;
+      default: i = F.length;
     }
-    text(s, tm, Math.atan2(u.y, u.x) * 180 / Math.PI);
-    return out;
-  }
-  if (kind === 3 || kind === 4) {   // 直径 (15 と 10 が円の向かい合う点)・半径 (10 が中心、15 が円の上)
-    const far = g.p15;
-    if (!ok(far)) return out;
-    const c = kind === 4 ? g.p10 : mul(add(g.p10, far), 0.5);
-    const r = len(sub(far, c));
-    const meas = Number.isFinite(g.meas) && g.meas >= 0 ? g.meas : (kind === 3 ? 2 * r : r);
-    const s = dimDisplayText(g.text, (kind === 3 ? '%%c' : 'R') + formatDimValue(meas, vars));
-    const u = unit(sub(far, c));
-    const tm = ok(g.p11) ? g.p11 : add(far, mul(u, h));
-    const tOut = len(sub(tm, c)) > r + EPS;
-    if (kind === 3) {
-      const near = g.p10;
-      line(near, far, pd);
-      if (tOut) line(far, tm, pd);
-      arrow(far, u, 1);
-      arrow(near, mul(u, -1), 0);
-    } else {
-      line(c, far, pd);
-      if (tOut) line(far, tm, pd);
-      arrow(far, u, 1);
-    }
-    text(s, tm, tOut ? 0 : Math.atan2(u.y, u.x) * 180 / Math.PI);
-    return out;
-  }
-  if (kind === 2 || kind === 5) {   // 角度 (2: 13→14 と 10→15 の 2 本の線、16 が弧の位置 / 5: 15 が頂点、13・14 が両端、10 が弧の位置)
-    let v: Point2D | null = null, e1: Point2D | null = null, e2: Point2D | null = null, arcPt: Point2D | null = null;
-    if (kind === 5) { v = g.p15; e1 = g.p13; e2 = g.p14; arcPt = g.p10; }
-    else {
-      const a1 = g.p13, a2 = g.p14, b1 = g.p10, b2 = g.p15;
-      if (!ok(a1) || !ok(a2) || !ok(b1) || !ok(b2)) return out;
-      const da = sub(a2, a1), db = sub(b2, b1);
-      const den = da.x * db.y - da.y * db.x;
-      if (Math.abs(den) < EPS) return out;
-      const t = ((b1.x - a1.x) * db.y - (b1.y - a1.y) * db.x) / den;
-      v = add(a1, mul(da, t));
-      e1 = len(sub(a2, v)) > len(sub(a1, v)) ? a2 : a1;
-      e2 = len(sub(b2, v)) > len(sub(b1, v)) ? b2 : b1;
-      arcPt = g.p16;
-    }
-    if (!ok(v) || !ok(e1) || !ok(e2)) return out;
-    const r = ok(arcPt) ? len(sub(arcPt, v)) : Math.min(len(sub(e1, v)), len(sub(e2, v)));
-    if (!(r > EPS)) return out;
-    const ang = (p: Point2D) => Math.atan2(p.y - v!.y, p.x - v!.x);
-    let s1 = ang(e1), s2 = ang(e2);
-    // 弧の位置を含む側を選ぶ (含まなければ反対の側)
-    const norm = (x: number) => ((x % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-    if (ok(arcPt)) {
-      const t = norm(ang(arcPt) - s1), sw = norm(s2 - s1);
-      if (t > sw) { const k = s1; s1 = s2; s2 = k; }
-    } else if (norm(s2 - s1) > Math.PI) { const k = s1; s1 = s2; s2 = k; }
-    const sweep = norm(s2 - s1);
-    const meas = Number.isFinite(g.meas) && g.meas > 0 && g.meas < 2 * Math.PI + EPS ? g.meas : sweep;
-    const s = dimDisplayText(g.text, formatDimValue(meas * 180 / Math.PI, vars, true));
-    out.push(new CadArc(v, r, s1 * 180 / Math.PI, s2 * 180 / Math.PI, pd));
-    const on = (a: number) => add(v!, P(r * Math.cos(a), r * Math.sin(a)));
-    // 延長線 (線の端から弧まで)
-    for (const [e, a, sup] of [[e1, s1, vars.se1], [e2, s2, vars.se2]] as Array<[Point2D, number, number | undefined]>) {
-      if (sup) continue;
-      const de = len(sub(e, v)), u = P(Math.cos(a), Math.sin(a));
-      if (de < r - EPS) line(add(v, mul(u, de + exo)), add(v, mul(u, r + exe)), pe);
-      else if (de > r + EPS) line(add(v, mul(u, de - exo)), add(v, mul(u, Math.max(0, r - exe))), pe);
-    }
-    const inside = sweep * r >= 2 * asz;
-    // 角度 a の所の、円弧に接する向き (sgn で向きを逆に)
-    const tan = (a: number, sgn: number) => P(-Math.sin(a) * sgn, Math.cos(a) * sgn);
-    arrow(on(s1), inside ? tan(s1, -1) : tan(s1, 1), 0);
-    arrow(on(s2), inside ? tan(s2, 1) : tan(s2, -1), 1);
-    const mid = s1 + sweep / 2;
-    const tm = ok(g.p11) ? g.p11 : on(mid);
-    text(s, tm, ok(g.p11) ? 0 : mid * 180 / Math.PI - 90);
-    return out;
-  }
-  if (kind === 6) {   // 縦座標 (10 が原点、13 が測る点、14 が引出線の端)
-    const f = g.p13, l = g.p14;
-    if (!ok(f) || !ok(l)) return out;
-    const xType = (g.type & 64) !== 0;
-    const meas = Number.isFinite(g.meas) ? g.meas : Math.abs(xType ? f.x - g.p10.x : f.y - g.p10.y);
-    const s = dimDisplayText(g.text, formatDimValue(meas, vars));
-    const v = sub(l, f);
-    const u0 = xType ? P(0, Math.sign(v.y) || 1) : P(Math.sign(v.x) || 1, 0);
-    const start = add(f, mul(u0, exo));
-    line(start, l, pe);
-    const tm = ok(g.p11) ? g.p11 : add(l, mul(u0, textWidth(s, h) / 2 + gap));
-    text(s, tm, xType ? 90 : 0);
-    return out;
   }
   return out;
 }
