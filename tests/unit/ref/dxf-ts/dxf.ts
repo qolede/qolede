@@ -16,8 +16,8 @@ import { mpolygonParts } from '../../../../src/cad-engine/dwg-hatch';
 import { appendEdge, arcEdgePoints, bulgePathPoints, ellipseEdgePoints, splineEdgePoints } from '../dwg-ts/dwg-hatch';   // 【変更 0.11002】本体からは消したので凍結した DWG の写しから (中身は同じ)
 import type { CadEntity } from '../../../../src/cad-engine/model';
 import { SplineEvaluator } from '../../../../src/cad-engine/transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
-import { annotRawColor, leaderArrow, mtextColumnsOf, buildArcText, buildShapeMark, buildMesh, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, obliqueDeg } from '../../../../src/cad-engine/annot';   // 【追加 0.971】
-import type { MLeaderLine } from '../../../../src/cad-engine/annot';
+import { annotRawColor, leaderArrow, mtextColumnsOf, buildArcText, buildShapeMark, buildMesh, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, obliqueDeg } from '../annot-ts';   // 【追加 0.971】
+import type { MLeaderLine } from '../annot-ts';
 import { ttfFamily } from '../../../../src/cad-engine/text-font';   // 【追加 0.4062】
 import { proxyBytesFromDxf, proxyGraphicsEntities } from '../../../../src/cad-engine/proxy-graphics';   // 【追加 0.1086】代理図形
 import { acisReveal, acisWireframe, parseAcis } from '../../../../src/cad-engine/acis';   // 【追加 0.1089】3D のソリッド・リージョンの形 (ACIS)
