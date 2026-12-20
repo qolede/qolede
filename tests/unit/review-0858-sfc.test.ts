@@ -2,8 +2,6 @@
 import { describe, expect, test } from 'vitest';
 import { SfcReader } from '../../src/cad-engine/index';
 import { CadHatch, CadInsert, CadLine, CadPolyline } from '../../src/cad-engine/model';
-import { SxfHatchParser } from '../../src/cad-engine/sxf-hatch';
-import { SxfFeatureParser } from '../../src/cad-engine/sxf-sfc';
 
 const sfc = (lines: string[]) => {
   const head = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('SCADEC level2 feature_mode'),'2;1');\nFILE_NAME('a.sfc','2026-11-17T0:0:0',(''),(''),'SCADEC_API_Ver3.30','t','');\nFILE_SCHEMA(('ASSOCIATIVE_DRAUGHTING'));\nENDSEC;\nDATA;\n";
@@ -53,24 +51,24 @@ describe('SFC の複合曲線と塗り', () => {
     expect(h.length).toBe(1);
     expect(h[0].boundariesArr.length).toBe(2);   // 外形と中抜き
   });
-  test('ユーザ定義・既定義のハッチングは、終わりの 3 つから外形を読む (仕様の並び)', () => {
-    const sq = [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]].map(([x, y]) => ({ x, y })) as any;
-    const curves = new Map([[3, sq]]);
-    // 【変更 0.974】ユーザ定義は線の組ごとに '(色,線種,線幅,通過点 X,通過点 Y,間隔,角度)' (実物の並び)。組ごとに 1 つのハッチング
-    const f = { name: 'fill_area_style_hatching_feature', params: ["'1'", "'2'", "'(1,1,1,0,0,2.5,45)'", "'(1,1,1,0,0,2.5,135)'", "'3'", "'0'", "'()'"] };
-    const u = SxfHatchParser.parseHatchFeature(f, curves, {}, {})!;
-    expect(u.hType).toBe(CadHatch.HatchType.LINE_PATTERN);
-    expect(u.ang).toBe(45); expect(u.scl).toBe(2.5);
-    expect(SxfHatchParser.parseHatchEntities(f, curves, {}, {})!.map((h: any) => h.ang)).toEqual([45, 135]);
-    const p = SxfHatchParser.parseHatchFeature({ name: 'externally_defined_hatch_feature', params: ["'1'", "\\'sxf_hatch_style_2\\'", "'3'", "'0'", "'()'"] }, curves, {}, {})!;
-    expect(p.pattern).toBe('sxf_hatch_style_2'); expect(p.ang).toBe(135);
-    expect(SxfHatchParser.parseHatchFeature({ name: 'fill_area_style_colour_feature', params: ["'1'", "'1'", "'9'", "'0'", "'()'"] }, curves, {}, {})).toBeNull();   // 無い番号
+  // 【変更 0.10971】塗り・ハッチングと曲線のつなぎは部品 (rust/kernels/src/sxf_feat.rs) に移したので、図面にして確かめる
+  test('ユーザ定義・既定義のハッチングは、終わりの 3 つから外形を読む (仕様の並び)', async () => {
+    const SQ = ["polyline_feature('1','1','1','1','5','(0,10,10,0,0)','(0,0,10,10,0)')", "composite_curve_org_feature('1','1','1','0')"];
+    const hs = async (l: string) => all(await sfc([...TABLES, ...SQ, l])).filter((e: unknown) => e instanceof CadHatch) as any[];
+    const u = await hs("fill_area_style_hatching_feature('1','2','(1,1,1,0,0,2.5,45)','(1,1,1,0,0,2.5,135)','1','0','()')");
+    expect(u[0].hType).toBe(CadHatch.HatchType.LINE_PATTERN);
+    expect(u[0].ang).toBe(45); expect(u[0].scl).toBe(2.5);
+    expect(u.map((h: any) => h.ang)).toEqual([45, 135]);
+    const p = await hs("externally_defined_hatch_feature('1',\\'sxf_hatch_style_2\\','1','0','()')");
+    expect(p[0].pattern).toBe('sxf_hatch_style_2'); expect(p[0].ang).toBe(135);
+    expect(await hs("fill_area_style_colour_feature('1','1','9','0','()')")).toEqual([]);   // 無い番号
   });
-  test('曲線をつなぐ: 向きがそろわない要素は裏返して足す', () => {
-    const P = (x: number, y: number) => ({ x, y }) as any;
-    const j = SxfFeatureParser.joinCurves([[P(0, 0), P(1, 0)], [P(2, 0), P(1, 0)], [P(2, 0), P(0, 0)]]);
-    expect(j.map(p => p.x)).toEqual([0, 1, 2, 0]);
-    const k = SxfFeatureParser.joinCurves([[P(1, 0), P(0, 0)], [P(1, 0), P(2, 0)]]);   // 1 本目が逆向き
-    expect(k.map(p => p.x)).toEqual([0, 1, 2]);
+  test('曲線をつなぐ: 向きがそろわない要素は裏返して足す', async () => {
+    const outline = async (ls: string[]) => all(await sfc([...TABLES, ...ls, "composite_curve_org_feature('1','1','1','1')"])).find((e: unknown) => e instanceof CadPolyline) as any;
+    const L = (a: number, b: number) => `line_feature('1','1','1','1','${a}','0','${b}','0')`;
+    const j = await outline([L(0, 1), L(2, 1), L(2, 0)]);
+    expect(j.vertices().map((v: any) => v.point.x)).toEqual([0, 1, 2, 0]);
+    const k = await outline([L(1, 0), L(1, 2)]);   // 1 本目が逆向き
+    expect(k.vertices().map((v: any) => v.point.x)).toEqual([0, 1, 2]);
   });
 });

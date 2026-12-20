@@ -3,15 +3,15 @@
 // 移した読みと同じ図面になることを tests/unit/wasm-kernels-9692.test.ts が確かめる。中身は変えない (切り分けは 0.6951 からの sxfCut の mode 2・1)
 import { ownEntry, CadEntity, Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEllipse, CadInsert, CadLayer, CadLine, CadPolyline, CadSpline, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from '../../../src/cad-engine/model';
 import { DocumentPostProcessor } from '../../../src/cad-engine/post-process';
-import { SxfHatchParser } from '../../../src/cad-engine/sxf-hatch';
+import { SxfHatchParser } from './sxf-10971/sxf-hatch';
 import { SXF_CURVE_MEMBERS } from '../../../src/common/limits';   // 【追加 0.858】
-import { SxfConstants } from '../../../src/cad-engine/sxf-constants';   // 【変更 0.446】0.445 まではこのファイルの中にあった
-import { SxfAnnot, sxfFixedProps } from '../../../src/cad-engine/sxf-annot';   // 【追加 0.974】
+import { SxfConstants } from './sxf-10971/sxf-constants';   // 【変更 0.446】0.445 まではこのファイルの中にあった
+import { SxfAnnot, sxfFixedProps } from './sxf-10971/sxf-annot';   // 【追加 0.974】
 import { SxfCheck } from '../../../src/cad-engine/sxf-check';   // 【追加 0.974】
 import type { SxfDimFact } from '../../../src/cad-engine/sxf-check';   // 【追加 0.7902】
 import { p21DecodeStepString, p21ParamList, p21StripQuotes, p21Unquote, sxfCut, sxfEndMissing } from '../../../src/cad-engine/p21-text';   // 【追加 0.475】【変更 0.948】sxfFeatureMatch (0.6951 から sxfCut)【変更 0.1671】p21ParamList・p21StripQuotes・p21Unquote
 import type { SxfAttrName, SxfRaster } from '../../../src/cad-engine/model';   // 【追加 0.575】
-import type { SxfFeature, SxfLookup } from '../../../src/cad-engine/sxf-hatch';
+import type { SxfFeature, SxfLookup } from './sxf-10971/sxf-hatch';
 /** 【追加 0.9601】SXF が後ろで切れていれば、読めた所までを表示していると知らせる (ParseWarn.truncated。状態の欄に「途中で切れている」) */
 export function sxfNoteCut(text: string) {
   if (!sxfEndMissing(text)) return;

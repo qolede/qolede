@@ -105,7 +105,7 @@ describe('CAD-05 SXF のフィーチャコメントの読みが長さに比例�
   test('「)」の無い 1 MB のコメントもすぐ終わる', () => {
     const text = 'HEADER;\nDATA;\n/*SXF\n' + '#1=a('.repeat(200000) + '\nSXF*/\n';
     const t = Date.now();
-    SfcReader.extractFeatures(text);
+    SfcReader.parse(new TextEncoder().encode(text).buffer as ArrayBuffer, 'a.sfc');   // 【変更 0.10971】切り分けは部品の中 (extractFeatures は無くなった)
     expect(Date.now() - t).toBeLessThan(1000);   // 0.946 までは約 60 秒
   });
   test('ふつうのコメントは前と同じに読む', () => {
