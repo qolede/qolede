@@ -11,14 +11,13 @@
 // 描かないもの: 3D の見た目 (平らに描く)、株価・バブル・レーダー・ネット (棒か折れ線で近く描く)、近似曲線、誤差範囲、
 //   データラベル、第 2 軸 (同じ軸に描く)、軸の対数目盛り。
 // =================================================================================================
-import { CHART_POINTS, CHART_ROWS, CHART_SERIES, CHART_VALUES, ODT_DEPTH } from '../common/limits';
 import { ignored } from '../common/ignore';
-import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.11254】
-import { hex6, mediaFromBytes, ooxmlNum } from './prelude';
+import { takeResult, utf16Bytes, withKernels } from '../common/kernels';   // 【追加 0.11254】
+import { elTree, mediaFromBytes } from './prelude';
 import { htmlEl as h_ } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import type { DocProps } from './cfb';
 import type { OfficeMediaRef, OfficeUrls, OfficeZip } from './prelude';
-import { odfLocalName, odfAttr, odfLenPx, odfChild, odfChildren, odfPath } from './odf-xml';
+import { odfAttr, odfChild } from './odf-xml';
 
 export interface ChartSeries {
   name: string; values: (number | null)[]; xs: (number | null)[] | null; color: string | null; kind: string | null; pointColors?: (string | null)[];
@@ -41,159 +40,21 @@ export interface OdfChart {
   y2Title?: string;             // 【追加 0.3486】第 2 軸の題名
 }
 
-// ---- 控えの表 -----------------------------------------------------------------------------------
-type Grid = (string | number | null)[][];
-// 【変更 0.854】LibreOffice は系列の範囲を元のシートの番地 (グラフ.F2:グラフ.F6) で書き、控えの表のセルに元の範囲を svg:desc で添える。
-// 控えの表は A 列から詰めて並ぶので、元の番地のままでは位置が合わない (シートの A1 から始まる表のグラフだけ合っていた)。
-// desc を「元の範囲 → 控えの表の位置」の対応にして引く
-interface GridInfo { g: Grid; desc: Map<string, { r: number; c: number }>; }
-// 範囲の書き方から $ と ' を除く (絶対参照の印とシート名の囲みは位置の見比べに要らない)
-const normRange = (s: string) => s.replaceAll('$', '').replaceAll('\'', '').trim();
-// OpenDocument のグラフの中の表 (table:table) を、行と列の値の並びと、範囲の名前 → 位置の表にする
-function readGrid(t: Element | null): GridInfo {
-  const g: Grid = [];
-  const desc = new Map<string, { r: number; c: number }>();
-  if (!t) return { g, desc };
-  const rows = (p: Element, depth: number) => {
-    if (depth > ODT_DEPTH) return;
-    for (const e of odfChildren(p)) {
-      const k = odfLocalName(e);
-      if (k === 'table-header-rows' || k === 'table-rows' || k === 'table-row-group') { rows(e, depth + 1); continue; }
-      if (k !== 'table-row') continue;
-      const rep = Math.max(1, Math.min(1000, ooxmlNum(odfAttr(e, 'number-rows-repeated'), 1)));
-      const row: (string | number | null)[] = [];
-      for (const c of odfChildren(e)) {
-        if (odfLocalName(c) !== 'table-cell' && odfLocalName(c) !== 'covered-table-cell') continue;
-        const cr = Math.max(1, Math.min(1000, ooxmlNum(odfAttr(c, 'number-columns-repeated'), 1)));
-        const vt = odfAttr(c, 'value-type');
-        let v: string | number | null = null;
-        if (vt === 'float' || vt === 'percentage' || vt === 'currency') v = ooxmlNum(odfAttr(c, 'value'), null);
-        else { const p = odfChildren(c, 'p').map(x => x.textContent || '').join('\n'); v = p || null; }
-        const d = odfChild(odfChild(c, 'g'), 'desc');
-        if (d?.textContent && !desc.has(normRange(d.textContent))) desc.set(normRange(d.textContent), { r: g.length, c: row.length });
-        for (let i = 0; i < cr && row.length < 1000; i++) row.push(v);
-      }
-      for (let i = 0; i < rep && g.length < CHART_ROWS; i++) g.push(row);
-    }
-  };
-  rows(t, 0);
-  return { g, desc };
-}
-/** "local-table.$B$2:.$B$5" ・ "'表 1'.B2:B5" → 控えの表の中の矩形 (0 始まり)。読めなければ null */
-export function chartRange(s: string | null | undefined): { r1: number; c1: number; r2: number; c2: number } | null {
-  if (!s) return null;
-  // 複数の範囲は空白で区切られる。最初だけを使う (シートの名前の引用符の中の空白では切らない)
-  const first = (/^(?:'[^']*'|[^\s'])+/.exec(s.trim()) || [''])[0];
-  const cell = (x: string) => {
-    const m = /\$?([A-Za-z]{1,3})\$?(\d{1,7})$/.exec(x.replace(/^.*\./, ''));
-    if (!m) return null;
-    let c = 0;
-    for (const ch of m[1].toUpperCase()) c = c * 26 + ch.charCodeAt(0) - 64;
-    return { r: +m[2] - 1, c: c - 1 };
-  };
-  const [a, b] = first.split(':');
-  const p = cell(a), q = b ? cell(b) : p;
-  if (!p || !q) return null;
-  return { r1: Math.min(p.r, q.r), c1: Math.min(p.c, q.c), r2: Math.max(p.r, q.r), c2: Math.max(p.c, q.c) };
-}
-/** 範囲の値を控えの表から読む。元のシートの番地は desc の対応で、local-table の番地はそのままの位置で引く。引けなければ null */
-function cellsOf(gi: GridInfo, s: string | null | undefined): (string | number | null)[] | null {
-  const r = chartRange(s);
-  if (!r || !s) return null;
-  const first = (/^(?:'[^']*'|[^\s'])+/.exec(s.trim()) || [''])[0];
-  const hit = gi.desc.get(normRange(first));
-  let r0 = r.r1, c0 = r.c1;
-  if (hit) { r0 = hit.r; c0 = hit.c; }
-  else if (/\./.test(first) && !/^(\.|local-table\.)/i.test(normRange(first))) return null;   // 控えの表に対応の無い、元のシートの番地
-  const out: (string | number | null)[] = [];
-  for (let i = 0; i <= r.r2 - r.r1 && r0 + i < gi.g.length && out.length < CHART_VALUES; i++)
-    for (let j = 0; j <= r.c2 - r.c1 && out.length < CHART_VALUES; j++) { const row = gi.g[r0 + i]; out.push(row ? (row[c0 + j] ?? null) : null); }
-  return out;
-}
-// asNum は数 (または数の字) なら数、それ以外は null。textOf は要素の中の段落 (text:p) の字を空白でつなぐ
-const asNum = (v: string | number | null) => typeof v === 'number' ? v : (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
-const textOf = (el: Element | null) => el ? odfChildren(el, 'p').map(p => (p.textContent || '').trim()).join(' ') : '';
-
 // ---- 読む ---------------------------------------------------------------------------------------
-/** office:chart の文書 (単独のファイルの content.xml、または埋め込みの Object N/content.xml) を読む */
+/** 【変更 0.11321】読みは rust/kernels/src/odf_chart.rs の odf_chart_read (控えの表・範囲の番地・系列・書式の名前引き)。ここは根の要素を elTree にして渡し、
+ *  返った JSON を受けるだけ。0.11213 までの TypeScript は tests/unit/ref/odf-chart-11254-ts.ts。
+ *  office:chart の文書 (単独のファイルの content.xml、または埋め込みの Object N/content.xml) を読む */
 export function readOdfChart(content: Document | Element, styles: Document | Element | null): OdfChart | null {
   const croot = 'documentElement' in content ? content.documentElement : content;
   const sroot = styles ? ('documentElement' in styles ? styles.documentElement : styles) : null;
-  const ch = odfPath(croot, 'body', 'chart', 'chart') || (odfLocalName(croot) === 'chart' ? croot : null);
-  if (!ch) return null;
-  // 書式 (自動のスタイル) の名前 → 性質
-  const props = new Map<string, Record<string, string>>();
-  for (const root of [sroot, croot]) {
-    for (const sec of odfChildren(root)) {
-      if (odfLocalName(sec) !== 'automatic-styles' && odfLocalName(sec) !== 'styles') continue;
-      for (const s of odfChildren(sec, 'style')) {
-        const name = odfAttr(s, 'name');
-        if (!name) continue;
-        const rec: Record<string, string> = {};
-        for (const p of odfChildren(s)) for (let i = 0; i < p.attributes.length; i++) { let n = p.attributes[i].localName || p.attributes[i].name; const k = n.indexOf(':'); if (k >= 0) n = n.slice(k + 1); rec[n] = p.attributes[i].value; }
-        props.set(name, rec);
-      }
-    }
-  }
-  // 要素の自動スタイル (style-name) のグラフの書式。無ければ空
-  const st = (el: Element | null) => props.get(odfAttr(el, 'style-name') || '') || {};
-  const kind = (odfAttr(ch, 'class') || 'chart:bar').replace(/^chart:/, '');
-  const plot = odfChild(ch, 'plot-area');
-  const pp = st(plot);
-  const gi = readGrid(odfChildren(ch, 'table').find(t => (odfAttr(t, 'name') || '') === 'local-table') || odfChild(ch, 'table'));
-  const g = gi.g;
-  const col = (c: number) => g.slice(1).map(r => r[c] ?? null);   // 控えの表の並び (1 行目が系列の名前) の c 列の値
-  const axes = odfChildren(plot, 'axis');
-  const xAxis = axes.find(a => odfAttr(a, 'dimension') === 'x') || null;
-  const yAxis = axes.find(a => odfAttr(a, 'dimension') === 'y') || null;
-  let categories = (cellsOf(gi, odfAttr(odfChild(xAxis, 'categories'), 'cell-range-address')) || []).map(v => v === null ? '' : String(v));
-  const series: ChartSeries[] = [];
-  // 【修正 0.900】系列の数 (CHART_SERIES) と、グラフ 1 つの値の合計 (CHART_POINTS) に上限を置く。超えた系列は読まず、絵の下に知らせを書く。
-  // 0.887 までは系列の数に上限が無く、1 万行の控えの表を指す系列を 400 個並べた 30 KB のファイルで画面が固まり続けた (0.877 のレビュー R2)
-  let points = 0, seriesAll = 0;
-  const full = () => series.length >= CHART_SERIES || points >= CHART_POINTS;
-  odfChildren(plot, 'series').forEach((s, i) => {
-    seriesAll++;
-    if (full()) return;
-    // 引けない範囲は、控えの表の並び (系列 i は i+1 列目、1 行目が名前) で読む
-    const vals = (cellsOf(gi, odfAttr(s, 'values-cell-range-address')) || col(i + 1)).map(asNum);
-    const lab = cellsOf(gi, odfAttr(s, 'label-cell-address'));
-    const label = lab ? lab[0] : (g[0] ? g[0][i + 1] : null);
-    const dom = odfChild(s, 'domain');
-    const xs = dom ? (cellsOf(gi, odfAttr(dom, 'cell-range-address')) || col(0)).map(asNum) : null;
-    points += vals.length + (xs ? xs.length : 0);
-    const sp = st(s);
-    const color = hex6(sp['fill-color']) || hex6(sp['stroke-color']) || null;
-    series.push({ name: label === null || label === undefined ? '系列 ' + (i + 1) : String(label), values: vals, xs, color, kind: (odfAttr(s, 'class') || '').replace(/^chart:/, '') || null,
-      marks: sp['symbol-type'] ? sp['symbol-type'] !== 'none' : undefined, line: sp['stroke'] ? sp['stroke'] !== 'none' : undefined });
+  const ct = utf16Bytes(elTree(croot).join('')), stx = sroot ? utf16Bytes(elTree(sroot).join('')) : new Uint8Array(0);
+  const r = withKernels((k, put) => {
+    const a = put(ct), b = put(stx);
+    const st = k.odf_chart_read(a.ptr, ct.length >> 1, b.ptr, stx.length >> 1);
+    if (st === -2) throw new RangeError('Invalid array length');   // JS の Array(小数) と同じ
+    return JSON.parse(new TextDecoder().decode(takeResult(k))) as OdfChart | null;
   });
-  // 範囲の書き込みが無い (または読めない) グラフは、控えの表の並び (1 列目が項目、1 行目が系列の名前) で読む
-  if (!series.length || series.every(s => !s.values.length)) {
-    series.length = 0;
-    points = 0;
-    const head = g[0] || [];
-    seriesAll = Math.max(0, head.length - 1);
-    for (let c = 1; c < head.length && !full(); c++) {
-      points += Math.max(0, g.length - 1);
-      series.push({ name: head[c] === null ? '系列 ' + c : String(head[c]), values: col(c).map(asNum), xs: null, color: null, kind: null });
-    }
-    if (!categories.length) categories = col(0).map(v => v === null ? '' : String(v));
-  }
-  if (!categories.length) categories = (series[0] ? series[0].values : []).map((_, i) => String(i + 1));
-  // 円グラフの点ごとの色 (chart:data-point)
-  const firstS = odfChildren(plot, 'series')[0];
-  const pointColors = firstS ? odfChildren(firstS, 'data-point').flatMap(dp => { const c = hex6(st(dp)['fill-color']); return Array(Math.max(1, Math.min(1000, ooxmlNum(odfAttr(dp, 'repeated'), 1)))).fill(c); }) : [];
-  if ((kind === 'circle' || kind === 'ring') && series[0] && pointColors.some(Boolean)) series[0].pointColors = pointColors;
-  const leg = odfChild(ch, 'legend');
-  return {
-    kind, horizontal: pp['vertical'] === 'true', stacked: pp['stacked'] === 'true' || pp['percentage'] === 'true', percent: pp['percentage'] === 'true',
-    lines: pp['lines'] !== 'false', symbols: (pp['symbol-type'] || 'automatic') !== 'none',
-    title: textOf(odfChild(ch, 'title')), subtitle: textOf(odfChild(ch, 'subtitle')),
-    xTitle: textOf(odfChild(xAxis, 'title')), yTitle: textOf(odfChild(yAxis, 'title')),
-    legend: leg ? (odfAttr(leg, 'legend-position') || 'end') : null,
-    categories, series, w: odfLenPx(odfAttr(ch, 'width')) || 0, h: odfLenPx(odfAttr(ch, 'height')) || 0,
-    ...(seriesAll > series.length ? { seriesAll } : {})
-  };
+  return r;
 }
 
 // ---- 描く (SVG の文字列) --------------------------------------------------------------------------

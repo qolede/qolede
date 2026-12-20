@@ -114,9 +114,9 @@ export interface KernelsExports {
   cad_bulge_points(ptr: number, n: number, closed: number): void;
   cad_wide_pl(ptr: number, n: number, closed: number): void;   // 【追加 0.11261】幅のある折れ線の帯 (cad_geom.rs)
   dwg_info(ptr: number, n: number, ver: number, kind: number, lp: number, ln: number, maxChars: number, maxProps: number): void;   // 【追加 0.11271】DWG のファイルの情報 (dwg_info.rs)
-  dwg_page_map(ptr: number, n: number, fileLength: number): void;   // 【追加 0.11281】DWG の R2004 形式のページの表 (dwg_maps.rs)
-  dwg_sec_map(ptr: number, n: number): void;   // 【追加 0.11281】DWG の R2004 形式の区画の表 (dwg_maps.rs)
-  dwg_assemble_len(p: number, n: number, size: number, max: number): number;   // 【追加 0.11281】ページを区画に置くときの長さ (dwg_maps.rs)
+  dwg_page_map(ptr: number, n: number, fileLength: number): void;   // 【追加 0.11321】DWG の R2004 形式のページの表 (dwg_maps.rs)
+  dwg_sec_map(ptr: number, n: number): void;   // 【追加 0.11321】DWG の R2004 形式の区画の表 (dwg_maps.rs)
+  dwg_assemble_len(p: number, n: number, size: number, max: number): number;   // 【追加 0.11321】ページを区画に置くときの長さ (dwg_maps.rs)
   cad_text_affine(rotDeg: number, a: number, b: number, c: number, d: number): void;
   cad_linear_ellipse(ux: number, uy: number, vx: number, vy: number, sp: number, ep: number, a: number, b: number, c: number, d: number): void;
   cad_place(kind: number, ptr: number, n: number): void;   // 【追加 0.11052】ブロックの展開で図形 1 つの形を置く先へ
@@ -900,6 +900,7 @@ export interface KernelsExports {
   docx_numfmt(kind: number, n: number, tp: number, tn: number): number;   // 【追加 0.10782】番号の書式・記号の書体の文字
   docx_tbl_conds(p: number, n: number, look: number, rowBand: number, colBand: number, gEnd: number, nRows: number): number;   // 【追加 0.11131】表のセルの条件付き書式の当たり
   omml_math(tp: number, tn: number, para: number, display: number, undInt: number, undNary: number): number;   // 【追加 0.11133】Word の数式を MathML の木に
+  odf_chart_read(cp: number, cn: number, sp: number, sn: number): number;   // 【追加 0.11321】OpenDocument のグラフの読み (0 読めた・-2 RangeError)
   odf_math_clean(tp: number, tn: number): number;   // 【追加 0.11134】OpenDocument の数式を許した要素・属性だけの木に
   odf_math_svg(tp: number, tn: number, mode: number, w: number, h: number): number;   // 【追加 0.11135】MathML の木を文字・SVG に
   docx_defs(sp: number, sn: number, hasS: number, np: number, nn: number, hasN: number): number;   // 【追加 0.10783】スタイルと番号の定義
