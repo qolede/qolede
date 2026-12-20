@@ -122,13 +122,18 @@ pub unsafe extern "C" fn gs_head_splat(len: usize) -> u32 {
 
 /// 読みを始める。total 点のうち max 点ほどを残す (step 個おき)。返り: 間引きの step
 #[no_mangle]
-pub extern "C" fn gs_begin(total: usize, max: usize) -> usize {
+pub extern "C" fn gs_begin(total: usize, max: usize) -> usize { begin(total, max) }
+pub(crate) fn begin(total: usize, max: usize) -> usize {
     let g = st();
     g.step = if max == 0 || total <= max { 1 } else { total.div_ceil(max) };
     g.out = Vec::with_capacity(total.min(max.max(1)) * 16);
     g.idx = Vec::new();
     g.step
 }
+/// gs_sog_build が作った並びを出力に置く
+pub(crate) fn set_out(v: Vec<f32>) { let g = st(); g.out = v; g.idx = Vec::new(); }
+/// gs_sog_build 用 (push の公開)
+pub(crate) fn push_into(out: &mut Vec<f32>, p: [f32; 3], col: [f32; 3], op: f32, s: [f32; 3], q: [f32; 4]) -> bool { push(out, p, col, op, s, q) }
 
 fn f32le(b: &[u8], at: usize) -> f32 { f32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]) }
 
@@ -209,30 +214,25 @@ pub extern "C" fn gs_count() -> usize { st().out.len() / 16 }
 #[no_mangle]
 pub extern "C" fn gs_free() { let g = st(); g.out = Vec::new(); g.idx = Vec::new(); g.proj = Vec::new(); }
 
-/// 中心と広がり。外れた点 (浮いたごみ) に引かれないよう、二乗平均の 3 倍より遠い点を除いて 2 回求める。OUT_F64 = [cx, cy, cz, 半径]
+/// 中心と広がり (中央値と 85 % 点の距離)。OUT_F64 = [cx, cy, cz, 半径]
 #[no_mangle]
 pub unsafe extern "C" fn gs_bounds() {
+    // 外れた遠い粒 (空・背景) に引かれないよう、中心は軸ごとの中央値、半径は中心からの距離の 85 % 点 (0.12202: SOG の見本で全体が霞んだため)
     let o = &st().out;
     let n = o.len() / 16;
-    let (mut c, mut rad) = ([0f64; 3], f64::INFINITY);
-    for pass in 0..3 {
-        let (mut s, mut cnt) = ([0f64; 3], 0usize);
-        for i in 0..n {
-            let p = [o[i * 16] as f64, o[i * 16 + 1] as f64, o[i * 16 + 2] as f64];
-            if pass > 0 { let d2 = (p[0] - c[0]).powi(2) + (p[1] - c[1]).powi(2) + (p[2] - c[2]).powi(2); if d2 > rad * rad * 9.0 { continue; } }
-            s[0] += p[0]; s[1] += p[1]; s[2] += p[2]; cnt += 1;
+    let mut c = [0f64; 3];
+    if n > 0 {
+        for a in 0..3 {
+            let mut v: Vec<f32> = (0..n).map(|i| o[i * 16 + a]).collect();
+            let k = v.len() / 2;
+            c[a] = *v.select_nth_unstable_by(k, |x, y| x.total_cmp(y)).1 as f64;
         }
-        if cnt == 0 { break; }
-        c = [s[0] / cnt as f64, s[1] / cnt as f64, s[2] / cnt as f64];
-        let mut q = 0f64;
-        let mut m = 0usize;
-        for i in 0..n {
-            let d2 = (o[i * 16] as f64 - c[0]).powi(2) + (o[i * 16 + 1] as f64 - c[1]).powi(2) + (o[i * 16 + 2] as f64 - c[2]).powi(2);
-            if pass > 0 && d2 > rad * rad * 9.0 { continue; }
-            q += d2; m += 1;
-        }
-        rad = if m > 0 { (q / m as f64).sqrt() } else { 1.0 };
     }
+    let mut d: Vec<f32> = (0..n).map(|i| {
+        let (x, y, z) = (o[i * 16] as f64 - c[0], o[i * 16 + 1] as f64 - c[1], o[i * 16 + 2] as f64 - c[2]);
+        (x * x + y * y + z * z).sqrt() as f32
+    }).collect();
+    let rad = if n > 0 { let len = d.len(); let k = (len * 85 / 100).min(len - 1); *d.select_nth_unstable_by(k, |x, y| x.total_cmp(y)).1 as f64 } else { 1.0 };
     let o = &mut *std::ptr::addr_of_mut!(OUT_F64);
     o.clear();
     o.extend_from_slice(&[c[0], c[1], c[2], if rad.is_finite() && rad > 0.0 { rad } else { 1.0 }]);

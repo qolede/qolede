@@ -8,6 +8,7 @@
 //   ・回転: 左ドラッグ / 1 本指 / ← → ↑ ↓    移動: 右ドラッグ・Shift+左ドラッグ / 2 本指    拡大縮小: ホイール / ピンチ / + −    全体: 0・ダブルクリック
 // =================================================================================================
 import { openKernels } from '../../../common/kernels';
+import { ZipReader } from '../../../common/zip';
 import type { KernelsExports } from '../../../common/kernels';
 import { FormatError, UserError, failText } from '../../../common/errors';
 import { GS_CHUNK_BYTES as CHUNK_BYTES, GS_HEAD_BYTES as HEAD_BYTES, GS_MAX_SPLATS as MAX_SPLATS } from '../../../common/limits';
@@ -31,7 +32,7 @@ interface Loaded { k: KernelsExports; n: number; total: number; step: number; ce
 
 /** 3DGS として開けるか。.splat は拡張子、PLY は見出しの欄 (3DGS の欄が全部ある 2 進の PLY) で見分ける */
 async function sniff(file: File): Promise<boolean> {
-  if (/\.splat$/i.test(file.name)) return true;
+  if (/\.(splat|sog)$/i.test(file.name)) return true;
   if (!/\.ply$/i.test(file.name)) return false;
   try {
     const head = new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer());
@@ -42,6 +43,56 @@ async function sniff(file: File): Promise<boolean> {
     k.free(p, Math.max(1, head.length));
     return r === 0;
   } catch { return false; }
+}
+
+/** SOG (ZIP の中の meta.json と無劣化の WebP。version 3) を読む。復号と画素からガウスを作る所は部品 (gs_sog.rs) */
+async function loadSog(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
+  const k = openKernels();
+  let entries;
+  try { entries = await ZipReader.listEntriesOfBlob(file); } catch { throw new FormatError('SOG は ZIP の書庫です。ZIP として読めませんでした (フォルダーのまま置いた SOG には対応していません)'); }
+  const find = (name: string) => entries.find(e => e.name === name || e.name.endsWith('/' + name));
+  const take = async (name: string): Promise<Uint8Array> => {
+    const e = find(name);
+    if (!e) throw new FormatError('SOG に ' + name + ' がありません');
+    return ZipReader.extractOfBlob(file, e);
+  };
+  type Meta = { version?: number; count?: number; means?: { mins?: number[]; maxs?: number[]; files?: string[] }; scales?: { codebook?: number[]; files?: string[] }; quats?: { files?: string[] }; sh0?: { codebook?: number[]; files?: string[] } };
+  let meta: Meta;
+  try { meta = JSON.parse(new TextDecoder().decode(await take('meta.json'))) as Meta; } catch (e) { if (e instanceof FormatError) throw e; throw new FormatError('SOG の meta.json を読めません'); }
+  if (meta.version !== 3) throw new FormatError('SOG の version ' + String(meta.version) + ' には対応していません (version 3 を読めます)');
+  const count = Number(meta.count);
+  const mins = meta.means?.mins, maxs = meta.means?.maxs, mf = meta.means?.files, sc = meta.scales?.codebook, c0 = meta.sh0?.codebook;
+  if (!(count > 0) || mins?.length !== 3 || maxs?.length !== 3 || mf?.length !== 2 || sc?.length !== 256 || c0?.length !== 256 || !meta.scales?.files?.[0] || !meta.quats?.files?.[0] || !meta.sh0?.files?.[0]) {
+    throw new FormatError('SOG の meta.json の内容が正しくありません');
+  }
+  const put = (f: Float32Array): number => { const p = k.alloc8(f.byteLength) >>> 0; new Float32Array(k.memory.buffer, p, f.length).set(f); return p; };
+  const mm = put(new Float32Array([...mins, ...maxs]));
+  k.gs_sog_begin(count, mm); k.free8(mm, 24);
+  for (const [kind, cb] of [[0, sc], [1, c0]] as const) { const p = put(new Float32Array(cb)); k.gs_sog_codebook(kind, p, 256); k.free8(p, 1024); }
+  const files = [mf[0], mf[1], meta.quats.files[0], meta.scales.files[0], meta.sh0.files[0]];
+  for (let i = 0; i < files.length; i++) {
+    if (!alive()) throw new UserError('中止しました');
+    progress(i / files.length, files[i] + ' を読んでいます');
+    const b = await take(files[i]);
+    const p = k.alloc8(Math.max(1, b.length)) >>> 0;
+    new Uint8Array(k.memory.buffer, p, b.length).set(b);
+    const r = k.gs_sog_image(i, p, b.length);
+    k.free8(p, Math.max(1, b.length));
+    if (r === 1) throw new FormatError('SOG の ' + files[i] + ' を WebP として読めません (無劣化の WebP が要ります)');
+    if (r === 2) throw new FormatError('SOG の画像の大きさが揃っていません');
+  }
+  const r = k.gs_sog_build(MAX_SPLATS);
+  if (r !== 0) throw new FormatError(r === 2 ? 'SOG の画像にガウスの数が入りきりません' : 'SOG の内容が足りません');
+  return finish(k, count, false, false);
+}
+
+/** 読み終わった後の中心・広がり (PLY・.splat・SOG で同じ) */
+function finish(k: KernelsExports, total: number, splat: boolean, compressed: boolean): Loaded {
+  const n = k.gs_count();
+  if (!n) throw new FormatError('読めるガウスがありませんでした (値が壊れています)');
+  k.gs_bounds();
+  const b = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, 4).slice();
+  return { k, n, total, step: Math.max(1, Math.ceil(total / n)), center: [b[0], b[1], b[2]], radius: b[3], splat, compressed };
 }
 
 async function load(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
@@ -85,11 +136,7 @@ async function load(file: File, alive: () => boolean, progress: (f: number, s: s
     progress((i + m) / total, (i + m).toLocaleString('ja-JP') + ' / ' + total.toLocaleString('ja-JP') + ' 個');
   }
   k.free8(buf, per * rec);
-  const n = k.gs_count();
-  if (!n) throw new FormatError('読めるガウスがありませんでした (値が壊れています)');
-  k.gs_bounds();
-  const b = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, 4).slice();
-  return { k, n, total, step, center: [b[0], b[1], b[2]], radius: b[3], splat, compressed };
+  return { ...finish(k, total, splat, compressed), step };
 }
 
 export const GsView = {
@@ -112,7 +159,7 @@ export const GsView = {
     const busy = Busy.show(wrap, '3D Gaussian Splatting を読み込んでいます', { cancel: () => { GsView.gen++; busy.done(); wrap.textContent = ''; wrap.appendChild(htmlEl('div', 'pv-msg', '読み込みを中止しました')); }, cancelNow: file.size > (64 << 20) });
     let d: Loaded;
     try {
-      d = await load(file, live, (f, s) => busy.set(f, s));
+      d = await (/\.sog$/i.test(file.name) ? loadSog : load)(file, live, (f, s) => busy.set(f, s));
     } catch (e) {
       if (!live()) return false;
       busy.done();
@@ -281,6 +328,8 @@ export const GsView = {
 
     // ---- 道具の帯 ----
     tools.appendChild(htmlButton('全体', 'ガウス全体が入る見え方に戻す (0)', () => { frame(); touch(); }));
+    // 部屋・店内のように中から見る撮影 (外からだと壁・もやに隠れる) 向け。中心に立ち、ホイールで進む・戻る
+    tools.appendChild(htmlButton('中から', '中心の近くに立って見る (室内の撮影向け。ホイールで進み、「全体」で戻る)', () => { target = [...d.center]; dist = d.radius * 0.05; touch(); }));
     const sel = htmlEl('select');
     sel.setAttribute('aria-label', '上の向き');
     sel.title = '3DGS の座標の上の向き。写真から作った 3DGS (COLMAP) は Y が下向き、測量・CAD の座標は Z が上向きのことが多い';

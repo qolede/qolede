@@ -515,6 +515,10 @@ export interface KernelsExports {
   ply_free(): void;
   // 【追加 0.12201】3D Gaussian Splatting の読みと並べ替え (gs.rs)
   gs_head(data: number, len: number): number;
+  gs_sog_begin(count: number, mm: number): void;   // 【追加 0.12202】SOG (gs_sog.rs)
+  gs_sog_codebook(kind: number, data: number, n: number): number;
+  gs_sog_image(kind: number, data: number, len: number): number;
+  gs_sog_build(max: number): number;
   gs_set_chunks(data: number, len: number): number;
   gs_head_splat(len: number): number;
   gs_begin(total: number, max: number): number;
