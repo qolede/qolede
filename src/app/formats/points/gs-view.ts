@@ -265,8 +265,9 @@ async function load(file: File, alive: () => boolean, progress: (f: number, s: s
       : r === 2 ? '3D Gaussian Splatting の欄 (f_dc_0〜2・opacity・scale_0〜2・rot_0〜3) が足りません'
       : r === 3 ? '対応していない PLY の形式です (3DGS は 2 進の little endian の float だけ読めます)' : 'PLY の見出しが終わりません');
   }
-  const h = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, 6).slice();
+  const h = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, 8).slice();   // [6] [7] は圧縮 PLY の sh の位置と 1 点のバイト数 (0.12314)
   const [total, bodyAt, rec] = [h[0], h[1], h[2]];
+  const [shAt, shRec] = h[3] === 2 ? [h[6], h[7]] : [0, 0];
   const compressed = h[3] === 2;
   if (compressed) {   // SuperSplat の圧縮 PLY: 256 点ごとの範囲の表を先に置く
     const tb = new Uint8Array(await file.slice(h[4], h[4] + h[5] * 72).arrayBuffer());
@@ -280,15 +281,23 @@ async function load(file: File, alive: () => boolean, progress: (f: number, s: s
   const step = k.gs_begin(total, MAX_SPLATS);
   const per = Math.max(1, Math.floor(CHUNK_BYTES / rec));
   const buf = k.alloc8(per * rec) >>> 0;
+  const shBuf = shRec > 0 ? k.alloc8(per * shRec) >>> 0 : 0;
+  if (shRec > 0 && shAt + total * shRec > file.size) throw new FormatError('圧縮 PLY の sh が途中で切れています');
   for (let i = 0; i < total; i += per) {
     if (!alive()) throw new UserError('中止しました');
     const m = Math.min(per, total - i);
     const bytes = new Uint8Array(await file.slice(bodyAt + i * rec, bodyAt + (i + m) * rec).arrayBuffer());
     new Uint8Array(k.memory.buffer, buf, bytes.length).set(bytes);
+    if (shRec > 0) {   // 【追加 0.12314】同じ範囲の点の sh (1 点 shRec バイト) を先に渡す
+      const sb = new Uint8Array(await file.slice(shAt + i * shRec, shAt + (i + m) * shRec).arrayBuffer());
+      new Uint8Array(k.memory.buffer, shBuf, sb.length).set(sb);
+      k.gs_sh_pending(shBuf, sb.length);
+    }
     k.gs_chunk(buf, bytes.length, i);
     progress((i + m) / total, (i + m).toLocaleString('ja-JP') + ' / ' + total.toLocaleString('ja-JP') + ' 個');
   }
   k.free8(buf, per * rec);
+  if (shBuf) { k.gs_sh_pending(0, 0); k.free8(shBuf, per * shRec); }
   return { ...finish(k, total, splat, compressed), step };
 }
 
