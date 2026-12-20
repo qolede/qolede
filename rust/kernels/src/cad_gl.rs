@@ -5,7 +5,7 @@
 // 並びは図面を開いたときと、円弧を細かく割り直すとき (倍率が 4 倍変わったとき) だけ作り直す。
 // まだ GPU で描かない図形 (文字・寸法・ハッチングなど) は「JS で描く図形」として、描く順のどこに挟まるかを返す。
 use std::vec::Vec;
-use crate::cad_draw::{scene_ref, Scene, HEAD, K_ARC, K_CIRCLE, K_GROUP, K_JS, K_LINE, K_POLY, K_SOLID, K_WIPEOUT};
+use crate::cad_draw::{scene_ref, Scene, HEAD, K_ARC, K_CIRCLE, K_GROUP, K_JS, K_SKIP, K_LINE, K_POLY, K_SOLID, K_WIPEOUT};
 
 #[link(wasm_import_module = "env")]
 extern "C" {
@@ -132,6 +132,7 @@ pub extern "C" fn cad_gl_build(id: usize, lod: f64, ox: f64, oy: f64) -> i32 {
             let k = e[0] as u32;
             // 【追加 0.10844】寸法の頭は描かない (子は後に続く図形として描く)
             if k == K_GROUP { last = None; continue; }
+            if k == K_SKIP { continue; }   // 【追加 0.12203】描かない図形 (canvas の renderEntity が何もしないのと同じに、破線のつながりは切らない)
             if k == K_JS || k > K_WIPEOUT {
                 j.push((o.len() / STRIDE) as u32); j.push(i as u32);
                 last = None;
