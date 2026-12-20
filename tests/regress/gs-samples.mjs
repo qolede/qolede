@@ -156,7 +156,55 @@ export function glbBytes(g) {
   return new Uint8Array(head);
 }
 
+function toHalf(v) {   // f32 → binary16 (丸めは最も近い偶数でなくてよい。試験の許容の中)
+  const f = new Float32Array([v]), u = new Uint32Array(f.buffer)[0];
+  const sign = (u >>> 16) & 0x8000; let e = ((u >>> 23) & 255) - 127 + 15; let m = u & 0x7fffff;
+  if (e <= 0) { if (e < -10) return sign; m = (m | 0x800000) >> (1 - e); return sign | ((m + 0x1000) >> 13); }
+  if (e >= 31) return sign | 0x7c00;
+  return sign | (e << 10) | ((m + 0x1000) >> 13);
+}
+/** .ksplat (GaussianSplats3D。version 0.1。区画 1 つ)。level 0 = f32、level 1 = 中心が u16 (桶の中心からの差)・大きさと回転が半精度。桶は 256 点ごと (最後は一部だけ) */
+export function ksplatBytes(g, level = 1) {
+  const n = g.length, bucket = 256, bps = level === 0 ? 44 : 24;
+  const full = Math.floor(n / bucket), partial = n % bucket ? 1 : 0, bcount = full + partial;
+  const centers = [];
+  let dev = 0;
+  for (let b = 0; b < bcount; b++) {
+    const lo = b * bucket, hi = Math.min(n, lo + bucket), c = [0, 0, 0];
+    for (let i = lo; i < hi; i++) for (let a = 0; a < 3; a++) c[a] += g[i].p[a] / (hi - lo);
+    centers.push(c);
+    for (let i = lo; i < hi; i++) for (let a = 0; a < 3; a++) dev = Math.max(dev, Math.abs(g[i].p[a] - c[a]));
+  }
+  const block = level === 0 ? 0 : dev * 2 * 1.02, range = 32767, sf = block / 2 / range;
+  const bstore = level === 0 ? 0 : 12;
+  const metaBytes = level === 0 ? 0 : partial * 4, bucketBytes = level === 0 ? 0 : bcount * 12;
+  const secBytes = metaBytes + bucketBytes + n * bps;
+  const buf = Buffer.alloc(4096 + 1024 + secBytes);
+  buf[0] = 0; buf[1] = 1; buf.writeUInt32LE(1, 4); buf.writeUInt32LE(1, 8); buf.writeUInt32LE(n, 12); buf.writeUInt32LE(n, 16); buf.writeUInt16LE(level, 20);
+  const h = 4096;
+  buf.writeUInt32LE(n, h); buf.writeUInt32LE(n, h + 4);
+  if (level >= 1) { buf.writeUInt32LE(bucket, h + 8); buf.writeUInt32LE(bcount, h + 12); buf.writeFloatLE(block, h + 16); buf.writeUInt16LE(bstore, h + 20); buf.writeUInt32LE(range, h + 24); buf.writeUInt32LE(full, h + 32); buf.writeUInt32LE(partial, h + 36); }
+  buf.writeUInt32LE(secBytes, h + 28); buf.writeUInt16LE(0, h + 40);
+  let at = 4096 + 1024;
+  if (level >= 1) {
+    if (partial) { buf.writeUInt32LE(n % bucket, at); at += 4; }
+    centers.forEach(c => c.forEach(v => { buf.writeFloatLE(v, at); at += 4; }));
+  }
+  g.forEach((s, i) => {
+    const o = at + i * bps, b = Math.floor(i / bucket), l = Math.hypot(...s.q), q = s.q.map(v => v / l);
+    if (level === 0) {
+      s.p.forEach((v, a) => buf.writeFloatLE(v, o + a * 4)); s.sc.forEach((v, a) => buf.writeFloatLE(v, o + 12 + a * 4)); q.forEach((v, a) => buf.writeFloatLE(v, o + 24 + a * 4));
+      s.col.forEach((c, a) => { buf[o + 40 + a] = Math.round(Math.max(0, Math.min(1, c)) * 255); }); buf[o + 43] = Math.round(s.op * 255);
+    } else {
+      s.p.forEach((v, a) => buf.writeUInt16LE(Math.max(0, Math.min(65535, Math.round((v - centers[b][a]) / sf + range))), o + a * 2));
+      s.sc.forEach((v, a) => buf.writeUInt16LE(toHalf(v), o + 6 + a * 2)); q.forEach((v, a) => buf.writeUInt16LE(toHalf(v), o + 12 + a * 2));
+      s.col.forEach((c, a) => { buf[o + 20 + a] = Math.round(Math.max(0, Math.min(1, c)) * 255); }); buf[o + 23] = Math.round(s.op * 255);
+    }
+  });
+  return new Uint8Array(buf);
+}
+
 export function makeSamples() {
   const g = sceneGaussians();
-  return { 'scene.ply': plyBytes(g), 'scene.splat': splatBytes(g), 'scene.compressed.ply': compressedPlyBytes(g), 'scene.spz': spzBytes(g), 'scene.glb': glbBytes(g) };
+  return { 'scene.ply': plyBytes(g), 'scene.splat': splatBytes(g), 'scene.compressed.ply': compressedPlyBytes(g), 'scene.spz': spzBytes(g), 'scene.glb': glbBytes(g), 'scene.ksplat': ksplatBytes(g) };
 }

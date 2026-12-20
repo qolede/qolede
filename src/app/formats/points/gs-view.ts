@@ -11,7 +11,7 @@ import { openKernels } from '../../../common/kernels';
 import { ZipReader } from '../../../common/zip';
 import type { KernelsExports } from '../../../common/kernels';
 import { FormatError, UserError, failText } from '../../../common/errors';
-import { GS_CHUNK_BYTES as CHUNK_BYTES, GS_HEAD_BYTES as HEAD_BYTES, GS_MAX_SPLATS as MAX_SPLATS, GS_SPZ_BYTES as SPZ_BYTES, GS_GLB_BYTES as GLB_BYTES } from '../../../common/limits';
+import { GS_CHUNK_BYTES as CHUNK_BYTES, GS_HEAD_BYTES as HEAD_BYTES, GS_MAX_SPLATS as MAX_SPLATS, GS_SPZ_BYTES as SPZ_BYTES, GS_GLB_BYTES as GLB_BYTES, GS_KSPLAT_BYTES as KSPLAT_BYTES } from '../../../common/limits';
 import { mat4LookAt, mat4Perspective } from '../../../common/gl-common';
 import { htmlButton, htmlEl } from '../../../common/html';
 import { Busy } from '../../base/busy';
@@ -32,7 +32,7 @@ interface Loaded { k: KernelsExports; n: number; total: number; step: number; ce
 
 /** 3DGS として開けるか。.splat は拡張子、PLY は見出しの欄 (3DGS の欄が全部ある 2 進の PLY) で見分ける */
 async function sniff(file: File): Promise<boolean> {
-  if (/\.(splat|sog|spz)$/i.test(file.name)) return true;
+  if (/\.(splat|sog|spz|ksplat)$/i.test(file.name)) return true;
   if (/\.glb$/i.test(file.name)) return (await glbHead(file))?.gs === true;   // 【追加 0.12302】KHR_gaussian_splatting を使う GLB
   if (!/\.ply$/i.test(file.name)) return false;
   try {
@@ -44,6 +44,26 @@ async function sniff(file: File): Promise<boolean> {
     k.free(p, Math.max(1, head.length));
     return r === 0;
   } catch { return false; }
+}
+
+/** .ksplat (GaussianSplats3D の形式。区画・桶の表つき) を読む。全体を部品の記憶に置いて変換するのは部品 (gs_ksplat.rs) */
+async function loadKsplat(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
+  const k = openKernels();
+  if (file.size > KSPLAT_BYTES) throw new FormatError('.ksplat が大きすぎます (' + Math.round(KSPLAT_BYTES / 1048576) + ' MB まで)');
+  progress(0.05, '.ksplat を読んでいます');
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (!alive()) throw new UserError('中止しました');
+  const p = k.alloc8(Math.max(1, bytes.length)) >>> 0;
+  new Uint8Array(k.memory.buffer, p, bytes.length).set(bytes);
+  progress(0.5, 'ガウスに変換しています');
+  const total = bytes.length >= 20 ? new DataView(bytes.buffer).getUint32(16, true) : 0;
+  const r = k.gs_ksplat_build(p, bytes.length, MAX_SPLATS);
+  k.free8(p, Math.max(1, bytes.length));
+  if (r !== 0) {
+    throw new FormatError(r === 1 ? '.ksplat のファイルではありません (小さすぎます)' : r === 2 ? 'この version の .ksplat には対応していません (0.1 以上を読めます)'
+      : r === 3 ? '.ksplat の圧縮の段・SH の次数が未知です' : r === 4 ? '.ksplat が途中で切れているか、区画の表が正しくありません' : '.ksplat にガウスがありません');
+  }
+  return finish(k, total, false, false);
 }
 
 /** GLB の見出しと JSON の塊 (小さいので TS で読む)。GLB でなければ null。gs = KHR_gaussian_splatting を使う primitive があるか */
@@ -259,7 +279,7 @@ export const GsView = {
     const busy = Busy.show(wrap, '3D Gaussian Splatting を読み込んでいます', { cancel: () => { GsView.gen++; busy.done(); wrap.textContent = ''; wrap.appendChild(htmlEl('div', 'pv-msg', '読み込みを中止しました')); }, cancelNow: file.size > (64 << 20) });
     let d: Loaded;
     try {
-      d = await (/\.sog$/i.test(file.name) ? loadSog : /\.spz$/i.test(file.name) ? loadSpz : /\.glb$/i.test(file.name) ? loadGlb : load)(file, live, (f, s) => busy.set(f, s));
+      d = await (/\.sog$/i.test(file.name) ? loadSog : /\.spz$/i.test(file.name) ? loadSpz : /\.glb$/i.test(file.name) ? loadGlb : /\.ksplat$/i.test(file.name) ? loadKsplat : load)(file, live, (f, s) => busy.set(f, s));
     } catch (e) {
       if (!live()) return false;
       busy.done();
