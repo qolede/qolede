@@ -603,6 +603,10 @@ export interface KernelsExports {
   chalk_xmp(t: number, n: number): void;
   /** 【追加 0.10992】蔵衛門の独自の記録 (t は UTF-16) の欄。takeResult = [[名前, 値]…] か null */
   chalk_vendor(t: number, n: number): void;
+  /** 【追加 0.10993】OpenDocument の META-INF/manifest.xml (t は UTF-16) の暗号の記録。takeResult = JSON ({err:1}・null・{entries, whole}) */
+  odf_manifest(t: number, n: number): void;
+  /** 【追加 0.10993】manifest から encryption-data を外す。takeResult = UTF-16LE の文字 */
+  odf_manifest_strip(t: number, n: number): void;
   gltf_arr_ptr(id: number): number;
   gltf_arr_len(id: number): number;
   gltf_arr_kind(id: number): number;

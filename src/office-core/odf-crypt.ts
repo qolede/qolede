@@ -17,14 +17,14 @@
 // 合言葉はどこにも保存しない。
 // =================================================================================================
 import { argon2id } from '../common/argon2';
-import { base64ToBytes } from '../common/base64';
 import { blowfishCfbDecrypt } from '../common/blowfish';
 import { inflate64 } from '../common/inflate64';
 import { ODF_ARGON2_WORK_KIB, ODF_KEY_ITERATIONS, OFFICE_PART_BYTES } from '../common/limits';
 import { ZipReader } from '../common/zip';
 import { decodeXmlBytes } from '../common/text-encoding';
 import { storedZip } from './flat-opc';
-import { OfficeError, openZip, parseXml } from './prelude';
+import { OfficeError, openZip } from './prelude';
+import { takeResult, u16String, utf16Bytes, withKernels } from '../common/kernels';   // 【追加 0.10993】
 
 export interface OdfCryptEntry {
   path: string;                 // ZIP の中の名前 (manifest:full-path)
@@ -65,38 +65,18 @@ export async function odfEncryptionOf(buf: ArrayBuffer): Promise<OdfCryptInfo | 
   return parseOdfManifest(text);
 }
 
-/** manifest.xml の暗号の記録を読む。暗号化した部品が無ければ null */
+/** manifest.xml の暗号の記録を読む。暗号化した部品が無ければ null。
+ *  【変更 0.10993】読みは計算の部品 (rust/kernels の odf_manifest.rs の odf_manifest。XML は xml.rs、base64 も部品)。0.10992 までの TS は
+ *  tests/unit/ref/odf-10993/odf-crypt.ts */
 export function parseOdfManifest(text: string): OdfCryptInfo | null {
-  const doc = parseXml(text, 'META-INF/manifest.xml');
-  const entries: OdfCryptEntry[] = [];
-  const at = (el: Element | null, name: string) => {
-    if (!el) return null;
-    for (const a of Array.from(el.attributes)) if (a.name.replace(/^.*:/, '') === name) return a.value;   // 接頭辞は見ない (loext: と manifest: の両方)
-    return null;
+  type J = { err?: 1; entries: (Omit<OdfCryptEntry, 'checksum' | 'iv' | 'salt'> & { checksum: number[] | null; iv: number[]; salt: number[] })[]; whole: boolean } | null;
+  const j = withKernels((k, put) => { k.odf_manifest(put(utf16Bytes(text)).ptr, text.length); return JSON.parse(new TextDecoder().decode(takeResult(k))) as J; });
+  if (j?.err) throw new OfficeError('META-INF/manifest.xml を読めませんでした (XML として壊れています)。');
+  if (!j) return null;
+  return {
+    entries: j.entries.map(e => ({ ...e, checksum: e.checksum ? new Uint8Array(e.checksum) : null, iv: new Uint8Array(e.iv), salt: new Uint8Array(e.salt) })),
+    whole: j.whole
   };
-  const child = (el: Element, name: string) => Array.from(el.children).find(c => c.localName.replace(/^.*:/, '') === name) || null;
-  for (const fe of Array.from(doc.getElementsByTagName('*')).filter(e => e.localName.replace(/^.*:/, '') === 'file-entry')) {
-    const ed = child(fe, 'encryption-data');
-    if (!ed) continue;
-    const al = child(ed, 'algorithm'), kd = child(ed, 'key-derivation'), sk = child(ed, 'start-key-generation');
-    const kdf = at(kd, 'key-derivation-name') || '';
-    const argon = /argon2id$/i.test(kdf);
-    const startKey = sk ? at(sk, 'start-key-generation-name') || '' : 'SHA1';
-    const b64 = (v: string | null) => { try { return v ? base64ToBytes(v) : new Uint8Array(0); } catch { return new Uint8Array(0); } };
-    entries.push({
-      path: (at(fe, 'full-path') || '').replace(/^\/+/, ''),
-      size: Number(at(fe, 'size')) || 0,
-      checksumType: at(ed, 'checksum-type') || '', checksum: at(ed, 'checksum') ? b64(at(ed, 'checksum')) : null,
-      algorithm: at(al, 'algorithm-name') || '', iv: b64(at(al, 'initialisation-vector')),
-      kdf, salt: b64(at(kd, 'salt')), iterations: Number(at(kd, 'iteration-count')) || 0,
-      keySize: Number(at(kd, 'key-size')) || 16,
-      // LibreOffice 24.2 は loext:argon2-*、ODF 1.5 の案は manifest:argon2-* (どちらも局所名は同じ)
-      argon2: argon ? { iterations: Number(at(kd, 'argon2-iterations')) || 0, memoryKiB: Number(at(kd, 'argon2-memory')) || 0, lanes: Number(at(kd, 'argon2-lanes')) || 0 } : null,
-      startKey, startKeySize: sk ? Number(at(sk, 'key-size')) || (/sha256/i.test(startKey) ? 32 : 20) : 20,
-    });
-  }
-  if (!entries.length) return null;
-  return { entries, whole: entries.some(e => e.path === 'encrypted-package') };
 }
 
 /** 種類を見分ける名前の言い回し (確かめの値・はじめの鍵) */
@@ -250,7 +230,7 @@ export async function odfDecryptZip(buf: ArrayBuffer, info: OdfCryptInfo, passwo
   return storedZip(files);
 }
 
-/** manifest から暗号の記録 (manifest:encryption-data) を外す。外した file-entry の大きさの記録は残す */
+/** manifest から暗号の記録 (manifest:encryption-data) を外す。外した file-entry の大きさの記録は残す。【変更 0.10993】部品の odf_manifest_strip */
 function stripEncryption(text: string): string {
-  return text.replace(/<([\w.-]+:)?encryption-data\b[\s\S]*?<\/\1?encryption-data\s*>/g, '').replace(/<([\w.-]+:)?encryption-data\b[^>]*\/>/g, '');
+  return withKernels((k, put) => { k.odf_manifest_strip(put(utf16Bytes(text)).ptr, text.length); const r = takeResult(k); return u16String(new Uint16Array(r.buffer, r.byteOffset, r.byteLength >> 1)); });
 }
