@@ -560,6 +560,8 @@ export interface KernelsExports {
   gs_sh_degree(): number;   // 【追加 0.12311】球面調和関数の高次の次数 (0 = 無し)
   gs_colors(ex: number, ey: number, ez: number): number;
   gs_cols_ptr(): number;
+  gs_extent(): void;   // 【追加 0.12312】軸ごとの分位 (OUT_F64 に 303 個)
+  gs_crop(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, minOp: number): number;
   // 【追加 0.9801】3DS の物ごとの法線と三角形 (tds.rs)
   tds_obj(v: number, nv: number, f: number, nf: number, sg: number): void;
   tds_emit(list: number, n: number, want: number, tex: number, ntex: number, x0: number, x1: number, x2: number, x3: number): void;
