@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.953】3 回目のコード全体のレビュー (0.952 が対象) の直しのうち、本体 (src/app) と DOM の要る分を確かめる。
 import { describe, expect, test } from 'vitest';
-import { extractRecordItems, extractSmartLabel, findRecordNode } from '../../src/app/delivery/file-kinds';
+import { extractRecordItems, findRecordNode } from '../../src/app/delivery/file-kinds';
+import { extractSmartLabel } from './ref/folder-scan-ts/smart';
 import { isTreeManagementXml } from '../../src/app/delivery/xml-in-tree';
 import { Exif } from '../../src/app/formats/image/exif';
 import { DataSearch } from '../../src/app/formats/data/data-search';
