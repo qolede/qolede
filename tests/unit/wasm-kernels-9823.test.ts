@@ -9,6 +9,8 @@ import { describe, expect, test } from 'vitest';
 import { readCfb } from '../../src/office-core/cfb';
 import * as New from '../../src/office-core/visio/vsd-stream';
 import * as Ref from './ref/vsd-stream-ts';
+// 【変更 0.10985】ストリームの木 (vsdTree) は部品の vsd_doc.rs に移した。木は 0.10984 の版 (ref/visio-10985、ほどく所とチャンクは今の部品を呼ぶ) で比べる
+import { vsdTree } from './ref/visio-10985/vsd-stream';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);
 let seed = 9823;
@@ -17,8 +19,8 @@ const randBytes = (n: number) => { const b = new Uint8Array(n); for (let i = 0; 
 const sha = (b: Uint8Array) => crypto.createHash('sha256').update(b).digest('hex').slice(0, 16) + ':' + b.length;
 const run = <T>(f: () => T): T | string => { try { return f(); } catch (e) { return '例外: ' + (e as Error).name + ' ' + (e as Error).message; } };
 const chunkView = (cs: New.VsdChunk[]) => cs.map(c => [c.type, c.id, c.level, c.list, c.trailer, sha(c.data)]);
-const treeView = (s: New.VsdStream): unknown => [s.ptr, s.idx, sha(s.data), s.shift, s.blob ? sha(s.blob) : null, s.chunks ? chunkView(s.chunks) : null, s.children.map(treeView)];
-const docView = (d: New.VsdDoc | string) => (typeof d === 'string' ? d : JSON.stringify([d.version, d.streams, treeView(d.root)]));
+const treeView = (s: ReturnType<typeof vsdTree>['root']): unknown => [s.ptr, s.idx, sha(s.data), s.shift, s.blob ? sha(s.blob) : null, s.chunks ? chunkView(s.chunks) : null, s.children.map(treeView)];
+const docView = (d: ReturnType<typeof vsdTree> | string) => (typeof d === 'string' ? d : JSON.stringify([d.version, d.streams, treeView(d.root)]));
 
 describe('Visio のストリームを Rust で読む版が凍結した TypeScript と同じ', () => {
   test('ほどく (乱数・上限すれすれ・途中で切れたもの)', () => {
@@ -55,13 +57,13 @@ describe('Visio のストリームを Rust で読む版が凍結した TypeScrip
       let vd: Uint8Array | null = null;
       try { vd = readCfb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)).stream('VisioDocument'); } catch { continue; }
       if (!vd) continue;
-      const a = docView(run(() => New.vsdTree(vd!, lim)));
+      const a = docView(run(() => vsdTree(vd!, lim)));
       expect(a).toBe(docView(run(() => Ref.vsdTree(vd!, lim))));
       if (!a.startsWith('例外')) read++;
       for (let k = 0; k < 30; k++) {
         const m = vd.slice(0, rnd(3) ? vd.length : rnd(vd.length));
         for (let j = rnd(6); j > 0; j--) m[rnd(m.length)] = rnd(256);
-        expect(docView(run(() => New.vsdTree(m, lim)))).toBe(docView(run(() => Ref.vsdTree(m, lim))));
+        expect(docView(run(() => vsdTree(m, lim)))).toBe(docView(run(() => Ref.vsdTree(m, lim))));
       }
     }
     expect(read).toBeGreaterThan(0);

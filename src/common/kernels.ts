@@ -573,6 +573,9 @@ export interface KernelsExports {
   /** 【追加 0.10984】要素の id の並びで部品を作る (sg_els_out で takeF64 = [部品の数, 打ち切りの残り, 要素の番号…]) */
   sg_els(ids: number, n: number): void;
   sg_els_out(): void;
+  /** 【追加 0.10985】Visio (.vsd) の VisioDocument を読む (lims は 7 つの f64 の位置。takeResult = JSON)。vsd_doc_bytes で貼った画像のバイト (takeResult) */
+  vsd_doc(p: number, n: number, lims: number): void;
+  vsd_doc_bytes(): void;
   gltf_arr_ptr(id: number): number;
   gltf_arr_len(id: number): number;
   gltf_arr_kind(id: number): number;
