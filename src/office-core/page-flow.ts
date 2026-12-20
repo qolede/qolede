@@ -3,11 +3,11 @@ import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 まで�
 import { ommlParaMaths, ommlToMath } from './omml';
 import { mathDom } from './odf-math';
 import { Dml } from './dml';
-import { DocxDoc, applyProps, descendants, fieldKind, paraItems, readPPr, readRPr, readSectPr, readTblPr, readTcPr, readTrPr, readAnchor, roman, runItems, simpleFlow, tblLookOf, tblPrInto, tcPrInto, readVml, wBorderCss } from './docx';
+import { DocxDoc, applyProps, descendants, fieldKind, paraItems, readRPr, readSectPr, readTblPr, readTcPr, readTrPr, readAnchor, roman, runItems, simpleFlow, tblLookOf, tblPrInto, tcPrInto, readVml, wBorderCss } from './docx';
 import { TWIPS_PER_PT, twPx } from './units';
 import type { OfficeRel } from './prelude';
 import type { DmlCtx } from './dml';
-import type { ParaItem, RunHead, RunItem, RunRuby, VmlNode, TblProps, TblState, TcProps, TcState, WBorder, WFlow, WPPr, WRPr } from './docx';
+import type { ParaHead, ParaItem, RunHead, SectProps, RunItem, RunRuby, VmlNode, TblProps, TblState, TcProps, TcState, WBorder, WFlow, WPPr, WRPr } from './docx';
 import { yieldToMain } from '../common/yield-main';   // 【追加 0.3756】K9
 import { WORD_NEST_DEPTH } from '../common/limits';   // 【追加 0.5381】
 // 【追加 0.325】型。セクション (用紙の大きさ・余白・段組み・文書グリッド・ヘッダーとフッターの関係 ID。長さは twip)
@@ -113,12 +113,14 @@ class PageFlow {
 // 【変更 0.353】DocxDoc の prototype に足すもの。this を DocxDoc として型を検査する (noImplicitThis)
 const docxFlow = {
   // セクションの設定 (sectPr: 用紙・余白・ヘッダーとフッターの位置・段組・縦書き・行の格子・始まりのページ番号) を読む
-  parseSect(sp: Element | null): WSect {
+  parseSect(sp: Element | null): WSect { return this.sectOf(sp ? readSectPr(sp) : null); },
+  // 【変更 0.11210】読んだ設定 (sect_json。段落の中の w:sectPr は para_items の頭が読む) を受ける
+  sectOf(so: SectProps | null): WSect {
     const s: WSect = { pgW: 11906, pgH: 16838, mT: 1985, mB: 1701, mL: 1701, mR: 1701, hdr: 851, ftr: 992, cols: 1, colSp: 425,
       type: 'nextPage', titlePg: false, vertical: false, grid: null, headers: {}, footers: {}, pgStart: null };
-    if (!sp) return s;
+    if (!so) return s;
     // 【変更 0.10784】読みは rust/kernels/src/docx.rs の sect_json。ヘッダーとフッターの関係 Id は前と同じ順に入れる
-    const { hdrs, ftrs, ...o } = readSectPr(sp);
+    const { hdrs, ftrs, ...o } = so;
     Object.assign(s, o);
     if (o.grid) s.grid = { ...o.grid };
     for (const [t, id] of hdrs) s.headers[t] = id;
@@ -152,7 +154,8 @@ const docxFlow = {
     if (!body) throw new OfficeError('文書の本文が見つかりませんでした。');
     const blocks = this.flatten(body, []);
     const sects: WSect[] = [];
-    for (const b of blocks) if (b.localName === 'p') { const sp = ooxmlPath(b, 'pPr', 'sectPr'); if (sp) sects.push(this.parseSect(sp)); }
+    // 【変更 0.11210】段落の w:pPr の w:sectPr は para_items の頭が読む
+    for (const b of blocks) if (b.localName === 'p') { const so = paraItems(b)[0][4]; if (so) sects.push(this.sectOf(so)); }
     sects.push(this.parseSect(ooxmlChild(body, 'sectPr')));
     // ヘッダー・フッターの指定が無いセクションは、前のセクションのものを使う
     for (let i = 1; i < sects.length; i++) {
@@ -171,7 +174,7 @@ const docxFlow = {
       if (opts.stale && opts.stale()) return;
       if (b.localName === 'p') await this.renderPara(b, ctx, flow);
       else { flow.append(await this.renderTable(b, ctx), true); ctx.prev = null; }
-      if (b.localName === 'p' && ooxmlPath(b, 'pPr', 'sectPr')) {
+      if (b.localName === 'p' && paraItems(b)[0][4]) {
         si++;
         const ns = sects[Math.min(si, sects.length - 1)];
         ctx.sect = ns;
@@ -213,12 +216,14 @@ const docxFlow = {
   },
 
   // ---- 段落 ---------------------------------------------------------------------------------
-  paraProps(pPr: Element | null, ctx: WRenderCtx) {
-    const sid = ooxmlAttr(ooxmlChild(pPr, 'pStyle'), 'val') || this.defParaStyle;
+  // 【変更 0.11210】段落スタイルと w:pPr の重ね方は para_items の頭 (0.11209 までは w:pPr の要素を読んでいた。tests/unit/ref/docx-para-ts.ts)
+  paraProps(head: ParaHead, ctx: WRenderCtx) {
+    const ops = head[2];
+    const sid = head[1] || this.defParaStyle;
     const isDef = sid === this.defParaStyle;
     // 表のスタイルは「標準」段落スタイルより強く、他の段落スタイルより弱い (Word と同じ)
     let P = isDef ? { ...this.defP, ...this.styleP(sid), ...ctx.tblP } : { ...this.defP, ...ctx.tblP, ...this.styleP(sid) };
-    const dir = readPPr(pPr, {});
+    const dir = applyProps({} as WPPr, ops);
     const numId = dir.numId !== undefined ? dir.numId : P.numId;
     const ilvl = dir.ilvl !== undefined ? dir.ilvl : (P.ilvl || 0);
     let numInfo = null;
@@ -229,7 +234,7 @@ const docxFlow = {
         numInfo = { numId, ilvl, lvl: L.lvl };
       }
     }
-    P = readPPr(pPr, P);
+    P = applyProps(P, ops);
     const baseR = isDef ? { ...this.defR, ...this.styleR(sid), ...ctx.tblR } : { ...this.defR, ...ctx.tblR, ...this.styleR(sid) };
     return { sid, P, baseR, numInfo };
   },
@@ -279,9 +284,9 @@ const docxFlow = {
   },
   // 段落 1 つを描く。番号・タブ・フィールド・脚注の印・図を含めて行を組み、ページの区切りも見る
   async renderPara(p: Element, ctx: WRenderCtx, flow: WFlow) {
-    const pPr = ooxmlChild(p, 'pPr');
-    const { sid, P, baseR, numInfo } = this.paraProps(pPr, ctx);
-    const markR = readRPr(ooxmlChild(pPr, 'rPr'), baseR);
+    const head = paraItems(p)[0];
+    const { sid, P, baseR, numInfo } = this.paraProps(head, ctx);
+    const markR = applyProps(baseR, head[3]);
     if (P.pbb && ctx.allowBreaks && flow.breakPage) flow.breakPage();
     const el = htmlEl('p', 'ofd-p');
     const geo = this.applyP(el, P, markR, ctx);
@@ -350,11 +355,11 @@ const docxFlow = {
     const ops = paraItems(p);
     let els: Element[] | null = null;
     const el = (i: number) => (els ??= descendants(p))[i];
-    await this.inlineOps(ops, 0, ops.length, el, pb, ctx, R0);
+    await this.inlineOps(ops, 1, ops.length, el, pb, ctx, R0);   // 【変更 0.11210】頭 (段落の書式) は飛ばす
   },
-  async inlineOps(ops: ParaItem[], from: number, to: number, el: (i: number) => Element, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr) {
+  async inlineOps(ops: (ParaHead | ParaItem)[], from: number, to: number, el: (i: number) => Element, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr) {
     for (let i = from; i < to; i++) {
-      const o = ops[i];
+      const o = ops[i] as ParaItem;
       switch (o[0]) {
         case 'r': await this.renderRun(el(o[1]), pb, ctx, R0); break;
         case 'h': {
