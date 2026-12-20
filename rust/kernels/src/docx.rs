@@ -353,16 +353,49 @@ pub(crate) fn sect_json(s: &mut String, d: &Doc, sp: usize) {
     match c("pgNumType") { Some(e) if attr(d, e, "start").is_some() => json_num(s, num_or(attr(d, e, "start"), 1.0)), _ => s.push_str("null") }
     s.push('}');
 }
-// ---- 【追加 0.10831】ラン (w:r) の中身の並び (page-flow.ts の renderRun が子を読んでいた所。0.10784 までは tests/unit/ref/docx-run-ts.ts) ----
+// ---- 【追加 0.10831】ラン (w:r) の中身の並び (page-flow.ts の renderRun が子を読んでいた所。0.10784 までは tests/unit/ref/docx-run-ts.ts、【変更 0.11032】書式・図・脚注・ルビも。0.11031 までは tests/unit/ref/docx-run2-ts.ts) ----
+/// 子孫の要素の文書の順の番号 (要素の番号 → 番号。子孫でなければ u32::MAX。docx.ts の descendants と同じ順)
+fn pre_index(d: &Doc, root: usize) -> Vec<u32> {
+    let mut pre = vec![u32::MAX; d.els.len()];
+    let mut st: Vec<usize> = Vec::new();
+    for c in d.els[root].kids.iter().rev() { if let crate::xml::Child::E(k) = c { st.push(*k); } }
+    let mut n = 0u32;
+    while let Some(e) = st.pop() {
+        pre[e] = n; n += 1;
+        for c in d.els[e].kids.iter().rev() { if let crate::xml::Child::E(k) = c { st.push(*k); } }
+    }
+    pre
+}
+/// ooxmlAll(e, name) (要素の子孫で局所名の合うものを文書の順に。e 自身は入らない)
+fn desc_named(d: &Doc, e: Option<usize>, name: &str) -> Vec<usize> {
+    let mut out = Vec::new();
+    let Some(e) = e else { return out };
+    let mut st: Vec<usize> = Vec::new();
+    for c in d.els[e].kids.iter().rev() { if let crate::xml::Child::E(k) = c { st.push(*k); } }
+    while let Some(x) = st.pop() {
+        if eq(&d.els[x].local, name) { out.push(x); }
+        for c in d.els[x].kids.iter().rev() { if let crate::xml::Child::E(k) = c { st.push(*k); } }
+    }
+    out
+}
+/// w:rPr の重ね方の並び (無ければ null) と rStyle (無ければ null)
+fn rpr_and_style(s: &mut String, d: &Doc, rpr: Option<usize>) {
+    match rpr { Some(p) => rpr_ops(s, d, p), None => s.push_str("null") }
+    s.push(','); opt_str(s, rpr.and_then(|p| oa(d, kid(d, Some(p), "rStyle"), "val")));
+}
 /// w:r → [[種類, 値?]…] (子の順、w:rPr は飛ばす)。f = fldChar の種類、i = instrText の文字、t = 文字、tab、br (改ページなら true)、cr、lrpb、
-/// x = そのまま足す字 (改行しないハイフン・任意のハイフン・w:sym を書体で写した字)、e = 要素が要るもの (子の要素の何番目か: 図・VML・AlternateContent・
-/// 脚注の参照・ルビ)、nr = 脚注の番号の印、pg = ページ番号、sep = 脚注の区切り線。知らない子は入れない
+/// x = そのまま足す字 (改行しないハイフン・任意のハイフン・w:sym を書体で写した字)、nr = 脚注の中の番号の印、pg = ページ番号、sep = 脚注の区切り線。
+/// 【変更 0.11032】頭に ["R", w:rPr の重ね方 (無ければ null), rStyle] を置く。図はランの子孫の文書の順の番号で ["d", 番号] DrawingML・["v", 番号] VML
+/// (AlternateContent は Choice の drawing か、無ければ Fallback の pict・object をすべて)。["n", "fn"/"en", id] 脚注・文末脚注の参照、
+/// ["ruby", 親字の書式の並び, rStyle, 親字, ルビ]。0.11031 までは e = 子の要素の何番目か を返し、page-flow.ts が要素を読んでいた
 pub(crate) fn run_items(s: &mut String, d: &Doc, r: usize) {
-    s.push('[');
-    let mut n = 0;
-    for (k, c) in kids(d, Some(r), None).into_iter().enumerate() {
+    let pre = pre_index(d, r);
+    s.push_str("[[\"R\",");
+    rpr_and_style(s, d, kid(d, Some(r), "rPr"));
+    s.push(']');
+    for c in kids(d, Some(r), None) {
         let ln = &d.els[c].local[..];
-        let mut it = |s: &mut String, tag: &str| { if n > 0 { s.push(','); } n += 1; s.push_str("[\""); s.push_str(tag); s.push('"'); };
+        let it = |s: &mut String, tag: &str| { s.push_str(",[\""); s.push_str(tag); s.push('"'); };
         if eq(ln, "rPr") { continue; }
         if eq(ln, "fldChar") { it(s, "f"); s.push(','); opt_str(s, attr(d, c, "fldCharType")); }
         else if eq(ln, "instrText") { it(s, "i"); s.push(','); json_str(s, &d.text(c)); }
@@ -377,8 +410,30 @@ pub(crate) fn run_items(s: &mut String, d: &Doc, r: usize) {
             let code = parse_hex(truthy(attr(d, c, "char")).unwrap_or(&[0x30]));
             it(s, "x"); s.push(','); json_str(s, &map_symbol(truthy(attr(d, c, "font")).unwrap_or(&[]), code));
         }
-        else if eq(ln, "drawing") || eq(ln, "pict") || eq(ln, "object") || eq(ln, "AlternateContent") || eq(ln, "footnoteReference") || eq(ln, "endnoteReference") || eq(ln, "ruby") {
-            it(s, "e"); s.push(','); json_num(s, k as f64);
+        else if eq(ln, "drawing") { it(s, "d"); s.push(','); json_num(s, pre[c] as f64); }
+        else if eq(ln, "pict") || eq(ln, "object") { it(s, "v"); s.push(','); json_num(s, pre[c] as f64); }
+        else if eq(ln, "AlternateContent") {
+            let dr = kid(d, Some(c), "Choice").and_then(|ch| kids(d, Some(ch), None).into_iter().find(|&k| eq(&d.els[k].local, "drawing")));
+            if let Some(k) = dr { it(s, "d"); s.push(','); json_num(s, pre[k] as f64); s.push(']'); continue; }
+            for k in kids(d, kid(d, Some(c), "Fallback"), None) {
+                let kl = &d.els[k].local;
+                if eq(kl, "pict") || eq(kl, "object") { it(s, "v"); s.push(','); json_num(s, pre[k] as f64); s.push(']'); }
+            }
+            continue;
+        }
+        else if eq(ln, "footnoteReference") || eq(ln, "endnoteReference") {
+            it(s, "n"); s.push_str(if eq(ln, "footnoteReference") { ",\"fn\"," } else { ",\"en\"," }); opt_str(s, attr(d, c, "id"));
+        }
+        else if eq(ln, "ruby") {
+            let (base, rt) = (kid(d, Some(c), "rubyBase"), kid(d, Some(c), "rt"));
+            it(s, "ruby"); s.push(',');
+            let r1 = desc_named(d, base, "r").first().copied();
+            rpr_and_style(s, d, kid(d, r1, "rPr"));
+            for e in [base, rt] {
+                let mut t = Vec::new();
+                for x in desc_named(d, e, "t") { t.extend_from_slice(&d.text(x)); }
+                s.push(','); json_str(s, &t);
+            }
         }
         else if eq(ln, "footnoteRef") || eq(ln, "endnoteRef") { it(s, "nr"); }
         else if eq(ln, "pgNum") { it(s, "pg"); }
@@ -403,15 +458,7 @@ fn field_kind(s: &mut String, v: &[u16]) {
 /// ["r", 番号] ラン、["h", 関係 Id, anchor, 中の数] ハイパーリンク、["f", 種類, w:rPr の番号 (無ければ -1), rStyle, 中の数] fldSimple、
 /// ["b", 名前] しおり、["m", 番号, 1 なら oMathPara] 数式。「中の数」は続く並びのうち、その入れ物の中のものの数
 fn para_items(s: &mut String, d: &Doc, p: usize) {
-    // 子孫の番号
-    let mut pre = vec![u32::MAX; d.els.len()];
-    let mut st: Vec<usize> = Vec::new();
-    for c in d.els[p].kids.iter().rev() { if let crate::xml::Child::E(k) = c { st.push(*k); } }
-    let mut n = 0u32;
-    while let Some(e) = st.pop() {
-        pre[e] = n; n += 1;
-        for c in d.els[e].kids.iter().rev() { if let crate::xml::Child::E(k) = c { st.push(*k); } }
-    }
+    let pre = pre_index(d, p);
     let mut ops: Vec<String> = Vec::new();
     // 入れ物 (hyperlink・fldSimple) の中を深さ順に (深さが WORD_NEST_DEPTH を超えたら読まない)
     fn walk(d: &Doc, pre: &[u32], ops: &mut Vec<String>, parent: usize, depth: u32) {
