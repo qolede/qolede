@@ -71,6 +71,7 @@ export async function readOdt(src: OdtSrc): Promise<OdtDoc> {
   let images = 0;
   const imgs: (DocImg | null)[] = [];
   for (const f of raw.frames) imgs.push(await frameImg(f));
+  // 文書の枠 f を画像にする。埋め込みのグラフ・数式は SVG に、画像が複数あれば出せる最初のものにし、無ければ空の枠にする
   async function frameImg(f: RawFrame): Promise<DocImg | null> {
     // 埋め込みのグラフ・数式は SVG の絵にする (代わりの画像 [ObjectReplacements の SVM] は表示できないので、こちらを先に)
     if (f.obj) {

@@ -32,6 +32,7 @@ function k(): KernelsExports {
   return K;
 }
 interface Built { F: Float64Array; S: string }
+// 部品の注記の作り (cad_annot_build) を kind で呼ぶ。数の並びと文字を部品のメモリーに渡し、結果の数の並び F と文字 S を取り出して Built にする
 function call(kind: number, nums: ArrayLike<number>, text: string | null): Built {
   const kk = k(), n = nums.length, nb = Math.max(8, n * 8), t = text ?? '', tb = Math.max(8, t.length * 2);
   const dp = kk.alloc8(nb) >>> 0, tp = kk.alloc8(tb) >>> 0;
@@ -238,6 +239,7 @@ export function mtextColsFrom(g: Float64Array, cs: number, value: (i: number) =>
   return { seen: g[cs] === 1, c, defH: g[cs + 8], links };
 }
 const enc = new TextEncoder();
+// DXF の群コードの並び codes から MTEXT の段組みの設定を部品に読ませ、結果 (MtextColRead) を返す。mt に付けるのは applyMtextColumns
 export function mtextColumnsOf(codes: { code: number; value: string }[], mt: CadMtext, linkMap: Map<string, { width: number; defH: number }> | null | undefined, handle?: string, defH0 = NaN) {
   const vs = codes.map(c => enc.encode(c.value));
   let nb = 0;
