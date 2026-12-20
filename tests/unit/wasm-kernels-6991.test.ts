@@ -1,13 +1,14 @@
 // 【追加 0.6991】DWG・DXF の読み取りのうちバイトをなめる所を rust/kernels に移したもの (バイナリ DXF の群コードと値の組 = dxf_binary、
 // DWG のオブジェクトの表 AcDb:Handles = dwg_handles) が、0.6990 までの TypeScript (同じファイルに tokenizeBinaryTs・parseHandlesSectionTs
-// として残した) と同じ結果を返すかを比べる。回数は KERNELS_FUZZ (既定 1500)、種は KERNELS_SEED。
-// KERNELS_DXF・KERNELS_DWG=フォルダー (; 区切り) で実物も比べる (見本はリポジトリに入れない)。DWG は部品を使う・使わないで図面全体を比べる。
+// として残した。parseHandlesSectionTs は 0.11846 で本体から消し tests/unit/ref/dwg-handles-ts.ts に写した) と同じ結果を返すかを比べる。回数は KERNELS_FUZZ (既定 1500)、種は KERNELS_SEED。
+// KERNELS_DXF=フォルダー (; 区切り) で実物も比べる (見本はリポジトリに入れない)。
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { DxfReader, dxfKernelTuning } from '../../src/cad-engine/dxf';
-import { DwgHelpers, dwgKernelTuning } from '../../src/cad-engine/dwg-helpers';
+import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { parseHandlesSectionTs } from './ref/dwg-handles-ts';   // 【変更 0.11846】本体から消した TypeScript の版の写し
 import { DwgReader } from '../../src/cad-engine/dwg';
 import { ParseWarn } from '../../src/cad-engine/model';
 
@@ -97,7 +98,7 @@ function handles(): Uint8Array {
 }
 const handleMap = (u8: Uint8Array, ts: boolean) => {
   const m = new Map<bigint, number>();
-  if (ts) DwgHelpers.parseHandlesSectionTs(u8, m); else DwgHelpers.parseHandlesSection(u8, m);
+  if (ts) parseHandlesSectionTs(u8, m); else DwgHelpers.parseHandlesSection(u8, m);
   return [...m].map(([h, l]) => h + ':' + (Object.is(l, -0) ? '-0' : l)).join(',');
 };
 
@@ -126,14 +127,11 @@ describe('0.6991 バイナリ DXF の組 (dxf_binary) と TypeScript の版', ()
 
 describe('0.6991 DWG のオブジェクトの表 (dwg_handles) と TypeScript の版', () => {
   test('乱数の見本', () => {
-    let kernel = 0;
     for (let i = 0; i < N; i++) {
       const u8 = handles();
       const want = handleMap(u8, true);
       expect(handleMap(u8, false), 'fuzz ' + i).toBe(want);
-      if (dwgKernelTuning.last === 'kernel') kernel++;
     }
-    expect(kernel).toBe(N);
   }, 600000);
   test('2^64 を超えるハンドル・負の位置で打ち切る', () => {
     const b: number[] = [];
@@ -198,22 +196,5 @@ describe('0.6991 実物', () => {
     process.stderr.write(`バイナリ DXF 実物: ${n} 個\n`);
     expect(n).toBeGreaterThan(0);
   }, 1800000);
-  const dwg = files('KERNELS_DWG', /\.dwg$/i);
-  test.skipIf(!dwg.length)('DWG (KERNELS_DWG)', async () => {
-    let n = 0, used = 0;
-    try {
-      for (const f of dwg) {
-        const u8 = new Uint8Array(fs.readFileSync(f));
-        dwgKernelTuning.kernel = true; dwgKernelTuning.last = '';
-        const a = await run(() => DwgReader.parse(u8.slice().buffer, 'x.dwg'));
-        if (dwgKernelTuning.last === 'kernel') used++;
-        dwgKernelTuning.kernel = false;
-        const b = await run(() => DwgReader.parse(u8.slice().buffer, 'x.dwg'));
-        expect(a, 'file ' + n).toBe(b);
-        n++;
-      }
-    } finally { dwgKernelTuning.kernel = true; }
-    process.stderr.write(`DWG 実物: ${n} 個、表を部品で読んだのは ${used} 個\n`);
-    expect(n).toBeGreaterThan(0);
-  }, 1800000);
+  // 【削除 0.11846】DWG の実物で部品を使う・使わないを比べる試験は、TypeScript の版を本体から消したのでやめた (実物は dwg-ref-compare で凍結した読み取りと比べる)
 });
