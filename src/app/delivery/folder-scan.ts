@@ -6,14 +6,14 @@ import { RecentOpen } from '../shell/recent-open';   // 【追加 0.929】
 import { AppState, HIDDEN_EXTENSIONS } from '../base/app-state';
 import { showPreview } from '../shell/show-preview';
 import { TreeMode, buildClassTreeData, isSpecFolder } from './class-tree';
-import { decodeMetaXmlBytes, detectEncodingAndReadText, extractFolderItems, sizeSummaryHtml, extractGroupPath, extractRecordItems, extractSmartLabel, findRecordNode, namesDeliveredFile, folderItemsHtml, getFileCategory, recordFieldsOf, recordItemsHtml, recordLeaves } from './file-kinds';
+import { decodeMetaXmlBytes, detectEncodingAndReadText, sizeSummaryHtml, extractGroupPath, extractRecordItems, extractSmartLabel, findRecordNode, namesDeliveredFile, folderItemsHtml, getFileCategory, recordFieldsOf, recordItemsHtml, recordLeaves } from './file-kinds';
 import type { RecordItem } from './file-kinds';
 import { buildRefIndex, deliveryOfPath, treeRefMark } from './ref-index';
 import { TreeAuth } from './tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { InspectStore } from './inspect-store';   // 【追加 0.1063】
 import { XmlInTree } from './xml-in-tree';   // 【変更 0.1012】0.1011 までは formats/data/data-tree の中継から
 import { FileOrder } from '../shell/file-order';   // 【追加 0.768】ファイルの順序
-import { compareFileName, createXmlOrderCollector, detectXmlProfile } from '../shell/tree-sort';
+import { compareFileName, createXmlOrderCollector, xmlProfileAt } from '../shell/tree-sort';
 import type { SortMeta } from '../shell/tree-sort';
 import type { ScanFile } from '../base/file-rec';
 import { isMissingScanFile, missingScanFile } from '../base/file-rec';
@@ -486,7 +486,6 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     }
   }
   const folderOrderMap = scan.folders();
-  scan.end();
   let folderOrderCounter = Object.keys(folderOrderMap).length + 1;   // 【変更 0.11071】1 回目のなめで付けた番号の続き
   // 【変更 0.5021】読めなかった XML の知らせを 1 つにまとめる (91 回目のレビュー R3)。0.5001 までは 1 件ごとに知らせを出し、壊れた XML が 2,000 個の
   //   成果品では知らせを 2,000 個重ね (1 つ出すたびに画面の配置を計算し直すので、開くのが 16 秒遅れた)、画面の上を埋めた
@@ -507,7 +506,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   const orderCol = createXmlOrderCollector();
   // 【追加 0.1040】管理ファイルに書かれているのに無いファイル (使う人の目で通しで使った確認_1011 の #1)。0.1011 までは知らせが数秒出るだけで、
   // ツリー・一覧からは黙って消え、検査員が欠けに気付けなかった。記録の属性・分類を作り、ツリーと一覧に「ファイルなし」の行で残す
-  const missingRecs: { xmlKey: string; xmlDir: string; rel: string; meta: FileMeta; leaf: Element; profile: ReturnType<typeof detectXmlProfile>; xmlDirLower: string }[] = [];
+  const missingRecs: { xmlKey: string; xmlDir: string; rel: string; meta: FileMeta; leaf: Element; profile: ReturnType<typeof xmlProfileAt>; xmlDirLower: string }[] = [];
   const xmlFileDirs = new Map<string, Map<string, number>>();   // 管理ファイル → 書かれたファイルが見つかったフォルダ (元の大文字・小文字) と数
   let infoSliceT0 = -Infinity;
   for (let i = 0; i < xmlFiles.length; i++) {
@@ -525,7 +524,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     const upperName = xmlFile.name.toUpperCase();
     const xmlDirLower = (xmlFile.customPath || xmlFile.name).toLowerCase().replace(/[^/]*$/, '');   // 【追加 0.279】XML のあるフォルダ (末尾 /)
     const xmlDelivery = deliveryOfPath(xmlFile.customPath);   // 【追加 0.280】XML のある成果品の根
-    const orderProfile = detectXmlProfile(doc);   // 【追加 0.768】ルート要素と DTD で種類を見分ける (無ければ順序の材料にしない)
+    const orderProfile = xmlProfileAt(xmlFile.xmlProfile ?? -1);   // 【追加 0.768】ルート要素と DTD で種類を見分ける (無ければ順序の材料にしない)
     const xmlKey = (xmlFile.customPath || xmlFile.name).toLowerCase();
     if (!upperName.startsWith('INDEX_')) {
       let fIdParts = ["root"];
@@ -535,7 +534,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       let folderDispName = folderOrderMap[relativePath]?.jpName ? folderOrderMap[relativePath].jpName : folderName.toUpperCase();
       if (!folderMetadataMap[targetFolderId] || upperName === folderName.toUpperCase() + '.XML') {
         // 【変更 0.449】項目をデータとして取り出してから HTML にする
-        const folderItems = extractFolderItems(doc);
+        const folderItems = scan.items(xmlFile, false);
         let safeAttrHtml = folderItemsHtml(folderDispName, folderItems);
         folderMetadataMap[targetFolderId] = {
           html: safeAttrHtml,
@@ -720,7 +719,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         }
       }
     }
-    rootAttrs = extractFolderItems(doc, true);   // 【変更 0.1042】深い項目も (#3)。 【変更 0.449】項目をデータとして取り出してから HTML にする
+    rootAttrs = scan.items(indexXmlFile, true);   // 【変更 0.1042】深い項目も (#3)。 【変更 0.449】項目をデータとして取り出してから HTML にする
     rootAttrHtml = folderItemsHtml(rootName, rootAttrs);
     // 【修正 0.185】中の名前はエスケープ済みなので、エスケープした名前で探す。置き換え後の文字は関数で返す
     // ("$&" などが特別な意味にならないように)
@@ -730,6 +729,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     rootAttrHtml = `<div class="attr-row attr-header">全体情報: ${escapeHtml(rootName)}</div><div class="attr-row attr-note">管理XMLが見つかりません。</div>`;
     rootTooltipHtml = rootAttrHtml;
   }
+  scan.end();   // 【変更 0.11072】項目を引く (scan.items) のはここまで
   // 【追加 0.1048】合計の大きさと収まる媒体を全体情報の終わりに足す (#16)
   {
     const total = filesArray.reduce((a, f) => a + (f.size || 0), 0);

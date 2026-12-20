@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.3851】58 回目のコード全体レビュー (速さ 10/10) で直した所の試験
 import { describe, expect, test } from 'vitest';
-import { extractFolderItems, folderItemsHtml } from '../../src/app/delivery/file-kinds';
+import { folderItemsHtml } from '../../src/app/delivery/file-kinds';
+import { extractFolderItems } from './ref/folder-scan-ts/items';   // 【変更 0.11072】フォルダの項目・XML の種類は rust/kernels に移した。0.11071 までの控えで試す (突き合わせは wasm-kernels-scan)
 import { FOLDER_INFO_ROWS } from '../../src/common/limits';
 
 const doc = (xml: string) => new DOMParser().parseFromString(xml, 'application/xml');

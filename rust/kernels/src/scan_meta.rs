@@ -11,7 +11,7 @@ use crate::spec_tables::{ends, eqs, find, starts, upper, w, S};
 use crate::xml::{js_ws, json_str, parse, trim, Child, Doc};
 use std::collections::{HashMap, HashSet};
 
-struct Sess { names: HashSet<S>, skim_safe: bool, skim_chars: usize, seen: HashSet<S>, folders: Vec<(S, S)>, folder_idx: HashSet<S>, clean: S }
+struct Sess { names: HashSet<S>, skim_safe: bool, skim_chars: usize, seen: HashSet<S>, folders: Vec<(S, S)>, folder_idx: HashSet<S>, clean: S, docs: Vec<Doc>, kept: HashMap<u32, usize> }
 static mut SESS: Option<HashMap<u32, Sess>> = None;
 static mut NEXT: u32 = 1;
 #[allow(static_mut_refs)]
@@ -41,7 +41,7 @@ pub unsafe extern "C" fn scan_begin(p: *const u16, n: usize, skim_chars: usize) 
     let skim_safe = !names.iter().any(|k| k.contains(&0x3C) || k.contains(&0x3E));
     let id = NEXT;
     NEXT = NEXT.wrapping_add(1).max(1);
-    sessions().insert(id, Sess { names, skim_safe, skim_chars, seen: HashSet::new(), folders: Vec::new(), folder_idx: HashSet::new(), clean: S::new() });
+    sessions().insert(id, Sess { names, skim_safe, skim_chars, seen: HashSet::new(), folders: Vec::new(), folder_idx: HashSet::new(), clean: S::new(), docs: Vec::new(), kept: HashMap::new() });
     id
 }
 #[no_mangle]
@@ -257,10 +257,20 @@ pub unsafe extern "C" fn scan_xml(id: u32, p: *const u16, n: usize) -> i32 {
         sess.folder_idx.insert(key.clone());
         sess.folders.push((key, jp));
     }
-    if used { sess.clean = clean; }
+    let root_local = d.els[root].local.clone();
+    let mut extra = String::new();
+    if used {
+        // 後の走査が使う XML: 種類 (detectXmlProfile) と、フォルダの項目 (scan_items) を引くための番号
+        let sys = crate::xml::doctype_system(&clean);
+        extra = format!(",\"profile\":{},\"idx\":{}", profile_of(&d, root, sys.as_deref()), sess.docs.len());
+        sess.clean = clean;
+        sess.docs.push(d);
+    }
     let mut o = String::from("{\"root\":");
-    json_str(&mut o, &d.els[root].local);
-    o.push_str(if used { ",\"used\":true}" } else { ",\"used\":false}" });
+    json_str(&mut o, &root_local);
+    o.push_str(if used { ",\"used\":true" } else { ",\"used\":false" });
+    o.push_str(&extra);
+    o.push('}');
     set_result(o.into_bytes());
     0
 }
@@ -278,6 +288,101 @@ pub extern "C" fn scan_folders(id: u32) -> i32 {
     let Some(sess) = sessions().get(&id) else { return -1 };
     let mut o = String::from("[");
     for (i, (k, j)) in sess.folders.iter().enumerate() { if i > 0 { o.push(','); } o.push('['); json_str(&mut o, k); o.push(','); json_str(&mut o, j); o.push(']'); }
+    o.push(']');
+    set_result(o.into_bytes());
+    0
+}
+
+/// detectXmlProfile (src/app/shell/tree-sort.ts の XML_PROFILES の並び: photo・meet・drawings・othrs・plan・register) の番号。無ければ -1
+fn profile_of(d: &Doc, root: usize, sys: Option<&[u16]>) -> i32 {
+    let name = lower(&d.els[root].qname);
+    let file: S = match sys { Some(v) if !v.is_empty() => v.rsplit(|&c| c == 0x2F || c == 0x5C).next().unwrap_or(&[]).to_vec(), _ => S::new() };
+    let roots = ["photodata", "meetdata", "drawingdata", "othrsdata", "plandata", "registerdata"];
+    let dtd = |i: usize, f: &[u16]| -> bool {
+        let heads = ["PHOTO", "MEET", "DRAW", "OTHRS", "PLAN"];
+        if i < 5 { return ci_at(f, 0, heads[i]); }
+        // /^REGIST\d*\.DTD$/i
+        if !ci_at(f, 0, "REGIST") { return false; }
+        let mut k = 6;
+        while k < f.len() && (0x30..=0x39).contains(&f[k]) { k += 1; }
+        f.len() == k + 4 && ci_at(f, k, ".DTD")
+    };
+    let p = roots.iter().position(|r| eqs(&name, r)).or(if !file.is_empty() && dtd(5, &file) { Some(5) } else { None });
+    match p { None => -1, Some(i) => if !file.is_empty() && !dtd(i, &file) { -1 } else { i as i32 } }
+}
+fn up_has(t: &[u16], s: &str) -> bool { contains(&upper(t), s) }
+/// フォルダの管理ファイルの項目 (extractFolderItems)。idx は scan_xml の idx。deep のときは深さで切らず、まとまりの名前を group に入れる。
+/// RESULT に [[項目名, 値(, まとまり)]…]
+#[no_mangle]
+pub extern "C" fn scan_items(id: u32, idx: u32, deep: u32) -> i32 {
+    let Some(sess) = sessions().get(&id) else { return -1 };
+    let Some(d) = sess.docs.get(idx as usize) else { return -1 };
+    let Some(root) = d.root else { return -1 };
+    let mut leaves: Vec<usize> = Vec::new();
+    if deep == 0 {
+        // folderShallowLeaves: ルートの子ごとに、深さ 2 までの葉。ファイルの記録の名前があれば、そのまとまりの葉を全部除く
+        for top in d.els[root].kids.iter().filter_map(|c| if let Child::E(k) = c { Some(*k) } else { None }) {
+            let mut block = Vec::new();
+            let mut record = false;
+            let mut st = vec![(top, 0usize)];
+            // 文書の順にたどる (積んだ順を逆に)
+            while let Some((e, depth)) = st.pop() {
+                if d.first_el(e).is_none() {
+                    block.push(e);
+                    if !record && ends(&d.els[e].qname, "ファイル名") && names_delivered(&d.els[e].qname, trim(&d.text(e))) { record = true; }
+                    continue;
+                }
+                let n = upper(&d.els[e].qname);
+                if contains(&n, "REC") || eqs(&n, "FILE") || depth >= 2 { continue; }
+                for c in d.els[e].kids.iter().rev() { if let Child::E(k) = c { st.push((*k, depth + 1)); } }
+            }
+            if !record { leaves.extend(block); }
+        }
+    } else {
+        let mut st: Vec<usize> = d.els[root].kids.iter().rev().filter_map(|c| if let Child::E(k) = c { Some(*k) } else { None }).collect();
+        while let Some(e) = st.pop() {
+            for c in d.els[e].kids.iter().rev() { if let Child::E(k) = c { st.push(*k); } }
+            if d.first_el(e).is_some() { continue; }
+            let mut p = d.els[e].parent;
+            let mut ok = true;
+            while let Some(q) = p { if q == root { break; } if up_has(&d.els[q].qname, "REC") || eqs(&upper(&d.els[q].qname), "FILE") { ok = false; break; } p = d.els[q].parent; }
+            if ok { leaves.push(e); }
+        }
+    }
+    let mut names: HashMap<usize, S> = HashMap::new();
+    let mut o = String::from("[");
+    let mut first = true;
+    for e in leaves {
+        let v = trim(&d.text(e)).to_vec();
+        if v.is_empty() { continue; }
+        if !first { o.push(','); }
+        first = false;
+        o.push('['); json_str(&mut o, &d.els[e].qname); o.push(','); json_str(&mut o, &v);
+        if deep != 0 {
+            let mut chain: Vec<S> = Vec::new();
+            let mut p = d.els[e].parent;
+            while let Some(q) = p {
+                let Some(par) = d.els[q].parent else { break };
+                if par == root { break; }
+                if !names.contains_key(&q) {
+                    let same: Vec<usize> = d.els[par].kids.iter().filter_map(|c| if let Child::E(k) = c { Some(*k) } else { None }).filter(|&k| d.els[k].qname == d.els[q].qname).collect();
+                    for (i, &k) in same.iter().enumerate() {
+                        let mut n = d.els[k].qname.clone();
+                        if same.len() > 1 { n.extend(w(&format!(" ({})", i + 1))); }
+                        names.insert(k, n);
+                    }
+                }
+                chain.insert(0, names[&q].clone());
+                p = Some(par);
+            }
+            if !chain.is_empty() {
+                let mut g = S::new();
+                for (i, c) in chain.iter().enumerate() { if i > 0 { g.extend(w(" › ")); } g.extend_from_slice(c); }
+                o.push(','); json_str(&mut o, &g);
+            }
+        }
+        o.push(']');
+    }
     o.push(']');
     set_result(o.into_bytes());
     0

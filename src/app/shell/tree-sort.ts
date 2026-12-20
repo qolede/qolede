@@ -3,7 +3,6 @@
 //   ・同じフォルダ (実フォルダ・分類の仮想フォルダ) の直下のファイルだけを並べ替えた表示用の木を作る (元の木は変えない)
 // 画面との接続 (選択欄・保存・ツリーの組み直し・EXIF の時刻) は shell/file-order.ts。
 import type { TreeDataNode } from './tree-view';
-import { xmlParserError } from '../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 // -------------------------------------------------------------------------------------------------
 /** ファイルの順序 (内部名)。初期値は scan (読み込み順) */
 // 【変更 0.951】「表題（図面名）順」(title) を足し、ファイル名順 (name) は「実ファイル名順」に戻した (作者の依頼。両方欲しい)
@@ -102,20 +101,9 @@ const XML_PROFILES: XmlProfile[] = [
   { key: 'register', label: '台帳', root: 'registerdata', dtd: /^REGIST\d*\.DTD$/i, byDtd: true, record: ['台帳情報'], fileTags: ['オリジナルファイル名'],
     serial: [['オリジナルファイル情報', 'シリアル番号'], ['シリアル番号']], dates: [] }
 ];
-/** 管理 XML の種類を見分ける。対応表に無いもの (INDEX_C.XML など) は null */
-export function detectXmlProfile(doc: Document | null | undefined): XmlProfile | null {
-  const root = doc && doc.documentElement;
-  if (!root) return null;
-  if (xmlParserError(doc!)) return null;   // 読めなかった XML
-  const name = root.nodeName.toLowerCase();
-  // DOCTYPE があれば DTD の名前も合うこと (無い XML もあるので、無いときはルート要素だけで決める)
-  const dt = doc!.doctype;
-  const sys = dt?.systemId ? String(dt.systemId).split(/[\\/]/).pop() || '' : '';
-  const p = XML_PROFILES.find(x => x.root === name) || (sys ? XML_PROFILES.find(x => x.byDtd && x.dtd.test(sys)) : undefined);   // 【変更 0.992】
-  if (!p) return null;
-  if (sys && !p.dtd.test(sys)) return null;
-  return p;
-}
+/** 【追加 0.11072】管理 XML の種類の表の i 番目 (scan_meta.rs の profile_of が返す番号。0.11071 までの detectXmlProfile は rust/kernels に移した。
+ *  控えは tests/unit/ref/folder-scan-ts/items.ts) */
+export function xmlProfileAt(i: number): XmlProfile | null { return i >= 0 ? XML_PROFILES[i] || null : null; }
 // 【変更 0.2141】兄弟のつながりでたどる (Array.from(el.children) を作らない。写真 3 万枚の成果品を開くとき 0.25 秒 → ほぼ 0)
 function childByName(el: Element, name: string): Element | null {
   for (let c = el.firstElementChild; c; c = c.nextElementSibling) if (c.nodeName === name) return c;

@@ -249,6 +249,7 @@ export interface KernelsExports {
   scan_xml(id: number, p: number, n: number): number;   // 【追加 0.11071】
   scan_clean(id: number): number;   // 【追加 0.11071】DOMParser に渡す字
   scan_folders(id: number): number;   // 【追加 0.11071】フォルダ名と日本語名
+  scan_items(id: number, idx: number, deep: number): number;   // 【追加 0.11072】後の走査が使う XML の項目 (extractFolderItems)
   scan_end(id: number): void;   // 【追加 0.11071】
   lx_prof(p: number, n: number, mode: number, abs: number): number;   // 【追加 0.10944】縦断・横断・測点の付け替え (lx_prof.rs)
   lx_faces(len: number): number;
