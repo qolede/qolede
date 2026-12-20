@@ -48,7 +48,7 @@ describe('同じ名前のファイルの選び方 (scan_pick) が 0.11291 の Ty
         s.xml(f, c.xml.text);
         if (f.scanIdx === undefined) continue;
         const dno = new Map<string, number>(), no = (d: string) => { let n = dno.get(d); if (n === undefined) dno.set(d, n = dno.size); return n; };
-        s.files(c.files.map(x => ({ lp: x.customPath!.toLowerCase(), nameLower: x.name.toLowerCase(), delivery: no(x.delivery!) })));
+        s.files(c.files.map(x => ({ lp: x.customPath!.toLowerCase(), nameLower: x.name.toLowerCase(), delivery: no(x.delivery!), path: x.customPath! })));
         const xmlDirLower = c.xml.customPath.toLowerCase().replace(/[^/]*$/, '');
         const parts = c.xml.customPath.split('/').filter(p => p !== '');
         const folderLower = parts.length > 1 ? parts[parts.length - 2].toLowerCase() : 'root';
@@ -92,7 +92,7 @@ function hand(paths: string[], xmlPath: string, value: string, folder: string, h
   try {
     const f: MetaXmlFile = { name: xmlPath.split('/').pop()!, customPath: xmlPath };
     s.xml(f, '<?xml version="1.0"?><photodata><photo><写真ファイル名>' + value + '</写真ファイル名>' + hint + '</photo></photodata>');
-    s.files(paths.map(x => ({ lp: x.toLowerCase(), nameLower: x.split('/').pop()!.toLowerCase(), delivery: 0 })));
+    s.files(paths.map(x => ({ lp: x.toLowerCase(), nameLower: x.split('/').pop()!.toLowerCase(), delivery: 0, path: x })));
     const l = s.leaves(f)[0];
     const nameLower = value.split(/[/\\]/).pop()!.toLowerCase();
     const rel = value.replaceAll('\\', '/').split('/').filter(x => x !== '' && x !== '.').join('/').toLowerCase();

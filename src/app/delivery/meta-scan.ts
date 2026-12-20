@@ -119,9 +119,9 @@ export function metaScan(names: string[], skimChars: number) {
         return JSON.parse(new TextDecoder().decode(takeResult(k))) as string[];
       });
     },
-    /** 【追加 0.11311】成果品の全ファイルの表 (pick が使う)。lp はパス (customPath || name) の小文字、nameLower は名前の小文字、delivery は成果品の番号。順は filesArray と同じ */
-    files(list: { lp: string; nameLower: string; delivery: number }[]): void {
-      call(put => { const b = put(packU16(list.flatMap(f => [f.lp, f.nameLower, String(f.delivery)]))); if (k.scan_files(id, b.ptr, b.len / 2) !== 0) throw new Error('scan_files'); });
+    /** 【追加 0.11311】成果品の全ファイルの表 (pick が使う)。lp はパス (customPath || name) の小文字、nameLower は名前の小文字、delivery は成果品の番号、path は元の大文字・小文字のパス (【変更 0.11321】)。順は filesArray と同じ */
+    files(list: { lp: string; nameLower: string; delivery: number; path: string }[]): void {
+      call(put => { const b = put(packU16(list.flatMap(f => [f.lp, f.nameLower, String(f.delivery), f.path]))); if (k.scan_files(id, b.ptr, b.len / 2) !== 0) throw new Error('scan_files'); });
     },
     /** 【追加 0.11311】同じ名前のファイルから記録の付く先を選ぶ (pickXmlTargetHints)。ファイルの番号 (files の順)。名前の合うファイルが無ければ -2、選べなければ -1 */
     pick(f: MetaXmlFile, rec: number, a: { nameLower: string; rel: string; xmlDirLower: string; folderLower: string; delivery: number; multi: boolean }): number {
@@ -131,6 +131,18 @@ export function metaScan(names: string[], skimChars: number) {
         const r = k.scan_pick(id, f.scanIdx, rec, b.ptr, b.len / 2);
         if (r < -2) throw new Error('scan_pick');
         return r;
+      });
+    },
+    /** 【追加 0.11321】選んだファイルに、この記録を付けるか。近い XML の記録が先に付いていれば false。strong はファイル名を書いた項目か。管理ファイルごとの「書かれたファイルが見つかったフォルダ」の数えも兼ねる */
+    claim(file: number, strong: boolean, xmlKey: string, xmlDirLower: string): boolean {
+      return call(put => { const b = put(packU16([xmlKey, xmlDirLower])); const r = k.scan_claim(id, file, strong ? 1 : 0, b.ptr, b.len / 2); if (r < 0) throw new Error('scan_claim'); return r === 0; });
+    },
+    /** 【追加 0.11321】無いファイルの行の置き場 (名前と、元の大文字・小文字のパス)。同じ場所に実在のファイルや別の行があれば null。rel は記録の値 (区切りは /) */
+    phantom(xmlKey: string, xmlDir: string, rel: string): { name: string; path: string } | null {
+      return call(put => {
+        const b = put(packU16([xmlKey, xmlDir, rel]));
+        if (k.scan_phantom(id, b.ptr, b.len / 2) !== 0) throw new Error('scan_phantom');
+        return JSON.parse(new TextDecoder().decode(takeResult(k)));
       });
     },
     /** 管理ファイルに書かれたフォルダ (開いたフォルダからの道筋の小文字) と日本語名。順はツリーの順 */
