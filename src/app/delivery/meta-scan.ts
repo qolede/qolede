@@ -20,7 +20,7 @@ function packU16(strs: string[]): Uint8Array {
 }
 /** 管理ファイルに書かれた 1 ファイルの記載 (順・管理番号・日付) */
 export interface XmlOrder { xml: string; rec: number; child: number; profile: string; serial: number | null; serialTag: string; day: number | null; dateTag: string; dateRaw: string; dup: boolean }
-export interface MetaXmlFile { name: string; customPath?: string; parsedDoc?: Document; xmlRoot?: string; scanIdx?: number; xmlProfile?: number }
+export interface MetaXmlFile { name: string; customPath?: string; xmlRoot?: string; scanIdx?: number; xmlProfile?: number }
 interface Read { land?: 1; skim?: string; broken?: 1; root?: string; used?: boolean; idx?: number; profile?: number }
 
 /** 1 回目のなめの会。names は成果品の全ファイルの名前 (f.name)、skimChars は XML_META_SKIM_CHARS */
@@ -37,7 +37,7 @@ export function metaScan(names: string[], skimChars: number) {
   call(put => { const b = put(packU16(Object.entries(GROUP_SPECS).map(([key, sp]) => key + '\u0002' + sp.folders.join('\u0001') + '\u0002' + sp.levels.map(l => l.tags.join('\u0001')).join('\u0003')))); return k.scan_specs(id, b.ptr, b.len / 2); });
   const clean = () => { if (k.scan_clean(id) < 0) throw new Error('scan_clean'); return new TextDecoder('utf-16le', { ignoreBOM: true }).decode(takeResult(k)); };
   return {
-    /** XML 1 つ。xmlRoot を付け、後の走査で使うものには parsedDoc を付ける。読めなければ投げる */
+    /** XML 1 つ。xmlRoot を付け、後の走査で使うものには scanIdx・xmlProfile を付ける。読めなければ投げる */
     xml(f: MetaXmlFile, text: string): void {
       const r = call(put => {
         const b = put(packU16([String(f.customPath || f.name), f.name, text]));
@@ -52,7 +52,7 @@ export function metaScan(names: string[], skimChars: number) {
       }
       f.xmlRoot = r.root;
       if (r.used) { f.scanIdx = r.idx; f.xmlProfile = r.profile; }   // 【追加 0.11072】後の走査が使う XML の番号と、管理 XML の種類 (XML_PROFILES の番号。無ければ -1)
-      if (r.used) f.parsedDoc = new DOMParser().parseFromString(clean(), 'text/xml');   // 後の走査 (ファイル情報の構築) で使う XML だけ DOM にする
+      // 【変更 0.11181】後の走査で使う XML も DOM にしない (読みは部品が持つ XML で行う。DOM は読めなかった XML の理由の字を出すときだけ)
     },
     /** 【追加 0.11072】後の走査が使う XML の項目 (extractFolderItems)。deep は全体情報 (INDEX_ など) の深い項目まで */
     items(f: MetaXmlFile, deep: boolean): { tag: string; value: string; isRef: false; group?: string }[] {
@@ -76,6 +76,13 @@ export function metaScan(names: string[], skimChars: number) {
         const r = JSON.parse(new TextDecoder().decode(takeResult(k)));
         r.items = (r.items as [string, string, number][]).map(([tag, value, isRef]) => ({ tag, value, isRef: isRef === 1 }));
         return r;
+      });
+    },
+    /** 【追加 0.11181】全体の管理ファイル (INDEX_C.XML など) の工事名称・発注者・受注者・工期・住所 (projectInfo) と、ツリーの根の名前 (無ければ null) */
+    info(f: MetaXmlFile): { name: string; nameLabel: string; orderer: string; contractor: string; no: string; year: string; start: string; end: string; place: string; rootName: string | null } {
+      return call(() => {
+        if (f.scanIdx === undefined || k.scan_info(id, f.scanIdx) !== 0) throw new Error('scan_info');
+        return JSON.parse(new TextDecoder().decode(takeResult(k)));
       });
     },
     /** 【追加 0.11171】ファイル名の葉 (leafNo) の記載を、管理 XML の種類 (f.xmlProfile) の表に従って集める。集めたら true。

@@ -6,7 +6,7 @@ import { RecentOpen } from '../shell/recent-open';   // 【追加 0.929】
 import { AppState, HIDDEN_EXTENSIONS } from '../base/app-state';
 import { showPreview } from '../shell/show-preview';
 import { TreeMode, buildClassTreeData, isSpecFolder } from './class-tree';
-import { decodeMetaXmlBytes, detectEncodingAndReadText, sizeSummaryHtml, findRecordNode, namesDeliveredFile, folderItemsHtml, getFileCategory, recordFieldsOf, recordItemsHtml, recordLeaves } from './file-kinds';
+import { decodeMetaXmlBytes, detectEncodingAndReadText, sizeSummaryHtml, namesDeliveredFile, folderItemsHtml, getFileCategory, recordFieldsOf, recordItemsHtml } from './file-kinds';
 import type { RecordItem } from './file-kinds';
 import { buildRefIndex, deliveryOfPath, treeRefMark } from './ref-index';
 import { TreeAuth } from './tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
@@ -328,28 +328,8 @@ export async function startBuild(filesArray: ScanFile[]) {
 //   付けていた (コードレビュー_0279 の Codex R2)
 // 【変更 0.693】relPath (記録の値がフォルダ付き: B/map.jpg など。小文字・区切りは /) があれば、パスの後ろがそれに合う候補を先に絞る。
 // ちょうど 1 つならそれ。0.653 までは名前だけで選び、A/map.jpg と B/map.jpg があると並び順で付く先が変わった (0.653 のレビュー。既報 R7 に関わる経路)
-export function pickXmlTarget(cands: ScanFile[], xmlDirLower: string, folderLower: string, recordNode: ParentNode | null, xmlDelivery: string | undefined, relPath = '') {
-  // 【変更 0.11091】手掛かりを求める所は pickXmlTargetHints に分けた (本体は部品が求めた手掛かりを渡す。これは DOM の記録から求める入口で、試験が使う)
-  return pickXmlTargetHints(cands, xmlDirLower, folderLower, recordNode ? () => domHints(recordNode) : null, xmlDelivery, relPath);
-}
-function domHints(recordNode: ParentNode): string[] {
-  const hints: string[] = [];
-  const hint = (l: Element) => {
-    const v = l.textContent.trim();
-    if (v && !v.includes('.') && !/[\/\\]/.test(v) && /フォルダ|FOLDER|DIR/i.test(l.nodeName)) hints.push('/' + v.toLowerCase() + '/');
-  };
-  for (const l of recordLeaves(recordNode)) hint(l);
-  // 【追加 0.280】記録の中に無ければ、記録の祖先の直下の葉からも拾う (コードレビュー_0279 の C3)。
-  // OTHRS.XML はフォルダの名前 (その他サブフォルダ名) を記録 (その他資料情報) の外、1 つ上の
-  // サブフォルダ情報の直下に書くので、0.279 では手掛かりが無く、同じ名前のファイルの最初のものに付いていた
-  if (!hints.length) {
-    for (let p = recordNode.parentNode; p && p.nodeType === 1; p = p.parentNode) {
-      for (const c of p.children) if (!c.firstElementChild) hint(c);
-      if (hints.length) break;
-    }
-  }
-  return hints;
-}
+// 【削除 0.11181】pickXmlTarget・domHints (DOM の記録から手掛かりを求める入口) は消した。手掛かりは rust/kernels の scan_meta.rs の scan_hints (0.11091 までの控えは
+//   tests/unit/wasm-kernels-scan.test.ts の refLeaves)
 /** 【追加 0.11091】pickXmlTarget の本体。hintsOf は、記録があるとき (無ければ null) フォルダの名前の手掛かりを返す */
 export function pickXmlTargetHints(cands: ScanFile[], xmlDirLower: string, folderLower: string, hintsOf: (() => string[]) | null, xmlDelivery: string | undefined, relPath = '') {
   if (xmlDelivery !== undefined && AppState.deliveryRoots.length >= 2) {
@@ -525,10 +505,9 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       infoSliceT0 = performance.now();
     }
     const xmlFile = xmlFiles[i];
-    if (!xmlFile.parsedDoc) continue;
+    if (xmlFile.scanIdx === undefined) continue;   // 後の走査で使う XML だけ (部品が読んで持っている)
     const pathParts = (xmlFile.customPath || xmlFile.name).split('/').filter(p => p !== "");
     const folderName = pathParts.length > 1 ? pathParts[pathParts.length - 2].toLowerCase() : "root";
-    const doc = xmlFile.parsedDoc;
     const upperName = xmlFile.name.toUpperCase();
     const xmlDirLower = (xmlFile.customPath || xmlFile.name).toLowerCase().replace(/[^/]*$/, '');   // 【追加 0.279】XML のあるフォルダ (末尾 /)
     const xmlDelivery = deliveryOfPath(xmlFile.customPath);   // 【追加 0.280】XML のある成果品の根
@@ -551,7 +530,6 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         };
       }
     }
-    const leaves = Array.from(doc.querySelectorAll('*')).filter(el => !el.firstElementChild);   // 【変更 0.2141】同上
     // 【変更 0.11091】「.」を含む葉 (ファイルの名前かもしれないもの) と、その記録の項目・分類・手掛かりは部品 (scan_meta.rs) が求める。DOM の葉は、
     //   表題・順序の材料を作る所 (extractSmartLabel・orderCol) がまだ使う
     const dotted = scan.leaves(xmlFile);
@@ -562,7 +540,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     //   ふつうの記録 (写真 1 枚で数十個) は数えないので、今までどおり。
     let recWork = 0, recSkipped = 0;
     // 【変更 0.11091】記録の大きさ (子孫の要素の数) は部品が数える (scan.record の n)
-    const tooBig = (n: ParentNode | null, c: number) => {
+    const tooBig = (n: boolean, c: number) => {
       if (!n) return false;
       if (c <= RECORD_BIG) return false;
       recWork += c;
@@ -572,7 +550,6 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     };
     let sliceT0 = performance.now(), leafN = 0;
     for (const dl of dotted) {
-      const leaf = leaves[dl.no];
       // 【追加 0.2141】大きな管理ファイル (写真 3 万枚の PHOTO.XML で約 1 秒) の途中でも、SCAN_SLICE_MS ごとに手を離す (進み具合の表示と「中止」が効くように)
       if ((++leafN & 1023) === 0 && performance.now() - sliceT0 > SCAN_SLICE_MS) {
         loadingStatus.innerText = `ファイル情報を構築中... (${i + 1} / ${xmlFiles.length}・${xmlFile.name} ${Math.floor(leafN * 100 / dotted.length)}%)`;
@@ -588,21 +565,21 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         let folderLower = folderName.toLowerCase();
         let actualFile = null;
         let candidates = fileNameMap.get(fileNameLower);
-        let recordNode: ParentNode | null = null;
+        let hasRecord = false;   // 【変更 0.11181】記録の節は部品が決める (葉に親があるので、あるはず)
         if (candidates && candidates.length > 0) {
           // 【変更 0.279】XML のある場所の下を先に探す (pickXmlTarget。コードレビュー_0277 の R1)
-          recordNode = findRecordNode(leaf as Node, folderName);
+          hasRecord = true;
           const relPath = textVal.replaceAll('\\', '/').split('/').map((x: string) => x.trim()).filter((x: string) => x !== '' && x !== '.').join('/').toLowerCase();   // 【追加 0.693】
           const r = rec();
           actualFile = pickXmlTargetHints(candidates, xmlDirLower, folderLower, () => { let h = hintCache.get(r.rec); if (!h) hintCache.set(r.rec, h = scan.hints(xmlFile, r.rec)); return h; }, xmlDelivery, relPath);
         }
         // 【追加 0.557】書いてあるのに実体が無いファイルを数える。木に出ないだけで気づけなかった
-        if (!actualFile && namesDeliveredFile((leaf as Element).nodeName, textVal)) {
+        if (!actualFile && namesDeliveredFile(dl.tag, textVal)) {
           AppState.fileMissing.push(textVal);
           // 【追加 0.1040】無いファイルの記録も、属性・分類・一覧の項目を作って控える (置き場は下で決める)
-          let rn = findRecordNode(leaf as Node, folderName);
+          let rn = true;
           const r = rec();
-          if (tooBig(rn, r.n)) rn = null;
+          if (tooBig(rn, r.n)) rn = false;
           const items = rn ? r.items : [];
           const smart = rn ? scan.smart(xmlFile, r.rec, textVal) : null;   // 【変更 0.11151】Rust の scan_smart
           missingRecs.push({ xmlKey, xmlDir: (xmlFile.customPath || xmlFile.name).replace(/[^/]*$/, ''), rel: textVal.replaceAll('\\', '/'),
@@ -612,7 +589,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         }
         if (actualFile) {
           let actualFilePath = (actualFile.customPath || actualFile.name).toLowerCase();
-          const strong = namesDeliveredFile((leaf as Element).nodeName, textVal);   // 【追加 0.693】
+          const strong = namesDeliveredFile(dl.tag, textVal);   // 【追加 0.693】
           if (strong) {   // 【追加 0.1040】無いファイルの置き場を、同じ管理ファイルのほかのファイルの置き場から決める
             const dir = (actualFile.customPath || actualFile.name).replace(/[^/]*$/, '');
             let m = xmlFileDirs.get(xmlKey);
@@ -638,10 +615,10 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
           // 【変更 0.449】項目をデータ (RecordItem) として 1 回だけ取り出し、属性の HTML・参考図・一覧表の項目をそこから作る。
           // 0.448 までは、それぞれが同じ葉をたどっていた (中身は同じ)
           const r = rec();
-          if (tooBig(recordNode, r.n)) recordNode = null;   // 【追加 0.859】属性・表題・分類は付けず、木には出す
-          const items = recordNode ? r.items : [];
-          let attrHtml = recordNode ? recordItemsHtml(textVal, items) : "";
-          const smart = recordNode ? scan.smart(xmlFile, r.rec, textVal) : null;   // 【変更 0.11151】
+          if (tooBig(hasRecord, r.n)) hasRecord = false;   // 【追加 0.859】属性・表題・分類は付けず、木には出す
+          const items = hasRecord ? r.items : [];
+          let attrHtml = hasRecord ? recordItemsHtml(textVal, items) : "";
+          const smart = hasRecord ? scan.smart(xmlFile, r.rec, textVal) : null;   // 【変更 0.11151】
           let treeExtraText = smart ? smart.full : "";
           // 【v1.00】表題だけの形。サムネイルのキャプションと分類ツリーで使う。
           let titleText = smart ? smart.title : "";
@@ -652,7 +629,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
             hasRef: refFiles.length > 0,
             refFiles: refFiles,
             // 【v0.95】分類表示モード用。写真なら 写真-大分類/写真区分/工種/種別/細別
-            group: recordNode ? r.group : null,
+            group: hasRecord ? r.group : null,
             // 【v0.98】管理項目一覧表用
             fields: recordFieldsOf(items),
             // 【v1.00】表題だけ(種類の接頭辞なし)
@@ -698,43 +675,11 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   // (要領の版で要素名が違うので、いくつかの名前を順に探す。見つからなければ空)
   (AppState as any).projectInfo = { name: '', nameLabel: '工事名称', orderer: '', contractor: '',
     folder: filesArray.length > 0 ? (filesArray[0].customPath || filesArray[0].name).split('/')[0] : '' };
-  if (indexXmlFile?.parsedDoc) {
-    const doc = indexXmlFile.parsedDoc;
-    {
-      const pick = (tags: string[]) => {
-        for (const t of tags) {
-          const els = doc.getElementsByTagName(t);
-          for (const e of els) { const v = e.textContent.replace(/\s+/g, ' ').trim(); if (v) return v; }
-        }
-        return '';
-      };
-      const pi = (AppState as any).projectInfo;
-      pi.name = pick(['工事名称', 'KOUJI_NAME']);
-      if (!pi.name) { pi.name = pick(['業務名称', 'GYOUMU_NAME']); if (pi.name) pi.nameLabel = '業務名称'; }
-      const ord: string[] = [];
-      ['発注者-大分類', '発注者-中分類', '発注者-小分類'].forEach(t => { const v = pick([t]); if (v && !ord.includes(v)) ord.push(v); });
-      pi.orderer = ord.length ? ord.join(' ') : pick(['発注者機関事務所名', '発注者名', '発注者機関名']);
-      pi.contractor = pick(['受注者名', '請負者名', '受注者-名称']);
-      // 【追加 0.965】工事写真台帳の表紙: 工事番号・発注年度・工期・工事箇所 (住所は複数なら「、」でつなぐ)
-      pi.no = pick(['工事番号']);
-      pi.year = pick(['発注年度']);
-      pi.start = pick(['工期開始日']);
-      pi.end = pick(['工期終了日']);
-      const addr: string[] = [];
-      for (const e of doc.getElementsByTagName('住所')) { const v = e.textContent.replace(/\s+/g, ' ').trim(); if (v && !addr.includes(v)) addr.push(v); }
-      pi.place = addr.join('、');
-    }
-    const nameTags = ['KOUJI_NAME', '工事名称', 'GYOUMU_NAME', '業務名称'];
-    for (let tag of nameTags) {
-      const els = doc.getElementsByTagName(tag);
-      if (els.length > 0) {
-        let val = els[0].textContent.trim().replaceAll(' ', ' ');
-        if (val) {
-          rootName = val;
-          break;
-        }
-      }
-    }
+  if (indexXmlFile?.scanIdx !== undefined) {
+    // 【変更 0.11181】工事名称・発注者などと根の名前は部品 (scan_meta.rs の scan_info) が取る。DOM は使わない
+    const { rootName: rn, ...info } = scan.info(indexXmlFile);
+    Object.assign((AppState as any).projectInfo, info);
+    if (rn) rootName = rn;
     rootAttrs = scan.items(indexXmlFile, true);   // 【変更 0.1042】深い項目も (#3)。 【変更 0.449】項目をデータとして取り出してから HTML にする
     rootAttrHtml = folderItemsHtml(rootName, rootAttrs);
     // 【修正 0.185】中の名前はエスケープ済みなので、エスケープした名前で探す。置き換え後の文字は関数で返す
@@ -1060,9 +1005,10 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       nd.text += treeRefMark(f);
     });
   })(nativeTreeData);
-  // 全てのXML解析が完了し、必要な文字列情報(HTML等)の抽出が終わったため、DOMツリーの永続キャッシュを破棄する
+  // 全てのXML解析が完了し、必要な文字列情報(HTML等)の抽出が終わったため、部品が持っていた XML の番号を捨てる (会は scan.end で閉じた)
   xmlFiles.forEach(file => {
-    delete file.parsedDoc;
+    delete file.scanIdx;
+    delete file.xmlProfile;
   });
   // 【v0.95】分類表示モード用のツリーを作る。
   // ファイルノードの id はフォルダ表示とまったく同じものを使い回すので、
