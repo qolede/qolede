@@ -9,7 +9,8 @@ import { FormatError, UserError } from '../../src/common/errors';
 import { W2D_ASCII_DEPTH, W2D_NEST } from '../../src/common/limits';
 import { CadPoint, CadPolyline, CadText } from '../../src/cad-engine/model';
 import { JwwReader } from '../../src/cad-engine/jww';
-import { DwfReader, xmlTags } from '../../src/cad-engine/dwf';
+import { DwfReader } from '../../src/cad-engine/dwf';
+import { xmlTags } from './ref/dwf-11519/dwf';   // 【変更 0.11519】XML・XPS の読みは Rust に移した (前の TS を見る。Rust の側は wasm-kernels-11519 で比べる)
 import { decodeW2d } from '../../src/cad-engine/dwf-w2d';
 import { DgnReader } from '../../src/cad-engine/dgn-v8';   // 【変更 0.9421】複合文書の読み (readCompound) は rust/kernels の dgn.rs に移ったので、DGN として開いて確かめる
 import { base64ToBytes } from '../../src/common/base64';
