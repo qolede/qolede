@@ -13,7 +13,7 @@
 
 use crate::dml_sp::tree_doc;
 use crate::jsutil::json_num_push as json_num;
-use crate::ooxml::{kid, kids, mix_hex, oa, onum, slice, S};
+use crate::ooxml::{kid, kids, mix_hex, oa, onum, rel_id, slice, S};
 use crate::set_result;
 use crate::xml::{eq, json_str, u, Doc};
 use crate::xmlss::hex6;
@@ -345,7 +345,7 @@ pub(crate) fn sect_json(s: &mut String, d: &Doc, sp: usize) {
         s.push_str(",\""); s.push_str(key); s.push_str("\":[");
         for (i, r) in kids(d, Some(sp), Some(name)).into_iter().enumerate() {
             if i > 0 { s.push(','); }
-            s.push('['); json_str(s, truthy(attr(d, r, "type")).unwrap_or(&u("default"))); s.push(','); opt_str(s, crate::ooxml::rel_id(d, Some(r), "id")); s.push(']');
+            s.push('['); json_str(s, truthy(attr(d, r, "type")).unwrap_or(&u("default"))); s.push(','); opt_str(s, rel_id(d, Some(r), "id")); s.push(']');
         }
         s.push(']');
     }
@@ -386,6 +386,73 @@ pub(crate) fn run_items(s: &mut String, d: &Doc, r: usize) {
         else { continue; }
         s.push(']');
     }
+    s.push(']');
+}
+// ---- 【追加 0.11208】段落の中の並び (page-flow.ts の renderInline・inlineKids が読んでいた所。0.10962 までは tests/unit/ref/docx-inline-ts.ts) ----
+/// limits.ts の WORD_NEST_DEPTH (ハイパーリンク・フィールドの入れ子を読む深さ)
+const WORD_NEST_DEPTH: u32 = 64;
+/// fieldKind (先頭の空白の後の英字を大文字に)
+fn field_kind(s: &mut String, v: &[u16]) {
+    let mut i = 0;
+    while i < v.len() && js_ws16(v[i]) { i += 1; }
+    s.push('"');
+    while i < v.len() && (v[i] as u8 as u16 == v[i]) && (v[i] as u8).is_ascii_alphabetic() { s.push((v[i] as u8).to_ascii_uppercase() as char); i += 1; }
+    s.push('"');
+}
+/// 段落 (w:p) の中の並び。要素は段落の子孫の文書の順の番号 (getElementsByTagName('*') の番号)。
+/// ["r", 番号] ラン、["h", 関係 Id, anchor, 中の数] ハイパーリンク、["f", 種類, w:rPr の番号 (無ければ -1), rStyle, 中の数] fldSimple、
+/// ["b", 名前] しおり、["m", 番号, 1 なら oMathPara] 数式。「中の数」は続く並びのうち、その入れ物の中のものの数
+fn para_items(s: &mut String, d: &Doc, p: usize) {
+    // 子孫の番号
+    let mut pre = vec![u32::MAX; d.els.len()];
+    let mut st: Vec<usize> = Vec::new();
+    for c in d.els[p].kids.iter().rev() { if let crate::xml::Child::E(k) = c { st.push(*k); } }
+    let mut n = 0u32;
+    while let Some(e) = st.pop() {
+        pre[e] = n; n += 1;
+        for c in d.els[e].kids.iter().rev() { if let crate::xml::Child::E(k) = c { st.push(*k); } }
+    }
+    let mut ops: Vec<String> = Vec::new();
+    // 入れ物 (hyperlink・fldSimple) の中を深さ順に (深さが WORD_NEST_DEPTH を超えたら読まない)
+    fn walk(d: &Doc, pre: &[u32], ops: &mut Vec<String>, parent: usize, depth: u32) {
+        if depth > WORD_NEST_DEPTH { return; }
+        // inlineKids: 意味を持たない入れ物をほどく
+        let mut st: Vec<(Vec<usize>, usize)> = vec![(kids(d, Some(parent), None), 0)];
+        while let Some(f) = st.last_mut() {
+            if f.1 >= f.0.len() { st.pop(); continue; }
+            let c = f.0[f.1]; f.1 += 1;
+            let ln = &d.els[c].local[..];
+            if eq(ln, "ins") || eq(ln, "moveTo") || eq(ln, "smartTag") || eq(ln, "customXml") || eq(ln, "dir") || eq(ln, "bdo") { st.push((kids(d, Some(c), None), 0)); continue; }
+            if eq(ln, "sdt") { let k = kid(d, Some(c), "sdtContent"); st.push((kids(d, k, None), 0)); continue; }
+            if eq(ln, "AlternateContent") { let k = kid(d, Some(c), "Choice").or_else(|| kid(d, Some(c), "Fallback")); st.push((kids(d, k, None), 0)); continue; }
+            let mut o = String::new();
+            if eq(ln, "r") { o.push_str("[\"r\","); json_num(&mut o, pre[c] as f64); o.push(']'); ops.push(o); }
+            else if eq(ln, "hyperlink") || eq(ln, "fldSimple") {
+                if eq(ln, "hyperlink") {
+                    o.push_str("[\"h\","); opt_str(&mut o, rel_id(d, Some(c), "id")); o.push(','); opt_str(&mut o, attr(d, c, "anchor"));
+                } else {
+                    o.push_str("[\"f\","); field_kind(&mut o, attr(d, c, "instr").unwrap_or(&[]));
+                    let rpr = kids(d, Some(c), Some("r")).first().and_then(|&r| kid(d, Some(r), "rPr"));
+                    o.push(','); json_num(&mut o, rpr.map_or(-1.0, |r| pre[r] as f64));
+                    o.push(','); opt_str(&mut o, rpr.and_then(|r| oa(d, kid(d, Some(r), "rStyle"), "val")));
+                }
+                let at = ops.len();
+                ops.push(o);
+                walk(d, pre, ops, c, depth + 1);
+                let m = ops.len() - at - 1;
+                ops[at].push(','); json_num(&mut ops[at], m as f64); ops[at].push(']');
+            }
+            else if eq(ln, "bookmarkStart") {
+                if let Some(nm) = attr(d, c, "name").filter(|v| !v.is_empty() && !eq(v, "_GoBack")) { o.push_str("[\"b\","); json_str(&mut o, nm); o.push(']'); ops.push(o); }
+            }
+            else if eq(ln, "oMath") || eq(ln, "oMathPara") {
+                o.push_str("[\"m\","); json_num(&mut o, pre[c] as f64); o.push_str(if eq(ln, "oMathPara") { ",1]" } else { ",0]" }); ops.push(o);
+            }
+        }
+    }
+    walk(d, &pre, &mut ops, p, 0);
+    s.push('[');
+    for (i, o) in ops.iter().enumerate() { if i > 0 { s.push(','); } s.push_str(o); }
     s.push(']');
 }
 // ---- 【追加 0.10832】図の置き方 (wp:inline・wp:anchor。page-flow.ts の drawing が読んでいた所。0.10831 までは tests/unit/ref/docx-anchor-ts.ts) ----
@@ -668,7 +735,8 @@ fn prop_json(s: &mut String, d: &Doc, e: usize, kind: u32) {
         7 => sect_json(s, d, e),
         8 => run_items(s, d, e),
         9 => anchor_json(s, d, e),
-        _ => vml_json(s, d, e),
+        10 => vml_json(s, d, e),
+        _ => para_items(s, d, e),
     }
 }
 
@@ -684,6 +752,7 @@ pub unsafe extern "C" fn docx_prop(tp: *const u16, tn: usize, kind: u32) -> i32 
     0
 }
 
+/// 【追加 0.11208】11 = 段落 w:p の中の並び (para_items)
 /// 【追加 0.10781】部品 1 つの書式の要素をまとめて読む (要素ごとに部品を呼ぶと遅いので)。tp・tn は部品の XML の文字。
 /// 結果は {"n": 要素の数, "e": [[要素の番号 (文書の順), 種類, 読んだもの]…]}。種類は docx_prop と同じ (w:pPr・w:rPr・w:shd と、
 /// pBdr・tblBorders・tcBorders の子の罫線)。JS は DOM の要素を同じ順にたどって当てる (数が違えば当てずに 1 つずつ読む)
@@ -707,6 +776,7 @@ pub unsafe extern "C" fn docx_props(tp: *const u16, tn: usize) -> i32 {
             else if eq(ln, "tblPr") { 4 } else if eq(ln, "tcPr") { 5 } else if eq(ln, "trPr") { 6 } else if eq(ln, "sectPr") { 7 } else if eq(ln, "r") && d.els[e].ns.is_some_and(|n| d.nss[n] == u("http://schemas.openxmlformats.org/wordprocessingml/2006/main")) { 8 }
             else if (eq(ln, "anchor") || eq(ln, "inline")) && d.els[e].ns.is_some_and(|n| d.nss[n] == u("http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing")) { 9 }
             else if (eq(ln, "pict") || eq(ln, "object")) && d.els[e].ns.is_some_and(|n| d.nss[n] == u("http://schemas.openxmlformats.org/wordprocessingml/2006/main")) { 10 }
+            else if eq(ln, "p") && d.els[e].ns.is_some_and(|n| d.nss[n] == u("http://schemas.openxmlformats.org/wordprocessingml/2006/main")) { 11 }
             else if d.els[e].parent.is_some_and(|p| { let pl = &d.els[p].local; eq(pl, "pBdr") || eq(pl, "tblBorders") || eq(pl, "tcBorders") }) { 2 } else { continue };
         if n > 0 { s.push(','); }
         n += 1;

@@ -9,8 +9,8 @@ import { takeResult, utf16Bytes, withKernels } from '../common/kernels';
 type PropOp = [string, unknown];
 /** 部品が読んだ書式の重ね方の並び */
 export type PropOps = PropOp[];
-type PropKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
-const propCache: WeakMap<Element, unknown>[] = Array.from({ length: 11 }, () => new WeakMap());
+type PropKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
+const propCache: WeakMap<Element, unknown>[] = Array.from({ length: 12 }, () => new WeakMap());
 /** 【追加 0.10881】部品が JSON に文字で書いた NaN・無限大を数に戻す (XML の文字に U+0000 は無いので取り違えない) */
 const numReviver = (_k: string, v: unknown) => v === '\u0000NaN' ? NaN : v === '\u0000Infinity' ? Infinity : v === '\u0000-Infinity' ? -Infinity : v;
 function propOf(el: Element, kind: PropKind): unknown {
@@ -117,6 +117,23 @@ export interface VmlNode {
 /** w:pict・w:object の中の上の図形 (k は子の番号、f は浮動の置き方 [null なら文字の中]、n は節の並び [文書の順]) */
 export interface VmlTop { k: number; n: VmlNode[]; f: { rH: string; offH: number | null; alH: string | null; rV: string; offV: number | null; alV: string | null; wrap: string; behind: boolean; dist: { l: number; r: number; t: number; b: number } } | null; }
 export function readVml(el: Element): VmlTop[] { return propOf(el, 10) as VmlTop[]; }
+/** 【追加 0.11208】段落 (w:p) の中の並び (読みは rust/kernels/src/docx.rs の para_items。番号は段落の子孫の文書の順 [descendants]。
+ *  r はラン、h はハイパーリンク [関係 Id, anchor, 中の数]、f は fldSimple [種類, w:rPr の番号 (-1 は無し), rStyle, 中の数]、b はしおり、m は数式 [番号, 1 なら oMathPara]。
+ *  「中の数」は続く並びのうち入れ物の中のものの数。入れ物 (ins・sdt・AlternateContent など) はほどいてある) */
+export type ParaItem = ['r', number] | ['h', string | null, string | null, number] | ['f', string, number, string | null, number] | ['b', string] | ['m', number, 0 | 1];
+export function paraItems(p: Element): ParaItem[] { return propOf(p, 11) as ParaItem[]; }
+/** 子孫の要素を文書の順に (para_items の番号と同じ順。getElementsByTagName('*') と同じだが、呼び出しを重ねずにたどる) */
+export function descendants(p: Element): Element[] {
+  const out: Element[] = [];
+  let e: Element | null = p.firstElementChild;
+  while (e) {
+    out.push(e);
+    let nx: Element | null = e.firstElementChild;
+    for (let x: Element | null = e; !nx && x && x !== p; x = x.parentElement) nx = x.nextElementSibling;
+    e = nx;
+  }
+  return out;
+}
 /** 【追加 0.10783】重ね方の並びを当てる (並びが無ければ X0 のまま) */
 export function applyProps<T extends Record<string, any>>(X0: T, ops: PropOps | null | undefined): T { return ops ? applyOps(X0, ops) : X0; }
 /** 重ね方の並びを当てる (["k", 値] は置く、["=", k] は受け継いだ値のまま [無ければ null]、tabs はタブ位置の表、bdr は段落の罫線) */
