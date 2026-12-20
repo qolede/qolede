@@ -1,5 +1,5 @@
 import { CAD_EXPAND_CALLS, CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CAD_EXPAND_ONE_ENTITIES } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { bulgePoints, linearEllipse, place, placePoints, textAffine, vpClip } from './cad-geom';   // 【追加 0.11051】(place は 0.11052)
+import { bulgePoints, linearEllipse, place, placePoints, textAffine, vpClip, dimDedupe } from './cad-geom';   // 【追加 0.11051】(place は 0.11052)
 import { CadArc, CadBlock, CadEntity, CadCircle, CadDimension, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, ownEntry, PaperLayout, Point2D } from './model';
 // =================================================================================================
 /**
@@ -67,45 +67,10 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       const t = texts[i], p = t.effectivePosition();
       px[i] = p.x; py[i] = p.y; hh[i] = Math.max(t.height(), 0.001); str[i] = t.text();
     }
-    const hs: number[] = [];
-    for (let i = 0; i < n; i++) if (Number.isFinite(hh[i])) hs.push(hh[i]);
-    hs.sort((a, b) => a - b);
-    const C = hs.length ? hs[Math.floor((hs.length - 1) * 0.95)] * 5 : NaN;
-    const isBig = (i: number) => !(hh[i] * 5 <= C) || !Number.isFinite(px[i]) || !Number.isFinite(py[i]) || !Number.isFinite(px[i] / C) || !Number.isFinite(py[i] / C);
-    const big: number[] = [], cells = new Map<string, number[]>();
-    const cellOf = (i: number) => Math.floor(px[i] / C) + ',' + Math.floor(py[i] / C);
-    for (let i = 0; i < n; i++) {
-      if (isBig(i)) { big.push(i); continue; }
-      const k = cellOf(i);
-      let c = cells.get(k);
-      if (!c) cells.set(k, c = []);
-      c.push(i);
-    }
+    // 【変更 0.11842】升目に分けて近くの同じ文字・近い数を探す所 (と areNumericNearDuplicates) は rust/kernels の cad_dim.rs (cad_dim_dedupe)。
+    //   比べる順も結果も前と同じ (0.11841 までの TypeScript は凍結した tests/unit/ref/post-process-ts.ts)
     const removed = new Uint8Array(n);
-    const test = (i: number, j: number) => {
-      if (removed[j] || !canRemove[j]) return;
-      const threshold = Math.max(hh[i], hh[j]) * 5;
-      const dx = px[i] - px[j], dy = py[i] - py[j];
-      if ((dx * dx + dy * dy) < threshold * threshold &&
-        (str[i] === str[j] || this.areNumericNearDuplicates(str[i], str[j]))) {
-        removed[j] = 1;
-      }
-    };
-    for (let i = 0; i < n; i++) {
-      if (removed[i]) continue;
-      if (isBig(i)) { for (let j = i + 1; j < n; j++) test(i, j); continue; }
-      const cx = Math.floor(px[i] / C), cy = Math.floor(py[i] / C);
-      const cand: number[] = [];
-      for (let ax = -1; ax <= 1; ax++) {
-        for (let ay = -1; ay <= 1; ay++) {
-          const c = cells.get((cx + ax) + ',' + (cy + ay));
-          if (c) for (const j of c) if (j > i) cand.push(j);
-        }
-      }
-      for (const j of big) if (j > i) cand.push(j);
-      cand.sort((a, b) => a - b);
-      for (const j of cand) test(i, j);
-    }
+    for (const i of dimDedupe(px, py, hh, canRemove, str)) removed[i] = 1;
     // 【重大修正】以前はfilter()した新しい配列を「返す」だけで、6箇所ある呼び出し元が
     // 全て戻り値を受け取っていなかったため、重複除去が実質どこでも効いていなかった。
     // mathacad(Java)のentities.removeAll(toRemove)と同様、配列そのものを破壊的に変更する。
@@ -117,24 +82,6 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       for (let i = 0; i < entities.length; i++) if (!toRemove.has(entities[i])) entities[w++] = entities[i];
       entities.length = w;
     }
-  }
-  // -------------------------------------------------------------------------------------------------
-  /**
-   * 2 つの文字が、差が 1% 未満の同じ寸法の数を表しているかどうか。
-   * 文字の全体が数のときだけ比べる (括弧・桁区切りのカンマは除く)。
-   */
-  static areNumericNearDuplicates(textA: string, textB: string): boolean {
-    const a = textA.replace(/[()（）]/g, "").trim(),
-      b = textB.replace(/[()（）]/g, "").trim();
-    // 【修正 0.209】文字列の全体が数のときだけ比べる。0.208 は parseFloat で先頭の数だけを見ていたので、
-    // 近くにある「1,500」と「1,800」、「2-D13」と「2-D16」、「1:100」と「1:50」を同じ文字とみなして片方を消していた。
-    const NUM = /^[-+]?(\d+(\.\d*)?|\.\d+)$/;
-    const ca = a.replaceAll(',', ''), cb = b.replaceAll(',', '');
-    if (!NUM.test(ca) || !NUM.test(cb)) return false;
-    const valA = parseFloat(ca),
-      valB = parseFloat(cb);
-    if (Number.isNaN(valA) || Number.isNaN(valB)) return false;
-    return valA === 0 && valB === 0 ? true : Math.abs(valA - valB) / Math.max(Math.abs(valA), Math.abs(valB)) < 0.01;
   }
   // -------------------------------------------------------------------------------------------------
   /**
