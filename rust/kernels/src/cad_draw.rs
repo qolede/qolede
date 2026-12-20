@@ -116,6 +116,8 @@ pub(crate) struct Scene {
     pub(crate) layer_end: Vec<u32>,       // レイヤごとの図形の番号の終わり (レイヤの順)
     pub(crate) colors: Vec<i32>,          // 図形ごとの色の番号 (JS の表)
     pub(crate) dashes: Vec<Vec<f64>>,     // 線種の模様
+    /// 【追加 0.12202】区間ごとのレイヤ名の番号 (描く順の指定のある図面は、同じレイヤが何度も出る。空なら区間ごとに別)
+    pub(crate) seg_ln: Vec<u32>,
 }
 /// 【追加 0.10742】GPU の再生器 (cad_gl.rs) が場面を読む
 pub(crate) fn scene_ref(id: usize) -> Option<&'static Scene> { scenes().get(id).and_then(|s| s.as_ref()) }
@@ -137,6 +139,8 @@ struct Run {
     vis: Vec<u8>,
     // なめている所
     layer: usize, ent: usize, layer_started: bool,
+    /// 【追加 0.12202】破線の続きを切らずに引き継ぐための、直前に描いた区間のレイヤ名の番号
+    last_ln: i64,
     // 破線の続き (_dashLastPoint・_dashLastLineType・_dashPhaseOffset)
     last_pt: Option<(f64, f64)>, last_lt: f64, phase: f64,
     ctx_doff: f64,   // canvas の lineDashOffset (有限でない値は canvas が受け付けず前の値のまま)
@@ -156,6 +160,15 @@ fn scenes() -> &'static mut Vec<Option<Scene>> { unsafe { &mut *std::ptr::addr_o
 fn memos() -> &'static mut Vec<Vec<DashMemo>> { unsafe { &mut *std::ptr::addr_of_mut!(MEMO) } }
 fn runs() -> &'static mut Vec<Option<Run>> { unsafe { &mut *std::ptr::addr_of_mut!(RUNS) } }
 fn out() -> &'static mut Vec<f64> { unsafe { &mut *std::ptr::addr_of_mut!(OUT) } }
+
+/// 【追加 0.12202】区間ごとのレイヤ名の番号を置く (描く順の指定のある図面)
+#[no_mangle]
+pub unsafe extern "C" fn cad_draw_seg_names(id: usize, p: *const u32, n: usize) -> i32 {
+    match scenes().get_mut(id).and_then(|s| s.as_mut()) {
+        Some(s) => { s.seg_ln = if n == 0 { Vec::new() } else { std::slice::from_raw_parts(p, n).to_vec() }; 0 }
+        None => -1,
+    }
+}
 
 /// 場面を置く。data は図形の並び (n 個)、layer_end はレイヤごとの終わり (nl 個)、dash は模様の並び ([長さ, 値…] を nd 個)。
 /// 返すのは場面の番号
@@ -190,7 +203,7 @@ pub unsafe extern "C" fn cad_draw_scene(data: *const f64, len: usize, n: usize, 
         };
     }
     if p > d.len() { return -1; }
-    let sc = Scene { data: d, starts, layer_end: le, colors: vec![0; n], dashes };
+    let sc = Scene { data: d, starts, layer_end: le, colors: vec![0; n], dashes, seg_ln: Vec::new() };
     let nd = sc.dashes.len();
     let ss = scenes();
     let id = match ss.iter().position(|s| s.is_none()) { Some(i) => i, None => { ss.push(None); ss.len() - 1 } };
@@ -227,7 +240,7 @@ pub unsafe extern "C" fn cad_draw_begin(id: usize, p: *const f64, vis: *const u8
         cap: p[8], lw_scale: p[9], thin_ok: p[10] != 0.0, lw_force: p[16], vc_x: p[17], vc_y: p[18], vdiag: p[19], min_font: p[20],
         cull: if p[11] != 0.0 { Some([p[12], p[13], p[14], p[15]]) } else { None },
         vis: if nv == 0 { Vec::new() } else { std::slice::from_raw_parts(vis, nv).to_vec() },
-        layer: 0, ent: 0, layer_started: false, last_pt: None, last_lt: -1.0, phase: 0.0, ctx_doff: 0.0,
+        layer: 0, ent: 0, layer_started: false, last_ln: -1, last_pt: None, last_lt: -1.0, phase: 0.0, ctx_doff: 0.0,
         out_lw: None, out_dash: None, out_color: None, last_layer: -1, done: false,
     };
     let rs = runs();
@@ -263,8 +276,11 @@ pub extern "C" fn cad_draw_step(h: usize, budget: usize) -> i32 {
             r.ent = end; r.layer += 1; r.layer_started = false; continue;
         }
         if !r.layer_started {
-            // レイヤが変わるたびに破線の続きを切る
-            r.last_pt = None; r.last_lt = -1.0; r.phase = 0.0; r.layer_started = true;
+            // レイヤが変わるたびに破線の続きを切る (描く順の指定のある図面では、同じレイヤの区間が続くときは切らない)
+            let ln = s.seg_ln.get(r.layer).map(|&v| v as i64).unwrap_or(r.layer as i64);
+            if ln != r.last_ln { r.last_pt = None; r.last_lt = -1.0; r.phase = 0.0; }
+            r.last_ln = ln;
+            r.layer_started = true;
         }
         let i = r.ent;
         r.ent += 1;

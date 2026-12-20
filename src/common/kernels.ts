@@ -146,6 +146,7 @@ export interface KernelsExports {
   tiff_ycc_merge(samples: number, w: number, rows: number, spp: number, cb: number, cr: number, clen: number, cw: number, y0: number, c0: number, prm: number): number;
   tiff_orient(src: number, w: number, h: number, y0: number, rows: number, o: number): number;
   // 【追加 0.10741】図面の 1 コマの描く手順 (rust/kernels/src/cad_draw.rs。呼ぶ所は src/app/formats/cad/cad-draw-kernel.ts)
+  cad_draw_seg_names(id: number, p: number, n: number): number;
   cad_draw_scene(data: number, len: number, n: number, layerEnd: number, nl: number, dash: number, dlen: number): number;
   cad_draw_colors(id: number, colors: number, n: number): number;
   cad_draw_free(id: number): void;
