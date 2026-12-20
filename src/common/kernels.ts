@@ -561,6 +561,13 @@ export interface KernelsExports {
   tga_pixels(p: number, n: number): number;
   /** 【追加 0.10982】TGA を RGBA に (takeResult)。返り値は 幅 << 16 | 高さ、読めなければ 0 */
   tga_decode(p: number, n: number, limit: number): number;
+  /** 【追加 0.10983】STEP・メッシュの頂点の束 (step_geom.rs): 始め (束の頂点の上限・三角形の上限) */
+  sg_begin(limV: number, limT: number): void;
+  /** 【追加 0.10983】部品 1 つ (長さが負なら無い。kinds は並びの種類 2 ビットずつ、faces は面ごとに 8 つ、col は 4 つ)。2 = 三角形の上限 */
+  sg_mesh(ord: number, pos: number, nPos: number, nor: number, nNor: number, uv: number, nUv: number, ix: number, nIx: number, kinds: number, faces: number, nFaces: number, col: number): number;
+  /** 【追加 0.10983】終わり (takeF64 = 部品と束の並び。束の中身は sg_free まで部品の中) */
+  sg_end(): void;
+  sg_free(): void;
   gltf_arr_ptr(id: number): number;
   gltf_arr_len(id: number): number;
   gltf_arr_kind(id: number): number;
