@@ -1558,65 +1558,23 @@ export class BaseDwgParser {
     }
   }
   // -------------------------------------------------------------------------------------------------
-  // 【追加 0.580】AcDb:Classes を読む。クラス番号 (500 以降) の図形を見分けるのに要る。
-  // R2004 まで: 目印 16 バイト・大きさ RL・[R2004 だけ 最大番号 BS・RC・RC・B]・項目の列。
-  // R2007 以降は文字が文字列のストリームにある (オブジェクトと同じく末尾から位置を出す)。読めなくても図面は読めるので、失敗は黙って飛ばす
+  // 【追加 0.580】AcDb:Classes を読む。クラス番号 (500 以降) の図形を見分けるのに要る。読めなくても図面は読めるので、失敗は黙って飛ばす。
+  // 【変更 0.11331】見出し (大きさ・保守版の RL・ビット数)・R2007 からの文字の流れの位置探し (終わりの位置を前後に 64 ビットまで動かす)・
+  //   項目の読みと確かめ (番号が 500 から順・名前が英数字だけ) は rust/kernels の dwg_tbl.rs (dwg_classes_all) に移した。ここは返った
+  //   番号と名前を表に入れるだけ。0.11281 までの写しは tests/unit/ref/dwg-classes-ts.ts
   readClasses(data: Uint8Array | null) {
     this.classMap = new Map();
-    if (!data || data.length < 24) return;
-    try {
-      const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-      const size = view.getUint32(16, true);
-      let pos = 20;
-      const v = this.ver;
-      // 【変更 0.973】R2018 は保守版によらず RL がもう 1 つある (仕様書 9 章のヘッダーと同じ「R2018+」。クラスの所の 5.8 は R2010 からの
-      // 保守版 4 以上とだけ書く)。0.972 までは保守版 0 の R2018 の見本でクラスの表が空になり、クラス番号の図形がすべて落ちた
-      if ((v >= 24 && this.maintRelease > 3) || v >= 32) pos += 4;
-      let bitSize = 0;
-      if (v >= 21) { bitSize = view.getUint32(pos, true); pos += 4; }
-      const start = pos * 8;
-      if (v < 21) {
-        this._readClassItems(data, start, Math.min(20 + size, data.length) * 8, null);
-        return;
-      }
-      // 【変更 0.647】R2007 以降は、ビット数の値から出した終わりの位置が数ビットずれていることがあり (見本の AC1024・AC1027・AC1032 で
-      // 0.646 まではずれたまま文字列の流れが見つからず、クラスの表が空だった)、終わりの位置を前後に動かして、
-      // 番号が 500 から順に並び名前が英数字だけになる読み方を採る
-      const order = [0];
-      for (let d = 1; d <= 64; d++) order.push(d, -d);
-      for (const d of order) {
-        const end = start + bitSize + d;
-        const sb = DwgHelpers.stringStreamRange(data, start, end);
-        if (!sb) continue;
-        const m = new Map<number, number>();
-        if (this._readClassItems(data, start, sb[0], new DwgPos(data, sb[0], sb[1]), m)) {
-          for (const [k, c] of m) this.classMap.set(k, c);
-          return;
-        }
-      }
-    } catch (e) { ParseWarn.skip("BaseDwgParser.readClasses", e); }
-  }
-  // 【追加 0.647】クラスの項目の列を読む。番号が 500 から順で名前が妥当なら true。classMap にはクラス番号 → 内部の番号を入れる
-  // 【変更 0.10953】読みは rust/kernels の dwg_tbl.rs の dwg_classes。ここは項目を前から見て、番号の並びと名前を確かめて表に入れるだけ。
-  // 不正な項目があればそこで false。読みが途中で止まったときは、そこまでの項目を見た後で、0.10952 までの catch と同じにする
-  _readClassItems(data: Uint8Array, start: number, end: number, sr: DwgPos | null, out?: Map<number, number>): boolean {
-    const map = out || this.classMap!;
-    const { F, n: cnt, st, b } = this._kernOf({ data }).classes(start, end, sr, this.ver);
-    const dec = { textDecoder: this.textDecoder };
-    let expect = 500, n = 0;
-    for (let i = 0; i < cnt; i++) {
-      const num = F[4 * i], dxf = DwgKernel.text(F, 4 * i + 1, b, dec);
-      if (num !== expect || !/^[A-Za-z0-9_$ ]*$/.test(dxf || '')) return false;
-      expect++; n++;
-      const c = CLASS_TYPE[(dxf || '').toUpperCase()];
-      if (c !== undefined) map.set(num, c);
-      (this.classNames ||= new Map()).set(num, (dxf || '').toUpperCase());
+    if (!data) return;
+    const { F, S, st } = this._kernOf({ data }).classesAll(this.ver, this.maintRelease, this.textDecoder ? this.textDecoder.encoding : '');
+    let at = 0;
+    for (let i = 0; i + 2 < F.length; i += 3) {
+      const num = F[i + 1], name = S.slice(at, at + F[i + 2]);
+      at += F[i + 2];
+      if (F[i] === 0) (this.classNames ||= new Map()).set(num, name);
+      else { const c = CLASS_TYPE[name]; if (c !== undefined) this.classMap.set(num, c); }
     }
-    if (st) {
-      if (!sr) ParseWarn.skip("BaseDwgParser.readClasses", DwgKernel.error(st));
-      return false;
-    }
-    return !sr || n > 0;
+    if (st < 0) ParseWarn.skip("BaseDwgParser.readClasses", new RangeError('Offset is outside the bounds of the DataView'));
+    else if (st) ParseWarn.skip("BaseDwgParser.readClasses", DwgKernel.error(st));
   }
   // -------------------------------------------------------------------------------------------------
   // 図形の本体を読む。【変更 0.580】版の違いは this.ver で見る
