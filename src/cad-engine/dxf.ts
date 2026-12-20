@@ -14,7 +14,7 @@ import type { WideVertex } from './wide-polyline';
 import { kernelsF64, kernelsText, openKernels, takeF64, takeResult, withKernels } from '../common/kernels';   // 【追加 0.6346】DXF の行分け
 import type { KernelsExports } from '../common/kernels';
 import { DwgHelpers } from './dwg-helpers';   // 【変更 0.1088】dwg.ts を通さない (dwg.ts が R12 の読み取りで dxf.ts を読むので、回り込みになる)
-import { appendEdge, arcEdgePoints, bulgePathPoints, ellipseEdgePoints, mpolygonParts, splineEdgePoints } from './dwg-hatch';
+import { mpolygonParts } from './dwg-hatch';   // 【変更 0.11825】辺を点にする所 (arcEdgePoints など) は部品 (cad_geom.rs)
 import type { CadEntity } from './model';
 import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
 import { type MtextColRead, annotRawColor, leaderArrow, applyMtextColumns, buildArcText, buildShapeMark, buildMesh, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground } from './annot';   // 【追加 0.971】
@@ -818,41 +818,18 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   static ocsApply(e: CadEntity, a: number, b: number, c: number, d: number, tx: number, ty: number): CadEntity { return DwgHelpers.ocsApply(e, a, b, c, d, tx, ty); }
   // -------------------------------------------------------------------------------------------------
   // -------------------------------------------------------------------------------------------------
-  // 【変更 0.10857】HATCH の境界の道。値の読み (91 の後の 92・折れ線・辺の列) は部品 (dxf_doc.rs の hatch の B)、辺を点にするのは DWG と共通の
-  //   dwg-hatch.ts。g の o から [輪の数, (92 の印, 辺の数, 辺…)…] を読み、[輪, …] と読み終えた位置を返す。点の無い輪は数えない (flags も)
-  static hatchPathsOf(g: Float64Array, o: number, flags: number[]): { loops: Point2D[][]; o: number } {
+  // 【変更 0.11825】HATCH の境界の道。辺を点の列にするのも部品 (dxf_doc.rs の dxf_paths_points、点にするのは DWG と共通の cad_geom.rs)。
+  //   g の o から [止まったか, 輪の数, (92 の印, 点の数, (x, y)…)…] を読み、[輪, …] と読み終えた位置を返す。止まった (0.11824 までは
+  //   スプラインの辺の次数が制御点の数以上で TypeError) ときは null (前の読みを使う)
+  static hatchPathsOf(g: Float64Array, o: number, flags: number[]): { loops: Point2D[][] | null; o: number } {
+    const stopped = g[o++] === 1;
     const loops: Point2D[][] = [];
-    const P = () => { const q = new Point2D(g[o], g[o + 1]); o += 2; return q; };
-    const pts = () => { const a: Point2D[] = []; for (let n = g[o++]; n > 0; n--) a.push(P()); return a; };
-    const nums = () => { const n = g[o++], a = Array.from(g.subarray(o, o + n)); o += n; return a; };
     for (let nl = g[o++]; nl > 0; nl--) {
       const flag = g[o++], loop: Point2D[] = [];
-      for (let ne = g[o++]; ne > 0; ne--) {
-        const ty = g[o++];
-        if (ty === 0) {
-          const hasB = g[o] === 1, closed = g[o + 1] === 1, ps: Point2D[] = [], bs: number[] = [];
-          o += 2;
-          for (let n = g[o++]; n > 0; n--) { ps.push(P()); bs.push(g[o++]); }
-          appendEdge(loop, hasB ? bulgePathPoints(ps, bs, closed) : ps);
-        } else if (ty === 1) {
-          const p = P(), q = P();
-          appendEdge(loop, [p, q]);
-        } else if (ty === 2) {
-          const c = P(), r = g[o], sa = g[o + 1], ea = g[o + 2], ccw = g[o + 3] === 1;
-          o += 4;
-          appendEdge(loop, arcEdgePoints(c.x, c.y, r, sa * Math.PI / 180, ea * Math.PI / 180, ccw));
-        } else if (ty === 3) {
-          const c = P(), m = P(), ra = g[o], sa = g[o + 1], ea = g[o + 2], ccw = g[o + 3] === 1;
-          o += 4;
-          appendEdge(loop, ellipseEdgePoints(c.x, c.y, m.x, m.y, ra, sa * Math.PI / 180, ea * Math.PI / 180, ccw));
-        } else {
-          const deg = g[o++], knots = nums(), ctrl = pts(), ws = nums(), fit = pts();
-          appendEdge(loop, splineEdgePoints(deg, knots, ctrl, ws.length === ctrl.length ? ws : null) || (fit.length >= 2 ? fit : ctrl));
-        }
-      }
-      if (loop.length) { loops.push(loop); flags.push(flag); }
+      for (let n = g[o++]; n > 0; n--, o += 2) loop.push(new Point2D(g[o], g[o + 1]));
+      loops.push(loop); flags.push(flag);
     }
-    return { loops, o };
+    return { loops: stopped ? null : loops, o };
   }
 
   // -------------------------------------------------------------------------------------------------
@@ -1417,7 +1394,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return sp;
   }
   /** 【変更 0.1672】ハッチング (HATCH) と MPOLYGON。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
-  /** 【変更 0.10857】値の読みは部品 (dxf_doc.rs の hatch。並びは hatch の注)。ここは境界を点にし (DWG と共通の dwg-hatch.ts)、物を作るだけ。
+  /** 【変更 0.10857】値の読みは部品 (dxf_doc.rs の hatch。並びは hatch の注)。ここは物を作るだけ (【変更 0.11825】境界を点にするのも部品。DWG と共通の cad_geom.rs)。
    *  境界は 91 の後の道で読む (0.580)。道が無ければ前の読み (91 の後の 10・20 を 93 で区切る。0.131: 基準点・シードポイントを拾わない) */
   static hatchOf(type: string, codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
     const isMP = type === "MPOLYGON";
@@ -1429,9 +1406,12 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     let paths: Point2D[][] | null = null;
     const pFlags: number[] = [];
     if (g[o++] === 1) {
-      try { const r = this.hatchPathsOf(g, o, pFlags); paths = r.loops; o = r.o; } catch (e) { ParseWarn.skip("DxfReader.readHatchPaths", e); }
+      const r = this.hatchPathsOf(g, o, pFlags);
+      o = r.o;
+      paths = r.loops;
+      // 【変更 0.11825】止まったことは 0.11824 までと同じ文で知らせる (辺を点にする所が投げた TypeError)
+      if (!paths) ParseWarn.skip("DxfReader.readHatchPaths", new TypeError("Cannot read properties of undefined (reading 'x')"));
     }
-    if (paths === null && g[o - 1] === 1) o = DxfReader.skipHatchPaths(g, o);
     if (paths?.length) { loops.length = 0; for (const l of paths) loops.push(l); }
     // 【追加 0.4163】文字の枠の島 (92 の 8) は、外側だけ (75 = 1・2) なら除く。全部が枠なら描かない
     let tb = paths?.length === pFlags.length ? pFlags.flatMap((f, k) => (f & 8 ? [k] : [])) : [];
@@ -1481,21 +1461,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (isMP && lineProps) return mpolygonParts(hatch, loops, lineProps).map(e => this.flipByCodes(e, codes));
     return hatch;
   }
-  /** 【追加 0.10857】hatchPathsOf が途中で投げたときに、境界の道の並びを飛ばす */
-  static skipHatchPaths(g: Float64Array, o: number): number {
-    for (let nl = g[o++]; nl > 0; nl--) {
-      o++;
-      for (let ne = g[o++]; ne > 0; ne--) {
-        const ty = g[o++];
-        if (ty === 0) { o += 2; o += 1 + 3 * g[o]; }
-        else if (ty === 1) o += 4;
-        else if (ty === 2) o += 6;
-        else if (ty === 3) o += 8;
-        else { o++; o += 1 + g[o]; o += 1 + 2 * g[o]; o += 1 + g[o]; o += 1 + 2 * g[o]; }
-      }
-    }
-    return o;
-  }
+  // 【削除 0.11825】skipHatchPaths。境界の道は部品が止まっても読み終えた形で返す
 
   // -------------------------------------------------------------------------------------------------
   static paperViewportsOf(paper: DxfPaperRead) {

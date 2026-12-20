@@ -12,7 +12,8 @@ import { expandWidePolyline } from '../../../../src/cad-engine/wide-polyline';
 import type { WideVertex } from '../../../../src/cad-engine/wide-polyline';
 import { takeResult, withKernels } from '../../../../src/common/kernels';   // 【追加 0.6346】DXF の行分け
 import { DwgHelpers } from '../../../../src/cad-engine/dwg-helpers';   // 【変更 0.1088】dwg.ts を通さない (dwg.ts が R12 の読み取りで dxf.ts を読むので、回り込みになる)
-import { appendEdge, arcEdgePoints, bulgePathPoints, ellipseEdgePoints, mpolygonParts, splineEdgePoints } from '../../../../src/cad-engine/dwg-hatch';
+import { mpolygonParts } from '../../../../src/cad-engine/dwg-hatch';
+import { appendEdge, arcEdgePoints, bulgePathPoints, ellipseEdgePoints, splineEdgePoints } from '../dwg-ts/dwg-hatch';   // 【変更 0.11825】本体からは消したので凍結した DWG の写しから (中身は同じ)
 import type { CadEntity } from '../../../../src/cad-engine/model';
 import { SplineEvaluator } from '../../../../src/cad-engine/transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
 import { annotRawColor, leaderArrow, mtextColumnsOf, buildArcText, buildShapeMark, buildMesh, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, obliqueDeg } from '../../../../src/cad-engine/annot';   // 【追加 0.971】

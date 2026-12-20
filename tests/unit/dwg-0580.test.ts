@@ -6,7 +6,6 @@ import { describe, expect, test } from 'vitest';
 import { CadHatch, CadPolyline, CadText, DwgReader, DxfReader, EntityProperties, Point2D } from '../../src/cad-engine/index';
 import { DwgKernel, DwgPos } from '../../src/cad-engine/dwg-kernel';   // 【変更 0.11824】DwgBitReader は本体から外した
 import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
-import { arcEdgePoints, bulgePathPoints, splineEdgePoints } from '../../src/cad-engine/dwg-hatch';
 import { readHatchViaKernel } from './dwg-hatch-kernel';   // 【変更 0.10722】HATCH の読みは dwg_ent.rs
 import { BaseDwgParser } from '../../src/cad-engine/dwg-base';
 
@@ -116,15 +115,36 @@ describe('HATCH', () => {
   });
 });
 
-test('境界の辺: 円弧・膨らみ・スプライン', () => {
-  const a = arcEdgePoints(0, 0, 1, 0, Math.PI / 2, true);
+// 【変更 0.11825】辺を点にする所は計算の部品 (cad_geom.rs)。0.11824 までは dwg-hatch.ts の arcEdgePoints などを直に試した。
+// 部品は DXF の HATCH の境界の道を読みながら点にするので、辺を 1 つだけ持つ HATCH を DXF で書いて確かめる
+const dxfHatch = async (edges: string[]) => {
+  const t = ['0', 'SECTION', '2', 'ENTITIES', '0', 'HATCH', '8', '0', '100', 'AcDbHatch', '10', '0', '20', '0', '30', '0', '2', 'SOLID', '70', '1', '71', '0',
+    '91', '1', ...edges, '97', '0', '75', '0', '76', '1', '98', '0', '0', 'ENDSEC', '0', 'EOF'].join('\n') + '\n';
+  const doc: any = await DxfReader.parse(new TextEncoder().encode(t).buffer as ArrayBuffer, 'h.dxf');
+  return (doc.entities().find((e: unknown) => e instanceof CadHatch) as CadHatch).boundaries()[0];
+};
+test('境界の辺: 円弧・膨らみ・スプライン', async () => {
+  const arc = (ccw: number) => ['92', '1', '93', '1', '72', '2', '10', '0', '20', '0', '40', '1', '50', '0', '51', '90', '73', String(ccw)];
+  const a = await dxfHatch(arc(1));
   expect(a[a.length - 1].y).toBeCloseTo(1);
-  const c = arcEdgePoints(0, 0, 1, 0, Math.PI / 2, false);
+  const c = await dxfHatch(arc(0));
   expect(c[c.length - 1].y).toBeCloseTo(-1);
-  const b = bulgePathPoints([new Point2D(0, 0), new Point2D(2, 0)], [1, 0], false);
+  const b = await dxfHatch(['92', '2', '72', '1', '73', '0', '93', '2', '10', '0', '20', '0', '42', '1', '10', '2', '20', '0', '42', '0']);
   expect(Math.min(...b.map(p => p.y))).toBeCloseTo(-1, 1);   // 正の膨らみは進む向きの右側
-  const s = splineEdgePoints(1, [0, 0, 1, 1], [new Point2D(0, 0), new Point2D(4, 2)], null)!;
+  const s = await dxfHatch(['92', '1', '93', '1', '72', '4', '94', '1', '73', '0', '74', '0', '95', '4', '96', '2', '40', '0', '40', '0', '40', '1', '40', '1', '10', '0', '20', '0', '10', '4', '20', '2']);
   expect(s[s.length - 1]).toEqual(new Point2D(4, 2));
+});
+
+test('スプラインの辺の次数が制御点の数以上なら、境界の道をやめて前の読み (10・20) を使う (0.11824 までと同じ)', async () => {
+  const { DxfReader: Ref } = await import('./ref/dxf-ts/dxf');
+  const t = ['0', 'SECTION', '2', 'ENTITIES', '0', 'HATCH', '8', '0', '100', 'AcDbHatch', '10', '0', '20', '0', '30', '0', '2', 'SOLID', '70', '1', '71', '0',
+    '91', '2', '92', '1', '93', '1', '72', '1', '10', '0', '20', '0', '11', '5', '21', '0',
+    '92', '1', '93', '1', '72', '4', '94', '3', '73', '0', '74', '0', '95', '6', '96', '2', ...[0, 0, 0, 0, 1, 1].flatMap(k => ['40', String(k)]), '10', '0', '20', '0', '10', '4', '20', '2',
+    '97', '0', '75', '0', '76', '1', '98', '0', '0', 'ENDSEC', '0', 'EOF'].join('\n') + '\n';
+  const pick = async (R: any) => { const d: any = await R.parse(new TextEncoder().encode(t).buffer as ArrayBuffer, 'h.dxf'); return JSON.stringify(d.entities().filter((e: unknown) => e instanceof CadHatch || (e as any)?.constructor?.name === 'CadHatch').map((h: any) => h.boundaries())); };
+  const now = await pick(DxfReader);
+  expect(now).toBe(await pick(Ref));
+  expect(now).toBe(JSON.stringify([[[{ x: 0, y: 0 }, { x: 5, y: 0 }], [{ x: 0, y: 0 }, { x: 4, y: 2 }]]]));   // 前の読みは 93 で輪を分ける
 });
 
 test('押し出しが (0,0,-1) の図形は X を反転する', () => {
