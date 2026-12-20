@@ -15,7 +15,7 @@ import { DwgHelpers } from '../../../../src/cad-engine/dwg-helpers';   // 【変
 import { mpolygonParts } from '../../../../src/cad-engine/dwg-hatch';
 import { appendEdge, arcEdgePoints, bulgePathPoints, ellipseEdgePoints, splineEdgePoints } from '../dwg-ts/dwg-hatch';   // 【変更 0.11002】本体からは消したので凍結した DWG の写しから (中身は同じ)
 import type { CadEntity } from '../../../../src/cad-engine/model';
-import { SplineEvaluator } from '../../../../src/cad-engine/transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
+import { fromFitPointsRef } from '../spline-fit-ts';   // 【変更 0.11111】凍結した通過点の当てはめ
 import { annotRawColor, leaderArrow, mtextColumnsOf, buildArcText, buildShapeMark, buildMesh, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, obliqueDeg } from '../annot-ts';   // 【追加 0.971】
 import type { MLeaderLine } from '../annot-ts';
 import { ttfFamily } from '../../../../src/cad-engine/text-font';   // 【追加 0.4062】
@@ -1820,7 +1820,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     let line: CadEntity | null = null;
     if (this.getNum(codes, 72, 0) === 1 && verts.length >= 3) {
       const pts = verts.map(v => v.point);
-      const fit = SplineEvaluator.fromFitPoints(pts, null, null, false);
+      const fit = fromFitPointsRef(pts, null, null, false);
       if (fit) line = new CadSpline(3, 0, fit.knots, fit.ctrl, pts, p);
     }
     if (!line) line = new CadPolyline(verts, false, p);
@@ -2056,7 +2056,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // 0.967 までは通過点を直線でつないだ (0.967 のレビューの C-1)
     if (cpts.length === 0 && fpts.length >= 2) {
       const tan = (c: number) => { const x = this.getNum(codes, c, NaN), y = this.getNum(codes, c + 10, NaN); return Number.isFinite(x) && Number.isFinite(y) ? new Point2D(x, y) : null; };
-      const fit = SplineEvaluator.fromFitPoints(fpts, tan(12), tan(13), (flags & 1) !== 0);
+      const fit = fromFitPointsRef(fpts, tan(12), tan(13), (flags & 1) !== 0);
       if (fit) return new CadSpline(3, flags & ~4, fit.knots, fit.ctrl, fpts, p);
     }
     const sp = new CadSpline(deg, flags, knts, cpts, fpts, p);
