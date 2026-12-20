@@ -11,10 +11,7 @@ import { DwgHelpers } from './dwg-helpers';
 
 // 【削除 0.11002】sweepOf・arcEdgePoints・ellipseEdgePoints・bulgePathPoints・splineEdgePoints・appendEdge。ハッチングの境界の辺を点にする所は
 // 計算の部品 (rust/kernels の cad_geom.rs) に移した (DWG は dwg_ent.rs、DXF は dxf_doc.rs が呼ぶ)。0.11001 までの写しは tests/unit/ref/dwg-ts/dwg-hatch.ts
-/** 模様の線の間隔 (線の向きに直角なずれ) */
-function hatchLineSpacing(angleRad: number, ox: number, oy: number) {
-  return Math.abs(-Math.sin(angleRad) * ox + Math.cos(angleRad) * oy);
-}
+// 【削除 0.11844】hatchLineSpacing (模様の線の間隔) は dwg_ent.rs の hatch_pattern に移した。前の写しは tests/unit/ref/dwg-hatch-ts.ts
 /** 【変更 0.10722】HATCH の本体の読み (並びは仕様書 20.4.75) は rust/kernels の dwg_ent.rs に移した。ここは部品が返した数 (R は REC、
  *  F は OUT_F64 の並び。中身は dwg_ent.rs の hatch の説明) と文字から境界の点・模様・グラデーションを作るだけ */
 export function buildDwgHatch(R: ArrayLike<number>, F: ArrayLike<number>, name: string, gradName: string, ver: number, props: EntityProperties): CadHatch | null {
@@ -65,20 +62,20 @@ export function buildDwgHatch(R: ArrayLike<number>, F: ArrayLike<number>, name: 
 }
 /** 【追加 0.1171】模様の定義 (角度・尺度・二重の印・線の組)。HATCH と MPOLYGON で共通 */
 interface DwgPattern { ang: number; sp: number; lines: HatchPatLine[]; }
-// 【変更 0.10722】模様の定義 (角度・尺度・二重の印・線の組と破線の並び) の読みは dwg_ent.rs の hatch_pattern。ここは F[at] の角度・尺度・
-// 読み終えた線の組の数と線の組から pat を作る。読み終えていれば (done)、模様の線が無いとき既定の間隔 3.175 × 尺度
+// 【変更 0.10722】模様の定義 (角度・尺度・二重の印・線の組と破線の並び) の読みは dwg_ent.rs の hatch_pattern。
+// 【変更 0.11844】間隔・角度 (度) の計算と、線の組を使えるか (数がすべて有限か) の見分けも hatch_pattern。ここは F[at] からの頭 5 つ
+// (既定の角度・既定の間隔・線の組の数・1 本目の間隔と角度) と線の組から pat を作るだけ。読み終えていれば (done)、間隔が無いとき既定
 function patternFrom(F: ArrayLike<number>, at: number, done: boolean, pat: DwgPattern) {
-  const pa = F[at], scale = F[at + 1], nl = F[at + 2];
-  at += 3;
+  const nl = F[at + 2];
+  if (F[at + 3] > 0) { pat.sp = F[at + 3]; pat.ang = F[at + 4]; }
+  let q = at + 5;
   for (let i = 0; i < nl; i++) {
-    const la = F[at], bx = F[at + 1], by = F[at + 2], ox = F[at + 3], oy = F[at + 4], nd = F[at + 5];
-    at += 6;
-    const dash: number[] = [];
-    for (let k = 0; k < nd; k++) dash.push(F[at++]);
-    if ([la, bx, by, ox, oy].every(Number.isFinite) && dash.every(Number.isFinite)) pat.lines.push({ a: la * 180 / Math.PI, x: bx, y: by, dx: ox, dy: oy, dash });
-    if (i === 0) { const d = hatchLineSpacing(la, ox, oy); if (d > 0) { pat.sp = d; pat.ang = la * 180 / Math.PI; } }
+    const nd = F[q + 6], dash: number[] = [];
+    for (let k = 0; k < nd; k++) dash.push(F[q + 7 + k]);
+    if (F[q] === 1) pat.lines.push({ a: F[q + 1], x: F[q + 2], y: F[q + 3], dx: F[q + 4], dy: F[q + 5], dash });
+    q += 7 + nd;
   }
-  if (done && !(pat.sp > 0)) { pat.sp = 3.175 * (scale || 1); pat.ang = pa * 180 / Math.PI; }
+  if (done && !(pat.sp > 0)) { pat.sp = F[at + 1]; pat.ang = F[at]; }
 }
 // 読んだ境界・塗り・模様からハッチングを作る。名前が SOLID でも塗りつぶしにし、押し出しが負なら左右を返す
 function makeHatch(loops: Point2D[][], solid: boolean, name: string, pat: DwgPattern, hStyle: number, props: EntityProperties, extrusion: number[], grad: CadHatchGradient | null = null, elev = 0) {
