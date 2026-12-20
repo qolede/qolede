@@ -10,7 +10,7 @@ import type { DwgMLeader } from './dwg-annot';   // 【追加 0.973】
 import { annotRawColor } from './annot';   // 【追加 0.973】
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.970】
 import { DWG_SECTION_BYTES } from '../common/limits';   // 【追加 0.970】
-import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.6991】【変更 0.10051】takeResult
+import { kernelsF64, takeResult, u16String, withKernels } from '../common/kernels';   // 【追加 0.6991】【変更 0.10051】takeResult【変更 0.11848】kernelsF64・u16String
 
 // =================================================================================================
 /** 【追加 0.1212】DWG のヘッダーの変数のうち、描くときに使うもの (読めなかったものは無い) */
@@ -141,11 +141,7 @@ export class DwgHelpers {
     return m[cp] || 'windows-1252';
   }
   // -------------------------------------------------------------------------------------------------
-  static extractString(bytes: Uint8Array) {
-    let len = 0;
-    while (len < bytes.length && bytes[len] !== 0) len++;
-    return new TextDecoder('windows-1252').decode(bytes.subarray(0, len));
-  }
+  // 【削除 0.11848】extractString (区画の表の名前。dwg_maps.rs で読む)
   // -------------------------------------------------------------------------------------------------
   static findSentinel(data: Uint8Array, sentinel: Uint8Array) {
     for (let i = 0; i <= data.length - sentinel.length; i++) {
@@ -515,18 +511,11 @@ export class DwgHelpers {
   // subarray が「ファイルの終わりから数えた位置」として読んで、黙って別の所を展開した (LibreDWG 0.15 の GHSA-c8cq = 確かめていない
   // ページの表の位置で範囲の外を読んだのと同じ型)。大きさが 0 以下、またはファイルの終わりを越えたところで表を打ち切る
   // (ページの数もファイルの大きさまでになる)
+  // 【変更 0.11848】読みは rust/kernels の dwg_maps.rs (dwg_page_map) に移した。0.11271 までの写しは tests/unit/ref/dwg-maps-ts.ts
   static readPageMap(mapData: Uint8Array, fileLength: number): { id: number; addr: number; size: number }[] {
-    const mapBuf = new DataView(mapData.buffer, mapData.byteOffset, mapData.byteLength);
+    const F = withKernels((k, put) => { const d = put(mapData); k.dwg_page_map(d.ptr, d.len, fileLength); const f = kernelsF64(k).slice(); k.f64_free(); return f; });
     const pages: { id: number; addr: number; size: number }[] = [];
-    let addr = 0x100, pos = 0;
-    while (pos + 8 <= mapData.length) {
-      const pageNum = mapBuf.getInt32(pos, true), secSize = mapBuf.getInt32(pos + 4, true);
-      pos += 8;
-      if (pageNum <= 0 && pos + 16 <= mapData.length) pos += 16;
-      if (!(secSize > 0) || addr >= fileLength) break;
-      pages.push({ id: pageNum, addr, size: secSize });
-      addr += secSize;
-    }
+    for (let i = 0; i + 2 < F.length; i += 3) pages.push({ id: F[i], addr: F[i + 1], size: F[i + 2] });
     return pages;
   }
   // -------------------------------------------------------------------------------------------------
@@ -575,29 +564,34 @@ export class DwgHelpers {
   //   ・区画の大きさ (先頭の 8 バイト) が論理の大きさで、最後のページの後ろの詰め物は中身ではない
   //   ・Encrypted = 1 の区画はパスワードで暗号化されている
   // と決まっている。0 のページを飛ばしたファイルでは、そこから後ろのオブジェクトの位置がずれて図形が落ちていた
+  // 【変更 0.11848】区画の表の読み (区画ごとの大きさ・ページの数・圧縮・暗号・名前とページの並び) は rust/kernels の dwg_maps.rs (dwg_sec_map) に
+  //   移した。ここはページを開いて展開 (dwg_lz77) するだけ。0.11271 までの写しは tests/unit/ref/dwg-maps-ts.ts
   static readR2004DataSections(data: Uint8Array, mapData: Uint8Array, pageById: (id: number) => { addr: number } | undefined, names: string[]) {
-    const buf = new DataView(mapData.buffer, mapData.byteOffset, mapData.byteLength);
+    const { F, S } = withKernels((k, put) => {
+      const d = put(mapData);
+      k.dwg_sec_map(d.ptr, d.len);
+      const f = kernelsF64(k).slice();
+      k.f64_free();
+      return { F: f, S: u16String(new Uint16Array(takeResult(k).buffer)) };
+    });
+    if (F[0] === 2) throw new RangeError('Offset is outside the bounds of the DataView');
     const out = new Map<string, Uint8Array<ArrayBuffer>>();
-    const numDesc = buf.getInt32(0, true);
-    let pos = 20;
-    for (let i = 0; i < numDesc && pos + 96 <= mapData.length; i++) {
-      const secSize = Number(buf.getBigUint64(pos, true));
-      const pageCount = buf.getInt32(pos + 8, true);
-      const maxDecSize = buf.getInt32(pos + 12, true);
-      const comp = buf.getInt32(pos + 20, true);
-      const encrypted = buf.getInt32(pos + 28, true);
-      const name = DwgHelpers.extractString(mapData.subarray(pos + 32, pos + 96));
-      pos += 96;
-      if (!(pageCount >= 0) || pos + pageCount * 16 > mapData.length) throw new FormatError("DWG の区画の表が正しくありません");
-      if (!names.includes(name)) { pos += pageCount * 16; continue; }
+    let q = 2, at = 0;
+    for (let i = 0; i < F[1]; i++) {
+      const secSize = F[q], pageCount = F[q + 1], maxDecSize = F[q + 2], comp = F[q + 3], encrypted = F[q + 4];
+      const name = S.slice(at, at + F[q + 5]);
+      at += F[q + 5];
+      q += 6;
+      const first = q;
+      q += pageCount * 3;
+      if (!names.includes(name)) continue;
       if (encrypted === 1) throw DwgHelpers.encryptedError();
       const pages: { data: Uint8Array; start: number }[] = [];
       // 【修正 0.948】同じページを何度も並べた区画は 1 度だけ読む (0802 のレビューの C8 の (b) の残り)
       const usedPages = new Set<number>();
       let total = 0;
-      for (let p = 0; p < pageCount; p++) {
-        const pId = buf.getInt32(pos, true), dSize = buf.getInt32(pos + 4, true), start = Number(buf.getBigUint64(pos + 8, true));
-        pos += 16;
+      for (let r = first; r < q; r += 3) {
+        const pId = F[r], dSize = F[r + 1], start = F[r + 2];
         const page = pageById(pId);
         if (!page) throw new FormatError("DWG のデータのページが見つかりません");   // 【変更 0.1301】0.1282 までは英語
         if (usedPages.has(pId)) continue;   // 二度目は読まない
@@ -617,26 +611,19 @@ export class DwgHelpers {
       }
       out.set(name, DwgHelpers.assemblePages(pages, secSize));
     }
+    if (F[0] === 1) throw new FormatError("DWG の区画の表が正しくありません");
     return out;
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.970】ページを「始まりの位置」に置いて 1 つの区画にする (R2004 形式の 4.5、R2007 の 5 の区画の表)。間の書かれていない所は 0。
   // 区画の大きさ (size) が分かれば、それより後ろ (最後のページの詰め物) は切る。位置の記録がおかしい (前のページと重なる・大きすぎる) ときは、
   // 0.969 までと同じく並んだ順につなぐ
+  // 【変更 0.11848】置き方の見分けは rust/kernels の dwg_maps.rs (dwg_assemble_len) に移した。ここはバイトを写すだけ
   static assemblePages(pages: { data: Uint8Array; start: number }[], size: number): Uint8Array<ArrayBuffer> {
-    let ok = pages.length > 0, end = 0, prev = 0;
-    for (const p of pages) {
-      if (!(Number.isSafeInteger(p.start) && p.start >= prev)) { ok = false; break; }
-      prev = p.start + p.data.length;
-      end = Math.max(end, prev);
-    }
-    if (ok && end > DWG_SECTION_BYTES) ok = false;
-    // 【追加 0.977】書かれていない (0 だけの) 所が、書かれた中身に比べて多すぎるときは位置の記録を信じない。
-    // 16 バイトのページ 1 つに 250 MB 先の位置を書いた小さなファイルで、区画ごとに 256 MB の 0 を確保していた
-    let tot0 = 0;
-    for (const p of pages) tot0 += p.data.length;
-    if (ok && end - tot0 > Math.max(tot0 * 15, 1 << 20)) ok = false;
-    if (!ok) {
+    const P = new Float64Array(pages.length * 2);
+    pages.forEach((p, i) => { P[2 * i] = p.start; P[2 * i + 1] = p.data.length; });
+    const len = withKernels((k, put) => { const d = put(new Uint8Array(P.buffer)); return k.dwg_assemble_len(d.ptr, pages.length, size, DWG_SECTION_BYTES); });
+    if (len < 0) {
       let tot = 0;
       for (const p of pages) tot += p.data.length;
       const cat = new Uint8Array(tot);
@@ -644,7 +631,6 @@ export class DwgHelpers {
       for (const p of pages) { cat.set(p.data, c); c += p.data.length; }
       return cat;
     }
-    const len = Number.isSafeInteger(size) && size > 0 ? Math.min(size, end) : end;
     const outBuf = new Uint8Array(len);
     for (const p of pages) if (p.start < len) outBuf.set(p.data.subarray(0, len - p.start), p.start);
     return outBuf;
