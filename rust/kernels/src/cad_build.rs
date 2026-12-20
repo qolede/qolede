@@ -412,6 +412,67 @@ fn mleader(o: &mut Out, d: &[f64], block: Option<&[u16]>) {
 ///     (矢印か, 点の数 m, 点 × m) × 線の数] (点の番号は 3 から順に)、字 = 矢印のブロックの名前。記録 6 スプライン [通過点の数 m, 番号 × m,
 ///     ノットの数, ノット…, 制御点の数, 点…]・7 文字 [高さ, 向き, 幅, 付け位置]・8 挿入 [倍率 x, y, 向き]
 ///   8 円弧に沿う文字 [中心 x, y, 半径, 始め, 終わり, 高さ, 幅係数, 字間, 円弧からの離れ, 右の離れ, 左の離れ, 逆さ, 向き, 揃え, 位置]、字 = 文
+/// 【追加 0.11181】MTEXT の背景と文字の枠の箱 (annot.ts の mtextBackground の計算)。d = [印, 高さ, 幅 41, 組み版の行の数 (41 が無ければ NaN),
+///   行送り, 付け位置, 回転, 裏向き, 位置 x, y, 段組みか, 種類, 数, 段の幅, 間, 高さの数, 高さ…, colH, defH, 塗りの倍率]、text は書式を外した字。
+///   出力 [0] (背景なし) か [1, 箱の数, 箱ごとに (塗りの余白の 4 点 xy, 余白 0 の 4 点 xy)]
+fn mtext_bg(o: &mut Out, d: &[f64], text: &[u16]) {
+    let g = |i: usize| d.get(i).copied().unwrap_or(f64::NAN);
+    let (_flags, h, ref_w, lay_n, spacing, ap0, rot, back, px, py) = (g(0), g(1), g(2), g(3), g(4), g(5), g(6), g(7) != 0.0, g(8), g(9));
+    let has_cols = g(10) != 0.0;
+    let (ctype, ccount, cwidth, cgutter) = (g(11), g(12), g(13), g(14));
+    let nh = g(15) as usize;
+    let heights: Vec<f64> = (0..nh).map(|i| g(16 + i)).collect();
+    let (col_h, def_h, scale) = (g(16 + nh), g(17 + nh), g(18 + nh));
+    let lines: Vec<&[u16]> = text.split(|&c| c == 10).collect();
+    let nl = lines.len() as f64;
+    let n = if ref_w > 0.0 { js_max(nl, lay_n) } else { nl };
+    let mut longest = 0usize;
+    if !(ref_w > 0.0) { for l in &lines { let k = cp_count(l); if k > longest { longest = k; } } }
+    let w = if ref_w > 0.0 { ref_w } else { longest as f64 * h * 0.8 };
+    let or1 = |v: f64| if v != 0.0 && !v.is_nan() { v } else { 1.0 };
+    let hh = h + (n - 1.0) * h * 5.0 / 3.0 * or1(spacing);
+    let ap = if ap0 >= 1.0 && ap0 <= 9.0 { ap0 } else { 1.0 };
+    let (col, row) = ((ap - 1.0) % 3.0, ((ap - 1.0) / 3.0).floor());
+    let a = or0(rot) * std::f64::consts::PI / 180.0;
+    let (c, s) = (cos(a), sin(a));
+    let put = |out: &mut Vec<f64>, pts: [[f64; 2]; 4], f: f64| {
+        for [u, v0] in pts { let v = v0 * f; out.push(px + u * c - v * s); out.push(py + u * s + v * c); }
+    };
+    if !text.iter().any(|&ch| !ws16(ch)) { o.o.push(0.0); return; }
+    let mg_fill = js_max(0.0, (if scale > 0.0 { scale } else { 1.5 }) - 1.0) * h;
+    let mut boxes: Vec<f64> = Vec::new();
+    let mut nb = 0usize;
+    if has_cols && ctype > 0.0 && cwidth > 0.0 {
+        let c0 = if ccount != 0.0 && !ccount.is_nan() { ccount } else if !heights.is_empty() { heights.len() as f64 } else { 1.0 };
+        let cnt = js_max(1.0, c0);
+        let mut i = 0.0;
+        while i < cnt {
+            let ch = if !heights.is_empty() { heights[(i as usize).min(heights.len() - 1)] } else if def_h != 0.0 && !def_h.is_nan() { def_h } else { hh };
+            let x0c = i * (cwidth + cgutter);
+            for mg in [mg_fill, 0.0] { put(&mut boxes, [[x0c - mg, -ch - mg], [x0c + cwidth + mg, -ch - mg], [x0c + cwidth + mg, mg], [x0c - mg, mg]], 1.0); }
+            nb += 1;
+            i += 1.0;
+        }
+    } else if col_h > 0.0 {
+        let ch = col_h;
+        for mg in [mg_fill, 0.0] { put(&mut boxes, [[-mg, -ch - mg], [w + mg, -ch - mg], [w + mg, mg], [-mg, mg]], 1.0); }
+        nb = 1;
+    } else {
+        let f = if back { -1.0 } else { 1.0 };
+        for mg in [mg_fill, 0.0] {
+            let x0 = -col * w / 2.0 - mg;
+            let x1 = x0 + w + 2.0 * mg;
+            let y1 = row * hh / 2.0 + mg;
+            let y0 = y1 - hh - 2.0 * mg;
+            put(&mut boxes, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], f);
+        }
+        nb = 1;
+    }
+    o.o.push(1.0);
+    o.o.push(nb as f64);
+    o.o.extend_from_slice(&boxes);
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn cad_annot_build(kind: u32, ptr: *const f64, n: usize, tp: *const u16, tn: isize) {
     let d = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
@@ -443,6 +504,7 @@ pub unsafe extern "C" fn cad_annot_build(kind: u32, ptr: *const f64, n: usize, t
         }
         8 => arc_text(&mut o, d, tx),
         9 => mleader(&mut o, d, t),
+        10 => mtext_bg(&mut o, d, tx),   // 【追加 0.11181】
         _ => {}
     }
     let s = std::mem::take(&mut o.s);

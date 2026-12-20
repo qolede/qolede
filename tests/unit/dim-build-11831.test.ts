@@ -8,10 +8,10 @@ import { CadColor, EntityProperties, Point2D } from '../../src/cad-engine/model'
 
 const N = Number(process.env.KERNELS_FUZZ || 4000);
 let seed = Number(process.env.KERNELS_SEED || 11831) >>> 0;
-const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed; };
+const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed >>> 8; };   // 【変更 0.11181】下の桁は周期が短いので上の桁を使う
 const pick = <T,>(a: readonly T[]): T => a[rnd() % a.length];
 const SPECIAL = [0, -0, 1, -1, 2.5, 0.5, 0.125, 1e-9, 90, 180, 45, 1e6, 1e21, 1e-7, NaN, Infinity, -Infinity, 12.345, 0.0005, 99.995];
-const num = () => { const r = rnd() % 10; return r < 3 ? pick(SPECIAL) : r < 7 ? (rnd() % 801 - 400) / 8 : (rnd() / 2 ** 32 - 0.5) * 10 ** (rnd() % 9 - 3); };
+const num = () => { const r = rnd() % 10; return r < 3 ? pick(SPECIAL) : r < 7 ? (rnd() % 801 - 400) / 8 : (rnd() / 2 ** 24 - 0.5) * 10 ** (rnd() % 9 - 3); };
 const P = () => new Point2D(num(), num());
 const opt = <T,>(f: () => T): T | undefined => (rnd() % 3 ? f() : undefined);
 const NAMES = [null, undefined, '', 'OPEN', '_open30', 'OPEN90', 'ArchTick', 'oblique', 'INTEGRAL', 'NONE', 'DOT', 'dotsmall', 'DOTBLANK', 'ORIGIN', 'ORIGIN2',

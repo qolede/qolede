@@ -8,10 +8,10 @@ import { Point2D } from '../../src/cad-engine/model';
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);
 let seed = Number(process.env.KERNELS_SEED || 11834) >>> 0;
-const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed; };
+const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed >>> 8; };   // 【変更 0.11181】下の桁は周期が短いので上の桁を使う
 const pick = <T,>(a: readonly T[]): T => a[rnd() % a.length];
 const SPECIAL = [0, -0, 1, -1, 0.5, 2, NaN, Infinity, -Infinity, 1e300, 1e-300, 1e-9];
-const num = () => { const r = rnd() % 12; return r < 1 ? pick(SPECIAL) : r < 6 ? (rnd() % 41 - 20) / 4 : (rnd() / 2 ** 32 - 0.5) * 10 ** (rnd() % 8 - 3); };
+const num = () => { const r = rnd() % 12; return r < 1 ? pick(SPECIAL) : r < 6 ? (rnd() % 41 - 20) / 4 : (rnd() / 2 ** 24 - 0.5) * 10 ** (rnd() % 8 - 3); };
 
 function ser(v: unknown, seen: Map<object, string>): unknown {
   if (typeof v === 'number') return Object.is(v, -0) ? '-0' : Number.isNaN(v) ? 'NaN' : v === Infinity ? 'Inf' : v === -Infinity ? '-Inf' : v;

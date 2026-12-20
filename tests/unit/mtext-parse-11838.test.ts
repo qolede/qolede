@@ -11,7 +11,7 @@ beforeAll(useBrowserTextDecoder);
 afterAll(restoreTextDecoder);
 const N = Number(process.env.KERNELS_FUZZ || 20000);
 let seed = Number(process.env.KERNELS_SEED || 11838) >>> 0;
-const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed; };
+const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed >>> 8; };   // 【変更 0.11181】下の桁は周期が短いので上の桁を使う
 const pick = <T,>(a: readonly T[]): T => a[rnd() % a.length];
 const TOK = ['\\P', '\\X', '\\N', '\\~', '\\L', '\\l', '\\O', '\\o', '\\K', '\\k', '\\H', '\\W', '\\T', '\\Q', '\\C', '\\c', '\\A', '\\f', '\\F', '\\p', '\\S', '\\U+', '\\M+',
   '\\\\', '\\{', '\\}', '\\', '\\Z', '\\h', '{', '}', '\n', '\r', '\t', ';', '|', 'b1', 'i1', 'b0', 'x', '2.5', '-1', '.5', '1e3', '1e', '+3', '1.', '0', '256', '257', '1e999',
