@@ -57,6 +57,8 @@ pub(crate) const K_SKIP: u32 = 16;
 pub(crate) const K_NOP: u32 = 17;
 /// 【追加 0.11191】ラスタ画像 (定義の順に描くとき、JS の _drawRasterEnt が描く。破線の連鎖は切らない)
 pub(crate) const K_RASTER: u32 = 18;
+/// 【追加 0.11311】Jw_cad のランダム線 (線種 11〜15 の線・円・円弧。波立たせて描く)
+pub(crate) const K_RANDOM: u32 = 19;
 /// 図形の見出しの長さ: 種類・印・外接矩形 4 (最小 x・y、最大 x・y。外接矩形が無ければ NaN)・線幅 (mm)・線種の模様の番号 (-1 は実線)・
 /// 線種の尺度 (ltScale || 1)・線種の名前の番号 (破線の続きを見る。名前が無いのも 1 つの番号)。色の番号は別の並び
 pub(crate) const HEAD: usize = 10;
@@ -204,6 +206,7 @@ pub unsafe extern "C" fn cad_draw_scene(data: *const f64, len: usize, n: usize, 
             K_TEXT => { if g + 17 > d.len() { return -1; } 17 + (d[g + 16] as usize) + 6 }
             K_GROUP => 1,
             K_DIMPT => 18,
+            K_RANDOM => 10,
             K_HATCH => { if g + 1 > d.len() { return -1; } let m = d[g] as usize; if m < 11 { return -1; } m }
             K_MTEXT => { if g + 9 > d.len() { return -1; } 9 + MT_ITEM * (d[g + 8] as usize) }
             _ => 0,
@@ -309,7 +312,7 @@ pub extern "C" fn cad_draw_step(h: usize, budget: usize) -> i32 {
         r.last_layer = r.layer as i64;
         let k = e[0] as u32;
         if k == K_SKIP { continue; }
-        if k == K_JS || k > K_DIMPT {
+        if k == K_JS || (k > K_DIMPT && k != K_RANDOM) {
             o.push(O_JS); o.push(i as f64); o.push(r.layer as f64);
             // JS の renderEntity が状態を変えるので、次は線の太さ・模様・色を出し直す。破線の続きも JS の図形 (線・円弧でない) で切れる
             r.out_lw = None; r.out_dash = None; r.out_color = None; r.ctx_doff = 0.0;
@@ -476,6 +479,7 @@ fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: 
         K_TEXT => paint_text(r, g, o),
         K_MTEXT => paint_mtext(r, i, g, o),
         K_HATCH => paint_hatch(r, i, g, o),
+        K_RANDOM => paint_random(r, g, o),
         K_DIMPT => paint_dimpt(r, g, o),
         K_XLINE => {
             // _paintXline と同じ: 画面の外まで伸ばして引く (g は 基点 x・y、向き x・y、RAY か)
@@ -524,6 +528,74 @@ fn base_of(va: f64) -> f64 { if va == 1.0 { 1.0 } else if va == 2.0 { 2.0 } else
 
 /// 【追加 0.10842】1 行の文字 (_paintText の、字の幅を測らない所と同じ手順)。g は
 /// [位置 x・y, 高さ, 書体の倍率, 書体の番号, 太字, 横の揃え, 縦の揃え, 縦書き, 回転 (度), 幅の比, 鏡像, 斜体 (度), 字の並びの長さ, 字間, 文字の番号, UTF-16 の数, UTF-16…]
+/// 【追加 0.11311】Jw_cad のランダム線 (_paintJwwRandom と randomWave と同じ)。g は 形 (0 線・1 円弧・2 円)、形 (32 ビット)、振幅、ピッチ、形ごとの値 6 つ
+fn paint_random(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
+    let (shape, pattern, wide, pitch0) = (g[0] as i32, g[1], g[2], g[3]);
+    let h = &g[4..];
+    let mut pts: Vec<(f64, f64)> = Vec::new();
+    let mut closed = false;
+    if shape == 0 {
+        pts.push(to_screen(r, h[0], h[1]));
+        pts.push(to_screen(r, h[2], h[3]));
+    } else {
+        let (cx, cy, rad) = (h[0], h[1], h[2]);
+        let tau = PI * 2.0;
+        let mut a0 = 0.0;
+        let mut sw = tau;
+        if shape == 1 {
+            a0 = h[3] * PI / 180.0;
+            let a1 = h[4] * PI / 180.0;
+            let cw = h[5] != 0.0;
+            sw = if cw { a0 - a1 } else { a1 - a0 };
+            sw = ((sw % tau) + tau) % tau;
+            if sw == 0.0 || sw.is_nan() { sw = tau; }
+            if cw { sw = -sw; }
+        } else { closed = true; }
+        let nn = jmin(720.0, jmax(8.0, (sw.abs() * rad * r.scale / 2.0).ceil()));
+        if !nn.is_nan() {
+            let n = nn as usize;
+            for i in 0..=n {
+                let t = a0 + sw * (i as f64) / nn;
+                pts.push(to_screen(r, cx + rad * cos(t), cy + rad * sin(t)));
+            }
+        }
+    }
+    // 波立たせる (randomWave)
+    let mut total = 0.0;
+    for i in 1..pts.len() { total += hypot(pts[i].0 - pts[i - 1].0, pts[i].1 - pts[i - 1].1); }
+    let pitch = jmax(1.0, pitch0);
+    let mut w: Vec<(f64, f64)> = pts.clone();
+    if total > pitch && !(total / pitch > 20000.0) {
+        let pat: u32 = if pattern.is_finite() { (pattern.trunc() as i64) as u32 } else { 0 };
+        w = vec![pts[0]];
+        let mut k: u32 = 0;
+        let mut next = pitch;
+        let mut run = 0.0;
+        for i in 1..pts.len() {
+            let (x0, y0) = pts[i - 1];
+            let (x1, y1) = pts[i];
+            let len = hypot(x1 - x0, y1 - y0);
+            if len <= 0.0 { continue; }
+            let nx = -(y1 - y0) / len;
+            let ny = (x1 - x0) / len;
+            while next < run + len && next < total - pitch / 2.0 {
+                let t = (next - run) / len;
+                let up = if (pat >> (k % 32)) & 1 == 1 { 1.0 } else { -1.0 };
+                w.push((x0 + (x1 - x0) * t + nx * wide * up, y0 + (y1 - y0) * t + ny * wide * up));
+                k = k.wrapping_add(1);
+                next += pitch;
+            }
+            run += len;
+        }
+        w.push(pts[pts.len() - 1]);
+    }
+    o.extend_from_slice(&[O_SAVE, O_RAWDASH, 0.0, O_BEGIN]);
+    for (i, p) in w.iter().enumerate() { o.extend_from_slice(&[if i == 0 { O_MOVE } else { O_LINE }, p.0, p.1]); }
+    if closed { o.push(O_CLOSE); }
+    o.extend_from_slice(&[O_STROKE, O_RESTORE]);
+    r.last_pt = None; r.last_lt = -1.0;
+}
+
 fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
     let (sx, sy) = to_screen(r, g[0], g[1]);
     let fs = jmax(r.min_font, (g[2] * r.scale).abs() * g[3]);
