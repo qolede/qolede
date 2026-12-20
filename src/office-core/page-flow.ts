@@ -3,11 +3,11 @@ import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 まで�
 import { ommlParaMaths, ommlToMath } from './omml';
 import { mathDom } from './odf-math';
 import { Dml } from './dml';
-import { DocxDoc, applyProps, fieldKind, readPPr, readRPr, readSectPr, readTblPr, readTcPr, readTrPr, readAnchor, roman, runItems, simpleFlow, tblLookOf, tblPrInto, tcPrInto, readVml, wBorderCss } from './docx';
+import { DocxDoc, applyProps, descendants, fieldKind, paraItems, readPPr, readRPr, readSectPr, readTblPr, readTcPr, readTrPr, readAnchor, roman, runItems, simpleFlow, tblLookOf, tblPrInto, tcPrInto, readVml, wBorderCss } from './docx';
 import { TWIPS_PER_PT, twPx } from './units';
 import type { OfficeRel } from './prelude';
 import type { DmlCtx } from './dml';
-import type { VmlNode, TblProps, TblState, TcProps, TcState, WBorder, WFlow, WPPr, WRPr } from './docx';
+import type { ParaItem, VmlNode, TblProps, TblState, TcProps, TcState, WBorder, WFlow, WPPr, WRPr } from './docx';
 import { yieldToMain } from '../common/yield-main';   // 【追加 0.3756】K9
 import { WORD_NEST_DEPTH } from '../common/limits';   // 【追加 0.5381】
 // 【追加 0.325】型。セクション (用紙の大きさ・余白・段組み・文書グリッド・ヘッダーとフッターの関係 ID。長さは twip)
@@ -143,27 +143,6 @@ const docxFlow = {
     }
     return out;
   },
-  /**
-   * 【追加 0.5381】段落の中の子を、意味を持たない入れ物 (ins・moveTo・smartTag・customXml・dir・bdo・sdt の sdtContent・AlternateContent の
-   * Choice か Fallback) をほどいて並べる (renderInline が入れ物ごとに自分を呼んでいたのと同じ順)。5,000 段の ins で RangeError だった
-   */
-  inlineKids(parent: Element | null): Element[] {
-    const out: Element[] = [];
-    const st: { ks: Element[]; i: number }[] = [{ ks: ooxmlChildren(parent), i: 0 }];
-    while (st.length) {
-      const f = st[st.length - 1];
-      if (f.i >= f.ks.length) { st.pop(); continue; }
-      const c = f.ks[f.i++];
-      switch (c.localName) {
-        case 'ins': case 'moveTo': case 'smartTag': case 'customXml': case 'dir': case 'bdo': st.push({ ks: ooxmlChildren(c), i: 0 }); break;
-        case 'sdt': st.push({ ks: ooxmlChildren(ooxmlChild(c, 'sdtContent')), i: 0 }); break;
-        case 'AlternateContent': st.push({ ks: ooxmlChildren(ooxmlChild(c, 'Choice') || ooxmlChild(c, 'Fallback')), i: 0 }); break;
-        default: out.push(c);
-      }
-    }
-    return out;
-  },
-
   // 文書を描く入口。本文をセクションごとに分けてページに流し込み、脚注・文末脚注・ヘッダーとフッターを付ける
   async render(host: HTMLElement, opts: { lrpb?: boolean; stale?: () => boolean }) {
     this.tabItems = [];
@@ -365,50 +344,49 @@ const docxFlow = {
     const rs = ooxmlAttr(ooxmlChild(rPr, 'rStyle'), 'val');
     return rs ? { ...R0, ...this.styleR(rs) } : R0;
   },
-  // 【変更 0.5381】depth: ハイパーリンク・フィールド (fldSimple) の入れ子の深さ。WORD_NEST_DEPTH より内側は読まない (ほかの入れ物は inlineKids がほどく)
-  async renderInline(parent: Element | null, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr, depth = 0) {
-    if (depth > WORD_NEST_DEPTH) return;
-    for (const c of this.inlineKids(parent)) {
-      switch (c.localName) {
-        case 'r': await this.renderRun(c, pb, ctx, R0); break;
-        case 'hyperlink': {
-          const r = ooxmlRelId(c);
+  // 【変更 0.11208】段落の中の並び (ハイパーリンク・フィールド・しおり・数式と、ins・sdt などの入れ物のほどき、入れ子の深さ WORD_NEST_DEPTH まで) の読みは
+  //   rust/kernels/src/docx.rs の para_items。ここは並びのとおりに描くだけ。0.10962 までの inlineKids・renderInline は tests/unit/ref/docx-inline-ts.ts
+  async renderInline(p: Element, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr) {
+    const ops = paraItems(p);
+    let els: Element[] | null = null;
+    const el = (i: number) => (els ??= descendants(p))[i];
+    await this.inlineOps(ops, 0, ops.length, el, pb, ctx, R0);
+  },
+  async inlineOps(ops: ParaItem[], from: number, to: number, el: (i: number) => Element, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr) {
+    for (let i = from; i < to; i++) {
+      const o = ops[i];
+      switch (o[0]) {
+        case 'r': await this.renderRun(el(o[1]), pb, ctx, R0); break;
+        case 'h': {
+          const [, r, anchor, n] = o;
           const rel = r ? ctx.rels.get(r) : null;
           const url = rel?.external ? safeUrl(rel.target) : null;
-          const anchor = ooxmlAttr(c, 'anchor');
-          if (!url && !anchor) { await this.renderInline(c, pb, ctx, R0, depth + 1); break; }
+          if (!url && !anchor) break;   // 中の並びはそのまま続けて描く
           const a = htmlEl('a', 'ofd-a');
           if (url) { a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; } else { a.href = '#'; a.dataset.anchor = anchor || ''; }
           pb.push(a);
-          await this.renderInline(c, pb, ctx, R0, depth + 1);
+          await this.inlineOps(ops, i + 1, i + 1 + n, el, pb, ctx, R0);
           pb.pop();
+          i += n;
           break;
         }
-        case 'fldSimple': {
-          const instr = ooxmlAttr(c, 'instr') || '';
-          const kind = fieldKind(instr);
+        case 'f': {
+          const [, kind, ri, rs, n] = o;
           if ((kind === 'PAGE' || kind === 'NUMPAGES' || kind === 'SECTIONPAGES') && ctx.pageNum !== undefined) {
-            const r1 = ooxmlChildren(c, 'r')[0];
-            const rPr = ooxmlChild(r1, 'rPr');
-            this.text(pb, this.fieldValue(kind, ctx), readRPr(rPr, this.runBase(R0, rPr)), ctx);
-            break;
+            this.text(pb, this.fieldValue(kind, ctx), readRPr(ri >= 0 ? el(ri) : null, rs ? { ...R0, ...this.styleR(rs) } : R0), ctx);
+            i += n;
           }
-          await this.renderInline(c, pb, ctx, R0, depth + 1);
           break;
         }
-        // 【変更 0.5381】ins・moveTo・smartTag・customXml・dir・bdo・sdt・AlternateContent は inlineKids がほどいた
-        case 'bookmarkStart': {
-          const nm = ooxmlAttr(c, 'name');
-          if (nm && nm !== '_GoBack') { const s = htmlEl('span', 'ofd-bm'); s.dataset.bm = nm; pb.add(s, false); }
-          break;
-        }
-        case 'oMath': case 'oMathPara': {
+        case 'b': { const s = htmlEl('span', 'ofd-bm'); s.dataset.bm = o[1]; pb.add(s, false); break; }
+        case 'm': {
           // 【変更 0.1120】MathML にして描く (分数・上付き・根号・行列など)。0.1119 までは文字をつないで斜体で並べるだけだった
-          const ms = c.localName === 'oMathPara' ? ommlParaMaths(c, this.mathLim) : [ommlToMath(c, false, this.mathLim)];   // 【変更 0.3485】上下の位置の既定
+          const c = el(o[1]);
+          const ms = o[2] ? ommlParaMaths(c, this.mathLim) : [ommlToMath(c, false, this.mathLim)];   // 【変更 0.3485】上下の位置の既定
           for (const m of ms) {
-            const el = mathDom(m);
-            el.classList.add('ofd-math');
-            pb.add(el, false);
+            const me = mathDom(m);
+            me.classList.add('ofd-math');
+            pb.add(me, false);
           }
           break;
         }
