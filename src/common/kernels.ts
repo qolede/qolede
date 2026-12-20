@@ -38,6 +38,45 @@ export interface KernelsExports {
   c2c(q: number, n: number, ox: number, oy: number, oz: number, maxDist: number, out: number): void;
   tin_init(pts: number, tri: number, start: number, items: number, nx: number, ny: number, x0: number, y0: number, cell: number): void;
   surface_diff(q: number, n: number, ox: number, oy: number, oz: number, flip: number, out: number): void;
+  tin_build(pts: number, np: number, tri: number, nt: number, maxCells: number): number;   // 【追加 0.11251】TIN の升分け (0 = 出来た: takeF64 = [x0, y0, cell, nx, ny, 始まりの数, 三角形の表の数]・takeResult = u32 の始まりと表、1 = 升が多すぎる)
+  surface_mesh(pts: number, np: number, tri: number, nt: number, o0: number, o1: number, o2: number, flip: number): void;   // 【追加 0.11251】面の描く形 (takeF64 = [番号の数]・takeResult = f32 の点と u32 の番号)
+  diff_stats(diff: number, n: number, tol: number, cell: number, pos: number, shown: number): void;   // 【追加 0.11251】差の集計 (takeF64 = 14 個 + ヒストグラム 40 個)
+  cell_order(pos: number, n: number, cell: number, swap: number, maxCells: number): void;
+  wav_info(head: number, n: number, fsize: number, cols: number): number;   // 【追加 0.11253】WAV の見出し (0 = 読めた: takeF64 = [fmt, 声, 速さ, align, ビット, 1 標本のバイト, データの始まり, 長さ, 1 列の組の数, 組の数]、1 = 読めない形)
+  wav_peak(d: number, n: number, align: number, by: number, fmt: number): void;   // 【追加 0.11253】区切りの最小・最大 (takeF64 = 2 個)
+  jww_line_types(p: number, n: number): void;   // 【追加 0.11258】takeResult = 線種の表の JSON
+  cad_snaps(p: number, n: number, max: number): void;   // 【追加 0.11257】takeF64 = [切り詰めたか, 点ごとに x y 種類 f]
+  cad_text_frame(a: number, p: number, n: number): void;
+  cad_texts(a: number, n: number, p: number, sn: number, max: number): void;
+  cad_plain_mtext(p: number, n: number): void;
+  cad_find_texts(p: number, sn: number, ys: number, xs: number, n: number, q: number, qn: number): void;
+  cad_poly(p: number, n: number): void;
+  cad_fmt(kind: number, a: number, b: number): void;
+  jpeg_scan(p: number, n: number, total: number): number;   // 【追加 0.11256】0 = JPEG でない・1 = 読めた (takeF64)・2 = 頭が足りない
+  dcpmi_hashes(p: number, n: number): void;   // takeF64 = [見つかったか, 区画の番号]、takeResult = 画像の値 NUL 撮影日時の値
+  album_date(p: number, n: number): void;   // 【追加 0.11255】takeResult = 和暦西暦併記
+  album_era(y: number, m: number, d: number): void;
+  album_ymd(p: number, n: number): void;   // takeF64 = [読めたか, 年, 月, 日]
+  album_parts(ids: number, n: number, size: number): void;   // takeF64 = 始め・終わりの並び
+  album_plan(ids: number, n: number, per: number, cls: number, cover: number): void;
+  album_paper(pw: number, ph: number): void;
+  album_frame_right(cols: number, rows: number, pw: number, ph: number, heads: number): void;
+  album_frame_below(cols: number, rows: number, pw: number, ph: number, withHead: number): void;
+  album_pixels(iw: number, ih: number, fw: number, fh: number, dpi: number): void;
+  album_no_ranges(p: number, n: number): void;
+  album_first_key(p: number, n: number): number;
+  chart_svg(nums: number, nn: number, strs: number, ns: number): void;   // 【追加 0.11254】グラフの SVG の文字列 (takeResult = UTF-8)
+  boring_svg(nums: number, nn: number, strs: number, ns: number): void;   // 【追加 0.11259】ボーリング柱状図の SVG の文字列 (takeResult = UTF-8)
+  w2d_emit(g: number, n: number): void;   // 【追加 0.11260】W2D の形を紙の座標の図形の記録に (takeF64)
+  w2d_bounds(g: number, n: number): void;   // 【追加 0.11260】形全体の範囲 (takeF64 = [あるか, 左, 下, 右, 上])
+  wav_peak_i16(s: number, n: number, channels: number): void;   // 【追加 0.11253】ADPCM を展開した標本の最小・最大 (takeF64 = 2 個)
+  hg_build(pos: number, n: number, o0: number, o1: number, o2: number, cell: number, shown: number, maxCells: number): void;   // 【追加 0.11252】HeightGrid の升分け (takeF64 = [有る, i0, j0, nx, ny, cell]・takeResult = f64 の和と u32 の数)
+  hg_init(sum: number, cnt: number, nx: number, ny: number, i0: number, j0: number, cell: number): void;   // 【追加 0.11252】升の表を渡す
+  hg_z(x: number, y: number, mode: number): number;   // 【追加 0.11252】1 点の高さ (0 升の平均・1 周りも・2 滑らか)
+  hg_diff(q: number, n: number, o0: number, o1: number, o2: number, out: number): void;   // 【追加 0.11252】点ごとの高さの差
+  volume_between(pos: number, n: number, o0: number, o1: number, cell: number, shown: number, diff: number, maxCells: number): void;   // 【追加 0.11252】盛土・切土 (takeF64 = 7 個)
+  empty_distance(start: number, nx: number, ny: number): void;   // 【追加 0.11252】空の升までの距離 (takeResult = u8 × 升の数)
+  near_build(pos: number, n: number, o0: number, o1: number, cell: number, shown: number, maxCells: number): void;   // 【追加 0.11252】NearIndex の升分け   // 【追加 0.11251】点を升の順に回す番号の並び (takeResult = u32 × n)
   near_one(x: number, y: number, z: number, maxDist: number): number;
   tin_z(x: number, y: number): number;
   text_points(buf: number, len: number, a: number, nl: number, delim: number, cols: number, skip: number, lineNo: number, k: number, last: number, max: number): number;   // 【追加 0.1597】

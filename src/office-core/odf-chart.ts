@@ -11,8 +11,9 @@
 // 描かないもの: 3D の見た目 (平らに描く)、株価・バブル・レーダー・ネット (棒か折れ線で近く描く)、近似曲線、誤差範囲、
 //   データラベル、第 2 軸 (同じ軸に描く)、軸の対数目盛り。
 // =================================================================================================
-import { CHART_DRAW_POINTS, CHART_POINTS, CHART_ROWS, CHART_SERIES, CHART_VALUES, ODT_DEPTH } from '../common/limits';
+import { CHART_POINTS, CHART_ROWS, CHART_SERIES, CHART_VALUES, ODT_DEPTH } from '../common/limits';
 import { ignored } from '../common/ignore';
+import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.11254】
 import { hex6, mediaFromBytes, ooxmlNum } from './prelude';
 import { htmlEl as h_ } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import type { DocProps } from './cfb';
@@ -39,8 +40,6 @@ export interface OdfChart {
   blanks?: string;              // 【追加 0.3486】空のセルの描き方 (gap: 線を切る・zero: 0 とする・span: つなぐ)。無ければ今までどおりつなぐ
   y2Title?: string;             // 【追加 0.3486】第 2 軸の題名
 }
-// LibreOffice の既定の系列の色
-const PALETTE = ['#004586', '#FF420E', '#FFD320', '#579D1C', '#7E0021', '#83CAFF', '#314004', '#AECF00', '#4B1F6F', '#FF950E', '#C5000B', '#0084D1'];
 
 // ---- 控えの表 -----------------------------------------------------------------------------------
 type Grid = (string | number | null)[][];
@@ -198,293 +197,33 @@ export function readOdfChart(content: Document | Element, styles: Document | Ele
 }
 
 // ---- 描く (SVG の文字列) --------------------------------------------------------------------------
-const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
-const f = (n: number) => (Math.round(n * 100) / 100).toString();
-/** 目盛り: 見やすい刻み (1・2・5 × 10^n) で min〜max を覆う */
-export function niceScale(min: number, max: number, ticks = 5) {
-  if (!Number.isFinite(min) || !Number.isFinite(max)) { min = 0; max = 1; }
-  if (min === max) { if (min === 0) max = 1; else if (min > 0) min = 0; else max = 0; }
-  const span = max - min;
-  const raw = span / Math.max(1, ticks);
-  const p = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 5, 10].map(m => m * p).find(s => s >= raw) || 10 * p;
-  const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step;
-  const out: number[] = [];
-  for (let v = lo; v <= hi + step / 2 && out.length < 50; v += step) out.push(Math.round(v / step) * step);
-  return { lo, hi, step, ticks: out };
+/** 【変更 0.11254】グラフを SVG の文字列にする所は rust/kernels/src/chart_svg.rs。ここでは模型を数の並びと文字の並びに写して渡すだけ。
+ *  数の並び: [w, h, c.w, c.h, 横・積み上げ・割合・線・印, seriesAll, yMin, yMax, 凡例の符号, 空のセルの符号, 項目の数, 系列の数, 円の点の色の数,
+ *   系列ごとに (値の数, xs の有無, xs の数, marks, line, stack, axis2, labels, 値…, xs…)]。文字の並び (NUL でつなぐ): 種類・題名・副題・x 題名・y 題名・y2 題名・項目…・
+ *  系列ごとに (名前・色・種類)・円の点の色…。null は NaN・空の文字、真偽の 3 値は 0 (無い)・1 (真)・2 (偽) */
+function packChart(c: OdfChart, w: number, h: number): { nums: Float64Array; strs: Uint8Array } {
+  const tri = (b: boolean | undefined) => b === undefined ? 0 : b ? 1 : 2;
+  const legend = !c.legend ? 0 : c.legend === 'bottom' ? 1 : c.legend === 'top' ? 2 : c.legend === 'start' ? 3 : 4;
+  const pcs = c.series[0]?.pointColors || [];
+  const nums: number[] = [w, h, c.w, c.h, +c.horizontal, +c.stacked, +c.percent, +c.lines, +c.symbols, c.seriesAll ?? 0,
+    c.yMin !== undefined ? c.yMin : NaN, c.yMax !== undefined ? c.yMax : NaN, legend, c.blanks === 'gap' ? 1 : c.blanks === 'zero' ? 2 : 0,
+    c.categories.length, c.series.length, pcs.length];
+  const strs: string[] = [c.kind, c.title, c.subtitle, c.xTitle, c.yTitle, c.y2Title || '', ...c.categories];
+  for (const s of c.series) {
+    const lb = s.labels;
+    nums.push(s.values.length, s.xs ? 1 : 0, s.xs ? s.xs.length : 0, tri(s.marks), tri(s.line), tri(s.stack), s.axis2 ? 1 : 0,
+      lb ? (lb.val ? 1 : 0) | (lb.pct ? 2 : 0) | (lb.cat ? 4 : 0) | (lb.ser ? 8 : 0) : -1);
+    for (const v of s.values) nums.push(v === null || v === undefined ? NaN : v);
+    if (s.xs) for (const v of s.xs) nums.push(v === null || v === undefined ? NaN : v);
+    strs.push(s.name, s.color || '', s.kind || '');
+  }
+  for (const p of pcs) strs.push(p || '');
+  return { nums: Float64Array.from(nums), strs: new TextEncoder().encode(strs.join('\0')) };
 }
-const scatterLess = (c: OdfChart) => c.kind !== 'scatter' && c.kind !== 'bubble';
-/** 【追加 0.3486】データラベルの文字 (Excel と同じく、項目名・系列名・値・割合の順に「, 」でつなぐ) */
-function labelText(lb: NonNullable<ChartSeries['labels']>, v: number | null, pct: number | null, cat: string, ser: string): string {
-  const out: string[] = [];
-  if (lb.ser && ser) out.push(ser);
-  if (lb.cat && cat) out.push(cat);
-  if (lb.val && v !== null) out.push(fmtNum(v, false));
-  if (lb.pct && pct !== null && Number.isFinite(pct)) out.push(Math.round(pct) + '%');
-  return out.join(', ');
-}
-const fmtNum = (v: number, pct: boolean) => {
-  const r = Number(v.toPrecision(12));   // 浮動小数点の端数 (0.30000000000000004 など) を落とす
-  const s = Math.abs(r) >= 1000 ? r.toLocaleString('en-US', { maximumFractionDigits: 2 }) : String(r);
-  return pct ? s + '%' : s;
-};
 /** グラフを SVG の文字列にする。w・h は描く大きさ (px) */
 export function chartSvg(c: OdfChart, w: number, h: number): string {
-  w = Math.max(80, w || c.w || 480); h = Math.max(60, h || c.h || 320);
-  const FONT = 'font-family="Meiryo, \'Yu Gothic\', \'MS PGothic\', sans-serif"';
-  const parts: string[] = [];
-  // SVG の <text> を 1 つ足す
-  const text = (x: number, y: number, s: string, size: number, anchor = 'middle', extra = '') =>
-    parts.push('<text x="' + f(x) + '" y="' + f(y) + '" font-size="' + size + '" text-anchor="' + anchor + '" ' + extra + '>' + esc(s) + '</text>');
-  let top = 8, bottom = h - 8, left = 8, right = w - 8;
-  if (c.title) { text(w / 2, top + 16, c.title, 15, 'middle', 'font-weight="bold"'); top += 24; }
-  if (c.subtitle) { text(w / 2, top + 12, c.subtitle, 11); top += 18; }
-  // 系列 i の色 (指定が無ければ既定の色の並びから順に)
-  const colorOf = (i: number, s?: ChartSeries) => (s?.color) || PALETTE[i % PALETTE.length];
-  // 【追加 0.900】描く点が多いグラフは、項目を step 個に 1 つだけ描く (全部の系列で同じ項目を残すので、積み上げも崩れない)。
-  // 幅の画素よりずっと多い点を 1 つずつ SVG の部品にすると、SVG の文字が数百 MB になった (R2)
-  const longest = Math.max(0, ...c.series.map(s => s.values.length));
-  const step = Math.max(1, Math.ceil(longest * c.series.length / CHART_DRAW_POINTS));
-  // 知らせ (系列を切った・点を間引いた) は絵の左下に小さく書く (埋め込みのグラフでも見えるように、絵の中に入れる)
-  const notes: string[] = [];
-  if (c.seriesAll) notes.push('系列が多いため、' + c.seriesAll.toLocaleString('ja-JP') + ' 個のうち先頭の ' + c.series.length.toLocaleString('ja-JP') + ' 個だけを描いています');
-  if (step > 1 && c.kind !== 'circle' && c.kind !== 'ring') notes.push('点が多いため、' + step + ' 個に 1 個だけを描いています');
-  if (notes.length) { bottom -= 14; text(left, h - 6, notes.join('。'), 10, 'start', 'fill="#666"'); }
-  const pie = c.kind === 'circle' || c.kind === 'ring';
-  // 凡例
-  const items = pie ? c.categories.map((name, i) => ({ name, color: (c.series[0]?.pointColors || [])[i] || PALETTE[i % PALETTE.length] }))
-    : c.series.map((s, i) => ({ name: s.name, color: colorOf(i, s) }));
-  if (c.legend && items.length) {
-    const lw = Math.min(w * 0.35, 24 + Math.max(...items.map(it => it.name.length)) * 11);
-    if (c.legend === 'bottom' || c.legend === 'top') {
-      const y = c.legend === 'bottom' ? bottom - 6 : top + 10;
-      let x = left;
-      const totalW = items.reduce((a, it) => a + 22 + it.name.length * 11 + 10, 0);
-      x = Math.max(left, (w - totalW) / 2);
-      for (const it of items) { parts.push('<rect x="' + f(x) + '" y="' + f(y - 9) + '" width="10" height="10" fill="' + it.color + '"/>'); text(x + 14, y, it.name, 11, 'start'); x += 22 + it.name.length * 11 + 10; }
-      if (c.legend === 'bottom') bottom -= 22; else top += 22;
-    } else {
-      const x0 = c.legend === 'start' ? left : right - lw;
-      let y = (top + bottom) / 2 - items.length * 9;
-      for (const it of items) { parts.push('<rect x="' + f(x0) + '" y="' + f(y - 9) + '" width="10" height="10" fill="' + it.color + '"/>'); text(x0 + 14, y, it.name, 11, 'start'); y += 18; }
-      if (c.legend === 'start') left += lw + 8; else right -= lw + 8;
-    }
-  }
-  if (pie) {
-    const vals = (c.series[0] ? c.series[0].values : []).map(v => Math.max(0, v || 0));
-    const sum = vals.reduce((a, b) => a + b, 0) || 1;
-    const cx = (left + right) / 2, cy = (top + bottom) / 2, r = Math.max(10, Math.min(right - left, bottom - top) / 2 - 4);
-    const r0 = c.kind === 'ring' ? r * 0.5 : 0;
-    let a = -Math.PI / 2;
-    vals.forEach((v, i) => {
-      const da = v / sum * Math.PI * 2;
-      if (da <= 0) return;
-      const color = items[i] ? items[i].color : PALETTE[i % PALETTE.length];
-      if (da >= Math.PI * 2 - 1e-9) { parts.push('<circle cx="' + f(cx) + '" cy="' + f(cy) + '" r="' + f(r) + '" fill="' + color + '" stroke="#fff"/>'); a += da; return; }
-      const p = (ang: number, rr: number) => f(cx + rr * Math.cos(ang)) + ' ' + f(cy + rr * Math.sin(ang));
-      const large = da > Math.PI ? 1 : 0;
-      const d = r0 ? 'M' + p(a, r) + ' A' + f(r) + ' ' + f(r) + ' 0 ' + large + ' 1 ' + p(a + da, r) + ' L' + p(a + da, r0) + ' A' + f(r0) + ' ' + f(r0) + ' 0 ' + large + ' 0 ' + p(a, r0) + ' Z'
-        : 'M' + f(cx) + ' ' + f(cy) + ' L' + p(a, r) + ' A' + f(r) + ' ' + f(r) + ' 0 ' + large + ' 1 ' + p(a + da, r) + ' Z';
-      parts.push('<path d="' + d + '" fill="' + color + '" stroke="#fff" stroke-width="1"/>');
-      a += da;
-    });
-    // 【追加 0.3486】データラベル (扇の真ん中の向き、半径の 7 割の所)
-    const lb = c.series[0]?.labels;
-    if (lb) {
-      let a2 = -Math.PI / 2;
-      vals.forEach((v, i) => {
-        const da = v / sum * Math.PI * 2;
-        const t = labelText(lb, v, v / sum * 100, c.categories[i] || '', c.series[0].name);
-        const m = a2 + da / 2, rr = r0 ? (r + r0) / 2 : r * 0.7;
-        if (t && da > 0) text(cx + rr * Math.cos(m), cy + rr * Math.sin(m) + 4, t, 10, 'middle', 'fill="#000" stroke="#fff" stroke-width="2.5" paint-order="stroke"');
-        a2 += da;
-      });
-    }
-    return wrap(parts, w, h, FONT);
-  }
-  // 軸のある形
-  const scatter = c.kind === 'scatter' || c.kind === 'bubble';
-  const n = scatter ? 0 : Math.max(c.categories.length, ...c.series.map(s => s.values.length));
-  // 値の範囲
-  let vmin = Infinity, vmax = -Infinity;
-  // 【変更 0.964】積み上げるのは stack が false でない系列だけ (積み上げの棒 + 折れ線のグラフで、折れ線まで積み上げ、100 % の合計にも
-  // 入れていた。0.963 のレビュー F-5)。積み上げない系列は値そのもので範囲に入れる
-  // 棒と、折れ線・面は別々に積み上げる (Excel のグループごと)
-  const stk = (s: ChartSeries) => c.stacked && s.stack !== false;
-  const isBar = (s: ChartSeries) => (s.kind || c.kind) === 'bar';
-  const stackTot = (i: number, bar: boolean) => c.series.reduce((a, t) => a + (stk(t) && isBar(t) === bar ? Math.abs(t.values[i] || 0) : 0), 0);
-  if (c.stacked && !scatter) {
-    for (const bar of [true, false]) for (let i = 0; i < n; i++) {
-      let pos = 0, neg = 0, tot = 0, any = false;
-      for (const s of c.series) { if (!stk(s) || isBar(s) !== bar) continue; any = true; const v = s.values[i] || 0; if (v >= 0) pos += v; else neg += v; tot += Math.abs(v); }
-      if (!any) continue;
-      if (c.percent) { vmin = Math.min(vmin, tot ? neg / tot * 100 : 0); vmax = Math.max(vmax, tot ? pos / tot * 100 : 0); }
-      else { vmin = Math.min(vmin, neg); vmax = Math.max(vmax, pos); }
-    }
-    for (const s of c.series) if (!stk(s)) for (const v of s.values) if (v !== null) { vmin = Math.min(vmin, v); vmax = Math.max(vmax, v); }
-  } else for (const s of c.series) if (!s.axis2) for (const v of s.values) if (v !== null) { vmin = Math.min(vmin, v); vmax = Math.max(vmax, v); }
-  if (c.kind === 'bar' || c.kind === 'area' || c.stacked) { vmin = Math.min(vmin, 0); vmax = Math.max(vmax, 0); }
-  if (c.blanks === 'zero') { vmin = Math.min(vmin, 0); vmax = Math.max(vmax, 0); }
-  // 【追加 0.3486】第 2 軸の系列は、右の軸の目盛りで描く (積み上げない)
-  const sec = scatterLess(c) ? c.series.filter(s => s.axis2) : [];
-  let y2: { lo: number; hi: number; step: number; ticks: number[] } | null = null;
-  if (sec.length) {
-    let a = Infinity, b = -Infinity;
-    for (const s of sec) for (const v of s.values) if (v !== null) { a = Math.min(a, v); b = Math.max(b, v); }
-    if (sec.some(s => (s.kind || c.kind) === 'bar' || (s.kind || c.kind) === 'area') || c.blanks === 'zero') { a = Math.min(a, 0); b = Math.max(b, 0); }
-    y2 = niceScale(a, b);
-  }
-  if (!Number.isFinite(vmin) && y2) { vmin = y2.lo; vmax = y2.hi; }
-  // 【追加 0.964】値の軸の最小・最大の指定があれば、それに合わせる (0.963 のレビュー F-4)
-  const fixLo = c.yMin !== undefined && Number.isFinite(c.yMin) ? c.yMin : null, fixHi = c.yMax !== undefined && Number.isFinite(c.yMax) ? c.yMax : null;
-  const ys = niceScale(fixLo ?? vmin, fixHi ?? vmax);
-  if (fixLo !== null && fixHi !== null && fixHi > fixLo) { ys.lo = fixLo; ys.hi = fixHi; }
-  else if (fixLo !== null && fixLo < ys.hi) ys.lo = fixLo;
-  else if (fixHi !== null && fixHi > ys.lo) ys.hi = fixHi;
-  ys.ticks = ys.ticks.filter(t => t >= ys.lo - 1e-9 && t <= ys.hi + 1e-9);
-  // 散布図の横軸
-  let xs = { lo: 0, hi: 1, step: 1, ticks: [0, 1] };
-  if (scatter) {
-    let xmin = Infinity, xmax = -Infinity;
-    for (const s of c.series) (s.xs || s.values.map((_, i) => i + 1)).forEach(x => { if (x !== null) { xmin = Math.min(xmin, x); xmax = Math.max(xmax, x); } });
-    xs = niceScale(xmin, xmax);
-  }
-  // 余白: 縦の目盛りの文字・軸の題名・項目名
-  const valLabels = ys.ticks.map(v => fmtNum(v, c.percent));
-  const valW = Math.max(...valLabels.map(s => s.length)) * 7 + 8;
-  if (c.yTitle) { if (c.horizontal) bottom -= 18; else { text(left + 8, (top + bottom) / 2, c.yTitle, 11, 'middle', 'transform="rotate(-90 ' + f(left + 8) + ' ' + f((top + bottom) / 2) + ')"'); left += 18; } }
-  if (c.xTitle) { if (c.horizontal) { text(left + 8, (top + bottom) / 2, c.xTitle, 11, 'middle', 'transform="rotate(-90 ' + f(left + 8) + ' ' + f((top + bottom) / 2) + ')"'); left += 18; } else { text((left + right) / 2, bottom - 4, c.xTitle, 11); bottom -= 18; } }
-  const catW = c.horizontal ? Math.min(w * 0.3, Math.max(0, ...c.categories.map(s => s.length)) * 11 + 8) : 0;
-  const val2Labels = y2 ? y2.ticks.map(v => fmtNum(v, false)) : [];
-  const val2W = y2 && !c.horizontal ? Math.max(...val2Labels.map(s => s.length)) * 7 + 8 + (c.y2Title ? 18 : 0) : 0;
-  if (y2 && c.horizontal) top += 16;
-  const px0 = left + (c.horizontal ? catW : valW), px1 = right - 4 - val2W, py0 = top + 4, py1 = bottom - (c.horizontal ? 18 : 18);
-  if (c.horizontal && c.yTitle) text((px0 + px1) / 2, bottom + 14, c.yTitle, 11);
-  const W = Math.max(10, px1 - px0), H = Math.max(10, py1 - py0);
-  // 値 → 位置
-  const vy = (v: number) => c.horizontal ? px0 + (v - ys.lo) / (ys.hi - ys.lo) * W : py1 - (v - ys.lo) / (ys.hi - ys.lo) * H;
-  // 補助線と目盛り
-  ys.ticks.forEach((v, i) => {
-    const p = vy(v);
-    if (c.horizontal) { parts.push('<line x1="' + f(p) + '" y1="' + f(py0) + '" x2="' + f(p) + '" y2="' + f(py1) + '" stroke="#b3b3b3" stroke-width="0.6"/>'); text(p, py1 + 13, valLabels[i], 10); }
-    else { parts.push('<line x1="' + f(px0) + '" y1="' + f(p) + '" x2="' + f(px1) + '" y2="' + f(p) + '" stroke="#b3b3b3" stroke-width="0.6"/>'); text(px0 - 4, p + 3.5, valLabels[i], 10, 'end'); }
-  });
-  parts.push('<rect x="' + f(px0) + '" y="' + f(py0) + '" width="' + f(W) + '" height="' + f(H) + '" fill="none" stroke="#b3b3b3" stroke-width="0.6"/>');
-  // 【追加 0.3486】第 2 軸の目盛り (縦の棒・折れ線は右、横の棒は上)
-  const vy2 = (v: number) => !y2 ? vy(v) : c.horizontal ? px0 + (v - y2.lo) / (y2.hi - y2.lo) * W : py1 - (v - y2.lo) / (y2.hi - y2.lo) * H;
-  const vyOf = (s: ChartSeries) => (s.axis2 && y2 ? vy2 : vy);
-  if (y2) {
-    y2.ticks.forEach((v, i) => { const p = vy2(v); if (c.horizontal) text(p, py0 - 4, val2Labels[i], 10); else text(px1 + 4, p + 3.5, val2Labels[i], 10, 'start'); });
-    if (c.y2Title && !c.horizontal) { const x = px1 + val2W - 6; text(x, (py0 + py1) / 2, c.y2Title, 11, 'middle', 'transform="rotate(90 ' + f(x) + ' ' + f((py0 + py1) / 2) + ')"'); }
-  }
-  if (scatter) {
-    const sx = (x: number) => px0 + (x - xs.lo) / (xs.hi - xs.lo) * W;
-    xs.ticks.forEach(x => { const p = sx(x); parts.push('<line x1="' + f(p) + '" y1="' + f(py0) + '" x2="' + f(p) + '" y2="' + f(py1) + '" stroke="#e0e0e0" stroke-width="0.6"/>'); text(p, py1 + 13, fmtNum(x, false), 10); });
-    c.series.forEach((s, si) => {
-      const col = colorOf(si, s);
-      const pts: string[] = [];
-      s.values.forEach((v, i) => {
-        if (i % step) return;   // 【追加 0.900】間引き (R2)
-        const x = s.xs ? s.xs[i] : i + 1;
-        if (v === null || x === null || x === undefined) return;
-        const X = sx(x), Y = vy(v);
-        pts.push(f(X) + ',' + f(Y));
-        if (s.marks !== false) parts.push('<rect x="' + f(X - 3) + '" y="' + f(Y - 3) + '" width="6" height="6" fill="' + col + '"/>');
-      });
-      if ((s.line ?? c.lines) && pts.length > 1) parts.push('<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + col + '" stroke-width="2"/>');
-    });
-    return wrap(parts, w, h, FONT);
-  }
-  // 項目の位置
-  const slot = (c.horizontal ? H : W) / Math.max(1, n);
-  // 横の棒は、最初の項目を下に置く (LibreOffice・Excel と同じ)
-  const cpos = (i: number) => c.horizontal ? py1 - slot * (i + 0.5) : px0 + slot * (i + 0.5);
-  c.categories.slice(0, n).forEach((name, i) => {
-    if (c.horizontal) text(px0 - 4, cpos(i) + 3.5, name, 10, 'end');
-    else if (n <= 40 || i % Math.ceil(n / 40) === 0) text(cpos(i), py1 + 13, name, 10);
-  });
-  const barSeries = c.series.filter(s => (s.kind || c.kind) === 'bar');
-  const base = vy(Math.max(ys.lo, Math.min(ys.hi, 0)));
-  const labelParts: string[] = [];   // データラベルは最後に (図の上に) 重ねる
-  // label はデータラベルを後で重ねる並びに足す (空の字は足さない)。pctOf は積み上げの合計に対する割合 (%)
-  const label = (x: number, y: number, t: string, anchor = 'middle') => { if (t) labelParts.push('<text x="' + f(x) + '" y="' + f(y) + '" font-size="10" text-anchor="' + anchor + '" stroke="#fff" stroke-width="2.5" paint-order="stroke">' + esc(t) + '</text>'); };
-  const pctOf = (s: ChartSeries, i: number, v: number) => { const tot = stackTot(i, isBar(s)); return tot ? Math.abs(v) / tot * 100 : null; };
-  // 棒
-  if (barSeries.length) {
-    // 【変更 0.3486】第 2 軸の棒は、第 1 軸の棒と別の組として同じ幅に重ねる (Excel と同じ)
-    const grp = (s: ChartSeries) => barSeries.filter(t => !!t.axis2 === !!s.axis2);
-    const posAcc: number[] = [], negAcc: number[] = [];
-    c.series.forEach((s, si) => {
-      if ((s.kind || c.kind) !== 'bar') return;
-      const g = grp(s), bi = g.indexOf(s);
-      const nb = c.stacked && !s.axis2 ? 1 : g.length;
-      const bw = slot * 0.7 / nb * step;   // 【変更 0.900】間引いたときは、その分だけ太くする (R2)
-      const col = colorOf(si, s);
-      const vv = vyOf(s);
-      for (let i = 0; i < n; i += step) {
-        let v = s.values[i];
-        if ((v === null || v === undefined) && c.blanks === 'zero') v = 0;
-        if (v === null || v === undefined) continue;
-        const raw = v;
-        if (c.percent && stk(s)) { const tot = stackTot(i, isBar(s)); v = tot ? v / tot * 100 : 0; }
-        let a0 = 0;
-        if (stk(s) && !s.axis2) { if (v >= 0) { a0 = posAcc[i] || 0; posAcc[i] = a0 + v; } else { a0 = negAcc[i] || 0; negAcc[i] = a0 + v; } }
-        const p0 = vv(a0), p1 = vv(a0 + v);
-        const off = c.stacked && !s.axis2 ? -bw / 2 : c.horizontal ? slot * 0.35 - (bi + 1) * bw : -slot * 0.35 + bi * bw;
-        if (s.labels) {
-          const t = labelText(s.labels, raw, pctOf(s, i, raw), c.categories[i] || '', s.name);
-          if (c.horizontal) label(Math.max(p0, p1) + 3, cpos(i) + off + bw / 2 + 3.5, t, 'start');
-          else label(cpos(i) + off + bw / 2, Math.min(p0, p1) - 3, t);
-        }
-        // 【修正 0.964】横の棒は、項目の中でも系列 1 を下に置く (項目と同じ向き。Excel・LibreOffice と同じ。0.963 のレビュー F-6)
-        if (c.horizontal) parts.push('<rect x="' + f(Math.min(p0, p1)) + '" y="' + f(cpos(i) + off) + '" width="' + f(Math.abs(p1 - p0)) + '" height="' + f(bw) + '" fill="' + col + '"/>');
-        else parts.push('<rect x="' + f(cpos(i) + off) + '" y="' + f(Math.min(p0, p1)) + '" width="' + f(bw) + '" height="' + f(Math.abs(p1 - p0)) + '" fill="' + col + '"/>');
-      }
-    });
-  }
-  // 折れ線・面 (積み上げも)
-  const acc: number[] = [];
-  c.series.forEach((s, si) => {
-    const k = s.kind || c.kind;
-    if (k === 'bar') return;
-    const col = colorOf(si, s);
-    const pts: [number, number][] = [];
-    const prev = acc.slice();
-    const vv = vyOf(s), st = stk(s) && !s.axis2;
-    // 【追加 0.3486】空のセル: gap は線を切る (切れ目ごとに描く)、zero は 0 とする。無い (ODF) ときと span は今までどおりつなぐ
-    const runs: [number, number][][] = [[]];
-    for (let i = 0; i < n; i += step) {
-      let v = s.values[i];
-      if ((v === null || v === undefined) && c.blanks === 'zero') v = 0;
-      if (v === null || v === undefined) { if (c.blanks === 'gap' && runs[runs.length - 1].length) runs.push([]); continue; }
-      const raw = v;
-      if (c.percent && stk(s)) { const tot = stackTot(i, isBar(s)); v = tot ? v / tot * 100 : 0; }
-      const val = st ? (acc[i] || 0) + v : v;
-      if (st) acc[i] = val;
-      const pt: [number, number] = c.horizontal ? [vv(val), cpos(i)] : [cpos(i), vv(val)];
-      pts.push(pt);
-      runs[runs.length - 1].push(pt);
-      if (s.labels) label(pt[0], pt[1] - 6, labelText(s.labels, raw, pctOf(s, i, raw), c.categories[i] || '', s.name));
-    }
-    if (!pts.length) return;
-    const line = pts.map(p => f(p[0]) + ',' + f(p[1])).join(' ');
-    if (k === 'area') {
-      const back = stk(s) ? pts.map((p, j) => { const i = j * step; const b = prev[i] || 0; return c.horizontal ? [vy(b), p[1]] : [p[0], vy(b)]; }).reverse() : [c.horizontal ? [base, pts[pts.length - 1][1]] : [pts[pts.length - 1][0], base], c.horizontal ? [base, pts[0][1]] : [pts[0][0], base]];
-      parts.push('<polygon points="' + line + ' ' + back.map(p => f(p[0]) + ',' + f(p[1])).join(' ') + '" fill="' + col + '" fill-opacity="0.85"/>');
-    } else {
-      const showLine = s.line ?? c.lines;
-      if (showLine) for (const r of runs) if (r.length > 1) parts.push('<polyline points="' + r.map(p => f(p[0]) + ',' + f(p[1])).join(' ') + '" fill="none" stroke="' + col + '" stroke-width="2"/>');
-      if (s.marks ?? (c.symbols || !showLine)) for (const p of pts) parts.push('<rect x="' + f(p[0] - 3) + '" y="' + f(p[1] - 3) + '" width="6" height="6" fill="' + col + '"/>');
-    }
-  });
-  if (ys.lo < 0 && ys.hi > 0) parts.push(c.horizontal ? '<line x1="' + f(base) + '" y1="' + f(py0) + '" x2="' + f(base) + '" y2="' + f(py1) + '" stroke="#666" stroke-width="0.8"/>'
-    : '<line x1="' + f(px0) + '" y1="' + f(base) + '" x2="' + f(px1) + '" y2="' + f(base) + '" stroke="#666" stroke-width="0.8"/>');
-  parts.push(...labelParts);
-  return wrap(parts, w, h, FONT);
-}
-function wrap(parts: string[], w: number, h: number, font: string) {
-  return '<svg xmlns="http://www.w3.org/2000/svg" width="' + f(w) + '" height="' + f(h) + '" viewBox="0 0 ' + f(w) + ' ' + f(h) + '" ' + font + ' fill="#000">' +
-    '<rect width="100%" height="100%" fill="#ffffff"/>' + parts.join('') + '</svg>';
+  const { nums, strs } = packChart(c, w, h);
+  return new TextDecoder().decode(withKernels((k, put) => { const a = put(new Uint8Array(nums.buffer)), b = put(strs); k.chart_svg(a.ptr, nums.length, b.ptr, strs.length); return takeResult(k); }));
 }
 
 // ---- 埋め込みのグラフ -----------------------------------------------------------------------------

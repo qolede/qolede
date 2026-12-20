@@ -3,7 +3,8 @@
 // 見本は tests/fixtures/odf-chart-make.mjs が LibreOffice の書き方に合わせて手で組む (LibreOffice の無い PC でも走る)
 import { describe, expect, test } from 'vitest';
 import { OfficeCore } from '../../src/office-core/index';
-import { chartRange, chartSvg, niceScale, readOdfChart } from '../../src/office-core/odf-chart';
+import { chartRange, chartSvg, readOdfChart } from '../../src/office-core/odf-chart';
+import { niceScale } from './ref/odf-chart-11254-ts';   // 【変更 0.11254】目盛りは Rust (chart_svg.rs) の中だけになった。凍結した TypeScript で考え方を確かめる
 // @ts-ignore 試験用の見本を作る道具 (.mjs)
 import { SAMPLES, chartXml, odcFile, odpWithCharts, odsWithCharts, odtWithCharts } from '../fixtures/odf-chart-make.mjs';
 

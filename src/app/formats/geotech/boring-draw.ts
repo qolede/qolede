@@ -12,7 +12,6 @@
 import { BORING_DEPTH_M } from '../../../common/limits';   // 【追加 0.769】
 import { noticeBox } from '../../base/prelude';   // 【追加 0.1635】
 import { takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.10946】
-const NS = 'http://www.w3.org/2000/svg';
 // 【変更 0.10946】XML の読み (DOMParser の代わり)・様式の版・標題・地層 (版ごとの要素名)・模様の種類 (soilKind)・帯・判定表・N 値・試料・
 //   孔内水位・岩盤の欄・削孔角度は rust/kernels の boring.rs (0.10945 までの TypeScript は tests/unit/ref/boring-draw-ts.ts)。ここは返った形で SVG を描くだけ
 interface BoringBand { top: number; bottom: number; text: string; extra?: string }
@@ -45,195 +44,34 @@ export function readBoring(text: string): BoringModel | null | undefined {
 
 // ---- 描画 ----------------------------------------------------------------------------------
 const PPM_MIN = 4, PPM_MAX = 240, PPM_DEF = 24;
-const FONT = 12, LH = 15;
-const PAT: Record<string, string> = { fill: '#d9c7a3', org: '#8a6d4b', gravel: '#e6d487', sand: '#f1e3a9', silt: '#cfd8b8', clay: '#aabfcf', rock: '#bdbdbd', other: '#e3e3e3' };
-
-function el(name: string, attrs: Record<string, string | number> = {}, text?: string) {
-  const e = document.createElementNS(NS, name);
-  for (const k of Object.keys(attrs)) e.setAttribute(k, String(attrs[k]));
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
-// 全角を 2、半角を 1 と数えて、幅 (半角の数) で折り返す
-function wrap(s: string, cols: number): string[] {
-  const out: string[] = [];
-  for (const para of s.split('\n')) {
-    let cur = '', w = 0;
-    for (const ch of Array.from(para)) {
-      const cw = /[\u0000-ÿ｡-ﾟ]/.test(ch) ? 1 : 2;
-      if (w + cw > cols) { out.push(cur); cur = ''; w = 0; }
-      cur += ch; w += cw;
-    }
-    out.push(cur);
-  }
-  return out;
-}
-
-// 土質の模様 (礫・砂・粘土などの塗り) の SVG の pattern を作る
-function defs(): SVGElement {
-  const d = el('defs');
-  const mk = (id: string, fill: string, body: (p: SVGElement) => void, size = 10) => {
-    const p = el('pattern', { id: 'bd-' + id, width: size, height: size, patternUnits: 'userSpaceOnUse' });
-    p.appendChild(el('rect', { width: size, height: size, fill }));
-    body(p);
-    d.appendChild(p);
-  };
-  // 模様の中の小さな点
-  const dot = (x: number, y: number, r = 0.9) => el('circle', { cx: x, cy: y, r, fill: '#555' });
-  mk('sand', PAT.sand, p => { p.append(dot(2, 3), dot(7, 2), dot(5, 7), dot(9, 8)); });
-  mk('gravel', PAT.gravel, p => { p.append(el('circle', { cx: 4, cy: 4, r: 2.6, fill: 'none', stroke: '#555', 'stroke-width': 0.8 }), dot(9, 9, 1)); });
-  mk('silt', PAT.silt, p => { p.append(el('path', { d: 'M0 3H10M0 8H10', stroke: '#667', 'stroke-width': 0.7 }), dot(5, 5.5, 0.7)); });
-  mk('clay', PAT.clay, p => { p.append(el('path', { d: 'M0 2.5H10M0 5H10M0 7.5H10', stroke: '#456', 'stroke-width': 0.7 })); });
-  mk('org', PAT.org, p => { p.append(el('path', { d: 'M0 10L10 0', stroke: '#2e2418', 'stroke-width': 0.9 })); });
-  mk('fill', PAT.fill, p => { p.append(el('path', { d: 'M0 0L10 10M10 0L0 10', stroke: '#7a6845', 'stroke-width': 0.6 })); });
-  mk('rock', PAT.rock, p => { p.append(el('path', { d: 'M0 10L5 0L10 10', fill: 'none', stroke: '#555', 'stroke-width': 0.7 })); });
-  mk('other', PAT.other, () => {});
-  return d;
+// 【変更 0.11259】柱状図の SVG の組み立て (欄の幅・折り返し・地層の模様・目盛り・N 値・観察記事・試料・孔内水位) は rust/kernels の boring_svg.rs。
+//   ここは BoringModel を数の並びと文字の並びに写して、返った SVG の文字列を DOM にするだけ (0.11258 までの TypeScript は tests/unit/ref/boring-svg-11259-ts.ts)
+export function packBoring(m: BoringModel, ppm: number): { nums: number[]; strs: string } {
+  const g: number[] = [ppm, m.total, m.elev === null ? 0 : 1, m.elev ?? 0, m.cosA ?? 1], s: string[] = [];
+  g.push(m.layers.length);
+  for (const l of m.layers) { g.push(l.top, l.bottom); s.push(l.sym, l.kind, l.text); }
+  const bands = (bs: BoringBand[]) => { g.push(bs.length); for (const b of bs) { g.push(b.top, b.bottom); s.push(b.text); } };
+  bands(m.colors); bands(m.notes); bands(m.dens);
+  g.push(m.spt.length);
+  for (const p of m.spt) { g.push(p.depth, p.plot); s.push(p.label); }
+  g.push(m.samples.length);
+  for (const p of m.samples) { g.push(p.top, p.bottom); s.push(p.no); }
+  g.push(m.water.length);
+  for (const w of m.water) { g.push(w.depth === null ? 0 : 1, w.depth ?? 0); s.push(w.date); }
+  g.push(m.rock.length);
+  for (const r of m.rock) { g.push(r.bar ? 1 : 0); s.push(r.label); bands(r.bands); }
+  return { nums: g, strs: s.join('\0') };
 }
 
 // 柱状図を SVG で描く (標高・深度・地層・土質名・色調・相対密度・N 値・観察記事・試料の列)。ppm は 1 m あたりの px
 export function buildSvg(m: BoringModel, ppm: number): SVGSVGElement {
-  const cols: { key: string; label: string; w: number }[] = [
-    { key: 'elev', label: '標高 (m)', w: 56 }, { key: 'depth', label: '深度 (m)', w: 52 }, { key: 'sym', label: '地層', w: 64 },
-    { key: 'name', label: '土質名', w: 150 }, { key: 'color', label: '色調', w: 64 }, { key: 'dens', label: '相対密度・稠度', w: 96 },
-    { key: 'spt', label: 'N値 (標準貫入試験)', w: 190 }, { key: 'note', label: '観察記事', w: 250 }, { key: 'samp', label: '試料', w: 56 }
-  ];
-  for (const r of m.rock) cols.push({ key: 'rock:' + r.label, label: r.label, w: r.bar ? 80 : 46 });
-  const x0: Record<string, number> = {};
-  let x = 0;
-  for (const c of cols) { x0[c.key] = x; x += c.w; }
-  // 【変更 0.695】地表より高い孔内水位 (負の値) があれば、地表の上にその分の場所を取る (0.680 のレビューの孔内水位)。
-  // 観察記事が下へずれて図の外に出るなら、その分だけ図を伸ばす (0.653 のレビューの X19)
-  const above = Math.max(0, ...m.water.map(w => (w.depth !== null && w.depth < 0 ? -w.depth : 0)));
-  const W = x, HEAD = 36, TOP = HEAD + (above > 0 ? above * ppm + 16 : 0);
-  let notesEnd = 0;
-  {
-    let fl = 0;
-    const cols0 = Math.floor((250 - 8) / 6.5);
-    for (const n of m.notes) { const y1 = Math.max(TOP + n.top * ppm, fl); fl = y1 + wrap(n.text, cols0).length * LH + 2; }
-    notesEnd = fl;
-  }
-  const H = Math.max(TOP + m.total * ppm + 8, notesEnd + 8);
-  const cosA = m.cosA ?? 1;
-  const yd = (d: number) => TOP + d * ppm;
-  const svg = el('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, xmlns: NS, role: 'img', 'aria-label': 'ボーリング柱状図', 'font-size': FONT, 'font-family': 'sans-serif' }) as SVGSVGElement;
-  svg.appendChild(defs());
-  const cw = (k: string) => cols.find(c => c.key === k)!.w;
-  const line = (xa: number, ya: number, xb: number, yb: number, stroke = '#999', sw = 0.6) => svg.appendChild(el('line', { x1: xa, y1: ya, x2: xb, y2: yb, stroke, 'stroke-width': sw }));
-  const text = (s: string, xx: number, yy: number, o: Record<string, string | number> = {}) => svg.appendChild(el('text', { x: xx, y: yy, fill: '#222', ...o }, s));
-
-  // 見出しと縦の罫線
-  svg.appendChild(el('rect', { x: 0, y: 0, width: W, height: HEAD, fill: '#eef1f5' }));
-  for (const c of cols) {
-    const lines = wrap(c.label, Math.max(4, Math.floor(c.w / 6.5)));
-    lines.slice(0, 2).forEach((s, i) => text(s, x0[c.key] + c.w / 2, 14 + i * 13, { 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 'bold' }));
-    line(x0[c.key], 0, x0[c.key], H, '#888', 0.8);
-  }
-  line(W, 0, W, H, '#888', 0.8);
-  if (above > 0) line(0, HEAD, W, HEAD, '#555', 1);   // 【追加 0.695】見出しの下 (地表の上の場所との境)
-  line(0, TOP, W, TOP, '#555', 1);
-  line(0, H - 8, W, H - 8, '#555', 1);
-
-  // 深度の目盛り (1 m ごと。細かく拡大したら 0.5 m・0.1 m)
-  const step = ppm >= 120 ? 0.1 : ppm >= 60 ? 0.5 : ppm >= 12 ? 1 : 5;
-  const dec = step < 1 ? 1 : 0;
-  for (let d = 0, i = 0; d <= m.total + 1e-9; i++, d = Math.round(i * step * 10) / 10) {
-    const y = yd(d);
-    line(x0.depth + cw('depth') - 6, y, x0.depth + cw('depth'), y, '#555', 0.8);
-    text(d.toFixed(dec), x0.depth + cw('depth') - 8, y + 4, { 'text-anchor': 'end', 'font-size': 11 });
-    if (m.elev !== null) text((m.elev - d * cosA).toFixed(2), x0.elev + cw('elev') - 4, y + 4, { 'text-anchor': 'end', 'font-size': 11 });   // 【変更 0.695】角度の鉛直の成分
-    if (d > 0) line(x0.sym, y, W, y, '#ddd', 0.4);
-  }
-
-  // 地層 (模様と記号) と土質名
-  for (const l of m.layers) {
-    const y1 = yd(l.top), y2 = yd(l.bottom);
-    svg.appendChild(el('rect', { x: x0.sym, y: y1, width: cw('sym'), height: Math.max(0.5, y2 - y1), fill: `url(#bd-${l.kind})`, stroke: '#333', 'stroke-width': 0.8 }));
-    if (y2 - y1 >= 13 && l.sym) {
-      const w = l.sym.length * 7 + 6, cx = x0.sym + cw('sym') / 2, cy = (y1 + y2) / 2;
-      svg.appendChild(el('rect', { x: cx - w / 2, y: cy - 8, width: w, height: 15, fill: '#fff', opacity: 0.85, rx: 2 }));
-      text(l.sym, cx, cy + 4, { 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 'bold' });
-    }
-    line(x0.name, y2, x0.name + cw('name'), y2, '#555', 0.8);
-    const ls = wrap(l.text, Math.floor((cw('name') - 8) / 6.5));
-    const room = Math.max(1, Math.floor((y2 - y1 - 4) / LH));
-    ls.slice(0, room).forEach((s, i) => text(s, x0.name + 4, y1 + 13 + i * LH));
-    if (ls.length > room) text('…', x0.name + cw('name') - 12, y1 + 13 + (room - 1) * LH);
-    // 下端深度の値 (深度の欄の外側ではなく、地層の境で読めるように地層の欄の右端に小さく)
-    text(l.bottom.toFixed(2), x0.name - 3, y2 - 2, { 'text-anchor': 'end', 'font-size': 9, fill: '#555' });
-  }
-
-  // 帯の欄 (色調・相対密度稠度・岩盤の区分)
-  const bandCol = (key: string, bs: BoringBand[], o: { bar?: boolean } = {}) => {
-    const wd = cw(key), xx = x0[key];
-    for (const b of bs) {
-      const y1 = yd(b.top), y2 = yd(b.bottom), h = y2 - y1;
-      if (o.bar) {
-        const v = Math.max(0, Math.min(100, parseFloat(b.text) || 0));
-        svg.appendChild(el('rect', { x: xx + 2, y: y1 + 1, width: Math.max(0, (wd - 4) * v / 100), height: Math.max(0.5, h - 2), fill: '#9bb8d8', stroke: '#456', 'stroke-width': 0.5 }));
-        if (h >= 12) text(b.text, xx + wd / 2, (y1 + y2) / 2 + 4, { 'text-anchor': 'middle', 'font-size': 10 });
-      } else {
-        line(xx, y2, xx + wd, y2, '#999', 0.6);
-        const ls = wrap(b.text, Math.max(2, Math.floor((wd - 6) / 6.5)));
-        const room = Math.max(1, Math.floor((h - 2) / LH));
-        ls.slice(0, room).forEach((s, i) => text(s, xx + 3, y1 + 12 + i * LH, { 'font-size': 11 }));
-      }
-    }
-  };
-  bandCol('color', m.colors);
-  bandCol('dens', m.dens);
-  for (const r of m.rock) bandCol('rock:' + r.label, r.bands, { bar: r.bar });
-
-  // N値: 0〜50 の目盛り。棒の先に値を書く
-  const nx = (v: number) => x0.spt + 14 + Math.min(50, v) / 50 * (cw('spt') - 54);
-  for (const v of [0, 10, 20, 30, 40, 50]) {
-    line(nx(v), TOP, nx(v), H - 8, '#e4e4e4', 0.5);
-    text(String(v), nx(v), TOP - 2, { 'text-anchor': 'middle', 'font-size': 9, fill: '#555' });
-  }
-  const pts: string[] = [];
-  for (const s of m.spt) {
-    const y = yd(s.depth + 0.15), x = nx(s.plot);
-    svg.appendChild(el('circle', { cx: x, cy: y, r: 3, fill: '#1f5fa8' }));
-    text(s.label, x + 6, y + 4, { 'font-size': 10 });
-    pts.push(`${x},${y}`);
-  }
-  if (pts.length > 1) svg.appendChild(el('polyline', { points: pts.join(' '), fill: 'none', stroke: '#1f5fa8', 'stroke-width': 1 }));
-
-  // 観察記事: 前の記事の下端より上にならないよう、重なるときは下へずらす
-  let floor = 0;
-  for (const n of m.notes) {
-    const y1 = Math.max(yd(n.top), floor), ls = wrap(n.text, Math.floor((cw('note') - 8) / 6.5));
-    ls.forEach((s, i) => text(s, x0.note + 4, y1 + 12 + i * LH, { 'font-size': 11 }));
-    floor = y1 + ls.length * LH + 2;
-    line(x0.note, yd(n.bottom), x0.note + cw('note'), yd(n.bottom), '#bbb', 0.5);
-  }
-
-  // 試料採取
-  for (const s of m.samples) {
-    const y1 = yd(s.top), y2 = yd(s.bottom);
-    svg.appendChild(el('rect', { x: x0.samp + 6, y: y1, width: 12, height: Math.max(2, y2 - y1), fill: '#e8a54b', stroke: '#8a5a12', 'stroke-width': 0.6 }));
-    text(s.no, x0.samp + 22, (y1 + y2) / 2 + 4, { 'font-size': 10 });
-  }
-
-  // 孔内水位: 横線と三角の印 (水位があるものだけ。日付ごとに最後のものを実線にする)
-  // 【変更 0.695】同じ水位を別の日に測ったものは 1 本の線にし、測定日を並べる (0.680 のレビューの水位のラベルの重なり)
-  const ws0 = m.water.filter(w => w.depth !== null);
-  const ws: BoringWater[] = [];
-  for (const w of ws0) {
-    const same = ws.find(x => x.depth === w.depth);
-    if (same) { if (w.date) same.date = same.date ? same.date + '、' + w.date : w.date; }
-    else ws.push({ ...w });
-  }
-  ws.forEach((w, i) => {
-    const y = yd(w.depth as number), last = i === ws.length - 1;
-    line(x0.sym, y, x0.spt, y, '#1c7ed6', last ? 1.4 : 0.8);
-    svg.appendChild(el('path', { d: `M${x0.sym + 3} ${y - 9}l8 0l-4 8z`, fill: '#1c7ed6' }));
-    const gl = (w.depth as number) < 0 ? 'GL+' + (-(w.depth as number)).toFixed(2) + ' m' : (w.depth as number).toFixed(2) + ' m';   // 【追加 0.695】地表より高い水位
-    const label = gl + (w.date ? ' (' + w.date + ')' : '');
-    svg.appendChild(el('rect', { x: x0.dens + 1, y: y - 14, width: label.length * 5.6 + 4, height: 12, fill: '#fff', opacity: 0.85 }));
-    text(label, x0.dens + 3, y - 4, { 'font-size': 10, fill: '#1c7ed6' });
-  });
-  return svg;
+  const { nums, strs } = packBoring(m, ppm);
+  const xml = new TextDecoder().decode(withKernels((k, put) => {
+    const a = put(new Uint8Array(Float64Array.from(nums).buffer)), b = put(new TextEncoder().encode(strs));
+    k.boring_svg(a.ptr, nums.length, b.ptr, b.len);
+    return takeResult(k);
+  }));
+  return document.importNode(new DOMParser().parseFromString(xml, 'image/svg+xml').documentElement, true) as unknown as SVGSVGElement;
 }
 
 export const BoringDraw = {

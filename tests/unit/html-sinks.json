@@ -133,6 +133,12 @@
   "why": "safeSanitize を通してから入れる"
  },
  {
+  "file": "app/formats/geotech/boring-draw.ts",
+  "match": "return document.importNode(new DOMParser().parseFromString(xml, 'image/svg+xml').documentElement, true)",
+  "method": "parse-only",
+  "why": "【追加 0.11259】柱状図の SVG は部品 (boring_svg.rs) が作った文字列で、ファイルの文字はすべて &・<・> を置き換えた文字の中身か属性の値 (スクリプト・外への参照・style の要素は作らない)。解析して画面の部品にするだけで HTML としては入れない"
+ },
+ {
   "file": "app/formats/image/svgz.ts",
   "match": "new DOMParser().parseFromString(text, 'image/svg+xml')",
   "method": "parse-only",

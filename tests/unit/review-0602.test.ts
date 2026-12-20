@@ -62,7 +62,7 @@ describe('R1 JWW の線種 (BYTE 線種・WORD 線色)', () => {
     expect([16, 17, 18, 19].map(name)).toEqual(['JWW_W6', 'JWW_W7', 'JWW_W8', 'JWW_W9']);
     expect([0, 11, 15, 30, 100].map(name)).toEqual(['', '', '', '', '']);   // ランダム線・SXF の拡張線種は実線のまま
     const lts = JwwReader.jwwLineTypes();
-    for (const n of Object.values(JwwReader.JWW_LT_NAMES)) expect(lts[n].length).toBeGreaterThan(1);
+    for (const n of ['JWW_DOT1', 'JWW_DOT2', 'JWW_DOT3', 'JWW_CHAIN1', 'JWW_CHAIN2', 'JWW_CHAIN3', 'JWW_CHAIN4', 'JWW_AUX', 'JWW_W6', 'JWW_W7', 'JWW_W8', 'JWW_W9']) expect(lts[n].length).toBeGreaterThan(1);
   });
   test('線色は WORD で読む (上位バイトを線種にしない)。線色 100 以上は拡張線色', () => {
     const e = (JwwRef as any).parseCDataSen(rd([line(0, 0, 10, 0, 1, 0x0105)]), 700);

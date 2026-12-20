@@ -137,6 +137,12 @@ mod audio_tags;   // 【追加 0.9970】音声ファイルの方式と中の情�
 mod text_encoding;   // 【追加 0.9971】文字コードの見分け (BOM・XML と HTML の宣言・推し量り・短い文字列)
 mod csv;   // 【追加 0.9973】CSV・TSV を表にする所 (区切り・引用・セルの見分け・列の幅)
 mod svgz;   // 【追加 0.9974】SVG・SVGZ の文字を見る所 (SVG らしいか・長い値を空にした下見の文字)
+mod cad_measure;   // 【追加 0.11257】図面で測る・文字を探す (cad-measure.ts)
+mod jpeg_scan;   // 【追加 0.11256】JPEG の区画・DCPMI (photo-auth.ts)
+mod photo_album;   // 【追加 0.11255】工事写真台帳の数の計算 (photo-album.ts)
+mod chart_svg;
+mod boring_svg;
+mod w2d_emit;   // 【追加 0.11260】DWF の形を図形の記録にする (dwf.ts の shapesToEntities の計算と shapesBounds)   // 【追加 0.11259】ボーリング柱状図の SVG の文字列 (boring-draw.ts の buildSvg)
 mod dml_chart;   // 【追加 0.9991】Office のグラフ (DrawingML の c:chartSpace)
 mod dml_geom;   // 【追加 0.9992】DrawingML の形の計算 (既定図形 187 種・自由曲線)
 mod dml_sp;   // 【追加 0.10401】DrawingML の図形の性質 (xfrm・塗り・線)
@@ -174,6 +180,8 @@ mod gs_ksplat;   // 【追加 0.11203】.ksplat から
 mod gs_glb;   // 【追加 0.11202】glTF の KHR_gaussian_splatting から
 mod gs_spz;   // 【追加 0.11201】SPZ (gzip の 1 つの流れ) からガウスを作る
 mod gs;   // 【追加 0.11081】3D Gaussian Splatting の読みと並べ替え・canvas 用の射影
+mod wav_peak;   // 【追加 0.11253】WAV の縮小画像の波形 (見出しの読み・列ごとの高低)
+mod pts_cmp;   // 【追加 0.11251】点群と面の比べの前処理 (TIN の升分け・面の描く形・差の集計・点を升の順に)
 mod file_head;   // 【追加 0.10994】ファイルの属性の欄の頭の読み (src/app/shell/file-info.ts から)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)

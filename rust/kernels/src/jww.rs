@@ -916,6 +916,8 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
         let write_group = d.r.i32()?;
         meta.k("version").num(version as f64).k("paper").num(paper as f64).k("memo").str(&String::from_utf16_lossy(&memo));
         if let (Some(v), Some((w, h))) = (&views, crate::jww_image::paper_size(paper)) { meta.k("marks"); crate::jww_image::view_marks(&mut meta, v, w, h); }
+        // 【追加 0.11258】用紙の大きさと名前 (0.11257 までは jww.ts の paperSize の表)。用紙の無い版 (5〜7・12 以上) は出さない
+        if let Some((w, h)) = crate::jww_image::paper_size(paper) { meta.k("pw").num(w).k("ph").num(h).k("pn").str(crate::jww_image::paper_name(paper)); }
         let base = d.r.pos;
         let mut scales = [1.0f64; 16];
         let mut hidden: Vec<u32> = Vec::new();
@@ -1108,4 +1110,43 @@ impl JwcOut {
         j.raw("]");
         crate::jww_image::place_images(self.d.ops, &[])   // 【追加 0.10021】画像を置く文字は枠に (JWC は画像の中身を持たない)
     }
+}
+
+// =================================================================================================
+// 【追加 0.11258】線種の表 (0.11257 までの jww.ts の JwwReader.jwwLineTypes・lineTypeName の名前の表)。用紙の mm (正 = 線、負 = 空き)。
+// 入力は見出しの線種 [個数, 種類ごとに (番号, 長さ, 値…)]。結果は RESULT の JSON {"JWW_DOT1":[…], …}
+// =================================================================================================
+fn lt_base(n: u32) -> &'static str {
+    match n { 2 => "JWW_DOT1", 3 => "JWW_DOT2", 4 => "JWW_DOT3", 5 => "JWW_CHAIN1", 6 => "JWW_CHAIN2", 7 => "JWW_CHAIN3", 8 => "JWW_CHAIN4", 9 => "JWW_AUX",
+        16 => "JWW_W6", 17 => "JWW_W7", 18 => "JWW_W8", 19 => "JWW_W9", _ => "" }
+}
+#[no_mangle]
+pub unsafe extern "C" fn jww_line_types(p: *const f64, n: usize) {
+    let g: &[f64] = if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) };
+    let mut t: Vec<(String, Vec<f64>)> = vec![
+        ("JWW_DOT1".into(), vec![1.0, -0.7]), ("JWW_DOT2".into(), vec![2.0, -1.0]), ("JWW_DOT3".into(), vec![4.0, -1.5]),
+        ("JWW_CHAIN1".into(), vec![6.0, -1.0, 0.5, -1.0]), ("JWW_CHAIN2".into(), vec![10.0, -1.5, 1.0, -1.5]),
+        ("JWW_CHAIN3".into(), vec![6.0, -1.0, 0.5, -1.0, 0.5, -1.0]), ("JWW_CHAIN4".into(), vec![10.0, -1.5, 1.0, -1.5, 1.0, -1.5]), ("JWW_AUX".into(), vec![0.5, -1.0]),
+    ];
+    // 倍長線種 6〜9 は一点鎖2・二点鎖1・二点鎖2・補助線種の 2 倍の長さ
+    for (w, src) in [("JWW_W6", "JWW_CHAIN2"), ("JWW_W7", "JWW_CHAIN3"), ("JWW_W8", "JWW_CHAIN4"), ("JWW_W9", "JWW_AUX")] {
+        let v: Vec<f64> = t.iter().find(|(k, _)| k == src).unwrap().1.iter().map(|x| x * 2.0).collect();
+        t.push((w.into(), v));
+    }
+    let mut hdr: Vec<(u32, Vec<f64>)> = Vec::new();
+    if !g.is_empty() {
+        let mut i = 1;
+        for _ in 0..g[0] as usize { let (k, l) = (g[i] as u32, g[i + 1] as usize); hdr.push((k, g[i + 2..i + 2 + l].to_vec())); i += 2 + l; }
+    }
+    // 見出しに線種の設定があれば置き換える (名前のある番号で、2 つ以上の値があるもの。SXF 対応線種 30〜62 は見出しに形があるものだけ)
+    for (k, v) in &hdr {
+        let name = if !lt_base(*k).is_empty() { lt_base(*k).to_string() } else if (30..=62).contains(k) { format!("JWW_SXF{}", k - 30) } else { String::new() };
+        if name.is_empty() || v.len() < 2 { continue; }
+        if let Some(e) = t.iter_mut().find(|(n, _)| *n == name) { e.1 = v.clone(); } else { t.push((name, v.clone())); }
+    }
+    let mut j = crate::jsutil::Json::new();
+    j.raw("{");
+    for (name, v) in &t { j.key(name).raw("["); for x in v { j.sep().num(*x); } j.raw("]"); }
+    j.raw("}");
+    crate::set_result(j.s.into_bytes());
 }
