@@ -1,6 +1,7 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
 import { FormatError } from '../common/errors';   // 【追加 0.567】
-import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.6341】
+import { kernelsF64, takeResult, u16String, withKernels } from '../common/kernels';   // 【追加 0.6341】【変更 0.11332】kernelsF64・u16String
+import type { KernelsExports } from '../common/kernels';
 import { DWG_SECTION_BYTES } from '../common/limits';   // 【追加 0.760】
 import { ParseWarn } from './model';
 import { BaseDwgParser } from './dwg-base';
@@ -85,6 +86,10 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     //   振る舞い (ビット演算では 0、写す元の位置は NaN で 0 を書く) も同じ)。TS より約 2 倍速い (reports/WASM化の再検討3_6341.md)
     return withKernels((k, put) => { const d = put(src); k.dwg_r2007(d.ptr, d.len, dstSize); return takeResult(k); });
   }
+  /** 【追加 0.11332】部品を呼んで OUT_F64 を写して受け取る */
+  static kernelF64(f: (k: KernelsExports, put: (b: Uint8Array) => { ptr: number; len: number }) => void): Float64Array {
+    return withKernels((k, put) => { f(k, put); const F = kernelsF64(k).slice(); k.f64_free(); return F; });
+  }
   // -------------------------------------------------------------------------------------------------
   // ---- R2007 のファイルの頭 ----
   override readFileHeader() {
@@ -98,73 +103,47 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     const hdr = new DataView(rsDec.buffer, rsDec.byteOffset, rsDec.byteLength);
     const compL = hdr.getInt32(24, true);
     const fhData = compL > 0 ? Dwg2007Parser.decompressR2007(rsDec.subarray(32, 32 + compL), 272) : rsDec.subarray(32, 304);
-    const fh = new DataView(fhData.buffer, fhData.byteOffset, fhData.byteLength);
-    const pMapOff = fh.getBigInt64(56, true),
-      pMapC = fh.getBigInt64(80, true),
-      pMapU = fh.getBigInt64(88, true);
-    const pMapCorr = fh.getBigInt64(24, true);
-    const secMapId = fh.getBigInt64(192, true),
-      secMapC = fh.getBigInt64(176, true),
-      secMapU = fh.getBigInt64(200, true),
-      secMapCorr = fh.getBigInt64(216, true);
-    const pMapData = this.readSystemPage(pMapC, pMapU, pMapCorr, 0x480 + Number(pMapOff));
-    const pb = new DataView(pMapData.buffer, pMapData.byteOffset, pMapData.byteLength);
-    let cOff = 0x480;
-    for (let i = 0; i < pb.byteLength; i += 16) {
-      const s = pb.getBigInt64(i, true),
-        id = pb.getBigInt64(i + 8, true);
-      // 【修正 0.1149】大きさが 0 以下のページ・ファイルの終わりより後ろのページで表を打ち切る。0.1148 までは番号が正なら負の大きさも足し、
-      // 位置が負になったページを「ファイルの終わりから数えた位置」として黙って読んだ (LibreDWG 0.15 の GHSA-pcp5 = R2007 のページの位置を
-      // 確かめず、引き算があふれて範囲の外を読んだのと同じ型)
-      if (s <= 0n || cOff >= this.data.length) break;
-      if (id > 0) this.pagesMap.set(Number(id), {
-        s,
-        off: cOff
-      });
-      cOff += Number(s);
-    }
-    const secMapPage = this.pagesMap.get(Number(secMapId));
+    // 【変更 0.11332】ファイルの頭の値・ページの表・区画の表の読みは rust/kernels の dwg_maps.rs (dwg_r2007_fh・dwg_r2007_pages・dwg_r2007_secs) に
+    //   移した。ここはページを開いて区画を組み立てるだけ。0.11331 までの写しは tests/unit/ref/dwg-2007-maps-ts.ts
+    const H = Dwg2007Parser.kernelF64((k, put) => { const d = put(fhData); k.dwg_r2007_fh(d.ptr, d.len); });
+    if (H[0]) throw new RangeError('Offset is outside the bounds of the DataView');
+    const [, pMapOff, pMapC, pMapU, pMapCorr, secMapId, secMapC, secMapU, secMapCorr] = H;
+    const pMapData = this.readSystemPage(pMapC, pMapU, pMapCorr, 0x480 + pMapOff);
+    const P = Dwg2007Parser.kernelF64((k, put) => { const d = put(pMapData); k.dwg_r2007_pages(d.ptr, d.len, this.data.length); });
+    // 【修正 0.1149】大きさが 0 以下のページ・ファイルの終わりより後ろのページで表を打ち切る (LibreDWG 0.15 の GHSA-pcp5 と同じ型。dwg_r2007_pages)
+    for (let i = 1; i + 2 < P.length; i += 3) this.pagesMap.set(P[i], { s: P[i + 2], off: P[i + 1] });
+    if (P[0]) throw new RangeError('Offset is outside the bounds of the DataView');
+    const secMapPage = this.pagesMap.get(secMapId);
     if (!secMapPage) throw new FormatError("DWG の区画の表のページが見つかりません");   // 【追加 0.944】Q42-03
     const secMapData = this.readSystemPage(secMapC, secMapU, secMapCorr, secMapPage.off);
-    const sb = new DataView(secMapData.buffer, secMapData.byteOffset, secMapData.byteLength);
-    let p = 0;
+    // 名前は表の外でも置き場 (buffer) の中なら読む (0.11331 までの new Uint8Array(buffer, …) と同じ)
+    const rest = new Uint8Array(secMapData.buffer, secMapData.byteOffset);
+    let names = '';
+    const F = Dwg2007Parser.kernelF64((k, put) => { const d = put(rest); k.dwg_r2007_secs(d.ptr, secMapData.byteLength, d.len); names = u16String(new Uint16Array(takeResult(k).buffer)); });
     let headerData = null; // 【重大バグ修正】ループ外のif(headerData)で参照するため、ここで宣言する
     let classData = null;
-    while (p + 64 <= sb.byteLength) {
-      const nLen = sb.getBigInt64(p + 32, true),
-        pCnt = sb.getBigInt64(p + 56, true);
-      // 【追加 0.970】区画の大きさ (0x00) と暗号化 (0x10。1 = パスワードで暗号化)。仕様書 5 の区画の表
-      const secSize = Number(sb.getBigInt64(p, true)), encrypted = sb.getBigInt64(p + 16, true);
-      const encoded = Number(sb.getBigInt64(p + 48, true));   // 【追加 0.1215】4 = Reed-Solomon の符号、1 = そのまま (LibreDWG の decode_r2007.c の注)
-      p += 64;
-      if (nLen < 0 || nLen > 1024) break; // 明らかに不正な値のみ本当に打ち切る
-      if ((nLen as any) === 0) continue;   // 【注 0.294】nLen は BigInt なので、この比べ方は成り立たない (0.293 までと同じ動きのまま)。 // 【重大バグ修正】name長0・ページ数0の空(未使用)エントリは
-      // リストの終端ではなくスキップ対象。実データ(building.dwg)で、この空エントリの
-      // 直後にAcDb:Header等の本来のセクションが続くケースを確認した。
-      const nameBytes = new Uint8Array(secMapData.buffer, secMapData.byteOffset + p, Number(nLen));
-      const sName = new TextDecoder('utf-16le').decode(nameBytes).replaceAll('\0', '');
-      p += Number(nLen);
+    let q = 2, at = 0;
+    for (let i = 0; i < F[1]; i++) {
+      // 【追加 0.970】区画の大きさと暗号化 (1 = パスワードで暗号化)。仕様書 5 の区画の表。【追加 0.1215】符号の形 4 = Reed-Solomon、1 = そのまま
+      // 【重大バグ修正】名前の長さが 0 の空 (未使用) の項目はリストの終端ではなく飛ばす対象 (実データでこの後ろに AcDb:Header 等が続くことがある)
+      const secSize = F[q], encrypted = F[q + 1] === 1, encoded = F[q + 2], sName = names.slice(at, at + F[q + 3]), cnt = F[q + 4];
+      at += F[q + 3];
+      q += 5;
       const pages = [];
-      for (let k = 0; k < Number(pCnt); k++) {
-        pages.push({
-          start: Number(sb.getBigInt64(p, true)),   // 【追加 0.970】区画の中の位置 (0 だけのページは書かれないので、間を 0 で埋める)
-          pId: Number(sb.getBigInt64(p + 16, true)),
-          uSize: Number(sb.getBigInt64(p + 24, true)),
-          cSize: Number(sb.getBigInt64(p + 32, true))
-        });
-        p += 56;
-      }
+      for (let k = 0; k < cnt; k++, q += 4) pages.push({ start: F[q], pId: F[q + 1], uSize: F[q + 2], cSize: F[q + 3] });   // 【追加 0.970】start は区画の中の位置
       const want = sName === "AcDb:AcDbObjects" || sName === "AcDb:Handles" || sName === "AcDb:Header" || sName === "AcDb:Classes";
-      if (want && encrypted === 1n) throw DwgHelpers.encryptedError();   // 【追加 0.970】
+      if (want && encrypted) throw DwgHelpers.encryptedError();   // 【追加 0.970】
       if (sName === "AcDb:AcDbObjects") this.objectsData = this.readDataSection(pages, secSize);
       else if (sName === "AcDb:Handles") DwgHelpers.parseHandlesSection(this.readDataSection(pages, secSize), this.objectMap);
       else if (sName === "AcDb:Header") headerData = this.readDataSection(pages, secSize);
       else if (sName === "AcDb:Classes") classData = this.readDataSection(pages, secSize);
-      else if ((sName === "AcDb:SummaryInfo" || sName === "AcDb:AppInfo") && encrypted !== 1n) {
+      else if ((sName === "AcDb:SummaryInfo" || sName === "AcDb:AppInfo") && !encrypted) {
         // 【追加 0.1215】図面のプロパティと保存したアプリ。読めなくても図面は開く
         try { (this.infoSections ||= {})[sName === "AcDb:AppInfo" ? "app" : "summary"] = this.readDataSection(pages, secSize, encoded === 1); } catch (e) { ParseWarn.skip("Dwg2007Parser.infoSections", e); }
       }
     }
+    if (F[0] === 2) throw new RangeError('Invalid typed array length: ' + F[F.length - 1]);
+    if (F[0]) throw new RangeError('Offset is outside the bounds of the DataView');
     // 【重大バグ修正】以前はblockCtrlを探すオブジェクトスキャンがif(headerData)の
     // 中に誤って入れ子になっており、AcDb:Headerセクションが読み取れない場合に
     // スキャン自体が実行されなかった(実データ: building.dwgでentities=0になる
