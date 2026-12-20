@@ -43,27 +43,100 @@ pub(crate) fn put_h(at: usize, h: Option<HRef>) {
     }
 }
 
-/// 拡張データ (EED) を読む (DwgHelpers.readEed)。want なら塊ごとに (長さ u32 LE, バイト) を out に足し、塊の数を返す。want でなければ読み飛ばして -1
-fn read_eed(r: &mut Bits, want: bool, out: &mut Vec<u8>) -> R<i32> {
+/// 拡張データ (EED) を読む (DwgHelpers.readEed)。want なら塊の中身を項目にして (eed_decode) out に足し、項目の数を返す。want でなければ読み飛ばして -1。
+/// 【変更 0.10962】0.10961 までは塊ごとに (長さ u32 LE, バイト) を返し、中身は JS (DwgHelpers.decodeEed) が読んだ
+fn read_eed(r: &mut Bits, want: bool, ver: i32, out: &mut Vec<u8>) -> R<i32> {
     let mut n = 0;
     let mut size = r.bs()?;
+    let mut buf: Vec<u8> = Vec::new();
     while size > 0 {
         r.handle()?;
         if !want { r.skip(size as f64 * 8.0); } else {
-            out.extend_from_slice(&(size as u32).to_le_bytes());
-            for _ in 0..size { let b = r.ub()?; out.push(b as u8); }
-            n += 1;
+            buf.clear();
+            for _ in 0..size { let b = r.ub()?; buf.push(b as u8); }
+            eed_decode(&buf, ver, out, &mut n);
         }
         size = r.bs()?;
     }
     Ok(if want { n } else { -1 })
 }
 
+/// 【追加 0.10962】拡張データの塊 1 つの中身を項目にする (0.10961 までの DwgHelpers.decodeEed)。並びは ODA 仕様書 (EED): 種類 RC の後、
+/// 0 は文字 (R2007 からは長さ RS・UTF-16、その前は長さ RC・コードページ RS・バイト)、2 は括弧 RC、3・5 はハンドル 8 バイト、4 はバイナリ (長さ RC)、
+/// 10〜13 は 3RD、40〜42 は RD、70 は RS、71 は RL。知らない種類・足りない所で止める (足りない所の扱いは JS の DataView・配列と同じ)。
+/// 項目は全部で 4096 個まで (n は塊をまたいで数える)。out に項目ごとに 群コード i32 LE・種類 u8 と中身を足す:
+/// 種類 0 = 1 バイト 1 字 (u32 の長さとバイト)、1 = UTF-16 (u32 の字数と 2 バイトずつ)、2 = 数 (f64 LE。JS が String で文字にする)
+fn eed_decode(b: &[u8], ver: i32, out: &mut Vec<u8>, n: &mut i32) {
+    let len = b.len();
+    let mut i = 0usize;
+    let head = |out: &mut Vec<u8>, code: i32, kind: u8| { out.extend_from_slice(&code.to_le_bytes()); out.push(kind); };
+    let text = |out: &mut Vec<u8>, code: i32, s: &[u8]| { out.extend_from_slice(&code.to_le_bytes()); out.push(0); out.extend_from_slice(&(s.len() as u32).to_le_bytes()); out.extend_from_slice(s); };
+    let num = |out: &mut Vec<u8>, code: i32, x: f64| { out.extend_from_slice(&code.to_le_bytes()); out.push(2); out.extend_from_slice(&x.to_le_bytes()); };
+    let f64_at = |i: usize| f64::from_le_bytes(b[i..i + 8].try_into().unwrap());
+    while i < len && *n < 4096 {
+        let t = b[i]; i += 1;
+        match t {
+            0 if ver >= 21 => {
+                if i + 2 > len { break; }
+                let k = (b[i] as usize) | ((b[i + 1] as usize) << 8); i += 2;
+                if i + 2 * k > len { break; }
+                head(out, 1000, 1); out.extend_from_slice(&(k as u32).to_le_bytes()); out.extend_from_slice(&b[i..i + 2 * k]);
+                i += 2 * k; *n += 1;
+            }
+            0 => {
+                // 長さが無い (区画の終わり) ときは空の文字を足して止まる。足りないバイトは 0 の字 (JS の b[i] が undefined のとき)
+                if i >= len { text(out, 1000, &[]); *n += 1; break; }
+                let k = b[i] as usize; i += 3;
+                let s: Vec<u8> = (0..k).map(|j| b.get(i + j).copied().unwrap_or(0)).collect();
+                text(out, 1000, &s); *n += 1;
+                i += k;
+            }
+            2 => { let v = b.get(i).copied().unwrap_or(0); i += 1; text(out, 1002, if v != 0 { b"}" } else { b"{" }); *n += 1; }
+            3 | 5 => {
+                if i + 8 > len { break; }
+                let mut h: Vec<u8> = Vec::new();
+                for k in 0..8 { for c in format!("{:02X}", b[i + k]).bytes() { h.push(c); } }
+                let z = h.iter().take(h.len() - 1).take_while(|&&c| c == b'0').count();
+                text(out, 1000 + t as i32, &h[z..]); *n += 1;
+                i += 8;
+            }
+            4 => {
+                if i >= len { text(out, 1004, &[]); *n += 1; break; }
+                let k = b[i] as usize; i += 1 + k; text(out, 1004, &[]); *n += 1;
+            }
+            10..=13 => {
+                let mut cut = false;
+                for k in 0..3 { if i + k * 8 + 8 > len { cut = true; break; } num(out, 1000 + t as i32 + k as i32 * 10, f64_at(i + k * 8)); *n += 1; }
+                if cut { break; }
+                i += 24;
+            }
+            40..=42 => { if i + 8 > len { break; } num(out, 1000 + t as i32, f64_at(i)); *n += 1; i += 8; }
+            70 => { if i + 2 > len { break; } num(out, 1070, i16::from_le_bytes([b[i], b[i + 1]]) as f64); *n += 1; i += 2; }
+            71 => { if i + 4 > len { break; } num(out, 1071, i32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]) as f64); *n += 1; i += 4; }
+            _ => break,
+        }
+    }
+}
+
+/// 【追加 0.10962】置いたデータの pos バイト目から len バイトを拡張データの塊 1 つとして項目にする (試験と、塊だけを持つ所のため)。
+/// REC 8 = 項目の数。RESULT = 項目 (eed_decode と同じ形)
+#[no_mangle]
+pub extern "C" fn dwg_eed_decode(pos: f64, len: f64, ver: i32) -> i32 {
+    let d = data();
+    let (a, e) = (pos as usize, ((pos + len) as usize).min(d.len()));
+    let mut out = Vec::new();
+    let mut n = 0;
+    eed_decode(&d[a.min(e)..e], ver, &mut out, &mut n);
+    rec()[8] = n as f64;
+    set_result(out);
+    0
+}
+
 /// オブジェクトを開く (BaseDwgParser.getObjectReaderAndType の読み)。mode: 0 = R13〜R2004 (createObjReader)、1 = R2007、2 = R2010 以降。
 /// offset は JS が確かめた 0 以上の整数。REC:
 ///   1 型 (生の番号)・2 読み手の始まり・3 読み手の終わり・4 読み手の今の位置・5 start (mode 2 は NaN)・6 ds (mode 0 は 0、mode 2 は NaN)
 ///   7 文字の読み手の有無・8 その始まり・9 終わり・10 ハンドルの読み手の有無・11 始まり・12 終わり
-///   13〜17 自己ハンドル (mode 2)・18 拡張データの塊の数 (mode 2 で控えるとき。ほかは -1。中身は RESULT)
+///   13〜17 自己ハンドル (mode 2)・18 拡張データの項目の数 (mode 2 で控えるとき。ほかは -1。中身は RESULT、eed_decode の形)
 #[no_mangle]
 pub extern "C" fn dwg_obj_open(offset: f64, mode: i32) -> i32 {
     match obj_open(offset as i64, mode) { Ok(()) => 0, Err(e) => e }
@@ -143,7 +216,7 @@ fn obj_open(offset: i64, mode: i32) -> R<()> {
     let t = b.ot()?;
     let self_h = b.handle()?;
     let mut out = Vec::new();
-    let n = read_eed(&mut b, wants_eed(t), &mut out)?;
+    let n = read_eed(&mut b, wants_eed(t), 24, &mut out)?;
     r[1] = t as f64; r[2] = data_start as f64; r[3] = s_start as f64; r[4] = b.pos as f64; r[5] = f64::NAN; r[6] = f64::NAN;
     if s_start < s_end { r[7] = 1.0; r[8] = s_start as f64; r[9] = s_end as f64; }
     r[10] = 1.0; r[11] = h_start as f64; r[12] = ((pos + size) * 8) as f64;
@@ -156,10 +229,10 @@ fn obj_open(offset: i64, mode: i32) -> R<()> {
 /// 図形の共通の見出し (BaseDwgParser._openEntity の読み)。開いた読み手の位置 pos・終わり end から読む。
 /// flags: 1 = 大きさ (ds) は読み済み (R2007 から)、2 = 自己ハンドルと拡張データは読み済み (R2010 から)、4 = 拡張データを控える (MTEXT)。
 /// gfx_max は控える代理図形の上限 (CAD_PROXY_GFX_BYTES)。REC:
-///   1 読み終えた位置・2 ds (読んだときだけ。読まなければ NaN)・3〜7 自己ハンドル (読んだとき)・8 拡張データの塊の数 (-1 = 控えない)
+///   1 読み終えた位置・2 ds (読んだときだけ。読まなければ NaN)・3〜7 自己ハンドル (読んだとき)・8 拡張データの項目の数 (-1 = 控えない)
 ///   9 代理図形のバイト数 (-1 = 無し)・10 mode・11 反応の数・12 外部辞書なし・13 画層が ByLayer の線種・14 リンクなし・15 色
 ///   16 実 RGB (NaN = 無し)・17 色見本あり・18 透明度 (NaN = 無し)・19 線種の尺度・20 線種・21 印刷スタイル・22 材質・23 影・24 表示の数
-///   25 非表示・26 線幅。RESULT は代理図形のバイトの後に拡張データ (塊ごとに長さ u32 LE とバイト)
+///   25 非表示・26 線幅。RESULT は代理図形のバイトの後に拡張データ (0.10962 から項目。eed_decode の形)
 #[no_mangle]
 pub extern "C" fn dwg_ent_head(pos: f64, end: f64, ver: i32, flags: i32, gfx_max: f64) -> i32 {
     match ent_head(pos as i64, end as i64, ver, flags, gfx_max) { Ok(()) => 0, Err(e) => e }
@@ -174,7 +247,7 @@ fn ent_head(pos: i64, end: i64, v: i32, flags: i32, gfx_max: f64) -> R<()> {
     if flags & 2 == 0 {
         let h = r.handle()?;
         put_h(3, Some(h));
-        eed = read_eed(&mut r, flags & 4 != 0, &mut out)?;
+        eed = read_eed(&mut r, flags & 4 != 0, v, &mut out)?;
     }
     // 代理図形: R2010 から大きさは BLL、その前は RL。上限より大きい・残りが足りないものは読み飛ばす
     let mut gfx_len = -1i64;

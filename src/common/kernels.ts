@@ -207,6 +207,7 @@ export interface KernelsExports {
   dwg_classes(start: number, end: number, spos: number, send: number, ver: number): number;   // 【追加 0.10953】クラスの表の項目
   dwg_header(ver: number, maint: number): number;   // 【追加 0.10954】ヘッダーの変数
   dwg_xrec(pos: number, end: number, uni: number, max: number): number;   // 【追加 0.10961】XRECORD の群コードと値
+  dwg_eed_decode(pos: number, len: number, ver: number): number;   // 【追加 0.10962】拡張データの塊 1 つの中身 (REC 8 = 項目の数、RESULT = 項目)
   /** 【追加 0.9871】DWG の図形ごとの本体 (dwg_ent.rs)。REC[1] は読み終えた位置、REC[2..] は種類ごとの数 */
   dwg_ent_body(kind: number, pos: number, end: number, ver: number): number;
   /** 【追加 0.9924】文字の流れも使う本体 (TEXT・ATTRIB・ATTDEF)。REC[63] は文字の流れの読み終えた位置、文字のバイトは RESULT */

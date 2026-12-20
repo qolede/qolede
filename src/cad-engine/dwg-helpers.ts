@@ -166,57 +166,7 @@ export class DwgHelpers {
   // 【変更 0.131】ハンドルは BigInt で扱う (readHandle のコメント参照)。
   // base には 0n や既存のハンドル(BigInt)が渡る。数値が混ざると BigInt との
   // 演算で TypeError になるので、ここで受け口を BigInt に揃えておく。
-  // 【追加 0.8205】拡張データ (EED) を読む。r は「大きさ BS」の位置。want が真なら中身を DXF の群コード (1000 + 種類) の並びにして返し、
-  //   偽なら読み飛ばす (今までと同じ)。中身の並びは ODA 仕様書 (EED): 種類 RC の後、0 は文字 (R2007 からは長さ RS・UTF-16、その前は
-  //   長さ RC・コードページ RS・バイト)、2 は括弧 RC、3・5 はハンドル 8 バイト、4 はバイナリ (長さ RC)、10〜13 は 3RD、40〜42 は RD、
-  //   70 は RS、71 は RL。MTEXT の段組み (R2013 までは拡張データ ACAD に持つ) を読むのに使う
-  static readEed(r: { readBS(): number; readHandle(): DwgHandleRef; readUnsignedByte(): number; skip(n: number): void }, ver: number, want: boolean): { code: number; value: string }[] | null {
-    const out: { code: number; value: string }[] | null = want ? [] : null;
-    let size = r.readBS();
-    while (size > 0) {
-      r.readHandle();
-      if (!out) r.skip(size * 8);
-      else {
-        const b = new Uint8Array(size);
-        for (let i = 0; i < size; i++) b[i] = r.readUnsignedByte();
-        DwgHelpers.decodeEed(b, ver, out);
-      }
-      size = r.readBS();
-    }
-    return out;
-  }
-  static decodeEed(b: Uint8Array, ver: number, out: { code: number; value: string }[]) {
-    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
-    let i = 0;
-    try {
-      while (i < b.length && out.length < 4096) {
-        const t = b[i++];
-        if (t === 0) {
-          if (ver >= 21) {
-            const n = dv.getUint16(i, true); i += 2;
-            let str = '';
-            for (let k = 0; k < n; k++) str += String.fromCharCode(dv.getUint16(i + k * 2, true));
-            i += n * 2; out.push({ code: 1000, value: str });
-          } else {
-            const n = b[i]; i += 3;
-            let str = '';
-            for (let k = 0; k < n; k++) str += String.fromCharCode(b[i + k]);
-            i += n; out.push({ code: 1000, value: str });
-          }
-        } else if (t === 2) out.push({ code: 1002, value: b[i++] ? '}' : '{' });
-        else if (t === 3 || t === 5) {
-          let h = '';
-          for (let k = 0; k < 8; k++) h += b[i + k].toString(16).padStart(2, '0');
-          i += 8; out.push({ code: 1000 + t, value: h.replace(/^0+(?=.)/, '').toUpperCase() });
-        } else if (t === 4) { const n = b[i]; i += 1 + n; out.push({ code: 1004, value: '' }); }
-        else if (t >= 10 && t <= 13) { for (let k = 0; k < 3; k++) out.push({ code: 1000 + t + k * 10, value: String(dv.getFloat64(i + k * 8, true)) }); i += 24; }
-        else if (t >= 40 && t <= 42) { out.push({ code: 1000 + t, value: String(dv.getFloat64(i, true)) }); i += 8; }
-        else if (t === 70) { out.push({ code: 1070, value: String(dv.getInt16(i, true)) }); i += 2; }
-        else if (t === 71) { out.push({ code: 1071, value: String(dv.getInt32(i, true)) }); i += 4; }
-        else break;   // 知らない種類 (壊れた並び) はそこで止める
-      }
-    } catch { /* 切れた拡張データは読めた所まで */ }
-  }
+  // 【削除 0.10962】readEed・decodeEed。拡張データの読みと中身の読みは計算の部品 (rust/kernels の dwg_obj.rs の read_eed・eed_decode) に移した
   static resolveHandle(ref: DwgHandleRef, base: bigint | number) {
     const b = (typeof base === 'bigint') ? base : BigInt(base || 0);
     switch (ref.code) {
