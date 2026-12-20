@@ -1,5 +1,5 @@
 import { CAD_EXPAND_CALLS, CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CAD_EXPAND_ONE_ENTITIES } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { bulgePoints, linearEllipse, textAffine } from './cad-geom';   // 【追加 0.11051】
+import { bulgePoints, linearEllipse, place, placePoints, textAffine } from './cad-geom';   // 【追加 0.11051】(place は 0.11052)
 import { CadArc, CadBlock, CadEntity, CadCircle, CadDimension, CadDocument, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, ownEntry, PaperLayout, Point2D } from './model';
 // =================================================================================================
 /**
@@ -433,6 +433,11 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       const dx = (pt.x - bpx) * tsx, dy = (pt.y - bpy) * tsy;
       return new Point2D(dx * cos - dy * sin + ipx, dx * sin + dy * cos + ipy);
     };
+    // 【追加 0.11052】線・円・円弧・折れ線・SOLID・点・XLINE・WIPEOUT・楕円・スプラインの形は rust/kernels の cad_geom.rs の cad_place で置く
+    //   (cad-geom.ts の place・placePoints)。置き方の 7 数 (基点・倍率・挿入点・回転) を毎回渡す (入れ子の展開で部品に状態を持たない)
+    const PL = [bpx, bpy, tsx, tsy, ipx, ipy, insert.rotation()];
+    const pts = (a: readonly Point2D[]) => placePoints(PL, a);
+    const pt2 = (F: ArrayLike<number>, i: number) => new Point2D(F[i], F[i + 1]);
     // 【変更 0.706】図形 1 つを置く先へ変える (0.701 まではループの中にあった。入れ子の展開の後にも使う)
     const emit = (e: CadEntity) => {
         // 【追加 0.4681】図形でないもの (用紙のブロックに入っている CadViewport など) は写さない。壊れた DWG でモデルからそのブロックを
@@ -457,51 +462,28 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           return;
         }
         if (e instanceof CadLine) {
-          result.push(new CadLine(tp(e.startPt), tp(e.endPt), resolveByBlock(e._props)));
-        } else if (e instanceof CadCircle) {
-          // 【変更 0.706】縦横の尺度が違うときは楕円にする。0.701 までは X の尺度だけを半径に掛け、(2, 1) で入れた半径 5 の円が 20 × 20 になった
-          // (0.680 のレビューの DXF ブロックの異なる尺度)
-          if (nonUni) {
-            const q = DocumentPostProcessor.linearEllipse(e.r, 0, 0, e.r, 0, 2 * Math.PI, LA, LB, LC, LD);
-            result.push(new CadEllipse(tp(e.centerPt), new Point2D(q.mx, q.my), q.ratio, q.sp, q.ep, resolveByBlock(e._props)));
-          } else
-          result.push(new CadCircle(tp(e.centerPt), e.r * Math.abs(insert.xScale()), resolveByBlock(e._props)));
-        } else if (e instanceof CadArc && nonUni) {
-          // 【追加 0.706】縦横の尺度が違うときの円弧は楕円弧にする (反時計回りの範囲で渡す。時計回りの円弧は終わりから始まりへ)
-          const a0 = (e.isCw ? e.ea : e.sa) * Math.PI / 180, a1 = (e.isCw ? e.sa : e.ea) * Math.PI / 180;
-          const q = DocumentPostProcessor.linearEllipse(e.r, 0, 0, e.r, a0, a1 > a0 ? a1 : a1 + 2 * Math.PI, LA, LB, LC, LD);
-          result.push(new CadEllipse(tp(e.centerPt), new Point2D(q.mx, q.my), q.ratio, q.sp, q.ep, resolveByBlock(e._props)));
-        } else if (e instanceof CadArc) {
-          // 【重大修正】mathacad(DocumentPostProcessor.java)はミラー配置
-          // (xScaleとyScaleの符号が異なる場合)で開始・終了角度を負反転+入替する。
-          // 以前はこの処理が無く、ミラー配置されたブロック内の円弧(ドア開き等の
-          // 左右反転コピーでよく使われる)が本来の掃引角ではなく補角側で描画され、
-          // 270°のような大きく膨らんだ弧として現れていた。
-          // 【修正 0.185】鏡像のときに「角度の入れ替え」と「回る向きの反転」を両方していたため、
-          // 反転が 2 重になり、たとえば 0〜90° の円弧が残りの 270° 側に描かれていた。また回転の
-          // 向きと、x・y とも負 (180° 回転と同じ) の場合も合っていなかった。
-          // 角度は「円周上の点を実際に変換した先の角度」で求め、鏡像のときは掃引を逆向きにする
-          // (開始角はそのまま、掃引の向きだけ反転)。円全体 (掃引 360°) もそのまま保たれる。
-          // 0〜360° の 120 通り (鏡像・回転・向きの組み合わせ) で、変換した点と描く円弧が一致することを確かめた。
-          const rotDeg = Math.atan2(sin, cos) * 180 / Math.PI;
-          const isx = insert.xScale(), isy = insert.yScale();
-          const mirrored = isx * isy < 0;
-          const mapAng = (a: number) => Math.atan2(isy * Math.sin(a * Math.PI / 180), isx * Math.cos(a * Math.PI / 180)) * 180 / Math.PI + rotDeg;
-          const sa = mapAng(e.sa);
-          const ea = mirrored ? sa - (e.ea - e.sa) : sa + (e.ea - e.sa);
-          // 【修正 v0.89】第6引数 isClockwise を渡し忘れており、ブロック内の
-          // 時計回り円弧(SXF/JWWで多用)が全て反時計回りとして描画されていた。
-          // ミラー配置(スケール符号違い)では掃引方向も反転する。
-          const cwFlag = mirrored ? !e.isCw : e.isCw;
-          result.push(new CadArc(tp(e.centerPt), e.r * Math.abs(insert.xScale()), sa, ea, resolveByBlock(e._props), cwFlag));   // 【修正 0.209】ByBlock の色
-        } else if (e instanceof CadPolyline && nonUni && e.verticesArr.some((v: { bulge: number }) => !!v.bulge)) {
-          // 【追加 0.706】縦横の尺度が違うときのふくらみ (円弧の区間) は楕円弧になるので、点に分けてから置く
-          result.push(new CadPolyline(DocumentPostProcessor.bulgePoints(e.verticesArr, e.closedFlag).map(pt => new CadPolyline.Vertex(tp(pt), 0)), e.closedFlag, resolveByBlock(e._props)));
+          const [a, b] = pts([e.startPt, e.endPt]);
+          result.push(new CadLine(a, b, resolveByBlock(e._props)));
+        } else if (e instanceof CadCircle || e instanceof CadArc) {
+          // 【変更 0.706】縦横の尺度が違うときは楕円 (円弧は楕円弧) にする。0.701 までは X の尺度だけを半径に掛け、(2, 1) で入れた半径 5 の円が
+          // 20 × 20 になった (0.680 のレビューの DXF ブロックの異なる尺度)。
+          // 【修正 0.185・0.209・v0.89】鏡像の円弧は、円周上の点を写した先の角度から始め、掃引と回る向きを逆にする (式は cad_geom.rs の cad_place)
+          const arc = e instanceof CadArc;
+          const F = arc ? place(2, PL, [e.centerPt.x, e.centerPt.y, e.r, e.sa, e.ea, e.isCw ? 1 : 0]) : place(1, PL, [e.centerPt.x, e.centerPt.y, e.r]);
+          if (F[0]) result.push(new CadEllipse(pt2(F, 1), pt2(F, 3), F[5], F[6], F[7], resolveByBlock(e._props)));
+          else if (arc) result.push(new CadArc(pt2(F, 1), F[3], F[4], F[5], resolveByBlock(e._props), !!F[6]));
+          else result.push(new CadCircle(pt2(F, 1), F[3], resolveByBlock(e._props)));
         } else if (e instanceof CadPolyline) {
-          // 【修正 0.185】鏡像のときは、ふくらみ (bulge) の向きも反転する
-          const bsign = (insert.xScale() * insert.yScale() < 0) ? -1 : 1;
-          const pl = new CadPolyline(e.verticesArr.map((v: { point: Point2D; bulge: number }) => new CadPolyline.Vertex(tp(v.point), v.bulge ? v.bulge * bsign : v.bulge)), e.closedFlag, resolveByBlock(e._props));
-          if (e.segDash) pl.segDash = true;   // 【追加 0.2841】線種の模様を頂点ごとに始め直す印も写す (点に分けたふくらみの道は写さない)
+          // 【追加 0.706】縦横の尺度が違うときのふくらみ (円弧の区間) は楕円弧になるので、点に分けてから置く (ふくらみ 0)。
+          // 【修正 0.185】鏡像のときは、ふくらみ (bulge) の向きも反転する。式は cad_geom.rs の cad_place (種類 3)
+          const vs = e.verticesArr, d = new Float64Array(2 + 3 * vs.length);
+          d[0] = e.closedFlag ? 1 : 0; d[1] = vs.length;
+          vs.forEach((v: { point: Point2D; bulge: number }, i: number) => { d[2 + 3 * i] = v.point.x; d[3 + 3 * i] = v.point.y; d[4 + 3 * i] = v.bulge; });
+          const F = place(3, PL, d), out: InstanceType<typeof CadPolyline.Vertex>[] = [];
+          const split = nonUni && vs.some((v: { bulge: number }) => !!v.bulge);
+          for (let i = 0; i + 2 < F.length; i += 3) out.push(new CadPolyline.Vertex(pt2(F, i), split ? 0 : vs[i / 3].bulge ? F[i + 2] : vs[i / 3].bulge));
+          const pl = new CadPolyline(out, e.closedFlag, resolveByBlock(e._props));
+          if (e.segDash && !split) pl.segDash = true;   // 【追加 0.2841】線種の模様を頂点ごとに始め直す印も写す (点に分けたふくらみの道は写さない)
           result.push(pl);
         } else if (e instanceof CadText) {
           {
@@ -545,32 +527,23 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           if (e.back) mt.back = true;
           result.push(mt);
         } else if (e instanceof CadSolid) {
-          result.push(new CadSolid(tp(e.p1), tp(e.p2), tp(e.p3), tp(e.p4), resolveByBlock(e._props)));
+          const [a, b, c, d] = pts([e.p1, e.p2, e.p3, e.p4!]);   // 【変更 0.11052】cad_place
+          result.push(new CadSolid(a, b, c, d, resolveByBlock(e._props)));
         } else if (e instanceof CadPoint) {
-          result.push(new CadPoint(tp(e.pos), resolveByBlock(e._props)));
+          result.push(new CadPoint(pts([e.pos])[0], resolveByBlock(e._props)));   // 【変更 0.11052】cad_place
         } else if (e instanceof CadXline) {
-          // 【追加 0.971】向きは線形の部分だけを掛ける
-          result.push(new CadXline(tp(e.base), new Point2D(LA * e.dir.x + LB * e.dir.y, LC * e.dir.x + LD * e.dir.y), e.ray, resolveByBlock(e._props)));
+          // 【追加 0.971】向きは線形の部分だけを掛ける (【変更 0.11052】cad_place の種類 5)
+          const F = place(5, PL, [e.base.x, e.base.y, e.dir.x, e.dir.y]);
+          result.push(new CadXline(pt2(F, 0), pt2(F, 2), e.ray, resolveByBlock(e._props)));
         } else if (e instanceof CadWipeout) {
-          result.push(new CadWipeout(e.boundary.map(tp), e.frame, resolveByBlock(e._props)));   // 【追加 0.971】
-        } else if (e instanceof CadEllipse && nonUni) {
-          // 【追加 0.706】縦横の尺度が違うときは、長軸・短軸を変えた 2 つの直径から新しい楕円の軸を求める
-          const r = e.ratioVal, ux = e.majorEnd.x, uy = e.majorEnd.y;
-          const q = DocumentPostProcessor.linearEllipse(ux, uy, -uy * r, ux * r, e.sp, e.ep, LA, LB, LC, LD);
-          result.push(new CadEllipse(tp(e.centerPt), new Point2D(q.mx, q.my), q.ratio, q.sp, q.ep, resolveByBlock(e._props)));
+          result.push(new CadWipeout(pts(e.boundary), e.frame, resolveByBlock(e._props)));   // 【追加 0.971】(【変更 0.11052】cad_place)
         } else if (e instanceof CadEllipse) {
-          // majorEnd は中心からの相対ベクトルであるため、平行移動を含まない回転・スケールのみを適用する
-          const sx = insert.xScale(),
-            sy = insert.yScale();
-          const mx = e.majorEnd.x * sx,
-            my = e.majorEnd.y * sy;
-          const newMajorEnd = new Point2D(mx * cos - my * sin, mx * sin + my * cos);
-          // 【修正 0.185】鏡像のときは媒介変数の角度も反転する (短軸の向きが逆になるため t → -t。
-          // 反時計回りに保つため開始と終了を入れ替える)
-          const em = sx * sy < 0;
-          result.push(new CadEllipse(tp(e.centerPt), newMajorEnd, e.ratioVal, em ? -e.ep : e.sp, em ? -e.sp : e.ep, resolveByBlock(e._props)));
+          // 【追加 0.706】縦横の尺度が違うときは、長軸・短軸を変えた 2 つの直径から新しい楕円の軸を求める。同じときは長軸の端 (中心からの向き) に
+          // 回転と尺度だけを掛け、【修正 0.185】鏡像なら媒介変数の角度も反転する。式は cad_geom.rs の cad_place (種類 4)
+          const F = place(4, PL, [e.centerPt.x, e.centerPt.y, e.majorEnd.x, e.majorEnd.y, e.ratioVal, e.sp, e.ep]);
+          result.push(new CadEllipse(pt2(F, 0), pt2(F, 2), F[4], F[5], F[6], resolveByBlock(e._props)));
         } else if (e instanceof CadSpline) {
-          const sp = new CadSpline(e.deg, e.flagsVal, e.knotsArr, e.cpts.map(tp), e.fitPts.map(tp), resolveByBlock(e._props));
+          const sp = new CadSpline(e.deg, e.flagsVal, e.knotsArr, pts(e.cpts), pts(e.fitPts), resolveByBlock(e._props));   // 【変更 0.11052】cad_place
           if (e.weights) sp.weights = e.weights;   // 【追加 0.706】重みはアフィン変換で変わらない
           result.push(sp);
         } else if (e instanceof CadHatch) {

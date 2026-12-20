@@ -43,3 +43,26 @@ export function linearEllipse(ux: number, uy: number, vx: number, vy: number, sp
   kk.cad_linear_ellipse(ux, uy, vx, vy, sp, ep, a, b, c, d);
   return done(kk, F => ({ mx: F[0], my: F[1], ratio: F[2], sp: F[3], ep: F[4] }));
 }
+
+/**
+ * 【追加 0.11052】ブロックの展開で図形 1 つの形を置く先へ (rust/kernels の cad_geom.rs の cad_place)。pl は置き方 [基点 x, y, 倍率 x, y,
+ * 挿入点 x, y, 回転 (度)]、data は種類ごとの数 (並びは cad_place の説明)。答えは写した配列
+ */
+export function place(kind: number, pl: ArrayLike<number>, data: ArrayLike<number>): Float64Array {
+  const kk = k(), n = 7 + data.length, bytes = n * 8, p = kk.alloc8(bytes) >>> 0;
+  try {
+    const a = new Float64Array(kk.memory.buffer, p, n);
+    for (let i = 0; i < 7; i++) a[i] = pl[i];
+    for (let i = 0; i < data.length; i++) a[7 + i] = data[i];
+    kk.cad_place(kind, p, n);
+  } finally { kk.free8(p, bytes); }
+  return done(kk, F => F.slice());
+}
+/** 【追加 0.11052】点の列を置く先へ (place の種類 0) */
+export function placePoints(pl: ArrayLike<number>, pts: readonly Point2D[]): Point2D[] {
+  const d = new Float64Array(pts.length * 2);
+  for (let i = 0; i < pts.length; i++) { d[2 * i] = pts[i].x; d[2 * i + 1] = pts[i].y; }
+  const F = place(0, pl, d), out: Point2D[] = [];
+  for (let i = 0; i + 1 < F.length; i += 2) out.push(new Point2D(F[i], F[i + 1]));
+  return out;
+}

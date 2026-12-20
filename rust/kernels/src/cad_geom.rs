@@ -253,3 +253,103 @@ pub extern "C" fn cad_linear_ellipse(ux: f64, uy: f64, vx: f64, vy: f64, sp: f64
     o.clear();
     o.extend_from_slice(&linear_ellipse(ux, uy, vx, vy, sp, ep, a, b, c, d));
 }
+
+/// 【追加 0.11052】ブロックの挿入 1 つの置き方 (post-process.ts の transformInsertEntities の tp と線形の部分 LA〜LD)
+struct Place { bpx: f64, bpy: f64, tsx: f64, tsy: f64, ipx: f64, ipy: f64, cos: f64, sin: f64, non_uni: bool, la: f64, lb: f64, lc: f64, ld: f64 }
+impl Place {
+    /// p = [基点 x, y, 倍率 x, y, 挿入点 x, y, 回転 (度)]
+    fn new(p: &[f64]) -> Place {
+        let rot = p[6] * PI / 180.0;
+        let (c, s) = (cos(rot), sin(rot));
+        let (sx, sy) = (p[2], p[3]);
+        let non_uni = ((sx.abs() - sy.abs()).abs()) > 1e-9 * js_max(sx.abs(), sy.abs());
+        Place { bpx: p[0], bpy: p[1], tsx: sx, tsy: sy, ipx: p[4], ipy: p[5], cos: c, sin: s, non_uni, la: c * sx, lb: -s * sy, lc: s * sx, ld: c * sy }
+    }
+    fn tp(&self, x: f64, y: f64, o: &mut Vec<f64>) {
+        let (dx, dy) = ((x - self.bpx) * self.tsx, (y - self.bpy) * self.tsy);
+        o.push(dx * self.cos - dy * self.sin + self.ipx);
+        o.push(dx * self.sin + dy * self.cos + self.ipy);
+    }
+    fn lin_ellipse(&self, ux: f64, uy: f64, vx: f64, vy: f64, sp: f64, ep: f64) -> [f64; 5] { linear_ellipse(ux, uy, vx, vy, sp, ep, self.la, self.lb, self.lc, self.ld) }
+}
+/// 【追加 0.11052】ブロックの展開で図形 1 つの形を置く先へ (0.11051 までの transformInsertEntities の emit の中の式)。
+/// 入力 ptr は [置き方 7 数, 図形の数…]、結果は OUT_F64。種類と並び:
+///   0 点の列 [x, y, …] → [x, y, …]
+///   1 円 [cx, cy, r] → 縦横の尺度が同じなら [0, cx, cy, r]、違えば楕円 [1, cx, cy, mx, my, 比, 始め, 終わり]
+///   2 円弧 [cx, cy, r, 始め, 終わり, 時計回り] → [0, cx, cy, r, 始め, 終わり, 時計回り] か楕円 (1 と同じ)
+///   3 折れ線 [閉じ, n, (x, y, ふくらみ) × n] → [(x, y, ふくらみ) × m] (尺度が違いふくらみがあれば点に分けてふくらみ 0)
+///   4 楕円 [cx, cy, mx, my, 比, 始め, 終わり] → [cx, cy, mx, my, 比, 始め, 終わり]
+///   5 XLINE [x, y, 向き x, y] → [x, y, 向き x, y]
+#[no_mangle]
+pub unsafe extern "C" fn cad_place(kind: u32, ptr: *const f64, n: usize) {
+    let a = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
+    let o = out_f64();
+    o.clear();
+    if a.len() < 7 { return; }
+    let pl = Place::new(&a[..7]);
+    let d = &a[7..];
+    match kind {
+        0 => for q in d.chunks_exact(2) { pl.tp(q[0], q[1], o); },
+        1 => {
+            let (cx, cy, r) = (d[0], d[1], d[2]);
+            if pl.non_uni {
+                let q = pl.lin_ellipse(r, 0.0, 0.0, r, 0.0, 2.0 * PI);
+                o.push(1.0); pl.tp(cx, cy, o); o.extend_from_slice(&q);
+            } else { o.push(0.0); pl.tp(cx, cy, o); o.push(r * pl.tsx.abs()); }
+        }
+        2 => {
+            let (cx, cy, r, sa, ea, cw) = (d[0], d[1], d[2], d[3], d[4], d[5] != 0.0);
+            if pl.non_uni {
+                let a0 = (if cw { ea } else { sa }) * PI / 180.0;
+                let a1 = (if cw { sa } else { ea }) * PI / 180.0;
+                let q = pl.lin_ellipse(r, 0.0, 0.0, r, a0, if a1 > a0 { a1 } else { a1 + 2.0 * PI });
+                o.push(1.0); pl.tp(cx, cy, o); o.extend_from_slice(&q);
+            } else {
+                let rot_deg = atan2(pl.sin, pl.cos) * 180.0 / PI;
+                let (isx, isy) = (pl.tsx, pl.tsy);
+                let mirrored = isx * isy < 0.0;
+                let s2 = atan2(isy * sin(sa * PI / 180.0), isx * cos(sa * PI / 180.0)) * 180.0 / PI + rot_deg;
+                let e2 = if mirrored { s2 - (ea - sa) } else { s2 + (ea - sa) };
+                o.push(0.0); pl.tp(cx, cy, o);
+                o.push(r * isx.abs()); o.push(s2); o.push(e2); o.push(if mirrored != cw { 1.0 } else { 0.0 });
+            }
+        }
+        3 => {
+            let closed = d[0] != 0.0;
+            let m = d[1] as usize;
+            let vs = &d[2..2 + 3 * m];
+            let has_bulge = vs.chunks_exact(3).any(|v| v[2] != 0.0 && !v[2].is_nan());
+            if pl.non_uni && has_bulge {
+                let mut pts = Vec::new();
+                bulge_arc_points(vs, closed, &mut pts);
+                for q in pts.chunks_exact(2) { pl.tp(q[0], q[1], o); o.push(0.0); }
+            } else {
+                let bsign = if pl.tsx * pl.tsy < 0.0 { -1.0 } else { 1.0 };
+                for v in vs.chunks_exact(3) {
+                    pl.tp(v[0], v[1], o);
+                    o.push(if v[2] != 0.0 && !v[2].is_nan() { v[2] * bsign } else { v[2] });
+                }
+            }
+        }
+        4 => {
+            let (cx, cy, mx, my, r, sp, ep) = (d[0], d[1], d[2], d[3], d[4], d[5], d[6]);
+            pl.tp(cx, cy, o);
+            if pl.non_uni {
+                o.extend_from_slice(&pl.lin_ellipse(mx, my, -my * r, mx * r, sp, ep));
+            } else {
+                let (sx, sy) = (pl.tsx, pl.tsy);
+                let (x, y) = (mx * sx, my * sy);
+                o.push(x * pl.cos - y * pl.sin); o.push(x * pl.sin + y * pl.cos);
+                let em = sx * sy < 0.0;
+                o.push(r);
+                if em { o.push(-ep); o.push(-sp); } else { o.push(sp); o.push(ep); }
+            }
+        }
+        5 => {
+            pl.tp(d[0], d[1], o);
+            let (dx, dy) = (d[2], d[3]);
+            o.push(pl.la * dx + pl.lb * dy); o.push(pl.lc * dx + pl.ld * dy);
+        }
+        _ => {}
+    }
+}
