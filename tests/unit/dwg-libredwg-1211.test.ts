@@ -54,14 +54,13 @@ describe('0.1212 ヘッダーを LTSCALE より後ろまで読む', () => {
     }, 60000);
   }
   test.skipIf(!has('example_2000'))('$PDMODE があれば DWG の点も DXF と同じ形で描く', async () => {
-    const spy = vi.spyOn(DwgHelpers, '_readHeaderRest').mockImplementation((_r, _v, out) => { out.pdMode = 3; out.pdSize = 1; });
+    // 【変更 0.10954】ヘッダーの続きの読みは部品 (dwg_header) なので、読んだ値に PDMODE・PDSIZE を差す (0.10953 までは _readHeaderRest を差し替えた)
+    const real = DwgHelpers.readHeaderVars;
+    const sp2 = vi.spyOn(DwgHelpers, 'readHeaderVars').mockImplementation((...a: Parameters<typeof real>) => { const v = real.apply(DwgHelpers, a); if (v) { v.pdMode = 3; v.pdSize = 1; } return v; });
     try {
-      const real = DwgHelpers.readHeaderVars;
-      const sp2 = vi.spyOn(DwgHelpers, 'readHeaderVars').mockImplementation((...a: Parameters<typeof real>) => { const v = real.apply(DwgHelpers, a); if (v) v.pdMode = 3; return v; });
       const a: any = await DwgReader.parse(rd(path.join(DIR, 'example_2000.dwg')), 'x');
-      sp2.mockRestore();
       expect(a.entities().some((e: any) => e.constructor.name === 'CadPoint')).toBe(false);
-    } finally { spy.mockRestore(); }
+    } finally { sp2.mockRestore(); }
   }, 60000);
 });
 

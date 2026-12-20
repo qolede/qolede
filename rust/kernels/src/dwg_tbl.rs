@@ -737,3 +737,149 @@ fn classes(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, f: &mut Vec<f64>, ou
     }
     Ok(())
 }
+
+/// 【追加 0.10954】ヘッダーの変数 (0.10953 までの DwgHelpers.readHeaderVars と _readHeaderRest)。区画のバイト列 (部品に置いたデータ) で
+/// 印の 16 バイトを探し、その後ろを 版で決まる読み方 (R2007 からはビット数の有無、R2013 からは頭の数の形) で順に試す。並びは LibreDWG の
+/// header_variables.spec と照らしたもの。R2007 からはハンドルと文字が別の流れなので本体からは読まない (HANDSEED だけは本体)。
+/// LTSCALE までが読めて値がもっともらしいものを採り、その後ろは読めた所までを返す。REC: 8 = 1 採れた (0 なら無し)、9 LTSCALE・10 TEXTSIZE・
+/// 11 LUNITS・12 ATTMODE・13 PDMODE・14 PDSIZE・15 作った日時・16 更新した日時・17 日時の所まで来た・18 編集時間・19〜22 図形の範囲・
+/// 23〜26 DIMSCALE・DIMASZ・DIMTXT・DIMGAP・27〜29 HYPERLINKBASE の文字 (種類・位置・長さ)・30 INSUNITS・31 線の太さを出す・
+/// 32 後ろの読みが止まった状態 (0 なら最後まで、または R14 までの終わり)。値の無い所は NaN。RESULT = 文字のバイト
+#[no_mangle]
+pub extern "C" fn dwg_header(ver: i32, maint: i32) -> i32 {
+    let d = data();
+    let o = rec();
+    for i in 8..=32 { o[i] = f64::NAN; }
+    o[8] = 0.0; o[17] = 0.0; o[27] = 0.0; o[32] = 0.0;
+    const SENT: [u8; 16] = [0xCF, 0x7B, 0x1F, 0x23, 0xFD, 0xDE, 0x38, 0xA9, 0x5F, 0x7C, 0x68, 0xB8, 0x4E, 0x6D, 0x33, 0x5F];
+    let s_pos = match d.windows(16).position(|w| w == SENT) { Some(p) => p, None => { set_result(Vec::new()); return 0; } };
+    let base = s_pos + 16 + 4 + if ((ver == 24 || ver == 27) && maint > 3) || ver >= 32 { 4 } else { 0 };
+    let mut tries: Vec<(bool, i32)> = Vec::new();
+    for bs in if ver >= 21 { vec![true, false] } else { vec![false] } { for bll in if ver >= 27 { vec![1, 0] } else { vec![0] } { tries.push((bs, bll)); } }
+    for (bit_size, bll) in tries {
+        let start = base + if bit_size { 4 } else { 0 };
+        if start >= d.len() { continue; }
+        let mut r = Bits::new(d, start as i64 * 8, d.len() as i64 * 8);
+        let mut out: Vec<u8> = Vec::new();
+        match header_head(&mut r, ver, bll) {
+            Ok(Some(())) => {
+                o[8] = 1.0;
+                if let Err(e) = header_rest(&mut r, ver, &mut out) { o[32] = e as f64; }
+                set_result(out);
+                return 0;
+            }
+            _ => { for i in 9..=13 { o[i] = f64::NAN; } continue; }
+        }
+    }
+    set_result(Vec::new());
+    0
+}
+fn header_head(r: &mut Bits, v: i32, bll: i32) -> R<Option<()>> {
+    if v >= 27 {
+        let n = if bll == 0 { if !r.bit()? { 0 } else if !r.bit()? { 2 } else if r.bit()? { 7 } else { 6 } } else { r.bits(3)? };
+        for _ in 0..n { r.ub()?; }
+    }
+    let (d0, d1, d2, d3) = (r.bd()?, r.bd()?, r.bd()?, r.bd()?);
+    if (d0 - 412148564080.0).abs() > 1.0 || d1 != 1.0 || d2 != 1.0 || d3 != 1.0 { return Ok(None); }
+    if v < 21 { for _ in 0..4 { r.skip_text()?; } }
+    r.bl()?; r.bl()?;
+    if v <= 14 { r.bs()?; }
+    if v < 18 { r.handle()?; }
+    let mut nb = 2 + 7 + 4 + 2 + 3 + 2;
+    if v <= 14 { nb += 1 + 1 + 2 + 1 + 1; }
+    if v >= 18 { nb += 1; }
+    for _ in 0..nb { r.bit()?; }
+    r.bs()?;
+    if v <= 14 { r.bs()?; }
+    r.bs()?;
+    let lunits = r.bs()?;
+    r.bs()?; r.bs()?; r.bs()?;
+    if v <= 14 { r.bs()?; }
+    let att = r.bs()?;
+    if v <= 14 { r.bs()?; }
+    let pd = r.bs()?;
+    if v <= 14 { r.bs()?; }
+    if v >= 18 { r.bl()?; r.bl()?; r.bl()?; }
+    for _ in 0..19 { r.bs()?; }
+    let lt = r.bd()?; let ts = r.bd()?;
+    if !(lunits >= 1 && lunits <= 6) || !(lt.is_finite() && lt > 0.0) || !(ts.is_finite() && ts >= 0.0) { return Ok(None); }
+    let o = rec();
+    o[9] = lt; o[10] = ts; o[11] = lunits as f64; o[12] = att as f64; o[13] = pd as f64;
+    Ok(Some(()))
+}
+fn header_rest(r: &mut Bits, v: i32, out: &mut Vec<u8>) -> R<()> {
+    let o = rec();
+    let fin = |x: f64| x.is_finite();
+    macro_rules! h { () => { if v < 21 { r.handle()?; } } }
+    macro_rules! tv { () => { if v < 21 { r.skip_text()?; } } }
+    macro_rules! cmc { () => { r.bs()?; if v >= 18 { r.bl()?; let f = r.ub()?; if v < 21 { if f & 1 != 0 { r.skip_text()?; } if f & 2 != 0 { r.skip_text()?; } } } } }
+    for _ in 0..5 { r.bd()?; }
+    let pd = r.bd()?;
+    if fin(pd) { o[14] = pd; }
+    for _ in 0..13 { r.bd()?; }
+    tv!();
+    let time = |r: &mut Bits| -> R<f64> { let d = r.bl()?; let ms = r.bl()?; Ok(if d > 0 && d < 10_000_000 && ms >= 0 && ms < 86_400_000 { d as f64 + ms as f64 / 864e5 } else { f64::NAN }) };
+    let cre = time(r)?; let upd = time(r)?;
+    o[15] = cre; o[16] = upd; o[17] = 1.0;
+    if v >= 18 { r.bl()?; r.bl()?; r.bl()?; }
+    let (dd, ms) = (r.bl()?, r.bl()?);
+    if dd >= 0 && dd < 10_000_000 && ms >= 0 && ms < 86_400_000 { let x = dd as f64 + ms as f64 / 864e5; if x > 0.0 { o[18] = x; } }
+    time(r)?;
+    cmc!();
+    r.handle()?;
+    h!(); h!(); h!();
+    if v >= 21 { h!(); }
+    h!(); h!();
+    if v >= 15 { r.bd()?; }
+    r.bd3()?; r.bd3()?; r.bd3()?; r.rd2()?; r.rd2()?; r.bd()?; r.bd3()?; r.bd3()?; r.bd3()?; h!();
+    if v >= 15 { h!(); r.bs()?; h!(); for _ in 0..6 { r.bd3()?; } }
+    r.bd3()?;
+    let e0 = r.bd3()?; let e1 = r.bd3()?;
+    if e0.iter().all(|x| x.is_finite()) && e1.iter().all(|x| x.is_finite()) && e1[0] >= e0[0] && e1[1] >= e0[1] { o[19] = e0[0]; o[20] = e0[1]; o[21] = e1[0]; o[22] = e1[1]; }
+    r.rd2()?; r.rd2()?; r.bd()?; r.bd3()?; r.bd3()?; r.bd3()?; h!();
+    if v >= 15 { h!(); r.bs()?; h!(); for _ in 0..6 { r.bd3()?; } if v < 21 { tv!(); tv!(); } }
+    if v <= 14 {
+        for _ in 0..11 { r.bit()?; }
+        r.ub()?; r.ub()?; r.bit()?; r.bit()?;
+        for _ in 0..3 { r.ub()?; }
+        r.bit()?;
+        for _ in 0..4 { r.ub()?; }
+        for _ in 0..6 { r.bs()?; }
+        h!();
+    }
+    let ds = r.bd()?; let da = r.bd()?;
+    for _ in 0..7 { r.bd()?; }
+    if v >= 21 { r.bd()?; r.bd()?; r.bs()?; cmc!(); }
+    if v >= 15 { for _ in 0..6 { r.bit()?; } r.bs()?; r.bs()?; r.bs()?; }
+    if v >= 21 { r.bs()?; }
+    let dt = r.bd()?;
+    for _ in 0..6 { r.bd()?; }
+    let dg = r.bd()?;
+    if fin(ds) && ds >= 0.0 && fin(da) && da >= 0.0 && fin(dt) && dt > 0.0 && fin(dg) { o[23] = ds; o[24] = da; o[25] = dt; o[26] = dg; }
+    if v <= 14 { for _ in 0..5 { tv!(); } }
+    if v >= 15 { r.bd()?; r.bit()?; r.bs()?; for _ in 0..4 { r.bit()?; } }
+    cmc!(); cmc!(); cmc!();
+    if v < 15 { return Ok(()); }
+    for _ in 0..11 { r.bs()?; }
+    r.bit()?; r.bit()?;
+    for _ in 0..4 { r.bs()?; }
+    r.bit()?; r.bs()?;
+    if v >= 21 { r.bit()?; }
+    if v >= 24 { r.bit()?; r.bd()?; r.bd()?; }
+    for _ in 0..5 { h!(); }
+    if v >= 21 { h!(); h!(); h!(); }
+    r.bs()?; r.bs()?;
+    for _ in 0..9 { h!(); }
+    if v <= 15 { h!(); }
+    h!(); h!(); h!();
+    r.bs()?; r.bs()?;
+    if v < 21 { let (p, n) = r.text_raw(out)?; o[27] = 1.0; o[28] = p as f64; o[29] = n as f64; tv!(); }
+    h!(); h!(); h!();
+    if v >= 18 { h!(); h!(); }
+    if v >= 21 { h!(); }
+    if v >= 27 { h!(); }
+    let flags = r.bl()?;
+    let iu = r.bs()?;
+    if iu >= 0 && iu <= 24 { o[30] = iu as f64; o[31] = if flags & 0x200 == 0 { 1.0 } else { 0.0 }; }
+    Ok(())
+}
