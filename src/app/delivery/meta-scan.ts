@@ -17,8 +17,8 @@ function packU16(strs: string[]): Uint8Array {
   }
   return new Uint8Array(a.buffer);
 }
-export interface MetaXmlFile { name: string; customPath?: string; parsedDoc?: Document; xmlRoot?: string }
-interface Read { land?: 1; skim?: string; broken?: 1; root?: string; used?: boolean }
+export interface MetaXmlFile { name: string; customPath?: string; parsedDoc?: Document; xmlRoot?: string; scanIdx?: number; xmlProfile?: number }
+interface Read { land?: 1; skim?: string; broken?: 1; root?: string; used?: boolean; idx?: number; profile?: number }
 
 /** 1 回目のなめの会。names は成果品の全ファイルの名前 (f.name)、skimChars は XML_META_SKIM_CHARS */
 export function metaScan(names: string[], skimChars: number) {
@@ -46,7 +46,15 @@ export function metaScan(names: string[], skimChars: number) {
         throw new Error('XML構文エラー' + (perr ? ': ' + xmlErrorText(perr) : ''));
       }
       f.xmlRoot = r.root;
+      if (r.used) { f.scanIdx = r.idx; f.xmlProfile = r.profile; }   // 【追加 0.11345】後の走査が使う XML の番号と、管理 XML の種類 (XML_PROFILES の番号。無ければ -1)
       if (r.used) f.parsedDoc = new DOMParser().parseFromString(clean(), 'text/xml');   // 後の走査 (ファイル情報の構築) で使う XML だけ DOM にする
+    },
+    /** 【追加 0.11345】後の走査が使う XML の項目 (extractFolderItems)。deep は全体情報 (INDEX_ など) の深い項目まで */
+    items(f: MetaXmlFile, deep: boolean): { tag: string; value: string; isRef: false; group?: string }[] {
+      return call(() => {
+        if (f.scanIdx === undefined || k.scan_items(id, f.scanIdx, deep ? 1 : 0) !== 0) throw new Error('scan_items');
+        return (JSON.parse(new TextDecoder().decode(takeResult(k))) as [string, string, string?][]).map(([tag, value, group]) => group === undefined ? { tag, value, isRef: false as const } : { tag, value, isRef: false as const, group });
+      });
     },
     /** 管理ファイルに書かれたフォルダ (開いたフォルダからの道筋の小文字) と日本語名。順はツリーの順 */
     folders(): Record<string, { order: number; jpName: string }> {

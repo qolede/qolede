@@ -3,7 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from 'vitest';
-import { extractAttributesHtml, extractFolderItems, extractRecordFields, extractRecordItems, findRecordNode, folderItemsHtml, recordFieldsOf, recordItemsHtml } from '../../src/app/delivery/file-kinds';
+import { extractAttributesHtml, extractRecordFields, extractRecordItems, findRecordNode, folderItemsHtml, recordFieldsOf, recordItemsHtml } from '../../src/app/delivery/file-kinds';
+import { extractFolderItems } from './ref/folder-scan-ts/items';   // 【変更 0.11345】フォルダの項目・XML の種類は rust/kernels に移した。0.11021 までの控えで試す (突き合わせは wasm-kernels-scan)
 
 const xml = fs.readFileSync(path.resolve(__dirname, '../fixtures/PHOTO.XML'), 'utf8');
 const doc = new DOMParser().parseFromString(xml, 'application/xml');
