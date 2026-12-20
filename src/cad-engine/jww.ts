@@ -31,6 +31,7 @@ interface JwwJson {
   utf8: boolean;
   warns: Array<[string, string, boolean]>;
   hdr?: JwwHdrJson;
+  pw?: number; ph?: number; pn?: string;   // 【追加 0.12408】用紙の大きさと名前 (A0〜A4・2A〜5A。無い版は無い)
   jws?: number; version?: number; paper?: number; memo?: string; scales?: number[]; hidden?: string[]; dispOnly?: string[];
   images?: Array<[number, number, number, number]>;
   marks?: Array<[string, number, number, number, number]>;   // 【追加 0.10022】保存時の表示・範囲記憶・マークジャンプの範囲 (jww_image.rs の view_marks)
@@ -145,7 +146,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     // 【追加 0.4303】2.5D の高さ・奥行の文字から立体の線を作る (用紙に並べる前の位置で)
     let d25 = null;
     try { d25 = Jww25dBuilder.build(entities, body.d25, layerGroupOf, groupScales, hdr.d25mm ? 1 : 1000); } catch (e) { ParseWarn.skip('Jww25dBuilder.build', e); }
-    const paper = JwwReader.paperSize(paperSizeCode);
+    const paper = j.pn ? { w: j.pw!, h: j.ph!, name: j.pn } : null;   // 【変更 0.12408】用紙の表は部品 (jww_image.rs の paper_size・paper_name)
     const paperW = paper ? paper.w : 0,
       paperH = paper ? paper.h : 0;
     let paperLayouts: PaperLayout[] = [];
@@ -198,43 +199,14 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   //   jww-image.ts の jwwImageTrim) は部品 (rust/kernels の jww_image.rs) に移した。buildList が OP.IMAGE から枠とラスタを作る。
   //   前の TypeScript は tests/unit/ref/jww-9851-ts.ts (jwwImageTrim は tests/unit/ref/jww-image-ts.ts)
   // -------------------------------------------------------------------------------------------------
-  // 【変更 0.604】jw_cad の線種の番号 → 線種の名前 (コードレビュー_0602 の R1)。
-  //   1 実線、2〜4 点線 1〜3、5・6 一点鎖 1・2、7・8 二点鎖 1・2、9 補助線種、11〜15 ランダム線 1〜5、16〜19 倍長線種 6〜9、30 以上 SXF の拡張線種。
-  //   0.603 までは線種を線色 (WORD) の上位バイトから読んでいて、番号はいつも 0 (実線) だった。表も 0 始まりの別の並びだった。
-  //   形は jw_cad の既定の形に近い長さ (用紙の mm) にした。図面の見出しにある形 (m_alLType) はまだ読まない。
-  //   ランダム線 (波線) は描けないので実線、SXF の拡張線種は形の定義を読まないので実線のまま。
-  static JWW_LT_NAMES: Record<number, string> = {
-    2: "JWW_DOT1", 3: "JWW_DOT2", 4: "JWW_DOT3", 5: "JWW_CHAIN1", 6: "JWW_CHAIN2", 7: "JWW_CHAIN3", 8: "JWW_CHAIN4", 9: "JWW_AUX",
-    16: "JWW_W6", 17: "JWW_W7", 18: "JWW_W8", 19: "JWW_W9"
-  };
-  /** 【追加 0.1034】線種の番号から名前 (図形の lineTypeName と、線種の表のキー)。SXF 対応線種 30〜62 は見出しに形があるものだけ */
-  static lineTypeName(n: number, hdrTypes?: Record<number, number[]>) {
-    if (Object.hasOwn(JwwReader.JWW_LT_NAMES, n)) return JwwReader.JWW_LT_NAMES[n];
-    if (n >= 30 && n <= 62 && hdrTypes && hdrTypes[n]) return 'JWW_SXF' + (n - 30);
-    return '';
-  }
-  /** 線種の形 (用紙の mm。正 = 線、負 = 空き)。【変更 0.1034】見出しに線種の設定があれば、それで置き換える */
-  static jwwLineTypes(hdrTypes: Record<number, number[]> = {}) {
-    const t: Record<string, number[]> = {
-      "JWW_DOT1": [1.0, -0.7],                       // 点線1 (細かい)
-      "JWW_DOT2": [2.0, -1.0],                       // 点線2
-      "JWW_DOT3": [4.0, -1.5],                       // 点線3 (粗い)
-      "JWW_CHAIN1": [6.0, -1.0, 0.5, -1.0],          // 一点鎖1
-      "JWW_CHAIN2": [10.0, -1.5, 1.0, -1.5],         // 一点鎖2
-      "JWW_CHAIN3": [6.0, -1.0, 0.5, -1.0, 0.5, -1.0],   // 二点鎖1
-      "JWW_CHAIN4": [10.0, -1.5, 1.0, -1.5, 1.0, -1.5],  // 二点鎖2
-      "JWW_AUX": [0.5, -1.0]                         // 補助線種
-    };
-    // 倍長線種 6〜9 は一点鎖2・二点鎖1・二点鎖2・補助線種の 2 倍の長さ
-    t["JWW_W6"] = t["JWW_CHAIN2"].map(v => v * 2);
-    t["JWW_W7"] = t["JWW_CHAIN3"].map(v => v * 2);
-    t["JWW_W8"] = t["JWW_CHAIN4"].map(v => v * 2);
-    t["JWW_W9"] = t["JWW_AUX"].map(v => v * 2);
-    for (const k of Object.keys(hdrTypes)) {
-      const n = Number(k), name = JwwReader.lineTypeName(n, hdrTypes);
-      if (name && hdrTypes[n].length >= 2) t[name] = hdrTypes[n];
-    }
-    return t;
+  // 【変更 0.12408】線種の表 (jw_cad の線種の番号 → 名前・形。0.604 のコードレビュー_0602 の R1、0.1034 の見出しの設定の置き換え) は
+  //   rust/kernels/src/jww.rs の jww_line_types。用紙の mm (正 = 線、負 = 空き)。ランダム線 (波線) は描けないので実線、SXF の拡張線種は
+  //   見出しに形があるものだけ。0.12407 までの TypeScript は tests/unit/ref/jww-9851-ts.ts
+  static jwwLineTypes(hdrTypes: Record<number, number[]> = {}): Record<string, number[]> {
+    const ks = Object.keys(hdrTypes);
+    const v: number[] = [ks.length];
+    for (const k of ks) v.push(Number(k), hdrTypes[Number(k)].length, ...hdrTypes[Number(k)]);
+    return withKernels((k, put) => { const q = put(new Uint8Array(Float64Array.from(v).buffer)); k.jww_line_types(q.ptr, v.length); return JSON.parse(UTF8.decode(takeResult(k))) as Record<string, number[]>; });
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.758】線色 0〜9 の既定の描き方 (印刷向け。白い地で読みやすい) と、jw_cad の画面表示色の既定値 (見出しが読めない図面に使う。
@@ -436,35 +408,6 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     return { count: r.count, samples: r.samples.map(g => g.map(([p, l]) => all.slice(p, p + l))) };
   }
   // -------------------------------------------------------------------------------------------------
-  /**
-   * 【追加 0.1033】用紙の大きさのコード。0〜4 は A0〜A4、8〜11 は 2A〜5A (どれも横長。zumen の jww.md と同じ)。
-   * 5〜7 と 12 以上 (10m・50m・100m など) は用紙の大きさが無いものとして、今までどおり用紙に並べない。0.1032 までは 0〜4 だけ
-   */
-  static paperSize(code: number): { w: number; h: number; name: string } | null {
-    const t: Record<number, [number, number, string]> = {
-      0: [1189, 841, 'A0'], 1: [841, 594, 'A1'], 2: [594, 420, 'A2'], 3: [420, 297, 'A3'], 4: [297, 210, 'A4'],
-      8: [1682, 1189, '2A'], 9: [2378, 1682, '3A'], 10: [3364, 2378, '4A'], 11: [4756, 3364, '5A']
-    };
-    const v = t[code];
-    return v ? { w: v[0], h: v[1], name: v[2] } : null;
-  }
-  // -------------------------------------------------------------------------------------------------
-  /**
-   * 【追加 0.1033】レイヤの名前 (図形の layerName と、レイヤの一覧に出る名前)。Jw_cad の画面と同じ 16 進の「グループ-レイヤ」に、
-   * 見出しのレイヤ名とグループ名を付ける (例「0-1 外形線 (平面)」)。名前の無いものは番号だけ。0.1032 までは「G0-L1」で名前を出さなかった
-   */
-  static layerKeys(layerNames: string[], groupNames: string[]): string[] {
-    const out: string[] = [];
-    const seen = new Set<string>();
-    for (let g = 0; g < 16; g++) for (let l = 0; l < 16; l++) {
-      const ln = (layerNames[g * 16 + l] || '').trim(), gn = (groupNames[g] || '').trim();
-      let k = g.toString(16).toUpperCase() + '-' + l.toString(16).toUpperCase() + (ln ? ' ' + ln : '') + (gn ? ' (' + gn + ')' : '');
-      if (seen.has(k)) k += ' #' + (g * 16 + l);   // 起こらないはず (番号が先頭にあるので)
-      seen.add(k);
-      out.push(k);
-    }
-    return out;
-  }
   // -------------------------------------------------------------------------------------------------
   /**
    * 【変更 0.9901】文字 (CDataMoji) を作る。v は部品の並び (属性, フラグ, sx, sy, ex, ey, 文字種, 幅, 高さ, 字間, 角度, 書体, 文字, 寸法の文字)。

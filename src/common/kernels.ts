@@ -44,6 +44,7 @@ export interface KernelsExports {
   cell_order(pos: number, n: number, cell: number, swap: number, maxCells: number): void;
   wav_info(head: number, n: number, fsize: number, cols: number): number;   // 【追加 0.12403】WAV の見出し (0 = 読めた: takeF64 = [fmt, 声, 速さ, align, ビット, 1 標本のバイト, データの始まり, 長さ, 1 列の組の数, 組の数]、1 = 読めない形)
   wav_peak(d: number, n: number, align: number, by: number, fmt: number): void;   // 【追加 0.12403】区切りの最小・最大 (takeF64 = 2 個)
+  jww_line_types(p: number, n: number): void;   // 【追加 0.12408】takeResult = 線種の表の JSON
   cad_snaps(p: number, n: number, max: number): void;   // 【追加 0.12407】takeF64 = [切り詰めたか, 点ごとに x y 種類 f]
   cad_text_frame(a: number, p: number, n: number): void;
   cad_texts(a: number, n: number, p: number, sn: number, max: number): void;
