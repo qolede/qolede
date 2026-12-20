@@ -98,6 +98,7 @@ const O_PSTROKE: f64 = 37.0;   // 番号
 const O_PCLIP: f64 = 38.0;     // 番号 (evenodd で切り抜く)
 const O_ALPHA: f64 = 39.0;     // globalAlpha
 const O_PSEL: f64 = 40.0;      // 番号 (足し先を替える)
+const O_RAWDASH: f64 = 41.0;   // 【追加 0.12101】数、値… (setLineDash。save の中なので模様の控えは変えない)
       // 文字の番号、UTF-16 の始め・終わり、x・y   // 【追加 0.10841】ctx.ellipse (中心 x・y、長径・短径、傾き、始め・終わり、反時計回り)
 
 const POLY_SKIP_PX: f64 = 0.4;
@@ -608,6 +609,7 @@ fn paint_hatch(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
     if mode == 0.0 { o.extend_from_slice(&[O_PFILL, fl]); return; }
     if mode == 1.0 { o.extend_from_slice(&[O_SAVE, O_ALPHA, 0.3, O_PFILL, fl, O_RESTORE, O_PSTROKE, 1.0]); return; }
     o.extend_from_slice(&[O_PSTROKE, 1.0, O_SAVE, O_PCLIP, fl]);
+    if mode == 3.0 { pat_lines(r, g, p, o); o.push(O_RESTORE); return; }
     // 1 組の実線: 真ん中から間隔ごとに、引く範囲 (囲みと画面の近くの重なり) に掛かる本だけを引く
     let b = [g[3], g[4], g[5], g[6]];
     let ar = g[7] * PI / 180.0;
@@ -642,6 +644,57 @@ fn paint_hatch(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
         }
     }
     o.push(O_RESTORE);
+}
+
+/// 【追加 0.12101】模様の線の組 (drawHatchPatLines と同じ手順)。g[p..] は [組の数] と、組ごとに [角度, 基準点 x・y, ずれ x・y, 破線の数, 破線…]
+fn pat_lines(r: &mut Run, g: &[f64], mut p: usize, o: &mut Vec<f64>) {
+    let b = [g[3], g[4], g[5], g[6]];
+    let cx = (b[0] + b[2]) / 2.0;
+    let cy = (b[1] + b[3]) / 2.0;
+    let diag = hypot(b[2] - b[0], b[3] - b[1]);
+    let k = r.scale.abs();
+    let rc: [f64; 4] = match r.cull {
+        Some(c) => [jmax(b[0], c[0]), jmax(b[1], c[1]), jmin(b[2], c[2]), jmin(b[3], c[3])],
+        None => b,
+    };
+    if !(rc[0] <= rc[2] && rc[1] <= rc[3]) { return; }
+    let pad = if k > 0.0 { 2.0 / k } else { 0.0 };
+    let n = g[p] as usize;
+    p += 1;
+    let lim = 4503599627370496.0;   // 2^52
+    for _ in 0..n {
+        let (a, lx, ly, ldx, ldy, nd) = (g[p], g[p + 1], g[p + 2], g[p + 3], g[p + 4], g[p + 5] as usize);
+        let src = &g[p + 6..p + 6 + nd];
+        p += 6 + nd;
+        let ra = a * PI / 180.0;
+        let (ux, uy) = (cos(ra), sin(ra));
+        let (nx, ny) = (-uy, ux);
+        let sp = ldx * nx + ldy * ny;
+        if !(sp.abs() > diag / 2000.0) { continue; }
+        let dash: Vec<f64> = src.iter().map(|&d| jmax(d.abs() * k, if d == 0.0 { 0.5 } else { 0.01 })).collect();
+        let mut period = 0.0; for &d in src { period += d.abs(); }
+        o.push(O_RAWDASH);
+        if dash.len() >= 2 { o.push(dash.len() as f64); o.extend_from_slice(&dash); } else { o.push(0.0); }
+        let scr_p = if dash.len() >= 2 && k > 0.0 { let mut t = 0.0; for &d in &dash { t += d; } t / k } else { 0.0 };
+        let (n0, n1) = proj_range(&rc, lx, ly, nx, ny);
+        let i0 = jmin(n0 / sp, n1 / sp).floor();
+        let i1 = jmax(n0 / sp, n1 / sp).ceil();
+        if !(i0.abs() <= lim) || !(i1.abs() <= lim) { continue; }
+        let mut i = i0;
+        while i <= i1 {
+            let ox = lx + ldx * i;
+            let oy = ly + ldy * i;
+            let (ta, tb) = proj_range(&rc, ox, oy, ux, uy);
+            let t0 = (cx - ox) * ux + (cy - oy) * uy;
+            let so = if period > 0.0 { t0 - diag - ((t0 - diag) % period + period) % period } else { t0 - diag };
+            let s0 = if scr_p > 0.0 { so + jmax(0.0, ((ta - pad - so) / scr_p).floor()) * scr_p } else { jmax(so, ta - pad) };
+            let w1 = to_screen(r, ox + ux * s0, oy + uy * s0);
+            let w2 = to_screen(r, ox + ux * (tb + pad), oy + uy * (tb + pad));
+            o.extend_from_slice(&[O_BEGIN, O_MOVE, w1.0, w1.1, O_LINE, w2.0, w2.1, O_STROKE]);
+            i += 1.0;
+        }
+    }
+    o.extend_from_slice(&[O_RAWDASH, 0.0]);
 }
 
 /// 【追加 0.10843】MTEXT の置いた字 1 つの値の数
