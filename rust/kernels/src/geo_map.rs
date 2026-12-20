@@ -157,7 +157,7 @@ impl W {
     fn pt(&mut self, p: &P) { self.raw("["); self.num(p[0]); self.raw(","); self.num(p[1]); self.raw("]"); }
     fn line(&mut self, l: &[P]) { self.raw("["); for (i, p) in l.iter().enumerate() { if i > 0 { self.raw(","); } self.pt(p); } self.raw("]"); }
     fn rings(&mut self, r: &[Vec<P>]) { self.raw("["); for (i, l) in r.iter().enumerate() { if i > 0 { self.raw(","); } self.line(l); } self.raw("]"); }
-    fn geom(&mut self, g: Option<&G>) {
+    fn geom(&mut self, g: Option<&G>) {   // 図形 g を GeoJSON の geometry (Point・LineString・Polygon・Multi… ・GeometryCollection) の文字にして出力に足す (None は null)
         match g {
             None => self.raw("null"),
             Some(G::Pt(p)) => { self.raw("{\"type\":\"Point\",\"coordinates\":"); self.pt(p); self.raw("}"); }
@@ -200,7 +200,7 @@ fn bad_xml() {
 // ---- XML の木 (DOM の localName・children・getElementsByTagName('*') に当たるもの) ------------------
 struct X<'a> { d: &'a Doc, order: Vec<usize>, pos: Vec<usize>, end: Vec<usize> }
 impl<'a> X<'a> {
-    fn new(d: &'a Doc) -> X<'a> {
+    fn new(d: &'a Doc) -> X<'a> {   // XML の要素を文書の順 (前順) に並べ、各要素の開始位置と終わりの位置を求めて X を作る
         let n = d.els.len();
         let mut x = X { d, order: Vec::with_capacity(n), pos: vec![0; n], end: vec![0; n] };
         if let Some(r) = d.root {
@@ -304,7 +304,7 @@ pub unsafe extern "C" fn geo_overlay_corners(n: f64, s: f64, e: f64, w: f64, rot
 }
 struct Kml<'a, 'b> { x: &'b X<'a>, tracks: usize, deep: usize }
 impl Kml<'_, '_> {
-    fn geom(&mut self, g: usize, depth: usize) -> Option<G> {
+    fn geom(&mut self, g: usize, depth: usize) -> Option<G> {   // KML の図形の要素 g を G にする (Point・LineString・Polygon・MultiGeometry・gx:Track など)。入れ子が GC_DEPTH を超えたら数えて None
         if depth > GC_DEPTH { self.deep += 1; return None; }
         let x = self.x;
         let l = x.local(g);
@@ -339,7 +339,7 @@ fn kml_color(x: &X, e: Option<usize>) -> Option<KColor> {
     Some(KColor { css, a: (h(t[0]) * 16.0 + h(t[1])) / 255.0 })
 }
 #[no_mangle]
-pub unsafe extern "C" fn geo_kml(t: *const u16, n: usize) {
+pub unsafe extern "C" fn geo_kml(t: *const u16, n: usize) {   // KML を読んで GeoJSON の形の結果にする。Placemark の図形・名前・説明・GroundOverlay (重ねる画像の四隅) を集める。XML が壊れていれば知らせる
     let s = if n == 0 { &[][..] } else { std::slice::from_raw_parts(t, n) };
     let d = xml::parse(s);
     if d.broken || d.root.is_none() { return bad_xml(); }
@@ -481,7 +481,7 @@ impl Gml<'_, '_> {
         while i < t.len() { let j = run(&t, i, |c| !sep(c)); if j > i { out.push(js_number(&t[i..j])); } i = run(&t, j, sep); }
         out
     }
-    fn dim_of(&self, e: usize, hint: Option<f64>) -> usize {
+    fn dim_of(&self, e: usize, hint: Option<f64>) -> usize {   // 座標の次元 (2 か 3) を srsDimension から決める。要素に無ければ祖先の要素のものを探し、それも無ければ hint を使う
         let x = self.x;
         let v = match x.attr_nz(e, "srsDimension") {
             Some(v) => v.to_vec(),
@@ -498,7 +498,7 @@ impl Gml<'_, '_> {
         let d0 = if d.is_nan() || d == 0.0 { match hint { Some(h) if !(h.is_nan() || h == 0.0) => h, _ => 2.0 } } else { d };
         if (2.0..=4.0).contains(&d0) && d0.fract() == 0.0 { d0 as usize } else { 2 }
     }
-    fn pts(&mut self, el: usize, hint: Option<f64>) -> Vec<P> {
+    fn pts(&mut self, el: usize, hint: Option<f64>) -> Vec<P> {   // GML の座標の要素 (posList・pos・coordinates) から点の並びを読む。軸の順 (swap) と平面直角の系 (zone) の換算を掛ける
         let x = self.x;
         let l = x.local(el);
         let self_ = if eq(l, "posList") || eq(l, "pos") || eq(l, "coordinates") { Some(el) } else { None };
@@ -578,7 +578,7 @@ impl Gml<'_, '_> {
         let any: Vec<Vec<P>> = if !ext.is_empty() { ext.into_iter().chain(int).collect() } else { x.by_local(Some(pg), "LinearRing").into_iter().map(|r| self.pts(r, None)).collect() };
         if !any.is_empty() { any } else { vec![self.pts(pg, None)] }
     }
-    fn geom(&mut self, g: usize) -> Option<G> {
+    fn geom(&mut self, g: usize) -> Option<G> {   // GML の図形の要素 g を G にする (Point・LineString・Curve・Polygon・Multi… など)
         let x = self.x;
         let l = x.local(g).to_vec();
         if eq(&l, "Point") { return self.pts(g, None).first().map(|p| G::Pt(*p)); }
@@ -602,7 +602,7 @@ impl Gml<'_, '_> {
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn geo_gml(t: *const u16, n: usize, zone: f64, swap: u32) {
+pub unsafe extern "C" fn geo_gml(t: *const u16, n: usize, zone: f64, swap: u32) {   // GML を読んで GeoJSON の形の結果にする。系 (JGD・平面直角・旧日本測地系) を見分け、図形を持つ要素ごとに属性と図形を出す
     let s = if n == 0 { &[][..] } else { std::slice::from_raw_parts(t, n) };
     let d = xml::parse(s);
     if d.broken || d.root.is_none() { return bad_xml(); }
@@ -692,7 +692,7 @@ fn val_json(js: &Js, w: &mut W, v: &V, depth: u32) {
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn geo_topo(t: *const u16, n: usize) {
+pub unsafe extern "C" fn geo_topo(t: *const u16, n: usize) {   // TopoJSON を読んで GeoJSON の形の結果にする。arcs の差分の座標と transform を戻し、objects の図形を組み立てる
     let s = if n == 0 { &[][..] } else { std::slice::from_raw_parts(t, n) };
     let mut js = Js { arrs: Vec::new(), objs: Vec::new() };
     let Some(top) = js.parse(s) else { let w = W { o: "{\"err\":\"JSON\"}".into(), nan: false }; return w.finish(); };
@@ -745,7 +745,7 @@ pub unsafe extern "C" fn geo_topo(t: *const u16, n: usize) {
         out
     };
     let mut deep = 0usize;
-    fn geom(js: &Js, g: &V, depth: usize, deep: &mut usize, bad_arc: &mut usize, pt: &dyn Fn(&V) -> Option<P>, line: &mut dyn FnMut(&V, &mut usize) -> Vec<P>) -> Option<G> {
+    fn geom(js: &Js, g: &V, depth: usize, deep: &mut usize, bad_arc: &mut usize, pt: &dyn Fn(&V) -> Option<P>, line: &mut dyn FnMut(&V, &mut usize) -> Vec<P>) -> Option<G> {   // TopoJSON の図形 g (type と arcs・coordinates) を G にする。深さが GC_DEPTH を超える・不正な arc は数えて None
         if !matches!(g, V::A(_) | V::O(_) | V::E) { return None; }
         if depth > GC_DEPTH { *deep += 1; return None; }
         let get = |v: &V, k: &str| -> V { js.g(v, k).unwrap_or(V::U) };

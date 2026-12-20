@@ -231,7 +231,7 @@ impl Rd<'_> {
             None => s.push_str("{\"w\":0,\"type\":0,\"ico\":0}"),
         }
     }
-    fn tap_json(&mut self) -> (f64, f64) {
+    fn tap_json(&mut self) -> (f64, f64) {   // 作りかけの表の行を JSON にする。セルごとの印 (結合・縦結合・縦書き・揃え・色・割合) と右端の位置を出し、(置き場の位置, 長さ) を返す
         let rd = &self.row;
         let mut s = String::from("{\"left\":");
         num(&mut s, rd.left);
@@ -416,7 +416,7 @@ impl Rd<'_> {
         self.pool.extend_from_slice(&p.bytes);
         self.ops.extend_from_slice(&[12.0, target, p.ty as f64, p.picw, p.pich, p.goal_w, p.goal_h, p.sx, p.sy, p.crop[0], p.crop[1], p.crop[2], p.crop[3], o as f64, p.bytes.len() as f64]);
     }
-    fn shape_json(&mut self, id: usize) -> (f64, f64) {
+    fn shape_json(&mut self, id: usize) -> (f64, f64) {   // 図形 id の記録 (グループの印・制御語の値・図形の性質) を JSON にし、(置き場の位置, 長さ) を返す
         use std::fmt::Write;
         let c = &self.shapes[id];
         let mut s = String::from("{\"grp\":");
@@ -690,7 +690,7 @@ impl Rd<'_> {
     }
     fn pop(&mut self) { if let Some(s) = self.stack.pop() { self.st = s; self.own_r = self.own_r_stack.pop().unwrap_or(true); } }
 
-    fn run(&mut self) -> Result<(), i32> {
+    fn run(&mut self) -> Result<(), i32> {   // RTF の字句を先頭から最後まで読む本体。制御語・文字・グループの { } を見て、文字・表・図形・書体表・色表などを集める
         let u8 = self.u8;
         let n = u8.len();
         let (mut i, mut group_head, mut starred) = (0usize, false, false);
