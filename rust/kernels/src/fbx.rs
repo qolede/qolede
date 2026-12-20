@@ -1,6 +1,6 @@
 // 【追加 0.9801】FBX の形 (Geometry) の芯: PolygonVertexIndex の多角形を材質ごとに分け、位置・法線 (層 0)・テクスチャーの座標 (層 0) と
 // 扇の三角形の添字に並べる。src/mesh/fbx.ts の addGeometry の多角形の回り (0.1168〜0.9800) をそのまま写した。
-// 移す前の TypeScript は tests/unit/ref/fbx-ts.ts に凍結し、試験 wasm-kernels-9801 が比べる。節の木・配列の展開・材質・行列は今も TypeScript。
+// 移す前の TypeScript は tests/unit/ref/fbx-ts.ts に凍結し、試験 wasm-kernels-9801 が比べる。【変更 0.10980】節の木・配列の展開・材質・行列は fbx_read.rs (ここの run を呼ぶ)。
 // 配列は JS の Float64Array か Int32Array (ここでは f64)。番号が小数・外なら JS の undefined と同じく NaN になる。
 
 struct Acc { mi: f64, pos: Vec<f64>, nrm: Vec<f64>, idx: Vec<u32>, uv: Vec<f64> }
@@ -22,7 +22,12 @@ fn pick(map: u32, pv: f64, vi: f64, pi: f64) -> f64 { match map { 1 => vi, 2 => 
 #[no_mangle]
 pub unsafe extern "C" fn fbx_geom(v: *const f64, nv_len: usize, pvi: *const f64, npvi: usize, n: *const f64, nn: usize, ni: *const f64, nni: usize, n_map: u32,
                                   uv: *const f64, nuv: usize, ui: *const f64, nui: usize, u_map: u32, mi: *const f64, nmi: usize, has: u32) {
-    let (v, pvi, nr, nix, uvs, uix, mis) = (arr(v, nv_len), arr(pvi, npvi), arr(n, nn), arr(ni, nni), arr(uv, nuv), arr(ui, nui), arr(mi, nmi));
+    run(arr(v, nv_len), arr(pvi, npvi), arr(n, nn), arr(ni, nni), n_map, arr(uv, nuv), arr(ui, nui), u_map, arr(mi, nmi), has);
+}
+/// 【追加 0.10980】fbx_geom の芯 (fbx_read.rs も呼ぶ)。結果は fbx_state・fbx_acc_* で読む
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn run(v: &[f64], pvi: &[f64], nr: &[f64], nix: &[f64], n_map: u32, uvs: &[f64], uix: &[f64], u_map: u32, mis: &[f64], has: u32) {
+    let npvi = pvi.len();
     let (has_n, has_ni, has_uv, has_ui, has_mi, all_same) = (has & 1 != 0, has & 2 != 0, has & 4 != 0, has & 8 != 0, has & 16 != 0, has & 32 != 0);
     crate::reserve_heap(npvi * 80);
     let mut s = Fbx { acc: Vec::new(), polys: 0.0, ngon: 0.0, bad: 0.0, normals_ok: has_n };
@@ -73,8 +78,13 @@ pub unsafe extern "C" fn fbx_geom(v: *const f64, nv_len: usize, pvi: *const f64,
         poly_start = k + 1;
     }
     s.polys = poly;
-    F = Some(s);
+    unsafe { F = Some(s); }
 }
+/// 【追加 0.10980】組 g の uv を書き換える (fbx_read.rs が画像の拡大・移動を掛ける)
+pub(crate) fn acc_uv_mut(g: usize) -> &'static mut Vec<f64> { &mut st().acc[g].uv }
+/// 【追加 0.10980】組 g の材質の番号と、組の数
+pub(crate) fn acc_mi(g: usize) -> f64 { st().acc[g].mi }
+pub(crate) fn state(k: u32) -> f64 { fbx_state(k) }
 /// 0 多角形の数・1 5 角以上・2 正しくない面・3 法線がそろったか・4 材質の組の数
 #[no_mangle]
 pub extern "C" fn fbx_state(k: u32) -> f64 {
