@@ -85,6 +85,15 @@ pub extern "C" fn dwg_ent_body(kind: i32, pos: f64, end: f64, ver: i32) -> i32 {
 }
 
 /// LINE (仕様書 20.4.20): REC 2〜5 = 始点 X・Y、終点 X・Y。R14 までは 3BD を 2 つ、R2000 からは Z の有無と RD・DD
+
+/// 【追加 0.11836】文字の斜体の角度 (ラジアン) を度で -180〜180 にし、描くもの (0 より大きく 85° 未満) だけ返す。描かないものは NaN
+/// (0.11835 までは annot.ts の obliqueDeg と dwg-base.ts の _entText。左へ傾けた文字は 360° から引いた角度で書かれる)
+fn oblique_deg(rad: f64) -> f64 {
+    let d = rad * 180.0 / std::f64::consts::PI;
+    let d = if d.is_finite() { let r = ((d % 360.0) + 360.0) % 360.0; if r > 180.0 { r - 360.0 } else { r } } else { d };
+    if d.is_finite() && d.abs() > 1e-6 && d.abs() < 85.0 { d } else { f64::NAN }
+}
+
 fn line(r: &mut Bits, v: i32) -> R<()> {
     let (sx, sy, ex, ey);
     if v <= 14 {
@@ -360,7 +369,7 @@ fn text(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, kind: i32) -> R<()> {
         let o = rec();
         o[2] = elev; o[3] = ins[0]; o[4] = ins[1];
         match align { Some(a) => { o[5] = 1.0; o[6] = a[0]; o[7] = a[1]; } None => { o[5] = 0.0; } }
-        o[8] = ex[0]; o[9] = ex[1]; o[10] = ex[2]; o[11] = oblique; o[12] = rot; o[13] = height; o[14] = width;
+        o[8] = ex[0]; o[9] = ex[1]; o[10] = ex[2]; o[11] = oblique_deg(oblique); o[12] = rot; o[13] = height; o[14] = width;
         o[15] = gen as f64; o[16] = ha as f64; o[17] = va as f64;
     }
     if kind == 2 || kind == 3 {

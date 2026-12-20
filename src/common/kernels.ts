@@ -76,6 +76,7 @@ export interface KernelsExports {
   cad_text_affine(rotDeg: number, a: number, b: number, c: number, d: number): void;
   cad_linear_ellipse(ux: number, uy: number, vx: number, vy: number, sp: number, ep: number, a: number, b: number, c: number, d: number): void;
   cad_place(kind: number, ptr: number, n: number): void;   // 【追加 0.11052】ブロックの展開で図形 1 つの形を置く先へ
+  cad_vp_clip(kind: number, ptr: number, n: number): void;   // 【追加 0.11836】ビューポートの切り抜きの形を点の列に (cad_geom.rs)
   cad_dim_build(ptr: number, n: number, tp: number, tn: number): void;   // 【追加 0.11054】寸法のブロックの無い寸法の組み立て (cad_dim.rs)
   js_sort_check(ptr: number, n: number): void;   // 【追加 0.11055】V8 と同じ並べ替え (jsutil.rs の js_sort_by) の答え合わせ用
   cad_mline(ptr: number, n: number): void;   // 【追加 0.11055】多重線の組み立て (cad_mline.rs)

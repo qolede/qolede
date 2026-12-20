@@ -442,3 +442,29 @@ fn place_hatch(pl: &Place, d: &[f64], o: &mut Vec<f64>) {
         i += 6 + m;
     }
 }
+
+/// 【追加 0.11836】ビューポートの切り抜きの形を点の列に (post-process.ts の viewportClips)。kind 0 = 点 [x, y] × n (スプラインの通過点か制御点、
+/// 番号は 1 から)、1 = 円 [中心 x, y, 半径]、2 = 楕円 [中心 x, y, 長軸の端 x, y, 短軸の比]、3 = 折れ線 [x, y, ふくらみ] × n (閉じて 5 度ごとの点に)。
+/// 円・楕円は 5 度ごとの 72 点。数でない点を除き、最後の点が最初と同じなら除く。3 点に足りなければ [0]、足りれば [点の数, (番号, x, y) × …]
+/// (番号は入力の点そのものなら 1 から、新しい点は 0)
+#[no_mangle]
+pub unsafe extern "C" fn cad_vp_clip(kind: u32, ptr: *const f64, n: usize) {
+    let d = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
+    let mut pts: Vec<(f64, f64, f64)> = Vec::new();
+    match kind {
+        0 => for i in 0..n / 2 { pts.push((d[2 * i], d[2 * i + 1], (i + 1) as f64)); },
+        1 => { let (cx, cy, r) = (d[0], d[1], d[2]); for i in 0..72 { let t = i as f64 * PI / 36.0; pts.push((cx + r * cos(t), cy + r * sin(t), 0.0)); } }
+        2 => {
+            let (cx, cy, mx, my, k) = (d[0], d[1], d[2], d[3], d[4]);
+            for i in 0..72 { let t = i as f64 * PI / 36.0; let (a, b) = (cos(t), sin(t) * k); pts.push((cx + mx * a - my * b, cy + my * a + mx * b, 0.0)); }
+        }
+        _ => { let mut o = Vec::new(); bulge_arc_points(&d[..n / 3 * 3], true, &mut o); for i in 0..o.len() / 2 { pts.push((o[2 * i], o[2 * i + 1], 0.0)); } }
+    }
+    pts.retain(|q| q.0.is_finite() && q.1.is_finite());
+    if pts.len() > 1 { let (f, l) = (pts[0], pts[pts.len() - 1]); if f.0 == l.0 && f.1 == l.1 { pts.pop(); } }
+    let o = out_f64();
+    o.clear();
+    if pts.len() < 3 { o.push(0.0); return; }
+    o.push(pts.len() as f64);
+    for q in pts { o.push(q.2); o.push(q.0); o.push(q.1); }
+}

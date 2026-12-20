@@ -28,12 +28,6 @@ export interface MlineVertex { pos: Point2D; dir: Point2D; miter: Point2D; param
 
 export const MLINE_FILL = 1, MLINE_MITERS = 2, MLINE_START_SQUARE = 16, MLINE_START_INNER = 32, MLINE_START_ROUND = 64,
   MLINE_END_SQUARE = 256, MLINE_END_INNER = 512, MLINE_END_ROUND = 1024;
-/** DWG の多重線スタイルの印を DXF の並びにする (ODA の仕様書: DWG の 1↔2、32↔64、512↔1024 が入れ替わる。ACadSharp も同じ) */
-export function mlineFlagsFromDwg(f: number) {
-  // ビット a と b を入れ替える (DWG と DXF で始め・終わりの印の並びが逆)
-  const sw = (a: number, b: number) => ((f & a) ? b : 0) | ((f & b) ? a : 0);
-  return sw(1, 2) | sw(32, 64) | sw(512, 1024) | (f & (16 | 256));
-}
 
 function propsWith(p: EntityProperties, color: CadColor, ltype: string) {
   const q = EntityProperties.of(p.handle, p.layerName, color, ltype, p.lineWeightMm);

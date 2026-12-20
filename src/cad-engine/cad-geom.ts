@@ -66,3 +66,19 @@ export function placePoints(pl: ArrayLike<number>, pts: readonly Point2D[]): Poi
   for (let i = 0; i + 1 < F.length; i += 2) out.push(new Point2D(F[i], F[i + 1]));
   return out;
 }
+/** 【追加 0.11836】ビューポートの切り抜きの形を点の列に (rust/kernels の cad_geom.rs の cad_vp_clip。並びはそちらの説明)。
+ * src は種類 0 の入力の点 (答えに同じ物を使う)。3 点に足りなければ null */
+export function vpClip(kind: number, data: ArrayLike<number>, src: readonly Point2D[] = []): Point2D[] | null {
+  const kk = k(), n = data.length, bytes = Math.max(8, n * 8), p = kk.alloc8(bytes) >>> 0;
+  try {
+    const a = new Float64Array(kk.memory.buffer, p, n);
+    for (let i = 0; i < n; i++) a[i] = data[i];
+    kk.cad_vp_clip(kind, p, n);
+  } finally { kk.free8(p, bytes); }
+  return done(kk, F => {
+    if (!F[0]) return null;
+    const out: Point2D[] = [];
+    for (let i = 0, j = 1; i < F[0]; i++, j += 3) out.push(F[j] ? src[F[j] - 1] : new Point2D(F[j + 1], F[j + 2]));
+    return out;
+  });
+}
