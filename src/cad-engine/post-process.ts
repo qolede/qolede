@@ -1,4 +1,5 @@
 import { CAD_EXPAND_CALLS, CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CAD_EXPAND_ONE_ENTITIES } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { bulgePoints, linearEllipse, textAffine } from './cad-geom';   // 【追加 0.11051】
 import { CadArc, CadBlock, CadEntity, CadCircle, CadDimension, CadDocument, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, ownEntry, PaperLayout, Point2D } from './model';
 // =================================================================================================
 /**
@@ -336,34 +337,11 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   }
   /**
    * 【追加 0.2847】縦横の尺度が違う置き方の線形の部分 (a b; c d) で、向き rotDeg (度) の文字を写したときの向き (度)・字の高さの倍率 hk・
-   * 幅係数の倍率 wk・基線の方向の伸び uk。基線の向き u と字の上の向き v を写し、高さは U と V の張る面積 / |U|、幅は |U| / 高さの倍率。
-   * 0.2846 までは高さに Y の尺度を掛けて回転を足すだけで、幅に X / Y を掛けず、ブロックの中で回した文字の向きも写さなかった
-   * (GDAL の attrib-nested.dxf で幅 50% の細い字)
+   * 幅係数の倍率 wk・基線の方向の伸び uk。【変更 0.11051】計算は rust/kernels の cad_geom.rs (呼ぶのは cad-geom.ts)
    */
-  static textAffine(rotDeg: number, a: number, b: number, c: number, d: number) {
-    const t = rotDeg * Math.PI / 180, ct = Math.cos(t), st = Math.sin(t);
-    const Ux = a * ct + b * st, Uy = c * ct + d * st;
-    const uk = Math.hypot(Ux, Uy) || 1e-300, det = Math.abs(a * d - b * c);
-    const hk = det / uk;
-    return { rot: Math.atan2(Uy, Ux) * 180 / Math.PI, hk, wk: hk > 0 ? uk / hk : 1, uk };
-  }
-  // 【追加 0.706】楕円 (中心 + u cos t + v sin t。u・v は共役な半径) に線形の変換 (a b; c d) を掛けた楕円を、CadEllipse の形
-  // (長軸の端 mx・my、短軸の比、反時計回りの媒介変数の範囲) で返す。変換した u・v は共役な半径のままなので、t0 だけ回して直交させ、
-  // 長い方を長軸にし、裏返し (短軸が時計回りの側) なら媒介変数の向きを逆にする
-  static linearEllipse(ux: number, uy: number, vx: number, vy: number, sp: number, ep: number, a: number, b: number, c: number, d: number) {
-    const Ux = a * ux + b * uy, Uy = c * ux + d * uy, Vx = a * vx + b * vy, Vy = c * vx + d * vy;
-    const t0 = 0.5 * Math.atan2(2 * (Ux * Vx + Uy * Vy), (Ux * Ux + Uy * Uy) - (Vx * Vx + Vy * Vy));
-    const c0 = Math.cos(t0), s0 = Math.sin(t0);
-    let px = Ux * c0 + Vx * s0, py = Uy * c0 + Vy * s0, qx = -Ux * s0 + Vx * c0, qy = -Uy * s0 + Vy * c0;
-    let a0 = sp - t0, a1 = ep - t0;
-    if (Math.hypot(qx, qy) > Math.hypot(px, py)) {   // 短い方が先に来たら、長い方を長軸にして π/2 ずらす
-      const tx = px, ty = py; px = qx; py = qy; qx = -tx; qy = -ty;
-      a0 -= Math.PI / 2; a1 -= Math.PI / 2;
-    }
-    const len = Math.hypot(px, py), ratio = len > 0 ? Math.hypot(qx, qy) / len : 1;
-    if (px * qy - py * qx < 0) { const t = a0; a0 = -a1; a1 = -t; }   // 裏返し
-    return { mx: px, my: py, ratio, sp: a0, ep: a1 };
-  }
+  static textAffine = textAffine;
+  // 【追加 0.706】楕円に線形の変換を掛けた楕円を CadEllipse の形で返す。【変更 0.11051】計算は rust/kernels の cad_geom.rs
+  static linearEllipse = linearEllipse;
   // 【追加 0.1179】多角形のビューポートの切り抜き: 境界にした用紙空間の図形 (閉じた折れ線・円・楕円・スプライン) を多角形にして vp.clip に入れる。
   // 境界の図形は用紙空間の図形としても描かれる (AutoCAD と同じ)。見つからない・3 点未満のときは今までどおり四角で切る
   static viewportClips(vps: CadViewport[], ents: CadEntity[]) {
@@ -385,26 +363,8 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       if (pts.length >= 3) v.clip = pts;
     }
   }
-  // 【追加 0.706】ふくらみ (bulge) のある折れ線を、円弧の区間を 5 度ごとの点に分けた点列にする
-  static bulgePoints(vs: Array<{ point: Point2D; bulge: number }>, closed: boolean): Point2D[] {
-    const out: Point2D[] = [];
-    const n = vs.length;
-    for (let i = 0; i < n; i++) {
-      const a = vs[i].point;
-      out.push(a);
-      if (i === n - 1 && !closed) break;
-      const b = vs[(i + 1) % n].point, bu = vs[i].bulge;
-      if (!bu) continue;
-      const th = 4 * Math.atan(bu), dx = b.x - a.x, dy = b.y - a.y, ch = Math.hypot(dx, dy);
-      if (!(ch > 0)) continue;
-      const r = ch / (2 * Math.sin(Math.abs(th) / 2)), hmid = r * Math.cos(Math.abs(th) / 2) * Math.sign(bu);
-      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, cx = mx - dy / ch * hmid, cy = my + dx / ch * hmid;
-      const st = Math.atan2(a.y - cy, a.x - cx), k = Math.max(2, Math.ceil(Math.abs(th) / (5 * Math.PI / 180)));
-      for (let j = 1; j < k; j++) { const t = st + th * j / k; out.push(new Point2D(cx + r * Math.cos(t), cy + r * Math.sin(t))); }
-    }
-    if (closed && n > 0) out.push(vs[0].point);
-    return out;
-  }
+  // 【追加 0.706】ふくらみ (bulge) のある折れ線を、円弧の区間を 5 度ごとの点に分けた点列にする。【変更 0.11051】計算は rust/kernels の cad_geom.rs
+  static bulgePoints = bulgePoints;
   // ブロックの挿入 1 つを展開する: ブロックの中の図形を挿入点・倍率・回転で動かし、入れ子の挿入は深さと循環を見張りながら展開する
   static transformInsertEntities(insert: CadInsert, block: CadBlock, blocks: CadBlocks, depth: number, visitedNames?: Set<string>): CadEntity[] {
     // 【防御的機能追加】depth制限・visitedNames循環検出に加えて、未知の
