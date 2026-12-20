@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { CadColor, CadText, CadWipeout, DxfReader, EntityProperties, Point2D } from '../../src/cad-engine/index';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
+import { JwwColor } from '../../src/app/base/view-prefs';
 import { CadDrawKernel } from '../../src/app/formats/cad/cad-draw-kernel';
 import { makeDxf } from './cad-draw-make';
 
@@ -136,6 +137,31 @@ describe('0.10741 図面を Rust の命令の束で描く', () => {
     expect(b.log.length).toBe(a.log.length);
     for (let i = 0; i < a.log.length; i++) if (a.log[i] !== b.log[i]) expect(b.log.slice(Math.max(0, i - 8), i + 4)).toEqual(a.log.slice(Math.max(0, i - 8), i + 4));
     expect(b.js).toBeLessThan(a.js * 0.5);
+  });
+  // 【追加 0.11173】Jw_cad・JWC の図面も束で描く (補助線種・表示のみレイヤは描かない・グレー、ランダム線と文字の背景は JS)
+  test('Jw_cad の図面も同じ (画面の色・印刷の色・表示のみレイヤ・補助線種・ランダム線)', async () => {
+    const dxf = makeDxf(31, 500);
+    const run = async (enabled: boolean, mode: string, gray: boolean, noPrint: boolean) => {
+      CadDrawKernel.enabled = enabled; JwwColor.current = mode;
+      const log: string[] = [];
+      const r: any = new CadRenderer(recCanvas(log), false);
+      const doc: any = await DxfReader.parse(enc(dxf), 'a.dxf');
+      doc._jww = { dispOnly: { layers: ['B', 'C'], screenGray: '#c0c0c0', printGray: '#7b7b7b', gray, noPrint }, randomLines: [{ pattern: 0xAAAAAAAA, wide: 3, pitch: 8 }, { pattern: 0x0F0F0F0F, wide: 2, pitch: 5 }, null, null, null] };
+      doc.entities().forEach((e: any, i: number) => { const p = e.properties(); if (i % 7 === 0) p.penAttr = 9; else if (i % 11 === 0) p.penAttr = 11 + (i % 2); });
+      const spy = vi.spyOn(r, 'renderEntity');
+      r.render(doc);
+      r.view.scale = 4; r.view.tx = 100; r.view.ty = -50; log.push('--- zoom'); r.draw();
+      // ランダム線は JS の波線で、点線の位相 (JS が持つ _dashPhaseOffset) を線の模様 [] の canvas に入れる (描いた絵は変わらない)。命令の並びからは位相の設定だけ除いて比べる
+      return { log: log.filter(l => !l.startsWith('=lineDashOffset')), js: spy.mock.calls.length };
+    };
+    try {
+      for (const [mode, gray, noPrint] of [['screen', true, false], ['print', true, false], ['print', false, true], ['print', false, false]] as [string, boolean, boolean][]) {
+        const a = await run(false, mode, gray, noPrint), b = await run(true, mode, gray, noPrint);
+        expect(a.log.length).toBeGreaterThan(2000);
+        { let i = 0; while (i < a.log.length && a.log[i] === b.log[i]) i++; if (i < Math.max(a.log.length, b.log.length)) expect({ mode, gray, noPrint, i, b: b.log.slice(Math.max(0, i - 6), i + 6) }).toEqual({ mode, gray, noPrint, i, b: a.log.slice(Math.max(0, i - 6), i + 6) }); }
+        expect(b.js).toBeLessThan(a.js * 0.6);
+      }
+    } finally { JwwColor.current = 'screen'; }
   });
   test('縮小画像も同じ (線の太さは 1)', async () => {
     const dxf = makeDxf(7, 400);
