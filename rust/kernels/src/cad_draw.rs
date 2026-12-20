@@ -204,7 +204,7 @@ pub unsafe extern "C" fn cad_draw_scene(data: *const f64, len: usize, n: usize, 
             K_WIPEOUT => { if g + 2 > d.len() { return -1; } 2 + 2 * (d[g + 1] as usize) }
             K_ELLIPSE => 7, K_POINT => 4, K_XLINE => 5,
             K_SPLINE => { if g + 2 > d.len() { return -1; } 2 + 2 * (d[g + 1] as usize) }
-            K_TEXT => { if g + 17 > d.len() { return -1; } 17 + (d[g + 16] as usize) + 7 }
+            K_TEXT => { if g + 17 > d.len() { return -1; } 17 + (d[g + 16] as usize) + 8 }
             K_GROUP => 1,
             K_DIMPT => 18,
             K_RANDOM => 10,
@@ -602,7 +602,7 @@ fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
     let fs = jmax(r.min_font, (g[2] * r.scale).abs() * g[3]);
     // 【追加 0.11061】両端揃え (72=3)・フィット (72=5): 点 10 から点 11 までに収める (_paintText の頭と同じ。幅は JS が測る)。飾りの線 (下線など) も
     let n0 = g[16] as usize;
-    let tail = &g[17 + n0..17 + n0 + 7];
+    let tail = &g[17 + n0..17 + n0 + 8];
     let deco = tail[5];
     if tail[0] != 0.0 {
         let u = &g[17..17 + n0];
@@ -654,8 +654,12 @@ fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
     if is_vert && one && l0b > l0a {
         let s = code_points(u, l0a, l0b);
         let m = s.len();
-        let gaps: Vec<f64> = (0..m).map(|i| if i == m - 1 { 0.0 } else { sp }).collect();
-        let mut unit_sum = 0.0; for _ in 0..m { unit_sum += 1.0; }
+        // 【追加 0.12403】Jw_cad の縦字 (halfSp) は、半角の字を半分の送り・半分の字間にして寝かせて描く
+        let hs = tail[7] != 0.0;
+        let half: Vec<bool> = s.iter().map(|&(_, _, c)| hs && !full_width(c)).collect();
+        let units: Vec<f64> = half.iter().map(|&h| if h { 0.5 } else { 1.0 }).collect();
+        let gaps: Vec<f64> = (0..m).map(|i| if i == m - 1 { 0.0 } else if half[i] { sp / 2.0 } else { sp }).collect();
+        let mut unit_sum = 0.0; for &x in &units { unit_sum += x; }
         let mut gap_sum = 0.0; for &x in &gaps { gap_sum += x; }
         let mut cell = fs;
         if fit_w.is_finite() && fit_w > 0.0 && unit_sum > 0.0 {
@@ -667,8 +671,14 @@ fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
         let cx_off = if ha == 0.0 { fs / 2.0 } else if ha == 2.0 { -fs / 2.0 } else { 0.0 };
         o.extend_from_slice(&[O_ALIGN, 1.0, O_BASE, 2.0]);
         for (i, &(a, b, c)) in s.iter().enumerate() {
-            let adv = cell * 1.0;
-            if c != 0x20 && c != 0x3000 { text_op(o, idx, a, b, cx_off, cy + adv / 2.0); }
+            let adv = cell * units[i];
+            if c != 0x20 && c != 0x3000 {
+                if half[i] {
+                    o.extend_from_slice(&[O_SAVE, O_TRANSLATE, cx_off, cy + adv / 2.0, O_ROTATE, PI / 2.0]);
+                    text_op(o, idx, a, b, 0.0, 0.0);
+                    o.push(O_RESTORE);
+                } else { text_op(o, idx, a, b, cx_off, cy + adv / 2.0); }
+            }
             cy += adv + gaps[i];
         }
         o.push(O_RESTORE);
@@ -678,7 +688,8 @@ fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
         let s = code_points(u, l0a, l0b);
         let m = s.len();
         let cells: Vec<f64> = s.iter().map(|&(_, _, c)| (if full_width(c) { 1.0 } else { 0.5 }) * fs).collect();
-        let gaps: Vec<f64> = (0..m).map(|i| if i == m - 1 { 0.0 } else { sp }).collect();
+        // 【追加 0.12403】Jw_cad (halfSp) は半角の文字のあとの字間が半分
+        let gaps: Vec<f64> = (0..m).map(|i| if i == m - 1 { 0.0 } else if tail[7] != 0.0 && !full_width(s[i].2) { sp / 2.0 } else { sp }).collect();
         let mut sum = 0.0;
         for i in 0..m { sum += cells[i] + gaps[i]; }
         let total = (fit_w * r.scale).abs();

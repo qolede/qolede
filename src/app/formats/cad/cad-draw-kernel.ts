@@ -242,7 +242,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
         // 【追加 0.11061】両端揃え・フィットの点 (点 10・点 11)、飾りの線の範囲の番号 (無ければ -1)
         const fit = (e.ha === 3 || e.ha === 5) && e.alignPt && e.pos && !e.isVert;
         const dl = e.decoLines();
-        data.push(fit ? 1 : 0, fit ? e.pos.x : 0, fit ? e.pos.y : 0, fit ? e.alignPt!.x : 0, fit ? e.alignPt!.y : 0, dl ? decos.push(dl as unknown[][]) - 1 : -1, e.jwwCell ? 1 : 0);
+        data.push(fit ? 1 : 0, fit ? e.pos.x : 0, fit ? e.pos.y : 0, fit ? e.alignPt!.x : 0, fit ? e.alignPt!.y : 0, dl ? decos.push(dl as unknown[][]) - 1 : -1, e.jwwCell ? 1 : 0, e.halfSp ? 1 : 0);
         } else if (k === K_MTEXT && lay) {
           // 組み版 (字の幅を量って折り返す所) は今までどおり JS の mtextLayout。置いた字を描く手順は cad_draw.rs の paint_mtext
           const e = ent as CadMtext, pos = e.position();
@@ -381,8 +381,8 @@ export function sceneFor(r: any, cache: Cache): CadDrawScene | null {
  * (升目・特殊文字・埋め込み文字・背景) は今までどおり JS の _paintText で描く
  */
 function textByKernel(e: CadText): boolean {
-  // 【変更 0.12402】Jw_cad・JWC の升目の普通の文字 (字の枠の下の端が始点) も束。特殊文字・半角の縦字・両端揃えと、埋め込み文字を置き換えるとき (設定)は JS
-  if (e.jwwGlyphs || e.halfSp) return false;
+  // 【変更 0.12402】Jw_cad・JWC の升目の普通の文字 (字の枠の下の端が始点) も束。特殊文字・両端揃えと、埋め込み文字を置き換えるとき (設定)は JS
+  if (e.jwwGlyphs) return false;
   if (e.jwwEmbed !== undefined && JwwEmbed.current) return false;
   if (e.jwwCell && (e.ha === 3 || e.ha === 5) && e.alignPt) return false;
   return true;
