@@ -9,6 +9,7 @@ import type { FileRec } from '../base/file-rec';
 import { TreeAuth } from './tree-auth';
 import { base64ToBytes } from '../../common/base64';   // 【追加 0.1241】
 import { sha256Stream, type Sha256Stream } from '../../common/sha256-wasm';   // 【追加 0.1891】
+import { takeF64, takeResult, withKernels } from '../../common/kernels';   // 【追加 0.12406】
 import { exifRawOf } from '../../common/exif-kernels';   // 【追加 0.9471】
 import { xmlParserError } from '../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
@@ -80,50 +81,35 @@ export const PhotoAuth = {
   wasm: null as Sha256Stream | null,
   // JPEG のマーカーを頭から辿る。Exif のサムネイルや MakerNote の中にも FFDA が
   // 現れるので、バイト列を探すのではなく区画の長さで飛ばす。
+  // 【変更 0.12406】区画の切り分けと DCPMI の拾い出しは rust/kernels/src/jpeg_scan.rs。写真は大きいので、頭の一部だけ渡し、足りなければ長くして呼び直す。
+  // dcpmiHashes は「最初に値の入った区画を優先し、どれにも無ければ最初の DCPMI の区画」(0.227 のレビューの N9 と同じ決まり)
   scanJpeg(u8: Uint8Array) {
-    if (u8.length < 4 || u8[0] !== 0xFF || u8[1] !== 0xD8) return null;
-    const r: { sos: number; app1: Uint8Array[]; appn: JpegApp[] } = { sos: -1, app1: [], appn: [] };   // 【変更 0.225】appn: APP0〜APP15 の区画 { m, seg }
-    let off = 2;
-    while (off + 4 <= u8.length) {
-      if (u8[off] !== 0xFF) return r;
-      const m = u8[off + 1];
-      if (m === 0xFF) { off++; continue; }
-      if (m === 0xD8 || m === 0x01 || (m >= 0xD0 && m <= 0xD7)) { off += 2; continue; }
-      if (m === 0xDA) { r.sos = off; return r; }
-      if (m === 0xD9) return r;
-      const len = (u8[off + 2] << 8) | u8[off + 3];
-      if (len < 2 || off + 2 + len > u8.length) return r;
-      const seg = u8.subarray(off + 4, off + 2 + len);
-      if (m === 0xE1) r.app1.push(seg);
-      if (m >= 0xE0 && m <= 0xEF) r.appn.push({ m, seg });   // 【変更 0.225】APP5 だけでなく APP0〜APP15
-      off += 2 + len;
-    }
-    return r;
-  },
-  // "DCPMI\0" で始まる区画の中の 64 桁の 16 進を順に拾う (1 つ目が画像、2 つ目が撮影日時)
-  // 【変更 0.225】APP5 だけでなく APP0〜APP15 のどれでも探す (作り手によって使う区画が違うため)。
-  // ファイルの頭から順に見て、最初に見つかった DCPMI の区画を使う。
-  // 【変更 0.227】値 (64 桁の 16 進) を 1 つ以上拾えた区画を優先し、どの区画にも値が無いときだけ
-  // 最初の DCPMI の区画を返す (値の無い区画が前にあっても後ろの値を見るため。コードレビュー_0226 の N9)
-  dcpmiHashes(appn: JpegApp[]): { found: boolean; img?: string; date?: string; seg?: string } {
-    let first: { found: boolean; img?: string; date?: string; seg?: string } | null = null;
-    for (const { m, seg } of appn) {
-      if (seg.length < 6 || String.fromCharCode(...seg.subarray(0, 5)) !== 'DCPMI' || seg[5] !== 0) continue;
-      const out: string[] = [];
-      let run = '';
-      for (let i = 6; i < seg.length && out.length < 2; i++) {
-        const c = seg[i];
-        const isHex = (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x46) || (c >= 0x61 && c <= 0x66);
-        if (isHex) { run += String.fromCharCode(c); continue; }
-        if (run.length === 64) out.push(run.toLowerCase());
-        run = '';
+    for (let take = 1 << 16; ; take *= 16) {
+      const n = Math.min(u8.length, take);
+      const r = withKernels((k, put) => { const q = put(u8.subarray(0, n)); const st = k.jpeg_scan(q.ptr, n, u8.length); return st === 1 ? takeF64(k) : st; });
+      if (r === 2) continue;
+      if (typeof r === 'number') return null;
+      const out: { sos: number; app1: Uint8Array[]; appn: JpegApp[] } = { sos: r[0], app1: [], appn: [] };
+      for (let i = 0; i < r[1]; i++) {
+        const m = r[2 + i * 3], seg = u8.subarray(r[3 + i * 3], r[3 + i * 3] + r[4 + i * 3]);
+        if (m === 0xE1) out.app1.push(seg);
+        out.appn.push({ m, seg });
       }
-      if (run.length === 64 && out.length < 2) out.push(run.toLowerCase());
-      const r = { found: true, img: out[0] || '', date: out[1] || '', seg: 'APP' + (m - 0xE0) };
-      if (out.length) return r;
-      if (!first) first = r;
+      return out;
     }
-    return first || { found: false };
+  },
+  dcpmiHashes(appn: JpegApp[]): { found: boolean; img?: string; date?: string; seg?: string } {
+    const buf = new Uint8Array(appn.reduce((a, { seg }) => a + 5 + seg.length, 0));
+    const dv = new DataView(buf.buffer);
+    let o = 0;
+    for (const { m, seg } of appn) { buf[o] = m; dv.setUint32(o + 1, seg.length, true); buf.set(seg, o + 5); o += 5 + seg.length; }
+    return withKernels((k, put) => {
+      const q = put(buf); k.dcpmi_hashes(q.ptr, buf.length);
+      const a = takeF64(k), t = new TextDecoder().decode(takeResult(k));
+      if (!a[0]) return { found: false };
+      const [img, date] = t.split('\0');
+      return { found: true, img, date, seg: 'APP' + a[1] };
+    });
   },
   // Exif の ASCII 項目を、ファイルに入っているままのバイト列で取り出す
   // 【変更 0.9471】IFD の読みは計算の芯 (rust/kernels の exif.rs の exif_raw、common/exif-kernels)。0.9350 までは TypeScript
