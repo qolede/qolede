@@ -2,37 +2,23 @@
 // 日付の書き方 (和暦西暦併記)・説明欄の項目・部の分け方・ページの組み方・写真の枠の大きさ。
 // 仕様は reports/工事写真台帳印刷仕様_0246.md。作者の決定 (2026-12-04): 題は「工事写真台帳」、日付は「2026(R8).12.4」の形、
 // 様式はまず 3 枚 (と同じ組みの 2 枚)。6 枚は第 2 段。部に分ける目安は 200 枚。
-// ほかの分野を import しない (common の決まり)。
+// ほかの分野を import しない (common の決まり)。【変更 0.12405】日付・和暦・部の分け方・割り付け・枠の大きさ・番号の並びの計算は rust/kernels/src/photo_album.rs。
+import { takeF64, takeResult, withKernels } from './kernels';
 
 // ---- 日付 ----
-// 元号の始まり (その日から)。明治より前は西暦だけにする
-const ERAS: [string, number, number, number][] = [
-  ['R', 2019, 5, 1], ['H', 1989, 1, 8], ['S', 1926, 12, 25], ['T', 1912, 7, 30], ['M', 1868, 1, 25]
-];
+// 【変更 0.12405】日付・和暦の計算は rust/kernels/src/photo_album.rs (album_era・album_ymd・album_date)。元号の表もそちら
 /** 年月日から元号の頭文字と年 (R8 など)。分からなければ '' */
 export function eraYear(y: number, m: number, d: number): string {
-  const key = y * 10000 + m * 100 + d;
-  for (const [e, ey, em, ed] of ERAS) {
-    if (key >= ey * 10000 + em * 100 + ed) return e + (y - ey + 1);
-  }
-  return '';
+  return withKernels((k) => { k.album_era(y, m, d); return new TextDecoder().decode(takeResult(k)); });
 }
 /** 日付の文字 (2026-12-04・2026/12/04・2026:12:04 12:00:00・20261204) を年・月・日に。読めなければ null */
 export function parseYmd(s: string): { y: number; m: number; d: number } | null {
-  const t = String(s || '').trim();
-  const m = t.match(/^(\d{4})[-/:.年]\s*(\d{1,2})[-/:.月]\s*(\d{1,2})/) || t.match(/^(\d{4})(\d{2})(\d{2})(?!\d)/);
-  if (!m) return null;
-  const y = +m[1], mo = +m[2], d = +m[3];
-  const dt = new Date(Date.UTC(y, mo - 1, d));
-  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
-  return { y, m: mo, d };
+  const a = withKernels((k, put) => { const q = put(new TextEncoder().encode(String(s || ''))); k.album_ymd(q.ptr, q.len); return takeF64(k); });
+  return a[0] ? { y: a[1], m: a[2], d: a[3] } : null;
 }
 /** 和暦西暦併記: 2026(R8).12.4。読めない日付はそのまま返す */
 export function albumDate(s: string): string {
-  const p = parseYmd(s);
-  if (!p) return String(s || '').trim();
-  const e = eraYear(p.y, p.m, p.d);
-  return p.y + (e ? '(' + e + ')' : '') + '.' + p.m + '.' + p.d;
+  return withKernels((k, put) => { const q = put(new TextEncoder().encode(String(s || ''))); k.album_date(q.ptr, q.len); return new TextDecoder().decode(takeResult(k)); });
 }
 /** 工期: 2026(R8).4.21 〜 2026(R8).12.19 (片方だけでも出す) */
 export function albumPeriod(a: string, b: string): string {
@@ -88,21 +74,15 @@ export function albumLines(no: number, fields: [string, string][] | null | undef
  * 目安の枚数で切る。返すのは各部の [始め, 終わり) の番号。size 以下なら 1 部
  */
 export function albumParts(heads: string[][], size: number): [number, number][] {
-  const n = heads.length;
-  if (n <= size || size < 1) return [[0, n]];
-  const key = (i: number) => heads[i].join('\u0001');
+  const a = withKernels((k, put) => { const q = put(new Uint8Array(Uint32Array.from(keyIds(heads, '\u0001', false)).buffer)); k.album_parts(q.ptr, heads.length, size); return takeF64(k); });
   const out: [number, number][] = [];
-  let s = 0;
-  while (n - s > size) {
-    let cut = s + size;
-    for (let i = s + size; i >= s + Math.ceil(size * 3 / 4); i--) {
-      if (key(i) !== key(i - 1)) { cut = i; break; }
-    }
-    out.push([s, cut]);
-    s = cut;
-  }
-  out.push([s, n]);
+  for (let i = 0; i < a.length; i += 2) out.push([a[i], a[i + 1]]);
   return out;
+}
+/** 見出しの列ごとの番号 (同じ列は同じ番号)。zero なら、空の列を 0 にする */
+function keyIds(items: string[][], sep: string, zero: boolean): number[] {
+  const m = new Map<string, number>();
+  return items.map(h => { const key = h.join(sep); if (zero && !key) return 0; let v = m.get(key); if (v === undefined) { v = m.size + 1; m.set(key, v); } return v; });
 }
 
 // ---- ページの組み方 ----
@@ -117,20 +97,19 @@ export interface AlbumPage { cover?: boolean; slots: AlbumSlot[]; ref?: number; 
  * 最後のページの余った枠は、slots に入れない (描く側が枠の線だけ描く)
  */
 export function albumPlan(items: string[][], per: number, cls: AlbumCls, cover: boolean, start = 0): AlbumPage[] {
+  const keys = items.map(h => h.join(' / '));
+  const a = withKernels((k, put) => { const q = put(new Uint8Array(Uint32Array.from(keyIds(items, ' / ', true)).buffer)); k.album_plan(q.ptr, items.length, per, cls === 'head' ? 0 : cls === 'break' ? 1 : 2, cover ? 1 : 0); return takeF64(k); });
   const pages: AlbumPage[] = [];
-  if (cover) pages.push({ cover: true, slots: [] });
-  let cur: AlbumPage | null = null;
-  let prev: string | null = null;
-  items.forEach((h, k) => {
-    const key = h.join(' / ');
-    const changed = k === 0 ? !!key : key !== prev;
-    if (!cur || cur.slots.length >= per || (cls === 'break' && changed && cur.slots.length)) {
-      cur = { slots: [] };
-      pages.push(cur);
-    }
-    cur.slots.push({ i: start + k, head: cls !== 'none' && changed && key ? key : null });
-    prev = key;
-  });
+  let at = 1, no = 0;
+  for (let p = 0; p < a[0]; p++) {
+    const isCover = a[at] === 1, n = a[at + 1];
+    at += 2;
+    if (isCover) { pages.push({ cover: true, slots: [] }); continue; }
+    const slots: AlbumSlot[] = [];
+    for (let j = 0; j < n; j++, no++) slots.push({ i: start + no, head: a[at + j] ? keys[no] : null });
+    at += n;
+    pages.push({ slots });
+  }
   return pages;
 }
 // 本文の大きさ (A4 縦、余白 上 14・下 12・左 15・右 10 mm)。ページの高さは画面の CSS (.pa-page) と同じ 296.4 mm (改ページのはみ出しよけ) なので、本文は 270.4 mm
@@ -167,32 +146,21 @@ export function albumForm(paper: string, per: number): AlbumForm {
 /** 用紙の大きさと本文の大きさ (mm)。ページの高さは 0.6 mm 低くする (改ページのはみ出しよけ、A4 縦の 296.4 mm と同じ) */
 export function albumPaper(paper: string) {
   const p = ALBUM_PAPERS[paper] || ALBUM_PAPERS['A4-port'];
-  const P = ALBUM_PAGE;
-  return { W: p.W, H: p.H, pageH: p.H - 0.6, BODY_W: p.W - P.LEFT - P.RIGHT, BODY_H: p.H - 0.6 - P.TOP - P.BOTTOM };
+  const a = withKernels((k) => { k.album_paper(p.W, p.H); return takeF64(k); });   // 【変更 0.12405】本文の大きさは Rust (photo_album.rs)
+  return { W: p.W, H: p.H, pageH: a[2], BODY_W: a[0], BODY_H: a[1] };
 }
-const COL_GAP = 8;   // 見開きの左右の間 (mm)
 /** 写真の右に説明を置く様式の枠。列の幅が A4 縦の本文 (185 mm) と違えば、枠の上限もその比で変える。heads は 1 列の中の見出しの数のいちばん多いもの */
 export function albumFrameRight(form: AlbumForm, paper: string, heads: number): { w: number; h: number; desc: number; colW: number } {
-  const P = ALBUM_PAGE, B = albumPaper(paper);
-  const colW = (B.BODY_W - (form.cols - 1) * COL_GAP) / form.cols;
-  const maxH = (form.rows === 2 ? 102 : 84) * colW / P.BODY_W;
-  // 切り捨てて、丸めで本文の高さを超えないようにする
-  const h = Math.floor(Math.min(maxH, (B.BODY_H - (form.rows - 1) * P.GAP - heads * P.HEAD) / form.rows) * 100) / 100;
-  const w = Math.round(h * 4 / 3 * 100) / 100;
-  return { w, h, desc: Math.round((colW - w - P.GAP) * 100) / 100, colW: Math.round(colW * 100) / 100 };
+  const p = ALBUM_PAPERS[paper] || ALBUM_PAPERS['A4-port'];
+  const a = withKernels((k) => { k.album_frame_right(form.cols, form.rows, p.W, p.H, heads); return takeF64(k); });
+  return { w: a[0], h: a[1], desc: a[2], colW: a[3] };
 }
 /** 写真の下に説明を置く様式の 1 つのこま: こまの幅 cw、写真の枠 w × h、説明の高さ descH、見出しの帯 band。
  *  説明が 30 mm より低いときは短い説明 (No.・撮影年月日・工種・題・撮影箇所の 4 行、仕様 4-3) にする (short) */
 export function albumFrameBelow(form: AlbumForm, paper: string, withHead: boolean): { cw: number; w: number; h: number; descH: number; band: number; short: boolean } {
-  const P = ALBUM_PAGE, B = albumPaper(paper);
-  const cw = (B.BODY_W - (form.cols - 1) * P.GAP) / form.cols;
-  const rowH = (B.BODY_H - (form.rows - 1) * P.GAP) / form.rows;
-  const band = withHead ? P.HEAD : 0;
-  const MIN_DESC = 16;   // 4 行 (8 pt)
-  const h = Math.floor(Math.min(cw * 3 / 4, rowH - MIN_DESC - band - 1) * 100) / 100;
-  const w = Math.round(Math.min(cw, h * 4 / 3) * 100) / 100;
-  const descH = Math.floor((rowH - h - band - 1) * 100) / 100;
-  return { cw: Math.floor(cw * 100) / 100, w, h, descH, band, short: descH < 30 };
+  const p = ALBUM_PAPERS[paper] || ALBUM_PAPERS['A4-port'];
+  const a = withKernels((k) => { k.album_frame_below(form.cols, form.rows, p.W, p.H, withHead ? 1 : 0); return takeF64(k); });
+  return { cw: a[0], w: a[1], h: a[2], descH: a[3], band: a[4], short: a[5] === 1 };
 }
 /** 短い説明 (下に置く様式): No. と撮影年月日を 1 行に、工種・写真タイトル・撮影箇所。参考図の番号は No. の行の後ろに */
 export function albumShortLines(lines: AlbumLine[], refLabels: string[] = []): AlbumLine[] {
@@ -235,15 +203,7 @@ export function albumRefList(items: { no: number; refs: { id: string; name: stri
 }
 /** No. の並びを「1〜3、5、8〜9」の形に (並べ替えて、続く番号はまとめる) */
 export function albumNoRanges(nos: number[]): string {
-  const a = Array.from(new Set(nos)).sort((x, y) => x - y);
-  const out: string[] = [];
-  for (let i = 0; i < a.length;) {
-    let j = i;
-    while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++;
-    out.push(j > i + 1 ? a[i] + '〜' + a[j] : j === i + 1 ? a[i] + '、' + a[j] : String(a[i]));
-    i = j + 1;
-  }
-  return out.join('、');
+  return withKernels((k, put) => { const q = put(new Uint8Array(Float64Array.from(nos).buffer)); k.album_no_ranges(q.ptr, nos.length); return new TextDecoder().decode(takeResult(k)); });
 }
 /** 巻末のページ: 先に対応表 (rowsPerPage 件ずつ)、続けて参考図を 1 枚ずつ */
 export function albumRefPages(nRefs: number, rowsPerPage: number): AlbumPage[] {
@@ -270,15 +230,13 @@ export function albumEditLines(no: number, text: string): AlbumLine[] {
 }
 /** 縮めた写真の幅・高さ (画素)。枠 (mm) に収まる大きさを dpi で。元より大きくはしない */
 export function albumPixels(iw: number, ih: number, frameW: number, frameH: number, dpi: number): { w: number; h: number } {
-  const fw = frameW / 25.4 * dpi, fh = frameH / 25.4 * dpi;
-  const k = Math.min(1, fw / Math.max(1, iw), fh / Math.max(1, ih));
-  return { w: Math.max(1, Math.round(iw * k)), h: Math.max(1, Math.round(ih * k)) };
+  const a = withKernels((k) => { k.album_pixels(iw, ih, frameW, frameH, dpi); return takeF64(k); });
+  return { w: a[0], h: a[1] };
 }
 
 // 【追加 0.990】撮影日順・ファイル名順でも先頭に置く写真区分 (検査でまず見る写真)。分類の見出しのどれかがこれなら 0、ほかは 1
-const ALBUM_FIRST_CLASS = '着手前及び完成写真';
 export function albumFirstKey(heads: string[]): number {
-  return heads.some(h => String(h).replaceAll('および', '及び').replace(/\s+/g, '') === ALBUM_FIRST_CLASS) ? 0 : 1;
+  return withKernels((k, put) => { const q = put(new TextEncoder().encode(heads.map(h => String(h)).join('\0'))); return k.album_first_key(q.ptr, q.len); });
 }
 
 // ---- 【追加 0.3472】台帳に載せる写真を 1 枚ずつ選ぶ (見送り・未実装の提案のまとめ_2401 の 3、他の電子納品ビューアにある機能_1011 の C2) ----
