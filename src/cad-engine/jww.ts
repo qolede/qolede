@@ -3,9 +3,9 @@ import { FormatError, UserError } from '../common/errors';   // 【追加 0.567�
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEntity, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './model';
 import type { SxfRaster } from './model';
 import { DocumentPostProcessor } from './post-process';
-import { SxfAnnot } from './sxf-annot';   // 【追加 0.4101】点の矢印・点マーカー
+import { sxfFeatOut } from './sxf-sfc';   // 【変更 0.10973】点の矢印・点マーカーの形は部品 (0.10972 までは SxfAnnot)
 import { Jww25dBuilder, type Jww25dLabel } from './jww-25d';   // 【追加 0.4303】2.5D の立体の線
-import { kernelsF64, withKernels, takeResult } from '../common/kernels';   // 【変更 0.9901】読み取りは部品 (rust/kernels の jww.rs)
+import { kernelsF64, withKernels, takeF64, takeResult } from '../common/kernels';   // 【変更 0.9901】読み取りは部品 (rust/kernels の jww.rs)
 /** 【追加 0.1031】版 700 の同梱画像 1 つ (名前は書かれたまま。.gz で終わるものは圧縮した中身) */
 export interface JwwImage { name: string; data: Uint8Array }
 // =================================================================================================
@@ -526,9 +526,11 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    */
   static tenMarker(code: number, x: number, y: number, cos: number, sin: number, deg: number, scale: number, p: EntityProperties): CadEntity[] {
     // 【変更 0.9902】向き (矢印の cos・sin、点マーカーの角度) は部品が計算する
-    let out: CadEntity[] = [];
-    if (code >= 1 && code <= 11) out = SxfAnnot.arrow(code, x, y, cos, sin, scale, p);
-    else if (code <= -1 && code >= -7) out = SxfAnnot.marker(-code, x, y, deg, scale, p);
+    // 【変更 0.10973】形 (SXF の矢印・点マーカー) は部品の sxf_mark (rust/kernels/src/sxf_feat.rs)。0.10972 までは TS の SxfAnnot.arrow・marker
+    const out = !((code >= 1 && code <= 11) || (code <= -1 && code >= -7)) ? [] : withKernels(k => {
+      if (k.sxf_mark(code, x, y, cos, sin, deg, scale) === 0) { k.f64_free(); k.result_clear(); return []; }
+      return sxfFeatOut(takeF64(k), takeResult(k), p).ents;
+    });
     if (!out.length) return [new CadPoint(new Point2D(x, y), p)];
     // 形の属性は SXF の記号の属性 (実線・置き場所つき) なので、JWW の線色の番号と画面の色を写す (設定の「Jw_cad の画面の色」で描くため)
     for (const e of out) {
