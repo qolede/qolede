@@ -145,6 +145,7 @@ mod mesh_stl;   // 【追加 0.10978】STL の見分け・2 進の見出しと�
 mod tds_read;   // 【追加 0.10979】3DS の塊の木 (src/mesh/tds.ts の read3ds)
 mod fbx_read;   // 【追加 0.10980】FBX の節の木・配列・属性・行列・材質 (src/mesh/fbx.ts の readFbx)
 mod gltf_read;   // 【追加 0.10981】glTF の JSON・GLB・バッファー・accessor・材質・節の木・Draco の当てはめ (src/mesh/gltf.ts の readGltf)
+mod mesh_tex;   // 【追加 0.10982】材質のファイル (.mtl) と TGA (src/mesh/obj.ts の parseMtl・parseMapArgs、mesh-texture.ts の decodeTga)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate.rs の展開が置き、consumed() で読む)
