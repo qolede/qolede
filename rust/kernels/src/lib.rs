@@ -167,6 +167,7 @@ mod chalkboard;   // 【追加 0.10992】電子小黒板の記入内容 (src/com
 mod odf_manifest;   // 【追加 0.10993】OpenDocument の manifest の暗号の記録 (src/office-core/odf-crypt.ts から)
 mod gs_sog;   // 【追加 0.11082】SOG (ZIP の WebP) の画素からガウスを作る
 mod gs;   // 【追加 0.11081】3D Gaussian Splatting の読みと並べ替え・canvas 用の射影
+mod wav_peak;   // 【追加 0.12403】WAV の縮小画像の波形 (見出しの読み・列ごとの高低)
 mod pts_cmp;   // 【追加 0.12401】点群と面の比べの前処理 (TIN の升分け・面の描く形・差の集計・点を升の順に)
 mod file_head;   // 【追加 0.10994】ファイルの属性の欄の頭の読み (src/app/shell/file-info.ts から)
 
