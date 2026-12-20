@@ -120,44 +120,14 @@ export function buildDwgHatch(R: ArrayLike<number>, F: ArrayLike<number>, name: 
     grad = on ? hatchGradient(gradName, ang, shift, one, tint, cols) : null;
   }
   const elev = R[2], extrusion = [R[3], R[4], R[5]], solid = R[9] !== 0;   // 高さ (【変更 0.8202】傾いた押し出しで使う)
+  // 【変更 0.11002】境界は部品が点の列にして返す (辺を点にするのは cad_geom.rs)。0.11001 まではここで辺の種類ごとに点にした
   const nPaths = F[at++];
   const loops: Point2D[][] = [], tb: number[] = [];
   for (let i = 0; i < nPaths; i++) {
-    const flag = F[at++];
+    const flag = F[at], n = F[at + 1];
+    at += 2;
     const loop: Point2D[] = [];
-    if (flag & 2) {   // 折れ線の境界
-      const hasB = F[at] !== 0, closed = F[at + 1] !== 0, n = F[at + 2];
-      at += 3;
-      const pts: Point2D[] = [], bs: number[] = [];
-      for (let j = 0; j < n; j++) { pts.push(pt()); if (hasB) bs.push(F[at++]); }
-      appendEdge(loop, hasB ? bulgePathPoints(pts, bs, closed) : pts);
-    } else {
-      const ne = F[at++];
-      for (let j = 0; j < ne; j++) {
-        const ty = F[at++];
-        if (ty === 1) {
-          const a = pt(), b = pt();
-          appendEdge(loop, [a, b]);
-        } else if (ty === 2) {
-          const c = pt(), rad = F[at], sa = F[at + 1], ea = F[at + 2], ccw = F[at + 3] !== 0;
-          at += 4;
-          appendEdge(loop, arcEdgePoints(c.x, c.y, rad, sa, ea, ccw));
-        } else if (ty === 3) {
-          const c = pt(), m = pt(), ra = F[at], sa = F[at + 1], ea = F[at + 2], ccw = F[at + 3] !== 0;
-          at += 4;
-          appendEdge(loop, ellipseEdgePoints(c.x, c.y, m.x, m.y, ra, sa, ea, ccw));
-        } else {   // 4 スプライン (ほかの種類は部品が止める)
-          const deg = F[at], rational = F[at + 1] !== 0, nk = F[at + 2], ncp = F[at + 3];
-          at += 4;
-          const knots: number[] = [], ctrl: Point2D[] = [], ws: number[] = [];
-          for (let k = 0; k < nk; k++) knots.push(F[at++]);
-          for (let k = 0; k < ncp; k++) { ctrl.push(pt()); if (rational) ws.push(F[at++]); }
-          const fit: Point2D[] = [];
-          for (let k = 0, nf = F[at++]; k < nf; k++) fit.push(pt());
-          appendEdge(loop, splineEdgePoints(deg, knots, ctrl, rational ? ws : null) || (fit.length >= 2 ? fit : ctrl));
-        }
-      }
-    }
+    for (let j = 0; j < n; j++) loop.push(pt());
     if (loop.length) { if (flag & 8) tb.push(loops.length); loops.push(loop); }   // 【追加 0.8203】文字の枠の境界 (8) の番号を控える
   }
   // 模様の定義。ここから先が読めなくても、境界は描ける
@@ -218,14 +188,12 @@ export function buildDwgMPolygon(R: ArrayLike<number>, F: ArrayLike<number>, nam
   let at = 0;
   const nPaths = F[at++];
   const loops: Point2D[][] = [], closedList: boolean[] = [];
+  // 【変更 0.11002】ふくらみは部品が点の列にして返す (cad_geom.rs)。閉じていない境界は、輪郭線を閉じずに描く (塗りは終わりから始めへまっすぐ閉じる)
   for (let i = 0; i < nPaths; i++) {
-    const closed = F[at] !== 0, hasB = F[at + 1] !== 0, n = F[at + 2];
-    at += 3;
-    const pts: Point2D[] = [], bs: number[] = [];
-    for (let j = 0; j < n; j++) { pts.push(new Point2D(F[at], F[at + 1])); at += 2; if (hasB) bs.push(F[at++]); }
+    const closed = F[at] !== 0, n = F[at + 1];
+    at += 2;
     const loop: Point2D[] = [];
-    // 閉じていない境界は、輪郭線を閉じずに描く (塗りは終わりから始めへまっすぐ閉じる)
-    appendEdge(loop, hasB ? bulgePathPoints(pts, bs, closed) : pts);
+    for (let j = 0; j < n; j++) { loop.push(new Point2D(F[at], F[at + 1])); at += 2; }
     if (loop.length) { loops.push(loop); closedList.push(closed); }
   }
   const pat: DwgPattern = { ang: 0, sp: NaN, lines: [] };

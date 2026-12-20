@@ -193,6 +193,8 @@ export class DwgKernel {
     if (st === 8) throw new RangeError('MULTILEADER の数が正しくありません: ' + R[40]);
     if (st === 9) throw new RangeError('HATCH: ' + HATCH_WHAT[R[41]] + ' の数が正しくない (' + R[40] + ')');   // 【追加 0.10722】0.10721 までの dwg-hatch.ts と同じ文
     if (st === 10) throw new RangeError('HATCH: 辺の種類が正しくない (' + R[40] + ')');   // 【追加 0.10721】0.10662 までの dwg-annot.ts と同じ文
+    // 【追加 0.11002】スプラインの辺の次数が制御点の数以上 (制御点の外を見る)。0.11001 までの dwg-hatch.ts の splineEdgePoints が出した TypeError と同じ文
+    if (st === 14) throw new TypeError("Cannot read properties of undefined (reading 'x')");
     if (st) throw DwgKernel.error(st);
     return R;
   }

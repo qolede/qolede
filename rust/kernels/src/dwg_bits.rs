@@ -34,6 +34,8 @@ pub(crate) const E_ATT_SCALE: i32 = 11;
 pub(crate) const E_ATT_COLS: i32 = 12;
 /// 【追加 0.10952】図形の中の ACIS (版 1) の長さの合計が上限を越える (RangeError)
 pub(crate) const E_ACIS_BIG: i32 = 13;
+/// 【追加 0.11002】HATCH のスプラインの辺の次数が制御点の数以上で、制御点の外を見た (0.11001 までの JS の splineEdgePoints の TypeError と同じ文にする)
+pub(crate) const E_SPL_CTRL: i32 = 14;
 
 pub(crate) type R<T> = Result<T, i32>;
 
