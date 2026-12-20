@@ -85,7 +85,6 @@ type DwgEntityBody = CadEntity | CadViewport | CadEntity[] | EntityProperties | 
 /** 【追加 0.1634】仮の属性 (層・色・線種・太さは後で _entityTail が付け直す)。0.1633 までは parseEntityBody の中の P0 */
 const entityP0 = () => EntityProperties.of("0", "#000", "CONTINUOUS", 0.25);
 /** 【追加 0.3771】図形の中の SAT (版 1) の隠し方を戻す表 (0x21〜0x7E は 0x9F から引く、タブは空白、ほかはそのまま) */
-const SAT_UNHIDE = Uint8Array.from({ length: 256 }, (_, c) => c > 0x20 && c < 0x7f ? 0x9f - c : c === 9 ? 32 : c);
 
 // DWG の版ごとの読み取りが共有する元: オブジェクトの位置の表から図形・画層・ブロック・スタイルなどのオブジェクトを読み、図形のモデル (model) にする
 export class BaseDwgParser {
@@ -961,35 +960,16 @@ export class BaseDwgParser {
   }
   // 【追加 0.1089】図形の中の形。仕様書 5.4.1 の 20.4.40 (3DSOLID): 空の印 B、(印 B)、版 BS。
   // 版 1 は「長さ BL + 隠した SAT の文字」を長さ 0 まで繰り返す。版 2 は SAB がそのまま続く (長さ無し)
+  // 【変更 0.10952】読み (隠しを戻す所と、版 2 の長さ無しの SAB をデータの終わりまで取る所も) は rust/kernels の dwg_tbl.rs の dwg_acis。
+  // ここは文字にして ACIS の読み手に渡すだけ
   _inlineAcis(o: DwgEntityHead) {
-    const r = o.r;
-    if (r.readBit()) return null;   // 空
-    r.readBit();
-    const ver = r.readBS();
-    if (ver === 1) {
+    const { kind, b } = this._kernOf(o.r).acis(o.r, o.info.start, o.info.ds, CAD_ACIS_BYTES);
+    if (kind === 1) {
       const parts: string[] = [];
-      let total = 0;
-      for (;;) {
-        const len = r.readBL();
-        if (len <= 0) break;
-        total += len;
-        if (total > CAD_ACIS_BYTES) throw new RangeError('ACIS が大きすぎる');
-        // 【変更 0.3771】まとめて読み、表で戻してから 4096 字ずつ文字にする (0.3761 までは 1 字ずつ読んで s += で足した)
-        const u = r.readByteRun(len);
-        for (let i = 0; i < len; i++) u[i] = SAT_UNHIDE[u[i]];
-        for (let i = 0; i < len; i += 4096) parts.push(String.fromCharCode.apply(null, u.subarray(i, i + 4096) as unknown as number[]));
-      }
+      for (let i = 0; i < b.length; i += 4096) parts.push(String.fromCharCode.apply(null, b.subarray(i, i + 4096) as unknown as number[]));
       return parseAcis(parts.join(''));
     }
-    if (ver === 2) {
-      // 長さが無いので、データの終わり (ハンドルの始まり。R2007 は文字の区分を含む) まで取り、SAB の終わりの印で止める
-      const end = o.info.ds > 0 ? o.info.start + o.info.ds : Infinity;
-      // 【変更 0.3771】読める数を先に数えてまとめて読む (0.3761 までは 1 バイトずつ配列に足し、読み手の終わりで例外を作って止めていた)
-      const p = r.position();
-      if (p < 0) return parseSab(new Uint8Array(0));
-      const n = Math.max(0, Math.min(Math.floor((Math.min(end, r.endBit) - p) / 8), CAD_ACIS_BYTES));
-      return parseSab(r.readByteRun(n));
-    }
+    if (kind === 2) return parseSab(b);
     return null;
   }
   static SOLID_CLASS = /SURFACE$|^MESH$|^3DSOLID$|^REGION$|^BODY$/;
