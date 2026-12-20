@@ -125,7 +125,9 @@ export function readVml(el: Element): VmlTop[] { return propOf(el, 10) as VmlTop
  *  r はラン、h はハイパーリンク [関係 Id, anchor, 中の数]、f は fldSimple [種類, w:rPr の番号 (-1 は無し), rStyle, 中の数]、b はしおり、m は数式 [番号, 1 なら oMathPara]。
  *  「中の数」は続く並びのうち入れ物の中のものの数。入れ物 (ins・sdt・AlternateContent など) はほどいてある) */
 export type ParaItem = ['r', number] | ['h', string | null, string | null, number] | ['f', string, number, string | null, number] | ['b', string] | ['m', number, 0 | 1];
-export function paraItems(p: Element): ParaItem[] { return propOf(p, 11) as ParaItem[]; }
+/** 【追加 0.11033】並びの頭: 段落スタイル (w:pStyle の val)、w:pPr の重ね方、段落記号の w:rPr の重ね方、w:pPr の w:sectPr の設定 (無ければ null) */
+export type ParaHead = ['P', string | null, PropOps | null, PropOps | null, SectProps | null];
+export function paraItems(p: Element): [ParaHead, ...ParaItem[]] { return propOf(p, 11) as [ParaHead, ...ParaItem[]]; }
 /** 子孫の要素を文書の順に (para_items の番号と同じ順。getElementsByTagName('*') と同じだが、呼び出しを重ねずにたどる) */
 export function descendants(p: Element): Element[] {
   const out: Element[] = [];
