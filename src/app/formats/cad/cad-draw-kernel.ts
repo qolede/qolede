@@ -12,7 +12,7 @@ import { openKernels } from '../../../common/kernels';
 import type { KernelsExports } from '../../../common/kernels';
 import { CadArc, CadCircle, CadDimension, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, DocumentPostProcessor, SplineEvaluator } from '../../../cad-engine/index';
 import type { CadEntity } from '../../../cad-engine/index';
-import { JwwColor } from '../../base/view-prefs';
+import { JwwColor, JwwEmbed } from '../../base/view-prefs';
 import { ttfFamily } from '../../../cad-engine/text-font';
 import { LoopPath } from '../../../common/loop-path';
 import type { MtLayout } from '../../../cad-engine/mtext-layout';
@@ -231,7 +231,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
           data.push(e.base.x, e.base.y, e.dir.x, e.dir.y, e.ray ? 1 : 0);
         } else if (k === K_TEXT) {
           // 文字の値 (並べ方は cad_draw.rs の paint_text)。書体は文字スタイルの TrueType の書体 (cadFace)、文字は書式を除いた plainText
-          const e = ent as CadText, pos = e.effectivePosition(), face = R.cadFace(r._styleFamily(e.style));
+          const e = ent as CadText, pos = e.effectivePosition(), face = e.jwwCell ? R.jwwFace(e.style) : R.cadFace(r._styleFamily(e.style));   // 【変更 0.11312】Jw_cad・JWC は図面の書体名
           const fi = faceOf(face.css);
           const t = e.plainText();
           const num = (v: unknown) => (typeof v === 'number' ? v : NaN);
@@ -242,7 +242,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
         // 【追加 0.11061】両端揃え・フィットの点 (点 10・点 11)、飾りの線の範囲の番号 (無ければ -1)
         const fit = (e.ha === 3 || e.ha === 5) && e.alignPt && e.pos && !e.isVert;
         const dl = e.decoLines();
-        data.push(fit ? 1 : 0, fit ? e.pos.x : 0, fit ? e.pos.y : 0, fit ? e.alignPt!.x : 0, fit ? e.alignPt!.y : 0, dl ? decos.push(dl as unknown[][]) - 1 : -1);
+        data.push(fit ? 1 : 0, fit ? e.pos.x : 0, fit ? e.pos.y : 0, fit ? e.alignPt!.x : 0, fit ? e.alignPt!.y : 0, dl ? decos.push(dl as unknown[][]) - 1 : -1, e.jwwCell ? 1 : 0);
         } else if (k === K_MTEXT && lay) {
           // 組み版 (字の幅を量って折り返す所) は今までどおり JS の mtextLayout。置いた字を描く手順は cad_draw.rs の paint_mtext
           const e = ent as CadMtext, pos = e.position();
@@ -345,7 +345,7 @@ function colorsFor(r: any, sc: CadDrawScene) {
 
 /** 場面を作り直す印 (図形の数と、線の太さ・線種を決めるレイヤの値) */
 function shapeKey(r: any, cache: Cache, set: SegSet): string {
-  let key = (r.styleFilter && r.styleFilter.active() ? 'F' + [...r.styleFilter.hidden.color].sort().join(',') + ';' + [...r.styleFilter.hidden.ltype].sort().join(',') + '@' : '') + (r.doc && r.doc._jww ? JwwColor.current + (r._printing ? 'p' : '') + '@' : '');   // 【追加 0.11173】Jw_cad は見え方 (補助線種・表示のみレイヤ) が色の設定と印刷で変わる
+  let key = (r.styleFilter && r.styleFilter.active() ? 'F' + [...r.styleFilter.hidden.color].sort().join(',') + ';' + [...r.styleFilter.hidden.ltype].sort().join(',') + '@' : '') + (r.doc && r.doc._jww ? JwwColor.current + (r._printing ? 'p' : '') + (JwwEmbed.current ? 'e' : '') + '@' : '');   // 【追加 0.11173】Jw_cad は見え方 (補助線種・表示のみレイヤ) が色の設定と印刷で変わる
   if (set.seq) {
     key += 'S' + set.n + '#' + set.segs.length + (set.own ? 'o' : '') + (r.rasterImgs && r.rasterImgs.size ? 'R' + r.rasterImgs.size : '') + '|';   // 【追加 0.11172】描く順の指定のある図面 (定義の順の並びの長さと区間の数)
     for (const ln of set.uniq) { const l = r.doc.layer(ln); key += String(l.lineWeightMm) + '/' + String(l.lineTypeName) + '|'; }
@@ -381,7 +381,10 @@ export function sceneFor(r: any, cache: Cache): CadDrawScene | null {
  * (升目・特殊文字・埋め込み文字・背景) は今までどおり JS の _paintText で描く
  */
 function textByKernel(e: CadText): boolean {
-  if (e.jwwCell || e.jwwGlyphs || e.jwwEmbed !== undefined || e.halfSp) return false;
+  // 【変更 0.11312】Jw_cad・JWC の升目の普通の文字 (字の枠の下の端が始点) も束。特殊文字・半角の縦字・両端揃えと、埋め込み文字を置き換えるとき (設定)は JS
+  if (e.jwwGlyphs || e.halfSp) return false;
+  if (e.jwwEmbed !== undefined && JwwEmbed.current) return false;
+  if (e.jwwCell && (e.ha === 3 || e.ha === 5) && e.alignPt) return false;
   return true;
 }
 
