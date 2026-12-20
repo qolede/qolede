@@ -536,6 +536,24 @@ export interface KernelsExports {
   ply_group_ptr(g: number): number;
   ply_group_len(g: number): number;
   ply_free(): void;
+  // 【追加 0.11081】3D Gaussian Splatting の読みと並べ替え (gs.rs)
+  gs_head(data: number, len: number): number;
+  gs_sog_begin(count: number, mm: number): void;   // 【追加 0.11082】SOG (gs_sog.rs)
+  gs_sog_codebook(kind: number, data: number, n: number): number;
+  gs_sog_image(kind: number, data: number, len: number): number;
+  gs_sog_build(max: number): number;
+  gs_set_chunks(data: number, len: number): number;
+  gs_head_splat(len: number): number;
+  gs_begin(total: number, max: number): number;
+  gs_chunk(data: number, len: number, first: number): number;
+  gs_ptr(): number;
+  gs_count(): number;
+  gs_free(): void;
+  gs_bounds(): void;
+  gs_sort(dx: number, dy: number, dz: number): number;
+  gs_idx_ptr(): number;
+  gs_project(view: number, fx: number, fy: number, vw: number, vh: number, near: number, every: number, max: number): number;
+  gs_proj_ptr(): number;
   // 【追加 0.9801】3DS の物ごとの法線と三角形 (tds.rs)
   tds_obj(v: number, nv: number, f: number, nf: number, sg: number): void;
   tds_emit(list: number, n: number, want: number, tex: number, ntex: number, x0: number, x1: number, x2: number, x3: number): void;

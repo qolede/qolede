@@ -1,0 +1,315 @@
+// =================================================================================================
+// 【追加 0.11081】3D Gaussian Splatting の描き手 3 つ (WebGPU・WebGL2・canvas)。設定「図面の描き方」(DrawEngine) に従う。
+//   自動・WebGPU は WebGPU → WebGL2 → canvas の順に、使える物で描く。canvas は GPU を使わない予備で、点を間引いて楕円を重ね描く。
+//   どれも奥から手前の順 (rust/kernels の gs_sort) に、半透明の楕円 (2 次元のガウス) を重ねる。1 つのガウスは f32 を 16 個
+//   ([x y z 不透明度][r g b 共分散 xx][xy xz yy yz][zz 0 0 0]、gs.rs)。3 次元の共分散を目の座標・画素の 2 次元に直す式
+//   (J W Σ Wᵀ Jᵀ + 0.3 I、固有値から長軸・短軸) は WebGL2 のシェーダー・WGSL・Rust (gs_project) で同じ。直すときは 3 つとも直す。
+// =================================================================================================
+import { compileGlProgram } from '../../../common/gl-common';
+import { GS_CANVAS_SPLATS } from '../../../common/limits';
+import { DrawEngine } from '../../base/view-prefs';
+
+export type GsKind = 'webgpu' | 'webgl2' | 'canvas';
+export interface GsCam {
+  view: Float32Array;   // 世界 → 目 (WebGL の並び)
+  proj: Float32Array;
+  w: number; h: number; // 描き場の画素
+  fx: number; fy: number; // 画素の焦点距離
+  near: number;
+  bg: [number, number, number];
+}
+export interface GsRenderer {
+  kind: GsKind;
+  canvas: HTMLCanvasElement;
+  setSplats(data: Float32Array): void;     // n × 16 個の f32
+  setOrder(idx: Uint32Array): void;        // 奥から手前の番号
+  draw(cam: GsCam): void;
+  dispose(): void;
+}
+/** canvas の描き手が使う射影 (rust/kernels の gs_project)。10 個の f32 / 1 つ */
+export type GsProject = (cam: GsCam, every: number, max: number) => Float32Array;
+
+// ---- WebGL2 ----
+const TEX_W = 4096;
+const VS = `#version 300 es
+precision highp float; precision highp int;
+uniform highp sampler2D uTex;
+uniform mat4 uView, uProj;
+uniform vec2 uViewport, uFocal;
+uniform float uNear;
+in uint aIdx;
+in vec2 aCorner;
+out vec4 vColor;
+out vec2 vPos;
+vec4 fetch(uint i, uint k) { uint t = i * 4u + k; return texelFetch(uTex, ivec2(int(t & 4095u), int(t >> 12u)), 0); }
+void main() {
+  vec4 t0 = fetch(aIdx, 0u), t1 = fetch(aIdx, 1u), t2 = fetch(aIdx, 2u), t3 = fetch(aIdx, 3u);
+  vec4 cam = uView * vec4(t0.xyz, 1.0);
+  float tz = -cam.z;
+  vec4 clip = uProj * cam;
+  vec2 ndc = clip.xy / clip.w;
+  if (tz < uNear || abs(ndc.x) > 1.3 || abs(ndc.y) > 1.3) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
+  mat3 cov = mat3(t1.w, t2.x, t2.y,  t2.x, t2.z, t2.w,  t2.y, t2.w, t3.x);
+  mat3 J = mat3(uFocal.x / tz, 0.0, 0.0,  0.0, uFocal.y / tz, 0.0,  uFocal.x * cam.x / (tz * tz), uFocal.y * cam.y / (tz * tz), 0.0);
+  mat3 T = J * mat3(uView);
+  mat3 V = T * cov * transpose(T);
+  float a = V[0][0] + 0.3, b = V[0][1], c = V[1][1] + 0.3;
+  float mid = 0.5 * (a + c);
+  float rad = sqrt(max(0.25 * (a - c) * (a - c) + b * b, 0.0));
+  float l1 = mid + rad, l2 = max(mid - rad, 0.1);
+  vec2 dv = vec2(b, l1 - a);
+  float dl = length(dv);
+  dv = dl > 1e-9 ? dv / dl : vec2(1.0, 0.0);
+  vec2 major = min(sqrt(2.0 * l1), 1024.0) * dv;
+  vec2 minor = min(sqrt(2.0 * l2), 1024.0) * vec2(dv.y, -dv.x);
+  vColor = vec4(t1.xyz, t0.w);
+  vPos = aCorner;
+  vec2 off = aCorner.x * major + aCorner.y * minor;
+  gl_Position = vec4(ndc + off * 2.0 / uViewport, 0.0, 1.0);
+}`;
+const FS = `#version 300 es
+precision highp float;
+in vec4 vColor;
+in vec2 vPos;
+out vec4 o;
+void main() {
+  float A = -dot(vPos, vPos);
+  if (A < -4.0) discard;
+  o = vec4(vColor.rgb, exp(A) * vColor.a);
+}`;
+
+function webgl2Renderer(): GsRenderer | null {
+  const canvas = document.createElement('canvas');
+  const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: false });
+  if (!gl) return null;
+  let prog: WebGLProgram;
+  try { prog = compileGlProgram(gl, VS, FS); } catch (e) { console.debug('3DGS の WebGL2 のシェーダー', e); return null; }
+  const U = (n: string) => gl.getUniformLocation(prog, n);
+  const uTex = U('uTex'), uView = U('uView'), uProj = U('uProj'), uViewport = U('uViewport'), uFocal = U('uFocal'), uNear = U('uNear');
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  const cb = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, cb);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-2, -2, 2, -2, -2, 2, 2, 2]), gl.STATIC_DRAW);
+  const aCorner = gl.getAttribLocation(prog, 'aCorner');
+  gl.enableVertexAttribArray(aCorner);
+  gl.vertexAttribPointer(aCorner, 2, gl.FLOAT, false, 0, 0);
+  const ib = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, ib);
+  const aIdx = gl.getAttribLocation(prog, 'aIdx');
+  gl.enableVertexAttribArray(aIdx);
+  gl.vertexAttribIPointer(aIdx, 1, gl.UNSIGNED_INT, 0, 0);
+  gl.vertexAttribDivisor(aIdx, 1);
+  gl.bindVertexArray(null);
+  const tex = gl.createTexture();
+  let count = 0, ordered = 0;
+  return {
+    kind: 'webgl2', canvas,
+    setSplats(data) {
+      const n = data.length / 16;
+      const rows = Math.max(1, Math.ceil(n * 4 / TEX_W));
+      if (rows > gl.getParameter(gl.MAX_TEXTURE_SIZE)) throw new Error('ガウスが多すぎて WebGL2 の表に載りません');
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, TEX_W, rows, 0, gl.RGBA, gl.FLOAT, null);
+      // 行ごとに足す (全体を 1 つの配列に写さない)
+      const per = TEX_W * 4;
+      for (let r = 0; r * TEX_W < n * 4; r++) {
+        const from = r * per, to = Math.min(data.length, from + per);
+        const row = to - from === per ? data.subarray(from, to) : (() => { const p = new Float32Array(per); p.set(data.subarray(from, to)); return p; })();
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, r, TEX_W, 1, gl.RGBA, gl.FLOAT, row);
+      }
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      count = n;
+    },
+    setOrder(idx) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, ib);
+      gl.bufferData(gl.ARRAY_BUFFER, idx, gl.DYNAMIC_DRAW);
+      ordered = idx.length;
+    },
+    draw(cam) {
+      if (canvas.width !== cam.w) canvas.width = cam.w;
+      if (canvas.height !== cam.h) canvas.height = cam.h;
+      gl.viewport(0, 0, cam.w, cam.h);
+      gl.clearColor(cam.bg[0], cam.bg[1], cam.bg[2], 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      const n = Math.min(count, ordered);
+      if (!n) return;
+      gl.disable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.useProgram(prog);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.uniform1i(uTex, 0);
+      gl.uniformMatrix4fv(uView, false, cam.view);
+      gl.uniformMatrix4fv(uProj, false, cam.proj);
+      gl.uniform2f(uViewport, cam.w, cam.h);
+      gl.uniform2f(uFocal, cam.fx, cam.fy);
+      gl.uniform1f(uNear, cam.near);
+      gl.bindVertexArray(vao);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+      gl.bindVertexArray(null);
+    },
+    dispose() {
+      gl.deleteTexture(tex); gl.deleteBuffer(cb); gl.deleteBuffer(ib); gl.deleteVertexArray(vao); gl.deleteProgram(prog);
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    },
+  };
+}
+
+// ---- WebGPU ----
+const WGSL = /* wgsl */ `
+struct U { view: mat4x4f, proj: mat4x4f, viewport: vec2f, focal: vec2f, near: f32, pad0: f32, pad1: f32, pad2: f32 };
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var<storage, read> sp: array<vec4f>;
+@group(0) @binding(2) var<storage, read> order: array<u32>;
+struct VOut { @builtin(position) pos: vec4f, @location(0) color: vec4f, @location(1) p: vec2f };
+@vertex fn vs(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> VOut {
+  var o: VOut;
+  o.pos = vec4f(0.0, 0.0, 2.0, 1.0); o.color = vec4f(0.0); o.p = vec2f(0.0);
+  let i = order[iid];
+  let t0 = sp[i * 4u]; let t1 = sp[i * 4u + 1u]; let t2 = sp[i * 4u + 2u]; let t3 = sp[i * 4u + 3u];
+  let cam = u.view * vec4f(t0.xyz, 1.0);
+  let tz = -cam.z;
+  let clip = u.proj * cam;
+  let ndc = clip.xy / clip.w;
+  if (tz < u.near || abs(ndc.x) > 1.3 || abs(ndc.y) > 1.3) { return o; }
+  let cov = mat3x3f(vec3f(t1.w, t2.x, t2.y), vec3f(t2.x, t2.z, t2.w), vec3f(t2.y, t2.w, t3.x));
+  let J = mat3x3f(vec3f(u.focal.x / tz, 0.0, 0.0), vec3f(0.0, u.focal.y / tz, 0.0), vec3f(u.focal.x * cam.x / (tz * tz), u.focal.y * cam.y / (tz * tz), 0.0));
+  let W = mat3x3f(u.view[0].xyz, u.view[1].xyz, u.view[2].xyz);
+  let T = J * W;
+  let V = T * cov * transpose(T);
+  let a = V[0][0] + 0.3; let b = V[0][1]; let c = V[1][1] + 0.3;
+  let mid = 0.5 * (a + c);
+  let rad = sqrt(max(0.25 * (a - c) * (a - c) + b * b, 0.0));
+  let l1 = mid + rad; let l2 = max(mid - rad, 0.1);
+  var dv = vec2f(b, l1 - a);
+  let dl = length(dv);
+  dv = select(vec2f(1.0, 0.0), dv / dl, dl > 1e-9);
+  let major = min(sqrt(2.0 * l1), 1024.0) * dv;
+  let minor = min(sqrt(2.0 * l2), 1024.0) * vec2f(dv.y, -dv.x);
+  var corner = vec2f(-2.0, -2.0);
+  if (vid == 1u) { corner = vec2f(2.0, -2.0); } else if (vid == 2u) { corner = vec2f(-2.0, 2.0); } else if (vid == 3u) { corner = vec2f(2.0, 2.0); }
+  let off = corner.x * major + corner.y * minor;
+  o.pos = vec4f(ndc + off * 2.0 / u.viewport, 0.0, 1.0);
+  o.color = vec4f(t1.xyz, t0.w);
+  o.p = corner;
+  return o;
+}
+@fragment fn fs(i: VOut) -> @location(0) vec4f {
+  let A = -dot(i.p, i.p);
+  if (A < -4.0) { discard; }
+  return vec4f(i.color.rgb, exp(A) * i.color.a);
+}
+`;
+type Gpu = { [k: string]: any };   // eslint-disable-line @typescript-eslint/no-explicit-any
+const BUF = { COPY_DST: 0x8, UNIFORM: 0x40, STORAGE: 0x80 };
+
+async function webgpuRenderer(): Promise<GsRenderer | null> {
+  const nav = navigator as unknown as { gpu?: Gpu };
+  if (!nav.gpu) return null;
+  const adapter = await nav.gpu.requestAdapter();
+  if (!adapter) return null;
+  const device: Gpu = await adapter.requestDevice({ requiredLimits: { maxStorageBufferBindingSize: Math.min(adapter.limits.maxStorageBufferBindingSize, 1 << 30), maxBufferSize: Math.min(adapter.limits.maxBufferSize, 1 << 30) } });
+  let lost = false;
+  device.lost?.then(() => { lost = true; });
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('webgpu') as unknown as Gpu | null;
+  if (!ctx) return null;
+  const format = nav.gpu.getPreferredCanvasFormat();
+  ctx.configure({ device, format, alphaMode: 'opaque' });
+  const module = device.createShaderModule({ code: WGSL });
+  const info = await module.getCompilationInfo?.();
+  if (info?.messages?.some((m: Gpu) => m.type === 'error')) throw new Error('WGSL: ' + info.messages.map((m: Gpu) => m.message).join(' / '));
+  const blend = { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } };
+  const pipe = device.createRenderPipeline({
+    layout: 'auto',
+    vertex: { module, entryPoint: 'vs' },
+    fragment: { module, entryPoint: 'fs', targets: [{ format, blend }] },
+    primitive: { topology: 'triangle-strip' },
+  });
+  const ub = device.createBuffer({ size: 160, usage: BUF.UNIFORM | BUF.COPY_DST });
+  let sb: Gpu | null = null, ob: Gpu | null = null, bind: Gpu | null = null, count = 0, ordered = 0;
+  const mk = (data: ArrayBufferView): Gpu => {
+    const b = device.createBuffer({ size: Math.max(16, (data.byteLength + 3) & ~3), usage: BUF.STORAGE | BUF.COPY_DST });
+    device.queue.writeBuffer(b, 0, data.buffer, data.byteOffset, data.byteLength);
+    return b;
+  };
+  return {
+    kind: 'webgpu', canvas,
+    setSplats(data) { sb?.destroy(); sb = mk(data); count = data.length / 16; bind = null; },
+    setOrder(idx) { ob?.destroy(); ob = mk(idx); ordered = idx.length; bind = null; },
+    draw(cam) {
+      if (lost) throw new Error('WebGPU の装置が失われました');
+      if (canvas.width !== cam.w) canvas.width = cam.w;
+      if (canvas.height !== cam.h) canvas.height = cam.h;
+      const ud = new Float32Array(40);
+      ud.set(cam.view, 0); ud.set(cam.proj, 16);
+      ud.set([cam.w, cam.h, cam.fx, cam.fy, cam.near, 0, 0, 0], 32);
+      device.queue.writeBuffer(ub, 0, ud);
+      const enc = device.createCommandEncoder();
+      const pass = enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), clearValue: { r: cam.bg[0], g: cam.bg[1], b: cam.bg[2], a: 1 }, loadOp: 'clear', storeOp: 'store' }] });
+      const n = Math.min(count, ordered);
+      if (n && sb && ob) {
+        bind ??= device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ub } }, { binding: 1, resource: { buffer: sb } }, { binding: 2, resource: { buffer: ob } }] });
+        pass.setPipeline(pipe);
+        pass.setBindGroup(0, bind);
+        pass.draw(4, n);
+      }
+      pass.end();
+      device.queue.submit([enc.finish()]);
+    },
+    dispose() { sb?.destroy(); ob?.destroy(); ub.destroy(); try { ctx.unconfigure?.(); } catch { /* 無視 */ } device.destroy?.(); },
+  };
+}
+
+// ---- canvas (GPU を使わない予備) ----
+const CANVAS_MAX = GS_CANVAS_SPLATS;   // 1 コマに描く楕円の数の上限 (これより多いときは並びの中の every 個おきに間引く)
+function canvasRenderer(project: GsProject): GsRenderer | null {
+  const canvas = document.createElement('canvas');
+  const c2 = canvas.getContext('2d', { alpha: false });
+  if (!c2) return null;
+  let total = 0;
+  return {
+    kind: 'canvas', canvas,
+    setSplats(data) { total = data.length / 16; },
+    setOrder() { /* 並びは部品の中 (gs_project が読む) */ },
+    draw(cam) {
+      if (canvas.width !== cam.w) canvas.width = cam.w;
+      if (canvas.height !== cam.h) canvas.height = cam.h;
+      c2.setTransform(1, 0, 0, 1, 0, 0);
+      c2.fillStyle = 'rgb(' + Math.round(cam.bg[0] * 255) + ',' + Math.round(cam.bg[1] * 255) + ',' + Math.round(cam.bg[2] * 255) + ')';
+      c2.fillRect(0, 0, cam.w, cam.h);
+      const every = Math.max(1, Math.ceil(total / CANVAS_MAX));
+      const p = project(cam, every, CANVAS_MAX);
+      for (let i = 0; i + 10 <= p.length; i += 10) {
+        // 単位の円 (半径 1.7 ≒ exp(-A) が 0.06 の所) を、長軸・短軸の向きの楕円に写して塗る。間引いた分だけ濃くする
+        c2.setTransform(p[i + 2] / 2, p[i + 3] / 2, p[i + 4] / 2, p[i + 5] / 2, p[i], p[i + 1]);
+        c2.globalAlpha = Math.min(1, p[i + 9] * 0.85 * (every > 1 ? Math.min(3, Math.sqrt(every)) : 1));
+        c2.fillStyle = 'rgb(' + ((p[i + 6] * 255) | 0) + ',' + ((p[i + 7] * 255) | 0) + ',' + ((p[i + 8] * 255) | 0) + ')';
+        c2.beginPath();
+        c2.arc(0, 0, 1.7, 0, Math.PI * 2);
+        c2.fill();
+      }
+      c2.globalAlpha = 1;
+      c2.setTransform(1, 0, 0, 1, 0, 0);
+    },
+    dispose() { canvas.width = canvas.height = 0; },
+  };
+}
+
+/** 設定「図面の描き方」に従って描き手を作る (使えない物は飛ばす)。canvas は必ず作れる */
+export async function makeGsRenderer(project: GsProject, skip: GsKind[] = []): Promise<GsRenderer> {
+  const want = DrawEngine.current;
+  const order: GsKind[] = want === 'canvas' ? ['canvas'] : want === 'webgl2' ? ['webgl2', 'canvas'] : ['webgpu', 'webgl2', 'canvas'];
+  for (const k of order) {
+    if (skip.includes(k)) continue;
+    try {
+      const r = k === 'webgpu' ? await webgpuRenderer() : k === 'webgl2' ? webgl2Renderer() : canvasRenderer(project);
+      if (r) return r;
+    } catch (e) { console.debug('3DGS の描き手 ' + k + ' を使えない', e); }
+  }
+  return canvasRenderer(project)!;
+}

@@ -1,0 +1,362 @@
+// =================================================================================================
+// 【追加 0.11081】3D Gaussian Splatting (3DGS) の表示 (GsView)。作者の依頼 (2026-12-20「点群に関連して 3D Gaussian Splatting の表示を追加」)。
+//   ・開く形式: 3DGS の学習結果の PLY (x y z・f_dc_0〜2・opacity・scale_0〜2・rot_0〜3 を持つ 2 進の little endian)・.splat (1 点 32 バイト)。
+//     PLY は点群の画面 (PointView) が開くとき見出しで見分けて、ここに渡す。「点群として開く」で今までの点だけの画面にも戻れる。
+//   ・読み (見出し・塊ごとの変換・間引き)・中心と広がり・奥から手前の並べ替え・canvas 用の射影は rust/kernels の gs.rs。ここは画面だけ。
+//   ・描き手は gs-render.ts (WebGPU・WebGL2・canvas。設定「図面の描き方」に従い、使えなければ次へ落ちる)。
+//   ・第 1 段は球面調和関数の 0 次 (向きによらない色) だけ。高次 (f_rest_*) は読まない。.spz・glTF の拡張は第 2 段。
+//   ・回転: 左ドラッグ / 1 本指 / ← → ↑ ↓    移動: 右ドラッグ・Shift+左ドラッグ / 2 本指    拡大縮小: ホイール / ピンチ / + −    全体: 0・ダブルクリック
+// =================================================================================================
+import { openKernels } from '../../../common/kernels';
+import { ZipReader } from '../../../common/zip';
+import type { KernelsExports } from '../../../common/kernels';
+import { FormatError, UserError, failText } from '../../../common/errors';
+import { GS_CHUNK_BYTES as CHUNK_BYTES, GS_HEAD_BYTES as HEAD_BYTES, GS_MAX_SPLATS as MAX_SPLATS } from '../../../common/limits';
+import { mat4LookAt, mat4Perspective } from '../../../common/gl-common';
+import { htmlButton, htmlEl } from '../../../common/html';
+import { Busy } from '../../base/busy';
+import { makeGsRenderer } from './gs-render';
+import type { GsCam, GsKind, GsRenderer } from './gs-render';
+
+const UP_LABEL = { yDown: 'Y が下 (COLMAP・既定)', zUp: 'Z が上', yUp: 'Y が上' } as const;
+type Up = keyof typeof UP_LABEL;
+const UP_VEC: Record<Up, [number, number, number]> = { yDown: [0, -1, 0], zUp: [0, 0, 1], yUp: [0, 1, 0] };
+const KIND_LABEL: Record<GsKind, string> = { webgpu: 'WebGPU', webgl2: 'WebGL2', canvas: 'canvas (GPU を使わない。間引いて描く)' };
+
+type V3 = [number, number, number];
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+interface Loaded { k: KernelsExports; n: number; total: number; step: number; center: V3; radius: number; splat: boolean; compressed: boolean }
+
+/** 3DGS として開けるか。.splat は拡張子、PLY は見出しの欄 (3DGS の欄が全部ある 2 進の PLY) で見分ける */
+async function sniff(file: File): Promise<boolean> {
+  if (/\.(splat|sog)$/i.test(file.name)) return true;
+  if (!/\.ply$/i.test(file.name)) return false;
+  try {
+    const head = new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer());
+    const k = openKernels();
+    const p = k.alloc(Math.max(1, head.length));
+    new Uint8Array(k.memory.buffer, p, head.length).set(head);
+    const r = k.gs_head(p, head.length);
+    k.free(p, Math.max(1, head.length));
+    return r === 0;
+  } catch { return false; }
+}
+
+/** SOG (ZIP の中の meta.json と無劣化の WebP。version 3) を読む。復号と画素からガウスを作る所は部品 (gs_sog.rs) */
+async function loadSog(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
+  const k = openKernels();
+  let entries;
+  try { entries = await ZipReader.listEntriesOfBlob(file); } catch { throw new FormatError('SOG は ZIP の書庫です。ZIP として読めませんでした (フォルダーのまま置いた SOG には対応していません)'); }
+  const find = (name: string) => entries.find(e => e.name === name || e.name.endsWith('/' + name));
+  const take = async (name: string): Promise<Uint8Array> => {
+    const e = find(name);
+    if (!e) throw new FormatError('SOG に ' + name + ' がありません');
+    return ZipReader.extractOfBlob(file, e);
+  };
+  type Meta = { version?: number; count?: number; means?: { mins?: number[]; maxs?: number[]; files?: string[] }; scales?: { codebook?: number[]; files?: string[] }; quats?: { files?: string[] }; sh0?: { codebook?: number[]; files?: string[] } };
+  let meta: Meta;
+  try { meta = JSON.parse(new TextDecoder().decode(await take('meta.json'))) as Meta; } catch (e) { if (e instanceof FormatError) throw e; throw new FormatError('SOG の meta.json を読めません'); }
+  if (meta.version !== 3) throw new FormatError('SOG の version ' + String(meta.version) + ' には対応していません (version 3 を読めます)');
+  const count = Number(meta.count);
+  const mins = meta.means?.mins, maxs = meta.means?.maxs, mf = meta.means?.files, sc = meta.scales?.codebook, c0 = meta.sh0?.codebook;
+  if (!(count > 0) || mins?.length !== 3 || maxs?.length !== 3 || mf?.length !== 2 || sc?.length !== 256 || c0?.length !== 256 || !meta.scales?.files?.[0] || !meta.quats?.files?.[0] || !meta.sh0?.files?.[0]) {
+    throw new FormatError('SOG の meta.json の内容が正しくありません');
+  }
+  const put = (f: Float32Array): number => { const p = k.alloc8(f.byteLength) >>> 0; new Float32Array(k.memory.buffer, p, f.length).set(f); return p; };
+  const mm = put(new Float32Array([...mins, ...maxs]));
+  k.gs_sog_begin(count, mm); k.free8(mm, 24);
+  for (const [kind, cb] of [[0, sc], [1, c0]] as const) { const p = put(new Float32Array(cb)); k.gs_sog_codebook(kind, p, 256); k.free8(p, 1024); }
+  const files = [mf[0], mf[1], meta.quats.files[0], meta.scales.files[0], meta.sh0.files[0]];
+  for (let i = 0; i < files.length; i++) {
+    if (!alive()) throw new UserError('中止しました');
+    progress(i / files.length, files[i] + ' を読んでいます');
+    const b = await take(files[i]);
+    const p = k.alloc8(Math.max(1, b.length)) >>> 0;
+    new Uint8Array(k.memory.buffer, p, b.length).set(b);
+    const r = k.gs_sog_image(i, p, b.length);
+    k.free8(p, Math.max(1, b.length));
+    if (r === 1) throw new FormatError('SOG の ' + files[i] + ' を WebP として読めません (無劣化の WebP が要ります)');
+    if (r === 2) throw new FormatError('SOG の画像の大きさが揃っていません');
+  }
+  const r = k.gs_sog_build(MAX_SPLATS);
+  if (r !== 0) throw new FormatError(r === 2 ? 'SOG の画像にガウスの数が入りきりません' : 'SOG の内容が足りません');
+  return finish(k, count, false, false);
+}
+
+/** 読み終わった後の中心・広がり (PLY・.splat・SOG で同じ) */
+function finish(k: KernelsExports, total: number, splat: boolean, compressed: boolean): Loaded {
+  const n = k.gs_count();
+  if (!n) throw new FormatError('読めるガウスがありませんでした (値が壊れています)');
+  k.gs_bounds();
+  const b = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, 4).slice();
+  return { k, n, total, step: Math.max(1, Math.ceil(total / n)), center: [b[0], b[1], b[2]], radius: b[3], splat, compressed };
+}
+
+async function load(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
+  const k = openKernels();
+  const splat = /\.splat$/i.test(file.name);
+  let r: number;
+  if (splat) r = k.gs_head_splat(file.size);
+  else {
+    const head = new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer());
+    const p = k.alloc(Math.max(1, head.length));
+    new Uint8Array(k.memory.buffer, p, head.length).set(head);
+    r = k.gs_head(p, head.length);
+    k.free(p, Math.max(1, head.length));
+  }
+  if (r !== 0) {
+    throw new FormatError(splat ? '.splat の大きさが 1 点 32 バイトの倍数ではありません' : r === 1 ? 'PLY のファイルではありません'
+      : r === 2 ? '3D Gaussian Splatting の欄 (f_dc_0〜2・opacity・scale_0〜2・rot_0〜3) が足りません'
+      : r === 3 ? '対応していない PLY の形式です (3DGS は 2 進の little endian の float だけ読めます)' : 'PLY の見出しが終わりません');
+  }
+  const h = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, 6).slice();
+  const [total, bodyAt, rec] = [h[0], h[1], h[2]];
+  const compressed = h[3] === 2;
+  if (compressed) {   // SuperSplat の圧縮 PLY: 256 点ごとの範囲の表を先に置く
+    const tb = new Uint8Array(await file.slice(h[4], h[4] + h[5] * 72).arrayBuffer());
+    const tp = k.alloc8(tb.length) >>> 0;
+    new Uint8Array(k.memory.buffer, tp, tb.length).set(tb);
+    if (tb.length !== h[5] * 72 || k.gs_set_chunks(tp, tb.length) !== 0) throw new FormatError('圧縮 PLY の範囲の表が途中で切れています');
+    k.free8(tp, tb.length);
+  }
+  if (!(total > 0)) throw new FormatError('ガウスがありません');
+  if (bodyAt + total * rec > file.size) throw new FormatError('ファイルが途中で切れています (見出しの ' + total.toLocaleString('ja-JP') + ' 個に足りません)');
+  const step = k.gs_begin(total, MAX_SPLATS);
+  const per = Math.max(1, Math.floor(CHUNK_BYTES / rec));
+  const buf = k.alloc8(per * rec) >>> 0;
+  for (let i = 0; i < total; i += per) {
+    if (!alive()) throw new UserError('中止しました');
+    const m = Math.min(per, total - i);
+    const bytes = new Uint8Array(await file.slice(bodyAt + i * rec, bodyAt + (i + m) * rec).arrayBuffer());
+    new Uint8Array(k.memory.buffer, buf, bytes.length).set(bytes);
+    k.gs_chunk(buf, bytes.length, i);
+    progress((i + m) / total, (i + m).toLocaleString('ja-JP') + ' / ' + total.toLocaleString('ja-JP') + ' 個');
+  }
+  k.free8(buf, per * rec);
+  return { ...finish(k, total, splat, compressed), step };
+}
+
+export const GsView = {
+  host: null as HTMLElement | null,
+  gen: 0,
+  raf: 0,
+  cleanup: [] as Array<() => void>,
+  rend: null as GsRenderer | null,
+  data: null as Loaded | null,
+
+  /** 3DGS として開けるファイルか (PointView.show が最初に呼ぶ) */
+  sniff,
+
+  /** wrap (点群の画面の入れ物) に 3DGS の画面を作って読み込む。onPoints があれば「点群として開く」を出す */
+  async show(wrap: HTMLElement, file: File, alive: () => boolean, onPoints?: () => void): Promise<boolean> {
+    GsView.dispose();
+    const my = ++GsView.gen;
+    const live = () => GsView.gen === my && alive();
+    GsView.host = wrap;
+    const busy = Busy.show(wrap, '3D Gaussian Splatting を読み込んでいます', { cancel: () => { GsView.gen++; busy.done(); wrap.textContent = ''; wrap.appendChild(htmlEl('div', 'pv-msg', '読み込みを中止しました')); }, cancelNow: file.size > (64 << 20) });
+    let d: Loaded;
+    try {
+      d = await (/\.sog$/i.test(file.name) ? loadSog : load)(file, live, (f, s) => busy.set(f, s));
+    } catch (e) {
+      if (!live()) return false;
+      busy.done();
+      wrap.textContent = '';
+      const box = htmlEl('div', 'pv-msg');
+      box.append(htmlEl('div', 'pv-msg-title', '3D Gaussian Splatting を表示できません'), htmlEl('div', null, failText('この 3DGS', e)));
+      if (onPoints && /\.ply$/i.test(file.name)) box.appendChild(htmlButton('点群として開く', '位置と色の点だけで見る', onPoints));
+      wrap.appendChild(box);
+      return false;
+    }
+    if (!live()) { d.k.gs_free(); return false; }
+    busy.done();
+    wrap.textContent = '';
+    GsView.data = d;
+    await GsView.build(wrap, file, d, live, onPoints);
+    return true;
+  },
+
+  async build(wrap: HTMLElement, file: File, d: Loaded, live: () => boolean, onPoints?: () => void) {
+    const k = d.k;
+    const stage = htmlEl('div', 'pv-canvas-host');
+    stage.style.cssText = 'position:absolute;inset:0;';
+    wrap.appendChild(stage);
+    const project = (cam: GsCam, every: number, max: number): Float32Array => {
+      const vp = k.alloc8(64) >>> 0;
+      new Float32Array(k.memory.buffer, vp, 16).set(cam.view);
+      const m = k.gs_project(vp, cam.fx, cam.fy, cam.w, cam.h, cam.near, every, max);
+      k.free8(vp, 64);
+      return new Float32Array(k.memory.buffer, k.gs_proj_ptr() >>> 0, m * 10);
+    };
+    const tools = htmlEl('div', 'pv-tools');
+    const info = htmlEl('div', 'pv-info');
+    const hint = htmlEl('div', 'pv-hint', '左ドラッグ: 回す ・ 右ドラッグ: 動かす ・ ホイール: 拡大縮小 ・ ダブルクリック: 全体');
+    wrap.append(tools, info, hint);
+
+    // ---- カメラ (ターゲットの回りを回る) ----
+    let up: Up = 'yDown';
+    let yaw = 0.6, pitch = 0.35, dist = d.radius * 4.5;
+    let target: V3 = [...d.center];
+    let lightBg = false;
+    const frame = () => { target = [...d.center]; dist = d.radius * 4.5; yaw = 0.6; pitch = 0.35; };
+    const basis = () => {
+      const U = UP_VEC[up];
+      const A = norm(cross(U, Math.abs(U[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0]));
+      const B = cross(U, A);
+      return { U, A, B };
+    };
+    const eyeOf = (): V3 => {
+      const { U, A, B } = basis();
+      const cp = Math.cos(pitch), sp = Math.sin(pitch);
+      return [0, 1, 2].map(i => target[i] + dist * (cp * Math.cos(yaw) * A[i] + cp * Math.sin(yaw) * B[i] + sp * U[i])) as V3;
+    };
+
+    // ---- 描き手 ----
+    let rend: GsRenderer;
+    let dead = false;
+    const skip: GsKind[] = [];
+    const attach = async () => {
+      rend?.dispose();
+      rend?.canvas.remove();
+      rend = await makeGsRenderer(project, skip);
+      if (!live()) { rend.dispose(); return; }
+      rend.canvas.className = 'pv-canvas';
+      stage.appendChild(rend.canvas);
+      GsView.rend = rend;
+      const data = new Float32Array(k.memory.buffer, k.gs_ptr() >>> 0, d.n * 16);
+      try { rend.setSplats(data); }
+      catch (e) { skip.push(rend.kind); console.debug('3DGS の描き手を替える', e); await attach(); return; }
+      lastDir = null;   // 並べ替え直す
+      status();
+    };
+    const status = () => {
+      const thin = d.step > 1 ? ' (' + d.total.toLocaleString('ja-JP') + ' 個から ' + d.step + ' 個おきに間引き)' : '';
+      info.textContent = file.name + ' ・ ' + d.n.toLocaleString('ja-JP') + ' 個のガウス' + thin + ' ・ 描き方: ' + (rend ? KIND_LABEL[rend.kind] : '');
+      if (rend) { const e = rend.kind === 'canvas' ? ' ・ 見た目が粗いときは設定の「図面の描き方」で GPU を選んでください' : ''; info.textContent += e; }
+    };
+
+    // ---- 描く ----
+    let lastDir: V3 | null = null;
+    let dirty = true;
+    const draw = () => {
+      GsView.raf = 0;
+      if (!live() || !rend || dead) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const W = Math.max(2, Math.round(stage.clientWidth * dpr)), H = Math.max(2, Math.round(stage.clientHeight * dpr));
+      const eye = eyeOf();
+      const fwd = norm([target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]]);
+      if (!lastDir || dot(fwd, lastDir) < 0.99995) {
+        const n = k.gs_sort(fwd[0], fwd[1], fwd[2]);
+        lastDir = fwd;
+        rend.setOrder(new Uint32Array(k.memory.buffer, k.gs_idx_ptr() >>> 0, n));
+      }
+      const fovy = (50 * Math.PI) / 180;
+      const near = Math.max(d.radius * 0.002, 1e-4);
+      const cam: GsCam = {
+        view: mat4LookAt(eye, target, UP_VEC[up]), proj: mat4Perspective(fovy, W / H, near, Math.max(d.radius * 200, dist * 4)),
+        w: W, h: H, fy: H / 2 / Math.tan(fovy / 2), fx: H / 2 / Math.tan(fovy / 2), near,
+        bg: lightBg ? [0.94, 0.94, 0.94] : [0.05, 0.05, 0.06],
+      };
+      try { rend.draw(cam); }
+      catch (e) {   // 描き手が止まったら次の描き手で描き直す
+        console.debug('3DGS を描けない', e);
+        skip.push(rend.kind);
+        void attach().then(() => schedule());
+      }
+    };
+    const schedule = () => { if (!GsView.raf) GsView.raf = requestAnimationFrame(draw); };
+    const touch = () => { dirty = true; schedule(); };
+    void dirty;
+
+    // ---- 操作 ----
+    const cv = stage;
+    const pts = new Map<number, { x: number; y: number }>();
+    let pinch = 0;
+    const orbit = (dx: number, dy: number) => { yaw -= dx * 0.008; pitch = Math.max(-1.5, Math.min(1.5, pitch + dy * 0.008)); touch(); };
+    const pan = (dx: number, dy: number) => {
+      const { U } = basis();
+      const eye = eyeOf();
+      const f = norm([target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]]);
+      const r = norm(cross(f, U));
+      const u = cross(r, f);
+      const s = dist * Math.tan((50 * Math.PI) / 360) * 2 / Math.max(1, stage.clientHeight);
+      for (let i = 0; i < 3; i++) target[i] += (-dx * r[i] + dy * u[i]) * s;
+      touch();
+    };
+    const zoom = (f: number) => { dist = Math.max(d.radius * 0.01, Math.min(d.radius * 100, dist * f)); touch(); };
+    const on = <K extends keyof HTMLElementEventMap>(t: HTMLElement | Window, ev: K | string, fn: (e: never) => void, o?: AddEventListenerOptions) => {
+      t.addEventListener(ev, fn as EventListener, o);
+      GsView.cleanup.push(() => t.removeEventListener(ev, fn as EventListener, o));
+    };
+    on(cv, 'pointerdown', ((e: PointerEvent) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } }) as never);
+    on(cv, 'pointermove', ((e: PointerEvent) => {
+      const p = pts.get(e.pointerId);
+      if (!p) return;
+      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      p.x = e.clientX; p.y = e.clientY;
+      if (pts.size === 2) {
+        const [a, b] = [...pts.values()];
+        const dd = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinch > 0 && dd > 0) zoom(pinch / dd);
+        pinch = dd;
+        pan(dx / 2, dy / 2);
+      } else if (e.buttons & 2 || e.shiftKey) pan(dx, dy);
+      else orbit(dx, dy);
+    }) as never);
+    const up_ = ((e: PointerEvent) => { pts.delete(e.pointerId); pinch = 0; }) as never;
+    on(cv, 'pointerup', up_); on(cv, 'pointercancel', up_);
+    on(cv, 'contextmenu', ((e: Event) => e.preventDefault()) as never);
+    on(cv, 'wheel', ((e: WheelEvent) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0015)); }) as never, { passive: false });
+    on(cv, 'dblclick', (() => { frame(); touch(); }) as never);
+    on(wrap, 'keydown', ((e: KeyboardEvent) => {
+      const s = e.shiftKey;
+      if (e.key === 'ArrowLeft') s ? pan(-20, 0) : orbit(-20, 0);
+      else if (e.key === 'ArrowRight') s ? pan(20, 0) : orbit(20, 0);
+      else if (e.key === 'ArrowUp') s ? pan(0, -20) : orbit(0, -20);
+      else if (e.key === 'ArrowDown') s ? pan(0, 20) : orbit(0, 20);
+      else if (e.key === '+' || e.key === '=') zoom(0.85);
+      else if (e.key === '-') zoom(1 / 0.85);
+      else if (e.key === '0') { frame(); touch(); } else return;
+      e.preventDefault();
+    }) as never);
+    wrap.tabIndex = 0;
+    const ro = new ResizeObserver(() => touch());
+    ro.observe(stage);
+    GsView.cleanup.push(() => ro.disconnect());
+
+    // ---- 道具の帯 ----
+    tools.appendChild(htmlButton('全体', 'ガウス全体が入る見え方に戻す (0)', () => { frame(); touch(); }));
+    // 部屋・店内のように中から見る撮影 (外からだと壁・もやに隠れる) 向け。中心に立ち、ホイールで進む・戻る
+    tools.appendChild(htmlButton('中から', '中心の近くに立って見る (室内の撮影向け。ホイールで進み、「全体」で戻る)', () => { target = [...d.center]; dist = d.radius * 0.05; touch(); }));
+    const sel = htmlEl('select');
+    sel.setAttribute('aria-label', '上の向き');
+    sel.title = '3DGS の座標の上の向き。写真から作った 3DGS (COLMAP) は Y が下向き、測量・CAD の座標は Z が上向きのことが多い';
+    for (const [v, t] of Object.entries(UP_LABEL)) { const o = htmlEl('option', null, t); o.value = v; sel.appendChild(o); }
+    sel.value = up;
+    sel.addEventListener('change', () => { up = sel.value as Up; touch(); });
+    tools.appendChild(sel);
+    tools.appendChild(htmlButton('背景', '背景を暗い色・明るい色に替える', () => { lightBg = !lightBg; touch(); }));
+    if (onPoints && !d.compressed) tools.appendChild(htmlButton('点群として開く', '位置と色の点だけで見る (今までの点群の画面)', onPoints));
+
+    await attach();
+    if (!live()) return;
+    touch();
+    cv.focus?.();
+    GsView.cleanup.push(() => { dead = true; });
+  },
+
+  dispose() {
+    GsView.gen++;
+    if (GsView.raf) cancelAnimationFrame(GsView.raf);
+    GsView.raf = 0;
+    for (const f of GsView.cleanup) { try { f(); } catch { /* 無視 */ } }
+    GsView.cleanup = [];
+    try { GsView.rend?.dispose(); } catch { /* 無視 */ }
+    GsView.rend = null;
+    try { GsView.data?.k.gs_free(); } catch { /* 無視 */ }
+    GsView.data = null;
+    GsView.host = null;
+  },
+};
