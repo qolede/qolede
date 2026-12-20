@@ -6,7 +6,8 @@ import { inspectCsv, parseCsvRows } from '../../src/common/inspect-marks';
 import { inflateZlib } from '../../src/common/archive';
 import { readMesh } from '../../src/mesh/index';
 import { MeshError } from '../../src/mesh/common';
-import { numArr, type FNode } from '../../src/mesh/fbx';
+import { readFbx } from '../../src/mesh/fbx';
+import { fbxBinary, I, L, S, type FV } from './fbx-make';   // 【変更 0.10980】配列の読みは部品 (fbx_read.rs)。2 進の FBX を作って読ませる
 import { SimaReader, simaCountMismatch } from '../../src/cad-engine/index';
 import { NumFmt } from '../../src/office-core/numfmt';
 import { lasNotes } from '../../src/app/formats/points/point-read';
@@ -28,18 +29,31 @@ describe('R1 CSV の式の防ぎ (全角の ＝ ＋ －)', () => {
   });
 });
 
-const arrNode = (type: string, count: number, data: Uint8Array): FNode => ({ name: 'Vertices', props: [{ arr: true, type, count, enc: 1, data } as never], kids: [] });
+// 【変更 0.10980】numArr は部品 (rust/kernels の fbx_read.rs) に移ったので、圧縮した Vertices を持つ 2 進の FBX を読ませて確かめる
+const fbxWith = (vert: FV, pvi: number[] = [0, 1, -3]) => fbxBinary([
+  { name: 'FBXHeaderExtension', kids: [{ name: 'FBXVersion', props: [I(7400)] }] },
+  { name: 'Objects', kids: [
+    { name: 'Geometry', props: [L(1), S('g'), S('Mesh')], kids: [{ name: 'Vertices', props: [vert] }, { name: 'PolygonVertexIndex', props: [{ t: 'i', v: pvi }] }] },
+    { name: 'Model', props: [L(2), S('m'), S('Mesh')] }] },
+  { name: 'Connections', kids: [{ name: 'C', props: [S('OO'), L(1), L(2)] }] },
+]);
 describe('R2 展開の上限', () => {
-  it('FBX の圧縮した配列は、数 × 型の大きさまでしか展開しない (64 MB の 0 を詰めた塊でも 3 個分で止まる)', async () => {
+  it('FBX の圧縮した配列は、数 × 型の大きさまでしか展開しない (64 MB の 0 を詰めた塊でも 9 個分で止まる)', async () => {
     const z = deflateSync(new Uint8Array(64 << 20));
-    const v = await numArr(arrNode('d', 3, z));
-    expect(Array.from(v!)).toEqual([0, 0, 0]);
-    const w = await numArr(arrNode('i', 2, deflateSync(new Uint8Array([1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0]))));
-    expect(Array.from(w!)).toEqual([1, 2]);
+    const t0 = Date.now();
+    const r = await readFbx(fbxWith({ t: 'd', v: [], enc: 1, raw: z, count: 9 }));
+    expect(Date.now() - t0).toBeLessThan(5000);
+    expect(r.geometry.warnings.join()).not.toMatch(/展開|描いていません \(/);
+    // 数 9 の後ろの値 (9) は使わない: 三角形 1 つの範囲は 0〜1
+    const w = await readFbx(fbxWith({ t: 'd', v: [], enc: 1, raw: deflateSync(new Uint8Array(new Float64Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 9, 9, 9]).buffer)), count: 9 }));
+    expect(w.geometry.stats.triangles).toBe(1);
+    expect(w.geometry.bbox!.max.every((v: number) => v < 2)).toBe(true);
   });
-  it('FBX の配列の数が上限を超えると、展開する前に断る。壊れた圧縮は MeshError', async () => {
-    await expect(numArr(arrNode('d', 0x7fffffff, deflateSync(new Uint8Array(16))))).rejects.toBeInstanceOf(MeshError);
-    await expect(numArr(arrNode('d', 4, new Uint8Array([1, 2, 3, 4, 5])))).rejects.toBeInstanceOf(MeshError);
+  it('FBX の配列の数が上限を超えると、展開する前に断る。壊れた圧縮はその形を描かない知らせ', async () => {
+    const big = await readFbx(fbxWith({ t: 'd', v: [], enc: 1, raw: deflateSync(new Uint8Array(16)), count: 0x7fffffff }));
+    expect(big.geometry.warnings.join()).toMatch(/配列が大きすぎます/);
+    const bad = await readFbx(fbxWith({ t: 'd', v: [], enc: 1, raw: new Uint8Array([1, 2, 3, 4, 5]), count: 4 }));
+    expect(bad.geometry.warnings.join()).toMatch(/圧縮した配列を展開できませんでした/);
   });
   it('FBX の節を深く入れ子にした壊れたファイルは、英語の RangeError でなく MeshError', async () => {
     const depth = 100000, len = 27 + depth * 13 + 13;

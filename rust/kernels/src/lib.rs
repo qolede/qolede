@@ -143,6 +143,7 @@ mod pts_head;   // 【追加 0.10975】点群の LAS・LAZ の見出し (point-r
 mod pts_text_head;   // 【追加 0.10976】点群の PLY・PCD の見出し (point-read.ts の readPly・readPcd・plyFaceCount)
 mod mesh_stl;   // 【追加 0.10978】STL の見分け・2 進の見出しと色の組分け・文字の STL の行 (src/mesh/stl.ts)
 mod tds_read;   // 【追加 0.10979】3DS の塊の木 (src/mesh/tds.ts の read3ds)
+mod fbx_read;   // 【追加 0.10980】FBX の節の木・配列・属性・行列・材質 (src/mesh/fbx.ts の readFbx)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate.rs の展開が置き、consumed() で読む)
