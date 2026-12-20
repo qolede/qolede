@@ -12,6 +12,8 @@
 //   ・行の高さはその行の一番高い字。行送りは今までどおり字の高さ × 1.2 × 行送りの倍率 (44)
 //   長さはすべて図面の単位で、左上を原点に右・下へ (y は下が正)。描く側 (app/formats/cad/cad-renderer の _paintMtext) が向きと付け位置で置く。
 import type { MtItem, MtPara, MtStyle } from './mtext';
+import { getMtMeasure, kernelsF64, openKernels, setMtMeasure, u16String } from '../common/kernels';   // 【追加 0.11141】
+import type { KernelsExports } from '../common/kernels';
 
 export interface MtColumns { type: number; count: number; width: number; gutter: number; heights: number[]; auto: boolean; reversed?: boolean; }
 /** 置いた字の並び 1 つ (x は行の左から、y は行の基線) */
@@ -27,185 +29,75 @@ export interface MtLayoutOpts {
   /** 字の幅 (図面の単位)。st の高さ・幅の倍率・字間は呼ぶ側で掛けない (ここで掛ける) */
   measure: (s: string, st: MtStyle, hAbs: number) => number;
 }
-// 行頭に置かない字・行末に置かない字 (JIS X 4051 の禁則の主なもの)
-const NO_START = new Set(Array.from('、。，．,.・：；？！!?)]}）〕］｝〉》」』】〙〗ゝゞヽヾ々ー〜ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ’”%％‰℃°'));
-const NO_END = new Set(Array.from('([{（〔［｛〈《「『【〘〖‘“'));
-// 漢字・かな・ハングル・全角の字など (1 字ごとに折り返せる字) か
+// 漢字・かな・ハングル・全角の字など (見積もりで全角に数える字) か
 const isCjk = (c: number) => (c >= 0x2e80 && c <= 0x9fff) || (c >= 0xac00 && c <= 0xd7af) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xff00 && c <= 0xffef) || (c >= 0x20000 && c <= 0x3134f);
 
-/** 折り返しの単位: 英数字の語・空白・日本語の 1 字・タブ・積み上げ */
-interface Unit { kind: 'text' | 'space' | 'tab' | 'stack'; s: string; it: MtItem; w: number; hAbs: number; glue: boolean; }   // glue: 前の単位と離さない (禁則)
-
-// 段落の字の並びを、折り返しの単位 (語・空白・タブ・積み上げ文字) に分け、それぞれの幅を量る
-function unitsOf(items: MtItem[], o: MtLayoutOpts): Unit[] {
-  const out: Unit[] = [];
-  for (const it of items) {
-    const hAbs = o.h * it.st.h;
-    if (it.k === 'tab') { out.push({ kind: 'tab', s: '', it, w: 0, hAbs, glue: false }); continue; }
-    if (it.k === 'stack') {
-      const sh = { ...it.st, h: it.st.h * 0.7 };
-      const w = it.kind === '#' ? o.measure(it.a + '/' + it.b, sh, hAbs * 0.7) : Math.max(o.measure(it.a, sh, hAbs * 0.7), o.measure(it.b, sh, hAbs * 0.7));
-      out.push({ kind: 'stack', s: '', it, w: w + hAbs * 0.1, hAbs, glue: false });
-      continue;
-    }
-    // 字の並びを語・空白・日本語の字に分ける
-    const chars = Array.from(it.s);
-    let word = '';
-    const pushWord = () => {
-      if (!word) return;
-      out.push({ kind: 'text', s: word, it, w: o.measure(word, it.st, hAbs), hAbs, glue: false });
-      word = '';
-    };
-    for (const ch of chars) {
-      const c = ch.codePointAt(0) || 0;
-      if (ch === ' ' || ch === '　') { pushWord(); out.push({ kind: 'space', s: ch, it, w: o.measure(ch, it.st, hAbs), hAbs, glue: false }); continue; }
-      if (isCjk(c) || NO_START.has(ch) && word === '') {
-        pushWord();
-        out.push({ kind: 'text', s: ch, it, w: o.measure(ch, it.st, hAbs), hAbs, glue: false });
-        continue;
-      }
-      word += ch;
-    }
-    pushWord();
-  }
-  // 禁則: 行頭に置かない字は前と、行末に置かない字は後ろとつなぐ
-  for (let i = 1; i < out.length; i++) {
-    const u = out[i], p = out[i - 1];
-    if (u.kind === 'space' || p.kind === 'space' || u.kind === 'tab' || p.kind === 'tab') continue;
-    const first = Array.from(u.s)[0] || '', last = Array.from(p.s).pop() || '';
-    const latinPair = u.kind === 'text' && p.kind === 'text' && !isCjk(first.codePointAt(0) || 0) && !isCjk(last.codePointAt(0) || 0) && p.it === u.it;
-    if (NO_START.has(first) || NO_END.has(last) || latinPair) u.glue = true;
-  }
-  return out;
-}
-/** 長すぎる語を幅に収まる所で字の間に切る */
-function splitLong(u: Unit, room: number, o: MtLayoutOpts): [Unit, Unit] | null {
-  const ch = Array.from(u.s);
-  if (ch.length < 2 || u.it.k !== 'text') return null;
-  let k = 1;
-  while (k < ch.length && o.measure(ch.slice(0, k + 1).join(''), u.it.st, u.hAbs) <= room) k++;
-  const a = ch.slice(0, k).join(''), b = ch.slice(k).join('');
-  return [{ ...u, s: a, w: o.measure(a, u.it.st, u.hAbs) }, { ...u, s: b, w: o.measure(b, u.it.st, u.hAbs), glue: false }];
-}
+// 【変更 0.11141】組み版の計算 (語・空白・日本語の字への分け方、禁則、折り返し、タブ、揃え、段組み、同じ書式の字のまとめ) は
+//   rust/kernels の cad_mtext.rs (cad_mtext_layout)。ここは段落と書式を数の並びにして渡し、置いた字の並びを物にするだけ。
+//   字の幅は estimateMeasure なら部品の中で同じ式で、ほかの測り方 (CadRenderer.mtextMeasure の canvas) なら部品が js_mt_measure で呼ぶ。
+//   0.11121 までの TypeScript は tests/unit/ref/mtext-layout-ts.ts
+let layK: KernelsExports | null = null;
+const TAB_KIND = (k: string) => (k === 'l' ? 0 : k === 'r' ? 2 : 1);
 
 // MTEXT の段落を折り返して並べ、字の塊ごとの位置 (段組みなら段も) と全体の幅・高さ・行の数を求める
 export function layoutMtext(paras: MtPara[], o: MtLayoutOpts): MtLayout {
-  const h = o.h > 0 ? o.h : 1;
-  const col = o.columns && o.columns.type > 0 && o.columns.width > 0 ? o.columns : null;
-  const wrapW = col ? col.width : o.width > 0 ? o.width : 0;
-  const placed: MtPlaced[] = [];
-  let colIdx = 0, y = 0, maxW = 0, lineCount = 0, maxY = 0;
-  const colHeight = (i: number) => {
-    if (!col) return Infinity;
-    if (!col.auto && col.heights.length) return col.heights[Math.min(i, col.heights.length - 1)] || Infinity;
-    return o.defHeight && o.defHeight > 0 ? o.defHeight : Infinity;
-  };
-  // colX は段 i の左の位置。nextColumn は次の段へ移る (段組みでなければ false)
-  const colX = (i: number) => (col ? i * (col.width + col.gutter) : 0);
-  const nextColumn = () => { if (!col) return false; colIdx++; y = 0; return true; };
-  for (let pi = 0; pi < paras.length; pi++) {
-    const para = paras[pi];
-    if (para.column && pi > 0) { if (!nextColumn()) { /* 段組みでなければ改行と同じ */ } }
+  const items: MtItem[] = [], d: number[] = [], strs: string[] = [];
+  const stIds = new Map<MtStyle, number>();
+  let sl = 0;
+  const sid = (st: MtStyle) => { let v = stIds.get(st); if (v === undefined) stIds.set(st, (v = stIds.size)); return v; };
+  const add = (s: string) => { const p = sl; strs.push(s); sl += s.length; return p; };
+  const c = o.columns;
+  d.push(o.h, o.width, o.spacing, o.hAlign, c ? 1 : 0, c ? c.type : 0, c ? c.count : 0, c ? c.width : 0, c ? c.gutter : 0, c && c.auto ? 1 : 0);
+  const hs = c ? c.heights : [];
+  d.push(hs.length);
+  for (const v of hs) d.push(v);
+  d.push(o.defHeight ?? NaN, paras.length);
+  for (const para of paras) {
     const pp = para.props;
-    const left = pp.left * h, right = pp.right * h, first = (pp.left + pp.indent) * h;
-    const units = unitsOf(para.items, o);
-    const align = pp.align || (o.hAlign === 2 ? 3 : o.hAlign === 3 ? 2 : 1);
-    const tabStops = pp.tabs.length ? pp.tabs : [];
-    const nextTab = (x: number) => {
-      for (const t of tabStops) if (t.at * h > x + 1e-9) return t;
-      const step = 4 * h;
-      return { at: (Math.floor(x / step + 1e-9) + 1) * step / h, kind: 'l' as const };
-    };
-    let isFirst = true;
-    // 1 行ずつ。row の並びは units[rowStart] からの単位と 1 つずつ対応する
-    const lines: Array<{ units: Array<Unit & { x: number }>; x0: number; width: number; last: boolean }> = [];
-    let idx = 0;
-    if (!units.length) lines.push({ units: [], x0: first, width: 0, last: true });
-    while (idx < units.length) {
-      const x0 = isFirst ? first : left;
-      const avail = wrapW > 0 ? Math.max(h, wrapW - x0 - right) : Infinity;
-      const rowStart = idx;
-      const row: Array<Unit & { x: number }> = [];
-      let x = 0;
-      while (idx < units.length) {
-        const u = units[idx];
-        if (u.kind === 'tab') {
-          const t = nextTab(x0 + x);
-          let nx = t.at * h - x0;
-          if (t.kind !== 'l') {   // 右・中のタブ: 次のタブまでの字の幅で寄せる
-            let segW = 0;
-            for (let j = idx + 1; j < units.length && units[j].kind !== 'tab'; j++) segW += units[j].w;
-            nx = Math.max(x, t.kind === 'r' ? nx - segW : nx - segW / 2);
-          }
-          row.push({ ...u, x, w: Math.max(0, nx - x) });
-          x = Math.max(x, nx);
-          idx++;
-          continue;
-        }
-        const hasInk = row.some(r => r.kind !== 'space' && r.kind !== 'tab');
-        if (wrapW > 0 && u.kind !== 'space' && x + u.w > avail + 1e-9) {
-          if (hasInk) {
-            // ここで折る。禁則でつながった単位は一緒に次の行へ (行の頭まで戻るときは禁則を破って折る)
-            let b = idx;
-            while (b > rowStart && units[b].glue) b--;
-            if (b > rowStart && row.slice(0, b - rowStart).some(r => r.kind !== 'space' && r.kind !== 'tab')) { row.length = b - rowStart; idx = b; }
-            break;
-          }
-          // 1 語が行より長い: 字の間で切る
-          const sp = splitLong(u, avail - x, o);
-          if (sp) { units.splice(idx, 1, sp[0], sp[1]); row.push({ ...sp[0], x }); x += sp[0].w; idx++; break; }
-        }
-        row.push({ ...u, x });
-        x += u.w;
-        idx++;
-      }
-      // 行末の空白は幅に数えない
-      let end = row.length;
-      while (end > 0 && (row[end - 1].kind === 'space')) end--;
-      const w = end ? row[end - 1].x + row[end - 1].w : 0;
-      // 折った次の行頭の空白は捨てる
-      if (idx < units.length) while (idx < units.length && units[idx].kind === 'space') idx++;
-      lines.push({ units: row.slice(0, end), x0, width: w, last: idx >= units.length });
-      isFirst = false;
-    }
-    for (const ln of lines) {
-      const lh = Math.max(h, ...ln.units.map(u => u.hAbs));
-      const step = lh * o.spacing;
-      if (col && y > 0 && y + lh > colHeight(colIdx) + 1e-9) nextColumn();
-      const base = y + lh;   // 基線 (字の下)
-      const boxW = wrapW > 0 ? wrapW - ln.x0 - right : 0;
-      let shift = 0, gapAdd = 0;
-      if (boxW > 0) {
-        if (align === 2) shift = boxW - ln.width;
-        else if (align === 3) shift = (boxW - ln.width) / 2;
-        else if ((align === 4 && !ln.last) || align === 5) {
-          const n = ln.units.length - 1;
-          if (n > 0 && ln.width < boxW) gapAdd = (boxW - ln.width) / n;
-        }
-      }
-      ln.units.forEach((u, k) => {
-        if (u.kind === 'tab') return;
-        const x = colX(colIdx) + ln.x0 + u.x + shift + gapAdd * k;
-        const prev = placed[placed.length - 1];
-        // 同じ書式で続く字 (空白も) は 1 つにまとめる (描く回数を減らし、字詰めを保つ)
-        if ((u.kind === 'text' || u.kind === 'space') && prev && prev.it.k === 'text' && u.it.k === 'text' && prev.it.st === u.it.st && prev.y === base && Math.abs(prev.x + prev.w - x) < 1e-6 * h) {
-          prev.it = { ...prev.it, s: prev.it.s + u.s };
-          prev.w += u.w;
-          return;
-        }
-        if (u.kind === 'space') return;
-        placed.push({ x, y: base, w: u.w, it: u.kind === 'text' ? { ...u.it, s: u.s } as MtItem : u.it });
-      });
-      const right0 = colX(colIdx) + ln.x0 + Math.max(ln.width + shift, 0);
-      if (right0 > maxW) maxW = right0;
-      y += step;
-      if (base > maxY) maxY = base;
-      lineCount++;
+    d.push(para.column ? 1 : 0, pp.indent, pp.left, pp.right, pp.align, pp.tabs.length);
+    for (const t of pp.tabs) d.push(t.at, TAB_KIND(t.kind));
+    d.push(para.items.length);
+    for (const it of para.items) {
+      items.push(it);
+      d.push(it.k === 'text' ? 0 : it.k === 'tab' ? 1 : 2, it.st.h, it.st.wf, it.st.trk, sid(it.st));
+      if (it.k === 'text') d.push(add(it.s), it.s.length);
+      else if (it.k === 'stack') d.push(it.kind === '#' ? 1 : 0, add(it.a), it.a.length, add(it.b), it.b.length);
     }
   }
-  // 付け位置の左右に使う幅: 折り返す幅があればその幅 (段組みなら段の並び全体)
-  const width = col ? col.count * col.width + Math.max(0, col.count - 1) * col.gutter : wrapW > 0 ? wrapW : maxW;
-  return { items: placed, width, height: maxY, lines: lineCount };
+  const all = strs.join(''), native = o.measure === estimateMeasure;
+  const kk = (layK ??= openKernels()), nd = d.length * 8, ns = Math.max(8, all.length * 2);
+  const pd = kk.alloc8(nd || 8) >>> 0, ps = kk.alloc8(ns) >>> 0;
+  const prev = getMtMeasure();
+  if (!native) {
+    setMtMeasure((i: number, kind: number, s0: number, s1: number, hAbs: number) => {
+      const it = items[i];
+      if (kind === 0) return o.measure(all.slice(s0, s1), it.st, hAbs);
+      const st = it as Extract<MtItem, { k: 'stack' }>, sh = { ...it.st, h: it.st.h * 0.7 };
+      return o.measure(kind === 1 ? st.a : kind === 2 ? st.b : st.a + '/' + st.b, sh, hAbs);
+    });
+  }
+  let F: Float64Array, txt = '';
+  try {
+    new Float64Array(kk.memory.buffer, pd, d.length).set(d);
+    const S = new Uint16Array(kk.memory.buffer, ps, all.length);
+    for (let i = 0; i < all.length; i++) S[i] = all.charCodeAt(i);
+    kk.cad_mtext_layout(pd, d.length, ps, all.length, native ? 1 : 0);
+    F = kernelsF64(kk).slice();
+    kk.f64_free();
+    const rp = kk.result_ptr() >>> 0, rn = kk.result_len() >>> 0;
+    txt = u16String(new Uint16Array(kk.memory.buffer.slice(rp, rp + (rn & ~1))));
+    kk.result_clear();
+  } finally {
+    setMtMeasure(prev);
+    kk.free8(pd, nd || 8); kk.free8(ps, ns);
+    if (kk.memory.buffer.byteLength > 32 << 20) layK = null;
+  }
+  const placed: MtPlaced[] = [], n = F[3];
+  for (let i = 0, q = 4; i < n; i++, q += 6) {
+    const it = items[F[q + 3]];
+    placed.push({ x: F[q], y: F[q + 1], w: F[q + 2], it: F[q + 4] >= 0 ? { ...it, s: txt.slice(F[q + 4], F[q + 4] + F[q + 5]) } as MtItem : it });
+  }
+  return { items: placed, width: F[0], height: F[1], lines: F[2] };
 }
 
 /** 字の幅の見積もり (canvas の無い所。半角は高さの 0.6、全角は 1) */

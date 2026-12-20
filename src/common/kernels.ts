@@ -83,6 +83,7 @@ export interface KernelsExports {
   cad_annot_build(kind: number, ptr: number, n: number, tp: number, tn: number): void;   // 【追加 0.11056】注釈の図形の組み立て (cad_build.rs)
   cad_fit_spline(ptr: number, n: number): void;   // 【追加 0.11111】通過点のスプラインの制御点とノット (cad_spline.rs)
   cad_text_decode(ptr: number, n: number): void;   // 【追加 0.11114】図面の文字の書き方の印を直す (cad_mtext.rs)
+  cad_mtext_layout(dp: number, dn: number, sp: number, sn: number, native: number): void;   // 【追加 0.11141】MTEXT の組み版 (cad_mtext.rs)
   cad_mtext_parse(ptr: number, n: number, h: number, wf: number, trk: number, deco: number, height: number, mode: number): void;   // 【追加 0.11121】MTEXT の書式の読み (cad_mtext.rs)
   dxf_doc_acds(s: number, e: number): number;   // 【追加 0.10860】ACDSDATA の ASM_Data
   // 【追加 0.10871】3D の形と点群の一覧の縮小画像 (geom_thumb.rs)
@@ -870,6 +871,11 @@ export function setRtfFont(f: RtfFontHook | null) { rtfFont = f; }
 export type GltfMeshoptHook = (out: number, count: number, stride: number, src: number, len: number, mode: number, fp: number, fl: number) => number;
 let gltfMeshopt: GltfMeshoptHook | null = null;
 export function setGltfMeshopt(f: GltfMeshoptHook | null) { gltfMeshopt = f; }
+/** 【追加 0.11141】MTEXT の組み版の字の幅を測る関数 (mtext-layout.ts が cad_mtext_layout の間だけ入れる。部品の cad_mtext.rs が js_mt_measure で呼ぶ) */
+export type MtMeasureHook = (item: number, kind: number, s0: number, s1: number, hAbs: number) => number;
+let mtMeasure: MtMeasureHook | null = null;
+export function setMtMeasure(f: MtMeasureHook | null) { mtMeasure = f; }
+export function getMtMeasure() { return mtMeasure; }
 function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExports) => void } {
   const env = {
     js_atan2: Math.atan2, js_sin: Math.sin, js_cos: Math.cos, js_hypot: Math.hypot, js_tan: Math.tan,   // 【変更 0.9992】js_tan (DrawingML の形の計算 dml_geom.rs)
@@ -878,6 +884,7 @@ function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExpo
     js_log10: Math.log10,   // 【追加 0.10718】Excel の表示形式の指数 (numfmt.rs)
     js_log2: Math.log2,   // 【追加 0.10977】E57 の整数の幅 (e57.rs の e57_xml)
     js_dgn_name: (ptr: number, len: number) => (nameHook ? nameHook(ptr >>> 0, len >>> 0) : -1),
+    js_mt_measure: (i: number, k: number, s0: number, s1: number, h: number) => (mtMeasure ? mtMeasure(i >>> 0, k >>> 0, s0 >>> 0, s1 >>> 0, h) : 0),   // 【追加 0.11141】
     js_rtf_font: (p: number, n: number, cp: number, cpn: number, semi: number) => (rtfFont ? rtfFont(p, n, cp, cpn, semi) : 1),   // 【追加 0.9838】
     js_gltf_meshopt: (o: number, c: number, st: number, sp: number, sl: number, m: number, fp: number, fl: number) => (gltfMeshopt ? gltfMeshopt(o >>> 0, c >>> 0, st >>> 0, sp >>> 0, sl >>> 0, m, fp >>> 0, fl >>> 0) : 0),   // 【追加 0.10981】
     // 【変更 0.10041】js_td・js_td_enc・js_td8・js_text_take (文字コードの名前とバイトを文字にする所を JS の TextDecoder で) はやめた。
