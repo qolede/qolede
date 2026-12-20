@@ -7,6 +7,8 @@ export interface JwwDispOnly { layers: string[]; screenGray: string; printGray: 
 import { parseMtext, mtextParasToPlain, type MtPara, type MtStyle } from './mtext';
 import { estimateMeasure, layoutMtext } from './mtext-layout';   // 【追加 0.3434】
 import { ELLIPSE_PARAM_MAX } from '../common/limits';   // 【追加 0.4461】
+import { openKernels, u16String } from '../common/kernels';   // 【追加 0.11114】
+import type { KernelsExports } from '../common/kernels';
 
 // =================================================================================================
 // 【新設 0.109】読み飛ばしの記録
@@ -343,16 +345,6 @@ export class CadBlock { // mathacad/model/CadBlock.java
 //   %%nnn     → 文字コード指定
 //   \S a^b;   → a/b   (^ の他に / と # も区切りに使われる)
 // =================================================================================================
-const CAD_MBCS_NAMES: Record<string, string> = { '1': 'shift_jis', '2': 'big5', '3': 'euc-kr', '4': 'johab', '5': 'gbk' };
-const cadMbcsDecoders = new Map<string, TextDecoder | null>();
-function cadMbcsDecoder(n: string) {
-  if (!cadMbcsDecoders.has(n)) {
-    let d: TextDecoder | null = null;
-    try { d = new TextDecoder(CAD_MBCS_NAMES[n]); } catch { d = null; }   // johab はブラウザが知らない (生のまま残す)
-    cadMbcsDecoders.set(n, d);
-  }
-  return cadMbcsDecoders.get(n) || null;
-}
 // 【追加 0.1152】MTEXT の \\ (\ の字)・\{・\} (括弧の字) を、書式を外す間だけ文字に出てこない印 (U+FDD0〜U+FDD2。Unicode の非文字) に替える。
 //   書式の外し方 (\P・\H…; など) と decodeCadTextCodes (\S・\U+ など) が、字としての \ の後ろを書式と読み違えないように
 const MT_BS = '\uFDD0', MT_LB = '\uFDD1', MT_RB = '\uFDD2';
@@ -418,44 +410,23 @@ export function cadDecoLines(marked: string, plain: string): CadDecoRange[][] | 
   return any ? out : null;
 }
 // 図面の文字の書き方の印 (積み上げ \S、\U+ ・\M+ の文字の番号、%%c・%%d などの特別な字) を表示する字に直す
+// 【変更 0.11114】置き換えは rust/kernels の cad_mtext.rs (cad_text_decode)。\ も %% も無ければ置き換える所が無いので部品を呼ばない
+//   (0.11113 までの正規表現は凍結した tests/unit/ref/cad-text-ts.ts)
+let textK: KernelsExports | null = null;
 export function decodeCadTextCodes(s: string) {
-  if (!s) return s;
-  let t = s;
-  // 積み上げ文字 (MTEXT)。区切りの前後の空白は表示上の詰め物なので落とす。
-  t = t.replace(/\\S([^;^\/#]*)[\^\/#]([^;]*);/g, (_m: string, a: string, b: string) => {
-    const num = a.trim(),
-      den = b.trim();
-    if (num && den) return num + '/' + den;
-    return num || den;
-  });
-  // 【追加 0.209】\U+XXXX は Unicode の文字 (コードページに無い文字。R2004 までの DXF や ezdxf などが書く)
-  t = t.replace(/\\U\+([0-9A-Fa-f]{4})/g, (_m: string, h: string) => String.fromCharCode(parseInt(h, 16)));
-  // 【追加 0.948】\M+nXXXX は図面のコードページの外の 2 バイト文字 (n は 1 = Shift_JIS・2 = Big5・3 = 韓国語・4 = Johab・5 = GBK。
-  // XXXX はその文字コードの 2 バイト)。日本語でないコードページで保存した DXF・R2004 までの DWG の日本語がこの形になる。0.946 までは生のまま出ていた
-  t = t.replace(/\\M\+([1-5])([0-9A-Fa-f]{4})/g, (m: string, n: string, h: string) => {
-    const d = cadMbcsDecoder(n);
-    if (!d) return m;
-    const c = parseInt(h, 16);
-    const r = d.decode(new Uint8Array([c >> 8, c & 0xff]));
-    return r && !r.includes('\uFFFD') ? r : m;
-  });
-  // %%nnn は数値の文字コード
-  // 【変更 0.3431】%% の書式は左から 1 つずつ読む (AutoCAD と同じ)。0.2281 までは種類ごとに順に置き換えたので、「50%%%d」が
-  //   %%d を先に読んで「50%°」になった (正しくは %%% が % で「50%d」。dxf-oss-1212 の E9)
-  t = t.replace(/%%(\d{3}|[dDcCpPoOuUkK%])/g, (_m: string, k: string) => {
-    if (k.length === 3) {
-      const c = parseInt(k, 10);
-      return (c >= 32 && c <= 255) ? String.fromCharCode(c) : '';
-    }
-    switch (k.toLowerCase()) {
-      case 'd': return '\u00b0';
-      case 'c': return '\u2300';
-      case 'p': return '\u00b1';
-      case '%': return '%';
-      default: return '';
-    }
-  });
-  return t;
+  if (!s || (!s.includes('\\') && !s.includes('%%'))) return s;
+  const kk = (textK ??= openKernels()), n = s.length, nb = Math.max(8, n * 2), p = kk.alloc8(nb) >>> 0;
+  let out = '';
+  try {
+    const T = new Uint16Array(kk.memory.buffer, p, n);
+    for (let i = 0; i < n; i++) T[i] = s.charCodeAt(i);
+    kk.cad_text_decode(p, n);
+    const rp = kk.result_ptr() >>> 0, rn = kk.result_len() >>> 0;
+    out = u16String(new Uint16Array(kk.memory.buffer.slice(rp, rp + (rn & ~1))));
+    kk.result_clear();
+  } finally { kk.free8(p, nb); }
+  if (kk.memory.buffer.byteLength > 32 << 20) textK = null;
+  return out;
 }
 // 図面の頭の変数 (DXF の HEADER・DWG のヘッダー。$INSUNITS など) を名前で引く表
 export class CadHeader { // mathacad/model/CadHeader.java
