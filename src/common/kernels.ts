@@ -581,6 +581,10 @@ export interface KernelsExports {
   vsdx_bytes(): void;
   /** 【追加 0.10988】Visio のページを描く物に (nd・ns は model.ts の packDoc の数の並びと文字の数。page はページの番号、max は物の上限)。takeF64 = [幅, 高さ, 打ち切り, 物の数, 物…]、takeResult = 文字 (UTF-16LE) */
   vsd_layout(nd: number, nn: number, s: number, ns: number, page: number, max: number): void;
+  /** 【追加 0.10989】DWF の XML (t は UTF-16、n は字数。mode 0 manifest・1 シートの説明・2 .fdseq・3 .fdoc)。takeResult = JSON */
+  dwf_xml(t: number, n: number, mode: number): void;
+  /** 【追加 0.10989】DWFx の 1 ページ (XPS の FixedPage) を描く手順に (refFigs はこれまでの参照の形の数、cap はその上限)。takeF64 = 手順、takeResult = 文字 (UTF-16LE) */
+  dwfx_page(t: number, n: number, refFigs: number, cap: number): void;
   gltf_arr_ptr(id: number): number;
   gltf_arr_len(id: number): number;
   gltf_arr_kind(id: number): number;

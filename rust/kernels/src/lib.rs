@@ -150,6 +150,7 @@ mod step_geom;   // 【追加 0.10983】STEP・IGES と 3D メッシュの三角
 mod vsd_doc;   // 【追加 0.10985】Visio (.vsd) の VisioDocument を模型の材料に (src/office-core/visio/vsd.ts の readVsd・vsd-stream.ts の vsdTree)
 mod vsdx_doc;   // 【追加 0.10986】Visio (.vsdx・.vdx) の XML の部品を模型の材料に (src/office-core/visio/vsdx.ts の readVsdx)
 mod vsd_layout;   // 【追加 0.10988】Visio のページを描く物 (線・面・文字・画像) に (src/office-core/visio/model.ts の layoutPage)
+mod dwf_xml;   // 【追加 0.10989】DWF の manifest・説明・DWFx の XPS のページを Rust で
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate.rs の展開が置き、consumed() で読む)
