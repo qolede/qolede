@@ -50,7 +50,7 @@ impl<'a> Rd<'a> {
         }
         s
     }
-    fn nums(&mut self, p: f64, num: f64, ty: f64, unit: f64, big: bool) -> Vec<f64> {
+    fn nums(&mut self, p: f64, num: f64, ty: f64, unit: f64, big: bool) -> Vec<f64> {   // タグの値 num 個を位置 p から単位 unit バイトずつ読んで数の並びにする (個数は values と全体の残り budget で打ち切り、使った分を budget から引く)
         let limit = 0f64.max(num.min(self.values).min(self.budget));
         self.budget -= limit;
         let mut v = Vec::new();
@@ -181,7 +181,7 @@ fn attach_sub_ifds(r: &mut Rd, page: &mut Page, big: bool, seen: &mut HashSet<u6
         page.kids.push((if mask { 0 } else { 1 }, sp));
     }
 }
-fn list(r: &mut Rd, big: bool, pages_max: f64) -> Vec<Page> {
+fn list(r: &mut Rd, big: bool, pages_max: f64) -> Vec<Page> {   // TIFF のページの一覧を作る。主の IFD の鎖と SubIFD をたどり (同じ位置は 1 度だけ)、寸法のあるものを先に、無いものを後に並べて pages_max 件までにする
     let mut pages: Vec<Page> = Vec::new();
     let mut all_sized: Vec<Page> = Vec::new();
     let mut all_rest: Vec<Page> = Vec::new();   // 寸法の無いもの (all に残すため)

@@ -66,7 +66,7 @@ fn sentinel(name: &[u16]) -> Option<&'static str> {
 
 struct Col { group: S, key: S, label: S, unit: &'static str }
 
-fn read_list(d: &Doc, root: usize, ver: f64, out: &mut String) {
+fn read_list(d: &Doc, root: usize, ver: f64, out: &mut String) {   // 土質試験結果一覧表データ (SOILTESTLIST) の標題情報と試験の一覧を読んで JSON にする
     let r = Some(root);
     let title = kid(d, r, "標題情報");
     let pos = kid(d, title, "位置情報").or(title);
@@ -95,7 +95,7 @@ fn read_list(d: &Doc, root: usize, ver: f64, out: &mut String) {
     let mut cols: Vec<Col> = Vec::new();
     let mut col_at: HashMap<S, usize> = HashMap::new();
     let mut rows_cells: Vec<HashMap<S, Vec<S>>> = Vec::new();
-    fn walk(d: &Doc, e: usize, group: &S, sink: &mut HashMap<S, Vec<S>>, at: usize, cols: &mut Vec<Col>, col_at: &mut HashMap<S, usize>, ver: f64) {
+    fn walk(d: &Doc, e: usize, group: &S, sink: &mut HashMap<S, Vec<S>>, at: usize, cols: &mut Vec<Col>, col_at: &mut HashMap<S, usize>, ver: f64) {   // XML の要素 e を再帰してたどり、葉の値を列ごとに sink にためる (-1 は列の名前に応じた印の値に置き換える)
         let ch = kids(d, Some(e), None);
         if ch.is_empty() {
             let mut v = tx(d, e);
@@ -237,7 +237,7 @@ fn sheet_block(d: &Doc, e: usize, title: S, graphs: &mut u32) -> Block {
     b
 }
 
-fn read_sheet(d: &Doc, root: usize, out: &mut String) {
+fn read_sheet(d: &Doc, root: usize, out: &mut String) {   // データシート交換用データ (A1202_04 など) の標題情報・試験名称・表のブロックを読んで JSON にする
     let r = Some(root);
     let title = kid(d, r, "標題情報");
     let mut name = val(d, title, "試験名称");

@@ -297,7 +297,7 @@ impl Js {
         self.objs.push(Obj { keys, vals, ix });
         V::O(self.objs.len() as u32 - 1)
     }
-    fn pstr(t: &[u16], i: &mut usize) -> Option<Vec<u16>> {
+    fn pstr(t: &[u16], i: &mut usize) -> Option<Vec<u16>> {   // JSON の字句 t の位置 i から "…" の文字列を 1 つ読み、エスケープを戻した UTF-16 を返す (引用符で始まらなければ None)
         if t.get(*i) != Some(&0x22) { return None; }
         *i += 1;
         let mut o = Vec::new();
@@ -431,7 +431,7 @@ impl St {
             _ => (None, Vec::new()),
         }
     }
-    fn meshopt_view(&mut self, vi: &V, ext: &V) -> R<Rc<Vec<u8>>> {
+    fn meshopt_view(&mut self, vi: &V, ext: &V) -> R<Rc<Vec<u8>>> {   // EXT_meshopt_compression の bufferView を、元のバッファーの範囲・数・間隔を読んで復号した結果の入れ物にする (同じ bufferView は覚えておいた結果を返す)
         if let Some(h) = self.meshopt_cache.get(&key(vi)) { return Ok(h.clone()); }
         let eb = self.js.g(ext, "buffer")?;
         let (src, why) = self.buffer(&eb);
@@ -559,7 +559,7 @@ impl St {
         let s = if truthy(&mt) { T::n().s("embedded image ").v(&self.js.to_s(&src)).s(" (").v(&self.js.to_s(&mt)).s(")").0 } else { T::n().s("embedded image ").v(&self.js.to_s(&src)).0 };
         Ok(Some(V::S(s.into())))
     }
-    fn tex_of(&mut self, ti: &V, cut: bool) -> R<Option<usize>> {
+    fn tex_of(&mut self, ti: &V, cut: bool) -> R<Option<usize>> {   // 材質が指すテクスチャー (index) を、画像・標本抽出の設定と合わせて 1 つの番号にする (同じ組は覚えておく。cut は透過の切り抜き用の別の鍵)
         if !truthy(ti) { return Ok(None); }
         let idx = self.js.g(ti, "index")?;
         if !matches!(idx, V::D(_)) { return Ok(None); }
@@ -628,7 +628,7 @@ impl St {
     }
     /// v?.[j] (v が null・undefined なら undefined)
     fn ix(&self, v: &V, j: f64) -> V { if nullish(v) { V::U } else { self.js.at(v, &V::D(j)).unwrap_or(V::U) } }
-    fn uv_xf(&self, tt: &V) -> R<Option<[f64; 6]>> {
+    fn uv_xf(&self, tt: &V) -> R<Option<[f64; 6]>> {   // KHR_texture_transform (offset・rotation・scale) を 2×3 の行列にして返す (指定が無ければ None)
         if !truthy(tt) { return Ok(None); }
         let z = |x: f64| if x.is_nan() || x == 0.0 { 0.0 } else { x };
         let off = self.js.g(tt, "offset")?;
@@ -645,7 +645,7 @@ impl St {
         let ky = if sy.is_finite() { sy } else { 1.0 };
         Ok(Some([c * kx, s * ky, ox, -s * kx, c * ky, oy]))
     }
-    fn materials(&mut self) -> R<()> {
+    fn materials(&mut self) -> R<()> {   // glTF の materials を順に読み、色・金属度・粗さ・透明・貼る画像 (pbr と KHR_materials_pbrSpecularGlossiness の両方) を材質の一覧にする
         let ms = or(self.js.g(&self.json, "materials")?, V::U);
         let ms = if nullish(&ms) { self.empty() } else { ms };
         let list = self.js.items(&ms)?;
@@ -700,7 +700,7 @@ impl St {
         }
         Ok(())
     }
-    fn bucket_for(&mut self, mi: &V, vc: Option<[f64; 3]>) {
+    fn bucket_for(&mut self, mi: &V, vc: Option<[f64; 3]>) {   // 材質の番号 mi と頂点色 vc の組を、描く物をまとめる箱 (bucket) の JSON の頭にする
         let spec = if is_u(mi) { None } else { canon_index(&self.js.key_str(mi)).filter(|&i| (i as usize) < self.mats.len()).map(|i| i as usize) };
         let vcs = |v: &[f64; 3]| -> String { v.iter().map(|&x| js_num_str(x)).collect::<Vec<_>>().join(",") };
         let mut o = String::new();
@@ -844,7 +844,7 @@ impl St {
         } else if num_is(mode, 0.0) { self.warn(&u("点だけの形は描いていません"), None); }
         Ok(true)
     }
-    fn node_matrix(&self, n: &V) -> R<M4> {
+    fn node_matrix(&self, n: &V) -> R<M4> {   // 節の変換を 4×4 にする。matrix があればそれ、無ければ translation・rotation・scale から作る
         let mx = self.js.g(n, "matrix")?;
         if let V::A(a) = &mx {
             let l = &self.js.arrs[*a as usize];
@@ -859,7 +859,7 @@ impl St {
         if truthy(&sc) { let c = |j: f64| self.js.to_n(&self.js.at(&sc, &V::D(j)).unwrap_or(V::U)); m = mul(&m, &scaling(c(0.0), c(1.0), c(2.0))); }
         Ok(m)
     }
-    fn element(&mut self, name: &V, cls: &str, cat: &V, ty: Option<&V>, fam: Option<&[u16]>) -> u32 {
+    fn element(&mut self, name: &V, cls: &str, cat: &V, ty: Option<&V>, fam: Option<&[u16]>) -> u32 {   // 部品 (名前・分類・種類・族) の記録 ["e", …] を作って出力 ops に足し、その番号 (何番目の部品か) を返す
         let mut o = String::from("[\"e\",");
         self.js.raw(&mut o, name, 0); o.push(','); q(&mut o, cls); o.push(',');
         self.js.raw(&mut o, cat, 0); o.push(',');
@@ -872,7 +872,7 @@ impl St {
         self.nel += 1;
         self.nel - 1
     }
-    fn walk(&mut self, ni: &V, parent: &M4, path: &[V], depth: u32) -> R<()> {
+    fn walk(&mut self, ni: &V, parent: &M4, path: &[V], depth: u32) -> R<()> {   // 節 ni を親の変換 parent を掛けながら木の順にたどり、形 (mesh) を持つ節で描く物を出す。輪や共有の節は知らせて飛ばし、深さは 256 まで
         let n = self.js.at(&self.nodes, ni)?;
         if !truthy(&n) || depth > 256 { return Ok(()); }
         if self.visited.contains_key(&key(ni)) { self.warn(&u("節のつながりが輪になっているか共有されているので、2 度目の節は描いていません"), None); return Ok(()); }
@@ -944,7 +944,7 @@ fn ends_with_ci(s: &[u16], t: &str) -> bool {
 unsafe fn sl<'a>(p: *const u8, n: usize) -> &'a [u8] { if p.is_null() || n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }
 
 #[no_mangle]
-pub unsafe extern "C" fn gltf_sniff(p: *const u8, n: usize, total: f64) -> u32 {
+pub unsafe extern "C" fn gltf_sniff(p: *const u8, n: usize, total: f64) -> u32 {   // 先頭のバイトで glTF かを見分ける。先頭が glTF の印 (全体 12 バイト以上) なら GLB で 1、{ で始まり "asset" と "version" の鍵が両方あれば JSON で 1、ほかは 0
     let b = sl(p, n);
     if total >= 12.0 && b.len() >= 4 && b[..4] == *b"glTF" { return 1; }
     let mut i = 0;
@@ -984,7 +984,7 @@ fn done(r: R<String>) -> u32 {
 
 #[no_mangle]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn gltf_open(p: *const u8, n: usize) -> u32 {
+pub unsafe extern "C" fn gltf_open(p: *const u8, n: usize) -> u32 {   // glTF (GLB か JSON) を開く。GLB の入れ物・JSON・バッファーを読み、形の数や拡張 (Draco・meshopt など) を調べて結果の JSON を返す
     let exts = std::mem::take(&mut EXTS);
     let bytes = sl(p, n);
     let mut js = Js { arrs: Vec::new(), objs: Vec::new() };
@@ -1091,7 +1091,7 @@ fn buf_data_uri(s: &[u16]) -> Option<(bool, Vec<u16>)> {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn gltf_mats(meshopt_ok: u32) -> u32 {
+pub unsafe extern "C" fn gltf_mats(meshopt_ok: u32) -> u32 {   // bufferViews・accessors・images・textures・samplers の表を整え、材質を作る (meshopt_ok は meshopt の復号が使えるか)
     let s = st();
     s.meshopt_ok = meshopt_ok != 0;
     let r = (|| -> R<String> {
@@ -1161,7 +1161,7 @@ pub unsafe extern "C" fn gltf_mats(meshopt_ok: u32) -> u32 {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn gltf_draco_next() -> i32 {
+pub unsafe extern "C" fn gltf_draco_next() -> i32 {   // Draco 圧縮の形を 1 つ取り出して JS に復号させる準備をする。もう無ければ -1、あれば形の組の番号を返す
     let s = st();
     s.job = None;
     loop {
@@ -1220,7 +1220,7 @@ pub unsafe extern "C" fn gltf_draco_idx(p: *const u32, n: usize) {
     if let Some(job) = s.job.as_mut() { job.idx = Some(if n == 0 { Vec::new() } else { std::slice::from_raw_parts(p, n).to_vec() }); }
 }
 #[no_mangle]
-pub unsafe extern "C" fn gltf_draco_end() -> u32 {
+pub unsafe extern "C" fn gltf_draco_end() -> u32 {   // JS が復号した Draco の結果を、元の形の attributes に当てはめる (失敗した形は知らせを足す)
     let s = st();
     let Some(mut job) = s.job.take() else { crate::set_result(b"[]".to_vec()); return 1; };
     let r = (|| -> R<Result<Vec<(V, usize)>, Vec<u16>>> {
@@ -1274,7 +1274,7 @@ pub unsafe extern "C" fn gltf_draco_end() -> u32 {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn gltf_walk() -> u32 {
+pub unsafe extern "C" fn gltf_walk() -> u32 {   // 場面の根から節をたどって描く物にする。節が無く形だけあるときは原点に置いて知らせる
     let s = st();
     let r = (|| -> R<String> {
         for r in s.js.iter(&s.roots.clone())? { s.walk(&r, &y_up(), &[], 0)?; }
@@ -1294,7 +1294,7 @@ pub unsafe extern "C" fn gltf_walk() -> u32 {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn gltf_end() -> u32 {
+pub unsafe extern "C" fn gltf_end() -> u32 {   // glTF の読みの最後に、GLB の別・生成元・件数・知らせをまとめた JSON を作る
     let s = st();
     let r = (|| -> R<String> {
         let mut o = String::from("{\"glb\":");

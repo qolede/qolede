@@ -44,7 +44,7 @@ fn scaling(x: f64, y: f64, z: f64) -> Mat4 { let mut m = ident(); m[0] = x; m[5]
 fn rot_x(d: f64) -> Mat4 { let r = d * PI / 180.0; let (c, s) = (cos(r), sin(r)); let mut m = ident(); m[5] = c; m[6] = s; m[9] = -s; m[10] = c; m }
 fn rot_y(d: f64) -> Mat4 { let r = d * PI / 180.0; let (c, s) = (cos(r), sin(r)); let mut m = ident(); m[0] = c; m[2] = -s; m[8] = s; m[10] = c; m }
 fn rot_z(d: f64) -> Mat4 { let r = d * PI / 180.0; let (c, s) = (cos(r), sin(r)); let mut m = ident(); m[0] = c; m[1] = s; m[4] = -s; m[5] = c; m }
-fn invert(m: &Mat4) -> Mat4 {
+fn invert(m: &Mat4) -> Mat4 {   // 4×4 行列の逆行列 (余因子展開)。行列式が 0 か有限でなければ単位行列を返す
     let mut inv = [0.0; 16];
     inv[0] = m[5] * m[10] * m[15] - m[5] * m[11] * m[14] - m[9] * m[6] * m[15] + m[9] * m[7] * m[14] + m[13] * m[6] * m[11] - m[13] * m[7] * m[10];
     inv[4] = -m[4] * m[10] * m[15] + m[4] * m[11] * m[14] + m[8] * m[6] * m[15] - m[8] * m[7] * m[14] - m[12] * m[6] * m[11] + m[12] * m[7] * m[10];
@@ -151,7 +151,7 @@ fn after_colon(h: &[u8], mut i: usize) -> Option<usize> {
     while i < h.len() && ws_l1(h[i]) { i += 1; }
     Some(i)
 }
-fn sniff(head: &[u8], total: usize) -> bool {
+fn sniff(head: &[u8], total: usize) -> bool {   // FBX かを見分ける。バイナリは先頭 20 バイトの印 (全体が 27 バイト以上)、ASCII は先頭の "; FBX 数字" の注釈
     if total >= 27 && head.len() >= 20 && &head[..20] == MAGIC { return true; }
     let h = &head[..head.len().min(4096)];
     // /^\s*;\s*FBX\s+\d/
@@ -184,7 +184,7 @@ impl Bin<'_> {
     fn rd(&self, o: usize) -> f64 {
         if self.big { u64::from_le_bytes(self.b[o..o + 8].try_into().unwrap()) as f64 } else { u32::from_le_bytes(self.b[o..o + 4].try_into().unwrap()) as f64 }
     }
-    fn node(&mut self, o: usize, lim: usize, depth: u32) -> Result<(Option<u32>, usize), Er> {
+    fn node(&mut self, o: usize, lim: usize, depth: u32) -> Result<(Option<u32>, usize), Er> {   // バイナリ FBX の節 (end・数・長さ・名前・性質・子) を位置 o から読み、(節の番号, 次の位置) を返す。範囲を越える・深さが DEPTH_MAX を超えるなら例外、終端の印なら None
         if depth > DEPTH_MAX { return Err(er("corrupt", "節の入れ子が深すぎます")); }
         let (b, hdr) = (self.b, self.hdr);
         if o + hdr > lim { return Err(er("corrupt", "節の見出しがファイルの終わりを越えています")); }
@@ -258,7 +258,7 @@ impl Bin<'_> {
 // ------------------------------------------------------------------ 文字の読み
 const FAST: [&str; 19] = ["Vertices", "PolygonVertexIndex", "Normals", "NormalsIndex", "Materials", "UV", "UVIndex", "Edges", "Smoothing", "KeyTime", "KeyValueFloat",
     "Colors", "ColorIndex", "Indexes", "Weights", "Transform", "TransformLink", "Matrix", "a"];
-fn parse_ascii(t: &[u16], nodes: &mut Vec<Node>) {
+fn parse_ascii(t: &[u16], nodes: &mut Vec<Node>) {   // ASCII の FBX を字句にして節の木 nodes にする (; の注釈は読み飛ばす)
     let n = t.len();
     let mut i = 0usize;
     let mut stack: Vec<usize> = vec![0];
@@ -401,7 +401,7 @@ impl St {
     fn str_(&self, nd: Option<u32>, name: &str) -> Option<Vec<u16>> {
         match self.kid(nd, name).and_then(|k| self.nodes[k as usize].props.first()) { Some(PV::Str(s)) => Some(s.clone()), _ => None }
     }
-    fn props(&self, nd: Option<u32>, base: Option<&Props>) -> Props {
+    fn props(&self, nd: Option<u32>, base: Option<&Props>) -> Props {   // 節 nd の Properties70・Properties60 の項目を名前 → 位置の表にする (base の表を土台に上書き)
         let mut m: Props = base.cloned().unwrap_or_default();
         if nd.is_none() { return m; }
         for (sec, item, skip) in [("Properties70", "P", 4usize), ("Properties60", "Property", 3)] {
@@ -427,7 +427,7 @@ impl St {
         if x.is_finite() { x } else { d }
     }
     fn obj(&self, id: &[u16]) -> Option<&Obj> { self.obj_ix.get(id).map(|&i| &self.objs[i]) }
-    fn local(&self, p: &Props) -> Mat4 {
+    fn local(&self, p: &Props) -> Mat4 {   // 節の局所の変換 (移動・回転・拡縮・オフセット・ピボット・前後の回転・回転の順) を 4×4 にする
         let z = [0.0; 3];
         let (t, r, s) = (self.vec3(p, "Lcl Translation", z), self.vec3(p, "Lcl Rotation", z), self.vec3(p, "Lcl Scaling", [1.0; 3]));
         let (roff, rp) = (self.vec3(p, "RotationOffset", z), self.vec3(p, "RotationPivot", z));
@@ -470,7 +470,7 @@ impl St {
         self.world_cache.insert(id.to_vec(), m);
         m
     }
-    fn path_of(&self, id: &[u16]) -> Vec<Vec<u16>> {
+    fn path_of(&self, id: &[u16]) -> Vec<Vec<u16>> {   // オブジェクト id から親の名前をたどって、根から順の名前の並び (パス) にする (200 段まで)
         let mut out: Vec<Vec<u16>> = Vec::new();
         let mut cur = Some(id.to_vec());
         let mut g = 0;
@@ -536,7 +536,7 @@ impl St {
     fn file_name(&self, nd: u32) -> Option<Vec<u16>> {
         self.str_(Some(nd), "RelativeFilename").or_else(|| self.str_(Some(nd), "Filename")).or_else(|| self.str_(Some(nd), "FileName"))
     }
-    fn embedded_by_name(&mut self) -> &FxMap<Vec<u16>, Vec<u8>> {
+    fn embedded_by_name(&mut self) -> &FxMap<Vec<u16>, Vec<u8>> {   // 埋め込まれた Video の中身をファイル名 (基本名) → バイト列の表にして返す (初回だけ作る)
         if self.by_name.is_none() {
             let mut m: FxMap<Vec<u16>, Vec<u8>> = FxMap::default();
             for v in &self.objs {
@@ -549,7 +549,7 @@ impl St {
         }
         self.by_name.as_ref().unwrap()
     }
-    fn texture_of(&mut self, ti: usize, ops: &mut Ops) -> Option<usize> {
+    fn texture_of(&mut self, ti: usize, ops: &mut Ops) -> Option<usize> {   // テクスチャー ti の画像を、つながった Video の埋め込みか外のファイル名から決めて番号にする (同じ id は覚えておく)
         let (tid, tnode) = (self.objs[ti].id.clone(), self.objs[ti].node);
         if let Some(c) = self.tex_cache.get(&tid) { return *c; }
         let mut bytes: Option<Vec<u8>> = None;
@@ -636,7 +636,7 @@ impl St {
         self.bucket_cache.insert(key, r.clone());
         r
     }
-    fn add_geometry(&mut self, g: u32, mats: &[Vec<u16>], ops: &mut Ops) -> Result<(f64, f64), Er> {
+    fn add_geometry(&mut self, g: u32, mats: &[Vec<u16>], ops: &mut Ops) -> Result<(f64, f64), Er> {   // 形 g の頂点・多角形の並び・法線・UV・材質の割り当てを読んで描く物に足し、(三角形の数, 点の数) を返す
         let v = self.num_arr(self.kid(Some(g), "Vertices"))?;
         let pvi = self.num_arr(self.kid(Some(g), "PolygonVertexIndex"))?;
         let (Some(v), Some(pvi)) = (v, pvi) else { return Ok((0.0, 0.0)) };
@@ -690,7 +690,7 @@ impl St {
         }
         Ok((poly, ngon))
     }
-    fn model(&mut self, i: usize) -> String {
+    fn model(&mut self, i: usize) -> String {   // モデル i を描く物の並び (JSON) にする。つながった形と材質を集め、変換を掛けて出す
         let mut ops = Ops(String::from("["));
         let oi = self.models[i];
         let (mid, mnode) = (self.objs[oi].id.clone(), self.objs[oi].node);
@@ -760,7 +760,7 @@ fn err_json(kind: &str, code: &str, msg: &[u16], parsed: bool) -> String {
     o
 }
 
-fn open(data: &'static [u8], ptr: *const u8) -> String {
+fn open(data: &'static [u8], ptr: *const u8) -> String {   // FBX を開く入口。バイナリか ASCII かを見分けて節の木にし、モデル・材質・テクスチャーの表を作って結果の JSON を返す
     if !sniff(data, data.len()) { return err_json("m", "not-format", &xml::u("FBX のファイルではありません"), false); }
     let binary = data.len() >= 20 && &data[..20] == MAGIC;
     let mut nodes: Vec<Node> = vec![Node { name: Vec::new(), props: Vec::new(), kids: Vec::new() }];
@@ -897,7 +897,7 @@ pub extern "C" fn fbx_model(i: usize) { let o = st().model(i); crate::set_result
 #[no_mangle]
 pub extern "C" fn fbx_tex(i: usize) { let t = &st().texs[i]; crate::set_result(t.bytes.clone().unwrap_or_default()); }
 #[no_mangle]
-pub extern "C" fn fbx_end() {
+pub extern "C" fn fbx_end() {   // 読みの最後に、描かなかったもの (形の変化・線・NURBS・隠した形など) の件数を知らせの文にまとめる
     let s = st();
     let c = &s.c;
     let mut w: Vec<String> = Vec::new();

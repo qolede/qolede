@@ -231,7 +231,7 @@ fn name_at(b: &[u8], at: usize, end: usize) -> Option<Vec<u16>> {
     if !s.is_empty() && s.iter().all(|&c| c >= 0x20 && c != 0x3c && c != 0x3e && c != 0x22) { Some(s) } else { None }
 }
 pub(crate) struct Snap { pub(crate) images: Vec<(u32, u32, Vec<u8>)>, pub(crate) texts: Vec<(Vec<u16>, Option<Vec<u16>>)> }
-pub(crate) fn snapshot32(b: &[u8], pix: f64, max_records: f64) -> Option<Snap> {
+pub(crate) fn snapshot32(b: &[u8], pix: f64, max_records: f64) -> Option<Snap> {   // 一太郎の JSSnapShot32 (見出し 128 バイトと GCI の記録の並び) を読んで画像と文字の一覧 Snap にする。見出しの大きさが合わなければ None
     if b.len() < 136 || &b[0..12] != b"JSSnapShot32" || &b[44..48] != b"GCI\0" { return None; }
     let u = |p: usize| le32(b, p) as usize;
     if u(36) != b.len() - 32 || u(60) != b.len() - 128 { return None; }
@@ -319,7 +319,7 @@ fn ok(n: f64) -> bool { n.is_finite() && n.abs() < 1e6 }
 /// +(x).toFixed(2)
 fn r2(x: f64) -> f64 { js_to_fixed(x, 2).parse::<f64>().unwrap_or(f64::NAN) }
 struct Gci { w: u32, h: u32, svg: U, texts: Vec<Vec<u16>> }
-fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {
+fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {   // GCI の描画命令の列を読み、ペン・ブラシ・書体・変換の状態を保ちながら図形・文字の並びにする (大きさが 0 か side を超えれば None)
     let v = V(b);
     let (w, h) = (v.u32(72)?, v.u32(76)?);
     if !(w > 0 && h > 0 && w as f64 <= side && h as f64 <= side) { return Ok(None); }
@@ -476,7 +476,7 @@ fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {
 
 // ---- /EmbeddingInfo と /Frame の組 (jtd.ts の linkAnchors のバイトを読む所) ----
 pub(crate) struct Link { pub(crate) index: u32, pub(crate) frame_ref: u32, pub(crate) x: i64, pub(crate) y: i64, pub(crate) width: u32, pub(crate) height: u32, pub(crate) vector: Option<bool> }
-pub(crate) fn links(info: &[u8], frame: &[u8], max_frames: f64) -> Option<Vec<Link>> {
+pub(crate) fn links(info: &[u8], frame: &[u8], max_frames: f64) -> Option<Vec<Link>> {   // 枠の情報 (info) と枠の記録 (frame、1 件 60 バイト) から、枠どうしのつながり Link の一覧を作る (数が合わなければ None)
     if info.len() < 16 || frame.len() < 16 { return None; }
     let count = le32(info, 0) as u64;
     let frames = be16(frame, 14) as usize;
