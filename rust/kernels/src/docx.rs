@@ -899,8 +899,43 @@ fn prop_json(s: &mut String, d: &Doc, e: usize, kind: u32) {
         10 => vml_json(s, d, e),
         11 => para_items(s, d, e),
         12 => drawing_json(s, d, e),
-        _ => tbl_json(s, d, e),
+        13 => tbl_json(s, d, e),
+        _ => blocks_json(s, d, e, kind == 15, e + 1),
     }
+}
+
+// ---- 【追加 0.11132】本文・セル・テキストボックス・ヘッダー・脚注などの入れ物の中の、段落 (w:p) と表 (w:tbl) の並び
+//      (page-flow.ts の flatten と renderBlocks が、sdt・customXml・ins・AlternateContent の中をほどいていた所。0.11131 までの TypeScript は tests/unit/ref/docx-blocks-ts.ts) ----
+/// 局所名だけで見る (JS の localName と同じ)。flat = true は flatten(el) (本文用: moveTo も開く)、false は renderBlocks(子の並び) の開き方
+/// (上の階では sdt・customXml・AlternateContent・ins だけを開く)。番号は off を引いた文書の順 (入れ物の子孫の何番目か、または部品の何番目か)
+fn blocks_json(s: &mut String, d: &Doc, e: usize, flat: bool, off: usize) {
+    let is = |x: usize, n: &str| eq(&d.els[x].local, n);
+    let mut out: Vec<usize> = Vec::new();
+    // 自前の積み上げで (入れ子が深くても呼び出しを重ねない)
+    let mut st: Vec<(Vec<usize>, usize)> = Vec::new();
+    let flatten = |st: &mut Vec<(Vec<usize>, usize)>, out: &mut Vec<usize>, root: Option<usize>| {
+        st.push((kids(d, root, None), 0));
+        while let Some(f) = st.last_mut() {
+            if f.1 >= f.0.len() { st.pop(); continue; }
+            let c = f.0[f.1]; f.1 += 1;
+            if is(c, "p") || is(c, "tbl") { out.push(c); }
+            else if is(c, "sdt") { let k = kid(d, Some(c), "sdtContent"); st.push((kids(d, k, None), 0)); }
+            else if is(c, "customXml") || is(c, "ins") || is(c, "moveTo") { st.push((kids(d, Some(c), None), 0)); }
+            else if is(c, "AlternateContent") { let k = kid(d, Some(c), "Choice").or_else(|| kid(d, Some(c), "Fallback")); st.push((kids(d, k, None), 0)); }
+        }
+    };
+    if flat { flatten(&mut st, &mut out, Some(e)); }
+    else {
+        for n in kids(d, Some(e), None) {
+            if is(n, "p") || is(n, "tbl") { out.push(n); }
+            else if is(n, "sdt") { let k = kid(d, Some(n), "sdtContent"); flatten(&mut st, &mut out, k); }
+            else if is(n, "AlternateContent") { let k = kid(d, Some(n), "Choice").or_else(|| kid(d, Some(n), "Fallback")); flatten(&mut st, &mut out, k); }
+            else if is(n, "customXml") || is(n, "ins") { flatten(&mut st, &mut out, Some(n)); }
+        }
+    }
+    s.push('[');
+    for (i, x) in out.iter().enumerate() { if i > 0 { s.push(','); } json_num(s, (x - off) as f64); }
+    s.push(']');
 }
 
 /// 書式の要素 1 つを読む。tp・tn は elTree の字、kind: 0 = 段落の書式 (ops)、1 = 文字の書式 (ops)、2 = 罫線、3 = 網掛けの色 (文字か null)、
@@ -941,11 +976,14 @@ pub unsafe extern "C" fn docx_props(tp: *const u16, tn: usize) -> i32 {
             else if (eq(ln, "pict") || eq(ln, "object")) && d.els[e].ns.is_some_and(|n| d.nss[n] == u("http://schemas.openxmlformats.org/wordprocessingml/2006/main")) { 10 }
             else if eq(ln, "drawing") && d.els[e].ns.is_some_and(|n| d.nss[n] == u("http://schemas.openxmlformats.org/wordprocessingml/2006/main")) { 12 }
             else if eq(ln, "p") && d.els[e].ns.is_some_and(|n| d.nss[n] == u("http://schemas.openxmlformats.org/wordprocessingml/2006/main")) { 11 }
-            else if d.els[e].parent.is_some_and(|p| { let pl = &d.els[p].local; eq(pl, "pBdr") || eq(pl, "tblBorders") || eq(pl, "tcBorders") }) { 2 } else { continue };
+            else if d.els[e].parent.is_some_and(|p| { let pl = &d.els[p].local; eq(pl, "pBdr") || eq(pl, "tblBorders") || eq(pl, "tcBorders") }) { 2 }
+            else if eq(ln, "body") { 15 }
+            else if eq(ln, "tc") || eq(ln, "txbxContent") || eq(ln, "hdr") || eq(ln, "ftr") || eq(ln, "footnote") || eq(ln, "endnote") { 14 }
+            else { continue };
         if n > 0 { s.push(','); }
         n += 1;
         s.push('['); json_num(&mut s, ord as f64); s.push(','); json_num(&mut s, kind as f64); s.push(',');
-        prop_json(&mut s, &d, e, kind);
+        if kind >= 14 { blocks_json(&mut s, &d, e, kind == 15, d.root.unwrap_or(0)); } else { prop_json(&mut s, &d, e, kind); }
         s.push(']');
     }
     s.push_str("]}");
