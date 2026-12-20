@@ -2,7 +2,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { CadLine, CadText, EntityProperties, JwwReader, P21Ap202Parser, P21Reader, Point2D, SxfFeatureParser } from '../../src/cad-engine/index';
+// 【変更 0.10972】compositePoints は Rust (sxf_ap202/doc.rs) に移した。前の書き方は凍結した控えで確かめる
+import { P21Ap202Parser } from './ref/sxf-10972/sxf-p21';
+import { CadLine, CadText, EntityProperties, JwwReader, P21Reader, Point2D, SxfFeatureParser } from '../../src/cad-engine/index';
 
 const props = () => EntityProperties.of('0', '0', '#000000', 'CONTINUOUS', 0.25);
 const CAD = process.env.QD_CAD_SAMPLES || path.resolve(__dirname, '../../../電子成果品CADsample');
