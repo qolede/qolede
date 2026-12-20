@@ -7,6 +7,7 @@
 //   ・canvas への命令の並びは 0.10731 の _renderGen と同じ (tests/unit/cad-draw-10741.test.ts)。
 //   ・この段で使わない図面 (canDraw が偽): SXF などの定義の順に描く図面・ラスタ・重ね比べ・色や線種で絞っているとき・Jw_cad・印刷・
 //     ブロックの切り抜き (XCLIP) のある図形を含む仕分け先。これらは今までどおり _renderGen の JS で描く (次の段で移す)。
+import { diffColor } from './cad-diff';   // 【追加 0.11191】
 import { openKernels } from '../../../common/kernels';
 import type { KernelsExports } from '../../../common/kernels';
 import { CadArc, CadCircle, CadDimension, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, DocumentPostProcessor, SplineEvaluator } from '../../../cad-engine/index';
@@ -17,6 +18,7 @@ import { LoopPath } from '../../../common/loop-path';
 import type { MtLayout } from '../../../cad-engine/mtext-layout';
 
 // 図形の種類 (cad_draw.rs の K_… と同じ番号)
+const K_NOP = 17, K_RASTER = 18, O_RASTER = 47;   // 【追加 0.11191】ラスタ画像の枠 (何もしない)・ラスタ画像 (定義の順に JS の _drawRasterEnt で描く)
 const K_SKIP = 16;   // 【追加 0.11173】描かない図形 (Jw_cad の補助線種・表示のみレイヤ)
 const K_JS = 0, K_LINE = 1, K_CIRCLE = 2, K_ARC = 3, K_POLY = 4, K_SOLID = 5, K_WIPEOUT = 6,
   K_ELLIPSE = 7, K_SPLINE = 8, K_POINT = 9, K_XLINE = 10,   // 【追加 0.10841】
@@ -136,7 +138,10 @@ function build(r: any, cache: Cache): CadDrawScene | null {
   };
   const segSet = segsOf(r, cache);
   const jw = r.doc && r.doc._jww;
+  const rasters: Map<number, unknown> | null = r.rasterImgs && r.rasterImgs.size ? r.rasterImgs : null;
+  const sf = r.styleFilter && r.styleFilter.active() ? r.styleFilter : null;   // 【追加 0.11191】
   for (const sg of segSet.segs) {
+    const layerColor = sf ? r.doc.layer(sg.ln).color : null;
     layers.push(sg.ln); owners.push(sg.own);
     for (const top of sg.ents) {
       if (DocumentPostProcessor.clips.get(top)) return null;
@@ -170,6 +175,10 @@ function build(r: any, cache: Cache): CadDrawScene | null {
           if (k !== K_GROUP && r._jwwRandom(ent)) k = K_JS;
           if (R.jwwVisibility(ent, jw, JwwColor.current === 'screen' && !r._printing) === false || (q > 0 && R.jwwVisibility(top, jw, JwwColor.current === 'screen' && !r._printing) === false)) k = K_SKIP;   // 寸法の頭が描かれなければ子も描かない
         }
+        // 【追加 0.11191】色・線種で隠した図形 (cad-style-filter) は描かない。寸法の頭が隠れたら子も隠れる (renderEntity の入口の判定と同じ)
+        if (sf && (sf.hides(ent, layerColor) || (q > 0 && sf.hides(top, layerColor)))) k = K_SKIP;
+        // 【追加 0.11191】ラスタ画像で描く枠: 定義の順に描くなら画像をその順に (K_RASTER)、そうでなければ画像は先にまとめて描くので枠は何もしない (K_NOP)
+        if (rasters && pr.rasterIdx !== undefined && rasters.has(pr.rasterIdx)) k = segSet.seq ? K_RASTER : K_NOP;
         const b = tb;
         let pat = -1, lts = 1, lt = 0;
         if (k !== K_JS) {
@@ -290,10 +299,15 @@ function build(r: any, cache: Cache): CadDrawScene | null {
   return sc;
 }
 
+const DIFF_IDS = new WeakMap<object, number>();
+let diffSeq = 0;
+function diffId(d: object): number { let n = DIFF_IDS.get(d); if (n === undefined) { n = ++diffSeq; DIFF_IDS.set(d, n); } return n; }
+
 /** 図形ごとの色 (renderEntity と同じ決め方。テーマ・Jw_cad の色の設定・レイヤの色と不透明度で変わる) */
 function colorsFor(r: any, sc: CadDrawScene) {
   const R = r.constructor;
-  let key = r.theme + '|' + JwwColor.current + (r._printing ? 'p' : '');
+  const diff = r._diff && r.diffRef ? r._diff : null;   // 【追加 0.11191】重ね比べの差の色
+  let key = r.theme + '|' + JwwColor.current + (r._printing ? 'p' : '') + (diff ? 'd' + diffId(diff) : '');
   const byName = new Map<string, any>();
   for (const ln of sc.uniq) { const l = r.doc.layer(ln); byName.set(ln, l); key += '|' + JSON.stringify(l.color) + '/' + String(l.alpha); }
   if (sc.colorKey === key) return;
@@ -308,6 +322,7 @@ function colorsFor(r: any, sc: CadDrawScene) {
       const pr = sc.ents[pos].properties();
       let color = R.entityColor(pr, layer.color, r.theme, JwwColor.current);
       if (jw) { const v = R.jwwVisibility(sc.ents[pos], jw, JwwColor.current === 'screen' && !r._printing); if (typeof v === 'string') color = R.resolveDisplayColor(v, r.theme); }   // 【追加 0.11173】表示のみレイヤの色
+      if (diff) color = diffColor(diff.state.get(sc.ents[pos]), r.theme) || color;   // 【追加 0.11191】重ね比べの差の色
       const pa = pr.alpha, alpha = (pa !== undefined && pa >= 0) ? pa : (layer.alpha ?? 1);
       const s = R.withAlpha(color || '#000000', alpha);
       let c = table.get(s);
@@ -324,12 +339,13 @@ function colorsFor(r: any, sc: CadDrawScene) {
 
 /** 場面を作り直す印 (図形の数と、線の太さ・線種を決めるレイヤの値) */
 function shapeKey(r: any, cache: Cache, set: SegSet): string {
-  let key = r.doc && r.doc._jww ? JwwColor.current + (r._printing ? 'p' : '') + '@' : '';   // 【追加 0.11173】Jw_cad は見え方 (補助線種・表示のみレイヤ) が色の設定と印刷で変わる
+  let key = (r.styleFilter && r.styleFilter.active() ? 'F' + [...r.styleFilter.hidden.color].sort().join(',') + ';' + [...r.styleFilter.hidden.ltype].sort().join(',') + '@' : '') + (r.doc && r.doc._jww ? JwwColor.current + (r._printing ? 'p' : '') + '@' : '');   // 【追加 0.11173】Jw_cad は見え方 (補助線種・表示のみレイヤ) が色の設定と印刷で変わる
   if (set.seq) {
-    key += 'S' + set.n + '#' + set.segs.length + (set.own ? 'o' : '') + '|';   // 【追加 0.11172】描く順の指定のある図面 (定義の順の並びの長さと区間の数)
+    key += 'S' + set.n + '#' + set.segs.length + (set.own ? 'o' : '') + (r.rasterImgs && r.rasterImgs.size ? 'R' + r.rasterImgs.size : '') + '|';   // 【追加 0.11172】描く順の指定のある図面 (定義の順の並びの長さと区間の数)
     for (const ln of set.uniq) { const l = r.doc.layer(ln); key += String(l.lineWeightMm) + '/' + String(l.lineTypeName) + '|'; }
     return key;
   }
+  if (r.rasterImgs && r.rasterImgs.size) key += 'R' + r.rasterImgs.size + '|';   // 【追加 0.11191】ラスタ画像の数 (枠を描くか)
   for (const ln in cache) { const l = r.doc.layer(ln); key += cache[ln].length + '/' + String(l.lineWeightMm) + '/' + String(l.lineTypeName) + '|'; }
   return key;
 }
@@ -405,12 +421,9 @@ function mtextByKernel(lay: MtLayout): boolean {
   return true;
 }
 
-export function canDraw(r: any, _cache: Cache): boolean {
+export function canDraw(_r: any, _cache: Cache): boolean {
   if (!CadDrawKernel.enabled || typeof WebAssembly !== 'object') return false;
   // 【変更 0.10791】印刷 (SVG に書く) も命令の束で描く (作者の順 ②)。0.10744 までは JS で描いた
-  if (r.rasterImgs && r.rasterImgs.size) return false;
-  if (r._diff && r.diffRef) return false;
-  if (r.styleFilter?.active()) return false;
   return true;
 }
 
@@ -423,6 +436,9 @@ export function* drawGen(r: any, cache: Cache, compositionScale: number): Genera
   try { sc = sceneFor(r, cache); } catch (e) { broken(e); return false; }
   if (!sc) return false;
   const ctx = r.ctx;
+  // 【追加 0.11191】ラスタ画像は (定義の順に描くとき以外) ほかの図形の下にまとめて先に描く
+  const rasters: Map<number, unknown> | null = r.rasterImgs && r.rasterImgs.size ? r.rasterImgs : null;
+  if (rasters && !(r._seqOf && r._seqOf.get(cache))) r._drawRasters(cache, rasters);
   r._lastLineWidth = undefined; r._lastColor = undefined; r._lastDashKey = undefined;
   // 1 コマの値 (renderEntity の線の太さの式の、図形によらない所)
   const pol = r._lwPolicy();
@@ -493,6 +509,7 @@ function replay(r: any, ctx: CanvasRenderingContext2D, o: Float64Array, sc: CadD
         if (r._lastColor !== s) { ctx.strokeStyle = s; ctx.fillStyle = s; r._lastColor = s; }
         i += 2; break;
       }
+      case O_RASTER: r._drawRasterEnt(sc.ents[o[i + 1]], layers[o[i + 2]], r.rasterImgs); i += 3; break;   // 【追加 0.11191】
       case O_BEGIN: ctx.beginPath(); i += 1; break;
       case O_MOVE: ctx.moveTo(o[i + 1], o[i + 2]); i += 3; break;
       case O_LINE: ctx.lineTo(o[i + 1], o[i + 2]); i += 3; break;
