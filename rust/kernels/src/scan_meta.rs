@@ -11,7 +11,7 @@ use crate::spec_tables::{ends, eqs, find, starts, upper, w, S};
 use crate::xml::{js_ws, json_str, parse, trim, Child, Doc};
 use std::collections::{HashMap, HashSet};
 
-struct Sess { names: HashSet<S>, skim_safe: bool, skim_chars: usize, seen: HashSet<S>, folders: Vec<(S, S)>, folder_idx: HashSet<S>, clean: S, docs: Vec<Doc>, kept: HashMap<u32, usize>, specs: Vec<Spec>, leaf_lists: HashMap<usize, Vec<usize>> }
+struct Sess { names: HashSet<S>, skim_safe: bool, skim_chars: usize, seen: HashSet<S>, folders: Vec<(S, S)>, folder_idx: HashSet<S>, clean: S, docs: Vec<Doc>, kept: HashMap<u32, usize>, specs: Vec<Spec>, leaf_lists: HashMap<usize, Vec<usize>>, order: Order }
 struct Spec { key: S, folders: Vec<S>, levels: Vec<Vec<S>> }
 static mut SESS: Option<HashMap<u32, Sess>> = None;
 static mut NEXT: u32 = 1;
@@ -42,7 +42,7 @@ pub unsafe extern "C" fn scan_begin(p: *const u16, n: usize, skim_chars: usize) 
     let skim_safe = !names.iter().any(|k| k.contains(&0x3C) || k.contains(&0x3E));
     let id = NEXT;
     NEXT = NEXT.wrapping_add(1).max(1);
-    sessions().insert(id, Sess { names, skim_safe, skim_chars, seen: HashSet::new(), folders: Vec::new(), folder_idx: HashSet::new(), clean: S::new(), docs: Vec::new(), kept: HashMap::new(), specs: Vec::new(), leaf_lists: HashMap::new() });
+    sessions().insert(id, Sess { names, skim_safe, skim_chars, seen: HashSet::new(), folders: Vec::new(), folder_idx: HashSet::new(), clean: S::new(), docs: Vec::new(), kept: HashMap::new(), specs: Vec::new(), leaf_lists: HashMap::new(), order: Order::default() });
     id
 }
 #[no_mangle]
@@ -659,6 +659,149 @@ pub unsafe extern "C" fn scan_smart(id: u32, idx: u32, rec: u32, p: *const u16, 
     o.push_str(",\"title\":"); json_str(&mut o, &ti);
     o.push_str(",\"full\":"); json_str(&mut o, &f);
     o.push('}');
+    set_result(o.into_bytes());
+    0
+}
+
+// 【追加 0.11171】管理ファイルに書かれた順・管理番号・日付の材料 (tree-sort.ts の createXmlOrderCollector・readRecordKeys・profileRecordOf と
+//   normalizeSerial・parseXmlDate)。0.11092 までの TypeScript は tests/unit/ref/folder-scan-ts/order.ts。
+//   管理ファイルの種類の表 (XML_PROFILES) の、順序に使う欄はここが持つ (どの記録・どの要素の道筋か)。
+struct Prof { key: &'static str, record: &'static [&'static str], file_tags: &'static [&'static str], serial: &'static [&'static [&'static str]], dates: &'static [&'static [&'static str]], stop_at: &'static [&'static str] }
+const PROFS: [Prof; 6] = [
+    Prof { key: "photo", record: &["写真情報"], file_tags: &["写真ファイル名"], serial: &[&["写真ファイル情報", "シリアル番号"], &["シリアル番号"]], dates: &[&["撮影情報", "撮影年月日"], &["撮影年月日"]], stop_at: &[] },
+    Prof { key: "meet", record: &["打合せ簿情報"], file_tags: &["打合せ簿オリジナルファイル名"], serial: &[&["シリアル番号"]], dates: &[&["発行日付"], &["受理日付"], &["完了日付"]], stop_at: &[] },
+    Prof { key: "drawings", record: &["図面情報"], file_tags: &["図面ファイル名"], serial: &[&["図面番号"]], dates: &[], stop_at: &[] },
+    Prof { key: "othrs", record: &[], file_tags: &["オリジナルファイル名"], serial: &[&["シリアル番号"]], dates: &[], stop_at: &["サブフォルダ情報"] },
+    Prof { key: "plan", record: &["施工計画書情報"], file_tags: &["施工計画書オリジナルファイル名"], serial: &[&["シリアル番号"]], dates: &[], stop_at: &[] },
+    Prof { key: "register", record: &["台帳情報"], file_tags: &["オリジナルファイル名"], serial: &[&["オリジナルファイル情報", "シリアル番号"], &["シリアル番号"]], dates: &[], stop_at: &[] },
+];
+#[derive(Clone)]
+struct OrderRec { xml: S, xml_dir: S, rec: usize, child: usize, prof: usize, serial: Option<u64>, serial_tag: S, day: Option<i64>, date_tag: S, date_raw: S, dup: bool }
+#[derive(Default)]
+struct Order { info: HashMap<S, OrderRec>, keys: Vec<S>, rec_pos: HashMap<(usize, usize), usize>, child_pos: HashMap<(usize, usize), usize>, rec_count: HashMap<S, usize> }
+fn han_digits(s: &[u16]) -> S { s.iter().map(|&c| if (0xFF10..=0xFF19).contains(&c) { c - 0xFEE0 } else { c }).collect() }
+fn is_d(c: u16) -> bool { (0x30..=0x39).contains(&c) }
+/// normalizeSerial: 全角数字は半角に。空白を除き、半角数字 1〜15 桁だけ数に
+fn normalize_serial(v: &[u16]) -> Option<u64> {
+    let s: S = han_digits(v).into_iter().filter(|&c| !js_ws(c)).collect();
+    if s.is_empty() || s.len() > 15 || !s.iter().all(|&c| is_d(c)) { return None; }
+    Some(s.iter().fold(0u64, |a, &c| a * 10 + (c - 0x30) as u64))
+}
+/// parseXmlDate: その日の UTC 0 時のミリ秒。YYYY-MM-DD・YYYY/MM/DD・YYYY.MM.DD・YYYYMMDD・YYYY年M月D日 だけ。実在しない日付は None
+fn parse_xml_date(v: &[u16]) -> Option<i64> {
+    let s: S = han_digits(v).into_iter().filter(|&c| !js_ws(c)).map(|c| match c { 0xFF0D | 0x2010 | 0x2015 | 0x30FC => 0x2D, 0xFF0F => 0x2F, 0xFF0E => 0x2E, c => c }).collect();
+    let run = |from: usize, max: usize| -> usize { let mut k = from; while k < s.len() && k - from < max && is_d(s[k]) { k += 1; } k - from };
+    let num = |a: usize, b: usize| -> i64 { s[a..b].iter().fold(0i64, |x, &c| x * 10 + (c - 0x30) as i64) };
+    if run(0, 4) != 4 { return None; }
+    let y = num(0, 4);
+    let (mo, d);
+    let c = *s.get(4)?;
+    if c == 0x2D || c == 0x2F || c == 0x2E {
+        let m = run(5, 2); if m == 0 { return None; }
+        if s.get(5 + m) != Some(&c) { return None; }
+        let dd = run(6 + m, 2); if dd == 0 || 6 + m + dd != s.len() { return None; }
+        mo = num(5, 5 + m); d = num(6 + m, 6 + m + dd);
+    } else if c == 0x5E74 {   // 年
+        let m = run(5, 2); if m == 0 || s.get(5 + m) != Some(&0x6708) { return None; }   // 月
+        let dd = run(6 + m, 2); if dd == 0 || s.get(6 + m + dd) != Some(&0x65E5) || 7 + m + dd != s.len() { return None; }   // 日
+        mo = num(5, 5 + m); d = num(6 + m, 6 + m + dd);
+    } else if is_d(c) {
+        if s.len() != 8 || !s.iter().all(|&c| is_d(c)) { return None; }
+        mo = num(4, 6); d = num(6, 8);
+    } else { return None; }
+    if y < 1000 || !(1..=12).contains(&mo) || !(1..=31).contains(&d) { return None; }
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let dim = [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][(mo - 1) as usize];
+    if d > dim { return None; }
+    // days_from_civil
+    let (yy, mm) = if mo <= 2 { (y - 1, mo + 9) } else { (y, mo - 3) };
+    let era = yy.div_euclid(400);
+    let yoe = yy - era * 400;
+    let doy = (153 * mm + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    Some((era * 146097 + doe - 719468) * 86_400_000)
+}
+fn child_named(d: &Doc, e: usize, name: &str) -> Option<usize> {
+    let nm = w(name);
+    d.els[e].kids.iter().find_map(|c| match c { Child::E(k) if d.els[*k].qname == nm => Some(*k), _ => None })
+}
+fn text_at(d: &Doc, rec: usize, path: &[&str]) -> Option<(S, S)> {
+    let mut cur = rec;
+    for n in path { cur = child_named(d, cur, n)?; }
+    let t = trim(&d.text(cur)).to_vec();
+    if t.is_empty() { return None; }
+    let mut tag = S::new();
+    for (i, n) in path.iter().enumerate() { if i > 0 { tag.push(0x2F); } tag.extend(n.encode_utf16()); }
+    Some((tag, t))
+}
+fn profile_record_of(d: &Doc, leaf: usize, p: &Prof, root: usize) -> Option<usize> {
+    let par = d.els[leaf].parent;
+    if !p.record.is_empty() {
+        let mut e = par;
+        while let Some(x) = e { if x == root { break; } if p.record.iter().any(|r| d.els[x].qname == w(r)) { return Some(x); } e = d.els[x].parent; }
+        return None;
+    }
+    let mut e = par;
+    while let Some(x) = e {
+        if x == root { break; }
+        if p.stop_at.iter().any(|r| d.els[x].qname == w(r)) { break; }
+        if p.serial.iter().any(|path| child_named(d, x, path[0]).is_some()) { return Some(x); }
+        e = d.els[x].parent;
+    }
+    par
+}
+/// note: 実ファイル (file_key) の記載を集める。buf = [XML の相対パス (小文字), XML のあるフォルダ (小文字・末尾 /), 実ファイルのパス (小文字)]。prof は管理 XML の種類の番号。返り (0 / 1) は note の true / false
+#[no_mangle]
+pub unsafe extern "C" fn scan_note(id: u32, idx: u32, leaf: u32, prof: u32, p: *const u16, n: usize) -> i32 {
+    let a = unpack(u16s(p, n));
+    let (Some(&xml), Some(&xml_dir), Some(&file_key)) = (a.first(), a.get(1), a.get(2)) else { return -1 };
+    let Some(sess) = sessions().get_mut(&id) else { return -1 };
+    let Some(d) = sess.docs.get(idx as usize) else { return -1 };
+    let Some(root) = d.root else { return -1 };
+    let Some(pr) = PROFS.get(prof as usize) else { return -1 };
+    let all = sess.leaf_lists.entry(idx as usize).or_insert_with(|| leaves_of(d, None));
+    let Some(&le) = all.get(leaf as usize) else { return -1 };
+    let ord = &mut sess.order;
+    if !pr.file_tags.iter().any(|t| d.els[le].qname == w(t)) { return 0; }
+    let Some(rec) = profile_record_of(d, le, pr, root) else { return 0 };
+    let rp = match ord.rec_pos.get(&(idx as usize, rec)) {
+        Some(&r) => r,
+        None => { let c = ord.rec_count.entry(xml.to_vec()).or_insert(0); let r = *c; *c += 1; ord.rec_pos.insert((idx as usize, rec), r); r }
+    };
+    let cp = { let c = ord.child_pos.entry((idx as usize, rec)).or_insert(0); let v = *c; *c += 1; v };
+    // readRecordKeys
+    let (mut serial, mut serial_tag) = (None, S::new());
+    for path in pr.serial { if let Some((tag, t)) = text_at(d, rec, path) { serial_tag = tag; serial = normalize_serial(&t); break; } }
+    let (mut day, mut date_tag, mut date_raw) = (None, S::new(), S::new());
+    for path in pr.dates { let Some((tag, t)) = text_at(d, rec, path) else { continue }; let Some(v) = parse_xml_date(&t) else { continue }; day = Some(v); date_tag = tag; date_raw = t; break; }
+    let next = OrderRec { xml: xml.to_vec(), xml_dir: xml_dir.to_vec(), rec: rp, child: cp, prof: prof as usize, serial, serial_tag, day, date_tag, date_raw, dup: false };
+    let key = file_key.to_vec();
+    let Some(prev) = ord.info.get(&key).cloned() else { ord.keys.push(key.clone()); ord.info.insert(key, next); return 1 };
+    if prev.xml == xml { return 0; }
+    let under = |r: &OrderRec| -> i64 { if file_key.starts_with(&r.xml_dir) { r.xml_dir.len() as i64 } else { -1 } };
+    let (ua, ub) = (under(&prev), under(&next));
+    if (ua < 0 && ub < 0) || ua == ub { if let Some(pv) = ord.info.get_mut(&key) { pv.dup = true; } return 0; }
+    if ub > ua { ord.info.insert(key, next); }
+    1
+}
+/// 集めた記載。RESULT に [[実ファイルのパス, XML, 記録の番号, 記録の中の位置, 種類のキー, 管理番号|null, 番号の要素, 日付|null, 日付の要素, 日付の原文, 重複か]…] (集めた順)
+#[no_mangle]
+pub extern "C" fn scan_orders(id: u32) -> i32 {
+    let Some(sess) = sessions().get(&id) else { return -1 };
+    let ord = &sess.order;
+    let mut o = String::from("[");
+    for (i, k) in ord.keys.iter().enumerate() {
+        let r = &ord.info[k];
+        if i > 0 { o.push(','); }
+        o.push('['); json_str(&mut o, k); o.push(','); json_str(&mut o, &r.xml);
+        o.push_str(&format!(",{},{},\"{}\",", r.rec, r.child, PROFS[r.prof].key));
+        match r.serial { Some(v) => o.push_str(&v.to_string()), None => o.push_str("null") }
+        o.push(','); json_str(&mut o, &r.serial_tag); o.push(',');
+        match r.day { Some(v) => o.push_str(&v.to_string()), None => o.push_str("null") }
+        o.push(','); json_str(&mut o, &r.date_tag); o.push(','); json_str(&mut o, &r.date_raw);
+        o.push_str(if r.dup { ",1]" } else { ",0]" });
+    }
+    o.push(']');
     set_result(o.into_bytes());
     0
 }
