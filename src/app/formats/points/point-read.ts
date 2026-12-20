@@ -701,65 +701,30 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
 }
 
 // ---- PLY ----
-const PLY_TYPES: Record<string, [number, string]> = {
-  char: [1, 'getInt8'], int8: [1, 'getInt8'], uchar: [1, 'getUint8'], uint8: [1, 'getUint8'],
-  short: [2, 'getInt16'], int16: [2, 'getInt16'], ushort: [2, 'getUint16'], uint16: [2, 'getUint16'],
-  int: [4, 'getInt32'], int32: [4, 'getInt32'], uint: [4, 'getUint32'], uint32: [4, 'getUint32'],
-  float: [4, 'getFloat32'], float32: [4, 'getFloat32'], double: [8, 'getFloat64'], float64: [8, 'getFloat64']
-};
-// 【追加 0.9781】DataView の get… の名前から部品の型の番号へ
-const GET_TYPE: Record<string, number> = { getInt8: T.i8, getUint8: T.u8, getInt16: T.i16, getUint16: T.u16, getInt32: T.i32, getUint32: T.u32, getFloat32: T.f32, getFloat64: T.f64 };
+// 【変更 0.10976】見出しの読みと確かめ (要素・項目・型・色の型・2 進の記録の並び・頂点より前の要素の長さ) は部品 (rust/kernels の pts_text_head.rs の ply_head)。
+//   0.10975 までの TypeScript は tests/unit/ref/points-10976/point-read.ts。ここは結果から読み進めるだけ
+type PlySkip = { n: number; name: string; err?: string; size?: number; props?: number[][] };
+type PlyHead = { err?: [number, string]; bodyAt: number; fmt: string | null; fmtErr?: string; n: string; skip: PlySkip[]; skipRows: string;
+  idx: number[]; col: number[]; binErr?: string; rec?: number; fld?: ([number, number] | null)[] };
+// 部品の結果の JSON (err があれば投げる: 0 = FormatError・1 = UserError)
+function headJson<H extends { err?: [number, string] }>(f: (k: KernelsExports, ptr: number, len: number) => void, head: Uint8Array): H {
+  const h = withKernels((k, put) => { const d = put(head); f(k, d.ptr, d.len); return JSON.parse(new TextDecoder().decode(takeResult(k))) as H; });
+  if (h.err) throw h.err[0] ? new UserError(h.err[1]) : new FormatError(h.err[1]);
+  return h;
+}
 // PLY を読む (文字・2 進のどちらも。頂点の x y z と色)
 async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
   const head = new Uint8Array(await file.slice(0, 1 << 16).arrayBuffer());
-  const txt = new TextDecoder('latin1').decode(head);
-  // 【変更 0.689】見出しの終わりは、行全体が end_header の行だけにする。0.680 までは文字の並びを探し、
-  // コメントの中の end_header で見出しを終えて読めなかった (0.653 のレビューの X50)
-  const em = /(^|\n)end_header[ \t]*(\r?\n|$)/.exec(txt);
-  const e = em ? em.index + em[1].length : -1;
-  if (!txt.startsWith('ply') || !em) throw new FormatError('PLY ファイルではありません');
-  const bodyAt = em.index + em[0].length;
-  const lines = txt.slice(0, e).split(/\r?\n/);
-  let fmt = 'ascii';
-  const elems: { name: string; n: number; props: { name: string; type: string; list?: [string, string] }[] }[] = [];
-  for (const l of lines) {
-    const t = l.trim().split(/\s+/);
-    if (t[0] === 'format') fmt = t[1];
-    else if (t[0] === 'element') elems.push({ name: t[1], n: Number(t[2]), props: [] });
-    else if (t[0] === 'property' && elems.length) {
-      const el = elems[elems.length - 1];
-      if (t[1] === 'list') el.props.push({ name: t[4], type: t[3], list: [t[2], t[3]] }); else el.props.push({ name: t[2], type: t[1] });
-    }
-  }
-  // 【変更 0.1424】頂点の要素が最初でなくても読む (前の要素 (camera など) は飛ばす)。PLY の決まりでは要素の順は自由で、
-  // CloudCompare・PCL も先頭以外の vertex を読む。0.1423 までは「最初の要素が頂点ではない」として断った
-  const vAt = elems.findIndex(el => el.name === 'vertex');
-  if (vAt < 0) throw new FormatError('PLY に頂点の要素がありません');
-  const v = elems[vAt];
-  const before = elems.slice(0, vAt);
-  for (const el of before) if (!Number.isSafeInteger(el.n) || el.n < 0) throw new FormatError('PLY の要素 ' + el.name + ' の数 (' + String(el.n) + ') が正しくありません');
-  const skipRows = before.reduce((a, el) => a + el.n, 0);
-  // 【追加 0.995】頂点の数が 0 以上の整数でないとき (1e-300・-5・文字など) は読まない。0.994 までは小数の数で読み進め、
-  // DataView の範囲の外を読んで「ビューワの不具合かもしれません」と出た (0.995 のレビュー R3)
-  if (!Number.isSafeInteger(v.n) || v.n < 0) throw new FormatError('PLY の頂点の数 (' + String(v.n) + ') が正しくありません');
-  if (v.props.some(p => p.list)) throw new UserError('頂点にリストの項目がある PLY には対応していません');
-  const idx = (names: string[]) => v.props.findIndex(p => names.includes(p.name));
-  const ix = idx(['x']), iy = idx(['y']), iz = idx(['z']);
-  if (ix < 0 || iy < 0 || iz < 0) throw new FormatError('PLY に x y z がありません');
-  const ir = idx(['red', 'r', 'diffuse_red']), ig = idx(['green', 'g', 'diffuse_green']), ib = idx(['blue', 'b', 'diffuse_blue']);
-  const ii = idx(['intensity', 'scalar_intensity', 'scalar_Intensity']);
+  const h = headJson<PlyHead>((k, p, n) => k.ply_head(p, n), head);
+  const bodyAt = h.bodyAt, fmt = h.fmt;
+  const vn = Number(h.n), skipRows = Number(h.skipRows);
+  const [ix, iy, iz, ir, ig, ib, ii] = h.idx;
   const hasCol = ir >= 0 && ig >= 0 && ib >= 0;
-  const sp = new Sampler(o.cap, v.n, hasCol, ii >= 0, false);
+  const sp = new Sampler(o.cap, vn, hasCol, ii >= 0, false);
   const k = sp.step;
-  // 【変更 0.689】色は成分ごとに、その成分の型で 0〜255 にする。0.680 までは赤の型で緑・青も変換し、型の違う成分の色が変わった
-  // (0.680 のレビューの PLY 色の型)。float64 も浮動小数点として扱う (double と同じ型。0.653 のレビューの X17)
-  const toByte = (q: number): ((n: number) => number) => {
-    const t = q >= 0 ? v.props[q].type : 'uchar';
-    if (t === 'float' || t === 'float32' || t === 'double' || t === 'float64') return n => Math.round(n * 255);
-    if (t === 'ushort' || t === 'uint16') return n => n >> 8;
-    return n => n;
-  };
-  const cr = toByte(ir), cg = toByte(ig), cb = toByte(ib);
+  // 色は成分ごとに、その成分の型で 0〜255 にする (0 そのまま・1 浮動小数点・2 16 ビット)
+  const toByte = (c: number): ((n: number) => number) => c === 1 ? n => Math.round(n * 255) : c === 2 ? n => n >> 8 : n => n;
+  const cr = toByte(h.col[0]), cg = toByte(h.col[1]), cb = toByte(h.col[2]);
   const sink = sp;
   if (fmt === 'ascii') {
     let row = 0, skipped = 0;
@@ -775,36 +740,35 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
       skip: bodyAt,
       onText: text => {
         let a = 0, nl: number;
-        while (row < v.n && (nl = text.indexOf('\n', a)) >= 0) { plyLine(text.slice(a, nl)); a = nl + 1; }
+        while (row < vn && (nl = text.indexOf('\n', a)) >= 0) { plyLine(text.slice(a, nl)); a = nl + 1; }
         return a;
       },
-      info: () => row.toLocaleString('ja-JP') + ' / ' + v.n.toLocaleString('ja-JP') + ' 点',
-      stop: () => row >= v.n,
+      info: () => row.toLocaleString('ja-JP') + ' / ' + vn.toLocaleString('ja-JP') + ' 点',
+      stop: () => row >= vn,
     });
     if (rest === null) return null;
     // 【追加 0.648】末尾に改行の無い最後の行も読む (0.622 の詳細追加レビューの D03)。頂点の数に達した後の行 (面など) は読まない
-    if (row < v.n && rest.trim()) plyLine(rest);
-    return sp.finish(v.n, 'PLY (ASCII)', row < v.n ? ['見出しの頂点の数 ' + v.n.toLocaleString('ja-JP') + ' に対し、' + row.toLocaleString('ja-JP') + ' 点しかありません'] : []);
+    if (row < vn && rest.trim()) plyLine(rest);
+    return sp.finish(vn, 'PLY (ASCII)', row < vn ? ['見出しの頂点の数 ' + vn.toLocaleString('ja-JP') + ' に対し、' + row.toLocaleString('ja-JP') + ' 点しかありません'] : []);
   }
   const little = fmt === 'binary_little_endian';
-  if (!little && fmt !== 'binary_big_endian') throw new UserError('PLY の形式 ' + fmt + ' には対応していません');
-  const offs: number[] = []; let rec = 0;
-  for (const p of v.props) { offs.push(rec); const t = PLY_TYPES[p.type]; if (!t) throw new UserError('PLY の型 ' + p.type + ' には対応していません'); rec += t[0]; }
-  // 【変更 0.9781】値を読むのは部品 (pts_records)。欄 q の型・位置 (0.9780 までは DataView の get… を名前で引いて読んだ)
-  const fld = (q: number): RecField => q < 0 ? null : [GET_TYPE[PLY_TYPES[v.props[q].type][1]], offs[q], rec];
-  const chan = (q: number) => { const t = q >= 0 ? v.props[q].type : 'uchar'; return t === 'float' || t === 'float32' || t === 'double' || t === 'float64' ? 1 : t === 'ushort' || t === 'uint16' ? 2 : 0; };
-  const desc = recDesc(little, [fld(ix), fld(iy), fld(iz), hasCol ? fld(ir) : null, hasCol ? fld(ig) : null, hasCol ? fld(ib) : null, fld(ii), null],
-    { color: 1, chan: [chan(ir), chan(ig), chan(ib)] });
+  if (h.fmtErr) throw new UserError(h.fmtErr);
+  if (h.binErr) throw new UserError(h.binErr);
+  const rec = h.rec!;
+  // 【変更 0.9781】値を読むのは部品 (pts_records)。欄 q の型・位置は ply_head の fld
+  const fld = (q: number): RecField => { const f = h.fld![q]; return f ? [f[0], f[1], rec] : null; };
+  const desc = recDesc(little, [fld(0), fld(1), fld(2), hasCol ? fld(3) : null, hasCol ? fld(4) : null, hasCol ? fld(5) : null, fld(6), null],
+    { color: 1, chan: [h.col[0], h.col[1], h.col[2]] });
   // 【追加 0.769】ファイルが見出しの頂点の数に足りなければ、読めるレコードまでにして知らせる。0.766 までは間引きで選ばれなかった
   // レコードの欠けは見ず、選ばれた点で範囲の外を読むと例外、選ばれなければ黙って成功にした (0.701 のレビューの PLY 間引き末尾欠損)
-  const vAtByte = await plySkipBinary(file, bodyAt, before, little);
+  const vAtByte = await plySkipBinary(file, bodyAt, h.skip, little);
   if (vAtByte === null) throw new FormatError('PLY の頂点より前の要素が途中で切れています');
   const have = Math.max(0, Math.floor((file.size - vAtByte) / rec));
-  const nRead = Math.min(v.n, have);
+  const nRead = Math.min(vn, have);
   const whole = await chunkedRead(file, o, vAtByte, rec, nRead, (dv, i, m) => sp.records(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength), desc, m, i, k));
   if (!whole) return null;
-  return sp.finish(v.n, 'PLY (' + (little ? 'binary' : 'binary big endian') + ')',
-    nRead < v.n ? ['見出しの頂点の数 ' + v.n.toLocaleString('ja-JP') + ' に対し、ファイルには ' + nRead.toLocaleString('ja-JP') + ' 点分しかありません (途中で切れています)'] : []);
+  return sp.finish(vn, 'PLY (' + (little ? 'binary' : 'binary big endian') + ')',
+    nRead < vn ? ['見出しの頂点の数 ' + vn.toLocaleString('ja-JP') + ' に対し、ファイルには ' + nRead.toLocaleString('ja-JP') + ' 点分しかありません (途中で切れています)'] : []);
 }
 
 /**
@@ -812,24 +776,18 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
  * 面のある PLY は、点群の画面に「面 (3D)」を出す (formats/points/point-view。読むのは src/mesh/ply)
  */
 export function plyFaceCount(head: Uint8Array): number {
-  const txt = new TextDecoder('latin1').decode(head);
-  const em = /(^|\n)end_header[ \t]*(\r?\n|$)/.exec(txt);
-  if (!txt.startsWith('ply') || !em) return 0;
-  let n = 0, inFace = false, ok = false;
-  for (const l of txt.slice(0, em.index).split(/\r?\n/)) {
-    const t = l.trim().split(/\s+/);
-    if (t[0] === 'element') { if (inFace && ok) break; inFace = t[1] === 'face'; n = inFace ? Number(t[2]) : 0; ok = false; }
-    else if (inFace && t[0] === 'property' && t[1] === 'list' && (t[4] === 'vertex_indices' || t[4] === 'vertex_index')) ok = true;
-  }
-  return inFace && ok && Number.isSafeInteger(n) && n > 0 ? n : 0;
+  return withKernels((k, put) => { const d = put(head); return k.ply_face_count(d.ptr, d.len); });   // 【変更 0.10976】見出しの読みは部品 (pts_text_head.rs)
 }
 // 【追加 0.1424】2 進の PLY で、頂点より前の要素を飛ばした後の位置を返す。リストの項目があれば 1 件ずつ数を読んで進む。足りなければ null
-type PlyElem = { name: string; n: number; props: { name: string; type: string; list?: [string, string] }[] };
-// 2 進の PLY で、頂点より前の要素を飛ばした後の位置を返す
-async function plySkipBinary(file: File, at: number, elems: PlyElem[], little: boolean): Promise<number | null> {
+// 【変更 0.10976】要素の型の確かめと長さは ply_head の skip (要素ごとに err・決まった長さ size・項目ごとの [数の長さ, 数の型, 1 つの長さ] か [長さ])
+const PLY_COUNT: Record<number, (dv: DataView, little: boolean) => number> = {
+  [T.i8]: dv => dv.getInt8(0), [T.u8]: dv => dv.getUint8(0), [T.i16]: (dv, l) => dv.getInt16(0, l), [T.u16]: (dv, l) => dv.getUint16(0, l),
+  [T.i32]: (dv, l) => dv.getInt32(0, l), [T.u32]: (dv, l) => dv.getUint32(0, l), [T.f32]: (dv, l) => dv.getFloat32(0, l), [T.f64]: (dv, l) => dv.getFloat64(0, l)
+};
+async function plySkipBinary(file: File, at: number, elems: PlySkip[], little: boolean): Promise<number | null> {
   for (const el of elems) {
-    for (const p of el.props) { if (!PLY_TYPES[p.type] || (p.list && !PLY_TYPES[p.list[0]])) throw new UserError('PLY の型 ' + (p.list ? p.list[0] + '/' : '') + p.type + ' には対応していません'); }
-    if (!el.props.some(p => p.list)) { at += el.n * el.props.reduce((a, p) => a + PLY_TYPES[p.type][0], 0); continue; }
+    if (el.err) throw new UserError(el.err);
+    if (el.size !== undefined) { at += el.n * el.size; continue; }
     const CH = 1 << 20;
     let buf = new Uint8Array(0), bufAt = at;
     const need = async (end: number): Promise<boolean> => {
@@ -839,13 +797,13 @@ async function plySkipBinary(file: File, at: number, elems: PlyElem[], little: b
       return end <= bufAt + buf.length;
     };
     for (let i = 0; i < el.n; i++) {
-      for (const p of el.props) {
-        if (!p.list) { at += PLY_TYPES[p.type][0]; continue; }
-        const [cn, cg] = PLY_TYPES[p.list[0]];
+      for (const p of el.props!) {
+        if (p.length === 1) { at += p[0]; continue; }
+        const [cn, cg, sz] = p;
         if (!(await need(at + cn))) return null;
-        const cnt = (new DataView(buf.buffer, buf.byteOffset + (at - bufAt), cn) as any)[cg](0, little) as number;
+        const cnt = PLY_COUNT[cg](new DataView(buf.buffer, buf.byteOffset + (at - bufAt), cn), little);
         if (!Number.isSafeInteger(cnt) || cnt < 0) throw new FormatError('PLY の要素 ' + el.name + ' のリストの数が正しくありません');
-        at += cn + cnt * PLY_TYPES[p.type][0];
+        at += cn + cnt * sz;
       }
     }
   }
@@ -890,22 +848,13 @@ function lzfDecompress(src: Uint8Array, outLen: number): Uint8Array {
 // PCD を読む (ascii・binary・binary_compressed。x y z と色・強さ)
 async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
   const head = new Uint8Array(await file.slice(0, 1 << 14).arrayBuffer());
-  const txt = new TextDecoder('latin1').decode(head);
-  // 【修正 0.769】DATA の行の終わりは、空白・タブと 1 組の改行だけ。0.766 までは \s* が本体の先頭の 0A・0D・20 のバイトまで呑み、
-  // バイナリの座標の読み出しの位置がずれた (0.680 のレビューの PCD バイナリ)
-  const m = /\n[ \t]*DATA[ \t]+(\w+)[ \t]*\r?\n/.exec('\n' + txt);
-  if (!m) throw new FormatError('PCD ファイルではありません');
-  const bodyAt = m.index + m[0].length - 1;          // 先頭に足した 1 文字ぶん
-  const h: Record<string, string[]> = {};
-  for (const l of ('\n' + txt).slice(0, m.index + 1).split(/\r?\n/)) { const t = l.trim().split(/\s+/); if (t[0] && !t[0].startsWith('#')) h[t[0].toUpperCase()] = t.slice(1); }
-  const fields = h.FIELDS || [], sizes = (h.SIZE || []).map(Number), types = h.TYPE || [], counts = (h.COUNT || fields.map(() => '1')).map(Number);
-  const npts = Number((h.POINTS || [])[0]) || Number((h.WIDTH || ['0'])[0]) * Number((h.HEIGHT || ['1'])[0]);
-  const data = m[1].toLowerCase();
-  const fi = (n: string) => fields.indexOf(n);
-  const ix = fi('x'), iy = fi('y'), iz = fi('z');
-  if (ix < 0 || iy < 0 || iz < 0) throw new FormatError('PCD に x y z がありません');
-  let irgb = fi('rgb'); if (irgb < 0) irgb = fi('rgba');
-  const iint = fi('intensity');
+  // 【変更 0.10976】見出しの読み (DATA の行・FIELDS・SIZE・TYPE・COUNT・点の数・x y z と色・強さの位置) は部品 (pts_text_head.rs の pcd_head)。
+  //   0.10975 までの TypeScript は tests/unit/ref/points-10976/point-read.ts。数は文字で受けて Number で戻す (NaN・-0 も同じ)
+  const h = headJson<{ err?: [number, string]; bodyAt: number; data: string; dataRaw: string; fields: string[]; sizes: string[]; types: string[]; counts: string[]; npts: string; idx: number[] }>(
+    (k, p, n) => k.pcd_head(p, n), head);
+  const bodyAt = h.bodyAt, data = h.data, fields = h.fields, types = h.types;
+  const sizes = h.sizes.map(Number), counts = h.counts.map(Number), npts = Number(h.npts);
+  const [ix, iy, iz, irgb, iint] = h.idx;
   const sp = new Sampler(o.cap, npts, irgb >= 0, iint >= 0, false);
   const k = sp.step;
   const offs: number[] = []; let rec = 0;
@@ -948,7 +897,7 @@ async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
     if (rest.trim()) pcdLine(rest);   // 【追加 0.648】末尾に改行の無い最後の行も読む (D03)
     return sp.finish(row, 'PCD (ASCII)', short ? [short.toLocaleString('ja-JP') + ' 行は値の数が足りず、飛ばしました'] : []);
   }
-  if (data !== 'binary' && data !== 'binary_compressed') throw new UserError('PCD の DATA ' + m[1] + ' には対応していません');
+  if (data !== 'binary' && data !== 'binary_compressed') throw new UserError('PCD の DATA ' + h.dataRaw + ' には対応していません');
   if (!(rec > 0)) throw new FormatError('PCD の SIZE・COUNT が正しくありません');   // 【追加 0.515】0 だと点の数が無限になり、固まる
   const bodyLen = file.size - bodyAt;
   // 【変更 0.9781】2 進の記録を読むのは部品 (pts_records)。欄の型は 0.9780 までの rd と同じ: F は 4 バイトなら float32・ほかは float64、
