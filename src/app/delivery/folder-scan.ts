@@ -13,7 +13,7 @@ import { TreeAuth } from './tree-auth';   // 【変更 0.450】0.449 までは 1
 import { InspectStore } from './inspect-store';   // 【追加 0.1063】
 import { XmlInTree } from './xml-in-tree';   // 【変更 0.1012】0.1011 までは formats/data/data-tree の中継から
 import { FileOrder } from '../shell/file-order';   // 【追加 0.768】ファイルの順序
-import { compareFileName, createXmlOrderCollector, xmlProfileAt } from '../shell/tree-sort';
+import { compareFileName } from '../shell/tree-sort';
 import type { SortMeta } from '../shell/tree-sort';
 import type { ScanFile } from '../base/file-rec';
 import { isMissingScanFile, missingScanFile } from '../base/file-rec';
@@ -21,7 +21,7 @@ import type { TreeDataNode } from '../shell/tree-view';
 import { ReadLog } from '../base/read-log';   // 【追加 0.861】
 import { FormatSummary } from './format-summary';   // 【追加 0.867】
 import { SpecCheck } from './spec-check-view';   // 【追加 0.963】
-import { metaScan } from './meta-scan';   // 【追加 0.11071】
+import { metaScan, type MetaXmlFile } from './meta-scan';   // 【追加 0.11071】
 import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 import { yieldToMain } from '../../common/yield-main';   // 【追加 0.5021】
 import { errMessage } from '../../common/errors';   // 【追加 0.5061】
@@ -512,10 +512,9 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   let folderMetadataMap: Record<string, { html: string; tooltip: string; attrs: RecordItem[] }> = {};
   // 【追加 0.768】ファイルの順序 (左ツリーのソート) の材料。管理 XML の記載の位置・管理番号・日付を、下の照合 (pickXmlTarget) で
   // 決まった実ファイルごとに控える。対応表 (shell/tree-sort の XML_PROFILES) にある種類の XML だけ。parsedDoc を捨てる前に取り出す
-  const orderCol = createXmlOrderCollector();
   // 【追加 0.1040】管理ファイルに書かれているのに無いファイル (使う人の目で通しで使った確認_1011 の #1)。0.1011 までは知らせが数秒出るだけで、
   // ツリー・一覧からは黙って消え、検査員が欠けに気付けなかった。記録の属性・分類を作り、ツリーと一覧に「ファイルなし」の行で残す
-  const missingRecs: { xmlKey: string; xmlDir: string; rel: string; meta: FileMeta; leaf: Element; profile: ReturnType<typeof xmlProfileAt>; xmlDirLower: string }[] = [];
+  const missingRecs: { xmlKey: string; xmlDir: string; rel: string; meta: FileMeta; leafNo: number; xmlFile: MetaXmlFile; profile: boolean; xmlDirLower: string }[] = [];
   const xmlFileDirs = new Map<string, Map<string, number>>();   // 管理ファイル → 書かれたファイルが見つかったフォルダ (元の大文字・小文字) と数
   let infoSliceT0 = -Infinity;
   for (let i = 0; i < xmlFiles.length; i++) {
@@ -533,7 +532,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     const upperName = xmlFile.name.toUpperCase();
     const xmlDirLower = (xmlFile.customPath || xmlFile.name).toLowerCase().replace(/[^/]*$/, '');   // 【追加 0.279】XML のあるフォルダ (末尾 /)
     const xmlDelivery = deliveryOfPath(xmlFile.customPath);   // 【追加 0.280】XML のある成果品の根
-    const orderProfile = xmlProfileAt(xmlFile.xmlProfile ?? -1);   // 【追加 0.768】ルート要素と DTD で種類を見分ける (無ければ順序の材料にしない)
+    const orderProfile = (xmlFile.xmlProfile ?? -1) >= 0;   // 【追加 0.768】ルート要素と DTD で種類を見分ける (無ければ順序の材料にしない)
     const xmlKey = (xmlFile.customPath || xmlFile.name).toLowerCase();
     if (!upperName.startsWith('INDEX_')) {
       let fIdParts = ["root"];
@@ -609,7 +608,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
           missingRecs.push({ xmlKey, xmlDir: (xmlFile.customPath || xmlFile.name).replace(/[^/]*$/, ''), rel: textVal.replaceAll('\\', '/'),
             meta: { html: rn ? recordItemsHtml(textVal, items) : '', treeExtra: smart ? smart.full : '', hasRef: false, refFiles: [],
               group: rn ? r.group : null, fields: recordFieldsOf(items), title: smart ? smart.title : '', attrs: items },
-            leaf: leaf as Element, profile: orderProfile, xmlDirLower });
+            leafNo: dl.no, xmlFile, profile: orderProfile, xmlDirLower });
         }
         if (actualFile) {
           let actualFilePath = (actualFile.customPath || actualFile.name).toLowerCase();
@@ -620,7 +619,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
             if (!m) xmlFileDirs.set(xmlKey, m = new Map());
             m.set(dir, (m.get(dir) || 0) + 1);
           }
-          if (strong && orderProfile) orderCol.note(orderProfile, leaf as Element, xmlKey, xmlDirLower, actualFilePath);   // 【追加 0.768】
+          if (strong && orderProfile) scan.note(xmlFile, dl.no, xmlKey, xmlDirLower, actualFilePath);   // 【追加 0.768】
           if (!strong && metadataMap[actualFilePath]) continue;
           if (strong) {
             // 【追加 0.953】ファイルの上のフォルダにある XML (図面なら DRAWINGF の DRAWING.XML) の記録を、よそのフォルダの XML
@@ -684,7 +683,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       if (seen.has(key) || existing.has(key)) continue;
       seen.add(key);
       metadataMap[key] = m.meta;
-      if (m.profile) orderCol.note(m.profile, m.leaf, m.xmlKey, m.xmlDirLower, key);   // 管理番号・日付の順にも並ぶように
+      if (m.profile) scan.note(m.xmlFile, m.leafNo, m.xmlKey, m.xmlDirLower, key);   // 管理番号・日付の順にも並ぶように
       phantoms.push(missingScanFile(name, p));
     }
   }
@@ -746,6 +745,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     rootAttrHtml = `<div class="attr-row attr-header">全体情報: ${escapeHtml(rootName)}</div><div class="attr-row attr-note">管理XMLが見つかりません。</div>`;
     rootTooltipHtml = rootAttrHtml;
   }
+  const orderInfo = scan.orders();   // 【追加 0.11171】管理ファイルに書かれた順・管理番号・日付 (scan.note で集めたもの)
   scan.end();   // 【変更 0.11072】項目を引く (scan.items) のはここまで
   // 【追加 0.1048】合計の大きさと収まる媒体を全体情報の終わりに足す (#16)
   {
@@ -841,7 +841,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
           displayText += ` <span style="font-size: 1.1em; margin-left: 4px;" title="参考図あり">🗺️</span>`;
         }
         {   // 【追加 0.768】
-          const oi = orderCol.info.get(mapKey);
+          const oi = orderInfo.get(mapKey);
           sortMeta.set(nodeId, {
             name: part, scanOrder: fileCounter,
             mtime: typeof f.lastModified === 'number' && f.lastModified > 0 ? f.lastModified : null,

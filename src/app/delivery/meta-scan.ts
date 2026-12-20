@@ -18,6 +18,8 @@ function packU16(strs: string[]): Uint8Array {
   }
   return new Uint8Array(a.buffer);
 }
+/** 管理ファイルに書かれた 1 ファイルの記載 (順・管理番号・日付) */
+export interface XmlOrder { xml: string; rec: number; child: number; profile: string; serial: number | null; serialTag: string; day: number | null; dateTag: string; dateRaw: string; dup: boolean }
 export interface MetaXmlFile { name: string; customPath?: string; parsedDoc?: Document; xmlRoot?: string; scanIdx?: number; xmlProfile?: number }
 interface Read { land?: 1; skim?: string; broken?: 1; root?: string; used?: boolean; idx?: number; profile?: number }
 
@@ -75,6 +77,25 @@ export function metaScan(names: string[], skimChars: number) {
         r.items = (r.items as [string, string, number][]).map(([tag, value, isRef]) => ({ tag, value, isRef: isRef === 1 }));
         return r;
       });
+    },
+    /** 【追加 0.11171】ファイル名の葉 (leafNo) の記載を、管理 XML の種類 (f.xmlProfile) の表に従って集める。集めたら true。
+     *  xml は XML の相対パス (小文字)・xmlDir は XML のあるフォルダ (小文字・末尾 /)・fileKey は実ファイルのパス (小文字) */
+    note(f: MetaXmlFile, leafNo: number, xml: string, xmlDir: string, fileKey: string): boolean {
+      return call(put => {
+        const b = put(packU16([xml, xmlDir, fileKey]));
+        if (f.scanIdx === undefined || f.xmlProfile === undefined || f.xmlProfile < 0) throw new Error('scan_note');
+        const r = k.scan_note(id, f.scanIdx, leafNo, f.xmlProfile, b.ptr, b.len / 2);
+        if (r < 0) throw new Error('scan_note');
+        return r === 1;
+      });
+    },
+    /** 【追加 0.11171】集めた記載 (実ファイルのパス (小文字) ごと) */
+    orders(): Map<string, XmlOrder> {
+      const m = new Map<string, XmlOrder>();
+      if (k.scan_orders(id) !== 0) throw new Error('scan_orders');
+      for (const [key, xml, rec, child, profile, serial, serialTag, day, dateTag, dateRaw, dup] of JSON.parse(new TextDecoder().decode(takeResult(k))) as [string, string, number, number, string, number | null, string, number | null, string, string, number][])
+        m.set(key, { xml, rec, child, profile, serial, serialTag, day, dateTag, dateRaw, dup: dup === 1 });
+      return m;
     },
     /** 【追加 0.11151】記録 (rec は record の rec) の表題・種類 (extractSmartLabel) */
     smart(f: MetaXmlFile, rec: number, actual: string): { type: string; title: string; full: string } {
