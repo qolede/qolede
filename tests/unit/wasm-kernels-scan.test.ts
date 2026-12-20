@@ -6,6 +6,7 @@
 import { describe, expect, test } from 'vitest';
 import { metaScan, type MetaXmlFile } from '../../src/app/delivery/meta-scan';
 import * as Ref from './ref/folder-scan-ts/pass1';
+import { detectXmlProfileRef, extractFolderItems } from './ref/folder-scan-ts/items';
 
 const N = Number(process.env.KERNELS_FUZZ || 400);
 let seed = Number(process.env.KERNELS_SEED || 11345) >>> 0;
@@ -35,13 +36,18 @@ function mgmt(names: string[]): string {
       for (let j = sibs.length - 1; j > 0; j--) { const k = rnd(j + 1); [sibs[j], sibs[k]] = [sibs[k], sibs[j]]; }
       parts.push(rnd(2) ? el(pick(['フォルダ情報', 'record', 'その他情報']), sibs.join('')) : sibs.join(''));
     } else if (r < 4) parts.push(el(LEAF(), v(esc(VAL(names)))));
-    else parts.push(el('情報', el(LEAF(), esc(VAL(names))) + (rnd(2) ? '<empty/>' : '') + el(LEAF(), esc(VAL(names)))));
+    else {
+      let inner = el(LEAF(), esc(VAL(names))) + (rnd(2) ? '<empty/>' : '') + el(LEAF(), esc(VAL(names)));
+      for (let d = 1 + rnd(4); d > 0; d--) inner = pick(['', '', '']) + el(pick(['情報', '写真情報', 'REC_X', 'rec', 'File', 'FILE', 'サブフォルダ情報', 'ファイル情報', 'g', 'g', 'g']), inner + (rnd(3) === 0 ? el(LEAF(), esc(VAL(names))) : ''));
+      const reps = 1 + rnd(3);   // 同じ名前のまとまりが並ぶ (group に (1)・(2) が付く)
+      if (reps > 1 && rnd(2)) parts.push(el(pick(['top', 'データ', 'REC']), inner.repeat(reps))); else for (let k = 0; k < reps; k++) parts.push(inner);
+    }
   }
   return parts.join(pick(['', '\n', ' ']));
 }
 function wrap(root: string, body: string): string {
   let head = pick(['', '<?xml version="1.0" encoding="Shift_JIS"?>', '<?xml version="1.0"?>\n', '\uFEFF<?xml version="1.0" encoding=\'UTF-8\' standalone="yes"?>', '<?xml version="1.0" ENCODING="x"?>', '<?xml  version="1.0"  encoding = "UTF-8" ?>', '  ']);
-  if (rnd(8) === 0) head += pick(['<!DOCTYPE ' + root + ' SYSTEM "x.dtd">', '<!-- 注釈 -->']);
+  if (rnd(4) === 0) head += pick(['<!DOCTYPE ' + root + ' SYSTEM "' + pick(['x.dtd', 'PHOTO05.DTD', 'MEET04.DTD', 'DRAW04.DTD', 'a/REGIST06.DTD', '..\\OTHRS.DTD', 'REGIST.DTD', 'REGISTx.DTD', 'REGIST06.DTDx', 'Regist06.dtd.bak', 'plan1.dtd', 'c:\\z\\Regist07.dtd']) + '">', '<!-- 注釈 -->', '<!DOCTYPE ' + root + ' PUBLIC "-//x//" "PHOTO.DTD">']);
   const ns = pick(['', '', ' xmlns="http://x/y"', ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="a.xsd"', ' xmlns="a" xmlns:p="b"', ' DTD_version="4.0"', ' fooxmlns="a"', ' xmlns ="a"']);
   const pre = rnd(6) === 0 && !root.includes(':') ? 'p:' : '';   // 「p:q:data」(ブラウザーでは壊れた XML) は作らない
   const pns = pre && !ns.includes('xmlns:p') ? ' xmlns:p="urn:p"' : '';   // 同じ属性が 2 つ (ブラウザーでは壊れた XML、happy-dom は通す) は作らない
@@ -73,7 +79,7 @@ function caseOf() {
     const r = rnd(10);
     const name = r < 2 ? pick(['INDEX_C.XML', 'index_d.xml', 'INDEX_C.xml']) : r < 4 ? (dir ? dir.split('/').slice(-2, -1)[0] + pick(['.XML', '.xml']) : 'TOP.XML') : pick(['DATA.XML', 'A.XML', 'PHOTO.XML', 'X.xml']);
     const kind = rnd(10);
-    const text = kind < 6 ? wrap(pick(['photodata', 'drawingdata', 'othrsdata', 'constdata', 'p:x', 'meetdata']), mgmt(names)) : kind < 7 ? landXml() : kind < 9 ? dataXml(names) : pick(['', ' ', 'not xml', '<a>', '<a></b>', '<?xml version="1.0"?>', '<a/>', '<!-- only -->']);   // 知らない実体参照・同じ属性 2 つはブラウザーでは壊れた XML (happy-dom は通すので入れない)
+    const text = kind < 6 ? wrap(pick(['photodata', 'drawingdata', 'othrsdata', 'constdata', 'p:x', 'meetdata', 'plandata', 'registerdata', 'PhotoData', 'othrsdata']), mgmt(names)) : kind < 7 ? landXml() : kind < 9 ? dataXml(names) : pick(['', ' ', 'not xml', '<a>', '<a></b>', '<?xml version="1.0"?>', '<a/>', '<!-- only -->']);   // 知らない実体参照・同じ属性 2 つはブラウザーでは壊れた XML (happy-dom は通すので入れない)
     xmls.push({ path: top + '/' + dir + name, name, text });
     if (!names.includes(name)) names.push(name);
     if (rnd(2)) { const n2 = pick(['D1.XML', 'D2.xml', 'LOG.XML']); xmls.push({ path: top + '/' + dir + n2, name: n2, text: dataXml(names) }); }   // 同じフォルダの 2 つ目 (読み飛ばしの道)
@@ -84,26 +90,41 @@ function caseOf() {
 function newPass(names: string[], xmls: { path: string; name: string; text: string }[], skim: number) {
   const s = metaScan(names, skim);
   const out: [string | undefined, boolean, string][] = [];
+  const fs: MetaXmlFile[] = [];
   try {
     for (const x of xmls) {
       const f: MetaXmlFile = { name: x.name, customPath: x.path };
+      fs.push(f);
       try { s.xml(f, x.text); out.push([f.xmlRoot, !!f.parsedDoc, '']); } catch (e) { out.push([undefined, false, String((e as Error).message)]); }
     }
-    return { out, folders: s.folders() };
+    // 後の走査が使う XML (DOM を残したもの) の項目と種類 (extractFolderItems・detectXmlProfile)
+    const used: unknown[] = [];
+    xmls.forEach((x, i) => {
+      if (!out[i][1]) return;
+      const f = fs[i];
+      used.push([f.xmlProfile, s.items(f, false), s.items(f, true)]);
+    });
+    return { out, folders: s.folders(), used };
   } finally { s.end(); }
 }
 
 describe('1 回目のなめ (scan_meta.rs) が 0.11344 の TypeScript と同じ', () => {
   test('乱数の成果品 ' + N + ' 個', () => {
-    let land = 0, skimmed = 0, kept = 0, broken = 0, folders = 0;
+    let land = 0, skimmed = 0, kept = 0, broken = 0, folders = 0, shallow = 0, deepItems = 0, grouped = 0, numbered = 0;
+    const profiles = new Set<number>();
     for (let i = 0; i < N; i++) {
       const c = caseOf();
-      const want = Ref.metaPass1(c.names, c.xmls, c.skim);
+      const want: any = Ref.metaPass1(c.names, c.xmls, c.skim);
+      want.used = c.xmls.filter((_, k) => want.out[k][1]).map(x => { const d = new DOMParser().parseFromString(Ref.stripXmlDeclEncoding(x.text).replace(/\bxmlns="[^"]*"/gi, ''), 'text/xml'); return [detectXmlProfileRef(d), extractFolderItems(d), extractFolderItems(d, true)]; });
       const got = newPass(c.names, c.xmls, c.skim);
       if (JSON.stringify(got) !== JSON.stringify(want) && process.env.KERNELS_DUMP) require("fs").writeFileSync(process.env.KERNELS_DUMP, JSON.stringify({ c, got, want }, null, 1));
       if (JSON.stringify(got) !== JSON.stringify(want)) expect({ i, c, got }).toEqual({ i, c, got: want });
       for (const o of want.out) { if (o[0] === 'LandXML') land++; else if (o[2]) broken++; else if (o[1]) kept++; }
       folders += Object.keys(want.folders).length;
+      for (const u of want.used as [number, { group?: string }[], { group?: string }[]][]) {
+        if (u[0] >= 0) profiles.add(u[0]);
+        shallow += u[1].length; deepItems += u[2].length; grouped += u[2].filter(x => x.group).length; numbered += u[2].filter(x => x.group?.includes(' (')).length;
+      }
       skimmed += want.out.filter((o, k) => !o[1] && !o[2] && o[0] !== 'LandXML' && c.xmls[k].text.length >= c.skim).length;
     }
     expect(land).toBeGreaterThan(N / 10);
@@ -111,10 +132,15 @@ describe('1 回目のなめ (scan_meta.rs) が 0.11344 の TypeScript と同じ'
     expect(kept).toBeGreaterThan(N);
     expect(skimmed).toBeGreaterThan(N / 5);
     expect(folders).toBeGreaterThan(N / 2);
+    expect(profiles.size).toBe(6);   // 6 種類とも当たる
+    expect(shallow).toBeGreaterThan(N);
+    expect(deepItems).toBeGreaterThan(shallow);
+    expect(grouped).toBeGreaterThan(N / 2);
+    expect(numbered).toBeGreaterThan(N / 20);
   }, 120_000);
   test('前の試験の例 (0.904 の置き場所・0.4001 の LandXML・0.693 の宣言の encoding・0.1042 のフォルダの道筋)', () => {
     // 宣言の値を ' で囲むと happy-dom の DOMParser は壊れた宣言とする (ブラウザーは読む) ので、version は " で
-    const same = (names: string[], xmls: { path: string; name: string; text: string }[], skim = 1e9) => expect(newPass(names, xmls, skim)).toEqual(Ref.metaPass1(names, xmls, skim));
+    const same = (names: string[], xmls: { path: string; name: string; text: string }[], skim = 1e9) => { const g = newPass(names, xmls, skim); expect({ out: g.out, folders: g.folders }).toEqual(Ref.metaPass1(names, xmls, skim)); }
     const x = (path: string, text = '<r><a>1.5</a></r>') => ({ path, name: path.split('/').pop()!, text });
     same([], ['ROOT/INDEX_C.XML', 'ROOT/OTHER.XML', 'ROOT/ICON/DATA/S0001.xml', 'ROOT/ICON/DATA/S0002.xml', 'ROOT/ICON/DATA/S0003.xml', 'ROOT/ICON/DATA/DATA.XML',
       'ROOT/PHOTO/PHOTO.XML', 'ROOT/SUB/INDEX_D.XML', 'ROOT/SUB/A.XML', 'ROOT/SUB/B.XML', 'ROOT/SUB/b.xml'].map(p => x(p)));

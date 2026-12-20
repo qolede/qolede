@@ -3,7 +3,7 @@
 // 管理 XML は実際の読み取り (detectXmlProfile・createXmlOrderCollector) に読ませ、期待の順はファイルの id で比べる。
 import { describe, expect, test } from 'vitest';
 import {
-  createXmlOrderCollector, dateKeyOf, dateSourceOf, detectXmlProfile, exifTimeOfDay, fileIdsInOrder, missingCount, modeAvailable,
+  createXmlOrderCollector, dateKeyOf, dateSourceOf, exifTimeOfDay, fileIdsInOrder, missingCount, modeAvailable,
   normalizeSerial, parseXmlDate, readRecordKeys, sortFolderFileChildren
 } from '../../src/app/shell/tree-sort';
 import type { FileOrderMode, SortMeta } from '../../src/app/shell/tree-sort';
@@ -298,6 +298,7 @@ describe('比較の一貫性 (レビュー指摘: 同値の比較が循環しな
 
 // 【追加 0.992】台帳 (REGISTER.XML)
 import { groupSpecForFolder, extractGroupPath } from '../../src/app/delivery/file-kinds';
+import { detectXmlProfile } from './ref/folder-scan-ts/items';   // 【変更 0.11345】フォルダの項目・XML の種類は rust/kernels に移した。0.11021 までの控えで試す (突き合わせは wasm-kernels-scan)
 describe('台帳 (REGISTER.XML、0.992)', () => {
   const reg = (root: string) => '<?xml version="1.0"?>\n<!DOCTYPE ' + root + ' SYSTEM "REGIST06.DTD">\n<' + root + '><台帳情報><資料名>舗装台帳</資料名>' +
     '<台帳管理区分-大分類>道路</台帳管理区分-大分類><台帳管理区分-小分類>舗装</台帳管理区分-小分類>' +
