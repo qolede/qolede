@@ -115,8 +115,9 @@ export interface DrawingProps { a: AnchorProps | null; i: 0 | 1; n: number; c: '
 export function readDrawing(dr: Element): DrawingProps { return propOf(dr, 12) as DrawingProps; }
 /** 【追加 0.11035】表 (w:tbl) の読み (rust/kernels/src/docx.rs の tbl_json)。t は表の設定、g は列の幅、r は行の並び (k は w:tr の表の子孫の番号 [descendants]、
  *  p は行の設定、c は [w:tc の番号, セルの設定] の並び。sdt・customXml の中の行・セルもほどいてある) */
-export interface TblRow { k: number; p: TrProps | null; c: [number, TcProps | null][]; }
-export interface TblRead { t: TblProps | null; g: number[]; r: TblRow[]; }
+// 【変更 0.11044】行の開始列 b・a・e と、セルの開始列 g・列の数 span・縦に結合した行数 rs・結合で隠れる印 hidden (0/1) も Rust が出す。ge は列の数
+export interface TblRow { k: number; p: TrProps | null; b: number; a: number; e: number; c: [number, TcProps | null, number, number, number, number][]; }
+export interface TblRead { t: TblProps | null; g: number[]; ge: number; r: TblRow[]; }
 export function readTbl(tbl: Element): TblRead { return propOf(tbl, 13) as TblRead; }
 /** 【追加 0.10881】VML の図形の節 (読みは rust/kernels/src/docx.rs の vml_json。p は親の節の番号 [-1 は上]、k は親の要素の子の番号、
  *  pos はグループの中の位置 px、line は線 [x1, y1, x2, y2, 色, 太さ]、g は描く形 [ellipse, cx, cy, rx, ry] か [rect, x, y, 幅, 高さ, rx]、
