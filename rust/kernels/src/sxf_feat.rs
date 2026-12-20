@@ -104,7 +104,7 @@ fn starts16(s: &[u16], i: usize, p: &[u8]) -> bool { i <= s.len() && s.len() - i
 fn index16(s: &[u16], from: usize, p: &[u8]) -> Option<usize> { (from..s.len()).find(|&i| starts16(s, i, p)) }
 fn hex_of(s: &[u16]) -> Option<u32> { let mut v = 0u32; for &c in s { v = v * 16 + char::from_u32(c as u32)?.to_digit(16)?; } Some(v) }
 /// p21DecodeStepString(s, false, bs)
-fn decode16(s0: &[u16], bs: bool) -> U16s {
+pub(crate) fn decode16(s0: &[u16], bs: bool) -> U16s {
     if s0.is_empty() || (!s0.contains(&92) && !s0.windows(2).any(|w| w == [39, 39])) { return s0.to_vec(); }
     let mut s: U16s = s0.to_vec();
     let mut sb: U16s = Vec::with_capacity(s.len());
