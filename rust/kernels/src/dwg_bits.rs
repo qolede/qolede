@@ -32,6 +32,8 @@ pub(crate) const E_HATCH_EDGE: i32 = 10;
 pub(crate) const E_ATT_SCALE: i32 = 11;
 /// 【追加 0.10821】R2018 の複数行の属性の段の数が範囲の外 (RangeError、REC 42 = その数)
 pub(crate) const E_ATT_COLS: i32 = 12;
+/// 【追加 0.10952】図形の中の ACIS (版 1) の長さの合計が上限を越える (RangeError)
+pub(crate) const E_ACIS_BIG: i32 = 13;
 
 pub(crate) type R<T> = Result<T, i32>;
 

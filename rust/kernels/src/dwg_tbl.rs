@@ -1,8 +1,9 @@
 //! 【追加 0.10892】DWG の表のオブジェクト (画層・線種・文字スタイルなど) の読み。1 回の呼び出しで、表の共通の見出し・種類ごとのデータ・
 //! ハンドルの区画の位置決め (BaseDwgParser.handleSectionReader と同じ) とハンドルの並びを読み、JS は名前の解決と物作りだけをする。
 //! 並びは 0.10891 までの dwg-base.ts と同じ (凍結した TypeScript と tests/unit/dwg-ent-body.test.ts で比べる)
-use crate::dwg_bits::{Bits, HRef, R};
+use crate::dwg_bits::{Bits, HRef, R, E_ACIS_BIG, E_END};
 use crate::dwg_obj::{data, put_h, rec, tbl_head};
+use crate::set_result;
 
 /// 名前 (readNameString): 文字の流れがあれば TU、無ければ本体の流れの T。REC at = 1 (T) か 2 (TU)、at+1 = 位置、at+2 = 長さ
 fn name(r: &mut Bits, sr: Option<&mut Bits>, out: &mut Vec<u8>, at: usize) -> R<()> {
@@ -638,4 +639,65 @@ pub extern "C" fn dwg_hseq(pos: f64, end: f64, n: f64, room: i32) -> i32 {
     }
     o[1] = r.pos as f64; o[9] = k as f64;
     0
+}
+
+/// readByteRun: 今の位置から n バイト (ビットの位置がずれていても 8 ビットずつ)。残りが足りなければ、読める所まで進めて止まる
+fn byte_run(r: &mut Bits, n: i64, out: &mut Vec<u8>) -> R<()> {
+    let p = r.pos;
+    if p < 0 { return Err(E_END); }
+    let room = (r.end - p).div_euclid(8);
+    if n > room { r.pos = p + room.max(0) * 8; return Err(E_END); }
+    let (i, sh) = ((p >> 3) as usize, (p & 7) as u32);
+    let d = r.d;
+    out.reserve(n as usize);
+    for k in 0..n as usize {
+        let a = d[i + k] as u32;
+        let b = if sh > 0 { d.get(i + k + 1).copied().unwrap_or(0) as u32 } else { 0 };
+        out.push((((a << sh) | (b >> (8 - sh).min(31))) & 0xFF) as u8);
+    }
+    r.pos = p + n * 8;
+    Ok(())
+}
+
+/// 【追加 0.10952】REGION・3DSOLID・BODY・サーフェスの図形の中の形 (ACIS) の読み (0.10951 までの _inlineAcis)。並びは 空の印 B・印 B・版 BS。
+/// 版 1 は「長さ BL + 隠した SAT の文字」を長さ 0 まで繰り返し (合計が max を越えたら止まる)、隠しを戻した文字を返す。版 2 は SAB が
+/// そのまま続き、データの終わり (start + ds、ds が 0 以下なら読み手の終わり) まで max バイトまでを返す。
+/// REC 1 = 読み終えた位置、8 = 0 空・1 SAT の文字・2 SAB・3 知らない版。RESULT = 文字か SAB のバイト
+#[no_mangle]
+pub extern "C" fn dwg_acis(pos: f64, end: f64, start: f64, ds: f64, max: f64) -> i32 {
+    let mut r = Bits::new(data(), pos as i64, end as i64);
+    let mut out: Vec<u8> = Vec::new();
+    let res = acis(&mut r, start, ds, max, &mut out);
+    let o = rec();
+    o[1] = r.pos as f64;
+    set_result(out);
+    match res { Ok(k) => { o[8] = k as f64; 0 } Err(e) => e }
+}
+fn acis(r: &mut Bits, start: f64, ds: f64, max: f64, out: &mut Vec<u8>) -> R<i32> {
+    rec()[8] = 0.0;
+    if r.bit()? { return Ok(0); }
+    r.bit()?;
+    let ver = r.bs()?;
+    if ver == 1 {
+        let mut total: f64 = 0.0;
+        loop {
+            let len = r.bl()?;
+            if len <= 0 { break; }
+            total += len as f64;
+            if total > max { return Err(E_ACIS_BIG); }
+            let at = out.len();
+            byte_run(r, len as i64, out)?;
+            for c in &mut out[at..] { let x = *c; *c = if x > 0x20 && x < 0x7f { 0x9f - x } else if x == 9 { 32 } else { x }; }
+        }
+        return Ok(1);
+    }
+    if ver == 2 {
+        let p = r.pos;
+        if p < 0 { return Ok(2); }
+        let lim = if ds > 0.0 { (start + ds).min(r.end as f64) } else { r.end as f64 };
+        let n = (((lim - p as f64) / 8.0).floor()).min(max).max(0.0);
+        byte_run(r, n as i64, out)?;
+        return Ok(2);
+    }
+    Ok(3)
 }
