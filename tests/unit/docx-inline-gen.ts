@@ -3,6 +3,7 @@
 import { DocxDoc } from '../../src/office-core/docx';
 import '../../src/office-core/page-flow';
 import { refRenderInline } from './ref/docx-inline-ts';
+import { refRunBase } from './ref/docx-run2-ts';
 import { W_NS } from './docx-props-gen';
 const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const M_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
@@ -50,7 +51,7 @@ export async function inlineEvents(p: Element, now: boolean, pageNum: number | u
   const ctx = { rels: RELS, pageNum };
   const R0 = { sz: 10 };
   if (now) await self.renderInline(p, pb, ctx, R0);
-  else await refRenderInline(self, p, pb, ctx, R0);
+  else { self.runBase = (R: unknown, rPr: Element | null) => refRunBase(self, R, rPr); await refRenderInline(self, p, pb, ctx, R0); }   // 【変更 0.11209】runBase は文字スタイルの名前を受けるようになった
   return JSON.stringify(ev);
 }
 export async function compareInline(i: number, parseDoc: (t: string) => Document): Promise<string | null> {
