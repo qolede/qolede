@@ -1,4 +1,4 @@
-// 【0.11343】凍結: 0.11342 の src/common/cad-name.ts (簡易整合確認の管理ファイルの中身を rust/kernels の spec_xml.rs・spec_tables.rs に移す前)。突き合わせ (wasm-kernels-spec.test.ts) の答え
+// 【0.11011】凍結: 0.11342 の src/common/cad-name.ts (簡易整合確認の管理ファイルの中身を rust/kernels の spec_xml.rs・spec_tables.rs に移す前)。突き合わせ (wasm-kernels-spec.test.ts) の答え
 // 【追加 0.1189】CAD 製図基準の図面・SAF・ラスタのファイル名を読む (cadName)。
 // 出典: CAD 製図基準 令和 7 年 12 月 (平成 29 年 3 月版から同じ形) 1-5-2 CAD データの名称・1-5-3 SAF ファイルの名称・1-5-4 ラスタ
 // ファイルの名称、地質・土質調査成果電子納品要領 R8.2 の正誤表 (2026-08-27・09-04、地質平面図・断面図も同じ形に直った)。

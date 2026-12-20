@@ -1,4 +1,4 @@
-// 【追加 0.11344】簡易整合確認 (src/common/spec-check.ts の specCheckSteps) のうち、管理ファイルの中身の後に見る所。0.11343 までは TypeScript
+// 【追加 0.11012】簡易整合確認 (src/common/spec-check.ts の specCheckSteps) のうち、管理ファイルの中身の後に見る所。0.11011 までは TypeScript
 // (tests/unit/ref/spec-check-ts/ に凍結):
 //   成果品の根 (specRoots)・管理ファイルの名前の打ち間違い (indexTypos)・管理ファイルか (isManagementXml)・要領の版 (specCode・specEdition・
 //   specMismatch)・ファイルとフォルダの名前と置き場所・管理ファイルに書かれていないファイル・フォルダの中身 (folderContents)・直し方の文 (fixFor)。
