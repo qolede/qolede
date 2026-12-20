@@ -21,8 +21,8 @@ import type { MLeaderLine } from '../../../../src/cad-engine/annot';
 import { ttfFamily } from '../../../../src/cad-engine/text-font';   // 【追加 0.4062】
 import { proxyBytesFromDxf, proxyGraphicsEntities } from '../../../../src/cad-engine/proxy-graphics';   // 【追加 0.1086】代理図形
 import { acisReveal, acisWireframe, parseAcis } from '../../../../src/cad-engine/acis';   // 【追加 0.1089】3D のソリッド・リージョンの形 (ACIS)
-import { buildMline } from '../../../../src/cad-engine/mline';   // 【追加 0.4161】多重線スタイル
-import type { MlineElement, MlineStyle, MlineVertex } from '../../../../src/cad-engine/mline';
+import { buildMline } from '../mline-ts';   // 【追加 0.4161】多重線スタイル
+import type { MlineElement, MlineStyle, MlineVertex } from '../mline-ts';
 import type { DwgFileInfo } from '../../../../src/cad-engine/dwg-info';   // 【追加 0.4611】DXF のファイルの情報も同じ形
 // 【追加 0.318】型。グループコードと値の組
 export interface DxfCode { code: number; value: string; bin?: Uint8Array; }
