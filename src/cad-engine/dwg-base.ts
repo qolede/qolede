@@ -142,7 +142,7 @@ export class BaseDwgParser {
   }
   /** 【追加 0.9873】読み手 r のデータを置いた部品 (ふつうはオブジェクトの区画の部品。別のバイト列の読み手なら、それを置いた部品を 1 つ控えて使い回す) */
   _dwgKx: DwgKernel | null = null;
-  _kernOf(r: DwgBitReader): DwgKernel {
+  _kernOf(r: { data: Uint8Array }): DwgKernel {   // 【変更 0.10953】データだけを見る (クラスの表はバイト列を渡す)
     const K = this._dwgK;
     if (K && K.data === r.data) return K;
     if (!this._dwgKx || this._dwgKx.data !== r.data) this._dwgKx = new DwgKernel(r.data);
@@ -1618,34 +1618,26 @@ export class BaseDwgParser {
     } catch (e) { ParseWarn.skip("BaseDwgParser.readClasses", e); }
   }
   // 【追加 0.647】クラスの項目の列を読む。番号が 500 から順で名前が妥当なら true。classMap にはクラス番号 → 内部の番号を入れる
+  // 【変更 0.10953】読みは rust/kernels の dwg_tbl.rs の dwg_classes。ここは項目を前から見て、番号の並びと名前を確かめて表に入れるだけ。
+  // 不正な項目があればそこで false。読みが途中で止まったときは、そこまでの項目を見た後で、0.10952 までの catch と同じにする
   _readClassItems(data: Uint8Array, start: number, end: number, sr: DwgBitReader | null, out?: Map<number, number>): boolean {
-    const v = this.ver;
-    const r = new DwgBitReader(data, start, end);
-    if (this.textDecoder) r.setDecoder(this.textDecoder);
     const map = out || this.classMap!;
-    try {
-      if (v >= 18) { r.readBS(); r.readUnsignedByte(); r.readUnsignedByte(); r.readBit(); }
-      let expect = 500, n = 0;
-      while (r.position() < r.endBit - 16) {
-        const num = r.readBS();
-        r.readBS();
-        let dxf: string;
-        if (sr) { sr.readTU(); sr.readTU(); dxf = sr.readTU(); }
-        else { r.readText(); r.readText(); dxf = r.readText(); }
-        r.readBit();
-        r.readBS();
-        if (v >= 18) { r.readBL(); r.readBL(); r.readBL(); r.readBL(); r.readBL(); }
-        if (num !== expect || !/^[A-Za-z0-9_$ ]*$/.test(dxf || '')) return false;
-        expect++; n++;
-        const c = CLASS_TYPE[(dxf || '').toUpperCase()];
-        if (c !== undefined) map.set(num, c);
-        (this.classNames ||= new Map()).set(num, (dxf || '').toUpperCase());
-      }
-      return !sr || n > 0;
-    } catch (e) {
-      if (!sr) ParseWarn.skip("BaseDwgParser.readClasses", e);
+    const { F, n: cnt, st, b } = this._kernOf({ data }).classes(start, end, sr, this.ver);
+    const dec = { textDecoder: this.textDecoder };
+    let expect = 500, n = 0;
+    for (let i = 0; i < cnt; i++) {
+      const num = F[4 * i], dxf = DwgKernel.text(F, 4 * i + 1, b, dec);
+      if (num !== expect || !/^[A-Za-z0-9_$ ]*$/.test(dxf || '')) return false;
+      expect++; n++;
+      const c = CLASS_TYPE[(dxf || '').toUpperCase()];
+      if (c !== undefined) map.set(num, c);
+      (this.classNames ||= new Map()).set(num, (dxf || '').toUpperCase());
+    }
+    if (st) {
+      if (!sr) ParseWarn.skip("BaseDwgParser.readClasses", DwgKernel.error(st));
       return false;
     }
+    return !sr || n > 0;
   }
   // -------------------------------------------------------------------------------------------------
   // 図形の本体を読む。【変更 0.580】版の違いは this.ver で見る
