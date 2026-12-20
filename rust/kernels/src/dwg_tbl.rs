@@ -1,7 +1,7 @@
 //! 【追加 0.10892】DWG の表のオブジェクト (画層・線種・文字スタイルなど) の読み。1 回の呼び出しで、表の共通の見出し・種類ごとのデータ・
 //! ハンドルの区画の位置決め (BaseDwgParser.handleSectionReader と同じ) とハンドルの並びを読み、JS は名前の解決と物作りだけをする。
 //! 並びは 0.10891 までの dwg-base.ts と同じ (凍結した TypeScript と tests/unit/dwg-ent-body.test.ts で比べる)
-use crate::dwg_bits::{Bits, HRef, R, E_ACIS_BIG, E_END};
+use crate::dwg_bits::{bit_at, Bits, HRef, R, E_ACIS_BIG, E_END};
 use crate::dwg_obj::{data, put_h, rec, tbl_head};
 use crate::set_result;
 
@@ -750,6 +750,118 @@ fn classes(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, f: &mut Vec<f64>, ou
         f.extend_from_slice(&[num as f64, k, o as f64, n as f64]);
     }
     Ok(())
+}
+
+/// 【追加 0.11849】文字列の流れの範囲 (0.11848 までの DwgHelpers.stringStreamRange)。終わり end の 1 つ手前のビットが 1 なら、その前の 16 ビット
+/// (上位が立っていればさらに 16 ビット) が流れの大きさ。範囲が start より前に出るものは無し
+fn str_range(d: &[u8], start: i64, end: i64) -> Option<(i64, i64)> {
+    let fb = end - 1;
+    if fb < start || bit_at(d, fb) != 1 { return None; }
+    let rd = |p: i64| { let mut v: i64 = 0; for i in 0..16 { v = v * 2 + bit_at(d, p + i) as i64; } ((v >> 8) & 0xFF) | ((v & 0xFF) << 8) };
+    let (mut size, mut info) = (rd(fb - 16), 17i64);
+    if size & 0x8000 != 0 { size = (size & 0x7FFF) | (rd(fb - 32) << 15); info += 16; }
+    let e = end - info;
+    let st = e - size;
+    if st >= start && st < e { Some((st, e)) } else { None }
+}
+/// クラスの項目の列を読んで確かめる (0.11848 までの BaseDwgParser._readClassItems)。番号が 500 から 1 つずつ増え、名前が英数字・_・$・空白だけの
+/// 項目を前から採り、名前 (大文字) を ops に (0 = 名前の表に入れる・1 = クラスの表に入れる, 番号, 字数) と names に出す。
+/// 返すのは (採れたか, 止まった状態)。to_map が偽なら クラスの表に入れる分は pend に貯め、採れたときに呼ぶ側が足す
+fn class_items(d: &[u8], start: i64, end: i64, sr: Option<(i64, i64)>, ver: i32, label: &[u16], ops: &mut Vec<f64>, names: &mut Vec<u16>, pend: &mut Vec<f64>) -> (bool, i32) {
+    let mut r = Bits::new(d, start, end);
+    let mut s = sr.map(|(a, b)| Bits::new(d, a, b));
+    let mut f: Vec<f64> = Vec::new();
+    let mut out: Vec<u8> = Vec::new();
+    let st = match classes(&mut r, s.as_mut(), ver, &mut f, &mut out) { Ok(()) => 0, Err(e) => e };
+    let (mut expect, mut n) = (500.0f64, 0usize);
+    for it in f.chunks_exact(4) {
+        let (num, k, o, len) = (it[0], it[1], it[2] as usize, it[3] as usize);
+        let name: Vec<u16> = if len == 0 { Vec::new() } else {
+            let b = &out[o..o + len];
+            if k == 2.0 {
+                crate::textdec::decode16(encoding_rs::UTF_16LE, b, false).unwrap_or_default().into_iter().filter(|&c| c != 0).collect()
+            } else {
+                let mut v = crate::textdec::td(b, label, false).or_else(|| crate::textdec::decode16(encoding_rs::WINDOWS_1252, b, false)).unwrap_or_default();
+                while v.last() == Some(&0) { v.pop(); }
+                v
+            }
+        };
+        let ok = name.iter().all(|&c| c < 128 && ((c as u8).is_ascii_alphanumeric() || c == b'_' as u16 || c == b'$' as u16 || c == b' ' as u16));
+        if num != expect || !ok { return (false, 0); }
+        expect += 1.0; n += 1;
+        let up: Vec<u16> = name.iter().map(|&c| if (b'a' as u16..=b'z' as u16).contains(&c) { c - 32 } else { c }).collect();
+        let rec = [num, up.len() as f64];
+        pend.extend_from_slice(&[1.0, rec[0], rec[1]]);
+        ops.extend_from_slice(&[0.0, rec[0], rec[1]]);
+        names.extend_from_slice(&up);
+        names.extend_from_slice(&up);   // 名前の表とクラスの表の分 (pend の順に取り出す)
+    }
+    if st != 0 { return (false, st); }
+    (sr.is_none() || n > 0, 0)
+}
+
+/// 【追加 0.11849】AcDb:Classes の全部 (0.11848 までの BaseDwgParser.readClasses)。部品に置いたデータ (区画のバイト列) の見出しを読み
+/// (大きさ RL は 16 バイト目、R2010 の保守版 4 以上と R2018 からは RL が 1 つ多い、R2007 からはビット数 RL)、R2004 までは項目を大きさの所まで、
+/// R2007 からはビット数の終わりを 0, 1, -1, 2, -2, … 64, -64 ずらして文字の流れの範囲が見つかり、項目が採れる読み方を採る。
+/// OUT_F64 = (0 = 名前の表・1 = クラスの表, 番号, 名前の字数) を JS が入れる順に。名前 (大文字) は RESULT に UTF-16 LE で同じ順に。
+/// 返すのは 0 = 知らせ無し、-1 = 見出しが区画の外 (DataView の RangeError)、正 = 項目の読みが止まった状態 (R2004 まで)
+#[no_mangle]
+pub unsafe extern "C" fn dwg_classes_all(ver: i32, maint: i32, lp: *const u16, ln: usize) -> i32 {
+    let d = data();
+    let label = if ln == 0 { &[][..] } else { std::slice::from_raw_parts(lp, ln) };
+    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    o.clear();
+    let mut names: Vec<u16> = Vec::new();
+    let res = (|| -> i32 {
+        if d.len() < 24 { return 0; }
+        let u32_at = |p: usize| -> Option<f64> { if p + 4 > d.len() { None } else { Some(u32::from_le_bytes(d[p..p + 4].try_into().unwrap()) as f64) } };
+        let size = u32_at(16).unwrap();
+        let mut pos = 20usize;
+        if (ver >= 24 && maint > 3) || ver >= 32 { pos += 4; }
+        let mut bit_size = 0.0;
+        if ver >= 21 { match u32_at(pos) { Some(v) => bit_size = v, None => return -1 } pos += 4; }
+        let start = pos as i64 * 8;
+        let mut pend: Vec<f64> = Vec::new();
+        if ver < 21 {
+            let end = (20.0 + size).min(d.len() as f64) as i64 * 8;
+            let mut nm: Vec<u16> = Vec::new();
+            let mut ops: Vec<f64> = Vec::new();
+            let (_, st) = class_items(d, start, end, None, ver, label, &mut ops, &mut nm, &mut pend);
+            // クラスの表にはその場で入れる (項目ごとに クラスの表 → 名前の表 の順)
+            let mut at = 0usize;
+            for (a, b) in pend.chunks_exact(3).zip(ops.chunks_exact(3)) {
+                let n = a[2] as usize;
+                o.extend_from_slice(a); o.extend_from_slice(b);
+                names.extend_from_slice(&nm[at..at + n]); names.extend_from_slice(&nm[at + n..at + 2 * n]);
+                at += 2 * n;
+            }
+            return st;
+        }
+        let mut order: Vec<i64> = vec![0];
+        for k in 1..=64 { order.push(k); order.push(-k); }
+        for dd in order {
+            let end = start + bit_size as i64 + dd;
+            let Some(sb) = str_range(d, start, end) else { continue };
+            pend.clear();
+            let mut nm: Vec<u16> = Vec::new();
+            let mut ops: Vec<f64> = Vec::new();
+            let (ok, _) = class_items(d, start, sb.0, Some(sb), ver, label, &mut ops, &mut nm, &mut pend);
+            // 名前の表には試すたびに入る。クラスの表には採れたときだけ
+            let mut at = 0usize;
+            let mut cm: Vec<u16> = Vec::new();
+            for b in ops.chunks_exact(3) {
+                let n = b[2] as usize;
+                o.extend_from_slice(b);
+                names.extend_from_slice(&nm[at..at + n]);
+                cm.extend_from_slice(&nm[at + n..at + 2 * n]);
+                at += 2 * n;
+            }
+            if ok { o.extend_from_slice(&pend); names.extend_from_slice(&cm); return 0; }
+        }
+        0
+    })();
+    set_result(names.iter().flat_map(|c| c.to_le_bytes()).collect());
+    res
 }
 
 /// 【追加 0.10954】ヘッダーの変数 (0.10953 までの DwgHelpers.readHeaderVars と _readHeaderRest)。区画のバイト列 (部品に置いたデータ) で

@@ -25,7 +25,9 @@ describe.skipIf(!has)('クラスの表 (0.10953)', () => {
   test('並びどおり・縮める・崩す・乱数', async () => {
     const M = { ...(await import('./ref/dwg-ts/dwg-2000')), ...(await import('./ref/dwg-ts/dwg-2004')), ...(await import('./ref/dwg-ts/dwg-2010')) };
     const { DwgBitReader: RefReader } = await import('./ref/dwg-ts/dwg-bits');
-    const N = { ...(await import('../../src/cad-engine/dwg-2000')), ...(await import('../../src/cad-engine/dwg-2004')), ...(await import('../../src/cad-engine/dwg-2010')) };
+    // 【変更 0.11849】本体の _readClassItems は消した (readClasses ごと dwg_tbl.rs の dwg_classes_all)。項目の読みの部品 dwg_classes は、それを呼ぶ
+    //   凍結した写し (tests/unit/ref/dwg-classes-ts.ts) で引き続き確かめる。readClasses の全部は dwg-classes-11849.test.ts
+    const { ClassesTs } = await import('./ref/dwg-classes-ts');
     const { DwgPos: DwgBitReader } = await import('../../src/cad-engine/dwg-kernel');   // 【変更 0.11001】DwgBitReader は本体から外した
     const pick = (m: any, v: number) => v <= 15 ? m.Dwg2000Parser : v === 18 ? m.Dwg2004Parser : m.Dwg2010Parser;
     const warns: string[] = [];
@@ -64,13 +66,13 @@ describe.skipIf(!has)('クラスの表 (0.10953)', () => {
         sw.bits.forEach((x, i) => { if (x) u[at + (i >> 3)] |= 0x80 >> (i & 7); });
         const s: [number, number] | null = useSr ? [at * 8, at * 8 + sw.bits.length] : null;
         for (let end = w.bits.length; end >= shift; end -= 1 + (end % 3)) {
-          const a = one(pick(M, ver), RefReader, ver, u, shift, end, s), b = one(pick(N, ver), DwgBitReader, ver, u, shift, end, s);
+          const a = one(pick(M, ver), RefReader, ver, u, shift, end, s), b = one(ClassesTs, DwgBitReader, ver, u, shift, end, s);
           expect(b, `${ver} ${t} ${end}`).toBe(a);
           cases++;
           if (end === w.bits.length && a.startsWith('[true')) full++;
         }
         if (s) for (let se = s[1]; se >= s[0]; se -= 5) {
-          const a = one(pick(M, ver), RefReader, ver, u, shift, w.bits.length, [s[0], se]), b = one(pick(N, ver), DwgBitReader, ver, u, shift, w.bits.length, [s[0], se]);
+          const a = one(pick(M, ver), RefReader, ver, u, shift, w.bits.length, [s[0], se]), b = one(ClassesTs, DwgBitReader, ver, u, shift, w.bits.length, [s[0], se]);
           expect(b, `sr ${ver} ${t} ${se}`).toBe(a);
         }
       }
@@ -78,7 +80,7 @@ describe.skipIf(!has)('クラスの表 (0.10953)', () => {
         const u = new Uint8Array(32 + (rnd() % 200)); for (let i = 0; i < u.length; i++) u[i] = rnd() & 0xFF;
         if (t % 2 === 0) { u[0] = 0x3E; u[1] = 0x80 | (u[1] & 0x3F); }   // 番号 500 で始まりやすく
         const end = rnd() % (u.length * 8 + 8), s: [number, number] | null = ver >= 21 ? [rnd() % (u.length * 8), u.length * 8] : null;
-        const a = one(pick(M, ver), RefReader, ver, u, 0, end, s), b = one(pick(N, ver), DwgBitReader, ver, u, 0, end, s);
+        const a = one(pick(M, ver), RefReader, ver, u, 0, end, s), b = one(ClassesTs, DwgBitReader, ver, u, 0, end, s);
         expect(b, `rnd ${ver} ${t}`).toBe(a);
       }
     }
