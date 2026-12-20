@@ -1057,9 +1057,25 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     if (!page.cols) { if (page.n || page.ci) { newPage(); keep = []; } return; }
     for (let k = 0; k < (b.pageBreaks || 1); k++) if (k || page.n) { nextColumn(); keep = []; }
   };
+  // 【追加 0.11043】表の直前の、目印だけの段落 (字が無く、目印の物が見つからない) は組まない。一太郎の PDF で、こうした段落の後ろの表は
+  // 前の段落のすぐ下から始まっていた (電話連絡用紙。目印は表自身の位置の印で、段落の行を取らない)。0.11402 までは 1 行ぶん (1.13 行送り) 下から組んでいた
+  const emptyAnchorBeforeTable = (b: JtdxBlock, next: JtdxBlock | undefined) => {
+    if (b.type === 'table' || !next || next.type !== 'table' || !b.runs.length) return false;
+    for (const r of b.runs) {
+      if (r.anchor === undefined) { if (r.text) return false; continue; }
+      const t = model.anchors[r.anchor];
+      if (!t || t.byteStart === undefined) return false;
+      if (model.images.some(im => im.placement && im.placement.anchorByte === t.byteStart)) return false;
+      if ((model.vectors || []).some(v => v.geometry && v.geometry.anchorByte === t.byteStart)) return false;
+      if (t.frameRef !== undefined && (textFrames.has(t.frameRef) || fixedFrames.has(t.frameRef) || wrapFrames.has(t.frameRef) || rightFrames.has(t.frameRef) || textBoxes.some(tb => tb.frame && tb.frame.id === t.frameRef))) return false;
+    }
+    return b.runs.some(r => r.anchor !== undefined);
+  };
   const fFlow = async (blocks: JtdxBlock[]) => {
-    for (const b of blocks) {
+    for (let bi = 0; bi < blocks.length; bi++) {
+      const b = blocks[bi];
       if (stale && stale()) return false;
+      if (emptyAnchorBeforeTable(b, blocks[bi + 1])) continue;
       if (b.type === 'table') {
         // 【追加 0.280】表の直前の明示改ページ (コードレビュー_0279 の Codex R3。段落と同じ条件)
         breakBefore(b);   // 【変更 0.393】段組なら次の段へ
