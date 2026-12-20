@@ -61,7 +61,7 @@ pub(crate) fn index(i: f64, len: usize) -> Option<usize> { if i >= 0.0 && i.frac
 pub(crate) struct Rel { pub id: S, pub ty: S, pub target: S, pub ext: bool }
 
 /// JS の decodeURIComponent (壊れた % の並び・UTF-8 でない並びは None = URIError)
-fn decode_uri(s: &[u16]) -> Option<S> {
+pub(crate) fn decode_uri(s: &[u16]) -> Option<S> {
     if !s.contains(&0x25) { return Some(s.to_vec()); }
     let hex = |a: u16, b: u16| -> Option<u8> {
         let h = |c: u16| -> Option<u8> { if c < 0x80 { (c as u8 as char).to_digit(16).map(|x| x as u8) } else { None } };

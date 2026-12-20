@@ -539,6 +539,25 @@ export interface KernelsExports {
   gltf_out_ptr(): number;
   gltf_lines_ptr(): number;
   gltf_free(): void;
+  // 【追加 0.10981】glTF の JSON・入れ物・材質・節の木 (gltf_read.rs)
+  gltf_sniff(p: number, n: number, total: number): number;
+  gltf_ext(np: number, nn: number, p: number, n: number): void;
+  gltf_open(p: number, n: number): number;
+  gltf_mats(meshoptOk: number): number;
+  gltf_draco_next(): number;
+  gltf_draco_ptr(): number;
+  gltf_draco_len(): number;
+  gltf_draco_attr(j: number, p: number, n: number, comps: number, norm: number): void;
+  gltf_draco_idx(p: number, n: number): void;
+  gltf_draco_end(): number;
+  gltf_draco_fail(): void;
+  gltf_ops(): void;
+  gltf_walk(): number;
+  gltf_end(): number;
+  gltf_close(): void;
+  gltf_arr_ptr(id: number): number;
+  gltf_arr_len(id: number): number;
+  gltf_arr_kind(id: number): number;
   // 【追加 0.9811】点群の画面の操作 (pts_view.rs)。結果は pv_ptr・pv_len (0 U8・1〜3 F32・4 U32) と pv_stat
   // 【追加 0.10812】3D の形の断面と光線 (mesh_cut.rs)。結果は mc_ptr・mc_len (0 線・1 ふた・2 ふたの色) と mc_stat
   mc_ptr(k: number): number;
@@ -743,6 +762,10 @@ export function setNameHook(f: ((ptr: number, len: number) => number) | null): v
 export type RtfFontHook = (p: number, n: number, cp: number, cpn: number, semi: number) => number;
 let rtfFont: RtfFontHook | null = null;
 export function setRtfFont(f: RtfFontHook | null) { rtfFont = f; }
+/** 【追加 0.10981】glTF の meshopt の復号 (gltf.ts が gltf_mats・gltf_draco_next・gltf_walk の間だけ入れる。部品の gltf_read.rs が js_gltf_meshopt で呼ぶ) */
+export type GltfMeshoptHook = (out: number, count: number, stride: number, src: number, len: number, mode: number, fp: number, fl: number) => number;
+let gltfMeshopt: GltfMeshoptHook | null = null;
+export function setGltfMeshopt(f: GltfMeshoptHook | null) { gltfMeshopt = f; }
 function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExports) => void } {
   const env = {
     js_atan2: Math.atan2, js_sin: Math.sin, js_cos: Math.cos, js_hypot: Math.hypot, js_tan: Math.tan,   // 【変更 0.9992】js_tan (DrawingML の形の計算 dml_geom.rs)
@@ -752,6 +775,7 @@ function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExpo
     js_log2: Math.log2,   // 【追加 0.10977】E57 の整数の幅 (e57.rs の e57_xml)
     js_dgn_name: (ptr: number, len: number) => (nameHook ? nameHook(ptr >>> 0, len >>> 0) : -1),
     js_rtf_font: (p: number, n: number, cp: number, cpn: number, semi: number) => (rtfFont ? rtfFont(p, n, cp, cpn, semi) : 1),   // 【追加 0.9838】
+    js_gltf_meshopt: (o: number, c: number, st: number, sp: number, sl: number, m: number, fp: number, fl: number) => (gltfMeshopt ? gltfMeshopt(o >>> 0, c >>> 0, st >>> 0, sp >>> 0, sl >>> 0, m, fp >>> 0, fl >>> 0) : 0),   // 【追加 0.10981】
     // 【変更 0.10041】js_td・js_td_enc・js_td8・js_text_take (文字コードの名前とバイトを文字にする所を JS の TextDecoder で) はやめた。
     //   部品の textdec.rs (encoding_rs、TextDecoder と同じ WHATWG の決まり) が受け持つ
   };
