@@ -542,7 +542,8 @@ export interface KernelsExports {
   gs_sog_codebook(kind: number, data: number, n: number): number;
   gs_sog_image(kind: number, data: number, len: number): number;
   gs_sog_build(max: number): number;
-  gs_sog_version(v: number): number;   // 【追加 0.12315】SOG version 2・3
+  gs_sog_version(v: number): number;   // 【追加 0.12315】SOG version 1〜3
+  gs_sog_v1(p: number): void;   // 【追加 0.12316】version 1 の mins・maxs 16 個
   gs_sog_sh_begin(bands: number, count: number, cb: number, n: number): number;
   gs_sog_sh_image(kind: number, data: number, len: number): number;
   gs_ksplat_build(data: number, len: number, max: number): number;

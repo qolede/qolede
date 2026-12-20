@@ -137,8 +137,11 @@ async function loadGlb(file: File, alive: () => boolean, progress: (f: number, s
 
 /** meta.json の中身が SOG (version を持ち、位置・大きさ・回転・色の表がある) か */
 function isSogMeta(m: unknown): boolean {
-  const o = m as { version?: unknown; count?: unknown; means?: { files?: unknown }; scales?: { codebook?: unknown }; quats?: unknown; sh0?: { codebook?: unknown } } | null;
-  return !!o && typeof o === 'object' && typeof o.version === 'number' && typeof o.count === 'number' && !!o.means?.files && !!o.scales?.codebook && !!o.quats && !!o.sh0?.codebook;
+  const o = m as { version?: unknown; count?: unknown; means?: { files?: unknown; shape?: unknown }; scales?: { codebook?: unknown; mins?: unknown }; quats?: unknown; sh0?: { codebook?: unknown; mins?: unknown } } | null;
+  if (!o || typeof o !== 'object') return false;
+  // 【追加 0.12316】version 1 (version が無い。個数は means.shape、scales・sh0 は codebook でなく mins・maxs)
+  if (o.version === undefined) return Array.isArray(o.means?.shape) && !!o.means?.files && Array.isArray(o.scales?.mins) && !!o.quats && Array.isArray(o.sh0?.mins);
+  return typeof o.version === 'number' && typeof o.count === 'number' && !!o.means?.files && !!o.scales?.codebook && !!o.quats && !!o.sh0?.codebook;
 }
 
 /** SOG (ZIP の中の meta.json と無劣化の WebP。version 3) を読む。復号と画素からガウスを作る所は部品 (gs_sog.rs) */
@@ -166,20 +169,26 @@ async function loadSogFolder(_file: File, alive: () => boolean, progress: (f: nu
 
 async function loadSogFiles(take: (name: string) => Promise<Uint8Array>, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
   const k = openKernels();
-  type Meta = { version?: number; count?: number; means?: { mins?: number[]; maxs?: number[]; files?: string[] }; scales?: { codebook?: number[]; files?: string[] }; quats?: { files?: string[] }; sh0?: { codebook?: number[]; files?: string[] }; shN?: { count?: number; bands?: number; codebook?: number[]; files?: string[] } };
+  type Meta = { version?: number; count?: number; means?: { mins?: number[]; maxs?: number[]; files?: string[]; shape?: number[] }; scales?: { codebook?: number[]; mins?: number[]; maxs?: number[]; files?: string[] }; quats?: { files?: string[] }; sh0?: { codebook?: number[]; mins?: number[]; maxs?: number[]; files?: string[] }; shN?: { count?: number; bands?: number; codebook?: number[]; mins?: number; maxs?: number; files?: string[] } };
   let meta: Meta;
   try { meta = JSON.parse(new TextDecoder().decode(await take('meta.json'))) as Meta; } catch (e) { if (e instanceof FormatError) throw e; throw new FormatError('SOG の meta.json を読めません'); }
-  if (meta.version !== 2 && meta.version !== 3) throw new FormatError('SOG の version ' + String(meta.version) + ' には対応していません (version 2・3 を読めます)');
-  const count = Number(meta.count);
+  // 【追加 0.12316】version が無いものは version 1 (codebook が無く、チャンネルごとの mins〜maxs の線形。個数は means.shape[0])
+  const ver = meta.version === undefined ? 1 : meta.version;
+  if (ver !== 1 && ver !== 2 && ver !== 3) throw new FormatError('SOG の version ' + String(meta.version) + ' には対応していません (version 1〜3 を読めます)');
+  const count = ver === 1 ? Number(meta.means?.shape?.[0]) : Number(meta.count);
   const mins = meta.means?.mins, maxs = meta.means?.maxs, mf = meta.means?.files, sc = meta.scales?.codebook, c0 = meta.sh0?.codebook;
-  if (!(count > 0) || mins?.length !== 3 || maxs?.length !== 3 || mf?.length !== 2 || sc?.length !== 256 || c0?.length !== 256 || !meta.scales?.files?.[0] || !meta.quats?.files?.[0] || !meta.sh0?.files?.[0]) {
+  const v1ok = ver !== 1 || (meta.scales?.mins?.length === 3 && meta.scales.maxs?.length === 3 && meta.sh0?.mins?.length === 4 && meta.sh0.maxs?.length === 4);
+  if (!(count > 0) || mins?.length !== 3 || maxs?.length !== 3 || mf?.length !== 2 || !v1ok || (ver !== 1 && (sc?.length !== 256 || c0?.length !== 256)) || !meta.scales?.files?.[0] || !meta.quats?.files?.[0] || !meta.sh0?.files?.[0]) {
     throw new FormatError('SOG の meta.json の内容が正しくありません');
   }
   const put = (f: Float32Array): number => { const p = k.alloc8(f.byteLength) >>> 0; new Float32Array(k.memory.buffer, p, f.length).set(f); return p; };
   const mm = put(new Float32Array([...mins, ...maxs]));
   k.gs_sog_begin(count, mm); k.free8(mm, 24);
-  k.gs_sog_version(meta.version);
-  for (const [kind, cb] of [[0, sc], [1, c0]] as const) { const p = put(new Float32Array(cb)); k.gs_sog_codebook(kind, p, 256); k.free8(p, 1024); }
+  k.gs_sog_version(ver);
+  if (ver === 1) {
+    const p = put(new Float32Array([...meta.scales!.mins!, ...meta.scales!.maxs!, ...meta.sh0!.mins!, ...meta.sh0!.maxs!, Number(meta.shN?.mins ?? 0), Number(meta.shN?.maxs ?? 0)]));
+    k.gs_sog_v1(p); k.free8(p, 64);
+  } else for (const [kind, cb] of [[0, sc], [1, c0]] as const) { const p = put(new Float32Array(cb!)); k.gs_sog_codebook(kind, p, 256); k.free8(p, 1024); }
   const files = [mf[0], mf[1], meta.quats.files[0], meta.scales.files[0], meta.sh0.files[0]];
   for (let i = 0; i < files.length; i++) {
     if (!alive()) throw new UserError('中止しました');
@@ -194,15 +203,15 @@ async function loadSogFiles(take: (name: string) => Promise<Uint8Array>, alive: 
   }
   // 【追加 0.12315】球面調和関数の高次 (shN)。無い・壊れているときは 0 次だけで読む
   const sn = meta.shN;
-  if (sn && Number(sn.bands) >= 1 && Number(sn.bands) <= 4 && Number(sn.count) > 0 && sn.codebook?.length === 256 && sn.files?.length === 2) {
+  if (sn && sn.files?.length === 2 && (ver === 1 ? Number.isFinite(sn.mins) && Number.isFinite(sn.maxs) : Number(sn.bands) >= 1 && Number(sn.bands) <= 4 && Number(sn.count) > 0 && sn.codebook?.length === 256)) {
     try {
-      const p = put(new Float32Array(sn.codebook));
+      const p = put(ver === 1 ? new Float32Array(256) : new Float32Array(sn.codebook!));
       const okb = k.gs_sog_sh_begin(Number(sn.bands), Number(sn.count), p, 256) === 0;
       k.free8(p, 1024);
       for (let i = 0; okb && i < 2; i++) {
         if (!alive()) throw new UserError('中止しました');
-        progress(0.9, sn.files[i] + ' を読んでいます');
-        const b = await take(sn.files[i]);
+        progress(0.9, sn.files![i] + ' を読んでいます');
+        const b = await take(sn.files![i]);
         const q = k.alloc8(Math.max(1, b.length)) >>> 0;
         new Uint8Array(k.memory.buffer, q, b.length).set(b);
         const r = k.gs_sog_sh_image(i, q, b.length);
