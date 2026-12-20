@@ -83,6 +83,7 @@ void main() {
   o = vec4(vColor.rgb, exp(A) * vColor.a);
 }`;
 
+// WebGL2 で 3D Gaussian Splatting を描く描き手を作る。WebGL2 が使えなければ null
 function webgl2Renderer(): GsRenderer | null {
   const canvas = document.createElement('canvas');
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: false });
@@ -233,6 +234,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) color: vec4f, @locatio
 type Gpu = { [k: string]: any };   // eslint-disable-line @typescript-eslint/no-explicit-any
 const BUF = { COPY_DST: 0x8, UNIFORM: 0x40, STORAGE: 0x80 };
 
+// WebGPU で 3D Gaussian Splatting を描く描き手を作る (点をストレージのバッファーに置き、奥から手前の順に半透明の楕円を重ねる)。WebGPU が使えなければ null
 async function webgpuRenderer(): Promise<GsRenderer | null> {
   const nav = navigator as unknown as { gpu?: Gpu };
   if (!nav.gpu) return null;

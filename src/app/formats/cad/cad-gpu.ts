@@ -156,6 +156,7 @@ export function webgpuFail(why: unknown) {
   redraw();
 }
 
+// WebGPU の準備を始める。アダプター・装置・描き場・パイプラインを起こし、どれか欠けたり失敗したら 'dead' にして WebGL2 に任せる
 function start() {
   state = 'wait';
   const nav = navigator as unknown as { gpu?: Gpu };

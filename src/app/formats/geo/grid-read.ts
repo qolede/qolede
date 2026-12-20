@@ -177,6 +177,7 @@ function readIn(k: KernelsExports, n: number, kind: GridKind, boms: number): Gri
   const o = (i: number) => k.grid_out(i);
   return kind === 'jpgis' ? jpgisOf(k, code, o) : ascOf(k, code, o);
 }
+// 部品 (grid_parse) の結果の番号 code を JPGIS の格子の GridData にする。code が 0 でなければ、番号に対応する知らせで例外にする
 function jpgisOf(k: KernelsExports, code: number, o: (i: number) => number): GridData {
   if (code === 4) checkSize(o(0), o(1));
   if (code === 5) throw new FormatError('値の並べ方 (sequenceRule の order="' + strOf(k, 1) + '") に対応していません');

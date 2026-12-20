@@ -199,6 +199,7 @@ interface RawSheet {
   drawing: string | null; fonts: XlFont[];
 }
 const THEME_KEYS = ['lt1', 'dk1', 'lt2', 'dk2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6', 'hlink', 'folHlink'];
+// シート 1 枚 (part) を読んで XlSheet にする。行・セル・列・結合・リンク・図・枠固定を読み、大きなシートは分けて読む
 export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[], theme: OfficeTheme, styles: XlStyles, media: OfficeMedia, date1904: boolean): Promise<XlSheet> {
   const big = z.size(part) > XLSX_SHEET_SPLIT_BYTES;
   const text = await z.text(part);

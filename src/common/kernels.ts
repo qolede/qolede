@@ -936,6 +936,7 @@ export type MtMeasureHook = (item: number, kind: number, s0: number, s1: number,
 let mtMeasure: MtMeasureHook | null = null;
 export function setMtMeasure(f: MtMeasureHook | null) { mtMeasure = f; }
 export function getMtMeasure() { return mtMeasure; }
+// 部品 (kernels の wasm) に渡す JS の関数 (Math の三角関数・文字の変換・各種フック) の表と、起こした後に部品の出口を結ぶ bind を作る
 function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExports) => void } {
   const env = {
     js_atan2: Math.atan2, js_sin: Math.sin, js_cos: Math.cos, js_hypot: Math.hypot, js_tan: Math.tan,   // 【変更 0.9992】js_tan (DrawingML の形の計算 dml_geom.rs)

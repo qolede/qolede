@@ -48,6 +48,7 @@ export function sniffPly(bytes: Uint8Array): boolean { return plyHeader(bytes) !
 const TYPE_CODE: Record<string, number> = { getInt8: 1, getUint8: 2, getInt16: 3, getUint16: 4, getInt32: 5, getUint32: 6, getFloat32: 7, getFloat64: 8 };
 const typeCode = (t: string) => (Object.hasOwn(TYPES, t) ? TYPE_CODE[TYPES[t]![1]] ?? 0 : 0);
 
+// PLY を読んで MeshResult にする。見出しから要素と欄の役目の表を作り、本体の読みは部品 (rust/kernels の ply.rs) に任せる
 export async function readPly(bytes: Uint8Array, onProgress?: Progress): Promise<MeshResult> {
   const t0 = Date.now();
   const h = plyHeader(bytes);

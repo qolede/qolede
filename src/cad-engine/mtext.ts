@@ -49,6 +49,7 @@ let K: KernelsExports | null = null;
 const KEYS = ['h', 'wf', 'trk', 'obl', 'aci', 'rgb', 'font', 'bold', 'italic', 'ul', 'ol', 'st'] as const;
 const STACK_KIND = ['', '^', '/', '#'] as const;
 const TAB_KIND = ['l', 'c', 'r'] as const;
+// MTEXT の文字列 raw (書式の符号つき) を段落 (MtPara) の並びにする。decode は文字の変換 (部品内か JS か)、base は既定の書式、height は文字の高さ
 export function parseMtext(raw: string, decode: (s: string) => string = SAME, base?: Partial<MtStyle>, height = 0): MtPara[] {
   const s = raw || '';
   const st0: MtStyle = { ...defaultMtStyle(), ...(base || {}) };

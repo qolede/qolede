@@ -121,6 +121,7 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
   if (k.memory.buffer.byteLength <= 32 << 20) docInst = k;
   return model;
 }
+// 旧形式の Word 文書 (複合文書 cfb0) を DocModel にする。FIB を読み、暗号化なら password で解き、文字・書式・表・図などを部品 dkK と合わせて組み立てる
 function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports): DocModel {
   let cfb = cfb0;
   let wd = cfb.stream('WordDocument');
