@@ -156,6 +156,10 @@ pub(crate) fn begin(total: usize, max: usize) -> usize {
 }
 /// gs_sog_build が作った並びを出力に置く
 pub(crate) fn set_out(v: Vec<f32>) { let g = st(); g.out = v; g.idx = Vec::new(); g.kk = 0; g.sh = Vec::new(); g.cols = Vec::new(); g.keep = Vec::new(); }
+/// 【0.12315】SOG の shN: 1 チャンネルの係数の数と、点ごとに 3×kk バイト (set_out の後に呼ぶ)
+pub(crate) fn set_sh(kk: usize, sh: Vec<u8>) { let g = st(); g.kk = kk; g.sh = sh; }
+/// 高次の係数の 8 ビット化 (gs_sog.rs も使う)
+pub(crate) fn quant_sh_pub(v: f32) -> u8 { quant_sh(v) }
 /// gs_sog_build 用 (push の公開)
 pub(crate) fn push_into(out: &mut Vec<f32>, p: [f32; 3], col: [f32; 3], op: f32, s: [f32; 3], q: [f32; 4]) -> bool { push(out, p, col, op, s, q) }
 
