@@ -82,3 +82,75 @@ pub unsafe extern "C" fn dwg_assemble_len(p: *const f64, n: usize, size: f64, ma
     if !ok { return -1.0; }
     if safe_int(size) && size > 0.0 { size.min(end) } else { end }
 }
+
+fn i64_at(u: &[u8], p: usize) -> Option<f64> { if p + 8 > u.len() { None } else { Some(i64::from_le_bytes(u[p..p + 8].try_into().unwrap()) as f64) } }   // getBigInt64 → Number
+
+/// 【追加 0.11332】R2007 のファイルの頭 (展開した 272 バイト) の値 (0.11331 までの Dwg2007Parser.readFileHeader の前半)。OUT_F64 = [状態 (0 読めた・
+/// 1 足りない = DataView の RangeError), ページの表の位置・圧縮後・展開後・繰り返し, 区画の表のページの番号・圧縮後・展開後・繰り返し]
+#[no_mangle]
+pub unsafe extern "C" fn dwg_r2007_fh(ptr: *const u8, n: usize) {
+    let u = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
+    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    o.clear();
+    let v: Option<Vec<f64>> = [56usize, 80, 88, 24, 192, 176, 200, 216].iter().map(|&p| i64_at(u, p)).collect();
+    match v { Some(v) => { o.push(0.0); o.extend_from_slice(&v); } None => o.push(1.0) }
+}
+
+/// 【追加 0.11332】R2007 のページの表 (大きさ RLL・番号 RLL の組)。位置は 0x480 から大きさを足していく。大きさが 0 以下、または位置がファイルの
+/// 終わり (file_len) に届いたところで打ち切る。番号が正のページだけを返す。OUT_F64 = [状態 (0 読めた・1 組が途中で切れた = RangeError), (番号, 位置, 大きさ) × ページ]
+#[no_mangle]
+pub unsafe extern "C" fn dwg_r2007_pages(ptr: *const u8, n: usize, file_len: f64) {
+    let u = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
+    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    o.clear();
+    o.push(0.0);
+    let (mut off, mut i) = (1152.0f64, 0usize);
+    while i < u.len() {
+        let (Some(s), Some(id)) = (i64_at(u, i), i64_at(u, i + 8)) else { o[0] = 1.0; return };
+        if s <= 0.0 || off >= file_len { break; }
+        if id > 0.0 { o.extend_from_slice(&[id, off, s]); }
+        off += s;
+        i += 16;
+    }
+}
+
+/// 【追加 0.11332】R2007 の区画の表。区画ごとに 64 バイト (大きさ・…・暗号・…・名前の長さ・…・符号の形・ページの数、どれも RLL)、名前 (UTF-16LE、
+/// NUL を除く)、ページごとに 56 バイト (区画の中の位置・…・番号・展開後・圧縮後)。名前の長さが 0〜1024 の外なら打ち切る。
+/// n は表の長さ、nb はその後ろに続くバイトも入れた長さ (前の TS は名前を表の外でも置き場の中なら読んだ)。
+/// OUT_F64 = [状態 (0 読めた・1 途中で切れた = DataView の RangeError・2 名前が置き場の外 = 型つき配列の RangeError、長さを最後に足す), 区画の数 m, 区画ごとに (大きさ, 暗号が 1 か, 符号の形, 名前の字数, ページの数 c, (位置, 番号, 展開後, 圧縮後) × c)]。
+/// 名前は RESULT に UTF-16 LE で続けて置く
+#[no_mangle]
+pub unsafe extern "C" fn dwg_r2007_secs(ptr: *const u8, n: usize, nb: usize) {
+    let all = if nb == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, nb) };
+    let u = &all[..n.min(nb)];
+    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    o.clear();
+    o.extend_from_slice(&[0.0, 0.0]);
+    let mut names: Vec<u16> = Vec::new();
+    let (mut p, mut m, mut bad) = (0usize, 0u32, -1.0f64);
+    'outer: while p + 64 <= u.len() {
+        let g = |q: usize| i64_at(u, q).unwrap();
+        let (nlen, pcnt, size, enc, coded) = (i64::from_le_bytes(u[p + 32..p + 40].try_into().unwrap()), g(p + 56), g(p), g(p + 16), g(p + 48));
+        p += 64;
+        if !(0..=1024).contains(&nlen) { break; }
+        let nl = nlen as usize;
+        if p + nl > all.len() { o[0] = 2.0; bad = nl as f64; break; }
+        let name: Vec<u16> = crate::textdec::decode16(encoding_rs::UTF_16LE, &all[p..p + nl], false).unwrap_or_default().into_iter().filter(|&c| c != 0).collect();
+        p += nl;
+        let mut pages: Vec<f64> = Vec::new();
+        let mut k = 0.0f64;
+        while k < pcnt {
+            let (Some(a), Some(b), Some(c), Some(d)) = (i64_at(u, p), i64_at(u, p + 16), i64_at(u, p + 24), i64_at(u, p + 32)) else { o[0] = 1.0; break 'outer };
+            pages.extend_from_slice(&[a, b, c, d]);
+            p += 56;
+            k += 1.0;
+        }
+        o.extend_from_slice(&[size, if enc == 1.0 { 1.0 } else { 0.0 }, coded, name.len() as f64, pages.len() as f64 / 4.0]);
+        o.extend_from_slice(&pages);
+        names.extend_from_slice(&name);
+        m += 1;
+    }
+    o[1] = m as f64;
+    if bad >= 0.0 { o.push(bad); }
+    crate::set_result(names.iter().flat_map(|c| c.to_le_bytes()).collect());
+}
