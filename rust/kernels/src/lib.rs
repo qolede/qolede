@@ -149,6 +149,7 @@ mod numfmt;   // 【追加 0.10718】Excel の表示形式 (office-core/numfmt.t
 mod zip_write;   // 【追加 0.10711】ZIP を書く所 (ローカルの見出し・中央の一覧・終わりの記録と DOS の日時)
 mod omml;   // 【追加 0.11133】Word の数式 (OMML) を MathML の木に
 mod omml_letters;
+mod odf_math_svg;   // 【追加 0.11135】MathML の木を文字・SVG に
 mod odf_math;   // 【追加 0.11134】OpenDocument の数式 (MathML) の作り直し   // 【追加 0.11133】JS の \p{L} と同じ字の範囲 (omml.rs)
 mod docx;   // 【追加 0.10781】Word (docx) の書式の要素 (段落・文字・罫線・網掛け)
 mod tiff_ifd;   // 【追加 0.10974】TIFF の IFD とページの一覧 (tiff-decoder.ts の readIfd・readBigIfd・listPages)
