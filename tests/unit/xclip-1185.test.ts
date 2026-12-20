@@ -6,7 +6,6 @@ import { describe, expect, test } from 'vitest';
 import { DwgReader, DxfReader } from '../../src/cad-engine/index';
 import { CadBlock, CadInsert, CadSolid, EntityProperties, Point2D } from '../../src/cad-engine/model';
 import { DocumentPostProcessor } from '../../src/cad-engine/post-process';
-import { XClip, xclipPolygon } from '../../src/cad-engine/xclip';
 /** 【追加 0.10860】OBJECTS などの読み (dxf_objects.rs) を、節 sec の群コードだけの図面で受け取る */
 const objectsOf = (codes: { code: number; value: string }[], sec = 'OBJECTS') => (DxfReader.splitCodes([{ code: 0, value: 'SECTION' }, { code: 2, value: sec }, ...codes, { code: 0, value: 'ENDSEC' }, { code: 0, value: 'EOF' }]) as any).objects;
 
@@ -41,12 +40,20 @@ describe('読み取り', () => {
       c(72, 1), c(40, 9), c(73, 1), c(40, 8), ...[1, 0, 0, 1, 0, 1, 0, 2, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0].map(v => c(40, v)), c(0, 'ENDSEC')];
     expect(xy(DxfReader.xclipOf(objectsOf(codes)).get('AA')!)).toEqual([[1, 2], [5, 2], [1, 6]]);
   });
-  test('xclipPolygon: 点が 1 つ・行列が足りない・数でないときは null', () => {
-    const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
-    expect(xclipPolygon([[0, 0]], I)).toBeNull();
-    expect(xclipPolygon([[0, 0], [1, 1]], I.slice(0, 8))).toBeNull();
-    expect(xclipPolygon([[0, 0], [NaN, 1]], I)).toBeNull();
-    expect(xy(xclipPolygon([[0, 0], [1, 0], [1, 1], [0, 0]], I)!)).toEqual([[0, 0], [1, 0], [1, 1]]);
+  // 【変更 0.11004】境界の多角形にする所は rust/kernels の cad_geom.rs (0.11003 までは xclip.ts の xclipPolygon)。DXF の切り抜きを通して確かめる
+  test('境界: 点が 1 つ・数でないときは付けない。最後の点が最初と同じなら除く', () => {
+    const c = (code: number, value: string | number) => ({ code, value: String(value) });
+    const of = (pts: Array<[string | number, string | number]>) => {
+      const codes = [c(0, 'DICTIONARY'), c(5, 'D1'), c(330, 'AA'), c(0, 'DICTIONARY'), c(5, 'D2'), c(330, 'D1'),
+        c(0, 'SPATIAL_FILTER'), c(5, 'F'), c(330, 'D2'), c(100, 'AcDbSpatialFilter'), c(70, pts.length), ...pts.flatMap(([x, y]) => [c(10, x), c(20, y)]),
+        ...[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0].map(v => c(40, v)), c(0, 'ENDSEC')];
+      const p = DxfReader.xclipOf(objectsOf(codes)).get('AA');
+      return p ? xy(p) : null;
+    };
+    expect(of([[0, 0]])).toBeNull();
+    expect(of([[0, 0], ['nan', 1]])).toBeNull();
+    expect(of([[0, 0], [1, 0], [1, 1], [0, 0]])).toEqual([[0, 0], [1, 0], [1, 1]]);
+    expect(of([[0, 0], [2, 3]])).toEqual([[0, 0], [2, 0], [2, 3], [0, 3]]);
   });
 });
 

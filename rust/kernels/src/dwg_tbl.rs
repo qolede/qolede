@@ -385,7 +385,7 @@ fn xclip(r: &mut Bits, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds
     let f = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
     f.clear();
     let n = r.bs()?;
-    { let o = rec(); o[8] = n as f64; o[9] = 0.0; }
+    { let o = rec(); o[8] = n as f64; o[9] = 0.0; o[10] = 0.0; }
     if !(n >= 2) || n > crate::dwg_ent::POLY_POINTS { rec()[9] = 1.0; return Ok(()); }
     for _ in 0..n { let p = r.rd2()?; f.push(p[0]); f.push(p[1]); }
     r.bd3()?; r.bd3()?;
@@ -398,6 +398,9 @@ fn xclip(r: &mut Bits, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds
         None => { handle_section(r, v, start, ds, has_sr)?; r.handle()? }
     };
     put_h(14, Some(x));
+    // 【追加 0.11004】ブロックの座標の境界 (0.11003 までは xclip.ts の xclipPolygon)。OUT_F64 の 2n + 12 から、REC 10 = 点の数 (0 = 作れない)
+    let nn = n as usize;
+    if let Some(p) = crate::cad_geom::xclip_polygon(&f[..2 * nn], &f[2 * nn..2 * nn + 12]) { rec()[10] = (p.len() / 2) as f64; f.extend_from_slice(&p); }
     Ok(())
 }
 
@@ -432,7 +435,7 @@ fn geodata(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, flags: i32, out: &mu
     tbl_head(r, v, flags)?;
     let gv = r.bl()?;
     let ty = r.bs()?;
-    { let o = rec(); o[8] = gv as f64; o[9] = ty as f64; }
+    { let o = rec(); o[8] = gv as f64; o[9] = ty as f64; o[25] = 0.0; }
     if gv == 1 {
         let rf = r.bd3()?; let hu = r.bl()?; let d = r.bd3()?;
         r.bd3()?; r.bd3()?;
@@ -451,6 +454,14 @@ fn geodata(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, flags: i32, out: &mu
         { let o = rec(); o[10] = rf[0]; o[11] = rf[1]; o[12] = hu as f64; o[13] = d[0]; o[14] = d[1]; o[22] = hs; o[23] = n[0]; o[24] = n[1]; }
         name(r, sr.as_deref_mut(), out, 16)?;
         name(r, sr.as_deref_mut(), out, 19)?;
+    }
+    // 【追加 0.11004】値を整える (0.11003 までは dwg-base.ts の attachGeoData が北の向きを作り geodata.ts の GeoDataReader.norm に渡した)。
+    // REC 25 = 使えるか、26・27 = 図面の点、28・29 = 座標系の位置、30 = 尺度、31 = 単位、32・33 = 北の向き
+    if gv == 1 || gv == 2 || gv == 3 {
+        let o = rec();
+        let north = if gv == 1 { let a = std::f64::consts::PI / 2.0 - o[15]; [crate::acis::cos(a), crate::acis::sin(a)] } else { [o[23], o[24]] };
+        let mut g = [o[13], o[14], o[10], o[11], o[22], o[12], north[0], north[1]];
+        if crate::cad_geom::geo_norm(&mut g) { o[25] = 1.0; o[26..34].copy_from_slice(&g); }
     }
     Ok(())
 }

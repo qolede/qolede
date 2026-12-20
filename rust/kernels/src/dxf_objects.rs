@@ -1,10 +1,12 @@
 // 【追加 0.10860】DXF の OBJECTS の残りと ACDSDATA の読み (0.10859 までは TypeScript: sortents.ts の SortEnts.fromDxf・xclip.ts の XClip.fromDxf・
 // geodata.ts の GeoDataReader.fromDxf・dxf.ts の DxfReader.parseFileInfo・parseAcds)。並びは dxf_doc.rs が部品の中に持つもの。
 // どの組を読むか・数の読み (parseInt・parseFloat)・名前の大文字は前の TypeScript と同じに決める。物を作る所 (BigInt・Point2D・
-// 境界の多角形 xclipPolygon・GeoDataReader.norm・文字の \U+ などの戻し) は DWG と分け合うので JS のまま。
+// 文字の \U+ などの戻し) は JS のまま。【変更 0.11004】境界の多角形 (xclipPolygon) と地理位置を整える所 (GeoDataReader.norm) は DWG と
+// 分け合う cad_geom.rs で (0.11003 までは JS)。
 use crate::dxf_doc::{doc, parse_float, parse_int10, parse_int_auto, st, Doc};
 use crate::dxf_tables::num;
 use crate::jsutil::Json;
+use crate::cad_geom::{geo_norm, xclip_pick, xclip_polygon};
 use std::collections::HashMap;
 
 #[link(wasm_import_module = "env")]
@@ -64,8 +66,9 @@ fn pts_json(j: &mut Json, p: &[(f64, f64)]) {
     for &(x, y) in p { j.sep(); num(j, x); j.raw(","); num(j, y); }
     j.raw("]");
 }
-/// ブロックの切り抜き (XClip.fromDxf の読み)。持ち主をたどって挿入が決まり 40 が 24 個以上ある SPATIAL_FILTER ごとに
-/// [挿入のハンドル, [境界の x, y…], [4×3 の行列 12 個], 反転の内側の [x, y…] か null] (並びは SPATIAL_FILTER の順)
+/// ブロックの切り抜き (XClip.fromDxf の読み)。持ち主をたどって挿入が決まり 40 が 24 個以上あり、境界が多角形になる SPATIAL_FILTER ごとに
+/// [挿入のハンドル, [ブロックの座標の境界の x, y…], 反転なら 1] (並びは SPATIAL_FILTER の順)。【変更 0.11004】境界の多角形にする所
+/// (xclip.ts の xclipPolygon と内側選び) も cad_geom.rs で。0.11003 までは [ハンドル, 点, 4×3 の行列, 反転の内側か null] を返した
 fn xclip(d: &Doc, s: usize, e: usize, j: &mut Json) {
     struct F { h: String, pts: Vec<(f64, f64)>, f40: Vec<f64> }
     let mut owner: HashMap<String, String> = HashMap::new();
@@ -120,19 +123,20 @@ fn xclip(d: &Doc, s: usize, e: usize, j: &mut Json) {
         let Some(ins) = ins else { continue };
         if f.f40.len() < 24 { continue; }
         let n = f.f40.len();
-        j.sep().raw("[").str(ins).raw(",");
-        pts_json(j, &f.pts);
-        j.raw(",[");
-        for &m in &f.f40[n - 24..n - 12] { j.sep(); num(j, m); }
-        j.raw("],");
-        match inv_of.get(&f.h) { Some(p) => pts_json(j, p), None => { j.raw("null"); } }
-        j.raw("]");
+        let m = &f.f40[n - 24..n - 12];
+        let flat = |p: &[(f64, f64)]| p.iter().flat_map(|q| [q.0, q.1]).collect::<Vec<f64>>();
+        let Some(poly) = xclip_polygon(&flat(&f.pts), m) else { continue };
+        let ip = inv_of.get(&f.h);
+        let poly = match ip { Some(p) => xclip_pick(poly, xclip_polygon(&flat(p), m)), None => poly };
+        j.sep().raw("[").str(ins).raw(",[");
+        for &v in &poly { j.sep(); num(j, v); }
+        j.raw("],").raw(if ip.is_some() { "1" } else { "0" }).raw("]");
     }
     j.raw("]");
 }
 
 /// 最初の GEODATA (GeoDataReader.fromDxf の読み)。[版, 種類, 図面の x, y, 座標系の x, y, 尺度, 単位, 北の x, y, 座標系の定義, GeoRSS] か null。
-/// 値を整える (norm) のは JS
+/// 【変更 0.11004】値を整えた後 (norm で使えなければ null)
 fn geodata(d: &Doc, s: usize, e: usize, j: &mut Json) {
     let Some(mut i) = (s..e).find(|&i| d.is(i, 0) && up(d, i) == "GEODATA") else { j.raw("null"); return };
     let (mut ver, mut ty) = (2f64, 0f64);
@@ -172,8 +176,11 @@ fn geodata(d: &Doc, s: usize, e: usize, j: &mut Json) {
         i += 1;
     }
     let all = (cs + &last).replace("^J", "\n").replace("^I", "\t").replace("^ ", "^");
+    // 【変更 0.11004】値を整える所 (geodata.ts の GeoDataReader.norm) も cad_geom.rs で。使えなければ null
+    let mut g = [design[0], design[1], rf[0], rf[1], hs, hu, north[0], north[1]];
+    if !geo_norm(&mut g) { j.raw("null"); return; }
     j.raw("[");
-    for v in [ver, ty, design[0], design[1], rf[0], rf[1], hs, hu, north[0], north[1]] { j.sep(); num(j, v); }
+    for v in [ver, ty, g[0], g[1], g[2], g[3], g[4], g[5], g[6], g[7]] { j.sep(); num(j, v); }
     j.raw(",").str(&all).raw(",").str(&rss).raw("]");
 }
 

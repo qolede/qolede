@@ -2,8 +2,9 @@
 //   並べ替え (apply)・境界を付ける所 (attach)・値を整える所 (norm) は今の src を使う
 import { SortEnts as SortEntsNow } from '../../../../src/cad-engine/sortents';
 import type { SortTable } from '../../../../src/cad-engine/sortents';
-import { XClip as XClipNow, xclipPolygon } from '../../../../src/cad-engine/xclip';
-import { GeoDataReader as GeoNow } from '../../../../src/cad-engine/geodata';
+import { XClip as XClipNow } from '../../../../src/cad-engine/xclip';
+import { xclipPolygon } from '../xclip-poly-ts';   // 【変更 0.11004】本体から消したので凍結した写し
+import { GeoDataReader as GeoNow } from '../dwg-ts/geodata';   // 【変更 0.11004】本体から消したので凍結した写し (norm は同じ)
 import type { CadGeoData, Point2D } from '../../../../src/cad-engine/model';
 
 // ハンドルの字を大文字の 16 進にそろえる (16 進でなければ '')

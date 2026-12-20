@@ -1,7 +1,6 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
-import { GeoDataReader } from './geodata';   // 【追加 0.1183】
 import { SortEnts } from './sortents';   // 【追加 0.1184】
-import { XClip, xclipPolygon } from './xclip';   // 【追加 0.1185】
+import { XClip, xclipPoints } from './xclip';   // 【追加 0.1185】
 import type { SortTable } from './sortents';
 import type { CadActiveView, CadGeoData } from './model';
 import { FormatError } from '../common/errors';   // 【追加 0.995】
@@ -1439,14 +1438,11 @@ export class BaseDwgParser {
         const K = this._kernOf(info.reader), { R, st } = K.tbl(2006, info, this.ver);
         if (st) throw DwgKernel.error(st);
         if (R[9]) continue;
-        const n = R[8], F = kernelsF64(K.k).slice(0, 2 * n + 12);
+        // 【変更 0.11004】境界の多角形 (0.11003 までは xclip.ts の xclipPolygon) も部品が作る。REC 10 = 点の数 (0 = 作れない)、点は 2n + 12 から
+        const n = R[8], m = R[10], F = m ? kernelsF64(K.k).slice(2 * n + 12, 2 * n + 12 + 2 * m) : null;
         const d1 = DwgHelpers.resolveHandle(DwgKernel.ref(R, 14)!, h);
-        const pts: Array<[number, number]> = [];
-        for (let i = 0; i < n; i++) pts.push([F[2 * i], F[2 * i + 1]]);
-        const inv: number[] = Array.from(F.subarray(2 * n, 2 * n + 12));
         const ins = this._ownerOf(this._ownerOf(d1));
-        const poly = ins ? xclipPolygon(pts, inv) : null;
-        if (poly) clips.set(ins.toString(16).toUpperCase(), poly);
+        if (ins && F) clips.set(ins.toString(16).toUpperCase(), xclipPoints(F));
       } catch (e) { ParseWarn.skip('BaseDwgParser.xclip', e); }
     }
     return XClip.attach([modelEnts, ...Object.values(blocks).map(b => b.entities())], clips);
@@ -1524,17 +1520,12 @@ export class BaseDwgParser {
     try {
       const info = this.getObjectReaderAndType(this.objectMap.get(h));
       // 【変更 0.10903】読み (見出し・版・種類・参照点・設計点・尺度・単位・北・座標系・参照系) は rust/kernels の dwg_tbl.rs (dwg_tbl の 2007)。
-      // 0.10902 までの geodata.ts の GeoDataReader.fromDwg と同じ形にして、そろえ (norm) に渡す
+      // 0.10902 までの geodata.ts の GeoDataReader.fromDwg と同じ値を読む
       const r = info.reader, { R, st, b } = this._kernOf(r).tbl(2007, info, this.ver);
       if (st) throw DwgKernel.error(st);
-      const ver = R[8];
-      if (ver === 1 || ver === 2 || ver === 3) {
-        let north: [number, number];
-        if (ver === 1) { const a = Math.PI / 2 - R[15]; north = [Math.cos(a), Math.sin(a)]; } else north = [R[23], R[24]];
-        const g = GeoDataReader.norm({ ver, type: R[9], design: [R[13], R[14]], ref: [R[10], R[11]], hScale: R[22], hUnits: R[12], north,
-          cs: DwgKernel.text(R, 16, b, r), rss: DwgKernel.text(R, 19, b, r) });
-        if (g) doc._geo = g;
-      }
+      // 【変更 0.11004】北の向きを作って値を整える所 (0.11003 までは geodata.ts の GeoDataReader.norm) も部品で。REC 25 = 使えるか、26〜33 = 整えた値
+      if (R[25]) doc._geo = { ver: R[8], type: R[9], design: [R[26], R[27]], ref: [R[28], R[29]], hScale: R[30], hUnits: R[31], north: [R[32], R[33]],
+        cs: String(DwgKernel.text(R, 16, b, r) || ''), rss: String(DwgKernel.text(R, 19, b, r) || '') };
     } catch (e) { ParseWarn.skip('BaseDwgParser.geoData', e); }
     return doc;
   }
