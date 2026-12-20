@@ -87,7 +87,7 @@ export const FileTypeConfig = {
   },
   // 【追加 0.503】3D 点群 (LAS・LAZ・PLY・PCD は固定の形式、xyz・pts は点の並びの文字)。csv・txt は文字のまま (表示の「点群」で見られる)
   points: {
-    exts: ['las', 'laz', 'ply', 'pcd', 'ptx', 'e57', 'xyz', 'pts', 'splat', 'sog'],   // 【変更 0.11081】splat (3D Gaussian Splatting)【変更 0.11082】sog   // 【変更 0.1168】obj は 3D メッシュとして text へ (「点群」でも見られる)
+    exts: ['las', 'laz', 'ply', 'pcd', 'ptx', 'e57', 'xyz', 'pts', 'splat', 'sog', 'spz'],   // 【変更 0.11081】splat (3D Gaussian Splatting)【変更 0.11082】sog【変更 0.12301】spz   // 【変更 0.1168】obj は 3D メッシュとして text へ (「点群」でも見られる)
     icon: '☁'
   },
   // 【追加 0.525】動画。再生できるかは中身の符号化で決まるので、再生できない形式も種類には入れて案内を出す (VideoView)

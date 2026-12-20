@@ -11,7 +11,7 @@ import { openKernels } from '../../../common/kernels';
 import { ZipReader } from '../../../common/zip';
 import type { KernelsExports } from '../../../common/kernels';
 import { FormatError, UserError, failText } from '../../../common/errors';
-import { GS_CHUNK_BYTES as CHUNK_BYTES, GS_HEAD_BYTES as HEAD_BYTES, GS_MAX_SPLATS as MAX_SPLATS } from '../../../common/limits';
+import { GS_CHUNK_BYTES as CHUNK_BYTES, GS_HEAD_BYTES as HEAD_BYTES, GS_MAX_SPLATS as MAX_SPLATS, GS_SPZ_BYTES as SPZ_BYTES } from '../../../common/limits';
 import { mat4LookAt, mat4Perspective } from '../../../common/gl-common';
 import { htmlButton, htmlEl } from '../../../common/html';
 import { Busy } from '../../base/busy';
@@ -32,7 +32,7 @@ interface Loaded { k: KernelsExports; n: number; total: number; step: number; ce
 
 /** 3DGS として開けるか。.splat は拡張子、PLY は見出しの欄 (3DGS の欄が全部ある 2 進の PLY) で見分ける */
 async function sniff(file: File): Promise<boolean> {
-  if (/\.(splat|sog)$/i.test(file.name)) return true;
+  if (/\.(splat|sog|spz)$/i.test(file.name)) return true;
   if (!/\.ply$/i.test(file.name)) return false;
   try {
     const head = new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer());
@@ -84,6 +84,41 @@ async function loadSog(file: File, alive: () => boolean, progress: (f: number, s
   const r = k.gs_sog_build(MAX_SPLATS);
   if (r !== 0) throw new FormatError(r === 2 ? 'SOG の画像にガウスの数が入りきりません' : 'SOG の内容が足りません');
   return finish(k, count, false, false);
+}
+
+/** SPZ (Niantic。gzip の 1 つの流れ。version 2・3) を読む。展開はブラウザーの DecompressionStream、ガウスへの変換は部品 (gs_spz.rs) */
+async function loadSpz(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
+  const k = openKernels();
+  progress(0, 'SPZ を展開しています');
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  try {
+    const rd = file.stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+    for (;;) {
+      if (!alive()) throw new UserError('中止しました');
+      const { done, value } = await rd.read();
+      if (done) break;
+      size += value.length;
+      if (size > SPZ_BYTES) throw new FormatError('SPZ の展開後が大きすぎます (' + Math.round(SPZ_BYTES / 1048576) + ' MB まで)');
+      parts.push(value);
+    }
+  } catch (e) {
+    if (e instanceof FormatError || e instanceof UserError) throw e;
+    throw new FormatError('SPZ を gzip として展開できません (version 4 の SPZ は ZSTD の形式で、未対応です)');
+  }
+  const p = k.alloc8(Math.max(1, size)) >>> 0;
+  let at = 0;
+  for (const b of parts) { new Uint8Array(k.memory.buffer, p + at, b.length).set(b); at += b.length; }
+  parts.length = 0;
+  progress(0.6, 'ガウスに変換しています');
+  const total = size >= 12 ? new DataView(k.memory.buffer).getUint32(p + 8, true) : 0;
+  const r = k.gs_spz_build(p, size, MAX_SPLATS);
+  k.free8(p, Math.max(1, size));
+  if (r !== 0) {
+    throw new FormatError(r === 1 ? 'SPZ のファイルではありません' : r === 2 ? 'この version の SPZ には対応していません (version 2・3 を読めます)'
+      : r === 3 ? 'SPZ が途中で切れています' : r === 5 ? 'version 4 の SPZ (ZSTD) には対応していません' : 'SPZ の点の数・SH の次数が正しくありません');
+  }
+  return finish(k, total, false, false);
 }
 
 /** 読み終わった後の中心・広がり (PLY・.splat・SOG で同じ) */
@@ -159,7 +194,7 @@ export const GsView = {
     const busy = Busy.show(wrap, '3D Gaussian Splatting を読み込んでいます', { cancel: () => { GsView.gen++; busy.done(); wrap.textContent = ''; wrap.appendChild(htmlEl('div', 'pv-msg', '読み込みを中止しました')); }, cancelNow: file.size > (64 << 20) });
     let d: Loaded;
     try {
-      d = await (/\.sog$/i.test(file.name) ? loadSog : load)(file, live, (f, s) => busy.set(f, s));
+      d = await (/\.sog$/i.test(file.name) ? loadSog : /\.spz$/i.test(file.name) ? loadSpz : load)(file, live, (f, s) => busy.set(f, s));
     } catch (e) {
       if (!live()) return false;
       busy.done();

@@ -104,6 +104,7 @@ Qolédé での扱い: 3D 点群・3D 形状として回転して表示。csv・
 | xyz | XYZ（点群テキスト） | 1行に1点の X Y Z 座標（＋色など）を空白区切りで並べただけの単純なテキスト点群。決まった規格はなく、列の意味は出力ソフト依存。 | 慣行形式（正式な規格なし） | https://en.wikipedia.org/wiki/Point_cloud |
 | splat | SPLAT（3D Gaussian Splatting） | 3D Gaussian Splatting（3DGS）のガウス（位置・大きさ・回転・色・不透明度）を 1 つ 32 バイトで並べた簡単な 2 進形式。3DGS の学習結果の PLY（圧縮 PLY も）と同じく、半透明の楕円を重ねて描く。 | 慣行形式（正式な規格なし） | https://github.com/antimatter15/splat |
 | sog | SOG（Spatially Ordered Gaussians） | PlayCanvas が公開した 3D Gaussian Splatting の圧縮形式。位置・回転・大きさ・色を無劣化の WebP 画像に並べ、メタ情報（meta.json）と一緒に ZIP に収めたもの。 | 公開されている形式（PlayCanvas の SOG 仕様） | https://developer.playcanvas.com/user-manual/gaussian-splatting/formats/sog/ |
+| spz | SPZ（Niantic の 3D Gaussian Splatting） | Niantic が公開した 3D Gaussian Splatting の圧縮形式。位置（24 ビットの固定小数）・不透明度・色・大きさ・回転を並べ、全体を gzip で固めたもの。version 2・3 を開く。 | 公開されている形式（Niantic の spz のソース） | https://github.com/nianticlabs/spz |
 | pts | PTS | Leica Geosystems の ASCII 点群形式。先頭行に点数を置き、各行に X Y Z・反射強度・RGB を並べる。 | Leica Geosystems の形式（Cyclone の ASCII 交換形式） | https://en.wikipedia.org/wiki/Point_cloud |
 
 ## text（テキスト・データ）

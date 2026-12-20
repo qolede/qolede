@@ -1,3 +1,4 @@
+import zlib from 'node:zlib';
 // 3D Gaussian Splatting の煙試験 (gs-smoke) の見本をその場で作る (0.11081〜)。リポジトリには見本のファイルを入れない。
 //   scene.ply: 3DGS の学習結果と同じ欄 (x y z nx ny nz f_dc_0〜2 f_rest_0〜2 opacity scale_0〜2 rot_0〜3、2 進の little endian) の PLY
 //   scene.splat: 同じ場面の .splat (1 点 32 バイト)
@@ -87,7 +88,36 @@ export function compressedPlyBytes(g) {
   return new Uint8Array(buf);
 }
 
+/** SPZ (Niantic。展開した後のバイト列。version 2 は回転が xyz の 3 バイト、3 は smallest-three の 4 バイト)。座標は RUB (PLY の RDF から y・z を反転) */
+export function spzRawBytes(g, version = 3, frac = 12) {
+  const n = g.length, rb = version >= 3 ? 4 : 3;
+  const buf = Buffer.alloc(16 + n * (9 + 1 + 3 + 3 + rb));
+  buf.writeUInt32LE(0x5053474e, 0); buf.writeUInt32LE(version, 4); buf.writeUInt32LE(n, 8); buf[12] = 0; buf[13] = frac;
+  const A = 16, AL = A + n * 9, CO = AL + n, SC = CO + n * 3, RO = SC + n * 3;
+  g.forEach((s, i) => {
+    const pr = [s.p[0], -s.p[1], -s.p[2]];
+    pr.forEach((v, a) => { const f = Math.round(v * (1 << frac)) & 0xffffff; const o = A + (i * 3 + a) * 3; buf[o] = f & 255; buf[o + 1] = (f >> 8) & 255; buf[o + 2] = f >> 16; });
+    buf[AL + i] = Math.round(s.op * 255);
+    s.col.forEach((c, a) => { buf[CO + i * 3 + a] = Math.max(0, Math.min(255, Math.round(((c - 0.5) / SH0 * 0.15 + 0.5) * 255))); });
+    s.sc.forEach((c, a) => { buf[SC + i * 3 + a] = Math.max(0, Math.min(255, Math.round((Math.log(c) + 10) * 16))); });
+    const l = Math.hypot(...s.q); const [w, x, y, z] = s.q.map(v => v / l);
+    const q = [x, -y, -z, w];   // x y z w、y・z を反転
+    if (version >= 3) {
+      let big = 0; for (let k = 1; k < 4; k++) if (Math.abs(q[k]) > Math.abs(q[big])) big = k;
+      const neg = q[big] < 0 ? 1 : 0;
+      let comp = big;
+      for (let k = 0; k < 4; k++) if (k !== big) { const nb = (q[k] < 0 ? 1 : 0) ^ neg; comp = ((comp << 10) | (nb << 9) | Math.floor(511 * Math.abs(q[k]) / Math.SQRT1_2 + 0.5)) >>> 0; }
+      buf.writeUInt32LE(comp >>> 0, RO + i * 4);
+    } else {
+      const sg = q[3] < 0 ? -1 : 1;
+      for (let k = 0; k < 3; k++) buf[RO + i * 3 + k] = Math.max(0, Math.min(255, Math.round(q[k] * sg * 127.5 + 127.5)));
+    }
+  });
+  return new Uint8Array(buf);
+}
+export function spzBytes(g, version = 3) { return new Uint8Array(zlib.gzipSync(Buffer.from(spzRawBytes(g, version)))); }
+
 export function makeSamples() {
   const g = sceneGaussians();
-  return { 'scene.ply': plyBytes(g), 'scene.splat': splatBytes(g), 'scene.compressed.ply': compressedPlyBytes(g) };
+  return { 'scene.ply': plyBytes(g), 'scene.splat': splatBytes(g), 'scene.compressed.ply': compressedPlyBytes(g), 'scene.spz': spzBytes(g) };
 }
