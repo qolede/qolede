@@ -6,7 +6,7 @@ import { kernelsF64, openKernels } from '../../src/common/kernels';
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);
 let seed = Number(process.env.KERNELS_SEED || 11832) >>> 0;
-const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed; };
+const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed >>> 8; };   // 【変更 0.11841】下の桁は周期が短いので上の桁を使う
 
 describe('V8 と同じ並べ替え (js_sort_by)', () => {
   test(`乱数の並び ${N} 個`, () => {

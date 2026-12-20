@@ -168,41 +168,20 @@ export function buildShapeMark(ins: Point2D, size: number, rotDeg: number, p: En
  * 背景が無ければ null */
 export function mtextBackground(mt: CadMtext, flags: number, scale: number, fill: CadColor | null, p: EntityProperties): CadEntity[] | null {
   if (!(flags & 19) || !(mt.h > 0)) return null;
-  const lines = mt.plainText().split('\n');
-  // 【変更 0.3434】行の数は折り返し (幅 41) を入れて数える (描く側と同じ組み版。字の幅は見積もり)
-  const n = mt.refW > 0 ? Math.max(lines.length, layoutMtext(mt.paragraphs(), { h: mt.h, width: mt.refW, spacing: 1, hAlign: 1, measure: estimateMeasure }).lines) : lines.length;
-  // 【変更 0.5221】いちばん長い行は 1 つずつ比べて取る。Math.max(...並び) は行が十数万を超えると RangeError になり、図面の読み込みが止まった
-  let longest = 0;
-  if (!(mt.refW > 0)) for (const l of lines) { let n = 0; for (const _ of l) n++; if (n > longest) longest = n; }
-  const h = mt.h, W = mt.refW > 0 ? mt.refW : longest * h * 0.8;
-  const H = h + (n - 1) * h * 5 / 3 * (mt.spacing || 1);
-  const ap = mt.ap >= 1 && mt.ap <= 9 ? mt.ap : 1, col = (ap - 1) % 3, row = Math.floor((ap - 1) / 3);
-  const a = (mt.rot || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), o = mt.pos;
-  const box = (mg: number) => {
-    const x0 = -col * W / 2 - mg, x1 = x0 + W + 2 * mg, y1 = row * H / 2 + mg, y0 = y1 - H - 2 * mg;
-    const f = mt.back ? -1 : 1;
-    return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([u, v0]) => { const v = v0 * f; return new Point2D(o.x + u * c - v * s, o.y + u * s + v * c); });
-  };
-  // 【追加 0.3434】段組みは段ごとの枠 (幅は段の幅、高さは段の高さ・図形の高さ)。固定の段の続き (colH) は図形の高さで塗る。字の無い続きの段は塗らない
-  const cs = mt.cols;
-  const boxes: Array<(mg: number) => Point2D[]> = [];
-  if (!lines.join('').trim()) return null;
-  if (cs && cs.type > 0 && cs.width > 0) {
-    const cnt = Math.max(1, cs.count || cs.heights.length || 1);
-    for (let i = 0; i < cnt; i++) {
-      const ch = cs.heights.length ? cs.heights[Math.min(i, cs.heights.length - 1)] : (mt.defH || H);
-      const x0c = i * (cs.width + cs.gutter);
-      boxes.push(mg => [[x0c - mg, -ch - mg], [x0c + cs.width + mg, -ch - mg], [x0c + cs.width + mg, mg], [x0c - mg, mg]].map(([u, v]) => new Point2D(o.x + u * c - v * s, o.y + u * s + v * c)));
-    }
-  } else if (mt.colH && mt.colH > 0) {
-    const ch = mt.colH;
-    boxes.push(mg => [[-mg, -ch - mg], [W + mg, -ch - mg], [W + mg, mg], [-mg, mg]].map(([u, v]) => new Point2D(o.x + u * c - v * s, o.y + u * s + v * c)));
-  } else boxes.push(box);
+  // 【変更 0.11841】箱の計算 (行の数と長さ・付け位置・回転・裏向き・段組みの段ごとの枠・余白) は rust/kernels の cad_build.rs (種類 10)。
+  //   ここは組み版の行の数 (描く側と同じ。字の幅は見積もり) を量って渡し、返った箱から図形を作るだけ (0.11142 までの式は凍結した tests/unit/ref/annot-ts.ts)
+  const txt = mt.plainText();
+  const L = mt.refW > 0 ? layoutMtext(mt.paragraphs(), { h: mt.h, width: mt.refW, spacing: 1, hAlign: 1, measure: estimateMeasure }).lines : NaN;
+  const cs = mt.cols, hs = cs ? cs.heights : [];
+  const d = [flags, mt.h, mt.refW, L, mt.spacing, mt.ap, mt.rot, mt.back ? 1 : 0, mt.pos.x, mt.pos.y, cs ? 1 : 0, cs ? cs.type : 0, cs ? cs.count : 0, cs ? cs.width : 0, cs ? cs.gutter : 0, hs.length, ...hs, mt.colH, mt.defH, scale] as number[];
+  const { F } = call(10, d, txt);
+  if (!F[0]) return null;
+  const nb = F[1];
+  const box = (i: number, m: number) => { const q = 2 + i * 16 + m * 8; return [0, 1, 2, 3].map(j => new Point2D(F[q + 2 * j], F[q + 2 * j + 1])); };
   const out: CadEntity[] = [];
   if (flags & 3) {
-    const mg = Math.max(0, (scale > 0 ? scale : 1.5) - 1) * h;
-    for (const bx of boxes) {
-      const b = bx(mg);
+    for (let i = 0; i < nb; i++) {
+      const b = box(i, 0);
       if (flags & 2) out.push(new CadWipeout(b, false, p));
       else {
         const hb = new CadHatch([b], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, EntityProperties.of(p.handle, p.layerName, fill || CadColor.byIndex(7), '', p.lineWeightMm));
@@ -214,7 +193,7 @@ export function mtextBackground(mt: CadMtext, flags: number, scale: number, fill
   out.push(mt);
   if (flags & 16) {
     const V = CadPolyline.Vertex;
-    for (const bx of boxes) out.push(new CadPolyline(bx(0).map(q => new V(q, 0)), true, p));
+    for (let i = 0; i < nb; i++) out.push(new CadPolyline(box(i, 1).map(q => new V(q, 0)), true, p));
   }
   return out;
 }
