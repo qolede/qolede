@@ -115,6 +115,18 @@ export function spzRawBytes(g, version = 3, frac = 12) {
   });
   return new Uint8Array(buf);
 }
+/** SPZ version 4 (NGSP): 32 バイトの見出し + 目次 + 流れごとの ZSTD。流れの中身は version 3 と同じ (位置・不透明度・色・大きさ・回転) */
+export function spzV4Bytes(g, frac = 12) {
+  const raw = Buffer.from(spzRawBytes(g, 3, frac)), n = g.length;
+  const sizes = [n * 9, n, n * 3, n * 3, n * 4];
+  const streams = []; let at = 16;
+  for (const sz of sizes) { streams.push(Buffer.from(zlib.zstdCompressSync(raw.subarray(at, at + sz)))); at += sz; }
+  const head = Buffer.alloc(32);
+  head.writeUInt32LE(0x5053474e, 0); head.writeUInt32LE(4, 4); head.writeUInt32LE(n, 8); head[12] = 0; head[13] = frac; head[14] = 0; head[15] = streams.length; head.writeUInt32LE(32, 16);
+  const toc = Buffer.alloc(streams.length * 16);
+  streams.forEach((c, i) => { toc.writeBigUInt64LE(BigInt(c.length), i * 16); toc.writeBigUInt64LE(BigInt(sizes[i]), i * 16 + 8); });
+  return new Uint8Array(Buffer.concat([head, toc, ...streams]));
+}
 export function spzBytes(g, version = 3) { return new Uint8Array(zlib.gzipSync(Buffer.from(spzRawBytes(g, version)))); }
 
 /** KHR_gaussian_splatting の GLB の部品: BIN (位置 float・回転 snorm16・大きさ float・不透明度 unorm8 (4 バイトに揃える)・SH0 float) と表 (部品の gs_glb_build に渡す 30 個)。座標は LUF (PLY の RDF から x・y を反転) */
@@ -206,5 +218,5 @@ export function ksplatBytes(g, level = 1) {
 
 export function makeSamples() {
   const g = sceneGaussians();
-  return { 'scene.ply': plyBytes(g), 'scene.splat': splatBytes(g), 'scene.compressed.ply': compressedPlyBytes(g), 'scene.spz': spzBytes(g), 'scene.glb': glbBytes(g), 'scene.ksplat': ksplatBytes(g) };
+  return { 'scene.ply': plyBytes(g), 'scene.splat': splatBytes(g), 'scene.compressed.ply': compressedPlyBytes(g), 'scene.spz': spzBytes(g), 'scene4.spz': spzV4Bytes(g), 'scene.glb': glbBytes(g), 'scene.ksplat': ksplatBytes(g) };
 }

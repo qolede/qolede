@@ -57,7 +57,7 @@ describe('SPZ の復号', () => {
     expect(run(Uint8Array.from(raw, (v, i) => (i === 0 ? 0 : v)))).toBe(1);
     expect(run(raw.subarray(0, raw.length - 10))).toBe(3);
     const v9 = raw.slice(); v9[4] = 9; expect(run(v9)).toBe(2);
-    const v4 = raw.slice(); v4[4] = 4; expect(run(v4)).toBe(5);
+    const v4 = raw.slice(); v4[4] = 4; expect(run(v4)).toBe(4);   // version 4 は ZSTD の NGSP。version 3 の並びを 4 と偽っても流れの数が合わない (0.12305 から読める)
     const deg = raw.slice(); deg[12] = 7; expect(run(deg)).toBe(4);
     const zero = raw.slice(); new DataView(zero.buffer).setUint32(8, 0, true); expect(run(zero)).toBe(4);
   });
