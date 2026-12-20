@@ -330,30 +330,8 @@ export async function startBuild(filesArray: ScanFile[]) {
 // ちょうど 1 つならそれ。0.653 までは名前だけで選び、A/map.jpg と B/map.jpg があると並び順で付く先が変わった (0.653 のレビュー。既報 R7 に関わる経路)
 // 【削除 0.11241】pickXmlTarget・domHints (DOM の記録から手掛かりを求める入口) は消した。手掛かりは rust/kernels の scan_meta.rs の scan_hints (0.11091 までの控えは
 //   tests/unit/wasm-kernels-scan.test.ts の refLeaves)
-/** 【追加 0.11091】pickXmlTarget の本体。hintsOf は、記録があるとき (無ければ null) フォルダの名前の手掛かりを返す */
-export function pickXmlTargetHints(cands: ScanFile[], xmlDirLower: string, folderLower: string, hintsOf: (() => string[]) | null, xmlDelivery: string | undefined, relPath = '') {
-  if (xmlDelivery !== undefined && AppState.deliveryRoots.length >= 2) {
-    cands = cands.filter(c => deliveryOfPath(c.customPath) === xmlDelivery);
-    if (!cands.length) return null;
-  }
-  const lp = (c: ScanFile) => (c.customPath || c.name).toLowerCase();
-  if (relPath.includes('/')) {
-    const hit = cands.filter(c => lp(c).endsWith('/' + relPath));
-    if (hit.length === 1) return hit[0];
-    if (hit.length > 1) cands = hit;
-  }
-  if (cands.length === 1) return cands[0];
-  let pool = cands.filter(c => lp(c).startsWith(xmlDirLower));
-  if (!pool.length) pool = cands;
-  if (pool.length > 1 && hintsOf) {
-    const hints = hintsOf();
-    if (hints.length) {
-      const h = pool.filter(c => hints.some(x => lp(c).includes(x)));
-      if (h.length) pool = h;
-    }
-  }
-  return pool.find(c => lp(c).includes('/' + folderLower + '/')) || pool[0];
-}
+// 【削除 0.11301】pickXmlTargetHints (同じ名前のファイルから記録の付く先を選ぶ) は rust/kernels の scan_meta.rs の scan_pick に移した (0.11281 までの TS は
+//   tests/unit/ref/folder-scan-ts/pick.ts。突き合わせは tests/unit/wasm-kernels-pick.test.ts)。手順は上の 1〜3 のとおり
 // 【追加 0.693】全体情報の元の管理 XML を選ぶ (X24)。ルート直下の INDEX_*.XML → どこかの INDEX_*.XML (浅い順) → ルート直下のほかの XML。同じ段ではパスの順
 export function pickIndexXml(xmlFiles: ScanFile[]) {
   // depthOf はパスの段の数 (ルート直下のファイルは 2)。isIndex は INDEX_*.XML か。byPath はパスの日本語の順
@@ -407,13 +385,6 @@ let xmlFailedLog: { path: string; name: string; why: string }[] = [];
 // 渡されたファイルから、ツリー・管理ファイルの記録・名前の引き表・参照を組み立てる
 export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   await touchFileSizes(filesArray, done => { loadingStatus.innerText = `ファイルの大きさを確かめています... (${done.toLocaleString('ja-JP')} / ${filesArray.length.toLocaleString('ja-JP')})`; });
-  const fileNameMap = new Map<string, ScanFile[]>();
-  filesArray.forEach(f => {
-    let nameLower = f.name.toLowerCase();
-    let same = fileNameMap.get(nameLower);
-    if (!same) fileNameMap.set(nameLower, same = []);
-    same.push(f);
-  });
   let xmlFiles = filesArray.filter(f => f.name.toLowerCase().endsWith('.xml'));
   xmlFiles.sort((a, b) => {
     let aIsRootIndex = (a.customPath || a.name).split('/').filter(p => p !== "").length === 2 || a.name.toUpperCase().startsWith('INDEX_');
@@ -429,6 +400,10 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   // 【変更 0.11071】1 回目のなめ (LandXML か・読まずに済むか・根の名前・フォルダ名と日本語名・後で使うか) は rust/kernels の scan_meta.rs (meta-scan.ts)。
   //   0.11344 までの TypeScript は tests/unit/ref/folder-scan-ts/pass1.ts。DOM は後の走査で使う XML だけ作る (0.11344 までは全部を DOM にしてから放した)
   const scan = metaScan(filesArray.map(f => f.name), XML_META_SKIM_CHARS);
+  // 【追加 0.11301】同じ名前のファイルから記録の付く先を選ぶ (scan_pick) ための、全ファイルの表 (パス・名前の小文字・成果品の番号)。順は filesArray と同じ
+  const deliveryNos = new Map<string, number>();
+  const deliveryNo = (c: ScanFile) => { const d = deliveryOfPath(c.customPath); let n = deliveryNos.get(d); if (n === undefined) deliveryNos.set(d, n = deliveryNos.size); return n; };
+  scan.files(filesArray.map(f => ({ lp: (f.customPath || f.name).toLowerCase(), nameLower: f.name.toLowerCase(), delivery: deliveryNo(f) })));
   // 【変更 0.5021】手を離すのは SCAN_SLICE_MS ごとに (91 回目のレビュー R1)。0.5001 までは 5 件ごとに setTimeout で待ち、入れ子の最短 4 ミリ秒が
   //   積み重なった (小さな XML 2,000 個で 1.6 秒)。下の「ファイル情報を構築中」も同じ
   const xmlParseFailed: string[] = [];   // 【追加 0.5021】読めなかった XML の名前 (知らせは最後に 1 つにまとめる。R3)
@@ -533,7 +508,6 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     // 【変更 0.11091】「.」を含む葉 (ファイルの名前かもしれないもの) と、その記録の項目・分類・手掛かりは部品 (scan_meta.rs) が求める。DOM の葉は、
     //   表題・順序の材料を作る所 (extractSmartLabel・orderCol) がまだ使う
     const dotted = scan.leaves(xmlFile);
-    const hintCache = new Map<number, string[]>();
     // 【追加 0.859】大きな記録 (要素が RECORD_BIG 個を超える) から属性を作る手間を、管理ファイル 1 つにつき RECORD_WORK までにする。
     //   記録の要素が無く、1 つの親の下にファイル名が何千個も並ぶ XML (壊れた管理ファイル・独自の形式) では、どの葉にも同じ親が記録として返り、
     //   葉ごとにその親の全部の葉から属性を作るので、時間もメモリーも件数の 2 乗になった (6,000 個でタブが落ちた。0.802 のレビューの A3)。
@@ -563,15 +537,17 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         const rec = () => rr ??= scan.record(xmlFile, dl.no, folderName, textVal);
         let fileNameLower = textVal.split(/[/\\]/).pop()!.toLowerCase();
         let folderLower = folderName.toLowerCase();
-        let actualFile = null;
-        let candidates = fileNameMap.get(fileNameLower);
+        let actualFile: ScanFile | null = null;
         let hasRecord = false;   // 【変更 0.11241】記録の節は部品が決める (葉に親があるので、あるはず)
-        if (candidates && candidates.length > 0) {
-          // 【変更 0.279】XML のある場所の下を先に探す (pickXmlTarget。コードレビュー_0277 の R1)
-          hasRecord = true;
+        {
+          // 【変更 0.279】XML のある場所の下を先に探す (pickXmlTarget。コードレビュー_0277 の R1)。【変更 0.11291】選ぶのは部品の scan_pick
           const relPath = textVal.replaceAll('\\', '/').split('/').map((x: string) => x.trim()).filter((x: string) => x !== '' && x !== '.').join('/').toLowerCase();   // 【追加 0.693】
           const r = rec();
-          actualFile = pickXmlTargetHints(candidates, xmlDirLower, folderLower, () => { let h = hintCache.get(r.rec); if (!h) hintCache.set(r.rec, h = scan.hints(xmlFile, r.rec)); return h; }, xmlDelivery, relPath);
+          const at = scan.pick(xmlFile, r.rec, { nameLower: fileNameLower, rel: relPath, xmlDirLower, folderLower, delivery: deliveryNos.get(xmlDelivery) ?? -1, multi: AppState.deliveryRoots.length >= 2 });
+          if (at !== -2) {
+            hasRecord = true;
+            actualFile = at >= 0 ? filesArray[at] : null;
+          }
         }
         // 【追加 0.557】書いてあるのに実体が無いファイルを数える。木に出ないだけで気づけなかった
         if (!actualFile && namesDeliveredFile(dl.tag, textVal)) {
