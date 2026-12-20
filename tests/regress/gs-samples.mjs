@@ -117,7 +117,46 @@ export function spzRawBytes(g, version = 3, frac = 12) {
 }
 export function spzBytes(g, version = 3) { return new Uint8Array(zlib.gzipSync(Buffer.from(spzRawBytes(g, version)))); }
 
+/** KHR_gaussian_splatting の GLB の部品: BIN (位置 float・回転 snorm16・大きさ float・不透明度 unorm8 (4 バイトに揃える)・SH0 float) と表 (部品の gs_glb_build に渡す 30 個)。座標は LUF (PLY の RDF から x・y を反転) */
+export function glbParts(g) {
+  const n = g.length;
+  const pos = Buffer.alloc(n * 12), rot = Buffer.alloc(n * 8), sca = Buffer.alloc(n * 12), opa = Buffer.alloc(Math.ceil(n / 4) * 4), sh = Buffer.alloc(n * 12);
+  g.forEach((s, i) => {
+    [-s.p[0], -s.p[1], s.p[2]].forEach((v, a) => pos.writeFloatLE(v, i * 12 + a * 4));
+    const l = Math.hypot(...s.q); const [w, x, y, z] = s.q.map(v => v / l);
+    [-x, -y, z, w].forEach((v, a) => rot.writeInt16LE(Math.round(v * 32767), i * 8 + a * 2));
+    s.sc.forEach((v, a) => sca.writeFloatLE(v, i * 12 + a * 4));
+    opa[i] = Math.round(s.op * 255);
+    s.col.forEach((c, a) => sh.writeFloatLE((c - 0.5) / SH0, i * 12 + a * 4));
+  });
+  const parts = [pos, rot, sca, opa, sh];
+  const bin = Buffer.concat(parts);
+  const offs = []; let o = 0; for (const p of parts) { offs.push(o); o += p.length; }
+  // at, stride, count, ctype, normalized, ncomp
+  const desc = [[offs[0], 12, n, 5126, 0, 3], [offs[1], 8, n, 5122, 1, 4], [offs[2], 12, n, 5126, 0, 3], [offs[3], 1, n, 5121, 1, 1], [offs[4], 12, n, 5126, 0, 3]];
+  return { bin: new Uint8Array(bin), desc: new Uint32Array(desc.flat()), parts, offs, n };
+}
+/** 同じものを GLB に (JSON の塊 + BIN の塊) */
+export function glbBytes(g) {
+  const { bin, desc, parts, n } = glbParts(g);
+  const names = ['POSITION', 'KHR_gaussian_splatting:ROTATION', 'KHR_gaussian_splatting:SCALE', 'KHR_gaussian_splatting:OPACITY', 'KHR_gaussian_splatting:SH_DEGREE_0_COEF_0'];
+  const types = ['VEC3', 'VEC4', 'VEC3', 'SCALAR', 'VEC3'];
+  const json = {
+    asset: { version: '2.0' }, extensionsUsed: ['KHR_gaussian_splatting'], scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], buffers: [{ byteLength: bin.length }],
+    bufferViews: parts.map((p, i) => ({ buffer: 0, byteOffset: desc[i * 6], byteLength: p.length })),
+    accessors: names.map((_, i) => ({ bufferView: i, componentType: desc[i * 6 + 3], normalized: desc[i * 6 + 4] === 1, count: n, type: types[i] })),
+    meshes: [{ primitives: [{ mode: 0, attributes: Object.fromEntries(names.map((nm, i) => [nm, i])), extensions: { KHR_gaussian_splatting: { kernel: 'ellipse', colorSpace: 'srgb_rec709_display' } } }] }],
+  };
+  let js = Buffer.from(JSON.stringify(json)); js = Buffer.concat([js, Buffer.alloc((4 - js.length % 4) % 4, 0x20)]);
+  const b = Buffer.concat([bin, Buffer.alloc((4 - bin.length % 4) % 4)]);
+  const head = Buffer.alloc(12 + 8 + js.length + 8 + b.length);
+  head.writeUInt32LE(0x46546c67, 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(head.length, 8);
+  head.writeUInt32LE(js.length, 12); head.writeUInt32LE(0x4e4f534a, 16); js.copy(head, 20);
+  head.writeUInt32LE(b.length, 20 + js.length); head.writeUInt32LE(0x004e4942, 24 + js.length); b.copy(head, 28 + js.length);
+  return new Uint8Array(head);
+}
+
 export function makeSamples() {
   const g = sceneGaussians();
-  return { 'scene.ply': plyBytes(g), 'scene.splat': splatBytes(g), 'scene.compressed.ply': compressedPlyBytes(g), 'scene.spz': spzBytes(g) };
+  return { 'scene.ply': plyBytes(g), 'scene.splat': splatBytes(g), 'scene.compressed.ply': compressedPlyBytes(g), 'scene.spz': spzBytes(g), 'scene.glb': glbBytes(g) };
 }

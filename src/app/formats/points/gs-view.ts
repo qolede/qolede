@@ -11,7 +11,7 @@ import { openKernels } from '../../../common/kernels';
 import { ZipReader } from '../../../common/zip';
 import type { KernelsExports } from '../../../common/kernels';
 import { FormatError, UserError, failText } from '../../../common/errors';
-import { GS_CHUNK_BYTES as CHUNK_BYTES, GS_HEAD_BYTES as HEAD_BYTES, GS_MAX_SPLATS as MAX_SPLATS, GS_SPZ_BYTES as SPZ_BYTES } from '../../../common/limits';
+import { GS_CHUNK_BYTES as CHUNK_BYTES, GS_HEAD_BYTES as HEAD_BYTES, GS_MAX_SPLATS as MAX_SPLATS, GS_SPZ_BYTES as SPZ_BYTES, GS_GLB_BYTES as GLB_BYTES } from '../../../common/limits';
 import { mat4LookAt, mat4Perspective } from '../../../common/gl-common';
 import { htmlButton, htmlEl } from '../../../common/html';
 import { Busy } from '../../base/busy';
@@ -33,6 +33,7 @@ interface Loaded { k: KernelsExports; n: number; total: number; step: number; ce
 /** 3DGS として開けるか。.splat は拡張子、PLY は見出しの欄 (3DGS の欄が全部ある 2 進の PLY) で見分ける */
 async function sniff(file: File): Promise<boolean> {
   if (/\.(splat|sog|spz)$/i.test(file.name)) return true;
+  if (/\.glb$/i.test(file.name)) return (await glbHead(file))?.gs === true;   // 【追加 0.12302】KHR_gaussian_splatting を使う GLB
   if (!/\.ply$/i.test(file.name)) return false;
   try {
     const head = new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer());
@@ -43,6 +44,70 @@ async function sniff(file: File): Promise<boolean> {
     k.free(p, Math.max(1, head.length));
     return r === 0;
   } catch { return false; }
+}
+
+/** GLB の見出しと JSON の塊 (小さいので TS で読む)。GLB でなければ null。gs = KHR_gaussian_splatting を使う primitive があるか */
+interface GlbHead { json: Record<string, unknown>; binAt: number; binLen: number; gs: boolean }
+async function glbHead(file: Blob): Promise<GlbHead | null> {
+  try {
+    const h = new DataView(await file.slice(0, 20).arrayBuffer());
+    if (h.byteLength < 20 || h.getUint32(0, true) !== 0x46546c67 || h.getUint32(4, true) !== 2 || h.getUint32(16, true) !== 0x4e4f534a) return null;
+    const jl = h.getUint32(12, true);
+    if (jl > (64 << 20)) return null;
+    const json = JSON.parse(new TextDecoder().decode(await file.slice(20, 20 + jl).arrayBuffer())) as Record<string, unknown>;
+    let at = 20 + jl; at = (at + 3) & ~3;
+    let binAt = 0, binLen = 0;
+    const c = new DataView(await file.slice(at, at + 8).arrayBuffer());
+    if (c.byteLength === 8 && c.getUint32(4, true) === 0x004e4942) { binAt = at + 8; binLen = Math.min(c.getUint32(0, true), Math.max(0, file.size - binAt)); }
+    const meshes = (json.meshes as { primitives?: { extensions?: Record<string, unknown> }[] }[] | undefined) ?? [];
+    const gs = meshes.some(m => m.primitives?.some(p => p.extensions && Object.hasOwn(p.extensions, 'KHR_gaussian_splatting')));
+    return { json, binAt, binLen, gs };
+  } catch { return null; }
+}
+
+/** GLB の KHR_gaussian_splatting (1 つの primitive。BIN は GLB の中) を読む。値の取り出しと変換は部品 (gs_glb.rs) */
+async function loadGlb(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
+  const k = openKernels();
+  const head = await glbHead(file);
+  if (!head || !head.gs) throw new FormatError('KHR_gaussian_splatting を使う GLB ではありません');
+  type Acc = { bufferView?: number; byteOffset?: number; componentType?: number; normalized?: boolean; count?: number; type?: string; sparse?: unknown };
+  type View = { buffer?: number; byteOffset?: number; byteStride?: number };
+  type Prim = { attributes?: Record<string, number>; extensions?: Record<string, unknown> };
+  const j = head.json as { meshes?: { primitives?: Prim[] }[]; accessors?: Acc[]; bufferViews?: View[]; buffers?: { uri?: string }[] };
+  const prims = (j.meshes ?? []).flatMap(m => m.primitives ?? []).filter(p => p.extensions && Object.hasOwn(p.extensions, 'KHR_gaussian_splatting'));
+  if (prims.length !== 1) throw new FormatError('GLB に Gaussian Splatting の primitive が ' + prims.length + ' 個あります (1 個だけ読めます)');
+  const ext = prims[0].extensions!.KHR_gaussian_splatting as { kernel?: string; compression?: unknown };
+  if (ext.kernel !== undefined && ext.kernel !== 'ellipse') throw new FormatError('KHR_gaussian_splatting の kernel "' + String(ext.kernel) + '" には対応していません (ellipse を読めます)');
+  if (Object.keys(prims[0].extensions!).some(n => /compression/i.test(n))) throw new FormatError('圧縮した Gaussian Splatting の GLB (KHR_gaussian_splatting_compression_*) には対応していません');
+  if (!head.binLen || head.binLen > GLB_BYTES) throw new FormatError(head.binLen ? 'GLB の BIN が大きすぎます (' + Math.round(GLB_BYTES / 1048576) + ' MB まで)' : 'GLB に BIN の塊がありません');
+  const attrs = prims[0].attributes ?? {};
+  const names = ['POSITION', 'KHR_gaussian_splatting:ROTATION', 'KHR_gaussian_splatting:SCALE', 'KHR_gaussian_splatting:OPACITY', 'KHR_gaussian_splatting:SH_DEGREE_0_COEF_0'];
+  const ncomp: Record<string, number> = { SCALAR: 1, VEC3: 3, VEC4: 4 };
+  const desc = new Uint32Array(30);
+  names.forEach((n, i) => {
+    const ai = attrs[n];
+    const a = ai === undefined ? undefined : j.accessors?.[ai];
+    if (!a) throw new FormatError('GLB に ' + n + ' がありません');
+    if (a.sparse) throw new FormatError('GLB の sparse なアクセサーには対応していません');
+    const v = a.bufferView === undefined ? undefined : j.bufferViews?.[a.bufferView];
+    if (!v || (v.buffer ?? 0) !== 0 || (j.buffers?.[0]?.uri)) throw new FormatError('GLB の BIN の塊の外にあるデータには対応していません');
+    const nc = ncomp[a.type ?? ''] ?? 0;
+    const cs = ({ 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 } as Record<number, number>)[a.componentType ?? 0] ?? 0;
+    desc.set([(v.byteOffset ?? 0) + (a.byteOffset ?? 0), v.byteStride || nc * cs, a.count ?? 0, a.componentType ?? 0, a.normalized ? 1 : 0, nc], i * 6);
+  });
+  const count = desc[2];
+  progress(0.1, 'GLB の BIN を読んでいます');
+  const bin = new Uint8Array(await file.slice(head.binAt, head.binAt + head.binLen).arrayBuffer());
+  if (!alive()) throw new UserError('中止しました');
+  const bp = k.alloc8(Math.max(1, bin.length)) >>> 0;
+  new Uint8Array(k.memory.buffer, bp, bin.length).set(bin);
+  const dp = k.alloc8(120) >>> 0;
+  new Uint32Array(k.memory.buffer, dp, 30).set(desc);
+  progress(0.6, 'ガウスに変換しています');
+  const r = k.gs_glb_build(bp, bin.length, dp, MAX_SPLATS);
+  k.free8(bp, Math.max(1, bin.length)); k.free8(dp, 120);
+  if (r !== 0) throw new FormatError(r === 1 ? 'GLB の属性の型・成分の数が KHR_gaussian_splatting の決まりと合いません' : r === 2 ? 'GLB のアクセサーが BIN の塊に収まりません' : 'GLB の属性の個数がそろっていません');
+  return finish(k, count, false, false);
 }
 
 /** SOG (ZIP の中の meta.json と無劣化の WebP。version 3) を読む。復号と画素からガウスを作る所は部品 (gs_sog.rs) */
@@ -194,7 +259,7 @@ export const GsView = {
     const busy = Busy.show(wrap, '3D Gaussian Splatting を読み込んでいます', { cancel: () => { GsView.gen++; busy.done(); wrap.textContent = ''; wrap.appendChild(htmlEl('div', 'pv-msg', '読み込みを中止しました')); }, cancelNow: file.size > (64 << 20) });
     let d: Loaded;
     try {
-      d = await (/\.sog$/i.test(file.name) ? loadSog : /\.spz$/i.test(file.name) ? loadSpz : load)(file, live, (f, s) => busy.set(f, s));
+      d = await (/\.sog$/i.test(file.name) ? loadSog : /\.spz$/i.test(file.name) ? loadSpz : /\.glb$/i.test(file.name) ? loadGlb : load)(file, live, (f, s) => busy.set(f, s));
     } catch (e) {
       if (!live()) return false;
       busy.done();

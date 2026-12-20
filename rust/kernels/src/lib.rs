@@ -164,6 +164,7 @@ mod jww_25d;   // 【追加 0.10991】Jw_cad の 2.5D の立体の線 (src/cad-e
 mod chalkboard;   // 【追加 0.10992】電子小黒板の記入内容 (src/common/chalkboard.ts から)
 mod odf_manifest;   // 【追加 0.10993】OpenDocument の manifest の暗号の記録 (src/office-core/odf-crypt.ts から)
 mod gs_sog;   // 【追加 0.11082】SOG (ZIP の WebP) の画素からガウスを作る
+mod gs_glb;   // 【追加 0.12302】glTF の KHR_gaussian_splatting から
 mod gs_spz;   // 【追加 0.12301】SPZ (gzip の 1 つの流れ) からガウスを作る
 mod gs;   // 【追加 0.11081】3D Gaussian Splatting の読みと並べ替え・canvas 用の射影
 mod file_head;   // 【追加 0.10994】ファイルの属性の欄の頭の読み (src/app/shell/file-info.ts から)
