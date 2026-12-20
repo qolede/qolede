@@ -9,7 +9,7 @@ import * as Ref from './ref/folder-scan-ts/pass1';
 import { detectXmlProfileRef, extractFolderItems } from './ref/folder-scan-ts/items';
 import { extractSmartLabel as refSmart } from './ref/folder-scan-ts/smart';
 import { projectInfoRef } from './ref/folder-scan-ts/info';
-import { extractGroupPath, extractRecordItems, findRecordNode, recordLeaves } from '../../src/app/delivery/file-kinds';
+import { extractGroupPath, extractRecordItems, findRecordNode, recordLeaves } from './ref/folder-scan-ts/records';
 
 const N = Number(process.env.KERNELS_FUZZ || 400);
 let seed = Number(process.env.KERNELS_SEED || 11345) >>> 0;

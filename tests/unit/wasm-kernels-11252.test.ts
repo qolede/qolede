@@ -1,5 +1,5 @@
 // 【追加 0.11252】点群どうしの比べ (HeightGrid の升分け・高さを引く・点ごとの差・NearIndex の升分け・空の升の距離・土量) を rust/kernels/src/pts_cmp.rs にした。
-// 0.11251 の TypeScript (tests/unit/ref/point-compare-11252-ts.ts に凍結) と、乱数の点群・升の大きさ・見せる印で比べる。
+// 0.11281 の TypeScript (tests/unit/ref/point-compare-11252-ts.ts に凍結) と、乱数の点群・升の大きさ・見せる印で比べる。
 // 数でない座標 (NaN) は HeightGrid と土量で入れて比べる。無限大の座標は、前の TypeScript が終わらなかった (升を広げ続ける・周りの升を数え続ける) ので入れない
 import { describe, expect, test } from 'vitest';
 import { HeightGrid, NearIndex, cloudDiffRange, emptyDistance, volumeBetween } from '../../src/app/formats/points/point-compare';

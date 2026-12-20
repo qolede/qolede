@@ -38,9 +38,9 @@ export interface KernelsExports {
   c2c(q: number, n: number, ox: number, oy: number, oz: number, maxDist: number, out: number): void;
   tin_init(pts: number, tri: number, start: number, items: number, nx: number, ny: number, x0: number, y0: number, cell: number): void;
   surface_diff(q: number, n: number, ox: number, oy: number, oz: number, flip: number, out: number): void;
-  tin_build(pts: number, np: number, tri: number, nt: number, maxCells: number): number;   // 【追加 0.11251】TIN の升分け (0 = 出来た: takeF64 = [x0, y0, cell, nx, ny, 始まりの数, 三角形の表の数]・takeResult = u32 の始まりと表、1 = 升が多すぎる)
-  surface_mesh(pts: number, np: number, tri: number, nt: number, o0: number, o1: number, o2: number, flip: number): void;   // 【追加 0.11251】面の描く形 (takeF64 = [番号の数]・takeResult = f32 の点と u32 の番号)
-  diff_stats(diff: number, n: number, tol: number, cell: number, pos: number, shown: number): void;   // 【追加 0.11251】差の集計 (takeF64 = 14 個 + ヒストグラム 40 個)
+  tin_build(pts: number, np: number, tri: number, nt: number, maxCells: number): number;   // 【追加 0.11281】TIN の升分け (0 = 出来た: takeF64 = [x0, y0, cell, nx, ny, 始まりの数, 三角形の表の数]・takeResult = u32 の始まりと表、1 = 升が多すぎる)
+  surface_mesh(pts: number, np: number, tri: number, nt: number, o0: number, o1: number, o2: number, flip: number): void;   // 【追加 0.11281】面の描く形 (takeF64 = [番号の数]・takeResult = f32 の点と u32 の番号)
+  diff_stats(diff: number, n: number, tol: number, cell: number, pos: number, shown: number): void;   // 【追加 0.11281】差の集計 (takeF64 = 14 個 + ヒストグラム 40 個)
   cell_order(pos: number, n: number, cell: number, swap: number, maxCells: number): void;
   wav_info(head: number, n: number, fsize: number, cols: number): number;   // 【追加 0.11253】WAV の見出し (0 = 読めた: takeF64 = [fmt, 声, 速さ, align, ビット, 1 標本のバイト, データの始まり, 長さ, 1 列の組の数, 組の数]、1 = 読めない形)
   wav_peak(d: number, n: number, align: number, by: number, fmt: number): void;   // 【追加 0.11253】区切りの最小・最大 (takeF64 = 2 個)
@@ -76,7 +76,7 @@ export interface KernelsExports {
   hg_diff(q: number, n: number, o0: number, o1: number, o2: number, out: number): void;   // 【追加 0.11252】点ごとの高さの差
   volume_between(pos: number, n: number, o0: number, o1: number, cell: number, shown: number, diff: number, maxCells: number): void;   // 【追加 0.11252】盛土・切土 (takeF64 = 7 個)
   empty_distance(start: number, nx: number, ny: number): void;   // 【追加 0.11252】空の升までの距離 (takeResult = u8 × 升の数)
-  near_build(pos: number, n: number, o0: number, o1: number, cell: number, shown: number, maxCells: number): void;   // 【追加 0.11252】NearIndex の升分け   // 【追加 0.11251】点を升の順に回す番号の並び (takeResult = u32 × n)
+  near_build(pos: number, n: number, o0: number, o1: number, cell: number, shown: number, maxCells: number): void;   // 【追加 0.11252】NearIndex の升分け   // 【追加 0.11281】点を升の順に回す番号の並び (takeResult = u32 × n)
   near_one(x: number, y: number, z: number, maxDist: number): number;
   tin_z(x: number, y: number): number;
   text_points(buf: number, len: number, a: number, nl: number, delim: number, cols: number, skip: number, lineNo: number, k: number, last: number, max: number): number;   // 【追加 0.1597】
