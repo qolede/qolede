@@ -13,7 +13,6 @@ import { cadEllipseEntity } from './cad-curves';   // 【変更 0.1010】0.1009 
 import { decodeW2d, type W2dShape, type W2dStyle } from './dwf-w2d';
 
 const LINE_TYPES: Record<string, number[]> = { DWF_DASH: [4, -2], DWF_DOT: [0.5, -1.5], DWF_DASHDOT: [6, -1.5, 0.5, -1.5] };
-const TAU_DEG = 360, FULL_TURN = 0x10000;   // W2D の角度の 1 周
 const isWhite = (c: number[] | null) => !!c && c[0] >= 250 && c[1] >= 250 && c[2] >= 250;
 
 // ---- XML の読み (計算の部品) ---------------------------------------------------------------------
@@ -86,98 +85,83 @@ export class Builder {   // 【変更 0.812】試験から使うので export
   }
 }
 
-// 3 次ベジエ曲線の並び (始点 + 制御点 2 つと終点の組の繰り返し) を、1 区間 16 本の折れ線の点にする
-function bezierSample(p: number[]) {
-  const out = [p[0], p[1]];
-  for (let i = 0; i + 7 < p.length; i += 6) {
-    for (let k = 1; k <= 16; k++) {
-      const t = k / 16, u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
-      out.push(a * p[i] + b * p[i + 2] + c * p[i + 4] + d * p[i + 6], a * p[i + 1] + b * p[i + 3] + c * p[i + 5] + d * p[i + 7]);
+// 【変更 0.12410】形 (W2dShape) を紙の座標の図形の記録にする計算 (変換・ベジエの分割・楕円と文字の向きと倍率) と、形全体の範囲は
+//   rust/kernels の w2d_emit.rs。ここは形を数の並びに写し、返った記録から図形の物を作るだけ (0.12409 までの TypeScript は tests/unit/ref/dwf-12410-ts.ts)
+const SHAPE_KIND: Record<string, number> = { line: 1, lines: 2, poly: 3, bez: 4, mark: 5, tri: 6, fill: 7, ell: 8, image: 9, text: 10 };
+interface PackedShapes { g: number[]; styles: W2dStyle[]; styleAt: Map<W2dStyle, number>; head: number }
+const packed = new WeakMap<W2dShape[], PackedShapes>();
+/** 形の並びを数の並び (rust 側の入力。先頭の 7 つは変換の場所) にする。同じ並びには 1 度だけ作る */
+function packShapes(shapes: W2dShape[]): PackedShapes {
+  let r = packed.get(shapes);
+  if (r) return r;
+  const styleAt = new Map<W2dStyle, number>(), styles: W2dStyle[] = [], body: number[] = [];
+  for (const s of shapes) {
+    let si = styleAt.get(s.s);
+    if (si === undefined) { si = styles.length; styles.push(s.s); styleAt.set(s.s, si); }
+    body.push(SHAPE_KIND[s.k], si);
+    switch (s.k) {
+      case 'fill': body.push(s.loops.length); for (const l of s.loops) { body.push(l.length); for (let i = 0; i < l.length; i++) body.push(l[i]); } break;
+      case 'ell': body.push(s.c[0], s.c[1], s.a, s.b, s.start, s.end, s.tilt); break;
+      case 'image': body.push(s.p[0], s.p[1], s.p[2], s.p[3]); break;
+      case 'text': body.push(s.p[0], s.p[1], s.h); break;
+      default: { const p = s.p; body.push(p.length); for (let i = 0; i < p.length; i++) body.push(p[i]); }
     }
   }
-  return out;
+  const g: number[] = [0, 0, 0, 0, 0, 0, styles.length];
+  for (const t of styles) g.push(isWhite(t.color) ? 1 : 0, t.weight, t.fontH, t.fontRot, t.fontWidth);
+  const head = g.length;
+  for (let i = 0; i < body.length; i++) g.push(body[i]);
+  r = { g, styles, styleAt, head };
+  packed.set(shapes, r);
+  return r;
 }
+const callKernel = (g: number[], call: (k: Parameters<Parameters<typeof withKernels>[0]>[0], ptr: number, n: number) => void) =>
+  withKernels((k, put) => { const q = put(new Uint8Array(Float64Array.from(g).buffer)); call(k, q.ptr, g.length); return takeF64(k); });
 
 /** W2D の形を、変換 (a b c d e f: x' = a x + c y + e) をかけて図形にする */
 export function shapesToEntities(   // 【変更 0.812】試験から使うので export
   shapes: W2dShape[], m: number[], b: Builder) {
-  const [ma, mb, mc, md, me, mf] = m;
-  const nominal = Math.sqrt(Math.abs(ma * md - mb * mc));
-  // tr は座標の並び (x, y, x, y …) を行列 m で写す。vec は向き (平行移動なし) だけを写す。
-  // propsOf は W2D の書式 (レイヤ・色・線種・太さ) を図形の属性にする (太さは行列の倍率を掛ける)
-  const tr = (p: number[]) => { const o = new Array(p.length); for (let i = 0; i + 1 < p.length; i += 2) { o[i] = ma * p[i] + mc * p[i + 1] + me; o[i + 1] = mb * p[i] + md * p[i + 1] + mf; } return o; };
-  const vec = (x: number, y: number) => [ma * x + mc * y, mb * x + md * y];
-  const propsOf = (s: W2dStyle) => b.props(s.layer, s.color, s.pattern, Math.abs(s.weight) * nominal);
-  // 【追加 0.9491】書式は変わるまで同じ物を分け合う (dwf-w2d の set が変わるたびに作り直す)。続く形が同じ書式なら属性を引き直さない。
-  //   0.8601 までは形ごとに鍵の文字 (画層・色・模様・太さ) を作って表を引き、1 MB の DWF (24 万の形) で読みの半分以上がその文字とごみ集めだった
-  let lastStyle: W2dStyle | null = null, lastProps: EntityProperties | null = null;
-  for (const s of shapes) {
-    if (s.s !== lastStyle) { lastStyle = s.s; lastProps = propsOf(s.s); }
-    const props = lastProps!;
-    switch (s.k) {
-      case 'line': {   // 【変更 0.9491】写した座標の並びを作らずに直に写す (線は形の 9 割ほどを占める)
-        const p = s.p;
-        b.entities.push(new CadLine(new Point2D(ma * p[0] + mc * p[1] + me, mb * p[0] + md * p[1] + mf), new Point2D(ma * p[2] + mc * p[3] + me, mb * p[2] + md * p[3] + mf), props));
+  const pk = packShapes(shapes);
+  pk.g[0] = m[0]; pk.g[1] = m[1]; pk.g[2] = m[2]; pk.g[3] = m[3]; pk.g[4] = m[4]; pk.g[5] = m[5];
+  const f = callKernel(pk.g, (k, ptr, n) => k.w2d_emit(ptr, n));
+  let lastProps: EntityProperties | null = null;
+  for (let p = 0; p < f.length;) {
+    const kind = f[p++];
+    switch (kind) {
+      case 1: { const s = pk.styles[f[p]]; lastProps = b.props(s.layer, s.color, s.pattern, f[p + 1]); p += 2; break; }
+      case 10: b.entities.push(new CadLine(new Point2D(f[p], f[p + 1]), new Point2D(f[p + 2], f[p + 3]), lastProps!)); p += 4; break;
+      case 11: { const n = f[p++]; b.poly(f.subarray(p, p + n), false, lastProps!); p += n; break; }
+      case 12: {
+        const loops: number[][] = [];
+        for (let nl = f[p++]; nl > 0; nl--) { const n = f[p++]; loops.push(Array.from(f.subarray(p, p + n))); p += n; }
+        b.fill(loops, lastProps!);
         break;
       }
-      case 'lines': {   // 【追加 0.9541】同じ書式で続く線 (4 つずつ)
-        const p = s.p;
-        for (let i = 0; i + 3 < p.length; i += 4) b.entities.push(new CadLine(new Point2D(ma * p[i] + mc * p[i + 1] + me, mb * p[i] + md * p[i + 1] + mf), new Point2D(ma * p[i + 2] + mc * p[i + 3] + me, mb * p[i + 2] + md * p[i + 3] + mf), props));
-        break;
-      }
-      case 'poly': b.poly(tr(s.p), false, props); break;
-      case 'bez': b.poly(bezierSample(tr(s.p)), false, props); break;
-      case 'fill': if (!isWhite(s.s.color)) b.fill(s.loops.map(tr), props); break;
-      case 'mark': { const p = tr(s.p); for (let i = 0; i + 1 < p.length; i += 2) b.entities.push(new CadPoint(new Point2D(p[i], p[i + 1]), props)); break; }
-      case 'tri': {
-        if (isWhite(s.s.color)) break;
-        const p = tr(s.p);
-        for (let i = 0; i + 5 < p.length; i += 2) b.entities.push(new CadSolid(new Point2D(p[i], p[i + 1]), new Point2D(p[i + 2], p[i + 3]), new Point2D(p[i + 4], p[i + 5]), null, props));
-        break;
-      }
-      case 'ell': {
-        const t = s.tilt * TAU_DEG / 65536 * Math.PI / 180, c = tr(s.c);
-        const u = vec(s.a * Math.cos(t), s.a * Math.sin(t)), v = vec(-s.b * Math.sin(t), s.b * Math.cos(t));
-        const full = s.start === s.end || s.end - s.start >= FULL_TURN;
-        let sweep = (s.end - s.start) * TAU_DEG / 65536;
-        if (sweep < 0) sweep += TAU_DEG;
-        const e = cadEllipseEntity({ c: [c[0], c[1]], ux: u[0], uy: u[1], vx: v[0], vy: v[1], start: full ? 0 : s.start * TAU_DEG / 65536, sweep: full ? TAU_DEG : sweep }, props);
+      case 13: b.entities.push(new CadPoint(new Point2D(f[p], f[p + 1]), lastProps!)); p += 2; break;
+      case 14: b.entities.push(new CadSolid(new Point2D(f[p], f[p + 1]), new Point2D(f[p + 2], f[p + 3]), new Point2D(f[p + 4], f[p + 5]), null, lastProps!)); p += 6; break;
+      case 15: {
+        const e = cadEllipseEntity({ c: [f[p], f[p + 1]], ux: f[p + 2], uy: f[p + 3], vx: f[p + 4], vy: f[p + 5], start: f[p + 6], sweep: f[p + 7] }, lastProps!);
         if (e) b.entities.push(e);
+        p += 8;
         break;
       }
-      case 'image': {   // 【追加 0.1091】画像の上が論理座標の上 (W2D は Y が上向き)
-        const [x0, y0, x1, y1] = s.p;
-        try { b.image(tr([x0, y0, x0, y1, x1, y1, x1, y0]), dwfImageBytes(s.format, s.cols, s.rows, s.map, s.data), s.s.layer); }
+      case 16: {   // 【追加 0.1091】画像の上が論理座標の上 (W2D は Y が上向き)
+        const s = shapes[f[p]] as Extract<W2dShape, { k: 'image' }>;
+        try { b.image(Array.from(f.subarray(p + 1, p + 9)), dwfImageBytes(s.format, s.cols, s.rows, s.map, s.data), s.s.layer); }
         catch (e) { b.shared.undrawn++; ParseWarn.skip('DWF の画像 (' + s.format + ')', e); }
+        p += 9;
         break;
       }
-      case 'text': {
-        const p = tr(s.p), r = s.s.fontRot * Math.PI / 180;
-        const dir = vec(Math.cos(r), Math.sin(r));
-        const up = vec(-Math.sin(r), Math.cos(r));
-        const h = s.s.fontH ? Math.abs(s.s.fontH) * Math.hypot(up[0], up[1]) : s.h * nominal;
-        // 【変更 0.812】X と Y の倍率が違う変換では、字の横の倍率 (基準の向きの長さ) と縦の倍率 (上の向きの長さ) の比を幅係数に掛ける。
-        // 0.766 までは元の幅係数のままで、X だけ 2 倍のリソースでは字が線と挿入位置に付いてこず、Y だけ 2 倍では字が横にも 2 倍になった
-        // (0.740 のレビューの DWF 非一様変換の文字幅)。等方の変換では比が 1 なので今までどおり
-        const dl = Math.hypot(dir[0], dir[1]), ul = Math.hypot(up[0], up[1]);
-        const wf = s.s.fontWidth * (dl > 0 && ul > 0 ? dl / ul : 1);
-        b.text(p[0], p[1], h, s.text, Math.atan2(dir[1], dir[0]) * 180 / Math.PI, wf, props);
-        break;
-      }
+      case 17: b.text(f[p], f[p + 1], f[p + 2], (shapes[f[p + 5]] as Extract<W2dShape, { k: 'text' }>).text, f[p + 3], f[p + 4], lastProps!); p += 6; break;
+      default: throw new Error('w2d_emit の並びが正しくない (' + kind + ')');
     }
   }
 }
 
 // 形の並び全体の範囲 [左, 下, 右, 上]。形が無ければ null
-function shapesBounds(shapes: W2dShape[]) {
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  const add = (p: number[]) => { for (let i = 0; i + 1 < p.length; i += 2) { if (p[i] < x0) x0 = p[i]; if (p[i] > x1) x1 = p[i]; if (p[i + 1] < y0) y0 = p[i + 1]; if (p[i + 1] > y1) y1 = p[i + 1]; } };
-  for (const s of shapes) {
-    if (s.k === 'fill') s.loops.forEach(add);
-    else if (s.k === 'ell') { const r = Math.max(s.a, s.b); add([s.c[0] - r, s.c[1] - r, s.c[0] + r, s.c[1] + r]); }
-    else add(s.p);
-  }
-  return x0 <= x1 ? [x0, y0, x1, y1] : null;
+export function shapesBounds(shapes: W2dShape[]) {
+  const f = callKernel(packShapes(shapes).g, (k, ptr, n) => k.w2d_bounds(ptr, n));
+  return f[0] === 1 ? [f[1], f[2], f[3], f[4]] : null;
 }
 
 // 集めた図形・画層・レイアウトで図面にし、描けなかった画像の数を知らせる

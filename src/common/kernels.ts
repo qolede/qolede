@@ -67,6 +67,8 @@ export interface KernelsExports {
   album_first_key(p: number, n: number): number;
   chart_svg(nums: number, nn: number, strs: number, ns: number): void;   // 【追加 0.12404】グラフの SVG の文字列 (takeResult = UTF-8)
   boring_svg(nums: number, nn: number, strs: number, ns: number): void;   // 【追加 0.12409】ボーリング柱状図の SVG の文字列 (takeResult = UTF-8)
+  w2d_emit(g: number, n: number): void;   // 【追加 0.12410】W2D の形を紙の座標の図形の記録に (takeF64)
+  w2d_bounds(g: number, n: number): void;   // 【追加 0.12410】形全体の範囲 (takeF64 = [あるか, 左, 下, 右, 上])
   wav_peak_i16(s: number, n: number, channels: number): void;   // 【追加 0.12403】ADPCM を展開した標本の最小・最大 (takeF64 = 2 個)
   hg_build(pos: number, n: number, o0: number, o1: number, o2: number, cell: number, shown: number, maxCells: number): void;   // 【追加 0.12402】HeightGrid の升分け (takeF64 = [有る, i0, j0, nx, ny, cell]・takeResult = f64 の和と u32 の数)
   hg_init(sum: number, cnt: number, nx: number, ny: number, i0: number, j0: number, cell: number): void;   // 【追加 0.12402】升の表を渡す
