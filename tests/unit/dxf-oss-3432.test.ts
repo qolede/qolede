@@ -1,6 +1,6 @@
 // 【追加 0.3432】DXF の OSS との突き合わせ (dxf-oss-1212) の E7・I9: 寸法のブロックの無い寸法を寸法スタイルどおりに組み立てる
 import { describe, expect, test } from 'vitest';
-import { CadDimension, CadInsert, CadLine, CadMtext, CadSolid, DxfReader, EntityProperties, Point2D, buildDimension, dimDisplayText, formatDimValue } from '../../src/cad-engine/index';
+import { CadDimension, CadInsert, CadLine, CadMtext, CadSolid, DxfReader, EntityProperties, Point2D, buildDimension } from '../../src/cad-engine/index';
 
 const enc = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
 const P = () => EntityProperties.of('0', null as any, '', -1);
@@ -85,15 +85,20 @@ describe('I9 組み立て方', () => {
     const o = buildDimension(g({ type: 6 | 64, p10: new Point2D(0, 0), p13: new Point2D(12, 3), p14: new Point2D(12, 10) }), vars, P(), () => false);
     expect((o.find(e => e instanceof CadMtext) as CadMtext).plainText()).toBe('12');
   });
+  // 【変更 0.11054】値の書き方は rust/kernels の cad_dim.rs に移したので (formatDimValue・dimDisplayText は外した)、組み立てた文字で確かめる
   test('値の書き方 (DIMDEC・DIMZIN・DIMDSEP・DIMPOST・DIMLFAC・DIMRND)', () => {
-    expect(formatDimValue(12.5, { ...vars, dec: 3 })).toBe('12.500');
-    expect(formatDimValue(12.5, { ...vars, dec: 3, zin: 8 })).toBe('12.5');
-    expect(formatDimValue(0.5, { ...vars, dec: 2, zin: 4 })).toBe('.50');
-    expect(formatDimValue(12.5, { ...vars, dec: 1, dsep: 44 })).toBe('12,5');
-    expect(formatDimValue(12, { ...vars, post: '<>mm' })).toBe('12mm');
-    expect(formatDimValue(12, { ...vars, lfac: 10, rnd: 50 })).toBe('100');
-    expect(dimDisplayText('', '5')).toBe('5');
-    expect(dimDisplayText(' ', '5')).toBe('');
+    const txt = (meas: number, v: object, text = '') => {
+      const m = buildDimension(g({ meas, text }), { ...vars, ...v }, P(), () => false).find(e => e instanceof CadMtext) as CadMtext | undefined;
+      return m ? m.txt : '';
+    };
+    expect(txt(12.5, { dec: 3 })).toBe('12.500');
+    expect(txt(12.5, { dec: 3, zin: 8 })).toBe('12.5');
+    expect(txt(0.5, { dec: 2, zin: 4 })).toBe('.50');
+    expect(txt(12.5, { dec: 1, dsep: 44 })).toBe('12,5');
+    expect(txt(12, { post: '<>mm' })).toBe('12mm');
+    expect(txt(12, { lfac: 10, rnd: 50 })).toBe('100');
+    expect(txt(5, {}, '')).toBe('5');
+    expect(txt(5, {}, ' ')).toBe('');
   });
 });
 describe('MTEXT の範囲は付け位置と向きを入れる', () => {

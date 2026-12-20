@@ -76,6 +76,7 @@ export interface KernelsExports {
   cad_text_affine(rotDeg: number, a: number, b: number, c: number, d: number): void;
   cad_linear_ellipse(ux: number, uy: number, vx: number, vy: number, sp: number, ep: number, a: number, b: number, c: number, d: number): void;
   cad_place(kind: number, ptr: number, n: number): void;   // 【追加 0.11052】ブロックの展開で図形 1 つの形を置く先へ
+  cad_dim_build(ptr: number, n: number, tp: number, tn: number): void;   // 【追加 0.11054】寸法のブロックの無い寸法の組み立て (cad_dim.rs)
   dxf_doc_acds(s: number, e: number): number;   // 【追加 0.10860】ACDSDATA の ASM_Data
   // 【追加 0.10871】3D の形と点群の一覧の縮小画像 (geom_thumb.rs)
   gt_begin(size: number): void;
