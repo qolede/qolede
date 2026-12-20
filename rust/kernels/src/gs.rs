@@ -4,7 +4,7 @@
 //   ・出力は 1 つのガウスごとに f32 を 16 個 (4 テクセル): [x y z 不透明度][r g b 共分散 xx][xy xz yy yz][zz 0 0 0]。
 //     共分散は R S Sᵀ Rᵀ (R は回転、S は大きさの対角)。WebGL2 の再生器・WebGPU の再生器は同じ並びを GPU に送り、同じ式で 2 次元に射影する (gs-gl.ts・gs-gpu.ts)。
 //   ・【0.11206】球面調和関数の高次 (f_rest_*。普通の 3DGS の PLY だけ) は 1 つの係数を 8 ビット (±2 を 127 刻み) にして取っておき、
-//     目の位置が変わるたび gs_colors が見る向きの色 (RGBA8) を作る。圧縮 PLY・.splat・SOG などは 0 次だけ (向きで色は変わらない)。
+//     目の位置が変わるたび gs_colors が見る向きの色 (RGBA8) を作る。【0.11301】SuperSplat の圧縮 PLY の sh 要素も読む。.splat・SOG などは 0 次だけ (向きで色は変わらない)。
 //   ・読みは 8 MB ほどずつの塊で呼ぶ (gs_begin → gs_chunk を繰り返す)。点が多すぎれば step 個おきに間引く。
 //   ・並べ替えは視線の向き (dx dy dz) への距離を 16 ビットに丸めた数え上げの整列 (奥から手前の順)。
 use crate::{bytes, OUT_F64};
@@ -27,8 +27,9 @@ struct Gs {
     sh: Vec<u8>,          // 残した点ごとに 3×kk バイト (チャンネルごと)
     cols: Vec<u8>,        // 残した点ごとに RGBA の 4 バイト (見る向きの色)
     keep: Vec<u8>,        // 【0.11207】切り出しの印 (1 = 描く)。空は全部描く
+    shbuf: (usize, usize), // 【0.11301】圧縮 PLY の sh の塊 (場所, 長さ)。gs_chunk が同じ範囲の点について読む
 }
-static mut G: Gs = Gs { splat: false, compressed: false, chunks: Vec::new(), rec: 0, off: [0; 14], step: 1, out: Vec::new(), idx: Vec::new(), proj: Vec::new(), kk: 0, rest: [0; 45], sh: Vec::new(), cols: Vec::new(), keep: Vec::new() };
+static mut G: Gs = Gs { splat: false, compressed: false, chunks: Vec::new(), rec: 0, off: [0; 14], step: 1, out: Vec::new(), idx: Vec::new(), proj: Vec::new(), kk: 0, rest: [0; 45], sh: Vec::new(), cols: Vec::new(), keep: Vec::new(), shbuf: (0, 0) };
 fn st() -> &'static mut Gs { unsafe { &mut *std::ptr::addr_of_mut!(G) } }
 
 fn type_size(t: &str) -> usize {
@@ -44,7 +45,7 @@ fn type_size(t: &str) -> usize {
 /// PLY の見出し (頭の 64 KB まで) を見て、3DGS の PLY かを確かめる。返り: 0 そう (OUT_F64 = [点の数, 本体の位置, 1 点のバイト数, 種類, 塊の表の位置, 塊の数])、
 /// 1 PLY でない、2 3DGS の欄が足りない、3 対応しない形式 (ascii・big endian・欄の型・頂点が先頭の要素でない)、4 見出しが終わらない。
 /// 種類: 1 = 普通の 3DGS の PLY (欄の位置から読む)、2 = SuperSplat の圧縮 PLY (chunk の表 + vertex の packed_*。256 点ごとの範囲に
-/// 位置・大きさ・色を量子化して詰めたもの。球面調和関数の sh の要素は読まない)
+/// 位置・大きさ・色を量子化して詰めたもの。【0.11301】sh の要素 (uchar の f_rest_*) があれば高次の係数も読む)
 #[no_mangle]
 pub unsafe extern "C" fn gs_head(data: *const u8, len: usize) -> u32 {
     let d = bytes(data, len.min(1 << 16));
@@ -83,8 +84,17 @@ pub unsafe extern "C" fn gs_head(data: *const u8, len: usize) -> u32 {
             || names != ["packed_position", "packed_rotation", "packed_scale", "packed_color"] || v.2.iter().any(|p| p.0 != "uint" && p.0 != "uint32") { return 3; }
         if c.1 == 0 || v.1 > c.1 * 256 { return 3; }
         g.splat = false; g.compressed = true; g.rec = 16; g.chunks = Vec::new(); g.kk = 0;
+        // 【0.11301】sh の要素 (uchar の f_rest_0〜n-1。9・24・45 個 = 1〜3 次) があれば、高次の係数も読む
+        let mut sh_at = 0usize;
+        if let Some(e) = elems.get(2) {
+            let ok_names = e.2.iter().enumerate().all(|(i, p)| p.1 == format!("f_rest_{i}") && (p.0 == "uchar" || p.0 == "uint8"));
+            if e.0 == "sh" && e.1 == v.1 && ok_names {
+                g.kk = match e.2.len() { 9 => 3, 24 => 8, 45 => 15, _ => 0 };
+                sh_at = at + c.1 * 72 + v.1 * 16;
+            }
+        }
         o.clear();
-        o.extend_from_slice(&[v.1 as f64, (at + c.1 * 72) as f64, 16.0, 2.0, at as f64, c.1 as f64]);
+        o.extend_from_slice(&[v.1 as f64, (at + c.1 * 72) as f64, 16.0, 2.0, at as f64, c.1 as f64, sh_at as f64, (3 * g.kk) as f64]);
         return 0;
     }
     let v = match elems.first() { Some(e) if e.0 == "vertex" => e, _ => return if elems.iter().any(|e| e.0 == "vertex") { 3 } else { 2 } };
@@ -146,6 +156,10 @@ pub(crate) fn begin(total: usize, max: usize) -> usize {
 }
 /// gs_sog_build が作った並びを出力に置く
 pub(crate) fn set_out(v: Vec<f32>) { let g = st(); g.out = v; g.idx = Vec::new(); g.kk = 0; g.sh = Vec::new(); g.cols = Vec::new(); g.keep = Vec::new(); }
+/// 【0.11302】SOG の shN: 1 チャンネルの係数の数と、点ごとに 3×kk バイト (set_out の後に呼ぶ)
+pub(crate) fn set_sh(kk: usize, sh: Vec<u8>) { let g = st(); g.kk = kk; g.sh = sh; }
+/// 高次の係数の 8 ビット化 (gs_sog.rs も使う)
+pub(crate) fn quant_sh_pub(v: f32) -> u8 { quant_sh(v) }
 /// gs_sog_build 用 (push の公開)
 pub(crate) fn push_into(out: &mut Vec<f32>, p: [f32; 3], col: [f32; 3], op: f32, s: [f32; 3], q: [f32; 4]) -> bool { push(out, p, col, op, s, q) }
 
@@ -199,7 +213,15 @@ pub unsafe extern "C" fn gs_chunk(data: *const u8, len: usize, first: usize) -> 
             let mut q = [0f32; 4];
             let (mut k, big) = (0, (pr >> 30) as usize);
             for (j, qj) in q.iter_mut().enumerate() { if j == big { *qj = m; } else { *qj = cm[k]; k += 1; } }
-            push(&mut g.out, p, col, (pc & 255) as f32 / 255.0, s, q);
+            if push(&mut g.out, p, col, (pc & 255) as f32 / 255.0, s, q) && g.kk > 0 {
+                let w = 3 * g.kk;
+                let (sp, sl) = g.shbuf;
+                if sp != 0 && (i + 1) * w <= sl {
+                    let sb = std::slice::from_raw_parts((sp + i * w) as *const u8, w);
+                    // SuperSplat の sh: u = 0 → 0、255 → 1、それ以外 (u + 0.5) / 256 を 0〜1 とし、(n - 0.5) × 8 (±4)
+                    for &u in sb { let n = if u == 0 { 0.0 } else if u == 255 { 1.0 } else { (u as f32 + 0.5) / 256.0 }; g.sh.push(quant_sh((n - 0.5) * 8.0)); }
+                } else { for _ in 0..w { g.sh.push(128); } }
+            }
             continue;
         }
         if splat {
@@ -418,3 +440,7 @@ pub extern "C" fn gs_crop(x0: f32, x1: f32, y0: f32, y1: f32, z0: f32, z1: f32, 
     g.keep = if c == n { Vec::new() } else { keep };
     c
 }
+
+/// 【0.11301】圧縮 PLY の sh の塊 (今の gs_chunk の範囲の点ごとに 3×kk バイト) の場所を教える。gs_chunk の前に呼ぶ。len 0 で外す
+#[no_mangle]
+pub extern "C" fn gs_sh_pending(data: *const u8, len: usize) { st().shbuf = (data as usize, len); }
