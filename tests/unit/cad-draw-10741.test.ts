@@ -147,6 +147,12 @@ describe('0.10741 図面を Rust の命令の束で描く', () => {
       const r: any = new CadRenderer(recCanvas(log), false);
       const doc: any = await DxfReader.parse(enc(dxf), 'a.dxf');
       doc._jww = { dispOnly: { layers: ['B', 'C'], screenGray: '#c0c0c0', printGray: '#7b7b7b', gray, noPrint }, randomLines: [{ pattern: 0xAAAAAAAA, wide: 3, pitch: 8 }, { pattern: 0x0F0F0F0F, wide: 2, pitch: 5 }, null, null, null] };
+      // 【追加 0.12402】升目の文字 (字の枠の下の端が始点): 揃え・縦字・回転・斜体・文字の書体
+      for (let ha = 0; ha < 3; ha++) for (let va = 0; va < 4; va++) for (const vert of [false, true]) {
+        const t = new CadText(new Point2D(-900 + ha * 250 + (vert ? 60 : 0), 600 - va * 160), 12, vert ? '縦書きの字' : '升目 ABC 12', 20 * ha, 1, ['ＭＳ ゴシック', 'ＭＳ 明朝', ''][ha], ha, va, null, vert, EntityProperties.of('B', CadColor.byLayer(), '', EntityProperties.LW_BY_LAYER));
+        t.literal = true; t.jwwCell = true; if (ha === 1) t.oblique = 15;
+        doc.entities().push(t);
+      }
       doc.entities().forEach((e: any, i: number) => { const p = e.properties(); if (i % 7 === 0) p.penAttr = 9; else if (i % 11 === 0) p.penAttr = 11 + (i % 2); });
       const spy = vi.spyOn(r, 'renderEntity');
       r.render(doc);
