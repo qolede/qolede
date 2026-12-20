@@ -133,7 +133,11 @@ export function makeDxf(seed: number, n: number): string {
     }
     else if (t < 0.98) {
       // 【追加 0.10844】寸法 (*D0〜*D5 はブロック、*D6・*D7 は無いので測った点から描く)
-      g(0, 'DIMENSION'); common(); g(2, '*D' + Math.floor(R() * 8)); g(10, P()); g(20, P()); g(11, P()); g(21, P()); g(70, 32); g(1, '');
+      // 【変更 0.12102】ブロックの無い寸法の種類 (直線・平行・直径・半径・角度)・向き・文字・文字の角度も
+      g(0, 'DIMENSION'); common(); g(2, '*D' + Math.floor(R() * 8)); g(10, P()); g(20, P()); g(11, P()); g(21, P()); g(70, 32 + [0, 1, 2, 3, 4][Math.floor(R() * 5)]);
+      g(1, R() < 0.6 ? (R() * 1000).toFixed(1) : '');
+      if (R() < 0.4) g(50, (R() * 360).toFixed(1));
+      if (R() < 0.4) g(53, (R() * 400 - 200).toFixed(1));
       g(13, P()); g(23, P()); g(14, P()); g(24, P());
     }
     else {

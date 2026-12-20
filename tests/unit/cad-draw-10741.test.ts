@@ -94,7 +94,7 @@ describe('0.10741 図面を Rust の命令の束で描く', () => {
       // 【変更 0.10844】寸法も (JS で描くのはブロックの無い寸法と、ブロックの中の無いブロックの印だけ)
       for (const c of b.kinds) expect(['CadText', 'CadMtext', 'CadDimension', 'CadInsert', 'CadHatch']).toContain(c);
       expect(a.dim).toBeGreaterThan(0);
-      expect(b.dim).toBeLessThan(a.dim * 0.5);
+      expect(b.dim).toBe(0);   // 【変更 0.12102】ブロックの無い寸法も束で
       // 【追加 0.10845】ハッチングも (JS で描くのは模様の線の組が 2 つ以上か破線のものだけ)
       expect(a.hatch).toBeGreaterThan(0);
       expect(b.hatch).toBe(0);   // 【変更 0.12101】破線・複数の組の模様も束で

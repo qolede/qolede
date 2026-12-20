@@ -22,7 +22,8 @@ const K_JS = 0, K_LINE = 1, K_CIRCLE = 2, K_ARC = 3, K_POLY = 4, K_SOLID = 5, K_
   K_TEXT = 11,   // 【追加 0.10842】
   K_MTEXT = 12,   // 【追加 0.10843】
   K_GROUP = 13,
-  K_HATCH = 14;   // 【追加 0.10845】   // 【追加 0.10844】寸法の頭 (線の太さ・線種・色だけ決める。描くのは後に続く *D ブロックの子)
+  K_HATCH = 14,
+  K_DIMPT = 15;   // 【追加 0.12102】ブロックの無い寸法 (測った点から描く)   // 【追加 0.10845】   // 【追加 0.10844】寸法の頭 (線の太さ・線種・色だけ決める。描くのは後に続く *D ブロックの子)
 // 命令 (cad_draw.rs の O_… と同じ番号)
 const O_LW = 1, O_COLOR = 2, O_DASH = 3, O_DOFF = 4, O_BEGIN = 5, O_MOVE = 6, O_LINE = 7, O_ARC = 8, O_CLOSE = 9, O_STROKE = 10, O_FILL = 11,
   O_WIPEFILL = 12, O_JS = 13, O_CIRCLE = 14, O_ELLIPSE = 15,
@@ -112,7 +113,8 @@ function build(r: any, cache: Cache): CadDrawScene | null {
         else if (ent instanceof CadPoint) k = K_POINT;
         else if (ent instanceof CadXline) k = K_XLINE;
         else if (ent instanceof CadText && textByKernel(ent)) k = K_TEXT;   // 【追加 0.10842】
-        else if (ent instanceof CadHatch && hatchByKernel(ent)) k = K_HATCH;   // 【追加 0.10845】
+        else if (ent instanceof CadHatch && hatchByKernel(ent)) k = K_HATCH;
+        else if (ent instanceof CadDimension && q === 0 && !r.doc.blocks()[ent.blockName()]) k = K_DIMPT;   // 【追加 0.12102】   // 【追加 0.10845】
         let lay: MtLayout | null = null;
         if (ent instanceof CadMtext) { lay = R.mtextLayout(ent, r._styleFamily(ent.style)) as MtLayout; if (mtextByKernel(lay)) k = K_MTEXT; }   // 【追加 0.10843】
         const b = tb;
@@ -197,6 +199,14 @@ function build(r: any, cache: Cache): CadDrawScene | null {
           for (const l of fill === loops ? loops : [...fill, ...loops]) { data.push(l.length); for (const q of l) data.push(q.x, q.y); }
           if (mode === 3) { data.push(e.patLines!.length); for (const l of e.patLines!) data.push(l.a, l.x, l.y, l.dx, l.dy, l.dash.length, ...l.dash); }
           data[at] = data.length - at;
+        } else if (k === K_DIMPT) {
+          // 寸法の点 (無い点は NaN)・種類 (下 4 ビット)・向き・文字 (並べ方は cad_draw.rs の paint_dimpt、_paintDimension のブロックの無い所と同じ)
+          const e = ent as CadDimension, f1 = e.featurePoint1(), f2 = e.featurePoint2(), dp = e.definitionPoint(), tm = e.textMidpoint();
+          const t = e.dimensionText() && tm ? String(e.dimensionText()) : '';
+          data.push(f1 ? f1.x : NaN, f1 ? f1.y : NaN, f2 ? f2.x : NaN, f2 ? f2.y : NaN, f1 && f2 ? 1 : 0, dp ? dp.x : NaN, dp ? dp.y : NaN, dp ? 1 : 0,
+            tm ? tm.x : NaN, tm ? tm.y : NaN, tm ? 1 : 0, e.dimensionType() & 0x0F, e.dimRotation(), e.txtH, e.txtRot,
+            faceOf("'MS Gothic', sans-serif"), texts.length, t.length);
+          texts.push(t);
         }
       }
     }
