@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// 【追加 0.1183】地理的位置 (GEODATA): DXF・DWG から読む (cad-engine/geodata.ts) と、図面の座標を緯度経度に直す (app/formats/geo/cad-geo.ts)。
+// 【追加 0.1183】地理的位置 (GEODATA): DXF・DWG から読む (【変更 0.11827】rust/kernels の cad_geom.rs など。0.11826 までは cad-engine/geodata.ts) と、図面の座標を緯度経度に直す (app/formats/geo/cad-geo.ts)。
 // 見本は QD_GEO_SAMPLES (「,」区切りのフォルダ。acad-ts 3.10 の DwgWriter・DxfWriter で作った geo9_AC10xx.dwg・.dxf と、
 // acad-ts の samples/geolocation の geoloc.dwg・.dxf (ランベルト)、LibreDWG の test-data/2010/gh209_1.dwg・.dxf (座標系の定義なし)。
 // リポジトリには入れない) を渡したときだけ試す。
@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { DwgReader, DxfReader, GeoDataReader } from '../../src/cad-engine/index';
+import { DwgReader, DxfReader } from '../../src/cad-engine/index';
 import { CadBlock, CadInsert, CadLayer, CadLine, CadColor, CadDocument, EntityProperties, Point2D } from '../../src/cad-engine/model';
 import { CadGeo } from '../../src/app/formats/geo/cad-geo';
 import { PlaneCoords } from '../../src/app/formats/geo/plane-coords';

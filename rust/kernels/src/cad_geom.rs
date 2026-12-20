@@ -3,7 +3,9 @@
 // tests/unit/ref/dwg-ts/dwg-hatch.ts)。点の数・計算の順は同じ。三角関数・Math.atan・Math.hypot は JS の Math を import して呼ぶ
 // (V8 と同じ値にするため)。Math.max は NaN の扱いが f64::max と違うので acis.rs の js_max を使う。
 // 点の列は [x0, y0, x1, y1, …] の f64 の並び。
-use crate::acis::{cos, hypot2, js_max, sin};
+// 【追加 0.11827】ブロックの切り抜きの境界 (0.11826 までの xclip.ts の xclipPolygon と XClip.fromRead の内側選び) と、地理位置の値を整える所
+// (geodata.ts の GeoDataReader.norm) も。凍結した写しは tests/unit/ref/xclip-poly-ts.ts と tests/unit/ref/dwg-ts/geodata.ts。
+use crate::acis::{cos, hypot2, js_max, js_min, sin};
 
 #[link(wasm_import_module = "env")]
 extern "C" {
@@ -119,4 +121,48 @@ pub(crate) fn append_edge(lp: &mut Vec<f64>, edge: &[f64]) {
         if l >= 2 && (lp[l - 2] - q[0]).abs() < 1e-9 && (lp[l - 1] - q[1]).abs() < 1e-9 { continue; }
         lp.push(q[0]); lp.push(q[1]);
     }
+}
+
+/// 【追加 0.11827】ブロックの切り抜きの境界 (xclipPolygon)。pts は切り抜いたときの図面の座標の点の列 [x, y, …]、inv は図面 → ブロックの座標の
+/// 4×3 の行列 (行ごと)。点が 2 つなら長方形 (対角の 2 隅)。最後の点が最初と同じなら除く。3 点に満たない・数でない・行列が足りないときは None
+pub(crate) fn xclip_polygon(pts: &[f64], inv: &[f64]) -> Option<Vec<f64>> {
+    let n = pts.len() / 2;
+    if n < 2 || inv.len() < 12 || !inv.iter().all(|v| v.is_finite()) || !pts[..2 * n].iter().all(|v| v.is_finite()) { return None; }
+    let ring: Vec<f64> = if n == 2 { vec![pts[0], pts[1], pts[2], pts[1], pts[2], pts[3], pts[0], pts[3]] } else { pts[..2 * n].to_vec() };
+    let mut out: Vec<f64> = Vec::with_capacity(ring.len());
+    for q in ring.chunks_exact(2) {
+        let (x, y) = (q[0], q[1]);
+        out.push(inv[0] * x + inv[1] * y + inv[3]);
+        out.push(inv[4] * x + inv[5] * y + inv[7]);
+    }
+    let l = out.len();
+    if l > 6 && out[0] == out[l - 2] && out[1] == out[l - 1] { out.truncate(l - 2); }
+    if out.len() >= 6 { Some(out) } else { None }
+}
+/// 外接の四角の面積 (Math.min・Math.max と同じ NaN の扱い)
+fn box_area(q: &[f64]) -> f64 {
+    let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for p in q.chunks_exact(2) { x0 = js_min(x0, p[0]); y0 = js_min(y0, p[1]); x1 = js_max(x1, p[0]); y1 = js_max(y1, p[1]); }
+    (x1 - x0) * (y1 - y0)
+}
+/// 【追加 0.11827】反転した切り抜き: 境界と内側のうち外接の四角が小さい方 (XClip.fromRead と同じ。ezdxf の ClippingPath.inner_polygon)
+pub(crate) fn xclip_pick(poly: Vec<f64>, inner: Option<Vec<f64>>) -> Vec<f64> {
+    match inner { Some(i) if box_area(&i) < box_area(&poly) => i, _ => poly }
+}
+/// 単位の番号 (DXF の $INSUNITS と同じ) → m。分からなければ 0
+fn unit_m(u: f64) -> f64 {
+    const T: [(f64, f64); 14] = [(1.0, 0.0254), (2.0, 0.3048), (3.0, 1609.344), (4.0, 0.001), (5.0, 0.01), (6.0, 1.0), (7.0, 1000.0), (8.0, 0.0000000254),
+        (9.0, 0.0000254), (10.0, 0.9144), (14.0, 0.1), (15.0, 10.0), (16.0, 100.0), (21.0, 1200.0 / 3937.0)];
+    // JS の UNIT_M[u] は数を文字にした名前で引く (-0 は "0"、小数・NaN は無い)
+    T.iter().find(|t| t.0 == u).map(|t| t.1).unwrap_or(0.0)
+}
+/// 【追加 0.11827】地理位置の値を整える (GeoDataReader.norm)。g = [図面の x, y, 座標系の x, y, 尺度, 単位, 北の x, y] を書き換える。
+/// 使えなければ false (位置が数でない・尺度が 0 以下で単位からも決まらない)
+pub(crate) fn geo_norm(g: &mut [f64; 8]) -> bool {
+    if !(g[0].is_finite() && g[1].is_finite()) || !(g[2].is_finite() && g[3].is_finite()) { return false; }
+    if !(g[4].is_finite() && g[4] > 0.0) { g[4] = unit_m(g[5]); }
+    if !(g[4] > 0.0) { return false; }
+    let n = hypot2(g[6], g[7]);
+    if n.is_finite() && n > 1e-12 { g[6] /= n; g[7] /= n; } else { g[6] = 0.0; g[7] = 1.0; }
+    true
 }
