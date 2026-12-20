@@ -27,3 +27,5 @@ crc32fast = { version = "=1.5.6", default-features = false }
 unicode-normalization = { version = "=0.1.26", default-features = false }
 # 【追加 0.10812】多角形を三角形に割る (mesh_cut.rs の断面のふた。mapbox/earcut の Rust 版、MIT OR Apache-2.0)
 earcut = "=0.4.12"
+# 【追加 0.12202】SOG (3DGS) の無劣化 WebP の復号 (gs_sog.rs。image-webp、MIT OR Apache-2.0)
+image-webp = { version = "=0.2.4", default-features = false }
