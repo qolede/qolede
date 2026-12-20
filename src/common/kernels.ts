@@ -44,6 +44,17 @@ export interface KernelsExports {
   cell_order(pos: number, n: number, cell: number, swap: number, maxCells: number): void;
   wav_info(head: number, n: number, fsize: number, cols: number): number;   // 【追加 0.12403】WAV の見出し (0 = 読めた: takeF64 = [fmt, 声, 速さ, align, ビット, 1 標本のバイト, データの始まり, 長さ, 1 列の組の数, 組の数]、1 = 読めない形)
   wav_peak(d: number, n: number, align: number, by: number, fmt: number): void;   // 【追加 0.12403】区切りの最小・最大 (takeF64 = 2 個)
+  album_date(p: number, n: number): void;   // 【追加 0.12405】takeResult = 和暦西暦併記
+  album_era(y: number, m: number, d: number): void;
+  album_ymd(p: number, n: number): void;   // takeF64 = [読めたか, 年, 月, 日]
+  album_parts(ids: number, n: number, size: number): void;   // takeF64 = 始め・終わりの並び
+  album_plan(ids: number, n: number, per: number, cls: number, cover: number): void;
+  album_paper(pw: number, ph: number): void;
+  album_frame_right(cols: number, rows: number, pw: number, ph: number, heads: number): void;
+  album_frame_below(cols: number, rows: number, pw: number, ph: number, withHead: number): void;
+  album_pixels(iw: number, ih: number, fw: number, fh: number, dpi: number): void;
+  album_no_ranges(p: number, n: number): void;
+  album_first_key(p: number, n: number): number;
   chart_svg(nums: number, nn: number, strs: number, ns: number): void;   // 【追加 0.12404】グラフの SVG の文字列 (takeResult = UTF-8)
   wav_peak_i16(s: number, n: number, channels: number): void;   // 【追加 0.12403】ADPCM を展開した標本の最小・最大 (takeF64 = 2 個)
   hg_build(pos: number, n: number, o0: number, o1: number, o2: number, cell: number, shown: number, maxCells: number): void;   // 【追加 0.12402】HeightGrid の升分け (takeF64 = [有る, i0, j0, nx, ny, cell]・takeResult = f64 の和と u32 の数)

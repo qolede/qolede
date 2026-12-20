@@ -137,6 +137,7 @@ mod audio_tags;   // 【追加 0.9970】音声ファイルの方式と中の情�
 mod text_encoding;   // 【追加 0.9971】文字コードの見分け (BOM・XML と HTML の宣言・推し量り・短い文字列)
 mod csv;   // 【追加 0.9973】CSV・TSV を表にする所 (区切り・引用・セルの見分け・列の幅)
 mod svgz;   // 【追加 0.9974】SVG・SVGZ の文字を見る所 (SVG らしいか・長い値を空にした下見の文字)
+mod photo_album;   // 【追加 0.12405】工事写真台帳の数の計算 (photo-album.ts)
 mod chart_svg;   // 【追加 0.12404】グラフの SVG の文字列 (odf-chart.ts の chartSvg)
 mod dml_chart;   // 【追加 0.9991】Office のグラフ (DrawingML の c:chartSpace)
 mod dml_geom;   // 【追加 0.9992】DrawingML の形の計算 (既定図形 187 種・自由曲線)
