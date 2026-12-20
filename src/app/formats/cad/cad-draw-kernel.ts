@@ -18,7 +18,8 @@ import { LoopPath } from '../../../common/loop-path';
 import type { MtLayout } from '../../../cad-engine/mtext-layout';
 
 // 図形の種類 (cad_draw.rs の K_… と同じ番号)
-const K_NOP = 17, K_RASTER = 18, O_RASTER = 47;   // 【追加 0.11191】ラスタ画像の枠 (何もしない)・ラスタ画像 (定義の順に JS の _drawRasterEnt で描く)
+const K_NOP = 17, K_RASTER = 18, K_RANDOM = 19, O_RASTER = 47;   // 【追加 0.11311】K_RANDOM = Jw_cad のランダム線
+   // 【追加 0.11191】ラスタ画像の枠 (何もしない)・ラスタ画像 (定義の順に JS の _drawRasterEnt で描く)
 const K_SKIP = 16;   // 【追加 0.11173】描かない図形 (Jw_cad の補助線種・表示のみレイヤ)
 const K_JS = 0, K_LINE = 1, K_CIRCLE = 2, K_ARC = 3, K_POLY = 4, K_SOLID = 5, K_WIPEOUT = 6,
   K_ELLIPSE = 7, K_SPLINE = 8, K_POINT = 9, K_XLINE = 10,   // 【追加 0.10841】
@@ -172,7 +173,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
         if (ent instanceof CadMtext) { lay = R.mtextLayout(ent, r._styleFamily(ent.style)) as MtLayout; if (mtextByKernel(lay)) k = K_MTEXT; }   // 【追加 0.10843】
         // 【追加 0.11173】Jw_cad・JWC: ランダム線は JS (波にして描く)、補助線種・表示のみレイヤで描かない図形は K_SKIP (色の上書きは colorsFor)
         if (jw) {
-          if (k !== K_GROUP && r._jwwRandom(ent)) k = K_JS;
+          if (k !== K_GROUP && r._jwwRandom(ent)) k = K_RANDOM;
           if (R.jwwVisibility(ent, jw, JwwColor.current === 'screen' && !r._printing) === false || (q > 0 && R.jwwVisibility(top, jw, JwwColor.current === 'screen' && !r._printing) === false)) k = K_SKIP;   // 寸法の頭が描かれなければ子も描かない
         }
         // 【追加 0.11191】色・線種で隠した図形 (cad-style-filter) は描かない。寸法の頭が隠れたら子も隠れる (renderEntity の入口の判定と同じ)
@@ -220,6 +221,11 @@ function build(r: any, cache: Cache): CadDrawScene | null {
           // 半径: 線色ごとの半径 (JWW、用紙の mm) か、Shapefile・SIMA・DM の点は 2.5 画素、ほかは 0.75 画素 (_paintPoint と同じ)
           const e = ent as CadPoint, pm = e._props?.pointMm;
           data.push(e.pos.x, e.pos.y, pm && pm > 0 ? pm : 0, r.doc && (r.doc._shp || r.doc._sima || r.doc._dm) ? 2.5 : 0.75);
+        } else if (k === K_RANDOM) {
+          // 【追加 0.11311】形 (0 線・1 円弧・2 円)、形 (32 ビット)・振幅・ピッチ (画素)、形ごとの値 6 つ (_paintJwwRandom と randomWave は Rust)
+          const rl = r._jwwRandom(ent)!;
+          if (ent instanceof CadLine) { const a = ent.start(), b = ent.end(); data.push(0, rl.pattern, rl.wide, rl.pitch, a.x, a.y, b.x, b.y, 0, 0); }
+          else { const e = ent as CadArc | CadCircle, c = e.center(); data.push(ent instanceof CadArc ? 1 : 2, rl.pattern, rl.wide, rl.pitch, c.x, c.y, e.radius(), ent instanceof CadArc ? ent.startAngle() : 0, ent instanceof CadArc ? ent.endAngle() : 0, ent instanceof CadArc && ent.isCw ? 1 : 0); }
         } else if (k === K_XLINE) {
           const e = ent as CadXline;
           data.push(e.base.x, e.base.y, e.dir.x, e.dir.y, e.ray ? 1 : 0);
