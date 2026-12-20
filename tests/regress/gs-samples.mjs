@@ -1,3 +1,4 @@
+import zlib from 'node:zlib';
 // 3D Gaussian Splatting の煙試験 (gs-smoke) の見本をその場で作る (0.11081〜)。リポジトリには見本のファイルを入れない。
 //   scene.ply: 3DGS の学習結果と同じ欄 (x y z nx ny nz f_dc_0〜2 f_rest_0〜2 opacity scale_0〜2 rot_0〜3、2 進の little endian) の PLY
 //   scene.splat: 同じ場面の .splat (1 点 32 バイト)
@@ -38,6 +39,21 @@ export function plyBytes(g) {
   hb.copy(buf);
   g.forEach((s, i) => {
     const v = [...s.p, 0, 0, 0, ...s.col.map(c => (c - 0.5) / SH0), 0, 0, 0, logit(s.op), ...s.sc.map(Math.log), ...s.q];
+    v.forEach((x, k) => buf.writeFloatLE(x, hb.length + i * rec + k * 4));
+  });
+  return new Uint8Array(buf);
+}
+
+/** 【0.11206】球面調和関数の 3 次まで (f_rest_0〜44) を持つ PLY。向きで色が大きく変わるよう係数を大きめにする */
+export function plyShBytes(g) {
+  const props = ['x', 'y', 'z', 'f_dc_0', 'f_dc_1', 'f_dc_2', ...Array.from({ length: 45 }, (_, i) => 'f_rest_' + i), 'opacity', 'scale_0', 'scale_1', 'scale_2', 'rot_0', 'rot_1', 'rot_2', 'rot_3'];
+  const head = 'ply\nformat binary_little_endian 1.0\nelement vertex ' + g.length + '\n' + props.map(p => 'property float ' + p + '\n').join('') + 'end_header\n';
+  const hb = Buffer.from(head, 'latin1'), rec = props.length * 4;
+  const buf = Buffer.alloc(hb.length + g.length * rec);
+  hb.copy(buf);
+  g.forEach((s, i) => {
+    const sh = Array.from({ length: 45 }, (_, k) => Math.sin(i * 0.37 + k * 1.7) * 0.5);
+    const v = [...s.p, ...s.col.map(c => (c - 0.5) / SH0), ...sh, logit(s.op), ...s.sc.map(Math.log), ...s.q];
     v.forEach((x, k) => buf.writeFloatLE(x, hb.length + i * rec + k * 4));
   });
   return new Uint8Array(buf);
@@ -87,7 +103,135 @@ export function compressedPlyBytes(g) {
   return new Uint8Array(buf);
 }
 
+/** SPZ (Niantic。展開した後のバイト列。version 2 は回転が xyz の 3 バイト、3 は smallest-three の 4 バイト)。座標は RUB (PLY の RDF から y・z を反転) */
+export function spzRawBytes(g, version = 3, frac = 12) {
+  const n = g.length, rb = version >= 3 ? 4 : 3;
+  const buf = Buffer.alloc(16 + n * (9 + 1 + 3 + 3 + rb));
+  buf.writeUInt32LE(0x5053474e, 0); buf.writeUInt32LE(version, 4); buf.writeUInt32LE(n, 8); buf[12] = 0; buf[13] = frac;
+  const A = 16, AL = A + n * 9, CO = AL + n, SC = CO + n * 3, RO = SC + n * 3;
+  g.forEach((s, i) => {
+    const pr = [s.p[0], -s.p[1], -s.p[2]];
+    pr.forEach((v, a) => { const f = Math.round(v * (1 << frac)) & 0xffffff; const o = A + (i * 3 + a) * 3; buf[o] = f & 255; buf[o + 1] = (f >> 8) & 255; buf[o + 2] = f >> 16; });
+    buf[AL + i] = Math.round(s.op * 255);
+    s.col.forEach((c, a) => { buf[CO + i * 3 + a] = Math.max(0, Math.min(255, Math.round(((c - 0.5) / SH0 * 0.15 + 0.5) * 255))); });
+    s.sc.forEach((c, a) => { buf[SC + i * 3 + a] = Math.max(0, Math.min(255, Math.round((Math.log(c) + 10) * 16))); });
+    const l = Math.hypot(...s.q); const [w, x, y, z] = s.q.map(v => v / l);
+    const q = [x, -y, -z, w];   // x y z w、y・z を反転
+    if (version >= 3) {
+      let big = 0; for (let k = 1; k < 4; k++) if (Math.abs(q[k]) > Math.abs(q[big])) big = k;
+      const neg = q[big] < 0 ? 1 : 0;
+      let comp = big;
+      for (let k = 0; k < 4; k++) if (k !== big) { const nb = (q[k] < 0 ? 1 : 0) ^ neg; comp = ((comp << 10) | (nb << 9) | Math.floor(511 * Math.abs(q[k]) / Math.SQRT1_2 + 0.5)) >>> 0; }
+      buf.writeUInt32LE(comp >>> 0, RO + i * 4);
+    } else {
+      const sg = q[3] < 0 ? -1 : 1;
+      for (let k = 0; k < 3; k++) buf[RO + i * 3 + k] = Math.max(0, Math.min(255, Math.round(q[k] * sg * 127.5 + 127.5)));
+    }
+  });
+  return new Uint8Array(buf);
+}
+/** SPZ version 4 (NGSP): 32 バイトの見出し + 目次 + 流れごとの ZSTD。流れの中身は version 3 と同じ (位置・不透明度・色・大きさ・回転) */
+export function spzV4Bytes(g, frac = 12) {
+  const raw = Buffer.from(spzRawBytes(g, 3, frac)), n = g.length;
+  const sizes = [n * 9, n, n * 3, n * 3, n * 4];
+  const streams = []; let at = 16;
+  for (const sz of sizes) { streams.push(Buffer.from(zlib.zstdCompressSync(raw.subarray(at, at + sz)))); at += sz; }
+  const head = Buffer.alloc(32);
+  head.writeUInt32LE(0x5053474e, 0); head.writeUInt32LE(4, 4); head.writeUInt32LE(n, 8); head[12] = 0; head[13] = frac; head[14] = 0; head[15] = streams.length; head.writeUInt32LE(32, 16);
+  const toc = Buffer.alloc(streams.length * 16);
+  streams.forEach((c, i) => { toc.writeBigUInt64LE(BigInt(c.length), i * 16); toc.writeBigUInt64LE(BigInt(sizes[i]), i * 16 + 8); });
+  return new Uint8Array(Buffer.concat([head, toc, ...streams]));
+}
+export function spzBytes(g, version = 3) { return new Uint8Array(zlib.gzipSync(Buffer.from(spzRawBytes(g, version)))); }
+
+/** KHR_gaussian_splatting の GLB の部品: BIN (位置 float・回転 snorm16・大きさ float・不透明度 unorm8 (4 バイトに揃える)・SH0 float) と表 (部品の gs_glb_build に渡す 30 個)。座標は LUF (PLY の RDF から x・y を反転) */
+export function glbParts(g) {
+  const n = g.length;
+  const pos = Buffer.alloc(n * 12), rot = Buffer.alloc(n * 8), sca = Buffer.alloc(n * 12), opa = Buffer.alloc(Math.ceil(n / 4) * 4), sh = Buffer.alloc(n * 12);
+  g.forEach((s, i) => {
+    [-s.p[0], -s.p[1], s.p[2]].forEach((v, a) => pos.writeFloatLE(v, i * 12 + a * 4));
+    const l = Math.hypot(...s.q); const [w, x, y, z] = s.q.map(v => v / l);
+    [-x, -y, z, w].forEach((v, a) => rot.writeInt16LE(Math.round(v * 32767), i * 8 + a * 2));
+    s.sc.forEach((v, a) => sca.writeFloatLE(v, i * 12 + a * 4));
+    opa[i] = Math.round(s.op * 255);
+    s.col.forEach((c, a) => sh.writeFloatLE((c - 0.5) / SH0, i * 12 + a * 4));
+  });
+  const parts = [pos, rot, sca, opa, sh];
+  const bin = Buffer.concat(parts);
+  const offs = []; let o = 0; for (const p of parts) { offs.push(o); o += p.length; }
+  // at, stride, count, ctype, normalized, ncomp
+  const desc = [[offs[0], 12, n, 5126, 0, 3], [offs[1], 8, n, 5122, 1, 4], [offs[2], 12, n, 5126, 0, 3], [offs[3], 1, n, 5121, 1, 1], [offs[4], 12, n, 5126, 0, 3]];
+  return { bin: new Uint8Array(bin), desc: new Uint32Array(desc.flat()), parts, offs, n };
+}
+/** 同じものを GLB に (JSON の塊 + BIN の塊) */
+export function glbBytes(g) {
+  const { bin, desc, parts, n } = glbParts(g);
+  const names = ['POSITION', 'KHR_gaussian_splatting:ROTATION', 'KHR_gaussian_splatting:SCALE', 'KHR_gaussian_splatting:OPACITY', 'KHR_gaussian_splatting:SH_DEGREE_0_COEF_0'];
+  const types = ['VEC3', 'VEC4', 'VEC3', 'SCALAR', 'VEC3'];
+  const json = {
+    asset: { version: '2.0' }, extensionsUsed: ['KHR_gaussian_splatting'], scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], buffers: [{ byteLength: bin.length }],
+    bufferViews: parts.map((p, i) => ({ buffer: 0, byteOffset: desc[i * 6], byteLength: p.length })),
+    accessors: names.map((_, i) => ({ bufferView: i, componentType: desc[i * 6 + 3], normalized: desc[i * 6 + 4] === 1, count: n, type: types[i] })),
+    meshes: [{ primitives: [{ mode: 0, attributes: Object.fromEntries(names.map((nm, i) => [nm, i])), extensions: { KHR_gaussian_splatting: { kernel: 'ellipse', colorSpace: 'srgb_rec709_display' } } }] }],
+  };
+  let js = Buffer.from(JSON.stringify(json)); js = Buffer.concat([js, Buffer.alloc((4 - js.length % 4) % 4, 0x20)]);
+  const b = Buffer.concat([bin, Buffer.alloc((4 - bin.length % 4) % 4)]);
+  const head = Buffer.alloc(12 + 8 + js.length + 8 + b.length);
+  head.writeUInt32LE(0x46546c67, 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(head.length, 8);
+  head.writeUInt32LE(js.length, 12); head.writeUInt32LE(0x4e4f534a, 16); js.copy(head, 20);
+  head.writeUInt32LE(b.length, 20 + js.length); head.writeUInt32LE(0x004e4942, 24 + js.length); b.copy(head, 28 + js.length);
+  return new Uint8Array(head);
+}
+
+function toHalf(v) {   // f32 → binary16 (丸めは最も近い偶数でなくてよい。試験の許容の中)
+  const f = new Float32Array([v]), u = new Uint32Array(f.buffer)[0];
+  const sign = (u >>> 16) & 0x8000; let e = ((u >>> 23) & 255) - 127 + 15; let m = u & 0x7fffff;
+  if (e <= 0) { if (e < -10) return sign; m = (m | 0x800000) >> (1 - e); return sign | ((m + 0x1000) >> 13); }
+  if (e >= 31) return sign | 0x7c00;
+  return sign | (e << 10) | ((m + 0x1000) >> 13);
+}
+/** .ksplat (GaussianSplats3D。version 0.1。区画 1 つ)。level 0 = f32、level 1 = 中心が u16 (桶の中心からの差)・大きさと回転が半精度。桶は 256 点ごと (最後は一部だけ) */
+export function ksplatBytes(g, level = 1) {
+  const n = g.length, bucket = 256, bps = level === 0 ? 44 : 24;
+  const full = Math.floor(n / bucket), partial = n % bucket ? 1 : 0, bcount = full + partial;
+  const centers = [];
+  let dev = 0;
+  for (let b = 0; b < bcount; b++) {
+    const lo = b * bucket, hi = Math.min(n, lo + bucket), c = [0, 0, 0];
+    for (let i = lo; i < hi; i++) for (let a = 0; a < 3; a++) c[a] += g[i].p[a] / (hi - lo);
+    centers.push(c);
+    for (let i = lo; i < hi; i++) for (let a = 0; a < 3; a++) dev = Math.max(dev, Math.abs(g[i].p[a] - c[a]));
+  }
+  const block = level === 0 ? 0 : dev * 2 * 1.02, range = 32767, sf = block / 2 / range;
+  const bstore = level === 0 ? 0 : 12;
+  const metaBytes = level === 0 ? 0 : partial * 4, bucketBytes = level === 0 ? 0 : bcount * 12;
+  const secBytes = metaBytes + bucketBytes + n * bps;
+  const buf = Buffer.alloc(4096 + 1024 + secBytes);
+  buf[0] = 0; buf[1] = 1; buf.writeUInt32LE(1, 4); buf.writeUInt32LE(1, 8); buf.writeUInt32LE(n, 12); buf.writeUInt32LE(n, 16); buf.writeUInt16LE(level, 20);
+  const h = 4096;
+  buf.writeUInt32LE(n, h); buf.writeUInt32LE(n, h + 4);
+  if (level >= 1) { buf.writeUInt32LE(bucket, h + 8); buf.writeUInt32LE(bcount, h + 12); buf.writeFloatLE(block, h + 16); buf.writeUInt16LE(bstore, h + 20); buf.writeUInt32LE(range, h + 24); buf.writeUInt32LE(full, h + 32); buf.writeUInt32LE(partial, h + 36); }
+  buf.writeUInt32LE(secBytes, h + 28); buf.writeUInt16LE(0, h + 40);
+  let at = 4096 + 1024;
+  if (level >= 1) {
+    if (partial) { buf.writeUInt32LE(n % bucket, at); at += 4; }
+    centers.forEach(c => c.forEach(v => { buf.writeFloatLE(v, at); at += 4; }));
+  }
+  g.forEach((s, i) => {
+    const o = at + i * bps, b = Math.floor(i / bucket), l = Math.hypot(...s.q), q = s.q.map(v => v / l);
+    if (level === 0) {
+      s.p.forEach((v, a) => buf.writeFloatLE(v, o + a * 4)); s.sc.forEach((v, a) => buf.writeFloatLE(v, o + 12 + a * 4)); q.forEach((v, a) => buf.writeFloatLE(v, o + 24 + a * 4));
+      s.col.forEach((c, a) => { buf[o + 40 + a] = Math.round(Math.max(0, Math.min(1, c)) * 255); }); buf[o + 43] = Math.round(s.op * 255);
+    } else {
+      s.p.forEach((v, a) => buf.writeUInt16LE(Math.max(0, Math.min(65535, Math.round((v - centers[b][a]) / sf + range))), o + a * 2));
+      s.sc.forEach((v, a) => buf.writeUInt16LE(toHalf(v), o + 6 + a * 2)); q.forEach((v, a) => buf.writeUInt16LE(toHalf(v), o + 12 + a * 2));
+      s.col.forEach((c, a) => { buf[o + 20 + a] = Math.round(Math.max(0, Math.min(1, c)) * 255); }); buf[o + 23] = Math.round(s.op * 255);
+    }
+  });
+  return new Uint8Array(buf);
+}
+
 export function makeSamples() {
   const g = sceneGaussians();
-  return { 'scene.ply': plyBytes(g), 'scene.splat': splatBytes(g), 'scene.compressed.ply': compressedPlyBytes(g) };
+  return { 'scene.ply': plyBytes(g), 'scene-sh.ply': plyShBytes(g), 'scene.splat': splatBytes(g), 'scene.compressed.ply': compressedPlyBytes(g), 'scene.spz': spzBytes(g), 'scene4.spz': spzV4Bytes(g), 'scene.glb': glbBytes(g), 'scene.ksplat': ksplatBytes(g) };
 }

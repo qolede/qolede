@@ -37,20 +37,52 @@ try {
     await page.goto(pathToFileURL(path.resolve(html)).href, { waitUntil: 'load' });
     await page.locator('#folder-btn').first().click({ timeout: 3000 });
     await page.waitForFunction(() => getComputedStyle(document.getElementById('start-screen')).display === 'none', null, { timeout: 30000 });
+    if (engine === 'canvas') {   // 【0.11208】一覧の縮小画像: 3DGS の楕円の絵 (白紙でない) が出る
+      const stats = await page.waitForFunction(() => {
+        const out = {};
+        for (const it of document.querySelectorAll('.gallery-item')) {
+          const c = it.querySelector('canvas'); if (!c || !c.width) continue;
+          const nm = it.textContent.trim();
+          const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+          let dark = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 250 || d[i + 1] < 250 || d[i + 2] < 250) dark++;
+          out[nm] = dark / (d.length / 4);
+        }
+        return Object.keys(out).length >= 3 ? out : false;
+      }, null, { timeout: 60000 }).then(h => h.jsonValue()).catch(() => ({}));
+      const ks = Object.keys(stats);
+      check('一覧の縮小画像が出る', ks.length >= 3, JSON.stringify(stats));
+      for (const nm of ks) if (/scene(-sh)?\.(ply|splat)|\.spz|\.ksplat/.test(nm)) check('縮小画像 ' + nm + ' が白紙でない', stats[nm] > 0.05, String(stats[nm]));
+    }
     for (const n of names) {
+      // .glb は「3D・部品」の入口 (文書の画面) から開くので、画面の id は問わず canvas と情報の欄で見る
       await page.evaluate(x => window.EDelivViewer.jumpToFileName(x), n);
-      await page.waitForFunction(() => { const v = document.getElementById('view-points'); return v && getComputedStyle(v).display !== 'none' && v.querySelector('canvas.pv-canvas') && /ガウス/.test(v.querySelector('.pv-info')?.textContent || ''); }, null, { timeout: 60000 });
+      await page.waitForFunction(() => { const c = document.querySelector('canvas.pv-canvas'); return c && c.offsetParent !== null && /ガウス/.test(document.querySelector('.pv-info')?.textContent || ''); }, null, { timeout: 60000 });
       await page.waitForTimeout(800);
-      const info = await page.evaluate(() => document.querySelector('#view-points .pv-info').textContent);
+      const info = await page.evaluate(() => document.querySelector('.pv-info').textContent);
       check(engine + ' ' + n + ' が開く', /20,000 個のガウス/.test(info), info);
-      const png = await page.locator('#view-points canvas.pv-canvas').screenshot();
+      const png = await page.locator('canvas.pv-canvas').screenshot();
       if (shots) fs.writeFileSync(path.join(shots, engine + '-' + n + '.png'), png);
       check(engine + ' ' + n + ' に絵が描かれている', png.length > 20000, png.length + ' バイト');
       // 回して描き直す
       await page.mouse.move(600, 400); await page.mouse.down(); await page.mouse.move(700, 380, { steps: 5 }); await page.mouse.up();
       await page.waitForTimeout(500);
-      const png2 = await page.locator('#view-points canvas.pv-canvas').screenshot();
+      const png2 = await page.locator('canvas.pv-canvas').screenshot();
       check(engine + ' ' + n + ' を回すと絵が変わる', Buffer.compare(png, png2) !== 0);
+      if (n === 'scene.ply') {   // 【0.11207】切り出し: 範囲を絞ると数が減り、もとに戻すと全部に戻る
+        await page.locator('.pv-tools button', { hasText: '切り出し' }).click();
+        await page.evaluate(() => { const r = document.querySelector('.pv-crop input'); r.value = '60'; r.dispatchEvent(new Event('input')); });
+        await page.waitForTimeout(400);
+        const i1 = await page.evaluate(() => document.querySelector('.pv-info').textContent);
+        const m = /([\d,]+) \/ 20,000 個/.exec(i1);
+        check(engine + ' 切り出しで数が減る', !!m && Number(m[1].replace(/,/g, '')) < 20000, i1);
+        const png3 = await page.locator('canvas.pv-canvas').screenshot();
+        check(engine + ' 切り出しで絵が変わる', Buffer.compare(png2, png3) !== 0);
+        await page.locator('.pv-crop button', { hasText: 'もとに戻す' }).click();
+        await page.waitForTimeout(400);
+        const i2 = await page.evaluate(() => document.querySelector('.pv-info').textContent);
+        check(engine + ' もとに戻すと全部', /^scene\.ply ・ 20,000 個のガウス/.test(i2), i2);
+        await page.locator('.pv-tools button', { hasText: '切り出し' }).click();
+      }
     }
     await ctx.close();
   }

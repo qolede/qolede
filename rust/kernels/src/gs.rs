@@ -3,7 +3,8 @@
 //     と .splat (1 点 32 バイト: 位置 f32×3・大きさ f32×3 (指数を取った後)・色と不透明度 u8×4・回転 u8×4 (w x y z。(b - 128) / 128))。
 //   ・出力は 1 つのガウスごとに f32 を 16 個 (4 テクセル): [x y z 不透明度][r g b 共分散 xx][xy xz yy yz][zz 0 0 0]。
 //     共分散は R S Sᵀ Rᵀ (R は回転、S は大きさの対角)。WebGL2 の再生器・WebGPU の再生器は同じ並びを GPU に送り、同じ式で 2 次元に射影する (gs-gl.ts・gs-gpu.ts)。
-//   ・球面調和関数の高次 (f_rest_*) は読まない (見る向きでの色の変化は出ない。第 1 段)。
+//   ・【0.11206】球面調和関数の高次 (f_rest_*。普通の 3DGS の PLY だけ) は 1 つの係数を 8 ビット (±2 を 127 刻み) にして取っておき、
+//     目の位置が変わるたび gs_colors が見る向きの色 (RGBA8) を作る。圧縮 PLY・.splat・SOG などは 0 次だけ (向きで色は変わらない)。
 //   ・読みは 8 MB ほどずつの塊で呼ぶ (gs_begin → gs_chunk を繰り返す)。点が多すぎれば step 個おきに間引く。
 //   ・並べ替えは視線の向き (dx dy dz) への距離を 16 ビットに丸めた数え上げの整列 (奥から手前の順)。
 use crate::{bytes, OUT_F64};
@@ -21,8 +22,13 @@ struct Gs {
     out: Vec<f32>,
     idx: Vec<u32>,
     proj: Vec<f32>,
+    kk: usize,            // 1 チャンネルの高次の係数の数 (0・3・8・15)
+    rest: [usize; 45],    // f_rest_i の記録の中の位置
+    sh: Vec<u8>,          // 残した点ごとに 3×kk バイト (チャンネルごと)
+    cols: Vec<u8>,        // 残した点ごとに RGBA の 4 バイト (見る向きの色)
+    keep: Vec<u8>,        // 【0.11207】切り出しの印 (1 = 描く)。空は全部描く
 }
-static mut G: Gs = Gs { splat: false, compressed: false, chunks: Vec::new(), rec: 0, off: [0; 14], step: 1, out: Vec::new(), idx: Vec::new(), proj: Vec::new() };
+static mut G: Gs = Gs { splat: false, compressed: false, chunks: Vec::new(), rec: 0, off: [0; 14], step: 1, out: Vec::new(), idx: Vec::new(), proj: Vec::new(), kk: 0, rest: [0; 45], sh: Vec::new(), cols: Vec::new(), keep: Vec::new() };
 fn st() -> &'static mut Gs { unsafe { &mut *std::ptr::addr_of_mut!(G) } }
 
 fn type_size(t: &str) -> usize {
@@ -76,24 +82,29 @@ pub unsafe extern "C" fn gs_head(data: *const u8, len: usize) -> u32 {
         if !little || c.2.len() != 18 || c.2.iter().any(|p| p.0 != "float" && p.0 != "float32")
             || names != ["packed_position", "packed_rotation", "packed_scale", "packed_color"] || v.2.iter().any(|p| p.0 != "uint" && p.0 != "uint32") { return 3; }
         if c.1 == 0 || v.1 > c.1 * 256 { return 3; }
-        g.splat = false; g.compressed = true; g.rec = 16; g.chunks = Vec::new();
+        g.splat = false; g.compressed = true; g.rec = 16; g.chunks = Vec::new(); g.kk = 0;
         o.clear();
         o.extend_from_slice(&[v.1 as f64, (at + c.1 * 72) as f64, 16.0, 2.0, at as f64, c.1 as f64]);
         return 0;
     }
     let v = match elems.first() { Some(e) if e.0 == "vertex" => e, _ => return if elems.iter().any(|e| e.0 == "vertex") { 3 } else { 2 } };
     let mut off = [usize::MAX; 14];
+    let mut rest = [usize::MAX; 45];
     let mut rec = 0usize;
     for (ty, name) in &v.2 {
         if let Some(k) = PLY_PROPS.iter().position(|p| *p == name) {
             if ty != "float" && ty != "float32" { bad_type = true; }
             off[k] = rec;
+        } else if let Some(i) = name.strip_prefix("f_rest_").and_then(|t| t.parse::<usize>().ok()) {
+            if i < 45 && (ty == "float" || ty == "float32") { rest[i] = rec; }
         }
         rec += type_size(ty);
     }
+    // 高次の係数: 45 (3 次) か 24 (2 次) か 9 (1 次) がそろっているときだけ使う
+    let kk = [15usize, 8, 3].into_iter().find(|&k| (0..3 * k).all(|i| rest[i] != usize::MAX)).unwrap_or(0);
     if off.iter().any(|&o| o == usize::MAX) { return 2; }
     if !little || bad_type || rec == 0 { return 3; }
-    g.splat = false; g.compressed = false; g.rec = rec; g.off = off;
+    g.splat = false; g.compressed = false; g.rec = rec; g.off = off; g.kk = kk; g.rest = rest;
     o.clear();
     o.extend_from_slice(&[v.1 as f64, at as f64, rec as f64, 1.0, 0.0, 0.0]);
     0
@@ -113,7 +124,7 @@ pub unsafe extern "C" fn gs_set_chunks(data: *const u8, len: usize) -> u32 {
 pub unsafe extern "C" fn gs_head_splat(len: usize) -> u32 {
     if len == 0 || len % 32 != 0 { return 1; }
     let g = st();
-    g.splat = true; g.compressed = false; g.rec = 32;
+    g.splat = true; g.compressed = false; g.rec = 32; g.kk = 0;
     let o = &mut *std::ptr::addr_of_mut!(OUT_F64);
     o.clear();
     o.extend_from_slice(&[(len / 32) as f64, 0.0, 32.0, 0.0, 0.0, 0.0]);
@@ -128,10 +139,13 @@ pub(crate) fn begin(total: usize, max: usize) -> usize {
     g.step = if max == 0 || total <= max { 1 } else { total.div_ceil(max) };
     g.out = Vec::with_capacity(total.min(max.max(1)) * 16);
     g.idx = Vec::new();
+    g.sh = Vec::new();
+    g.cols = Vec::new();
+    g.keep = Vec::new();
     g.step
 }
 /// gs_sog_build が作った並びを出力に置く
-pub(crate) fn set_out(v: Vec<f32>) { let g = st(); g.out = v; g.idx = Vec::new(); }
+pub(crate) fn set_out(v: Vec<f32>) { let g = st(); g.out = v; g.idx = Vec::new(); g.kk = 0; g.sh = Vec::new(); g.cols = Vec::new(); g.keep = Vec::new(); }
 /// gs_sog_build 用 (push の公開)
 pub(crate) fn push_into(out: &mut Vec<f32>, p: [f32; 3], col: [f32; 3], op: f32, s: [f32; 3], q: [f32; 4]) -> bool { push(out, p, col, op, s, q) }
 
@@ -200,7 +214,9 @@ pub unsafe extern "C" fn gs_chunk(data: *const u8, len: usize, first: usize) -> 
             let col = [(0.5 + SH0 * v(3)).clamp(0.0, 1.0), (0.5 + SH0 * v(4)).clamp(0.0, 1.0), (0.5 + SH0 * v(5)).clamp(0.0, 1.0)];
             let op = 1.0 / (1.0 + (-v(6)).exp());
             let s = [v(7).exp(), v(8).exp(), v(9).exp()];
-            push(&mut g.out, p, col, op, s, [v(10), v(11), v(12), v(13)]);
+            if push(&mut g.out, p, col, op, s, [v(10), v(11), v(12), v(13)]) && g.kk > 0 {
+                for i in 0..3 * g.kk { g.sh.push(quant_sh(f32le(b, g.rest[i]))); }
+            }
         }
     }
     g.out.len() / 16
@@ -212,7 +228,7 @@ pub extern "C" fn gs_ptr() -> *const f32 { st().out.as_ptr() }
 pub extern "C" fn gs_count() -> usize { st().out.len() / 16 }
 /// 読んだ点・並び・射影を放す
 #[no_mangle]
-pub extern "C" fn gs_free() { let g = st(); g.out = Vec::new(); g.idx = Vec::new(); g.proj = Vec::new(); }
+pub extern "C" fn gs_free() { let g = st(); g.out = Vec::new(); g.idx = Vec::new(); g.proj = Vec::new(); g.sh = Vec::new(); g.cols = Vec::new(); g.keep = Vec::new(); g.kk = 0; }
 
 /// 中心と広がり (中央値と 85 % 点の距離)。OUT_F64 = [cx, cy, cz, 半径]
 #[no_mangle]
@@ -243,10 +259,14 @@ pub unsafe extern "C" fn gs_bounds() {
 pub extern "C" fn gs_sort(dx: f32, dy: f32, dz: f32) -> usize {
     let g = st();
     let o = &g.out;
-    let n = o.len() / 16;
+    let total = o.len() / 16;
+    let all = g.keep.len() != total;
+    let ids: Vec<u32> = (0..total as u32).filter(|&i| all || g.keep[i as usize] != 0).collect();
+    let n = ids.len();
     let mut key = Vec::with_capacity(n);
     let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
-    for i in 0..n {
+    for &i in &ids {
+        let i = i as usize;
         let k = o[i * 16] * dx + o[i * 16 + 1] * dy + o[i * 16 + 2] * dz;
         lo = lo.min(k); hi = hi.max(k);
         key.push(k);
@@ -258,9 +278,9 @@ pub extern "C" fn gs_sort(dx: f32, dy: f32, dz: f32) -> usize {
     for i in 0..65536 { cnt[i + 1] += cnt[i]; }
     g.idx.clear();
     g.idx.resize(n, 0);
-    for (i, &k) in key.iter().enumerate() {
+    for (j, &k) in key.iter().enumerate() {
         let b = bucket(k);
-        g.idx[cnt[b] as usize] = i as u32;
+        g.idx[cnt[b] as usize] = ids[j];
         cnt[b] += 1;
     }
     n
@@ -284,6 +304,7 @@ pub unsafe extern "C" fn gs_project(view: *const f32, fx: f32, fy: f32, vw: f32,
         k += every;
         let o = &g.out[i * 16..i * 16 + 16];
         let (px, py, pz) = (o[0], o[1], o[2]);
+        let rgb = if g.cols.len() >= (i + 1) * 4 { [g.cols[i * 4] as f32 / 255.0, g.cols[i * 4 + 1] as f32 / 255.0, g.cols[i * 4 + 2] as f32 / 255.0] } else { [o[4], o[5], o[6]] };
         let cx = m[0] * px + m[4] * py + m[8] * pz + m[12];
         let cy = m[1] * px + m[5] * py + m[9] * pz + m[13];
         let cz = m[2] * px + m[6] * py + m[10] * pz + m[14];
@@ -310,10 +331,90 @@ pub unsafe extern "C" fn gs_project(view: *const f32, fx: f32, fy: f32, vw: f32,
         let dv = { let (x, y) = (b, l1 - a); let l = (x * x + y * y).sqrt(); if l > 1e-9 { (x / l, y / l) } else { (1.0, 0.0) } };
         let (ma, mi) = ((2.0 * l1).sqrt().min(1024.0), (2.0 * l2).sqrt().min(1024.0));
         // 画面は上が 0 なので y を反転する
-        g.proj.extend_from_slice(&[vw * 0.5 + sx, vh * 0.5 - sy, dv.0 * ma, -dv.1 * ma, dv.1 * mi, dv.0 * mi, o[4], o[5], o[6], o[3]]);
+        g.proj.extend_from_slice(&[vw * 0.5 + sx, vh * 0.5 - sy, dv.0 * ma, -dv.1 * ma, dv.1 * mi, dv.0 * mi, rgb[0], rgb[1], rgb[2], o[3]]);
         if g.proj.len() >= max * 10 { break; }
     }
     g.proj.len() / 10
 }
 #[no_mangle]
 pub extern "C" fn gs_proj_ptr() -> *const f32 { st().proj.as_ptr() }
+
+/// 高次の係数の 8 ビット化: ±2 を 127 刻み (128 が 0。向きの色への誤差は多くて 0.01 ほど)
+fn quant_sh(v: f32) -> u8 {
+    if !v.is_finite() { return 128; }
+    ((v.clamp(-2.0, 2.0) * (127.0 / 2.0)).round() as i32 + 128).clamp(1, 255) as u8
+}
+fn dequant_sh(b: u8) -> f32 { (b as i32 - 128) as f32 * (2.0 / 127.0) }
+
+/// 高次の次数 (0 = 向きで色が変わらない、1〜3)
+#[no_mangle]
+pub extern "C" fn gs_sh_degree() -> usize { match st().kk { 3 => 1, 8 => 2, 15 => 3, _ => 0 } }
+
+/// 目の位置 (ex ey ez) から見た向きの色を、全ガウスについて作る (0 次の色 + 高次の和、0〜1 に丸める)。返り: 点の数 (高次が無いときは 0)
+#[no_mangle]
+pub extern "C" fn gs_colors(ex: f32, ey: f32, ez: f32) -> usize {
+    let g = st();
+    let kk = g.kk;
+    let n = g.out.len() / 16;
+    if kk == 0 || g.sh.len() < n * 3 * kk { return 0; }
+    let mut lut = [0f32; 256];
+    for (i, l) in lut.iter_mut().enumerate() { *l = dequant_sh(i as u8); }
+    g.cols.clear();
+    g.cols.resize(n * 4, 255);
+    for i in 0..n {
+        let o = &g.out[i * 16..i * 16 + 7];
+        let (mut x, mut y, mut z) = (o[0] - ex, o[1] - ey, o[2] - ez);
+        let l = (x * x + y * y + z * z).sqrt();
+        if l > 1e-12 { x /= l; y /= l; z /= l; }
+        let (xx, yy, zz, xy, yz, xz) = (x * x, y * y, z * z, x * y, y * z, x * z);
+        let mut bs = [0f32; 15];
+        bs[0] = -0.488_602_5 * y; bs[1] = 0.488_602_5 * z; bs[2] = -0.488_602_5 * x;
+        if kk >= 8 {
+            bs[3] = 1.092_548_4 * xy; bs[4] = -1.092_548_4 * yz; bs[5] = 0.315_391_6 * (2.0 * zz - xx - yy);
+            bs[6] = -1.092_548_4 * xz; bs[7] = 0.546_274_2 * (xx - yy);
+        }
+        if kk >= 15 {
+            bs[8] = -0.590_043_6 * y * (3.0 * xx - yy); bs[9] = 2.890_611_4 * xy * z; bs[10] = -0.457_045_8 * y * (4.0 * zz - xx - yy);
+            bs[11] = 0.373_176_3 * z * (2.0 * zz - 3.0 * xx - 3.0 * yy); bs[12] = -0.457_045_8 * x * (4.0 * zz - xx - yy);
+            bs[13] = 1.445_305_7 * z * (xx - yy); bs[14] = -0.590_043_6 * x * (xx - 3.0 * yy);
+        }
+        let sh = &g.sh[i * 3 * kk..(i + 1) * 3 * kk];
+        for c in 0..3 {
+            let mut v = o[4 + c];
+            for j in 0..kk { v += lut[sh[c * kk + j] as usize] * bs[j]; }
+            g.cols[i * 4 + c] = (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+        }
+    }
+    n
+}
+#[no_mangle]
+pub extern "C" fn gs_cols_ptr() -> *const u8 { st().cols.as_ptr() }
+
+/// 【0.11207】軸ごとの分位 (0〜100 %、101 個ずつ。外れた粒に引かれない) を OUT_F64 に置く: [x の 101 個, y の 101 個, z の 101 個]
+#[no_mangle]
+pub unsafe extern "C" fn gs_extent() {
+    let o = &st().out;
+    let n = o.len() / 16;
+    let out = &mut *std::ptr::addr_of_mut!(OUT_F64);
+    out.clear();
+    for a in 0..3 {
+        let mut v: Vec<f32> = (0..n).map(|i| o[i * 16 + a]).collect();
+        v.sort_by(|x, y| x.total_cmp(y));
+        for q in 0..=100usize { out.push(if n == 0 { 0.0 } else { v[(q * (n - 1)) / 100] as f64 }); }
+    }
+}
+
+/// 【0.11207】切り出し: 箱 (x0..x1, y0..y1, z0..z1) の中で、不透明度が min_op 以上のものだけを描く。返り: 残る数。全部残るなら印は持たない
+#[no_mangle]
+pub extern "C" fn gs_crop(x0: f32, x1: f32, y0: f32, y1: f32, z0: f32, z1: f32, min_op: f32) -> usize {
+    let g = st();
+    let n = g.out.len() / 16;
+    let mut keep = vec![0u8; n];
+    let mut c = 0;
+    for i in 0..n {
+        let o = &g.out[i * 16..i * 16 + 4];
+        if o[0] >= x0 && o[0] <= x1 && o[1] >= y0 && o[1] <= y1 && o[2] >= z0 && o[2] <= z1 && o[3] >= min_op { keep[i] = 1; c += 1; }
+    }
+    g.keep = if c == n { Vec::new() } else { keep };
+    c
+}
