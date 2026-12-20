@@ -34,7 +34,7 @@
 //   座標は用紙の上の mm で、用紙の中心がほぼ原点。
 // =================================================================================================
 import { FormatError } from '../common/errors';
-import { openKernels, takeResult, withKernels, type KernelsExports } from '../common/kernels';   // 【追加 0.6344】【変更 0.6941】図面ごとに起こす部品 (openKernels)
+import { openKernels, takeF64, takeResult, withKernels, type KernelsExports } from '../common/kernels';   // 【追加 0.6344】【変更 0.6941】図面ごとに起こす部品 (openKernels)
 import { splitWmfc } from '../common/wmfc';   // 【追加 0.3351】
 import { dczPaper, dczThumbnail } from './dcz-thumb';   // 【追加 0.1761】【変更 0.1781】用紙
 import { dczPaperScore, dczPickPaper } from './dcz-paper';   // 【追加 0.1781】
@@ -286,10 +286,10 @@ export const DczReader = {
     // 【変更 0.6941】レイヤの区分の表・まとまりの表・部品の表の候補・記録の並びは rust/kernels の dcz_tables。ここから後は部品を呼ばない (本体を写さずに読むため)
     // 【変更 0.10941】レイヤ・部品の表・版 7 の部分図・部品の中身・辿れるまとまり・画像の名前は rust/kernels の dcz_layout (dcz_layout.rs) が決める
     //   (0.10871 までの readLayers・readPartTable・dczMarkSubViews・assignParts・reachGroups・readImageNames をそのまま写した)
+    // 【変更 0.10942】記録を図形にする所 (0.10941 までの dczEmitter と記録の繰り返し) は rust/kernels の dcz_emit (dcz_emit.rs)。
+    //   ここは返った手順のとおりに物を作るだけ (dczBuild)
     const tab = K.tables(head.version === '7', DczReader.isPartFile(u8));
-    const rows = dczRows(tab.data);
-    const { nRows } = rows;
-    const { layerNames, layerPens, layerLts, layerShown, defs, byNo, subViews, groupsDrawn, reached, owner, members, imgNames } = tab.layout;
+    const { layerNames, layerPens, layerLts, layerShown, defs, subViews, groupsDrawn, imgNames } = tab.layout;
     /** 線種の番号 → 名前 (実線・レイヤのとおり・表に無い番号は '') */
     const ltName = (n: number) => (lt.names[n] ? 'DCZ_' + n : '');
     const color = (pen: number) => {
@@ -309,40 +309,20 @@ export const DczReader = {
       return name;
     };
     layerNames.forEach((_, i) => layerOf(i + 1));
-    const { secLayer, secRows } = tab;
-    // 【追加 0.6732】部品の番号 (1 から) → defs の位置
-    const defAt = (no: number) => byNo ? (byNo[no - 1] ?? -1) : no - 1;
+    const { secRows } = tab;
 
     // ---- 図形を並べる ----
-    const meta: DczMeta = { version: head.version, title: head.title, start: best, rows: nRows, declared, settings: DczReader.settingsAt(u8, bodyEnd + 10), truncated, counts: {}, ignored: {}, layers: layerNames, parts: defs.length, inserts: 0, insertsDrawn: 0, images: 0, hidden: 0, extraRows: 0, layerRows: secRows, hiddenLayers: 0, groups: 0, groupsDrawn: 0, partFile: DczReader.isPartFile(u8), subViews: 0, background: pal ? '#' + pal.background.map(v => v.toString(16).padStart(2, '0')).join('') : '' };
+    const meta: DczMeta = { version: head.version, title: head.title, start: best, rows: tab.nRows, declared, settings: DczReader.settingsAt(u8, bodyEnd + 10), truncated, counts: {}, ignored: {}, layers: layerNames, parts: defs.length, inserts: 0, insertsDrawn: 0, images: 0, hidden: 0, extraRows: 0, layerRows: secRows, hiddenLayers: 0, groups: 0, groupsDrawn: 0, partFile: DczReader.isPartFile(u8), subViews: 0, background: pal ? '#' + pal.background.map(v => v.toString(16).padStart(2, '0')).join('') : '' };
     const { grp, recs } = tab;
     if (grp) meta.groups = grp.starts.length;
     meta.extraRows = tab.extraRows;
-    const groupOf = groupIndex(grp);
     meta.subViews = subViews;   // 【追加 0.4501】
     if (grp) meta.groupsDrawn = groupsDrawn;
     const imgData = recs.some(rec => rec.t === 0x97 && !rec.hidden) ? imagesAt(u8, imgFound) : [];
     const oleData = recs.some(rec => rec.t === 0x96 && !rec.hidden) ? oleImagesAt(u8, oleFound) : new Map<number, Uint8Array>();
     const rasters: SxfRaster[] = [];
 
-    const { ents, under, left, emit, drawInsert } = dczEmitter({ rows, meta, layers, layerOf, color, ltName, secLayer, groupOf, owner, members, imgNames, imgData, oleData, rasters, defs, defAt });
-    let recNo = 0;
-    for (const rec of recs) {
-      if ((++recNo & 0xfff) === 0) ParseProgress.report(0.6 + 0.4 * recNo / recs.length);   // 【追加 0.1772】図形にする所を残りの 4 割
-      if (left() <= 0) { ParseWarn.skip('図形', new Error('図形の数が上限 (' + CAD_EXPAND_DOC_ENTITIES.toLocaleString('ja-JP') + ') を超えたので読むのをやめた')); break; }
-      if (rec.part || rec.sub) continue;   // 【変更 0.4501】版 7 の部分図の中身 (sub) も描かない
-      if (rec.hidden) { meta.hidden++; continue; }
-      { const g = groupOf(rec.r); if (g && !reached.has(g)) continue; }   // 【追加 0.1677】どこからも指されないまとまり
-      try {
-        if (rec.t === 0x10) { drawInsert(rec.r, rec.n); continue; }
-        if (!emit(rec.t, rec.r, rec.n, null, 1, 0)) {
-          const key = rec.t.toString(16).padStart(2, '0');
-          meta.ignored[key] = (meta.ignored[key] || 0) + 1;
-        }
-      } catch (err) {
-        ParseWarn.skip(rec.r + ' 行目 (種類 ' + rec.t.toString(16) + ')', err);
-      }
-    }
+    const { ents, under } = dczBuild(tab.ops, tab.strs, { meta, layers, layerOf, color, ltName, imgNames, imgData, oleData, rasters });
     const all = under.length ? under.concat(ents) : ents;
     // 【変更 0.6212】図形の記録が 1 つも無い (消した図形だけの) 図面は、空の図面として開く (本体の画面が「図形が 1 つもありません」と案内する)。
     //   0.6211 までは「ファイルが壊れているか、形式が違う」と出ていた (作者の見本の 2 つ。縮小画像も白い、新しく作っただけの図面と設定の雛形)。
@@ -536,7 +516,7 @@ class DczBody {
     return { truncated: end + 4 <= n && bytes / ROW >= maxRows, end, bytes };
   }
   /** 表を読み (dcz_tables)、本体とレイヤの区分を写さずに見る。この後は部品を呼ばない (メモリーが広がると見る所が外れる) */
-  tables(v7: boolean, partFile: boolean): { data: Uint8Array; secLayer: Int32Array; secRows: number; grp: DczGroups | null; recs: DczRec[]; extraRows: number; layout: DczLayout } {
+  tables(v7: boolean, partFile: boolean): { nRows: number; secRows: number; grp: DczGroups | null; recs: DczRec[]; extraRows: number; layout: DczLayout; ops: Float64Array; strs: string[] } {
     const { k } = this;
     const r = u32View(k, k.dcz_tables(DCZ_LAYERS, DCZ_RECORD_ROWS));
     const [secRows, gq, gb, gt, ns, np, nr, extraRows] = r;
@@ -547,10 +527,10 @@ class DczBody {
     for (let i = 0; i < nr; i++, o += 3) { const tf = r[o]; recs[i] = { t: tf & 0xff, r: r[o + 1], n: r[o + 2], part: (tf & 0x100) !== 0, hidden: (tf & 0x200) !== 0 }; }
     const grp = gq === 0xffffffff ? null : { q: gq, base: gb, tot: gt, starts };
     const layout = layoutResult(k, recs, v7, partFile);
-    const len = k.dcz_body_len() >>> 0;
-    const data = new Uint8Array(k.memory.buffer, k.dcz_body_ptr() >>> 0, len);
-    const secLayer = new Int32Array(k.memory.buffer, k.dcz_sec_ptr() >>> 0, len / ROW);
-    return { data, secLayer, secRows, grp, recs, extraRows, layout };
+    // 【追加 0.10942】記録を図形にする手順 (dcz_emit)。字の表は RESULT、手順は f64 の置き場
+    k.dcz_emit(CAD_EXPAND_DOC_ENTITIES);
+    const strs = JSON.parse(new TextDecoder().decode(takeResult(k))) as string[];
+    return { nRows: (k.dcz_body_len() >>> 0) / ROW, secRows, grp, recs, extraRows, layout, ops: takeF64(k), strs };
   }
 }
 
@@ -561,443 +541,86 @@ class DczBody {
 interface DczRec { t: number; r: number; n: number; part: boolean; hidden: boolean; sub?: boolean; viaInsert?: boolean }   // 【追加 0.6733】viaInsert = 印の無い、配置される部品の中のまとまりへの参照 (0x20)   // 【追加 0.4501】sub = 版 7 の部分図の中身 (dczMarkSubViews)
 /** まとまり (グループ) の表: 表の行 q、中身の並びの頭 base、中身の行の合計 tot、まとまりごとの始まり */
 interface DczGroups { q: number; base: number; tot: number; starts: number[] }
-/** 戻した本体 (32 バイトの行の並び) を読む小道具 */
-interface DczRows {
-  data: Uint8Array;
-  nRows: number;
-  U32(r: number, o: number): number;
-  B(r: number, o: number): number;
-  X(r: number): number;
-  Y(r: number): number;
-  ok(v: number): boolean;
-  pt(r: number): Point2D | null;
-  str(r: number, from?: number, rowsN?: number): string;
-  isHead(r: number): boolean;
-}
+/** 【追加 0.10942】dcz_emit の数えの種類 (dcz_emit.rs の C と同じ順) */
+const DCZ_COUNTS = ['線', '折れ線', '円', '大きさ 0 の図形', '円弧', '楕円', '楕円弧', '傾いた長方形', '画像', '文字', '点の印', '矢印', '曲線', 'ハッチングの線', '塗りつぶし', 'ハッチング', '引出線', '丸の付いた符号'];
 
-// 本体の行 (1 行 ROW バイト) を読む小道具をまとめて作る (u32・バイト・座標・文字・見出しの行か)
-function dczRows(data: Uint8Array): DczRows {
-  const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  const nRows = data.length / ROW;
-  const U32 = (r: number, o: number) => dv.getUint32(r * ROW + o, true);
-  const B = (r: number, o: number) => data[r * ROW + o];
-  const X = (r: number) => dv.getFloat64(r * ROW + 16, true);
-  const Y = (r: number) => dv.getFloat64(r * ROW + 24, true);
-  const ok = (v: number) => Number.isFinite(v) && Math.abs(v) < 1e12;
-  const pt = (r: number) => { const x = X(r), y = Y(r); return ok(x) && ok(y) ? new Point2D(x, y) : null; };
-  const sjis = new TextDecoder('shift_jis');
-  /** r 行目の from バイト目からの文字 (Shift_JIS、NUL まで)。続きの行は 8 バイト目から 24 バイトずつ */
-  const str = (r: number, from = 8, rowsN = 1) => {
-    // 【変更 0.1691】NUL で読むのをやめる (0.1690 までは行の数だけ全部を数の配列に写してから NUL を探していた)
-    const rowsIn = Math.max(0, Math.min(rowsN, Math.floor(data.length / ROW) - r));
-    const out = new Uint8Array(rowsIn * ROW);
-    let len = 0;
-    for (let k = 0; k < rowsIn; k++) {
-      const s = (r + k) * ROW + (k === 0 ? from : 8), e = (r + k + 1) * ROW;
-      for (let i = s; i < e; i++) { if (data[i] === 0) return sjis.decode(out.subarray(0, len)); out[len++] = data[i]; }
-    }
-    return sjis.decode(out.subarray(0, len));
-  };
-  const isHead = (r: number) => (B(r, 3) & 0x80) !== 0 && U32(r, 4) > 0 && U32(r, 4) < DCZ_RECORD_ROWS && r + U32(r, 4) <= nRows;
-  return { data, nRows, U32, B, X, Y, ok, pt, str, isHead };
-}
-
-/** r 行目が入っているまとまりの番号 (1 から。まとまりの中身でなければ 0) を返す関数 */
-function groupIndex(grp: DczGroups | null) {
-  return (r: number) => {
-    if (!grp || r < grp.base || r >= grp.base + grp.tot) return 0;
-    const off = r - grp.base, st = grp.starts;
-    let lo = 0, hi = st.length - 1;
-    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (st[m] <= off) lo = m; else hi = m - 1; }
-    return lo + 1;
-  };
-}
-
-/** 【追加 0.1692】矢じりの折れ線の 3 点 (羽・先・羽)。先 tip から向き (ux, uy) へ長さ len、羽は ±half (ラジアン) 開く。
- *  0.1691 までは矢印 (0x95) と引出線付きの名前 (0x93) に同じ式の写しがあった */
-function arrowHead(tip: Point2D, ux: number, uy: number, len: number, half: number): Point2D[] {
-  const wing = (sgn: number) => {
-    const c = Math.cos(sgn * half), s = Math.sin(sgn * half);
-    return new Point2D(tip.x + (ux * c - uy * s) * len, tip.y + (ux * s + uy * c) * len);
-  };
-  return [wing(1), tip, wing(-1)];
-}
-
-/** 記録を図形にする (emit) と部品の配置を描く (drawInsert)。図形は ents・under に入れる。left は残りの図形の数 */
-function dczEmitter(c: {
-  rows: DczRows; meta: DczMeta; layers: Record<string, CadLayer>; layerOf: (n: number) => string; color: (pen: number) => CadColor; ltName: (n: number) => string;
-  secLayer: Int32Array; groupOf: (r: number) => number; owner: Map<number, number>; members: Map<number, DczRec[]>;
-  imgNames: Map<number, string>; imgData: (Uint8Array | undefined)[]; oleData: Map<number, Uint8Array>; rasters: SxfRaster[]; defs: Def[]; defAt: (no: number) => number;
-}) {
-  const { rows: { U32, B, X, Y, ok, pt, str }, meta, layers, layerOf, color, ltName, secLayer, groupOf, owner, members, imgNames, imgData, oleData, rasters, defs, defAt } = c;
+/** 【追加 0.10942】dcz_emit の手順 (dcz_emit.rs の頭の注) のとおりに図形を作る。0.10941 までの dczEmitter と同じ物
+ *  (属性は 1 つの記録の図形で 1 つを共に使い、引出線の矢の先・丸の付いた符号の中心も同じ物) にする */
+function dczBuild(ops: Float64Array, strs: string[], c: {
+  meta: DczMeta; layers: Record<string, CadLayer>; layerOf: (n: number) => string; color: (pen: number) => CadColor; ltName: (n: number) => string;
+  imgNames: Map<number, string>; imgData: (Uint8Array | undefined)[]; oleData: Map<number, Uint8Array>; rasters: SxfRaster[];
+}): { ents: CadEntity[]; under: CadEntity[] } {
+  const { meta, layers, layerOf, color, ltName, imgNames, imgData, oleData, rasters } = c;
   const ents: CadEntity[] = [];
   const under: CadEntity[] = [];   // 【追加 0.1678】ほかの図形より先に描く薄い塗り
-  let budget = CAD_EXPAND_DOC_ENTITIES;
-  const count = (k: string) => { meta.counts[k] = (meta.counts[k] || 0) + 1; };
-  type Xf = ((p: Point2D) => Point2D) | null;
-  // 【追加 0.1677】まとまりの中身で 9 バイト目が 1 のもの (5 01 ff 01 ff の形) は、色・線種・レイヤを、そのまとまりを指した記録から受け継ぐ
-  //   (AutoCAD のブロックの「BYBLOCK」に当たる)。p9-10 の寸法は中身がペン 5 (青) だが、指す 0x90 はペン 0 で寸法のレイヤ (緑) の色になる
-  const attrRow = (h0: number) => {
-    for (let k = 0; k < 16 && B(h0, 9) === 1; k++) { const o = owner.get(groupOf(h0)); if (o === undefined) break; h0 = o; }
-    return h0;
+  const pt = (i: number) => new Point2D(ops[i], ops[i + 1]);
+  const vertices = (i: number, n: number, share = -1, same: Point2D | null = null) => {
+    const vs: InstanceType<typeof CadPolyline.Vertex>[] = [];
+    for (let k = 0; k < n; k++) vs.push(new CadPolyline.Vertex(k === share && same ? same : pt(i + 2 * k)));
+    return vs;
   };
-  const props = (h0: number, id: string) => { h0 = attrRow(h0); return EntityProperties.of(id, layerOf(secLayer[h0]), B(h0, 8) ? color(B(h0, 8)) : CadColor.byLayer(), B(h0, 10) === 255 ? '' : (ltName(B(h0, 10)) || 'CONTINUOUS'), EntityProperties.LW_BY_LAYER); };   // 【変更 0.1343】10 バイト目 = 線種 (255 = レイヤのとおり)   // ペン 0 はレイヤの色
-  // P は点を部品の置き方 (xf) で写す (無ければそのまま)。push は図形の数の上限まで足す
-  const P = (p: Point2D, xf: Xf) => (xf ? xf(p) : p);
-  const push = (e: CadEntity) => { if (--budget >= 0) ents.push(e); };
-  /** 1 つの記録を図形にする。描かない種類は false */
-  const emit = (t: number, h0: number, n: number, xf: Xf, sx: number, rotDeg: number): boolean => {
-    const id = 'R' + h0;
-    const pr = props(h0, id);
-    if (layers[pr.layerName]?.visible === false) meta.hiddenLayers++;
-    switch (t) {
-      case 0x81: {
-        const a = pt(h0), b = pt(h0 + 1);
-        if (!a || !b) throw new Error('線の端の点が読めない');
-        push(new CadLine(P(a, xf), P(b, xf), pr)); count('線'); return true;
+  let pr = null as unknown as EntityProperties;
+  let first: Point2D | null = null, center: Point2D | null = null;   // 直前の折れ線の 1 点目・円の中心
+  for (let i = 0, step = 0; i < ops.length;) {
+    if ((++step & 0xfff) === 0) ParseProgress.report(0.6 + 0.4 * i / ops.length);   // 【追加 0.1772】図形にする所を残りの 4 割
+    switch (ops[i]) {
+      case 1: {   // HEAD
+        const ly = ops[i + 2], pen = ops[i + 3], lt = ops[i + 4];
+        pr = EntityProperties.of('R' + ops[i + 1], layerOf(ly), pen ? color(pen) : CadColor.byLayer(), lt === 255 ? '' : (ltName(lt) || 'CONTINUOUS'), EntityProperties.LW_BY_LAYER);   // ペン 0 はレイヤの色
+        if (layers[pr.layerName]?.visible === false) meta.hiddenLayers++;
+        i += 5; break;
       }
-      case 0x82: case 0x83: case 0x88: {
-        // 【追加 0.1736】3 行目の 4 バイト目 = 頂点の数 (版 16・21 の見本で全部そう)。記録の行がそれより多いときは頂点の数までにする
-        const c = U32(h0 + 2, 4), last = c >= 2 && c < n - 2 ? 2 + c : n;
-        const vs: Point2D[] = [];
-        for (let k = 2; k < last; k++) { const p = pt(h0 + k); if (p) vs.push(P(p, xf)); }
-        if (vs.length < 2) throw new Error('折れ線の頂点が足りない');
-        push(new CadPolyline(vs.map(p => new CadPolyline.Vertex(p)), t !== 0x82, pr)); count('折れ線'); return true;
+      case 2: ents.push(new CadLine(pt(i + 1), pt(i + 3), pr)); i += 5; break;
+      case 3: {   // PLINE
+        const n = ops[i + 2], vs = vertices(i + 4, n, ops[i + 3], first);
+        first = vs[0].point;
+        ents.push(new CadPolyline(vs, ops[i + 1] === 1, pr));
+        i += 4 + 2 * n; break;
       }
-      case 0x8a: {
-        const c = pt(h0 + 2), rr = X(h0 + 3);
-        // 【変更 0.1771】半径が無限大の壊れた記録で、範囲が NaN の円を作っていた (rr > 0 は Infinity も通す)
-        if (!c || !(rr > 0 && ok(rr)) || n < 4) throw new Error('円の中心・半径が読めない');
-        push(new CadCircle(P(c, xf), rr * sx, pr)); count('円'); return true;
-      }
-      case 0x8b: {
-        const c = pt(h0 + 2), rr = X(h0 + 3), a0 = X(h0 + 4), sw = Y(h0 + 4);
-        // 【追加 0.6212】半径 0 の円弧は大きさの無い図形 (作者の見本の 2 つ。DynaCAD でも見えない)。描かずに済ませ、読み取りの問題にしない
-        if (c && rr === 0) { count('大きさ 0 の図形'); return true; }
-        if (!c || !(rr > 0 && ok(rr)) || n < 5 || !ok(a0) || !ok(sw)) throw new Error('円弧の中心・半径・角度が読めない');
-        if (Math.abs(sw) >= 360 - 1e-9) { push(new CadCircle(P(c, xf), rr * sx, pr)); count('円弧'); return true; }
-        let s = (sw >= 0 ? a0 : a0 + sw) + rotDeg, e2 = s + Math.abs(sw);
-        if (xf) {
-          // 【追加 0.1371】部品を裏返して置いたとき (行列の行列式が負) は、回る向きが逆になるので、両端を写した角度で終わりから始まりへ
-          const q = xf(c), ux = xf(new Point2D(c.x + 1, c.y)), uy = xf(new Point2D(c.x, c.y + 1));
-          if ((ux.x - q.x) * (uy.y - q.y) - (ux.y - q.y) * (uy.x - q.x) < 0) {
-            const at = (deg: number) => { const p = xf(new Point2D(c.x + rr * Math.cos(deg * Math.PI / 180), c.y + rr * Math.sin(deg * Math.PI / 180))); return Math.atan2(p.y - q.y, p.x - q.x) * 180 / Math.PI; };
-            const a = (sw >= 0 ? a0 : a0 + sw), b = a + Math.abs(sw);
-            s = at(b); e2 = at(a);
-            if (e2 <= s) e2 += 360;
-          }
-        }
-        push(new CadArc(P(c, xf), rr * sx, s, e2, pr)); count('円弧'); return true;
-      }
-      case 0x8c: {
-        // 【追加 0.1371】楕円 (見本 001・003・p4-3 の 230 個): 3 行目 = 中心、4 行目 = 長軸の半分の長さ (と 0)、5 行目 = 傾きの角度 θ
-        //   (短軸 = 長軸 × sin θ。円を斜めから見た形) と長軸の向き (度)。見出しの 2 行の範囲 (最小・最大) と、どの見本でも一致する。
-        //   4 行目の 2 つ目の数が 0 でないもの (楕円の一部かもしれない) は見本に無いので描かない
-        const c = pt(h0 + 2), a = X(h0 + 3), th = X(h0 + 4), rot = Y(h0 + 4);
-        if (c && a === 0) { count('大きさ 0 の図形'); return true; }   // 【追加 0.6212】長軸 0 の楕円も同じ (作者の見本の 1 つ)
-        if (n < 5 || !c || !(a > 0 && ok(a)) || !(th > 0 && th <= 90) || !ok(rot)) throw new Error('楕円の中心・軸が読めない');
-        if (Y(h0 + 3) !== 0) return false;
-        const rad = rot * Math.PI / 180, q = P(c, xf), m = P(new Point2D(c.x + a * Math.cos(rad), c.y + a * Math.sin(rad)), xf);
-        push(new CadEllipse(q, new Point2D(m.x - q.x, m.y - q.y), Math.sin(th * Math.PI / 180), 0, Math.PI * 2, pr)); count('楕円'); return true;
-      }
-      case 0x8d: {
-        // 【追加 0.2401】楕円弧 (見本 168 個のうち 6 個に 381 個。016 の杭の切断線の波・鉄筋の断面の端など)。0.2281 までは描かなかった。
-        //   3〜5 行目は 0x8c の楕円と同じ。6 行目 = 始まりの角度と開きの角度 (度。楕円の媒介変数の角度で、見た目の角度ではない)、
-        //   7・8 行目 = 始まりと終わりの点。3〜6 行目から計算した両端の点は、見本の 518 個すべて (消したものも) で 7・8 行目と一致した。
-        //   開きが負のものは見本に無いが、始まりと終わりを入れ替えて描く (0x8b の円弧と同じ)
-        const c = pt(h0 + 2), a = X(h0 + 3), th = X(h0 + 4), rot = Y(h0 + 4), s0 = X(h0 + 5), sw = Y(h0 + 5);
-        if (n < 8 || !c || !(a > 0 && ok(a)) || !(th > 0 && th <= 90) || !ok(rot) || !ok(s0) || !ok(sw)) throw new Error('楕円弧の中心・軸・角度が読めない');
-        if (Y(h0 + 3) !== 0) return false;
-        const rad = rot * Math.PI / 180, q = P(c, xf), m = P(new Point2D(c.x + a * Math.cos(rad), c.y + a * Math.sin(rad)), xf);
-        let sp = (sw >= 0 ? s0 : s0 + sw) * Math.PI / 180, ep = sp + Math.min(Math.abs(sw), 360) * Math.PI / 180;
-        if (xf) {
-          // 部品を裏返して置いたとき (行列式が負) は、短軸の向きが逆になるので媒介変数の角度の符号を変える (θ → −θ)
-          const o = xf(new Point2D(0, 0)), ux = xf(new Point2D(1, 0)), uy = xf(new Point2D(0, 1));
-          if ((ux.x - o.x) * (uy.y - o.y) - (ux.y - o.y) * (uy.x - o.x) < 0) { const t0 = sp; sp = -ep; ep = -t0; }
-        }
-        push(new CadEllipse(q, new Point2D(m.x - q.x, m.y - q.y), Math.sin(th * Math.PI / 180), sp, ep, pr)); count('楕円弧'); return true;
-      }
-      case 0x89: {
-        // 【追加 0.2401】傾いた長方形 (見本 p7-50 の柱の台の 10 mm 角、p4-3 の 50 × 0.15 の板など)。0.2281 までは描かなかった。
-        //   3〜6 行目 = 四隅 (3 行目の 4 バイト目の u32 = 4)、7 行目 = 中心、8 行目 = 幅と高さ、9 行目 = 角度 (度)。
-        //   四隅の辺の長さは 8 行目の幅と高さに合う。四隅を結んだ閉じた折れ線で描く
-        if (n < 6 || U32(h0 + 2, 4) !== 4) throw new Error('傾いた長方形の四隅が読めない');
-        const vs = [2, 3, 4, 5].map(k => pt(h0 + k));
-        if (vs.some(p => !p)) throw new Error('傾いた長方形の四隅が読めない');
-        push(new CadPolyline((vs as Point2D[]).map(p => new CadPolyline.Vertex(P(p, xf))), true, pr)); count('傾いた長方形'); return true;
-      }
-      case 0x96: case 0x97: {
-        // 【追加 0.1361】画像の枠。描く側 (app の sxf-raster) は 1 点目 = 左下、2 点目 = 左上、3 点目 = 右上
+      case 4: center = pt(i + 1); ents.push(new CadCircle(center, ops[i + 3], pr)); i += 4; break;
+      case 5: ents.push(new CadArc(pt(i + 1), ops[i + 3], ops[i + 4], ops[i + 5], pr)); i += 6; break;
+      case 6: ents.push(new CadEllipse(pt(i + 1), pt(i + 3), ops[i + 5], ops[i + 6], ops[i + 7], pr)); i += 8; break;
+      case 7: {   // RASTER。【追加 0.1361】描く側 (app の sxf-raster) は 1 点目 = 左下、2 点目 = 左上、3 点目 = 右上
         // 【追加 0.1362】0x96 = 貼り付けた OLE の物 (Excel の表など) の枠。番号は OLE の物の番号で、見た目の WMF を描く
-        const idx = U32(h0 + 2, 8), c = [2, 3, 4, 5].map(k => pt(h0 + k));
-        if (n < 6 || U32(h0 + 2, 4) !== 4 || c.some(p => !p)) throw new Error('画像の枠が読めない');
-        const [bl, br, tr, tl] = c as Point2D[];
+        const t = ops[i + 2], idx = ops[i + 3];
         const name = t === 0x96 ? '貼り付けた物' + idx : imgNames.get(idx) || '画像' + idx, data = t === 0x96 ? oleData.get(idx) : imgData[idx - 1];
         pr.lineTypeName = '';
         pr.rasterIdx = rasters.length;
         pr.rasterColor = pr.color;
         pr.color = CadColor.of('#0000FF');   // 描けなかったときは SXF・JWW のラスタと同じ青い枠
         rasters.push({ figId: '', name, file: name, embedded: true, data, packed: false });
-        push(new CadPolyline([bl, tl, tr, br].map(p => new CadPolyline.Vertex(P(p, xf))), true, pr));
-        meta.images++; count('画像'); return true;
+        if (ops[i + 1] === 1) ents.push(new CadPolyline(vertices(i + 4, 4), true, pr));
+        meta.images++;
+        i += 12; break;
       }
-      case 0x9b: return true;   // 【追加 0.1361】画像の名前 (上で読んだ)
-      case 0x8e: return emitText(h0, n, pr, xf, sx, rotDeg);
-      case 0xa5: return emitLeader(h0, n, pr, xf, sx, rotDeg);
-      case 0x93: return emitLabel(h0, n, pr, xf, sx, rotDeg);
-      case 0x85: {
-        const c = pt(h0 + 2), s = X(h0 + 3);
-        if (!c || n < 4) throw new Error('点の印の位置が読めない');
-        const h = (s > 0 && s < 100 ? s : 1) * sx / 2;
-        const q = P(c, xf);
-        push(new CadLine(new Point2D(q.x - h, q.y), new Point2D(q.x + h, q.y), pr));
-        push(new CadLine(new Point2D(q.x, q.y - h), new Point2D(q.x, q.y + h), pr));
-        count('点の印'); return true;
+      case 8: {   // TEXT
+        const p = ops[i + 9] === 1 && center ? center : pt(i + 1), al = ops[i + 8];
+        const t = new CadText(p, ops[i + 3], strs[ops[i + 4]], ops[i + 5], 1.0, '', ops[i + 6], ops[i + 7], al === 0 ? null : al === 1 ? p : pt(i + 1), pr);
+        t.literal = true;
+        if (!Number.isNaN(ops[i + 10])) t.fitW = ops[i + 10];
+        ents.push(t);
+        i += 11; break;
       }
-      case 0x95: {
-        const tip = pt(h0 + 2), dir = pt(h0 + 3), len = X(h0 + 4), ang = Y(h0 + 4);
-        if (!tip || !dir || n < 5 || !(len > 0) || !ok(ang)) throw new Error('矢印が読めない');
-        const dl = Math.hypot(dir.x, dir.y) || 1, ux = dir.x / dl, uy = dir.y / dl, half = (ang / 2) * Math.PI / 180;
-        push(new CadPolyline(arrowHead(tip, ux, uy, len, half).map(p => new CadPolyline.Vertex(P(p, xf))), false, pr));   // 【変更 0.1692】矢じりは arrowHead
-        count('矢印'); return true;
-      }
-      case 0x86: {
-        // 【追加 0.1677】曲線 (点を滑らかに結ぶ線らしい): 2 行目の 4 バイト目 = 点の数、2 行目から点。点を結ぶ折れ線で示す (001・002 の地図の線)
-        const c = U32(h0 + 2, 4), vs: Point2D[] = [];
-        for (let k = 2; k < n && k < 2 + c; k++) { const p = pt(h0 + k); if (p) vs.push(P(p, xf)); }
-        if (vs.length < 2) throw new Error('曲線の点が足りない');
-        push(new CadPolyline(vs.map(p => new CadPolyline.Vertex(p)), false, pr)); count('曲線'); return true;
-      }
-      case 0x98: {
-        // 【追加 0.1677】模様のハッチングを線分に分けたもの (まとまりの中だけ): 2 行目の 4 バイト目 = 線分の数 c、2 行目から 2c 行が端の点の組。
-        //   本体の終わりの方にある 0x98 (まとまりの外) は書体の字形らしく、描かない
-        const c = U32(h0 + 2, 4);
-        if (!groupOf(h0) || c < 1 || 2 + 2 * c !== n) return false;
-        for (let k = 0; k < c; k++) {
-          const a = pt(h0 + 2 + 2 * k), b = pt(h0 + 3 + 2 * k);
-          if (a && b) push(new CadLine(P(a, xf), P(b, xf), pr));
-        }
-        count('ハッチングの線'); return true;
-      }
-      case 0x94: {
-        // 【追加 0.1677】ハッチング: 2 行目 = まとまり A の番号、種類 (11 = 塗りつぶし、12・13 = 模様)、まとまり B の番号、倍率 (2 つ)。
-        //   A の中の 0x91 が境界の点の並び (2 行目の 4 バイト目 = 点の数)。A・B の 0x21 は境界の元の図形を指す
-        //   (【変更 0.1678】その図形は描かない。0.1691 で注釈を直した)。
-        //   色は 0x94 のペン (0 はレイヤの色)。塗りつぶしは見本 199 個の 9 割以上で、小さな印 (鉄筋の断面など) や表題の塗り。
-        //   模様 (12・13) は A の中の 0x98 に線分として入っているので、それを描く (0x98)。A に 0x98 が無ければ 45° の斜線で示す
-        if (n < 3) return false;
-        const kind = U32(h0 + 2, 8), a = U32(h0 + 2, 4);
-        const b = (members.get(a) || []).find(m => m.t === 0x91 && !m.hidden && m.n >= 5);
-        if (!b) return false;
-        if (kind !== 11 && (members.get(a) || []).some(m => m.t === 0x98)) return false;
-        const cnt = U32(b.r + 2, 4), vs: Point2D[] = [];
-        for (let k = 2; k < b.n && (cnt < 3 || k < 2 + cnt); k++) { const p = pt(b.r + k); if (p) vs.push(P(p, xf)); }
-        if (vs.length < 3) throw new Error('ハッチングの境界が読めない');
-        if (kind === 11) {
+      case 9: {   // HATCH
+        const n = ops[i + 2], vs: Point2D[] = [];
+        for (let k = 0; k < n; k++) vs.push(pt(i + 3 + 2 * k));
+        const o = i + 3 + 2 * n;
+        if (ops[i + 1] === 1) {
+          // 小さな塗り (鉄筋の断面・矢じりなど) は濃く塗る。大きな塗り (表題の枠など) は薄く、文字・線の下に (DynaCAD も下に塗る)
           const h = new CadHatch([vs], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, pr);
-          // 小さな塗り (鉄筋の断面・矢じりなど) は濃く塗る。大きな塗り (表題の枠など) は上の文字が読めるよう薄く塗る
-          //   【変更 0.3511】DynaCAD ビューアは塗りをペンの色の細かい網目で描くので、黒い地では暗い赤・暗い緑に見える
-          //   (別の色の表は使っていない。005 で拡大して確かめた)。白い地では薄く塗ると同じ見え方になる
-          let area = 0;
-          for (let k = 0; k < vs.length; k++) { const p = vs[k], q = vs[(k + 1) % vs.length]; area += p.x * q.y - q.x * p.y; }
-          h.opaque = Math.abs(area) / 2 < 100 * sx * sx;
-          if (h.opaque) push(h); else if (--budget >= 0) under.push(h);   // 【変更 0.1678】薄い塗りは文字・線の下に (DynaCAD も下に塗る)
-          count('塗りつぶし'); return true;
-        }
-        const scl = X(h0 + 2);
-        push(new CadHatch([vs], CadHatch.HatchType.LINE_PATTERN, '', 45 + rotDeg, 2 * sx * (scl > 0.05 && scl < 20 ? Math.sqrt(scl) : 1), pr));
-        count('ハッチング'); return true;
+          h.opaque = ops[o] === 1;
+          (h.opaque ? ents : under).push(h);
+        } else ents.push(new CadHatch([vs], CadHatch.HatchType.LINE_PATTERN, '', ops[o], ops[o + 1], pr));
+        i = o + 2; break;
       }
-      default: return false;
+      case 10: { const k = DCZ_COUNTS[ops[i + 1]]; meta.counts[k] = (meta.counts[k] || 0) + 1; i += 2; break; }
+      case 11: ParseWarn.skip(strs[ops[i + 1]], ops[i + 2] < 0 ? new RangeError('Offset is outside the bounds of the DataView') : new Error(strs[ops[i + 2]])); i += 3; break;
+      case 12: { const k = ops[i + 1].toString(16).padStart(2, '0'); meta.ignored[k] = (meta.ignored[k] || 0) + 1; i += 2; break; }
+      case 13: meta.hidden++; i++; break;
+      case 14: meta.inserts++; i++; break;
+      case 15: meta.insertsDrawn++; i++; break;
+      default: throw new Error('dcz_emit の手順が読めない (' + ops[i] + ')');
     }
-  };
-  // 字の枠の四隅 (5 左上・6 右上・7 右下・8 左下) と、字の幅・高さ (u32 5 の行)、本文 (u32 = 本文の行数)
-  const emitText = (h0: number, n: number, pr: EntityProperties, xf: Xf, sx: number, rotDeg: number): boolean => {
-    if (n < 12) throw new Error('文字の記録が短い');
-    const tl = pt(h0 + 5), tr = pt(h0 + 6), bl = pt(h0 + 8);
-    // 字の高さ: 版 12 以降は u32 5 の行 (0〜3 バイト目が 0) の 24 バイト目、版 7 は 11 行目の 24 バイト目
-    let ch = 0, body = -1, bodyRows = 0;
-    for (let k = 9; k < n; k++) {
-      const q = h0 + k;
-      if (U32(q, 0) === 0 && U32(q, 4) === 5) { ch = Y(q); break; }
-    }
-    if (!(ch > 0 && ch < 1000)) ch = Y(h0 + 11);
-    // 本文: 0〜3 バイト目が種類、4 バイト目の u32 が行の数、8 バイト目から字 (空でない最初のもの)
-    for (let k = 11; k < n; k++) {
-      const q = h0 + k, m = U32(q, 4);
-      if (U32(q, 0) === B(h0, 0) && m >= 1 && m <= n - k && B(q, 8) !== 0) { body = q; bodyRows = m; break; }
-    }
-    // 【追加 0.6491】本文の行の種類 (0〜3 バイト目) が 0 の記録もある (書体名の行と同じ 0。作者の見本の 3 つで 1 字の文字に多い)。
-    //   0.6346 までは「文字の本文が見つからない」として描かなかった。種類が 0 の行の 1 つ目は書体名なので、その次のものを本文にする
-    if (body < 0) {
-      let font = false;
-      for (let k = 11; k < n; k++) {
-        const q = h0 + k, m = U32(q, 4);
-        if (U32(q, 0) !== 0 || m < 1 || m > n - k || B(q, 8) === 0) continue;
-        if (!font) { font = true; continue; }
-        body = q; bodyRows = m; break;
-      }
-    }
-    if (body < 0) throw new Error('文字の本文が見つからない');
-    const text = str(body, 8, bodyRows).replace(/\r\n?/g, '\n').replace(/\s+$/, '');
-    if (!text) return true;
-    if (tl && tr && bl) placeText(text, tl, tr, bl, ch, pr, xf, sx, rotDeg);
-    else {
-      // 枠が未設定 (DBL_MAX) の文字は、2 行目 = 左下の点、4 行目 = 角度 (度)
-      const at = pt(h0 + 2), ang = X(h0 + 4);
-      if (!at || !(ch > 0)) throw new Error('文字の位置が読めない');
-      const lines = text.split('\n'), rot = (ok(ang) ? ang : 0) + rotDeg, rad = rot * Math.PI / 180;
-      lines.forEach((ln, k) => {
-        if (!ln.trim()) return;
-        const d = ch * 1.5 * k, p = new Point2D(at.x + Math.sin(rad) * d, at.y - Math.cos(rad) * d);
-        const t = new CadText(P(p, xf), ch * sx, ln, rot, 1.0, '', 0, 0, null, pr);
-        t.literal = true;
-        push(t);
-      });
-    }
-    count('文字'); return true;
-  };
-  const placeText = (text: string, tl: Point2D, tr: Point2D, bl: Point2D, ch: number, pr: EntityProperties, xf: Xf, sx: number, rotDeg: number) => {
-    const lines = text.split('\n');
-    const wx = tr.x - tl.x, wy = tr.y - tl.y, w = Math.hypot(wx, wy);
-    const hx = tl.x - bl.x, hy = tl.y - bl.y, hBox = Math.hypot(hx, hy);
-    const ux = w > 0 ? wx / w : 1, uy = w > 0 ? wy / w : 0;
-    const vx = hBox > 0 ? hx / hBox : -uy, vy = hBox > 0 ? hy / hBox : ux;
-    const pitch = hBox / lines.length;
-    const h = ch > 0 && ch <= pitch * 1.5 ? ch : pitch * 0.8;
-    if (!(h > 0)) return;
-    const rot = Math.atan2(uy, ux) * 180 / Math.PI + rotDeg;
-    lines.forEach((ln, k) => {
-      if (!ln.trim()) return;
-      const d = pitch * (k + 1) - (pitch - h) / 2;
-      const p = new Point2D(tl.x - vx * d, tl.y - vy * d);
-      const t = new CadText(P(p, xf), h * sx, ln, rot, 1.0, '', 0, 0, null, pr);
-      t.literal = true;
-      if (lines.length === 1 && w > 0) t.fitW = w * sx;
-      push(t);
-    });
-  };
-  // 引出線付きの文字: 3 行目 = 文字の位置、5 行目から引出線の点 (u32 = 点の数)、8 行目 = 本文、13 行目の 24 バイト目 = 字の高さ
-  const emitLeader = (h0: number, n: number, pr: EntityProperties, xf: Xf, sx: number, rotDeg: number): boolean => {
-    // 【変更 0.6212】本文の後の字の高さの行が無い短い記録 (9 行、本文は全角の空白 1 字) もある。0.6211 までは 14 行より短いものを
-    //   「引出線の記録が短い」として線も描かなかった (作者の見本の 3 つ)。字の高さが無ければ 3 mm
-    if (n < 7) throw new Error('引出線の記録が短い');
-    const np = U32(h0 + 5, 4);
-    const vs: Point2D[] = [];
-    for (let k = 0; k < np && 5 + k < n; k++) { const p = pt(h0 + 5 + k); if (p) vs.push(p); }
-    if (vs.length >= 2) push(new CadPolyline(vs.map(p => new CadPolyline.Vertex(P(p, xf))), false, pr));
-    // 【変更 0.1371】本文の行は記録の中に限る (点の数が壊れていると、0.1370 までは記録の外の行を本文として読んだ)
-    const at = pt(h0 + 3), tRow = h0 + 5 + np, rowsN = 5 + np < n ? U32(tRow, 4) : 0;
-    if (at && rowsN >= 1 && 5 + np + rowsN <= n) {
-      const text = str(tRow, 8, rowsN).replace(/\r\n?/g, '\n').trim();
-      let h = 13 < n ? Y(h0 + 13) : 0;
-      if (!(h > 0.1 && h < 100)) h = 3;
-      if (text) {
-        // 文字は引出線の棚 (最後の 2 点) の上。棚が左へ延びていれば右寄せ
-        const last = vs[vs.length - 1], prev = vs[vs.length - 2];
-        const right = !!(last && prev && last.x < prev.x);
-        const t = new CadText(P(at, xf), h * sx, text.split('\n')[0], rotDeg, 1.0, '', right ? 2 : 0, 0, right ? P(at, xf) : null, pr);
-        t.literal = true;
-        push(t);
-      }
-    }
-    count('引出線'); return true;
-  };
-
-  // 【追加 0.6212】丸の付いた符号 (通り芯の X1・Y1 など): 引出線付きの名前 (0x93) と同じ種類で、5 行目 = 丸の中心 (u32 0)、6 行目の X = 半径、
-  //   7 行目から引出線の点 (u32 = 点の数、線の端・丸の縁)、その次の行 = 本文 (u32 = 行数)。0.6211 までは 5 行目の点の数 0 を読めないとして
-  //   描かず、「引出線の点の数が読めない」と出していた (作者の見本の通り芯の符号。縮小画像には丸と符号が写っている)
-  const emitBubble = (h0: number, n: number, pr: EntityProperties, xf: Xf, sx: number, rotDeg: number): boolean => {
-    const c = pt(h0 + 5), r = X(h0 + 6), np = U32(h0 + 7, 4);
-    if (!c || !(r > 0 && r < 1000) || Y(h0 + 6) !== 0 || np < 1 || 7 + np >= n) return false;
-    const tRow = h0 + 7 + np, rowsN = U32(tRow, 4);
-    if (rowsN < 1 || 7 + np + rowsN > n) return false;
-    push(new CadCircle(P(c, xf), r * sx, pr));
-    const vs: Point2D[] = [];
-    for (let k = 0; k < np; k++) { const p = pt(h0 + 7 + k); if (p) vs.push(p); }
-    if (vs.length >= 2) push(new CadPolyline(vs.map(p => new CadPolyline.Vertex(P(p, xf))), false, pr));
-    const text = str(tRow, 8, rowsN).replace(/\r\n?/g, '\n').trim().split('\n')[0];
-    if (text) {
-      const t = new CadText(P(c, xf), r * sx, text, rotDeg, 1.0, '', 1, 2, P(c, xf), pr);
-      t.literal = true;
-      push(t);
-    }
-    count('丸の付いた符号'); return true;
-  };
-
-  // 【追加 0.1343】引出線付きの名前 (材料名など): 3 行目 = 文字の下の中央、5 行目から引出線の点 (u32 = 点の数、
-  //   先・折れ目・棚の端)、その次の行 = 本文 (u32 = 行数)、その後の u32 5 の行 = 字の幅と高さ
-  const emitLabel = (h0: number, n: number, pr: EntityProperties, xf: Xf, sx: number, rotDeg: number): boolean => {
-    if (n < 7) throw new Error('引出線の記録が短い');
-    const np = U32(h0 + 5, 4);
-    if (np === 0 && n >= 10) { const done = emitBubble(h0, n, pr, xf, sx, rotDeg); if (done) return true; }
-    if (np < 1 || 5 + np > n) throw new Error('引出線の点の数が読めない');
-    const vs: Point2D[] = [];
-    for (let k = 0; k < np; k++) { const p = pt(h0 + 5 + k); if (p) vs.push(p); }
-    if (vs.length >= 2) {
-      push(new CadPolyline(vs.map(p => new CadPolyline.Vertex(P(p, xf))), false, pr));
-      // 先の矢印: 4 行目 = 矢の長さと開きの角度 (度)
-      const len = X(h0 + 4), ang = Y(h0 + 4), tip = vs[0], nx = vs[1];
-      const dl = Math.hypot(nx.x - tip.x, nx.y - tip.y);
-      if (len > 0 && len < 100 && ang > 0 && ang < 90 && dl > 0) {
-        const ux = (nx.x - tip.x) / dl, uy = (nx.y - tip.y) / dl, half = (ang / 2) * Math.PI / 180;   // 0x95 の矢印と同じく、角度は開き全体
-        push(new CadPolyline(arrowHead(tip, ux, uy, len, half).map(p => new CadPolyline.Vertex(P(p, xf))), false, pr));   // 【変更 0.1692】0x95 と同じ arrowHead
-      }
-    }
-    // 名前の無い引出線 (矢印だけ) は 7 行で、ここで終わり
-    if (5 + np >= n) { count('引出線'); return true; }
-    const at = pt(h0 + 3), tRow = h0 + 5 + np, rowsN = U32(tRow, 4);
-    let h = 0;
-    for (let q = tRow + 1; q < h0 + n; q++) if (U32(q, 0) === 0 && U32(q, 4) === 5) { h = Y(q); break; }
-    if (!(h > 0.1 && h < 1000)) h = 3;
-    if (at && rowsN >= 1 && rowsN < n) {
-      const text = str(tRow, 8, rowsN).replace(/\r\n?/g, '\n').trim().split('\n')[0];
-      if (text) {
-        // 【変更 0.1737】名前の位置 (4 行目) が棚の端にあるもの (01　位置図の「事業位置」) は、そこから右へ書く (左揃え)。
-        //   棚の中ほどにあるもの (ほかの見本は全部) は今までどおり中央揃え。0.1736 までは全部を中央揃えにしたので、端にあるものは
-        //   名前の半分が引出線に重なっていた
-        const end = vs[vs.length - 1], mid = vs.length >= 2 ? new Point2D((end.x + vs[vs.length - 2].x) / 2, (end.y + vs[vs.length - 2].y) / 2) : end;
-        const left = vs.length >= 2 && Math.hypot(at.x - end.x, at.y - end.y) < Math.hypot(at.x - mid.x, at.y - mid.y);
-        const t = left ? new CadText(P(at, xf), h * sx, text, rotDeg, 1.0, '', 0, 0, null, pr) : new CadText(P(at, xf), h * sx, text, rotDeg, 1.0, '', 1, 0, P(at, xf), pr);
-        t.literal = true;
-        push(t);
-      }
-    }
-    count('引出線'); return true;
-  };
-
-  // 部品の配置: 2 行目 = 位置 (4 バイト目の u32 = 部品の番号)、5・6 行目 = 回転と倍率の行列の行
-  const drawInsert = (h0: number, n: number) => {
-    meta.inserts++;
-    if (n < 7) throw new Error('部品の配置の記録が短い');
-    const k = U32(h0 + 2, 4), at = pt(h0 + 2);
-    const d = defs[defAt(k)];
-    if (!d || !at) throw new Error('部品 ' + k + ' が部品の表に無い');
-    if (!d.ents.length) throw new Error('部品 ' + k + ' の中身が見つからない');
-    const a = X(h0 + 5), b = Y(h0 + 5), c = X(h0 + 6), e = Y(h0 + 6);
-    if (![a, b, c, e].every(ok)) throw new Error('部品の配置の行列が読めない');
-    const xf = (p: Point2D) => {
-      const dx = p.x - d.base.x, dy = p.y - d.base.y;
-      return new Point2D(at.x + a * dx + b * dy, at.y + c * dx + e * dy);
-    };
-    const sx = Math.sqrt(Math.abs(a * e - b * c)) || 1;
-    const rotDeg = Math.atan2(c, a) * 180 / Math.PI;
-    // 【追加 0.6733】部品の中のまとまりへの参照 (0x20) は、まとまりの中身を部品と同じ写し方で描く (入れ子は 8 段まで)
-    const drawGroup = (g: number, depth: number, seen: Set<number>) => {
-      if (depth > 8 || seen.has(g)) return;
-      seen.add(g);
-      for (const m of members.get(g) || []) {
-        if (m.hidden) continue;
-        if (m.t === 0x20) { if (m.n >= 3) drawGroup(U32(m.r + 2, 4), depth + 1, seen); continue; }
-        try { emit(m.t, m.r, m.n, xf, sx, rotDeg); } catch (err) { ParseWarn.skip(m.r + ' 行目 (部品の中のまとまり)', err); }
-      }
-    };
-    for (const de of d.ents) {
-      const q = de.rows;
-      if (de.t === 0x20 && de.viaInsert) { if (de.n >= 3) drawGroup(U32(q + 2, 4), 1, new Set()); continue; }
-      try { emit(de.t, q, de.n, xf, sx, rotDeg); } catch (err) { ParseWarn.skip(q + ' 行目 (部品の中)', err); }
-    }
-    meta.insertsDrawn++;
-  };
-  return { ents, under, left: () => budget, emit, drawInsert };
+  }
+  return { ents, under };
 }

@@ -58,7 +58,7 @@ impl Rows<'_> {
 }
 
 #[derive(Clone, Copy)]
-struct Rec { t: u32, r: usize, n: usize, part: bool, hidden: bool, sub: bool, via: bool }
+pub(crate) struct Rec { pub t: u32, pub r: usize, pub n: usize, pub part: bool, pub hidden: bool, pub sub: bool, pub via: bool }
 struct Def { base: (f64, f64), min: (f64, f64), max: (f64, f64), ents: Vec<(u32, usize, usize, bool)>, flagged: bool, row: usize, prefixed: bool }
 
 fn digit(c: u16) -> bool { (0x30..=0x39).contains(&c) }
@@ -265,7 +265,7 @@ fn assign_parts(rs: &Rows, recs: &mut [Rec], defs: &mut [Def], defs_end: usize, 
 }
 
 /// groupIndex
-fn group_of(grp: &Option<(u64, u64, Vec<u32>)>, r: usize) -> u64 {
+pub(crate) fn group_of(grp: &Option<(u64, u64, Vec<u32>)>, r: usize) -> u64 {
     let Some((base, tot, st)) = grp else { return 0 };
     let r = r as u64;
     if r < *base || r >= base + tot { return 0; }
@@ -274,6 +274,18 @@ fn group_of(grp: &Option<(u64, u64, Vec<u32>)>, r: usize) -> u64 {
     while lo < hi { let m = (lo + hi + 1) >> 1; if st[m as usize] as u64 <= off { lo = m; } else { hi = m - 1; } }
     (lo + 1) as u64
 }
+
+/// 【追加 0.10942】dcz_layout の結果 (dcz_emit.rs が図形にするのに使う)
+pub(crate) struct State {
+    pub recs: Vec<Rec>,
+    pub defs: Vec<((f64, f64), Vec<(u32, usize, usize, bool)>)>,
+    pub by_no: Option<Vec<i64>>,
+    pub grp: Option<(u64, u64, Vec<u32>)>,
+    pub reached: HashSet<u64>,
+    pub owner: HashMap<u64, usize>,
+    pub members: HashMap<u64, Vec<usize>>,
+}
+pub(crate) static mut STATE: Option<State> = None;
 
 /// 部品・まとまり・部分図・画像の名前を決める (dcz_tables の後)。結果は JSON:
 ///   {layers:[[名前, ペン, 線種, 表示]…], defs:[[基点 x, y, [[種類, 行, 行数, viaInsert]…]]…], byNo:[…]|null, flags:[記録ごとの印 (1 部品の中身・2 部分図・4 viaInsert)…],
@@ -384,5 +396,12 @@ pub extern "C" fn dcz_layout(v7: u32, part_file: u32, layers: u32) -> u32 {
     }
     j.raw("]}");
     set_result(j.s.into_bytes());
+    unsafe {
+        STATE = Some(State {
+            defs: defs.into_iter().map(|d| (d.base, d.ents)).collect(), by_no, grp, recs,
+            reached: reached.into_iter().collect(), owner: owner.into_iter().collect(),
+            members: mem_keys.iter().map(|g| (*g, members[g].clone())).collect(),
+        });
+    }
     0
 }
