@@ -44,6 +44,13 @@ export interface KernelsExports {
   cell_order(pos: number, n: number, cell: number, swap: number, maxCells: number): void;
   wav_info(head: number, n: number, fsize: number, cols: number): number;   // 【追加 0.12403】WAV の見出し (0 = 読めた: takeF64 = [fmt, 声, 速さ, align, ビット, 1 標本のバイト, データの始まり, 長さ, 1 列の組の数, 組の数]、1 = 読めない形)
   wav_peak(d: number, n: number, align: number, by: number, fmt: number): void;   // 【追加 0.12403】区切りの最小・最大 (takeF64 = 2 個)
+  cad_snaps(p: number, n: number, max: number): void;   // 【追加 0.12407】takeF64 = [切り詰めたか, 点ごとに x y 種類 f]
+  cad_text_frame(a: number, p: number, n: number): void;
+  cad_texts(a: number, n: number, p: number, sn: number, max: number): void;
+  cad_plain_mtext(p: number, n: number): void;
+  cad_find_texts(p: number, sn: number, ys: number, xs: number, n: number, q: number, qn: number): void;
+  cad_poly(p: number, n: number): void;
+  cad_fmt(kind: number, a: number, b: number): void;
   jpeg_scan(p: number, n: number, total: number): number;   // 【追加 0.12406】0 = JPEG でない・1 = 読めた (takeF64)・2 = 頭が足りない
   dcpmi_hashes(p: number, n: number): void;   // takeF64 = [見つかったか, 区画の番号]、takeResult = 画像の値 NUL 撮影日時の値
   album_date(p: number, n: number): void;   // 【追加 0.12405】takeResult = 和暦西暦併記
