@@ -104,6 +104,9 @@ export interface KernelsExports {
   ply_face_count(data: number, len: number): number;
   pcd_head(data: number, len: number): number;
   e57_xml(p: number, n: number): number;   // 【追加 0.10977】E57 の XML の見出し (UTF-16 を置く。結果は RESULT の JSON)
+  stl_sniff(data: number, len: number): number;   // 【追加 0.10978】STL (mesh_stl.rs)
+  stl_plan(data: number, len: number): number;
+  stl_ascii(p: number, n: number): number;
   tiff_pages(data: number, len: number, budget: number, values: number, pagesMax: number): number;
   /** 【追加 0.10974】JPEG 圧縮の YCbCr のブロック (RGBA) を RGB に (takeResult) */
   tiff_ycc_rgba(data: number, len: number, prm: number): number;
