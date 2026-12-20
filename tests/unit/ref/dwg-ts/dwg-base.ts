@@ -19,7 +19,7 @@ import { DwgHelpers } from './dwg-helpers';
 import type { DwgHeaderVars } from './dwg-helpers';   // 【追加 0.1212】
 import { readDwgAppInfo, readDwgSummaryInfo } from './dwg-info';   // 【追加 0.1215】
 import type { DwgFileInfo } from './dwg-info';
-import { SplineEvaluator } from '../../../../src/cad-engine/transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
+import { fromFitPointsRef } from '../spline-fit-ts';   // 【変更 0.11111】凍結した通過点の当てはめ
 import { ttfFamily } from '../../../../src/cad-engine/text-font';   // 【追加 0.4062】
 import { readDwgCmc, readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader, skipDwgEmbeddedMtextTail } from './dwg-annot';   // 【追加 0.973】
 import type { DwgMLeader } from './dwg-annot';
@@ -1302,7 +1302,7 @@ export class BaseDwgParser {
       }
       let line: CadEntity | null = null;
       if (L.spline && L.pts.length >= 3) {
-        const fit = SplineEvaluator.fromFitPoints(L.pts, null, null, false);
+        const fit = fromFitPointsRef(L.pts, null, null, false);
         if (fit) line = new CadSpline(3, 0, fit.knots, fit.ctrl, L.pts, props);
       }
       if (!line) line = finish(lineEnt);
@@ -2270,7 +2270,7 @@ export class BaseDwgParser {
     }
     // 【追加 0.968】通過点だけのスプライン (AutoCAD の「通過点」で描いたもの) は、通過点を通る 3 次の曲線の制御点を作る。
     // 0.967 までは通過点を直線でつないだ (0.967 のレビューの C-1)
-    const fit = scenario === 2 && controlPoints.length === 0 && fitPoints.length >= 2 ? SplineEvaluator.fromFitPoints(fitPoints, tan0, tan1, fitClosed, { z: fitZ, t0z: tz[0], t1z: tz[1], param: kp }) : null;
+    const fit = scenario === 2 && controlPoints.length === 0 && fitPoints.length >= 2 ? fromFitPointsRef(fitPoints, tan0, tan1, fitClosed, { z: fitZ, t0z: tz[0], t1z: tz[1], param: kp }) : null;
     const sp = fit ? new CadSpline(3, flags, fit.knots, fit.ctrl, fitPoints, P0()) : new CadSpline(degree, flags, knots, controlPoints, fitPoints, P0());
     ent = sp;
     // 【追加 0.857】有理スプラインの重みを持つ (DXF の 0.706 と同じ条件)。0.802 までは読み捨てたので、同じ図面でも DWG では
