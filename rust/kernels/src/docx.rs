@@ -498,8 +498,18 @@ fn para_items(s: &mut String, d: &Doc, p: usize) {
         }
     }
     walk(d, &pre, &mut ops, p, 0);
-    s.push('[');
-    for (i, o) in ops.iter().enumerate() { if i > 0 { s.push(','); } s.push_str(o); }
+    // 【追加 0.11210】頭は ["P", pStyle, w:pPr の重ね方 (無ければ null), 段落記号の w:rPr の重ね方 (無ければ null), w:sectPr の設定 (無ければ null)]
+    let ppr = kid(d, Some(p), "pPr");
+    s.push_str("[[\"P\",");
+    opt_str(s, oa(d, kid(d, ppr, "pStyle"), "val"));
+    s.push(',');
+    match ppr { Some(e) => ppr_ops(s, d, e), None => s.push_str("null") }
+    s.push(',');
+    match kid(d, ppr, "rPr") { Some(e) => rpr_ops(s, d, e), None => s.push_str("null") }
+    s.push(',');
+    match kid(d, ppr, "sectPr") { Some(e) => sect_json(s, d, e), None => s.push_str("null") }
+    s.push(']');
+    for o in ops.iter() { s.push(','); s.push_str(o); }
     s.push(']');
 }
 // ---- 【追加 0.10832】図の置き方 (wp:inline・wp:anchor。page-flow.ts の drawing が読んでいた所。0.10831 までは tests/unit/ref/docx-anchor-ts.ts) ----
