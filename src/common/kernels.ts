@@ -334,6 +334,7 @@ export interface KernelsExports {
   dwg_hseq(pos: number, end: number, n: number, room: number): number;   // 【追加 0.10951】図形のハンドルの区画の続きを n 個
   dwg_acis(pos: number, end: number, start: number, ds: number, max: number): number;   // 【追加 0.10952】図形の中の ACIS (版 1 の SAT・版 2 の SAB)
   dwg_classes(start: number, end: number, spos: number, send: number, ver: number): number;   // 【追加 0.10953】クラスの表の項目
+  dwg_classes_all(ver: number, maint: number, lp: number, ln: number): number;   // 【追加 0.11331】クラスの表の全部 (dwg_tbl.rs)
   dwg_header(ver: number, maint: number): number;   // 【追加 0.10954】ヘッダーの変数
   dwg_xrec(pos: number, end: number, uni: number, max: number): number;   // 【追加 0.10961】XRECORD の群コードと値
   dwg_eed_decode(pos: number, len: number, ver: number): number;   // 【追加 0.10962】拡張データの塊 1 つの中身 (REC 8 = 項目の数、RESULT = 項目)
