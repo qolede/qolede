@@ -3,7 +3,8 @@
 import { describe, expect, test } from 'vitest';
 import { OfficeCore } from '../../src/office-core/index';
 import { OfficeThumb } from '../../src/app/shell/thumbnails';
-import { P21Ap202Parser } from '../../src/cad-engine/sxf-p21';
+// 【変更 0.10972】AP202 の読みは Rust (sxf_ap202/doc.rs) に移した。前の書き方の関数は凍結した控えで確かめる
+import { P21Ap202Parser } from './ref/sxf-10972/sxf-p21';
 import { OFFICE_THUMB_XML_BYTES } from '../../src/common/limits';
 import { buildZip } from '../fixtures/zip-make.mjs';
 

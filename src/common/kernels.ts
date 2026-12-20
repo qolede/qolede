@@ -157,6 +157,8 @@ export interface KernelsExports {
   sxf_store_clear(): void;
   sxf_store_failed(): number;
   sxf_ap202_finish(): number;
+  /** 【追加 0.10972】AP202 の図形を作る (0 = 出来た: takeF64・takeResult、1 = 例外の文が takeResult) */
+  sxf_ap202_doc(tileMax: number, tileSegs: number): number;
   sxf_tab_ptr(): number;
   sxf_tab_len(): number;
   sxf_kept(): number;
