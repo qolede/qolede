@@ -44,6 +44,8 @@ export interface KernelsExports {
   cell_order(pos: number, n: number, cell: number, swap: number, maxCells: number): void;
   wav_info(head: number, n: number, fsize: number, cols: number): number;   // 【追加 0.12403】WAV の見出し (0 = 読めた: takeF64 = [fmt, 声, 速さ, align, ビット, 1 標本のバイト, データの始まり, 長さ, 1 列の組の数, 組の数]、1 = 読めない形)
   wav_peak(d: number, n: number, align: number, by: number, fmt: number): void;   // 【追加 0.12403】区切りの最小・最大 (takeF64 = 2 個)
+  jpeg_scan(p: number, n: number, total: number): number;   // 【追加 0.12406】0 = JPEG でない・1 = 読めた (takeF64)・2 = 頭が足りない
+  dcpmi_hashes(p: number, n: number): void;   // takeF64 = [見つかったか, 区画の番号]、takeResult = 画像の値 NUL 撮影日時の値
   album_date(p: number, n: number): void;   // 【追加 0.12405】takeResult = 和暦西暦併記
   album_era(y: number, m: number, d: number): void;
   album_ymd(p: number, n: number): void;   // takeF64 = [読めたか, 年, 月, 日]
