@@ -634,33 +634,11 @@ const docxFlow = {
     // 表の見た目の選び (w:tblLook)
     const look = tblLookOf(tblP);
     const grid = tr0.g;
-    const nGrid = grid.length;
-    // 行と、各セルの開始列 (グリッド上)
-    const rows = [];
-    for (const rd of tr0.r) {
-      const tr = tel(rd.k);
-      const trPr = rd.p;
-      if (trPr?.del) continue;   // 【追加 0.3485】変更履歴で削除した行は出さない (Word の最終版の表示と同じ。I9)
-      const before = trPr ? trPr.before : 0, after = trPr ? trPr.after : 0;
-      const cells: { tc: Element; tcPr: TcProps | null; g: number; span: number; vm: string | null; rs: number; hidden?: boolean }[] = [];
-      let g = before;
-      for (const [ti, tcPr] of rd.c) {
-        const span = tcPr ? tcPr.span : 1;
-        cells.push({ tc: tel(ti), tcPr, g, span, vm: tcPr ? tcPr.vm : null, rs: 1 });
-        g += span;
-      }
-      rows.push({ tr, trPr, before, after, cells, end: g });
-    }
-    // 縦の結合
-    for (let r = 0; r < rows.length; r++) {
-      for (const c of rows[r].cells) {
-        if (c.vm !== 'restart') continue;
-        for (let k = r + 1; k < rows.length; k++) {
-          const d = rows[k].cells.find(x => x.g === c.g);
-          if (d && d.vm === 'cont') { c.rs++; d.hidden = true; } else break;
-        }
-      }
-    }
+    // 【変更 0.11101】削除した行を除く・各セルの開始列・縦の結合 (rs・hidden)・列の数は rust/kernels/src/docx.rs の tbl_json (0.11043 までは tests/unit/ref/docx-tbl2-ts.ts)
+    const rows = tr0.r.map(rd => ({
+      tr: tel(rd.k), trPr: rd.p, before: rd.b, after: rd.a, end: rd.e,
+      cells: rd.c.map(([ti, tcPr, g, span, rs, hidden]) => ({ tc: tel(ti), tcPr, g, span, rs, hidden: hidden === 1 })),
+    }));
     const table = htmlEl('table', 'ofd-tbl');
     const sumTw = grid.reduce((s, v) => s + v, 0);
     if (sumTw > 0) {
@@ -674,8 +652,7 @@ const docxFlow = {
     else if (tp.ind) table.style.marginLeft = twPx(tp.ind - tp.mar.left) + 'px';
     const tbody = htmlEl('tbody');
     const nRows = rows.length;
-    let gEnd = nGrid;   // 【修正 0.185】引数に広げると、行がとても多い表で呼び出しの上限を超えた
-    for (const r of rows) if (r.end > gEnd) gEnd = r.end;
+    const gEnd = tr0.ge;
     for (let ri = 0; ri < nRows; ri++) {
       const row = rows[ri];
       const tr = htmlEl('tr');

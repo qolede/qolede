@@ -1,7 +1,7 @@
 // 【追加 0.11035】Word の表 (w:tbl) を乱数で作り、0.11034 の TypeScript (tests/unit/ref/docx-tbl-ts.ts) と tbl_json の読みを比べる
 // (wasm-kernels-11035 と Chromium での突き合わせの道具が使う)。表の入れ子・sdt や customXml の中の行とセル・変な幅や設定も作る
 import { descendants, readTbl } from '../../src/office-core/docx';
-import { refTbl } from './ref/docx-tbl-ts';
+import { refTbl2 } from './ref/docx-tbl2-ts';
 import { canonProps } from './wasm-kernels-10781-help';
 import { W_NS } from './docx-props-gen';
 export function tblGen(seed: number): string {
@@ -28,7 +28,7 @@ export function compareTbls(i: number, parseDoc: (t: string) => Document): strin
   for (const t of Array.from(doc.getElementsByTagName('*'))) {
     if (t.localName !== 'tbl') continue;
     const els = descendants(t);
-    const a = canonProps(refTbl(t, e => els.indexOf(e))), b = canonProps(readTbl(t));
+    const a = canonProps(refTbl2(t, e => els.indexOf(e))), b = canonProps(readTbl(t));
     if (a !== b) out.push(a + ' ≠ ' + b);
   }
   return out.length ? 'i=' + i + '\n' + out.slice(0, 2).join('\n') + '\n' + xml : null;
