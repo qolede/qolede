@@ -2,6 +2,7 @@
 // 速さのレビュー 13 巡目 8 回目 (0.5491): フォルダを開くとき、後で使わないと文字だけで分かる XML を DOM にしない (xmlSkimUnused)
 import { beforeAll, describe, expect, test } from 'vitest';
 import { namesDeliveredFile } from '../../src/app/delivery/file-kinds';
+import * as R from './ref/folder-scan-ts/pass1';   // 【変更 0.11021】1 回目のなめは rust/kernels の scan_meta.rs に移した。ここは 0.11344 までの控えで試す (突き合わせは wasm-kernels-scan)
 
 // delivery/folder-scan は読み込むときに #loading-status を探すので、置いてから読み込む (review-0904 と同じ)
 let F: typeof import('../../src/app/delivery/folder-scan');
@@ -18,9 +19,9 @@ describe('xmlPlaceKept は xmlKeptByPlace と同じ答えで、控えに足さ�
     const seen = new Set<string>();
     for (const p of paths) {
       const before = [...seen].join('|');
-      const peek = F.xmlPlaceKept(file(p), seen);
+      const peek = R.xmlPlaceKept(file(p), seen);
       expect([...seen].join('|')).toBe(before);
-      expect(F.xmlKeptByPlace(file(p), seen)).toBe(peek);
+      expect(R.xmlKeptByPlace(file(p), seen)).toBe(peek);
     }
   });
 });
@@ -73,7 +74,7 @@ describe('xmlSkimUnused', () => {
     let skipped = 0, unused = 0;
     for (let i = 0; i < 5000; i++) {
       const { xml, used, root } = makeXml(r);
-      const got = F.xmlSkimUnused(xml, map);
+      const got = R.xmlSkimUnused(xml, map);
       if (!used) unused++;
       if (got !== null) { skipped++; expect(used, xml).toBe(false); expect(got).toBe(root); }
     }
@@ -81,14 +82,14 @@ describe('xmlSkimUnused', () => {
   });
   test('見分けられない形・フォルダ名などの項目は DOM にする', () => {
     const ok = '<?xml version="1.0"?>\n<r><a>1.5</a></r>';
-    expect(F.xmlSkimUnused(ok, map)).toBe('r');
+    expect(R.xmlSkimUnused(ok, map)).toBe('r');
     for (const s of ['<r><!-- c --><a>1</a></r>', '<r><a><![CDATA[x]]></a></r>', '<!DOCTYPE r><r/>', '<r><?pi x?><a>1</a></r>',
       '<r><a>a&amp;b</a></r>', '<r><写真フォルダ名>PIC</写真フォルダ名></r>', '<r><DIR_name>X</DIR_name></r>', '<r><写真ファイル名>q.jpg</写真ファイル名></r>',
-      '<r><a>DIR/P0000001.jpg </a></r>', '<r><a>x>readme</a></r>', 'text', '']) expect(F.xmlSkimUnused(s, map), s).toBe(null);
+      '<r><a>DIR/P0000001.jpg </a></r>', '<r><a>x>readme</a></r>', 'text', '']) expect(R.xmlSkimUnused(s, map), s).toBe(null);
   });
   test('名前に < > を含むファイルがあれば使わない', () => {
-    expect(F.fileNamesSkimSafe(map)).toBe(true);
-    expect(F.fileNamesSkimSafe(new Map([['a>b.jpg', [1]]]))).toBe(false);
+    expect(R.fileNamesSkimSafe(map)).toBe(true);
+    expect(R.fileNamesSkimSafe(new Map([['a>b.jpg', [1]]]))).toBe(false);
   });
 });
 

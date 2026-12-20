@@ -236,6 +236,11 @@ export interface KernelsExports {
   spec_head(id: number, kp: number, kl: number, up: number, ul: number): number;   // 【追加 0.11012】名前の打ち間違い・読まなかった管理ファイル (spec_names.rs)
   spec_walk(id: number): number;   // 【追加 0.11012】名前・置き場所・フォルダの中身 (1 = 済み、0 = まだ)
   spec_list(op: number, p: number, n: number): number;   // 【追加 0.11012】根・名前の打ち間違い・要領の版・版の食い違い
+  scan_begin(p: number, n: number, skimChars: number): number;   // 【追加 0.11021】フォルダを開いたときの管理ファイルの 1 回目のなめ (scan_meta.rs)
+  scan_xml(id: number, p: number, n: number): number;   // 【追加 0.11021】
+  scan_clean(id: number): number;   // 【追加 0.11021】DOMParser に渡す字
+  scan_folders(id: number): number;   // 【追加 0.11021】フォルダ名と日本語名
+  scan_end(id: number): void;   // 【追加 0.11021】
   lx_prof(p: number, n: number, mode: number, abs: number): number;   // 【追加 0.10944】縦断・横断・測点の付け替え (lx_prof.rs)
   lx_faces(len: number): number;
   lx_out_p(): number;

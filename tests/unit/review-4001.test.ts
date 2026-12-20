@@ -12,7 +12,7 @@ vi.mock('../../src/app/shell/unsupported', () => ({ showUnsupported: vi.fn(), Re
 
 import { AppState } from '../../src/app/base/app-state';
 import { Gallery } from '../../src/app/shell/gallery';
-import { rootIsLandXml } from '../../src/app/delivery/folder-scan';
+import { rootIsLandXml } from './ref/folder-scan-ts/pass1';   // 【変更 0.11021】1 回目のなめは rust/kernels の scan_meta.rs に移した。ここは 0.11344 までの控えで試す (突き合わせは wasm-kernels-scan)
 
 describe('R1 作っている途中の縮小画像', () => {
   const setup = () => {
