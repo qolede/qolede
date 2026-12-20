@@ -1,9 +1,9 @@
-import { OfficeError, diagonalLinesCss, ooxmlAll, ooxmlAttr, fontStack, imagePlaceholder, ooxmlChild, ooxmlChildren, ooxmlNum, ooxmlPath, ptToPx, readRels, ooxmlRelId, safeUrl, svgEl } from './prelude';
+import { OfficeError, diagonalLinesCss, ooxmlAll, ooxmlAttr, fontStack, imagePlaceholder, ooxmlChild, ooxmlChildren, ooxmlNum, ptToPx, readRels, safeUrl, svgEl } from './prelude';
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { ommlParaMaths, ommlToMath } from './omml';
 import { mathDom } from './odf-math';
 import { Dml } from './dml';
-import { DocxDoc, applyProps, descendants, fieldKind, paraItems, readRPr, readSectPr, readTblPr, readTcPr, readTrPr, readAnchor, roman, runItems, simpleFlow, tblLookOf, tblPrInto, tcPrInto, readVml, wBorderCss } from './docx';
+import { DocxDoc, applyProps, descendants, fieldKind, paraItems, readDrawing, readRPr, readSectPr, readTblPr, readTcPr, readTrPr, roman, runItems, simpleFlow, tblLookOf, tblPrInto, tcPrInto, readVml, wBorderCss } from './docx';
 import { TWIPS_PER_PT, twPx } from './units';
 import type { OfficeRel } from './prelude';
 import type { DmlCtx } from './dml';
@@ -775,30 +775,26 @@ const docxFlow = {
   },
   // 図 (w:drawing) を描く。行の中 (inline) か浮かせた図 (anchor) かで置き方を変え、画像・図形・グラフ・テキストボックスを出す
   async drawing(dr: Element, pb: WParaBuilder, ctx: WRenderCtx) {
-    const inl = ooxmlChild(dr, 'inline'), anc = ooxmlChild(dr, 'anchor');
-    const el = inl || anc;
-    if (!el) return;
-    // 【変更 0.10832】大きさと浮動の置き方の読みは rust/kernels/src/docx.rs の anchor_json
-    const ap = readAnchor(el);
+    // 【変更 0.11211】どの要素か (inline・anchor・図の中身・関係 Id) の読みも rust/kernels/src/docx.rs の drawing_json。0.11210 までは tests/unit/ref/docx-drawing-ts.ts
+    const dp = readDrawing(dr);
+    const ap = dp.a;
+    if (!ap || dp.n < 0) return;
     const w = ap.w, hh = ap.h;
-    const gd = ooxmlPath(el, 'graphic', 'graphicData');
-    const node = ooxmlChildren(gd)[0];
-    if (!node) return;
     const dctx = this.dctx(ctx);
     let shape: HTMLElement | null;
-    if (node.localName === 'chart') {
+    if (dp.c === 'chart') {
       shape = htmlEl('div', 'oc-shape oc-frame');
-      shape.appendChild(await Dml.chartBox(ooxmlRelId(node), dctx, { w, h: hh }));   // 【変更 0.961】大きさを渡して描く
-    } else if (node.localName === 'relIds') {
+      shape.appendChild(await Dml.chartBox(dp.r, dctx, { w, h: hh }));   // 【変更 0.961】大きさを渡して描く
+    } else if (dp.c === 'dgm') {
       shape = htmlEl('div', 'oc-shape oc-frame');
-      shape.appendChild(await Dml.diagramBox(ooxmlRelId(node, 'dm'), dctx));
-    } else shape = await Dml.render(node, { x: 0, y: 0, w, h: hh }, dctx);
+      shape.appendChild(await Dml.diagramBox(dp.m, dctx));
+    } else shape = await Dml.render(descendants(dr)[dp.n], { x: 0, y: 0, w, h: hh }, dctx);
     if (!shape) return;
     shape.style.left = '0';
     shape.style.top = '0';
     shape.style.width = w + 'px';
     shape.style.height = hh + 'px';
-    if (inl) {
+    if (dp.i) {
       const box = htmlEl('span', 'ofd-inl');
       box.style.width = w + 'px';
       box.style.height = hh + 'px';

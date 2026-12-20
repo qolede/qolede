@@ -555,6 +555,25 @@ pub(crate) fn anchor_json(s: &mut String, d: &Doc, el: usize) {
     }
     s.push('}');
 }
+/// 【追加 0.11211】w:drawing → {a: 置き方 (anchor_json。wp:inline か wp:anchor が無ければ null), i: inline なら 1、n: 図の中身 (graphic の graphicData の最初の子) の
+/// 子孫の番号 (docx.ts の descendants。無ければ -1)、c: "chart" | "dgm" (w:relIds) | "o" (そのほか)、r: 関係 Id (r:id)、m: 図表の dm の関係 Id}。
+/// 0.11210 までは page-flow.ts の drawing が要素をたどっていた (tests/unit/ref/docx-drawing-ts.ts)
+pub(crate) fn drawing_json(s: &mut String, d: &Doc, dr: usize) {
+    let (inl, anc) = (kid(d, Some(dr), "inline"), kid(d, Some(dr), "anchor"));
+    let el = inl.or(anc);
+    s.push_str("{\"a\":");
+    match el { Some(e) => anchor_json(s, d, e), None => s.push_str("null") }
+    s.push_str(",\"i\":"); s.push_str(if inl.is_some() { "1" } else { "0" });
+    let gd = kid(d, kid(d, el, "graphic"), "graphicData");
+    let node = kids(d, gd, None).first().copied();
+    let pre = pre_index(d, dr);
+    s.push_str(",\"n\":"); json_num(s, node.map_or(-1.0, |n| pre[n] as f64));
+    s.push_str(",\"c\":");
+    match node.map(|n| &d.els[n].local[..]) { Some(l) if eq(l, "chart") => s.push_str("\"chart\""), Some(l) if eq(l, "relIds") => s.push_str("\"dgm\""), _ => s.push_str("\"o\"") }
+    s.push_str(",\"r\":"); opt_str(s, rel_id(d, node, "id"));
+    s.push_str(",\"m\":"); opt_str(s, rel_id(d, node, "dm"));
+    s.push('}');
+}
 // ---- 【追加 0.10881】VML の図形 (w:pict・w:object の中。page-flow.ts の vml・vmlShape と docx.ts の vmlStyle・vmlLen・vmlColor が読んでいた所。
 //      0.10832 までは tests/unit/ref/docx-vml-ts.ts) ----
 /// 数 (NaN・無限大は JSON に書けないので "\u0000NaN" などの文字にし、JS の reviver が戻す)
@@ -793,7 +812,8 @@ fn prop_json(s: &mut String, d: &Doc, e: usize, kind: u32) {
         8 => run_items(s, d, e),
         9 => anchor_json(s, d, e),
         10 => vml_json(s, d, e),
-        _ => para_items(s, d, e),
+        11 => para_items(s, d, e),
+        _ => drawing_json(s, d, e),
     }
 }
 
@@ -809,7 +829,7 @@ pub unsafe extern "C" fn docx_prop(tp: *const u16, tn: usize, kind: u32) -> i32 
     0
 }
 
-/// 【追加 0.11208】11 = 段落 w:p の中の並び (para_items)
+/// 【追加 0.11208】11 = 段落 w:p の中の並び (para_items)、【追加 0.11211】12 = 図 w:drawing (drawing_json)
 /// 【追加 0.10781】部品 1 つの書式の要素をまとめて読む (要素ごとに部品を呼ぶと遅いので)。tp・tn は部品の XML の文字。
 /// 結果は {"n": 要素の数, "e": [[要素の番号 (文書の順), 種類, 読んだもの]…]}。種類は docx_prop と同じ (w:pPr・w:rPr・w:shd と、
 /// pBdr・tblBorders・tcBorders の子の罫線)。JS は DOM の要素を同じ順にたどって当てる (数が違えば当てずに 1 つずつ読む)
@@ -833,6 +853,7 @@ pub unsafe extern "C" fn docx_props(tp: *const u16, tn: usize) -> i32 {
             else if eq(ln, "tblPr") { 4 } else if eq(ln, "tcPr") { 5 } else if eq(ln, "trPr") { 6 } else if eq(ln, "sectPr") { 7 } else if eq(ln, "r") && d.els[e].ns.is_some_and(|n| d.nss[n] == u("http://schemas.openxmlformats.org/wordprocessingml/2006/main")) { 8 }
             else if (eq(ln, "anchor") || eq(ln, "inline")) && d.els[e].ns.is_some_and(|n| d.nss[n] == u("http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing")) { 9 }
             else if (eq(ln, "pict") || eq(ln, "object")) && d.els[e].ns.is_some_and(|n| d.nss[n] == u("http://schemas.openxmlformats.org/wordprocessingml/2006/main")) { 10 }
+            else if eq(ln, "drawing") && d.els[e].ns.is_some_and(|n| d.nss[n] == u("http://schemas.openxmlformats.org/wordprocessingml/2006/main")) { 12 }
             else if eq(ln, "p") && d.els[e].ns.is_some_and(|n| d.nss[n] == u("http://schemas.openxmlformats.org/wordprocessingml/2006/main")) { 11 }
             else if d.els[e].parent.is_some_and(|p| { let pl = &d.els[p].local; eq(pl, "pBdr") || eq(pl, "tblBorders") || eq(pl, "tcBorders") }) { 2 } else { continue };
         if n > 0 { s.push(','); }
