@@ -96,10 +96,11 @@
   "why": "2 行前の safeSanitize の結果 (sum) を入れる"
  },
  {
-  "file": "app/delivery/folder-scan.ts",
-  "match": "new DOMParser().parseFromString(cleanText, \"text/xml\")",
+  "file": "app/delivery/meta-scan.ts",
+  "match": "new DOMParser().parseFromString(clean(), 'text/xml')",
   "method": "parse-only",
-  "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値"
+  "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値",
+  "count": 2
  },
  {
   "file": "app/shell/tree-view.ts",

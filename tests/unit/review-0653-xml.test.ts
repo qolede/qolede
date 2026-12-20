@@ -4,6 +4,7 @@
 import { beforeAll, describe, expect, test } from 'vitest';
 import { detectEncodingAndReadText } from '../../src/app/delivery/file-kinds';
 import type { ScanFile } from '../../src/app/base/file-rec';
+import * as R from './ref/folder-scan-ts/pass1';   // 【変更 0.11021】1 回目のなめは rust/kernels の scan_meta.rs に移した。ここは 0.11344 までの控えで試す (突き合わせは wasm-kernels-scan)
 
 let F: typeof import('../../src/app/delivery/folder-scan');
 beforeAll(async () => {
@@ -25,10 +26,10 @@ describe('X39 文字コードは XML 宣言の中の encoding だけから読む
 
 describe('X38 encoding を消すのは宣言の中だけ', () => {
   test('本文の encoding="…" の形は残す', () => {
-    expect(F.stripXmlDeclEncoding('<?xml version="1.0" encoding="UTF-8"?><工事名称>本体 encoding="UTF-8" 更新</工事名称>'))
+    expect(R.stripXmlDeclEncoding('<?xml version="1.0" encoding="UTF-8"?><工事名称>本体 encoding="UTF-8" 更新</工事名称>'))
       .toBe('<?xml version="1.0"?><工事名称>本体 encoding="UTF-8" 更新</工事名称>');
-    expect(F.stripXmlDeclEncoding("<?xml version='1.0' encoding='Shift_JIS' standalone='yes'?><a/>")).toBe("<?xml version='1.0' standalone='yes'?><a/>");
-    expect(F.stripXmlDeclEncoding('<a encoding="x"/>')).toBe('<a encoding="x"/>');
+    expect(R.stripXmlDeclEncoding("<?xml version='1.0' encoding='Shift_JIS' standalone='yes'?><a/>")).toBe("<?xml version='1.0' standalone='yes'?><a/>");
+    expect(R.stripXmlDeclEncoding('<a encoding="x"/>')).toBe('<a encoding="x"/>');
   });
 });
 

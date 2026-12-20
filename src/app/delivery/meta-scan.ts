@@ -1,0 +1,60 @@
+// 【追加 0.11021】フォルダを開いたときに管理ファイル (XML) を読む 1 回目のなめを、rust/kernels の scan_meta.rs で行う入口。
+// 0.11344 までは folder-scan.ts の rootIsLandXml・xmlSkimUnused・xmlKeptByPlace・xmlLeafNamesFile・stripXmlDeclEncoding と、DOMParser の木を
+// なめる所 (tests/unit/ref/folder-scan-ts/pass1.ts)。DOM は、後の走査で使う XML と、読めなかった XML (理由の字) だけ作る。
+// 部品はフォルダを開くごとに起こす (openKernels。会がフォルダの間で混ざらず、大きな XML で共有の部品が膨らまない)
+import { openKernels, takeResult, type Placed } from '../../common/kernels';
+import { xmlErrorText, xmlParserError } from '../../common/xml-error';
+
+/** 長さ (u32) を前に付けて UTF-16 の字を並べる (scan_meta.rs の unpack) */
+function packU16(strs: string[]): Uint8Array {
+  let n = 0;
+  for (const s of strs) n += 2 + s.length;
+  const a = new Uint16Array(n);
+  let i = 0;
+  for (const s of strs) {
+    a[i++] = s.length >>> 16; a[i++] = s.length & 0xFFFF;
+    for (let k = 0; k < s.length; k++) a[i++] = s.charCodeAt(k);
+  }
+  return new Uint8Array(a.buffer);
+}
+export interface MetaXmlFile { name: string; customPath?: string; parsedDoc?: Document; xmlRoot?: string }
+interface Read { land?: 1; skim?: string; broken?: 1; root?: string; used?: boolean }
+
+/** 1 回目のなめの会。names は成果品の全ファイルの名前 (f.name)、skimChars は XML_META_SKIM_CHARS */
+export function metaScan(names: string[], skimChars: number) {
+  const k = openKernels();
+  const call = <T>(f: (put: (b: Uint8Array) => Placed) => T): T => {
+    const placed: Placed[] = [];
+    try {
+      return f(b => { const ptr = k.alloc8(b.length) >>> 0; new Uint8Array(k.memory.buffer, ptr, b.length).set(b); const p = { ptr, len: b.length }; placed.push(p); return p; });
+    } finally { for (const p of placed) k.free8(p.ptr, p.len); }
+  };
+  const id = call(put => { const b = put(packU16(names)); return k.scan_begin(b.ptr, b.len / 2, skimChars); });
+  const clean = () => { if (k.scan_clean(id) < 0) throw new Error('scan_clean'); return new TextDecoder('utf-16le', { ignoreBOM: true }).decode(takeResult(k)); };
+  return {
+    /** XML 1 つ。xmlRoot を付け、後の走査で使うものには parsedDoc を付ける。読めなければ投げる */
+    xml(f: MetaXmlFile, text: string): void {
+      const r = call(put => {
+        const b = put(packU16([String(f.customPath || f.name), f.name, text]));
+        if (k.scan_xml(id, b.ptr, b.len / 2) !== 0) throw new Error('scan_xml');
+        return JSON.parse(new TextDecoder().decode(takeResult(k))) as Read;
+      });
+      if (r.land) { f.xmlRoot = 'LandXML'; return; }   // 【追加 0.4001】LandXML は管理ファイルでないので DOM にしない
+      if (r.skim !== undefined) { f.xmlRoot = r.skim; return; }   // 【追加 0.5491】後で使わないと文字だけで分かる大きめの XML
+      if (r.broken) {
+        const perr = xmlParserError(new DOMParser().parseFromString(clean(), 'text/xml'));
+        throw new Error('XML構文エラー' + (perr ? ': ' + xmlErrorText(perr) : ''));
+      }
+      f.xmlRoot = r.root;
+      if (r.used) f.parsedDoc = new DOMParser().parseFromString(clean(), 'text/xml');   // 後の走査 (ファイル情報の構築) で使う XML だけ DOM にする
+    },
+    /** 管理ファイルに書かれたフォルダ (開いたフォルダからの道筋の小文字) と日本語名。順はツリーの順 */
+    folders(): Record<string, { order: number; jpName: string }> {
+      if (k.scan_folders(id) !== 0) throw new Error('scan_folders');
+      const out: Record<string, { order: number; jpName: string }> = {};
+      (JSON.parse(new TextDecoder().decode(takeResult(k))) as [string, string][]).forEach(([key, jpName], i) => { out[key] = { order: i + 1, jpName }; });
+      return out;
+    },
+    end() { k.scan_end(id); },
+  };
+}

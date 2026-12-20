@@ -584,16 +584,7 @@ export function folderItemsHtml(folderName: string, items: RecordItem[]) {
   return html;
 }
 // 【削除 0.1012】extractFolderAttributesHtml (どこからも呼ばない。folderItemsHtml と extractFolderItems を直に使う)
-// 【追加 0.1042】管理ファイルに書かれたフォルダ名を、開いたフォルダからの道筋 (小文字、/ 区切り) にする (#14)。
-//   xmlPath は管理ファイルの customPath (先頭は開いたフォルダの名前)。name は書かれた値を小文字にしたもの
-export function scopedFolderKey(xmlPath: string, name: string): string {
-  const dir = xmlPath.split('/').filter(p => p !== '').slice(1, -1).map(p => p.toLowerCase());
-  const n = name.replace(/^\.?\/+/, '').replace(/\/+$/, '');
-  if (!dir.length) return n;
-  const own = dir[dir.length - 1];
-  if (n === own || n.startsWith(own + '/')) return dir.slice(0, -1).concat(n).join('/');
-  return dir.concat(n).join('/');
-}
+// 【削除 0.11021】scopedFolderKey (書かれたフォルダ名を開いたフォルダからの道筋に) は rust/kernels の scan_meta.rs の scoped_key
 // 【追加 0.1048】成果品の合計の大きさ (【変更 0.2011】sizeText は common/size-text に移した) と、1 枚に収まる媒体 (使う人の目で通しで使った確認_1011 の #16)。受注者が納める媒体を選ぶときの目安
 //   容量は書き込める大きさの公称 (CD-R 700 MB = 737,280,000 バイト、DVD-R 4.7 GB = 4,707,319,808 バイト、BD-R 25 GB = 25,025,314,816 バイト)
 export const MEDIA: [string, number][] = [['CD-R (700 MB)', 737280000], ['DVD-R (4.7 GB)', 4707319808], ['BD-R (25 GB)', 25025314816], ['BD-R DL (50 GB)', 50050629632]];
