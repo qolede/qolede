@@ -6,7 +6,6 @@ import { kernelsF64, openKernels } from '../common/kernels';
 import type { KernelsExports } from '../common/kernels';
 import { CadColor, CadHatch, CadInsert, CadLine, CadMtext, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, EntityProperties, Point2D } from './model';
 import type { CadEntity } from './model';
-import { SplineEvaluator } from './transform';
 
 /** MLEADER などの色の値 (32 ビット)。上の 1 バイトが 0xC0 = ByLayer・0xC1 = ByBlock・0xC2 = RGB・0xC3 = 色番号。ByLayer・ByBlock・分からない値は null (図形の色を使う) */
 export function annotRawColor(v: number): CadColor | null {
@@ -54,7 +53,7 @@ function call(kind: number, nums: ArrayLike<number>, text: string | null): Built
   return { F, S };
 }
 /** 記録から図形を作る。ins は入力の点 (id 1 から)。block は挿入のブロックの名前、style は文字のスタイル、literal は文字に literal の印 */
-function entitiesOf(b: Built, ins: readonly Point2D[], props: EntityProperties, o: { block?: string; style?: string; literal?: boolean } = {}): CadEntity[] {
+function entitiesOf(b: Built, ins: readonly Point2D[], props: EntityProperties, o: { block?: string; style?: string; literal?: boolean; text?: string; textProps?: EntityProperties; insName?: string; insProps?: EntityProperties } = {}): CadEntity[] {
   const { F, S } = b;
   const ids = new Map<number, Point2D>();
   ins.forEach((q, i) => ids.set(i + 1, q));
@@ -74,6 +73,14 @@ function entitiesOf(b: Built, ins: readonly Point2D[], props: EntityProperties, 
         i = j + 2;
         break;
       }
+      case 6: {   // 【追加 0.11112】スプライン [通過点の数, 番号…, ノットの数, ノット…, 制御点の数, 点…]
+        const m = F[i + 1], fit = Array.from({ length: m }, (_, q) => ids.get(F[i + 2 + q])!), j = i + 2 + m, nk = F[j], knots = Array.from(F.subarray(j + 1, j + 1 + nk)), nc = F[j + 1 + nk];
+        out.push(new CadSpline(3, 0, knots, Array.from({ length: nc }, (_, q) => P(j + 2 + nk + 3 * q)), fit, props));
+        i = j + 2 + nk + 3 * nc;
+        break;
+      }
+      case 7: out.push(new CadMtext(ins[0], F[i + 1], o.text!, F[i + 2], F[i + 3], F[i + 4], '', o.textProps!)); i += 5; break;   // 【追加 0.11112】マルチ引出線の文字
+      case 8: out.push(new CadInsert(o.insName!, ins[1], F[i + 1], F[i + 2], F[i + 3], o.insProps!)); i += 4; break;   // 【追加 0.11112】マルチ引出線のブロック
       default: i = F.length;
     }
   }
@@ -121,31 +128,22 @@ export interface MLeaderSpec {
 /** マルチ引出線 (MULTILEADER)。leaders の各線は先の点から順に (最後の点が着地点・折れの先まで入れてよい)。arrow が true なら最初の点に矢印。
  * text の rotation は度、block の rot も度 */
 export function buildMLeader(m: MLeaderSpec, props: EntityProperties): CadEntity[] {
-  const out: CadEntity[] = [];
+  // 【変更 0.11112】線・スプラインの当てはめ・矢印・文字と挿入の既定の計算は cad_build.rs の mleader。ここは並びを渡し、物を作るだけ
   const lp = annotWithColor(props, m.lineColor || m.color || null);
-  for (const l of m.leaders || []) {
-    const pts = (l.pts || []).filter(p => p && Number.isFinite(p.x) && Number.isFinite(p.y));
-    if (pts.length < 2) continue;
-    let done = false;
-    if (m.spline && pts.length >= 3) {
-      const fit = SplineEvaluator.fromFitPoints(pts, null, null, false);
-      if (fit) { out.push(new CadSpline(3, 0, fit.knots, fit.ctrl, pts, lp)); done = true; }
-    }
-    if (!done) out.push(new CadPolyline(pts.map(p => new CadPolyline.Vertex(p, 0)), false, lp));
-    if (l.arrow) {
-      let k = 1;
-      while (k < pts.length - 1 && pts[k].x === pts[0].x && pts[k].y === pts[0].y) k++;
-      out.push(...annotArrow(pts[0], pts[k], m.arrowSize, m.arrowBlock, lp));
-    }
+  const t = m.text, b = m.block, hasT = !!t?.content, hasB = !!b?.name;
+  const nums: number[] = [m.spline ? 1 : 0, m.arrowSize, hasT ? 1 : 0, hasT ? t!.ins.x : 0, hasT ? t!.ins.y : 0, hasT ? t!.height : 0, hasT ? t!.width : 0, hasT ? t!.attachment : 0, hasT ? t!.rotation : 0,
+    hasB ? 1 : 0, hasB ? b!.sx : 0, hasB ? b!.sy : 0, hasB ? b!.rot : 0];
+  const ls = m.leaders || [], pts: Point2D[] = [];
+  nums.push(ls.length);
+  for (const l of ls) {
+    const ps = l.pts || [];
+    nums.push(l.arrow ? 1 : 0, ps.length);
+    for (const p of ps) { nums.push(p ? p.x : NaN, p ? p.y : NaN); pts.push(p); }
   }
-  const t = m.text;
-  if (t?.content && Number.isFinite(t.ins.x) && Number.isFinite(t.ins.y)) {
-    const mt = new CadMtext(t.ins, t.height > 0 ? t.height : 2.5, t.content, t.rotation || 0, t.width > 0 ? t.width : 0, t.attachment >= 1 && t.attachment <= 9 ? t.attachment : 1, '', annotWithColor(props, t.color || m.color || null));
-    out.push(mt);
-  }
-  const b = m.block;
-  if (b?.name) out.push(new CadInsert(b.name, b.ins, b.sx || 1, b.sy || 1, b.rot || 0, annotWithColor(props, m.color || null)));
-  return out;
+  return entitiesOf(call(9, nums, typeof m.arrowBlock === 'string' ? m.arrowBlock : null), [t?.ins as Point2D, b?.ins as Point2D, ...pts], lp, {
+    block: m.arrowBlock || '', text: t?.content, textProps: hasT ? annotWithColor(props, t!.color || m.color || null) : undefined,
+    insName: b?.name, insProps: hasB ? annotWithColor(props, m.color || null) : undefined,
+  });
 }
 
 /** 【追加 0.1214】MESH の線。辺があれば辺を、無ければ面の輪郭を描く (DXF は 0.971 から。DWG は 0.1214 から同じ組み立て)。
