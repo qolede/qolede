@@ -506,3 +506,8 @@ export const XDW_THUMB_FILE_BYTES = mb(80);          // 縮小画像を作る文
 export const XDW_PAGE_DPI = 250;                     // ページを描く細かさ (1 インチの画素)
 export const XDW_PAGE_PIXELS = 16_000_000;           // 1 ページの絵の画素の上限
 export const XDW_MEASURE_CACHE = 20_000;             // 字の幅を覚えておく数 (超えたら忘れる)
+// 【追加 0.12201】3D Gaussian Splatting (formats/points/gs-view)
+export const GS_MAX_SPLATS = 4_000_000;             // 残すガウスの数 (これより多ければ間引く。WebGL2 の表 4096 × 16384 と GPU のメモリー 64 バイト / 個から)
+export const GS_CHUNK_BYTES = mb(8);                // 1 回に部品へ渡す読みの塊
+export const GS_HEAD_BYTES = 64 * 1024;             // PLY の見出しを読む頭の大きさ
+export const GS_CANVAS_SPLATS = 40000;              // canvas の描き手が 1 コマに描く楕円の数 (これより多ければ間引く)

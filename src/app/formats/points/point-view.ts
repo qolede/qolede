@@ -36,6 +36,7 @@ import type { GridStat } from './point-grid';
 import { autoCell } from './point-compare';
 import type { GridCrs } from '../geo/grid-read';
 import { EDL_FS, EDL_VS, classCounts, className, classColor, classTable, drawLegend, percentileRange, rampRgb } from './point-style';   // 【追加 0.1071】
+import { GsView } from './gs-view';   // 【追加 0.12201】3D Gaussian Splatting
 import { htmlButton, htmlEl } from '../../../common/html';   // 【変更 0.1733】htmlButton 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 
 type Mode = 'rgb' | 'height' | 'inten' | 'class' | 'diff';
@@ -255,7 +256,8 @@ export const PointView = {
   rangeUnit: null as HTMLElement | null,
 
   // host に点群の画面を作って、file を読み込んで出す。返り値は読み込みを終えたときに解ける (止められたら null)
-  async show(host: HTMLElement, file: File, alive: () => boolean = () => true): Promise<PointSet | null> {
+  // 【変更 0.12201】asPoints: 3D Gaussian Splatting の PLY も位置と色の点だけで開く (「点群として開く」から)
+  async show(host: HTMLElement, file: File, alive: () => boolean = () => true, asPoints = false): Promise<PointSet | null> {
     PointView.dispose();
     const my = ++PointView.gen;
     const live = () => PointView.gen === my && alive();
@@ -266,6 +268,12 @@ export const PointView = {
     const wrap = document.createElement('div');
     wrap.className = 'pv-wrap';
     host.appendChild(wrap);
+    // 【追加 0.12201】3D Gaussian Splatting (3DGS の PLY・.splat) は ガウスの楕円を重ねる画面 (GsView) で開く。PLY は点群として開き直せる
+    if (!asPoints && await GsView.sniff(file)) {
+      if (!live()) return null;
+      void GsView.show(wrap, file, live, /\.ply$/i.test(file.name) ? () => { void PointView.show(host, file, alive, true); } : undefined);
+      return null;
+    }
     // 【変更 0.864】待ちの表示を共通の型 (Busy) にした。長くかかったら「中止」を出す (読み取りは alive で止まる)
     const busy = Busy.show(wrap, '点群を読み込んでいます', {
       cancel: () => { PointView.gen++; Busy.stopped(wrap, '点群の読み込み', Reopen.run ? Reopen.button() : null); }   // 【修正 0.901】読み直すボタン (R3)
@@ -1767,6 +1775,7 @@ export const PointView = {
   dispose() {
     const P = PointView;
     P.gen++;
+    GsView.dispose();   // 【追加 0.12201】
     // 【追加 0.6073】面のある PLY を 3D メッシュの画面で見ていたら、それも閉じる (同じ入れ物のときだけ)
     if (P.meshHost) { if (StepView.host === P.meshHost) StepView.dispose(); P.meshHost = null; }
     if (P.raf) cancelAnimationFrame(P.raf);
