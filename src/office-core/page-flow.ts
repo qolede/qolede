@@ -3,7 +3,7 @@ import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 まで�
 import { ommlParaMaths, ommlToMath } from './omml';
 import { mathDom } from './odf-math';
 import { Dml } from './dml';
-import { DocxDoc, applyProps, descendants, fieldKind, paraItems, readDrawing, readRPr, readSectPr, readTbl, roman, TBL_COND_NAMES, tblConds, runItems, simpleFlow, tblLookOf, tblPrInto, tcPrInto, readVml, wBorderCss } from './docx';
+import { DocxDoc, applyProps, blocksOf, descendants, fieldKind, paraItems, readDrawing, readRPr, readSectPr, readTbl, roman, TBL_COND_NAMES, tblConds, runItems, simpleFlow, tblLookOf, tblPrInto, tcPrInto, readVml, wBorderCss } from './docx';
 import { TWIPS_PER_PT, twPx } from './units';
 import type { OfficeRel } from './prelude';
 import type { DmlCtx } from './dml';
@@ -127,24 +127,6 @@ const docxFlow = {
     for (const [t, id] of ftrs) s.footers[t] = id;
     return s;
   },
-  // 内容コントロール (sdt) などの入れ物をほどいて、段落と表の並びにする
-  // 【変更 0.5381】入れ物の入れ子を、呼び出しを重ねずに (自前の積み上げで) ほどく。順は今までと同じ。0.5361 までは入れ物ごとに自分を呼び、
-  //   5,000 段の sdt・ins で呼び出しが深すぎて (RangeError) 文書ごと「不具合かもしれません」になった
-  flatten(el: Element | null, out: Element[]) {
-    const st: { ks: Element[]; i: number }[] = [{ ks: ooxmlChildren(el), i: 0 }];
-    while (st.length) {
-      const f = st[st.length - 1];
-      if (f.i >= f.ks.length) { st.pop(); continue; }
-      const c = f.ks[f.i++];
-      switch (c.localName) {
-        case 'p': case 'tbl': out.push(c); break;
-        case 'sdt': st.push({ ks: ooxmlChildren(ooxmlChild(c, 'sdtContent')), i: 0 }); break;
-        case 'customXml': case 'ins': case 'moveTo': st.push({ ks: ooxmlChildren(c), i: 0 }); break;
-        case 'AlternateContent': st.push({ ks: ooxmlChildren(ooxmlChild(c, 'Choice') || ooxmlChild(c, 'Fallback')), i: 0 }); break;
-      }
-    }
-    return out;
-  },
   // 文書を描く入口。本文をセクションごとに分けてページに流し込み、脚注・文末脚注・ヘッダーとフッターを付ける
   async render(host: HTMLElement, opts: { lrpb?: boolean; stale?: () => boolean }) {
     this.tabItems = [];
@@ -152,7 +134,7 @@ const docxFlow = {
     this.endList = [];
     const body = ooxmlAll(this.doc, 'body')[0];
     if (!body) throw new OfficeError('文書の本文が見つかりませんでした。');
-    const blocks = this.flatten(body, []);
+    const blocks = blocksOf(body, true);   // 【変更 0.11161】入れ物をほどいた段落と表の並びは rust/kernels/src/docx.rs の blocks_json (0.11131 までは flatten。tests/unit/ref/docx-blocks-ts.ts)
     const sects: WSect[] = [];
     // 【変更 0.11033】段落の w:pPr の w:sectPr は para_items の頭が読む
     for (const b of blocks) if (b.localName === 'p') { const so = paraItems(b)[0][4]; if (so) sects.push(this.sectOf(so)); }
@@ -197,16 +179,8 @@ const docxFlow = {
   },
 
   // 段落と表を順に描く。sdt・customXml・AlternateContent・挿入の印の中は開いて並べる
-  async renderBlocks(nodes: Element[], ctx: WRenderCtx) {
-    const blocks: Element[] = [];
-    for (const n of nodes) {
-      if (n.localName === 'p' || n.localName === 'tbl') blocks.push(n);
-      else if (['sdt', 'customXml', 'AlternateContent', 'ins'].includes(n.localName)) {
-        const tmp: Element[] = [];
-        this.flatten(n.localName === 'sdt' ? ooxmlChild(n, 'sdtContent') : (n.localName === 'AlternateContent' ? (ooxmlChild(n, 'Choice') || ooxmlChild(n, 'Fallback')) : n), tmp);
-        for (const b of tmp) blocks.push(b);   // 【修正 0.506】push(...配列) は要素が十数万を超えると止まる
-      }
-    }
+  async renderBlocks(el: Element, ctx: WRenderCtx) {
+    const blocks = blocksOf(el);
     for (const b of blocks) {
       if (b.localName === 'p') await this.renderPara(b, ctx, ctx.flow);
       // 【追加 0.5381】表の中の表は WORD_NEST_DEPTH 段まで。それより内側は省いて知らせる (0.5361 までは 1,000 段の入れ子で RangeError になり、文書ごと開けなかった)
@@ -573,7 +547,7 @@ const docxFlow = {
       if (!el) continue;
       const ctx: WRenderCtx = { rels: this.notes[(it.kind + 'Rels') as 'fnRels' | 'enRels'] || this.rels, sect: this.sects[0], allowBreaks: false, fld: [], flow: simpleFlow(box),
         pageEl: () => pageEl, noteNum: it.kind === 'en' ? roman(it.n).toLowerCase() : it.n, prev: null };
-      await this.renderBlocks(ooxmlChildren(el), ctx);
+      await this.renderBlocks(el, ctx);
     }
     pageEl.appendChild(box);
   },
@@ -611,7 +585,7 @@ const docxFlow = {
         if (which === 'hdr') box.style.top = twPx(s.hdr) + 'px'; else box.style.bottom = twPx(s.ftr) + 'px';
         const ctx: WRenderCtx = { rels: part.rels, sect: s, allowBreaks: false, fld: [], flow: simpleFlow(box), pageEl: () => pg.el,
           pageNum: pg.num, numPages: pages.length, prev: null, stale };
-        await this.renderBlocks(ooxmlChildren(part.doc.documentElement), ctx);
+        await this.renderBlocks(part.doc.documentElement, ctx);
         pg.el.appendChild(box);
       }
     }
@@ -715,7 +689,7 @@ const docxFlow = {
           td.appendChild(host);
         }
         const sub = { ...ctx, tblP: cP, tblR: cR, allowBreaks: false, inTable: true, flow: simpleFlow(host), prev: null, tblDepth: (ctx.tblDepth || 0) + 1 };
-        await this.renderBlocks(ooxmlChildren(cell.tc), sub);
+        await this.renderBlocks(cell.tc, sub);
         tr.appendChild(td);
       }
       if (row.after) { const td = htmlEl('td', 'ofd-gap'); td.colSpan = row.after; tr.appendChild(td); }
@@ -737,7 +711,7 @@ const docxFlow = {
     // 【修正 0.439】フィールドの山 (fld) は本文と分ける。テキストボックスは本文と並んで描くので、共有すると
     // 中の PAGE などのフィールドの途中で、本文側が「隠れたフィールドの中」と見て後ろの字を飛ばした。
     const sub = { ...ctx, allowBreaks: false, inShape: true, flow: simpleFlow(host), prev: null, tblP: null, tblR: null, fld: [] };
-    await this.renderBlocks(ooxmlChildren(content), sub);
+    await this.renderBlocks(content, sub);
   },
   // 図 (w:drawing) を描く。行の中 (inline) か浮かせた図 (anchor) かで置き方を変え、画像・図形・グラフ・テキストボックスを出す
   async drawing(dr: Element, pb: WParaBuilder, ctx: WRenderCtx) {

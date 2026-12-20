@@ -30,7 +30,7 @@ describe('R1 Word の文字枠の中身を描き終えるまで待つ', () => {
     const pf = read('src/office-core/page-flow.ts');
     expect(pf).toMatch(/async renderTxbx\(/);
     expect(pf).toMatch(/await this\.renderTxbx\(t, content, ctx\)/);
-    expect(pf).toMatch(/await this\.renderBlocks\(ooxmlChildren\(content\), sub\)/);
+    expect(pf).toMatch(/await this\.renderBlocks\(content, sub\)/);
     expect(read('src/office-core/dml.ts')).toMatch(/await fillImage\(pic, fill\.blip/);
   });
 });
