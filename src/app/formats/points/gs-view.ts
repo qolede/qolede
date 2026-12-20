@@ -29,7 +29,7 @@ const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[
 const norm = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
-interface Loaded { k: KernelsExports; n: number; total: number; step: number; center: V3; radius: number; splat: boolean; compressed: boolean }
+interface Loaded { k: KernelsExports; n: number; shown: number; total: number; step: number; center: V3; radius: number; splat: boolean; compressed: boolean }
 
 /** 3DGS として開けるか。.splat は拡張子、PLY は見出しの欄 (3DGS の欄が全部ある 2 進の PLY) で見分ける */
 async function sniff(file: File): Promise<boolean> {
@@ -245,7 +245,7 @@ function finish(k: KernelsExports, total: number, splat: boolean, compressed: bo
   if (!n) throw new FormatError('読めるガウスがありませんでした (値が壊れています)');
   k.gs_bounds();
   const b = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, 4).slice();
-  return { k, n, total, step: Math.max(1, Math.ceil(total / n)), center: [b[0], b[1], b[2]], radius: b[3], splat, compressed };
+  return { k, n, shown: n, total, step: Math.max(1, Math.ceil(total / n)), center: [b[0], b[1], b[2]], radius: b[3], splat, compressed };
 }
 
 async function load(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
@@ -390,7 +390,7 @@ export const GsView = {
     };
     const status = () => {
       const thin = d.step > 1 ? ' (' + d.total.toLocaleString('ja-JP') + ' 個から ' + d.step + ' 個おきに間引き)' : '';
-      info.textContent = file.name + ' ・ ' + d.n.toLocaleString('ja-JP') + ' 個のガウス' + thin + ' ・ 描き方: ' + (rend ? KIND_LABEL[rend.kind] : '');
+      info.textContent = file.name + ' ・ ' + (d.shown < d.n ? d.shown.toLocaleString('ja-JP') + ' / ' : '') + d.n.toLocaleString('ja-JP') + ' 個のガウス' + thin + ' ・ 描き方: ' + (rend ? KIND_LABEL[rend.kind] : '');
       if (rend) { const e = rend.kind === 'canvas' ? ' ・ 見た目が粗いときは設定の「図面の描き方」で GPU を選んでください' : ''; info.textContent += e; }
     };
 
@@ -509,6 +509,47 @@ export const GsView = {
     sel.addEventListener('change', () => { up = sel.value as Up; touch(); });
     tools.appendChild(sel);
     tools.appendChild(htmlButton('背景', '背景を暗い色・明るい色に替える', () => { lightBg = !lightBg; touch(); }));
+    // ---- 切り出し (0.12312): 軸ごとの範囲 (分位) と薄いガウスの除外。表示だけを絞る (書き出しはしない) ----
+    const cropBox = htmlEl('div', 'pv-crop');
+    cropBox.style.cssText = 'display:none;position:absolute;left:8px;top:48px;z-index:3;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.92);color:#222;font-size:12px;min-width:240px;';
+    const cq = { lo: [0, 0, 0], hi: [100, 100, 100], op: 0 };
+    let ext: Float64Array | null = null;
+    const applyCrop = () => {
+      if (!ext) { k.gs_extent(); ext = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, 303).slice(); }
+      const e = ext;
+      const lo = (a: number) => (cq.lo[a] <= 0 ? -Infinity : e[a * 101 + cq.lo[a]]);
+      const hi = (a: number) => (cq.hi[a] >= 100 ? Infinity : e[a * 101 + cq.hi[a]]);
+      const m = k.gs_crop(lo(0), hi(0), lo(1), hi(1), lo(2), hi(2), cq.op);
+      d.shown = m;
+      lastDir = null;
+      status();
+      touch();
+    };
+    for (const [a, name] of ['X', 'Y', 'Z'].entries()) {
+      for (const [side, label] of [['lo', '以上'], ['hi', '以下']] as const) {
+        const row = htmlEl('label'); row.style.cssText = 'display:flex;align-items:center;gap:6px;margin:2px 0;';
+        const t = htmlEl('span', null, name + ' が ' + label); t.style.cssText = 'width:64px;';
+        const r = htmlEl('input') as HTMLInputElement; r.type = 'range'; r.min = '0'; r.max = '100'; r.step = '1'; r.value = side === 'lo' ? '0' : '100'; r.style.flex = '1';
+        r.setAttribute('aria-label', name + ' の範囲 (' + label + ')');
+        r.addEventListener('input', () => { cq[side][a] = Number(r.value); if (cq.lo[a] > cq.hi[a]) { if (side === 'lo') { cq.hi[a] = cq.lo[a]; } else { cq.lo[a] = cq.hi[a]; } } applyCrop(); });
+        row.append(t, r); cropBox.appendChild(row);
+      }
+    }
+    {
+      const row = htmlEl('label'); row.style.cssText = 'display:flex;align-items:center;gap:6px;margin:2px 0;';
+      const t = htmlEl('span', null, '薄い物を除く'); t.style.cssText = 'width:64px;';
+      const r = htmlEl('input') as HTMLInputElement; r.type = 'range'; r.min = '0'; r.max = '90'; r.step = '1'; r.value = '0'; r.style.flex = '1';
+      r.setAttribute('aria-label', '不透明度がこれ未満のガウスを描かない (浮いた粒を除く)');
+      r.addEventListener('input', () => { cq.op = Number(r.value) / 100; applyCrop(); });
+      row.append(t, r); cropBox.appendChild(row);
+    }
+    cropBox.appendChild(htmlButton('もとに戻す', '切り出しをやめて全部を描く', () => {
+      cq.lo = [0, 0, 0]; cq.hi = [100, 100, 100]; cq.op = 0;
+      cropBox.querySelectorAll('input').forEach((x, i) => { (x as HTMLInputElement).value = i % 2 === 0 && i < 6 ? '0' : i < 6 ? '100' : '0'; });
+      applyCrop();
+    }));
+    wrap.appendChild(cropBox);
+    tools.appendChild(htmlButton('切り出し', '範囲を絞って見る (軸ごとの範囲と、薄いガウスの除外。表示だけで、ファイルは変わりません)', () => { cropBox.style.display = cropBox.style.display === 'none' ? 'block' : 'none'; }));
     if (onPoints && !d.compressed) tools.appendChild(htmlButton('点群として開く', '位置と色の点だけで見る (今までの点群の画面)', onPoints));
 
     await attach();

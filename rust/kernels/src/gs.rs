@@ -26,8 +26,9 @@ struct Gs {
     rest: [usize; 45],    // f_rest_i の記録の中の位置
     sh: Vec<u8>,          // 残した点ごとに 3×kk バイト (チャンネルごと)
     cols: Vec<u8>,        // 残した点ごとに RGBA の 4 バイト (見る向きの色)
+    keep: Vec<u8>,        // 【0.12312】切り出しの印 (1 = 描く)。空は全部描く
 }
-static mut G: Gs = Gs { splat: false, compressed: false, chunks: Vec::new(), rec: 0, off: [0; 14], step: 1, out: Vec::new(), idx: Vec::new(), proj: Vec::new(), kk: 0, rest: [0; 45], sh: Vec::new(), cols: Vec::new() };
+static mut G: Gs = Gs { splat: false, compressed: false, chunks: Vec::new(), rec: 0, off: [0; 14], step: 1, out: Vec::new(), idx: Vec::new(), proj: Vec::new(), kk: 0, rest: [0; 45], sh: Vec::new(), cols: Vec::new(), keep: Vec::new() };
 fn st() -> &'static mut Gs { unsafe { &mut *std::ptr::addr_of_mut!(G) } }
 
 fn type_size(t: &str) -> usize {
@@ -140,10 +141,11 @@ pub(crate) fn begin(total: usize, max: usize) -> usize {
     g.idx = Vec::new();
     g.sh = Vec::new();
     g.cols = Vec::new();
+    g.keep = Vec::new();
     g.step
 }
 /// gs_sog_build が作った並びを出力に置く
-pub(crate) fn set_out(v: Vec<f32>) { let g = st(); g.out = v; g.idx = Vec::new(); g.kk = 0; g.sh = Vec::new(); g.cols = Vec::new(); }
+pub(crate) fn set_out(v: Vec<f32>) { let g = st(); g.out = v; g.idx = Vec::new(); g.kk = 0; g.sh = Vec::new(); g.cols = Vec::new(); g.keep = Vec::new(); }
 /// gs_sog_build 用 (push の公開)
 pub(crate) fn push_into(out: &mut Vec<f32>, p: [f32; 3], col: [f32; 3], op: f32, s: [f32; 3], q: [f32; 4]) -> bool { push(out, p, col, op, s, q) }
 
@@ -226,7 +228,7 @@ pub extern "C" fn gs_ptr() -> *const f32 { st().out.as_ptr() }
 pub extern "C" fn gs_count() -> usize { st().out.len() / 16 }
 /// 読んだ点・並び・射影を放す
 #[no_mangle]
-pub extern "C" fn gs_free() { let g = st(); g.out = Vec::new(); g.idx = Vec::new(); g.proj = Vec::new(); g.sh = Vec::new(); g.cols = Vec::new(); g.kk = 0; }
+pub extern "C" fn gs_free() { let g = st(); g.out = Vec::new(); g.idx = Vec::new(); g.proj = Vec::new(); g.sh = Vec::new(); g.cols = Vec::new(); g.keep = Vec::new(); g.kk = 0; }
 
 /// 中心と広がり (中央値と 85 % 点の距離)。OUT_F64 = [cx, cy, cz, 半径]
 #[no_mangle]
@@ -257,10 +259,14 @@ pub unsafe extern "C" fn gs_bounds() {
 pub extern "C" fn gs_sort(dx: f32, dy: f32, dz: f32) -> usize {
     let g = st();
     let o = &g.out;
-    let n = o.len() / 16;
+    let total = o.len() / 16;
+    let all = g.keep.len() != total;
+    let ids: Vec<u32> = (0..total as u32).filter(|&i| all || g.keep[i as usize] != 0).collect();
+    let n = ids.len();
     let mut key = Vec::with_capacity(n);
     let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
-    for i in 0..n {
+    for &i in &ids {
+        let i = i as usize;
         let k = o[i * 16] * dx + o[i * 16 + 1] * dy + o[i * 16 + 2] * dz;
         lo = lo.min(k); hi = hi.max(k);
         key.push(k);
@@ -272,9 +278,9 @@ pub extern "C" fn gs_sort(dx: f32, dy: f32, dz: f32) -> usize {
     for i in 0..65536 { cnt[i + 1] += cnt[i]; }
     g.idx.clear();
     g.idx.resize(n, 0);
-    for (i, &k) in key.iter().enumerate() {
+    for (j, &k) in key.iter().enumerate() {
         let b = bucket(k);
-        g.idx[cnt[b] as usize] = i as u32;
+        g.idx[cnt[b] as usize] = ids[j];
         cnt[b] += 1;
     }
     n
@@ -383,3 +389,32 @@ pub extern "C" fn gs_colors(ex: f32, ey: f32, ez: f32) -> usize {
 }
 #[no_mangle]
 pub extern "C" fn gs_cols_ptr() -> *const u8 { st().cols.as_ptr() }
+
+/// 【0.12312】軸ごとの分位 (0〜100 %、101 個ずつ。外れた粒に引かれない) を OUT_F64 に置く: [x の 101 個, y の 101 個, z の 101 個]
+#[no_mangle]
+pub unsafe extern "C" fn gs_extent() {
+    let o = &st().out;
+    let n = o.len() / 16;
+    let out = &mut *std::ptr::addr_of_mut!(OUT_F64);
+    out.clear();
+    for a in 0..3 {
+        let mut v: Vec<f32> = (0..n).map(|i| o[i * 16 + a]).collect();
+        v.sort_by(|x, y| x.total_cmp(y));
+        for q in 0..=100usize { out.push(if n == 0 { 0.0 } else { v[(q * (n - 1)) / 100] as f64 }); }
+    }
+}
+
+/// 【0.12312】切り出し: 箱 (x0..x1, y0..y1, z0..z1) の中で、不透明度が min_op 以上のものだけを描く。返り: 残る数。全部残るなら印は持たない
+#[no_mangle]
+pub extern "C" fn gs_crop(x0: f32, x1: f32, y0: f32, y1: f32, z0: f32, z1: f32, min_op: f32) -> usize {
+    let g = st();
+    let n = g.out.len() / 16;
+    let mut keep = vec![0u8; n];
+    let mut c = 0;
+    for i in 0..n {
+        let o = &g.out[i * 16..i * 16 + 4];
+        if o[0] >= x0 && o[0] <= x1 && o[1] >= y0 && o[1] <= y1 && o[2] >= z0 && o[2] <= z1 && o[3] >= min_op { keep[i] = 1; c += 1; }
+    }
+    g.keep = if c == n { Vec::new() } else { keep };
+    c
+}

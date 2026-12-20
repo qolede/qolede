@@ -52,6 +52,21 @@ try {
       await page.waitForTimeout(500);
       const png2 = await page.locator('canvas.pv-canvas').screenshot();
       check(engine + ' ' + n + ' を回すと絵が変わる', Buffer.compare(png, png2) !== 0);
+      if (n === 'scene.ply') {   // 【0.12312】切り出し: 範囲を絞ると数が減り、もとに戻すと全部に戻る
+        await page.locator('.pv-tools button', { hasText: '切り出し' }).click();
+        await page.evaluate(() => { const r = document.querySelector('.pv-crop input'); r.value = '60'; r.dispatchEvent(new Event('input')); });
+        await page.waitForTimeout(400);
+        const i1 = await page.evaluate(() => document.querySelector('.pv-info').textContent);
+        const m = /([\d,]+) \/ 20,000 個/.exec(i1);
+        check(engine + ' 切り出しで数が減る', !!m && Number(m[1].replace(/,/g, '')) < 20000, i1);
+        const png3 = await page.locator('canvas.pv-canvas').screenshot();
+        check(engine + ' 切り出しで絵が変わる', Buffer.compare(png2, png3) !== 0);
+        await page.locator('.pv-crop button', { hasText: 'もとに戻す' }).click();
+        await page.waitForTimeout(400);
+        const i2 = await page.evaluate(() => document.querySelector('.pv-info').textContent);
+        check(engine + ' もとに戻すと全部', /^scene\.ply ・ 20,000 個のガウス/.test(i2), i2);
+        await page.locator('.pv-tools button', { hasText: '切り出し' }).click();
+      }
     }
     await ctx.close();
   }
