@@ -565,6 +565,10 @@ export interface KernelsExports {
   geo_kml(t: number, n: number): void;
   geo_gml(t: number, n: number, zone: number, swap: number): void;
   geo_topo(t: number, n: number): void;
+  /** 【追加 0.11521】Jw_cad の 2.5D の立体の線 (ents は図形 13 個ずつ、labs は文字 4 個ずつ、t は文字の中身 (UTF-16)、scales はレイヤの縮尺)。takeF64 = 結果の並び (jww_25d.rs) */
+  jww_25d(ents: number, ne: number, labs: number, nl: number, t: number, nt: number, scales: number, nlay: number, unitMm: number, maxMm: number): void;
+  /** 【追加 0.11521】2.5D の文字 1 つの値。takeF64 = [a, b] (mm) か空 */
+  jww_25d_values(t: number, n: number, unitMm: number, maxMm: number): void;
   gltf_arr_ptr(id: number): number;
   gltf_arr_len(id: number): number;
   gltf_arr_kind(id: number): number;
