@@ -93,6 +93,7 @@ async function render(node0: Element | null, box: DmlBox, ctx: DmlCtx): Promise<
 async function renderTree(tree: string, box: DmlBox, ctx: DmlCtx): Promise<HTMLElement | null> {
   return await renderNode(null, dmlNodeOfTree(tree, box, ctx.theme, false), ctx);
 }
+// DrawingML の図の節 n を HTML の要素にする (画像・グループ・図形・文字の枠)。グループは子を再帰して描く
 async function renderNode(top: Element | null, n: DmlNode | null, ctx: DmlCtx): Promise<HTMLElement | null> {
   if (!n) return null;
   switch (n.k) {

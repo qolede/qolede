@@ -73,6 +73,7 @@ async function loadKsplat(file: File, alive: () => boolean, progress: (f: number
 
 /** GLB の見出しと JSON の塊 (小さいので TS で読む)。GLB でなければ null。gs = KHR_gaussian_splatting を使う primitive があるか */
 interface GlbHead { json: Record<string, unknown>; binAt: number; binLen: number; gs: boolean }
+// GLB の頭 20 バイトを読み、JSON の塊の長さを返す (GLB の印・版 2・JSON の印が合わなければ null)
 async function glbHead(file: Blob): Promise<GlbHead | null> {
   try {
     const h = new DataView(await file.slice(0, 20).arrayBuffer());
@@ -164,6 +165,7 @@ async function loadSogFolder(_file: File, alive: () => boolean, progress: (f: nu
   }, alive, progress);
 }
 
+// SOG (meta.json と各画像) の組を take で順に取り出して 3DGS の点の並びにする。進み具合を progress に知らせる
 async function loadSogFiles(take: (name: string) => Promise<Uint8Array>, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
   const k = openKernels();
   type Meta = { version?: number; count?: number; means?: { mins?: number[]; maxs?: number[]; files?: string[] }; scales?: { codebook?: number[]; files?: string[] }; quats?: { files?: string[] }; sh0?: { codebook?: number[]; files?: string[] } };
@@ -248,6 +250,7 @@ function finish(k: KernelsExports, total: number, splat: boolean, compressed: bo
   return { k, n, shown: n, total, step: Math.max(1, Math.ceil(total / n)), center: [b[0], b[1], b[2]], radius: b[3], splat, compressed };
 }
 
+// .splat と PLY の 3DGS を読む。.splat は大きさから、PLY は頭を部品 (gs_head) に調べさせ、点の並びを作って Loaded にする。中止 (alive が偽) なら途中でやめる
 async function load(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
   const k = openKernels();
   const splat = /\.splat$/i.test(file.name);

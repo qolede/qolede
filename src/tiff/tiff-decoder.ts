@@ -349,6 +349,7 @@ export function pickOverview(pg: TiffPage, fitPx: number, maxOut: number): TiffP
   return pg.tags[274] && !best.tags[274] ? { ...best, tags: { ...best.tags, 274: pg.tags[274] } } : best;
 }
 
+// TIFF の 1 ページ (IFD) の画素を復号して RGBA などにする。圧縮・色の表し方・ビット数・ストリップかタイルかを tags から見分けて処理する
 async function decodeIfd(buffer: ArrayBuffer, pg: TiffPage, pageCount: number, pageIndex: number, opts?: { maxOut?: number }) {
   const tags = pg.tags, le = pg.le;
   const width = pg.width, height = pg.height;
