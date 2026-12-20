@@ -1,7 +1,8 @@
 // 【追加 0.4142】DWG の折り曲げ半径寸法 (LARGE_RADIAL_DIMENSION) を読み、寸法のブロックで描く。DXF は前から描いていた
 import { describe, test, expect } from 'vitest';
 import { BaseDwgParser } from '../../src/cad-engine/dwg-base';
-import { DwgBitReader } from '../../src/cad-engine/dwg-bits';
+import { DwgPos } from '../../src/cad-engine/dwg-kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
+import { DwgBitReader as RefBits } from './ref/dwg-ts/dwg-bits';   // 【追加 0.11001】読み切った所の後ろを読むのは凍結した写しで (本体から DwgBitReader は外した)
 import { CadDimension } from '../../src/cad-engine/index';
 import { DwgBitWriter } from './dwg-bitwriter';
 
@@ -26,12 +27,12 @@ describe('0.4142 DWG の折り曲げ半径寸法', () => {
     test('R20' + (ver === 15 ? '00' : '04') + ': 文字の位置・測った値・定義点を読み、後ろの並びをちょうど読み切る', () => {
       const p: any = Object.create(BaseDwgParser.prototype);
       p.ver = ver;
-      const r = new DwgBitReader(body(ver));
+      const r = new DwgPos(body(ver));
       const d = p.parseEntityBody({ r, type: 1013, sr: null }) as CadDimension;
       expect(d).toBeInstanceOf(CadDimension);
       expect([d.txtPos?.x, d.txtPos?.y, d.meas, d.txt]).toEqual([25, 32, 50, 'R<>']);
       expect([d.defPt?.x, d.defPt?.y]).toEqual([100, 0]);
-      expect(r.readBD()).toBe(123.5);
+      expect(new RefBits(r.data, r.position(), r.endBit).readBD()).toBe(123.5);
     });
   }
 });

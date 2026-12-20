@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { CadCircle, CadHatch, CadLine, CadMtext, CadPolyline, CadText, CadWipeout, DwgReader, DxfReader } from '../../src/cad-engine/index';
-import { DwgBitReader, DwgDecompressor } from '../../src/cad-engine/dwg-bits';
+import { DwgDecompressor } from '../../src/cad-engine/dwg-bits';
+import { DwgKernel } from '../../src/cad-engine/dwg-kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
 
 const ascii = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
 const sec = (name: string, body: string[]) => ['0', 'SECTION', '2', name, ...body, '0', 'ENDSEC'];
@@ -110,32 +111,35 @@ class W {
   bl(v: number) { this.n(0, 2); for (let i = 0; i < 4; i++) this.rc((v >>> (8 * i)) & 255); return this; }
   bd(v: number) { this.n(0, 2); const u = new Uint8Array(new Float64Array([v]).buffer); for (const x of u) this.rc(x); return this; }
   text(s: string) { this.bs(s.length); for (const c of s) this.rc(c.charCodeAt(0)); return this; }
-  reader() {
-    const u = new Uint8Array(Math.ceil(this.bits.length / 8) + 8);
-    this.bits.forEach((b, i) => { if (b) u[i >> 3] |= 0x80 >> (i & 7); });
-    return new DwgBitReader(u, 0, u.length * 8);
-  }
 }
 const rdFile = (f: string) => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 
 describe('0.1223 LibreCAD が書いた DWG・色見本の色', () => {
+  // 【変更 0.11001】ENC の読みは計算の部品 (dwg_bits.rs の enc)。部品は図形の共通の見出し (dwg_ent_head) で ENC を読むので、R2004 の
+  // 見出しの色の所に書き、色 (REC 15)・実 RGB (16)・色見本 (17) と続く線種の尺度 (BD、REC 19) を見る。0.10962 までは DwgBitReader.readENC を直に試した
+  const headEnc = (enc: (w: W) => W, lt: number) => {
+    const w = enc(new W().n(0, 1).n(0, 2).bl(0).n(0, 1)).bd(lt);
+    for (let i = 0; i < 16; i++) w.rc(0);
+    const u = new Uint8Array(Math.ceil(w.bits.length / 8));
+    w.bits.forEach((b, i) => { if (b) u[i >> 3] |= 0x80 >> (i & 7); });
+    return new DwgKernel(u).head(0, u.length * 8, 18, 1 | 2, 1e6);
+  };
   test('ENC の 0x4000 (色見本) は 0x8000 が立っていても RGB の BL を読まない (LibreDWG・ACadSharp・libdxfrw と同じ)', () => {
-    const r = new W().bs(0x4000 | 0x8000 | 0x2000 | 5).bl(0x03000080).bd(4.25).reader();
-    expect(r.readENC()).toBe(5);
-    expect(r.lastHasBook).toBe(true);
-    expect(r.lastRgb).toBe(null);
-    expect(r.readBD()).toBe(4.25);
+    const R = headEnc(w => w.bs(0x4000 | 0x8000 | 0x2000 | 5).bl(0x03000080), 4.25);
+    expect(R[15]).toBe(5);
+    expect(R[17]).toBe(1);
+    expect(R[16]).toBeNaN();
+    expect(R[19]).toBe(4.25);
   });
   test('ENC の 0x4100・0x4200 は色の名前・色見本の名前 (TV) が透過の後に続く', () => {
-    const r = new W().bs(0x4000 | 0x8000 | 0x0300 | 0x2000).bl(0x03000080).text('RED').text('BOOK').bd(1.5).reader();
-    r.readENC();
-    expect(r.readBD()).toBe(1.5);
+    const R = headEnc(w => w.bs(0x4000 | 0x8000 | 0x0300 | 0x2000).bl(0x03000080).text('RED').text('BOOK'), 1.5);
+    expect(R[19]).toBe(1.5);
   });
   test('0x8000 だけなら今までどおり RGB を読む', () => {
-    const r = new W().bs(0x8000 | 7).bl(0xC2123456 | 0).bd(2.5).reader();
-    expect(r.readENC()).toBe(7);
-    expect(r.lastRgb).toBe(0x123456);
-    expect(r.readBD()).toBe(2.5);
+    const R = headEnc(w => w.bs(0x8000 | 7).bl(0xC2123456 | 0), 2.5);
+    expect(R[15]).toBe(7);
+    expect(R[16]).toBe(0x123456);
+    expect(R[19]).toBe(2.5);
   });
   test('圧縮データが命令の区切りで終われば、終わりの印 (0x11) が無くても展開する', () => {
     expect([...DwgDecompressor.decompress(new Uint8Array([0x01, 10, 20, 30, 40]), 4)]).toEqual([10, 20, 30, 40]);

@@ -26,7 +26,7 @@ describe.skipIf(!has)('クラスの表 (0.10953)', () => {
     const M = { ...(await import('./ref/dwg-ts/dwg-2000')), ...(await import('./ref/dwg-ts/dwg-2004')), ...(await import('./ref/dwg-ts/dwg-2010')) };
     const { DwgBitReader: RefReader } = await import('./ref/dwg-ts/dwg-bits');
     const N = { ...(await import('../../src/cad-engine/dwg-2000')), ...(await import('../../src/cad-engine/dwg-2004')), ...(await import('../../src/cad-engine/dwg-2010')) };
-    const { DwgBitReader } = await import('../../src/cad-engine/dwg-bits');
+    const { DwgPos: DwgBitReader } = await import('../../src/cad-engine/dwg-kernel');   // 【変更 0.11001】DwgBitReader は本体から外した
     const pick = (m: any, v: number) => v <= 15 ? m.Dwg2000Parser : v === 18 ? m.Dwg2004Parser : m.Dwg2010Parser;
     const warns: string[] = [];
     const spy = vi.spyOn(ParseWarn, 'skip').mockImplementation(((w: string, e: unknown) => { warns.push(w + ':' + (e as Error)?.constructor?.name + ':' + (e as Error)?.message); }) as any);

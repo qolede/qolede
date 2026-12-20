@@ -3,7 +3,7 @@
 //   図形の線種の尺度・コードページの番号
 import { describe, expect, test } from 'vitest';
 import { CadLine, EntityProperties, Point2D } from '../../src/cad-engine/index';
-import { DwgBitReader } from '../../src/cad-engine/dwg-bits';
+import { DwgKernel } from '../../src/cad-engine/dwg-kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
 import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
 import { UserError } from '../../src/common/errors';
 
@@ -23,7 +23,6 @@ class W {
     this.bits.forEach((b, i) => { if (b) u[i >> 3] |= 0x80 >> (i & 7); });
     return u;
   }
-  reader() { const u = this.bytes(); return new DwgBitReader(u, 0, u.length * 8); }
 }
 
 describe('区画のページの組み立て (仕様書 4.5・5)', () => {
@@ -83,13 +82,17 @@ describe('区画の表 (R2004 形式)', () => {
 describe('ビットの読み方', () => {
   // 【変更 0.1223】0.970 は 0x4000 でも RGB を読んだが、LibreDWG・ACadSharp・libdxfrw はどれも読まない (dwg-bits.ts の readENC)。
   // 試験は libdxfrw-1221.test.ts と dwg-0580.test.ts に移した
+  // 【変更 0.11001】BLL の読みは計算の部品 (dwg_bits.rs の bll)。部品は R2010 からの図形の見出しで代理図形の大きさを BLL で読むので、
+  // その大きさ (REC 9) と、続く mode (BB、REC 10) がずれないかを見る。0.10962 までは DwgBitReader.readBLL を直に試した
   test('BLL の長さは 3 ビットの数 (1 は 001。3B なら 0 と読んでずれた)', () => {
-    const r = new W().n(1, 3).rc(0x2A).bd(7.5).reader();
-    expect(r.readBLL()).toBe(0x2A);
-    expect(r.readBD()).toBe(7.5);
-    const r2 = new W().n(2, 3).rc(0x34).rc(0x12).bs(9).reader();
-    expect(r2.readBLL()).toBe(0x1234);
-    expect(r2.readBS()).toBe(9);
+    const head = (w: W) => { for (let i = 0; i < 32; i++) w.rc(0); const u = w.bytes(); return new DwgKernel(u).head(0, u.length * 8, 24, 1 | 2, 1e6); };
+    const gfx = (w: W, n: number) => { for (let i = 0; i < n; i++) w.rc(i); return w; };
+    const R = head(gfx(new W().n(1, 1).n(1, 3).rc(0x0A), 0x0A).n(2, 2).bl(0));
+    expect(R[9]).toBe(0x0A);
+    expect(R[10]).toBe(2);
+    const R2 = head(gfx(new W().n(1, 1).n(2, 3).rc(0x0C).rc(0x00), 0x0C).n(1, 2).bl(0));
+    expect(R2[9]).toBe(0x0C);
+    expect(R2[10]).toBe(1);
   });
 });
 

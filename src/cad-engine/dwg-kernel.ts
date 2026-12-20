@@ -10,8 +10,27 @@ import type { KernelsExports } from '../common/kernels';
 import type { DwgHandleRef } from './dwg-base';
 import { trimEndChars } from '../common/text-clip';
 
-/** 【追加 0.9924】本体を読む読み手 (DwgBitReader のうち使う所) */
+/** 【追加 0.9924】本体を読む読み手 (DwgPos のうち使う所) */
 type BodyReader = { data: Uint8Array; position(): number; positionSet(p: number): void; endBit: number };
+/** 【追加 0.11001】オブジェクトの読み手の区画と位置 (0.10962 までは DwgBitReader。読みは部品がするので、ここは位置を持って渡すだけ) */
+export class DwgPos {
+  readonly data: Uint8Array;
+  readonly endBit: number;
+  private pos: number;
+  textDecoder: TextDecoder | null = null;   // R2004 までの文字の解読器 (DwgKernel.text が使う)
+  constructor(data: Uint8Array, startBit = 0, endBit = data.length * 8) {
+    this.data = data;
+    this.pos = startBit;
+    this.endBit = Math.min(endBit, data.length * 8);   // 0.10962 までの DwgBitReader と同じく、データの長さを超えない
+  }
+  position() { return this.pos; }
+  positionSet(p: number) { this.pos = p; }
+  /** 1 ビット進む (R2007 の文字列の流れの印)。区画の外なら 0.10962 までの readBit と同じ文の FormatError */
+  skipBit() {
+    if (this.pos >= this.endBit || this.pos < 0) throw new FormatError('DWG の記録が区画の終わりを越えています');
+    this.pos++;
+  }
+}
 const UTF16 = new TextDecoder('utf-16le');
 
 const MESSAGES = [

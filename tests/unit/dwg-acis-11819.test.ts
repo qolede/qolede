@@ -31,7 +31,7 @@ describe.skipIf(!has)('図形の中の ACIS (0.10952)', () => {
     const { Dwg2010Parser: Ref } = await import('./ref/dwg-ts/dwg-2010');
     const { DwgBitReader: RefReader } = await import('./ref/dwg-ts/dwg-bits');
     const { Dwg2010Parser: Now } = await import('../../src/cad-engine/dwg-2010');
-    const { DwgBitReader } = await import('../../src/cad-engine/dwg-bits');
+    const { DwgPos: DwgBitReader } = await import('../../src/cad-engine/dwg-kernel');   // 【変更 0.11001】DwgBitReader は本体から外した
     const cache = new Map<any, WeakMap<Uint8Array, any>>();
     const one = (P: any, Rd: any, u: Uint8Array, pos: number, end: number, start: number, ds: number) => {
       // 部品 (wasm) はバイト列ごとに 1 つ (読み手ごとに起こすと重い)

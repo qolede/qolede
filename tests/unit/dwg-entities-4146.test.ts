@@ -1,7 +1,8 @@
 // 【追加 0.4146】地理位置の印 (GEOPOSITIONMARKER、クラスの名前は POSITIONMARKER) を描く
 import { describe, test, expect } from 'vitest';
 import { BaseDwgParser } from '../../src/cad-engine/dwg-base';
-import { DwgBitReader } from '../../src/cad-engine/dwg-bits';
+import { DwgPos } from '../../src/cad-engine/dwg-kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
+import { DwgBitReader as RefBits } from './ref/dwg-ts/dwg-bits';   // 【追加 0.11001】読み切った所の後ろを読むのは凍結した写しで (本体から DwgBitReader は外した)
 import { CadCircle, CadLine, CadMtext, CadPoint } from '../../src/cad-engine/index';
 import { DwgBitWriter } from './dwg-bitwriter';
 
@@ -10,9 +11,9 @@ const body = (rad: number, notes: string, visible: boolean) =>
 const read = (rad: number, notes: string, visible = true) => {
   const p: any = Object.create(BaseDwgParser.prototype);
   p.ver = 18;   // R2004 の並び (文字列は本体の TV。R2007 からは文字列のストリーム)
-  const r = new DwgBitReader(body(rad, notes, visible));
+  const r = new DwgPos(body(rad, notes, visible));
   const out = p.parseEntityBody({ r, type: 1015, sr: null });
-  return { out, tail: r.readBD() };
+  return { out, tail: new RefBits(r.data, r.position(), r.endBit).readBD() };
 };
 
 describe('0.4146 地理位置の印', () => {

@@ -1,6 +1,6 @@
 // 【追加 0.973】DWG の注記の図形の読み取り (仕様書 20.4.48 MLEADER・20.4.86・20.4.4 の埋め込みの MTEXT・20.4.68 DIMSTYLE・2.11 CMC)
 import { describe, expect, test } from 'vitest';
-import { DwgBitReader } from '../../src/cad-engine/dwg-bits';
+import { DwgPos } from '../../src/cad-engine/dwg-kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
 import type { DwgMLeader } from '../../src/cad-engine/dwg-annot';
 import { Dwg2000Parser } from '../../src/cad-engine/dwg-2000';
 import { Dwg2007Parser } from '../../src/cad-engine/dwg-2007';
@@ -24,7 +24,7 @@ class W {
   reader() {
     const u = new Uint8Array(Math.ceil(this.bits.length / 8) + 8);
     this.bits.forEach((b, i) => { if (b) u[i >> 3] |= 0x80 >> (i & 7); });
-    return new DwgBitReader(u, 0, u.length * 8);
+    return new DwgPos(u, 0, u.length * 8);
   }
   T() { let i = 0; const s = this.strs; return () => s[i++] ?? ''; }
 }
@@ -76,7 +76,7 @@ function runDimStyle(data: W, v: number) {
   Object.assign(p, { ver: v, objectsData: u, data: u, objectMap: new Map([[0x10n, 0], [0x30n, 1]]), textDecoder: null, _prev: 0n, _next: 0n });
   if (typeof p._kern === 'function') p._kern();
   p.readBlockHeaderName = (h: bigint) => 'BLK' + h.toString(16);
-  const mk = (from: number, to: number) => { const r = new DwgBitReader(u, 0, to); r.positionSet(from); return r; };
+  const mk = (from: number, to: number) => { const r = new DwgPos(u, 0, to); r.positionSet(from); return r; };
   p.getObjectReaderAndType = () => v >= 24
     ? { type: 69, reader: mk(0, w.bits.length), stringReader: mk(at * 8, hat * 8), handleReader: mk(hat * 8, u.length * 8), dsAlreadyConsumed: true, selfHandleAndEedConsumed: true }
     : { type: 69, reader: mk(0, w.bits.length), stringReader: null, handleReader: null, dsAlreadyConsumed: false, selfHandleAndEedConsumed: false, start: 0 };
@@ -117,7 +117,7 @@ function runEnt(w: W, v: number, method: string, type: number): { p: any; out: a
   const p = Object.create(P.prototype);
   Object.assign(p, { ver: v, objectsData: u, data: u, objectMap: new Map(), textDecoder: null, _prev: 0n, _next: 0n });
   if (typeof p._kern === 'function') p._kern();
-  const r = new DwgBitReader(u, 0, at * 8), sr = new DwgBitReader(u, 0, u.length * 8);
+  const r = new DwgPos(u, 0, at * 8), sr = new DwgPos(u, 0, u.length * 8);
   sr.positionSet(at * 8);
   p._pend = null;
   const out = p[method]({ r, type, sr, info: {} });
