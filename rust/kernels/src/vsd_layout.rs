@@ -56,7 +56,7 @@ impl<'a> In<'a> {
     fn idxs(&mut self) -> Vec<usize> { let n = self.u(); (0..n).map(|_| self.u()).collect() }
     fn fill(&mut self, line: bool) -> Fill<'a> { Fill { color: self.os(), ph: self.b(), tint: self.f(), shade: self.f(), w: if line { self.f() } else { 0.0 } } }
 }
-fn read_doc<'a>(n: &'a [f64], s: &'a [u16]) -> Doc<'a> {
+fn read_doc<'a>(n: &'a [f64], s: &'a [u16]) -> Doc<'a> {   // JS が詰めた数の並び n と文字 s を読んで Doc (色・書体・テーマ・形・ページ) に戻す
     let mut r = In { n, p: 0, s };
     let nc = r.u(); let colors = (0..nc).map(|_| (r.f(), r.s())).collect();
     let nf = r.u(); let fonts = (0..nf).map(|_| (r.f(), r.s())).collect();
@@ -207,7 +207,7 @@ fn parse_int16(s: &[u16]) -> i64 {
     if !any { return 0; }
     to_i32(if neg { -v } else { v }) as i64
 }
-fn theme_style(t: &Theme, line: bool, matrix: f64, base: Option<T>, var_style: f64) -> (Option<S>, Option<f64>) {
+fn theme_style(t: &Theme, line: bool, matrix: f64, base: Option<T>, var_style: f64) -> (Option<S>, Option<f64>) {   // テーマの塗り・線の様式を matrix の番号から選び (100 以上は変化の様式から)、(色, 太さ) を返す。様式が無ければ元の色 base を使う
     let mut idx = matrix;
     if matrix >= 100.0 {
         let vs = arr(&t.var_styles, var_style).or_else(|| t.var_styles.first());
@@ -343,7 +343,7 @@ fn mul(m1: &M, m2: &M) -> M {
     ]
 }
 fn apply(m: &M, x: f64, y: f64) -> Pt { [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]] }
-fn xform_of<'a>(g: &dyn Fn(&str) -> Option<T<'a>>) -> M {
+fn xform_of<'a>(g: &dyn Fn(&str) -> Option<T<'a>>) -> M {   // 形の位置・大きさ・回転・反転のセル (PinX・Width・LocPinX・Angle・FlipX など) から、形の座標を親の座標へ移す 2×3 の行列を作る
     let n = |k: &str, d: f64| num(g(k).as_deref(), d);
     let w = n("Width", 0.0); let h = n("Height", 0.0);
     let px = n("PinX", 0.0); let py = n("PinY", 0.0);
@@ -367,7 +367,7 @@ fn circle3(p1: Pt, p2: Pt, p3: Pt) -> Option<Pt> {
 /// 点の列と、配列の外 (添字 -1) に置かれた点 (JS の out[out.length - 1] = p3 が空の配列に当たったとき。to の「最後の点」に効く)
 struct Pts { v: Vec<Pt>, ghost: Option<Pt> }
 fn pts(v: Vec<Pt>) -> Pts { Pts { v, ghost: None } }
-fn arc3(p1: Pt, p2: Pt, p3: Pt) -> Pts {
+fn arc3(p1: Pt, p2: Pt, p3: Pt) -> Pts {   // 3 点 (始点・通過点・終点) を通る円弧を折れ線の点にする。3 点が一直線なら終点だけ返す
     let Some(c) = circle3(p1, p2, p3) else { return pts(vec![p3]) };
     let r = hypot2(p1[0] - c[0], p1[1] - c[1]);
     let a1 = atan2(p1[1] - c[1], p1[0] - c[0]);
@@ -406,7 +406,7 @@ fn ellipse(c: Pt, a: Pt, b: Pt) -> Vec<Pt> {
     while i <= n { let t = 2.0 * PI * i / n; out.push([c[0] + ux * cos(t) + vx * sin(t), c[1] + uy * cos(t) + vy * sin(t)]); i += 1.0; }
     out
 }
-fn nurbs(ctrl: &[Pt], knots: &[f64], weights: &[f64], degree: f64) -> Vec<Pt> {
+fn nurbs(ctrl: &[Pt], knots: &[f64], weights: &[f64], degree: f64) -> Vec<Pt> {   // NURBS の曲線を節・重み・次数から折れ線の点にする (次数は 1〜10、節は広がりのある並びに直し、点の数は最大 400 区間)
     let n = ctrl.len();
     if n < 2 { return ctrl.iter().skip(1).copied().collect(); }
     let p = js_max(1.0, js_min(js_min(degree, (n - 1) as f64), 10.0));
@@ -481,7 +481,7 @@ struct Ctx<'a> { d: &'a Doc<'a>, res: Res<'a>, scale: f64, h: f64, var_color: f6
 
 fn to_px(cx: &Ctx, m: &M, p: Pt) -> Pt { let q = apply(m, p[0], p[1]); [q[0] * cx.scale * PX, (cx.h - q[1] * cx.scale) * PX] }
 
-fn shape_items(cx: &mut Ctx, s: usize, parent: &M, master_of: Option<f64>, depth: u32) {
+fn shape_items(cx: &mut Ctx, s: usize, parent: &M, master_of: Option<f64>, depth: u32) {   // 形 s を描く物 (線・面・文字・画像) にして cx に足す。ガイド・隠したレイヤの形・深さ 32 超・数の上限は描かない。子の形は行列を掛けて再帰する
     if depth > 32 { return; }
     if cx.items as f64 >= cx.max { cx.cut = true; return; }
     let d = cx.d;
@@ -517,7 +517,7 @@ fn shape_items(cx: &mut Ctx, s: usize, parent: &M, master_of: Option<f64>, depth
 }
 
 struct Sub { pts: Vec<Pt>, closed: bool }
-fn geom_items<'a>(cx: &mut Ctx<'a>, chain: &[usize], g: &dyn Fn(&str) -> Option<T<'a>>, m: &M) {
+fn geom_items<'a>(cx: &mut Ctx<'a>, chain: &[usize], g: &dyn Fn(&str) -> Option<T<'a>>, m: &M) {   // 形の幾何 (線・面) を描く物にする。線の太さ・模様・色・塗りはセルとテーマの様式から決める
     let geoms = cx.res.geometry(chain);
     if geoms.is_empty() { return; }
     let n = |k: &str, dd: f64| num(g(k).as_deref(), dd);
@@ -677,7 +677,7 @@ fn split_lines(t: &[u16]) -> Vec<S> {
     }
     out
 }
-fn text_items<'a>(cx: &mut Ctx<'a>, chain: &[usize], g: &dyn Fn(&str) -> Option<T<'a>>, m: &M) {
+fn text_items<'a>(cx: &mut Ctx<'a>, chain: &[usize], g: &dyn Fn(&str) -> Option<T<'a>>, m: &M) {   // 形の文字を描く物にする。差し込みの項目 (U+FFFC) は項目の文字に置き換えてから、段落・文字の書式で並べる
     let d = cx.d;
     let Some(runs0) = chain.iter().find_map(|&c| d.shapes[c].text.as_ref().filter(|t| !t.is_empty())) else { return };
     let n = |k: &str, dd: f64| num(g(k).as_deref(), dd);

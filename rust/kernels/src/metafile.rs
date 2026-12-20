@@ -138,7 +138,7 @@ struct EState { matrix: [f64; 6], brush: String, pen: String, pen_width: i64, fo
 
 fn emf_color(n: u32) -> String { format!("#{}{}{}", hex2(n), hex2(n >> 8), hex2(n >> 16)) }
 
-pub(crate) fn emf(b: &[u8], start: i64, length: i64, max_records: f64, more: bool) -> R<Option<Vector>> {
+pub(crate) fn emf(b: &[u8], start: i64, length: i64, max_records: f64, more: bool) -> R<Option<Vector>> {   // EMF (start から length バイト) を SVG の図 (Vector) にする。見出し・境界・記録の数を確かめ、記録を順に読んで線・面・文字・画像・変換の状態を描く。合わなければ None
     let l = lim();
     let end = start + length;
     if length < 108 || start < 0 || end > b.len() as i64 { return Ok(None); }
@@ -353,7 +353,7 @@ enum WObj { Pen(WPen), Brush(WBrush), Font(WFont), Other }
 struct WState { org: [i64; 2], ext: Option<[i64; 2]>, vorg: [i64; 2], vext: Option<[i64; 2]>, pen: WPen, brush: WBrush, font: Option<WFont>, align: u32, text: String, fill: &'static str, pos: [i64; 2] }
 struct Img { at: usize, len: usize, hdr: [u8; 14], w: i64, h: i64, up: bool }   // at・len: DIB の範囲 (BMP の頭 hdr を付けて base64 にする)
 
-pub(crate) fn wmf(b: &[u8]) -> R<Option<Vector>> {
+pub(crate) fn wmf(b: &[u8]) -> R<Option<Vector>> {   // 一太郎などが包んだ WMF (METAFILE の包み) を SVG の図にする。大きさの上限と WMFC の分割を確かめ、命令を順に描く (描けない命令は番号を集めて知らせる)
     let l = lim();
     if b.len() < 72 || b.len() as f64 > l.wmf_wrap || !matchs(b, 0, b"METAFILE") { return Ok(None); }
     let v = V { b, base: 0, len: b.len() };
@@ -571,7 +571,7 @@ fn wpts(v: &V, st: &WState, vref: &Option<[i64; 2]>, p: i64, n: i64, xx: &dyn Fn
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn blit(parts: &mut Out, b: &[u8], st: &WState, vref: &Option<[i64; 2]>, im: Option<Img>, x: i64, y: i64, w: i64, h: i64, src: [i64; 4], bottom: bool,
+fn blit(parts: &mut Out, b: &[u8], st: &WState, vref: &Option<[i64; 2]>, im: Option<Img>, x: i64, y: i64, w: i64, h: i64, src: [i64; 4], bottom: bool,   // DIB の画像を転送の命令どおりに SVG の <image> にする。元の切り出し src があれば切り出し、BMP の data: URL で埋め込む
         xx: &dyn Fn(&WState, &Option<[i64; 2]>, i64) -> f64, yy: &dyn Fn(&WState, &Option<[i64; 2]>, i64) -> f64) {
     let im = match im { Some(i) => i, None => return };
     if st.ext.is_none() { return; }
@@ -595,7 +595,7 @@ fn blit(parts: &mut Out, b: &[u8], st: &WState, vref: &Option<[i64; 2]>, im: Opt
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn draw_text(parts: &mut Out, texts: &mut Vec<String>, st: &WState, vref: &Option<[i64; 2]>, x: i64, y: i64, raw: &[u8], dx: Option<&[i64]>,
+fn draw_text(parts: &mut Out, texts: &mut Vec<String>, st: &WState, vref: &Option<[i64; 2]>, x: i64, y: i64, raw: &[u8], dx: Option<&[i64]>,   // 文字の命令 (位置 x・y、バイト列 raw、字ごとの送り dx) を SVG の <text> にする。文字の大きさ・水平垂直の揃え・基準線は現在の状態から決める
              xx: &dyn Fn(&WState, &Option<[i64; 2]>, i64) -> f64, yy: &dyn Fn(&WState, &Option<[i64; 2]>, i64) -> f64, ky: &dyn Fn(&WState, &Option<[i64; 2]>) -> f64,
              decode: &dyn Fn(&WState, &[u8]) -> String, is_sjis: &dyn Fn(&WState, &[u8]) -> bool) {
     if st.ext.is_none() || raw.is_empty() { return; }
@@ -660,7 +660,7 @@ fn split_wmfc(b: &[u8]) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
     (emf, Some(wmf))
 }
 
-pub(crate) fn press(b: &[u8]) -> R<Option<Vector>> {
+pub(crate) fn press(b: &[u8]) -> R<Option<Vector>> {   // 一太郎の貼った図の入れ物 (ENHMETA か WMFC に包んだ METAFILE) を EMF・WMF の図にして返す (分割された WMFC はつなぐ)
     let l = lim();
     if b.len() >= 140 && b.len() as f64 <= l.emf_wrap && matchs(b, 0, b"ENHMETA\0") && matchs(b, 72, b" EMF") { return emf(b, 32, b.len() as i64 - 32, l.emf_records_jtd, true); }
     if b.len() < 218 || b.len() as f64 > l.emf_wrap || !matchs(b, 0, b"METAFILE") { return Ok(None); }
