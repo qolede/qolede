@@ -156,6 +156,7 @@ mod geo_map;   // 【追加 0.10990】地図の KML・GML・TopoJSON を GeoJSON
 mod jww_25d;   // 【追加 0.10991】Jw_cad の 2.5D の立体の線 (src/cad-engine/jww-25d.ts から)
 mod chalkboard;   // 【追加 0.10992】電子小黒板の記入内容 (src/common/chalkboard.ts から)
 mod odf_manifest;   // 【追加 0.10993】OpenDocument の manifest の暗号の記録 (src/office-core/odf-crypt.ts から)
+mod gs;   // 【追加 0.12201】3D Gaussian Splatting の読みと並べ替え・canvas 用の射影
 mod file_head;   // 【追加 0.10994】ファイルの属性の欄の頭の読み (src/app/shell/file-info.ts から)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)

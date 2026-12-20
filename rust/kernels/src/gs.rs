@@ -1,0 +1,319 @@
+// 【追加 0.12201】3D Gaussian Splatting (3DGS) の読み取りの芯と、描く前の計算 (並べ替え・canvas 用の 2 次元への射影)。
+//   ・形式: PLY (3DGS の学習結果。x y z・f_dc_0〜2 (球面調和関数の 0 次の色)・opacity (ロジット)・scale_0〜2 (対数)・rot_0〜3 (w x y z) を持つ 2 進の little endian)
+//     と .splat (1 点 32 バイト: 位置 f32×3・大きさ f32×3 (指数を取った後)・色と不透明度 u8×4・回転 u8×4 (w x y z。(b - 128) / 128))。
+//   ・出力は 1 つのガウスごとに f32 を 16 個 (4 テクセル): [x y z 不透明度][r g b 共分散 xx][xy xz yy yz][zz 0 0 0]。
+//     共分散は R S Sᵀ Rᵀ (R は回転、S は大きさの対角)。WebGL2 の再生器・WebGPU の再生器は同じ並びを GPU に送り、同じ式で 2 次元に射影する (gs-gl.ts・gs-gpu.ts)。
+//   ・球面調和関数の高次 (f_rest_*) は読まない (見る向きでの色の変化は出ない。第 1 段)。
+//   ・読みは 8 MB ほどずつの塊で呼ぶ (gs_begin → gs_chunk を繰り返す)。点が多すぎれば step 個おきに間引く。
+//   ・並べ替えは視線の向き (dx dy dz) への距離を 16 ビットに丸めた数え上げの整列 (奥から手前の順)。
+use crate::{bytes, OUT_F64};
+
+const SH0: f32 = 0.282_094_8;
+const PLY_PROPS: [&str; 14] = ["x", "y", "z", "f_dc_0", "f_dc_1", "f_dc_2", "opacity", "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3"];
+
+struct Gs {
+    splat: bool,
+    compressed: bool,
+    chunks: Vec<f32>,
+    rec: usize,
+    off: [usize; 14],
+    step: usize,
+    out: Vec<f32>,
+    idx: Vec<u32>,
+    proj: Vec<f32>,
+}
+static mut G: Gs = Gs { splat: false, compressed: false, chunks: Vec::new(), rec: 0, off: [0; 14], step: 1, out: Vec::new(), idx: Vec::new(), proj: Vec::new() };
+fn st() -> &'static mut Gs { unsafe { &mut *std::ptr::addr_of_mut!(G) } }
+
+fn type_size(t: &str) -> usize {
+    match t {
+        "char" | "int8" | "uchar" | "uint8" => 1,
+        "short" | "int16" | "ushort" | "uint16" => 2,
+        "int" | "int32" | "uint" | "uint32" | "float" | "float32" => 4,
+        "double" | "float64" => 8,
+        _ => 0,
+    }
+}
+
+/// PLY の見出し (頭の 64 KB まで) を見て、3DGS の PLY かを確かめる。返り: 0 そう (OUT_F64 = [点の数, 本体の位置, 1 点のバイト数, 種類, 塊の表の位置, 塊の数])、
+/// 1 PLY でない、2 3DGS の欄が足りない、3 対応しない形式 (ascii・big endian・欄の型・頂点が先頭の要素でない)、4 見出しが終わらない。
+/// 種類: 1 = 普通の 3DGS の PLY (欄の位置から読む)、2 = SuperSplat の圧縮 PLY (chunk の表 + vertex の packed_*。256 点ごとの範囲に
+/// 位置・大きさ・色を量子化して詰めたもの。球面調和関数の sh の要素は読まない)
+#[no_mangle]
+pub unsafe extern "C" fn gs_head(data: *const u8, len: usize) -> u32 {
+    let d = bytes(data, len.min(1 << 16));
+    if !d.starts_with(b"ply") { return 1; }
+    let end = match d.windows(11).position(|w| w == b"end_header\n" || w == b"end_header\r") { Some(p) => p, None => return 4 };
+    let mut at = end + 10;
+    if d.get(at) == Some(&b'\r') { at += 1; }
+    if d.get(at) == Some(&b'\n') { at += 1; }
+    let txt = String::from_utf8_lossy(&d[..end]);
+    let mut little = false;
+    // 要素ごとに (名前, 個数, 欄の (型, 名前) の並び)
+    let mut elems: Vec<(String, usize, Vec<(String, String)>)> = Vec::new();
+    let mut bad_type = false;
+    for line in txt.lines() {
+        let t: Vec<&str> = line.split_whitespace().collect();
+        match t.first().copied() {
+            Some("format") => { little = t.get(1) == Some(&"binary_little_endian"); }
+            Some("element") => elems.push((t.get(1).unwrap_or(&"").to_string(), t.get(2).and_then(|s| s.parse().ok()).unwrap_or(0), Vec::new())),
+            Some("property") => {
+                let Some(e) = elems.last_mut() else { continue };
+                if t.get(1) == Some(&"list") { bad_type = true; continue; }
+                let ty = t.get(1).copied().unwrap_or("");
+                if type_size(ty) == 0 { bad_type = true; }
+                e.2.push((ty.to_string(), t.get(2).copied().unwrap_or("").to_string()));
+            }
+            _ => {}
+        }
+    }
+    let g = st();
+    let o = &mut *std::ptr::addr_of_mut!(OUT_F64);
+    // SuperSplat の圧縮 PLY: chunk (f32 × 18) の表 → vertex (u32 × 4) → sh
+    if elems.len() >= 2 && elems[0].0 == "chunk" && elems[1].0 == "vertex" {
+        let (c, v) = (&elems[0], &elems[1]);
+        let names: Vec<&str> = v.2.iter().map(|p| p.1.as_str()).collect();
+        if !little || c.2.len() != 18 || c.2.iter().any(|p| p.0 != "float" && p.0 != "float32")
+            || names != ["packed_position", "packed_rotation", "packed_scale", "packed_color"] || v.2.iter().any(|p| p.0 != "uint" && p.0 != "uint32") { return 3; }
+        if c.1 == 0 || v.1 > c.1 * 256 { return 3; }
+        g.splat = false; g.compressed = true; g.rec = 16; g.chunks = Vec::new();
+        o.clear();
+        o.extend_from_slice(&[v.1 as f64, (at + c.1 * 72) as f64, 16.0, 2.0, at as f64, c.1 as f64]);
+        return 0;
+    }
+    let v = match elems.first() { Some(e) if e.0 == "vertex" => e, _ => return if elems.iter().any(|e| e.0 == "vertex") { 3 } else { 2 } };
+    let mut off = [usize::MAX; 14];
+    let mut rec = 0usize;
+    for (ty, name) in &v.2 {
+        if let Some(k) = PLY_PROPS.iter().position(|p| *p == name) {
+            if ty != "float" && ty != "float32" { bad_type = true; }
+            off[k] = rec;
+        }
+        rec += type_size(ty);
+    }
+    if off.iter().any(|&o| o == usize::MAX) { return 2; }
+    if !little || bad_type || rec == 0 { return 3; }
+    g.splat = false; g.compressed = false; g.rec = rec; g.off = off;
+    o.clear();
+    o.extend_from_slice(&[v.1 as f64, at as f64, rec as f64, 1.0, 0.0, 0.0]);
+    0
+}
+
+/// 圧縮 PLY の chunk の表 (f32 × 18 × 塊の数) を置く。返り 0 = できた、1 = 大きさが合わない
+#[no_mangle]
+pub unsafe extern "C" fn gs_set_chunks(data: *const u8, len: usize) -> u32 {
+    if len == 0 || len % 72 != 0 { return 1; }
+    let d = bytes(data, len);
+    st().chunks = d.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+    0
+}
+
+/// .splat (32 バイト / 点) の点の数。返り 0 = できた (OUT_F64 = [点の数, 0, 32])、1 = 大きさが 32 の倍数でない
+#[no_mangle]
+pub unsafe extern "C" fn gs_head_splat(len: usize) -> u32 {
+    if len == 0 || len % 32 != 0 { return 1; }
+    let g = st();
+    g.splat = true; g.compressed = false; g.rec = 32;
+    let o = &mut *std::ptr::addr_of_mut!(OUT_F64);
+    o.clear();
+    o.extend_from_slice(&[(len / 32) as f64, 0.0, 32.0, 0.0, 0.0, 0.0]);
+    0
+}
+
+/// 読みを始める。total 点のうち max 点ほどを残す (step 個おき)。返り: 間引きの step
+#[no_mangle]
+pub extern "C" fn gs_begin(total: usize, max: usize) -> usize {
+    let g = st();
+    g.step = if max == 0 || total <= max { 1 } else { total.div_ceil(max) };
+    g.out = Vec::with_capacity(total.min(max.max(1)) * 16);
+    g.idx = Vec::new();
+    g.step
+}
+
+fn f32le(b: &[u8], at: usize) -> f32 { f32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]) }
+
+/// 1 点の (位置・色・不透明度・大きさ・回転) を出力の 16 個にする。壊れた値 (有限でない) の点は false
+fn push(out: &mut Vec<f32>, p: [f32; 3], col: [f32; 3], op: f32, s: [f32; 3], q: [f32; 4]) -> bool {
+    let all = [p[0], p[1], p[2], col[0], col[1], col[2], op, s[0], s[1], s[2], q[0], q[1], q[2], q[3]];
+    if all.iter().any(|v| !v.is_finite()) { return false; }
+    let (mut w, mut x, mut y, mut z) = (q[0], q[1], q[2], q[3]);
+    let l = (w * w + x * x + y * y + z * z).sqrt();
+    if l > 1e-12 { w /= l; x /= l; y /= l; z /= l; } else { w = 1.0; x = 0.0; y = 0.0; z = 0.0; }
+    // 回転行列 R (行 r0・r1・r2)
+    let r = [
+        [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - w * z), 2.0 * (x * z + w * y)],
+        [2.0 * (x * y + w * z), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - w * x)],
+        [2.0 * (x * z - w * y), 2.0 * (y * z + w * x), 1.0 - 2.0 * (x * x + y * y)],
+    ];
+    let s2 = [s[0] * s[0], s[1] * s[1], s[2] * s[2]];
+    let c = |i: usize, j: usize| r[i][0] * r[j][0] * s2[0] + r[i][1] * r[j][1] * s2[1] + r[i][2] * r[j][2] * s2[2];
+    out.extend_from_slice(&[p[0], p[1], p[2], op, col[0], col[1], col[2], c(0, 0), c(0, 1), c(0, 2), c(1, 1), c(1, 2), c(2, 2), 0.0, 0.0, 0.0]);
+    true
+}
+
+/// 先頭の点が全体の何番目 (first) かを渡して、whole 個の記録を読む。返り: ここまでに残した点の数
+#[no_mangle]
+pub unsafe extern "C" fn gs_chunk(data: *const u8, len: usize, first: usize) -> usize {
+    let g = st();
+    let d = bytes(data, len);
+    let n = len / g.rec.max(1);
+    let (rec, step, splat, off) = (g.rec, g.step, g.splat, g.off);
+    for i in 0..n {
+        if (first + i) % step != 0 { continue; }
+        let b = &d[i * rec..(i + 1) * rec];
+        if g.compressed {
+            let c = (first + i) / 256;
+            if (c + 1) * 18 > g.chunks.len() { continue; }
+            let ch: [f32; 18] = g.chunks[c * 18..c * 18 + 18].try_into().unwrap();
+            let u = |k: usize| u32::from_le_bytes([b[k * 4], b[k * 4 + 1], b[k * 4 + 2], b[k * 4 + 3]]);
+            let lerp = |a: f32, b: f32, t: f32| a + (b - a) * t;
+            let (pp, pr, ps, pc) = (u(0), u(1), u(2), u(3));
+            let t3 = |v: u32| [((v >> 21) & 0x7ff) as f32 / 2047.0, ((v >> 11) & 0x3ff) as f32 / 1023.0, (v & 0x7ff) as f32 / 2047.0];
+            let (tp, ts) = (t3(pp), t3(ps));
+            let p = [lerp(ch[0], ch[3], tp[0]), lerp(ch[1], ch[4], tp[1]), lerp(ch[2], ch[5], tp[2])];
+            let s = [lerp(ch[6], ch[9], ts[0]).exp(), lerp(ch[7], ch[10], ts[1]).exp(), lerp(ch[8], ch[11], ts[2]).exp()];
+            let col = [lerp(ch[12], ch[15], ((pc >> 24) & 255) as f32 / 255.0).clamp(0.0, 1.0), lerp(ch[13], ch[16], ((pc >> 16) & 255) as f32 / 255.0).clamp(0.0, 1.0), lerp(ch[14], ch[17], ((pc >> 8) & 255) as f32 / 255.0).clamp(0.0, 1.0)];
+            // 回転: 一番大きい成分 (上 2 ビットの番号) を除いた 3 つを 10 ビットずつ。順番は w x y z (rot_0〜3)
+            let sq = std::f32::consts::SQRT_2;
+            let cm = [((pr >> 20) & 1023) as f32 / 1023.0 - 0.5, ((pr >> 10) & 1023) as f32 / 1023.0 - 0.5, (pr & 1023) as f32 / 1023.0 - 0.5].map(|v| v * sq);
+            let m = (1.0 - (cm[0] * cm[0] + cm[1] * cm[1] + cm[2] * cm[2])).max(0.0).sqrt();
+            let mut q = [0f32; 4];
+            let (mut k, big) = (0, (pr >> 30) as usize);
+            for (j, qj) in q.iter_mut().enumerate() { if j == big { *qj = m; } else { *qj = cm[k]; k += 1; } }
+            push(&mut g.out, p, col, (pc & 255) as f32 / 255.0, s, q);
+            continue;
+        }
+        if splat {
+            let p = [f32le(b, 0), f32le(b, 4), f32le(b, 8)];
+            let s = [f32le(b, 12), f32le(b, 16), f32le(b, 20)];
+            let col = [b[24] as f32 / 255.0, b[25] as f32 / 255.0, b[26] as f32 / 255.0];
+            let q = [(b[28] as f32 - 128.0) / 128.0, (b[29] as f32 - 128.0) / 128.0, (b[30] as f32 - 128.0) / 128.0, (b[31] as f32 - 128.0) / 128.0];
+            push(&mut g.out, p, col, b[27] as f32 / 255.0, s, q);
+        } else {
+            let v = |k: usize| f32le(b, off[k]);
+            let p = [v(0), v(1), v(2)];
+            let col = [(0.5 + SH0 * v(3)).clamp(0.0, 1.0), (0.5 + SH0 * v(4)).clamp(0.0, 1.0), (0.5 + SH0 * v(5)).clamp(0.0, 1.0)];
+            let op = 1.0 / (1.0 + (-v(6)).exp());
+            let s = [v(7).exp(), v(8).exp(), v(9).exp()];
+            push(&mut g.out, p, col, op, s, [v(10), v(11), v(12), v(13)]);
+        }
+    }
+    g.out.len() / 16
+}
+
+#[no_mangle]
+pub extern "C" fn gs_ptr() -> *const f32 { st().out.as_ptr() }
+#[no_mangle]
+pub extern "C" fn gs_count() -> usize { st().out.len() / 16 }
+/// 読んだ点・並び・射影を放す
+#[no_mangle]
+pub extern "C" fn gs_free() { let g = st(); g.out = Vec::new(); g.idx = Vec::new(); g.proj = Vec::new(); }
+
+/// 中心と広がり。外れた点 (浮いたごみ) に引かれないよう、二乗平均の 3 倍より遠い点を除いて 2 回求める。OUT_F64 = [cx, cy, cz, 半径]
+#[no_mangle]
+pub unsafe extern "C" fn gs_bounds() {
+    let o = &st().out;
+    let n = o.len() / 16;
+    let (mut c, mut rad) = ([0f64; 3], f64::INFINITY);
+    for pass in 0..3 {
+        let (mut s, mut cnt) = ([0f64; 3], 0usize);
+        for i in 0..n {
+            let p = [o[i * 16] as f64, o[i * 16 + 1] as f64, o[i * 16 + 2] as f64];
+            if pass > 0 { let d2 = (p[0] - c[0]).powi(2) + (p[1] - c[1]).powi(2) + (p[2] - c[2]).powi(2); if d2 > rad * rad * 9.0 { continue; } }
+            s[0] += p[0]; s[1] += p[1]; s[2] += p[2]; cnt += 1;
+        }
+        if cnt == 0 { break; }
+        c = [s[0] / cnt as f64, s[1] / cnt as f64, s[2] / cnt as f64];
+        let mut q = 0f64;
+        let mut m = 0usize;
+        for i in 0..n {
+            let d2 = (o[i * 16] as f64 - c[0]).powi(2) + (o[i * 16 + 1] as f64 - c[1]).powi(2) + (o[i * 16 + 2] as f64 - c[2]).powi(2);
+            if pass > 0 && d2 > rad * rad * 9.0 { continue; }
+            q += d2; m += 1;
+        }
+        rad = if m > 0 { (q / m as f64).sqrt() } else { 1.0 };
+    }
+    let o = &mut *std::ptr::addr_of_mut!(OUT_F64);
+    o.clear();
+    o.extend_from_slice(&[c[0], c[1], c[2], if rad.is_finite() && rad > 0.0 { rad } else { 1.0 }]);
+}
+
+/// 視線の向き (dx dy dz) への距離で奥から手前に並べた番号を作る。返り: 点の数
+#[no_mangle]
+pub extern "C" fn gs_sort(dx: f32, dy: f32, dz: f32) -> usize {
+    let g = st();
+    let o = &g.out;
+    let n = o.len() / 16;
+    let mut key = Vec::with_capacity(n);
+    let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
+    for i in 0..n {
+        let k = o[i * 16] * dx + o[i * 16 + 1] * dy + o[i * 16 + 2] * dz;
+        lo = lo.min(k); hi = hi.max(k);
+        key.push(k);
+    }
+    let sc = if hi > lo { 65535.0 / (hi - lo) } else { 0.0 };
+    let bucket = |k: f32| 65535 - (((k - lo) * sc) as usize).min(65535);   // 遠い (キーが大きい) ほど先
+    let mut cnt = vec![0u32; 65537];
+    for &k in &key { cnt[bucket(k) + 1] += 1; }
+    for i in 0..65536 { cnt[i + 1] += cnt[i]; }
+    g.idx.clear();
+    g.idx.resize(n, 0);
+    for (i, &k) in key.iter().enumerate() {
+        let b = bucket(k);
+        g.idx[cnt[b] as usize] = i as u32;
+        cnt[b] += 1;
+    }
+    n
+}
+#[no_mangle]
+pub extern "C" fn gs_idx_ptr() -> *const u32 { st().idx.as_ptr() }
+
+/// canvas の描き手のために、並べた順の every 個おきの点を画面の 2 次元の楕円にする (gs-gl.ts のシェーダーと同じ式)。
+/// view は目の座標への 4×4 (WebGL の並び)、fx fy は画素の焦点距離、vw vh は画素の大きさ、near はこれより手前を描かない距離。1 個ごとに 10 個の f32:
+/// [中心 x y (画素。上が 0)、長軸 x y、短軸 x y (画素)、r g b 不透明度]。返り: 作った数
+#[no_mangle]
+pub unsafe extern "C" fn gs_project(view: *const f32, fx: f32, fy: f32, vw: f32, vh: f32, near: f32, every: usize, max: usize) -> usize {
+    let g = st();
+    let m = std::slice::from_raw_parts(view, 16);
+    g.proj.clear();
+    let every = every.max(1);
+    let n = g.idx.len();
+    let mut k = 0;
+    while k < n {
+        let i = g.idx[k] as usize;
+        k += every;
+        let o = &g.out[i * 16..i * 16 + 16];
+        let (px, py, pz) = (o[0], o[1], o[2]);
+        let cx = m[0] * px + m[4] * py + m[8] * pz + m[12];
+        let cy = m[1] * px + m[5] * py + m[9] * pz + m[13];
+        let cz = m[2] * px + m[6] * py + m[10] * pz + m[14];
+        let tz = -cz;
+        if tz < near { continue; }
+        let sx = fx * cx / tz;
+        let sy = fy * cy / tz;
+        if sx.abs() > vw * 0.5 * 1.3 || sy.abs() > vh * 0.5 * 1.3 { continue; }
+        // J W Σ Wᵀ Jᵀ (W は view の左上の 3×3)
+        let w = [[m[0], m[4], m[8]], [m[1], m[5], m[9]], [m[2], m[6], m[10]]];
+        let cov = [[o[7], o[8], o[9]], [o[8], o[10], o[11]], [o[9], o[11], o[12]]];
+        let j = [[fx / tz, 0.0, fx * cx / (tz * tz)], [0.0, fy / tz, fy * cy / (tz * tz)]];
+        let mut t = [[0f32; 3]; 2];   // J W
+        for a in 0..2 { for b in 0..3 { t[a][b] = j[a][0] * w[0][b] + j[a][1] * w[1][b] + j[a][2] * w[2][b]; } }
+        let mut tc = [[0f32; 3]; 2];  // J W Σ
+        for a in 0..2 { for b in 0..3 { tc[a][b] = t[a][0] * cov[0][b] + t[a][1] * cov[1][b] + t[a][2] * cov[2][b]; } }
+        let a = tc[0][0] * t[0][0] + tc[0][1] * t[0][1] + tc[0][2] * t[0][2] + 0.3;
+        let b = tc[0][0] * t[1][0] + tc[0][1] * t[1][1] + tc[0][2] * t[1][2];
+        let c = tc[1][0] * t[1][0] + tc[1][1] * t[1][1] + tc[1][2] * t[1][2] + 0.3;
+        let mid = 0.5 * (a + c);
+        let rad = (((a - c) * 0.5).powi(2) + b * b).sqrt();
+        let l1 = mid + rad;
+        let l2 = (mid - rad).max(0.1);
+        let dv = { let (x, y) = (b, l1 - a); let l = (x * x + y * y).sqrt(); if l > 1e-9 { (x / l, y / l) } else { (1.0, 0.0) } };
+        let (ma, mi) = ((2.0 * l1).sqrt().min(1024.0), (2.0 * l2).sqrt().min(1024.0));
+        // 画面は上が 0 なので y を反転する
+        g.proj.extend_from_slice(&[vw * 0.5 + sx, vh * 0.5 - sy, dv.0 * ma, -dv.1 * ma, dv.1 * mi, dv.0 * mi, o[4], o[5], o[6], o[3]]);
+        if g.proj.len() >= max * 10 { break; }
+    }
+    g.proj.len() / 10
+}
+#[no_mangle]
+pub extern "C" fn gs_proj_ptr() -> *const f32 { st().proj.as_ptr() }
