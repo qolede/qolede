@@ -1,9 +1,9 @@
-import { OfficeError, diagonalLinesCss, ooxmlAll, ooxmlAttr, fontStack, imagePlaceholder, ooxmlChild, ooxmlChildren, ooxmlNum, ptToPx, readRels, safeUrl, svgEl } from './prelude';
+import { OfficeError, diagonalLinesCss, ooxmlAll, fontStack, imagePlaceholder, ooxmlChild, ooxmlChildren, ptToPx, readRels, safeUrl, svgEl } from './prelude';
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { ommlParaMaths, ommlToMath } from './omml';
 import { mathDom } from './odf-math';
 import { Dml } from './dml';
-import { DocxDoc, applyProps, descendants, fieldKind, paraItems, readDrawing, readRPr, readSectPr, readTblPr, readTcPr, readTrPr, roman, runItems, simpleFlow, tblLookOf, tblPrInto, tcPrInto, readVml, wBorderCss } from './docx';
+import { DocxDoc, applyProps, descendants, fieldKind, paraItems, readDrawing, readRPr, readSectPr, readTbl, roman, runItems, simpleFlow, tblLookOf, tblPrInto, tcPrInto, readVml, wBorderCss } from './docx';
 import { TWIPS_PER_PT, twPx } from './units';
 import type { OfficeRel } from './prelude';
 import type { DmlCtx } from './dml';
@@ -620,7 +620,11 @@ const docxFlow = {
   // ---- 表 -----------------------------------------------------------------------------------
   async renderTable(tbl: Element, ctx: WRenderCtx) {
     // 【変更 0.10784】表・行・セルの設定の読みは rust/kernels/src/docx.rs (tblpr_json・trpr_json・tcpr_json)。ここは前と同じ順に重ねるだけ
-    const tblP = readTblPr(ooxmlChild(tbl, 'tblPr'));
+    // 【変更 0.11212】行・セルの並び (sdt・customXml の中をほどく)・列の幅・設定は rust/kernels/src/docx.rs の tbl_json (0.11211 までは tests/unit/ref/docx-tbl-ts.ts)
+    const tr0 = readTbl(tbl);
+    let tels: Element[] | null = null;
+    const tel = (i: number) => (tels ??= descendants(tbl))[i];
+    const tblP = tr0.t;
     const sid = tblP?.sid || this.defTableStyle;
     const T = this.styleT(sid) || { tblPr: [] as TblProps[], tcPr: [] as TcProps[], pPr: {}, rPr: {}, cond: new Map() };
     // 【変更 0.3485】rowBand・colBand: 縞模様の行・列の数 (tblStyleRowBandSize・tblStyleColBandSize)
@@ -629,26 +633,20 @@ const docxFlow = {
     tblPrInto(tp, tblP);
     // 表の見た目の選び (w:tblLook)
     const look = tblLookOf(tblP);
-    const grid = ooxmlChildren(ooxmlChild(tbl, 'tblGrid'), 'gridCol').map(g => ooxmlNum(ooxmlAttr(g, 'w'), 0));
+    const grid = tr0.g;
     const nGrid = grid.length;
     // 行と、各セルの開始列 (グリッド上)
     const rows = [];
-    const rowEls: Element[] = [];
-    const flatRows = (el: Element | null) => { for (const c of ooxmlChildren(el)) { if (c.localName === 'tr') rowEls.push(c); else if (c.localName === 'sdt') flatRows(ooxmlChild(c, 'sdtContent')); else if (c.localName === 'customXml') flatRows(c); } };
-    flatRows(tbl);
-    for (const tr of rowEls) {
-      const trPr = readTrPr(ooxmlChild(tr, 'trPr'));
+    for (const rd of tr0.r) {
+      const tr = tel(rd.k);
+      const trPr = rd.p;
       if (trPr?.del) continue;   // 【追加 0.3485】変更履歴で削除した行は出さない (Word の最終版の表示と同じ。I9)
       const before = trPr ? trPr.before : 0, after = trPr ? trPr.after : 0;
       const cells: { tc: Element; tcPr: TcProps | null; g: number; span: number; vm: string | null; rs: number; hidden?: boolean }[] = [];
       let g = before;
-      const tcs: Element[] = [];
-      const flatCells = (el: Element | null) => { for (const c of ooxmlChildren(el)) { if (c.localName === 'tc') tcs.push(c); else if (c.localName === 'sdt') flatCells(ooxmlChild(c, 'sdtContent')); else if (c.localName === 'customXml') flatCells(c); } };
-      flatCells(tr);
-      for (const tc of tcs) {
-        const tcPr = readTcPr(ooxmlChild(tc, 'tcPr'));
+      for (const [ti, tcPr] of rd.c) {
         const span = tcPr ? tcPr.span : 1;
-        cells.push({ tc, tcPr, g, span, vm: tcPr ? tcPr.vm : null, rs: 1 });
+        cells.push({ tc: tel(ti), tcPr, g, span, vm: tcPr ? tcPr.vm : null, rs: 1 });
         g += span;
       }
       rows.push({ tr, trPr, before, after, cells, end: g });
