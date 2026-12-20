@@ -2,7 +2,6 @@ import { CadEntity, Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument
 import { DocumentPostProcessor } from './post-process';
 import { ELLIPSE_PARAM_MAX, SXF_CURVE_MEMBERS } from '../common/limits';   // 【追加 0.858】【変更 0.10971】ELLIPSE_PARAM_MAX (部品に渡す)
 import { SxfConstants } from './sxf-constants';   // 【変更 0.446】0.445 まではこのファイルの中にあった
-import { sxfFixedProps } from './sxf-annot';   // 【追加 0.974】
 import { SXF_TILE_MAX, SXF_TILE_SEGS } from './sxf-hatch';   // 【追加 0.10971】部品に渡す
 import { SxfCheck } from './sxf-check';   // 【追加 0.974】
 import type { SxfDimFact } from './sxf-check';   // 【追加 0.7902】
@@ -61,7 +60,15 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
  * 【追加 0.10972】部品 (rust/kernels の sxf_feat.rs の Ctx::put_ents・finish) が書いた文字・点・輪・属性・図形を物にする (SFC・P21 のフィーチャと AP202 が使う。
  * 0.10971 は sxfFeatDoc の中)。at は図形の後ろの位置
  */
-export function sxfFeatOut(o: Float64Array, pool: Uint8Array) {
+/** 用紙に固定する記号の属性 (実線・置き場所つき)。【変更 0.10973】0.10972 までは sxf-annot.ts (矢印・点マーカの形は部品の sxf_feat.rs) */
+export function sxfFixedProps(p: EntityProperties, x: number, y: number): EntityProperties {
+  const np = EntityProperties.of(p.handle || '', p.layerName, p.color, 'CONTINUOUS', p.lineWeightMm);
+  np.sxfColorCode = p.sxfColorCode;
+  np.fixAt = new Point2D(x, y);
+  return np;
+}
+/** 部品の結果の並びから物を作る。base を渡すと属性 0 をその物にする (【追加 0.10973】Jw_cad の点の矢印・点マーカー、sxf_mark) */
+export function sxfFeatOut(o: Float64Array, pool: Uint8Array, base?: EntityProperties) {
   // 文字の表 (並びの頭に終わりの位置) と中身 (UTF-16。対になっていないサロゲートもそのまま)
   const u16 = new Uint16Array(pool.buffer, pool.byteOffset, pool.byteLength >> 1);
   let i = 0;
@@ -92,6 +99,7 @@ export function sxfFeatOut(o: Float64Array, pool: Uint8Array) {
       props.push(np);
       i += 3;
     }
+    if (base && props.length === 1) props[0] = base;
   }
   const V = (id: number) => new CadPolyline.Vertex(pts[id]);
   const ents: CadEntity[] = [];
