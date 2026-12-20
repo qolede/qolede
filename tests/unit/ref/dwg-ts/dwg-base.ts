@@ -2,7 +2,8 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
 import { GeoDataReader } from './geodata';   // 【追加 0.1183】
 import { SortEnts } from '../../../../src/cad-engine/sortents';   // 【追加 0.1184】
-import { XClip, xclipPolygon } from '../../../../src/cad-engine/xclip';   // 【追加 0.1185】
+import { XClip } from '../../../../src/cad-engine/xclip';
+import { xclipPolygon } from '../xclip-poly-ts';   // 【変更 0.11004】本体から消したので凍結した写し
 import type { SortTable } from '../../../../src/cad-engine/sortents';
 import type { CadActiveView, CadGeoData } from '../../../../src/cad-engine/model';
 import { FormatError } from '../../../../src/common/errors';   // 【追加 0.995】

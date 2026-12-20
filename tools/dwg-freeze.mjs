@@ -13,7 +13,7 @@ const SRC = path.join(ROOT, 'src/cad-engine');
 const OUT = path.join(ROOT, 'tests/unit/ref/dwg-ts');
 // R13 以降の DWG の読み取り (R12 以前の dwg-r12.ts は別に移すので写さず src/ を使う)
 const FILES = ['dwg.ts', 'dwg-base.ts', 'dwg-bits.ts', 'dwg-2000.ts', 'dwg-2004.ts', 'dwg-2007.ts', 'dwg-2010.ts', 'dwg-container.ts',
-  'dwg-helpers.ts', 'dwg-hatch.ts', 'dwg-annot.ts', 'dwg-info.ts', 'dwg-acds.ts', 'geodata.ts', 'proxy-graphics.ts'];
+  'dwg-helpers.ts', 'dwg-hatch.ts', 'dwg-annot.ts', 'dwg-info.ts', 'dwg-acds.ts', 'proxy-graphics.ts'];   // 【変更 0.11004】geodata.ts は消した (凍結した写しは前のまま)
 
 const force = process.argv.includes('--force');
 if (fs.existsSync(OUT) && !force) { console.error('既に ' + path.relative(ROOT, OUT) + ' があります (写し直すときは --force)'); process.exit(1); }

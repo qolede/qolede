@@ -1,11 +1,10 @@
-import { GeoDataReader } from './geodata';   // 【追加 0.1183】
 import { SortEnts } from './sortents';   // 【追加 0.1184】
 import type { SortTable } from './sortents';
 import { XClip } from './xclip';   // 【追加 0.1185】
 import { buildDimension } from './dim-build';   // 【追加 0.3432】
 import type { DimGeom, DimStyleVars } from './dim-build';
 import { hatchGradient, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, decodeCadTextCodes, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D } from './model';
-import type { HatchPatLine, SxfRaster } from './model';   // 【追加 0.706】
+import type { CadGeoData, HatchPatLine, SxfRaster } from './model';   // 【追加 0.706】
 import { DocumentPostProcessor } from './post-process';
 import { CAD_EXPAND_DOC_ENTITIES, DXF_LTYPE_DASHES } from '../common/limits';   // 【追加 0.760】【変更 0.857】【変更 0.10851】DWG_ITEM_COUNT は dxf_doc.rs の ITEM_COUNT
 import { sjisLooksJapanese } from '../common/text-encoding';   // 【追加 0.2501】宣言が Windows-1252 の Shift_JIS (P6)
@@ -88,7 +87,7 @@ interface DxfSections { sections: Record<string, DxfCode[]>; plans: { ents: DxfP
 /** 【追加 0.10860】OBJECTS の残りと ACDSDATA の読み (dxf_objects.rs の dxf_doc_objects・dxf_doc_acds)。数の null は NaN */
 interface DxfObjectsRead {
   sort: [string, [string, string][]][];   // 描く順の表: 持ち主, [図形, 並べ替え] (大文字の 16 進)
-  xclip: [string, (number | null)[], (number | null)[], (number | null)[] | null][];   // 切り抜き: 挿入, 境界の x, y…, 4×3 の行列, 反転の内側
+  xclip: [string, (number | null)[], number][];   // 切り抜き: 挿入, ブロックの座標の境界の x, y…, 反転なら 1 (【変更 0.11004】多角形まで部品で)
   geo: [number | null, number | null, number | null, number | null, number | null, number | null, number | null, number | null, number | null, number | null, string, string] | null;
   info: [number, string | number][];   // 図面のプロパティ: [群コード, 生の文字 (2〜9・300〜309) か正の数 (40〜42)]
   acds: Map<string, Uint8Array> | null;
@@ -1041,13 +1040,14 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   /** 【追加 0.10860】ブロックの切り抜き (読みは dxf_objects.rs。0.10859 までは xclip.ts の XClip.fromDxf)。境界の多角形にするのは DWG と同じ xclip.ts */
   static xclipOf(objects: DxfObjectsRead) {
-    return XClip.fromRead(objects.xclip.map(([h, p, m, q]) => [h, p.map(num), m.map(num), q && q.map(num)]));
+    return XClip.fromRead(objects.xclip.map(([h, p, inv]) => [h, p.map(num), inv]));
   }
-  /** 【追加 0.10860】地理的位置 (読みは dxf_objects.rs。0.10859 までは geodata.ts の GeoDataReader.fromDxf)。値を整えるのは DWG と同じ norm */
-  static geoDataOf(objects: DxfObjectsRead) {
+  /** 【追加 0.10860】地理的位置 (読みは dxf_objects.rs。0.10859 までは geodata.ts の GeoDataReader.fromDxf)。
+   *  【変更 0.11004】値を整える所 (0.11003 までの geodata.ts の GeoDataReader.norm) も DWG と同じ cad_geom.rs で。使えなければ部品が null */
+  static geoDataOf(objects: DxfObjectsRead): CadGeoData | null {
     const g = objects.geo;
     if (!g) return null;
-    return GeoDataReader.norm({ ver: num(g[0]), type: num(g[1]), design: [num(g[2]), num(g[3])], ref: [num(g[4]), num(g[5])], hScale: num(g[6]), hUnits: num(g[7]), north: [num(g[8]), num(g[9])], cs: g[10], rss: g[11] });
+    return { ver: num(g[0]), type: num(g[1]), design: [num(g[2]), num(g[3])], ref: [num(g[4]), num(g[5])], hScale: num(g[6]), hUnits: num(g[7]), north: [num(g[8]), num(g[9])], cs: String(g[10] || ''), rss: String(g[11] || '') };
   }
   // -------------------------------------------------------------------------------------------------
   /** 【追加 0.1221】複数行の属性 (ATTRIB・ATTDEF、R2018 から) の埋め込みの MTEXT を描く。無ければ null。
