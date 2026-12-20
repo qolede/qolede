@@ -511,4 +511,5 @@ export const GS_MAX_SPLATS = 4_000_000;             // 残すガウスの数 (�
 export const GS_CHUNK_BYTES = mb(8);                // 1 回に部品へ渡す読みの塊
 export const GS_HEAD_BYTES = 64 * 1024;             // PLY の見出しを読む頭の大きさ
 export const GS_SPZ_BYTES = mb(600);                // SPZ を gzip から展開した後の大きさの上限 (展開した全体を部品の記憶に置くため。点 2000 万個ほど)
+export const GS_GLB_BYTES = mb(600);                // .glb の BIN の塊の大きさの上限 (全体を部品の記憶に置くため)
 export const GS_CANVAS_SPLATS = 40000;              // canvas の描き手が 1 コマに描く楕円の数 (これより多ければ間引く)

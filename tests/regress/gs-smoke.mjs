@@ -38,18 +38,19 @@ try {
     await page.locator('#folder-btn').first().click({ timeout: 3000 });
     await page.waitForFunction(() => getComputedStyle(document.getElementById('start-screen')).display === 'none', null, { timeout: 30000 });
     for (const n of names) {
+      // .glb は「3D・部品」の入口 (文書の画面) から開くので、画面の id は問わず canvas と情報の欄で見る
       await page.evaluate(x => window.EDelivViewer.jumpToFileName(x), n);
-      await page.waitForFunction(() => { const v = document.getElementById('view-points'); return v && getComputedStyle(v).display !== 'none' && v.querySelector('canvas.pv-canvas') && /ガウス/.test(v.querySelector('.pv-info')?.textContent || ''); }, null, { timeout: 60000 });
+      await page.waitForFunction(() => { const c = document.querySelector('canvas.pv-canvas'); return c && c.offsetParent !== null && /ガウス/.test(document.querySelector('.pv-info')?.textContent || ''); }, null, { timeout: 60000 });
       await page.waitForTimeout(800);
-      const info = await page.evaluate(() => document.querySelector('#view-points .pv-info').textContent);
+      const info = await page.evaluate(() => document.querySelector('.pv-info').textContent);
       check(engine + ' ' + n + ' が開く', /20,000 個のガウス/.test(info), info);
-      const png = await page.locator('#view-points canvas.pv-canvas').screenshot();
+      const png = await page.locator('canvas.pv-canvas').screenshot();
       if (shots) fs.writeFileSync(path.join(shots, engine + '-' + n + '.png'), png);
       check(engine + ' ' + n + ' に絵が描かれている', png.length > 20000, png.length + ' バイト');
       // 回して描き直す
       await page.mouse.move(600, 400); await page.mouse.down(); await page.mouse.move(700, 380, { steps: 5 }); await page.mouse.up();
       await page.waitForTimeout(500);
-      const png2 = await page.locator('#view-points canvas.pv-canvas').screenshot();
+      const png2 = await page.locator('canvas.pv-canvas').screenshot();
       check(engine + ' ' + n + ' を回すと絵が変わる', Buffer.compare(png, png2) !== 0);
     }
     await ctx.close();
