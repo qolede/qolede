@@ -100,7 +100,7 @@
   "match": "new DOMParser().parseFromString(clean(), 'text/xml')",
   "method": "parse-only",
   "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値",
-  "count": 2
+  "count": 1
  },
  {
   "file": "app/shell/tree-view.ts",

@@ -262,6 +262,7 @@ export interface KernelsExports {
   scan_hints(id: number, idx: number, rec: number): number;   // 【追加 0.11091】pickXmlTarget の手掛かり
   scan_note(id: number, idx: number, leaf: number, prof: number, p: number, n: number): number;   // 【追加 0.11171】管理ファイルに書かれた順・管理番号・日付を集める
   scan_orders(id: number): number;   // 【追加 0.11171】集めた記載
+  scan_info(id: number, idx: number): number;   // 【追加 0.11181】全体の管理ファイルの工事名称・発注者など (projectInfo と根の名前)
   scan_smart(id: number, idx: number, rec: number, p: number, n: number): number;   // 【追加 0.11151】記録の表題・種類 (extractSmartLabel)
   scan_end(id: number): void;   // 【追加 0.11071】
   lx_prof(p: number, n: number, mode: number, abs: number): number;   // 【追加 0.10944】縦断・横断・測点の付け替え (lx_prof.rs)

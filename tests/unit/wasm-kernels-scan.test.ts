@@ -8,6 +8,7 @@ import { metaScan, type MetaXmlFile } from '../../src/app/delivery/meta-scan';
 import * as Ref from './ref/folder-scan-ts/pass1';
 import { detectXmlProfileRef, extractFolderItems } from './ref/folder-scan-ts/items';
 import { extractSmartLabel as refSmart } from './ref/folder-scan-ts/smart';
+import { projectInfoRef } from './ref/folder-scan-ts/info';
 import { extractGroupPath, extractRecordItems, findRecordNode, recordLeaves } from '../../src/app/delivery/file-kinds';
 
 const N = Number(process.env.KERNELS_FUZZ || 400);
@@ -21,7 +22,7 @@ const FILES = ['P0001.JPG', 'p0002.jpg', 'DRAW001.P21', 'MEET.PDF', 'ORG001.DOCX
 const DIRS = ['PHOTO', 'photo', 'PIC', 'DRAWINGF', 'MEET', 'OTHRS', 'ORG001', 'OTHRS/ORG001', 'PHOTO/PIC', './PHOTO/', '/PHOTO', '///PIC/', './/PHOTO', 'Sub\\Dir', 'constructor', '__proto__', 'toString', 'ICON', 'ﾌｫﾙﾀﾞ', '', 'A.B'];
 const TAGS = ['工事写真フォルダ名', '写真フォルダ名', '図面フォルダ名', 'その他フォルダ名', 'オリジナルファイルフォルダ名', 'ディレクトリ名', 'DIR_NAME', 'dir_name', 'フォルダ', 'サブフォルダ名'];
 const JPT = ['工事写真フォルダ日本語名', '写真フォルダ日本語名', '図面フォルダ日本語名', 'その他フォルダ日本語名', '日本語名', 'JPN_NAME', 'jpn', '名称'];
-const LEAF = () => pick(['工事名称', '写真ファイル名', '図面ファイル名', '打合せ簿オリジナルファイル名', '参考図ファイル名', '日本語名ファイル名', 'シリアル番号', 'value', 'a:b', 'ファイル', '写真区分', '工種', '種別', '細別', '写真-大分類', '打合せ簿種類', '管理区分', '図面種類', '対象工種', '台帳管理区分-大分類', '台帳管理区分-小分類', '工種名', 'koshu', 'photo-class', '撮影工種区分', '追加図面種類', 'ファイル参考図名', '参考図ファイル名', '報告書副題', '内容', '説明', '被写体', '工事件名', '図面名', 'FILE_NAME', 'DIR_NAME', '参考図日本語名', '写真ファイル日本語名', '報告書オリジナルファイル日本語名', '報告書名', '報告書オリジナルファイル名', 'CLASS', 'desc', 'タイトル', '図面タイトル', 'TITLE', '参考図タイトル', 'ref', '日本語名']);
+const LEAF = () => pick(['工事名称', '写真ファイル名', '図面ファイル名', '打合せ簿オリジナルファイル名', '参考図ファイル名', '日本語名ファイル名', 'シリアル番号', 'value', 'a:b', 'ファイル', '写真区分', '工種', '種別', '細別', '写真-大分類', '打合せ簿種類', '管理区分', '図面種類', '対象工種', '台帳管理区分-大分類', '台帳管理区分-小分類', '工種名', 'koshu', 'photo-class', '撮影工種区分', '追加図面種類', 'ファイル参考図名', '参考図ファイル名', '報告書副題', '内容', '説明', '被写体', '工事件名', '図面名', 'FILE_NAME', 'DIR_NAME', '参考図日本語名', '写真ファイル日本語名', '報告書オリジナルファイル日本語名', '報告書名', '報告書オリジナルファイル名', 'CLASS', 'desc', '工事番号', '発注年度', '工期開始日', '工期終了日', '住所', '住所', '受注者名', '請負者名', '発注者-大分類', '発注者-中分類', '発注者-小分類', '発注者機関名', '発注者名', 'KOUJI_NAME', '業務名称', 'GYOUMU_NAME', '受注者-名称', 'タイトル', '図面タイトル', 'TITLE', '参考図タイトル', 'ref', '日本語名']);
 const VAL = (names: string[]) => pick([...names, ...names.map(n => n.toUpperCase()), '..\\PIC\\' + pick(names), 'PIC/' + pick(names), 'NONE.JPG', '1.5', 'abc', '工事', '', 'x.toolong', 'P0003.JPG', 'A&amp;B.JPG', 'x.gif', 'a.DWFX', 'b.dwg', 'jwc', '図面 1', 'ＡＢＣ', 'Title', 'ｔ', 'a\u00a0b.txt', 'PIC/a\u00a0b.txt']);   // 名前の中の NBSP は空白と同じに引く (skim の道)
 const el = (n: string, b: string) => '<' + n + '>' + b + '</' + n + '>';
 const v = (s: string) => pick(WS) + s + pick(WS);
@@ -99,7 +100,7 @@ function newPass(names: string[], xmls: { path: string; name: string; text: stri
     for (const x of xmls) {
       const f: MetaXmlFile = { name: x.name, customPath: x.path };
       fs.push(f);
-      try { s.xml(f, x.text); out.push([f.xmlRoot, !!f.parsedDoc, '']); } catch (e) { out.push([undefined, false, String((e as Error).message)]); }
+      try { s.xml(f, x.text); out.push([f.xmlRoot, f.scanIdx !== undefined, '']); } catch (e) { out.push([undefined, false, String((e as Error).message)]); }
     }
     // 後の走査が使う XML (DOM を残したもの) の項目と種類 (extractFolderItems・detectXmlProfile)
     const used: unknown[] = [];
@@ -110,7 +111,7 @@ function newPass(names: string[], xmls: { path: string; name: string; text: stri
         const folder = FOLDERS[(l.no * 7 + i) % FOLDERS.length], actual = ACTUAL(l.text, l.no);
         const r = s.record(f, l.no, folder, actual);
         return [l.no, l.tag, l.text, r.n, r.items, r.group, s.hints(f, r.rec), s.smart(f, r.rec, actual)];
-      })]);
+      }), s.info(f)]);
     });
     return { out, folders: s.folders(), used };
   } finally { s.end(); }
@@ -138,17 +139,18 @@ describe('1 回目のなめ (scan_meta.rs) が 0.11344 の TypeScript と同じ'
   test('乱数の成果品 ' + N + ' 個', () => {
     let land = 0, skimmed = 0, kept = 0, broken = 0, folders = 0, shallow = 0, deepItems = 0, grouped = 0, numbered = 0;
     const profiles = new Set<number>();
-    let leafN = 0, grp = 0, refs = 0, hintN = 0, multi = 0, smT = 0, smY = 0, smJ = 0, smC = 0;
+    let infoN = 0, infoPl = 0, infoRoot = 0, leafN = 0, grp = 0, refs = 0, hintN = 0, multi = 0, smT = 0, smY = 0, smJ = 0, smC = 0;
     for (let i = 0; i < N; i++) {
       const c = caseOf();
       const want: any = Ref.metaPass1(c.names, c.xmls, c.skim);
-      want.used = c.xmls.filter((_, k) => want.out[k][1]).map(x => { const d = new DOMParser().parseFromString(Ref.stripXmlDeclEncoding(x.text).replace(/\bxmlns="[^"]*"/gi, ''), 'text/xml'); return [detectXmlProfileRef(d), extractFolderItems(d), extractFolderItems(d, true), refLeaves(d, c.xmls.indexOf(x))]; });
+      want.used = c.xmls.filter((_, k) => want.out[k][1]).map(x => { const d = new DOMParser().parseFromString(Ref.stripXmlDeclEncoding(x.text).replace(/\bxmlns="[^"]*"/gi, ''), 'text/xml'); return [detectXmlProfileRef(d), extractFolderItems(d), extractFolderItems(d, true), refLeaves(d, c.xmls.indexOf(x)), projectInfoRef(d)]; });
       const got = newPass(c.names, c.xmls, c.skim);
       if (JSON.stringify(got) !== JSON.stringify(want) && process.env.KERNELS_DUMP) require("fs").writeFileSync(process.env.KERNELS_DUMP, JSON.stringify({ c, got, want }, null, 1));
       if (JSON.stringify(got) !== JSON.stringify(want)) expect({ i, c, got }).toEqual({ i, c, got: want });
       for (const o of want.out) { if (o[0] === 'LandXML') land++; else if (o[2]) broken++; else if (o[1]) kept++; }
       folders += Object.keys(want.folders).length;
-      for (const u of want.used as [number, { group?: string }[], { group?: string }[], [number, string, string, number, { isRef: boolean }[], unknown, string[], { type: string; title: string; full: string }][]][]) {
+      for (const u of want.used as [number, { group?: string }[], { group?: string }[], [number, string, string, number, { isRef: boolean }[], unknown, string[], { type: string; title: string; full: string }][], { name: string; place: string; orderer: string; rootName: string | null }][]) {
+        if (u[4].name) infoN++; if (u[4].place.includes('、')) infoPl++; if (u[4].rootName) infoRoot++;
         for (const l of u[3]) { leafN++; if (l[5]) grp++; if (l[4].some(x => x.isRef)) refs++; if (l[6].length) hintN++; if (l[4].length > 1) multi++; if (l[7]?.title) smT++; if (l[7]?.type) smY++; if (l[7]?.title.includes('：')) smJ++; if (l[7]?.title.split('：').length > 2) smC++; }
         if (u[0] >= 0) profiles.add(u[0]);
         shallow += u[1].length; deepItems += u[2].length; grouped += u[2].filter(x => x.group).length; numbered += u[2].filter(x => x.group?.includes(' (')).length;
@@ -161,6 +163,10 @@ describe('1 回目のなめ (scan_meta.rs) が 0.11344 の TypeScript と同じ'
     expect(skimmed).toBeGreaterThan(N / 5);
     expect(folders).toBeGreaterThan(N / 2);
     process.stderr.write(JSON.stringify({ leafN, grp, refs, hintN, multi, smT, smY, smJ, smC }) + '\n');
+    process.stderr.write(JSON.stringify({ infoN, infoPl, infoRoot }) + '\n');
+    expect(infoN).toBeGreaterThan(N / 4);
+    expect(infoPl).toBeGreaterThan(N / 150);
+    expect(infoRoot).toBeGreaterThan(N / 4);
     expect(smT).toBeGreaterThan(leafN / 40);   // 表題・種類・「：」で 2 つ・3 つつなぐ形がそれぞれ当たる
     expect(smY).toBeGreaterThan(leafN / 60);
     expect(smJ).toBeGreaterThan(leafN / 150);
@@ -205,7 +211,7 @@ describe('1 回目のなめ (scan_meta.rs) が 0.11344 の TypeScript と同じ'
       try {
         const f: MetaXmlFile = { name: 'X.XML', customPath: 'R/PHOTO/X.XML' };
         sc.xml(f, text);
-        expect(f.parsedDoc).toBeTruthy();
+        expect(f.scanIdx).toBeDefined();
         const d = new DOMParser().parseFromString(text, 'text/xml');
         for (const l of sc.leaves(f)) for (const actual of ['A.JPG', 'B.JPG', 'Z.JPG']) {
           const r = sc.record(f, l.no, 'photo', actual);
@@ -217,6 +223,27 @@ describe('1 回目のなめ (scan_meta.rs) が 0.11344 の TypeScript と同じ'
       } finally { sc.end(); }
     }
     expect(nonEmpty).toBeGreaterThan(10);
+  });
+  test('工事名称・発注者などの取り方 (手書きの例。乱数で当たりにくい形)', () => {
+    const xmls = [
+      '<r><工事名称> </工事名称><x><工事名称>第 1\u00a0工区\n 道路</工事名称></x><発注者-大分類>国</発注者-大分類><発注者-中分類>国</発注者-中分類><発注者-小分類>事務所</発注者-小分類><発注者機関事務所名>使われない</発注者機関事務所名></r>',
+      '<r><業務名称>調査</業務名称><発注者機関事務所名>A\u3000事務所</発注者機関事務所名><受注者名>  B  </受注者名><住所>新潟</住所><住所> 新潟 </住所><住所>長岡</住所><住所></住所></r>',
+      '<r><KOUJI_NAME></KOUJI_NAME><工事名称>後</工事名称><GYOUMU_NAME>無視</GYOUMU_NAME></r>',
+      '<r><x/></r>',
+    ];
+    let seen = 0;
+    for (const text of xmls) {
+      const sc = metaScan(['a.jpg'], 1e9);
+      try {
+        const f: MetaXmlFile = { name: 'INDEX_C.XML', customPath: 'R/INDEX_C.XML' };
+        sc.xml(f, text);
+        if (f.scanIdx === undefined) continue;
+        const want = projectInfoRef(new DOMParser().parseFromString(text, 'text/xml'));
+        expect(sc.info(f)).toEqual(want);
+        if (want.name) seen++;
+      } finally { sc.end(); }
+    }
+    expect(seen).toBeGreaterThan(2);
   });
   test('会は別々 (2 つ同時に開いても混ざらない)', () => {
     const a = metaScan(['A.JPG'], 1e9), b = metaScan(['B.JPG'], 1e9);

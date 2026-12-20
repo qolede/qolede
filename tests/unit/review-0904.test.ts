@@ -397,10 +397,11 @@ describe('P10 管理ファイルでない XML の DOM は、後で使わない�
     expect(R.xmlLeafNamesFile('CgPoint', '100000.370 50000.910 10.010', map)).toBe(false);
     expect(R.xmlLeafNamesFile('備考', '1.5 m', map)).toBe(false);
   });
-  test('読み込みの走査は、使わない XML の parsedDoc をその場で消す', () => {
-    // 【変更 0.11071】1 回目のなめは meta-scan.ts (rust/kernels の scan_meta.rs)。後で使う XML だけ DOM にする
+  test('読み込みの走査は、後で使う XML も DOM にしない', () => {
+    // 【変更 0.11181】1 回目のなめは meta-scan.ts (rust/kernels の scan_meta.rs)。後で使う XML は部品が持ち、DOM を作るのは読めなかった XML の理由の字だけ
     const code = src('app/delivery/meta-scan.ts');
-    expect(code).toContain('if (r.used) f.parsedDoc = new DOMParser()');
+    expect(code).not.toContain('f.parsedDoc');
+    expect(code.match(/new DOMParser\(\)/g)!.length).toBe(1);
   });
 });
 
