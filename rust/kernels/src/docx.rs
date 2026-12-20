@@ -354,18 +354,11 @@ pub(crate) fn sect_json(s: &mut String, d: &Doc, sp: usize) {
     s.push('}');
 }
 // ---- 【追加 0.10831】ラン (w:r) の中身の並び (page-flow.ts の renderRun が子を読んでいた所。0.10784 までは tests/unit/ref/docx-run-ts.ts、【変更 0.11032】書式・図・脚注・ルビも。0.11031 までは tests/unit/ref/docx-run2-ts.ts) ----
-/// 子孫の要素の文書の順の番号 (要素の番号 → 番号。子孫でなければ u32::MAX。docx.ts の descendants と同じ順)
-fn pre_index(d: &Doc, root: usize) -> Vec<u32> {
-    let mut pre = vec![u32::MAX; d.els.len()];
-    let mut st: Vec<usize> = Vec::new();
-    for c in d.els[root].kids.iter().rev() { if let crate::xml::Child::E(k) = c { st.push(*k); } }
-    let mut n = 0u32;
-    while let Some(e) = st.pop() {
-        pre[e] = n; n += 1;
-        for c in d.els[e].kids.iter().rev() { if let crate::xml::Child::E(k) = c { st.push(*k); } }
-    }
-    pre
-}
+/// 子孫の要素の文書の順の番号 (docx.ts の descendants の何番目か)。読み手は要素を文書の順に作るので、root の子孫は root+1 から続く番号になる
+/// (部品にまとめて読ませるときに、要素ごとに全体の表を作ると文書の大きさの 2 乗になるので、引き算にした)
+struct Pre(usize);
+impl Pre { fn at(&self, x: usize) -> u32 { (x - self.0 - 1) as u32 } }
+fn pre_index(_d: &Doc, root: usize) -> Pre { Pre(root) }
 /// ooxmlAll(e, name) (要素の子孫で局所名の合うものを文書の順に。e 自身は入らない)
 fn desc_named(d: &Doc, e: Option<usize>, name: &str) -> Vec<usize> {
     let mut out = Vec::new();
@@ -410,14 +403,14 @@ pub(crate) fn run_items(s: &mut String, d: &Doc, r: usize) {
             let code = parse_hex(truthy(attr(d, c, "char")).unwrap_or(&[0x30]));
             it(s, "x"); s.push(','); json_str(s, &map_symbol(truthy(attr(d, c, "font")).unwrap_or(&[]), code));
         }
-        else if eq(ln, "drawing") { it(s, "d"); s.push(','); json_num(s, pre[c] as f64); }
-        else if eq(ln, "pict") || eq(ln, "object") { it(s, "v"); s.push(','); json_num(s, pre[c] as f64); }
+        else if eq(ln, "drawing") { it(s, "d"); s.push(','); json_num(s, pre.at(c) as f64); }
+        else if eq(ln, "pict") || eq(ln, "object") { it(s, "v"); s.push(','); json_num(s, pre.at(c) as f64); }
         else if eq(ln, "AlternateContent") {
             let dr = kid(d, Some(c), "Choice").and_then(|ch| kids(d, Some(ch), None).into_iter().find(|&k| eq(&d.els[k].local, "drawing")));
-            if let Some(k) = dr { it(s, "d"); s.push(','); json_num(s, pre[k] as f64); s.push(']'); continue; }
+            if let Some(k) = dr { it(s, "d"); s.push(','); json_num(s, pre.at(k) as f64); s.push(']'); continue; }
             for k in kids(d, kid(d, Some(c), "Fallback"), None) {
                 let kl = &d.els[k].local;
-                if eq(kl, "pict") || eq(kl, "object") { it(s, "v"); s.push(','); json_num(s, pre[k] as f64); s.push(']'); }
+                if eq(kl, "pict") || eq(kl, "object") { it(s, "v"); s.push(','); json_num(s, pre.at(k) as f64); s.push(']'); }
             }
             continue;
         }
@@ -461,7 +454,7 @@ fn para_items(s: &mut String, d: &Doc, p: usize) {
     let pre = pre_index(d, p);
     let mut ops: Vec<String> = Vec::new();
     // 入れ物 (hyperlink・fldSimple) の中を深さ順に (深さが WORD_NEST_DEPTH を超えたら読まない)
-    fn walk(d: &Doc, pre: &[u32], ops: &mut Vec<String>, parent: usize, depth: u32) {
+    fn walk(d: &Doc, pre: &Pre, ops: &mut Vec<String>, parent: usize, depth: u32) {
         if depth > WORD_NEST_DEPTH { return; }
         // inlineKids: 意味を持たない入れ物をほどく
         let mut st: Vec<(Vec<usize>, usize)> = vec![(kids(d, Some(parent), None), 0)];
@@ -473,14 +466,14 @@ fn para_items(s: &mut String, d: &Doc, p: usize) {
             if eq(ln, "sdt") { let k = kid(d, Some(c), "sdtContent"); st.push((kids(d, k, None), 0)); continue; }
             if eq(ln, "AlternateContent") { let k = kid(d, Some(c), "Choice").or_else(|| kid(d, Some(c), "Fallback")); st.push((kids(d, k, None), 0)); continue; }
             let mut o = String::new();
-            if eq(ln, "r") { o.push_str("[\"r\","); json_num(&mut o, pre[c] as f64); o.push(']'); ops.push(o); }
+            if eq(ln, "r") { o.push_str("[\"r\","); json_num(&mut o, pre.at(c) as f64); o.push(']'); ops.push(o); }
             else if eq(ln, "hyperlink") || eq(ln, "fldSimple") {
                 if eq(ln, "hyperlink") {
                     o.push_str("[\"h\","); opt_str(&mut o, rel_id(d, Some(c), "id")); o.push(','); opt_str(&mut o, attr(d, c, "anchor"));
                 } else {
                     o.push_str("[\"f\","); field_kind(&mut o, attr(d, c, "instr").unwrap_or(&[]));
                     let rpr = kids(d, Some(c), Some("r")).first().and_then(|&r| kid(d, Some(r), "rPr"));
-                    o.push(','); json_num(&mut o, rpr.map_or(-1.0, |r| pre[r] as f64));
+                    o.push(','); json_num(&mut o, rpr.map_or(-1.0, |r| pre.at(r) as f64));
                     o.push(','); opt_str(&mut o, rpr.and_then(|r| oa(d, kid(d, Some(r), "rStyle"), "val")));
                 }
                 let at = ops.len();
@@ -493,7 +486,7 @@ fn para_items(s: &mut String, d: &Doc, p: usize) {
                 if let Some(nm) = attr(d, c, "name").filter(|v| !v.is_empty() && !eq(v, "_GoBack")) { o.push_str("[\"b\","); json_str(&mut o, nm); o.push(']'); ops.push(o); }
             }
             else if eq(ln, "oMath") || eq(ln, "oMathPara") {
-                o.push_str("[\"m\","); json_num(&mut o, pre[c] as f64); o.push_str(if eq(ln, "oMathPara") { ",1]" } else { ",0]" }); ops.push(o);
+                o.push_str("[\"m\","); json_num(&mut o, pre.at(c) as f64); o.push_str(if eq(ln, "oMathPara") { ",1]" } else { ",0]" }); ops.push(o);
             }
         }
     }
@@ -567,12 +560,55 @@ pub(crate) fn drawing_json(s: &mut String, d: &Doc, dr: usize) {
     let gd = kid(d, kid(d, el, "graphic"), "graphicData");
     let node = kids(d, gd, None).first().copied();
     let pre = pre_index(d, dr);
-    s.push_str(",\"n\":"); json_num(s, node.map_or(-1.0, |n| pre[n] as f64));
+    s.push_str(",\"n\":"); json_num(s, node.map_or(-1.0, |n| pre.at(n) as f64));
     s.push_str(",\"c\":");
     match node.map(|n| &d.els[n].local[..]) { Some(l) if eq(l, "chart") => s.push_str("\"chart\""), Some(l) if eq(l, "relIds") => s.push_str("\"dgm\""), _ => s.push_str("\"o\"") }
     s.push_str(",\"r\":"); opt_str(s, rel_id(d, node, "id"));
     s.push_str(",\"m\":"); opt_str(s, rel_id(d, node, "dm"));
     s.push('}');
+}
+/// w:tbl の子の並びから、行 (w:tr) や セル (w:tc) を sdt の sdtContent と customXml の中までほどいて文書の順に集める (page-flow.ts の flatRows・flatCells)
+fn flat_named(d: &Doc, parent: usize, name: &str) -> Vec<usize> {
+    let mut out = Vec::new();
+    let mut st: Vec<(Vec<usize>, usize)> = vec![(kids(d, Some(parent), None), 0)];
+    while let Some(f) = st.last_mut() {
+        if f.1 >= f.0.len() { st.pop(); continue; }
+        let c = f.0[f.1]; f.1 += 1;
+        let ln = &d.els[c].local[..];
+        if eq(ln, name) { out.push(c); }
+        else if eq(ln, "sdt") { let k = kid(d, Some(c), "sdtContent"); st.push((kids(d, k, None), 0)); }
+        else if eq(ln, "customXml") { st.push((kids(d, Some(c), None), 0)); }
+    }
+    out
+}
+/// 【追加 0.11035】w:tbl → {t: w:tblPr の設定 (tblpr_json。無ければ null), g: 列の幅 (w:tblGrid の w:gridCol の w)、
+/// r: 行の並び [{k: w:tr の子孫の番号 (docx.ts の descendants)、p: w:trPr の設定 (無ければ null)、c: [[w:tc の番号, w:tcPr の設定 (無ければ null)]…]}…]}。
+/// 0.11034 までは page-flow.ts の renderTable が要素をたどっていた (tests/unit/ref/docx-tbl-ts.ts)
+pub(crate) fn tbl_json(s: &mut String, d: &Doc, tbl: usize) {
+    let pre = pre_index(d, tbl);
+    s.push_str("{\"t\":");
+    match kid(d, Some(tbl), "tblPr") { Some(e) => tblpr_json(s, d, e), None => s.push_str("null") }
+    s.push_str(",\"g\":[");
+    for (i, g) in kids(d, kid(d, Some(tbl), "tblGrid"), Some("gridCol")).into_iter().enumerate() {
+        if i > 0 { s.push(','); }
+        json_num(s, num_or(attr(d, g, "w"), 0.0));
+    }
+    s.push_str("],\"r\":[");
+    for (i, tr) in flat_named(d, tbl, "tr").into_iter().enumerate() {
+        if i > 0 { s.push(','); }
+        s.push_str("{\"k\":"); json_num(s, pre.at(tr) as f64);
+        s.push_str(",\"p\":");
+        match kid(d, Some(tr), "trPr") { Some(e) => trpr_json(s, d, e), None => s.push_str("null") }
+        s.push_str(",\"c\":[");
+        for (j, tc) in flat_named(d, tr, "tc").into_iter().enumerate() {
+            if j > 0 { s.push(','); }
+            s.push('['); json_num(s, pre.at(tc) as f64); s.push(',');
+            match kid(d, Some(tc), "tcPr") { Some(e) => tcpr_json(s, d, e), None => s.push_str("null") }
+            s.push(']');
+        }
+        s.push_str("]}");
+    }
+    s.push_str("]}");
 }
 // ---- 【追加 0.10881】VML の図形 (w:pict・w:object の中。page-flow.ts の vml・vmlShape と docx.ts の vmlStyle・vmlLen・vmlColor が読んでいた所。
 //      0.10832 までは tests/unit/ref/docx-vml-ts.ts) ----
@@ -813,7 +849,8 @@ fn prop_json(s: &mut String, d: &Doc, e: usize, kind: u32) {
         9 => anchor_json(s, d, e),
         10 => vml_json(s, d, e),
         11 => para_items(s, d, e),
-        _ => drawing_json(s, d, e),
+        12 => drawing_json(s, d, e),
+        _ => tbl_json(s, d, e),
     }
 }
 
@@ -829,7 +866,7 @@ pub unsafe extern "C" fn docx_prop(tp: *const u16, tn: usize, kind: u32) -> i32 
     0
 }
 
-/// 【追加 0.11031】11 = 段落 w:p の中の並び (para_items)、【追加 0.11034】12 = 図 w:drawing (drawing_json)
+/// 【追加 0.11031】11 = 段落 w:p の中の並び (para_items)、【追加 0.11034】12 = 図 w:drawing (drawing_json)、【追加 0.11035】13 = 表 w:tbl (tbl_json)
 /// 【追加 0.10781】部品 1 つの書式の要素をまとめて読む (要素ごとに部品を呼ぶと遅いので)。tp・tn は部品の XML の文字。
 /// 結果は {"n": 要素の数, "e": [[要素の番号 (文書の順), 種類, 読んだもの]…]}。種類は docx_prop と同じ (w:pPr・w:rPr・w:shd と、
 /// pBdr・tblBorders・tcBorders の子の罫線)。JS は DOM の要素を同じ順にたどって当てる (数が違えば当てずに 1 つずつ読む)
