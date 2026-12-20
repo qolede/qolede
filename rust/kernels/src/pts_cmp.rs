@@ -188,3 +188,216 @@ pub unsafe extern "C" fn cell_order(pos: *const f32, n: usize, cell: f64, swap: 
     for i in 0..n { let k = at[i] as usize; ord[cnt[k] as usize] = i as u32; cnt[k] += 1; }
     let mut out = Vec::with_capacity(n * 4); push_u32s(&mut out, &ord); set_result(out);
 }
+
+// ---- 【追加 0.12402】点群どうしの比べ (HeightGrid・NearIndex・土量)。src/app/formats/points/point-compare.ts の同名の所を移した。
+//      0.12401 までの TypeScript は tests/unit/ref/point-compare-12402-ts.ts に凍結 ----
+
+/// 点の範囲 (shown の印が 0 の点・数でない座標は入れない)。(x0, y0, x1, y1)
+fn xy_range(pos: &[f32], n: usize, mask: Option<&[u8]>) -> (f64, f64, f64, f64) {
+    let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for i in 0..n {
+        if let Some(m) = mask { if m[i] == 0 { continue; } }
+        let (x, y) = (pos[i * 3] as f64, pos[i * 3 + 1] as f64);
+        if x < x0 { x0 = x; } if x > x1 { x1 = x; } if y < y0 { y0 = y; } if y > y1 { y1 = y; }
+    }
+    (x0, y0, x1, y1)
+}
+/// 升の数が max_cells に収まるまで、cell を 2 倍にする。(i0, j0, nx, ny, cell)。収まらないまま 2000 回なら None (JS は終わらなかった所)
+fn fit_cells(x0: f64, y0: f64, x1: f64, y1: f64, org: [f64; 2], mut cell: f64, max_cells: f64) -> Option<(f64, f64, f64, f64, f64)> {
+    for _ in 0..2000 {
+        let i0 = ((x0 + org[0]) / cell).floor(); let j0 = ((y0 + org[1]) / cell).floor();
+        let nx = ((x1 + org[0]) / cell).floor() - i0 + 1.0; let ny = ((y1 + org[1]) / cell).floor() - j0 + 1.0;
+        if nx * ny <= max_cells { return Some((i0, j0, nx, ny, cell)); }
+        cell *= 2.0;
+    }
+    None
+}
+#[inline]
+fn cell_at(x: f64, y: f64, org: [f64; 2], cell: f64, i0: f64, j0: f64, nx: f64) -> f64 { (((y + org[1]) / cell).floor() - j0) * nx + ((x + org[0]) / cell).floor() - i0 }
+
+/// HeightGrid の升分け (点群を平面の升に分けた高さの平均)。
+/// F64 = [有る (0 なら空: 升が 0)、i0, j0, nx, ny, cell]、RESULT = 升ごとの和 (f64 × 升の数) に続けて 数 (u32 × 升の数)
+#[no_mangle]
+pub unsafe extern "C" fn hg_build(pos: *const f32, n: usize, o0: f64, o1: f64, o2: f64, cell: f64, shown: *const u8, max_cells: f64) {
+    let pos = f32s(pos, n * 3);
+    let mask: Option<&[u8]> = if shown.is_null() { None } else { Some(bytes(shown, n)) };
+    let (x0, y0, x1, y1) = xy_range(pos, n, mask);
+    let empty = || { OUT_F64 = vec![0.0, 0.0, 0.0, 0.0, 0.0, cell]; set_result(Vec::new()); };
+    if !(x1 >= x0) || !(x1 - x0).is_finite() || !(y1 - y0).is_finite() || !(cell > 0.0 && cell.is_finite()) { empty(); return; }
+    let Some((i0, j0, nx, ny, cell)) = fit_cells(x0, y0, x1, y1, [o0, o1], cell, max_cells) else { empty(); return; };
+    if !(nx >= 0.0 && ny >= 0.0 && nx * ny <= 2147483647.0) { empty(); return; }
+    let nc = nx as usize * ny as usize;
+    let mut sum = vec![0f64; nc];
+    let mut cnt = vec![0u32; nc];
+    for i in 0..n {
+        if let Some(m) = mask { if m[i] == 0 { continue; } }
+        let x = pos[i * 3] as f64 + o0; let y = pos[i * 3 + 1] as f64 + o1;
+        let gi = (x / cell).floor() - i0; let gj = (y / cell).floor() - j0;
+        if gi.is_nan() || gj.is_nan() || gi < 0.0 || gj < 0.0 || gi >= nx || gj >= ny { continue; }
+        let c = gj as usize * nx as usize + gi as usize;
+        sum[c] += pos[i * 3 + 2] as f64 + o2; cnt[c] += 1;
+    }
+    OUT_F64 = vec![1.0, i0, j0, nx, ny, cell];
+    let mut out = Vec::with_capacity(nc * 12);
+    for v in &sum { out.extend_from_slice(&v.to_le_bytes()); }
+    push_u32s(&mut out, &cnt);
+    set_result(out);
+}
+
+struct Hg { sum: *const f64, cnt: *const u32, i0: f64, j0: f64, nx: f64, ny: f64, cell: f64 }
+static mut HG: Hg = Hg { sum: std::ptr::null(), cnt: std::ptr::null(), i0: 0.0, j0: 0.0, nx: 0.0, ny: 0.0, cell: 1.0 };
+
+/// 升の表 (HeightGrid の sum・cnt) を受け取る (ポインターはこの部品のメモリーの中)
+#[no_mangle]
+pub unsafe extern "C" fn hg_init(sum: *const f64, cnt: *const u32, nx: f64, ny: f64, i0: f64, j0: f64, cell: f64) {
+    HG = Hg { sum, cnt, i0, j0, nx, ny, cell };
+}
+#[inline]
+unsafe fn hg_avg(c: usize) -> Option<f64> { let g = &*std::ptr::addr_of!(HG); let k = *g.cnt.add(c); if k != 0 { Some(*g.sum.add(c) / k as f64) } else { None } }
+/// 升の高さの平均 (点が無ければ NaN)
+unsafe fn hg_zat(x: f64, y: f64) -> f64 {
+    let g = &*std::ptr::addr_of!(HG);
+    let i = (x / g.cell).floor() - g.i0; let j = (y / g.cell).floor() - g.j0;
+    if !(i >= 0.0 && j >= 0.0 && i < g.nx && j < g.ny) { return f64::NAN; }   // 範囲の外・数でない
+    hg_avg((j * g.nx + i) as usize).unwrap_or(f64::NAN)
+}
+/// 升に点が無ければ、周りの 8 升の平均
+unsafe fn hg_znear(x: f64, y: f64) -> f64 {
+    let z = hg_zat(x, y);
+    if z.is_finite() { return z; }
+    let g = &*std::ptr::addr_of!(HG);
+    let i = (x / g.cell).floor() - g.i0; let j = (y / g.cell).floor() - g.j0;
+    if !(i.is_finite() && j.is_finite()) { return f64::NAN; }   // JS は無限大の升の周りを数え続けて終わらなかった
+    let (mut s, mut k) = (0f64, 0f64);
+    let mut b = j - 1.0;
+    while b <= j + 1.0 {
+        let mut a = i - 1.0;
+        while a <= i + 1.0 {
+            if !(a < 0.0 || b < 0.0 || a >= g.nx || b >= g.ny) { if let Some(v) = hg_avg((b * g.nx + a) as usize) { s += v; k += 1.0; } }
+            a += 1.0;
+        }
+        b += 1.0;
+    }
+    if k != 0.0 { s / k } else { f64::NAN }
+}
+/// 升の中心の高さを 4 つ使って滑らかに (双一次) 引く。4 つ揃わなければ znear
+unsafe fn hg_zsmooth(x: f64, y: f64) -> f64 {
+    let g = &*std::ptr::addr_of!(HG);
+    let fx = x / g.cell - g.i0 - 0.5; let fy = y / g.cell - g.j0 - 0.5;
+    let i = fx.floor(); let j = fy.floor(); let t = fx - i; let u = fy - j;
+    if i >= 0.0 && j >= 0.0 && i + 1.0 < g.nx && j + 1.0 < g.ny {
+        let c = (j * g.nx + i) as usize; let w = g.nx as usize;
+        if let (Some(a), Some(b), Some(d), Some(e)) = (hg_avg(c), hg_avg(c + 1), hg_avg(c + w), hg_avg(c + w + 1)) {
+            return (a * (1.0 - t) + b * t) * (1.0 - u) + (d * (1.0 - t) + e * t) * u;
+        }
+    }
+    hg_znear(x, y)
+}
+/// 1 点の高さ。mode 0 = 升の平均・1 = 周りも使う・2 = 滑らか
+#[no_mangle]
+pub unsafe extern "C" fn hg_z(x: f64, y: f64, mode: i32) -> f64 { match mode { 0 => hg_zat(x, y), 1 => hg_znear(x, y), _ => hg_zsmooth(x, y) } }
+/// cloudDiffRange: 点ごとに「点の高さ − 相手の升の高さ (滑らか)」。相手の無い点は NO_DIFF (f32)
+#[no_mangle]
+pub unsafe extern "C" fn hg_diff(q: *const f32, n: usize, o0: f64, o1: f64, o2: f64, out: *mut f32) {
+    let q = f32s(q, n * 3);
+    for i in 0..n {
+        let z = hg_zsmooth(q[i * 3] as f64 + o0, q[i * 3 + 1] as f64 + o1);
+        *out.add(i) = if z.is_finite() { (q[i * 3 + 2] as f64 + o2 - z) as f32 } else { 3e38f64 as f32 };
+    }
+}
+
+/// volumeBetween: 点ごとの差を平面の升ごとに平均し、盛土・切土の量。F64 = [cell, 升の数, 面積, 盛土, 切土, 盛土の面積, 切土の面積]
+#[no_mangle]
+pub unsafe extern "C" fn volume_between(pos: *const f32, n: usize, o0: f64, o1: f64, cell: f64, shown: *const u8, diff: *const f32, max_cells: f64) {
+    let (pos, diff) = (f32s(pos, n * 3), f32s(diff, n));
+    let sh: Option<&[u8]> = if shown.is_null() { None } else { Some(bytes(shown, n)) };
+    let used = |i: usize| -> bool { !(diff[i] as f64 > 1e37) && match sh { Some(m) => m[i] != 0, None => true } };
+    let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for i in 0..n {
+        if !used(i) { continue; }
+        let (x, y) = (pos[i * 3] as f64, pos[i * 3 + 1] as f64);
+        if x < x0 { x0 = x; } if x > x1 { x1 = x; } if y < y0 { y0 = y; } if y > y1 { y1 = y; }
+    }
+    let empty = |c: f64| { OUT_F64 = vec![c, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]; };
+    if !(x1 >= x0) || !(x1 - x0).is_finite() || !(y1 - y0).is_finite() || !(cell > 0.0 && cell.is_finite()) { empty(cell); return; }
+    let Some((i0, j0, nx, ny, cell)) = fit_cells(x0, y0, x1, y1, [o0, o1], cell, max_cells) else { empty(cell); return; };
+    if !(nx >= 0.0 && ny >= 0.0 && nx * ny <= 2147483647.0) { empty(cell); return; }
+    let nc = nx as usize * ny as usize;
+    let mut sum = vec![0f64; nc];
+    let mut cnt = vec![0u32; nc];
+    for i in 0..n {
+        if !used(i) { continue; }
+        let c = cell_at(pos[i * 3] as f64, pos[i * 3 + 1] as f64, [o0, o1], cell, i0, j0, nx);
+        if !(c >= 0.0 && c < nc as f64) { continue; }
+        sum[c as usize] += diff[i] as f64; cnt[c as usize] += 1;
+    }
+    let a = cell * cell;
+    let (mut cells, mut fill, mut cut, mut fa, mut ca) = (0f64, 0f64, 0f64, 0f64, 0f64);
+    for c in 0..nc {
+        if cnt[c] == 0 { continue; }
+        let d = sum[c] / cnt[c] as f64;
+        cells += 1.0;
+        if d > 0.0 { fill += d * a; fa += a; } else if d < 0.0 { cut -= d * a; ca += a; }
+    }
+    OUT_F64 = vec![cell, cells, cells * a, fill, cut, fa, ca];
+}
+
+/// emptyDistance: 升ごとの、点のある一番近い升までの距離 (縦横斜めの大きい方。255 で頭打ち)。start は升の数 + 1 個
+fn empty_dist(start: &[u32], nx: usize, ny: usize) -> Vec<u8> {
+    let mut d = vec![0u8; nx * ny];
+    for k in 0..nx * ny { d[k] = if start[k + 1] > start[k] { 0 } else { 255 }; }
+    let add = |v: u8| -> u8 { v.saturating_add(1) };   // Uint8Array に 256 を入れると 0 になるが、255 + 1 は min で 255 に抑えられるので同じ
+    for j in 0..ny { for i in 0..nx {
+        let k = j * nx + i; let mut v = d[k]; if v == 0 { continue; }
+        if i > 0 { v = v.min(add(d[k - 1])); }
+        if j > 0 { v = v.min(add(d[k - nx])); if i > 0 { v = v.min(add(d[k - nx - 1])); } if i < nx - 1 { v = v.min(add(d[k - nx + 1])); } }
+        d[k] = v;
+    } }
+    for j in (0..ny).rev() { for i in (0..nx).rev() {
+        let k = j * nx + i; let mut v = d[k]; if v == 0 { continue; }
+        if i < nx - 1 { v = v.min(add(d[k + 1])); }
+        if j < ny - 1 { v = v.min(add(d[k + nx])); if i < nx - 1 { v = v.min(add(d[k + nx + 1])); } if i > 0 { v = v.min(add(d[k + nx - 1])); } }
+        d[k] = v;
+    } }
+    d
+}
+#[no_mangle]
+pub unsafe extern "C" fn empty_distance(start: *const u32, nx: usize, ny: usize) {
+    let s = u32s(start, nx * ny + 1);
+    set_result(empty_dist(s, nx, ny));
+}
+
+/// NearIndex の升分け。F64 = [有る、i0, j0, nx, ny, cell, 点の数 m]、RESULT = start (u32 × 升の数 + 1)・items (u32 × m)・xyz (f32 × 3m)・empty (u8 × 升の数)
+#[no_mangle]
+pub unsafe extern "C" fn near_build(pos: *const f32, n: usize, o0: f64, o1: f64, cell: f64, shown: *const u8, max_cells: f64) {
+    let pos = f32s(pos, n * 3);
+    let mask: Option<&[u8]> = if shown.is_null() { None } else { Some(bytes(shown, n)) };
+    let (x0, y0, x1, y1) = xy_range(pos, n, mask);
+    let none = || { OUT_F64 = vec![0.0, 0.0, 0.0, 0.0, 0.0, cell, 0.0]; set_result(vec![0, 0, 0, 0]); };
+    if !(x1 >= x0) || !(x1 - x0).is_finite() || !(y1 - y0).is_finite() || !(cell > 0.0 && cell.is_finite()) { none(); return; }
+    let Some((i0, j0, nx, ny, cell)) = fit_cells(x0, y0, x1, y1, [o0, o1], cell, max_cells) else { none(); return; };
+    if !(nx >= 1.0 && ny >= 1.0 && nx * ny <= 2147483647.0) { none(); return; }
+    let nc = nx as usize * ny as usize;
+    let mut cnt = vec![0u32; nc + 1];
+    let mut at = vec![-1i64; n];
+    for i in 0..n {
+        if let Some(m) = mask { if m[i] == 0 { continue; } }
+        let c = cell_at(pos[i * 3] as f64, pos[i * 3 + 1] as f64, [o0, o1], cell, i0, j0, nx);
+        if !(c >= 0.0 && c < nc as f64) { continue; }
+        at[i] = c as i64; cnt[c as usize + 1] += 1;
+    }
+    for c in 0..nc { cnt[c + 1] += cnt[c]; }
+    let m = cnt[nc] as usize;
+    let mut items = vec![0u32; m];
+    let mut fill: Vec<u32> = cnt[..nc].to_vec();
+    for i in 0..n { if at[i] >= 0 { let c = at[i] as usize; items[fill[c] as usize] = i as u32; fill[c] += 1; } }
+    let mut xyz = vec![0f32; m * 3];
+    for q in 0..m { let t = items[q] as usize * 3; xyz[q * 3] = pos[t]; xyz[q * 3 + 1] = pos[t + 1]; xyz[q * 3 + 2] = pos[t + 2]; }
+    let empty = empty_dist(&cnt, nx as usize, ny as usize);
+    OUT_F64 = vec![1.0, i0, j0, nx, ny, cell, m as f64];
+    let mut out = Vec::with_capacity(cnt.len() * 4 + m * 16 + nc);
+    push_u32s(&mut out, &cnt); push_u32s(&mut out, &items);
+    for v in &xyz { out.extend_from_slice(&v.to_le_bytes()); }
+    out.extend_from_slice(&empty);
+    set_result(out);
+}
