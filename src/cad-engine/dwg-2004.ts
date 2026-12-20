@@ -75,12 +75,6 @@ export class Dwg2004Parser extends DwgR2004Container { // mathacad/reader/dwg/Dw
   // -------------------------------------------------------------------------------------------------
   // 【削除 0.9851】createObjReader。オブジェクトを開く読みは計算の部品 (rust/kernels の dwg_obj.rs) に移した (BaseDwgParser.getObjectReaderAndType)
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.600】拡張データ (EED) を読み飛ばす。0.599 までは、あると定義を捨てるか読むのをやめていた (AutoCAD の注釈のブロックなど) */
-  static skipEed(r: { readBS(): number; readHandle(): unknown; skip(n: number): void }) {
-    for (let n = r.readBS(); n > 0; n = r.readBS()) {
-      r.readHandle();
-      r.skip(n * 8);
-    }
-  }
+  // 【削除 0.11823】skipEed。使われなくなっていた (拡張データの読み飛ばしは計算の部品の read_eed)
   // 【変更 0.1512】parseBlocks・parseModelSpaceEntities は BaseDwgParser に 1 つにした (R2004・R2007・R2010 で共通)
 }

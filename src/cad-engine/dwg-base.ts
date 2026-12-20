@@ -202,7 +202,7 @@ export class BaseDwgParser {
     let eed: { code: number; value: string }[] | null = null;
     if (n >= 0) {
       eed = [];
-      if (n > 0) for (const b of DwgKernel.eedChunks(K.takeBytes(), 0, n)) DwgHelpers.decodeEed(b, v, eed);
+      if (n > 0) eed = DwgKernel.eedItems(K.takeBytes(), 0, n);
     }
     // R2010 からは start・ds を持たない (undefined のまま。0.1560 までと同じ)
     return { reader, type, dsAlreadyConsumed: true, selfHandleAndEedConsumed: true, stringReader, handleReader, start: undefined as unknown as number, ds: undefined as unknown as number, selfH, eed };
@@ -250,14 +250,7 @@ export class BaseDwgParser {
     return rgb;
   }
   // -------------------------------------------------------------------------------------------------
-  // 【機能追加】名前文字列を読む共通ヘルパー。R2004以前はT型(本体リーダーから
-  // readText())、R2007以降はTU型(本体リーダーとは別の文字列ストリームから
-  // readTU())という違いを吸収する。以前はr.readText()に固定していたため、
-  // R2007/2010では本体リーダーの境界を超えてEOF例外になり、ブロック名等が
-  // 常に解決できなかった(実データ: blocks_and_tables系ファイルで確認)。
-  readNameString(r: DwgBitReader, stringReader: DwgBitReader | null): string {
-    return stringReader ? stringReader.readTU() : r.readText();
-  }
+  // 【削除 0.11823】readNameString。使われなくなっていた (名前の読みは計算の部品の dwg_tbl.rs)
   // -------------------------------------------------------------------------------------------------
   // 【機能追加】ハンドルからレイヤー名を解決する(mathacad Dwg2004/2007/2010Parser の
   // resolveLayerName() 相当)。以前はこのロジックが無く、全エンティティのレイヤー名が
@@ -814,7 +807,7 @@ export class BaseDwgParser {
     if (gLen >= 0 || nEed > 0) {
       const b = K.takeBytes();
       if (gLen >= 0) gfx = b.slice(0, gLen);
-      if (nEed > 0) { const eed: { code: number; value: string }[] = []; for (const c of DwgKernel.eedChunks(b, Math.max(gLen, 0), nEed)) DwgHelpers.decodeEed(c, v, eed); info.eed = eed; }
+      if (nEed > 0) info.eed = DwgKernel.eedItems(b, Math.max(gLen, 0), nEed);
     }
     if (!info.selfHandleAndEedConsumed && nEed <= 0) info.eed = nEed < 0 ? null : [];
     return {
@@ -1675,8 +1668,7 @@ export class BaseDwgParser {
     if (type === 33) return this._entShape(o);   // 【追加 0.4144】形 (SHAPE) の印
     return null;
   }
-  /** 【追加 0.1634】文字列を読む: R2007 以降は文字列のストリーム (0.1633 までは parseEntityBody の中の T) */
-  _entT(o: DwgEntityHead): string { return this.ver >= 21 ? (o.sr ? o.sr.readTU() : "") : o.r.readText(); }
+  // 【削除 0.11823】_entT (文字列を読む)。使われなくなっていた (文字の読みは計算の部品の dwg_ent.rs)
   // 【変更 0.1634】parseEntityBody (0.1633 まで 626 行の if の並び) を図形の種類ごとの読み手 _ent… に分けた。中身は 0.1633 のまま (字下げだけ 2 つ浅く)。
   // r・v (版)・pre (R14 まで)・stringReader (R2007 からの文字列のストリーム) は o と this から取る。T は文字列を読む、P0 は仮の属性
   // 【変更 0.9871】LINE・POINT の読みは計算の部品 (rust/kernels の dwg_ent.rs)。ここは読んだ数から物を作るだけ

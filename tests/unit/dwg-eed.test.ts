@@ -32,12 +32,7 @@ function blockHeader(name: string, eed: number, ent: bigint) {
 }
 
 describe('拡張データのあるブロック', () => {
-  test('skipEed は記録がいくつあっても終わりの 0 まで読み飛ばす', () => {
-    const r = scripted([31, h(1n), 12, h(2n), 0, 777]);
-    Dwg2004Parser.skipEed(r as any);
-    expect(r.skipped).toBe((31 + 12) * 8);
-    expect(r.readBS()).toBe(777);   // 次の値から読める
-  });
+  // 【削除 0.11823】skipEed の試験。skipEed は使われなくなったので消した (拡張データの読み飛ばしは計算の部品の read_eed)
   test('parseBlocks は拡張データのある定義も、ブロック表に拡張データがあっても読む', async () => {
     const p: any = Object.create(Dwg2004Parser.prototype);
     // 【変更 0.10891】表の見出しの読み (_objHead) は計算の部品に移したので、台本の読み手には凍結した TypeScript の _objHead を差す
