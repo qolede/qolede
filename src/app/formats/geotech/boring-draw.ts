@@ -10,17 +10,11 @@
 //   ・模様は土質名と記号から「礫・砂・シルト・粘土・有機質・岩・盛土」に大づかみに分けた略式で、JIS の記号そのままではない。
 // =================================================================================================
 import { BORING_DEPTH_M } from '../../../common/limits';   // 【追加 0.769】
-import { geodeticName } from '../../../common/soil-test-codes';   // 【追加 0.3442】測地系のコードの名前
 import { noticeBox } from '../../base/prelude';   // 【追加 0.1635】
-import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.10946】
 const NS = 'http://www.w3.org/2000/svg';
-const kids = (el: Element, name: string) => Array.from(el.children).filter(c => c.localName === name);
-const kid = (el: Element | null | undefined, name: string) => (el ? kids(el, name)[0] : undefined) || null;
-const txt = (el: Element | null | undefined, name: string) => { const k = kid(el, name); return k ? (k.textContent || '').trim() : ''; };
-const num = (s: string) => { const v = parseFloat(s); return Number.isFinite(v) ? v : null; };
-/** 【追加 0.8491】柱状図に描ける深さか (地表の上も同じ幅まで) */
-const inDepth = (d: number) => Math.abs(d) <= BORING_DEPTH_M;
-
+// 【変更 0.10946】XML の読み (DOMParser の代わり)・様式の版・標題・地層 (版ごとの要素名)・模様の種類 (soilKind)・帯・判定表・N 値・試料・
+//   孔内水位・岩盤の欄・削孔角度は rust/kernels の boring.rs (0.10945 までの TypeScript は tests/unit/ref/boring-draw-ts.ts)。ここは返った形で SVG を描くだけ
 interface BoringBand { top: number; bottom: number; text: string; extra?: string }
 interface BoringLayer extends BoringBand { sym: string; kind: string }
 interface SptRow { depth: number; hits: number; pen: number; plot: number; label: string }
@@ -35,203 +29,18 @@ export interface BoringModel {
   cosA?: number;   // 【追加 0.695】孔に沿った深度 1 m あたりの鉛直の深さ (削孔角度の cos。鉛直下方が 0°)
 }
 
-// 土質名と記号から、模様の種類を大づかみに決める
-export function soilKind(name: string, sym: string): string {
-  // 【修正 0.760】「礫混じり砂」「粘土質砂」「シルト質砂」のように修飾 (混じり・混り・まじり・質) が付くときは、最後の土質 (主たる土質) を見る。
-  // 0.755 までは礫・粘土・シルト・砂の順に「含まれるか」で決めたので、修飾の側の模様 (礫混じり砂が礫) になった。
-  const full = name || '';
-  const SOILWORD = /礫|粘土|粘性土|シルト|泥|砂|岩|ローム|火山灰|軽石|凝灰|腐植|泥炭|有機|埋土|盛土|埋め土|造成/;
-  const parts = full.split(/混じり|混り|まじり|質/).filter(p => SOILWORD.test(p));
-  const n = parts.length ? parts[parts.length - 1] : full;
-  if (/埋土|盛土|埋め土|造成/.test(n)) return 'fill';
-  if (/腐植|泥炭|有機/.test(n)) return 'org';
-  if (/礫/.test(n) && !/礫岩/.test(n)) return 'gravel';
-  if (/粘土|粘性土/.test(n)) return 'clay';
-  if (/シルト|泥/.test(n) && !/泥岩/.test(n)) return 'silt';
-  if (/砂/.test(n) && !/砂岩/.test(n)) return 'sand';
-  if (/岩|ローム|火山灰|軽石|凝灰/.test(n)) return /ローム|火山灰|軽石/.test(n) ? 'silt' : 'rock';
-  const c = (sym || '').toUpperCase().replace(/[^A-Z]/g, '');
-  if (/^(B|F)/.test(c)) return 'fill';
-  if (/^G/.test(c)) return 'gravel';
-  if (/^S/.test(c)) return 'sand';
-  if (/^M/.test(c)) return 'silt';
-  if (/^C/.test(c)) return 'clay';
-  if (/^(O|P)/.test(c)) return 'org';
-  if (/^R/.test(c)) return 'rock';
-  return 'other';
-}
-
-// 下端深度だけを持つ帯の並びを、上端と下端をもつ帯にする (上端は 1 つ前の下端、先頭は 0)
-function bands(root: Element, tag: string, pick: (e: Element) => { text: string; extra?: string } | null, useTop = false): BoringBand[] {
-  const out: BoringBand[] = [];
-  let prev = 0;
-  for (const e of kids(root, tag)) {
-    const bottom = num(txt(e, tag + '_下端深度'));
-    if (bottom === null) continue;
-    const top = useTop ? (num(txt(e, tag + '_上端深度')) ?? prev) : prev;
-    const p = pick(e);
-    if (p) out.push({ top, bottom, ...p });
-    prev = bottom;
-  }
-  return out;
-}
-
-// 判定表 (コード→記号)。岩級区分は判定表の中の「判定」の下にある
-function codeMap(root: Element, prefix: string): Map<string, string> {
-  const m = new Map<string, string>();
-  for (const c of Array.from(root.getElementsByTagName(prefix + '判定表_コード'))) {
-    const p = c.parentElement;
-    const sym = p ? txt(p, prefix + '判定表_記号') : '';
-    const code = (c.textContent || '').trim();
-    if (code && sym && !m.has(code)) m.set(code, sym);
-  }
-  return m;
-}
-
-// 【追加 0.1421】年月日。新しい版は 1 つの要素 (…年月日)、BED0110・BED0210 の一部は年・月・日の 3 つの要素 (…年・…月・…日)
-function ymd(el: Element | null, pre: string): string {
-  const one = txt(el, pre + '年月日');
-  if (one) return one;
-  const y = txt(el, pre + '年'), m = txt(el, pre + '月'), d = txt(el, pre + '日');
-  return y ? [y, m, d].filter(Boolean).join('-') : '';
-}
-
-// ボーリング交換用データ (BED) の XML から柱状図に要る値 (標題・孔口標高・地層・N 値・試料・孔内水位など) を読む
-export function readBoring(doc: Document): BoringModel | null {
-  const root = doc.documentElement;
-  if (!root || root.localName !== 'ボーリング情報') return null;
-  const t = kid(root, '標題情報'), core = kid(root, 'コア情報');
-  if (!core) return null;
-  const base = kid(t, 'ボーリング基本情報'), info = kid(t, '調査基本情報');
-  const elev = num(txt(base, '孔口標高'));
-  // 【追加 0.695】様式の版 (DTD_version、無ければ DOCTYPE の BEDnnnn.DTD)。BED0400 より前は、総長・地層・貫入量の書き方が違う (0.680 のレビューの旧版 BED 柱状図)
-  const sys = (doc.doctype && doc.doctype.systemId) || '';
-  const dm = /BED(\d)(\d{3})\.DTD/i.exec(sys);
-  const ver = parseFloat(root.getAttribute('DTD_version') || '') || (dm ? Number(dm[1] + dm[2].slice(0, 1)) + Number(dm[2].slice(1)) / 100 : 0);
-  const oldBed = ver > 0 && ver < 4;
-  const totalLen = txt(base, '総削孔長') || txt(base, '総掘進長');   // 【変更 0.695】旧版は総掘進長
-  const head: [string, string][] = [];
-  const add = (k: string, v: string) => { if (v) head.push([k, v]); };
-  add('調査名', txt(info, '調査名'));
-  add('事業・工事名', txt(info, '事業工事名'));
-  add('ボーリング名', txt(info, 'ボーリング名'));
-  // 【変更 0.3442】標高の基準を添える (要領は T.P. (東京湾平均海面) で書く決まり。R8.2 の第 2 編・付属資料 5)
-  add('孔口標高', elev !== null ? elev + ' m (T.P.)' : '');
-  add('総削孔長', totalLen ? totalLen + ' m' : '');
-  // 【変更 0.1421】旧版の削孔の向きは 掘進角度・掘進方位 (BED0110)・掘進方向 (BED0210・BED0300)。0.1420 までは 角度・方位 (BED0400 から) だけを読み、旧版では出なかった
-  const ang = txt(base, '角度') || txt(base, '掘進角度'), dir = txt(base, '方位') || txt(base, '掘進方位') || txt(base, '掘進方向');
-  if (ang) add('削孔の向き', '角度 ' + ang + '°' + (dir ? '、方位 ' + dir + '°' : ''));
-  const ll = kid(t, '経度緯度情報');
-  if (ll) {
-    add('経度・緯度', '東経 ' + txt(ll, '経度_度') + '°' + txt(ll, '経度_分') + '′' + txt(ll, '経度_秒') + '″、北緯 ' +
-      txt(ll, '緯度_度') + '°' + txt(ll, '緯度_分') + '′' + txt(ll, '緯度_秒') + '″');
-  }
-  // 【追加 0.3442】測地系 (経度緯度情報の中。R8.2 から 00 日本測地系・01 JGD2000・02 JGD2011・03 JGD2024、それより前の版は 1 = 世界測地系)
-  add('測地系', geodeticName(txt(ll, '測地系') || txt(base, '測地系') || txt(t, '測地系')));
-  const loc = t ? kids(t, 'ローカル座標').map(c => txt(c, '座標定義') + ' ' + txt(c, '座標')).filter(s => s.trim()) : [];
-  add('ローカル座標', loc.join('、'));
-  add('調査位置', txt(kid(t, '調査位置'), '調査位置住所'));
-  add('発注機関', txt(kid(t, '発注機関'), '発注機関名称'));
-  const per = kid(t, '調査期間');
-  add('調査期間', per ? [ymd(per, '調査期間_開始'), ymd(per, '調査期間_終了')].filter(Boolean).join(' 〜 ') : '');
-  add('調査会社', txt(kid(t, '調査会社'), '調査会社_名称'));
-
-  // 地層 (土質名)。工学的地質区分名現場土質名
-  const L = '工学的地質区分名現場土質名';
-  const layers: BoringLayer[] = [];
-  let prev = 0;
-  for (const e of kids(core, L)) {
-    const bottom = num(txt(e, L + '_下端深度'));
-    if (bottom === null) continue;
-    const name = txt(e, L + '_' + L), sym = txt(e, L + '_' + L + '記号');
-    layers.push({ top: prev, bottom, text: name, sym, kind: soilKind(name, sym) });
-    prev = bottom;
-  }
-  // 【追加 0.695】旧版 (BED0210) の地層は 土質岩種区分 (_下端深度・_土質岩種区分1・_土質岩種記号1)。0.680 までは読まず、地層の欄が空だった
-  // 【追加 0.1421】BED0300 は 岩石土区分 (_下端深度・_岩石土名・_岩石土記号)、BED0110 は 地質区分 (_深度 が下端・_地質名称1。記号は無い)。
-  // 0.1420 までは BED0300 も 土質岩種区分 だと思って読み、国土地盤情報の 3.00・1.10 の実物で地層の欄が空だった
-  // (OSS boring-data-converter (MIT) の版ごとの要素名の表で気付き、実物で確かめた)
-  for (const [O, bt, nm, sy] of [
-    ['土質岩種区分', '土質岩種区分_下端深度', '土質岩種区分_土質岩種区分1', '土質岩種区分_土質岩種記号1'],
-    ['岩石土区分', '岩石土区分_下端深度', '岩石土区分_岩石土名', '岩石土区分_岩石土記号'],
-    ['地質区分', '地質区分_深度', '地質区分_地質名称1', '地質区分_地質記号1']
-  ] as const) {
-    if (layers.length) break;
-    for (const e of kids(core, O)) {
-      const bottom = num(txt(e, bt));
-      if (bottom === null) continue;
-      const name = txt(e, nm), sym = txt(e, sy);
-      layers.push({ top: prev, bottom, text: name, sym, kind: soilKind(name, sym) });
-      prev = bottom;
-    }
-  }
-  // 【変更 0.1421】BED0110 の色調の名前は 色調_状態
-  const colors = bands(core, '色調', e => ({ text: txt(e, '色調_色調名') || txt(e, '色調_状態') }));
-  const notes: BoringBand[] = [];
-  for (const e of kids(core, '観察記事')) {
-    const top = num(txt(e, '観察記事_上端深度')), bottom = num(txt(e, '観察記事_下端深度'));
-    const text = txt(e, '観察記事_記事').replace(/[¥\\]n/g, '\n');
-    // 【修正 0.8491】深さが柱状図に描ける範囲 (±BORING_DEPTH_M) の外の記事は描かない。0.8481 までは 99999 のような値 (空の代わりの値) で
-    //   図の高さが何百万 px に伸び、白い図が長く続いた (総削孔長の確かめは地層・N値だけを見ていた)
-    if (top !== null && bottom !== null && text && inDepth(top) && inDepth(bottom)) notes.push({ top, bottom, text });
-  }
-  // 相対密度・相対稠度は、状態の文字があればそれを、無ければコードを出す (コードの意味の表は要領の別の表。ここでは持たない)
-  const dens = bands(core, '相対密度稠度', e => {
-    const d = txt(e, '相対密度_状態'), dc = txt(e, '相対密度_コード'), c = txt(e, '相対稠度_状態'), cc = txt(e, '相対稠度_コード');
-    const parts: string[] = [];
-    if (d) parts.push(d); else if (dc && dc !== '00') parts.push('密度 ' + dc);
-    if (c) parts.push(c); else if (cc && cc !== '00') parts.push('稠度 ' + cc);
-    return parts.length ? { text: parts.join('\n') } : null;
+/**
+ * 【変更 0.10946】ボーリング交換用データ (BED) の XML の文字から柱状図に要る値を読む (rust/kernels の boring_read)。
+ * BED の形でなければ null、XML として読めないときは undefined
+ */
+export function readBoring(text: string): BoringModel | null | undefined {
+  return withKernels((k, put) => {
+    const u16 = new Uint16Array(text.length);
+    for (let i = 0; i < text.length; i++) u16[i] = text.charCodeAt(i);
+    const w = put(new Uint8Array(u16.buffer));
+    if (k.boring_read(w.ptr, text.length, BORING_DEPTH_M) !== 0) return undefined;
+    return JSON.parse(new TextDecoder().decode(takeResult(k))) as BoringModel | null;
   });
-  const spt: SptRow[] = [];
-  for (const e of kids(core, '標準貫入試験')) {
-    const depth = num(txt(e, '標準貫入試験_開始深度')), hits = num(txt(e, '標準貫入試験_合計打撃回数')), pen = num(txt(e, '標準貫入試験_合計貫入量'));
-    if (depth === null || hits === null) continue;
-    // 【変更 0.695】旧版 (BED0400 より前) の合計貫入量は cm。mm に直す (bed0400.dtd の冒頭の記録)。0.680 までは mm として 10 分の 1 に読んでいた
-    const p = pen === null ? 300 : oldBed ? pen * 10 : pen;
-    // 30 cm 入れたときの打撃回数が N値。50 回に達して 30 cm 入らなかったときは「50/貫入量(cm)」と書く
-    const plot = p > 0 && p < 300 ? Math.min(50, hits * 300 / p) : hits;
-    // 【修正 0.769】貫入量 (cm) は 1 mm の桁まで書く (25 mm は 2.5)。0.766 までは cm に丸め、25 mm と 30 mm がどちらも 50/3 になった
-    // (0.701 のレビューの柱状図貫入量端数)
-    const label = p < 300 ? hits + '/' + String(Math.round(p) / 10) : String(hits);
-    spt.push({ depth, hits, pen: p, plot, label });
-  }
-  const samples: BoringSample[] = [];
-  // 【変更 0.1421】BED0110 は 採取試料 (_上端深度・_下端深度・_試料番号)
-  for (const S of ['試料採取', '採取試料']) {
-    if (samples.length) break;
-    for (const e of kids(core, S)) {
-      const top = num(txt(e, S + '_上端深度')), bottom = num(txt(e, S + '_下端深度'));
-      if (top !== null && bottom !== null) samples.push({ top, bottom, no: txt(e, S + '_試料番号') });
-    }
-  }
-  const water: BoringWater[] = [];
-  for (const e of kids(core, '孔内水位')) {
-    // 【修正 0.8491】範囲の外の水位 (-9999 など) は読めない値とみる。0.8481 までは地表の上にその分の場所を取り、図の頭が何十万 px 空いた
-    const d = num(txt(e, '孔内水位_孔内水位'));
-    water.push({ date: ymd(e, '孔内水位_測定'), depth: d !== null && inDepth(d) ? d : null, memo: txt(e, '孔内水位_水位種別備考') });
-  }
-  // 岩盤の欄 (あるものだけ)
-  const rock: RockCol[] = [];
-  const rec = bands(core, 'コア採取率', e => ({ text: txt(e, 'コア採取率_採取率') }));
-  if (rec.length) rock.push({ label: 'コア採取率 (%)', bands: rec, bar: true });
-  const rq = bands(core, 'RQD', e => ({ text: txt(e, 'RQD_RQD') }));
-  if (rq.length) rock.push({ label: 'RQD (%)', bands: rq, bar: true });
-  // 【変更 0.1421】BED0210 の名前 (風化区分・割れ目区分) と、BED0210 にある 変質区分・コア形状区分 も読む。0.1420 までは BED0400 からの名前だけで、旧版の欄が出なかった
-  for (const [tag0, label] of [['岩級区分', '岩級'], ['硬軟区分', '硬軟'], ['風化の程度区分', '風化'], ['割れ目の状態区分', '割れ目'], ['変質区分', '変質'], ['コア形状区分', 'コア形状']] as const) {
-    const tag = !kids(core, tag0).length && tag0 === '風化の程度区分' ? '風化区分' : !kids(core, tag0).length && tag0 === '割れ目の状態区分' ? '割れ目区分' : tag0;
-    const map = codeMap(core, tag);
-    const bs = bands(core, tag, e => { const c = txt(e, tag + '_' + tag); return c ? { text: map.get(c) || c } : null; });
-    if (bs.length) rock.push({ label, bands: bs });
-  }
-  const last = Math.max(0, ...layers.map(l => l.bottom), ...spt.map(s => s.depth + 0.45));
-  const total = Math.max(num(totalLen) ?? 0, last);
-  if (!layers.length && !spt.length && !rock.length) return null;
-  // 【追加 0.695】削孔角度 (鉛直下方 0°・水平 90°・鉛直上方 180°) から、孔に沿った深度の鉛直の成分を出す。標高の欄はこれで計算する。
-  // 0.680 までは角度にかかわらず孔口標高から深度をそのまま引き、水平の孔でも深さ 10 m で 10 m 低いと出していた (0.680 のレビューの柱状図の標高)
-  const angN = num(ang);
-  const cosA = angN !== null && angN >= 0 && angN <= 180 ? Math.cos(angN * Math.PI / 180) : 1;
-  return { head, total, elev, layers, colors, notes, dens, spt, samples, water, rock, cosA };
 }
 
 // ---- 描画 ----------------------------------------------------------------------------------
@@ -434,19 +243,16 @@ export const BoringDraw = {
   ppm: PPM_DEF,
   // BED かの判定 (先頭の一部を見る。DOCTYPE の BEDnnnn.DTD か、ボーリング情報の根)
   isBed(head: string) { return /SYSTEM\s+"BED\d+\.DTD"/i.test(head) || /<ボーリング情報[\s>][^]*<標題情報/.test(head); },
-  read(doc: Document) { return readBoring(doc); },
   // BED の XML を読んで柱状図を出す。読めない所の知らせを返す
   show(host: HTMLElement, text: string): string[] {
     BoringDraw.dispose();
     host.textContent = '';
     host.classList.add('md-map');
     BoringDraw.host = host;
-    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
-    const doc = new DOMParser().parseFromString(text, 'application/xml');
     const msg = (title: string, body: string) => { noticeBox(host, title, body); };   // 【変更 0.1635】中身は base/prelude の noticeBox
-    if (xmlParserError(doc)) { msg('柱状図にできません', 'XML として読み取れませんでした。「文字」で中身を確かめてください。'); return []; }
-    let m: BoringModel | null = null;
-    try { m = readBoring(doc); } catch (e: any) { msg('柱状図にできません', '読み取りに失敗しました。' + (e && e.message ? ' (' + e.message + ')' : '')); return []; }
+    let m: BoringModel | null | undefined = null;
+    try { m = readBoring(text); } catch (e: any) { msg('柱状図にできません', '読み取りに失敗しました。' + (e && e.message ? ' (' + e.message + ')' : '')); return []; }
+    if (m === undefined) { msg('柱状図にできません', 'XML として読み取れませんでした。「文字」で中身を確かめてください。'); return []; }
     if (!m) { msg('柱状図にできません', 'ボーリング交換用データ (BED) の形ではありませんでした。「整形」で木の形に戻して確かめてください。'); return []; }
     // 【追加 0.769】深さが有限で、上限 (BORING_DEPTH_M) までのときだけ描く。0.766 までは確かめず、とても大きな深さで目盛りを作り続けて
     // 長く固まった (0.701 のレビューの柱状図深度上限)
