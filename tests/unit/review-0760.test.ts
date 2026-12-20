@@ -7,7 +7,8 @@ import { DwgDecompressor } from '../../src/cad-engine/dwg-bits';
 import { parseXpsData } from '../../src/cad-engine/dwf';
 import { odfFormatCode } from './ods-fmt-live';   // 【変更 0.9911】書式記号は rust/kernels で作る
 import { odfNumber } from './odf-number-live';   // 【変更 0.9913】番号の字は部品で作る
-import { soilKind } from '../../src/app/formats/geotech/boring-draw';
+import { readBoring } from '../../src/app/formats/geotech/boring-draw';   // 【変更 0.10946】土質の種類は Rust (boring.rs) の読みの結果で見る
+const soilKind = (name: string, sym: string) => { const L = '工学的地質区分名現場土質名'; return readBoring('<ボーリング情報><コア情報><' + L + '><' + L + '_下端深度>1</' + L + '_下端深度><' + L + '_' + L + '>' + name + '</' + L + '_' + L + '><' + L + '_' + L + '記号>' + sym + '</' + L + '_' + L + '記号></' + L + '></コア情報></ボーリング情報>')!.layers[0].kind; };
 import { GeoMap } from '../../src/app/formats/geo/geo-map';
 import { PointRead } from '../../src/app/formats/points/point-read';
 import { IfcModel, parseIfcArgs, scanIfcText } from '../../src/app/formats/ifc/ifc-read';
