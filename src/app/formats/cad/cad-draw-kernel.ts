@@ -17,6 +17,7 @@ import { LoopPath } from '../../../common/loop-path';
 import type { MtLayout } from '../../../cad-engine/mtext-layout';
 
 // 図形の種類 (cad_draw.rs の K_… と同じ番号)
+const K_SKIP = 16;   // 【追加 0.12203】描かない図形 (Jw_cad の補助線種・表示のみレイヤ)
 const K_JS = 0, K_LINE = 1, K_CIRCLE = 2, K_ARC = 3, K_POLY = 4, K_SOLID = 5, K_WIPEOUT = 6,
   K_ELLIPSE = 7, K_SPLINE = 8, K_POINT = 9, K_XLINE = 10,   // 【追加 0.10841】
   K_TEXT = 11,   // 【追加 0.10842】
@@ -134,6 +135,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
     return fi;
   };
   const segSet = segsOf(r, cache);
+  const jw = r.doc && r.doc._jww;
   for (const sg of segSet.segs) {
     layers.push(sg.ln); owners.push(sg.own);
     for (const top of sg.ents) {
@@ -158,11 +160,16 @@ function build(r: any, cache: Cache): CadDrawScene | null {
         else if (ent instanceof CadSpline) k = K_SPLINE;
         else if (ent instanceof CadPoint) k = K_POINT;
         else if (ent instanceof CadXline) k = K_XLINE;
-        else if (ent instanceof CadText && textByKernel(ent)) k = K_TEXT;   // 【追加 0.10842】
+        else if (ent instanceof CadText && textByKernel(ent) && !(jw && jw.textBg)) k = K_TEXT;   // 【追加 0.10842】
         else if (ent instanceof CadHatch && hatchByKernel(ent)) k = K_HATCH;
         else if (ent instanceof CadDimension && q === 0 && !r.doc.blocks()[ent.blockName()]) k = K_DIMPT;   // 【追加 0.11022】   // 【追加 0.10845】
         let lay: MtLayout | null = null;
         if (ent instanceof CadMtext) { lay = R.mtextLayout(ent, r._styleFamily(ent.style)) as MtLayout; if (mtextByKernel(lay)) k = K_MTEXT; }   // 【追加 0.10843】
+        // 【追加 0.12203】Jw_cad・JWC: ランダム線は JS (波にして描く)、補助線種・表示のみレイヤで描かない図形は K_SKIP (色の上書きは colorsFor)
+        if (jw) {
+          if (k !== K_GROUP && r._jwwRandom(ent)) k = K_JS;
+          if (R.jwwVisibility(ent, jw, JwwColor.current === 'screen' && !r._printing) === false || (q > 0 && R.jwwVisibility(top, jw, JwwColor.current === 'screen' && !r._printing) === false)) k = K_SKIP;   // 寸法の頭が描かれなければ子も描かない
+        }
         const b = tb;
         let pat = -1, lts = 1, lt = 0;
         if (k !== K_JS) {
@@ -286,11 +293,12 @@ function build(r: any, cache: Cache): CadDrawScene | null {
 /** 図形ごとの色 (renderEntity と同じ決め方。テーマ・Jw_cad の色の設定・レイヤの色と不透明度で変わる) */
 function colorsFor(r: any, sc: CadDrawScene) {
   const R = r.constructor;
-  let key = r.theme + '|' + JwwColor.current;
+  let key = r.theme + '|' + JwwColor.current + (r._printing ? 'p' : '');
   const byName = new Map<string, any>();
   for (const ln of sc.uniq) { const l = r.doc.layer(ln); byName.set(ln, l); key += '|' + JSON.stringify(l.color) + '/' + String(l.alpha); }
   if (sc.colorKey === key) return;
   const layerOf = sc.layers.map(ln => byName.get(ln));
+  const jw = r.doc && r.doc._jww;
   const table = new Map<string, number>(), list: string[] = [];
   const ids = new Int32Array(sc.ents.length);
   let pos = 0;
@@ -298,7 +306,8 @@ function colorsFor(r: any, sc: CadDrawScene) {
     const layer = layerOf[i];
     for (let j = 0; j < sc.layerCounts[i]; j++, pos++) {
       const pr = sc.ents[pos].properties();
-      const color = R.entityColor(pr, layer.color, r.theme, JwwColor.current);
+      let color = R.entityColor(pr, layer.color, r.theme, JwwColor.current);
+      if (jw) { const v = R.jwwVisibility(sc.ents[pos], jw, JwwColor.current === 'screen' && !r._printing); if (typeof v === 'string') color = R.resolveDisplayColor(v, r.theme); }   // 【追加 0.12203】表示のみレイヤの色
       const pa = pr.alpha, alpha = (pa !== undefined && pa >= 0) ? pa : (layer.alpha ?? 1);
       const s = R.withAlpha(color || '#000000', alpha);
       let c = table.get(s);
@@ -315,9 +324,9 @@ function colorsFor(r: any, sc: CadDrawScene) {
 
 /** 場面を作り直す印 (図形の数と、線の太さ・線種を決めるレイヤの値) */
 function shapeKey(r: any, cache: Cache, set: SegSet): string {
-  let key = '';
+  let key = r.doc && r.doc._jww ? JwwColor.current + (r._printing ? 'p' : '') + '@' : '';   // 【追加 0.12203】Jw_cad は見え方 (補助線種・表示のみレイヤ) が色の設定と印刷で変わる
   if (set.seq) {
-    key = 'S' + set.n + '#' + set.segs.length + (set.own ? 'o' : '') + '|';   // 【追加 0.12202】描く順の指定のある図面 (定義の順の並びの長さと区間の数)
+    key += 'S' + set.n + '#' + set.segs.length + (set.own ? 'o' : '') + '|';   // 【追加 0.12202】描く順の指定のある図面 (定義の順の並びの長さと区間の数)
     for (const ln of set.uniq) { const l = r.doc.layer(ln); key += String(l.lineWeightMm) + '/' + String(l.lineTypeName) + '|'; }
     return key;
   }
@@ -402,7 +411,6 @@ export function canDraw(r: any, _cache: Cache): boolean {
   if (r.rasterImgs && r.rasterImgs.size) return false;
   if (r._diff && r.diffRef) return false;
   if (r.styleFilter?.active()) return false;
-  if (r.doc && r.doc._jww) return false;
   return true;
 }
 
