@@ -17,6 +17,7 @@ import { ReadLogView } from '../../src/app/shell/read-log-view';
 import { defaultXf, readXlsxSheet } from '../../src/office-core/xlsx';
 import { splitSheetData } from './ref/xlsx-ts';   // 【変更 0.9915】塊に分ける所は部品 (xlsx.rs) に移した。0.9914 までのもので試す
 import { parseTheme } from '../../src/office-core/prelude';
+import * as R from './ref/folder-scan-ts/pass1';   // 【変更 0.11071】1 回目のなめは rust/kernels の scan_meta.rs に移した。ここは 0.11344 までの控えで試す (突き合わせは wasm-kernels-scan)
 
 // delivery/folder-scan は、読み込むときに画面の部品 (#loading-status) を探すので、置いてから読み込む
 let F: typeof import('../../src/app/delivery/folder-scan');
@@ -376,29 +377,30 @@ describe('P10 管理ファイルでない XML の DOM は、後で使わない�
   const f = (path: string, size = 1000) => { const x: any = new File(['x'], path.split('/').pop()!); x.customPath = path; Object.defineProperty(x, 'size', { value: size }); return x; };
   test('場所と名前で残すもの: INDEX_・いちばん上の段・そのフォルダーで最初の XML・フォルダーと同じ名前の XML', () => {
     const seen = new Set<string>();
-    expect(F.xmlKeptByPlace(f('ROOT/INDEX_C.XML'), seen)).toBe(true);
-    expect(F.xmlKeptByPlace(f('ROOT/OTHER.XML'), seen)).toBe(true);
-    expect(F.xmlKeptByPlace(f('ROOT/ICON/DATA/S0001.xml'), seen)).toBe(true);    // このフォルダーで最初 (フォルダ情報に使う)
-    expect(F.xmlKeptByPlace(f('ROOT/ICON/DATA/S0002.xml'), seen)).toBe(false);
-    expect(F.xmlKeptByPlace(f('ROOT/ICON/DATA/S0003.xml'), seen)).toBe(false);
-    expect(F.xmlKeptByPlace(f('ROOT/ICON/DATA/DATA.XML'), seen)).toBe(true);     // フォルダーと同じ名前
-    expect(F.xmlKeptByPlace(f('ROOT/PHOTO/PHOTO.XML'), seen)).toBe(true);
-    expect(F.xmlKeptByPlace(f('ROOT/SUB/INDEX_D.XML'), seen)).toBe(true);        // INDEX は「最初の XML」に数えない
-    expect(F.xmlKeptByPlace(f('ROOT/SUB/A.XML'), seen)).toBe(true);
-    expect(F.xmlKeptByPlace(f('ROOT/SUB/B.XML'), seen)).toBe(false);
+    expect(R.xmlKeptByPlace(f('ROOT/INDEX_C.XML'), seen)).toBe(true);
+    expect(R.xmlKeptByPlace(f('ROOT/OTHER.XML'), seen)).toBe(true);
+    expect(R.xmlKeptByPlace(f('ROOT/ICON/DATA/S0001.xml'), seen)).toBe(true);    // このフォルダーで最初 (フォルダ情報に使う)
+    expect(R.xmlKeptByPlace(f('ROOT/ICON/DATA/S0002.xml'), seen)).toBe(false);
+    expect(R.xmlKeptByPlace(f('ROOT/ICON/DATA/S0003.xml'), seen)).toBe(false);
+    expect(R.xmlKeptByPlace(f('ROOT/ICON/DATA/DATA.XML'), seen)).toBe(true);     // フォルダーと同じ名前
+    expect(R.xmlKeptByPlace(f('ROOT/PHOTO/PHOTO.XML'), seen)).toBe(true);
+    expect(R.xmlKeptByPlace(f('ROOT/SUB/INDEX_D.XML'), seen)).toBe(true);        // INDEX は「最初の XML」に数えない
+    expect(R.xmlKeptByPlace(f('ROOT/SUB/A.XML'), seen)).toBe(true);
+    expect(R.xmlKeptByPlace(f('ROOT/SUB/B.XML'), seen)).toBe(false);
   });
   test('葉の値で残すもの: 成果品の中のファイルの名前に当たる・ファイル名の項目である。座標の数字は当たらない', () => {
     const map = new Map<string, unknown[]>([['p0000001.jpg', [{}]], ['d0001.dxf', [{}]]]);
-    expect(F.xmlLeafNamesFile('写真ファイル名', 'P0000001.JPG', map)).toBe(true);
-    expect(F.xmlLeafNamesFile('備考', 'PIC/P0000001.JPG', map)).toBe(true);          // / より後ろで引く
-    expect(F.xmlLeafNamesFile('備考', 'DRAWINGF\\D0001.DXF', map)).toBe(true);
-    expect(F.xmlLeafNamesFile('図面ファイル名', 'NAI.P21', map)).toBe(true);          // 実体が無くても、無いことを数えるので残す
-    expect(F.xmlLeafNamesFile('CgPoint', '100000.370 50000.910 10.010', map)).toBe(false);
-    expect(F.xmlLeafNamesFile('備考', '1.5 m', map)).toBe(false);
+    expect(R.xmlLeafNamesFile('写真ファイル名', 'P0000001.JPG', map)).toBe(true);
+    expect(R.xmlLeafNamesFile('備考', 'PIC/P0000001.JPG', map)).toBe(true);          // / より後ろで引く
+    expect(R.xmlLeafNamesFile('備考', 'DRAWINGF\\D0001.DXF', map)).toBe(true);
+    expect(R.xmlLeafNamesFile('図面ファイル名', 'NAI.P21', map)).toBe(true);          // 実体が無くても、無いことを数えるので残す
+    expect(R.xmlLeafNamesFile('CgPoint', '100000.370 50000.910 10.010', map)).toBe(false);
+    expect(R.xmlLeafNamesFile('備考', '1.5 m', map)).toBe(false);
   });
   test('読み込みの走査は、使わない XML の parsedDoc をその場で消す', () => {
-    const code = src('app/delivery/folder-scan.ts');
-    expect(code).toContain('if (!usedLater) delete xmlFile.parsedDoc;');
+    // 【変更 0.11071】1 回目のなめは meta-scan.ts (rust/kernels の scan_meta.rs)。後で使う XML だけ DOM にする
+    const code = src('app/delivery/meta-scan.ts');
+    expect(code).toContain('if (r.used) f.parsedDoc = new DOMParser()');
   });
 });
 

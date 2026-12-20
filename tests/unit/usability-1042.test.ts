@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.1042】全体情報の深い項目とまとまり (使う人の目で通しで使った確認_1011 の #3)、管理ファイルに書かれたフォルダ名の道筋 (#14)
 import { expect, test } from 'vitest';
-import { extractFolderItems, folderItemsHtml, scopedFolderKey } from '../../src/app/delivery/file-kinds';
+import { extractFolderItems, folderItemsHtml } from '../../src/app/delivery/file-kinds';
+import { scopedFolderKey } from './ref/folder-scan-ts/pass1';   // 【変更 0.11071】1 回目のなめは rust/kernels の scan_meta.rs に移した。ここは 0.11344 までの控えで試す (突き合わせは wasm-kernels-scan)
 
 test('フォルダ名は書いた管理ファイルのフォルダから数える', () => {
   expect(scopedFolderKey('工事/INDEX_C.XML', 'meet')).toBe('meet');

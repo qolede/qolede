@@ -1,0 +1,142 @@
+// @vitest-environment happy-dom
+// 【追加 0.11071】フォルダを開いたときの 1 回目のなめ (管理ファイルの根の名前・後で使う XML の見分け・フォルダ名と日本語名) を
+// rust/kernels の scan_meta.rs に移した。0.11344 までの TypeScript (ref/folder-scan-ts/pass1.ts。DOMParser の木をなめる) と、
+// XML ごとの [根の名前, DOM を残すか, 読めなかった理由] とフォルダ名の表が同じかを、乱数で作った成果品で比べる。
+// KERNELS_FUZZ・KERNELS_SEED で数と種を変えられる
+import { describe, expect, test } from 'vitest';
+import { metaScan, type MetaXmlFile } from '../../src/app/delivery/meta-scan';
+import * as Ref from './ref/folder-scan-ts/pass1';
+
+const N = Number(process.env.KERNELS_FUZZ || 400);
+let seed = Number(process.env.KERNELS_SEED || 11345) >>> 0;
+const rnd = (n: number) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return n <= 0 ? 0 : Math.floor((seed / 4294967296) * n); };
+const pick = <T>(a: readonly T[]): T => a[rnd(a.length)];
+
+const WS = ['', '', '', ' ', '\n  ', '\u00a0', '\t', '\u3000'];
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const FILES = ['P0001.JPG', 'p0002.jpg', 'DRAW001.P21', 'MEET.PDF', 'ORG001.DOCX', 'a b.txt', 'データ.csv', 'PHOTO.XML', 'INDEX_C.XML', 'X.SAF'];
+const DIRS = ['PHOTO', 'photo', 'PIC', 'DRAWINGF', 'MEET', 'OTHRS', 'ORG001', 'OTHRS/ORG001', 'PHOTO/PIC', './PHOTO/', '/PHOTO', '///PIC/', './/PHOTO', 'Sub\\Dir', 'constructor', '__proto__', 'toString', 'ICON', 'ﾌｫﾙﾀﾞ', '', 'A.B'];
+const TAGS = ['工事写真フォルダ名', '写真フォルダ名', '図面フォルダ名', 'その他フォルダ名', 'オリジナルファイルフォルダ名', 'ディレクトリ名', 'DIR_NAME', 'dir_name', 'フォルダ', 'サブフォルダ名'];
+const JPT = ['工事写真フォルダ日本語名', '写真フォルダ日本語名', '図面フォルダ日本語名', 'その他フォルダ日本語名', '日本語名', 'JPN_NAME', 'jpn', '名称'];
+const LEAF = () => pick(['工事名称', '写真ファイル名', '図面ファイル名', '打合せ簿オリジナルファイル名', '参考図ファイル名', '日本語名ファイル名', 'シリアル番号', 'value', 'a:b', 'ファイル']);
+const VAL = (names: string[]) => pick([...names, ...names.map(n => n.toUpperCase()), '..\\PIC\\' + pick(names), 'PIC/' + pick(names), 'NONE.JPG', '1.5', 'abc', '工事', '', 'x.toolong', 'P0003.JPG', 'A&amp;B.JPG', 'a\u00a0b.txt', 'PIC/a\u00a0b.txt']);   // 名前の中の NBSP は空白と同じに引く (skim の道)
+const el = (n: string, b: string) => '<' + n + '>' + b + '</' + n + '>';
+const v = (s: string) => pick(WS) + s + pick(WS);
+
+function mgmt(names: string[]): string {
+  const parts: string[] = [];
+  for (let i = rnd(6); i > 0; i--) {
+    const r = rnd(5);
+    if (r < 2) {
+      const t = pick(TAGS);
+      const sibs = [el(t, v(esc(pick(DIRS))))];
+      for (let j = rnd(3); j > 0; j--) sibs.push(el(pick(JPT), v(esc(pick(['写真', '図面', 'その他', '出来形管理資料', ''])))));
+      if (rnd(3) === 0) sibs.push(el(pick(TAGS), esc(pick(DIRS))));
+      for (let j = sibs.length - 1; j > 0; j--) { const k = rnd(j + 1); [sibs[j], sibs[k]] = [sibs[k], sibs[j]]; }
+      parts.push(rnd(2) ? el(pick(['フォルダ情報', 'record', 'その他情報']), sibs.join('')) : sibs.join(''));
+    } else if (r < 4) parts.push(el(LEAF(), v(esc(VAL(names)))));
+    else parts.push(el('情報', el(LEAF(), esc(VAL(names))) + (rnd(2) ? '<empty/>' : '') + el(LEAF(), esc(VAL(names)))));
+  }
+  return parts.join(pick(['', '\n', ' ']));
+}
+function wrap(root: string, body: string): string {
+  let head = pick(['', '<?xml version="1.0" encoding="Shift_JIS"?>', '<?xml version="1.0"?>\n', '\uFEFF<?xml version="1.0" encoding=\'UTF-8\' standalone="yes"?>', '<?xml version="1.0" ENCODING="x"?>', '<?xml  version="1.0"  encoding = "UTF-8" ?>', '  ']);
+  if (rnd(8) === 0) head += pick(['<!DOCTYPE ' + root + ' SYSTEM "x.dtd">', '<!-- 注釈 -->']);
+  const ns = pick(['', '', ' xmlns="http://x/y"', ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="a.xsd"', ' xmlns="a" xmlns:p="b"', ' DTD_version="4.0"', ' fooxmlns="a"', ' xmlns ="a"']);
+  const pre = rnd(6) === 0 && !root.includes(':') ? 'p:' : '';   // 「p:q:data」(ブラウザーでは壊れた XML) は作らない
+  const pns = pre && !ns.includes('xmlns:p') ? ' xmlns:p="urn:p"' : '';   // 同じ属性が 2 つ (ブラウザーでは壊れた XML、happy-dom は通す) は作らない
+  let s = head + '<' + pre + root + ns + pns + '>' + body + '</' + pre + root + '>';
+  if (rnd(25) === 0) s = s.replace(/<\/[^>]*>$/, '');   // 壊れた XML
+  if (rnd(40) === 0) s += '<extra/>';
+  if (rnd(40) === 0) s = s.replace('<', '<<');
+  if (rnd(30) === 0) s = s.replace('>', ' encoding="Shift_JIS">');
+  return s;
+}
+function landXml(): string {
+  const pre = pick(['', '', 'lx:']);
+  return pick(['', '<?xml version="1.0"?>', '\uFEFF', '<!-- c -->\n', '<!DOCTYPE LandXML [ <!ENTITY a "b"> ]>', '<!DOCTYPE LandXML [ <!ENTITY a "]x"> ]>', ' ']) + '<' + pre + pick(['LandXML', 'LandXML', 'LandXMLx', 'landxml']) + pick([' ', '>', '/>', ' xmlns="http://www.landxml.org/schema/LandXML-1.2">']) + (pre ? ' xmlns:lx="u">' : '') + '<Units/></' + pre + 'LandXML>';
+}
+// CDATA・処理命令は入れない (happy-dom の DOMParser は CDATA を読めず、処理命令で投げる)
+function dataXml(names: string[]): string {
+  const rows: string[] = [];
+  const refs = rnd(3) === 0 ? 8 : 400;   // 成果品のファイルの名前を書くか (書けば後で使う XML)
+  for (let i = 20 + rnd(60); i > 0; i--) rows.push(el('row', el(pick(refs === 8 ? ['t', 'n', 'path', 'ファイル名', 'file'] : ['t', 'n', 'path', 'file']), v(rnd(refs) ? String(rnd(1000)) + '.' + rnd(10) : esc(VAL(names)))) + (rnd(30) === 0 ? pick(['<!-- c -->', 'a&amp;b', 'DIR_NAME']) : '')));
+  return wrap(pick(['data', 'q:data', '施工履歴', 'Survey']), rows.join('\n'));
+}
+function caseOf() {
+  const top = pick(['ROOT', 'r', '成果品']);
+  const names = FILES.filter(() => rnd(3) > 0);
+  if (rnd(20) === 0) names.push(pick(['a<b.jpg', 'x>y.txt']));
+  const xmls: { path: string; name: string; text: string }[] = [];
+  for (let i = 1 + rnd(8); i > 0; i--) {
+    const dir = pick(['', '', 'PHOTO/', 'photo/', 'DRAWINGF/', 'OTHRS/', 'OTHRS/ORG001/', 'PHOTO/PIC/', 'MEET/']);
+    const r = rnd(10);
+    const name = r < 2 ? pick(['INDEX_C.XML', 'index_d.xml', 'INDEX_C.xml']) : r < 4 ? (dir ? dir.split('/').slice(-2, -1)[0] + pick(['.XML', '.xml']) : 'TOP.XML') : pick(['DATA.XML', 'A.XML', 'PHOTO.XML', 'X.xml']);
+    const kind = rnd(10);
+    const text = kind < 6 ? wrap(pick(['photodata', 'drawingdata', 'othrsdata', 'constdata', 'p:x', 'meetdata']), mgmt(names)) : kind < 7 ? landXml() : kind < 9 ? dataXml(names) : pick(['', ' ', 'not xml', '<a>', '<a></b>', '<?xml version="1.0"?>', '<a/>', '<!-- only -->']);   // 知らない実体参照・同じ属性 2 つはブラウザーでは壊れた XML (happy-dom は通すので入れない)
+    xmls.push({ path: top + '/' + dir + name, name, text });
+    if (!names.includes(name)) names.push(name);
+    if (rnd(2)) { const n2 = pick(['D1.XML', 'D2.xml', 'LOG.XML']); xmls.push({ path: top + '/' + dir + n2, name: n2, text: dataXml(names) }); }   // 同じフォルダの 2 つ目 (読み飛ばしの道)
+  }
+  const k = pick([1, 50, 300, 2000, 1e9, -1]);
+  return { names, xmls, skim: k < 0 ? xmls[rnd(xmls.length)].text.length : k };   // -1: ちょうどその長さ (以上か超えるかの境目)
+}
+function newPass(names: string[], xmls: { path: string; name: string; text: string }[], skim: number) {
+  const s = metaScan(names, skim);
+  const out: [string | undefined, boolean, string][] = [];
+  try {
+    for (const x of xmls) {
+      const f: MetaXmlFile = { name: x.name, customPath: x.path };
+      try { s.xml(f, x.text); out.push([f.xmlRoot, !!f.parsedDoc, '']); } catch (e) { out.push([undefined, false, String((e as Error).message)]); }
+    }
+    return { out, folders: s.folders() };
+  } finally { s.end(); }
+}
+
+describe('1 回目のなめ (scan_meta.rs) が 0.11344 の TypeScript と同じ', () => {
+  test('乱数の成果品 ' + N + ' 個', () => {
+    let land = 0, skimmed = 0, kept = 0, broken = 0, folders = 0;
+    for (let i = 0; i < N; i++) {
+      const c = caseOf();
+      const want = Ref.metaPass1(c.names, c.xmls, c.skim);
+      const got = newPass(c.names, c.xmls, c.skim);
+      if (JSON.stringify(got) !== JSON.stringify(want) && process.env.KERNELS_DUMP) require("fs").writeFileSync(process.env.KERNELS_DUMP, JSON.stringify({ c, got, want }, null, 1));
+      if (JSON.stringify(got) !== JSON.stringify(want)) expect({ i, c, got }).toEqual({ i, c, got: want });
+      for (const o of want.out) { if (o[0] === 'LandXML') land++; else if (o[2]) broken++; else if (o[1]) kept++; }
+      folders += Object.keys(want.folders).length;
+      skimmed += want.out.filter((o, k) => !o[1] && !o[2] && o[0] !== 'LandXML' && c.xmls[k].text.length >= c.skim).length;
+    }
+    expect(land).toBeGreaterThan(N / 10);
+    expect(broken).toBeGreaterThan(N / 20);
+    expect(kept).toBeGreaterThan(N);
+    expect(skimmed).toBeGreaterThan(N / 5);
+    expect(folders).toBeGreaterThan(N / 2);
+  }, 120_000);
+  test('前の試験の例 (0.904 の置き場所・0.4001 の LandXML・0.693 の宣言の encoding・0.1042 のフォルダの道筋)', () => {
+    // 宣言の値を ' で囲むと happy-dom の DOMParser は壊れた宣言とする (ブラウザーは読む) ので、version は " で
+    const same = (names: string[], xmls: { path: string; name: string; text: string }[], skim = 1e9) => expect(newPass(names, xmls, skim)).toEqual(Ref.metaPass1(names, xmls, skim));
+    const x = (path: string, text = '<r><a>1.5</a></r>') => ({ path, name: path.split('/').pop()!, text });
+    same([], ['ROOT/INDEX_C.XML', 'ROOT/OTHER.XML', 'ROOT/ICON/DATA/S0001.xml', 'ROOT/ICON/DATA/S0002.xml', 'ROOT/ICON/DATA/S0003.xml', 'ROOT/ICON/DATA/DATA.XML',
+      'ROOT/PHOTO/PHOTO.XML', 'ROOT/SUB/INDEX_D.XML', 'ROOT/SUB/A.XML', 'ROOT/SUB/B.XML', 'ROOT/SUB/b.xml'].map(p => x(p)));
+    same(['p0000001.jpg', 'd0001.dxf'], ['<r><写真ファイル名>P0000001.JPG</写真ファイル名></r>', '<r><備考>PIC/P0000001.JPG</備考></r>', '<r><備考>DRAWINGF\\D0001.DXF</備考></r>',
+      '<r><図面ファイル名>NAI.P21</図面ファイル名></r>', '<r><CgPoint>100000.370 50000.910 10.010</CgPoint></r>', '<r><備考>1.5 m</備考></r>'].map((t, i) => x('ROOT/D/' + i + '.XML', t)));
+    // 名前の中の NBSP は空白と同じに引く (後で使う XML かを文字だけで決める道)
+    same(['a b.txt'], [x('R/D/A.XML'), x('R/D/B.XML', '<r><n>a\u00a0b.txt</n></r>'), x('R/D/C.XML', '<r><n>PIC\\a\u00a0B.TXT\u00a0</n></r>'), x('R/D/E.XML', '<r><n>a b.txt</n></r>')], 1);
+    same([], ['<?xml version="1.0" encoding="UTF-8"?>\n<LandXML xmlns="http://www.landxml.org/schema/LandXML-1.2" version="1.2">',
+      '\uFEFF<!-- J-LandXML Ver.1.6 -->\r\n<?xml-stylesheet href="a.xsl"?><!DOCTYPE LandXML [<!ENTITY a "b">]>\n<lx:LandXML xmlns:lx="x">', '<LandXML/>',
+      '<?xml version="1.0" encoding="Shift_JIS"?>\n<!DOCTYPE constdata SYSTEM "INDE_C05.DTD">\n<constdata DTD_version="05"><!-- <LandXML> --></constdata>',
+      '<ICONDATA><LandXML>a.xml</LandXML></ICONDATA>', '<LandXMLx/>', ' '.repeat(5000) + '<LandXML/>',
+      '<?xml version="1.0" encoding="UTF-8"?><工事名称>本体 encoding="UTF-8" 更新</工事名称>', '<?xml version="1.0" encoding=\'Shift_JIS\' standalone="yes"?><a/>', '<a encoding="x"/>'].map((t, i) => x('R/' + i + '.XML', t)));
+    same([], [x('工事/INDEX_C.XML', '<r><フォルダ名>meet</フォルダ名></r>'), x('工事/CD_R1/INDEX_C.XML', '<r><フォルダ名>meet</フォルダ名></r>'),
+      x('工事/OTHRS/OTHRS.XML', '<r><その他フォルダ名>org001</その他フォルダ名><x><その他フォルダ名>othrs</その他フォルダ名></x></r>'), x('工事/PHOTO/PHOTO.XML', '<r><写真フォルダ名>photo/pic</写真フォルダ名></r>')]);
+  });
+  test('会は別々 (2 つ同時に開いても混ざらない)', () => {
+    const a = metaScan(['A.JPG'], 1e9), b = metaScan(['B.JPG'], 1e9);
+    const fa: MetaXmlFile = { name: 'X.XML', customPath: 'R/X.XML' }, fb: MetaXmlFile = { name: 'X.XML', customPath: 'R/X.XML' };
+    a.xml(fa, '<r><写真フォルダ名>PHOTO</写真フォルダ名></r>');
+    b.xml(fb, '<r><図面フォルダ名>DRAWINGF</図面フォルダ名></r>');
+    expect(a.folders()).toEqual({ photo: { order: 1, jpName: '写真' } });
+    expect(b.folders()).toEqual({ drawingf: { order: 1, jpName: '図面' } });
+    a.end(); b.end();
+  });
+});
