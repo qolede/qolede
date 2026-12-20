@@ -16,7 +16,7 @@ import { DwgHelpers } from './dwg-helpers';   // 【変更 0.1088】dwg.ts を�
 import { mpolygonParts } from './dwg-hatch';   // 【変更 0.11002】辺を点にする所 (arcEdgePoints など) は部品 (cad_geom.rs)
 import type { CadEntity } from './model';
 import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
-import { type MtextColRead, annotRawColor, leaderArrow, applyMtextColumns, buildArcText, buildShapeMark, buildMesh, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground } from './annot';   // 【追加 0.971】
+import { mtextColsFrom, annotRawColor, leaderArrow, applyMtextColumns, buildArcText, buildShapeMark, buildMesh, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground } from './annot';   // 【追加 0.971】
 import type { MLeaderLine } from './annot';
 import { ttfFamily } from './text-font';   // 【追加 0.4062】
 import { proxyBytesFromDxf, proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
@@ -1327,16 +1327,13 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     for (let r = 0; r < 2; r++) for (let n = g[o++]; n > 0; n--) txt += codes[g[o++]].value;   // 3 を全部、続けて 1 を全部
     // 【変更 0.10855】段組み (R2007 以降の 75〜79・48〜50、R2018 の埋め込みの物、R2000 の拡張データ) の読みは部品 (cad_annot.rs の mtext_cols):
     //   [段組みがあるか, 種類, 数, 幅, 間, 逆向きを書いたか, 逆向きか, 高さ自動か, 図形の高さ, 高さの数, 高さ…, 1005 の数, 1005 の位置…]
-    const cs = o, nh = g[cs + 9], hs = Array.from(g.subarray(cs + 10, cs + 10 + nh)), nl = g[cs + 10 + nh];
-    const cols: MtextColRead['c'] = { type: g[cs + 1], count: g[cs + 2], width: g[cs + 3], gutter: g[cs + 4], heights: hs, auto: g[cs + 7] === 1 };
-    if (g[cs + 5]) cols.reversed = g[cs + 6] === 1;
-    const links = Array.from(g.subarray(cs + 11 + nh, cs + 11 + nh + nl), k => codes[k].value.trim().toUpperCase());
+    const colRead = mtextColsFrom(g, o, k => codes[k].value);   // 【変更 0.11840】読んだ形にするのは DWG と共通 (annot.ts)
     txt = txt.replace(/\\\\|\\P/g, m => (m === '\\P' ? '\n' : m));   // 【変更 0.1152】\\ (\ の字) の後ろの P は改行にしない (C:\\Plan)
     const style = g[6] >= 0 ? codes[g[6]].value.trim() : "";
     const mt = new CadMtext(new Point2D(g[0], g[1]), g[2], txt, g[3], g[4], g[5], style, p);
     const ls = g[7];   // 【追加 0.706】行送りの倍率 (0.25〜4)
     if (ls !== 1 && ls >= 0.25 && ls <= 4) mt.spacing = ls;
-    applyMtextColumns({ seen: g[cs] === 1, c: cols, defH: g[cs + 8], links }, mt, this._mtextLinks);   // 【追加 0.3434】
+    applyMtextColumns(colRead, mt, this._mtextLinks);   // 【追加 0.3434】
     // 【追加 0.3434】押し出しが下向きの MTEXT は裏から見た文字 (位置・向きは WCS のまま)。0.3433 までは表向きに描き、ezdxf の見本で
     //   上下に返した写しが元の文字に重なった
     if (g[8]) mt.back = true;

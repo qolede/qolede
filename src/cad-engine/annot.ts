@@ -245,75 +245,35 @@ export function buildUnderlay(type: string, ins: Point2D, sx: number, sy: number
 /** 【追加 0.3434】【変更 0.8205 DxfReader から移し、DWG の拡張データでも使う】MTEXT の段組み。R2007 以降は 75 (種類 0 無し・1 固定・2 動的)・76 (数)・78 (逆向き)・79 (高さを自動)・48 (段の幅)・
  * 49 (段の間)・50 (段の高さ) の並び (101 の後は埋め込みの物なので読まない)。R2000 は拡張データ ACAD の
  * ACAD_MTEXT_COLUMN_INFO_BEGIN の後の「1070 番号・値」の組。図形の高さ (46) も R2000 は ACAD_MTEXT_DEFINED_HEIGHT_BEGIN の後 */
-/** 【変更 0.10855】段組みの読み (前半) と、MTEXT に付ける所 (後半 applyMtextColumns) に分けた。DXF の読みは rust/kernels の cad_annot.rs の
- *  mtext_cols (DxfReader.mtextOf)。ここの前半は DWG の拡張データ (dwg-base.ts) のためだけに残す (DWG の読みも Rust に移したら消す) */
+/** 【変更 0.10855】段組みの読み (前半) と、MTEXT に付ける所 (後半 applyMtextColumns) に分けた。読みは rust/kernels の cad_annot.rs の
+ *  mtext_cols。DXF は DxfReader.mtextOf が組の中の位置で、DWG の拡張データ (dwg-base.ts) はここ (【変更 0.11840】cad_mtext_cols。
+ *  0.11839 までの TypeScript の読み readMtextColumns は凍結した tests/unit/ref/annot-ts.ts) */
 export interface MtextColRead { seen: boolean; c: { type: number; count: number; width: number; gutter: number; heights: number[]; auto: boolean; reversed?: boolean }; defH: number; links: string[] }
-export function mtextColumnsOf(codes: { code: number; value: string }[], mt: CadMtext, linkMap: Map<string, { width: number; defH: number }> | null | undefined, handle?: string, defH0 = NaN) {
-  applyMtextColumns(readMtextColumns(codes, defH0), mt, linkMap, handle);
+/** 部品の答え [段組みがあるか, 種類, 数, 幅, 間, 逆向きを書いたか, 逆向きか, 高さ自動か, 図形の高さ, 高さの数, 高さ…, 1005 の数, 1005 の位置…] を読んだ形にする。
+ *  value(i) は i 番目の組の値 (続きの段の MTEXT のハンドル) */
+export function mtextColsFrom(g: Float64Array, cs: number, value: (i: number) => string): MtextColRead {
+  const nh = g[cs + 9], hs = Array.from(g.subarray(cs + 10, cs + 10 + nh)), nl = g[cs + 10 + nh];
+  const c: MtextColRead['c'] = { type: g[cs + 1], count: g[cs + 2], width: g[cs + 3], gutter: g[cs + 4], heights: hs, auto: g[cs + 7] === 1 };
+  if (g[cs + 5]) c.reversed = g[cs + 6] === 1;
+  const links = Array.from(g.subarray(cs + 11 + nh, cs + 11 + nh + nl), k => value(k).trim().toUpperCase());
+  return { seen: g[cs] === 1, c, defH: g[cs + 8], links };
 }
-function readMtextColumns(codes: { code: number; value: string }[], defH0: number): MtextColRead {
-  const c: { type: number; count: number; width: number; gutter: number; heights: number[]; auto: boolean; reversed?: boolean } = { type: 0, count: 0, width: 0, gutter: 0, heights: [], auto: false };
-  let defH = defH0, seen = false;   // 【変更 0.8205】defH0: DWG の図形が持つ決めた高さ
-  const put = (code: number, v: number) => {
-    if (!Number.isFinite(v)) return;
-    if (code === 75) { c.type = v; seen = true; }
-    else if (code === 76) c.count = v;
-    else if (code === 78) c.reversed = v !== 0;
-    else if (code === 79) c.auto = v !== 0;
-    else if (code === 48) c.width = v;
-    else if (code === 49) c.gutter = v;
-    else if (code === 50) c.heights.push(v);
-    else if (code === 46) defH = v;
-  };
-  let after75 = false, hCount = false;
-  for (let i = 0; i < codes.length; i++) {
-    const gc = codes[i], code = gc.code;
-    if (code === 101) {
-      // R2018 からは段組みを埋め込みの物 (101 Embedded Object) に書く: 71 種類・72 段の数・44 段の幅・45 間・73 高さ自動・74 逆向き・
-      //   41 段の高さ (自動のとき)・46 段ごとの高さ (ezdxf の load_columns_from_embedded_object と同じ)
-      if (seen) break;
-      for (let k = i + 1; k < codes.length && codes[k].code !== 1001; k++) {
-        const v = parseFloat(codes[k].value), cc = codes[k].code;
-        if (!Number.isFinite(v)) continue;
-        if (cc === 71) { c.type = v; seen = true; }
-        else if (cc === 72) c.count = v;
-        else if (cc === 44) c.width = v;
-        else if (cc === 45) c.gutter = v;
-        else if (cc === 73) c.auto = v !== 0;
-        else if (cc === 74) c.reversed = v !== 0;
-        else if (cc === 46) c.heights.push(v);
-        else if (cc === 41 && v > 0 && !(defH > 0)) defH = v;
-      }
-      break;
-    }
-    if (code === 1000 && /^ACAD_MTEXT_(COLUMN_INFO|DEFINED_HEIGHT)_BEGIN$/.test(gc.value.trim())) {
-      for (let k = i + 1; k + 1 < codes.length && codes[k].code !== 1000 && codes[k].code !== 1001; k += 2) {
-        if (codes[k].code !== 1070) break;
-        const n = parseInt(codes[k].value);
-        if (n === 50 && codes[k + 1].code === 1070) {   // 段の高さの数 (後ろに 1040 の高さが続く)
-          k += 2;
-          while (k < codes.length && codes[k].code === 1040) { put(50, parseFloat(codes[k].value)); k++; }
-          k -= 2;
-          continue;
-        }
-        put(n, parseFloat(codes[k + 1].value));
-      }
-      continue;
-    }
-    if (code === 46) defH = parseFloat(gc.value);
-    if (code === 75) after75 = true;
-    // 50 は最初が段の高さの数、その後ろが高さ (仕様書「this code is followed by a column count, and then the number of column heights」)
-    if (after75 && code === 50 && !hCount) { hCount = true; continue; }
-    if (after75 && (code === 75 || code === 76 || code === 78 || code === 79 || code === 48 || code === 49 || code === 50)) put(code, parseFloat(gc.value));
-  }
-  // R2000・R2007 の段組みは、続きの段を別の MTEXT (ACAD_MTEXT_COLUMNS の 1005) に分けて書くことがある。そのときは自分の字は
-  //   1 段目だけなので段に分けず段の幅で折り、続きの MTEXT も段の幅で折る (41 には全体の幅が入っている)。分けるのは固定の段 (75 = 1)
-  const links: string[] = [];
-  for (let i = 0; i < codes.length; i++) {
-    if (codes[i].code !== 1000 || codes[i].value.trim() !== 'ACAD_MTEXT_COLUMNS_BEGIN') continue;
-    for (let k = i + 1; k < codes.length && codes[k].code !== 1000 && codes[k].code !== 1001; k++) if (codes[k].code === 1005) links.push(codes[k].value.trim().toUpperCase());
-  }
-  return { seen, c, defH, links };
+const enc = new TextEncoder();
+export function mtextColumnsOf(codes: { code: number; value: string }[], mt: CadMtext, linkMap: Map<string, { width: number; defH: number }> | null | undefined, handle?: string, defH0 = NaN) {
+  const vs = codes.map(c => enc.encode(c.value));
+  let nb = 0;
+  for (const v of vs) nb += 8 + v.length;
+  const kk = k(), p = kk.alloc8(Math.max(8, nb)) >>> 0;
+  let g: Float64Array;
+  try {
+    const B = new Uint8Array(kk.memory.buffer, p, nb), V = new DataView(kk.memory.buffer, p, Math.max(8, nb));
+    let q = 0;
+    for (let i = 0; i < codes.length; i++) { V.setInt32(q, codes[i].code | 0, true); V.setUint32(q + 4, vs[i].length, true); B.set(vs[i], q + 8); q += 8 + vs[i].length; }
+    kk.cad_mtext_cols(p, nb, codes.length, defH0);
+    g = kernelsF64(kk).slice();
+    kk.f64_free();
+  } finally { kk.free8(p, Math.max(8, nb)); }
+  applyMtextColumns(mtextColsFrom(g, 0, i => codes[i].value), mt, linkMap, handle);
 }
 /** 【追加 0.10855】読んだ段組みを MTEXT に付ける (続きの段の MTEXT へ段の幅を渡す linkMap も) */
 export function applyMtextColumns(r: MtextColRead, mt: CadMtext, linkMap: Map<string, { width: number; defH: number }> | null | undefined, handle?: string) {

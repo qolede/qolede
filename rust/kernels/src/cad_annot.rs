@@ -93,3 +93,24 @@ pub(crate) fn mtext_cols(codes: &[(i32, &[u8])], def_h0: f64, out: &mut Vec<f64>
     }
     out[at] = (out.len() - at - 1) as f64;
 }
+
+/// 【追加 0.11840】DWG の拡張データから段組みを読む入口 (annot.ts の mtextColumnsOf)。入力は組ごとに
+///   [群コード i32, 値のバイト数 u32, 値の UTF-8] の並び (cnt 組)。出力は mtext_cols と同じ並びを OUT_F64 に
+#[no_mangle]
+pub unsafe extern "C" fn cad_mtext_cols(ptr: *const u8, n: usize, cnt: usize, def_h0: f64) {
+    let b = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
+    let mut pairs: Vec<(i32, &[u8])> = Vec::with_capacity(cnt);
+    let mut p = 0usize;
+    for _ in 0..cnt {
+        if p + 8 > b.len() { break; }
+        let code = i32::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]);
+        let len = u32::from_le_bytes([b[p + 4], b[p + 5], b[p + 6], b[p + 7]]) as usize;
+        p += 8;
+        let e = (p + len).min(b.len());
+        pairs.push((code, &b[p..e]));
+        p = e;
+    }
+    let mut out = Vec::new();
+    mtext_cols(&pairs, def_h0, &mut out);
+    crate::OUT_F64 = out;
+}
