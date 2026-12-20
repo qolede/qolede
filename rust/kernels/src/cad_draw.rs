@@ -51,6 +51,8 @@ pub(crate) const K_GROUP: u32 = 13;
 pub(crate) const K_HATCH: u32 = 14;
 /// 【追加 0.11022】ブロックの無い寸法 (測った点から延長線・寸法線・開いた矢印・文字を描く)
 pub(crate) const K_DIMPT: u32 = 15;
+/// 【追加 0.11173】描かない図形 (Jw_cad の補助線種・表示のみレイヤの図形。画面の外の判定と破線の連鎖は描く図形と同じ)
+pub(crate) const K_SKIP: u32 = 16;
 /// 図形の見出しの長さ: 種類・印・外接矩形 4 (最小 x・y、最大 x・y。外接矩形が無ければ NaN)・線幅 (mm)・線種の模様の番号 (-1 は実線)・
 /// 線種の尺度 (ltScale || 1)・線種の名前の番号 (破線の続きを見る。名前が無いのも 1 つの番号)。色の番号は別の並び
 pub(crate) const HEAD: usize = 10;
@@ -294,6 +296,7 @@ pub extern "C" fn cad_draw_step(h: usize, budget: usize) -> i32 {
         }
         r.last_layer = r.layer as i64;
         let k = e[0] as u32;
+        if k == K_SKIP { continue; }
         if k == K_JS || k > K_DIMPT {
             o.push(O_JS); o.push(i as f64); o.push(r.layer as f64);
             // JS の renderEntity が状態を変えるので、次は線の太さ・模様・色を出し直す。破線の続きも JS の図形 (線・円弧でない) で切れる
