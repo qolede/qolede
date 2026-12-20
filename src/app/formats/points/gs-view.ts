@@ -33,6 +33,10 @@ interface Loaded { k: KernelsExports; n: number; total: number; step: number; ce
 /** 3DGS として開けるか。.splat は拡張子、PLY は見出しの欄 (3DGS の欄が全部ある 2 進の PLY) で見分ける */
 async function sniff(file: File): Promise<boolean> {
   if (/\.(splat|sog|spz|ksplat)$/i.test(file.name)) return true;
+  if (/\.json$/i.test(file.name)) {   // 【追加 0.12303】展開した SOG の meta.json
+    if (file.size > (1 << 20)) return false;
+    try { return isSogMeta(JSON.parse(await file.text())); } catch { return false; }
+  }
   if (/\.glb$/i.test(file.name)) return (await glbHead(file))?.gs === true;   // 【追加 0.12302】KHR_gaussian_splatting を使う GLB
   if (!/\.ply$/i.test(file.name)) return false;
   try {
@@ -130,17 +134,37 @@ async function loadGlb(file: File, alive: () => boolean, progress: (f: number, s
   return finish(k, count, false, false);
 }
 
+/** meta.json の中身が SOG (version を持ち、位置・大きさ・回転・色の表がある) か */
+function isSogMeta(m: unknown): boolean {
+  const o = m as { version?: unknown; count?: unknown; means?: { files?: unknown }; scales?: { codebook?: unknown }; quats?: unknown; sh0?: { codebook?: unknown } } | null;
+  return !!o && typeof o === 'object' && typeof o.version === 'number' && typeof o.count === 'number' && !!o.means?.files && !!o.scales?.codebook && !!o.quats && !!o.sh0?.codebook;
+}
+
 /** SOG (ZIP の中の meta.json と無劣化の WebP。version 3) を読む。復号と画素からガウスを作る所は部品 (gs_sog.rs) */
 async function loadSog(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
-  const k = openKernels();
   let entries;
-  try { entries = await ZipReader.listEntriesOfBlob(file); } catch { throw new FormatError('SOG は ZIP の書庫です。ZIP として読めませんでした (フォルダーのまま置いた SOG には対応していません)'); }
+  try { entries = await ZipReader.listEntriesOfBlob(file); } catch { throw new FormatError('SOG は ZIP の書庫です。ZIP として読めませんでした'); }
   const find = (name: string) => entries.find(e => e.name === name || e.name.endsWith('/' + name));
-  const take = async (name: string): Promise<Uint8Array> => {
+  return loadSogFiles(async (name: string): Promise<Uint8Array> => {
     const e = find(name);
     if (!e) throw new FormatError('SOG に ' + name + ' がありません');
     return ZipReader.extractOfBlob(file, e);
-  };
+  }, alive, progress);
+}
+
+/** 【追加 0.12303】展開した SOG (meta.json と WebP が同じフォルダにある形)。meta.json を開いたとき、同じフォルダから WebP を探す */
+async function loadSogFolder(_file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
+  const sib = GsView.siblings;
+  if (!sib) throw new FormatError('同じフォルダの WebP を探せません (展開した SOG は、成果品のフォルダから開いてください)');
+  return loadSogFiles(async (name: string): Promise<Uint8Array> => {
+    const b = name === 'meta.json' ? _file : sib(name);
+    if (!b) throw new FormatError('同じフォルダに ' + name + ' がありません');
+    return new Uint8Array(await b.arrayBuffer());
+  }, alive, progress);
+}
+
+async function loadSogFiles(take: (name: string) => Promise<Uint8Array>, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
+  const k = openKernels();
   type Meta = { version?: number; count?: number; means?: { mins?: number[]; maxs?: number[]; files?: string[] }; scales?: { codebook?: number[]; files?: string[] }; quats?: { files?: string[] }; sh0?: { codebook?: number[]; files?: string[] } };
   let meta: Meta;
   try { meta = JSON.parse(new TextDecoder().decode(await take('meta.json'))) as Meta; } catch (e) { if (e instanceof FormatError) throw e; throw new FormatError('SOG の meta.json を読めません'); }
@@ -260,6 +284,9 @@ async function load(file: File, alive: () => boolean, progress: (f: number, s: s
 }
 
 export const GsView = {
+  /** 展開した SOG の WebP を、開いたファイルと同じフォルダから探す (文書の画面が渡す) */
+  siblings: null as ((name: string) => Blob | null) | null,
+  isSogMeta,
   host: null as HTMLElement | null,
   gen: 0,
   raf: 0,
@@ -279,7 +306,7 @@ export const GsView = {
     const busy = Busy.show(wrap, '3D Gaussian Splatting を読み込んでいます', { cancel: () => { GsView.gen++; busy.done(); wrap.textContent = ''; wrap.appendChild(htmlEl('div', 'pv-msg', '読み込みを中止しました')); }, cancelNow: file.size > (64 << 20) });
     let d: Loaded;
     try {
-      d = await (/\.sog$/i.test(file.name) ? loadSog : /\.spz$/i.test(file.name) ? loadSpz : /\.glb$/i.test(file.name) ? loadGlb : /\.ksplat$/i.test(file.name) ? loadKsplat : load)(file, live, (f, s) => busy.set(f, s));
+      d = await (/\.sog$/i.test(file.name) ? loadSog : /\.json$/i.test(file.name) ? loadSogFolder : /\.spz$/i.test(file.name) ? loadSpz : /\.glb$/i.test(file.name) ? loadGlb : /\.ksplat$/i.test(file.name) ? loadKsplat : load)(file, live, (f, s) => busy.set(f, s));
     } catch (e) {
       if (!live()) return false;
       busy.done();
