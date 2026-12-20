@@ -20,6 +20,7 @@ function recCanvas(log: string[]) {
     moveTo(x: number, y: number) { log.push('P' + this.id + ' M ' + x + ' ' + y); }
     lineTo(x: number, y: number) { log.push('P' + this.id + ' L ' + x + ' ' + y); }
     closePath() { log.push('P' + this.id + ' Z'); }
+    rect(x: number, y: number, w: number, h: number) { log.push('P' + this.id + ' R ' + x + ' ' + y + ' ' + w + ' ' + h); }
     addPath(p: { id: number }) { log.push('P' + this.id + ' add ' + p.id); }
   };
   const st: Record<string, unknown> = { lineDashOffset: 0, lineWidth: 1, strokeStyle: '#000', fillStyle: '#000', globalAlpha: 1, font: '10px sans-serif' };
