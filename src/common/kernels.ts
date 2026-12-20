@@ -847,6 +847,7 @@ export interface KernelsExports {
   docx_tbl_conds(p: number, n: number, look: number, rowBand: number, colBand: number, gEnd: number, nRows: number): number;   // 【追加 0.11131】表のセルの条件付き書式の当たり
   omml_math(tp: number, tn: number, para: number, display: number, undInt: number, undNary: number): number;   // 【追加 0.11133】Word の数式を MathML の木に
   odf_math_clean(tp: number, tn: number): number;   // 【追加 0.11134】OpenDocument の数式を許した要素・属性だけの木に
+  odf_math_svg(tp: number, tn: number, mode: number, w: number, h: number): number;   // 【追加 0.11135】MathML の木を文字・SVG に
   docx_defs(sp: number, sn: number, hasS: number, np: number, nn: number, hasN: number): number;   // 【追加 0.10783】スタイルと番号の定義
 }
 
