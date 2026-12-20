@@ -1,5 +1,5 @@
 import { CAD_EXPAND_CALLS, CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CAD_EXPAND_ONE_ENTITIES } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { bulgePoints, linearEllipse, place, placePoints, textAffine } from './cad-geom';   // 【追加 0.11051】(place は 0.11052)
+import { bulgePoints, linearEllipse, place, placePoints, textAffine, vpClip } from './cad-geom';   // 【追加 0.11051】(place は 0.11052)
 import { CadArc, CadBlock, CadEntity, CadCircle, CadDimension, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, ownEntry, PaperLayout, Point2D } from './model';
 // =================================================================================================
 /**
@@ -351,16 +351,13 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     for (const e of ents) { const h = e.properties && e.properties()?.handle; if (h) byH.set(String(h).toUpperCase(), e); }
     for (const v of want) {
       const e = byH.get(v.clipHandle!);
-      let pts: Point2D[] = [];
-      if (e instanceof CadPolyline) pts = this.bulgePoints(e.vertices(), true);
-      else if (e instanceof CadCircle) { const c = e.center(), r = e.radius(); for (let i = 0; i < 72; i++) { const t = i * Math.PI / 36; pts.push(new Point2D(c.x + r * Math.cos(t), c.y + r * Math.sin(t))); } }
-      else if (e instanceof CadEllipse) {
-        const c = e.center(), m = e.majorAxisEndpoint(), k = e.minorRatio();
-        for (let i = 0; i < 72; i++) { const t = i * Math.PI / 36, a = Math.cos(t), b = Math.sin(t) * k; pts.push(new Point2D(c.x + m.x * a - m.y * b, c.y + m.y * a + m.x * b)); }
-      } else if (e instanceof CadSpline) pts = (e.fitPoints && e.fitPoints().length >= 3 ? e.fitPoints() : e.controlPoints()).slice();
-      pts = pts.filter(q => Number.isFinite(q.x) && Number.isFinite(q.y));
-      if (pts.length > 1 && pts[0].x === pts[pts.length - 1].x && pts[0].y === pts[pts.length - 1].y) pts.pop();   // 閉じた折れ線の最後の点 (最初と同じ)
-      if (pts.length >= 3) v.clip = pts;
+      // 【変更 0.11113】形を点にし、数でない点と閉じた最後の点を除くのは cad_geom.rs の cad_vp_clip
+      let pts: Point2D[] | null = null;
+      if (e instanceof CadPolyline) pts = vpClip(3, e.vertices().flatMap(q => [q.point.x, q.point.y, q.bulge]));
+      else if (e instanceof CadCircle) { const c = e.center(); pts = vpClip(1, [c.x, c.y, e.radius()]); }
+      else if (e instanceof CadEllipse) { const c = e.center(), m = e.majorAxisEndpoint(); pts = vpClip(2, [c.x, c.y, m.x, m.y, e.minorRatio()]); }
+      else if (e instanceof CadSpline) { const src = e.fitPoints && e.fitPoints().length >= 3 ? e.fitPoints() : e.controlPoints(); pts = vpClip(0, src.flatMap(q => [q.x, q.y]), src); }
+      if (pts) v.clip = pts;
     }
   }
   // 【追加 0.706】ふくらみ (bulge) のある折れ線を、円弧の区間を 5 度ごとの点に分けた点列にする。【変更 0.11051】計算は rust/kernels の cad_geom.rs

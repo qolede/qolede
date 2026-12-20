@@ -284,6 +284,9 @@ fn mline_style(r: &mut Bits, mut sr: Option<&mut Bits>, hr: Option<&mut Bits>, v
     skip_t(r, sr.as_deref_mut())?;   // 説明
     let fl = r.bs()?;
     let fill = cmc(r, sr.as_deref_mut(), v)?;
+    // 【変更 0.11113】始め・終わりの印の並びは DWG と DXF で逆なので、ビット 1⇔2・32⇔64・512⇔1024 を入れ替えて DXF の並びで返す (0.11112 までは mline.ts の mlineFlagsFromDwg)
+    let sw = |a: i32, b: i32| (if fl as i32 & a != 0 { b } else { 0 }) | (if fl as i32 & b != 0 { a } else { 0 });
+    let fl = sw(1, 2) | sw(32, 64) | sw(512, 1024) | (fl as i32 & (16 | 256));
     { let o = rec(); o[8] = fl as f64; o[9] = fill.0; o[10] = fill.1; o[11] = fill.2; }
     r.bd()?; r.bd()?;
     let nl = r.ub()?;

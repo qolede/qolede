@@ -101,12 +101,6 @@ export function leaderArrow(pts: Point2D[], size: number, block: string | null |
   return entitiesOf(call(2, [size, pts.length, ...pts.flatMap(xy)], typeof block === 'string' ? block : null), pts, props, { block: block || '' });
 }
 
-/** 【追加 0.977】文字の斜体の角度 (度) を -180〜180 にする。左へ傾けた文字は 360° から引いた角度 (-15° は 345°) で書かれる */
-export function obliqueDeg(d: number) {
-  if (!Number.isFinite(d)) return d;
-  const r = ((d % 360) + 360) % 360;
-  return r > 180 ? r - 360 : r;
-}
 /** 幾何公差 (TOLERANCE)。text の改行 (DXF の ^J、読んだ後は \n) が行、%%v が枠の区切り。height は文字の高さ (DIMTXT × DIMSCALE)、
  * gap は文字と枠のすき間 (DIMGAP × DIMSCALE)。ins が 1 行目の枠の左上、xdir が文の進む向き。GDT 書体の字は記号に、ほかの書式は外す
  * (【変更 0.11056】計算は cad_build.rs の tolerance) */

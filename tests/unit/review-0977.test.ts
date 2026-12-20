@@ -5,7 +5,8 @@ import { describe, expect, test } from 'vitest';
 import { CadBlock, CadColor, CadDocument, CadHatch, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadText, DxfReader, EntityProperties, P21Reader, Point2D, SfcReader, ShpReader, shxMaxBytes } from '../../src/cad-engine/index';
 import { SxfHatchParser } from './ref/sxf-10971/sxf-hatch';   // 【変更 0.10973】パターンの格子は部品 (sxf_feat.rs)。前の TS の確かめ
 import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
-import { buildTolerance, obliqueDeg } from '../../src/cad-engine/annot';
+import { buildTolerance } from '../../src/cad-engine/annot';
+import { obliqueDeg } from './ref/annot-ts';   // 【変更 0.11113】本体は dwg_ent.rs の oblique_deg
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { ShpEncoding } from '../../src/app/formats/geo/shapefile-view';
 import { TiffDecoder } from '../../src/tiff/tiff-decoder';
