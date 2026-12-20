@@ -31,7 +31,7 @@ struct Def { a: Vec<(S, S)>, g: Vec<(S, S)>, p: Vec<(Vec<(S, S)>, S)> }
 
 static TABLE: &str = include_str!("preset_shapes.txt");
 static mut PRESETS: Option<Vec<(String, Def)>> = None;
-fn presets() -> &'static Vec<(String, Def)> {
+fn presets() -> &'static Vec<(String, Def)> {   // 図形の既定の形 (表 TABLE を解いたもの) を最初の 1 回だけ作って返す。# の行が名前、a が調整値、g がガイドの式、ほかが経路
     unsafe {
         let p = &mut *std::ptr::addr_of_mut!(PRESETS);
         p.get_or_insert_with(|| {
@@ -89,7 +89,7 @@ fn builtins(w: f64, h: f64) -> HashMap<S, f64> {
     for k in [2.0, 4.0, 6.0, 8.0, 16.0, 32.0] { m.insert(u(&format!("ssd{}", k as u32)), ss / k); }
     m
 }
-fn eval_fmla(fmla: &[u16], v: &HashMap<S, f64>) -> f64 {
+fn eval_fmla(fmla: &[u16], v: &HashMap<S, f64>) -> f64 {   // DrawingML のガイドの式 1 つ (val・*/・+-・+/・at2・sin・max・min・mod など) を、これまでのガイドの値 v で評価する (0 での割り算は 0)
     let t = words(fmla);
     let n = |i: usize| num_or(v, t.get(i).copied());
     let (x, y, z) = (n(1), n(2), n(3));

@@ -323,7 +323,7 @@ pub extern "C" fn cad_draw_step(h: usize, budget: usize) -> i32 {
 
 fn to_screen(r: &Run, x: f64, y: f64) -> (f64, f64) { (x * r.scale + r.tx, -y * r.scale + r.ty) }
 
-fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: &mut Vec<f64>) {
+fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: &mut Vec<f64>) {   // 図形 1 つ e を画面の描画命令 o にする。線の太さ・色・線種を決め、種類 (線・円・折れ線・塗りなど) ごとに命令を出す
     let k = e[0] as u32;
     let g = &e[HEAD..];
     // 線の太さ (renderEntity と同じ式)
@@ -652,7 +652,7 @@ fn paint_hatch(r: &mut Run, i: usize, g: &[f64], o: &mut Vec<f64>) {
     // 【追加 0.11171】文字の枠で切り抜いたときは、描き終わりに戻す (_paintHatch の最後の ctx.restore())
     if tb && (g[9] as usize) > 0 { o.push(O_RESTORE); }
 }
-fn paint_hatch_inner(r: &mut Run, i: usize, g: &[f64], o: &mut Vec<f64>, tb: bool) {
+fn paint_hatch_inner(r: &mut Run, i: usize, g: &[f64], o: &mut Vec<f64>, tb: bool) {   // ハッチングの塗りの輪 (nl 個) と塗りの種類・グラデーションを読んで、画面の座標の移動・線の命令にする
     let mode = g[1];
     let flags = g[2] as u32;
     let same = flags & 1 != 0;

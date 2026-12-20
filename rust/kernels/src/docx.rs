@@ -884,7 +884,7 @@ pub(crate) fn vml_json(s: &mut String, d: &Doc, c: usize) {
     }
     s.push(']');
 }
-fn prop_json(s: &mut String, d: &Doc, e: usize, kind: u32) {
+fn prop_json(s: &mut String, d: &Doc, e: usize, kind: u32) {   // 要素 e を kind (0 段落の性質・1 文字の性質・2 罫線・3 網掛け・4〜6 表・セル・行の性質・7 節・8〜11 ランの中身・アンカー・VML・段落の中身) に応じた JSON にする
     match kind {
         0 => ppr_ops(s, d, e),
         1 => rpr_ops(s, d, e),
@@ -1125,7 +1125,7 @@ fn ops_or_null(s: &mut String, d: &Doc, e: Option<usize>, p: bool) { match e { N
 /// 【追加 0.10784】表のスタイルの tblPr・tcPr (無ければ null)
 fn tbl_or_null(s: &mut String, d: &Doc, e: Option<usize>, kind: u32) { match e { None => s.push_str("null"), Some(e) => prop_json(s, d, e, kind) } }
 fn nth_of(d: &Doc, el: usize, name: &str, k: usize) -> usize { kids(d, Some(el), Some(name)).iter().position(|&x| x == k).unwrap_or(0) }
-fn lvl_json(s: &mut String, d: &Doc, l: usize) {
+fn lvl_json(s: &mut String, d: &Doc, l: usize) {   // 番号付けの 1 つの水準 (開始・書式・文・字下げなど) を JSON にする
     let c = |n: &str| kid(d, Some(l), n);
     let a = |n: &str| c(n).and_then(|e| attr(d, e, "val"));
     s.push_str("{\"start\":"); json_num(s, num_or(a("start"), 1.0));
