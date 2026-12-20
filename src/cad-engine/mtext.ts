@@ -11,6 +11,9 @@
 //   ・\\ \{ \} は字、{ } は書式の範囲、\U+XXXX・\M+nXXXX・%%d などは decode に任せる
 //   書式は { } の中だけに効く (外へ出たら戻す)。段落の書式 (\p) は次の段落にも引き継ぐ。
 
+import { kernelsF64, openKernels, u16String } from '../common/kernels';   // 【追加 0.11121】
+import type { KernelsExports } from '../common/kernels';
+
 /** 字の書式。h・wf・trk は MTEXT の文字の高さ (40) に対する倍率で、obl は度 */
 export interface MtStyle {
   h: number; wf: number; obl: number; trk: number;
@@ -26,10 +29,8 @@ export type MtItem =
   | { k: 'stack'; a: string; b: string; kind: '' | '^' | '/' | '#'; st: MtStyle };
 export interface MtPara { props: MtParaProps; items: MtItem[]; column: boolean; }   // column: 段の区切り (\N) の後の段落
 
-const BS = '\uFDD0', LB = '\uFDD1', RB = '\uFDD2';
-const unmark = (t: string) => /[\uFDD0-\uFDD2]/.test(t) ? t.replace(/[\uFDD0-\uFDD2]/g, c => (c === BS ? '\\' : c === LB ? '{' : '}')) : t;
-const ALIGN: Record<string, number> = { l: 1, r: 2, c: 3, j: 4, d: 5 };
-const RE_FLOAT = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/;
+const unmark = (t: string) => /[\uFDD0-\uFDD2]/.test(t) ? t.replace(/[\uFDD0-\uFDD2]/g, c => (c === '\uFDD0' ? '\\' : c === '\uFDD1' ? '{' : '}')) : t;
+const SAME = (s: string) => s;
 
 export function defaultMtStyle(): MtStyle {
   return { h: 1, wf: 1, obl: 0, trk: 1, aci: null, rgb: null, font: '', bold: false, italic: false, ul: false, ol: false, st: false };
@@ -40,186 +41,69 @@ export function defaultMtParaProps(): MtParaProps { return { indent: 0, left: 0,
 /**
  * MTEXT の文字を段落に分ける。decode は字の並びに掛ける置き換え (%%d・\U+XXXX など。model の decodeCadTextCodes)。
  * base を渡すと、それを書式の始まりにする (文字スタイルの幅係数・斜体)。height は MTEXT の文字の高さ (40)。\H の値 (x の無いもの) を倍率に直す
+ * 【変更 0.11121】読みは rust/kernels の cad_mtext.rs (cad_mtext_parse)。ここは記録から段落・字・書式の物を作るだけ
+ * (0.11114 までの読みは凍結した tests/unit/ref/mtext-ts.ts)。書式は変えるたびに新しい物 (前と同じ)。decodeCadTextCodes は部品の中で掛け、
+ * ほかの decode はここで掛ける
  */
-export function parseMtext(raw: string, decode: (s: string) => string = s => s, base?: Partial<MtStyle>, height = 0): MtPara[] {
+let K: KernelsExports | null = null;
+const KEYS = ['h', 'wf', 'trk', 'obl', 'aci', 'rgb', 'font', 'bold', 'italic', 'ul', 'ol', 'st'] as const;
+const STACK_KIND = ['', '^', '/', '#'] as const;
+const TAB_KIND = ['l', 'c', 'r'] as const;
+export function parseMtext(raw: string, decode: (s: string) => string = SAME, base?: Partial<MtStyle>, height = 0): MtPara[] {
   const s = raw || '';
-  const paras: MtPara[] = [];
-  let st: MtStyle = { ...defaultMtStyle(), ...(base || {}) };
-  const stack: MtStyle[] = [];
-  let props = defaultMtParaProps();
-  let cur: MtPara = { props, items: [], column: false };
-  paras.push(cur);
-  let word = '';
-  const flush = () => {
-    if (!word) return;
-    cur.items.push({ k: 'text', s: unmark(decode(word)), st });
-    word = '';
-  };
-  const newPara = (column: boolean) => {
-    flush();
-    cur = { props, items: [], column };
-    paras.push(cur);
-  };
-  const setStyle = (f: (x: MtStyle) => void) => { flush(); st = { ...st }; f(st); };
-  // ; まで (無ければ終わりまで) を取る。\; は ; の字 (積み上げの中)
-  let i = 0;
-  const expr = () => {
-    const j = s.indexOf(';', i);
-    const e = j < 0 ? s.slice(i) : s.slice(i, j);
-    i = j < 0 ? s.length : j + 1;
-    return e;
-  };
-  // 数 (と x の倍率) を読み、後ろの ; があれば読み飛ばす
-  const num = (rel: boolean): { v: number; x: boolean } | null => {
-    const m = RE_FLOAT.exec(s.slice(i));
-    let r: { v: number; x: boolean } | null = null;
-    if (m) {
-      i += m[0].length;
-      const x = rel && s[i] === 'x';
-      if (x) i++;
-      r = { v: parseFloat(m[0]), x };
-    }
-    if (s[i] === ';') i++;
-    return r;
-  };
-  // 大きさ・幅などの指定: 末尾に x があれば今の値の倍、無ければ abs で決まる値
-  const relOrAbs = (old: number, r: { v: number; x: boolean } | null, abs: (v: number) => number) =>
-    !r || !Number.isFinite(r.v) ? old : r.x ? old * Math.abs(r.v) : abs(Math.abs(r.v));
-  while (i < s.length) {
-    const c = s[i];
-    // %%% は % の字 (decode が戻す)。%%u・%%o・%%k は下線・上線・取り消し線の切り替え (0.2843 の飾りと同じ。MTEXT の中でも効く)
-    if (c === '%' && s[i + 1] === '%') {
-      if (s[i + 2] === '%') { word += '%%%'; i += 3; continue; }
-      const t = (s[i + 2] || '').toLowerCase();
-      if (t === 'u' || t === 'o' || t === 'k') {
-        i += 3;
-        setStyle(x => { if (t === 'u') x.ul = !x.ul; else if (t === 'o') x.ol = !x.ol; else x.st = !x.st; });
-        continue;
+  const st0: MtStyle = { ...defaultMtStyle(), ...(base || {}) };
+  const mode = decode === SAME ? 0 : (decode as { inKernel?: boolean }).inKernel ? 1 : 2;
+  const num = (v: unknown) => typeof v === 'number' ? v : NaN;
+  const kk = (K ??= openKernels()), n = s.length, nb = Math.max(8, n * 2), p = kk.alloc8(nb) >>> 0;
+  let F: Float64Array, S = '';
+  try {
+    const T = new Uint16Array(kk.memory.buffer, p, n);
+    for (let i = 0; i < n; i++) T[i] = s.charCodeAt(i);
+    kk.cad_mtext_parse(p, n, num(st0.h), num(st0.wf), num(st0.trk), (st0.ul ? 1 : 0) | (st0.ol ? 2 : 0) | (st0.st ? 4 : 0), height, mode);
+    const rp = kk.result_ptr() >>> 0, rn = kk.result_len() >>> 0;
+    S = u16String(new Uint16Array(kk.memory.buffer.slice(rp, rp + (rn & ~1))));
+    kk.result_clear();
+    F = kernelsF64(kk).slice();
+    kk.f64_free();
+  } finally { kk.free8(p, nb); }
+  if (kk.memory.buffer.byteLength > 32 << 20) K = null;
+  const txt = (at: number, len: number) => { const t = S.slice(at, at + len); return mode === 2 ? unmark(decode(t)) : t; };
+  const styles: MtStyle[] = [st0], pps: MtParaProps[] = [defaultMtParaProps()], paras: MtPara[] = [];
+  let cur: MtPara = null as unknown as MtPara;
+  for (let i = 0; i < F.length;) {
+    switch (F[i]) {
+      case 10: {
+        const x: MtStyle = { ...styles[F[i + 1]] }, m = F[i + 2];
+        let j = i + 3;
+        for (let q = 0; q < m; q++) {
+          const f = F[j];
+          if (f === 6) { x.font = S.slice(F[j + 1], F[j + 1] + F[j + 2]); j += 3; continue; }
+          const v = F[j + 1], key = KEYS[f];
+          if (f <= 3) (x as unknown as Record<string, number>)[key] = v;
+          else if (f <= 5) (x as unknown as Record<string, number | null>)[key] = Number.isNaN(v) ? null : v;
+          else (x as unknown as Record<string, boolean>)[key] = v !== 0;
+          j += 2;
+        }
+        styles.push(x);
+        i = j;
+        break;
       }
-    }
-    if (c === '\\') {
-      const d = s[i + 1];
-      if (d === undefined) { word += c; i++; continue; }
-      // \\ \{ \} は字。decode (\U+ などを戻す) が字の \ の後ろを読み違えないよう、それまで印 (Unicode の非文字) にしておく
-      if (d === '\\' || d === '{' || d === '}') { word += d === '\\' ? BS : d === '{' ? LB : RB; i += 2; continue; }
-      // \U+XXXX・\M+nXXXX は字 (decode が戻す)
-      if ((d === 'U' && s[i + 2] === '+') || (d === 'M' && s[i + 2] === '+')) {
-        const m = (d === 'U' ? /^\\U\+[0-9A-Fa-f]{4}/ : /^\\M\+[1-5][0-9A-Fa-f]{4}/).exec(s.slice(i));
-        if (m) { word += m[0]; i += m[0].length; continue; }
+      case 11: {
+        const nt = F[i + 5], tabs: MtParaProps['tabs'] = [];
+        for (let q = 0; q < nt; q++) tabs.push({ at: F[i + 6 + 2 * q], kind: TAB_KIND[F[i + 7 + 2 * q]] });
+        pps.push({ indent: F[i + 1], left: F[i + 2], right: F[i + 3], align: F[i + 4], tabs });
+        i += 6 + 2 * nt;
+        break;
       }
-      i += 2;
-      switch (d) {
-        case 'P': newPara(false); break;
-        case 'X': newPara(false); break;
-        case 'N': newPara(true); break;
-        case '~': word += ' '; break;
-        case 'L': setStyle(x => { x.ul = true; }); break;
-        case 'l': setStyle(x => { x.ul = false; }); break;
-        case 'O': setStyle(x => { x.ol = true; }); break;
-        case 'o': setStyle(x => { x.ol = false; }); break;
-        case 'K': setStyle(x => { x.st = true; }); break;
-        case 'k': setStyle(x => { x.st = false; }); break;
-        case 'H': { const r = num(true); setStyle(x => { x.h = relOrAbs(x.h, r, v => (height > 0 ? v / height : 1)); }); break; }
-        case 'W': { const r = num(true); setStyle(x => { x.wf = relOrAbs(x.wf, r, v => v); }); break; }
-        case 'T': { const r = num(true); setStyle(x => { x.trk = relOrAbs(x.trk, r, v => v); }); break; }
-        case 'Q': { const r = num(false); if (r && Number.isFinite(r.v)) setStyle(x => { x.obl = r.v; }); break; }
-        case 'C': {
-          const r = num(false);
-          if (r && Number.isFinite(r.v) && r.v >= 0 && r.v < 257) setStyle(x => { x.aci = Math.trunc(r.v); x.rgb = null; });
-          break;
-        }
-        case 'c': {
-          const r = num(false);
-          if (r && Number.isFinite(r.v)) {
-            const v = Math.trunc(r.v) & 0xffffff;   // 値は B・G・R の順
-            setStyle(x => { x.rgb = ((v & 0xff) << 16) | (v & 0xff00) | ((v >> 16) & 0xff); x.aci = null; });
-          }
-          break;
-        }
-        case 'A': { const r = num(false); void r; break; }   // 行の中の縦の揃え (0 下・1 中・2 上)。描き分けない
-        case 'f': case 'F': {
-          const parts = expr().split('|');
-          if (parts[0]) {
-            setStyle(x => {
-              x.font = d === 'F' && !/\.[a-z0-9]{2,4}$/i.test(parts[0]) ? parts[0] + '.shx' : parts[0];   // 【変更 0.4062】\F は SHX のファイル (書体名と見分ける)
-              x.bold = parts.slice(1).some(p => p.startsWith('b1'));
-              x.italic = parts.slice(1).some(p => p.startsWith('i1'));
-            });
-          }
-          break;
-        }
-        case 'p': {
-          const np = parsePara(expr(), props);
-          flush();
-          props = np;
-          // 段落の途中 (字の前) で書いた \p はその段落から効かせる
-          if (!cur.items.length) cur.props = props;
-          break;
-        }
-        case 'S': {
-          const e = expr();
-          let a = '', b = '', kind: '' | '^' | '/' | '#' = '';
-          for (let k = 0; k < e.length; k++) {
-            let ch = e[k], esc = false;
-            if (ch === '\\' && k + 1 < e.length) { ch = e[++k]; esc = true; if (ch === '\\') ch = BS; }
-            if (!esc && !kind && (ch === '^' || ch === '/' || ch === '#')) { kind = ch; continue; }
-            if (kind) b += ch; else a += ch;
-          }
-          flush();
-          cur.items.push({ k: 'stack', a: unmark(decode(a)), b: unmark(decode(b)), kind, st });
-          break;
-        }
-        default:
-          // 知らない書式はそのまま字として出す (ezdxf と同じ。0.2281 までと同じく「C:\data」のような字を消さない)
-          word += '\\' + d;
-      }
-      continue;
+      case 12: cur = { props: pps[F[i + 1]], items: [], column: !!F[i + 2] }; paras.push(cur); i += 3; break;
+      case 13: cur.props = pps[F[i + 1]]; i += 2; break;
+      case 1: cur.items.push({ k: 'text', s: txt(F[i + 2], F[i + 3]), st: styles[F[i + 1]] }); i += 4; break;
+      case 2: cur.items.push({ k: 'tab', st: styles[F[i + 1]] }); i += 2; break;
+      case 3: cur.items.push({ k: 'stack', a: txt(F[i + 2], F[i + 3]), b: txt(F[i + 4], F[i + 5]), kind: STACK_KIND[F[i + 6]], st: styles[F[i + 1]] }); i += 7; break;
+      default: i = F.length;
     }
-    if (c === '{') { flush(); stack.push(st); i++; continue; }
-    if (c === '}') { flush(); if (stack.length) st = stack.pop()!; i++; continue; }
-    if (c === '\n') { newPara(false); i++; continue; }
-    if (c === '\r') { i++; continue; }
-    if (c === '\t') { flush(); cur.items.push({ k: 'tab', st }); i++; continue; }
-    word += c;
-    i++;
   }
-  flush();
   return paras;
-}
-// 段落の書式 \p…; (字下げ・左右の余白・揃え・タブの位置) を読み、前の段落の書式に重ねる
-function parsePara(e: string, old: MtParaProps): MtParaProps {
-  const p: MtParaProps = { ...old, tabs: old.tabs.slice() };
-  let k = 0;
-  const float = () => {
-    const m = RE_FLOAT.exec(e.slice(k));
-    if (!m) return null;
-    k += m[0].length;
-    return parseFloat(m[0]);
-  };
-  const commas = () => { while (e[k] === ',') k++; };
-  while (k < e.length) {
-    const c = e[k++];
-    if (c === 'i') { if (e[k] === '*') { k++; p.indent = 0; } else p.indent = float() ?? 0; commas(); }
-    else if (c === 'l') { if (e[k] === '*') { k++; p.left = 0; } else p.left = float() ?? 0; commas(); }
-    else if (c === 'r') { if (e[k] === '*') { k++; p.right = 0; } else p.right = float() ?? 0; commas(); }
-    else if (c === 'q') { const a = e[k++]; p.align = a === '*' ? 0 : ALIGN[a] || 0; commas(); }
-    else if (c === 't') {
-      p.tabs = [];
-      while (k < e.length) {
-        let kind: 'l' | 'c' | 'r' = 'l';
-        if (e[k] === 'c' || e[k] === 'r') kind = e[k++] as 'c' | 'r';
-        else if (e[k] === '*') { k++; commas(); continue; }
-        const v = float();
-        if (v !== null) { if (v > 0) p.tabs.push({ at: v, kind }); }
-        else k++;
-        commas();
-      }
-    } else if (c === 'b' || c === 'a' || c === 's') {   // 段落の前後の空き・行送り。描き分けない
-      if (e[k] === '*') k++; else float();
-      commas();
-    }
-  }
-  return p;
 }
 /** 段落の並びを書式の無い字に戻す (積み上げは a/b、タブは \t、段落・段の区切りは改行) */
 export function mtextParasToPlain(paras: MtPara[]): string {
