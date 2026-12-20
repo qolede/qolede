@@ -25,7 +25,7 @@ fn handle_section(r: &mut Bits, v: i32, start: f64, ds: f64, has_sr: bool) -> R<
 }
 
 #[no_mangle]
-pub extern "C" fn dwg_tbl(kind: i32, pos: f64, end: f64, ver: i32, flags: i32, spos: f64, send: f64, hpos: f64, hend: f64, start: f64, ds_in: f64) -> i32 {
+pub extern "C" fn dwg_tbl(kind: i32, pos: f64, end: f64, ver: i32, flags: i32, spos: f64, send: f64, hpos: f64, hend: f64, start: f64, ds_in: f64) -> i32 {   // DWG の表の種類 (kind) のオブジェクト 1 つを pos〜end から読み、結果を数の並びと文字に出す。呼ぶ側 (TS) の入口
     let d = data();
     let mut r = Bits::new(d, pos as i64, end as i64);
     let mut sr = if spos.is_nan() { None } else { Some(Bits::new(d, spos as i64, send as i64)) };
@@ -687,7 +687,7 @@ pub extern "C" fn dwg_acis(pos: f64, end: f64, start: f64, ds: f64, max: f64) ->
     set_result(out);
     match res { Ok(k) => { o[8] = k as f64; 0 } Err(e) => e }
 }
-fn acis(r: &mut Bits, start: f64, ds: f64, max: f64, out: &mut Vec<u8>) -> R<i32> {
+fn acis(r: &mut Bits, start: f64, ds: f64, max: f64, out: &mut Vec<u8>) -> R<i32> {   // ACIS の 3D ソリッドの SAT の文字を読み出して out に足す。版 1 は長さつきの塊、それ以外は別の符号化
     rec()[8] = 0.0;
     if r.bit()? { return Ok(0); }
     r.bit()?;
@@ -733,7 +733,7 @@ pub extern "C" fn dwg_classes(start: f64, end: f64, spos: f64, send: f64, ver: i
     set_result(out);
     match res { Ok(()) => 0, Err(e) => e }
 }
-fn classes(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, f: &mut Vec<f64>, out: &mut Vec<u8>) -> R<()> {
+fn classes(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, f: &mut Vec<f64>, out: &mut Vec<u8>) -> R<()> {   // DWG のクラスの一覧 (番号・名前など) を読み、版 18 以降の見出しも飛ばして f と out に出す
     if v >= 18 { r.bs()?; r.ub()?; r.ub()?; r.bit()?; }
     let mut skip: Vec<u8> = Vec::new();
     while r.pos < r.end - 16 {
@@ -788,7 +788,7 @@ pub extern "C" fn dwg_header(ver: i32, maint: i32) -> i32 {
     set_result(Vec::new());
     0
 }
-fn header_head(r: &mut Bits, v: i32, bll: i32) -> R<Option<()>> {
+fn header_head(r: &mut Bits, v: i32, bll: i32) -> R<Option<()>> {   // ヘッダー変数の先頭を読む。目印の数 (412148564080 と 1・1・1) が合わなければ None、版に応じて文字などを読み捨てる
     if v >= 27 {
         let n = if bll == 0 { if !r.bit()? { 0 } else if !r.bit()? { 2 } else if r.bit()? { 7 } else { 6 } } else { r.bits(3)? };
         for _ in 0..n { r.ub()?; }
@@ -821,7 +821,7 @@ fn header_head(r: &mut Bits, v: i32, bll: i32) -> R<Option<()>> {
     o[9] = lt; o[10] = ts; o[11] = lunits as f64; o[12] = att as f64; o[13] = pd as f64;
     Ok(Some(()))
 }
-fn header_rest(r: &mut Bits, v: i32, out: &mut Vec<u8>) -> R<()> {
+fn header_rest(r: &mut Bits, v: i32, out: &mut Vec<u8>) -> R<()> {   // ヘッダー変数の残り (単位・系・既定値など) を版ごとの並びで読み、必要なものを出す
     let o = rec();
     let fin = |x: f64| x.is_finite();
     macro_rules! h { () => { if v < 21 { r.handle()?; } } }
@@ -916,7 +916,7 @@ pub extern "C" fn dwg_xrec(pos: f64, end: f64, uni: i32, max: f64) -> i32 {
     set_result(out);
     match res { Ok(()) => 0, Err(e) => e }
 }
-fn xrec(r: &mut Bits, uni: bool, max: f64, f: &mut Vec<f64>, out: &mut Vec<u8>) -> R<()> {
+fn xrec(r: &mut Bits, uni: bool, max: f64, f: &mut Vec<f64>, out: &mut Vec<u8>) -> R<()> {   // XRECORD の拡張データを読み、グループ番号と値の並びにして f・out に出す (uni は文字が UTF-16 かどうか)
     let n = r.bl()?;
     if n <= 0 { return Ok(()); }
     rec()[8] = 1.0;

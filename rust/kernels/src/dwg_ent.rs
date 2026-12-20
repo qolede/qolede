@@ -53,7 +53,7 @@ pub extern "C" fn dwg_ent_body_s(kind: i32, pos: f64, end: f64, ver: i32, spos: 
 }
 
 #[no_mangle]
-pub extern "C" fn dwg_ent_body(kind: i32, pos: f64, end: f64, ver: i32) -> i32 {
+pub extern "C" fn dwg_ent_body(kind: i32, pos: f64, end: f64, ver: i32) -> i32 {   // DWG の図形 (kind) の本体を pos〜end から読む入口。種類ごとの読み (line・circle など) に振り分ける
     let mut r = Bits::new(data(), pos as i64, end as i64);
     let st = match kind {
         LINE => line(&mut r, ver),
@@ -95,7 +95,7 @@ fn oblique_deg(rad: f64) -> f64 {
     if d.is_finite() && d.abs() > 1e-6 && d.abs() < 85.0 { d } else { f64::NAN }
 }
 
-fn line(r: &mut Bits, v: i32) -> R<()> {
+fn line(r: &mut Bits, v: i32) -> R<()> {   // LINE の端点を読む (版 14 以前は 3 次元の 2 点、以降は終点を始点との差で持つ短い形)
     let (sx, sy, ex, ey);
     if v <= 14 {
         let a = r.bd3()?;
@@ -633,7 +633,7 @@ fn dimension(r: &mut Bits, sr: Option<&mut Bits>, v: i32, kind: i32) -> R<()> {
     Ok(())
 }
 
-fn dim_tail(r: &mut Bits, kind: i32) -> R<()> {
+fn dim_tail(r: &mut Bits, kind: i32) -> R<()> {   // 寸法の種類 kind ごとの後ろの部分 (定義点・補助点・回転角) を読む
     let (def, fp, rot): ([f64; 3], Option<([f64; 3], [f64; 3])>, f64);
     match kind {
         1013 => { let a = r.bd3()?; r.bd3()?; r.bd()?; r.bd3()?; r.bd3()?; def = a; fp = None; rot = f64::NAN; }
@@ -1030,7 +1030,7 @@ fn leader(r: &mut Bits, v: i32) -> R<()> {
     Ok(())
 }
 
-fn leader_tail(r: &mut Bits, v: i32) -> R<()> {
+fn leader_tail(r: &mut Bits, v: i32) -> R<()> {   // LEADER の後ろの部分 (方向・矢印の有無・注記の種類・矢印の大きさ) を読んで結果の欄に残す
     r.bd3()?; r.bd3()?;
     let xd = r.bd3()?;
     r.bd3()?;

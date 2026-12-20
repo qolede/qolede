@@ -54,7 +54,7 @@ impl Rd<'_> {
         while e < lim && self.b[e] != 0 { e += 1; }
         (self.b[o..e.max(o)].iter().map(|&c| c as u16).collect(), lim.min(e + 1))
     }
-    fn color(&self, mut o: usize, lim: usize) -> Option<[f64; 3]> {
+    fn color(&self, mut o: usize, lim: usize) -> Option<[f64; 3]> {   // 3DS の色の塊 (24 ビットの RGB と実数の RGB、それぞれ補正前後) を o〜lim から探し、優先度の高いものを 0〜1 の RGB にして返す
         let (mut best, mut pri0) = (None, 0);
         while o + 6 <= lim {
             let (id, len) = self.head(o);
@@ -78,7 +78,7 @@ impl Rd<'_> {
         }
         None
     }
-    fn material(&mut self, mut o: usize, lim: usize) {
+    fn material(&mut self, mut o: usize, lim: usize) {   // 3DS の材質の塊を読み、名前・色・透明度・テクスチャー・変換を Mat にして足す
         let mut m = Mat { name: Vec::new(), color: None, opacity: 1.0, texture: None, xf: None };
         while o + 6 <= lim {
             let (id, len) = self.head(o);
@@ -106,7 +106,7 @@ impl Rd<'_> {
         }
         if !m.name.is_empty() { self.mats.push(m); }
     }
-    fn tri_object(&mut self, obj: &mut Obj, mut o: usize, lim: usize) {
+    fn tri_object(&mut self, obj: &mut Obj, mut o: usize, lim: usize) {   // 3DS の三角形オブジェクトの塊 (点・面・材質の割り当て・UV・行列) を読んで obj に入れる
         let b8 = self.b;
         while o + 6 <= lim {
             let (id, len) = self.head(o);
@@ -146,7 +146,7 @@ impl Rd<'_> {
             o = e;
         }
     }
-    fn editor(&mut self, mut o: usize, lim: usize, end: usize) {
+    fn editor(&mut self, mut o: usize, lim: usize, end: usize) {   // 3DS の編集用の塊 (材質・オブジェクトの並び) を読む。親の範囲を越える塊があれば知らせて残りを読まない
         while o + 6 <= lim {
             let (id, len) = self.head(o);
             if len < 6 || o + len > lim { self.bad += 1; self.warn("塊が親の範囲を越えているので、残りを読んでいません"); break; }
@@ -173,7 +173,7 @@ impl Rd<'_> {
             self.ev.push((1, String::new(), o as f64));
         }
     }
-    fn keyframer(&mut self, mut o: usize, lim: usize) {
+    fn keyframer(&mut self, mut o: usize, lim: usize) {   // 3DS のキーフレームの塊から、節 (0xb002) ごとの名前・親の番号・自分の番号を読んで階層 hier に足す
         while o + 6 <= lim {
             let (id, len) = self.head(o);
             if len < 6 || o + len > lim { break; }
