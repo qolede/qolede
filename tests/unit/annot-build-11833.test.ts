@@ -8,10 +8,10 @@ import { CadColor, EntityProperties, Point2D } from '../../src/cad-engine/model'
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);
 let seed = Number(process.env.KERNELS_SEED || 11833) >>> 0;
-const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed; };
+const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed >>> 8; };   // 【変更 0.11181】下の桁は周期が短いので上の桁を使う
 const pick = <T,>(a: readonly T[]): T => a[rnd() % a.length];
 const SPECIAL = [0, -0, 1, -1, 0.5, 2, NaN, Infinity, -Infinity, 1e300, 360, 1e-9];
-const num = () => { const r = rnd() % 10; return r < 2 ? pick(SPECIAL) : r < 7 ? (rnd() % 81 - 40) / 4 : (rnd() / 2 ** 32 - 0.5) * 10 ** (rnd() % 6 - 2); };
+const num = () => { const r = rnd() % 10; return r < 2 ? pick(SPECIAL) : r < 7 ? (rnd() % 81 - 40) / 4 : (rnd() / 2 ** 24 - 0.5) * 10 ** (rnd() % 6 - 2); };
 const P = () => new Point2D(num(), num());
 const TEXTS = ['', ' ', 'abc', '{\\Fgdt;j}%%v0.05%%vA', '{\\fGDT|b0;nE}x^J%%c10%%%%d', '\\H2.5;ab\\P;cd{x}', '\\u212a{\\F gdt ;\u212ak}', '  \n \r\n%%V%%p\r',
   '漢字ｱｲ-ｰ iIl1.,', '\ud800\udc00\ud801x', '\x01\x1fA B', 'MW@%mw', '{\\Fgdt;', '{\\Fgdt;abc', '%%%c%%C', 'a^Jb^j'];

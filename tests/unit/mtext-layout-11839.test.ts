@@ -9,7 +9,7 @@ import { parseMtext } from '../../src/cad-engine/mtext';
 
 const N = Number(process.env.KERNELS_FUZZ || 4000);
 let seed = Number(process.env.KERNELS_SEED || 11839) >>> 0;
-const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed; };
+const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed >>> 8; };   // 【変更 0.11181】下の桁は周期が短いので上の桁を使う
 const pick = <T,>(a: readonly T[]): T => a[rnd() % a.length];
 const TXT = ['ab', 'Word', 'x', '1', '12.5', ' ', ' ', '\u3000', 'あ', '漢字', '、', '。', '「', '」', 'ー', 'ッ', '(', ')', '\ud800', '\ud83d\ude00', 'ｱ', '.', '%', '%%', 'Long-word-without-space', 'aaaaaaaaaaaaaaaaaaaa', '\uac00', '\u2e80', '\uff61'];
 

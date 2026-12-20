@@ -8,7 +8,7 @@ import type { CadMtext } from '../../src/cad-engine/model';
 
 const N = Number(process.env.KERNELS_FUZZ || 20000);
 let seed = Number(process.env.KERNELS_SEED || 11840) >>> 0;
-const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed; };
+const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed >>> 8; };   // 【変更 0.11181】下の桁は周期が短いので上の桁を使う
 const pick = <T,>(a: readonly T[]): T => a[rnd() % a.length];
 const CODES = [75, 76, 78, 79, 48, 49, 50, 46, 101, 1001, 1000, 1070, 1040, 1005, 71, 72, 44, 45, 73, 74, 41, 1, 10];
 const NAMES = ['ACAD_MTEXT_COLUMN_INFO_BEGIN', ' ACAD_MTEXT_DEFINED_HEIGHT_BEGIN ', 'ACAD_MTEXT_COLUMNS_BEGIN', '\u00a0ACAD_MTEXT_COLUMNS_BEGIN', 'ACAD_MTEXT_COLUMN_INFO_END', 'ACAD', 'x'];
