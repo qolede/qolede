@@ -8,7 +8,7 @@ import type { SpecXml } from '../../src/common/spec-check';
 import { photoPlan, photoSpecFindings } from '../../src/common/photo-check';
 import type { SpecPhoto } from '../../src/common/photo-check';
 import { escapeHtml } from '../../src/common/html';
-import { extractFolderItems, folderShallowLeaves } from '../../src/app/delivery/file-kinds';
+import { extractFolderItems, folderShallowLeaves } from './ref/folder-scan-ts/items';   // 【変更 0.11072】フォルダの項目・XML の種類は rust/kernels に移した。0.11071 までの控えで試す (突き合わせは wasm-kernels-scan)
 
 const src = (p: string) => fs.readFileSync(path.resolve(__dirname, '../../src', p), 'utf8');
 let seed = 7;
