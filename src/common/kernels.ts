@@ -71,6 +71,10 @@ export interface KernelsExports {
   dxf_doc_blocks(s: number, e: number): number;
   dxf_doc_paper(bs: number, be: number, os: number, oe: number): number;   // 【追加 0.10859】用紙空間のビューポートと LAYOUT の用紙
   dxf_doc_objects(os: number, oe: number): number;   // 【追加 0.10860】OBJECTS の描く順・切り抜き・地理的位置・図面のプロパティ
+  // 【追加 0.11051】ブロックの展開の座標の変換の式 (rust/kernels/src/cad_geom.rs。呼ぶ所は src/cad-engine/cad-geom.ts)。結果は f64_ptr・f64_len
+  cad_bulge_points(ptr: number, n: number, closed: number): void;
+  cad_text_affine(rotDeg: number, a: number, b: number, c: number, d: number): void;
+  cad_linear_ellipse(ux: number, uy: number, vx: number, vy: number, sp: number, ep: number, a: number, b: number, c: number, d: number): void;
   dxf_doc_acds(s: number, e: number): number;   // 【追加 0.10860】ACDSDATA の ASM_Data
   // 【追加 0.10871】3D の形と点群の一覧の縮小画像 (geom_thumb.rs)
   gt_begin(size: number): void;

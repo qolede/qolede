@@ -5,7 +5,9 @@
 // 点の列は [x0, y0, x1, y1, …] の f64 の並び。
 // 【追加 0.11004】ブロックの切り抜きの境界 (0.11003 までの xclip.ts の xclipPolygon と XClip.fromRead の内側選び) と、地理位置の値を整える所
 // (geodata.ts の GeoDataReader.norm) も。凍結した写しは tests/unit/ref/xclip-poly-ts.ts と tests/unit/ref/dwg-ts/geodata.ts。
-use crate::acis::{cos, hypot2, js_max, js_min, sin};
+// 【追加 0.11051】ブロックの展開の座標の変換の式 (post-process.ts の DocumentPostProcessor.bulgePoints・linearEllipse・textAffine)。
+// JS からは src/cad-engine/cad-geom.ts が呼ぶ。凍結した写しは tests/unit/ref/post-geom-ts.ts
+use crate::acis::{atan2, cos, hypot2, js_max, js_min, sin};
 
 #[link(wasm_import_module = "env")]
 extern "C" {
@@ -165,4 +167,89 @@ pub(crate) fn geo_norm(g: &mut [f64; 8]) -> bool {
     let n = hypot2(g[6], g[7]);
     if n.is_finite() && n > 1e-12 { g[6] /= n; g[7] /= n; } else { g[6] = 0.0; g[7] = 1.0; }
     true
+}
+
+fn out_f64() -> &'static mut Vec<f64> { unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) } }
+const PI: f64 = std::f64::consts::PI;
+/// JS の Math.sign (NaN は NaN、±0 はそのまま)
+fn js_sign(x: f64) -> f64 { if x > 0.0 { 1.0 } else if x < 0.0 { -1.0 } else { x } }
+
+/// 【追加 0.11051】ふくらみ (bulge) のある折れ線を、円弧の区間を 5 度ごとの点に分けた点列にする (bulgePoints)。
+/// vs は [x, y, ふくらみ] の並び。out に [x, y, …] を足す
+pub(crate) fn bulge_arc_points(vs: &[f64], closed: bool, out: &mut Vec<f64>) {
+    let n = vs.len() / 3;
+    for i in 0..n {
+        let (ax, ay) = (vs[3 * i], vs[3 * i + 1]);
+        out.push(ax); out.push(ay);
+        if i == n - 1 && !closed { break; }
+        let j = (i + 1) % n;
+        let (bx, by, bu) = (vs[3 * j], vs[3 * j + 1], vs[3 * i + 2]);
+        if bu == 0.0 || bu.is_nan() { continue; }   // JS の !bu
+        let th = 4.0 * atan(bu);
+        let (dx, dy) = (bx - ax, by - ay);
+        let ch = hypot2(dx, dy);
+        if !(ch > 0.0) { continue; }
+        let r = ch / (2.0 * sin(th.abs() / 2.0));
+        let hmid = r * cos(th.abs() / 2.0) * js_sign(bu);
+        let (mx, my) = ((ax + bx) / 2.0, (ay + by) / 2.0);
+        let (cx, cy) = (mx - dy / ch * hmid, my + dx / ch * hmid);
+        let st = atan2(ay - cy, ax - cx);
+        let k = js_max(2.0, (th.abs() / (5.0 * PI / 180.0)).ceil());
+        let mut q = 1.0;
+        while q < k {
+            let t = st + th * q / k;
+            out.push(cx + r * cos(t)); out.push(cy + r * sin(t));
+            q += 1.0;
+        }
+    }
+    if closed && n > 0 { out.push(vs[0]); out.push(vs[1]); }
+}
+/// 【追加 0.11051】ふくらみの点列を OUT_F64 に。ptr は [x, y, ふくらみ] を n 個
+#[no_mangle]
+pub unsafe extern "C" fn cad_bulge_points(ptr: *const f64, n: usize, closed: u32) {
+    let vs = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, 3 * n) };
+    let o = out_f64();
+    o.clear();
+    bulge_arc_points(vs, closed != 0, o);
+}
+/// 【追加 0.11051】縦横の尺度が違う置き方の線形の部分 (a b; c d) で向き rot_deg (度) の文字を写したときの [向き (度), 高さの倍率, 幅係数の倍率,
+/// 基線の方向の伸び] (textAffine)
+pub(crate) fn text_affine(rot_deg: f64, a: f64, b: f64, c: f64, d: f64) -> [f64; 4] {
+    let t = rot_deg * PI / 180.0;
+    let (ct, st) = (cos(t), sin(t));
+    let (ux, uy) = (a * ct + b * st, c * ct + d * st);
+    let h = hypot2(ux, uy);
+    let uk = if h == 0.0 || h.is_nan() { 1e-300 } else { h };
+    let det = (a * d - b * c).abs();
+    let hk = det / uk;
+    [atan2(uy, ux) * 180.0 / PI, hk, if hk > 0.0 { uk / hk } else { 1.0 }, uk]
+}
+#[no_mangle]
+pub extern "C" fn cad_text_affine(rot_deg: f64, a: f64, b: f64, c: f64, d: f64) {
+    let o = out_f64();
+    o.clear();
+    o.extend_from_slice(&text_affine(rot_deg, a, b, c, d));
+}
+/// 【追加 0.11051】楕円 (中心 + u cos t + v sin t) に線形の変換 (a b; c d) を掛けた楕円の [長軸の端 x, y, 短軸の比, 始め, 終わり] (linearEllipse)
+pub(crate) fn linear_ellipse(ux: f64, uy: f64, vx: f64, vy: f64, sp: f64, ep: f64, a: f64, b: f64, c: f64, d: f64) -> [f64; 5] {
+    let (uxx, uyy, vxx, vyy) = (a * ux + b * uy, c * ux + d * uy, a * vx + b * vy, c * vx + d * vy);
+    let t0 = 0.5 * atan2(2.0 * (uxx * vxx + uyy * vyy), (uxx * uxx + uyy * uyy) - (vxx * vxx + vyy * vyy));
+    let (c0, s0) = (cos(t0), sin(t0));
+    let (mut px, mut py, mut qx, mut qy) = (uxx * c0 + vxx * s0, uyy * c0 + vyy * s0, -uxx * s0 + vxx * c0, -uyy * s0 + vyy * c0);
+    let (mut a0, mut a1) = (sp - t0, ep - t0);
+    if hypot2(qx, qy) > hypot2(px, py) {
+        let (tx, ty) = (px, py);
+        px = qx; py = qy; qx = -tx; qy = -ty;
+        a0 -= PI / 2.0; a1 -= PI / 2.0;
+    }
+    let len = hypot2(px, py);
+    let ratio = if len > 0.0 { hypot2(qx, qy) / len } else { 1.0 };
+    if px * qy - py * qx < 0.0 { let t = a0; a0 = -a1; a1 = -t; }
+    [px, py, ratio, a0, a1]
+}
+#[no_mangle]
+pub extern "C" fn cad_linear_ellipse(ux: f64, uy: f64, vx: f64, vy: f64, sp: f64, ep: f64, a: f64, b: f64, c: f64, d: f64) {
+    let o = out_f64();
+    o.clear();
+    o.extend_from_slice(&linear_ellipse(ux, uy, vx, vy, sp, ep, a, b, c, d));
 }
