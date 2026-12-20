@@ -23,7 +23,7 @@ const E_EXT_LEN: u32 = 11; const E_IMG_MAP: u32 = 12; const E_OP: u32 = 13; cons
 /// 誤り (番号と、知らない命令の番号)
 struct Er { code: u32, op: u32 }
 type R<T> = Result<T, Er>;
-fn er<T>(code: u32) -> R<T> { Err(Er { code, op: 0 }) }
+fn er<T>(code: u32) -> R<T> { Err(Er { code, op: 0 }) }   // エラー符号 code だけのエラーを返す
 
 /// 文字 (JS の文字列と同じ UTF-16 の符号)
 type S = Vec<u16>;
@@ -39,7 +39,7 @@ fn hex_text(raw: &[u8]) -> Vec<u16> {
     if raw.len() % 4 != 0 || raw.iter().any(|&c| hex(c).is_none()) { return raw.iter().map(|&c| c as u16).collect(); }
     raw.chunks(4).map(|g| g.iter().fold(0u16, |a, &c| (a << 4) | hex(c).unwrap())).collect()
 }
-fn is_js_space(c: u16) -> bool {
+fn is_js_space(c: u16) -> bool {   // JS の trim が空白とみなす文字か
     matches!(c, 9..=13 | 0x20 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff)
 }
 /// JS の Number(文字列)
@@ -110,8 +110,8 @@ fn node_is(n: Option<&Node>, s: &str) -> R<bool> {
         _ => Ok(false),
     }
 }
-fn ascii_lower(u: &[u16]) -> Vec<u16> { u.iter().map(|&c| if (0x41..=0x5a).contains(&c) { c + 32 } else { c }).collect() }
-fn eq_ascii(u: &[u16], s: &str) -> bool { u.len() == s.len() && u.iter().zip(s.bytes()).all(|(&a, b)| a == b as u16) }
+fn ascii_lower(u: &[u16]) -> Vec<u16> { u.iter().map(|&c| if (0x41..=0x5a).contains(&c) { c + 32 } else { c }).collect() }   // ASCII の大文字を小文字にする
+fn eq_ascii(u: &[u16], s: &str) -> bool { u.len() == s.len() && u.iter().zip(s.bytes()).all(|(&a, b)| a == b as u16) }   // UTF-16 の列 u が ASCII の文字列 s と等しいか
 fn contains(u: &[u16], s: &str) -> bool { let n: Vec<u16> = s.bytes().map(|b| b as u16).collect(); u.windows(n.len()).any(|w| w == &n[..]) }
 /// flatNums: 入れ子の配列の文字を順に数にし、空でなく有限のものだけ
 fn flat_nums(nodes: &[Node], out: &mut Vec<f64>) -> R<()> {
@@ -139,7 +139,7 @@ fn key(v: f64) -> u64 { if v.is_nan() { 0x7ff8_0000_0000_0000 } else if v == 0.0
 enum Layer { Sid(usize), Num(f64) }
 /// 色 (0〜4 個の数。None は色なし)。書式を変えるたびに写すので Vec にしない (読みの速さ)
 type Color = Option<([f64; 4], usize)>;
-fn color_of(v: &[f64]) -> Color { let mut c = [0.0; 4]; c[..v.len()].copy_from_slice(v); Some((c, v.len())) }
+fn color_of(v: &[f64]) -> Color { let mut c = [0.0; 4]; c[..v.len()].copy_from_slice(v); Some((c, v.len())) }   // 数 v (0〜4 個) から色を作る
 #[derive(Clone, Copy)]
 struct Style { color: Color, layer: Layer, weight: f64, pattern: u8, font_h: f64, font_rot: f64, font_width: f64 }
 
@@ -158,19 +158,19 @@ struct W {
 }
 
 impl W {
-    fn len(&self) -> i64 { self.b.len() as i64 }
-    fn at(&self, i: i64) -> Option<u8> { if i >= 0 && i < self.len() { Some(self.b[i as usize]) } else { None } }
-    fn white(c: Option<u8>) -> bool { matches!(c, Some(0x20) | Some(9) | Some(13) | Some(10)) }
-    fn skip_ws(&mut self) { while self.p < self.len() && Self::white(self.at(self.p)) { self.p += 1; } }
-    fn u8(&mut self) -> R<u8> { if self.p >= self.len() { return er(E_EOF); } let v = self.b[self.p as usize]; self.p += 1; Ok(v) }
-    fn need(&self, n: i64) -> R<()> { if self.p + n > self.len() { er(E_EOF) } else { Ok(()) } }
-    fn i16(&mut self) -> R<f64> { self.need(2)?; let i = self.p as usize; self.p += 2; Ok(i16::from_le_bytes([self.b[i], self.b[i + 1]]) as f64) }
-    fn ru16(&mut self) -> R<f64> { self.need(2)?; let i = self.p as usize; self.p += 2; Ok(u16::from_le_bytes([self.b[i], self.b[i + 1]]) as f64) }
-    fn i32(&mut self) -> R<f64> { self.need(4)?; let i = self.p as usize; self.p += 4; Ok(i32::from_le_bytes([self.b[i], self.b[i + 1], self.b[i + 2], self.b[i + 3]]) as f64) }
-    fn ru32(&mut self) -> R<f64> { self.need(4)?; let i = self.p as usize; self.p += 4; Ok(u32::from_le_bytes([self.b[i], self.b[i + 1], self.b[i + 2], self.b[i + 3]]) as f64) }
-    fn count(&mut self) -> R<f64> { let f = self.u8()?; if f == 0 { Ok(self.ru16()? + 256.0) } else { Ok(f as f64) } }
-    fn rel16(&mut self, o: &mut Vec<f64>) -> R<()> { let dx = self.i16()?; let dy = self.i16()?; self.cx += dx; self.cy += dy; o.push(self.cx); o.push(self.cy); Ok(()) }
-    fn rel32(&mut self, o: &mut Vec<f64>) -> R<()> { let dx = self.i32()?; let dy = self.i32()?; self.cx += dx; self.cy += dy; o.push(self.cx); o.push(self.cy); Ok(()) }
+    fn len(&self) -> i64 { self.b.len() as i64 }   // バイト列の長さ
+    fn at(&self, i: i64) -> Option<u8> { if i >= 0 && i < self.len() { Some(self.b[i as usize]) } else { None } }   // 位置 i のバイト (範囲外は None)
+    fn white(c: Option<u8>) -> bool { matches!(c, Some(0x20) | Some(9) | Some(13) | Some(10)) }   // 空白 (スペース・タブ・改行) か
+    fn skip_ws(&mut self) { while self.p < self.len() && Self::white(self.at(self.p)) { self.p += 1; } }   // 空白を読み飛ばす
+    fn u8(&mut self) -> R<u8> { if self.p >= self.len() { return er(E_EOF); } let v = self.b[self.p as usize]; self.p += 1; Ok(v) }   // 1 バイト読む (終わりなら E_EOF)
+    fn need(&self, n: i64) -> R<()> { if self.p + n > self.len() { er(E_EOF) } else { Ok(()) } }   // あと n バイト読めるか確かめる (足りなければ E_EOF)
+    fn i16(&mut self) -> R<f64> { self.need(2)?; let i = self.p as usize; self.p += 2; Ok(i16::from_le_bytes([self.b[i], self.b[i + 1]]) as f64) }   // 符号つき 16 ビットを読む (リトルエンディアン)
+    fn ru16(&mut self) -> R<f64> { self.need(2)?; let i = self.p as usize; self.p += 2; Ok(u16::from_le_bytes([self.b[i], self.b[i + 1]]) as f64) }   // 符号なし 16 ビットを読む
+    fn i32(&mut self) -> R<f64> { self.need(4)?; let i = self.p as usize; self.p += 4; Ok(i32::from_le_bytes([self.b[i], self.b[i + 1], self.b[i + 2], self.b[i + 3]]) as f64) }   // 符号つき 32 ビットを読む
+    fn ru32(&mut self) -> R<f64> { self.need(4)?; let i = self.p as usize; self.p += 4; Ok(u32::from_le_bytes([self.b[i], self.b[i + 1], self.b[i + 2], self.b[i + 3]]) as f64) }   // 符号なし 32 ビットを読む
+    fn count(&mut self) -> R<f64> { let f = self.u8()?; if f == 0 { Ok(self.ru16()? + 256.0) } else { Ok(f as f64) } }   // 個数を読む (1 バイトが 0 なら続く 16 ビット + 256)
+    fn rel16(&mut self, o: &mut Vec<f64>) -> R<()> { let dx = self.i16()?; let dy = self.i16()?; self.cx += dx; self.cy += dy; o.push(self.cx); o.push(self.cy); Ok(()) }   // 16 ビットの相対座標 (dx, dy) を読んで現在位置に足し、位置を o に出す
+    fn rel32(&mut self, o: &mut Vec<f64>) -> R<()> { let dx = self.i32()?; let dy = self.i32()?; self.cx += dx; self.cy += dy; o.push(self.cx); o.push(self.cy); Ok(()) }   // 32 ビットの相対座標 (dx, dy) を読んで現在位置に足し、位置を o に出す
     fn pts(&mut self, n: f64, wide: bool) -> R<Vec<f64>> {   // n 個の点の並びを読む。座標は前の点からの差分 (wide なら 32 ビット・でなければ 16 ビット) で、足しながら絶対の座標にして返す (残りが足りなければ E_EOF)
         if n * (if wide { 8.0 } else { 4.0 }) > (self.len() - self.p) as f64 { return er(E_EOF); }
         let mut o = std::mem::take(&mut self.tmp);   // 使い回しの器 (形ごとに Vec を作らない。使い終わったら give で返す)
@@ -195,8 +195,8 @@ impl W {
         self.cx = cx; self.cy = cy;
         Ok(o)
     }
-    fn give(&mut self, v: Vec<f64>) { self.tmp = v; }
-    fn ascii_int(&mut self) -> R<f64> {
+    fn give(&mut self, v: Vec<f64>) { self.tmp = v; }   // 使い終えた数の並びを置き場に返す (次に使い回す)
+    fn ascii_int(&mut self) -> R<f64> {   // ASCII の整数を 1 つ読む (空白とカンマは読み飛ばす)
         while self.p < self.len() && (Self::white(self.at(self.p)) || self.at(self.p) == Some(0x2c)) { self.p += 1; }
         let s = self.p;
         if matches!(self.at(self.p), Some(0x2b) | Some(0x2d)) { self.p += 1; }
@@ -206,7 +206,7 @@ impl W {
         let t = std::str::from_utf8(&self.b[s as usize..self.p as usize]).unwrap();
         Ok(t.parse::<f64>().unwrap_or(f64::NAN))
     }
-    fn ascii_pts(&mut self, n: f64) -> R<Vec<f64>> {
+    fn ascii_pts(&mut self, n: f64) -> R<Vec<f64>> {   // ASCII の整数 n 組 (2n 個) を読む
         let mut o = Vec::new(); let mut i = 0.0;
         while i < n * 2.0 { o.push(self.ascii_int()?); i += 1.0; }
         Ok(o)
@@ -214,7 +214,7 @@ impl W {
 
     // ---- 書式と形の出力 ----
     fn set(&mut self, f: impl FnOnce(&mut Style)) { let mut s = self.styles[self.st]; f(&mut s); self.styles.push(s); self.sent.push(u32::MAX); self.st = self.styles.len() - 1; }
-    fn set_color_index(&mut self, i: f64) {
+    fn set_color_index(&mut self, i: f64) {   // 色の番号を設定し、色の表にあればその色にする
         self.color_index = i;
         if i * 4.0 + 3.0 < self.colors.len() as f64 { let c = color_of(&js_slice(&self.colors, i * 4.0, i * 4.0 + 4.0)); self.set(|s| s.color = c); }
     }
@@ -233,14 +233,14 @@ impl W {
         }
         self.out.push(kind); self.out.push(self.sent[i] as f64);
     }
-    fn arr(&mut self, kind: f64, p: &[f64]) { if !self.visible { return; } self.head(kind); self.out.push(p.len() as f64); self.out.extend_from_slice(p); }
-    fn fill_loops(&mut self, loops: &[Vec<f64>]) {
+    fn arr(&mut self, kind: f64, p: &[f64]) { if !self.visible { return; } self.head(kind); self.out.push(p.len() as f64); self.out.extend_from_slice(p); }   // 形を 1 つ出す (種類・数の個数・数の並び)。見えない状態なら出さない
+    fn fill_loops(&mut self, loops: &[Vec<f64>]) {   // 塗りつぶしの輪郭 (複数の輪) を出す
         if !self.visible { return; }
         self.head(K_FILL); self.out.push(loops.len() as f64);
         for l in loops { self.out.push(l.len() as f64); self.out.extend_from_slice(l); }
     }
-    fn poly(&mut self, p: Vec<f64>) { if self.fill { self.fill_loops(std::slice::from_ref(&p)); } else { self.arr(K_POLY, &p); } self.give(p); }
-    fn ell(&mut self, c: &[f64], a: f64, b: f64, s: f64, e: f64, t: f64) {
+    fn poly(&mut self, p: Vec<f64>) { if self.fill { self.fill_loops(std::slice::from_ref(&p)); } else { self.arr(K_POLY, &p); } self.give(p); }   // 折れ線を出す (塗りなら塗りつぶしの輪郭として出す)
+    fn ell(&mut self, c: &[f64], a: f64, b: f64, s: f64, e: f64, t: f64) {   // 楕円 (中心・半径 a,b・始め s・終わり e・傾き t) を出す
         if !self.visible { return; }
         self.head(K_ELL); self.out.extend_from_slice(&[c[0], c[1], a, b, s, e, t]);
     }
@@ -251,7 +251,7 @@ impl W {
         let h = unsafe { js_hypot(hx, hy) };
         self.head(K_TEXT); self.out.extend_from_slice(&[at[0], at[1], k as f64, h]);
     }
-    fn image(&mut self, p: &[f64], fmt: Vec<S>, cols: f64, rows: f64, map: &[f64], data: &[u8]) {
+    fn image(&mut self, p: &[f64], fmt: Vec<S>, cols: f64, rows: f64, map: &[f64], data: &[u8]) {   // 画像 (位置の数 p・形式・列数・行数・対応表 map・中身) を出す
         if !self.visible { return; }
         let k = self.sid(fmt);
         self.head(K_IMAGE); self.out.extend_from_slice(&[p[0], p[1], p[2], p[3], k as f64, cols, rows, map.len() as f64]);
@@ -277,7 +277,7 @@ impl W {
         }
         er(E_STR_LEN)
     }
-    fn scan_ascii(&self, start: i64) -> R<i64> {
+    fn scan_ascii(&self, start: i64) -> R<i64> {   // ASCII の記録の終わりを探して位置を返す (括弧の深さと引用符を数える)
         let (mut q, mut depth, mut quote) = (start, 0i64, 0u8);
         let len = self.len();
         while q < len {
@@ -354,15 +354,15 @@ impl W {
         let raw = if s0 < self.p { self.b[s0 as usize..self.p as usize].to_vec() } else { Vec::new() };
         Ok(dec_bytes(raw))
     }
-    fn utf16_counted(&mut self) -> R<S> {
+    fn utf16_counted(&mut self) -> R<S> {   // 個数つきの UTF-16 文字列を読む
         let n = self.count()?;
         if n * 2.0 > (self.len() - self.p) as f64 { return er(E_EOF); }
         let mut t = Vec::new();
         for _ in 0..n as usize { t.push(self.ru16()? as u16); }
         Ok(t)
     }
-    fn skip_count_vector(&mut self) -> R<()> { let n = self.count()?; if n == 0.0 { return er(E_TEXT_SPEC); } let mut i = 1.0; while i < n { self.count()?; i += 1.0; } Ok(()) }
-    fn layer_of(&self, n: f64) -> Layer { match self.layers.get(&key(n)) { Some(&k) => Layer::Sid(k), None => Layer::Num(n) } }
+    fn skip_count_vector(&mut self) -> R<()> { let n = self.count()?; if n == 0.0 { return er(E_TEXT_SPEC); } let mut i = 1.0; while i < n { self.count()?; i += 1.0; } Ok(()) }   // 個数つきの個数の並びを読み飛ばす (先頭が 0 なら文字の指定が不正)
+    fn layer_of(&self, n: f64) -> Layer { match self.layers.get(&key(n)) { Some(&k) => Layer::Sid(k), None => Layer::Num(n) } }   // 層の番号 n を層の名前の番号か数値の層にする
 
     // 文字の形の命令 ((名前 …)) 1 つ
     fn ascii(&mut self, raw: Vec<Node>) -> R<()> {

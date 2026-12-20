@@ -21,9 +21,9 @@ extern "C" {
     fn js_sin(x: f64) -> f64;
     fn js_cos(x: f64) -> f64;
 }
-fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }
-fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }
-fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }
+fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }   // JS の Math.atan2 (結果を JS と同じにするため JS 側を呼ぶ)
+fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }   // JS の Math.sin
+fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }   // JS の Math.cos
 const PI: f64 = std::f64::consts::PI;
 
 #[derive(Default)]
@@ -31,8 +31,8 @@ struct Fx(u64);
 impl Hasher for Fx {
     /// 番号の f64 は下のビットが 0 ばかりなので、混ぜてから返す (splitmix64 の仕上げ。混ぜないと同じ置き場に集まり遅くなる)
     fn finish(&self) -> u64 { let mut x = self.0; x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9); x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb); x ^ (x >> 31) }
-    fn write(&mut self, b: &[u8]) { for &x in b { self.0 = (self.0.rotate_left(5) ^ x as u64).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95); } }
-    fn write_u64(&mut self, v: u64) { self.0 = (self.0.rotate_left(5) ^ v).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95); }
+    fn write(&mut self, b: &[u8]) { for &x in b { self.0 = (self.0.rotate_left(5) ^ x as u64).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95); } }   // バイト列を混ぜて値にする (FxHash 風)
+    fn write_u64(&mut self, v: u64) { self.0 = (self.0.rotate_left(5) ^ v).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95); }   // 64 ビット整数を混ぜて値にする (FxHash 風)
 }
 type FxMap<V> = HashMap<u64, V, BuildHasherDefault<Fx>>;
 /// Map の鍵 (SameValueZero: -0 と 0、NaN どうしは同じ)
@@ -90,7 +90,7 @@ struct Store {
     kinds: Vec<K>,       // 名前の番号 → 種類
 }
 static mut S: Option<Store> = None;
-fn s() -> &'static mut Store {
+fn s() -> &'static mut Store {   // 読み込んだ AP202 の蓄え (Store) を返す (無ければ作る)
     unsafe {
         (*std::ptr::addr_of_mut!(S)).get_or_insert_with(|| {
             // 置き場は文字の長さから見積もって先に取る (広げ直しの写しと表の作り直しを減らす。P21 は 1 インスタンス 70 バイト・1 引数 18 バイトほど)
@@ -132,15 +132,15 @@ pub(crate) fn store(id: &Id, name: u32, ps: &[P], own: &[u8]) {
 struct Meta { types: Vec<u32>, callouts: Vec<f64>, mapped: Option<(f64, f64)>, text_style: f64, spacing: f64, slant: f64, term: f64 }
 /// 番号 → 位置 (並びは最初に入れた所、中身は後のもので上書き。JS の Map と同じ)
 static mut M: Option<(FxMap<u32>, Vec<(f64, Meta)>)> = None;
-fn metas() -> &'static mut (FxMap<u32>, Vec<(f64, Meta)>) { unsafe { (*std::ptr::addr_of_mut!(M)).get_or_insert_with(|| (FxMap::default(), Vec::new())) } }
+fn metas() -> &'static mut (FxMap<u32>, Vec<(f64, Meta)>) { unsafe { (*std::ptr::addr_of_mut!(M)).get_or_insert_with(|| (FxMap::default(), Vec::new())) } }   // 図形の付随情報 (Meta) の表を返す (無ければ作る)
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn meta(id: &Id, types: &[u32], callouts: &[f64], mapped: Option<(f64, f64)>, text_style: f64, spacing: f64, slant: f64, term: f64) {
+pub(crate) fn meta(id: &Id, types: &[u32], callouts: &[f64], mapped: Option<(f64, f64)>, text_style: f64, spacing: f64, slant: f64, term: f64) {   // 図形 id の付随情報を登録する (同じ番号なら上書き)
     let idv = match *id { Id::Num(v) => v, Id::Text(..) => f64::NAN };
     let m = Meta { types: types.to_vec(), callouts: callouts.to_vec(), mapped, text_style, spacing, slant, term };
     let (map, v) = metas();
     match map.get(&key(idv)) { Some(&k) => v[k as usize].1 = m, None => { map.insert(key(idv), v.len() as u32); v.push((idv, m)); } }
 }
-fn meta_of(id: f64) -> Option<&'static Meta> { let (map, v) = metas(); map.get(&key(id)).map(|&k| &v[k as usize].1) }
+fn meta_of(id: f64) -> Option<&'static Meta> { let (map, v) = metas(); map.get(&key(id)).map(|&k| &v[k as usize].1) }   // 図形 id の付随情報
 
 mod doc;
 
@@ -156,7 +156,7 @@ fn pb(p: Par) -> &'static [u8] {
     let st = s();
     if p.a & 0x8000_0000 != 0 { &st.own[(p.a & 0x7fff_ffff) as usize..p.b as usize] } else { &tx::t()[p.a as usize..p.b as usize] }
 }
-fn pars(i: &Inst) -> &'static [Par] { &s().pars[i.p0 as usize..(i.p0 + i.np) as usize] }
+fn pars(i: &Inst) -> &'static [Par] { &s().pars[i.p0 as usize..(i.p0 + i.np) as usize] }   // インスタンス i の引数の並び
 fn kind(i: &Inst) -> K { s().kinds[i.name as usize] }
 /// rawInstances.get(番号)
 fn get(id: f64) -> Option<Inst> { let st = s(); st.map.get(&key(id)).map(|&sl| st.insts[st.order[sl as usize] as usize]) }
@@ -235,16 +235,16 @@ fn icontains(b: &[u8], name: &[u8]) -> bool { b.len() >= name.len() && b.windows
 
 // ---- 文字を戻す (p21StripQuotes + p21DecodeStepString の iso の写し。UTF-16 の単位で) ----
 fn to_u16(b: &[u8]) -> Vec<u16> { String::from_utf8_lossy(b).encode_utf16().collect() }
-fn is_ws16(c: u16) -> bool { matches!(c, 9..=13 | 32 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff) }
-fn trim16(s: &[u16]) -> &[u16] {
+fn is_ws16(c: u16) -> bool { matches!(c, 9..=13 | 32 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff) }   // JS の空白文字か
+fn trim16(s: &[u16]) -> &[u16] {   // UTF-16 の列の前後の空白を除く (JS の trim)
     let mut a = 0;
     let mut b = s.len();
     while a < b && is_ws16(s[a]) { a += 1; }
     while b > a && is_ws16(s[b - 1]) { b -= 1; }
     &s[a..b]
 }
-fn starts16(s: &[u16], i: usize, p: &str) -> bool { let p: Vec<u16> = p.encode_utf16().collect(); i <= s.len() && s.len() - i >= p.len() && s[i..i + p.len()] == p[..] }
-fn index16(s: &[u16], from: usize, p: &str) -> Option<usize> { (from..s.len()).find(|&i| starts16(s, i, p)) }
+fn starts16(s: &[u16], i: usize, p: &str) -> bool { let p: Vec<u16> = p.encode_utf16().collect(); i <= s.len() && s.len() - i >= p.len() && s[i..i + p.len()] == p[..] }   // s の位置 i から p で始まるか
+fn index16(s: &[u16], from: usize, p: &str) -> Option<usize> { (from..s.len()).find(|&i| starts16(s, i, p)) }   // 位置 from 以降で p が最初に現れる位置
 fn hex_of(s: &[u16]) -> Option<u32> { let mut v = 0u32; for &c in s { v = v * 16 + char::from_u32(c as u32)?.to_digit(16)?; } Some(v) }
 /// P21Reader.unquote (p21Unquote(s, true))
 fn unquote(b: &[u8]) -> Vec<u16> {
@@ -379,10 +379,10 @@ enum Sa { Cs(u32), Fill(f64), Hatch(u32), Other(u32), Sym(f64) }
 /// 番号 → 値の表 (JS の Map と同じく、並びは最初に入れた所)
 struct Tab<V> { map: FxMap<u32>, ids: Vec<f64>, vals: Vec<V> }
 impl<V> Tab<V> {
-    fn new() -> Self { Tab { map: FxMap::default(), ids: Vec::new(), vals: Vec::new() } }
-    fn set(&mut self, id: f64, v: V) { let k = key(id); match self.map.get(&k) { Some(&i) => self.vals[i as usize] = v, None => { self.map.insert(k, self.vals.len() as u32); self.ids.push(id); self.vals.push(v); } } }
-    fn get(&self, id: f64) -> Option<&V> { self.map.get(&key(id)).map(|&i| &self.vals[i as usize]) }
-    fn has(&self, id: f64) -> bool { self.map.contains_key(&key(id)) }
+    fn new() -> Self { Tab { map: FxMap::default(), ids: Vec::new(), vals: Vec::new() } }   // 空の表を作る
+    fn set(&mut self, id: f64, v: V) { let k = key(id); match self.map.get(&k) { Some(&i) => self.vals[i as usize] = v, None => { self.map.insert(k, self.vals.len() as u32); self.ids.push(id); self.vals.push(v); } } }   // 番号 id に値 v を入れる (既にあれば値だけ替える)
+    fn get(&self, id: f64) -> Option<&V> { self.map.get(&key(id)).map(|&i| &self.vals[i as usize]) }   // 番号 id の値
+    fn has(&self, id: f64) -> bool { self.map.contains_key(&key(id)) }   // 番号 id の値があるか
 }
 
 struct Tables {
@@ -430,10 +430,10 @@ struct Tables {
     texts: Tab<(u32, f64)>,   // 置き場の点, 角度
 }
 static mut T: Option<Tables> = None;
-fn tb() -> &'static mut Tables { unsafe { (*std::ptr::addr_of_mut!(T)).as_mut().unwrap() } }
+fn tb() -> &'static mut Tables { unsafe { (*std::ptr::addr_of_mut!(T)).as_mut().unwrap() } }   // 読み込んだ表の組 (Tables) を返す
 
 impl Tables {
-    fn new() -> Self {
+    fn new() -> Self {   // 空の表の組を作る
         Tables {
             pts: Vec::new(), points: Tab::new(), axes: Tab::new(), axis_details: Tab::new(), colors: Tab::new(), curve_fonts: Tab::new(), widths: Tab::new(),
             font_patterns: Tab::new(), invisible: Tab::new(), user_fonts: Vec::new(), sheet: (0.0, 0.0), css: Vec::new(), curve_styles: Tab::new(),
@@ -444,8 +444,8 @@ impl Tables {
             text_style_colors: Tab::new(), fill_area_bounds: Tab::new(), arrows: Tab::new(), texts: Tab::new(),
         }
     }
-    fn pt(&self, id: f64) -> Option<u32> { self.points.get(id).copied() }
-    fn ax(&self, id: f64) -> Option<u32> { self.axes.get(id).copied() }
+    fn pt(&self, id: f64) -> Option<u32> { self.points.get(id).copied() }   // 点の表から番号 id を引く
+    fn ax(&self, id: f64) -> Option<u32> { self.axes.get(id).copied() }   // 軸の表から番号 id を引く
     fn ad(&self, id: f64) -> Option<(u32, f64)> { self.axis_details.get(id).copied() }
     /// axisDetails.get(id)?.angleDeg || 0
     fn ang0(&self, id: f64) -> f64 { match self.ad(id) { Some((_, a)) if a != 0.0 && !a.is_nan() => a, _ => 0.0 } }
@@ -483,7 +483,7 @@ fn refs_of(i: &Inst, out: &mut Vec<f64>) {
         hash_refs(&t, out);
     }
 }
-fn hash_refs(p: &[u8], out: &mut Vec<f64>) {
+fn hash_refs(p: &[u8], out: &mut Vec<f64>) {   // 文字列 p の中の #数 の参照を拾って out に足す
     let n = p.len();
     let mut i = 0;
     while let Some(h) = tx::find(p, i, b'#') {
@@ -926,9 +926,9 @@ fn placed() {
 
 // ---- JS に渡す ----
 static mut OUTF: Vec<f64> = Vec::new();
-fn of() -> &'static mut Vec<f64> { unsafe { &mut *std::ptr::addr_of_mut!(OUTF) } }
-fn put_pt(r: PtRef) { match r { PtRef::Shared(k) => of().extend_from_slice(&[0.0, k as f64, 0.0]), PtRef::New(x, y) => of().extend_from_slice(&[1.0, x, y]) } }
-fn put_list(v: &[f64]) { of().push(v.len() as f64); of().extend_from_slice(v); }
+fn of() -> &'static mut Vec<f64> { unsafe { &mut *std::ptr::addr_of_mut!(OUTF) } }   // 出力の数の並び (OUTF) を返す
+fn put_pt(r: PtRef) { match r { PtRef::Shared(k) => of().extend_from_slice(&[0.0, k as f64, 0.0]), PtRef::New(x, y) => of().extend_from_slice(&[1.0, x, y]) } }   // 点の参照を出力に足す (共有は [0,番号,0]、新しい点は [1,x,y])
+fn put_list(v: &[f64]) { of().push(v.len() as f64); of().extend_from_slice(v); }   // 数の並びを個数つきで出力に足す
 
 /// 蓄えたインスタンスを並べ直して表を作る。0 = できた、1 = 読みきれない (JS が前の道で読む)
 #[no_mangle]
@@ -1023,14 +1023,14 @@ pub extern "C" fn sxf_ap202_finish() -> u32 {
     0
 }
 #[no_mangle]
-pub extern "C" fn sxf_tab_ptr() -> *const f64 { of().as_ptr() }
+pub extern "C" fn sxf_tab_ptr() -> *const f64 { of().as_ptr() }   // 出力の数の並びの先頭の位置
 #[no_mangle]
-pub extern "C" fn sxf_tab_len() -> usize { of().len() }
+pub extern "C" fn sxf_tab_len() -> usize { of().len() }   // 出力の数の並びの長さ
 
 // ---- JS の rawInstances ----
 static mut REC: Vec<u32> = Vec::new();
-fn rec() -> &'static mut Vec<u32> { unsafe { &mut *std::ptr::addr_of_mut!(REC) } }
-fn put_inst(ix: u32) {
+fn rec() -> &'static mut Vec<u32> { unsafe { &mut *std::ptr::addr_of_mut!(REC) } }   // インスタンスの記録の並び (REC) を返す
+fn put_inst(ix: u32) {   // インスタンス ix を記録 (番号 2 語・名前・引数の数・各引数の範囲) に書き出す
     let st = s();
     let i = st.insts[ix as usize];
     let r = rec();
@@ -1070,6 +1070,6 @@ pub extern "C" fn sxf_point_of(id: f64) -> i32 { tb().points.get(id).map(|&k| k 
 /// axisDetails.get(番号): 点の表の位置 (無ければ -1) と角度 (sxf_axis_angle)
 static mut AXA: f64 = 0.0;
 #[no_mangle]
-pub extern "C" fn sxf_axis_of(id: f64) -> i32 { match tb().ad(id) { Some((k, a)) => { unsafe { AXA = a; } k as i32 } None => -1 } }
+pub extern "C" fn sxf_axis_of(id: f64) -> i32 { match tb().ad(id) { Some((k, a)) => { unsafe { AXA = a; } k as i32 } None => -1 } }   // 軸の詳細 id の軸の番号を返す (無ければ -1、角度は sxf_axis_angle で取る)
 #[no_mangle]
-pub extern "C" fn sxf_axis_angle() -> f64 { unsafe { AXA } }
+pub extern "C" fn sxf_axis_angle() -> f64 { unsafe { AXA } }   // 直前の sxf_axis_of の角度

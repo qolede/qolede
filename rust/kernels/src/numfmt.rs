@@ -13,31 +13,31 @@ extern "C" {
     fn js_pow(a: f64, b: f64) -> f64;
     fn js_log10(x: f64) -> f64;
 }
-fn pow(a: f64, b: f64) -> f64 { unsafe { js_pow(a, b) } }
-fn log10(x: f64) -> f64 { unsafe { js_log10(x) } }
+fn pow(a: f64, b: f64) -> f64 { unsafe { js_pow(a, b) } }   // JS の Math.pow (結果を JS と同じにするため JS 側を呼ぶ)
+fn log10(x: f64) -> f64 { unsafe { js_log10(x) } }   // JS の Math.log10
 
 type W = Vec<u16>;
-fn w(s: &str) -> W { s.encode_utf16().collect() }
-fn push(o: &mut W, s: &str) { o.extend(s.encode_utf16()); }
-fn ns(v: f64) -> String { crate::jsutil::js_num_str(v) }
-fn wn(v: f64) -> W { w(&ns(v)) }
-fn pad_start(s: W, n: f64, c: u16) -> W {
+fn w(s: &str) -> W { s.encode_utf16().collect() }   // &str を UTF-16 の並び W にする
+fn push(o: &mut W, s: &str) { o.extend(s.encode_utf16()); }   // &str を UTF-16 にして o の末尾に足す
+fn ns(v: f64) -> String { crate::jsutil::js_num_str(v) }   // 数を JS の String(数) と同じ文字にする
+fn wn(v: f64) -> W { w(&ns(v)) }   // 数を JS と同じ文字にして UTF-16 で返す
+fn pad_start(s: W, n: f64, c: u16) -> W {   // JS の padStart (長さ n に c で左を埋める)
     if !(n > s.len() as f64) { return s; }
     let mut o = vec![c; n as usize - s.len()];
     o.extend(s);
     o
 }
-fn is_digit(u: u16) -> bool { (0x30..=0x39).contains(&u) }
+fn is_digit(u: u16) -> bool { (0x30..=0x39).contains(&u) }   // ASCII の数字か
 fn uws(u: u16) -> bool { char::from_u32(u as u32).map_or(false, js_ws) }
 /// Number(字) (字は ASCII の数の形。ほかの字があれば NaN)
 fn num_of(s: &str) -> f64 { js_number(s.as_bytes()) }
-fn lossy(s: &[u16]) -> String { String::from_utf16_lossy(s) }
-fn ci_at(s: &[u16], i: usize, word: &str) -> bool {
+fn lossy(s: &[u16]) -> String { String::from_utf16_lossy(s) }   // UTF-16 を文字列にする (壊れた並びは置き換え文字)
+fn ci_at(s: &[u16], i: usize, word: &str) -> bool {   // s の位置 i が word と (ASCII の大文字小文字を区別せず) 一致するか
     let b = word.as_bytes();
     i + b.len() <= s.len() && b.iter().enumerate().all(|(k, &c)| { let x = s[i + k]; x < 128 && (x as u8).eq_ignore_ascii_case(&c) })
 }
-fn at(s: &[u16], i: usize, word: &str) -> bool { let x = w(word); i + x.len() <= s.len() && s[i..i + x.len()] == x[..] }
-fn index_of(s: &[u16], c: u16, from: usize) -> Option<usize> { (from..s.len()).find(|&i| s[i] == c) }
+fn at(s: &[u16], i: usize, word: &str) -> bool { let x = w(word); i + x.len() <= s.len() && s[i..i + x.len()] == x[..] }   // s の位置 i が word と一致するか
+fn index_of(s: &[u16], c: u16, from: usize) -> Option<usize> { (from..s.len()).find(|&i| s[i] == c) }   // 位置 from 以降で c が最初に現れる位置
 
 // ---- JS の数の字 ----------------------------------------------------------------------------------
 /// x (> 0、有限) を有効 n 桁に丸めた桁と 10 の指数 (真ん中は大きい方へ。JS の toPrecision・toExponential と同じ)
@@ -86,7 +86,7 @@ pub(crate) fn to_precision(x: f64, p: usize) -> String {   // JS の Number.prot
     } else { format!("0.{}{}", "0".repeat((-(e + 1)) as usize), d) };
     if neg { format!("-{}", body) } else { body }
 }
-fn to_exponential(x: f64, f: usize) -> String {
+fn to_exponential(x: f64, f: usize) -> String {   // JS の toExponential (小数部 f 桁)
     if !x.is_finite() { return ns(x); }
     let neg = x < 0.0;
     let (d, e) = if x == 0.0 { (vec![b'0'; f + 1], 0) } else { sig_digits(x.abs(), f + 1) };
@@ -142,7 +142,7 @@ fn civil(t: f64) -> (f64, f64, f64, f64) {
 enum TT { Lit, D, Dot, Comma, Pct, At, Exp, Slash, Dt, El, Fs, Ampm, Gen }
 #[derive(Clone)]
 struct Tok { t: TT, s: W, c: u16, n: f64, u: u16, f: u8, plus: bool, min: bool }
-fn tok(t: TT) -> Tok { Tok { t, s: Vec::new(), c: 0, n: 0.0, u: 0, f: 0, plus: false, min: false } }
+fn tok(t: TT) -> Tok { Tok { t, s: Vec::new(), c: 0, n: 0.0, u: 0, f: 0, plus: false, min: false } }   // 種類 t の空の字句を作る
 #[derive(Clone)]
 struct Cond { op: &'static str, v: f64 }
 #[derive(Clone)]
@@ -164,7 +164,7 @@ fn color_of(body: &[u16]) -> Option<i32> {
     if PROTO.contains(&low.as_str()) || PROTO.contains(&raw.as_str()) { return Some(0); }
     None
 }
-fn el_body(b: &[u16]) -> bool {
+fn el_body(b: &[u16]) -> bool {   // 経過時間の字句 (h・m・s の同じ字の並び) か
     !b.is_empty() && b[0] < 128 && matches!((b[0] as u8).to_ascii_lowercase(), b'h' | b'm' | b's') && b.iter().all(|&x| x < 128 && (x as u8).eq_ignore_ascii_case(&(b[0] as u8)))
 }
 
@@ -187,7 +187,7 @@ fn split_sections(code: &[u16]) -> Vec<W> {   // 表示形式コードを ; で�
     out
 }
 
-fn has_ci(s: &[u16], word: &str) -> bool { (0..s.len()).any(|i| ci_at(s, i, word)) }
+fn has_ci(s: &[u16], word: &str) -> bool { (0..s.len()).any(|i| ci_at(s, i, word)) }   // s の中に word が (大文字小文字を区別せず) 含まれるか
 fn parse_section(s0: &[u16]) -> Sec {   // 区分け 1 つを字句に分けて Sec にする。システムの日付・時刻の指定 ([$-F800] など) は書式の文字に置き換える
     let mut s: W = s0.to_vec();
     let sys = if has_ci(&s, "[$-f800]") || has_ci(&s, "[$-x-sysdate]") { "[$-411]yyyy\"年\"m\"月\"d\"日\"dddd" }
@@ -213,7 +213,7 @@ fn parse_section(s0: &[u16]) -> Sec {   // 区分け 1 つを字句に分けて 
     }
     let mut sec = Sec { toks: Vec::new(), color: 0, cond: None, is_date: false, is_text: false, is_general: false, jp: false, gannen: false, has_digits: false,
         has_ampm: false, dbnum: 0, place: false, lo: false, man: false, pct: 0.0, frac: false, thousands: false, scale: 0.0, dec: 0.0, dot_at: -1, exp_at: -1, int_end: 0 };
-    fn lit(t: &mut Vec<Tok>, x: &[u16]) {
+    fn lit(t: &mut Vec<Tok>, x: &[u16]) {   // 文字そのままの字句を足す (直前が同じ種類なら続けてつなぐ)
         if let Some(l) = t.last_mut() { if l.t == TT::Lit { l.s.extend_from_slice(x); return; } }
         let mut k = tok(TT::Lit);
         k.s = x.to_vec();
@@ -385,8 +385,8 @@ fn analyze_number(sec: &mut Sec) {   // 数の区分けの字句を調べ、百�
 const DB_DIGITS: [&str; 3] = ["〇一二三四五六七八九", "〇壱弐参四伍六七八九", "０１２３４５６７８９"];
 const DB_SMALL: [[&str; 4]; 3] = [["", "十", "百", "千"], ["", "拾", "百", "阡"], ["", "十", "百", "千"]];
 const DB_BIG: [[&str; 5]; 3] = [["", "万", "億", "兆", "京"], ["", "萬", "億", "兆", "京"], ["", "万", "億", "兆", "京"]];
-fn db_table(k: u32) -> W { if k == 4 { let mut d = w("零"); d.extend(w(DB_DIGITS[1]).into_iter().skip(1)); d } else { w(DB_DIGITS[(k - 1) as usize]) } }
-fn db_digits(s: &[u16], k: u32) -> W {
+fn db_table(k: u32) -> W { if k == 4 { let mut d = w("零"); d.extend(w(DB_DIGITS[1]).into_iter().skip(1)); d } else { w(DB_DIGITS[(k - 1) as usize]) } }   // 数字の字の表 (種類 k) を返す
+fn db_digits(s: &[u16], k: u32) -> W {   // ASCII の数字を表 k の字に置き換える
     let d = db_table(k);
     s.iter().map(|&c| if is_digit(c) { d[(c - 0x30) as usize] } else { c }).collect()
 }
@@ -416,7 +416,7 @@ fn db_place(int: &[u16], k: u32, lo: bool) -> W {   // 整数の文字 int を D
     }
     out
 }
-fn db_man(int: &[u16], k: u32) -> W {
+fn db_man(int: &[u16], k: u32) -> W {   // 整数 int を表 k の位取りの字 (十・百・万など) で書く
     let ds = strip_zeros(int);
     if ds.len() > 20 { return db_digits(ds, k); }
     let bg = DB_BIG[(k - 1) as usize];
@@ -486,7 +486,7 @@ fn general(v: f64, width: f64) -> String {
     }
     expo(v, 5)
 }
-fn expo(v: f64, d: usize) -> String {
+fn expo(v: f64, d: usize) -> String {   // 指数表記の文字 (小数部 d 桁) を Excel の形 (E+00) にそろえる
     let s = to_exponential(v, d);
     let (m0, e) = split_e(&s, "");
     let mut m = m0.to_string();
@@ -673,13 +673,13 @@ fn fmt_fraction(x: f64, sec: &Sec) -> (W, bool) {   // 分数の書式 (# ?/? �
     o.extend(suffix);
     (o, !has_int && nmr == 0.0)
 }
-fn rd(n: f64, k: f64) -> f64 {
+fn rd(n: f64, k: f64) -> f64 {   // n を 10^k 倍して四捨五入し戻す (指数表記の文字で誤差を避ける)
     let s = ns(num_of(&to_precision(n, 15)));
     let (a1, b1) = split_e(&s, "0");
     let sh = js_round(num_of(&format!("{}e{}", a1, ns(num_of(b1) + k))));
     num_of(&format!("{}e{}", ns(sh), ns(-k)))
 }
-fn shift(n: f64, k: f64) -> f64 {
+fn shift(n: f64, k: f64) -> f64 {   // n を 10^k 倍する (指数表記の文字で誤差を避ける)
     let s = ns(n);
     let (mm, ee) = split_e(&s, "0");
     num_of(&format!("{}e{}", mm, ns(num_of(ee) + k)))
@@ -771,7 +771,7 @@ fn fmt_number(v: f64, sec: &Sec, abs: bool, width: f64) -> W {   // 数の区分
 
 // ---- 日付・時刻 ----------------------------------------------------------------------------------
 struct Parts { y: f64, m: f64, d: f64, wd: f64, hh: f64, mi: f64, ss: f64, ms: f64, t: f64 }
-fn mk(y: f64, m: f64, d: f64, wd: f64, ms: f64, t: f64) -> Parts {
+fn mk(y: f64, m: f64, d: f64, wd: f64, ms: f64, t: f64) -> Parts {   // 年月日・曜日・1 日の中のミリ秒・通し値から日時の部品を作る
     Parts { y, m, d, wd, hh: (ms / 3600000.0).floor(), mi: (ms / 60000.0).floor() % 60.0, ss: (ms / 1000.0).floor() % 60.0, ms: ms % 1000.0, t }
 }
 fn parts(v: f64, d1904: bool) -> Parts {   // Excel のシリアル値 v を年月日時分秒などに分ける (1900 年は閏年の誤りを写して 2/29 を認め、d1904 なら 1904 年起点)
@@ -790,10 +790,10 @@ fn parts(v: f64, d1904: bool) -> Parts {   // Excel のシリアル値 v を年�
     let (y, m, d, wd) = civil(t);
     mk(y, m, d, wd, ms, t)
 }
-const fn era_t(y: i64, m0: i64, d: i64) -> f64 { (days_from_civil_const(y, m0 + 1, d) * 86400000) as f64 }
+const fn era_t(y: i64, m0: i64, d: i64) -> f64 { (days_from_civil_const(y, m0 + 1, d) * 86400000) as f64 }   // 元号の始まりの日の通しの値 (m0 は 0 始まりの月)
 const ERAS: [(f64, f64, [&str; 3]); 5] = [(era_t(2019, 4, 1), 2019.0, ["R", "令", "令和"]), (era_t(1989, 0, 8), 1989.0, ["H", "平", "平成"]),
     (era_t(1926, 11, 25), 1926.0, ["S", "昭", "昭和"]), (era_t(1912, 6, 30), 1912.0, ["T", "大", "大正"]), (era_t(1868, 8, 8), 1868.0, ["M", "明", "明治"])];
-const fn days_from_civil_const(y: i64, m: i64, d: i64) -> i64 {
+const fn days_from_civil_const(y: i64, m: i64, d: i64) -> i64 {   // 年月日から 1970-01-01 からの日数 (const で使える形)
     let y = if m <= 2 { y - 1 } else { y };
     let era = (if y >= 0 { y } else { y - 399 }) / 400;
     let yoe = y - era * 400;
@@ -802,7 +802,7 @@ const fn days_from_civil_const(y: i64, m: i64, d: i64) -> i64 {
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     era * 146097 + doe - 719468
 }
-fn era(p: &Parts) -> Option<(usize, f64)> {
+fn era(p: &Parts) -> Option<(usize, f64)> {   // 日時から (元号の添字, その元号の何年か) を返す (明治より前は None)
     let t = if p.t.is_finite() { p.t } else { date_utc(p.y, p.m - 1.0, p.d) };
     for (i, e) in ERAS.iter().enumerate() { if t >= e.0 { return Some((i, p.y - e.1 + 1.0)); } }
     None
@@ -810,8 +810,8 @@ fn era(p: &Parts) -> Option<(usize, f64)> {
 const MON: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const DAY: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const JDAY: [&str; 7] = ["日", "月", "火", "水", "木", "金", "土"];
-fn idx(a: f64, n: usize) -> Option<usize> { if a >= 0.0 && a.fract() == 0.0 && (a as usize) < n { Some(a as usize) } else { None } }
-fn pad(n: f64, k: f64) -> W { pad_start(wn(n), k, b'0' as u16) }
+fn idx(a: f64, n: usize) -> Option<usize> { if a >= 0.0 && a.fract() == 0.0 && (a as usize) < n { Some(a as usize) } else { None } }   // a が表の添字として正しい整数なら usize にする
+fn pad(n: f64, k: f64) -> W { pad_start(wn(n), k, b'0' as u16) }   // 数 n を k 桁に 0 で埋める
 fn fmt_date(v: f64, sec: &Sec, d1904: bool, width: f64) -> W {   // 日付・時刻の区分け sec で v を文字にする。範囲外 (負・上限超え) は幅 width の # の並びにする
     let t = &sec.toks;
     let only_el = t.iter().all(|x| x.t == TT::El || x.t == TT::Lit) && t.iter().filter(|x| x.t == TT::El).count() == 1;
@@ -901,7 +901,7 @@ fn fmt_date(v: f64, sec: &Sec, d1904: bool, width: f64) -> W {   // 日付・時
 
 // ---- 入口 ---------------------------------------------------------------------------------------
 static mut BOOK: Vec<Vec<Sec>> = Vec::new();
-fn book() -> &'static mut Vec<Vec<Sec>> { unsafe { &mut *std::ptr::addr_of_mut!(BOOK) } }
+fn book() -> &'static mut Vec<Vec<Sec>> { unsafe { &mut *std::ptr::addr_of_mut!(BOOK) } }   // 読み込んだ表示形式の表 (BOOK) を返す
 static mut BUF: Vec<u16> = Vec::new();
 /// 文を置き場に置き、(長さ << 7) | 色 を返す (置き場は使い回し、numfmt_buf が位置)
 fn put(t: &[u16], color: i32) -> i32 {
