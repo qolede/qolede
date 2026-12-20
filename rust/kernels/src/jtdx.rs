@@ -485,6 +485,12 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {
             if bb == 0x82 {
                 if let Some(last) = b.para.runs.last_mut() { if last.anchor.is_none() && !last.line_break { last.ruby = if text.is_empty() { None } else { Some(text.to_vec()) }; } }
             } else if !(a == 1 && bb == 0) {
+                // 【追加 0.11042】行の頭にある物 (段落番号の「１」など) の前で行が始まるときは、その物の前で行を区切る (段落の頭なら区切らない)。
+                // 0.11041 までは区切りを次の文字まで持ち越したので、物と後ろの文字の間で改行していた (公告の「１」と「業務概要」が別の行)
+                if b.break_pending {
+                    b.break_pending = false;
+                    if !b.para.runs.is_empty() { let mut r = Run::plain(Vec::new(), Look::default(), false); r.line_break = true; b.para.runs.push(r); }
+                }
                 for (jx, part) in text.split(|&c| c == 2).enumerate() {
                     if jx > 0 { let mut r = Run::plain(Vec::new(), Look::default(), true); r.anchor = Some(anchors); anchors += 1; b.para.runs.push(r); }
                     let clean: Vec<u16> = part.iter().copied().filter(|&c| !(c <= 8 || (0x0a..=0x1f).contains(&c))).collect();
