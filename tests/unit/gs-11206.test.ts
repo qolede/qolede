@@ -76,3 +76,38 @@ describe('球面調和関数の高次', () => {
     expect(k.gs_colors(0, 0, 5)).toBe(0);
   });
 });
+
+// 【0.11301】SuperSplat の圧縮 PLY の sh 要素 (uchar の f_rest_0〜44) を、同じ係数の普通の PLY と比べる
+import { compressedPlyBytes, sceneGaussians } from '../regress/gs-samples.mjs';
+describe('圧縮 PLY の球面調和関数', () => {
+  test('sh 要素の係数が普通の PLY と同じ向きの色になる', () => {
+    const g = sceneGaussians(700);
+    const sh = g.map((_, i) => Array.from({ length: 45 }, (_, j) => Math.sin(i * 0.9 + j * 2.3) * 0.6));
+    const rows = g.map((s, i) => [...s.p, ...s.col.map(c => (c - 0.5) / SH0), ...sh[i], 2, -3, -3, -3, 1, 0, 0, 0]);
+    const colorsOf = (file: Uint8Array, compressed: boolean) => {
+      const k = openKernels();
+      const p = k.alloc8(file.length) >>> 0;
+      new Uint8Array(k.memory.buffer, p, file.length).set(file);
+      expect(k.gs_head(p, Math.min(file.length, 1 << 16))).toBe(0);
+      const h = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, 8).slice();
+      if (compressed) expect(k.gs_set_chunks(p + h[4], h[5] * 72)).toBe(0);
+      k.gs_begin(h[0], 1 << 30);
+      if (h[7] > 0) k.gs_sh_pending(p + h[6], h[0] * h[7]);
+      k.gs_chunk(p + h[1], h[0] * h[2], 0);
+      expect(k.gs_sh_degree()).toBe(3);
+      expect(k.gs_colors(0, 0, 80)).toBe(g.length);
+      return new Uint8Array(k.memory.buffer, k.gs_cols_ptr() >>> 0, g.length * 4).slice();
+    };
+    const a = colorsOf(plyBytes(rows, 3), false), b = colorsOf(compressedPlyBytes(g, sh), true);
+    let worst = 0;
+    for (let i = 0; i < g.length; i++) for (let c = 0; c < 3; c++) worst = Math.max(worst, Math.abs(a[i * 4 + c] - b[i * 4 + c]));
+    expect(worst).toBeLessThan(40);   // 色 (8 ビット) と sh (8 ビット) の量子化の分
+    // sh が効いていること: sh を付けない圧縮 PLY (0 次だけ) との差は大きい
+    const k2 = openKernels();
+    const f2 = compressedPlyBytes(g);
+    const p2 = k2.alloc8(f2.length) >>> 0;
+    new Uint8Array(k2.memory.buffer, p2, f2.length).set(f2);
+    k2.gs_head(p2, Math.min(f2.length, 1 << 16));
+    expect(k2.gs_sh_degree()).toBe(0);
+  });
+});

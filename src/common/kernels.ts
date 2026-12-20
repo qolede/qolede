@@ -604,6 +604,10 @@ export interface KernelsExports {
   gs_sog_codebook(kind: number, data: number, n: number): number;
   gs_sog_image(kind: number, data: number, len: number): number;
   gs_sog_build(max: number): number;
+  gs_sog_version(v: number): number;   // 【追加 0.11302】SOG version 1〜3
+  gs_sog_v1(p: number): void;   // 【追加 0.11303】version 1 の mins・maxs 16 個
+  gs_sog_sh_begin(bands: number, count: number, cb: number, n: number): number;
+  gs_sog_sh_image(kind: number, data: number, len: number): number;
   gs_ksplat_build(data: number, len: number, max: number): number;
   gs_glb_build(bin: number, len: number, desc: number, max: number): number;
   gs_spz_build(data: number, len: number, max: number): number;
@@ -622,6 +626,7 @@ export interface KernelsExports {
   gs_sh_degree(): number;   // 【追加 0.11206】球面調和関数の高次の次数 (0 = 無し)
   gs_colors(ex: number, ey: number, ez: number): number;
   gs_cols_ptr(): number;
+  gs_sh_pending(data: number, len: number): void;   // 【追加 0.11301】圧縮 PLY の sh の塊
   gs_extent(): void;   // 【追加 0.11207】軸ごとの分位 (OUT_F64 に 303 個)
   gs_crop(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, minOp: number): number;
   // 【追加 0.9801】3DS の物ごとの法線と三角形 (tds.rs)
