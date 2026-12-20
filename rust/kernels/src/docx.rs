@@ -1215,3 +1215,44 @@ pub unsafe extern "C" fn docx_defs(sp: *const u16, sn: usize, has_s: u32, np: *c
     set_result(s.into_bytes());
     0
 }
+
+// ---- 【追加 0.11131】表のセルの条件付き書式の当たり (page-flow.ts の renderTable が行・列の番号から調べていた所。
+//      0.11101 までの TypeScript は tests/unit/ref/docx-conds-ts.ts) ----
+/// セルごと (行の番号 ri・開始列 g・列の数 span・結合した行数 rs の 4 つ組) に、当たる条件の印を u16 で返す (RESULT)。
+/// 印の bit: 0 band1Vert・1 band2Vert・2 band1Horz・3 band2Horz・4 firstCol・5 lastCol・6 firstRow・7 lastRow・8 nwCell・9 neCell・10 swCell・11 seCell
+/// (小さい bit から順に重ねる。wholeTable は常に先頭)、12 表の上端の行・13 下端に届く・14 左端の列・15 右端に届く (罫線の外側か内側かを選ぶ)。
+/// look の bit: 1 firstRow・2 lastRow・4 firstCol・8 lastCol・16 noH・32 noV
+#[no_mangle]
+pub unsafe extern "C" fn docx_tbl_conds(p: *const f64, n: usize, look: u32, row_band: f64, col_band: f64, g_end: f64, n_rows: f64) -> i32 {
+    let a = if n == 0 { &[][..] } else { std::slice::from_raw_parts(p, n * 4) };
+    let (fr, lr, fc, lc, no_h, no_v) = (look & 1 != 0, look & 2 != 0, look & 4 != 0, look & 8 != 0, look & 16 != 0, look & 32 != 0);
+    let mut out: Vec<u8> = Vec::with_capacity(n * 2);
+    for c in a.chunks(4) {
+        let (ri, g, span, rs) = (c[0], c[1], c[2], c[3]);
+        let last_ri = ri + rs - 1.0;
+        let body_ri = ri - if fr { 1.0 } else { 0.0 };
+        let body_g = g - if fc { 1.0 } else { 0.0 };
+        let mut m: u16 = 0;
+        if !no_v && body_g >= 0.0 { m |= if (body_g / col_band).floor() % 2.0 == 0.0 { 1 } else { 2 }; }
+        if !no_h && body_ri >= 0.0 { m |= if (body_ri / row_band).floor() % 2.0 == 0.0 { 4 } else { 8 }; }
+        let is_fc = fc && g == 0.0;
+        let is_lc = lc && g + span >= g_end;
+        let is_fr = fr && ri == 0.0;
+        let is_lr = lr && last_ri == n_rows - 1.0;
+        if is_fc { m |= 16; }
+        if is_lc { m |= 32; }
+        if is_fr { m |= 64; }
+        if is_lr { m |= 128; }
+        if is_fr && is_fc { m |= 256; }
+        if is_fr && is_lc { m |= 512; }
+        if is_lr && is_fc { m |= 1024; }
+        if is_lr && is_lc { m |= 2048; }
+        if ri == 0.0 { m |= 4096; }
+        if last_ri == n_rows - 1.0 { m |= 8192; }
+        if g == 0.0 { m |= 16384; }
+        if g + span >= g_end { m |= 32768; }
+        out.extend_from_slice(&m.to_le_bytes());
+    }
+    set_result(out);
+    0
+}

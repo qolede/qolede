@@ -241,6 +241,20 @@ export function roman(n: number) { return numfmt(2, n, ''); }
 /** 番号の書式 (w:numFmt) で数を字にする */
 export function fmtListNum(n: number, fmt: string) { return numfmt(0, n, fmt); }   // 【変更 0.3528】.doc の箇条書きでも使う
 
+// 【追加 0.11131】表のセルの条件付き書式の当たり (rust/kernels/src/docx.rs の docx_tbl_conds。0.11101 までは page-flow.ts の renderTable が調べていた)
+export const TBL_COND_NAMES = ['band1Vert', 'band2Vert', 'band1Horz', 'band2Horz', 'firstCol', 'lastCol', 'firstRow', 'lastRow', 'nwCell', 'neCell', 'swCell', 'seCell'];
+/** cells = [行の番号, 開始列, 列の数, 結合した行数] の並び → セルごとの印 (bit 0〜11 は TBL_COND_NAMES の順、12 上端・13 下端・14 左端・15 右端) */
+export function tblConds(cells: Float64Array, look: TblLook, rowBand: number, colBand: number, gEnd: number, nRows: number): Uint16Array {
+  const n = cells.length >> 2;
+  const lk = (look.firstRow ? 1 : 0) | (look.lastRow ? 2 : 0) | (look.firstCol ? 4 : 0) | (look.lastCol ? 8 : 0) | (look.noH ? 16 : 0) | (look.noV ? 32 : 0);
+  return withKernels((k, put) => {
+    const p = put(new Uint8Array(cells.buffer, cells.byteOffset, cells.byteLength));
+    k.docx_tbl_conds(p.ptr, n, lk, rowBand, colBand, gEnd, nRows);
+    const b = takeResult(k);
+    return new Uint16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+  });
+}
+
 // ---- 書式の読み取り ------------------------------------------------------------------------------
 /** 段落の書式 (w:pPr) を読み、受け継いだ書式 P0 に重ねる */
 export function readPPr(el: Element | null, P0: WPPr): WPPr {
