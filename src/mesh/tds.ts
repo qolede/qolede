@@ -5,212 +5,43 @@
 // 3DS は Z が上。当てになる単位が無いので、OBJ・STL と同じく単位は推し量る。
 
 import { GeomBuilder, MeshError, guessUnits, DEFAULT_GREY, type MeshResult, type Progress } from './common';
-import { openKernels } from '../common/kernels';   // 【追加 0.9801】
+import { openKernels, takeResult, withKernels } from '../common/kernels';   // 【追加 0.9801】
 import type { MeshTexture } from './types';
 
-export function sniff3ds(bytes: Uint8Array): boolean {
-  if (bytes.length < 16) return false;
-  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (dv.getUint16(0, true) !== 0x4d4d) return false;
-  const len = dv.getUint32(2, true);
-  if (len < 6 || len > bytes.length + 16) return false;
-  const sub = dv.getUint16(6, true);
-  return sub === 0x0002 || sub === 0x3d3d || sub === 0xb000 || sub === 0x0001;
-}
-
+// 【変更 0.10979】塊 (チャンク) の木の読み (材質・物・頂点・面・組・スムージンググループ・テクスチャーの座標・行列・キーフレームの親子) と
+//   物ごとの面の組分けは部品 (rust/kernels の tds_read.rs の tds_sniff・tds_read・tds_use・tds_emit_group)。ここは返った値で形を作るだけ。
+//   0.10978 までの TypeScript は tests/unit/ref/mesh-10979/tds.ts
+type TdsRead = { err?: string; range?: number; ev: [number, string | number][]; end: number; version: number; meshVersion: number; masterScale: string; lights: number; cameras: number;
+  mats: [string, string[] | null, string, string | null, string[] | null][]; objs: [string, number, string | null, number][] };
 interface Mat { name: string; color: [number, number, number] | null; opacity: number; texture?: string; uvXf?: number[] }   // 【変更 0.2063】uvXf: 画像の拡大・移動 [su, ou, sv, ov]
-interface Obj {
-  name: string;
-  verts: Float32Array | null;
-  faces: Uint16Array | null; // a b c 印 (面ごと)
-  groups: Array<{ mat: string; faces: Uint16Array }>;
-  smooth: Uint32Array | null;
-  matrix: number[] | null;
-  uv: Float32Array | null;   // 【追加 0.2063】テクスチャーの座標 (0x4140)
+
+export function sniff3ds(bytes: Uint8Array): boolean {
+  return withKernels((k, put) => { const d = put(bytes.subarray(0, 16)); return k.tds_sniff(d.ptr, d.len, bytes.length) === 1; });   // 【変更 0.10979】部品 (tds_read.rs)
 }
 
 // 3D Studio (.3ds) を読む。チャンクをたどって物 (頂点・面・材料) と位置を取る
 export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise<MeshResult> {
   const t0 = Date.now();
-  if (!sniff3ds(bytes)) throw new MeshError('not-format', '3D Studio (.3ds) のファイルではありません');
-  const gb = new GeomBuilder();
-  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const end = Math.min(bytes.length, dv.getUint32(2, true));
-  if (dv.getUint32(2, true) > bytes.length) gb.warn('ファイルが途中で切れています。ある所までを読みました');
-  let version = 0, meshVersion = 0, masterScale = 1;
-  const mats = new Map<string, Mat>();
-  const objs: Obj[] = [];
-  let lights = 0, cameras = 0, badChunks = 0;
-  const hier: Array<{ name: string; parent: number; id: number }> = [];
-
-  const cstr = (o: number, lim: number): [string, number] => {
-    let e = o; while (e < lim && bytes[e] !== 0) e++;
-    let s = ''; for (let i = o; i < e; i++) s += String.fromCharCode(bytes[i]);
-    return [s, Math.min(lim, e + 1)];
-  };
-  const readColor = (o: number, lim: number): [number, number, number] | null => {
-    let best: [number, number, number] | null = null, bestPri = 0;
-    while (o + 6 <= lim) {
-      const id = dv.getUint16(o, true), len = dv.getUint32(o + 2, true);
-      if (len < 6 || o + len > lim) break;
-      let c: [number, number, number] | null = null, pri = 0;
-      if ((id === 0x0011 || id === 0x0012) && len >= 9) { c = [bytes[o + 6] / 255, bytes[o + 7] / 255, bytes[o + 8] / 255]; pri = id === 0x0011 ? 4 : 3; }
-      else if ((id === 0x0010 || id === 0x0013) && len >= 18) { c = [dv.getFloat32(o + 6, true), dv.getFloat32(o + 10, true), dv.getFloat32(o + 14, true)]; pri = id === 0x0010 ? 2 : 1; }
-      if (c && pri > bestPri) { best = c; bestPri = pri; }
-      o += len;
-    }
-    return best;
-  };
-  const readPercent = (o: number, lim: number): number | null => {
-    while (o + 6 <= lim) {
-      const id = dv.getUint16(o, true), len = dv.getUint32(o + 2, true);
-      if (len < 6 || o + len > lim) break;
-      if (id === 0x0030 && len >= 8) return dv.getInt16(o + 6, true) / 100;
-      if (id === 0x0031 && len >= 10) return dv.getFloat32(o + 6, true) / 100;
-      o += len;
-    }
-    return null;
-  };
-
-  // 材質のチャンク (名前・色・透明度・テクスチャー) を読む
-  const parseMaterial = (o: number, lim: number) => {
-    const m: Mat = { name: '', color: null, opacity: 1 };
-    while (o + 6 <= lim) {
-      const id = dv.getUint16(o, true), len = dv.getUint32(o + 2, true);
-      if (len < 6 || o + len > lim) { badChunks++; break; }
-      const b = o + 6, e = o + len;
-      if (id === 0xa000) m.name = cstr(b, e)[0];
-      else if (id === 0xa020) m.color = readColor(b, e);
-      else if (id === 0xa050) { const p = readPercent(b, e); if (p !== null) m.opacity = Math.max(0.05, 1 - Math.min(1, Math.max(0, p))); }
-      else if (id === 0xa200 && !m.texture) {
-        // 【変更 0.2063】three.js の TDSLoader (MIT) と同じく、0xA354・0xA356 (U・V の拡大)、0xA358・0xA35A (U・V の移動) も読む
-        const xf = [1, 0, 1, 0];
-        let q = b; while (q + 6 <= e) {
-          const sid = dv.getUint16(q, true), sl = dv.getUint32(q + 2, true); if (sl < 6 || q + sl > e) break;
-          if (sid === 0xa300) m.texture = cstr(q + 6, q + sl)[0];
-          else if (sl >= 10 && (sid === 0xa354 || sid === 0xa356 || sid === 0xa358 || sid === 0xa35a)) {
-            const f = dv.getFloat32(q + 6, true);
-            if (Number.isFinite(f)) xf[sid === 0xa354 ? 0 : sid === 0xa356 ? 2 : sid === 0xa358 ? 1 : 3] = f;
-          }
-          q += sl;
-        }
-        m.uvXf = xf;
-      }
-      o = e;
-    }
-    if (m.name) mats.set(m.name, m);
-  };
-
-  // 三角形の物のチャンク (頂点・面と面の材質・滑らかさの組・テクスチャーの座標・位置の行列) を読む
-  const parseTriObject = (obj: Obj, o: number, lim: number) => {
-    while (o + 6 <= lim) {
-      const id = dv.getUint16(o, true), len = dv.getUint32(o + 2, true);
-      if (len < 6 || o + len > lim) { badChunks++; break; }
-      const b = o + 6, e = o + len;
-      if (id === 0x4110 && e - b >= 2) {
-        const n = Math.min(dv.getUint16(b, true), Math.floor((e - b - 2) / 12));
-        const v = new Float32Array(n * 3);
-        for (let i = 0; i < n * 3; i++) v[i] = dv.getFloat32(b + 2 + i * 4, true);
-        obj.verts = v;
-      } else if (id === 0x4120 && e - b >= 2) {
-        const n = Math.min(dv.getUint16(b, true), Math.floor((e - b - 2) / 8));
-        const f = new Uint16Array(n * 4);
-        for (let i = 0; i < n * 4; i++) f[i] = dv.getUint16(b + 2 + i * 2, true);
-        obj.faces = f;
-        // 面の並びの後ろの子の塊
-        let q = b + 2 + n * 8;
-        while (q + 6 <= e) {
-          const sid = dv.getUint16(q, true), sl = dv.getUint32(q + 2, true);
-          if (sl < 6 || q + sl > e) { badChunks++; break; }
-          if (sid === 0x4130) {
-            const [name, p] = cstr(q + 6, q + sl);
-            // 【修正 0.1871】名前の後に面の数 (2 バイト) が無い (名前が塊の終わりまで続く) ものは壊れた塊として飛ばす。0.1870 までは
-            //   塊の外を読み、面の数が -1 になって RangeError (英語) で 3DS 全体が読めなかった (33 回目のレビュー R1)
-            if (p + 2 > q + sl) { badChunks++; q += sl; continue; }
-            const cnt = Math.min(dv.getUint16(p, true), Math.floor((q + sl - p - 2) / 2));
-            const g = new Uint16Array(cnt); for (let i = 0; i < cnt; i++) g[i] = dv.getUint16(p + 2 + i * 2, true);
-            obj.groups.push({ mat: name, faces: g });
-          } else if (sid === 0x4150) {
-            const cnt = Math.min(n, Math.floor((sl - 6) / 4));
-            const s = new Uint32Array(n); for (let i = 0; i < cnt; i++) s[i] = dv.getUint32(q + 6 + i * 4, true);
-            obj.smooth = s;
-          }
-          q += sl;
-        }
-      } else if (id === 0x4140 && e - b >= 2) {   // 【追加 0.2063】テクスチャーの座標 (頂点ごとに u・v)
-        const n = Math.min(dv.getUint16(b, true), Math.floor((e - b - 2) / 8));
-        const t = new Float32Array(n * 2);
-        for (let i = 0; i < n * 2; i++) t[i] = dv.getFloat32(b + 2 + i * 4, true);
-        obj.uv = t;
-      } else if (id === 0x4160 && e - b >= 48) {
-        obj.matrix = []; for (let i = 0; i < 12; i++) obj.matrix.push(dv.getFloat32(b + i * 4, true));
-      }
-      o = e;
-    }
-  };
-
-  const parseEditor = (o: number, lim: number) => {
-    while (o + 6 <= lim) {
-      const id = dv.getUint16(o, true), len = dv.getUint32(o + 2, true);
-      if (len < 6 || o + len > lim) { badChunks++; gb.warn('塊が親の範囲を越えているので、残りを読んでいません'); break; }
-      const b = o + 6, e = o + len;
-      if (id === 0x3d3e && len >= 10) meshVersion = dv.getUint32(b, true);
-      else if (id === 0x0100 && len >= 10) masterScale = dv.getFloat32(b, true);
-      else if (id === 0xafff) parseMaterial(b, e);
-      else if (id === 0x4000) {
-        const [name, p] = cstr(b, e);
-        let q = p;
-        while (q + 6 <= e) {
-          const sid = dv.getUint16(q, true), sl = dv.getUint32(q + 2, true);
-          if (sl < 6 || q + sl > e) { badChunks++; break; }
-          if (sid === 0x4100) { const obj: Obj = { name, verts: null, faces: null, groups: [], smooth: null, matrix: null, uv: null }; parseTriObject(obj, q + 6, q + sl); objs.push(obj); }
-          else if (sid === 0x4600) lights++;
-          else if (sid === 0x4700) cameras++;
-          q += sl;
-        }
-      }
-      o = e;
-      onProgress?.('chunks', o / end);
-    }
-  };
-  const parseKeyframer = (o: number, lim: number) => {
-    while (o + 6 <= lim) {
-      const id = dv.getUint16(o, true), len = dv.getUint32(o + 2, true);
-      if (len < 6 || o + len > lim) break;
-      if (id === 0xb002) {
-        let q = o + 6, name = '', parent = -1, nid = hier.length;
-        while (q + 6 <= o + len) {
-          const sid = dv.getUint16(q, true), sl = dv.getUint32(q + 2, true);
-          if (sl < 6 || q + sl > o + len) break;
-          // 【修正 0.1871】名前の後の 6 バイト (旗 2 つと親の番号) が塊の中に無いものは、親を読まない (R1。0.1870 までは塊・ファイルの外を読んだ)
-          if (sid === 0xb010) { const [s, p] = cstr(q + 6, q + sl); name = s; if (p + 6 <= q + sl) parent = dv.getInt16(p + 4, true); }
-          else if (sid === 0xb030 && sl >= 8) nid = dv.getInt16(q + 6, true);
-          q += sl;
-        }
-        hier.push({ name, parent, id: nid });
-      }
-      o += len;
-    }
-  };
-
-  let o = 6;
-  while (o + 6 <= end) {
-    const id = dv.getUint16(o, true), len = dv.getUint32(o + 2, true);
-    if (len < 6) { badChunks++; break; }
-    const e = Math.min(end, o + len);
-    if (o + len > end) gb.warn('一番上の塊が途中で切れています');
-    if (id === 0x0002 && len >= 10) version = dv.getUint32(o + 6, true);
-    else if (id === 0x3d3d) parseEditor(o + 6, e);
-    else if (id === 0xb000) parseKeyframer(o + 6, e);
-    o += len;
+  const k = openKernels();   // 【追加 0.9801】
+  const bp = k.alloc8(bytes.length) >>> 0;
+  new Uint8Array(k.memory.buffer, bp, bytes.length).set(bytes);
+  k.tds_read(bp, bytes.length);
+  const r = JSON.parse(new TextDecoder().decode(takeResult(k))) as TdsRead;
+  if (r.err) throw new MeshError('not-format', r.err);
+  if (r.range) {   // 前と同じく、そこまでの進み具合を知らせてから投げる
+    for (const [, v] of r.ev) onProgress?.('chunks', (v as number) / r.end);
+    throw new RangeError('Offset is outside the bounds of the DataView');
   }
-  if (badChunks) gb.warn(`壊れた塊 ${badChunks} 個を読み飛ばしました`);
-
-  // キーフレームの親子: まとめるための親の名前
-  const parentOf = new Map<string, string>();
-  const byId = new Map<number, string>(); hier.forEach((h) => byId.set(h.id, h.name));
-  hier.forEach((h) => { if (h.parent >= 0 && byId.has(h.parent) && h.name !== '$$$DUMMY') parentOf.set(h.name, byId.get(h.parent)!); });
-
+  const gb = new GeomBuilder();
+  for (const [kind, v] of r.ev) { if (kind === 0) gb.warn(v as string); else onProgress?.('chunks', (v as number) / r.end); }
+  const N = (a: string[]) => a.map(Number);
+  const mats = new Map<string, Mat>();
+  for (const [name, color, opacity, texture, xf] of r.mats) {
+    const m: Mat = { name, color: color ? N(color) as [number, number, number] : null, opacity: Number(opacity) };
+    if (texture !== null) m.texture = texture;
+    if (xf) m.uvXf = N(xf);
+    mats.set(name, m);
+  }
   // 【変更 0.2063】画像の名前のある材質は、貼る画像 (同じフォルダから本体が名前で探す。3DS の名前は 8.3 の大文字が多いが、探すときに大小を問わない)
   const texByName = new Map<string, MeshTexture>();
   const bucketXf = new Map<number, number[]>();
@@ -224,58 +55,36 @@ export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise
     return bk;
   };
 
-  let tri = 0, mirrored = 0;
-  const k = openKernels();   // 【追加 0.9801】
-  objs.forEach((obj, oi) => {
-    if (!obj.verts || !obj.faces) return;
-    const F = obj.faces;
-    const nv = obj.verts.length / 3, nf = F.length / 4;
-    const el = gb.element({ name: obj.name || `object ${oi + 1}`, className: '3dsObject', categoryName: parentOf.get(obj.name) ?? '3DS', typeName: null });
-    if (obj.matrix) {
-      const m = obj.matrix;
-      const det = m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
-      if (det < 0) mirrored++;
-    }
+  let mirrored = 0;
+  r.objs.forEach(([name, has, parent, mir], oi) => {
+    if (!has) return;
+    const el = gb.element({ name: name || `object ${oi + 1}`, className: '3dsObject', categoryName: parent ?? '3DS', typeName: null });
+    if (mir) mirrored++;
     // 頂点はもともと全体の座標で入っている。MESH_MATRIX は物の局所の軸を表すだけ。
     // 【変更 0.9801】面ごとの法線・スムージンググループの頂点の法線・三角形の位置とテクスチャーの座標は計算の部品 (rust/kernels の tds.rs)。
-    //   0.9800 までの TypeScript は tests/unit/ref/tds-ts.ts (試験 wasm-kernels-9801 が結果を比べる)
-    const put = (a: Float32Array | Uint16Array | Uint32Array): number => {
-      const p = k.alloc8(a.byteLength) >>> 0;
-      new Uint8Array(k.memory.buffer, p, a.byteLength).set(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
-      return p;
-    };
-    const vp = put(obj.verts), fp = put(F), sp = obj.smooth ? put(obj.smooth) : 0, tp = obj.uv ? put(obj.uv) : 0;
-    k.tds_obj(vp, nv, fp, nf, sp);
-    const emit = (faces: Uint32Array, bucket: number) => {
-      const xf = bucketXf.get(bucket), T = obj.uv;   // 【追加 0.2063】
-      if (xf && !T) gb.warn('テクスチャーの座標 (0x4140) の無い形には、画像を貼れません', 'tds-nouv');
-      const lp = put(faces);
-      k.tds_emit(lp, faces.length, xf ? 1 : 0, tp, T ? T.length : 0, xf ? xf[0] : 1, xf ? xf[1] : 0, xf ? xf[2] : 1, xf ? xf[3] : 0);
+    // 【変更 0.10979】物の値は部品の中にあり (tds_use)、材質の組ごとの面の並び (前の組に出た面を除く) も部品が作る
+    const hasUv = k.tds_use(oi) === 1;
+    const groups = JSON.parse(new TextDecoder().decode(takeResult(k))) as (string | null)[];
+    groups.forEach((mat, g) => {
+      const bucket = matBucket(mat);
+      const xf = bucketXf.get(bucket);   // 【追加 0.2063】
+      if (xf && !hasUv) gb.warn('テクスチャーの座標 (0x4140) の無い形には、画像を貼れません', 'tds-nouv');
+      k.tds_emit_group(g, xf ? 1 : 0, xf ? xf[0] : 1, xf ? xf[1] : 0, xf ? xf[2] : 1, xf ? xf[3] : 0);
       gb.skippedFaces += k.tds_skipped();
       const f32 = (i: number) => new Float32Array(k.memory.buffer, k.tds_ptr(i) >>> 0, k.tds_len(i) >>> 0).slice();
-      const pos = f32(0);
-      gb.addMesh(el, bucket, pos, f32(1), null, null, xf ? f32(2) : null);
-      tri += pos.length / 9;
-    };
-    const used = new Uint8Array(nf);
-    for (const g of obj.groups) {
-      const list: number[] = [];
-      for (const f of g.faces) if (f < nf && !used[f]) { used[f] = 1; list.push(f); }
-      if (list.length) emit(Uint32Array.from(list), matBucket(g.mat));
-    }
-    const rest: number[] = []; for (let f = 0; f < nf; f++) if (!used[f]) rest.push(f);
-    if (rest.length) emit(Uint32Array.from(rest), matBucket(null));
+      gb.addMesh(el, bucket, f32(0), f32(1), null, null, xf ? f32(2) : null);
+    });
   });
-  k.tds_free();
-  if (!objs.length) gb.warn('形 (メッシュ) が見つかりません');
+  k.tds_read_free();
+  if (!r.objs.length) gb.warn('形 (メッシュ) が見つかりません');
   const ext = gb.extents();
   const u = guessUnits(ext, null);
   if (u.why) gb.warn(`3DS は単位を持たないので、${u.why}`);   // 【変更 0.5541】形が無ければ出さない
   const geometry = gb.finish({ postScale: u.scale });
   geometry.stats.ms = Date.now() - t0;
   const info: Record<string, string | number> = {
-    format: '3D Studio (.3ds)', version, meshVersion, objects: objs.length, materials: mats.size,
-    lights, cameras, masterScale, units: u.unit, unitAssumption: u.why, upAxis: 'Z', triangles: geometry.stats.triangles,
+    format: '3D Studio (.3ds)', version: r.version, meshVersion: r.meshVersion, objects: r.objs.length, materials: mats.size,
+    lights: r.lights, cameras: r.cameras, masterScale: Number(r.masterScale), units: u.unit, unitAssumption: u.why, upAxis: 'Z', triangles: geometry.stats.triangles,
   };
   if (mirrored) info.mirroredObjects = mirrored;
   return { kind: '3d', geometry, info };
