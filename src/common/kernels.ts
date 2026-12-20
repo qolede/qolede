@@ -84,6 +84,7 @@ export interface KernelsExports {
   cad_fit_spline(ptr: number, n: number): void;   // 【追加 0.11111】通過点のスプラインの制御点とノット (cad_spline.rs)
   cad_text_decode(ptr: number, n: number): void;   // 【追加 0.11114】図面の文字の書き方の印を直す (cad_mtext.rs)
   cad_mtext_layout(dp: number, dn: number, sp: number, sn: number, native: number): void;   // 【追加 0.11141】MTEXT の組み版 (cad_mtext.rs)
+  cad_dim_dedupe(dp: number, n: number, sp: number, sn: number): void;   // 【追加 0.11182】寸法の文字の重なり (cad_dim.rs)
   cad_mtext_cols(ptr: number, n: number, cnt: number, defH0: number): void;   // 【追加 0.11142】DWG の拡張データの MTEXT の段組み (cad_annot.rs)
   cad_mtext_parse(ptr: number, n: number, h: number, wf: number, trk: number, deco: number, height: number, mode: number): void;   // 【追加 0.11121】MTEXT の書式の読み (cad_mtext.rs)
   dxf_doc_acds(s: number, e: number): number;   // 【追加 0.10860】ACDSDATA の ASM_Data

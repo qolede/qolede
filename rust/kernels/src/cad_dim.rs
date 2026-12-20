@@ -363,3 +363,77 @@ pub unsafe extern "C" fn cad_dim_build(ptr: *const f64, n: usize, tp: *const u16
     let s = build(d, t, o);
     crate::set_result(s.iter().flat_map(|c| c.to_le_bytes()).collect());
 }
+
+// ================================================================================================
+// 【追加 0.11182】寸法のブロックを展開して足した文字の重なりを消す所の計算 (post-process.ts の deduplicateDimensionTexts と
+//   areNumericNearDuplicates)。0.11181 までの TypeScript は tests/unit/ref/post-process-ts.ts
+fn ws16(c: u16) -> bool { char::from_u32(c as u32).is_some_and(crate::jsutil::js_ws) }
+/// 2 つの文字が、差が 1% 未満の同じ寸法の数か (括弧 ()（） と桁区切りのカンマを除いた全体が数のときだけ)
+fn numeric_near(a: &[u16], b: &[u16]) -> bool {
+    fn clean(s: &[u16]) -> Option<f64> {
+        let t: Vec<u16> = s.iter().copied().filter(|&c| !matches!(c, 0x28 | 0x29 | 0xFF08 | 0xFF09)).collect();
+        let (mut i, mut j) = (0, t.len());
+        while i < j && ws16(t[i]) { i += 1; }
+        while j > i && ws16(t[j - 1]) { j -= 1; }
+        let u: Vec<u8> = t[i..j].iter().filter(|&&c| c != 0x2C).map(|&c| if c < 128 { c as u8 } else { 0 }).collect();
+        // /^[-+]?(\d+(\.\d*)?|\.\d+)$/
+        let mut k = 0;
+        if k < u.len() && (u[k] == b'-' || u[k] == b'+') { k += 1; }
+        let d0 = k;
+        while k < u.len() && u[k].is_ascii_digit() { k += 1; }
+        let int_digits = k - d0;
+        if k < u.len() && u[k] == b'.' {
+            k += 1;
+            let f0 = k;
+            while k < u.len() && u[k].is_ascii_digit() { k += 1; }
+            if int_digits == 0 && k == f0 { return None; }
+        } else if int_digits == 0 { return None; }
+        if k != u.len() { return None; }
+        let v = crate::sxf_sfc::parse_float(std::str::from_utf8(&u).unwrap_or(""));
+        if v.is_nan() { None } else { Some(v) }
+    }
+    let (Some(va), Some(vb)) = (clean(a), clean(b)) else { return false };
+    if va == 0.0 && vb == 0.0 { return true; }
+    (va - vb).abs() / js_max(va.abs(), vb.abs()) < 0.01
+}
+/// d = 文字ごとに [x, y, 高さ (0.001 以上にした値), 消してよいか, 字の位置, 字の長さ]、s = 字 (UTF-16)。OUT_F64 = 消す文字の番号
+#[no_mangle]
+pub unsafe extern "C" fn cad_dim_dedupe(dp: *const f64, n: usize, sp: *const u16, sn: usize) {
+    let d = if n == 0 { &[][..] } else { std::slice::from_raw_parts(dp, n * 6) };
+    let s = if sn == 0 { &[][..] } else { std::slice::from_raw_parts(sp, sn) };
+    let f = |i: usize, k: usize| d[i * 6 + k];
+    let st = |i: usize| { let p = f(i, 4) as usize; &s[p..p + f(i, 5) as usize] };
+    let mut hs: Vec<f64> = (0..n).map(|i| f(i, 2)).filter(|v| v.is_finite()).collect();
+    hs.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let c = if hs.is_empty() { f64::NAN } else { hs[(((hs.len() - 1) as f64) * 0.95).floor() as usize] * 5.0 };
+    let big_of = |i: usize| !(f(i, 2) * 5.0 <= c) || !f(i, 0).is_finite() || !f(i, 1).is_finite() || !(f(i, 0) / c).is_finite() || !(f(i, 1) / c).is_finite();
+    let key = |a: f64, b: f64| ((a + 0.0).to_bits(), (b + 0.0).to_bits());   // String(-0) は "0" なので -0 と 0 を同じに
+    let mut big: Vec<usize> = Vec::new();
+    let mut cells: std::collections::HashMap<(u64, u64), Vec<usize>> = std::collections::HashMap::new();
+    for i in 0..n {
+        if big_of(i) { big.push(i); continue; }
+        cells.entry(key((f(i, 0) / c).floor(), (f(i, 1) / c).floor())).or_default().push(i);
+    }
+    let mut removed = vec![false; n];
+    let test = |removed: &mut Vec<bool>, i: usize, j: usize| {
+        if removed[j] || f(j, 3) == 0.0 { return; }
+        let th = js_max(f(i, 2), f(j, 2)) * 5.0;
+        let (dx, dy) = (f(i, 0) - f(j, 0), f(i, 1) - f(j, 1));
+        if dx * dx + dy * dy < th * th && (st(i) == st(j) || numeric_near(st(i), st(j))) { removed[j] = true; }
+    };
+    for i in 0..n {
+        if removed[i] { continue; }
+        if big_of(i) { for j in i + 1..n { test(&mut removed, i, j); } continue; }
+        let (cx, cy) = ((f(i, 0) / c).floor(), (f(i, 1) / c).floor());
+        let mut cand: Vec<usize> = Vec::new();
+        for ax in -1..=1 {
+            for ay in -1..=1 {
+                if let Some(v) = cells.get(&key(cx + ax as f64, cy + ay as f64)) { for &j in v { if j > i { cand.push(j); } } }
+            }
+        }
+        for &j in &big { if j > i { cand.push(j); } }
+        cand.sort();
+        for j in cand { test(&mut removed, i, j); }
+    }
+    crate::OUT_F64 = (0..n).filter(|&i| removed[i]).map(|i| i as f64).collect();
+}
