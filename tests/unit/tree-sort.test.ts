@@ -3,9 +3,10 @@
 // 管理 XML は実際の読み取り (detectXmlProfile・createXmlOrderCollector) に読ませ、期待の順はファイルの id で比べる。
 import { describe, expect, test } from 'vitest';
 import {
-  createXmlOrderCollector, dateKeyOf, dateSourceOf, exifTimeOfDay, fileIdsInOrder, missingCount, modeAvailable,
-  normalizeSerial, parseXmlDate, readRecordKeys, sortFolderFileChildren
+  dateKeyOf, dateSourceOf, exifTimeOfDay, fileIdsInOrder, missingCount, modeAvailable, sortFolderFileChildren
 } from '../../src/app/shell/tree-sort';
+// 【変更 0.11231】管理ファイルの順・管理番号・日付を集める所は rust/kernels に移した。0.11092 までの控えで試す (突き合わせは wasm-kernels-order)
+import { createXmlOrderCollector, normalizeSerial, parseXmlDate, readRecordKeys } from './ref/folder-scan-ts/order';
 import type { FileOrderMode, SortMeta } from '../../src/app/shell/tree-sort';
 import type { TreeDataNode } from '../../src/app/shell/tree-view';
 

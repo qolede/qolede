@@ -4,8 +4,8 @@
 import { xmlParserError } from '../../../../src/common/xml-error';
 import type { RecordItem } from '../../../../src/app/delivery/file-kinds';
 import { namesDeliveredFile } from '../../../../src/app/delivery/file-kinds';
-import type { XmlProfile } from '../../../../src/app/shell/tree-sort';
-import { xmlProfileAt } from '../../../../src/app/shell/tree-sort';
+import type { XmlProfile } from './order';
+import { xmlProfileAt } from './order';
 // 【変更 0.449】フォルダの管理ファイル (INDEX_ 以外の XML) の、記録の外の項目もデータとして取り出してから HTML にする
 // 【変更 0.1042】deep (INDEX_C・INDEX_D など成果品全体の管理ファイル) のときは深さで切らず、ルートの子の段 (基礎情報・工事件名等…) より下の
 //   まとまり (工種-工法型式・水系-路線情報 › 測点情報 など) の名前を group に入れる。同じ名前のまとまりが並ぶときは (1)・(2) と番号を付ける。
