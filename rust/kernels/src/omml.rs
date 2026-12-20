@@ -9,14 +9,14 @@ use crate::xml::{eq, json_str, u, Doc};
 
 const DEPTH: usize = 64;   // limits.ts の ODT_DEPTH
 /// JSON にした MathML の節。kids は節か文字
-enum K { N(Node), S(Vec<u16>) }
-struct Node { tag: &'static str, attrs: Vec<(&'static str, Vec<u16>)>, kids: Vec<K> }
-fn node(tag: &'static str, kids: Vec<K>, attrs: Vec<(&'static str, &str)>) -> Node { Node { tag, attrs: attrs.into_iter().map(|(k, v)| (k, u(v))).collect(), kids } }
-fn mo(s: &[u16], attrs: Vec<(&'static str, &str)>) -> Node { node("mo", vec![K::S(s.to_vec())], attrs) }
+pub(crate) enum K { N(Node), S(Vec<u16>) }
+pub(crate) struct Node { pub(crate) tag: &'static str, pub(crate) attrs: Vec<(&'static str, Vec<u16>)>, pub(crate) kids: Vec<K> }
+pub(crate) fn node(tag: &'static str, kids: Vec<K>, attrs: Vec<(&'static str, &str)>) -> Node { Node { tag, attrs: attrs.into_iter().map(|(k, v)| (k, u(v))).collect(), kids } }
+pub(crate) fn mo(s: &[u16], attrs: Vec<(&'static str, &str)>) -> Node { node("mo", vec![K::S(s.to_vec())], attrs) }
 fn mos(s: &str, attrs: Vec<(&'static str, &str)>) -> Node { mo(&u(s), attrs) }
-fn n(x: Node) -> K { K::N(x) }
+pub(crate) fn n(x: Node) -> K { K::N(x) }
 
-fn write(s: &mut String, x: &Node) {
+pub(crate) fn write(s: &mut String, x: &Node) {
     s.push_str("{\"tag\":\""); s.push_str(x.tag); s.push_str("\",\"attrs\":[");
     for (i, (k, v)) in x.attrs.iter().enumerate() {
         if i > 0 { s.push(','); }
@@ -53,9 +53,9 @@ fn accent(c: &[u16]) -> Option<&'static str> {
 fn is_letter(c: u32) -> bool {
     LETTERS.binary_search_by(|&(lo, hi)| if c < lo { std::cmp::Ordering::Greater } else if c > hi { std::cmp::Ordering::Less } else { std::cmp::Ordering::Equal }).is_ok()
 }
-fn js_space(c: u32) -> bool { matches!(c, 9..=13 | 0x20 | 0xA0 | 0x1680 | 0x2000..=0x200A | 0x2028 | 0x2029 | 0x202F | 0x205F | 0x3000 | 0xFEFF) }
+pub(crate) fn js_space(c: u32) -> bool { matches!(c, 9..=13 | 0x20 | 0xA0 | 0x1680 | 0x2000..=0x200A | 0x2028 | 0x2029 | 0x202F | 0x205F | 0x3000 | 0xFEFF) }
 /// u16 の並びから次の符号位置 (u フラグの正規表現と同じ: 対のサロゲートは 1 つ、孤立は 1 字) と長さ
-fn cp_at(t: &[u16], i: usize) -> (u32, usize) {
+pub(crate) fn cp_at(t: &[u16], i: usize) -> (u32, usize) {
     let c = t[i] as u32;
     if (0xD800..0xDC00).contains(&c) && i + 1 < t.len() && (0xDC00..0xE000).contains(&(t[i + 1] as u32)) { (0x10000 + ((c - 0xD800) << 10) + (t[i + 1] as u32 - 0xDC00), 2) } else { (c, 1) }
 }
