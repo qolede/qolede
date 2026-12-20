@@ -195,25 +195,33 @@ async function loadSogFiles(take: (name: string) => Promise<Uint8Array>, alive: 
   return finish(k, count, false, false);
 }
 
-/** SPZ (Niantic。gzip の 1 つの流れ。version 2・3) を読む。展開はブラウザーの DecompressionStream、ガウスへの変換は部品 (gs_spz.rs) */
+/** SPZ (Niantic) を読む。version 2・3 は gzip の 1 つの流れ (展開はブラウザーの DecompressionStream)、version 4 は NGSP (流れごとの ZSTD。展開は部品)。
+ *  ガウスへの変換は部品 (gs_spz.rs) */
 async function loadSpz(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
   const k = openKernels();
   progress(0, 'SPZ を展開しています');
+  const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+  const ngsp = head.length === 4 && head[0] === 0x4e && head[1] === 0x47 && head[2] === 0x53 && head[3] === 0x50;   // "NGSP" (version 4)
   const parts: Uint8Array[] = [];
   let size = 0;
   try {
-    const rd = file.stream().pipeThrough(new DecompressionStream('gzip')).getReader();
-    for (;;) {
-      if (!alive()) throw new UserError('中止しました');
-      const { done, value } = await rd.read();
-      if (done) break;
-      size += value.length;
-      if (size > SPZ_BYTES) throw new FormatError('SPZ の展開後が大きすぎます (' + Math.round(SPZ_BYTES / 1048576) + ' MB まで)');
-      parts.push(value);
+    if (ngsp) {
+      if (file.size > SPZ_BYTES) throw new FormatError('SPZ が大きすぎます (' + Math.round(SPZ_BYTES / 1048576) + ' MB まで)');
+      parts.push(new Uint8Array(await file.arrayBuffer())); size = file.size;
+    } else {
+      const rd = file.stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+      for (;;) {
+        if (!alive()) throw new UserError('中止しました');
+        const { done, value } = await rd.read();
+        if (done) break;
+        size += value.length;
+        if (size > SPZ_BYTES) throw new FormatError('SPZ の展開後が大きすぎます (' + Math.round(SPZ_BYTES / 1048576) + ' MB まで)');
+        parts.push(value);
+      }
     }
   } catch (e) {
     if (e instanceof FormatError || e instanceof UserError) throw e;
-    throw new FormatError('SPZ を gzip として展開できません (version 4 の SPZ は ZSTD の形式で、未対応です)');
+    throw new FormatError('SPZ を gzip として展開できません (SPZ ではないか、壊れています)');
   }
   const p = k.alloc8(Math.max(1, size)) >>> 0;
   let at = 0;
@@ -224,8 +232,8 @@ async function loadSpz(file: File, alive: () => boolean, progress: (f: number, s
   const r = k.gs_spz_build(p, size, MAX_SPLATS);
   k.free8(p, Math.max(1, size));
   if (r !== 0) {
-    throw new FormatError(r === 1 ? 'SPZ のファイルではありません' : r === 2 ? 'この version の SPZ には対応していません (version 2・3 を読めます)'
-      : r === 3 ? 'SPZ が途中で切れています' : r === 5 ? 'version 4 の SPZ (ZSTD) には対応していません' : 'SPZ の点の数・SH の次数が正しくありません');
+    throw new FormatError(r === 1 ? 'SPZ のファイルではありません' : r === 2 ? 'この version の SPZ には対応していません (version 2・3・4 を読めます)'
+      : r === 3 ? 'SPZ が途中で切れているか、ZSTD として読めません' : 'SPZ の点の数・SH の次数・流れの大きさが正しくありません');
   }
   return finish(k, total, false, false);
 }

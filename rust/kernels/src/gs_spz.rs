@@ -2,23 +2,66 @@
 // 仕様は https://github.com/nianticlabs/spz (load-spz.cc・splat-utils.h)。gzip の展開は TS 側 (DecompressionStream)、ここは展開した後のバイト列を読む。
 //   16 バイトの見出し: magic "NGSP" (0x5053474e)・version・点の数 (u32)・SH の次数 (u8)・小数のビット数 (u8)・flags (u8)・予約 (u8)。
 //   つづく並び: 位置 (点 × 3 × 24 ビット符号つき固定小数、下位から)・不透明度 (u8)・色 (u8 × 3)・大きさ (u8 × 3)・回転・SH (次数 1〜4 で 9・24・45・72 バイト / 点)。
+//   version 4 (NGSP、ZSTD。32 バイトの見出し・目次 (u64 の圧縮後・展開後の大きさ × 流れの数)・流れごとの ZSTD) は、流れを展開して version 3 と同じ並びに直してから読む。
 //   回転: version 3 は 4 バイト (最大の成分の番号 2 ビット + 他の 3 成分 10 ビット (符号 1 + 大きさ 9)、1/√2 倍)、version 2 は xyz の 3 バイト (w は求める)。
 //   座標は RUB (右・上・後ろ)。このビューアーは PLY の RDF (右・下・前) なので y・z を反転する (位置は y z の符号、回転は x 以外の符号を反転)。
 // 値: 位置 = 固定小数 / 2^小数のビット数、大きさ = u8/16 - 10 (対数)、色 (SH の 0 次) = (u8/255 - 0.5) / 0.15、不透明度 = u8/255。SH の高次は読まない。
 use crate::bytes;
+use std::io::Read;
 
 const MAGIC: u32 = 0x5053_474e;
 
 fn u32le(b: &[u8], at: usize) -> u32 { u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]) }
 
-/// 展開した SPZ を読み、gs.rs の出力に入れる (点が max 個を超えるなら step 個おき)。
-/// 返り: 0 できた、1 SPZ ではない、2 対応していない version (2・3 を読める)、3 途中で切れている、4 SH の次数・点の数が正しくない、5 version 4 (ZSTD の版。未対応)
+/// version 4 (NGSP。32 バイトの見出し + 目次 + 流れごとの ZSTD) を、version 3 と同じ並び (16 バイトの見出し + 位置・不透明度・色・大きさ・回転・SH) に直す。
+/// 返り: Ok = 直した並び、Err = gs_spz_build の返りの数 (1 SPZ ではない・3 切れている・4 点の数・SH の次数・流れの大きさが合わない)
+fn ngsp_to_legacy(d: &[u8]) -> Result<Vec<u8>, u32> {
+    if d.len() < 32 { return Err(3); }
+    let n = u32le(d, 8) as usize;
+    let sh_deg = d[12] as usize;
+    let frac = d[13];
+    let nstreams = d[15] as usize;
+    let toc = u32le(d, 16) as usize;
+    if n == 0 || n > i32::MAX as usize || sh_deg > 4 || frac > 30 { return Err(4); }
+    let sh_dim = [0usize, 3, 8, 15, 24][sh_deg];
+    // 流れの大きさ (展開後): 位置・不透明度・色・大きさ・回転 (4 バイト)・SH。0 の流れは目次に入らない
+    let want: Vec<usize> = [n * 9, n, n * 3, n * 3, n * 4, n * sh_dim * 3].into_iter().filter(|&v| v > 0).collect();
+    if nstreams != want.len() { return Err(4); }
+    let toc_end = nstreams.checked_mul(16).and_then(|v| v.checked_add(toc)).ok_or(3u32)?;
+    if toc < 32 || toc_end > d.len() { return Err(3); }
+    let total: usize = want.iter().sum();
+    if total > (1usize << 30) { return Err(4); }
+    let mut out = Vec::with_capacity(16 + total);
+    out.extend_from_slice(&MAGIC.to_le_bytes());
+    out.extend_from_slice(&3u32.to_le_bytes());
+    out.extend_from_slice(&(n as u32).to_le_bytes());
+    out.extend_from_slice(&[sh_deg as u8, frac, d[14], 0]);
+    let mut at = toc_end;
+    for (i, &w) in want.iter().enumerate() {
+        let e = toc + i * 16;
+        let (csz, usz) = (u64::from_le_bytes(d[e..e + 8].try_into().unwrap()), u64::from_le_bytes(d[e + 8..e + 16].try_into().unwrap()));
+        if usz != w as u64 { return Err(4); }
+        let end = match usize::try_from(csz).ok().and_then(|c| at.checked_add(c)) { Some(v) if v <= d.len() => v, _ => return Err(3) };
+        let mut dec = ruzstd::decoding::StreamingDecoder::new(&d[at..end]).map_err(|_| 3u32)?;
+        let before = out.len();
+        (&mut dec).take(w as u64 + 1).read_to_end(&mut out).map_err(|_| 3u32)?;
+        if out.len() - before != w { return Err(3); }
+        at = end;
+    }
+    Ok(out)
+}
+
+/// 展開した SPZ を読み、gs.rs の出力に入れる (点が max 個を超えるなら step 個おき)。version 2・3 は 16 バイトの見出し、version 4 は ZSTD の NGSP。
+/// 返り: 0 できた、1 SPZ ではない、2 対応していない version (2・3・4 を読める)、3 途中で切れている・ZSTD として読めない、4 SH の次数・点の数・流れの大きさが正しくない
 #[no_mangle]
 pub unsafe extern "C" fn gs_spz_build(data: *const u8, len: usize, max: usize) -> u32 {
-    let d = bytes(data, len);
-    if len < 16 || u32le(d, 0) != MAGIC { return 1; }
+    let d0 = bytes(data, len);
+    if len < 16 || u32le(d0, 0) != MAGIC { return 1; }
+    let version0 = u32le(d0, 4);
+    let conv;
+    let d: &[u8] = if version0 == 4 { match ngsp_to_legacy(d0) { Ok(v) => { conv = v; &conv } Err(e) => return e } } else { d0 };
+    let len = d.len();
     let version = u32le(d, 4);
-    if version == 4 { return 5; }
     if version != 2 && version != 3 { return 2; }
     let n = u32le(d, 8) as usize;
     let sh_deg = d[12] as usize;
