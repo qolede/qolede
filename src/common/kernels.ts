@@ -607,6 +607,8 @@ export interface KernelsExports {
   odf_manifest(t: number, n: number): void;
   /** 【追加 0.10993】manifest から encryption-data を外す。takeResult = UTF-16LE の文字 */
   odf_manifest_strip(t: number, n: number): void;
+  /** 【追加 0.10994】ファイルの属性の欄の頭の読み (kind 0 DXF・1 DWG・2 DWF・3 DynaCAD・4 DGN・5 SXF の HEADER・6 Jw_cad・7 PDF・8 画素の大きさ (mode 0 PNG・1 GIF・2 BMP・3 JPEG))。takeResult = JSON */
+  file_head(kind: number, p: number, n: number, mode: number): void;
   gltf_arr_ptr(id: number): number;
   gltf_arr_len(id: number): number;
   gltf_arr_kind(id: number): number;

@@ -25,7 +25,6 @@ const LEFT: Record<string, number> = {
   'app/shell/navigation.ts': 5,
   'app/formats/pdf/pdf-meta.ts': 1,
   'app/delivery/tree-auth.ts': 2,
-  'app/shell/file-info.ts': 1,
   'app/formats/image/svg-layers.ts': 1,
   'app/formats/image/svgz.ts': 2,
   'app/shell/gallery.ts': 1,
