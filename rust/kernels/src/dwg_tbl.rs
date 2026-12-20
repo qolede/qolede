@@ -701,3 +701,39 @@ fn acis(r: &mut Bits, start: f64, ds: f64, max: f64, out: &mut Vec<u8>) -> R<i32
     }
     Ok(3)
 }
+
+/// 【追加 0.10953】クラスの表の項目の列 (0.10952 までの _readClassItems の読み)。R2004 からは頭に 最大の番号 BS・RC・RC・B。項目は
+/// 番号 BS・版 BS・アプリ名・C++ の名前・DXF の名前 (文字の流れがあれば TU、無ければ本体の T)・ゾンビの印 B・項目の番号 BS、
+/// R2004 からは 数 BL・版 BL・保守版 BL・2 つの予備 BL。本体の位置が終わりの 16 ビット手前に来るまで読む。
+/// REC 8 = 読めた項目の数。OUT_F64 = 項目ごとに 番号・DXF の名前の種類 (1 T・2 TU)・位置・長さ。RESULT = 名前のバイト。止まったら状態を返す
+#[no_mangle]
+pub extern "C" fn dwg_classes(start: f64, end: f64, spos: f64, send: f64, ver: i32) -> i32 {
+    let d = data();
+    let mut r = Bits::new(d, start as i64, end as i64);
+    let mut sr = if spos.is_nan() { None } else { Some(Bits::new(d, spos as i64, send as i64)) };
+    let f = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    f.clear();
+    let mut out: Vec<u8> = Vec::new();
+    let res = classes(&mut r, sr.as_mut(), ver, f, &mut out);
+    rec()[8] = (f.len() / 4) as f64;
+    set_result(out);
+    match res { Ok(()) => 0, Err(e) => e }
+}
+fn classes(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, f: &mut Vec<f64>, out: &mut Vec<u8>) -> R<()> {
+    if v >= 18 { r.bs()?; r.ub()?; r.ub()?; r.bit()?; }
+    let mut skip: Vec<u8> = Vec::new();
+    while r.pos < r.end - 16 {
+        let num = r.bs()?;
+        r.bs()?;
+        skip.clear();
+        let (k, (o, n)) = match sr.as_deref_mut() {
+            Some(s) => { s.tu_raw(&mut skip)?; s.tu_raw(&mut skip)?; (2.0, s.tu_raw(out)?) }
+            None => { r.text_raw(&mut skip)?; r.text_raw(&mut skip)?; (1.0, r.text_raw(out)?) }
+        };
+        r.bit()?;
+        r.bs()?;
+        if v >= 18 { for _ in 0..5 { r.bl()?; } }
+        f.extend_from_slice(&[num as f64, k, o as f64, n as f64]);
+    }
+    Ok(())
+}
