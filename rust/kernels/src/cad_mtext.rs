@@ -386,3 +386,299 @@ pub unsafe extern "C" fn cad_mtext_parse(ptr: *const u16, n: usize, h: f64, wf: 
     let t = parse_mtext(s, &init, height, mode, o);
     crate::set_result(t.iter().flat_map(|c| c.to_le_bytes()).collect());
 }
+
+// ================================================================================================
+// 【追加 0.11141】MTEXT の組み版 (mtext-layout.ts の layoutMtext の計算)。字の幅は既定の見積もり (estimateMeasure と同じ) か、
+//   JS の測り方 (canvas の measureText) を js_mt_measure で呼ぶ。0.11121 までの TypeScript は tests/unit/ref/mtext-layout-ts.ts
+#[link(wasm_import_module = "env")]
+extern "C" {
+    fn js_mt_measure(item: u32, kind: u32, s0: u32, s1: u32, h_abs: f64) -> f64;
+}
+use crate::acis::js_max;
+
+const NO_START: &str = "、。，．,.・：；？！!?)]}）〕］｝〉》」』】〙〗ゝゞヽヾ々ー〜ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ’”%％‰℃°";
+const NO_END: &str = "([{（〔［｛〈《「『【〘〖‘“";
+fn no_start(c: u32) -> bool { NO_START.chars().any(|x| x as u32 == c) }
+fn no_end(c: u32) -> bool { NO_END.chars().any(|x| x as u32 == c) }
+fn is_cjk(c: u32) -> bool {
+    (0x2e80..=0x9fff).contains(&c) || (0xac00..=0xd7af).contains(&c) || (0xf900..=0xfaff).contains(&c) || (0xff00..=0xffef).contains(&c) || (0x20000..=0x3134f).contains(&c)
+}
+/// JS の Array.from(s) と同じ字の区切り (組でないサロゲートは 1 字)。(位置, 長さ, 字の番号)
+fn cps(s: &[u16], from: usize, to: usize) -> Vec<(usize, usize, u32)> {
+    let mut out = Vec::new();
+    let mut i = from;
+    while i < to {
+        let c = s[i] as u32;
+        if (0xD800..0xDC00).contains(&c) && i + 1 < to && (0xDC00..0xE000).contains(&(s[i + 1] as u32)) {
+            out.push((i, 2, 0x10000 + ((c - 0xD800) << 10) + (s[i + 1] as u32 - 0xDC00)));
+            i += 2;
+        } else { out.push((i, 1, c)); i += 1; }
+    }
+    out
+}
+
+#[derive(Clone)]
+struct LItem { k: u8, h: f64, wf: f64, trk: f64, stid: f64, s0: usize, s1: usize, hash: bool, a0: usize, a1: usize, b0: usize, b1: usize }
+#[derive(Clone)]
+struct Unit { kind: u8, it: usize, s0: usize, s1: usize, w: f64, h_abs: f64, glue: bool, x: f64 }   // kind 0 字・1 空白・2 タブ・3 積み上げ
+const U_TEXT: u8 = 0;
+const U_SPACE: u8 = 1;
+const U_TAB: u8 = 2;
+const U_STACK: u8 = 3;
+
+struct Lay<'a> { s: &'a [u16], items: Vec<LItem>, native: bool }
+impl Lay<'_> {
+    fn est(&self, seq: &[(usize, usize)], wf: f64, trk: f64, h_abs: f64) -> f64 {
+        let mut w = 0.0;
+        for &(a, b) in seq {
+            for (_, _, c) in cps(self.s, a, b) { w += if is_cjk(c) && !(0xff61..=0xff9f).contains(&c) { 1.0 } else { 0.6 }; }
+        }
+        w * h_abs * (if wf > 0.0 { wf } else { 1.0 }) * (if trk > 0.0 { trk } else { 1.0 })
+    }
+    /// kind 0 は字の並び s0..s1、1 は積み上げの上、2 は下、3 は「上/下」(1〜3 は高さ 0.7 倍の書式)
+    fn measure(&self, it: usize, kind: u32, s0: usize, s1: usize, h_abs: f64) -> f64 {
+        if !self.native { return unsafe { js_mt_measure(it as u32, kind, s0 as u32, s1 as u32, h_abs) }; }
+        let i = &self.items[it];
+        match kind {
+            0 => self.est(&[(s0, s1)], i.wf, i.trk, h_abs),
+            1 => self.est(&[(i.a0, i.a1)], i.wf, i.trk, h_abs),
+            2 => self.est(&[(i.b0, i.b1)], i.wf, i.trk, h_abs),
+            _ => {
+                // 「/」は 0.6 (estimateMeasure と同じ順で足す)
+                let mut w = 0.0;
+                for (_, _, c) in cps(self.s, i.a0, i.a1) { w += if is_cjk(c) && !(0xff61..=0xff9f).contains(&c) { 1.0 } else { 0.6 }; }
+                w += 0.6;
+                for (_, _, c) in cps(self.s, i.b0, i.b1) { w += if is_cjk(c) && !(0xff61..=0xff9f).contains(&c) { 1.0 } else { 0.6 }; }
+                w * h_abs * (if i.wf > 0.0 { i.wf } else { 1.0 }) * (if i.trk > 0.0 { i.trk } else { 1.0 })
+            }
+        }
+    }
+    fn units_of(&self, its: &[usize], h: f64) -> Vec<Unit> {
+        let mut out: Vec<Unit> = Vec::new();
+        for &ix in its {
+            let it = &self.items[ix];
+            let h_abs = h * it.h;
+            let u = |kind: u8, s0: usize, s1: usize, w: f64| Unit { kind, it: ix, s0, s1, w, h_abs, glue: false, x: 0.0 };
+            if it.k == 1 { out.push(u(U_TAB, 0, 0, 0.0)); continue; }
+            if it.k == 2 {
+                let w = if it.hash { self.measure(ix, 3, 0, 0, h_abs * 0.7) } else { js_max(self.measure(ix, 1, 0, 0, h_abs * 0.7), self.measure(ix, 2, 0, 0, h_abs * 0.7)) };
+                out.push(u(U_STACK, 0, 0, w + h_abs * 0.1));
+                continue;
+            }
+            let mut w0 = usize::MAX;   // 語の始まり (無ければ MAX)
+            let mut we = 0;
+            let push_word = |out: &mut Vec<Unit>, w0: &mut usize, we: usize| {
+                if *w0 == usize::MAX { return; }
+                out.push(u(U_TEXT, *w0, we, self.measure(ix, 0, *w0, we, h_abs)));
+                *w0 = usize::MAX;
+            };
+            for (p, l, c) in cps(self.s, it.s0, it.s1) {
+                if c == 0x20 || c == 0x3000 {
+                    push_word(&mut out, &mut w0, we);
+                    out.push(u(U_SPACE, p, p + l, self.measure(ix, 0, p, p + l, h_abs)));
+                    continue;
+                }
+                if is_cjk(c) || no_start(c) && w0 == usize::MAX {
+                    push_word(&mut out, &mut w0, we);
+                    out.push(u(U_TEXT, p, p + l, self.measure(ix, 0, p, p + l, h_abs)));
+                    continue;
+                }
+                if w0 == usize::MAX { w0 = p; }
+                we = p + l;
+            }
+            push_word(&mut out, &mut w0, we);
+        }
+        // 禁則: 行頭に置かない字は前と、行末に置かない字は後ろとつなぐ
+        for i in 1..out.len() {
+            let (uk, pk) = (out[i].kind, out[i - 1].kind);
+            if uk == U_SPACE || pk == U_SPACE || uk == U_TAB || pk == U_TAB { continue; }
+            let first = cps(self.s, out[i].s0, out[i].s1).first().map(|x| x.2);
+            let last = cps(self.s, out[i - 1].s0, out[i - 1].s1).last().map(|x| x.2);
+            let latin = uk == U_TEXT && pk == U_TEXT && !is_cjk(first.unwrap_or(0)) && !is_cjk(last.unwrap_or(0)) && out[i - 1].it == out[i].it;
+            if first.is_some_and(no_start) || last.is_some_and(no_end) || latin { out[i].glue = true; }
+        }
+        out
+    }
+    fn split_long(&self, u: &Unit, room: f64) -> Option<(Unit, Unit)> {
+        let ch = cps(self.s, u.s0, u.s1);
+        if ch.len() < 2 || self.items[u.it].k != 0 { return None; }
+        let end = |k: usize| ch[k - 1].0 + ch[k - 1].1;
+        let mut k = 1;
+        while k < ch.len() && self.measure(u.it, 0, u.s0, end(k + 1), u.h_abs) <= room { k += 1; }
+        let m = end(k);
+        let a = Unit { s1: m, w: self.measure(u.it, 0, u.s0, m, u.h_abs), ..u.clone() };
+        let b = Unit { s0: m, w: self.measure(u.it, 0, m, u.s1, u.h_abs), glue: false, ..u.clone() };
+        Some((a, b))
+    }
+}
+
+struct Placed { x: f64, y: f64, w: f64, it: usize, text: Option<Vec<u16>> }
+struct Line { units: Vec<Unit>, x0: f64, width: f64, last: bool }
+
+/// 入力 d: [h, width, spacing, hAlign, 段組みか, type, count, width, gutter, auto, 高さの数, 高さ…, defHeight (無ければ NaN), 段落の数,
+///   段落ごとに (column, indent, left, right, align, タブの数, (at, 種類 0 l・1 c・2 r)…, 字の並びの数, 並びごとに
+///   (k 0 字・1 タブ・2 積み上げ, st.h, wf, trk, 書式の番号, 字: 位置・長さ / 積み上げ: #か・上の位置・長さ・下の位置・長さ))]
+/// 出力 OUT_F64: [width, height, lines, 置いた数, (x, y, w, 並びの番号, 字の位置 (字でなければ -1), 長さ)…]、字は RESULT に UTF-16
+fn layout(d: &[f64], s: &[u16], native: bool) -> (Vec<f64>, Vec<u16>) {
+    let mut p = 0usize;
+    let mut rd = || { let v = d.get(p).copied().unwrap_or(f64::NAN); p += 1; v };
+    let (oh, owidth, spacing, halign) = (rd(), rd(), rd(), rd());
+    let has_col = rd() != 0.0;
+    let (ctype, ccount, cwidth, cgutter, cauto) = (rd(), rd(), rd(), rd(), rd() != 0.0);
+    let nh = rd() as usize;
+    let heights: Vec<f64> = (0..nh).map(|_| rd()).collect();
+    let def_h = rd();
+    let np = rd() as usize;
+    struct P { column: bool, indent: f64, left: f64, right: f64, align: f64, tabs: Vec<(f64, u8)>, items: Vec<usize> }
+    let mut paras: Vec<P> = Vec::new();
+    let mut items: Vec<LItem> = Vec::new();
+    for _ in 0..np {
+        let (column, indent, left, right, align) = (rd() != 0.0, rd(), rd(), rd(), rd());
+        let nt = rd() as usize;
+        let tabs: Vec<(f64, u8)> = (0..nt).map(|_| (rd(), rd() as u8)).collect();
+        let ni = rd() as usize;
+        let mut its = Vec::new();
+        for _ in 0..ni {
+            let (k, h, wf, trk, stid) = (rd() as u8, rd(), rd(), rd(), rd());
+            let mut it = LItem { k, h, wf, trk, stid, s0: 0, s1: 0, hash: false, a0: 0, a1: 0, b0: 0, b1: 0 };
+            if k == 0 { let (a, l) = (rd() as usize, rd() as usize); it.s0 = a; it.s1 = a + l; }
+            if k == 2 { it.hash = rd() != 0.0; let (a, al, b, bl) = (rd() as usize, rd() as usize, rd() as usize, rd() as usize); it.a0 = a; it.a1 = a + al; it.b0 = b; it.b1 = b + bl; }
+            its.push(items.len());
+            items.push(it);
+        }
+        paras.push(P { column, indent, left, right, align, tabs, items: its });
+    }
+    let lay = Lay { s, items, native };
+    let h = if oh > 0.0 { oh } else { 1.0 };
+    let col = has_col && ctype > 0.0 && cwidth > 0.0;
+    let wrap_w = if col { cwidth } else if owidth > 0.0 { owidth } else { 0.0 };
+    let mut placed: Vec<Placed> = Vec::new();
+    let (mut col_idx, mut y, mut max_w, mut line_count, mut max_y) = (0usize, 0.0f64, 0.0f64, 0usize, 0.0f64);
+    let col_height = |i: usize| -> f64 {
+        if !col { return f64::INFINITY; }
+        if !cauto && !heights.is_empty() { let v = heights[i.min(heights.len() - 1)]; return if v != 0.0 && !v.is_nan() { v } else { f64::INFINITY }; }
+        if def_h > 0.0 { def_h } else { f64::INFINITY }
+    };
+    let col_x = |i: usize| if col { i as f64 * (cwidth + cgutter) } else { 0.0 };
+    for (pi, para) in paras.iter().enumerate() {
+        if para.column && pi > 0 && col { col_idx += 1; y = 0.0; }
+        let (left, right, first) = (para.left * h, para.right * h, (para.left + para.indent) * h);
+        let mut units = lay.units_of(&para.items, oh);   // 字の高さは o.h のまま (0 や負でも 1 にしない。前と同じ)
+        let align = if para.align != 0.0 && !para.align.is_nan() { para.align } else if halign == 2.0 { 3.0 } else if halign == 3.0 { 2.0 } else { 1.0 };
+        let next_tab = |x: f64| -> (f64, u8) {
+            for &t in &para.tabs { if t.0 * h > x + 1e-9 { return t; } }
+            let step = 4.0 * h;
+            (((x / step + 1e-9).floor() + 1.0) * step / h, 0)
+        };
+        let mut is_first = true;
+        let mut lines: Vec<Line> = Vec::new();
+        let mut idx = 0usize;
+        if units.is_empty() { lines.push(Line { units: vec![], x0: first, width: 0.0, last: true }); }
+        while idx < units.len() {
+            let x0 = if is_first { first } else { left };
+            let avail = if wrap_w > 0.0 { js_max(h, wrap_w - x0 - right) } else { f64::INFINITY };
+            let row_start = idx;
+            let mut row: Vec<Unit> = Vec::new();
+            let mut x = 0.0f64;
+            while idx < units.len() {
+                let u = units[idx].clone();
+                if u.kind == U_TAB {
+                    let t = next_tab(x0 + x);
+                    let mut nx = t.0 * h - x0;
+                    if t.1 != 0 {
+                        let mut seg_w = 0.0;
+                        let mut j = idx + 1;
+                        while j < units.len() && units[j].kind != U_TAB { seg_w += units[j].w; j += 1; }
+                        nx = js_max(x, if t.1 == 2 { nx - seg_w } else { nx - seg_w / 2.0 });
+                    }
+                    row.push(Unit { x, w: js_max(0.0, nx - x), ..u });
+                    x = js_max(x, nx);
+                    idx += 1;
+                    continue;
+                }
+                let has_ink = row.iter().any(|r| r.kind != U_SPACE && r.kind != U_TAB);
+                if wrap_w > 0.0 && u.kind != U_SPACE && x + u.w > avail + 1e-9 {
+                    if has_ink {
+                        let mut b = idx;
+                        while b > row_start && units[b].glue { b -= 1; }
+                        if b > row_start && row[..b - row_start].iter().any(|r| r.kind != U_SPACE && r.kind != U_TAB) { row.truncate(b - row_start); idx = b; }
+                        break;
+                    }
+                    if let Some((a, b)) = lay.split_long(&u, avail - x) {
+                        units.splice(idx..idx + 1, [a.clone(), b]);
+                        row.push(Unit { x, ..a });   // (TS はここで x に足すが、すぐ折るので使われない)
+                        idx += 1;
+                        break;
+                    }
+                }
+                let uw = u.w;
+                row.push(Unit { x, ..u });
+                x += uw;
+                idx += 1;
+            }
+            let mut end = row.len();
+            while end > 0 && row[end - 1].kind == U_SPACE { end -= 1; }
+            let w = if end > 0 { row[end - 1].x + row[end - 1].w } else { 0.0 };
+            if idx < units.len() { while idx < units.len() && units[idx].kind == U_SPACE { idx += 1; } }
+            row.truncate(end);
+            lines.push(Line { units: row, x0, width: w, last: idx >= units.len() });
+            is_first = false;
+        }
+        for ln in &lines {
+            let mut lh = h;
+            for u in &ln.units { lh = js_max(lh, u.h_abs); }
+            let step = lh * spacing;
+            if col && y > 0.0 && y + lh > col_height(col_idx) + 1e-9 { col_idx += 1; y = 0.0; }
+            let base = y + lh;
+            let box_w = if wrap_w > 0.0 { wrap_w - ln.x0 - right } else { 0.0 };
+            let (mut shift, mut gap_add) = (0.0f64, 0.0f64);
+            if box_w > 0.0 {
+                if align == 2.0 { shift = box_w - ln.width; }
+                else if align == 3.0 { shift = (box_w - ln.width) / 2.0; }
+                else if (align == 4.0 && !ln.last) || align == 5.0 {
+                    let n = ln.units.len() as f64 - 1.0;
+                    if n > 0.0 && ln.width < box_w { gap_add = (box_w - ln.width) / n; }
+                }
+            }
+            for (k, u) in ln.units.iter().enumerate() {
+                if u.kind == U_TAB { continue; }
+                let x = col_x(col_idx) + ln.x0 + u.x + shift + gap_add * k as f64;
+                if u.kind == U_TEXT || u.kind == U_SPACE {
+                    if let Some(prev) = placed.last_mut() {
+                        if prev.text.is_some() && lay.items[prev.it].stid == lay.items[u.it].stid && prev.y == base && (prev.x + prev.w - x).abs() < 1e-6 * h {
+                            prev.text.as_mut().unwrap().extend_from_slice(&s[u.s0..u.s1]);
+                            prev.w += u.w;
+                            continue;
+                        }
+                    }
+                }
+                if u.kind == U_SPACE { continue; }
+                placed.push(Placed { x, y: base, w: u.w, it: u.it, text: if u.kind == U_TEXT { Some(s[u.s0..u.s1].to_vec()) } else { None } });
+            }
+            let right0 = col_x(col_idx) + ln.x0 + js_max(ln.width + shift, 0.0);
+            if right0 > max_w { max_w = right0; }
+            y += step;
+            if base > max_y { max_y = base; }
+            line_count += 1;
+        }
+    }
+    let width = if col { ccount * cwidth + js_max(0.0, ccount - 1.0) * cgutter } else if wrap_w > 0.0 { wrap_w } else { max_w };
+    let mut o = vec![width, max_y, line_count as f64, placed.len() as f64];
+    let mut txt: Vec<u16> = Vec::new();
+    for pl in placed {
+        o.extend_from_slice(&[pl.x, pl.y, pl.w, pl.it as f64]);
+        match pl.text { Some(t) => { o.push(txt.len() as f64); o.push(t.len() as f64); txt.extend_from_slice(&t); } None => { o.push(-1.0); o.push(0.0); } }
+    }
+    (o, txt)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn cad_mtext_layout(dp: *const f64, dn: usize, sp: *const u16, sn: usize, native: u32) {
+    let d = if dn == 0 { &[][..] } else { std::slice::from_raw_parts(dp, dn) };
+    let s = if sn == 0 { &[][..] } else { std::slice::from_raw_parts(sp, sn) };
+    let (o, t) = layout(d, s, native != 0);
+    crate::OUT_F64 = o;
+    let mut b = Vec::with_capacity(t.len() * 2);
+    for c in t { b.extend_from_slice(&c.to_le_bytes()); }
+    crate::set_result(b);
+}
