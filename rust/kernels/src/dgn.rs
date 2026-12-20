@@ -22,11 +22,11 @@ extern "C" {
     fn js_hypot4(a: f64, b: f64, c: f64, d: f64) -> f64;
     fn js_dgn_name(p: *const u8, n: usize) -> f64;   // 名前のバイト列を JS が文字にし、同じ文字に同じ番号を返す (空なら -1)
 }
-fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }
-fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }
-fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }
-fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }
-fn hypot4(a: f64, b: f64, c: f64, d: f64) -> f64 { unsafe { js_hypot4(a, b, c, d) } }
+fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }   // JS の Math.atan2 を呼ぶ (値を前と同じにするため)
+fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }   // JS の Math.sin を呼ぶ
+fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }   // JS の Math.cos を呼ぶ
+fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }   // JS の Math.hypot を呼ぶ
+fn hypot4(a: f64, b: f64, c: f64, d: f64) -> f64 { unsafe { js_hypot4(a, b, c, d) } }   // JS の Math.hypot (4 引数) を呼ぶ
 const PI: f64 = std::f64::consts::PI;
 
 // ---- 手順 (dgn-v7.ts の DGN_OP と同じ番号) ----------------------------------------------------------
@@ -67,20 +67,20 @@ const N_RECHEAD: u32 = 40; const N_REC: u32 = 41; const N_TCB: u32 = 42; const N
 
 pub(crate) struct Er { code: u32, data: Vec<u8> }
 type R<T> = Result<T, Er>;
-fn er<T>(code: u32) -> R<T> { Err(Er { code, data: Vec::new() }) }
+fn er<T>(code: u32) -> R<T> { Err(Er { code, data: Vec::new() }) }   // 番号 code だけの例外 (Err) を作る
 
 struct Tape { t: Vec<f64>, pool: Vec<u8> }
 type Xy = (f64, f64);
 type P4 = [f64; 4];
 impl Tape {
     #[inline] fn n(&mut self, v: f64) { self.t.push(v); }
-    fn bytes(&mut self, b: &[u8]) { let o = self.pool.len(); self.pool.extend_from_slice(b); self.t.push(o as f64); self.t.push(b.len() as f64); }
-    fn pts(&mut self, p: &[Xy]) { self.t.push(p.len() as f64); for q in p { self.t.push(q.0); self.t.push(q.1); } }
-    fn p4(&mut self, p: P4) { self.t.extend_from_slice(&p); }
-    fn begin(&mut self, kind: f64, a: f64, b: f64) { self.t.extend_from_slice(&[BEGIN, kind, a, b]); }
-    fn fail(&mut self, e: &Er, num: f64) { self.n(FAIL); self.n(e.code as f64); let d = e.data.clone(); self.bytes(&d); self.n(num); }
-    fn note(&mut self, label: f64, code: u32, num: f64) { self.t.extend_from_slice(&[NOTE, label, code as f64, num]); }
-    fn ellipse(&mut self, g: &Geom) { self.t.extend_from_slice(&[g.c.0, g.c.1, g.ux, g.uy, g.vx, g.vy, g.start, g.sweep]); }
+    fn bytes(&mut self, b: &[u8]) { let o = self.pool.len(); self.pool.extend_from_slice(b); self.t.push(o as f64); self.t.push(b.len() as f64); }   // バイト列を置き場 (pool) に足し、手順の並びには [位置, 長さ] を書く
+    fn pts(&mut self, p: &[Xy]) { self.t.push(p.len() as f64); for q in p { self.t.push(q.0); self.t.push(q.1); } }   // 点の数と各点の (x, y) を手順の並びに書く
+    fn p4(&mut self, p: P4) { self.t.extend_from_slice(&p); }   // 属性 4 つ (画層・色・線種・太さ) を手順の並びに書く
+    fn begin(&mut self, kind: f64, a: f64, b: f64) { self.t.extend_from_slice(&[BEGIN, kind, a, b]); }   // 例外を受ける区切りの始まり (BEGIN, 種類, a, b) を書く
+    fn fail(&mut self, e: &Er, num: f64) { self.n(FAIL); self.n(e.code as f64); let d = e.data.clone(); self.bytes(&d); self.n(num); }   // 区切りの中で止まったこと (例外の番号・データ・数) を FAIL として書く
+    fn note(&mut self, label: f64, code: u32, num: f64) { self.t.extend_from_slice(&[NOTE, label, code as f64, num]); }   // 止まらずに知らせる NOTE (名前の番号・知らせの番号・数) を書く
+    fn ellipse(&mut self, g: &Geom) { self.t.extend_from_slice(&[g.c.0, g.c.1, g.ux, g.uy, g.vx, g.vy, g.start, g.sweep]); }   // 楕円の中心・長軸・短軸・始点・掃引角の 8 つの数を書く
 }
 
 // ---- JS の読みを写したもの -----------------------------------------------------------------------
@@ -123,7 +123,7 @@ fn utf16le(b: &[u8]) -> Vec<u16> {
     if out.first() == Some(&0xfeff) { out.remove(0); }
     out
 }
-fn units_bytes(u: &[u16]) -> Vec<u8> { let mut v = Vec::with_capacity(u.len() * 2); for &c in u { v.push(c as u8); v.push((c >> 8) as u8); } v }
+fn units_bytes(u: &[u16]) -> Vec<u8> { let mut v = Vec::with_capacity(u.len() * 2); for &c in u { v.push(c as u8); v.push((c >> 8) as u8); } v }   // UTF-16 の並びをリトルエンディアンのバイト列にする
 
 // ---- V7 ----------------------------------------------------------------------------------------
 const TCB: u32 = 9; const CELL: u32 = 2; const LINE_T: u32 = 3; const LINE_STRING: u32 = 4; const GROUP_DATA: u32 = 5; const SHAPE: u32 = 6;
@@ -153,8 +153,8 @@ struct Geom { c: Xy, ux: f64, uy: f64, vx: f64, vy: f64, start: f64, sweep: f64 
 
 struct V7<'a> { b: &'a [u8], three: bool, stride: u64, scale: f64, origin: Xy, recs: Vec<Rec>, t: Tape }
 impl<'a> V7<'a> {
-    fn rb(&self, r: &Rec) -> &'a [u8] { &self.b[r.s..r.e] }
-    fn scan(&mut self) {
+    fn rb(&self, r: &Rec) -> &'a [u8] { &self.b[r.s..r.e] }   // 記録 r のバイト列 (b[s..e]) を返す
+    fn scan(&mut self) {   // ファイルを記録の連なりとして先頭から区切り、recs に集める
         let b = self.b;
         let three = b.first() == Some(&0xc8);
         let mut p: usize = 0;
@@ -173,11 +173,11 @@ impl<'a> V7<'a> {
             p += len;
         }
     }
-    fn push(&mut self, off: usize, s: usize, e: usize) {
+    fn push(&mut self, off: usize, s: usize, e: usize) {   // 位置 s〜e の記録を、画層・部品の印・型・削除の印を読んで recs に足す
         let b0 = self.b[s] as u32; let b1 = self.b[s + 1] as u32;
         self.recs.push(Rec { off, s, e, level: b0 & 0x3f, component: b0 & 0x80 != 0, typ: b1 & 0x7f, deleted: b1 & 0x80 != 0 });
     }
-    fn nested_text_node(rec: &[u8], three: bool) -> usize {
+    fn nested_text_node(rec: &[u8], three: bool) -> usize {   // 型 7 (文字の節) が、続く型 17 の文字をいくつ抱えるかを確かめ、頭の長さを返す (合わなければ 0)
         if (b8(rec, 1) & 0x7f) != TEXT_NODE { return 0; }
         let head: usize = if three { 86 } else { 70 };
         if rec.len() < head + 36 { return 0; }
@@ -192,13 +192,13 @@ impl<'a> V7<'a> {
         }
         if n == want { head } else { 0 }
     }
-    fn master(&self, x: f64, y: f64, xf: Option<&Xf>) -> Xy {
+    fn master(&self, x: f64, y: f64, xf: Option<&Xf>) -> Xy {   // 図面の座標を、共有セルの変換 xf (あれば) と原点・倍率で本来の座標にする
         match xf {
             None => (x * self.scale - self.origin.0, y * self.scale - self.origin.1),
             Some(f) => { let lx = x * self.scale; let ly = y * self.scale; (f.ox + f.a * lx + f.b * ly, f.oy + f.c * lx + f.d * ly) }
         }
     }
-    fn attr_offset(b: &[u8]) -> i64 {
+    fn attr_offset(b: &[u8]) -> i64 {   // 記録の付属データ (リンケージ) の始まりの位置を返す (無ければ -1)
         if u16le(b, 32) & 0x0800 == 0 { return -1; }
         let o = 32 + u16le(b, 30) as i64 * 2;
         if o >= 36 && o < b.len() as i64 { o } else { -1 }
@@ -216,7 +216,7 @@ impl<'a> V7<'a> {
             p += size;
         }
     }
-    fn deltas(&self, b: &[u8]) -> Option<Vec<i16>> {
+    fn deltas(&self, b: &[u8]) -> Option<Vec<i16>> {   // 型 0x51a9 のリンケージから、差分の座標 (i16 の並び) を取り出す (3D では None)
         if self.three { return None; }
         let mut out = None;
         Self::each_linkage(b, &mut |typ, raw| {
@@ -228,7 +228,7 @@ impl<'a> V7<'a> {
         });
         out
     }
-    fn verts(&self, r: &Rec, xf: Option<&Xf>) -> R<Vec<Xy>> {
+    fn verts(&self, r: &Rec, xf: Option<&Xf>) -> R<Vec<Xy>> {   // 折れ線・形の頂点の並びを座標に直して返す (差分があれば差分から)
         let b = self.rb(r);
         let n = u16le(b, 36) as u64;
         let end = Self::attr_offset(b);
@@ -243,19 +243,19 @@ impl<'a> V7<'a> {
         }
         Ok(pts)
     }
-    fn props(&self, r: &Rec, color_override: i32) -> P4 {
+    fn props(&self, r: &Rec, color_override: i32) -> P4 {   // 記録から属性 4 つ (画層・色・線種・太さ) を作る。color_override が 0 以上ならその色
         let sym = u16le(self.rb(r), 34);
         let color = if color_override >= 0 { color_override as u32 } else { sym >> 8 };
         [r.level as f64, color as f64, (sym & 7) as f64, ((sym >> 3) & 31) as f64]
     }
-    fn fill_color(b: &[u8]) -> i32 {
+    fn fill_color(b: &[u8]) -> i32 {   // 型 0x0041 のリンケージから塗りの色の番号を取り出す (無ければ -1)
         let mut c = -1;
         Self::each_linkage(b, &mut |typ, raw| { if typ == 0x0041 && raw.len() >= 9 { c = raw[8] as i32; return true; } false });
         c
     }
-    fn polyline(&mut self, pts: &[Xy], closed: bool, p: P4) { self.t.n(POLY); self.t.n(if closed { 1.0 } else { 0.0 }); self.t.pts(pts); self.t.p4(p); }
+    fn polyline(&mut self, pts: &[Xy], closed: bool, p: P4) { self.t.n(POLY); self.t.n(if closed { 1.0 } else { 0.0 }); self.t.pts(pts); self.t.p4(p); }   // 折れ線 (閉じる印・点・属性) を POLY の手順で書く
 
-    fn element(&mut self, r: &Rec, xf: Option<&Xf>) -> R<()> {
+    fn element(&mut self, r: &Rec, xf: Option<&Xf>) -> R<()> {   // 記録 r の型ごとに図形の手順を書く (短すぎる記録は飛ばし、セル・文字の節などは何も出さない)
         if r.e - r.s < 36 { return Ok(()); }
         match r.typ {
             LINE_T => self.line(r, xf),
@@ -269,7 +269,7 @@ impl<'a> V7<'a> {
             _ => Ok(()),
         }
     }
-    fn line(&mut self, r: &Rec, xf: Option<&Xf>) -> R<()> {
+    fn line(&mut self, r: &Rec, xf: Option<&Xf>) -> R<()> {   // 型 3 (線) を LINE か、2 点が同じなら POINT の手順にする
         let b = self.rb(r);
         let s = self.stride;
         if (b.len() as u64) < 36 + 2 * s { return er(E_SHORT); }
@@ -283,7 +283,7 @@ impl<'a> V7<'a> {
         self.t.p4(pr);
         Ok(())
     }
-    fn shape(&mut self, r: &Rec, xf: Option<&Xf>) -> R<()> {
+    fn shape(&mut self, r: &Rec, xf: Option<&Xf>) -> R<()> {   // 型 6 (形) を閉じた折れ線にし、塗りがあれば塗りの手順も書く
         let pts = self.verts(r, xf)?;
         let b = self.rb(r);
         let fill = Self::fill_color(b);
@@ -411,7 +411,7 @@ impl<'a> V7<'a> {
         }
         Ok(j - 1)
     }
-    fn scalars(b: &[u8]) -> Vec<f64> {
+    fn scalars(b: &[u8]) -> Vec<f64> {   // 記録の付属データの前までの 4 バイトずつを、整数の上限で割った実数の並びにする
         let a = Self::attr_offset(b);
         let end = if a >= 0 { a as u64 } else { b.len() as u64 };
         let mut out = Vec::new();
@@ -419,7 +419,7 @@ impl<'a> V7<'a> {
         while o + 4 <= end { out.push(i32mid(b, o) / INT_UNIT); o += 4; }
         out
     }
-    fn shared_cell_name(b: &[u8]) -> &[u8] {
+    fn shared_cell_name(b: &[u8]) -> &[u8] {   // 型 34・35 の記録の先頭 164 から終端 0 までを名前として返す
         let mut e = 164;
         while e < b.len().min(180) && b[e] != 0 { e += 1; }
         if e <= 164 { &[] } else { &b[164..e] }
@@ -568,7 +568,7 @@ fn eval_bspline(poles: &[Xy], weights: Option<&Vec<f64>>, order: usize, inner: &
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn dgn7_read(data: *const u8, len: usize) -> u32 {
+pub unsafe extern "C" fn dgn7_read(data: *const u8, len: usize) -> u32 {   // V7 の DGN (記録の連なり) を読む入口。結果の手順は OUT_F64 と RESULT に出す
     let b = bytes(data, len);
     let mut r = V7 { b, three: false, stride: 8, scale: 1.0, origin: (0.0, 0.0), recs: Vec::new(), t: Tape { t: Vec::new(), pool: Vec::new() } };
     let st = r.run(0.0);
@@ -580,7 +580,7 @@ pub unsafe extern "C" fn dgn7_read(data: *const u8, len: usize) -> u32 {
 // ---- V8 ----------------------------------------------------------------------------------------
 /** 読むだけの複合文書 (readCompound) */
 struct Cfb<'a> { u: &'a [u8], ss: u64, ms: f64, fat: Vec<u32>, mini_fat: Vec<u32>, mini: Vec<u8>, names: Vec<Vec<u16>>, files: HashMap<Vec<u16>, (u32, u32)>, cut: bool }
-fn bad<T>(k: u32) -> R<T> { er(E_CFB + k) }
+fn bad<T>(k: u32) -> R<T> { er(E_CFB + k) }   // 複合文書 (CFB) の k 番目の例外 (E_CFB + k) を作る
 fn chain(start: u32, table: &[u32]) -> R<Vec<u32>> {   // FAT の鎖を start からたどって区画の番号の並びにする (表の外・輪になる鎖は例外)
     let mut out = Vec::new();
     let lim = table.len() + 1;
@@ -593,7 +593,7 @@ fn chain(start: u32, table: &[u32]) -> R<Vec<u32>> {   // FAT の鎖を start �
     Ok(out)
 }
 impl<'a> Cfb<'a> {
-    fn sector(&self, n: u32) -> u64 { (n as u64 + 1) * self.ss }
+    fn sector(&self, n: u32) -> u64 { (n as u64 + 1) * self.ss }   // 区画の番号 n のファイルの先頭からの位置 ((n + 1) × 区画の大きさ)
     fn big(&self, start: u32, size: u64) -> R<Vec<u8>> {   // 通常の区画の鎖から size バイトを集める (満たなければ例外)
         let u = self.u;
         if size > u.len() as u64 { return bad(5); }
@@ -730,10 +730,10 @@ impl<'a> Cfb<'a> {
         Ok(Some(out))
     }
 }
-fn units(s: &str) -> Vec<u16> { s.encode_utf16().collect() }
-fn starts(a: &[u16], p: &[u16]) -> bool { a.len() >= p.len() && &a[..p.len()] == p }
+fn units(s: &str) -> Vec<u16> { s.encode_utf16().collect() }   // Rust の文字列を UTF-16 の並びにする
+fn starts(a: &[u16], p: &[u16]) -> bool { a.len() >= p.len() && &a[..p.len()] == p }   // a が p で始まるか
 
-fn zlib(b: &[u8], off: u64, limit: usize) -> R<Vec<u8>> {
+fn zlib(b: &[u8], off: u64, limit: usize) -> R<Vec<u8>> {   // 位置 off から zlib の流れを検査して展開する (上限 limit まで。見出しが不正なら例外)
     if ((b8(b, off) << 8) | b8(b, off + 1)) % 31 != 0 || (b8(b, off) & 0x0f) != 8 { return er(E_ZHEAD); }
     let start = ((off + 2).min(b.len() as u64)) as usize;
     match inflate(b, start, &[], limit) {
@@ -763,7 +763,7 @@ fn page_objects(stream: &[u8], t: &mut Tape, limit: usize) -> R<(Vec<u8>, Vec<Ob
     }
     Ok((b, out))
 }
-fn sorted_pages(names: &[Vec<u16>], prefix: &[u16]) -> Vec<Vec<u16>> {
+fn sorted_pages(names: &[Vec<u16>], prefix: &[u16]) -> Vec<Vec<u16>> {   // prefix で始まり「/$数字」で終わる名前を、数字の順に並べて返す
     let mut v: Vec<(f64, Vec<u16>)> = Vec::new();
     for n in names {
         if !starts(n, prefix) { continue; }
@@ -788,7 +788,7 @@ fn each_linkage8(b: &[u8], attr: u64, f: &mut dyn FnMut(u32, u64, u64) -> bool) 
         p += size;
     }
 }
-fn name_linkage(b: &[u8], attr: u64) -> Option<Vec<u8>> {
+fn name_linkage(b: &[u8], attr: u64) -> Option<Vec<u8>> {   // V8 のリンケージ 0x56d2 から名前のバイト列を取り出す
     let mut out = None;
     each_linkage8(b, attr, &mut |typ, p, _| {
         if typ != 0x56d2 { return false; }
@@ -798,7 +798,7 @@ fn name_linkage(b: &[u8], attr: u64) -> Option<Vec<u8>> {
     });
     out
 }
-fn fill_linkage(b: &[u8], attr: u64) -> f64 {
+fn fill_linkage(b: &[u8], attr: u64) -> f64 {   // V8 のリンケージ 0x0041 から塗りの色を取り出す (無ければ -1)
     let mut c = -1.0;
     each_linkage8(b, attr, &mut |typ, p, size| { if typ == 0x0041 && size >= 12 { c = u32le(b, p + 8) as f64; return true; } false });
     c
@@ -810,7 +810,7 @@ struct Level { style: u32, weight: u32, color: u32 }
 type Def = (Rc<Vec<u8>>, Vec<Obj>);
 struct Names { cache: HashMap<Vec<u8>, f64> }
 impl Names {
-    fn id(&mut self, raw: Option<Vec<u8>>) -> f64 {
+    fn id(&mut self, raw: Option<Vec<u8>>) -> f64 {   // 名前のバイト列に番号を付ける (同じ名前は同じ番号。JS が文字にして比べる)。無ければ -1
         let raw = match raw { Some(r) => r, None => return -1.0 };
         if let Some(&v) = self.cache.get(&raw) { return v; }
         let v = unsafe { js_dgn_name(raw.as_ptr(), raw.len()) };
@@ -827,16 +827,16 @@ struct Mr<'d> {
     sk_shared: f64, sk_dim: f64, sk_hidden: f64, sk_tags: f64, lim_depth: f64, lim_ents: f64,
 }
 impl<'d> Mr<'d> {
-    fn pt(&self, b: &[u8], o: u64) -> R<Xy> {
+    fn pt(&self, b: &[u8], o: u64) -> R<Xy> {   // 位置 o の (x, y) を読み、変換と倍率・原点を掛けた座標にする
         let x = f64le(b, o)?; let y = f64le(b, o + 8)?;
         Ok(match &self.xf {
             Some(m) => (m.ox + (m.a * x + m.b * y) * self.scale, m.oy + (m.c * x + m.d * y) * self.scale),
             None => ((x - self.origin.0) * self.scale, (y - self.origin.1) * self.scale),
         })
     }
-    fn vec(&self, x: f64, y: f64) -> Xy { match &self.xf { Some(m) => (m.a * x + m.b * y, m.c * x + m.d * y), None => (x, y) } }
-    fn xf_scale(&self) -> f64 { match &self.xf { Some(m) => hypot(m.a, m.c), None => 1.0 } }
-    fn props(&self, b: &[u8], color_index: Option<f64>) -> P4 {
+    fn vec(&self, x: f64, y: f64) -> Xy { match &self.xf { Some(m) => (m.a * x + m.b * y, m.c * x + m.d * y), None => (x, y) } }   // 向きだけの変換 (行列の掛け算) をかける
+    fn xf_scale(&self) -> f64 { match &self.xf { Some(m) => hypot(m.a, m.c), None => 1.0 } }   // 変換 xf の拡大の倍率 (無ければ 1)
+    fn props(&self, b: &[u8], color_index: Option<f64>) -> P4 {   // V8 の要素から属性 4 つ (画層・色・線種・太さ) を作る。値が 0xFFFFFFFF なら画層から、0xFFFFFFFE なら共有セルの記号から取る
         let lv = u32le(b, 0x0c);
         let level = self.levels.get(&lv);
         let mut style = u32le(b, 0x2c) as f64; let mut weight = u32le(b, 0x30) as f64;
@@ -853,15 +853,15 @@ impl<'d> Mr<'d> {
         if weight > 31.0 { weight = 0.0; }
         [lv as f64, color, style, weight]
     }
-    fn poly(&mut self, pts: &[Xy], closed: bool, p: P4) { self.t.n(POLY); self.t.n(if closed { 1.0 } else { 0.0 }); self.t.pts(pts); self.t.p4(p); }
-    fn vertices(&self, b: &[u8], three: bool) -> R<Vec<Xy>> {
+    fn poly(&mut self, pts: &[Xy], closed: bool, p: P4) { self.t.n(POLY); self.t.n(if closed { 1.0 } else { 0.0 }); self.t.pts(pts); self.t.p4(p); }   // 折れ線 (閉じる印・点・属性) を POLY の手順で書く
+    fn vertices(&self, b: &[u8], three: bool) -> R<Vec<Xy>> {   // V8 の折れ線・形の頂点の並びを読んで座標にする
         let n = u32dv(b, 0x68)? as u64; let w: u64 = if three { 24 } else { 16 };
         if 0x70 + n * w > b.len() as u64 { return er(E_VERTS); }
         let mut pts = Vec::with_capacity(n as usize);
         for i in 0..n { pts.push(self.pt(b, 0x70 + i * w)?); }
         Ok(pts)
     }
-    fn fill_loop(&mut self, b: &[u8], attr: u64, pts: &[Xy], in_cell: bool) {
+    fn fill_loop(&mut self, b: &[u8], attr: u64, pts: &[Xy], in_cell: bool) {   // 塗りの輪の点を有限な点だけにして、塗りの手順 (FILL・HOLE) を書く
         let lp: Vec<Xy> = pts.iter().copied().filter(|p| p.0.is_finite() && p.1.is_finite()).collect();
         if lp.len() < 3 { return; }
         let hole = u32le(b, 0x28) & PROP_HOLE != 0;
@@ -990,7 +990,7 @@ impl<'d> Mr<'d> {
         self.xf = saved; self.cell_sym = saved_sym;
         Ok(())
     }
-    fn arrow_head(&mut self, tip: Xy, from: Xy, len: f64, wid: f64, p: P4) {
+    fn arrow_head(&mut self, tip: Xy, from: Xy, len: f64, wid: f64, p: P4) {   // 矢じり (先端・向き・長さ・幅) を塗りの三角形の手順にする
         let dx = tip.0 - from.0; let dy = tip.1 - from.1; let l = hypot(dx, dy);
         if !(len > 0.0) || !(l > 0.0) { return; }
         let ux = dx / l; let uy = dy / l; let bx = tip.0 - ux * len; let by = tip.1 - uy * len; let hw = wid / 2.0;
@@ -1154,7 +1154,7 @@ impl<'d> Mr<'d> {
         Ok(())
     }
 }
-fn quat_axes8(b: &[u8], o: u64) -> R<[f64; 4]> {
+fn quat_axes8(b: &[u8], o: u64) -> R<[f64; 4]> {   // V8 の向きの 4 元数 (f64 4 つ) から x・y 軸の向きの成分を求める (小さすぎれば単位の向き)
     let (mut w, mut x, mut y, mut z) = (f64le(b, o)?, f64le(b, o + 8)?, f64le(b, o + 16)?, f64le(b, o + 24)?);
     let n = hypot4(w, x, y, z);
     if !(n > 1e-9) || !n.is_finite() { return Ok([1.0, 0.0, 0.0, 1.0]); }

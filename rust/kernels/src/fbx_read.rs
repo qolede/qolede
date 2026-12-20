@@ -28,22 +28,22 @@ const DEFAULT_GREY: [f64; 3] = [0.72, 0.72, 0.72];
 enum PV { Num(f64), Big(String), Str(Vec<u16>), Bool(bool), Arr { ty: u8, count: u32, enc: u32, off: usize, len: usize }, List(Vec<f64>), Raw(usize, usize) }
 struct Node { name: Vec<u16>, props: Vec<PV>, kids: Vec<u32> }
 enum Er { Mesh(&'static str, Vec<u16>), Range }
-fn er(code: &'static str, m: &str) -> Er { Er::Mesh(code, xml::u(m)) }
+fn er(code: &'static str, m: &str) -> Er { Er::Mesh(code, xml::u(m)) }   // メッシュ読み取りのエラー (符号 code と文 m) を作る
 type Mat4 = [f64; 16];
 type Props = FxMap<Vec<u16>, (u32, u32)>;   // 名前 → (節, 値の始まり)
 
 // ------------------------------------------------------------------ 行列 (src/mesh/common.ts と同じ式・同じ順)
 fn ident() -> Mat4 { let mut m = [0.0; 16]; m[0] = 1.0; m[5] = 1.0; m[10] = 1.0; m[15] = 1.0; m }
-fn mul(a: &Mat4, b: &Mat4) -> Mat4 {
+fn mul(a: &Mat4, b: &Mat4) -> Mat4 {   // 4x4 行列の積 a×b
     let mut r = [0.0; 16];
     for c in 0..4 { for rr in 0..4 { let mut s = 0.0; for k in 0..4 { s += a[k * 4 + rr] * b[c * 4 + k]; } r[c * 4 + rr] = s; } }
     r
 }
-fn translation(x: f64, y: f64, z: f64) -> Mat4 { let mut m = ident(); m[12] = x; m[13] = y; m[14] = z; m }
-fn scaling(x: f64, y: f64, z: f64) -> Mat4 { let mut m = ident(); m[0] = x; m[5] = y; m[10] = z; m }
-fn rot_x(d: f64) -> Mat4 { let r = d * PI / 180.0; let (c, s) = (cos(r), sin(r)); let mut m = ident(); m[5] = c; m[6] = s; m[9] = -s; m[10] = c; m }
-fn rot_y(d: f64) -> Mat4 { let r = d * PI / 180.0; let (c, s) = (cos(r), sin(r)); let mut m = ident(); m[0] = c; m[2] = -s; m[8] = s; m[10] = c; m }
-fn rot_z(d: f64) -> Mat4 { let r = d * PI / 180.0; let (c, s) = (cos(r), sin(r)); let mut m = ident(); m[0] = c; m[1] = s; m[4] = -s; m[5] = c; m }
+fn translation(x: f64, y: f64, z: f64) -> Mat4 { let mut m = ident(); m[12] = x; m[13] = y; m[14] = z; m }   // 平行移動の行列
+fn scaling(x: f64, y: f64, z: f64) -> Mat4 { let mut m = ident(); m[0] = x; m[5] = y; m[10] = z; m }   // 拡大縮小の行列
+fn rot_x(d: f64) -> Mat4 { let r = d * PI / 180.0; let (c, s) = (cos(r), sin(r)); let mut m = ident(); m[5] = c; m[6] = s; m[9] = -s; m[10] = c; m }   // X 軸まわりの回転の行列 (度)
+fn rot_y(d: f64) -> Mat4 { let r = d * PI / 180.0; let (c, s) = (cos(r), sin(r)); let mut m = ident(); m[0] = c; m[2] = -s; m[8] = s; m[10] = c; m }   // Y 軸まわりの回転の行列 (度)
+fn rot_z(d: f64) -> Mat4 { let r = d * PI / 180.0; let (c, s) = (cos(r), sin(r)); let mut m = ident(); m[0] = c; m[1] = s; m[4] = -s; m[5] = c; m }   // Z 軸まわりの回転の行列 (度)
 fn invert(m: &Mat4) -> Mat4 {   // 4×4 行列の逆行列 (余因子展開)。行列式が 0 か有限でなければ単位行列を返す
     let mut inv = [0.0; 16];
     inv[0] = m[5] * m[10] * m[15] - m[5] * m[11] * m[14] - m[9] * m[6] * m[15] + m[9] * m[7] * m[14] + m[13] * m[6] * m[11] - m[13] * m[7] * m[10];
@@ -68,7 +68,7 @@ fn invert(m: &Mat4) -> Mat4 {   // 4×4 行列の逆行列 (余因子展開)。�
     for v in inv.iter_mut() { *v *= det; }
     inv
 }
-fn euler(r: [f64; 3], order: f64) -> Mat4 {
+fn euler(r: [f64; 3], order: f64) -> Mat4 {   // オイラー角 r (度) を行列にする (order は FBX の回転順の番号、1〜5 以外は XYZ の既定)
     let (x, y, z) = (rot_x(r[0]), rot_y(r[1]), rot_z(r[2]));
     if order == 1.0 { mul(&y, &mul(&z, &x)) }
     else if order == 2.0 { mul(&x, &mul(&z, &y)) }
@@ -80,9 +80,9 @@ fn euler(r: [f64; 3], order: f64) -> Mat4 {
 
 // ------------------------------------------------------------------ 文字の道具
 fn sl(a: &Option<Vec<f64>>) -> &[f64] { a.as_deref().unwrap_or(&[]) }
-fn lat(b: &[u8]) -> Vec<u16> { b.iter().map(|&c| c as u16).collect() }
-fn eqs(a: &[u16], b: &str) -> bool { xml::eq(a, b) }
-fn utf8(b: &[u8]) -> Vec<u16> { crate::textdec::decode16(encoding_rs::UTF_8, b, false).unwrap_or_default() }
+fn lat(b: &[u8]) -> Vec<u16> { b.iter().map(|&c| c as u16).collect() }   // バイト列を Latin-1 として UTF-16 にする
+fn eqs(a: &[u16], b: &str) -> bool { xml::eq(a, b) }   // UTF-16 の列 a が文字列 b と等しいか
+fn utf8(b: &[u8]) -> Vec<u16> { crate::textdec::decode16(encoding_rs::UTF_8, b, false).unwrap_or_default() }   // バイト列を UTF-8 として UTF-16 にする (失敗したら空)
 fn js_ws(c: u16) -> bool { xml::js_ws(c) }
 /// 大文字小文字を問わない ASCII の部分一致 (正規表現の /…/i。探す語は小文字)
 fn has_ci(s: &[u16], w: &str) -> bool {
@@ -179,9 +179,9 @@ pub unsafe extern "C" fn fbx_sniff(head: *const u8, len: usize, total: usize) ->
 // ------------------------------------------------------------------ 2 進の読み
 struct Bin<'a> { b: &'a [u8], big: bool, hdr: usize, nodes: &'a mut Vec<Node>, guard: u32, warns: Vec<Vec<u16>> }
 impl Bin<'_> {
-    fn need(&self, p: usize, n: usize) -> Result<(), Er> { if p.checked_add(n).map_or(true, |e| e > self.b.len()) { Err(Er::Range) } else { Ok(()) } }
-    fn u32(&self, p: usize) -> Result<u32, Er> { self.need(p, 4)?; Ok(u32::from_le_bytes(self.b[p..p + 4].try_into().unwrap())) }
-    fn rd(&self, o: usize) -> f64 {
+    fn need(&self, p: usize, n: usize) -> Result<(), Er> { if p.checked_add(n).map_or(true, |e| e > self.b.len()) { Err(Er::Range) } else { Ok(()) } }   // 位置 p から n バイト読めるか確かめる (足りなければ範囲外のエラー)
+    fn u32(&self, p: usize) -> Result<u32, Er> { self.need(p, 4)?; Ok(u32::from_le_bytes(self.b[p..p + 4].try_into().unwrap())) }   // 位置 p の 32 ビット整数 (リトルエンディアン)
+    fn rd(&self, o: usize) -> f64 {   // 節の記録の長さ・個数などの値を読む (big なら 64 ビット、そうでなければ 32 ビット)
         if self.big { u64::from_le_bytes(self.b[o..o + 8].try_into().unwrap()) as f64 } else { u32::from_le_bytes(self.b[o..o + 4].try_into().unwrap()) as f64 }
     }
     fn node(&mut self, o: usize, lim: usize, depth: u32) -> Result<(Option<u32>, usize), Er> {   // バイナリ FBX の節 (end・数・長さ・名前・性質・子) を位置 o から読み、(節の番号, 次の位置) を返す。範囲を越える・深さが DEPTH_MAX を超えるなら例外、終端の印なら None
@@ -379,15 +379,15 @@ struct St {
 }
 static mut S: Option<St> = None;
 #[allow(static_mut_refs)]
-fn st() -> &'static mut St { unsafe { S.as_mut().expect("fbx_open が先") } }
+fn st() -> &'static mut St { unsafe { S.as_mut().expect("fbx_open が先") } }   // 開いている FBX の作業状態を返す (fbx_open の後だけ)
 
 /// 手順の JSON を書く道具
 struct Ops(String);
 impl Ops {
-    fn sep(&mut self) { if !self.0.ends_with('[') { self.0.push(','); } }
-    fn s(&mut self, t: &[u16]) { xml::json_str(&mut self.0, t); }
-    fn a(&mut self, t: &str) { xml::json_str(&mut self.0, &xml::u(t)); }
-    fn warn(&mut self, m: &[u16], key: Option<&str>) {
+    fn sep(&mut self) { if !self.0.ends_with('[') { self.0.push(','); } }   // JSON の配列の途中なら , を足す
+    fn s(&mut self, t: &[u16]) { xml::json_str(&mut self.0, t); }   // UTF-16 の文字列を JSON の引用符つきで足す
+    fn a(&mut self, t: &str) { xml::json_str(&mut self.0, &xml::u(t)); }   // ASCII の文字列を JSON の引用符つきで足す
+    fn warn(&mut self, m: &[u16], key: Option<&str>) {   // 知らせ ["w", 文, キー] を足す
         self.sep(); self.0.push_str("[\"w\",");
         self.s(m); self.0.push(',');
         match key { Some(k) => self.a(k), None => self.0.push_str("null") }
@@ -396,9 +396,9 @@ impl Ops {
 }
 
 impl St {
-    fn data(&self) -> &'static [u8] { unsafe { crate::bytes(self.data.0, self.data.1) } }
-    fn kid(&self, nd: Option<u32>, name: &str) -> Option<u32> { nd.and_then(|n| self.nodes[n as usize].kids.iter().copied().find(|&k| eqs(&self.nodes[k as usize].name, name))) }
-    fn str_(&self, nd: Option<u32>, name: &str) -> Option<Vec<u16>> {
+    fn data(&self) -> &'static [u8] { unsafe { crate::bytes(self.data.0, self.data.1) } }   // 元のバイト列を返す
+    fn kid(&self, nd: Option<u32>, name: &str) -> Option<u32> { nd.and_then(|n| self.nodes[n as usize].kids.iter().copied().find(|&k| eqs(&self.nodes[k as usize].name, name))) }   // 節 nd の子から名前 name の最初のものを探す
+    fn str_(&self, nd: Option<u32>, name: &str) -> Option<Vec<u16>> {   // 節 nd の子 name の最初の値を文字列で取り出す
         match self.kid(nd, name).and_then(|k| self.nodes[k as usize].props.first()) { Some(PV::Str(s)) => Some(s.clone()), _ => None }
     }
     fn props(&self, nd: Option<u32>, base: Option<&Props>) -> Props {   // 節 nd の Properties70・Properties60 の項目を名前 → 位置の表にする (base の表を土台に上書き)
@@ -414,19 +414,19 @@ impl St {
         }
         m
     }
-    fn get<'a>(&'a self, m: &Props, k: &str) -> Option<&'a [PV]> { m.get(&xml::u(k)).map(|&(n, s)| &self.nodes[n as usize].props[s as usize..]) }
-    fn has(&self, m: &Props, k: &str) -> bool { m.contains_key(&xml::u(k)) }
-    fn vec3(&self, m: &Props, k: &str, d: [f64; 3]) -> [f64; 3] {
+    fn get<'a>(&'a self, m: &Props, k: &str) -> Option<&'a [PV]> { m.get(&xml::u(k)).map(|&(n, s)| &self.nodes[n as usize].props[s as usize..]) }   // 性質の表 m からキー k の値の並びを取り出す
+    fn has(&self, m: &Props, k: &str) -> bool { m.contains_key(&xml::u(k)) }   // 性質の表 m にキー k があるか
+    fn vec3(&self, m: &Props, k: &str, d: [f64; 3]) -> [f64; 3] {   // 性質 k の 3 つの数を取り出す (無ければ既定値 d)
         let Some(v) = self.get(m, k) else { return d };
         if v.len() < 3 { return d; }
         let a = [num_of(&v[0], self.data()), num_of(&v[1], self.data()), num_of(&v[2], self.data())];
         if a.iter().all(|x| x.is_finite()) { a } else { d }
     }
-    fn num(&self, m: &Props, k: &str, d: f64) -> f64 {
+    fn num(&self, m: &Props, k: &str, d: f64) -> f64 {   // 性質 k の数を取り出す (無ければ既定値 d)
         let x = self.get(m, k).and_then(|v| v.first()).map_or(f64::NAN, |p| num_of(p, self.data()));
         if x.is_finite() { x } else { d }
     }
-    fn obj(&self, id: &[u16]) -> Option<&Obj> { self.obj_ix.get(id).map(|&i| &self.objs[i]) }
+    fn obj(&self, id: &[u16]) -> Option<&Obj> { self.obj_ix.get(id).map(|&i| &self.objs[i]) }   // 番号 id の物を探す
     fn local(&self, p: &Props) -> Mat4 {   // 節の局所の変換 (移動・回転・拡縮・オフセット・ピボット・前後の回転・回転の順) を 4×4 にする
         let z = [0.0; 3];
         let (t, r, s) = (self.vec3(p, "Lcl Translation", z), self.vec3(p, "Lcl Rotation", z), self.vec3(p, "Lcl Scaling", [1.0; 3]));
@@ -446,22 +446,22 @@ impl St {
         m = mul(&m, &scaling(s[0], s[1], s[2]));
         mul(&m, &translation(-sp[0], -sp[1], -sp[2]))
     }
-    fn geometric(&self, p: &Props) -> Option<Mat4> {
+    fn geometric(&self, p: &Props) -> Option<Mat4> {   // 形だけにかかる移動・回転・拡大 (Geometric*) の行列 (無ければ None)
         let (t, r, s) = (self.vec3(p, "GeometricTranslation", [0.0; 3]), self.vec3(p, "GeometricRotation", [0.0; 3]), self.vec3(p, "GeometricScaling", [1.0; 3]));
         if !t.iter().any(|&v| v != 0.0) && !r.iter().any(|&v| v != 0.0) && s.iter().all(|&v| v == 1.0) { return None; }
         Some(mul(&translation(t[0], t[1], t[2]), &mul(&euler(r, 0.0), &scaling(s[0], s[1], s[2]))))
     }
-    fn props_of(&mut self, id: &[u16]) -> Props {
+    fn props_of(&mut self, id: &[u16]) -> Props {   // Model id の性質の表を返す (作った表は覚える)
         if let Some(p) = self.model_props.get(id) { return p.clone(); }
         let nd = self.obj(id).unwrap().node;
         let p = self.props(Some(nd), self.templates.get(&xml::u("Model")));
         self.model_props.insert(id.to_vec(), p.clone());
         p
     }
-    fn parent_model(&self, id: &[u16]) -> Option<Vec<u16>> {
+    fn parent_model(&self, id: &[u16]) -> Option<Vec<u16>> {   // id の親のうち Model であるものの番号
         self.parents.get(id)?.iter().find(|p| self.obj(p).is_some_and(|o| eqs(&o.cls, "Model"))).cloned()
     }
-    fn world(&mut self, id: &[u16], guard: u32) -> Mat4 {
+    fn world(&mut self, id: &[u16], guard: u32) -> Mat4 {   // Model id のワールド行列を求める (guard は循環を防ぐ深さ)
         if let Some(m) = self.world_cache.get(id) { return *m; }
         let par = if guard < 200 { self.parent_model(id) } else { None };
         let base = match par { Some(p) if !p.is_empty() => self.world(&p, guard + 1), _ => self.root_m };
@@ -533,7 +533,7 @@ impl St {
         }
         if all.len() > 8 { Some(all) } else { None }
     }
-    fn file_name(&self, nd: u32) -> Option<Vec<u16>> {
+    fn file_name(&self, nd: u32) -> Option<Vec<u16>> {   // 画像の節 nd のファイル名 (RelativeFilename → Filename → FileName の順)
         self.str_(Some(nd), "RelativeFilename").or_else(|| self.str_(Some(nd), "Filename")).or_else(|| self.str_(Some(nd), "FileName"))
     }
     fn embedded_by_name(&mut self) -> &FxMap<Vec<u16>, Vec<u8>> {   // 埋め込まれた Video の中身をファイル名 (基本名) → バイト列の表にして返す (初回だけ作る)
@@ -748,12 +748,12 @@ fn base_name(f: &[u16]) -> Vec<u16> {
     lower(&f[cut..])
 }
 
-fn split_name(s: &[u16], binary: bool) -> Vec<u16> {
+fn split_name(s: &[u16], binary: bool) -> Vec<u16> {   // 名前から種類の接頭辞を除く (2 進は \0\x01 の前、文字は :: の後ろを残す)
     if binary { return match s.windows(2).position(|w| w == [0, 1]) { Some(k) => s[..k].to_vec(), None => s.to_vec() }; }
     match s.windows(2).position(|w| w == [58, 58]) { Some(k) => s[k + 2..].to_vec(), None => s.to_vec() }
 }
 
-fn err_json(kind: &str, code: &str, msg: &[u16], parsed: bool) -> String {
+fn err_json(kind: &str, code: &str, msg: &[u16], parsed: bool) -> String {   // エラーを JSON の文字列にする
     let mut o = format!("{{\"e\":[\"{}\",\"{}\",", kind, code);
     xml::json_str(&mut o, msg);
     o.push_str(&format!("],\"parsed\":{}}}", parsed as u32));
@@ -875,7 +875,7 @@ fn open(data: &'static [u8], ptr: *const u8) -> String {   // FBX を開く入�
 }
 
 impl St {
-    fn empty(nodes: Vec<Node>) -> St {
+    fn empty(nodes: Vec<Node>) -> St {   // 何も読まない空の作業状態を作る
         St { data: (std::ptr::null(), 0), nodes, binary: false, legacy: false, version: 0.0, unit: 1.0, up_axis: 1.0, up_sign: 1.0,
              objs: Vec::new(), obj_ix: FxMap::default(), parents: FxMap::default(), children: FxMap::default(), templates: FxMap::default(),
              root_m: ident(), models: Vec::new(), world_cache: FxMap::default(), model_props: FxMap::default(), bucket_cache: FxMap::default(),
@@ -893,9 +893,9 @@ pub unsafe extern "C" fn fbx_open(data: *const u8, len: usize) {
     crate::set_result(o.into_bytes());
 }
 #[no_mangle]
-pub extern "C" fn fbx_model(i: usize) { let o = st().model(i); crate::set_result(o.into_bytes()); }
+pub extern "C" fn fbx_model(i: usize) { let o = st().model(i); crate::set_result(o.into_bytes()); }   // i 番目のモデルを描く物の並び (JSON) を結果に出す
 #[no_mangle]
-pub extern "C" fn fbx_tex(i: usize) { let t = &st().texs[i]; crate::set_result(t.bytes.clone().unwrap_or_default()); }
+pub extern "C" fn fbx_tex(i: usize) { let t = &st().texs[i]; crate::set_result(t.bytes.clone().unwrap_or_default()); }   // i 番目の画像の中身を結果に出す (無ければ空)
 #[no_mangle]
 pub extern "C" fn fbx_end() {   // 読みの最後に、描かなかったもの (形の変化・線・NURBS・隠した形など) の件数を知らせの文にまとめる
     let s = st();
@@ -931,4 +931,4 @@ pub extern "C" fn fbx_end() {   // 読みの最後に、描かなかったもの
     crate::set_result(o.into_bytes());
 }
 #[no_mangle]
-pub unsafe extern "C" fn fbx_close() { S = None; }
+pub unsafe extern "C" fn fbx_close() { S = None; }   // 作業状態を捨てる
