@@ -76,6 +76,14 @@ export function metaScan(names: string[], skimChars: number) {
         return r;
       });
     },
+    /** 【追加 0.11151】記録 (rec は record の rec) の表題・種類 (extractSmartLabel) */
+    smart(f: MetaXmlFile, rec: number, actual: string): { type: string; title: string; full: string } {
+      return call(put => {
+        const b = put(packU16([actual]));
+        if (f.scanIdx === undefined || k.scan_smart(id, f.scanIdx, rec, b.ptr, b.len / 2) !== 0) throw new Error('scan_smart');
+        return JSON.parse(new TextDecoder().decode(takeResult(k)));
+      });
+    },
     /** 【追加 0.11091】pickXmlTarget の手掛かり (記録の中の、フォルダの名前を書いた葉) */
     hints(f: MetaXmlFile, rec: number): string[] {
       return call(() => {
