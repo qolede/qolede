@@ -302,12 +302,6 @@
  },
  {
   "file": "app/formats/geo/geo-map.ts",
-  "match": "new DOMParser().parseFromString(text, 'application/xml')",
-  "method": "parse-only",
-  "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値"
- },
- {
-  "file": "app/formats/geo/geo-map.ts",
   "match": "ly.bindPopup(() => GeoMap.popup(pr)",
   "method": "textContent",
   "why": "要素を渡す。中身は textContent (試験あり)"
