@@ -44,6 +44,21 @@ export function plyBytes(g) {
   return new Uint8Array(buf);
 }
 
+/** 【0.12311】球面調和関数の 3 次まで (f_rest_0〜44) を持つ PLY。向きで色が大きく変わるよう係数を大きめにする */
+export function plyShBytes(g) {
+  const props = ['x', 'y', 'z', 'f_dc_0', 'f_dc_1', 'f_dc_2', ...Array.from({ length: 45 }, (_, i) => 'f_rest_' + i), 'opacity', 'scale_0', 'scale_1', 'scale_2', 'rot_0', 'rot_1', 'rot_2', 'rot_3'];
+  const head = 'ply\nformat binary_little_endian 1.0\nelement vertex ' + g.length + '\n' + props.map(p => 'property float ' + p + '\n').join('') + 'end_header\n';
+  const hb = Buffer.from(head, 'latin1'), rec = props.length * 4;
+  const buf = Buffer.alloc(hb.length + g.length * rec);
+  hb.copy(buf);
+  g.forEach((s, i) => {
+    const sh = Array.from({ length: 45 }, (_, k) => Math.sin(i * 0.37 + k * 1.7) * 0.5);
+    const v = [...s.p, ...s.col.map(c => (c - 0.5) / SH0), ...sh, logit(s.op), ...s.sc.map(Math.log), ...s.q];
+    v.forEach((x, k) => buf.writeFloatLE(x, hb.length + i * rec + k * 4));
+  });
+  return new Uint8Array(buf);
+}
+
 export function splatBytes(g) {
   const buf = Buffer.alloc(g.length * 32);
   g.forEach((s, i) => {
@@ -218,5 +233,5 @@ export function ksplatBytes(g, level = 1) {
 
 export function makeSamples() {
   const g = sceneGaussians();
-  return { 'scene.ply': plyBytes(g), 'scene.splat': splatBytes(g), 'scene.compressed.ply': compressedPlyBytes(g), 'scene.spz': spzBytes(g), 'scene4.spz': spzV4Bytes(g), 'scene.glb': glbBytes(g), 'scene.ksplat': ksplatBytes(g) };
+  return { 'scene.ply': plyBytes(g), 'scene-sh.ply': plyShBytes(g), 'scene.splat': splatBytes(g), 'scene.compressed.ply': compressedPlyBytes(g), 'scene.spz': spzBytes(g), 'scene4.spz': spzV4Bytes(g), 'scene.glb': glbBytes(g), 'scene.ksplat': ksplatBytes(g) };
 }

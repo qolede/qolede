@@ -557,6 +557,9 @@ export interface KernelsExports {
   gs_idx_ptr(): number;
   gs_project(view: number, fx: number, fy: number, vw: number, vh: number, near: number, every: number, max: number): number;
   gs_proj_ptr(): number;
+  gs_sh_degree(): number;   // 【追加 0.12311】球面調和関数の高次の次数 (0 = 無し)
+  gs_colors(ex: number, ey: number, ez: number): number;
+  gs_cols_ptr(): number;
   // 【追加 0.9801】3DS の物ごとの法線と三角形 (tds.rs)
   tds_obj(v: number, nv: number, f: number, nf: number, sg: number): void;
   tds_emit(list: number, n: number, want: number, tex: number, ntex: number, x0: number, x1: number, x2: number, x3: number): void;

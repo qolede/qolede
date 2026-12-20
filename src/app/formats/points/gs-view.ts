@@ -385,6 +385,7 @@ export const GsView = {
       try { rend.setSplats(data); }
       catch (e) { skip.push(rend.kind); console.debug('3DGS の描き手を替える', e); await attach(); return; }
       lastDir = null;   // 並べ替え直す
+      lastEye = null;   // 見る向きの色も作り直す
       status();
     };
     const status = () => {
@@ -395,6 +396,9 @@ export const GsView = {
 
     // ---- 描く ----
     let lastDir: V3 | null = null;
+    let lastEye: V3 | null = null;   // 【0.12311】見る向きの色を作った目の位置
+    let shTimer = 0;
+    const shDeg = k.gs_sh_degree();
     let dirty = true;
     const draw = () => {
       GsView.raf = 0;
@@ -415,6 +419,17 @@ export const GsView = {
         w: W, h: H, fy: H / 2 / Math.tan(fovy / 2), fx: H / 2 / Math.tan(fovy / 2), near,
         bg: lightBg ? [0.94, 0.94, 0.94] : [0.05, 0.05, 0.06],
       };
+      if (shDeg > 0 && (!lastEye || Math.hypot(eye[0] - lastEye[0], eye[1] - lastEye[1], eye[2] - lastEye[2]) > d.radius * 0.01)) {
+        // 球面調和関数の高次の色は、動きが止まってから作る (数百万個では 1 回に時間がかかる)
+        clearTimeout(shTimer);
+        shTimer = window.setTimeout(() => {
+          if (!live() || !rend || dead) return;
+          const e2 = eyeOf();
+          if (k.gs_colors(e2[0], e2[1], e2[2]) > 0) rend.setColors(new Uint8Array(k.memory.buffer, k.gs_cols_ptr() >>> 0, d.n * 4));
+          lastEye = e2;
+          schedule();
+        }, lastEye ? 120 : 0);
+      }
       try { rend.draw(cam); }
       catch (e) {   // 描き手が止まったら次の描き手で描き直す
         console.debug('3DGS を描けない', e);
@@ -500,7 +515,7 @@ export const GsView = {
     if (!live()) return;
     touch();
     cv.focus?.();
-    GsView.cleanup.push(() => { dead = true; });
+    GsView.cleanup.push(() => { dead = true; clearTimeout(shTimer); });
   },
 
   dispose() {

@@ -23,6 +23,7 @@ export interface GsRenderer {
   canvas: HTMLCanvasElement;
   setSplats(data: Float32Array): void;     // n × 16 個の f32
   setOrder(idx: Uint32Array): void;        // 奥から手前の番号
+  setColors(rgba: Uint8Array | null): void; // 【0.12311】見る向きの色 (RGBA8 / 1 ガウス)。null は 0 次の色
   draw(cam: GsCam): void;
   dispose(): void;
 }
@@ -34,6 +35,8 @@ const TEX_W = 4096;
 const VS = `#version 300 es
 precision highp float; precision highp int;
 uniform highp sampler2D uTex;
+uniform highp sampler2D uCol;
+uniform float uUseCol;
 uniform mat4 uView, uProj;
 uniform vec2 uViewport, uFocal;
 uniform float uNear;
@@ -62,7 +65,9 @@ void main() {
   dv = dl > 1e-9 ? dv / dl : vec2(1.0, 0.0);
   vec2 major = min(sqrt(2.0 * l1), 1024.0) * dv;
   vec2 minor = min(sqrt(2.0 * l2), 1024.0) * vec2(dv.y, -dv.x);
-  vColor = vec4(t1.xyz, t0.w);
+  vec3 rgb = t1.xyz;
+  if (uUseCol > 0.5) rgb = texelFetch(uCol, ivec2(int(aIdx & 4095u), int(aIdx >> 12u)), 0).rgb;
+  vColor = vec4(rgb, t0.w);
   vPos = aCorner;
   vec2 off = aCorner.x * major + aCorner.y * minor;
   gl_Position = vec4(ndc + off * 2.0 / uViewport, 0.0, 1.0);
@@ -85,7 +90,7 @@ function webgl2Renderer(): GsRenderer | null {
   let prog: WebGLProgram;
   try { prog = compileGlProgram(gl, VS, FS); } catch (e) { console.debug('3DGS の WebGL2 のシェーダー', e); return null; }
   const U = (n: string) => gl.getUniformLocation(prog, n);
-  const uTex = U('uTex'), uView = U('uView'), uProj = U('uProj'), uViewport = U('uViewport'), uFocal = U('uFocal'), uNear = U('uNear');
+  const uTex = U('uTex'), uCol = U('uCol'), uUseCol = U('uUseCol'), uView = U('uView'), uProj = U('uProj'), uViewport = U('uViewport'), uFocal = U('uFocal'), uNear = U('uNear');
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
   const cb = gl.createBuffer();
@@ -102,7 +107,8 @@ function webgl2Renderer(): GsRenderer | null {
   gl.vertexAttribDivisor(aIdx, 1);
   gl.bindVertexArray(null);
   const tex = gl.createTexture();
-  let count = 0, ordered = 0;
+  const ctex = gl.createTexture();
+  let count = 0, ordered = 0, useCol = false;
   return {
     kind: 'webgl2', canvas,
     setSplats(data) {
@@ -122,6 +128,18 @@ function webgl2Renderer(): GsRenderer | null {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       count = n;
+    },
+    setColors(rgba) {
+      useCol = !!rgba && rgba.length > 0;
+      if (!useCol || !rgba) return;
+      const n = rgba.length / 4, rows = Math.max(1, Math.ceil(n / TEX_W));
+      gl.bindTexture(gl.TEXTURE_2D, ctex);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      const full = new Uint8Array(TEX_W * rows * 4);
+      full.set(rgba);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, TEX_W, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, full);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     },
     setOrder(idx) {
       gl.bindBuffer(gl.ARRAY_BUFFER, ib);
@@ -143,6 +161,11 @@ function webgl2Renderer(): GsRenderer | null {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.uniform1i(uTex, 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, ctex);
+      gl.uniform1i(uCol, 1);
+      gl.uniform1f(uUseCol, useCol ? 1 : 0);
+      gl.activeTexture(gl.TEXTURE0);
       gl.uniformMatrix4fv(uView, false, cam.view);
       gl.uniformMatrix4fv(uProj, false, cam.proj);
       gl.uniform2f(uViewport, cam.w, cam.h);
@@ -153,7 +176,7 @@ function webgl2Renderer(): GsRenderer | null {
       gl.bindVertexArray(null);
     },
     dispose() {
-      gl.deleteTexture(tex); gl.deleteBuffer(cb); gl.deleteBuffer(ib); gl.deleteVertexArray(vao); gl.deleteProgram(prog);
+      gl.deleteTexture(tex); gl.deleteTexture(ctex); gl.deleteBuffer(cb); gl.deleteBuffer(ib); gl.deleteVertexArray(vao); gl.deleteProgram(prog);
       gl.getExtension('WEBGL_lose_context')?.loseContext();
     },
   };
@@ -165,6 +188,7 @@ struct U { view: mat4x4f, proj: mat4x4f, viewport: vec2f, focal: vec2f, near: f3
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var<storage, read> sp: array<vec4f>;
 @group(0) @binding(2) var<storage, read> order: array<u32>;
+@group(0) @binding(3) var<storage, read> cols: array<u32>;
 struct VOut { @builtin(position) pos: vec4f, @location(0) color: vec4f, @location(1) p: vec2f };
 @vertex fn vs(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> VOut {
   var o: VOut;
@@ -194,7 +218,9 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) color: vec4f, @locatio
   if (vid == 1u) { corner = vec2f(2.0, -2.0); } else if (vid == 2u) { corner = vec2f(-2.0, 2.0); } else if (vid == 3u) { corner = vec2f(2.0, 2.0); }
   let off = corner.x * major + corner.y * minor;
   o.pos = vec4f(ndc + off * 2.0 / u.viewport, 0.0, 1.0);
-  o.color = vec4f(t1.xyz, t0.w);
+  var rgb = t1.xyz;
+  if (u.pad0 > 0.5) { rgb = unpack4x8unorm(cols[i]).rgb; }
+  o.color = vec4f(rgb, t0.w);
   o.p = corner;
   return o;
 }
@@ -231,7 +257,7 @@ async function webgpuRenderer(): Promise<GsRenderer | null> {
     primitive: { topology: 'triangle-strip' },
   });
   const ub = device.createBuffer({ size: 160, usage: BUF.UNIFORM | BUF.COPY_DST });
-  let sb: Gpu | null = null, ob: Gpu | null = null, bind: Gpu | null = null, count = 0, ordered = 0;
+  let sb: Gpu | null = null, ob: Gpu | null = null, cb: Gpu | null = null, bind: Gpu | null = null, count = 0, ordered = 0, useCol = false;
   const mk = (data: ArrayBufferView): Gpu => {
     const b = device.createBuffer({ size: Math.max(16, (data.byteLength + 3) & ~3), usage: BUF.STORAGE | BUF.COPY_DST });
     device.queue.writeBuffer(b, 0, data.buffer, data.byteOffset, data.byteLength);
@@ -241,19 +267,21 @@ async function webgpuRenderer(): Promise<GsRenderer | null> {
     kind: 'webgpu', canvas,
     setSplats(data) { sb?.destroy(); sb = mk(data); count = data.length / 16; bind = null; },
     setOrder(idx) { ob?.destroy(); ob = mk(idx); ordered = idx.length; bind = null; },
+    setColors(rgba) { useCol = !!rgba && rgba.length > 0; if (useCol && rgba) { cb?.destroy(); cb = mk(rgba); bind = null; } },
     draw(cam) {
       if (lost) throw new Error('WebGPU の装置が失われました');
       if (canvas.width !== cam.w) canvas.width = cam.w;
       if (canvas.height !== cam.h) canvas.height = cam.h;
       const ud = new Float32Array(40);
       ud.set(cam.view, 0); ud.set(cam.proj, 16);
-      ud.set([cam.w, cam.h, cam.fx, cam.fy, cam.near, 0, 0, 0], 32);
+      ud.set([cam.w, cam.h, cam.fx, cam.fy, cam.near, useCol ? 1 : 0, 0, 0], 32);
       device.queue.writeBuffer(ub, 0, ud);
       const enc = device.createCommandEncoder();
       const pass = enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), clearValue: { r: cam.bg[0], g: cam.bg[1], b: cam.bg[2], a: 1 }, loadOp: 'clear', storeOp: 'store' }] });
       const n = Math.min(count, ordered);
       if (n && sb && ob) {
-        bind ??= device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ub } }, { binding: 1, resource: { buffer: sb } }, { binding: 2, resource: { buffer: ob } }] });
+        cb ??= mk(new Uint8Array(16));
+        bind ??= device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ub } }, { binding: 1, resource: { buffer: sb } }, { binding: 2, resource: { buffer: ob } }, { binding: 3, resource: { buffer: cb } }] });
         pass.setPipeline(pipe);
         pass.setBindGroup(0, bind);
         pass.draw(4, n);
@@ -261,7 +289,7 @@ async function webgpuRenderer(): Promise<GsRenderer | null> {
       pass.end();
       device.queue.submit([enc.finish()]);
     },
-    dispose() { sb?.destroy(); ob?.destroy(); ub.destroy(); try { ctx.unconfigure?.(); } catch { /* 無視 */ } device.destroy?.(); },
+    dispose() { sb?.destroy(); ob?.destroy(); cb?.destroy(); ub.destroy(); try { ctx.unconfigure?.(); } catch { /* 無視 */ } device.destroy?.(); },
   };
 }
 
@@ -276,6 +304,7 @@ function canvasRenderer(project: GsProject): GsRenderer | null {
     kind: 'canvas', canvas,
     setSplats(data) { total = data.length / 16; },
     setOrder() { /* 並びは部品の中 (gs_project が読む) */ },
+    setColors() { /* 色も部品の中 (gs_project が読む) */ },
     draw(cam) {
       if (canvas.width !== cam.w) canvas.width = cam.w;
       if (canvas.height !== cam.h) canvas.height = cam.h;
