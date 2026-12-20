@@ -16,7 +16,7 @@ import { PlaneCoords } from './plane-coords';
 import { noticeBox } from '../../base/prelude';   // 【追加 0.1635】
 import { OVERLAY_CANVAS_PX } from '../../../common/limits';   // 【追加 0.1116】
 import { htmlButton, htmlEl } from '../../../common/html';   // 【追加 0.1733】htmlEl は 0.1931
-import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { type KernelsExports, takeF64, takeResult, utf16Bytes, withKernels } from '../../../common/kernels';   // 【追加 0.11520】
 
 type Pos = [number, number];   // [経度, 緯度]
 type Geom =
@@ -46,29 +46,20 @@ export const ATTR = '<a href="https://maps.gsi.go.jp/development/ichiran.html" t
 // 【変更 0.652】点が配列で、先頭の 2 つが数かも確かめる。null の点 1 つで地図の前処理全体が例外で止まっていた (0.642 の詳細広範囲追加レビューの X05)
 const okLonLat = (p: unknown): p is Pos => Array.isArray(p) && p.length >= 2 && typeof p[0] === 'number' && typeof p[1] === 'number' &&
   Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90;
-const localOf = (n: Node) => (n as Element).localName || n.nodeName;
-const kidsByName = (el: Element, name: string) => Array.from(el.children).filter(c => localOf(c) === name);
-// 名前空間の接頭辞 (gml: など) によらず、要素の名前 (localName) で子孫を探す
-const allIn = (el: Element | Document) => Array.from(el.getElementsByTagName('*'));
-const byLocal = (el: Element | Document, name: string) => allIn(el).filter(e => localOf(e) === name);
-const firstDeep = (el: Element, name: string) => byLocal(el, name)[0] || null;
-const textOf = (el: Element | null) => (el && el.textContent || '').trim();
 // 【追加 0.575】座標系の名前 (srsName) が平面直角か。系が読めれば番号、読めなければ zone は null。経緯度なら null を返す
 //   EPSG:6669〜6687・2443〜2461、fguid:jgd2011.pr.7、JGD2011 / Japan Plane Rectangular CS VII、JGD2000 / 9 (X, Y)、平面直角座標系第 9 系 など
+// 【変更 0.11520】見分けは計算の部品 (rust/kernels の geo_map.rs の plane_of_srs) に移した。0.11519 までの TS は tests/unit/ref/geo-11520/geo-map.ts
 export function planeOfSrs(srs: string): { zone: number | null; tokyo: boolean } | null {
-  const s = srs.normalize('NFKC');
-  const m = /EPSG(?:\/\d+\/|:[\d.]+:|[^0-9]{0,12})(\d{4,5})\b/i.exec(s)   // 【変更 0.2061】版つきの URN (urn:ogc:def:crs:EPSG:6.18.3:6677) も
-    || /^\s*(\d{4,5})\s*$/.exec(s);
-  if (m) {
-    const inf = PlaneCoords.info({ epsgCode: m[1] });
-    return inf.zone === null ? null : { zone: inf.zone, tokyo: inf.datum === 'tokyo' };
-  }
-  const pr = /\.pr(?:\.|\b)\s*(\d{1,2})?/i.exec(s);
-  if (pr) { const z = Number(pr[1]); return { zone: z >= 1 && z <= 19 ? z : null, tokyo: false }; }
-  const xy = /(?:^|[\s/])(\d{1,2}|[IVX]+)\s*\(\s*[XY]\s*,\s*[XY]\s*\)/i.exec(s);
-  if (xy) return { zone: PlaneCoords.info({ horizontalCoordinateSystemName: xy[1] }).zone, tokyo: false };
-  if (/Plane Rectangular|平面直角|第\s*(\d+|[IVX]+)\s*(座標)?系/i.test(s)) return { zone: PlaneCoords.info({ name: s }).zone, tokyo: /tokyo|旧日本測地系/i.test(s) };
-  return null;
+  const [plane, zone, tokyo] = srsKind(srs);
+  return plane ? { zone: Number.isNaN(zone) ? null : zone, tokyo: tokyo === 1 } : null;
+}
+/** 【追加 0.11520】座標系の名前の見分け (部品の geo_srs_kind): [平面直角か, 系 (NaN は不明), 旧日本測地系か, 知っている経緯度か] */
+function srsKind(srs: string): Float64Array {
+  return withKernels((k, put) => {
+    const p = put(utf16Bytes(srs));
+    k.geo_srs_kind(p.ptr, srs.length);
+    return takeF64(k);
+  });
 }
 
 // 【追加 0.2061】GeoJSON (2008 年の版) の crs の名前。type が name なら properties.name、EPSG なら properties.code、OGC なら properties.urn
@@ -109,11 +100,10 @@ function mapCoords(g: Geom | null, f: (a: GeoPt) => GeoPt | null, depth = 0): Ge
 
 // 【追加 0.1116】LatLonBox の 4 隅 (左下・右下・右上・左上、[経度, 緯度])。rotation は箱の中心まわりの反時計回りの角度 (度)。
 // 回すときは東西の度を cos(緯度) で縮めた平らな面で回す (箱の形が地図の上で崩れないように)
+// 【変更 0.11520】計算は部品 (geo_map.rs の overlay_corners、三角関数は JS の Math)
 export function overlayCorners(n: number, s: number, e: number, w: number, rot: number): Pos[] {
-  const cx = (e + w) / 2, cy = (n + s) / 2, k = Math.max(Math.cos(cy * Math.PI / 180), 0.01);
-  const hx = (e - w) / 2 * k, hy = (n - s) / 2;
-  const a = rot * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a);
-  return ([[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]] as Pos[]).map(([x, y]) => [cx + (x * c - y * sn) / k, cy + x * sn + y * c] as Pos);
+  const c = withKernels(k => { k.geo_overlay_corners(n, s, e, w, rot); return takeF64(k); });
+  return [0, 2, 4, 6].map(i => [c[i], c[i + 1]] as Pos);
 }
 // 【追加 0.1116】KMZ の中の画像の名前を、KML の場所から決める (相対の名前・./・../ と %xx)。外 (http・file・絶対の道) は null
 export function kmzEntryOf(href: string, kmlPath: string): string | null {
@@ -208,10 +198,6 @@ export function ensureLeafletCss() {
   }
 }
 
-/** 【追加 0.814】KML の Google の拡張の名前空間 */
-const GX_NS = 'http://www.google.com/kml/ext/2.2';
-/** 【追加 0.814】GML で経緯度として読める座標系の名前 (平面直角は planeOfSrs で先に見分ける) */
-const GEO_SRS = /CRS:?84|EPSG(?:\/\d+\/|:[\d.]+:|[^0-9]{0,12})(4326|4979|4258|4612|6667|6668|6697)\b|^\s*(4326|4979|4258|4612|6667|6668|6697)\s*$|JGD\s*20(00|11|24)|fguid/i;
 /** 【追加 0.1931】地図の吹き出しの表 (見出し・値の 2 列、文字は textContent で入れる)。add で行を足す。0.1911 までは地図 (GeoMap.popup) と
  *  重ね地図 (GeoOverlay の地番・DM・CAD・グリッド・Shapefile の 5 か所) が、同じ表と行の作り方をそれぞれ書いていた (36 回目のレビュー RF2) */
 export function popTable(rows: Iterable<readonly [string, string]> = []) {
@@ -220,6 +206,27 @@ export function popTable(rows: Iterable<readonly [string, string]> = []) {
   const add = (a: string, b: string) => { const tr = htmlEl('tr'); tr.append(htmlEl('th', null, a), htmlEl('td', null, b)); t.appendChild(tr); };
   for (const [a, b] of rows) add(a, b);
   return { t, add };
+}
+/** 【追加 0.11520】部品で KML・GML・TopoJSON を読み、JSON の結果を Conv にする。座標の NaN は JSON で null と書かれるので、印があれば座標の所だけ NaN に戻す */
+function geoConv(text: string, run: (k: KernelsExports, p: number) => void): Conv {
+  const [c, nan] = withKernels((k, put) => {
+    const p = put(utf16Bytes(text));
+    run(k, p.ptr);
+    return [JSON.parse(new TextDecoder().decode(takeResult(k))) as Conv & { err?: string }, takeF64(k)[0] === 1] as const;
+  });
+  if (c.err === 'JSON') JSON.parse(text);   // 部品が JSON として読めなかった: JSON.parse と同じ例外を出す
+  if (c.err) throw new FormatError(c.err);
+  if (nan) {
+    const fix = (x: unknown): void => { if (Array.isArray(x)) x.forEach((y, i) => { if (y === null) x[i] = NaN; else fix(y); }); };
+    const geom = (g: { coordinates?: unknown; geometries?: unknown } | null): void => {
+      if (!g) return;
+      fix(g.coordinates);
+      if (Array.isArray(g.geometries)) g.geometries.forEach(geom);
+    };
+    for (const f of c.features) geom(f.geometry as never);
+    for (const o of c.overlays || []) fix(o.corners);
+  }
+  return c;
 }
 export const GeoMap = {
   map: null as L.Map | null,
@@ -264,11 +271,11 @@ export const GeoMap = {
   // GeoJSON (TopoJSON も) を地図に置く形にする。座標系が平面直角座標なら緯度経度にする
   fromGeoJson(text: string, opts: PlaneOpts = {}): Conv {
     const v = JSON.parse(text);
-    if (v && v.type === 'Topology') return GeoMap.fromTopoJson(v);   // 【追加 0.1116】
+    if (v && v.type === 'Topology') return GeoMap.fromTopoJson(text);   // 【追加 0.1116】【変更 0.11520】文字のまま部品へ
     const notes: string[] = [];
     const crs = geoJsonCrsName(v && v.crs);   // 【変更 0.2061】name のほか EPSG (code)・OGC (urn) の書き方も (GDAL の GeoJSON の読み取りと同じ)
     const plane0 = crs ? planeOfSrs(crs) : null;
-    if (crs && !plane0 && !GEO_SRS.test(crs.normalize('NFKC'))) notes.push('座標系 ' + crs + ' は経緯度でないかもしれません');
+    if (crs && !plane0 && srsKind(crs)[3] !== 1) notes.push('座標系 ' + crs + ' は経緯度でないかもしれません');
     let feats: Feat[] = [];
     if (v && v.type === 'FeatureCollection' && Array.isArray(v.features)) feats = v.features;
     else if (v && v.type === 'Feature') feats = [v];
@@ -299,366 +306,19 @@ export const GeoMap = {
     if (outside) notes.push('日本の外になる座標 ' + outside.toLocaleString('ja-JP') + ' 点は描いていません (系か X↔Y を確かめてください)');
     return { features: out, notes, plane: { auto: plane0?.zone ?? null, need: false, outside } };
   },
-  // 【追加 0.1116】TopoJSON (topojson-specification 1.0): 線は共有の弧 (arcs) の番号の並びで、~i (負) は i 番の弧を逆向きに使う。
-  // transform (scale・translate) があれば、弧の点は前の点からの差 (整数) で、点の図形の座標はそのまま整数 (どちらも x × scale + translate)。
-  // objects のそれぞれを地物の集まりとして GeoJSON の形に直す (objects が 2 つ以上なら、どれから来たかを属性「オブジェクト」に入れる)
-  fromTopoJson(t: any): Conv {
-    const notes: string[] = [];
-    const tf = t.transform && Array.isArray(t.transform.scale) && Array.isArray(t.transform.translate) ? t.transform : null;
-    const sx = tf ? Number(tf.scale[0]) : 1, sy = tf ? Number(tf.scale[1]) : 1, tx = tf ? Number(tf.translate[0]) : 0, ty = tf ? Number(tf.translate[1]) : 0;
-    const arcsIn: unknown[] = Array.isArray(t.arcs) ? t.arcs : [];
-    let badArc = 0;
-    const arcs: Pos[][] = arcsIn.map(a => {
-      if (!Array.isArray(a)) { badArc++; return []; }
-      let x = 0, y = 0;
-      const out: Pos[] = [];
-      for (const p of a) {
-        if (!Array.isArray(p) || typeof p[0] !== 'number' || typeof p[1] !== 'number') { badArc++; continue; }
-        if (tf) { x += p[0]; y += p[1]; out.push([x * sx + tx, y * sy + ty]); } else out.push([p[0], p[1]]);
-      }
-      return out;
-    });
-    const pt = (p: unknown): Pos | null => Array.isArray(p) && typeof p[0] === 'number' && typeof p[1] === 'number' ? (tf ? [p[0] * sx + tx, p[1] * sy + ty] : [p[0], p[1]]) : null;
-    const line = (ids: unknown): Pos[] => {
-      const out: Pos[] = [];
-      if (!Array.isArray(ids)) return out;
-      for (const i of ids) {
-        if (typeof i !== 'number' || !Number.isInteger(i)) { badArc++; continue; }
-        const a = arcs[i < 0 ? ~i : i];
-        if (!a) { badArc++; continue; }
-        const seq = i < 0 ? a.toReversed() : a;
-        // 続く弧の最初の点は前の弧の最後の点と同じなので省く
-        seq.forEach((q, k) => { if (k > 0 || !out.length) out.push(q); });
-      }
-      return out;
-    };
-    // 【変更 0.5611】集まりの入れ子は GC_DEPTH 段まで。0.5601 までは限りなくたどり、5 千段ほどで RangeError (英語の理由) になり地図が出なかった
-    let deep = 0;
-    const geom = (g: any, depth = 0): Geom | null => {
-      if (!g || typeof g !== 'object') return null;
-      if (depth > GC_DEPTH) { deep++; return null; }
-      switch (g.type) {
-        case 'Point': { const p = pt(g.coordinates); return p ? { type: 'Point', coordinates: p } : null; }
-        case 'MultiPoint': return ({ type: 'MultiPoint', coordinates: Array.isArray(g.coordinates) ? g.coordinates.map(pt).filter(Boolean) : [] } as unknown as Geom);
-        case 'LineString': return { type: 'LineString', coordinates: line(g.arcs) };
-        case 'MultiLineString': return ({ type: 'MultiLineString', coordinates: Array.isArray(g.arcs) ? g.arcs.map(line) : [] } as unknown as Geom);
-        case 'Polygon': return { type: 'Polygon', coordinates: Array.isArray(g.arcs) ? g.arcs.map(line) : [] };
-        case 'MultiPolygon': return ({ type: 'MultiPolygon', coordinates: Array.isArray(g.arcs) ? g.arcs.map((p: unknown) => Array.isArray(p) ? p.map(line) : []) : [] } as unknown as Geom);
-        case 'GeometryCollection': return { type: 'GeometryCollection', geometries: Array.isArray(g.geometries) ? g.geometries.map((x: unknown) => geom(x, depth + 1)).filter((x: Geom | null): x is Geom => !!x) : [] };
-        default: return null;   // 型の無いもの (null 図形) は描かない
-      }
-    };
-    const features: Feat[] = [];
-    const objs = t.objects && typeof t.objects === 'object' ? Object.entries(t.objects as Record<string, any>) : [];
-    for (const [name, o] of objs) {
-      const list = o && o.type === 'GeometryCollection' && Array.isArray(o.geometries) ? o.geometries : [o];
-      for (const g of list) {
-        const props: Record<string, unknown> = { ...(g && g.properties && typeof g.properties === 'object' ? g.properties : {}) };
-        if (g && g.id !== undefined) props.id = g.id;
-        if (objs.length > 1) props['オブジェクト'] = name;
-        features.push({ type: 'Feature', properties: props, geometry: geom(g) });
-      }
-    }
-    if (badArc) notes.push('読めない弧の番号・点 ' + badArc.toLocaleString('ja-JP') + ' 個は省いています');
-    if (deep) notes.push('図形の集まりの入れ子が ' + GC_DEPTH + ' 段より深い所の図形 ' + deep.toLocaleString('ja-JP') + ' 個は描いていません');
-    if (!objs.length) notes.push('TopoJSON の objects がありません');
-    return { features, notes };
+  // 【変更 0.11520】TopoJSON・KML・GML の読みは計算の部品 (rust/kernels の geo_map.rs の geo_topo・geo_kml・geo_gml) に移した。XML は部品の xml.rs で読み
+  //   (DOMParser を使わない)、結果は GeoJSON の形の JSON。0.11519 までの TS (fromTopoJson・xml・fromKml・fromGml) は tests/unit/ref/geo-11520/geo-map.ts
+  // TopoJSON (topojson-specification 1.0): 線は共有の弧 (arcs) の番号の並びで、~i (負) は i 番の弧を逆向きに使う。objects のそれぞれを地物の集まりにする
+  fromTopoJson(text: string): Conv {
+    return geoConv(text, (k, p) => k.geo_topo(p, text.length));
   },
-  xml(text: string) {
-    const doc = new DOMParser().parseFromString(text, 'application/xml');
-    if (xmlParserError(doc)) throw new FormatError('XML として読み取れません');
-    return doc;
-  },
-  // KML: Placemark ごとに 1 つ。座標は「経度,緯度[,高さ]」を空白で区切って並べたもの
+  // KML: Placemark ごとに 1 つ。描き方 (Style・StyleMap)・表示しない指定 (visibility)・地図の画像 (GroundOverlay) も
   fromKml(text: string): Conv {
-    const doc = GeoMap.xml(text);
-    let tracks = 0;   // 【追加 0.814】
-    let deep = 0;   // 【追加 0.5611】入れ子が深すぎて描かない図形
-    let badOverlay = 0;   // 【追加 0.1116】
-    // 【修正 0.825】コンマの前後の空白 (手書きの「135.1, 35.1, 0」) は詰めてから区切る。0.824 までは空白で 3 つに割れ、「135.1,」の
-    // 空の緯度が Number('') = 0 になって、緯度 0° (アフリカの沖) に点が出た。空の成分は 0 にせず、その組を捨てる
-    const coords = (el: Element | null): Pos[] => textOf(el).replace(/\s*,\s*/g, ',').split(/\s+/).filter(Boolean)
-      .map(t => t.split(',')).filter(a => a.length >= 2 && a[0] !== '' && a[1] !== '').map(a => [Number(a[0]), Number(a[1])] as Pos);
-    const geom = (g: Element, depth = 0): Geom | null => {
-      if (depth > GC_DEPTH) { deep++; return null; }   // 【追加 0.5611】
-      switch (localOf(g)) {
-        case 'Point': { const c = coords(firstDeep(g, 'coordinates'))[0]; return c ? { type: 'Point', coordinates: c } : null; }
-        case 'LineString': case 'LinearRing': return { type: 'LineString', coordinates: coords(firstDeep(g, 'coordinates')) };
-        case 'Polygon': {
-          const rings = [...kidsByName(g, 'outerBoundaryIs'), ...kidsByName(g, 'innerBoundaryIs')].map(b => coords(firstDeep(b, 'coordinates')));
-          return { type: 'Polygon', coordinates: rings };
-        }
-        case 'MultiGeometry': return { type: 'GeometryCollection', geometries: Array.from(g.children).map(c => geom(c, depth + 1)).filter((x): x is Geom => !!x) };
-        // 【追加 0.814】Google の拡張の軌跡 (gx:Track・gx:MultiTrack)。gx:coord の「経度 緯度 高さ」(空白区切り) を線にする (時刻は使わない)。
-        // 0.766 までは知らない図形として黙って省き、地点と混ざると全部を描いたように見えた (0.701 のレビューの KML 軌跡省略)
-        case 'Track': {
-          if (g.namespaceURI !== GX_NS) return null;
-          const c = kidsByName(g, 'coord').map(e => textOf(e).split(/\s+/).map(Number)).filter(a => a.length >= 2 && Number.isFinite(a[0]) && Number.isFinite(a[1])).map(a => [a[0], a[1]] as Pos);
-          tracks++;
-          return c.length === 1 ? { type: 'Point', coordinates: c[0] } : { type: 'LineString', coordinates: c };
-        }
-        case 'MultiTrack':
-          if (g.namespaceURI !== GX_NS) return null;
-          return { type: 'GeometryCollection', geometries: Array.from(g.children).map(c => geom(c, depth + 1)).filter((x): x is Geom => !!x) };
-        default: return null;
-      }
-    };
-    // 【追加 0.691】表示の指定 (visibility): 地物か、その上のフォルダー・文書のどれかが 0 (false) なら描かない (OGC KML 2.2。0.680 のレビューの地図の可視性)
-    // 【修正 0.760】visibility 要素を 1 回だけ集め、0 (false) を持つ要素を Set にする (各要素の最初の visibility だけ。0.755 までと同じ決まり)。
-    // 0.755 までは地物ごとに先祖の子を全部並べ直したので、Document 直下に N 件あると 2 乗の時間 (8000 件で 3〜6 秒) だった
-    const hiddenSet = new Set<Element>();
-    {
-      const seen = new Set<Element>();
-      for (const v of byLocal(doc, 'visibility')) {
-        const p = v.parentElement;
-        if (!p || seen.has(p)) continue;
-        seen.add(p);
-        if (/^(0|false)$/i.test(textOf(v).trim())) hiddenSet.add(p);
-      }
-    }
-    const hidden = (el: Element) => {
-      for (let e: Element | null = el; e; e = e.parentElement) if (hiddenSet.has(e)) return true;
-      return false;
-    };
-    // 【追加 0.691】描き方 (Style・styleUrl・StyleMap の normal) の PolyStyle の fill・outline と色。0.680 までは塗りなしの面も塗っていた (0.680 のレビューの KML ポリゴンの塗り)
-    const styles = new Map<string, Element>();
-    for (const st of byLocal(doc, 'Style')) { const id = st.getAttribute('id'); if (id) styles.set(id, st); }
-    const maps = new Map<string, string>();
-    for (const sm of byLocal(doc, 'StyleMap')) {
-      const id = sm.getAttribute('id');
-      const normal = kidsByName(sm, 'Pair').find(pr => textOf(kidsByName(pr, 'key')[0] || null).trim() === 'normal');
-      const u = normal ? textOf(kidsByName(normal, 'styleUrl')[0] || null).trim() : '';
-      if (id && u) maps.set(id, u);
-    }
-    const styleOf = (pm: Element): Element | null => {
-      const inline = kidsByName(pm, 'Style')[0];
-      if (inline) return inline;
-      let u = textOf(kidsByName(pm, 'styleUrl')[0] || null).trim();
-      for (let i = 0; i < 3 && u.startsWith('#'); i++) {
-        const id = u.slice(1);
-        if (styles.has(id)) return styles.get(id) || null;
-        u = maps.get(id) || '';
-      }
-      return null;
-    };
-    const kmlColor = (el: Element | undefined) => {   // aabbggrr
-      const t = el ? textOf(el).trim() : '';
-      if (!/^[0-9a-f]{8}$/i.test(t)) return null;
-      return { css: '#' + t.slice(6, 8) + t.slice(4, 6) + t.slice(2, 4), a: parseInt(t.slice(0, 2), 16) / 255 };
-    };
-    const featStyle = (pm: Element): FeatStyle | undefined => {
-      const st = styleOf(pm);
-      if (!st) return undefined;
-      const out: FeatStyle = {};
-      const ps = kidsByName(st, 'PolyStyle')[0], ls = kidsByName(st, 'LineStyle')[0];
-      if (ps) {
-        const f = kidsByName(ps, 'fill')[0], o = kidsByName(ps, 'outline')[0];
-        if (f) out.fill = !/^(0|false)$/i.test(textOf(f).trim());
-        if (o) out.stroke = !/^(0|false)$/i.test(textOf(o).trim());
-        const c = kmlColor(kidsByName(ps, 'color')[0]);
-        if (c) { out.fillColor = c.css; out.fillOpacity = c.a; }
-      }
-      if (ls) {
-        const c = kmlColor(kidsByName(ls, 'color')[0]);
-        if (c) { out.color = c.css; out.opacity = c.a; }
-        const w = Number(textOf(kidsByName(ls, 'width')[0] || null));
-        if (w > 0) out.weight = w;
-      }
-      return Object.keys(out).length ? out : undefined;
-    };
-    const features: Feat[] = [];
-    let hiddenN = 0;
-    for (const pm of byLocal(doc, 'Placemark')) {
-      if (hidden(pm)) { hiddenN++; continue; }
-      const props: Record<string, unknown> = {};
-      const nm = kidsByName(pm, 'name')[0], ds = kidsByName(pm, 'description')[0];
-      if (nm) props['名前'] = textOf(nm);
-      if (ds) props['説明'] = textOf(ds);
-      for (const d of byLocal(pm, 'Data')) props[d.getAttribute('name') || '?'] = textOf(firstDeep(d, 'value'));
-      for (const d of byLocal(pm, 'SimpleData')) props[d.getAttribute('name') || '?'] = textOf(d);
-      const g = Array.from(pm.children).map(c => geom(c)).find(x => x);
-      features.push({ type: 'Feature', properties: props, geometry: g || null, style: featStyle(pm) });
-    }
-    // 【追加 0.1116】GroundOverlay (地図に貼る画像)。LatLonBox (北・南・東・西と、中心まわりの反時計回りの回転) か gx:LatLonQuad (4 隅) の位置に貼る。
-    // 画像は KMZ の中のものだけ読む (インターネットや PC の別の場所からは読まない)。色の aa は不透明度
-    const overlays: GroundOverlay[] = [];
-    for (const go of byLocal(doc, 'GroundOverlay')) {
-      if (hidden(go)) { hiddenN++; continue; }
-      const icon = kidsByName(go, 'Icon')[0];
-      const href = icon ? textOf(kidsByName(icon, 'href')[0] || null) : '';
-      const nm = textOf(kidsByName(go, 'name')[0] || null);
-      const col = kmlColor(kidsByName(go, 'color')[0]);
-      const order = Number(textOf(kidsByName(go, 'drawOrder')[0] || null)) || 0;
-      let corners: Pos[] | null = null, quad = false;
-      const box = kidsByName(go, 'LatLonBox')[0];
-      const q = byLocal(go, 'LatLonQuad').find(e => e.namespaceURI === GX_NS);
-      if (q) {
-        const c = coords(firstDeep(q, 'coordinates'));
-        if (c.length === 4 && c.every(okLonLat)) { corners = c; quad = true; }
-      } else if (box) {
-        const num = (n: string) => Number(textOf(kidsByName(box, n)[0] || null));
-        const n = num('north'), so = num('south'), e = num('east'), w = num('west'), rot = num('rotation') || 0;
-        if ([n, so, e, w].every(isFinite) && n > so && Math.abs(n) <= 90 && Math.abs(so) <= 90) {
-          const ee = e < w ? e + 360 : e;   // 日付変更線をまたぐ箱
-          corners = overlayCorners(n, so, ee, w, rot);
-        }
-      }
-      if (!href || !corners) { badOverlay++; continue; }
-      overlays.push({ href, corners, opacity: col ? col.a : 1, name: nm, quad, order });
-    }
-    overlays.sort((a, b) => a.order - b.order);
-    const notes = hiddenN ? ['表示しない指定 (visibility) の地物 ' + hiddenN.toLocaleString('ja-JP') + ' 件は描いていません'] : [];
-    if (badOverlay) notes.push('位置か画像の指定が読めない地図の画像 (GroundOverlay) ' + badOverlay.toLocaleString('ja-JP') + ' 枚は貼っていません');
-    if (tracks) notes.push('軌跡 (gx:Track) ' + tracks.toLocaleString('ja-JP') + ' 本は、時刻を使わずに線で描いています');   // 【追加 0.814】
-    if (deep) notes.push('図形の集まり (MultiGeometry) の入れ子が ' + GC_DEPTH + ' 段より深い所の図形 ' + deep.toLocaleString('ja-JP') + ' 個は描いていません');   // 【追加 0.5611】
-    return { features, notes, overlays };
+    return geoConv(text, (k, p) => k.geo_kml(p, text.length));
   },
-  // GML: 図形 (Point・LineString・Curve・Polygon・Surface・LinearRing) を探し、その持ち主の要素を地物とする。
-  // 座標の順は座標系の名前で決める (EPSG:4326・6668 などは緯度・経度。名前の無いときは値の大きさで見る)
+  // GML: 図形を探し、その持ち主の要素を地物とする。座標の順は座標系の名前と値で決め、平面直角座標は系が分かれば緯度経度に直す
   fromGml(text: string, opts: PlaneOpts = {}): Conv {
-    const doc = GeoMap.xml(text);
-    const notes: string[] = [];
-    // 【変更 0.575】平面直角座標は系が分かれば緯度経度に直す。0.574 までは描かずに理由を出していた
-    const zones = new Set<number>();
-    let need = false, tokyo = false, outside = 0, sawPlane = false, uneven = 0;
-    const unknownSrs = new Set<string>();   // 【追加 0.814】
-    const srsOf = (el: Element | null): string => {
-      for (let e = el; e; e = e.parentElement) { const s = e.getAttribute('srsName'); if (s) return s; }
-      return '';
-    };
-    const nums = (el: Element | null) => textOf(el).split(/[\s,]+/).filter(Boolean).map(Number);
-    // 【変更 0.652】数の並びを持つ要素 (posList・pos・coordinates) を先に決め、その要素自身と祖先から次元・座標系を読む。
-    // 0.640 までは外側の要素から次元を決めていて、posList 自身の srsDimension="3" を見ず、高さを次の経度として読んでいた (0.642 の詳細広範囲追加レビューの X04)
-    const dimOf = (e: Element, dimHint?: number) => {
-      const d0 = Number(e.getAttribute('srsDimension') || (e.closest('[srsDimension]') || e).getAttribute('srsDimension')) || dimHint || 2;
-      return d0 >= 2 && d0 <= 4 && Number.isInteger(d0) ? d0 : 2;   // 【修正 0.506】負の値 (srsDimension="-1") で下のループが終わらなかった
-    };
-    // GML の座標の要素 (posList・pos・coordinates、または それらを中に持つ要素) を点の並び (経度・緯度の 2 つ) にする。
-    // dimHint は座標の次元の指定が無いときの次元。旧日本測地系なら tokyo に印を付けて空を返す
-    const pts = (el: Element, dimHint?: number): Pos[] => {
-      const self = localOf(el) === 'posList' || localOf(el) === 'pos' || localOf(el) === 'coordinates' ? el : null;
-      const list = self ? null : firstDeep(el, 'posList');
-      const posEls = self || list ? [] : byLocal(el, 'pos');
-      const coordEl = self || list || posEls.length ? null : firstDeep(el, 'coordinates');
-      const src = self || list || posEls[0] || coordEl || el;
-      const srs = srsOf(src);
-      const pl0 = planeOfSrs(srs);
-      if (pl0?.tokyo) { tokyo = true; return []; }
-      const out: number[][] = [];
-      const take = (raw: number[], dim: number) => {
-        if (raw.length % dim) uneven++;   // 【追加 0.652】数の個数が次元で割り切れない
-        for (let i = 0; i + 1 < raw.length; i += dim) out.push([raw[i], raw[i + 1]]);
-      };
-      // 【追加 0.691】coordinates は点の区切り (ts、既定は空白)・成分の区切り (cs、既定は ,)・小数点 (decimal) で読み、点ごとに先頭の 2 つを使う (GML の決まり)。
-      // 0.680 までは空白と , で全部をばらして 2 つずつ組み、高さ付きの点や区切りを変えた coordinates を別の点として読んでいた (0.680 のレビューの GML 座標の組)
-      const ce = self && localOf(self) === 'coordinates' ? self : (!self && !list && !posEls.length ? coordEl : null);
-      if (ce) {
-        const ts = ce.getAttribute('ts') || ' ', cs = ce.getAttribute('cs') || ',', dec = ce.getAttribute('decimal') || '.';
-        const tuples = /^\s+$/.test(ts) ? textOf(ce).trim().split(/\s+/) : textOf(ce).trim().split(ts).map(t => t.trim());
-        for (const tp of tuples) {
-          if (!tp) continue;
-          const c = tp.split(cs).map(x => Number(dec === '.' ? x.trim() : x.trim().split(dec).join('.')));
-          if (c.length >= 2) out.push([c[0], c[1]]); else uneven++;
-        }
-      }
-      else if (posEls.length) for (const p of posEls) take(nums(p), dimOf(p, dimHint));   // pos は 1 点ずつ、それぞれの次元で
-      else if (self || list) take(nums(self || list), dimOf(src, dimHint));
-      // 座標系の名前が無くても、値が経緯度の範囲を明らかに超えていれば平面直角とみる (系は選んでもらう)
-      const plane = pl0 || (!srs && out.some(a => Math.abs(a[0]) > 180 || Math.abs(a[1]) > 180) ? { zone: null, tokyo: false } : null);
-      if (plane) {
-        sawPlane = true;
-        if (plane.zone) zones.add(plane.zone);
-        const zone = opts.zone || plane.zone;
-        if (!zone) { need = true; return []; }
-        const res: Pos[] = [];
-        for (const a of out) {
-          const [lat, lon] = opts.swap ? PlaneCoords.toLatLon(zone, a[1], a[0]) : PlaneCoords.toLatLon(zone, a[0], a[1]);   // 引数は (X 北, Y 東)
-          if (Number.isFinite(lat) && Number.isFinite(lon) && lat >= 20 && lat <= 46 && lon >= 122 && lon <= 154) res.push([lon, lat]);
-          else outside++;
-        }
-        return res;
-      }
-      // 【追加 0.814】座標系の名前があって、平面直角でも、知っている経緯度 (CRS84・EPSG の 4326・4979・4258・4612・6667・6668・6697、JGD2000・2011・2024 の名前) でもなければ描かない。
-      // 0.766 までは経緯度とみなし、EPSG:3857 (m) の (139, 35) を経度 139°・緯度 35° に置いた (0.701 のレビューの GML 未対応投影座標)
-      if (srs && !GEO_SRS.test(srs.normalize('NFKC'))) { unknownSrs.add(srs); return []; }
-      // 緯度・経度の順か: 座標系の名前 (CRS84 は経度・緯度)、無ければ日本の範囲で見分ける
-      // 【修正 0.875】名前が緯度・経度の順を示していても、先頭の点が明らかに経度・緯度 (1 つ目が 90 を超え 2 つ目が 90 以下、または 1 つ目が日本の経度・
-      // 2 つ目が日本の緯度) なら経度が先とする。GML 2 (WFS 1.0・GDAL の GML2 出力) の srsName="EPSG:4326" などは経度,緯度で書く慣わしで、
-      // 0.874 までは緯度と経度を取り違え、日本の座標がすべて範囲の外になって 1 つも描けなかった (0.848 のレビュー B2)。緯度が先の正しいデータは変わらない
-      // 【変更 0.887】順の見分けは図形の全部の点で数え、多い方を採る。どの点でも決まらない図形は、同じ座標系の名前で先に決まった順に合わせる。
-      // 0.886 までは図形ごとの先頭の点だけで決め、先頭が曖昧な図形は名前の既定に戻って、同じファイルの中で図形ごとに順が分かれ得た (0.875 のレビューの 875-I2)
-      const lonClear = (a: number[]) => (Math.abs(a[0]) > 90 && Math.abs(a[1]) <= 90) || (a[0] >= 122 && a[0] <= 154 && a[1] >= 20 && a[1] <= 46);
-      const latClear = (a: number[]) => (Math.abs(a[0]) <= 90 && Math.abs(a[1]) > 90) || (a[0] >= 20 && a[0] <= 46 && a[1] >= 122 && a[1] <= 154);
-      let nLon = 0, nLat = 0;
-      for (const a of out) { if (lonClear(a)) nLon++; else if (latClear(a)) nLat++; }
-      const memoKey = srs || '';
-      let latFirst: boolean;
-      if (/CRS84/i.test(srs)) latFirst = false;
-      else if (nLon !== nLat) { latFirst = nLat > nLon; orderMemo.set(memoKey, latFirst); }
-      else if (orderMemo.has(memoKey)) latFirst = orderMemo.get(memoKey)!;
-      else latFirst = /(4326|6668|4612|6697|JGD20|fguid)/i.test(srs);
-      return out.map(a => (latFirst ? [a[1], a[0]] : [a[0], a[1]]) as Pos);
-    };
-    const orderMemo = new Map<string, boolean>();   // 【追加 0.887】座標系の名前ごとに、点で決まった緯度・経度の順 (true は緯度が先)
-    const GEOMS = ['Point', 'LineString', 'Curve', 'Polygon', 'Surface', 'LinearRing', 'MultiPoint', 'MultiCurve', 'MultiSurface', 'MultiLineString', 'MultiPolygon'];
-    // GML の図形の要素を GeoJSON の図形にする (知らない種類は null)
-    const geom = (g: Element): Geom | null => {
-      switch (localOf(g)) {
-        case 'Point': { const p = pts(g)[0]; return p ? { type: 'Point', coordinates: p } : null; }
-        case 'LineString': case 'LinearRing': return { type: 'LineString', coordinates: pts(g) };
-        case 'Curve': {
-          // 【変更 0.691】Curve の segments の区間を順につなぐ (つなぎ目の同じ点は 1 つに)。0.680 までは最初の区間だけを描いていた (0.653 のレビューの X29)
-          const segs = byLocal(g, 'segments')[0];
-          const parts = segs ? Array.from(segs.children).map(sg => pts(sg)) : [pts(g)];
-          const line: Pos[] = [];
-          for (const ps of parts) for (const q of ps) { const last = line[line.length - 1]; if (!last || last[0] !== q[0] || last[1] !== q[1]) line.push(q); }
-          return { type: 'LineString', coordinates: line };
-        }
-        case 'Polygon': case 'Surface': {
-          // 【変更 0.691】外周 (exterior) を先に、内周 (interior) を後に並べる。Surface のパッチが 2 つ以上なら MultiPolygon にする。
-          // 0.680 までは全部の輪を 1 つの Polygon に並べ、2 つ目のパッチの外周を穴として描いていた (0.653 のレビューの X43)
-          const ringsOf = (pg: Element): Pos[][] => {
-            const ext = byLocal(pg, 'exterior').flatMap(e => byLocal(e, 'LinearRing')).map(r => pts(r));
-            const int = byLocal(pg, 'interior').flatMap(e => byLocal(e, 'LinearRing')).map(r => pts(r));
-            const any = ext.length ? ext.concat(int) : byLocal(pg, 'LinearRing').map(r => pts(r));
-            return any.length ? any : [pts(pg)];
-          };
-          const patches = localOf(g) === 'Surface' ? allIn(g).filter(e => ['PolygonPatch', 'Polygon', 'Triangle', 'Rectangle'].includes(localOf(e))) : [];
-          if (patches.length > 1) return ({ type: 'MultiPolygon', coordinates: patches.map(ringsOf) } as unknown as Geom);
-          return { type: 'Polygon', coordinates: ringsOf(patches[0] || g) };
-        }
-        default: {   // Multi…: 中の図形をまとめる
-          const inPoly = (c: Element) => { for (let p = c.parentElement; p && p !== g; p = p.parentElement) if (['Polygon', 'Surface'].includes(localOf(p))) return true; return false; };
-          const inner = allIn(g).filter(c => ['Point', 'LineString', 'Curve', 'Polygon', 'Surface'].includes(localOf(c)) && !inPoly(c));
-          return { type: 'GeometryCollection', geometries: inner.map(geom).filter((x): x is Geom => !!x) };
-        }
-      }
-    };
-    const features: Feat[] = [];
-    const all = allIn(doc).filter(e => GEOMS.includes(localOf(e)));
-    // 別の図形の中にある図形 (Polygon の中の LinearRing など) は外側の図形で描く
-    const tops = all.filter(e => { for (let p = e.parentElement; p; p = p.parentElement) if (GEOMS.includes(localOf(p))) return false; return true; });
-    for (const g of tops) {
-      // 持ち主の地物: 図形を持つ属性の要素の、その上の要素
-      const prop = g.parentElement, owner = prop && prop.parentElement;
-      const props: Record<string, unknown> = {};
-      if (owner && owner !== doc.documentElement) {
-        props['種類'] = localOf(owner);
-        for (const c of Array.from(owner.children)) {
-          if (c === prop || c.children.length) continue;
-          const t = textOf(c);
-          if (t) props[localOf(c)] = t;
-        }
-        const id = owner.getAttributeNS('http://www.opengis.net/gml/3.2', 'id') || owner.getAttribute('gml:id');
-        if (id) props['gml:id'] = id;
-      }
-      features.push({ type: 'Feature', properties: props, geometry: geom(g) });
-    }
-    if (tokyo) notes.push('旧日本測地系 (Tokyo Datum) の図形は数百 m ずれるので描いていません');
-    if (unknownSrs.size) notes.push('対応していない座標系 (' + [...unknownSrs].slice(0, 3).join('、') + (unknownSrs.size > 3 ? ' ほか' : '') + ') の図形は描いていません');   // 【追加 0.814】
-    if (outside) notes.push('日本の外になる座標 ' + outside.toLocaleString('ja-JP') + ' 点は描いていません (系か X↔Y を確かめてください)');
-    if (uneven) notes.push('座標の数が次元 (srsDimension) で割り切れない並び ' + uneven.toLocaleString('ja-JP') + ' 個があります (余りは描いていません)');   // 【追加 0.652】
-    return { features, notes, plane: sawPlane ? { auto: zones.size === 1 ? [...zones][0] : null, need, outside } : undefined };
+    return geoConv(text, (k, p) => k.geo_gml(p, text.length, opts.zone || 0, opts.swap ? 1 : 0));
   },
   // 経緯度でない点を落とす。描ける地物の数を返す
   clean(c: Conv) {
