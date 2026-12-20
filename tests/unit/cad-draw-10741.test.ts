@@ -105,6 +105,38 @@ describe('0.10741 図面を Rust の命令の束で描く', () => {
       if (seed === 1) expect(b.log.filter(l => l === 'fill ').length).toBeGreaterThan(0);
     });
   }
+  // 【追加 0.11172】描く順の指定のある図面 (WIPEOUT のある DXF・SXF) も束で描く。同じレイヤが続く区間ごと、SXF の持ち主 (配置のレイヤ) が隠れたら描かない
+  test('描く順の指定のある図面も同じ (区間・持ち主のレイヤを隠す・拡大・画面の外)', async () => {
+    const dxf = makeDxf(21, 500);
+    const run = async (enabled: boolean) => {
+      CadDrawKernel.enabled = enabled;
+      const log: string[] = [];
+      const r: any = new CadRenderer(recCanvas(log), false);
+      const doc: any = await DxfReader.parse(enc(dxf), 'a.dxf');
+      const wp = new CadWipeout([new Point2D(0, 0), new Point2D(300, 0), new Point2D(300, 200)], true, EntityProperties.of('B', CadColor.byLayer(), '', EntityProperties.LW_BY_LAYER));
+      doc.entities().push(wp);
+      const spy = vi.spyOn(r, 'renderEntity');
+      r.render(doc);
+      expect(r._seqOf).toBeTruthy();
+      const seq: any[] = r._seqOf.get(r._byLayerCache);
+      expect(seq.length).toBeGreaterThan(100);
+      // 持ち主: 3 つおきの図形に配置のレイヤ A か B (SXF の _sxfOwners と同じ形)
+      const own = new Map<unknown, string[]>(); const oa = ['A'], ob = ['B'];
+      seq.forEach((e, i) => { if (i % 3 === 0) own.set(e, i % 2 ? oa : ob); });
+      r._sxfOwners = own;
+      log.push('--- owners'); r.draw();
+      doc.layer('A').visible = false; log.push('--- hide A'); r.draw();
+      doc.layer('A').visible = true; doc.layer('B').plottable = false; log.push('--- B off'); r.draw();
+      r.view.scale = 4; r.view.tx = 100; r.view.ty = -50; log.push('--- zoom'); r.draw();
+      return { log, js: spy.mock.calls.length };
+    };
+    const a = await run(false), b = await run(true);
+    expect(a.log.length).toBeGreaterThan(2000);
+    { let i = 0; while (i < a.log.length && a.log[i] === b.log[i]) i++; if (i < Math.max(a.log.length, b.log.length)) expect({ i, b: b.log.slice(Math.max(0, i - 6), i + 6), mk: a.log.slice(0, i).filter(l => l.startsWith('---')) }).toEqual({ i, b: a.log.slice(Math.max(0, i - 6), i + 6), mk: a.log.slice(0, i).filter(l => l.startsWith('---')) }); }
+    expect(b.log.length).toBe(a.log.length);
+    for (let i = 0; i < a.log.length; i++) if (a.log[i] !== b.log[i]) expect(b.log.slice(Math.max(0, i - 8), i + 4)).toEqual(a.log.slice(Math.max(0, i - 8), i + 4));
+    expect(b.js).toBeLessThan(a.js * 0.5);
+  });
   test('縮小画像も同じ (線の太さは 1)', async () => {
     const dxf = makeDxf(7, 400);
     const a = await record(dxf, { enabled: false, thumb: true });
