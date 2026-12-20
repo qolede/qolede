@@ -53,6 +53,10 @@ pub(crate) const K_HATCH: u32 = 14;
 pub(crate) const K_DIMPT: u32 = 15;
 /// 【追加 0.11173】描かない図形 (Jw_cad の補助線種・表示のみレイヤの図形。画面の外の判定と破線の連鎖は描く図形と同じ)
 pub(crate) const K_SKIP: u32 = 16;
+/// 【追加 0.12301】何もしない図形 (ラスタ画像で描いた枠。JS の _renderGen と同じく画面の外の判定も破線の連鎖の切りもしない)
+pub(crate) const K_NOP: u32 = 17;
+/// 【追加 0.12301】ラスタ画像 (定義の順に描くとき、JS の _drawRasterEnt が描く。破線の連鎖は切らない)
+pub(crate) const K_RASTER: u32 = 18;
 /// 図形の見出しの長さ: 種類・印・外接矩形 4 (最小 x・y、最大 x・y。外接矩形が無ければ NaN)・線幅 (mm)・線種の模様の番号 (-1 は実線)・
 /// 線種の尺度 (ltScale || 1)・線種の名前の番号 (破線の続きを見る。名前が無いのも 1 つの番号)。色の番号は別の並び
 pub(crate) const HEAD: usize = 10;
@@ -105,6 +109,7 @@ const O_PSEL: f64 = 40.0;      // 番号 (足し先を替える)
 const O_FITM: f64 = 42.0;      // 【追加 0.11061】文字の番号、UTF-16 の始め・終わり (今の書体で幅を測って控える)
 const O_FITSCALE: f64 = 43.0;  // 点 10 から点 11 までの長さ (画素)、両端揃えか (控えた幅に合わせて scale)
 const O_DECO: f64 = 44.0;      // 飾りの表の番号、行の番号、文字の番号、始め・終わり、x・y、字の大きさ (下線・上線・取り消し線)
+const O_RASTER: f64 = 47.0;    // 【追加 0.12301】図形の番号、レイヤの番号 (JS が _drawRasterEnt で画像を描く)
 const O_TBCLIP: f64 = 45.0;    // 【追加 0.11171】図形の番号 (ハッチングの文字の枠を抜く切り抜き。JS が画面の四角と枠で作る)
 const O_GRADFILL: f64 = 46.0;  // 【追加 0.11171】図形の番号、塗りの道の番号 (グラデーションの塗り。白黒の印刷は 1 色)
 const O_RAWDASH: f64 = 41.0;   // 【追加 0.11021】数、値… (setLineDash。save の中なので模様の控えは変えない)
@@ -289,6 +294,13 @@ pub extern "C" fn cad_draw_step(h: usize, budget: usize) -> i32 {
         used += 1;
         let p = s.starts[i] as usize;
         let e = &s.data[p..];
+        let k0 = e[0] as u32;
+        if k0 == K_NOP { continue; }
+        if k0 == K_RASTER {
+            o.push(O_RASTER); o.push(i as f64); o.push(r.layer as f64);
+            r.out_lw = None; r.out_dash = None; r.out_color = None; r.ctx_doff = 0.0;
+            continue;
+        }
         let flags = e[1] as u32;
         if flags & F_GAP != 0 { r.last_pt = None; r.last_lt = -1.0; }
         if let Some(c) = r.cull {
