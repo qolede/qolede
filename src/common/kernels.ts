@@ -256,10 +256,11 @@ export interface KernelsExports {
   scan_clean(id: number): number;   // 【追加 0.11071】DOMParser に渡す字
   scan_folders(id: number): number;   // 【追加 0.11071】フォルダ名と日本語名
   scan_items(id: number, idx: number, deep: number): number;   // 【追加 0.11072】後の走査が使う XML の項目 (extractFolderItems)
-  scan_specs(id: number, p: number, n: number): number;   // 【追加 0.11073】分類の定義
-  scan_leaves(id: number, idx: number): number;   // 【追加 0.11073】「.」を含む葉
-  scan_record(id: number, idx: number, leaf: number, p: number, n: number): number;   // 【追加 0.11073】葉の記録 (項目・分類)
-  scan_hints(id: number, idx: number, rec: number): number;   // 【追加 0.11073】pickXmlTarget の手掛かり
+  scan_specs(id: number, p: number, n: number): number;   // 【追加 0.11091】分類の定義
+  scan_leaves(id: number, idx: number): number;   // 【追加 0.11091】「.」を含む葉
+  scan_record(id: number, idx: number, leaf: number, p: number, n: number): number;   // 【追加 0.11091】葉の記録 (項目・分類)
+  scan_hints(id: number, idx: number, rec: number): number;   // 【追加 0.11091】pickXmlTarget の手掛かり
+  scan_smart(id: number, idx: number, rec: number, p: number, n: number): number;   // 【追加 0.11151】記録の表題・種類 (extractSmartLabel)
   scan_end(id: number): void;   // 【追加 0.11071】
   lx_prof(p: number, n: number, mode: number, abs: number): number;   // 【追加 0.10944】縦断・横断・測点の付け替え (lx_prof.rs)
   lx_faces(len: number): number;

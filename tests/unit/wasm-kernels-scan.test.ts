@@ -7,6 +7,7 @@ import { describe, expect, test } from 'vitest';
 import { metaScan, type MetaXmlFile } from '../../src/app/delivery/meta-scan';
 import * as Ref from './ref/folder-scan-ts/pass1';
 import { detectXmlProfileRef, extractFolderItems } from './ref/folder-scan-ts/items';
+import { extractSmartLabel as refSmart } from './ref/folder-scan-ts/smart';
 import { extractGroupPath, extractRecordItems, findRecordNode, recordLeaves } from '../../src/app/delivery/file-kinds';
 
 const N = Number(process.env.KERNELS_FUZZ || 400);
@@ -20,8 +21,8 @@ const FILES = ['P0001.JPG', 'p0002.jpg', 'DRAW001.P21', 'MEET.PDF', 'ORG001.DOCX
 const DIRS = ['PHOTO', 'photo', 'PIC', 'DRAWINGF', 'MEET', 'OTHRS', 'ORG001', 'OTHRS/ORG001', 'PHOTO/PIC', './PHOTO/', '/PHOTO', '///PIC/', './/PHOTO', 'Sub\\Dir', 'constructor', '__proto__', 'toString', 'ICON', 'ﾌｫﾙﾀﾞ', '', 'A.B'];
 const TAGS = ['工事写真フォルダ名', '写真フォルダ名', '図面フォルダ名', 'その他フォルダ名', 'オリジナルファイルフォルダ名', 'ディレクトリ名', 'DIR_NAME', 'dir_name', 'フォルダ', 'サブフォルダ名'];
 const JPT = ['工事写真フォルダ日本語名', '写真フォルダ日本語名', '図面フォルダ日本語名', 'その他フォルダ日本語名', '日本語名', 'JPN_NAME', 'jpn', '名称'];
-const LEAF = () => pick(['工事名称', '写真ファイル名', '図面ファイル名', '打合せ簿オリジナルファイル名', '参考図ファイル名', '日本語名ファイル名', 'シリアル番号', 'value', 'a:b', 'ファイル', '写真区分', '工種', '種別', '細別', '写真-大分類', '打合せ簿種類', '管理区分', '図面種類', '対象工種', '台帳管理区分-大分類', '台帳管理区分-小分類', '工種名', 'koshu', 'photo-class', '撮影工種区分', '追加図面種類', 'ファイル参考図名', '参考図ファイル名', 'タイトル', '図面タイトル', 'TITLE', '参考図タイトル', 'ref', '日本語名']);
-const VAL = (names: string[]) => pick([...names, ...names.map(n => n.toUpperCase()), '..\\PIC\\' + pick(names), 'PIC/' + pick(names), 'NONE.JPG', '1.5', 'abc', '工事', '', 'x.toolong', 'P0003.JPG', 'A&amp;B.JPG', 'a\u00a0b.txt', 'PIC/a\u00a0b.txt']);   // 名前の中の NBSP は空白と同じに引く (skim の道)
+const LEAF = () => pick(['工事名称', '写真ファイル名', '図面ファイル名', '打合せ簿オリジナルファイル名', '参考図ファイル名', '日本語名ファイル名', 'シリアル番号', 'value', 'a:b', 'ファイル', '写真区分', '工種', '種別', '細別', '写真-大分類', '打合せ簿種類', '管理区分', '図面種類', '対象工種', '台帳管理区分-大分類', '台帳管理区分-小分類', '工種名', 'koshu', 'photo-class', '撮影工種区分', '追加図面種類', 'ファイル参考図名', '参考図ファイル名', '報告書副題', '内容', '説明', '被写体', '工事件名', '図面名', 'FILE_NAME', 'DIR_NAME', '参考図日本語名', '写真ファイル日本語名', '報告書オリジナルファイル日本語名', '報告書名', '報告書オリジナルファイル名', 'CLASS', 'desc', 'タイトル', '図面タイトル', 'TITLE', '参考図タイトル', 'ref', '日本語名']);
+const VAL = (names: string[]) => pick([...names, ...names.map(n => n.toUpperCase()), '..\\PIC\\' + pick(names), 'PIC/' + pick(names), 'NONE.JPG', '1.5', 'abc', '工事', '', 'x.toolong', 'P0003.JPG', 'A&amp;B.JPG', 'x.gif', 'a.DWFX', 'b.dwg', 'jwc', '図面 1', 'ＡＢＣ', 'Title', 'ｔ', 'a\u00a0b.txt', 'PIC/a\u00a0b.txt']);   // 名前の中の NBSP は空白と同じに引く (skim の道)
 const el = (n: string, b: string) => '<' + n + '>' + b + '</' + n + '>';
 const v = (s: string) => pick(WS) + s + pick(WS);
 
@@ -108,7 +109,7 @@ function newPass(names: string[], xmls: { path: string; name: string; text: stri
       used.push([f.xmlProfile, s.items(f, false), s.items(f, true), s.leaves(f).map(l => {
         const folder = FOLDERS[(l.no * 7 + i) % FOLDERS.length], actual = ACTUAL(l.text, l.no);
         const r = s.record(f, l.no, folder, actual);
-        return [l.no, l.tag, l.text, r.n, r.items, r.group, s.hints(f, r.rec)];
+        return [l.no, l.tag, l.text, r.n, r.items, r.group, s.hints(f, r.rec), s.smart(f, r.rec, actual)];
       })]);
     });
     return { out, folders: s.folders(), used };
@@ -128,7 +129,7 @@ function refLeaves(d: Document, xi: number) {
     const hint = (l: Element) => { const v = l.textContent!.trim(); if (v && !v.includes('.') && !/[\/\\]/.test(v) && /フォルダ|FOLDER|DIR/i.test(l.nodeName)) hints.push('/' + v.toLowerCase() + '/'); };
     for (const l of recordLeaves(rn)) hint(l);
     if (!hints.length && rn) { for (let p = rn.parentNode; p && p.nodeType === 1; p = p.parentNode) { for (const c of (p as Element).children) if (!c.firstElementChild) hint(c); if (hints.length) break; } }
-    out.push([no, leaf.nodeName, text, rn!.querySelectorAll('*').length, extractRecordItems(rn, actual), extractGroupPath(rn, folder), hints]);
+    out.push([no, leaf.nodeName, text, rn!.querySelectorAll('*').length, extractRecordItems(rn, actual), extractGroupPath(rn, folder), hints, refSmart(rn, actual)]);
   });
   return out;
 }
@@ -137,7 +138,7 @@ describe('1 回目のなめ (scan_meta.rs) が 0.11344 の TypeScript と同じ'
   test('乱数の成果品 ' + N + ' 個', () => {
     let land = 0, skimmed = 0, kept = 0, broken = 0, folders = 0, shallow = 0, deepItems = 0, grouped = 0, numbered = 0;
     const profiles = new Set<number>();
-    let leafN = 0, grp = 0, refs = 0, hintN = 0, multi = 0;
+    let leafN = 0, grp = 0, refs = 0, hintN = 0, multi = 0, smT = 0, smY = 0, smJ = 0, smC = 0;
     for (let i = 0; i < N; i++) {
       const c = caseOf();
       const want: any = Ref.metaPass1(c.names, c.xmls, c.skim);
@@ -147,8 +148,8 @@ describe('1 回目のなめ (scan_meta.rs) が 0.11344 の TypeScript と同じ'
       if (JSON.stringify(got) !== JSON.stringify(want)) expect({ i, c, got }).toEqual({ i, c, got: want });
       for (const o of want.out) { if (o[0] === 'LandXML') land++; else if (o[2]) broken++; else if (o[1]) kept++; }
       folders += Object.keys(want.folders).length;
-      for (const u of want.used as [number, { group?: string }[], { group?: string }[], [number, string, string, number, { isRef: boolean }[], unknown, string[]][]][]) {
-        for (const l of u[3]) { leafN++; if (l[5]) grp++; if (l[4].some(x => x.isRef)) refs++; if (l[6].length) hintN++; if (l[4].length > 1) multi++; }
+      for (const u of want.used as [number, { group?: string }[], { group?: string }[], [number, string, string, number, { isRef: boolean }[], unknown, string[], { type: string; title: string; full: string }][]][]) {
+        for (const l of u[3]) { leafN++; if (l[5]) grp++; if (l[4].some(x => x.isRef)) refs++; if (l[6].length) hintN++; if (l[4].length > 1) multi++; if (l[7]?.title) smT++; if (l[7]?.type) smY++; if (l[7]?.title.includes('：')) smJ++; if (l[7]?.title.split('：').length > 2) smC++; }
         if (u[0] >= 0) profiles.add(u[0]);
         shallow += u[1].length; deepItems += u[2].length; grouped += u[2].filter(x => x.group).length; numbered += u[2].filter(x => x.group?.includes(' (')).length;
       }
@@ -159,7 +160,11 @@ describe('1 回目のなめ (scan_meta.rs) が 0.11344 の TypeScript と同じ'
     expect(kept).toBeGreaterThan(N);
     expect(skimmed).toBeGreaterThan(N / 5);
     expect(folders).toBeGreaterThan(N / 2);
-    process.stderr.write(JSON.stringify({ leafN, grp, refs, hintN, multi }) + '\n');
+    process.stderr.write(JSON.stringify({ leafN, grp, refs, hintN, multi, smT, smY, smJ, smC }) + '\n');
+    expect(smT).toBeGreaterThan(leafN / 40);   // 表題・種類・「：」で 2 つ・3 つつなぐ形がそれぞれ当たる
+    expect(smY).toBeGreaterThan(leafN / 60);
+    expect(smJ).toBeGreaterThan(leafN / 150);
+    expect(smC).toBeGreaterThan(leafN / 2000);
     expect(profiles.size).toBe(6);   // 6 種類とも当たる
     expect(shallow).toBeGreaterThan(N);
     expect(deepItems).toBeGreaterThan(shallow);
@@ -183,6 +188,35 @@ describe('1 回目のなめ (scan_meta.rs) が 0.11344 の TypeScript と同じ'
       '<?xml version="1.0" encoding="UTF-8"?><工事名称>本体 encoding="UTF-8" 更新</工事名称>', '<?xml version="1.0" encoding=\'Shift_JIS\' standalone="yes"?><a/>', '<a encoding="x"/>'].map((t, i) => x('R/' + i + '.XML', t)));
     same([], [x('工事/INDEX_C.XML', '<r><フォルダ名>meet</フォルダ名></r>'), x('工事/CD_R1/INDEX_C.XML', '<r><フォルダ名>meet</フォルダ名></r>'),
       x('工事/OTHRS/OTHRS.XML', '<r><その他フォルダ名>org001</その他フォルダ名><x><その他フォルダ名>othrs</その他フォルダ名></x></r>'), x('工事/PHOTO/PHOTO.XML', '<r><写真フォルダ名>photo/pic</写真フォルダ名></r>')]);
+  });
+  test('表題・種類の選び方 (手書きの例。乱数で当たりにくい形)', () => {
+    // 同じ名前の葉が 2 つ・自分の塊の日本語名が 2 つ・記録の直下に別のファイルの名前・同じ名前の塊が並ぶ・拡張子で終わる値
+    const xmls = [
+      '<r><REC><タイトル>x</タイトル><x><写真ファイル名>A.JPG</写真ファイル名><日本語名>一</日本語名><日本語名>二</日本語名><TITLE>表題</TITLE></x></REC></r>',
+      '<r><REC><図面ファイル名>B.JPG</図面ファイル名><g><写真ファイル名>A.JPG</写真ファイル名><内容>中身</内容><種類>種</種類></g></REC></r>',
+      '<r><REC><g><写真ファイル名>A.JPG</写真ファイル名><名称>甲</名称></g><g><写真ファイル名>B.JPG</写真ファイル名><名称>乙</名称></g></REC></r>',
+      '<r><REC><g><参考図ファイル名>Z.JPG</参考図ファイル名><名称>丙</名称></g><写真ファイル名>A.JPG</写真ファイル名><写真ファイル名>A.JPG</写真ファイル名><副題>副</副題><CLASS>k.gif</CLASS><DESC>d</DESC></REC></r>',
+      '<r><REC><s><写真ファイル名>A.JPG</写真ファイル名><写真ファイル日本語名>参考 no</写真ファイル日本語名></s><s><写真ファイル名>A.JPG</写真ファイル名><日本語名>後</日本語名></s><s><REF日本語名>r</REF日本語名><日本語名>b</日本語名></s></REC></r>',
+    ];
+    const names = ['a.jpg', 'b.jpg'];
+    let nonEmpty = 0;
+    for (const text of xmls) {
+      const sc = metaScan(names, 1e9);
+      try {
+        const f: MetaXmlFile = { name: 'X.XML', customPath: 'R/PHOTO/X.XML' };
+        sc.xml(f, text);
+        expect(f.parsedDoc).toBeTruthy();
+        const d = new DOMParser().parseFromString(text, 'text/xml');
+        for (const l of sc.leaves(f)) for (const actual of ['A.JPG', 'B.JPG', 'Z.JPG']) {
+          const r = sc.record(f, l.no, 'photo', actual);
+          const leaf = Array.from(d.querySelectorAll('*')).filter(el => !el.firstElementChild)[l.no];
+          const want = refSmart(findRecordNode(leaf, 'photo'), actual);
+          expect(sc.smart(f, r.rec, actual)).toEqual(want);
+          if (want?.full) nonEmpty++;
+        }
+      } finally { sc.end(); }
+    }
+    expect(nonEmpty).toBeGreaterThan(10);
   });
   test('会は別々 (2 つ同時に開いても混ざらない)', () => {
     const a = metaScan(['A.JPG'], 1e9), b = metaScan(['B.JPG'], 1e9);

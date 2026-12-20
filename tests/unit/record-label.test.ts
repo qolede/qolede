@@ -2,7 +2,8 @@
 // 【追加 0.557】1 つの記録に複数のファイルがあるとき、それぞれ自分の題名になること。見本は tests/fixtures/MEET.XML
 import fs from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { extractRecordItems, extractSmartLabel, namesDeliveredFile } from '../../src/app/delivery/file-kinds';
+import { extractRecordItems, namesDeliveredFile } from '../../src/app/delivery/file-kinds';
+import { extractSmartLabel } from './ref/folder-scan-ts/smart';
 
 const doc = new DOMParser().parseFromString(fs.readFileSync('tests/fixtures/MEET.XML', 'utf8'), 'application/xml');
 const rec = doc.documentElement.children[0];
