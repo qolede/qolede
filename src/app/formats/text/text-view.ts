@@ -24,6 +24,7 @@ import { meshExtras, meshTextureFile } from '../step/mesh-side';   // 【追加 
 import { type SoilKind, SoilTable } from '../geotech/soil-table';   // 【追加 0.543】
 import { PointRead } from '../points/point-read';   // 【追加 0.503】
 import { PointView } from '../points/point-view';
+import { GsView } from '../points/gs-view';   // 【追加 0.12303】
 import { OfficeView } from '../office/office-view';
 import { ZipReader } from '../../../common/zip';   // 【追加 0.575】KMZ
 import { detectTextEncoding, trimUtf8Tail } from '../../../common/text-encoding';   // 【追加 0.850】【変更 0.1891】xmlHeadEncoding だけ。【変更 0.2501】推し量りの本体 detectTextEncoding (P1)
@@ -90,6 +91,8 @@ export const TEXT_SNIFFS: readonly TextSniff[] = [
   { key: 'soilKind', exts: ['xml'], head: () => 8192, skip: s => s.isLx || s.isBed, test: t => SoilTable.kindOf(t) },
   // 【追加 0.503】点の並びなら「点群」も
   { key: 'isPts', exts: ['csv', 'tsv', 'tab', 'txt'], head: () => 16384, test: t => PointRead.looksLikePoints(t) },
+  // 【追加 0.12303】展開した SOG (3D Gaussian Splatting) の meta.json は、同じフォルダの WebP と合わせて「点群」の画面 (ガウスの画面) で開く
+  { key: 'isPts', exts: ['json'], head: () => 1 << 20, test: t => { try { return GsView.isSogMeta(JSON.parse(t)); } catch { return false; } } },
   // 【追加 0.958】グリッドデータ (JPGIS の格子・ESRI ASCII グリッド・格子に並んだ X Y Z) は「段彩・3D」で
   { key: 'gridKind', exts: ['xml', 'gml', 'asc', 'csv', 'tsv', 'tab', 'txt', 'dat'], head: ext => ext === 'xml' || ext === 'gml' ? 65536 : 16384, skip: s => s.isLx || s.isBed || !!s.soilKind, test: (t, ext) => GridRead.sniff(ext, t) },
 ];
@@ -339,6 +342,7 @@ const TextView_ = {
     if (TextView.mode === 'draw' && !TextView.gridKind && !TextView.isLx && !TextView.isBed && !TextView.soilKind && !TextView.isIfc && !TextView.step) TextView.mode = 'tree';
     // 保存した表示が点群でも、点の並びでなければ戻す
     TextView.isPts = sniffed.isPts || ext === 'obj';   // 【変更 0.1168】OBJ は「3D・部品」が既定で、頂点だけのものは「点群」で見る
+    if (ext === 'json' && sniffed.isPts) TextView.mode = 'points';   // 【追加 0.12303】展開した SOG の meta.json はガウスの画面から
     if (TextView.mode === 'points' && !TextView.isPts) TextView.mode = TextView.isCsv ? 'table' : 'text';
     pageEl('text-mode-points').hidden = !TextView.isPts;
     const drawBtn = pageEl('text-mode-draw');
@@ -477,6 +481,8 @@ const TextView_ = {
       TextView.el.style.display = 'none';
       TextView.el.textContent = '';
       mdEl.style.display = 'flex';
+      const rec0 = TextView.rec;
+      GsView.siblings = rec0 ? name => meshTextureFile(rec0, name) : null;   // 【追加 0.12303】展開した SOG の WebP を同じフォルダから
       void PointView.show(mdEl, TextView.file, () => !isPreviewStale(token) && seq === TextView.seq);
     } else if (mode === 'draw') {   // 【追加 0.480】LandXML の図 (平面・縦断・横断)
       DataTree.dispose();
