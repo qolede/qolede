@@ -579,6 +579,8 @@ export interface KernelsExports {
   /** 【追加 0.10986】Visio (.vsdx) の XML の部品 1 つを読む (t は elTree の字の UTF-16、n は字数。kind 0 文書・1 マスターの一覧・2 図形・3 ページの一覧)。takeResult = JSON。vsdx_bytes で base64 の画像のバイト */
   vsdx_part(t: number, n: number, kind: number, count: number, limit: number): void;
   vsdx_bytes(): void;
+  /** 【追加 0.10988】Visio のページを描く物に (nd・ns は model.ts の packDoc の数の並びと文字の数。page はページの番号、max は物の上限)。takeF64 = [幅, 高さ, 打ち切り, 物の数, 物…]、takeResult = 文字 (UTF-16LE) */
+  vsd_layout(nd: number, nn: number, s: number, ns: number, page: number, max: number): void;
   gltf_arr_ptr(id: number): number;
   gltf_arr_len(id: number): number;
   gltf_arr_kind(id: number): number;
