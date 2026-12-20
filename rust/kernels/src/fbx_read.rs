@@ -343,7 +343,7 @@ fn ascii_version(t: &[u16]) -> Option<f64> {
 }
 
 // ------------------------------------------------------------------ base64 (atob と同じ決まり)
-fn atob(s: &[u16]) -> Option<Vec<u8>> {
+pub(crate) fn atob(s: &[u16]) -> Option<Vec<u8>> {
     let mut s: Vec<u16> = s.iter().copied().filter(|&c| !matches!(c, 9 | 10 | 12 | 13 | 32)).collect();
     if s.len() % 4 == 0 {
         if s.ends_with(&[61, 61]) { s.truncate(s.len() - 2); } else if s.ends_with(&[61]) { s.truncate(s.len() - 1); }

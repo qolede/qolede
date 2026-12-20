@@ -147,3 +147,7 @@ pub unsafe extern "C" fn gltf_sum(k: usize) -> f64 { SUM[k.min(2)] }
 pub extern "C" fn gltf_out_ptr() -> usize { out().as_ptr() as usize }
 #[no_mangle]
 pub unsafe extern "C" fn gltf_free() { OUT = Vec::new(); LINES = Vec::new(); }
+/// 【追加 0.10981】OUT を取り出す (gltf_read.rs が accessor・帯と扇・画像の座標の結果を受け取る)
+pub(crate) fn take_out() -> Vec<u32> { std::mem::take(out()) }
+/// 【追加 0.10981】LINES を取り出す
+pub(crate) fn take_lines() -> Vec<f64> { unsafe { std::mem::take(&mut *std::ptr::addr_of_mut!(LINES)) } }
