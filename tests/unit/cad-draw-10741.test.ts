@@ -97,7 +97,7 @@ describe('0.10741 図面を Rust の命令の束で描く', () => {
       expect(b.dim).toBeLessThan(a.dim * 0.5);
       // 【追加 0.10845】ハッチングも (JS で描くのは模様の線の組が 2 つ以上か破線のものだけ)
       expect(a.hatch).toBeGreaterThan(0);
-      expect(b.hatch).toBeLessThan(a.hatch);
+      expect(b.hatch).toBe(0);   // 【変更 0.11021】破線・複数の組の模様も束で
       expect(b.js).toBeLessThan(a.js * 0.15);
       expect(a.mtext).toBeGreaterThan(0);
       expect(b.mtext).toBeLessThan(a.mtext * 0.7);
