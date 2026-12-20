@@ -11,7 +11,7 @@ use crate::spec_tables::{ends, eqs, find, starts, upper, w, S};
 use crate::xml::{js_ws, json_str, parse, trim, Child, Doc};
 use std::collections::{HashMap, HashSet};
 
-struct Sess { names: HashSet<S>, skim_safe: bool, skim_chars: usize, seen: HashSet<S>, folders: Vec<(S, S)>, folder_idx: HashSet<S>, clean: S, docs: Vec<Doc>, kept: HashMap<u32, usize>, specs: Vec<Spec>, leaf_lists: HashMap<usize, Vec<usize>>, order: Order }
+struct Sess { names: HashSet<S>, skim_safe: bool, skim_chars: usize, seen: HashSet<S>, folders: Vec<(S, S)>, folder_idx: HashSet<S>, clean: S, docs: Vec<Doc>, kept: HashMap<u32, usize>, specs: Vec<Spec>, leaf_lists: HashMap<usize, Vec<usize>>, order: Order, files: Vec<(S, i32)>, by_name: HashMap<S, Vec<u32>> }
 struct Spec { key: S, folders: Vec<S>, levels: Vec<Vec<S>> }
 static mut SESS: Option<HashMap<u32, Sess>> = None;
 static mut NEXT: u32 = 1;
@@ -42,7 +42,7 @@ pub unsafe extern "C" fn scan_begin(p: *const u16, n: usize, skim_chars: usize) 
     let skim_safe = !names.iter().any(|k| k.contains(&0x3C) || k.contains(&0x3E));
     let id = NEXT;
     NEXT = NEXT.wrapping_add(1).max(1);
-    sessions().insert(id, Sess { names, skim_safe, skim_chars, seen: HashSet::new(), folders: Vec::new(), folder_idx: HashSet::new(), clean: S::new(), docs: Vec::new(), kept: HashMap::new(), specs: Vec::new(), leaf_lists: HashMap::new(), order: Order::default() });
+    sessions().insert(id, Sess { names, skim_safe, skim_chars, seen: HashSet::new(), folders: Vec::new(), folder_idx: HashSet::new(), clean: S::new(), docs: Vec::new(), kept: HashMap::new(), specs: Vec::new(), leaf_lists: HashMap::new(), order: Order::default(), files: Vec::new(), by_name: HashMap::new() });
     id
 }
 #[no_mangle]
@@ -544,12 +544,8 @@ pub unsafe extern "C" fn scan_record(id: u32, idx: u32, leaf: u32, p: *const u16
     set_result(o.into_bytes());
     0
 }
-/// pickXmlTarget の手掛かり (記録の中の、フォルダの名前を書いた葉。無ければ記録の祖先の直下の葉から)。rec は scan_record の rec。RESULT に ["/名前/"…]
-#[no_mangle]
-pub extern "C" fn scan_hints(id: u32, idx: u32, rec: u32) -> i32 {
-    let Some(sess) = sessions().get(&id) else { return -1 };
-    let Some(d) = sess.docs.get(idx as usize) else { return -1 };
-    let n = id_node(rec as usize);
+/// 記録 n の手掛かり (記録の中の、フォルダの名前を書いた葉。無ければ記録の祖先の直下の葉から)。値は "/名前/" の小文字
+fn hints_of(d: &Doc, n: Node) -> Vec<S> {
     let mut hints: Vec<S> = Vec::new();
     let hint = |e: usize, hints: &mut Vec<S>| {
         let v = val_of(d, e);
@@ -567,11 +563,74 @@ pub extern "C" fn scan_hints(id: u32, idx: u32, rec: u32) -> i32 {
             p = par(d, Some(e));
         }
     }
+    hints
+}
+/// pickXmlTarget の手掛かり。rec は scan_record の rec。RESULT に ["/名前/"…]
+#[no_mangle]
+pub extern "C" fn scan_hints(id: u32, idx: u32, rec: u32) -> i32 {
+    let Some(sess) = sessions().get(&id) else { return -1 };
+    let Some(d) = sess.docs.get(idx as usize) else { return -1 };
+    let hints = hints_of(d, id_node(rec as usize));
     let mut o = String::from("[");
     for (i, h) in hints.iter().enumerate() { if i > 0 { o.push(','); } json_str(&mut o, h); }
     o.push(']');
     set_result(o.into_bytes());
     0
+}
+
+/// 【追加 0.11301】成果品の全ファイルの表。3 つ組の並び: パス (customPath || name の小文字)・名前の小文字・成果品の番号 (10 進)。順は filesArray と同じ
+#[no_mangle]
+pub unsafe extern "C" fn scan_files(id: u32, p: *const u16, n: usize) -> i32 {
+    let Some(sess) = sessions().get_mut(&id) else { return -1 };
+    let a = unpack(u16s(p, n));
+    sess.files.clear();
+    sess.by_name.clear();
+    for (k, t) in a.chunks(3).enumerate() {
+        if t.len() < 3 { return -1; }
+        let dv: i32 = String::from_utf16_lossy(t[2]).parse().unwrap_or(-1);
+        sess.files.push((t[0].to_vec(), dv));
+        sess.by_name.entry(t[1].to_vec()).or_default().push(k as u32);
+    }
+    0
+}
+/// pickXmlTargetHints (folder-scan.ts の 0.11241 までの TS。tests/unit/ref/folder-scan-ts/pick.ts)。同じ名前のファイルが複数あるとき、記録の付く先を選ぶ。
+/// 引数 (並び): 名前の小文字・記録の値のパス (小文字・/ 区切り・. を除く)・XML のある所の小文字・フォルダ名の小文字・XML の成果品の番号 (10 進)・成果品が 2 つ以上か (1/0)。
+/// 返り: ファイルの番号、名前の合う物が無いとき -2、選べないとき -1。rec は scan_record の rec
+#[no_mangle]
+pub unsafe extern "C" fn scan_pick(id: u32, idx: u32, rec: u32, p: *const u16, n: usize) -> i32 {
+    let a = unpack(u16s(p, n));
+    if a.len() < 6 { return -3; }
+    let Some(sess) = sessions().get(&id) else { return -3 };
+    let Some(d) = sess.docs.get(idx as usize) else { return -3 };
+    let Some(c0) = sess.by_name.get(a[0]) else { return -2 };
+    if c0.is_empty() { return -2; }
+    let (rel, xml_dir, folder) = (a[1], a[2], a[3]);
+    let xml_dv: i32 = String::from_utf16_lossy(a[4]).parse().unwrap_or(-1);
+    let multi = a[5] == [0x31];
+    let lp = |c: u32| &sess.files[c as usize].0;
+    let mut cands: Vec<u32> = c0.clone();
+    if multi {
+        cands.retain(|&c| sess.files[c as usize].1 == xml_dv);
+        if cands.is_empty() { return -1; }
+    }
+    if rel.contains(&0x2F) {
+        let mut tail = vec![0x2F]; tail.extend_from_slice(rel);
+        let hit: Vec<u32> = cands.iter().copied().filter(|&c| lp(c).ends_with(&tail)).collect();
+        if hit.len() == 1 { return hit[0] as i32; }
+        if hit.len() > 1 { cands = hit; }
+    }
+    if cands.len() == 1 { return cands[0] as i32; }
+    let mut pool: Vec<u32> = cands.iter().copied().filter(|&c| lp(c).starts_with(xml_dir)).collect();
+    if pool.is_empty() { pool = cands; }
+    if pool.len() > 1 {
+        let hints = hints_of(d, id_node(rec as usize));
+        if !hints.is_empty() {
+            let h: Vec<u32> = pool.iter().copied().filter(|&c| hints.iter().any(|x| find(lp(c), x, 0).is_some())).collect();
+            if !h.is_empty() { pool = h; }
+        }
+    }
+    let mut mid = vec![0x2F]; mid.extend_from_slice(folder); mid.push(0x2F);
+    pool.iter().copied().find(|&c| find(lp(c), &mid, 0).is_some()).unwrap_or(pool[0]) as i32
 }
 
 // 【追加 0.11151】管理ファイルの記録から、ツリーに出す名前 (種類・表題) を選ぶ (file-kinds.ts の ownLeaves・extractSmartLabel)。
