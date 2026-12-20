@@ -3,8 +3,9 @@
 // JS (src/cad-engine/dwg-kernel.ts の body) は、読んだ数から図形の物 (CadLine など) を作るだけ。
 // 受け渡し: dwg_ent_body(種類, 位置, 終わり, 版)。REC[1] は読み終えた位置、REC[2..] は種類ごとの数 (下の各関数の説明)。
 // 状態の値は dwg_bits の E_* (0 = できた)。段ごとに 1〜2 種ずつ足す。
-use crate::dwg_bits::{Bits, R, E_LWPL_COUNT, E_SPL_COUNT, E_ML_COUNT, E_HATCH_COUNT, E_HATCH_EDGE, E_ATT_SCALE, E_ATT_COLS};
+use crate::dwg_bits::{Bits, R, E_LWPL_COUNT, E_SPL_COUNT, E_ML_COUNT, E_HATCH_COUNT, E_HATCH_EDGE, E_SPL_CTRL, E_ATT_SCALE, E_ATT_COLS};
 use crate::dwg_obj::{data, rec};
+use crate::cad_geom::{append_edge, arc_points, bulge_points, ellipse_points, spline_points};   // 【追加 0.11825】
 
 /// 本体を読む種類 (DWG の図形の型の番号と同じ)
 const LINE: i32 = 19;
@@ -826,7 +827,7 @@ fn hatch_pattern(r: &mut Bits, out: &mut Vec<f64>, hdr: usize) -> R<()> {
 /// 【追加 0.10723】MPOLYGON (並びは 0.10722 までの dwg-hatch.ts の readDwgMPolygon と同じ)。グラデーションは読み進めるだけ。
 /// REC 2〜4 = 押し出し、5〜7 = 模様の名前 (ent_t)、8 = 塗りの印、9 = 後ろの欄の進み (0 なし・1 模様の種類・2 模様・3 塗りの色・4 ずらしまで)、
 /// 10・11 = 塗りの色 (種類 0 無し・1 番号・2 RGB と値)、12・13 = ずらし。文字のバイトは RESULT。
-/// OUT_F64: 境界の数、境界ごとに 閉じ・ふくらみの有無・頂点の数・頂点 X・Y (・ふくらみ)、続けて 模様の角度・尺度・読み終えた線の組の数と線の組 (hatch_pattern)
+/// OUT_F64: 境界の数、境界ごとに 閉じ・点の数・点 X・Y (【変更 0.11825】ふくらみは cad_geom.rs で点に)、続けて 模様の角度・尺度・読み終えた線の組の数と線の組 (hatch_pattern)
 fn mpolygon(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
     let out = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
     out.clear();
@@ -848,10 +849,17 @@ fn mpolygon(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
     { let o = rec(); o[2] = ex[0]; o[3] = ex[1]; o[4] = ex[2]; o[8] = if solid { 1.0 } else { 0.0 }; o[9] = 0.0; o[10] = 0.0; o[11] = 0.0; o[12] = 0.0; o[13] = 0.0; }
     let np = hatch_count(r.bl()?, 0)?;
     out.push(np as f64);
+    let mut lp: Vec<f64> = Vec::new();
+    let mut e: Vec<f64> = Vec::new();
     for _ in 0..np {
         let cl = r.bit()?; let hb = r.bit()?; let n = hatch_count(r.bl()?, 1)?;
-        out.push(if cl { 1.0 } else { 0.0 }); out.push(if hb { 1.0 } else { 0.0 }); out.push(n as f64);
-        for _ in 0..n { let a = r.rd2()?; out.extend_from_slice(&a); if hb { let b = r.bd()?; out.push(b); } }
+        let mut pts: Vec<f64> = Vec::with_capacity(2 * n as usize);
+        let mut bs: Vec<f64> = Vec::new();
+        for _ in 0..n { let a = r.rd2()?; pts.extend_from_slice(&a); if hb { let b = r.bd()?; bs.push(b); } }
+        // 【変更 0.11825】ふくらみを点の列にするのも部品 (cad_geom.rs)。閉じていない境界も塗りは終わりから始めへまっすぐ閉じる
+        lp.clear();
+        if hb { e.clear(); bulge_points(&pts, &bs, cl, &mut e); append_edge(&mut lp, &e); } else { append_edge(&mut lp, &pts); }
+        out.push(if cl { 1.0 } else { 0.0 }); out.push((lp.len() / 2) as f64); out.extend_from_slice(&lp);
     }
     let at = out.len();
     out.push(0.0); out.push(0.0); out.push(0.0);
@@ -876,10 +884,8 @@ fn tangent_like(v: f64) -> bool { v.is_finite() && (v == 0.0 || (v.abs() >= 1e-9
 
 /// 【追加 0.10722】HATCH (仕様書 20.4.75。並びは 0.10721 までの dwg-hatch.ts の readDwgHatch と同じ)。
 /// REC 2 = 高さ、3〜5 = 押し出し、6〜8 = 模様の名前 (ent_t)、9 = 塗りの印、10〜12 = グラデーションの名前 (ent_t)。文字のバイトは RESULT。
-/// OUT_F64 (順に): R2004 からは グラデーション (印・向き・ずれ・1 色・色合い・色の数、色ごとに 種類と値)、境界の数、境界ごとに 印、
-/// 折れ線 (印の 2) なら ふくらみの有無・閉じ・頂点の数・頂点 X・Y (・ふくらみ)、ほかは 辺の数と辺ごとに 種類と値
-/// (1 線: 始め・終わり、2 円弧: 中心・半径・始め・終わり・左回り、3 楕円の弧: 中心・長軸の端・比・始め・終わり・左回り、
-/// 4 スプライン: 次数・有理・結び目の数・制御点の数・結び目・制御点 X・Y (・重み)・通過点の数・通過点 X・Y)、
+/// OUT_F64 (順に): R2004 からは グラデーション (印・向き・ずれ・1 色・色合い・色の数、色ごとに 種類と値)、境界の数、境界ごとに 印・点の数・
+/// 点 X・Y (【変更 0.11825】辺は cad_geom.rs で点の列にしてつなぐ。0.11824 までは辺の種類と値を返した)、
 /// 続けて 方式 (読めなければ 0)・模様の状態 (0 読めた)・角度・尺度・読み終えた線の組の数、線の組ごとに 角度・基準点・ずれ・破線の数・破線
 fn hatch(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
     let out = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
@@ -903,40 +909,46 @@ fn hatch(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
     { let o = rec(); o[2] = elev; o[3] = ex[0]; o[4] = ex[1]; o[5] = ex[2]; o[9] = if solid { 1.0 } else { 0.0 }; }
     let np = hatch_count(r.bl()?, 0)?;
     out.push(np as f64);
+    // 【変更 0.11825】辺を点の列にするのも部品 (cad_geom.rs)。0.11824 までは辺の値を返し、JS (dwg-hatch.ts) が点にした
+    let mut lp: Vec<f64> = Vec::new();
+    let mut e: Vec<f64> = Vec::new();
     for _ in 0..np {
         let flag = r.bl()?;
-        out.push(flag as f64);
+        lp.clear();
         if flag & 2 != 0 {
             let hb = r.bit()?; let cl = r.bit()?; let n = hatch_count(r.bl()?, 1)?;
-            out.push(if hb { 1.0 } else { 0.0 }); out.push(if cl { 1.0 } else { 0.0 }); out.push(n as f64);
-            for _ in 0..n { let a = r.rd2()?; out.extend_from_slice(&a); if hb { let b = r.bd()?; out.push(b); } }
+            let mut pts: Vec<f64> = Vec::with_capacity(2 * n as usize);
+            let mut bs: Vec<f64> = Vec::new();
+            for _ in 0..n { let a = r.rd2()?; pts.extend_from_slice(&a); if hb { let b = r.bd()?; bs.push(b); } }
+            if hb { e.clear(); bulge_points(&pts, &bs, cl, &mut e); append_edge(&mut lp, &e); } else { append_edge(&mut lp, &pts); }
         } else {
             let ne = hatch_count(r.bl()?, 2)?;
-            out.push(ne as f64);
             for _ in 0..ne {
                 let ty = r.ub()?;
-                out.push(ty as f64);
+                e.clear();
                 match ty {
-                    1 => { let a = r.rd2()?; let b = r.rd2()?; out.extend_from_slice(&a); out.extend_from_slice(&b); }
+                    1 => { let a = r.rd2()?; let b = r.rd2()?; e.extend_from_slice(&a); e.extend_from_slice(&b); }
                     2 => {
                         let c = r.rd2()?; let rad = r.bd()?; let sa = r.bd()?; let ea = r.bd()?; let ccw = r.bit()?;
-                        out.extend_from_slice(&c); out.push(rad); out.push(sa); out.push(ea); out.push(if ccw { 1.0 } else { 0.0 });
+                        arc_points(c[0], c[1], rad, sa, ea, ccw, &mut e);
                     }
                     3 => {
                         let c = r.rd2()?; let m = r.rd2()?; let ra = r.bd()?; let sa = r.bd()?; let ea = r.bd()?; let ccw = r.bit()?;
-                        out.extend_from_slice(&c); out.extend_from_slice(&m); out.push(ra); out.push(sa); out.push(ea); out.push(if ccw { 1.0 } else { 0.0 });
+                        ellipse_points(c[0], c[1], m[0], m[1], ra, sa, ea, ccw, &mut e);
                     }
                     4 => {
                         let deg = r.bl()?; let rat = r.bit()?;
                         r.bit()?;
                         let nk = hatch_count(r.bl()?, 3)?; let nc = hatch_count(r.bl()?, 4)?;
-                        out.push(deg as f64); out.push(if rat { 1.0 } else { 0.0 }); out.push(nk as f64); out.push(nc as f64);
-                        for _ in 0..nk { let k = r.bd()?; out.push(k); }
-                        for _ in 0..nc { let a = r.rd2()?; out.extend_from_slice(&a); if rat { let w = r.bd()?; out.push(w); } }
+                        let mut knots: Vec<f64> = Vec::with_capacity(nk as usize);
+                        for _ in 0..nk { let k = r.bd()?; knots.push(k); }
+                        let mut ctrl: Vec<f64> = Vec::with_capacity(2 * nc as usize);
+                        let mut ws: Vec<f64> = Vec::new();
+                        for _ in 0..nc { let a = r.rd2()?; ctrl.extend_from_slice(&a); if rat { let w = r.bd()?; ws.push(w); } }
+                        let mut fit: Vec<f64> = Vec::new();
                         if v >= 24 {
                             let nf = hatch_count(r.bl()?, 5)?;
-                            out.push(nf as f64);
-                            for _ in 0..nf { let a = r.rd2()?; out.extend_from_slice(&a); }
+                            for _ in 0..nf { let a = r.rd2()?; fit.extend_from_slice(&a); }
                             let mut tan = nf > 0;
                             if !tan {
                                 let save = r.pos;
@@ -944,12 +956,17 @@ fn hatch(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
                                 r.pos = save;
                             }
                             if tan { r.rd2()?; r.rd2()?; }
-                        } else { out.push(0.0); }
+                        }
+                        if !spline_points(deg as i64, &knots, &ctrl, if rat { Some(&ws) } else { None }, &mut e).map_err(|_| E_SPL_CTRL)? {
+                            e.extend_from_slice(if fit.len() >= 4 { &fit } else { &ctrl });
+                        }
                     }
                     _ => { rec()[40] = ty as f64; return Err(E_HATCH_EDGE); }
                 }
+                append_edge(&mut lp, &e);
             }
         }
+        out.push(flag as f64); out.push((lp.len() / 2) as f64); out.extend_from_slice(&lp);
         r.bl()?;
     }
     // 模様の定義。ここから先が読めなくても境界は描ける (JS が状態を見て既定の間隔にする)
