@@ -7,7 +7,7 @@ import { devLog } from '../../common/ignore';   // 【追加 0.562】
 import { MDB_TABLE_CELLS } from '../../common/limits';   // 【追加 0.3501】
 import { ZipReader } from '../../common/zip';   // 【追加 0.704】
 import { bomEncoding, detectTextEncoding, encodingDisplayName, trimUtf8Tail, xmlDeclRawEncoding } from '../../common/text-encoding';   // 【追加 0.850】【変更 0.2501】推し量りの本体も
-import { SxfFeatureParser, SxfZipReader } from '../../cad-engine/index';
+import { SxfZipReader } from '../../cad-engine/index';   // 【変更 0.10994】SxfFeatureParser (HEADER の文字の戻し) は部品の中に
 import { escapeHtml, safeSanitize } from '../base/prelude';
 import { fileOf } from '../base/file-rec';
 import { OfficeView } from '../formats/office/office-view';
@@ -38,6 +38,12 @@ import { CAD_FOLDER, cadNameLabel } from '../../common/cad-name';   // 【追加
 import { bytesText, mbText } from '../../common/size-text';   // 【追加 0.2011】【変更 0.2501】mbText も
 import { TEXT_SNIFF_BYTES } from '../../common/limits';   // 【追加 0.2501】
 import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
+import { takeResult, withKernels } from '../../common/kernels';   // 【追加 0.10994】
+// 【追加 0.10994】形式ごとの頭の読み (正規表現・バイトの並び) は rust/kernels の file_head.rs に移した。ここは行と HTML を作るだけ。
+// 0.10993 までの TypeScript は tests/unit/ref/file-info-10994/file-info.ts
+function fileHead<T>(kind: number, u8: Uint8Array, mode = 0): T {
+  return withKernels((k, put) => { k.file_head(kind, put(u8).ptr, u8.length, mode); return JSON.parse(new TextDecoder().decode(takeResult(k))) as T; });
+}
 export const FileInfo = {
   /** 【変更 0.2011】common/size-text の bytesText を使う (1 GB 以上は GB) */
   fmt(bytes: number) { return bytesText(bytes); },
@@ -98,32 +104,10 @@ export const FileInfo = {
     for (let i = from; i < Math.min(u8.length, from + len); i++) s += String.fromCharCode(u8[i]);
     return s;
   },
-  // 【追加】バイナリDXFのヘッダから $ACADVER の値(AC1032 等)を取り出す。
-  //
-  // バイナリDXFは "AutoCAD Binary DXF\r\n\x1A\x00" という22バイトの
-  // 固定シグネチャで始まり、その直後からグループコードが並ぶ。
-  // 実ファイル(電子成果品CADsample の arc_2000〜2013・line_2000〜2013 等)
-  // を実測したところ、グループコードは大小に関わらず常に2バイトの
-  // リトルエンディアン整数、値が文字列型のときは NUL 終端の ASCII
-  // という単純な形で読めた。ヘッダー冒頭は必ず
-  //   0/SECTION, 2/HEADER, 9/$ACADVER, 1/<バージョン>, …
-  // の順(すべて文字列型のグループコード)なので、この並びだけを
-  // 目当てに軽く辿れば十分で、汎用のバイナリDXFパーサは要らない。
-  // 想定と違う並びに出会ったら例外にせず null を返す(表示が1行
-  // 増えないだけで、他の属性表示には影響しない)。
+  // 【追加】バイナリDXFのヘッダから $ACADVER の値(AC1032 等)を取り出す。先頭 22 バイトのシグネチャの後の 0/SECTION, 2/HEADER, 9/$ACADVER, 1/<版> の並びだけを辿る。
+  // 想定と違う並びなら null。【変更 0.10994】読みは rust/kernels の file_head.rs (kind 0)
   binaryDxfAcadVer(u8: Uint8Array) {
-    let pos = 22; // シグネチャ22バイトの直後から
-    let sawAcadVerTag = false;
-    for (let i = 0; i < 20 && pos + 2 <= u8.length; i++) {
-      const code = u8[pos] | (u8[pos + 1] << 8);
-      pos += 2;
-      let s = '';
-      while (pos < u8.length && u8[pos] !== 0) { s += String.fromCharCode(u8[pos]); pos++; }
-      pos++; // NUL 終端を読み飛ばす
-      if (sawAcadVerTag && code === 1) return s || null;
-      sawAcadVerTag = (code === 9 && s === '$ACADVER');
-    }
-    return null;
+    return fileHead<{ bin: boolean; ver: string | null }>(0, u8, 1).ver;   // mode 1 = 先頭の印を見ずにバイナリとして辿る (前と同じ)
   },
   // ---- 文字コードの推定 ------------------------------------------------------------------
   // 【変更 0.2501】読むときと同じ common/text-encoding の detectTextEncoding で見て、理由を添える (P1・E2)。0.2500 までは別の作りで、
@@ -151,50 +135,34 @@ export const FileInfo = {
     const u8 = await FileInfo.head(file, 4096);
     let html = '';
     if (ext === 'dxf') {
-      const sentinel = FileInfo.ascii(u8, 0, 18);
-      const isBinary = sentinel === 'AutoCAD Binary DXF';
+      // 【変更 0.10994】種別と $ACADVER は部品 (アスキーは Shift_JIS で読んで $ACADVER の後の 1 の値、バイナリは binaryDxfAcadVer と同じ)
+      const h = fileHead<{ bin: boolean; ver: string | null }>(0, u8);
       html += FileInfo.row('形式', 'DXF(Drawing Exchange Format)');
-      html += FileInfo.row('DXF種別', isBinary ? 'バイナリDXF' : 'アスキーDXF');
-      if (!isBinary) {
-        const txt = new TextDecoder('shift_jis').decode(u8);
-        const m = /\$ACADVER\s*[\r\n]+\s*1\s*[\r\n]+\s*(AC\d+)/.exec(txt);
-        if (m) html += FileInfo.row('$ACADVER', m[1] + ' (' + FileInfo.acadVer(m[1]) + ')');
-        html += FileInfo.row('文字コード', FileInfo.detectCharset(u8, file.size));   // 【変更 0.2501】先頭 4 KB だけと断る
-      } else {
-        const ver = FileInfo.binaryDxfAcadVer(u8);
-        if (ver) html += FileInfo.row('$ACADVER', ver + ' (' + FileInfo.acadVer(ver) + ')');
-      }
+      html += FileInfo.row('DXF種別', h.bin ? 'バイナリDXF' : 'アスキーDXF');
+      if (h.ver) html += FileInfo.row('$ACADVER', h.ver + ' (' + FileInfo.acadVer(h.ver) + ')');
+      if (!h.bin) html += FileInfo.row('文字コード', FileInfo.detectCharset(u8, file.size));   // 【変更 0.2501】先頭 4 KB だけと断る
     } else if (ext === 'dwg') {
-      const ver = FileInfo.ascii(u8, 0, 6).replace(/\0.*$/s, '');   // 【変更 0.1167】「AC1.2」は 5 文字
+      const ver = fileHead<{ ver: string }>(1, u8).ver;   // 【変更 0.1167】「AC1.2」は 5 文字 (先頭 6 バイトの NUL の前まで)【変更 0.10994】部品で
       html += FileInfo.row('形式', 'DWG (AutoCAD 図面)');
       html += FileInfo.row('バージョン', ver + ' (' + FileInfo.acadVer(ver) + ')');
     } else if (ext === 'dwf' || ext === 'dwfx' || ext === 'w2d') {
       // 【追加 0.586】先頭のバイトで見分ける
-      const m = /^\((DWF|W2D) V(\d\d\.\d\d)/.exec(FileInfo.ascii(u8, 0, 12));
-      html += FileInfo.row('形式', m ? (m[1] === 'W2D' ? 'W2D (DWF の図形の流れ)' : 'DWF (Autodesk Design Web Format)') : 'DWFx (OPC と XPS の DWF)');
-      if (m) html += FileInfo.row('バージョン', m[2]);
+      const h = fileHead<{ kind: 'DWF' | 'W2D' | null; ver: string | null }>(2, u8);   // 【変更 0.10994】「(DWF V06.00」の読みは部品で
+      html += FileInfo.row('形式', h.kind ? (h.kind === 'W2D' ? 'W2D (DWF の図形の流れ)' : 'DWF (Autodesk Design Web Format)') : 'DWFx (OPC と XPS の DWF)');
+      if (h.kind) html += FileInfo.row('バージョン', h.ver);
     } else if (ext === 'dcz' || ext === 'bcz' || ext === 'pzd') {   // 【変更 0.1677】.pzd (部品のファイル) も
       // 【追加 0.1342】先頭の「DynaCAD<版> Ver.x.xx」と図面の題名
-      const m = /^DynaCAD(\d+)/.exec(FileInfo.ascii(u8, 0, 12));
+      // 【変更 0.10994】版と題名 (1A の 6 バイト後から NUL まで、Shift_JIS) の読みは部品で
+      const h = fileHead<{ ver: string | null; title: string }>(3, u8);
       html += FileInfo.row('形式', ext === 'pzd' ? 'DynaCAD 部品 (形式は非公開。参考表示)' : 'DynaCAD 図面 (形式は非公開。参考表示)');
-      if (m) html += FileInfo.row('バージョン', 'DynaCAD' + m[1]);
-      const eof = u8.indexOf(0x1a);
-      if (eof > 0 && eof < 64) {
-        let e = eof + 6;
-        while (e < u8.length && e < eof + 262 && u8[e] !== 0) e++;
-        const title = new TextDecoder('shift_jis').decode(u8.subarray(eof + 6, e)).trim();
-        if (title) html += FileInfo.row('題名', title);
-      }
+      if (h.ver) html += FileInfo.row('バージョン', 'DynaCAD' + h.ver);
+      if (h.title) html += FileInfo.row('題名', h.title);
     } else if (ext === 'dgn') {
       // 【追加 0.585】先頭のバイトで見分ける。単位は TCB (V7 だけ)
-      const kind = (u8[0] === 0x08 || u8[0] === 0xc8) && u8[1] === 0x09 && u8[2] === 0xfe && u8[3] === 0x02 ? (u8[0] === 0x08 ? 'V7 2D' : 'V7 3D (XY へ投影して表示)')
-        : (u8[0] === 0xd0 && u8[1] === 0xcf && u8[2] === 0x11 && u8[3] === 0xe0 ? 'V8' : '不明');
+      const h = fileHead<{ kind: string; unit: string }>(4, u8);   // 【変更 0.10994】見分けとマスター単位 (1120 バイト目の 2 字) は部品で
       html += FileInfo.row('形式', 'DGN (MicroStation 図面)');
-      html += FileInfo.row('バージョン', kind);
-      if (kind.startsWith('V7') && u8.length >= 1122) {
-        const unit = FileInfo.ascii(u8, 1120, 2).replace(/[^ -~]/g, '').trim();
-        if (unit) html += FileInfo.row('マスター単位', unit);
-      }
+      html += FileInfo.row('バージョン', h.kind);
+      if (h.unit) html += FileInfo.row('マスター単位', h.unit);
     } else if (ext === 'sfc' || ext === 'p21' || ext === 'sxf' ||
       ext === 'sfz' || ext === 'p2z') {
       // 【追加 0.142】sfz / p2z は ZIP 圧縮された SXF。書庫の情報を先に
@@ -244,55 +212,20 @@ export const FileInfo = {
       // 【追加 0.1190】CAD 製図基準の名前 (001D0PL1-平面図.P21) から図面番号・ライフサイクル・図面種類・改訂履歴を読んで出す
       html += FileInfo.cadNameRow(fileData);
       if (!sxfBytes) return html;
-      const txt = new TextDecoder('shift_jis').decode(sxfBytes);
       if (ext === 'sfz' || ext === 'p2z') {
         html += FileInfo.row('中身の形式',
           innerKind === 'p21' ? 'P21 (STEP物理ファイル)' : 'SFC (フィーチャコメント形式)');
       }
-      // 【削除 0.128】FILE_SCHEMA は表示していたが、SXF の仕様上
-      // 常に "ASSOCIATIVE_DRAUGHTING" 固定であり(実データでも全件
-      // 一致)、ファイルごとに変わらない値を表示しても意味が無いとの
-      // 指摘を受けて削除した。
-      // 【追加 0.141】HEADER の文字列は ISO 10303-21 の書き方で
-      // 符号化されている。日本語は \X2\<UTF-16 の 16 進>\X0\ になり、
-      // そのまま出すと「\X2\FF2130DE…\X0\.p21」と見えてしまう。
-      // 解析部が図形の文字に使っているデコーダをそのまま使う。
-      const stepStr = (v: string | null | undefined) => {
-        if (v == null) return v;
-        try {
-          return SxfFeatureParser.decodeStepString(v);
-        } catch {}
-        return v;   // 読めないときは素のまま (【変更 0.1511】解析部は import しているので、居るかどうかは確かめない)
-      };
-      // 【変更 0.705】STEP の文字列の中の引用符は '' と書く (ISO 10303-21)。0.701 までは ' を見たところで文字列が終わるとしたので、
-      // plan''s.p21 のような名前で FILE_NAME の 4 項目がすべて出ず、owner''s file の説明は owner までになった (0.701 のレビューの P21 ヘッダーの引用符)
-      // 【変更 0.857】リスト (L) の中の文字列は '[^']*' と読む。0.802 までの '(?:[^']|'')*' は、'' を「文字列の中の引用符」とも「隣り合う 2 つの文字列の境目」とも
-      // 読めたので、閉じ括弧の無いヘッダーで試す読み方が 2^n 通りになり、'' が 36 個 (127 バイト) で 19 秒、それより多いと戻らなかった
-      // (図面を選んだだけで画面が固まる。0.802 のレビューの A2)。受け付ける文字の並びは同じ ('a''b' は 'a' と 'b' の連続として読める)
-      const S = String.raw`'((?:[^']|'')*)'`, L = String.raw`\(((?:'[^']*'|[^)'])*)\)`;
-      const desc = new RegExp(String.raw`FILE_DESCRIPTION\s*\(\s*\(\s*${S}`, 'i').exec(txt);
-      if (desc) html += FileInfo.row('FILE_DESCRIPTION', stepStr(desc[1]));
-      const lvl = /SXF\s*(?:Ver\.?\s*)?([0-9]+\.[0-9]+)/i.exec(txt);
-      if (lvl) html += FileInfo.row('SXFレベル', 'Ver. ' + lvl[1]);
-      // 【追加】FILE_NAME の 5 番目のパラメータ(PREPROCESSOR_VERSION)。
-      // SXF の HEADER は
-      //   FILE_NAME(name, time_stamp, (author...), (organization...),
-      //             preprocessor_version, originating_system, authorisation)
-      // という並びで、3・4 番目がリスト(丸括弧)になっている。
-      // 単純に文字列を順に拾うと3番目のリストの中身を作成日時と
-      // 誤認するため、リスト2つぶんを読み飛ばしてから5番目を拾う。
-      // 【追加 0.127】6 番目の ORIGINATING_SYSTEM(作成システム。
-      // 実データでは "Jw_cad" 等)も同じ正規表現で拾えるので表示する。
-      const fn = new RegExp(String.raw`FILE_NAME\s*\(\s*${S}\s*,\s*${S}\s*,\s*${L}\s*,\s*${L}\s*,\s*${S}\s*,\s*${S}`, 'i').exec(txt);
-      if (fn) {
-        // 【変更 0.141】4 つとも STEP の文字列なので同じ扱いにする。
-        // 実データで符号化が現れるのは原ファイル名 (123 件中 81 件) と
-        // ORIGINATING_SYSTEM (63 件) だが、符号化されていない文字列は
-        // デコーダがそのまま返すので、field ごとに分けない。
-        html += FileInfo.row('原ファイル名', stepStr(fn[1]));
-        html += FileInfo.row('作成日時', stepStr(fn[2]));
-        html += FileInfo.row('PREPROCESSOR_VERSION', stepStr(fn[5]));
-        html += FileInfo.row('ORIGINATING_SYSTEM', stepStr(fn[6]));
+      // 【変更 0.10994】HEADER の読み (Shift_JIS で読み、FILE_DESCRIPTION・SXF の版・FILE_NAME の 1・2・5・6 番目、STEP の文字の戻し) は
+      // rust/kernels の file_head.rs (kind 5) に移した。前の正規表現 (0.705・0.857 の引用符の読み方) と同じ所で切る
+      const h = fileHead<{ desc: string | null; lvl: string | null; fn: [string, string, string, string] | null }>(5, sxfBytes);
+      if (h.desc != null) html += FileInfo.row('FILE_DESCRIPTION', h.desc);
+      if (h.lvl != null) html += FileInfo.row('SXFレベル', 'Ver. ' + h.lvl);
+      if (h.fn) {
+        html += FileInfo.row('原ファイル名', h.fn[0]);
+        html += FileInfo.row('作成日時', h.fn[1]);
+        html += FileInfo.row('PREPROCESSOR_VERSION', h.fn[2]);
+        html += FileInfo.row('ORIGINATING_SYSTEM', h.fn[3]);
       }
       // 【変更 0.142】sfz / p2z では展開後の中身から判定する
       html += FileInfo.row('文字コード', FileInfo.detectCharset(sxfBytes, sxfBytes.length >= 4096 ? sxfBytes.length + 1 : sxfBytes.length));   // 【変更 0.2501】先頭 4 KB だけと断る
@@ -306,22 +239,14 @@ export const FileInfo = {
       // していたが、実体が数字の文字コードと一致しない生のバイト列
       // なのでほぼ常に不一致となり、バージョンが一度も表示されて
       // いなかった。
-      const sig = FileInfo.ascii(u8, 0, 8);
-      // 【追加 0.190】DOS 版の JWC は先頭が "jw_cad(c)data" で、版数は持たない
-      if (FileInfo.ascii(u8, 0, 13) === 'jw_cad(c)data') html += FileInfo.row('形式', 'Jw_cad 図面 (DOS 版 JWC)');
-      else if (FileInfo.ascii(u8, 0, 12) === 'jw_cad(c)sym') html += FileInfo.row('形式', 'Jw_cad 図形 (DOS 版 JWK)');   // 【追加 0.4521】版数は持たない
-      else if (sig === 'JwsData.') html += FileInfo.row('形式', 'Jw_cad 図形登録 (JWS)');   // 【追加 0.1035】
-      else html += FileInfo.row('形式', 'Jw_cad 図面');
-      if (sig === 'JwsData.' && u8.length >= 204) html += FileInfo.row('バージョン', (new DataView(u8.buffer, u8.byteOffset, u8.byteLength).getUint32(200, true) / 100).toFixed(2));   // 版は 200 バイト目から
-      if ((sig === 'JwwData.' || sig === 'JwcData.') && u8.length >= 12) {
-        const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-        const verRaw = dv.getUint32(8, true);
-        html += FileInfo.row('バージョン', (verRaw / 100).toFixed(2));
-      }
+      // 【変更 0.10994】見分け (DOS 版 JWC の "jw_cad(c)data"・JWK の "jw_cad(c)sym"・JWS) と版 (JWS は 200 バイト目、JWW・JWC は 8 バイト目の 4 バイト) は部品で
+      const h = fileHead<{ kind: 'jwc' | 'jwk' | 'jws' | 'jww'; ver: number | null }>(6, u8);
+      html += FileInfo.row('形式', ({ jwc: 'Jw_cad 図面 (DOS 版 JWC)', jwk: 'Jw_cad 図形 (DOS 版 JWK)', jws: 'Jw_cad 図形登録 (JWS)', jww: 'Jw_cad 図面' } as const)[h.kind]);
+      if (h.ver != null) html += FileInfo.row('バージョン', (h.ver / 100).toFixed(2));
     } else if (ext === 'pdf') {
-      const m = /%PDF-([0-9.]+)/.exec(FileInfo.ascii(u8, 0, 16));
+      const ver = fileHead<{ ver: string | null }>(7, u8).ver;   // 【変更 0.10994】先頭 16 バイトの %PDF- の後は部品で
       html += FileInfo.row('形式', 'PDF');
-      if (m) html += FileInfo.row('PDFバージョン（ヘッダー）', m[1]);
+      if (ver) html += FileInfo.row('PDFバージョン（ヘッダー）', ver);
       html += await PdfMetadata.html(fileData);
       if (await Pdf3d.detect(file)) html += FileInfo.row('3D', Pdf3d.MESSAGE);   // 【追加 0.575】
     } else if (XdwPage.isName(fileData.name)) {   // 【追加 0.2662】DocuWorks の文書・バインダー
@@ -540,46 +465,14 @@ export const FileInfo = {
   async _readPixelSize(fileData: FileRec): Promise<{ w: number; h: number } | null> {
     const ext = fileExt(fileData.name);
     const f = fileOf(fileData);
-    if (ext === 'png') {
-      const u8 = await FileInfo.head(f, 32);
-      if (u8.length < 24) return null;
-      const dv = new DataView(u8.buffer, u8.byteOffset);
-      return { w: dv.getUint32(16), h: dv.getUint32(20) };
-    }
-    if (ext === 'gif') {
-      const u8 = await FileInfo.head(f, 12);
-      if (u8.length < 10) return null;
-      return { w: u8[6] | (u8[7] << 8), h: u8[8] | (u8[9] << 8) };
-    }
-    if (ext === 'bmp') {
-      const u8 = await FileInfo.head(f, 32);
-      if (u8.length < 26) return null;
-      const dv = new DataView(u8.buffer, u8.byteOffset);
-      return { w: dv.getInt32(18, true), h: Math.abs(dv.getInt32(22, true)) };
-    }
-    if (['jpg', 'jpeg', 'jpe', 'jfif'].includes(ext)) {
-      // JPEG は SOFn マーカー(0xC0〜0xCF、ただし C4/C8/CC を除く)に
-      // 縦横が入っている。マーカーを順に辿るだけなので先頭数十KBで足りるが、
-      // EXIF サムネイルが大きいこともあるので 512KB まで見る。
-      const u8 = await FileInfo.head(f, 512 * 1024);
-      const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-      if (dv.byteLength < 4 || dv.getUint16(0) !== 0xFFD8) return null;
-      let off = 2;
-      while (off + 9 < dv.byteLength) {
-        if (dv.getUint8(off) !== 0xFF) { off++; continue; }
-        const m = dv.getUint8(off + 1);
-        if (m === 0xFF) { off++; continue; }   // 【追加 0.3541】埋め草の FF (区画の前に FF を重ねてよい)。0.3540 までは次の 2 バイトを長さと読んで外れた (0.418 のレビューの U8)
-        if (m === 0xD8 || m === 0x01 || (m >= 0xD0 && m <= 0xD7)) { off += 2; continue; }
-        if (m === 0xDA) break; // 画像データ開始
-        const size = dv.getUint16(off + 2);
-        if (size < 2) break;
-        if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) {
-          return { h: dv.getUint16(off + 5), w: dv.getUint16(off + 7) };
-        }
-        off += 2 + size;
-      }
-      return null;
-    }
+    // 【変更 0.10994】ヘッダーの読み (PNG の IHDR・GIF・BMP・JPEG の SOFn まで辿る) は rust/kernels の file_head.rs (kind 8) に移した
+    const px = (mode: number, u8: Uint8Array) => fileHead<{ w: number; h: number } | null>(8, u8, mode);
+    if (ext === 'png') return px(0, await FileInfo.head(f, 32));
+    if (ext === 'gif') return px(1, await FileInfo.head(f, 12));
+    if (ext === 'bmp') return px(2, await FileInfo.head(f, 32));
+    // JPEG は SOFn マーカー (0xC0〜0xCF、ただし C4/C8/CC を除く) に縦横が入っている。EXIF のサムネイルが大きいこともあるので 512 KB まで見る。
+    // 【追加 0.3541】埋め草の FF (区画の前に FF を重ねてよい) は飛ばす
+    if (['jpg', 'jpeg', 'jpe', 'jfif'].includes(ext)) return px(3, await FileInfo.head(f, 512 * 1024));
     if (['tif', 'tiff'].includes(ext) && TiffPager.fileData === fileData && TiffPager.size) {
       return { w: TiffPager.size.w, h: TiffPager.size.h };
     }
