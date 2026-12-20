@@ -117,6 +117,9 @@ export interface KernelsExports {
   dwg_page_map(ptr: number, n: number, fileLength: number): void;   // 【追加 0.11848】DWG の R2004 形式のページの表 (dwg_maps.rs)
   dwg_sec_map(ptr: number, n: number): void;   // 【追加 0.11848】DWG の R2004 形式の区画の表 (dwg_maps.rs)
   dwg_assemble_len(p: number, n: number, size: number, max: number): number;   // 【追加 0.11848】ページを区画に置くときの長さ (dwg_maps.rs)
+  dwg_r2007_fh(ptr: number, n: number): void;   // 【追加 0.11850】DWG R2007 のファイルの頭の値 (dwg_maps.rs)
+  dwg_r2007_pages(ptr: number, n: number, fileLength: number): void;   // 【追加 0.11850】DWG R2007 のページの表 (dwg_maps.rs)
+  dwg_r2007_secs(ptr: number, n: number, nb: number): void;   // 【追加 0.11850】DWG R2007 の区画の表 (dwg_maps.rs)
   cad_text_affine(rotDeg: number, a: number, b: number, c: number, d: number): void;
   cad_linear_ellipse(ux: number, uy: number, vx: number, vy: number, sp: number, ep: number, a: number, b: number, c: number, d: number): void;
   cad_place(kind: number, ptr: number, n: number): void;   // 【追加 0.11052】ブロックの展開で図形 1 つの形を置く先へ
