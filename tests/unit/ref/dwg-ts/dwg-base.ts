@@ -24,7 +24,7 @@ import { ttfFamily } from '../../../../src/cad-engine/text-font';   // 【追加
 import { readDwgCmc, readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader, skipDwgEmbeddedMtextTail } from './dwg-annot';   // 【追加 0.973】
 import type { DwgMLeader } from './dwg-annot';
 import { CadWipeout, CadXline } from '../../../../src/cad-engine/model';   // 【追加 0.973】
-import { buildArcText, buildShapeMark, buildMesh, leaderArrow, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, mtextColumnsOf, obliqueDeg } from '../../../../src/cad-engine/annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
+import { buildArcText, buildShapeMark, buildMesh, leaderArrow, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, mtextColumnsOf, obliqueDeg } from '../annot-ts';   // 【追加 0.973】DXF (0.971) と共通の組み立て
 import { buildMline, mlineFlagsFromDwg } from '../mline-ts';   // 【追加 0.4161】多重線スタイル
 import type { MlineElement, MlineStyle, MlineVertex } from '../mline-ts';
 import { proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形

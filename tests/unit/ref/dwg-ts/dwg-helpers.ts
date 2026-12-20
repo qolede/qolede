@@ -7,7 +7,7 @@ import type { DwgHandleRef, DwgLayoutInfo } from './dwg-base';
 import { DwgBitReader, DwgDecompressor } from './dwg-bits';   // 【追加 0.970】
 import { ParseWarn } from '../../../../src/cad-engine/model';   // 【追加 0.1212】
 import type { DwgMLeader } from './dwg-annot';   // 【追加 0.973】
-import { annotRawColor } from '../../../../src/cad-engine/annot';   // 【追加 0.973】
+import { annotRawColor } from '../annot-ts';   // 【追加 0.973】
 import { FormatError, UserError } from '../../../../src/common/errors';   // 【追加 0.970】
 import { DWG_SECTION_BYTES } from '../../../../src/common/limits';   // 【追加 0.970】
 import { withKernels } from '../../../../src/common/kernels';   // 【追加 0.6991】
