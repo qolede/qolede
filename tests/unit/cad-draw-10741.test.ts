@@ -3,7 +3,7 @@
 // 0.10731 までの JS (_renderGen・renderEntity) と canvas への命令の並びが同じことを確かめる。
 // canvas の代わりに、呼んだ関数と引数・設定した値を全部記録する物を渡し、2 つの描き方の記録を比べる。
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { CadColor, CadText, CadWipeout, DxfReader, EntityProperties, Point2D } from '../../src/cad-engine/index';
+import { CadColor, CadPolyline, CadText, CadWipeout, DxfReader, EntityProperties, Point2D } from '../../src/cad-engine/index';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { JwwColor } from '../../src/app/base/view-prefs';
 import { CadDrawKernel } from '../../src/app/formats/cad/cad-draw-kernel';
@@ -162,6 +162,64 @@ describe('0.10741 図面を Rust の命令の束で描く', () => {
         expect(b.js).toBeLessThan(a.js * 0.6);
       }
     } finally { JwwColor.current = 'screen'; }
+  });
+  // 【追加 0.12301】ラスタ画像のある図面 (SXF) も束で描く。画像は、定義の順に描く図面ではその順に、ほかは図形の下にまとめて先に描く
+  test('ラスタ画像のある図面も同じ (まとめて先に・定義の順に・拡大・画面の外)', async () => {
+    const dxf = makeDxf(41, 500);
+    const run = async (enabled: boolean, seq: boolean) => {
+      CadDrawKernel.enabled = enabled;
+      const log: string[] = [];
+      const r: any = new CadRenderer(recCanvas(log), false);
+      const doc: any = await DxfReader.parse(enc(dxf), 'a.dxf');
+      const V = CadPolyline.Vertex;
+      const frame = (x: number, y: number, ri: number) => { const p = EntityProperties.of('B', CadColor.byLayer(), '', EntityProperties.LW_BY_LAYER); p.rasterIdx = ri; return new CadPolyline([new V(new Point2D(x, y)), new V(new Point2D(x + 200, y)), new V(new Point2D(x + 200, y + 150)), new V(new Point2D(x, y + 150))], true, p); };
+      const ents = doc.entities();
+      ents.splice(40, 0, frame(0, 0, 0)); ents.splice(200, 0, frame(-600, 300, 1)); ents.splice(300, 0, frame(900, 900, 5));   // 5 は画像が無いので枠のまま
+      if (seq) ents.push(new CadWipeout([new Point2D(0, 0), new Point2D(300, 0), new Point2D(300, 200)], true, EntityProperties.of('B', CadColor.byLayer(), '', EntityProperties.LW_BY_LAYER)));
+      const img = () => ({ cv: { width: 8, height: 8 }, mono: false, tint: null, tintColor: '' });
+      r.rasterImgs = new Map([[0, img()], [1, img()]]);
+      const spy = vi.spyOn(r, 'renderEntity');
+      r.render(doc);
+      expect(!!r._seqOf).toBe(seq);
+      for (const v of [{ scale: 4, tx: 100, ty: -50 }, { scale: 40, tx: -8000, ty: 9000 }]) { r.view.scale = v.scale; r.view.tx = v.tx; r.view.ty = v.ty; log.push('--- view'); r.draw(); }
+      return { log, js: spy.mock.calls.length };
+    };
+    for (const seq of [false, true]) {
+      const a = await run(false, seq), b = await run(true, seq);
+      expect(a.log.filter(l => l.startsWith('drawImage')).length).toBeGreaterThan(0);
+      { let i = 0; while (i < a.log.length && a.log[i] === b.log[i]) i++; if (i < Math.max(a.log.length, b.log.length)) expect({ seq, i, b: b.log.slice(Math.max(0, i - 6), i + 6) }).toEqual({ seq, i, b: a.log.slice(Math.max(0, i - 6), i + 6) }); }
+      expect(b.js).toBeLessThan(a.js * 0.5);
+    }
+  });
+  // 【追加 0.12301】色・線種で絞った図面と、重ね比べの図面も束で描く (隠す図形は描かない、差の色は図形ごとの色に)
+  test('色・線種で絞る・重ね比べも同じ', async () => {
+    const dxfA = makeDxf(51, 500), dxfB = makeDxf(52, 500);
+    const run = async (enabled: boolean) => {
+      CadDrawKernel.enabled = enabled;
+      const log: string[] = [];
+      const r: any = new CadRenderer(recCanvas(log), false);
+      const doc: any = await DxfReader.parse(enc(dxfA), 'a.dxf');
+      const spy = vi.spyOn(r, 'renderEntity');
+      r.render(doc);
+      const cols = r.styleInfo('color'), lts = r.styleInfo('ltype');
+      expect(cols.length).toBeGreaterThan(1);
+      r.setStyleVisible('color', cols[0].key, false); log.push('--- hide color'); r.draw();
+      if (lts.length > 1) { r.setStyleVisible('ltype', lts[1].key, false); log.push('--- hide ltype'); r.draw(); }
+      r.setStyleVisible('color', cols[0].key, true);
+      if (lts.length > 1) r.setStyleVisible('ltype', lts[1].key, true);
+      log.push('--- show all'); r.draw();
+      // 重ね比べ: もう 1 つの図面を元にして差の色で描く (元にだけある図形は後に重ねる)
+      const other: any = new CadRenderer(recCanvas([]), false);
+      other.render(await DxfReader.parse(enc(dxfB), 'b.dxf'));
+      r.diffRef = { caches: [other._byLayerCache], name: 'b' }; r._diff = null;
+      log.push('--- diff'); r.draw();
+      r.view.scale = 4; r.view.tx = 100; r.view.ty = -50; log.push('--- zoom'); r.draw();
+      return { log, js: spy.mock.calls.length };
+    };
+    const a = await run(false), b = await run(true);
+    expect(a.log.length).toBeGreaterThan(2000);
+    { let i = 0; while (i < a.log.length && a.log[i] === b.log[i]) i++; if (i < Math.max(a.log.length, b.log.length)) expect({ i, b: b.log.slice(Math.max(0, i - 6), i + 6) }).toEqual({ i, b: a.log.slice(Math.max(0, i - 6), i + 6) }); }
+    expect(b.js).toBeLessThan(a.js * 0.6);
   });
   test('縮小画像も同じ (線の太さは 1)', async () => {
     const dxf = makeDxf(7, 400);
