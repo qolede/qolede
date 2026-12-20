@@ -9,8 +9,8 @@ import { takeResult, utf16Bytes, withKernels } from '../common/kernels';
 type PropOp = [string, unknown];
 /** 部品が読んだ書式の重ね方の並び */
 export type PropOps = PropOp[];
-type PropKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
-const propCache: WeakMap<Element, unknown>[] = Array.from({ length: 13 }, () => new WeakMap());
+type PropKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
+const propCache: WeakMap<Element, unknown>[] = Array.from({ length: 14 }, () => new WeakMap());
 /** 【追加 0.10881】部品が JSON に文字で書いた NaN・無限大を数に戻す (XML の文字に U+0000 は無いので取り違えない) */
 const numReviver = (_k: string, v: unknown) => v === '\u0000NaN' ? NaN : v === '\u0000Infinity' ? Infinity : v === '\u0000-Infinity' ? -Infinity : v;
 function propOf(el: Element, kind: PropKind): unknown {
@@ -113,6 +113,11 @@ export function readAnchor(el: Element): AnchorProps { return propOf(el, 9) as A
  *  n は図の中身 (graphicData の最初の子) の図の子孫の番号 [descendants、無ければ -1]、c は種類 (chart・dgm [w:relIds]・o)、r は関係 Id、m は図表の dm の関係 Id */
 export interface DrawingProps { a: AnchorProps | null; i: 0 | 1; n: number; c: 'chart' | 'dgm' | 'o'; r: string | null; m: string | null; }
 export function readDrawing(dr: Element): DrawingProps { return propOf(dr, 12) as DrawingProps; }
+/** 【追加 0.11212】表 (w:tbl) の読み (rust/kernels/src/docx.rs の tbl_json)。t は表の設定、g は列の幅、r は行の並び (k は w:tr の表の子孫の番号 [descendants]、
+ *  p は行の設定、c は [w:tc の番号, セルの設定] の並び。sdt・customXml の中の行・セルもほどいてある) */
+export interface TblRow { k: number; p: TrProps | null; c: [number, TcProps | null][]; }
+export interface TblRead { t: TblProps | null; g: number[]; r: TblRow[]; }
+export function readTbl(tbl: Element): TblRead { return propOf(tbl, 13) as TblRead; }
 /** 【追加 0.10881】VML の図形の節 (読みは rust/kernels/src/docx.rs の vml_json。p は親の節の番号 [-1 は上]、k は親の要素の子の番号、
  *  pos はグループの中の位置 px、line は線 [x1, y1, x2, y2, 色, 太さ]、g は描く形 [ellipse, cx, cy, rx, ry] か [rect, x, y, 幅, 高さ, rx]、
  *  img は画像の関係 Id、tbx は文字の枠の余白 [上, 右, 下, 左] と縦書き) */
