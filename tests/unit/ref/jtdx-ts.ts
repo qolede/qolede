@@ -695,6 +695,9 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
     } else if (t.kind === 'inline') {
       const kind = inlineKind(t.a ?? 0, t.b ?? 0);
       if (kind === 'visible') {
+        // 【追加 0.11042】0.11041 までの凍結に、rust/kernels/src/jtdx.rs の同じ直しを足した (行の頭にある物の前で行を区切る。段落の頭なら区切らない)。
+        // このファイルは「Rust と同じ結果か」を比べるための写しなので、意図した動きの変更は両方に入れる
+        if (breakPending) { breakPending = false; if (para.runs.length) para.runs.push({ text: '', style: {}, ruby: null, inline: false, lineBreak: true }); }
         (t.text || '').split('\x02').forEach((part, j) => {
           if (j > 0) para.runs.push({ text: '', style: {}, ruby: null, inline: true, anchor: anchors++ });
           const text = part.replace(/[\x00-\x08\x0a-\x1f]/g, '');
