@@ -140,6 +140,7 @@ mod vsd_doc;   // 【追加 0.11515】Visio (.vsd) の VisioDocument を模型�
 mod vsdx_doc;   // 【追加 0.11516】Visio (.vsdx・.vdx) の XML の部品を模型の材料に (src/office-core/visio/vsdx.ts の readVsdx)
 mod vsd_layout;   // 【追加 0.11518】Visio のページを描く物 (線・面・文字・画像) に (src/office-core/visio/model.ts の layoutPage)
 mod dwf_xml;   // 【追加 0.11519】DWF の manifest・説明・DWFx の XPS のページを Rust で
+mod geo_map;   // 【追加 0.11520】地図の KML・GML・TopoJSON を GeoJSON の形に (src/app/formats/geo/geo-map.ts の fromKml・fromGml・fromTopoJson・planeOfSrs)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate.rs の展開が置き、consumed() で読む)

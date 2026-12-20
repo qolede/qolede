@@ -557,6 +557,14 @@ export interface KernelsExports {
   dwf_xml(t: number, n: number, mode: number): void;
   /** 【追加 0.11519】DWFx の 1 ページ (XPS の FixedPage) を描く手順に (refFigs はこれまでの参照の形の数、cap はその上限)。takeF64 = 手順、takeResult = 文字 (UTF-16LE) */
   dwfx_page(t: number, n: number, refFigs: number, cap: number): void;
+  /** 【追加 0.11520】地図の座標系の名前 (t は UTF-16、n は字数) の見分け。takeF64 = [平面直角か, 系 (無ければ NaN), 旧日本測地系か, 知っている経緯度か] */
+  geo_srs_kind(t: number, n: number): void;
+  /** 【追加 0.11520】KML の LatLonBox の 4 隅。takeF64 = [経度, 緯度] × 4 (左下・右下・右上・左上) */
+  geo_overlay_corners(n: number, s: number, e: number, w: number, rot: number): void;
+  /** 【追加 0.11520】KML・GML・TopoJSON (t は UTF-16、n は字数) を GeoJSON の形に。takeResult = JSON (Conv か {err})、takeF64 = [座標に NaN があるか] */
+  geo_kml(t: number, n: number): void;
+  geo_gml(t: number, n: number, zone: number, swap: number): void;
+  geo_topo(t: number, n: number): void;
   gltf_arr_ptr(id: number): number;
   gltf_arr_len(id: number): number;
   gltf_arr_kind(id: number): number;

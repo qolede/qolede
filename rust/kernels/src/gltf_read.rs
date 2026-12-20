@@ -42,19 +42,19 @@ const P_ARR: &[&str] = &["at", "concat", "copyWithin", "fill", "find", "findInde
 const P_STR: &[&str] = &["anchor", "at", "big", "blink", "bold", "charAt", "charCodeAt", "codePointAt", "concat", "endsWith", "fontcolor", "fontsize", "fixed", "includes", "indexOf", "isWellFormed", "italics", "lastIndexOf", "link", "localeCompare", "match", "matchAll", "normalize", "padEnd", "padStart", "repeat", "replace", "replaceAll", "search", "slice", "small", "split", "strike", "sub", "substr", "substring", "sup", "startsWith", "toString", "toWellFormed", "trim", "trimStart", "trimLeft", "trimEnd", "trimRight", "toLocaleLowerCase", "toLocaleUpperCase", "toLowerCase", "toUpperCase", "valueOf"];
 const P_NUM: &[&str] = &["toExponential", "toFixed", "toPrecision", "toString", "valueOf", "toLocaleString"];
 
-type S = Rc<[u16]>;
+pub(crate) type S = Rc<[u16]>;
 fn u(s: &str) -> Vec<u16> { s.encode_utf16().collect() }
 fn eq_s(a: &[u16], b: &str) -> bool { a.len() == b.len() && a.iter().zip(b.bytes()).all(|(&x, y)| x == y as u16) }
 fn in_list(k: &[u16], l: &[&str]) -> bool { l.iter().any(|s| eq_s(k, s)) }
 
 /// JS の値。A・O は Js の中の配列・物の番号。F は組み込みの関数 (原型の名前で取った物)。E は {} (?? {} の既定)
 #[derive(Clone)]
-enum V { U, N, B(bool), D(f64), S(S), A(u32), O(u32), F, E }
+pub(crate) enum V { U, N, B(bool), D(f64), S(S), A(u32), O(u32), F, E }
 /// SameValueZero の鍵 (Map・Set)
 #[derive(Clone, PartialEq, Eq, Hash)]
 enum K { U, N, B(bool), D(u64), S(S), A(u32), O(u32), F, E }
-enum Er { Type, Unr(Vec<u16>), Mesh(&'static str, Vec<u16>) }
-type R<T> = Result<T, Er>;
+pub(crate) enum Er { Type, Unr(Vec<u16>), Mesh(&'static str, Vec<u16>) }
+pub(crate) type R<T> = Result<T, Er>;
 fn unr(v: Vec<u16>) -> Er { Er::Unr(v) }
 
 /// 文を作る
@@ -65,8 +65,9 @@ impl T {
     fn v(mut self, x: &[u16]) -> T { self.0.extend_from_slice(x); self }
 }
 
-struct Obj { keys: Vec<S>, vals: Vec<V>, ix: Option<FxMap<S, usize>> }
-struct Js { arrs: Vec<Vec<V>>, objs: Vec<Obj> }
+pub(crate) struct Obj { pub(crate) keys: Vec<S>, pub(crate) vals: Vec<V>, ix: Option<FxMap<S, usize>> }
+/// 【変更 0.11520】geo_map.rs (TopoJSON) からも使う
+pub(crate) struct Js { pub(crate) arrs: Vec<Vec<V>>, pub(crate) objs: Vec<Obj> }
 
 /// 配列の添え字の鍵 (0 から 2^32-2 の整数を正しい形で書いたもの)
 fn canon_index(k: &[u16]) -> Option<u32> {
@@ -78,9 +79,9 @@ fn num_key(x: f64) -> K { if x == 0.0 { K::D(0) } else if x.is_nan() { K::D(0x7f
 fn key(v: &V) -> K {
     match v { V::U => K::U, V::N => K::N, V::B(b) => K::B(*b), V::D(x) => num_key(*x), V::S(s) => K::S(s.clone()), V::A(i) => K::A(*i), V::O(i) => K::O(*i), V::F => K::F, V::E => K::E }
 }
-fn nullish(v: &V) -> bool { matches!(v, V::U | V::N) }
+pub(crate) fn nullish(v: &V) -> bool { matches!(v, V::U | V::N) }
 fn is_u(v: &V) -> bool { matches!(v, V::U) }
-fn truthy(v: &V) -> bool {
+pub(crate) fn truthy(v: &V) -> bool {
     match v { V::U | V::N => false, V::B(b) => *b, V::D(x) => *x != 0.0 && !x.is_nan(), V::S(s) => !s.is_empty(), _ => true }
 }
 fn or(v: V, d: V) -> V { if nullish(&v) { d } else { v } }
@@ -88,7 +89,7 @@ fn num_is(v: &V, n: f64) -> bool { matches!(v, V::D(x) if *x == n) }
 fn str_is(v: &V, s: &str) -> bool { matches!(v, V::S(t) if eq_s(t, s)) }
 fn js_min(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a == 0.0 && b == 0.0 { if a.is_sign_negative() { a } else { b } } else if a < b { a } else { b } }
 fn js_max(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a == 0.0 && b == 0.0 { if a.is_sign_positive() { a } else { b } } else if a > b { a } else { b } }
-fn to_int32(v: f64) -> i32 {
+pub(crate) fn to_int32(v: f64) -> i32 {
     if v > -2147483649.0 && v < 2147483648.0 { return v as i32; }
     if !v.is_finite() { return 0; }
     v.trunc().rem_euclid(4294967296.0) as u64 as u32 as i32
@@ -102,7 +103,7 @@ impl Js {
         ob.keys.iter().position(|x| &x[..] == k).map(|i| &ob.vals[i])
     }
     /// a[k] (k は鍵の文字)。a が null・undefined なら TypeError
-    fn get(&self, v: &V, k: &[u16]) -> R<V> {
+    pub(crate) fn get(&self, v: &V, k: &[u16]) -> R<V> {
         Ok(match v {
             V::U | V::N => return Err(Er::Type),
             V::S(s) => {
@@ -120,7 +121,7 @@ impl Js {
             V::F => V::U,
         })
     }
-    fn g(&self, v: &V, k: &str) -> R<V> { self.get(v, &u(k)) }
+    pub(crate) fn g(&self, v: &V, k: &str) -> R<V> { self.get(v, &u(k)) }
     /// a?.k
     fn go(&self, v: &V, k: &str) -> V { if nullish(v) { V::U } else { self.g(v, k).unwrap_or(V::U) } }
     /// a[b] (b は JS の値。ToPropertyKey)
@@ -138,7 +139,7 @@ impl Js {
         }
     }
     /// ToNumber (Number(v)・算術)
-    fn to_n(&self, v: &V) -> f64 {
+    pub(crate) fn to_n(&self, v: &V) -> f64 {
         match v { V::U | V::F => f64::NAN, V::N => 0.0, V::B(b) => if *b { 1.0 } else { 0.0 }, V::D(x) => *x, V::S(s) => xml::js_number(s), _ => xml::js_number(&self.to_s(v)) }
     }
     /// for…of・[...v] (配列は要素、文字はコードポイント)
@@ -161,7 +162,7 @@ impl Js {
     /// 配列の方法 (forEach・map・some・reduce) の受け手。配列でなければ TypeError
     fn items(&self, v: &V) -> R<Vec<V>> { if let V::A(a) = v { Ok(self.arrs[*a as usize].clone()) } else { Err(Er::Type) } }
     /// Object.entries
-    fn entries(&self, v: &V) -> Vec<(Vec<u16>, V)> {
+    pub(crate) fn entries(&self, v: &V) -> Vec<(Vec<u16>, V)> {
         match v {
             V::O(o) => { let ob = &self.objs[*o as usize]; ob.keys.iter().zip(&ob.vals).map(|(k, v)| (k.to_vec(), v.clone())).collect() }
             V::A(a) => self.arrs[*a as usize].iter().enumerate().map(|(i, v)| (u(&i.to_string()), v.clone())).collect(),
@@ -195,7 +196,7 @@ impl Js {
     }
 
     // ---- JSON.parse ----
-    fn parse(&mut self, t: &[u16]) -> Option<V> {
+    pub(crate) fn parse(&mut self, t: &[u16]) -> Option<V> {
         enum Fr { A(Vec<V>), O(Vec<S>, Vec<V>, Option<FxMap<S, usize>>, S) }
         let n = t.len();
         let c = |i: usize| -> u32 { if i < n { t[i] as u32 } else { 0x110000 } };
