@@ -82,3 +82,23 @@ export function vpClip(kind: number, data: ArrayLike<number>, src: readonly Poin
     return out;
   });
 }
+/** 【追加 0.11182】寸法のブロックを展開して足した文字の重なりの判定 (rust/kernels の cad_dim.rs の cad_dim_dedupe)。
+ *  文字ごとに位置・高さ (0.001 以上にした値)・消してよいか・文を渡し、消す文字の番号を返す */
+export function dimDedupe(px: Float64Array, py: Float64Array, hh: Float64Array, can: Uint8Array, str: string[]): number[] {
+  const n = px.length, kk = k();
+  let sl = 0;
+  for (const s of str) sl += s.length;
+  const nb = Math.max(8, n * 48), sb = Math.max(8, sl * 2), dp = kk.alloc8(nb) >>> 0, sp = kk.alloc8(sb) >>> 0;
+  try {
+    const D = new Float64Array(kk.memory.buffer, dp, n * 6), S = new Uint16Array(kk.memory.buffer, sp, sl);
+    let q = 0;
+    for (let i = 0; i < n; i++) {
+      const s = str[i];
+      D.set([px[i], py[i], hh[i], can[i], q, s.length], i * 6);
+      for (let j = 0; j < s.length; j++) S[q + j] = s.charCodeAt(j);
+      q += s.length;
+    }
+    kk.cad_dim_dedupe(dp, n, sp, sl);
+  } finally { kk.free8(dp, nb); kk.free8(sp, sb); }
+  return done(kk, F => Array.from(F));
+}
