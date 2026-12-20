@@ -3,7 +3,7 @@ import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 まで�
 import { ommlParaMaths, ommlToMath } from './omml';
 import { mathDom } from './odf-math';
 import { Dml } from './dml';
-import { DocxDoc, applyProps, descendants, fieldKind, paraItems, readDrawing, readRPr, readSectPr, readTbl, roman, runItems, simpleFlow, tblLookOf, tblPrInto, tcPrInto, readVml, wBorderCss } from './docx';
+import { DocxDoc, applyProps, descendants, fieldKind, paraItems, readDrawing, readRPr, readSectPr, readTbl, roman, TBL_COND_NAMES, tblConds, runItems, simpleFlow, tblLookOf, tblPrInto, tcPrInto, readVml, wBorderCss } from './docx';
 import { TWIPS_PER_PT, twPx } from './units';
 import type { OfficeRel } from './prelude';
 import type { DmlCtx } from './dml';
@@ -653,6 +653,11 @@ const docxFlow = {
     const tbody = htmlEl('tbody');
     const nRows = rows.length;
     const gEnd = tr0.ge;
+    // 【変更 0.11131】セルごとの条件付き書式の当たりは rust/kernels/src/docx.rs の docx_tbl_conds (0.11101 までは tests/unit/ref/docx-conds-ts.ts)
+    const shown: number[] = [];
+    rows.forEach((r, i) => { for (const c of r.cells) if (!c.hidden) shown.push(i, c.g, c.span, c.rs); });
+    const marks = tblConds(new Float64Array(shown), look, tp.rowBand, tp.colBand, gEnd, nRows);
+    let ci = 0;
     for (let ri = 0; ri < nRows; ri++) {
       const row = rows[ri];
       const tr = htmlEl('tr');
@@ -669,23 +674,9 @@ const docxFlow = {
         if (cell.span > 1) td.colSpan = cell.span;
         if (cell.rs > 1) td.rowSpan = cell.rs;
         // 条件付きの書式 (見出し行・縞模様・先頭列…)
+        const mk = marks[ci++];
         const conds = ['wholeTable'];
-        const lastRi = ri + cell.rs - 1;
-        const bodyRi = ri - (look.firstRow ? 1 : 0);
-        // 【変更 0.3485】縞模様は tblStyleRowBandSize・tblStyleColBandSize の数ずつ。四隅のセル (nwCell など) の書式も重ねる (I9)
-        const bodyG = cell.g - (look.firstCol ? 1 : 0);
-        if (!look.noV && bodyG >= 0) conds.push(Math.floor(bodyG / tp.colBand) % 2 === 0 ? 'band1Vert' : 'band2Vert');
-        if (!look.noH && bodyRi >= 0) conds.push(Math.floor(bodyRi / tp.rowBand) % 2 === 0 ? 'band1Horz' : 'band2Horz');
-        const isFC = look.firstCol && cell.g === 0, isLC = look.lastCol && cell.g + cell.span >= gEnd;
-        const isFR = look.firstRow && ri === 0, isLR = look.lastRow && lastRi === nRows - 1;
-        if (isFC) conds.push('firstCol');
-        if (isLC) conds.push('lastCol');
-        if (isFR) conds.push('firstRow');
-        if (isLR) conds.push('lastRow');
-        if (isFR && isFC) conds.push('nwCell');
-        if (isFR && isLC) conds.push('neCell');
-        if (isLR && isFC) conds.push('swCell');
-        if (isLR && isLC) conds.push('seCell');
+        for (let b = 0; b < 12; b++) if (mk & (1 << b)) conds.push(TBL_COND_NAMES[b]);
         let cP = { ...T.pPr }, cR = { ...T.rPr };
         const tcPrs = T.tcPr.slice();
         const cb = { ...tp.borders };
@@ -706,10 +697,10 @@ const docxFlow = {
           const b = tb[name] || (isOuter ? cb[outer] : cb[inner]);
           return b ? wBorderCss(b) : 'none';
         };
-        td.style.borderTop = edge('top', 'top', 'insideH', ri === 0);
-        td.style.borderBottom = edge('bottom', 'bottom', 'insideH', lastRi === nRows - 1);
-        td.style.borderLeft = edge('left', 'left', 'insideV', cell.g === 0);
-        td.style.borderRight = edge('right', 'right', 'insideV', cell.g + cell.span >= gEnd);
+        td.style.borderTop = edge('top', 'top', 'insideH', !!(mk & 4096));
+        td.style.borderBottom = edge('bottom', 'bottom', 'insideH', !!(mk & 8192));
+        td.style.borderLeft = edge('left', 'left', 'insideV', !!(mk & 16384));
+        td.style.borderRight = edge('right', 'right', 'insideV', !!(mk & 32768));
         if (shd) td.style.backgroundColor = shd;
         // 【追加 0.3483】セルの斜線 (tcBorders の tl2br・tr2bl。表の様式の斜線は Word も描かない)。0.3482 までは描かなかった (I5)
         const dg = (b: WBorder | null | undefined) => b && !b.none ? { w: Math.max(0.5, (b.sz || 4) / 8) * 96 / 72, color: b.color || '#000000' } : null;
