@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { nextInTree, specCheck, specCheckSteps, specDoc } from '../../src/common/spec-check';
+import { specCheck, specCheckSteps, specDoc } from '../../src/common/spec-check';
 import type { SpecXml } from '../../src/common/spec-check';
 import { photoPlan, photoSpecFindings } from '../../src/common/photo-check';
 import type { SpecPhoto } from '../../src/common/photo-check';
@@ -27,25 +27,13 @@ const delivery = (n: number) => {
 };
 
 describe('簡易整合確認を区切って進める (specCheckSteps)', () => {
-  test('nextInTree は前からたどる順 (親が先) で、根の外へ出ない', () => {
-    for (let t = 0; t < 50; t++) {
-      const mk = (d: number): string => { const k = d > 3 ? 0 : rnd(4); let s = '<e' + d + '>'; for (let i = 0; i < k; i++) s += mk(d + 1); return s + '</e' + d + '>'; };
-      const doc = new DOMParser().parseFromString('<r><before/>' + mk(0) + '<after/></r>', 'text/xml');
-      const top = doc.documentElement.children[1];
-      const want: Element[] = [];
-      const rec = (e: Element) => { want.push(e); for (const c of Array.from(e.children)) rec(c); };
-      rec(top);
-      const got: Element[] = [];
-      for (let e: Element | null = top; e; e = nextInTree(e, top)) got.push(e);
-      expect(got).toEqual(want);
-    }
-  });
+  // 【削除 0.11343】nextInTree (管理ファイルの木をたどる) は spec_xml.rs に移して無くした
   test('写真の多い成果品では途中で何度も手を離し、結果は区切らずに回したときと同じ', () => {
     const inp = delivery(3000);
     const it = specCheckSteps(inp);
     let yields = 0, r = it.next();
     while (!r.done) { yields++; r = it.next(); }
-    expect(yields).toBeGreaterThan(3);   // 要素 2 万個ごと・管理ファイルごと
+    expect(yields).toBeGreaterThan(1);   // 管理ファイルごと (【変更 0.11343】管理ファイルの中は spec_xml.rs で一度に見るので、要素 2 万個ごとの区切りは無くした)
     expect(r.value).toEqual(specCheck(inp));
   });
   test('簡易整合確認と写真の段取りに同じ控え (docs) を渡すと、PHOTO.XML を 1 回だけ読む', () => {

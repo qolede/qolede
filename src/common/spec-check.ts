@@ -13,13 +13,15 @@
 //   2. 管理ファイルに書かれたファイル (…ファイル名) が、そのフォルダの下にあるか。
 //   3. 管理ファイルに書かれていないファイル (管理ファイルのあるフォルダの下)。
 //   4. フォルダ名・ファイル名の文字・長さ・予約語、パスの長さ (255 文字)、要領に無いフォルダ名。
-// 画面に触らない (結果は SpecFinding の並び)。DOMParser だけを使う。
+// 画面に触らない (結果は SpecFinding の並び)。
+// 【変更 0.11343】管理ファイルの中身を見る所 (1 の全部と 2) と表 (住所コード・試験コード・図面のファイル名・JIS X 0208・DTD) は rust/kernels の
+//   spec_xml.rs・spec_tables.rs (0.11342 までの TypeScript は tests/unit/ref/spec-check-ts/)。DOMParser は、XML の書き方の誤りの理由の字を出すときだけ使う
 // =================================================================================================
 
-import { LG_CODES_AS_OF, lgName } from './lg-codes';   // 【追加 0.1066】
-import { SOIL_TEST_CODES, SOIL_TEST_RENAMED, soilStdKey } from './soil-test-codes';   // 【追加 0.1192】
-import { CAD_EXTS, CAD_FOLDER, CAD_RASTER_EXTS, cadKindName, cadName, cadNameIssues } from './cad-name';   // 【追加 0.1189】(0.1190 cadName・cadKindName)
-import { bareXml, xmlPrologEnd } from './xml-prolog';
+import { CAD_EXTS, CAD_FOLDER, CAD_RASTER_EXTS, cadNameIssues } from './cad-name';   // 【追加 0.1189】
+import { bareXml } from './xml-prolog';
+import { takeResult, utf16Bytes, withKernels } from './kernels';   // 【追加 0.11343】
+import { SpecOp, specProbe } from './spec-probe';   // 【追加 0.11343】
 import { xmlErrorText, xmlParserError } from './xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 
 type SpecLevel = 'error' | 'warn' | 'info';
@@ -37,52 +39,11 @@ export interface SpecInput {
 }
 export interface SpecResult { findings: SpecFinding[]; roots: { path: string; spec: string; dtdVersion: string }[]; }
 
-const MAX_PER_KIND = 20;
-const SPEC_STEP_ELEMS = 20000, SPEC_STEP_FILES = 5000;   // 【追加 0.2141】specCheckSteps の区切り (要素・ファイルの数)   // 1 つの管理ファイルで、同じ種類の指摘を並べる数 (超えた分は「ほか n 件」)
+const MAX_PER_KIND = 20;   // 同じ種類の指摘を並べる数 (超えた分は「ほか n 件」。管理ファイルの中身は spec_xml.rs の MAX_PER_KIND)
+const SPEC_STEP_FILES = 5000;   // 【追加 0.2141】specCheckSteps の区切り (ファイルの数)
 const RESERVED = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/;
-const DATE_TAG = /(年月日|開始日|終了日|日付)$/;
-const HANKANA = /[｡-ﾟ]/;
-// 機種依存文字: 丸数字・ローマ数字・括弧付き・単位の組文字 (①・Ⅰ・㈱・㎝ など)
-const IZON = /[①-⓿Ⅰ-ⅿ㈠-㉟㊀-㏿]/;
-// 【追加 0.967】JIS X 0208 の文字の集まり (Shift_JIS の 1〜8 区・16〜84 区を、ブラウザーの Shift_JIS の読みで文字にしたもの)。
-// 上の IZON は範囲で見るので、NEC 特殊文字の残り (№・℡・∑・∮・∟・⊿・〝・〟)、IBM 拡張文字 (髙・﨑・德 など)、外字、Shift_JIS で
-// 書けない文字 (UTF-8 の管理ファイルの 𠮷・✓ など) を見落としていた。ASCII と半角カナ (HANKANA で別に見る) のほかで、この集まりに無い字を機種依存文字とする
-let jisSet: Set<number> | null = null;
-// JIS X 0208 で書ける文字の集まりを作る (Shift_JIS の 2 バイト文字を全部解いて)
-function jisX0208(): Set<number> {
-  if (jisSet) return jisSet;
-  const set = new Set<number>();
-  const dec = new TextDecoder('shift_jis');
-  const leads: number[] = [];
-  for (let b = 0x81; b <= 0x84; b++) leads.push(b);      // 1〜8 区
-  for (let b = 0x88; b <= 0x9F; b++) leads.push(b);      // 16〜62 区
-  for (let b = 0xE0; b <= 0xEA; b++) leads.push(b);      // 63〜84 区
-  const pair = new Uint8Array(2);
-  for (const l of leads) for (let t = 0x40; t <= 0xFC; t++) {
-    if (t === 0x7F) continue;
-    pair[0] = l; pair[1] = t;
-    const s = dec.decode(pair);
-    if (s.length === 1 && s !== '\uFFFD') set.add(s.charCodeAt(0));
-  }
-  // 同じ符号を Unicode の別の字で表す組 (〜 と ～、‖ と ∥、− と －、¢ £ ¬ と全角、— と ―、¥ と \、‾ と ~)。どちらで書かれていても同じ字とする
-  for (const [a, b] of [[0x301C, 0xFF5E], [0x2016, 0x2225], [0x2212, 0xFF0D], [0x00A2, 0xFFE0], [0x00A3, 0xFFE1], [0x00AC, 0xFFE2], [0x2014, 0x2015], [0x00A5, 0x005C], [0x203E, 0x007E]]) {
-    if (set.has(a) || set.has(b) || b < 0x80) { set.add(a); set.add(b); }   // ¥ ‾ は JIS ローマ字の 5C・7E
-  }
-  return jisSet = set;
-}
-/** 機種依存文字 (JIS X 0208 に無い字) の最初の 1 字。無ければ '' */
-export function machineDependentChar(v: string): string {
-  const m = v.match(IZON);
-  if (m) return m[0];
-  const jis = jisX0208();
-  for (const ch of v) {
-    const c = ch.codePointAt(0)!;
-    if (c < 0x80 || (c >= 0xFF61 && c <= 0xFF9F)) continue;   // ASCII・半角カナ
-    if (!jis.has(c)) return ch;
-  }
-  return '';
-}
-const SJIS_NAME = /^(shift_jis|shift-jis|sjis|x-sjis|windows-31j|cp932|ms_kanji)$/i;
+/** 機種依存文字 (JIS X 0208 に無い字) の最初の 1 字。無ければ ''。【変更 0.11343】spec_tables.rs の machine_dep */
+export function machineDependentChar(v: string): string { return specProbe<string>(SpecOp.MachineDep, v); }
 
 const up = (s: string) => s.toUpperCase();
 const dirOf = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);
@@ -99,47 +60,54 @@ export function isManagementXml(path: string): boolean {
   if (/^SURV_[A-Z]{3}\.XML$/.test(name) || /^(COREPIC|GRNDTST|OTHRFLS)\.XML$/.test(name)) return true;
   return parts.length >= 2 && up(parts[parts.length - 2]) + '.XML' === name;
 }
-/** データの XML (LandXML) か。名前が管理ファイルの形 (LANDXML/LANDXML.XML など) でも、管理ファイルとしては見ない */
-function isDataXml(text: string): boolean {
-  // 【変更 0.1911】前置きは common/xml-prolog で飛ばす (先頭だけを見る。0.1910 までは本文全体を置き換えて、壊れた DOCTYPE で止まることがあった。RF1)
-  return /^<(?:[\w.-]+:)?LandXML[\s>/]/i.test(text.slice(xmlPrologEnd(text)));
-}
 /** 成果品の根 (INDEX_C.XML・INDEX_D.XML・【変更 0.2951】農林水産省の INDEX_MC.XML・INDEX_EC.XML などのあるフォルダ。末尾は /) */
 export function specRoots(files: string[]): string[] {
   return Array.from(new Set(files.filter(p => /^INDEX_[A-Z]{1,2}\.XML$/i.test(baseOf(p))).map(dirOf)));
 }
 
-// ---- DTD (要素の宣言から、必須の子と葉を読む) ------------------------------------------------------
+// ---- DTD (要素の宣言から、必須の子と葉を読む。【変更 0.11343】spec_tables.rs の parse_dtd_list) ---------------------------------
 interface DtdElem { required: string[]; pcdata: boolean; }
-// DTD の要素の宣言から、必須の子要素と文字を持つか (#PCDATA) を読む
+/** DTD の要素の宣言から、必須の子要素と文字を持つか (#PCDATA) を読む */
 export function parseDtd(text: string): Map<string, DtdElem> {
-  const out = new Map<string, DtdElem>();
-  const src = text.replace(/<!--[\s\S]*?-->/g, '');
-  const re = /<!ELEMENT\s+([^\s>]+)\s+([\s\S]*?)>/g;
-  for (const m of src.matchAll(re)) {
-    const name = m[1], model = m[2].trim();
-    const pcdata = /#PCDATA/.test(model);
-    const required: string[] = [];
-    // 一番外の並び (a, b?, c*, (d|e)) の、? と * の付かない名前だけを必須とする。選択 (|) や括弧の中は見ない
-    const inner = model.replace(/^\(/, '').replace(/\)[?*+]?$/, '');
-    // 【修正 0.964】並び全体に ? か * が付く ((a, b)* など) ときは、どれも必須ではない。0.963 では外して読み、空の要素を
-    // 「必須の項目がありません」とした (0.963 のレビュー D-7)。パラメーター実体 (%x;) は名前とみなさない
-    const optionalGroup = /\)[?*]$/.test(model);
-    if (!pcdata && !optionalGroup && !/^(EMPTY|ANY)$/.test(model)) {
-      let depth = 0, cur = '';
-      const items: string[] = [];
-      for (const ch of inner) {
-        if (ch === '(') depth++;
-        if (ch === ')') depth--;
-        if (ch === ',' && depth === 0) { items.push(cur.trim()); cur = ''; } else cur += ch;
-      }
-      if (cur.trim()) items.push(cur.trim());
-      if (!(items.length === 1 && items[0].includes('|')))
-        for (const it of items) if (/^[^\s()|?*,%]+\+?$/.test(it)) required.push(it.replace(/\+$/, ''));
-    }
-    out.set(name, { required, pcdata });
+  return new Map(specProbe<[string, string[], boolean][]>(SpecOp.Dtd, text).map(([n, required, pcdata]) => [n, { required, pcdata }]));
+}
+
+// ---- 【追加 0.11343】管理ファイルの中身 (spec_xml.rs) -----------------------------------------------------------------------
+interface SpecXmlRead {
+  data?: 1; broken?: 1;
+  index?: { spec: string; ver: string; dt: string | null };
+  refs?: string[]; folders?: string[]; orgs?: string[];
+  notes: [SpecLevel, string][];
+}
+// 字を長さ (u32、null は 0xFFFFFFFF) を前に付けて UTF-16 で並べる
+function packU16(strs: (string | null)[]): Uint8Array {
+  let n = 0;
+  for (const s of strs) n += 2 + (s ? s.length : 0);
+  const a = new Uint16Array(n);
+  let i = 0;
+  for (const s of strs) {
+    if (s === null) { a[i++] = 0xFFFF; a[i++] = 0xFFFF; continue; }
+    a[i++] = s.length >>> 16; a[i++] = s.length & 0xFFFF;
+    for (let k = 0; k < s.length; k++) a[i++] = s.charCodeAt(k);
   }
-  return out;
+  return new Uint8Array(a.buffer);
+}
+// 成果品のファイルの一覧と DTD を部品に 1 度だけ渡し、管理ファイルを 1 つずつ見る (end で放す)
+function specSession(files: string[], dtds: Map<string, string>) {
+  const dl: string[] = [];
+  for (const [k, v] of dtds) dl.push(k, v);
+  const id = withKernels((k, put) => { const f = put(packU16(files)), d = put(packU16(dl)); return k.spec_begin(f.ptr, f.len / 2, d.ptr, d.len / 2); });
+  return {
+    index(text: string) { withKernels((k, put) => { const b = put(utf16Bytes(text)); k.spec_index(id, b.ptr, text.length); }); },
+    xml(x: SpecXml, root: string): SpecXmlRead {
+      return withKernels((k, put) => {
+        const b = put(packU16([x.path, root, x.text, x.encoding ?? null, x.bom ?? null]));
+        if (k.spec_xml(id, b.ptr, b.len / 2) !== 0) throw new Error('spec_xml');
+        return JSON.parse(new TextDecoder().decode(takeResult(k))) as SpecXmlRead;
+      });
+    },
+    end() { withKernels(k => k.spec_end(id)); },
+  };
 }
 
 // ---- 簡易整合確認 -------------------------------------------------------------------------------------
@@ -148,7 +116,7 @@ export function specCheck(inp: SpecInput): SpecResult {
   for (;;) { const r = it.next(); if (r.done) return r.value; }
 }
 /** 【追加 0.2141】specCheck を区切って進める形 (44 回目のレビュー、速さ)。yield のところで呼ぶ側が手を離してよい (画面を止めない)。
- *  区切りは、管理ファイル 1 つの後・管理ファイルの要素 SPEC_STEP_ELEMS 個ごと・ファイル SPEC_STEP_FILES 個ごと。
+ *  区切りは、管理ファイル 1 つの後・ファイル SPEC_STEP_FILES 個ごと (【変更 0.11343】管理ファイルの中は spec_xml.rs で一度に見る)。
  *  0.2140 までは成果品を開いた後に 1 つのタスクで全部を見て、写真 3 万枚の成果品では画面が 3〜4 秒 (写真の確かめの段取りと合わせて 6〜7 秒) 止まった。
  *  結果は区切らずに回したとき (specCheck) と同じ */
 export function* specCheckSteps(inp: SpecInput): Generator<void, SpecResult, void> {
@@ -170,8 +138,6 @@ export function* specCheckSteps(inp: SpecInput): Generator<void, SpecResult, voi
   const orgFolders = new Set<string>();           // 【追加 0.964】…オリジナルファイルフォルダ名 に書かれたフォルダ (拡張子の長さを見ない)
   const dataXml = new Set<string>();              // 【追加 0.964】管理ファイルの形の名前でも LandXML だったもの (格納パス、大文字)
   // 【追加 0.964】分けて納めた成果品 (メディア総枚数が 2 以上) では、書かれたファイルがほかのメディアにあるかもしれない (0.963 のレビュー D-6)
-  let split = false;
-  for (const x of inp.xmls) if (/^INDEX_/i.test(baseOf(x.path))) { const m = /<メディア総枚数>\s*(\d+)\s*</.exec(x.text); if (m && +m[1] > 1) split = true; }
   const referenced = new Map<string, Set<string>>();   // 管理ファイルのフォルダ (大文字) → 書かれたファイル名 (大文字)
   const editions = new Map<string, SpecEdition>();     // 【追加 0.991】成果品の根 → DTD から分かった要領の版
   // 【追加 0.2951】官庁営繕の成果品の根 (INDEX_C.XML の DTD が IDXC_B04.DTD などの IDXC_B)。営繕工事電子納品要領の図面のファイル名は
@@ -182,159 +148,46 @@ export function* specCheckSteps(inp: SpecInput): Generator<void, SpecResult, voi
   // 【追加 0.967】大きすぎて (SPEC_XML_BYTES を超える) 読まなかった・読めなかった管理ファイルを知らせる。0.966 までは黙って飛ばし、
   // その管理ファイルの指摘も、書かれていないファイルの指摘も出ないまま「誤り 0」と見えた (写真 3 万枚ほどの PHOTO.XML は 20 MB を超える)
   for (const u of inp.unread || []) if (rootOf(u.path)) add(u.path, 'warn', '管理ファイルを簡易整合確認で読んでいません (' + u.why + ')。この管理ファイルの項目と、書かれたファイルの有無は見ていません');
-  for (const x of inp.xmls) {
-    const root = rootOf(x.path);
-    if (!root) continue;
-    if (!/^INDEX_/i.test(baseOf(x.path)) && isDataXml(x.text)) { dataXml.add(up(x.path)); continue; }
-    const kinds = new Map<string, string[]>();
-    const note = (kind: string, msg: string) => { let a = kinds.get(kind); if (!a) kinds.set(kind, a = []); a.push(msg); };
-    // 文字コードの宣言
-    // 【変更 0.967】宣言が無い・宣言に encoding が無い (XML の決まりでは UTF-8 とみなされる)・先頭に BOM がある (中身が UTF-8 か UTF-16) ことも知らせる。
-    // 0.966 までは宣言の encoding が Shift_JIS 以外のときだけ知らせ、宣言の無い管理ファイルや、encoding="UTF-16" の宣言 (名前を読み取りに
-    // 使わないので null になっていた) は何も出なかった
-    const decl = /^\uFEFF?\s*<\?xml\b([^?]*)\?>/.exec(x.text);
-    const declEnc = decl ? (/\bencoding\s*=\s*["']([^"']*)["']/.exec(decl[1]) || [])[1] || null : null;
-    const enc = (x.encoding || declEnc || '').trim();
-    if (!decl && !x.encoding) note('warn:enc', 'XML 宣言 (<?xml version="1.0" encoding="Shift_JIS"?>) がありません');
-    else if (!enc) note('warn:enc', 'XML 宣言に文字コード (encoding) が書かれていません (XML の決まりでは UTF-8 とみなされます)');
-    else if (!SJIS_NAME.test(enc)) note('warn:enc', '文字コードの宣言が Shift_JIS ではありません (' + enc + ')');
-    else if (x.bom) note('warn:enc', '宣言は Shift_JIS ですが、先頭に ' + x.bom.toUpperCase() + ' の BOM があります (中身は ' + x.bom.toUpperCase() + ')');
-    // DTD
-    const dt = /<!DOCTYPE\s+[^\s>[]+\s+SYSTEM\s+["']([^"']+)["']/i.exec(x.text);
-    let dtd: Map<string, DtdElem> | null = null;
-    if (!dt) note('warn:dtd', 'DOCTYPE (DTD の指定) がありません');
-    else {
-      const dp = up(dirOf(x.path) + dt[1].replace(/^.*[\\/]/, ''));
-      if (!filesUp.has(dp)) note('error:dtd', 'DTD のファイル ' + dt[1] + ' が同じフォルダにありません');
-      else { const t = inp.dtds.get(dp); if (t) dtd = parseDtd(t); }
+  const sess = specSession(inp.files, inp.dtds);   // 【変更 0.11343】管理ファイルの中身は spec_xml.rs で見る
+  try {
+    // 【追加 0.964】分けて納めた成果品 (メディア総枚数が 2 以上) では、書かれたファイルがほかのメディアにあるかもしれない (0.963 のレビュー D-6)
+    for (const x of inp.xmls) if (/^INDEX_/i.test(baseOf(x.path))) sess.index(x.text);
+    for (const x of inp.xmls) {
+      const root = rootOf(x.path);
+      if (!root) continue;
+      const r = sess.xml(x, root);
+      if (r.data) { dataXml.add(up(x.path)); continue; }   // 管理ファイルの形の名前でも LandXML
+      if (r.broken) {
+        // 理由の字はブラウザーの parsererror から (写真の確かめ (photo-check の photoPlan) と同じ解析を使い回す)
+        const perr = xmlParserError(specDoc(x, inp.docs));
+        add(x.path, 'error', 'XML の書き方に誤りがあります' + (perr ? ' (' + xmlErrorText(perr, 120) + ')' : ''));   // 【変更 0.1931】0.1911 までは Chromium の英語の前置き「This page contains the following errors:」から出ていた (R1)
+        for (const [l, m] of r.notes) add(x.path, l, m);
+        continue;
+      }
+      if (r.index) {
+        const { spec, ver, dt } = r.index;
+        rootInfo.push({ path: x.path, spec, dtdVersion: ver });
+        // 【変更 0.991】DTD のファイル名から要領の版が分かれば、その版の決まりでも見る (specEdition)
+        // 【変更 0.2951】版の決まり (国交省の工事・業務の要領) は INDEX_C・INDEX_D だけに当てる。農林水産省の機械設備・電気通信設備の
+        //   工事 (INDEX_MC.XML・INDEX_EC.XML) は 0.2401 まで根と見なさず、簡易整合確認が何も見なかった
+        const cd = /^INDEX_[CD]\.XML$/i.test(baseOf(x.path));
+        if (cd && dt && dirOf(x.path) === root && /^IDXC_B\d*\.DTD$/i.test(dt.replace(/^.*[\\/]/, ''))) eizenRoots.add(root);
+        const ed = cd && dt && dirOf(x.path) === root ? specEdition(dt, spec) : null;   // 【変更 0.1109】適用要領基準も見る
+        if (ed) editions.set(root, ed);
+        const mis = cd && dt ? specMismatch(dt, spec, ver) : '';   // 【追加 0.1109】
+        if (mis) add(x.path, 'warn', mis);
+        add(x.path, 'info', '適用要領基準 ' + (spec || '(書かれていません)') + (ver ? '・DTD_version ' + ver : '') + (ed ? ' (' + ed.label + ' のフォルダ構成でも見ています)' : ''));
+      }
+      const folderUp = up(dirOf(x.path));
+      let refs = referenced.get(folderUp);
+      if (!refs) referenced.set(folderUp, refs = new Set());
+      for (const f of r.refs || []) refs.add(f);
+      for (const f of r.folders || []) declaredFolders.add(f);
+      for (const f of r.orgs || []) orgFolders.add(f);
+      for (const [l, m] of r.notes) add(x.path, l, m);
+      yield;
     }
-    // XML の書き方
-    const doc = specDoc(x, inp.docs);   // 【変更 0.2141】写真の確かめ (photo-check の photoPlan) と同じ解析を使い回す
-    const perr = xmlParserError(doc);
-    if (perr || !doc.documentElement) {
-      add(x.path, 'error', 'XML の書き方に誤りがあります' + (perr ? ' (' + xmlErrorText(perr, 120) + ')' : ''));   // 【変更 0.1931】0.1911 までは Chromium の英語の前置き「This page contains the following errors:」から出ていた (R1)
-      flush(x.path, kinds, add);
-      continue;
-    }
-    const rootEl = doc.documentElement;
-    if (/^INDEX_/i.test(baseOf(x.path))) {
-      const spec = leafText(rootEl, '適用要領基準');
-      rootInfo.push({ path: x.path, spec, dtdVersion: rootEl.getAttribute('DTD_version') || '' });
-      // 【変更 0.991】DTD のファイル名から要領の版が分かれば、その版の決まりでも見る (specEdition)
-      // 【変更 0.2951】版の決まり (国交省の工事・業務の要領) は INDEX_C・INDEX_D だけに当てる。農林水産省の機械設備・電気通信設備の
-      //   工事 (INDEX_MC.XML・INDEX_EC.XML) は 0.2401 まで根と見なさず、簡易整合確認が何も見なかった
-      const cd = /^INDEX_[CD]\.XML$/i.test(baseOf(x.path));
-      if (cd && dt && dirOf(x.path) === root && /^IDXC_B\d*\.DTD$/i.test(dt[1].replace(/^.*[\\/]/, ''))) eizenRoots.add(root);
-      const ed = cd && dt && dirOf(x.path) === root ? specEdition(dt[1], spec) : null;   // 【変更 0.1109】適用要領基準も見る
-      if (ed) editions.set(root, ed);
-      const mis = cd && dt ? specMismatch(dt[1], spec, rootEl.getAttribute('DTD_version') || '') : '';   // 【追加 0.1109】
-      if (mis) add(x.path, 'warn', mis);
-      add(x.path, 'info', '適用要領基準 ' + (spec || '(書かれていません)') + (rootEl.getAttribute('DTD_version') ? '・DTD_version ' + rootEl.getAttribute('DTD_version') : '') + (ed ? ' (' + ed.label + ' のフォルダ構成でも見ています)' : ''));
-    }
-    const folderUp = up(dirOf(x.path));
-    let refs = referenced.get(folderUp);
-    if (!refs) referenced.set(folderUp, refs = new Set());
-    const serials = new Map<string, number[]>();
-    let media = NaN, mediaAll = NaN;
-    // 【追加 0.1190】図面管理ファイルで足した図面種類の略語 (<追加図面種類…> の 2 字)
-    const extraKinds = new Set<string>();
-    // 【変更 0.2141】文字 (textContent) は、名前の合う葉だけで取る。0.2140 は要素ごとに取り、根では管理ファイルの文字全部をつないだ
-    //   (写真 3 万枚の PHOTO.XML で 0.8 秒)
-    walk(rootEl, el => { if (el.firstElementChild || !/追加図面種類/.test(el.localName || el.nodeName)) return; const t = (el.textContent || '').trim(); if (/^[0-9A-Z]{2}$/.test(t)) extraKinds.add(t); });
-    yield;
-    // 管理ファイルの XML の要素を順に見て、項目の値と必須の項目を調べる
-    const visit = (el: Element) => {
-      const name = el.localName || el.nodeName;
-      const leaf = !el.firstElementChild;   // 【変更 0.2141】子の並び (Array.from(el.children)) は、DTD で必須の項目を見るときだけ作る
-      const v = leaf ? (el.textContent || '').trim() : '';
-      // DTD の必須
-      const d = dtd ? dtd.get(name) : null;
-      const kids = d && d.required.length ? Array.from(el.children) : [];
-      if (d) for (const r of d.required) {
-        const k = kids.find(c => (c.localName || c.nodeName) === r);
-        if (!k) note('error:req', '必須の項目 <' + r + '> がありません (<' + name + '> の中)');
-        else if (!k.firstElementChild && !(k.textContent || '').trim() && dtd!.get(r)?.pcdata) note('warn:empty', '必須の項目 <' + r + '> が空です');
-      }
-      // 【追加 0.1190】図面管理ファイルの 図面情報: 図面番号と、図面ファイル名の先頭 3 字 (CAD 製図基準 1-5-2) の食い違い。完成図の改訂履歴。
-      // 図面種類の略語が基準の表にも 追加図面種類 にも無いもの
-      if (name === '図面情報') {
-        const fn = baseOf(leafText(el, '図面ファイル名').replaceAll('\\', '/')), no = leafText(el, '図面番号').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
-        const n = fn ? cadName(fn) : null;
-        if (n) {
-          if (/^\d{1,3}$/.test(no) && Number(no) !== Number(n.number)) note('warn:cadno', '<図面番号> 「' + no + '」 と図面ファイル名 ' + fn + ' の図面番号 (先頭の 3 字 ' + n.number + ') が合いません');
-          if (/DRAWINGF\/$/.test(folderUp) && n.rev !== 'Z') note('info:cadrev', '完成図 ' + fn + ' の改訂履歴が ' + n.rev + ' です (CAD 製図基準では最終成果は Z)');
-          if (!cadKindName(n.kind, /(^|\/)BORING\//.test(folderUp)) && !extraKinds.has(n.kind)) note('info:cadkind', '図面ファイル名 ' + fn + ' の図面種類 ' + n.kind + ' が、CAD 製図基準の表にも <追加図面種類> にもありません');
-        }
-      }
-      // 【追加 0.1192】地質の試験コード (土質試験及び地盤調査管理ファイル)。要領 R8.2 の表 4-2〜4-6 に無いコード、表と違う規格・基準の番号
-      if (name === '試験コード' && leaf && v && /(^|\/)BORING\//.test(folderUp)) {
-        const code = v.toUpperCase(), row = SOIL_TEST_CODES[code];
-        if (!row) note('warn:soilcode', '<試験コード> 「' + v + '」 が、地質・土質調査成果電子納品要領 R8.2 の試験コードの表にありません');
-        else {
-          const sib = (t: string) => { const p = el.parentElement; const k = p ? Array.from(p.children).find(c => (c.localName || c.nodeName) === t) : null; return k ? (k.textContent || '').trim() : ''; };
-          for (const [t, want] of [['規格番号', row[1]], ['基準番号', row[2]]] as const) {
-            const got = sib(t);
-            if (got && want && soilStdKey(got) && soilStdKey(got) !== soilStdKey(want)) note('warn:soilstd', '<' + t + '> 「' + got + '」 が、試験コード ' + code + ' (' + row[0] + ') の ' + want + ' と合いません');
-          }
-          const nm = sib('試験名称');
-          if (SOIL_TEST_RENAMED[code] && nm && nm.includes(SOIL_TEST_RENAMED[code].slice(0, 6))) note('info:soilcode', '試験コード ' + code + ' は、R8.2 の正誤表 (2026-09-04) で「' + SOIL_TEST_RENAMED[code] + '」を消し、「' + row[0] + '」のコードになりました');
-        }
-      }
-      if (!leaf || !v) return;
-      if (DATE_TAG.test(name) && !validDate(v)) note('warn:date', '<' + name + '> の日付 「' + v + '」 が CCYY-MM-DD の形ではありません');
-      if (HANKANA.test(v)) note('warn:kana', '<' + name + '> に半角カナがあります (「' + v.slice(0, 30) + '」)');
-      const iz = machineDependentChar(v);   // 【変更 0.967】IBM 拡張文字 (髙・﨑 など)・NEC 特殊文字の残り・Shift_JIS で書けない字も
-      if (iz) note('warn:izon', '<' + name + '> に機種依存文字があります (「' + iz + '」)');
-      // 【変更 0.964】打合せ簿の 関連資料 のシリアル番号 (写真など、ほかの資料の番号) は、連番として見ない (0.963 のレビュー D-2)
-      const inRelated = closestName(el, '関連資料');
-      if (name === 'シリアル番号' && el.parentElement && !inRelated) {
-        const n = Number(v);
-        const pk = el.parentElement.localName || el.parentElement.nodeName;
-        if (Number.isInteger(n)) { let a = serials.get(pk); if (!a) serials.set(pk, a = []); a.push(n); }
-      }
-      if (name === 'メディア番号') media = Number(v);
-      if (name === 'メディア総枚数') mediaAll = Number(v);
-      // 【変更 0.964】…フォルダ名称 (図面の 追加サブフォルダ名称 など) もフォルダ名として集める (0.963 のレビュー D-3)
-      if (/フォルダ名(称)?$/.test(name)) for (const seg of v.replaceAll('\\', '/').split('/')) if (seg) {
-        declaredFolders.add(up(seg));
-        if (/オリジナルファイルフォルダ名(称)?$/.test(name)) orgFolders.add(up(seg));
-      }
-      if (/ファイル名$/.test(name) && v.includes('.')) {
-        const fn = up(baseOf(v.replaceAll('\\', '/')));
-        refs!.add(fn);
-        // 【変更 0.964】関連資料 (打合せ簿から図面などを名指しする) は、成果品の中のどこかにあればよい (0.963 のレビュー D-2)
-        const where = inRelated ? up(root) : folderUp;
-        const found = (byBase.get(fn) || []).some(p => p.startsWith(where));
-        if (!found) {
-          if (split) note('warn:missing', '<' + name + '> に書かれたファイル ' + v + ' が、このメディアにありません (ほかのメディアにあるかもしれません)');
-          else note('error:missing', '<' + name + '> に書かれたファイル ' + v + ' が、' + (inRelated ? '成果品の中に' : 'このフォルダの下に') + 'ありません');
-        }
-      }
-    };
-    let seenEls = 0;
-    for (let el: Element | null = rootEl; el; el = nextInTree(el, rootEl)) {   // 【変更 0.2141】walk と同じ順 (前から・親が先)。区切って進める
-      visit(el);
-      if (++seenEls % SPEC_STEP_ELEMS === 0) yield;
-    }
-    if (/^INDEX_[CD]\.XML$/i.test(baseOf(x.path))) indexValues(rootEl, note);   // 【追加 0.989】INDEX_C・INDEX_D の中身どうしの整合
-    for (const [pk, a] of serials) {
-      const seen = new Set<number>(), dup = new Set<number>();
-      for (const n of a) { if (seen.has(n)) dup.add(n); seen.add(n); }
-      if (dup.size) note('warn:serial', '<' + pk + '> のシリアル番号が重なっています (' + Array.from(dup).slice(0, 5).join('・') + ')');
-      let max = 0, min = Infinity;   // 【修正 0.966】Math.max(...a) は番号が十数万を超えると RangeError になる
-      for (const n of a) { if (n > max) max = n; if (n < min) min = n; }
-      // 【変更 0.1321】分けて納めた成果品 (メディア総枚数が 2 以上) では、2 枚目からのメディアの番号は前のメディアの続き (501〜 など) から
-      // 始まるので、いちばん小さい番号から数える。0.1301 までは 1 から数え、2 枚目の PHOTO.XML に「抜けがあります (1・2・3・4・5 ほか)」と
-      // 出た (0.964 の D-8 の見直し。18 回目のレビューの R3)。1 枚で納めたものは今までどおり 1 から数える
-      const from = split && Number.isFinite(min) ? Math.max(1, min) : 1;
-      const lack: number[] = [];
-      for (let i = from; i <= max && lack.length < 6; i++) if (!seen.has(i)) lack.push(i);
-      if (lack.length && max - from + 1 <= a.length * 2 + 10) note('warn:serial', '<' + pk + '> のシリアル番号に抜けがあります (' + lack.slice(0, 5).join('・') + (lack.length > 5 ? ' ほか' : '') + ')');
-    }
-    if (Number.isFinite(media) && Number.isFinite(mediaAll) && media > mediaAll) note('warn:media', 'メディア番号 ' + media + ' がメディア総枚数 ' + mediaAll + ' を超えています');
-    flush(x.path, kinds, add);
-    yield;
-  }
+  } finally { sess.end(); }
 
   // ---- 名前・置き場所 ----
   const folderSeen = new Set<string>();
@@ -386,7 +239,7 @@ export function* specCheckSteps(inp: SpecInput): Generator<void, SpecResult, voi
     const isCad = !eizenRoots.has(root) && (CAD_EXTS.has(ext) || (CAD_RASTER_EXTS.has(ext) && segs.slice(0, -1).some(s => CAD_FOLDER.test(s))));   // 【変更 0.2951】営繕は 8 文字の決まりで見る
     if (isCad) {
       if (file !== fileUp && /[a-z]/.test(file.slice(0, 8) + file.slice(file.lastIndexOf('.')))) addFile(p, 'warn', 'chars', 'ファイル名に、半角英大文字・数字・_ 以外の文字があります');
-      for (const m of cadNameIssues(file, machineDependentChar)) addFile(p, 'warn', 'cad', m);
+      for (const m of cadNameIssues(file)) addFile(p, 'warn', 'cad', m);
     } else {
       if (file !== fileUp || !/^[A-Z0-9_\-]+(\.[A-Z0-9]+)?$/.test(fileUp)) addFile(p, 'warn', 'chars', 'ファイル名に、半角英大文字・数字・_ 以外の文字があります');
       if (!inIcon && base.length > 8 && !/^INDEX_[A-Z]{1,2}$/.test(base)) addFile(p, 'warn', 'len', 'ファイル名が 8 文字を超えています (' + base.length + ' 文字)');
@@ -418,35 +271,9 @@ export function* specCheckSteps(inp: SpecInput): Generator<void, SpecResult, voi
   return { findings, roots: rootInfo };
 }
 
-function flush(path: string, kinds: Map<string, string[]>, add: (p: string, l: SpecLevel, m: string) => void) {
-  for (const [k, list] of kinds) {
-    const level = k.split(':')[0] as SpecLevel;
-    for (const m of list.slice(0, MAX_PER_KIND)) add(path, level, m);
-    if (list.length > MAX_PER_KIND) add(path, level, '(同じ種類の指摘が、ほかに ' + (list.length - MAX_PER_KIND) + ' 件あります)');
-  }
-}
-function closestName(el: Element, name: string): boolean {
-  for (let p: Element | null = el.parentElement; p; p = p.parentElement) if ((p.localName || p.nodeName) === name) return true;
-  return false;
-}
 /** BIM/CIM のフォルダ (BIMCIM) の下か (segs は根からのフォルダ名) */
 function inBimcim(segs: string[]): boolean {
   return segs.some(s => /^BIMCIM$/i.test(s));
-}
-// 【変更 0.2141】子は兄弟のつながり (firstElementChild・nextElementSibling) でたどる。0.2140 は要素ごとに Array.from(el.children) を作り、
-//   写真 3 万枚の PHOTO.XML (42 万要素) をたどるだけで 0.5 秒かかった (兄弟でたどると 0.04 秒)。順は同じ
-function walk(el: Element, f: (e: Element) => void) {
-  for (let e: Element | null = el; e; e = nextInTree(e, el)) f(e);
-}
-/** 【追加 0.2141】根 top の下を前から (親が先) たどったときの el の次。終わりなら null */
-export function nextInTree(el: Element, top: Element): Element | null {
-  const first = el.firstElementChild;
-  if (first) return first;
-  for (let e: Element | null = el; e && e !== top; e = e.parentElement) {
-    const n = e.nextElementSibling;
-    if (n) return n;
-  }
-  return null;
 }
 /** 【追加 0.2141】管理ファイルを DOMParser で読む (前置きと既定の名前空間を外す)。docs を渡せば、同じ管理ファイルの 2 回目からは同じ解析を返す
  *  (簡易整合確認と写真の確かめ (photo-check) が同じ PHOTO.XML を読んでいた。写真 3 万枚で 1 回 1.2 秒) */
@@ -455,91 +282,12 @@ export function specDoc(x: SpecXml, docs?: Map<SpecXml, Document>): Document {
   if (!d) { d = new DOMParser().parseFromString(bareXml(x.text, true), 'text/xml'); docs?.set(x, d); }
   return d;
 }
-function leafText(el: Element, name: string): string {
-  let out = '';
-  walk(el, e => { if (!out && (e.localName || e.nodeName) === name && !e.firstElementChild) out = (e.textContent || '').trim(); });
-  return out;
-}
-export function validDate(v: string): boolean {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
-  if (!m) return false;
-  const y = +m[1], mo = +m[2], d = +m[3];
-  if (mo < 1 || mo > 12 || d < 1) return false;
-  return d <= new Date(Date.UTC(y, mo, 0)).getUTCDate();
-}
+/** CCYY-MM-DD のありうる日付か。【変更 0.11343】spec_tables.rs の valid_date */
+export function validDate(v: string): boolean { return specProbe<boolean>(SpecOp.ValidDate, v); }
 
-// ---- 【追加 0.989】INDEX_C・INDEX_D の中身どうしの整合 ------------------------------------------------
-// 国の要領の管理項目で、版に依らず言えることだけを見る (機関ごとの運用の決まりは入れない)。
-//   ・工期 (履行期間) の始まりが終わりより後 (誤り)
-//   ・境界座標: 度 3 桁・分 2 桁・秒 2 桁の 7 桁の数字か、分・秒が 60 未満か、西 ≦ 東・南 ≦ 北か、日本のおおよその範囲か
-//   ・住所コード 5 桁、発注者コード 8 桁 (版で変わりうるので注意)
-//   ・発注年度が工期開始日の会計年度 (4 月始まり) と違う (繰越などで正しくても違うことがあるので注意)
-const JP_LON = [122, 154], JP_LAT = [20, 46];
-// 管理ファイルの値 (工期・座標の範囲・年度など) が筋の通ったものかを確かめる
-function indexValues(rootEl: Element, note: (kind: string, msg: string) => void) {
-  const v = (name: string) => leafText(rootEl, name);
-  for (const [a, b, what] of [['工期開始日', '工期終了日', '工期'], ['履行期間-着手', '履行期間-完了', '履行期間']]) {
-    const s = v(a), e = v(b);
-    if (validDate(s) && validDate(e) && s > e) note('error:term', what + 'の始まり (' + s + ') が終わり (' + e + ') より後になっています');
-  }
-  const ac = v('住所コード');
-  if (ac && !/^\d{5}$/.test(ac)) note('warn:code', '<住所コード> 「' + ac + '」 が 5 桁の数字ではありません');
-  // 【追加 0.1066】住所コードを地方公共団体コードの表 (common/lg-codes) で市区町村名に引き、同じ組の <住所> に、その名前があるかを見る
-  //   (他の電子納品ビューアにある機能_1011 の B4)。国の要領の住所コードは 5 桁 (検査数字なし)。00000・99999 などの「不明」は見ない
-  walk(rootEl, el => {
-    // 子の要素 n の字 (無ければ null)
-    const kid = (n: string) => { const k = Array.from(el.children).find(c => (c.localName || c.nodeName) === n); return k ? (k.textContent || '').trim() : null; };
-    const code = kid('住所コード');
-    if (code === null || !/^\d{5}$/.test(code) || /^(0+|9+)$/.test(code)) return;
-    const hit = lgName(code);
-    if (!hit) { note('warn:lgcode', '<住所コード> が地方公共団体コードの表 (' + LG_CODES_AS_OF + '現在) にありません (' + code + ')'); return; }
-    const addr = kid('住所');
-    const name = hit.pref + hit.city;
-    if (!addr) return;
-    // 見比べのために全角・半角をそろえ、空白を除く
-    const n = (s: string) => s.normalize('NFKC').replace(/[\s　]/g, '');
-    const a = n(addr);
-    const city = hit.city, ward = /^(.+?市)(.+区)$/.exec(city);
-    const ok = city ? (a.includes(n(city)) || (!!ward && (a.includes(n(ward[2])) && a.includes(n(ward[1]))))) : a.includes(n(hit.pref));
-    if (!ok) note('warn:lgcode', '<住所コード> の市区町村と <住所> が合いません (' + code + ' = ' + name + '・<住所> ' + addr.slice(0, 40) + ')');   // 値は末尾の括弧に (種類の札でまとまるように)
-  });
-  const oc = v('発注者コード');
-  if (oc && !/^\d{8}$/.test(oc)) note('warn:code', '<発注者コード> 「' + oc + '」 が 8 桁の数字ではありません');
-  const fy = v('発注年度'), sd = v('工期開始日') || v('履行期間-着手');
-  if (fy && validDate(sd)) {
-    const y = fiscalYear(fy), [yy, mm] = sd.split('-').map(Number), want = mm >= 4 ? yy : yy - 1;
-    if (y === null) note('warn:year', '<発注年度> 「' + fy + '」 が西暦 4 桁の年ではありません');
-    else if (y !== want) note('warn:year', '<発注年度> ' + fy + ' が、工期の始まり (' + sd + ') の年度 (' + want + ' 年度) と違います');
-  }
-  // 境界座標: 西側境界座標経度 などを子に持つ要素ごとに
-  walk(rootEl, el => {
-    const kid = (n: string) => { const k = Array.from(el.children).find(c => (c.localName || c.nodeName) === n); return k ? (k.textContent || '').trim() : ''; };
-    const w = kid('西側境界座標経度'), e = kid('東側境界座標経度'), s = kid('南側境界座標緯度'), n = kid('北側境界座標緯度');
-    if (!w && !e && !s && !n) return;
-    const deg: Record<string, number> = {};
-    for (const [name, val, lat] of [['西側境界座標経度', w, false], ['東側境界座標経度', e, false], ['南側境界座標緯度', s, true], ['北側境界座標緯度', n, true]] as [string, string, boolean][]) {
-      if (!val) continue;
-      // 【変更 0.6731】不明・該当なしのときに 9 を並べる書き方は、桁数を見る前に除く。発注者の要領には 8 桁の 99999999 と書くものがあり
-      //   (作者の見本の工事完成図書もこれ)、0.6521 までは「7 桁の数字ではありません」の注意を 4 つ出した
-      if (/^9+$/.test(val)) continue;
-      if (!/^\d{7}$/.test(val)) { note('warn:coord', '<' + name + '> 「' + val + '」 が 7 桁の数字 (度 3 桁・分 2 桁・秒 2 桁) ではありません'); continue; }
-      const d = +val.slice(0, 3), m = +val.slice(3, 5), sec = +val.slice(5, 7);
-      if (m >= 60 || sec >= 60) { note('error:coord', '<' + name + '> 「' + val + '」 の分か秒が 60 以上です'); continue; }
-      deg[name] = d + m / 60 + sec / 3600;
-      const [lo, hi] = lat ? JP_LAT : JP_LON;
-      if (deg[name] < lo || deg[name] > hi) note('warn:coord', '<' + name + '> 「' + val + '」 (' + d + ' 度) が日本のおおよその範囲 (' + (lat ? '北緯' : '東経') + ' ' + lo + '〜' + hi + ' 度) の外です');
-    }
-    if (deg['西側境界座標経度'] !== undefined && deg['東側境界座標経度'] !== undefined && deg['西側境界座標経度'] > deg['東側境界座標経度'])
-      note('error:coord', '西側境界座標経度 (' + w + ') が東側境界座標経度 (' + e + ') より東になっています');
-    if (deg['南側境界座標緯度'] !== undefined && deg['北側境界座標緯度'] !== undefined && deg['南側境界座標緯度'] > deg['北側境界座標緯度'])
-      note('error:coord', '南側境界座標緯度 (' + s + ') が北側境界座標緯度 (' + n + ') より北になっています');
-  });
-}
+// ---- 【追加 0.989】INDEX_C・INDEX_D の中身どうしの整合 (工期・住所コード・発注者コード・発注年度・境界座標) は 【変更 0.11343】spec_xml.rs の index_values
 /** 発注年度の値を西暦の年に (「2025」「2025年度」。和暦や 2 桁は null) */
-export function fiscalYear(v: string): number | null {
-  const m = /^(\d{4})(年度?)?$/.exec(v.replace(/[\s　]/g, '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)));
-  return m ? +m[1] : null;
-}
+export function fiscalYear(v: string): number | null { return specProbe<number | null>(SpecOp.FiscalYear, v); }   // 【変更 0.11343】spec_tables.rs の fiscal_year
 
 // ---- 【追加 0.989】管理ファイルの名前の打ち間違い ------------------------------------------------
 // INDEX_C.XML が無いフォルダに、名前の近いファイル (INDEX_C.XLM・INDEX-C.XML・INDEXC.XML・INDEX_C.XML.TXT など) があれば知らせる。

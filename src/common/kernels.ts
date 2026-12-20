@@ -228,6 +228,11 @@ export interface KernelsExports {
   lx_clothoid(p: number, n: number, sx: number, sy: number, px: number, py: number, ex: number, ey: number): number;   // 【追加 0.10943】
   soil_read(ptr: number, len: number): number;   // 【追加 0.10945】土質試験の表 (soil.rs)
   boring_read(ptr: number, len: number, depthMax: number): number;   // 【追加 0.10946】柱状図の読み (boring.rs)
+  spec_begin(fp: number, fl: number, dp: number, dl: number): number;   // 【追加 0.11343】簡易整合確認 (spec_xml.rs): 成果品のファイルと DTD
+  spec_index(id: number, p: number, n: number): void;   // 【追加 0.11343】INDEX_*.XML のメディア総枚数
+  spec_xml(id: number, p: number, n: number): number;   // 【追加 0.11343】管理ファイル 1 つの中身
+  spec_end(id: number): void;   // 【追加 0.11343】
+  spec_probe(op: number, p: number, n: number): number;   // 【追加 0.11343】表を引く (spec_tables.rs、spec-probe.ts)
   lx_prof(p: number, n: number, mode: number, abs: number): number;   // 【追加 0.10944】縦断・横断・測点の付け替え (lx_prof.rs)
   lx_faces(len: number): number;
   lx_out_p(): number;

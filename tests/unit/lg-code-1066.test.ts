@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.1066】住所コードを地方公共団体コードの表で引き、<住所> と見比べる (B4)
 import { describe, expect, test } from 'vitest';
-import { lgName } from '../../src/common/lg-codes';
+import { SpecOp, specProbe } from '../../src/common/spec-probe';   // 【変更 0.11343】表は rust/kernels の spec_tables.rs (lg-codes.ts は無くした)
+const lgName = (code: string) => specProbe<{ pref: string; city: string } | null>(SpecOp.LgName, code);
 import { specCheck } from '../../src/common/spec-check';
 
 const idx = (pairs: [string, string][]) => '<?xml version="1.0" encoding="Shift_JIS"?><constdata DTD_version="09"><工事件名等><場所情報>' +
