@@ -14,6 +14,7 @@ import { FormatError, UserError, failText } from '../../../common/errors';
 import { GS_CHUNK_BYTES as CHUNK_BYTES, GS_HEAD_BYTES as HEAD_BYTES, GS_MAX_SPLATS as MAX_SPLATS, GS_SPZ_BYTES as SPZ_BYTES, GS_GLB_BYTES as GLB_BYTES, GS_KSPLAT_BYTES as KSPLAT_BYTES } from '../../../common/limits';
 import { mat4LookAt, mat4Perspective } from '../../../common/gl-common';
 import { htmlButton, htmlEl } from '../../../common/html';
+import { mbText } from '../../../common/size-text';
 import { Busy } from '../../base/busy';
 import { makeGsRenderer } from './gs-render';
 import type { GsCam, GsKind, GsRenderer } from './gs-render';
@@ -53,7 +54,7 @@ async function sniff(file: File): Promise<boolean> {
 /** .ksplat (GaussianSplats3D の形式。区画・桶の表つき) を読む。全体を部品の記憶に置いて変換するのは部品 (gs_ksplat.rs) */
 async function loadKsplat(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
   const k = openKernels();
-  if (file.size > KSPLAT_BYTES) throw new FormatError('.ksplat が大きすぎます (' + Math.round(KSPLAT_BYTES / 1048576) + ' MB まで)');
+  if (file.size > KSPLAT_BYTES) throw new FormatError('.ksplat が大きすぎます (' + mbText(KSPLAT_BYTES) + ' まで)');
   progress(0.05, '.ksplat を読んでいます');
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (!alive()) throw new UserError('中止しました');
@@ -103,7 +104,7 @@ async function loadGlb(file: File, alive: () => boolean, progress: (f: number, s
   const ext = prims[0].extensions!.KHR_gaussian_splatting as { kernel?: string; compression?: unknown };
   if (ext.kernel !== undefined && ext.kernel !== 'ellipse') throw new FormatError('KHR_gaussian_splatting の kernel "' + String(ext.kernel) + '" には対応していません (ellipse を読めます)');
   if (Object.keys(prims[0].extensions!).some(n => /compression/i.test(n))) throw new FormatError('圧縮した Gaussian Splatting の GLB (KHR_gaussian_splatting_compression_*) には対応していません');
-  if (!head.binLen || head.binLen > GLB_BYTES) throw new FormatError(head.binLen ? 'GLB の BIN が大きすぎます (' + Math.round(GLB_BYTES / 1048576) + ' MB まで)' : 'GLB に BIN の塊がありません');
+  if (!head.binLen || head.binLen > GLB_BYTES) throw new FormatError(head.binLen ? 'GLB の BIN が大きすぎます (' + mbText(GLB_BYTES) + ' まで)' : 'GLB に BIN の塊がありません');
   const attrs = prims[0].attributes ?? {};
   const names = ['POSITION', 'KHR_gaussian_splatting:ROTATION', 'KHR_gaussian_splatting:SCALE', 'KHR_gaussian_splatting:OPACITY', 'KHR_gaussian_splatting:SH_DEGREE_0_COEF_0'];
   const ncomp: Record<string, number> = { SCALAR: 1, VEC3: 3, VEC4: 4 };
@@ -206,7 +207,7 @@ async function loadSpz(file: File, alive: () => boolean, progress: (f: number, s
   let size = 0;
   try {
     if (ngsp) {
-      if (file.size > SPZ_BYTES) throw new FormatError('SPZ が大きすぎます (' + Math.round(SPZ_BYTES / 1048576) + ' MB まで)');
+      if (file.size > SPZ_BYTES) throw new FormatError('SPZ が大きすぎます (' + mbText(SPZ_BYTES) + ' まで)');
       parts.push(new Uint8Array(await file.arrayBuffer())); size = file.size;
     } else {
       const rd = file.stream().pipeThrough(new DecompressionStream('gzip')).getReader();
@@ -215,7 +216,7 @@ async function loadSpz(file: File, alive: () => boolean, progress: (f: number, s
         const { done, value } = await rd.read();
         if (done) break;
         size += value.length;
-        if (size > SPZ_BYTES) throw new FormatError('SPZ の展開後が大きすぎます (' + Math.round(SPZ_BYTES / 1048576) + ' MB まで)');
+        if (size > SPZ_BYTES) throw new FormatError('SPZ の展開後が大きすぎます (' + mbText(SPZ_BYTES) + ' まで)');
         parts.push(value);
       }
     }

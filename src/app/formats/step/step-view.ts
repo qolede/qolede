@@ -13,7 +13,6 @@ import { isIfcSchema, isMeshFormat, isSxfSchema, readMeshGeometry, readStepGeome
 import type { MeshExtras } from './step-read';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 import { GsView } from '../points/gs-view';   // 【追加 0.12302】
-import { PointView } from '../points/point-view';
 import { htmlEl } from '../../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 import { loadMeshTextures, textureNotes } from './mesh-texture';   // 【追加 0.2062】
@@ -63,12 +62,14 @@ export const StepView = {
   fontSize: 13,
   seq: 0,
   back: null as (() => void) | null,   // 【追加 0.6073】
+  /** 【追加 0.12302】Gaussian Splatting の GLB を開く口 (点群の画面 PointView が起動のときに置く。step-view が point-view を読むと輪になるため) */
+  openGaussian: null as ((host: HTMLElement, file: File, alive: () => boolean) => void) | null,
   // STEP・IGES など (OCCT で形状にするもの) を開いて木と 3D を出す
   async show(host: HTMLElement, file: Blob, format: StepFormat, alive: () => boolean, note: (m: string[]) => void, extras?: () => Promise<MeshExtras | null>, textureFile?: (name: string) => Blob | null, back?: () => void) {
     StepView.dispose();
     // 【追加 0.12302】KHR_gaussian_splatting を使う GLB は、メッシュではなく 3D Gaussian Splatting の画面 (点群の画面の入口) で開く
     if (format === 'glb' && file instanceof File && await GsView.sniff(file)) {
-      if (alive()) { host.textContent = ''; void PointView.show(host, file, alive); }
+      if (alive() && StepView.openGaussian) { host.textContent = ''; StepView.openGaussian(host, file, alive); }
       return;
     }
     StepView.back = back || null;   // 【追加 0.6073】点群の画面から開いたとき (面のある PLY) の「点群」に戻る

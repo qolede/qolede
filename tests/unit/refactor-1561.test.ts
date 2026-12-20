@@ -46,8 +46,8 @@ describe('0.1562 同梱部品の束 (gzip + base64) を解くのは common/base6
     const b64 = zlib.gzipSync(src).toString('base64');
     expect([...await unpackGzipBase64(b64.replace(/(.{60})/g, '$1\n'))]).toEqual([...src]);   // 改行入りの束も読む
   });
-  test("DecompressionStream('gzip') を書くのは common/base64 と、画像を少しずつ読む svgz だけ", () => {
-    const bad = [...text].filter(([f, t]) => /new DecompressionStream\('gzip'\)/.test(t) && !['common/base64.ts', 'app/formats/image/svgz.ts'].includes(f)).map(([f]) => f);
+  test("DecompressionStream('gzip') を書くのは common/base64 と、画像を少しずつ読む svgz と、SPZ (gzip の 3DGS) を少しずつ読む gs-view だけ", () => {
+    const bad = [...text].filter(([f, t]) => /new DecompressionStream\('gzip'\)/.test(t) && !['common/base64.ts', 'app/formats/image/svgz.ts', 'app/formats/points/gs-view.ts'].includes(f)).map(([f]) => f);
     expect(bad).toEqual([]);
   });
 });
