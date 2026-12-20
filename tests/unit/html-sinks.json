@@ -476,7 +476,7 @@
   "file": "common/spec-check.ts",
   "match": "new DOMParser().parseFromString(bareXml(x.text, true), 'text/xml')",
   "method": "parse-only",
-  "why": "簡易整合確認 (0.963) と写真の確かめ (0.1062、common/photo-check は 0.2141 からこの specDoc を使う)。管理ファイル (INDEX_C・INDEX_D・PHOTO.XML など) を解析するだけで、DOM には入れない。読むのは要素の名前と文字の値"
+  "why": "写真の確かめ (0.1062、common/photo-check は 0.2141 からこの specDoc を使う) と、簡易整合確認が XML の書き方の誤りの理由の字を出すとき (0.11343 から。中身は rust/kernels の spec_xml.rs で読む)。管理ファイル (INDEX_C・INDEX_D・PHOTO.XML など) を解析するだけで、DOM には入れない。読むのは要素の名前と文字の値"
  },
  {
   "file": "app/delivery/photo-album-print.ts",

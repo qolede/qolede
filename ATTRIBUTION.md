@@ -33,7 +33,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | [OpenDocument 1.3 (OASIS)](https://docs.oasis-open.org/office/OpenDocument/v1.3/) | ods・odt・odp の読み取り | |
 | [RFC 9106 Argon2](https://www.rfc-editor.org/rfc/rfc9106)・[RFC 7693 BLAKE2](https://www.rfc-editor.org/rfc/rfc7693)・[XML Encryption 1.1 (W3C)](https://www.w3.org/TR/xmlenc-core1/) | 合言葉つきの OpenDocument の暗号を解く (Argon2id の鍵・AES-256-GCM・AES-256-CBC の W3C の詰め物) | RFC 9106 の試験値と照合。0.7551 から |
 | [WHATWG Encoding Standard](https://encoding.spec.whatwg.org/) | 文字コードの変換。【追加 0.9741】Shift_JIS の表 (index-jis0208) を rust/kernels/src/sjis_jis0208.bin として同梱し、DM・SIMA の読み取りで使う | 表は WHATWG の index (CC BY 4.0) を encoding_rs 0.8.44 ((Apache-2.0 OR MIT) AND BSD-3-Clause) で写したもの。Chrome の TextDecoder と全部の組で同じことを tests/regress/sjis-compare.mjs で確かめた |
-| 総務省 [全国地方公共団体コード](https://www.soumu.go.jp/denshijiti/code.html) (令和 6 年 1 月 1 日現在、政令指定都市の区を含む) | 管理ファイルの住所コードを市区町村名に引く (src/common/lg-codes.ts) | 加工して同梱。政府標準利用規約 (第 2.0 版) に従う |
+| 総務省 [全国地方公共団体コード](https://www.soumu.go.jp/denshijiti/code.html) (令和 6 年 1 月 1 日現在、政令指定都市の区を含む) | 管理ファイルの住所コードを市区町村名に引く (rust/kernels/src/lg_codes.txt。0.11342 までは src/common/lg-codes.ts) | 加工して同梱。政府標準利用規約 (第 2.0 版) に従う |
 
 ## 2. 同梱しているライブラリ・書体 Bundled Libraries and Fonts
 
