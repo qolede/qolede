@@ -85,7 +85,7 @@ describe('0.1213 文字スタイル (STYLE) の名前と縦書き', () => {
     // LibreDWG の dwg.spec の注 (「ODA の文書は誤り」) どおり、形の印が先。見本 (R14〜R2018 の Leader) の ltypeshp.shx のスタイルで確かめた
     // 【変更 0.10894】読みは rust/kernels (dwg_tbl の 53) なので、R2000 の並びどおりのビット列を書いて読ませる
     const { BaseDwgParser } = await import('../../src/cad-engine/dwg-base');
-    const { DwgBitReader } = await import('../../src/cad-engine/dwg-bits');
+    const { DwgPos: DwgBitReader } = await import('../../src/cad-engine/dwg-kernel');   // 【変更 0.11824】DwgBitReader は本体から外した
     const bits: number[] = [];
     const n = (v: number, c: number) => { for (let i = c - 1; i >= 0; i--) bits.push((v >> i) & 1); };
     const rc = (v: number) => n(v & 255, 8);

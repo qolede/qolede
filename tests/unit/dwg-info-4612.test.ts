@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'vitest';
 import { DwgReader } from '../../src/cad-engine/index';
 import { BaseDwgParser } from '../../src/cad-engine/dwg-base';
-import { DwgBitReader } from '../../src/cad-engine/dwg-bits';
+import { DwgPos } from '../../src/cad-engine/dwg-kernel';   // 【変更 0.11824】DwgBitReader は本体から外した
 import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
 import { DwgInfo, editText } from '../../src/app/formats/cad/dwg-info';
 
@@ -43,7 +43,7 @@ function fakeParser(recs: Uint8Array[], ver = 15, types?: number[]) {
     classNames: new Map([[537, 'XRECORD']]),
     getObjectReaderAndType(off: number) {
       const i = [...map.values()].indexOf(off);
-      return { reader: new DwgBitReader(data, off * 8, (off + recs[i].length) * 8), type: types ? types[i] : 79 };
+      return { reader: new DwgPos(data, off * 8, (off + recs[i].length) * 8), type: types ? types[i] : 79 };
     },
     _objHead() { return { numReactors: 0, xDicMissing: false }; }
   });

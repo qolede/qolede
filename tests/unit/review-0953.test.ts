@@ -1,7 +1,7 @@
 // 【追加 0.953】3 回目のコード全体のレビュー (0.952 が対象) の直しを確かめる。番号は採否一覧と同じ。
 import { describe, expect, test } from 'vitest';
 import { CadHatch, CadMtext, CadText, CadEllipse, CadPolyline, CadInsert, DxfReader, P21Reader, EntityProperties } from '../../src/cad-engine/index';
-import { DwgBitReader } from '../../src/cad-engine/dwg-bits';
+import { DwgPos } from '../../src/cad-engine/dwg-kernel';   // 【変更 0.11824】DwgBitReader は本体から外した
 import { readHatchViaKernel } from './dwg-hatch-kernel';   // 【変更 0.10722】HATCH の読みは dwg_ent.rs
 import { BaseDwgParser } from '../../src/cad-engine/dwg-base';
 import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
@@ -22,7 +22,7 @@ class W {
   p2(x: number, y: number) { return this.rd(x).rd(y); }
   p3(x: number, y: number, z: number) { return this.bd(x).bd(y).bd(z); }
   text(s: string) { this.bs(s.length); for (const c of s) this.rc(c.charCodeAt(0)); return this; }
-  reader() { const u = new Uint8Array(Math.ceil(this.bits.length / 8) + 8); this.bits.forEach((b, i) => { if (b) u[i >> 3] |= 0x80 >> (i & 7); }); return new DwgBitReader(u, 0, u.length * 8); }
+  reader() { const u = new Uint8Array(Math.ceil(this.bits.length / 8) + 8); this.bits.forEach((b, i) => { if (b) u[i >> 3] |= 0x80 >> (i & 7); }); return new DwgPos(u, 0, u.length * 8); }
 }
 const dxf = (lines: (string | number)[]) => new TextEncoder().encode(lines.join('\n') + '\n').buffer;
 const wrap = (ents: (string | number)[], blocks: (string | number)[] = []) => dxf([0, 'SECTION', 2, 'BLOCKS', ...blocks, 0, 'ENDSEC', 0, 'SECTION', 2, 'ENTITIES', ...ents, 0, 'ENDSEC', 0, 'EOF']);

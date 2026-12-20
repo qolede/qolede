@@ -9,7 +9,7 @@ import { Dwg2000Parser } from '../../src/cad-engine/dwg-2000';
 import { Dwg2004Parser } from '../../src/cad-engine/dwg-2004';
 import { Dwg2007Parser } from '../../src/cad-engine/dwg-2007';
 import { Dwg2010Parser } from '../../src/cad-engine/dwg-2010';
-import { DwgBitReader } from '../../src/cad-engine/dwg-bits';
+import { DwgPos } from '../../src/cad-engine/dwg-kernel';   // 【変更 0.11824】DwgBitReader は本体から外した
 import { DwgKernel } from '../../src/cad-engine/dwg-kernel';
 import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
 import { CadInsert, CadWipeout } from '../../src/cad-engine/model';
@@ -119,7 +119,7 @@ describe.skipIf(!has)('DWG の図形ごとの本体を Rust に (0.9871〜)', ()
           }
           at.push([n * 8, n * 8], [n * 8 - 1, n * 8], [0, 0]);
           const a = run(make(Ref, ver, data), RefReader, ver, method, type, data, at);
-          const b = run(make(Now, ver, data), DwgBitReader, ver, method, type, data, at);
+          const b = run(make(Now, ver, data), DwgPos, ver, method, type, data, at);
           for (let i = 0; i < a.length; i++) { expect(b[i], method + ' 種 ' + seed + ' 位置 ' + at[i]).toBe(a[i]); same++; }
         }
       }
@@ -182,7 +182,7 @@ describe.skipIf(!has)('MTEXT の後ろの欄 (0.10601)', () => {
         };
         for (let end = 0; end <= n + 8; end++) {
           const send = end >= n ? sAt + sN : sAt + Math.min(sN, end);
-          const a = one(Ref, RefReader, end, send), b = one(Now, DwgBitReader, end, send);
+          const a = one(Ref, RefReader, end, send), b = one(Now, DwgPos, end, send);
           expect(b, 'cm ' + cm + ' 終わり ' + end).toBe(a);
           if (end >= n && a.includes('"cols"')) full++;
         }
@@ -230,7 +230,7 @@ describe.skipIf(!has)('SPLINE の場合 1・2 (0.10642)', () => {
           return show([ent, r.position()]);
         };
         for (let end = 0; end <= n + 8; end++) {
-          const a = one(Ref, RefReader, end), b = one(Now, DwgBitReader, end);
+          const a = one(Ref, RefReader, end), b = one(Now, DwgPos, end);
           expect(b, '場合 ' + sc + ' 旗 ' + fl + ' 終わり ' + end).toBe(a);
           if (end >= n && !a.startsWith('"E:')) full++;
         }
@@ -285,7 +285,7 @@ describe.skipIf(!has)('LEADER・MLINE の並び (0.10662)', () => {
           return show([ent, p._pend, r.position()]);
         };
         for (let end = 0; end <= n + 8; end++) {
-          const a = one(Ref, RefReader, end), b = one(Now, DwgBitReader, end);
+          const a = one(Ref, RefReader, end), b = one(Now, DwgPos, end);
           expect(b, method + ' 終わり ' + end).toBe(a);
           if (end >= n && a.includes('"kind"')) full++;
         }
@@ -346,7 +346,7 @@ describe.skipIf(!has)('MULTILEADER の並び (0.10721)', () => {
         };
         for (let end = 0; end <= n + 8; end++) {
           const send = end >= n ? sAt + sN : sAt + Math.min(sN, end);
-          const a = one(Ref, RefReader, end, send), b = one(Now, DwgBitReader, end, send);
+          const a = one(Ref, RefReader, end, send), b = one(Now, DwgPos, end, send);
           expect(b, (block ? 'ブロック' : '文字') + ' 終わり ' + end).toBe(a);
           if (end >= n && a.includes('"mleader"')) full++;
         }
@@ -403,7 +403,7 @@ describe.skipIf(!has)('HATCH の並び (0.10722)', () => {
         };
         for (let end = 0; end <= n + 8; end++) {
           const send = end >= n ? sAt + sN : sAt + Math.min(sN, end);
-          const a = one(Ref, RefReader, end, send), b = one(Now, DwgBitReader, end, send);
+          const a = one(Ref, RefReader, end, send), b = one(Now, DwgPos, end, send);
           expect(b, (solid ? '塗り' : '模様') + ' 方式 ' + hs + ' 終わり ' + end).toBe(a);
           if (end >= n && !a.startsWith('"E:')) full++;
         }
@@ -454,7 +454,7 @@ describe.skipIf(!has)('MPOLYGON の並び (0.10723)', () => {
         };
         for (let end = 0; end <= n + 8; end++) {
           const send = end >= n ? sAt + sN : sAt + Math.min(sN, end);
-          const a = one(Ref, RefReader, end, send), b = one(Now, DwgBitReader, end, send);
+          const a = one(Ref, RefReader, end, send), b = one(Now, DwgPos, end, send);
           expect(b, (solid ? '塗り' : '模様') + ' 終わり ' + end).toBe(a);
           if (end >= n && !a.startsWith('"E:')) full++;
         }
@@ -500,7 +500,7 @@ describe.skipIf(!has)('IMAGE・WIPEOUT・下敷きの並び (0.10761)', () => {
           return show([ent, p._pend, r.position()]);
         };
         for (let end = 0; end <= n + 8; end++) {
-          const a = one(Ref, RefReader, end), b = one(Now, DwgBitReader, end);
+          const a = one(Ref, RefReader, end), b = one(Now, DwgPos, end);
           expect(b, method + ' ' + type + ' 終わり ' + end).toBe(a);
           if (end >= n && !a.startsWith('"E:') && !a.startsWith('[null')) full++;
         }
@@ -535,7 +535,7 @@ describe.skipIf(!has)('MESH の並び (0.10762)', () => {
       return show([ent, r.position()]);
     };
     for (let end = 0; end <= n + 8; end++) {
-      const a = one(Ref, RefReader, end), b = one(Now, DwgBitReader, end);
+      const a = one(Ref, RefReader, end), b = one(Now, DwgPos, end);
       expect(b, '終わり ' + end).toBe(a);
       if (end >= n && !a.startsWith('"E:') && !a.startsWith('[null')) full++;
     }
@@ -573,7 +573,7 @@ describe.skipIf(!has)('OLE の枠の並び (0.10763)', () => {
             return show([ent, r.position()]);
           };
           for (let end = 0; end <= n + 8; end++) {
-            const a = one(Ref, RefReader, end), b = one(Now, DwgBitReader, end);
+            const a = one(Ref, RefReader, end), b = one(Now, DwgPos, end);
             expect(b, method + ' ' + size + ' ' + rect + ' 終わり ' + end).toBe(a);
             if (end >= n && !a.startsWith('"E:') && !a.startsWith('[null')) full++;
           }
@@ -609,7 +609,7 @@ describe.skipIf(!has)('円弧に沿う文字の並び (0.10801)', () => {
         return show([ent, r.position()]);
       };
       for (let end = 0; end <= n + 8; end++) {
-        const a = one(Ref, RefReader, end), b = one(Now, DwgBitReader, end);
+        const a = one(Ref, RefReader, end), b = one(Now, DwgPos, end);
         expect(b, '終わり ' + end).toBe(a);
         if (end >= n && !a.startsWith('"E:') && !a.startsWith('[null')) full++;
       }
@@ -645,7 +645,7 @@ describe.skipIf(!has)('地理位置の印の並び (0.10802)', () => {
           return show([ent, r.position()]);
         };
         for (let end = 0; end <= n + 8; end++) {
-          const a = one(Ref, RefReader, end), b = one(Now, DwgBitReader, end);
+          const a = one(Ref, RefReader, end), b = one(Now, DwgPos, end);
           expect(b, framed + ' 終わり ' + end).toBe(a);
           if (end >= n && !a.startsWith('"E:') && !a.startsWith('[null')) full++;
         }
@@ -694,11 +694,11 @@ describe.skipIf(!has)('R2018 の複数行の属性の並び (0.10821)', () => {
         return show([ent, r.position(), sr.position()]);
       };
       for (let end = 0; end <= n + 8; end++) {
-        const a = one(Ref, RefReader, end), b = one(Now, DwgBitReader, end);
+        const a = one(Ref, RefReader, end), b = one(Now, DwgPos, end);
         expect(b, kind + ' 終わり ' + end).toBe(a);
         if (end >= n && !a.startsWith('"E:')) full++;
       }
-      if (kind === 'ok') expect(one(Now, DwgBitReader, n + 8)).toContain('MULTI');
+      if (kind === 'ok') expect(one(Now, DwgPos, n + 8)).toContain('MULTI');
     }
     expect(full).toBeGreaterThan(8);
   });
@@ -727,7 +727,7 @@ describe.skipIf(!has)('表のオブジェクトの見出し (0.10891)', () => {
             try { out = p._objHead(info); } catch (e) { out = 'E:' + (e as Error).name + ':' + (e as Error).message; }
             return show([out, info.ds, r.position()]);
           };
-          expect(one(Now, DwgBitReader), '種 ' + seed + ' 位置 ' + pos + ' 旗 ' + flags).toBe(one(Ref, RefReader));
+          expect(one(Now, DwgPos), '種 ' + seed + ' 位置 ' + pos + ' 旗 ' + flags).toBe(one(Ref, RefReader));
           same++;
         }
       }
@@ -838,7 +838,7 @@ describe.skipIf(!has)('表のオブジェクト (0.10892〜)', () => {
           for (let i = 0; i < n; i++) data[i] = (seed === 2 || seed === 3) && (rnd() % 4) ? 0 : rnd() & 0xFF;
           for (let k = 0; k < N; k++) {
             const s = ver * 100003 + type * 7919 + seed * 131 + k;
-            const a = tblRun(Ref, RefReader, ver, data, s, type, call), b = tblRun(Now, DwgBitReader, ver, data, s, type, call);
+            const a = tblRun(Ref, RefReader, ver, data, s, type, call), b = tblRun(Now, DwgPos, ver, data, s, type, call);
             expect(b, what + ' 種 ' + seed + ' ' + k).toBe(a);
             same++;
             if (a !== 'null' && !a.startsWith('"E:')) made++;
@@ -891,7 +891,7 @@ describe.skipIf(!has)('保存時の画面 (0.10902)', () => {
           try { return show(p.activeView()); } catch (e) { return 'E:' + (e as Error).message; }
         };
         for (let end = n; end >= 0; end--) {
-          const a = one(Ref, RefReader, end), b = one(Now, DwgBitReader, end);
+          const a = one(Ref, RefReader, end), b = one(Now, DwgPos, end);
           expect(b, nm + ' ' + end).toBe(a);
           if (end === n && nm === '*Active') { expect(a).toContain('"width":"45.5"'); full++; }
         }
@@ -934,7 +934,7 @@ describe.skipIf(!has)('地理位置 (0.10903)', () => {
           try { return show(p.attachGeoData({})._geo ?? null); } catch (e) { return 'E:' + (e as Error).message; }
         };
         for (let end = n; end >= 0; end--) {
-          const a = one(Ref, RefReader, end), b = one(Now, DwgBitReader, end);
+          const a = one(Ref, RefReader, end), b = one(Now, DwgPos, end);
           expect(b, gv + ' ' + end).toBe(a);
           if (end === n && a !== 'null') full++;
         }
@@ -965,7 +965,7 @@ describe.skipIf(!has)('図形の後ろのハンドル (0.10951)', () => {
         const a: string[] = [], b: string[] = [];
         const r1 = new RefReader(u, 0, end); r1.positionSet(pos);
         for (let i = 0; i < n; i++) { try { a.push(String(RefHelpers.resolveHandle(r1.readHandle(), sel))); } catch (e) { a.push(err(e)); break; } }
-        const r2 = new DwgBitReader(u, 0, end); r2.positionSet(pos);
+        const r2 = new DwgPos(u, 0, end); r2.positionSet(pos);
         const hs = p._hseq(r2, n, sel);
         for (let i = 0; i < n; i++) { try { b.push(String(hs.next())); } catch (e) { b.push(err(e)); break; } }
         expect(b, `${pos} ${end} ${n}`).toEqual(a);
@@ -975,7 +975,7 @@ describe.skipIf(!has)('図形の後ろのハンドル (0.10951)', () => {
         // 4 回に 1 回は、残りがちょうど owned バイトになる終わり (数の確かめの境目)
         const e2 = t % 4 === 0 && owned > 0 && pos + owned * 8 <= u.length * 8 ? pos + owned * 8 : end;
         const s1 = new RefReader(u, 0, e2); s1.positionSet(pos);
-        const s2 = new DwgBitReader(u, 0, e2); s2.positionSet(pos);
+        const s2 = new DwgPos(u, 0, e2); s2.positionSet(pos);
         let x: string, y: string;
         try { x = JSON.stringify(q._ownedHandles(s1, sel, owned)?.map(String) ?? null); } catch (e) { x = err(e); }
         try { y = JSON.stringify(p._ownedHandles(s2, sel, owned)?.map(String) ?? null); } catch (e) { y = err(e); }

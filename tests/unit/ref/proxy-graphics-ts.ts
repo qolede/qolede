@@ -9,7 +9,7 @@
 import { CAD_PROXY_GFX_DEPTH, CAD_PROXY_GFX_PRIMS, DWG_POLY_POINTS } from '../../../src/common/limits';
 import { CadArc, CadCircle, CadColor, CadHatch, CadLine, CadPolyline, CadText, CadXline, EntityProperties, ParseWarn, Point2D } from '../../../src/cad-engine/model';
 import type { CadEntity } from '../../../src/cad-engine/model';
-import { DwgBitReader } from '../../../src/cad-engine/dwg-bits';
+import { DwgBitReader } from './dwg-ts/dwg-bits';   // 【変更 0.11824】本体の DwgBitReader は外したので凍結した写しを使う
 
 /** 項目の型 (仕様書 29 章の番号) */
 export const ProxyGfxType = {
