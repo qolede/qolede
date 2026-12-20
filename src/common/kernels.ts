@@ -112,6 +112,7 @@ export interface KernelsExports {
   dxf_doc_objects(os: number, oe: number): number;   // 【追加 0.10860】OBJECTS の描く順・切り抜き・地理的位置・図面のプロパティ
   // 【追加 0.11051】ブロックの展開の座標の変換の式 (rust/kernels/src/cad_geom.rs。呼ぶ所は src/cad-engine/cad-geom.ts)。結果は f64_ptr・f64_len
   cad_bulge_points(ptr: number, n: number, closed: number): void;
+  cad_wide_pl(ptr: number, n: number, closed: number): void;   // 【追加 0.11261】幅のある折れ線の帯 (cad_geom.rs)
   cad_text_affine(rotDeg: number, a: number, b: number, c: number, d: number): void;
   cad_linear_ellipse(ux: number, uy: number, vx: number, vy: number, sp: number, ep: number, a: number, b: number, c: number, d: number): void;
   cad_place(kind: number, ptr: number, n: number): void;   // 【追加 0.11052】ブロックの展開で図形 1 つの形を置く先へ
