@@ -5,7 +5,9 @@
 //   バイト数 (12)、u32[6] 範囲 (0 なら 32767)、u32[8] 満杯の桶の数、[9] 一部だけ埋まった桶の数、u16[20] SH の次数。
 //   区画の中: [一部だけ埋まった桶の点の数 (u32 × 個数)] [桶の中心 (f32 × 3 × 桶の数)] [点 (1 点 = 中心・大きさ・回転 w x y z・色 RGBA (u8 × 4)・SH)]。
 //   圧縮の段 0 は f32 (1 点 44 バイト + SH)、1・2 は中心が u16 (桶の中心からの差。(u - 範囲) × (桶の1辺 / 2 / 範囲) + 桶の中心)、大きさと回転が半精度浮動小数
-//   (1 点 24 バイト + SH)。大きさは線形、不透明度は色の A (u8 / 255)。座標は PLY と同じ。SH (9・24・45 個 × 4・2・1 バイト) は読み飛ばす。
+//   (1 点 24 バイト + SH)。大きさは線形、不透明度は色の A (u8 / 255)。座標は PLY と同じ。
+//   【0.12318】SH (9・24・45 個 × 4・2・1 バイト = f32・半精度・u8) も読む: 成分 i は i < 9 → チャンネル i/3・係数 i%3、i < 24 → チャンネル (i-9)/5・係数 3+(i-9)%5、それ以外 → チャンネル (i-24)/7・係数 8+(i-24)%7。
+//   u8 は見出し (f32 の [36]・[40]) の最小・最大 (0 なら -1.5・1.5) の線形。区画ごとに次数が違えば、一番高い次数にそろえ、足りない分は 0。
 use crate::bytes;
 
 fn u32le(b: &[u8], at: usize) -> u32 { u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]) }
@@ -64,6 +66,10 @@ pub unsafe extern "C" fn gs_ksplat_build(data: *const u8, len: usize, max: usize
     if total_n == 0 { return 5; }
     let step = crate::gs::begin(total_n, max);
     let mut out = Vec::with_capacity(total_n.div_ceil(step) * 16);
+    // 【0.12318】SH: 区画の中で一番高い次数にそろえる (3・8・15 個 / チャンネル)
+    let kk = match secs.iter().map(|s| s.sh).max().unwrap_or(0) { 9 => 3usize, 24 => 8, 45 => 15, _ => 0 };
+    let (shmin, shmax) = (match f32le(d, 36) { v if v == 0.0 => -1.5, v => v }, match f32le(d, 40) { v if v == 0.0 => 1.5, v => v });
+    let mut sh: Vec<u8> = Vec::new();
     let mut gi = 0usize;   // 全体の通し番号 (間引きの数え)
     for s in &secs {
         // 桶の始まり (満杯の桶の後ろに一部だけ埋まった桶が並ぶ)
@@ -99,10 +105,21 @@ pub unsafe extern "C" fn gs_ksplat_build(data: *const u8, len: usize, max: usize
             }
             let col = [d[co] as f32 / 255.0, d[co + 1] as f32 / 255.0, d[co + 2] as f32 / 255.0];
             let op = d[co + 3] as f32 / 255.0;
-            let _ = s.sh;
-            crate::gs::push_into(&mut out, pos, col, op, sc, q);
+            if crate::gs::push_into(&mut out, pos, col, op, sc, q) && kk > 0 {
+                let hb = co + 4;
+                for c in 0..3 { for j in 0..kk {
+                    let i = if j < 3 { c * 3 + j } else if j < 8 { 9 + c * 5 + (j - 3) } else { 24 + c * 7 + (j - 8) };
+                    let v = if i >= s.sh { 0.0 } else { match level {
+                        0 => f32le(d, hb + i * 4),
+                        1 => half(u16le(d, hb + i * 2)),
+                        _ => shmin + (d[hb + i] as f32 / 255.0) * (shmax - shmin),
+                    } };
+                    sh.push(crate::gs::quant_sh_pub(v));
+                } }
+            }
         }
     }
     crate::gs::set_out(out);
+    if kk > 0 { crate::gs::set_sh(kk, sh); }
     0
 }

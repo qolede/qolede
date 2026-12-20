@@ -111,3 +111,77 @@ describe('圧縮 PLY の球面調和関数', () => {
     expect(k2.gs_sh_degree()).toBe(0);
   });
 });
+
+// 【0.12317】SPZ の SH (点ごとの 係数 × RGB、(u8 - 128) / 128、RUB → RDF の符号) を、同じ係数の eval_sh と比べる
+import { spzRawBytes } from '../regress/gs-samples.mjs';
+describe('SPZ の球面調和関数', () => {
+  for (const version of [2, 3]) {
+    test('version ' + version + ': 向きごとの色が eval_sh と合う', () => {
+      const g = sceneGaussians(500);
+      const sh = g.map((_, i) => Array.from({ length: 45 }, (_, j) => Math.sin(i * 1.3 + j * 0.9) * 0.5));
+      const raw = spzRawBytes(g, version, 12, sh);
+      const k = openKernels();
+      const p = k.alloc8(raw.length) >>> 0;
+      new Uint8Array(k.memory.buffer, p, raw.length).set(raw);
+      expect(k.gs_spz_build(p, raw.length, 1 << 30)).toBe(0);
+      expect(k.gs_sh_degree()).toBe(3);
+      const eye = [0.3, -0.7, 60];
+      expect(k.gs_colors(eye[0], eye[1], eye[2])).toBe(g.length);
+      const cols = new Uint8Array(k.memory.buffer, k.gs_cols_ptr() >>> 0, g.length * 4).slice();
+      let worst = 0;
+      for (let i = 0; i < g.length; i++) {
+        const d = [g[i].p[0] - eye[0], g[i].p[1] - eye[1], g[i].p[2] - eye[2]]; const l = Math.hypot(...d); const nd = d.map(v => v / l);
+        for (let c = 0; c < 3; c++) {
+          const base = Math.min(1, Math.max(0, g[i].col[c]));
+          const want = Math.min(1, Math.max(0, base + evalSh(3, nd, sh[i].slice(c * 15, (c + 1) * 15))));
+          worst = Math.max(worst, Math.abs(cols[i * 4 + c] / 255 - want));
+        }
+      }
+      expect(worst).toBeLessThan(0.08);
+    });
+  }
+});
+
+// y・z を反転した向きでの基底は、係数の符号を偶奇の表どおりに替えれば元と同じ (SPZ の RUB → RDF の表が正しいことを、式から数で確かめる)
+describe('RUB → RDF の符号の表', () => {
+  test('反転した向き + 符号を替えた係数 = 元の向き + 元の係数', () => {
+    const FLIP = [-1, -1, 1, -1, 1, 1, -1, 1, -1, 1, -1, -1, 1, -1, 1];
+    for (let t = 0; t < 50; t++) {
+      const d = [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]; const l = Math.hypot(...d); const n = d.map(v => v / l);
+      const c = Array.from({ length: 15 }, () => rnd() - 0.5);
+      const a = evalSh(3, n, c);
+      const b = evalSh(3, [n[0], -n[1], -n[2]], c.map((v, j) => v * FLIP[j]));
+      expect(Math.abs(a - b)).toBeLessThan(1e-9);
+    }
+  });
+});
+
+// 【0.12318】.ksplat の SH (f32・半精度・u8 の 3 段、成分の並びは 9・24・45 個の帯ごと) を、同じ係数の eval_sh と比べる
+import { ksplatBytes } from '../regress/gs-samples.mjs';
+describe('.ksplat の球面調和関数', () => {
+  for (const level of [0, 1, 2]) {
+    test('圧縮の段 ' + level + ': 向きごとの色が eval_sh と合う', () => {
+      const g = sceneGaussians(500);
+      const sh = g.map((_, i) => Array.from({ length: 45 }, (_, j) => Math.sin(i * 1.1 + j * 0.8) * 0.5));
+      const raw = ksplatBytes(g, level, sh);
+      const k = openKernels();
+      const p = k.alloc8(raw.length) >>> 0;
+      new Uint8Array(k.memory.buffer, p, raw.length).set(raw);
+      expect(k.gs_ksplat_build(p, raw.length, 1 << 30)).toBe(0);
+      expect(k.gs_sh_degree()).toBe(3);
+      const eye = [0.3, -0.7, 60];
+      expect(k.gs_colors(eye[0], eye[1], eye[2])).toBe(g.length);
+      const cols = new Uint8Array(k.memory.buffer, k.gs_cols_ptr() >>> 0, g.length * 4).slice();
+      let worst = 0;
+      for (let i = 0; i < g.length; i++) {
+        const d = [g[i].p[0] - eye[0], g[i].p[1] - eye[1], g[i].p[2] - eye[2]]; const l = Math.hypot(...d); const nd = d.map(v => v / l);
+        for (let c = 0; c < 3; c++) {
+          const base = Math.min(1, Math.max(0, g[i].col[c]));
+          const want = Math.min(1, Math.max(0, base + evalSh(3, nd, sh[i].slice(c * 15, (c + 1) * 15))));
+          worst = Math.max(worst, Math.abs(cols[i * 4 + c] / 255 - want));
+        }
+      }
+      expect(worst).toBeLessThan(0.06);
+    });
+  }
+});
