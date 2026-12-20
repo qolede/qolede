@@ -768,12 +768,66 @@ pub unsafe extern "C" fn dxf_doc_paper(bs: usize, be: usize, os: usize, oe: usiz
 /// 【追加 0.10857】HATCH・MPOLYGON (dxf.ts の hatchOf・readHatchPaths・hatchPatLines) の読み。辺の点にする所 (arcEdgePoints など) は DWG と共通の
 ///   dwg-hatch.ts のまま (JS)。並び:
 ///   A 前の読み (91 の後の 10・20 を 93 で区切る。91 が無ければ全部): [輪の数, (点の数, (x, y)…)…]
-///   B 境界の道 (91 が無ければ [0]): [1, 輪の数, (92 の印, 辺の数, 辺…)…]。辺は 0 折れ線 [ふくらみがあるか, 閉じるか, 点の数, (x, y, ふくらみ)…]・
-///     1 線 [x1, y1, x2, y2]・2 円弧 [cx, cy, r, 始め, 終わり (度), 左回りか]・3 楕円弧 [cx, cy, mx, my, 比, 始め, 終わり, 左回りか]・
-///     4 スプライン [次数, 節点の数, 節点…, 制御点の数, (x, y)…, 重みの数, 重み…, 通過点の数, (x, y)…]
+///   B 境界の道 (91 が無ければ [0]): [1, 止まったか, 輪の数, (92 の印, 点の数, (x, y)…)…]。【変更 0.11002】辺は部品が点の列にしてつなぐ
+///     (dxf_paths_points。点の無い輪は数えない)。止まった (1) ときは輪は 0 (0.11001 までの JS は TypeError で読みをやめ、前の読みを使った)
 ///   C [2 の位置, 70 (MPOLYGON は 71), 75, 52 と 53・45・46 から決めた角度, 間隔 (NaN = 41 から), 41, 450,
 ///      MPOLYGON のずらし (あるか, x, y), MPOLYGON の色 (0 無し・1 RGB・2 番号, 値), 453 の後の色 (同じ), 段階の色の数, (種類, 値)…, 460, 461, 462, 452 が 1 か, 470 の位置]
 ///   D 模様の線 (78): [数, (角度, x, y, dx, dy, 破線の数, 破線…)…]
+/// 【追加 0.11002】境界の道の辺の並び [輪の数, (92 の印, 辺の数, 辺…)…] (辺は 0 折れ線 [ふくらみがあるか, 閉じるか, 点の数, (x, y, ふくらみ)…]・
+/// 1 線 [x1, y1, x2, y2]・2 円弧 [cx, cy, r, 始め, 終わり (度), 左回りか]・3 楕円弧 [cx, cy, mx, my, 比, 始め, 終わり, 左回りか]・
+/// 4 スプライン [次数, 節点の数, 節点…, 制御点の数, (x, y)…, 重みの数, 重み…, 通過点の数, (x, y)…]) を点の列にして out に
+/// [止まったか, 輪の数, (印, 点の数, (x, y)…)…] で足す。0.11001 までの dxf.ts の hatchPathsOf と同じ (点の無い輪は数えない)
+fn dxf_paths_points(g: &[f64], out: &mut Vec<f64>) {
+    use crate::cad_geom::{append_edge, arc_points, bulge_points, ellipse_points, spline_points};
+    let mut o = 0usize;
+    let mut res: Vec<f64> = Vec::new();
+    let mut nloops = 0f64;
+    let (mut lp, mut e): (Vec<f64>, Vec<f64>) = (Vec::new(), Vec::new());
+    let mut nl = g[o]; o += 1;
+    let rad = |a: f64| a * std::f64::consts::PI / 180.0;
+    while nl > 0.0 {
+        nl -= 1.0;
+        let flag = g[o]; o += 1;
+        lp.clear();
+        let mut ne = g[o]; o += 1;
+        while ne > 0.0 {
+            ne -= 1.0;
+            let ty = g[o]; o += 1;
+            e.clear();
+            if ty == 0.0 {
+                let has_b = g[o] == 1.0; let closed = g[o + 1] == 1.0; o += 2;
+                let n = g[o] as usize; o += 1;
+                let (mut ps, mut bs) = (Vec::with_capacity(2 * n), Vec::with_capacity(n));
+                for _ in 0..n { ps.push(g[o]); ps.push(g[o + 1]); bs.push(g[o + 2]); o += 3; }
+                if has_b { bulge_points(&ps, &bs, closed, &mut e); append_edge(&mut lp, &e); } else { append_edge(&mut lp, &ps); }
+                continue;
+            } else if ty == 1.0 {
+                e.extend_from_slice(&g[o..o + 4]); o += 4;
+            } else if ty == 2.0 {
+                arc_points(g[o], g[o + 1], g[o + 2], rad(g[o + 3]), rad(g[o + 4]), g[o + 5] == 1.0, &mut e); o += 6;
+            } else if ty == 3.0 {
+                ellipse_points(g[o], g[o + 1], g[o + 2], g[o + 3], g[o + 4], rad(g[o + 5]), rad(g[o + 6]), g[o + 7] == 1.0, &mut e); o += 8;
+            } else {
+                let deg = g[o]; o += 1;
+                let nk = g[o] as usize; let knots = &g[o + 1..o + 1 + nk]; o += 1 + nk;
+                let nc = g[o] as usize; let ctrl = &g[o + 1..o + 1 + 2 * nc]; o += 1 + 2 * nc;
+                let nw = g[o] as usize; let ws = &g[o + 1..o + 1 + nw]; o += 1 + nw;
+                let nf = g[o] as usize; let fit = &g[o + 1..o + 1 + 2 * nf]; o += 1 + 2 * nf;
+                // 次数は数の字から読んだ値: 整数でない・1 より小さい・結び目が足りなければ JS の splineEdgePoints も null を返した
+                let ok = if nc < 2 || !crate::acis::is_integer(deg) || deg < 1.0 || (nk as f64) < nc as f64 + deg + 1.0 { Ok(false) }
+                    else { spline_points(deg as i64, knots, ctrl, if nw == nc { Some(ws) } else { None }, &mut e) };
+                match ok {
+                    Ok(true) => {}
+                    Ok(false) => e.extend_from_slice(if nf >= 2 { fit } else { ctrl }),
+                    Err(()) => { out.push(1.0); out.push(0.0); return; }
+                }
+            }
+            append_edge(&mut lp, &e);
+        }
+        if !lp.is_empty() { res.push(flag); res.push((lp.len() / 2) as f64); res.extend_from_slice(&lp); nloops += 1.0; }
+    }
+    out.push(0.0); out.push(nloops); out.extend_from_slice(&res);
+}
 fn hatch(d: &Doc, idx: &[u32], is_mp: bool, out: &mut Vec<f64>) {
     let n = idx.len();
     let code = |j: usize| d.toks[idx[j] as usize].code;
@@ -804,6 +858,7 @@ fn hatch(d: &Doc, idx: &[u32], is_mp: bool, out: &mut Vec<f64>) {
         for l in &loops { out.push((l.len() / 2) as f64); out.extend_from_slice(l); }
     }
     // ---- B 境界の道 ----
+    let b_at = out.len() + 1;
     match find(91) {
         None => out.push(0.0),
         Some(i91) => {
@@ -897,6 +952,11 @@ fn hatch(d: &Doc, idx: &[u32], is_mp: bool, out: &mut Vec<f64>) {
                 out[n_at] += 1.0;
             }
         }
+    }
+    // 【変更 0.11002】辺を点の列にするのも部品 (cad_geom.rs。DWG と共通)。0.11001 までは辺の並びを返し、JS (dxf.ts の hatchPathsOf) が点にした
+    if out.len() > b_at {
+        let bv = out.split_off(b_at);
+        dxf_paths_points(&bv, out);
     }
     // ---- C 値 ----
     let fl = g(if is_mp { 71 } else { 70 }, 0.0);
