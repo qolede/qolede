@@ -50,13 +50,13 @@ describe('X24 全体情報の元の管理 XML', () => {
 describe('管理 XML の値がフォルダ付きなら、パスで照合する', () => {
   test('B/map.jpg は、並び順によらず B の map.jpg に付く', () => {
     const a = sf('成果品/PHOTO/A/map.jpg'), b = sf('成果品/PHOTO/B/map.jpg');
-    expect(F.pickXmlTarget([a, b], '成果品/photo/', 'photo', null, undefined, 'b/map.jpg')).toBe(b);
-    expect(F.pickXmlTarget([b, a], '成果品/photo/', 'photo', null, undefined, 'b/map.jpg')).toBe(b);
-    expect(F.pickXmlTarget([a, b], '成果品/photo/', 'photo', null, undefined, 'a/map.jpg')).toBe(a);
+    expect(F.pickXmlTargetHints([a, b], '成果品/photo/', 'photo', null, undefined, 'b/map.jpg')).toBe(b);
+    expect(F.pickXmlTargetHints([b, a], '成果品/photo/', 'photo', null, undefined, 'b/map.jpg')).toBe(b);
+    expect(F.pickXmlTargetHints([a, b], '成果品/photo/', 'photo', null, undefined, 'a/map.jpg')).toBe(a);
   });
   test('名前だけのときは今までどおり', () => {
     const a = sf('成果品/PHOTO/PIC/p.jpg');
-    expect(F.pickXmlTarget([a], '成果品/photo/', 'photo', null, undefined, 'p.jpg')).toBe(a);
+    expect(F.pickXmlTargetHints([a], '成果品/photo/', 'photo', null, undefined, 'p.jpg')).toBe(a);
   });
 });
 

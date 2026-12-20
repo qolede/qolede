@@ -805,3 +805,51 @@ pub extern "C" fn scan_orders(id: u32) -> i32 {
     set_result(o.into_bytes());
     0
 }
+
+// 【追加 0.11241】全体の管理ファイル (INDEX_C.XML など) から、印刷の表紙に出す工事名称・発注者・受注者・工期・住所と、ツリーの根の名前を取る
+//   (folder-scan.ts の projectInfo と rootName。0.11231 までの TypeScript は tests/unit/ref/folder-scan-ts/info.ts)
+/// getElementsByTagName(tag) (文書の順の全要素のうち、名前が一致するもの)
+fn by_tag(d: &Doc, tag: &str) -> Vec<usize> { let t = w(tag); descendants(d, None).into_iter().filter(|&e| d.els[e].qname == t).collect() }
+/// textContent.replace(/\s+/g, ' ').trim()
+fn squash(t: &[u16]) -> S {
+    let mut o = S::new();
+    let mut ws = false;
+    for &c in t { if js_ws(c) { ws = true; } else { if ws { o.push(0x20); ws = false; } o.push(c); } }
+    if ws { o.push(0x20); }
+    trim(&o).to_vec()
+}
+fn pick(d: &Doc, tags: &[&str]) -> S {
+    for t in tags { for e in by_tag(d, t) { let v = squash(&d.text(e)); if !v.is_empty() { return v; } } }
+    S::new()
+}
+#[no_mangle]
+pub extern "C" fn scan_info(id: u32, idx: u32) -> i32 {
+    let Some(sess) = sessions().get(&id) else { return -1 };
+    let Some(d) = sess.docs.get(idx as usize) else { return -1 };
+    let mut name = pick(d, &["工事名称", "KOUJI_NAME"]);
+    let mut label = "工事名称";
+    if name.is_empty() { name = pick(d, &["業務名称", "GYOUMU_NAME"]); if !name.is_empty() { label = "業務名称"; } }
+    let mut ord: Vec<S> = Vec::new();
+    for t in ["発注者-大分類", "発注者-中分類", "発注者-小分類"] { let v = pick(d, &[t]); if !v.is_empty() && !ord.contains(&v) { ord.push(v); } }
+    let orderer = if ord.is_empty() { pick(d, &["発注者機関事務所名", "発注者名", "発注者機関名"]) } else { ord.join(&0x20) };
+    let contractor = pick(d, &["受注者名", "請負者名", "受注者-名称"]);
+    let mut addr: Vec<S> = Vec::new();
+    for e in by_tag(d, "住所") { let v = squash(&d.text(e)); if !v.is_empty() && !addr.contains(&v) { addr.push(v); } }
+    let place = addr.join(&0x3001);
+    let mut root_name: Option<S> = None;
+    for t in ["KOUJI_NAME", "工事名称", "GYOUMU_NAME", "業務名称"] {
+        let els = by_tag(d, t);
+        if let Some(&e) = els.first() { let v = trim(&d.text(e)).to_vec(); if !v.is_empty() { root_name = Some(v); break; } }
+    }
+    let mut o = String::from("{\"name\":"); json_str(&mut o, &name);
+    o.push_str(",\"nameLabel\":"); json_str(&mut o, &w(label));
+    o.push_str(",\"orderer\":"); json_str(&mut o, &orderer);
+    o.push_str(",\"contractor\":"); json_str(&mut o, &contractor);
+    for (k, t) in [("no", "工事番号"), ("year", "発注年度"), ("start", "工期開始日"), ("end", "工期終了日")] { o.push_str(&format!(",\"{}\":", k)); json_str(&mut o, &pick(d, &[t])); }
+    o.push_str(",\"place\":"); json_str(&mut o, &place);
+    o.push_str(",\"rootName\":");
+    match root_name { Some(v) => json_str(&mut o, &v), None => o.push_str("null") }
+    o.push('}');
+    set_result(o.into_bytes());
+    0
+}
