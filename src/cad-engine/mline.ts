@@ -9,7 +9,15 @@
 //     多重線の 71 の 4・8 は始め・終わりの閉じを描かない。閉じた多重線には端の閉じが無い。
 //   ・0.4160 までは要素の数だけ図形の色の実線を引き、スタイルの色・線種・塗り・端の閉じ・切れ目を描かなかった。
 // =================================================================================================
+import { kernelsF64, openKernels } from '../common/kernels';
+import type { KernelsExports } from '../common/kernels';
 import { CadArc, CadColor, CadEntity, CadHatch, CadLine, CadPolyline, EntityProperties, Point2D } from './model';
+
+let K: KernelsExports | null = null;
+function k(): KernelsExports {
+  K ??= openKernels();
+  return K;
+}
 
 /** スタイルの 1 本の線。color が null なら ByLayer、byBlock なら多重線の色。ltype は線種の名前 ('BYLAYER'・'BYBLOCK' も) */
 export interface MlineElement { offset: number; color: CadColor | null; byBlock: boolean; ltype: string }
@@ -41,98 +49,56 @@ function elementProps(p: EntityProperties, el: MlineElement | undefined) {
   return propsWith(p, color, lt);
 }
 
-/** 多重線を線・円弧・塗りにする。style が無ければ (読めないスタイル) 図形の色の実線だけ。flags71 は多重線の 71 */
+/**
+ * 多重線を線・円弧・塗りにする。style が無ければ (読めないスタイル) 図形の色の実線だけ。flags71 は多重線の 71。
+ * 【変更 0.11055】点・切れ目・留め継ぎ・端の閉じの計算は rust/kernels の cad_mline.rs。ここは並びを渡し、答えの記録から図形を作るだけ
+ *   (0.11054 までの式は凍結した tests/unit/ref/mline-ts.ts)
+ */
 export function buildMline(verts: MlineVertex[], nElems: number, flags71: number, style: MlineStyle | null, p: EntityProperties): CadEntity[] {
-  const n = verts.length;
-  const ne = Math.max(0, Math.min(64, nElems));
-  if (n < 2 || ne === 0) return [];
-  const closed = (flags71 & 2) !== 0;
-  const els = style && style.elements.length === ne ? style.elements : null;
-  const sf = els ? style!.flags : 0;
-  // 頂点ごとの各要素の点 (留め継ぎの線の上)
-  const at = (i: number, k: number) => {
-    const v = verts[i], d = v.params[k]?.[0] ?? 0;
-    return new Point2D(v.pos.x + v.miter.x * d, v.pos.y + v.miter.y * d);
-  };
+  const els0 = style ? style.elements : null;
+  const d: number[] = [verts.length, nElems, flags71, els0 ? els0.length : -1, style ? style.flags : 0];
+  if (els0) for (const el of els0) d.push(el.offset);
+  for (const v of verts) {
+    d.push(v.pos.x, v.pos.y, v.dir.x, v.dir.y, v.miter.x, v.miter.y, v.params.length);
+    for (const q of v.params) { d.push(q.length); for (const x of q) d.push(x); }
+  }
+  const kk = k(), nb = Math.max(8, d.length * 8), dp = kk.alloc8(nb) >>> 0;
+  let F: Float64Array;
+  try {
+    new Float64Array(kk.memory.buffer, dp, d.length).set(d.map(x => (typeof x === 'number' ? x : NaN)));
+    kk.cad_mline(dp, d.length);
+    F = kernelsF64(kk).slice();
+    kk.f64_free();
+  } finally { kk.free8(dp, nb); }
+  if (kk.memory.buffer.byteLength > 32 << 20) K = null;
+  const els = F[0] ? els0 : null;
+  const pks: EntityProperties[] = [];
+  const pk = (e: number) => (pks[e] ??= elementProps(p, els?.[e]));   // 要素の線 (折れ線・切れ目の線) は要素ごとに 1 つ
+  const ids = new Map<number, Point2D>();
+  const P = (i: number) => { let q = ids.get(F[i]); if (!q) ids.set(F[i], q = new Point2D(F[i + 1], F[i + 2])); return q; };
   const out: CadEntity[] = [];
-  const order = Array.from({ length: ne }, (_, k) => k);
-  if (els) order.sort((a, b) => els[a].offset - els[b].offset);
-  const bot = order[0], top = order[ne - 1];
-  // 塗り (線の下に描く)
-  if (sf & MLINE_FILL) {
-    const ring: Point2D[] = [];
-    for (let i = 0; i < n; i++) ring.push(at(i, bot));
-    for (let i = n - 1; i >= 0; i--) ring.push(at(i, top));
-    const fc = style!.fillByBlock ? p.color : style!.fill || CadColor.byLayer();
-    const h = new CadHatch([ring], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, propsWith(p, fc, ''));
-    h.opaque = true;
-    out.push(h);
-  }
-  const segs = closed ? n : n - 1;
-  for (let k = 0; k < ne; k++) {
-    const pk = elementProps(p, els?.[k]);
-    let run: Point2D[] = [at(0, k)];
-    // 溜めた点を 1 本の折れ線にして足す (2 点に満たなければ捨てる)
-    const flush = () => { if (run.length >= 2) out.push(new CadPolyline(run.map(q => new CadPolyline.Vertex(q, 0)), false, pk)); run = []; };
-    let whole = true;
-    for (let i = 0; i < segs; i++) {
-      const j = (i + 1) % n, a = at(i, k), b = at(j, k), v = verts[i];
-      const brk = (v.params[k] || []).slice(1);
-      if (brk.length <= 1 && Math.abs(brk[0] || 0) < 1e-12) {   // 切れ目なし
-        if (!run.length) run = [a];
-        run.push(b);
-        continue;
+  for (let i = 1; i < F.length;) {
+    switch (F[i]) {
+      case 1: {
+        const m = F[i + 1], ring = Array.from({ length: m }, (_, q) => P(i + 2 + 3 * q));
+        const fc = style!.fillByBlock ? p.color : style!.fill || CadColor.byLayer();
+        const h = new CadHatch([ring], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, propsWith(p, fc, ''));
+        h.opaque = true;
+        out.push(h);
+        i += 2 + 3 * m;
+        break;
       }
-      whole = false;
-      flush();
-      // 線の向きに測る (向きが無ければ a→b)
-      let dx = v.dir.x, dy = v.dir.y, dl = Math.hypot(dx, dy);
-      if (!(dl > 0)) { dx = b.x - a.x; dy = b.y - a.y; dl = Math.hypot(dx, dy); }
-      if (!(dl > 0)) continue;
-      dx /= dl; dy /= dl;
-      const L = (b.x - a.x) * dx + (b.y - a.y) * dy;
-      const P = (t: number) => new Point2D(a.x + dx * t, a.y + dy * t);
-      for (let m = 0; m < brk.length; m += 2) {
-        const s = Math.max(0, brk[m]), e = Math.min(L, m + 1 < brk.length ? brk[m + 1] : L);
-        if (e > s) out.push(new CadLine(P(s), P(e), pk));
+      case 2: {
+        const m = F[i + 3];
+        out.push(new CadPolyline(Array.from({ length: m }, (_, q) => new CadPolyline.Vertex(P(i + 4 + 3 * q), 0)), !!F[i + 2], pk(F[i + 1])));
+        i += 4 + 3 * m;
+        break;
       }
-      // 最後が開いた線 (奇数) なら、次の区間に続ける
-      run = brk.length % 2 === 1 ? [b] : [];
+      case 3: out.push(new CadLine(P(i + 2), P(i + 5), pk(F[i + 1]))); i += 8; break;
+      case 4: out.push(new CadLine(P(i + 2), P(i + 5), elementProps(p, els![F[i + 1]]))); i += 8; break;
+      case 5: out.push(new CadArc(P(i + 2), F[i + 5], F[i + 6], F[i + 7], elementProps(p, els![F[i + 1]]))); i += 8; break;
+      default: i = F.length;
     }
-    if (closed && whole && run.length >= 2) {   // 切れ目の無い閉じた多重線は 1 本の閉じた線
-      run.pop();
-      out.push(new CadPolyline(run.map(q => new CadPolyline.Vertex(q, 0)), true, pk));
-      run = [];
-    }
-    flush();
   }
-  if (!els) return out;
-  // 留め継ぎの線 (中の頂点。閉じていれば全部)
-  const miterLine = (i: number) => {
-    const t = at(i, top), b = at(i, bot), mid = new Point2D((t.x + b.x) / 2, (t.y + b.y) / 2);
-    out.push(new CadLine(t, mid, elementProps(p, els[top])), new CadLine(b, mid, elementProps(p, els[bot])));
-  };
-  if (sf & MLINE_MITERS) for (let i = closed ? 0 : 1; i < (closed ? n : n - 1); i++) miterLine(i);
-  if (closed) return out;
-  // 端の閉じ。out は端から外へ向く向き
-  const arcCap = (i: number, k1: number, k2: number, ox: number, oy: number) => {
-    const s = at(i, k1), e = at(i, k2), c = new Point2D((s.x + e.x) / 2, (s.y + e.y) / 2);
-    const r = Math.hypot(s.x - c.x, s.y - c.y);
-    if (!(r > 0)) return;
-    const a = Math.atan2(s.y - c.y, s.x - c.x) * 180 / Math.PI;
-    // a から反時計回りに 180 度の中ほど (a + 90) が外を向くなら a → a+180、でなければ a-180 → a
-    const m = (a + 90) * Math.PI / 180, ccw = Math.cos(m) * ox + Math.sin(m) * oy >= 0;
-    const p1 = elementProps(p, els[k1]), p2 = elementProps(p, els[k2]);
-    if (ccw) { out.push(new CadArc(c, r, a, a + 90, p1), new CadArc(c, r, a + 90, a + 180, p2)); }
-    else { out.push(new CadArc(c, r, a - 90, a, p1), new CadArc(c, r, a - 180, a - 90, p2)); }
-  };
-  const cap = (i: number, sq: number, inner: number, round: number, ox: number, oy: number) => {
-    if (sf & sq) miterLine(i);
-    if (sf & round) arcCap(i, top, bot, ox, oy);
-    if (sf & inner) for (let j = 1; j < ne - 1 - j; j++) arcCap(i, order[ne - 1 - j], order[j], ox, oy);
-  };
-  const d0 = verts[0].dir, dn = verts[n - 2].dir;
-  if (!(flags71 & 4)) cap(0, MLINE_START_SQUARE, MLINE_START_INNER, MLINE_START_ROUND, -d0.x, -d0.y);
-  if (!(flags71 & 8)) cap(n - 1, MLINE_END_SQUARE, MLINE_END_INNER, MLINE_END_ROUND, dn.x, dn.y);
   return out;
 }

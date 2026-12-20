@@ -195,3 +195,298 @@ impl Json {
     #[inline(never)]   // 呼ぶ所が多いので、写して大きくしない
     pub fn sep(&mut self) -> &mut Self { if !self.s.ends_with('[') && !self.s.ends_with('{') { self.s.push(','); } self }
 }
+
+/// 【追加 0.11055】Array.prototype.sort(cmp) と同じ並べ替え (V8 の TimSort: third_party/v8/builtins/array-sort.tq の写し)。
+///   比べる関数が筋の通らない答え (NaN を 0 とみなすので、NaN の混じった a − b など) を返しても、V8 と同じ並びになるように手順を写した。
+///   cmp の答えの NaN は 0 (ToNumber の後の符号だけを見る)。答え合わせは tests/unit/js-sort-11832.test.ts (本物の V8 の sort と比べる)
+pub(crate) fn js_sort_by<T: Copy>(a: &mut [T], mut cmp: impl FnMut(T, T) -> f64) {
+    let n = a.len();
+    if n < 2 { return; }
+    let mut st = Ts { runs: Vec::new(), min_gallop: 7 };
+    let c = |x: T, y: T, f: &mut dyn FnMut(T, T) -> f64| { let r = f(x, y); if r.is_nan() { 0.0 } else { r } };
+    let mut f = |x: T, y: T| c(x, y, &mut cmp);
+    let mut remaining = n;
+    let mut low = 0;
+    let min_run = { let mut m = n; let mut r = 0; while m >= 64 { r |= m & 1; m >>= 1; } m + r };
+    while remaining != 0 {
+        let mut cur = count_and_make_run(a, low, low + remaining, &mut f);
+        if cur < min_run {
+            let forced = min_run.min(remaining);
+            binary_insertion_sort(a, low, low + cur, low + forced, &mut f);
+            cur = forced;
+        }
+        st.runs.push((low, cur));
+        merge_collapse(a, &mut st, &mut f);
+        low += cur;
+        remaining -= cur;
+    }
+    while st.runs.len() > 1 {
+        let mut k = st.runs.len() - 2;
+        if k > 0 && st.runs[k - 1].1 < st.runs[k + 1].1 { k -= 1; }
+        merge_at(a, &mut st, k, &mut f);
+    }
+}
+struct Ts { runs: Vec<(usize, usize)>, min_gallop: usize }
+fn count_and_make_run<T: Copy>(a: &mut [T], low_arg: usize, high: usize, f: &mut impl FnMut(T, T) -> f64) -> usize {
+    let low = low_arg + 1;
+    if low == high { return 1; }
+    let mut run = 2;
+    let order = f(a[low], a[low - 1]);
+    let desc = order < 0.0;
+    let mut prev = a[low];
+    for idx in low + 1..high {
+        let cur = a[idx];
+        let o = f(cur, prev);
+        if desc { if o >= 0.0 { break; } } else if o < 0.0 { break; }
+        prev = cur;
+        run += 1;
+    }
+    if desc { a[low_arg..low_arg + run].reverse(); }
+    run
+}
+fn binary_insertion_sort<T: Copy>(a: &mut [T], low: usize, start_arg: usize, high: usize, f: &mut impl FnMut(T, T) -> f64) {
+    let mut start = if low == start_arg { start_arg + 1 } else { start_arg };
+    while start < high {
+        let (mut left, mut right) = (low, start);
+        let pivot = a[start];
+        while left < right {
+            let mid = left + ((right - left) >> 1);
+            if f(pivot, a[mid]) < 0.0 { right = mid; } else { left = mid + 1; }
+        }
+        let mut p = start;
+        while p > left { a[p] = a[p - 1]; p -= 1; }
+        a[left] = pivot;
+        start += 1;
+    }
+}
+fn run_ok(r: &[(usize, usize)], n: usize) -> bool { if n < 2 { return true; } r[n - 2].1 > r[n - 1].1 + r[n].1 }
+fn merge_collapse<T: Copy>(a: &mut [T], st: &mut Ts, f: &mut impl FnMut(T, T) -> f64) {
+    while st.runs.len() > 1 {
+        let mut n = st.runs.len() - 2;
+        if !run_ok(&st.runs, n + 1) || !run_ok(&st.runs, n) {
+            if st.runs[n - 1].1 < st.runs[n + 1].1 { n -= 1; }
+            merge_at(a, st, n, f);
+        } else if st.runs[n].1 <= st.runs[n + 1].1 {
+            merge_at(a, st, n, f);
+        } else { break; }
+    }
+}
+fn merge_at<T: Copy>(a: &mut [T], st: &mut Ts, i: usize, f: &mut impl FnMut(T, T) -> f64) {
+    let (mut base_a, mut len_a) = st.runs[i];
+    let (base_b, mut len_b) = st.runs[i + 1];
+    st.runs[i].1 = len_a + len_b;
+    st.runs.remove(i + 1);
+    let key_right = a[base_b];
+    let k = gallop_right(a, key_right, base_a, len_a, 0, f);
+    base_a += k;
+    len_a -= k;
+    if len_a == 0 { return; }
+    let key_left = a[base_a + len_a - 1];
+    len_b = gallop_left(a, key_left, base_b, len_b, len_b - 1, f);
+    if len_b == 0 { return; }
+    if len_a <= len_b { merge_low(a, st, base_a, len_a, base_b, len_b, f); } else { merge_high(a, st, base_a, len_a, base_b, len_b, f); }
+}
+/// 並び arr[base..base+length] の中で key を入れる一番左の位置 (同じものは左へ)
+fn gallop_left<T: Copy>(arr: &[T], key: T, base: usize, length: usize, hint: usize, f: &mut impl FnMut(T, T) -> f64) -> usize {
+    let (mut last, mut ofs): (isize, isize) = (0, 1);
+    let h = hint as isize;
+    if f(arr[base + hint], key) < 0.0 {
+        let max = length as isize - h;
+        while ofs < max {
+            if f(arr[(base as isize + h + ofs) as usize], key) >= 0.0 { break; }
+            last = ofs;
+            ofs = (ofs << 1) + 1;
+        }
+        if ofs > max { ofs = max; }
+        last += h; ofs += h;
+    } else {
+        let max = h + 1;
+        while ofs < max {
+            if f(arr[(base as isize + h - ofs) as usize], key) < 0.0 { break; }
+            last = ofs;
+            ofs = (ofs << 1) + 1;
+        }
+        if ofs > max { ofs = max; }
+        let t = last;
+        last = h - ofs;
+        ofs = h - t;
+    }
+    last += 1;
+    while last < ofs {
+        let m = last + ((ofs - last) >> 1);
+        if f(arr[(base as isize + m) as usize], key) < 0.0 { last = m + 1; } else { ofs = m; }
+    }
+    ofs as usize
+}
+/// 並び arr[base..base+length] の中で key を入れる一番右の位置 (同じものは右へ)
+fn gallop_right<T: Copy>(arr: &[T], key: T, base: usize, length: usize, hint: usize, f: &mut impl FnMut(T, T) -> f64) -> usize {
+    let (mut last, mut ofs): (isize, isize) = (0, 1);
+    let h = hint as isize;
+    if f(key, arr[base + hint]) < 0.0 {
+        let max = h + 1;
+        while ofs < max {
+            if f(key, arr[(base as isize + h - ofs) as usize]) >= 0.0 { break; }
+            last = ofs;
+            ofs = (ofs << 1) + 1;
+        }
+        if ofs > max { ofs = max; }
+        let t = last;
+        last = h - ofs;
+        ofs = h - t;
+    } else {
+        let max = length as isize - h;
+        while ofs < max {
+            if f(key, arr[(base as isize + h + ofs) as usize]) < 0.0 { break; }
+            last = ofs;
+            ofs = (ofs << 1) + 1;
+        }
+        if ofs > max { ofs = max; }
+        last += h; ofs += h;
+    }
+    last += 1;
+    while last < ofs {
+        let m = last + ((ofs - last) >> 1);
+        if f(key, arr[(base as isize + m) as usize]) < 0.0 { ofs = m; } else { last = m + 1; }
+    }
+    ofs as usize
+}
+fn merge_low<T: Copy>(a: &mut [T], st: &mut Ts, base_a: usize, len_a0: usize, base_b: usize, len_b0: usize, f: &mut impl FnMut(T, T) -> f64) {
+    let (mut len_a, mut len_b) = (len_a0, len_b0);
+    let tmp: Vec<T> = a[base_a..base_a + len_a].to_vec();
+    let (mut dest, mut ct, mut cb) = (base_a, 0usize, base_b);
+    a[dest] = a[cb]; dest += 1; cb += 1;
+    // 終わり方: 0 = Succeed、1 = CopyB
+    let end: u8 = 'outer: {
+        len_b -= 1;
+        if len_b == 0 { break 'outer 0; }
+        if len_a == 1 { break 'outer 1; }
+        let mut mg = st.min_gallop;
+        loop {
+            let (mut wa, mut wb) = (0usize, 0usize);
+            loop {
+                if f(a[cb], tmp[ct]) < 0.0 {
+                    a[dest] = a[cb]; dest += 1; cb += 1; wb += 1; len_b -= 1; wa = 0;
+                    if len_b == 0 { break 'outer 0; }
+                    if wb >= mg { break; }
+                } else {
+                    a[dest] = tmp[ct]; dest += 1; ct += 1; wa += 1; len_a -= 1; wb = 0;
+                    if len_a == 1 { break 'outer 1; }
+                    if wa >= mg { break; }
+                }
+            }
+            mg += 1;
+            let mut first = true;
+            while wa >= 7 || wb >= 7 || first {
+                first = false;
+                mg = if mg > 1 { mg - 1 } else { 1 };
+                st.min_gallop = mg;
+                wa = gallop_right(&tmp, a[cb], ct, len_a, 0, f);
+                if wa > 0 {
+                    a[dest..dest + wa].copy_from_slice(&tmp[ct..ct + wa]);
+                    dest += wa; ct += wa; len_a -= wa;
+                    if len_a == 1 { break 'outer 1; }
+                    if len_a == 0 { break 'outer 0; }
+                }
+                a[dest] = a[cb]; dest += 1; cb += 1;
+                len_b -= 1;
+                if len_b == 0 { break 'outer 0; }
+                wb = gallop_left(a, tmp[ct], cb, len_b, 0, f);
+                if wb > 0 {
+                    a.copy_within(cb..cb + wb, dest);
+                    dest += wb; cb += wb; len_b -= wb;
+                    if len_b == 0 { break 'outer 0; }
+                }
+                a[dest] = tmp[ct]; dest += 1; ct += 1;
+                len_a -= 1;
+                if len_a == 1 { break 'outer 1; }
+            }
+            mg += 1;
+            st.min_gallop = mg;
+        }
+    };
+    if end == 0 {
+        if len_a > 0 { a[dest..dest + len_a].copy_from_slice(&tmp[ct..ct + len_a]); }
+    } else {
+        a.copy_within(cb..cb + len_b, dest);
+        a[dest + len_b] = tmp[ct];
+    }
+}
+fn merge_high<T: Copy>(a: &mut [T], st: &mut Ts, base_a: usize, len_a0: usize, base_b: usize, len_b0: usize, f: &mut impl FnMut(T, T) -> f64) {
+    let (mut len_a, mut len_b) = (len_a0, len_b0);
+    let tmp: Vec<T> = a[base_b..base_b + len_b].to_vec();
+    let mut dest = (base_b + len_b - 1) as isize;
+    let mut ct = (len_b - 1) as isize;
+    let mut ca = (base_a + len_a - 1) as isize;
+    a[dest as usize] = a[ca as usize]; dest -= 1; ca -= 1;
+    // 終わり方: 0 = Succeed、1 = CopyA
+    let end: u8 = 'outer: {
+        len_a -= 1;
+        if len_a == 0 { break 'outer 0; }
+        if len_b == 1 { break 'outer 1; }
+        let mut mg = st.min_gallop;
+        loop {
+            let (mut wa, mut wb) = (0usize, 0usize);
+            loop {
+                if f(tmp[ct as usize], a[ca as usize]) < 0.0 {
+                    a[dest as usize] = a[ca as usize]; dest -= 1; ca -= 1; wa += 1; len_a -= 1; wb = 0;
+                    if len_a == 0 { break 'outer 0; }
+                    if wa >= mg { break; }
+                } else {
+                    a[dest as usize] = tmp[ct as usize]; dest -= 1; ct -= 1; wb += 1; len_b -= 1; wa = 0;
+                    if len_b == 1 { break 'outer 1; }
+                    if wb >= mg { break; }
+                }
+            }
+            mg += 1;
+            let mut first = true;
+            while wa >= 7 || wb >= 7 || first {
+                first = false;
+                mg = if mg > 1 { mg - 1 } else { 1 };
+                st.min_gallop = mg;
+                let k = gallop_right(a, tmp[ct as usize], base_a, len_a, len_a - 1, f);
+                wa = len_a - k;
+                if wa > 0 {
+                    dest -= wa as isize; ca -= wa as isize;
+                    a.copy_within((ca + 1) as usize..(ca + 1) as usize + wa, (dest + 1) as usize);
+                    len_a -= wa;
+                    if len_a == 0 { break 'outer 0; }
+                }
+                a[dest as usize] = tmp[ct as usize]; dest -= 1; ct -= 1;
+                len_b -= 1;
+                if len_b == 1 { break 'outer 1; }
+                let k = gallop_left(&tmp, a[ca as usize], 0, len_b, len_b - 1, f);
+                wb = len_b - k;
+                if wb > 0 {
+                    dest -= wb as isize; ct -= wb as isize;
+                    let s = (ct + 1) as usize;
+                    a[(dest + 1) as usize..(dest + 1) as usize + wb].copy_from_slice(&tmp[s..s + wb]);
+                    len_b -= wb;
+                    if len_b == 1 { break 'outer 1; }
+                    if len_b == 0 { break 'outer 0; }
+                }
+                a[dest as usize] = a[ca as usize]; dest -= 1; ca -= 1;
+                len_a -= 1;
+                if len_a == 0 { break 'outer 0; }
+            }
+            mg += 1;
+            st.min_gallop = mg;
+        }
+    };
+    if end == 0 {
+        if len_b > 0 { let d = (dest - (len_b as isize - 1)) as usize; a[d..d + len_b].copy_from_slice(&tmp[0..len_b]); }
+    } else {
+        dest -= len_a as isize; ca -= len_a as isize;
+        a.copy_within((ca + 1) as usize..(ca + 1) as usize + len_a, (dest + 1) as usize);
+        a[dest as usize] = tmp[ct as usize];
+    }
+}
+/// 【追加 0.11055】答え合わせ用: f64 の並び (ptr, n) の番号 0..n を (i, j) => v[i] − v[j] で並べ替え、OUT_F64 に番号を
+#[no_mangle]
+pub unsafe extern "C" fn js_sort_check(ptr: *const f64, n: usize) {
+    let v = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
+    let mut idx: Vec<usize> = (0..n).collect();
+    js_sort_by(&mut idx, |i, j| v[i] - v[j]);
+    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    o.clear();
+    o.extend(idx.iter().map(|&i| i as f64));
+}
