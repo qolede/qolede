@@ -106,12 +106,15 @@ export function compressedPlyBytes(g, sh = null) {   // sh: 点ごとの 45 個�
 }
 
 /** SPZ (Niantic。展開した後のバイト列。version 2 は回転が xyz の 3 バイト、3 は smallest-three の 4 バイト)。座標は RUB (PLY の RDF から y・z を反転) */
-export function spzRawBytes(g, version = 3, frac = 12) {
+const SPZ_FLIP = [-1, -1, 1, -1, 1, 1, -1, 1, -1, 1, -1, -1, 1, -1, 1];   // RDF → RUB (y・z 反転) の基底の偶奇
+/** sh: 点ごとの 45 個 (チャンネルごと [R の 15 個, G, B]。PLY の f_rest と同じ並び、RDF の係数)。あれば SH 3 次を付ける */
+export function spzRawBytes(g, version = 3, frac = 12, sh = null) {
   const n = g.length, rb = version >= 3 ? 4 : 3;
-  const buf = Buffer.alloc(16 + n * (9 + 1 + 3 + 3 + rb));
-  buf.writeUInt32LE(0x5053474e, 0); buf.writeUInt32LE(version, 4); buf.writeUInt32LE(n, 8); buf[12] = 0; buf[13] = frac;
-  const A = 16, AL = A + n * 9, CO = AL + n, SC = CO + n * 3, RO = SC + n * 3;
+  const buf = Buffer.alloc(16 + n * (9 + 1 + 3 + 3 + rb + (sh ? 45 : 0)));
+  buf.writeUInt32LE(0x5053474e, 0); buf.writeUInt32LE(version, 4); buf.writeUInt32LE(n, 8); buf[12] = sh ? 3 : 0; buf[13] = frac;
+  const A = 16, AL = A + n * 9, CO = AL + n, SC = CO + n * 3, RO = SC + n * 3, SHA = RO + n * rb;
   g.forEach((s, i) => {
+    if (sh) for (let j = 0; j < 15; j++) for (let c = 0; c < 3; c++) buf[SHA + i * 45 + j * 3 + c] = Math.max(0, Math.min(255, Math.round(sh[i][c * 15 + j] * SPZ_FLIP[j] * 128 + 128)));
     const pr = [s.p[0], -s.p[1], -s.p[2]];
     pr.forEach((v, a) => { const f = Math.round(v * (1 << frac)) & 0xffffff; const o = A + (i * 3 + a) * 3; buf[o] = f & 255; buf[o + 1] = (f >> 8) & 255; buf[o + 2] = f >> 16; });
     buf[AL + i] = Math.round(s.op * 255);
@@ -190,11 +193,13 @@ function toHalf(v) {   // f32 → binary16 (丸めは最も近い偶数でなく
   const sign = (u >>> 16) & 0x8000; let e = ((u >>> 23) & 255) - 127 + 15; let m = u & 0x7fffff;
   if (e <= 0) { if (e < -10) return sign; m = (m | 0x800000) >> (1 - e); return sign | ((m + 0x1000) >> 13); }
   if (e >= 31) return sign | 0x7c00;
-  return sign | (e << 10) | ((m + 0x1000) >> 13);
+  return sign | ((e << 10) + ((m + 0x1000) >> 13));   // 仮数の繰り上がりは指数に足す (| だと繰り上がりが消える)
 }
 /** .ksplat (GaussianSplats3D。version 0.1。区画 1 つ)。level 0 = f32、level 1 = 中心が u16 (桶の中心からの差)・大きさと回転が半精度。桶は 256 点ごと (最後は一部だけ) */
-export function ksplatBytes(g, level = 1) {
-  const n = g.length, bucket = 256, bps = level === 0 ? 44 : 24;
+/** sh: 点ごとの 45 個 (チャンネルごと [R の 15 個, G, B]) があれば、SH 3 次を付ける (level 0 は f32・1 は半精度・2 は u8 で -1.5〜1.5) */
+export function ksplatBytes(g, level = 1, sh = null) {
+  const shb = level === 0 ? 4 : level === 1 ? 2 : 1, shBytes = sh ? 45 * shb : 0;
+  const n = g.length, bucket = 256, bps = (level === 0 ? 44 : 24) + shBytes;
   const full = Math.floor(n / bucket), partial = n % bucket ? 1 : 0, bcount = full + partial;
   const centers = [];
   let dev = 0;
@@ -213,7 +218,8 @@ export function ksplatBytes(g, level = 1) {
   const h = 4096;
   buf.writeUInt32LE(n, h); buf.writeUInt32LE(n, h + 4);
   if (level >= 1) { buf.writeUInt32LE(bucket, h + 8); buf.writeUInt32LE(bcount, h + 12); buf.writeFloatLE(block, h + 16); buf.writeUInt16LE(bstore, h + 20); buf.writeUInt32LE(range, h + 24); buf.writeUInt32LE(full, h + 32); buf.writeUInt32LE(partial, h + 36); }
-  buf.writeUInt32LE(secBytes, h + 28); buf.writeUInt16LE(0, h + 40);
+  buf.writeUInt32LE(secBytes, h + 28); buf.writeUInt16LE(sh ? 3 : 0, h + 40);
+  buf.writeFloatLE(-1.5, 36); buf.writeFloatLE(1.5, 40);
   let at = 4096 + 1024;
   if (level >= 1) {
     if (partial) { buf.writeUInt32LE(n % bucket, at); at += 4; }
@@ -228,6 +234,16 @@ export function ksplatBytes(g, level = 1) {
       s.p.forEach((v, a) => buf.writeUInt16LE(Math.max(0, Math.min(65535, Math.round((v - centers[b][a]) / sf + range))), o + a * 2));
       s.sc.forEach((v, a) => buf.writeUInt16LE(toHalf(v), o + 6 + a * 2)); q.forEach((v, a) => buf.writeUInt16LE(toHalf(v), o + 12 + a * 2));
       s.col.forEach((c, a) => { buf[o + 20 + a] = Math.round(Math.max(0, Math.min(1, c)) * 255); }); buf[o + 23] = Math.round(s.op * 255);
+    }
+    if (sh) {   // 成分 i の並び: i < 9 は チャンネル i/3・係数 i%3、i < 24 は (i-9)/5・3+(i-9)%5、あとは (i-24)/7・8+(i-24)%7
+      const hb = o + (level === 0 ? 44 : 24);
+      for (let k = 0; k < 45; k++) {
+        const c = k < 9 ? Math.floor(k / 3) : k < 24 ? Math.floor((k - 9) / 5) : Math.floor((k - 24) / 7);
+        const j = k < 9 ? k % 3 : k < 24 ? 3 + (k - 9) % 5 : 8 + (k - 24) % 7;
+        const v = sh[i][c * 15 + j];
+        if (level === 0) buf.writeFloatLE(v, hb + k * 4); else if (level === 1) buf.writeUInt16LE(toHalf(v), hb + k * 2);
+        else buf[hb + k] = Math.max(0, Math.min(255, Math.round((v + 1.5) / 3 * 255)));
+      }
     }
   });
   return new Uint8Array(buf);
