@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { detectEncodingAndReadText } from '../../src/app/delivery/file-kinds';
 import type { ScanFile } from '../../src/app/base/file-rec';
 import * as R from './ref/folder-scan-ts/pass1';   // 【変更 0.11071】1 回目のなめは rust/kernels の scan_meta.rs に移した。ここは 0.11344 までの控えで試す (突き合わせは wasm-kernels-scan)
+import { pickXmlTargetHints } from './ref/folder-scan-ts/pick';   // 【追加 0.11341】
 
 let F: typeof import('../../src/app/delivery/folder-scan');
 beforeAll(async () => {
@@ -50,13 +51,13 @@ describe('X24 全体情報の元の管理 XML', () => {
 describe('管理 XML の値がフォルダ付きなら、パスで照合する', () => {
   test('B/map.jpg は、並び順によらず B の map.jpg に付く', () => {
     const a = sf('成果品/PHOTO/A/map.jpg'), b = sf('成果品/PHOTO/B/map.jpg');
-    expect(F.pickXmlTargetHints([a, b], '成果品/photo/', 'photo', null, undefined, 'b/map.jpg')).toBe(b);
-    expect(F.pickXmlTargetHints([b, a], '成果品/photo/', 'photo', null, undefined, 'b/map.jpg')).toBe(b);
-    expect(F.pickXmlTargetHints([a, b], '成果品/photo/', 'photo', null, undefined, 'a/map.jpg')).toBe(a);
+    expect(pickXmlTargetHints([a, b], '成果品/photo/', 'photo', null, undefined, 'b/map.jpg')).toBe(b);
+    expect(pickXmlTargetHints([b, a], '成果品/photo/', 'photo', null, undefined, 'b/map.jpg')).toBe(b);
+    expect(pickXmlTargetHints([a, b], '成果品/photo/', 'photo', null, undefined, 'a/map.jpg')).toBe(a);
   });
   test('名前だけのときは今までどおり', () => {
     const a = sf('成果品/PHOTO/PIC/p.jpg');
-    expect(F.pickXmlTargetHints([a], '成果品/photo/', 'photo', null, undefined, 'p.jpg')).toBe(a);
+    expect(pickXmlTargetHints([a], '成果品/photo/', 'photo', null, undefined, 'p.jpg')).toBe(a);
   });
 });
 
