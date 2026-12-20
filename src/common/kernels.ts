@@ -827,6 +827,7 @@ export interface KernelsExports {
   docx_props(tp: number, tn: number): number;   // 【追加 0.10781】部品 1 つの書式の要素をまとめて
   docx_prop(tp: number, tn: number, kind: number): number;   // 【追加 0.10781】Word の書式の要素 (0 段落・1 文字・2 罫線・3 網掛け)
   docx_numfmt(kind: number, n: number, tp: number, tn: number): number;   // 【追加 0.10782】番号の書式・記号の書体の文字
+  docx_tbl_conds(p: number, n: number, look: number, rowBand: number, colBand: number, gEnd: number, nRows: number): number;   // 【追加 0.11102】表のセルの条件付き書式の当たり
   docx_defs(sp: number, sn: number, hasS: number, np: number, nn: number, hasN: number): number;   // 【追加 0.10783】スタイルと番号の定義
 }
 
