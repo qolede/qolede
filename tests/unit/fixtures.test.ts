@@ -7,7 +7,7 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { DxfReader, SfcReader, SxfZipReader } from '../../src/cad-engine/index';
 import { OfficeCore } from '../../src/office-core/index';
-import { extractRecordFields, findRecordNode } from '../../src/app/delivery/file-kinds';
+import { extractRecordFields, findRecordNode } from './ref/folder-scan-ts/records';
 
 const DIR = path.resolve(__dirname, '../fixtures');
 const bytes = (name: string) => {
