@@ -152,7 +152,7 @@ describe('0.10741 図面を Rust の命令の束で描く', () => {
       r.render(doc);
       r.view.scale = 4; r.view.tx = 100; r.view.ty = -50; log.push('--- zoom'); r.draw();
       // ランダム線は JS の波線で、点線の位相 (JS が持つ _dashPhaseOffset) を線の模様 [] の canvas に入れる (描いた絵は変わらない)。命令の並びからは位相の設定だけ除いて比べる
-      return { log: log.filter(l => !l.startsWith('=lineDashOffset')), js: spy.mock.calls.length };
+      return { log: log.filter(l => !l.startsWith('=lineDashOffset')), js: spy.mock.calls.length, kinds: new Set(spy.mock.calls.map(c => (c[0] as object).constructor.name)) };
     };
     try {
       for (const [mode, gray, noPrint] of [['screen', true, false], ['print', true, false], ['print', false, true], ['print', false, false]] as [string, boolean, boolean][]) {
@@ -160,6 +160,9 @@ describe('0.10741 図面を Rust の命令の束で描く', () => {
         expect(a.log.length).toBeGreaterThan(2000);
         { let i = 0; while (i < a.log.length && a.log[i] === b.log[i]) i++; if (i < Math.max(a.log.length, b.log.length)) expect({ mode, gray, noPrint, i, b: b.log.slice(Math.max(0, i - 6), i + 6) }).toEqual({ mode, gray, noPrint, i, b: a.log.slice(Math.max(0, i - 6), i + 6) }); }
         expect(b.js).toBeLessThan(a.js * 0.6);
+        // 【追加 0.12401】ランダム線も束 (JS で描くのは線・円・円弧以外だけ)
+        for (const c of ['CadLine', 'CadArc', 'CadCircle']) expect(b.kinds.has(c)).toBe(false);
+        expect(a.kinds.has('CadLine')).toBe(true);
       }
     } finally { JwwColor.current = 'screen'; }
   });
