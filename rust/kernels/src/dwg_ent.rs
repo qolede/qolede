@@ -6,6 +6,7 @@
 use crate::dwg_bits::{Bits, R, E_LWPL_COUNT, E_SPL_COUNT, E_ML_COUNT, E_HATCH_COUNT, E_HATCH_EDGE, E_SPL_CTRL, E_ATT_SCALE, E_ATT_COLS};
 use crate::dwg_obj::{data, rec};
 use crate::cad_geom::{append_edge, arc_points, bulge_points, ellipse_points, spline_points};   // 【追加 0.11002】
+use crate::acis::{cos, sin};   // 【追加 0.11844】模様の線の間隔 (JS の Math)
 
 /// 本体を読む種類 (DWG の図形の型の番号と同じ)
 const LINE: i32 = 19;
@@ -815,20 +816,30 @@ fn hatch_cmc(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, out: &mut Vec<f64>
     else { out.push(0.0); out.push(0.0); }
     Ok(())
 }
-/// 模様の定義 (0.10721 までの dwg-hatch.ts の readPattern の並び): out[hdr] = 角度、hdr+1 = 尺度、hdr+2 = 読み終えた線の組の数。
-/// 線の組ごとに 角度・基準点 X・Y・ずれ X・Y・破線の数・破線を積む (途中で止まった組は積まない)
+/// 模様の定義 (0.10721 までの dwg-hatch.ts の readPattern の並び)。【変更 0.11844】間隔・角度の計算 (0.11843 までの dwg-hatch.ts の
+/// patternFrom・hatchLineSpacing) もここで。out[hdr] = 読み終えたときの既定の角度 (度)、hdr+1 = 既定の間隔 (3.175 × 尺度、尺度 0 は 1)、
+/// hdr+2 = 読み終えた線の組の数、hdr+3・hdr+4 = 1 本目の線の組の間隔と角度 (度。間隔が正でなければ NaN)。
+/// 続けて線の組ごとに 使えるか (数がすべて有限なら 1)・角度 (度)・基準点 X・Y・ずれ X・Y・破線の数・破線
 fn hatch_pattern(r: &mut Bits, out: &mut Vec<f64>, hdr: usize) -> R<()> {
+    out[hdr + 3] = f64::NAN; out[hdr + 4] = f64::NAN;
     let pa = r.bd()?; let sc = r.bd()?;
-    out[hdr] = pa; out[hdr + 1] = sc;
+    out[hdr] = pa * 180.0 / std::f64::consts::PI;
+    out[hdr + 1] = 3.175 * (if sc == 0.0 || sc.is_nan() { 1.0 } else { sc });
     r.bit()?;
     let nl = hatch_count(r.bs()?, 7)?;
-    for _ in 0..nl {
+    for i in 0..nl {
         let la = r.bd()?; let bx = r.bd()?; let by = r.bd()?; let ox = r.bd()?; let oy = r.bd()?;
         let nd = hatch_count(r.bs()?, 8)?;
         let mut d: Vec<f64> = Vec::with_capacity(nd as usize);
         for _ in 0..nd { d.push(r.bd()?); }
-        out.push(la); out.push(bx); out.push(by); out.push(ox); out.push(oy); out.push(nd as f64); out.extend_from_slice(&d);
+        let ok = [la, bx, by, ox, oy].iter().all(|v| v.is_finite()) && d.iter().all(|v| v.is_finite());
+        let deg = la * 180.0 / std::f64::consts::PI;
+        out.push(if ok { 1.0 } else { 0.0 }); out.push(deg); out.push(bx); out.push(by); out.push(ox); out.push(oy); out.push(nd as f64); out.extend_from_slice(&d);
         out[hdr + 2] += 1.0;
+        if i == 0 {
+            let sp = (-sin(la) * ox + cos(la) * oy).abs();   // 模様の線の間隔 (線の向きに直角なずれ)
+            if sp > 0.0 { out[hdr + 3] = sp; out[hdr + 4] = deg; }
+        }
     }
     Ok(())
 }
@@ -871,7 +882,7 @@ fn mpolygon(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
         out.push(if cl { 1.0 } else { 0.0 }); out.push((lp.len() / 2) as f64); out.extend_from_slice(&lp);
     }
     let at = out.len();
-    out.push(0.0); out.push(0.0); out.push(0.0);
+    out.extend_from_slice(&[0.0; 5]);   // 【変更 0.11844】模様の頭は 5 つ (hatch_pattern)
     let _ = (|| -> R<()> {
         r.bs()?;
         rec()[9] = 1.0;
@@ -980,7 +991,7 @@ fn hatch(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
     }
     // 模様の定義。ここから先が読めなくても境界は描ける (JS が状態を見て既定の間隔にする)
     let at = out.len();
-    out.push(0.0); out.push(0.0); out.push(0.0); out.push(0.0); out.push(0.0);
+    out.extend_from_slice(&[0.0; 7]);   // 方式・状態と模様の頭 5 つ (【変更 0.11844】hatch_pattern)
     let st = (|| -> R<()> {
         let hs = r.bs()?;
         out[at] = hs as f64;

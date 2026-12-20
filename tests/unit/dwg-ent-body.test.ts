@@ -358,7 +358,7 @@ describe.skipIf(!has)('MULTILEADER の並び (0.10721)', () => {
 
 // 【追加 0.10722】HATCH のグラデーション・折れ線と辺 (線・円弧・楕円の弧・スプライン) の境界・文字の枠・模様の線の組も、
 // 並びどおりに書いて終わりを 1 ビットずつ縮めながら比べる
-function hatchBits(v: number, solid: boolean, hs: number) {
+function hatchBits(v: number, solid: boolean, hs: number, patW?: (w: W) => void) {   // patW: 模様の定義を書く (【追加 0.11844】)
   const w = new W(), sw = new W();
   const T = (s: string) => { if (v >= 21) { sw.bs(s.length); for (const c of s) { sw.rc(c.charCodeAt(0)); sw.rc(0); } } else w.text(s, v); };
   const cmc = (val: number, fl: number) => { w.bs(0); w.bl(val).rc(fl); if (fl & 1) T('CN'); };
@@ -377,7 +377,8 @@ function hatchBits(v: number, solid: boolean, hs: number) {
   if (v >= 24) w.bl(0).rd(1).rd(0).rd(0).rd(1);
   w.bl(0);
   w.bs(hs).bs(1);
-  if (!solid) { w.bd(0.25).bd(2).b(0).bs(2); w.bd(Math.PI / 4).bd(0).bd(0).bd(-1).bd(1).bs(2).bd(1).bd(-0.5); w.bd(-Math.PI / 4).bd(0).bd(0).bd(1).bd(1).bs(0); }
+  if (!solid && patW) patW(w);
+  else if (!solid) { w.bd(0.25).bd(2).b(0).bs(2); w.bd(Math.PI / 4).bd(0).bd(0).bd(-1).bd(1).bs(2).bd(1).bd(-0.5); w.bd(-Math.PI / 4).bd(0).bd(0).bd(1).bd(1).bs(0); }
   const { u: u0, n } = bitsOf(w);
   const at = u0.length + 8, u = new Uint8Array(at + Math.ceil(sw.bits.length / 8) + 16);
   u.set(u0);
@@ -411,6 +412,49 @@ describe.skipIf(!has)('HATCH の並び (0.10722)', () => {
       expect(full).toBeGreaterThan(2);
     });
   }
+});
+// 【追加 0.11844】模様の線の間隔・角度 (度)・使えるかの見分けを dwg_ent.rs の hatch_pattern に移した答え合わせ。乱数の模様の定義
+// (角度・尺度 0 と非数・ずれ・破線・無限・非数、線の組 0〜4) で、凍結した TypeScript と同じハッチングになるか。KERNELS_FUZZ で回数
+describe.skipIf(!has)('HATCH の模様の間隔と角度 (0.11844)', () => {
+  test('乱数の模様の定義', async () => {
+    const M = { ...(await import('./ref/dwg-ts/dwg-2000')), ...(await import('./ref/dwg-ts/dwg-2004')) };
+    const { DwgBitReader: RefReader } = await import('./ref/dwg-ts/dwg-bits');
+    let seed = Number(process.env.KERNELS_SEED || 11844) >>> 0;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed >>> 8; };
+    const VAL = [0, -0, 1, -1, 0.5, 2, 1e-300, 1e300, Math.PI / 2, Math.PI, -Math.PI / 4, 1e16, NaN, Infinity, -Infinity, 3.175, 1 / 3];
+    const val = () => (rnd() % 3 === 0 ? VAL[rnd() % VAL.length] : (rnd() / 2 ** 24 - 0.5) * 20);
+    const N = Number(process.env.KERNELS_FUZZ || 400);
+    let lines = 0, spaced = 0;
+    for (let i = 0; i < N; i++) {
+      const ver = rnd() % 2 ? 15 : 18;
+      const nl = rnd() % 5, ds: number[][] = [];
+      const patW = (w: W) => {
+        w.bd(val()).bd(rnd() % 4 === 0 ? VAL[rnd() % 2 ? 0 : 12] : val()).b(rnd() % 2).bs(nl);
+        for (let k = 0; k < nl; k++) {
+          w.bd(val()).bd(val()).bd(val()).bd(val()).bd(val());
+          const nd = rnd() % 4; w.bs(nd);
+          for (let j = 0; j < nd; j++) w.bd(val());
+          ds.push([nd]);
+        }
+      };
+      const { u, n, sAt, sN } = hatchBits(ver, false, rnd() % 3, patW);
+      const one = (P: any, Rd: any) => {
+        const p = make(P, ver, u);
+        const r = new Rd(u, 0, n), sr = new Rd(u, 0, sAt + sN);
+        sr.positionSet(sAt);
+        let ent: any;
+        try { ent = p._entHatch({ r, type: 78, sr, info: {} }); } catch (e) { ent = 'E:' + (e as Error).name + ':' + (e as Error).message; }
+        return { ent, s: show([ent, r.position(), sr.position()]) };
+      };
+      const Ref = ver === 15 ? M.Dwg2000Parser : M.Dwg2004Parser, Now = ver === 15 ? Dwg2000Parser : Dwg2004Parser;
+      const a = one(Ref, RefReader), b = one(Now, DwgPos);
+      expect(b.s, '#' + i).toBe(a.s);
+      const h = a.ent && (a.ent.entity || a.ent);
+      if (h && h.patLines) lines += h.patLines.length;
+      if (h && h.patternSpacing && Number.isFinite(h.patternSpacing)) spaced++;
+    }
+    expect(lines).toBeGreaterThan(N / 2);
+  });
 });
 
 // 【追加 0.11002】ハッチングの境界の辺を点の列にする所 (rust/kernels の cad_geom.rs) の答え合わせ。辺の値を乱数にし (NaN・無限大・-0・
