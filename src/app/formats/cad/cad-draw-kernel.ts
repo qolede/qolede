@@ -33,7 +33,9 @@ const O_LW = 1, O_COLOR = 2, O_DASH = 3, O_DOFF = 4, O_BEGIN = 5, O_MOVE = 6, O_
   O_MTBEGIN = 27, O_MTCOL = 28, O_RAWLW = 29, O_MTEND = 30,
   // 【追加 0.10845】ハッチング: 輪の道 (LoopPath) を作り、塗る・線を引く・切り抜く
   O_PBEGIN = 31, O_PMOVE = 32, O_PLINE = 33, O_PCLOSE = 34, O_PDONE = 35, O_PFILL = 36, O_PSTROKE = 37, O_PCLIP = 38, O_ALPHA = 39, O_PSEL = 40,
-  O_RAWDASH = 41;   // 【追加 0.11021】setLineDash (save の中なので模様の控えは変えない)
+  O_RAWDASH = 41,
+  // 【追加 0.11061】幅を測って収める文字・飾りの線
+  O_FITM = 42, O_FITSCALE = 43, O_DECO = 44;   // 【追加 0.11021】setLineDash (save の中なので模様の控えは変えない)
 const ALIGNS: CanvasTextAlign[] = ['left', 'center', 'right'];
 const BASES: CanvasTextBaseline[] = ['alphabetic', 'bottom', 'middle', 'top'];
 /** 1 回に命令にする図形の数 (この数ごとに描く時間の持ち時間を見る) */
@@ -44,7 +46,9 @@ export interface CadDrawScene { gen: number; id: number; ents: CadEntity[]; laye
   /** 【追加 0.10842】文字 (plainText) と書体 (CSS) の表 */
   texts: string[]; faces: string[];
   /** 【追加 0.10843】MTEXT の字の色の書式 (rgb・aci、無ければ null) */
-  mtCols: [number | null, number | null][] }
+  mtCols: [number | null, number | null][];
+  /** 【追加 0.11061】文字の飾りの線 (下線・上線・取り消し線) の範囲 (行ごと) */
+  decos: unknown[][] }
 
 /** 描画で使う部品 (図面をまたいで 1 つ。止まったら起こし直し、場面は作り直す) */
 let K: KernelsExports | null = null;
@@ -82,6 +86,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
   const pats = new Map<number[], number>(), patList: number[][] = [];
   const ltIds = new Map<unknown, number>();
   const texts: string[] = [], faces: string[] = [], faceIds = new Map<string, number>();
+  const decos: unknown[][] = [];
   const mtCols: [number | null, number | null][] = [], mtColIds = new Map<string, number>();
   const faceOf = (css: string) => {
     let fi = faceIds.get(css);
@@ -171,6 +176,10 @@ function build(r: any, cache: Cache): CadDrawScene | null {
             num(e.fitW), num(e.fitSp), texts.length, t.length);
           texts.push(t);
           for (let j = 0; j < t.length; j++) data.push(t.charCodeAt(j));
+        // 【追加 0.11061】両端揃え・フィットの点 (点 10・点 11)、飾りの線の範囲の番号 (無ければ -1)
+        const fit = (e.ha === 3 || e.ha === 5) && e.alignPt && e.pos && !e.isVert;
+        const dl = e.decoLines();
+        data.push(fit ? 1 : 0, fit ? e.pos.x : 0, fit ? e.pos.y : 0, fit ? e.alignPt!.x : 0, fit ? e.alignPt!.y : 0, dl ? decos.push(dl as unknown[][]) - 1 : -1);
         } else if (k === K_MTEXT && lay) {
           // 組み版 (字の幅を量って折り返す所) は今までどおり JS の mtextLayout。置いた字を描く手順は cad_draw.rs の paint_mtext
           const e = ent as CadMtext, pos = e.position();
@@ -222,7 +231,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
   finally { k.free8(pa, Math.max(8, a.byteLength)); k.free8(pl, Math.max(8, le.byteLength)); k.free8(pd, Math.max(8, d.byteLength)); }
   if (id < 0) return null;
   const layerCounts = layerEnd.map((e, i) => e - (i ? layerEnd[i - 1] : 0));
-  const sc: CadDrawScene = { gen, id, ents, layers, layerCounts, dashes: patList.map(p => p.map(Number)), shapeKey: '', colorKey: '', colors: [], texts, faces, mtCols };
+  const sc: CadDrawScene = { gen, id, ents, layers, layerCounts, dashes: patList.map(p => p.map(Number)), shapeKey: '', colorKey: '', colors: [], texts, faces, mtCols, decos };
   reg?.register(cache, { gen, id }, sc);
   return sc;
 }
@@ -290,8 +299,6 @@ export function sceneFor(r: any, cache: Cache): CadDrawScene | null {
  */
 function textByKernel(e: CadText): boolean {
   if (e.jwwCell || e.jwwGlyphs || e.jwwEmbed !== undefined || e.halfSp) return false;
-  if ((e.ha === 3 || e.ha === 5) && e.alignPt && e.pos && !e.isVert) return false;
-  if (e.decoLines()) return false;
   return true;
 }
 
@@ -411,6 +418,7 @@ function replay(r: any, ctx: CanvasRenderingContext2D, o: Float64Array, sc: CadD
   let i = 0;
   const paths: (LoopPath | null)[] = [null, null], done: (Path2D | null)[] = [null, null];
   let cur: LoopPath | null = null;
+  let fitW = 0;
   let mt: { base: string | CanvasGradient | CanvasPattern; alpha: number; color: any } | null = null;
   while (i < n) {
     switch (o[i]) {
@@ -469,6 +477,9 @@ function replay(r: any, ctx: CanvasRenderingContext2D, o: Float64Array, sc: CadD
       case O_MTEND: ctx.fillStyle = mt!.base; ctx.strokeStyle = mt!.base; i += 1; break;
       // 【追加 0.10845】ハッチングの輪 (_paintHatch と同じく LoopPath に足す)
       case O_PBEGIN: cur = paths[o[i + 1]] = new LoopPath(); i += 2; break;
+      case O_FITM: { const t = sc.texts[o[i + 1]]; fitW = ctx.measureText(t.slice(o[i + 2], o[i + 3])).width; i += 4; break; }
+      case O_FITSCALE: { if (fitW > 0.01) { const k = o[i + 1] / fitW; ctx.scale(k, o[i + 2] ? k : 1); } i += 3; break; }
+      case O_DECO: { const t = sc.texts[o[i + 3]]; r._strokeDeco(t.slice(o[i + 4], o[i + 5]), (sc.decos[o[i + 1]] as any)[o[i + 2]], o[i + 6], o[i + 7], o[i + 8]); i += 9; break; }
       case O_RAWDASH: { const m = o[i + 1]; ctx.setLineDash(Array.from(o.subarray(i + 2, i + 2 + m))); i += 2 + m; break; }
       case O_PSEL: cur = paths[o[i + 1]]; i += 2; break;
       case O_PMOVE: cur!.moveTo(o[i + 1], o[i + 2]); i += 3; break;

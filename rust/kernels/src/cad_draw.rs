@@ -100,6 +100,9 @@ const O_PSTROKE: f64 = 37.0;   // 番号
 const O_PCLIP: f64 = 38.0;     // 番号 (evenodd で切り抜く)
 const O_ALPHA: f64 = 39.0;     // globalAlpha
 const O_PSEL: f64 = 40.0;      // 番号 (足し先を替える)
+const O_FITM: f64 = 42.0;      // 【追加 0.11061】文字の番号、UTF-16 の始め・終わり (今の書体で幅を測って控える)
+const O_FITSCALE: f64 = 43.0;  // 点 10 から点 11 までの長さ (画素)、両端揃えか (控えた幅に合わせて scale)
+const O_DECO: f64 = 44.0;      // 飾りの表の番号、行の番号、文字の番号、始め・終わり、x・y、字の大きさ (下線・上線・取り消し線)
 const O_RAWDASH: f64 = 41.0;   // 【追加 0.11021】数、値… (setLineDash。save の中なので模様の控えは変えない)
       // 文字の番号、UTF-16 の始め・終わり、x・y   // 【追加 0.10841】ctx.ellipse (中心 x・y、長径・短径、傾き、始め・終わり、反時計回り)
 
@@ -176,7 +179,7 @@ pub unsafe extern "C" fn cad_draw_scene(data: *const f64, len: usize, n: usize, 
             K_WIPEOUT => { if g + 2 > d.len() { return -1; } 2 + 2 * (d[g + 1] as usize) }
             K_ELLIPSE => 7, K_POINT => 4, K_XLINE => 5,
             K_SPLINE => { if g + 2 > d.len() { return -1; } 2 + 2 * (d[g + 1] as usize) }
-            K_TEXT => { if g + 17 > d.len() { return -1; } 17 + (d[g + 16] as usize) }
+            K_TEXT => { if g + 17 > d.len() { return -1; } 17 + (d[g + 16] as usize) + 6 }
             K_GROUP => 1,
             K_DIMPT => 18,
             K_HATCH => { if g + 1 > d.len() { return -1; } let m = d[g] as usize; if m < 11 { return -1; } m }
@@ -491,6 +494,26 @@ fn base_of(va: f64) -> f64 { if va == 1.0 { 1.0 } else if va == 2.0 { 2.0 } else
 fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
     let (sx, sy) = to_screen(r, g[0], g[1]);
     let fs = jmax(r.min_font, (g[2] * r.scale).abs() * g[3]);
+    // 【追加 0.11061】両端揃え (72=3)・フィット (72=5): 点 10 から点 11 までに収める (_paintText の頭と同じ。幅は JS が測る)。飾りの線 (下線など) も
+    let n0 = g[16] as usize;
+    let tail = &g[17 + n0..17 + n0 + 6];
+    let deco = tail[5];
+    if tail[0] != 0.0 {
+        let u = &g[17..17 + n0];
+        let l_end = u.iter().position(|&c| c == 10.0).unwrap_or(n0);
+        let a = to_screen(r, tail[1], tail[2]);
+        let b = to_screen(r, tail[3], tail[4]);
+        let dist = hypot(b.0 - a.0, b.1 - a.1);
+        if l_end > 0 && dist > 0.01 {
+            let just = if g[6] == 3.0 { 1.0 } else { 0.0 };
+            o.extend_from_slice(&[O_FONT, fs, g[4], g[5], O_FITM, g[15], 0.0, l_end as f64, O_SAVE, O_ALIGN, 0.0, O_BASE, 0.0, O_NODASH, O_TRANSLATE, a.0, a.1,
+                O_ROTATE, atan2(b.1 - a.1, b.0 - a.0), O_FITSCALE, dist, just]);
+            text_op(o, g[15], 0, l_end, 0.0, 0.0);
+            if deco >= 0.0 { o.extend_from_slice(&[O_DECO, deco, 0.0, g[15], 0.0, l_end as f64, 0.0, 0.0, fs]); }
+            o.push(O_RESTORE);
+            return;
+        }
+    }
     o.extend_from_slice(&[O_FONT, fs, g[4], g[5]]);
     let ha = g[6];
     let is_vert = g[8] != 0.0;
@@ -567,12 +590,16 @@ fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
     if one {
         o.extend_from_slice(&[O_BASE, base_of(va)]);
         text_op(o, idx, l0a, l0b, 0.0, 0.0);
+        if deco >= 0.0 { o.extend_from_slice(&[O_DECO, deco, 0.0, idx, l0a as f64, l0b as f64, 0.0, 0.0, fs]); }
     } else {
         o.extend_from_slice(&[O_BASE, 0.0]);
         let line_h = fs * 1.2;
         let total_h = line_h * ((lines.len() - 1) as f64);
         let start_y = if va == 1.0 { -total_h } else if va == 2.0 { -total_h / 2.0 } else { 0.0 };
-        for (i, &(a, b)) in lines.iter().enumerate() { text_op(o, idx, a, b, 0.0, start_y + (i as f64) * line_h); }
+        for (i, &(a, b)) in lines.iter().enumerate() {
+            text_op(o, idx, a, b, 0.0, start_y + (i as f64) * line_h);
+            if deco >= 0.0 { o.extend_from_slice(&[O_DECO, deco, i as f64, idx, a as f64, b as f64, 0.0, start_y + (i as f64) * line_h, fs]); }
+        }
     }
     o.push(O_RESTORE);
 }
@@ -593,7 +620,7 @@ fn paint_hatch(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
     let nf = g[10] as usize;
     if nl == 0 { return; }
     let mut p = 11usize;
-    let mut put = |o: &mut Vec<f64>, n: usize, p: &mut usize| {
+    let put = |o: &mut Vec<f64>, n: usize, p: &mut usize| {
         for _ in 0..n {
             let m = g[*p] as usize;
             *p += 1;

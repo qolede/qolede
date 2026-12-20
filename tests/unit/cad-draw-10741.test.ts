@@ -92,7 +92,7 @@ describe('0.10741 図面を Rust の命令の束で描く', () => {
       // 【変更 0.10842】文字も (JS で描くのは字の幅を測る両端揃え・フィット・下線の文字だけ)
       // 【変更 0.10843】複数行の文字も (JS で描くのは積み上げと字間のある複数行の文字だけ)
       // 【変更 0.10844】寸法も (JS で描くのはブロックの無い寸法と、ブロックの中の無いブロックの印だけ)
-      for (const c of b.kinds) expect(['CadText', 'CadMtext', 'CadDimension', 'CadInsert', 'CadHatch']).toContain(c);
+      for (const c of b.kinds) expect(['CadMtext', 'CadDimension', 'CadInsert', 'CadHatch']).toContain(c);   // 【変更 0.11061】1 行の文字も全部束で
       expect(a.dim).toBeGreaterThan(0);
       expect(b.dim).toBe(0);   // 【変更 0.11022】ブロックの無い寸法も束で
       // 【追加 0.10845】ハッチングも (JS で描くのは模様の線の組が 2 つ以上か破線のものだけ)
