@@ -3,7 +3,7 @@
 // ほかの分野を import しない。
 import { takeResult, utf16Bytes, withKernels } from './kernels';
 
-export const SpecOp = { Dtd: 1, ValidDate: 2, FiscalYear: 3, MachineDep: 4, LgName: 5, CadName: 6, CadIssues: 7, CadKind: 8, CadLabel: 9, SoilName: 10, SoilKey: 11 } as const;
+export const SpecOp = { Dtd: 1, ValidDate: 2, FiscalYear: 3, MachineDep: 4, LgName: 5, CadName: 6, CadIssues: 7, CadKind: 8, CadLabel: 9, SoilName: 10, SoilKey: 11, IsMgmt: 12, FixFor: 13, SpecCode: 14 } as const;   // 【変更 0.11012】12〜14
 
 /** 表を引く (結果は JSON を読んだもの) */
 export function specProbe<T>(op: (typeof SpecOp)[keyof typeof SpecOp], s: string): T {
