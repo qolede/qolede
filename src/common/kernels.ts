@@ -41,7 +41,14 @@ export interface KernelsExports {
   tin_build(pts: number, np: number, tri: number, nt: number, maxCells: number): number;   // 【追加 0.12401】TIN の升分け (0 = 出来た: takeF64 = [x0, y0, cell, nx, ny, 始まりの数, 三角形の表の数]・takeResult = u32 の始まりと表、1 = 升が多すぎる)
   surface_mesh(pts: number, np: number, tri: number, nt: number, o0: number, o1: number, o2: number, flip: number): void;   // 【追加 0.12401】面の描く形 (takeF64 = [番号の数]・takeResult = f32 の点と u32 の番号)
   diff_stats(diff: number, n: number, tol: number, cell: number, pos: number, shown: number): void;   // 【追加 0.12401】差の集計 (takeF64 = 14 個 + ヒストグラム 40 個)
-  cell_order(pos: number, n: number, cell: number, swap: number, maxCells: number): void;   // 【追加 0.12401】点を升の順に回す番号の並び (takeResult = u32 × n)
+  cell_order(pos: number, n: number, cell: number, swap: number, maxCells: number): void;
+  hg_build(pos: number, n: number, o0: number, o1: number, o2: number, cell: number, shown: number, maxCells: number): void;   // 【追加 0.12402】HeightGrid の升分け (takeF64 = [有る, i0, j0, nx, ny, cell]・takeResult = f64 の和と u32 の数)
+  hg_init(sum: number, cnt: number, nx: number, ny: number, i0: number, j0: number, cell: number): void;   // 【追加 0.12402】升の表を渡す
+  hg_z(x: number, y: number, mode: number): number;   // 【追加 0.12402】1 点の高さ (0 升の平均・1 周りも・2 滑らか)
+  hg_diff(q: number, n: number, o0: number, o1: number, o2: number, out: number): void;   // 【追加 0.12402】点ごとの高さの差
+  volume_between(pos: number, n: number, o0: number, o1: number, cell: number, shown: number, diff: number, maxCells: number): void;   // 【追加 0.12402】盛土・切土 (takeF64 = 7 個)
+  empty_distance(start: number, nx: number, ny: number): void;   // 【追加 0.12402】空の升までの距離 (takeResult = u8 × 升の数)
+  near_build(pos: number, n: number, o0: number, o1: number, cell: number, shown: number, maxCells: number): void;   // 【追加 0.12402】NearIndex の升分け   // 【追加 0.12401】点を升の順に回す番号の並び (takeResult = u32 × n)
   near_one(x: number, y: number, z: number, maxDist: number): number;
   tin_z(x: number, y: number): number;
   text_points(buf: number, len: number, a: number, nl: number, delim: number, cols: number, skip: number, lineNo: number, k: number, last: number, max: number): number;   // 【追加 0.1597】
