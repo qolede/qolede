@@ -23,7 +23,7 @@ static mut VALS: Vec<f64> = Vec::new();   // 【追加 0.9691】【変更 0.9692
 static mut ST: State = State { mode: 0, pos: 0, done: true, cb: 0, cu: 0, su: 0, nc: None, nh: None, names: Vec::new(), slots: Vec::new() };
 
 struct State {
-    mode: u32,     // 0 = P21 の AP202、1 = P21 のフィーチャの形、2 = SFC、3 = P21 の AP202 を部品に蓄える (sxf_ap202)、4 = SFC で引数の数も読む、5 = P21 のフィーチャの形で引数の数も読む (sxf_sfc、0.9691・0.9692)
+    mode: u32,     // 0 = P21 の AP202、1 = P21 のフィーチャの形、2 = SFC、3 = P21 の AP202 を部品に蓄える (sxf_ap202)、4 = SFC で引数の数も読む、5 = P21 のフィーチャの形で引数の数も読む (sxf_sfc、0.9691・0.9692)、6 = SFC・7 = P21 のフィーチャの形を部品に蓄えて図面にする (sxf_feat、0.10971)
     pos: usize,    // 次に読む位置 (バイト)
     done: bool,
     cb: usize,     // 元の文字の位置の数え直し: バイトの位置 cb は UTF-16 の cu
@@ -82,6 +82,7 @@ pub extern "C" fn sxf_cut_begin(mode: u32, len: usize) {
     *out() = Vec::new();
     *sbuf() = Vec::new();
     *vals() = Vec::new();
+    if matches!(mode, 6 | 7) { crate::sxf_feat::clear(); }   // 【追加 0.10971】
 }
 /// 記録を limit 語ほど作る。1 = 続きがある、0 = 終わり
 #[no_mangle]
@@ -92,7 +93,7 @@ pub extern "C" fn sxf_cut_step(limit: usize) -> u32 {
     vals().clear();
     st().su = 0;
     if st().done { return 0; }
-    let more = match st().mode { 0 | 3 => ap202(limit), 1 | 5 => feature_p21(limit), _ => sfc(limit) };
+    let more = match st().mode { 0 | 3 => ap202(limit), 1 | 5 | 7 => feature_p21(limit), _ => sfc(limit) };
     if !more { st().done = true; }
     more as u32
 }
@@ -377,6 +378,8 @@ pub(crate) fn param_list(s: &[u8], lo: usize, hi: usize, sxf: bool, ps: &mut Vec
 /// 記録 1 を出す。src は引数の区間が元の文字 (TEXT) の中か (でなければ buf の中、STR に写す)
 fn emit_inst(flags: u32, id: &Id, name: &[u8], ps: &[P], buf: &[u8], src: bool, own: &[u8]) {
     let nid = name_id(name);
+    // 【追加 0.10971】mode 6 (SFC)・7 (P21 のフィーチャの形) は JS に渡さず sxf_feat.rs に蓄える (図面の組み立ても部品で)
+    if matches!(st().mode, 6 | 7) { crate::sxf_feat::store(flags, id, nid, ps, buf, own, sbuf()); return; }
     // 【追加 0.9692】mode 4 (SFC)・5 (P21 のフィーチャの形) は引数の数も読み、記録 8 = 記録 1 の後ろに値の始め (VALS の位置) を足したもの (sxf_sfc.rs)
     let with_vals = matches!(st().mode, 4 | 5);
     out().push(if with_vals { 8 } else { 1 });

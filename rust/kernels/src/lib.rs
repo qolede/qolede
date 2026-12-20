@@ -37,6 +37,7 @@ mod dcz_layout;   // 【追加 0.10941】DynaCAD の部品・まとまり・部�
 mod dcz_emit;   // 【追加 0.10942】DynaCAD の図形を出す所 (dczEmitter)
 mod sxf_text;   // 【追加 0.6951】SXF (P21・SFC) の文字をインスタンス・フィーチャに切り分ける
 mod sxf_ap202;   // 【追加 0.6952】SXF (P21 AP202) のインスタンスを蓄えて表を作る (第 2 段)
+mod sxf_feat;   // 【追加 0.10971】SXF のフィーチャの形 (SFC・P21) の図面の組み立て
 mod sxf_sfc;   // 【追加 0.9691】SFC の第 2 段 (形の図形の引数の数を読む)
 mod jww;   // 【追加 0.6961】Jw_cad の JWW・JWS のバイトをなめる所 (読んだ値のテープ)
 mod jww_image;   // 【追加 0.10021】Jw_cad の画像を置く文字を枠に・埋め込み文字の見分け

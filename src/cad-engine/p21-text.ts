@@ -268,7 +268,12 @@ export function sxfCut(text: string, mode: 0 | 1 | 2 | 4 | 5, h: SxfCutHandlers)
  * 部品は放さずに返す (sxf_ap202_finish で表を作り、番号でインスタンスを引く。使い終われば捨てる)。names は型の名前の表
  */
 export function sxfCut(text: string, mode: 3, h: SxfCutHandlers): { k: KernelsExports; names: string[] };
-export function sxfCut(text: string, mode: 0 | 1 | 2 | 3 | 4 | 5, h: SxfCutHandlers): { k: KernelsExports; names: string[] } | void {
+/**
+ * 【追加 0.10971】mode 6 = SFC、7 = P21 のフィーチャの形を部品に蓄える (rust/kernels/src/sxf_feat.rs)。h.skip のほかは呼ばない。
+ * 部品は放さずに返す (sxf_feat_convert で図面の並びにしてから sxf_feat_free・sxf_cut_free で放す。sxf-sfc.ts の sxfFeatDoc)
+ */
+export function sxfCut(text: string, mode: 6 | 7, h: SxfCutHandlers): { k: KernelsExports; names: string[] };
+export function sxfCut(text: string, mode: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7, h: SxfCutHandlers): { k: KernelsExports; names: string[] } | void {
   const k = openKernels();   // 文字ごと置くので専用の部品 (使い終われば捨てる)
   if (mode === 3) k.sxf_store_clear();
   // UTF-8 にして置く (ほとんど ASCII なので文字の数 + 少しで取り、入りきらなければ広げて続ける)
@@ -344,7 +349,7 @@ export function sxfCut(text: string, mode: 0 | 1 | 2 | 3 | 4 | 5, h: SxfCutHandl
     }
     if (!more) break;
   }
-  if (mode === 3) return { k, names };
+  if (mode === 3 || mode === 6 || mode === 7) return { k, names };
   k.sxf_cut_free();
 }
 

@@ -30,10 +30,12 @@ describe('線種・用紙 (共通既定義要素編 1-2・フィーチャ仕様�
     expect(doc.lineTypes()['CENTER']).toEqual([12, -1.5, 3.5, -1.5]);
     expect(doc.lineTypes()['DOT']).toEqual([0.25, -1.5]);
   });
-  test('用紙の大きさは種類と縦横で決まる (A 判は幅・高さの値を使わない。自由は値を使う)', () => {
-    expect(SxfFeatureParser.sheetSize(3, 1, 0, 0)).toEqual([420, 297]);
-    expect(SxfFeatureParser.sheetSize(1, 0, 0, 0)).toEqual([594, 841]);
-    expect(SxfFeatureParser.sheetSize(9, 1, 1000, 500)).toEqual([1000, 500]);
+  test('用紙の大きさは種類と縦横で決まる (A 判は幅・高さの値を使わない。自由は値を使う)', async () => {
+    // 【変更 0.10971】sheetSize は部品 (rust/kernels/src/sxf_feat.rs) に移したので、図面の用紙で確かめる
+    const paper = async (s: string) => { const pl = (await sfc(F(10, `drawing_sheet_feature(\\'s\\',${s})`))).paperLayouts()[0]; return [pl.paperW, pl.paperH]; };
+    expect(await paper("'3','1','0','0'")).toEqual([420, 297]);
+    expect(await paper("'1','0','0','0'")).toEqual([594, 841]);
+    expect(await paper("'9','1','1000','500'")).toEqual([1000, 500]);
   });
   test('A 判で幅・高さが 0 のファイルも用紙がある', async () => {
     const doc = await sfc(F(10, "drawing_sheet_feature(\\'s\\','2','1','0','0')"));
@@ -160,25 +162,27 @@ describe('点マーカ・文字・クロソイド・既定義シンボル', () =
 });
 
 describe('ハッチング (フィーチャ仕様編・共通既定義要素編 1-5・1-6・実装規約 1-7)', () => {
-  const sq = [[0, 0], [100, 0], [100, 100], [0, 100], [0, 0]].map(([x, y]) => ({ x, y })) as any;
-  const curves = new Map([[1, sq]]);
-  test('ユーザ定義: 線の組ごとに色・線種・通過点・間隔・角度', () => {
-    const es = SxfHatchParser.parseHatchEntities({ name: 'fill_area_style_hatching_feature', params: ["'6'", "'2'", "'(2,2,5,10,20,3.000000,45)'", "'(9,1,1,0,0,5,90)'", "'1'", "'0'", "'()'"] }, curves, {}, {})! as CadHatch[];
+  // 【変更 0.10971】塗り・ハッチングの組み立ては部品 (rust/kernels/src/sxf_feat.rs) に移したので、外形 (複合曲線 1 番) と一緒に図面にして確かめる
+  const SQ = [[0, 0, 100, 0], [100, 0, 100, 100], [100, 100, 0, 100], [0, 100, 0, 0]].map((v, i) => F(10 + i * 10, `line_feature('1','1','1','1',${v.map(q).join(',')})`)).join('')
+    + F(50, "composite_curve_org_feature('1','1','1','0')");
+  const hatch = async (s: string) => (await sfc(SQ + F(60, s))).entities();
+  test('ユーザ定義: 線の組ごとに色・線種・通過点・間隔・角度', async () => {
+    const es = (await hatch("fill_area_style_hatching_feature('6','2','(2,2,5,10,20,3.000000,45)','(9,1,1,0,0,5,90)','1','0','()')")).filter((e: unknown) => e instanceof CadHatch) as CadHatch[];
     expect(es.length).toBe(2);
     expect(es[0].patLines![0]).toMatchObject({ a: 45, x: 10, y: 20, dash: [6, -1.5] });
     expect(r3(Math.hypot(es[0].patLines![0].dx, es[0].patLines![0].dy))).toBe(3);
     expect(es[0].patPaper).toBe(true);
     expect(es[1].properties().color.r).toBe(192);   // 9 = 牡丹 (192,0,128)
   });
-  test('Area_control は描かない', () => {
-    expect(SxfHatchParser.parseHatchEntities({ name: 'externally_defined_hatch_feature', params: ["'1'", "\\'Area_control\\'", "'1'", "'0'", "'()'"] }, curves, {}, {})).toEqual([]);
+  test('Area_control は描かない', async () => {
+    expect(await hatch("externally_defined_hatch_feature('1',\\'Area_control\\','1','0','()')")).toEqual([]);
   });
-  test('パターン (馬踏み): シンボルを並べ、外形の中だけ線分を残す', () => {
-    const es = SxfHatchParser.parseHatchEntities({ name: 'fill_area_style_tiles_feature', params: ["'1'", "\\'sxf_hatch_style_7_symbol\\'", "'1'", "'0'", "'0'", "'50'", "'0'", "'50'", "'90'", "'0.25'", "'0.25'", "'0'", "'1'", "'0'", "'()'"] }, curves, {}, {})!;
+  test('パターン (馬踏み): シンボルを並べ、外形の中だけ線分を残す', async () => {
+    const es = await hatch("fill_area_style_tiles_feature('1',\\'sxf_hatch_style_7_symbol\\','1','0','0','50','0','50','90','0.25','0.25','0','1','0','()')");
     expect(es.length).toBeGreaterThan(10);
     for (const l of es as CadLine[]) for (const p of [l.startPt, l.endPt]) { expect(p.x).toBeGreaterThanOrEqual(-1e-9); expect(p.x).toBeLessThanOrEqual(100 + 1e-9); }
     // 名前の分からないシンボルは外形だけ
-    const u = SxfHatchParser.parseHatchEntities({ name: 'fill_area_style_tiles_feature', params: ["'1'", "\\'abc\\'", "'1'", "'0'", "'0'", "'10'", "'0'", "'10'", "'90'", "'1'", "'1'", "'0'", "'1'", "'0'", "'()'"] }, curves, {}, {})!;
+    const u = await hatch("fill_area_style_tiles_feature('1',\\'abc\\','1','0','0','10','0','10','90','1','1','0','1','0','()')");
     expect(u.length).toBe(1); expect(u[0]).toBeInstanceOf(CadPolyline);
   });
 });
