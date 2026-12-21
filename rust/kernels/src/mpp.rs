@@ -36,9 +36,9 @@ const N_STREAMS: usize = 21;
 
 type R<T> = Result<T, String>;
 
-fn u16_at(b: &[u8], o: usize) -> u16 { u16::from_le_bytes([b[o], b[o + 1]]) }
-fn u32_at(b: &[u8], o: usize) -> u32 { u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) }
-fn need(b: &[u8], o: usize, n: usize) -> R<()> {
+fn u16_at(b: &[u8], o: usize) -> u16 { u16::from_le_bytes([b[o], b[o + 1]]) }   // 位置 o の 16 ビット (リトルエンディアン)
+fn u32_at(b: &[u8], o: usize) -> u32 { u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) }   // 位置 o の 32 ビット (リトルエンディアン)
+fn need(b: &[u8], o: usize, n: usize) -> R<()> {   // 位置 o から n バイト読めるか確かめる (足りなければエラー)
     if o.checked_add(n).map_or(true, |e| e > b.len()) { Err("Offset is outside the bounds of the DataView".into()) } else { Ok(()) }
 }
 /// JS の subarray(begin, end) (0 以上の位置。長さで抑え、終わりが前なら空)
@@ -48,7 +48,7 @@ fn sub(b: &[u8], begin: u64, end: u64) -> &[u8] {
     let e = end.min(l) as usize;
     if e <= s { &b[s..s] } else { &b[s..e] }
 }
-fn round4(n: f64) -> f64 { js_round(n * 10000.0) / 10000.0 }
+fn round4(n: f64) -> f64 { js_round(n * 10000.0) / 10000.0 }   // 小数第 4 位で四捨五入する
 
 /// Props: 鍵 → 中身 (同じ鍵は後のもの)
 fn parse_props(d: &[u8]) -> R<HashMap<u32, &[u8]>> {
@@ -70,7 +70,7 @@ fn parse_props(d: &[u8]) -> R<HashMap<u32, &[u8]>> {
 
 /// フィールドの表: 固定の記録の中の位置 (最初のもの) と、印のビットの番号 (最初のもの)
 struct FieldMap { fixed: HashMap<u16, (usize, u32)>, bit: HashMap<u16, usize> }
-fn parse_field_map(d: Option<&&[u8]>) -> FieldMap {
+fn parse_field_map(d: Option<&&[u8]>) -> FieldMap {   // 項目の表 (固定の位置と旗の位置) を読む
     let mut fm = FieldMap { fixed: HashMap::new(), bit: HashMap::new() };
     let Some(d) = d else { return fm };
     let (mut last, mut block) = (0u16, 0u32);
@@ -130,7 +130,7 @@ struct Klass<'a> {
     table: HashMap<(u32, u16), u32>, vdata: &'a [u8],
 }
 impl<'a> Klass<'a> {
-    fn new(st: &[Option<&'a [u8]>], base: usize, props: &HashMap<u32, &[u8]>, key: u32, meta_size: i64, meta2_size: i64) -> R<Klass<'a>> {
+    fn new(st: &[Option<&'a [u8]>], base: usize, props: &HashMap<u32, &[u8]>, key: u32, meta_size: i64, meta2_size: i64) -> R<Klass<'a>> {   // クラスの定義を読んで項目の表と記録を用意する
         let mut k = Klass { fm: parse_field_map(props.get(&key)), meta: &[], metas: vec![], data: &[], recs: vec![], meta2: &[], metas2: vec![], data2: &[], recs2: vec![], table: HashMap::new(), vdata: &[] };
         let (Some(meta), Some(data)) = (st[base], st[base + 1]) else { return Ok(k) };
         k.metas = parse_fixed_meta(meta, meta_size)?;
@@ -154,21 +154,21 @@ impl<'a> Klass<'a> {
         }
         Ok(k)
     }
-    fn rec(&self, i: usize) -> &[u8] { let (s, l) = self.recs[i]; &self.data[s..s + l] }
-    fn src(&self, i: usize, block: u32) -> &[u8] {
+    fn rec(&self, i: usize) -> &[u8] { let (s, l) = self.recs[i]; &self.data[s..s + l] }   // i 番目の記録のバイト列
+    fn src(&self, i: usize, block: u32) -> &[u8] {   // 記録 i の元のバイト列 (block 0 か 1 か)
         if block == 0 { self.recs.get(i).map_or(&[], |&(s, l)| &self.data[s..s + l]) } else { self.recs2.get(i).map_or(&[], |&(s, l)| &self.data2[s..s + l]) }
     }
-    fn at(&self, i: usize, field: u16, size: usize) -> Option<(&[u8], usize)> {
+    fn at(&self, i: usize, field: u16, size: usize) -> Option<(&[u8], usize)> {   // 記録 i の項目 field の位置 (範囲に収まらなければ None)
         let &(off, block) = self.fm.fixed.get(&field)?;
         let s = self.src(i, block);
         if off + size > s.len() { None } else { Some((s, off)) }
     }
-    fn u32(&self, i: usize, f: u16) -> Option<u32> { self.at(i, f, 4).map(|(s, o)| u32_at(s, o)) }
-    fn i32(&self, i: usize, f: u16) -> Option<i32> { self.at(i, f, 4).map(|(s, o)| u32_at(s, o) as i32) }
-    fn u16(&self, i: usize, f: u16) -> Option<u16> { self.at(i, f, 2).map(|(s, o)| u16_at(s, o)) }
-    fn f64(&self, i: usize, f: u16) -> Option<f64> { self.at(i, f, 8).map(|(s, o)| f64::from_le_bytes(s[o..o + 8].try_into().unwrap())) }
-    fn timestamp(&self, i: usize, f: u16) -> Option<f64> { self.at(i, f, 4).and_then(|(s, o)| timestamp(s, o)) }
-    fn flag(&self, i: usize, f: u16) -> bool {
+    fn u32(&self, i: usize, f: u16) -> Option<u32> { self.at(i, f, 4).map(|(s, o)| u32_at(s, o)) }   // 項目 f の 32 ビット整数
+    fn i32(&self, i: usize, f: u16) -> Option<i32> { self.at(i, f, 4).map(|(s, o)| u32_at(s, o) as i32) }   // 項目 f の符号つき 32 ビット整数
+    fn u16(&self, i: usize, f: u16) -> Option<u16> { self.at(i, f, 2).map(|(s, o)| u16_at(s, o)) }   // 項目 f の 16 ビット整数
+    fn f64(&self, i: usize, f: u16) -> Option<f64> { self.at(i, f, 8).map(|(s, o)| f64::from_le_bytes(s[o..o + 8].try_into().unwrap())) }   // 項目 f の 64 ビット浮動小数
+    fn timestamp(&self, i: usize, f: u16) -> Option<f64> { self.at(i, f, 4).and_then(|(s, o)| timestamp(s, o)) }   // 項目 f の日時
+    fn flag(&self, i: usize, f: u16) -> bool {   // 項目 f の旗が立っているか
         let Some(&idx) = self.fm.bit.get(&f) else { return false };
         if i >= self.metas.len() { return false; }
         let (ms, ml) = self.metas[i];
@@ -188,7 +188,7 @@ impl<'a> Klass<'a> {
         let size = u32_at(self.vdata, off) as u64;
         Ok(Some(sub(self.vdata, off as u64 + 4, off as u64 + 4 + size)))
     }
-    fn text(&self, uid: u32, f: u16) -> R<Vec<u16>> { Ok(self.var(uid, f)?.map(unicode).unwrap_or_default()) }
+    fn text(&self, uid: u32, f: u16) -> R<Vec<u16>> { Ok(self.var(uid, f)?.map(unicode).unwrap_or_default()) }   // 番号 uid の項目 f の文字 (無ければ空)
 }
 
 /// 日時 (1983-12-31 からの日と 1/10 分)。日が 0・1・65535 は無し
@@ -212,7 +212,7 @@ fn unicode(b: &[u8]) -> Vec<u16> {
     out
 }
 
-fn read(input: &[u8], out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()> {
+fn read(input: &[u8], out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()> {   // 入力の各ストリームを読んで out と strs に出す
     need(input, 0, N_STREAMS * 8)?;
     let mut st: Vec<Option<&[u8]>> = Vec::with_capacity(N_STREAMS);
     for i in 0..N_STREAMS {

@@ -18,7 +18,7 @@ static mut TAB: Vec<u32> = Vec::new();
 static mut UNPACK: (usize, usize, usize) = (0, 0, 0);   // 戻している途中: 読む位置・戻した行・行の上限
 
 #[allow(static_mut_refs)]
-fn file() -> &'static [u8] { unsafe { &FILE } }
+fn file() -> &'static [u8] { unsafe { &FILE } }   // 読み込んだファイルの写し (FILE)
 #[allow(static_mut_refs)]
 fn body() -> &'static mut Vec<u8> { unsafe { &mut BODY } }
 /// 【追加 0.10941】戻した本体と dcz_tables の結果 (dcz_layout.rs)
@@ -28,7 +28,7 @@ pub(crate) fn body_and_tables() -> (&'static [u8], &'static [u32]) { unsafe { (&
 #[allow(static_mut_refs)]
 pub(crate) fn sec() -> &'static [i32] { unsafe { &SEC } }
 
-fn put_u32s(v: &[u32]) { let mut o = Vec::with_capacity(v.len() * 4); for x in v { o.extend_from_slice(&x.to_le_bytes()); } set_result(o); }
+fn put_u32s(v: &[u32]) { let mut o = Vec::with_capacity(v.len() * 4); for x in v { o.extend_from_slice(&x.to_le_bytes()); } set_result(o); }   // 32 ビット整数の並びをリトルエンディアンの結果にする
 #[inline] fn rd32(s: &[u8], k: usize) -> u32 { u32::from_le_bytes([s[k], s[k + 1], s[k + 2], s[k + 3]]) }
 #[inline] fn f64at(s: &[u8], k: usize) -> f64 { f64::from_le_bytes(s[k..k + 8].try_into().unwrap()) }
 /// 範囲の外は JS の undefined (どの値とも等しくない) と同じに、比べて合わないことにする
@@ -62,7 +62,7 @@ fn find_ff(s: &[u8], from: usize) -> Option<usize> {
     while i < n { if s[i] == 0xff { return Some(i); } i += 1; }
     None
 }
-fn candidates(u8s: &[u8]) -> Vec<u32> {
+fn candidates(u8s: &[u8]) -> Vec<u32> {   // 0xFF が 32 個以上続いたあとに本体の目印が来る位置を、本体の始まりの候補として集める (16 個まで)
     let n = u8s.len();
     let mut out = Vec::new();
     let find = |from: usize| find_ff(u8s, from);
@@ -176,7 +176,7 @@ pub unsafe extern "C" fn dcz_cand_score(c: usize, sane: f64) -> u32 {
     unpack_into(&f[..lim], c.min(lim), 4000, &mut prev, &mut out);
     score(&out, out.len() / ROW, sane)
 }
-fn score(d: &[u8], rows: usize, sane: f64) -> u32 {
+fn score(d: &[u8], rows: usize, sane: f64) -> u32 {   // 行の並びがどれだけ正しい形か点をつける (最大 4000 行)
     let mut s = 0;
     for r in 0..rows.min(4000) {
         let o = r * ROW;
@@ -190,7 +190,7 @@ fn score(d: &[u8], rows: usize, sane: f64) -> u32 {
 #[no_mangle]
 pub unsafe extern "C" fn dcz_score(data: *const u8, len: usize, rows: usize, sane: f64) -> u32 { let d = bytes(data, len); score(d, rows.min(len / ROW), sane) }
 
-fn settings_at(u8s: &[u8], at: i64) -> bool {
+fn settings_at(u8s: &[u8], at: i64) -> bool {   // 位置 at から設定の目印 (8 バイト) が始まるか
     const KEY: [u8; 8] = [0x89, 0xe6, 0x96, 0xca, 0x90, 0xdd, 0x92, 0xe8];
     if at < 0 || at as usize + 8 > u8s.len() { return false; }
     u8s[at as usize..at as usize + 8] == KEY
@@ -251,8 +251,8 @@ pub unsafe extern "C" fn dcz_find(data: *const u8, len: usize, kind: u32, end: f
 
 // ---- 本体の後ろの画像 (DczReader.images・oleImages) ----
 fn is_wmf(s: &[u8], k: usize) -> bool { s[k] == 1 && s[k + 1] == 0 && s[k + 2] == 9 && s[k + 3] == 0 && s[k + 4] == 0 && s[k + 5] == 3 }
-fn alnum(c: u8) -> bool { c.is_ascii_digit() || c.is_ascii_uppercase() || c.is_ascii_lowercase() || c == 0x5f }
-fn is_ole_class_name(s: &[u8], end: i64) -> bool {
+fn alnum(c: u8) -> bool { c.is_ascii_digit() || c.is_ascii_uppercase() || c.is_ascii_lowercase() || c == 0x5f }   // 英数字か下線か
+fn is_ole_class_name(s: &[u8], end: i64) -> bool {   // end の手前が OLE のクラス名 (英数字と下線の 64 字まで) の形か
     for len in 1..=64i64 {
         let st = end - len;
         if st < 6 { return false; }
@@ -348,8 +348,8 @@ const REPAIR_ZERO: [usize; 15] = [1, 2, 6, 7, 3, 5, 9, 10, 11, 13, 14, 15, 4, 8,
 const REPAIR_STRICT: [usize; 4] = [1, 2, 6, 7];
 const REPAIR_MAX: usize = 8;
 const REPAIR_TAIL: i64 = 256;
-fn type_ok(t: u8) -> bool { t == 0x10 || (0x80..=0xa5).contains(&t) }
-fn type_fits(t: i32, n: i64) -> bool {
+fn type_ok(t: u8) -> bool { t == 0x10 || (0x80..=0xa5).contains(&t) }   // 行の種類の値として正しいか
+fn type_fits(t: i32, n: i64) -> bool {   // 種類 t の行の数 n が決まった個数に合うか
     let a: &[i64] = match t {
         0x81 => &[2, 3], 0x85 => &[6, 7], 0x8b => &[7, 9], 0x8a => &[4], 0x10 => &[7], 0x95 => &[5], 0x88 => &[6], 0x8c => &[5], 0x96 => &[6], 0x97 => &[6],
         0x8d => &[8], 0x86 => &[5], 0x94 => &[7, 8], 0x82 | 0x83 | 0x8e | 0x90 | 0x98 | 0x93 | 0x91 => &[0], _ => return false,
@@ -357,7 +357,7 @@ fn type_fits(t: i32, n: i64) -> bool {
     if a[0] == 0 { n >= 4 } else { a.contains(&n) }
 }
 struct Split { k: i64, after: f64, before: f64, n: i64 }
-fn split(on: &[u8], w: Option<&[u8]>, from: i64, nn: i64) -> Option<Split> {
+fn split(on: &[u8], w: Option<&[u8]>, from: i64, nn: i64) -> Option<Split> {   // 後ろから見て、形が正しく続く範囲の境 (Split) を探す
     let (mut best, mut best_s, mut s) = (-1i64, 0i64, 0i64);
     let mut r = nn - 1;
     while r >= from {
@@ -375,7 +375,7 @@ fn split(on: &[u8], w: Option<&[u8]>, from: i64, nn: i64) -> Option<Split> {
     }
     Some(Split { k: best, after: if an > 0 { a as f64 / an as f64 } else { 0.0 }, before: if bn > 0 { b as f64 / bn as f64 } else { 0.0 }, n: an })
 }
-fn zero_shifts(d: &[u8], nn: i64, cols: &[usize], from: i64) -> [Option<(i64, u8)>; ROW] {
+fn zero_shifts(d: &[u8], nn: i64, cols: &[usize], from: i64) -> [Option<(i64, u8)>; ROW] {   // 列ごとの 0 のずれ (位置と値) を調べる
     let mut out: [Option<(i64, u8)>; ROW] = [None; ROW];
     let q = nn - ((nn - from) >> 4);
     let half = from + ((nn - from) >> 1);
@@ -403,7 +403,7 @@ fn zero_shifts(d: &[u8], nn: i64, cols: &[usize], from: i64) -> [Option<(i64, u8
     }
     out
 }
-fn type_shift(d: &[u8], nn: i64, from: i64) -> i64 {
+fn type_shift(d: &[u8], nn: i64, from: i64) -> i64 {   // 種類の列のずれを調べる (見つからなければ -1)
     let (mut h, mut bad) = (0i64, 0i64);
     for r in (nn - ((nn - from) >> 2)).max(0)..nn { let o = r as usize * ROW; if d[o + 3] & 0x80 != 0 { h += 1; if !type_ok(d[o]) { bad += 1; } } }
     if h < 16 || (bad as f64) < h as f64 * 0.7 { return -1; }
@@ -418,7 +418,7 @@ fn type_shift(d: &[u8], nn: i64, from: i64) -> i64 {
     match split(&on, Some(&w), from, nn) { Some(sp) if sp.n >= 16 && sp.after >= 0.8 && sp.before < 0.2 => sp.k, _ => -1 }
 }
 #[inline] fn sane(x: f64, lim: f64) -> bool { x == 0.0 || (x.is_finite() && x.abs() < lim && x.abs() > 1e-6) }
-fn coord_shift(d: &[u8], nn: i64, base: usize, from: i64, lim: f64) -> i64 {
+fn coord_shift(d: &[u8], nn: i64, base: usize, from: i64, lim: f64) -> i64 {   // 座標の列のずれを調べる (見つからなければ -1)
     let insane = |r: i64| -> u8 { if sane(f64at(d, r as usize * ROW + base), lim) { 0 } else { 1 } };
     let mut bad = 0i64;
     let q0 = nn - ((nn - from) >> 2);
@@ -428,14 +428,14 @@ fn coord_shift(d: &[u8], nn: i64, base: usize, from: i64, lim: f64) -> i64 {
     for r in from.max(0)..nn { on[r as usize] = insane(r); }
     match split(&on, None, from, nn) { Some(sp) if sp.n >= 32 && sp.after >= 0.7 && sp.after - sp.before >= 0.45 => sp.k, _ => -1 }
 }
-fn hist_all(d: &[u8], a: i64, b: i64) -> Vec<f64> {
+fn hist_all(d: &[u8], a: i64, b: i64) -> Vec<f64> {   // 行 a〜b の列ごとのバイトの出方の割合を数える
     let mut cnt = vec![0u32; ROW * 256];
     let mut r = a.max(0);
     while r < b { let o = r as usize * ROW; for c in 0..ROW { cnt[c * 256 + d[o + c] as usize] += 1; } r += 1; }
     let n = (b - a).max(1) as f64;
     cnt.iter().map(|&x| x as f64 / n).collect()
 }
-fn quality(d: &[u8], nn: i64, k: i64, dd: Option<&[u8; ROW]>, lim: f64) -> (f64, f64) {
+fn quality(d: &[u8], nn: i64, k: i64, dd: Option<&[u8; ROW]>, lim: f64) -> (f64, f64) {   // 位置 k 以降の行の質 (覆う割合・正しい行の割合) を測る
     let b = |r: i64, c: usize| -> u8 { d[r as usize * ROW + c] ^ dd.map_or(0, |x| x[c]) };
     let dbl = |r: i64, base: usize| -> f64 { let mut t = [0u8; 8]; for i in 0..8 { t[i] = b(r, base + i); } f64::from_le_bytes(t) };
     let end = nn.min(k + 65536);
@@ -452,7 +452,7 @@ fn quality(d: &[u8], nn: i64, k: i64, dd: Option<&[u8; ROW]>, lim: f64) -> (f64,
     }
     (cov as f64 / (end - k).max(1) as f64, if rows > 0 { good as f64 / rows as f64 } else { 0.0 })
 }
-fn repair(d: &mut [u8], lim: f64) -> Vec<u32> {
+fn repair(d: &mut [u8], lim: f64) -> Vec<u32> {   // 壊れた行を直して (直した数・捨てた数・直した行) を返す
     let nn = (d.len() / ROW) as i64;
     let (mut fixes, mut dropped, mut fixed_rows) = (0u32, 0u32, Vec::<u32>::new());
     if nn < 64 { return vec![0, 0]; }
@@ -753,7 +753,7 @@ fn mask(rgba: &[u8], n: usize) -> Vec<u8> {
     let (br, bgg, bb) = ((bg >> 16) as i32, ((bg >> 8) & 255) as i32, (bg & 255) as i32);
     (0..n).map(|i| ((rgba[i * 4] as i32 - br).abs() + (rgba[i * 4 + 1] as i32 - bgg).abs() + (rgba[i * 4 + 2] as i32 - bb).abs() > 40) as u8).collect()
 }
-fn dilate(m: &[u8], w: usize, h: usize) -> Vec<u8> {
+fn dilate(m: &[u8], w: usize, h: usize) -> Vec<u8> {   // 白黒画像の黒を 1 画素ふくらませる
     let mut o = vec![0u8; m.len()];
     for y in 0..h { for x in 0..w {
         if m[y * w + x] == 0 { continue; }
@@ -764,7 +764,7 @@ fn dilate(m: &[u8], w: usize, h: usize) -> Vec<u8> {
     } }
     o
 }
-fn rasterize(segs: &[f64], w: usize, h: usize, win: [f64; 4]) -> Vec<u8> {
+fn rasterize(segs: &[f64], w: usize, h: usize, win: [f64; 4]) -> Vec<u8> {   // 線分の並びを窓 win に合わせて w×h の白黒画像にする
     let mut out = vec![0u8; w * h];
     let (ww, wh) = (win[2] - win[0], win[3] - win[1]);
     if !(ww > 0.0 && wh > 0.0) { return out; }
@@ -788,7 +788,7 @@ fn rasterize(segs: &[f64], w: usize, h: usize, win: [f64; 4]) -> Vec<u8> {
     }
     out
 }
-fn fscore(m: &[u8], md: &[u8], r: &[u8], w: usize, h: usize) -> f64 {
+fn fscore(m: &[u8], md: &[u8], r: &[u8], w: usize, h: usize) -> f64 {   // 白黒画像 m と基準 r の近さを適合率と再現率の F 値で測る (md・rd は太らせたもの)
     let rd = dilate(r, w, h);
     let (mut rn, mut r_in, mut mn, mut m_in) = (0u64, 0u64, 0u64, 0u64);
     for i in 0..m.len() {
