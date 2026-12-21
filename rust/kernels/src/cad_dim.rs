@@ -21,15 +21,15 @@ const TAN15: f64 = 0.2679491924311227;   // Math.tan(Math.PI / 12) (V8)
 #[derive(Clone, Copy)]
 struct P { x: f64, y: f64, id: f64 }
 static mut NEXT_ID: f64 = 7.0;
-fn p(x: f64, y: f64) -> P { unsafe { let id = NEXT_ID; NEXT_ID += 1.0; P { x, y, id } } }
-fn put(o: &mut Vec<f64>, q: P) { o.push(q.id); o.push(q.x); o.push(q.y); }
-fn sub(a: P, b: P) -> P { p(a.x - b.x, a.y - b.y) }
-fn add(a: P, b: P) -> P { p(a.x + b.x, a.y + b.y) }
-fn mul(a: P, k: f64) -> P { p(a.x * k, a.y * k) }
-fn len(a: P) -> f64 { hypot2(a.x, a.y) }
-fn dot(a: P, b: P) -> f64 { a.x * b.x + a.y * b.y }
-fn unit(a: P) -> P { let l = len(a); if l > EPS { mul(a, 1.0 / l) } else { p(1.0, 0.0) } }
-fn ok(a: P) -> bool { a.x.is_finite() && a.y.is_finite() }
+fn p(x: f64, y: f64) -> P { unsafe { let id = NEXT_ID; NEXT_ID += 1.0; P { x, y, id } } }   // 通し番号つきの点を作る
+fn put(o: &mut Vec<f64>, q: P) { o.push(q.id); o.push(q.x); o.push(q.y); }   // 点の番号と座標を出力に足す
+fn sub(a: P, b: P) -> P { p(a.x - b.x, a.y - b.y) }   // 点の差 a−b
+fn add(a: P, b: P) -> P { p(a.x + b.x, a.y + b.y) }   // 点の和 a+b
+fn mul(a: P, k: f64) -> P { p(a.x * k, a.y * k) }   // 点を k 倍する
+fn len(a: P) -> f64 { hypot2(a.x, a.y) }   // ベクトルの長さ
+fn dot(a: P, b: P) -> f64 { a.x * b.x + a.y * b.y }   // ベクトルの内積
+fn unit(a: P) -> P { let l = len(a); if l > EPS { mul(a, 1.0 / l) } else { p(1.0, 0.0) } }   // 単位ベクトルにする (長さ 0 なら (1, 0))
+fn ok(a: P) -> bool { a.x.is_finite() && a.y.is_finite() }   // 座標が有限か
 
 /// 寸法スタイルの値 (DimStyleVars。無いものは NaN か None)
 struct Vars { lfac: f64, rnd: f64, dec: f64, adec: f64, zin: f64, azin: f64, dsep: f64, post: Vec<u16> }
@@ -136,12 +136,12 @@ const I_SE1: usize = 34; const I_SE2: usize = 35; const I_SD1: usize = 36; const
 const I_LEN: usize = 41;   // 文字 5 つの長さ (上書きの文字・DIMPOST・DIMBLK・DIMBLK1・DIMBLK2)
 const I_N: usize = 46;
 
-fn truthy(v: f64) -> bool { v != 0.0 && !v.is_nan() }
-fn or0(v: f64) -> f64 { if truthy(v) { v } else { 0.0 } }
+fn truthy(v: f64) -> bool { v != 0.0 && !v.is_nan() }   // JS の真偽 (0・NaN は偽)
+fn or0(v: f64) -> f64 { if truthy(v) { v } else { 0.0 } }   // 0 や NaN を 0 にそろえる
 
 struct B<'a> { o: &'a mut Vec<f64> }
 impl B<'_> {
-    fn line(&mut self, a: P, b: P, pr: f64) { if ok(a) && ok(b) && len(sub(a, b)) > EPS { self.o.push(1.0); self.o.push(pr); put(self.o, a); put(self.o, b); } }
+    fn line(&mut self, a: P, b: P, pr: f64) { if ok(a) && ok(b) && len(sub(a, b)) > EPS { self.o.push(1.0); self.o.push(pr); put(self.o, a); put(self.o, b); } }   // 線分 (種類 1) を出力に足す (どちらかの点が不正、または長さ 0 なら足さない)
 }
 
 /// 寸法を組み立てる (buildDimension)。d は I_… の並び、t は文字 (UTF-16)。描く字を返す (文字の記録が無ければ空)
@@ -370,7 +370,7 @@ pub unsafe extern "C" fn cad_dim_build(ptr: *const f64, n: usize, tp: *const u16
 fn ws16(c: u16) -> bool { char::from_u32(c as u32).is_some_and(crate::jsutil::js_ws) }
 /// 2 つの文字が、差が 1% 未満の同じ寸法の数か (括弧 ()（） と桁区切りのカンマを除いた全体が数のときだけ)
 fn numeric_near(a: &[u16], b: &[u16]) -> bool {
-    fn clean(s: &[u16]) -> Option<f64> {
+    fn clean(s: &[u16]) -> Option<f64> {   // カッコを除いた文字を数にする (読めなければ None)
         let t: Vec<u16> = s.iter().copied().filter(|&c| !matches!(c, 0x28 | 0x29 | 0xFF08 | 0xFF09)).collect();
         let (mut i, mut j) = (0, t.len());
         while i < j && ws16(t[i]) { i += 1; }

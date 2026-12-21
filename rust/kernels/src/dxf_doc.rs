@@ -25,19 +25,19 @@ static mut DOC: Option<Doc> = None;
 pub(crate) fn doc() -> &'static mut Doc { unsafe { (*std::ptr::addr_of_mut!(DOC)).get_or_insert_with(|| Doc { s: Vec::new(), x8: Vec::new(), x16: Vec::new(), toks: Vec::new(), odd: Vec::new() }) } }   // 静的な DOC を返す
 
 impl Doc {
-    pub(crate) fn code(&self, i: usize) -> f64 {
+    pub(crate) fn code(&self, i: usize) -> f64 {   // i 番目の組の群コード (特別な値は表から引く)
         let c = self.toks[i].code;
         if c != ODD && c != 0 { return c as f64; }
         match self.odd.binary_search_by(|p| p.0.cmp(&(i as u32))) { Ok(k) => self.odd[k].1, Err(_) => c as f64 }
     }
-    pub(crate) fn toks_len(&self) -> usize { self.toks.len() }
+    pub(crate) fn toks_len(&self) -> usize { self.toks.len() }   // 組の数
     #[inline] pub(crate) fn is(&self, i: usize, c: i32) -> bool { self.toks[i].code == c }
-    pub(crate) fn val(&self, i: usize) -> &[u8] {
+    pub(crate) fn val(&self, i: usize) -> &[u8] {   // i 番目の組の値のバイト列
         let t = self.toks[i];
         if t.bl & XBIT != 0 { let n = (t.bl & !XBIT) as usize; &self.x8[t.b0 as usize..t.b0 as usize + n] } else { &self.s[t.b0 as usize..(t.b0 + t.bl) as usize] }
     }
-    pub(crate) fn tval(&self, i: usize) -> &[u8] { trim(self.val(i)) }
-    fn push(&mut self, code: f64, b0: u32, bl: u32, u0: u32, ul: u32) {
+    pub(crate) fn tval(&self, i: usize) -> &[u8] { trim(self.val(i)) }   // i 番目の組の値 (前後の空白を除く)
+    fn push(&mut self, code: f64, b0: u32, bl: u32, u0: u32, ul: u32) {   // 組 (群コード・値の位置と長さ) を足す
         let c = if code == code.trunc() && code.is_finite() && code > i32::MIN as f64 && code <= i32::MAX as f64 { code as i32 } else { ODD };
         if c == ODD || (c == 0 && code.is_sign_negative()) { self.odd.push((self.toks.len() as u32, code)); }
         self.toks.push(Tok { code: c, b0, bl, u0, ul });
@@ -324,7 +324,7 @@ fn put_ranges(out: &mut Vec<f64>, idx: &[u32]) {
     }
     out[at] = cnt as f64;
 }
-fn int_or0(v: f64) -> f64 { if v.is_nan() || v == 0.0 { 0.0 } else { v } }
+fn int_or0(v: f64) -> f64 { if v.is_nan() || v == 0.0 { 0.0 } else { v } }   // NaN を 0 にする
 
 /// 【追加 0.10681】図形の共通の値 (dxf.ts の extractProps・handleEntity の 60・flipByCodes の押し出しと高さ) を置く。idx は図形の組の番号の並び。
 ///   [60 が 1 の組がある, 5 の位置, 8 の位置, 62, 420, 6 の位置, 線の太さ (mm、-1 = ByLayer・-2 = ByBlock・-3 = 既定), 線種の尺度 (使わないなら 1),
@@ -828,7 +828,7 @@ fn dxf_paths_points(g: &[f64], out: &mut Vec<f64>) {
     }
     out.push(0.0); out.push(nloops); out.extend_from_slice(&res);
 }
-fn hatch(d: &Doc, idx: &[u32], is_mp: bool, out: &mut Vec<f64>) {
+fn hatch(d: &Doc, idx: &[u32], is_mp: bool, out: &mut Vec<f64>) {   // ハッチング (is_mp は MPOLYGON) を読んで out に足す
     let n = idx.len();
     let code = |j: usize| d.toks[idx[j] as usize].code;
     let num = |j: usize| parse_float(d.val(idx[j] as usize));
@@ -1299,7 +1299,7 @@ fn put_vertex(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
     out.extend_from_slice(&ix);
 }
 
-fn ents_plan(d: &Doc, s: usize, e: usize, out: &mut Vec<f64>) {
+fn ents_plan(d: &Doc, s: usize, e: usize, out: &mut Vec<f64>) {   // 範囲 s〜e の図形の並びを描画の計画にして out に足す
     let mut cur_type: Option<usize> = None;   // 種類の組の番号
     let mut cur: Vec<u32> = Vec::new();
     let mut paper = false;

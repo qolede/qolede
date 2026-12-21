@@ -9,8 +9,8 @@ use crate::mime::{guess_decode, js_space, lower, td, trim};
 use crate::{group3, text_clear, text_push_u16, OUT_F64};
 
 type S = Vec<u16>;
-fn s(a: &str) -> S { a.encode_utf16().collect() }
-fn cat(parts: &[&[u16]]) -> S { let mut o = S::new(); for p in parts { o.extend_from_slice(p); } o }
+fn s(a: &str) -> S { a.encode_utf16().collect() }   // &str を UTF-16 の列にする
+fn cat(parts: &[&[u16]]) -> S { let mut o = S::new(); for p in parts { o.extend_from_slice(p); } o }   // 文字の断片をつなぐ
 
 const TAG_BYTES: f64 = 1048576.0;
 const WAV_CHUNKS: u32 = 256;
@@ -34,15 +34,15 @@ impl<'a> Rd<'a> {
 }
 type R<T> = Result<T, Need>;
 
-fn g(b: &[u8], i: u64) -> u32 { if i < b.len() as u64 { b[i as usize] as u32 } else { 0 } }
-fn ascii(b: &[u8], o: u64, n: u64) -> S { let mut r = S::new(); let mut i = 0; while i < n && o + i < b.len() as u64 { r.push(b[(o + i) as usize] as u16); i += 1; } r }
-fn u16le(b: &[u8], o: u64) -> u32 { g(b, o) | (g(b, o + 1) << 8) }
-fn u32le(b: &[u8], o: u64) -> u32 { g(b, o) | (g(b, o + 1) << 8) | (g(b, o + 2) << 16) | (g(b, o + 3) << 24) }
-fn be32(b: &[u8], o: u64) -> u32 { (g(b, o) << 24) | (g(b, o + 1) << 16) | (g(b, o + 2) << 8) | g(b, o + 3) }
+fn g(b: &[u8], i: u64) -> u32 { if i < b.len() as u64 { b[i as usize] as u32 } else { 0 } }   // 位置 i のバイト (範囲外は 0)
+fn ascii(b: &[u8], o: u64, n: u64) -> S { let mut r = S::new(); let mut i = 0; while i < n && o + i < b.len() as u64 { r.push(b[(o + i) as usize] as u16); i += 1; } r }   // 位置 o から n バイトを ASCII の文字にする
+fn u16le(b: &[u8], o: u64) -> u32 { g(b, o) | (g(b, o + 1) << 8) }   // 位置 o の 16 ビット (リトルエンディアン)
+fn u32le(b: &[u8], o: u64) -> u32 { g(b, o) | (g(b, o + 1) << 8) | (g(b, o + 2) << 16) | (g(b, o + 3) << 24) }   // 位置 o の 32 ビット (リトルエンディアン)
+fn be32(b: &[u8], o: u64) -> u32 { (g(b, o) << 24) | (g(b, o + 1) << 16) | (g(b, o + 2) << 8) | g(b, o + 3) }   // 位置 o の 32 ビット (ビッグエンディアン)
 fn syncsafe(b: &[u8], o: u64) -> u32 { ((g(b, o) & 0x7f) << 21) | ((g(b, o + 1) & 0x7f) << 14) | ((g(b, o + 2) & 0x7f) << 7) | (g(b, o + 3) & 0x7f) }
 /// subarray(a, e) (はみ出しは切り詰める)
 fn sub(b: &[u8], a: u64, e: u64) -> &[u8] { let n = b.len() as u64; let a = a.min(n); let e = e.min(n).max(a); &b[a as usize..e as usize] }
-fn is(u: &[u16], a: &str) -> bool { u.len() == a.len() && u.iter().zip(a.bytes()).all(|(&c, b)| c == b as u16) }
+fn is(u: &[u16], a: &str) -> bool { u.len() == a.len() && u.iter().zip(a.bytes()).all(|(&c, b)| c == b as u16) }   // UTF-16 の列 u が文字列 a と等しいか
 
 /// 0 で終わる文字 (後ろの 0・空白を除く)
 fn zstr(b: &[u8]) -> S {
@@ -112,7 +112,7 @@ fn info_name(id: &[u16]) -> Option<&'static str> {
         b"ISFT" => "作ったソフト", b"IENG" => "技術者", b"ISRC" => "出どころ", _ => return None,
     })
 }
-fn read_wav(r: &mut Rd, size: f64) -> R<Out> {
+fn read_wav(r: &mut Rd, size: f64) -> R<Out> {   // WAV のタグ (LIST/INFO など) を読む
     let h = r.rd(0.0, 12.0)?;
     let id0 = ascii(h, 0, 4);
     if (!is(&id0, "RIFF") && !is(&id0, "RF64")) || !is(&ascii(h, 8, 4), "WAVE") { return Ok(None); }
@@ -202,7 +202,7 @@ fn id3_described(b: &[u8], lang: bool) -> (S, S) {
     let text = |u: &[u8]| { let mut v = vec![enc]; v.extend_from_slice(&u[..u.len().min(4096)]); id3_text(&v) };
     (text(desc), text(body))
 }
-fn txxx_name(d: &[u16]) -> Option<&'static str> {
+fn txxx_name(d: &[u16]) -> Option<&'static str> {   // TXXX の説明の文字から項目名を決める (知らなければ None)
     let l = lower(d);
     if is(&l, "comment") || is(&l, "description") { Some("コメント") } else if is(&l, "date") || is(&l, "creation_time") { Some("録音・作成の日付") } else { None }
 }
@@ -285,7 +285,7 @@ pub unsafe extern "C" fn mpa_header(p: *const u8, n: usize, from: f64) -> i32 {
         None => 0,
     }
 }
-fn read_mp3(r: &mut Rd, size: f64) -> R<Out> {
+fn read_mp3(r: &mut Rd, size: f64) -> R<Out> {   // MP3 のタグ (ID3) を読む
     let mut tags: Vec<(S, S)> = Vec::new();
     let at = read_id3v2(r, &mut tags)?;
     let head = r.rd(at, 65536.0)?;
@@ -315,7 +315,7 @@ fn vorbis_name(k: &[u16]) -> Option<&'static str> {
         "TITLE" => "題名", "ARTIST" => "作者", "ALBUM" => "アルバム", "DATE" => "録音・作成の日付", "COMMENT" | "DESCRIPTION" => "コメント", "ENCODER" | "ENCODED_BY" => "作ったソフト", _ => return None,
     })
 }
-fn read_flac(r: &mut Rd) -> R<Out> {
+fn read_flac(r: &mut Rd) -> R<Out> {   // FLAC のタグ (Vorbis コメント) を読む
     let mut p = 0.0f64;
     let h = r.rd(0.0, 10.0)?;
     if is(&ascii(h, 0, 3), "ID3") { p = 10.0 + syncsafe(h, 6) as f64; }

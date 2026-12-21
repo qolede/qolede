@@ -12,22 +12,22 @@ const FONT: &str = "font-family=\"Meiryo, 'Yu Gothic', 'MS PGothic', sans-serif\
 const CHART_DRAW_POINTS: f64 = 20000.0;
 
 #[inline]
-fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a >= b { a } else { b } }
+fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a >= b { a } else { b } }   // JS の Math.max (NaN は NaN)
 #[inline]
-fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a <= b { a } else { b } }
-fn jround(x: f64) -> f64 { if !x.is_finite() { return x; } let r = x.floor(); if x - r >= 0.5 { r + 1.0 } else { r } }
-fn f(n: f64) -> String { js_num_str(jround(n * 100.0) / 100.0) }
-fn u16len(s: &str) -> f64 { s.encode_utf16().count() as f64 }
+fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a <= b { a } else { b } }   // JS の Math.min (NaN は NaN)
+fn jround(x: f64) -> f64 { if !x.is_finite() { return x; } let r = x.floor(); if x - r >= 0.5 { r + 1.0 } else { r } }   // JS の Math.round
+fn f(n: f64) -> String { js_num_str(jround(n * 100.0) / 100.0) }   // 数を小数第 2 位で丸めて JS と同じ文字にする
+fn u16len(s: &str) -> f64 { s.encode_utf16().count() as f64 }   // UTF-16 での文字の長さ
 fn esc(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }
 /// Math.max(...a) (空は -Infinity)
 fn max_of(a: impl Iterator<Item = f64>) -> f64 { let mut m = f64::NEG_INFINITY; for v in a { m = jmax(m, v); } m }
-fn group3(s: &str) -> String {
+fn group3(s: &str) -> String {   // 3 桁ごとに , で区切る
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() { if i > 0 && (s.len() - i) % 3 == 0 { out.push(','); } out.push(c); }
     out
 }
 
-fn fmt_num(v: f64, pct: bool) -> String {
+fn fmt_num(v: f64, pct: bool) -> String {   // 数を表示の文字にする (pct なら % つき)
     let r: f64 = to_precision(v, 12).parse().unwrap_or(f64::NAN);
     let s = if r.abs() >= 1000.0 {
         if r.is_infinite() { (if r < 0.0 { "-∞" } else { "∞" }).to_string() }
@@ -58,7 +58,7 @@ fn fmt_num(v: f64, pct: bool) -> String {
 }
 
 struct Scale { lo: f64, hi: f64, ticks: Vec<f64> }
-fn nice_scale(mut min: f64, mut max: f64) -> Scale {
+fn nice_scale(mut min: f64, mut max: f64) -> Scale {   // 最小〜最大を、切りのよい目盛り (約 5 本) にする
     let ticks = 5.0;
     if !min.is_finite() || !max.is_finite() { min = 0.0; max = 1.0; }
     if min == max { if min == 0.0 { max = 1.0; } else if min > 0.0 { min = 0.0; } else { max = 0.0; } }
@@ -77,17 +77,17 @@ fn nice_scale(mut min: f64, mut max: f64) -> Scale {
 
 struct Ser { vals: Vec<f64>, xs: Option<Vec<f64>>, marks: u8, line: u8, stack: u8, axis2: bool, labels: i32, name: String, color: String, kind: String }
 impl Ser {
-    fn v(&self, i: usize) -> Option<f64> { match self.vals.get(i) { Some(x) if !x.is_nan() => Some(*x), _ => None } }
+    fn v(&self, i: usize) -> Option<f64> { match self.vals.get(i) { Some(x) if !x.is_nan() => Some(*x), _ => None } }   // i 番目の値 (無い・NaN は None)
 }
 
 struct Svg { parts: String }
 impl Svg {
-    fn text(&mut self, x: f64, y: f64, s: &str, size: i32, anchor: &str, extra: &str) {
+    fn text(&mut self, x: f64, y: f64, s: &str, size: i32, anchor: &str, extra: &str) {   // 文字の要素を足す
         self.parts.push_str(&format!("<text x=\"{}\" y=\"{}\" font-size=\"{}\" text-anchor=\"{}\" {}>{}</text>", f(x), f(y), size, anchor, extra, esc(s)));
     }
 }
 
-fn label_text(lb: i32, v: Option<f64>, pct: Option<f64>, cat: &str, ser: &str) -> String {
+fn label_text(lb: i32, v: Option<f64>, pct: Option<f64>, cat: &str, ser: &str) -> String {   // ラベルの指定 lb に従って値・割合・分類・系列を並べた文字にする
     let mut out: Vec<String> = Vec::new();
     if lb & 8 != 0 && !ser.is_empty() { out.push(ser.to_string()); }
     if lb & 4 != 0 && !cat.is_empty() { out.push(cat.to_string()); }
@@ -105,7 +105,7 @@ pub unsafe extern "C" fn chart_svg(nums: *const f64, nn: usize, strs: *const u8,
     set_result(svg.into_bytes());
 }
 
-fn build(g: &[f64], sb: &[u8]) -> String {
+fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb からグラフの SVG を組み立てる
     let all = String::from_utf8_lossy(sb).into_owned();
     let mut st = all.split('\0').map(|s| s.to_string());
     let mut next = || st.next().unwrap_or_default();

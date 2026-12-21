@@ -71,7 +71,7 @@ impl<'a> Bits<'a> {
         Bits { d, pos: start, end: if end < len8 { end } else { len8 }, last_rgb: None, last_transp: None, last_has_book: false }
     }
     #[inline]
-    pub fn bit(&mut self) -> R<bool> {
+    pub fn bit(&mut self) -> R<bool> {   // ビットを 1 つ読む (範囲外はエラー)
         let p = self.pos;
         if p >= self.end || p < 0 { return Err(E_END); }
         let b = (self.d[(p >> 3) as usize] >> (7 - (p & 7))) & 1;
@@ -86,7 +86,7 @@ impl<'a> Bits<'a> {
         Ok(r)
     }
     #[inline]
-    pub fn ub(&mut self) -> R<i32> {
+    pub fn ub(&mut self) -> R<i32> {   // 8 ビット (ビット位置が途中でもよい) を読む
         let p = self.pos;
         if p < 0 || p + 8 > self.end { return Err(E_END); }
         let i = (p >> 3) as usize;
@@ -97,32 +97,32 @@ impl<'a> Bits<'a> {
         Ok((((self.d[i] as i32) << s) | ((self.d[i + 1] as i32) >> (8 - s))) & 0xFF)
     }
     #[inline]
-    pub fn rs(&mut self) -> R<i32> { let v = self.ub()? | (self.ub()? << 8); Ok(if v >= 0x8000 { v - 0x10000 } else { v }) }
+    pub fn rs(&mut self) -> R<i32> { let v = self.ub()? | (self.ub()? << 8); Ok(if v >= 0x8000 { v - 0x10000 } else { v }) }   // 符号つき 16 ビットを読む
     #[inline]
-    pub fn urs(&mut self) -> R<i32> { Ok(self.ub()? | (self.ub()? << 8)) }
+    pub fn urs(&mut self) -> R<i32> { Ok(self.ub()? | (self.ub()? << 8)) }   // 符号なし 16 ビットを読む
     #[inline]
-    pub fn rl(&mut self) -> R<i32> {
+    pub fn rl(&mut self) -> R<i32> {   // 符号つき 32 ビットを読む
         let a = self.ub()?; let b = self.ub()?; let c = self.ub()?; let d = self.ub()?;
         Ok(a | (b << 8) | (c << 16) | d.wrapping_shl(24))
     }
     #[inline]
-    pub fn rd(&mut self) -> R<f64> {
+    pub fn rd(&mut self) -> R<f64> {   // 64 ビット浮動小数を読む
         let mut b = [0u8; 8];
         for x in b.iter_mut() { *x = self.ub()? as u8; }
         Ok(f64::from_le_bytes(b))
     }
     #[inline]
-    pub fn bb(&mut self) -> R<i32> { self.bits(2) }
+    pub fn bb(&mut self) -> R<i32> { self.bits(2) }   // 2 ビットを読む
     #[inline]
-    pub fn bs(&mut self) -> R<i32> {
+    pub fn bs(&mut self) -> R<i32> {   // ビット短整数 (BS) を読む (0=16 ビット・1=8 ビット・2=0・3=256)
         Ok(match self.bits(2)? { 0 => self.rs()?, 1 => self.ub()?, 2 => 0, _ => 256 })
     }
     #[inline]
-    pub fn bl(&mut self) -> R<i32> {
+    pub fn bl(&mut self) -> R<i32> {   // ビット長整数 (BL) を読む (0=32 ビット・1=8 ビット・それ以外=0)
         Ok(match self.bits(2)? { 0 => self.rl()?, 1 => self.ub()?, _ => 0 })
     }
     #[inline]
-    pub fn bd(&mut self) -> R<f64> {
+    pub fn bd(&mut self) -> R<f64> {   // ビット倍精度 (BD) を読む (0=64 ビット・1=1.0・それ以外=0.0)
         Ok(match self.bits(2)? { 0 => self.rd()?, 1 => 1.0, _ => 0.0 })
     }
     /// BLL: 長さは 3 ビットの数、値は f64 に足し込む (JS と同じ丸め)
@@ -133,10 +133,10 @@ impl<'a> Bits<'a> {
         Ok(r)
     }
     #[inline]
-    pub fn ot(&mut self) -> R<i32> {
+    pub fn ot(&mut self) -> R<i32> {   // オブジェクトの種類 (OT) を読む
         Ok(match self.bits(2)? { 0 => self.ub()?, 1 => self.ub()? + 0x1F0, _ => self.urs()? })
     }
-    pub fn handle(&mut self) -> R<HRef> {
+    pub fn handle(&mut self) -> R<HRef> {   // ハンドル参照 (コードと値) を読む
         let code = self.bits(4)?;
         let counter = self.bits(4)?;
         let mut off: u128 = 0;
