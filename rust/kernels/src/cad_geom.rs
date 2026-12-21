@@ -7,7 +7,7 @@
 // (geodata.ts の GeoDataReader.norm) も。凍結した写しは tests/unit/ref/xclip-poly-ts.ts と tests/unit/ref/dwg-ts/geodata.ts。
 // 【追加 0.11051】ブロックの展開の座標の変換の式 (post-process.ts の DocumentPostProcessor.bulgePoints・linearEllipse・textAffine)。
 // JS からは src/cad-engine/cad-geom.ts が呼ぶ。凍結した写しは tests/unit/ref/post-geom-ts.ts
-use crate::acis::{atan2, cos, hypot2, js_max, js_min, sin};
+use crate::acis::{atan2, cos, hypot2, hypot3, js_max, js_min, sin};
 
 #[link(wasm_import_module = "env")]
 extern "C" {
@@ -574,5 +574,210 @@ pub unsafe extern "C" fn cad_wide_pl(ptr: *const f64, n: usize, closed: u32) {
         };
         let b = joint(j, next, true);
         o.push(1.0); o.extend_from_slice(&a); o.extend_from_slice(&b);
+    }
+}
+
+// =================================================================================================
+// 【追加 0.11471】押し出しの向き (OCS) で図形を WCS の XY に写す計算 (0.11441 までの dwg-helpers.ts の DwgHelpers.applyOcs・ocsMatrix・
+// ocsApply・flipOcs・flipText・hatchPatLinear・ellipseParams。DWG と DXF で分け合う)。凍結した写しは tests/unit/ref/ocs-ts.ts。
+// JS からは src/cad-engine/cad-geom.ts の ocs が呼ぶ。
+
+/// 任意軸のアルゴリズム。OCS の (x, y) を WCS の XY へ写す線形の部分 [a, b, c, d] (ocsMatrix)
+pub(crate) fn ocs_matrix(nx: f64, ny: f64, nz: f64) -> [f64; 4] {
+    let (mut ax, mut ay, mut az);
+    if nx.abs() < 1.0 / 64.0 && ny.abs() < 1.0 / 64.0 { ax = nz; ay = 0.0; az = -nx; } else { ax = -ny; ay = nx; az = 0.0; }
+    let la = hypot3(ax, ay, az); ax /= la; ay /= la; az /= la;
+    let (mut bx, mut by) = (ny * az - nz * ay, nz * ax - nx * az);
+    let bz = nx * ay - ny * ax;
+    let lb = hypot3(bx, by, bz); bx /= lb; by /= lb;
+    [ax, bx, ay, by]
+}
+#[no_mangle]
+pub extern "C" fn cad_ocs_matrix(nx: f64, ny: f64, nz: f64) {
+    let o = out_f64();
+    o.clear();
+    o.extend_from_slice(&ocs_matrix(nx, ny, nz));
+}
+/// 法線が下向きのだ円弧のパラメーター [始め, 終わり] (ellipseParams)
+pub(crate) fn ellipse_params(sp: f64, ep: f64, nz: f64) -> [f64; 2] {
+    if !(nz < 0.0) || !sp.is_finite() || !ep.is_finite() { return [sp, ep]; }
+    let span = ep - sp;
+    if (span.abs() - TAU).abs() < 1e-9 || span.abs() < 1e-12 { return [sp, ep]; }
+    let (mut a, mut b) = (-ep, -sp);
+    if a < -TAU * 64.0 {
+        let a2 = ((a % TAU) + TAU) % TAU;
+        let b2 = a2 + (b - a);
+        return if b2.is_finite() { [a2, b2] } else { [sp, ep] };
+    }
+    while a < 0.0 { a += TAU; b += TAU; }
+    [a, b]
+}
+#[no_mangle]
+pub extern "C" fn cad_ellipse_params(sp: f64, ep: f64, nz: f64) {
+    let o = out_f64();
+    o.clear();
+    o.extend_from_slice(&ellipse_params(sp, ep, nz));
+}
+
+/// 写し方: 左右の裏返し (x → −x) か、線形の変換 (a b; c d) と平行移動 (tx, ty)
+enum OcsMap { Flip, Lin([f64; 6]) }
+impl OcsMap {
+    fn tp(&self, x: f64, y: f64, o: &mut Vec<f64>) {
+        match self {
+            OcsMap::Flip => { o.push(-x); o.push(y); }
+            OcsMap::Lin(m) => { o.push(m[0] * x + m[1] * y + m[4]); o.push(m[2] * x + m[3] * y + m[5]); }
+        }
+    }
+}
+/// JS の (v || 0)・(v || 1) (0・NaN なら置き換える)
+fn or(v: f64, d: f64) -> f64 { if v == 0.0 || v.is_nan() { d } else { v } }
+/// JS の ToInt32 (ビットの演算の前)
+fn to_i32(x: f64) -> i32 {
+    if !x.is_finite() { return 0; }
+    let m = x.trunc() % 4294967296.0;
+    let m = if m < 0.0 { m + 4294967296.0 } else { m };
+    (m as u64 as u32) as i32
+}
+
+/// 押し出しの向き (OCS) の当てはめ。入力 ptr は [やり方, 引数 6 つ, 図形の数…]、結果は OUT_F64 = [0 変えない / 1 裏返した / 2 線形で写した, 図形の数…]。
+/// やり方: 0 = applyOcs (引数 = 押し出し x, y, z, 高さ)、1 = ocsApply (引数 = a, b, c, d, tx, ty)、2 = flipOcs (引数 = 押し出し x, y, z)。
+/// 図形の種類 (kind) と並び (入力 → 裏返した答え / 写した答え):
+///   0 線 [x1, y1, x2, y2] → なし / [x1, y1, x2, y2]
+///   1 円弧 [cx, cy, r, 始め, 終わり (度), 時計回り] → [cx, 始め, 終わり] / 楕円 [cx, cy, mx, my, 比, 始め, 終わり]
+///   2 円 [cx, cy, r] → [cx] / 楕円 (1 と同じ)
+///   3 折れ線 [閉じ, (x, y, ふくらみ) × n] → [(x, ふくらみ) × n] / [点に分けたか, (x, y) × m]
+///   4 SOLID [(x, y) × 4] → [(x, y) × 4] / [(x, y) × 4]
+///   5 挿入 [x, y, 倍率 x, y, 向き] → [x, 倍率 x, 向き] / [x, y, 向き, 倍率 x, y]
+///   6 文字 [x, y, 合わせ x, y, 向き, 高さ, 幅係数, 鏡像] → [x, 合わせ x, 向き, 鏡像] / [x, y, 合わせ x, y, 向き, 高さを変えたか, 高さ, 幅係数, 鏡像を変えたか, 鏡像]
+///   7 ハッチング [角度, グラデーションの角度, 模様は用紙か, 境界の数, (点の数, (x, y) × 点の数) × 境界, 線の組の数, (角度, x, y, dx, dy, 破線の数, 破線…) × 組]
+///     → [角度, グラデーションの角度, 境界の数, (点の数, (x, y) …) …, 線の組の数, (角度, x, y, dx, dy, 破線の数, 破線…) …]
+///   ほか → 何も足さない
+#[no_mangle]
+pub unsafe extern "C" fn cad_ocs(kind: u32, ptr: *const f64, n: usize) {
+    let a = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
+    let o = out_f64();
+    o.clear();
+    if a.len() < 7 { o.push(0.0); return; }
+    let (op, p, d) = (a[0], &a[1..7], &a[7..]);
+    let map = match op as u32 {
+        0 => {
+            let len = hypot3(p[0], p[1], p[2]);
+            if !(len > 0.0) || !len.is_finite() { o.push(0.0); return; }
+            let (nx, ny, nz) = (p[0] / len, p[1] / len, p[2] / len);
+            if nx.abs() < 1e-9 && ny.abs() < 1e-9 {
+                if nz < 0.0 { OcsMap::Flip } else { o.push(0.0); return; }
+            } else {
+                let m = ocs_matrix(nx, ny, nz);
+                let z = if p[3].is_finite() { p[3] } else { 0.0 };
+                OcsMap::Lin([m[0], m[1], m[2], m[3], z * nx, z * ny])
+            }
+        }
+        1 => OcsMap::Lin([p[0], p[1], p[2], p[3], p[4], p[5]]),
+        _ => {
+            if !(p[2] < 0.0) || p[0].abs() > 1e-6 || p[1].abs() > 1e-6 { o.push(0.0); return; }
+            OcsMap::Flip
+        }
+    };
+    match map {
+        OcsMap::Flip => { o.push(1.0); ocs_flip(kind, d, o); }
+        OcsMap::Lin(m) => { o.push(2.0); ocs_lin(kind, &m, d, o); }
+    }
+}
+/// flipOcs の図形ごとの式
+fn ocs_flip(kind: u32, d: &[f64], o: &mut Vec<f64>) {
+    match kind {
+        1 => { o.push(-d[0]); o.push(180.0 - d[4]); o.push(180.0 - d[3]); }
+        2 => o.push(-d[0]),
+        3 => for v in d[1..].chunks_exact(3) { o.push(-v[0]); o.push(-v[2]); },
+        4 => for q in d[..8].chunks_exact(2) { o.push(-q[0]); o.push(q[1]); },
+        5 => { o.push(-d[0]); o.push(-d[2]); o.push(-d[4]); }
+        6 => { o.push(-d[0]); o.push(-d[2]); o.push(180.0 - d[4]); o.push((to_i32(d[7]) ^ 4) as f64); }
+        7 => ocs_hatch(&OcsMap::Flip, [-1.0, 0.0, 0.0, 1.0], d, o),
+        _ => {}
+    }
+}
+/// ocsApply の図形ごとの式
+fn ocs_lin(kind: u32, m: &[f64; 6], d: &[f64], o: &mut Vec<f64>) {
+    let map = OcsMap::Lin(*m);
+    let (a, b, c, dd) = (m[0], m[1], m[2], m[3]);
+    let det = a * dd - b * c;
+    // 向き deg (度) の軸を写した [向き (度), 軸の伸び, 直交の伸び]
+    let axis = |deg: f64| {
+        let t = deg * PI / 180.0;
+        let (ux, uy) = (a * cos(t) + b * sin(t), c * cos(t) + dd * sin(t));
+        let k = or(hypot2(ux, uy), 1.0);
+        [atan2(uy, ux) * 180.0 / PI, k, det / k]
+    };
+    match kind {
+        0 => { map.tp(d[0], d[1], o); map.tp(d[2], d[3], o); }
+        1 | 2 => {
+            let r = d[2];
+            let (a0, a1) = if kind == 2 { (0.0, 2.0 * PI) } else {
+                let cw = d[5] != 0.0;
+                let a0 = (if cw { d[4] } else { d[3] }) * PI / 180.0;
+                let a1 = (if cw { d[3] } else { d[4] }) * PI / 180.0;
+                (a0, if a1 > a0 { a1 } else { a1 + 2.0 * PI })
+            };
+            let q = linear_ellipse(r, 0.0, 0.0, r, a0, a1, a, b, c, dd);
+            map.tp(d[0], d[1], o);
+            o.extend_from_slice(&q);
+        }
+        3 => {
+            let vs = &d[1..];
+            let bulge = vs.chunks_exact(3).any(|v| v[2] != 0.0 && !v[2].is_nan());
+            o.push(if bulge { 1.0 } else { 0.0 });
+            let mut pts = Vec::new();
+            if bulge { bulge_arc_points(vs, d[0] != 0.0, &mut pts); } else { for v in vs.chunks_exact(3) { pts.push(v[0]); pts.push(v[1]); } }
+            for q in pts.chunks_exact(2) { map.tp(q[0], q[1], o); }
+        }
+        4 => for q in d[..8].chunks_exact(2) { map.tp(q[0], q[1], o); },
+        5 => {
+            let r = axis(or(d[4], 0.0));
+            map.tp(d[0], d[1], o);
+            o.push(r[0]); o.push(d[2] * r[1]); o.push(d[3] * r[2]);
+        }
+        6 => {
+            let r = axis(or(d[4], 0.0));
+            map.tp(d[0], d[1], o); map.tp(d[2], d[3], o);
+            o.push(r[0]);
+            let ky = r[2].abs();
+            if ky > 1e-9 { o.push(1.0); o.push(d[5] * ky); o.push(or(d[6], 1.0) * r[1] / ky); } else { o.push(0.0); o.push(d[5]); o.push(d[6]); }
+            if det < 0.0 { o.push(1.0); o.push((to_i32(d[7]) ^ 4) as f64); } else { o.push(0.0); o.push(0.0); }
+        }
+        7 => ocs_hatch(&map, [a, b, c, dd], d, o),
+        _ => {}
+    }
+}
+/// ハッチングの境界と模様の線の組・角度 (hatchPatLinear)。l = 線形の部分 (a b; c d)、点は map.tp で写す
+fn ocs_hatch(map: &OcsMap, l: [f64; 4], d: &[f64], o: &mut Vec<f64>) {
+    let [a, b, c, dd] = l;
+    let dir_deg = |deg: f64| { let r = deg * PI / 180.0; atan2(c * cos(r) + dd * sin(r), a * cos(r) + b * sin(r)) * 180.0 / PI };
+    o.push(dir_deg(d[0]));
+    o.push(dir_deg(d[1]));
+    let paper = d[2] != 0.0;
+    let nl = d[3] as usize;
+    o.push(nl as f64);
+    let mut i = 4;
+    for _ in 0..nl {
+        let k = d[i] as usize;
+        o.push(k as f64);
+        for q in d[i + 1..i + 1 + 2 * k].chunks_exact(2) { map.tp(q[0], q[1], o); }
+        i += 1 + 2 * k;
+    }
+    let np = d[i] as usize;
+    o.push(np as f64);
+    i += 1;
+    for _ in 0..np {
+        let (la, x, y, dx, dy, nd) = (d[i], d[i + 1], d[i + 2], d[i + 3], d[i + 4], d[i + 5] as usize);
+        let r = la * PI / 180.0;
+        let (ux, uy) = (cos(r), sin(r));
+        let (ux2, uy2) = (a * ux + b * uy, c * ux + dd * uy);
+        let k = or(hypot2(ux2, uy2), 1.0);
+        o.push(atan2(uy2, ux2) * 180.0 / PI);
+        map.tp(x, y, o);
+        o.push(a * dx + b * dy); o.push(c * dx + dd * dy);
+        o.push(nd as f64);
+        for &v in &d[i + 6..i + 6 + nd] { o.push(if paper { v } else { v * k }); }
+        i += 6 + nd;
     }
 }
