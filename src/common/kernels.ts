@@ -627,6 +627,9 @@ export interface KernelsExports {
   gs_colors(ex: number, ey: number, ez: number): number;
   gs_cols_ptr(): number;
   gs_sh_pending(data: number, len: number): void;   // 【追加 0.11301】圧縮 PLY の sh の塊
+  gs_accum_begin(): void;   // 【追加 0.11311】LOD の SOG の組を 1 つにつなぐ入れ物
+  gs_accum_push(): number;
+  gs_accum_end(): number;
   gs_extent(): void;   // 【追加 0.11207】軸ごとの分位 (OUT_F64 に 303 個)
   gs_crop(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, minOp: number): number;
   // 【追加 0.9801】3DS の物ごとの法線と三角形 (tds.rs)
