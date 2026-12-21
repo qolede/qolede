@@ -1,8 +1,9 @@
-// 【追加 0.11381】計算の芯 (kernels) をメインスレッドで同期に組み立てて起こせるかの煙試験。Chromium は 8 MB を超える wasm の
+// 【追加 0.11381】計算の芯 (kernels) をメインスレッドで使えるかの煙試験。Chromium は 8 MB を超える wasm の
 //   new WebAssembly.Module・new WebAssembly.Instance をメインスレッドで止める (起動の旗 --enable-features=WebAssemblyUnlimitedSyncCompilation
 //   を付けなければ)。0.11331〜0.11363 は kernels が超えていて、本体で部品を使う所が RangeError で止まった。ここでは旗を付けずに起こし、
-//   (1) ページにエラーが出ない、(2) HTML に埋め込んだ部品 (id="qd-kernels-pack") をページの中で同期に組み立てて起こせる、
-//   (3) 本体で部品を使う所 (文字のファイル・CSV を開く) でエラーが出ない、を確かめる。
+//   (1) ページにエラーが出ない、(2) 本体で部品を使う所 (文字のファイル・CSV を開く) でエラーが出ない、を確かめる。
+//   【変更 0.11391】部品は速さ優先で組み 8 MB を超える。本体は起動の最初に非同期で組み立てて起こした部品の置き場を用意するので、
+//   (3) 置き場から渡せていて空にならなかったか (EDelivViewer.kernelsPool) も見る。0.11381 の「埋め込みを同期に組み立てられる」はやめた
 //   node tests/regress/kernels-sync-smoke.mjs <Qolede0NNN.html か dist/index.html>
 //   ブラウザーは Edge (QD_BROWSER に実行ファイルの場所を書けば、それを使う)
 import path from 'node:path';
@@ -28,21 +29,6 @@ try {
     } });
   }, files);
   await page.goto(pathToFileURL(path.resolve(html)).href, { waitUntil: 'load' });
-  const r = await page.evaluate(() => {
-    const el = document.getElementById('qd-kernels-pack');
-    if (!el) return { err: 'qd-kernels-pack が無い' };
-    const s = atob((el.textContent || '').replace(/\s+/g, '')), u = new Uint8Array(s.length);
-    for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
-    try {
-      const m = new WebAssembly.Module(u);
-      const imp = {};
-      for (const i of WebAssembly.Module.imports(m)) (imp[i.module] ??= {})[i.name] = () => 0;
-      const k = new WebAssembly.Instance(m, imp).exports;
-      return { bytes: u.length, exports: Object.keys(k).length };
-    } catch (e) { return { bytes: u.length, err: String(e) }; }
-  });
-  check('埋め込みの部品を同期に組み立てて起こせる', !r.err && r.exports > 0, JSON.stringify(r).slice(0, 300));
-  check('部品が 8 MB 未満', r.bytes > 0 && r.bytes < 8 * 1024 * 1024, String(r.bytes));
   // 本体で部品を使う所: 文字のファイル (文字コードの見分け text_encoding.rs) と CSV (csv.rs) を開く。0.11363 はここで RangeError になった
   await page.locator('#folder-btn').first().click({ timeout: 3000 });
   await page.waitForFunction(() => getComputedStyle(document.getElementById('start-screen')).display === 'none', null, { timeout: 30000 });
@@ -53,6 +39,10 @@ try {
   // 最後に開いた CSV が表になっている (文字のファイルは iframe の中なので、エラーが出ないことだけを見る)
   const shown = await page.evaluate(() => [...document.querySelectorAll('td')].some(td => td.textContent.trim() === '2'));
   check('CSV が表になった', shown);
+  // 【0.11391】起こした部品の置き場 (src/common/kernels.ts) から渡せていて、空のときに求められていない
+  const st = await page.evaluate(() => window.EDelivViewer.kernelsPool?.());
+  check('起動時に部品を起こしておいた', !!st && st.size > 0 && st.taken > 0, JSON.stringify(st));
+  check('置き場が空にならなかった', !!st && st.dry === 0, JSON.stringify(st));
   await ctx.close();
 } finally { await browser.close(); }
 if (errors.length) { console.log('NG ' + errors.length + ' 件'); process.exit(1); }

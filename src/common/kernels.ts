@@ -4,8 +4,10 @@
 // 呼ぶ側 (展開・照合値など) が同期なので、gzip にせず base64 のまま埋め込み、new WebAssembly.Module で同期に組み立てる
 // (Chrome は 8 MB まで主の流れでも同期に組み立てられる。この部品は数十 KB)。
 // 【変更 0.11381】部品は数 MB になった。Chromium は 8 MB (8,388,608 バイト) を超えると主の流れでは組み立て (new WebAssembly.Module) も
-//   起こし (new WebAssembly.Instance) も止める (0.11331〜0.11363 は超えて RangeError)。大きさを優先して組み (rust/Cargo.toml)、
-//   tests/unit/kernels-size.test.ts で 8 MB 未満かを確かめる。
+//   起こし (new WebAssembly.Instance) も止める (0.11331〜0.11371 は超えて RangeError)。0.11381 は大きさを優先して組んで下回らせた。
+// 【変更 0.11391】速さ優先の組み方 (opt-level 3、8 MB 超え) に戻し、本体の画面では起動の最初に非同期で組み立て、起こした部品の置き場を
+//   用意して 1 回待つ (initKernels・fillKernelsPool。src/entry/kernels-ready.ts)。同期に組み立てる所が残っていないかは
+//   tests/unit/kernels-sync.test.ts、ブラウザー (旗なし) では tests/regress/kernels-sync-smoke.mjs で確かめる。
 // 受け渡し: alloc でもらった受け皿に入力を置き、計算の関数を呼び、結果は result_ptr・result_len から写して result_clear で放す。
 // 部品の中で止まったら (panic・メモリー不足の trap) 次は起こし直す。メモリーが 32 MB を超えて膨らんだ部品も使い終わったら捨てる
 // (WebAssembly のメモリーは縮まないため)。画面に触らない。
@@ -15,6 +17,7 @@
 //   試験 (Node) は tests/unit/setup-kernels.ts が渡す。
 // =================================================================================================
 import { base64ToBytes } from './base64';
+import { ignored } from './ignore';
 
 export interface KernelsExports {
   memory: WebAssembly.Memory;
@@ -930,13 +933,60 @@ let inst: KernelsExports | null = null;
 export function provideKernels(m: WebAssembly.Module | Uint8Array<ArrayBuffer>): void {
   mod ??= m instanceof WebAssembly.Module ? m : new WebAssembly.Module(m);
 }
-/** 【追加 0.1601】組み立て済みの部品。本体の画面では HTML の埋め込み (id="qd-kernels-pack") から組み立てる。Worker へ渡すのにも使う */
+/**
+ * 【追加 0.1601】組み立て済みの部品。Worker へ渡すのにも使う。
+ * 【変更 0.11391】本体の画面では起動の最初に initKernels が非同期で組み立てる。0.11381 までは HTML の埋め込みから
+ *   ここで同期に組み立てていた (new WebAssembly.Module)。Chromium はメインスレッドで 8 MB を超える wasm を同期に組み立てられない
+ */
 export function kernelsModule(): WebAssembly.Module {
   if (mod) return mod;
-  const el = typeof document !== 'undefined' ? document.getElementById('qd-kernels-pack') : null;
-  if (!el) throw new Error('計算の部品 (qd-kernels-pack) が見つかりません。');
-  mod = new WebAssembly.Module(base64ToBytes(el.textContent || ''));   // 【変更 0.1611】空白は base64ToBytes が読み飛ばす (0.1610 までは先にも外していた)
-  return mod;
+  throw new Error('計算の部品 (qd-kernels-pack) がまだ組み立てられていません。');
+}
+/**
+ * 【追加 0.11391】起こしておいた部品の置き場 (本体の画面だけ)。Chromium はメインスレッドで 8 MB を超える wasm の部品を同期に起こせない
+ * (new WebAssembly.Instance が RangeError)。計算の部品は速さ優先で組むと 8 MB を超え、呼ぶ所は同期なので、起動の最初に非同期で
+ * POOL_SIZE 個を起こしておき、openKernels は置き場から 1 つ渡して、減った分を裏で非同期に起こし足す。置き場の部品は一度も使っていない
+ * 起こしたての部品で、同期に起こしたものと同じ。Worker と試験 (Node) は置き場を使わず、今までどおり同期に起こす。
+ */
+const POOL_SIZE = 16;
+const pool: KernelsExports[] = [];
+let filling: Promise<void> | null = null;
+/** 置き場の様子 (試験・煙試験が見る)。taken = 渡した数、low = 置き場の残りのいちばん少なかった数、dry = 空のときに求められた数 */
+const poolStats = { taken: 0, low: POOL_SIZE, dry: 0 };
+export function kernelsPoolStats(): { size: number; left: number; taken: number; low: number; dry: number } {
+  return { size: POOL_SIZE, left: pool.length, ...poolStats };
+}
+/** 置き場を POOL_SIZE 個まで非同期に起こし足す (起こしている間に呼ばれたら、その終わりを返す) */
+export function fillKernelsPool(): Promise<void> {
+  if (!mod) return Promise.reject(new Error('計算の部品 (qd-kernels-pack) がまだ組み立てられていません。'));
+  const m = mod;
+  filling ??= (async () => {
+    try {
+      while (pool.length < POOL_SIZE) {
+        const { imports, bind } = kernelsImports();
+        const k = (await WebAssembly.instantiate(m, imports)).exports as unknown as KernelsExports;
+        bind(k);
+        pool.push(k);
+      }
+    } finally { filling = null; }
+  })();
+  return filling;
+}
+/**
+ * 【追加 0.11391】本体の画面の起動の最初に 1 回だけ待つ (src/entry/kernels-ready.ts)。HTML の埋め込み (id="qd-kernels-pack") を
+ * 非同期で組み立て (WebAssembly.compile)、置き場に部品を起こしておく。2 回目からは同じ約束を返す
+ */
+let ready: Promise<void> | null = null;
+export function initKernels(): Promise<void> {
+  ready ??= (async () => {
+    if (!mod) {
+      const el = typeof document !== 'undefined' ? document.getElementById('qd-kernels-pack') : null;
+      if (!el) throw new Error('計算の部品 (qd-kernels-pack) が見つかりません。');
+      mod = await WebAssembly.compile(base64ToBytes(el.textContent || ''));   // 【変更 0.1611】空白は base64ToBytes が読み飛ばす
+    }
+    await fillKernelsPool();
+  })();
+  return ready;
 }
 // 【追加 0.9421】DGN の読み取り (dgn.rs) は Math.hypot (2 つと 4 つの引数) と、名前を JS の文字にして番号にする所 (setNameHook) も呼ぶ
 let nameHook: ((ptr: number, len: number) => number) | null = null;
@@ -980,8 +1030,20 @@ function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExpo
   };
   return { imports: { env }, bind: () => {} };   // 【変更 0.10041】部品のメモリーを読む関数が無くなったので、受け取るだけ
 }
-/** 【追加 0.1596】部品を新しく起こす (メモリーは別。呼んだ側が持ち、要らなくなれば捨てる = JS のごみ集めで放される) */
+/**
+ * 【追加 0.1596】部品を新しく起こす (メモリーは別。呼んだ側が持ち、要らなくなれば捨てる = JS のごみ集めで放される)
+ * 【変更 0.11391】起こしておいた部品があれば、それを渡して置き場を裏で起こし足す (本体の画面。fillKernelsPool)。
+ *   無ければ同期に起こす (Worker・試験。本体の画面で置き場が空になったときもここで、Chromium では 8 MB を超えると RangeError)
+ */
 export function openKernels(): KernelsExports {
+  const p = pool.pop();
+  if (p) {
+    poolStats.taken++;
+    if (pool.length < poolStats.low) poolStats.low = pool.length;
+    fillKernelsPool().catch(e => ignored('起こせなければ次に求められたときに同期で起こす', e));
+    return p;
+  }
+  if (ready) poolStats.dry++;
   const { imports, bind } = kernelsImports();
   const k = new WebAssembly.Instance(kernelsModule(), imports).exports as unknown as KernelsExports;
   bind(k);

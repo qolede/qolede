@@ -6,6 +6,7 @@
 import './globals';
 import '../common/vendor';   // 【追加 0.303】DOMPurify (npm から。markdown-it は 0.10001 でやめた)
 import '../common/sanitize';
+import './kernels-ready';   // 【追加 0.11391】計算の芯の組み立てと起こした部品の置き場を、本体より先に 1 回だけ待つ
 import '../common/brotli';   // 【追加 0.9711】同梱の部品を Brotli から広げる所を common/base64 に渡す (PDFium・Office などより先に)
 import '../pdfium/loader';
 import '../app/index';
