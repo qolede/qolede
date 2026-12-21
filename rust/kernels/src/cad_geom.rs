@@ -781,3 +781,172 @@ fn ocs_hatch(map: &OcsMap, l: [f64; 4], d: &[f64], o: &mut Vec<f64>) {
         i += 6 + nd;
     }
 }
+
+// ---- 【追加 0.11491】3DFACE の辺・3D メッシュ・画像の枠 (DWG・DXF 共通、dwg-helpers.ts の faceEdges・buildMeshEntities・imageOutline・imageEntities) ----
+
+/// 点の表を置く: [点の数, (x, y) × 点の数]。折れ線は表の番号で指す (前の TS は同じ点の物を折れ線どうしで共有した)
+fn put_pts(o: &mut Vec<f64>, pts: &[(f64, f64)]) {
+    o.push(pts.len() as f64);
+    for &(x, y) in pts { o.push(x); o.push(y); }
+}
+/// 折れ線を 1 本足す: [閉じる, 点の数, 点の表の番号 × 点の数]
+fn put_line(o: &mut Vec<f64>, closed: bool, idx: &[usize]) {
+    o.push(if closed { 1.0 } else { 0.0 });
+    o.push(idx.len() as f64);
+    for &i in idx { o.push(i as f64); }
+}
+/// 3DFACE の見える辺を折れ線にする。d = [隠す辺のビット, (x, y) × 4]。3 点目と 4 点目が同じなら三角
+fn face_edges(d: &[f64], o: &mut Vec<f64>) {
+    let p: Vec<(f64, f64)> = (0..4).map(|i| (d[1 + 2 * i], d[2 + 2 * i])).collect();
+    let same = p[2].0 == p[3].0 && p[2].1 == p[3].1;
+    let len = if same { 3 } else { 4 };
+    put_pts(o, &p);
+    let inv = to_i32(d[0]);
+    if inv & 15 == 0 { o.push(1.0); put_line(o, true, &(0..len).collect::<Vec<_>>()); return; }
+    let at = o.len();
+    o.push(0.0);
+    let mut cnt = 0.0;
+    for i in 0..len {
+        if inv & (1 << i) != 0 { continue; }
+        put_line(o, false, &[i, (i + 1) % len]);
+        cnt += 1.0;
+    }
+    o[at] = cnt;
+}
+/// 3D メッシュ (ポリフェイスメッシュ・M×N の多角形メッシュ) を面や格子の輪郭にする。
+/// d = [70 の旗, M, N, 頂点の数, (x, y, 頂点の旗, 番号の数, 番号…) × 頂点の数]。メッシュでない・何も描かないなら [-1]。
+/// 番号が整数でない (どちらの読み手も作らない) ときは [-2] (前の TS は無い点を読んで落ちた)
+fn mesh_lines(d: &[f64], o: &mut Vec<f64>) {
+    let (pf, m, n) = (to_i32(d[0]), d[1], d[2]);
+    let nv = d[3] as usize;
+    let mut vs: Vec<(f64, f64, i32, &[f64])> = Vec::with_capacity(nv);
+    let mut i = 4;
+    for _ in 0..nv {
+        let k = d[i + 3] as usize;
+        vs.push((d[i], d[i + 1], to_i32(d[i + 2]), &d[i + 4..i + 4 + k]));
+        i += 4 + k;
+    }
+    let none = |o: &mut Vec<f64>, v: f64| { o.truncate(0); o.push(v); };
+    if vs.is_empty() || (pf & 64 == 0 && pf & 16 == 0) { none(o, -1.0); return; }
+    if pf & 64 != 0 {
+        let pts: Vec<(f64, f64)> = vs.iter().filter(|v| v.2 & 64 != 0).map(|v| (v.0, v.1)).collect();
+        let faces: Vec<&[f64]> = vs.iter().filter(|v| v.2 & 64 == 0 && v.2 & 128 != 0 && !v.3.is_empty()).map(|v| v.3).collect();
+        if pts.is_empty() || faces.is_empty() { none(o, -1.0); return; }
+        put_pts(o, &pts);
+        let at = o.len();
+        o.push(0.0);
+        let mut cnt = 0.0;
+        let len = pts.len() as f64;
+        for f in faces {
+            // 負の番号は「その頂点から始まる辺は見えない」、0 は面の頂点の終わり
+            let mut fv: Vec<(usize, bool)> = Vec::new();
+            for &raw in f {
+                if raw == 0.0 || raw.is_nan() { break; }
+                let k = raw.abs();
+                if k >= 1.0 && k <= len {
+                    if k.fract() != 0.0 { none(o, -2.0); return; }
+                    fv.push((k as usize - 1, raw > 0.0));
+                }
+            }
+            let same = |a: usize, b: usize| pts[a].0 == pts[b].0 && pts[a].1 == pts[b].1;
+            let mut lp: Vec<usize> = Vec::new();
+            for v in &fv {
+                if lp.last().map_or(true, |&l| !same(l, v.0)) { lp.push(v.0); }
+            }
+            if lp.len() < 2 { continue; }
+            if fv.len() < 2 || fv.iter().all(|v| v.1) { put_line(o, lp.len() >= 3, &lp); cnt += 1.0; continue; }
+            let nn = fv.len();
+            let edges = if nn >= 3 { nn } else { 1 };
+            for k in 0..edges {
+                let (a, b) = (fv[k], fv[(k + 1) % nn]);
+                if !a.1 || same(a.0, b.0) { continue; }
+                put_line(o, false, &[a.0, b.0]);
+                cnt += 1.0;
+            }
+        }
+        if cnt == 0.0 { none(o, -1.0); return; }
+        o[at] = cnt;
+        return;
+    }
+    // M×N の多角形メッシュ。行と列の線 (70 の 1 は M の向きに閉じる、32 は N の向きに閉じる)
+    let pts: Vec<(f64, f64)> = vs.iter().filter(|v| v.2 & 128 == 0 || v.2 & 64 != 0).map(|v| (v.0, v.1)).collect();
+    // m × n が数でない (片方が無限大で片方が NaN) ときも何も描かない。前の TS はこのとき行の輪が終わらなかった (どちらの読み手も作らない値)
+    if m < 2.0 || n < 2.0 || (pts.len() as f64) < m * n || (m * n).is_nan() { none(o, -1.0); return; }
+    let (closed_m, closed_n) = (pf & 1 != 0, pf & 32 != 0);
+    put_pts(o, &pts);
+    let at = o.len();
+    o.push(0.0);
+    let mut cnt = 0.0;
+    let pick = |q: f64| -> Option<usize> { if q.fract() != 0.0 || q < 0.0 || q >= pts.len() as f64 { None } else { Some(q as usize) } };
+    let mut row = Vec::new();
+    let mut i = 0.0;
+    while i < m {
+        row.clear();
+        let mut j = 0.0;
+        while j < n { match pick(i * n + j) { Some(p) => row.push(p), None => { none(o, -2.0); return; } } j += 1.0; }
+        if row.len() >= 2 { put_line(o, closed_n, &row); cnt += 1.0; }
+        i += 1.0;
+    }
+    let mut j = 0.0;
+    while j < n {
+        row.clear();
+        let mut i = 0.0;
+        while i < m { match pick(i * n + j) { Some(p) => row.push(p), None => { none(o, -2.0); return; } } i += 1.0; }
+        if row.len() >= 2 { put_line(o, closed_m, &row); cnt += 1.0; }
+        j += 1.0;
+    }
+    if cnt == 0.0 { none(o, -1.0); return; }
+    o[at] = cnt;
+}
+/// 外部の画像 (IMAGE) の枠。d = [挿入点 x, y, 1 画素の横 u x, y, 縦 v x, y, 幅, 高さ (画素), 画像を描くか (ラスタの表があり・見せる・名前がある),
+///   切り抜きの点の数 (-1 = 無し), (x, y) × 点の数 (画素)]。
+/// 答え = [枠 (x, y) × 4, 名札の高さ, 名札の向き (度), 名札の位置 x, y, 0 (枠だけ) / 1 (画像を描く)]、1 なら続けて
+///   [描く枠 (x, y) × 4 (左下・左上・右上・右下), 切り抜くか, 左, 下, 幅, 縦横比]
+fn image_frame(d: &[f64], o: &mut Vec<f64>) {
+    let (ix, iy, ux, uy, vx, vy, w, h) = (d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]);
+    let pt = |a: f64, b: f64, o: &mut Vec<f64>| { o.push(ix + ux * a + vx * b); o.push(iy + uy * a + vy * b); };
+    pt(0.0, 0.0, o); pt(w, 0.0, o); pt(w, h, o); pt(0.0, h, o);
+    o.push(hypot2(vx, vy) * h * 0.04);
+    o.push(atan2(uy, ux) * 180.0 / PI);
+    pt(w * 0.02, h * 0.04, o);
+    let st = o.len();
+    o.push(0.0);
+    if d[8] == 0.0 || !(w > 0.0) || !(h > 0.0) { return; }
+    let (mut l, mut t, mut r, mut b) = (0.0, 0.0, w, h);
+    let nc = d[9];
+    if nc >= 2.0 {
+        if nc != 2.0 && nc != 4.0 { return; }
+        let q = &d[10..10 + 2 * nc as usize];
+        let xs: Vec<f64> = q.chunks_exact(2).map(|p| p[0] + 0.5).collect();
+        let ys: Vec<f64> = q.chunks_exact(2).map(|p| p[1] + 0.5).collect();
+        let (min_x, max_x) = (xs.iter().fold(f64::INFINITY, |a, &v| js_min(a, v)), xs.iter().fold(f64::NEG_INFINITY, |a, &v| js_max(a, v)));
+        let (min_y, max_y) = (ys.iter().fold(f64::INFINITY, |a, &v| js_min(a, v)), ys.iter().fold(f64::NEG_INFINITY, |a, &v| js_max(a, v)));
+        let near = |v: f64, lo: f64, hi: f64| (v - lo).abs() < 1e-6 || (v - hi).abs() < 1e-6;
+        let rect = nc == 2.0 || (xs.iter().all(|&x| near(x, min_x, max_x)) && ys.iter().all(|&y| near(y, min_y, max_y)));
+        if !rect { return; }
+        l = js_max(0.0, min_x); r = js_min(w, max_x); t = js_max(0.0, min_y); b = js_min(h, max_y);
+        if !(r > l) || !(b > t) { return; }
+    }
+    o[st] = 1.0;
+    // 画像の画素の位置 (y は上から) を図面の点に
+    let px = |a: f64, c: f64, o: &mut Vec<f64>| { o.push(ix + ux * a + vx * (h - c)); o.push(iy + uy * a + vy * (h - c)); };
+    px(l, b, o); px(l, t, o); px(r, t, o); px(r, b, o);
+    if l > 0.0 || t > 0.0 || r < w || b < h {
+        o.push(1.0); o.push(l / w); o.push((h - b) / w); o.push((r - l) / w); o.push((b - t) / (r - l));
+    } else { o.push(0.0); }
+}
+/// 【追加 0.11491】入力 ptr は種類ごとの並び (0 = 3DFACE の辺、1 = 3D メッシュ、2 = 画像の枠)。結果は OUT_F64。
+///   0・1 の答え = [点の数, (x, y) × 点の数, 折れ線の数, (閉じる, 点の数, 点の番号 × 点の数) × 折れ線の数] (1 は [-1] = メッシュでない・何も無い、
+///   [-2] = 番号が整数でない)
+#[no_mangle]
+pub unsafe extern "C" fn cad_mesh(kind: u32, ptr: *const f64, n: usize) {
+    let d = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
+    let o = out_f64();
+    o.clear();
+    match kind {
+        0 => face_edges(d, o),
+        1 => mesh_lines(d, o),
+        2 => image_frame(d, o),
+        _ => {}
+    }
+}
