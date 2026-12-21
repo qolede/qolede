@@ -66,13 +66,13 @@ describe('C-01 DXF: 線種の尺度 ($LTSCALE・48)', () => {
 describe('C-02 押し出しが負の文字は、上下ではなく左右の鏡像', () => {
   test('flipText は 180 - 角度に、上下の鏡像の印を足す (2 つで左右の鏡像)', () => {
     const t: any = new CadText(new Point2D(5, 0), 2.5, 'A', 0, 1, '', 0, 0, new Point2D(5, 0), false, undefined as any);
-    DwgHelpers.flipText(t);
+    DwgHelpers.flipOcs(t, [0, 0, -1]);   // 【変更 0.11471】flipText は部品 (cad_ocs) に移した
     expect(t.rot).toBe(180);
     expect(t.mirror).toBe(4);
     expect(t.pos.x).toBe(-5);
     const u: any = new CadText(new Point2D(0, 0), 2.5, 'A', 30, 1, '', 0, 0, new Point2D(0, 0), false, undefined as any);
     u.mirror = 4;
-    DwgHelpers.flipText(u);
+    DwgHelpers.flipOcs(u, [0, 0, -1]);
     expect(u.mirror).toBeUndefined();
   });
 });
