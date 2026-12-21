@@ -403,7 +403,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   // 【追加 0.11341】同じ名前のファイルから記録の付く先を選ぶ (scan_pick) ための、全ファイルの表 (パス・名前の小文字・成果品の番号)。順は filesArray と同じ
   const deliveryNos = new Map<string, number>();
   const deliveryNo = (c: ScanFile) => { const d = deliveryOfPath(c.customPath); let n = deliveryNos.get(d); if (n === undefined) deliveryNos.set(d, n = deliveryNos.size); return n; };
-  scan.files(filesArray.map(f => ({ lp: (f.customPath || f.name).toLowerCase(), nameLower: f.name.toLowerCase(), delivery: deliveryNo(f) })));
+  scan.files(filesArray.map(f => ({ lp: (f.customPath || f.name).toLowerCase(), nameLower: f.name.toLowerCase(), delivery: deliveryNo(f), path: f.customPath || f.name })));
   // 【変更 0.5021】手を離すのは SCAN_SLICE_MS ごとに (91 回目のレビュー R1)。0.5001 までは 5 件ごとに setTimeout で待ち、入れ子の最短 4 ミリ秒が
   //   積み重なった (小さな XML 2,000 個で 1.6 秒)。下の「ファイル情報を構築中」も同じ
   const xmlParseFailed: string[] = [];   // 【追加 0.5021】読めなかった XML の名前 (知らせは最後に 1 つにまとめる。R3)
@@ -462,15 +462,12 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   // 【追加 0.693】ファイル名の項目 (写真ファイル名など。namesDeliveredFile) で付けた記録か。ほかの項目 (備考などにファイル名と同じ文字があるもの) の記録は、
   // まだ記録の無いファイルにだけ付け、すでにある記録を上書きしない。0.653 までは別の XML の <備考>map.jpg</備考> で
   // 正しい写真の題名が置き換わった (0.653 のレビューの「既報に関連する XML 属性の誤割当て」)
-  const strongMeta = new Set<string>();
-  const strongNear = new Map<string, number>();   // 【追加 0.953】ファイルの記録を書いた XML の近さ (XML のフォルダがファイルの上にあればその深さ、無ければ -1)
   let folderMetadataMap: Record<string, { html: string; tooltip: string; attrs: RecordItem[] }> = {};
   // 【追加 0.768】ファイルの順序 (左ツリーのソート) の材料。管理 XML の記載の位置・管理番号・日付を、下の照合 (pickXmlTarget) で
   // 決まった実ファイルごとに控える。対応表 (shell/tree-sort の XML_PROFILES) にある種類の XML だけ。parsedDoc を捨てる前に取り出す
   // 【追加 0.1040】管理ファイルに書かれているのに無いファイル (使う人の目で通しで使った確認_1011 の #1)。0.1011 までは知らせが数秒出るだけで、
   // ツリー・一覧からは黙って消え、検査員が欠けに気付けなかった。記録の属性・分類を作り、ツリーと一覧に「ファイルなし」の行で残す
   const missingRecs: { xmlKey: string; xmlDir: string; rel: string; meta: FileMeta; leafNo: number; xmlFile: MetaXmlFile; profile: boolean; xmlDirLower: string }[] = [];
-  const xmlFileDirs = new Map<string, Map<string, number>>();   // 管理ファイル → 書かれたファイルが見つかったフォルダ (元の大文字・小文字) と数
   let infoSliceT0 = -Infinity;
   for (let i = 0; i < xmlFiles.length; i++) {
     if (performance.now() - infoSliceT0 > SCAN_SLICE_MS) {   // 【変更 0.5021】SCAN_SLICE_MS ごとに (R1)
@@ -538,6 +535,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         let fileNameLower = textVal.split(/[/\\]/).pop()!.toLowerCase();
         let folderLower = folderName.toLowerCase();
         let actualFile: ScanFile | null = null;
+        let actualAt = -1;   // 【追加 0.11351】actualFile の、全ファイルの表 (scan.files) での番号
         let hasRecord = false;   // 【変更 0.11241】記録の節は部品が決める (葉に親があるので、あるはず)
         {
           // 【変更 0.279】XML のある場所の下を先に探す (pickXmlTarget。コードレビュー_0277 の R1)。【変更 0.11291】選ぶのは部品の scan_pick
@@ -547,6 +545,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
           if (at !== -2) {
             hasRecord = true;
             actualFile = at >= 0 ? filesArray[at] : null;
+            actualAt = at;
           }
         }
         // 【追加 0.557】書いてあるのに実体が無いファイルを数える。木に出ないだけで気づけなかった
@@ -566,24 +565,13 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         if (actualFile) {
           let actualFilePath = (actualFile.customPath || actualFile.name).toLowerCase();
           const strong = namesDeliveredFile(dl.tag, textVal);   // 【追加 0.693】
-          if (strong) {   // 【追加 0.1040】無いファイルの置き場を、同じ管理ファイルのほかのファイルの置き場から決める
-            const dir = (actualFile.customPath || actualFile.name).replace(/[^/]*$/, '');
-            let m = xmlFileDirs.get(xmlKey);
-            if (!m) xmlFileDirs.set(xmlKey, m = new Map());
-            m.set(dir, (m.get(dir) || 0) + 1);
-          }
           if (strong && orderProfile) scan.note(xmlFile, dl.no, xmlKey, xmlDirLower, actualFilePath);   // 【追加 0.768】
           if (!strong && metadataMap[actualFilePath]) continue;
-          if (strong) {
-            // 【追加 0.953】ファイルの上のフォルダにある XML (図面なら DRAWINGF の DRAWING.XML) の記録を、よそのフォルダの XML
-            // (打合せ簿の 関連資料 の 図面ファイル名 など) の記録で上書きしない。近い XML を優先する。0.952 までは後から読んだ XML が勝ち、
-            // 図面の図面名・縮尺・分類が消えて「(分類情報なし)」に入った (0.952 のレビュー D-03)
-            const near = actualFilePath.startsWith(xmlDirLower) ? xmlDirLower.length : -1, had = strongNear.get(actualFilePath);
-            if (had !== undefined && near < had) continue;
-            strongNear.set(actualFilePath, near);
-            strongMeta.add(actualFilePath);
-          }
-          else if (strongMeta.has(actualFilePath)) continue;
+          // 【変更 0.11351】0.953: ファイルの上のフォルダにある XML (図面なら DRAWINGF の DRAWING.XML) の記録を、よそのフォルダの XML
+          // (打合せ簿の 関連資料 の 図面ファイル名 など) の記録で上書きしない。近い XML を優先する (0.952 までは後から読んだ XML が勝ち、
+          // 図面の図面名・縮尺・分類が消えて「(分類情報なし)」に入った。0.952 のレビュー D-03)。また 0.1040: 無いファイルの置き場を決めるため、
+          // 管理ファイルごとに書かれたファイルが見つかったフォルダを数える。どちらも部品の scan_claim (scan_meta.rs。0.11341 までは TS の strongNear・strongMeta・xmlFileDirs)
+          if (!scan.claim(actualAt, strong, xmlKey, xmlDirLower)) continue;
           // 【変更 0.280】0.279 の「ファイルに近いフォルダの XML の記録は上書きしない」をやめた (コードレビュー_0279 の C2)。
           // 管理ファイルかどうかを見なかったので、ORG フォルダの中の普通の XML が OTHRS.XML などの記録を必ず
           // 押しのけていた。別の成果品の XML の記録が付かないことは pickXmlTarget で守る。同じ成果品の中では
@@ -621,23 +609,13 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   // ほかのファイルがいちばん多く入っているフォルダ (打合せ簿なら MEET/ORG)、それも無ければ管理ファイルのフォルダ
   const phantoms: ScanFile[] = [];
   {
-    const seen = new Set<string>();
-    const existing = new Set(filesArray.map(f => (f.customPath || f.name).toLowerCase()));
     for (const m of missingRecs) {
-      const parts = m.rel.split('/').map(x => x.trim()).filter(x => x && x !== '.' && x !== '..');
-      const name = parts.pop() || m.rel;
-      let dir = m.xmlDir;
-      if (parts.length) dir = m.xmlDir + parts.join('/') + '/';
-      else {
-        const d = xmlFileDirs.get(m.xmlKey);
-        if (d?.size) dir = [...d.entries()].sort((a, b) => b[1] - a[1])[0][0];
-      }
-      const p = dir + name, key = p.toLowerCase();
-      if (seen.has(key) || existing.has(key)) continue;
-      seen.add(key);
+      const ph = scan.phantom(m.xmlKey, m.xmlDir, m.rel);   // 【変更 0.11351】置き場は部品の scan_phantom (0.11341 までは TS)
+      if (!ph) continue;
+      const key = ph.path.toLowerCase();
       metadataMap[key] = m.meta;
       if (m.profile) scan.note(m.xmlFile, m.leafNo, m.xmlKey, m.xmlDirLower, key);   // 管理番号・日付の順にも並ぶように
-      phantoms.push(missingScanFile(name, p));
+      phantoms.push(missingScanFile(ph.name, ph.path));
     }
   }
   let rootName = filesArray.length > 0 ? (filesArray[0].customPath || filesArray[0].name).split('/')[0] : "電子成果品";

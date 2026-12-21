@@ -11,7 +11,7 @@ use crate::spec_tables::{ends, eqs, find, starts, upper, w, S};
 use crate::xml::{js_ws, json_str, parse, trim, Child, Doc};
 use std::collections::{HashMap, HashSet};
 
-struct Sess { names: HashSet<S>, skim_safe: bool, skim_chars: usize, seen: HashSet<S>, folders: Vec<(S, S)>, folder_idx: HashSet<S>, clean: S, docs: Vec<Doc>, kept: HashMap<u32, usize>, specs: Vec<Spec>, leaf_lists: HashMap<usize, Vec<usize>>, order: Order, files: Vec<(S, i32)>, by_name: HashMap<S, Vec<u32>> }
+struct Sess { names: HashSet<S>, skim_safe: bool, skim_chars: usize, seen: HashSet<S>, folders: Vec<(S, S)>, folder_idx: HashSet<S>, clean: S, docs: Vec<Doc>, kept: HashMap<u32, usize>, specs: Vec<Spec>, leaf_lists: HashMap<usize, Vec<usize>>, order: Order, files: Vec<(S, i32, S)>, by_name: HashMap<S, Vec<u32>>, existing: HashSet<S>, near: HashMap<S, i32>, strong: HashSet<S>, dirs: HashMap<S, Vec<(S, u32)>>, ph_seen: HashSet<S> }
 struct Spec { key: S, folders: Vec<S>, levels: Vec<Vec<S>> }
 static mut SESS: Option<HashMap<u32, Sess>> = None;
 static mut NEXT: u32 = 1;
@@ -42,7 +42,7 @@ pub unsafe extern "C" fn scan_begin(p: *const u16, n: usize, skim_chars: usize) 
     let skim_safe = !names.iter().any(|k| k.contains(&0x3C) || k.contains(&0x3E));
     let id = NEXT;
     NEXT = NEXT.wrapping_add(1).max(1);
-    sessions().insert(id, Sess { names, skim_safe, skim_chars, seen: HashSet::new(), folders: Vec::new(), folder_idx: HashSet::new(), clean: S::new(), docs: Vec::new(), kept: HashMap::new(), specs: Vec::new(), leaf_lists: HashMap::new(), order: Order::default(), files: Vec::new(), by_name: HashMap::new() });
+    sessions().insert(id, Sess { names, skim_safe, skim_chars, seen: HashSet::new(), folders: Vec::new(), folder_idx: HashSet::new(), clean: S::new(), docs: Vec::new(), kept: HashMap::new(), specs: Vec::new(), leaf_lists: HashMap::new(), order: Order::default(), files: Vec::new(), by_name: HashMap::new(), existing: HashSet::new(), near: HashMap::new(), strong: HashSet::new(), dirs: HashMap::new(), ph_seen: HashSet::new() });
     id
 }
 #[no_mangle]
@@ -578,19 +578,73 @@ pub extern "C" fn scan_hints(id: u32, idx: u32, rec: u32) -> i32 {
     0
 }
 
-/// 【追加 0.11341】成果品の全ファイルの表。3 つ組の並び: パス (customPath || name の小文字)・名前の小文字・成果品の番号 (10 進)。順は filesArray と同じ
+/// 【追加 0.11341】成果品の全ファイルの表。4 つ組の並び: パス (customPath || name の小文字)・名前の小文字・成果品の番号 (10 進)・元の大文字・小文字のパス (【変更 0.11351】)。順は filesArray と同じ
 #[no_mangle]
 pub unsafe extern "C" fn scan_files(id: u32, p: *const u16, n: usize) -> i32 {
     let Some(sess) = sessions().get_mut(&id) else { return -1 };
     let a = unpack(u16s(p, n));
     sess.files.clear();
     sess.by_name.clear();
-    for (k, t) in a.chunks(3).enumerate() {
-        if t.len() < 3 { return -1; }
+    sess.existing.clear();
+    for (k, t) in a.chunks(4).enumerate() {
+        if t.len() < 4 { return -1; }
         let dv: i32 = String::from_utf16_lossy(t[2]).parse().unwrap_or(-1);
-        sess.files.push((t[0].to_vec(), dv));
+        sess.files.push((t[0].to_vec(), dv, t[3].to_vec()));
+        sess.existing.insert(t[0].to_vec());
         sess.by_name.entry(t[1].to_vec()).or_default().push(k as u32);
     }
+    0
+}
+/// 【追加 0.11351】ファイルに付く記録を、近い XML のものにする (folder-scan.ts の strongNear・strongMeta と、管理ファイルごとの「書かれたファイルが見つかったフォルダ」の数え)。
+/// 引数 (並び): 管理ファイルの鍵 (小文字のパス)・XML のある所の小文字。file は scan_pick の返したファイルの番号、strong はファイル名を書いた項目か (1/0)。
+/// 返り 1 = この記録は付けない (近い XML の記録が先に付いている)、0 = 付ける
+#[no_mangle]
+pub unsafe extern "C" fn scan_claim(id: u32, file: u32, strong: u32, p: *const u16, n: usize) -> i32 {
+    let a = unpack(u16s(p, n));
+    if a.len() < 2 { return -1; }
+    let Some(sess) = sessions().get_mut(&id) else { return -1 };
+    let Some((lp, _, orig)) = sess.files.get(file as usize).cloned() else { return -1 };
+    if strong == 0 { return sess.strong.contains(&lp) as i32; }
+    // 無いファイルの置き場を、同じ管理ファイルのほかのファイルの置き場から決める (元の大文字・小文字のフォルダごとの数。入れた順)
+    let dir: S = match orig.iter().rposition(|&c| c == 0x2F) { Some(i) => orig[..=i].to_vec(), None => S::new() };
+    let m = sess.dirs.entry(a[0].to_vec()).or_default();
+    match m.iter_mut().find(|e| e.0 == dir) { Some(e) => e.1 += 1, None => m.push((dir, 1)) }
+    let near: i32 = if lp.starts_with(a[1]) { a[1].len() as i32 } else { -1 };
+    if let Some(&had) = sess.near.get(&lp) { if near < had { return 1; } }
+    sess.near.insert(lp.clone(), near);
+    sess.strong.insert(lp);
+    0
+}
+/// 【追加 0.11351】無いファイルの行の置き場 (folder-scan.ts の phantoms)。引数 (並び): 管理ファイルの鍵・管理ファイルのフォルダ (元の大文字・小文字、末尾 /)・記録の値 (\ は / に直した形)。
+/// 記録の値にフォルダがあれば管理ファイルのフォルダからの道筋、無ければ同じ管理ファイルのファイルがいちばん多く入っているフォルダ (同数なら先に見つかった方)、それも無ければ管理ファイルのフォルダ。
+/// 実在のファイルと同じ場所・同じ場所の 2 つ目は作らない。RESULT に {"name":…,"path":…}、作らないときは null
+#[no_mangle]
+pub unsafe extern "C" fn scan_phantom(id: u32, p: *const u16, n: usize) -> i32 {
+    let a = unpack(u16s(p, n));
+    if a.len() < 3 { return -1; }
+    let Some(sess) = sessions().get_mut(&id) else { return -1 };
+    let (xml_key, xml_dir, rel) = (a[0], a[1], a[2]);
+    let mut parts: Vec<S> = rel.split(|&c| c == 0x2F).map(|x| trim(x).to_vec()).filter(|x| !x.is_empty() && x != &w(".") && x != &w("..")).collect();
+    let name = parts.pop().unwrap_or_else(|| rel.to_vec());
+    let mut dir = xml_dir.to_vec();
+    if !parts.is_empty() {
+        for (i, x) in parts.iter().enumerate() { if i > 0 { dir.push(0x2F); } dir.extend_from_slice(x); }
+        dir.push(0x2F);
+    } else if let Some(d) = sess.dirs.get(xml_key) {
+        let mut best: Option<&(S, u32)> = None;
+        for e in d { if best.is_none_or(|b| e.1 > b.1) { best = Some(e); } }
+        if let Some(b) = best { dir = b.0.clone(); }
+    }
+    let mut path = dir; path.extend_from_slice(&name);
+    let key = lower(&path);
+    if sess.ph_seen.contains(&key) || sess.existing.contains(&key) { set_result(b"null".to_vec()); return 0; }
+    sess.ph_seen.insert(key);
+    let mut o = String::from("{\"name\":");
+    json_str(&mut o, &name);
+    o.push_str(",\"path\":");
+    json_str(&mut o, &path);
+    o.push('}');
+    set_result(o.into_bytes());
     0
 }
 /// pickXmlTargetHints (folder-scan.ts の 0.11241 までの TS。tests/unit/ref/folder-scan-ts/pick.ts)。同じ名前のファイルが複数あるとき、記録の付く先を選ぶ。
