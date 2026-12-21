@@ -17,10 +17,10 @@ use std::vec::Vec;
 #[allow(dead_code)]
 pub const REC: usize = 20;
 
-fn u16le(b: &[u8], p: usize) -> u32 { u16::from_le_bytes([b[p], b[p + 1]]) as u32 }
-fn u32le(b: &[u8], p: usize) -> u32 { u32::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) }
-fn u64le(b: &[u8], p: usize) -> u64 { u64::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3], b[p + 4], b[p + 5], b[p + 6], b[p + 7]]) }
-fn crc32(b: &[u8]) -> u32 { unsafe { crate::crc32::crc32_update(0, b.as_ptr(), b.len()) } }
+fn u16le(b: &[u8], p: usize) -> u32 { u16::from_le_bytes([b[p], b[p + 1]]) as u32 }   // 位置 p の 16 ビット (リトルエンディアン)
+fn u32le(b: &[u8], p: usize) -> u32 { u32::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) }   // 位置 p の 32 ビット
+fn u64le(b: &[u8], p: usize) -> u64 { u64::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3], b[p + 4], b[p + 5], b[p + 6], b[p + 7]]) }   // 位置 p の 64 ビット
+fn crc32(b: &[u8]) -> u32 { unsafe { crate::crc32::crc32_update(0, b.as_ptr(), b.len()) } }   // CRC-32 を計算する
 
 /// 終端レコードの位置。コメントの長さがちょうどファイルの終わりまでになる候補を採り、無ければ後ろから最初の候補。無ければ -1
 fn find_eocd(u8: &[u8]) -> i64 {
@@ -38,7 +38,7 @@ fn find_eocd(u8: &[u8]) -> i64 {
     }
     first
 }
-fn find_zip64_locator(u8: &[u8], eocd: i64) -> i64 {
+fn find_zip64_locator(u8: &[u8], eocd: i64) -> i64 {   // ZIP64 の終端の目印の位置を探す (無ければ負)
     let mut i = eocd - 20;
     while i >= 0 && i > eocd - 4096 {
         let k = i as usize;
@@ -109,14 +109,14 @@ fn aes_info(extra: &[u8]) -> Option<(u32, u32, u32)> {
 }
 
 struct Ent { method: u32, c: f64, u: f64, lho: f64, flags: u32, crc: u32, name: (usize, usize), uni: Option<(usize, usize)>, mt: (f64, [f64; 6]), aes: Option<(u32, u32, u32)> }
-fn push(out: &mut Vec<f64>, e: &Ent) {
+fn push(out: &mut Vec<f64>, e: &Ent) {   // 項目 e を出力の数の並びに足す
     let (uo, ul) = e.uni.map(|(o, l)| (o as f64, l as f64)).unwrap_or((-1.0, -1.0));
     let (av, as_, am) = e.aes.map(|(a, b, c)| (a as f64, b as f64, c as f64)).unwrap_or((-1.0, 0.0, 0.0));
     out.extend_from_slice(&[e.method as f64, e.c, e.u, e.lho, e.flags as f64, e.crc as f64, e.name.0 as f64, e.name.1 as f64, uo, ul, e.mt.0]);
     out.extend_from_slice(&e.mt.1);
     out.extend_from_slice(&[av, as_, am]);
 }
-fn entry_extra(u8: &[u8], name_at: usize, name_len: usize, extra_at: usize, extra_len: usize, flags: u32, method: u32, time: u32, date: u32) -> (Option<(usize, usize)>, (f64, [f64; 6]), Option<(u32, u32, u32)>, (usize, usize)) {
+fn entry_extra(u8: &[u8], name_at: usize, name_len: usize, extra_at: usize, extra_len: usize, flags: u32, method: u32, time: u32, date: u32) -> (Option<(usize, usize)>, (f64, [f64; 6]), Option<(u32, u32, u32)>, (usize, usize)) {   // 項目の追加情報 (Unicode 名など) を読む
     let ne = (name_at + name_len).min(u8.len());
     let ns = name_at.min(ne);
     let raw = &u8[ns..ne];
@@ -215,7 +215,7 @@ pub unsafe extern "C" fn zip_tail(data: *const u8, len: usize, tail_start: f64, 
     crate::OUT_F64 = vec![z64];
     3
 }
-fn z64_values(rec: &[u8]) -> u32 {
+fn z64_values(rec: &[u8]) -> u32 {   // ZIP64 の終端の記録 (署名 0x06064b50) の 3 つの数を出力に出す (不正なら 2、正しければ 0)
     if rec.len() < 56 || u32le(rec, 0) != 0x06064b50 { return 2; }
     unsafe { crate::OUT_F64 = vec![u64le(rec, 32) as f64, u64le(rec, 40) as f64, u64le(rec, 48) as f64]; }
     0

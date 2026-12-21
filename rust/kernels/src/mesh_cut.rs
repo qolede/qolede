@@ -21,13 +21,13 @@ static mut ST: [f64; 8] = [0.0; 8];
 struct Run { ord: u32, t0: u32, t1: u32, bb: [f32; 6], col: [u8; 4] }
 
 #[allow(static_mut_refs)]
-fn pos() -> &'static mut Vec<f32> { unsafe { &mut POS } }
+fn pos() -> &'static mut Vec<f32> { unsafe { &mut POS } }   // 頂点の位置の置き場 (POS) を返す
 #[allow(static_mut_refs)]
-fn tri() -> &'static mut Vec<u32> { unsafe { &mut TRI } }
+fn tri() -> &'static mut Vec<u32> { unsafe { &mut TRI } }   // 三角形の番号の置き場 (TRI) を返す
 #[allow(static_mut_refs)]
-fn runs() -> &'static mut Vec<Run> { unsafe { &mut RUNS } }
+fn runs() -> &'static mut Vec<Run> { unsafe { &mut RUNS } }   // 連続する三角形の範囲 (Run) の置き場を返す
 #[allow(static_mut_refs)]
-fn st() -> &'static mut [f64; 8] { unsafe { &mut ST } }
+fn st() -> &'static mut [f64; 8] { unsafe { &mut ST } }   // 状態の数 (8 個) を返す
 
 /// 結果の並び (0 F32A・1 F32B・2 U8) の位置と長さ
 #[no_mangle]
@@ -35,7 +35,7 @@ fn st() -> &'static mut [f64; 8] { unsafe { &mut ST } }
 pub unsafe extern "C" fn mc_ptr(k: u32) -> usize { match k { 0 => F32A.as_ptr() as usize, 1 => F32B.as_ptr() as usize, _ => U8.as_ptr() as usize } }
 #[no_mangle]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn mc_len(k: u32) -> usize { match k { 0 => F32A.len(), 1 => F32B.len(), _ => U8.len() } }
+pub unsafe extern "C" fn mc_len(k: u32) -> usize { match k { 0 => F32A.len(), 1 => F32B.len(), _ => U8.len() } }   // 置き場 k の長さ (0=F32A・1=F32B・それ以外=U8)
 #[no_mangle]
 pub extern "C" fn mc_stat(k: usize) -> f64 { st()[k.min(7)] }
 /// 結果を放す
@@ -87,11 +87,11 @@ pub unsafe extern "C" fn mc_add(data: *const u8, nv: usize, idx: *const u32, ni:
 
 type P3 = [f64; 3];
 #[inline]
-fn vtx(i: u32) -> P3 { let p = pos(); let k = i as usize * 3; [p[k] as f64, p[k + 1] as f64, p[k + 2] as f64] }
+fn vtx(i: u32) -> P3 { let p = pos(); let k = i as usize * 3; [p[k] as f64, p[k + 1] as f64, p[k + 2] as f64] }   // 頂点 i の位置
 #[inline]
-fn dot(a: &P3, b: &[f64]) -> f64 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
+fn dot(a: &P3, b: &[f64]) -> f64 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }   // 3 次元ベクトルの内積
 #[inline]
-fn hidden(flags: &[u8], ord: u32) -> bool { (ord as usize) < flags.len() && flags[ord as usize] & 2 != 0 }
+fn hidden(flags: &[u8], ord: u32) -> bool { (ord as usize) < flags.len() && flags[ord as usize] & 2 != 0 }   // 順番 ord の物が非表示の旗 (2) か
 
 /// 辺 (a, b) と面の交わり。2 点は位置の小さい順に並べてから計算する (隣の三角形と同じ点になるように)
 fn cross_pt(a: P3, da: f64, b: P3, db: f64) -> P3 {
@@ -160,7 +160,7 @@ fn inside(p: [f64; 2], poly: &[[f64; 2]]) -> bool {
     }
     c
 }
-fn area(poly: &[[f64; 2]]) -> f64 {
+fn area(poly: &[[f64; 2]]) -> f64 {   // 多角形 poly の面積 (符号つき)
     let n = poly.len();
     let mut s = 0.0;
     for i in 0..n { let (a, b) = (poly[i], poly[(i + 1) % n]); s += a[0] * b[1] - b[0] * a[1]; }

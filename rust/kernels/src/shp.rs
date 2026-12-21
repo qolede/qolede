@@ -28,19 +28,19 @@ const OUT_OF_FILE: &str = "ファイルの終わりを越えて読もうとし�
 const HEAD: usize = 29;
 
 #[inline]
-fn be(d: &[u8], o: i64) -> Option<i64> {
+fn be(d: &[u8], o: i64) -> Option<i64> {   // 位置 o の 32 ビット (ビッグエンディアン。範囲外は None)
     if o < 0 || o + 4 > d.len() as i64 { return None; }
     let o = o as usize;
     Some(i32::from_be_bytes([d[o], d[o + 1], d[o + 2], d[o + 3]]) as i64)
 }
 #[inline]
-fn le(d: &[u8], o: i64) -> Option<i64> {
+fn le(d: &[u8], o: i64) -> Option<i64> {   // 位置 o の 32 ビット (リトルエンディアン。範囲外は None)
     if o < 0 || o + 4 > d.len() as i64 { return None; }
     let o = o as usize;
     Some(i32::from_le_bytes([d[o], d[o + 1], d[o + 2], d[o + 3]]) as i64)
 }
 #[inline]
-fn f(d: &[u8], o: i64) -> Option<f64> {
+fn f(d: &[u8], o: i64) -> Option<f64> {   // 位置 o の 64 ビット浮動小数 (範囲外は None)
     if o < 0 || o + 8 > d.len() as i64 { return None; }
     let o = o as usize;
     let mut b = [0u8; 8];
@@ -56,7 +56,7 @@ fn base_type(t: i64) -> i64 {
 fn has_z(t: i64) -> bool { (11..=18).contains(&t) || t == 31 }
 /// M (計測値) を持つ種類か。M 付き (21〜28)・Z 付き (11〜18、M は省けるが範囲の欄はある)・マルチパッチ
 fn has_m(t: i64) -> bool { (11..=18).contains(&t) || (21..=28).contains(&t) || t == 31 }
-fn type_name(t: i64) -> Option<&'static str> {
+fn type_name(t: i64) -> Option<&'static str> {   // 図形の種類番号 t の名前 (知らなければ None)
     Some(match t {
         0 => "なし", 1 => "点", 3 => "線", 5 => "面", 8 => "複数点",
         11 => "点 (Z 付き)", 13 => "線 (Z 付き)", 15 => "面 (Z 付き)", 18 => "複数点 (Z 付き)",
@@ -71,11 +71,11 @@ fn ok(v: f64) -> bool { v.is_finite() && v.abs() < 1e300 }
 fn js_min(a: f64, b: f64) -> f64 { if a < b { a } else if b < a { b } else if a.is_sign_negative() { a } else { b } }
 fn js_max(a: f64, b: f64) -> f64 { if a > b { a } else if b > a { b } else if a.is_sign_negative() { b } else { a } }
 
-fn put_out(v: Vec<f64>) { unsafe { OUT_F64 = v; } }
+fn put_out(v: Vec<f64>) { unsafe { OUT_F64 = v; } }   // 数の並びを OUT_F64 に出す
 
 /// ヘッダー (図形の種類・ファイルの長さ (語)・範囲・Z・M)。この形式でなければ Err(文)
 struct Header { shape_type: i64, file_words: i64, bbox: [f64; 4], z: [f64; 2], m: [f64; 2] }
-fn header(d: &[u8]) -> Result<Header, String> {
+fn header(d: &[u8]) -> Result<Header, String> {   // 100 バイトの見出しを読む (足りなければエラー)
     if d.len() < 100 { return Err("Shapefile のヘッダー (100 バイト) がありません".into()); }
     if be(d, 0) != Some(9994) { return Err("Shapefile のファイルコード (9994) がありません".into()); }
     let t = le(d, 32).unwrap_or(0);
@@ -87,9 +87,9 @@ fn header(d: &[u8]) -> Result<Header, String> {
 /// 本体の大きさから見た索引 (.shx) の大きさの上限 (記録は少なくとも 12 バイト)。呼ぶ側はこれより 8 バイト多くまでしか読まない
 fn shx_max(shp_bytes: i64) -> i64 { 100 + 8 * ((shp_bytes - 100).div_euclid(12)).max(0) }
 #[no_mangle]
-pub extern "C" fn shp_shx_max(shp_bytes: f64) -> f64 { shx_max(shp_bytes as i64) as f64 }
+pub extern "C" fn shp_shx_max(shp_bytes: f64) -> f64 { shx_max(shp_bytes as i64) as f64 }   // .shp の大きさから .shx の記録数の上限を返す
 #[no_mangle]
-pub extern "C" fn shp_base_type(t: i32) -> i32 { base_type(t as i64) as i32 }
+pub extern "C" fn shp_base_type(t: i32) -> i32 { base_type(t as i64) as i32 }   // 図形の種類番号を基本の種類 (Z・M なし) にする
 
 /// 索引 (.shx) から記録の位置 (バイト) を読む。本体と合わなければ理由の文 (本体は 100 バイト以上)
 fn shx_offsets(s: &[u8], x: &[u8]) -> Result<Vec<i64>, String> {

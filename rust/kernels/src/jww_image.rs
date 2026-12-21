@@ -40,7 +40,7 @@ fn list_end(o: &[f64], mut i: usize) -> usize {
     i
 }
 
-fn pool(p: f64, l: f64) -> Vec<u16> {
+fn pool(p: f64, l: f64) -> Vec<u16> {   // 文字の出力 (OUT_TEXT) から (位置, 長さ) の文字を取り出す
     unsafe {
         let t = &*std::ptr::addr_of!(crate::OUT_TEXT);
         let (a, n) = (p as usize, l as usize);
@@ -60,7 +60,7 @@ fn final_text(o: &[f64], i: usize) -> Vec<u16> {
     pool(p, l)
 }
 
-fn trim(t: &[u16]) -> &[u16] {
+fn trim(t: &[u16]) -> &[u16] {   // 前後の空白を除く
     let mut a = 0;
     let mut b = t.len();
     while a < b && js_space(t[a]) { a += 1; }
@@ -73,15 +73,15 @@ fn number(s: &[u16]) -> f64 {
     let b: Vec<u8> = s.iter().map(|&c| c as u8).collect();
     crate::jsnum::js_number(&b)
 }
-fn split_seps(t: &[u16], sep: impl Fn(u16) -> bool) -> Vec<&[u16]> {
+fn split_seps(t: &[u16], sep: impl Fn(u16) -> bool) -> Vec<&[u16]> {   // sep が真の字で区切った断片の並び
     let mut out = Vec::new();
     let mut st = 0;
     for (i, &c) in t.iter().enumerate() { if sep(c) { out.push(&t[st..i]); st = i + 1; } }
     out.push(&t[st..]);
     out
 }
-fn last_seg(t: &[u16]) -> &[u16] { *split_seps(t, |c| c == 0x5C || c == 0x2F).last().unwrap() }
-fn ends_gz(t: &[u16]) -> bool {
+fn last_seg(t: &[u16]) -> &[u16] { *split_seps(t, |c| c == 0x5C || c == 0x2F).last().unwrap() }   // パスの最後の部分 (\ か / より後ろ)
+fn ends_gz(t: &[u16]) -> bool {   // 名前が .gz で終わるか
     let n = t.len();
     n >= 3 && t[n - 3] == 0x2E && (t[n - 2] | 0x20) == 0x67 && (t[n - 1] | 0x20) == 0x7A
 }
@@ -142,7 +142,7 @@ fn array_index(k: &[u16]) -> Option<u64> {
 /// 図形の並び (図形の一覧・OP_MAIN_END・部分図) の「^@」の文字を画像の枠にした並びを返す。names は同梱画像の名前 (読んだ順)
 /// 並びの切れ目 (jww.ts の buildBody と同じ読み方): 図形の一覧と登録できた部分図の範囲、部分図の名前の表 (JS のオブジェクトに入れた順。同じ名前は後の物)
 pub(crate) struct Lists { pub lists: Vec<(usize, usize)>, pub keys: Vec<(Vec<u16>, usize)>, at: crate::jsutil::FxMap<Vec<u16>, usize> }
-pub(crate) fn lists_of(o: &[f64]) -> Lists {
+pub(crate) fn lists_of(o: &[f64]) -> Lists {   // 数の並び o を図形の一覧 (Lists) に分ける
     let main_end = list_end(o, 0);
     let mut lists: Vec<(usize, usize)> = vec![(0, main_end)];
     let mut i = main_end;
@@ -175,7 +175,7 @@ impl Lists {
     pub(crate) fn get(&self, name: &[u16]) -> Option<usize> { self.at.get(name).map(|&n| self.keys[n].1) }
 }
 
-pub(crate) fn place_images(o: Vec<f64>, names: &[Vec<u16>]) -> Vec<f64> {
+pub(crate) fn place_images(o: Vec<f64>, names: &[Vec<u16>]) -> Vec<f64> {   // 画像の名前 names に合わせて図形の並びに画像を置く
     let Lists { lists, keys, .. } = lists_of(&o);
     // 直す順: 図形の一覧、部分図を Object.keys の順に (同じ並びは 1 度だけ)
     let mut order: Vec<usize> = vec![0];
@@ -300,7 +300,7 @@ fn kinds(o: &[f64], i: usize) -> (usize, usize, usize, usize) {
     }
     (1, 0, 0, 0)
 }
-pub(crate) fn text_scale(o: &[f64]) -> f64 {
+pub(crate) fn text_scale(o: &[f64]) -> f64 {   // 部分図ごとの図形・文字・線の数から文字の大きさの倍率を決める
     let l = lists_of(o);
     // 部分図ごとの (図形の数, 文字の数, 線の数, 円・円弧の数)
     let sums: Vec<(usize, usize, usize, usize)> = l.lists.iter().map(|&(s, e)| {
@@ -367,7 +367,7 @@ fn js_round_key(v: f64) -> u64 {
     (if r == 0.0 { 0.0 } else { r }).to_bits()
 }
 #[no_mangle]
-pub unsafe extern "C" fn jww_overlaps(text: *const u16, tlen: usize, prm: *const f64, n: usize) {
+pub unsafe extern "C" fn jww_overlaps(text: *const u16, tlen: usize, prm: *const f64, n: usize) {   // 重なっている文字を調べて結果に出す
     let t = if tlen == 0 { &[][..] } else { std::slice::from_raw_parts(text, tlen) };
     let p = if n == 0 { &[][..] } else { std::slice::from_raw_parts(prm, n * 7) };
     let sl = |a: f64, l: f64| -> (usize, usize) { let a = (a as usize).min(t.len()); (a, (a + l as usize).min(t.len())) };

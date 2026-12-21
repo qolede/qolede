@@ -28,7 +28,7 @@ type P2 = [f64; 2];
 
 /// JS の Math.min・Math.max (NaN を通す)
 fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a < b || (a == b && a.is_sign_negative()) { a } else { b } }
-fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a > b || (a == b && b.is_sign_negative()) { a } else { b } }
+fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a > b || (a == b && b.is_sign_negative()) { a } else { b } }   // JS の Math.max (NaN は NaN、+0 は -0 より大きい)
 
 /// s.trim() (JS の空白)
 pub(crate) fn trim(s: &[u8]) -> &[u8] {
@@ -56,11 +56,11 @@ pub(crate) fn nums(s: &[u8], out: &mut Vec<f64>) {
     }
     if s.len() > st { out.push(js_number(&s[st..])); }
 }
-fn fin(v: f64) -> bool { v.is_finite() }
+fn fin(v: f64) -> bool { v.is_finite() }   // 有限の数か
 
 struct Rd<'a> { f: Vec<&'a [u8]>, i: usize, abs: f64, a: Vec<f64> }
 impl<'a> Rd<'a> {
-    fn next(&mut self) -> &'a [u8] { let v = self.f.get(self.i).copied().unwrap_or(&[]); self.i += 1; v }
+    fn next(&mut self) -> &'a [u8] { let v = self.f.get(self.i).copied().unwrap_or(&[]); self.i += 1; v }   // 次の欄 (足りなければ空) を返す
     fn crd(&self, v: f64) -> bool { fin(v) && v.abs() <= self.abs }
     /// pEN: 「北 東」の並びを [東, 北] に
     fn pen(&mut self, s: &[u8]) -> Option<P2> {
@@ -72,7 +72,7 @@ impl<'a> Rd<'a> {
     }
 }
 
-fn push(out: &mut Vec<P2>, p: P2) { if out.last().is_none_or(|l| l[0] != p[0] || l[1] != p[1]) { out.push(p); } }
+fn push(out: &mut Vec<P2>, p: P2) { if out.last().is_none_or(|l| l[0] != p[0] || l[1] != p[1]) { out.push(p); } }   // 直前と同じ点でなければ足す
 
 /// radiusOf: 無い・空・inf… は無限大、0 や数でないものは NaN
 fn radius_of(v: &[u8]) -> f64 {
@@ -81,7 +81,7 @@ fn radius_of(v: &[u8]) -> f64 {
     let r = number(v);
     if fin(r) && r != 0.0 { r.abs() } else { f64::NAN }
 }
-fn lower(v: &[u8]) -> String { String::from_utf8_lossy(v).to_lowercase() }
+fn lower(v: &[u8]) -> String { String::from_utf8_lossy(v).to_lowercase() }   // UTF-8 のバイト列を小文字の文字列にする
 
 /// clothoidPoints: 緩和曲線 (クロソイド) の点の並び。クロソイドでない・食い違うときは None
 #[allow(clippy::too_many_arguments)]

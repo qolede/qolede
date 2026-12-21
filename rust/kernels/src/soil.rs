@@ -15,16 +15,16 @@ pub(crate) fn kids(d: &Doc, e: Option<usize>, name: Option<&str>) -> Vec<usize> 
     let Some(e) = e else { return Vec::new() };
     d.els[e].kids.iter().filter_map(|c| match c { Child::E(k) if name.is_none_or(|n| eq(&d.els[*k].local, n)) => Some(*k), _ => None }).collect()
 }
-pub(crate) fn kid(d: &Doc, e: Option<usize>, name: &str) -> Option<usize> { kids(d, e, Some(name)).first().copied() }
+pub(crate) fn kid(d: &Doc, e: Option<usize>, name: &str) -> Option<usize> { kids(d, e, Some(name)).first().copied() }   // 要素 e の子のうち名前 name の最初のもの
 
-fn has_kids(d: &Doc, e: usize) -> bool { d.els[e].kids.iter().any(|c| matches!(c, Child::E(_))) }
+fn has_kids(d: &Doc, e: usize) -> bool { d.els[e].kids.iter().any(|c| matches!(c, Child::E(_))) }   // 子の要素があるか
 fn tx(d: &Doc, e: usize) -> S { trim(&d.text(e)).to_vec() }
 /// val: 子 name の textContent を trim したもの (無ければ '')
 fn val(d: &Doc, e: Option<usize>, name: &str) -> S { kid(d, e, name).map(|k| tx(d, k)).unwrap_or_default() }
-fn cat(parts: &[&[u16]]) -> S { let mut o = S::new(); for p in parts { o.extend_from_slice(p); } o }
-fn js(s: &mut String, t: &[u16]) { json_str(s, t) }
-fn jstr_list(s: &mut String, v: &[S]) { s.push('['); for (i, x) in v.iter().enumerate() { if i > 0 { s.push(','); } js(s, x); } s.push(']'); }
-fn jpairs(s: &mut String, v: &[(S, S)]) { s.push('['); for (i, (a, b)) in v.iter().enumerate() { if i > 0 { s.push(','); } s.push('['); js(s, a); s.push(','); js(s, b); s.push(']'); } s.push(']'); }
+fn cat(parts: &[&[u16]]) -> S { let mut o = S::new(); for p in parts { o.extend_from_slice(p); } o }   // 文字の断片をつなぐ
+fn js(s: &mut String, t: &[u16]) { json_str(s, t) }   // 文字を JSON の引用符つきで足す
+fn jstr_list(s: &mut String, v: &[S]) { s.push('['); for (i, x) in v.iter().enumerate() { if i > 0 { s.push(','); } js(s, x); } s.push(']'); }   // 文字の並びを JSON の配列で足す
+fn jpairs(s: &mut String, v: &[(S, S)]) { s.push('['); for (i, (a, b)) in v.iter().enumerate() { if i > 0 { s.push(','); } s.push('['); js(s, a); s.push(','); js(s, b); s.push(']'); } s.push(']'); }   // 文字の組の並びを JSON の配列で足す
 
 /// 様式の版 (soilVersion)。DTD_version を parseFloat、無ければ DOCTYPE の ST0500.DTD から
 fn version(d: &Doc, root: usize, sys: Option<&[u16]>) -> f64 {
@@ -166,7 +166,7 @@ fn read_list(d: &Doc, root: usize, ver: f64, out: &mut String) {   // 土質試�
 }
 
 struct Block { title: S, kv: Vec<(S, S)>, table: Option<(Vec<S>, Vec<Vec<S>>)>, blocks: Vec<Block> }
-fn block_json(out: &mut String, b: &Block) {
+fn block_json(out: &mut String, b: &Block) {   // ブロックを JSON で足す
     out.push_str("{\"title\":"); js(out, &b.title);
     out.push_str(",\"kv\":"); jpairs(out, &b.kv);
     out.push_str(",\"blocks\":[");
@@ -197,7 +197,7 @@ fn is_flat(d: &Doc, e: usize) -> bool {
 fn flat_table(d: &Doc, list: &[usize]) -> (Vec<S>, Vec<Vec<S>>) {
     let mut cols: Vec<S> = Vec::new();
     let mut maps: Vec<HashMap<S, Vec<S>>> = Vec::new();
-    fn walk(d: &Doc, x: usize, p: &S, cols: &mut Vec<S>, m: &mut HashMap<S, Vec<S>>) {
+    fn walk(d: &Doc, x: usize, p: &S, cols: &mut Vec<S>, m: &mut HashMap<S, Vec<S>>) {   // 要素 x の子孫をたどって列の名前と値を集める
         for c in kids(d, Some(x), None) {
             let ln = &d.els[c].local;
             if has_kids(d, c) { walk(d, c, &cat(&[p, ln, &[0x20]]), cols, m); continue; }

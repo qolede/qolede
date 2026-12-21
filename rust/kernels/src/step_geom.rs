@@ -13,8 +13,8 @@ const DEFAULT_RGB: [f64; 3] = [0.72, 0.74, 0.78];
 struct Batch { data: Vec<u8>, nv: usize, idx: Vec<u32>, uv: Option<Vec<f32>>, tex: f64 }
 struct Acc { data: Vec<u8>, uv: Vec<f32>, idx: Vec<u32>, nv: usize, tex: f64 }
 impl Acc {
-    fn new(tex: f64) -> Acc { Acc { data: Vec::new(), uv: Vec::new(), idx: Vec::new(), nv: 0, tex } }
-    fn flush(&mut self, out: &mut Vec<Batch>) {
+    fn new(tex: f64) -> Acc { Acc { data: Vec::new(), uv: Vec::new(), idx: Vec::new(), nv: 0, tex } }   // 空の頂点の溜め場を作る (tex は貼る画像の番号、-1 は無し)
+    fn flush(&mut self, out: &mut Vec<Batch>) {   // 溜めた頂点を 1 つのまとまり (Batch) にして out に出す (空なら何もしない)
         if self.nv == 0 { return; }
         let has = self.tex >= 0.0;
         out.push(Batch { data: std::mem::take(&mut self.data), nv: self.nv, idx: std::mem::take(&mut self.idx), uv: if has { Some(std::mem::take(&mut self.uv)) } else { None }, tex: self.tex });
@@ -38,30 +38,30 @@ fn i32_of(x: f64) -> f64 { if !x.is_finite() { 0.0 } else { (x.trunc().rem_eucli
 fn u32_of(x: f64) -> u32 { if !x.is_finite() { 0 } else { x.trunc().rem_euclid(4294967296.0) as u64 as u32 } }
 /// 配列の a[i] (i が整数で範囲の中でなければ undefined → NaN)
 fn at(a: &Src, i: f64) -> f64 { if i >= 0.0 && i.fract() == 0.0 && i < a.len() as f64 { a.g(i as usize) } else { f64::NAN } }
-fn put_vertex(data: &mut Vec<u8>, p: [f64; 3], n: [f64; 3], c: [u8; 3], ord: f64) {
+fn put_vertex(data: &mut Vec<u8>, p: [f64; 3], n: [f64; 3], c: [u8; 3], ord: f64) {   // 頂点 (位置・法線・色・順番) を 32 バイトにして足す
     let mut b = [0u8; 32];
     for (i, v) in p.iter().chain(n.iter()).enumerate() { b[i * 4..i * 4 + 4].copy_from_slice(&(*v as f32).to_le_bytes()); }
     b[24] = c[0]; b[25] = c[1]; b[26] = c[2]; b[27] = 255;
     b[28..32].copy_from_slice(&(ord as f32).to_le_bytes());
     data.extend_from_slice(&b);
 }
-fn grow_box(bx: &mut [f64; 6], x: f64, y: f64, z: f64) {
+fn grow_box(bx: &mut [f64; 6], x: f64, y: f64, z: f64) {   // 外枠 bx を点 (x, y, z) が入るように広げる
     if x < bx[0] { bx[0] = x; } if y < bx[1] { bx[1] = y; } if z < bx[2] { bx[2] = z; }
     if x > bx[3] { bx[3] = x; } if y > bx[4] { bx[4] = y; } if z > bx[5] { bx[5] = z; }
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn sg_begin(lim_v: f64, lim_t: f64) {
+pub unsafe extern "C" fn sg_begin(lim_v: f64, lim_t: f64) {   // STEP の形の組み立てを始める (lim_v・lim_t は頂点・画像の上限)
     ST = Some(St { lim_v: lim_v as usize, lim_t, main: Acc::new(-1.0), tex: Vec::new(), batches: Vec::new(), parts: Vec::new(), tris: 0.0, bks: Vec::new(), els: Vec::new() });
 }
 /// JS の数の並び (種類 0 = Float64Array・1 = Float32Array・2 = Uint32Array。JS の配列は Float64Array にして渡す)
 #[derive(Clone, Copy)]
 enum Src<'a> { D(&'a [f64]), F(&'a [f32]), U(&'a [u32]) }
 impl Src<'_> {
-    fn len(&self) -> usize { match self { Src::D(a) => a.len(), Src::F(a) => a.len(), Src::U(a) => a.len() } }
+    fn len(&self) -> usize { match self { Src::D(a) => a.len(), Src::F(a) => a.len(), Src::U(a) => a.len() } }   // 要素の数
     #[inline] fn g(&self, i: usize) -> f64 { match self { Src::D(a) => a[i], Src::F(a) => a[i] as f64, Src::U(a) => a[i] as f64 } }
 }
-unsafe fn sl<'a>(p: *const u8, n: f64, kind: u32) -> Option<Src<'a>> {
+unsafe fn sl<'a>(p: *const u8, n: f64, kind: u32) -> Option<Src<'a>> {   // JS から渡された (位置, 個数) を型 kind の並びとして見る (個数が負なら None)
     if n < 0.0 { return None; }
     let n = n as usize;
     Some(match kind {
@@ -79,7 +79,7 @@ pub unsafe extern "C" fn sg_mesh(ord: f64, pos: *const u8, npos: f64, nor: *cons
     let fcs: &[f64] = if nfaces == 0 { &[] } else { std::slice::from_raw_parts(faces, nfaces * 8) };
     mesh(st, ord, sl(pos, npos, kinds & 3), sl(nor, nnor, kinds >> 2 & 3), sl(uv, nuv, kinds >> 4 & 3), sl(ix, nix, kinds >> 6 & 3), fcs, std::slice::from_raw_parts(col, 4))
 }
-fn mesh(st: &mut St, ord: f64, pos: Option<Src>, nor: Option<Src>, uv: Option<Src>, ix: Option<Src>, fcs: &[f64], col: &[f64]) -> u32 {
+fn mesh(st: &mut St, ord: f64, pos: Option<Src>, nor: Option<Src>, uv: Option<Src>, ix: Option<Src>, fcs: &[f64], col: &[f64]) -> u32 {   // メッシュ 1 つ (位置・法線・UV・番号・面・色) を溜め場に足して結果を返す
     let color = rgb_of(col);
     st.parts.push(Part { ord, tris: 0.0, bx: [f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], col: color, faces: (fcs.len() / 8) as f64 });
     let (Some(pos), Some(ix)) = (pos, ix) else { return 0 };
@@ -202,7 +202,7 @@ pub unsafe extern "C" fn sg_end() {
     crate::OUT_F64 = o;
 }
 #[no_mangle]
-pub unsafe extern "C" fn sg_free() { ST = None; }
+pub unsafe extern "C" fn sg_free() { ST = None; }   // 組み立ての状態を捨てる
 
 // ---- 【追加 0.10984】3D メッシュの読み取り結果 (入れ物と要素) から部品を作る所 (src/mesh/convert.ts の meshToStepGeom、0.10983 まで) ----
 //   要素 1 つを部品 1 つにする。要素の三角形は入れ物の範囲に散っているので集め、頂点の番号を部品の中の番号に付け替える (範囲ごとに付け替えの表を作り直す)。

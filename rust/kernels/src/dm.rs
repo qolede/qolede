@@ -268,20 +268,20 @@ struct Out {
     lidx: FxMap<String, usize>,
 }
 impl Out {
-    fn layer(&mut self, name: &str) -> f64 {
+    fn layer(&mut self, name: &str) -> f64 {   // レイヤ名の番号を返す (無ければ表に足す)
         if let Some(&i) = self.lidx.get(name) { return i as f64; }
         self.lnames.push(name.to_string());
         self.lidx.insert(name.to_string(), self.lnames.len() - 1);
         (self.lnames.len() - 1) as f64
     }
-    fn new_pg(&mut self) -> f64 { self.pg += 1.0; self.pg }
-    fn warn(&mut self, at: String, m: String) { self.warns.push((at, m)); }
-    fn op(&mut self, op: f64, pg: f64, h: f64, layer: f64, v: &[f64]) { self.ops.extend_from_slice(&[op, pg, h, layer]); self.ops.extend_from_slice(v); self.ents += 1; }
-    fn poly(&mut self, pg: f64, h: f64, layer: f64, pts: &[P], closed: bool) {
+    fn new_pg(&mut self) -> f64 { self.pg += 1.0; self.pg }   // 新しい図形のまとまりの番号を作る
+    fn warn(&mut self, at: String, m: String) { self.warns.push((at, m)); }   // 警告 (場所と文) を足す
+    fn op(&mut self, op: f64, pg: f64, h: f64, layer: f64, v: &[f64]) { self.ops.extend_from_slice(&[op, pg, h, layer]); self.ops.extend_from_slice(v); self.ents += 1; }   // 描画の命令 (種類・まとまり・高さ・レイヤ・値) を出力に足す
+    fn poly(&mut self, pg: f64, h: f64, layer: f64, pts: &[P], closed: bool) {   // 折れ線の命令を足す
         self.op(0.0, pg, h, layer, &[if closed { 1.0 } else { 0.0 }, pts.len() as f64]);
         for p in pts { self.ops.push(p.x); self.ops.push(p.y); }
     }
-    fn str(&mut self, s: String) -> f64 { self.strs.push(s); (self.strs.len() - 1) as f64 }
+    fn str(&mut self, s: String) -> f64 { self.strs.push(s); (self.strs.len() - 1) as f64 }   // 文字を表に入れて番号を返す
 }
 
 /// 3 点を通る円の中心と半径 (一直線なら None)
@@ -321,7 +321,7 @@ fn neighbor_slot(x: &str) -> bool {
 /// 図郭の枠と名前に使う所
 struct ForParse { sheets: Vec<([f64; 2], [f64; 2], String, String)>, layers: Vec<(String, f64)>, layer_of: Vec<(f64, String)> }
 
-fn read(u: &[u8], limit: f64, o: &mut Out, j: &mut Json) -> ForParse {
+fn read(u: &[u8], limit: f64, o: &mut Out, j: &mut Json) -> ForParse {   // DM のバイト列 u を読んで out と j に出す
     let rs = records(u);
     let n_rs = rs.len();
     let heads: Vec<u8> = rs.iter().map(|r| head(r)).collect();
