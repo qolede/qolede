@@ -22,19 +22,19 @@ struct Rd<'a> { b: &'a [u8], le: bool, budget: f64, values: f64 }
 impl<'a> Rd<'a> {
     #[inline] fn len(&self) -> f64 { self.b.len() as f64 }
     #[inline] fn at(&self, p: f64, n: usize) -> &[u8] { let i = p as usize; &self.b[i..i + n] }
-    fn u8_(&self, p: f64) -> f64 { self.b[p as usize] as f64 }
-    fn i8_(&self, p: f64) -> f64 { self.b[p as usize] as i8 as f64 }
-    fn u16_(&self, p: f64) -> f64 { let s = self.at(p, 2); (if self.le { u16::from_le_bytes([s[0], s[1]]) } else { u16::from_be_bytes([s[0], s[1]]) }) as f64 }
-    fn i16_(&self, p: f64) -> f64 { self.u16_(p) as u16 as i16 as f64 }
-    fn u32r(&self, p: f64) -> u32 { let s = self.at(p, 4); let a = [s[0], s[1], s[2], s[3]]; if self.le { u32::from_le_bytes(a) } else { u32::from_be_bytes(a) } }
-    fn u32_(&self, p: f64) -> f64 { self.u32r(p) as f64 }
-    fn i32_(&self, p: f64) -> f64 { self.u32r(p) as i32 as f64 }
-    fn f32_(&self, p: f64) -> f64 { f32::from_bits(self.u32r(p)) as f64 }
-    fn u64r(&self, p: f64) -> u64 { let s = self.at(p, 8); let mut a = [0u8; 8]; a.copy_from_slice(s); if self.le { u64::from_le_bytes(a) } else { u64::from_be_bytes(a) } }
+    fn u8_(&self, p: f64) -> f64 { self.b[p as usize] as f64 }   // 位置 p の符号なし 8 ビット
+    fn i8_(&self, p: f64) -> f64 { self.b[p as usize] as i8 as f64 }   // 位置 p の符号つき 8 ビット
+    fn u16_(&self, p: f64) -> f64 { let s = self.at(p, 2); (if self.le { u16::from_le_bytes([s[0], s[1]]) } else { u16::from_be_bytes([s[0], s[1]]) }) as f64 }   // 位置 p の符号なし 16 ビット (ファイルのバイト順)
+    fn i16_(&self, p: f64) -> f64 { self.u16_(p) as u16 as i16 as f64 }   // 位置 p の符号つき 16 ビット
+    fn u32r(&self, p: f64) -> u32 { let s = self.at(p, 4); let a = [s[0], s[1], s[2], s[3]]; if self.le { u32::from_le_bytes(a) } else { u32::from_be_bytes(a) } }   // 位置 p の 32 ビット (ファイルのバイト順)
+    fn u32_(&self, p: f64) -> f64 { self.u32r(p) as f64 }   // 位置 p の符号なし 32 ビット
+    fn i32_(&self, p: f64) -> f64 { self.u32r(p) as i32 as f64 }   // 位置 p の符号つき 32 ビット
+    fn f32_(&self, p: f64) -> f64 { f32::from_bits(self.u32r(p)) as f64 }   // 位置 p の 32 ビット浮動小数
+    fn u64r(&self, p: f64) -> u64 { let s = self.at(p, 8); let mut a = [0u8; 8]; a.copy_from_slice(s); if self.le { u64::from_le_bytes(a) } else { u64::from_be_bytes(a) } }   // 位置 p の 64 ビット (ファイルのバイト順)
     fn f64_(&self, p: f64) -> f64 { f64::from_bits(self.u64r(p)) }
     /// u64 (hi × 2^32 + lo)
     fn u64_(&self, p: f64) -> f64 { let lo = self.u32_(p + if self.le { 0.0 } else { 4.0 }); let hi = self.u32_(p + if self.le { 4.0 } else { 0.0 }); hi * 4294967296.0 + lo }
-    fn i64_(&self, p: f64) -> f64 { self.u64r(p) as i64 as f64 }
+    fn i64_(&self, p: f64) -> f64 { self.u64r(p) as i64 as f64 }   // 位置 p の符号つき 64 ビット
 
     /// 文字の値 (0 まで、予算を 1 字ずつ引く)
     fn ascii(&mut self, p: f64, num: f64) -> Vec<u8> {
@@ -127,7 +127,7 @@ impl<'a> Rd<'a> {
     }
 }
 const ICC_TAG: u16 = 34675;
-fn type_size(ty: f64, big: bool) -> f64 {
+fn type_size(ty: f64, big: bool) -> f64 {   // TIFF の型 ty の 1 要素のバイト数 (big は BigTIFF)
     match ty as u32 { 1 | 2 | 6 | 7 => 1.0, 3 | 8 => 2.0, 4 | 9 | 11 | 13 => 4.0, 5 | 10 | 12 => 8.0, 16..=18 if big => 8.0, _ => 1.0 }
 }
 
@@ -158,7 +158,7 @@ fn i32of(v: f64) -> i32 {
     let t = v.trunc().rem_euclid(4294967296.0);
     t as u64 as u32 as i32
 }
-fn sized(p: &Page) -> bool { t1n(&p.tags, 256, 0.0) > 0.0 && t1n(&p.tags, 257, 0.0) > 0.0 }
+fn sized(p: &Page) -> bool { t1n(&p.tags, 256, 0.0) > 0.0 && t1n(&p.tags, 257, 0.0) > 0.0 }   // 幅 (256) と高さ (257) の両方が入っているか
 
 /// attachSub
 fn attach_sub(last: Option<&mut Page>, page: Page) {
@@ -218,7 +218,7 @@ fn list(r: &mut Rd, big: bool, pages_max: f64) -> Vec<Page> {   // TIFF のペ�
     let (mut a, mut b) = (all_sized.into_iter(), all_rest.into_iter());
     order.into_iter().filter_map(|s| if s { a.next() } else { b.next() }).collect()
 }
-fn put(o: &mut Vec<f64>, pool: &mut Vec<u8>, p: &Page) {
+fn put(o: &mut Vec<f64>, pool: &mut Vec<u8>, p: &Page) {   // ページの項目を出力に書く (個数・各項目)
     o.push(p.tags.len() as f64);
     for (&t, v) in &p.tags {
         o.push(t as f64);

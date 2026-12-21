@@ -23,8 +23,8 @@ impl Tag {
     /// 値があって空でない (JS の真偽)
     fn has(&self, k: &str) -> bool { self.get(k).is_some_and(|v| !v.is_empty()) }
 }
-fn starts(s: &[u16], at: usize, p: &str) -> bool { let b = p.as_bytes(); at + b.len() <= s.len() && s[at..at + b.len()].iter().zip(b).all(|(&a, &c)| a == c as u16) }
-fn find(s: &[u16], from: usize, p: &str) -> Option<usize> {
+fn starts(s: &[u16], at: usize, p: &str) -> bool { let b = p.as_bytes(); at + b.len() <= s.len() && s[at..at + b.len()].iter().zip(b).all(|(&a, &c)| a == c as u16) }   // s の位置 at が p で始まるか
+fn find(s: &[u16], from: usize, p: &str) -> Option<usize> {   // 位置 from 以降で p が最初に現れる位置
     let b: Vec<u16> = p.encode_utf16().collect();
     if from > s.len() { return None; }
     s[from..].windows(b.len()).position(|w| w == b.as_slice()).map(|i| from + i)
@@ -145,12 +145,12 @@ fn split_ws_comma(s: &[u16]) -> Vec<&[u16]> {
 /// nums: (s || '').trim().split(/[\s,]+/).filter(Boolean).map(Number)
 fn nums(s: Option<&[u16]>) -> Vec<f64> { match s { None => Vec::new(), Some(s) => split_ws_comma(s).into_iter().filter(|x| !x.is_empty()).map(js_number).collect() } }
 type Mat = [f64; 6];
-fn parse_mat(s: Option<&[u16]>) -> Option<Mat> {
+fn parse_mat(s: Option<&[u16]>) -> Option<Mat> {   // 6 つの数の行列の文字を読む (不正なら None)
     let s = s.filter(|x| !x.is_empty())?;
     let v: Vec<f64> = split_ws_comma(s).into_iter().map(js_number).collect();
     if v.len() == 6 && v.iter().all(|x| x.is_finite()) { Some([v[0], v[1], v[2], v[3], v[4], v[5]]) } else { None }
 }
-fn mul(a: &Mat, b: &Mat) -> Mat {
+fn mul(a: &Mat, b: &Mat) -> Mat {   // 2x3 の行列 a と b の積
     [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]]
 }
 /// {StaticResource 名前} の名前 (無ければ空)
@@ -200,7 +200,7 @@ fn xps_color(s: Option<&[u16]>) -> Option<[f64; 4]> {
     }
     None
 }
-fn is_white(c: Option<&[f64; 4]>) -> bool { c.is_some_and(|c| c[0] >= 250.0 && c[1] >= 250.0 && c[2] >= 250.0) }
+fn is_white(c: Option<&[f64; 4]>) -> bool { c.is_some_and(|c| c[0] >= 250.0 && c[1] >= 250.0 && c[2] >= 250.0) }   // 色が白に近い (各成分 250 以上) か
 
 // ---- 形 -----------------------------------------------------------------------------------------
 /// 3 次ベジエ曲線の並び (始点 + 制御点 2 つと終点の組) を 1 区間 16 本の折れ線の点に (始点を除いて out へ)
@@ -214,7 +214,7 @@ fn bezier_into(p: &[f64; 8], out: &mut Vec<f64>) {
 }
 const PI: f64 = std::f64::consts::PI;
 #[allow(clippy::too_many_arguments)]
-fn arc_sample(x0: f64, y0: f64, mut rx: f64, mut ry: f64, rot_deg: f64, large: bool, sweep: bool, x1: f64, y1: f64, out: &mut Vec<f64>) {
+fn arc_sample(x0: f64, y0: f64, mut rx: f64, mut ry: f64, rot_deg: f64, large: bool, sweep: bool, x1: f64, y1: f64, out: &mut Vec<f64>) {   // SVG の弧 (中心でなく端点の指定) を折れ線の点にして out に足す
     if x0 == x1 && y0 == y1 { return; }
     if !(rx > 0.0 && ry > 0.0) { out.push(x1); out.push(y1); return; }
     let r = rot_deg * PI / 180.0; let cs = cos(r); let sn = sin(r);
@@ -325,16 +325,16 @@ fn parse_xps_data(d: &[u16]) -> Result<Vec<Fig>, S> {
 // ---- 書き出し ------------------------------------------------------------------------------------
 struct Out { f: Vec<f64>, s: Vec<u16> }
 impl Out {
-    fn str(&mut self, t: &[u16]) { self.f.push(self.s.len() as f64); self.f.push(t.len() as f64); self.s.extend_from_slice(t); }
-    fn color(&mut self, c: &[f64; 4]) { self.f.extend_from_slice(c); }
+    fn str(&mut self, t: &[u16]) { self.f.push(self.s.len() as f64); self.f.push(t.len() as f64); self.s.extend_from_slice(t); }   // 文字を出力に足す (位置と長さを数の並びに書く)
+    fn color(&mut self, c: &[f64; 4]) { self.f.extend_from_slice(c); }   // 色を出力に足す
 }
-fn finish(o: Out) {
+fn finish(o: Out) {   // 数の並びと文字を結果に出して終える
     unsafe { crate::OUT_F64 = o.f; }
     let mut b = Vec::with_capacity(o.s.len() * 2);
     for c in o.s { b.extend_from_slice(&c.to_le_bytes()); }
     crate::set_result(b);
 }
-fn json_str(o: &mut String, s: &[u16]) { crate::xml::json_str(o, s); }
+fn json_str(o: &mut String, s: &[u16]) { crate::xml::json_str(o, s); }   // 文字を JSON の引用符つきで足す
 
 // ---- manifest・シートの説明・XPS の並び ----------------------------------------------------------
 /// 資源 (href・役割・種類・変換) と、W2D の描画の流れか
@@ -357,7 +357,7 @@ fn res_json(o: &mut String, t: &Tag) -> bool {
 fn contains(s: &[u16], p: &str) -> bool { let b: Vec<u16> = p.encode_utf16().collect(); s.windows(b.len()).any(|w| w == b.as_slice()) }
 /// toLowerCase (英字と、それ以外は Rust の小文字。役割・種類の名前を比べるだけ)
 fn lower(s: &[u16]) -> S { String::from_utf16_lossy(s).to_lowercase().encode_utf16().collect() }
-fn ends_with(s: &[u16], p: &str) -> bool { let b: Vec<u16> = p.encode_utf16().collect(); s.len() >= b.len() && s[s.len() - b.len()..] == b[..] }
+fn ends_with(s: &[u16], p: &str) -> bool { let b: Vec<u16> = p.encode_utf16().collect(); s.len() >= b.len() && s[s.len() - b.len()..] == b[..] }   // s の末尾が p か
 
 /// mode 0: manifest → [[名前, 題, [資源…]]…] (資源 = [href, 変換|null, W2D か, 説明か])。
 /// mode 1: シートの説明 → [順番|null, 名前|null, 幅, 高さ, インチか, [資源…]]。mode 2・3: .fdseq・.fdoc の Source の並び
@@ -462,9 +462,9 @@ pub unsafe extern "C" fn dwfx_page(t: *const u16, n: usize, ref_figs: f64, cap: 
     let mut geom_figs: Option<usize> = None;
     let mut geom_m: Option<Mat> = None;
     let (mut seg_x, mut seg_y) = (0f64, 0f64);
-    fn top(c: &[Mat], neg1: &Option<Mat>, base: &Mat) -> Mat { c.last().copied().or(*neg1).unwrap_or(*base) }
-    fn set<T>(v: &mut Vec<(S, T)>, k: S, x: T) { if let Some(e) = v.iter_mut().find(|e| e.0 == k) { e.1 = x; } else { v.push((k, x)); } }
-    fn get<'a, T>(v: &'a [(S, T)], k: &[u16]) -> Option<&'a T> { v.iter().find(|e| e.0.as_slice() == k).map(|e| &e.1) }
+    fn top(c: &[Mat], neg1: &Option<Mat>, base: &Mat) -> Mat { c.last().copied().or(*neg1).unwrap_or(*base) }   // 行列の積み重ねの一番上 (無ければ neg1、それも無ければ base)
+    fn set<T>(v: &mut Vec<(S, T)>, k: S, x: T) { if let Some(e) = v.iter_mut().find(|e| e.0 == k) { e.1 = x; } else { v.push((k, x)); } }   // 名前 k に値を入れる (あれば替える)
+    fn get<'a, T>(v: &'a [(S, T)], k: &[u16]) -> Option<&'a T> { v.iter().find(|e| e.0.as_slice() == k).map(|e| &e.1) }   // 名前 k の値を引く
     macro_rules! warn { ($kind:expr, $m:expr) => {{ o.f.push(5.0); o.f.push($kind); o.str(&$m); ops += 1; }} }
     macro_rules! new_list { () => {{ lists.push(Vec::new()); lists.len() - 1 }} }
 

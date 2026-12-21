@@ -16,22 +16,22 @@ const PI: f64 = std::f64::consts::PI;
 struct P { x: f64, y: f64, id: f64 }
 struct Out<'a> { o: &'a mut Vec<f64>, s: Vec<u16>, next: f64 }
 impl Out<'_> {
-    fn p(&mut self, x: f64, y: f64) -> P { self.next += 1.0; P { x, y, id: self.next } }
-    fn put(&mut self, q: P) { self.o.push(q.id); self.o.push(q.x); self.o.push(q.y); }
-    fn poly(&mut self, closed: bool, pts: &[P]) { self.o.push(1.0); self.o.push(if closed { 1.0 } else { 0.0 }); self.o.push(pts.len() as f64); for q in pts { self.put(*q); } }
-    fn line(&mut self, a: P, b: P) { self.o.push(2.0); self.put(a); self.put(b); }
-    fn solid(&mut self, a: P, b: P, c: P) { self.o.push(3.0); self.put(a); self.put(b); self.put(c); }
-    fn insert(&mut self, at: P, sx: f64, sy: f64, rot: f64) { self.o.push(4.0); self.put(at); self.o.extend_from_slice(&[sx, sy, rot]); }
+    fn p(&mut self, x: f64, y: f64) -> P { self.next += 1.0; P { x, y, id: self.next } }   // 新しい点 (通し番号つき) を作る
+    fn put(&mut self, q: P) { self.o.push(q.id); self.o.push(q.x); self.o.push(q.y); }   // 点の番号と座標を出力に足す
+    fn poly(&mut self, closed: bool, pts: &[P]) { self.o.push(1.0); self.o.push(if closed { 1.0 } else { 0.0 }); self.o.push(pts.len() as f64); for q in pts { self.put(*q); } }   // 折れ線 (種類 1) を出力に足す
+    fn line(&mut self, a: P, b: P) { self.o.push(2.0); self.put(a); self.put(b); }   // 線分 (種類 2) を出力に足す
+    fn solid(&mut self, a: P, b: P, c: P) { self.o.push(3.0); self.put(a); self.put(b); self.put(c); }   // 塗りつぶし三角形 (種類 3) を出力に足す
+    fn insert(&mut self, at: P, sx: f64, sy: f64, rot: f64) { self.o.push(4.0); self.put(at); self.o.extend_from_slice(&[sx, sy, rot]); }   // 部品の挿入 (種類 4、位置・拡大・回転) を出力に足す
     #[allow(clippy::too_many_arguments)]
-    fn text(&mut self, at: P, h: f64, rot: f64, wf: f64, ha: f64, va: f64, align: Option<P>, s: &[u16]) {
+    fn text(&mut self, at: P, h: f64, rot: f64, wf: f64, ha: f64, va: f64, align: Option<P>, s: &[u16]) {   // 文字 (種類 5) を出力に足す
         self.o.push(5.0); self.put(at); self.o.extend_from_slice(&[h, rot, wf, ha, va]);
         match align { Some(q) => { self.o.push(1.0); self.put(q); } None => self.o.push(0.0) }
         self.o.push(self.s.len() as f64); self.o.push(s.len() as f64);
         self.s.extend_from_slice(s);
     }
 }
-fn finite(q: P) -> bool { q.x.is_finite() && q.y.is_finite() }
-fn u16s(s: &str) -> Vec<u16> { s.encode_utf16().collect() }
+fn finite(q: P) -> bool { q.x.is_finite() && q.y.is_finite() }   // 座標が有限か
+fn u16s(s: &str) -> Vec<u16> { s.encode_utf16().collect() }   // 文字列を UTF-16 の列にする
 fn ws16(c: u16) -> bool { char::from_u32(c as u32).is_some_and(js_ws) }
 /// s.trim()
 fn trim(s: &[u16]) -> &[u16] {
@@ -48,8 +48,8 @@ fn cp_count(s: &[u16]) -> usize {
 }
 /// s.replace(/[\x00-\x1f]/g, '')
 fn strip_ctl(s: &[u16]) -> Vec<u16> { s.iter().copied().filter(|&c| c >= 0x20).collect() }
-fn is_alpha(c: u16) -> bool { (b'A' as u16..=b'Z' as u16).contains(&c) || (b'a' as u16..=b'z' as u16).contains(&c) }
-fn ieq(c: u16, b: u8) -> bool { c < 128 && (c as u8).eq_ignore_ascii_case(&b) }
+fn is_alpha(c: u16) -> bool { (b'A' as u16..=b'Z' as u16).contains(&c) || (b'a' as u16..=b'z' as u16).contains(&c) }   // ASCII の英字か
+fn ieq(c: u16, b: u8) -> bool { c < 128 && (c as u8).eq_ignore_ascii_case(&b) }   // UTF-16 の字 c が ASCII の b と (大文字小文字を区別せず) 等しいか
 
 /// 矢印 1 つ (annotArrow)。block は名前 (None・空は既定の三角)
 fn arrow(o: &mut Out, tip: P, from: P, size: f64, block: Option<&[u16]>) {
@@ -243,7 +243,7 @@ fn ole(o: &mut Out, d: &[f64], name: Option<&[u16]>) {   // OLE の貼り付け�
     match name { Some(n) if !n.is_empty() => s.extend(strip_ctl(n)), _ => s.extend(u16s("OLE")) }
     o.text(at, h, 0.0, 1.0, 0.0, 0.0, None, &s);
 }
-fn shape(o: &mut Out, d: &[f64]) {
+fn shape(o: &mut Out, d: &[f64]) {   // 図形データ d (位置・大きさ・回転で始まる) から形を作って出力に足す
     let (ix, iy, size, rot) = (d[0], d[1], d[2], d[3]);
     if !(ix.is_finite() && iy.is_finite() && size > 0.0 && size.is_finite()) { return; }
     let a = (if rot.is_finite() { rot } else { 0.0 }) * PI / 180.0;
@@ -291,7 +291,7 @@ fn arc_char_w(c: u32) -> f64 {
     if (b'A' as u32..=b'Z' as u32).contains(&c) || (c < 128 && b"mwMW@%".contains(&(c as u8))) { return 0.75; }
     0.6
 }
-fn or0(v: f64) -> f64 { if v != 0.0 && !v.is_nan() { v } else { 0.0 } }
+fn or0(v: f64) -> f64 { if v != 0.0 && !v.is_nan() { v } else { 0.0 } }   // NaN や 0 を 0 にそろえる
 fn arc_text(o: &mut Out, d: &[f64], text: &[u16]) {   // 弧に沿った文字を、中心・半径・始終の角度・字間・向きに従って 1 字ずつの置き場にする
     let (cx, cy, radius, sdeg, edeg, height, wf0, char_sp, off_arc, off_right, off_left) = (d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[8], d[9], d[10]);
     let (reverse, direction, align, position) = (d[11] != 0.0, d[12], d[13], d[14]);
@@ -474,7 +474,7 @@ fn mtext_bg(o: &mut Out, d: &[f64], text: &[u16]) {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn cad_annot_build(kind: u32, ptr: *const f64, n: usize, tp: *const u16, tn: isize) {
+pub unsafe extern "C" fn cad_annot_build(kind: u32, ptr: *const f64, n: usize, tp: *const u16, tn: isize) {   // 注記図形 (kind) を作って出力に出す (tn が負なら文字なし)
     let d = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
     let t: Option<&[u16]> = if tn < 0 { None } else if tn == 0 { Some(&[][..]) } else { Some(std::slice::from_raw_parts(tp, tn as usize)) };
     let ov = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);

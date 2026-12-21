@@ -8,15 +8,15 @@ use std::sync::OnceLock;
 use unicode_normalization::UnicodeNormalization;
 
 pub(crate) type S = Vec<u16>;
-pub(crate) fn w(s: &str) -> S { s.encode_utf16().collect() }
-pub(crate) fn eqs(a: &[u16], b: &str) -> bool { a.iter().copied().eq(b.encode_utf16()) }
-pub(crate) fn find(h: &[u16], n: &[u16], from: usize) -> Option<usize> {
+pub(crate) fn w(s: &str) -> S { s.encode_utf16().collect() }   // &str を UTF-16 の列にする
+pub(crate) fn eqs(a: &[u16], b: &str) -> bool { a.iter().copied().eq(b.encode_utf16()) }   // UTF-16 の列 a が文字列 b と等しいか
+pub(crate) fn find(h: &[u16], n: &[u16], from: usize) -> Option<usize> {   // h の位置 from 以降で n が最初に現れる位置
     if n.is_empty() { return Some(from.min(h.len())); }
     if h.len() < n.len() { return None; }
     (from..=h.len() - n.len()).find(|&i| &h[i..i + n.len()] == n)
 }
-pub(crate) fn contains(h: &[u16], n: &[u16]) -> bool { find(h, n, 0).is_some() }
-pub(crate) fn ends(h: &[u16], n: &str) -> bool { let n = w(n); h.len() >= n.len() && h[h.len() - n.len()..] == n[..] }
+pub(crate) fn contains(h: &[u16], n: &[u16]) -> bool { find(h, n, 0).is_some() }   // h の中に n があるか
+pub(crate) fn ends(h: &[u16], n: &str) -> bool { let n = w(n); h.len() >= n.len() && h[h.len() - n.len()..] == n[..] }   // h の末尾が n か
 pub(crate) fn starts(h: &[u16], n: &str) -> bool { let n = w(n); h.len() >= n.len() && h[..n.len()] == n[..] }
 /// toUpperCase (字が対になっていないサロゲートは変えない)
 pub(crate) fn upper(v: &[u16]) -> S {
@@ -30,20 +30,20 @@ pub(crate) fn upper(v: &[u16]) -> S {
 pub(crate) fn trim(v: &[u16]) -> &[u16] { crate::xml::trim(v) }
 /// 行の終わり (正規表現の . が越えない字)
 pub(crate) fn line_end(c: u16) -> bool { matches!(c, 0x0A | 0x0D | 0x2028 | 0x2029) }
-fn digit(c: u16) -> bool { (0x30..=0x39).contains(&c) }
-fn upper_az(c: u16) -> bool { (0x41..=0x5A).contains(&c) }
+fn digit(c: u16) -> bool { (0x30..=0x39).contains(&c) }   // ASCII の数字か
+fn upper_az(c: u16) -> bool { (0x41..=0x5A).contains(&c) }   // ASCII の大文字か
 fn an(c: u16) -> bool { digit(c) || upper_az(c) }
 /// 字の数 (Array.from(s).length。サロゲートの対は 1 字)
 pub(crate) fn cp_len(v: &[u16]) -> usize { char::decode_utf16(v.iter().copied()).count() }
 /// 全角の数字を半角に
 fn fw_digits(v: &[u16]) -> S { v.iter().map(|&c| if (0xFF10..=0xFF19).contains(&c) { c - 0xFEE0 } else { c }).collect() }
-pub(crate) fn nfkc(v: &[u16]) -> S { w(&String::from_utf16_lossy(v).nfkc().collect::<String>()) }
+pub(crate) fn nfkc(v: &[u16]) -> S { w(&String::from_utf16_lossy(v).nfkc().collect::<String>()) }   // NFKC で正規化する
 
 // ---- 地方公共団体コード (lg_codes.txt。総務省「全国地方公共団体コード」令和 6 年 1 月 1 日現在を加工。政府標準利用規約 第 2.0 版) ----
 // 形: 都道府県ごとに 1 行、「都道府県名|市区町村コードの後ろ 3 桁 + 名前,…」。行の並びがコードの上 2 桁 (01〜47) の順
 pub(crate) const LG_CODES_AS_OF: &str = "令和 6 年 1 月 1 日";
 static LG: OnceLock<HashMap<[u8; 5], (&'static str, &'static str)>> = OnceLock::new();
-fn lg_table() -> &'static HashMap<[u8; 5], (&'static str, &'static str)> {
+fn lg_table() -> &'static HashMap<[u8; 5], (&'static str, &'static str)> {   // lg_codes.txt から 5 文字の符号 → 名前の組の表を作る (最初に使うとき)
     LG.get_or_init(|| {
         let mut m = HashMap::new();
         for (i, row) in include_str!("lg_codes.txt").lines().enumerate() {
@@ -232,7 +232,7 @@ pub(crate) const SOIL_TEST_CODES: &[(&str, &str, &str, &str)] = &[
 ];
 /// R8.2 の正誤表で消えた試験の名前 (コードは残り、別の試験を指すようになったもの)
 pub(crate) const SOIL_TEST_RENAMED: &[(&str, &str)] = &[("B2564", "パルス透過法による岩石の超音波速度測定")];
-pub(crate) fn soil_row(code: &[u16]) -> Option<&'static (&'static str, &'static str, &'static str, &'static str)> {
+pub(crate) fn soil_row(code: &[u16]) -> Option<&'static (&'static str, &'static str, &'static str, &'static str)> {   // 土質試験の符号から表の行を引く
     SOIL_TEST_CODES.iter().find(|r| eqs(code, r.0))
 }
 pub(crate) fn soil_renamed(code: &[u16]) -> Option<&'static str> { SOIL_TEST_RENAMED.iter().find(|r| eqs(code, r.0)).map(|r| r.1) }
@@ -423,7 +423,7 @@ pub(crate) fn cad_name_label(file: &[u16], geology: bool) -> S {
 // JIS X 0208 の文字の集まり (Shift_JIS の 1〜8 区・16〜84 区を、ブラウザーの Shift_JIS の読み (WHATWG) で文字にしたもの)。ASCII と半角カナの
 // ほかで、この集まりに無い字を機種依存文字とする。丸数字・ローマ数字・括弧付き・単位の組文字 (IZON の範囲) は先に見る
 static JIS: OnceLock<Vec<u64>> = OnceLock::new();
-fn jis_has(c: u32) -> bool {
+fn jis_has(c: u32) -> bool {   // JIS X 0208 にある文字か
     if c > 0xFFFF { return false; }
     let t = JIS.get_or_init(|| {
         let mut set = vec![0u64; 0x10000 / 64];
@@ -518,7 +518,7 @@ pub(crate) fn parse_dtd_list(text: &[u16]) -> Vec<(S, DtdElem)> {
     }
     out
 }
-fn dtd_model(model: &[u16]) -> DtdElem {
+fn dtd_model(model: &[u16]) -> DtdElem {   // DTD の要素の内容モデルを読む (#PCDATA の有無など)
     let pcdata = contains(model, &w("#PCDATA"));
     let mut required = Vec::new();
     let mut inner: &[u16] = model;
@@ -550,4 +550,4 @@ fn dtd_model(model: &[u16]) -> DtdElem {
     }
     DtdElem { required, pcdata }
 }
-pub(crate) fn parse_dtd(text: &[u16]) -> HashMap<S, DtdElem> { parse_dtd_list(text).into_iter().collect() }
+pub(crate) fn parse_dtd(text: &[u16]) -> HashMap<S, DtdElem> { parse_dtd_list(text).into_iter().collect() }   // DTD の文字から要素の表を作る
