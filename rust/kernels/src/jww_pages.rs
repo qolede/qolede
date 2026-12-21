@@ -68,7 +68,7 @@ fn row_separators(d: &In, paper_w: f64, paper_h: f64) -> Option<Vec<f64>> {
     Some(splits)
 }
 
-fn pages_from_grid(d: &In, paper_w: f64, paper_h: f64, xs: &[f64], ys: &[f64]) -> Vec<Page> {
+fn pages_from_grid(d: &In, paper_w: f64, paper_h: f64, xs: &[f64], ys: &[f64]) -> Vec<Page> {   // 縦横の区切り xs・ys の格子にそってページに分ける
     let (nx, ny) = (xs.len() - 1, ys.len() - 1);
     let mut cells: Vec<Vec<usize>> = vec![Vec::new(); nx * ny];
     let find = |v: f64, s: &[f64]| -> Option<usize> {
@@ -98,7 +98,7 @@ fn pages_from_grid(d: &In, paper_w: f64, paper_h: f64, xs: &[f64], ys: &[f64]) -
     out
 }
 
-fn pages_from_separators(d: &In, paper_w: f64, paper_h: f64, sep: &(Vec<f64>, f64, f64)) -> Vec<Page> {
+fn pages_from_separators(d: &In, paper_w: f64, paper_h: f64, sep: &(Vec<f64>, f64, f64)) -> Vec<Page> {   // 区切りの線にそってページに分ける (行の区切りも見つかれば格子で分ける)
     if let Some(rows) = row_separators(d, paper_w, paper_h) { return pages_from_grid(d, paper_w, paper_h, &sep.0, &rows); }
     let splits = &sep.0;
     let cy = (sep.1 + sep.2) / 2.0;
@@ -113,7 +113,7 @@ fn pages_from_separators(d: &In, paper_w: f64, paper_h: f64, sep: &(Vec<f64>, f6
     out
 }
 
-fn pages_fixed_grid(d: &In, paper_w: f64, paper_h: f64, min_x: f64, max_x: f64, min_y: f64, max_y: f64) -> Vec<Page> {
+fn pages_fixed_grid(d: &In, paper_w: f64, paper_h: f64, min_x: f64, max_x: f64, min_y: f64, max_y: f64) -> Vec<Page> {   // 用紙の大きさごとの固定の格子でページに分ける
     let i_min = ((min_x + paper_w / 2.0) / paper_w).floor();
     let i_max = ((max_x + paper_w / 2.0 - 0.001) / paper_w).floor();
     let j_min = ((min_y + paper_h / 2.0) / paper_h).floor();
