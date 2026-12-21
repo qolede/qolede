@@ -16,13 +16,13 @@ const PAT_FILL: &str = "#d9c7a3";
 const PAT_ROCK: &str = "#bdbdbd";
 const PAT_OTHER: &str = "#e3e3e3";
 
-fn n(v: f64) -> String { js_num_str(v) }
-fn jround(x: f64) -> f64 { if !x.is_finite() { return x; } let r = x.floor(); if x - r >= 0.5 { r + 1.0 } else { r } }
-fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a >= b { a } else { b } }
-fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a <= b { a } else { b } }
-fn u16len(s: &str) -> f64 { s.encode_utf16().count() as f64 }
-fn esc(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }
-fn esct(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;") }
+fn n(v: f64) -> String { js_num_str(v) }   // 数を JS と同じ文字にする
+fn jround(x: f64) -> f64 { if !x.is_finite() { return x; } let r = x.floor(); if x - r >= 0.5 { r + 1.0 } else { r } }   // JS の Math.round
+fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a >= b { a } else { b } }   // JS の Math.max (NaN は NaN)
+fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a <= b { a } else { b } }   // JS の Math.min (NaN は NaN)
+fn u16len(s: &str) -> f64 { s.encode_utf16().count() as f64 }   // UTF-16 での文字の長さ
+fn esc(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }   // 属性値用に & < > " を逃がす
+fn esct(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;") }   // 本文用に & < > を逃がす
 
 /// 全角を 2、半角を 1 と数えて、幅 (半角の数) で折り返す
 fn wrap(s: &str, cols: f64) -> Vec<String> {
@@ -57,8 +57,8 @@ fn defs() -> String {
 
 struct Rd<'a> { g: &'a [f64], i: usize, st: std::vec::IntoIter<String> }
 impl Rd<'_> {
-    fn f(&mut self) -> f64 { let v = self.g.get(self.i).copied().unwrap_or(0.0); self.i += 1; v }
-    fn s(&mut self) -> String { self.st.next().unwrap_or_default() }
+    fn f(&mut self) -> f64 { let v = self.g.get(self.i).copied().unwrap_or(0.0); self.i += 1; v }   // 次の数を 1 つ読む (足りなければ 0)
+    fn s(&mut self) -> String { self.st.next().unwrap_or_default() }   // 次の文字列を 1 つ読む (無ければ空)
 }
 struct Band { top: f64, bottom: f64, text: String }
 
@@ -81,7 +81,7 @@ impl Out {
     }
 }
 
-fn build(g: &[f64], sb: &[u8]) -> String {
+fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb から SVG を組み立てる
     let all = String::from_utf8_lossy(sb).into_owned();
     let st: Vec<String> = all.split('\0').map(|s| s.to_string()).collect();
     let mut r = Rd { g, i: 0, st: st.into_iter() };
@@ -257,7 +257,7 @@ fn build(g: &[f64], sb: &[u8]) -> String {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn boring_svg(nums: *const f64, nn: usize, strs: *const u8, ns: usize) {
+pub unsafe extern "C" fn boring_svg(nums: *const f64, nn: usize, strs: *const u8, ns: usize) {   // ボーリング柱状図の SVG を作って結果に出す
     let nums: &[f64] = if nn == 0 { &[] } else { std::slice::from_raw_parts(nums, nn) };
     let strs: &[u8] = if ns == 0 { &[] } else { std::slice::from_raw_parts(strs, ns) };
     set_result(build(nums, strs).into_bytes());

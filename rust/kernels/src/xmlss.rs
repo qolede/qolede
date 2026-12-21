@@ -11,7 +11,7 @@ const SS: &str = "urn:schemas-microsoft-com:office:spreadsheet";
 const HTML40: &str = "http://www.w3.org/TR/REC-html40";
 
 type S = Vec<u16>;
-fn t(s: &[u16]) -> String { String::from_utf16_lossy(s) }
+fn t(s: &[u16]) -> String { String::from_utf16_lossy(s) }   // UTF-16 の列を文字列にする
 
 /// ss: の属性 (名前空間の付かない同じ名前も見る)
 fn sa(d: &Doc, e: Option<usize>, name: &str) -> Option<S> {
@@ -42,8 +42,8 @@ pub(crate) fn clean_font(n: Option<&[u16]>) -> Option<S> {
 }
 /// JS の Math.round
 pub(crate) use crate::jsnum::js_round;   // 【変更 0.9911】JS の Math.round は jsnum.rs (1 か所)
-pub(crate) fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a == b { if a.is_sign_positive() { a } else { b } } else if a > b { a } else { b } }
-pub(crate) fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a == b { if a.is_sign_negative() { a } else { b } } else if a < b { a } else { b } }
+pub(crate) fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a == b { if a.is_sign_positive() { a } else { b } } else if a > b { a } else { b } }   // JS の Math.max (NaN は NaN、+0 は -0 より大きい)
+pub(crate) fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a == b { if a.is_sign_negative() { a } else { b } } else if a < b { a } else { b } }   // JS の Math.min (NaN は NaN、-0 は +0 より小さい)
 
 #[derive(Clone, PartialEq)]
 struct Border { style: &'static str, color: S }
@@ -65,8 +65,8 @@ fn border(line: Option<&S>, weight: Option<&S>, color: Option<&S>) -> Option<Bor
 
 #[derive(Clone, Default)]
 struct Props { font: Vec<(&'static str, S)>, align: Vec<(&'static str, S)>, border: Vec<(&'static str, Option<Border>)>, fill: Option<Option<S>>, fmt: Option<S> }
-fn get<'a, T>(m: &'a [(&'static str, T)], k: &str) -> Option<&'a T> { m.iter().find(|e| e.0 == k).map(|e| &e.1) }
-fn assign<T: Clone>(m: &mut Vec<(&'static str, T)>, src: &[(&'static str, T)]) { for (k, v) in src { if let Some(e) = m.iter_mut().find(|e| e.0 == *k) { e.1 = v.clone(); } else { m.push((k, v.clone())); } } }
+fn get<'a, T>(m: &'a [(&'static str, T)], k: &str) -> Option<&'a T> { m.iter().find(|e| e.0 == k).map(|e| &e.1) }   // 名前 k の値を表から引く
+fn assign<T: Clone>(m: &mut Vec<(&'static str, T)>, src: &[(&'static str, T)]) { for (k, v) in src { if let Some(e) = m.iter_mut().find(|e| e.0 == *k) { e.1 = v.clone(); } else { m.push((k, v.clone())); } } }   // 表 m に src の項目を上書きして足す
 
 const NAMED_FMT: [(&str, &str); 19] = [("General", "General"), ("General Number", "General"), ("General Date", "yyyy/m/d h:mm"), ("Long Date", "yyyy\"年\"m\"月\"d\"日\""),
     ("Medium Date", "dd-mmm-yy"), ("Short Date", "yyyy/m/d"), ("Long Time", "h:mm:ss"), ("Medium Time", "h:mm AM/PM"), ("Short Time", "h:mm"),
@@ -229,7 +229,7 @@ fn date_serial(s: &[u16], date1904: bool) -> Option<f64> {
     if date1904 { v -= 1462.0; }
     Some(js_round(v * 864e5) / 864e5)
 }
-fn col_name(c: f64) -> S {
+fn col_name(c: f64) -> S {   // 列番号 (1 始まり) を A・B・…・AA の列名にする
     let mut out: S = Vec::new();
     let mut n = c;
     while n > 0.0 { let k = (n - 1.0) % 26.0; out.insert(0, ((65.0 + k) as i64).rem_euclid(65536) as u16); n = ((n - 1.0) / 26.0).floor(); }
@@ -353,7 +353,7 @@ fn rich_walk(d: &Doc, el: usize, f: usize, depth: u32, fonts: &mut Vec<Font>, ou
         rich_walk(d, e, g, depth + 1, fonts, out, base);
     }
 }
-fn push_run(out: &mut Rich, s: &[u16], f: usize) {
+fn push_run(out: &mut Rich, s: &[u16], f: usize) {   // 書式 f の文字を足す (直前が同じ書式なら続ける)
     if s.is_empty() { return; }
     match out.runs.last_mut() { Some(l) if l.1 == f => l.0.extend_from_slice(s), _ => out.runs.push((s.to_vec(), f)) }
 }
@@ -395,7 +395,7 @@ impl Book<'_> {
         }
         self.merged.get(id).cloned().unwrap_or_default()
     }
-    fn xf_for(&mut self, id: Option<&S>) -> usize {
+    fn xf_for(&mut self, id: Option<&S>) -> usize {   // スタイル ID に対応する書式の番号を返す (無ければ 0)
         let Some(id) = id.filter(|x| !x.is_empty()) else { return 0 };
         if let Some(&k) = self.xf_idx.get(id) { return k; }
         if !self.style_els.contains_key(id) { self.xf_idx.insert(id.clone(), 0); return 0; }
@@ -405,7 +405,7 @@ impl Book<'_> {
         self.xf_idx.insert(id.clone(), self.xfs.len() - 1);
         self.xfs.len() - 1
     }
-    fn visible_xf(&self, s: usize) -> bool { self.xfs.get(s).is_some_and(|x| x.fill.is_some() || x.border.is_some() || x.align.is_some_and(|a| a.0 == Some("centerContinuous"))) }
+    fn visible_xf(&self, s: usize) -> bool { self.xfs.get(s).is_some_and(|x| x.fill.is_some() || x.border.is_some() || x.align.is_some_and(|a| a.0 == Some("centerContinuous"))) }   // 書式 s に塗り・罫線・選択範囲内中央があるか
 
     /// Worksheet の Table (列・行・セル・結合・リンク) を読んでシートの JSON に (幅は pt)
     fn table(&mut self, ws: usize, opt: Option<usize>, date1904: bool, lim: &Lim) -> String {

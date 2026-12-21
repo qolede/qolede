@@ -6,11 +6,11 @@
 
 use crate::xml::{js_ws, json_str, trim};
 
-fn u(s: &str) -> Vec<u16> { s.encode_utf16().collect() }
-fn is_w(c: u16) -> bool { (0x30..=0x39).contains(&c) || (0x41..=0x5A).contains(&c) || (0x61..=0x7A).contains(&c) || c == 0x5F }
-fn name_ch(c: u16) -> bool { is_w(c) || c == 0x2E || c == 0x2D }
-fn at(s: &[u16], i: usize, w: &[u16]) -> bool { i + w.len() <= s.len() && s[i..i + w.len()] == *w }
-fn find(s: &[u16], from: usize, w: &[u16]) -> Option<usize> {
+fn u(s: &str) -> Vec<u16> { s.encode_utf16().collect() }   // &str を UTF-16 の列にする
+fn is_w(c: u16) -> bool { (0x30..=0x39).contains(&c) || (0x41..=0x5A).contains(&c) || (0x61..=0x7A).contains(&c) || c == 0x5F }   // 英数字か下線か
+fn name_ch(c: u16) -> bool { is_w(c) || c == 0x2E || c == 0x2D }   // 名前に使える字 (英数字・下線・. ・-) か
+fn at(s: &[u16], i: usize, w: &[u16]) -> bool { i + w.len() <= s.len() && s[i..i + w.len()] == *w }   // s の位置 i が w と一致するか
+fn find(s: &[u16], from: usize, w: &[u16]) -> Option<usize> {   // 位置 from 以降で w が最初に現れる位置
     if w.is_empty() { return Some(from.min(s.len())); }
     let mut i = from;
     while i + w.len() <= s.len() { if s[i..i + w.len()] == *w { return Some(i); } i += 1; }
@@ -22,8 +22,8 @@ fn bnd(s: &[u16], i: usize) -> bool {
     let b = i < s.len() && is_w(s[i]);
     a != b
 }
-fn lower(c: u16) -> u16 { if (0x41..=0x5A).contains(&c) { c + 32 } else { c } }
-fn at_ci(s: &[u16], i: usize, w: &str) -> bool { let w = u(w); i + w.len() <= s.len() && (0..w.len()).all(|k| lower(s[i + k]) == lower(w[k])) }
+fn lower(c: u16) -> u16 { if (0x41..=0x5A).contains(&c) { c + 32 } else { c } }   // ASCII の大文字を小文字にする
+fn at_ci(s: &[u16], i: usize, w: &str) -> bool { let w = u(w); i + w.len() <= s.len() && (0..w.len()).all(|k| lower(s[i + k]) == lower(w[k])) }   // s の位置 i が w と (大文字小文字を区別せず) 一致するか
 
 /// fulltext.ts の decodeXmlEntities (&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-f]+); を大小の字を問わず)
 pub(crate) fn decode_ents(s: &[u16]) -> Vec<u16> {
@@ -158,7 +158,7 @@ fn rdf_lis(s: &[u16]) -> Vec<Option<(usize, usize)>> {
     }
     out
 }
-fn rdf_li_any(s: &[u16]) -> bool { let o = u("<rdf:li"); let mut i = 0; while let Some(p) = find(s, i, &o) { if bnd(s, p + o.len()) { return true; } i = p + 1; } false }
+fn rdf_li_any(s: &[u16]) -> bool { let o = u("<rdf:li"); let mut i = 0; while let Some(p) = find(s, i, &o) { if bnd(s, p + o.len()) { return true; } i = p + 1; } false }   // <rdf:li があるか (後ろが名前の続きでないもの)
 
 const LABELS: [(&str, &str); 15] = [
     ("ConstructionName", "工事名"), ("Contructor", "受注者"), ("Constructor", "受注者"), ("Contractor", "受注者"),
@@ -166,11 +166,11 @@ const LABELS: [(&str, &str); 15] = [
     ("MiddleClassification", "種別"), ("SmallClassification", "細別"), ("Title", "写真タイトル"), ("ClassificationRemarks", "工種区分予備"),
     ("ShootingSpot", "撮影箇所"), ("IsRepresentative", "代表写真"), ("IsFrequencyOfSubmission", "提出頻度写真"), ("ContractorRemarks", "受注者説明文"),
 ];
-fn eqs(a: &[u16], b: &str) -> bool { let b = u(b); a == &b[..] }
+fn eqs(a: &[u16], b: &str) -> bool { let b = u(b); a == &b[..] }   // UTF-16 の列が文字列と等しいか
 
 struct Measure { cls: Vec<u16>, name: Vec<u16>, design: Vec<u16>, measured: Vec<u16>, unit: Vec<u16> }
 pub(crate) struct Board { items: Vec<(Vec<u16>, Vec<u16>)>, terms: Vec<(Vec<u16>, Vec<u16>)>, measures: Vec<Measure>, vendor: Vec<(Vec<u16>, Vec<u16>)>, vendor_name: Vec<u16> }
-fn empty_board() -> Board { Board { items: Vec::new(), terms: Vec::new(), measures: Vec::new(), vendor: Vec::new(), vendor_name: Vec::new() } }
+fn empty_board() -> Board { Board { items: Vec::new(), terms: Vec::new(), measures: Vec::new(), vendor: Vec::new(), vendor_name: Vec::new() } }   // 空の黒板 (Board) を作る
 
 /// <P:tag\b[^>]*>([\s\S]*?)</P:tag> を全部 (開きの位置, 中身の始め, 中身の終わり, 終わり)
 fn blocks(s: &[u16], p: &[u16], tag: &str) -> Vec<(usize, usize, usize, usize)> {
@@ -357,7 +357,7 @@ fn board_from_apps(apps: &[(u8, &[u8])]) -> Option<Board> {
     if let Some(rows) = vendor { if !rows.is_empty() { b.vendor = rows; b.vendor_name = u("蔵衛門"); } }
     if b.items.is_empty() && b.measures.is_empty() && b.vendor.is_empty() { None } else { Some(b) }
 }
-fn put_board(b: Option<Board>) {
+fn put_board(b: Option<Board>) {   // 黒板 (無ければ null) を JSON にして結果に出す
     let mut o = String::new();
     match b {
         None => o.push_str("null"),
@@ -379,8 +379,8 @@ fn put_board(b: Option<Board>) {
     }
     crate::set_result(o.into_bytes());
 }
-fn sl16<'a>(t: *const u16, n: usize) -> &'a [u16] { if n == 0 { &[] } else { unsafe { std::slice::from_raw_parts(t, n) } } }
-fn sl8<'a>(p: *const u8, n: usize) -> &'a [u8] { if n == 0 { &[] } else { unsafe { std::slice::from_raw_parts(p, n) } } }
+fn sl16<'a>(t: *const u16, n: usize) -> &'a [u16] { if n == 0 { &[] } else { unsafe { std::slice::from_raw_parts(t, n) } } }   // JS から渡された (位置, 個数) を UTF-16 の列として見る
+fn sl8<'a>(p: *const u8, n: usize) -> &'a [u8] { if n == 0 { &[] } else { unsafe { std::slice::from_raw_parts(p, n) } } }   // JS から渡された (位置, 個数) をバイト列として見る
 
 /// mode 0: JPEG の頭 (boardFromJpeg)、1: 区画の並び ([マーカー 1 バイト, 長さ 4 バイト (LE), 中身]…、boardFromJpegApps)。takeResult = Board の JSON か null
 #[no_mangle]

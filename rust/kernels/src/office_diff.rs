@@ -12,9 +12,9 @@ const DIFF_MAX: usize = 8;
 
 struct Rd<'a> { shape: &'a [f64], pool: &'a [u16], i: usize, at: usize }
 impl<'a> Rd<'a> {
-    fn num(&mut self) -> f64 { let v = self.shape.get(self.i).copied().unwrap_or(0.0); self.i += 1; v }
-    fn cnt(&mut self) -> usize { let v = self.num(); if v > 0.0 { v as usize } else { 0 } }
-    fn opt(&mut self) -> Option<&'a [u16]> {
+    fn num(&mut self) -> f64 { let v = self.shape.get(self.i).copied().unwrap_or(0.0); self.i += 1; v }   // 次の数を 1 つ読む (足りなければ 0)
+    fn cnt(&mut self) -> usize { let v = self.num(); if v > 0.0 { v as usize } else { 0 } }   // 次の個数を読む (負なら 0)
+    fn opt(&mut self) -> Option<&'a [u16]> {   // 次の文字 (位置と長さ) を読む (無ければ None)
         let n = self.num();
         if n < 0.0 { return None; }
         let n = n as usize;
@@ -23,8 +23,8 @@ impl<'a> Rd<'a> {
         self.at = e;
         Some(s)
     }
-    fn s(&mut self) -> &'a [u16] { self.opt().unwrap_or(&[]) }
-    fn list(&mut self) -> Vec<&'a [u16]> { let n = self.cnt(); (0..n).map(|_| self.s()).collect() }
+    fn s(&mut self) -> &'a [u16] { self.opt().unwrap_or(&[]) }   // 次の文字を読む (無ければ空)
+    fn list(&mut self) -> Vec<&'a [u16]> { let n = self.cnt(); (0..n).map(|_| self.s()).collect() }   // 個数つきの文字の並びを読む
 }
 
 fn u(s: &str) -> Vec<u16> { s.encode_utf16().collect() }
@@ -43,17 +43,17 @@ fn q(s: Option<&[u16]>) -> Vec<u16> {
 }
 struct Out { lines: Vec<Vec<u16>> }
 impl Out {
-    fn line(parts: &[&[u16]]) -> Vec<u16> { let mut o = Vec::new(); for p in parts { o.extend_from_slice(p); } o }
-    fn finish(self) {
+    fn line(parts: &[&[u16]]) -> Vec<u16> { let mut o = Vec::new(); for p in parts { o.extend_from_slice(p); } o }   // 文字の断片をつないで 1 行にする
+    fn finish(self) {   // 結果を出して作業の置き場を空にする
         text_clear();
         let mut f = Vec::with_capacity(self.lines.len() * 2);
         for l in &self.lines { let (p, n) = text_push_u16(l); f.push(p); f.push(n); }
         unsafe { OUT_F64 = f; }
     }
 }
-fn n(v: f64) -> Vec<u16> { u(&js_num_str(v)) }
+fn n(v: f64) -> Vec<u16> { u(&js_num_str(v)) }   // 数を JS と同じ文字にする
 
-fn seq_diff(a: &[&[u16]], b: &[&[u16]], what: &[u16]) -> Vec<Vec<u16>> {
+fn seq_diff(a: &[&[u16]], b: &[&[u16]], what: &[u16]) -> Vec<Vec<u16>> {   // 2 つの行の並び a・b の差を what の見出しで出す
     let mut s = 0;
     while s < a.len() && s < b.len() && a[s] == b[s] { s += 1; }
     let (mut ea, mut eb) = (a.len(), b.len());
@@ -75,13 +75,13 @@ fn seq_diff(a: &[&[u16]], b: &[&[u16]], what: &[u16]) -> Vec<Vec<u16>> {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn diff_seq(pool: *const u16, pool_len: usize, shape: *const f64, shape_len: usize) {
+pub unsafe extern "C" fn diff_seq(pool: *const u16, pool_len: usize, shape: *const f64, shape_len: usize) {   // 並びの差を求めて結果に出す
     let mut r = rd(pool, pool_len, shape, shape_len);
     let a = r.list(); let b = r.list(); let what = r.s();
     Out { lines: seq_diff(&a, &b, what) }.finish();
 }
 
-unsafe fn rd<'a>(pool: *const u16, pool_len: usize, shape: *const f64, shape_len: usize) -> Rd<'a> {
+unsafe fn rd<'a>(pool: *const u16, pool_len: usize, shape: *const f64, shape_len: usize) -> Rd<'a> {   // JS から渡された文字の置き場 (pool) と形 (shape) を読む手を作る
     let pool: &[u16] = if pool_len == 0 { &[] } else { std::slice::from_raw_parts(pool, pool_len) };
     let shape: &[f64] = if shape_len == 0 { &[] } else { std::slice::from_raw_parts(shape, shape_len) };
     Rd { shape, pool, i: 0, at: 0 }
@@ -90,7 +90,7 @@ unsafe fn rd<'a>(pool: *const u16, pool_len: usize, shape: *const f64, shape_len
 const PDF_INFO: [&str; 6] = ["表題", "作成者", "作成ソフト", "PDF 変換", "作成日時", "更新日時"];
 
 #[no_mangle]
-pub unsafe extern "C" fn diff_pdf(pool: *const u16, pool_len: usize, shape: *const f64, shape_len: usize) {
+pub unsafe extern "C" fn diff_pdf(pool: *const u16, pool_len: usize, shape: *const f64, shape_len: usize) {   // PDF の差を求めて結果に出す
     let mut r = rd(pool, pool_len, shape, shape_len);
     let (ap, bp) = (r.num(), r.num());
     let pa = r.list(); let pb = r.list();
@@ -116,7 +116,7 @@ pub unsafe extern "C" fn diff_pdf(pool: *const u16, pool_len: usize, shape: *con
 }
 
 struct Sheet<'a> { name: &'a [u16], cells: Vec<(&'a [u16], &'a [u16])>, extra: Vec<&'a [u16]> }
-fn sheets<'a>(r: &mut Rd<'a>) -> Vec<Sheet<'a>> {
+fn sheets<'a>(r: &mut Rd<'a>) -> Vec<Sheet<'a>> {   // シートの並びを読む
     let n = r.cnt();
     (0..n).map(|_| {
         let name = r.s();
