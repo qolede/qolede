@@ -20,8 +20,8 @@ fn hex(r: f64, g: f64, b: f64) -> String {
     let c = |v: f64| js_round(v).clamp(0.0, 255.0) as u8;
     format!("#{:02X}{:02X}{:02X}", c(r), c(g), c(b))
 }
-fn ico_hex(i: f64) -> V { match ico_rgb(i) { Some(c) => V::S(hex(c[0], c[1], c[2])), None => V::Null } }
-fn ico_rgb(i: f64) -> Option<[f64; 3]> {
+fn ico_hex(i: f64) -> V { match ico_rgb(i) { Some(c) => V::S(hex(c[0], c[1], c[2])), None => V::Null } }   // Word の色番号 (ico) を #rrggbb にする (範囲外は null)
+fn ico_rgb(i: f64) -> Option<[f64; 3]> {   // Word の色番号 (0〜16) を RGB にする
     if i >= 0.0 && i < 17.0 && i.fract() == 0.0 { ICO[i as usize].map(|c| [c[0] as f64, c[1] as f64, c[2] as f64]) } else { None }
 }
 /// 前景・背景の色と模様から塗る色 (模様の濃さで混ぜる)。読めない模様なら null
@@ -36,11 +36,11 @@ fn shd_mix(fore: Option<[f64; 3]>, back: Option<[f64; 3]>, ipat: f64) -> V {
 }
 /// JS の ToInt32 (ビット演算の前の値)
 fn i32of(x: f64) -> i32 { if x.is_finite() { (x.trunc().rem_euclid(4294967296.0) as u64 as u32) as i32 } else { 0 } }
-fn shd_css(fore: f64, back: f64, ipat: f64) -> V {
+fn shd_css(fore: f64, back: f64, ipat: f64) -> V {   // 網掛けの前景・背景・模様から CSS の色を決める
     let rgb = |cv: f64| { let v = i32of(cv) as u32; if v >> 24 == 0xFF { None } else { Some([(v & 0xFF) as f64, ((v >> 8) & 0xFF) as f64, ((v >> 16) & 0xFF) as f64]) } };
     shd_mix(rgb(fore), rgb(back), ipat)
 }
-fn shd80_css(v: f64) -> V {
+fn shd80_css(v: f64) -> V {   // Word 97 の網掛けの値から CSS の色を決める
     let v = i32of(v);
     shd_mix(ico_rgb((v & 0x1F) as f64), ico_rgb(((v >> 5) & 0x1F) as f64), ((v >> 10) & 0x3F) as f64)
 }
@@ -54,11 +54,11 @@ fn num(x: f64) -> String { let mut s = String::new(); crate::jsutil::json_num_pu
 #[derive(Clone, Default)]
 struct Rec(Vec<(&'static str, V)>);
 impl Rec {
-    fn set(&mut self, k: &'static str, v: V) { if let Some(e) = self.0.iter_mut().find(|e| e.0 == k) { e.1 = v; } else { self.0.push((k, v)); } }
-    fn get(&self, k: &str) -> Option<&V> { self.0.iter().find(|e| e.0 == k).map(|e| &e.1) }
-    fn truthy(&self, k: &str) -> bool { matches!(self.get(k), Some(V::B(true))) || matches!(self.get(k), Some(V::N(x)) if *x != 0.0 && !x.is_nan()) }
-    fn num(&self, k: &str) -> f64 { match self.get(k) { Some(V::N(x)) => *x, _ => f64::NAN } }
-    fn json(&self) -> String {
+    fn set(&mut self, k: &'static str, v: V) { if let Some(e) = self.0.iter_mut().find(|e| e.0 == k) { e.1 = v; } else { self.0.push((k, v)); } }   // 項目 k に値を入れる (あれば替える)
+    fn get(&self, k: &str) -> Option<&V> { self.0.iter().find(|e| e.0 == k).map(|e| &e.1) }   // 項目 k の値を引く
+    fn truthy(&self, k: &str) -> bool { matches!(self.get(k), Some(V::B(true))) || matches!(self.get(k), Some(V::N(x)) if *x != 0.0 && !x.is_nan()) }   // 項目 k が真か (true か 0・NaN でない数)
+    fn num(&self, k: &str) -> f64 { match self.get(k) { Some(V::N(x)) => *x, _ => f64::NAN } }   // 項目 k の数 (数でなければ NaN)
+    fn json(&self) -> String {   // 項目を JSON の文字にする
         let mut s = String::from("{");
         for (i, (k, v)) in self.0.iter().enumerate() {
             if i > 0 { s.push(','); }
@@ -88,7 +88,7 @@ struct Fmt {
 }
 static mut FMT: Option<Fmt> = None;
 impl Fmt {
-    fn font(&self, a: f64) -> bool { a >= 0.0 && a.fract() == 0.0 && (a as usize) < self.named.len() && self.named[a as usize] }
+    fn font(&self, a: f64) -> bool { a >= 0.0 && a.fract() == 0.0 && (a as usize) < self.named.len() && self.named[a as usize] }   // 番号 a が名前つきのフォントか
     fn style(&self, i: f64) -> Option<Style> { if i >= 0.0 && i.fract() == 0.0 && (i as usize) < self.styles.len() { self.styles[i as usize] } else { None } }
     /// スタイルの継承の鎖 (元から順に。16 段まで)
     fn chain(&self, mut istd: f64) -> Vec<Style> {
@@ -113,7 +113,7 @@ impl Fmt {
         ops_into(buf, lo, hi, self.mode, 0.0, &mut v);
         v
     }
-    fn apply_chp(&self, r: &mut Rec, buf: &[u8], s: f64, e: f64) {
+    fn apply_chp(&self, r: &mut Rec, buf: &[u8], s: f64, e: f64) {   // 文字の書式の命令 (範囲 s〜e) を記録 r に反映する
         let v = self.ops(buf, s, e);
         for op in v[1..].chunks_exact(4) {
             let (a, b, c) = (op[1], op[2], op[3]);
@@ -150,7 +150,7 @@ impl Fmt {
             else if t == OP_SYM { r.set("symF", if self.font(a) { V::N(a) } else { V::Null }); r.set("sym", V::N(b)); }
         }
     }
-    fn apply_pap(&self, p: &mut Rec, buf: &[u8], s: f64, e: f64) {
+    fn apply_pap(&self, p: &mut Rec, buf: &[u8], s: f64, e: f64) {   // 段落の書式の命令 (範囲 s〜e) を記録 p に反映する
         let v = self.ops(buf, s, e);
         let pair = |a: f64, b: f64| V::Raw(format!("[{},{}]", num(a), num(b)));
         for op in v[1..].chunks_exact(4) {
@@ -194,7 +194,7 @@ impl Fmt {
         self.r_style.insert(istd.to_bits(), r.clone());
         r
     }
-    fn p_of_style(&mut self, istd: f64, tbl: &[u8]) -> Rec {
+    fn p_of_style(&mut self, istd: f64, tbl: &[u8]) -> Rec {   // スタイル番号 istd の段落の書式 (覚えたものがあればそれ)
         if let Some(p) = self.p_style.get(&istd.to_bits()) { return p.clone(); }
         let mut p = Rec::default();
         p.set("istd", V::N(istd));
@@ -212,7 +212,7 @@ impl<'a> Cur<'a> { fn n(&mut self) -> f64 { let x = self.v.get(self.i).copied().
 #[derive(Default)]
 struct Table { idx: HashMap<String, usize>, at: Vec<(usize, usize)> }
 impl Table {
-    fn add(&mut self, s: String, blob: &mut Vec<u8>) -> f64 {
+    fn add(&mut self, s: String, blob: &mut Vec<u8>) -> f64 {   // 文字 s を表に入れて番号を返す (同じ文字は 1 度だけ)
         if let Some(&i) = self.idx.get(&s) { return i as f64; }
         self.at.push((blob.len(), s.len()));
         blob.extend_from_slice(s.as_bytes());

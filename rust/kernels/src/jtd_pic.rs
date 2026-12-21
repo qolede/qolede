@@ -23,17 +23,17 @@ extern "C" {
 pub(crate) struct Throw;
 pub(crate) type R<T> = Result<T, Throw>;
 
-fn le16(b: &[u8], p: usize) -> u32 { u16::from_le_bytes([b[p], b[p + 1]]) as u32 }
-fn le32(b: &[u8], p: usize) -> u32 { u32::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) }
-fn be16(b: &[u8], p: usize) -> u32 { u16::from_be_bytes([b[p], b[p + 1]]) as u32 }
+fn le16(b: &[u8], p: usize) -> u32 { u16::from_le_bytes([b[p], b[p + 1]]) as u32 }   // 位置 p の 16 ビット (リトルエンディアン)
+fn le32(b: &[u8], p: usize) -> u32 { u32::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) }   // 位置 p の 32 ビット (リトルエンディアン)
+fn be16(b: &[u8], p: usize) -> u32 { u16::from_be_bytes([b[p], b[p + 1]]) as u32 }   // 位置 p の 16 ビット (ビッグエンディアン)
 fn be32(b: &[u8], p: usize) -> u32 { u32::from_be_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) }
 /// DataView の読み (範囲の外は例外)
 struct V<'a>(&'a [u8]);
 impl V<'_> {
-    fn ok(&self, p: u64, n: u64) -> R<usize> { if p + n > self.0.len() as u64 { Err(Throw) } else { Ok(p as usize) } }
-    fn u16(&self, p: u64) -> R<u32> { let o = self.ok(p, 2)?; Ok(le16(self.0, o)) }
-    fn u32(&self, p: u64) -> R<u32> { let o = self.ok(p, 4)?; Ok(le32(self.0, o)) }
-    fn i32(&self, p: u64) -> R<i64> { Ok(self.u32(p)? as i32 as i64) }
+    fn ok(&self, p: u64, n: u64) -> R<usize> { if p + n > self.0.len() as u64 { Err(Throw) } else { Ok(p as usize) } }   // 位置 p から n バイト読めるか確かめる (範囲外は失敗)
+    fn u16(&self, p: u64) -> R<u32> { let o = self.ok(p, 2)?; Ok(le16(self.0, o)) }   // 位置 p の符号なし 16 ビット
+    fn u32(&self, p: u64) -> R<u32> { let o = self.ok(p, 4)?; Ok(le32(self.0, o)) }   // 位置 p の符号なし 32 ビット
+    fn i32(&self, p: u64) -> R<i64> { Ok(self.u32(p)? as i32 as i64) }   // 位置 p の符号つき 32 ビット
 }
 fn matchs(b: &[u8], p: usize, s: &[u8]) -> bool { p + s.len() <= b.len() && &b[p..p + s.len()] == s }
 /// JS の Math.max (どちらかが NaN なら NaN)
@@ -53,8 +53,8 @@ fn code_points(s: &[u16]) -> usize {
 #[derive(Default)]
 struct U(Vec<u16>);
 impl U {
-    fn s(&mut self, t: &str) { self.0.extend(t.encode_utf16()); }
-    fn n(&mut self, x: f64) { let mut t = String::new(); js_num_push(&mut t, x); self.s(&t); }
+    fn s(&mut self, t: &str) { self.0.extend(t.encode_utf16()); }   // 文字列を UTF-16 で足す
+    fn n(&mut self, x: f64) { let mut t = String::new(); js_num_push(&mut t, x); self.s(&t); }   // 数を JS と同じ書き方で足す
     fn fx(&mut self, x: f64) { let t = js_to_fixed(x, 2); self.s(&t); }
     /// 文書の文字を SVG の文字として (& < > " ' を書き換える)
     fn esc(&mut self, t: &[u16]) {
@@ -86,7 +86,7 @@ pub(crate) fn json_u16(o: &mut Vec<u8>, s: &[u16]) {
     }
     o.push(b'"');
 }
-fn json_num(o: &mut Vec<u8>, x: f64) { let mut t = String::new(); js_num_push(&mut t, x); o.extend_from_slice(t.as_bytes()); }
+fn json_num(o: &mut Vec<u8>, x: f64) { let mut t = String::new(); js_num_push(&mut t, x); o.extend_from_slice(t.as_bytes()); }   // 数を JS と同じ書き方でバイト列に足す
 
 // ---- 埋め込みの画像 (jtd.ts の pictureStart・embeddedJpeg・embeddedImage・embeddedDib) ----
 /// 画像の中身の始まり。合わなければ None
@@ -313,8 +313,8 @@ pub(crate) fn snapshot32(b: &[u8], pix: f64, max_records: f64) -> Option<Snap> {
 // ---- JSSnapShot32 の線・図形・文字を SVG に (jtd.ts の gciSvg) ----
 #[derive(Clone)]
 struct FontObj { font: Option<Vec<u16>>, size: Option<i64>, angle: f64 }
-fn hex(c: u32) -> String { format!("#{:02x}{:02x}{:02x}", c & 255, (c >> 8) & 255, (c >> 16) & 255) }
-fn pen_hex(c: u32) -> String { if c & 0xffffff == 0xffffff { "#000000".to_string() } else { hex(c) } }
+fn hex(c: u32) -> String { format!("#{:02x}{:02x}{:02x}", c & 255, (c >> 8) & 255, (c >> 16) & 255) }   // 色 (0x00BBGGRR) を #rrggbb にする
+fn pen_hex(c: u32) -> String { if c & 0xffffff == 0xffffff { "#000000".to_string() } else { hex(c) } }   // ペンの色を #rrggbb にする (白は黒にする)
 fn ok(n: f64) -> bool { n.is_finite() && n.abs() < 1e6 }
 /// +(x).toFixed(2)
 fn r2(x: f64) -> f64 { js_to_fixed(x, 2).parse::<f64>().unwrap_or(f64::NAN) }

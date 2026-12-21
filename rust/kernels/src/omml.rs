@@ -11,12 +11,12 @@ const DEPTH: usize = 64;   // limits.ts の ODT_DEPTH
 /// JSON にした MathML の節。kids は節か文字
 pub(crate) enum K { N(Node), S(Vec<u16>) }
 pub(crate) struct Node { pub(crate) tag: &'static str, pub(crate) attrs: Vec<(&'static str, Vec<u16>)>, pub(crate) kids: Vec<K> }
-pub(crate) fn node(tag: &'static str, kids: Vec<K>, attrs: Vec<(&'static str, &str)>) -> Node { Node { tag, attrs: attrs.into_iter().map(|(k, v)| (k, u(v))).collect(), kids } }
-pub(crate) fn mo(s: &[u16], attrs: Vec<(&'static str, &str)>) -> Node { node("mo", vec![K::S(s.to_vec())], attrs) }
-fn mos(s: &str, attrs: Vec<(&'static str, &str)>) -> Node { mo(&u(s), attrs) }
-pub(crate) fn n(x: Node) -> K { K::N(x) }
+pub(crate) fn node(tag: &'static str, kids: Vec<K>, attrs: Vec<(&'static str, &str)>) -> Node { Node { tag, attrs: attrs.into_iter().map(|(k, v)| (k, u(v))).collect(), kids } }   // MathML の要素 (名前・属性・子) を作る
+pub(crate) fn mo(s: &[u16], attrs: Vec<(&'static str, &str)>) -> Node { node("mo", vec![K::S(s.to_vec())], attrs) }   // 演算子 mo の要素を作る
+fn mos(s: &str, attrs: Vec<(&'static str, &str)>) -> Node { mo(&u(s), attrs) }   // &str 版の mo
+pub(crate) fn n(x: Node) -> K { K::N(x) }   // 要素を子にする
 
-pub(crate) fn write(s: &mut String, x: &Node) {
+pub(crate) fn write(s: &mut String, x: &Node) {   // 要素を JSON で書く
     s.push_str("{\"tag\":\""); s.push_str(x.tag); s.push_str("\",\"attrs\":[");
     for (i, (k, v)) in x.attrs.iter().enumerate() {
         if i > 0 { s.push(','); }
@@ -42,15 +42,15 @@ fn pr_val(d: &Doc, el: usize, pr: &str, name: &str) -> Option<Vec<u16>> {
     let c = kid(d, Some(p), name)?;
     Some(val_of(d, Some(c)).unwrap_or_default())
 }
-fn is_on(v: &Option<Vec<u16>>) -> bool { match v { None => false, Some(v) => !(eq(v, "off") || eq(v, "0") || eq(v, "false")) } }
-fn nonempty(v: Option<Vec<u16>>) -> Option<Vec<u16>> { v.filter(|x| !x.is_empty()) }
+fn is_on(v: &Option<Vec<u16>>) -> bool { match v { None => false, Some(v) => !(eq(v, "off") || eq(v, "0") || eq(v, "false")) } }   // スイッチの属性が入か (無い・off・0・false は切)
+fn nonempty(v: Option<Vec<u16>>) -> Option<Vec<u16>> { v.filter(|x| !x.is_empty()) }   // 空でなければそのまま、空なら None
 
-fn accent(c: &[u16]) -> Option<&'static str> {
+fn accent(c: &[u16]) -> Option<&'static str> {   // アクセントの字を MathML の記号にする (1 字でなければ None)
     if c.len() != 1 { return None; }
     Some(match c[0] { 0x300 => "`", 0x301 => "\u{B4}", 0x302 => "\u{2C6}", 0x303 => "\u{2DC}", 0x304 | 0x305 => "\u{AF}", 0x306 => "\u{2D8}", 0x307 => "\u{2D9}", 0x308 => "\u{A8}", 0x30C => "\u{2C7}",
         0x20D6 => "\u{2190}", 0x20D7 => "\u{2192}", 0x20E1 => "\u{2194}", 0x20D0 => "\u{21BC}", 0x20D1 => "\u{21C0}", _ => return None })
 }
-fn is_letter(c: u32) -> bool {
+fn is_letter(c: u32) -> bool {   // 文字 (英字など) か
     LETTERS.binary_search_by(|&(lo, hi)| if c < lo { std::cmp::Ordering::Greater } else if c > hi { std::cmp::Ordering::Less } else { std::cmp::Ordering::Equal }).is_ok()
 }
 pub(crate) fn js_space(c: u32) -> bool { matches!(c, 9..=13 | 0x20 | 0xA0 | 0x1680 | 0x2000..=0x200A | 0x2028 | 0x2029 | 0x202F | 0x205F | 0x3000 | 0xFEFF) }
@@ -59,7 +59,7 @@ pub(crate) fn cp_at(t: &[u16], i: usize) -> (u32, usize) {
     let c = t[i] as u32;
     if (0xD800..0xDC00).contains(&c) && i + 1 < t.len() && (0xDC00..0xE000).contains(&(t[i + 1] as u32)) { (0x10000 + ((c - 0xD800) << 10) + (t[i + 1] as u32 - 0xDC00), 2) } else { (c, 1) }
 }
-fn is_digit(c: u32) -> bool { (0x30..=0x39).contains(&c) }
+fn is_digit(c: u32) -> bool { (0x30..=0x39).contains(&c) }   // ASCII の数字か
 
 /// 文字の並びを mn・mi・mo に分ける
 fn run_text(text: &[u16], sty: &Option<Vec<u16>>, nor: bool) -> Vec<K> {
@@ -103,10 +103,10 @@ fn run_text(text: &[u16], sty: &Option<Vec<u16>>, nor: bool) -> Vec<K> {
 
 struct Ctx<'a> { d: &'a Doc, und_int: bool, und_nary: bool }
 impl Ctx<'_> {
-    fn arg(&self, el: usize, name: &str, depth: usize) -> Node {
+    fn arg(&self, el: usize, name: &str, depth: usize) -> Node {   // 子の要素 name を式にする (無ければ空の mrow)
         match kid(self.d, Some(el), name) { Some(c) => self.row(c, depth + 1), None => node("mrow", vec![], vec![]) }
     }
-    fn conv(&self, el: usize, depth: usize) -> Vec<K> {
+    fn conv(&self, el: usize, depth: usize) -> Vec<K> {   // 要素 el の子を MathML の子の並びにする (深さ DEPTH まで)
         if depth > DEPTH { return vec![]; }
         let d = self.d;
         let a = |name: &str| n(self.arg(el, name, depth));
@@ -200,7 +200,7 @@ impl Ctx<'_> {
         if is("bookmarkStart") || is("bookmarkEnd") || is("proofErr") { return vec![]; }
         kids(d, Some(el), None).into_iter().flat_map(|c| self.conv(c, depth + 1)).collect()
     }
-    fn row(&self, el: usize, depth: usize) -> Node {
+    fn row(&self, el: usize, depth: usize) -> Node {   // 要素 el の中身を 1 つの mrow にまとめる
         let mut ks: Vec<K> = kids(self.d, Some(el), None).into_iter().flat_map(|c| self.conv(c, depth)).collect();
         if ks.len() == 1 { match ks.pop().unwrap() { K::N(x) => x, K::S(t) => node("mrow", vec![K::S(t)], vec![]) } } else { node("mrow", ks, vec![]) }
     }

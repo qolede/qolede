@@ -16,12 +16,12 @@ use std::collections::{HashMap, HashSet};
 const SECTOR: f64 = 2048.0;
 const MAX_DEPTH: u32 = 64;
 
-fn le16(b: &[u8], o: usize) -> u32 { b[o] as u32 | ((b[o + 1] as u32) << 8) }
+fn le16(b: &[u8], o: usize) -> u32 { b[o] as u32 | ((b[o + 1] as u32) << 8) }   // 位置 o の 16 ビット (リトルエンディアン)
 fn le32(b: &[u8], o: usize) -> u32 { b[o] as u32 | ((b[o + 1] as u32) << 8) | ((b[o + 2] as u32) << 16) | ((b[o + 3] as u32) << 24) }
 /// 範囲の外のバイトは 0 (JS の undefined を | で数にしたのと同じ)
 fn at0(b: &[u8], o: usize) -> u32 { if o < b.len() { b[o] as u32 } else { 0 } }
-fn le16z(b: &[u8], o: usize) -> u32 { at0(b, o) | (at0(b, o + 1) << 8) }
-fn le32z(b: &[u8], o: usize) -> u32 { at0(b, o) | (at0(b, o + 1) << 8) | (at0(b, o + 2) << 16) | (at0(b, o + 3) << 24) }
+fn le16z(b: &[u8], o: usize) -> u32 { at0(b, o) | (at0(b, o + 1) << 8) }   // 位置 o の 16 ビット (範囲外は 0 として読む)
+fn le32z(b: &[u8], o: usize) -> u32 { at0(b, o) | (at0(b, o + 1) << 8) | (at0(b, o + 2) << 16) | (at0(b, o + 3) << 24) }   // 位置 o の 32 ビット (範囲外は 0 として読む)
 
 /// JS の Date.UTC と同じ値 (ミリ秒)。月 mo は 0 から。年が 0〜99 なら 1900 を足す (Date.UTC の決まり)。時・分・秒が範囲の外でもそのまま足す
 fn date_utc(y: i64, mo: i64, d: i64, h: i64, mi: i64, s: i64, ms: i64) -> f64 {
@@ -109,7 +109,7 @@ struct Io {
     need: Option<(u8, u64, u64, f64, f64)>, // 読みたい所: 種類 (0 = 塊、1 = そのまま)・鍵・位置・長さ
 }
 impl Io {
-    fn new(size: f64, chunk: f64, keep: usize) -> Io {
+    fn new(size: f64, chunk: f64, keep: usize) -> Io {   // 読み込み (Io) を作る (size は全体の大きさ・chunk は 1 回の塊・keep は覚える数)
         Io { size, chunk, keep, chunks: HashMap::new(), clock: 0, pinned: HashSet::new(), direct: Vec::new(), failed: Vec::new(), need: None }
     }
     /// 0.9751 までの discReader と同じ値を返す読み (範囲の外は知らせ、塊の中は塊から、またぐものはそのまま読む)
@@ -139,14 +139,14 @@ impl Io {
             None => { self.need = Some((1, key.0, key.1, off, len)); Err(E::Need) }
         }
     }
-    fn fail_of(&self, k: (u8, u64, u64)) -> Option<u32> { self.failed.iter().find(|x| x.0 == k).map(|x| x.1) }
-    fn feed(&mut self, d: &[u8]) {
+    fn fail_of(&self, k: (u8, u64, u64)) -> Option<u32> { self.failed.iter().find(|x| x.0 == k).map(|x| x.1) }   // 塊 k の失敗の番号 (無ければ None)
+    fn feed(&mut self, d: &[u8]) {   // JS から渡された d を待っている読みに入れる (塊は覚え、そのままの読みは一時の置き場へ)
         if let Some((kind, a, b, _, _)) = self.need.take() {
             if kind == 0 { self.clock += 1; self.chunks.insert(a, (d.to_vec(), self.clock)); self.pinned.insert(a); }
             else { self.direct.push(((a, b), d.to_vec())); }
         }
     }
-    fn feed_fail(&mut self, id: u32) {
+    fn feed_fail(&mut self, id: u32) {   // 待っている読み取りの失敗 id を覚える
         if let Some((kind, a, b, _, _)) = self.need.take() { self.failed.push(((kind, a, b), id)); }
     }
     /// 一歩が終わった: 大きな読みと失敗を忘れ、古い塊を捨てる
@@ -227,7 +227,7 @@ struct Item {
     bad: u8, bad_n: f64,        // 1 リンク・2 zisofs・3 未対応の種類 (bad_n)・4 大きさが壊れている・5 範囲が読めない
 }
 impl Item {
-    fn new(name: Name, dir: bool, size: f64, mtime: f64) -> Item { Item { name, dir, size, mtime, ext: 0, extents: Vec::new(), inline: None, bad: 0, bad_n: 0.0 } }
+    fn new(name: Name, dir: bool, size: f64, mtime: f64) -> Item { Item { name, dir, size, mtime, ext: 0, extents: Vec::new(), inline: None, bad: 0, bad_n: 0.0 } }   // 項目 (名前・フォルダーか・大きさ・更新日時) を作る
 }
 
 // ---- ISO 9660 --------------------------------------------------------------------------------------------
@@ -317,7 +317,7 @@ struct Udf { bs: f64, maps: Vec<Map> }
 /// 数の鍵 (JS の Map と同じく -0 と 0 は同じ)
 fn nkey(v: f64) -> u64 { if v == 0.0 { 0 } else { v.to_bits() } }
 impl Udf {
-    fn map(&self, part: f64) -> Option<&Map> {
+    fn map(&self, part: f64) -> Option<&Map> {   // 区画 part の対応表 (範囲外は None)
         if part >= 0.0 && part == part.trunc() && part < self.maps.len() as f64 { Some(&self.maps[part as usize]) } else { None }
     }
     /// 論理ブロック (パーティションの参照番号・ブロック番号) から、イメージの区画番号 (ブロック単位) へ
@@ -354,7 +354,7 @@ impl Udf {
     }
     /// そのパーティションが連続しているか (種類 1 でスペアリングの付け替えが無い)
     fn linear(&self, part: f64) -> bool { matches!(self.map(part), Some(Map::Phys { spare: None, .. })) }
-    fn read_block(&self, io: &mut Io, part: f64, lbn: f64) -> R<Vec<u8>> { let b = self.block(part, lbn)?; io.read(b * self.bs, self.bs) }
+    fn read_block(&self, io: &mut Io, part: f64, lbn: f64) -> R<Vec<u8>> { let b = self.block(part, lbn)?; io.read(b * self.bs, self.bs) }   // 区画 part の論理ブロック lbn を読む
 }
 
 /// UDF のフォルダの目次 (File Identifier Descriptor の並び) を読む。消したもの・親は飛ばす。(子のパーティション, 子のブロック, 名前の位置, 長さ) と、札が 257 でない所で止めたか
@@ -664,7 +664,7 @@ struct Walker {
 }
 static mut WALKER: Option<Box<Walker>> = None;
 
-fn ascii5(b: &[u8], o: usize) -> &[u8] { &b[o.min(b.len())..(o + 5).min(b.len())] }
+fn ascii5(b: &[u8], o: usize) -> &[u8] { &b[o.min(b.len())..(o + 5).min(b.len())] }   // 位置 o から 5 バイト (範囲を超えない分)
 
 impl Walker {
     /// 区画 16 からの見出し (ISO 9660 のボリューム記述子と、UDF のボリューム認識列)
@@ -689,7 +689,7 @@ impl Walker {
         self.phase = if nsr { Phase::Udf } else { Phase::IsoSetup };
         Ok(())
     }
-        fn udf_open(&mut self) -> R<()> {
+        fn udf_open(&mut self) -> R<()> {   // UDF を開いて作業の準備をする
         match caught!(udf_setup(&mut self.io, self.size, self.dir_max)) {
             Ok((u, rp, rl)) => {
                 self.udf = Some(u);
@@ -889,7 +889,7 @@ impl Walker {
         self.iframes.last_mut().unwrap().i = i + 1;
         Ok(())
     }
-    fn step(&mut self) -> R<()> {
+    fn step(&mut self) -> R<()> {   // 作業を 1 段進める (phase に応じて)
         match self.phase {
             Phase::Head => self.head(),
             Phase::Udf => self.udf_open(),
