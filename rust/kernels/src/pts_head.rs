@@ -10,9 +10,9 @@
 use crate::{bytes, set_result};
 use crate::jsutil::{js_num_str, Json};
 
-fn u16le(b: &[u8], p: usize) -> u32 { u16::from_le_bytes([b[p], b[p + 1]]) as u32 }
-fn u32le(b: &[u8], p: usize) -> u32 { u32::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) }
-fn u64le(b: &[u8], p: usize) -> u64 { let mut a = [0u8; 8]; a.copy_from_slice(&b[p..p + 8]); u64::from_le_bytes(a) }
+fn u16le(b: &[u8], p: usize) -> u32 { u16::from_le_bytes([b[p], b[p + 1]]) as u32 }   // 位置 p の 16 ビット (リトルエンディアン)
+fn u32le(b: &[u8], p: usize) -> u32 { u32::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) }   // 位置 p の 32 ビット
+fn u64le(b: &[u8], p: usize) -> u64 { let mut a = [0u8; 8]; a.copy_from_slice(&b[p..p + 8]); u64::from_le_bytes(a) }   // 位置 p の 64 ビット
 fn f64le(b: &[u8], p: usize) -> f64 { f64::from_bits(u64le(b, p)) }
 /// ascii (0 まで。範囲の外は JS の DataView と同じく読めない → None)
 fn ascii(b: &[u8], at: usize, len: usize) -> Option<&[u8]> {
@@ -22,8 +22,8 @@ fn ascii(b: &[u8], at: usize, len: usize) -> Option<&[u8]> {
     }
     Some(&b[at..at + len])
 }
-fn point_len(pdrf: u32) -> Option<u32> { [20, 28, 26, 34, 57, 63, 30, 36, 38, 59, 67].get(pdrf as usize).copied() }
-fn point_rgb_at(pdrf: u32) -> Option<usize> { match pdrf { 2 => Some(20), 3 | 5 => Some(28), 7 | 8 | 10 => Some(30), _ => None } }
+fn point_len(pdrf: u32) -> Option<u32> { [20, 28, 26, 34, 57, 63, 30, 36, 38, 59, 67].get(pdrf as usize).copied() }   // LAS の点形式 pdrf の 1 点のバイト数
+fn point_rgb_at(pdrf: u32) -> Option<usize> { match pdrf { 2 => Some(20), 3 | 5 => Some(28), 7 | 8 | 10 => Some(30), _ => None } }   // LAS の点形式 pdrf で RGB が始まる位置 (無ければ None)
 
 /// lasHeader
 /// # Safety
@@ -175,8 +175,8 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     era * 146097 + doe - 719468
 }
-fn utc(y: i64, mo: i64, d: i64, h: i64, mi: i64, s: i64) -> f64 { ((days_from_civil(y, mo + 1, d) * 86400 + h * 3600 + mi * 60 + s) * 1000) as f64 }
-fn civil(days: i64) -> (i64, i64, i64) {
+fn utc(y: i64, mo: i64, d: i64, h: i64, mi: i64, s: i64) -> f64 { ((days_from_civil(y, mo + 1, d) * 86400 + h * 3600 + mi * 60 + s) * 1000) as f64 }   // 年月日時分秒から UTC のミリ秒にする (月は 0 始まり)
+fn civil(days: i64) -> (i64, i64, i64) {   // 1970-01-01 からの日数を (年, 月, 日) にする
     let z = days + 719468;
     let era = if z >= 0 { z } else { z - 146096 } / 146097;
     let doe = z - era * 146097;
@@ -198,7 +198,7 @@ fn leap(g: f64) -> f64 {
 }
 /// new Date(v) の時刻 (TimeClip)。NaN なら None
 fn time_clip(v: f64) -> Option<i64> { if !v.is_finite() || v.abs() > 8.64e15 { None } else { Some(v.trunc() as i64) } }
-fn iso19(ms: i64) -> (i64, String) {
+fn iso19(ms: i64) -> (i64, String) {   // ミリ秒から (年, "YYYY-MM-DD hh:mm:ss" の文字) を作る
     let days = ms.div_euclid(86_400_000);
     let r = ms.rem_euclid(86_400_000) / 1000;
     let (y, m, d) = civil(days);
