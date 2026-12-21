@@ -154,3 +154,66 @@ pub unsafe extern "C" fn dwg_r2007_secs(ptr: *const u8, n: usize, nb: usize) {
     if bad >= 0.0 { o.push(bad); }
     crate::set_result(names.iter().flat_map(|c| c.to_le_bytes()).collect());
 }
+
+/// 【追加 0.11361】R13〜R2000 のファイルの頭 (0.11332 までの Dwg2000Parser.readFileHeader の前半)。0x13 の文字コード RS、0x15 の数 RL、0x19 から
+/// 9 バイトずつ (番号 RC・位置 RL・大きさ RL) を 16 個まで (同じ番号は後ろが勝つ)。区画 0 (図面の変数)・1 (クラス)・2 (オブジェクトの表) の範囲を
+/// ファイルの終わり (file_len。u は先頭の 0xA9 バイトだけでよい) で切って返す。OUT_F64 = [状態 (0 読めた・1 0x40 バイトに足りない), 文字コード, (始まり, 終わり) × 3 (無ければ -1, -1)]
+#[no_mangle]
+pub unsafe extern "C" fn dwg_r2000_locs(ptr: *const u8, n: usize, file_len: f64) {
+    let u = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
+    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    o.clear();
+    if u.len() < 0x40 { o.push(1.0); return; }
+    let cp = i16::from_le_bytes([u[0x13], u[0x14]]) as f64;
+    let cnt = i32_at(u, 0x15);
+    let rl = |p: usize| u32::from_le_bytes(u[p..p + 4].try_into().unwrap()) as f64;
+    let mut sec: [Option<(f64, f64)>; 256] = [None; 256];
+    let mut i = 0i32;
+    while i < cnt && i < 16 {
+        let p = 0x19 + i as usize * 9;
+        if p + 9 > u.len() { break; }
+        sec[u[p] as usize] = Some((rl(p + 1), rl(p + 5)));
+        i += 1;
+    }
+    o.extend_from_slice(&[0.0, cp]);
+    for no in 0..3 {
+        match sec[no] {
+            Some((s, l)) if s < (s + l).min(file_len) => o.extend_from_slice(&[s, (s + l).min(file_len)]),
+            _ => o.extend_from_slice(&[-1.0, -1.0]),
+        }
+    }
+}
+
+/// 【追加 0.11361】R2004 形式 (R2004・R2010 以降) のファイルの頭 (0.11332 までの Dwg2004Parser.readFileHeader の文字コードと
+/// DwgR2004Container.readContainerMaps の前半)。u はファイルの先頭の 0xEC バイト (短ければそこまで)。0x80 からの 0x6C バイトは
+/// 乱数の並び (種 1、×0x343FD + 0x269EC3 の上の 16 ビットの下の 8 ビット) と XOR して隠してある (ファイルの外は 0 と見る)。
+/// OUT_F64 = [文字コード (0x15 バイトに足りなければ NaN), 暗号の印 (0x18 の RL の 1、0x1C バイトに足りなければ 0), ページの表の位置 (0x54 の RLL), 区画の表のページの番号 (0x5C の RL)]
+#[no_mangle]
+pub unsafe extern "C" fn dwg_r2004_head(ptr: *const u8, n: usize) {
+    let u = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
+    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    o.clear();
+    o.push(if u.len() >= 0x15 { i16::from_le_bytes([u[0x13], u[0x14]]) as f64 } else { f64::NAN });
+    o.push(if u.len() >= 0x1C && u32::from_le_bytes(u[0x18..0x1C].try_into().unwrap()) & 1 != 0 { 1.0 } else { 0.0 });
+    let mut h = [0u8; 0x6C];
+    let mut seed: i32 = 1;
+    for (i, b) in h.iter_mut().enumerate() {
+        seed = seed.wrapping_mul(0x343FD).wrapping_add(0x269EC3);
+        *b = u.get(0x80 + i).copied().unwrap_or(0) ^ (((seed as u32) >> 16) & 0xFF) as u8;
+    }
+    o.push(i64::from_le_bytes(h[0x54..0x5C].try_into().unwrap()) as f64);
+    o.push(i32::from_le_bytes(h[0x5C..0x60].try_into().unwrap()) as f64);
+}
+
+/// 【追加 0.11361】R2004 形式のシステムの区画の頭 (0.11332 までの DwgR2004Container.readSystemSection)。u は区画の位置からの 12 バイト (ファイルの外なら
+/// 短い)。種類 RL が expected と違えば誤り。OUT_F64 = [状態 (0 読めた・1 ファイルの外 = DataView の RangeError・2 種類が違う), 展開後の大きさ, 圧縮後の大きさ]
+#[no_mangle]
+pub unsafe extern "C" fn dwg_r2004_sys(ptr: *const u8, n: usize, expected: i32) {
+    let u = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
+    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    o.clear();
+    if u.len() < 4 { o.push(1.0); return; }
+    if i32_at(u, 0) != expected { o.push(2.0); return; }
+    if u.len() < 12 { o.push(1.0); return; }
+    o.extend_from_slice(&[0.0, i32_at(u, 4) as f64, i32_at(u, 8) as f64]);
+}

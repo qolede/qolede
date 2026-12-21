@@ -2,6 +2,7 @@
 // 0.1511 までは Dwg2004Parser と Dwg2010Parser が同じ readFileHeader の前半・pageById・readSystemSection をそれぞれ持っていた
 // (仕様書が「R2010 のファイルの頭は R2004 と同じ」と書くとおり、中身も同じだった)。R2007 は入れ物の形が違う (Dwg2007Parser)。
 import { FormatError } from '../common/errors';
+import { kernelsF64, withKernels } from '../common/kernels';   // 【追加 0.11361】
 import { BaseDwgParser } from './dwg-base';
 import { DwgDecompressor } from './dwg-bits';
 import { DwgHelpers } from './dwg-helpers';
@@ -17,21 +18,13 @@ export class DwgR2004Container extends BaseDwgParser {
   /** 4.1 ファイルの頭: 0x80 からの 0x6C バイト (隠してある) を解き、ページの表 (sectionPages) を読んで、区画の表 (section map) を返す */
   readContainerMaps(): Uint8Array {
     // 【追加 0.970】0x18 の Security flags の 1 は「データを暗号化した」(パスワードの保護。仕様書 4.1)。暗号のままでは読めないので先に知らせる
-    if (this.data.length >= 0x1C && (this.fileBuffer.getUint32(0x18, true) & 1)) throw DwgHelpers.encryptedError();
-    const magic = DwgHelpers.generateMagicSequence(0x6C);
-    const decrypted = new Uint8Array(0x6C);
-    for (let i = 0; i < 0x6C; i++) decrypted[i] = this.data[0x80 + i] ^ magic[i];
-    const hdr = new DataView(decrypted.buffer, decrypted.byteOffset, decrypted.byteLength);
-    // 【重大バグ修正】以前は0x44/0x48/0x50から読んでいたが、これは12バイトずれている。
-    // 正しいレイアウト(ODA仕様 4.1節): 0x28=lastSectionPageId(4) 0x2C=lastSectionPageEndAddress(8)
-    // 0x34=repeatedHeaderDataAddr(8) 0x3C=gapAmount(4) 0x40=sectionPageAmount(4)
-    // 0x44=0x20固定値(4) 0x48=0x80固定値(4) 0x4C=0x40固定値(4)
-    // 0x50=sectionPageMapId(4) 0x54=sectionPageMapAddress(8) 0x5C=sectionMapId(4)
-    const pageMapAddr = hdr.getBigInt64(0x54, true);
-    const secMapId = hdr.getInt32(0x5C, true);
-    const mapData = this.readSystemSection(0x100 + Number(pageMapAddr), 0x41630E3B);
+    // 【変更 0.11361】頭の読み (暗号の印・0x80 からの隠した 0x6C バイトの解き方・ページの表の位置 0x54・区画の表のページの番号 0x5C) は
+    //   rust/kernels の dwg_maps.rs (dwg_r2004_head) に移した。0.11332 までの写しは tests/unit/ref/dwg-heads-ts.ts
+    const [, enc, pageMapAddr, secMapId] = this.containerHead();
+    if (enc) throw DwgHelpers.encryptedError();
+    const mapData = this.readSystemSection(0x100 + pageMapAddr, 0x41630E3B);
     this.sectionPages = DwgHelpers.readPageMap(mapData, this.data.length);   // 【変更 0.1149】R2004・R2010 で共通に
-    const secMapPage = this.sectionPages.find(p => p.id === Number(secMapId));
+    const secMapPage = this.sectionPages.find(p => p.id === secMapId);
     // 【追加 0.944】壊れたファイルで区画の表のページが見つからないときは、形式の誤りとして知らせる (Q42-03。0.943 までは TypeError)
     if (!secMapPage) throw new FormatError("DWG の区画の表のページが見つかりません");   // 【変更 0.1301】0.1282 までは英語
     return this.readSystemSection(secMapPage.addr, 0x4163003B);
@@ -56,12 +49,17 @@ export class DwgR2004Container extends BaseDwgParser {
     return this._pageIndex.get(id);
   }
   // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.11361】ファイルの頭 (dwg_r2004_head): [文字コード (足りなければ NaN), 暗号の印, ページの表の位置, 区画の表のページの番号] */
+  containerHead(): Float64Array {
+    return withKernels((k, put) => { const d = put(this.data.subarray(0, 0xEC)); k.dwg_r2004_head(d.ptr, d.len); const f = kernelsF64(k).slice(); k.f64_free(); return f; });
+  }
+  // 【変更 0.11361】区画の頭 (種類・展開後と圧縮後の大きさ) の読みは rust/kernels の dwg_maps.rs (dwg_r2004_sys)
   readSystemSection(offset: number, expectedType: number) {
-    const type = this.fileBuffer.getInt32(offset, true);
+    const H = withKernels((k, put) => { const d = put(offset >= 0 ? this.data.subarray(offset, offset + 12) : new Uint8Array(0)); k.dwg_r2004_sys(d.ptr, d.len, expectedType); const f = kernelsF64(k).slice(); k.f64_free(); return f; });
+    if (H[0] === 1) throw new RangeError('Offset is outside the bounds of the DataView');
     // 【修正 0.1012】節の種類を確かめる (RX と同じ。仕様書 4.3・4.4)。0.1011 までは確かめずに、違う節も展開した (0.1012 のレビュー R4)
-    if (type !== expectedType) throw new FormatError("DWG の区画の種類が正しくありません");   // 【変更 0.1301】0.1282 までは英語
-    const decSize = this.fileBuffer.getInt32(offset + 4, true);
-    const compSize = this.fileBuffer.getInt32(offset + 8, true);
+    if (H[0] === 2) throw new FormatError("DWG の区画の種類が正しくありません");   // 【変更 0.1301】0.1282 までは英語
+    const decSize = H[1], compSize = H[2];
     return DwgDecompressor.decompress(this.data.subarray(offset + 20, offset + 20 + compSize), decSize);
   }
 }
