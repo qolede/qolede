@@ -257,7 +257,7 @@ export class DwgHelpers {
     if (!ex) return;
     DwgHelpers.ocsRun(e, 2, [ex[0], ex[1], ex[2], 0, 0, 0]);
   }
-  /** 【追加 0.11481】cad_ocs を呼んで図形に戻す (op 0 = applyOcs・1 = ocsApply・2 = flipOcs)。裏返しは図形を直し、線形で写した円・円弧・折れ線は新しい図形 */
+  /** 【追加 0.11481】cad_ocs を呼んで図形に戻す (op 0 = applyOcs・1 = ocsApply・2 = flipOcs・3 = DXF の flipByCodes【追加 0.11531】)。裏返しは図形を直し、線形で写した円・円弧・折れ線は新しい図形 */
   static ocsRun(e: CadEntity, op: number, p: number[]): CadEntity {
     const P = (x: number, y: number) => new Point2D(x, y);
     const props = e._props;

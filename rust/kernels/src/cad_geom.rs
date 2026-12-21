@@ -640,7 +640,8 @@ fn to_i32(x: f64) -> i32 {
 }
 
 /// 押し出しの向き (OCS) の当てはめ。入力 ptr は [やり方, 引数 6 つ, 図形の数…]、結果は OUT_F64 = [0 変えない / 1 裏返した / 2 線形で写した, 図形の数…]。
-/// やり方: 0 = applyOcs (引数 = 押し出し x, y, z, 高さ)、1 = ocsApply (引数 = a, b, c, d, tx, ty)、2 = flipOcs (引数 = 押し出し x, y, z)。
+/// やり方: 0 = applyOcs (引数 = 押し出し x, y, z, 高さ)、1 = ocsApply (引数 = a, b, c, d, tx, ty)、2 = flipOcs (引数 = 押し出し x, y, z)、
+///   3 = DXF の flipByCodes (引数 = 押し出し x, y, z, 高さ。【追加 0.11531】)。
 /// 図形の種類 (kind) と並び (入力 → 裏返した答え / 写した答え):
 ///   0 線 [x1, y1, x2, y2] → なし / [x1, y1, x2, y2]
 ///   1 円弧 [cx, cy, r, 始め, 終わり (度), 時計回り] → [cx, 始め, 終わり] / 楕円 [cx, cy, mx, my, 比, 始め, 終わり]
@@ -673,6 +674,18 @@ pub unsafe extern "C" fn cad_ocs(kind: u32, ptr: *const f64, n: usize) {
             }
         }
         1 => OcsMap::Lin([p[0], p[1], p[2], p[3], p[4], p[5]]),
+        3 => {
+            // 【追加 0.11531】DXF の flipByCodes (210・220・230 と高さ)。applyOcs と違い長さが無限大でも進み、高さは読んだ値のまま
+            let len = hypot3(p[0], p[1], p[2]);
+            if !(len > 0.0) { o.push(0.0); return; }
+            let (nx, ny, nz) = (p[0] / len, p[1] / len, p[2] / len);
+            if nx.abs() < 1e-9 && ny.abs() < 1e-9 {
+                if nz < 0.0 { OcsMap::Flip } else { o.push(0.0); return; }
+            } else {
+                let m = ocs_matrix(nx, ny, nz);
+                OcsMap::Lin([m[0], m[1], m[2], m[3], p[3] * nx, p[3] * ny])
+            }
+        }
         _ => {
             if !(p[2] < 0.0) || p[0].abs() > 1e-6 || p[1].abs() > 1e-6 { o.push(0.0); return; }
             OcsMap::Flip
