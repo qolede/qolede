@@ -35,16 +35,16 @@ pub(crate) type R<T> = Result<T, Er>;
 // ---- 番号の配列 (JS の配列。小数の添え字は配列の要素でない性質として持つ) ----
 #[derive(Clone, Default)]
 struct Arr { idx: Vec<Option<f64>>, extra: Vec<(f64, f64)> }
-fn is_index(k: f64) -> bool { k >= 0.0 && k < 4294967295.0 && k.fract() == 0.0 }
+fn is_index(k: f64) -> bool { k >= 0.0 && k < 4294967295.0 && k.fract() == 0.0 }   // JS の配列の添え字として正しい (0 以上の整数で 2^32-1 未満) か
 impl Arr {
-    fn get(&self, k: f64) -> Option<f64> {
+    fn get(&self, k: f64) -> Option<f64> {   // 添え字 k の値 (小数などの添え字は別の表から)
         if is_index(k) { self.idx.get(k as usize).copied().flatten() } else { self.extra.iter().find(|e| e.0 == k).map(|e| e.1) }
     }
-    fn set(&mut self, k: f64, v: f64) {
+    fn set(&mut self, k: f64, v: f64) {   // 添え字 k に値を入れる (配列は必要なだけ広げる)
         if is_index(k) { let i = k as usize; if i >= self.idx.len() { self.idx.resize(i + 1, None); } self.idx[i] = Some(v); }
         else if let Some(e) = self.extra.iter_mut().find(|e| e.0 == k) { e.1 = v; } else { self.extra.push((k, v)); }
     }
-    fn set_len(&mut self, l: f64) -> R<()> {
+    fn set_len(&mut self, l: f64) -> R<()> {   // 配列の長さを l にする (不正な長さは RangeError)
         if !(l >= 0.0 && l < 4294967296.0 && l.fract() == 0.0) { return Err(Er::Len(l)); }
         self.idx.resize(l as usize, None);
         Ok(())

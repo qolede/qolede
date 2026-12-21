@@ -15,9 +15,9 @@ extern "C" {
     fn js_atan2(y: f64, x: f64) -> f64;
 }
 fn jcos(a: f64) -> f64 { unsafe { js_cos(a) } }   // JS の Math.cos・Math.sin・Math.atan2 を呼ぶ (V8 と同じ値にするため)
-fn jsin(a: f64) -> f64 { unsafe { js_sin(a) } }
-fn jatan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }
-fn hyp(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }
+fn jsin(a: f64) -> f64 { unsafe { js_sin(a) } }   // JS の Math.sin (結果を JS と同じにするため JS 側を呼ぶ)
+fn jatan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }   // JS の Math.atan2 (結果を JS と同じにするため JS 側を呼ぶ)
+fn hyp(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }   // JS の Math.hypot (結果を JS と同じにするため JS 側を呼ぶ)
 #[inline]
 fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a >= b { a } else { b } }
 fn jround(x: f64) -> f64 { if !x.is_finite() { return x; } let r = x.floor(); if x - r >= 0.5 { r + 1.0 } else { r } }

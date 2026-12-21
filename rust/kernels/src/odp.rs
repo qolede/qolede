@@ -21,14 +21,14 @@ fn jn(s: &mut String, v: f64) {
 }
 /// ODF の長さ → px (読めなければ 0。JS の odfLenPx(s) || 0)
 fn px(s: Option<&str>) -> f64 { or0(len_px(s)) }
-fn rset(r: &mut Rec, k: &str, v: &str) { match r.iter_mut().find(|x| x.0 == k) { Some(x) => x.1 = v.to_string(), None => r.push((k.to_string(), v.to_string())) } }
+fn rset(r: &mut Rec, k: &str, v: &str) { match r.iter_mut().find(|x| x.0 == k) { Some(x) => x.1 = v.to_string(), None => r.push((k.to_string(), v.to_string())) } }   // 記録 r のキー k に値 v を入れる (あれば替える)
 fn merge_rec(a: &mut Rec, b: &Rec) { for (k, v) in b { rset(a, k, v); } }
 /// Object.assign を書式の分かれごとに
 fn merge(a: &mut Props, b: &Props) {
     merge_rec(&mut a.para, &b.para); merge_rec(&mut a.text, &b.text); merge_rec(&mut a.cell, &b.cell); merge_rec(&mut a.table, &b.table);
     merge_rec(&mut a.col, &b.col); merge_rec(&mut a.row, &b.row); merge_rec(&mut a.graphic, &b.graphic); merge_rec(&mut a.style, &b.style);
 }
-fn tr(v: &Option<String>) -> Option<&str> { v.as_deref().filter(|s| !s.is_empty()) }
+fn tr(v: &Option<String>) -> Option<&str> { v.as_deref().filter(|s| !s.is_empty()) }   // 文字があり空でなければ &str にする
 fn wsu(c: u16) -> bool { char::from_u32(c as u32).is_some_and(js_ws) }
 
 /// /^\s*(-?[\d.]+(?:[eE][+-]?\d+)?)\s*(deg|grad|rad)?\s*$/ で読むグラデーションの角度 (度)。legacy は ODF 1.2 以前 (単位なしは 1/10 度)
@@ -116,7 +116,7 @@ fn translate_of(u: &[u16]) -> Option<(S, S)> {
     }
     None
 }
-fn s16(x: &[u16]) -> String { String::from_utf16_lossy(x) }
+fn s16(x: &[u16]) -> String { String::from_utf16_lossy(x) }   // UTF-16 の列を文字列にする
 
 struct Place { x: f64, y: f64, w: f64, h: f64, rot: f64 }
 struct Lim { shapes: f64, depth: usize }
@@ -188,7 +188,7 @@ impl<'a> Cx<'a> {
         self.g_cache.insert(key, out.clone());
         out
     }
-    fn para_style(&self, name: Option<&str>) -> Props { match name.filter(|n| !n.is_empty()) { Some(n) => self.chain_props("paragraph", n), None => Props::default() } }
+    fn para_style(&self, name: Option<&str>) -> Props { match name.filter(|n| !n.is_empty()) { Some(n) => self.chain_props("paragraph", n), None => Props::default() } }   // 段落スタイル name の書式 (継承をたどる。無ければ既定)
     fn text_style(&mut self, name: &str) -> Rec {
         if let Some(h) = self.text_cache.get(name) { return h.clone(); }
         let mut t = Rec::new();
@@ -196,12 +196,12 @@ impl<'a> Cx<'a> {
         self.text_cache.insert(name.into(), t.clone());
         t
     }
-    fn legacy(&self, el: usize) -> bool {
+    fn legacy(&self, el: usize) -> bool {   // 要素 el が旧形式 (styles.xml 側) の中のものか
         let root = if el >= self.off { self.sroot } else { Some(self.croot) };
         let v = parse_float(&oas(self.d, root, "version").unwrap_or_default());
         !(v >= 1.3)
     }
-    fn fill_of(&self, g: &Rec) -> String {
+    fn fill_of(&self, g: &Rec) -> String {   // 図形の書式 g から塗りの色を決める
         let f = rget(g, "fill");
         let hx = |k: &str, def: &str| -> String { let mut s = String::new(); json_str(&mut s, &hex6(rget(g, k).map(us).as_deref()).unwrap_or_else(|| us(def))); s };
         if f == Some("none") { return "{\"kind\":\"none\"}".into(); }
@@ -219,7 +219,7 @@ impl<'a> Cx<'a> {
         if f == Some("solid") || f == Some("gradient") { return format!("{{\"kind\":\"solid\",\"color\":{}}}", hx("fill-color", "#729FCF")); }
         "{\"kind\":\"none\"}".into()
     }
-    fn stroke_of(&self, g: &Rec) -> Option<String> {
+    fn stroke_of(&self, g: &Rec) -> Option<String> {   // 図形の書式 g から線の色を決める (無ければ None)
         let s = tro(rget(g, "stroke"))?;
         if s == "none" { return None; }
         let mut o = String::from("{\"color\":");
@@ -228,7 +228,7 @@ impl<'a> Cx<'a> {
         o.push_str(",\"dash\":"); o.push_str(if s == "dash" { "true" } else { "false" }); o.push('}');
         Some(o)
     }
-    fn place_of(&self, el: usize) -> Place {
+    fn place_of(&self, el: usize) -> Place {   // 要素 el の位置と大きさ (Place) を読む
         let d = self.d;
         let mut x = px(oas(d, Some(el), "x").as_deref());
         let mut y = px(oas(d, Some(el), "y").as_deref());
@@ -530,7 +530,7 @@ impl<'a> Cx<'a> {
         self.masters.insert(master, out.clone());
         Ok(out)
     }
-    fn bg_of(&self, style: Option<&str>) -> Option<String> {
+    fn bg_of(&self, style: Option<&str>) -> Option<String> {   // スタイル style の背景の色 (無ければ None)
         let style = style.filter(|s| !s.is_empty())?;
         let s = self.st.by_family.get("drawing-page").and_then(|f| f.get(style).copied());
         let dp = kid(self.d, s, "drawing-page-properties")?;
@@ -539,7 +539,7 @@ impl<'a> Cx<'a> {
         attrs_into(self.d, Some(dp), &mut g);
         Some(self.fill_of(&g))
     }
-    fn master_of(&self, name: Option<&str>) -> Option<usize> {
+    fn master_of(&self, name: Option<&str>) -> Option<usize> {   // マスターページ name の番号 (無ければ最初のマスター)
         self.st.masters.get(name.unwrap_or("")).copied().or_else(|| self.st.first_master.as_ref().and_then(|f| self.st.masters.get(f).copied()))
     }
 }

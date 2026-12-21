@@ -22,7 +22,7 @@ const XBIT: u32 = 1 << 31;
 
 pub(crate) struct Doc { s: Vec<u8>, x8: Vec<u8>, x16: Vec<u16>, toks: Vec<Tok>, odd: Vec<(u32, f64)> }
 static mut DOC: Option<Doc> = None;
-pub(crate) fn doc() -> &'static mut Doc { unsafe { (*std::ptr::addr_of_mut!(DOC)).get_or_insert_with(|| Doc { s: Vec::new(), x8: Vec::new(), x16: Vec::new(), toks: Vec::new(), odd: Vec::new() }) } }
+pub(crate) fn doc() -> &'static mut Doc { unsafe { (*std::ptr::addr_of_mut!(DOC)).get_or_insert_with(|| Doc { s: Vec::new(), x8: Vec::new(), x16: Vec::new(), toks: Vec::new(), odd: Vec::new() }) } }   // 静的な DOC を返す
 
 impl Doc {
     pub(crate) fn code(&self, i: usize) -> f64 {

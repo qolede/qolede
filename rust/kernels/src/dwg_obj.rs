@@ -13,7 +13,7 @@ static mut MTEXT_TYPES: Vec<i32> = Vec::new();
 pub(crate) static mut REC: [f64; 64] = [0.0; 64];
 
 pub(crate) fn data<'a>() -> &'a [u8] { unsafe { let (p, n) = DATA; bytes(p, n) } }
-pub(crate) fn rec() -> &'static mut [f64; 64] { unsafe { &mut *std::ptr::addr_of_mut!(REC) } }
+pub(crate) fn rec() -> &'static mut [f64; 64] { unsafe { &mut *std::ptr::addr_of_mut!(REC) } }   // 静的な REC を返す
 
 #[no_mangle]
 pub extern "C" fn dwg_rec_ptr() -> *const f64 { std::ptr::addr_of!(REC) as *const f64 }

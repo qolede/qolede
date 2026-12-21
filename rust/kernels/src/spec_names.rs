@@ -9,14 +9,14 @@ use std::collections::{HashMap, HashSet};
 pub(crate) const MAX_PER_KIND: usize = 20;
 const STEP_FILES: usize = 5000;   // specCheckSteps の区切り (ファイルの数。JS はここで 1 度 yield する)
 
-pub(crate) fn base_of(p: &[u16]) -> &[u16] { match p.iter().rposition(|&c| c == 0x2F) { Some(i) => &p[i + 1..], None => p } }
-pub(crate) fn dir_of(p: &[u16]) -> &[u16] { match p.iter().rposition(|&c| c == 0x2F) { Some(i) => &p[..i + 1], None => &p[..0] } }
-fn d(c: u16) -> bool { (0x30..=0x39).contains(&c) }
+pub(crate) fn base_of(p: &[u16]) -> &[u16] { match p.iter().rposition(|&c| c == 0x2F) { Some(i) => &p[i + 1..], None => p } }   // パスの最後の / より後ろ
+pub(crate) fn dir_of(p: &[u16]) -> &[u16] { match p.iter().rposition(|&c| c == 0x2F) { Some(i) => &p[..i + 1], None => &p[..0] } }   // パスの最後の / まで (フォルダー部分)
+fn d(c: u16) -> bool { (0x30..=0x39).contains(&c) }   // ASCII の数字か
 fn az(c: u16) -> bool { (0x41..=0x5A).contains(&c) }
 /// 大文字・小文字を ASCII だけ同じと見て等しいか (JS の u の無い /i と同じ)
 pub(crate) fn ci_eq(v: &[u16], s: &str) -> bool { v.len() == s.len() && v.iter().zip(s.bytes()).all(|(&c, b)| c < 0x80 && (c as u8).to_ascii_uppercase() == b) }
-fn ci_starts(v: &[u16], s: &str) -> bool { v.len() >= s.len() && ci_eq(&v[..s.len()], s) }
-fn jstr(o: &mut String, v: &[u16]) { crate::xml::json_str(o, v) }
+fn ci_starts(v: &[u16], s: &str) -> bool { v.len() >= s.len() && ci_eq(&v[..s.len()], s) }   // v が s で (大文字小文字を区別せず) 始まるか
+fn jstr(o: &mut String, v: &[u16]) { crate::xml::json_str(o, v) }   // 文字を JSON の引用符つきで足す
 
 /// /^INDEX_[A-Z]{1,2}\.XML$/ (ci = /i)
 pub(crate) fn index_name(b: &[u16], ci: bool) -> bool {
@@ -91,7 +91,7 @@ const ED_ROWS: [(bool, &str, &str, &str, bool, bool, bool); 12] = [
     (false, "R6.3", "202403", "INDE_D08.DTD", true, false, true),
     (false, "R8.2", "202602", "INDE_D08.DTD", true, false, true),
 ];
-fn ed_row(i: usize) -> Ed {
+fn ed_row(i: usize) -> Ed {   // 電子納品要領の版の表の i 行目から要領の定義 (Ed) を作る
     let (c, v, code, dtd, bim, pics, names) = ED_ROWS[i];
     let mut folders: Vec<&'static str> = if c { C_FOLDERS.to_vec() } else { D_FOLDERS.to_vec() };
     if bim { if c { folders.push("BIMCIM"); } else { folders.extend(["OPENREP", "BIMCIM"]); } }
@@ -110,9 +110,9 @@ pub(crate) fn spec_code(spec: &[u16]) -> S {
     }
     S::new()
 }
-fn dtd_base(dt: &[u16]) -> S { upper(base_of(&dt.iter().map(|&c| if c == 0x5C { 0x2F } else { c }).collect::<S>())) }
-fn kind_of(b: &[u16]) -> &'static str { if starts(b, "INDE_C") { "工事" } else if starts(b, "INDE_D") { "業務" } else { "" } }
-fn by_code(code: &[u16], kind: &str) -> Option<usize> {
+fn dtd_base(dt: &[u16]) -> S { upper(base_of(&dt.iter().map(|&c| if c == 0x5C { 0x2F } else { c }).collect::<S>())) }   // DTD のパスから基本名を大文字で取り出す (\ は / として)
+fn kind_of(b: &[u16]) -> &'static str { if starts(b, "INDE_C") { "工事" } else if starts(b, "INDE_D") { "業務" } else { "" } }   // INDE_C なら工事、INDE_D なら業務、それ以外は空
+fn by_code(code: &[u16], kind: &str) -> Option<usize> {   // 版の符号 code と種類 kind から要領の定義の番号を探す
     if code.is_empty() { return None; }
     (0..ED_ROWS.len()).find(|&i| eqs(code, ED_ROWS[i].2) && (kind.is_empty() || (kind == "工事") == ED_ROWS[i].0))
 }
@@ -149,7 +149,7 @@ pub(crate) fn mismatch(dt: &[u16], spec: &[u16], ver: &[u16]) -> S {
     }
     S::new()
 }
-pub(crate) fn ed_json(o: &mut String, e: &Ed) {
+pub(crate) fn ed_json(o: &mut String, e: &Ed) {   // 要領の定義を JSON で足す
     o.push_str("{\"label\":"); jstr(o, &w(&e.label));
     o.push_str(",\"code\":\""); o.push_str(e.code); o.push_str("\",\"dtd\":\""); o.push_str(e.dtd);
     o.push_str("\",\"bimcimNames\":"); o.push_str(if e.names { "true" } else { "false" });
@@ -283,13 +283,13 @@ pub(crate) struct Walk {
     per_folder: Vec<(S, S, &'static str, usize)>,   // (フォルダ, 種類, 段階, 数) を出た順に
     per_idx: HashMap<(S, &'static str), usize>,
 }
-fn reserved(s: &[u16]) -> bool {
+fn reserved(s: &[u16]) -> bool {   // Windows の予約名 (CON・PRN・AUX・NUL・COM・LPT など) か
     ["CON", "PRN", "AUX", "NUL"].iter().any(|r| eqs(s, r)) || (s.len() == 4 && (starts(s, "COM") || starts(s, "LPT")) && (0x31..=0x39).contains(&s[3]))
 }
-fn prefix_digits(s: &[u16], pres: &[&str]) -> bool { pres.iter().any(|p| starts(s, p) && s[p.len()..].iter().all(|&c| d(c))) }
-fn in_bimcim(segs: &[&[u16]]) -> bool { segs.iter().any(|s| ci_eq(s, "BIMCIM")) }
-fn ext_of(r: &[u16]) -> &[u16] { match r.iter().rposition(|&c| c == 0x2E) { Some(i) => &r[i + 1..], None => r } }
-fn ends_any(r: &[u16], es: &[&str]) -> bool { es.iter().any(|e| ends(r, e)) }
+fn prefix_digits(s: &[u16], pres: &[&str]) -> bool { pres.iter().any(|p| starts(s, p) && s[p.len()..].iter().all(|&c| d(c))) }   // s が pres のどれかで始まり、残りが全部数字か
+fn in_bimcim(segs: &[&[u16]]) -> bool { segs.iter().any(|s| ci_eq(s, "BIMCIM")) }   // パスの部分に BIMCIM があるか
+fn ext_of(r: &[u16]) -> &[u16] { match r.iter().rposition(|&c| c == 0x2E) { Some(i) => &r[i + 1..], None => r } }   // ファイル名の拡張子 (無ければ全体)
+fn ends_any(r: &[u16], es: &[&str]) -> bool { es.iter().any(|e| ends(r, e)) }   // r が es のどれかで終わるか
 
 /// ファイルを pos から見る。STEP_FILES ごとに止まり (false)、全部見てフォルダの中身まで済めば true
 pub(crate) fn walk(files: &[S], roots: &[S], known: &HashSet<S>, f: &Facts, st: &mut Walk, o: &mut String, first: &mut bool) -> bool {

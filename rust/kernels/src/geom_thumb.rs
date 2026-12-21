@@ -32,7 +32,7 @@ fn f32_at(p: *const u8, i: usize) -> f64 { unsafe { f32::from_le_bytes(std::ptr:
 struct Geo { ca: f64, sa: f64, ce: f64, se: f64, l: [f64; 3], size: f64, lo0: f64, lo1: f64, hi0: f64, hi1: f64, any: bool,
     s: usize, k: f64, ox: f64, oy: f64, span: f64, zb: Vec<f32>, rgba: Vec<u8>, drew: u64 }
 static mut GEO: Option<Geo> = None;
-fn geo() -> &'static mut Geo { unsafe { (*std::ptr::addr_of_mut!(GEO)).as_mut().unwrap() } }
+fn geo() -> &'static mut Geo { unsafe { (*std::ptr::addr_of_mut!(GEO)).as_mut().unwrap() } }   // 静的な GEO を返す
 
 impl Geo {
     /// (x, y, z) を見る向きの座標 (右・上・奥) に

@@ -12,7 +12,7 @@ use crate::xml::{eq, js_number, js_ws, trim};
 
 #[link(wasm_import_module = "env")]
 extern "C" { fn js_pow(x: f64, y: f64) -> f64; }
-fn pow(a: f64, b: f64) -> f64 { unsafe { js_pow(a, b) } }
+fn pow(a: f64, b: f64) -> f64 { unsafe { js_pow(a, b) } }   // JS の Math.pow (結果を JS と同じにするため JS 側を呼ぶ)
 
 type S = Vec<u16>;
 

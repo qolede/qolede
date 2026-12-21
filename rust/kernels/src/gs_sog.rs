@@ -26,7 +26,7 @@ struct Sog {
     lab: Vec<u8>,        // labels (RGBA。大きさは他の画像と同じ)
 }
 static mut S: Sog = Sog { count: 0, mins: [0.0; 3], maxs: [0.0; 3], w: 0, h: 0, img: [Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new()], cb: [Vec::new(), Vec::new()], version: 3, v1: [0.0; 16], sh_bands: 0, sh_count: 0, sh_cb: Vec::new(), cen: (0, 0, Vec::new()), lab: Vec::new() };
-fn st() -> &'static mut Sog { unsafe { &mut *std::ptr::addr_of_mut!(S) } }
+fn st() -> &'static mut Sog { unsafe { &mut *std::ptr::addr_of_mut!(S) } }   // 静的な S を返す
 
 /// 新しい SOG を始める (前のものは捨てる)。mins・maxs は 3 つずつ
 #[no_mangle]
