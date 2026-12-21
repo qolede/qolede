@@ -801,21 +801,14 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   static flipByCodes(e: CadEntity, codes: DxfCode[]): CadEntity {
     const pr = propsRec.get(codes);   // 【追加 0.10681】部品が読んだ押し出しと高さ
     const nx0 = pr ? pr[10] : this.getNum(codes, 210, 0), ny0 = pr ? pr[11] : this.getNum(codes, 220, 0), nz0 = pr ? pr[12] : this.getNum(codes, 230, 1);
-    const len = Math.hypot(nx0, ny0, nz0);
-    if (!(len > 0)) return e;
-    const nx = nx0 / len, ny = ny0 / len, nz = nz0 / len;
-    if (Math.abs(nx) < 1e-9 && Math.abs(ny) < 1e-9) {
-      if (nz < 0) DwgHelpers.flipOcs(e, [0, 0, -1]);
-      return e;
-    }
-    const m = DxfReader.ocsMatrix(nx, ny, nz);
     const elev = pr ? pr[13] : this.getNum(codes, 38, this.getNum(codes, 30, 0)) || 0;
-    return DxfReader.ocsApply(e, m.a, m.b, m.c, m.d, elev * nx, elev * ny);
+    // 【変更 0.11531】向きの正規化・裏返し・任意軸のアルゴリズムで写すのは rust/kernels の cad_geom.rs (cad_ocs の 3、DWG と共通)。
+    //   0.11521 までの写しは tests/unit/ref/flip-codes-ts.ts
+    return DwgHelpers.ocsRun(e, 3, [nx0, ny0, nz0, elev, 0, 0]);
   }
   // 【追加 0.971】任意軸のアルゴリズム。N が Z 軸に近い (|Nx| と |Ny| が 1/64 未満) ときは Ax = Wy × N、それ以外は Ax = Wz × N。Ay = N × Ax。
   // 返すのは OCS の (x, y) を WCS の XY へ写す線形の部分 (a b; c d) = (Ax.x Ay.x; Ax.y Ay.y)
   static ocsMatrix(nx: number, ny: number, nz: number) { return DwgHelpers.ocsMatrix(nx, ny, nz); }   // 【変更 0.8202】DwgHelpers に移した (DWG の傾いた押し出しでも使う)
-  static ocsApply(e: CadEntity, a: number, b: number, c: number, d: number, tx: number, ty: number): CadEntity { return DwgHelpers.ocsApply(e, a, b, c, d, tx, ty); }
   // -------------------------------------------------------------------------------------------------
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.11002】HATCH の境界の道。辺を点の列にするのも部品 (dxf_doc.rs の dxf_paths_points、点にするのは DWG と共通の cad_geom.rs)。
