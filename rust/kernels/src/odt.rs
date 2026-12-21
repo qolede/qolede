@@ -102,7 +102,7 @@ pub(crate) fn collect_styles(d: &Doc, st: &mut St, root: usize) {   // font-face
 }
 #[derive(Default, Clone)]
 pub(crate) struct Props { pub(crate) para: Rec, pub(crate) text: Rec, pub(crate) cell: Rec, pub(crate) table: Rec, pub(crate) col: Rec, pub(crate) row: Rec, pub(crate) graphic: Rec, pub(crate) style: Rec }   // 【変更 0.9913】graphic は odp
-pub(crate) fn add_props(d: &Doc, p: &mut Props, s: usize) {
+pub(crate) fn add_props(d: &Doc, p: &mut Props, s: usize) {   // スタイル s の段落・文字などの属性を Props に集める
     attrs_into(d, kid(d, Some(s), "paragraph-properties"), &mut p.para);
     attrs_into(d, kid(d, Some(s), "text-properties"), &mut p.text);
     attrs_into(d, kid(d, Some(s), "table-cell-properties"), &mut p.cell);
@@ -135,7 +135,7 @@ fn props_of(d: &Doc, st: &St, family: &str, name: Option<&str>, with_default: bo
 // ---- 文字の書式 ----
 #[derive(Clone)]
 pub(crate) struct Chp { pub(crate) b: bool, pub(crate) i: bool, pub(crate) u: f64, pub(crate) strike: bool, pub(crate) sz: f64, pub(crate) color: Option<S>, pub(crate) hl: Option<S>, pub(crate) va: u8, pub(crate) vanish: bool, pub(crate) fa: Option<S>, pub(crate) fe: Option<S> }
-pub(crate) fn base_run() -> Chp { Chp { b: false, i: false, u: 0.0, strike: false, sz: 24.0, color: None, hl: None, va: 0, vanish: false, fa: None, fe: None } }
+pub(crate) fn base_run() -> Chp { Chp { b: false, i: false, u: 0.0, strike: false, sz: 24.0, color: None, hl: None, va: 0, vanish: false, fa: None, fe: None } }   // 文字の書式の既定値 (12pt・装飾なし)
 fn font_name(st: &St, r: Option<&str>, fam: Option<&str>) -> Option<S> {
     let n: Option<String> = match tro(r) {
         Some(r) => Some(st.fonts.get(r).filter(|v| !v.is_empty()).cloned().unwrap_or_else(|| r.to_string())),
@@ -554,13 +554,13 @@ impl<'a> Ctx<'a> {
         out.extend(lv.suffix.iter().copied());
         Ok(out)
     }
-    fn push_para(&mut self, p: Para) {
+    fn push_para(&mut self, p: Para) {   // 段落を足す
         self.paras.push(p);
         if self.blocks.len() as f64 > self.lim.blocks { return; }
         self.blocks.push(Block::P(self.paras.len() - 1, self.para_count));
         self.para_count += 1.0;
     }
-    fn master_at(&mut self, el: usize) {
+    fn master_at(&mut self, el: usize) {   // 要素 el の段落スタイルのマスターページを覚える
         let m = self.para_style(oas(self.d, Some(el), "style-name").as_deref()).master.clone();
         let Some(m) = m else { return };
         if !self.first_seen { self.cur_sect = sect_of(self.d, &self.st, Some(&m)); return; }
@@ -866,7 +866,7 @@ pub(crate) fn chp_json(s: &mut String, r: &Chp) {
     s.push_str(",\"spec\":false,\"pic\":null,\"istdC\":0}");
 }
 pub(crate) fn jb(s: &mut String, b: bool) { s.push_str(if b { "true" } else { "false" }); }   // 真偽を JSON の true/false で足す
-fn pap_json(s: &mut String, p: &Pap) {
+fn pap_json(s: &mut String, p: &Pap) {   // 段落の書式を JSON で足す
     s.push_str("{\"istd\":0");
     let mut f = |k: &str, v: Option<f64>| if let Some(v) = v { s.push_str(",\""); s.push_str(k); s.push_str("\":"); json_num(s, v); };
     f("jc", p.jc); f("indL", p.ind_l); f("indR", p.ind_r); f("indF", p.ind_f); f("spB", p.sp_b); f("spA", p.sp_a);
@@ -875,11 +875,11 @@ fn pap_json(s: &mut String, p: &Pap) {
     if p.pbb { s.push_str(",\"pbb\":true"); }
     s.push('}');
 }
-fn brc_json(s: &mut String, b: &Brc) {
+fn brc_json(s: &mut String, b: &Brc) {   // 罫線を JSON で足す (太さ 0 は罫線なし)
     if b.w == 0.0 { s.push_str("{\"w\":0,\"type\":0,\"ico\":0}"); return; }
     s.push_str("{\"w\":"); json_num(s, b.w); s.push_str(",\"type\":"); json_num(s, b.ty); s.push_str(",\"ico\":0,\"color\":"); jopt_s(s, &b.color); s.push('}');
 }
-fn cell_json(s: &mut String, c: &Cell) {
+fn cell_json(s: &mut String, c: &Cell) {   // セルを JSON で足す
     s.push_str("{\"w\":"); json_num(s, c.w);
     s.push_str(",\"merged\":"); jb(s, c.merged); s.push_str(",\"first\":"); jb(s, c.first); s.push_str(",\"vmerge\":"); jb(s, c.vmerge);
     s.push_str(",\"vrestart\":"); jb(s, c.vrestart); s.push_str(",\"valign\":"); json_num(s, c.valign); s.push_str(",\"vertical\":"); jb(s, c.vertical);
@@ -888,7 +888,7 @@ fn cell_json(s: &mut String, c: &Cell) {
     if let Some(x) = &c.shd { s.push_str(",\"shd\":"); json_str(s, x); }
     s.push('}');
 }
-fn sect_json(s: &mut String, x: &Sect) {
+fn sect_json(s: &mut String, x: &Sect) {   // 節 (セクション) を JSON で足す
     s.push_str("{\"cpEnd\":"); match x.cp_end { Some(v) => json_num(s, v), None => s.push_str("null") }
     for (k, v) in [("pgW", x.pg_w), ("pgH", x.pg_h), ("mT", x.mt), ("mB", x.mb), ("mL", x.ml), ("mR", x.mr), ("cols", x.cols)] { s.push_str(",\""); s.push_str(k); s.push_str("\":"); json_num(s, v); }
     s.push_str(",\"pitch\":"); match x.pitch { Some(v) => json_num(s, v), None => s.push_str("null") }

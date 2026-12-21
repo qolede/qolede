@@ -74,12 +74,12 @@ fn words(s: &[u16]) -> Vec<&[u16]> {
     }
     out
 }
-fn num_or(v: &HashMap<S, f64>, s: Option<&[u16]>) -> f64 {
+fn num_or(v: &HashMap<S, f64>, s: Option<&[u16]>) -> f64 {   // 数式の値の表 v から s を数にする (無ければ 0)
     let Some(s) = s else { return 0.0 };
     let x = js_number(s);
     if x.is_finite() { x } else { *v.get(s).unwrap_or(&0.0) }
 }
-fn builtins(w: f64, h: f64) -> HashMap<S, f64> {
+fn builtins(w: f64, h: f64) -> HashMap<S, f64> {   // 図形の幅 w・高さ h から組み込みの値の表を作る
     let ss = jmin(w, h);
     let ls = jmax(w, h);
     let mut m: HashMap<S, f64> = HashMap::new();
@@ -192,8 +192,8 @@ fn geom_parts(def: &Def, w: f64, h: f64, av: &[(S, S)]) -> Vec<Part> {
 //   n 名前 (既定図形)、v 名前 式 (avLst の gd)、g 名前 式 (gdLst の gd)、p w h fill stroke (path)、c 局所名 wR hR stAng swAng x y x y … (path の子)
 struct Cmd { name: S, arc: [Option<S>; 4], pts: Vec<(Option<S>, Option<S>)> }
 struct PathIn { w: Option<S>, h: Option<S>, fill: Option<S>, stroke: Option<S>, cmds: Vec<Cmd> }
-fn field(s: &[u16]) -> Option<S> { if s.len() == 1 && s[0] == 3 { None } else { Some(s.to_vec()) } }
-fn or0(s: &Option<S>) -> S { match s { Some(x) if !x.is_empty() => x.clone(), _ => u("0") } }
+fn field(s: &[u16]) -> Option<S> { if s.len() == 1 && s[0] == 3 { None } else { Some(s.to_vec()) } }   // 指定の文字 (制御文字 3 だけなら None)
+fn or0(s: &Option<S>) -> S { match s { Some(x) if !x.is_empty() => x.clone(), _ => u("0") } }   // 空なら "0" にする
 
 /// customPath (定義の式で経路が 1 本も出ないときの予備)
 fn custom_path(paths: &[PathIn], w: f64, h: f64) -> (String, bool) {
