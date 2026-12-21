@@ -1,6 +1,6 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
 import { FormatError } from '../common/errors';   // 【追加 0.567】
-import { kernelsF64, takeResult, u16String, withKernels } from '../common/kernels';   // 【追加 0.6341】【変更 0.11332】kernelsF64・u16String
+import { kernelsF64, openKernels, takeResult, u16String, withKernels } from '../common/kernels';   // 【追加 0.6341】【変更 0.11332】kernelsF64・u16String
 import type { KernelsExports } from '../common/kernels';
 import { DWG_SECTION_BYTES } from '../common/limits';   // 【追加 0.760】
 import { ParseWarn } from './model';
@@ -46,6 +46,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     this.fileBuffer = new DataView(buffer);
     this.data = new Uint8Array(buffer);
     this.pagesMap = new Map();
+    this.r7 = null;
     this.sectionInfos = [];
     this.objectMap = new Map();
     this.blockCtrl = 0n;   // 【変更 0.131】ハンドルは BigInt
@@ -60,31 +61,22 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.1561】parse() は BaseDwgParser に 1 つにした (R13〜R2000・R2004・R2007・R2010 で同じだった)
   // -------------------------------------------------------------------------------------------------
-  // ==== R2007 の入れ物の形 ====
-  // ---- RS の並べ替えを戻す ----
-  /**
-   * Reed-Solomon の並べ替えを戻す (誤りの訂正はしない。バイトを並べ替えるだけ)。
-   * dst[i × size + j] = src[i + j × blocks]
-   */
-  static decodeRs(src: Uint8Array, blocks: number, size: number) {
-    // 【追加 0.760】節の大きさの記録を信じて 2 GB 近くを確保・並べ替えしない
-    if (!(blocks >= 0 && size > 0 && blocks * size <= DWG_SECTION_BYTES)) throw new FormatError('DWG の節の大きさの記録が正しくありません');
-    // 【変更 0.6341】並べ替えは rust/kernels (WebAssembly) の dwg_rs で行う (0.6340 までの TypeScript をそのまま写した)
-    return withKernels((k, put) => { const d = put(src); k.dwg_rs(d.ptr, d.len, blocks, size); return takeResult(k); });
+  // 【削除 0.11411】decodeRs (RS の並べ替え) と decompressR2007 (R2007 の LZ77 の展開) の確かめと呼び出しは rust/kernels の dwg_r2007.rs に
+  //   移した (並べ替えと展開の芯は 0.6341 から dwg.rs)。0.11401 までの写しは tests/unit/ref/dwg-2007-pages-ts.ts
+  /** 【追加 0.11411】ファイルを 1 回だけ置いた部品 (ファイルの頭・システムのページ・データの区画の読みに使い、読み終えたら放す) */
+  declare r7: { k: KernelsExports; ptr: number; len: number } | null;
+  r7k() {
+    if (!this.r7) {
+      const k = openKernels(), len = this.data.length, ptr = k.alloc8(len) >>> 0;
+      new Uint8Array(k.memory.buffer, ptr, len).set(this.data);
+      this.r7 = { k, ptr, len };
+    }
+    return this.r7;
   }
-  // -------------------------------------------------------------------------------------------------
-  // ---- R2007 の展開 (LibreDWG の decode_r2007.c から移した) ----
-  /**
-   * R2007 だけの LZ77 の展開 (バイトの並べ替えつき)。
-   * LibreDWG の decode_r2007.c の decompress_r2007() をそのまま移した。
-   * <p>
-   * 読む位置 (si) と書く位置 (di) は数の変数で持ち、C のポインターの進め方をまねる。
-   */
-  static decompressR2007(src: Uint8Array, dstSize: number) {
-    if (!(dstSize >= 0) || dstSize > DWG_SECTION_BYTES || dstSize > src.length * 1024 + 65536) throw new FormatError('DWG の展開後の大きさの記録が正しくありません');   // 【追加 0.760】
-    // 【変更 0.6341】展開は rust/kernels (WebAssembly) の dwg_r2007 で行う (0.6340 までの TypeScript をそのまま写した。範囲の外を読んだときの
-    //   振る舞い (ビット演算では 0、写す元の位置は NaN で 0 を書く) も同じ)。TS より約 2 倍速い (reports/WASM化の再検討3_6341.md)
-    return withKernels((k, put) => { const d = put(src); k.dwg_r2007(d.ptr, d.len, dstSize); return takeResult(k); });
+  /** 【追加 0.11411】dwg_r2007.rs の状態 (1〜5) を誤りにする */
+  static r7Error(st: number) {
+    return new FormatError(['', 'DWG の節の大きさの記録が正しくありません', 'DWG の展開後の大きさの記録が正しくありません', 'DWG のページの表の位置がファイルの範囲の外です',
+      'DWG の区画が大きすぎます', 'DWG のページがファイルの範囲の外です'][st] || 'DWG の R2007 の入れ物が読めません (' + st + ')');
   }
   /** 【追加 0.11332】部品を呼んで OUT_F64 を写して受け取る */
   static kernelF64(f: (k: KernelsExports, put: (b: Uint8Array) => { ptr: number; len: number }) => void): Float64Array {
@@ -96,17 +88,14 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     // 【追加 0.970】0x18 の SecurityType の 1 は「データを暗号化した」(パスワードの保護。仕様書 5.2 は R2004 の 4.1 と同じ)
     // 【変更 0.11361】印の読みは R2004 形式と同じ rust/kernels の dwg_maps.rs (dwg_r2004_head の 2 つ目)
     if (Dwg2007Parser.kernelF64((k, put) => { const d = put(this.data.subarray(0, 0xEC)); k.dwg_r2004_head(d.ptr, d.len); })[1]) throw DwgHelpers.encryptedError();
-    // 0x80 から 0x3D8 バイトを読む
-    // RS の並べ替えを戻す (blocks = 3、size = 239 で 717 バイト)
-    const rsDec = Dwg2007Parser.decodeRs(this.data.subarray(0x80, 0x80 + 0x3D8), 3, 239);
-    // 戻したデータの初めの 32 バイト:
-    // seqCrc (8)・seqKey (8)・comprCrc (8)・comprLen (4)・len2 (4)
-    const hdr = new DataView(rsDec.buffer, rsDec.byteOffset, rsDec.byteLength);
-    const compL = hdr.getInt32(24, true);
-    const fhData = compL > 0 ? Dwg2007Parser.decompressR2007(rsDec.subarray(32, 32 + compL), 272) : rsDec.subarray(32, 304);
-    // 【変更 0.11332】ファイルの頭の値・ページの表・区画の表の読みは rust/kernels の dwg_maps.rs (dwg_r2007_fh・dwg_r2007_pages・dwg_r2007_secs) に
-    //   移した。ここはページを開いて区画を組み立てるだけ。0.11331 までの写しは tests/unit/ref/dwg-2007-maps-ts.ts
-    const H = Dwg2007Parser.kernelF64((k, put) => { const d = put(fhData); k.dwg_r2007_fh(d.ptr, d.len); });
+    // 【変更 0.11411】0x80 から 0x3D8 バイトの RS(3, 239) の並べ替え・圧縮後の長さ (24 バイト目の RL) が正なら 272 バイトへの展開と、
+    //   ファイルの頭の値の読みは rust/kernels の dwg_r2007.rs (dwg_r2007_head)。0.11332〜0.11401 は並べ替え・展開を JS から呼び、
+    //   値の読みは dwg_maps.rs の dwg_r2007_fh だった
+    const R = this.r7k();
+    const hs = R.k.dwg_r2007_head(R.ptr, R.len, DWG_SECTION_BYTES);
+    if (hs) throw Dwg2007Parser.r7Error(hs);
+    const H = kernelsF64(R.k).slice();
+    R.k.f64_free();
     if (H[0]) throw new RangeError('Offset is outside the bounds of the DataView');
     const [, pMapOff, pMapC, pMapU, pMapCorr, secMapId, secMapC, secMapU, secMapCorr] = H;
     const pMapData = this.readSystemPage(pMapC, pMapU, pMapCorr, 0x480 + pMapOff);
@@ -145,6 +134,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     }
     if (F[0] === 2) throw new RangeError('Invalid typed array length: ' + F[F.length - 1]);
     if (F[0]) throw new RangeError('Offset is outside the bounds of the DataView');
+    this.r7 = null;   // 【追加 0.11411】ファイルを置いた部品を放す (区画はすべて読んだ)
     // 【重大バグ修正】以前はblockCtrlを探すオブジェクトスキャンがif(headerData)の
     // 中に誤って入れ子になっており、AcDb:Headerセクションが読み取れない場合に
     // スキャン自体が実行されなかった(実データ: building.dwgでentities=0になる
@@ -165,40 +155,34 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     this.scanObjectTypes();
   }
   // -------------------------------------------------------------------------------------------------
+  // 【変更 0.11411】ページの大きさ・RS(255,239) の並べ替え・展開は rust/kernels の dwg_r2007.rs (dwg_r2007_sys)
   readSystemPage(sComp: number | bigint, sUncomp: number | bigint, repeat: number | bigint, fileOff: number) {
-    const peSize = ((Number(sComp) + 7) & ~7) * Number(repeat);
-    const bc = Math.floor((peSize + 238) / 239);
-    const rsSize = (bc * 255 + 7) & ~7;
-    if (!(fileOff >= 0x480 && fileOff < this.data.length)) throw new FormatError('DWG のページの表の位置がファイルの範囲の外です');   // 【追加 0.1149】
-    const rsData = this.data.subarray(fileOff, fileOff + rsSize);
-    const peData = Dwg2007Parser.decodeRs(rsData, bc, 239);
-    return Number(sComp) < Number(sUncomp) ? Dwg2007Parser.decompressR2007(peData.subarray(0, Number(sComp)), Number(sUncomp)) : peData.subarray(0, Number(sUncomp));
+    const R = this.r7k();
+    const st = R.k.dwg_r2007_sys(R.ptr, R.len, Number(sComp), Number(sUncomp), Number(repeat), fileOff, DWG_SECTION_BYTES);
+    if (st) throw Dwg2007Parser.r7Error(st);
+    const n = kernelsF64(R.k)[0];
+    R.k.f64_free();
+    return takeResult(R.k).subarray(0, n);   // 展開しないときは RS で戻した塊の頭 (塊の残りは区画の表の名前の読みが見る)
   }
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.970】ページを区画の中の位置 (start) に置く。0.969 までは並んだ順につなぎ、0 だけのページ (ファイルに書かれない) の後ろがずれた
   // 【変更 0.1215】raw = 符号なしで書いた区画 (区画の表の encoded が 1。AcDb:AppInfo など)。0.1214 までは使わなかった
+  // 【変更 0.11411】ページを開く読み (表に無い・2 度目のページを飛ばす・大きさと位置の確かめ・RS(255,251)・展開・区画の中の位置に置く) は
+  //   rust/kernels の dwg_r2007.rs (dwg_r2007_data)。ここはページの一覧とページの表を数の並びで渡すだけ
   readDataSection(pages: { pId: number; cSize: number; uSize: number; start?: number }[], secSize = 0, raw = false) {
-    const bufs: { data: Uint8Array; start: number }[] = [];
-    let tot = 0;
-    // 【修正 0.948】同じページを何度も並べた区画は 1 度だけ読み、つないだ大きさを DWG_SECTION_BYTES で抑える (0802 のレビューの C8 の (b) の残り)。
-    // 記録の圧縮後の大きさがファイルに残る分より大きいページも断る (0.946 までは記録どおりに Reed-Solomon の表を確保した)
-    const used = new Set<number>();
-    for (const p of pages) {
-      const phys = this.pagesMap.get(p.pId);
-      if (!phys) continue;
-      if (used.has(p.pId)) continue;   // 二度目は読まない
-      used.add(p.pId);
-      if (!(p.uSize >= 0 && p.cSize >= 0) || tot + p.uSize > DWG_SECTION_BYTES) throw new FormatError('DWG の区画が大きすぎます');
-      const peSize = (p.cSize + 7) & ~7;
-      const bc = Math.floor((peSize + 250) / 251);
-      const rsSize = (bc * 255 + 7) & ~7;
-      if (!(phys.off >= 0x480) || phys.off + peSize > this.data.length) throw new FormatError('DWG のページがファイルの範囲の外です');   // 【変更 0.1149】負の位置も
-      const peData = raw ? this.data.subarray(phys.off, phys.off + peSize) : Dwg2007Parser.decodeRs(this.data.subarray(phys.off, phys.off + rsSize), bc, 251);
-      const d = p.cSize < p.uSize ? Dwg2007Parser.decompressR2007(peData.subarray(0, p.cSize), p.uSize) : peData.subarray(0, p.uSize);
-      bufs.push({ data: d, start: p.start === undefined ? NaN : p.start });
-      tot += d.length;
-    }
-    return DwgHelpers.assemblePages(bufs, secSize);
+    const R = this.r7k(), k = R.k;
+    const P = new Float64Array(pages.length * 4), M = new Float64Array(this.pagesMap.size * 2);
+    pages.forEach((p, i) => { P.set([p.pId, p.cSize, p.uSize, p.start === undefined ? NaN : p.start], i * 4); });
+    let i = 0;
+    for (const [id, v] of this.pagesMap) { M[i++] = id; M[i++] = v.off; }
+    const pp = k.alloc8(Math.max(8, P.byteLength)) >>> 0, mp = k.alloc8(Math.max(8, M.byteLength)) >>> 0;
+    new Float64Array(k.memory.buffer, pp, P.length).set(P);
+    new Float64Array(k.memory.buffer, mp, M.length).set(M);
+    try {
+      const st = k.dwg_r2007_data(R.ptr, R.len, pp, pages.length, mp, this.pagesMap.size, secSize, raw ? 1 : 0, DWG_SECTION_BYTES);
+      if (st) throw Dwg2007Parser.r7Error(st);
+      return takeResult(k) as Uint8Array<ArrayBuffer>;
+    } finally { k.free8(pp, Math.max(8, P.byteLength)); k.free8(mp, Math.max(8, M.byteLength)); }
   }
   // -------------------------------------------------------------------------------------------------
   // 【削除 0.9851】createRawObjectReader (使う所が無かった)・createObjCtx。オブジェクトを開く読み (大きさ・型・文字列の流れ) は

@@ -68,7 +68,10 @@ function secMap() {
 }
 
 function run(hdr: Uint8Array, pm: Uint8Array, sm: Uint8Array, fileLen: number, old: boolean) {
-  const p = new Dwg2007Parser(new ArrayBuffer(fileLen));
+  // 【変更 0.11411】戻した頭 (hdr) が RS(3, 239) の並べ替えで出てくるようにファイルの 0x80 から置く (0.11401 までは Dwg2007Parser.decodeRs を差し替えた)
+  const buf = new Uint8Array(fileLen);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 239; j++) { const at = 0x80 + i + j * 3; if (at < 0x80 + 0x3D8 && at < fileLen) buf[at] = hdr[i * 239 + j]; }
+  const p = new Dwg2007Parser(buf.buffer);
   const log: unknown[] = [];
   let sys = 0;
   (p as any).readSystemPage = (c: unknown, u: unknown, r: unknown, off: unknown) => { log.push(['sys', Number(c), Number(u), Number(r), Number(off)]); return sys++ ? sm : pm; };
@@ -94,10 +97,8 @@ describe('DWG R2007 の表 (0.11332)', () => {
       for (let i = 0; i < N; i++) {
         const ids = [1n, 2n, 3n, 4n, 5n, 6n];
         const { rs } = header(ids);
-        const rsSpy = vi.spyOn(Dwg2007Parser, 'decodeRs').mockImplementation(() => rs);
         const pm = pageMap(), sm = secMap(), fl = pick([0x480, 0x2000, 0x10000, 0x10000]);
         const a = run(rs, pm, sm, fl, true), b = run(rs, pm, sm, fl, false);
-        rsSpy.mockRestore();
         expect(b, String(i)).toEqual(a);
         if (a.log.some(x => (x as unknown[])[0] === 'data')) built++;
         if (a.out !== 'ok') errs++;

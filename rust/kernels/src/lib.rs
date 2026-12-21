@@ -186,6 +186,7 @@ mod pts_cmp;   // 【追加 0.11251】点群と面の比べの前処理 (TIN の
 mod dwg_info;   // 【追加 0.11271】DWG のファイルの情報 (SummaryInfo・AppInfo。src/cad-engine/dwg-info.ts から)
 mod dwg_maps;   // 【追加 0.11321】DWG の R2004 形式のページの表・区画の表、ページの置き方 (src/cad-engine/dwg-helpers.ts から)
 mod dwg_acds;   // 【追加 0.11401】DWG の R2013 からの立体の保管庫 (AcDs。src/cad-engine/dwg-acds.ts から)
+mod dwg_r2007;   // 【追加 0.11411】DWG R2007 のファイルの頭・システムのページ・データの区画 (src/cad-engine/dwg-2007.ts から)
 mod file_head;   // 【追加 0.10994】ファイルの属性の欄の頭の読み (src/app/shell/file-info.ts から)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
