@@ -7,11 +7,11 @@ use crate::{OUT_F64, OUT_I32};
 
 #[link(wasm_import_module = "env")]
 extern "C" {
-    fn js_atan2(y: f64, x: f64) -> f64;
-    fn js_sin(x: f64) -> f64;
-    fn js_cos(x: f64) -> f64;
-    fn js_hypot(a: f64, b: f64) -> f64;
-    fn js_atan(x: f64) -> f64;
+    fn js_atan2(y: f64, x: f64) -> f64;   // JS の Math.atan2 を呼ぶ (wasm の外の部品)
+    fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
+    fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
+    fn js_hypot(a: f64, b: f64) -> f64;   // JS の Math.hypot を呼ぶ (wasm の外の部品)
+    fn js_atan(x: f64) -> f64;   // JS の Math.atan を呼ぶ (wasm の外の部品)
 }
 fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }   // JS の Math.atan2 (結果を JS と同じにするため JS 側を呼ぶ)
 fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }   // JS の Math.sin

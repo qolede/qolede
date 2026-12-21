@@ -79,7 +79,7 @@ fn js_number_str(s: &str) -> f64 {
 
 // ---- 結果の書き出し ----
 fn put_f64(o: &mut Vec<u8>, v: f64) { o.extend_from_slice(&v.to_le_bytes()); }
-fn put_u32(o: &mut Vec<u8>, v: u32) { o.extend_from_slice(&v.to_le_bytes()); }
+fn put_u32(o: &mut Vec<u8>, v: u32) { o.extend_from_slice(&v.to_le_bytes()); }   // 32 ビット整数をリトルエンディアンで足す
 
 // ---- ワールドファイル ----
 
@@ -147,15 +147,15 @@ impl<'a> Chunks<'a> {
 /// 読みの途中の終わり方
 enum Stop { Need(f64, f64), Throw, Null, Bad }
 
-fn u16at(d: &[u8], o: usize, le: bool) -> Result<u16, Stop> {
+fn u16at(d: &[u8], o: usize, le: bool) -> Result<u16, Stop> {   // 位置 o の 16 ビット整数 (le が真ならリトルエンディアン、範囲外は Stop::Throw)
     let x: [u8; 2] = d.get(o..o + 2).ok_or(Stop::Throw)?.try_into().unwrap();
     Ok(if le { u16::from_le_bytes(x) } else { u16::from_be_bytes(x) })
 }
-fn u32at(d: &[u8], o: usize, le: bool) -> Result<u32, Stop> {
+fn u32at(d: &[u8], o: usize, le: bool) -> Result<u32, Stop> {   // 位置 o の 32 ビット整数 (le が真ならリトルエンディアン、範囲外は Stop::Throw)
     let x: [u8; 4] = d.get(o..o + 4).ok_or(Stop::Throw)?.try_into().unwrap();
     Ok(if le { u32::from_le_bytes(x) } else { u32::from_be_bytes(x) })
 }
-fn u64at(d: &[u8], o: usize, le: bool) -> Result<u64, Stop> {
+fn u64at(d: &[u8], o: usize, le: bool) -> Result<u64, Stop> {   // 位置 o の 64 ビット整数 (le が真ならリトルエンディアン、範囲外は Stop::Throw)
     let x: [u8; 8] = d.get(o..o + 8).ok_or(Stop::Throw)?.try_into().unwrap();
     Ok(if le { u64::from_le_bytes(x) } else { u64::from_be_bytes(x) })
 }

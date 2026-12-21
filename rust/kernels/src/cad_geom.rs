@@ -11,7 +11,7 @@ use crate::acis::{atan2, cos, hypot2, hypot3, js_max, js_min, sin};
 
 #[link(wasm_import_module = "env")]
 extern "C" {
-    fn js_atan(x: f64) -> f64;
+    fn js_atan(x: f64) -> f64;   // JS の Math.atan を呼ぶ (wasm の外の部品)
 }
 fn atan(x: f64) -> f64 { unsafe { js_atan(x) } }   // JS の Math.atan (結果を JS と同じにするため JS 側を呼ぶ)
 

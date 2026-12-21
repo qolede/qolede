@@ -25,7 +25,7 @@ use crate::{bytes, set_result, OUT_F64};
 
 #[link(wasm_import_module = "env")]
 extern "C" {
-    fn js_hypot(x: f64, y: f64) -> f64;
+    fn js_hypot(x: f64, y: f64) -> f64;   // JS の Math.hypot を呼ぶ (wasm の外の部品)
 }
 fn hypot(x: f64, y: f64) -> f64 { unsafe { js_hypot(x, y) } }   // JS の Math.hypot (結果を JS と同じにするため JS 側を呼ぶ)
 

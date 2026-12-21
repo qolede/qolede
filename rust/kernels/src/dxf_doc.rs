@@ -513,10 +513,10 @@ fn mtext_vals(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
 }
 #[link(wasm_import_module = "env")]
 extern "C" {
-    fn js_atan2(y: f64, x: f64) -> f64;
-    fn js_hypot(a: f64, b: f64) -> f64;
-    fn js_sin(x: f64) -> f64;
-    fn js_cos(x: f64) -> f64;
+    fn js_atan2(y: f64, x: f64) -> f64;   // JS の Math.atan2 を呼ぶ (wasm の外の部品)
+    fn js_hypot(a: f64, b: f64) -> f64;   // JS の Math.hypot を呼ぶ (wasm の外の部品)
+    fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
+    fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
 }
 #[inline] fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }
 #[inline] fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }

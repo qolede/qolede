@@ -19,10 +19,10 @@ pub const LREC: usize = 23;
 
 struct Bad;
 
-fn u16le(a: &[u8], i: usize) -> Result<u32, Bad> { if i + 2 > a.len() { return Err(Bad); } Ok(u16::from_le_bytes([a[i], a[i + 1]]) as u32) }
-fn u32le(a: &[u8], i: usize) -> Result<u32, Bad> { if i + 4 > a.len() { return Err(Bad); } Ok(u32::from_le_bytes([a[i], a[i + 1], a[i + 2], a[i + 3]])) }
+fn u16le(a: &[u8], i: usize) -> Result<u32, Bad> { if i + 2 > a.len() { return Err(Bad); } Ok(u16::from_le_bytes([a[i], a[i + 1]]) as u32) }   // 位置 i の 16 ビット整数 (リトルエンディアン、範囲外は Bad)
+fn u32le(a: &[u8], i: usize) -> Result<u32, Bad> { if i + 4 > a.len() { return Err(Bad); } Ok(u32::from_le_bytes([a[i], a[i + 1], a[i + 2], a[i + 3]])) }   // 位置 i の 32 ビット整数 (リトルエンディアン、範囲外は Bad)
 
-fn head_at(a: &[u8], i: usize) -> bool {
+fn head_at(a: &[u8], i: usize) -> bool {   // 位置 i が LZH の見出しの始まりとして正しいか
     i + 20 < a.len() && a[i + 2] == 0x2d && a[i + 3] == 0x6c && (a[i + 4] == 0x68 || a[i + 4] == 0x7a) && a[i + 6] == 0x2d && a[i + 20] <= 3
 }
 /// 自己解凍の書庫 (先頭が MZ) は先頭 1 MB の中から最初の頭を探す。MZ でなければ 0、見つからなければ -1
@@ -210,7 +210,7 @@ fn tar_num(h: &[u8], at: usize, len: usize) -> f64 {
     if !any { return f64::NAN; }
     if neg { -v } else { v }
 }
-fn cstr_len(h: &[u8], at: usize, len: usize) -> usize { h[at..at + len].iter().position(|&c| c == 0).unwrap_or(len) }
+fn cstr_len(h: &[u8], at: usize, len: usize) -> usize { h[at..at + len].iter().position(|&c| c == 0).unwrap_or(len) }   // at から len までの間で、終端 0 の手前までの長さ
 
 /// tar の見出し 1 つ (h は 512 バイト、p はその位置、total は書庫の大きさ)。0 = 終わり (0 の区画)、1 = 壊れている、
 /// 2 = 読めた (f64 の置き場は [大きさ, 種類のバイト, 日時があるか, 日時 (ミリ秒), 名前の長さ, 前半の長さ (無ければ -1), 次の位置, 中身の位置])

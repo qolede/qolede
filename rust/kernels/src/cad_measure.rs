@@ -9,10 +9,10 @@ use crate::{bytes, set_result, OUT_F64};
 
 #[link(wasm_import_module = "env")]
 extern "C" {
-    fn js_hypot(a: f64, b: f64) -> f64;
-    fn js_sin(a: f64) -> f64;
-    fn js_cos(a: f64) -> f64;
-    fn js_atan2(y: f64, x: f64) -> f64;
+    fn js_hypot(a: f64, b: f64) -> f64;   // JS の Math.hypot を呼ぶ (wasm の外の部品)
+    fn js_sin(a: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
+    fn js_cos(a: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
+    fn js_atan2(y: f64, x: f64) -> f64;   // JS の Math.atan2 を呼ぶ (wasm の外の部品)
 }
 fn jcos(a: f64) -> f64 { unsafe { js_cos(a) } }   // JS の Math.cos・Math.sin・Math.atan2 を呼ぶ (V8 と同じ値にするため)
 fn jsin(a: f64) -> f64 { unsafe { js_sin(a) } }   // JS の Math.sin (結果を JS と同じにするため JS 側を呼ぶ)

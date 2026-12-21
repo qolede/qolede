@@ -8,9 +8,9 @@
 // 結果は RESULT に size × size × 4 の RGBA (描く物が無ければ空)。
 #[link(wasm_import_module = "env")]
 extern "C" {
-    fn js_sin(x: f64) -> f64;
-    fn js_cos(x: f64) -> f64;
-    fn js_hypot3(a: f64, b: f64, c: f64) -> f64;
+    fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
+    fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
+    fn js_hypot3(a: f64, b: f64, c: f64) -> f64;   // JS の Math.hypot (3 引数) を呼ぶ (wasm の外の部品)
 }
 const VB: usize = 32;
 

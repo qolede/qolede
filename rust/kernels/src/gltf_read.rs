@@ -28,7 +28,7 @@ use std::rc::Rc;
 
 #[link(wasm_import_module = "env")]
 extern "C" {
-    fn js_pow(x: f64, y: f64) -> f64;
+    fn js_pow(x: f64, y: f64) -> f64;   // JS の Math.pow を呼ぶ (wasm の外の部品)
     /// meshopt の復号 (JS の MeshoptDecoder.decodeGltfBuffer)。1 = できた
     fn js_gltf_meshopt(out: *mut u8, count: u32, stride: u32, src: *const u8, len: u32, mode: u32, filter: *const u16, flen: u32) -> u32;
 }

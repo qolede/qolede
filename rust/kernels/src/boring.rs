@@ -10,10 +10,10 @@ use crate::xml::{json_num, parse, trim, Child, Doc};
 
 #[link(wasm_import_module = "env")]
 extern "C" {
-    fn js_cos(x: f64) -> f64;
+    fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
 }
 
-fn txt(d: &Doc, e: Option<usize>, name: &str) -> String {
+fn txt(d: &Doc, e: Option<usize>, name: &str) -> String {   // 要素 name の本文の文字列 (前後の空白を除く、無ければ空)
     match kid(d, e, name) { Some(k) => String::from_utf16_lossy(trim(&d.text(k))), None => String::new() }
 }
 /// parseFloat で有限なら Some
@@ -21,7 +21,7 @@ fn num(s: &str) -> Option<f64> { let v = crate::sxf_sfc::parse_float(s); if v.is
 fn or<'a>(a: String, b: impl FnOnce() -> String) -> String { if a.is_empty() { b() } else { a } }
 /// Math.round
 fn js_round(x: f64) -> f64 { let f = x.floor(); if x - f >= 0.5 { f + 1.0 } else { f } }
-fn jstr(out: &mut String, s: &str) { crate::xml::json_str(out, &s.encode_utf16().collect::<Vec<u16>>()) }
+fn jstr(out: &mut String, s: &str) { crate::xml::json_str(out, &s.encode_utf16().collect::<Vec<u16>>()) }   // 文字列を JSON の文字列として足す
 
 /// soilKind: 土質名と記号から、模様の種類を大づかみに決める
 pub(crate) fn soil_kind(name: &str, sym: &str) -> &'static str {
@@ -96,7 +96,7 @@ fn ymd(d: &Doc, e: Option<usize>, pre: &str) -> String {
     [y, m, dd].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("-")
 }
 
-fn bands_json(out: &mut String, bs: &[Band]) {
+fn bands_json(out: &mut String, bs: &[Band]) {   // 層の並びを JSON の配列で足す
     out.push('[');
     for (i, b) in bs.iter().enumerate() {
         if i > 0 { out.push(','); }

@@ -11,7 +11,7 @@ const PNG_SIG: [u8; 8] = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 fn u8_of(v: f64) -> u8 { if v.is_finite() { v.trunc().rem_euclid(256.0) as u8 } else { 0 } }
 /// JS の ToUint32 (DataView の setUint32)
 fn u32_of(v: f64) -> u32 { if v.is_finite() { v.trunc().rem_euclid(4294967296.0) as u32 } else { 0 } }
-fn lum(c: &[f64]) -> f64 { c[0] * 299.0 + c[1] * 587.0 + c[2] * 114.0 }
+fn lum(c: &[f64]) -> f64 { c[0] * 299.0 + c[1] * 587.0 + c[2] * 114.0 }   // RGB から輝度 (重み 299・587・114 の和、×1000 の値) を求める
 
 enum Err { Big, Ifd, DataView }
 
@@ -167,4 +167,4 @@ pub unsafe extern "C" fn dwf_image(kind: u32, cols: f64, rows: f64, map: *const 
     };
     match res { Ok(v) => { set_result(v); 1 } Err(e) => err_code(e) }
 }
-fn err_code(e: Err) -> i32 { match e { Err::Big => -7, Err::Ifd => -8, Err::DataView => -9 } }
+fn err_code(e: Err) -> i32 { match e { Err::Big => -7, Err::Ifd => -8, Err::DataView => -9 } }   // 誤りの種類を JS へ返す番号にする
