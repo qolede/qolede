@@ -69,6 +69,11 @@ fn safe_int(v: f64) -> bool { v.is_finite() && v.trunc() == v && v.abs() <= 9007
 #[no_mangle]
 pub unsafe extern "C" fn dwg_assemble_len(p: *const f64, n: usize, size: f64, max: f64) -> f64 {
     let a = if n == 0 { &[][..] } else { std::slice::from_raw_parts(p, n * 2) };
+    assemble_len(a, size, max)
+}
+/// 【変更 0.11411】置き方の見分けの中身 (a = (始まり, 長さ) × ページ。dwg_r2007.rs も使う)
+pub(crate) fn assemble_len(a: &[f64], size: f64, max: f64) -> f64 {
+    let n = a.len() / 2;
     let (mut ok, mut end, mut prev, mut tot) = (n > 0, 0.0f64, 0.0f64, 0.0f64);
     for k in 0..n {
         let (st, ln) = (a[2 * k], a[2 * k + 1]);
@@ -92,9 +97,10 @@ pub unsafe extern "C" fn dwg_r2007_fh(ptr: *const u8, n: usize) {
     let u = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
     let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
     o.clear();
-    let v: Option<Vec<f64>> = [56usize, 80, 88, 24, 192, 176, 200, 216].iter().map(|&p| i64_at(u, p)).collect();
-    match v { Some(v) => { o.push(0.0); o.extend_from_slice(&v); } None => o.push(1.0) }
+    match r2007_fh_vals(u) { Some(v) => { o.push(0.0); o.extend_from_slice(&v); } None => o.push(1.0) }
 }
+/// 【変更 0.11411】ファイルの頭の値 (dwg_r2007.rs も使う)
+pub(crate) fn r2007_fh_vals(u: &[u8]) -> Option<Vec<f64>> { [56usize, 80, 88, 24, 192, 176, 200, 216].iter().map(|&p| i64_at(u, p)).collect() }
 
 /// 【追加 0.11332】R2007 のページの表 (大きさ RLL・番号 RLL の組)。位置は 0x480 から大きさを足していく。大きさが 0 以下、または位置がファイルの
 /// 終わり (file_len) に届いたところで打ち切る。番号が正のページだけを返す。OUT_F64 = [状態 (0 読めた・1 組が途中で切れた = RangeError), (番号, 位置, 大きさ) × ページ]

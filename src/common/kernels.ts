@@ -130,6 +130,9 @@ export interface KernelsExports {
   dwg_r2004_head(ptr: number, n: number): void;   // 【追加 0.11361】DWG R2004 形式のファイルの頭 (dwg_maps.rs)
   dwg_r2004_sys(ptr: number, n: number, expected: number): void;   // 【追加 0.11361】DWG R2004 形式のシステムの区画の頭 (dwg_maps.rs)
   dwg_acds(ptr: number, n: number, max: number): number;   // 【追加 0.11401】DWG の立体の保管庫 (dwg_acds.rs)
+  dwg_r2007_head(ptr: number, n: number, max: number): number;   // 【追加 0.11411】DWG R2007 のファイルの頭 (dwg_r2007.rs)
+  dwg_r2007_sys(ptr: number, n: number, c: number, u: number, rep: number, off: number, max: number): number;   // 【追加 0.11411】R2007 のシステムのページ
+  dwg_r2007_data(ptr: number, n: number, pg: number, np: number, ph: number, nph: number, sec: number, raw: number, max: number): number;   // 【追加 0.11411】R2007 のデータの区画
   cad_text_affine(rotDeg: number, a: number, b: number, c: number, d: number): void;
   cad_linear_ellipse(ux: number, uy: number, vx: number, vy: number, sp: number, ep: number, a: number, b: number, c: number, d: number): void;
   cad_place(kind: number, ptr: number, n: number): void;   // 【追加 0.11052】ブロックの展開で図形 1 つの形を置く先へ

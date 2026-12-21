@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { DwgDecompressor } from '../../src/cad-engine/dwg-bits';
-import { Dwg2007Parser } from '../../src/cad-engine/dwg-2007';
+import { decodeRsTs, decompressR2007Ts } from './ref/dwg-2007-pages-ts';   // 【変更 0.11411】0.11401 までの Dwg2007Parser.decodeRs・decompressR2007 (読みは dwg_r2007.rs に移した)
 import { DwgReader } from '../../src/cad-engine/dwg';
 import { ParseWarn } from '../../src/cad-engine/model';
 import * as Ref from './ref/dwg-pages-ts';
@@ -75,14 +75,14 @@ describe('kernels の dwg_rs・dwg_r2007 (R2007)', () => {
   test(`並べ替え ${N} 回`, () => {
     for (let i = 0; i < N; i++) {
       const blocks = rnd(20), size = [239, 251, 1 + rnd(300)][rnd(3)], src = randBytes(rnd(blocks * 255 + 50));
-      expect(show(() => Dwg2007Parser.decodeRs(src, blocks, size)), 'i=' + i).toBe(show(() => Ref.decodeRs(src, blocks, size)));
+      expect(show(() => decodeRsTs(src, blocks, size)), 'i=' + i).toBe(show(() => Ref.decodeRs(src, blocks, size)));
     }
   });
   test(`LZ77 (でたらめ・壊した流れ) ${N * 4} 回`, () => {
     for (let i = 0; i < N * 4; i++) {
       const src = randBytes(rnd(4) ? 2 + rnd(400) : rnd(4), [0x20, 0x00, 0x0F, 0x10, 0x2F, 0xF0, 0xFF, 0x07, 0x08]);
       const size = [0, 1, 272, rnd(3000), src.length * 3][rnd(5)];
-      expect(show(() => Dwg2007Parser.decompressR2007(src, size)), 'i=' + i).toBe(show(() => Ref.decompressR2007(src, size)));
+      expect(show(() => decompressR2007Ts(src, size)), 'i=' + i).toBe(show(() => Ref.decompressR2007(src, size)));
     }
   });
 });
@@ -93,15 +93,14 @@ describe.skipIf(!dir)('実物の DWG のページ', () => {
   test('同じ中身', async () => {
     const files = fs.readdirSync(dir!, { recursive: true }).map(String).filter(f => /\.dwg$/i.test(f));
     const D = DwgDecompressor as unknown as { decompress: (c: Uint8Array, n: number) => Uint8Array };
-    const P = Dwg2007Parser as unknown as { decompressR2007: (c: Uint8Array, n: number) => Uint8Array; decodeRs: (c: Uint8Array, b: number, s: number) => Uint8Array };
-    const o1 = D.decompress, o2 = P.decompressR2007, o3 = P.decodeRs;
+    // 【変更 0.11411】R2007 のページの並べ替えと展開は dwg_r2007.rs の中で呼ぶので、ここでは R2004 形式の展開だけを見る
+    //   (R2007 のページは tests/unit/dwg-2007-pages-11411.test.ts が前の TypeScript と比べる)
+    const o1 = D.decompress;
     let pages = 0;
     D.decompress = (c, n) => { const r = o1(c, n); expect(sha(r)).toBe(sha(Ref.decompress(c, n))); pages++; return r; };
-    P.decompressR2007 = (c, n) => { const r = o2(c, n); expect(sha(r)).toBe(sha(Ref.decompressR2007(c, n))); pages++; return r; };
-    P.decodeRs = (c, b, s) => { const r = o3(c, b, s); expect(sha(r)).toBe(sha(Ref.decodeRs(c, b, s))); pages++; return r; };
     try {
       for (const f of files) { const b = fs.readFileSync(path.join(dir!, f)); try { await DwgReader.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), f); } catch { /* 読めない図面は飛ばす */ } }
-    } finally { D.decompress = o1; P.decompressR2007 = o2; P.decodeRs = o3; }
+    } finally { D.decompress = o1; }
     expect(pages).toBeGreaterThan(0);
   }, 600000);
 });

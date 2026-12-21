@@ -1,7 +1,7 @@
 // 【凍結 0.11332】0.11331 の src/cad-engine/dwg-2007.ts の Dwg2007Parser.readFileHeader の写し (関数にして this を受け、import の位置だけ直した)。
 //   本体からは使わず、直さない。ファイルの頭の値・ページの表・区画の表の読みは rust/kernels の dwg_maps.rs
 import { FormatError } from '../../../src/common/errors';
-import { Dwg2007Parser } from '../../../src/cad-engine/dwg-2007';
+import { decodeRsTs, decompressR2007Ts } from './dwg-2007-pages-ts';   // 【変更 0.11411】Dwg2007Parser.decodeRs・decompressR2007 は dwg_r2007.rs に移した
 import { DwgHelpers } from '../../../src/cad-engine/dwg-helpers';
 import { ParseWarn } from '../../../src/cad-engine/model';
 
@@ -10,12 +10,12 @@ export function readFileHeaderTs(this: any) {
   if (this.data.length >= 0x1C && (this.fileBuffer.getUint32(0x18, true) & 1)) throw DwgHelpers.encryptedError();
   // 0x80 から 0x3D8 バイトを読む
   // RS の並べ替えを戻す (blocks = 3、size = 239 で 717 バイト)
-  const rsDec = Dwg2007Parser.decodeRs(this.data.subarray(0x80, 0x80 + 0x3D8), 3, 239);
+  const rsDec = decodeRsTs(this.data.subarray(0x80, 0x80 + 0x3D8), 3, 239);
   // 戻したデータの初めの 32 バイト:
   // seqCrc (8)・seqKey (8)・comprCrc (8)・comprLen (4)・len2 (4)
   const hdr = new DataView(rsDec.buffer, rsDec.byteOffset, rsDec.byteLength);
   const compL = hdr.getInt32(24, true);
-  const fhData = compL > 0 ? Dwg2007Parser.decompressR2007(rsDec.subarray(32, 32 + compL), 272) : rsDec.subarray(32, 304);
+  const fhData = compL > 0 ? decompressR2007Ts(rsDec.subarray(32, 32 + compL), 272) : rsDec.subarray(32, 304);
   const fh = new DataView(fhData.buffer, fhData.byteOffset, fhData.byteLength);
   const pMapOff = fh.getBigInt64(56, true),
     pMapC = fh.getBigInt64(80, true),

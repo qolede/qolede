@@ -82,15 +82,19 @@ pub unsafe extern "C" fn dwg_lz77(data: *const u8, len: usize, dec: usize) -> u3
 /// R2007 の RS の並べ替え: dst[i * size + j] = src[i + j * blocks] (誤りの訂正はしない)
 #[no_mangle]
 pub unsafe extern "C" fn dwg_rs(data: *const u8, len: usize, blocks: usize, size: usize) -> u32 {
-    let s = bytes(data, len);
+    set_result(rs_decode(bytes(data, len), blocks, size));
+    0
+}
+/// 【変更 0.11411】RS の並べ替えの中身 (dwg_r2007.rs も使う)
+pub(crate) fn rs_decode(s: &[u8], blocks: usize, size: usize) -> Vec<u8> {
+    let len = s.len();
     let mut d = vec![0u8; blocks * size];
     for i in 0..blocks {
         let row = &mut d[i * size..(i + 1) * size];
         let mut b = i;
         for v in row.iter_mut() { if b >= len { break; } *v = s[b]; b += blocks; }
     }
-    set_result(d);
-    0
+    d
 }
 
 const COPY_MAP: [&[u8]; 33] = [
@@ -110,7 +114,7 @@ const COPY_MAP: [&[u8]; 33] = [
 ];
 
 /// R2007 の LZ77 (LibreDWG の decompress_r2007 を写した TS の版のとおり)。範囲の外の読みは None (TS の undefined)
-fn r2007(src: &[u8], dst_size: usize) -> Vec<u8> {
+pub(crate) fn r2007(src: &[u8], dst_size: usize) -> Vec<u8> {
     let n = src.len();
     let mut dst = vec![0u8; dst_size];
     if n < 2 || dst_size == 0 { return dst; }
