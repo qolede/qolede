@@ -16,7 +16,7 @@ fn f64_set(v: Vec<f64>) { unsafe { OUT_F64 = v; } }
 extern "C" {
     fn js_hypot(a: f64, b: f64) -> f64;
 }
-fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }
+fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }   // JS の Math.hypot (結果を JS と同じにするため JS 側を呼ぶ)
 
 unsafe fn units<'a>(p: *const u16, n: usize) -> &'a [u16] {
     if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) }

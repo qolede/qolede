@@ -19,10 +19,10 @@ extern "C" {
     fn js_cos(x: f64) -> f64;
     fn js_hypot(a: f64, b: f64) -> f64;
 }
-fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }
-fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }
-fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }
-fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }
+fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }   // JS の Math.atan2 (結果を JS と同じにするため JS 側を呼ぶ)
+fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }   // JS の Math.sin (結果を JS と同じにするため JS 側を呼ぶ)
+fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }   // JS の Math.cos (結果を JS と同じにするため JS 側を呼ぶ)
+fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }   // JS の Math.hypot (結果を JS と同じにするため JS 側を呼ぶ)
 const PI: f64 = std::f64::consts::PI;
 type P2 = [f64; 2];
 

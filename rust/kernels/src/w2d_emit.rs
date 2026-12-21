@@ -17,16 +17,16 @@ extern "C" {
     fn js_cos(a: f64) -> f64;
     fn js_atan2(y: f64, x: f64) -> f64;
 }
-fn jcos(a: f64) -> f64 { unsafe { js_cos(a) } }
-fn jsin(a: f64) -> f64 { unsafe { js_sin(a) } }
-fn jatan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }
-fn hyp(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }
-fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a >= b { a } else { b } }
+fn jcos(a: f64) -> f64 { unsafe { js_cos(a) } }   // JS の Math.cos (結果を JS と同じにするため JS 側を呼ぶ)
+fn jsin(a: f64) -> f64 { unsafe { js_sin(a) } }   // JS の Math.sin (結果を JS と同じにするため JS 側を呼ぶ)
+fn jatan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }   // JS の Math.atan2 (結果を JS と同じにするため JS 側を呼ぶ)
+fn hyp(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }   // JS の Math.hypot (結果を JS と同じにするため JS 側を呼ぶ)
+fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a >= b { a } else { b } }   // JS の Math.max (NaN は NaN)
 const PI: f64 = std::f64::consts::PI;
 
-unsafe fn f64s<'a>(p: *const f64, n: usize) -> &'a [f64] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }
+unsafe fn f64s<'a>(p: *const f64, n: usize) -> &'a [f64] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // JS から渡された (位置, 個数) を数の並びとして見る
 
-fn bez(p: &[f64]) -> Vec<f64> {
+fn bez(p: &[f64]) -> Vec<f64> {   // ベジェ曲線の制御点の並びから折れ線の点の並びを作る
     if p.len() < 2 { return Vec::new(); }
     let mut out = vec![p[0], p[1]];
     let mut i = 0;
@@ -44,12 +44,12 @@ fn bez(p: &[f64]) -> Vec<f64> {
 
 struct Walk<'a> { g: &'a [f64], i: usize }
 impl Walk<'_> {
-    fn f(&mut self) -> f64 { let v = self.g.get(self.i).copied().unwrap_or(f64::NAN); self.i += 1; v }
-    fn take(&mut self, n: usize) -> &[f64] { let a = self.i.min(self.g.len()); let b = (self.i + n).min(self.g.len()); self.i += n; &self.g[a..b] }
+    fn f(&mut self) -> f64 { let v = self.g.get(self.i).copied().unwrap_or(f64::NAN); self.i += 1; v }   // 次の数を 1 つ読む (足りなければ NaN)
+    fn take(&mut self, n: usize) -> &[f64] { let a = self.i.min(self.g.len()); let b = (self.i + n).min(self.g.len()); self.i += n; &self.g[a..b] }   // 次の n 個の数を取り出す
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn w2d_emit(p: *const f64, n: usize) {
+pub unsafe extern "C" fn w2d_emit(p: *const f64, n: usize) {   // W2D の図形の並び g (先頭 6 つは変換) を描画命令にして結果に出す
     let g = f64s(p, n);
     let (ma, mb, mc, md, me, mf) = (g[0], g[1], g[2], g[3], g[4], g[5]);
     let nominal = (ma * md - mb * mc).abs().sqrt();
@@ -123,7 +123,7 @@ pub unsafe extern "C" fn w2d_emit(p: *const f64, n: usize) {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn w2d_bounds(p: *const f64, n: usize) {
+pub unsafe extern "C" fn w2d_bounds(p: *const f64, n: usize) {   // W2D の図形の並びの外枠 (範囲) を求めて結果に出す
     let g = f64s(p, n);
     let ns = g[6] as usize;
     let mut w = Walk { g, i: 7 + ns * 5 };

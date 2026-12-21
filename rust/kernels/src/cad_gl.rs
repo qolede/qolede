@@ -12,8 +12,8 @@ extern "C" {
     fn js_sin(x: f64) -> f64;
     fn js_cos(x: f64) -> f64;
 }
-fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }
-fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }
+fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }   // JS の Math.sin (結果を JS と同じにするため JS 側を呼ぶ)
+fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }   // JS の Math.cos (結果を JS と同じにするため JS 側を呼ぶ)
 const PI: f64 = std::f64::consts::PI;
 const TAU: f64 = PI * 2.0;
 
@@ -32,8 +32,8 @@ const MAX_PIECES: f64 = 4096.0;
 
 static mut INST: Vec<f32> = Vec::new();
 static mut JS: Vec<u32> = Vec::new();
-fn inst() -> &'static mut Vec<f32> { unsafe { &mut *std::ptr::addr_of_mut!(INST) } }
-fn js() -> &'static mut Vec<u32> { unsafe { &mut *std::ptr::addr_of_mut!(JS) } }
+fn inst() -> &'static mut Vec<f32> { unsafe { &mut *std::ptr::addr_of_mut!(INST) } }   // 静的な INST を返す
+fn js() -> &'static mut Vec<u32> { unsafe { &mut *std::ptr::addr_of_mut!(JS) } }   // 静的な JS を返す
 
 #[no_mangle]
 pub extern "C" fn cad_gl_inst_ptr() -> *const f32 { inst().as_ptr() }

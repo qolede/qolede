@@ -17,14 +17,14 @@ extern "C" {
     fn js_atanh(x: f64) -> f64;
     fn js_pow(x: f64, y: f64) -> f64;
 }
-fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }
-fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }
-fn sinh(x: f64) -> f64 { unsafe { js_sinh(x) } }
-fn cosh(x: f64) -> f64 { unsafe { js_cosh(x) } }
-fn asin(x: f64) -> f64 { unsafe { js_asin(x) } }
-fn atan(x: f64) -> f64 { unsafe { js_atan(x) } }
-fn atanh(x: f64) -> f64 { unsafe { js_atanh(x) } }
-fn pw(x: f64, y: f64) -> f64 { unsafe { js_pow(x, y) } }
+fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }   // JS の Math.sin (結果を JS と同じにするため JS 側を呼ぶ)
+fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }   // JS の Math.cos (結果を JS と同じにするため JS 側を呼ぶ)
+fn sinh(x: f64) -> f64 { unsafe { js_sinh(x) } }   // JS の Math.sinh (結果を JS と同じにするため JS 側を呼ぶ)
+fn cosh(x: f64) -> f64 { unsafe { js_cosh(x) } }   // JS の Math.cosh (結果を JS と同じにするため JS 側を呼ぶ)
+fn asin(x: f64) -> f64 { unsafe { js_asin(x) } }   // JS の Math.asin (結果を JS と同じにするため JS 側を呼ぶ)
+fn atan(x: f64) -> f64 { unsafe { js_atan(x) } }   // JS の Math.atan (結果を JS と同じにするため JS 側を呼ぶ)
+fn atanh(x: f64) -> f64 { unsafe { js_atanh(x) } }   // JS の Math.atanh (結果を JS と同じにするため JS 側を呼ぶ)
+fn pw(x: f64, y: f64) -> f64 { unsafe { js_pow(x, y) } }   // JS の Math.pow (結果を JS と同じにするため JS 側を呼ぶ)
 
 const A: f64 = 6378137.0;
 const F: f64 = 298.257222101;

@@ -30,7 +30,7 @@ struct Gs {
     shbuf: (usize, usize), // 【0.11301】圧縮 PLY の sh の塊 (場所, 長さ)。gs_chunk が同じ範囲の点について読む
 }
 static mut G: Gs = Gs { splat: false, compressed: false, chunks: Vec::new(), rec: 0, off: [0; 14], step: 1, out: Vec::new(), idx: Vec::new(), proj: Vec::new(), kk: 0, rest: [0; 45], sh: Vec::new(), cols: Vec::new(), keep: Vec::new(), shbuf: (0, 0) };
-fn st() -> &'static mut Gs { unsafe { &mut *std::ptr::addr_of_mut!(G) } }
+fn st() -> &'static mut Gs { unsafe { &mut *std::ptr::addr_of_mut!(G) } }   // 静的な G を返す
 
 fn type_size(t: &str) -> usize {
     match t {

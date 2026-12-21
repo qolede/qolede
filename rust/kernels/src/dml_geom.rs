@@ -17,10 +17,10 @@ extern "C" {
     fn js_cos(x: f64) -> f64;
     fn js_tan(x: f64) -> f64;
 }
-fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }
-fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }
-fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }
-fn tan(x: f64) -> f64 { unsafe { js_tan(x) } }
+fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }   // JS の Math.atan2 (結果を JS と同じにするため JS 側を呼ぶ)
+fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }   // JS の Math.sin (結果を JS と同じにするため JS 側を呼ぶ)
+fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }   // JS の Math.cos (結果を JS と同じにするため JS 側を呼ぶ)
+fn tan(x: f64) -> f64 { unsafe { js_tan(x) } }   // JS の Math.tan (結果を JS と同じにするため JS 側を呼ぶ)
 
 type S = Vec<u16>;
 const PI: f64 = std::f64::consts::PI;

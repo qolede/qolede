@@ -36,15 +36,15 @@ struct State {
 }
 
 #[inline]
-pub(crate) fn t() -> &'static [u8] { unsafe { &*std::ptr::addr_of!(TEXT) } }
+pub(crate) fn t() -> &'static [u8] { unsafe { &*std::ptr::addr_of!(TEXT) } }   // 静的な TEXT を返す
 #[inline]
-fn st() -> &'static mut State { unsafe { &mut *std::ptr::addr_of_mut!(ST) } }
+fn st() -> &'static mut State { unsafe { &mut *std::ptr::addr_of_mut!(ST) } }   // 静的な ST を返す
 #[inline]
-fn out() -> &'static mut Vec<u32> { unsafe { &mut *std::ptr::addr_of_mut!(OUT) } }
+fn out() -> &'static mut Vec<u32> { unsafe { &mut *std::ptr::addr_of_mut!(OUT) } }   // 静的な OUT を返す
 #[inline]
-fn sbuf() -> &'static mut Vec<u8> { unsafe { &mut *std::ptr::addr_of_mut!(STR) } }
+fn sbuf() -> &'static mut Vec<u8> { unsafe { &mut *std::ptr::addr_of_mut!(STR) } }   // 静的な STR を返す
 #[inline]
-fn vals() -> &'static mut Vec<f64> { unsafe { &mut *std::ptr::addr_of_mut!(VALS) } }
+fn vals() -> &'static mut Vec<f64> { unsafe { &mut *std::ptr::addr_of_mut!(VALS) } }   // 静的な VALS を返す
 
 /// 型の名前の表 (sxf_ap202 が名前を見分けるのに使う)
 pub(crate) fn names() -> &'static Vec<Vec<u8>> { &st().names }
@@ -98,11 +98,11 @@ pub extern "C" fn sxf_cut_step(limit: usize) -> u32 {
     more as u32
 }
 #[no_mangle]
-pub extern "C" fn sxf_out_ptr() -> *const u32 { out().as_ptr() }
+pub extern "C" fn sxf_out_ptr() -> *const u32 { out().as_ptr() }   // 出力の並びの先頭の位置
 #[no_mangle]
-pub extern "C" fn sxf_out_len() -> usize { out().len() }
+pub extern "C" fn sxf_out_len() -> usize { out().len() }   // 出力の並びの長さ
 #[no_mangle]
-pub extern "C" fn sxf_str_ptr() -> *const u8 { sbuf().as_ptr() }
+pub extern "C" fn sxf_str_ptr() -> *const u8 { sbuf().as_ptr() }   // 文字の置き場の先頭の位置
 #[no_mangle]
 pub extern "C" fn sxf_str_len() -> usize { sbuf().len() }
 /// 【追加 0.9691】記録 8 の引数の数 (f64) の置き場
@@ -151,7 +151,7 @@ pub(crate) fn find2(s: &[u8], from: usize, a: u8, b: u8) -> Option<usize> {
         i = p + 1;
     }
 }
-pub(crate) fn find_str(s: &[u8], from: usize, pat: &[u8]) -> Option<usize> {
+pub(crate) fn find_str(s: &[u8], from: usize, pat: &[u8]) -> Option<usize> {   // 位置 from 以降で pat が最初に現れる位置
     let mut i = from;
     loop {
         let p = find(s, i, pat[0])?;
@@ -193,13 +193,13 @@ pub(crate) fn space_before(s: &[u8], lo: usize, e: usize) -> usize {
     0
 }
 #[inline]
-pub(crate) fn trim(s: &[u8], mut a: usize, mut b: usize) -> (usize, usize) {
+pub(crate) fn trim(s: &[u8], mut a: usize, mut b: usize) -> (usize, usize) {   // 範囲 a〜b の前後の空白を除いた範囲を返す
     while a < b { let k = space_len(s, a); if k == 0 { break; } a += k; }
     while b > a { let k = space_before(s, a, b); if k == 0 { break; } b -= k; }
     (a, b)
 }
 #[inline]
-pub(crate) fn skip_space(s: &[u8], mut i: usize) -> usize {
+pub(crate) fn skip_space(s: &[u8], mut i: usize) -> usize {   // 位置 i から空白を読み飛ばした位置
     while i < s.len() { let k = space_len(s, i); if k == 0 { break; } i += k; }
     i
 }
@@ -276,7 +276,7 @@ fn parse_id(b: &[u8]) -> Id {
         None => { if st().mode == 3 { crate::sxf_ap202::fail(); } let (a, e) = put_str(b); Id::Text(a, e) }
     }
 }
-fn push_id(flags: u32, id: &Id) {
+fn push_id(flags: u32, id: &Id) {   // 番号 id を出力に足す (小さな整数は 1 語、それ以外は 64 ビットで)
     let o = out();
     match *id {
         // 0 以上 2^30 未満の整数 (ほとんどの番号) は印の bit1 を立てて u32 で渡す (JS で小さな整数のまま Map の鍵にする。-0 は除く)
@@ -438,7 +438,7 @@ fn stmt_end(s: &[u8], from: usize) -> usize {
     n
 }
 #[inline]
-pub(crate) fn is_name_char(c: u8) -> bool { c.is_ascii_alphanumeric() || c == b'_' }
+pub(crate) fn is_name_char(c: u8) -> bool { c.is_ascii_alphanumeric() || c == b'_' }   // 名前に使える字 (英数字と下線) か
 
 /// sxfFeatureMatch と同じ: s[lo..hi] で、先頭から 16 個までの # の位置で /#\s*(\d+)\s*=\s*(\w+)\s*\((.*)\)/s を試す。
 /// 合えば (数字の区間, 名前の区間, 引数の区間)
@@ -807,13 +807,13 @@ fn find_name_paren(s: &[u8], from: usize, name: &[u8]) -> Vec<usize> {
     v
 }
 #[inline]
-fn is_num_char(c: u8) -> bool { c.is_ascii_digit() || c == b'-' || c == b'+' || c == b'.' || c == b'e' || c == b'E' }
-fn num_run(s: &[u8], i: usize) -> Option<(usize, usize)> {
+fn is_num_char(c: u8) -> bool { c.is_ascii_digit() || c == b'-' || c == b'+' || c == b'.' || c == b'e' || c == b'E' }   // 数の字 (数字・符号・小数点・指数) か
+fn num_run(s: &[u8], i: usize) -> Option<(usize, usize)> {   // 位置 i から数の字が続く範囲 (無ければ None)
     let mut j = i;
     while j < s.len() && is_num_char(s[j]) { j += 1; }
     if j > i { Some((i, j)) } else { None }
 }
-fn push_f64(v: f64) { let w = v.to_bits(); out().extend_from_slice(&[w as u32, (w >> 32) as u32]); }
+fn push_f64(v: f64) { let w = v.to_bits(); out().extend_from_slice(&[w as u32, (w >> 32) as u32]); }   // 64 ビット浮動小数を 2 語にして出力に足す
 
 /// 複合インスタンスの中身を読んで記録 5 を出す。読みきれない (JS の parseInt に任せる番号がある) ときは何も出さず false。
 /// 記録 5: [5, 印, w1, w2, 型の数, 名前の番号…, 吹き出しの参照の数, f64…, MAPPED_ITEM の有無, f64 × 2, TEXT_STYLE の参照 f64, 字間 f64, 斜体 f64,

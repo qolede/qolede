@@ -13,7 +13,7 @@ use crate::acis::{atan2, cos, hypot2, js_max, js_min, sin};
 extern "C" {
     fn js_atan(x: f64) -> f64;
 }
-fn atan(x: f64) -> f64 { unsafe { js_atan(x) } }
+fn atan(x: f64) -> f64 { unsafe { js_atan(x) } }   // JS の Math.atan (結果を JS と同じにするため JS 側を呼ぶ)
 
 const TAU: f64 = std::f64::consts::PI * 2.0;
 

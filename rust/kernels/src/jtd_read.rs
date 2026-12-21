@@ -34,7 +34,7 @@ struct Sess {
     bad: u32,                            // 対応していない形か壊れた図の数
 }
 static mut SESS: Option<Sess> = None;
-fn sess() -> &'static mut Sess { unsafe { (*std::ptr::addr_of_mut!(SESS)).as_mut().expect("jtd_read_begin") } }
+fn sess() -> &'static mut Sess { unsafe { (*std::ptr::addr_of_mut!(SESS)).as_mut().expect("jtd_read_begin") } }   // 静的な SESS を返す
 
 fn le(o: &mut Vec<u8>, v: u32) { o.extend_from_slice(&v.to_le_bytes()); }
 /// JS の \s (と trim の空白)。単位ごと (サロゲートは空白でない)

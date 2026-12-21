@@ -27,7 +27,7 @@ use crate::{bytes, set_result, OUT_F64};
 extern "C" {
     fn js_hypot(x: f64, y: f64) -> f64;
 }
-fn hypot(x: f64, y: f64) -> f64 { unsafe { js_hypot(x, y) } }
+fn hypot(x: f64, y: f64) -> f64 { unsafe { js_hypot(x, y) } }   // JS の Math.hypot (結果を JS と同じにするため JS 側を呼ぶ)
 
 // ---- JS と同じ小さな道具 ----
 /// Math.min (NaN はうつる。0 と -0 は -0)
@@ -44,7 +44,7 @@ fn js_max(a: f64, b: f64) -> f64 {
 }
 /// sima.ts の arrMin・arrMax (1 つずつ < ・ > で比べる。前のものが残る)
 fn arr_min(a: impl Iterator<Item = f64>) -> f64 { let mut m = f64::INFINITY; for x in a { if x < m { m = x; } } m }
-fn arr_max(a: impl Iterator<Item = f64>) -> f64 { let mut m = f64::NEG_INFINITY; for x in a { if x > m { m = x; } } m }
+fn arr_max(a: impl Iterator<Item = f64>) -> f64 { let mut m = f64::NEG_INFINITY; for x in a { if x > m { m = x; } } m }   // 数の並びの最大値 (空なら -∞)
 
 // 【変更 0.9811】(x).toFixed(f) (js_to_fixed) は jsutil.rs に移した (点群の CSV も使う)
 
@@ -81,7 +81,7 @@ fn looks_like(text: &str) -> bool {
     for l in split_lines(text) {
         if !js_trim(l).is_empty() { ls.push(l); if ls.len() == 5 { break; } }
     }
-    fn code3(l: &str) -> Option<(String, &str)> {
+    fn code3(l: &str) -> Option<(String, &str)> {   // 行の先頭 3 字の符号と残りに分ける
         let t = skip_ws(l);
         let c: Vec<char> = t.chars().take(3).collect();
         if c.len() == 3 && c[0].is_ascii_uppercase() && c[1].is_ascii_digit() && c[2].is_ascii_digit() { Some((c.iter().collect(), skip_ws(&t[3..]))) } else { None }
@@ -100,7 +100,7 @@ fn num(f: Option<&str>) -> Option<f64> {
 
 /// 縦断の高さの倍率 (simaProfileK)
 const STEPS: [f64; 9] = [1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0];
-fn profile_k(len: f64, h_range: f64) -> f64 {
+fn profile_k(len: f64, h_range: f64) -> f64 {   // 縦断図の縮尺倍率を段 (STEPS) から選ぶ (長さ len と高さの範囲 h_range から)
     if !(len > 0.0) || !(h_range > 0.0) { return 1.0; }
     for k in STEPS { if h_range * k >= len / 8.0 { return k; } }
     STEPS[STEPS.len() - 1]
@@ -117,7 +117,7 @@ struct Meta<'a> {
     sections: Vec<Section<'a>>, others: Vec<(String, f64)>, bbox: Option<[f64; 4]>, lines: f64,
 }
 impl Meta<'_> {
-    fn other(&mut self, code: &str) {
+    fn other(&mut self, code: &str) {   // 知らない符号の行の数を数える
         match self.others.iter_mut().find(|x| x.0 == code) { Some(x) => x.1 += 1.0, None => self.others.push((code.to_string(), 1.0)) }
     }
 }
@@ -304,19 +304,19 @@ fn meta_json(j: &mut Json, m: &Meta<'_>, encoding: &str, tape: &mut Vec<f64>) {
 #[derive(Default)]
 struct Draw { ops: Vec<f64>, chars: String, layers: Vec<(String, f64)>, n: usize }
 impl Draw {
-    fn layer(&mut self, name: &str, aci: f64) -> f64 {
+    fn layer(&mut self, name: &str, aci: f64) -> f64 {   // レイヤの番号を返す (無ければ表に足す)
         match self.layers.iter().position(|x| x.0 == name) { Some(i) => i as f64, None => { self.layers.push((name.into(), aci)); (self.layers.len() - 1) as f64 } }
     }
-    fn head(&mut self, op: f64, h: (char, f64), layer: f64) { self.ops.extend_from_slice(&[op, h.0 as u32 as f64, h.1, layer]); self.n += 1; }
-    fn point(&mut self, h: (char, f64), layer: f64, x: f64, y: f64) { self.head(1.0, h, layer); self.ops.extend_from_slice(&[x, y]); }
-    fn line(&mut self, h: (char, f64), layer: f64, a: (f64, f64), b: (f64, f64)) { self.head(2.0, h, layer); self.ops.extend_from_slice(&[a.0, a.1, b.0, b.1]); }
-    fn poly(&mut self, h: (char, f64), layer: f64, closed: bool, pts: &[(f64, f64)]) {
+    fn head(&mut self, op: f64, h: (char, f64), layer: f64) { self.ops.extend_from_slice(&[op, h.0 as u32 as f64, h.1, layer]); self.n += 1; }   // 図形の命令の頭 (種類・属性・レイヤ) を出力に足す
+    fn point(&mut self, h: (char, f64), layer: f64, x: f64, y: f64) { self.head(1.0, h, layer); self.ops.extend_from_slice(&[x, y]); }   // 点の命令を出力に足す
+    fn line(&mut self, h: (char, f64), layer: f64, a: (f64, f64), b: (f64, f64)) { self.head(2.0, h, layer); self.ops.extend_from_slice(&[a.0, a.1, b.0, b.1]); }   // 線分の命令を出力に足す
+    fn poly(&mut self, h: (char, f64), layer: f64, closed: bool, pts: &[(f64, f64)]) {   // 折れ線の命令を出力に足す
         self.head(0.0, h, layer);
         self.ops.extend_from_slice(&[closed as u8 as f64, pts.len() as f64]);
         for p in pts { self.ops.extend_from_slice(&[p.0, p.1]); }
     }
     #[allow(clippy::too_many_arguments)]
-    fn text(&mut self, x: f64, y: f64, h: f64, s: String, layer: f64, hd: (char, f64), center: bool, rot: f64) {
+    fn text(&mut self, x: f64, y: f64, h: f64, s: String, layer: f64, hd: (char, f64), center: bool, rot: f64) {   // 文字の命令を出力に足す
         let len = u16len(&s);
         self.chars.push_str(&s);
         self.head(8.0, hd, layer);
@@ -324,7 +324,7 @@ impl Draw {
     }
 }
 
-fn draw(m: &Meta<'_>) -> Draw {
+fn draw(m: &Meta<'_>) -> Draw {   // SIMA の内容から描画命令の並び (Draw) を作る (図は x = 東、y = 北)
     let mut d = Draw::default();
     let pt = |p: &Point| (p.y, p.x);   // 図は x = 東 (Y)、y = 北 (X)
     let (mut right, mut top, mut any) = (0.0f64, 0.0f64, false);
@@ -436,7 +436,7 @@ fn draw(m: &Meta<'_>) -> Draw {
     d
 }
 
-fn finish(j: &mut Json, warns: &[(String, String)], err: Option<(&str, &str)>) {
+fn finish(j: &mut Json, warns: &[(String, String)], err: Option<(&str, &str)>) {   // 警告とエラーを JSON に書いて閉じる
     j.k("warns").raw("[");
     for (a, b) in warns { j.sep().raw("[").str(a).raw(",").str(b).raw("]"); }
     j.raw("]");

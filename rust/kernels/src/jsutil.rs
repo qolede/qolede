@@ -133,16 +133,16 @@ fn inc_decimal(s: &str) -> String {
 #[derive(Default, Clone, Copy)]
 pub(crate) struct Fx(u64);
 impl std::hash::Hasher for Fx {
-    fn finish(&self) -> u64 { self.0 }
-    fn write(&mut self, b: &[u8]) {
+    fn finish(&self) -> u64 { self.0 }   // 混ぜた値を返す
+    fn write(&mut self, b: &[u8]) {   // バイト列を 8 バイトずつ混ぜて値にする (FxHash 風)
         let mut h = self.0;
         let mut c = b.chunks_exact(8);
         for w in &mut c { h = (h.rotate_left(5) ^ u64::from_le_bytes(w.try_into().unwrap())).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95); }
         for &x in c.remainder() { h = (h.rotate_left(5) ^ x as u64).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95); }
         self.0 = h;
     }
-    fn write_u8(&mut self, i: u8) { self.0 = (self.0.rotate_left(5) ^ i as u64).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95); }
-    fn write_usize(&mut self, i: usize) { self.0 = (self.0.rotate_left(5) ^ i as u64).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95); }
+    fn write_u8(&mut self, i: u8) { self.0 = (self.0.rotate_left(5) ^ i as u64).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95); }   // 1 バイトを混ぜて値にする
+    fn write_usize(&mut self, i: usize) { self.0 = (self.0.rotate_left(5) ^ i as u64).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95); }   // 整数を混ぜて値にする
 }
 pub(crate) type FxMap<K, V> = std::collections::HashMap<K, V, std::hash::BuildHasherDefault<Fx>>;
 /// 整数の (n).toLocaleString('ja-JP') (3 桁ごとに ,)
@@ -164,11 +164,11 @@ pub(crate) fn json_num_push(out: &mut String, v: f64) {
 /// JSON を書く
 pub(crate) struct Json { pub s: String }
 impl Json {
-    pub fn new() -> Self { Json { s: String::new() } }
+    pub fn new() -> Self { Json { s: String::new() } }   // 空の JSON の書き手を作る
     #[inline(never)]   // 呼ぶ所が多いので、写して大きくしない
-    pub fn raw(&mut self, t: &str) -> &mut Self { self.s.push_str(t); self }
+    pub fn raw(&mut self, t: &str) -> &mut Self { self.s.push_str(t); self }   // 文字をそのまま足す
     #[inline(never)]   // 呼ぶ所が多いので、写して大きくしない
-    pub fn str(&mut self, t: &str) -> &mut Self {
+    pub fn str(&mut self, t: &str) -> &mut Self {   // 文字を JSON の引用符つきで足す
         self.s.push('"');
         if !t.bytes().any(|c| c < 0x20 || c == b'"' || c == b'\\') { self.s.push_str(t); self.s.push('"'); return self; }   // 多くは書き換える字が無い
         for c in t.chars() {
@@ -186,14 +186,14 @@ impl Json {
     #[inline(never)]   // 呼ぶ所が多いので、写して大きくしない
     pub fn num(&mut self, v: f64) -> &mut Self { json_num_push(&mut self.s, v); self }
     #[inline(never)]   // 呼ぶ所が多いので、写して大きくしない
-    pub fn opt(&mut self, v: Option<f64>) -> &mut Self { match v { Some(x) => self.num(x), None => self.raw("null") } }
+    pub fn opt(&mut self, v: Option<f64>) -> &mut Self { match v { Some(x) => self.num(x), None => self.raw("null") } }   // 数か null を足す
     #[inline(never)]   // 呼ぶ所が多いので、写して大きくしない
     pub fn key(&mut self, k: &str) -> &mut Self { if !self.s.ends_with('{') { self.s.push(','); } self.str(k); self.s.push(':'); self }
     /// 書き換える字の無い決まった名前の鍵 (JSON の名前の字をそのまま書く)
     #[inline(never)]
     pub fn k(&mut self, k: &str) -> &mut Self { if !self.s.ends_with('{') { self.s.push(','); } self.s.push('"'); self.s.push_str(k); self.s.push_str("\":"); self }
     #[inline(never)]   // 呼ぶ所が多いので、写して大きくしない
-    pub fn sep(&mut self) -> &mut Self { if !self.s.ends_with('[') && !self.s.ends_with('{') { self.s.push(','); } self }
+    pub fn sep(&mut self) -> &mut Self { if !self.s.ends_with('[') && !self.s.ends_with('{') { self.s.push(','); } self }   // 直前が [ か { でなければ , を足す
 }
 
 /// 【追加 0.11055】Array.prototype.sort(cmp) と同じ並べ替え (V8 の TimSort: third_party/v8/builtins/array-sort.tq の写し)。
@@ -259,7 +259,7 @@ fn binary_insertion_sort<T: Copy>(a: &mut [T], low: usize, start_arg: usize, hig
         start += 1;
     }
 }
-fn run_ok(r: &[(usize, usize)], n: usize) -> bool { if n < 2 { return true; } r[n - 2].1 > r[n - 1].1 + r[n].1 }
+fn run_ok(r: &[(usize, usize)], n: usize) -> bool { if n < 2 { return true; } r[n - 2].1 > r[n - 1].1 + r[n].1 }   // ならびの規則 (前の 2 つの長さの和が次より大きい) を満たすか (TimSort)
 fn merge_collapse<T: Copy>(a: &mut [T], st: &mut Ts, f: &mut impl FnMut(T, T) -> f64) {
     while st.runs.len() > 1 {
         let mut n = st.runs.len() - 2;

@@ -19,11 +19,11 @@ static mut TABLES: Vec<(u32, Tbl)> = Vec::new();
 static mut STRS: Vec<u16> = Vec::new();   // 文字の置き場 (UTF-16)。JS は mdb_strs_ptr・mdb_strs_len から読む
 #[no_mangle] pub unsafe extern "C" fn mdb_strs_ptr() -> *const u16 { (*std::ptr::addr_of!(STRS)).as_ptr() }
 #[no_mangle] pub unsafe extern "C" fn mdb_strs_len() -> usize { (*std::ptr::addr_of!(STRS)).len() }
-fn strs() -> &'static mut Vec<u16> { unsafe { &mut *std::ptr::addr_of_mut!(STRS) } }
+fn strs() -> &'static mut Vec<u16> { unsafe { &mut *std::ptr::addr_of_mut!(STRS) } }   // 静的な STRS を返す
 
 type R<T> = Result<T, String>;
 
-fn db() -> &'static Db { unsafe { (*std::ptr::addr_of!(DB)).as_ref().unwrap() } }
+fn db() -> &'static Db { unsafe { (*std::ptr::addr_of!(DB)).as_ref().unwrap() } }   // 静的な DB を返す
 fn jet3() -> bool { db().ver == 0 }
 fn rco() -> usize { if jet3() { 8 } else { 12 } }
 
