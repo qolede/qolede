@@ -10,7 +10,7 @@ use crate::xml::json_str;
 use crate::jsutil::{js_num_str, js_to_fixed};
 
 type S = Vec<u16>;
-fn u(s: &str) -> S { s.encode_utf16().collect() }
+fn u(s: &str) -> S { s.encode_utf16().collect() }   // Rust の文字列を UTF-16 (S) にする
 const NONE: u32 = 0xffff_ffff;
 
 // ---- 読み手 (VsdReader。位置は負にもなる。終わりを超えると Short) ----
@@ -18,20 +18,20 @@ const NONE: u32 = 0xffff_ffff;
 enum E { Short, Fatal(&'static str), Error(&'static str) }
 struct R<'a> { u: &'a [u8], pos: i64 }
 impl<'a> R<'a> {
-    fn new(u: &'a [u8], pos: i64) -> Self { R { u, pos } }
-    fn left(&self) -> i64 { self.u.len() as i64 - self.pos }
-    fn need(&self, n: i64) -> Result<(), E> {
+    fn new(u: &'a [u8], pos: i64) -> Self { R { u, pos } }   // 位置 pos からの読み手を作る
+    fn left(&self) -> i64 { self.u.len() as i64 - self.pos }   // 残りのバイト数
+    fn need(&self, n: i64) -> Result<(), E> {   // n バイト読めるか確かめる (足りなければ E::Short)
         if n < 0 || self.pos + n > self.u.len() as i64 || self.pos < 0 { Err(E::Short) } else { Ok(()) }
     }
-    fn u8(&mut self) -> Result<u8, E> { self.need(1)?; let v = self.u[self.pos as usize]; self.pos += 1; Ok(v) }
-    fn u16(&mut self) -> Result<u16, E> { self.need(2)?; let p = self.pos as usize; self.pos += 2; Ok(u16::from_le_bytes([self.u[p], self.u[p + 1]])) }
-    fn u32(&mut self) -> Result<u32, E> { self.need(4)?; let p = self.pos as usize; self.pos += 4; Ok(u32::from_le_bytes(self.u[p..p + 4].try_into().unwrap())) }
-    fn i32(&mut self) -> Result<i32, E> { Ok(self.u32()? as i32) }
-    fn f64(&mut self) -> Result<f64, E> { self.need(8)?; let p = self.pos as usize; self.pos += 8; Ok(f64::from_le_bytes(self.u[p..p + 8].try_into().unwrap())) }
-    fn skip(&mut self, n: i64) -> Result<(), E> { self.need(n)?; self.pos += n; Ok(()) }
-    fn num(&mut self) -> Result<f64, E> { self.skip(1)?; self.f64() }
-    fn bytes(&mut self, n: i64) -> Result<&'a [u8], E> { self.need(n)?; let p = self.pos as usize; self.pos += n; Ok(&self.u[p..p + n as usize]) }
-    fn rgba(&mut self) -> Result<[u8; 4], E> { Ok([self.u8()?, self.u8()?, self.u8()?, self.u8()?]) }
+    fn u8(&mut self) -> Result<u8, E> { self.need(1)?; let v = self.u[self.pos as usize]; self.pos += 1; Ok(v) }   // 1 バイト (符号なし) を読む
+    fn u16(&mut self) -> Result<u16, E> { self.need(2)?; let p = self.pos as usize; self.pos += 2; Ok(u16::from_le_bytes([self.u[p], self.u[p + 1]])) }   // 2 バイトをリトルエンディアンで読む
+    fn u32(&mut self) -> Result<u32, E> { self.need(4)?; let p = self.pos as usize; self.pos += 4; Ok(u32::from_le_bytes(self.u[p..p + 4].try_into().unwrap())) }   // 4 バイトをリトルエンディアンで読む
+    fn i32(&mut self) -> Result<i32, E> { Ok(self.u32()? as i32) }   // 4 バイトを符号つきで読む
+    fn f64(&mut self) -> Result<f64, E> { self.need(8)?; let p = self.pos as usize; self.pos += 8; Ok(f64::from_le_bytes(self.u[p..p + 8].try_into().unwrap())) }   // 8 バイトを f64 として読む
+    fn skip(&mut self, n: i64) -> Result<(), E> { self.need(n)?; self.pos += n; Ok(()) }   // n バイトを飛ばす
+    fn num(&mut self) -> Result<f64, E> { self.skip(1)?; self.f64() }   // 型の 1 バイトを飛ばして f64 を読む
+    fn bytes(&mut self, n: i64) -> Result<&'a [u8], E> { self.need(n)?; let p = self.pos as usize; self.pos += n; Ok(&self.u[p..p + n as usize]) }   // n バイトを切り出す
+    fn rgba(&mut self) -> Result<[u8; 4], E> { Ok([self.u8()?, self.u8()?, self.u8()?, self.u8()?]) }   // 4 バイト (R・G・B・A) を読む
 }
 /// Uint8Array の subarray(begin, end) (負は後ろから)
 fn sub(b: &[u8], begin: i64, end: i64) -> &[u8] {
@@ -106,7 +106,7 @@ fn prec12(v: f64) -> f64 {
     let t = format!("{}{}.{}e{}", if v < 0.0 { "-" } else { "" }, d[0] as char, std::str::from_utf8(&d[1..]).unwrap_or("0"), e);
     t.parse().unwrap_or(v)
 }
-fn hex2(n: u8) -> String { format!("{:02X}", n) }
+fn hex2(n: u8) -> String { format!("{:02X}", n) }   // 1 バイトを大文字 2 桁の 16 進にする
 fn rgb(c: [u8; 4]) -> S { u(&format!("#{}{}{}", hex2(c[0]), hex2(c[1]), hex2(c[2]))) }
 /// 文字の並び (UTF-16LE、または版 6 の ANSI。日本語の書体なら Shift_JIS)。NUL の前まで
 fn decode_text(b: &[u8], utf16: bool, sjis: bool) -> S {
@@ -121,26 +121,26 @@ fn decode_text(b: &[u8], utf16: bool, sjis: bool) -> S {
 struct OMap<V> { keys: Vec<S>, vals: Vec<V>, ix: Option<HashMap<S, usize>> }
 const OMAP_IX: usize = 24;
 impl<V> OMap<V> {
-    fn new() -> Self { OMap { keys: Vec::new(), vals: Vec::new(), ix: None } }
-    fn find(&self, k: &[u16]) -> Option<usize> {
+    fn new() -> Self { OMap { keys: Vec::new(), vals: Vec::new(), ix: None } }   // 空の順序つきの表を作る
+    fn find(&self, k: &[u16]) -> Option<usize> {   // 鍵 k の位置を返す (索引があれば索引で、無ければ順に探す)
         match &self.ix { Some(ix) => ix.get(k).copied(), None => self.keys.iter().position(|x| x.as_slice() == k) }
     }
-    fn push(&mut self, k: S, v: V) -> usize {
+    fn push(&mut self, k: S, v: V) -> usize {   // 鍵と値を末尾に足して位置を返す
         let i = self.keys.len();
         if let Some(ix) = &mut self.ix { ix.insert(k.clone(), i); }
         else if i + 1 > OMAP_IX { let mut ix: HashMap<S, usize> = self.keys.iter().enumerate().map(|(j, x)| (x.clone(), j)).collect(); ix.insert(k.clone(), i); self.ix = Some(ix); }
         self.keys.push(k); self.vals.push(v); i
     }
-    fn get(&self, k: &[u16]) -> Option<&V> { self.find(k).map(|i| &self.vals[i]) }
-    fn set(&mut self, k: S, v: V) { match self.find(&k) { Some(i) => self.vals[i] = v, None => { self.push(k, v); } } }
-    fn len(&self) -> usize { self.keys.len() }
-    fn delete(&mut self, k: &[u16]) {
+    fn get(&self, k: &[u16]) -> Option<&V> { self.find(k).map(|i| &self.vals[i]) }   // 鍵 k の値を返す
+    fn set(&mut self, k: S, v: V) { match self.find(&k) { Some(i) => self.vals[i] = v, None => { self.push(k, v); } } }   // 鍵 k の値を入れる (あれば置き換え、無ければ足す)
+    fn len(&self) -> usize { self.keys.len() }   // 項目の数
+    fn delete(&mut self, k: &[u16]) {   // 鍵 k の項目を消す
         if let Some(i) = self.find(k) {
             self.keys.remove(i); self.vals.remove(i);
             if let Some(ix) = &mut self.ix { ix.remove(k); for (j, key) in self.keys.iter().enumerate().skip(i) { ix.insert(key.clone(), j); } }
         }
     }
-    fn entry(&mut self, k: S, f: impl FnOnce() -> V) -> &mut V {
+    fn entry(&mut self, k: S, f: impl FnOnce() -> V) -> &mut V {   // 鍵 k の値を返す。無ければ f で作って足す
         let i = match self.find(&k) { Some(i) => i, None => { let v = f(); self.push(k, v) } };
         &mut self.vals[i]
     }
@@ -148,11 +148,11 @@ impl<V> OMap<V> {
 type Cells = OMap<S>;
 struct Row { t: S, cells: Cells }
 struct Sec { n: S, ix: S, cells: Cells, rows: OMap<Row> }
-fn sec<'a>(secs: &'a mut OMap<Sec>, n: &str, ix: &str) -> &'a mut Sec {
+fn sec<'a>(secs: &'a mut OMap<Sec>, n: &str, ix: &str) -> &'a mut Sec {   // 節の表から「名前:番号」の節を取り出す (無ければ作る)
     let k = u(&format!("{}:{}", n, ix));
     secs.entry(k, || Sec { n: u(n), ix: u(ix), cells: OMap::new(), rows: OMap::new() })
 }
-fn row<'a>(s: &'a mut Sec, key: &str, t: &str) -> &'a mut Row { s.rows.entry(u(key), || Row { t: u(t), cells: OMap::new() }) }
+fn row<'a>(s: &'a mut Sec, key: &str, t: &str) -> &'a mut Row { s.rows.entry(u(key), || Row { t: u(t), cells: OMap::new() }) }   // 節の行 key を取り出す (無ければ型 t で作る)
 
 // ---- ストリームとチャンク ----
 #[derive(Clone, Copy)]
@@ -163,7 +163,7 @@ struct Stream { ptr: Ptr, idx: usize, data: Vec<u8>, shift: usize, chunks: Optio
 impl Stream { fn blob(&self) -> Option<&[u8]> { self.blob.map(|a| &self.data[a..]) } }
 
 struct Tree<'a> { u: &'a [u8], version: u8, count: usize, total: u64, visited: std::collections::HashSet<u32>, lim_streams: usize, lim_bytes: f64, lim_chunks: usize }
-fn read_ptr(r: &mut R) -> Result<Ptr, E> { let typ = r.u32()?; r.skip(4)?; let offset = r.u32()?; let length = r.u32()?; let format = r.u16()?; Ok(Ptr { typ, offset, length, format }) }
+fn read_ptr(r: &mut R) -> Result<Ptr, E> { let typ = r.u32()?; r.skip(4)?; let offset = r.u32()?; let length = r.u32()?; let format = r.u16()?; Ok(Ptr { typ, offset, length, format }) }   // ストリームのポインタ (型・位置・長さ・形式) を読む
 impl Tree<'_> {
     fn open(&mut self, ptr: Ptr, idx: usize, depth: u32) -> Result<Stream, E> {   // ポインタ ptr の流れを 1 つ開く (圧縮なら展開し、総量・個数の上限を超えたら致命的な例外)。形式の上位 4 ビットで、子の目次を持つ・チャンクの列を持つ・ただの塊に分ける
         self.count += 1;
@@ -193,7 +193,7 @@ impl Tree<'_> {
         }
         Ok(s)
     }
-    fn children(&mut self, s: &Stream, depth: u32) -> Result<Vec<Stream>, E> {
+    fn children(&mut self, s: &Stream, depth: u32) -> Result<Vec<Stream>, E> {   // 子のポインタを開く。途中で短くなっても、そこまでに開けたものを返す
         let mut out = Vec::new();
         match self.children_in(s, depth, &mut out) { Ok(()) | Err(E::Short) => Ok(out), Err(e) => Err(e) }
     }
@@ -226,7 +226,7 @@ impl Tree<'_> {
 struct Node { c: usize, kids: Vec<usize> }
 struct Forest<'a> { cs: &'a [Chunk], data: &'a [u8], nodes: Vec<Node> }
 impl<'a> Forest<'a> {
-    fn new(cs: &'a [Chunk], data: &'a [u8]) -> (Self, Vec<usize>) {
+    fn new(cs: &'a [Chunk], data: &'a [u8]) -> (Self, Vec<usize>) {   // チャンクの並びをレベルで木 (森) にし、根の番号も返す
         let mut f = Forest { cs, data, nodes: Vec::new() };
         let mut roots = Vec::new();
         let mut stack: Vec<usize> = Vec::new();
@@ -239,8 +239,8 @@ impl<'a> Forest<'a> {
         }
         (f, roots)
     }
-    fn c(&self, n: usize) -> &Chunk { &self.cs[self.nodes[n].c] }
-    fn d(&self, n: usize) -> &'a [u8] { let c = &self.cs[self.nodes[n].c]; &self.data[c.a..c.b] }
+    fn c(&self, n: usize) -> &Chunk { &self.cs[self.nodes[n].c] }   // 節 n のチャンク
+    fn d(&self, n: usize) -> &'a [u8] { let c = &self.cs[self.nodes[n].c]; &self.data[c.a..c.b] }   // 節 n のチャンクの中身のバイト列
 }
 
 // ---- 文書の物 ----
@@ -257,15 +257,15 @@ struct Master { id: usize, name: S, shapes: Vec<usize>, by_id: Vec<(f64, usize)>
 struct Page { id: usize, name: S, background: bool, back: Option<u32>, cells: Cells, sections: OMap<Sec>, shapes: Vec<usize> }
 struct Ctx { version: u8, colors: Vec<S>, fonts: OMap<(S, bool)>, count: usize, lim_shapes: usize, lim_points: usize, shapes: Vec<Shape>, foreign: Vec<u8> }
 
-fn shape_t(t: u32) -> Option<&'static str> { match t { 0x47 => Some("Group"), 0x48 => Some("Shape"), 0x4e => Some("Foreign"), 0x4d => Some("Guide"), _ => None } }
-fn row_t(t: u32) -> Option<&'static str> {
+fn shape_t(t: u32) -> Option<&'static str> { match t { 0x47 => Some("Group"), 0x48 => Some("Shape"), 0x4e => Some("Foreign"), 0x4d => Some("Guide"), _ => None } }   // 形のチャンクの型を名前 (Group・Shape・Foreign・Guide) にする
+fn row_t(t: u32) -> Option<&'static str> {   // 行のチャンクの型を行の名前 (MoveTo・LineTo など) にする
     Some(match t { 0x8a => "MoveTo", 0x8b => "LineTo", 0x8c => "ArcTo", 0x8d => "InfiniteLine", 0x8f => "Ellipse", 0x90 => "EllipticalArcTo",
         0xa5 => "SplineStart", 0xa6 => "SplineKnot", 0xc1 => "PolylineTo", 0xc3 => "NURBSTo", _ => return None })
 }
-fn key(i: usize) -> S { u(&i.to_string()) }
-fn fkey(v: f64) -> S { u(&js_num_str(v)) }
+fn key(i: usize) -> S { u(&i.to_string()) }   // 番号を文字の鍵にする
+fn fkey(v: f64) -> S { u(&js_num_str(v)) }   // f64 を JS の数の文字にして鍵にする
 
-fn colour_pair(r: &mut R, ctx: &Ctx) -> Result<(S, f64, S, f64), E> {
+fn colour_pair(r: &mut R, ctx: &Ctx) -> Result<(S, f64, S, f64), E> {   // 2 つの色 (番号と RGBA) を読む。RGBA がすべて 0 なら色の表の番号から引く
     let i1 = r.u8()?; let c1 = r.rgba()?; let i2 = r.u8()?; let c2 = r.rgba()?;
     let zero = c1.iter().chain(c2.iter()).all(|&v| v == 0);
     let a = if zero { ctx.colors.get(i1 as usize).cloned().unwrap_or_else(|| u("#000000")) } else { rgb(c1) };
@@ -362,7 +362,7 @@ fn char_row(d: &[u8], s: &mut Sec, key: &str) -> f64 {   // 文字の書式の�
     })();
     res.unwrap_or(0.0)
 }
-fn para_row(d: &[u8], s: &mut Sec, key: &str) -> f64 {
+fn para_row(d: &[u8], s: &mut Sec, key: &str) -> f64 {   // 段落の書式の行 (字下げ・行間・前後の間隔・揃え) を読んで節に足し、数を返す (読めなければ 0)
     let mut r = R::new(d, 0);
     let Ok(count) = r.u32() else { return 0.0 };
     let rw = row(s, key, "");
@@ -370,7 +370,7 @@ fn para_row(d: &[u8], s: &mut Sec, key: &str) -> f64 {
     match r.u8() { Ok(v) => rw.cells.set(u("HorzAlign"), u(&v.to_string())), Err(_) => return 0.0 }
     count as f64
 }
-fn join_nums(head: &str, v: &[f64]) -> S {
+fn join_nums(head: &str, v: &[f64]) -> S {   // head(数, 数, …) の形の式の文字を作る
     let mut o = u(head);
     o.push('(' as u16);
     for (i, x) in v.iter().enumerate() { if i > 0 { o.extend(u(", ")); } o.extend(fmt(*x)); }
@@ -438,7 +438,7 @@ fn find_block(d: &[u8], start: i64, cell_ix: u8) -> Option<(i64, i64)> {   // st
     })();
     res.unwrap_or(None)
 }
-fn typed_num(r: &mut R, t: u8) -> Result<f64, E> { if t == 0x20 { r.f64() } else { Ok(r.u16()? as f64) } }
+fn typed_num(r: &mut R, t: u8) -> Result<f64, E> { if t == 0x20 { r.f64() } else { Ok(r.u16()? as f64) } }   // 型の印 t が 0x20 なら f64、そうでなければ u16 を数として読む
 fn poly_formula(d: &[u8], ctx: &Ctx) -> Option<S> {   // 形の行の式 POLYLINE(...) を、点の並びから文字にして返す (読めなければ None)
     let (pos, end) = find_block(d, 0x30 - 19, 2)?;
     let mut r = R::new(d, pos);
@@ -504,7 +504,7 @@ fn shape_data(d: &[u8]) -> Option<S> {   // 形のデータの塊 (0x80 = 折れ
     res.unwrap_or(None)
 }
 struct Head { parent: u32, master_page: u32, master_shape: u32, fill: u32, line: u32, text: u32 }
-fn shape_head(d: &[u8]) -> Head {
+fn shape_head(d: &[u8]) -> Head {   // 形のチャンクの頭から、親・マスターのページ・形・塗り・線・文字の番号を読む
     let mut o = Head { parent: 0, master_page: NONE, master_shape: NONE, fill: NONE, line: NONE, text: NONE };
     let mut r = R::new(d, 0);
     let _ = (|| -> Result<(), E> {
@@ -514,7 +514,7 @@ fn shape_head(d: &[u8]) -> Head {
     })();
     o
 }
-fn id_or_null(v: u32) -> Option<u32> { if v == NONE { None } else { Some(v) } }
+fn id_or_null(v: u32) -> Option<u32> { if v == NONE { None } else { Some(v) } }   // NONE (無し) を None にする
 
 /// 一覧の子を、添え物の並び (要素の番号の順) に並べる
 fn list_order(f: &Forest, n: usize) -> Vec<usize> {
@@ -559,7 +559,7 @@ fn field_raw(d: &[u8], names: &HashMap<i64, S>) -> FieldRaw {   // 差し込み�
     })();
     o
 }
-fn field_format(d: &[u8]) -> f64 {
+fn field_format(d: &[u8]) -> f64 {   // 差し込みの項目の書式の番号を、後ろの小さなチャンクから探す (無ければ -1)
     let mut r = R::new(d, 0x36);
     let res = (|| -> Result<f64, E> {
         while r.left() > 6 {
@@ -573,7 +573,7 @@ fn field_format(d: &[u8]) -> f64 {
     })();
     res.unwrap_or(-1.0)
 }
-fn unit(ct: u8) -> (f64, &'static str) {
+fn unit(ct: u8) -> (f64, &'static str) {   // 単位の符号 ct から (掛ける数, 単位の文字) を返す (不明は 1 と空)
     match ct {
         33 => (100.0, "%"), 50 => (72.0, " pt"), 51 => (6.0, " pc"), 65 => (1.0, " in"), 66 => (1.0 / 12.0, " ft"), 69 => (2.54, " cm"), 70 => (25.4, " mm"), 71 => (0.0254, " m"),
         72 => (0.0000254, " km"), 75 => (1.0 / 36.0, " yd"), 68 => (1.0 / 63360.0, " mi"), 81 => (180.0 / std::f64::consts::PI, "°"), 83 => (1.0, " rad"), 43 => (1.0 / 7.0, " ew."), 44 => (1.0, " ed."),
@@ -593,7 +593,7 @@ fn civil(z: i64) -> (i64, i64, i64) {
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     (if m <= 2 { y + 1 } else { y }, m, d)
 }
-fn p2(n: i64) -> String { format!("{:02}", n) }
+fn p2(n: i64) -> String { format!("{:02}", n) }   // 数を 2 桁のゼロ埋めの文字にする
 fn field_text(f: &FieldRaw, base: Option<&FieldRaw>) -> S {   // 差し込みの項目を画面に出す文字にする。書式が無ければ元の項目 base のものを使い、日付・時刻の名前なら日付・時刻の文字に直す
     if let Some(s) = &f.str { return s.clone(); }
     let v = f.v;
@@ -741,7 +741,7 @@ fn read_shape(f: &Forest, n: usize, id: f64, ctx: &mut Ctx) -> Option<(usize, u3
     let mut para_counts: Vec<(S, f64)> = Vec::new();
     let mut gi = 0usize;
     let mut data: HashMap<u32, S> = HashMap::new();
-    fn walk_data(f: &Forest, k: usize, data: &mut HashMap<u32, S>) {
+    fn walk_data(f: &Forest, k: usize, data: &mut HashMap<u32, S>) {   // 形のデータのチャンク (0xd1) を木をたどって集め、id ごとの式の文字にする
         if f.c(k).typ == 0xd1 { if let Some(d) = shape_data(f.d(k)) { data.insert(f.c(k).id, d); } }
         for &x in &f.nodes[k].kids { walk_data(f, x, data); }
     }
@@ -829,7 +829,7 @@ fn shape_order(nodes: &[(usize, usize)], forests: &[Forest]) -> HashMap<u32, f64
     }
     out
 }
-fn sort_by(list: &mut Vec<usize>, ord: &HashMap<u32, f64>, shapes: &[Shape]) {
+fn sort_by(list: &mut Vec<usize>, ord: &HashMap<u32, f64>, shapes: &[Shape]) {   // 図形の並び list を描く順の表 ord の順に並べ替える (表に無いものは後ろに元の順で)
     if ord.is_empty() { return; }
     let size = ord.len() as f64;
     let mut keyed: Vec<(f64, usize)> = list.iter().enumerate().map(|(i, &s)| {
@@ -840,7 +840,7 @@ fn sort_by(list: &mut Vec<usize>, ord: &HashMap<u32, f64>, shapes: &[Shape]) {
     keyed.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
     *list = keyed.into_iter().map(|x| x.1).collect();
 }
-fn is_ancestor(a: usize, b: usize, shapes: &[Shape], lim: usize) -> bool {
+fn is_ancestor(a: usize, b: usize, shapes: &[Shape], lim: usize) -> bool {   // 形 a の子孫に b がいるか (たどる数を lim までにして調べる)
     let mut st: Vec<usize> = shapes[a].children.clone();
     let mut n = 0usize;
     while !st.is_empty() && { let ok = n <= lim; n += 1; ok } {
@@ -901,7 +901,7 @@ fn names_of(list: Option<&Stream>, version: u8) -> HashMap<usize, S> {   // 名�
     }
     m
 }
-fn name_index(list: &Stream, names: &HashMap<usize, S>) -> HashMap<u32, S> {
+fn name_index(list: &Stream, names: &HashMap<usize, S>) -> HashMap<u32, S> {   // 名前の索引のチャンクから、要素の番号 → 名前の文字の表を作る
     let mut out = HashMap::new();
     let Some(ix) = list.children.iter().find(|s| s.ptr.typ == 0xc9 && s.blob.is_some()) else { return out };
     let mut r = R::new(ix.blob().unwrap(), 0);
@@ -918,14 +918,14 @@ fn name_index(list: &Stream, names: &HashMap<usize, S>) -> HashMap<u32, S> {
 
 // ---- JSON ----
 fn js(o: &mut String, s: &[u16]) { json_str(o, s); }
-fn jnum(o: &mut String, v: f64) { crate::xml::json_num(o, v); }
-fn jopt(o: &mut String, v: Option<u32>) { match v { Some(x) => jnum(o, x as f64), None => o.push_str("null") } }
-fn jcells(o: &mut String, c: &Cells) {
+fn jnum(o: &mut String, v: f64) { crate::xml::json_num(o, v); }   // 数を JSON に書く
+fn jopt(o: &mut String, v: Option<u32>) { match v { Some(x) => jnum(o, x as f64), None => o.push_str("null") } }   // 数か null を JSON に書く
+fn jcells(o: &mut String, c: &Cells) {   // セルの表を JSON の配列にする
     o.push('[');
     for (i, (k, v)) in c.keys.iter().zip(&c.vals).enumerate() { if i > 0 { o.push(','); } o.push('['); js(o, k); o.push(','); js(o, v); o.push(']'); }
     o.push(']');
 }
-fn jsecs(o: &mut String, s: &OMap<Sec>) {
+fn jsecs(o: &mut String, s: &OMap<Sec>) {   // 節の表を JSON の配列にする
     o.push('[');
     for (i, (k, x)) in s.keys.iter().zip(&s.vals).enumerate() {
         if i > 0 { o.push(','); }
@@ -935,7 +935,7 @@ fn jsecs(o: &mut String, s: &OMap<Sec>) {
     }
     o.push(']');
 }
-fn jlist(o: &mut String, v: &[usize]) { o.push('['); for (i, x) in v.iter().enumerate() { if i > 0 { o.push(','); } jnum(o, *x as f64); } o.push(']'); }
+fn jlist(o: &mut String, v: &[usize]) { o.push('['); for (i, x) in v.iter().enumerate() { if i > 0 { o.push(','); } jnum(o, *x as f64); } o.push(']'); }   // 番号の並びを JSON の配列にする
 
 struct Out { json: String }
 static mut FOREIGN: Vec<u8> = Vec::new();
@@ -956,7 +956,7 @@ pub unsafe extern "C" fn vsd_doc(p: *const u8, n: usize, lims: *const f64) {
     crate::set_result(out.into_bytes());
 }
 #[no_mangle]
-pub unsafe extern "C" fn vsd_doc_bytes() { crate::set_result(std::mem::take(&mut *std::ptr::addr_of_mut!(FOREIGN))); }
+pub unsafe extern "C" fn vsd_doc_bytes() { crate::set_result(std::mem::take(&mut *std::ptr::addr_of_mut!(FOREIGN))); }   // 貼った画像のバイト列を結果の置き場に出す (中身を渡して空にする)
 
 fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {   // VisioDocument ストリーム全体を読む入口。ストリームの木を開き、色の表・書体・スタイル・マスター・ページ・図形を集めて Out にする (短すぎれば致命的な例外)
     if u8s.len() < 0x36 { return Err(E::Fatal("VisioDocument が短すぎます")); }
