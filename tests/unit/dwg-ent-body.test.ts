@@ -18,6 +18,7 @@ const REF = path.resolve(__dirname, 'ref/dwg-ts/dwg-base.ts');
 const has = fs.existsSync(REF);
 const pick = (m: any, v: number) => v <= 15 ? m.Dwg2000Parser : v === 18 ? m.Dwg2004Parser : v === 21 ? m.Dwg2007Parser : m.Dwg2010Parser;
 const N = Number(process.env.QD_DWG_BODY_N || 4000);   // 1 つの版・種類・種あたりの位置の数
+const ONLY = process.env.QD_DWG_BODY_KINDS ? new Set(process.env.QD_DWG_BODY_KINDS.split(',').map(Number)) : null;   // 【追加 0.11541】比べる種類を絞る (変異を回すとき)
 
 /** 移した種類: [型の番号, 読み手の名前] */
 const KINDS: [number, string][] = [
@@ -105,6 +106,7 @@ describe.skipIf(!has)('DWG の図形ごとの本体を Rust に (0.9871〜)', ()
       const Ref = pick(M, ver), Now = pick({ Dwg2000Parser, Dwg2004Parser, Dwg2007Parser, Dwg2010Parser }, ver);
       let same = 0;
       for (const [type, method] of KINDS) {
+        if (ONLY && !ONLY.has(type)) continue;
         for (let seed = 1; seed <= 4; seed++) {
           const r = rng(ver * 7919 + type * 31 + seed);
           const n = 256 << seed;
@@ -123,7 +125,7 @@ describe.skipIf(!has)('DWG の図形ごとの本体を Rust に (0.9871〜)', ()
           for (let i = 0; i < a.length; i++) { expect(b[i], method + ' 種 ' + seed + ' 位置 ' + at[i]).toBe(a[i]); same++; }
         }
       }
-      expect(same).toBeGreaterThan(KINDS.length * 4 * N);
+      expect(same).toBeGreaterThan((ONLY ? KINDS.filter(k => ONLY.has(k[0])).length : KINDS.length) * 4 * N);
     });
   }
 });
@@ -246,14 +248,15 @@ function bitsOf(w: W) {
   w.bits.forEach((x, i) => { if (x) u[i >> 3] |= 0x80 >> (i & 7); });
   return { u, n: w.bits.length };
 }
-function leaderBits(v: number, at: number) {
-  const w = new W();
-  w.b(0).bs(0).bs(0).bl(3).p3(0, 0, 0).p3(5, 5, 0).p3(8, 5.5, 0);
-  w.p3(0, 0, 0).p3(0, 0, 1).p3(1, 0.2, 0).p3(0, 0, 0);
+// 【変更 0.11541】注記の種類・線の種類・最後の点・X の向き・引っかけ線の向きの印も変えられるように (引っかけ線の計算を dwg_ent.rs に移した)
+function leaderBits(v: number, at: number, o: { ann?: number; path?: number; last?: number[]; xd?: number[]; same?: number } = {}) {
+  const w = new W(), last = o.last || [8, 5.5], xd = o.xd || [1, 0.2];
+  w.b(0).bs(o.ann ?? 0).bs(o.path ?? 0).bl(3).p3(0, 0, 0).p3(5, 5, 0).p3(last[0], last[1], 0);
+  w.p3(0, 0, 0).p3(0, 0, 1).p3(xd[0], xd[1], 0).p3(0, 0, 0);
   if (v >= 14) w.p3(0, 0, 0);
   if (v <= 14) w.bd(0.5);
   if (v <= 21) w.bd(2).bd(4);
-  w.b(1).b(1).bs(at);
+  w.b(o.same ?? 1).b(1).bs(at);
   if (v <= 14) w.bd(1.5);
   return bitsOf(w);
 }
@@ -273,8 +276,14 @@ describe.skipIf(!has)('LEADER・MLINE の並び (0.10662)', () => {
       const { DwgBitReader: RefReader } = await import('./ref/dwg-ts/dwg-bits');
       const Ref = pick(M, ver), Now = pick({ Dwg2000Parser, Dwg2004Parser, Dwg2007Parser, Dwg2010Parser }, ver);
       let full = 0;
-      const cases: [string, number, { u: Uint8Array; n: number }][] = [['_entLeader', 45, leaderBits(ver, 0)], ['_entLeader', 45, leaderBits(ver, 8)], ['_entMline', 47, mlineBits()]];
-      for (const [method, type, { u, n }] of cases) {
+      const cases: [string, number, { u: Uint8Array; n: number }, boolean?][] = [['_entLeader', 45, leaderBits(ver, 0)], ['_entLeader', 45, leaderBits(ver, 8)], ['_entMline', 47, mlineBits()]];
+      // 【追加 0.11541】引っかけ線: スプライン・注記の種類 1・2・向きの印 0・X の向きが Y だけ・最後の区間が X と平行・鈍角・長さ 0
+      for (const at of [0, 8]) {
+        for (const o of [{ path: 1 }, { ann: 1 }, { ann: 2 }, { ann: 3 }, { same: 0 }, { xd: [0, 1] }, { xd: [0, -2], last: [5, 9] }, { last: [9, 5] }, { last: [1, 4] }, { last: [5, 5] }, { xd: [0, 0] }, { last: [5 + Math.cos(Math.PI / 12), 5 + Math.sin(Math.PI / 12)], xd: [1, 0] }]) {
+          cases.push(['_entLeader', 45, leaderBits(ver, at, o), true]);   // 終わりは読み切る所の前後だけ (全部縮めると時間がかかる)
+        }
+      }
+      for (const [method, type, { u, n }, tail] of cases) {
         const one = (P: any, Rd: any, end: number) => {
           const p = make(P, ver, u);
           const r = new Rd(u, 0, end);
@@ -284,7 +293,7 @@ describe.skipIf(!has)('LEADER・MLINE の並び (0.10662)', () => {
           try { ent = p[method]({ r, type, info: {} }); } catch (e) { ent = 'E:' + (e as Error).name + ':' + (e as Error).message; }
           return show([ent, p._pend, r.position()]);
         };
-        for (let end = 0; end <= n + 8; end++) {
+        for (let end = tail ? n - 8 : 0; end <= n + 8; end++) {
           const a = one(Ref, RefReader, end), b = one(Now, DwgPos, end);
           expect(b, method + ' 終わり ' + end).toBe(a);
           if (end >= n && a.includes('"kind"')) full++;

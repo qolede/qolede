@@ -6,7 +6,8 @@
 use crate::dwg_bits::{Bits, R, E_LWPL_COUNT, E_SPL_COUNT, E_ML_COUNT, E_HATCH_COUNT, E_HATCH_EDGE, E_SPL_CTRL, E_ATT_SCALE, E_ATT_COLS};
 use crate::dwg_obj::{data, rec};
 use crate::cad_geom::{append_edge, arc_points, bulge_points, ellipse_points, spline_points};   // 【追加 0.11002】
-use crate::acis::{cos, sin};   // 【追加 0.11222】模様の線の間隔 (JS の Math)
+use crate::acis::{acos, atan2, cos, hypot2, js_max, js_min, sin};   // 【追加 0.11222】模様の線の間隔 (JS の Math)【追加 0.11541】引っかけ線・文字の向き
+const PI: f64 = std::f64::consts::PI;
 
 /// 本体を読む種類 (DWG の図形の型の番号と同じ)
 const LINE: i32 = 19;
@@ -372,6 +373,7 @@ fn text(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, kind: i32) -> R<()> {
         match align { Some(a) => { o[5] = 1.0; o[6] = a[0]; o[7] = a[1]; } None => { o[5] = 0.0; } }
         o[8] = ex[0]; o[9] = ex[1]; o[10] = ex[2]; o[11] = oblique_deg(oblique); o[12] = rot; o[13] = height; o[14] = width;
         o[15] = gen as f64; o[16] = ha as f64; o[17] = va as f64;
+        o[50] = rot * 180.0 / PI;   // 【追加 0.11541】向き (度)
     }
     if kind == 2 || kind == 3 {
         if v >= 24 { r.ub()?; }
@@ -407,6 +409,9 @@ fn text(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, kind: i32) -> R<()> {
             }
             Err(e) => { rec()[26] = 2.0; rec()[27] = e as f64; }
         }
+        // 【追加 0.11541】R2018 の複数行の属性の向き (度): 埋め込みの X の向きが 0 でなければその角度、ほかは文字の向き
+        let o = rec();
+        o[51] = if o[26] == 1.0 && (o[34] != 0.0 || o[35] != 0.0) { atan2(o[35], o[34]) * 180.0 / PI } else { o[50] };
     }
     crate::set_result(out);
     Ok(())
@@ -522,6 +527,7 @@ fn viewport(r: &mut Bits, v: i32) -> R<()> {
 ///   R2018 から 段組み (背景が読めたときだけ): 26 = 状態 (-1 読まない・0 読めた・ほかは E_*)、27 = 注釈尺度でない印、28 = 決めた高さ、
 ///   29 = 段の種類、30 = 段の数、31 = 段の幅、32 = 間、33 = 高さ自動、34 = 逆向き、35 = 段ごとの高さの数 (OUT_F64)。
 ///   印が 0 ならそこまで (27 = 0)、段の数が 0〜1000 の外ならそこまで (35 = -1)
+/// 36 = 向き (度、X の向きの角度。X の向きが 0 なら 0。【追加 0.11541】)
 fn mtext(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
     let mut out: Vec<u8> = Vec::new();
     let ins = r.bd3()?;
@@ -540,6 +546,7 @@ fn mtext(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
         o[2] = ins[0]; o[3] = ins[1]; o[4] = ins[2]; o[5] = ex[0]; o[6] = ex[1]; o[7] = ex[2]; o[8] = xd[0]; o[9] = xd[1]; o[10] = xd[2];
         o[11] = w; o[12] = rh; o[13] = th; o[14] = att as f64;
         o[18] = -1.0; o[20] = -1.0; o[26] = -1.0;
+        o[36] = if xd[0] != 0.0 || xd[1] != 0.0 { atan2(xd[1], xd[0]) * 180.0 / PI } else { 0.0 };   // 【追加 0.11541】向き (度)
     }
     crate::set_result(out);
     if v < 15 { return Ok(()); }
@@ -1006,7 +1013,7 @@ fn hatch(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
 /// 【追加 0.10662】LEADER (仕様書 20.4.46、LibreDWG の dwg.spec と照らした並び)。
 /// REC 2 = 注記の種類、3 = 線の種類 (1 スプライン)、4 = 図形にしない (1: 点の数が範囲の外か 2 つ未満)、5 = 後ろの欄の状態 (0 読めた)、
 /// 6・7 = X の向き、8 = 引っかけ線の向きの印、9 = 矢印あり、10 = 矢印の種類、11 = 矢印の大きさ (R14 まで。後は 0)、12 = 点の数。
-/// OUT_F64: 点 X・Y。引っかけ線を足すかの計算は JS
+/// 13 = 引っかけ線を足すか、14・15 = その向き (【変更 0.11541】前は JS で計算)。OUT_F64: 点 X・Y
 fn leader(r: &mut Bits, v: i32) -> R<()> {
     let out = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
     out.clear();
@@ -1027,7 +1034,27 @@ fn leader(r: &mut Bits, v: i32) -> R<()> {
     if n < 2 { return Ok(()); }
     o[4] = 0.0;
     o[5] = match leader_tail(r, v) { Ok(()) => 0.0, Err(e) => e as f64 };
+    if o[5] == 0.0 { leader_hook(&out[..], ann, path, v); }
     Ok(())
+}
+
+/// 【追加 0.11541】引っかけ線 (文字へ水平に折れる短い線)。DWG は頂点に持たず、AutoCAD は描くときに足す (DXF には足した頂点を書く)。
+/// R2000 からは印が無く、文字・公差の直線の引出線で最後の区間と X の向きの角度が 15° を超えるときに付く (acadrust の
+/// derived_hookline_enabled、MPL-2.0 の情報)。R13・R14 は矢印の種類の 8。向きは X の逆向き (引っかけ線の向きの印が 1 なら X の向き)。
+/// REC 13 = 足すか、14・15 = 向き。0.11531 までは dwg-base.ts の _entLeader (凍結した写しは tests/unit/ref/dwg-ts/dwg-base.ts、dwg-ent-body.test.ts で比べる)
+fn leader_hook(pts: &[f64], ann: i32, path: i32, v: i32) {
+    let o = rec();
+    o[13] = 0.0; o[14] = 0.0; o[15] = 0.0;
+    let n = pts.len() / 2;
+    if path == 1 || n < 2 || !(ann == 0 || ann == 1) { return; }
+    let (sx, sy) = (pts[2 * n - 2] - pts[2 * n - 4], pts[2 * n - 1] - pts[2 * n - 3]);
+    let (xl, sl) = (hypot2(o[6], o[7]), hypot2(sx, sy));
+    if !(xl > 1e-12 && sl > 1e-12) { return; }
+    let (ux, uy) = (o[6] / xl, o[7] / xl);
+    let mut ang = acos(js_max(-1.0, js_min(1.0, (sx * ux + sy * uy) / sl))) * 180.0 / PI;
+    if ang > 90.0 { ang = 180.0 - ang; }
+    let on = if v <= 14 { (o[10] as i64) & 8 != 0 } else { ang > 15.0 + 1e-8 };
+    if on { o[13] = 1.0; if o[8] != 0.0 { o[14] = -ux; o[15] = -uy; } else { o[14] = ux; o[15] = uy; } }
 }
 
 fn leader_tail(r: &mut Bits, v: i32) -> R<()> {   // LEADER の後ろの部分 (方向・矢印の有無・注記の種類・矢印の大きさ) を読んで結果の欄に残す
