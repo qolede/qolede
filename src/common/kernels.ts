@@ -129,6 +129,7 @@ export interface KernelsExports {
   dwg_r2000_locs(ptr: number, n: number, fileLength: number): void;   // 【追加 0.11361】DWG R13〜R2000 の区画の位置の表 (dwg_maps.rs)
   dwg_r2004_head(ptr: number, n: number): void;   // 【追加 0.11361】DWG R2004 形式のファイルの頭 (dwg_maps.rs)
   dwg_r2004_sys(ptr: number, n: number, expected: number): void;   // 【追加 0.11361】DWG R2004 形式のシステムの区画の頭 (dwg_maps.rs)
+  dwg_acds(ptr: number, n: number, max: number): number;   // 【追加 0.11852】DWG の立体の保管庫 (dwg_acds.rs)
   cad_text_affine(rotDeg: number, a: number, b: number, c: number, d: number): void;
   cad_linear_ellipse(ux: number, uy: number, vx: number, vy: number, sp: number, ep: number, a: number, b: number, c: number, d: number): void;
   cad_place(kind: number, ptr: number, n: number): void;   // 【追加 0.11052】ブロックの展開で図形 1 つの形を置く先へ
