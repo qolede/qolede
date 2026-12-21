@@ -34,10 +34,10 @@ extern "C" {
     fn js_cos(x: f64) -> f64;
     fn js_hypot(a: f64, b: f64) -> f64;
 }
-fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }
-fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }
-fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }
-fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }
+fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }   // JS の Math.atan2 (結果を JS と同じにするため JS 側を呼ぶ)
+fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }   // JS の Math.sin
+fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }   // JS の Math.cos
+fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }   // JS の Math.hypot
 const PI: f64 = std::f64::consts::PI;
 
 const HEAD: f64 = 1.0;
@@ -62,7 +62,7 @@ enum C { Line, Pline, Circle, Zero, Arc, Ellipse, EllArc, Rect, Image, Text, Mar
 /// JS の例外: 文 (Error) か範囲の外 (RangeError)
 enum E { Msg(String), Range }
 type R<T> = Result<T, E>;
-fn err<T>(m: &str) -> R<T> { Err(E::Msg(m.to_string())) }
+fn err<T>(m: &str) -> R<T> { Err(E::Msg(m.to_string())) }   // メッセージつきのエラーを返す
 
 #[derive(Clone, Copy)]
 struct P { x: f64, y: f64 }
@@ -70,26 +70,26 @@ struct P { x: f64, y: f64 }
 #[derive(Clone, Copy)]
 struct Xf { at: P, base: P, a: f64, b: f64, c: f64, e: f64 }
 impl Xf {
-    fn map(&self, p: P) -> P {
+    fn map(&self, p: P) -> P {   // 部品の座標 p を、基点を引いて回し・拡大して置く位置へ写す
         let (dx, dy) = (p.x - self.base.x, p.y - self.base.y);
         P { x: self.at.x + self.a * dx + self.b * dy, y: self.at.y + self.c * dx + self.e * dy }
     }
 }
-fn pm(p: P, xf: Option<&Xf>) -> P { match xf { Some(f) => f.map(p), None => p } }
-fn okv(v: f64) -> bool { v.is_finite() && v.abs() < 1e12 }
+fn pm(p: P, xf: Option<&Xf>) -> P { match xf { Some(f) => f.map(p), None => p } }   // 変換があれば点 p を写す (無ければそのまま)
+fn okv(v: f64) -> bool { v.is_finite() && v.abs() < 1e12 }   // 座標として使える大きさの有限の数か
 
 struct Em<'a> {
     d: &'a [u8], n: usize, sec: &'a [i32], st: &'a State,
     out: Vec<f64>, strs: Vec<String>, budget: i64,
 }
 impl Em<'_> {
-    fn u(&self, r: usize, o: usize) -> R<u32> { if r < self.n { let k = r * ROW + o; Ok(u32::from_le_bytes([self.d[k], self.d[k + 1], self.d[k + 2], self.d[k + 3]])) } else { Err(E::Range) } }
-    fn b(&self, r: usize, o: usize) -> Option<u8> { if r < self.n { Some(self.d[r * ROW + o]) } else { None } }
-    fn f(&self, r: usize, o: usize) -> R<f64> { if r < self.n { let k = r * ROW + o; Ok(f64::from_le_bytes(self.d[k..k + 8].try_into().unwrap())) } else { Err(E::Range) } }
-    fn x(&self, r: usize) -> R<f64> { self.f(r, 16) }
-    fn y(&self, r: usize) -> R<f64> { self.f(r, 24) }
-    fn pt(&self, r: usize) -> R<Option<P>> { let (x, y) = (self.x(r)?, self.y(r)?); Ok(if okv(x) && okv(y) { Some(P { x, y }) } else { None }) }
-    fn str(&self, r: usize, from: usize, rows_n: f64) -> String {
+    fn u(&self, r: usize, o: usize) -> R<u32> { if r < self.n { let k = r * ROW + o; Ok(u32::from_le_bytes([self.d[k], self.d[k + 1], self.d[k + 2], self.d[k + 3]])) } else { Err(E::Range) } }   // 行 r のオフセット o の 32 ビット整数 (範囲外はエラー)
+    fn b(&self, r: usize, o: usize) -> Option<u8> { if r < self.n { Some(self.d[r * ROW + o]) } else { None } }   // 行 r のオフセット o の 1 バイト (範囲外は None)
+    fn f(&self, r: usize, o: usize) -> R<f64> { if r < self.n { let k = r * ROW + o; Ok(f64::from_le_bytes(self.d[k..k + 8].try_into().unwrap())) } else { Err(E::Range) } }   // 行 r のオフセット o の 64 ビット浮動小数 (範囲外はエラー)
+    fn x(&self, r: usize) -> R<f64> { self.f(r, 16) }   // 行 r の X 座標
+    fn y(&self, r: usize) -> R<f64> { self.f(r, 24) }   // 行 r の Y 座標
+    fn pt(&self, r: usize) -> R<Option<P>> { let (x, y) = (self.x(r)?, self.y(r)?); Ok(if okv(x) && okv(y) { Some(P { x, y }) } else { None }) }   // 行 r の点 (座標が不正なら None)
+    fn str(&self, r: usize, from: usize, rows_n: f64) -> String {   // 行 r から続く行の文字を集めて文字列にする (rows_n 行まで)
         let rows_in = (rows_n.min(self.n as f64 - r as f64)).max(0.0) as usize;
         let mut o: Vec<u8> = Vec::new();
         'a: for k in 0..rows_in {
@@ -98,26 +98,26 @@ impl Em<'_> {
         }
         sjis_decode(&o)
     }
-    fn s(&mut self, t: String) -> f64 { self.strs.push(t); (self.strs.len() - 1) as f64 }
-    fn group(&self, r: usize) -> u64 { group_of(&self.st.grp, r) }
+    fn s(&mut self, t: String) -> f64 { self.strs.push(t); (self.strs.len() - 1) as f64 }   // 文字を表に入れて番号を返す
+    fn group(&self, r: usize) -> u64 { group_of(&self.st.grp, r) }   // 行 r が属するグループの番号
     fn count(&mut self, c: C) { self.out.extend_from_slice(&[COUNT, c as u32 as f64]); }
     /// push: 図形の数の上限まで足す
     fn push(&mut self, op: &[f64]) { self.budget -= 1; if self.budget >= 0 { self.out.extend_from_slice(op); } }
-    fn line(&mut self, a: P, b: P) { self.push(&[LINE, a.x, a.y, b.x, b.y]); }
-    fn pline(&mut self, closed: bool, vs: &[P], share: i32) {
+    fn line(&mut self, a: P, b: P) { self.push(&[LINE, a.x, a.y, b.x, b.y]); }   // 線を出力に足す
+    fn pline(&mut self, closed: bool, vs: &[P], share: i32) {   // 折れ線 (閉じるか・点の並び・共有の印) を出力に足す
         self.budget -= 1;
         if self.budget < 0 { return; }
         self.out.extend_from_slice(&[PLINE, closed as u32 as f64, vs.len() as f64, share as f64]);
         for p in vs { self.out.extend_from_slice(&[p.x, p.y]); }
     }
     #[allow(clippy::too_many_arguments)]
-    fn text(&mut self, p: P, h: f64, s: String, rot: f64, ha: f64, va: f64, align: f64, pos: f64, fit: f64) {
+    fn text(&mut self, p: P, h: f64, s: String, rot: f64, ha: f64, va: f64, align: f64, pos: f64, fit: f64) {   // 文字 (位置・高さ・内容・回転・配置など) を出力に足す
         self.budget -= 1;
         if self.budget < 0 { return; }
         let i = self.s(s);
         self.out.extend_from_slice(&[TEXT, p.x, p.y, h, i, rot, ha, va, align, pos, fit]);
     }
-    fn warn(&mut self, place: String, e: E) {
+    fn warn(&mut self, place: String, e: E) {   // 場所 place の警告を出力に足す
         let w = self.s(place);
         let m = match e { E::Msg(m) => self.s(m), E::Range => -1.0 };
         self.out.extend_from_slice(&[WARN, w, m]);
@@ -338,7 +338,7 @@ impl Em<'_> {
         self.count(C::Text); Ok(true)
     }
     #[allow(clippy::too_many_arguments)]
-    fn place_text(&mut self, text: &str, tl: P, tr: P, bl: P, ch: f64, xf: Option<&Xf>, sx: f64, rot_deg: f64) {
+    fn place_text(&mut self, text: &str, tl: P, tr: P, bl: P, ch: f64, xf: Option<&Xf>, sx: f64, rot_deg: f64) {   // 複数行の文字を、枠の三隅 tl・tr・bl に合わせて行ごとに置く
         let lines: Vec<&str> = text.split('\n').collect();
         let (wx, wy) = (tr.x - tl.x, tr.y - tl.y);
         let w = hypot(wx, wy);
@@ -468,7 +468,7 @@ impl Em<'_> {
         self.out.push(INSERT_DRAWN);
         Ok(())
     }
-    fn draw_group(&mut self, g: u64, depth: u32, seen: &mut HashSet<u64>, xf: &Xf, sx: f64, rot_deg: f64) -> R<()> {
+    fn draw_group(&mut self, g: u64, depth: u32, seen: &mut HashSet<u64>, xf: &Xf, sx: f64, rot_deg: f64) -> R<()> {   // グループ g の中身を描く (深さ 8 まで、同じ組は 1 度だけ)
         if depth > 8 || !seen.insert(g) { return Ok(()); }
         let st = self.st;
         let Some(ms) = st.members.get(&g) else { return Ok(()) };

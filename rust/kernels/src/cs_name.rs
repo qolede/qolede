@@ -9,7 +9,7 @@ use crate::{text_clear, text_push_u16, OUT_F64};
 
 const ROMAN: [&str; 19] = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX"];
 
-pub(crate) fn utf16_str(u: &[u16]) -> String { char::decode_utf16(u.iter().copied()).map(|r| r.unwrap_or('\u{FFFD}')).collect() }
+pub(crate) fn utf16_str(u: &[u16]) -> String { char::decode_utf16(u.iter().copied()).map(|r| r.unwrap_or('\u{FFFD}')).collect() }   // UTF-16 の列を文字列にする (壊れた並びは U+FFFD)
 pub(crate) fn nfkc(s: &str) -> Vec<char> { s.nfkc().collect() }
 /// s[i..] が w (ASCII) と大文字・小文字を問わず同じか
 pub(crate) fn ci_at(s: &[char], i: usize, w: &str) -> bool {
@@ -18,13 +18,13 @@ pub(crate) fn ci_at(s: &[char], i: usize, w: &str) -> bool {
 }
 /// s[i..] が w (どの字でも、そのまま) と同じか
 pub(crate) fn at(s: &[char], i: usize, w: &str) -> bool { let mut k = i; for c in w.chars() { if k >= s.len() || s[k] != c { return false; } k += 1; } true }
-pub(crate) fn ci_has(s: &[char], w: &str) -> bool { (0..s.len()).any(|i| ci_at(s, i, w)) }
-pub(crate) fn has(s: &[char], w: &str) -> bool { (0..s.len()).any(|i| at(s, i, w)) }
-pub(crate) fn skip_ws(s: &[char], mut i: usize) -> usize { while i < s.len() && js_ws(s[i]) { i += 1; } i }
-pub(crate) fn is_word(c: char) -> bool { c.is_ascii_alphanumeric() || c == '_' }
-fn ivx(c: char, ci: bool) -> bool { matches!(c, 'I' | 'V' | 'X') || (ci && matches!(c, 'i' | 'v' | 'x')) }
-fn run(s: &[char], i: usize, f: impl Fn(char) -> bool) -> usize { let mut e = i; while e < s.len() && f(s[e]) { e += 1; } e }
-pub(crate) fn from_roman(r: &[char]) -> Option<f64> {
+pub(crate) fn ci_has(s: &[char], w: &str) -> bool { (0..s.len()).any(|i| ci_at(s, i, w)) }   // s の中に w が (大文字小文字を区別せず) あるか
+pub(crate) fn has(s: &[char], w: &str) -> bool { (0..s.len()).any(|i| at(s, i, w)) }   // s の中に w があるか
+pub(crate) fn skip_ws(s: &[char], mut i: usize) -> usize { while i < s.len() && js_ws(s[i]) { i += 1; } i }   // 位置 i から空白を読み飛ばした位置
+pub(crate) fn is_word(c: char) -> bool { c.is_ascii_alphanumeric() || c == '_' }   // 英数字か下線か
+fn ivx(c: char, ci: bool) -> bool { matches!(c, 'I' | 'V' | 'X') || (ci && matches!(c, 'i' | 'v' | 'x')) }   // ローマ数字の I・V・X か (ci なら小文字も)
+fn run(s: &[char], i: usize, f: impl Fn(char) -> bool) -> usize { let mut e = i; while e < s.len() && f(s[e]) { e += 1; } e }   // 位置 i から条件 f を満たす字が続く終わりの位置
+pub(crate) fn from_roman(r: &[char]) -> Option<f64> {   // ローマ数字を数にする (表に無ければ None)
     let u: String = r.iter().map(|c| c.to_ascii_uppercase()).collect();
     ROMAN.iter().position(|x| *x == u).map(|p| (p + 1) as f64)
 }
@@ -46,7 +46,7 @@ fn jgd(s: &[char]) -> bool {
     }
     false
 }
-fn tokyo(s: &[char]) -> bool { ci_has(s, "tokyo") || has(s, "旧日本測地系") || has(s, "日本測地系") }
+fn tokyo(s: &[char]) -> bool { ci_has(s, "tokyo") || has(s, "旧日本測地系") || has(s, "日本測地系") }   // 「Tokyo」「日本測地系」を含むか
 
 /// /Plane Rectangular(?: CS)?\s+(?:Zone\s+)?([IVX]+|\d+)\b/i の字
 fn m_plane(s: &[char]) -> Option<Vec<char>> {
@@ -194,22 +194,22 @@ const GEOGRAPHIC_EPSG: [f64; 7] = [4326.0, 4612.0, 6668.0, 4019.0, 6667.0, 4258.
 const TOKYO_WHY: &str = "旧日本測地系 (Tokyo Datum) は数百 m ずれるので重ねません";
 const LT: u16 = b'<' as u16;
 const GT: u16 = b'>' as u16;
-fn uws(u: u16) -> bool { crate::geo_photo::is_js_ws(char::from_u32(u as u32).unwrap_or('\0')) }
-fn utrim(t: &[u16]) -> &[u16] {
+fn uws(u: u16) -> bool { crate::geo_photo::is_js_ws(char::from_u32(u as u32).unwrap_or('\0')) }   // JS の空白文字か
+fn utrim(t: &[u16]) -> &[u16] {   // UTF-16 の列の前後の空白を除く
     let (mut a, mut b) = (0, t.len());
     while a < b && uws(t[a]) { a += 1; }
     while b > a && uws(t[b - 1]) { b -= 1; }
     &t[a..b]
 }
-fn u_ci(t: &[u16], i: usize, w: &str) -> bool {
+fn u_ci(t: &[u16], i: usize, w: &str) -> bool {   // t の位置 i が w と (ASCII の大文字小文字を区別せず) 一致するか
     let w = w.as_bytes();
     i + w.len() <= t.len() && w.iter().enumerate().all(|(k, &b)| { let c = t[i + k]; c < 128 && (c as u8).eq_ignore_ascii_case(&b) })
 }
-fn u_ci_has(t: &[u16], w: &str) -> bool { (0..t.len()).any(|i| u_ci(t, i, w)) }
-fn u_skip(t: &[u16], mut i: usize) -> usize { while i < t.len() && uws(t[i]) { i += 1; } i }
-fn uword(u: u16) -> bool { u < 128 && is_word(u as u8 as char) }
-fn u_is(t: &[u16], i: usize, c: u8) -> bool { t.get(i) == Some(&(c as u16)) }
-fn u16s(s: &str) -> Vec<u16> { s.encode_utf16().collect() }
+fn u_ci_has(t: &[u16], w: &str) -> bool { (0..t.len()).any(|i| u_ci(t, i, w)) }   // t の中に w が (大文字小文字を区別せず) あるか
+fn u_skip(t: &[u16], mut i: usize) -> usize { while i < t.len() && uws(t[i]) { i += 1; } i }   // 位置 i から空白を読み飛ばした位置
+fn uword(u: u16) -> bool { u < 128 && is_word(u as u8 as char) }   // ASCII の英数字か下線か
+fn u_is(t: &[u16], i: usize, c: u8) -> bool { t.get(i) == Some(&(c as u16)) }   // t の位置 i が ASCII の字 c か
+fn u16s(s: &str) -> Vec<u16> { s.encode_utf16().collect() }   // 文字列を UTF-16 の列にする
 fn u_has(t: &[u16], w: &str) -> bool { let w = u16s(w); t.windows(w.len()).any(|x| x == &w[..]) }
 /// Number(s) (s は JS の空白を除いてから。ASCII でない字があれば NaN)
 fn u_number(t: &[u16]) -> f64 {
@@ -218,7 +218,7 @@ fn u_number(t: &[u16]) -> f64 {
     let b: Vec<u8> = t.iter().map(|&c| c as u8).collect();
     crate::jsnum::js_number(&b)
 }
-fn zen(z: f64) -> String { format!("平面直角座標系 第 {} 系", crate::jsutil::js_num_str(z)) }
+fn zen(z: f64) -> String { format!("平面直角座標系 第 {} 系", crate::jsutil::js_num_str(z)) }   // 平面直角座標系の系の名前 (「第 n 系」) にする
 
 /// tag(xml, name): /<name(?:\s[^>]*)?>([^<]*)<\/name>/i の字を JS の trim して返す (無ければ空)
 fn tag<'a>(x: &'a [u16], name: &str) -> &'a [u16] {

@@ -17,7 +17,7 @@ use std::collections::HashMap;
 pub(crate) type S = Vec<u16>;
 const OUTLINE: &str = "\u{0}outline";
 
-pub(crate) fn us(s: &str) -> S { s.encode_utf16().collect() }
+pub(crate) fn us(s: &str) -> S { s.encode_utf16().collect() }   // 文字列を UTF-16 の列にする
 pub(crate) fn st(s: &[u16]) -> String { String::from_utf16_lossy(s) }
 /// JS の真偽 (空でない文字)
 fn tr(v: &Option<String>) -> bool { v.as_ref().is_some_and(|s| !s.is_empty()) }
@@ -179,7 +179,7 @@ pub(crate) fn apply_text(st: &St, r: &mut Chp, t: &Rec) {   // 文字の性質 t
 // ---- 段落の書式 ----
 #[derive(Clone, Default)]
 pub(crate) struct Pap { pub(crate) jc: Option<f64>, pub(crate) ind_l: Option<f64>, pub(crate) ind_r: Option<f64>, pub(crate) ind_f: Option<f64>, pub(crate) sp_b: Option<f64>, pub(crate) sp_a: Option<f64>, pub(crate) line: Option<f64>, pub(crate) mult: Option<bool>, pub(crate) pbb: bool }
-fn nz(v: Option<f64>) -> Option<f64> { v.filter(|x| *x != 0.0 && !x.is_nan()) }
+fn nz(v: Option<f64>) -> Option<f64> { v.filter(|x| *x != 0.0 && !x.is_nan()) }   // 0 でも NaN でもない数だけ残す
 pub(crate) fn pap_of(p: &Rec) -> Pap {   // 段落の性質 p (揃え・字下げ・行間・前後の間隔・罫線・塗りなど) から段落の書式 Pap を作る
     let mut pp = Pap::default();
     pp.jc = match rget(p, "text-align") { Some("start") | Some("left") => Some(0.0), Some("center") => Some(1.0), Some("end") | Some("right") => Some(2.0), Some("justify") => Some(3.0), _ => None };
@@ -396,7 +396,7 @@ pub(crate) fn spaces(n: f64) -> R<S> {
     if n.trunc() < 0.0 { return Err(Er::Count(n)); }
     Ok(vec![0x20; n.trunc() as usize])
 }
-pub(crate) fn attr_num(d: &Doc, e: usize, name: &str, def: f64) -> f64 { nums(oas(d, Some(e), name).as_deref(), def) }
+pub(crate) fn attr_num(d: &Doc, e: usize, name: &str, def: f64) -> f64 { nums(oas(d, Some(e), name).as_deref(), def) }   // 要素 e の属性 name を数で返す (無ければ既定値 def)
 
 impl<'a> Ctx<'a> {
     fn para_style(&mut self, name: Option<&str>) -> &PS {   // 段落のスタイル名 name の性質を継承をたどって求め、覚えておく (同じ名前は覚えたものを返す)
@@ -865,7 +865,7 @@ pub(crate) fn chp_json(s: &mut String, r: &Chp) {
     s.push_str(",\"fA\":"); jopt_s(s, &r.fa); s.push_str(",\"fE\":"); jopt_s(s, &r.fe);
     s.push_str(",\"spec\":false,\"pic\":null,\"istdC\":0}");
 }
-pub(crate) fn jb(s: &mut String, b: bool) { s.push_str(if b { "true" } else { "false" }); }
+pub(crate) fn jb(s: &mut String, b: bool) { s.push_str(if b { "true" } else { "false" }); }   // 真偽を JSON の true/false で足す
 fn pap_json(s: &mut String, p: &Pap) {
     s.push_str("{\"istd\":0");
     let mut f = |k: &str, v: Option<f64>| if let Some(v) = v { s.push_str(",\""); s.push_str(k); s.push_str("\":"); json_num(s, v); };

@@ -113,15 +113,15 @@ struct Rd<'a> {
     flag: u32,           // 直前に読んだ図形の属性のフラグ (lastFlag)
 }
 impl<'a> Rd<'a> {
-    fn len(&self) -> i64 { self.b.len() as i64 }
-    fn remaining(&self) -> i64 { self.len() - self.pos }
-    fn at(&self, p: i64, n: i64) -> R<usize> { if p < 0 || p + n > self.len() { Err(E::Range) } else { Ok(p as usize) } }
-    fn u8(&mut self) -> R<u32> { let p = self.at(self.pos, 1)?; self.pos += 1; Ok(self.b[p] as u32) }
-    fn peek_u16(&self, p: i64) -> R<u32> { let p = self.at(p, 2)?; Ok(u16::from_le_bytes([self.b[p], self.b[p + 1]]) as u32) }
-    fn peek_u32(&self, p: i64) -> R<u32> { let p = self.at(p, 4)?; Ok(u32::from_le_bytes([self.b[p], self.b[p + 1], self.b[p + 2], self.b[p + 3]])) }
-    fn peek_f64(&self, p: i64) -> R<f64> { let p = self.at(p, 8)?; let mut a = [0u8; 8]; a.copy_from_slice(&self.b[p..p + 8]); Ok(f64::from_le_bytes(a)) }
-    fn u16(&mut self) -> R<u32> { let v = self.peek_u16(self.pos)?; self.pos += 2; Ok(v) }
-    fn i32(&mut self) -> R<i32> { let v = self.peek_u32(self.pos)? as i32; self.pos += 4; Ok(v) }
+    fn len(&self) -> i64 { self.b.len() as i64 }   // バイト列の長さ
+    fn remaining(&self) -> i64 { self.len() - self.pos }   // あと何バイト読めるか
+    fn at(&self, p: i64, n: i64) -> R<usize> { if p < 0 || p + n > self.len() { Err(E::Range) } else { Ok(p as usize) } }   // 位置 p から n バイト読めるか確かめる (範囲外はエラー)
+    fn u8(&mut self) -> R<u32> { let p = self.at(self.pos, 1)?; self.pos += 1; Ok(self.b[p] as u32) }   // 1 バイト読む
+    fn peek_u16(&self, p: i64) -> R<u32> { let p = self.at(p, 2)?; Ok(u16::from_le_bytes([self.b[p], self.b[p + 1]]) as u32) }   // 位置 p の 16 ビットを読む (位置は進めない)
+    fn peek_u32(&self, p: i64) -> R<u32> { let p = self.at(p, 4)?; Ok(u32::from_le_bytes([self.b[p], self.b[p + 1], self.b[p + 2], self.b[p + 3]])) }   // 位置 p の 32 ビットを読む (位置は進めない)
+    fn peek_f64(&self, p: i64) -> R<f64> { let p = self.at(p, 8)?; let mut a = [0u8; 8]; a.copy_from_slice(&self.b[p..p + 8]); Ok(f64::from_le_bytes(a)) }   // 位置 p の 64 ビット浮動小数を読む (位置は進めない)
+    fn u16(&mut self) -> R<u32> { let v = self.peek_u16(self.pos)?; self.pos += 2; Ok(v) }   // 16 ビットを読んで進む
+    fn i32(&mut self) -> R<i32> { let v = self.peek_u32(self.pos)? as i32; self.pos += 4; Ok(v) }   // 32 ビット符号つき整数を読んで進む
     fn f64(&mut self) -> R<f64> { let v = self.peek_f64(self.pos)?; self.pos += 8; Ok(v) }
     /// readBytes (長さが負か終わりを越えれば FormatError)
     fn bytes(&mut self, len: i64) -> R<&'a [u8]> {
@@ -220,13 +220,13 @@ struct Hdr {
     d25mm: Option<bool>,
 }
 
-fn read_header(b: &[u8], utf8: bool, warns: &mut Vec<(String, String, bool)>) -> Hdr {
+fn read_header(b: &[u8], utf8: bool, warns: &mut Vec<(String, String, bool)>) -> Hdr {   // 見出しを読む (壊れていれば警告を warns に足す)
     let mut info = Hdr { end: -1, ..Default::default() };
     let mut r = Rd { b, pos: 0, utf8, ev: Ev::default(), flag: 0 };
     if let Err(e) = header_body(&mut r, &mut info) { warn(warns, "JwwReader.readHeader", &e, false); }
     info
 }
-fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {
+fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を読む (位置 8 から)
     r.pos = 8;
     let ver = r.i32()?;
     r.cstring(true)?;
@@ -375,8 +375,8 @@ struct Doc<'a> {
     mfc_at: FxMap<u32, Vec<u8>>,     // クラスの番号 → 名前 (MfcClassTracker)
     in_block: bool,                  // 部分図の中の図形を読んでいる (設定の文字を除くのは図形の一覧だけ)
 }
-fn hex_up(n: u32) -> String { format!("{:X}", n) }
-fn push_str_u16(out: &mut Vec<u16>, s: &str) { out.extend(s.encode_utf16()); }
+fn hex_up(n: u32) -> String { format!("{:X}", n) }   // 大文字の 16 進にする
+fn push_str_u16(out: &mut Vec<u16>, s: &str) { out.extend(s.encode_utf16()); }   // 文字列を UTF-16 にして足す
 
 /// evenSpread: 末尾を「・」で埋めた文字なら「・」を除いた字数 (UTF-16)。残りが空・空白 (半角・全角) だけなら None
 fn even_spread(t: &[u16]) -> Option<usize> {
@@ -405,7 +405,7 @@ fn is_setting(t: &[u16]) -> bool {
 }
 
 impl<'a> Doc<'a> {
-    fn key_id(&mut self, k: Vec<u16>) -> u32 {
+    fn key_id(&mut self, k: Vec<u16>) -> u32 {   // キー k の番号を返す (無ければ表に足す)
         if let Some(&i) = self.key_at.get(&k) { return i; }
         let i = self.keys.len() as u32;
         self.key_at.insert(k.clone(), i);
@@ -426,7 +426,7 @@ impl<'a> Doc<'a> {
         if !self.lg_seen[id as usize] { self.lg_seen[id as usize] = true; self.lg.push((id, g)); }
         id
     }
-    fn text(&self, u: &[u16]) -> (f64, f64) { crate::text_push_u16(u) }
+    fn text(&self, u: &[u16]) -> (f64, f64) { crate::text_push_u16(u) }   // UTF-16 の文字を文字の置き場へ入れて (位置, 長さ) を返す
     fn class_name(&self, k: &[u8]) -> String { k.iter().map(|&c| c as char).collect() }   // String.fromCharCode(...bytes)
     /// readMfcClassTag。Some(名前) か None (空のオブジェクト)
     fn class_tag(&mut self) -> R<Option<Vec<u8>>> {
@@ -503,7 +503,7 @@ impl<'a> Doc<'a> {
         if (30..=62).contains(&n) { if let Some(h) = &self.hdr { if h.line_types.contains_key(&n) { return format!("JWW_SXF{}", n - 30); } } }
         String::new()
     }
-    fn sen(&mut self, v: i32) -> R<[f64; 5]> {
+    fn sen(&mut self, v: i32) -> R<[f64; 5]> {   // 共通の部分 (番号 p) と 4 つの数を読んで [p, a, b, c, d] にする
         let (p, _, _) = self.base(v, false)?;
         let a = self.r.f64()?; let b = self.r.f64()?; let c = self.r.f64()?; let d = self.r.f64()?;
         Ok([p as f64, a, b, c, d])
@@ -757,11 +757,11 @@ impl<'a> Doc<'a> {
         }
         images
     }
-    fn blocks(&mut self, version: i32) -> bool {
+    fn blocks(&mut self, version: i32) -> bool {   // ブロックの表を読む (読めたか)
         if self.r.remaining() < 2 { return false; }
         match self.blocks_body(version) { Ok(d) => d, Err(e) => { self.skip("JwwReader.parseBlockDefinitions", &e); false } }
     }
-    fn blocks_body(&mut self, version: i32) -> R<bool> {
+    fn blocks_body(&mut self, version: i32) -> R<bool> {   // ブロックの表の本体を読む
         let b_cnt = self.r.count()?;
         if b_cnt > 0 && b_cnt < 0xFFFF && self.r.remaining() >= 4 && self.r.peek_u32(self.r.pos)? == 0xFFFF_0000 { self.r.pos += 2; }
         for _ in 0..b_cnt {
@@ -788,7 +788,7 @@ impl<'a> Doc<'a> {
         }
         Ok(true)
     }
-    fn images(&mut self, out: &mut Vec<(Vec<u16>, usize, usize)>) -> R<()> {
+    fn images(&mut self, out: &mut Vec<(Vec<u16>, usize, usize)>) -> R<()> {   // 画像の並びを読んで out に足す
         if self.r.remaining() < 4 { return Ok(()); }
         let n = self.r.i32()? as u32;
         if n > IMAGE_ENTRIES { return Err(E::Fmt(format!("JWW: 同梱画像の個数がありえません: {}", n))); }
@@ -827,14 +827,14 @@ fn layer_keys(layer_names: &[Vec<u16>], group_names: &[Vec<u16>]) -> Vec<Vec<u16
 /// 1 回の読み (parseAs・parseJwsAs) の結果
 struct Pass<'a> { d: Doc<'a>, ev: Ev, meta: Json, err: Option<(&'static str, String)> }
 
-fn new_doc(b: &[u8], utf8: bool) -> Doc<'_> {
+fn new_doc(b: &[u8], utf8: bool) -> Doc<'_> {   // バイト列 b から空の Doc を作る
     Doc { r: Rd { b, pos: 0, utf8, ev: Ev::default(), flag: 0 }, hdr: None, layer_keys: Vec::new(), keys: Vec::new(), key_at: FxMap::default(), lg: Vec::new(), lg_seen: Vec::new(), props: Vec::new(), prop_at: FxMap::default(), ops: Vec::new(), warns: Vec::new(), mfc_count: 1, mfc_at: FxMap::default(), in_block: false }
 }
-fn err_of(e: E) -> (&'static str, String) {
+fn err_of(e: E) -> (&'static str, String) {   // エラーを (JS の種類名, メッセージ) にする
     match e { E::Range => ("RangeError", "Offset is outside the bounds of the DataView".into()), E::Fmt(m) => ("FormatError", m), E::User(m) => ("UserError", m) }
 }
-fn json_strs(j: &mut Json, v: &[Vec<u16>]) { j.raw("["); for s in v { j.sep(); j.str(&String::from_utf16_lossy(s)); } j.raw("]"); }
-fn json_keys(j: &mut Json, d: &Doc, ids: &[u32]) { j.raw("["); for &i in ids { j.sep(); j.str(&String::from_utf16_lossy(&d.keys[i as usize])); } j.raw("]"); }
+fn json_strs(j: &mut Json, v: &[Vec<u16>]) { j.raw("["); for s in v { j.sep(); j.str(&String::from_utf16_lossy(s)); } j.raw("]"); }   // 文字の並びを JSON の配列で書く
+fn json_keys(j: &mut Json, d: &Doc, ids: &[u32]) { j.raw("["); for &i in ids { j.sep(); j.str(&String::from_utf16_lossy(&d.keys[i as usize])); } j.raw("]"); }   // キーの番号の並びを JSON の配列 (キーの文字) で書く
 
 /// parseJwsAs
 fn pass_jws(b: &[u8], utf8: bool) -> Pass<'_> {
@@ -1080,7 +1080,7 @@ impl JwcOut {
         self.d.prop_at.insert(key, i);
         i
     }
-    pub(crate) fn line(&mut self, p: u32, x1: f64, y1: f64, x2: f64, y2: f64) { self.d.ops.extend_from_slice(&[OP_LINE, p as f64, x1, y1, x2, y2]); }
+    pub(crate) fn line(&mut self, p: u32, x1: f64, y1: f64, x2: f64, y2: f64) { self.d.ops.extend_from_slice(&[OP_LINE, p as f64, x1, y1, x2, y2]); }   // 線の命令を出力に足す
     pub(crate) fn point(&mut self, p: u32, x: f64, y: f64) { self.d.ops.extend_from_slice(&[OP_POINT, p as f64, x, y, 0.0]); }
     /// enkoOutline (角度は弧度)
     pub(crate) fn enko(&mut self, p: u32, cx: f64, cy: f64, r: f64, sa: f64, arc: f64, rot: f64, ecc: f64, full: bool) { self.d.enko(p, cx, cy, r, sa, arc, rot, ecc, full); }
@@ -1121,7 +1121,7 @@ fn lt_base(n: u32) -> &'static str {
         16 => "JWW_W6", 17 => "JWW_W7", 18 => "JWW_W8", 19 => "JWW_W9", _ => "" }
 }
 #[no_mangle]
-pub unsafe extern "C" fn jww_line_types(p: *const f64, n: usize) {
+pub unsafe extern "C" fn jww_line_types(p: *const f64, n: usize) {   // JS から受け取った数の並びで線種の表 (JWW_DOT1 など既定つき) を作る
     let g: &[f64] = if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) };
     let mut t: Vec<(String, Vec<f64>)> = vec![
         ("JWW_DOT1".into(), vec![1.0, -0.7]), ("JWW_DOT2".into(), vec![2.0, -1.0]), ("JWW_DOT3".into(), vec![4.0, -1.5]),

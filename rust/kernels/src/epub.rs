@@ -39,11 +39,11 @@ struct Parser<'a> {
 }
 
 #[inline]
-fn is_ws(c: u8) -> bool { c == b' ' || c == b'\t' || c == b'\n' || c == b'\r' }
+fn is_ws(c: u8) -> bool { c == b' ' || c == b'\t' || c == b'\n' || c == b'\r' }   // XML の空白 (スペース・タブ・改行) か
 #[inline]
-fn name_start(c: u8) -> bool { c.is_ascii_alphabetic() || c == b'_' || c == b':' }
+fn name_start(c: u8) -> bool { c.is_ascii_alphabetic() || c == b'_' || c == b':' }   // XML の名前の最初の字として使えるか
 #[inline]
-fn name_char(c: u8) -> bool { name_start(c) || c.is_ascii_digit() || c == b'.' || c == b'-' }
+fn name_char(c: u8) -> bool { name_start(c) || c.is_ascii_digit() || c == b'.' || c == b'-' }   // XML の名前の字として使えるか
 
 /// XML 1.0 の Char か
 #[inline]
@@ -51,7 +51,7 @@ fn xml_char(c: u32) -> bool {
     c == 0x9 || c == 0xA || c == 0xD || (0x20..=0xD7FF).contains(&c) || (0xE000..=0xFFFD).contains(&c) || (0x10000..=0x10FFFF).contains(&c)
 }
 
-fn push_char(out: &mut Vec<u8>, c: u32) {
+fn push_char(out: &mut Vec<u8>, c: u32) {   // コードポイント c を UTF-8 にして足す (不正なら U+FFFD)
     let mut b = [0u8; 4];
     let s = char::from_u32(c).unwrap_or('\u{FFFD}').encode_utf8(&mut b);
     out.extend_from_slice(s.as_bytes());
@@ -79,10 +79,10 @@ fn normalize(src: &[u8]) -> R<Vec<u8>> {
 }
 
 impl<'a> Parser<'a> {
-    fn peek(&self) -> u8 { if self.p < self.s.len() { self.s[self.p] } else { 0 } }
-    fn starts(&self, t: &[u8]) -> bool { self.s[self.p..].starts_with(t) }
-    fn skip_ws(&mut self) -> bool { let a = self.p; while self.p < self.s.len() && is_ws(self.s[self.p]) { self.p += 1; } self.p > a }
-    fn find(&self, t: &[u8]) -> R<usize> {
+    fn peek(&self) -> u8 { if self.p < self.s.len() { self.s[self.p] } else { 0 } }   // いまの位置のバイト (終わりなら 0)
+    fn starts(&self, t: &[u8]) -> bool { self.s[self.p..].starts_with(t) }   // いまの位置が t で始まるか
+    fn skip_ws(&mut self) -> bool { let a = self.p; while self.p < self.s.len() && is_ws(self.s[self.p]) { self.p += 1; } self.p > a }   // 空白を読み飛ばす (進んだか)
+    fn find(&self, t: &[u8]) -> R<usize> {   // いまの位置以降で t の位置を探す (無ければエラー)
         let s = &self.s[self.p..];
         if s.len() < t.len() { return Err(Bail); }
         for i in 0..=s.len() - t.len() { if &s[i..i + t.len()] == t { return Ok(self.p + i); } }
@@ -127,14 +127,14 @@ impl<'a> Parser<'a> {
         self.p = e + 1;
         Ok(())
     }
-    fn comment(&mut self) -> R<()> {
+    fn comment(&mut self) -> R<()> {   // コメント <!-- … --> を読み飛ばす
         self.p += 4;
         let e = self.find(b"--")?;
         if !self.s[e..].starts_with(b"-->") { return Err(Bail); }   // 中の -- は誤り
         self.p = e + 3;
         Ok(())
     }
-    fn pi(&mut self) -> R<()> {
+    fn pi(&mut self) -> R<()> {   // 処理命令 <? … ?> を読み飛ばす
         self.p += 2;
         let n = self.name()?;
         if n.eq_ignore_ascii_case(b"xml") || n.contains(&b':') { return Err(Bail); }
@@ -216,11 +216,11 @@ impl<'a> Parser<'a> {
         self.p += 2;
         Ok(())
     }
-    fn lookup(&self, prefix: &[u8]) -> Option<&[u8]> {
+    fn lookup(&self, prefix: &[u8]) -> Option<&[u8]> {   // 接頭辞 prefix の名前空間 URI を内側の宣言から探す (空は None)
         for (p, u) in self.scopes.iter().rev() { if p.as_slice() == prefix { return if u.is_empty() { None } else { Some(u) }; } }
         None
     }
-    fn flush(&mut self) {
+    fn flush(&mut self) {   // 溜めた文字を sink へ渡す
         if !self.tbuf.is_empty() { let t = std::mem::take(&mut self.tbuf); self.sink.text(&t); self.tbuf = t; self.tbuf.clear(); }
     }
     fn element(&mut self) -> R<()> {
@@ -271,7 +271,7 @@ impl<'a> Parser<'a> {
             self.tbuf.extend_from_slice(t);
         }
     }
-    fn start_tag(&mut self) -> R<()> {
+    fn start_tag(&mut self) -> R<()> {   // 開始タグを読む (属性と名前空間を解いて sink に渡す)
         self.p += 1;
         let qn = self.name()?;
         let mut raw: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
@@ -374,7 +374,7 @@ fn parse(src: &[u8], sink: &mut dyn Sink) -> R<()> {
 // 要素 = [名前, 名前空間 (無ければ null), [属性の名前, 名前空間, 値, ...], 子 ...]。子は要素か文字 (つながった文字は 1 つ)。
 // 注釈・処理命令は入れない (textContent・children に出ないため)。CDATA は文字に入れる。
 struct Json { out: Vec<u8>, first: Vec<bool>, pending: Vec<u8> }
-fn jstr(out: &mut Vec<u8>, s: &[u8]) {
+fn jstr(out: &mut Vec<u8>, s: &[u8]) {   // バイト列を JSON の引用符つきの文字列にして足す
     out.push(b'"');
     for &c in s {
         match c {
@@ -387,8 +387,8 @@ fn jstr(out: &mut Vec<u8>, s: &[u8]) {
     out.push(b'"');
 }
 impl Json {
-    fn sep(&mut self) { if let Some(f) = self.first.last_mut() { if *f { *f = false; } else { self.out.push(b','); } } }
-    fn emit_text(&mut self) {
+    fn sep(&mut self) { if let Some(f) = self.first.last_mut() { if *f { *f = false; } else { self.out.push(b','); } } }   // JSON の配列の 2 つ目以降なら , を足す
+    fn emit_text(&mut self) {   // 溜めた文字があれば JSON の文字列として足す
         if self.pending.is_empty() { return; }
         self.sep();
         let t = std::mem::take(&mut self.pending);
@@ -396,7 +396,7 @@ impl Json {
     }
 }
 impl Sink for Json {
-    fn start(&mut self, qname: &[u8], ns: Option<&[u8]>, attrs: &[(Vec<u8>, Option<Vec<u8>>, Vec<u8>)]) {
+    fn start(&mut self, qname: &[u8], ns: Option<&[u8]>, attrs: &[(Vec<u8>, Option<Vec<u8>>, Vec<u8>)]) {   // 要素の開始を JSON の配列 [名前, 名前空間, [属性の名前・名前空間・値の繰り返し], 子…] として足す
         self.emit_text();
         self.sep();
         self.out.push(b'[');
@@ -415,15 +415,15 @@ impl Sink for Json {
         self.out.push(b']');
         self.first.push(false);   // 名前・名前空間・属性の後に子が続く
     }
-    fn end(&mut self, _q: &[u8]) { self.emit_text(); self.first.pop(); self.out.push(b']'); }
-    fn text(&mut self, t: &[u8]) { self.pending.extend_from_slice(t); }
+    fn end(&mut self, _q: &[u8]) { self.emit_text(); self.first.pop(); self.out.push(b']'); }   // 要素の終わり (溜めた文字を出して配列を閉じる)
+    fn text(&mut self, t: &[u8]) { self.pending.extend_from_slice(t); }   // 文字を溜める
 }
 
 // ---- epub_text: 本文で探す用の文字 ----
 fn local(q: &[u8]) -> &[u8] { match q.iter().position(|&c| c == b':') { Some(i) => &q[i + 1..], None => q } }
 struct Text { out: Vec<u8>, depth: usize, in_body: usize, done: bool, skip: usize, found: bool }
 impl Sink for Text {
-    fn start(&mut self, qname: &[u8], _ns: Option<&[u8]>, _a: &[(Vec<u8>, Option<Vec<u8>>, Vec<u8>)]) {
+    fn start(&mut self, qname: &[u8], _ns: Option<&[u8]>, _a: &[(Vec<u8>, Option<Vec<u8>>, Vec<u8>)]) {   // 要素の開始 (body の中に入る。rt・rp・script・style は読み飛ばす)
         self.depth += 1;
         if self.done { return; }
         let l = local(qname);
@@ -433,7 +433,7 @@ impl Sink for Text {
         }
         if self.skip == 0 && matches!(l, b"rt" | b"rp" | b"script" | b"style") { self.skip = self.depth; }
     }
-    fn end(&mut self, qname: &[u8]) {
+    fn end(&mut self, qname: &[u8]) {   // 要素の終わり (段落・改行・div・li の終わりで改行を足し、body を出たら終える)
         if !self.done && self.in_body != 0 {
             if self.skip == self.depth { self.skip = 0; }
             else if self.skip == 0 && self.depth > self.in_body && matches!(local(qname), b"p" | b"br" | b"div" | b"li") { self.out.push(b'\n'); }
@@ -441,7 +441,7 @@ impl Sink for Text {
         }
         self.depth -= 1;
     }
-    fn text(&mut self, t: &[u8]) {
+    fn text(&mut self, t: &[u8]) {   // body の中の文字を出力に足す (読み飛ばし中は除く)
         if !self.done && self.in_body != 0 && self.skip == 0 { self.out.extend_from_slice(t); }
     }
 }
