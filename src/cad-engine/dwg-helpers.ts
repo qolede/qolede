@@ -3,14 +3,13 @@ import { AciColorTable, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadE
 import { DocumentPostProcessor } from './post-process';
 import type { Bounds2D, SxfRaster } from './model';
 import type { DwgHandleRef, DwgLayoutInfo } from './dwg-base';
-import { DwgDecompressor } from './dwg-bits';   // 【追加 0.970】【変更 0.10954】DwgBitReader は使わない
 import { DwgKernel } from './dwg-kernel';   // 【追加 0.10954】ヘッダーの変数の読み
 import { ParseWarn } from './model';   // 【追加 0.1212】
 import type { DwgMLeader } from './dwg-annot';   // 【追加 0.973】
 import { annotRawColor } from './annot';   // 【追加 0.973】
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.970】
 import { DWG_SECTION_BYTES } from '../common/limits';   // 【追加 0.970】
-import { kernelsF64, takeResult, u16String, withKernels } from '../common/kernels';   // 【追加 0.6991】【変更 0.10051】takeResult【変更 0.11281】kernelsF64・u16String
+import { kernelsF64, takeResult, withKernels } from '../common/kernels';   // 【追加 0.6991】【変更 0.10051】takeResult【変更 0.11281】kernelsF64・u16String
 
 // =================================================================================================
 /** 【追加 0.1212】DWG のヘッダーの変数のうち、描くときに使うもの (読めなかったものは無い) */
@@ -528,74 +527,42 @@ export class DwgHelpers {
   // と決まっている。0 のページを飛ばしたファイルでは、そこから後ろのオブジェクトの位置がずれて図形が落ちていた
   // 【変更 0.11281】区画の表の読み (区画ごとの大きさ・ページの数・圧縮・暗号・名前とページの並び) は rust/kernels の dwg_maps.rs (dwg_sec_map) に
   //   移した。ここはページを開いて展開 (dwg_lz77) するだけ。0.11271 までの写しは tests/unit/ref/dwg-maps-ts.ts
-  static readR2004DataSections(data: Uint8Array, mapData: Uint8Array, pageById: (id: number) => { addr: number } | undefined, names: string[]) {
-    const { F, S } = withKernels((k, put) => {
-      const d = put(mapData);
-      k.dwg_sec_map(d.ptr, d.len);
-      const f = kernelsF64(k).slice();
+  // 【変更 0.11461】区画の表の読み・ページを開いて展開する所・図形の区画の壊れたページを 0 で埋める所・大きさの上限・ページを置く所
+  //   (0.11411 までの assemblePages) は rust/kernels の dwg_r2004.rs (dwg_r2004_secs) に移した。ここは起きた順に知らせを出し、区画を
+  //   受け取るだけ。pages はページの表 (同じ番号は後ろが勝つ)。0.11411 までの写しは tests/unit/ref/dwg-r2004-secs-ts.ts
+  static readR2004DataSections(data: Uint8Array, mapData: Uint8Array, pages: readonly { id: number; addr: number }[], names: string[]) {
+    const P = new Float64Array(pages.length * 2);
+    pages.forEach((p, i) => { P[2 * i] = p.id; P[2 * i + 1] = p.addr; });
+    const joined = names.map(n => n + '\0').join(''), W = new Uint16Array(joined.length);   // 名前ごとに NUL で終える
+    for (let i = 0; i < joined.length; i++) W[i] = joined.charCodeAt(i);
+    const { st, F, R } = withKernels((k, put) => {
+      const d = put(data), m = put(mapData), pp = put(new Uint8Array(P.buffer)), w = put(new Uint8Array(W.buffer));
+      const st = k.dwg_r2004_secs(d.ptr, d.len, m.ptr, m.len, pp.ptr, pages.length, w.ptr, W.length, DWG_SECTION_BYTES);
+      const F = kernelsF64(k).slice();
       k.f64_free();
-      return { F: f, S: u16String(new Uint16Array(takeResult(k).buffer)) };
+      return { st, F, R: takeResult(k) };
     });
-    if (F[0] === 2) throw new RangeError('Offset is outside the bounds of the DataView');
     const out = new Map<string, Uint8Array<ArrayBuffer>>();
-    let q = 2, at = 0;
-    for (let i = 0; i < F[1]; i++) {
-      const secSize = F[q], pageCount = F[q + 1], maxDecSize = F[q + 2], comp = F[q + 3], encrypted = F[q + 4];
-      const name = S.slice(at, at + F[q + 5]);
-      at += F[q + 5];
-      q += 6;
-      const first = q;
-      q += pageCount * 3;
-      if (!names.includes(name)) continue;
-      if (encrypted === 1) throw DwgHelpers.encryptedError();
-      const pages: { data: Uint8Array; start: number }[] = [];
-      // 【修正 0.948】同じページを何度も並べた区画は 1 度だけ読む (0802 のレビューの C8 の (b) の残り)
-      const usedPages = new Set<number>();
-      let total = 0;
-      for (let r = first; r < q; r += 3) {
-        const pId = F[r], dSize = F[r + 1], start = F[r + 2];
-        const page = pageById(pId);
-        if (!page) throw new FormatError("DWG のデータのページが見つかりません");   // 【変更 0.1301】0.1282 までは英語
-        if (usedPages.has(pId)) continue;   // 二度目は読まない
-        usedPages.add(pId);
-        const cData = data.subarray(page.addr + 32, page.addr + 32 + Math.max(0, dSize));
-        let dData: Uint8Array;
-        try { dData = comp === 2 ? DwgDecompressor.decompress(cData, maxDecSize) : cData; } catch (e) {
-          // 【追加 0.9591】図形の入った区画 (AcDbObjects) の 1 ページが壊れていて展開できないときは、そのページを 0 にして続ける
-          //   (そのページの図形だけが抜ける。オブジェクトの読みは 1 つずつ確かめて読めないものを飛ばす)。0.9581 までは 1 ページの壊れで全体が開けなかった
-          if (!(e instanceof FormatError) || name !== 'AcDb:AcDbObjects' || !(maxDecSize > 0 && maxDecSize <= 0x100000)) throw e;
-          ParseWarn.skip('DWG の図形の区画のページ (' + start + ' バイト目から)', e);
-          dData = new Uint8Array(maxDecSize);
-        }
-        total += dData.length;
-        if (total > DWG_SECTION_BYTES) throw new FormatError("DWG の区画が大きすぎます");   // 【変更 0.1301】0.1282 までは英語
-        pages.push({ data: dData, start });
-      }
-      out.set(name, DwgHelpers.assemblePages(pages, secSize));
+    for (let i = 0, at = 0; i + 2 < F.length; i += 3) {
+      if (F[i] === 0) { out.set(names[F[i + 1]], R.slice(at, at + F[i + 2])); at += F[i + 2]; }
+      else if (F[i] === 1) for (let j = 0; j < F[i + 1]; j++) ParseWarn.skip("DwgDecompressor.decompress", new FormatError("DWG の圧縮の写す元が展開済みより前を指しています"));
+      // 【追加 0.9591】図形の入った区画 (AcDbObjects) の 1 ページが壊れていて展開できないときは、そのページを 0 にして続ける
+      else ParseWarn.skip('DWG の図形の区画のページ (' + F[i + 1] + ' バイト目から)', DwgHelpers.r2004Error(F[i + 2]));
     }
-    if (F[0] === 1) throw new FormatError("DWG の区画の表が正しくありません");
+    if (st) throw DwgHelpers.r2004Error(st);
     return out;
   }
-  // -------------------------------------------------------------------------------------------------
-  // 【追加 0.970】ページを「始まりの位置」に置いて 1 つの区画にする (R2004 形式の 4.5、R2007 の 5 の区画の表)。間の書かれていない所は 0。
-  // 区画の大きさ (size) が分かれば、それより後ろ (最後のページの詰め物) は切る。位置の記録がおかしい (前のページと重なる・大きすぎる) ときは、
-  // 0.969 までと同じく並んだ順につなぐ
-  // 【変更 0.11281】置き方の見分けは rust/kernels の dwg_maps.rs (dwg_assemble_len) に移した。ここはバイトを写すだけ
-  static assemblePages(pages: { data: Uint8Array; start: number }[], size: number): Uint8Array<ArrayBuffer> {
-    const P = new Float64Array(pages.length * 2);
-    pages.forEach((p, i) => { P[2 * i] = p.start; P[2 * i + 1] = p.data.length; });
-    const len = withKernels((k, put) => { const d = put(new Uint8Array(P.buffer)); return k.dwg_assemble_len(d.ptr, pages.length, size, DWG_SECTION_BYTES); });
-    if (len < 0) {
-      let tot = 0;
-      for (const p of pages) tot += p.data.length;
-      const cat = new Uint8Array(tot);
-      let c = 0;
-      for (const p of pages) { cat.set(p.data, c); c += p.data.length; }
-      return cat;
+  /** 【追加 0.11461】dwg_r2004_secs の誤り */
+  static r2004Error(st: number): Error {
+    switch (st) {
+      case 2: return new RangeError('Offset is outside the bounds of the DataView');
+      case 3: return DwgHelpers.encryptedError();
+      case 4: return new FormatError("DWG のデータのページが見つかりません");   // 【変更 0.1301】0.1282 までは英語
+      case 5: return new FormatError('DWG の展開後の大きさの記録が正しくありません');   // 【追加 0.760】
+      case 6: return new FormatError("DWG の圧縮データが途中で終わっています");
+      case 7: return new FormatError("DWG の区画が大きすぎます");   // 【変更 0.1301】0.1282 までは英語
+      default: return new FormatError("DWG の区画の表が正しくありません");
     }
-    const outBuf = new Uint8Array(len);
-    for (const p of pages) if (p.start < len) outBuf.set(p.data.subarray(0, len - p.start), p.start);
-    return outBuf;
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.970】ヘッダーの変数 (仕様書 9 章、AcDb:Header・R2000 までは区画 0) のうち、線種の尺度 ($LTSCALE) までを読む。

@@ -13,7 +13,6 @@ export class DwgR2004Container extends BaseDwgParser {
   declare fileBuffer: DataView<any>;
   declare data: Uint8Array<any>;
   declare sectionPages: any[];
-  declare _pageIndex: Map<number, any> | undefined;
   // -------------------------------------------------------------------------------------------------
   /** 4.1 ファイルの頭: 0x80 からの 0x6C バイト (隠してある) を解き、ページの表 (sectionPages) を読んで、区画の表 (section map) を返す */
   readContainerMaps(): Uint8Array {
@@ -34,20 +33,16 @@ export class DwgR2004Container extends BaseDwgParser {
   readDataSections(secMapData: Uint8Array, names: string[]) {
     // 【変更 0.970】ページを「始まりの位置」に置き、0 だけのページ (ファイルに書かれない) を 0 で埋め、区画の大きさで切る (仕様書 4.5)。
     // 暗号化された区画は開けないと知らせる
-    return DwgHelpers.readR2004DataSections(this.data, secMapData, id => this.pageById(id), names);
+    return DwgHelpers.readR2004DataSections(this.data, secMapData, this.sectionPages, names);
   }
   readInfoSections(secMapData: Uint8Array) {
     try {
-      const inf = DwgHelpers.readR2004DataSections(this.data, secMapData, id => this.pageById(id), ["AcDb:SummaryInfo", "AcDb:AppInfo"]);
+      const inf = DwgHelpers.readR2004DataSections(this.data, secMapData, this.sectionPages, ["AcDb:SummaryInfo", "AcDb:AppInfo"]);
       this.infoSections = { summary: inf.get("AcDb:SummaryInfo"), app: inf.get("AcDb:AppInfo") };
     } catch (e) { ParseWarn.skip("DwgParser.infoSections", e); }
   }
   // -------------------------------------------------------------------------------------------------
-  // 【性能改善 0.580】ページの表を毎回頭から探さない
-  pageById(id: number) {
-    if (!this._pageIndex) { this._pageIndex = new Map(); for (const p of this.sectionPages) this._pageIndex.set(p.id, p); }
-    return this._pageIndex.get(id);
-  }
+  // 【削除 0.11461】pageById。ページの表で位置を引くのは rust/kernels の dwg_r2004.rs (dwg_r2004_secs)
   // -------------------------------------------------------------------------------------------------
   /** 【追加 0.11361】ファイルの頭 (dwg_r2004_head): [文字コード (足りなければ NaN), 暗号の印, ページの表の位置, 区画の表のページの番号] */
   containerHead(): Float64Array {

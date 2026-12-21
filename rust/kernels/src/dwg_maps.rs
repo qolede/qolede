@@ -34,11 +34,24 @@ pub unsafe extern "C" fn dwg_sec_map(ptr: *const u8, n: usize) {
     let u = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
     let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
     o.clear();
-    o.extend_from_slice(&[0.0, 0.0]);
+    let (st, secs) = sec_map(u);
+    o.extend_from_slice(&[st as f64, secs.len() as f64]);
     let mut names: Vec<u16> = Vec::new();
-    if u.len() < 4 { o[0] = 2.0; crate::set_result(Vec::new()); return; }
+    for s in &secs {
+        o.extend_from_slice(&[s.size, s.pages.len() as f64, s.max_dec, s.comp, s.enc, s.name.len() as f64]);
+        names.extend_from_slice(&s.name);
+        for q in &s.pages { o.extend_from_slice(q); }
+    }
+    crate::set_result(names.iter().flat_map(|c| c.to_le_bytes()).collect());
+}
+/// 区画の表の 1 区画 (大きさ・展開後の最大・圧縮・暗号・名前 (UTF-16)・(番号, 圧縮後の大きさ, 始まり) × ページ)
+pub(crate) struct Sec { pub size: f64, pub max_dec: f64, pub comp: f64, pub enc: f64, pub name: Vec<u16>, pub pages: Vec<[f64; 3]> }
+/// 【変更 0.11461】区画の表の読みの中身 (dwg_r2004.rs も使う)。状態は dwg_sec_map と同じ
+pub(crate) fn sec_map(u: &[u8]) -> (i32, Vec<Sec>) {
+    let mut out = Vec::new();
+    if u.len() < 4 { return (2, out); }
     let num = i32_at(u, 0);
-    let (mut pos, mut i, mut m) = (20usize, 0i32, 0u32);
+    let (mut pos, mut i, mut st) = (20usize, 0i32, 0);
     while i < num && pos + 96 <= u.len() {
         let sec_size = u64_at(u, pos);
         let count = i32_at(u, pos + 8);
@@ -47,18 +60,16 @@ pub unsafe extern "C" fn dwg_sec_map(ptr: *const u8, n: usize) {
         let len = nb.iter().position(|&b| b == 0).unwrap_or(nb.len());
         let name = crate::textdec::decode16(encoding_rs::WINDOWS_1252, &nb[..len], false).unwrap_or_default();
         pos += 96;
-        if count < 0 || pos as u64 + count as u64 * 16 > u.len() as u64 { o[0] = 1.0; break; }
-        o.extend_from_slice(&[sec_size, count as f64, max_dec as f64, comp as f64, enc as f64, name.len() as f64]);
-        names.extend_from_slice(&name);
+        if count < 0 || pos as u64 + count as u64 * 16 > u.len() as u64 { st = 1; break; }
+        let mut pages = Vec::with_capacity(count as usize);
         for _ in 0..count {
-            o.extend_from_slice(&[i32_at(u, pos) as f64, i32_at(u, pos + 4) as f64, u64_at(u, pos + 8)]);
+            pages.push([i32_at(u, pos) as f64, i32_at(u, pos + 4) as f64, u64_at(u, pos + 8)]);
             pos += 16;
         }
-        m += 1;
+        out.push(Sec { size: sec_size, max_dec: max_dec as f64, comp: comp as f64, enc: enc as f64, name, pages });
         i += 1;
     }
-    o[1] = m as f64;
-    crate::set_result(names.iter().flat_map(|c| c.to_le_bytes()).collect());
+    (st, out)
 }
 
 fn safe_int(v: f64) -> bool { v.is_finite() && v.trunc() == v && v.abs() <= 9007199254740991.0 }
