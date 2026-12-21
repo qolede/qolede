@@ -26,6 +26,7 @@ import { buildMline } from './mline';   // 【追加 0.4161】多重線スタイ
 import type { MlineElement, MlineStyle, MlineVertex } from './mline';
 import { proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
 import { acisWireframe, parseAcis, parseSab } from './acis';   // 【追加 0.1089】3D のソリッドの形 (ACIS)
+import { minsertPoints } from './cad-geom';   // 【追加 0.11521】MINSERT の挿入点 (DXF と共通)
 // 【追加 0.319】型。ハンドルの参照 (readHandle の結果)
 export interface DwgHandleRef { code: number; offset: bigint; }
 /** オブジェクトを読むリーダーと、型・大きさ (getObjectReaderAndType の結果) */
@@ -1077,13 +1078,11 @@ export class BaseDwgParser {
       // 0.8200 までは列が 2 つ以上で行が 0 のとき何も描かなかった
       const cols = Math.max(1, pend.cols || 0), rows = Math.max(1, pend.rows || 0);
       if (pend.kind === 'minsert' && (cols > 1 || rows > 1)) {
-        const n = Math.min(cols, 1024), m = Math.min(rows, 1024), a = ins.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
-        for (let j = 0; j < m; j++) {
-          for (let i = 0; i < n; i++) {
-            const dx = i * pend.dx!, dy = j * pend.dy!;
-            const one = new CadInsert(ins._blockName, new Point2D(ins.pos.x + dx * c - dy * s, ins.pos.y + dx * s + dy * c), ins.sx, ins.sy, ins.rot, ins.properties());
-            out.push(finish(pend.ex ? DwgHelpers.applyOcs(one, pend.ex, pend.ez || 0) : one));
-          }
+        // 【変更 0.11521】挿入点の計算は rust/kernels の cad_geom.rs (cad_minsert、DXF の配列の INSERT と共通)。0.11511 までの写しは tests/unit/ref/minsert-ts.ts
+        const F = minsertPoints(ins.pos.x, ins.pos.y, ins.rot, pend.dx!, pend.dy!, cols, rows);
+        for (let i = 0; i < F.length; i += 2) {
+          const one = new CadInsert(ins._blockName, new Point2D(F[i], F[i + 1]), ins.sx, ins.sy, ins.rot, ins.properties());
+          out.push(finish(pend.ex ? DwgHelpers.applyOcs(one, pend.ex, pend.ez || 0) : one));
         }
       } else out.push(finish(ins));
       if (pend.hasAttribs) this._readAttribs(hr, selfH, pend.owned || 0, out);

@@ -149,6 +149,12 @@ export function cadMesh(kind: number, data: ArrayLike<number>): Float64Array {
   } finally { kk.free8(ptr, bytes); }
   return done(kk, F => F.slice());
 }
+/** 【追加 0.11521】列・行に並べる挿入 (DXF の配列の INSERT・DWG の MINSERT) の挿入点 [(x, y) …] (cad_minsert。列・行は 1,024 まで、行が外側) */
+export function minsertPoints(x: number, y: number, rot: number, dx: number, dy: number, cols: number, rows: number): Float64Array {
+  const kk = k();
+  kk.cad_minsert(x, y, rot, dx, dy, cols, rows);
+  return done(kk, F => F.slice());
+}
 /** 【追加 0.11481】任意軸のアルゴリズムの線形の部分 (a b; c d) (cad_ocs_matrix) */
 export function ocsMatrix(nx: number, ny: number, nz: number) {
   const kk = k();

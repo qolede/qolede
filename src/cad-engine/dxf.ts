@@ -24,6 +24,7 @@ import { acisReveal, acisWireframe, parseAcis } from './acis';   // 【追加 0.
 import { buildMline } from './mline';   // 【追加 0.4161】多重線スタイル
 import type { MlineElement, MlineStyle, MlineVertex } from './mline';
 import type { DwgFileInfo } from './dwg-info';   // 【追加 0.4611】DXF のファイルの情報も同じ形
+import { minsertPoints } from './cad-geom';   // 【追加 0.11521】列・行に並べる挿入の挿入点
 // 【追加 0.318】型。グループコードと値の組
 export interface DxfCode { code: number; value: string; bin?: Uint8Array; }
 /**
@@ -1190,13 +1191,11 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       ParseWarn.skip("DxfReader 配列挿入", new Error('列 ' + n0 + '・行 ' + m0 + ' の配列を 1,024 × 1,024 までにしました'));
       ParseWarn.count += n0 * m0 - n * m - 1;
     }
-    const dx = g[9], dy = g[10], a = g[5] * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), o = new Point2D(g[1], g[2]);
+    // 【変更 0.11521】挿入点の計算は rust/kernels の cad_geom.rs (cad_minsert、DWG の MINSERT と共通)。0.11511 までの写しは tests/unit/ref/minsert-ts.ts
+    const F = minsertPoints(g[1], g[2], g[5], g[9], g[10], n0, m0);
     const name = g[6] >= 0 ? codes[g[6]].value.trim() : "";
     const out: CadEntity[] = [];
-    for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
-      const u = i * dx, v = j * dy;
-      out.push(this.flipByCodes(new CadInsert(name, new Point2D(o.x + u * c - v * s, o.y + u * s + v * c), g[3], g[4], g[5], p), codes));
-    }
+    for (let i = 0; i < F.length; i += 2) out.push(this.flipByCodes(new CadInsert(name, new Point2D(F[i], F[i + 1]), g[3], g[4], g[5], p), codes));
     return out;
   }
   /** 【変更 0.1672】引出線 (LEADER)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
