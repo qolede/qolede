@@ -11,7 +11,7 @@ const MIME_DEPTH: u32 = 20;
 const MIME_PARTS: u32 = 2000;
 
 type S = Vec<u16>;
-fn s(a: &str) -> S { a.encode_utf16().collect() }
+fn s(a: &str) -> S { a.encode_utf16().collect() }   // &str を UTF-16 の列にする
 
 /// new TextDecoder(label, { fatal }).decode。作れない・壊れていたら None (【変更 0.10041】encoding_rs、textdec.rs。0.10031 までは JS の TextDecoder を呼んだ)
 pub(crate) use crate::textdec::td;
@@ -22,7 +22,7 @@ pub(crate) fn js_space(c: u16) -> bool {
 }
 /// 正規表現の . に合わない字 (行の終わり)
 fn line_term(c: u16) -> bool { matches!(c, 10 | 13 | 0x2028 | 0x2029) }
-pub(crate) fn trim(u: &[u16]) -> &[u16] {
+pub(crate) fn trim(u: &[u16]) -> &[u16] {   // 前後の空白を除く
     let mut a = 0; let mut b = u.len();
     while a < b && js_space(u[a]) { a += 1; }
     while b > a && js_space(u[b - 1]) { b -= 1; }
@@ -50,12 +50,12 @@ pub(crate) fn lower(u: &[u16]) -> S {
         }
     }
 }
-fn eq_ascii_ci(u: &[u16], a: &str) -> bool {
+fn eq_ascii_ci(u: &[u16], a: &str) -> bool {   // u が ASCII の a と (大文字小文字を区別せず) 等しいか
     u.len() == a.len() && u.iter().zip(a.bytes()).all(|(&c, b)| c < 0x80 && (c as u8).to_ascii_lowercase() == b)
 }
-fn latin1(b: &[u8]) -> S { b.iter().map(|&c| c as u16).collect() }
-fn bytes_of(u: &[u16]) -> Vec<u8> { u.iter().map(|&c| (c & 0xff) as u8).collect() }
-fn find(u: &[u16], c: u16) -> Option<usize> { u.iter().position(|&x| x == c) }
+fn latin1(b: &[u8]) -> S { b.iter().map(|&c| c as u16).collect() }   // バイト列を Latin-1 として UTF-16 にする
+fn bytes_of(u: &[u16]) -> Vec<u8> { u.iter().map(|&c| (c & 0xff) as u8).collect() }   // UTF-16 の下位 8 ビットをバイト列にする
+fn find(u: &[u16], c: u16) -> Option<usize> { u.iter().position(|&x| x == c) }   // u の中で c が最初に現れる位置
 
 // ---- 文字コード ----
 const CHARSET_ALIASES: &[(&str, &str)] = &[
@@ -64,7 +64,7 @@ const CHARSET_ALIASES: &[(&str, &str)] = &[
     ("iso2022jp", "iso-2022-jp"), ("iso2022jp1", "iso-2022-jp"), ("iso2022jp2", "iso-2022-jp"), ("iso2022jp3", "iso-2022-jp"), ("iso2022jpms", "iso-2022-jp"), ("junet", "iso-2022-jp"),
 ];
 const CODE_PAGES: &[(&str, &str)] = &[("932", "shift_jis"), ("51932", "euc-jp"), ("50220", "iso-2022-jp"), ("50221", "iso-2022-jp"), ("50222", "iso-2022-jp"), ("936", "gbk"), ("949", "euc-kr"), ("950", "big5"), ("874", "windows-874")];
-fn starts(u: &[u16], a: &str) -> bool { u.len() >= a.len() && u.iter().zip(a.bytes()).all(|(&c, b)| c == b as u16) }
+fn starts(u: &[u16], a: &str) -> bool { u.len() >= a.len() && u.iter().zip(a.bytes()).all(|(&c, b)| c == b as u16) }   // u が a で始まるか
 fn is(u: &[u16], a: &str) -> bool { u.len() == a.len() && starts(u, a) }
 /// charsetLabel。前の TypeScript は名前が「constructor」になると Object の関数を返した (TextDecoder は断る)。ここでは空の名前を返す
 fn charset_label(cs: &[u16]) -> S {
@@ -112,7 +112,7 @@ fn b64v(c: u32) -> i32 {
         43 | 45 => 62, 47 | 95 => 63, 61 => -2, _ => -1,
     }
 }
-fn decode_b64<I: Iterator<Item = u32>>(it: I, cap: usize) -> Vec<u8> {
+fn decode_b64<I: Iterator<Item = u32>>(it: I, cap: usize) -> Vec<u8> {   // base64 の値の並びをバイト列に戻す (cap は見込みの字数)
     let mut out = Vec::with_capacity(cap * 3 / 4 + 3);
     let mut acc: u32 = 0; let mut bits = 0;
     for c in it {
@@ -124,7 +124,7 @@ fn decode_b64<I: Iterator<Item = u32>>(it: I, cap: usize) -> Vec<u8> {
     }
     out
 }
-fn hex_val(c: Option<u16>) -> i32 {
+fn hex_val(c: Option<u16>) -> i32 {   // 16 進の字の値 (16 進でなければ負)
     match c { Some(c @ 48..=57) => c as i32 - 48, Some(c @ 65..=70) => c as i32 - 55, Some(c @ 97..=102) => c as i32 - 87, _ => -1 }
 }
 /// decodeQP (u は JS の文字列の単位)
@@ -170,7 +170,7 @@ fn decode_header(raw: &[u16]) -> S {
     let mut out = S::new();
     let mut last = 0; let mut prev_word = false;
     let mut pend: Option<(S, Vec<u8>)> = None;
-    fn flush(out: &mut S, pend: &mut Option<(S, Vec<u8>)>) { if let Some((cs, b)) = pend.take() { out.extend(decode_charset(&b, &cs)); } }
+    fn flush(out: &mut S, pend: &mut Option<(S, Vec<u8>)>) { if let Some((cs, b)) = pend.take() { out.extend(decode_charset(&b, &cs)); } }   // 溜めたバイト列を文字コードに従って文字にして out に足す
     let mut at = 0;
     while let Some((st, en, (ca, cb), kind, (da, db))) = enc_word(raw, at) {
         let gap = &raw[last..st];
@@ -208,8 +208,8 @@ fn decode_header(raw: &[u16]) -> S {
 
 /// Map の順を保つ表 (set は前からある名前なら値だけ替える)
 type Params = Vec<(S, S)>;
-fn pset(m: &mut Params, k: S, v: S) { if let Some(e) = m.iter_mut().find(|e| e.0 == k) { e.1 = v; } else { m.push((k, v)); } }
-fn pget<'a>(m: &'a Params, k: &str) -> Option<&'a S> { m.iter().find(|e| is(&e.0, k)).map(|e| &e.1) }
+fn pset(m: &mut Params, k: S, v: S) { if let Some(e) = m.iter_mut().find(|e| e.0 == k) { e.1 = v; } else { m.push((k, v)); } }   // パラメーターの表に k を入れる (あれば値を替える)
+fn pget<'a>(m: &'a Params, k: &str) -> Option<&'a S> { m.iter().find(|e| is(&e.0, k)).map(|e| &e.1) }   // パラメーターの表から k の値を引く (大文字小文字を区別しない)
 
 /// parseParams
 fn parse_params(raw: &[u16]) -> (S, Params) {
@@ -301,8 +301,8 @@ fn split_head(u: &[u8], from: usize, to: usize) -> (usize, usize) {
     }
     (to, to)
 }
-fn latin1_space(c: u8) -> bool { matches!(c, 9..=13 | 0x20 | 0xa0) }
-fn btrim(b: &[u8]) -> &[u8] {
+fn latin1_space(c: u8) -> bool { matches!(c, 9..=13 | 0x20 | 0xa0) }   // Latin-1 の空白か
+fn btrim(b: &[u8]) -> &[u8] {   // バイト列の前後の空白を除く
     let mut a = 0; let mut e = b.len();
     while a < e && latin1_space(b[a]) { a += 1; }
     while e > a && latin1_space(b[e - 1]) { e -= 1; }
@@ -335,7 +335,7 @@ fn parse_header_block(h: &[u8]) -> Vec<(S, Vec<S>)> {
     put(&mut out, &mut cur);
     out
 }
-fn split_multipart(u: &[u8], from: usize, to: usize, boundary: &[u16]) -> Vec<(usize, usize)> {
+fn split_multipart(u: &[u8], from: usize, to: usize, boundary: &[u16]) -> Vec<(usize, usize)> {   // multipart の本文を境界 boundary で分けた (始め, 終わり) の並びにする
     let mut mark = vec![45u8, 45]; mark.extend(bytes_of(boundary));
     let g = |i: usize| u.get(i).copied();
     let mut out = Vec::new();
@@ -371,7 +371,7 @@ struct Part {
     body: (usize, usize, usize),   // (置き場 0 = 元のバイト・k = 戻した中身の k 番, 始まり, 長さ)
 }
 struct Ctx { parts: Vec<Part>, arena: Vec<Rc<Vec<u8>>>, count: u32 }
-fn type_ok(v: &[u16]) -> bool {
+fn type_ok(v: &[u16]) -> bool {   // 「種類/種別」の形の Content-Type として正しいか
     let w = |c: u16| (48..=57).contains(&c) || (65..=90).contains(&c) || (97..=122).contains(&c) || c == 95 || c == 46 || c == 43 || c == 45;
     match find(v, 47) { Some(k) => k > 0 && k + 1 < v.len() && v[..k].iter().all(|&c| w(c)) && v[k + 1..].iter().all(|&c| w(c)), None => false }
 }
@@ -417,7 +417,7 @@ fn parse(cx: &mut Ctx, u: &[u8], buf: usize, off: usize, from: usize, to: usize,
     }
 }
 
-fn push_s(o: &mut Vec<f64>, u: &[u16]) { let (p, l) = text_push_u16(u); o.push(p); o.push(l); }
+fn push_s(o: &mut Vec<f64>, u: &[u16]) { let (p, l) = text_push_u16(u); o.push(p); o.push(l); }   // 文字を文字の置き場へ入れて (位置, 長さ) を出力に足す
 
 /// MIME の文書を読む。OUT_F64 = [部分の数, 部分…, 戻した中身の数, (位置, 長さ)…]。部分は [親, 種類, 引数の数, (名前, 値)…, disposition,
 /// filename, Content-ID, Content-Location, 中身の置き場, 始まり, 長さ, 見出しの数, (名前, 値の数, 値…)…] (文字は (位置, 長さ) で OUT_TEXT)。

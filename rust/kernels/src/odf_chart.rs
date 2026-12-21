@@ -23,17 +23,17 @@ struct Grid { g: Vec<Row>, desc: BTreeMap<Vec<u16>, (usize, usize)> }
 
 // ---- 木 (局所名・属性は odf-xml.ts と同じ) ----
 fn strip(q: &[u16]) -> &[u16] { match q.iter().position(|&c| c == 0x3A) { Some(k) => &q[k + 1..], None => q } }
-fn lname(d: &Doc, e: usize) -> &[u16] { strip(&d.els[e].local) }
-fn ch(d: &Doc, e: Option<usize>, name: &str) -> Vec<usize> {
+fn lname(d: &Doc, e: usize) -> &[u16] { strip(&d.els[e].local) }   // 要素 e の局所名 (接頭辞を除く)
+fn ch(d: &Doc, e: Option<usize>, name: &str) -> Vec<usize> {   // 要素 e の子のうち名前 name のもの
     let Some(e) = e else { return Vec::new() };
     d.els[e].kids.iter().filter_map(|c| match c { Child::E(k) if eq(lname(d, *k), name) => Some(*k), _ => None }).collect()
 }
-fn ch1(d: &Doc, e: Option<usize>, name: &str) -> Option<usize> { ch(d, e, name).first().copied() }
-fn all(d: &Doc, e: Option<usize>) -> Vec<usize> {
+fn ch1(d: &Doc, e: Option<usize>, name: &str) -> Option<usize> { ch(d, e, name).first().copied() }   // 要素 e の子のうち名前 name の最初のもの
+fn all(d: &Doc, e: Option<usize>) -> Vec<usize> {   // 要素 e の子孫すべて
     let Some(e) = e else { return Vec::new() };
     d.els[e].kids.iter().filter_map(|c| match c { Child::E(k) => Some(*k), _ => None }).collect()
 }
-fn oattr<'a>(d: &'a Doc, e: Option<usize>, name: &str) -> Option<&'a [u16]> {
+fn oattr<'a>(d: &'a Doc, e: Option<usize>, name: &str) -> Option<&'a [u16]> {   // 要素 e の属性 name (無ければ None)
     let e = e?;
     d.els[e].attrs.iter().find(|a| eq(strip(&a.local), name)).map(|a| &a.value[..])
 }
@@ -41,11 +41,11 @@ fn oattr<'a>(d: &'a Doc, e: Option<usize>, name: &str) -> Option<&'a [u16]> {
 fn num(v: Option<&[u16]>, def: Option<f64>) -> Option<f64> {
     match v { None => def, Some(v) if v.is_empty() => def, Some(v) => { let n = js_number(v); if n.is_finite() { Some(n) } else { def } } }
 }
-fn clamp_rep(v: Option<&[u16]>) -> f64 { num(v, Some(1.0)).unwrap().min(1000.0).max(1.0) }
+fn clamp_rep(v: Option<&[u16]>) -> f64 { num(v, Some(1.0)).unwrap().min(1000.0).max(1.0) }   // くり返しの数を 1〜1000 にする (既定 1)
 
 // ---- 書式の名前 → 性質 ----
 type Props = BTreeMap<Vec<u16>, Vec<(Vec<u16>, Vec<u16>)>>;
-fn add_props(d: &Doc, root: Option<usize>, props: &mut Props) {
+fn add_props(d: &Doc, root: Option<usize>, props: &mut Props) {   // automatic-styles・styles の style の属性を名前ごとに集めて props に入れる
     for sec in all(d, root) {
         let l = lname(d, sec);
         if !eq(l, "automatic-styles") && !eq(l, "styles") { continue; }
@@ -57,10 +57,10 @@ fn add_props(d: &Doc, root: Option<usize>, props: &mut Props) {
         }
     }
 }
-fn pget<'a>(rec: Option<&'a Vec<(Vec<u16>, Vec<u16>)>>, key: &str) -> Option<&'a [u16]> {
+fn pget<'a>(rec: Option<&'a Vec<(Vec<u16>, Vec<u16>)>>, key: &str) -> Option<&'a [u16]> {   // 書式の記録 rec からキー key の値 (後のものが優先)
     rec?.iter().rev().find(|(k, _)| eq(k, key)).map(|(_, v)| &v[..])
 }
-fn st<'a>(d: &Doc, props: &'a Props, e: Option<usize>) -> Option<&'a Vec<(Vec<u16>, Vec<u16>)>> {
+fn st<'a>(d: &Doc, props: &'a Props, e: Option<usize>) -> Option<&'a Vec<(Vec<u16>, Vec<u16>)>> {   // 要素 e のスタイル名の書式の記録
     match oattr(d, e, "style-name") { Some(n) if !n.is_empty() => props.get(n), _ => None }
 }
 
@@ -88,7 +88,7 @@ fn first_range(s: &[u16]) -> Vec<u16> {
     }
     t[..i].to_vec()
 }
-fn norm_range(s: &[u16]) -> Vec<u16> {
+fn norm_range(s: &[u16]) -> Vec<u16> {   // セル範囲の文字から $ と ' を除く
     let v: Vec<u16> = s.iter().copied().filter(|&c| c != 0x24 && c != 0x27).collect();
     trim(&v).to_vec()
 }
@@ -129,7 +129,7 @@ fn chart_range(s: Option<&[u16]>) -> Option<(i64, i64, i64, i64)> {
     let q = match b { Some(b) if !b.is_empty() => cell_pos(b)?, _ => p };
     Some((p.0.min(q.0), p.1.min(q.1), p.0.max(q.0), p.1.max(q.1)))
 }
-fn cells_of(gi: &Grid, s: Option<&[u16]>) -> Option<Vec<Cell>> {
+fn cells_of(gi: &Grid, s: Option<&[u16]>) -> Option<Vec<Cell>> {   // 格子 gi からセル範囲 s のセルの並びを取り出す
     let (r1, c1, r2, c2) = chart_range(s)?;
     let first = first_range(s?);
     let nr = norm_range(&first);
@@ -168,7 +168,7 @@ fn read_grid(d: &Doc, t: Option<usize>) -> Grid {
     rows(d, t, 0, &mut gi);
     gi
 }
-fn rows(d: &Doc, p: usize, depth: usize, gi: &mut Grid) {
+fn rows(d: &Doc, p: usize, depth: usize, gi: &mut Grid) {   // 表の行を読んで格子 gi に足す (深さの上限あり)
     if depth > ODT_DEPTH { return; }
     for e in all(d, Some(p)) {
         let k = lname(d, e);
@@ -202,27 +202,27 @@ fn rows(d: &Doc, p: usize, depth: usize, gi: &mut Grid) {
     }
 }
 
-fn as_num(v: &Cell) -> Option<f64> {
+fn as_num(v: &Cell) -> Option<f64> {   // セルを数にする (数にならなければ None)
     match v {
         Cell::F(x) => Some(*x),
         Cell::S(s) => { if trim(s).is_empty() { return None; } let n = js_number(s); if n.is_finite() { Some(n) } else { None } }
         Cell::N => None,
     }
 }
-fn cell_str(v: &Cell) -> Vec<u16> { match v { Cell::N => Vec::new(), Cell::F(x) => u(&js_num_str(*x)), Cell::S(s) => s.clone() } }
-fn text_of(d: &Doc, e: Option<usize>) -> Vec<u16> {
+fn cell_str(v: &Cell) -> Vec<u16> { match v { Cell::N => Vec::new(), Cell::F(x) => u(&js_num_str(*x)), Cell::S(s) => s.clone() } }   // セルを文字にする
+fn text_of(d: &Doc, e: Option<usize>) -> Vec<u16> {   // 要素 e の文字をつなぐ
     let mut out: Vec<u16> = Vec::new();
     for (n, p) in ch(d, e, "p").into_iter().enumerate() { if n > 0 { out.push(0x20); } out.extend_from_slice(trim(&d.text(p))); }
     out
 }
-fn strip_chart(v: &[u16]) -> &[u16] { if v.len() >= 6 && eq(&v[..6], "chart:") { &v[6..] } else { v } }
+fn strip_chart(v: &[u16]) -> &[u16] { if v.len() >= 6 && eq(&v[..6], "chart:") { &v[6..] } else { v } }   // 先頭の chart: を除く
 
 struct Ser { name: Vec<u16>, values: Vec<Option<f64>>, xs: Option<Vec<Option<f64>>>, color: Option<String>, kind: Option<Vec<u16>>, marks: Option<bool>, line: Option<bool> }
 
-fn col(g: &[Row], c: usize) -> Vec<Cell> { g.iter().skip(1).map(|r| r.get(c).cloned().unwrap_or(Cell::N)).collect() }
+fn col(g: &[Row], c: usize) -> Vec<Cell> { g.iter().skip(1).map(|r| r.get(c).cloned().unwrap_or(Cell::N)).collect() }   // 行の並び g の c 列目 (見出しの行を除く)
 
-fn push_opt_num(s: &mut String, v: Option<f64>) { match v { Some(x) => json_num_push(s, x), None => s.push_str("null") } }
-fn push_nums(s: &mut String, v: &[Option<f64>]) { s.push('['); for (i, x) in v.iter().enumerate() { if i > 0 { s.push(','); } push_opt_num(s, *x); } s.push(']'); }
+fn push_opt_num(s: &mut String, v: Option<f64>) { match v { Some(x) => json_num_push(s, x), None => s.push_str("null") } }   // 数か null を JSON で足す
+fn push_nums(s: &mut String, v: &[Option<f64>]) { s.push('['); for (i, x) in v.iter().enumerate() { if i > 0 { s.push(','); } push_opt_num(s, *x); } s.push(']'); }   // 数 (無いものは null) の並びを JSON の配列で足す
 
 /// content・styles の根の elTree (styles は無ければ長さ 0) → OdfChart の JSON か null (RESULT)
 #[no_mangle]

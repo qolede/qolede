@@ -3,16 +3,16 @@
 //!   字は UTF-16 のまま扱う (対になっていないサロゲートも保つ)。\M+ の 2 バイトの字は encoding_rs (TextDecoder と同じ表)
 use crate::jsutil::js_ws;
 
-fn ws16(c: u16) -> bool { char::from_u32(c as u32).is_some_and(js_ws) }
-fn trim(s: &[u16]) -> &[u16] {
+fn ws16(c: u16) -> bool { char::from_u32(c as u32).is_some_and(js_ws) }   // JS の空白文字か
+fn trim(s: &[u16]) -> &[u16] {   // 前後の空白を除く
     let (mut a, mut b) = (0, s.len());
     while a < b && ws16(s[a]) { a += 1; }
     while b > a && ws16(s[b - 1]) { b -= 1; }
     &s[a..b]
 }
-fn is_hex(c: u16) -> bool { (0x30..=0x39).contains(&c) || (0x41..=0x46).contains(&c) || (0x61..=0x66).contains(&c) }
-fn hex(c: u16) -> u32 { (c as u8 as char).to_digit(16).unwrap() }
-fn is_dig(c: u16) -> bool { (0x30..=0x39).contains(&c) }
+fn is_hex(c: u16) -> bool { (0x30..=0x39).contains(&c) || (0x41..=0x46).contains(&c) || (0x61..=0x66).contains(&c) }   // 16 進の字か
+fn hex(c: u16) -> u32 { (c as u8 as char).to_digit(16).unwrap() }   // 16 進の字の値
+fn is_dig(c: u16) -> bool { (0x30..=0x39).contains(&c) }   // ASCII の数字か
 const BSL: u16 = b'\\' as u16;
 
 /// \S a^b; (^ / # のどれかで区切る) を a/b に。区切りの前後の空白は落とし、片方が空なら残る方だけ
@@ -101,7 +101,7 @@ fn percents(s: &[u16]) -> Vec<u16> {
     }
     o
 }
-pub(crate) fn decode_text(s: &[u16]) -> Vec<u16> { percents(&mbcs(&unicode(&stacks(s)))) }
+pub(crate) fn decode_text(s: &[u16]) -> Vec<u16> { percents(&mbcs(&unicode(&stacks(s)))) }   // 図面の文字の書き方の印 (重ね文字・\U+・MBCS・%%) を普通の文字にする
 
 /// 【追加 0.11114】図面の文字の書き方の印を直す (decodeCadTextCodes)。ptr は UTF-16 で n 字。答えは RESULT に UTF-16 (LE)
 #[no_mangle]
@@ -132,7 +132,7 @@ struct Pp { id: usize, indent: f64, left: f64, right: f64, align: f64, tabs: Vec
 
 struct Mt<'a> { o: &'a mut Vec<f64>, s: Vec<u16>, n_st: usize, n_pp: usize, mode: u32 }
 impl Mt<'_> {
-    fn text(&mut self, w: &[u16]) -> (f64, f64) {
+    fn text(&mut self, w: &[u16]) -> (f64, f64) {   // 文字 w を出力に足して (位置, 長さ) を返す (mode 1 なら書き方の印を直す)
         let t: Vec<u16> = if self.mode == 1 { decode_text(w) } else { w.to_vec() };
         let at = self.s.len();
         if self.mode == 2 { self.s.extend_from_slice(&t); }
@@ -169,7 +169,7 @@ fn float_len(s: &[u16]) -> usize {
     }
     i
 }
-fn pfloat(s: &[u16]) -> f64 { let t: String = s.iter().map(|&c| c as u8 as char).collect(); crate::sxf_sfc::parse_float(&t) }
+fn pfloat(s: &[u16]) -> f64 { let t: String = s.iter().map(|&c| c as u8 as char).collect(); crate::sxf_sfc::parse_float(&t) }   // UTF-16 の数字を数にする
 
 /// \p…; の中身を前の段落の書式に重ねる (parsePara)
 fn parse_para(e: &[u16], old: &Pp) -> Pp {
@@ -213,7 +213,7 @@ fn parse_para(e: &[u16], old: &Pp) -> Pp {
 }
 
 #[allow(unused_assignments)]
-fn parse_mtext(s: &[u16], init: &[f64], height: f64, mode: u32, o: &mut Vec<f64>) -> Vec<u16> {
+fn parse_mtext(s: &[u16], init: &[f64], height: f64, mode: u32, o: &mut Vec<f64>) -> Vec<u16> {   // MTEXT の文字 s を読んで書式つきの並びにして o に出す (文字は返す)
     let mut m = Mt { o, s: Vec::new(), n_st: 0, n_pp: 0, mode };
     let mut st = St { id: 0, h: init[0], wf: init[1], trk: init[2], ul: init[3] != 0.0, ol: init[4] != 0.0, st: init[5] != 0.0 };
     let mut stack: Vec<St> = Vec::new();
@@ -398,9 +398,9 @@ use crate::acis::js_max;
 
 const NO_START: &str = "、。，．,.・：；？！!?)]}）〕］｝〉》」』】〙〗ゝゞヽヾ々ー〜ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ’”%％‰℃°";
 const NO_END: &str = "([{（〔［｛〈《「『【〘〖‘“";
-fn no_start(c: u32) -> bool { NO_START.chars().any(|x| x as u32 == c) }
-fn no_end(c: u32) -> bool { NO_END.chars().any(|x| x as u32 == c) }
-fn is_cjk(c: u32) -> bool {
+fn no_start(c: u32) -> bool { NO_START.chars().any(|x| x as u32 == c) }   // 行頭に来てはいけない字か (禁則)
+fn no_end(c: u32) -> bool { NO_END.chars().any(|x| x as u32 == c) }   // 行末に来てはいけない字か (禁則)
+fn is_cjk(c: u32) -> bool {   // CJK の字か
     (0x2e80..=0x9fff).contains(&c) || (0xac00..=0xd7af).contains(&c) || (0xf900..=0xfaff).contains(&c) || (0xff00..=0xffef).contains(&c) || (0x20000..=0x3134f).contains(&c)
 }
 /// JS の Array.from(s) と同じ字の区切り (組でないサロゲートは 1 字)。(位置, 長さ, 字の番号)
@@ -428,7 +428,7 @@ const U_STACK: u8 = 3;
 
 struct Lay<'a> { s: &'a [u16], items: Vec<LItem>, native: bool }
 impl Lay<'_> {
-    fn est(&self, seq: &[(usize, usize)], wf: f64, trk: f64, h_abs: f64) -> f64 {
+    fn est(&self, seq: &[(usize, usize)], wf: f64, trk: f64, h_abs: f64) -> f64 {   // 並び seq の幅を字ごとに見積もる (全角 1・半角 0.6 に高さと倍率をかける)
         let mut w = 0.0;
         for &(a, b) in seq {
             for (_, _, c) in cps(self.s, a, b) { w += if is_cjk(c) && !(0xff61..=0xff9f).contains(&c) { 1.0 } else { 0.6 }; }
@@ -453,7 +453,7 @@ impl Lay<'_> {
             }
         }
     }
-    fn units_of(&self, its: &[usize], h: f64) -> Vec<Unit> {
+    fn units_of(&self, its: &[usize], h: f64) -> Vec<Unit> {   // 項目 its を折り返しの単位 (Unit) の並びにする
         let mut out: Vec<Unit> = Vec::new();
         for &ix in its {
             let it = &self.items[ix];
@@ -499,7 +499,7 @@ impl Lay<'_> {
         }
         out
     }
-    fn split_long(&self, u: &Unit, room: f64) -> Option<(Unit, Unit)> {
+    fn split_long(&self, u: &Unit, room: f64) -> Option<(Unit, Unit)> {   // 長すぎる単位 u を幅 room で 2 つに分ける (分けられなければ None)
         let ch = cps(self.s, u.s0, u.s1);
         if ch.len() < 2 || self.items[u.it].k != 0 { return None; }
         let end = |k: usize| ch[k - 1].0 + ch[k - 1].1;
@@ -673,7 +673,7 @@ fn layout(d: &[f64], s: &[u16], native: bool) -> (Vec<f64>, Vec<u16>) {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn cad_mtext_layout(dp: *const f64, dn: usize, sp: *const u16, sn: usize, native: u32) {
+pub unsafe extern "C" fn cad_mtext_layout(dp: *const f64, dn: usize, sp: *const u16, sn: usize, native: u32) {   // MTEXT の配置を計算して結果を OUT_F64 に出す
     let d = if dn == 0 { &[][..] } else { std::slice::from_raw_parts(dp, dn) };
     let s = if sn == 0 { &[][..] } else { std::slice::from_raw_parts(sp, sn) };
     let (o, t) = layout(d, s, native != 0);

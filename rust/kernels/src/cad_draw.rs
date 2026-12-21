@@ -15,11 +15,11 @@ extern "C" {
     fn js_hypot(a: f64, b: f64) -> f64;
     fn js_tan(x: f64) -> f64;
 }
-fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }
-fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }
-fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }
-fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }
-fn tan(x: f64) -> f64 { unsafe { js_tan(x) } }
+fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }   // JS の Math.atan2 (結果を JS と同じにするため JS 側を呼ぶ)
+fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }   // JS の Math.sin
+fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }   // JS の Math.cos
+fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }   // JS の Math.hypot
+fn tan(x: f64) -> f64 { unsafe { js_tan(x) } }   // JS の Math.tan
 const PI: f64 = std::f64::consts::PI;
 
 /// JS の Math.min・Math.max (どちらかが NaN なら NaN)
@@ -166,10 +166,10 @@ static mut MEMO_VER: u64 = 0;
 static mut RUNS: Vec<Option<Run>> = Vec::new();
 static mut OUT: Vec<f64> = Vec::new();
 
-fn scenes() -> &'static mut Vec<Option<Scene>> { unsafe { &mut *std::ptr::addr_of_mut!(SCENES) } }
-fn memos() -> &'static mut Vec<Vec<DashMemo>> { unsafe { &mut *std::ptr::addr_of_mut!(MEMO) } }
-fn runs() -> &'static mut Vec<Option<Run>> { unsafe { &mut *std::ptr::addr_of_mut!(RUNS) } }
-fn out() -> &'static mut Vec<f64> { unsafe { &mut *std::ptr::addr_of_mut!(OUT) } }
+fn scenes() -> &'static mut Vec<Option<Scene>> { unsafe { &mut *std::ptr::addr_of_mut!(SCENES) } }   // 読み込んだ場面 (Scene) の表 (SCENES) を返す
+fn memos() -> &'static mut Vec<Vec<DashMemo>> { unsafe { &mut *std::ptr::addr_of_mut!(MEMO) } }   // 線種の覚え (DashMemo) の表 (MEMO) を返す
+fn runs() -> &'static mut Vec<Option<Run>> { unsafe { &mut *std::ptr::addr_of_mut!(RUNS) } }   // 描画の実行状態 (Run) の表 (RUNS) を返す
+fn out() -> &'static mut Vec<f64> { unsafe { &mut *std::ptr::addr_of_mut!(OUT) } }   // 描画命令の出力の数の並び (OUT) を返す
 
 /// 【追加 0.11172】区間ごとのレイヤ名の番号を置く (描く順の指定のある図面)
 #[no_mangle]
@@ -266,9 +266,9 @@ pub extern "C" fn cad_draw_end(h: usize) { if let Some(r) = runs().get_mut(h) { 
 #[no_mangle]
 pub extern "C" fn cad_draw_last_layer(h: usize) -> i32 { runs().get(h).and_then(|r| r.as_ref()).map(|r| r.last_layer as i32).unwrap_or(-1) }
 #[no_mangle]
-pub extern "C" fn cad_draw_out_ptr() -> *const f64 { out().as_ptr() }
+pub extern "C" fn cad_draw_out_ptr() -> *const f64 { out().as_ptr() }   // 出力の数の並びの先頭の位置
 #[no_mangle]
-pub extern "C" fn cad_draw_out_len() -> usize { out().len() }
+pub extern "C" fn cad_draw_out_len() -> usize { out().len() }   // 出力の数の並びの長さ
 
 /// 続きを最大 budget 個の図形ぶん命令にする。返すのは 0 = 続きあり、1 = 終わり、-1 = 手順が無い
 #[no_mangle]
@@ -325,7 +325,7 @@ pub extern "C" fn cad_draw_step(h: usize, budget: usize) -> i32 {
     if r.done { 1 } else { 0 }
 }
 
-fn to_screen(r: &Run, x: f64, y: f64) -> (f64, f64) { (x * r.scale + r.tx, -y * r.scale + r.ty) }
+fn to_screen(r: &Run, x: f64, y: f64) -> (f64, f64) { (x * r.scale + r.tx, -y * r.scale + r.ty) }   // 図面の座標 (x, y) を画面の座標にする (拡大して移動し、y を反転)
 
 fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: &mut Vec<f64>) {   // 図形 1 つ e を画面の描画命令 o にする。線の太さ・色・線種を決め、種類 (線・円・折れ線・塗りなど) ごとに命令を出す
     let k = e[0] as u32;
@@ -524,8 +524,8 @@ fn code_points(u: &[f64], from: usize, to: usize) -> Vec<(usize, usize, u32)> {
     v
 }
 
-fn text_op(o: &mut Vec<f64>, idx: f64, a: usize, b: usize, x: f64, y: f64) { o.extend_from_slice(&[O_TEXT, idx, a as f64, b as f64, x, y]); }
-fn base_of(va: f64) -> f64 { if va == 1.0 { 1.0 } else if va == 2.0 { 2.0 } else if va == 3.0 { 3.0 } else { 0.0 } }
+fn text_op(o: &mut Vec<f64>, idx: f64, a: usize, b: usize, x: f64, y: f64) { o.extend_from_slice(&[O_TEXT, idx, a as f64, b as f64, x, y]); }   // 文字の描画命令を出力に足す
+fn base_of(va: f64) -> f64 { if va == 1.0 { 1.0 } else if va == 2.0 { 2.0 } else if va == 3.0 { 3.0 } else { 0.0 } }   // 文字の縦位置の指定を 0〜3 にそろえる (範囲外は 0)
 
 /// 【追加 0.10842】1 行の文字 (_paintText の、字の幅を測らない所と同じ手順)。g は
 /// [位置 x・y, 高さ, 書体の倍率, 書体の番号, 太字, 横の揃え, 縦の揃え, 縦書き, 回転 (度), 幅の比, 鏡像, 斜体 (度), 字の並びの長さ, 字間, 文字の番号, UTF-16 の数, UTF-16…]
@@ -597,7 +597,7 @@ fn paint_random(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
     r.last_pt = None; r.last_lt = -1.0;
 }
 
-fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
+fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {   // 文字の図形 g を画面の座標にして描画命令にする
     let (sx, sy) = to_screen(r, g[0], g[1]);
     let fs = jmax(r.min_font, (g[2] * r.scale).abs() * g[3]);
     // 【追加 0.11061】両端揃え (72=3)・フィット (72=5): 点 10 から点 11 までに収める (_paintText の頭と同じ。幅は JS が測る)。飾りの線 (下線など) も
