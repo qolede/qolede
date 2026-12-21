@@ -140,6 +140,15 @@ export function cadOcs(kind: number, op: number, p: ArrayLike<number>, data: Arr
   } finally { kk.free8(ptr, bytes); }
   return done(kk, F => F.slice());
 }
+/** 【追加 0.11491】3DFACE の辺 (0)・3D メッシュ (1)・画像の枠 (2) (cad_mesh)。並びは cad_geom.rs の cad_mesh */
+export function cadMesh(kind: number, data: ArrayLike<number>): Float64Array {
+  const kk = k(), n = data.length, bytes = Math.max(8, n * 8), ptr = kk.alloc8(bytes) >>> 0;
+  try {
+    new Float64Array(kk.memory.buffer, ptr, n).set(data);
+    kk.cad_mesh(kind, ptr, n);
+  } finally { kk.free8(ptr, bytes); }
+  return done(kk, F => F.slice());
+}
 /** 【追加 0.11481】任意軸のアルゴリズムの線形の部分 (a b; c d) (cad_ocs_matrix) */
 export function ocsMatrix(nx: number, ny: number, nz: number) {
   const kk = k();
