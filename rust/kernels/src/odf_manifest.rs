@@ -6,9 +6,9 @@
 use crate::jsutil::json_num_push;
 use crate::xml::{self, js_number, js_ws, json_str, Child, Doc};
 
-fn u(s: &str) -> Vec<u16> { s.encode_utf16().collect() }
-fn lname(q: &[u16]) -> &[u16] { match q.iter().rposition(|&c| c == 0x3A) { Some(i) => &q[i + 1..], None => q } }
-fn is(q: &[u16], n: &str) -> bool { xml::eq(lname(q), n) }
+fn u(s: &str) -> Vec<u16> { s.encode_utf16().collect() }   // 文字列を UTF-16 にする
+fn lname(q: &[u16]) -> &[u16] { match q.iter().rposition(|&c| c == 0x3A) { Some(i) => &q[i + 1..], None => q } }   // 名前空間の接頭辞 (: まで) を除いた名前
+fn is(q: &[u16], n: &str) -> bool { xml::eq(lname(q), n) }   // 接頭辞を除いた名前が n か
 
 /// atob と同じ決まりの base64 (読めなければ None)
 pub(crate) fn b64(s: &[u16]) -> Option<Vec<u8>> {
@@ -28,7 +28,7 @@ pub(crate) fn b64(s: &[u16]) -> Option<Vec<u8>> {
     Some(out)
 }
 
-fn preorder(d: &Doc) -> Vec<usize> {
+fn preorder(d: &Doc) -> Vec<usize> {   // 要素を文書の順 (親が先) に並べた番号の並び
     let mut out = Vec::new();
     let Some(r) = d.root else { return out };
     let mut st = vec![r];
@@ -104,8 +104,8 @@ pub unsafe extern "C" fn odf_manifest(t: *const u16, n: usize) {
     crate::set_result(o.into_bytes());
 }
 
-fn name_ch(c: u16) -> bool { (0x30..=0x39).contains(&c) || (0x41..=0x5A).contains(&c) || (0x61..=0x7A).contains(&c) || c == 0x5F || c == 0x2E || c == 0x2D }
-fn word(c: u16) -> bool { (0x30..=0x39).contains(&c) || (0x41..=0x5A).contains(&c) || (0x61..=0x7A).contains(&c) || c == 0x5F }
+fn name_ch(c: u16) -> bool { (0x30..=0x39).contains(&c) || (0x41..=0x5A).contains(&c) || (0x61..=0x7A).contains(&c) || c == 0x5F || c == 0x2E || c == 0x2D }   // 名前に使える文字か (英数字・_・.・-)
+fn word(c: u16) -> bool { (0x30..=0x39).contains(&c) || (0x41..=0x5A).contains(&c) || (0x61..=0x7A).contains(&c) || c == 0x5F }   // 単語の文字か (英数字・_)
 fn at_w(s: &[u16], i: usize, w: &[u16]) -> bool { i + w.len() <= s.len() && s[i..i + w.len()] == *w }
 /// 位置 i の「<」から ([\w.-]+:)?encryption-data\b を読む候補 (接頭辞つき → 無し の順): (接頭辞の終わり, 名前の終わり)
 fn ed_open(s: &[u16], i: usize, key: &[u16]) -> Vec<(usize, usize)> {

@@ -22,13 +22,13 @@ fn starts_solid(b: &[u8]) -> bool {
     while i < b.len() && ws1(b[i]) { i += 1; }
     b.len() >= i + 5 && b[i..i + 5].eq_ignore_ascii_case(b"solid")
 }
-fn has_ci(b: &[u8], k: &[u8]) -> bool { b.len() >= k.len() && b.windows(k.len()).any(|w| w.eq_ignore_ascii_case(k)) }
-fn is_binary_shape(b: &[u8]) -> bool {
+fn has_ci(b: &[u8], k: &[u8]) -> bool { b.len() >= k.len() && b.windows(k.len()).any(|w| w.eq_ignore_ascii_case(k)) }   // b の中に k が (大文字小文字を区別せず) あるか
+fn is_binary_shape(b: &[u8]) -> bool {   // 大きさが 2 進の STL の形 (84 バイト + 三角形の数 × 50) に合っているか
     if b.len() < 84 { return false; }
     let n = u32::from_le_bytes([b[80], b[81], b[82], b[83]]) as u64;
     n > 0 && 84 + n * 50 == b.len() as u64
 }
-fn looks_ascii(b: &[u8]) -> bool {
+fn looks_ascii(b: &[u8]) -> bool {   // 頭が文字の STL (ASCII) らしいか
     let head = &b[..b.len().min(2048)];
     if !starts_solid(head) { return false; }
     if head.iter().any(|&c| c < 9 || (c > 13 && c < 32)) { return false; }
@@ -67,8 +67,8 @@ fn unit_of(h: &[u8]) -> Option<&'static str> {
     }
     None
 }
-fn json_s(s: &mut String, t: &str) { xml::json_str(s, &xml::u(t)); }
-fn err(msg: &str) { let mut s = String::from("{\"err\":"); json_s(&mut s, msg); s.push('}'); set_result(s.into_bytes()); }
+fn json_s(s: &mut String, t: &str) { xml::json_str(s, &xml::u(t)); }   // 文字列 t を JSON の文字列として足す
+fn err(msg: &str) { let mut s = String::from("{\"err\":"); json_s(&mut s, msg); s.push('}'); set_result(s.into_bytes()); }   // 誤りの知らせ {"err": …} を結果に入れる
 
 /// readStl の見分けと 2 進の STL の見出し・色の組分け
 /// # Safety
@@ -152,7 +152,7 @@ pub unsafe extern "C" fn stl_plan(data: *const u8, len: usize) -> u32 {
     0
 }
 
-fn w16(c: u16) -> bool { c < 128 && word(c as u8) }
+fn w16(c: u16) -> bool { c < 128 && word(c as u8) }   // ASCII の単語の文字か
 const KW: [&str; 6] = ["solid", "vertex", "endsolid", "endloop", "facet", "outer"];
 /// 文字の STL (decodeText で読んだ文字の UTF-16) の手順
 /// # Safety

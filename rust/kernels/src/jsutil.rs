@@ -227,7 +227,7 @@ pub(crate) fn js_sort_by<T: Copy>(a: &mut [T], mut cmp: impl FnMut(T, T) -> f64)
     }
 }
 struct Ts { runs: Vec<(usize, usize)>, min_gallop: usize }
-fn count_and_make_run<T: Copy>(a: &mut [T], low_arg: usize, high: usize, f: &mut impl FnMut(T, T) -> f64) -> usize {
+fn count_and_make_run<T: Copy>(a: &mut [T], low_arg: usize, high: usize, f: &mut impl FnMut(T, T) -> f64) -> usize {   // TimSort: 先頭から続く昇順 (降順なら反転) の並びの長さを数える
     let low = low_arg + 1;
     if low == high { return 1; }
     let mut run = 2;
@@ -244,7 +244,7 @@ fn count_and_make_run<T: Copy>(a: &mut [T], low_arg: usize, high: usize, f: &mut
     if desc { a[low_arg..low_arg + run].reverse(); }
     run
 }
-fn binary_insertion_sort<T: Copy>(a: &mut [T], low: usize, start_arg: usize, high: usize, f: &mut impl FnMut(T, T) -> f64) {
+fn binary_insertion_sort<T: Copy>(a: &mut [T], low: usize, start_arg: usize, high: usize, f: &mut impl FnMut(T, T) -> f64) {   // TimSort: 二分探索の挿入ソートで短い並びを整える
     let mut start = if low == start_arg { start_arg + 1 } else { start_arg };
     while start < high {
         let (mut left, mut right) = (low, start);
@@ -260,7 +260,7 @@ fn binary_insertion_sort<T: Copy>(a: &mut [T], low: usize, start_arg: usize, hig
     }
 }
 fn run_ok(r: &[(usize, usize)], n: usize) -> bool { if n < 2 { return true; } r[n - 2].1 > r[n - 1].1 + r[n].1 }   // ならびの規則 (前の 2 つの長さの和が次より大きい) を満たすか (TimSort)
-fn merge_collapse<T: Copy>(a: &mut [T], st: &mut Ts, f: &mut impl FnMut(T, T) -> f64) {
+fn merge_collapse<T: Copy>(a: &mut [T], st: &mut Ts, f: &mut impl FnMut(T, T) -> f64) {   // TimSort: 並びの長さの条件が合うまで隣り合う並びを併合する
     while st.runs.len() > 1 {
         let mut n = st.runs.len() - 2;
         if !run_ok(&st.runs, n + 1) || !run_ok(&st.runs, n) {
@@ -271,7 +271,7 @@ fn merge_collapse<T: Copy>(a: &mut [T], st: &mut Ts, f: &mut impl FnMut(T, T) ->
         } else { break; }
     }
 }
-fn merge_at<T: Copy>(a: &mut [T], st: &mut Ts, i: usize, f: &mut impl FnMut(T, T) -> f64) {
+fn merge_at<T: Copy>(a: &mut [T], st: &mut Ts, i: usize, f: &mut impl FnMut(T, T) -> f64) {   // TimSort: i 番目と次の並びを併合する
     let (mut base_a, mut len_a) = st.runs[i];
     let (base_b, mut len_b) = st.runs[i + 1];
     st.runs[i].1 = len_a + len_b;
@@ -350,7 +350,7 @@ fn gallop_right<T: Copy>(arr: &[T], key: T, base: usize, length: usize, hint: us
     }
     ofs as usize
 }
-fn merge_low<T: Copy>(a: &mut [T], st: &mut Ts, base_a: usize, len_a0: usize, base_b: usize, len_b0: usize, f: &mut impl FnMut(T, T) -> f64) {
+fn merge_low<T: Copy>(a: &mut [T], st: &mut Ts, base_a: usize, len_a0: usize, base_b: usize, len_b0: usize, f: &mut impl FnMut(T, T) -> f64) {   // TimSort: 前の並びが短いとき、前から併合する
     let (mut len_a, mut len_b) = (len_a0, len_b0);
     let tmp: Vec<T> = a[base_a..base_a + len_a].to_vec();
     let (mut dest, mut ct, mut cb) = (base_a, 0usize, base_b);
@@ -411,7 +411,7 @@ fn merge_low<T: Copy>(a: &mut [T], st: &mut Ts, base_a: usize, len_a0: usize, ba
         a[dest + len_b] = tmp[ct];
     }
 }
-fn merge_high<T: Copy>(a: &mut [T], st: &mut Ts, base_a: usize, len_a0: usize, base_b: usize, len_b0: usize, f: &mut impl FnMut(T, T) -> f64) {
+fn merge_high<T: Copy>(a: &mut [T], st: &mut Ts, base_a: usize, len_a0: usize, base_b: usize, len_b0: usize, f: &mut impl FnMut(T, T) -> f64) {   // TimSort: 後ろの並びが短いとき、後ろから併合する
     let (mut len_a, mut len_b) = (len_a0, len_b0);
     let tmp: Vec<T> = a[base_b..base_b + len_b].to_vec();
     let mut dest = (base_b + len_b - 1) as isize;

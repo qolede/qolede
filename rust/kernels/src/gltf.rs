@@ -7,9 +7,9 @@ use crate::mesh::to_u32;
 
 static mut OUT: Vec<u32> = Vec::new();
 #[allow(static_mut_refs)]
-fn out() -> &'static mut Vec<u32> { unsafe { &mut OUT } }
+fn out() -> &'static mut Vec<u32> { unsafe { &mut OUT } }   // 出力の数の並びの置き場
 
-unsafe fn bytes<'a>(p: *const u8, n: usize) -> &'a [u8] { if p.is_null() || n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }
+unsafe fn bytes<'a>(p: *const u8, n: usize) -> &'a [u8] { if p.is_null() || n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // ポインタ p から n バイト (null か 0 なら空)
 
 /// 成分の型 (5120 Int8・5121 Uint8・5122 Int16・5123 Uint16・5125 Uint32・5126 Float32) の値 (DataView の little endian の get)
 #[inline]
@@ -23,8 +23,8 @@ fn comp(d: &[u8], o: usize, ct: u32) -> f64 {
         _ => f32::from_le_bytes([d[o], d[o + 1], d[o + 2], d[o + 3]]) as f64,
     }
 }
-fn size(ct: u32) -> usize { match ct { 5120 | 5121 => 1, 5122 | 5123 => 2, _ => 4 } }
-fn norm_of(ct: u32) -> f64 { match ct { 5120 => 127.0, 5121 => 255.0, 5122 => 32767.0, 5123 => 65535.0, 5125 => 4294967295.0, _ => 1.0 } }
+fn size(ct: u32) -> usize { match ct { 5120 | 5121 => 1, 5122 | 5123 => 2, _ => 4 } }   // 部品の型 ct 1 つ分のバイト数
+fn norm_of(ct: u32) -> f64 { match ct { 5120 => 127.0, 5121 => 255.0, 5122 => 32767.0, 5123 => 65535.0, 5125 => 4294967295.0, _ => 1.0 } }   // 正規化するときの最大値 (型 ct ごと)
 
 /// 型付き配列に入れる値 (Float32Array なら f32 のビット、Uint32Array なら ToUint32)
 #[inline]
@@ -141,10 +141,10 @@ pub unsafe extern "C" fn gltf_csum(c: *const f32, len: usize, nc: usize) -> f64 
     n
 }
 #[no_mangle]
-pub unsafe extern "C" fn gltf_sum(k: usize) -> f64 { SUM[k.min(2)] }
+pub unsafe extern "C" fn gltf_sum(k: usize) -> f64 { SUM[k.min(2)] }   // 集計値 k 番目
 
 #[no_mangle]
-pub extern "C" fn gltf_out_ptr() -> usize { out().as_ptr() as usize }
+pub extern "C" fn gltf_out_ptr() -> usize { out().as_ptr() as usize }   // 出力の先頭の位置
 #[no_mangle]
 pub unsafe extern "C" fn gltf_free() { OUT = Vec::new(); LINES = Vec::new(); }
 /// 【追加 0.10981】OUT を取り出す (gltf_read.rs が accessor・帯と扇・画像の座標の結果を受け取る)

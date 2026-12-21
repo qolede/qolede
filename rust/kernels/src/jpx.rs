@@ -6,13 +6,13 @@
 use std::vec::Vec;
 use crate::{set_result, OUT_F64};
 
-fn at(b: &[u8], o: f64) -> u32 { if o >= 0.0 && (o as usize) < b.len() && o.fract() == 0.0 { b[o as usize] as u32 } else { 0 } }
-fn u32be(b: &[u8], o: f64) -> f64 { ((at(b, o) << 24) | (at(b, o + 1.0) << 16) | (at(b, o + 2.0) << 8) | at(b, o + 3.0)) as f64 }
-fn u16be(b: &[u8], o: f64) -> f64 { ((at(b, o) << 8) | at(b, o + 1.0)) as f64 }
-fn sig(b: &[u8], s: &[u8]) -> bool { b.len() >= s.len() && b[..s.len()] == *s }
+fn at(b: &[u8], o: f64) -> u32 { if o >= 0.0 && (o as usize) < b.len() && o.fract() == 0.0 { b[o as usize] as u32 } else { 0 } }   // 位置 o の 1 バイト (範囲外・小数は 0)
+fn u32be(b: &[u8], o: f64) -> f64 { ((at(b, o) << 24) | (at(b, o + 1.0) << 16) | (at(b, o + 2.0) << 8) | at(b, o + 3.0)) as f64 }   // 位置 o の 32 ビット整数 (ビッグエンディアン)
+fn u16be(b: &[u8], o: f64) -> f64 { ((at(b, o) << 8) | at(b, o + 1.0)) as f64 }   // 位置 o の 16 ビット整数 (ビッグエンディアン)
+fn sig(b: &[u8], s: &[u8]) -> bool { b.len() >= s.len() && b[..s.len()] == *s }   // b が s で始まるか
 const SIG_JP2: [u8; 12] = [0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50, 0x20, 0x20, 0x0D, 0x0A, 0x87, 0x0A];
 const SIG_J2K: [u8; 4] = [0xFF, 0x4F, 0xFF, 0x51];
-fn typ(b: &[u8], o: f64, t: &[u8; 4]) -> bool { (0..4).all(|i| at(b, o + 4.0 + i as f64) == t[i] as u32) }
+fn typ(b: &[u8], o: f64, t: &[u8; 4]) -> bool { (0..4).all(|i| at(b, o + 4.0 + i as f64) == t[i] as u32) }   // 位置 o の箱の種類が t か
 
 fn parse(u: &[u8]) -> Option<[f64; 11]> {
     let n = u.len() as f64;
