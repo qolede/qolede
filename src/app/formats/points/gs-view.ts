@@ -29,7 +29,7 @@ const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[
 const norm = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
-interface Loaded { k: KernelsExports; n: number; shown: number; total: number; step: number; center: V3; radius: number; splat: boolean; compressed: boolean; note?: string }
+interface Loaded { k: KernelsExports; n: number; shown: number; total: number; step: number; center: V3; radius: number; splat: boolean; compressed: boolean; note?: string; lods?: Array<{ i: number; n: number }>; lodAt?: number }
 
 /** 3DGS として開けるか。.splat は拡張子、PLY は見出しの欄 (3DGS の欄が全部ある 2 進の PLY) で見分ける */
 async function sniff(file: File): Promise<boolean> {
@@ -170,7 +170,9 @@ async function loadLod(file: File, alive: () => boolean, progress: (f: number, s
   const sum = (m: Map<number, number>) => [...m.values()].reduce((a, b) => a + b, 0);
   const have = per.map((m, i) => ({ i, n: sum(m) })).filter(x => x.n > 0);
   if (!have.length) throw new FormatError('lod-meta.json にガウスの参照がありません');
-  const pick = have.find(x => x.n <= LOD_BUDGET) ?? have[have.length - 1];
+  // 【追加 0.11421】利用者が選んだ段階 (GsView.lodNext。1 回だけ使う) があればそれ、無ければ予算に収まる一番細かい段階
+  const want = GsView.lodNext; GsView.lodNext = null;
+  const pick = have.find(x => x.i === want) ?? have.find(x => x.n <= LOD_BUDGET) ?? have[have.length - 1];
   const units = [...per[pick.i].keys()].sort((a, b) => a - b);
   const k = openKernels();
   k.gs_accum_begin();
@@ -190,6 +192,7 @@ async function loadLod(file: File, alive: () => boolean, progress: (f: number, s
   } catch (e) { k.gs_accum_end(); k.gs_free(); throw e; }
   k.gs_accum_end();
   const d = finish(k, pick.n, false, false);
+  d.lods = have; d.lodAt = pick.i;
   d.note = '段階 ' + pick.i + ' / ' + (meta.lodLevels - 1) + ' (0 が一番細かい。全 ' + have[0].n.toLocaleString('ja-JP') + ' 個のうち ' + pick.n.toLocaleString('ja-JP') + ' 個の段階を開いています)';
   return d;
 }
@@ -393,6 +396,9 @@ async function load(file: File, alive: () => boolean, progress: (f: number, s: s
 
 export const GsView = {
   /** 展開した SOG の WebP を、開いたファイルと同じフォルダから探す (文書の画面が渡す) */
+  /** 【追加 0.11421】次に開く段階つき SOG で使う段階 (段階の選びが reload の前に入れる。loadLod が 1 回で使い切る) */
+  lodNext: null as number | null,
+  alive0: (() => true) as () => boolean,   // show に渡された、画面が古くなっていないかの問い (段階を選び直す読み直しで使う)
   siblings: null as ((name: string) => Blob | null) | null,
   isSogMeta,
   isLodMeta,
@@ -450,6 +456,7 @@ export const GsView = {
   async show(wrap: HTMLElement, file: File, alive: () => boolean, onPoints?: () => void): Promise<boolean> {
     GsView.dispose();
     const my = ++GsView.gen;
+    GsView.alive0 = alive;
     const live = () => GsView.gen === my && alive();
     GsView.host = wrap;
     const busy = Busy.show(wrap, '3D Gaussian Splatting を読み込んでいます', { cancel: () => { GsView.gen++; busy.done(); wrap.textContent = ''; wrap.appendChild(htmlEl('div', 'pv-msg', '読み込みを中止しました')); }, cancelNow: file.size > (64 << 20) });
@@ -648,6 +655,15 @@ export const GsView = {
     sel.value = up;
     sel.addEventListener('change', () => { up = sel.value as Up; touch(); });
     tools.appendChild(sel);
+    if (d.lods && d.lods.length > 1) {   // 【追加 0.11421】段階つき SOG: 開く段階を選ぶ (選ぶと読み直す)
+      const ls = htmlEl('select');
+      ls.setAttribute('aria-label', '段階 (LOD)');
+      ls.title = '段階つき SOG の細かさ。0 が一番細かい (ガウスが多く、重い)。選ぶと読み直します';
+      for (const l of d.lods) { const o = htmlEl('option', null, '段階 ' + l.i + ' (' + l.n.toLocaleString('ja-JP') + ' 個)'); o.value = String(l.i); ls.appendChild(o); }
+      ls.value = String(d.lodAt);
+      ls.addEventListener('change', () => { GsView.lodNext = Number(ls.value); void GsView.show(wrap, file, GsView.alive0, onPoints); });
+      tools.appendChild(ls);
+    }
     tools.appendChild(htmlButton('背景', '背景を暗い色・明るい色に替える', () => { lightBg = !lightBg; touch(); }));
     // ---- 切り出し (0.11207): 軸ごとの範囲 (分位) と薄いガウスの除外。表示だけを絞る (書き出しはしない) ----
     const cropBox = htmlEl('div', 'pv-crop');
