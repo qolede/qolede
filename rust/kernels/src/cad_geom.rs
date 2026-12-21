@@ -950,3 +950,25 @@ pub unsafe extern "C" fn cad_mesh(kind: u32, ptr: *const f64, n: usize) {
         _ => {}
     }
 }
+
+/// 【追加 0.11521】列・行に並べる挿入 (DXF の INSERT の 70・71、DWG の MINSERT。dxf.ts の insertArrayOf・dwg-base.ts の minsert) の挿入点。
+/// 列・行は 1,024 まで (Math.min)。向き rot (度) に回した (i × dx, j × dy) を (x, y) に足す。答え OUT_F64 = [(x, y) × (行 × 列)] (行が外側)
+#[no_mangle]
+pub extern "C" fn cad_minsert(x: f64, y: f64, rot: f64, dx: f64, dy: f64, cols: f64, rows: f64) {
+    let o = out_f64();
+    o.clear();
+    let (n, m) = (js_min(cols, 1024.0), js_min(rows, 1024.0));
+    let a = rot * PI / 180.0;
+    let (c, s) = (cos(a), sin(a));
+    let mut j = 0.0;
+    while j < m {
+        let mut i = 0.0;
+        while i < n {
+            let (u, v) = (i * dx, j * dy);
+            o.push(x + u * c - v * s);
+            o.push(y + u * s + v * c);
+            i += 1.0;
+        }
+        j += 1.0;
+    }
+}
