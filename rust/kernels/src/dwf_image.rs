@@ -15,7 +15,7 @@ fn lum(c: &[f64]) -> f64 { c[0] * 299.0 + c[1] * 587.0 + c[2] * 114.0 }   // RGB
 
 enum Err { Big, Ifd, DataView }
 
-fn encode_png(w: u32, h: u32, depth: u8, color: u8, palette: Option<&[f64]>, raw: &[u8], stride: usize, limit: f64) -> Result<Vec<u8>, Err> {
+fn encode_png(w: u32, h: u32, depth: u8, color: u8, palette: Option<&[f64]>, raw: &[u8], stride: usize, limit: f64) -> Result<Vec<u8>, Err> {   // 画素を PNG にする (パレット付きも可、大きさが limit を超えたら Err::Big)
     let body = h as f64 * (stride as f64 + 1.0);
     let blocks = (body / 65535.0).ceil().max(1.0);
     let n = palette.map_or(0usize, |p| p.len() >> 2);
@@ -63,7 +63,7 @@ fn encode_png(w: u32, h: u32, depth: u8, color: u8, palette: Option<&[f64]>, raw
     Ok(out)
 }
 
-fn g4_tiff(w: f64, h: f64, g4: &[u8], photometric: u32, limit: f64) -> Result<Vec<u8>, Err> {
+fn g4_tiff(w: f64, h: f64, g4: &[u8], photometric: u32, limit: f64) -> Result<Vec<u8>, Err> {   // CCITT G4 のデータを包む TIFF を作る
     if g4.len() as f64 + 256.0 > limit { return Err(Err::Big); }
     let tags: [(u16, u16, u32); 9] = [(256, 4, u32_of(w)), (257, 4, u32_of(h)), (258, 3, 1), (259, 3, 4), (262, 3, photometric), (273, 4, 0), (277, 3, 1), (278, 4, u32_of(h)), (279, 4, g4.len() as u32)];
     let ifd = 8usize;
@@ -84,7 +84,7 @@ fn g4_tiff(w: f64, h: f64, g4: &[u8], photometric: u32, limit: f64) -> Result<Ve
     Ok(out)
 }
 
-fn set_photometric(t: &[u8], photometric: u32, limit: f64) -> Result<Vec<u8>, Err> {
+fn set_photometric(t: &[u8], photometric: u32, limit: f64) -> Result<Vec<u8>, Err> {   // TIFF の PhotometricInterpretation を書き換えた写しを作る
     if t.len() as f64 > limit { return Err(Err::Big); }
     let mut out = t.to_vec();
     let le = out[0] == 0x49;

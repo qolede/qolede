@@ -104,7 +104,7 @@ fn own_props(d: &Doc, st: usize) -> (Option<Vec<(&'static str, S)>>, Option<Vec<
 
 #[derive(Clone, PartialEq)]
 struct Font { name: Option<S>, sz: f64, b: bool, i: bool, u: Option<&'static str>, strike: bool, color: Option<S>, va: Option<&'static str> }
-fn font_of(m: &[(&'static str, S)], base: &(S, f64)) -> Font {
+fn font_of(m: &[(&'static str, S)], base: &(S, f64)) -> Font {   // 書式の属性 m からフォント (名前・大きさ・太字・下線など) を作る (base は既定の名前と大きさ)
     let un = get(m, "Underline").filter(|x| !x.is_empty());
     let va = get(m, "VerticalAlign");
     let name = match get(m, "FontName").filter(|x| !x.is_empty()) { Some(n) => clean_font(Some(n)), None => clean_font(Some(&base.0)) };
@@ -117,7 +117,7 @@ fn font_of(m: &[(&'static str, S)], base: &(S, f64)) -> Font {
     }
 }
 struct Xf { font: Font, fill: Option<S>, border: Option<[Option<Border>; 6]>, align: Option<(Option<&'static str>, Option<&'static str>, bool, f64, f64, bool)>, fmt: S }
-fn xf_of(p: &Props, base: &(S, f64)) -> Xf {
+fn xf_of(p: &Props, base: &(S, f64)) -> Xf {   // 書式 p の配置・罫線・塗りなどからセルの書式を作る
     let a = &p.align;
     const H: [(&str, &str); 8] = [("Left", "left"), ("Center", "center"), ("Right", "right"), ("Fill", "fill"), ("Justify", "justify"), ("CenterAcrossSelection", "centerContinuous"), ("Distributed", "distributed"), ("JustifyDistributed", "distributed")];
     const V: [(&str, &str); 6] = [("Top", "top"), ("Center", "center"), ("Bottom", "bottom"), ("Justify", "justify"), ("Distributed", "distributed"), ("JustifyDistributed", "distributed")];
@@ -135,7 +135,7 @@ fn xf_of(p: &Props, base: &(S, f64)) -> Xf {
     Xf { font: font_of(&p.font, base), fill: p.fill.clone().flatten(), border: if has { Some(b) } else { None }, align, fmt: p.fmt.clone().filter(|f| !f.is_empty()).unwrap_or_else(|| u("General")) }
 }
 
-fn font_json(s: &mut String, f: &Font) {
+fn font_json(s: &mut String, f: &Font) {   // フォントを JSON で足す
     s.push_str("{\"name\":"); match &f.name { Some(n) => json_str(s, n), None => s.push_str("null") }
     s.push_str(",\"sz\":"); json_num(s, f.sz);
     s.push_str(if f.b { ",\"b\":true" } else { ",\"b\":false" }); s.push_str(if f.i { ",\"i\":true" } else { ",\"i\":false" });
@@ -146,7 +146,7 @@ fn font_json(s: &mut String, f: &Font) {
     s.push('}');
 }
 fn opt_str(s: &mut String, v: Option<&'static str>) { match v { Some(x) => { s.push('"'); s.push_str(x); s.push('"'); } None => s.push_str("null") } }   // 文字列があれば JSON の文字列、無ければ null で足す
-fn xf_json(s: &mut String, x: &Xf) {
+fn xf_json(s: &mut String, x: &Xf) {   // セルの書式を JSON で足す
     s.push_str("{\"font\":"); font_json(s, &x.font);
     s.push_str(",\"fill\":"); match &x.fill { Some(c) => json_str(s, c), None => s.push_str("null") }
     s.push_str(",\"border\":");

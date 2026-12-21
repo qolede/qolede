@@ -217,7 +217,7 @@ fn count_missing(s: &[u8], objs: &[FontObj]) -> u32 {
     missing
 }
 
-fn scan(raw: &[u8], check: bool) -> Option<Vec<u8>> {
+fn scan(raw: &[u8], check: bool) -> Option<Vec<u8>> {   // PDF の中身を調べて事実のバイト列を作る (check が真なら先頭に %PDF- があるか確かめる)
     if check && find(&raw[..raw.len().min(1024)], b"%PDF-", 0).is_none() { return None; }
     let un = unhash(raw);
     let s: &[u8] = un.as_deref().unwrap_or(raw);
@@ -419,7 +419,7 @@ fn rect_key(s: &[u8], t: &[u8], key: &[u8]) -> Option<Rect> {
     }
     None
 }
-fn size_of(media: Option<Rect>, crop: Option<Rect>) -> Option<(f64, f64)> {
+fn size_of(media: Option<Rect>, crop: Option<Rect>) -> Option<(f64, f64)> {   // MediaBox と CropBox の重なりから、ページの幅と高さを求める
     let mut r = media;
     if let (Some(m), Some(c)) = (media, crop) {
         let x = [m[0].max(c[0]), m[1].max(c[1]), m[2].min(c[2]), m[3].min(c[3])];
@@ -472,7 +472,7 @@ fn type_at(t: &[u8], name: &[u8], from: usize) -> Option<usize> {
     }
     None
 }
-fn shape(size: Option<(f64, f64)>, rot: Option<f64>) -> Option<(f64, f64)> {
+fn shape(size: Option<(f64, f64)>, rot: Option<f64>) -> Option<(f64, f64)> {   // ページの向き (回転 90・270) に合わせて幅と高さを入れ替える
     let (w, h) = size?;
     if rot == Some(90.0) || rot == Some(270.0) { Some((h, w)) } else { Some((w, h)) }
 }

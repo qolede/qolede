@@ -67,7 +67,7 @@ pub(crate) fn theme_js(t: &[u16]) -> Theme {
     th
 }
 
-fn color_json(s: &mut String, c: &Option<(S, f64)>) {
+fn color_json(s: &mut String, c: &Option<(S, f64)>) {   // 色と透明度を JSON で足す (無ければ null)
     match c {
         None => s.push_str("null"),
         Some((c, a)) => { s.push_str("{\"color\":"); json_str(s, c); s.push_str(",\"alpha\":"); json_num(s, *a); s.push('}'); }
@@ -362,13 +362,13 @@ struct Bx { x: f64, y: f64, w: f64, h: f64 }
 fn bnum(s: &mut String, v: f64) {
     if v.is_nan() { s.push_str("\"\\u0000NaN\""); } else if v.is_infinite() { s.push_str(if v > 0.0 { "\"\\u0000Infinity\"" } else { "\"\\u0000-Infinity\"" }); } else { json_num(s, v); }
 }
-fn box_json(b: &Bx, s: &mut String) {
+fn box_json(b: &Bx, s: &mut String) {   // 図形の枠 (x・y・幅・高さ) を JSON で足す
     s.push_str("\"box\":{\"x\":"); bnum(s, b.x); s.push_str(",\"y\":"); bnum(s, b.y);
     s.push_str(",\"w\":"); bnum(s, b.w); s.push_str(",\"h\":"); bnum(s, b.h); s.push('}');
 }
 /// xfrm の数 (無ければ None)
 struct Xf { x: f64, y: f64, cx: f64, cy: f64, chx: Option<f64>, chy: Option<f64>, chcx: Option<f64>, chcy: Option<f64> }
-fn xf_of(d: &Doc, sp: Option<usize>) -> Option<Xf> {
+fn xf_of(d: &Doc, sp: Option<usize>) -> Option<Xf> {   // xfrm の位置・大きさ (と子の座標系) を読む (無ければ None)
     let x = kid(d, sp, "xfrm")?;
     let (o, e, co, ce) = (kid(d, Some(x), "off"), kid(d, Some(x), "ext"), kid(d, Some(x), "chOff"), kid(d, Some(x), "chExt"));
     let opt = |el: Option<usize>, n: &str| el.map(|_| num0(d, el, n));
@@ -449,7 +449,7 @@ fn node_json(d: &Doc, node0: Option<usize>, b: &Bx, th: &Theme, txbx_js: bool, d
         _ => s.push_str("null"),
     }
 }
-fn pic_json(d: &Doc, node: usize, b: &Bx, th: &Theme, s: &mut String) {
+fn pic_json(d: &Doc, node: usize, b: &Bx, th: &Theme, s: &mut String) {   // 画像の図形を JSON で足す
     let sp = kid(d, Some(node), "spPr");
     s.push_str("{\"k\":\"pic\","); box_json(b, s);
     s.push_str(",\"xf\":"); xfrm_json(d, sp, s);

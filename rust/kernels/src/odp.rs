@@ -176,7 +176,7 @@ impl<'a> Cx<'a> {
         }
         out
     }
-    fn graphic_props(&mut self, el: usize) -> Props {
+    fn graphic_props(&mut self, el: usize) -> Props {   // 図形のスタイル (drawing と presentation の組) の属性を返す (結果は覚えておく)
         let g = self.style_attr(el, "drawing");
         let p = self.style_attr(el, "presentation");
         let key = format!("{}|{}", g.clone().unwrap_or_default(), p.clone().unwrap_or_default());
@@ -189,7 +189,7 @@ impl<'a> Cx<'a> {
         out
     }
     fn para_style(&self, name: Option<&str>) -> Props { match name.filter(|n| !n.is_empty()) { Some(n) => self.chain_props("paragraph", n), None => Props::default() } }   // 段落スタイル name の書式 (継承をたどる。無ければ既定)
-    fn text_style(&mut self, name: &str) -> Rec {
+    fn text_style(&mut self, name: &str) -> Rec {   // 文字スタイル name の書式を返す (結果は覚えておく)
         if let Some(h) = self.text_cache.get(name) { return h.clone(); }
         let mut t = Rec::new();
         if let Some(&s) = self.st.by_family.get("text").and_then(|f| f.get(name)) { attrs_into(self.d, kid(self.d, Some(s), "text-properties"), &mut t); }

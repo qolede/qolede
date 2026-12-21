@@ -38,7 +38,7 @@ impl Src for U16<'_> {
     !(matches!(c, 0x22 | 0x27 | 0x3C | 0x3E | 0x26 | 0..=8 | 0x0B | 0x0C | 0x0E..=0x1F | 0xD800..=0xDFFF | 0xFFFE | 0xFFFF) || c >= 0x10000)
 }
 
-fn skim<T: Src>(s: &T, min: usize, out: &mut Vec<i32>) -> usize {
+fn skim<T: Src>(s: &T, min: usize, out: &mut Vec<i32>) -> usize {   // 属性 名前="値" を頭から探し、値の範囲 (min 文字以上、xmlns 以外) を out に入れて個数を返す
     let n = s.len();
     let (mut i, mut u) = (0usize, 0usize);
     let mut count = 0;
@@ -113,7 +113,7 @@ pub unsafe extern "C" fn svg_looks(p: *const u8, n: usize) -> i32 {
     let t = match td(b, &l, false) { Some(t) => t, None => return 0 };
     looks(&t) as i32
 }
-fn looks(t: &[u16]) -> bool {
+fn looks(t: &[u16]) -> bool {   // 文字列のどこかに <svg 要素の始まり (<svg の次が空白・>・: など) があるか (大文字小文字は問わない)
     let at = |i: usize| -> u16 { t.get(i).copied().unwrap_or(0xFFFF) };
     let lc = |c: u16| -> u16 { if (0x41..=0x5A).contains(&c) { c + 0x20 } else { c } };
     let w = |c: u16| -> bool { c < 0x80 && (c as u8).is_ascii_alphanumeric() || c == 0x5F };

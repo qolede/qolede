@@ -40,7 +40,7 @@ fn wrap(s: &str, cols: f64) -> Vec<String> {
     out
 }
 
-fn defs() -> String {
+fn defs() -> String {   // 柱状図の砂・粘土などの模様 (pattern) の定義を SVG で作る
     let dot = |x: &str, y: &str, r: &str| format!("<circle cx=\"{x}\" cy=\"{y}\" r=\"{r}\" fill=\"#555\"/>");
     let mk = |id: &str, fill: &str, body: String| format!("<pattern id=\"bd-{id}\" width=\"10\" height=\"10\" patternUnits=\"userSpaceOnUse\"><rect width=\"10\" height=\"10\" fill=\"{fill}\"/>{body}</pattern>");
     let mut s = String::from("<defs>");
@@ -64,17 +64,17 @@ struct Band { top: f64, bottom: f64, text: String }
 
 struct Out { s: String }
 impl Out {
-    fn line(&mut self, xa: f64, ya: f64, xb: f64, yb: f64, stroke: &str, sw: f64) {
+    fn line(&mut self, xa: f64, ya: f64, xb: f64, yb: f64, stroke: &str, sw: f64) {   // 線を SVG で足す
         self.s += &format!("<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"{}\" stroke-width=\"{}\"/>", n(xa), n(ya), n(xb), n(yb), stroke, n(sw));
     }
-    fn text(&mut self, t: &str, x: f64, y: f64, anchor: &str, size: f64, bold: bool, fill: &str) {
+    fn text(&mut self, t: &str, x: f64, y: f64, anchor: &str, size: f64, bold: bool, fill: &str) {   // 文字を SVG で足す (anchor・大きさ・太字・色を指定)
         self.s += &format!("<text x=\"{}\" y=\"{}\" fill=\"{}\"", n(x), n(y), fill);
         if !anchor.is_empty() { self.s += &format!(" text-anchor=\"{anchor}\""); }
         if size > 0.0 { self.s += &format!(" font-size=\"{}\"", n(size)); }
         if bold { self.s += " font-weight=\"bold\""; }
         self.s += &format!(">{}</text>", esct(t));
     }
-    fn rect(&mut self, a: &[(&str, f64)], tail: &str) {
+    fn rect(&mut self, a: &[(&str, f64)], tail: &str) {   // 四角を SVG で足す (属性を並びで渡す)
         self.s += "<rect";
         for (k, v) in a { self.s += &format!(" {}=\"{}\"", k, n(*v)); }
         self.s += tail; self.s += "/>";

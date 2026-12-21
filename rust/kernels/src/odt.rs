@@ -136,7 +136,7 @@ fn props_of(d: &Doc, st: &St, family: &str, name: Option<&str>, with_default: bo
 #[derive(Clone)]
 pub(crate) struct Chp { pub(crate) b: bool, pub(crate) i: bool, pub(crate) u: f64, pub(crate) strike: bool, pub(crate) sz: f64, pub(crate) color: Option<S>, pub(crate) hl: Option<S>, pub(crate) va: u8, pub(crate) vanish: bool, pub(crate) fa: Option<S>, pub(crate) fe: Option<S> }
 pub(crate) fn base_run() -> Chp { Chp { b: false, i: false, u: 0.0, strike: false, sz: 24.0, color: None, hl: None, va: 0, vanish: false, fa: None, fe: None } }   // 文字の書式の既定値 (12pt・装飾なし)
-fn font_name(st: &St, r: Option<&str>, fam: Option<&str>) -> Option<S> {
+fn font_name(st: &St, r: Option<&str>, fam: Option<&str>) -> Option<S> {   // フォントの名前を決める (宣言表にあれば表の名前、無ければ指定どおり)
     let n: Option<String> = match tro(r) {
         Some(r) => Some(st.fonts.get(r).filter(|v| !v.is_empty()).cloned().unwrap_or_else(|| r.to_string())),
         None => tro(fam).map(strip_q),
@@ -412,7 +412,7 @@ impl<'a> Ctx<'a> {
         }
         &self.para_cache[&key]
     }
-    fn text_props(&mut self, name: &str) -> Rec {
+    fn text_props(&mut self, name: &str) -> Rec {   // 文字スタイル name の文字の書式を返す (結果は覚えておく)
         if let Some(r) = self.text_cache.get(name) { return r.clone(); }
         let p = props_of(self.d, &self.st, "text", Some(name), false).text;
         self.text_cache.insert(name.into(), p.clone());
@@ -471,7 +471,7 @@ impl<'a> Ctx<'a> {
         if let Some(lv) = lv { if lv.ind_l.is_some() { pap.ind_l = lv.ind_l; } if lv.ind_f.is_some() { pap.ind_f = lv.ind_f; } }
         let mut items: Vec<Item> = Vec::new();
         let mut last_r: Option<usize> = None;
-        fn push(me: &mut Ctx, items: &mut Vec<Item>, last_r: &mut Option<usize>, s: S, r: usize) {
+        fn push(me: &mut Ctx, items: &mut Vec<Item>, last_r: &mut Option<usize>, s: S, r: usize) {   // 文字列 s を書式 r の本文として items に足す (隠し文字は足さない、同じ書式が続けば前の文字列に連結)
             if s.is_empty() || me.chps[r].vanish { return; }
             me.chars += s.len() as f64;
             if *last_r == Some(r) { if let Some(Item::Text(t, _)) = items.last_mut() { t.extend(s); return; } }
