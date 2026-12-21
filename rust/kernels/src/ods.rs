@@ -11,9 +11,9 @@ use std::collections::HashMap;
 
 type S = Vec<u16>;
 #[inline(never)]
-pub(crate) fn st(s: &[u16]) -> String { String::from_utf16_lossy(s) }
+pub(crate) fn st(s: &[u16]) -> String { String::from_utf16_lossy(s) }   // UTF-16 の列を文字列にする (壊れた並びは置き換え文字)
 #[inline(never)]
-pub(crate) fn u16s(s: &str) -> S { s.encode_utf16().collect() }
+pub(crate) fn u16s(s: &str) -> S { s.encode_utf16().collect() }   // 文字列を UTF-16 の列にする
 
 struct Lim { rows: f64, cols: f64, cells: f64, links: f64, repeat: f64 }
 
@@ -25,21 +25,21 @@ pub(crate) fn oa<'a>(d: &'a Doc, e: Option<usize>, name: &str) -> Option<&'a [u1
     d.els[e].attrs.iter().find(|a| eq(&a.local, name)).map(|a| &a.value[..])
 }
 #[inline(never)]
-pub(crate) fn oas(d: &Doc, e: Option<usize>, name: &str) -> Option<String> { oa(d, e, name).map(st) }
+pub(crate) fn oas(d: &Doc, e: Option<usize>, name: &str) -> Option<String> { oa(d, e, name).map(st) }   // 属性 name を文字列で取り出す
 #[inline(never)]
-pub(crate) fn lname(d: &Doc, e: usize) -> String { st(&d.els[e].local) }
+pub(crate) fn lname(d: &Doc, e: usize) -> String { st(&d.els[e].local) }   // 要素 e の局所名
 #[inline(never)]
-pub(crate) fn kids(d: &Doc, e: Option<usize>) -> Vec<usize> { d.kids(e, None) }
+pub(crate) fn kids(d: &Doc, e: Option<usize>) -> Vec<usize> { d.kids(e, None) }   // 要素 e の子の要素
 #[inline(never)]
-pub(crate) fn kids_n(d: &Doc, e: Option<usize>, n: &str) -> Vec<usize> { d.kids(e, Some(n)) }
+pub(crate) fn kids_n(d: &Doc, e: Option<usize>, n: &str) -> Vec<usize> { d.kids(e, Some(n)) }   // 要素 e の子のうち名前 n のもの
 #[inline(never)]
-pub(crate) fn kid(d: &Doc, e: Option<usize>, n: &str) -> Option<usize> { d.kid(e, n) }
+pub(crate) fn kid(d: &Doc, e: Option<usize>, n: &str) -> Option<usize> { d.kid(e, n) }   // 要素 e の子のうち名前 n の最初のもの
 #[inline(never)]
-fn text(d: &Doc, e: usize) -> String { st(&d.text(e)) }
+fn text(d: &Doc, e: usize) -> String { st(&d.text(e)) }   // 要素 e の文字
 #[inline(never)]
-pub(crate) fn numo(v: Option<&[u16]>) -> Option<f64> { match v { None => None, Some(v) if v.is_empty() => None, Some(v) => { let n = crate::xml::js_number(v); if n.is_finite() { Some(n) } else { None } } } }
+pub(crate) fn numo(v: Option<&[u16]>) -> Option<f64> { match v { None => None, Some(v) if v.is_empty() => None, Some(v) => { let n = crate::xml::js_number(v); if n.is_finite() { Some(n) } else { None } } } }   // 文字を有限の数にする (空や不正なら None)
 #[inline(never)]
-pub(crate) fn nums(v: Option<&str>, d: f64) -> f64 { num(v.map(u16s).as_deref(), d) }
+pub(crate) fn nums(v: Option<&str>, d: f64) -> f64 { num(v.map(u16s).as_deref(), d) }   // 文字列を数にする (読めなければ既定値 d)
 
 /// ODF の長さ → px (96 dpi)。読めなければ None
 #[inline(never)]
@@ -74,7 +74,7 @@ pub(crate) fn len_px(s: Option<&str>) -> Option<f64> {
     if !v.is_finite() { return None; }
     Some(match unit { "in" => v * 96.0, "cm" => v * 96.0 / 2.54, "mm" => v * 96.0 / 25.4, "pc" => v * 16.0, "px" => v, _ => v * 96.0 / 72.0 })
 }
-pub(crate) fn px_to_pt(px: f64) -> f64 { px * 72.0 / 96.0 }
+pub(crate) fn px_to_pt(px: f64) -> f64 { px * 72.0 / 96.0 }   // px を pt にする (96 dpi)
 
 /// JS の parseFloat
 #[inline(never)]
@@ -194,9 +194,9 @@ fn time_fraction(s: Option<&str>) -> Option<f64> {
 #[inline(never)]
 fn digits(v: f64) -> f64 { if v.is_finite() { jmax(0.0, jmin(30.0, v.floor())) } else { 0.0 } }
 #[inline(never)]
-pub(crate) fn rep(s: &str, n: f64) -> String { if n.is_finite() && n >= 1.0 { s.repeat(n.floor() as usize) } else { String::new() } }
+pub(crate) fn rep(s: &str, n: f64) -> String { if n.is_finite() && n >= 1.0 { s.repeat(n.floor() as usize) } else { String::new() } }   // 文字列 s を n 回 (小数は切り捨て) くり返す (1 未満や不正なら空)
 #[inline(never)]
-fn quote_lit(s: &str) -> String { if s.is_empty() { String::new() } else { format!("\"{}\"", s.replace('"', "")) } }
+fn quote_lit(s: &str) -> String { if s.is_empty() { String::new() } else { format!("\"{}\"", s.replace('"', "")) } }   // 表示形式の文字そのままの部分を引用符で囲む (空なら空)
 const FMT_COLORS: [(&str, &str); 8] = [("#FF0000", "[Red]"), ("#0000FF", "[Blue]"), ("#00FF00", "[Green]"), ("#000000", "[Black]"), ("#FFFFFF", "[White]"), ("#FFFF00", "[Yellow]"), ("#FF00FF", "[Magenta]"), ("#00FFFF", "[Cyan]")];
 
 fn data_style_code(d: &Doc, sty: usize) -> Option<String> {   // ODF のデータスタイル (number・date・time・percentage などの style) を Excel の表示形式コードにする。文字色は [Red] のような色の印に、和暦は元号の記号にする
@@ -414,9 +414,9 @@ fn collect_styles(d: &Doc, set: &mut Set, root: usize) {   // styles・automatic
 /// 属性を名前空間を外した名前 → 値で重ねる (並びは JS の物と同じく最初に入れた順)
 pub(crate) type Rec = Vec<(String, String)>;
 #[inline(never)]
-pub(crate) fn rget<'a>(r: &'a Rec, k: &str) -> Option<&'a str> { r.iter().find(|x| x.0 == k).map(|x| x.1.as_str()) }
+pub(crate) fn rget<'a>(r: &'a Rec, k: &str) -> Option<&'a str> { r.iter().find(|x| x.0 == k).map(|x| x.1.as_str()) }   // 記録 r からキー k の値を引く
 #[inline(never)]
-pub(crate) fn attrs_into(d: &Doc, e: Option<usize>, into: &mut Rec) {
+pub(crate) fn attrs_into(d: &Doc, e: Option<usize>, into: &mut Rec) {   // 要素 e の属性を記録 into に足す
     let Some(e) = e else { return };
     for a in &d.els[e].attrs {
         let n = st(&a.local);
@@ -453,7 +453,7 @@ fn cell_props(d: &Doc, set: &Set, name: Option<&str>) -> Props {   // セルの�
 
 #[derive(Clone, PartialEq)]
 struct Font { name: Option<String>, name_ea: Option<String>, sz: Option<f64>, b: bool, i: bool, u: Option<&'static str>, strike: bool, color: Option<String>, va: Option<&'static str> }
-fn cf(s: Option<&str>) -> Option<String> { clean_font(s.map(u16s).as_deref()).map(|x| st(&x)) }
+fn cf(s: Option<&str>) -> Option<String> { clean_font(s.map(u16s).as_deref()).map(|x| st(&x)) }   // フォント名をきれいにする
 #[inline(never)]
 fn font_of(set: &Set, t: &Rec) -> Font {   // 文字の性質から書体 (名前・東アジアの書体・大きさ・太さ・斜体・線・色・上付き下付き) を作る
     let g = |k: &str| rget(t, k).filter(|x| !x.is_empty());
@@ -526,13 +526,13 @@ fn xf_of(set: &Set, p: &Props, code: Option<String>) -> Xf {   // セルの性�
 }
 
 #[inline(never)]
-pub(crate) fn jstr(s: &mut String, v: &str) { json_str(s, &u16s(v)); }
+pub(crate) fn jstr(s: &mut String, v: &str) { json_str(s, &u16s(v)); }   // 文字列を JSON の引用符つきで足す
 #[inline(never)]
-pub(crate) fn jopt(s: &mut String, v: Option<&str>) { match v { Some(x) => jstr(s, x), None => s.push_str("null") } }
+pub(crate) fn jopt(s: &mut String, v: Option<&str>) { match v { Some(x) => jstr(s, x), None => s.push_str("null") } }   // 文字列か null を JSON で足す
 #[inline(never)]
-pub(crate) fn jnum_opt(s: &mut String, v: Option<f64>) { match v { Some(x) => json_num(s, x), None => s.push_str("null") } }
+pub(crate) fn jnum_opt(s: &mut String, v: Option<f64>) { match v { Some(x) => json_num(s, x), None => s.push_str("null") } }   // 数か null を JSON で足す
 #[inline(never)]
-fn font_json(s: &mut String, f: &Font) {
+fn font_json(s: &mut String, f: &Font) {   // フォントを JSON で書く
     s.push_str("{\"name\":"); jopt(s, f.name.as_deref());
     s.push_str(",\"nameEa\":"); jopt(s, f.name_ea.as_deref());
     s.push_str(",\"sz\":"); jnum_opt(s, f.sz);
@@ -631,7 +631,7 @@ fn formula_text(f: &str) -> String {
 // ---- セルの文字 ----
 struct CellText { text: String, runs: Option<Vec<(String, Option<usize>)>>, link: Option<String>, bad: bool }
 #[inline(never)]
-pub(crate) fn safe_url(s: Option<&str>) -> Option<String> {
+pub(crate) fn safe_url(s: Option<&str>) -> Option<String> {   // http・https・mailto の URL だけ返す (ほかは None)
     let s = s.filter(|x| !x.is_empty())?;
     let t = st(trim(&u16s(s)));
     let l = t.to_ascii_lowercase();
@@ -758,7 +758,7 @@ fn read_settings(d: &Doc) -> Settings {   // settings.xml の ooo:view-settings 
     }
     out
 }
-pub(crate) fn desc(d: &Doc, root: usize, name: &str) -> Vec<usize> {
+pub(crate) fn desc(d: &Doc, root: usize, name: &str) -> Vec<usize> {   // root の子孫から名前 name のものを順に集める
     let mut out = Vec::new();
     let mut stk: Vec<(usize, usize)> = vec![(root, 0)];
     while let Some((e, k)) = stk.pop() {
@@ -826,7 +826,7 @@ impl Book<'_> {
         self.xf_idx.insert(key, self.xfs.len() - 1);
         self.xfs.len() - 1
     }
-    fn visible_xf(&self, s: usize) -> bool { self.xfs.get(s).is_some_and(|x| x.fill.is_some() || x.border.is_some()) }
+    fn visible_xf(&self, s: usize) -> bool { self.xfs.get(s).is_some_and(|x| x.fill.is_some() || x.border.is_some()) }   // 書式 s に塗りか罫線があるか
 
     fn table(&mut self, t: usize, cfg: &Rec, show_grid: Option<bool>, date_shift: f64, lim: &Lim) -> String {   // シート 1 つを JSON にする。見出し (目盛線・0 の表示・枠の固定)、列、行、セル、結合などを上限 lim の範囲で読む
         let d = self.d;
@@ -1068,7 +1068,7 @@ impl Book<'_> {
     }
 }
 
-pub(crate) fn kind_of_mime(mt: &str) -> Option<String> {
+pub(crate) fn kind_of_mime(mt: &str) -> Option<String> {   // OpenDocument の MIME から文書の種類 (ods・odt・odp など) を返す (ほかは None)
     let t = st(trim(&u16s(mt)));
     let rest = t.strip_prefix("application/vnd.oasis.opendocument.")?;
     let n: String = rest.chars().take_while(|c| c.is_ascii_lowercase()).collect();
@@ -1077,7 +1077,7 @@ pub(crate) fn kind_of_mime(mt: &str) -> Option<String> {
     Some(match n.as_str() { "spreadsheet" => "ods", "text" => "odt", "presentation" => "odp", "graphics" => "odg", "formula" => "odf", "chart" => "odc", "image" => "odi", "text-master" => "odm", "database" => "odb", _ => "odf" }.into())
 }
 
-pub(crate) unsafe fn slice<'a>(p: *const u16, n: usize) -> &'a [u16] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }
+pub(crate) unsafe fn slice<'a>(p: *const u16, n: usize) -> &'a [u16] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // JS から渡された (位置, 個数) を UTF-16 の列として見る
 
 /// OpenDocument の表計算を読む。flat = 1 なら content が 1 つの XML (fods) で、styles・settings・meta も同じ文書から読む。
 /// styles・settings・meta は長さ 0 なら無い。lim = [行・列・セル・リンクの上限, 並べる繰り返しの上限]。
@@ -1162,7 +1162,7 @@ pub unsafe extern "C" fn ods_read(cp: *const u16, cn: usize, sp: *const u16, sn:
 /// prelude.ts の parseXml が失敗とする根 (根の無い文書はブラウザーでは html・parsererror の根になる)
 pub(crate) fn bad_root(d: &Doc, r: usize) -> bool { eq(&d.els[r].local, "html") || eq(&d.els[r].local, "parsererror") }
 pub(crate) static EMPTY_DOC: Doc = Doc { els: Vec::new(), root: None, broken: false, nss: Vec::new() };
-fn is_1904(s: &str) -> bool {
+fn is_1904(s: &str) -> bool {   // 1904-01-01 の形の文字か (前の空白は許す)
     let w: Vec<char> = s.chars().collect();
     let isws = |c: char| (c as u32) < 0x10000 && js_ws(c as u32 as u16);
     let mut i = 0;

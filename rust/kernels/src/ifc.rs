@@ -26,7 +26,7 @@ use std::vec::Vec;
 struct Fx(u64);
 impl Hasher for Fx {
     #[inline]
-    fn write(&mut self, b: &[u8]) {
+    fn write(&mut self, b: &[u8]) {   // バイト列を 8 バイトずつ混ぜて値にする (FxHash 風)
         let mut h = self.0;
         let mut c = b.chunks_exact(8);
         for w in &mut c { h = (h.rotate_left(5) ^ u64::from_le_bytes(w.try_into().unwrap())).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95); }
@@ -34,9 +34,9 @@ impl Hasher for Fx {
         self.0 = h;
     }
     #[inline]
-    fn write_usize(&mut self, n: usize) { self.0 = (self.0.rotate_left(5) ^ n as u64).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95); }
+    fn write_usize(&mut self, n: usize) { self.0 = (self.0.rotate_left(5) ^ n as u64).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95); }   // 整数を混ぜて値にする (FxHash 風)
     #[inline]
-    fn finish(&self) -> u64 { self.0 }
+    fn finish(&self) -> u64 { self.0 }   // 混ぜた値を返す
 }
 type FxMap<V> = HashMap<Vec<u8>, V, BuildHasherDefault<Fx>>;
 
@@ -70,15 +70,15 @@ struct State {
 }
 
 #[inline]
-fn st() -> &'static mut State { unsafe { (*std::ptr::addr_of_mut!(ST)).as_mut().unwrap() } }
+fn st() -> &'static mut State { unsafe { (*std::ptr::addr_of_mut!(ST)).as_mut().unwrap() } }   // IFC の読み取り状態 (State) を返す
 #[inline]
-fn out() -> &'static mut Vec<u32> { unsafe { &mut *std::ptr::addr_of_mut!(OUT) } }
+fn out() -> &'static mut Vec<u32> { unsafe { &mut *std::ptr::addr_of_mut!(OUT) } }   // JS へ返す数の列 (OUT) を返す
 #[inline]
-fn keep() -> &'static mut Vec<u8> { unsafe { &mut *std::ptr::addr_of_mut!(KEEP) } }
+fn keep() -> &'static mut Vec<u8> { unsafe { &mut *std::ptr::addr_of_mut!(KEEP) } }   // JS へ渡す文字の置き場その 1 (KEEP) を返す
 #[inline]
-fn keep2() -> &'static mut Vec<u8> { unsafe { &mut *std::ptr::addr_of_mut!(KEEP2) } }
+fn keep2() -> &'static mut Vec<u8> { unsafe { &mut *std::ptr::addr_of_mut!(KEEP2) } }   // JS へ渡す文字の置き場その 2 (KEEP2) を返す
 #[inline]
-fn tape() -> &'static mut Vec<u32> { unsafe { &mut *std::ptr::addr_of_mut!(TAPE) } }
+fn tape() -> &'static mut Vec<u32> { unsafe { &mut *std::ptr::addr_of_mut!(TAPE) } }   // 字句の記録 (TAPE) を返す
 
 // 形状と見た目の行。数えるだけで持たない (ifc-read.ts の DROP と同じ)
 const DROP: &str = "IFCCARTESIANPOINT IFCDIRECTION IFCVECTOR IFCAXIS1PLACEMENT IFCAXIS2PLACEMENT2D IFCAXIS2PLACEMENT3D IFCLOCALPLACEMENT IFCGRIDPLACEMENT \
@@ -175,21 +175,21 @@ pub extern "C" fn ifc_counts() -> usize {
     c.len()
 }
 #[no_mangle]
-pub extern "C" fn ifc_counts_ptr() -> *const u32 { unsafe { (*std::ptr::addr_of!(CNT)).as_ptr() } }
+pub extern "C" fn ifc_counts_ptr() -> *const u32 { unsafe { (*std::ptr::addr_of!(CNT)).as_ptr() } }   // 個数の表の先頭の位置
 #[no_mangle]
-pub extern "C" fn ifc_out_ptr() -> *const u32 { out().as_ptr() }
+pub extern "C" fn ifc_out_ptr() -> *const u32 { out().as_ptr() }   // 出力の数の列の先頭の位置
 #[no_mangle]
-pub extern "C" fn ifc_out_len() -> usize { out().len() }
+pub extern "C" fn ifc_out_len() -> usize { out().len() }   // 出力の数の列の長さ
 #[no_mangle]
-pub extern "C" fn ifc_keep_ptr() -> *const u8 { keep().as_ptr() }
+pub extern "C" fn ifc_keep_ptr() -> *const u8 { keep().as_ptr() }   // 文字の置き場その 1 の先頭の位置
 #[no_mangle]
-pub extern "C" fn ifc_keep_len() -> usize { keep().len() }
+pub extern "C" fn ifc_keep_len() -> usize { keep().len() }   // 文字の置き場その 1 の長さ
 #[no_mangle]
-pub extern "C" fn ifc_keep2_ptr() -> *const u8 { keep2().as_ptr() }
+pub extern "C" fn ifc_keep2_ptr() -> *const u8 { keep2().as_ptr() }   // 文字の置き場その 2 の先頭の位置
 #[no_mangle]
-pub extern "C" fn ifc_keep2_len() -> usize { keep2().len() }
+pub extern "C" fn ifc_keep2_len() -> usize { keep2().len() }   // 文字の置き場その 2 の長さ
 #[no_mangle]
-pub extern "C" fn ifc_tape_ptr() -> *const u32 { tape().as_ptr() }
+pub extern "C" fn ifc_tape_ptr() -> *const u32 { tape().as_ptr() }   // 字句の記録の先頭の位置
 #[no_mangle]
 pub extern "C" fn ifc_tape_len() -> usize { tape().len() }
 /// 受け皿と表を放す
@@ -232,7 +232,7 @@ fn find_feed(s: &[u8], from: usize) -> Option<usize> {
     None
 }
 #[inline]
-fn find2(s: &[u8], from: usize, a: u8, b: u8) -> Option<usize> {
+fn find2(s: &[u8], from: usize, a: u8, b: u8) -> Option<usize> {   // 位置 from 以降で a か b が最初に現れる位置を探す
     let mut i = from;
     loop {
         let p = find(s, i, a)?;
@@ -311,7 +311,7 @@ fn digits_value(d: &[u8]) -> f64 {
     }
 }
 
-fn push_id(o: &mut Vec<u32>, tag: u32, id: f64) {
+fn push_id(o: &mut Vec<u32>, tag: u32, id: f64) {   // 番号 id を出力に足す (0 以上の 31 ビット整数なら tag|0x100 と 1 語、それ以外は tag と 64 ビットの 2 語)
     if id >= 0.0 && id < 2147483648.0 && id.fract() == 0.0 && !(id == 0.0 && id.is_sign_negative()) {
         o.push(tag | 0x100);
         o.push(id as u32);
@@ -463,9 +463,9 @@ fn args_tape(raw: &[u8], tp: &mut Vec<u32>) {
 struct Args<'a> { r: &'a [u8], i: usize, depth: u32, u: Option<Vec<u32>> }
 impl Args<'_> {
     #[inline]
-    fn pos(&self, b: usize) -> u32 { match &self.u { None => b as u32, Some(u) => u[b.min(self.r.len())] } }
+    fn pos(&self, b: usize) -> u32 { match &self.u { None => b as u32, Some(u) => u[b.min(self.r.len())] } }   // バイトの位置 b を文字の位置にする (変換表が無ければそのまま)
     #[inline]
-    fn ws(&mut self) {
+    fn ws(&mut self) {   // 空白を読み飛ばす
         let (r, n) = (self.r, self.r.len());
         loop {
             while self.i < n && r[self.i] <= 0x20 { self.i += 1; }
@@ -491,7 +491,7 @@ impl Args<'_> {
         self.depth -= 1;
         tp[at] = cnt;
     }
-    fn value(&mut self, tp: &mut Vec<u32>) {
+    fn value(&mut self, tp: &mut Vec<u32>) {   // 値を 1 つ読んで記録 tp に足す
         self.ws();
         let (r, n) = (self.r, self.r.len());
         let c = r[self.i];

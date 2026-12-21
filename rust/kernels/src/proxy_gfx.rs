@@ -19,7 +19,7 @@ use std::vec::Vec;
 
 type Mat = [f64; 12];
 const IDENT: Mat = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
-fn mul(a: &Mat, b: &[f64]) -> Mat {
+fn mul(a: &Mat, b: &[f64]) -> Mat {   // 3x4 の変換 a に b を掛ける
     let mut o = [0.0; 12];
     for i in 0..3 {
         for j in 0..4 {
@@ -29,13 +29,13 @@ fn mul(a: &Mat, b: &[f64]) -> Mat {
     o
 }
 type V = [f64; 3];
-fn xp(m: &Mat, p: V) -> V { [m[0] * p[0] + m[1] * p[1] + m[2] * p[2] + m[3], m[4] * p[0] + m[5] * p[1] + m[6] * p[2] + m[7], m[8] * p[0] + m[9] * p[1] + m[10] * p[2] + m[11]] }
-fn xv(m: &Mat, v: V) -> V { [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[4] * v[0] + m[5] * v[1] + m[6] * v[2], m[8] * v[0] + m[9] * v[1] + m[10] * v[2]] }
-fn cross(a: V, b: V) -> V { [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] }
-fn dot(a: V, b: V) -> f64 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
-fn unit(a: V) -> Option<V> { let l = hypot3(a[0], a[1], a[2]); if l > 0.0 { Some([a[0] / l, a[1] / l, a[2] / l]) } else { None } }
-fn fin(v: &[f64]) -> bool { v.iter().all(|x| x.is_finite()) }
-fn arb_x(n: V) -> V {
+fn xp(m: &Mat, p: V) -> V { [m[0] * p[0] + m[1] * p[1] + m[2] * p[2] + m[3], m[4] * p[0] + m[5] * p[1] + m[6] * p[2] + m[7], m[8] * p[0] + m[9] * p[1] + m[10] * p[2] + m[11]] }   // 変換 m を点 p にかける (移動を含む)
+fn xv(m: &Mat, v: V) -> V { [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[4] * v[0] + m[5] * v[1] + m[6] * v[2], m[8] * v[0] + m[9] * v[1] + m[10] * v[2]] }   // 変換 m を向き v にかける (移動を含まない)
+fn cross(a: V, b: V) -> V { [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] }   // 3 次元ベクトルの外積
+fn dot(a: V, b: V) -> f64 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }   // 3 次元ベクトルの内積
+fn unit(a: V) -> Option<V> { let l = hypot3(a[0], a[1], a[2]); if l > 0.0 { Some([a[0] / l, a[1] / l, a[2] / l]) } else { None } }   // 単位ベクトルにする (長さ 0 なら None)
+fn fin(v: &[f64]) -> bool { v.iter().all(|x| x.is_finite()) }   // 全部有限の数か
+fn arb_x(n: V) -> V {   // 法線 n から任意の X 軸の向きを決める (AutoCAD の任意軸の決め方)
     let ax = if n[0].abs() < 1.0 / 64.0 && n[1].abs() < 1.0 / 64.0 { cross([0.0, 1.0, 0.0], n) } else { cross([0.0, 0.0, 1.0], n) };
     unit(ax).unwrap_or([1.0, 0.0, 0.0])
 }
@@ -44,9 +44,9 @@ fn arb_x(n: V) -> V {
 /// 8 扇形・弦の点が無い (TypeScript の TypeError)、9 LWPOLYLINE のビットが足りない、10 LWPOLYLINE の件数が大きすぎる
 struct Rd<'a> { u: &'a [u8], p: usize, end: usize }
 impl<'a> Rd<'a> {
-    fn has(&self, n: f64) -> bool { n >= 0.0 && self.p as f64 + n <= self.end as f64 }
-    fn rl(&mut self) -> Result<i32, u32> { if !self.has(4.0) { return Err(1); } let v = i32::from_le_bytes(self.u[self.p..self.p + 4].try_into().unwrap()); self.p += 4; Ok(v) }
-    fn rd(&mut self) -> Result<f64, u32> { if !self.has(8.0) { return Err(1); } let v = f64::from_le_bytes(self.u[self.p..self.p + 8].try_into().unwrap()); self.p += 8; Ok(v) }
+    fn has(&self, n: f64) -> bool { n >= 0.0 && self.p as f64 + n <= self.end as f64 }   // あと n バイト読めるか
+    fn rl(&mut self) -> Result<i32, u32> { if !self.has(4.0) { return Err(1); } let v = i32::from_le_bytes(self.u[self.p..self.p + 4].try_into().unwrap()); self.p += 4; Ok(v) }   // 32 ビット整数を読む (足りなければエラー 1)
+    fn rd(&mut self) -> Result<f64, u32> { if !self.has(8.0) { return Err(1); } let v = f64::from_le_bytes(self.u[self.p..self.p + 8].try_into().unwrap()); self.p += 8; Ok(v) }   // 64 ビット浮動小数を読む (足りなければエラー 1)
     fn p3(&mut self) -> Result<V, u32> { Ok([self.rd()?, self.rd()?, self.rd()?]) }
     /// PS: 0 で終わり 4 バイトに詰めた文字。[位置, バイト数]
     fn ps(&mut self) -> (usize, usize) {
@@ -71,25 +71,25 @@ static mut MAX_PTS: f64 = 0.0;
 /// LWPOLYLINE のビットの並びを読む (型 33 だけで使う)。足りなければ理由 9 (0.9480 までの DwgBitReader の FormatError と同じ文)
 struct Bits<'a> { d: &'a [u8], p: usize, end: usize }
 impl<'a> Bits<'a> {
-    fn bit(&mut self) -> Result<u32, u32> {
+    fn bit(&mut self) -> Result<u32, u32> {   // ビットを 1 つ読む (終わりならエラー 9)
         if self.p >= self.end { return Err(9); }
         let b = (self.d[self.p >> 3] >> (7 - (self.p & 7))) & 1;
         self.p += 1;
         Ok(b as u32)
     }
-    fn bits2(&mut self) -> Result<u32, u32> { let a = self.bit()?; let b = self.bit()?; Ok((a << 1) | b) }
-    fn byte(&mut self) -> Result<u32, u32> {
+    fn bits2(&mut self) -> Result<u32, u32> { let a = self.bit()?; let b = self.bit()?; Ok((a << 1) | b) }   // ビットを 2 つ読む
+    fn byte(&mut self) -> Result<u32, u32> {   // 1 バイト (8 ビット) を読む
         let p = self.p;
         if p + 8 > self.end { return Err(9); }
         let (i, s) = (p >> 3, p & 7);
         self.p = p + 8;
         Ok(if s == 0 { self.d[i] as u32 } else { (((self.d[i] as u32) << s) | ((self.d[i + 1] as u32) >> (8 - s))) & 0xFF })
     }
-    fn rs(&mut self) -> Result<i32, u32> { let v = self.byte()? | (self.byte()? << 8); Ok(if v >= 0x8000 { v as i32 - 0x10000 } else { v as i32 }) }
-    fn rl(&mut self) -> Result<i32, u32> { let a = self.byte()?; let b = self.byte()?; let c = self.byte()?; let d = self.byte()?; Ok((a | (b << 8) | (c << 16) | (d << 24)) as i32) }
-    fn rd(&mut self) -> Result<f64, u32> { let mut b = [0u8; 8]; for x in b.iter_mut() { *x = self.byte()? as u8; } Ok(f64::from_le_bytes(b)) }
-    fn bs(&mut self) -> Result<i32, u32> { Ok(match self.bits2()? { 0 => self.rs()?, 1 => self.byte()? as i32, 2 => 0, _ => 256 }) }
-    fn bl(&mut self) -> Result<i32, u32> { Ok(match self.bits2()? { 0 => self.rl()?, 1 => self.byte()? as i32, _ => 0 }) }
+    fn rs(&mut self) -> Result<i32, u32> { let v = self.byte()? | (self.byte()? << 8); Ok(if v >= 0x8000 { v as i32 - 0x10000 } else { v as i32 }) }   // 16 ビットの符号つき整数を読む
+    fn rl(&mut self) -> Result<i32, u32> { let a = self.byte()?; let b = self.byte()?; let c = self.byte()?; let d = self.byte()?; Ok((a | (b << 8) | (c << 16) | (d << 24)) as i32) }   // 32 ビットの符号つき整数を読む
+    fn rd(&mut self) -> Result<f64, u32> { let mut b = [0u8; 8]; for x in b.iter_mut() { *x = self.byte()? as u8; } Ok(f64::from_le_bytes(b)) }   // 64 ビット浮動小数を読む
+    fn bs(&mut self) -> Result<i32, u32> { Ok(match self.bits2()? { 0 => self.rs()?, 1 => self.byte()? as i32, 2 => 0, _ => 256 }) }   // ビット短整数を読む (符号 0=16 ビット・1=8 ビット・2=0・3=256)
+    fn bl(&mut self) -> Result<i32, u32> { Ok(match self.bits2()? { 0 => self.rl()?, 1 => self.byte()? as i32, _ => 0 }) }   // ビット長整数を読む (符号 0=32 ビット・1=8 ビット・それ以外=0)
     fn bd(&mut self) -> Result<f64, u32> { Ok(match self.bits2()? { 0 => self.rd()?, 1 => 1.0, _ => 0.0 }) }
     /// DD: 前の値を元にした実数 (0 = そのまま、1 = 下の 4 バイトを替える、2 = 下の 6 バイトを決まった順で替える、3 = RD)
     fn dd(&mut self, def: f64) -> Result<f64, u32> {
@@ -111,24 +111,24 @@ impl<'a> Bits<'a> {
 
 struct G { o: Vec<f64>, m: Mat, stack: Vec<Mat>, fill: bool }
 impl G {
-    fn pt(&self, q: V) -> (f64, f64) { let t = xp(&self.m, q); (t[0], t[1]) }
-    fn push_xy(&mut self, pts: &[[f64; 2]], closed: bool) {
+    fn pt(&self, q: V) -> (f64, f64) { let t = xp(&self.m, q); (t[0], t[1]) }   // 3 次元の点 q を変換して画面の (x, y) にする
+    fn push_xy(&mut self, pts: &[[f64; 2]], closed: bool) {   // 2 次元の折れ線を出力に足す (有限でない点は除く。2 点未満なら足さない)
         let v: Vec<&[f64; 2]> = pts.iter().filter(|q| q[0].is_finite() && q[1].is_finite()).collect();
         if v.len() < 2 { return; }
         self.o.extend_from_slice(&[4.0, if closed { 1.0 } else { 0.0 }, v.len() as f64]);
         for q in v { self.o.push(q[0]); self.o.push(q[1]); }
     }
-    fn hatch(&mut self, pts: &[[f64; 2]]) {
+    fn hatch(&mut self, pts: &[[f64; 2]]) {   // 塗りつぶしの輪郭を出力に足す
         self.o.extend_from_slice(&[5.0, pts.len() as f64]);
         for q in pts { self.o.push(q[0]); self.o.push(q[1]); }
     }
-    fn poly(&mut self, pts: &[V], closed: bool) {
+    fn poly(&mut self, pts: &[V], closed: bool) {   // 3 次元の折れ線を変換して出力に足す
         let v: Vec<[f64; 2]> = pts.iter().filter(|q| fin(&q[..])).map(|q| { let (x, y) = self.pt(*q); [x, y] }).collect();
         if v.len() < 2 { return; }
         self.o.extend_from_slice(&[4.0, if closed { 1.0 } else { 0.0 }, v.len() as f64]);
         for q in v { self.o.push(q[0]); self.o.push(q[1]); }
     }
-    fn solid(&mut self, pts: &[V]) {
+    fn solid(&mut self, pts: &[V]) {   // 3 次元の面 (3 点以上) を変換して塗りとして出力に足す
         let v: Vec<[f64; 2]> = pts.iter().filter(|q| fin(&q[..])).map(|q| { let (x, y) = self.pt(*q); [x, y] }).collect();
         if v.len() >= 3 { self.hatch(&v); }
     }
@@ -314,7 +314,7 @@ impl G {
         }
         Ok(())
     }
-    fn item(&mut self, u: &[u8], rd: &mut Rd, ty: i32, depth: usize, ver: f64) -> Result<(), u32> {
+    fn item(&mut self, u: &[u8], rd: &mut Rd, ty: i32, depth: usize, ver: f64) -> Result<(), u32> {   // 図形 1 つ (種類 ty) を読んで出力に描く (depth は入れ子の深さ)
         match ty {
             2 => { let c = rd.p3()?; let r = rd.rd()?; let n = rd.p3()?; if r > 0.0 && fin(&[r, c[0], c[1], c[2], n[0], n[1], n[2]]) { self.arc(c, r, n, None, PI * 2.0, 0, true)?; } }
             3 => { let a = rd.p3()?; let b = rd.p3()?; let c = rd.p3()?; self.arc3(a, b, c, 0, true)?; }
