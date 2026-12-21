@@ -8,7 +8,7 @@ struct Group { col: Option<[f64; 3]>, pos: Vec<f64> }
 struct Ply { groups: Vec<Group>, faces: f64, bad: f64, nv: f64, has_v: bool, trunc: i32, err: [i32; 3] }
 static mut P: Option<Ply> = None;
 #[allow(static_mut_refs)]
-fn st() -> &'static mut Ply { unsafe { P.as_mut().expect("ply_read が先") } }
+fn st() -> &'static mut Ply { unsafe { P.as_mut().expect("ply_read が先") } }   // 読み込んだ PLY の置き場 (ply_read が先に呼ばれていること)
 
 const SIZE: [usize; 9] = [0, 1, 1, 2, 2, 4, 4, 4, 8];
 
@@ -45,9 +45,9 @@ impl Rd<'_> {
     }
 }
 #[inline]
-fn is_ws(c: u8) -> bool { c == 32 || (9..=13).contains(&c) || c == 0xA0 }
+fn is_ws(c: u8) -> bool { c == 32 || (9..=13).contains(&c) || c == 0xA0 }   // 空白の文字か
 #[inline]
-fn js_round(v: f64) -> f64 {
+fn js_round(v: f64) -> f64 {   // JS の Math.round と同じ丸め
     if !v.is_finite() { return v; }
     let f = v.floor();
     let r = if v - f >= 0.5 { f + 1.0 } else { f };
@@ -170,8 +170,8 @@ pub extern "C" fn ply_group_col(g: usize, k: u32) -> f64 {
     match st().groups[g].col { Some(c) if k < 3 => c[k as usize], Some(_) => 1.0, None => 0.0 }
 }
 #[no_mangle]
-pub extern "C" fn ply_group_ptr(g: usize) -> usize { st().groups[g].pos.as_ptr() as usize }
+pub extern "C" fn ply_group_ptr(g: usize) -> usize { st().groups[g].pos.as_ptr() as usize }   // グループ g の位置の並びの先頭の位置
 #[no_mangle]
-pub extern "C" fn ply_group_len(g: usize) -> usize { st().groups[g].pos.len() }
+pub extern "C" fn ply_group_len(g: usize) -> usize { st().groups[g].pos.len() }   // グループ g の位置の並びの長さ
 #[no_mangle]
-pub unsafe extern "C" fn ply_free() { P = None; }
+pub unsafe extern "C" fn ply_free() { P = None; }   // 読み込んだ PLY を捨てる

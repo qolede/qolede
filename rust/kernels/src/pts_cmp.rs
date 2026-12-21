@@ -11,13 +11,13 @@ fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else i
 fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a <= b { a } else { b } }   // Math.min
 
 #[inline]
-unsafe fn f64s<'a>(p: *const f64, n: usize) -> &'a [f64] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }
+unsafe fn f64s<'a>(p: *const f64, n: usize) -> &'a [f64] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // ポインタ p から n 個の f64 の並び (n が 0 なら空)
 #[inline]
-unsafe fn u32s<'a>(p: *const u32, n: usize) -> &'a [u32] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }
+unsafe fn u32s<'a>(p: *const u32, n: usize) -> &'a [u32] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // ポインタ p から n 個の u32 の並び (n が 0 なら空)
 #[inline]
-unsafe fn f32s<'a>(p: *const f32, n: usize) -> &'a [f32] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }
+unsafe fn f32s<'a>(p: *const f32, n: usize) -> &'a [f32] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // ポインタ p から n 個の f32 の並び (n が 0 なら空)
 
-fn push_u32s(out: &mut Vec<u8>, a: &[u32]) { for v in a { out.extend_from_slice(&v.to_le_bytes()); } }
+fn push_u32s(out: &mut Vec<u8>, a: &[u32]) { for v in a { out.extend_from_slice(&v.to_le_bytes()); } }   // u32 の並びをリトルエンディアンのバイト列にして足す
 
 /// TinIndex の升分け。pts は (x, y, z) の並び (np 個の f64)、tri は三角形の点の番号の並び (nt 個の u32)。
 /// F64 = [x0, y0, cell, nx, ny, startの数, itemsの数]、RESULT = start (u32) に続けて items (u32)。0 = 出来た、1 = 升が多すぎる
@@ -213,7 +213,7 @@ fn fit_cells(x0: f64, y0: f64, x1: f64, y1: f64, org: [f64; 2], mut cell: f64, m
     None
 }
 #[inline]
-fn cell_at(x: f64, y: f64, org: [f64; 2], cell: f64, i0: f64, j0: f64, nx: f64) -> f64 { (((y + org[1]) / cell).floor() - j0) * nx + ((x + org[0]) / cell).floor() - i0 }
+fn cell_at(x: f64, y: f64, org: [f64; 2], cell: f64, i0: f64, j0: f64, nx: f64) -> f64 { (((y + org[1]) / cell).floor() - j0) * nx + ((x + org[0]) / cell).floor() - i0 }   // 点 (x, y) が入る格子の番号 (原点 org・升の大きさ cell・始め i0,j0・横の数 nx)
 
 /// HeightGrid の升分け (点群を平面の升に分けた高さの平均)。
 /// F64 = [有る (0 なら空: 升が 0)、i0, j0, nx, ny, cell]、RESULT = 升ごとの和 (f64 × 升の数) に続けて 数 (u32 × 升の数)

@@ -150,8 +150,8 @@ const CF_CMYK: u32 = 4; const CF_CMYKDIRECT: u32 = 5; const CF_NCOMPONENT: u32 =
 const BD_B1: u32 = 0; const BD_B8: u32 = 1; const BD_B16: u32 = 2; const BD_B16S: u32 = 3; const BD_B16F: u32 = 4; const BD_B32: u32 = 5;
 const BD_B32S: u32 = 6; const BD_B32F: u32 = 7; const BD_B5: u32 = 8; const BD_B10: u32 = 9; const BD_B565: u32 = 10; const BD_B1ALT: u32 = 15;
 
-fn to_srgb(v: f64) -> f64 { if v <= 0.0 { 0.0 } else if v >= 1.0 { 1.0 } else if v <= 0.0031308 { v * 12.92 } else { 1.055 * unsafe { js_pow(v, 1.0 / 2.4) } - 0.055 } }
-fn half(h: u32) -> f64 {
+fn to_srgb(v: f64) -> f64 { if v <= 0.0 { 0.0 } else if v >= 1.0 { 1.0 } else if v <= 0.0031308 { v * 12.92 } else { 1.055 * unsafe { js_pow(v, 1.0 / 2.4) } - 0.055 } }   // 線形の値 (0〜1) を sRGB の値にする
+fn half(h: u32) -> f64 {   // 16 ビット浮動小数を数にする
     let e = ((h >> 10) & 0x1F) as i32;
     let f = (h & 0x3FF) as f64;
     let s = if h & 0x8000 != 0 { -1.0 } else { 1.0 };
@@ -159,8 +159,8 @@ fn half(h: u32) -> f64 {
     if e == 31 { return if f != 0.0 { f64::NAN } else { s * f64::INFINITY }; }
     s * (1.0 + f / 1024.0) * (2f64).powi(e - 15)
 }
-fn js_round(x: f64) -> f64 { let r = x.floor(); if x - r >= 0.5 { r + 1.0 } else { r } }
-fn to8(v: f64) -> u8 { js_round((if v != v { 0.0 } else if v <= 0.0 { 0.0 } else if v >= 1.0 { 1.0 } else { v }) * 255.0) as u8 }
+fn js_round(x: f64) -> f64 { let r = x.floor(); if x - r >= 0.5 { r + 1.0 } else { r } }   // JS の Math.round と同じ丸め
+fn to8(v: f64) -> u8 { js_round((if v != v { 0.0 } else if v <= 0.0 { 0.0 } else if v >= 1.0 { 1.0 } else { v }) * 255.0) as u8 }   // 0〜1 の値を 0〜255 の 1 バイトにする (NaN は 0)
 
 /// px は jxr_decode の画素。info は [幅, 高さ, stride, bpp, ch, cf, bd, grBit, bw]。RESULT に RGBA (幅 × 高さ × 4)。
 /// 返す値: 0〜3 = できた (1 の位 = 透明がある、2 の位 = 灰色)、-1 = YUV のまま、-2 = 深さが対応外 (bd)、-3 = 形式が壊れている、

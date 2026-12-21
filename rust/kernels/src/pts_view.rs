@@ -18,11 +18,11 @@ static mut ST: [f64; 16] = [0.0; 16];
 fn u8o() -> &'static mut Vec<u8> { unsafe { &mut U8 } }
 /// 文字の書き出し: U8 の場所を String として借りる (数の文字は jsutil の 1 か所)
 fn text_begin() -> String { let mut s = unsafe { String::from_utf8_unchecked(std::mem::take(u8o())) }; s.clear(); s }
-fn text_end(s: String) -> usize { let n = s.len(); *u8o() = s.into_bytes(); n }
+fn text_end(s: String) -> usize { let n = s.len(); *u8o() = s.into_bytes(); n }   // 文字列 s を結果のバイト列に入れ、その長さを返す
 #[allow(static_mut_refs)]
-fn st() -> &'static mut [f64; 16] { unsafe { &mut ST } }
+fn st() -> &'static mut [f64; 16] { unsafe { &mut ST } }   // 統計の値 16 個の置き場
 
-unsafe fn sl<'a, T>(p: *const T, n: usize) -> Option<&'a [T]> { if p.is_null() { None } else { Some(std::slice::from_raw_parts(p, n)) } }
+unsafe fn sl<'a, T>(p: *const T, n: usize) -> Option<&'a [T]> { if p.is_null() { None } else { Some(std::slice::from_raw_parts(p, n)) } }   // ポインタ p から n 個の並びを返す (null なら None)
 
 /// 結果の並び (0 U8・1 F32A・2 F32B・3 F32C・4 U32) の位置と長さ
 #[no_mangle]
@@ -32,13 +32,13 @@ pub unsafe extern "C" fn pv_ptr(k: u32) -> usize {
 }
 #[no_mangle]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn pv_len(k: u32) -> usize {
+pub unsafe extern "C" fn pv_len(k: u32) -> usize {   // 種類 k の出力の並びの長さ
     match k { 0 => U8.len(), 1 => F32A.len(), 2 => F32B.len(), 3 => F32C.len(), _ => U32.len() }
 }
 #[no_mangle]
-pub extern "C" fn pv_stat(k: usize) -> f64 { st()[k.min(15)] }
+pub extern "C" fn pv_stat(k: usize) -> f64 { st()[k.min(15)] }   // 統計の値 k 番目 (15 を超えたら 15 番目)
 #[no_mangle]
-pub unsafe extern "C" fn pv_free() { U8 = Vec::new(); F32A = Vec::new(); F32B = Vec::new(); F32C = Vec::new(); U32 = Vec::new(); }
+pub unsafe extern "C" fn pv_free() { U8 = Vec::new(); F32A = Vec::new(); F32B = Vec::new(); F32C = Vec::new(); U32 = Vec::new(); }   // 出力の並びをすべて解放する
 
 /// 描いている点の印 (1 描く・0 描かない)。keep は切り出しで残す点 (0 で外す)、hid は隠した分類の 256 ビット (any = 隠した分類があるか)、
 /// c0 は分類の無い点群で分類 0 を隠したか。by_range なら高さ (height) か強度の値が lo〜hi の外の点を隠す
