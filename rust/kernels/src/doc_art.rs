@@ -4,9 +4,9 @@
 // JS は返った数と文字から物 (画像の URL・図形) を組むだけ。EMF・WMF を SVG にする所 (一太郎の部品) は JS のまま
 use crate::{bytes, set_result};
 
-fn u16le(d: &[u8], p: usize) -> u32 { d[p] as u32 | (d[p + 1] as u32) << 8 }
-fn u32le(d: &[u8], p: usize) -> u32 { u16le(d, p) | u16le(d, p + 2) << 16 }
-fn i16le(d: &[u8], p: usize) -> i32 { u16le(d, p) as u16 as i16 as i32 }
+fn u16le(d: &[u8], p: usize) -> u32 { d[p] as u32 | (d[p + 1] as u32) << 8 }   // 位置 p の 16 ビット整数 (リトルエンディアン)
+fn u32le(d: &[u8], p: usize) -> u32 { u16le(d, p) | u16le(d, p + 2) << 16 }   // 位置 p の 32 ビット整数 (リトルエンディアン)
+fn i16le(d: &[u8], p: usize) -> i32 { u16le(d, p) as u16 as i16 as i32 }   // 位置 p の符号つき 16 ビット整数 (リトルエンディアン)
 fn i32le(d: &[u8], p: usize) -> i32 { u32le(d, p) as i32 }
 /// JS の Math.round (端数 0.5 は大きい方へ)
 use crate::jsnum::js_round;   // 【変更 0.9838】JS の Math.round は jsnum.rs (1 か所)

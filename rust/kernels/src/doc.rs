@@ -19,12 +19,12 @@ pub(crate) static mut DOC_TEXT: Vec<u16> = Vec::new();
 
 struct Oob;
 type R<T> = Result<T, Oob>;
-fn u16_at(b: &[u8], o: f64) -> R<u16> {
+fn u16_at(b: &[u8], o: f64) -> R<u16> {   // 位置 o の 16 ビット整数 (範囲外は Oob)
     if !(o >= 0.0) || o + 2.0 > b.len() as f64 { return Err(Oob); }
     let o = o as usize;
     Ok(u16::from_le_bytes([b[o], b[o + 1]]))
 }
-fn u32_at(b: &[u8], o: f64) -> R<u32> {
+fn u32_at(b: &[u8], o: f64) -> R<u32> {   // 位置 o の 32 ビット整数 (範囲外は Oob)
     if !(o >= 0.0) || o + 4.0 > b.len() as f64 { return Err(Oob); }
     let o = o as usize;
     Ok(u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]))
@@ -42,7 +42,7 @@ const CP1252_HIGH: [u16; 32] = [
     0x20ac, 0x81, 0x201a, 0x192, 0x201e, 0x2026, 0x2020, 0x2021, 0x2c6, 0x2030, 0x160, 0x2039, 0x152, 0x8d, 0x17d, 0x8f,
     0x90, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x2dc, 0x2122, 0x161, 0x203a, 0x153, 0x9d, 0x17e, 0x178,
 ];
-fn push_1252(out: &mut Vec<u16>, b: &[u8]) {
+fn push_1252(out: &mut Vec<u16>, b: &[u8]) {   // CP1252 のバイト列を UTF-16 にして足す
     for &c in b { out.push(if (0x80..0xA0).contains(&c) { CP1252_HIGH[(c - 0x80) as usize] } else { c as u16 }); }
 }
 pub(crate) fn push_utf16(out: &mut Vec<u16>, b: &[u8]) {   // 【変更 0.9827】xls_book.rs でも使う

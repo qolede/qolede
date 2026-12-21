@@ -28,7 +28,7 @@ const ARITAB: [i32; 114] = [   // 算術符号の確率の表 (libjpeg の jaric
 ];
 
 type R<T> = Result<T, String>;   // 失敗の結果 (理由の文)
-fn bad<T>(why: &str) -> R<T> { Err(why.to_string()) }
+fn bad<T>(why: &str) -> R<T> { Err(why.to_string()) }   // 誤りの結果を返す
 
 #[derive(Clone)]
 struct Huff { look: [i32; 256], maxcode: [i32; 18], valptr: [i32; 17], mincode: [i32; 17], vals: [u8; 256], max_sym: u8 }   // ハフマンの表 (libjpeg の jdhuff と同じ作り)。look = 先頭 8 ビットで引く早見表 (長さ << 8 | 記号、0 は 9 ビット以上)、 maxcode・valptr・mincode = 長さごとの最大の符号・記号の並びの位置・最小の符号、max_sym = 記号の最大 (DC の桁数の確かめに使う)
@@ -85,7 +85,7 @@ impl<'a> Bits<'a> {
         ((self.acc >> self.cnt) & ((1u32 << n) - 1)) as i32
     }
     #[inline]
-    fn bit(&mut self) -> i32 { if self.cnt < 1 { self.fill(); } self.cnt -= 1; ((self.acc >> self.cnt) & 1) as i32 }
+    fn bit(&mut self) -> i32 { if self.cnt < 1 { self.fill(); } self.cnt -= 1; ((self.acc >> self.cnt) & 1) as i32 }   // 1 ビット読む (足りなければ補充してから)
     #[inline]
     fn decode(&mut self, t: &Huff) -> i32 {   // 記号を 1 つ読む: まず早見表、無ければ 9 ビットから 1 ビットずつ長くして maxcode と比べる。16 ビットを越えたら壊れ (0 を返す)
         if self.cnt < 16 { self.fill(); }
@@ -113,7 +113,7 @@ impl<'a> Arith<'a> {
         self.fake = !self.fake;
         if self.fake { 0xFF } else { 0xD9 }
     }
-    fn reset(&mut self) { self.c = 0; self.a = 0; self.ct = -16; }
+    fn reset(&mut self) { self.c = 0; self.a = 0; self.ct = -16; }   // 算術符号の状態を初めに戻す
     fn decode(&mut self, st: &mut [u8], i: usize) -> i32 {   // st[i] の状態で 1 ビットを読む (libjpeg の arith_decode)
         while self.a < 0x8000 {   // a が 0x8000 を下回る間は正規化する: 足りなければ 1 バイト読み足す (印の 0xFF は 0 として扱い、印を覚える)
             self.ct -= 1;
@@ -161,7 +161,7 @@ impl<'a> Arith<'a> {
 /// 8 ビット以下は u8、それより上は u16 の並び (JS の Uint8Array・Uint16Array)
 enum Plane { B(Vec<u8>), W(Vec<u16>) }
 impl Plane {
-    fn new(prec: u32, n: usize) -> Plane { if prec > 8 { Plane::W(vec![0; n]) } else { Plane::B(vec![0; n]) } }
+    fn new(prec: u32, n: usize) -> Plane { if prec > 8 { Plane::W(vec![0; n]) } else { Plane::B(vec![0; n]) } }   // 精度 prec が 8 を超えれば 16 ビット、そうでなければ 8 ビットの面を n 個分作る
     #[inline] fn get(&self, i: usize) -> i32 { match self { Plane::B(v) => v[i] as i32, Plane::W(v) => v[i] as i32 } }
     #[inline] fn set(&mut self, i: usize, x: i32) { match self { Plane::B(v) => v[i] = x as u8, Plane::W(v) => v[i] = x as u16 } }
 }

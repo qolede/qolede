@@ -17,7 +17,7 @@
 use crate::{bytes, set_result};
 use std::fmt::Write;
 
-fn u32le(b: &[u8], p: usize) -> u64 { u32::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) as u64 }
+fn u32le(b: &[u8], p: usize) -> u64 { u32::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) as u64 }   // 位置 p の 32 ビット整数 (リトルエンディアン)
 fn u16le(b: &[u8], p: usize) -> u64 { u16::from_le_bytes([b[p], b[p + 1]]) as u64 }
 /// TextDecoder('utf-16le') と同じ (先頭の BOM を落とし、片方だけのサロゲートは U+FFFD)
 fn utf16(b: &[u8], p: usize, k: usize) -> String {
@@ -27,7 +27,7 @@ fn utf16(b: &[u8], p: usize, k: usize) -> String {
 }
 /// replace(/\0+$/, '')
 fn strip_nul(s: String) -> String { s.trim_end_matches('\0').to_string() }
-fn json_str(o: &mut String, s: &str) {
+fn json_str(o: &mut String, s: &str) {   // 文字列を JSON の文字列として足す
     o.push('"');
     for c in s.chars() {
         match c { '"' => o.push_str("\\\""), '\\' => o.push_str("\\\\"), c if (c as u32) < 0x20 => { let _ = write!(o, "\\u{:04x}", c as u32); } c => o.push(c) }

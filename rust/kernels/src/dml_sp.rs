@@ -73,7 +73,7 @@ fn color_json(s: &mut String, c: &Option<(S, f64)>) {
         Some((c, a)) => { s.push_str("{\"color\":"); json_str(s, c); s.push_str(",\"alpha\":"); json_num(s, *a); s.push('}'); }
     }
 }
-fn num0(d: &Doc, e: Option<usize>, n: &str) -> f64 { onum(oa(d, e, n)).unwrap_or(0.0) }
+fn num0(d: &Doc, e: Option<usize>, n: &str) -> f64 { onum(oa(d, e, n)).unwrap_or(0.0) }   // 属性 n を数で返す (無い・数でないときは 0)
 
 /// xfrmOf (位置・大きさ・回転・反転。グループなら子の座標の空間 ch*)
 fn xfrm_json(d: &Doc, sp: Option<usize>, s: &mut String) {
@@ -374,7 +374,7 @@ fn xf_of(d: &Doc, sp: Option<usize>) -> Option<Xf> {
     let opt = |el: Option<usize>, n: &str| el.map(|_| num0(d, el, n));
     Some(Xf { x: num0(d, o, "x"), y: num0(d, o, "y"), cx: num0(d, e, "cx"), cy: num0(d, e, "cy"), chx: opt(co, "x"), chy: opt(co, "y"), chcx: opt(ce, "cx"), chcy: opt(ce, "cy") })
 }
-fn nz(v: Option<f64>) -> Option<f64> { v.filter(|&x| x != 0.0 && !x.is_nan()) }
+fn nz(v: Option<f64>) -> Option<f64> { v.filter(|&x| x != 0.0 && !x.is_nan()) }   // 0 と NaN を None にする
 
 /// render: 図 1 つを JSON にする (描かないものは null)。txbx = Word の文字枠を JS が描くか
 fn node_json(d: &Doc, node0: Option<usize>, b: &Bx, th: &Theme, txbx_js: bool, depth: usize, s: &mut String) {

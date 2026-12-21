@@ -51,7 +51,7 @@ struct Glyph { t: Vec<u16>, w: f64, adv: bool, s: f64, y: f64, st: Option<Vec<(&
 const SMALL: f64 = 0.5;     // 上付き・下付き・中付き
 const OVERLAY: f64 = 0.6;   // ^o ^w
 
-fn set(cur: &mut Vec<(&'static str, Sv)>, k: &'static str, v: Sv) {
+fn set(cur: &mut Vec<(&'static str, Sv)>, k: &'static str, v: Sv) {   // 属性の一覧 cur の k を v にする (あれば置き換え、無ければ足す)
     match cur.iter_mut().find(|e| e.0 == k) { Some(e) => e.1 = v, None => cur.push((k, v)) }
 }
 /// jwwSpecialLayout の印の見つけ方 (/\^[udcownbB*^1-9!/_\-#\\¥&%]|\^\$[1-9]/)
@@ -135,7 +135,7 @@ fn special(text: &[u16]) -> Option<(Vec<u16>, Vec<Glyph>)> {
     if changed { Some((plain, glyphs)) } else { None }
 }
 
-fn json_str(out: &mut Vec<u16>, t: &[u16]) {
+fn json_str(out: &mut Vec<u16>, t: &[u16]) {   // UTF-16 の文字列を JSON の文字列として足す
     out.push(0x22);
     for &c in t {
         match c {

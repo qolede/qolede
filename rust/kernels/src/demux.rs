@@ -34,7 +34,7 @@ impl Demux<'_> {
     fn emit(&mut self, kind: f64, off: usize, len: usize, pts: Option<u64>, lpcm: u8) {
         self.out.extend_from_slice(&[kind, off as f64, len as f64, pts.map_or(f64::NAN, |v| v as f64), lpcm as f64]);
     }
-    fn skip(&mut self, n: usize) { self.st[S_SKIPPED] = self.st[S_SKIPPED].wrapping_add(n as i32); }
+    fn skip(&mut self, n: usize) { self.st[S_SKIPPED] = self.st[S_SKIPPED].wrapping_add(n as i32); }   // 読み飛ばしたバイト数 n を数える
 }
 
 /// PES の時刻 (5 バイト、90 kHz の数)
@@ -390,7 +390,7 @@ fn packet_size(h: &[u8]) -> usize {
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn ts_packet_size(data: *const u8, len: usize) -> u32 { packet_size(bytes(data, len)) as u32 }
+pub unsafe extern "C" fn ts_packet_size(data: *const u8, len: usize) -> u32 { packet_size(bytes(data, len)) as u32 }   // TS のパケットの大きさ (188、または 4 バイトの頭つきの 192) を見分ける (合わなければ 0)
 
 /// 頭の部分から MPEG-TS の映像と音を読む (PAT と PMT が頭の部分にあるときだけ)。読めたら 1 で、f64 の置き場に
 /// [映像の PID, 映像の種類, 音の PID, 音の種類 (0 なし、1 mpa、2 ac3、4 aac)]。TS でない・読めなければ 0
