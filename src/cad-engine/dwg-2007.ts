@@ -94,7 +94,8 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   // ---- R2007 のファイルの頭 ----
   override readFileHeader() {
     // 【追加 0.970】0x18 の SecurityType の 1 は「データを暗号化した」(パスワードの保護。仕様書 5.2 は R2004 の 4.1 と同じ)
-    if (this.data.length >= 0x1C && (this.fileBuffer.getUint32(0x18, true) & 1)) throw DwgHelpers.encryptedError();
+    // 【変更 0.11851】印の読みは R2004 形式と同じ rust/kernels の dwg_maps.rs (dwg_r2004_head の 2 つ目)
+    if (Dwg2007Parser.kernelF64((k, put) => { const d = put(this.data.subarray(0, 0xEC)); k.dwg_r2004_head(d.ptr, d.len); })[1]) throw DwgHelpers.encryptedError();
     // 0x80 から 0x3D8 バイトを読む
     // RS の並べ替えを戻す (blocks = 3、size = 239 で 717 バイト)
     const rsDec = Dwg2007Parser.decodeRs(this.data.subarray(0x80, 0x80 + 0x3D8), 3, 239);
