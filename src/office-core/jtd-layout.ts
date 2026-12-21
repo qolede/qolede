@@ -368,6 +368,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       sp.appendChild(one);
     }
   };
+  let lastTableTight = false, tightTableEnd = false;   // 【試作】直前の表が段落スタイルで詰めた表なら、すぐ後ろの空の段落も詰める
+  const tightMm = () => { const f = (ps && (ps as any).styleFeedMm) || {}; return f[1] || f[2] || 0; };   // 【試作】7 pt の行の高さ (段落スタイルの行送り)
   // 書式付きの段落 1 つを <p> にする (揃え・字下げ・行の高さ・罫線の印など)
   const fParaEl = (p: JtdxPara) => {
     const el: JtdRuledEl = htmlEl('p', 'ofd-p jtd-fp');
@@ -393,7 +395,15 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     }
     const fd = feedMm(p.feed);   // 【追加 0.261】段落の改行幅
     const fw = p.feed && p.feed.wrap !== undefined && ps ? (p.feed.wrap ? feedMm(p.feed.wrap) : null) : fd;   // 【追加 0.524】段落の中の折返しの行送り (前の組)
-    const lh = p.feed && p.feed.wrap !== undefined && ps ? (fw !== null ? fw : pitchMm) : fd;
+    let lh = p.feed && p.feed.wrap !== undefined && ps ? (fw !== null ? fw : pitchMm) : fd;
+    let tightPara = false;
+    if (lh === null && ps && tightTableEnd && !p.runs.some(r => r.text) && tightMm() > 0) { lh = tightMm(); tightPara = true; }
+    tightTableEnd = false;
+    if (lh === null && ps) {   // 【試作】字がすべて標準より小さい段落は、行の高さを字の大きさに合わせる
+      const sz = p.runs.filter(r => r.text).map(r => (r.style && r.style.sizePt) || 0);
+      if (sz.length && sz.every(v => v === 7 && v < ps.fontPt - 0.01) && tightMm()) { lh = tightMm(); tightPara = true; }
+    }
+    if (tightPara) el.style.fontSize = '7pt';   // 【試作】段落の基準の字も 7 pt にして、行の箱が大きい字の基準線で高くならないようにする
     if (lh !== null) { el.style.lineHeight = lh.toFixed(2) + 'mm'; el.style.setProperty('--jtd-plh', lh.toFixed(2) + 'mm'); }   // 【変更 0.393】--jtd-plh: 段落の中の文字の行の高さの上限 (CSS)
     // 最後の行から次の段落への送り (後ろの組) は、行の高さとの差を下の余白で足す
     if (p.feed && p.feed.wrap !== undefined && ps && lh !== null) {
@@ -587,11 +597,26 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       return tb;
     };
     const gap = (k: number) => { const td = htmlEl('td', 'gap'); td.colSpan = k; return td; };
+    const isTightRow = (r: JtdxTable['rows'][number]) => {
+      const sz: number[] = [];
+      for (const c of r.cells) for (const pp of c.paragraphs) for (const ru of pp.runs) if (ru.text) sz.push((ru.style && ru.style.sizePt) || (ps ? ps.fontPt : 0));
+      return sz.length > 0 && sz.every(v => v === 7 && !!ps && v < ps.fontPt - 0.01);
+    };
+    const tableTight = !!ps && tightMm() > 0 && t.rows.some(r => feedMm(r.feed) === null && isTightRow(r));
+    lastTableTight = tableTight;
     const rows = t.rows.map((r, ri) => {
       const tr: JtdRuledEl = htmlEl('tr', r.ruled ? 'ruled' : null);
       // 【追加 0.261】行の高さはその行の改行幅 (無ければ標準の行送り) より低くしない。罫線は drawRules で引く
       const rh = feedMm(r.feed);
-      tr.style[vert ? 'width' : 'height'] = (rh !== null ? rh : pitchMm).toFixed(2) + 'mm';   // 【変更 0.6902】縦書きは行の幅
+      // 【試作】改行幅が無く、行の字がすべて標準より小さい (起案欄の 7 pt) ときは、行の最低の高さを字の大きさに合わせる
+      let minMm = rh !== null ? rh : pitchMm;
+      if (rh === null && ps) {
+        const sz: number[] = [];
+        for (const c of r.cells) for (const pp of c.paragraphs) for (const ru of pp.runs) if (ru.text) sz.push((ru.style && ru.style.sizePt) || ps.fontPt);
+        if (sz.length && sz.every(v => v === 7 && v < ps.fontPt - 0.01) && tightMm()) { minMm = tightMm(); tr.classList.add('jtd-tight'); }
+        else if (!sz.length && tableTight) { minMm = tightMm(); tr.classList.add('jtd-tight'); }   // 字の無い行 (起案欄の先頭の空の行)
+      }
+      tr.style[vert ? 'width' : 'height'] = minMm.toFixed(2) + 'mm';   // 【変更 0.6902】縦書きは行の幅
       if (r.lines) { tr.classList.add('jtd-ruled'); tr._jtdRow = r; tr._jtdUnit = unit; }
       let at = 0;
       r.cells.forEach((c, ci) => {
@@ -1057,10 +1082,12 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     if (!page.cols) { if (page.n || page.ci) { newPage(); keep = []; } return; }
     for (let k = 0; k < (b.pageBreaks || 1); k++) if (k || page.n) { nextColumn(); keep = []; }
   };
+  // 【変更 0.11044】表の前に限らず、目印だけで物が見つからない段落は組まない (表と表のあいだの段落も、一太郎は 1 つぶんしか空けない。
+  //   電話連絡用紙 2012 年の様式で、2 つ目の表が 6.5 mm 下だったのが 0.2 mm 以内に合う)
   // 【追加 0.11043】表の直前の、目印だけの段落 (字が無く、目印の物が見つからない) は組まない。一太郎の PDF で、こうした段落の後ろの表は
   // 前の段落のすぐ下から始まっていた (電話連絡用紙。目印は表自身の位置の印で、段落の行を取らない)。0.11402 までは 1 行ぶん (1.13 行送り) 下から組んでいた
-  const emptyAnchorBeforeTable = (b: JtdxBlock, next: JtdxBlock | undefined) => {
-    if (b.type === 'table' || !next || next.type !== 'table' || !b.runs.length) return false;
+  const emptyAnchorPara = (b: JtdxBlock) => {
+    if (b.type === 'table' || !b.runs.length) return false;
     for (const r of b.runs) {
       if (r.anchor === undefined) { if (r.text) return false; continue; }
       const t = model.anchors[r.anchor];
@@ -1075,11 +1102,11 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     for (let bi = 0; bi < blocks.length; bi++) {
       const b = blocks[bi];
       if (stale && stale()) return false;
-      if (emptyAnchorBeforeTable(b, blocks[bi + 1])) continue;
+      if (emptyAnchorPara(b)) continue;
       if (b.type === 'table') {
         // 【追加 0.280】表の直前の明示改ページ (コードレビュー_0279 の Codex R3。段落と同じ条件)
         breakBefore(b);   // 【変更 0.393】段組なら次の段へ
-        fPlaceTable(fTable(b));
+        { const ft = fTable(b); fPlaceTable(ft); tightTableEnd = lastTableTight; }
       }
       else {
         breakBefore(b);   // 【変更 0.273】2 段目以降にいるときも (0.393 段組なら次の段へ)

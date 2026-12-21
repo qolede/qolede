@@ -672,6 +672,7 @@
       /* 【追加 0.249】一太郎文書の表 (セルの区切りだけを細い線で示す) と枠の文字の見出し */
       .jtd-page .jtd-tbl { border-collapse: collapse; margin: 2pt 0; max-width: 100%; }
       .jtd-page .jtd-tbl td { border: 0.75px solid #9aa0a6; padding: 1pt 4pt; vertical-align: top; overflow-wrap: anywhere; }
+      .jtd-page .jtd-tbl tr.jtd-tight td { padding-top: 0; padding-bottom: 0; }   /* 【試作】段落スタイルの行送りで詰めた行 */
       .jtd-page .jtd-tbl .ofd-p { line-height: 1.6; }
       .jtd-page .ofd-p { tab-size: 4; }
       .jtd-page .jtd-sec { margin-top: 18pt; padding-top: 6pt; border-top: 1px solid #000; font-family: sans-serif; font-weight: bold; }
@@ -726,7 +727,7 @@
       .jtd-page .jtd-tbox .ofd-p { margin: 0; }
       .jtd-page.jtd-fmt .jtd-tbox { letter-spacing: var(--jtd-ls, 0); }   /* 【追加 0.1023】枠の字間は枠の字送りから (用紙の字間を受け継ぐと、ちょうどの幅の名札「ＶＴ」が 2 行に折れた) */
       .jtd-page .jtd-tbox.jtd-tbox-v { writing-mode: vertical-rl; }
-      .jtd-page .jtd-fit { display: inline-block; white-space: nowrap; text-align: justify; text-align-last: justify; letter-spacing: 0; text-indent: 0; }   /* 【追加 0.1021】均等割付の幅 */
+      .jtd-page .jtd-fit { display: inline-block; white-space: nowrap; text-align: justify; text-align-last: justify; letter-spacing: 0; text-indent: 0; max-width: 100%; box-sizing: border-box; }   /* 【追加 0.1021】均等割付の幅 */
       .jtd-page .jtd-tcy { text-combine-upright: all; letter-spacing: 0; }   /* 【追加 0.3141】縦中横 (横書きでは効かない) */
       /* 【追加 0.3142】目次の行: 見出し・リーダー・ページ番号。リーダーが残りを埋め、ページ番号は右端 (縦書きでは下端)。点は字の高さの中ほど */
       .jtd-page .jtd-toc { display: flex; align-items: baseline; }

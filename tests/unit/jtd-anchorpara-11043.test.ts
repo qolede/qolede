@@ -22,9 +22,9 @@ describe('表の直前の目印だけの段落', () => {
     expect(host.querySelector('.jtd-anchor')).toBeNull();
     host.remove();
   });
-  test('表の前でない目印だけの段落は今までどおり組む', async () => {
+  test('表の前でない目印だけの段落 (表と表のあいだなど) も組まない (0.11044)', async () => {
     const host = await render([para('見出し'), anchorPara(), para('本文')]);
-    expect(host.querySelectorAll('.jtd-fp').length).toBe(3);
+    expect(host.querySelectorAll('.jtd-fp').length).toBe(2);
     host.remove();
   });
   test('目印の物 (画像) が見つかるときは、表の前でも組む', async () => {
