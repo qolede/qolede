@@ -254,14 +254,19 @@ struct B<'a> {
     at: At<'a>, g: Graph, para: Para,
     align: &'static str, indent: Option<Indent>, feed: Option<Feed>, para_align: Option<&'static str>, para_fmt: Option<(Option<Indent>, Option<Feed>)>,
     table: Option<usize>, row: Option<usize>, page_break: u32,
-    breaks: Option<&'a LineMark>, bi: usize, break_pending: bool, last_unit: i64,
+    breaks: Option<&'a LineMark>, bi: usize, break_pending: bool, last_unit: i64, sz_over: Option<f64>,
     look_of: Option<(*const Vec<(u32, u32)>, Look)>,   // 直前に見た書式とその見た目 (同じ書式の字が続くので、引き直さない)
 }
 impl<'a> B<'a> {
     fn pass_breaks(&mut self, u: i64) {   // 字の位置 u までの改行の印を通り過ぎ、あれば改行待ちにする
         if let Some(lm) = self.breaks { while self.bi < lm.starts.len() && lm.starts[self.bi] <= u { self.break_pending = true; self.bi += 1; } }
     }
-    fn style_at(&mut self, i: i64) -> Look {   // 字の位置 i の書式を見た目 (Look) にする (直前と同じ書式なら引き直さない)
+    fn style_at(&mut self, i: i64) -> Look {   // 字の位置 i の書式を見た目 (Look) にする。段落書式の先頭の記録 (1・2) の段落は、字の大きさの目印 (7.001 pt) を足す
+        let mut l = self.style_at0(i);
+        if let Some(sz) = self.sz_over { if l.size_pt.is_none() { l.size_pt = Some(sz); } }
+        l
+    }
+    fn style_at0(&mut self, i: i64) -> Look {   // 字の位置 i の書式を見た目 (Look) にする (直前と同じ書式なら引き直さない)
         let raw = self.at.at(i);
         let Some(m) = raw else { return Look::default(); };
         let key = m as *const Vec<(u32, u32)>;
@@ -401,7 +406,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
     let tokens = tokens_of(units);
     let mut b = B { at, g: Graph { paras: Vec::new(), rows: Vec::new(), tables: Vec::new(), blocks: Vec::new(), tab_mm: None, line_mark: false, cols: None }, para: new_para(),
         align: "left", indent: None, feed: None, para_align: None, para_fmt: None, table: None, row: None, page_break: 0,
-        breaks: lm, bi: 0, break_pending: false, last_unit: -1, look_of: None };
+        breaks: lm, bi: 0, break_pending: false, last_unit: -1, sz_over: None, look_of: None };
     let mut anchors = 0u32;
     let mut tab_mm: Option<f64> = None;
     let mut after_break = false;
@@ -422,6 +427,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
             let mut a: &'static str = "left";
             let mut ind: Option<Indent> = None;
             let mut fd: Option<Feed> = None;
+            let mut sz_over: Option<f64> = None;
             let mut row_spec: Option<Option<u32>> = None;   // None = null、Some(None) = undefined (値の無い 8F)
             let mut rr: Option<(u32, Vec<Rule>)> = None;
             let mut kinds: Option<Vec<(Kind, KindC)>> = None;
@@ -433,13 +439,15 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
                 let n = p[j + 1] as usize;
                 let va = j + 2;
                 let values = &p[(j + 2).min(p.len())..(j + 2 + n).min(p.len())];
-                if tag == 0x20 { fd = feed_from(values); }
+                if tag == 0x00 { if matches!(values.first(), Some(1) | Some(2)) { sz_over = Some(7.001); } }
+                else if tag == 0x20 { fd = feed_from(values); }
                 else if tag == 0x26 { ind = indent_from(values); }
                 else if tag == 0x24 { a = ALIGNS.get(values.first().copied().unwrap_or(0) as usize).copied().unwrap_or("other"); }
                 else if tag == 0x8f { row_spec = Some(values.first().map(|&v| v as u32)); rr = Some(parse_rules(values)); kinds = Some(rule_kinds(&b.at, start + 3 + va as i64, values.len())); }
                 else if tag == 0x2a && tab_mm.is_none() && values.first() == Some(&1) && values.get(1).is_some_and(|&v| v > 0) && values.get(3).is_some_and(|&v| v > 0) { tab_mm = Some(values[3] as f64 / 100.0); }
                 j += 2 + n;
             }
+            b.sz_over = sz_over;
             if row_spec.is_none() && b.row.is_none() && !b.para.runs.is_empty() {
                 if b.para_align.is_none() { b.para_align = Some(b.align); }
                 if b.para_fmt.is_none() { b.para_fmt = Some((b.indent.clone(), b.feed.clone())); }
