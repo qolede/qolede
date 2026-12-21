@@ -92,7 +92,7 @@ export const TEXT_SNIFFS: readonly TextSniff[] = [
   // 【追加 0.503】点の並びなら「点群」も
   { key: 'isPts', exts: ['csv', 'tsv', 'tab', 'txt'], head: () => 16384, test: t => PointRead.looksLikePoints(t) },
   // 【追加 0.11203】展開した SOG (3D Gaussian Splatting) の meta.json は、同じフォルダの WebP と合わせて「点群」の画面 (ガウスの画面) で開く
-  { key: 'isPts', exts: ['json'], head: () => 1 << 20, test: t => { try { return GsView.isSogMeta(JSON.parse(t)); } catch { return false; } } },
+  { key: 'isPts', exts: ['json'], head: () => 1 << 20, test: t => { try { return GsView.isSogMeta(JSON.parse(t)); } catch { return /"lodLevels"\s*:\s*\d+/.test(t) && /"filenames"\s*:\s*\[/.test(t); } } },   // 【追加 0.11371】lod-meta.json は 1 MB を超えるので頭だけで見分ける
   // 【追加 0.958】グリッドデータ (JPGIS の格子・ESRI ASCII グリッド・格子に並んだ X Y Z) は「段彩・3D」で
   { key: 'gridKind', exts: ['xml', 'gml', 'asc', 'csv', 'tsv', 'tab', 'txt', 'dat'], head: ext => ext === 'xml' || ext === 'gml' ? 65536 : 16384, skip: s => s.isLx || s.isBed || !!s.soilKind, test: (t, ext) => GridRead.sniff(ext, t) },
 ];
