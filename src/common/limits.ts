@@ -508,6 +508,8 @@ export const XDW_PAGE_PIXELS = 16_000_000;           // 1 ページの絵の画�
 export const XDW_MEASURE_CACHE = 20_000;             // 字の幅を覚えておく数 (超えたら忘れる)
 // 【追加 0.11081】3D Gaussian Splatting (formats/points/gs-view)
 export const GS_MAX_SPLATS = 4_000_000;             // 残すガウスの数 (これより多ければ間引く。WebGL2 の表 4096 × 16384 と GPU のメモリー 64 バイト / 個から)
+export const GS_LOD_META_BYTES = mb(64);            // 【追加 0.11311】lod-meta.json の大きさの上限 (木の表は数 MB)
+export const GS_LOD_BUDGET = 2_000_000;             // 【追加 0.11311】段階つき SOG で、このガウス数以下の一番細かい段階を開く (全部が超えるなら一番粗い段階)
 export const GS_CHUNK_BYTES = mb(8);                // 1 回に部品へ渡す読みの塊
 export const GS_HEAD_BYTES = 64 * 1024;             // PLY の見出しを読む頭の大きさ
 export const GS_SPZ_BYTES = mb(600);                // SPZ を gzip から展開した後の大きさの上限 (展開した全体を部品の記憶に置くため。点 2000 万個ほど)
