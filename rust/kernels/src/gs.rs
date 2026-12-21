@@ -27,9 +27,11 @@ struct Gs {
     sh: Vec<u8>,          // 残した点ごとに 3×kk バイト (チャンネルごと)
     cols: Vec<u8>,        // 残した点ごとに RGBA の 4 バイト (見る向きの色)
     keep: Vec<u8>,        // 【0.11207】切り出しの印 (1 = 描く)。空は全部描く
+    acc: Acc,             // 【0.11371】複数の塊 (LOD の SOG の組) を 1 つにつなぐ入れ物
     shbuf: (usize, usize), // 【0.11301】圧縮 PLY の sh の塊 (場所, 長さ)。gs_chunk が同じ範囲の点について読む
 }
-static mut G: Gs = Gs { splat: false, compressed: false, chunks: Vec::new(), rec: 0, off: [0; 14], step: 1, out: Vec::new(), idx: Vec::new(), proj: Vec::new(), kk: 0, rest: [0; 45], sh: Vec::new(), cols: Vec::new(), keep: Vec::new(), shbuf: (0, 0) };
+struct Acc { on: bool, kk: usize, out: Vec<f32>, sh: Vec<u8> }
+static mut G: Gs = Gs { splat: false, compressed: false, chunks: Vec::new(), rec: 0, off: [0; 14], step: 1, out: Vec::new(), idx: Vec::new(), proj: Vec::new(), kk: 0, rest: [0; 45], sh: Vec::new(), cols: Vec::new(), keep: Vec::new(), acc: Acc { on: false, kk: 0, out: Vec::new(), sh: Vec::new() }, shbuf: (0, 0) };
 fn st() -> &'static mut Gs { unsafe { &mut *std::ptr::addr_of_mut!(G) } }   // 静的な G を返す
 
 fn type_size(t: &str) -> usize {
@@ -156,6 +158,30 @@ pub(crate) fn begin(total: usize, max: usize) -> usize {
 }
 /// gs_sog_build が作った並びを出力に置く
 pub(crate) fn set_out(v: Vec<f32>) { let g = st(); g.out = v; g.idx = Vec::new(); g.kk = 0; g.sh = Vec::new(); g.cols = Vec::new(); g.keep = Vec::new(); }
+/// 【0.11371】つなぐ入れ物を空にして始める
+#[no_mangle]
+pub extern "C" fn gs_accum_begin() { st().acc = Acc { on: true, kk: usize::MAX, out: Vec::new(), sh: Vec::new() }; }
+/// 直前に作った 1 つの塊 (gs_sog_build の出力) を入れ物の後ろに足す。球面調和関数は全部の塊で次数が同じときだけ残す。返り: 入れ物の個数
+#[no_mangle]
+pub extern "C" fn gs_accum_push() -> usize {
+    let g = st();
+    if !g.acc.on { return 0; }
+    let (kk, n) = (g.kk, g.out.len() / 16);
+    let a = &mut g.acc;
+    if a.kk == usize::MAX { a.kk = kk; }
+    if a.kk != kk || (kk > 0 && g.sh.len() != n * 3 * kk) { a.kk = 0; a.sh = Vec::new(); } else if kk > 0 { a.sh.extend_from_slice(&g.sh); }
+    a.out.extend_from_slice(&g.out);
+    a.out.len() / 16
+}
+/// 入れ物を出力にする (gs_count・gs_ptr で読める)
+#[no_mangle]
+pub extern "C" fn gs_accum_end() -> usize {
+    let g = st();
+    let a = std::mem::replace(&mut g.acc, Acc { on: false, kk: 0, out: Vec::new(), sh: Vec::new() });
+    g.step = 1; g.out = a.out; g.idx = Vec::new(); g.cols = Vec::new(); g.keep = Vec::new();
+    g.kk = if a.kk == usize::MAX { 0 } else { a.kk }; g.sh = if g.kk > 0 { a.sh } else { Vec::new() };
+    g.out.len() / 16
+}
 /// 【0.11302】SOG の shN: 1 チャンネルの係数の数と、点ごとに 3×kk バイト (set_out の後に呼ぶ)
 pub(crate) fn set_sh(kk: usize, sh: Vec<u8>) { let g = st(); g.kk = kk; g.sh = sh; }
 /// 高次の係数の 8 ビット化 (gs_sog.rs も使う)
@@ -250,7 +276,7 @@ pub extern "C" fn gs_ptr() -> *const f32 { st().out.as_ptr() }
 pub extern "C" fn gs_count() -> usize { st().out.len() / 16 }
 /// 読んだ点・並び・射影を放す
 #[no_mangle]
-pub extern "C" fn gs_free() { let g = st(); g.out = Vec::new(); g.idx = Vec::new(); g.proj = Vec::new(); g.sh = Vec::new(); g.cols = Vec::new(); g.keep = Vec::new(); g.kk = 0; }
+pub extern "C" fn gs_free() { let g = st(); g.acc = Acc { on: false, kk: 0, out: Vec::new(), sh: Vec::new() }; g.out = Vec::new(); g.idx = Vec::new(); g.proj = Vec::new(); g.sh = Vec::new(); g.cols = Vec::new(); g.keep = Vec::new(); g.kk = 0; }
 
 /// 中心と広がり (中央値と 85 % 点の距離)。OUT_F64 = [cx, cy, cz, 半径]
 #[no_mangle]

@@ -11,7 +11,7 @@ import { openKernels } from '../../../common/kernels';
 import { ZipReader } from '../../../common/zip';
 import type { KernelsExports } from '../../../common/kernels';
 import { FormatError, UserError, failText } from '../../../common/errors';
-import { GS_CHUNK_BYTES as CHUNK_BYTES, GS_HEAD_BYTES as HEAD_BYTES, GS_MAX_SPLATS as MAX_SPLATS, GS_SPZ_BYTES as SPZ_BYTES, GS_GLB_BYTES as GLB_BYTES, GS_KSPLAT_BYTES as KSPLAT_BYTES, POINT_THUMB_BYTES as THUMB_BYTES } from '../../../common/limits';
+import { GS_CHUNK_BYTES as CHUNK_BYTES, GS_LOD_META_BYTES as LOD_META_BYTES, GS_LOD_BUDGET as LOD_BUDGET, GS_HEAD_BYTES as HEAD_BYTES, GS_MAX_SPLATS as MAX_SPLATS, GS_SPZ_BYTES as SPZ_BYTES, GS_GLB_BYTES as GLB_BYTES, GS_KSPLAT_BYTES as KSPLAT_BYTES, POINT_THUMB_BYTES as THUMB_BYTES } from '../../../common/limits';
 import { mat4LookAt, mat4Perspective } from '../../../common/gl-common';
 import { htmlButton, htmlEl } from '../../../common/html';
 import { mbText } from '../../../common/size-text';
@@ -29,12 +29,13 @@ const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[
 const norm = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
-interface Loaded { k: KernelsExports; n: number; shown: number; total: number; step: number; center: V3; radius: number; splat: boolean; compressed: boolean }
+interface Loaded { k: KernelsExports; n: number; shown: number; total: number; step: number; center: V3; radius: number; splat: boolean; compressed: boolean; note?: string }
 
 /** 3DGS として開けるか。.splat は拡張子、PLY は見出しの欄 (3DGS の欄が全部ある 2 進の PLY) で見分ける */
 async function sniff(file: File): Promise<boolean> {
   if (/\.(splat|sog|spz|ksplat)$/i.test(file.name)) return true;
   if (/\.json$/i.test(file.name)) {   // 【追加 0.11203】展開した SOG の meta.json
+    if (/(^|[\\/])lod-meta\.json$/i.test(file.name)) return file.size <= LOD_META_BYTES && isLodMeta(await readLodMeta(file));   // 【追加 0.11371】
     if (file.size > (1 << 20)) return false;
     try { return isSogMeta(JSON.parse(await file.text())); } catch { return false; }
   }
@@ -136,6 +137,63 @@ async function loadGlb(file: File, alive: () => boolean, progress: (f: number, s
   return finish(k, count, false, false);
 }
 
+
+interface LodNode { children?: LodNode[]; lods?: Record<string, { file?: number; offset?: number; count?: number }> }
+interface LodMeta { version?: number; lodLevels: number; counts?: number[]; filenames: string[]; tree: LodNode }
+async function readLodMeta(file: File): Promise<unknown> { try { return JSON.parse(await file.text()); } catch { return null; } }
+/** 【追加 0.11371】lod-meta.json (splat-transform の段階つき SOG の目録: 段階の数・各段階の SOG の組の名前・空間の木) か */
+function isLodMeta(m: unknown): m is LodMeta {
+  const o = m as Partial<LodMeta> | null;
+  return !!o && typeof o === 'object' && Number.isInteger(o.lodLevels) && o.lodLevels! > 0 && o.lodLevels! <= 32 && Array.isArray(o.filenames) && o.filenames.length > 0
+    && o.filenames.every(f => typeof f === 'string') && !!o.tree && typeof o.tree === 'object';
+}
+
+/** 【追加 0.11371】段階つき SOG (lod-meta.json と、組ごとのフォルダ 0_0/meta.json など)。予算に収まる一番細かい段階の組を全部読んで 1 つにつなぐ */
+async function loadLod(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
+  const sib = GsView.siblings;
+  if (!sib) throw new FormatError('同じフォルダの SOG の組を探せません (段階つき SOG は、成果品のフォルダ・ZIP から開いてください)');
+  if (file.size > LOD_META_BYTES) throw new FormatError('lod-meta.json が大きすぎます (' + mbText(LOD_META_BYTES) + ' まで)');
+  const meta = await readLodMeta(file);
+  if (!isLodMeta(meta)) throw new FormatError('lod-meta.json の内容が正しくありません');
+  // 木をたどって、段階ごとの (組の番号 → ガウス数) を集める (深い木でも溢れないよう、再帰でなく積み)
+  const per: Array<Map<number, number>> = Array.from({ length: meta.lodLevels }, () => new Map());
+  const todo: LodNode[] = [meta.tree];
+  for (let n: LodNode | undefined; (n = todo.pop()); ) {
+    if (!n || typeof n !== 'object') throw new FormatError('lod-meta.json の木が正しくありません');
+    for (const [key, ref] of Object.entries(n.lods ?? {})) {
+      const lod = Number(key), f = Number(ref?.file), c = Number(ref?.count);
+      if (!Number.isInteger(lod) || lod < 0 || lod >= meta.lodLevels || !Number.isInteger(f) || f < 0 || f >= meta.filenames.length || !(c >= 0)) throw new FormatError('lod-meta.json の段階の参照が正しくありません');
+      per[lod].set(f, (per[lod].get(f) ?? 0) + c);
+    }
+    if (Array.isArray(n.children)) todo.push(...n.children);
+  }
+  const sum = (m: Map<number, number>) => [...m.values()].reduce((a, b) => a + b, 0);
+  const have = per.map((m, i) => ({ i, n: sum(m) })).filter(x => x.n > 0);
+  if (!have.length) throw new FormatError('lod-meta.json にガウスの参照がありません');
+  const pick = have.find(x => x.n <= LOD_BUDGET) ?? have[have.length - 1];
+  const units = [...per[pick.i].keys()].sort((a, b) => a - b);
+  const k = openKernels();
+  k.gs_accum_begin();
+  try {
+    for (let u = 0; u < units.length; u++) {
+      if (!alive()) throw new UserError('中止しました');
+      const path = meta.filenames[units[u]].replaceAll('\\', '/');
+      const dir = path.slice(0, path.lastIndexOf('/') + 1);
+      const part = (f: number, s: string) => progress((u + f) / units.length, '段階 ' + pick.i + ' の ' + (u + 1) + ' / ' + units.length + ' 組目: ' + s);
+      await loadSogFiles(async (name: string): Promise<Uint8Array> => {
+        const b = sib(dir + name);
+        if (!b) throw new FormatError('同じフォルダに ' + dir + name + ' がありません');
+        return new Uint8Array(await b.arrayBuffer());
+      }, alive, part, k);
+      k.gs_accum_push();
+    }
+  } catch (e) { k.gs_accum_end(); k.gs_free(); throw e; }
+  k.gs_accum_end();
+  const d = finish(k, pick.n, false, false);
+  d.note = '段階 ' + pick.i + ' / ' + (meta.lodLevels - 1) + ' (0 が一番細かい。全 ' + have[0].n.toLocaleString('ja-JP') + ' 個のうち ' + pick.n.toLocaleString('ja-JP') + ' 個の段階を開いています)';
+  return d;
+}
+
 /** meta.json の中身が SOG (version を持ち、位置・大きさ・回転・色の表がある) か */
 function isSogMeta(m: unknown): boolean {
   const o = m as { version?: unknown; count?: unknown; means?: { files?: unknown; shape?: unknown }; scales?: { codebook?: unknown; mins?: unknown }; quats?: unknown; sh0?: { codebook?: unknown; mins?: unknown } } | null;
@@ -157,8 +215,9 @@ async function loadSog(file: File, alive: () => boolean, progress: (f: number, s
   }, alive, progress);
 }
 
-/** 【追加 0.11203】展開した SOG (meta.json と WebP が同じフォルダにある形)。meta.json を開いたとき、同じフォルダから WebP を探す */
+/** 【追加 0.11203】展開した SOG (meta.json と WebP が同じフォルダにある形)。meta.json を開いたとき、同じフォルダから WebP を探す。【追加 0.11371】lod-meta.json なら段階つき */
 async function loadSogFolder(_file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
+  if (/(^|[\\/])lod-meta\.json$/i.test(_file.name)) return loadLod(_file, alive, progress);
   const sib = GsView.siblings;
   if (!sib) throw new FormatError('同じフォルダの WebP を探せません (展開した SOG は、成果品のフォルダから開いてください)');
   return loadSogFiles(async (name: string): Promise<Uint8Array> => {
@@ -169,8 +228,7 @@ async function loadSogFolder(_file: File, alive: () => boolean, progress: (f: nu
 }
 
 // SOG (meta.json と各画像) の組を take で順に取り出して 3DGS の点の並びにする。進み具合を progress に知らせる
-async function loadSogFiles(take: (name: string) => Promise<Uint8Array>, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
-  const k = openKernels();
+async function loadSogFiles(take: (name: string) => Promise<Uint8Array>, alive: () => boolean, progress: (f: number, s: string) => void, k: KernelsExports = openKernels()): Promise<Loaded> {
   type Meta = { version?: number; count?: number; means?: { mins?: number[]; maxs?: number[]; files?: string[]; shape?: number[] }; scales?: { codebook?: number[]; mins?: number[]; maxs?: number[]; files?: string[] }; quats?: { files?: string[] }; sh0?: { codebook?: number[]; mins?: number[]; maxs?: number[]; files?: string[] }; shN?: { count?: number; bands?: number; codebook?: number[]; mins?: number; maxs?: number; files?: string[] } };
   let meta: Meta;
   try { meta = JSON.parse(new TextDecoder().decode(await take('meta.json'))) as Meta; } catch (e) { if (e instanceof FormatError) throw e; throw new FormatError('SOG の meta.json を読めません'); }
@@ -337,6 +395,7 @@ export const GsView = {
   /** 展開した SOG の WebP を、開いたファイルと同じフォルダから探す (文書の画面が渡す) */
   siblings: null as ((name: string) => Blob | null) | null,
   isSogMeta,
+  isLodMeta,
   host: null as HTMLElement | null,
   gen: 0,
   raf: 0,
@@ -471,7 +530,7 @@ export const GsView = {
     };
     const status = () => {
       const thin = d.step > 1 ? ' (' + d.total.toLocaleString('ja-JP') + ' 個から ' + d.step + ' 個おきに間引き)' : '';
-      info.textContent = file.name + ' ・ ' + (d.shown < d.n ? d.shown.toLocaleString('ja-JP') + ' / ' : '') + d.n.toLocaleString('ja-JP') + ' 個のガウス' + thin + ' ・ 描き方: ' + (rend ? KIND_LABEL[rend.kind] : '');
+      info.textContent = file.name + ' ・ ' + (d.shown < d.n ? d.shown.toLocaleString('ja-JP') + ' / ' : '') + d.n.toLocaleString('ja-JP') + ' 個のガウス' + thin + (d.note ? ' ・ ' + d.note : '') + ' ・ 描き方: ' + (rend ? KIND_LABEL[rend.kind] : '');
       if (rend) { const e = rend.kind === 'canvas' ? ' ・ 見た目が粗いときは設定の「図面の描き方」で GPU を選んでください' : ''; info.textContent += e; }
     };
 
