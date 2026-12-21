@@ -636,7 +636,7 @@ export interface KernelsExports {
   gs_sog_sh_begin(bands: number, count: number, cb: number, n: number): number;
   gs_sog_sh_image(kind: number, data: number, len: number): number;
   gs_ksplat_build(data: number, len: number, max: number): number;
-  gs_glb_build(bin: number, len: number, desc: number, max: number): number;
+  gs_glb_build(bin: number, len: number, desc: number, max: number, sdesc: number, sn: number): number;   // 【変更 0.11701】高次の SH の表と個数 (0 = 無し) を足した
   gs_spz_build(data: number, len: number, max: number): number;
   gs_set_chunks(data: number, len: number): number;
   gs_head_splat(len: number): number;
@@ -1031,7 +1031,7 @@ function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExpo
     js_hypot2: Math.hypot, js_hypot3: Math.hypot,   // 【追加 0.9481】ACIS・代理図形 (acis.rs・proxy_gfx.rs)
     js_log10: Math.log10,   // 【追加 0.10718】Excel の表示形式の指数 (numfmt.rs)
     js_log2: Math.log2,   // 【追加 0.10977】E57 の整数の幅 (e57.rs の e57_xml)
-    js_acos: Math.acos,   // 【追加 0.11541】DWG の引出線の引っかけ線 (dwg_ent.rs の leader)
+    js_acos: Math.acos,   // 【追加 0.11701】DWG の引出線の引っかけ線 (dwg_ent.rs の leader)
     js_dgn_name: (ptr: number, len: number) => (nameHook ? nameHook(ptr >>> 0, len >>> 0) : -1),
     js_mt_measure: (i: number, k: number, s0: number, s1: number, h: number) => (mtMeasure ? mtMeasure(i >>> 0, k >>> 0, s0 >>> 0, s1 >>> 0, h) : 0),   // 【追加 0.11141】
     js_rtf_font: (p: number, n: number, cp: number, cpn: number, semi: number) => (rtfFont ? rtfFont(p, n, cp, cpn, semi) : 1),   // 【追加 0.9838】

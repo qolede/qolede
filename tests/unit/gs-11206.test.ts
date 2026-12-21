@@ -185,3 +185,33 @@ describe('.ksplat の球面調和関数', () => {
     });
   }
 });
+
+// 【0.11701】GLB (KHR_gaussian_splatting) の高次の SH (SH_DEGREE_1〜3、LUF の座標) を、同じ係数の 3DGS の座標での eval_sh と比べる
+import { glbParts } from '../regress/gs-samples.mjs';
+import { sceneGaussians as sceneG } from '../regress/gs-samples.mjs';
+describe('GLB の球面調和関数', () => {
+  for (const [nsh, deg] of [[15, 3], [8, 2], [3, 1]] as const) {
+    test(deg + ' 次まで: 向きごとの色が eval_sh と合う (x・y 反転の符号つき)', () => {
+      const g = sceneG(400);
+      const sh = g.map((_, i) => Array.from({ length: 45 }, (_, j) => Math.sin(i * 0.9 + j * 1.1) * 0.5));
+      const { bin, desc, sdesc } = glbParts(g, sh);
+      const k = openKernels();
+      const put = (b: Uint8Array | Uint32Array) => { const u = new Uint8Array(b.buffer, b.byteOffset, b.byteLength); const p = k.alloc8(Math.max(1, u.length)) >>> 0; new Uint8Array(k.memory.buffer, p, u.length).set(u); return p; };
+      expect(k.gs_glb_build(put(bin), bin.length, put(desc), 1 << 30, put(sdesc), nsh)).toBe(0);
+      expect(k.gs_sh_degree()).toBe(deg);
+      const eye = [0.3, -0.7, 60];
+      expect(k.gs_colors(eye[0], eye[1], eye[2])).toBe(g.length);
+      const cols = new Uint8Array(k.memory.buffer, k.gs_cols_ptr() >>> 0, g.length * 4).slice();
+      let worst = 0;
+      for (let i = 0; i < g.length; i++) {
+        const d = [g[i].p[0] - eye[0], g[i].p[1] - eye[1], g[i].p[2] - eye[2]]; const l = Math.hypot(...d); const nd = d.map(v => v / l);
+        for (let c = 0; c < 3; c++) {
+          const base = Math.min(1, Math.max(0, g[i].col[c]));
+          const want = Math.min(1, Math.max(0, base + evalSh(deg, nd, sh[i].slice(c * 15, (c + 1) * 15))));
+          worst = Math.max(worst, Math.abs(cols[i * 4 + c] / 255 - want));
+        }
+      }
+      expect(worst).toBeLessThan(0.08);
+    });
+  }
+});
