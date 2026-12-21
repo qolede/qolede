@@ -1665,14 +1665,13 @@ export class BaseDwgParser {
     // 行送り・背景・段組みの欄は読めなくても文字は出す (読めなかったことは今までどおり知らせの数に入れる)。値は物を作る前に写しておく
     const r = o.r, v = this.ver, K = this._kernOf(o.r), P0 = entityP0;
     const R = K.bodyS(44, r, v >= 21 ? (o.sr || null) : null, v), b = K.takeBytes();
-    const insertPt = [R[2], R[3], R[4]], mtEx = [R[5], R[6], R[7]], xDir = [R[8], R[9], R[10]];   // 押し出し (【追加 0.3434】下向きなら裏から見た文字)
+    const insertPt = [R[2], R[3], R[4]], mtEx = [R[5], R[6], R[7]];   // 押し出し (【追加 0.3434】下向きなら裏から見た文字)
     const rectWidth = R[11], rectH = R[12], textHeight = R[13], attachment = R[14];   // 決めた高さは R2007 から (【変更 0.8205】DXF の 46)
     const textVal = DwgKernel.text(R, 15, b, r);
     const spSt = R[18], ls = R[19], bgSt = R[20], bf = R[21], sc = R[22], hasCm = R[23] !== 0, cmIndex = R[24], cmRgb = R[25];
     const colSt = R[26], col = Array.from(R.subarray(27, 36));
     const heightsRaw = colSt === 0 && col[8] > 0 ? Array.from(kernelsF64(K.k).subarray(0, col[8])) : [];
-    let rotation = 0;
-    if (xDir[0] !== 0 || xDir[1] !== 0) rotation = Math.atan2(xDir[1], xDir[0]) * 180 / Math.PI;
+    const rotation = R[36];   // 【変更 0.11541】X の向きの角度 (度) は部品が計算 (0.11531 までは xDir から Math.atan2)
     const ent = new CadMtext(new Point2D(insertPt[0], insertPt[1]), textHeight, textVal, rotation, rectWidth, attachment, "", P0());
     if (Math.abs(mtEx[0]) < 1e-6 && Math.abs(mtEx[1]) < 1e-6 && mtEx[2] < 0) ent.back = true;
     if (rectH > 0 && Number.isFinite(rectH)) ent.defH = rectH;
@@ -1741,8 +1740,9 @@ export class BaseDwgParser {
     const K = this._kernOf(o.r), sr = v >= 21 ? (o.sr || null) : null;
     const R = K.bodyS(type, r, sr, v), b = K.takeBytes();
     const elev = R[2], insertPt = [R[3], R[4]], alignPt = R[5] ? [R[6], R[7]] : null, ex: number[] | null = [R[8], R[9], R[10]];   // 【変更 0.8202】elev: 高さ (傾いた押し出しで使う)
-    const oblique = R[11], rotationAngle = R[12], height = R[13], widthFactor = R[14], gen = R[15], hAlign = R[16], vAlign = R[17];   // 【変更 0.971】斜体の角度・【変更 0.952】文字の向きの印 (2 左右の鏡像・4 上下の鏡像)
+    const oblique = R[11], height = R[13], widthFactor = R[14], gen = R[15], hAlign = R[16], vAlign = R[17];   // 【変更 0.971】斜体の角度・【変更 0.952】文字の向きの印 (2 左右の鏡像・4 上下の鏡像)
     let textVal = DwgKernel.text(R, 18, b, r);
+    const rotDeg = R[50], attRotDeg = R[51];   // 【変更 0.11541】向き (度) は部品が計算: 文字の向き、R2018 の複数行の属性は埋め込みの X の向きの角度 (0 なら文字の向き)
     const mtType = type === 2 || type === 3 ? R[21] : 1, tagRead = mtType <= 1 && (type === 2 || type === 3) ? DwgKernel.text(R, 22, b, r) : '', afRead = R[25];
     if (type === 2 || type === 3) {
       // 属性: R2010 以降は版 (R2018 は加えて種類)。隠す印 (フラグ 1) が立っていれば描かない
@@ -1755,7 +1755,7 @@ export class BaseDwgParser {
         // 【変更 0.10821】埋め込みの MTEXT・後ろの欄・タグの読みは dwg_ent.rs (text の続き)。止まった所は知らせの数に入れる (前は try)
         if (R[26] === 2) ParseWarn.skip("BaseDwgParser.attribMtext", DwgKernel.error(R[27], R));
         if (R[40] === 2) ParseWarn.skip("BaseDwgParser.attribMtextTail", DwgKernel.error(R[41], R));
-        const em = R[26] === 1 ? { ins: [R[28], R[29], R[30]], width: R[31], height: R[32], attachment: R[33], xdir: [R[34], R[35], R[36]], text: DwgKernel.text(R, 37, b, r) } : null;
+        const em = R[26] === 1 ? { ins: [R[28], R[29], R[30]], width: R[31], height: R[32], attachment: R[33], text: DwgKernel.text(R, 37, b, r) } : null;
         let tag: string | null = null, af = 0;
         if (R[40] === 1) {
           const tg = DwgKernel.text(R, 43, b, r);
@@ -1770,7 +1770,7 @@ export class BaseDwgParser {
         let txt = em?.text ? em.text : textVal;
         if (layoutOwned && tag !== null) txt = tag;   // 配置の空間の属性の定義はタグを出す (1 行と同じ)
         const at = em && Number.isFinite(em.ins[0]) ? em.ins : [insertPt[0], insertPt[1], 0];
-        const rot = em && (em.xdir[0] !== 0 || em.xdir[1] !== 0) ? Math.atan2(em.xdir[1], em.xdir[0]) * 180 / Math.PI : rotationAngle * 180 / Math.PI;
+        const rot = attRotDeg;
         const mt = new CadMtext(new Point2D(at[0], at[1]), em && em.height > 0 ? em.height : height, txt, rot, em ? em.width : 0, em && em.attachment >= 1 && em.attachment <= 9 ? em.attachment : 1, "", P0());
         DwgHelpers.flipOcs(mt, ex);
         return mt;
@@ -1788,7 +1788,7 @@ export class BaseDwgParser {
     }
     const pos = new Point2D(insertPt[0], insertPt[1]);
     const align = alignPt ? new Point2D(alignPt[0], alignPt[1]) : pos;
-    ent = new CadText(pos, height, textVal, rotationAngle * 180 / Math.PI, widthFactor > 0 ? widthFactor : 1.0, "", hAlign, vAlign, align, P0());
+    ent = new CadText(pos, height, textVal, rotDeg, widthFactor > 0 ? widthFactor : 1.0, "", hAlign, vAlign, align, P0());
     if (gen & 6) (ent as CadText).mirror = gen & 6;   // 【追加 0.952】DXF の 71 と同じ
     // 【追加 0.971】斜体の角度 (ラジアン)。DXF の 51 と同じに度で持つ
     // 【変更 0.977】左へ傾けた文字は 360° から引いた角度 (例 -15° は 345°) で書かれる。-180〜180 に直してから見る (0.976 は左へ傾けた文字をまっすぐに描いた)
@@ -1935,30 +1935,17 @@ export class BaseDwgParser {
   _entLeader(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】LEADER
     const v = this.ver, K = this._kernOf(o.r), R = K.body(45, o.r, v), P0 = entityP0;
     if (R[4] !== 0) return null;   // 点の数が範囲の外か、2 つ未満
-    const annType = R[2], pathType = R[3], n = R[12];   // 【変更 0.8204】注記の種類 (DXF の 73: 0 文字・1 公差・2 ブロック・3 無し) も使う
+    const pathType = R[3], n = R[12];   // 注記の種類 (R[2]、DXF の 73) は引っかけ線の計算 (leader_hook) が使う
     const F = kernelsF64(K.k);
     const verts = [];
     for (let i = 0; i < n; i++) verts.push(new CadPolyline.Vertex(new Point2D(F[2 * i], F[2 * i + 1]), 0));
     const ent = new CadPolyline(verts, false, P0());
     if (R[5] !== 0) { ParseWarn.skip("BaseDwgParser.leader", DwgKernel.error(R[5])); return ent; }
-    const xd = [R[6], R[7]], same = R[8] !== 0, arrow = R[9] !== 0, arrowType = R[10], asz = R[11];
+    const arrow = R[9] !== 0, asz = R[11];
     const pts = verts.map(x => x.point);
-      // 【追加 0.8204】引っかけ線 (文字へ水平に折れる短い線)。DWG は頂点に持たず、AutoCAD は描くときに足す (DXF には足した頂点を書く)。
-      //   R2000 からは印が無く、文字・公差の直線の引出線で最後の区間と X の向きの角度が 15° を超えるときに付く (acadrust の
-      //   derived_hookline_enabled、MPL-2.0 の情報)。R13・R14 は矢印の種類の 8。足す頂点は最後の頂点から X の逆向き (引っかけ線の向きの印が 1 なら X の向き) に矢印の大きさだけ離れた所。
-      //   0.8203 までは足さず、omd-test-drawings の ldrhook などで文字の前の短い水平の線が無かった
-    let hook: Point2D | null = null;
-    if (pathType !== 1 && pts.length >= 2 && (annType === 0 || annType === 1)) {
-      const a = pts[pts.length - 2], b = pts[pts.length - 1], sx = b.x - a.x, sy = b.y - a.y;
-      const xl = Math.hypot(xd[0], xd[1]), sl = Math.hypot(sx, sy);
-      if (xl > 1e-12 && sl > 1e-12) {
-        const ux = xd[0] / xl, uy = xd[1] / xl;
-        let ang = Math.acos(Math.max(-1, Math.min(1, (sx * ux + sy * uy) / sl))) * 180 / Math.PI;
-        if (ang > 90) ang = 180 - ang;
-        const on = v <= 14 ? (arrowType & 8) !== 0 : ang > 15 + 1e-8;
-        if (on) hook = same ? new Point2D(-ux, -uy) : new Point2D(ux, uy);
-      }
-    }
+    // 【追加 0.8204】引っかけ線 (文字へ水平に折れる短い線)。足すか・向きの計算は dwg_ent.rs の leader_hook (【変更 0.11541】0.11531 までの
+    //   凍結した写しは tests/unit/ref/dwg-ts/dwg-base.ts)。足す頂点は最後の頂点からこの向きに矢印の大きさだけ離れた所 (組み立ては後で)
+    const hook = R[13] === 1 ? new Point2D(R[14], R[15]) : null;
     this._pend = { kind: 'leader', leader: { pts, spline: pathType === 1, arrow, asz, hook } };
     return ent;
   }
