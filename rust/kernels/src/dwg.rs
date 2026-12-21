@@ -24,7 +24,7 @@ impl<'a> Rd<'a> {
 }
 
 /// R2004 以降の LZ77。warn に写す元が先頭より前を指した回数を数える (TS は 1 回ごとに ParseWarn.skip)。Err = 途中で終わっている
-fn lz77(comp: &[u8], dec: usize, warn: &mut usize) -> Result<Vec<u8>, ()> {
+pub(crate) fn lz77(comp: &[u8], dec: usize, warn: &mut usize) -> Result<Vec<u8>, ()> {
     let mut out = vec![0u8; dec];
     let mut r = Rd { s: comp, i: 0 };
     let (mut o, cap) = (0usize, dec);

@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { CadLine, EntityProperties, Point2D } from '../../src/cad-engine/index';
 import { DwgKernel } from '../../src/cad-engine/dwg-kernel';   // 【変更 0.11001】DwgBitReader は本体から外した
 import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { assembleVia } from './dwg-r2004-secs-make';   // 【変更 0.11441】assemblePages は部品に移した
 import { UserError } from '../../src/common/errors';
 
 /** ビットを順に書く道具 (dwg-0580.test.ts と同じ) */
@@ -28,15 +29,15 @@ class W {
 describe('区画のページの組み立て (仕様書 4.5・5)', () => {
   const pg = (start: number, ...v: number[]) => ({ data: new Uint8Array(v), start });
   test('書かれていない (0 だけの) ページの所は 0 で埋め、後ろのページは「始まりの位置」に置く', () => {
-    const out = DwgHelpers.assemblePages([pg(0, 1, 2), pg(4, 5, 6)], 6);
+    const out = assembleVia([pg(0, 1, 2), pg(4, 5, 6)], 6);
     expect([...out]).toEqual([1, 2, 0, 0, 5, 6]);
   });
   test('区画の大きさより後ろ (最後のページの詰め物) は切る', () => {
-    const out = DwgHelpers.assemblePages([pg(0, 1, 2, 3, 4), pg(4, 5, 6, 9, 9)], 6);
+    const out = assembleVia([pg(0, 1, 2, 3, 4), pg(4, 5, 6, 9, 9)], 6);
     expect([...out]).toEqual([1, 2, 3, 4, 5, 6]);
   });
   test('位置の記録がおかしい (重なる) ときは並んだ順につなぐ', () => {
-    const out = DwgHelpers.assemblePages([pg(0, 1, 2), pg(1, 3, 4)], 4);
+    const out = assembleVia([pg(0, 1, 2), pg(1, 3, 4)], 4);
     expect([...out]).toEqual([1, 2, 3, 4]);
   });
 });
@@ -64,17 +65,17 @@ describe('区画の表 (R2004 形式)', () => {
   const file = new Uint8Array(0x80);
   file.set([1, 2, 3, 4], 32);
   file.set([7, 8], 0x40 + 32);
-  const pages = new Map([[1, { addr: 0 }], [2, { addr: 0x40 }]]);
+  const pages = [{ id: 1, addr: 0 }, { id: 2, addr: 0x40 }];
   test('ページの位置どおりに組み立てる (間の 0 のページを埋める)', () => {
-    const secs = DwgHelpers.readR2004DataSections(file, map('AcDb:Handles', 0, [[1, 4, 0], [2, 2, 8]], 10), id => pages.get(id), ['AcDb:Handles']);
+    const secs = DwgHelpers.readR2004DataSections(file, map('AcDb:Handles', 0, [[1, 4, 0], [2, 2, 8]], 10), pages, ['AcDb:Handles']);
     expect([...secs.get('AcDb:Handles')!]).toEqual([1, 2, 3, 4, 0, 0, 0, 0, 7, 8]);
   });
   test('暗号化された区画 (Encrypted = 1) は、パスワードで保護されていると知らせる', () => {
-    expect(() => DwgHelpers.readR2004DataSections(file, map('AcDb:Handles', 1, [[1, 4, 0]], 4), id => pages.get(id), ['AcDb:Handles'])).toThrow(UserError);
+    expect(() => DwgHelpers.readR2004DataSections(file, map('AcDb:Handles', 1, [[1, 4, 0]], 4), pages, ['AcDb:Handles'])).toThrow(UserError);
     expect(DwgHelpers.encryptedError().message).toContain('パスワード');
   });
   test('使わない区画は暗号化されていても読み飛ばす', () => {
-    const secs = DwgHelpers.readR2004DataSections(file, map('AcDb:Preview', 1, [[1, 4, 0]], 4), id => pages.get(id), ['AcDb:Handles']);
+    const secs = DwgHelpers.readR2004DataSections(file, map('AcDb:Preview', 1, [[1, 4, 0]], 4), pages, ['AcDb:Handles']);
     expect(secs.size).toBe(0);
   });
 });

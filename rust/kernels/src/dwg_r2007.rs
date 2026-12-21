@@ -25,7 +25,7 @@ fn align8(x: f64) -> f64 { (to_i32(x + 7.0) & !7) as f64 }
 /// JS の ToIntegerOrInfinity
 fn to_int(x: f64) -> f64 { if x.is_nan() { 0.0 } else { x.trunc() } }
 /// JS の a.subarray(b, e) の (始まり, 終わり)。e = None は終わりまで
-fn sub(len: usize, b: f64, e: Option<f64>) -> (usize, usize) {
+pub(crate) fn sub(len: usize, b: f64, e: Option<f64>) -> (usize, usize) {
     let l = len as f64;
     let rel = |v: f64| { let v = to_int(v); if v < 0.0 { (l + v).max(0.0) } else { v.min(l) } };
     let s = rel(b);
