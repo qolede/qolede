@@ -535,7 +535,8 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
   // 位置は本文の左端から。文書F で一太郎の PDF と突き合わせ、0x2A の無い行も最初のタブ位置の倍数にそろっていたので、
   // 文書の中で最初に見つかった一覧の 1 つ目の位置を間隔として使う (一太郎文書ファイル解析フォルダの 解析_タブ位置.md)
   let tabMm: number | null = null;
-  const styleAt = (i: number) => charStyle(at(i));
+  let szOver: number | null = null;   // 【追加 0.11901】段落書式の先頭の記録 (1・2) の段落の字の大きさの目印 (7.001 pt)
+  const styleAt = (i: number) => { const l = charStyle(at(i)); if (szOver === null || l.sizePt !== undefined) return l; const o: JtdxCharStyle = {}; if (l.bold) o.bold = l.bold; if (l.italic) o.italic = l.italic; o.sizePt = szOver; return Object.assign(o, l); };   // キーの並びは Rust (bold・italic・sizePt・…) と同じにする
   // 字の並びを、書式ごとの区切りを付けて今の段落に足す (改行・改ページの予約も出す)
   function pushText(start: number, s: string) {
     let k = 0;
@@ -631,13 +632,16 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
     if (t.kind !== 'text') passBreaks(t.start);   // 【追加 0.351】
     if (t.kind === 'record' && t.cls === 0x0010) {
       let a = 'left', ind: JtdxIndent | null = null, fd: JtdxFeed | null = null, rowSpec: number | null = null, rr: ReturnType<typeof parseRules> | null = null, kinds: JtdxRuleKind[] | null = null;
+      let szo: number | null = null;
       for (const { tag, at: va, values } of paraTlv(t.payload || new Uint16Array(0))) {
-        if (tag === 0x20) fd = feedFromTlv(values);   // 【追加 0.261】改行幅
+        if (tag === 0x00 && (values[0] === 1 || values[0] === 2)) szo = 7.001;
+        else if (tag === 0x20) fd = feedFromTlv(values);   // 【追加 0.261】改行幅
         else if (tag === 0x26) ind = indentFromTlv(values);
         else if (tag === 0x24) a = ['left', 'center', 'right', 'distribute'][values[0] || 0] || 'other';   // 【変更 0.1021】3 は均等割付
         else if (tag === 0x8f) { rowSpec = values[0]; rr = parseRules(values); kinds = ruleKinds(at, t.start + 3 + va, values.length); }   // 【変更 0.261】線種も
         else if (tag === 0x2a && tabMm === null && values[0] === 1 && values[1] > 0 && values[3] > 0) tabMm = values[3] / 100;   // 【追加 0.262】タブ位置
       }
+      szOver = szo;
       if (rowSpec === null && !row && para.runs.length) {
         // 行の途中の行ヘッダ: 段落は続き、新しい状態は次の行から
         if (paraAlign === null) paraAlign = align;

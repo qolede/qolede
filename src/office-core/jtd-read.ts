@@ -18,7 +18,7 @@ export interface JtdSheet { name: string; dir?: string; bytes: Uint8Array | null
 // なるべく Rust/WebAssembly で。直すときに両方を触らずに済むように」)。それぞれの説明も jtd_read.rs に移した。結果は 0.10652 までと同じ。
 // 0.10652 までの TypeScript は tests/unit/ref/jtd-read-ts.ts に凍結してある。ここは流れを渡し、返った値で物を作るだけ
 export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes?: Uint8Array | null, embeds?: JtdPart[], link?: JtdLink | null, presses?: JtdPart[],
-  viewStyles?: Uint8Array | null, fontBytes?: Uint8Array | null, headerBytes?: Uint8Array | null, lineMarkBytes?: Uint8Array | null) {   // 【変更 0.351】lineMarkBytes: /LineMark   // 【変更 0.260】viewStyles: 用紙 (/DocumentViewStyles) (0.261 fontBytes: /Font、0.267 headerBytes: /Header)
+  viewStyles?: Uint8Array | null, fontBytes?: Uint8Array | null, headerBytes?: Uint8Array | null, lineMarkBytes?: Uint8Array | null, layoutStyle?: Uint8Array | null) {   // 【変更 0.351】lineMarkBytes: /LineMark   // 【変更 0.260】viewStyles: 用紙 (/DocumentViewStyles) (0.261 fontBytes: /Font、0.267 headerBytes: /Header)
     // 【変更 0.254】link: { info, frame } (0.255 presses: 図形 [{ n, bytes }])   // 【変更 0.252】embeds: [{ n, bytes }] (埋め込みの番号と中身)
   const es = embeds || [], ps = presses || [];
   const r = jtdRead({ body: bytes, fragments: isFragments, boxText: boxBytes, info: link?.info, frame: link?.frame, box: link?.box, bg: link?.bg, note: link?.note,
@@ -26,6 +26,24 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
   if ('error' in r) throw new OfficeError(r.error);
   const { tokens, blocks, boxes } = r;
   const formatted: any = r.formatted ? JtdX.formattedOf(r.formatted as never, link?.bg) : null;   // 【追加 0.260】書式付きの本文 { blocks, page, … } (読めないときは null)
+  // 【試作】段落スタイル (/TextLayoutStyle) の行送り (mm)。番号 ('1' = 0x31…) → mm。字の大きさが 7 pt の段落の行の高さに使う
+  if (formatted && formatted.page && layoutStyle) {
+    const s = layoutStyle, feeds: Record<number, number> = {};
+    for (let i = 0; i + 40 < s.length; i++) {
+      if (!(s[i] === 0x55 && s[i + 1] === 0x55 && s[i + 2] === 0 && s[i + 3] === 0x61)) continue;
+      const id = s[i + 18] * 256 + s[i + 19] - 0x30;
+      for (let j = i + 22; j + 12 < s.length && !(s[j] === 0x55 && s[j + 1] === 0x55); j++) {
+        if (s[j] === 0x50 && s[j + 1] === 6 && s[j + 2] === 0 && s[j + 3] === 0x0a && s[j + 7] === 8) { feeds[id] = (s[j + 8] * 256 + s[j + 9]) / 100; break; }
+      }
+    }
+    formatted.page.styleFeedMm = feeds;
+  }
+  // 【試作】段落書式の先頭の記録 (1・2) の段落の字は、Rust が 7.001 pt の目印で返す。段落スタイルの記録が読めたときだけ 7 pt にし、読めないときは目印を消す
+  if (formatted) {
+    const sf = formatted.page && formatted.page.styleFeedMm, has = !!sf && (sf[1] > 0 || sf[2] > 0);
+    const fix = (ps: any[]) => { for (const p of ps) for (const r of (p.runs || [])) if (r.style && r.style.sizePt === 7.001) { if (has) r.style.sizePt = 7; else delete r.style.sizePt; } };
+    for (const b of formatted.blocks || []) { if (b.type === 'table') { for (const row of b.rows) for (const c of row.cells) fix(c.paragraphs); } else fix([b]); }
+  }
   const images: any[] = [], vectors: any[] = [];
   const snapTexts: { n: number; texts: any[] }[] = [];   // 【追加 0.268】図 (JSSnapShot32) の中の文字 [{ n, texts }]
   for (const i of r.embedOrder) {   // 埋め込みの画像 (番号順)
