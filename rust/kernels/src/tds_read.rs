@@ -19,12 +19,12 @@ static mut OBJS: Vec<Obj> = Vec::new();
 static mut LISTS: Vec<Vec<u32>> = Vec::new();   // tds_use の後の組ごとの面の並び (使い済みの面を除いたもの)
 static mut CUR: usize = 0;
 
-fn u16le(b: &[u8], o: usize) -> u16 { u16::from_le_bytes([b[o], b[o + 1]]) }
-fn u32le(b: &[u8], o: usize) -> u32 { u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) }
-fn f32le(b: &[u8], o: usize) -> f32 { f32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) }
-fn ns(v: f64) -> String { if v == 0.0 && v.is_sign_negative() { "-0".into() } else { js_num_str(v) } }
-fn put(o: &mut String, v: f64) { xml::json_str(o, &xml::u(&ns(v))); }
-fn json_s(s: &mut String, t: &str) { xml::json_str(s, &xml::u(t)); }
+fn u16le(b: &[u8], o: usize) -> u16 { u16::from_le_bytes([b[o], b[o + 1]]) }   // 位置 o の 16 ビット整数 (リトルエンディアン)
+fn u32le(b: &[u8], o: usize) -> u32 { u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) }   // 位置 o の 32 ビット整数 (リトルエンディアン)
+fn f32le(b: &[u8], o: usize) -> f32 { f32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) }   // 位置 o の 32 ビット浮動小数 (リトルエンディアン)
+fn ns(v: f64) -> String { if v == 0.0 && v.is_sign_negative() { "-0".into() } else { js_num_str(v) } }   // 数を文字列にする (-0 は "-0")
+fn put(o: &mut String, v: f64) { xml::json_str(o, &xml::u(&ns(v))); }   // 数を文字列にして JSON の文字列として足す
+fn json_s(s: &mut String, t: &str) { xml::json_str(s, &xml::u(t)); }   // 文字列 t を JSON の文字列として足す
 
 /// Math.max・Math.min (NaN があれば NaN)
 fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) } }
@@ -68,7 +68,7 @@ impl Rd<'_> {
         }
         best
     }
-    fn percent(&self, mut o: usize, lim: usize) -> Option<f64> {
+    fn percent(&self, mut o: usize, lim: usize) -> Option<f64> {   // o から lim までの記録をたどり、割合の値 (0x0030・0x0031) を % から 0〜1 にして返す
         while o + 6 <= lim {
             let (id, len) = self.head(o);
             if len < 6 || o + len > lim { break; }

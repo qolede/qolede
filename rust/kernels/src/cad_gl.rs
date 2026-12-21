@@ -9,8 +9,8 @@ use crate::cad_draw::{scene_ref, Scene, HEAD, K_ARC, K_CIRCLE, K_GROUP, K_JS, K_
 
 #[link(wasm_import_module = "env")]
 extern "C" {
-    fn js_sin(x: f64) -> f64;
-    fn js_cos(x: f64) -> f64;
+    fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
+    fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ
 }
 fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }   // JS の Math.sin (結果を JS と同じにするため JS 側を呼ぶ)
 fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }   // JS の Math.cos (結果を JS と同じにするため JS 側を呼ぶ)
@@ -36,11 +36,11 @@ fn inst() -> &'static mut Vec<f32> { unsafe { &mut *std::ptr::addr_of_mut!(INST)
 fn js() -> &'static mut Vec<u32> { unsafe { &mut *std::ptr::addr_of_mut!(JS) } }   // 静的な JS を返す
 
 #[no_mangle]
-pub extern "C" fn cad_gl_inst_ptr() -> *const f32 { inst().as_ptr() }
+pub extern "C" fn cad_gl_inst_ptr() -> *const f32 { inst().as_ptr() }   // 描画用の実体データの先頭の位置
 #[no_mangle]
-pub extern "C" fn cad_gl_inst_len() -> usize { inst().len() }
+pub extern "C" fn cad_gl_inst_len() -> usize { inst().len() }   // 描画用の実体データの長さ
 #[no_mangle]
-pub extern "C" fn cad_gl_js_ptr() -> *const u32 { js().as_ptr() }
+pub extern "C" fn cad_gl_js_ptr() -> *const u32 { js().as_ptr() }   // JS へ渡す番号の並びの先頭の位置
 #[no_mangle]
 pub extern "C" fn cad_gl_js_len() -> usize { js().len() }
 /// 作った並びを放す (大きいので、GPU に送った後は持たない)
@@ -53,12 +53,12 @@ struct B<'a> {
     layer: f32, color: f32, pat: f32, lw: f32, lts: f32,
 }
 impl B<'_> {
-    fn seg(&mut self, x0: f64, y0: f64, x1: f64, y1: f64, dash: f64, ext: f32) {
+    fn seg(&mut self, x0: f64, y0: f64, x1: f64, y1: f64, dash: f64, ext: f32) {   // 線分 1 本を出力へ足す (原点 ox,oy を引いた座標・破線・端の延長つき)
         self.o.extend_from_slice(&[T_SEG, self.layer, self.color, self.pat,
             (x0 - self.ox) as f32, (y0 - self.oy) as f32, (x1 - self.ox) as f32, (y1 - self.oy) as f32, 0.0, 0.0, 0.0, 0.0,
             self.lw, dash as f32, self.lts, ext]);
     }
-    fn fill(&mut self, t: f32, p: [(f64, f64); 4]) {
+    fn fill(&mut self, t: f32, p: [(f64, f64); 4]) {   // 塗り (四角形) 1 つを出力へ足す (原点を引いた 4 点)
         self.o.extend_from_slice(&[t, self.layer, self.color, -1.0,
             (p[0].0 - self.ox) as f32, (p[0].1 - self.oy) as f32, (p[1].0 - self.ox) as f32, (p[1].1 - self.oy) as f32,
             (p[2].0 - self.ox) as f32, (p[2].1 - self.oy) as f32, (p[3].0 - self.ox) as f32, (p[3].1 - self.oy) as f32,

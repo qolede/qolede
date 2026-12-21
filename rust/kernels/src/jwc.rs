@@ -18,16 +18,16 @@ const PRESETS_AT: usize = 1709;
 
 pub(crate) type R<T> = Result<T, (u8, String)>;   // 失敗は (状態の値 1 か 2, 知らせの文)
 fn unsupported(at: usize, field: &str, why: &str) -> (u8, String) { (1, format!("対応していない作りの JWC です ({}、{} バイト目: {})", field, at, why)) }   // 知らせの文を作る: unsupported = 対応していない作り、invalid = 壊れている、eof = 途中で終わっている
-fn invalid(at: usize, field: &str, why: &str) -> (u8, String) { (2, format!("JWC の記録が壊れています ({}、{} バイト目: {})", field, at, why)) }
-fn eof(at: usize, field: &str) -> (u8, String) { (2, format!("JWC が途中で終わっています ({}、{} バイト目)", field, at)) }
+fn invalid(at: usize, field: &str, why: &str) -> (u8, String) { (2, format!("JWC の記録が壊れています ({}、{} バイト目: {})", field, at, why)) }   // 記録が壊れているときの誤り (種類 2 と知らせの文)
+fn eof(at: usize, field: &str) -> (u8, String) { (2, format!("JWC が途中で終わっています ({}、{} バイト目)", field, at)) }   // 途中で終わっているときの誤り (種類 2 と知らせの文)
 
 struct B<'a> { u8: &'a [u8] }   // バイトの読み手。足りなければ「途中で終わっている」、数は有限でなければ壊れとする (field はどの欄かを知らせに出す名前)
 impl<'a> B<'a> {
-    fn need(&self, at: usize, n: usize, field: &str) -> R<()> { if at + n > self.u8.len() { Err(eof(at, field)) } else { Ok(()) } }
-    fn u8at(&self, at: usize, field: &str) -> R<u8> { self.need(at, 1, field)?; Ok(self.u8[at]) }
-    fn u16(&self, at: usize, field: &str) -> R<u32> { self.need(at, 2, field)?; Ok(u16::from_le_bytes([self.u8[at], self.u8[at + 1]]) as u32) }
-    fn u32(&self, at: usize, field: &str) -> R<u32> { self.need(at, 4, field)?; Ok(u32::from_le_bytes([self.u8[at], self.u8[at + 1], self.u8[at + 2], self.u8[at + 3]])) }
-    fn f32(&self, at: usize, field: &str) -> R<f64> {
+    fn need(&self, at: usize, n: usize, field: &str) -> R<()> { if at + n > self.u8.len() { Err(eof(at, field)) } else { Ok(()) } }   // 位置 at から n バイト読めるか確かめる (足りなければ誤り)
+    fn u8at(&self, at: usize, field: &str) -> R<u8> { self.need(at, 1, field)?; Ok(self.u8[at]) }   // 位置 at の 1 バイト
+    fn u16(&self, at: usize, field: &str) -> R<u32> { self.need(at, 2, field)?; Ok(u16::from_le_bytes([self.u8[at], self.u8[at + 1]]) as u32) }   // 位置 at の 16 ビット整数 (リトルエンディアン)
+    fn u32(&self, at: usize, field: &str) -> R<u32> { self.need(at, 4, field)?; Ok(u32::from_le_bytes([self.u8[at], self.u8[at + 1], self.u8[at + 2], self.u8[at + 3]])) }   // 位置 at の 32 ビット整数 (リトルエンディアン)
+    fn f32(&self, at: usize, field: &str) -> R<f64> {   // 位置 at の 32 ビット浮動小数を f64 にして返す
         let v = f32::from_bits(self.u32(at, field)?) as f64;
         if !v.is_finite() { return Err(invalid(at, field, "数が有限でない")); }
         Ok(v)

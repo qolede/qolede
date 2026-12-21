@@ -21,16 +21,16 @@ const NAME: [(&str, &str); 16] = [("barChart", "棒グラフ"), ("bar3DChart", "
     ("surfaceChart", "等高線グラフ"), ("surface3DChart", "等高線グラフ")];
 const DEFAULT_ACCENTS: [&str; 6] = ["#4472C4", "#ED7D31", "#A5A5A5", "#FFC000", "#5B9BD5", "#70AD47"];
 
-fn kind_of(n: &[u16]) -> Option<&'static str> { KIND.iter().find(|k| eq(n, k.0)).map(|k| k.1) }
-fn starts(n: &[u16], p: &str) -> bool { n.len() >= p.len() && eq(&n[..p.len()], p) }
-fn ends(n: &[u16], p: &str) -> bool { n.len() >= p.len() && eq(&n[n.len() - p.len()..], p) }
+fn kind_of(n: &[u16]) -> Option<&'static str> { KIND.iter().find(|k| eq(n, k.0)).map(|k| k.1) }   // 要素名からグラフの種類を引く
+fn starts(n: &[u16], p: &str) -> bool { n.len() >= p.len() && eq(&n[..p.len()], p) }   // 名前 n が p で始まるか
+fn ends(n: &[u16], p: &str) -> bool { n.len() >= p.len() && eq(&n[n.len() - p.len()..], p) }   // 名前 n が p で終わるか
 fn has_ci(n: &[u16], p: &str) -> bool {   // /p/i (p は小文字の ASCII)
     let l: Vec<u16> = n.iter().map(|&c| if (0x41..=0x5A).contains(&c) { c + 32 } else { c }).collect();
     let p = u(p);
     l.windows(p.len()).any(|w| w == &p[..])
 }
-fn val<'a>(d: &'a Doc, el: Option<usize>, name: &str) -> Option<&'a [u16]> { oa(d, kid(d, el, name), "val") }
-fn flag(d: &Doc, el: Option<usize>, name: &str, dflt: bool) -> bool {
+fn val<'a>(d: &'a Doc, el: Option<usize>, name: &str) -> Option<&'a [u16]> { oa(d, kid(d, el, name), "val") }   // 要素 name の val 属性
+fn flag(d: &Doc, el: Option<usize>, name: &str, dflt: bool) -> bool {   // 要素 name の真偽の値 (要素があって val が無ければ true、無ければ dflt)
     let Some(e) = kid(d, el, name) else { return dflt };
     match oa(d, Some(e), "val") { None => true, Some(v) => eq(v, "1") || eq(v, "true") }
 }
@@ -94,7 +94,7 @@ fn cache_of(d: &Doc, r: Option<usize>, lim: &Lim) -> Result<Cache, Bad> {
     }
     Ok(Cache { vals, code: kid(d, Some(cache), "formatCode").map(|f| d.text(f)) })
 }
-fn to_num(s: &Option<S>) -> Option<f64> {
+fn to_num(s: &Option<S>) -> Option<f64> {   // 文字列を数にする (空や有限でない数は None)
     let s = s.as_ref()?;
     if trim(s).is_empty() { return None; }
     let n = js_number(s);
@@ -128,7 +128,7 @@ fn sp_color(d: &Doc, sp: Option<usize>, th: Option<&Theme>, line_first: bool) ->
 struct Ser { name: S, values: Vec<Option<f64>>, xs: Option<Vec<f64>>, color: Option<S>, kind: Option<&'static str>, stack_false: bool,
     labels: Option<Labels>, axis2: bool, marks: Option<bool>, line_false: bool, point_colors: Option<Vec<Option<S>>> }
 
-fn s_opt(s: &mut String, v: &Option<S>) { match v { Some(v) => json_str(s, v), None => s.push_str("null") } }
+fn s_opt(s: &mut String, v: &Option<S>) { match v { Some(v) => json_str(s, v), None => s.push_str("null") } }   // 文字列があれば JSON の文字列、無ければ null で足す
 
 /// readDmlChart (Ok(None) = グラフでない)。JSON を s に書く
 fn read_chart(d: &Doc, th: Option<&Theme>, lim: &Lim, s: &mut String) -> Result<bool, Bad> {

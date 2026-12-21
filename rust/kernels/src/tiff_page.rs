@@ -111,8 +111,8 @@ fn next2(u8s: &[u8], w: usize, h: usize) -> Vec<u8> {   // NeXT 方式の圧縮 
 // ---- 値の読み取り ----------------------------------------------------------------------------------
 #[inline]
 fn bit_at(b: &[u8], bit: u64) -> u64 { let i = (bit >> 3) as usize; if i < b.len() { ((b[i] >> (7 - (bit & 7))) & 1) as u64 } else { 0 } }
-fn read_bits(b: &[u8], mut bit: u64, n: u32) -> u64 { let mut v = 0u64; for _ in 0..n { v = v * 2 + bit_at(b, bit); bit += 1; } v }
-fn write_bits(b: &mut [u8], mut bit: u64, n: u32, v: u64) {
+fn read_bits(b: &[u8], mut bit: u64, n: u32) -> u64 { let mut v = 0u64; for _ in 0..n { v = v * 2 + bit_at(b, bit); bit += 1; } v }   // ビット位置 bit から n ビットを数として読む
+fn write_bits(b: &mut [u8], mut bit: u64, n: u32, v: u64) {   // ビット位置 bit に n ビットの数 v を書く
     for k in (0..n).rev() {
         let one = (v >> k) & 1;
         let i = (bit >> 3) as usize;
@@ -121,14 +121,14 @@ fn write_bits(b: &mut [u8], mut bit: u64, n: u32, v: u64) {
         bit += 1;
     }
 }
-fn half_to_num(h: u32) -> f64 {
+fn half_to_num(h: u32) -> f64 {   // 16 ビット浮動小数を数にする
     let (e, m) = ((h >> 10) & 31, (h & 1023) as f64);
     let sg = if h & 32768 != 0 { -1.0 } else { 1.0 };
     if e == 0 { return sg * m * 2f64.powi(-24); }
     if e == 31 { return if m != 0.0 { f64::NAN } else { sg * f64::INFINITY }; }
     sg * (1.0 + m / 1024.0) * 2f64.powi(e as i32 - 15)
 }
-fn fp24_to_num(v: u32) -> f64 {
+fn fp24_to_num(v: u32) -> f64 {   // 24 ビット浮動小数を数にする
     let (e, m) = ((v >> 16) & 127, (v & 65535) as f64);
     let sg = if v & 0x800000 != 0 { -1.0 } else { 1.0 };
     if e == 0 { return sg * m * 2f64.powi(-62 - 16); }
@@ -261,9 +261,9 @@ fn unpack_odd(b: &[u8], row_samples: usize, rows: usize, bps: u32, sfmt: u32) ->
 #[derive(Clone, Copy)]
 struct Ycc { lr: f64, lg: f64, lb: f64, lg_t: bool, rb: [f64; 6], cond: [bool; 3] }
 impl Ycc {
-    fn from(p: &[f64]) -> Ycc { Ycc { lr: p[0], lg: p[1], lb: p[2], lg_t: p[3] != 0.0, rb: [p[4], p[5], p[6], p[7], p[8], p[9]], cond: [p[10] != 0.0, p[11] != 0.0, p[12] != 0.0] } }
+    fn from(p: &[f64]) -> Ycc { Ycc { lr: p[0], lg: p[1], lb: p[2], lg_t: p[3] != 0.0, rb: [p[4], p[5], p[6], p[7], p[8], p[9]], cond: [p[10] != 0.0, p[11] != 0.0, p[12] != 0.0] } }   // 引数の並びから YCbCr の変換の係数を作る
     #[inline]
-    fn rgb(&self, yv: f64, cbv: f64, crv: f64) -> [u8; 3] {
+    fn rgb(&self, yv: f64, cbv: f64, crv: f64) -> [u8; 3] {   // Y・Cb・Cr から RGB の 3 バイトにする
         let code = |c: f64, k: usize, cr: f64| if self.cond[k] { (c - self.rb[2 * k]) * cr / (self.rb[2 * k + 1] - self.rb[2 * k]) } else { 0.0 };
         let y = code(yv, 0, 255.0);
         let cb = code(cbv, 1, 127.0);

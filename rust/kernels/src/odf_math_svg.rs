@@ -36,13 +36,13 @@ fn parse(t: &[u16]) -> Option<N> {
     if stack.is_empty() { root } else { None }
 }
 
-fn push(o: &mut Vec<u16>, s: &str) { o.extend(s.encode_utf16()); }
-fn esc_text(o: &mut Vec<u16>, s: &[u16], attr: bool) {
+fn push(o: &mut Vec<u16>, s: &str) { o.extend(s.encode_utf16()); }   // 文字列 s を UTF-16 で足す
+fn esc_text(o: &mut Vec<u16>, s: &[u16], attr: bool) {   // XML の特殊文字を書き換えて足す (attr のときは " も)
     for &c in s {
         match c { 0x26 => push(o, "&amp;"), 0x3C => push(o, "&lt;"), 0x3E => push(o, "&gt;"), 0x22 if attr => push(o, "&quot;"), _ => o.push(c) }
     }
 }
-fn math_string(o: &mut Vec<u16>, m: &N) {
+fn math_string(o: &mut Vec<u16>, m: &N) {   // 要素 m の開始タグ (名前と属性) を文字列にして足す
     o.push(0x3C); o.extend_from_slice(&m.tag);
     for (k, v) in &m.attrs { o.push(0x20); o.extend_from_slice(k); push(o, "=\""); esc_text(o, v, true); o.push(0x22); }
     if m.tag == u("math") { push(o, " xmlns=\"http://www.w3.org/1998/Math/MathML\""); }
@@ -51,17 +51,17 @@ fn math_string(o: &mut Vec<u16>, m: &N) {
     push(o, "</"); o.extend_from_slice(&m.tag); o.push(0x3E);
 }
 
-fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a > b { a } else { b } }
-fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a < b { a } else { b } }
+fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a > b { a } else { b } }   // JS の Math.max と同じ (どちらかが NaN なら NaN)
+fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a < b { a } else { b } }   // JS の Math.min と同じ (どちらかが NaN なら NaN)
 #[derive(Clone, Copy)]
 struct Ext { h: f64, w: f64 }
-fn extent_c(c: &C, depth: usize) -> Ext {
+fn extent_c(c: &C, depth: usize) -> Ext {   // 子 1 つ (文字か要素) の高さ・幅の見積り
     match c {
         C::T(t) => { let tt = trim(t); let (mut i, mut n) = (0, 0usize); while i < tt.len() { i += cp_at(tt, i).1; n += 1; } Ext { h: 1.2, w: jmax(0.3, n as f64 * 0.62) } }
         C::E(m) => extent(m, depth),
     }
 }
-fn extent(m: &N, depth: usize) -> Ext {
+fn extent(m: &N, depth: usize) -> Ext {   // 要素 m の高さ・幅の見積り (入れ子が 64 を超えたら既定の大きさ)
     if depth > 64 { return Ext { h: 1.2, w: 1.0 }; }
     let k: Vec<Ext> = m.kids.iter().map(|x| extent_c(x, depth + 1)).collect();
     let sum = |a: &[Ext]| a.iter().fold(0.0, |t, x| t + x.w);

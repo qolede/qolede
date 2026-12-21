@@ -41,20 +41,20 @@ pub(crate) struct Tok<'a> { pub(crate) kind: u32, pub(crate) a: u32, pub(crate) 
 
 struct State { out: Vec<Block>, cur: Vec<Item>, table: Option<Vec<Vec<Vec<Block>>>>, row: Option<Vec<Vec<Block>>>, cell: Option<Vec<Block>> }
 impl State {
-    fn target(&mut self) -> &mut Vec<Block> { match self.cell.as_mut() { Some(c) => c, None => &mut self.out } }
-    fn end(&mut self) { let items = std::mem::take(&mut self.cur); self.target().push(Block::Para(items)); }
-    fn end_cell(&mut self) {
+    fn target(&mut self) -> &mut Vec<Block> { match self.cell.as_mut() { Some(c) => c, None => &mut self.out } }   // いまの書き込み先 (セルの中ならそのセル、そうでなければ本文)
+    fn end(&mut self) { let items = std::mem::take(&mut self.cur); self.target().push(Block::Para(items)); }   // いまの段落を閉じて書き込み先に足す
+    fn end_cell(&mut self) {   // セルを閉じて行に足す (中身が空なら空の段落を 1 つ入れる)
         if let Some(c) = self.cell.as_ref() {
             if !self.cur.is_empty() || c.is_empty() { self.end(); }
             let c = self.cell.take().unwrap();
             if let Some(r) = self.row.as_mut() { r.push(c); }
         }
     }
-    fn end_row(&mut self) {
+    fn end_row(&mut self) {   // 行を閉じて表に足す
         self.end_cell();
         if let Some(r) = self.row.take() { if let Some(t) = self.table.as_mut() { t.push(r); } }
     }
-    fn end_table(&mut self, toks: &[Tok]) {
+    fn end_table(&mut self, toks: &[Tok]) {   // 表を閉じて本文に足す (中身がすべて空の表は足さない)
         self.end_row();
         if let Some(t) = self.table.take() { if !t.is_empty() && !table_blank(&t, toks) { self.out.push(Block::Table(t)); } }
     }
@@ -169,7 +169,7 @@ pub(crate) fn write_blocks(o: &mut Vec<u8>, blocks: &[Block], toks: &[Tok]) {
     o.push(b']');
 }
 
-pub(crate) fn toks_of<'a>(raw: &[[u32; 4]], text: &'a [u16]) -> Vec<Tok<'a>> {
+pub(crate) fn toks_of<'a>(raw: &[[u32; 4]], text: &'a [u16]) -> Vec<Tok<'a>> {   // 生の (種類・値・文字の範囲) の並びから、文字の断片つきの記号の並びを作る
     let sl = |s: u32, n: u32| -> &'a [u16] { let s = (s as usize).min(text.len()); &text[s..(s + n as usize).min(text.len())] };
     raw.iter().map(|t| match t[0] {
         0 => Tok { kind: 0, a: 0, b: 0, text: sl(t[1], t[2]) },
@@ -268,7 +268,7 @@ pub(crate) fn layout_boxes(d: &[u8], scan: u32, limit: u32, shown: bool) -> (Vec
 /// 【追加 0.10731】段落・表から見えている文字だけ (jtd.ts の textOf。ルビは親文字)
 pub(crate) fn text_of(blocks: &[Block], toks: &[Tok]) -> Vec<u16> {
     let mut s: Vec<u16> = Vec::new();
-    fn walk(s: &mut Vec<u16>, blocks: &[Block], toks: &[Tok]) {
+    fn walk(s: &mut Vec<u16>, blocks: &[Block], toks: &[Tok]) {   // ブロックをたどって文字を s に足す
         for b in blocks {
             match b {
                 Block::Para(items) => for x in items { s.extend_from_slice(item_text(x, toks)); },
