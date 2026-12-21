@@ -6,15 +6,15 @@
 
 use crate::xml::{js_ws, json_str, trim};
 
-fn u(s: &str) -> Vec<u16> { s.encode_utf16().collect() }
-fn latin1(b: &[u8], from: usize, len: usize) -> Vec<u16> { let e = b.len().min(from.saturating_add(len)); if from >= e { Vec::new() } else { b[from..e].iter().map(|&c| c as u16).collect() } }
-fn sjis16(b: &[u8]) -> Vec<u16> { crate::textdec::td(b, &u("shift_jis"), false).unwrap_or_default() }
-fn dig(c: u16) -> bool { (0x30..=0x39).contains(&c) }
-fn lower(c: u16) -> u16 { if (0x41..=0x5A).contains(&c) { c + 32 } else { c } }
-fn at_ci(s: &[u16], i: usize, w: &str) -> bool { let w = u(w); i + w.len() <= s.len() && (0..w.len()).all(|k| lower(s[i + k]) == lower(w[k])) }
-fn at(s: &[u16], i: usize, w: &str) -> bool { let w = u(w); i + w.len() <= s.len() && s[i..i + w.len()] == w[..] }
-fn ws(s: &[u16], mut i: usize) -> usize { while i < s.len() && js_ws(s[i]) { i += 1; } i }
-fn jstr(o: &mut String, v: Option<&[u16]>) { match v { Some(v) => json_str(o, v), None => o.push_str("null") } }
+fn u(s: &str) -> Vec<u16> { s.encode_utf16().collect() }   // &str を UTF-16 の列にする
+fn latin1(b: &[u8], from: usize, len: usize) -> Vec<u16> { let e = b.len().min(from.saturating_add(len)); if from >= e { Vec::new() } else { b[from..e].iter().map(|&c| c as u16).collect() } }   // バイト列の一部を Latin-1 として UTF-16 にする
+fn sjis16(b: &[u8]) -> Vec<u16> { crate::textdec::td(b, &u("shift_jis"), false).unwrap_or_default() }   // バイト列を Shift_JIS として UTF-16 にする (失敗したら空)
+fn dig(c: u16) -> bool { (0x30..=0x39).contains(&c) }   // ASCII の数字か
+fn lower(c: u16) -> u16 { if (0x41..=0x5A).contains(&c) { c + 32 } else { c } }   // ASCII の大文字を小文字にする
+fn at_ci(s: &[u16], i: usize, w: &str) -> bool { let w = u(w); i + w.len() <= s.len() && (0..w.len()).all(|k| lower(s[i + k]) == lower(w[k])) }   // s の位置 i が w と (大文字小文字を区別せず) 一致するか
+fn at(s: &[u16], i: usize, w: &str) -> bool { let w = u(w); i + w.len() <= s.len() && s[i..i + w.len()] == w[..] }   // s の位置 i が w と一致するか
+fn ws(s: &[u16], mut i: usize) -> usize { while i < s.len() && js_ws(s[i]) { i += 1; } i }   // 位置 i から空白を読み飛ばした位置
+fn jstr(o: &mut String, v: Option<&[u16]>) { match v { Some(v) => json_str(o, v), None => o.push_str("null") } }   // 文字か null を JSON で足す
 
 /// binaryDxfAcadVer
 fn bin_dxf_ver(b: &[u8]) -> Option<Vec<u16>> {
@@ -180,7 +180,7 @@ fn pixel_size(b: &[u8], mode: u32) -> Option<(f64, f64)> {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn file_head(kind: u32, p: *const u8, n: usize, mode: u32) {
+pub unsafe extern "C" fn file_head(kind: u32, p: *const u8, n: usize, mode: u32) {   // ファイルの頭 (kind の形式) を読んで見出しの情報を結果に出す
     let b: &[u8] = if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) };
     let mut o = String::new();
     match kind {

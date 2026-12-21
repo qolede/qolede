@@ -15,19 +15,19 @@ use std::vec::Vec;
 #[derive(Clone, Copy)]
 struct Tiff<'a> { b: &'a [u8], le: bool }
 impl<'a> Tiff<'a> {
-    fn u16(&self, o: u64) -> Option<u32> {
+    fn u16(&self, o: u64) -> Option<u32> {   // 位置 o の 16 ビット (ファイルのバイト順。範囲外は None)
         if o.checked_add(2)? > self.b.len() as u64 { return None; }
         let o = o as usize;
         let (a, c) = (self.b[o] as u32, self.b[o + 1] as u32);
         Some(if self.le { a | (c << 8) } else { (a << 8) | c })
     }
-    fn u32(&self, o: u64) -> Option<u32> {
+    fn u32(&self, o: u64) -> Option<u32> {   // 位置 o の 32 ビット (範囲外は None)
         if o.checked_add(4)? > self.b.len() as u64 { return None; }
         let o = o as usize;
         let s = [self.b[o], self.b[o + 1], self.b[o + 2], self.b[o + 3]];
         Some(if self.le { u32::from_le_bytes(s) } else { u32::from_be_bytes(s) })
     }
-    fn i32(&self, o: u64) -> Option<i32> { self.u32(o).map(|v| v as i32) }
+    fn i32(&self, o: u64) -> Option<i32> { self.u32(o).map(|v| v as i32) }   // 位置 o の符号つき 32 ビット
 }
 
 // ---- exif_read・exif_finish (属性の欄などの Exif) ------------------------------------------------
@@ -63,7 +63,7 @@ const GPS_NAMES: &[(u16, &str)] = &[
 /// 【変更 0.3891】向きの名前 (鏡に映した向き 2・4・5・7 も)
 const ORIENT_NAMES: [&str; 8] = ["通常", "左右反転", "180°回転", "上下反転", "左右反転・反時計回り90°", "時計回り90°", "左右反転・時計回り90°", "反時計回り90°"];
 
-fn name_of(group: u8, tag: u32) -> Option<&'static str> {
+fn name_of(group: u8, tag: u32) -> Option<&'static str> {   // タグ番号 tag の名前 (group 1 は GPS)
     let t = if group == 1 { GPS_NAMES } else { TAG_NAMES };
     t.iter().find(|x| x.0 as u32 == tag).map(|x| x.1)
 }
@@ -200,7 +200,7 @@ fn pretty(tag: u32, v: JV) -> JV {
 fn exposure(a: u32, b: u32) -> String {
     if a >= b { return format!("{} 秒", js_num(js_round(a as f64 / b as f64 * 100.0) / 100.0)); }
     if a == 0 { return "0 秒".into(); }
-    fn g(x: u32, y: u32) -> u32 { if y != 0 { g(y, x % y) } else { x } }
+    fn g(x: u32, y: u32) -> u32 { if y != 0 { g(y, x % y) } else { x } }   // 最大公約数
     let d = g(a, b);
     format!("{}/{} 秒", a / d, b / d)
 }
@@ -209,8 +209,8 @@ fn exposure(a: u32, b: u32) -> String {
 #[derive(Default)]
 struct Obj(Vec<(&'static str, JV)>);
 impl Obj {
-    fn set(&mut self, k: &'static str, v: JV) { match self.0.iter_mut().find(|x| x.0 == k) { Some(x) => x.1 = v, None => self.0.push((k, v)) } }
-    fn get(&self, k: &str) -> Option<&JV> { self.0.iter().find(|x| x.0 == k).map(|x| &x.1) }
+    fn set(&mut self, k: &'static str, v: JV) { match self.0.iter_mut().find(|x| x.0 == k) { Some(x) => x.1 = v, None => self.0.push((k, v)) } }   // キー k に値を入れる (あれば替える)
+    fn get(&self, k: &str) -> Option<&JV> { self.0.iter().find(|x| x.0 == k).map(|x| &x.1) }   // キー k の値を引く
 }
 
 /// GPS の緯度・経度・高度・方角を、度と向き (N/S・E/W) の読める文字にする (前の Exif._formatGps)
@@ -242,7 +242,7 @@ fn format_gps(g: &Obj, out: &mut Obj) {
     }
 }
 
-fn json_str(o: &mut String, s: &str) {
+fn json_str(o: &mut String, s: &str) {   // 文字を JSON の引用符つきで足す
     o.push('"');
     for c in s.chars() {
         match c {
@@ -253,7 +253,7 @@ fn json_str(o: &mut String, s: &str) {
     }
     o.push('"');
 }
-fn json_num(o: &mut String, x: f64) {
+fn json_num(o: &mut String, x: f64) {   // 数を JSON に足す (有限でなければ null)
     if !x.is_finite() { o.push_str("null"); return; }   // ここには来ない (値はどれも有限)
     if x == 0.0 && x.is_sign_negative() { o.push_str("-0"); return; }
     o.push_str(&js_num(x));
@@ -267,7 +267,7 @@ static mut PENDING_TEXTS: usize = 0;
 
 /// 1 項目の値 (前の Exif._value と同じ)。読めない (知らない型・外) なら None
 enum Val<'a> { Ascii(&'a [u8], bool), Utf8(&'a [u8]), Nums(Vec<f64>) }
-fn value<'a>(t: &Tiff<'a>, base: u64, entry: u64, typ: u32, num: u32) -> Option<Val<'a>> {
+fn value<'a>(t: &Tiff<'a>, base: u64, entry: u64, typ: u32, num: u32) -> Option<Val<'a>> {   // IFD の項目 (型 typ・個数 num) の値を読む
     let sz: u64 = match typ { 1 | 2 | 7 | 129 => 1, 3 => 2, 4 | 9 => 4, 5 | 10 => 8, _ => return None };
     let total = sz * num as u64;
     let len = t.b.len() as u64;

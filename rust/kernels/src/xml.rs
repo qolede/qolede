@@ -15,24 +15,24 @@ pub(crate) enum Child { E(usize), T(Vec<u16>), C(Vec<u16>) }   // 要素・文�
 pub(crate) struct Elem { pub qname: Vec<u16>, pub local: Vec<u16>, pub ns: Option<usize>, pub attrs: Vec<Attr>, pub kids: Vec<Child>, pub parent: Option<usize>, pub span: (usize, usize) }
 pub(crate) struct Doc { pub els: Vec<Elem>, pub root: Option<usize>, pub broken: bool, pub nss: Vec<Vec<u16>> }
 
-pub(crate) fn u(s: &str) -> Vec<u16> { s.encode_utf16().collect() }
-pub(crate) fn eq(a: &[u16], b: &str) -> bool { a.len() == b.len() && a.iter().zip(b.bytes()).all(|(&x, y)| x == y as u16) }
+pub(crate) fn u(s: &str) -> Vec<u16> { s.encode_utf16().collect() }   // &str を UTF-16 の列にする
+pub(crate) fn eq(a: &[u16], b: &str) -> bool { a.len() == b.len() && a.iter().zip(b.bytes()).all(|(&x, y)| x == y as u16) }   // UTF-16 の列 a が文字列 b と等しいか
 fn ws(c: u16) -> bool { matches!(c, 0x20 | 0x09 | 0x0A | 0x0D) }
 /// XML 1.0 (第 5 版) の NameStartChar (コロンは除く。サロゲートは 10000〜EFFFF の字として通す)
 fn name_start(c: u16) -> bool {
     matches!(c, 0x41..=0x5A | 0x61..=0x7A | 0x5F | 0xC0..=0xD6 | 0xD8..=0xF6 | 0xF8..=0x2FF | 0x370..=0x37D | 0x37F..=0x1FFF | 0x200C..=0x200D
         | 0x2070..=0x218F | 0x2C00..=0x2FEF | 0x3001..=0xD7FF | 0xD800..=0xDFFF | 0xF900..=0xFDCF | 0xFDF0..=0xFFFD)
 }
-fn name_char(c: u16) -> bool { name_start(c) || matches!(c, 0x2D | 0x2E | 0x30..=0x39 | 0xB7 | 0x300..=0x36F | 0x203F..=0x2040) }
+fn name_char(c: u16) -> bool { name_start(c) || matches!(c, 0x2D | 0x2E | 0x30..=0x39 | 0xB7 | 0x300..=0x36F | 0x203F..=0x2040) }   // XML の名前の字として使えるか
 fn name_stop(c: u16) -> bool { ws(c) || matches!(c, 0x2F | 0x3E | 0x3D | 0x3C | 0x22 | 0x27 | 0x26) }   // / > = < " ' &
 
 struct Ps<'a> { s: &'a [u16], p: usize }
 struct Bad;
 impl Ps<'_> {
-    fn at(&self, k: usize) -> Option<u16> { self.s.get(self.p + k).copied() }
-    fn starts(&self, t: &str) -> bool { t.encode_utf16().enumerate().all(|(k, c)| self.at(k) == Some(c)) }
-    fn skip_ws(&mut self) { while self.at(0).is_some_and(ws) { self.p += 1; } }
-    fn find(&mut self, t: &str) -> Result<usize, Bad> {
+    fn at(&self, k: usize) -> Option<u16> { self.s.get(self.p + k).copied() }   // いまの位置から k 字先の字
+    fn starts(&self, t: &str) -> bool { t.encode_utf16().enumerate().all(|(k, c)| self.at(k) == Some(c)) }   // いまの位置が t で始まるか
+    fn skip_ws(&mut self) { while self.at(0).is_some_and(ws) { self.p += 1; } }   // 空白を読み飛ばす
+    fn find(&mut self, t: &str) -> Result<usize, Bad> {   // いまの位置以降で t を探して位置を返す (無ければエラー)
         let t: Vec<u16> = t.encode_utf16().collect();
         let mut q = self.p;
         while q + t.len() <= self.s.len() { if self.s[q..q + t.len()] == t[..] { return Ok(q); } q += 1; }
@@ -142,7 +142,7 @@ fn xml_decl(ps: &mut Ps) -> Result<(), Bad> {
     }
 }
 
-fn ns_id(d: &mut Doc, v: &[u16]) -> usize {
+fn ns_id(d: &mut Doc, v: &[u16]) -> usize {   // 名前空間 URI v の番号を返す (無ければ表に足す)
     if let Some(k) = d.nss.iter().position(|x| x == v) { return k; }
     d.nss.push(v.to_vec());
     d.nss.len() - 1
@@ -329,7 +329,7 @@ impl Doc {
         let Some(e) = e else { return Vec::new() };
         self.els[e].kids.iter().filter_map(|c| match c { Child::E(k) if name.is_none_or(|n| eq(&self.els[*k].local, n)) => Some(*k), _ => None }).collect()
     }
-    pub(crate) fn kid(&self, e: Option<usize>, name: &str) -> Option<usize> {
+    pub(crate) fn kid(&self, e: Option<usize>, name: &str) -> Option<usize> {   // 要素 e の子のうち名前 name の最初のもの
         let e = e?;
         self.els[e].kids.iter().find_map(|c| match c { Child::E(k) if eq(&self.els[*k].local, name) => Some(*k), _ => None })
     }
@@ -371,7 +371,7 @@ pub(crate) use crate::jsutil::json_num_push as json_num;
 
 /// JS の String.prototype.trim の空白
 pub(crate) fn js_ws(c: u16) -> bool { crate::jsutil::js_ws(char::from_u32(c as u32).unwrap_or('\0')) }   // 【変更 0.9839】jsutil.rs の js_ws (1 か所)
-pub(crate) fn trim(s: &[u16]) -> &[u16] {
+pub(crate) fn trim(s: &[u16]) -> &[u16] {   // 前後の空白を除く
     let (mut a, mut b) = (0, s.len());
     while a < b && js_ws(s[a]) { a += 1; }
     while b > a && js_ws(s[b - 1]) { b -= 1; }

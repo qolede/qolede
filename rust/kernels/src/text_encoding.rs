@@ -10,7 +10,7 @@ use crate::{bytes, text_clear, text_push, text_push_u16, OUT_F64};
 use crate::mime::{js_space, lower, td, trim};
 
 type S = Vec<u16>;
-fn s(a: &str) -> S { a.encode_utf16().collect() }
+fn s(a: &str) -> S { a.encode_utf16().collect() }   // &str を UTF-16 の列にする
 
 /// TextDecoder が label を知っていれば、その本当の名前 (encoding)。【変更 0.10041】encoding_rs (textdec.rs)
 use crate::textdec::td_enc;
@@ -80,14 +80,14 @@ fn fpos(u: &[u8], c: u8, from: usize) -> Option<usize> {
 
 // ---- 正規表現の写し (i は ASCII の大文字・小文字を問わない。JS の i は 0x80 以上の字を ASCII に重ねない) ----
 fn word(c: u16) -> bool { matches!(c, 0x30..=0x39 | 0x41..=0x5A | 0x61..=0x7A | 0x5F) }
-fn ci_at(h: &[u16], i: usize, a: &str) -> bool {
+fn ci_at(h: &[u16], i: usize, a: &str) -> bool {   // h の位置 i が a と (ASCII の大文字小文字を区別せず) 一致するか
     let b = a.as_bytes();
     i + b.len() <= h.len() && h[i..i + b.len()].iter().zip(b).all(|(&c, &x)| c < 0x80 && (c as u8).to_ascii_lowercase() == x)
 }
 /// 位置 i の後ろが語の境 (前の字は語の字)
 fn wb_after(h: &[u16], i: usize) -> bool { i >= h.len() || !word(h[i]) }
-fn skip_sp(h: &[u16], mut i: usize) -> usize { while i < h.len() && js_space(h[i]) { i += 1; } i }
-fn is_q(c: u16) -> bool { c == b'\'' as u16 || c == b'"' as u16 }
+fn skip_sp(h: &[u16], mut i: usize) -> usize { while i < h.len() && js_space(h[i]) { i += 1; } i }   // 位置 i から空白を読み飛ばした位置
+fn is_q(c: u16) -> bool { c == b'\'' as u16 || c == b'"' as u16 }   // 引用符 (' か ") か
 
 /// xmlDeclRawEncoding: /^\s*<\?xml\b[^?]*?\bencoding\s*=\s*['"]([^'"]+)['"]/i の 1 つ目の組
 fn xml_decl_raw(h: &[u16]) -> Option<&[u16]> {
@@ -273,7 +273,7 @@ fn jis_escapes(s: &[u8]) -> u32 {
     }
     found
 }
-fn euc_never(s: &[u8], cut: bool) -> bool {
+fn euc_never(s: &[u8], cut: bool) -> bool {   // EUC-JP として現れない並びがあるか (cut なら末尾の 1 バイトは除く)
     let n = s.len() - if cut && !s.is_empty() { 1 } else { 0 };
     s[..n].iter().any(|&b| (0x80..=0xA0).contains(&b) && b != 0x8E && b != 0x8F)
 }
@@ -338,7 +338,7 @@ fn utf16_plausible(s8: &[u8]) -> Option<&'static str> {
 
 /// 答え (文字コード・理由・ASCII だけか)
 struct Guess { enc: S, why: String, ascii: bool }
-fn g(enc: &str, why: &str) -> Guess { Guess { enc: s(enc), why: why.to_string(), ascii: false } }
+fn g(enc: &str, why: &str) -> Guess { Guess { enc: s(enc), why: why.to_string(), ascii: false } }   // 符号化 enc と理由 why の推定結果を作る
 
 /// 先頭だけで決まるもの (BOM・XML・HTML の meta)
 fn head_guess(u: &[u8]) -> Option<Guess> {
@@ -399,14 +399,14 @@ fn finish(w: &[u8], cut: bool) -> Guess {
     if few(&sj) { return g("shift_jis", &format!("推定 (Shift_JIS として読めない所が {} か所)", sj.bad)); }
     g("shift_jis", "推定できないので既定の Shift_JIS")
 }
-fn put_guess(r: Guess) -> u32 {
+fn put_guess(r: Guess) -> u32 {   // 推定結果を結果に出して 1 を返す
     text_clear();
     text_push_u16(&r.enc);
     text_push(&r.why);
     unsafe { OUT_F64 = vec![r.enc.len() as f64, r.why.encode_utf16().count() as f64, r.ascii as u32 as f64]; }
     0
 }
-fn need(off: f64, len: f64) -> u32 { unsafe { OUT_F64 = vec![off, len]; } 1 }
+fn need(off: f64, len: f64) -> u32 { unsafe { OUT_F64 = vec![off, len]; } 1 }   // もっと読む必要がある (位置と長さ) と JS に知らせて 1 を返す
 
 /// 見る範囲を選ぶ途中 (呼び直しの間に持つ)
 struct Det { phase: u32, last_nl: f64, a: Option<Guess> }
@@ -519,8 +519,8 @@ fn display_name(e: &[u16]) -> Option<&'static str> {
     None
 }
 
-fn out(t: Option<S>) -> i32 { text_clear(); match t { Some(u) => { text_push_u16(&u); u.len() as i32 } None => -1 } }
-fn out_str(t: Option<&str>) -> i32 { out(t.map(s)) }
+fn out(t: Option<S>) -> i32 { text_clear(); match t { Some(u) => { text_push_u16(&u); u.len() as i32 } None => -1 } }   // 文字 (無ければ -1) を文字の置き場に出して長さを返す
+fn out_str(t: Option<&str>) -> i32 { out(t.map(s)) }   // &str 版の out
 
 /// 小さな確かめ。op 0〜7 と 13・14 は p・n がバイト、8〜12 は UTF-16 の単位 (n は単位の数)。文字の答えは OUT_TEXT に置いて長さ (無ければ -1)
 ///   0 bomEncoding 1 xmlUtf16NoBom 2 xmlHeadEncoding 3 htmlMetaEncoding 4 trimUtf8Tail (末尾から落とすバイトの数。p は末尾の 4 バイトまで)
@@ -564,7 +564,7 @@ fn utf8_lossy(b: &[u8]) -> S {
     if b.len() >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF { t[1..].to_vec() } else { t }
 }
 const CP437_HI: &str = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u{A0}";
-fn cp437(b: &[u8]) -> S {
+fn cp437(b: &[u8]) -> S {   // CP437 のバイト列を文字にする
     let hi: Vec<u16> = CP437_HI.encode_utf16().collect();
     b.iter().map(|&c| if c < 0x80 { c as u16 } else { hi[(c - 0x80) as usize] }).collect()
 }
