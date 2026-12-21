@@ -8,14 +8,14 @@ use std::sync::OnceLock;
 
 #[link(wasm_import_module = "env")]
 extern "C" {
-    fn js_sin(x: f64) -> f64;
-    fn js_cos(x: f64) -> f64;
-    fn js_sinh(x: f64) -> f64;
-    fn js_cosh(x: f64) -> f64;
-    fn js_asin(x: f64) -> f64;
-    fn js_atan(x: f64) -> f64;
-    fn js_atanh(x: f64) -> f64;
-    fn js_pow(x: f64, y: f64) -> f64;
+    fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
+    fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ
+    fn js_sinh(x: f64) -> f64;   // JS の Math.sinh を呼ぶ
+    fn js_cosh(x: f64) -> f64;   // JS の Math.cosh を呼ぶ
+    fn js_asin(x: f64) -> f64;   // JS の Math.asin を呼ぶ
+    fn js_atan(x: f64) -> f64;   // JS の Math.atan を呼ぶ
+    fn js_atanh(x: f64) -> f64;   // JS の Math.atanh を呼ぶ
+    fn js_pow(x: f64, y: f64) -> f64;   // JS の Math.pow を呼ぶ
 }
 fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }   // JS の Math.sin (結果を JS と同じにするため JS 側を呼ぶ)
 fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }   // JS の Math.cos (結果を JS と同じにするため JS 側を呼ぶ)

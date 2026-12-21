@@ -18,8 +18,8 @@ const THUMB_MAX_BYTES: usize = 8 << 20;
 /// 画像の幅・高さの上限 (DIB と PNG)
 const THUMB_MAX_SIDE: i64 = 4096;
 
-fn u32le(b: &[u8], p: usize) -> u32 { u32::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) }
-fn u32be(b: &[u8], p: usize) -> u32 { u32::from_be_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) }
+fn u32le(b: &[u8], p: usize) -> u32 { u32::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) }   // 位置 p の 32 ビット整数 (リトルエンディアン)
+fn u32be(b: &[u8], p: usize) -> u32 { u32::from_be_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) }   // 位置 p の 32 ビット整数 (ビッグエンディアン)
 
 /// DWG の先頭 (17 バイト以上) から、画像の置き場の位置。R13 より前・DWG でなければ -1
 #[no_mangle]
@@ -58,7 +58,7 @@ pub unsafe extern "C" fn cad_dwg_pick(data: *const u8, len: usize, file_size: f6
     }
 }
 
-fn is_png(b: &[u8]) -> bool {
+fn is_png(b: &[u8]) -> bool {   // PNG の頭 (署名と IHDR) として正しいか
     if b.len() <= 24 || b[0] != 0x89 || b[1] != 0x50 || b[2] != 0x4E || b[3] != 0x47 { return false; }
     if &b[12..16] != b"IHDR" { return false; }
     let w = u32be(b, 16) as i64;
@@ -77,9 +77,9 @@ fn trim(mut s: &[u8]) -> &[u8] {
     while let [r @ .., l] = s { if ws(*l) { s = r } else { break } }
     s
 }
-fn hexv(c: u8) -> u8 { match c { b'0'..=b'9' => c - b'0', b'a'..=b'f' => c - b'a' + 10, _ => c - b'A' + 10 } }
+fn hexv(c: u8) -> u8 { match c { b'0'..=b'9' => c - b'0', b'a'..=b'f' => c - b'a' + 10, _ => c - b'A' + 10 } }   // 16 進の 1 文字の値
 
-fn dxf_tail(tail: &[u8], binary: bool) -> Option<Vec<u8>> {
+fn dxf_tail(tail: &[u8], binary: bool) -> Option<Vec<u8>> {   // DXF の末尾から THUMBNAILIMAGE の画像データ (16 進または 2 進) を取り出す
     const KEY: &[u8] = b"THUMBNAILIMAGE";
     if tail.len() < KEY.len() { return None; }
     let mut at: Option<usize> = None;
@@ -157,7 +157,7 @@ pub unsafe extern "C" fn cad_dxf_tail(data: *const u8, len: usize, binary: u32) 
 
 #[derive(Clone, Copy)]
 struct Mask { m: u32, s: u32, max: u64 }
-fn mask(m: u32) -> Mask {
+fn mask(m: u32) -> Mask {   // 色のビットマスク m から、右へずらす量・最大値を求める
     if m == 0 { return Mask { m: 0, s: 0, max: 0 }; }
     let s = m.trailing_zeros();
     let n = 32 - (m >> s).leading_zeros();

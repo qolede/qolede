@@ -18,7 +18,7 @@ impl Tags {
     fn get(&self, t: u32) -> Option<&Vec<f64>> { self.0.iter().find(|x| x.0 == t).map(|x| &x.1) }
     /// JS の first(tags, tag, dflt): 値があれば最初の 1 つ
     fn first(&self, t: u32, d: f64) -> f64 { match self.get(t) { Some(v) if !v.is_empty() => v[0], _ => d } }
-    fn len(&self, t: u32) -> usize { self.get(t).map_or(0, |v| v.len()) }
+    fn len(&self, t: u32) -> usize { self.get(t).map_or(0, |v| v.len()) }   // タグ t の値の個数
 }
 /// f64 の並びからタグを読む ([数, (タグ, 個数, 値…)…])。返すのは (タグ, 次の位置)
 fn read_tags(d: &[f64], mut p: usize) -> (Tags, usize) {
@@ -52,7 +52,7 @@ fn sub_index(v: f64, len: usize) -> usize {
     let r = if t < 0.0 { (l + t).max(0.0) } else { t.min(l) };
     r as usize
 }
-fn sub(u8: &[u8], a: f64, b: f64) -> &[u8] {
+fn sub(u8: &[u8], a: f64, b: f64) -> &[u8] {   // u8 の a 以上 b 未満の範囲 (添字は JS の slice と同じに丸める)
     let s = sub_index(a, u8.len());
     let e = sub_index(b, u8.len());
     if e > s { &u8[s..e] } else { &[] }
@@ -156,7 +156,7 @@ struct Plan {
 }
 struct Lim { ccitt_px: f64, color_px: f64, pixels: f64, decode_bytes: f64, blocks: f64 }
 
-fn plan(tags: &Tags, w: f64, h: f64, le: bool, file_len: f64, lim: &Lim) -> Option<Plan> {
+fn plan(tags: &Tags, w: f64, h: f64, le: bool, file_len: f64, lim: &Lim) -> Option<Plan> {   // タグを調べて PDF に埋め込む方針を決める (埋め込めない形なら None)
     let comp = tags.first(259, 1.0);
     if ![1.0, 2.0, 3.0, 4.0, 5.0, 7.0, 8.0, 32946.0, 32773.0].contains(&comp) { return None; }
     let ccitt = comp == 2.0 || comp == 3.0 || comp == 4.0;
@@ -241,7 +241,7 @@ fn plan(tags: &Tags, w: f64, h: f64, le: bool, file_len: f64, lim: &Lim) -> Opti
 }
 
 struct MaskPlan { comp: f64, bps: f64, offsets: Vec<f64>, counts: Vec<f64> }
-fn mask_plan(t: &Tags, mh: f64, pl: &Plan, file_len: f64) -> Option<MaskPlan> {
+fn mask_plan(t: &Tags, mh: f64, pl: &Plan, file_len: f64) -> Option<MaskPlan> {   // マスク画像を PDF に埋め込む方針を決める
     let comp = t.first(259, 1.0);
     let bps = t.first(258, 1.0);
     if ![1.0, 5.0, 8.0, 32946.0, 32773.0].contains(&comp) || (bps != 1.0 && bps != 8.0) || t.first(277, 1.0) != 1.0 { return None; }
@@ -267,8 +267,8 @@ fn mask_plan(t: &Tags, mh: f64, pl: &Plan, file_len: f64) -> Option<MaskPlan> {
 // ---- PDF を書く ------------------------------------------------------------------------------------
 struct Pdf { out: Vec<u8>, xref: Vec<usize> }
 impl Pdf {
-    fn push(&mut self, b: &[u8]) { self.out.extend_from_slice(b); }
-    fn obj(&mut self, n: usize, body: &[&[u8]]) {
+    fn push(&mut self, b: &[u8]) { self.out.extend_from_slice(b); }   // バイト列 b を出力へ足す
+    fn obj(&mut self, n: usize, body: &[&[u8]]) {   // PDF のオブジェクト n を書き (位置を xref に控える)
         if self.xref.len() <= n { self.xref.resize(n + 1, 0); }
         self.xref[n] = self.out.len();
         self.push(format!("{} 0 obj\n", n).as_bytes());

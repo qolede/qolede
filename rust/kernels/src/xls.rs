@@ -23,14 +23,14 @@ use crate::doc::push_utf16;
 /// CONTINUE をまたいで読む (xls_book.rs の Seg と同じ。xls.ts の SegReader)
 struct Seg<'a> { segs: Vec<&'a [u8]>, si: usize, p: usize }
 impl<'a> Seg<'a> {
-    fn next(&mut self) -> Option<&'a [u8]> {
+    fn next(&mut self) -> Option<&'a [u8]> {   // いまの続き (セグメント) の次の読める位置へ進み、そのバイト列を返す (無ければ None)
         while self.si < self.segs.len() && self.p >= self.segs[self.si].len() { self.si += 1; self.p = 0; }
         self.segs.get(self.si).copied()
     }
-    fn u8(&mut self) -> Option<u32> { let s = self.next()?; let v = s[self.p]; self.p += 1; Some(v as u32) }
-    fn u16(&mut self) -> Option<u32> { Some(self.u8()? | (self.u8()? << 8)) }
-    fn u32(&mut self) -> Option<u32> { Some(self.u16()? | (self.u16()? << 16)) }
-    fn chars(&mut self, mut cch: u64, mut high: u8, out: &mut Vec<u16>) {
+    fn u8(&mut self) -> Option<u32> { let s = self.next()?; let v = s[self.p]; self.p += 1; Some(v as u32) }   // 1 バイト読む
+    fn u16(&mut self) -> Option<u32> { Some(self.u8()? | (self.u8()? << 8)) }   // 2 バイト (リトルエンディアン) 読む
+    fn u32(&mut self) -> Option<u32> { Some(self.u16()? | (self.u16()? << 16)) }   // 4 バイト (リトルエンディアン) 読む
+    fn chars(&mut self, mut cch: u64, mut high: u8, out: &mut Vec<u16>) {   // 文字を cch 個読んで out に足す (high は 1 文字 2 バイトか 1 バイトかの印、続きをまたぐ)
         while cch > 0 {
             let mut s = self.segs.get(self.si).copied();
             if let Some(x) = s {
@@ -79,7 +79,7 @@ fn biff5_bytes(d: &[u8], off: usize, short: bool) -> &[u8] {
 }
 /// 文字を置き場に入れて位置を返す (4 バイトの長さ + 中身)
 fn put_bytes(blob: &mut Vec<u8>, b: &[u8]) -> f64 { let off = blob.len(); blob.extend_from_slice(&(b.len() as u32).to_le_bytes()); blob.extend_from_slice(b); off as f64 }
-fn put_u16(blob: &mut Vec<u8>, s: &[u16]) -> f64 {
+fn put_u16(blob: &mut Vec<u8>, s: &[u16]) -> f64 {   // UTF-16 の文字列を長さ付きで blob に足し、その先頭の位置を返す
     let off = blob.len();
     blob.extend_from_slice(&((s.len() * 2) as u32).to_le_bytes());
     for c in s { blob.extend_from_slice(&c.to_le_bytes()); }
@@ -129,7 +129,7 @@ fn hlink_url(d: &[u8]) -> Option<Option<Vec<u16>>> {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn xls_sheet(data: *const u8, len: usize, start: usize, b5: u32) -> u32 {
+pub unsafe extern "C" fn xls_sheet(data: *const u8, len: usize, start: usize, b5: u32) -> u32 {   // シート 1 枚の記録を start から読んで結果を作る
     let u = bytes(data, len);
     let b5 = b5 != 0;
     let out = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
