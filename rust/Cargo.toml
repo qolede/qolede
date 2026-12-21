@@ -18,6 +18,13 @@ strip = true
 opt-level = "s"
 [profile.release.package."*"]
 opt-level = "s"
+# 【追加 0.11371】計算の芯 (kernels) も大きさを優先する ("s")。Chromium はメインスレッドで 8 MB (8,388,608 バイト) を超える wasm を
+# 同期に組み立てる (new WebAssembly.Module) ことも、起こす (new WebAssembly.Instance) こともできず、0.11331 (8,394,978 バイト) から
+# 本体で部品を使う所 (3DGS など) が RangeError で止まっていた。kernels は呼ぶ所が同期なので、組み立てを非同期にするだけでは足りない。
+# "s" で 8.42 MB → 6.0 MB。結果は同じ (浮動小数の計算は最適化で変わらない)。DWG の読み込みは見本 20 個の合計で 6 % ほど遅くなった。
+# 上限は tests/unit/kernels-size.test.ts と tests/regress/kernels-sync-smoke.mjs で確かめる
+[profile.release.package.kernels]
+opt-level = "s"
 # 【追加 0.9951】Deflate の展開 (zlib-rs) は速さを優先する ("s" だと 3 の 1.6 倍ほどかかった)。kernels と sevenz (7z の Deflate) が使う
 [profile.release.package.zlib-rs]
 opt-level = 3
