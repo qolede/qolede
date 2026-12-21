@@ -29,19 +29,19 @@ pub(crate) struct Lim { figures: usize, cmds: i64, depth: i64, side: i64, chars:
 
 struct B<'a>(&'a [u8]);
 impl B<'_> {
-    fn ok(&self, o: i64, n: i64) -> bool { o >= 0 && o + n <= self.0.len() as i64 }
-    fn be16(&self, o: i64) -> Option<i64> { if self.ok(o, 2) { let p = o as usize; Some(((self.0[p] as i64) << 8) | self.0[p + 1] as i64) } else { None } }
-    fn le16(&self, o: i64) -> Option<i64> { if self.ok(o, 2) { let p = o as usize; Some(self.0[p] as i64 | ((self.0[p + 1] as i64) << 8)) } else { None } }
-    fn bei(&self, o: i64) -> Option<i64> { if self.ok(o, 4) { let p = o as usize; Some(i32::from_be_bytes([self.0[p], self.0[p + 1], self.0[p + 2], self.0[p + 3]]) as i64) } else { None } }
-    fn lei(&self, o: i64) -> Option<i64> { if self.ok(o, 4) { let p = o as usize; Some(i32::from_le_bytes([self.0[p], self.0[p + 1], self.0[p + 2], self.0[p + 3]]) as i64) } else { None } }
+    fn ok(&self, o: i64, n: i64) -> bool { o >= 0 && o + n <= self.0.len() as i64 }   // 位置 o から n バイト読めるか
+    fn be16(&self, o: i64) -> Option<i64> { if self.ok(o, 2) { let p = o as usize; Some(((self.0[p] as i64) << 8) | self.0[p + 1] as i64) } else { None } }   // 位置 o の符号なし 16 ビット (ビッグエンディアン)
+    fn le16(&self, o: i64) -> Option<i64> { if self.ok(o, 2) { let p = o as usize; Some(self.0[p] as i64 | ((self.0[p + 1] as i64) << 8)) } else { None } }   // 位置 o の符号なし 16 ビット (リトルエンディアン)
+    fn bei(&self, o: i64) -> Option<i64> { if self.ok(o, 4) { let p = o as usize; Some(i32::from_be_bytes([self.0[p], self.0[p + 1], self.0[p + 2], self.0[p + 3]]) as i64) } else { None } }   // 位置 o の符号つき 32 ビット (ビッグエンディアン)
+    fn lei(&self, o: i64) -> Option<i64> { if self.ok(o, 4) { let p = o as usize; Some(i32::from_le_bytes([self.0[p], self.0[p + 1], self.0[p + 2], self.0[p + 3]]) as i64) } else { None } }   // 位置 o の符号つき 32 ビット (リトルエンディアン)
     fn at(&self, o: i64) -> i64 { if o >= 0 && (o as usize) < self.0.len() { self.0[o as usize] as i64 } else { 0 } }
     /// 00 BB GG RR の色。読めなければ黒
     fn bgr(&self, o: i64) -> String {
         if o + 4 <= self.0.len() as i64 { let p = o as usize; format!("#{:02x}{:02x}{:02x}", self.0[p + 3], self.0[p + 2], self.0[p + 1]) } else { "#000000".to_string() }
     }
-    fn len(&self) -> i64 { self.0.len() as i64 }
+    fn len(&self) -> i64 { self.0.len() as i64 }   // バイト列の長さ
 }
-fn clamp(v: i64, lo: i64, hi: i64) -> i64 { hi.min(lo.max(v)) }
+fn clamp(v: i64, lo: i64, hi: i64) -> i64 { hi.min(lo.max(v)) }   // v を lo〜hi に収める
 
 struct Out<'a> { s: String, cmds: i64, ids: i64, bm: &'a [u8], lim: Lim }
 impl Out<'_> { fn full(&self) -> bool { self.cmds > self.lim.cmds || self.s.len() > self.lim.chars } }
@@ -262,7 +262,7 @@ fn figure_box(b: &B, o: i64) -> Option<BoxR> {
 /// 図形 1 つ。w・h: 大きさ (1/100 mm)。alt: 手前の形の外形で描いたもの (その形の中にある線のとき)
 struct Fig { w: i64, h: i64, svg: String, alt: Option<(i64, i64, String)> }
 
-fn make(bx: &BoxR, body: &str, lim: &Lim) -> Option<(i64, i64, String)> {
+fn make(bx: &BoxR, body: &str, lim: &Lim) -> Option<(i64, i64, String)> {   // 枠 bx と中身 body から図を作る (幅・高さが上限 lim.side 以上なら None)
     let (w, h) = (1.max(bx[2] - bx[0]), 1.max(bx[3] - bx[1]));
     if w >= lim.side || h >= lim.side { return None; }
     let pad = 20;
@@ -304,8 +304,8 @@ fn json_str(o: &mut String, s: &str) {
     o.push('"');
 }
 
-pub(crate) fn lim_of(l: &[u32; 6]) -> Lim { Lim { figures: l[0] as usize, cmds: l[1] as i64, depth: l[2] as i64, side: l[3] as i64, chars: l[4] as usize, pixels: l[5] as i64 } }
-pub(crate) unsafe fn lims(p: *const u8) -> [u32; 6] { let s = bytes(p, 24); let w = |i: usize| u32::from_le_bytes([s[i * 4], s[i * 4 + 1], s[i * 4 + 2], s[i * 4 + 3]]); [w(0), w(1), w(2), w(3), w(4), w(5)] }
+pub(crate) fn lim_of(l: &[u32; 6]) -> Lim { Lim { figures: l[0] as usize, cmds: l[1] as i64, depth: l[2] as i64, side: l[3] as i64, chars: l[4] as usize, pixels: l[5] as i64 } }   // 6 つの数から上限 (Lim) を作る
+pub(crate) unsafe fn lims(p: *const u8) -> [u32; 6] { let s = bytes(p, 24); let w = |i: usize| u32::from_le_bytes([s[i * 4], s[i * 4 + 1], s[i * 4 + 2], s[i * 4 + 3]]); [w(0), w(1), w(2), w(3), w(4), w(5)] }   // JS から渡された 24 バイトの上限を読む
 
 /// 【jtd_figures】FDMVector (data) と FDMBitmap (bm) の図形 → [{ w, h, svg, alt: [w, h, svg] | null }] の JSON。
 /// lim は u32 LE × 6 (JTD_FIGURES・JTD_FIGURE_CMDS・JTD_FIGURE_DEPTH・JTD_FIGURE_SIDE・JTD_FIGURE_SVG_CHARS・JTD_TEXTURE_PIXELS)

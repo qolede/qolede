@@ -22,15 +22,15 @@ type R<T> = Result<T, Eof>;
 /// CONTINUE をまたいで読む (0.9826 までの SegReader と同じ)
 struct Seg<'a> { segs: Vec<&'a [u8]>, si: usize, p: usize }
 impl<'a> Seg<'a> {
-    fn new(segs: Vec<&'a [u8]>) -> Self { Seg { segs, si: 0, p: 0 } }
-    fn next(&mut self) -> Option<&'a [u8]> {
+    fn new(segs: Vec<&'a [u8]>) -> Self { Seg { segs, si: 0, p: 0 } }   // レコードの断片の並び (続きレコード) から読み手を作る
+    fn next(&mut self) -> Option<&'a [u8]> {   // いまの断片の残り (終わっていれば次の断片) を返す
         while self.si < self.segs.len() && self.p >= self.segs[self.si].len() { self.si += 1; self.p = 0; }
         self.segs.get(self.si).copied()
     }
-    fn u8(&mut self) -> R<u32> { let s = self.next().ok_or(Eof)?; let v = s[self.p]; self.p += 1; Ok(v as u32) }
-    fn u16(&mut self) -> R<u32> { Ok(self.u8()? | (self.u8()? << 8)) }
-    fn u32(&mut self) -> R<u32> { Ok(self.u16()? | (self.u16()? << 16)) }
-    fn skip(&mut self, mut n: u64) {
+    fn u8(&mut self) -> R<u32> { let s = self.next().ok_or(Eof)?; let v = s[self.p]; self.p += 1; Ok(v as u32) }   // 1 バイト読む (終わりなら Eof)
+    fn u16(&mut self) -> R<u32> { Ok(self.u8()? | (self.u8()? << 8)) }   // 16 ビットを読む
+    fn u32(&mut self) -> R<u32> { Ok(self.u16()? | (self.u16()? << 16)) }   // 32 ビットを読む
+    fn skip(&mut self, mut n: u64) {   // n バイト読み飛ばす
         while n > 0 {
             let Some(s) = self.next() else { return };
             let k = n.min((s.len() - self.p) as u64);
@@ -66,12 +66,12 @@ impl<'a> Seg<'a> {
 
 struct Out { nums: Vec<f64>, blob: Vec<u8> }
 impl Out {
-    fn utf16(&mut self, s: &[u16]) -> [f64; 4] {
+    fn utf16(&mut self, s: &[u16]) -> [f64; 4] {   // UTF-16 の文字を置き場に入れて [0, 位置, バイト長, 0] を返す
         let off = self.blob.len();
         for c in s { self.blob.extend_from_slice(&c.to_le_bytes()); }
         [0.0, off as f64, (s.len() * 2) as f64, 0.0]
     }
-    fn raw(&mut self, b: &[u8], cp: u32) -> [f64; 4] {
+    fn raw(&mut self, b: &[u8], cp: u32) -> [f64; 4] {   // 符号表 cp のバイト列を置き場に入れて [1, 位置, 長さ, cp] を返す
         let off = self.blob.len();
         self.blob.extend_from_slice(b);
         [1.0, off as f64, b.len() as f64, cp as f64]
@@ -121,8 +121,8 @@ fn biff5_xf(d: &[u8]) -> [u8; 20] {
     x
 }
 
-fn u16_at(d: &[u8], o: usize) -> R<u32> { if o + 2 > d.len() { Err(Eof) } else { Ok(d[o] as u32 | (d[o + 1] as u32) << 8) } }
-fn u32_at(d: &[u8], o: usize) -> R<u32> { if o + 4 > d.len() { Err(Eof) } else { Ok(u32::from_le_bytes(d[o..o + 4].try_into().unwrap())) } }
+fn u16_at(d: &[u8], o: usize) -> R<u32> { if o + 2 > d.len() { Err(Eof) } else { Ok(d[o] as u32 | (d[o + 1] as u32) << 8) } }   // 位置 o の 16 ビット (足りなければ Eof)
+fn u32_at(d: &[u8], o: usize) -> R<u32> { if o + 4 > d.len() { Err(Eof) } else { Ok(u32::from_le_bytes(d[o..o + 4].try_into().unwrap())) } }   // 位置 o の 32 ビット (足りなければ Eof)
 
 /// ブックの全体部を読む (b5 = 1 なら Excel 5.0 / 95)
 #[no_mangle]
@@ -251,4 +251,4 @@ pub unsafe extern "C" fn xls_book(ptr: *const u8, len: usize, b5: u32) -> i32 {
     set_result(o.blob);
     0
 }
-fn w_at(d: &[u8], o: usize) -> u32 { d[o] as u32 | (d[o + 1] as u32) << 8 }
+fn w_at(d: &[u8], o: usize) -> u32 { d[o] as u32 | (d[o + 1] as u32) << 8 }   // 位置 o の 16 ビット (範囲は呼ぶ側が確かめる)

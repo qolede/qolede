@@ -9,8 +9,8 @@
 //   ・距離の Math.hypot は JS の Math を import して呼ぶ (dgn.rs と同じ)。ほかの四則は IEEE 754 で同じ値。
 use crate::geo_photo::{is_js_ws, js_number_token};
 use crate::{text_clear, text_push_u16, OUT_F64};
-fn text_clear_all() { text_clear(); }
-fn f64_set(v: Vec<f64>) { unsafe { OUT_F64 = v; } }
+fn text_clear_all() { text_clear(); }   // 文字の置き場を空にする
+fn f64_set(v: Vec<f64>) { unsafe { OUT_F64 = v; } }   // 数の並びを OUT_F64 に出す
 
 #[link(wasm_import_module = "env")]
 extern "C" {
@@ -18,7 +18,7 @@ extern "C" {
 }
 fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }   // JS の Math.hypot (結果を JS と同じにするため JS 側を呼ぶ)
 
-unsafe fn units<'a>(p: *const u16, n: usize) -> &'a [u16] {
+unsafe fn units<'a>(p: *const u16, n: usize) -> &'a [u16] {   // JS から渡された (位置, 個数) を UTF-16 の列として見る
     if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) }
 }
 fn ws(u: u16) -> bool { is_js_ws(char::from_u32(u as u32).unwrap_or('\u{0}')) && !(0xD800..0xE000).contains(&u) }
@@ -30,7 +30,7 @@ fn trim(t: &[u16]) -> &[u16] {
     while b > a && ws(t[b - 1]) { b -= 1; }
     &t[a..b]
 }
-fn lossy(t: &[u16]) -> String { String::from_utf16_lossy(t) }
+fn lossy(t: &[u16]) -> String { String::from_utf16_lossy(t) }   // UTF-16 を文字列にする (壊れた並びは置き換え文字)
 fn u16s(s: &str) -> Vec<u16> { s.encode_utf16().collect() }
 /// t[i..] が英字の語 w (大文字) で始まるか (英字は大文字・小文字を同じに見る)
 fn at_ci(t: &[u16], i: usize, w: &str) -> bool {
@@ -38,8 +38,8 @@ fn at_ci(t: &[u16], i: usize, w: &str) -> bool {
     if i + w.len() > t.len() { return false; }
     w.iter().enumerate().all(|(j, &c)| { let u = t[i + j]; u < 0x80 && (u as u8).to_ascii_uppercase() == c })
 }
-fn skip_ws(t: &[u16], mut i: usize) -> usize { while i < t.len() && ws(t[i]) { i += 1; } i }
-fn digit(u: u16) -> bool { (0x30..=0x39).contains(&u) }
+fn skip_ws(t: &[u16], mut i: usize) -> usize { while i < t.len() && ws(t[i]) { i += 1; } i }   // 位置 i から空白を読み飛ばした位置
+fn digit(u: u16) -> bool { (0x30..=0x39).contains(&u) }   // ASCII の数字か
 
 // ---- 文字コード -----------------------------------------------------------------------------------
 
@@ -174,9 +174,9 @@ fn find_all(all: &[char], w: &str, from: usize) -> Option<usize> {
     if all.len() < w.len() { return None; }
     (from..=all.len() - w.len()).find(|&i| all[i..i + w.len()] == w[..])
 }
-fn has(all: &[char], w: &str) -> bool { find_all(all, w, 0).is_some() }
-fn is_d(c: char) -> bool { c.is_ascii_digit() }
-fn is_ivx(c: char) -> bool { matches!(c, 'I' | 'V' | 'X') }
+fn has(all: &[char], w: &str) -> bool { find_all(all, w, 0).is_some() }   // all の中に w があるか
+fn is_d(c: char) -> bool { c.is_ascii_digit() }   // ASCII の数字か
+fn is_ivx(c: char) -> bool { matches!(c, 'I' | 'V' | 'X') }   // ローマ数字の I・V・X か
 
 /// /JAPAN(?:PLANERECTANGULARCS|ZONE)([IVX]+|\d{1,2})(?![IVX\d])/ の系 (見つからなければ None)。ローマ数字は ROMAN の番号 (無ければ -1)
 fn zone_name(all: &[char]) -> Option<f64> {
@@ -248,7 +248,7 @@ fn epsg_at(t: &[u16], i: usize) -> Option<(usize, usize, usize)> {
     if t.get(j) != Some(&(b']' as u16)) { return None; }
     Some((j + 1, a, b))
 }
-fn num_of(t: &[u16]) -> f64 { let s: String = t.iter().map(|&u| u as u8 as char).collect(); js_number_token(s.as_bytes()) }
+fn num_of(t: &[u16]) -> f64 { let s: String = t.iter().map(|&u| u as u8 as char).collect(); js_number_token(s.as_bytes()) }   // ASCII の数字の並びを数にする
 
 /// Prj.zoneFromParams: WKT の投影の数値から平面直角座標系の系 (1〜19)。合わなければ 0
 fn zone_from_params(t: &[u16]) -> f64 {

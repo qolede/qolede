@@ -69,15 +69,15 @@ pub(crate) fn border_json(s: &mut String, d: &Doc, e: usize) {
         }
     }
 }
-fn shd_json(s: &mut String, d: &Doc, e: usize) { match shd_fill(d, e) { Some(v) => json_str(s, &v), None => s.push_str("null") } }
+fn shd_json(s: &mut String, d: &Doc, e: usize) { match shd_fill(d, e) { Some(v) => json_str(s, &v), None => s.push_str("null") } }   // 網掛けの塗りの色を JSON で足す (無ければ null)
 
 struct Ops<'a> { s: &'a mut String, n: usize }
 impl Ops<'_> {
-    fn key(&mut self, k: &str) { if self.n > 0 { self.s.push(','); } self.n += 1; self.s.push_str("[\""); self.s.push_str(k); self.s.push_str("\","); }
-    fn num(&mut self, k: &str, v: f64) { self.key(k); json_num(self.s, v); self.s.push(']'); }
-    fn str(&mut self, k: &str, v: Option<&[u16]>) { self.key(k); opt_str(self.s, v); self.s.push(']'); }
-    fn bool(&mut self, k: &str, v: bool) { self.key(k); self.s.push_str(if v { "true" } else { "false" }); self.s.push(']'); }
-    fn null(&mut self, k: &str) { self.key(k); self.s.push_str("null]"); }
+    fn key(&mut self, k: &str) { if self.n > 0 { self.s.push(','); } self.n += 1; self.s.push_str("[\""); self.s.push_str(k); self.s.push_str("\","); }   // 項目名 k を [ "k", の形で足す (2 つ目からは前に , を付ける)
+    fn num(&mut self, k: &str, v: f64) { self.key(k); json_num(self.s, v); self.s.push(']'); }   // 項目 k の数を足す
+    fn str(&mut self, k: &str, v: Option<&[u16]>) { self.key(k); opt_str(self.s, v); self.s.push(']'); }   // 項目 k の文字 (無ければ null) を足す
+    fn bool(&mut self, k: &str, v: bool) { self.key(k); self.s.push_str(if v { "true" } else { "false" }); self.s.push(']'); }   // 項目 k の真偽を足す
+    fn null(&mut self, k: &str) { self.key(k); self.s.push_str("null]"); }   // 項目 k に null を足す
 }
 
 /// 段落の書式 (docx.ts の readPPr) の重ね方
@@ -669,7 +669,7 @@ fn jopt(s: &mut String, v: Option<f64>) { match v { Some(v) => jnum(s, v), None 
 /// VML の style 属性 (「名前:値;」の並び。名前は前後の空白を除いて小文字、値は前後の空白を除く。同じ名前は後のもの)
 struct VStyle { kv: Vec<(String, S)> }
 impl VStyle {
-    fn parse(v: Option<&[u16]>) -> VStyle {
+    fn parse(v: Option<&[u16]>) -> VStyle {   // VML の style 属性 (キー:値; の並び) を読む
         let mut kv = Vec::new();
         for part in v.unwrap_or(&[]).split(|&c| c == 0x3B) {
             let Some(i) = part.iter().position(|&c| c == 0x3A) else { continue };
@@ -679,7 +679,7 @@ impl VStyle {
         }
         VStyle { kv }
     }
-    fn get(&self, k: &str) -> Option<&[u16]> { self.kv.iter().rev().find(|x| x.0 == k).map(|x| &x.1[..]) }
+    fn get(&self, k: &str) -> Option<&[u16]> { self.kv.iter().rev().find(|x| x.0 == k).map(|x| &x.1[..]) }   // キー k の値 (同じキーは後のものが優先)
     fn set(&mut self, k: &str, v: S) { self.kv.push((k.to_string(), v)); }
     /// JS の真 (あって空でない)
     fn t(&self, k: &str) -> Option<&[u16]> { truthy(self.get(k)) }
@@ -705,8 +705,8 @@ fn vml_len(v: Option<&[u16]>) -> Option<f64> {
 /// JS の (v || 0) (NaN・0・-0 は 0)
 /// JS の (v || 1)
 fn or1(v: Option<f64>) -> f64 { match v { Some(x) if !x.is_nan() && x != 0.0 => x, _ => 1.0 } }
-fn or0(v: Option<f64>) -> f64 { match v { Some(x) if !x.is_nan() && x != 0.0 => x, _ => 0.0 } }
-fn num_str(v: f64) -> S { let mut t = String::new(); js_num_push(&mut t, v); u(&t) }
+fn or0(v: Option<f64>) -> f64 { match v { Some(x) if !x.is_nan() && x != 0.0 => x, _ => 0.0 } }   // NaN や 0 や無しを 0 にそろえる
+fn num_str(v: f64) -> S { let mut t = String::new(); js_num_push(&mut t, v); u(&t) }   // 数を JS と同じ書き方で UTF-16 にする
 const VML_COLORS: [(&str, &str); 18] = [("black", "#000000"), ("white", "#FFFFFF"), ("red", "#FF0000"), ("green", "#008000"), ("blue", "#0000FF"), ("yellow", "#FFFF00"),
     ("gray", "#808080"), ("silver", "#C0C0C0"), ("navy", "#000080"), ("maroon", "#800000"), ("lime", "#00FF00"), ("aqua", "#00FFFF"), ("teal", "#008080"),
     ("fuchsia", "#FF00FF"), ("purple", "#800080"), ("olive", "#808000"), ("window", "#FFFFFF"), ("windowText", "#000000")];
@@ -1048,7 +1048,7 @@ pub(crate) fn roman(mut n: f64) -> S {
     for (v, c) in t { while n >= v { s.push_str(c); n -= v; } }
     u(&s)
 }
-fn letters(n: f64) -> S {
+fn letters(n: f64) -> S {   // 1 始まりの番号を a・b・…・aa の字にする
     if n <= 0.0 || n.is_nan() { return Vec::new(); }
     let n = n.min(780.0);
     let ch = from_char_code(65.0 + (n - 1.0) % 26.0);
@@ -1124,7 +1124,7 @@ fn ops_or_null(s: &mut String, d: &Doc, e: Option<usize>, p: bool) { match e { N
 /// 子の中の、局所名の合う子の番号 (ooxmlChildren(el, name) の何番目か)
 /// 【追加 0.10784】表のスタイルの tblPr・tcPr (無ければ null)
 fn tbl_or_null(s: &mut String, d: &Doc, e: Option<usize>, kind: u32) { match e { None => s.push_str("null"), Some(e) => prop_json(s, d, e, kind) } }
-fn nth_of(d: &Doc, el: usize, name: &str, k: usize) -> usize { kids(d, Some(el), Some(name)).iter().position(|&x| x == k).unwrap_or(0) }
+fn nth_of(d: &Doc, el: usize, name: &str, k: usize) -> usize { kids(d, Some(el), Some(name)).iter().position(|&x| x == k).unwrap_or(0) }   // 親 el の子のうち名前 name のものの中で、k が何番目か
 fn lvl_json(s: &mut String, d: &Doc, l: usize) {   // 番号付けの 1 つの水準 (開始・書式・文・字下げなど) を JSON にする
     let c = |n: &str| kid(d, Some(l), n);
     let a = |n: &str| c(n).and_then(|e| attr(d, e, "val"));

@@ -20,7 +20,7 @@ struct Sess { by_base: HashMap<S, Vec<S>>, files_up: HashSet<S>, dtds: HashMap<S
 static mut SESS: Option<HashMap<u32, Sess>> = None;
 static mut NEXT: u32 = 1;
 #[allow(static_mut_refs)]
-fn sessions() -> &'static mut HashMap<u32, Sess> { unsafe { SESS.get_or_insert_with(HashMap::new) } }
+fn sessions() -> &'static mut HashMap<u32, Sess> { unsafe { SESS.get_or_insert_with(HashMap::new) } }   // 読み取り中の作業 (Sess) の表を返す
 
 /// 長さ (u32、0xFFFFFFFF は null) を前に付けて並べた UTF-16 の字を切り出す
 fn unpack(b: &[u16]) -> Vec<Option<&[u16]>> {
@@ -36,9 +36,9 @@ fn unpack(b: &[u16]) -> Vec<Option<&[u16]>> {
     }
     out
 }
-unsafe fn u16s<'a>(p: *const u16, n: usize) -> &'a [u16] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }
+unsafe fn u16s<'a>(p: *const u16, n: usize) -> &'a [u16] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // JS から渡された (位置, 個数) を UTF-16 の列として見る
 use spec_names::{base_of, dir_of};
-fn slashes(v: &[u16]) -> S { v.iter().map(|&c| if c == 0x5C { 0x2F } else { c }).collect() }
+fn slashes(v: &[u16]) -> S { v.iter().map(|&c| if c == 0x5C { 0x2F } else { c }).collect() }   // \ を / にする
 
 /// 成果品のファイル (格納パス) と DTD (格納パスの大文字, 中身) を渡して番号をもらう
 #[no_mangle]
@@ -119,13 +119,13 @@ pub unsafe extern "C" fn spec_index(id: u32, p: *const u16, n: usize) {
 /// 指摘を種類ごとに溜める (種類の並びは最初に出た順。並べるのは MAX_PER_KIND 件まで、残りは数だけ)
 struct Notes { kinds: Vec<(&'static str, Vec<S>, usize)> }
 impl Notes {
-    fn note(&mut self, kind: &'static str, msg: S) {
+    fn note(&mut self, kind: &'static str, msg: S) {   // 種類 kind の知らせ msg を覚える
         let i = match self.kinds.iter().position(|k| k.0 == kind) { Some(i) => i, None => { self.kinds.push((kind, Vec::new(), 0)); self.kinds.len() - 1 } };
         let k = &mut self.kinds[i];
         k.2 += 1;
         if k.1.len() < MAX_PER_KIND { k.1.push(msg); }
     }
-    fn flush(&self, out: &mut String, path: &[u16], head: &[(&str, S)]) {
+    fn flush(&self, out: &mut String, path: &[u16], head: &[(&str, S)]) {   // 覚えた知らせを JSON の notes として足す
         out.push_str("\"notes\":[");
         let mut first = true;
         for (l, m) in head { finding(out, &mut first, path, l, m); }
@@ -145,11 +145,11 @@ impl Part for &str { fn put(&self, m: &mut S) { m.extend(self.encode_utf16()); }
 impl Part for String { fn put(&self, m: &mut S) { m.extend(self.encode_utf16()); } }
 impl Part for S { fn put(&self, m: &mut S) { m.extend_from_slice(self); } }
 impl Part for &[u16] { fn put(&self, m: &mut S) { m.extend_from_slice(self); } }
-fn num(v: f64) -> String { crate::jsutil::js_num_str(v) }
+fn num(v: f64) -> String { crate::jsutil::js_num_str(v) }   // 数を JS と同じ文字にする
 
 // ---- 前置き (xml-prolog.ts の xmlPrologEnd・bareXml と同じ) ----
 fn sp(c: u16) -> bool { matches!(c, 0x20 | 0x09 | 0x0A | 0x0D) }
-fn prolog_end(t: &[u16]) -> usize {
+fn prolog_end(t: &[u16]) -> usize {   // XML の宣言などの終わり (本体の始まり) の位置
     let mut i = if t.first() == Some(&0xFEFF) { 1 } else { 0 };
     let at = |i: usize, s: &str| starts(&t[i.min(t.len())..], s);
     loop {
@@ -248,14 +248,14 @@ fn doctype_sys(t: &[u16]) -> Option<&[u16]> {
     }
     None
 }
-fn sjis_name(e: &[u16]) -> bool {
+fn sjis_name(e: &[u16]) -> bool {   // 符号化の名前が Shift_JIS 系か
     ["shift_jis", "shift-jis", "sjis", "x-sjis", "windows-31j", "cp932", "ms_kanji"].iter()
         .any(|n| e.len() == n.len() && e.iter().zip(n.bytes()).all(|(&c, b)| c < 0x80 && (c as u8).to_ascii_lowercase() == b))
 }
 
 // ---- 木をたどる ----
 fn kids_el(d: &Doc, e: usize) -> impl Iterator<Item = usize> + '_ { d.els[e].kids.iter().filter_map(|c| if let Child::E(k) = c { Some(*k) } else { None }) }
-fn is_leaf(d: &Doc, e: usize) -> bool { d.first_el(e).is_none() }
+fn is_leaf(d: &Doc, e: usize) -> bool { d.first_el(e).is_none() }   // 子の要素を持たない葉か
 fn ttext(d: &Doc, e: usize) -> S { trim(&d.text(e)).to_vec() }
 /// 前から (親が先) たどった順
 fn preorder(d: &Doc, top: usize) -> Vec<usize> {
@@ -276,7 +276,7 @@ fn leaf_text(d: &Doc, top: usize, name: &str) -> S {
 /// 子で最初の名前の合うもの
 fn kid(d: &Doc, e: usize, name: &str) -> Option<usize> { kids_el(d, e).find(|&k| eqs(&d.els[k].local, name)) }
 
-fn rx_end(name: &[u16], alts: &[&str]) -> bool { alts.iter().any(|a| ends(name, a)) }
+fn rx_end(name: &[u16], alts: &[&str]) -> bool { alts.iter().any(|a| ends(name, a)) }   // 名前が alts のどれかで終わるか
 
 /// 管理ファイル 1 つを見る。buf = [path, text, encoding|null, bom|null] (長さを前に付けて)。RESULT に JSON:
 ///   {"skip":1} (根の下でない) / {"data":1} (LandXML) / {"broken":1, notes} / {"index":{spec,ver}?, notes}
@@ -513,7 +513,7 @@ pub unsafe extern "C" fn spec_xml(id: u32, p: *const u16, n: usize) -> i32 {
 // ---- INDEX_C・INDEX_D の中身どうしの整合 (国の要領の管理項目で、版に依らず言えることだけ) ----
 const JP_LON: [f64; 2] = [122.0, 154.0];
 const JP_LAT: [f64; 2] = [20.0, 46.0];
-fn index_values(d: &Doc, root: usize, order: &[usize], notes: &mut Notes) {
+fn index_values(d: &Doc, root: usize, order: &[usize], notes: &mut Notes) {   // 索引の値 (工期の開始・終了など) を調べて notes に足す
     let v = |name: &str| leaf_text(d, root, name);
     for (a, b, what) in [("工期開始日", "工期終了日", "工期"), ("履行期間-着手", "履行期間-完了", "履行期間")] {
         let (s, e) = (v(a), v(b));

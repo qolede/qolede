@@ -32,8 +32,8 @@ const EL_NAME: [(&str, &str); 10] = [("vmerge", "vMerge"), ("hmerge", "hMerge"),
 /// 属性の名前の違い (ハイフンの付いた名前は camel で詰める)
 const AT_NAME: [(&str, &str); 3] = [("fareast", "eastAsia"), ("listDefId", "abstractNumId"), ("ilfo", "numId")];
 
-fn st(s: &[u16]) -> String { String::from_utf16_lossy(s) }
-fn esc_into(o: &mut String, s: &str) {
+fn st(s: &[u16]) -> String { String::from_utf16_lossy(s) }   // UTF-16 の列を文字列にする
+fn esc_into(o: &mut String, s: &str) {   // XML の特殊文字を逃がして足す
     for c in s.chars() { match c { '&' => o.push_str("&amp;"), '<' => o.push_str("&lt;"), '>' => o.push_str("&gt;"), '"' => o.push_str("&quot;"), _ => o.push(c) } }
 }
 fn esc(s: &str) -> String { let mut o = String::with_capacity(s.len()); esc_into(&mut o, s); o }
@@ -52,8 +52,8 @@ fn camel(s: &str) -> String {
 #[derive(Default)]
 struct Ctx { ns: Vec<(String, String)>, rels: Vec<String>, media: Vec<(Vec<u16>, String)> }
 impl Ctx {
-    fn set_ns(&mut self, p: &str, u: &str) { match self.ns.iter_mut().find(|x| x.0 == p) { Some(x) => x.1 = u.to_string(), None => self.ns.push((p.to_string(), u.to_string())) } }
-    fn with_w() -> Ctx { let mut c = Ctx::default(); c.set_ns("w", W06); c }
+    fn set_ns(&mut self, p: &str, u: &str) { match self.ns.iter_mut().find(|x| x.0 == p) { Some(x) => x.1 = u.to_string(), None => self.ns.push((p.to_string(), u.to_string())) } }   // 名前空間の接頭辞 p に URI u を設定する (あれば替える)
+    fn with_w() -> Ctx { let mut c = Ctx::default(); c.set_ns("w", W06); c }   // w の名前空間だけ設定した状態を作る
 }
 /// 部品 (kind 0 = 文字 (UTF-8)、1 = base64 の文字 (JS がバイトにする))
 struct Part { name: String, ty: String, kind: u8, data: String }
@@ -80,8 +80,8 @@ enum Fr {
 }
 
 impl Conv<'_> {
-    fn ns_of(&self, e: usize) -> Option<usize> { self.d.els[e].ns }
-    fn is_w(&self, e: usize, ln: &str) -> bool { self.w03.is_some() && self.ns_of(e) == self.w03 && eq(&self.d.els[e].local, ln) }
+    fn ns_of(&self, e: usize) -> Option<usize> { self.d.els[e].ns }   // 要素 e の名前空間の番号
+    fn is_w(&self, e: usize, ln: &str) -> bool { self.w03.is_some() && self.ns_of(e) == self.w03 && eq(&self.d.els[e].local, ln) }   // 要素 e が WordprocessingML 2003 の名前 ln か
     fn uri(&self, n: Option<usize>) -> &[u16] { match n { Some(k) => &self.d.nss[k], None => &[] } }
     /// getAttributeNS(W03, name) || getAttribute('w:' + name) || ''
     fn w_attr(&self, e: usize, name: &str) -> String {
@@ -282,14 +282,14 @@ impl Conv<'_> {
     }
 }
 
-fn part_of(name: &str, ty: &str, root: &str, body: &str, c: &Ctx, extra: &str) -> Part {
+fn part_of(name: &str, ty: &str, root: &str, body: &str, c: &Ctx, extra: &str) -> Part {   // ファイルの部品 (名前・種類・ルート・本体) を組み立てる
     let mut s = String::from(XML_HEAD);
     s.push('<'); s.push_str(root);
     for (p, u) in &c.ns { s.push_str(" xmlns:"); s.push_str(p); s.push_str("=\""); esc_into(&mut s, u); s.push('"'); }
     s.push_str(extra); s.push('>'); s.push_str(body); s.push_str("</"); s.push_str(root); s.push('>');
     Part { name: name.into(), ty: ty.into(), kind: 0, data: s }
 }
-fn rels_part(name: &str, rels: &[String]) -> Part {
+fn rels_part(name: &str, rels: &[String]) -> Part {   // 関係の部品 (.rels) を組み立てる
     Part { name: name.into(), ty: "application/vnd.openxmlformats-package.relationships+xml".into(), kind: 0,
         data: format!("{}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{}</Relationships>", XML_HEAD, rels.concat()) }
 }
@@ -407,5 +407,5 @@ pub unsafe extern "C" fn wordml_parts(ptr: *const u16, len: usize) -> i32 {
     set_result(blob);
     0
 }
-fn cv_w03(d: &Doc) -> Option<usize> { d.nss.iter().position(|n| eq(n, W03)) }
-fn cv_is_w(d: &Doc, w03: Option<usize>, e: usize, ln: &str) -> bool { w03.is_some() && d.els[e].ns == w03 && eq(&d.els[e].local, ln) }
+fn cv_w03(d: &Doc) -> Option<usize> { d.nss.iter().position(|n| eq(n, W03)) }   // WordprocessingML 2003 の名前空間の番号
+fn cv_is_w(d: &Doc, w03: Option<usize>, e: usize, ln: &str) -> bool { w03.is_some() && d.els[e].ns == w03 && eq(&d.els[e].local, ln) }   // 要素 e が WordprocessingML 2003 の名前 ln か

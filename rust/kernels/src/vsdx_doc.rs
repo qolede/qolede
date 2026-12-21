@@ -14,11 +14,11 @@ use crate::xml::{eq, js_number, js_ws, json_str, trim, Child, Doc};
 /// 入れた順を保つ表 (JS の Map の set: 同じ鍵は値だけ替えて場所はそのまま)
 struct OMap<V> { keys: Vec<S>, vals: Vec<V> }
 impl<V> OMap<V> {
-    fn new() -> Self { OMap { keys: Vec::new(), vals: Vec::new() } }
-    fn set(&mut self, k: &[u16], v: V) {
+    fn new() -> Self { OMap { keys: Vec::new(), vals: Vec::new() } }   // 空の順序つき表を作る
+    fn set(&mut self, k: &[u16], v: V) {   // キー k に値を入れる (あれば替える)
         match self.keys.iter().position(|x| x.as_slice() == k) { Some(i) => self.vals[i] = v, None => { self.keys.push(k.to_vec()); self.vals.push(v); } }
     }
-    fn len(&self) -> usize { self.keys.len() }
+    fn len(&self) -> usize { self.keys.len() }   // 項目の数
 }
 struct Row { t: S, del: bool, cells: OMap<S> }
 struct Sec { n: S, ix: S, del: bool, cells: OMap<S>, rows: OMap<Row> }
@@ -31,13 +31,13 @@ fn int_or_null(v: Option<&[u16]>) -> Option<f64> {
     let n = js_number(v);
     if n.is_finite() && n.trunc() == n { Some(n) } else { None }
 }
-fn jn(o: &mut String, v: f64) { if v == 0.0 && v.is_sign_negative() { o.push_str("-0"); } else { o.push_str(&js_num_str(v)); } }
-fn jon(o: &mut String, v: Option<f64>) { match v { Some(x) => jn(o, x), None => o.push_str("null") } }
-fn js(o: &mut String, s: &[u16]) { json_str(o, s); }
+fn jn(o: &mut String, v: f64) { if v == 0.0 && v.is_sign_negative() { o.push_str("-0"); } else { o.push_str(&js_num_str(v)); } }   // 数を JSON に足す (-0 は -0 のまま)
+fn jon(o: &mut String, v: Option<f64>) { match v { Some(x) => jn(o, x), None => o.push_str("null") } }   // 数か null を JSON に足す
+fn js(o: &mut String, s: &[u16]) { json_str(o, s); }   // 文字を JSON の引用符つきで足す
 fn jos(o: &mut String, s: Option<&[u16]>) { match s { Some(x) => js(o, x), None => o.push_str("null") } }
 /// a || b (空の文字は偽)
 fn or<'a>(a: Option<&'a [u16]>, b: Option<&'a [u16]>) -> Option<&'a [u16]> { match a { Some(x) if !x.is_empty() => Some(x), _ => b } }
-fn truthy(a: Option<&[u16]>) -> Option<&[u16]> { a.filter(|x| !x.is_empty()) }
+fn truthy(a: Option<&[u16]>) -> Option<&[u16]> { a.filter(|x| !x.is_empty()) }   // 属性が空でなければそのまま、空なら None
 
 /// /^\s*(NURBS|POLYLINE)\s*\(/i
 fn nurbs_or_poly(f: &[u16]) -> bool {
@@ -104,7 +104,7 @@ fn j_sheet(o: &mut String, sh: &Sheet) {   // 形 (または様式) の Sheet �
     }
     o.push(']');
 }
-fn j_cells(o: &mut String, c: &OMap<S>) {
+fn j_cells(o: &mut String, c: &OMap<S>) {   // セルの表を JSON で足す
     o.push('[');
     for (i, (k, v)) in c.keys.iter().zip(&c.vals).enumerate() { if i > 0 { o.push(','); } o.push('['); js(o, k); o.push(','); js(o, v); o.push(']'); }
     o.push(']');
@@ -214,8 +214,8 @@ fn desc(d: &Doc, e: Option<usize>, name: &str, self_too: bool, out: &mut Vec<usi
     if self_too && eq(&d.els[e].local, name) { out.push(e); }
     for c in &d.els[e].kids { if let Child::E(k) = c { desc(d, Some(*k), name, true, out); } }
 }
-fn all_of(d: &Doc, e: Option<usize>, name: &str, self_too: bool) -> Vec<usize> { let mut v = Vec::new(); desc(d, e, name, self_too, &mut v); v }
-fn first_of(d: &Doc, e: Option<usize>, name: &str, self_too: bool) -> Option<usize> { all_of(d, e, name, self_too).first().copied() }
+fn all_of(d: &Doc, e: Option<usize>, name: &str, self_too: bool) -> Vec<usize> { let mut v = Vec::new(); desc(d, e, name, self_too, &mut v); v }   // e の子孫 (self_too なら e も) のうち名前 name のものすべて
+fn first_of(d: &Doc, e: Option<usize>, name: &str, self_too: bool) -> Option<usize> { all_of(d, e, name, self_too).first().copied() }   // e の子孫のうち名前 name の最初のもの
 fn child_of(d: &Doc, e: usize, names: &[&str]) -> Option<usize> { kids(d, Some(e), None).into_iter().find(|&c| names.iter().any(|n| eq(&d.els[c].local, n))) }
 /// String.prototype.toUpperCase (サロゲートの片割れはそのまま)
 fn js_upper(s: &[u16]) -> S {
@@ -248,7 +248,7 @@ fn read_clr(d: &Doc, el: Option<usize>) -> Clr {   // 色の要素 (srgbClr・sy
     }
     out
 }
-fn j_fill(o: &mut String, color: &Option<S>, ph: bool, tint: f64, shade: f64) {
+fn j_fill(o: &mut String, color: &Option<S>, ph: bool, tint: f64, shade: f64) {   // 塗り (色・色の置き換え・濃淡) を JSON で足す
     o.push_str("{\"color\":"); jos(o, color.as_deref()); o.push_str(",\"ph\":"); o.push_str(if ph { "true" } else { "false" });
     o.push_str(",\"tint\":"); jinf(o, tint); o.push_str(",\"shade\":"); jinf(o, shade);
 }
