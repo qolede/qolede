@@ -22,10 +22,10 @@ extern "C" {
     fn js_hypot2(a: f64, b: f64) -> f64;
     fn js_hypot3(a: f64, b: f64, c: f64) -> f64;
 }
-pub(crate) fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }
-pub(crate) fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }
-pub(crate) fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }
-pub(crate) fn hypot2(a: f64, b: f64) -> f64 { unsafe { js_hypot2(a, b) } }
+pub(crate) fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }   // JS の Math.atan2 (結果を JS と同じにするため JS 側を呼ぶ)
+pub(crate) fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }   // JS の Math.sin
+pub(crate) fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }   // JS の Math.cos
+pub(crate) fn hypot2(a: f64, b: f64) -> f64 { unsafe { js_hypot2(a, b) } }   // JS の Math.hypot (2 引数)
 pub(crate) fn hypot3(a: f64, b: f64, c: f64) -> f64 { unsafe { js_hypot3(a, b, c) } }
 /// JS の Math.max (どれかが NaN なら NaN、+0 は -0 より大きい)
 pub(crate) fn js_max(a: f64, b: f64) -> f64 {
@@ -43,7 +43,7 @@ pub(crate) fn is_integer(x: f64) -> bool { x.is_finite() && x.trunc() == x }   /
 
 pub(crate) static mut ERR_TAG: u32 = 0;
 #[no_mangle]
-pub extern "C" fn acis_err_tag() -> u32 { unsafe { ERR_TAG } }
+pub extern "C" fn acis_err_tag() -> u32 { unsafe { ERR_TAG } }   // 直前のエラーの種類の番号
 
 // ---------------------------------------------------------------------------------------------------------------
 /// 記録の値: P = 指す番号、N = 数、I = 名前 (forward・I・{ など)、S = 文字。I・S は文字の表の番号
@@ -59,12 +59,12 @@ struct Strs { v: Vec<Vec<u16>>, at: HashMap<Vec<u16>, u32> }
 const S_LBRACE: u32 = 0; const S_RBRACE: u32 = 1; const S_FORWARD: u32 = 2; const S_REVERSED: u32 = 3; const S_T: u32 = 4; const S_F: u32 = 5;
 const S_NUBS: u32 = 6; const S_NURBS: u32 = 7; const S_OPEN: u32 = 8; const S_CLOSED: u32 = 9; const S_PERIODIC: u32 = 10;
 impl Strs {
-    fn new() -> Strs {
+    fn new() -> Strs {   // 既定の語 ({ } forward reversed T F nubs … ) を先に入れた文字の表を作る
         let mut s = Strs { v: Vec::new(), at: HashMap::new() };
         for w in ["{", "}", "forward", "reversed", "T", "F", "nubs", "nurbs", "open", "closed", "periodic"] { s.id(&w.encode_utf16().collect::<Vec<u16>>()); }
         s
     }
-    fn id(&mut self, w: &[u16]) -> u32 {
+    fn id(&mut self, w: &[u16]) -> u32 {   // 語 w の番号を返す (無ければ表に足す)
         if let Some(&i) = self.at.get(w) { return i; }
         let i = self.v.len() as u32;
         self.v.push(w.to_vec());
@@ -72,12 +72,12 @@ impl Strs {
         i
     }
 }
-fn ends_with(s: &[u16], t: &str) -> bool {
+fn ends_with(s: &[u16], t: &str) -> bool {   // s の末尾が t か
     let t: Vec<u16> = t.encode_utf16().collect();
     s.len() >= t.len() && s[s.len() - t.len()..] == t[..]
 }
-fn eq(s: &[u16], t: &str) -> bool { s.len() == t.len() && s.iter().zip(t.bytes()).all(|(a, b)| *a == b as u16) }
-fn base_of(ty: &[u16]) -> Base {
+fn eq(s: &[u16], t: &str) -> bool { s.len() == t.len() && s.iter().zip(t.bytes()).all(|(a, b)| *a == b as u16) }   // UTF-16 の列 s が ASCII の文字列 t と等しいか
+fn base_of(ty: &[u16]) -> Base {   // 型の名前 (最後の - より後ろ) から基本の種類 (body・face・edge など) を決める
     let b = match ty.iter().rposition(|&c| c == b'-' as u16) { Some(i) => &ty[i + 1..], None => ty };
     let names: [(&str, Base); 13] = [("body", Base::Body), ("transform", Base::Transform), ("point", Base::Point), ("vertex", Base::Vertex),
         ("curve", Base::Curve), ("edge", Base::Edge), ("coedge", Base::Coedge), ("loop", Base::Loop), ("wire", Base::Wire), ("face", Base::Face),
@@ -90,15 +90,15 @@ struct Doc { version: f64, recs: Vec<Rec>, toks: Vec<Tok>, strs: Strs, binary: b
 /// Map の鍵 (SameValueZero: -0 と 0 は同じ。NaN は鍵に入らない)
 fn key(v: f64) -> Option<u64> { if v.is_nan() { None } else if v == 0.0 { Some(0) } else { Some(v.to_bits()) } }
 impl Doc {
-    fn get(&self, p: f64) -> Option<&Rec> {
+    fn get(&self, p: f64) -> Option<&Rec> {   // 記録の番号 p を引く (2 進は並びの添字、文字は SAT の番号から)
         if self.binary {
             if p >= 0.0 && is_integer(p) && p < self.recs.len() as f64 { Some(&self.recs[p as usize]) } else { None }
         } else {
             key(p).and_then(|k| self.by_no.get(&k)).map(|&i| &self.recs[i])
         }
     }
-    fn toks(&self, r: &Rec) -> &[Tok] { &self.toks[r.t0..r.t1] }
-    fn ty(&self, r: &Rec) -> &[u16] { &self.strs.v[r.ty as usize] }
+    fn toks(&self, r: &Rec) -> &[Tok] { &self.toks[r.t0..r.t1] }   // 記録 r の字句の並び
+    fn ty(&self, r: &Rec) -> &[u16] { &self.strs.v[r.ty as usize] }   // 記録 r の型の名前
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -106,7 +106,7 @@ impl Doc {
 fn js_ws(c: u16) -> bool {   // String.prototype.trim と \s が空白とみなす字
     matches!(c, 9..=13 | 32 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff)
 }
-fn trim(s: &[u16]) -> &[u16] {
+fn trim(s: &[u16]) -> &[u16] {   // 前後の空白を除く (JS の trim)
     let mut a = 0; let mut b = s.len();
     while a < b && js_ws(s[a]) { a += 1; }
     while b > a && js_ws(s[b - 1]) { b -= 1; }
@@ -128,7 +128,7 @@ fn parse_int(s: &[u16]) -> f64 {
     let v = digits_f64(&s[st..i]);
     if neg { -v } else { v }
 }
-fn is_digit(c: u16) -> bool { (48..=57).contains(&c) }
+fn is_digit(c: u16) -> bool { (48..=57).contains(&c) }   // ASCII の数字か
 fn is_alpha(c: u16) -> bool { (65..=90).contains(&c) || (97..=122).contains(&c) }
 /// /^-\d+$/
 fn is_neg_int(w: &[u16]) -> bool { w.len() >= 2 && w[0] == b'-' as u16 && w[1..].iter().all(|&c| is_digit(c)) }
@@ -367,10 +367,10 @@ fn sab_tok(u: &[u8], pos: &mut usize, out: &mut Vec<Tok>, strs: &mut Strs) -> Re
 
 // ---------------------------------------------------------------------------------------------------------------
 type V3 = [f64; 3];
-fn sub(a: V3, b: V3) -> V3 { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
-fn dot(a: V3, b: V3) -> f64 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
-fn cross(a: V3, b: V3) -> V3 { [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] }
-fn len3(a: V3) -> f64 { hypot3(a[0], a[1], a[2]) }
+fn sub(a: V3, b: V3) -> V3 { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }   // 3 次元ベクトルの差 a−b
+fn dot(a: V3, b: V3) -> f64 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }   // 3 次元ベクトルの内積
+fn cross(a: V3, b: V3) -> V3 { [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] }   // 3 次元ベクトルの外積
+fn len3(a: V3) -> f64 { hypot3(a[0], a[1], a[2]) }   // 3 次元ベクトルの長さ
 
 /// 最後の指す番号より後ろの数 (point・ellipse-curve などの形の値)
 fn tail_nums(d: &Doc, r: &Rec) -> Vec<f64> {
@@ -387,14 +387,14 @@ fn tail_nums(d: &Doc, r: &Rec) -> Vec<f64> {
 /// 立体の変換 (行ごとの 3×3・移動・倍率)
 #[derive(Clone, Copy)]
 struct Xf { a: [f64; 9], t: V3, s: f64 }
-fn xf_pt(x: Option<&Xf>, p: V3) -> V3 {
+fn xf_pt(x: Option<&Xf>, p: V3) -> V3 {   // 変換 x (行列・移動・拡大) を点 p にかける (None はそのまま)
     match x {
         None => p,
         Some(x) => { let (a, t, s) = (&x.a, &x.t, x.s);
             [(p[0] * a[0] + p[1] * a[3] + p[2] * a[6]) * s + t[0], (p[0] * a[1] + p[1] * a[4] + p[2] * a[7]) * s + t[1], (p[0] * a[2] + p[1] * a[5] + p[2] * a[8]) * s + t[2]] }
     }
 }
-fn xf_dir(x: Option<&Xf>, d: V3) -> V3 {
+fn xf_dir(x: Option<&Xf>, d: V3) -> V3 {   // 変換 x を向き d にかける (移動は含めない)
     match x {
         None => d,
         Some(x) => { let (a, s) = (&x.a, x.s);
@@ -403,7 +403,7 @@ fn xf_dir(x: Option<&Xf>, d: V3) -> V3 {
 }
 /// JSON.stringify で比べたときに同じか (有限でない数は null、-0 は 0)
 fn json_num_eq(a: f64, b: f64) -> bool { if !a.is_finite() || !b.is_finite() { !a.is_finite() && !b.is_finite() } else { a == b } }
-fn json_xf_eq(a: Option<&Xf>, b: Option<&Xf>) -> bool {
+fn json_xf_eq(a: Option<&Xf>, b: Option<&Xf>) -> bool {   // 2 つの変換が JSON にしたとき同じか
     match (a, b) {
         (None, None) => true,
         (Some(a), Some(b)) => a.a.iter().zip(b.a.iter()).all(|(x, y)| json_num_eq(*x, *y)) && a.t.iter().zip(b.t.iter()).all(|(x, y)| json_num_eq(*x, *y)) && json_num_eq(a.s, b.s),
@@ -509,10 +509,10 @@ fn cut_between(pts: Vec<V3>, a: V3, b: V3, closed: bool) -> Vec<V3> {
 
 struct Out { v: Vec<f64>, n: usize }
 impl Out {
-    fn line(&mut self, a: V3, b: V3) { self.v.extend_from_slice(&[1.0, a[0], a[1], b[0], b[1]]); self.n += 1; }
-    fn circle(&mut self, x: f64, y: f64, r: f64) { self.v.extend_from_slice(&[2.0, x, y, r]); self.n += 1; }
-    fn arc(&mut self, x: f64, y: f64, r: f64, s: f64, e: f64) { self.v.extend_from_slice(&[3.0, x, y, r, s, e]); self.n += 1; }
-    fn poly(&mut self, pts: &[V3]) {
+    fn line(&mut self, a: V3, b: V3) { self.v.extend_from_slice(&[1.0, a[0], a[1], b[0], b[1]]); self.n += 1; }   // 線 (種類 1) を出力に足す
+    fn circle(&mut self, x: f64, y: f64, r: f64) { self.v.extend_from_slice(&[2.0, x, y, r]); self.n += 1; }   // 円 (種類 2) を出力に足す
+    fn arc(&mut self, x: f64, y: f64, r: f64, s: f64, e: f64) { self.v.extend_from_slice(&[3.0, x, y, r, s, e]); self.n += 1; }   // 円弧 (種類 3、始め s・終わり e) を出力に足す
+    fn poly(&mut self, pts: &[V3]) {   // 折れ線 (種類 4) を出力に足す (2 点未満なら足さない)
         if pts.len() < 2 { return; }
         self.v.push(4.0); self.v.push(pts.len() as f64);
         for p in pts { self.v.push(p[0]); self.v.push(p[1]); }

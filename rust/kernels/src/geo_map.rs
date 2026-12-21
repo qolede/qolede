@@ -17,14 +17,14 @@ const GX_NS: &str = "http://www.google.com/kml/ext/2.2";
 const GML32: &str = "http://www.opengis.net/gml/3.2";
 const PI: f64 = std::f64::consts::PI;
 
-fn u(s: &str) -> Vec<u16> { s.encode_utf16().collect() }
+fn u(s: &str) -> Vec<u16> { s.encode_utf16().collect() }   // &str を UTF-16 の列にする
 fn ci(c: u16, a: u8) -> bool { c < 128 && (c as u8).eq_ignore_ascii_case(&a) }
 /// s[i..] が w (英字は大小を問わない) で始まるか
 fn ci_at(s: &[u16], i: usize, w: &str) -> bool { i + w.len() <= s.len() && w.bytes().enumerate().all(|(k, b)| ci(s[i + k], b)) }
-fn at(s: &[u16], i: usize, w: &str) -> bool { let w = u(w); i + w.len() <= s.len() && s[i..i + w.len()] == w[..] }
-fn ci_has(s: &[u16], w: &str) -> bool { (0..=s.len()).any(|i| ci_at(s, i, w)) }
-fn dig(c: u16) -> bool { (0x30..=0x39).contains(&c) }
-fn word(c: u16) -> bool { dig(c) || (0x41..=0x5A).contains(&c) || (0x61..=0x7A).contains(&c) || c == 0x5F }
+fn at(s: &[u16], i: usize, w: &str) -> bool { let w = u(w); i + w.len() <= s.len() && s[i..i + w.len()] == w[..] }   // s の位置 i が w と一致するか
+fn ci_has(s: &[u16], w: &str) -> bool { (0..=s.len()).any(|i| ci_at(s, i, w)) }   // s の中に w が (大文字小文字を区別せず) あるか
+fn dig(c: u16) -> bool { (0x30..=0x39).contains(&c) }   // ASCII の数字か
+fn word(c: u16) -> bool { dig(c) || (0x41..=0x5A).contains(&c) || (0x61..=0x7A).contains(&c) || c == 0x5F }   // 英数字か下線か
 fn run(s: &[u16], i: usize, f: impl Fn(u16) -> bool) -> usize { let mut j = i; while j < s.len() && f(s[j]) { j += 1; } j }
 /// 数を JS の toLocaleString('ja-JP') に (0 以上の整数)
 fn loc(n: usize) -> String {
@@ -54,7 +54,7 @@ fn digits45(s: &[u16], k: usize) -> Option<&[u16]> {
     for n in [5usize, 4] { if e - k >= n && !s.get(k + n).is_some_and(|&c| word(c)) { return Some(&s[k..k + n]); } }
     None
 }
-fn epsg_code(s: &[u16]) -> Option<Vec<u16>> {
+fn epsg_code(s: &[u16]) -> Option<Vec<u16>> {   // 文字から EPSG の番号を取り出す (無ければ None)
     for i in 0..s.len() {
         if !ci_at(s, i, "EPSG") { continue; }
         for k in epsg_after(s, i + 4) { if let Some(d) = digits45(s, k) { return Some(d.to_vec()); } }
@@ -147,16 +147,16 @@ pub unsafe extern "C" fn geo_srs_kind(t: *const u16, n: usize) {
 // ---- 書き出し -----------------------------------------------------------------------------------
 struct W { o: String, nan: bool }
 impl W {
-    fn num(&mut self, x: f64) {
+    fn num(&mut self, x: f64) {   // 数を JSON に足す (NaN は null で印を付け、無限大は 1e999)
         if x.is_nan() { self.o.push_str("null"); self.nan = true; }
         else if x.is_infinite() { self.o.push_str(if x > 0.0 { "1e999" } else { "-1e999" }); }
         else { crate::jsutil::json_num_push(&mut self.o, x); }
     }
-    fn s(&mut self, t: &[u16]) { xml::json_str(&mut self.o, t); }
-    fn raw(&mut self, t: &str) { self.o.push_str(t); }
-    fn pt(&mut self, p: &P) { self.raw("["); self.num(p[0]); self.raw(","); self.num(p[1]); self.raw("]"); }
-    fn line(&mut self, l: &[P]) { self.raw("["); for (i, p) in l.iter().enumerate() { if i > 0 { self.raw(","); } self.pt(p); } self.raw("]"); }
-    fn rings(&mut self, r: &[Vec<P>]) { self.raw("["); for (i, l) in r.iter().enumerate() { if i > 0 { self.raw(","); } self.line(l); } self.raw("]"); }
+    fn s(&mut self, t: &[u16]) { xml::json_str(&mut self.o, t); }   // 文字を JSON の引用符つきで足す
+    fn raw(&mut self, t: &str) { self.o.push_str(t); }   // 文字をそのまま足す
+    fn pt(&mut self, p: &P) { self.raw("["); self.num(p[0]); self.raw(","); self.num(p[1]); self.raw("]"); }   // 点を [x,y] で足す
+    fn line(&mut self, l: &[P]) { self.raw("["); for (i, p) in l.iter().enumerate() { if i > 0 { self.raw(","); } self.pt(p); } self.raw("]"); }   // 点の並びを [[x,y],…] で足す
+    fn rings(&mut self, r: &[Vec<P>]) { self.raw("["); for (i, l) in r.iter().enumerate() { if i > 0 { self.raw(","); } self.line(l); } self.raw("]"); }   // 輪の並びを足す
     fn geom(&mut self, g: Option<&G>) {   // 図形 g を GeoJSON の geometry (Point・LineString・Polygon・Multi… ・GeometryCollection) の文字にして出力に足す (None は null)
         match g {
             None => self.raw("null"),
@@ -185,13 +185,13 @@ impl W {
         for (k, v) in p { if eq(k, "__proto__") { continue; } if !first { self.raw(","); } first = false; self.s(k); self.raw(":"); self.s(v); }
         self.raw("}");
     }
-    fn finish(self) {
+    fn finish(self) {   // NaN があったかを OUT_F64 に、JSON を結果に出して終える
         unsafe { crate::OUT_F64 = vec![if self.nan { 1.0 } else { 0.0 }]; }
         crate::set_result(self.o.into_bytes());
     }
 }
 enum G { Pt(P), Line(Vec<P>), Poly(Vec<Vec<P>>), MPt(Vec<P>), MLine(Vec<Vec<P>>), MPoly(Vec<Vec<Vec<P>>>), Coll(Vec<G>) }
-fn bad_xml() {
+fn bad_xml() {   // XML として読めないときのエラーを出す
     let mut w = W { o: String::from("{\"err\":\"XML として読み取れません\"}"), nan: false };
     w.o.shrink_to_fit();
     w.finish();
@@ -221,25 +221,25 @@ impl<'a> X<'a> {
         }
         x
     }
-    fn local(&self, e: usize) -> &[u16] { &self.d.els[e].local }
-    fn is(&self, e: usize, n: &str) -> bool { eq(self.local(e), n) }
-    fn ns_is(&self, e: usize, ns: &str) -> bool { self.d.els[e].ns.is_some_and(|i| eq(&self.d.nss[i], ns)) }
-    fn parent(&self, e: usize) -> Option<usize> { self.d.els[e].parent }
-    fn children(&self, e: usize) -> Vec<usize> { self.d.kids(Some(e), None) }
-    fn kids(&self, e: usize, n: &str) -> Vec<usize> { self.d.kids(Some(e), Some(n)) }
+    fn local(&self, e: usize) -> &[u16] { &self.d.els[e].local }   // 要素 e の局所名
+    fn is(&self, e: usize, n: &str) -> bool { eq(self.local(e), n) }   // 要素 e の局所名が n か
+    fn ns_is(&self, e: usize, ns: &str) -> bool { self.d.els[e].ns.is_some_and(|i| eq(&self.d.nss[i], ns)) }   // 要素 e の名前空間が ns か
+    fn parent(&self, e: usize) -> Option<usize> { self.d.els[e].parent }   // 要素 e の親
+    fn children(&self, e: usize) -> Vec<usize> { self.d.kids(Some(e), None) }   // 要素 e の子の要素
+    fn kids(&self, e: usize, n: &str) -> Vec<usize> { self.d.kids(Some(e), Some(n)) }   // 要素 e の子のうち名前 n のもの
     fn kid(&self, e: usize, n: &str) -> Option<usize> { self.d.kid(Some(e), n) }
     /// 子孫 (自分は含まない。文書の順)
     fn desc(&self, e: usize) -> &[usize] { &self.order[self.pos[e] + 1..self.end[e]] }
     /// 文書の全部の要素
     fn all(&self) -> &[usize] { &self.order }
-    fn by_local(&self, e: Option<usize>, n: &str) -> Vec<usize> {
+    fn by_local(&self, e: Option<usize>, n: &str) -> Vec<usize> {   // 要素 e の子孫 (None なら全体) から局所名 n のものを集める
         let l = match e { Some(e) => self.desc(e), None => self.all() };
         l.iter().copied().filter(|&x| self.is(x, n)).collect()
     }
-    fn first_deep(&self, e: usize, n: &str) -> Option<usize> { self.desc(e).iter().copied().find(|&x| self.is(x, n)) }
-    fn text_of(&self, e: Option<usize>) -> Vec<u16> { match e { Some(e) => trim(&self.d.text(e)).to_vec(), None => Vec::new() } }
-    fn attr(&self, e: usize, q: &str) -> Option<&[u16]> { self.d.attr(e, &u(q)) }
-    fn attr_nz(&self, e: usize, q: &str) -> Option<&[u16]> { self.attr(e, q).filter(|v| !v.is_empty()) }
+    fn first_deep(&self, e: usize, n: &str) -> Option<usize> { self.desc(e).iter().copied().find(|&x| self.is(x, n)) }   // 要素 e の子孫から局所名 n の最初のもの
+    fn text_of(&self, e: Option<usize>) -> Vec<u16> { match e { Some(e) => trim(&self.d.text(e)).to_vec(), None => Vec::new() } }   // 要素 e の文字 (前後の空白を除く。None なら空)
+    fn attr(&self, e: usize, q: &str) -> Option<&[u16]> { self.d.attr(e, &u(q)) }   // 要素 e の属性 q の値
+    fn attr_nz(&self, e: usize, q: &str) -> Option<&[u16]> { self.attr(e, q).filter(|v| !v.is_empty()) }   // 要素 e の属性 q の値 (空なら None)
 }
 fn zero_or_false(t: &[u16]) -> bool { let t = trim(t); eq(t, "0") || (t.len() == 5 && ci_at(t, 0, "false")) }
 /// JS の s.split(/\s+/)
@@ -298,7 +298,7 @@ pub(crate) fn overlay_corners(n: f64, s: f64, e: f64, w: f64, rot: f64) -> [P; 4
     [f(-hx, -hy), f(hx, -hy), f(hx, hy), f(-hx, hy)]
 }
 #[no_mangle]
-pub unsafe extern "C" fn geo_overlay_corners(n: f64, s: f64, e: f64, w: f64, rot: f64) {
+pub unsafe extern "C" fn geo_overlay_corners(n: f64, s: f64, e: f64, w: f64, rot: f64) {   // 重ね画像の北・南・東・西・回転から四隅の座標を OUT_F64 に出す
     let c = overlay_corners(n, s, e, w, rot);
     crate::OUT_F64 = c.iter().flat_map(|p| p.iter().copied()).collect();
 }
@@ -330,7 +330,7 @@ impl Kml<'_, '_> {
     }
 }
 struct KColor { css: Vec<u16>, a: f64 }
-fn kml_color(x: &X, e: Option<usize>) -> Option<KColor> {
+fn kml_color(x: &X, e: Option<usize>) -> Option<KColor> {   // KML の色 (aabbggrr の 8 桁) を CSS の色と透明度にする (不正なら None)
     let t = x.text_of(e);
     if !(t.len() == 8 && t.iter().all(|&c| c < 128 && (c as u8).is_ascii_hexdigit())) { return None; }
     let mut css = vec![0x23];
@@ -468,12 +468,12 @@ struct Gml<'a, 'b> {
     unknown: Vec<Vec<u16>>, memo: Vec<(Vec<u16>, bool)>,
 }
 impl Gml<'_, '_> {
-    fn srs_of(&self, e: Option<usize>) -> Vec<u16> {
+    fn srs_of(&self, e: Option<usize>) -> Vec<u16> {   // 要素 e かその祖先の srsName (無ければ空)
         let mut c = e;
         while let Some(z) = c { if let Some(s) = self.x.attr_nz(z, "srsName") { return s.to_vec(); } c = self.x.parent(z); }
         Vec::new()
     }
-    fn nums(&self, e: Option<usize>) -> Vec<f64> {
+    fn nums(&self, e: Option<usize>) -> Vec<f64> {   // 要素 e の文字から数の並びを読む
         let t = self.x.text_of(e);
         let mut out = Vec::new();
         let sep = |c: u16| js_ws(c) || c == 0x2C;
@@ -569,7 +569,7 @@ impl Gml<'_, '_> {
             else { ["4326", "6668", "4612", "6697", "JGD20", "fguid"].iter().any(|w| ci_has(&srs, w)) };
         out.into_iter().map(|a| if lat_first { [a[1], a[0]] } else { a }).collect()
     }
-    fn rings_of(&mut self, pg: usize) -> Vec<Vec<P>> {
+    fn rings_of(&mut self, pg: usize) -> Vec<Vec<P>> {   // ポリゴン pg の輪 (外側と内側) を集める
         let x = self.x;
         let ext_r: Vec<usize> = x.by_local(Some(pg), "exterior").into_iter().flat_map(|e| x.by_local(Some(e), "LinearRing")).collect();
         let ext: Vec<Vec<P>> = ext_r.into_iter().map(|r| self.pts(r, None)).collect();
