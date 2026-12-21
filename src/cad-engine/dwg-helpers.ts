@@ -108,15 +108,7 @@ export class DwgHelpers {
     return dx < threshold && dy < threshold && dh < threshold;
   }
   // -------------------------------------------------------------------------------------------------
-  static generateMagicSequence(len: number) {
-    const m = new Uint8Array(len);
-    let seed = 1;
-    for (let i = 0; i < len; i++) {
-      seed = Math.imul(seed, 0x343FD) + 0x269EC3 | 0;
-      m[i] = (seed >>> 16) & 0xFF;
-    }
-    return m;
-  }
+  // 【削除 0.11361】generateMagicSequence (R2004 形式の隠した頭の乱数の並び。dwg_maps.rs の dwg_r2004_head)
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.209】DXF の $DWGCODEPAGE (ANSI_932 のような Windows のコードページ) から文字コードの名前へ
   // 【変更 0.10051】決め方は rust/kernels (dxf_enc.rs の dxf_charset。DXF の文字コードの決め方と同じ 1 か所)。0.10041 まではここに表があった

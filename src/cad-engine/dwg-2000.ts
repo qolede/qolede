@@ -2,6 +2,7 @@
 // 器は単純で、ファイルの先頭の位置表から節の位置を引く (圧縮も暗号も無い)。オブジェクトの位置はファイルの先頭からの位置。
 // 図形の読み方は BaseDwgParser が版を見て切り替える。決まりは ODA の DWG 仕様書と、ezdwg (MIT) の CHANGELOG に書かれた失敗の型で確かめた。
 import { FormatError } from '../common/errors';
+import { kernelsF64, withKernels } from '../common/kernels';   // 【追加 0.11361】
 import { CAD_EXPAND_DOC_ENTITIES } from '../common/limits';   // 【追加 0.948】
 import { CadBlock, ParseWarn, Point2D } from './model';
 import type { CadEntity } from './model';
@@ -32,22 +33,12 @@ export class Dwg2000Parser extends BaseDwgParser {
   // 【変更 0.1561】parse() は BaseDwgParser に 1 つにした (R13〜R2000・R2004・R2007・R2010 で同じだった)
   // -------------------------------------------------------------------------------------------------
   override readFileHeader() {
-    const view = new DataView(this.data.buffer, this.data.byteOffset, this.data.byteLength);
-    if (this.data.length < 0x40) throw new FormatError("DWG のファイルの先頭が短すぎます");
-    this.textDecoder = new TextDecoder(DwgHelpers.getCharset(view.getInt16(0x13, true)));
-    const n = view.getInt32(0x15, true);
-    const sec = new Map<number, [number, number]>();
-    for (let i = 0; i < n && i < 16; i++) {
-      const p = 0x19 + i * 9;
-      if (p + 9 > this.data.length) break;
-      sec.set(this.data[p], [view.getUint32(p + 1, true), view.getUint32(p + 5, true)]);
-    }
-    const slice = (no: number) => {
-      const s = sec.get(no);
-      if (!s) return null;
-      const end = Math.min(s[0] + s[1], this.data.length);
-      return s[0] < end ? this.data.subarray(s[0], end) : null;
-    };
+    // 【変更 0.11361】文字コードと区画の位置の表の読みは rust/kernels の dwg_maps.rs (dwg_r2000_locs) に移した。0.11332 までの写しは
+    //   tests/unit/ref/dwg-heads-ts.ts
+    const L = withKernels((k, put) => { const d = put(this.data.subarray(0, 0x19 + 16 * 9)); k.dwg_r2000_locs(d.ptr, d.len, this.data.length); const f = kernelsF64(k).slice(); k.f64_free(); return f; });
+    if (L[0]) throw new FormatError("DWG のファイルの先頭が短すぎます");
+    this.textDecoder = new TextDecoder(DwgHelpers.getCharset(L[1]));
+    const slice = (no: number) => (L[2 + 2 * no] < 0 ? null : this.data.subarray(L[2 + 2 * no], L[3 + 2 * no]));
     const handles = slice(2);
     if (!handles) throw new FormatError("DWG のオブジェクトの表が見つかりません");
     DwgHelpers.parseHandlesSection(handles, this.objectMap);

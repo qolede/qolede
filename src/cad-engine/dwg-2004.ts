@@ -51,7 +51,9 @@ export class Dwg2004Parser extends DwgR2004Container { // mathacad/reader/dwg/Dw
   // 【変更 0.1512】ファイルの頭・ページの表・区画の表の読みは R2010 と共通 (DwgR2004Container)
   override readFileHeader() {
     // 4.1 R2004 File Header。文字コードは 0x13 の RS
-    this.textCharset = DwgHelpers.getCharset(this.fileBuffer.getInt16(0x13, true));
+    const cp = this.containerHead()[0];   // 【変更 0.11361】dwg_r2004_head (0x15 バイトに足りなければ NaN = DataView の RangeError)
+    if (Number.isNaN(cp)) throw new RangeError('Offset is outside the bounds of the DataView');
+    this.textCharset = DwgHelpers.getCharset(cp);
     this.textDecoder = new TextDecoder(this.textCharset);
     this.readDataSectionMap(this.readContainerMaps());
   }
