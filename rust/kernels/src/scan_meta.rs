@@ -16,7 +16,7 @@ struct Spec { key: S, folders: Vec<S>, levels: Vec<Vec<S>> }
 static mut SESS: Option<HashMap<u32, Sess>> = None;
 static mut NEXT: u32 = 1;
 #[allow(static_mut_refs)]
-fn sessions() -> &'static mut HashMap<u32, Sess> { unsafe { SESS.get_or_insert_with(HashMap::new) } }
+fn sessions() -> &'static mut HashMap<u32, Sess> { unsafe { SESS.get_or_insert_with(HashMap::new) } }   // 読み取り中の作業 (Sess) の表を返す
 unsafe fn u16s<'a>(p: *const u16, n: usize) -> &'a [u16] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }
 /// 長さ (u32) を前に付けて並べた UTF-16 の字を切り出す
 fn unpack(b: &[u16]) -> Vec<&[u16]> {
@@ -46,7 +46,7 @@ pub unsafe extern "C" fn scan_begin(p: *const u16, n: usize, skim_chars: usize) 
     id
 }
 #[no_mangle]
-pub extern "C" fn scan_end(id: u32) { sessions().remove(&id); }
+pub extern "C" fn scan_end(id: u32) { sessions().remove(&id); }   // 作業 id を終えて捨てる
 
 /// /^(\s*<\?xml\b[^?]*?)\s*\bencoding\s*=\s*['"][^'"]+['"]/i を消す (XML 宣言の中の encoding だけ)
 pub(crate) fn strip_decl_encoding(t: &[u16]) -> S {
@@ -159,9 +159,9 @@ fn skim_unused(t: &[u16], names: &HashSet<S>) -> Option<S> {
     }
     Some(match name.iter().position(|&c| c == 0x3A) { Some(k) => name[k + 1..].to_vec(), None => name.to_vec() })
 }
-fn contains(t: &[u16], s: &str) -> bool { find(t, &w(s), 0).is_some() }
-fn segs(path: &[u16]) -> Vec<&[u16]> { path.split(|&c| c == 0x2F).filter(|s| !s.is_empty()).collect() }
-fn join(v: &[&[u16]]) -> S { let mut o = S::new(); for (i, s) in v.iter().enumerate() { if i > 0 { o.push(0x2F); } o.extend_from_slice(s); } o }
+fn contains(t: &[u16], s: &str) -> bool { find(t, &w(s), 0).is_some() }   // t の中に文字列 s があるか
+fn segs(path: &[u16]) -> Vec<&[u16]> { path.split(|&c| c == 0x2F).filter(|s| !s.is_empty()).collect() }   // パスを / で区切った空でない部分の並び
+fn join(v: &[&[u16]]) -> S { let mut o = S::new(); for (i, s) in v.iter().enumerate() { if i > 0 { o.push(0x2F); } o.extend_from_slice(s); } o }   // 部分の並びを / でつなぐ
 fn is_index(name: &[u16]) -> bool { ci_at(name, 0, "INDEX_") }
 /// xmlPlaceKept: INDEX_、まだ XML を読めていないフォルダ、成果品のいちばん上の段、フォルダと同じ名前の XML
 fn place_kept(path: &[u16], name: &[u16], seen: &HashSet<S>) -> bool {
@@ -198,8 +198,8 @@ fn scoped_key(xml_path: &[u16], name: &[u16]) -> S {
     o.extend_from_slice(n);
     o
 }
-fn strip_suffix<'a>(t: &'a [u16], s: &str) -> &'a [u16] { if ends(t, s) { &t[..t.len() - w(s).len()] } else { t } }
-fn leaf_val(d: &Doc, e: usize) -> S { trim(&d.text(e)).to_vec() }
+fn strip_suffix<'a>(t: &'a [u16], s: &str) -> &'a [u16] { if ends(t, s) { &t[..t.len() - w(s).len()] } else { t } }   // t の末尾が s なら除く
+fn leaf_val(d: &Doc, e: usize) -> S { trim(&d.text(e)).to_vec() }   // 葉の要素 e の文字 (前後の空白を除く)
 
 /// 管理ファイル 1 つ。buf = [path (customPath か name), name, text]。RESULT に JSON:
 ///   {"land":1} (LandXML) / {"skim":"根の名前"} (DOM にしない) / {"broken":1} / {"root":"根の名前","used":後で使うか}
@@ -392,8 +392,8 @@ pub extern "C" fn scan_items(id: u32, idx: u32, deep: u32) -> i32 {
 // ---- 【追加 0.11091】記録 (findRecordNode) と、その項目・分類・手掛かり -------------------------------------------------
 // 節 (Node): Some(要素) か None (文書の節。DOM の Document)。parentNode が null になるのは文書の節だけ
 type Node = Option<usize>;
-fn par(d: &Doc, n: Node) -> Option<Node> { n.map(|e| d.els[e].parent) }
-fn kid_els(d: &Doc, n: Node) -> Vec<usize> {
+fn par(d: &Doc, n: Node) -> Option<Node> { n.map(|e| d.els[e].parent) }   // ノード n の親 (根は None)
+fn kid_els(d: &Doc, n: Node) -> Vec<usize> {   // ノード n の子の要素の並び
     match n { Some(e) => d.els[e].kids.iter().filter_map(|c| if let Child::E(k) = c { Some(*k) } else { None }).collect(), None => d.root.into_iter().collect() }
 }
 /// 節の子孫の要素 (自分は含まない。文書の順)
@@ -403,7 +403,7 @@ fn descendants(d: &Doc, n: Node) -> Vec<usize> {
     while let Some(e) = st.pop() { out.push(e); for c in d.els[e].kids.iter().rev() { if let Child::E(k) = c { st.push(*k); } } }
     out
 }
-fn leaves_of(d: &Doc, n: Node) -> Vec<usize> { descendants(d, n).into_iter().filter(|&e| d.first_el(e).is_none()).collect() }
+fn leaves_of(d: &Doc, n: Node) -> Vec<usize> { descendants(d, n).into_iter().filter(|&e| d.first_el(e).is_none()).collect() }   // ノード n の子孫のうち子要素を持たない葉の並び
 const TARGET_NAMES: [&str; 53] = ["ALIGNMENT_GEOMETRY", "BIMCIM", "BORING", "BRG", "B_CHECK", "B_DEVICE", "B_EXAM", "B_INST", "B_MANUAL", "B_SPC", "CHIKEI", "DATA", "DOC", "DOCUMENT",
     "DRA", "DRAWING", "FACILITY", "GEOLOGICAL", "ICON", "IMAGE", "INSPECT", "KASEN", "KITEN", "K_BOOK", "LANDSCAPING", "LOG", "MAINT", "MATERIAL",
     "MEET", "MODEL", "NNICT", "ORG", "OTHRS", "OTHRSOYO", "PHOTO", "PIC", "PLAN", "PROCESS", "REPORT", "REQUIREMENT", "REGISTER", "ROSEN", "SALVAGE",
@@ -426,9 +426,9 @@ fn find_record(d: &Doc, leaf: usize, folder_up: &[u16], root: usize) -> Node {
     if let Some(f) = file_node { if d.els[f].parent == Some(root) { return Some(f); } return d.els[f].parent; }
     d.els[leaf].parent
 }
-fn node_id(n: Node) -> usize { match n { Some(e) => e + 1, None => 0 } }
-fn id_node(i: usize) -> Node { if i == 0 { None } else { Some(i - 1) } }
-fn ext_tail(v: &[u16]) -> bool {
+fn node_id(n: Node) -> usize { match n { Some(e) => e + 1, None => 0 } }   // ノード (None は根) を 0 以上の番号にする
+fn id_node(i: usize) -> Node { if i == 0 { None } else { Some(i - 1) } }   // 番号をノードに戻す (0 は根)
+fn ext_tail(v: &[u16]) -> bool {   // 末尾が「.英数字 1〜5 字」の拡張子の形か
     let n = v.iter().rev().take_while(|&&c| (c as u8 as u16) == c && (c as u8).is_ascii_alphanumeric()).count();
     (1..=5).contains(&n) && v.len() > n && v[v.len() - n - 1] == 0x2E
 }
@@ -696,7 +696,7 @@ fn within(d: &Doc, anc: Node, e: usize) -> bool {
     while let Some(c) = cur { if c == a { return true; } cur = d.els[c].parent; }
     false
 }
-fn own_leaves(d: &Doc, rec: Node, actual: &[u16]) -> Vec<usize> {
+fn own_leaves(d: &Doc, rec: Node, actual: &[u16]) -> Vec<usize> {   // 記録 rec の葉を返す (値 actual の葉が属する同名の兄弟の記録があれば、その葉を除く)
     let leaves = leaves_of(d, rec);
     let Some(&selfe) = leaves.iter().find(|&&l| val_of(d, l) == actual) else { return leaves };
     let own = d.els[selfe].parent;
@@ -707,7 +707,7 @@ fn own_leaves(d: &Doc, rec: Node, actual: &[u16]) -> Vec<usize> {
     if others.is_empty() { return leaves; }
     leaves.into_iter().filter(|&l| !others.iter().any(|&o| within(d, Some(o), l))).collect()
 }
-fn has_any(t: &[u16], tags: &[&str]) -> bool { tags.iter().any(|x| contains(t, x)) }
+fn has_any(t: &[u16], tags: &[&str]) -> bool { tags.iter().any(|x| contains(t, x)) }   // t に tags のどれかが含まれるか
 const EXTS: [&str; 41] = ["tif", "tiff", "jpg", "jpeg", "jpe", "jfif", "jif", "pjpeg", "pjp", "webp", "gif", "png", "apng", "svg", "svgz", "bmp", "ico", "cur", "jxl",
     "heic", "heif", "heifs", "heics", "avci", "avcs", "hif", "avif", "jp2", "j2k", "j2c", "jpx", "jpf", "jpc", "jxr", "hdp", "wdp",
     ".pdf", ".sfc", ".sxf", ".p21", ".dxf"];
@@ -792,7 +792,7 @@ const PROFS: [Prof; 6] = [
 struct OrderRec { xml: S, xml_dir: S, rec: usize, child: usize, prof: usize, serial: Option<u64>, serial_tag: S, day: Option<i64>, date_tag: S, date_raw: S, dup: bool }
 #[derive(Default)]
 struct Order { info: HashMap<S, OrderRec>, keys: Vec<S>, rec_pos: HashMap<(usize, usize), usize>, child_pos: HashMap<(usize, usize), usize>, rec_count: HashMap<S, usize> }
-fn han_digits(s: &[u16]) -> S { s.iter().map(|&c| if (0xFF10..=0xFF19).contains(&c) { c - 0xFEE0 } else { c }).collect() }
+fn han_digits(s: &[u16]) -> S { s.iter().map(|&c| if (0xFF10..=0xFF19).contains(&c) { c - 0xFEE0 } else { c }).collect() }   // 全角数字を半角にする
 fn is_d(c: u16) -> bool { (0x30..=0x39).contains(&c) }
 /// normalizeSerial: 全角数字は半角に。空白を除き、半角数字 1〜15 桁だけ数に
 fn normalize_serial(v: &[u16]) -> Option<u64> {
@@ -834,11 +834,11 @@ fn parse_xml_date(v: &[u16]) -> Option<i64> {
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     Some((era * 146097 + doe - 719468) * 86_400_000)
 }
-fn child_named(d: &Doc, e: usize, name: &str) -> Option<usize> {
+fn child_named(d: &Doc, e: usize, name: &str) -> Option<usize> {   // 要素 e の子から名前 name のものを探す
     let nm = w(name);
     d.els[e].kids.iter().find_map(|c| match c { Child::E(k) if d.els[*k].qname == nm => Some(*k), _ => None })
 }
-fn text_at(d: &Doc, rec: usize, path: &[&str]) -> Option<(S, S)> {
+fn text_at(d: &Doc, rec: usize, path: &[&str]) -> Option<(S, S)> {   // 記録 rec から path をたどった先の文字 (無ければ None)
     let mut cur = rec;
     for n in path { cur = child_named(d, cur, n)?; }
     let t = trim(&d.text(cur)).to_vec();
@@ -931,7 +931,7 @@ fn squash(t: &[u16]) -> S {
     if ws { o.push(0x20); }
     trim(&o).to_vec()
 }
-fn pick(d: &Doc, tags: &[&str]) -> S {
+fn pick(d: &Doc, tags: &[&str]) -> S {   // tags の順に探して、最初に見つかった空でない文字を返す
     for t in tags { for e in by_tag(d, t) { let v = squash(&d.text(e)); if !v.is_empty() { return v; } } }
     S::new()
 }

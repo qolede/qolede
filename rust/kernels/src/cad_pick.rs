@@ -13,11 +13,11 @@ extern "C" {
     fn js_hypot(a: f64, b: f64) -> f64;
     fn js_atan(x: f64) -> f64;
 }
-fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }
-fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }
-fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }
-fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }
-fn atan(x: f64) -> f64 { unsafe { js_atan(x) } }
+fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }   // JS の Math.atan2 (結果を JS と同じにするため JS 側を呼ぶ)
+fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }   // JS の Math.sin
+fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }   // JS の Math.cos
+fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }   // JS の Math.hypot
+fn atan(x: f64) -> f64 { unsafe { js_atan(x) } }   // JS の Math.atan
 
 const TAU: f64 = std::f64::consts::PI * 2.0;
 const STRIDE: usize = 8;
@@ -25,7 +25,7 @@ const SEG: f64 = 0.0;
 const AREA: f64 = 2.0;
 /// JS の Math.min・Math.max (NaN があれば NaN)
 fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else { a.min(b) } }
-fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) } }
+fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) } }   // JS の Math.max (NaN は NaN)
 
 /// 点 (px, py) と線分 a–b の離れ
 #[no_mangle]
@@ -46,15 +46,15 @@ pub extern "C" fn in_sweep(a: f64, a0: f64, sw: f64, eps: f64) -> i32 {
     if t < 0.0 { t += TAU; }
     (t <= w + eps || t >= TAU - eps) as i32
 }
-fn sweep(a: f64, a0: f64, sw: f64) -> bool { in_sweep(a, a0, sw, 1e-9) == 1 }
-fn arc_dist(px: f64, py: f64, cx: f64, cy: f64, r: f64, a0: f64, sw: f64) -> f64 {
+fn sweep(a: f64, a0: f64, sw: f64) -> bool { in_sweep(a, a0, sw, 1e-9) == 1 }   // 角度 a が始め a0・掃き sw の円弧の範囲に入るか
+fn arc_dist(px: f64, py: f64, cx: f64, cy: f64, r: f64, a0: f64, sw: f64) -> f64 {   // 点 (px, py) から円弧までの距離
     let a = atan2(py - cy, px - cx);
     if sweep(a, a0, sw) { return (hypot(px - cx, py - cy) - r).abs(); }
     let (e1x, e1y) = (cx + r * cos(a0), cy + r * sin(a0));
     let (e2x, e2y) = (cx + r * cos(a0 + sw), cy + r * sin(a0 + sw));
     jmin(hypot(px - e1x, py - e1y), hypot(px - e2x, py - e2y))
 }
-fn seg_seg(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64, dx: f64, dy: f64, out: &mut Vec<f64>) {
+fn seg_seg(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64, dx: f64, dy: f64, out: &mut Vec<f64>) {   // 2 つの線分の交点を out に足す
     let (rx, ry, sx, sy) = (bx - ax, by - ay, dx - cx, dy - cy);
     let den = rx * sy - ry * sx;
     let scale = hypot(rx, ry) * hypot(sx, sy);
@@ -66,7 +66,7 @@ fn seg_seg(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64, dx: f64, dy: f6
     if t < -e || t > 1.0 + e || u < -e || u > 1.0 + e { return; }
     out.push(ax + t * rx); out.push(ay + t * ry);
 }
-fn seg_arc(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64, r: f64, a0: f64, sw: f64, out: &mut Vec<f64>) {
+fn seg_arc(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64, r: f64, a0: f64, sw: f64, out: &mut Vec<f64>) {   // 線分と円弧の交点を out に足す
     let (dx, dy, fx, fy) = (bx - ax, by - ay, ax - cx, ay - cy);
     let a = dx * dx + dy * dy;
     if !(a > 0.0) { return; }
@@ -83,7 +83,7 @@ fn seg_arc(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64, r: f64, a0: f64
         if sweep(atan2(y - cy, x - cx), a0, sw) { out.push(x); out.push(y); }
     }
 }
-fn arc_arc(c1x: f64, c1y: f64, r1: f64, s1: f64, w1: f64, c2x: f64, c2y: f64, r2: f64, s2: f64, w2: f64, out: &mut Vec<f64>) {
+fn arc_arc(c1x: f64, c1y: f64, r1: f64, s1: f64, w1: f64, c2x: f64, c2y: f64, r2: f64, s2: f64, w2: f64, out: &mut Vec<f64>) {   // 2 つの円弧の交点を out に足す
     let (dx, dy) = (c2x - c1x, c2y - c1y);
     let d = hypot(dx, dy);
     let tol = jmax(r1, r2) * 1e-12;
@@ -104,7 +104,7 @@ fn isect(d: &[f64], i: usize, j: usize, out: &mut Vec<f64>) {
     else if q[0] == SEG { seg_arc(q[1], q[2], q[3], q[4], p[1], p[2], p[3], p[4], p[5], out); }
     else { arc_arc(p[1], p[2], p[3], p[4], p[5], q[1], q[2], q[3], q[4], q[5], out); }
 }
-fn dist(d: &[f64], i: usize, x: f64, y: f64) -> f64 {
+fn dist(d: &[f64], i: usize, x: f64, y: f64) -> f64 {   // 点 (x, y) から図形 i (線分か円弧) までの距離
     let p = &d[i * STRIDE..i * STRIDE + STRIDE];
     if p[0] == SEG { seg_dist(x, y, p[1], p[2], p[3], p[4]) } else { arc_dist(x, y, p[1], p[2], p[3], p[4], p[5]) }
 }
