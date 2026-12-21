@@ -24,8 +24,8 @@ fn strs() -> &'static mut Vec<u16> { unsafe { &mut *std::ptr::addr_of_mut!(STRS)
 type R<T> = Result<T, String>;
 
 fn db() -> &'static Db { unsafe { (*std::ptr::addr_of!(DB)).as_ref().unwrap() } }   // 静的な DB を返す
-fn jet3() -> bool { db().ver == 0 }
-fn rco() -> usize { if jet3() { 8 } else { 12 } }
+fn jet3() -> bool { db().ver == 0 }   // Jet3 (Access 97) の版か
+fn rco() -> usize { if jet3() { 8 } else { 12 } }   // レコード 1 件の見出しの大きさ (Jet3 は 8、それ以外は 12)
 
 // Buffer.slice(s, e) の丸め
 fn js_slice(len: usize, s: i64, e: i64) -> (usize, usize) {
@@ -34,19 +34,19 @@ fn js_slice(len: usize, s: i64, e: i64) -> (usize, usize) {
     let (a, b) = (f(s), f(e));
     (a as usize, b.max(a) as usize)
 }
-fn oob() -> String { "Attempt to access memory outside buffer bounds".to_string() }
-fn rd(b: &[u8], off: i64, n: usize) -> R<u64> {
+fn oob() -> String { "Attempt to access memory outside buffer bounds".to_string() }   // 範囲外アクセスのエラーの文
+fn rd(b: &[u8], off: i64, n: usize) -> R<u64> {   // 位置 off から n バイトを数として読む (範囲外はエラー)
     if off < 0 || off as u64 + n as u64 > b.len() as u64 { return Err(oob()); }
     let o = off as usize;
     let mut v = 0u64;
     for i in 0..n { v |= (b[o + i] as u64) << (8 * i); }
     Ok(v)
 }
-fn u8at(b: &[u8], off: i64) -> R<usize> { rd(b, off, 1).map(|v| v as usize) }
-fn u16at(b: &[u8], off: i64) -> R<usize> { rd(b, off, 2).map(|v| v as usize) }
-fn u32at(b: &[u8], off: i64) -> R<u32> { rd(b, off, 4).map(|v| v as u32) }
-fn ptype(b: &[u8]) -> String { if b.is_empty() { "undefined".into() } else { b[0].to_string() } }
-fn assert_type(b: &[u8], t: u8) -> R<()> {
+fn u8at(b: &[u8], off: i64) -> R<usize> { rd(b, off, 1).map(|v| v as usize) }   // 位置 off の 1 バイト
+fn u16at(b: &[u8], off: i64) -> R<usize> { rd(b, off, 2).map(|v| v as usize) }   // 位置 off の 16 ビット
+fn u32at(b: &[u8], off: i64) -> R<u32> { rd(b, off, 4).map(|v| v as u32) }   // 位置 off の 32 ビット
+fn ptype(b: &[u8]) -> String { if b.is_empty() { "undefined".into() } else { b[0].to_string() } }   // ページの種類の文字 (空なら undefined)
+fn assert_type(b: &[u8], t: u8) -> R<()> {   // ページの種類が t であることを確かめる (違えばエラー)
     if b.first() != Some(&t) { return Err(format!("Wrong page type. Expected {} but received {}.", t, ptype(b))); }
     Ok(())
 }
@@ -80,7 +80,7 @@ fn page_row(pr: u32) -> R<Vec<u8>> {
     Ok(b[a..e].to_vec())
 }
 
-fn fail(e: String) -> i32 { set_result(e.into_bytes()); -1 }
+fn fail(e: String) -> i32 { set_result(e.into_bytes()); -1 }   // エラーの文を結果に出して -1 を返す
 
 /// ファイルを開く。戻り値 0 = 読める、1 = 暗号化されている (読めない)、-1 = 読めない (知らせは RESULT)。
 /// 読めるときは、解いた頭のページを RESULT に置く (作成日などを JS が読む)
@@ -336,7 +336,7 @@ fn build_value(digits: &[Option<u8>], scale: usize, neg: bool) -> String {
     }
     v
 }
-fn digits_of(mut v: u128, n: usize) -> Vec<Option<u8>> { (0..n).map(|_| { let d = (v % 10) as u8; v /= 10; Some(d) }).collect() }
+fn digits_of(mut v: u128, n: usize) -> Vec<Option<u8>> { (0..n).map(|_| { let d = (v % 10) as u8; v /= 10; Some(d) }).collect() }   // 整数 v の下位 n 桁を 1 桁ずつの並びにする
 fn currency(b0: &[u8]) -> String {
     // 8 バイトの 2 の補数 (短ければあるだけ)。20 桁で数え、小数 4 桁
     let b = &b0[..b0.len().min(8)];
@@ -360,7 +360,7 @@ fn numeric(b: &[u8], scale: usize) -> String {
     let d = if nan { vec![None; 40] } else { digits_of(v, 40) };
     build_value(&d, scale, neg)
 }
-fn hex(b: &[u8]) -> String { b.iter().map(|x| format!("{:02x}", x)).collect() }
+fn hex(b: &[u8]) -> String { b.iter().map(|x| format!("{:02x}", x)).collect() }   // バイト列を 16 進の文字にする
 fn repid(b: &[u8]) -> R<String> {
     // 頭の 3 つは語ごとに逆順 (Buffer の swap32・swap16。長さが合わなければ RangeError)
     let sw = |s: usize, e: usize, w: usize| -> R<String> {

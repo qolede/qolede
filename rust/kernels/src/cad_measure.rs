@@ -19,11 +19,11 @@ fn jsin(a: f64) -> f64 { unsafe { js_sin(a) } }   // JS の Math.sin (結果を 
 fn jatan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }   // JS の Math.atan2 (結果を JS と同じにするため JS 側を呼ぶ)
 fn hyp(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }   // JS の Math.hypot (結果を JS と同じにするため JS 側を呼ぶ)
 #[inline]
-fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a >= b { a } else { b } }
-fn jround(x: f64) -> f64 { if !x.is_finite() { return x; } let r = x.floor(); if x - r >= 0.5 { r + 1.0 } else { r } }
-fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
-fn or(x: f64, d: f64) -> f64 { if truthy(x) { x } else { d } }
-unsafe fn f64s<'a>(p: *const f64, n: usize) -> &'a [f64] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }
+fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a >= b { a } else { b } }   // JS の Math.max (NaN は NaN)
+fn jround(x: f64) -> f64 { if !x.is_finite() { return x; } let r = x.floor(); if x - r >= 0.5 { r + 1.0 } else { r } }   // JS の Math.round
+fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }   // JS の真偽 (0・NaN は偽)
+fn or(x: f64, d: f64) -> f64 { if truthy(x) { x } else { d } }   // x が 0 や NaN なら既定値 d にする
+unsafe fn f64s<'a>(p: *const f64, n: usize) -> &'a [f64] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // JS から渡された (位置, 個数) を数の並びとして見る
 
 // ---- 吸い付く点 ----
 const END: f64 = 0.0; const MID: f64 = 1.0; const CENTER: f64 = 2.0; const VERTEX: f64 = 3.0; const NODE: f64 = 4.0; const QUAD: f64 = 6.0; const BASE: f64 = 8.0; const DIM: f64 = 9.0;
@@ -217,7 +217,7 @@ fn plain_mtext(s: &str) -> String {
     js_trim(&out).to_string()
 }
 #[no_mangle]
-pub unsafe extern "C" fn cad_plain_mtext(p: *const u8, n: usize) { set_result(plain_mtext(&String::from_utf8_lossy(bytes(p, n))).into_bytes()); }
+pub unsafe extern "C" fn cad_plain_mtext(p: *const u8, n: usize) { set_result(plain_mtext(&String::from_utf8_lossy(bytes(p, n))).into_bytes()); }   // MTEXT の書式の印を除いた文字を結果に出す
 
 /// 文字を集める (collectTexts の枠と文字)。a は文字ごとに 20 個の数、strs は NUL でつなぐ (文字ごとに 元の文字・枠に使う文字)。
 /// F64 = [残した数, 残した文字ごとに (元の番号, 8 個の座標)]、RESULT = 残した文字ごとの text を NUL でつないだもの
@@ -291,11 +291,11 @@ fn ja_fmt(x: f64, minf: usize, maxf: usize) -> String {
     while fpart.len() < minf { fpart.push('0'); }
     format!("{}{}{}{}", if x.is_sign_negative() { "-" } else { "" }, group3(&ipart), if fpart.is_empty() { "" } else { "." }, fpart)
 }
-fn fmt_len(mm: f64) -> String {
+fn fmt_len(mm: f64) -> String {   // 長さ (mm) を表示の文字にする (1000 以上は m)
     if !mm.is_finite() { return "—".into(); }
     if mm.abs() >= 1000.0 { ja_fmt(mm / 1000.0, 3, 3) + " m" } else { ja_fmt(mm, 1, 1) + " mm" }
 }
-fn fmt_area(mm2: f64) -> String {
+fn fmt_area(mm2: f64) -> String {   // 面積 (mm²) を表示の文字にする
     if !mm2.is_finite() { return "—".into(); }
     if mm2 < 1_000_000.0 / 100.0 { return ja_fmt(mm2, 0, 1) + " mm²"; }
     let m2 = mm2 / 1_000_000.0;

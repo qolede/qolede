@@ -66,10 +66,10 @@ pub unsafe extern "C" fn b64(data: *const u8, len: usize, bmp: u32, head: u32) -
 // ---- 本文のブロック格納庫 (SsmgV.01) と字の並び。jtdx.ts の substreamsIndexed・pieces・documentUnits・normalize を写した
 //   (整数はビッグエンディアン。形が合わなければ 1 を返し、JS は null とみなす)
 
-pub(crate) fn be32(b: &[u8], o: u64) -> Option<u64> {
+pub(crate) fn be32(b: &[u8], o: u64) -> Option<u64> {   // 位置 o の 32 ビット (ビッグエンディアン。足りなければ None)
     if o + 4 <= b.len() as u64 { let o = o as usize; Some(u32::from_be_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) as u64) } else { None }
 }
-fn le_push(out: &mut Vec<u8>, v: u32) { out.extend_from_slice(&v.to_le_bytes()); }
+fn le_push(out: &mut Vec<u8>, v: u32) { out.extend_from_slice(&v.to_le_bytes()); }   // 32 ビットをリトルエンディアンで足す
 
 /// substreamsIndexed: (番号, 中身) の並び。形が合わなければ None
 pub(crate) fn subs(b: &[u8]) -> Option<Vec<(u32, Vec<u8>)>> {
@@ -273,12 +273,12 @@ const MISSING: u32 = 0x1_0000;   // JS の u[i] が undefined (範囲の外) の
 
 struct Units<'a> { u: &'a [u16] }
 impl<'a> Units<'a> {
-    fn g(&self, i: i64) -> u32 { if i >= 0 && (i as usize) < self.u.len() { self.u[i as usize] as u32 } else { MISSING } }
-    fn equal(&self, i: i64, a: &[u32]) -> bool { i >= 0 && a.iter().enumerate().all(|(k, &v)| self.g(i + k as i64) == v) }
+    fn g(&self, i: i64) -> u32 { if i >= 0 && (i as usize) < self.u.len() { self.u[i as usize] as u32 } else { MISSING } }   // 位置 i の字 (範囲外は MISSING)
+    fn equal(&self, i: i64, a: &[u32]) -> bool { i >= 0 && a.iter().enumerate().all(|(k, &v)| self.g(i + k as i64) == v) }   // 位置 i から a と同じ字が並んでいるか
 }
-fn control(c: u32) -> bool { (c < 32 && c != 9 && c != 10 && c != 13) || (127..=159).contains(&c) }
-fn invalid(c: u32) -> bool { (0xd800..=0xdfff).contains(&c) || c == 0xffff }
-fn rule(c: u32) -> bool { (0xfe00..=0xfe0f).contains(&c) }
+fn control(c: u32) -> bool { (c < 32 && c != 9 && c != 10 && c != 13) || (127..=159).contains(&c) }   // 制御文字か (タブ・改行を除く)
+fn invalid(c: u32) -> bool { (0xd800..=0xdfff).contains(&c) || c == 0xffff }   // UTF-16 で使えない値か (サロゲートと U+FFFF)
+fn rule(c: u32) -> bool { (0xfe00..=0xfe0f).contains(&c) }   // 異体字選択子 (U+FE00〜FE0F) か
 fn visible(c: u32) -> bool { ((0x3000..=0x9fff).contains(&c) || (0xff01..=0xff5e).contains(&c) || (32..=126).contains(&c)) && !rule(c) }
 /// charAt: i 番目の字 (サロゲートの組なら 2 単位) を out に足し、単位の数を返す。使えない符号は U+FFFD
 fn char_at(u: &Units, i: i64, out: &mut Vec<u16>) -> i64 {
@@ -288,12 +288,12 @@ fn char_at(u: &Units, i: i64, out: &mut Vec<u16>) -> i64 {
     out.push(if invalid(c) || c == MISSING { 0xfffd } else { c as u16 });
     1
 }
-fn push_str(out: &mut Vec<u16>, s: &str) { out.extend(s.encode_utf16()); }
-fn circled(n: i64) -> String { if (1..=20).contains(&n) { char::from_u32(0x245f + n as u32).unwrap().to_string() } else { format!("({n})") } }
+fn push_str(out: &mut Vec<u16>, s: &str) { out.extend(s.encode_utf16()); }   // 文字列を UTF-16 にして足す
+fn circled(n: i64) -> String { if (1..=20).contains(&n) { char::from_u32(0x245f + n as u32).unwrap().to_string() } else { format!("({n})") } }   // 1〜20 の丸数字 (範囲外は (n))
 
 struct Numbering { chapter: i64, section: i64, subsection: i64, list_style: Option<u32>, list_counter: i64, c1: i64, c2: i64 }
 
-fn paragraph_prefix(u: &Units, i: i64, st: &mut Numbering, scan: i64) -> String {
+fn paragraph_prefix(u: &Units, i: i64, st: &mut Numbering, scan: i64) -> String {   // 位置 i が段落の記録の終わりなら、その先頭に付く番号や記号の文字を返す (無ければ空)
     if i < 3 || u.g(i - 2) != 0 || u.g(i - 1) != 16 { return String::new(); }
     let total = u.g(i - 3) as i64;
     let start = i + 1 - total;
@@ -332,12 +332,12 @@ fn paragraph_prefix(u: &Units, i: i64, st: &mut Numbering, scan: i64) -> String 
     }
     String::new()
 }
-fn footer(u: &Units, i: i64) -> bool {
+fn footer(u: &Units, i: i64) -> bool {   // 位置 i が記録の終わりの区切り (0・16・32・48 の種別) か
     if i < 4 || u.g(i - 2) != 0 || ![0, 16, 32, 48].contains(&u.g(i - 1)) { return false; }
     let n = u.g(i - 3) as i64;
     n >= 4 && n <= i + 1 && u.equal(i + 1 - n, &[28, u.g(i - 1), n as u32])
 }
-fn run_start(u: &Units, i: i64, has: bool) -> bool {
+fn run_start(u: &Units, i: i64, has: bool) -> bool {   // 位置 i が文字の並びの始まりか (区切りの直後などは除く)
     if !has || footer(u, i) || u.g(i - 1) == 29 || u.g(i - 1) == 30 || u.g(i - 4) == 30 { return true; }
     let a = (i - 12).max(0);
     if (a..i).any(|k| u.g(k) == 28) { return true; }
