@@ -31,7 +31,7 @@ pub extern "C" fn mesh_hypot(x: f64, y: f64, z: f64) -> f64 { hypot3(x, y, z) }
 
 const F32_MAX: f64 = 3.4028234663852886e38;
 #[inline]
-fn fits(p: &[f64; 3]) -> bool { p[0].abs() <= F32_MAX && p[1].abs() <= F32_MAX && p[2].abs() <= F32_MAX }
+fn fits(p: &[f64; 3]) -> bool { p[0].abs() <= F32_MAX && p[1].abs() <= F32_MAX && p[2].abs() <= F32_MAX }   // 座標が f32 に収まる大きさか
 
 /// JS の ToUint32 (Uint32Array に入れるとき)
 #[inline]
@@ -67,7 +67,7 @@ struct Out {
 }
 static mut O: Out = Out { pos: Vec::new(), nrm: Vec::new(), uv: Vec::new(), idx: Vec::new(), edges: Vec::new(), stl: Vec::new(), skipped: 0.0 };
 #[allow(static_mut_refs)]
-fn o() -> &'static mut Out { unsafe { &mut O } }
+fn o() -> &'static mut Out { unsafe { &mut O } }   // 出力の置き場 (O) を返す
 
 /// JS の ArrayLike<number> の読み (位置・法線・uv・添字)
 enum Src<'a> { F32(&'a [f32]), F64(&'a [f64]), U32(&'a [u32]) }
@@ -83,7 +83,7 @@ impl Src<'_> {
         if j >= 0.0 && j < self.len() as f64 && j.fract() == 0.0 { self.at(j as usize) } else { f64::NAN }
     }
 }
-unsafe fn src<'a>(p: usize, ty: u32, n: usize) -> Option<Src<'a>> {
+unsafe fn src<'a>(p: usize, ty: u32, n: usize) -> Option<Src<'a>> {   // JS から渡された (位置, 個数) を型 ty の並びとして見る (位置 0 は None)
     if p == 0 { return None; }
     Some(match ty {
         0 => Src::F32(if n == 0 { &[] } else { std::slice::from_raw_parts(p as *const f32, n) }),
@@ -101,12 +101,12 @@ impl Ctx<'_> {
         self.xf(x, y, z)
     }
     #[inline]
-    fn tpi(&self, i: usize) -> [f64; 3] {
+    fn tpi(&self, i: usize) -> [f64; 3] {   // i 番目の三角形の頂点の位置
         let (x, y, z) = (self.pos.at(i * 3), self.pos.at(i * 3 + 1), self.pos.at(i * 3 + 2));
         self.xf(x, y, z)
     }
     #[inline]
-    fn xf(&self, x: f64, y: f64, z: f64) -> [f64; 3] {
+    fn xf(&self, x: f64, y: f64, z: f64) -> [f64; 3] {   // 点 (x, y, z) に変換 (行列) をかける
         match self.m {
             Some(m) => [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]],
             None => [x, y, z],
@@ -114,12 +114,12 @@ impl Ctx<'_> {
     }
 }
 #[inline]
-fn grow_box(bx: &mut [f64], p: &[f64; 3]) {
+fn grow_box(bx: &mut [f64], p: &[f64; 3]) {   // 外枠 bx を点 p が入るように広げる
     if p[0] < bx[0] { bx[0] = p[0]; } if p[1] < bx[1] { bx[1] = p[1]; } if p[2] < bx[2] { bx[2] = p[2]; }
     if p[0] > bx[3] { bx[3] = p[0]; } if p[1] > bx[4] { bx[4] = p[1]; } if p[2] > bx[5] { bx[5] = p[2]; }
 }
 #[inline]
-fn push3(v: &mut Vec<f32>, a: f64, b: f64, c: f64) { v.push(a as f32); v.push(b as f32); v.push(c as f32); }
+fn push3(v: &mut Vec<f32>, a: f64, b: f64, c: f64) { v.push(a as f32); v.push(b as f32); v.push(c as f32); }   // 3 つの数を f32 で足す
 
 /// GeomBuilder.addMesh の本体。pos・nrm・idx・uv は JS が置いた並び (pos_ty 0 f32・1 f64、idx_ty 0 なし・1 f64・2 u32、nrm・uv は f64、無ければ 0)。
 /// mat は 32 個の f64 (行列 m と法線の行列 nm) か 0。base は入れ物の今の頂点の数。bx は要素の範囲 (min xyz・max xyz、読み書き)。
@@ -221,7 +221,7 @@ pub extern "C" fn mesh_out_ptr(kind: u32) -> usize {
     match kind { 0 => out.pos.as_ptr() as usize, 1 => out.nrm.as_ptr() as usize, 2 => out.uv.as_ptr() as usize, 3 => out.idx.as_ptr() as usize, 4 => out.edges.as_ptr() as usize, _ => out.stl.as_ptr() as usize }
 }
 #[no_mangle]
-pub extern "C" fn mesh_out_len(kind: u32) -> usize {
+pub extern "C" fn mesh_out_len(kind: u32) -> usize {   // 出力 kind の長さ
     let out = o();
     match kind { 0 => out.pos.len(), 1 => out.nrm.len(), 2 => out.uv.len(), 3 => out.idx.len(), 4 => out.edges.len(), _ => out.stl.len() }
 }
