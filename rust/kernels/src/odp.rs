@@ -29,7 +29,7 @@ fn merge(a: &mut Props, b: &Props) {
     merge_rec(&mut a.col, &b.col); merge_rec(&mut a.row, &b.row); merge_rec(&mut a.graphic, &b.graphic); merge_rec(&mut a.style, &b.style);
 }
 fn tr(v: &Option<String>) -> Option<&str> { v.as_deref().filter(|s| !s.is_empty()) }   // 文字があり空でなければ &str にする
-fn wsu(c: u16) -> bool { char::from_u32(c as u32).is_some_and(js_ws) }
+fn wsu(c: u16) -> bool { char::from_u32(c as u32).is_some_and(js_ws) }   // 空白の文字か (JS の空白の判定と同じ)
 
 /// /^\s*(-?[\d.]+(?:[eE][+-]?\d+)?)\s*(deg|grad|rad)?\s*$/ で読むグラデーションの角度 (度)。legacy は ODF 1.2 以前 (単位なしは 1/10 度)
 fn gradient_angle(raw: Option<&str>, legacy: bool) -> f64 {

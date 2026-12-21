@@ -33,8 +33,8 @@ impl Shape { fn group(&self) -> Option<u32> { match self { Shape::Line { g, .. }
 
 /// 失敗 (UserError か FormatError と知らせの文)
 type Fail = (&'static str, String);
-fn jwc_unsupported(at: f64, field: &str, why: &str) -> Fail { ("UserError", format!("対応していない作りの JWC です ({}、{} バイト目: {})", field, js_num_str(at), why)) }
-fn jwk_bad(at: usize, why: &str) -> Fail { ("UserError", format!("対応していない作りの JWK です ({} バイト目: {})", at, why)) }
+fn jwc_unsupported(at: f64, field: &str, why: &str) -> Fail { ("UserError", format!("対応していない作りの JWC です ({}、{} バイト目: {})", field, js_num_str(at), why)) }   // 対応していない作りの JWC の誤り (UserError と知らせの文)
+fn jwk_bad(at: usize, why: &str) -> Fail { ("UserError", format!("対応していない作りの JWK です ({} バイト目: {})", at, why)) }   // 対応していない作りの JWK の誤り (UserError と知らせの文)
 
 /// 記録の線種のバイトを描く線種の番号にする (jwcStyle: 1〜9・11〜19 はそのまま、ほかは下位 4 ビットで 0 は実線)
 fn jwc_style(b: u32) -> u32 { if (1..=9).contains(&b) || (11..=19).contains(&b) { b } else if b & 0x0F != 0 { b & 0x0F } else { 1 } }
@@ -72,7 +72,7 @@ fn split_lines(t: &[u16]) -> Vec<&[u16]> {
     out.push(&t[a..]);
     out
 }
-fn u16s(s: &str) -> Vec<u16> { s.encode_utf16().collect() }
+fn u16s(s: &str) -> Vec<u16> { s.encode_utf16().collect() }   // 文字列を UTF-16 にする
 
 /// 見出しの値 (JWC は jwc.rs の並びから。JWK は既定)
 struct Head {
@@ -83,7 +83,7 @@ struct Head {
 
 struct Cur<'a> { v: &'a [f64], at: usize }
 impl<'a> Cur<'a> {
-    fn next(&mut self) -> f64 { let x = self.v[self.at]; self.at += 1; x }
+    fn next(&mut self) -> f64 { let x = self.v[self.at]; self.at += 1; x }   // 次の数を 1 つ取り出す
     fn stroke(&mut self) -> Stroke { let style = self.next() as u32; let color = self.next() as u32; let g = self.next() as u32; let l = self.next() as u32; self.next(); Stroke { style, color, g, l } }
 }
 /// JWC: jwc.rs の並び (readKernel と readRecords) を読む

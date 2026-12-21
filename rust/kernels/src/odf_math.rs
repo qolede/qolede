@@ -17,8 +17,8 @@ const ATTRS: &[&str] = &["mathvariant", "display", "stretchy", "fence", "separat
 fn safe_value(v: &[u16]) -> bool { v.len() <= 64 && v.iter().all(|&c| matches!(c, 0x23 | 0x2E | 0x25 | 0x2B | 0x2D | 0x20 | 0x5F | 0x30..=0x39 | 0x41..=0x5A | 0x61..=0x7A)) }
 /// 名前の接頭辞 (最初の : まで) を外す
 fn strip(q: &[u16]) -> &[u16] { match q.iter().position(|&c| c == 0x3A) { Some(k) => &q[k + 1..], None => q } }
-fn local(d: &Doc, e: usize) -> Vec<u16> { strip(&d.els[e].local).to_vec() }
-fn is_name(x: &[u16], name: &str) -> bool { eq(x, name) }
+fn local(d: &Doc, e: usize) -> Vec<u16> { strip(&d.els[e].local).to_vec() }   // 要素 e の名前 (接頭辞なし)
+fn is_name(x: &[u16], name: &str) -> bool { eq(x, name) }   // 名前 x が name か
 
 /// Array.from(値).slice(0, 8).join('')
 fn first_chars(v: &[u16], k: usize) -> Vec<u16> {

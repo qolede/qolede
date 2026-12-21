@@ -7,12 +7,12 @@ struct Acc { mi: f64, pos: Vec<f64>, nrm: Vec<f64>, idx: Vec<u32>, uv: Vec<f64> 
 struct Fbx { acc: Vec<Acc>, polys: f64, ngon: f64, bad: f64, normals_ok: bool }
 static mut F: Option<Fbx> = None;
 #[allow(static_mut_refs)]
-fn st() -> &'static mut Fbx { unsafe { F.as_mut().expect("fbx_geom が先") } }
+fn st() -> &'static mut Fbx { unsafe { F.as_mut().expect("fbx_geom が先") } }   // 読み込んだ FBX の置き場 (fbx_geom が先に呼ばれていること)
 
 /// a[j] (JS の型付き配列の読み。小数・負・外は undefined → NaN)
 #[inline]
 fn get(a: &[f64], j: f64) -> f64 { if j >= 0.0 && j < a.len() as f64 && j.fract() == 0.0 { a[j as usize] } else { f64::NAN } }
-unsafe fn arr<'a>(p: *const f64, n: usize) -> &'a [f64] { if p.is_null() || n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }
+unsafe fn arr<'a>(p: *const f64, n: usize) -> &'a [f64] { if p.is_null() || n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // ポインタ p から n 個の f64 の並び (null か 0 なら空)
 
 /// 写しの決まり: 0 多角形の頂点ごと (pv)・1 頂点ごと (vi)・2 多角形ごと・3 全部同じ
 #[inline]
@@ -106,4 +106,4 @@ pub extern "C" fn fbx_acc_len(g: usize, kind: u32) -> usize {
     match kind { 0 => a.pos.len(), 1 => a.nrm.len(), 2 => a.idx.len(), _ => a.uv.len() }
 }
 #[no_mangle]
-pub unsafe extern "C" fn fbx_free() { F = None; }
+pub unsafe extern "C" fn fbx_free() { F = None; }   // 読み込んだ FBX を捨てる

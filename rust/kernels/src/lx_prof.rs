@@ -29,9 +29,9 @@ fn or1(v: f64) -> f64 { if v == 0.0 || v.is_nan() { 1.0 } else { v } }
 
 struct Rd<'a> { f: Vec<&'a [u8]>, i: usize, abs: f64, a: Vec<f64> }
 impl<'a> Rd<'a> {
-    fn next(&mut self) -> &'a [u8] { let v = self.f.get(self.i).copied().unwrap_or(&[]); self.i += 1; v }
-    fn count(&mut self) -> usize { let v = number(self.next()); if v > 0.0 && v.is_finite() { v as usize } else { 0 } }
-    fn crd(&self, v: f64) -> bool { fin(v) && v.abs() <= self.abs }
+    fn next(&mut self) -> &'a [u8] { let v = self.f.get(self.i).copied().unwrap_or(&[]); self.i += 1; v }   // 次の欄 (無ければ空) を取り出す
+    fn count(&mut self) -> usize { let v = number(self.next()); if v > 0.0 && v.is_finite() { v as usize } else { 0 } }   // 次の欄を個数として読む (正の有限の数でなければ 0)
+    fn crd(&self, v: f64) -> bool { fin(v) && v.abs() <= self.abs }   // 座標 v が有限で、許す大きさ以内か
     fn nums(&mut self, s: &[u8]) -> Vec<f64> { let mut a = std::mem::take(&mut self.a); nums(s, &mut a); let r = a.clone(); self.a = a; r }
 }
 

@@ -7,7 +7,7 @@ struct Tds { v: Vec<f32>, f: Vec<u16>, sg: Option<Vec<u32>>, nv: usize, nf: usiz
              pos: Vec<f32>, nrm: Vec<f32>, uv: Vec<f32>, skipped: f64 }
 static mut T: Option<Tds> = None;
 #[allow(static_mut_refs)]
-fn st() -> &'static mut Tds { unsafe { T.as_mut().expect("tds_obj が先") } }
+fn st() -> &'static mut Tds { unsafe { T.as_mut().expect("tds_obj が先") } }   // 読み込んだ 3DS の置き場 (tds_obj が先に呼ばれていること)
 
 /// 物を 1 つ置く (頂点 nv 個の xyz・面 nf 個の a b c 印・スムージンググループ (無ければ 0))。面の法線と頂点 → 面の隣り合いを作る
 #[no_mangle]
@@ -78,10 +78,10 @@ pub unsafe extern "C" fn tds_emit(list: *const u32, n: usize, want: u32, tex: *c
     }
 }
 #[no_mangle]
-pub extern "C" fn tds_ptr(k: u32) -> usize { let s = st(); match k { 0 => s.pos.as_ptr() as usize, 1 => s.nrm.as_ptr() as usize, _ => s.uv.as_ptr() as usize } }
+pub extern "C" fn tds_ptr(k: u32) -> usize { let s = st(); match k { 0 => s.pos.as_ptr() as usize, 1 => s.nrm.as_ptr() as usize, _ => s.uv.as_ptr() as usize } }   // 種類 k (位置・法線・UV) の並びの先頭の位置
 #[no_mangle]
-pub extern "C" fn tds_len(k: u32) -> usize { let s = st(); match k { 0 => s.pos.len(), 1 => s.nrm.len(), _ => s.uv.len() } }
+pub extern "C" fn tds_len(k: u32) -> usize { let s = st(); match k { 0 => s.pos.len(), 1 => s.nrm.len(), _ => s.uv.len() } }   // 種類 k (位置・法線・UV) の並びの長さ
 #[no_mangle]
-pub extern "C" fn tds_skipped() -> f64 { st().skipped }
+pub extern "C" fn tds_skipped() -> f64 { st().skipped }   // 読み飛ばした数
 #[no_mangle]
-pub unsafe extern "C" fn tds_free() { T = None; }
+pub unsafe extern "C" fn tds_free() { T = None; }   // 読み込んだ 3DS を捨てる

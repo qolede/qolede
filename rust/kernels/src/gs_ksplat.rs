@@ -10,9 +10,9 @@
 //   u8 は見出し (f32 の [36]・[40]) の最小・最大 (0 なら -1.5・1.5) の線形。区画ごとに次数が違えば、一番高い次数にそろえ、足りない分は 0。
 use crate::bytes;
 
-fn u32le(b: &[u8], at: usize) -> u32 { u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]) }
-fn u16le(b: &[u8], at: usize) -> u32 { u16::from_le_bytes([b[at], b[at + 1]]) as u32 }
-fn f32le(b: &[u8], at: usize) -> f32 { f32::from_bits(u32le(b, at)) }
+fn u32le(b: &[u8], at: usize) -> u32 { u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]) }   // 位置 at の 32 ビット整数 (リトルエンディアン)
+fn u16le(b: &[u8], at: usize) -> u32 { u16::from_le_bytes([b[at], b[at + 1]]) as u32 }   // 位置 at の 16 ビット整数 (リトルエンディアン)
+fn f32le(b: &[u8], at: usize) -> f32 { f32::from_bits(u32le(b, at)) }   // 位置 at の 32 ビット浮動小数 (リトルエンディアン)
 
 /// 半精度浮動小数 (IEEE 754 binary16)
 fn half(h: u32) -> f32 {

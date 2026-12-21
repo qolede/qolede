@@ -6,17 +6,17 @@ use crate::{bytes, set_result};
 
 struct Oob;
 type R<T> = Result<T, Oob>;
-fn u16_at(b: &[u8], o: f64) -> R<f64> {
+fn u16_at(b: &[u8], o: f64) -> R<f64> {   // 位置 o の 16 ビット整数 (範囲外は Oob)
     if !(o >= 0.0) || o + 2.0 > b.len() as f64 { return Err(Oob); }
     let o = o as usize;
     Ok(u16::from_le_bytes([b[o], b[o + 1]]) as f64)
 }
-fn i32_at(b: &[u8], o: f64) -> R<f64> {
+fn i32_at(b: &[u8], o: f64) -> R<f64> {   // 位置 o の符号つき 32 ビット整数 (範囲外は Oob)
     if !(o >= 0.0) || o + 4.0 > b.len() as f64 { return Err(Oob); }
     let o = o as usize;
     Ok(i32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) as f64)
 }
-fn u32_at(b: &[u8], o: f64) -> R<f64> {
+fn u32_at(b: &[u8], o: f64) -> R<f64> {   // 位置 o の 32 ビット整数 (範囲外は Oob)
     if !(o >= 0.0) || o + 4.0 > b.len() as f64 { return Err(Oob); }
     let o = o as usize;
     Ok(u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) as f64)

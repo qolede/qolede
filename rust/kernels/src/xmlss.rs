@@ -145,7 +145,7 @@ fn font_json(s: &mut String, f: &Font) {
     s.push_str(",\"va\":"); match f.va { Some(x) => { s.push('"'); s.push_str(x); s.push('"'); } None => s.push_str("null") }
     s.push('}');
 }
-fn opt_str(s: &mut String, v: Option<&'static str>) { match v { Some(x) => { s.push('"'); s.push_str(x); s.push('"'); } None => s.push_str("null") } }
+fn opt_str(s: &mut String, v: Option<&'static str>) { match v { Some(x) => { s.push('"'); s.push_str(x); s.push('"'); } None => s.push_str("null") } }   // 文字列があれば JSON の文字列、無ければ null で足す
 fn xf_json(s: &mut String, x: &Xf) {
     s.push_str("{\"font\":"); font_json(s, &x.font);
     s.push_str(",\"fill\":"); match &x.fill { Some(c) => json_str(s, c), None => s.push_str("null") }

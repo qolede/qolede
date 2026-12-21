@@ -18,7 +18,7 @@ static mut GRID: Option<Grid> = None;
 
 /// JS の ToInt32 (Int32Array に入れたとき)
 fn to_i32(v: f64) -> i32 { if !v.is_finite() { 0 } else { v.trunc().rem_euclid(4294967296.0) as u64 as u32 as i32 } }
-fn jround(v: f64) -> f64 { if v.is_nan() { v } else { js_round(v) } }
+fn jround(v: f64) -> f64 { if v.is_nan() { v } else { js_round(v) } }   // JS の Math.round と同じ丸め (NaN はそのまま)
 
 impl Grid {
     fn span(&self, i: usize, out: &mut [i64; 4]) -> bool {
@@ -82,7 +82,7 @@ pub(crate) unsafe fn build(bb: Vec<f64>, n: usize, per_cell: f64, max_side: f64,
 
 /// JS の Math.max(a, b) (どちらかが NaN なら NaN)
 fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) } }
-fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else { a.min(b) } }
+fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else { a.min(b) } }   // JS の Math.min と同じ (NaN があれば NaN)
 
 /// 矩形にかかる図形の番号を OUT_I32 に。数を返す (索引が無ければ -1)
 #[no_mangle]
