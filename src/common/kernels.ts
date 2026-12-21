@@ -636,7 +636,7 @@ export interface KernelsExports {
   gs_sog_sh_begin(bands: number, count: number, cb: number, n: number): number;
   gs_sog_sh_image(kind: number, data: number, len: number): number;
   gs_ksplat_build(data: number, len: number, max: number): number;
-  gs_glb_build(bin: number, len: number, desc: number, max: number): number;
+  gs_glb_build(bin: number, len: number, desc: number, max: number, sdesc: number, sn: number): number;   // 【変更 0.11541】高次の SH の表と個数 (0 = 無し) を足した
   gs_spz_build(data: number, len: number, max: number): number;
   gs_set_chunks(data: number, len: number): number;
   gs_head_splat(len: number): number;
