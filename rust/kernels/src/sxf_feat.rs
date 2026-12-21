@@ -30,10 +30,10 @@ extern "C" {
     fn js_cos(x: f64) -> f64;
     fn js_hypot2(a: f64, b: f64) -> f64;
 }
-fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }
-fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }
-fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }
-fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot2(a, b) } }
+fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }   // JS の Math.atan2 (結果を JS と同じにするため JS 側を呼ぶ)
+fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }   // JS の Math.sin
+fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }   // JS の Math.cos
+fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot2(a, b) } }   // JS の Math.hypot (2 引数)
 const PI: f64 = std::f64::consts::PI;
 const SQRT1_2: f64 = std::f64::consts::FRAC_1_SQRT_2;
 
@@ -59,7 +59,7 @@ fn to_int32(v: f64) -> i32 {
 struct Feat { id: f64, name: u32, p0: u32, np: u32, v0: u32, comment: bool }
 pub(crate) struct Store { feats: Vec<Feat>, pars: Vec<(u32, u32)>, bytes: Vec<u8>, vals: Vec<f64>, names: Vec<Vec<u8>> }
 static mut ST: Option<Store> = None;
-fn st() -> &'static mut Store {
+fn st() -> &'static mut Store {   // SXF のフィーチャの蓄え (Store) を返す (無ければ空で作る)
     unsafe { (*std::ptr::addr_of_mut!(ST)).get_or_insert_with(|| Store { feats: Vec::new(), pars: Vec::new(), bytes: Vec::new(), vals: Vec::new(), names: Vec::new() }) }
 }
 /// 切り分けを始める前に空にする
@@ -90,9 +90,9 @@ pub(crate) fn store(flags: u32, id: &Id, name: u32, ps: &[P], buf: &[u8], own: &
 
 // ---- 文字 (UTF-16) ----
 pub(crate) type U16s = Vec<u16>;
-pub(crate) fn u16s(s: &str) -> U16s { s.encode_utf16().collect() }
-fn is_ws16(c: u16) -> bool { matches!(c, 9..=13 | 32 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff) }
-fn trim16(s: &[u16]) -> &[u16] {
+pub(crate) fn u16s(s: &str) -> U16s { s.encode_utf16().collect() }   // &str を UTF-16 の並びにする
+fn is_ws16(c: u16) -> bool { matches!(c, 9..=13 | 32 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff) }   // JS の空白文字 (trim が除くもの) か
+fn trim16(s: &[u16]) -> &[u16] {   // UTF-16 の列の前後の空白を除く (JS の trim)
     let (mut a, mut b) = (0, s.len());
     while a < b && is_ws16(s[a]) { a += 1; }
     while b > a && is_ws16(s[b - 1]) { b -= 1; }
@@ -100,8 +100,8 @@ fn trim16(s: &[u16]) -> &[u16] {
 }
 /// p21StripQuotes
 fn strip_quotes16(s: &[u16]) -> &[u16] { let t = trim16(s); if t.len() >= 2 && t[0] == 39 && t[t.len() - 1] == 39 { &t[1..t.len() - 1] } else { t } }
-fn starts16(s: &[u16], i: usize, p: &[u8]) -> bool { i <= s.len() && s.len() - i >= p.len() && s[i..i + p.len()].iter().zip(p).all(|(a, b)| *a == *b as u16) }
-fn index16(s: &[u16], from: usize, p: &[u8]) -> Option<usize> { (from..s.len()).find(|&i| starts16(s, i, p)) }
+fn starts16(s: &[u16], i: usize, p: &[u8]) -> bool { i <= s.len() && s.len() - i >= p.len() && s[i..i + p.len()].iter().zip(p).all(|(a, b)| *a == *b as u16) }   // s の位置 i から ASCII の p で始まるか
+fn index16(s: &[u16], from: usize, p: &[u8]) -> Option<usize> { (from..s.len()).find(|&i| starts16(s, i, p)) }   // 位置 from 以降で p が最初に現れる位置
 fn hex_of(s: &[u16]) -> Option<u32> { let mut v = 0u32; for &c in s { v = v * 16 + char::from_u32(c as u32)?.to_digit(16)?; } Some(v) }
 /// p21DecodeStepString(s, false, bs)
 pub(crate) fn decode16(s0: &[u16], bs: bool) -> U16s {
@@ -176,14 +176,14 @@ fn pfloat(s: &[u16]) -> f64 { parse_float(&to_string16(s)) }
 // ---- JS の物 (鍵は String(番号)) ----
 pub(crate) struct JsObj<V> { m: HashMap<u64, (f64, V, u64)>, seq: u64 }
 impl<V: Clone> JsObj<V> {
-    fn new() -> Self { JsObj { m: HashMap::new(), seq: 0 } }
-    fn set(&mut self, k: f64, v: V) {
+    fn new() -> Self { JsObj { m: HashMap::new(), seq: 0 } }   // 空の JS オブジェクトを作る
+    fn set(&mut self, k: f64, v: V) {   // 番号の鍵 k に値 v を入れる (既にあれば値だけ替え、順は変えない)
         let key = kb(k);
         if let Some(e) = self.m.get_mut(&key) { e.1 = v; return; }
         self.seq += 1;
         self.m.insert(key, (if k == 0.0 { 0.0 } else { k }, v, self.seq));
     }
-    fn get(&self, k: f64) -> Option<&V> { self.m.get(&kb(k)).map(|e| &e.1) }
+    fn get(&self, k: f64) -> Option<&V> { self.m.get(&kb(k)).map(|e| &e.1) }   // 番号の鍵 k の値
 
     /// for (const k in obj) の順 (番号の鍵は小さい順、ほかは入れた順) の [番号, 値]
     fn entries(&self) -> Vec<(f64, V)> {
@@ -270,24 +270,24 @@ pub(crate) struct Lim { pub(crate) curve_members: f64, pub(crate) ellipse_max: f
 #[derive(Clone, Copy)]
 struct F<'a> { s: &'a Store, i: usize }
 impl<'a> F<'a> {
-    fn f(&self) -> &'a Feat { &self.s.feats[self.i] }
-    fn n(&self) -> usize { self.f().np as usize }
-    fn id(&self) -> f64 { self.f().id }
-    fn name(&self) -> &'a [u8] { &self.s.names[self.f().name as usize] }
-    fn v(&self, k: usize, q: usize) -> R<f64> {
+    fn f(&self) -> &'a Feat { &self.s.feats[self.i] }   // このフィーチャの記録 (Feat)
+    fn n(&self) -> usize { self.f().np as usize }   // 引数の数
+    fn id(&self) -> f64 { self.f().id }   // フィーチャの番号
+    fn name(&self) -> &'a [u8] { &self.s.names[self.f().name as usize] }   // フィーチャの名前 (バイト列)
+    fn v(&self, k: usize, q: usize) -> R<f64> {   // k 番目の引数の q 番目の値を取り出す (範囲外は例外)
         if k >= self.n() { return Err(Thrown(format!("SXF のフィーチャの {} 番目の引数がありません", k + 1))); }
         Ok(self.s.vals[self.f().v0 as usize + 3 * k + q])
     }
-    fn i_(&self, k: usize) -> R<f64> { self.v(k, 0) }
-    fn d(&self, k: usize) -> R<f64> { self.v(k, 1) }
-    fn dl(&self, k: usize) -> R<Vec<f64>> {
+    fn i_(&self, k: usize) -> R<f64> { self.v(k, 0) }   // k 番目の引数の整数
+    fn d(&self, k: usize) -> R<f64> { self.v(k, 1) }   // k 番目の引数の実数
+    fn dl(&self, k: usize) -> R<Vec<f64>> {   // k 番目の引数を実数の並びで取り出す (単独の値も 1 つの並びになる)
         let l = self.v(k, 2)?;
         if l < 0.0 { let d = self.s.vals[self.f().v0 as usize + 3 * k + 1]; return Ok(if d.is_nan() { vec![] } else { vec![d] }); }
         let l = l as usize;
         let c = self.s.vals[l] as usize;
         Ok(self.s.vals[l + 1..l + 1 + c].to_vec())
     }
-    fn il(&self, k: usize) -> R<Vec<f64>> {
+    fn il(&self, k: usize) -> R<Vec<f64>> {   // k 番目の引数を整数の並びで取り出す (単独の値も 1 つの並びになる)
         let l = self.v(k, 2)?;
         if l < 0.0 { return Ok(vec![self.s.vals[self.f().v0 as usize + 3 * k]]); }
         let l = l as usize;
@@ -329,19 +329,19 @@ pub(crate) struct Ctx<'a> {
 }
 
 impl<'a> Ctx<'a> {
-    fn fe(&self, k: usize) -> F<'a> { F { s: self.s, i: self.feats[k] } }
-    pub(crate) fn pt(&mut self, x: f64, y: f64) -> u32 { self.pts.push((x, y)); (self.pts.len() - 1) as u32 }
-    pub(crate) fn xy(&self, p: u32) -> (f64, f64) { self.pts[p as usize] }
-    pub(crate) fn ent(&mut self, e: Ent) -> u32 { self.ents.push(e); (self.ents.len() - 1) as u32 }
-    pub(crate) fn sid(&mut self, s: &[u16]) -> u32 {
+    fn fe(&self, k: usize) -> F<'a> { F { s: self.s, i: self.feats[k] } }   // k 番目のフィーチャの読み手を作る
+    pub(crate) fn pt(&mut self, x: f64, y: f64) -> u32 { self.pts.push((x, y)); (self.pts.len() - 1) as u32 }   // 点 (x, y) を足して番号を返す
+    pub(crate) fn xy(&self, p: u32) -> (f64, f64) { self.pts[p as usize] }   // 点の番号 p の座標
+    pub(crate) fn ent(&mut self, e: Ent) -> u32 { self.ents.push(e); (self.ents.len() - 1) as u32 }   // 図形 e を足して番号を返す
+    pub(crate) fn sid(&mut self, s: &[u16]) -> u32 {   // 文字列を表に入れて番号を返す (同じ文字列は同じ番号)
         if let Some(&i) = self.smap.get(s) { return i; }
         let i = self.strs.len() as u32;
         self.strs.push(s.to_vec());
         self.smap.insert(s.to_vec(), i);
         i
     }
-    pub(crate) fn sid_str(&mut self, s: &str) -> u32 { let u = u16s(s); self.sid(&u) }
-    fn skip(&mut self, e: Thrown) { self.skips.push(e.0); }
+    pub(crate) fn sid_str(&mut self, s: &str) -> u32 { let u = u16s(s); self.sid(&u) }   // &str 版の sid
+    fn skip(&mut self, e: Thrown) { self.skips.push(e.0); }   // 読めなかった理由を覚えて飛ばす
 
     // ---- SxfConstants ----
     /// lineTypeName (1〜15 の整数でない番号は JS が例外になる)
@@ -367,7 +367,7 @@ impl<'a> Ctx<'a> {
         let u = self.user_widths.get(&kb(code)).copied();
         Some(match u { Some(v) if v > 0.0 => v, _ => 0.25 })
     }
-    fn resolve_color(&self, code: f64) -> U16s {
+    fn resolve_color(&self, code: f64) -> U16s {   // 色の番号を #RRGGBB にする (1〜16 は既定の表、それ以外は利用者の定義、無ければ黒)
         if code >= 1.0 && code <= 16.0 { return u16s(if code.fract() == 0.0 { COLORS[code as usize - 1] } else { "#000000" }); }
         match self.user_colors.get(&kb(code)) { Some(v) if !v.is_empty() => v.clone(), _ => u16s("#000000") }
     }
@@ -872,7 +872,7 @@ impl<'a> Ctx<'a> {
         }
         Some(vs)
     }
-    fn same_pt(&self, a: u32, b: u32) -> bool {
+    fn same_pt(&self, a: u32, b: u32) -> bool {   // 2 点が (相対的な小さな誤差の中で) 同じ位置か
         let (a, b) = (self.xy(a), self.xy(b));
         let eps = jmax(1e-6, 1e-9 * jmax(jmax(a.0.abs(), a.1.abs()), jmax(b.0.abs(), b.1.abs())));
         (a.0 - b.0).abs() <= eps && (a.1 - b.1).abs() <= eps

@@ -32,22 +32,22 @@ const LABELS: [&str; 19] = ["windows-1252", "macintosh", "shift_jis", "euc-kr", 
     "windows-1250", "windows-1251", "windows-1252", "windows-1253", "windows-1254", "windows-1255", "windows-1256", "windows-1257", "windows-1258"];
 const W1252: u8 = 0;
 const UTF8: u8 = 9;
-fn win(n: u32) -> u8 { if n == 1252 { W1252 } else { 10 + (n - 1250) as u8 } }
-fn charset_cp(v: f64) -> Option<u8> {
+fn win(n: u32) -> u8 { if n == 1252 { W1252 } else { 10 + (n - 1250) as u8 } }   // Windows の符号表 (1250〜1258) の番号を LABELS の添字にする
+fn charset_cp(v: f64) -> Option<u8> {   // \fcharset の値から符号表の番号を返す (未知は None)
     Some(match v as i64 {
         77 => 1, 128 => 2, 129 | 130 => 3, 134 => 4, 136 => 5, 161 => win(1253), 162 => win(1254), 163 => win(1258), 177 => win(1255),
         178 => win(1256), 186 => win(1257), 204 => win(1251), 222 => 8, 238 => win(1250), _ => return None,
     })
 }
-fn cpg_label(v: f64) -> Option<u8> {
+fn cpg_label(v: f64) -> Option<u8> {   // \cpg の値 (符号ページ) から符号表の番号を返す (未知は None)
     if v.fract() != 0.0 { return None; }
     Some(match v as i64 {
         437 => 6, 850 => 7, 874 => 8, 932 => 2, 936 => 4, 949 => 3, 950 => 5, 10000 => 1, 10001 => 2, 65001 => UTF8,
         n @ 1250..=1258 => win(n as u32), _ => return None,
     })
 }
-fn dbcs(cp: u8) -> bool { (2..=5).contains(&cp) }
-fn is_lead(cp: u8, b: u8) -> bool { if cp == 2 { (0x81..=0x9F).contains(&b) || (0xE0..=0xFC).contains(&b) } else { (0x81..=0xFE).contains(&b) } }
+fn dbcs(cp: u8) -> bool { (2..=5).contains(&cp) }   // 2 バイト文字の符号表か (Shift_JIS・EUC-KR・GBK・Big5)
+fn is_lead(cp: u8, b: u8) -> bool { if cp == 2 { (0x81..=0x9F).contains(&b) || (0xE0..=0xFC).contains(&b) } else { (0x81..=0xFE).contains(&b) } }   // 符号表 cp で b が 2 バイト文字の 1 バイト目か
 
 const SKIP: &[&str] = &["stylesheet", "header", "headerl", "headerr", "headerf", "footer", "footerl", "footerr", "footerf", "nonshppict",
     "xe", "tc", "txe", "rxe", "revtbl", "filetbl", "listtable", "listoverridetable", "rsidtbl", "annotation", "atnid", "atnauthor", "atndate",
@@ -55,14 +55,14 @@ const SKIP: &[&str] = &["stylesheet", "header", "headerl", "headerr", "headerf",
     "pgdsctbl", "template", "keywords", "comment", "doccomm", "hlinkbase", "pnseclvl", "pn", "pntxta", "pntxtb", "background", "themedata",
     "colorschememapping", "latentstyles", "datastore", "xmlnstbl", "generator", "falt", "panose", "bkmkstart", "bkmkend"];
 const INFO: [&str; 8] = ["title", "subject", "author", "operator", "creatim", "revtim", "company", "manager"];
-fn symbol(w: &str) -> Option<u16> {
+fn symbol(w: &str) -> Option<u16> {   // \emdash や \bullet などの記号の語から文字を返す
     Some(match w {
         "emdash" => 0x2014, "endash" => 0x2013, "bullet" => 0x2022, "lquote" => 0x2018, "rquote" => 0x2019, "ldblquote" => 0x201C,
         "rdblquote" => 0x201D, "emspace" => 0x2003, "enspace" => 0x2002, "qmspace" => 0x2005, "zwj" => 0x200D, "zwnj" => 0x200C,
         "ltrmark" => 0x200E, "rtlmark" => 0x200F, "zwbo" => 0x200B, "zwnbo" => 0xFEFF, _ => return None,
     })
 }
-fn border_type(w: &str) -> f64 { match w { "brdrnone" | "brdrnil" | "brdrtbl" => 0.0, "brdrdb" | "brdrtriple" | "brdrthtnsg" | "brdrtnthsg" => 3.0, _ => 1.0 } }
+fn border_type(w: &str) -> f64 { match w { "brdrnone" | "brdrnil" | "brdrtbl" => 0.0, "brdrdb" | "brdrtriple" | "brdrthtnsg" | "brdrtnthsg" => 3.0, _ => 1.0 } }   // 罫線の語から線の種類の番号を返す (なし 0・二重 3・それ以外 1)
 const PICT_TYPES: [&str; 9] = ["", "png", "jpeg", "emf", "wmf", "dib", "ddb", "pict", "os2"];   // 図の種類 (12 の指図の番号)
 
 const RTF_GROUP_DEPTH: usize = 10000;   // src/common/limits.ts と同じ
@@ -79,14 +79,14 @@ struct Pap { istd: f64, jc: Option<f64>, ind_l: Option<f64>, ind_r: Option<f64>,
 
 #[derive(Clone)]
 struct Chp { b: bool, i: bool, u: f64, strike: bool, sz: f64, color: Option<u32>, hl: Option<u32>, va: f64, vanish: bool, fa: Option<i32>, fe: Option<i32>, shared: bool }
-fn base_r() -> Chp { Chp { b: false, i: false, u: 0.0, strike: false, sz: 24.0, color: None, hl: None, va: 0.0, vanish: false, fa: None, fe: None, shared: false } }
+fn base_r() -> Chp { Chp { b: false, i: false, u: 0.0, strike: false, sz: 24.0, color: None, hl: None, va: 0.0, vanish: false, fa: None, fe: None, shared: false } }   // 文字の書式の既定値 (Chp)
 
 #[derive(Clone, Copy)]
 struct St { dest: Dest, r: usize, fa: f64, fe: f64, fmode: u8, uc: f64, p: Pap, in_table: bool, shp: Option<usize>, del: bool, upr_back: Option<Dest> }
 
 #[derive(Clone, Copy)]
 struct Brc { w: f64, ty: f64, color: Option<u32> }
-fn new_brc() -> Brc { Brc { w: 0.0, ty: 1.0, color: None } }
+fn new_brc() -> Brc { Brc { w: 0.0, ty: 1.0, color: None } }   // 罫線の既定値 (太さ 0・実線・色なし)
 #[derive(Clone, Default)]
 struct CellDef { merged: bool, first: bool, vmerge: bool, vrestart: bool, valign: f64, vertical: bool, brc: [Option<Brc>; 4],
     cb: Option<Option<u32>>, cf: Option<Option<u32>>, pct: Option<f64>, shd: Option<u32> }
@@ -108,11 +108,11 @@ type Piece = [f64; 4];
 // ---- JSON ----
 // 【変更 0.9838】数は jsutil.rs の json_num_push (1 か所)
 use crate::jsutil::json_num_push as num;
-fn color(s: &mut String, c: Option<u32>) {
+fn color(s: &mut String, c: Option<u32>) {   // 色を "#RRGGBB" で JSON に足す (無ければ null)
     use std::fmt::Write;
     match c { Some(v) => { let _ = write!(s, "\"#{:06X}\"", v); } None => s.push_str("null") }
 }
-fn latin1(s: &mut String, b: &[u8]) {
+fn latin1(s: &mut String, b: &[u8]) {   // バイト列を Latin-1 の JSON 文字列にして足す (" \ 制御文字は逃がす)
     use std::fmt::Write;
     s.push('"');
     for &c in b {
@@ -120,16 +120,16 @@ fn latin1(s: &mut String, b: &[u8]) {
     }
     s.push('"');
 }
-fn opt(s: &mut String, k: &str, v: Option<f64>) { if let Some(v) = v { s.push_str(",\""); s.push_str(k); s.push_str("\":"); num(s, v); } }
-fn optb(s: &mut String, k: &str, v: Option<bool>) { if let Some(v) = v { s.push_str(",\""); s.push_str(k); s.push_str("\":"); s.push_str(if v { "true" } else { "false" }); } }
-fn bool_s(b: bool) -> &'static str { if b { "true" } else { "false" } }
+fn opt(s: &mut String, k: &str, v: Option<f64>) { if let Some(v) = v { s.push_str(",\""); s.push_str(k); s.push_str("\":"); num(s, v); } }   // 値があれば ,"k":数 を足す
+fn optb(s: &mut String, k: &str, v: Option<bool>) { if let Some(v) = v { s.push_str(",\""); s.push_str(k); s.push_str("\":"); s.push_str(if v { "true" } else { "false" }); } }   // 値があれば ,"k":true/false を足す
+fn bool_s(b: bool) -> &'static str { if b { "true" } else { "false" } }   // 真偽を "true"/"false" にする
 use crate::jsnum::js_round;   // 【変更 0.9838】JS の Math.round は jsnum.rs (1 か所)
-fn to_hex(r: f64, g: f64, b: f64) -> u32 {
+fn to_hex(r: f64, g: f64, b: f64) -> u32 {   // R,G,B (0〜255) を 0xRRGGBB の整数にする
     let c = |v: f64| { let x = js_round(v); if x.is_nan() { 0 } else { x.clamp(0.0, 255.0) as u32 } };
     (c(r) << 16) | (c(g) << 8) | c(b)
 }
-fn trim_ws(c: u8) -> bool { matches!(c, 9..=13 | 32 | 0xA0) }
-fn trim_l1(b: &[u8]) -> &[u8] {
+fn trim_ws(c: u8) -> bool { matches!(c, 9..=13 | 32 | 0xA0) }   // 前後を除く空白のバイトか
+fn trim_l1(b: &[u8]) -> &[u8] {   // Latin-1 のバイト列の前後の空白を除く
     let (mut a, mut e) = (0, b.len());
     while a < e && trim_ws(b[a]) { a += 1; }
     while e > a && trim_ws(b[e - 1]) { e -= 1; }
@@ -158,22 +158,22 @@ struct Rd<'a> {
 }
 
 impl Rd<'_> {
-    fn new_string(&mut self) -> usize { self.strings.push(Vec::new()); self.strings.len() - 1 }
-    fn json(&mut self, s: String) -> (f64, f64) {
+    fn new_string(&mut self) -> usize { self.strings.push(Vec::new()); self.strings.len() - 1 }   // 文字列の置き場を 1 つ増やして番号を返す
+    fn json(&mut self, s: String) -> (f64, f64) {   // JSON の文を溜め場に入れて (位置, 長さ) を返す (同じ文は 1 度だけ入れる)
         if let Some(&(o, l)) = self.json_at.get(&s) { return (o as f64, l as f64); }
         let o = self.pool.len();
         self.pool.extend_from_slice(s.as_bytes());
         self.json_at.insert(s, (o, self.pool.len() - o));
         (o as f64, (self.pool.len() - o) as f64)
     }
-    fn font(&self, no: f64) -> Option<(i32, bool, Option<u8>)> { if no.is_finite() { self.fonts.get(&(no as i64)).copied() } else { None } }
-    fn font_set(&mut self, no: f64, semi: bool) {
+    fn font(&self, no: f64) -> Option<(i32, bool, Option<u8>)> { if no.is_finite() { self.fonts.get(&(no as i64)).copied() } else { None } }   // フォント番号 no の (符号表・記号か・字体) を返す
+    fn font_set(&mut self, no: f64, semi: bool) {   // フォント no を JS 側に問い合わせて (字体の番号・記号か) を覚える
         let cp = self.font_cp.unwrap_or(self.ansi);
         let l = LABELS[cp as usize];
         let x = unsafe { js_rtf_font(self.font_name.as_ptr(), self.font_name.len(), l.as_ptr(), l.len(), semi as i32) };
         self.fonts.insert(no as i64, (x >> 1, x & 1 != 0, self.font_cp));
     }
-    fn r_json(&self, r: &Chp) -> String {
+    fn r_json(&self, r: &Chp) -> String {   // 文字の書式を JSON の文にする
         let mut s = String::from("{\"b\":");
         s.push_str(bool_s(r.b)); s.push_str(",\"i\":"); s.push_str(bool_s(r.i)); s.push_str(",\"u\":"); num(&mut s, r.u);
         s.push_str(",\"strike\":"); s.push_str(bool_s(r.strike)); s.push_str(",\"sz\":"); num(&mut s, r.sz);
@@ -192,7 +192,7 @@ impl Rd<'_> {
         let (o, l) = self.json(j);
         self.ops.extend_from_slice(&[2.0, id as f64, o, l]);
     }
-    fn edit_r(&mut self) -> &mut Chp {
+    fn edit_r(&mut self) -> &mut Chp {   // いまの文字の書式を書き換えられる形で返す (共有されていれば写して分ける)
         let id = self.st.r;
         if !self.own_r || self.rs[id].shared {
             let mut c = self.rs[id].clone();
@@ -205,7 +205,7 @@ impl Rd<'_> {
         let id = self.st.r;
         &mut self.rs[id]
     }
-    fn p_json(&mut self) -> (f64, f64) {
+    fn p_json(&mut self) -> (f64, f64) {   // いまの段落の書式を JSON にして (位置, 長さ) を返す
         let p = self.st.p;
         let mut s = String::from("{\"istd\":");
         num(&mut s, p.istd);
@@ -215,7 +215,7 @@ impl Rd<'_> {
         s.push('}');
         self.json(s)
     }
-    fn sect_json(&mut self) -> (f64, f64) {
+    fn sect_json(&mut self) -> (f64, f64) {   // いまの節 (セクション) の書式を JSON にして (位置, 長さ) を返す
         let t = self.sect;
         let mut s = String::from("{\"pgW\":");
         num(&mut s, t.pg_w); s.push_str(",\"pgH\":"); num(&mut s, t.pg_h); s.push_str(",\"mT\":"); num(&mut s, t.m_t); s.push_str(",\"mB\":"); num(&mut s, t.m_b);
@@ -225,7 +225,7 @@ impl Rd<'_> {
         s.push('}');
         self.json(s)
     }
-    fn brc_json(s: &mut String, b: Option<Brc>) {
+    fn brc_json(s: &mut String, b: Option<Brc>) {   // 罫線の書式を JSON の文にして足す
         match b {
             Some(b) => { s.push_str("{\"w\":"); num(s, b.w); s.push_str(",\"type\":"); num(s, b.ty); s.push_str(",\"ico\":0,\"color\":"); color(s, b.color); s.push('}'); }
             None => s.push_str("{\"w\":0,\"type\":0,\"ico\":0}"),
@@ -273,7 +273,7 @@ impl Rd<'_> {
         if matches!(self.st.dest, Dest::Info(_)) { return self.ansi; }
         match self.font(if self.st.fmode == 2 { self.st.fe } else { self.st.fa }) { Some((_, _, Some(cp))) => cp, _ => self.ansi }
     }
-    fn flush(&mut self) {
+    fn flush(&mut self) {   // 溜めたバイトを 1 つの文字列の手順として出す (UTF-8 の BOM だけなら出さない)
         if self.bytes.is_empty() { return; }
         let b = std::mem::take(&mut self.bytes);
         self.trail = false;
@@ -283,7 +283,7 @@ impl Rd<'_> {
         self.pool.extend_from_slice(&b);
         self.put([1.0, o as f64, b.len() as f64, self.bytes_cp as f64]);
     }
-    fn push_byte(&mut self, b: u8) {
+    fn push_byte(&mut self, b: u8) {   // 1 バイト足す (符号表が変わったら先に出す)
         let cp = self.font_cp_of();
         if !self.bytes.is_empty() && cp != self.bytes_cp && !self.trail { self.flush(); }
         if self.bytes.is_empty() { self.bytes_cp = cp; }
@@ -333,7 +333,7 @@ impl Rd<'_> {
             _ => {}
         }
     }
-    fn put_char(&mut self, c: u16) { self.put([3.0, c as f64, 0.0, 0.0]); }
+    fn put_char(&mut self, c: u16) { self.put([3.0, c as f64, 0.0, 0.0]); }   // 1 文字の手順を足す
     fn text(&mut self, c: u8) {
         // 書体の表・色の表は ; で 1 つが終わる
         match self.st.dest {
@@ -371,14 +371,14 @@ impl Rd<'_> {
         self.ops.extend_from_slice(&[4.0, o, l, if cell || self.st.in_table { 1.0 } else { 0.0 }]);
         self.last_r = None;
     }
-    fn end_cell(&mut self) {
+    fn end_cell(&mut self) {   // セルの終わり (本文のとき段落を出して手順 5 を足す)
         if self.st.dest != Dest::Body { return; }
         self.flush();
         let (o, l) = self.p_json();
         self.ops.extend_from_slice(&[5.0, o, l]);
         self.last_r = None;
     }
-    fn end_row(&mut self) -> Result<(), i32> {
+    fn end_row(&mut self) -> Result<(), i32> {   // 行の終わり (手順 6 を足す。セルの数が上限を超えたら -3)
         if self.st.dest != Dest::Body { return Ok(()); }
         self.flush();
         self.tap_cells += self.row.cells.len() as f64;
@@ -389,7 +389,7 @@ impl Rd<'_> {
         self.last_r = None;
         Ok(())
     }
-    fn end_sect(&mut self) {
+    fn end_sect(&mut self) {   // 節の終わり (手順 7 を足す)
         self.flush();
         let (o, l) = self.p_json();
         let (so, sl) = self.sect_json();
@@ -398,7 +398,7 @@ impl Rd<'_> {
         self.ops.extend_from_slice(&[7.0, o, l, in_t, so, sl, cont]);
         self.last_r = None;
     }
-    fn item(&mut self, op: f64) { self.ops.push(op); self.last_r = None; }
+    fn item(&mut self, op: f64) { self.ops.push(op); self.last_r = None; }   // 手順の符号だけを足す
 
     // ---- 図 ----
     fn end_pict(&mut self, p: Pict) {
@@ -636,7 +636,7 @@ impl Rd<'_> {
         }
         Ok(())
     }
-    fn brc_mut(&mut self) -> Option<&mut Brc> {
+    fn brc_mut(&mut self) -> Option<&mut Brc> {   // いま設定中の罫線を書き換えられる形で返す (無ければ None)
         match self.brc {
             BrcRef::None => None,
             BrcRef::Row(k) => self.row.brd[k].as_mut(),
@@ -688,7 +688,7 @@ impl Rd<'_> {
         if SKIP.contains(&word) || starred { self.st.dest = Dest::Skip; return true; }
         false
     }
-    fn pop(&mut self) { if let Some(s) = self.stack.pop() { self.st = s; self.own_r = self.own_r_stack.pop().unwrap_or(true); } }
+    fn pop(&mut self) { if let Some(s) = self.stack.pop() { self.st = s; self.own_r = self.own_r_stack.pop().unwrap_or(true); } }   // グループの終わりで書式をひとつ前に戻す
 
     fn run(&mut self) -> Result<(), i32> {   // RTF の字句を先頭から最後まで読む本体。制御語・文字・グループの { } を見て、文字・表・図形・書体表・色表などを集める
         let u8 = self.u8;
