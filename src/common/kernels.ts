@@ -3,6 +3,9 @@
 // WebAssembly にする」(2026-12-08、reports/WASM化の再検討2_1541.md)。
 // 呼ぶ側 (展開・照合値など) が同期なので、gzip にせず base64 のまま埋め込み、new WebAssembly.Module で同期に組み立てる
 // (Chrome は 8 MB まで主の流れでも同期に組み立てられる。この部品は数十 KB)。
+// 【変更 0.11371】部品は数 MB になった。Chromium は 8 MB (8,388,608 バイト) を超えると主の流れでは組み立て (new WebAssembly.Module) も
+//   起こし (new WebAssembly.Instance) も止める (0.11331〜0.11363 は超えて RangeError)。大きさを優先して組み (rust/Cargo.toml)、
+//   tests/unit/kernels-size.test.ts で 8 MB 未満かを確かめる。
 // 受け渡し: alloc でもらった受け皿に入力を置き、計算の関数を呼び、結果は result_ptr・result_len から写して result_clear で放す。
 // 部品の中で止まったら (panic・メモリー不足の trap) 次は起こし直す。メモリーが 32 MB を超えて膨らんだ部品も使い終わったら捨てる
 // (WebAssembly のメモリーは縮まないため)。画面に触らない。
