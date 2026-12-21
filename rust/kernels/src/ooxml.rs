@@ -126,7 +126,7 @@ pub(crate) fn rels_of(text: &[u16], part: &[u16]) -> Option<Vec<Rel>> {
     }
     Some(out)
 }
-pub(crate) fn rel_get<'a>(rels: &'a [Rel], id: &[u16]) -> Option<&'a Rel> { rels.iter().find(|r| r.id == id) }
+pub(crate) fn rel_get<'a>(rels: &'a [Rel], id: &[u16]) -> Option<&'a Rel> { rels.iter().find(|r| r.id == id) }   // 関係の表から id のものを探す
 
 /// 部品の関係を JSON の [[Id, 種類, 行き先, 外か], …] にする。part は関係の元の部品の名前。-1 = 根から壊れている
 #[no_mangle]
@@ -146,7 +146,7 @@ pub unsafe extern "C" fn ooxml_rels(tp: *const u16, tn: usize, pp: *const u16, p
 // ---- テーマ ----
 pub(crate) struct Theme { pub colors: Vec<(S, S)>, pub fonts: [Option<S>; 4], pub line_w: Vec<f64> }
 impl Theme {
-    pub(crate) fn color(&self, k: &str) -> Option<&S> { self.colors.iter().find(|c| eq(&c.0, k)).map(|c| &c.1) }
+    pub(crate) fn color(&self, k: &str) -> Option<&S> { self.colors.iter().find(|c| eq(&c.0, k)).map(|c| &c.1) }   // テーマの色の表から名前 k の色を引く
 }
 /// prelude.ts の parseTheme (d が None なら既定のテーマ)
 pub(crate) fn theme_of(d: Option<&Doc>) -> Theme {
@@ -178,8 +178,8 @@ pub(crate) fn theme_of(d: Option<&Doc>) -> Theme {
     if !ws.is_empty() { th.line_w = ws; }
     th
 }
-fn opt_str(s: &mut String, v: &Option<S>) { match v { Some(v) => json_str(s, v), None => s.push_str("null") } }
-pub(crate) fn theme_json(s: &mut String, th: &Theme) {
+fn opt_str(s: &mut String, v: &Option<S>) { match v { Some(v) => json_str(s, v), None => s.push_str("null") } }   // 文字か null を JSON で足す
+pub(crate) fn theme_json(s: &mut String, th: &Theme) {   // テーマ (色・フォント) を JSON で足す
     s.push_str("{\"colors\":{");
     for (i, (k, v)) in th.colors.iter().enumerate() { if i > 0 { s.push(','); } json_str(s, k); s.push(':'); json_str(s, v); }
     s.push_str("},\"fonts\":{");
@@ -220,7 +220,7 @@ pub(crate) fn to_hex(r: f64, g: f64, b: f64) -> S {
     }
     u(&s.to_uppercase())
 }
-fn rgb_to_hsl(r: f64, g: f64, b: f64) -> [f64; 3] {
+fn rgb_to_hsl(r: f64, g: f64, b: f64) -> [f64; 3] {   // RGB (0〜255) を HSL にする
     let (r, g, b) = (r / 255.0, g / 255.0, b / 255.0);
     let mx = jmax(jmax(r, g), b);
     let mn = jmin(jmin(r, g), b);
@@ -235,7 +235,7 @@ fn rgb_to_hsl(r: f64, g: f64, b: f64) -> [f64; 3] {
     }
     [hh, s, l]
 }
-fn hsl_to_rgb(hh: f64, s: f64, l: f64) -> [f64; 3] {
+fn hsl_to_rgb(hh: f64, s: f64, l: f64) -> [f64; 3] {   // HSL を RGB (0〜255) にする
     if s == 0.0 { return [l * 255.0, l * 255.0, l * 255.0]; }
     let f = |p: f64, q: f64, mut t: f64| -> f64 {
         if t < 0.0 { t += 1.0; }
@@ -296,7 +296,7 @@ pub(crate) fn xl_color(d: &Doc, el: Option<usize>, theme: Option<&Theme>, indexe
 extern "C" {
     fn js_pow(x: f64, y: f64) -> f64;
 }
-fn clamp01(x: f64) -> f64 { jmax(0.0, jmin(1.0, if x.is_finite() { x } else { 0.0 })) }
+fn clamp01(x: f64) -> f64 { jmax(0.0, jmin(1.0, if x.is_finite() { x } else { 0.0 })) }   // 0〜1 に収める (有限でなければ 0)
 fn linear_to_srgb(x: f64) -> f64 { let x = clamp01(x); if x <= 0.0031308 { 12.92 * x } else { 1.055 * unsafe { js_pow(x, 1.0 / 2.4) } - 0.055 } }
 /// hslMod (k: 0 色相・1 彩度・2 明度)
 fn hsl_mod(hex: &[u16], k: usize, f: impl Fn(f64) -> f64) -> S {

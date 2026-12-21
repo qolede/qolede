@@ -79,7 +79,7 @@ pub(crate) fn js_number(t: &[u8]) -> f64 {
     if i != body.len() { return f64::NAN; }
     match std::str::from_utf8(t).ok().and_then(|x| x.parse::<f64>().ok()) { Some(v) => v, None => f64::NAN }
 }
-fn radix_number(d: &[u8], radix: u32) -> f64 {
+fn radix_number(d: &[u8], radix: u32) -> f64 {   // radix 進の数字 d を数にする (不正なら NaN)
     if d.is_empty() { return f64::NAN; }
     let bits = match radix { 16 => 4, 8 => 3, _ => 1 };
     let mut v: u128 = 0;
@@ -121,17 +121,17 @@ pub(crate) fn js_parse_int(t: &[u8]) -> f64 {
 pub(crate) struct FxH(u64);
 impl Hasher for FxH {
     #[inline]
-    fn write(&mut self, b: &[u8]) { for &x in b { self.write_u64(x as u64); } }
+    fn write(&mut self, b: &[u8]) { for &x in b { self.write_u64(x as u64); } }   // バイト列を 1 バイトずつ混ぜる
     #[inline]
-    fn write_u64(&mut self, x: u64) { self.0 = (self.0.rotate_left(5) ^ x).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95); }
+    fn write_u64(&mut self, x: u64) { self.0 = (self.0.rotate_left(5) ^ x).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95); }   // 64 ビット整数を混ぜる
     #[inline]
-    fn write_u32(&mut self, x: u32) { self.write_u64(x as u64); }
+    fn write_u32(&mut self, x: u32) { self.write_u64(x as u64); }   // 32 ビット整数を混ぜる
     #[inline]
-    fn write_i32(&mut self, x: i32) { self.write_u64(x as u32 as u64); }
+    fn write_i32(&mut self, x: i32) { self.write_u64(x as u32 as u64); }   // 符号つき 32 ビット整数を混ぜる
     #[inline]
-    fn write_usize(&mut self, x: usize) { self.write_u64(x as u64); }
+    fn write_usize(&mut self, x: usize) { self.write_u64(x as u64); }   // 整数を混ぜる
     #[inline]
-    fn finish(&self) -> u64 { let mut h = self.0; h ^= h >> 33; h = h.wrapping_mul(0xff51afd7ed558ccd); h ^= h >> 33; h }
+    fn finish(&self) -> u64 { let mut h = self.0; h ^= h >> 33; h = h.wrapping_mul(0xff51afd7ed558ccd); h ^= h >> 33; h }   // 混ぜた値を仕上げて返す
 }
 pub(crate) type FxMap<K, V> = std::collections::HashMap<K, V, BuildHasherDefault<FxH>>;
 
@@ -139,7 +139,7 @@ pub(crate) type FxMap<K, V> = std::collections::HashMap<K, V, BuildHasherDefault
 /// 鍵の番地は h (鍵の 64 ビットの要約) を散らして決め、埋まりが半分を超えたら倍にする
 pub(crate) struct OpenMap<K: Copy + PartialEq> { keys: Vec<K>, hs: Vec<u64>, vals: Vec<u32>, slot: Vec<u32>, mask: usize }
 impl<K: Copy + PartialEq> OpenMap<K> {
-    pub(crate) fn new() -> Self { OpenMap { keys: Vec::new(), hs: Vec::new(), vals: Vec::new(), slot: vec![u32::MAX; 16], mask: 15 } }
+    pub(crate) fn new() -> Self { OpenMap { keys: Vec::new(), hs: Vec::new(), vals: Vec::new(), slot: vec![u32::MAX; 16], mask: 15 } }   // 空の連想配列を作る (16 スロット)
     #[inline]
     fn mix(mut h: u64) -> u64 { h ^= h >> 33; h = h.wrapping_mul(0xff51afd7ed558ccd); h ^= h >> 33; h = h.wrapping_mul(0xc4ceb9fe1a85ec53); h ^ (h >> 33) }
     /// 鍵 k (要約 h) の値。無ければ v を入れて None

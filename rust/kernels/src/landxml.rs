@@ -26,14 +26,14 @@ static mut COORD_ABS: f64 = 1e8;   // LANDXML_COORD_ABS (lx_begin で受け取�
 #[derive(Default)]
 struct Fnv(u64);
 impl Hasher for Fnv {
-    fn finish(&self) -> u64 { let mut x = self.0; x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9); x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb); x ^ (x >> 31) }
-    fn write(&mut self, b: &[u8]) { let mut h = if self.0 == 0 { 0xcbf2_9ce4_8422_2325 } else { self.0 }; for &x in b { h = (h ^ x as u64).wrapping_mul(0x100_0000_01b3); } self.0 = h; }
+    fn finish(&self) -> u64 { let mut x = self.0; x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9); x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb); x ^ (x >> 31) }   // 混ぜた値を仕上げて返す
+    fn write(&mut self, b: &[u8]) { let mut h = if self.0 == 0 { 0xcbf2_9ce4_8422_2325 } else { self.0 }; for &x in b { h = (h ^ x as u64).wrapping_mul(0x100_0000_01b3); } self.0 = h; }   // バイト列を混ぜて値にする (FNV 風)
     fn write_u16(&mut self, v: u16) { self.0 = (self.0.rotate_left(5) ^ v as u64).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95); }   // 鍵の UTF-16 の 1 単位ずつ
-    fn write_usize(&mut self, v: usize) { self.0 = (self.0.rotate_left(5) ^ v as u64).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95); }
+    fn write_usize(&mut self, v: usize) { self.0 = (self.0.rotate_left(5) ^ v as u64).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95); }   // 整数を混ぜて値にする
 }
 
 #[allow(static_mut_refs)]
-fn tin() -> &'static mut Tin { unsafe { &mut TIN } }
+fn tin() -> &'static mut Tin { unsafe { &mut TIN } }   // 読み込んだ TIN (三角網) を返す
 
 /// 流し読みを始める (範囲を空にする)。abs は座標として読む値の大きさの上限
 #[no_mangle]
@@ -50,7 +50,7 @@ pub unsafe extern "C" fn lx_buf(len: usize) -> *mut u8 {
 }
 #[no_mangle]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn lx_out_p() -> *const f64 { OUT_P.as_ptr() }
+pub unsafe extern "C" fn lx_out_p() -> *const f64 { OUT_P.as_ptr() }   // 出力の点の先頭の位置
 #[no_mangle]
 #[allow(static_mut_refs)]
 pub unsafe extern "C" fn lx_out_f() -> *const u32 { OUT_F.as_ptr() }
@@ -58,7 +58,7 @@ pub unsafe extern "C" fn lx_out_f() -> *const u32 { OUT_F.as_ptr() }
 #[no_mangle]
 pub unsafe extern "C" fn lx_out_free() { OUT_P = Vec::new(); OUT_F = Vec::new(); }
 #[no_mangle]
-pub extern "C" fn lx_n() -> u32 { tin().n }
+pub extern "C" fn lx_n() -> u32 { tin().n }   // 点の数
 #[no_mangle]
 pub extern "C" fn lx_skipped() -> u32 { tin().skipped }
 /// 【追加 0.9501】面の F の要素の数 (見えない三角形・使えない番号のものも。縮小画像が三角形を描くかの判定に使う)
@@ -87,7 +87,7 @@ fn ws_len(s: &[u8], i: usize) -> usize {
 }
 #[inline] fn is_word_c(c: u8) -> bool { c.is_ascii_alphanumeric() || c == 95 }
 #[inline] fn at(s: &[u8], i: usize) -> i32 { if i < s.len() { s[i] as i32 } else { -1 } }
-fn index_of(s: &[u8], c: u8, from: usize) -> Option<usize> { if from >= s.len() { None } else { s[from..].iter().position(|&x| x == c).map(|p| p + from) } }
+fn index_of(s: &[u8], c: u8, from: usize) -> Option<usize> { if from >= s.len() { None } else { s[from..].iter().position(|&x| x == c).map(|p| p + from) } }   // 位置 from 以降で c が最初に現れる位置
 
 /// words: from〜len の間を空白で分け、max 個までの語の始め・終わりを tok に入れて数を返す
 fn words(s: &[u8], max: usize, from: usize, len: usize, tok: &mut [usize; 6]) -> usize {
@@ -129,7 +129,7 @@ fn elem_at(s: &[u8], at0: usize, name: u8, elm: &mut [usize; 4]) -> i64 {
     }
     -2
 }
-fn next_elem(s: &[u8], from: usize, name: u8, elm: &mut [usize; 4]) -> Option<usize> {
+fn next_elem(s: &[u8], from: usize, name: u8, elm: &mut [usize; 4]) -> Option<usize> {   // 位置 from 以降で名前の頭が name の次の要素を探す (elm に範囲を入れる)
     let mut p = index_of(s, b'<', from);
     while let Some(a) = p {
         let r = elem_at(s, a, name, elm);

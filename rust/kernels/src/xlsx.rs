@@ -10,7 +10,7 @@ use crate::xmlss::{hex6, num};
 
 /// 書体 (XlFont)
 struct Font { name: Option<S>, sz: Option<f64>, b: bool, i: bool, u: Option<S>, strike: bool, color: Option<S>, va: Option<&'static str> }
-fn on_off(d: &Doc, e: usize) -> bool {
+fn on_off(d: &Doc, e: usize) -> bool {   // val 属性が入か (無ければ入)
     let v = oa(d, Some(e), "val");
     !v.is_some_and(|v| eq(v, "0") || eq(v, "false") || eq(v, "off") || eq(v, "none"))
 }
@@ -36,8 +36,8 @@ fn xl_font(d: &Doc, el: Option<usize>, th: &Theme, ix: Option<&Vec<Option<S>>>) 
     }
     f
 }
-fn opt(s: &mut String, v: &Option<S>) { match v { Some(v) => json_str(s, v), None => s.push_str("null") } }
-fn font_json(s: &mut String, f: &Font) {
+fn opt(s: &mut String, v: &Option<S>) { match v { Some(v) => json_str(s, v), None => s.push_str("null") } }   // 文字か null を JSON で足す
+fn font_json(s: &mut String, f: &Font) {   // フォントを JSON で足す
     s.push_str("{\"name\":"); opt(s, &f.name);
     s.push_str(",\"sz\":"); match f.sz { Some(v) => json_num(s, v), None => s.push_str("null") }
     s.push_str(if f.b { ",\"b\":true" } else { ",\"b\":false" });
@@ -329,11 +329,11 @@ fn decode_range(s: &[u16]) -> [f64; 4] {
     [jmin(pr, qr), jmin(pc, qc), jmax(pr, qr), jmax(pc, qc)]
 }
 use crate::xmlss::{jmax, jmin};
-fn xsd_bool(v: Option<&[u16]>, def: bool) -> bool {
+fn xsd_bool(v: Option<&[u16]>, def: bool) -> bool {   // xsd の真偽 (true・1) を読む (読めなければ既定値 def)
     let t = crate::xml::trim(v.unwrap_or(&[]));
     if eq(t, "1") || eq(t, "true") { true } else if eq(t, "0") || eq(t, "false") { false } else { def }
 }
-fn find(h: &[u16], n: &str, from: usize) -> Option<usize> {
+fn find(h: &[u16], n: &str, from: usize) -> Option<usize> {   // h の位置 from 以降で n が最初に現れる位置
     let n = u(n);
     if from > h.len() || n.len() > h.len() { return None; }
     (from..=h.len() - n.len()).find(|&i| h[i..i + n.len()] == n[..])
@@ -424,8 +424,8 @@ const K_NULLS: f64 = 6.0; // 文字の種類で値なし (<is> の無い inlineS
 
 struct Rows<'a> { th: &'a Theme, ix: Option<&'a Vec<Option<S>>>, r_auto: f64, out: Vec<f64>, fonts: String, nf: usize }
 impl Rows<'_> {
-    fn text(&self, t: &[u16]) -> (f64, f64) { crate::text_push_u16(t) }
-    fn read(&mut self, d: &Doc, data: Option<usize>) {
+    fn text(&self, t: &[u16]) -> (f64, f64) { crate::text_push_u16(t) }   // 文字を文字の置き場へ入れて (位置, 長さ) を返す
+    fn read(&mut self, d: &Doc, data: Option<usize>) {   // シートデータ data の行を読む
         for row in kids(d, data, Some("row")) {
             let r = num(oa(d, Some(row), "r"), self.r_auto + 1.0);
             self.r_auto = r;

@@ -9,11 +9,11 @@ use crate::set_result;
 
 /// JS の \s・String.prototype.trim の空白
 fn ws(c: u16) -> bool { matches!(c, 9..=13 | 32 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff) }
-fn alpha(c: u16) -> bool { (c as u8).is_ascii_alphabetic() && c < 0x80 }
-fn word(c: u16) -> bool { alpha(c) || (0x30..=0x39).contains(&c) || c == 0x5F }
-fn digit(c: u16) -> bool { (0x30..=0x39).contains(&c) }
-fn lower(c: u16) -> u16 { if (0x41..=0x5A).contains(&c) { c + 32 } else { c } }
-fn trim(s: &[u16]) -> &[u16] {
+fn alpha(c: u16) -> bool { (c as u8).is_ascii_alphabetic() && c < 0x80 }   // ASCII の英字か
+fn word(c: u16) -> bool { alpha(c) || (0x30..=0x39).contains(&c) || c == 0x5F }   // 英数字か下線か
+fn digit(c: u16) -> bool { (0x30..=0x39).contains(&c) }   // ASCII の数字か
+fn lower(c: u16) -> u16 { if (0x41..=0x5A).contains(&c) { c + 32 } else { c } }   // ASCII の大文字を小文字にする
+fn trim(s: &[u16]) -> &[u16] {   // 前後の空白を除く
     let (mut a, mut b) = (0, s.len());
     while a < b && ws(s[a]) { a += 1; }
     while b > a && ws(s[b - 1]) { b -= 1; }
@@ -174,9 +174,9 @@ fn txt(nodes: &[Node], ns: &[usize], out: &mut Vec<u16>) {
         }
     }
 }
-fn txt_v(nodes: &[Node], ns: &[usize]) -> Vec<u16> { let mut o = Vec::new(); txt(nodes, ns, &mut o); o }
-fn starts(o: &[u16], p: &str) -> bool { o.len() >= p.len() && o.iter().zip(p.bytes()).all(|(&a, b)| a == b as u16) }
-fn encl(s: &[u16]) -> bool { s.len() == 1 && "○◯〇□◇△▽☆◎".encode_utf16().any(|c| c == s[0]) }
+fn txt_v(nodes: &[Node], ns: &[usize]) -> Vec<u16> { let mut o = Vec::new(); txt(nodes, ns, &mut o); o }   // 節 ns の文字をつないで返す
+fn starts(o: &[u16], p: &str) -> bool { o.len() >= p.len() && o.iter().zip(p.bytes()).all(|(&a, b)| a == b as u16) }   // o が p で始まるか
+fn encl(s: &[u16]) -> bool { s.len() == 1 && "○◯〇□◇△▽☆◎".encode_utf16().any(|c| c == s[0]) }   // 1 字の丸・四角などの囲み記号か
 
 /// 欄の命令 (UTF-16、len 単位) を読む。戻り値 0 = PAGE でも EQ でもない、1 = PAGE、2 = EQ (出す文字は下)、-1 = 入れ子が深すぎる。
 /// EQ のとき OUT_F64 = [項目の数, (種類 0 = 文字・1 = 囲い文字・2 = ルビ, 文字の長さ, 囲い・ルビの長さ) …]、RESULT = その文字を順に並べた UTF-16

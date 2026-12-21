@@ -101,7 +101,7 @@ fn layer(r: &mut Bits, mut sr: Option<&mut Bits>, hr: Option<&mut Bits>, v: i32,
     Ok(())
 }
 
-fn layer_handles(h: &mut Bits, reac: i32, xdm: bool) -> R<()> {
+fn layer_handles(h: &mut Bits, reac: i32, xdm: bool) -> R<()> {   // レイヤの末尾のハンドル群を読む
     h.handle()?;
     for _ in 0..reac.max(0) { h.handle()?; }
     if !xdm { h.handle()?; }
@@ -228,7 +228,7 @@ fn dimstyle(r: &mut Bits, mut sr: Option<&mut Bits>, hr: Option<&mut Bits>, v: i
     Ok(())
 }
 
-fn dim_handles(h: &mut Bits, reac: i32, xdm: bool) -> R<()> {
+fn dim_handles(h: &mut Bits, reac: i32, xdm: bool) -> R<()> {   // 寸法スタイルの末尾のハンドル群を読む
     h.handle()?;
     for _ in 0..reac.max(0) { h.handle()?; }
     if !xdm { h.handle()?; }
@@ -307,7 +307,7 @@ fn mline_style(r: &mut Bits, mut sr: Option<&mut Bits>, hr: Option<&mut Bits>, v
     Ok(())
 }
 
-fn mline_handles(h: &mut Bits, reac: i32, xdm: bool, nl: i32, f: &mut Vec<f64>) -> R<()> {
+fn mline_handles(h: &mut Bits, reac: i32, xdm: bool, nl: i32, f: &mut Vec<f64>) -> R<()> {   // 多重線スタイルの末尾のハンドル群を読む
     h.handle()?;
     for _ in 0..reac.max(0) { h.handle()?; }
     if !xdm { h.handle()?; }
@@ -371,7 +371,7 @@ fn sortents(r: &mut Bits, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64,
     }
 }
 
-fn sort_handles(h: &mut Bits, reac: i32, xdm: bool, n: i32, f: &mut Vec<f64>) -> R<()> {
+fn sort_handles(h: &mut Bits, reac: i32, xdm: bool, n: i32, f: &mut Vec<f64>) -> R<()> {   // 並べ替えの表の末尾のハンドル群を読む
     h.handle()?;
     for _ in 0..reac.max(0) { h.handle()?; }
     if !xdm { h.handle()?; }
@@ -485,7 +485,7 @@ fn control(r: &mut Bits, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, 
     }
 }
 
-fn control_handles(h: &mut Bits, reac: i32, xdm: bool, n: i32, f: &mut Vec<f64>) -> R<()> {
+fn control_handles(h: &mut Bits, reac: i32, xdm: bool, n: i32, f: &mut Vec<f64>) -> R<()> {   // 制御オブジェクトの末尾のハンドル群を読む
     h.handle()?;
     for _ in 0..reac.max(0) { h.handle()?; }
     if !xdm { h.handle()?; }
@@ -542,7 +542,7 @@ fn layout(r: &mut Bits, mut sr: Option<&mut Bits>, hr: Option<&mut Bits>, v: i32
     }
 }
 
-fn layout_handles(h: &mut Bits, reac: i32, xdm: bool, f: &mut Vec<f64>) -> R<()> {
+fn layout_handles(h: &mut Bits, reac: i32, xdm: bool, f: &mut Vec<f64>) -> R<()> {   // レイアウトの末尾のハンドル群を読む
     h.handle()?;
     for _ in 0..reac.max(0) { h.handle()?; }
     if !xdm { h.handle()?; }
@@ -591,7 +591,7 @@ fn block_header(r: &mut Bits, mut sr: Option<&mut Bits>, hr: Option<&mut Bits>, 
     Ok(())
 }
 
-fn bh_handles(h: &mut Bits, reac: i32, xdm: bool, ocnt: i32, f: &mut Vec<f64>) -> R<()> {
+fn bh_handles(h: &mut Bits, reac: i32, xdm: bool, ocnt: i32, f: &mut Vec<f64>) -> R<()> {   // ブロック定義の末尾のハンドル群を読む
     h.handle()?;
     for _ in 0..reac.max(0) { h.handle()?; }
     if !xdm { h.handle()?; }
@@ -621,7 +621,7 @@ fn block_header_r2000(r: &mut Bits, hr: Option<&mut Bits>, v: i32, flags: i32, s
     }
 }
 
-fn bh2000_handles(h: &mut Bits, reac: i32, xdm: bool, both: bool) -> R<()> {
+fn bh2000_handles(h: &mut Bits, reac: i32, xdm: bool, both: bool) -> R<()> {   // R2000 のブロック定義の末尾のハンドル群を読む
     h.handle()?;
     for _ in 0..reac.max(0) { h.handle()?; }
     if !xdm { h.handle()?; }

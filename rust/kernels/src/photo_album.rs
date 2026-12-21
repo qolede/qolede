@@ -6,22 +6,22 @@ use crate::jsutil::{js_num_str, js_trim, js_ws};
 use crate::{bytes, set_result, OUT_F64};
 
 #[inline]
-fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a >= b { a } else { b } }
+fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a >= b { a } else { b } }   // JS の Math.max (NaN は NaN)
 #[inline]
-fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a <= b { a } else { b } }
-fn jround(x: f64) -> f64 { if !x.is_finite() { return x; } let r = x.floor(); if x - r >= 0.5 { r + 1.0 } else { r } }
+fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a <= b { a } else { b } }   // JS の Math.min (NaN は NaN)
+fn jround(x: f64) -> f64 { if !x.is_finite() { return x; } let r = x.floor(); if x - r >= 0.5 { r + 1.0 } else { r } }   // JS の Math.round
 
 const ERAS: [(&str, i64, i64, i64); 5] = [("R", 2019, 5, 1), ("H", 1989, 1, 8), ("S", 1926, 12, 25), ("T", 1912, 7, 30), ("M", 1868, 1, 25)];
-fn era_year(y: i64, m: i64, d: i64) -> String {
+fn era_year(y: i64, m: i64, d: i64) -> String {   // 年月日から和暦の年の文字を返す
     let key = y * 10000 + m * 100 + d;
     for (e, ey, em, ed) in ERAS { if key >= ey * 10000 + em * 100 + ed { return format!("{}{}", e, y - ey + 1); } }
     String::new()
 }
-fn dim(y: i64, m: i64) -> i64 {
+fn dim(y: i64, m: i64) -> i64 {   // y 年 m 月の日数 (うるう年を考える)
     match m { 2 => if (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 { 29 } else { 28 }, 4 | 6 | 9 | 11 => 30, _ => 31 }
 }
-fn dg(c: Option<&char>) -> Option<i64> { match c { Some(&c) if c.is_ascii_digit() => Some(c as i64 - 48), _ => None } }
-fn num(t: &[char], at: usize, n: usize) -> Option<i64> {
+fn dg(c: Option<&char>) -> Option<i64> { match c { Some(&c) if c.is_ascii_digit() => Some(c as i64 - 48), _ => None } }   // 字が ASCII の数字ならその値
+fn num(t: &[char], at: usize, n: usize) -> Option<i64> {   // 位置 at から n 桁の数字を数にする (数字でなければ None)
     let mut v = 0;
     for k in 0..n { v = v * 10 + dg(t.get(at + k))?; }
     Some(v)
@@ -51,7 +51,7 @@ fn parse_ymd(s: &str) -> Option<(i64, i64, i64)> {
     if y < 100 || mo < 1 || mo > 12 || d < 1 || d > dim(y, mo) { return None; }
     Some((y, mo, d))
 }
-fn date_str(s: &str) -> String {
+fn date_str(s: &str) -> String {   // 日付の文字を表示用に整える (読めなければそのまま)
     match parse_ymd(s) {
         None => js_trim(s).to_string(),
         Some((y, m, d)) => { let e = era_year(y, m, d); format!("{}{}.{}.{}", y, if e.is_empty() { String::new() } else { format!("({})", e) }, m, d) }

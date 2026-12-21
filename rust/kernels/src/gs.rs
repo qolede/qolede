@@ -34,7 +34,7 @@ struct Acc { on: bool, kk: usize, out: Vec<f32>, sh: Vec<u8> }
 static mut G: Gs = Gs { splat: false, compressed: false, chunks: Vec::new(), rec: 0, off: [0; 14], step: 1, out: Vec::new(), idx: Vec::new(), proj: Vec::new(), kk: 0, rest: [0; 45], sh: Vec::new(), cols: Vec::new(), keep: Vec::new(), acc: Acc { on: false, kk: 0, out: Vec::new(), sh: Vec::new() }, shbuf: (0, 0) };
 fn st() -> &'static mut Gs { unsafe { &mut *std::ptr::addr_of_mut!(G) } }   // 静的な G を返す
 
-fn type_size(t: &str) -> usize {
+fn type_size(t: &str) -> usize {   // PLY の型名 t のバイト数
     match t {
         "char" | "int8" | "uchar" | "uint8" => 1,
         "short" | "int16" | "ushort" | "uint16" => 2,
@@ -146,7 +146,7 @@ pub unsafe extern "C" fn gs_head_splat(len: usize) -> u32 {
 /// 読みを始める。total 点のうち max 点ほどを残す (step 個おき)。返り: 間引きの step
 #[no_mangle]
 pub extern "C" fn gs_begin(total: usize, max: usize) -> usize { begin(total, max) }
-pub(crate) fn begin(total: usize, max: usize) -> usize {
+pub(crate) fn begin(total: usize, max: usize) -> usize {   // 読み込みを始める (全体の数 total を上限 max に合わせて返す)
     let g = st();
     g.step = if max == 0 || total <= max { 1 } else { total.div_ceil(max) };
     g.out = Vec::with_capacity(total.min(max.max(1)) * 16);
@@ -189,7 +189,7 @@ pub(crate) fn quant_sh_pub(v: f32) -> u8 { quant_sh(v) }
 /// gs_sog_build 用 (push の公開)
 pub(crate) fn push_into(out: &mut Vec<f32>, p: [f32; 3], col: [f32; 3], op: f32, s: [f32; 3], q: [f32; 4]) -> bool { push(out, p, col, op, s, q) }
 
-fn f32le(b: &[u8], at: usize) -> f32 { f32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]) }
+fn f32le(b: &[u8], at: usize) -> f32 { f32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]) }   // 位置 at の 32 ビット浮動小数 (リトルエンディアン)
 
 /// 1 点の (位置・色・不透明度・大きさ・回転) を出力の 16 個にする。壊れた値 (有限でない) の点は false
 fn push(out: &mut Vec<f32>, p: [f32; 3], col: [f32; 3], op: f32, s: [f32; 3], q: [f32; 4]) -> bool {
@@ -271,7 +271,7 @@ pub unsafe extern "C" fn gs_chunk(data: *const u8, len: usize, first: usize) -> 
 }
 
 #[no_mangle]
-pub extern "C" fn gs_ptr() -> *const f32 { st().out.as_ptr() }
+pub extern "C" fn gs_ptr() -> *const f32 { st().out.as_ptr() }   // 出力の先頭の位置
 #[no_mangle]
 pub extern "C" fn gs_count() -> usize { st().out.len() / 16 }
 /// 読んだ点・並び・射影を放す
@@ -334,7 +334,7 @@ pub extern "C" fn gs_sort(dx: f32, dy: f32, dz: f32) -> usize {
     n
 }
 #[no_mangle]
-pub extern "C" fn gs_idx_ptr() -> *const u32 { st().idx.as_ptr() }
+pub extern "C" fn gs_idx_ptr() -> *const u32 { st().idx.as_ptr() }   // 並べ替えた番号の先頭の位置
 
 /// canvas の描き手のために、並べた順の every 個おきの点を画面の 2 次元の楕円にする (gs-gl.ts のシェーダーと同じ式)。
 /// view は目の座標への 4×4 (WebGL の並び)、fx fy は画素の焦点距離、vw vh は画素の大きさ、near はこれより手前を描かない距離。1 個ごとに 10 個の f32:
@@ -385,14 +385,14 @@ pub unsafe extern "C" fn gs_project(view: *const f32, fx: f32, fy: f32, vw: f32,
     g.proj.len() / 10
 }
 #[no_mangle]
-pub extern "C" fn gs_proj_ptr() -> *const f32 { st().proj.as_ptr() }
+pub extern "C" fn gs_proj_ptr() -> *const f32 { st().proj.as_ptr() }   // 射影した値の先頭の位置
 
 /// 高次の係数の 8 ビット化: ±2 を 127 刻み (128 が 0。向きの色への誤差は多くて 0.01 ほど)
 fn quant_sh(v: f32) -> u8 {
     if !v.is_finite() { return 128; }
     ((v.clamp(-2.0, 2.0) * (127.0 / 2.0)).round() as i32 + 128).clamp(1, 255) as u8
 }
-fn dequant_sh(b: u8) -> f32 { (b as i32 - 128) as f32 * (2.0 / 127.0) }
+fn dequant_sh(b: u8) -> f32 { (b as i32 - 128) as f32 * (2.0 / 127.0) }   // 量子化した球面調和係数 (0〜255) を元の値にする
 
 /// 高次の次数 (0 = 向きで色が変わらない、1〜3)
 #[no_mangle]
@@ -436,7 +436,7 @@ pub extern "C" fn gs_colors(ex: f32, ey: f32, ez: f32) -> usize {
     n
 }
 #[no_mangle]
-pub extern "C" fn gs_cols_ptr() -> *const u8 { st().cols.as_ptr() }
+pub extern "C" fn gs_cols_ptr() -> *const u8 { st().cols.as_ptr() }   // 色の先頭の位置
 
 /// 【0.11207】軸ごとの分位 (0〜100 %、101 個ずつ。外れた粒に引かれない) を OUT_F64 に置く: [x の 101 個, y の 101 個, z の 101 個]
 #[no_mangle]
