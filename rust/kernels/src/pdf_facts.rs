@@ -20,7 +20,7 @@
 use std::vec::Vec;
 
 #[inline]
-fn is_ws(c: u8) -> bool { matches!(c, 0x09..=0x0D | 0x20 | 0xA0) }
+fn is_ws(c: u8) -> bool { matches!(c, 0x09..=0x0D | 0x20 | 0xA0) }   // PDF の空白の文字か
 #[inline]
 fn is_word(c: u8) -> bool { c.is_ascii_alphanumeric() || c == b'_' }
 /// 名前に使えない字 (前の式の [\s/<>[\](){}%])

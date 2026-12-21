@@ -10,7 +10,7 @@ use crate::jsutil::js_ws;
 
 #[link(wasm_import_module = "env")]
 extern "C" {
-    fn js_pow(a: f64, b: f64) -> f64;
+    fn js_pow(a: f64, b: f64) -> f64;   // JS の Math.pow を呼ぶ (wasm の外の部品)
     fn js_log10(x: f64) -> f64;
 }
 fn pow(a: f64, b: f64) -> f64 { unsafe { js_pow(a, b) } }   // JS の Math.pow (結果を JS と同じにするため JS 側を呼ぶ)

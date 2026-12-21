@@ -14,7 +14,7 @@ fn f64_set(v: Vec<f64>) { unsafe { OUT_F64 = v; } }   // 数の並びを OUT_F64
 
 #[link(wasm_import_module = "env")]
 extern "C" {
-    fn js_hypot(a: f64, b: f64) -> f64;
+    fn js_hypot(a: f64, b: f64) -> f64;   // JS の Math.hypot を呼ぶ (wasm の外の部品)
 }
 fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }   // JS の Math.hypot (結果を JS と同じにするため JS 側を呼ぶ)
 

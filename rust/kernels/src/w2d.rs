@@ -12,7 +12,7 @@ use crate::{bytes, set_result, OUT_F64};
 
 #[link(wasm_import_module = "env")]
 extern "C" {
-    fn js_hypot(a: f64, b: f64) -> f64;
+    fn js_hypot(a: f64, b: f64) -> f64;   // JS の Math.hypot を呼ぶ (wasm の外の部品)
 }
 
 // ---- 誤りの番号 (JS の文と種類は dwf-w2d.ts の W2D_ERRORS) ----

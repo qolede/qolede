@@ -11,8 +11,8 @@ use std::collections::HashMap;
 
 #[link(wasm_import_module = "env")]
 extern "C" {
-    fn js_sin(x: f64) -> f64;
-    fn js_cos(x: f64) -> f64;
+    fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
+    fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
 }
 fn tv(d: &Doc, i: usize) -> &str { st(d.tval(i)) }
 /// v.trim().toUpperCase()

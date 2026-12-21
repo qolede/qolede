@@ -187,8 +187,8 @@ pub unsafe extern "C" fn plane_info(pool: *const u16, lens: *const f64) {
 // =================================================================================================
 #[link(wasm_import_module = "env")]
 extern "C" {
-    fn js_sin(x: f64) -> f64;
-    fn js_cos(x: f64) -> f64;
+    fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
+    fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
 }
 const GEOGRAPHIC_EPSG: [f64; 7] = [4326.0, 4612.0, 6668.0, 4019.0, 6667.0, 4258.0, 6697.0];
 const TOKYO_WHY: &str = "旧日本測地系 (Tokyo Datum) は数百 m ずれるので重ねません";

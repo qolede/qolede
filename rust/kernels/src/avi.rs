@@ -5,9 +5,9 @@
 use crate::{bytes, OUT_F64};
 
 #[inline]
-fn at(b: &[u8], i: u64) -> u32 { if i < b.len() as u64 { b[i as usize] as u32 } else { 0 } }
-fn u32le(b: &[u8], o: u64) -> u32 { at(b, o) | (at(b, o + 1) << 8) | (at(b, o + 2) << 16) | (at(b, o + 3) << 24) }
-fn u16le(b: &[u8], o: u64) -> u32 { at(b, o) | (at(b, o + 1) << 8) }
+fn at(b: &[u8], i: u64) -> u32 { if i < b.len() as u64 { b[i as usize] as u32 } else { 0 } }   // 位置 i の 1 バイト (範囲外は 0)
+fn u32le(b: &[u8], o: u64) -> u32 { at(b, o) | (at(b, o + 1) << 8) | (at(b, o + 2) << 16) | (at(b, o + 3) << 24) }   // 位置 o の 32 ビット整数 (リトルエンディアン)
+fn u16le(b: &[u8], o: u64) -> u32 { at(b, o) | (at(b, o + 1) << 8) }   // 位置 o の 16 ビット整数 (リトルエンディアン)
 
 #[derive(Default, Clone)]
 struct Stream {

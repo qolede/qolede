@@ -33,7 +33,7 @@ struct Sampler {
 static mut S: Option<Sampler> = None;
 
 #[allow(static_mut_refs)]
-fn s() -> &'static mut Sampler { unsafe { S.as_mut().expect("pts_new が先") } }
+fn s() -> &'static mut Sampler { unsafe { S.as_mut().expect("pts_new が先") } }   // 標本の取り出し口 (pts_new が先に呼ばれていること)
 
 /// JS の ToUint8 (Uint8Array に入れるときの換え方)
 #[inline]
@@ -58,7 +58,7 @@ fn js_round(v: f64) -> f64 {
     if r == 0.0 && v.is_sign_negative() { -0.0 } else { r }   // -0.5 以上で負の数・-0 は -0 (JS と同じ)
 }
 #[inline]
-fn fin(v: f64) -> bool { v.is_finite() }
+fn fin(v: f64) -> bool { v.is_finite() }   // 有限の数か
 
 impl Sampler {
     fn rand(&mut self) -> f64 {
@@ -152,7 +152,7 @@ const T_F32: u32 = 7;
 const T_F64: u32 = 8;
 
 #[inline]
-fn tsize(t: u32) -> usize { match t { T_I8 | T_U8 => 1, T_I16 | T_U16 => 2, T_I32 | T_U32 | T_F32 => 4, T_F64 => 8, _ => 0 } }
+fn tsize(t: u32) -> usize { match t { T_I8 | T_U8 => 1, T_I16 | T_U16 => 2, T_I32 | T_U32 | T_F32 => 4, T_F64 => 8, _ => 0 } }   // 型 t 1 つ分のバイト数
 
 /// DataView の get… と同じに 1 つの値を読む (範囲の外なら None = JS の RangeError)
 #[inline]

@@ -15,11 +15,11 @@ use std::rc::Rc;
 
 #[link(wasm_import_module = "env")]
 extern "C" {
-    fn js_atan2(y: f64, x: f64) -> f64;
-    fn js_sin(x: f64) -> f64;
-    fn js_cos(x: f64) -> f64;
-    fn js_hypot(a: f64, b: f64) -> f64;
-    fn js_hypot4(a: f64, b: f64, c: f64, d: f64) -> f64;
+    fn js_atan2(y: f64, x: f64) -> f64;   // JS の Math.atan2 を呼ぶ (wasm の外の部品)
+    fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
+    fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
+    fn js_hypot(a: f64, b: f64) -> f64;   // JS の Math.hypot を呼ぶ (wasm の外の部品)
+    fn js_hypot4(a: f64, b: f64, c: f64, d: f64) -> f64;   // JS の Math.hypot (4 引数) を呼ぶ (wasm の外の部品)
     fn js_dgn_name(p: *const u8, n: usize) -> f64;   // 名前のバイト列を JS が文字にし、同じ文字に同じ番号を返す (空なら -1)
 }
 fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }   // JS の Math.atan2 を呼ぶ (値を前と同じにするため)

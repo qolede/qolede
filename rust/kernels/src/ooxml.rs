@@ -294,7 +294,7 @@ pub(crate) fn xl_color(d: &Doc, el: Option<usize>, theme: Option<&Theme>, indexe
 // ---- DrawingML の色 (prelude.ts の dmlColor・lumModOff と同じ。【追加 0.9991】グラフ [dml_chart.rs] が使う。図形の読み [dml.ts] を移したら prelude.ts の方は消す) ----
 #[link(wasm_import_module = "env")]
 extern "C" {
-    fn js_pow(x: f64, y: f64) -> f64;
+    fn js_pow(x: f64, y: f64) -> f64;   // JS の Math.pow を呼ぶ (wasm の外の部品)
 }
 fn clamp01(x: f64) -> f64 { jmax(0.0, jmin(1.0, if x.is_finite() { x } else { 0.0 })) }   // 0〜1 に収める (有限でなければ 0)
 fn linear_to_srgb(x: f64) -> f64 { let x = clamp01(x); if x <= 0.0031308 { 12.92 * x } else { 1.055 * unsafe { js_pow(x, 1.0 / 2.4) } - 0.055 } }
