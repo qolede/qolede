@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { CadBlock, CadColor, CadDocument, CadHatch, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadText, DxfReader, EntityProperties, P21Reader, Point2D, SfcReader, ShpReader, shxMaxBytes } from '../../src/cad-engine/index';
 import { SxfHatchParser } from './ref/sxf-10971/sxf-hatch';   // 【変更 0.10973】パターンの格子は部品 (sxf_feat.rs)。前の TS の確かめ
 import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { assembleVia } from './dwg-r2004-secs-make';   // 【変更 0.11461】assemblePages は部品に移した
 import { buildTolerance } from '../../src/cad-engine/annot';
 import { obliqueDeg } from './ref/annot-ts';   // 【変更 0.11113】本体は dwg_ent.rs の oblique_deg
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
@@ -170,10 +171,10 @@ describe('DWG', () => {
     dv.setBigUint64(20, 0n, true); dv.setInt32(28, 1, true); dv.setInt32(32, 0x7400, true); dv.setInt32(40, 1, true);
     const name = 'AcDb:Header'; for (let i = 0; i < name.length; i++) map[20 + 32 + i] = name.charCodeAt(i);
     dv.setInt32(116, 7, true); dv.setInt32(120, 16, true); dv.setBigUint64(124, BigInt(250 * 1024 * 1024), true);
-    const secs = DwgHelpers.readR2004DataSections(new Uint8Array(64), map, id => (id === 7 ? { addr: 0 } : undefined), ['AcDb:Header']);
+    const secs = DwgHelpers.readR2004DataSections(new Uint8Array(64), map, [{ id: 7, addr: 0 }], ['AcDb:Header']);
     expect(secs.get('AcDb:Header')!.length).toBe(16);
     // 普通の飛び (0 のページ 1 つ分) は今までどおり位置に置く
-    const a = DwgHelpers.assemblePages([{ data: new Uint8Array(4).fill(1), start: 0 }, { data: new Uint8Array(4).fill(2), start: 8 }], 0);
+    const a = assembleVia([{ data: new Uint8Array(4).fill(1), start: 0 }, { data: new Uint8Array(4).fill(2), start: 8 }], 0);
     expect(Array.from(a)).toEqual([1, 1, 1, 1, 0, 0, 0, 0, 2, 2, 2, 2]);
   });
   test('DWG-2 MULTILEADER の矢印・折れの長さに尺度を二度掛けない (DXF と同じ)', () => {

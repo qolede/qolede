@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
 import { DWG_SECTION_BYTES } from '../../src/common/limits';
 import { DwgMapsTs } from './ref/dwg-maps-ts';
+import { assembleVia } from './dwg-r2004-secs-make';   // 【変更 0.11461】ページを開いて置くのも部品 (dwg_r2004.rs)
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);
 let seed = Number(process.env.KERNELS_SEED || 11848) >>> 0;
@@ -66,7 +67,7 @@ describe('DWG の R2004 形式の表 (0.11281)', () => {
       const ids = [...pages.keys(), 0, -1];
       const m = secMap(ids);
       const names = rnd() % 4 === 0 ? [pick(NAMES)] : NAMES.slice(0, 1 + rnd() % NAMES.length);
-      const a = run(() => [...DwgHelpers.readR2004DataSections(data, m, id => pages.get(id), names)]);
+      const a = run(() => [...DwgHelpers.readR2004DataSections(data, m, [...pages].map(([id, p]) => ({ id, addr: p.addr })), names)]);
       const b = run(() => [...DwgMapsTs.readR2004DataSections(data, m, id => pages.get(id), names)]);
       expect(a, String(i)).toEqual(b);
       if ((b as { ok?: unknown[] }).ok?.length) ok++; else if ((b as { err?: string }).err) errs++;
@@ -81,20 +82,22 @@ describe('DWG の R2004 形式の表 (0.11281)', () => {
       const n = rnd() % 5;
       const pages = Array.from({ length: n }, (_, k) => ({ data: Uint8Array.from({ length: rnd() % 40 }, () => rnd() & 255), start: rnd() % 8 === 0 ? pick(near) : k * 32 + (rnd() % 3) * 16 }));
       const size = pick([0, -5, 0.5, NaN, 16, 40, 64, 100, 1000, 2 ** 60, rnd() % 200]);
-      const a = DwgHelpers.assemblePages(pages, size), b = DwgMapsTs.assemblePages(pages, size);
+      // 【変更 0.11461】区画の表に書ける値 (0 以上の整数) だけを、表とページを作って部品で組み立てる
+      if (!pages.every(p => Number.isSafeInteger(p.start) && p.start >= 0) || !(Number.isInteger(size) && size >= 0 && size < 2 ** 64)) continue;
+      const a = assembleVia(pages, size), b = DwgMapsTs.assemblePages(pages, size);
       expect([...a], String(i)).toEqual([...b]);
       if (n > 1 && pages.every(p => p.start % 16 === 0)) placed++;
     }
     expect(placed).toBeGreaterThan(N / 10);
     // 0 の所が多すぎる・全体が大きすぎるときは並んだ順につなぐ
     const big = [{ data: new Uint8Array(16).fill(1), start: 0 }, { data: new Uint8Array(16).fill(2), start: 0x200000 }];
-    expect(DwgHelpers.assemblePages(big, 0).length).toBe(32);
+    expect(assembleVia(big, 0).length).toBe(32);
     const ok = [{ data: new Uint8Array(16).fill(1), start: 0 }, { data: new Uint8Array(16).fill(2), start: 0x100000 }];
-    expect(DwgHelpers.assemblePages(ok, 0).length).toBe(0x100010);
+    expect(assembleVia(ok, 0).length).toBe(0x100010);
     // 0 の所が中身の 15 倍の境目 (中身 128 KiB)
     for (const gap of [0x1E0000 - 1, 0x1E0000, 0x1E0000 + 1, 0x1F0000]) {
       const pg = [{ data: new Uint8Array(0x10000).fill(1), start: 0 }, { data: new Uint8Array(0x10000).fill(2), start: gap + 0x10000 }];
-      const a = DwgHelpers.assemblePages(pg, 0), b = DwgMapsTs.assemblePages(pg, 0);
+      const a = assembleVia(pg, 0), b = DwgMapsTs.assemblePages(pg, 0);
       expect(a.length, String(gap)).toBe(b.length);
     }
   });

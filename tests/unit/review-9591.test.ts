@@ -100,12 +100,12 @@ describe('0.9591 DWG の図形の区画の壊れたページ', () => {
   const data = new Uint8Array(64);
   test('AcDbObjects のページが展開できなければ 0 で埋めて知らせる', () => {
     ParseWarn.reset();
-    const out = DwgHelpers.readR2004DataSections(data, map('AcDb:AcDbObjects'), () => ({ addr: 0 }), ['AcDb:AcDbObjects']);
+    const out = DwgHelpers.readR2004DataSections(data, map('AcDb:AcDbObjects'), [{ id: 7, addr: 0 }], ['AcDb:AcDbObjects']);
     expect(out.get('AcDb:AcDbObjects')?.length).toBe(256);
     expect(out.get('AcDb:AcDbObjects')?.every(v => v === 0)).toBe(true);
     expect(ParseWarn.samples.join()).toContain('図形の区画のページ');
   });
   test('ほかの区画 (見出しなど) は今までどおり断る', () => {
-    expect(() => DwgHelpers.readR2004DataSections(data, map('AcDb:Header'), () => ({ addr: 0 }), ['AcDb:Header'])).toThrow();
+    expect(() => DwgHelpers.readR2004DataSections(data, map('AcDb:Header'), [{ id: 7, addr: 0 }], ['AcDb:Header'])).toThrow();
   });
 });
