@@ -23,7 +23,7 @@ describe('KHR_gaussian_splatting の GLB', () => {
   test('位置・色・不透明度・共分散', () => {
     const k = openKernels();
     const { bin, desc } = glbParts(g);
-    expect(k.gs_glb_build(put(k, bin), bin.length, put(k, desc), 1 << 30)).toBe(0);
+    expect(k.gs_glb_build(put(k, bin), bin.length, put(k, desc), 1 << 30, 0, 0)).toBe(0);
     const n = k.gs_count(); expect(n).toBe(g.length);
     const o = new Float32Array(k.memory.buffer, k.gs_ptr() >>> 0, n * 16).slice();
     g.forEach((s, i) => {
@@ -47,7 +47,7 @@ describe('KHR_gaussian_splatting の GLB', () => {
     const k = openKernels();
     const { bin, desc } = glbParts(g);
     const bp = put(k, bin);
-    const run = (d: Uint32Array) => k.gs_glb_build(bp, bin.length, put(k, d), 1000);
+    const run = (d: Uint32Array) => k.gs_glb_build(bp, bin.length, put(k, d), 1000, 0, 0);
     const bad1 = desc.slice(); bad1[3] = 5125; expect(run(bad1)).toBe(1);             // 位置が uint32
     const bad2 = desc.slice(); bad2[5] = 4; expect(run(bad2)).toBe(1);                // 成分の数
     const bad3 = desc.slice(); bad3[6 * 4] = bin.length - 4; expect(run(bad3)).toBe(2);   // SH0 が BIN の外へはみ出す
@@ -57,7 +57,7 @@ describe('KHR_gaussian_splatting の GLB', () => {
   test('間引き', () => {
     const k = openKernels();
     const { bin, desc } = glbParts(g);
-    expect(k.gs_glb_build(put(k, bin), bin.length, put(k, desc), 100)).toBe(0);
+    expect(k.gs_glb_build(put(k, bin), bin.length, put(k, desc), 100, 0, 0)).toBe(0);
     expect(k.gs_count()).toBeLessThanOrEqual(100);
   });
 });
