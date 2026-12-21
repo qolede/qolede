@@ -128,3 +128,27 @@ export function dimTextHeight(mh: number[], ln: number[]): number {
   } finally { kk.free8(dp, nb); }
   return done(kk, F => F[0]);
 }
+/** 【追加 0.11481】押し出しの向き (OCS) の当てはめ (rust/kernels の cad_geom.rs の cad_ocs。並びはそちらの説明)。答えの頭は 0 変えない・1 裏返した・2 線形で写した */
+export function cadOcs(kind: number, op: number, p: ArrayLike<number>, data: ArrayLike<number>): Float64Array {
+  const kk = k(), n = 7 + data.length, bytes = n * 8, ptr = kk.alloc8(bytes) >>> 0;
+  try {
+    const a = new Float64Array(kk.memory.buffer, ptr, n);
+    a[0] = op;
+    for (let i = 0; i < 6; i++) a[1 + i] = p[i];
+    for (let i = 0; i < data.length; i++) a[7 + i] = data[i];
+    kk.cad_ocs(kind, ptr, n);
+  } finally { kk.free8(ptr, bytes); }
+  return done(kk, F => F.slice());
+}
+/** 【追加 0.11481】任意軸のアルゴリズムの線形の部分 (a b; c d) (cad_ocs_matrix) */
+export function ocsMatrix(nx: number, ny: number, nz: number) {
+  const kk = k();
+  kk.cad_ocs_matrix(nx, ny, nz);
+  return done(kk, F => ({ a: F[0], b: F[1], c: F[2], d: F[3] }));
+}
+/** 【追加 0.11481】法線が下向きのだ円弧のパラメーター (cad_ellipse_params) */
+export function ellipseParams(sp: number, ep: number, nz: number): [number, number] {
+  const kk = k();
+  kk.cad_ellipse_params(sp, ep, nz);
+  return done(kk, F => [F[0], F[1]]);
+}

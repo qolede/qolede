@@ -134,6 +134,9 @@ export interface KernelsExports {
   dwg_r2007_sys(ptr: number, n: number, c: number, u: number, rep: number, off: number, max: number): number;   // 【追加 0.11411】R2007 のシステムのページ
   dwg_r2007_data(ptr: number, n: number, pg: number, np: number, ph: number, nph: number, sec: number, raw: number, max: number): number;   // 【追加 0.11411】R2007 のデータの区画
   dwg_r2004_secs(p: number, n: number, mp: number, mn: number, pg: number, npg: number, want: number, nw: number, max: number): number;   // 【追加 0.11461】R2004 形式の区画をページから組み立てる (dwg_r2004.rs)
+  cad_ocs(kind: number, ptr: number, n: number): void;   // 【追加 0.11481】押し出しの向き (OCS) の当てはめ (cad_geom.rs)
+  cad_ocs_matrix(nx: number, ny: number, nz: number): void;   // 【追加 0.11481】任意軸のアルゴリズム (cad_geom.rs)
+  cad_ellipse_params(sp: number, ep: number, nz: number): void;   // 【追加 0.11481】法線が下向きのだ円弧のパラメーター (cad_geom.rs)
   cad_text_affine(rotDeg: number, a: number, b: number, c: number, d: number): void;
   cad_linear_ellipse(ux: number, uy: number, vx: number, vy: number, sp: number, ep: number, a: number, b: number, c: number, d: number): void;
   cad_place(kind: number, ptr: number, n: number): void;   // 【追加 0.11052】ブロックの展開で図形 1 つの形を置く先へ
