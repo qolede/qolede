@@ -35,15 +35,15 @@ struct Doc<'a> { colors: Vec<(f64, T<'a>)>, fonts: Vec<(f64, T<'a>)>, theme: Opt
 
 struct In<'a> { n: &'a [f64], p: usize, s: &'a [u16] }
 impl<'a> In<'a> {
-    fn f(&mut self) -> f64 { let v = self.n.get(self.p).copied().unwrap_or(0.0); self.p += 1; v }
+    fn f(&mut self) -> f64 { let v = self.n.get(self.p).copied().unwrap_or(0.0); self.p += 1; v }   // 次の数を 1 つ読む (足りなければ 0)
     fn u(&mut self) -> usize { let v = self.f(); if v >= 0.0 && v.is_finite() { v as usize } else { 0 } }
     /// 文字 [位置, 長さ] (位置は文字の並びの中)
     fn s(&mut self) -> T<'a> { let o = self.u(); let l = self.u(); let e = o.saturating_add(l).min(self.s.len()); &self.s[o.min(e)..e] }
-    fn os(&mut self) -> Option<T<'a>> { if self.n.get(self.p).is_some_and(|&v| v < 0.0) { self.p += 2; None } else { Some(self.s()) } }
-    fn opt(&mut self) -> Option<f64> { if self.f() == 0.0 { None } else { Some(self.f()) } }
-    fn b(&mut self) -> bool { self.f() != 0.0 }
-    fn cells(&mut self) -> Cells<'a> { let n = self.u(); (0..n).map(|_| (self.s(), self.s())).collect() }
-    fn secs(&mut self) -> Vec<(T<'a>, Sec<'a>)> {
+    fn os(&mut self) -> Option<T<'a>> { if self.n.get(self.p).is_some_and(|&v| v < 0.0) { self.p += 2; None } else { Some(self.s()) } }   // 文字を読む (位置が負なら「無し」で 2 語飛ばして None)
+    fn opt(&mut self) -> Option<f64> { if self.f() == 0.0 { None } else { Some(self.f()) } }   // 有無の旗を読み、あれば数を読む
+    fn b(&mut self) -> bool { self.f() != 0.0 }   // 真偽を 1 つ読む (0 以外が真)
+    fn cells(&mut self) -> Cells<'a> { let n = self.u(); (0..n).map(|_| (self.s(), self.s())).collect() }   // セルの並び (名前と値の文字) を読む
+    fn secs(&mut self) -> Vec<(T<'a>, Sec<'a>)> {   // 節 (セクション) の並びを読む
         let n = self.u();
         (0..n).map(|_| {
             let k = self.s();
@@ -53,8 +53,8 @@ impl<'a> In<'a> {
             (k, Sec { n: sn, ix, del, cells, rows })
         }).collect()
     }
-    fn idxs(&mut self) -> Vec<usize> { let n = self.u(); (0..n).map(|_| self.u()).collect() }
-    fn fill(&mut self, line: bool) -> Fill<'a> { Fill { color: self.os(), ph: self.b(), tint: self.f(), shade: self.f(), w: if line { self.f() } else { 0.0 } } }
+    fn idxs(&mut self) -> Vec<usize> { let n = self.u(); (0..n).map(|_| self.u()).collect() }   // 添字の並びを読む
+    fn fill(&mut self, line: bool) -> Fill<'a> { Fill { color: self.os(), ph: self.b(), tint: self.f(), shade: self.f(), w: if line { self.f() } else { 0.0 } } }   // 塗り (色・色の置き換え・濃淡・線の太さ) を読む (line なら太さも読む)
 }
 fn read_doc<'a>(n: &'a [f64], s: &'a [u16]) -> Doc<'a> {   // JS が詰めた数の並び n と文字 s を読んで Doc (色・書体・テーマ・形・ページ) に戻す
     let mut r = In { n, p: 0, s };
@@ -96,13 +96,13 @@ fn read_doc<'a>(n: &'a [f64], s: &'a [u16]) -> Doc<'a> {   // JS が詰めた数
 fn get<'a>(c: &[(T<'a>, T<'a>)], k: &[u16]) -> Option<T<'a>> { c.iter().find(|(x, _)| *x == k).map(|(_, v)| *v) }
 /// get の名前を &str で (u16 に直さずに比べる)
 fn gets<'a>(c: &[(T<'a>, T<'a>)], k: &str) -> Option<T<'a>> { c.iter().find(|(x, _)| eq(x, k)).map(|(_, v)| *v) }
-fn get_sec<'b, 'a>(c: &'b [(T<'a>, Sec<'a>)], k: &[u16]) -> Option<&'b Sec<'a>> { c.iter().find(|(x, _)| *x == k).map(|(_, v)| v) }
-fn get_row<'b, 'a>(c: &'b [(T<'a>, Row<'a>)], k: &[u16]) -> Option<&'b Row<'a>> { c.iter().find(|(x, _)| *x == k).map(|(_, v)| v) }
-fn u(s: &str) -> S { s.encode_utf16().collect() }
+fn get_sec<'b, 'a>(c: &'b [(T<'a>, Sec<'a>)], k: &[u16]) -> Option<&'b Sec<'a>> { c.iter().find(|(x, _)| *x == k).map(|(_, v)| v) }   // 節の並び c から名前 k のものを探す
+fn get_row<'b, 'a>(c: &'b [(T<'a>, Row<'a>)], k: &[u16]) -> Option<&'b Row<'a>> { c.iter().find(|(x, _)| *x == k).map(|(_, v)| v) }   // 行の並び c から名前 k のものを探す
+fn u(s: &str) -> S { s.encode_utf16().collect() }   // &str を UTF-16 の列にする
 fn cat(a: &[u16], b: &str) -> S { let mut v = a.to_vec(); v.extend(b.encode_utf16()); v }
 /// num (null・空は d、Number が有限でなければ d)
 fn num(v: Option<&[u16]>, d: f64) -> f64 { match v { None => d, Some(x) if x.is_empty() => d, Some(x) => { let n = js_number(x); if n.is_finite() { n } else { d } } } }
-fn js_max(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a > b { a } else if b > a { b } else if a == 0.0 && b == 0.0 { if a.is_sign_negative() && b.is_sign_negative() { -0.0 } else { 0.0 } } else { a } }
+fn js_max(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a > b { a } else if b > a { b } else if a == 0.0 && b == 0.0 { if a.is_sign_negative() && b.is_sign_negative() { -0.0 } else { 0.0 } } else { a } }   // JS の Math.max (NaN は NaN、+0 は -0 より大きい)
 fn js_min(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a < b { a } else if b < a { b } else if a == 0.0 && b == 0.0 { if a.is_sign_negative() || b.is_sign_negative() { -0.0 } else { 0.0 } } else { a } }
 /// ToInt32
 fn to_i32(v: f64) -> i32 {
@@ -111,9 +111,9 @@ fn to_i32(v: f64) -> i32 {
     let m = t.rem_euclid(4294967296.0);
     (if m >= 2147483648.0 { m - 4294967296.0 } else { m }) as i32
 }
-fn is_digits(s: &[u16]) -> bool { !s.is_empty() && s.iter().all(|&c| (0x30..=0x39).contains(&c)) }
-fn hex_ok(c: u16) -> bool { (0x30..=0x39).contains(&c) || (0x41..=0x46).contains(&c) || (0x61..=0x66).contains(&c) }
-fn upper_ascii(s: &[u16]) -> S { s.iter().map(|&c| if (0x61..=0x7A).contains(&c) { c - 32 } else { c }).collect() }
+fn is_digits(s: &[u16]) -> bool { !s.is_empty() && s.iter().all(|&c| (0x30..=0x39).contains(&c)) }   // 空でなく全部 ASCII の数字か
+fn hex_ok(c: u16) -> bool { (0x30..=0x39).contains(&c) || (0x41..=0x46).contains(&c) || (0x61..=0x66).contains(&c) }   // 16 進の字か
+fn upper_ascii(s: &[u16]) -> S { s.iter().map(|&c| if (0x61..=0x7A).contains(&c) { c - 32 } else { c }).collect() }   // ASCII の小文字を大文字にする
 
 const DEFAULT_COLORS: [&str; 24] = [
     "#000000", "#FFFFFF", "#FF0000", "#00FF00", "#0000FF", "#FFFF00", "#FF00FF", "#00FFFF",
@@ -225,8 +225,8 @@ fn theme_style(t: &Theme, line: bool, matrix: f64, base: Option<T>, var_style: f
 // ---- 値の引き方 (Resolver) ----
 #[derive(Clone, Copy, PartialEq)]
 enum Kind { Line, Fill, Text }
-fn starts_any(s: &str, ps: &[&str]) -> bool { ps.iter().any(|p| s.starts_with(p)) }
-fn style_kind(c: &str) -> Option<Kind> {
+fn starts_any(s: &str, ps: &[&str]) -> bool { ps.iter().any(|p| s.starts_with(p)) }   // s が ps のどれかで始まるか
+fn style_kind(c: &str) -> Option<Kind> {   // セルの名前から、書式の種類 (線・塗り・文字) を決める
     if starts_any(c, &["Line", "BeginArrow", "EndArrow", "Rounding", "LineCap", "CompoundType", "QuickStyleLine"]) { return Some(Kind::Line); }
     if starts_any(c, &["Fill", "Shdw", "QuickStyleFill", "QuickStyleShadow", "QuickStyleVariation", "QuickStyleType"]) { return Some(Kind::Fill); }
     if starts_any(c, &["QuickStyleFont"]) { return Some(Kind::Text); }
@@ -245,7 +245,7 @@ fn row_cell<'a>(secs: &[(T<'a>, Sec<'a>)], n: &[u16], ix: &[u16], row: Option<&[
 }
 struct Res<'a> { d: &'a Doc<'a> }
 impl<'a> Res<'a> {
-    fn base_of(&self, s: usize, master_of: Option<f64>) -> Option<usize> {
+    fn base_of(&self, s: usize, master_of: Option<f64>) -> Option<usize> {   // 図形 s の元になるマスターの図形を探す
         let sh = &self.d.shapes[s];
         let mid = sh.master.or(master_of)?;
         let m = self.d.masters.iter().find(|m| m.id == mid)?;
@@ -265,16 +265,16 @@ impl<'a> Res<'a> {
         }
         None
     }
-    fn style_id_of(&self, chain: &[usize], k: Kind) -> Option<f64> {
+    fn style_id_of(&self, chain: &[usize], k: Kind) -> Option<f64> {   // 図形の連なり chain をたどって、種類 k の書式の番号を探す
         for &s in chain { let sh = &self.d.shapes[s]; let v = match k { Kind::Line => sh.ls, Kind::Fill => sh.fs, Kind::Text => sh.ts }; if v.is_some() { return v; } }
         None
     }
-    fn cell(&self, chain: &[usize], name: &str) -> Option<T<'a>> {
+    fn cell(&self, chain: &[usize], name: &str) -> Option<T<'a>> {   // 図形の連なりをたどってセル name の値を探す (無ければ書式から)
         for &s in chain { if let Some(v) = gets(&self.d.shapes[s].cells, name) { return Some(v); } }
         let k = style_kind(name)?;
         self.from_style(self.style_id_of(chain, k), k, name, None)
     }
-    fn row_cell(&self, chain: &[usize], n: &[u16], ix: &[u16], row: Option<&[u16]>, name: &str) -> Option<T<'a>> {
+    fn row_cell(&self, chain: &[usize], n: &[u16], ix: &[u16], row: Option<&[u16]>, name: &str) -> Option<T<'a>> {   // 図形の連なりをたどって、節 n・行 ix の行のセル name の値を探す
         let mut key = cat(n, ":"); key.extend_from_slice(ix);
         for &s in chain {
             let secs = &self.d.shapes[s].secs;
@@ -331,8 +331,8 @@ fn num_cmp(a: &[u16], b: &[u16]) -> std::cmp::Ordering {
     let d = num(Some(a), 0.0) - num(Some(b), 0.0);
     if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal }
 }
-fn sec_cell<'a>(secs: &[Option<&Sec<'a>>], n: &str) -> Option<T<'a>> { secs.iter().flatten().find_map(|s| gets(&s.cells, n)) }
-fn row_c<'a>(rs: &[Option<&Row<'a>>], n: &str) -> Option<T<'a>> { rs.iter().flatten().find_map(|r| gets(&r.cells, n)) }
+fn sec_cell<'a>(secs: &[Option<&Sec<'a>>], n: &str) -> Option<T<'a>> { secs.iter().flatten().find_map(|s| gets(&s.cells, n)) }   // 節の並びからセル n の値を探す
+fn row_c<'a>(rs: &[Option<&Row<'a>>], n: &str) -> Option<T<'a>> { rs.iter().flatten().find_map(|r| gets(&r.cells, n)) }   // 行の並びからセル n の値を探す
 
 // ---- 行列と形 ----
 fn mul(m1: &M, m2: &M) -> M {
@@ -342,7 +342,7 @@ fn mul(m1: &M, m2: &M) -> M {
         m2[0] * m1[4] + m2[2] * m1[5] + m2[4], m2[1] * m1[4] + m2[3] * m1[5] + m2[5],
     ]
 }
-fn apply(m: &M, x: f64, y: f64) -> Pt { [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]] }
+fn apply(m: &M, x: f64, y: f64) -> Pt { [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]] }   // 変換 m (2x3) を点 (x, y) にかける
 fn xform_of<'a>(g: &dyn Fn(&str) -> Option<T<'a>>) -> M {   // 形の位置・大きさ・回転・反転のセル (PinX・Width・LocPinX・Angle・FlipX など) から、形の座標を親の座標へ移す 2×3 の行列を作る
     let n = |k: &str, d: f64| num(g(k).as_deref(), d);
     let w = n("Width", 0.0); let h = n("Height", 0.0);
@@ -357,7 +357,7 @@ fn xform_of<'a>(g: &dyn Fn(&str) -> Option<T<'a>>) -> M {   // 形の位置・�
     mul(&m, &[1.0, 0.0, 0.0, 1.0, px, py])
 }
 const SEG: f64 = 32.0;
-fn circle3(p1: Pt, p2: Pt, p3: Pt) -> Option<Pt> {
+fn circle3(p1: Pt, p2: Pt, p3: Pt) -> Option<Pt> {   // 3 点を通る円の中心 (一直線なら None)
     let (ax, ay, bx, by, cx, cy) = (p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]);
     let d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
     if d.abs() < 1e-12 { return None; }
@@ -366,7 +366,7 @@ fn circle3(p1: Pt, p2: Pt, p3: Pt) -> Option<Pt> {
 }
 /// 点の列と、配列の外 (添字 -1) に置かれた点 (JS の out[out.length - 1] = p3 が空の配列に当たったとき。to の「最後の点」に効く)
 struct Pts { v: Vec<Pt>, ghost: Option<Pt> }
-fn pts(v: Vec<Pt>) -> Pts { Pts { v, ghost: None } }
+fn pts(v: Vec<Pt>) -> Pts { Pts { v, ghost: None } }   // 点の並びを Pts にする
 fn arc3(p1: Pt, p2: Pt, p3: Pt) -> Pts {   // 3 点 (始点・通過点・終点) を通る円弧を折れ線の点にする。3 点が一直線なら終点だけ返す
     let Some(c) = circle3(p1, p2, p3) else { return pts(vec![p3]) };
     let r = hypot2(p1[0] - c[0], p1[1] - c[1]);
@@ -382,7 +382,7 @@ fn arc3(p1: Pt, p2: Pt, p3: Pt) -> Pts {   // 3 点 (始点・通過点・終点
     while i <= n { let a = a1 + sweep * i / n; out.push([c[0] + r * cos(a), c[1] + r * sin(a)]); i += 1.0; }
     if let Some(l) = out.last_mut() { *l = p3; Pts { v: out, ghost: None } } else { Pts { v: out, ghost: Some(p3) } }
 }
-fn arc_bow(p1: Pt, p3: Pt, bow: f64) -> Pts {
+fn arc_bow(p1: Pt, p3: Pt, bow: f64) -> Pts {   // 始め p1・終わり p3・ふくらみ bow の弧を点の並びにする
     if bow.abs() < 1e-9 { return pts(vec![p3]); }
     let (mx, my) = ((p1[0] + p3[0]) / 2.0, (p1[1] + p3[1]) / 2.0);
     let (dx, dy) = (p3[0] - p1[0], p3[1] - p1[1]);
@@ -391,14 +391,14 @@ fn arc_bow(p1: Pt, p3: Pt, bow: f64) -> Pts {
     let (nx, ny) = (dy / len, -dx / len);
     arc3(p1, [mx + nx * bow, my + ny * bow], p3)
 }
-fn ell_arc(p1: Pt, ctl: Pt, p3: Pt, ang: f64, ecc: f64) -> Pts {
+fn ell_arc(p1: Pt, ctl: Pt, p3: Pt, ang: f64, ecc: f64) -> Pts {   // 傾き ang・扁平率 ecc の楕円弧を 3 点から点の並びにする
     let ecc = if !ecc.is_finite() || ecc.abs() < 1e-9 { 1.0 } else { ecc };
     let (cs, sn) = (cos(ang), sin(ang));
     let fwd = |p: Pt| -> Pt { [p[0] * cs + p[1] * sn, ecc * (p[1] * cs - p[0] * sn)] };
     let back = |p: Pt| -> Pt { let (x, y) = (p[0], p[1] / ecc); [x * cs - y * sn, x * sn + y * cs] };
     pts(arc3(fwd(p1), fwd(ctl), fwd(p3)).v.into_iter().map(back).collect())   // map は配列の外の点を写さない
 }
-fn ellipse(c: Pt, a: Pt, b: Pt) -> Vec<Pt> {
+fn ellipse(c: Pt, a: Pt, b: Pt) -> Vec<Pt> {   // 中心 c と 2 つの共役な半径の端 a・b から楕円の点の並びを作る
     let (ux, uy, vx, vy) = (a[0] - c[0], a[1] - c[1], b[0] - c[0], b[1] - c[1]);
     let n = SEG * 2.0;
     let mut out = Vec::new();
@@ -473,13 +473,13 @@ fn formula_nums(f: Option<&[u16]>, head: &str) -> Option<Vec<f64>> {
 // ---- 出力 ----
 struct Out { f: Vec<f64>, s: Vec<u16> }
 impl Out {
-    fn str(&mut self, t: &[u16]) { self.f.push(self.s.len() as f64); self.f.push(t.len() as f64); self.s.extend_from_slice(t); }
-    fn ostr(&mut self, t: Option<&[u16]>) { match t { Some(t) => self.str(t), None => { self.f.push(-1.0); self.f.push(0.0); } } }
-    fn astr(&mut self, t: &str) { let off = self.s.len(); self.s.extend(t.encode_utf16()); self.f.push(off as f64); self.f.push((self.s.len() - off) as f64); }
+    fn str(&mut self, t: &[u16]) { self.f.push(self.s.len() as f64); self.f.push(t.len() as f64); self.s.extend_from_slice(t); }   // 文字を出力に足す (位置と長さを数の並びに書く)
+    fn ostr(&mut self, t: Option<&[u16]>) { match t { Some(t) => self.str(t), None => { self.f.push(-1.0); self.f.push(0.0); } } }   // 文字か無し (-1) を出力に足す
+    fn astr(&mut self, t: &str) { let off = self.s.len(); self.s.extend(t.encode_utf16()); self.f.push(off as f64); self.f.push((self.s.len() - off) as f64); }   // ASCII の文字を出力に足す
 }
 struct Ctx<'a> { d: &'a Doc<'a>, res: Res<'a>, scale: f64, h: f64, var_color: f64, var_style: f64, items: usize, cut: bool, max: f64, hidden: Vec<S>, o: Out }
 
-fn to_px(cx: &Ctx, m: &M, p: Pt) -> Pt { let q = apply(m, p[0], p[1]); [q[0] * cx.scale * PX, (cx.h - q[1] * cx.scale) * PX] }
+fn to_px(cx: &Ctx, m: &M, p: Pt) -> Pt { let q = apply(m, p[0], p[1]); [q[0] * cx.scale * PX, (cx.h - q[1] * cx.scale) * PX] }   // 図の座標 p を画面の座標 (px、下が正) にする
 
 fn shape_items(cx: &mut Ctx, s: usize, parent: &M, master_of: Option<f64>, depth: u32) {   // 形 s を描く物 (線・面・文字・画像) にして cx に足す。ガイド・隠したレイヤの形・深さ 32 超・数の上限は描かない。子の形は行列を掛けて再帰する
     if depth > 32 { return; }

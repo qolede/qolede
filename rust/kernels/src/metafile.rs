@@ -21,9 +21,9 @@ extern "C" {
     fn js_sin(x: f64) -> f64;
     fn js_cos(x: f64) -> f64;
 }
-fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }
-fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }
-fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }
+fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }   // JS の Math.atan2 (結果を JS と同じにするため JS 側を呼ぶ)
+fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }   // JS の Math.sin
+fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }   // JS の Math.cos
 
 // ---------------------------------------------------------------------------------------------
 // 上限 (src/common/limits.ts の台帳の値。meta_limits で受け取る)
@@ -52,7 +52,7 @@ pub(crate) type R<T> = Result<T, Throw>;
 // ---------------------------------------------------------------------------------------------
 /// 【変更 0.9771】数の文字は jsutil.rs の js_num_str (DM・SIMA と同じ 1 か所)
 fn jsnum(x: f64) -> String { crate::jsutil::js_num_str(x) }
-fn jsround(x: f64) -> f64 {
+fn jsround(x: f64) -> f64 {   // JS の Math.round
     if !x.is_finite() { return x; }
     let f = x.floor();
     if x - f >= 0.5 { f + 1.0 } else { f }
@@ -65,45 +65,45 @@ fn f2(n: f64) -> String { jsnum(jsround(n * 100.0) / 100.0) }
 // ---------------------------------------------------------------------------------------------
 const W1252: [u16; 32] = [0x20ac, 0x0081, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021, 0x02c6, 0x2030, 0x0160, 0x2039, 0x0152, 0x008d, 0x017d, 0x008f,
     0x0090, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x02dc, 0x2122, 0x0161, 0x203a, 0x0153, 0x009d, 0x017e, 0x0178];
-fn latin(a: &[u8]) -> String {
+fn latin(a: &[u8]) -> String {   // Windows-1252 のバイト列を文字列にする
     a.iter().map(|&c| if (0x80..0xa0).contains(&c) { char::from_u32(W1252[(c - 0x80) as usize] as u32).unwrap() } else { c as char }).collect()
 }
 /// Shift_JIS を読む。fatal なら誤りのとき None (【変更 0.9771】読み方と表は jsutil.rs の 1 か所)
 fn sjis(a: &[u8], fatal: bool) -> Option<String> { crate::jsutil::sjis_decode_opt(a, fatal) }
-fn utf16le(a: &[u8]) -> String {
+fn utf16le(a: &[u8]) -> String {   // UTF-16LE のバイト列を文字列にする
     let u: Vec<u16> = a.chunks(2).map(|c| if c.len() == 2 { u16::from_le_bytes([c[0], c[1]]) } else { 0xfffd }).collect();
     String::from_utf16_lossy(&u)
 }
-fn is_ctrl(c: char) -> bool { matches!(c as u32, 0..=8 | 0x0b | 0x0c | 0x0e..=0x1f | 0x7f) }
-fn no_ctrl(s: &str) -> String { s.chars().filter(|c| !is_ctrl(*c)).collect() }
-fn js_space(c: char) -> bool { matches!(c as u32, 9..=13 | 0x20 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff) }
-fn esc(s: &str) -> String {
+fn is_ctrl(c: char) -> bool { matches!(c as u32, 0..=8 | 0x0b | 0x0c | 0x0e..=0x1f | 0x7f) }   // SVG に書けない制御文字か
+fn no_ctrl(s: &str) -> String { s.chars().filter(|c| !is_ctrl(*c)).collect() }   // 制御文字を除く
+fn js_space(c: char) -> bool { matches!(c as u32, 9..=13 | 0x20 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff) }   // JS の空白文字か
+fn esc(s: &str) -> String {   // XML の特殊文字を逃がす
     let mut o = String::with_capacity(s.len());
     for c in s.chars() { match c { '&' => o.push_str("&amp;"), '<' => o.push_str("&lt;"), '>' => o.push_str("&gt;"), '"' => o.push_str("&quot;"), '\'' => o.push_str("&#39;"), _ => o.push(c) } }
     o
 }
-fn json_str(o: &mut String, s: &str) {
+fn json_str(o: &mut String, s: &str) {   // JSON の引用符つきの文字列にして足す
     o.push('"');
     for c in s.chars() {
         match c { '"' => o.push_str("\\\""), '\\' => o.push_str("\\\\"), c if (c as u32) < 0x20 => { let _ = write!(o, "\\u{:04x}", c as u32); } _ => o.push(c) }
     }
     o.push('"');
 }
-fn hex2(v: u32) -> String { format!("{:02x}", v & 255) }
+fn hex2(v: u32) -> String { format!("{:02x}", v & 255) }   // 下位 8 ビットを 16 進 2 桁にする
 
 // ---------------------------------------------------------------------------------------------
 // 読み (範囲の外は前の TypeScript の DataView と同じく例外)
 // ---------------------------------------------------------------------------------------------
 struct V<'a> { b: &'a [u8], base: usize, len: usize }
 impl V<'_> {
-    fn at(&self, p: i64, n: usize) -> R<usize> { if p < 0 || p as usize + n > self.len { Err(Throw) } else { Ok(self.base + p as usize) } }
-    fn u16(&self, p: i64) -> R<u32> { let o = self.at(p, 2)?; Ok(u16::from_le_bytes([self.b[o], self.b[o + 1]]) as u32) }
-    fn i16(&self, p: i64) -> R<i64> { let o = self.at(p, 2)?; Ok(i16::from_le_bytes([self.b[o], self.b[o + 1]]) as i64) }
-    fn u32(&self, p: i64) -> R<u32> { let o = self.at(p, 4)?; Ok(u32::from_le_bytes(self.b[o..o + 4].try_into().unwrap())) }
-    fn i32(&self, p: i64) -> R<i64> { let o = self.at(p, 4)?; Ok(i32::from_le_bytes(self.b[o..o + 4].try_into().unwrap()) as i64) }
-    fn f32(&self, p: i64) -> R<f64> { let o = self.at(p, 4)?; Ok(f32::from_le_bytes(self.b[o..o + 4].try_into().unwrap()) as f64) }
+    fn at(&self, p: i64, n: usize) -> R<usize> { if p < 0 || p as usize + n > self.len { Err(Throw) } else { Ok(self.base + p as usize) } }   // 位置 p から n バイト読めるか確かめて実際の位置を返す (範囲外は失敗)
+    fn u16(&self, p: i64) -> R<u32> { let o = self.at(p, 2)?; Ok(u16::from_le_bytes([self.b[o], self.b[o + 1]]) as u32) }   // 位置 p の符号なし 16 ビット (リトルエンディアン)
+    fn i16(&self, p: i64) -> R<i64> { let o = self.at(p, 2)?; Ok(i16::from_le_bytes([self.b[o], self.b[o + 1]]) as i64) }   // 位置 p の符号つき 16 ビット
+    fn u32(&self, p: i64) -> R<u32> { let o = self.at(p, 4)?; Ok(u32::from_le_bytes(self.b[o..o + 4].try_into().unwrap())) }   // 位置 p の符号なし 32 ビット
+    fn i32(&self, p: i64) -> R<i64> { let o = self.at(p, 4)?; Ok(i32::from_le_bytes(self.b[o..o + 4].try_into().unwrap()) as i64) }   // 位置 p の符号つき 32 ビット
+    fn f32(&self, p: i64) -> R<f64> { let o = self.at(p, 4)?; Ok(f32::from_le_bytes(self.b[o..o + 4].try_into().unwrap()) as f64) }   // 位置 p の 32 ビット浮動小数
 }
-fn matchs(b: &[u8], p: usize, s: &[u8]) -> bool { p + s.len() <= b.len() && &b[p..p + s.len()] == s }
+fn matchs(b: &[u8], p: usize, s: &[u8]) -> bool { p + s.len() <= b.len() && &b[p..p + s.len()] == s }   // b の位置 p が s と一致するか
 
 /// 図の値 (SVG 以外の JSON) と SVG
 pub(crate) struct Vector { json: String, pub(crate) svg: String, pub(crate) w: f64, pub(crate) h: f64 }   // 【変更 0.10731】w・h: 幅・高さ (jtd_read.rs が EMF の絵の大きさに使う)
@@ -117,13 +117,13 @@ pub(crate) fn vector_bytes(v: Vector) -> Vec<u8> {
     out.extend_from_slice(&(v.json.len() as u32).to_le_bytes());
     out
 }
-fn finish(r: R<Option<Vector>>) -> u32 {
+fn finish(r: R<Option<Vector>>) -> u32 {   // 結果を JS に返す (失敗 2・図なし 0・図あり 1)
     match r { Err(_) => 2, Ok(None) => 0, Ok(Some(v)) => { put_result(v); 1 } }
 }
 /// SVG の部品を書く所 (部品の数も数える)
 struct Out { s: String, n: usize }
 impl Out {
-    fn add(&mut self, x: String) { self.s.push_str(&x); self.n += 1; }
+    fn add(&mut self, x: String) { self.s.push_str(&x); self.n += 1; }   // SVG の部品を足して数を 1 増やす
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -136,7 +136,7 @@ enum EObj { Brush(String), Pen(String, i64), Font(EFont) }
 #[derive(Clone)]
 struct EState { matrix: [f64; 6], brush: String, pen: String, pen_width: i64, font: Option<EFont>, text_color: String, align: u32, fill_rule: &'static str, arc_cw: bool }
 
-fn emf_color(n: u32) -> String { format!("#{}{}{}", hex2(n), hex2(n >> 8), hex2(n >> 16)) }
+fn emf_color(n: u32) -> String { format!("#{}{}{}", hex2(n), hex2(n >> 8), hex2(n >> 16)) }   // EMF の色 (0x00BBGGRR) を #rrggbb にする
 
 pub(crate) fn emf(b: &[u8], start: i64, length: i64, max_records: f64, more: bool) -> R<Option<Vector>> {   // EMF (start から length バイト) を SVG の図 (Vector) にする。見出し・境界・記録の数を確かめ、記録を順に読んで線・面・文字・画像・変換の状態を描く。合わなければ None
     let l = lim();
@@ -377,7 +377,7 @@ pub(crate) fn wmf(b: &[u8]) -> R<Option<Vector>> {   // 一太郎などが包ん
     let mut vref: Option<[i64; 2]> = None;
     // 座標の換算 (前の X・Y・kx・ky と同じ式・同じ順の計算)
     fn ee(st: &WState) -> [f64; 2] { match st.ext { Some(e) => [e[0] as f64, e[1] as f64], None => [1.0, 1.0] } }
-    fn vr(vref: &Option<[i64; 2]>) -> [f64; 2] { match vref { Some(e) => [e[0] as f64, e[1] as f64], None => [1.0, 1.0] } }
+    fn vr(vref: &Option<[i64; 2]>) -> [f64; 2] { match vref { Some(e) => [e[0] as f64, e[1] as f64], None => [1.0, 1.0] } }   // 表示範囲の参照値 (無ければ 1,1) を数にする
     let kx = |st: &WState, vref: &Option<[i64; 2]>| match st.vext { Some(ve) => ve[0] as f64 / ee(st)[0] * ext_w / vr(vref)[0], None => ext_w / ee(st)[0] };
     let ky = |st: &WState, vref: &Option<[i64; 2]>| match st.vext { Some(ve) => ve[1] as f64 / ee(st)[1] * ext_h / vr(vref)[1], None => ext_h / ee(st)[1] };
     let xx = |st: &WState, vref: &Option<[i64; 2]>, x: i64| match st.vext { Some(ve) => ((x - st.org[0]) as f64 * ve[0] as f64 / ee(st)[0] + st.vorg[0] as f64) * ext_w / vr(vref)[0], None => (x - st.org[0] + st.vorg[0]) as f64 * ext_w / ee(st)[0] };
@@ -564,7 +564,7 @@ pub(crate) fn wmf(b: &[u8]) -> R<Option<Vector>> {   // 一太郎などが包ん
 }
 
 #[allow(clippy::type_complexity)]
-fn wpts(v: &V, st: &WState, vref: &Option<[i64; 2]>, p: i64, n: i64, xx: &dyn Fn(&WState, &Option<[i64; 2]>, i64) -> f64, yy: &dyn Fn(&WState, &Option<[i64; 2]>, i64) -> f64) -> R<String> {
+fn wpts(v: &V, st: &WState, vref: &Option<[i64; 2]>, p: i64, n: i64, xx: &dyn Fn(&WState, &Option<[i64; 2]>, i64) -> f64, yy: &dyn Fn(&WState, &Option<[i64; 2]>, i64) -> f64) -> R<String> {   // WMF の点 n 個を、座標の変換 xx・yy をかけた文字にする
     let mut a = Vec::with_capacity(n as usize);
     for i in 0..n { a.push(format!("{},{}", f2(xx(st, vref, v.i16(p + i * 4)?)), f2(yy(st, vref, v.i16(p + i * 4 + 2)?)))); }
     Ok(a.join(" "))
@@ -691,11 +691,11 @@ pub unsafe extern "C" fn meta_wants(kind: u32, head: *const u8, head_len: usize,
     ok as u32
 }
 #[no_mangle]
-pub unsafe extern "C" fn meta_emf(data: *const u8, len: usize, start: f64, length: f64, max_records: f64, more: u32) -> u32 {
+pub unsafe extern "C" fn meta_emf(data: *const u8, len: usize, start: f64, length: f64, max_records: f64, more: u32) -> u32 {   // EMF (start から length バイト) を読んで SVG の図にする。結果は 1=図あり・0=図なし・2=失敗
     finish(emf(bytes(data, len), start as i64, length as i64, max_records, more != 0))
 }
 #[no_mangle]
-pub unsafe extern "C" fn meta_wmf(data: *const u8, len: usize) -> u32 { finish(wmf(bytes(data, len))) }
+pub unsafe extern "C" fn meta_wmf(data: *const u8, len: usize) -> u32 { finish(wmf(bytes(data, len))) }   // WMF を読んで SVG にする
 #[no_mangle]
 pub unsafe extern "C" fn meta_press(data: *const u8, len: usize) -> u32 { finish(press(bytes(data, len))) }
 /// 結果: [emf の長さ u32 (0xFFFFFFFF = 無し)][emf][wmf (外したとき)]。返り値 1 = wmf を作り直した、0 = 元のまま

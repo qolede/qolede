@@ -14,9 +14,9 @@
 use crate::jsutil::{js_num_push, js_ws};
 use crate::jtd::{be32 as be32u, pieces, spans_of, subs, tokens_of};
 
-fn be16(b: &[u8], o: usize) -> Option<u32> { if o + 2 <= b.len() { Some((b[o] as u32) << 8 | b[o + 1] as u32) } else { None } }
-fn be32(b: &[u8], o: usize) -> Option<u32> { be32u(b, o as u64).map(|v| v as u32) }
-fn to_units(b: &[u8]) -> Vec<u16> { b.chunks_exact(2).map(|c| (c[0] as u16) << 8 | c[1] as u16).collect() }
+fn be16(b: &[u8], o: usize) -> Option<u32> { if o + 2 <= b.len() { Some((b[o] as u32) << 8 | b[o + 1] as u32) } else { None } }   // 位置 o の 16 ビット (ビッグエンディアン)。足りなければ None
+fn be32(b: &[u8], o: usize) -> Option<u32> { be32u(b, o as u64).map(|v| v as u32) }   // 位置 o の 32 ビット (ビッグエンディアン)。足りなければ None
+fn to_units(b: &[u8]) -> Vec<u16> { b.chunks_exact(2).map(|c| (c[0] as u16) << 8 | c[1] as u16).collect() }   // ビッグエンディアンの 16 ビットずつの並びにする (UTF-16 の列)
 fn hex2(o: &mut String, v: u32) { const H: &[u8; 16] = b"0123456789abcdef"; o.push(H[(v >> 4 & 15) as usize] as char); o.push(H[(v & 15) as usize] as char); }
 /// colorrefHex (00 BB GG RR → #rrggbb)
 fn rgb(c: u32) -> String { let mut s = String::with_capacity(7); s.push('#'); hex2(&mut s, c & 255); hex2(&mut s, (c >> 8) & 255); hex2(&mut s, (c >> 16) & 255); s }
@@ -26,9 +26,9 @@ fn jsround(x: f64) -> f64 { if !x.is_finite() { return x; } let f = x.floor(); i
 // ---- JSON を書く道具
 pub(crate) struct J(pub(crate) Vec<u8>);
 impl J {
-    pub(crate) fn s(&mut self, t: &str) { self.0.extend_from_slice(t.as_bytes()); }
-    pub(crate) fn num(&mut self, v: f64) { if v.is_nan() { self.s("null"); return; } let mut t = String::new(); js_num_push(&mut t, v); self.s(&t); }
-    pub(crate) fn int(&mut self, v: i64) { self.s(&v.to_string()); }
+    pub(crate) fn s(&mut self, t: &str) { self.0.extend_from_slice(t.as_bytes()); }   // 文字列をそのまま足す
+    pub(crate) fn num(&mut self, v: f64) { if v.is_nan() { self.s("null"); return; } let mut t = String::new(); js_num_push(&mut t, v); self.s(&t); }   // 数を JS の JSON と同じ書き方で足す (NaN は null)
+    pub(crate) fn int(&mut self, v: i64) { self.s(&v.to_string()); }   // 整数を足す
     pub(crate) fn b(&mut self, v: bool) { self.s(if v { "true" } else { "false" }); }
     /// UTF-16 の単位の並びを JSON の文字列に (サロゲートは \uXXXX のまま。JSON.parse が元の単位に戻す)
     pub(crate) fn u16s(&mut self, u: &[u16]) {
@@ -44,16 +44,16 @@ impl J {
         }
         self.0.push(b'"');
     }
-    pub(crate) fn str(&mut self, t: &str) { let u: Vec<u16> = t.encode_utf16().collect(); self.u16s(&u); }
-    pub(crate) fn ostr(&mut self, t: &Option<String>) { match t { Some(x) => self.str(x), None => self.s("null") } }
-    pub(crate) fn oint(&mut self, v: Option<i64>) { match v { Some(x) => self.int(x), None => self.s("null") } }
+    pub(crate) fn str(&mut self, t: &str) { let u: Vec<u16> = t.encode_utf16().collect(); self.u16s(&u); }   // 文字列を JSON の引用符つきで足す
+    pub(crate) fn ostr(&mut self, t: &Option<String>) { match t { Some(x) => self.str(x), None => self.s("null") } }   // 文字列か null を足す
+    pub(crate) fn oint(&mut self, v: Option<i64>) { match v { Some(x) => self.int(x), None => self.s("null") } }   // 整数か null を足す
 }
 
 // ---- 2. 文字の書式 (書式の同じ範囲と、字の位置からその字の書式を引く所)
 struct Styles { spans: Vec<(u64, u64, u32)>, states: Vec<Vec<(u32, u32)>> }
 impl Styles {
-    fn new() -> Self { Styles { spans: Vec::new(), states: Vec::new() } }
-    fn add(&mut self, b: &[u8], unit_count: u64, offset: u64) {
+    fn new() -> Self { Styles { spans: Vec::new(), states: Vec::new() } }   // 空の書式表を作る
+    fn add(&mut self, b: &[u8], unit_count: u64, offset: u64) {   // 書式の範囲の表 (バイト列 b) を読んで足す (offset は字の位置のずれ)
         let (sp, st) = spans_of(b, unit_count, offset);
         let base = self.states.len() as u32;
         self.states.extend(st);
@@ -70,13 +70,13 @@ impl Styles {
         match self.spans.get(lo) { Some(s) if s.0 as i64 <= unit => Some(&self.states[s.2 as usize]), _ => None }
     }
 }
-fn get(m: Option<&Vec<(u32, u32)>>, id: u32) -> Option<u32> { m.and_then(|m| m.iter().find(|e| e.0 == id).map(|e| e.1)) }
+fn get(m: Option<&Vec<(u32, u32)>>, id: u32) -> Option<u32> { m.and_then(|m| m.iter().find(|e| e.0 == id).map(|e| e.1)) }   // 書式 m の属性番号 id の値
 
 /// 文字の書式の見た目 (charStyle)
 #[derive(Clone, PartialEq, Default)]
 struct Look { bold: bool, italic: bool, size_pt: Option<f64>, font: Option<u32>, underline: Option<u32>, color: Option<u32>, baseline: Option<i32>, emphasis: Option<bool>, sx: Option<u32>, sy: Option<u32> }
 const ATTR_ON: u32 = 0x8000_0000;
-fn flag_on(flags: u32, shift: u32) -> bool { flags & ATTR_ON != 0 && ((flags >> shift) & 3) % 3 != 0 }
+fn flag_on(flags: u32, shift: u32) -> bool { flags & ATTR_ON != 0 && ((flags >> shift) & 3) % 3 != 0 }   // 属性の旗が立っていて、shift の位置の 2 ビットが 0・3 以外か
 fn char_style(raw: Option<&Vec<(u32, u32)>>) -> Look {   // 文字の属性の表 (番号, 値) から Look (太字・斜体・大きさ pt・書体・下線・色・基準線) を作る。属性が有効の印 (ATTR_ON) が無ければ大きさ以降は読まない
     let mut s = Look::default();
     let Some(raw) = raw else { return s; };
@@ -127,7 +127,7 @@ fn cell_shade(m: Option<&Vec<(u32, u32)>>) -> Option<String> {
 #[derive(Clone)]
 struct Run { text: Vec<u16>, style: Look, ruby: Option<Vec<u16>>, inline: bool, anchor: Option<u32>, line_break: bool, fit: Option<u32>, note: bool, tcy: bool, leader: Option<u32> }
 impl Run {
-    fn plain(text: Vec<u16>, style: Look, inline: bool) -> Self { Run { text, style, ruby: None, inline, anchor: None, line_break: false, fit: None, note: false, tcy: false, leader: None } }
+    fn plain(text: Vec<u16>, style: Look, inline: bool) -> Self { Run { text, style, ruby: None, inline, anchor: None, line_break: false, fit: None, note: false, tcy: false, leader: None } }   // 書式 style の字の並び text だけの Run を作る (ほかの指定は無し)
 }
 #[derive(Clone)]
 struct Indent { mm: bool, l: i32, r: i32, fl: i32, fr: i32 }
@@ -135,7 +135,7 @@ struct Indent { mm: bool, l: i32, r: i32, fl: i32, fr: i32 }
 struct Feed { kind: u32, value: u32, raw: Option<Vec<u16>>, wrap: Option<Option<(u32, u32)>> }
 #[derive(Clone)]
 struct Para { align: &'static str, indent: Option<Indent>, feed: Option<Feed>, pbb: bool, runs: Vec<Run>, free: bool, boxed: Option<bool>, rule: Option<Option<usize>>, page_breaks: Option<u32> }
-fn new_para() -> Para { Para { align: "left", indent: None, feed: None, pbb: false, runs: Vec::new(), free: false, boxed: None, rule: None, page_breaks: None } }
+fn new_para() -> Para { Para { align: "left", indent: None, feed: None, pbb: false, runs: Vec::new(), free: false, boxed: None, rule: None, page_breaks: None } }   // 既定の段落 (左そろえ・字下げなし) を作る
 struct Rule { style: u32, a: u32, b: u32, dist: u32 }
 #[derive(Clone, Copy, Default)]
 struct Kind { up: u32, down: u32, mid: u32, below: u32, next_mid: u32, next_below: u32, b_up: u32, b_down: u32 }
@@ -158,13 +158,13 @@ struct LineMark { starts: Vec<i64>, end: i64 }
 struct Graph { paras: Vec<Para>, rows: Vec<Row>, tables: Vec<Table>, blocks: Vec<Blk>, tab_mm: Option<f64>, line_mark: bool, cols: Option<u32> }
 
 const ALIGNS: [&str; 4] = ["left", "center", "right", "distribute"];
-fn s16(v: u16) -> i32 { if v & 0x8000 != 0 { v as i32 - 0x10000 } else { v as i32 } }
-fn indent_from(v: &[u16]) -> Option<Indent> {
+fn s16(v: u16) -> i32 { if v & 0x8000 != 0 { v as i32 - 0x10000 } else { v as i32 } }   // 16 ビットを符号つきにする
+fn indent_from(v: &[u16]) -> Option<Indent> {   // 字下げの数の並びから Indent を作る (全部 0 なら None)
     if v.len() < 5 { return None; }
     let i = Indent { mm: v[0] == 1, l: s16(v[1]), r: s16(v[2]), fl: s16(v[3]), fr: s16(v[4]) };
     if i.l != 0 || i.r != 0 || i.fl != 0 || i.fr != 0 { Some(i) } else { None }
 }
-fn feed_from(v: &[u16]) -> Option<Feed> {
+fn feed_from(v: &[u16]) -> Option<Feed> {   // 送りの数の並びから Feed を作る (読めなければ None)
     let pair = |k: u16, x: u16| if (1..=9).contains(&k) { Some((k as u32, x as u32)) } else { None };
     let raw = || v[..v.len().min(4)].to_vec();
     if v.len() >= 4 {
@@ -174,7 +174,7 @@ fn feed_from(v: &[u16]) -> Option<Feed> {
     }
     if !v.is_empty() && (1..=9).contains(&v[0]) { Some(Feed { kind: v[0] as u32, value: v.get(1).copied().unwrap_or(0) as u32, raw: Some(raw()), wrap: None }) } else { None }
 }
-fn parse_rules(v: &[u16]) -> (u32, Vec<Rule>) {
+fn parse_rules(v: &[u16]) -> (u32, Vec<Rule>) {   // 罫線の数の並びから (x0, 罫線 Rule の並び) を読む
     let x0 = v.get(2).copied().unwrap_or(0) as u32;
     let mut rules = Vec::new();
     let mut i = 3;
@@ -258,10 +258,10 @@ struct B<'a> {
     look_of: Option<(*const Vec<(u32, u32)>, Look)>,   // 直前に見た書式とその見た目 (同じ書式の字が続くので、引き直さない)
 }
 impl<'a> B<'a> {
-    fn pass_breaks(&mut self, u: i64) {
+    fn pass_breaks(&mut self, u: i64) {   // 字の位置 u までの改行の印を通り過ぎ、あれば改行待ちにする
         if let Some(lm) = self.breaks { while self.bi < lm.starts.len() && lm.starts[self.bi] <= u { self.break_pending = true; self.bi += 1; } }
     }
-    fn style_at(&mut self, i: i64) -> Look {
+    fn style_at(&mut self, i: i64) -> Look {   // 字の位置 i の書式を見た目 (Look) にする (直前と同じ書式なら引き直さない)
         let raw = self.at.at(i);
         let Some(m) = raw else { return Look::default(); };
         let key = m as *const Vec<(u32, u32)>;
@@ -290,15 +290,15 @@ impl<'a> B<'a> {
             k += n;
         }
     }
-    fn reset_line_state(&mut self) { self.align = "left"; self.indent = None; self.feed = None; }
-    fn new_table(&mut self) -> usize {
+    fn reset_line_state(&mut self) { self.align = "left"; self.indent = None; self.feed = None; }   // 行の揃え・字下げ・送りを既定に戻す
+    fn new_table(&mut self) -> usize {   // 新しい表を作って番号を返す (溜めた改ページを引き継ぐ)
         let t = Table { width: 0.0, rows: Vec::new(), pbb: self.page_break > 0, page_breaks: if self.page_break > 1 { Some(self.page_break) } else { None } };
         self.page_break = 0;
         self.g.tables.push(t);
         self.g.tables.len() - 1
     }
-    fn table_or_new(&mut self) -> usize { match self.table { Some(t) => t, None => { let t = self.new_table(); self.table = Some(t); t } } }
-    fn add_para(&mut self, p: Para) -> usize { self.g.paras.push(p); self.g.paras.len() - 1 }
+    fn table_or_new(&mut self) -> usize { match self.table { Some(t) => t, None => { let t = self.new_table(); self.table = Some(t); t } } }   // いまの表の番号 (無ければ新しく作る)
+    fn add_para(&mut self, p: Para) -> usize { self.g.paras.push(p); self.g.paras.len() - 1 }   // 段落を足して番号を返す
     fn push_table(&mut self, t: usize) {   // いまの表 t を blocks に出す。行が空なら改ページだけ足し、全行が 1 セル以下なら段落の並びに直し、そうでなければ表のまま出す
         if self.g.tables[t].rows.is_empty() { if self.g.tables[t].pbb { self.page_break += self.g.tables[t].page_breaks.unwrap_or(1); } return; }
         if self.g.tables[t].rows.iter().all(|&r| self.g.rows[r].cells.len() <= 1) {
@@ -360,7 +360,7 @@ impl<'a> B<'a> {
             prev = Some(r);
         }
     }
-    fn close_table(&mut self) {
+    fn close_table(&mut self) {   // いまの行と表を閉じて出す
         if let Some(r) = self.row.take() {
             if !self.g.rows[r].cells.is_empty() { let t = self.table_or_new(); self.g.tables[t].rows.push(r); }
         }
@@ -389,7 +389,7 @@ impl<'a> B<'a> {
         let id = self.add_para(p);
         self.g.blocks.push(Blk::P(id));
     }
-    fn close_row(&mut self) {
+    fn close_row(&mut self) {   // いまの段落を出し、行を表に足して閉じる
         self.flush_para(false);
         if let Some(r) = self.row.take() {
             if !self.g.rows[r].cells.is_empty() { let t = self.table_or_new(); self.g.tables[t].rows.push(r); }
@@ -546,11 +546,11 @@ fn w_feed(j: &mut J, f: &Option<Feed>) {
     if let Some(w) = &f.wrap { j.s(",\"wrap\":"); match w { Some((k, v)) => { j.s("{\"kind\":"); j.int(*k as i64); j.s(",\"value\":"); j.int(*v as i64); j.s("}"); } None => j.s("null") } }
     j.s("}");
 }
-fn w_indent(j: &mut J, i: &Option<Indent>) {
+fn w_indent(j: &mut J, i: &Option<Indent>) {   // 字下げを JSON で書く (無ければ null)
     let Some(i) = i else { j.s("null"); return; };
     j.s("{\"mm\":"); j.b(i.mm); j.s(",\"left\":"); j.int(i.l as i64); j.s(",\"right\":"); j.int(i.r as i64); j.s(",\"firstLeft\":"); j.int(i.fl as i64); j.s(",\"firstRight\":"); j.int(i.fr as i64); j.s("}");
 }
-fn w_run(j: &mut J, r: &Run) {
+fn w_run(j: &mut J, r: &Run) {   // Run (字の並びとその書式) を JSON で書く
     j.s("{\"text\":"); j.u16s(&r.text); j.s(",\"style\":"); w_look(j, &r.style); j.s(",\"ruby\":");
     match &r.ruby { Some(x) => j.u16s(x), None => j.s("null") }
     j.s(",\"inline\":"); j.b(r.inline);
@@ -833,7 +833,7 @@ pub(crate) fn frames_of(b: &[u8]) -> Vec<Frame> {   // 枠の記録 (0x0102) の
     }
     out
 }
-fn w_frame(j: &mut J, f: &Frame) {
+fn w_frame(j: &mut J, f: &Frame) {   // 枠 (Frame) を JSON で書く
     j.s("{\"id\":"); j.int(f.id as i64); j.s(",\"kind\":"); j.int(f.kind as i64); j.s(",\"item\":"); j.int(f.item as i64);
     j.s(",\"x\":"); j.int(f.x as i64); j.s(",\"y\":"); j.int(f.y as i64); j.s(",\"w\":"); j.int(f.w as i64); j.s(",\"h\":"); j.int(f.h as i64);
     j.s(",\"fixed\":"); j.b(f.fixed); j.s(",\"onText\":"); j.b(f.on_text); j.s(",\"wrap\":"); j.int(f.wrap as i64); j.s(",\"hAlign\":"); j.int(f.h_align as i64); j.s("}");
@@ -979,7 +979,7 @@ fn box_styles(b: &[u8]) -> Vec<BoxStyle> {   // 囲みの様式の記録 (0x0201
     }
     out
 }
-fn clamp(v: f64, a: f64, z: f64) -> f64 { a.max(z.min(v)) }
+fn clamp(v: f64, a: f64, z: f64) -> f64 { a.max(z.min(v)) }   // v を a〜z の範囲に収める (JS の Math.max(a, Math.min(z, v)) と同じ)
 fn w_border(j: &mut J, s: &BoxStyle) {   // BoxStyle を囲みの罫線の JSON (色・太さ mm・角の丸み・点線・二重線・塗り・影) にする。線も塗りも無ければ null
     let fill: Vec<(f64, String)> = if s.fill_type == 1 { vec![(0.0, s.fill_color.clone())] } else if s.fill_type == 2 && !s.stops.is_empty() { s.stops.clone() } else { Vec::new() };
     let Some((r, w, color, sx, sy, sc)) = &s.shape else { j.s("null"); return; };
