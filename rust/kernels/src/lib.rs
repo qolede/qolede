@@ -197,16 +197,16 @@ pub(crate) fn set_result(v: Vec<u8>) { unsafe { RESULT = v; } }   // 結果を�
 /// 続けて呼ぶ間は器を使い回し、終わったら f64_free で放す
 pub(crate) static mut OUT_F64: Vec<f64> = Vec::new();
 #[no_mangle]
-pub unsafe extern "C" fn f64_ptr() -> *const f64 { (*std::ptr::addr_of!(OUT_F64)).as_ptr() }
+pub unsafe extern "C" fn f64_ptr() -> *const f64 { (*std::ptr::addr_of!(OUT_F64)).as_ptr() }   // 数の出力 (OUT_F64) の先頭の位置
 #[no_mangle]
-pub unsafe extern "C" fn f64_len() -> usize { (*std::ptr::addr_of!(OUT_F64)).len() }
+pub unsafe extern "C" fn f64_len() -> usize { (*std::ptr::addr_of!(OUT_F64)).len() }   // 数の出力の個数
 #[no_mangle]
 pub unsafe extern "C" fn f64_free() { OUT_F64 = Vec::new(); }
 /// 【追加 0.9431】文の結果の置き場 (UTF-16)。知らせ・値の文字を Rust で作って JS に渡す (JS は text_ptr・text_len から kernelsText で読む)。
 /// 呼ぶたびに空にするのは呼ぶ側 (text_clear)。text_push は足した所の (位置, 長さ) を返す
 pub(crate) static mut OUT_TEXT: Vec<u16> = Vec::new();
-pub(crate) fn text_clear() { unsafe { OUT_TEXT = Vec::new(); } }
-pub(crate) fn text_push(s: &str) -> (f64, f64) {
+pub(crate) fn text_clear() { unsafe { OUT_TEXT = Vec::new(); } }   // 文字の出力を空にする
+pub(crate) fn text_push(s: &str) -> (f64, f64) {   // 文字を出力に足して (位置, 長さ) を返す
     unsafe {
         let t = &mut *std::ptr::addr_of_mut!(OUT_TEXT);
         let at = t.len();
@@ -233,9 +233,9 @@ pub(crate) fn text_push_latin1(b: &[u8]) -> (f64, f64) {
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn text_ptr() -> *const u16 { (*std::ptr::addr_of!(OUT_TEXT)).as_ptr() }
+pub unsafe extern "C" fn text_ptr() -> *const u16 { (*std::ptr::addr_of!(OUT_TEXT)).as_ptr() }   // 文字の出力の先頭の位置
 #[no_mangle]
-pub unsafe extern "C" fn text_len() -> usize { (*std::ptr::addr_of!(OUT_TEXT)).len() }
+pub unsafe extern "C" fn text_len() -> usize { (*std::ptr::addr_of!(OUT_TEXT)).len() }   // 文字の出力の長さ (UTF-16 の単位)
 #[no_mangle]
 pub unsafe extern "C" fn text_free() { OUT_TEXT = Vec::new(); }
 /// 【追加 0.9431】整数を 3 桁ごとに「,」で区切る (JS の toLocaleString('ja-JP') と同じ)
@@ -251,11 +251,11 @@ pub(crate) fn group3(n: u64) -> String {
 /// 【追加 0.9431】i32 の結果の置き場 (dBASE の行の値の種類と位置)。JS は写さずに i32_ptr・i32_len から Int32Array で読む
 pub(crate) static mut OUT_I32: Vec<i32> = Vec::new();
 #[no_mangle]
-pub unsafe extern "C" fn i32_ptr() -> *const i32 { (*std::ptr::addr_of!(OUT_I32)).as_ptr() }
+pub unsafe extern "C" fn i32_ptr() -> *const i32 { (*std::ptr::addr_of!(OUT_I32)).as_ptr() }   // 整数の出力 (OUT_I32) の先頭の位置
 #[no_mangle]
-pub unsafe extern "C" fn i32_len() -> usize { (*std::ptr::addr_of!(OUT_I32)).len() }
+pub unsafe extern "C" fn i32_len() -> usize { (*std::ptr::addr_of!(OUT_I32)).len() }   // 整数の出力の個数
 #[no_mangle]
-pub unsafe extern "C" fn i32_free() { OUT_I32 = Vec::new(); }
+pub unsafe extern "C" fn i32_free() { OUT_I32 = Vec::new(); }   // 整数の出力を空にする
 
 /// n バイトの受け皿 (JS が書き込む)
 #[no_mangle]

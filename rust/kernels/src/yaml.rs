@@ -38,7 +38,7 @@ struct B {
     at: (f64, f64),   // 今の出来事の位置 (0 から数えた行・桁)
 }
 
-fn push_str(out: &mut Vec<f64>, op: f64, s: &str) { let (p, n) = text_push(s); out.push(op); out.push(p); out.push(n); }
+fn push_str(out: &mut Vec<f64>, op: f64, s: &str) { let (p, n) = text_push(s); out.push(op); out.push(p); out.push(n); }   // 文字を文字の置き場へ入れて (命令・位置・長さ) を出力に足す
 
 /// JS の String(値) (鍵の字)。入れ物と字面の数は js-yaml が「object-based map does not support complex keys」で止める
 fn key_of(v: &Val) -> Result<String, &'static str> {
@@ -82,7 +82,7 @@ fn int_core(s: &str, explicit: bool) -> Option<Val> {
     }
     Some(Val::Num(v))
 }
-fn float_core(s: &str) -> Option<Val> {
+fn float_core(s: &str) -> Option<Val> {   // YAML の Core スキーマの浮動小数として読む (違えば None)
     let b = s.as_bytes();
     let body = match b.first() { Some(b'-') | Some(b'+') => &b[1..], _ => b };
     let special = matches!(body, b".inf" | b".Inf" | b".INF") || matches!(b, b".nan" | b".NaN" | b".NAN");
@@ -111,8 +111,8 @@ fn float_core(s: &str) -> Option<Val> {
     let x = if neg { -x } else { x };
     if x.is_finite() { Some(Val::Num(x)) } else { None }
 }
-fn null_core(s: &str) -> bool { matches!(s, "" | "~" | "null" | "Null" | "NULL") }
-fn bool_core(s: &str) -> Option<bool> { match s { "true" | "True" | "TRUE" => Some(true), "false" | "False" | "FALSE" => Some(false), _ => None } }
+fn null_core(s: &str) -> bool { matches!(s, "" | "~" | "null" | "Null" | "NULL") }   // Core スキーマの null の書き方か
+fn bool_core(s: &str) -> Option<bool> { match s { "true" | "True" | "TRUE" => Some(true), "false" | "False" | "FALSE" => Some(false), _ => None } }   // Core スキーマの真偽の書き方なら真偽を返す
 
 /// 素の字の値 (先頭の字で候補を選ぶ。js-yaml の resolveImplicitScalarTag)
 fn implicit(s: &str) -> Val {
@@ -137,10 +137,10 @@ fn tag_name(t: &Tag) -> Option<String> {
 }
 
 impl B {
-    fn fail(&mut self, m: String) { let at = self.at; self.fail_at(m, at); }
-    fn fail_at(&mut self, m: String, at: (f64, f64)) { if self.err.is_none() { self.err = Some(m); self.err_at = at; } }
+    fn fail(&mut self, m: String) { let at = self.at; self.fail_at(m, at); }   // いまの位置の失敗を覚える
+    fn fail_at(&mut self, m: String, at: (f64, f64)) { if self.err.is_none() { self.err = Some(m); self.err_at = at; } }   // 位置 at の失敗を覚える (最初のものだけ)
 
-    fn emit(&mut self, v: &Val) {
+    fn emit(&mut self, v: &Val) {   // 値 v を出力の命令にする
         match v {
             Val::Null => self.out.push(0.0),
             Val::Bool(b) => self.out.push(if *b { 1.0 } else { 2.0 }),
@@ -190,7 +190,7 @@ impl B {
         self.frames.push(Frame { map, id, key: None, keys: HashSet::new(), key_at: self.at });
         true
     }
-    fn close(&mut self) {
+    fn close(&mut self) {   // いまの入れ子を閉じる (命令 8 を出し、キーだけが残っていればエラーにする)
         let Some(f) = self.frames.pop() else { return };
         self.out.push(8.0);
         if f.map && f.key.is_some() { self.fail("incomplete mapping pair in event stream".into()); }
