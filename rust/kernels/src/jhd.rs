@@ -99,7 +99,9 @@ fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
         if sum == n + 2 { break; }
         looks.clear();
     }
-    let look = |i: i64| -> (i64, [u8; 3]) { let mut s = 0; for l in &looks { s += l.0; if i < s { return (l.1, l.2); } } (0, [0; 3]) };
+    // 字の番号 → 見た目。続きの終わり (字数の和) を先に足しておき、二分探索する (字ごとに頭から数え直すと、長い枠で遅い)
+    let ends: Vec<i64> = looks.iter().scan(0, |s, l| { *s += l.0; Some(*s) }).collect();
+    let look = |i: i64| -> (i64, [u8; 3]) { looks.get(ends.partition_point(|&e| e <= i)).map_or((0, [0; 3]), |l| (l.1, l.2)) };
     let mut lines: Vec<Line> = Vec::new();
     let mut i = 1;
     let mut any = false;
@@ -170,6 +172,8 @@ fn doc(s: &Parts, lim: Lim) -> String {
     let (bi, bv, bt, page, pane) = (B(ix), B(vec), B(tx), B(s.page), B(s.pane));
     let recs = chain(&bv, vec.len() as i64, lim.figures);
     let mut fonts: Vec<String> = Vec::new();
+    // 文字の記録を読む量の合計の上限。ふつうの図面は 1 つの記録を 1 度だけ読む (索引と組が同じ記録を何度も指す壊れたファイルで、固まらず、メモリーを使い切らないように)
+    let mut room = 4 * (tx.len() + vec.len()) as i64 + (1 << 20);
     let mut out = Out::hanako(&[], lim);
     let mut sheets: Vec<String> = Vec::new();   // 背景 8 枚と頁ごとの、部品の JSON をコンマでつないだもの
     let (mut ri, mut e, mut start, mut cut, mut parts, mut hid, mut size) = (0usize, 0x296i64, 0i64, false, 0usize, 0usize, 0usize);
@@ -186,10 +190,10 @@ fn doc(s: &Parts, lim: Lim) -> String {
         let mut n = 0usize;
         let mut put = |s: &str, pages: &mut String| { if n > 0 { pages.push(','); } pages.push_str(s); n += 1; };
         // 図形 1 つ (続く図形は 1 つの小片にまとめる)
-        let shape = |r: &Rec, out: &mut Out, fonts: &mut Vec<String>, pages: &mut String, hid: &mut usize, put: &mut dyn FnMut(&str, &mut String)| {
+        let shape = |r: &Rec, out: &mut Out, fonts: &mut Vec<String>, pages: &mut String, hid: &mut usize, room: &mut i64, put: &mut dyn FnMut(&str, &mut String)| {
             if r.skip { return; }
             if !see(vec[r.at as usize]) { *hid += 1; return; }
-            piece(&bv, r.at, 0, out, fonts, pages, put);
+            piece(&bv, r.at, 0, out, fonts, pages, put, room);
         };
         let mut same = true;   // FDMIndex の種類の並びが FDMVector と合っている間は、その順に描く
         let mut texts: Vec<i64> = Vec::new();
@@ -203,18 +207,19 @@ fn doc(s: &Parts, lim: Lim) -> String {
                 }
             }
             if *t != 22 {
-                match recs.get(ri) { Some(r) if same && r.ty == *t && r.at < stop => { shape(r, &mut out, &mut fonts, &mut pages, &mut hid, &mut put); ri += 1; } _ => same = false }
+                match recs.get(ri) { Some(r) if same && r.ty == *t && r.at < stop => { shape(r, &mut out, &mut fonts, &mut pages, &mut hid, &mut room, &mut put); ri += 1; } _ => same = false }
                 continue;
             }
             if usize::try_from(at).ok().and_then(|a| tx.get(a)).is_some_and(|&l| l != 0xFF && !see(l)) { hid += 1; continue; }
-            if same { flush(&mut out, &mut pages, &mut put); if let Some(s) = text_at(&bt, at, &mut fonts) { put(&s, &mut pages); } } else { texts.push(at); }
+            if pages.len() > 8 * lim.chars { cut = true; break; }
+            if same { flush(&mut out, &mut pages, &mut put); if let Some(s) = text_at(&bt, at, &mut fonts, &mut room) { put(&s, &mut pages); } } else { texts.push(at); }
             parts += 1;
             if parts > lim.figures { cut = true; break; }
         }
         e += 22 * count;
-        while let Some(r) = recs.get(ri) { if r.at >= stop { break; } shape(r, &mut out, &mut fonts, &mut pages, &mut hid, &mut put); ri += 1; }
+        while let Some(r) = recs.get(ri) { if r.at >= stop { break; } shape(r, &mut out, &mut fonts, &mut pages, &mut hid, &mut room, &mut put); ri += 1; }
         flush(&mut out, &mut pages, &mut put);
-        for at in texts { if let Some(s) = text_at(&bt, at, &mut fonts) { put(&s, &mut pages); } }
+        for at in texts { if pages.len() > 8 * lim.chars { cut = true; break; } if let Some(s) = text_at(&bt, at, &mut fonts, &mut room) { put(&s, &mut pages); } }
         start = stop;
         size += pages.len();
         sheets.push(pages);
@@ -241,7 +246,7 @@ fn doc(s: &Parts, lim: Lim) -> String {
         o.push(']');
     }
     if let Some([l, t, r, b]) = area { let _ = write!(o, "],\"area\":[{l},{t},{r},{b}"); }
-    let _ = write!(o, "],\"cut\":{},\"hid\":{hid}}}", cut || out.full() || recs.len() >= lim.figures);
+    let _ = write!(o, "],\"cut\":{},\"hid\":{hid}}}", cut || out.full() || recs.len() >= lim.figures || room < 0);
     o
 }
 /// ためた図形の SVG を小片として出す
@@ -254,7 +259,8 @@ fn flush(out: &mut Out, pages: &mut String, put: &mut dyn FnMut(&str, &mut Strin
 }
 /// FDMVector の位置 o の記録 1 つを、部品にして足す。まとめた図形 (0x600b) は中の記録を順に見る。中の文字は FDMText でなく、
 /// 組の中に FDMText と同じ形で入っている (先頭の印 0xFF は、組の中では消した印ではない)
-fn piece(b: &B, o: i64, depth: i64, out: &mut Out, fonts: &mut Vec<String>, pages: &mut String, put: &mut dyn FnMut(&str, &mut String)) {
+#[allow(clippy::too_many_arguments)]
+fn piece(b: &B, o: i64, depth: i64, out: &mut Out, fonts: &mut Vec<String>, pages: &mut String, put: &mut dyn FnMut(&str, &mut String), room: &mut i64) {
     if depth > out.lim.depth || out.full() || pages.len() > 8 * out.lim.chars { return; }
     match b.le16(o + 2) {
         Some(0x600B) => {
@@ -262,13 +268,13 @@ fn piece(b: &B, o: i64, depth: i64, out: &mut Out, fonts: &mut Vec<String>, page
             let (Some(ln), Some(n)) = (b.be16(o + 4), b.be16(o + 6)) else { return };
             for k in 0..n & 0x7FFF {
                 let Some(c) = b.be16(o + 52 + 2 * k) else { break };
-                if c > 0 && c + 8 <= ln { piece(b, o + c, depth + 1, out, fonts, pages, put); }
+                if c > 0 && c + 8 <= ln { piece(b, o + c, depth + 1, out, fonts, pages, put, room); }
             }
         }
         Some(0x6016) => {
             out.cmds += 1;
             flush(out, pages, put);
-            if let Some(s) = text_at(b, o, fonts) { put(&s, pages); }
+            if let Some(s) = text_at(b, o, fonts, room) { put(&s, pages); }
         }
         Some(0x600D) => {
             flush(out, pages, put);
@@ -280,10 +286,13 @@ fn piece(b: &B, o: i64, depth: i64, out: &mut Out, fonts: &mut Vec<String>, page
     }
 }
 /// 文字の記録 (FDMText か、FDMVector の組の中) を読む
-fn text_at(b: &B, at: i64, fonts: &mut Vec<String>) -> Option<String> {
-    if at < 0 || b.le16(at + 2)? != 0x6016 { return None; }
+fn text_at(b: &B, at: i64, fonts: &mut Vec<String>, room: &mut i64) -> Option<String> {
+    if at < 0 || *room < 0 || b.le16(at + 2)? != 0x6016 { return None; }
     let ln = b.bei(at + 4)?;
-    text_rec(b.0.get(at as usize..(at + ln).max(at) as usize)?, fonts)
+    let rec = b.0.get(at as usize..(at + ln).max(at) as usize)?;
+    *room -= rec.len() as i64;
+    if *room < 0 { return None; }
+    text_rec(rec, fonts)
 }
 
 /// 【jhd_doc】nums は u32 LE × 12: FDMIndex・FDMVector・FDMText・PrintStyle・Page・Pane の長さと、図形の上限 (jtd_figures の lim と同じ 6 つ)。data は 6 つの流れを続けたもの

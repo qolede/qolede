@@ -23,6 +23,7 @@ use crate::{bytes, set_result};
 const RANGES: usize = 200_000;   // 範囲の表示形式の数の上限
 const LEVELS: usize = 64;        // 入れ子の範囲の深さの上限
 const RULED: usize = 2_000_000;  // 罫線の記録をセルに広げる数の上限 (壊れたファイルで広い範囲を何度も指すもの)
+const VISITS: usize = 50_000_000; // 範囲の表示形式をセルに付けるときに見るセルの数の合計の上限 (広い範囲を何万も持つ壊れたファイル)
 
 fn u16_at(b: &[u8], o: usize) -> usize { match b.get(o..o + 2) { Some(s) => u16::from_le_bytes([s[0], s[1]]) as usize, None => 0 } }   // 位置 o の 16 ビット (外なら 0)
 fn u32_at(b: &[u8], o: usize) -> u32 { match b.get(o..o + 4) { Some(s) => u32::from_le_bytes([s[0], s[1], s[2], s[3]]), None => 0 } }   // 位置 o の 32 ビット (外なら 0)
@@ -303,12 +304,15 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
         ranges.sort_by_key(|r| r.0[0].0);   // 安定した並べ替え (同じシートの中は後のものが勝つ)
         let mut order: Vec<usize> = (0..bk.cells.len()).collect();
         order.sort_by_key(|&i| (bk.cells[i].sheet, bk.cells[i].row));
-        for (r, f) in &ranges {
+        let mut room = VISITS;
+        'apply: for (r, f) in &ranges {
             for sh in r[0].0.max(0)..=r[0].1.min(255) {
                 let from = order.partition_point(|&i| ((bk.cells[i].sheet as i64), (bk.cells[i].row as i64)) < (sh, r[2].0));
                 for &i in &order[from..] {
                     let c = &mut bk.cells[i];
                     if (c.sheet as i64, c.row as i64) > (sh, r[2].1) { break; }
+                    if room == 0 { bk.cut = true; break 'apply; }
+                    room -= 1;
                     if (r[1].0..=r[1].1).contains(&(c.col as i64)) { c.fmt = *f; }
                 }
             }

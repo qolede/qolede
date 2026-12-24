@@ -220,6 +220,10 @@ export function readSanshiro(cfb: Cfb): { wb: XlWorkbook; cut: boolean } {
   };
   return { wb, cut: r.cut };
 }
+// 昇順の並びで v 以上の最初の位置
+function lowerBound(a: Int32Array, v: number): number { let l = 0, h = a.length; while (l < h) { const m = (l + h) >> 1; if (a[m]! < v) l = m + 1; else h = m; } return l; }
+// 始めの昇順の範囲の並びで、始めが v より後の最初の位置
+function upperBound(a: [number, number][], v: number): number { let l = 0, h = a.length; while (l < h) { const m = (l + h) >> 1; if (a[m]![0] <= v) l = m + 1; else h = m; } return l; }
 // シート 1 枚の物を作る。列の幅はシートの標準の字の半角の数なので、ブックの標準の字 (1 枚目のシートの大きさ) の数に直す (k 倍)
 function jsdSheet(s: RawJsd['sheets'][number], fonts: XlFont[], k: number): XlSheet {
   const sheet = sheetOf({ name: s.name, defw: s.defw * k, cols: [], hidden: [], heights: [], cells: s.cells.map(([r, c, x, v]) => [r, c, x, v]) });
@@ -231,11 +235,23 @@ function jsdSheet(s: RawJsd['sheets'][number], fonts: XlFont[], k: number): XlSh
   sheet.defRowHt = s.defh;
   // 高さ・隠した行は続いた範囲で書いてある。値のある行はその行に、ほかは範囲のまま (rowRuns) 渡す
   const runs: NonNullable<XlSheet['rowRuns']> = [];
+  const used = Int32Array.from(sheet.rows.keys()).sort();   // 値のある行の番号 (範囲ごとに全部の行を見ると、範囲も行も多いブックで遅い)
   const apply = (a: number, z: number, ht: number | null, hide: boolean) => {   // a〜z 行目 (0 始まり) の高さ・隠すを、範囲と値のある行の両方に付ける
     runs.push({ r1: a + 1, r2: z + 1, ht, hidden: hide });
-    for (const [n, row] of sheet.rows) if (n > a && n <= z + 1) { if (ht !== null) row.ht = ht; if (hide) row.hidden = true; }
+    for (let i = lowerBound(used, a + 1); i < used.length && used[i]! <= z + 1; i++) {
+      const row = sheet.rows.get(used[i]!)!;
+      if (ht !== null) row.ht = ht;
+      if (hide) row.hidden = true;
+    }
   };
-  for (const [a, z, h] of s.heights) if (!s.hidden.some(([p, q]) => p <= a && z <= q)) apply(a, z, h, false);
+  // 隠した行の範囲を始めの順につないでおく (高さの範囲が丸ごと隠れているかを二分探索で見る)
+  const hid: [number, number][] = [];
+  for (const [p, q] of [...s.hidden].sort((x, y) => x[0] - y[0])) {
+    const last = hid.at(-1);
+    if (last && p <= last[1] + 1) last[1] = Math.max(last[1], q); else hid.push([p, q]);
+  }
+  const hiddenAll = (a: number, z: number) => { const h = hid[upperBound(hid, a) - 1]; return !!h && z <= h[1]; };
+  for (const [a, z, h] of s.heights) if (!hiddenAll(a, z)) apply(a, z, h, false);
   for (const [a, z] of s.hidden) apply(a, z, null, true);
   sheet.rowRuns = runs;
   return sheet;

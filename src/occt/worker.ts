@@ -18,7 +18,7 @@ const unpack = async (b64: string) => new TextDecoder().decode(await unpackGzipB
 
 self.onmessage = async (e: MessageEvent) => {
   const { wasm, buffer, format, thumb, kernels } = e.data as { wasm: ArrayBuffer; buffer: ArrayBuffer; format: 'step' | 'iges' | 'brep'; thumb?: number; kernels?: WebAssembly.Module | null };   // 【変更 0.10871】kernels
-  if (kernels) provideKernels(kernels);   // 【追加 0.10871】本体が組み立てた計算の部品 (縮小画像を描く geom_thumb.rs)
+  if (kernels) provideKernels(kernels);   // 【追加 0.10871】本体が組み立てた計算の部品 (step_geom.rs と geom_thumb.rs)
   try {
     const factory = runBundledScript(bundled(occtScriptSource(await unpack(glueGz)))) as (o: object) => Promise<{ ReadFile(f: string, b: Uint8Array, p: object): OcctResult }>;
     const occt = await factory({ wasmBinary: new Uint8Array(wasm), print: () => {}, printErr: () => {} });

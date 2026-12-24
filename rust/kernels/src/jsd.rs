@@ -7,12 +7,13 @@
 // 値は、三四郎が最後に計算した結果をそのまま出す (計算し直さない)。
 // 結果の形は Lotus 1-2-3 (lotus.rs) とそろえ、src/office-core/old-docs.ts が表の模型にする。
 // =================================================================================================
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use crate::jsutil::Json;
 use crate::{bytes, set_result};
 
 const COLS: usize = 16384;       // 列の数の上限 (これより右のセル・線は読まない)
 const PT: f64 = 72.0 / 2540.0;   // 0.01 mm → pt
+const RULED: usize = 4_000_000;   // 罫線の記録をセルに広げる回数の合計の上限 (壊れたファイルで同じ広い範囲を何度も指すもの)
 
 fn u16_at(b: &[u8], o: usize) -> usize { b.get(o..o + 2).map_or(0, |s| u16::from_le_bytes([s[0], s[1]]) as usize) }   // 位置 o の 16 ビット (外なら 0)
 fn u32_at(b: &[u8], o: usize) -> u32 { b.get(o..o + 4).map_or(0, |s| u32::from_le_bytes([s[0], s[1], s[2], s[3]])) }   // 位置 o の 32 ビット (外なら 0)
@@ -119,12 +120,14 @@ impl Pool {
 
 /// 罫線を 1 本、セルの辺に付ける。横線 (up) は「行の上の境目・始めの列・終わりの列」、縦線は「列の左の境目・始めの行・終わりの行」。
 /// 境目の手前のセルの下 (右) の辺に付ける (手前が無い 0 番だけは、後ろのセルの上 (左))。残りの数 left を超えたら false
-fn rule<'a>(d: &[u8], up: bool, cells: &mut HashMap<(usize, usize), Cell<'a>>, left: &mut usize) -> bool {
+fn rule<'a>(d: &[u8], up: bool, cells: &mut HashMap<(usize, usize), Cell<'a>>, left: &mut usize, room: &mut usize) -> bool {
     let (at, a, z) = (u16_at(d, 0), u16_at(d, 2), u16_at(d, 4));
     let (pos, side) = match (at, up) { (0, true) => (0, 2), (0, false) => (0, 0), (_, true) => (at - 1, 3), (_, false) => (at - 1, 1) };
     for i in a..=z.max(a) {
         let key = if up { (pos, i) } else { (i, pos) };
         if key.1 >= COLS { break; }
+        if *room == 0 { return false; }
+        *room -= 1;
         if !cells.contains_key(&key) {
             if *left == 0 { return false; }
             *left -= 1;
@@ -163,7 +166,8 @@ fn sheet(name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut usize, cut:
         }
     }
     if !it.ok { *cut = true; }
-    for (up, d) in lines { if !rule(d, up, &mut cells, left) { *cut = true; break; } }
+    let mut room = RULED;
+    for (up, d) in lines { if !rule(d, up, &mut cells, left, &mut room) { *cut = true; break; } }
     let base = size as f64 * PT;   // 標準の字の大きさ (pt)
     let font = |id: u32, pool: &mut Pool| {   // 字の見た目の番号 → 書体の番号 (大きさ・書体が 0 のものはシートの標準)
         let (s, f) = k.looks.get(&id).copied().unwrap_or((0, 0));
@@ -237,10 +241,9 @@ pub unsafe extern "C" fn jsd_book(nums: *const u8, n: usize, data: *const u8, le
     pool.font((370, 0));
     pool.xf((0, 0, [0; 4], 0));
     j.raw("{").k("sheets").raw("[");
-    let mut done: Vec<usize> = Vec::new();   // 同じ流れを 2 度指すブックは、始めの 1 度だけ読む
+    let mut done: HashSet<usize> = HashSet::new();   // 同じ流れを 2 度指すブックは、始めの 1 度だけ読む
     for (no, name) in &k.sheets {
-        if done.contains(no) { continue; }
-        done.push(*no);
+        if !done.insert(*no) { continue; }
         match parts[1..].iter().find(|p| p.0 == *no) {
             Some(p) => sheet(name, p.1, &k, &mut pool, &mut left, &mut cut, &mut j),
             None => cut = true,
