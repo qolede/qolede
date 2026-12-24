@@ -29,9 +29,9 @@
         --tree-guide-x: 11px;   /* 【追加 0.411】ツリーの縦の線の 1 本目の位置 (▶ の真下) */
         /* 【追加 0.3758】白・黒のどちらの表示でも同じ色 (新しい書き方の 2 回目の K13)。直書きが多かったものを名前にした */
         --c-error: #c62828;                          /* 失敗・改ざんあり・問題の赤 */
-        --c-gray-line: rgba(128, 128, 128, 0.35);    /* 白にも黒にもなじむ灰色の線 */
-        --c-gray-half: rgba(128, 128, 128, 0.5);
-        --c-gray-strong: rgba(128, 128, 128, 0.55);  /* 少し濃い灰色の線 */
+        --c-gray-line: rgb(128 128 128 / 0.35);    /* 白にも黒にもなじむ灰色の線 */
+        --c-gray-half: rgb(128 128 128 / 0.5);
+        --c-gray-strong: rgb(128 128 128 / 0.55);  /* 少し濃い灰色の線 */
       }
 
       :root,
@@ -48,9 +48,9 @@
         --tree-sel-line: #4d80ad;
         --tree-twisty: #9bb0bd;
         --tree-twisty-hi: #8ec7ff;
-        --tree-twisty-bg: rgba(142,199,255,0.18);
-        --tree-guide: rgba(255, 255, 255, 0.12);      /* 【追加 0.390】ツリーの縦の線 */
-        --tree-guide-on: rgba(255, 255, 255, 0.4);
+        --tree-twisty-bg: rgb(142 199 255 / 0.18);
+        --tree-guide: rgb(255 255 255 / 0.12);      /* 【追加 0.390】ツリーの縦の線 */
+        --tree-guide-on: rgb(255 255 255 / 0.4);
 }
 
       /* 【追加 0.1243】light-dark(白の色, 黒の色) を使う部品は、黒の表示のとき color-scheme: dark にして黒の方の色を出す。
@@ -86,7 +86,7 @@
         }
         :where(select)::picker(select) {
           border: 1px solid var(--qd-pick-line, #9aa5ad); border-radius: 6px; padding-block: 4px; margin-block: 2px;
-          background-color: var(--qd-pick-bg, #fff); color: var(--qd-pick-fg, #222); box-shadow: 0 6px 20px rgba(0, 0, 0, .3);
+          background-color: var(--qd-pick-bg, #fff); color: var(--qd-pick-fg, #222); box-shadow: 0 6px 20px rgb(0 0 0 / .3);
           max-block-size: min(60dvh, 420px);
         }
         :where(select) :where(option) { padding-block: 3px; padding-inline: 6px 14px; min-block-size: 24px; background-color: transparent; color: inherit; }
@@ -193,7 +193,7 @@
 
       .tb-swatch.active {
         border-color: #1976d2;
-        box-shadow: 0 0 0 2px rgba(25, 118, 210, .35);
+        box-shadow: 0 0 0 2px rgb(25 118 210 / .35);
       }
 
       /* 【追加 0.223】背景色「システム」: 白と黒を斜めに分けた見本に文字を添える */

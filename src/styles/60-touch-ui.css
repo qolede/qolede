@@ -48,7 +48,7 @@
            止めない (0.877 のレビューの K4)。0.902 までは画面の外へずらすだけだった。引っ込む動き (0.2 秒) が終わってから隠す */
         visibility: hidden;
         transition: transform .2s ease, visibility 0s .2s;
-        box-shadow: 4px 0 16px rgba(0, 0, 0, .45);
+        box-shadow: 4px 0 16px rgb(0 0 0 / .45);
       }
       body.tree-drawer.tree-open #sidebar { transform: none; visibility: visible; transition: transform .2s ease, visibility 0s; }
       body.tree-drawer.tree-open #tree-backdrop {
@@ -56,7 +56,7 @@
         position: absolute;
         inset: 0;
         z-index: 69;
-        background: rgba(0, 0, 0, .35);
+        background: rgb(0 0 0 / .35);
       }
       @media (prefers-reduced-motion: reduce) { body.tree-drawer #sidebar { transition: none; } }
       /* ツリーとの境目: 線は細いまま、つかめる幅を左右に広げる */
@@ -77,9 +77,9 @@
         max-width: calc(100% - 24px);
         padding: calc(4px * var(--tb-scale));
         border-radius: 10px;
-        background: rgba(236, 239, 241, .92);
+        background: rgb(236 239 241 / .92);
         border: 1px solid #b0bec5;
-        box-shadow: 0 3px 12px rgba(0, 0, 0, .35);
+        box-shadow: 0 3px 12px rgb(0 0 0 / .35);
         color: #333;
         font-size: calc(1em * var(--tb-scale));
         user-select: none;
@@ -112,7 +112,7 @@
         background: #fff;
         color: #333;
         border: 1px solid #b0bec5;
-        box-shadow: 0 6px 24px rgba(0, 0, 0, .35);
+        box-shadow: 0 6px 24px rgb(0 0 0 / .35);
         font-size: 13px;
       }
       #settings-pop[hidden], #print-pop[hidden] { display: none; }
@@ -189,7 +189,7 @@
         border-radius: 8px;
         background: #fff;
         border: 1px solid #b0bec5;
-        box-shadow: 0 6px 20px rgba(0, 0, 0, .35);
+        box-shadow: 0 6px 20px rgb(0 0 0 / .35);
         &[hidden] { display: none; }
         button {
           border: none;
@@ -360,7 +360,7 @@
         border-radius: 8px;
         background: #fff;
         border: 1px solid #b0bec5;
-        box-shadow: 0 6px 20px rgba(0, 0, 0, .35);
+        box-shadow: 0 6px 20px rgb(0 0 0 / .35);
         &[hidden] { display: none; }
         button {
           min-height: 44px;
@@ -400,7 +400,7 @@
         #toolbar #tb-root, #toolbar #attr-toggle-btn, #toolbar #tb-auth, #toolbar #fullscreen-btn,
         #toolbar #tb-print, #toolbar #tb-help, #toolbar .tb-group.more-only { display: none; }
       }
-      @media (pointer: coarse) and (max-width: 900px) {
+      @media (pointer: coarse) and (width <= 900px) {
         #toolbar .tb-group:has(#tb-mode-group) { display: none; }
       }
       /* 0.232: 内容の外側に確保する領域。初期設定は重ね表示を維持。 */
