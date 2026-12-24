@@ -101,8 +101,25 @@ export function readLotus(bytes: Uint8Array): { wb: XlWorkbook; cut: boolean } {
   });
   if (rc === 2) throw new OfficeError('Lotus 1-2-3 の、パスワードで保護されたファイルなので表示できません。');
   if (!r) throw new OfficeError('Lotus 1-2-3 のワークシートとして読めませんでした。');
+  return bookOf(r, { format: 'lotus', defaultFont: { name: 'ＭＳ ゴシック', sz: 11 } });
+}
+/** 【追加 0.13205】古い三四郎のワークシート (.jac) か */
+export function isJac(b: Uint8Array): boolean {
+  return withKernels((k, put) => { const d = put(b.subarray(0, 256)); return k.jac_kind(d.ptr, d.len) !== 0; });
+}
+/** 【追加 0.13205】古い三四郎のワークシート (.jac) を読む。読むのは rust/kernels/src/jac.rs (並びの説明は docs/formats/sanshiro-jac.md)。結果の形は Lotus 1-2-3 と同じ */
+export function readJac(bytes: Uint8Array): { wb: XlWorkbook; cut: boolean } {
+  const r = withKernels((k, put) => {
+    const d = put(bytes);
+    return k.jac_book(d.ptr, d.len, JSD_CELLS) === 0 ? JSON.parse(utf8.decode(takeResult(k))) as RawLotus : null;
+  });
+  if (!r) throw new OfficeError('三四郎のワークシートとして読めませんでした (壊れているようです)。');
+  return bookOf(r, { format: 'jac', fitGeneral: true, defaultFont: { name: 'ＭＳ 明朝', sz: 10.5 } });
+}
+// 読んだ結果をブックの物にする (Lotus 1-2-3 と古い三四郎)
+function bookOf(r: RawLotus, about: Pick<XlWorkbook, 'format' | 'fitGeneral' | 'defaultFont'>): { wb: XlWorkbook; cut: boolean } {
   const wb: XlWorkbook = {
-    format: 'lotus', date1904: false, active: 0, defaultFont: { name: 'ＭＳ ゴシック', sz: 11 },
+    ...about, date1904: false, active: 0,
     xfs: r.xfs.map(([fmt, a, line, f, u]) => {
       const face = r.fonts[f];
       const font: XlFont | null = face || u ? { name: face ? face[0] : null, sz: face ? face[1] : null, b: !!face?.[2], i: !!face?.[3], u: u ? 'single' : null, strike: false, color: null, va: null } : null;
