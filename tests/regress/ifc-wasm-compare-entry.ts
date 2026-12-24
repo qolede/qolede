@@ -8,8 +8,19 @@ import * as Ref from '../unit/ref/ifc-read-ts';
 import { ifcFuzz } from '../unit/ref/ifc-fuzz';
 
 const plain = (s: IfcScan | Ref.IfcScanner) => JSON.stringify({
-  ents: [...s.ents].map(([id, e]) => [id, e.type, e.raw]), counts: [...s.counts], shapes: [...s.shapes], head: s.head, total: s.total, over: s.over,
+  ents: [...s.ents].map(([id, e]) => [id, e.type, e.raw]), counts: [...s.counts], shapes: [...s.shapes], head: { schema: s.head.schema, desc: s.head.desc.map(disp), name: s.head.name.map(disp) }, total: s.total, over: s.over,
 });
+// 【修正】0.11973 から見出しは画面に出す字 (入れ子の並びは「, 」でつなぐ) で返る。前の TypeScript の値も同じ字にしてから比べる
+const disp = (v: unknown): string => {
+  if (typeof v === 'string') return v;
+  if (v === null || v === undefined) return '';
+  if (Array.isArray(v)) return v.map(disp).join(', ');
+  if (typeof v === 'boolean') return v ? 'はい' : 'いいえ';
+  if (typeof v === 'number') return String(Number(v.toPrecision(12)));
+  const o = v as { ref?: number; e?: string; v?: unknown };
+  if (o.ref !== undefined) return '#' + o.ref;
+  return o.e !== undefined ? o.e : disp(o.v);
+};
 const argsText = (v: unknown) => JSON.stringify(v, (_k, x) => typeof x === 'number' && !Number.isFinite(x) ? 'num:' + String(x) : x);
 function viaTs(parts: Uint8Array[], enc: string) {
   const dec = new TextDecoder(enc);

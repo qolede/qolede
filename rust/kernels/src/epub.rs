@@ -16,6 +16,21 @@ use std::vec::Vec;
 
 const NS_XML: &[u8] = b"http://www.w3.org/XML/1998/namespace";
 const NS_XMLNS: &[u8] = b"http://www.w3.org/2000/xmlns/";
+/// URI に書ける字だけか (RFC 3986。% は 16 進 2 字、# は 1 つまで)
+fn uri_chars(v: &[u8]) -> bool {
+    // 「//」で始まる権限の所の「:」の後ろは、ポートの数字だけ
+    if let Some(i) = v.windows(2).position(|w| w == b"//") {
+        let a = v[i + 2..].split(|&c| matches!(c, b'/' | b'?' | b'#')).next().unwrap_or(&[]);
+        let host = a.rsplit(|&c| c == b'@').next().unwrap_or(&[]);
+        let mut parts = host.split(|&c| c == b':').skip(1);
+        if parts.next().is_some_and(|p| p.is_empty() || !p.iter().all(u8::is_ascii_digit)) || parts.next().is_some() { return false; }
+    }
+    v.iter().filter(|&&c| c == b'#').count() <= 1
+        && v.iter().enumerate().all(|(i, &c)| match c {
+            b'%' => v.get(i + 1..i + 3).is_some_and(|h| h.iter().all(u8::is_ascii_hexdigit)),
+            _ => c.is_ascii_alphanumeric() || b"-._~:/?#@!$&'()*+,;=".contains(&c),
+        })
+}
 
 /// 読みの結果を受け取る側
 pub(crate) trait Sink {
@@ -306,6 +321,8 @@ impl<'a> Parser<'a> {
         // 名前空間の宣言
         self.marks.push(self.scopes.len());
         for (n, v) in raw.iter() {
+            // Chrome の DOMParser (libxml2) は、URI の形でない名前空間を壊れていると読む。迷うものは読まずに前の道に任せる
+            if (n.as_slice() == b"xmlns" || n.starts_with(b"xmlns:")) && !uri_chars(v) { return Err(Bail); }
             if n.as_slice() == b"xmlns" {
                 if v.as_slice() == NS_XML || v.as_slice() == NS_XMLNS { return Err(Bail); }
                 self.scopes.push((Vec::new(), v.clone()));
