@@ -1,14 +1,13 @@
 // 【追加 0.3481】OOXML の文字列に入る _x000D_ のような逃がし表記 (ECMA-376 22.4.2.4 ST_Xstring) を戻す。
 //   0.2480 までは office-core/prelude にだけあり、本文で探す・比べ合わせ (common/office-diff) は戻さずに `_x000D_` をそのまま出していた
 //   (OOXML を OSS と比べた結果_20261212 の E3)。office-core/prelude はここを出し直す
+import { takeJson, utf16Bytes, withKernels } from './kernels';   // 【追加 0.11973】
+
 export function unescapeX(s: string) {
   return !s.includes('_x') ? s : s.replace(/_x([0-9A-Fa-f]{4})_/g, (_m: string, h: string) => String.fromCharCode(parseInt(h, 16)));
 }
 
 /** 【追加 0.3481】部品 base から見たつながりの Target を書庫の中の名前にする (../ と先頭の / を解く。%xx も戻す) */
 export function resolvePart(base: string, target: string): string {
-  const t = target.replaceAll('\\', '/').split('#')[0];
-  const segs = t.startsWith('/') ? [] : base.split('/').slice(0, -1);
-  for (const x of t.replace(/^\/+/, '').split('/')) { if (x === '..') segs.pop(); else if (x && x !== '.') segs.push(x); }
-  return segs.map(x => { try { return decodeURIComponent(x); } catch { return x; } }).join('/');
+  return withKernels((k, put) => { const b = put(utf16Bytes(base)), t = put(utf16Bytes(target)); k.ooxml_path(b.ptr, base.length, t.ptr, target.length); return takeJson(k); });   // 【変更 0.11973】text_calc.rs
 }

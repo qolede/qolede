@@ -11,9 +11,10 @@ import { base64ToBytes } from '../../../../src/common/base64';   // 【追加 0.
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { decodeDraco } from '../../../../src/mesh/draco';   // 【追加 0.1423】   // 【追加 0.1422】meshoptimizer 1.3.0 (MIT) の復号 (WebAssembly を中に持つ 29 KB)
 import {
-  GeomBuilder, MeshError, Y_UP_TO_Z_UP, fromQuat, identity, linearToSrgb, mat4Mul, scaling, translation, utf8,
+  GeomBuilder, MeshError, Y_UP_TO_Z_UP, utf8,
   DEFAULT_GREY, type Mat4, type MatSpec, type MeshResult, type Progress,
 } from '../../../../src/mesh/common';
+import { fromQuat, identity, linearToSrgb, mat4Mul, scaling, translation } from '../mesh-common-ts';
 import type { MeshTexture } from '../../../../src/mesh/types';
 import { openKernels, type KernelsExports } from '../../../../src/common/kernels';   // 【追加 0.9801】
 

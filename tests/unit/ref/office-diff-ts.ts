@@ -5,7 +5,7 @@
 //   ・Word (docx): 段落の文字。前後の同じ所を除き、違う段落を並べる
 //   ・Excel (xlsx): シートの有無と、セルの値 (共有文字列・数式の結果の値)。数式そのものは比べない
 // ここは文字 (XML) と数だけを受け取る純粋な関数。書庫・PDF を開くのは呼ぶ側 (app/delivery/delivery-compare)
-import { decodeXmlEntities, xmlParagraphs } from '../../../src/common/fulltext';   // 【変更 0.1151】0.1150 までは写しがあり、範囲の外の文字参照 (&#x110000; など) で RangeError になった
+import { decodeXmlEntities, xmlParagraphs } from './text-11973/small';   // 【変更 0.1151】0.1150 までは写しがあり、範囲の外の文字参照 (&#x110000; など) で RangeError になった
 import { clipText } from '../../../src/common/text-clip';   // 【追加 0.1971】
 import { resolvePart, unescapeX } from '../../../src/common/ooxml-escape';   // 【追加 0.3481】
 

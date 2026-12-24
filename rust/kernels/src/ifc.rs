@@ -446,7 +446,7 @@ fn stmt(st: &mut State, s: &[u8], a0: usize, b: usize) {
 //   4 = 列挙 .X. [4, a, b]、5 = 文字列 '…' [5, a, b] (引用符の中。'' や \X2\ を直すのは JS の p21DecodeStepString)
 //   6 = 並び [6, 数] の後に値を数だけ、7 = 型つきの値 IFCLABEL(…) [7, a, b, 数] の後に値を数だけ (名前を大文字にするのと、1 つなら中身にするのは JS)
 //   8 = そのほかの字 [8, a, b] (Number() で数にするのは JS。数でなければ字のまま)
-fn args_tape(raw: &[u8], tp: &mut Vec<u32>) {
+pub(crate) fn args_tape(raw: &[u8], tp: &mut Vec<u32>) {
     // ASCII でなければ、バイトの位置 → UTF-16 の位置の表
     let u = if raw.is_ascii() { None } else {
         let mut v = Vec::with_capacity(raw.len() + 1);

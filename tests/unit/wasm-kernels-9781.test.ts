@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { pcdLzf } from './pcd-lzf';
 import { PointRead, sampleLas } from '../../src/app/formats/points/point-read';
 import * as Ref from './ref/point-read-ts';
 
@@ -187,11 +188,11 @@ function makePtx(): Uint8Array {
 }
 
 describe('点群の読み取り (rust/kernels の pts.rs) が 0.9780 までの TypeScript と同じ', () => {
-  test('LZF の展開 (PointRead.lzf と凍結の TypeScript)', () => {
+  test('LZF の展開 (部品の pts_lzf と凍結の TypeScript)', () => {
     for (let t = 0; t < 200; t++) {
       const raw = randBytes(rnd(3000)); for (let i = 0; i + 8 < raw.length; i += 1 + rnd(20)) raw.copyWithin(i, rnd(i + 1), rnd(i + 1) + rnd(8));
       const c = lzf(raw);
-      expect(PointRead.lzf(c, raw.length)).toEqual(raw);
+      expect(pcdLzf(c, raw.length)).toEqual(raw);
       expect(Ref.PointRead.lzf(c, raw.length)).toEqual(raw);
     }
   });

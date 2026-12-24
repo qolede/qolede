@@ -8,6 +8,7 @@
 // 受け渡し: ページ全体の絵 (標本) は大きい (500 MB まで) ので部品のメモリーには置かない。ブロック (ストリップ・タイル) ごとに
 // tiff_block を呼び、そのブロックが受け持つ「返す絵の長方形」(間引いた後の画素) の値だけを返す。JS はそれを行ごとに写す。
 use crate::{bytes, set_result};
+use crate::pts::to_i32;
 use crate::tiff::{ccitt_rows, js_round, lzw_vec, packbits_vec, predictor2_slice, to_u8};
 
 /// JS で Uint8Array に数を書いたときと同じ (NaN・無限大は 0、小数は 0 の向きに切り、256 で割った余り)
@@ -516,12 +517,21 @@ pub unsafe extern "C" fn tiff_float_map(data: *const f32, n: usize, nodata: f64,
     set_result(out);
     0
 }
-/// パレット: 色の番号 (u16) を色の表 (JS が作った R・G・B 各 65536 個) で引く。pa は透明度の欄 (無ければ負)
+/// パレット: 色の番号 (u16) を色の表 pal (ColorMap。R・G・B の順に m ÷ 3 個ずつ、16 ビットの値) で引く。pa は透明度の欄 (無ければ負)。
+/// 番号が表の外なら最後の色、表の長さが 3 の倍数でなく位置が整数にならないとき (前の JS では undefined) は 0
+/// 【変更 0.11971】番号ごとの表 (R・G・B 各 65536 個) もここで作る (0.11951 までは JS の paletteToRgba)
 #[no_mangle]
-pub unsafe extern "C" fn tiff_palette(idx: *const u16, samples: *const u8, n: usize, spp: usize, pa: i32, lut: *const u8) -> u32 {
+pub unsafe extern "C" fn tiff_palette(idx: *const u16, samples: *const u8, n: usize, spp: usize, pa: i32, pal: *const f64, m: usize) -> u32 {
     let ix = if n == 0 { &[][..] } else { std::slice::from_raw_parts(idx, n) };
     let s = bytes(samples, n * spp);
-    let l = std::slice::from_raw_parts(lut, 3 * 65536);
+    let pal = if m == 0 { &[][..] } else { std::slice::from_raw_parts(pal, m) };
+    let entries = m as f64 / 3.0;
+    let at = |i: f64| if i >= 0.0 && i.fract() == 0.0 { pal.get(i as usize).map_or(0, |&v| (to_i32(v) >> 8) as u8) } else { 0 };
+    let mut l = vec![0u8; 3 * 65536];
+    for i in 0..65536 {
+        let q = if i as f64 >= entries { entries - 1.0 } else { i as f64 };
+        l[i] = at(q); l[65536 + i] = at(entries + q); l[131072 + i] = at(2.0 * entries + q);
+    }
     let mut out = vec![0u8; n * 4];
     for i in 0..n {
         let k = ix[i] as usize;
@@ -531,17 +541,29 @@ pub unsafe extern "C" fn tiff_palette(idx: *const u16, samples: *const u8, n: us
     set_result(out);
     0
 }
-/// インク (CMYK など): ink は欄 4 つ × 値 256 通りのインクの量 (JS の ink(v, k))。inks は版の数、ca は透明度の欄 (無ければ負)
+/// インク (CMYK など)。inks は版の数、ca は透明度の欄 (無ければ負)。dr (m 個) は DotRange (0% と 100% の網点に当たる値の組。無ければ 0 と 2^bps − 1)
+/// 【変更 0.11971】欄ごとの標本 (0〜255) → インクの量の表もここで作る (0.11951 までは JS の inkToRgba)
 #[no_mangle]
-pub unsafe extern "C" fn tiff_ink(samples: *const u8, n: usize, spp: usize, inks: usize, ca: i32, ink: *const f64) -> u32 {
+pub unsafe extern "C" fn tiff_ink(samples: *const u8, n: usize, spp: usize, inks: f64, ca: i32, dr: *const f64, m: usize, bps: i32) -> u32 {
     let s = bytes(samples, n * spp);
-    let t = std::slice::from_raw_parts(ink, 4 * 256);
+    let dr = if m == 0 { &[][..] } else { std::slice::from_raw_parts(dr, m) };
+    let full = 2f64.powi(bps) - 1.0;   // DotRange はファイルの値の幅。ここの標本は 0〜255 にそろえてあるので、同じ割合にする
+    let mut t = [0f64; 4 * 256];
+    for k in 0..4 {
+        let dot = |q: usize, none: f64| (if m as f64 >= 2.0 * inks { dr.get(2 * k + q).copied().unwrap_or(f64::NAN) } else if m >= 2 { dr[q] } else { none }) * 255.0 / full;
+        let (lo, hi) = (dot(0, 0.0), dot(1, full));
+        for v in 0..256 {
+            let x = v as f64;
+            let y = if hi > lo { (x - lo) / (hi - lo) * 255.0 } else { x };
+            t[k * 256 + v] = if y < 0.0 { 0.0 } else if y > 255.0 { 255.0 } else { y };
+        }
+    }
     let mut out = vec![0u8; n * 4];
     for i in 0..n {
         let p = i * spp;
         let a = if ca >= 0 { s[p + ca as usize] } else { 255 };
         let o = i * 4;
-        if inks < 4 {
+        if inks < 4.0 {
             let g = to_u8(js_round(255.0 - t[s[p] as usize]));
             out[o] = g; out[o + 1] = g; out[o + 2] = g; out[o + 3] = a;
             continue;
@@ -677,5 +699,56 @@ pub unsafe extern "C" fn tiff_ycc_row(y: *const u8, cb: *const u8, cr: *const u8
         o[x * 4 + 3] = if has_a != 0 { al.get(x).copied().unwrap_or(0) } else { 255 };
     }
     set_result(o);
+    0
+}
+
+// ---- 【追加 0.11971】JPEG・WebP・JPEG XL のブロックを合わせる所と、面ごとに読んだ標本を合わせる所 (tiff-decoder.ts の decodeJpegBlocks・placeBlock、0.11951 まで) ----
+
+/// ブロックの絵 (pw × ph 画素の RGBA) を返す絵の (x0, y0) に置くときの、返す絵 (w × h を red 画素ごとに 1 画素拾ったもの) に入る画素。
+/// bytes = 4 なら RGBA、1 なら赤の値だけ。F64 = [返す絵での左, 上, 幅, 高さ]、result = その長方形の値
+#[no_mangle]
+pub unsafe extern "C" fn tiff_pick(px: *const u8, pw: usize, ph: usize, x0: usize, y0: usize, w: usize, h: usize, red: usize, nb: usize) -> u32 {
+    let s = bytes(px, pw * ph * 4);
+    let (ox, oy) = (x0.div_ceil(red), y0.div_ceil(red));
+    let (nx, ny) = ((x0 + pw).min(w).div_ceil(red).saturating_sub(ox), (y0 + ph).min(h).div_ceil(red).saturating_sub(oy));
+    let mut out = Vec::with_capacity(nx * ny * nb);
+    for r in 0..ny {
+        let row = &s[((oy + r) * red - y0) * pw * 4..][..pw * 4];
+        for c in 0..nx { let i = ((ox + c) * red - x0) * 4; out.extend_from_slice(&row[i..i + nb]); }
+    }
+    crate::OUT_F64 = vec![ox as f64, oy as f64, nx as f64, ny as f64];
+    set_result(out);
+    0
+}
+/// 面ごとの値 (n 個ずつ、1 個 size バイト) を画素ごとの並びにする。p は面の位置の並び (spp 個。0 の面は 0 で埋める)
+#[no_mangle]
+pub unsafe extern "C" fn tiff_interleave(p: *const u32, spp: usize, n: usize, size: usize) -> u32 {
+    let p = std::slice::from_raw_parts(p, spp);
+    let mut out = vec![0u8; n * spp * size];
+    for (c, &a) in p.iter().enumerate() {
+        if a == 0 { continue; }
+        let s = bytes(a as *const u8, n * size);
+        if size == 1 { for (o, &v) in out[c..].iter_mut().step_by(spp).zip(s) { *o = v; } }
+        else { for (o, v) in out.chunks_exact_mut(spp * size).zip(s.chunks_exact(size)) { o[c * size..(c + 1) * size].copy_from_slice(v); } }
+    }
+    set_result(out);
+    0
+}
+/// 面ごとの色 (灰色なら g・b に r と同じ位置) と透明度 (無ければ 0 = 255) を RGBA にする。n 画素
+#[no_mangle]
+pub unsafe extern "C" fn tiff_planes_rgba(r: *const u8, g: *const u8, b: *const u8, a: *const u8, n: usize) -> u32 {
+    let (r, g, b) = (bytes(r, n), bytes(g, n), bytes(b, n));
+    let a = if a.is_null() { None } else { Some(bytes(a, n)) };
+    let mut out = Vec::with_capacity(n * 4);
+    for i in 0..n { out.extend_from_slice(&[r[i], g[i], b[i], a.map_or(255, |a| a[i])]); }
+    set_result(out);
+    0
+}
+/// RGBA (n 画素) の色を白黒反転する (WhiteIsZero)
+#[no_mangle]
+pub unsafe extern "C" fn tiff_invert(px: *const u8, n: usize) -> u32 {
+    let mut out = bytes(px, n * 4).to_vec();
+    for q in out.chunks_exact_mut(4) { q[0] = 255 - q[0]; q[1] = 255 - q[1]; q[2] = 255 - q[2]; }
+    set_result(out);
     0
 }

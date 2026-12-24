@@ -1,8 +1,11 @@
 // 【追加 0.1597】文字の点群 (xyz・csv・txt・pts) の速い道: 行に分け、欄の位置を数え、数を読む。
 // src/app/formats/points/point-read.ts の textFields・fieldNum と src/common/num-text.ts の fastDecimalBytes・numberAtBytes
-// (0.986〜0.1596) を写した。速い道で読めない行 (数字・符号・小数点・e・空白・区切り以外のバイトがある、欄が 64 を超える) は
-// 行の位置だけを返し、JS が今までの読み方で読む。行を飛ばす数・行の番号・間引きも JS と同じ順で数える。
-use crate::{bytes, set_result};
+// (0.986〜0.1596) を写した。速い道は、数字・符号・小数点・e・空白・区切りだけの行 (欄は 64 まで)。
+// 【変更 0.11971】読んだ点は、そのまま間引き (pts.rs の Sampler) に足す (tp_begin・tp_feed)。速い道で読めない行もここで読む
+// (readText の splitQuoted・slowLine・色の換算。0.11951 までの TypeScript は tests/unit/ref/points-11971/point-read.ts)。
+use crate::jsnum::{js_number as js_number_any, js_round, ws_len};
+use crate::pts::{s as sampler, to_i32};
+use crate::pts_lines::{cut_tail, trim};
 
 const P10: [f64; 23] = [1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22];   // 10 の 0〜22 乗 (f64 でちょうど表せる範囲。この範囲の掛け算・割り算は正しく丸まる)
 
@@ -113,53 +116,139 @@ fn text_fields(s: &[u8], mut a: usize, mut b: usize, delim: i32, fs: &mut [usize
     if nf <= 64 { nf } else { 0 }
 }
 
-static mut STATE: [f64; 4] = [0.0; 4];   // 次に読む位置・残りの飛ばす行の数・行の番号・上限で止めたか (1)
-
-/// buf の a から、改行 nl ごとに行を読む (最後の改行の後は読まない。last なら残りも 1 行として読む)。
-/// cols: x y z r g b i c の欄の番号 (無ければ -1)。skip: まだ飛ばす行の数。line_no: 次の行の番号。k: 間引き (k 行に 1 行)。
-/// result は 1 行に 10 個の f64: [種類, x, y, z, r, g, b, i, c, 0]。種類 0 = 速い道で読めた (r〜c は欄の数のまま)、
-/// 1 = 数として読めない、2 = 速い道で読めない (x・y に行の始め・終わり。JS が読む)。返すのは行の数
-#[no_mangle]
-pub unsafe extern "C" fn text_points(buf: *const u8, len: usize, a: usize, nl: u32, delim: i32, cols: *const i32, skip: f64, line_no: f64, k: f64, last: i32, max: usize) -> usize {
-    let s = bytes(buf, len);
-    let cl = std::slice::from_raw_parts(cols, 8);
-    let (mut skip, mut line_no) = (skip, line_no);
-    let mut out: Vec<f64> = Vec::new();
-    let (mut fs, mut fe) = ([0usize; 64], [0usize; 64]);
-    let mut pos = a;
-    let (mut seen, mut stopped) = (0usize, false);
-    out.reserve(max.min(1 << 16) * 10);
-    loop {
-        if seen >= max { stopped = true; break; }   // 1 回に読む行の数の上限 (上限で止めたら JS がもう一度呼ぶ)
-        seen += 1;
-        let (ls, le, more) = match s[pos..].iter().position(|&c| c as u32 == nl) {
-            Some(p) => (pos, pos + p, true),
-            None => { if last != 0 && pos < s.len() { (pos, s.len(), false) } else { break; } }
-        };
-        pos = if more { le + 1 } else { le };
-        'line: {
-            if skip > 0.0 { skip -= 1.0; break 'line; }   // 飛ばす行 (見出しなど) を数え、空の行は行の番号を進めずに捨てる。間引きは行の番号で選ぶ
-            if ls == le || (le - ls == 1 && s[ls] == 13) { break 'line; }
-            let idx = line_no; line_no += 1.0;
-            if k > 1.0 && idx % k != 0.0 { break 'line; }
-            let nf = text_fields(s, ls, le, delim, &mut fs, &mut fe);
-            if nf == 0 { out.extend_from_slice(&[2.0, ls as f64, le as f64, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]); break 'line; }
-            let (cx, cy, cz) = (cl[0] as usize, cl[1] as usize, cl[2] as usize);
-            if cx >= nf || fs[cx] == fe[cx] || cy >= nf || fs[cy] == fe[cy] || cz >= nf || fs[cz] == fe[cz] { out.extend_from_slice(&[1.0; 10]); break 'line; }   // x・y・z の欄が無いか空なら「数として読めない」
-            let (x, y, z) = (number_at(s, fs[cx], fe[cx]), number_at(s, fs[cy], fe[cy]), number_at(s, fs[cz], fe[cz]));
-            if !(x.is_finite() && y.is_finite() && z.is_finite()) { out.extend_from_slice(&[1.0; 10]); break 'line; }
-            let fnum = |q: i32| -> f64 { if q < 0 { 0.0 } else if q as usize >= nf { f64::NAN } else if fs[q as usize] == fe[q as usize] { 0.0 } else { number_at(s, fs[q as usize], fe[q as usize]) } };   // r g b i c の欄: 番号が無ければ 0、欄が足りなければ NaN、空の欄は 0
-            out.extend_from_slice(&[0.0, x, y, z, fnum(cl[3]), fnum(cl[4]), fnum(cl[5]), fnum(cl[6]), fnum(cl[7]), 0.0]);
-        }
-        if !more { break; }
-    }
-    let n = out.len() / 10;
-    let mut v: Vec<u8> = Vec::with_capacity(out.len() * 8);
-    for x in &out { v.extend_from_slice(&x.to_le_bytes()); }
-    set_result(v);
-    STATE = [pos as f64, skip, line_no, if stopped { 1.0 } else { 0.0 }];
-    n
+/// 読みの途中の状態 (tp_begin で始め、tp_feed で続きを読む)
+struct Rows {
+    nl: u8,               // 改行のバイト (LF か、CR だけの文字なら CR)
+    delim: i32,           // 区切りの文字 (負なら空白)
+    cols: [i32; 8],       // x y z r g b i c の欄の番号 (無ければ -1)
+    skip: f64,            // まだ飛ばす行の数
+    line_no: f64,         // 次の点の行の番号
+    k: f64,               // 間引き (k 行に 1 行)
+    bad: f64,             // 数として読めず飛ばした行の数
+    cs: f64,              // 色に掛ける数 (0〜1 の小数の色なら 255)
+    wide: bool,           // 色が 16 ビット
+    c16: f64,             // 色の最大
+    carry: Vec<u8>,       // まだ改行の来ない行
+    first: bool,          // まだ先頭 (BOM を見る)
+    fs: [usize; 64], fe: [usize; 64],
+    slow: Slow,
 }
-/// text_points の後の状態 (0 = 次に読む位置、1 = 残りの飛ばす行の数、2 = 次の行の番号、3 = 上限で止めたなら 1)
+/// 遅い道で分けた欄 (buf の中の位置)
+#[derive(Default)]
+struct Slow { at: Vec<(usize, usize)>, buf: Vec<u8> }
+static mut ROWS: Option<Rows> = None;
+
+impl Slow {
+    /// 前後の空白を除いた行を欄に分ける。区切りが空白なら続く空白を 1 つの区切りに、文字なら 1 つずつ (二重引用符の中の区切りは除く。RFC 4180)
+    fn split(&mut self, l: &[u8], delim: i32) {
+        self.at.clear(); self.buf.clear();
+        if delim < 0 {
+            self.buf.extend_from_slice(l);
+            let (mut a, mut i) = (0, 0);
+            while i < l.len() {
+                let mut w = ws_len(l, i);
+                if w == 0 { i += 1; continue; }
+                self.at.push((a, i));
+                while w > 0 { i += w; w = if i < l.len() { ws_len(l, i) } else { 0 }; }
+                a = i;
+            }
+            self.at.push((a, l.len()));
+            return;
+        }
+        let d = delim as u8;
+        let (mut a, mut quoted, mut i) = (0, false, 0);
+        while i < l.len() {
+            let c = l[i];
+            i += 1;
+            if quoted {
+                if c != b'"' { self.buf.push(c); } else if l.get(i) == Some(&b'"') { self.buf.push(b'"'); i += 1; } else { quoted = false; }
+            } else if c == b'"' && trim(&self.buf[a..]).is_empty() { quoted = true; self.buf.truncate(a); }
+            else if c == d { self.at.push((a, self.buf.len())); a = self.buf.len(); }
+            else { self.buf.push(c); }
+        }
+        self.at.push((a, self.buf.len()));
+    }
+    fn get(&self, i: i32) -> Option<&[u8]> { self.at.get(i as usize).map(|&(a, b)| trim(&self.buf[a..b])) }
+    /// 欄 i の数 (欄の番号が無ければ 0、行に欄が無ければ NaN、空の欄は 0)
+    fn num(&self, i: i32) -> f64 { if i < 0 { 0.0 } else { self.get(i).map_or(f64::NAN, js_number_any) } }
+}
+
+impl Rows {
+    /// 1 行を点にする (飛ばす行・空の行・間引く行は読まない)
+    fn line(&mut self, s: &[u8]) {
+        if self.skip > 0.0 { self.skip -= 1.0; return; }
+        if s.is_empty() || s == b"\r" { return; }
+        let idx = self.line_no; self.line_no += 1.0;
+        if self.k > 1.0 && idx % self.k != 0.0 { return; }
+        let nf = text_fields(s, 0, s.len(), self.delim, &mut self.fs, &mut self.fe);
+        if nf == 0 { self.slow(s); return; }
+        let (fs, fe) = (&self.fs, &self.fe);
+        let c = self.cols;
+        // x・y・z の欄が無いか空なら「数として読めない」
+        if (0..3).any(|q| { let i = c[q] as usize; i >= nf || fs[i] == fe[i] }) { self.bad += 1.0; return; }
+        // r g b i c の欄: 番号が無ければ 0、行に欄が無ければ NaN、空の欄は 0
+        let num = |q: usize| -> f64 { let i = c[q]; if i < 0 { 0.0 } else { let i = i as usize; if i >= nf { f64::NAN } else if fs[i] == fe[i] { 0.0 } else { number_at(s, fs[i], fe[i]) } } };
+        let v = [num(0), num(1), num(2), num(3), num(4), num(5), num(6), num(7)];
+        self.point(v);
+    }
+    /// 速い道で読めない行 (引用符・点名・全角の空白など)。正しくない UTF-8 は U+FFFD (数でない文字) にして読む
+    fn slow(&mut self, s: &[u8]) {
+        let t = String::from_utf8_lossy(s);
+        self.slow.split(trim(t.as_bytes()), self.delim);
+        let (w, c) = (&self.slow, self.cols);
+        if (0..3).any(|q| w.get(c[q]).is_none_or(|v| v.is_empty())) { self.bad += 1.0; return; }
+        let v = c.map(|i| w.num(i));
+        self.point(v);
+    }
+    fn point(&mut self, v: [f64; 8]) {
+        if !(v[0].is_finite() && v[1].is_finite() && v[2].is_finite()) { self.bad += 1.0; return; }
+        // 色を 0〜255 にする。16 ビットの色 (先頭の行に 255 を超える値がある、またはこの値が 255 を超える) は上の 8 ビット
+        let mut c = [0.0; 3];
+        for q in 0..3 {
+            let r = js_round(v[3 + q] * self.cs);
+            if r > self.c16 { self.c16 = r; }
+            let e = if self.wide || r > 255.0 { (to_i32(r) >> 8) as f64 } else { r };
+            c[q] = if e.is_nan() { 0.0 } else { e.min(255.0).max(0.0).trunc() };   // 数でない色は 0
+        }
+        sampler().add(v[0], v[1], v[2], c[0], c[1], c[2], v[6], v[7]);
+    }
+}
+
+/// 文字の点群の行の読みを始める (点は pts_new の間引きに足す)。cols: x y z r g b i c の欄の番号 (無ければ -1)。skip: 飛ばす行の数 (見出しなど)。
+/// k: 間引き (k 行に 1 行)。cs: 色に掛ける数。wide: 色が 16 ビットなら 1
+/// # Safety
+/// cols は 8 個の i32
 #[no_mangle]
-pub unsafe extern "C" fn text_state(i: usize) -> f64 { STATE[i.min(3)] }
+pub unsafe extern "C" fn tp_begin(nl: u32, delim: i32, cols: *const i32, skip: f64, k: f64, cs: f64, wide: u32) {
+    let mut c = [0i32; 8];
+    c.copy_from_slice(std::slice::from_raw_parts(cols, 8));
+    ROWS = Some(Rows { nl: nl as u8, delim, cols: c, skip, line_no: 0.0, k, bad: 0.0, cs, wide: wide != 0, c16: 0.0, carry: Vec::new(), first: true, fs: [0; 64], fe: [0; 64], slow: Slow::default() });
+}
+/// 続きのバイトを受けて、そろった行を読む。last なら残りも 1 行として読む (改行の無い最後の行。途中で切れた UTF-8 の文字は捨て、空白だけなら読まない)
+/// # Safety
+/// b は n バイト
+#[no_mangle]
+pub unsafe extern "C" fn tp_feed(b: *const u8, n: usize, last: u32) {
+    #[allow(static_mut_refs)]
+    let Some(r) = ROWS.as_mut() else { return };
+    let mut b = crate::bytes(b, n);
+    if r.first && !b.is_empty() { r.first = false; b = b.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(b); }   // ファイルの頭の BOM
+    while let Some(p) = b.iter().position(|&c| c == r.nl) {
+        if r.carry.is_empty() { r.line(&b[..p]); }
+        else { let mut c = std::mem::take(&mut r.carry); c.extend_from_slice(&b[..p]); r.line(&c); c.clear(); r.carry = c; }
+        b = &b[p + 1..];
+    }
+    r.carry.extend_from_slice(b);
+    if last != 0 {
+        let mut c = std::mem::take(&mut r.carry);
+        c.truncate(c.len() - cut_tail(&c));
+        if !trim(&c).is_empty() { r.line(&c); }
+    }
+}
+/// 0 = 読んだ点の行の数 (間引く前)、1 = 数として読めず飛ばした行の数、2 = 色の最大
+#[no_mangle]
+pub extern "C" fn tp_state(i: u32) -> f64 {
+    #[allow(static_mut_refs)]
+    let Some(r) = (unsafe { ROWS.as_ref() }) else { return 0.0 };
+    match i { 0 => r.line_no, 1 => r.bad, _ => r.c16 }
+}

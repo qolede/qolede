@@ -4,7 +4,7 @@
 // 【変更 0.1503】復号は TypeScript (jpeg-decode.ts) になった。libjpeg-turbo と同じ画素になることは jpeg-decode-1503.test.ts で見る。
 import { describe, expect, test } from 'vitest';
 import { decodeJpeg } from '../../src/common/jpeg-decode';   // 【変更 0.1503】WASM の部品の代わり
-import { jpegKindOf, jpegKindLabel, needsCheck, jpegToRgba } from '../../src/app/formats/image/jpeg-fallback';
+import { jpegKindOf, jpegKindLabel, needsCheck } from '../../src/app/formats/image/jpeg-fallback';
 
 const seg = (m: number, body: number[]) => [0xFF, m, (body.length + 2) >> 8, (body.length + 2) & 0xff, ...body];
 const sof = (m: number, prec: number) => seg(m, [prec, 0, 30, 0, 40, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]);
@@ -33,15 +33,6 @@ describe('作りの見分け', () => {
     expect(jpegKindOf(new Uint8Array([0x89, 0x50, 0x4E, 0x47]))).toBeNull();
     expect(jpegKindOf(new Uint8Array([0xFF, 0xD8, 0x00, 0x00, 0, 0]))).toBeNull();
     expect(jpegKindOf(jpg([0xFF, 0xE0, 0, 0]))).toBeNull();
-  });
-});
-
-describe('画素の並べ替え', () => {
-  test('灰色・RGB・反転 CMYK を RGBA に', () => {
-    expect([...jpegToRgba(new Uint8Array([10, 20]), 2, 1, 1)]).toEqual([10, 10, 10, 255, 20, 20, 20, 255]);
-    expect([...jpegToRgba(new Uint8Array([1, 2, 3]), 1, 1, 3)]).toEqual([1, 2, 3, 255]);
-    expect([...jpegToRgba(new Uint8Array([255, 0, 255, 255]), 1, 1, 4)]).toEqual([255, 0, 255, 255]);
-    expect([...jpegToRgba(new Uint8Array([255, 255, 255, 0]), 1, 1, 4)]).toEqual([0, 0, 0, 255]);
   });
 });
 

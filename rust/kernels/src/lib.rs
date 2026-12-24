@@ -190,6 +190,11 @@ mod dwg_r2007;   // 【追加 0.11411】DWG R2007 のファイルの頭・シス
 mod dwg_r2004;   // 【追加 0.11461】DWG R2004 形式の区画をページから組み立てる (src/cad-engine/dwg-helpers.ts の readR2004DataSections から)
 mod pts_e57;   // 【追加 0.11941】E57 の点の組 (パケット) を点にして間引きに足す (src/app/formats/points/point-read.ts の E57Stream と readE57 の emit から)
 mod pts_lines;   // 【追加 0.11942】文字の PLY・PCD・OBJ・PTX の点の行を読んで間引きに足す (point-read.ts の plyLine・pcdLine・readObj・readPtx から)
+mod pts_draw;   // 【追加 0.11971】点群の断面図と地図重ねの描き・色の段と範囲 (point-profile.ts・point-map.ts・point-style.ts から)
+mod text_calc;   // 【追加 0.11973】文書・納品の小さな処理 (CSV・段落の文字・比べ合わせの組作り・分類の木など)
+mod ifc_detail;   // 【追加 0.11973】IFC の属性の表と STEP の見出し
+mod epub_book;   // 【追加 0.11973】EPUB の目録の組み立て
+mod view_calc;   // 【追加 0.11972】画面に出す形・画素を作る小さな計算 (LandXML・Shapefile の 3D・DM と SXF の押して選ぶ・縮小画像など)
 mod ifc_geom;
 mod cad_flat;   // 【追加 0.11944】図形の並びから計算する小さな処理 (スプライン・線の形・地図の線・図枠・新旧の比べ)
 mod p21_text;   // 【追加 0.11945】P21・SFC の値の文字の読み方 (符号・引用符・引数の並び)

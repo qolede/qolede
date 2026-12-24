@@ -6,6 +6,8 @@
 //   ・Word (word/document.xml)・PowerPoint (ppt/slides/slideN.xml) の XML から本文を拾う (Excel は common/office-diff の xlsxCells)。
 // =================================================================================================
 
+import { takeJson, utf16Bytes, withKernels } from './kernels';   // 【追加 0.11973】
+
 // 【変更 0.2101】1 文字ずつ normalize・toLowerCase・正規表現を呼ばず、ASCII はその場で直し、ほかの文字は直した結果を覚えて使い回す
 //   (42 回目のレビュー R2)。結果は 0.2091 までと同じ (tests/unit/review-2101.test.ts が前の写しと比べる)。本文で探す (S) で、覚えた本文を
 //   探し直すときも毎回この直しが走り、本文 600 万字で 0.8 秒かかっていた (→ 0.18 秒)。当たりの無い本文は位置の表を作らない (findAll)
@@ -133,28 +135,11 @@ export function snippet(text: string, start: number, len: number, ctx = 24): { b
   };
 }
 
-/** XML の文字参照を戻す (範囲の外の番号はそのまま残す)。【変更 0.1151】common/office-diff も使う */
-export const decodeXmlEntities = (s: string) => s.replace(/&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-f]+);/gi, (m, e: string) => {
-  const k = e.toLowerCase();
-  if (k === 'lt') return '<'; if (k === 'gt') return '>'; if (k === 'amp') return '&'; if (k === 'quot') return '"'; if (k === 'apos') return "'";
-  const n = k[1] === 'x' ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10);
-  return Number.isFinite(n) && n > 0 && n <= 0x10FFFF ? String.fromCodePoint(n) : m;
-});
+// 【削除 0.11973】decodeXmlEntities は部品の中だけで使う (chalkboard.rs の decode_ents)
 /** 【追加 0.1871】段落 (<ns:p>) ごとの文字 (<ns:t> をつなぐ)。入れ子の段落は別の段落にし、段落の始まりの順に返す。空の段落は除く。
  *  tab: <ns:tab/> を \t にする (Word)。common/office-diff の docxParagraphs と pptxSlideText が使う */
-export function xmlParagraphs(xml: string, ns: string, tab: boolean): string[] {
-  // 1: 段落の始まり (2: 空の段落の /)・3: 段落の終わり・4: 文字・5: タブ
-  const re = new RegExp('(<' + ns + ':p(?=[\\s/>])[^>]*?(/)?>)|(</' + ns + ':p>)|<' + ns + ':t(?:\\s[^>]*)?>([^<]*)</' + ns + ':t>|(<' + ns + ':tab/>)', 'g');
-  const done: { at: number; text: string }[] = [];
-  const open: { at: number; buf: string[] }[] = [];
-  const close = (p: { at: number; buf: string[] } | undefined) => { if (p) { const t = p.buf.join('').trim(); if (t) done.push({ at: p.at, text: t }); } };
-  for (const m of xml.matchAll(re)) {
-    if (m[1]) { if (!m[2]) open.push({ at: m.index!, buf: [] }); }   // 空の段落 (<w:p/>) は数えない
-    else if (m[3]) close(open.pop());
-    else if (open.length) open[open.length - 1].buf.push(m[5] ? (tab ? '\t' : '') : decodeXmlEntities(m[4]));
-  }
-  while (open.length) close(open.pop());   // 途中で切れた XML の閉じていない段落
-  return done.sort((a, b) => a.at - b.at).map(d => d.text);
+export function xmlParagraphs(xml: string, ns: 'a' | 'w', tab: boolean): string[] {
+  return withKernels((k, put) => { k.xml_paras(put(utf16Bytes(xml)).ptr, xml.length, ns.charCodeAt(0), tab ? 1 : 0); return takeJson(k); });   // 【変更 0.11973】rust/kernels の text_calc.rs
 }
 /** PowerPoint のスライドの XML の文字 (段落ごとに改行)。
  *  【変更 0.1871】段落の読み方を xmlParagraphs に (Word と同じ)。0.1870 までは「<a:p から次の </a:p> まで」で、

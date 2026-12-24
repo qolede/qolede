@@ -12,11 +12,11 @@
 import { FormatError, failReason } from '../../../common/errors';   // 【追加 0.846】
 import * as L from 'leaflet';
 import leafletCss from 'leaflet/dist/leaflet.css?inline';
-import { PlaneCoords } from './plane-coords';
+import { checkZone } from './plane-coords';
 import { noticeBox } from '../../base/prelude';   // 【追加 0.1635】
 import { OVERLAY_CANVAS_PX } from '../../../common/limits';   // 【追加 0.1116】
 import { htmlButton, htmlEl } from '../../../common/html';   // 【追加 0.1733】htmlEl は 0.1931
-import { type KernelsExports, takeF64, takeResult, utf16Bytes, withKernels } from '../../../common/kernels';   // 【追加 0.10990】
+import { f64Bytes, type KernelsExports, takeF64, takeResult, utf16Bytes, withKernels } from '../../../common/kernels';   // 【追加 0.10990】
 
 type Pos = [number, number];   // [経度, 緯度]
 type Geom =
@@ -294,13 +294,20 @@ export const GeoMap = {
     if (plane0?.tokyo) { notes.push('旧日本測地系 (Tokyo Datum) の図形は数百 m ずれるので描いていません'); return { features: [], notes }; }
     const zone = opts.zone || plane0?.zone || null;
     if (!zone) return { features: [], notes, plane: { auto: null, need: true, outside: 0 } };
-    let outside = 0;
-    const toLL = (a: number[]): number[] | null => {
-      // GeoJSON は 東 (Y)・北 (X) の順。X↔Y を選んだら 北・東 の順とみる
-      const [lat, lon] = opts.swap ? PlaneCoords.toLatLon(zone, a[0], a[1]) : PlaneCoords.toLatLon(zone, a[1], a[0]);
-      if (Number.isFinite(lat) && Number.isFinite(lon) && lat >= 20 && lat <= 46 && lon >= 122 && lon <= 154) return a.length > 2 ? [lon, lat, ...a.slice(2)] : [lon, lat];
-      outside++;
-      return null;
+    // 座標を集めて 1 度に直し (【変更 0.11972】rust/kernels の view_calc.rs の geo_ll_many)、同じ順にたどって入れ替える
+    // GeoJSON は 東 (Y)・北 (X) の順。X↔Y を選んだら 北・東 の順とみる
+    checkZone(zone);
+    const xy: number[] = [];
+    for (const f of feats) someCoord(f.geometry, a => { xy.push(a[0], a[1]); return false; });
+    const { outside, ll } = withKernels((k, put) => {
+      const p = put(f64Bytes(xy)), n = k.geo_ll_many(zone, opts.swap ? 1 : 0, p.ptr, xy.length / 2) >>> 0;
+      return { outside: n, ll: new Float64Array(k.memory.buffer, p.ptr, xy.length).slice() };
+    });
+    let at = 0;
+    const toLL = (a: number[]): number[] | null => {   // 日本の外の点 (NaN) は落とす
+      const lon = ll[at], lat = ll[at + 1];
+      at += 2;
+      return Number.isNaN(lon) ? null : a.length > 2 ? [lon, lat, ...a.slice(2)] : [lon, lat];
     };
     const out = feats.map(f => ({ ...f, geometry: mapCoords(f.geometry, toLL) }));
     if (outside) notes.push('日本の外になる座標 ' + outside.toLocaleString('ja-JP') + ' 点は描いていません (系か X↔Y を確かめてください)');

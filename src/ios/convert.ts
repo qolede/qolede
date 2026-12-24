@@ -8,63 +8,35 @@
 // 画面の部品を読まない (試験から直に呼ぶ)。
 // =================================================================================================
 
+// 【変更 0.11972】計算は rust/kernels の view_calc.rs の ios_place・ios_elem (0.11971 までの TypeScript は tests/unit/ref/view-11972/ios-convert.ts)
+import { f64Bytes, takeF64, takeResult, withKernels } from '../common/kernels';
+
 export interface IosMaterial { rgb: number[] | null; transparency: number }
 interface IosPart { pos: Float32Array; nrm: Float32Array; rgba: Uint8Array; alpha: boolean }
 export interface IosElem { id: number; parts: IosPart[]; tris: number }
 
-const GREY = [0.7, 0.7, 0.7];
-
 /** 高さが z のファイルの座標 (x, y, z) を、web-ifc の寄せ方で Qolédé の座標にする。coord は列の順に 16 個 */
 export function iosPlace(coord: ArrayLike<number>, x: number, y: number, z: number): [number, number, number] {
-  const ux = x, uy = z, uz = -y;
-  const qx = coord[0] * ux + coord[4] * uy + coord[8] * uz + coord[12];
-  const qy = coord[1] * ux + coord[5] * uy + coord[9] * uz + coord[13];
-  const qz = coord[2] * ux + coord[6] * uy + coord[10] * uz + coord[14];
-  return [qx, -qz, qy];
+  return withKernels((k, put) => { k.ios_place(put(f64Bytes(coord)).ptr, x, y, z); const r = takeF64(k); return [r[0], r[1], r[2]]; });
 }
 
 /** verts は x, y, z の並び、faces は頂点の番号を 3 つずつ、matIds は三角形ごとの材料の番号 */
 export function iosElem(id: number, verts: ArrayLike<number>, faces: ArrayLike<number>, matIds: ArrayLike<number>, mats: IosMaterial[], coord: ArrayLike<number>): IosElem {
-  const nT = Math.floor(faces.length / 3);
-  const nV = Math.floor(verts.length / 3);
-  const placed = new Float64Array(nV * 3);
-  for (let v = 0; v < nV; v++) {
-    const p = iosPlace(coord, verts[v * 3], verts[v * 3 + 1], verts[v * 3 + 2]);
-    placed[v * 3] = p[0]; placed[v * 3 + 1] = p[1]; placed[v * 3 + 2] = p[2];
-  }
-  const groups = [[] as number[], [] as number[]];   // 不透明・透明の三角形の番号
-  for (let t = 0; t < nT; t++) {
-    const m = mats[matIds[t] ?? -1];
-    groups[m && m.transparency > 0 ? 1 : 0].push(t);
-  }
-  const parts: IosPart[] = [];
-  let tris = 0;
-  groups.forEach((list, g) => {
-    if (!list.length) return;
-    const pos = new Float32Array(list.length * 9), nrm = new Float32Array(list.length * 9), rgba = new Uint8Array(list.length * 12);
-    let k = 0;
-    for (const t of list) {
-      const a = faces[t * 3], b = faces[t * 3 + 1], c = faces[t * 3 + 2];
-      if (a >= nV || b >= nV || c >= nV) continue;
-      const ax = placed[a * 3], ay = placed[a * 3 + 1], az = placed[a * 3 + 2];
-      const ex = placed[b * 3] - ax, ey = placed[b * 3 + 1] - ay, ez = placed[b * 3 + 2] - az;
-      const fx = placed[c * 3] - ax, fy = placed[c * 3 + 1] - ay, fz = placed[c * 3 + 2] - az;
-      let nx = ey * fz - ez * fy, ny = ez * fx - ex * fz, nz = ex * fy - ey * fx;
-      const len = Math.hypot(nx, ny, nz);
-      if (!(len > 0)) continue;   // 潰れた三角形は描かない
-      nx /= len; ny /= len; nz /= len;
-      const m = mats[matIds[t] ?? -1], rgb = m?.rgb && m.rgb.length >= 3 ? m.rgb : GREY;
-      const al = Math.round(255 * Math.min(1, Math.max(0, 1 - (m ? m.transparency : 0))));
-      for (const v of [a, b, c]) {
-        pos[k * 3] = placed[v * 3]; pos[k * 3 + 1] = placed[v * 3 + 1]; pos[k * 3 + 2] = placed[v * 3 + 2];
-        nrm[k * 3] = nx; nrm[k * 3 + 1] = ny; nrm[k * 3 + 2] = nz;
-        rgba[k * 4] = Math.round(rgb[0] * 255); rgba[k * 4 + 1] = Math.round(rgb[1] * 255); rgba[k * 4 + 2] = Math.round(rgb[2] * 255); rgba[k * 4 + 3] = al;
-        k++;
-      }
-    }
-    if (!k) return;
-    tris += k / 3;
-    parts.push({ pos: pos.slice(0, k * 3), nrm: nrm.slice(0, k * 3), rgba: rgba.slice(0, k * 4), alpha: g === 1 });
+  const nT = Math.floor(faces.length / 3), nV = Math.floor(verts.length / 3);
+  return withKernels((k, put) => {
+    const mi = Int32Array.from({ length: nT }, (_, t) => matIds[t] ?? -1);
+    // 材料ごとに [r, g, b, 透明さ, 色があるか]。色が無ければ灰色
+    const mt = mats.flatMap(m => m.rgb && m.rgb.length >= 3 ? [m.rgb[0], m.rgb[1], m.rgb[2], m.transparency, 1] : [0, 0, 0, m.transparency, 0]);
+    k.ios_elem(put(f64Bytes(verts)).ptr, nV, put(new Uint8Array(Uint32Array.from(faces).buffer)).ptr, nT, put(new Uint8Array(mi.buffer)).ptr,
+      put(f64Bytes(mt)).ptr, mats.length, put(f64Bytes(coord)).ptr);
+    const n = takeF64(k), b = takeResult(k).buffer as ArrayBuffer;   // n = [不透明, 透明] の頂点の数
+    const parts: IosPart[] = [];
+    let at = 0;
+    n.forEach((nv, g) => {
+      if (!nv) return;
+      parts.push({ pos: new Float32Array(b.slice(at, at + nv * 12)), nrm: new Float32Array(b.slice(at + nv * 12, at + nv * 24)), rgba: new Uint8Array(b.slice(at + nv * 24, at + nv * 28)), alpha: g === 1 });
+      at += nv * 28;
+    });
+    return { id, parts, tris: (n[0] + n[1]) / 3 };
   });
-  return { id, parts, tris };
 }

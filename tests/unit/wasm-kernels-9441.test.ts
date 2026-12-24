@@ -7,6 +7,7 @@ import { describe, expect, test } from 'vitest';
 import { IfcBytesScanner, IfcModel, type IfcScan, parseIfcArgs, readIfc } from '../../src/app/formats/ifc/ifc-read';
 import * as Ref from './ref/ifc-read-ts';
 import { ifcFuzz } from './ref/ifc-fuzz';
+import { ifcValueText } from './ref/text-11973/ifc-read';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);
 const F = ifcFuzz(Number(process.env.KERNELS_SEED || 9131));
@@ -30,8 +31,10 @@ function viaWasm(parts: Uint8Array[], enc: string) {
   if (!direct) b.feed(u8.encode(dec.decode()));
   return b.finish();
 }
+// 【変更 0.11973】見出し (head) の入れ子の並びは、部品が ", " でつないだ 1 つの文字で返す (画面に出す形は同じ)
+const flat = (h: { schema: string; name: unknown[]; desc: unknown[] }) => ({ schema: h.schema, name: h.name.map(ifcValueText), desc: h.desc.map(ifcValueText) });
 const plain = (s: IfcScan | Ref.IfcScanner) => ({
-  ents: [...s.ents].map(([id, e]) => [id, e.type, e.raw]), counts: [...s.counts], shapes: [...s.shapes], head: s.head, total: s.total, over: s.over,
+  ents: [...s.ents].map(([id, e]) => [id, e.type, e.raw]), counts: [...s.counts], shapes: [...s.shapes], head: flat(s.head), total: s.total, over: s.over,
 });
 
 describe('IFC の流し読み (rust/kernels の ifc.rs) が 0.8521 までの TypeScript と同じ', () => {

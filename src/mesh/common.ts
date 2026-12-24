@@ -4,7 +4,7 @@
 // ezpzfile.com のために一から書いたもの。出力の形は RvtGeometry (types.ts。元はサイトのものをそのまま写した)。
 // Web Worker の中で動く (DOM も Node の API も使わない)。
 import { MESH_DEDUP_TRIS, MESH_KERNEL_FLOATS, MESH_KERNEL_TRIS, MESH_TRIS } from '../common/limits';
-import { openKernels, type KernelsExports } from '../common/kernels';   // 【追加 0.9791】
+import { f64Bytes, openKernels, takeResult, withKernels, type KernelsExports } from '../common/kernels';   // 【追加 0.9791】
 import { detectTextEncoding } from '../common/text-encoding';   // 【追加 0.2501】
 
 import type { BBox3, GeomBucket, GeomElement, MeshTexture, RvtGeometry, RvtMaterial } from './types';
@@ -24,9 +24,6 @@ export type Progress = (stage: string, ratio: number) => void;
 type Info = Record<string, string | number>;
 export interface MeshResult { kind: '3d'; geometry: RvtGeometry; info: Info }
 
-/** 【追加 0.5531】3 つの座標が単精度 (Float32Array) に無限大にならずに入るか (|v| ≦ 3.4028234663852886e38。丸めで最大値になる少し上も入るが、ここでは厳しめに見る) */
-const F32_MAX = 3.4028234663852886e38;
-function f32Fits(p: ArrayLike<number>): boolean { return Math.abs(p[0]) <= F32_MAX && Math.abs(p[1]) <= F32_MAX && Math.abs(p[2]) <= F32_MAX; }   // 3 つの値がすべて f32 で表せる大きさ以内か
 
 // ------------------------------------------------------------------ 伸ばせる型付き配列
 export class GrowF32 {
@@ -41,17 +38,6 @@ export class GrowF32 {
   push(v: number) { this.reserve(1); this.a[this.n++] = v; }   // 数を 1 つ足す
   append(src: Float32Array) { this.reserve(src.length); this.a.set(src, this.n); this.n += src.length; }   // 【追加 0.9791】
   take(): Float32Array { return this.a.slice(0, this.n); }   // 足した分だけの配列を取り出す
-}
-/** 【追加 0.5421】倍精度の数を足していく配列 (値は number[] と同じ。OBJ の面の頂点を number[] に伸ばす手間が 100 万面で 0.5 秒あった) */
-export class GrowF64 {
-  a: Float64Array; n = 0;
-  constructor(cap = 4096) { this.a = new Float64Array(cap); }
-  push3(x: number, y: number, z: number) {   // 3 つの数を足す
-    if (this.n + 3 > this.a.length) { const b = new Float64Array(this.a.length * 2); b.set(this.a); this.a = b; }
-    const a = this.a, n = this.n; a[n] = x; a[n + 1] = y; a[n + 2] = z; this.n = n + 3;
-  }
-  /** 書いた所まで (写さない) */
-  view(): Float64Array { return this.a.subarray(0, this.n); }
 }
 class GrowU32 {
   a: Uint32Array; n = 0;
@@ -69,74 +55,14 @@ class GrowU32 {
 
 // ------------------------------------------------------------------ 4×4 の行列 (列優先、glTF と同じ)
 export type Mat4 = Float64Array;
-export function identity(): Mat4 { const m = new Float64Array(16); m[0] = m[5] = m[10] = m[15] = 1; return m; }   // 4×4 の単位行列
-export function mat4Mul(a: Mat4, b: Mat4): Mat4 {   // 4×4 行列の積 a × b
-  const r = new Float64Array(16);
-  for (let c = 0; c < 4; c++) for (let rr = 0; rr < 4; rr++) {
-    let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + rr] * b[c * 4 + k];
-    r[c * 4 + rr] = s;
-  }
-  return r;
-}
-export function translation(x: number, y: number, z: number): Mat4 { const m = identity(); m[12] = x; m[13] = y; m[14] = z; return m; }   // 平行移動の行列
-export function scaling(x: number, y: number, z: number): Mat4 { const m = identity(); m[0] = x; m[5] = y; m[10] = z; return m; }   // 拡大縮小の行列
-export function fromQuat(x: number, y: number, z: number, w: number): Mat4 {   // 四元数 (x, y, z, w) から回転の行列を作る
-  const m = identity();
-  m[0] = 1 - 2 * (y * y + z * z); m[1] = 2 * (x * y + z * w); m[2] = 2 * (x * z - y * w);
-  m[4] = 2 * (x * y - z * w); m[5] = 1 - 2 * (x * x + z * z); m[6] = 2 * (y * z + x * w);
-  m[8] = 2 * (x * z + y * w); m[9] = 2 * (y * z - x * w); m[10] = 1 - 2 * (x * x + y * y);
-  return m;
-}
-// x・y・z の軸の回りに deg 度回す行列
-export function rotX(deg: number): Mat4 { const r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r); const m = identity(); m[5] = c; m[6] = s; m[9] = -s; m[10] = c; return m; }
-export function rotY(deg: number): Mat4 { const r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r); const m = identity(); m[0] = c; m[2] = -s; m[8] = s; m[10] = c; return m; }   // Y 軸まわりに deg 度回す行列
-export function rotZ(deg: number): Mat4 { const r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r); const m = identity(); m[0] = c; m[1] = s; m[4] = -s; m[5] = c; return m; }   // Z 軸まわりに deg 度回す行列
-// 4×4 行列の逆行列 (余因子展開。行列式が 0 なら単位行列)
-export function invert(m: Mat4): Mat4 {
-  const inv = new Float64Array(16);
-  inv[0] = m[5] * m[10] * m[15] - m[5] * m[11] * m[14] - m[9] * m[6] * m[15] + m[9] * m[7] * m[14] + m[13] * m[6] * m[11] - m[13] * m[7] * m[10];
-  inv[4] = -m[4] * m[10] * m[15] + m[4] * m[11] * m[14] + m[8] * m[6] * m[15] - m[8] * m[7] * m[14] - m[12] * m[6] * m[11] + m[12] * m[7] * m[10];
-  inv[8] = m[4] * m[9] * m[15] - m[4] * m[11] * m[13] - m[8] * m[5] * m[15] + m[8] * m[7] * m[13] + m[12] * m[5] * m[11] - m[12] * m[7] * m[9];
-  inv[12] = -m[4] * m[9] * m[14] + m[4] * m[10] * m[13] + m[8] * m[5] * m[14] - m[8] * m[6] * m[13] - m[12] * m[5] * m[10] + m[12] * m[6] * m[9];
-  inv[1] = -m[1] * m[10] * m[15] + m[1] * m[11] * m[14] + m[9] * m[2] * m[15] - m[9] * m[3] * m[14] - m[13] * m[2] * m[11] + m[13] * m[3] * m[10];
-  inv[5] = m[0] * m[10] * m[15] - m[0] * m[11] * m[14] - m[8] * m[2] * m[15] + m[8] * m[3] * m[14] + m[12] * m[2] * m[11] - m[12] * m[3] * m[10];
-  inv[9] = -m[0] * m[9] * m[15] + m[0] * m[11] * m[13] + m[8] * m[1] * m[15] - m[8] * m[3] * m[13] - m[12] * m[1] * m[11] + m[12] * m[3] * m[9];
-  inv[13] = m[0] * m[9] * m[14] - m[0] * m[10] * m[13] - m[8] * m[1] * m[14] + m[8] * m[2] * m[13] + m[12] * m[1] * m[10] - m[12] * m[2] * m[9];
-  inv[2] = m[1] * m[6] * m[15] - m[1] * m[7] * m[14] - m[5] * m[2] * m[15] + m[5] * m[3] * m[14] + m[13] * m[2] * m[7] - m[13] * m[3] * m[6];
-  inv[6] = -m[0] * m[6] * m[15] + m[0] * m[7] * m[14] + m[4] * m[2] * m[15] - m[4] * m[3] * m[14] - m[12] * m[2] * m[7] + m[12] * m[3] * m[6];
-  inv[10] = m[0] * m[5] * m[15] - m[0] * m[7] * m[13] - m[4] * m[1] * m[15] + m[4] * m[3] * m[13] + m[12] * m[1] * m[7] - m[12] * m[3] * m[5];
-  inv[14] = -m[0] * m[5] * m[14] + m[0] * m[6] * m[13] + m[4] * m[1] * m[14] - m[4] * m[2] * m[13] - m[12] * m[1] * m[6] + m[12] * m[2] * m[5];
-  inv[3] = -m[1] * m[6] * m[11] + m[1] * m[7] * m[10] + m[5] * m[2] * m[11] - m[5] * m[3] * m[10] - m[9] * m[2] * m[7] + m[9] * m[3] * m[6];
-  inv[7] = m[0] * m[6] * m[11] - m[0] * m[7] * m[10] - m[4] * m[2] * m[11] + m[4] * m[3] * m[10] + m[8] * m[2] * m[7] - m[8] * m[3] * m[6];
-  inv[11] = -m[0] * m[5] * m[11] + m[0] * m[7] * m[9] + m[4] * m[1] * m[11] - m[4] * m[3] * m[9] - m[8] * m[1] * m[7] + m[8] * m[3] * m[5];
-  inv[15] = m[0] * m[5] * m[10] - m[0] * m[6] * m[9] - m[4] * m[1] * m[10] + m[4] * m[2] * m[9] + m[8] * m[1] * m[6] - m[8] * m[2] * m[5];
-  let det = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8] + m[3] * inv[12];
-  if (!det || !Number.isFinite(det)) return identity();
-  det = 1 / det;
-  for (let i = 0; i < 16; i++) inv[i] *= det;
-  return inv;
-}
-function det3(m: Mat4): number {   // 行列の左上 3×3 の行列式
-  return m[0] * (m[5] * m[10] - m[9] * m[6]) - m[4] * (m[1] * m[10] - m[9] * m[2]) + m[8] * (m[1] * m[6] - m[5] * m[2]);
-}
+// 【削除 0.11972】行列の計算 (積・逆行列・平行移動・拡大縮小・回転・行列式)・linearToSrgb・uvFromBottom・GrowF64 は、読み手が rust/kernels に移って
+//   使われなくなったので外した (同じ計算は fbx_read.rs・gltf_read.rs・mesh.rs。0.11971 までの TypeScript は tests/unit/ref/mesh-common-ts.ts)
 /** Y が上 (glTF・OBJ・FBX の既定) から Z が上へ: (x, y, z) → (x, -z, y) */
 export const Y_UP_TO_Z_UP: Mat4 = (() => { const m = new Float64Array(16); m[0] = 1; m[6] = 1; m[9] = -1; m[15] = 1; return m; })();
 
 // ------------------------------------------------------------------ 色
-export function linearToSrgb(c: number): number {
-  c = Math.min(1, Math.max(0, c));
-  return c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055;
-}
 export const DEFAULT_GREY: [number, number, number] = [0.72, 0.72, 0.72];
 
-/**
- * 【追加 0.2062】画像の下が v = 0 の向き (OBJ・FBX・3DS) のテクスチャーの座標を、拡大・移動 (xf = [su, ou, sv, ov]。three.js の repeat・offset と同じく
- * 元の座標に掛ける) してから、glTF の向き (画像の上が v = 0) に返す
- */
-export function uvFromBottom(u: number, v: number, xf: ArrayLike<number> | null): [number, number] {
-  const a = xf ? xf[0] * u + xf[1] : u, b = xf ? xf[2] * v + xf[3] : v;
-  return [Number.isFinite(a) ? a : 0, Number.isFinite(b) ? 1 - b : 0];
-}
 
 // ------------------------------------------------------------------ 文字の道具
 export function latin1(bytes: Uint8Array, start = 0, end = bytes.length): string {
@@ -228,17 +154,11 @@ export class GeomBuilder {
   addLines(seg: ArrayLike<number>, m: Mat4 | null) {
     // 【変更 0.5531】端が数でない (NaN・無限大・単精度に入らない) 線分は入れない。0.5521 までは OBJ の l で -1e309 の頂点を結ぶ線も入れ、
     //   無限大の座標の線を渡していた (三角形の方は描かない)
-    const A = [0, 0, 0], B = [0, 0, 0];
-    const at = (j: number, out: number[]) => {   // 線の端の点を取り出す (変換があれば掛ける)
-      const x = seg[j], y = seg[j + 1], z = seg[j + 2];
-      if (m) { out[0] = m[0] * x + m[4] * y + m[8] * z + m[12]; out[1] = m[1] * x + m[5] * y + m[9] * z + m[13]; out[2] = m[2] * x + m[6] * y + m[10] * z + m[14]; }
-      else { out[0] = x; out[1] = y; out[2] = z; }
-    };
-    for (let i = 0; i + 5 < seg.length; i += 6) {
-      at(i, A); at(i + 3, B);
-      if (!Number.isFinite(A[0] + A[1] + A[2] + B[0] + B[1] + B[2]) || !f32Fits(A) || !f32Fits(B)) continue;
-      this.lines.push3(A[0], A[1], A[2]); this.lines.push3(B[0], B[1], B[2]);
-    }
+    // 【変更 0.11972】計算は rust/kernels の mesh.rs の mesh_lines (0.11971 までの TypeScript は tests/unit/ref/mesh-common-ts.ts)
+    this.lines.append(new Float32Array(withKernels((k, put) => {
+      k.mesh_lines(put(f64Bytes(seg)).ptr, seg.length, m ? put(f64Bytes(m)).ptr : 0);
+      return takeResult(k).buffer as ArrayBuffer;
+    })));
   }
 
   /**
@@ -307,16 +227,11 @@ export class GeomBuilder {
   // 【追加 0.9791】この GeomBuilder の計算の部品 (finish で捨てる)
   private k: KernelsExports | null = null;
   private kern(): KernelsExports { return (this.k ??= openKernels()); }
-  // 1 回の addMesh の分の行列 (m と法線の行列 = 左上の 3×3 の逆行列の転置)・裏返し・要素の範囲
+  // 1 回の addMesh の分の行列・要素の範囲 (【変更 0.11972】法線の行列と裏返しは部品が m から決める)
   private callOf(elementId: number, m: Mat4 | null, uvOk: boolean) {
-    let mat: Float64Array | null = null;
-    if (m) {
-      mat = new Float64Array(32); mat.set(m.subarray(0, 16));
-      const inv = invert(m); for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) mat[16 + c * 4 + r] = inv[r * 4 + c];
-    }
     let box = this.elBox.get(elementId);
     if (!box) { box = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }; this.elBox.set(elementId, box); }
-    return { mat, flip: m ? det3(m) < 0 : false, box, uvOk };
+    return { mat: m, box, uvOk };
   }
   // 入力を部品のメモリーに置いて mesh_add を呼ぶ (位置は Float32Array ならそのまま、ほかは f64。添字は Uint32Array ならそのまま、ほかは f64)
   private kAdd(k: KernelsExports, b: BucketAcc, call: ReturnType<GeomBuilder['callOf']>, pos: ArrayLike<number>, nrm: ArrayLike<number> | null, idx: ArrayLike<number> | null, uv: ArrayLike<number> | null): number {
@@ -341,14 +256,14 @@ export class GeomBuilder {
     }
   }
   private kAddPlaced(k: KernelsExports, b: BucketAcc, call: ReturnType<GeomBuilder['callOf']>, pp: number, pt: number, pn: number, np: number, nn: number, ip: number, it: number, inn: number, up: number, un: number): number {   // 部品 (kernels) で、置き方を掛けた形を入れ物に足す
-    const mp = call.mat ? k.alloc8(256) >>> 0 : 0, bp = k.alloc8(48) >>> 0;
-    if (call.mat) new Float64Array(k.memory.buffer, mp, 32).set(call.mat);
+    const mp = call.mat ? k.alloc8(128) >>> 0 : 0, bp = k.alloc8(48) >>> 0;
+    if (call.mat) new Float64Array(k.memory.buffer, mp, 16).set(call.mat.subarray(0, 16));
     const B = call.box, bx = new Float64Array(k.memory.buffer, bp, 6);
     bx[0] = B.min[0]; bx[1] = B.min[1]; bx[2] = B.min[2]; bx[3] = B.max[0]; bx[4] = B.max[1]; bx[5] = B.max[2];
-    const added = k.mesh_add(pp, pt, pn, np, nn, ip, it, inn, up, un, b.uv ? 1 : 0, mp, call.flip ? 1 : 0, b.pos.n / 3, bp) >>> 0;
+    const added = k.mesh_add(pp, pt, pn, np, nn, ip, it, inn, up, un, b.uv ? 1 : 0, mp, b.pos.n / 3, bp) >>> 0;
     const mem = k.memory.buffer, r = new Float64Array(mem, bp, 6);
     B.min[0] = r[0]; B.min[1] = r[1]; B.min[2] = r[2]; B.max[0] = r[3]; B.max[1] = r[4]; B.max[2] = r[5];
-    if (mp) k.free8(mp, 256);
+    if (mp) k.free8(mp, 128);
     k.free8(bp, 48);
     this.skippedFaces += k.mesh_skipped();
     const f32 = (kind: number) => new Float32Array(mem, k.mesh_out_ptr(kind) >>> 0, k.mesh_out_len(kind) >>> 0);   // 部品の結果の並び (32 ビットの実数)
@@ -450,10 +365,13 @@ export class GeomBuilder {
       const b = this.elBox.get(e.id);
       if (b && Number.isFinite(b.min[0])) e.bbox = { min: [b.min[0] * s, b.min[1] * s, b.min[2] * s], max: [b.max[0] * s, b.max[1] * s, b.max[2] * s] };
     }
-    if (this.lines.n) for (let i = 0; i < this.lines.n; i++) {
-      const v = this.lines.a[i] * s, k = i % 3; this.lines.a[i] = v;
-      if (v < bbox.min[k]) bbox.min[k] = v; if (v > bbox.max[k]) bbox.max[k] = v;
-    }
+    if (this.lines.n) withKernels((k, put) => {   // 【変更 0.11972】倍率と範囲は rust/kernels の mesh.rs の mesh_lines_box
+      const a = this.lines.a.subarray(0, this.lines.n), p = put(new Uint8Array(a.buffer, a.byteOffset, a.byteLength)), b = put(f64Bytes([...bbox.min, ...bbox.max]));
+      k.mesh_lines_box(p.ptr, a.length, s, b.ptr);
+      a.set(new Float32Array(k.memory.buffer, p.ptr, a.length));
+      const r = new Float64Array(k.memory.buffer, b.ptr, 6);
+      bbox.min = [r[0], r[1], r[2]]; bbox.max = [r[3], r[4], r[5]];
+    });
     if (!Number.isFinite(bbox.min[0])) { bbox.min = [0, 0, 0]; bbox.max = [0, 0, 0]; }
     let edges: RvtGeometry['edges'];
     if (opts.edges !== false) {

@@ -17,6 +17,8 @@ import type { ZipEntry } from '../../../common/zip';
 import { FormatError, UserError } from '../../../common/errors';
 import { EPUB_PART_BYTES, EPUB_TOC_DEPTH, EPUB_TOC_ENTRIES, EPUB_VIEWPORT_PX } from '../../../common/limits';
 import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { DiffArgs } from '../../../common/office-diff';   // 【追加 0.11973】
+import { takeJson, utf16Bytes, withKernels } from '../../../common/kernels';   // 【追加 0.11973】
 import { kernelEpubText, kernelXmlTree } from './epub-xml';   // 【追加 0.9031】
 import type { XmlDoc, XmlEl } from './epub-xml';
 
@@ -24,6 +26,7 @@ import type { XmlDoc, XmlEl } from './epub-xml';
 type XElement = Element | XmlEl;
 type XDocument = Document | XmlDoc;
 
+const utf8 = new TextEncoder();
 interface EpubItem { id: string; path: string; type: string; props: string[]; fallback: string }
 interface EpubSpineItem { idref: string; path: string; type: string; linear: boolean; fixed: boolean; props: string[] }
 export interface EpubTocEntry { label: string; path: string; frag: string; depth: number }
@@ -34,10 +37,6 @@ export interface EpubPackage {
   opfPath: string; meta: EpubMeta; items: Map<string, EpubItem>; byPath: Map<string, EpubItem>; spine: EpubSpineItem[];
   rtl: boolean; fixed: boolean; navPath: string; ncxPath: string; coverPath: string;
 }
-
-const NS_OPS = 'http://www.idpf.org/2007/ops';
-// 書体の難読化 (暗号でない)。これだけなら開ける
-const FONT_OBFUSCATION = ['http://www.idpf.org/2008/embedding', 'http://ns.adobe.com/pdf/enc#RC'];
 
 /** 子孫の要素を名前 (名前空間の接頭辞を除いた名前) で集める。名前空間を書き忘れた EPUB も読めるように */
 export function elementsNamed(root: Document | Element, local: string): Element[];
@@ -52,8 +51,6 @@ export function elementsNamed(root: XDocument | XElement, local: string): XEleme
   }
   return out;
 }
-const kids = (root: XElement, local: string): XElement[] => Array.from(root.children as ArrayLike<XElement>).filter(e => (e.localName || e.nodeName.replace(/^.*:/, '')) === local);   // 直下の子のうち local のもの
-const text = (e: XElement | null | undefined) => (e?.textContent ? e.textContent : '').replace(/[ \t\r\n\f]+/g, ' ').replace(/^ | $/g, '');   // 全角の空白は残す
 /** 名前空間付きの属性 (epub:type など) を、接頭辞にかかわらず引く */
 export function attrNs(e: XElement, ns: string, local: string): string {
   const v = e.getAttributeNS(ns, local);
@@ -65,163 +62,60 @@ export function attrNs(e: XElement, ns: string, local: string): string {
 // XML の文字は、先頭の BOM と宣言の encoding に従って読む (EPUB は UTF-8 か UTF-16 と決まっているが、宣言の違うものもある)。
 // 【変更 0.1514】中身は common/text-encoding の decodeXmlBytes (DWF と共通)。宣言の名前は cp932 なども読み、UTF-16 と書いた 1 バイトの字の宣言は使わない
 // 【変更 0.1563】decodeXml の名前で出し直すのをやめ、decodeXmlBytes をそのまま使う
-/** XML を解析する。壊れていれば FormatError。【変更 0.9031】まず部品 (epub-xml) で読み、読まない形だけ DOMParser で読む */
-function parseXml(src: string, what: string): XDocument {
-  const t = kernelXmlTree(src);
-  if (t) return t;
+/** 【追加 0.11973】部品の組み立ての種類 (rust/kernels の epub_book.rs) */
+const PART = { container: 0, encryption: 1, opf: 2, nav: 3, ncx: 4 } as const;
+/** XML を部品で読んで組み立てる。部品が読まない形は parse (DOMParser) で読み、木を部品に渡して組み立てる (壊れていれば parse が FormatError)
+ *  【変更 0.11973】0.11951 までは要素の木を JS で組み立てていた (目録・目次・置き場・暗号の記録) */
+export function buildPart<T>(kind: keyof typeof PART, src: string, base: string, parse: (src: string) => Document): T {
+  const out = withKernels((k, put) => {
+    const p = put(utf8.encode(src)), b = put(utf16Bytes(base));
+    const st = k.epub_part(p.ptr, p.len, b.ptr, base.length, PART[kind], EPUB_TOC_ENTRIES, EPUB_TOC_DEPTH);
+    if (st !== 0) { k.result_clear(); return null; }
+    return { v: takeJson<T>(k) };
+  });
+  return out ? out.v : flatPart<T>(kind, parse(src), base);
+}
+/** DOM の木を部品に渡して組み立てる */
+export function flatPart<T>(kind: keyof typeof PART, doc: Document, base: string): T {
+  const g = new DiffArgs().num(PART[kind]).str(base).num(EPUB_TOC_ENTRIES).num(EPUB_TOC_DEPTH);
+  const root = doc.documentElement;
+  for (let n: Node | null = root; n;) {
+    if (n.nodeType === 1) {
+      const e = n as Element;
+      g.num(1).str(e.localName || e.nodeName.replace(/^.*:/, '')).num(e.attributes.length);
+      for (const a of Array.from(e.attributes)) g.str(a.name).str(a.localName).str(a.namespaceURI).str(a.value);
+      if (n.firstChild) { n = n.firstChild; continue; }
+      g.num(0);
+    } else if (n.nodeType === 3 || n.nodeType === 4) g.num(2).str(n.nodeValue || '');   // 文字・CDATA (注釈・処理命令は除く)
+    while (n && n !== root && !n.nextSibling) { n = n.parentNode; g.num(0); }
+    n = n && n !== root ? n.nextSibling : null;
+  }
+  return g.num(-1).json<T>((k, ...v) => k.epub_flat(...v));
+}
+/** DOMParser で XML を解析する。壊れていれば FormatError */
+const parseXml = (what: string) => (src: string): Document => {
   const doc = new DOMParser().parseFromString(src, 'application/xml');
   if (xmlParserError(doc)) throw new FormatError('EPUB の' + what + 'を XML として読めませんでした。');
   return doc;
-}
+};
 
 /**
  * 書庫の中のパス (base。ファイルの名前まで) から見た相対の参照 (rel) を、書庫の中のパスと # の後ろに分ける。
  * http: などの外を指すもの・書庫の根より上へ出るもの・空のものは null。%xx は戻す
  */
 export function resolvePath(base: string, rel: string): { path: string; frag: string } | null {
-  let r = String(rel || '').replace(/[\u0000-\u001F]/g, '').trim();   // ブラウザーと同じく、タブ・改行は取り除いてから読む
-  if (!r) return null;
-  if (/^[a-z][a-z0-9+.-]*:/i.test(r) || /^[/\\]{2}/.test(r)) return null;
-  let frag = '';
-  const h = r.indexOf('#');
-  if (h >= 0) { frag = r.slice(h + 1); r = r.slice(0, h); }
-  const q = r.indexOf('?');
-  if (q >= 0) r = r.slice(0, q);
-  try { frag = decodeURIComponent(frag); } catch { /* 壊れた %xx はそのまま */ }
-  const dec = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };   // %xx を文字に戻す (壊れていればそのまま)
-  if (!r) return { path: base, frag };   // "#id" だけ: 同じファイルの中
-  const parts = r.startsWith('/') ? [] : base.split('/').slice(0, -1);
-  for (const seg of r.replaceAll('\\', '/').split('/')) {
-    if (seg === '' || seg === '.') continue;
-    if (seg === '..') { if (!parts.length) return null; parts.pop(); continue; }
-    parts.push(dec(seg));
-  }
-  if (!parts.length) return null;
-  return { path: parts.join('/'), frag };
-}
-
-/** META-INF/container.xml から目録 (OPF) のパスを引く */
-function rootfileOf(doc: XDocument): string {
-  const rfs = elementsNamed(doc, 'rootfile');
-  const opf = rfs.find(e => (e.getAttribute('media-type') || '') === 'application/oebps-package+xml') || rfs[0];
-  const p = opf ? (opf.getAttribute('full-path') || '') : '';
-  const r = p ? resolvePath('', p) : null;
-  return r ? r.path : '';
-}
-
-/** META-INF/encryption.xml を見る。drm: 書体の難読化でない暗号があるか。obfuscated: 難読化された部品 (書体) のパス */
-function encryptionOf(doc: XDocument | null): { drm: boolean; obfuscated: Set<string> } {
-  const obfuscated = new Set<string>();
-  let drm = false;
-  if (!doc) return { drm, obfuscated };
-  for (const ed of elementsNamed(doc, 'EncryptedData')) {
-    const m = elementsNamed(ed, 'EncryptionMethod')[0];
-    const alg = m ? (m.getAttribute('Algorithm') || '') : '';
-    const ref = elementsNamed(ed, 'CipherReference')[0];
-    const uri = ref ? (ref.getAttribute('URI') || '') : '';
-    const r = resolvePath('', uri);
-    if (FONT_OBFUSCATION.includes(alg)) { if (r) obfuscated.add(r.path); }
-    else drm = true;
-  }
-  return { drm, obfuscated };
+  const r = String(rel || '');
+  return withKernels((k, put) => { const b = put(utf16Bytes(base)), p = put(utf16Bytes(r)); k.epub_path(b.ptr, base.length, p.ptr, r.length); return takeJson(k); });   // 【変更 0.11973】epub_book.rs
 }
 
 /** 目録 (OPF) を読む。opfPath は書庫の中のパス (中の参照の起点) */
-function parseOpf(doc: XDocument, opfPath: string): EpubPackage {
-  const pkg = elementsNamed(doc, 'package')[0];
-  if (!pkg) throw new FormatError('EPUB の目録 (OPF) に package がありません。');
-  const md = elementsNamed(doc, 'metadata')[0] || pkg;
-  const dc = (n: string) => elementsNamed(md, n).map(text).filter(Boolean);   // 書誌の項目 (dc:…) の値を集める
-  const metaProp = (prop: string) => text(elementsNamed(md, 'meta').find(m => (m.getAttribute('property') || '') === prop && !m.getAttribute('refines')));   // meta の property で書いた値を引く
-  const metaName = (name: string) => { const m = elementsNamed(md, 'meta').find(x => (x.getAttribute('name') || '') === name); return m ? (m.getAttribute('content') || '') : ''; };
-  // 表題: 主題 (title-type main) があればそれ、無ければ最初の dc:title
-  const titles = elementsNamed(md, 'title');
-  let title = text(titles[0]);
-  for (const t of titles) {
-    const id = t.getAttribute('id');
-    if (id && elementsNamed(md, 'meta').some(m => m.getAttribute('refines') === '#' + id && m.getAttribute('property') === 'title-type' && text(m) === 'main')) { title = text(t); break; }
-  }
-  const meta: EpubMeta = {
-    title, creators: dc('creator'), language: dc('language')[0] || '', publisher: dc('publisher')[0] || '',
-    date: dc('date')[0] || '', identifier: dc('identifier')[0] || '', modified: metaProp('dcterms:modified'), version: pkg.getAttribute('version') || ''
-  };
-  const items = new Map<string, EpubItem>(), byPath = new Map<string, EpubItem>();
-  const man = elementsNamed(doc, 'manifest')[0];
-  for (const it of man ? kids(man, 'item') : []) {
-    const id = it.getAttribute('id') || '';
-    const r = resolvePath(opfPath, it.getAttribute('href') || '');
-    if (!id || !r) continue;
-    const item: EpubItem = { id, path: r.path, type: (it.getAttribute('media-type') || '').toLowerCase(), props: (it.getAttribute('properties') || '').split(/\s+/).filter(Boolean), fallback: it.getAttribute('fallback') || '' };
-    items.set(id, item);
-    if (!byPath.has(item.path)) byPath.set(item.path, item);
-  }
-  const sp = elementsNamed(doc, 'spine')[0];
-  const layout = metaProp('rendition:layout');
-  const fixed = layout === 'pre-paginated' || metaName('fixed-layout') === 'true';
-  const spine: EpubSpineItem[] = [];
-  for (const ir of sp ? kids(sp, 'itemref') : []) {
-    let item = items.get(ir.getAttribute('idref') || '');
-    // 本文でない種類 (画像など) は、代わり (fallback) の XHTML をたどる
-    for (let n = 0; item && !isContentType(item.type) && item.fallback && n < 8; n++) item = items.get(item.fallback);
-    if (!item) continue;
-    const props = (ir.getAttribute('properties') || '').split(/\s+/).filter(Boolean);
-    const own = props.includes('rendition:layout-pre-paginated') ? true : props.includes('rendition:layout-reflowable') ? false : fixed;
-    spine.push({ idref: item.id, path: item.path, type: item.type, linear: (ir.getAttribute('linear') || 'yes') !== 'no', fixed: own, props });
-  }
-  const nav = Array.from(items.values()).find(i => i.props.includes('nav'));
-  const tocId = sp ? sp.getAttribute('toc') || '' : '';
-  const ncx = (tocId && items.get(tocId)) || Array.from(items.values()).find(i => i.type === 'application/x-dtbncx+xml');
-  let cover = Array.from(items.values()).find(i => i.props.includes('cover-image'));
-  if (!cover) { const cid = metaName('cover'); if (cid) cover = items.get(cid); }
-  return {
-    opfPath, meta, items, byPath, spine, rtl: (sp?.getAttribute('page-progression-direction')) === 'rtl', fixed,
-    navPath: nav ? nav.path : '', ncxPath: ncx ? ncx.path : '', coverPath: cover && /^image\//.test(cover.type) ? cover.path : ''
-  };
-}
-/** spine に並べて本文として出せる種類 */
-function isContentType(t: string) { return /^(application\/xhtml\+xml|text\/html|application\/xml|text\/xml|image\/svg\+xml)$/.test(t); }
-
-/** EPUB 3 の目次 (nav.xhtml の nav epub:type="toc") を読む */
-function parseNav(doc: XDocument, navPath: string): EpubTocEntry[] {
-  const navs = elementsNamed(doc, 'nav');
-  const nav = navs.find(n => /(^|\s)toc(\s|$)/.test(attrNs(n, NS_OPS, 'type'))) || navs[0];
-  const out: EpubTocEntry[] = [];
-  if (!nav) return out;
-  const walk = (ol: XElement, depth: number) => {   // EPUB 3 の目次 (ol の入れ子) をたどる
-    if (depth > EPUB_TOC_DEPTH) return;
-    for (const li of kids(ol, 'li')) {
-      if (out.length >= EPUB_TOC_ENTRIES) return;
-      const a = kids(li, 'a')[0] || kids(li, 'span')[0];
-      if (a) {
-        const r = a.getAttribute('href') ? resolvePath(navPath, a.getAttribute('href') || '') : null;
-        const label = text(a) || a.getAttribute('title') || '';
-        if (label) out.push({ label, path: r ? r.path : '', frag: r ? r.frag : '', depth });
-      }
-      for (const sub of kids(li, 'ol')) walk(sub, depth + 1);
-    }
-  };
-  for (const ol of kids(nav, 'ol')) walk(ol, 0);
-  return out;
-}
-/** EPUB 2 の目次 (NCX の navMap) を読む */
-function parseNcx(doc: XDocument, ncxPath: string): EpubTocEntry[] {
-  const out: EpubTocEntry[] = [];
-  const map = elementsNamed(doc, 'navMap')[0];
-  if (!map) return out;
-  const walk = (el: XElement, depth: number) => {   // EPUB 2 の目次 (navPoint の入れ子) をたどる
-    if (depth > EPUB_TOC_DEPTH) return;
-    for (const np of kids(el, 'navPoint')) {
-      if (out.length >= EPUB_TOC_ENTRIES) return;
-      const lab = kids(np, 'navLabel')[0];
-      const c = kids(np, 'content')[0];
-      const r = c ? resolvePath(ncxPath, c.getAttribute('src') || '') : null;
-      const label = text(lab ? kids(lab, 'text')[0] || lab : null);
-      if (label) out.push({ label, path: r ? r.path : '', frag: r ? r.frag : '', depth });
-      walk(np, depth + 1);
-    }
-  };
-  walk(map, 0);
-  return out;
+function parseOpf(src: string, opfPath: string): EpubPackage {
+  type Raw = Omit<EpubPackage, 'items' | 'byPath'> & { all: EpubItem[]; items: number[]; byPath: number[] };
+  const r = buildPart<Raw | null>('opf', src, opfPath, parseXml('目録 (OPF) '));
+  if (!r) throw new FormatError('EPUB の目録 (OPF) に package がありません。');
+  const { all, items, byPath, ...rest } = r;
+  const of = (l: number[], key: 'id' | 'path') => new Map(l.map(i => [all[i]![key], all[i]!]));   // 番号の並びを、鍵で引く表に
+  return { ...rest, items: of(items, 'id'), byPath: of(byPath, 'path') };
 }
 
 // =================================================================================================
@@ -248,27 +142,28 @@ export class EpubBook {
     }
     // 著作権保護: Adobe の ADEPT は rights.xml を置く。暗号は encryption.xml に書く
     if (b.has('META-INF/rights.xml')) throw EpubBook.drmError();
-    const enc = b.has('META-INF/encryption.xml') ? parseXml(decodeXmlBytes(await b.bytes('META-INF/encryption.xml')), '暗号の記録 (encryption.xml) ') : null;
-    const ei = encryptionOf(enc);
+    // 暗号の記録。drm: 書体の難読化でない暗号があるか。obfuscated: 難読化された部品 (書体) のパス
+    const enc = b.has('META-INF/encryption.xml') ? decodeXmlBytes(await b.bytes('META-INF/encryption.xml')) : null;
+    const ei = enc === null ? { drm: false, obfuscated: [] } : buildPart<{ drm: boolean; obfuscated: string[] }>('encryption', enc, '', parseXml('暗号の記録 (encryption.xml) '));
     if (ei.drm) throw EpubBook.drmError();
-    b.obfuscated = ei.obfuscated;
-    if (ei.obfuscated.size) b.notes.push('難読化された書体 ' + ei.obfuscated.size + ' 個は使わずに表示します');
+    b.obfuscated = new Set(ei.obfuscated);
+    if (ei.obfuscated.length) b.notes.push('難読化された書体 ' + ei.obfuscated.length + ' 個は使わずに表示します');
     // 目録の置き場: container.xml。無ければ書庫の中の最初の .opf
     let opfPath = '';
-    if (b.has('META-INF/container.xml')) opfPath = rootfileOf(parseXml(decodeXmlBytes(await b.bytes('META-INF/container.xml')), '置き場の記録 (container.xml) '));
+    if (b.has('META-INF/container.xml')) opfPath = buildPart<string>('container', decodeXmlBytes(await b.bytes('META-INF/container.xml')), '', parseXml('置き場の記録 (container.xml) '));
     if (!opfPath || !b.has(opfPath)) {
       const any = Array.from(b.entries.keys()).find(n => /\.opf$/i.test(n));
       if (!any) throw new FormatError('EPUB の目録 (OPF) が見つかりません。EPUB でないか、壊れています。');
       opfPath = any;
     }
-    b.pkg = parseOpf(parseXml(decodeXmlBytes(await b.bytes(opfPath)), '目録 (OPF) '), b.entryName(opfPath));
+    b.pkg = parseOpf(decodeXmlBytes(await b.bytes(opfPath)), b.entryName(opfPath));
     if (!b.pkg.spine.length) throw new FormatError('EPUB の読む順 (spine) に本文がありません。');
     // 目次: EPUB 3 の nav、無ければ NCX、どちらも無ければ読む順のファイル名
     try {
       if (b.pkg.navPath && b.has(b.pkg.navPath)) {
-        b.toc = parseNav(EpubBook.readContent(decodeXmlBytes(await b.bytes(b.pkg.navPath))), b.entryName(b.pkg.navPath));
+        b.toc = buildPart<EpubTocEntry[]>('nav', decodeXmlBytes(await b.bytes(b.pkg.navPath)), b.entryName(b.pkg.navPath), EpubBook.parseContent);
       }
-      if (!b.toc.length && b.pkg.ncxPath && b.has(b.pkg.ncxPath)) b.toc = parseNcx(parseXml(decodeXmlBytes(await b.bytes(b.pkg.ncxPath)), '目次 (NCX) '), b.entryName(b.pkg.ncxPath));
+      if (!b.toc.length && b.pkg.ncxPath && b.has(b.pkg.ncxPath)) b.toc = buildPart<EpubTocEntry[]>('ncx', decodeXmlBytes(await b.bytes(b.pkg.ncxPath)), b.entryName(b.pkg.ncxPath), parseXml('目次 (NCX) '));
     } catch (e) {
       if (e instanceof FormatError) b.notes.push('目次を読めませんでした');
       else throw e;

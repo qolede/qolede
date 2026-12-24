@@ -3,7 +3,6 @@
 // 完了の後に訂正が出て納め直したときなどに、訂正前と訂正後の成果品を並べ、増えた・無くなった・中身の変わったファイルと、
 // 管理ファイルの項目の違いを出す。ここは画面に触らない (並べ方と、管理ファイルの項目の違いの計算だけ)。DOMParser だけを使う。
 // =================================================================================================
-import { specRoots } from './spec-check';
 import { bareXml } from './xml-prolog';
 import { xmlParserError } from './xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { DiffArgs } from './office-diff';   // 【追加 0.10713】
@@ -13,35 +12,19 @@ interface DiffSide<T> { path: string; key: string; item: T; }
 //   メディアごとに根のある成果品 (DISK1/INDEX_C.XML・DISK2/INDEX_C.XML) では 2 枚目からが比べられないまま「違いなし」に見えた)
 export interface DiffPairs<T> { onlyA: DiffSide<T>[]; onlyB: DiffSide<T>[]; both: [DiffSide<T>, DiffSide<T>][]; baseA: string; baseB: string; outA: number; outB: number; }
 
-/** 比べるときの基準のフォルダ (末尾 /)。INDEX_C.XML などのある成果品の根があればそこ (いちばん浅いもの)、無ければ全部に共通の先頭のフォルダ */
-export function diffBase(paths: string[]): string {
-  const roots = specRoots(paths).sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b, 'ja'));
-  if (roots.length) return roots[0];
-  if (!paths.length) return '';
-  const first = paths[0].split('/');
-  let n = first.length - 1;
-  for (const p of paths) {
-    const s = p.split('/');
-    let k = 0;
-    while (k < n && k < s.length - 1 && s[k] === first[k]) k++;
-    n = k;
-  }
-  return n ? first.slice(0, n).join('/') + '/' : '';
-}
-/** 基準のフォルダから下の道筋で、大文字・小文字を区別せずに組にする。基準の外のファイルは比べない */
+/** 基準のフォルダから下の道筋で、大文字・小文字を区別せずに組にする。基準の外のファイルは比べない。
+ *  基準 (末尾 /) は、INDEX_C.XML などのある成果品の根があればそこ (いちばん浅いもの)、無ければ全部に共通の先頭のフォルダ。
+ *  【変更 0.11973】基準と組作りは rust/kernels の text_calc.rs の pair_files。日本語の順に並べるのはここ (Intl.Collator) */
 export function pairFiles<T>(a: { path: string; item: T }[], b: { path: string; item: T }[]): DiffPairs<T> {
-  const baseA = diffBase(a.map(x => x.path)), baseB = diffBase(b.map(x => x.path));
-  const side = (list: { path: string; item: T }[], base: string) => {
-    const m = new Map<string, DiffSide<T>>();
-    let out = 0;
-    for (const x of list) if (x.path.startsWith(base)) { const key = x.path.slice(base.length).toUpperCase(); if (!m.has(key)) m.set(key, { path: x.path, key, item: x.item }); } else out++;
-    return { m, out };
-  };
-  const sa = side(a, baseA), sb = side(b, baseB), ma = sa.m, mb = sb.m;
+  type One = (number | string)[];
+  const [baseA, baseB, outA, outB, va, vb, vc] = new DiffArgs().list(a.map(x => x.path)).list(b.map(x => x.path))
+    .json<[string, string, number, number, One, One, One]>((k, ...v) => k.pair_files(...v));
+  const side = (list: { path: string; item: T }[], i: number | string, key: number | string): DiffSide<T> => { const x = list[i as number]!; return { path: x.path, key: key as string, item: x.item }; };
   const coll = new Intl.Collator('ja', { numeric: true });
-  const out: DiffPairs<T> = { onlyA: [], onlyB: [], both: [], baseA, baseB, outA: sa.out, outB: sb.out };
-  for (const [k, x] of ma) { const y = mb.get(k); if (y) out.both.push([x, y]); else out.onlyA.push(x); }
-  for (const [k, y] of mb) if (!ma.has(k)) out.onlyB.push(y);
+  const out: DiffPairs<T> = { onlyA: [], onlyB: [], both: [], baseA, baseB, outA, outB };
+  for (let i = 0; i < va.length; i += 2) out.onlyA.push(side(a, va[i]!, va[i + 1]!));
+  for (let i = 0; i < vb.length; i += 2) out.onlyB.push(side(b, vb[i]!, vb[i + 1]!));
+  for (let i = 0; i < vc.length; i += 3) out.both.push([side(a, vc[i]!, vc[i + 2]!), side(b, vc[i + 1]!, vc[i + 2]!)]);
   // 鍵 (パス) の日本語の順
   const by = (p: DiffSide<T>, q: DiffSide<T>) => coll.compare(p.key, q.key);
   out.onlyA.sort(by); out.onlyB.sort(by); out.both.sort((p, q) => by(p[0], q[0]));

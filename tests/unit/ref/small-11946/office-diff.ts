@@ -7,7 +7,7 @@
 // 【変更 0.10713】違いの文を作る所 (pdfDiff・seqDiff・xlsxDiff と delivery-diff の xmlDiff の比べ) は rust/kernels/src/office_diff.rs。
 //   ここは文字と数を DiffArgs で並べて渡し、返った文を受け取るだけ。XML から文字を取り出す所 (正規表現) は今までどおりここ。
 //   0.10712 までの TypeScript は tests/unit/ref/office-diff-ts.ts・delivery-diff-ts.ts (試験 wasm-kernels-10713 が比べる)。
-import { decodeXmlEntities, xmlParagraphs } from '../../../../src/common/fulltext';   // 【変更 0.1151】0.1150 までは写しがあり、範囲の外の文字参照 (&#x110000; など) で RangeError になった
+import { decodeXmlEntities, xmlParagraphs } from '../text-11973/small';   // 【変更 0.1151】0.1150 までは写しがあり、範囲の外の文字参照 (&#x110000; など) で RangeError になった
 import { resolvePart, unescapeX } from '../../../../src/common/ooxml-escape';   // 【追加 0.3481】
 import { kernelsF64, kernelsTextExact, withKernels, type KernelsExports } from '../../../../src/common/kernels';
 

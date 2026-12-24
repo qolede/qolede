@@ -10,7 +10,7 @@
 //   (規格の言う「汚れた面」) のときだけ違い、規格どおり内側が重なるものとして塗る。
 // =================================================================================================
 import { ignored } from '../../../common/ignore';
-import { kernelsF64, kernelsText, openKernels, takeResult, utf16Bytes, withKernels } from '../../../common/kernels';   // 【追加 0.9431】【変更 0.9721】
+import { kernelsF64, kernelsText, openKernels, takeF64, takeResult, utf16Bytes, withKernels } from '../../../common/kernels';   // 【追加 0.9431】【変更 0.9721】
 import type { KernelsExports, Placed } from '../../../common/kernels';
 import { DBF_MEMO_BYTES, SHP_DBF_SAMPLE_BYTES, SHP_DBF_TABLE_BYTES, SHP_SIDE_HEAD_BYTES } from '../../../common/limits';
 import { escapeHtml, safeSanitize } from '../../base/prelude';
@@ -546,23 +546,25 @@ export const ShpView = {
   toggle3d() { const s3 = ShpView.s3; if (!s3) return; if (s3.open) ShpView.close3d(); else void ShpView.open3d(); },   // 3D の表示を開く・閉じる
   /** read3d の結果から Gl3d の場面を作る (DOM に触れない。試験から呼ぶ)。経緯度なら m に直す */
   scene3d(d: { lines: number[][][]; tris: number[][]; pts: number[][] }, geographic: boolean): Scene | null {
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    const all = (f: (p: number[]) => void) => { for (const l of d.lines) l.forEach(f); d.tris.forEach(f); d.pts.forEach(f); };   // すべての点に f を当てる
-    all(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]); });
-    if (!(x0 <= x1)) return null;
-    const lat = (y0 + y1) / 2 * Math.PI / 180;
-    const kx = geographic ? 111320 * Math.cos(lat) : 1, ky = geographic ? 110574 : 1;
-    const E = (p: number[]) => (p[0] - x0) * kx, N = (p: number[]) => (p[1] - y0) * ky;   // 左下からの東・北の距離 (経緯度ならおよその m に)
-    const lines = d.lines.map((l, i) => ({ name: String(i), en: l.map(p => [E(p), N(p)] as [number, number]), z: l.map(p => p[2]) }));
-    const cg = d.pts.map((p, i) => ({ name: String(i), code: '', e: E(p), n: N(p), z: p[2] }));
+    // 【変更 0.11972】範囲・位置の計算は rust/kernels の view_calc.rs の shp_scene (0.11971 までの TypeScript は tests/unit/ref/view-11972/view.ts)
+    const nl = d.lines.reduce((s, l) => s + l.length, 0), nt = d.tris.length - d.tris.length % 3, np = d.pts.length;
+    const b = new Float64Array((nl + d.tris.length + np) * 3);
+    let o = 0;
+    const put3 = (p: number[]) => { b[o++] = p[0]; b[o++] = p[1]; b[o++] = p[2]; };   // 点 1 つを並びに足す
+    for (const l of d.lines) l.forEach(put3);
+    d.tris.forEach(put3);
+    d.pts.forEach(put3);
+    const r = withKernels((k, put) => k.shp_scene(put(new Uint8Array(b.buffer)).ptr, nl, d.tris.length, np, geographic ? 1 : 0) ? { f: takeF64(k), pos: new Float32Array(takeResult(k).buffer as ArrayBuffer) } : null);
+    if (!r) return null;
+    const [, , z0, z1, w, h] = r.f;
+    let at = 6;
+    const en = (): [number, number] => { at += 2; return [r.f[at - 2], r.f[at - 1]]; };   // 次の点の (東, 北)
+    const lines = d.lines.map((l, i) => ({ name: String(i), en: l.map(en), z: l.map(p => p[2]) }));
+    const cg = d.pts.map((p, i) => { const [e, n] = en(); return { name: String(i), code: '', e, n, z: p[2] }; });
     const tins: GlTin[] = [];
-    if (d.tris.length >= 3) {
-      const n = d.tris.length - d.tris.length % 3, pos = new Float32Array(n * 3), idx = new Uint32Array(n);
-      for (let i = 0; i < n; i++) { const p = d.tris[i]; pos[i * 3] = E(p); pos[i * 3 + 1] = -N(p); pos[i * 3 + 2] = p[2] - z0; idx[i] = i; }
-      tins.push({ pos, idx, zmin: 0, zmax: z1 - z0, nPts: n, nTri: n / 3 });
-    }
+    if (nt) tins.push({ pos: r.pos.subarray(0, nt * 3), idx: Uint32Array.from({ length: nt }, (_, i) => i), zmin: 0, zmax: z1 - z0, nPts: nt, nTri: nt / 3 });
     const zr = Math.max(z1 - z0, 1e-6);
-    return { org: [0, 0], zBase: z0, tins, zr: [0, zr], box: { w: Math.max((x1 - x0) * kx, 1e-6), h: Math.max((y1 - y0) * ky, 1e-6), z0: 0, z1: zr, x0: 0, y0: 0 },
+    return { org: [0, 0], zBase: z0, tins, zr: [0, zr], box: { w, h, z0: 0, z1: zr, x0: 0, y0: 0 },
       lines, cg, zone: null, datum: '', csText: '' };
   },
   // Shapefile の 3D を開く (読み込み中に閉じて開き直しても、前の分は捨てる)

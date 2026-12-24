@@ -10,9 +10,10 @@ import { ignored } from '../../../../src/common/ignore';   // 【追加 0.1281�
 import { MESH_FBX_ARRAY_BYTES, MESH_FBX_DEPTH, MESH_FBX_NODES } from '../../../../src/common/limits';   // 【変更 0.1281】ARRAY_BYTES・DEPTH
 
 import {
-  GeomBuilder, MeshError, invert, mat4Mul, rotX, rotY, rotZ, scaling, translation, latin1, uvFromBottom,
+  GeomBuilder, MeshError, latin1,
   DEFAULT_GREY, type Mat4, type MeshResult, type Progress,
 } from '../../../../src/mesh/common';
+import { invert, mat4Mul, rotX, rotY, rotZ, scaling, translation, uvFromBottom } from '../mesh-common-ts';
 import { base64ToBytes } from '../../../../src/common/base64';   // 【追加 0.2063】文字の FBX の埋め込み画像
 import type { MeshTexture } from '../../../../src/mesh/types';
 import { openKernels, type KernelsExports } from '../../../../src/common/kernels';   // 【追加 0.9801】

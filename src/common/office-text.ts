@@ -6,8 +6,8 @@
 import { ZipReader } from './zip';
 import { docxParagraphs, xlsxCells, xlsxCommentTexts, xlsxNumFmts, xlsxSharedStrings, xlsxSheets } from './office-diff';
 import type { XlsxSheetText } from './office-diff';
-import { resolvePart } from './ooxml-escape';
-import { decodeXmlEntities, pptxSlideNames, pptxSlideText, xmlParagraphs } from './fulltext';
+import { takeJson, utf16Bytes, withKernels } from './kernels';   // 【追加 0.11973】
+import { pptxSlideNames, pptxSlideText, xmlParagraphs } from './fulltext';
 
 /** 書庫の中の部品 (名前) の文字 (UTF-8)。無い・暗号化・展開後が max バイトを超えるときは null */
 export type OfficePartText = (name: string) => Promise<string | null>;
@@ -34,14 +34,14 @@ export interface OfficePartRel { id: string; type: string; target: string; }
 export async function partRels(read: OfficePartText, part: string): Promise<OfficePartRel[]> {
   const xml = await read(part === '' ? '_rels/.rels' : relsPathOf(part));
   if (!xml) return [];
+  // 【変更 0.11973】読むのは rust/kernels の text_calc.rs の part_rels
+  const v = withKernels((k, put) => { const x = put(utf16Bytes(xml)), b = put(utf16Bytes(part)); k.part_rels(x.ptr, xml.length, b.ptr, part.length); return takeJson<string[]>(k); });
   const out: OfficePartRel[] = [];
-  for (const m of xml.matchAll(/<(?:[\w.-]+:)?Relationship\b[^>]*>/g)) {
-    if (/\bTargetMode="External"/i.test(m[0])) continue;
-    const id = /\bId="([^"]*)"/.exec(m[0]), ty = /\bType="([^"]*)"/.exec(m[0]), t = /\bTarget="([^"]*)"/.exec(m[0]);
-    if (id && ty && t) out.push({ id: id[1], type: ty[1].replace(/.*\//, ''), target: resolvePart(part, decodeXmlEntities(t[1])) });
-  }
+  for (let i = 0; i + 2 < v.length; i += 3) out.push({ id: v[i]!, type: v[i + 1]!, target: v[i + 2]! });
   return out;
 }
+/** 【追加 0.11973】要素に印の属性があるか。0 = ブックの日付が 1904 年から、1 = 非表示のスライド */
+const xmlFlag = (xml: string, kind: 0 | 1) => withKernels((k, put) => k.ooxml_flag(put(utf16Bytes(xml)).ptr, xml.length, kind) === 1);
 /** 書庫の本体の部品 (_rels/.rels の officeDocument)。無ければ fallback */
 async function mainPart(read: OfficePartText, fallback: string): Promise<string> {
   const r = (await partRels(read, '')).find(x => x.type === 'officeDocument');
@@ -88,7 +88,7 @@ export async function xlsxBook(read: OfficePartText, fmt?: XlsxNumberText | null
   let cellFmt: ((v: number, s: number) => string | null) | null = null;
   if (fmt) {
     const st = xlsxNumFmts((await read(partOf('styles', 'xl/styles.xml'))) || '');
-    const date1904 = /<(?:[\w.-]+:)?workbookPr\b[^>]*\bdate1904="(?:1|true)"/.test(wb);
+    const date1904 = xmlFlag(wb, 0);
     cellFmt = (v, s) => { const id = st.xf[s] ?? 0; return id === 0 && !st.custom.has(0) ? null : fmt(v, id, st.custom, date1904); };   // 標準 (General) は保存した値のまま
   }
   const out: XlsxSheetText[] = [];
@@ -114,14 +114,14 @@ export async function pptxSlides(read: OfficePartText, names: string[]): Promise
   let order: string[] = [];
   if (pres) {
     const byId = new Map((await partRels(read, main)).map(r => [r.id, r.target]));
-    const list = /<(?:[\w.-]+:)?sldIdLst\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?sldIdLst>/.exec(pres);
-    if (list) for (const m of list[1].matchAll(/<(?:[\w.-]+:)?sldId\b[^>]*>/g)) { const rid = /\b[\w.-]+:id="([^"]+)"/.exec(m[0]); const t = rid && byId.get(rid[1]); if (t) order.push(t); }
+    const ids = withKernels((k, put) => { k.pptx_order(put(utf16Bytes(pres)).ptr, pres.length); return takeJson<string[]>(k); });
+    for (const id of ids) { const t = byId.get(id); if (t) order.push(t); }
   }
   if (!order.length) order = pptxSlideNames(names);
   const out: { text: string; hidden: boolean }[] = [];
   for (const n of order) {
     const x = (await read(n)) || '';
-    out.push({ text: pptxSlideText(x), hidden: /<(?:[\w.-]+:)?sld\b[^>]*\bshow="(?:0|false)"/.test(x) });
+    out.push({ text: pptxSlideText(x), hidden: xmlFlag(x, 1) });
   }
   return out;
 }

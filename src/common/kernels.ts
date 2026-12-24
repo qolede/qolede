@@ -124,9 +124,7 @@ export interface KernelsExports {
   alloc8(n: number): number;   // 【追加 0.1596】8 バイト境界の受け皿
   free8(p: number, n: number): void;
   near_init(start: number, xyz: number, empty: number, nx: number, ny: number, i0: number, j0: number, cell: number, ox: number, oy: number, oz: number): void;
-  c2c(q: number, n: number, ox: number, oy: number, oz: number, maxDist: number, out: number): void;
   tin_init(pts: number, tri: number, start: number, items: number, nx: number, ny: number, x0: number, y0: number, cell: number): void;
-  surface_diff(q: number, n: number, ox: number, oy: number, oz: number, flip: number, out: number): void;
   tin_build(pts: number, np: number, tri: number, nt: number, maxCells: number): number;   // 【追加 0.11251】TIN の升分け (0 = 出来た: takeF64 = [x0, y0, cell, nx, ny, 始まりの数, 三角形の表の数]・takeResult = u32 の始まりと表、1 = 升が多すぎる)
   surface_mesh(pts: number, np: number, tri: number, nt: number, o0: number, o1: number, o2: number, flip: number): void;   // 【追加 0.11251】面の描く形 (takeF64 = [番号の数]・takeResult = f32 の点と u32 の番号)
   diff_stats(diff: number, n: number, tol: number, cell: number, pos: number, shown: number): void;   // 【追加 0.11251】差の集計 (takeF64 = 14 個 + ヒストグラム 40 個)
@@ -162,17 +160,37 @@ export interface KernelsExports {
   hg_build(pos: number, n: number, o0: number, o1: number, o2: number, cell: number, shown: number, maxCells: number): void;   // 【追加 0.11252】HeightGrid の升分け (takeF64 = [有る, i0, j0, nx, ny, cell]・takeResult = f64 の和と u32 の数)
   hg_init(sum: number, cnt: number, nx: number, ny: number, i0: number, j0: number, cell: number): void;   // 【追加 0.11252】升の表を渡す
   hg_z(x: number, y: number, mode: number): number;   // 【追加 0.11252】1 点の高さ (0 升の平均・1 周りも・2 滑らか)
-  hg_diff(q: number, n: number, o0: number, o1: number, o2: number, out: number): void;   // 【追加 0.11252】点ごとの高さの差
   volume_between(pos: number, n: number, o0: number, o1: number, cell: number, shown: number, diff: number, maxCells: number): void;   // 【追加 0.11252】盛土・切土 (takeF64 = 7 個)
   empty_distance(start: number, nx: number, ny: number): void;   // 【追加 0.11252】空の升までの距離 (takeResult = u8 × 升の数)
   near_build(pos: number, n: number, o0: number, o1: number, cell: number, shown: number, maxCells: number): void;   // 【追加 0.11252】NearIndex の升分け   // 【追加 0.11251】点を升の順に回す番号の並び (takeResult = u32 × n)
+  // 【追加 0.11971】点ごとの差の計算 (compare.rs。点・結果・順を置いたまま少しずつ) と、点群の断面図・地図重ねの描き (pts_draw.rs)
+  cmp_begin(pos: number, out: number, order: number, ox: number, oy: number, oz: number, maxDist: number): void;
+  cmp_step(kind: number, i0: number, i1: number): void;
+  tin_flip(xy: number, n: number, ox: number, oy: number): void;
+  pd_ptr(): number;
+  pd_ramp(t: number): number;
+  pd_diff_rgb(d: number, tol: number): number;
+  pd_class_counts(cls: number, n: number, out: number): void;
+  pd_percentile(v: number, len: number, n: number, stride: number, off: number, min: number, max: number, lo: number, hi: number): number;
+  pf_fit(z: number, n: number): void;
+  pf_pick(t: number, z: number, n: number, w: number, h: number, cx: number, cz: number, k: number, vex: number, x: number, y: number): number;
+  pf_draw(pw: number, ph: number, bg: number, r: number, dpr: number, t: number, z: number, idx: number, n: number, w: number, h: number, cx: number, cz: number, k: number, vex: number,
+    mode: number, lo: number, hi: number, tol: number, oz: number, data: number, total: number, tbl: number): void;
+  pm_build(pos: number, n: number, ox: number, oy: number, x0: number, y0: number, x1: number, y1: number, zone: number, swap: number, cap: number, cell: number, gmax: number): number;
+  pm_ptr(k: number): number;
+  pm_len(): number;
+  pm_free(): void;
+  pm_color(idx: number, m: number, mode: number, data: number, n: number, z0: number, z1: number, tbl: number, out: number): void;
+  pm_draw(w: number, h: number, scale: number, ox: number, oy: number, r: number, mx: number, my: number, rgb: number, idx: number, m: number, pos: number, n: number, axis: number, lo: number, hi: number): void;
   near_one(x: number, y: number, z: number, maxDist: number): number;
   tin_z(x: number, y: number): number;
-  text_points(buf: number, len: number, a: number, nl: number, delim: number, cols: number, skip: number, lineNo: number, k: number, last: number, max: number): number;   // 【追加 0.1597】
-  text_state(i: number): number;
+  tp_begin(nl: number, delim: number, cols: number, skip: number, k: number, cs: number, wide: number): void;   // 【変更 0.11971】文字の点群 (前は text_points・text_state)
+  tp_feed(b: number, n: number, last: number): void;
+  tp_state(i: number): number;
   ccitt(data: number, len: number, width: number, height: number, mode: number, t4options: number, byteAlign: number): number;   // 【追加 0.1598】
   lzw(data: number, len: number, expected: number, compat: number, guard: number): void;
   jpeg_decode(data: number, len: number, maxPixels: number): number;   // 【追加 0.1599】
+  jpeg_rgba(data: number, len: number, maxPixels: number, tiff: number, cmyk: number): number;   // 【追加 0.11971】復号して RGBA に
   jwc_read(data: number, len: number, stage: number, poolMax: number, recordsMax: number, textBytes: number): number;   // 【追加 0.1600】
   sha256_new(): number;   // 【追加 0.1631】SHA-256 の流し読み (common/sha256-wasm。0.1630 までは別の部品 rust/sha256)
   sha256_free(s: number): void;
@@ -294,8 +312,13 @@ export interface KernelsExports {
   tiff_next(data: number, len: number, w: number, h: number): number;
   tiff_float_range(data: number, n: number, nodata: number): number;
   tiff_float_map(data: number, n: number, nodata: number, fmin: number, fspan: number): number;
-  tiff_palette(idx: number, samples: number, n: number, spp: number, pa: number, lut: number): number;
-  tiff_ink(samples: number, n: number, spp: number, inks: number, ca: number, ink: number): number;
+  tiff_palette(idx: number, samples: number, n: number, spp: number, pa: number, pal: number, m: number): number;
+  tiff_ink(samples: number, n: number, spp: number, inks: number, ca: number, dr: number, m: number, bps: number): number;
+  // 【追加 0.11971】JPEG などのブロックの合わせ・面ごとの標本の合わせ・白黒反転
+  tiff_pick(px: number, pw: number, ph: number, x0: number, y0: number, w: number, h: number, red: number, nb: number): number;
+  tiff_interleave(p: number, spp: number, n: number, size: number): number;
+  tiff_planes_rgba(r: number, g: number, b: number, a: number, n: number): number;
+  tiff_invert(px: number, n: number): number;
   tiff_lab(samples: number, n: number, spp: number, icc: number, alpha: number): number;
   tiff_ycc_merge(samples: number, w: number, rows: number, spp: number, cb: number, cr: number, clen: number, cw: number, y0: number, c0: number, prm: number): number;
   tiff_orient(src: number, w: number, h: number, y0: number, rows: number, o: number): number;
@@ -388,6 +411,48 @@ export interface KernelsExports {
   dxf_binary(data: number, len: number, start: number, oneByte: number, maxPairs: number, prevCode: number, gfxRun: number): number;
   dwg_handles(data: number, len: number): number;
   // 【追加 0.9421】大きな LandXML の面の点・三角形 (landxml.rs)。流し読み 1 回ごとに起こした部品で使う
+  mesh_lines(p: number, n: number, m: number): void;   // 【追加 0.11972】
+  mesh_lines_box(p: number, n: number, s: number, box: number): void;
+  wav_cols(p: number, len: number, n: number, cols: number, c0: number, c1: number): void;
+  wav_draw(p: number, cols: number, n: number): void;
+  // 【追加 0.11973】文書・納品の小さな処理 (text_calc.rs・ifc_detail.rs・epub_book.rs)
+  csv_rows(p: number, n: number): void;
+  xml_paras(p: number, n: number, ns: number, tab: number): void;
+  ooxml_path(b: number, bn: number, t: number, tn: number): void;
+  part_rels(p: number, n: number, b: number, bn: number): void;
+  pptx_order(p: number, n: number): void;
+  ooxml_flag(p: number, n: number, kind: number): number;
+  pair_files(pool: number, pn: number, shape: number, sn: number): void;
+  pick_index(pool: number, pn: number, shape: number, sn: number): number;
+  class_groups(pool: number, pn: number, shape: number, sn: number): void;
+  doc_hdd6(cps: number, n: number, total: number, flags: number, m: number): void;
+  xls_unlock(wb: number, out: number, n: number, mode: number, key: number, keyLen: number, bits: number): void;
+  sort_ents(pool: number, pn: number, shape: number, sn: number): void;
+  ifc_ent_buf(len: number): number;
+  ifc_detail(pool: number, pn: number, shape: number, sn: number): void;
+  ifc_units(p: number, k: number): void;
+  ifc_head(p: number, n: number): void;
+  step_head(p: number, n: number): void;
+  epub_path(b: number, bn: number, r: number, rn: number): void;
+  epub_part(p: number, n: number, b: number, bn: number, kind: number, max: number, depth: number): number;
+  epub_flat(pool: number, pn: number, shape: number, sn: number): void;
+  // 【追加 0.11972】画面に出す形・画素の小さな計算 (view_calc.rs)
+  px_mask(p: number, n: number): void;
+  px_fit(p: number, w: number, h: number, size: number): void;
+  lx_gl(p: number, n: number, at: number, ox: number, oy: number, zmin: number, box: number): void;
+  lx_tin_svg(pts: number, n: number, faces: number, nf: number, ox: number, oy: number, count: number, max: number): number;
+  lx_tin_idx(faces: number, nf: number, n: number): void;
+  lx_plan_z(cum: number, n: number, sta: number, prof: number, np: number, zbase: number, z0: number, z1: number): void;
+  lx_zrange(p: number, n: number, zbase: number, z0: number, z1: number): void;
+  lx_map_begin(zone: number, ox: number, oy: number, w: number, h: number, cell: number, max: number): void;
+  lx_map_pos(p: number, n: number): void;
+  shp_scene(p: number, nl: number, nt: number, np: number, geographic: number): number;
+  ios_place(c: number, x: number, y: number, z: number): void;
+  ios_elem(v: number, nv: number, f: number, nt: number, mi: number, mats: number, nm: number, c: number): void;
+  geo_ll_many(zone: number, swap: number, p: number, n: number): number;
+  dm_shapes(p: number, len: number, zone: number): void;
+  dm_pick(p: number, len: number, vis: number, nl: number, wx: number, wy: number, tol: number): number;
+  sxf_pick(p: number, len: number, boxes: number, ng: number, x: number, y: number, tol: number): number;
   lx_begin(abs: number): void;
   lx_tin_begin(): void;
   lx_buf(len: number): number;
@@ -680,7 +745,7 @@ export interface KernelsExports {
   pts_ptr(kind: number): number;
   pts_lzf(src: number, len: number, outLen: number): number;
   // 【追加 0.9791】3D メッシュの組み立て (mesh.rs): addMesh の本体・finish の倍率と範囲・目立つ辺・2 進の STL。GeomBuilder ごとに openKernels した部品で
-  mesh_add(pos: number, posTy: number, posLen: number, nrm: number, nrmLen: number, idx: number, idxTy: number, idxLen: number, uv: number, uvLen: number, wantUv: number, mat: number, flip: number, base: number, box: number): number;
+  mesh_add(pos: number, posTy: number, posLen: number, nrm: number, nrmLen: number, idx: number, idxTy: number, idxLen: number, uv: number, uvLen: number, wantUv: number, mat: number, base: number, box: number): number;
   mesh_skipped(): number;
   mesh_out_ptr(kind: number): number;
   mesh_out_len(kind: number): number;
@@ -1104,6 +1169,11 @@ export function getMtMeasure() { return mtMeasure; }   // 入れてある字の�
 /** 【追加 0.11946】名前の並びの i 番目と j 番目を比べる関数 (tree-sort.ts が tree_sort の間だけ入れる。部品の file_lists.rs が js_collate で呼ぶ) */
 let collate: ((i: number, j: number) => number) | null = null;
 export function setCollate(f: ((i: number, j: number) => number) | null) { collate = f; }   // 名前の比べのフックを入れる (null で外す)
+/** 【追加 0.11973】IFC の実体の行を部品に渡す関数 (ifc-read.ts が ifc_detail・ifc_units の間だけ入れる。部品の ifc_detail.rs が js_ifc_ent で呼ぶ) */
+export type IfcEntHook = (id: number) => number;
+let ifcEnt: IfcEntHook | null = null;
+export function setIfcEnt(f: IfcEntHook | null) { ifcEnt = f; }   // 実体の行を渡すフックを入れる (null で外す)
+const JA_ORDER = new Intl.Collator('ja');   // 【追加 0.11973】a.localeCompare(b, 'ja') と同じ比べ
 /**
  * 【追加 0.6952】部品が呼ぶ JS の関数。SXF の第 2 段の三角関数は JS の Math と 1 ビットも同じ値にするため JS のものを使う。
  * 【変更 0.9451】部品ごとに作る (W2D の文字を読む js_text_decode・js_text_take はその部品のメモリーを読み書きする)。
@@ -1113,12 +1183,17 @@ export function setCollate(f: ((i: number, j: number) => number) | null) { colla
  * 【追加 0.9741】DM・SIMA の読み取り (dm.rs・sima.rs) も Math.hypot と Math.atan2 を使う
  */
 function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExports) => void } {
+  let own: KernelsExports | null = null;   // 【追加 0.11973】この部品 (メモリーの文字を読む js_locale_cmp のため)
+  const str = (p: number, n: number) => u16String(new Uint16Array(own!.memory.buffer, p >>> 0, n >>> 0));   // 部品のメモリーの UTF-16 の文字
   const env = {
+    js_locale_cmp: (ap: number, al: number, bp: number, bl: number) => JA_ORDER.compare(str(ap, al), str(bp, bl)),   // 【追加 0.11973】日本語の順 (text_calc.rs)
+    js_ifc_ent: (id: number) => (ifcEnt ? ifcEnt(id) : -1),   // 【追加 0.11973】
     js_atan2: Math.atan2, js_sin: Math.sin, js_cos: Math.cos, js_hypot: Math.hypot, js_tan: Math.tan,   // 【変更 0.9992】js_tan (DrawingML の形の計算 dml_geom.rs)
     js_sinh: Math.sinh, js_cosh: Math.cosh, js_asin: Math.asin, js_atan: Math.atan, js_atanh: Math.atanh, js_pow: Math.pow, js_hypot4: Math.hypot,
     js_hypot2: Math.hypot, js_hypot3: Math.hypot,   // 【追加 0.9481】ACIS・代理図形 (acis.rs・proxy_gfx.rs)
     js_log10: Math.log10,   // 【追加 0.10718】Excel の表示形式の指数 (numfmt.rs)
     js_log2: Math.log2,   // 【追加 0.10977】E57 の整数の幅 (e57.rs の e57_xml)
+    js_log: Math.log,   // 【追加 0.11971】メルカトル図法の縦の位置 (pts_draw.rs の merc_y)
     js_acos: Math.acos,   // 【追加 0.11701】DWG の引出線の引っかけ線 (dwg_ent.rs の leader)
     js_dgn_name: (ptr: number, len: number) => (nameHook ? nameHook(ptr >>> 0, len >>> 0) : -1),
     js_mt_measure: (i: number, k: number, s0: number, s1: number, h: number) => (mtMeasure ? mtMeasure(i >>> 0, k >>> 0, s0 >>> 0, s1 >>> 0, h) : 0),   // 【追加 0.11141】
@@ -1128,7 +1203,7 @@ function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExpo
     // 【変更 0.10041】js_td・js_td_enc・js_td8・js_text_take (文字コードの名前とバイトを文字にする所を JS の TextDecoder で) はやめた。
     //   部品の textdec.rs (encoding_rs、TextDecoder と同じ WHATWG の決まり) が受け持つ
   };
-  return { imports: { env }, bind: () => {} };   // 【変更 0.10041】部品のメモリーを読む関数が無くなったので、受け取るだけ
+  return { imports: { env }, bind: k => { own = k; } };
 }
 /**
  * 【追加 0.1596】部品を新しく起こす (メモリーは別。呼んだ側が持ち、要らなくなれば捨てる = JS のごみ集めで放される)
@@ -1227,6 +1302,8 @@ export function utf16Bytes(s: string): Uint8Array {
   for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
   return new Uint8Array(a.buffer);
 }
+/** 【追加 0.11973】結果 (UTF-8 の JSON) を読んで、部品の側は放す */
+export function takeJson<T>(k: KernelsExports): T { return JSON.parse(new TextDecoder().decode(takeResult(k))) as T; }
 /** 【追加 0.9431】部品の f64 の結果の置き場を写さずに読む (この後に部品を呼ぶとメモリーが動きうるので、読み終えるまで呼ばないこと) */
 export function kernelsF64(k: KernelsExports): Float64Array {
   return new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0);

@@ -13,7 +13,7 @@
 //   XML は小さく形が決まっているので、DOMParser を使わずに読む (読めない所は飛ばす)。
 // =================================================================================================
 
-import { decodeXmlEntities } from '../../../../src/common/fulltext';   // 【追加 0.1563】
+import { decodeXmlEntities } from '../text-11973/small';   // 【追加 0.1563】
 /** 黒板の項目の名前 (XMP の要素名 → 画面に出す名前。PHOTO.XML の項目名と同じにしたもの) */
 const BOARD_LABELS: Record<string, string> = {
   ConstructionName: '工事名', Contructor: '受注者', Constructor: '受注者', Contractor: '受注者',

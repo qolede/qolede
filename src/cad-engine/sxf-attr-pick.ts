@@ -8,7 +8,8 @@ import { Bounds2D, CadInsert, CadLine, CadPolyline } from './model';
 import type { CadDocument, CadEntity, SxfAttrName } from './model';
 import { DocumentPostProcessor } from './post-process';
 import { SxfFeatureParser } from './sxf-sfc';
-import { segDist } from './cad-pick';   // 【追加 0.1733】点と線分の離れ (0.1732 までは同じ式の写し)
+import { FlatBuf } from './cad-flat';   // 【追加 0.11972】
+import { f64Bytes, withKernels } from '../common/kernels';   // 【追加 0.11972】
 import { SXF_CHECK_ENTITIES } from '../common/limits';
 
 export interface SxfAttrGroup {
@@ -18,13 +19,24 @@ export interface SxfAttrGroup {
   parent: SxfAttrGroup | null;   // 外側の属性のグループ (入れ子のとき)
 }
 
-const inside = (px: number, py: number, v: Array<{ x: number; y: number }>) => {
-  let c = false;
-  for (let i = 0, j = v.length - 1; i < v.length; j = i++) {
-    if ((v[i].y > py) !== (v[j].y > py) && px < (v[j].x - v[i].x) * (py - v[i].y) / (v[j].y - v[i].y) + v[i].x) c = !c;
-  }
-  return c;
-};
+// 【追加 0.11972】グループの図形を部品に渡す並び (rust/kernels の view_calc.rs の Ent。番号はグループの番号)。グループの一覧ごとに 1 度だけ作る
+const flats = new WeakMap<SxfAttrGroup[], { buf: FlatBuf; boxes: number[] }>();
+function flatOf(groups: SxfAttrGroup[]) {
+  let f = flats.get(groups);
+  if (f) return f;
+  const buf = new FlatBuf(), boxes: number[] = [];
+  groups.forEach((g, i) => {
+    const b = g.box!;
+    boxes.push(b.minX, b.minY, b.maxX, b.maxY);
+    for (const e of g.ents) {
+      if (e instanceof CadLine) buf.push(i, 0, 0, 0, 0, 4, e.startPt.x, e.startPt.y, e.endPt.x, e.endPt.y);
+      else if (e instanceof CadPolyline) { buf.push(i, 0, 1, 0, e.closedFlag ? 1 : 0, e.verticesArr.length * 2); buf.points(e.verticesArr.map(q => q.point)); }
+      else { const q = e.bounds(); if (Number.isFinite(q.minX)) buf.push(i, 0, 7, 0, 0, 4, q.minX, q.minY, q.maxX, q.maxY); }
+    }
+  });
+  flats.set(groups, f = { buf, boxes });
+  return f;
+}
 
 export const SxfAttrPick = {
   /** ブロック名 (P21 は '*SXF_MAP n' なので doc._sxfGroupNames で元の名前に戻す。測地の写しは '\0測地' を除く) の属性。ATRS (属性の定義) は除く */
@@ -79,34 +91,12 @@ export const SxfAttrPick = {
     }
     return out.filter(g => g.box);
   },
-  /** 図形と点の離れ (線分・折線は線から、閉じた折線は中なら 0、ほかは外接の箱から) */
-  dist(e: CadEntity, x: number, y: number): number {
-    if (e instanceof CadLine) return segDist(x, y, e.startPt.x, e.startPt.y, e.endPt.x, e.endPt.y);
-    if (e instanceof CadPolyline) {
-      const v = e.verticesArr.map(q => q.point);
-      if (v.length >= 3 && e.closedFlag && inside(x, y, v)) return 0;
-      let m = Infinity;
-      for (let i = 1; i < v.length; i++) m = Math.min(m, segDist(x, y, v[i - 1].x, v[i - 1].y, v[i].x, v[i].y));
-      if (e.closedFlag && v.length > 2) m = Math.min(m, segDist(x, y, v[v.length - 1].x, v[v.length - 1].y, v[0].x, v[0].y));
-      return m;
-    }
-    const b = e.bounds();
-    if (!Number.isFinite(b.minX)) return Infinity;
-    return Math.hypot(Math.max(b.minX - x, 0, x - b.maxX), Math.max(b.minY - y, 0, y - b.maxY));
-  },
   /** 押した点から tol (図面の単位) までの図形を持つグループのうち、いちばん近いもの (同じ近さなら小さいグループ)。無ければ null */
   pick(groups: SxfAttrGroup[], x: number, y: number, tol: number): SxfAttrGroup | null {
-    let best: SxfAttrGroup | null = null, bd = Infinity, ba = Infinity;
-    for (const g of groups) {
-      const b = g.box!;
-      if (x < b.minX - tol || x > b.maxX + tol || y < b.minY - tol || y > b.maxY + tol) continue;
-      const area = (b.maxX - b.minX) * (b.maxY - b.minY);
-      for (const e of g.ents) {
-        const d = SxfAttrPick.dist(e, x, y);
-        if (d > tol) continue;
-        if (d < bd - 1e-9 || (Math.abs(d - bd) <= 1e-9 && area < ba)) { best = g; bd = d; ba = area; }
-      }
-    }
-    return best;
+    // 【変更 0.11972】計算は rust/kernels の view_calc.rs の sxf_pick (0.11971 までの TypeScript は tests/unit/ref/view-11972/view.ts)。
+    //   離れ: 線分・折線は線から、閉じた折線は中なら 0、ほかは外接の箱から
+    const { buf, boxes } = flatOf(groups);
+    const i = withKernels((k, put) => k.sxf_pick(put(buf.bytes()).ptr, buf.n, put(f64Bytes(boxes)).ptr, groups.length, x, y, tol));
+    return i < 0 ? null : groups[i];
   }
 };

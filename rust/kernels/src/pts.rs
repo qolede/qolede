@@ -37,7 +37,7 @@ pub(crate) fn s() -> &'static mut Sampler { unsafe { S.as_mut().expect("pts_new 
 
 /// JS の ToUint8 (Uint8Array に入れるときの換え方)
 #[inline]
-fn to_u8(v: f64) -> u8 {
+pub(crate) fn to_u8(v: f64) -> u8 {
     if v >= 0.0 && v < 256.0 { return v as u8; }   // よくある所は割り算なしで (as は 0 の方へ切る)
     if !v.is_finite() { return 0; }
     v.trunc().rem_euclid(256.0) as u8

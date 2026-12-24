@@ -10,6 +10,7 @@
 // 座標は、最初に取った点を原点にして Float32 で持つ (平面直角座標の 6〜7 桁の値をそのまま Float32 にすると崩れるため)。
 // 読んだ中身は DOM に触れない (単体試験は Node の上で動かす)。
 // =================================================================================================
+import { textPoints } from '../text-points-ts';
 import { chunkedRead, readerContext, streamBytes } from '../../../../src/common/reader-context'; import { streamText } from '../stream-text-11942-ts';   // 【追加 0.568】
 import type { ReaderContext } from '../../../../src/common/reader-context';
 import { FormatError, UserError } from '../../../../src/common/errors';   // 【追加 0.563】
@@ -652,30 +653,21 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
   };
   // buf の a から改行ごとに読み (last なら残りも 1 行として)、次に読む位置を返す
   const NL = crOnly ? 13 : 10;
-  const lines = (buf: Uint8Array, a: number, last: boolean): number => withKernels((km, put) => {
-    const b = put(buf), cp = put(cols);
-    // 6 万 5 千行ずつ読む (部品の出力を小さく保つ)
-    for (;;) {
-      const n = km.text_points(b.ptr, b.len, a, NL, charDelim, cp.ptr, skipLeft, lineNo, k, last ? 1 : 0, 65536) >>> 0;
-      // 【修正 0.1791】1 行も返らなかった回 (改行の無い 1 行だけ・見出しの行だけの片) は並びを作らない。部品の結果が空のときの
-      //   位置は 8 の倍数でないので、0.1597〜0.1790 は Float64Array が RangeError を出し「ビューワの不具合かもしれません」と出た
-      //   (見出しと 1 点だけで最後に改行の無い CSV など。30 回目のレビュー R3)
-      const rec = n ? new Float64Array(km.memory.buffer, km.result_ptr() >>> 0, n * 10) : new Float64Array(0);
-      skipLeft = km.text_state(1); lineNo = km.text_state(2); a = km.text_state(0);
-      for (let q = 0; q < rec.length; q += 10) {
-        const kind = rec[q];
-        if (kind === 1) { bad++; continue; }
-        if (kind === 2) { slowLine(buf, rec[q + 1], rec[q + 2], last); continue; }
-        const r = Math.round(rec[q + 4] * cs), g = Math.round(rec[q + 5] * cs), bb = Math.round(rec[q + 6] * cs);
-        if (r > c16) c16 = r;
-        if (g > c16) c16 = g;
-        if (bb > c16) c16 = bb;
-        sp.add(rec[q + 1], rec[q + 2], rec[q + 3], c8(r), c8(g), c8(bb), rec[q + 7], rec[q + 8]);
-      }
-      km.result_clear();
-      if (km.text_state(3) !== 1) return a;
+  const lines = (buf: Uint8Array, a: number, last: boolean): number => {   // 【変更 0.11971】部品の text_points (なくした) の代わりに、同じ記録を作る TypeScript (試験のため)
+    const t = textPoints(buf, a, NL, charDelim, new Int32Array(cols.buffer), skipLeft, lineNo, k, last), rec = t.rec;
+    skipLeft = t.skip; lineNo = t.lineNo;
+    for (let q = 0; q < rec.length; q += 10) {
+      const kind = rec[q];
+      if (kind === 1) { bad++; continue; }
+      if (kind === 2) { slowLine(buf, rec[q + 1], rec[q + 2], last); continue; }
+      const r = Math.round(rec[q + 4] * cs), g = Math.round(rec[q + 5] * cs), bb = Math.round(rec[q + 6] * cs);
+      if (r > c16) c16 = r;
+      if (g > c16) c16 = g;
+      if (bb > c16) c16 = bb;
+      sp.add(rec[q + 1], rec[q + 2], rec[q + 3], c8(r), c8(g), c8(bb), rec[q + 7], rec[q + 8]);
     }
-  });
+    return t.next;
+  };
   // 【変更 0.986】UTF-8 を文字にせず、バイト列のまま行に分ける (0.985 までは streamText で文字にしてから indexOf で分けていた)
   let carry = new Uint8Array(0), done = 0;
   const ok = await streamBytes(file, async value => {

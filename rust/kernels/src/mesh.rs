@@ -126,20 +126,29 @@ fn push3(v: &mut Vec<f32>, a: f64, b: f64, c: f64) { v.push(a as f32); v.push(b 
 /// 足した三角形の数を返し、OUT に位置・法線・uv (want_uv のとき)・添字を作る。飛ばした面の数は mesh_skipped
 #[no_mangle]
 pub unsafe extern "C" fn mesh_add(pos: usize, pos_ty: u32, pos_len: usize, nrm: usize, nrm_len: usize, idx: usize, idx_ty: u32, idx_len: usize,
-                                  uv: usize, uv_len: usize, want_uv: u32, mat: usize, flip: u32, base: f64, bx: *mut f64) -> u32 {
+                                  uv: usize, uv_len: usize, want_uv: u32, mat: usize, base: f64, bx: *mut f64) -> u32 {
     let out = o();
     out.pos.clear(); out.nrm.clear(); out.uv.clear(); out.idx.clear(); out.skipped = 0.0;
     let pos = src(pos, pos_ty, pos_len).unwrap_or(Src::F64(&[]));
     let nrm = src(nrm, 1, nrm_len);
     let idx = src(idx, if idx_ty == 2 { 2 } else { 1 }, idx_len).filter(|_| idx_ty != 0);
     let uv = src(uv, 1, uv_len);
-    let mm = if mat == 0 { None } else { Some(std::slice::from_raw_parts(mat as *const f64, 32)) };
+    // 【変更 0.11972】法線の行列 (左上の 3×3 の逆行列の転置)・裏返しもここで (0.11971 までは JS の invert・det3)
+    let mm = if mat == 0 { None } else {
+        let m: crate::fbx_read::Mat4 = *(mat as *const crate::fbx_read::Mat4);
+        let inv = crate::fbx_read::invert(&m);
+        let mut a = [0.0; 32];
+        a[..16].copy_from_slice(&m);
+        for c in 0..3 { for r in 0..3 { a[16 + c * 4 + r] = inv[r * 4 + c]; } }
+        Some(a)
+    };
     let bx = std::slice::from_raw_parts_mut(bx, 6);
     let nv = pos.len() / 3;
     let ntri = match &idx { Some(a) => a.len() / 3, None => nv / 3 };
+    let mm = mm.as_ref();
     let cx = Ctx { pos, m: mm.map(|a| &a[..16]) };
     let nm = mm.map(|a| &a[16..]);
-    let flip = flip != 0;
+    let flip = mm.is_some_and(|m| m[0] * (m[5] * m[10] - m[9] * m[6]) - m[4] * (m[1] * m[10] - m[9] * m[2]) + m[8] * (m[1] * m[6] - m[5] * m[2]) < 0.0);   // 行列式が負 = 裏返し
     let want_uv = want_uv != 0;
     // 頂点 i の uv を足す (数でない値・座標の無いメッシュは 0)
     let push_uv = |out: &mut Out, i: f64| {
@@ -240,6 +249,34 @@ pub unsafe extern "C" fn mesh_scale_box(pos: *mut f32, n: usize, s: f64, bx: *mu
     if s != 1.0 { for v in p.iter_mut() { *v = (*v as f64 * s) as f32; } }
     for (i, v) in p.iter().enumerate() {
         let (v, k) = (*v as f64, i % 3);
+        if v < bx[k] { bx[k] = v; }
+        if v > bx[k + 3] { bx[k + 3] = v; }
+    }
+}
+
+/// 【追加 0.11972】線分 (x0, y0, z0, x1, y1, z1 …) の n 個の数を、行列 m (0 なら無し) で出力の座標に。端が数でない (NaN・無限大・単精度に入らない) 線分は入れない。RESULT に f32
+#[no_mangle]
+pub unsafe extern "C" fn mesh_lines(p: *const f64, n: usize, m: *const f64) {
+    let m = if m.is_null() { None } else { Some(std::slice::from_raw_parts(m, 16)) };
+    let mut o = Vec::new();
+    for q in (if n == 0 { &[][..] } else { std::slice::from_raw_parts(p, n) }).chunks_exact(6) {
+        let at = |x: f64, y: f64, z: f64| match m {
+            Some(m) => [0, 1, 2].map(|k| m[k] * x + m[k + 4] * y + m[k + 8] * z + m[k + 12]),
+            None => [x, y, z],
+        };
+        let (a, b) = (at(q[0], q[1], q[2]), at(q[3], q[4], q[5]));
+        if !(a[0] + a[1] + a[2] + b[0] + b[1] + b[2]).is_finite() || !fits(&a) || !fits(&b) { continue; }
+        for v in a.iter().chain(&b) { o.extend_from_slice(&(*v as f32).to_le_bytes()); }
+    }
+    crate::set_result(o);
+}
+/// 【追加 0.11972】線の点の数 n 個に倍率 s を掛け (f32 で書き直す)、掛けた値 (丸める前) で範囲 bx を広げる
+#[no_mangle]
+pub unsafe extern "C" fn mesh_lines_box(p: *mut f32, n: usize, s: f64, bx: *mut f64) {
+    let bx = std::slice::from_raw_parts_mut(bx, 6);
+    for (i, q) in (if n == 0 { &mut [][..] } else { std::slice::from_raw_parts_mut(p, n) }).iter_mut().enumerate() {
+        let (v, k) = (*q as f64 * s, i % 3);
+        *q = v as f32;
         if v < bx[k] { bx[k] = v; }
         if v > bx[k + 3] { bx[k + 3] = v; }
     }

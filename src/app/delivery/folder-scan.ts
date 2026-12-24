@@ -5,6 +5,7 @@ import { escapeHtml, pageEl, showToast } from '../base/prelude';
 import { RecentOpen } from '../shell/recent-open';   // 【追加 0.929】
 import { AppState, HIDDEN_EXTENSIONS } from '../base/app-state';
 import { showPreview } from '../shell/show-preview';
+import { DiffArgs } from '../../common/office-diff';   // 【追加 0.11973】
 import { TreeMode, buildClassTreeData, isSpecFolder } from './class-tree';
 import { decodeMetaXmlBytes, detectEncodingAndReadText, sizeSummaryHtml, namesDeliveredFile, folderItemsHtml, getFileCategory, recordFieldsOf, recordItemsHtml } from './file-kinds';
 import type { RecordItem } from './file-kinds';
@@ -333,14 +334,12 @@ export async function startBuild(filesArray: ScanFile[]) {
 // 【削除 0.11341】pickXmlTargetHints (同じ名前のファイルから記録の付く先を選ぶ) は rust/kernels の scan_meta.rs の scan_pick に移した (0.11281 までの TS は
 //   tests/unit/ref/folder-scan-ts/pick.ts。突き合わせは tests/unit/wasm-kernels-pick.test.ts)。手順は上の 1〜3 のとおり
 // 【追加 0.693】全体情報の元の管理 XML を選ぶ (X24)。ルート直下の INDEX_*.XML → どこかの INDEX_*.XML (浅い順) → ルート直下のほかの XML。同じ段ではパスの順
-export function pickIndexXml(xmlFiles: ScanFile[]) {
-  // depthOf はパスの段の数 (ルート直下のファイルは 2)。isIndex は INDEX_*.XML か。byPath はパスの日本語の順
-  const depthOf = (f: ScanFile) => (f.customPath || f.name).split('/').filter(p => p !== '').length;
-  const isIndex = (f: ScanFile) => f.name.toUpperCase().startsWith('INDEX_') && f.name.toLowerCase().endsWith('.xml');   // 管理ファイル (INDEX_….XML) か
-  const byPath = (a: ScanFile, b: ScanFile) => (a.customPath || a.name).localeCompare(b.customPath || b.name, 'ja');   // パスの順に並べる比べ
-  return xmlFiles.filter(f => depthOf(f) === 2 && isIndex(f)).sort(byPath)[0]
-    || xmlFiles.filter(isIndex).sort((a, b) => depthOf(a) - depthOf(b) || byPath(a, b))[0]
-    || xmlFiles.filter(f => depthOf(f) === 2 && f.name.toLowerCase().endsWith('.xml')).sort(byPath)[0];
+// 【変更 0.11973】選ぶのは rust/kernels の text_calc.rs の pick_index
+export function pickIndexXml(xmlFiles: ScanFile[]): ScanFile | undefined {
+  const g = new DiffArgs().num(xmlFiles.length);
+  for (const f of xmlFiles) g.str(f.customPath || f.name).str(f.name);
+  const at = g.run((k, ...v) => k.pick_index(...v));
+  return at < 0 ? undefined : xmlFiles[at];
 }
 // 【削除 0.11071】xmlKeptByPlace・xmlPlaceKept・xmlSkimUnused・fileNamesSkimSafe・xmlLeafNamesFile・stripXmlDeclEncoding・rootIsLandXml は
 //   rust/kernels の scan_meta.rs (meta-scan.ts)。0.11344 までの TypeScript は tests/unit/ref/folder-scan-ts/pass1.ts

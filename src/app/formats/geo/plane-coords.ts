@@ -24,7 +24,7 @@ export const GEOGRAPHIC_EPSG = [4326, 4612, 6668, 4019, 6667, 4258, 6697];
 //   tests/unit/ref/plane-coords-ts.ts)。三角関数は JS の Math を部品が呼ぶので、値は前と 1 ビットも同じ。式を直すときは plane.rs だけを直す
 let origins: [number, number][] | null = null;
 /** 系が 1〜19 の整数でなければ、前と同じく TypeError (ORIGIN[zone - 1] が undefined) */
-function checkZone(zone: number) {
+export function checkZone(zone: number) {
   if (!(zone >= 1 && zone <= 19 && Math.trunc(zone) === zone)) throw new TypeError("Cannot read properties of undefined (reading '0')");
 }
 

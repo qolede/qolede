@@ -1283,17 +1283,9 @@ function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
 /** 【追加 0.8513】Word 6.0 / 95 のヘッダーの表 (印の立つ物語の始まりだけ) を、Word 97 の並び (区切り線 6 + セクションごとに 6、最後に 2 つ) に広げる。
  * 印の無い所は前の物語の終わり (長さ 0) にする */
 export function expandHdd6(cps: number[], total: number, sepFlags: number, sectFlags: number[]): number[] {
-  const c = cps.map(x => Math.min(x >>> 0, Math.max(0, total - 1)));
-  const out: number[] = [];
-  let k = 0, cursor = 0;
-  for (const f of [sepFlags, ...sectFlags]) {
-    for (let bit = 0; bit < 6; bit++) {
-      if (!(f & (1 << bit)) || k + 1 >= c.length || c[k] < cursor || c[k + 1] < c[k]) { out.push(cursor); continue; }
-      out.push(c[k]);
-      cursor = c[k + 1];
-      k++;
-    }
-  }
-  out.push(Math.max(0, total - 1), total);
-  return out;
+  return withKernels((k, put) => {   // 【変更 0.11973】rust/kernels の text_calc.rs の doc_hdd6
+    const c = put(f64Bytes(cps)), f = put(f64Bytes([sepFlags, ...sectFlags]));
+    k.doc_hdd6(c.ptr, cps.length, total, f.ptr, sectFlags.length + 1);
+    return Array.from(takeF64(k));
+  });
 }

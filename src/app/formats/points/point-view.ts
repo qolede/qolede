@@ -27,6 +27,7 @@ import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が
 import { MEASURE_LABEL, MEASURE_MIN, MEASURE_POINTS, measureCsv, measureValues } from './point-measure';   // 【追加 0.1072】
 import type { MeasureKind, MeasureResult } from './point-measure';
 import { ProfileView, bandCsv, extractBand, shiftLine } from './point-profile';   // 【追加 0.1073】
+import type { ProfilePaint } from './point-profile';
 import { NO_DIFF, diffRgb } from './point-compare';   // 【追加 0.1074】
 import { ComparePanel } from './point-compare-panel';
 import { cropKeep, epsgOf, lasBytes, pointsCsv } from './point-crop';   // 【追加 0.1076】【変更 0.9811】cropKeep
@@ -690,10 +691,10 @@ export const PointView = {
     const auto = htmlEl('button', undefined, '自動'); auto.type = 'button'; auto.title = '上と下の外れ (2% ずつ) を除いた範囲にする';
     auto.addEventListener('click', () => {
       if (P.mode === 'height') {
-        const r = percentileRange(ps.pos, ps.n, 3, 2, ps.min[2] - ps.org[2], ps.max[2] - ps.org[2], 0.02, 0.02);
+        const r = percentileRange(ps.pos, ps.n, 3, 2, ps.min[2] - ps.org[2], ps.max[2] - ps.org[2], 0.02, 0.02, ps.pos);
         if (r) setRange([r[0] + ps.org[2], r[1] + ps.org[2]]);
       } else if (P.mode === 'inten' && ps.inten) {
-        const r = percentileRange(ps.inten, ps.n, 1, 0, 0, 1, 0.02, 0.02);
+        const r = percentileRange(ps.inten, ps.n, 1, 0, 0, 1, 0.02, 0.02, ps.pos);
         if (r) setRange(r);
       }
     });
@@ -711,7 +712,7 @@ export const PointView = {
     panel.appendChild(rb);
     // 分類
     if (ps.cls) {
-      const cnt = classCounts(ps.cls, ps.n);
+      const cnt = classCounts(ps.cls, ps.n, ps.pos);
       const cb = htmlEl('div', 'pv-sec');
       const ct = htmlEl('div', 'pv-sec-title', '分類 (点の数)');
       const boxes: [number, HTMLInputElement][] = [];
@@ -1609,15 +1610,13 @@ export const PointView = {
     P.showHint();
     P.openProfile();
   },
-  /** 点の色 (今の色の付け方。断面図が使う) */
-  pointColor(i: number): [number, number, number] {
+  /** 点の色の付け方 (今のもの。断面図が使う)。【変更 0.11971】点ごとの色は rust/kernels の pf_draw が決める */
+  profilePaint(): ProfilePaint {
     const P = PointView, ps = P.ps as PointSet;
-    if (P.mode === 'diff') return diffRgb(P.diff ? P.diff[i] : NO_DIFF, P.cmpTol);   // 【追加 0.1074】
-    if (P.mode === 'rgb' && ps.col) return [ps.col[i * 3], ps.col[i * 3 + 1], ps.col[i * 3 + 2]];
-    if (P.mode === 'class') return classColor(ps.cls ? ps.cls[i] : 0);
-    const [lo, hi] = P.colorRange(), span = Math.max(hi - lo, 1e-9);
-    if (P.mode === 'inten') { const g = Math.round((Math.max(0, Math.min(1, ((ps.inten ? ps.inten[i] : 0.5) - lo) / span)) * 0.9 + 0.1) * 255); return [g, g, g]; }
-    return rampRgb((ps.pos[i * 3 + 2] + ps.org[2] - lo) / span);
+    const [lo, hi] = P.colorRange();
+    const [mode, data]: [ProfilePaint['mode'], ProfilePaint['data']] = P.mode === 'diff' ? [4, P.diff] : P.mode === 'rgb' && ps.col ? [0, ps.col]
+      : P.mode === 'class' ? [3, ps.cls] : P.mode === 'inten' ? [2, ps.inten] : [1, null];
+    return { mode, data, lo, hi, tol: P.cmpTol, table: classTable(new Set()) };
   },
   // 2 点の間の断面の図を開く
   openProfile() {
@@ -1627,7 +1626,7 @@ export const PointView = {
     const f = (v: number) => v.toLocaleString('ja-JP', { maximumFractionDigits: 2 });
     P.prof = new ProfileView(wrap, {
       unit: P.unit, org: ps.org, width: P.profW,
-      color: i => P.pointColor(i),
+      pos: ps.pos, paint: () => P.profilePaint(),
       dark: () => P.dark,
       title: () => {
         const A = P.profA as number[], B = P.profB as number[];

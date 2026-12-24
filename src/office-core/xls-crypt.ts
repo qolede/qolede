@@ -91,10 +91,6 @@ function xorKey(password: string, want: number): Uint8Array | null {
   return withKernels((k, put) => k.xls_xor_key(put(utf16Bytes(password)).ptr, password.length) === want ? takeResult(k) : null);
 }
 
-// 暗号化されないレコード ([MS-XLS] 2.2.10): BOF・FILEPASS・USREXCL・FILELOCK・INTERFACEHDR・RRDINFO・RRDHEAD
-const PLAIN_RECORDS = new Set([0x0809, 0x002F, 0x0194, 0x0195, 0x00E1, 0x0196, 0x0138]);
-const BOUNDSHEET8 = 0x0085;
-
 /** 流れのはじめ (BOF の次から) に FILEPASS があるか。あればその中身の位置 */
 export function findFilePass(wb: Uint8Array): { off: number; len: number } | null {
   let p = 0;
@@ -158,29 +154,15 @@ export function decryptXlsWorkbook(wb: Uint8Array, password = XLS_DEFAULT_PASSWO
     } else return null;
   } else return null;
 
-  // どのバイトを解くか: 1 = 解く、2 = 解く (BOUNDSHEET8 の残り。XOR の並びの位置がずれる)、0 = そのまま
-  const out = wb.slice();
-  const mark = new Uint8Array(wb.length);
-  let p = 0;
-  while (p + 4 <= wb.length) {
-    const type = wb[p] | (wb[p + 1] << 8), len = wb[p + 2] | (wb[p + 3] << 8);
-    const s = p + 4, e = Math.min(wb.length, s + len);
-    if (type === 0x002F) { out[p] = out[p + 1] = 0; out.fill(0, s, e); }   // FILEPASS は消す (種類 0・中身 0。長さは残す)
-    else if (PLAIN_RECORDS.has(type)) { /* そのまま */ }
-    else if (type === BOUNDSHEET8) mark.fill(2, Math.min(e, s + 4), e);
-    else mark.fill(1, s, e);
-    p = s + len;
-  }
-  // 【変更 0.9821】RC4 (1,024 バイトごとに鍵を作り直す) と XOR は rust/kernels の office_rc4・xls_xor
-  if (keyFor) officeRc4(out, mark, 0, 1024, keyFor);
-  else if (xor) {
-    // XOR: 解く所のひと続きごとに、並びの位置を (続きの終わりの位置) % 16 から始める (BOUNDSHEET8 の残りは + 4)
-    withKernels((k, put) => {
-      const w = put(wb), m = put(mark), o = put(out), x = put(xor!);
-      k.xls_xor(w.ptr, m.ptr, o.ptr, wb.length, x.ptr);
-      out.set(new Uint8Array(k.memory.buffer, o.ptr, o.len));
-    });
-  }
+  // 【変更 0.11973】どのバイトを解くかの印付けから復号まで rust/kernels の xls_unlock (text_calc.rs)。RC4 は 1,024 バイトごとに鍵を作り直す
+  const spec = keyFor?.spec, key = spec ? spec.base : xor;
+  if (!key) return null;
+  const out = new Uint8Array(wb.length);
+  withKernels((k, put) => {
+    const w = put(wb), o = put(wb), x = put(key);
+    k.xls_unlock(w.ptr, o.ptr, wb.length, spec ? spec.mode : 2, x.ptr, x.len, spec ? spec.bits : 0);
+    out.set(new Uint8Array(k.memory.buffer, o.ptr, o.len));
+  });
   return out;
 }
 

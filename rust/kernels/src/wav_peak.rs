@@ -65,3 +65,40 @@ pub unsafe extern "C" fn wav_peak_i16(s: *const i16, n: usize, channels: usize) 
     while i < s.len() { let v = s[i] as f64 / 32768.0; if v < mn { mn = v; } if v > mx { mx = v; } if channels == 0 { break; } i += channels; }
     OUT_F64 = vec![mn, mx];
 }
+
+/// 【追加 0.11972】展開した音 (MP3 など、f32 の n 個) を cols 列に分け、列ごとの最小・最大 (0 から始める。列の中は 4,096 か所ほどを飛ばして見る)。
+/// 長い音をまるごと写さずに済むよう、c0〜c1 列の分だけを見る (p は c0 列の始まりから len 個)。RESULT = その列の最小・最大 (f32)
+#[no_mangle]
+pub unsafe extern "C" fn wav_cols(p: *const f32, len: usize, n: usize, cols: usize, c0: usize, c1: usize) {
+    let s: &[f32] = if len == 0 { &[] } else { std::slice::from_raw_parts(p, len) };
+    let (mut lo, mut hi) = (Vec::with_capacity((c1 - c0) * 8), Vec::with_capacity((c1 - c0) * 4));
+    let (nf, cf) = (n as f64, cols as f64);
+    let base = (c0 as f64 * nf / cf).floor() as usize;
+    for c in c0..c1 {
+        let a = (c as f64 * nf / cf).floor() as usize;
+        let b = (a + 1).max(((c + 1) as f64 * nf / cf).floor() as usize);
+        let (mut mn, mut mx) = (0f32, 0f32);
+        for &v in s[(a - base).min(len)..(b - base).min(len)].iter().step_by(1 + ((b - a) >> 12)) { if v < mn { mn = v; } if v > mx { mx = v; } }
+        lo.extend_from_slice(&mn.to_le_bytes()); hi.extend_from_slice(&mx.to_le_bytes());
+    }
+    lo.extend(hi);
+    crate::set_result(lo);
+}
+/// 【追加 0.11972】波形 (最小 cols 個・最大 cols 個の f32) を描く幅の n 列に減らす。F64 = [いちばん大きい所に合わせる倍率 (8 倍まで), 最小 n 個, 最大 n 個]
+#[no_mangle]
+pub unsafe extern "C" fn wav_draw(p: *const f32, cols: usize, n: usize) {
+    let s: &[f32] = if cols == 0 { &[] } else { std::slice::from_raw_parts(p, cols * 2) };
+    let (lo, hi) = s.split_at(cols);
+    let mut o = vec![0.0; n * 2 + 1];
+    let mut peak = 0f64;
+    for i in 0..n {
+        let a = (i as f64 * cols as f64 / n as f64).floor() as usize;
+        let b = (a + 1).max(((i + 1) as f64 * cols as f64 / n as f64).floor() as usize).min(cols);
+        let mn = lo[a.min(b)..b].iter().fold(0f32, |m, &v| if v < m { v } else { m });
+        let mx = hi[a.min(b)..b].iter().fold(0f32, |m, &v| if v > m { v } else { m });
+        o[1 + i] = mn as f64; o[1 + n + i] = mx as f64;
+        peak = peak.max(-(mn as f64)).max(mx as f64);
+    }
+    o[0] = if peak > 0.0 { (1.0 / peak).min(8.0) } else { 1.0 };
+    OUT_F64 = o;
+}

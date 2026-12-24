@@ -2,6 +2,7 @@
 // jdhuff・jdphuff・jdarith・jdlhuff・jdlossls・jidctint の islow・jdsample の fancy upsampling・jdcolor を写したもの) をそのまま写した。
 // JS の数の扱い (Int16Array に入れたときの桁あふれ、32 ビットの掛け算・ずらし) も同じにしたので、画素は 1 つも違わない。
 // 壊れた入力: 1 つ目の走査を読んだ後なら、そこまでの絵と知らせを返す。それより前なら失敗の理由を返す。
+use crate::jsnum::js_round;
 use crate::{bytes, set_result};
 
 const NATURAL: [u8; 80] = [   // ジグザグの順 → 8×8 の位置。64 から先は 63 (壊れた入力で k が 63 を越えても範囲の外を引かないための埋め)
@@ -796,5 +797,49 @@ pub unsafe extern "C" fn jpeg_decode(data: *const u8, len: usize, max_pixels: f6
             0
         }
         Err(why) => { set_result(why.into_bytes()); 1 }
+    }
+}
+
+/// 【追加 0.11971】復号して RGBA (8 ビット) にする。0 = できた (F64 = 幅・高さ、result = 画素)、1 = 読めない (result に理由の UTF-8)。
+/// tiff = 0: 写真の予備 (jpeg-fallback.ts の to8bit・jpegToRgba、0.11951 まで)。4 成分は Adobe の反転 CMYK として、合わせた値で RGB に。
+/// tiff = 1: TIFF の中の JPEG (tiff-decoder.ts の kernelJpegRgba)。4 成分は、復号の結果が CMYK か cmyk = 1 (Photometric 5) なら、インクの量のままの CMYK として
+/// R = (255 − C) × (255 − K) / 255 で RGB に。どちらも 8 ビットでない値は最大値で 0〜255 に縮める
+/// # Safety
+/// data は len バイト
+#[no_mangle]
+pub unsafe extern "C" fn jpeg_rgba(data: *const u8, len: usize, max_pixels: f64, tiff: u32, cmyk: u32) -> i32 {
+    let o = match decode(bytes(data, len), max_pixels) { Ok(o) => o, Err(why) => { set_result(why.into_bytes()); return 1; } };
+    let (n, nc, max) = (o.w * o.h, o.nc, o.maxval as u32);
+    // 標本の値 → 0〜255 の表 (値は最大 16 ビット)
+    let top = match &o.data { Plane::B(_) => 256, Plane::W(_) => 65536 };
+    let lut: Vec<u8> = (0..top as u32).map(|v| {
+        if max == 255 && (tiff != 0 || top == 256) || max == 0 { v.min(255) as u8 }
+        else if tiff != 0 { js_round(v as f64 * (255.0 / max as f64)).min(255.0) as u8 }
+        else { ((v * 255 + (max >> 1)) / max) as u8 }
+    }).collect();
+    let mut out = Vec::with_capacity(n * 4);
+    match &o.data {
+        Plane::B(d) => to_rgba(d.iter().map(|&v| lut[v as usize]), nc, n, tiff != 0, tiff == 0 || o.space == 2 || cmyk != 0, &mut out),
+        Plane::W(d) => to_rgba(d.iter().map(|&v| lut[v as usize]), nc, n, tiff != 0, tiff == 0 || o.space == 2 || cmyk != 0, &mut out),
+    }
+    crate::OUT_F64 = vec![o.w as f64, o.h as f64];
+    set_result(out);
+    0
+}
+/// nc 成分ずつの値 d を n 画素の RGBA に。ink = 4 成分の値がインクの量 (多いほど濃い)、mul = 4 成分を CMYK として合わせる
+fn to_rgba(mut d: impl Iterator<Item = u8>, nc: usize, n: usize, ink: bool, mul: bool, out: &mut Vec<u8>) {
+    let mut px = [0u8; 4];
+    for _ in 0..n {
+        for v in px.iter_mut().take(nc) { *v = d.next().unwrap_or(0); }
+        let c = match nc {
+            1 => [px[0]; 3],
+            4 if mul => {
+                let q = if ink { px.map(|v| 255 - v) } else { px };
+                let m = |v: u8| ((v as u32 * q[3] as u32 * 2 + 255) / 510) as u8;   // v × K ÷ 255 の四捨五入 (ちょうど半分にはならない)
+                [m(q[0]), m(q[1]), m(q[2])]
+            }
+            _ => [px[0], px[1], px[2]],
+        };
+        out.extend_from_slice(&[c[0], c[1], c[2], 255]);
     }
 }
