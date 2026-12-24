@@ -235,68 +235,9 @@ fn icontains(b: &[u8], name: &[u8]) -> bool { b.len() >= name.len() && b.windows
 
 // ---- 文字を戻す (p21StripQuotes + p21DecodeStepString の iso の写し。UTF-16 の単位で) ----
 fn to_u16(b: &[u8]) -> Vec<u16> { String::from_utf8_lossy(b).encode_utf16().collect() }
-fn is_ws16(c: u16) -> bool { matches!(c, 9..=13 | 32 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff) }   // JS の空白文字か
-fn trim16(s: &[u16]) -> &[u16] {   // UTF-16 の列の前後の空白を除く (JS の trim)
-    let mut a = 0;
-    let mut b = s.len();
-    while a < b && is_ws16(s[a]) { a += 1; }
-    while b > a && is_ws16(s[b - 1]) { b -= 1; }
-    &s[a..b]
-}
-fn starts16(s: &[u16], i: usize, p: &str) -> bool { let p: Vec<u16> = p.encode_utf16().collect(); i <= s.len() && s.len() - i >= p.len() && s[i..i + p.len()] == p[..] }   // s の位置 i から p で始まるか
-fn index16(s: &[u16], from: usize, p: &str) -> Option<usize> { (from..s.len()).find(|&i| starts16(s, i, p)) }   // 位置 from 以降で p が最初に現れる位置
-fn hex_of(s: &[u16]) -> Option<u32> { let mut v = 0u32; for &c in s { v = v * 16 + char::from_u32(c as u32)?.to_digit(16)?; } Some(v) }
+use crate::p21_text::{decode16, is_ws16, strip_quotes16, trim16};
 /// P21Reader.unquote (p21Unquote(s, true))
-fn unquote(b: &[u8]) -> Vec<u16> {
-    let u = to_u16(b);
-    let mut s: Vec<u16> = trim16(&u).to_vec();
-    if s.len() >= 2 && s[0] == 39 && s[s.len() - 1] == 39 { s = s[1..s.len() - 1].to_vec(); }
-    if !s.contains(&92) && !s.windows(2).any(|w| w == [39, 39]) { return s; }
-    let mut sb: Vec<u16> = Vec::new();
-    let mut i = 0;
-    while i < s.len() {
-        if i == 0 && starts16(&s, 0, "\\'") && s.len() >= 4 && s[s.len() - 2] == 92 && s[s.len() - 1] == 39 { s = s[2..s.len() - 2].to_vec(); continue; }
-        if starts16(&s, i, "\\\\") { sb.push(92); i += 2; continue; }
-        if starts16(&s, i, "\\S\\") && i + 3 < s.len() { sb.push((s[i + 3] & 0x7f) + 0x80); i += 4; continue; }
-        if i + 4 <= s.len() && s[i] == 92 && s[i + 1] == 80 && (65..=73).contains(&s[i + 2]) && s[i + 3] == 92 { i += 4; continue; }
-        if starts16(&s, i, "\\X2\\") {
-            let end = match index16(&s, i + 4, "\\X0\\") { None => { sb.extend_from_slice(&s[i..]); break; } Some(e) => e };
-            let hex = &s[i + 4..end];
-            let mut j = 0;
-            while j + 3 < hex.len() {
-                let hx = &hex[j..j + 4];
-                match hex_of(hx) { Some(v) => sb.push(v as u16), None => sb.extend_from_slice(hx) }
-                j += 4;
-            }
-            i = end + 4;
-        } else if starts16(&s, i, "\\X4\\") {
-            let end = match index16(&s, i + 4, "\\X0\\") { None => { sb.extend_from_slice(&s[i..]); break; } Some(e) => e };
-            let hex = &s[i + 4..end];
-            let mut j = 0;
-            while j + 7 < hex.len() {
-                let hx = &hex[j..j + 8];
-                match hex_of(hx) {
-                    Some(cp) if cp <= 0x10FFFF => {
-                        if cp >= 0x10000 { let c = cp - 0x10000; sb.push(0xD800 + (c >> 10) as u16); sb.push(0xDC00 + (c & 0x3ff) as u16); } else { sb.push(cp as u16); }
-                    }
-                    _ => sb.extend_from_slice(hx),
-                }
-                j += 8;
-            }
-            i = end + 4;
-        } else if starts16(&s, i, "\\X\\") && i + 5 <= s.len() && hex_of(&s[i + 3..i + 5]).is_some() {
-            sb.push(hex_of(&s[i + 3..i + 5]).unwrap() as u16);
-            i += 5;
-        } else if s[i] == 39 && i + 1 < s.len() && s[i + 1] == 39 {
-            sb.push(39);
-            i += 2;
-        } else {
-            sb.push(s[i]);
-            i += 1;
-        }
-    }
-    sb
-}
+fn unquote(b: &[u8]) -> Vec<u16> { decode16(strip_quotes16(&to_u16(b)), true, false) }
 /// /^\s*([-+0-9.eE]+)\s*,\s*([-+0-9.eE]+)\s*$/ (UTF-16)
 fn two_nums(s: &[u16]) -> Option<(f64, f64)> {
     let num = |c: u16| (48..=57).contains(&c) || c == 45 || c == 43 || c == 46 || c == 101 || c == 69;

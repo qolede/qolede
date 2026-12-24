@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { readCfb } from '../../src/office-core/cfb';
 import { readXls } from '../../src/office-core/xls';
 import type { Cfb } from '../../src/office-core/cfb';
-import { Rc4Cipher, cryptoApiKey, decryptXlsWorkbook, findFilePass, md5Digest, sha1Digest, xorVerifier, XLS_DEFAULT_PASSWORD } from '../../src/office-core/xls-crypt';
+import { Rc4Cipher, cryptoApiKey, decryptXlsWorkbook, findFilePass, md5Digest, sha1Digest, XLS_DEFAULT_PASSWORD } from '../../src/office-core/xls-crypt';
+import { xorVerifier } from './ref/small-11946/xls-crypt';
 
 const FX = path.resolve(__dirname, '../fixtures/offcrypto');
 const has = fs.existsSync(path.join(FX, 'plain.xls'));

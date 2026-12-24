@@ -4,6 +4,7 @@
 //   ただし用紙を原点から離して置いた図面 (外ケーブル①② など) もあり、その位置の記録はまだ分からない。そこで「原点を中心にした用紙」・
 //   「左下を原点に置いた用紙」・「図形全体」の 3 つの範囲で図形を縮小画像の大きさに描き、縮小画像の線とどれだけ重なるか (F 値) を比べて、用紙が負けなければ用紙にする
 import { CadArc, CadCircle, CadEntity, CadLine, CadPolyline, Bounds2D } from './model';
+import { FlatBuf, flatF64 } from './cad-flat';   // 【追加 0.11944】
 import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.6941】
 
 export type ThumbSeg = [number, number, number, number];   // 【変更 0.4402】下の 4 つの関数も export (thumb-compare が DWG・DXF の縮小画像との見比べに使う)
@@ -14,37 +15,25 @@ export function segments(ents: CadEntity[]): ThumbSeg[] {
   for (let i = 0; i < f.length; i += 4) out.push([f[i], f[i + 1], f[i + 2], f[i + 3]]);
   return out;
 }
-/** 【変更 0.6941】segments の中身。線分を 4 つずつの数の並びにする (部品に渡すのに組を作らない。0.6940 までは組の並び) */
-function segFlat(ents: CadEntity[]): number[] {
-  const out: number[] = [];
-  const arc = (cx: number, cy: number, r: number, a0: number, sw: number) => {   // 円弧を短い線に分けて出す
-    const n = Math.max(2, Math.ceil(Math.abs(sw) / (Math.PI / 6)));   // 【修正 0.1791】30° ずつ (sw はラジアン)。0.1781 は sw を度と見て 30 で割り、円をいつも 2 分割 (直径を往復する線) にしていた
-    let px = cx + r * Math.cos(a0), py = cy + r * Math.sin(a0);
-    for (let k = 1; k <= n; k++) {
-      const a = a0 + sw * k / n, x = cx + r * Math.cos(a), y = cy + r * Math.sin(a);
-      out.push(px, py, x, y); px = x; py = y;
-    }
-  };
+/** segments の中身。線分を 4 つずつの数の並びにする (【変更 0.11944】計算は rust/kernels の cad_flat.rs の cad_segs。ここは図形の数を拾うだけ) */
+function segFlat(ents: CadEntity[]): Float64Array {
+  const b = new FlatBuf();
   for (const e of ents) {
-    if (e instanceof CadLine) out.push(e.startPt.x, e.startPt.y, e.endPt.x, e.endPt.y);
+    if (e instanceof CadLine) b.push(0, 0, 2, e.startPt.x, e.startPt.y, e.endPt.x, e.endPt.y);
     else if (e instanceof CadPolyline) {
       const v = e.verticesArr;
-      for (let k = 1; k < v.length; k++) out.push(v[k - 1].point.x, v[k - 1].point.y, v[k].point.x, v[k].point.y);
-      if (e.closedFlag && v.length > 2) out.push(v[v.length - 1].point.x, v[v.length - 1].point.y, v[0].point.x, v[0].point.y);
-    } else if (e instanceof CadArc) {
-      const a0 = (e.isCw ? e.ea : e.sa) * Math.PI / 180, a1 = (e.isCw ? e.sa : e.ea) * Math.PI / 180;
-      let sw = ((a1 - a0) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
-      if (sw < 1e-9) sw = 2 * Math.PI;
-      arc(e.centerPt.x, e.centerPt.y, e.r, a0, sw);
-    } else if (e instanceof CadCircle) arc(e.centerPt.x, e.centerPt.y, e.r, 0, 2 * Math.PI);
+      b.push(0, e.closedFlag ? 1 : 0, v.length);
+      b.room(v.length * 2);
+      for (const q of v) { b.d[b.n++] = q.point.x; b.d[b.n++] = q.point.y; }
+    } else if (e instanceof CadArc) b.push(1, e.centerPt.x, e.centerPt.y, e.r, e.sa, e.ea, e.isCw ? 1 : 0);
+    else if (e instanceof CadCircle) b.push(2, e.centerPt.x, e.centerPt.y, e.r);
     else {
-      let b: Bounds2D | null = null;
-      try { b = e.bounds(); } catch { b = null; }
-      if (!b || !Number.isFinite(b.minX) || !Number.isFinite(b.maxX) || !Number.isFinite(b.minY) || !Number.isFinite(b.maxY)) continue;
-      out.push(b.minX, b.minY, b.maxX, b.minY, b.maxX, b.minY, b.maxX, b.maxY, b.maxX, b.maxY, b.minX, b.maxY, b.minX, b.maxY, b.minX, b.minY);
+      let q: Bounds2D | null = null;
+      try { q = e.bounds(); } catch { q = null; }
+      if (q) b.push(3, q.minX, q.minY, q.maxX, q.maxY);
     }
   }
-  return out;
+  return flatF64(b, (k, p, n) => k.cad_segs(p, n));
 }
 
 // 【変更 0.6941】画素を数える・描く・太らせる・重なりを数える所は rust/kernels (dcz_doc.rs の thumb_mask・thumb_rasterize・thumb_dilate・
@@ -83,7 +72,7 @@ export function dilate(m: Uint8Array, W: number, H: number): Uint8Array {
 export interface DczPaperScore { paper: number; corner: number; extents: number }
 // 図形を縮小画像の大きさに描き、縮小画像の線との重なり (F 値) を 3 つの置き方で測る
 export function dczPaperScore(thumb: { width: number; height: number; rgba: ArrayLike<number> }, ents: CadEntity[], paper: Bounds2D, extents: Bounds2D): DczPaperScore {
-  const W = thumb.width, H = thumb.height, S = new Float64Array(segFlat(ents));
+  const W = thumb.width, H = thumb.height, S = segFlat(ents);
   const corner = new Bounds2D(0, 0, paper.width(), paper.height());
   const wins = new Float64Array([paper, corner, extents].flatMap(b => [b.minX, b.minY, b.maxX, b.maxY]));
   const f = withKernels((k, put) => {

@@ -1,5 +1,6 @@
 import { Bounds2D, CadSpline, CadViewport, Point2D } from './model';
-import { kernelsF64, openKernels } from '../common/kernels';
+import { FlatBuf, withFlat } from './cad-flat';   // 【追加 0.11944】
+import { kernelsF64, openKernels, takeF64 } from '../common/kernels';
 import type { KernelsExports } from '../common/kernels';
 let fitK: KernelsExports | null = null;   // 【追加 0.11111】通過点のスプラインの部品
 // =================================================================================================
@@ -104,46 +105,24 @@ export class SplineEvaluator { // mathacad/transform/SplineEvaluator.java
     return result;
   }
   // -------------------------------------------------------------------------------------------------
+  // 【変更 0.11944】計算 (De Boor の方法・有理の重み・標本の数) は rust/kernels の cad_flat.rs (cad_spline_eval)。制御点・ノット・重みを渡し、点を受け取る。
+  //   次数が 1〜10 の整数でない・ノットが足りないときは制御点を、数でない値があれば数の制御点だけを結ぶ。0.11943 までの式は tests/unit/ref/cad-11944/transform.ts
   static _evaluateUncached(spline: CadSpline): Point2D[] {
-    const controlPoints = spline.controlPoints();
-    if (controlPoints.length === 0) {
-      return spline.fitPoints().length === 0 ? [] : spline.fitPoints();
-    }
-    const knots = spline.knots();
-    const degree = spline.degree();
-    const n = controlPoints.length;
-    // 【修正 0.185】次数が 1〜10 の整数でなければ制御点を結ぶだけにする (負の次数で例外になっていた)
-    if (!Number.isInteger(degree) || degree < 1 || degree > 10) return controlPoints;
-    if (!knots || knots.length < n + degree + 1) {
-      // ノットベクトルが不足している場合は制御点を直接結ぶ
-      return controlPoints;
-    }
-    // 【追加 0.5651】ノット・制御点に数でない値 (NaN・無限大) があれば、ノットが足りないときと同じく制御点を結ぶ (数の制御点だけ)。
-    //   0.5641 までは de Boor の計算がすべて NaN になり、曲線が丸ごと描かれなかった (壊した DXF の SPLINE・HELIX で見つけた。
-    //   ノット 1 つ・制御点 1 つが読めないだけで消えた。誤り・安定のレビュー 14 巡目 1 回目)
-    let finite = true;
-    for (let i = 0; i < n + degree + 1 && finite; i++) finite = Number.isFinite(knots[i]);
-    for (let i = 0; i < n && finite; i++) finite = Number.isFinite(controlPoints[i].x) && Number.isFinite(controlPoints[i].y);
-    if (!finite) return controlPoints.filter(p => Number.isFinite(p.x) && Number.isFinite(p.y));
-    const tMin = knots[degree];
-    const tMax = knots[n];
-    const samples = Math.min(Math.max(n * 8, 64), 20000);
-    // 【追加 0.706】有理スプラインは重みで同次座標にして評価する (重みが無ければ今までどおり)
-    const w = spline.weights && spline.weights.length === n ? spline.weights : null;   // 【修正 0.185】上限 (制御点がとても多いと固まった)
-    // 【変更 0.857】同次座標の配列は曲線 1 本につき 1 回だけ作る。0.802 までは標本 1 点ごとに全制御点ぶんを作り直したので、
-    // 制御点 2 万個の有理スプライン 1 本 (540 KB の DXF) で 21 秒、画面が固まった (描くたびに。0.802 のレビューの C6)
-    const hp = w ? controlPoints.map((p, i) => new Point2D(p.x * w[i], p.y * w[i])) : null;
-    const wp = w ? w.map(v => new Point2D(v, 0)) : null;
-    const result: Point2D[] = [];
-    for (let i = 0; i <= samples; i++) {
-      let t = tMin + (tMax - tMin) * i / samples;
-      t = Math.max(tMin, Math.min(tMax - 1e-10, t));
-      if (hp && wp) {
-        const a = this.deBoor(degree, knots, hp, t), b = this.deBoor(degree, knots, wp, t);
-        result.push(b.x !== 0 ? new Point2D(a.x / b.x, a.y / b.x) : a);
-      } else result.push(this.deBoor(degree, knots, controlPoints, t));
-    }
-    return result;
+    const cp = spline.controlPoints();
+    if (cp.length === 0) return spline.fitPoints().length === 0 ? [] : spline.fitPoints();
+    const knots = spline.knots() || [], w = spline.weights && spline.weights.length === cp.length ? spline.weights : [];
+    const b = new FlatBuf();
+    b.room(4 + knots.length + cp.length * 3);
+    b.push(spline.degree(), cp.length, knots.length, w.length);
+    for (const v of knots) b.d[b.n++] = v;
+    b.points(cp);
+    for (const v of w) b.d[b.n++] = v;
+    const o = withFlat(b, (k, p, n) => { const r = k.cad_spline_eval(p, n); return r === 2 ? takeF64(k) : r; });
+    if (o === 0) return cp;
+    if (o === 1) return cp.filter(p => Number.isFinite(p.x) && Number.isFinite(p.y));
+    const F = o as Float64Array, out: Point2D[] = [];
+    for (let i = 0; i < F.length; i += 2) out.push(new Point2D(F[i], F[i + 1]));
+    return out;
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.968】通過点 (フィットポイント) だけで書かれたスプラインを、その点を通る 3 次の B スプライン (制御点とノット) にする。
@@ -180,50 +159,6 @@ export class SplineEvaluator { // mathacad/transform/SplineEvaluator.java
     const nk = F[1], knots = Array.from(F.subarray(2, 2 + nk)), nc = F[2 + nk], ctrl: Point2D[] = new Array(nc);
     for (let i = 0, j = 3 + nk; i < nc; i++, j += 3) ctrl[i] = F[j] ? fit[F[j] - 1] : new Point2D(F[j + 1], F[j + 2]);
     return { knots, ctrl };
-  }
-  // -------------------------------------------------------------------------------------------------
-  // 【追加 0.706】有理の De Boor: (x·w, y·w, w) を同じ漸化式で混ぜ、最後に w で割る (DXF の SPLINE の 41。0.680 のレビューの DXF の有理スプライン)
-  static deBoorRational(degree: number, knots: number[], cp: Point2D[], wts: number[], t: number) {
-    const hp = cp.map((p, i) => new Point2D(p.x * wts[i], p.y * wts[i]));
-    const wp = wts.map(v => new Point2D(v, 0));
-    const a = this.deBoor(degree, knots, hp, t), b = this.deBoor(degree, knots, wp, t);
-    return b.x !== 0 ? new Point2D(a.x / b.x, a.y / b.x) : a;
-  }
-  // De Boor の方法
-  static _dx = new Float64Array(16);
-  static _dy = new Float64Array(16);
-  static deBoor(degree: number, knots: number[], controlPoints: Point2D[], t: number) {   // B スプラインの t の点 (de Boor の方法)
-    const n = controlPoints.length;
-    let k = degree;
-    // 【性能改善 0.185】区間は二分探索で探す (0.184 は先頭から順に見ていた)。
-    // knots[i] <= t となる最大の i を探し、t < knots[i + 1] なら採る。ノットは昇順なので結果は同じ。
-    {
-      let lo = degree, hi = n - 1;
-      if (lo <= hi && t >= knots[lo]) {
-        while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (knots[mid] <= t) lo = mid; else hi = mid - 1; }
-        if (t < knots[lo + 1]) k = lo;
-      }
-    }
-    // 【変更 0.8371】途中の点は使い回す 2 本の数の並び (dx・dy) に置く。0.8361 までは標本 1 点ごとに [x, y] の配列を次数 + 1 個作った
-    //   (図面を開いて最初に描くときの本体の止まりの一部。計算の順は同じなので結果は同じ)
-    let dx = SplineEvaluator._dx, dy = SplineEvaluator._dy;
-    if (dx.length < degree + 1) { dx = SplineEvaluator._dx = new Float64Array(degree + 1); dy = SplineEvaluator._dy = new Float64Array(degree + 1); }
-    for (let j = 0; j <= degree; j++) {
-      const idx = Math.max(0, Math.min(n - 1, k - degree + j));
-      dx[j] = controlPoints[idx].x;
-      dy[j] = controlPoints[idx].y;
-    }
-    for (let r = 1; r <= degree; r++) {
-      for (let j = degree; j >= r; j--) {
-        const idx = k - degree + j;
-        const denom = knots[idx + degree - r + 1] - knots[idx];
-        if (Math.abs(denom) < 1e-12) continue;
-        const alpha = (t - knots[idx]) / denom;
-        dx[j] = (1 - alpha) * dx[j - 1] + alpha * dx[j];
-        dy[j] = (1 - alpha) * dy[j - 1] + alpha * dy[j];
-      }
-    }
-    return new Point2D(dx[degree], dy[degree]);
   }
 }
 // =================================================================================================

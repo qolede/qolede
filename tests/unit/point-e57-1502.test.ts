@@ -1,7 +1,7 @@
 // 【追加 0.1502】E57 のビットで詰めた整数の取り出し (E57Stream.feed) を速くした直しが、0.1501 と同じ値を出すことの試験。
-// old は 0.1501 の整数の取り出しをそのまま写したもの。【変更 0.1595】取り出しは rust/kernels (WebAssembly) になった
+// 【変更 0.11941】E57Stream は rust/kernels の pts_e57.rs に移したので、凍結した版 (ref/points-11941) と e57_unpack を試す。old は 0.1501 の整数の取り出しをそのまま写したもの。【変更 0.1595】取り出しは rust/kernels (WebAssembly) になった
 import { describe, expect, test } from 'vitest';
-import { E57Stream } from '../../src/app/formats/points/point-read';
+import { E57Stream } from './ref/points-11941/point-read';
 
 class Old {
   acc = 0; nb = 0; vals: number[] = [];

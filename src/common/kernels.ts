@@ -38,6 +38,89 @@ export interface KernelsExports {
   e57_unpack(data: number, len: number, bits: number, a0: number, a1: number, nb: number): number;   // 【追加 0.1595】
   e57_acc(i: number): number;
   e57_nb(): number;
+  pe_scan(d: number, n: number): void;   // 【追加 0.11941】E57 の走査を 1 つ始める (pts_e57.rs。点群ごとに起こした部品で使う)
+  pe_feed(b: number, n: number): number;
+  pe_const(lot: number): number;
+  pe_state(i: number): number;
+  ig_begin(lim: number): void;   // 【追加 0.11943】IFC の頂点の束・線形・最初に見せる範囲・断面の面・階の高さ (ifc_geom.rs)
+  ig_free(): void;
+  ig_elem(): void;
+  ig_in(nf: number, ni: number): number;
+  ig_in_idx(): number;
+  ig_part(ord: number, m: number): void;
+  ig_reserve(ord: number, pos: number, nrm: number, rgba: number, nv: number, alpha: number): void;
+  ig_parts(): number;
+  ig_full(p: number): number;
+  ig_commit(p: number): void;
+  ig_box(): number;
+  ig_out(a: number, k: number): number;
+  ig_clear(a: number): void;
+  ig_align(p: number, n: number, c: number, w: number): void;
+  ig_main_box(e: number, n: number): number;
+  iv_station(d: number, n: number, at: number): void;
+  iv_span(b: number): void;
+  iv_clip(a: number, v: number, has: number, d: number, nd: number): void;
+  iv_storeys(v: number, n: number): void;
+  cad_spline_eval(p: number, n: number): number;   // 【追加 0.11944】図形の並びから計算する小さな処理 (cad_flat.rs)
+  cad_curve_pts(p: number, n: number): void;
+  cad_ellipse_pts(g: number): void;
+  cad_ellipse_ent(g: number): number;
+  cad_pieces(p: number, n: number, n0: number, max: number): void;
+  cad_geo_lines_begin(a: number, max: number): void;
+  cad_geo_lines_add(p: number, n: number): number;
+  cad_geo_lines_end(): void;
+  cad_segs(p: number, n: number): void;
+  cad_frames_begin(x0: number, y0: number, x1: number, y1: number): number;
+  cad_frames_add(p: number, n: number, pass: number): void;
+  cad_frames_cand(pairs: number): number;
+  cad_frames_end(max: number): void;
+  cad_diff_begin(): void;
+  cad_diff_add(p: number, n: number, cur: number): void;
+  cad_diff_end(): void;
+  p21_decode(p: number, n: number, flags: number): void;   // 【追加 0.11945】P21・SFC の値の文字 (p21_text.rs)
+  p21_params(p: number, n: number, sxf: number): void;
+  sxf_at_parse(p: number, pn: number, d: number, dn: number): void;   // 【追加 0.11945】SXF の図面確認 (sxf_check.rs)
+  sxf_dim_note(p: number, pn: number, d: number, n: number): void;
+  sxf_background(p: number, pn: number, seen: number): number;
+  sxf_sheet_begin(w: number, h: number): void;
+  sxf_sheet_word(p: number, n: number): void;
+  sxf_sheet_add(p: number, n: number): void;
+  sxf_sheet_end(): void;
+  json_scan(p: number, n: number): number;   // 【追加 0.11946】JSON の確かめ (json_check.rs)
+  json_error(p: number, n: number): void;
+  json_reindent(p: number, n: number, budget: number): number;
+  xt_shared(p: number, n: number): void;   // 【追加 0.11946】検索・比べ合わせ用の xlsx (xlsx_text.rs)
+  xt_cells(p: number, n: number, fmt: number): void;
+  xt_sheets(w: number, wn: number, r: number, rn: number): void;
+  xt_numfmts(p: number, n: number): void;
+  xt_comments(p: number, n: number): void;
+  point_measure(kind: number, p: number, n: number, ox: number, oy: number, oz: number, ft: number): void;   // 【追加 0.11946】点群の測定 (point_measure.rs)
+  point_measure_csv(s: number, sn: number, c: number, cn: number, p: number, pn: number, ox: number, oy: number, oz: number): void;
+  point_kept_box(pos: number, keep: number, n: number): void;
+  ojpeg_head(p: number, n: number, a: number, an: number): number;   // 【追加 0.11946】旧方式の JPEG の TIFF (ojpeg.rs)
+  ojpeg_build(h: number, hn: number, d: number, dn: number, w: number, ht: number, rst: number): void;
+  ojpeg_mcus(h: number, hn: number, w: number, rows: number): number;
+  sniff_format(p: number, n: number, ep: number, en: number, np: number, nn: number, exts: number, stage: number): void;   // 【追加 0.11946】形式の見分け (sniff.rs)
+  sniff_native(p: number, n: number): number;
+  sniff_image(p: number, n: number): number;
+  photo_plan(f: number, fn: number, x: number, xn: number): void;   // 【追加 0.11946】写真の確かめ (photo_check.rs)
+  jpeg_facts(p: number, n: number): void;
+  photo_findings(pool: number, pn: number, shape: number, sn: number): void;
+  board_diffs(pool: number, pn: number, shape: number, sn: number): void;
+  catalog_rows(pool: number, pn: number, shape: number, sn: number): void;   // 【追加 0.11946】目録と並べ替え (file_lists.rs)
+  catalog_exts(pool: number, pn: number, shape: number, sn: number): void;
+  exif_time_of_day(p: number, n: number): number;
+  name_parts(pool: number, pn: number, shape: number, sn: number): void;
+  tree_sort(mode: number, pool: number, pn: number, shape: number, sn: number): void;
+  paper_size_of(w: number, h: number): void;   // 【追加 0.11946】用紙・図枠の選び方、表の列そろえ (paper_pick.rs)
+  viewport_is_sheet(mx: number, my: number, mh: number, px: number, py: number, pw: number, ph: number, ratio: number): number;
+  title_block(pool: number, pn: number, shape: number, sn: number): number;
+  table_align(a: number, n: number): void;
+  xls_xor_key(p: number, n: number): number;   // 【追加 0.11946】Excel の XOR 難読化の鍵 (office_crypt.rs)
+  pl_begin(mode: number, d: number, n: number): void;   // 【追加 0.11942】文字の PLY・PCD・OBJ・PTX の行 (pts_lines.rs。同じく)
+  pl_feed(b: number, n: number, last: number): number;
+  pl_state(i: number): number;
+  pl_obj_color_max(b: number, n: number): number;
   alloc8(n: number): number;   // 【追加 0.1596】8 バイト境界の受け皿
   free8(p: number, n: number): void;
   near_init(start: number, xyz: number, empty: number, nx: number, ny: number, i0: number, j0: number, cell: number, ox: number, oy: number, oz: number): void;
@@ -416,6 +499,7 @@ export interface KernelsExports {
   // 【追加 0.9861】一太郎 2004 以降の書式付きの本文を JSON に (jtdx.rs。kind 1 parseBlocks・2 pageSetup・3 headerTexts・4 frames・5 footnotes・6 background・7 textBoxes・8 fonts)
   taro_old(p: number, n: number, mode: number): number;   // 【追加 0.11921】一太郎 Ver.4〜6
   lotus_book(p: number, n: number, cap: number): number;   // 【追加 0.11921】Lotus 1-2-3
+  lotus_is(p: number, n: number): number;   // 【追加 0.11946】Lotus 1-2-3 か (1 = はい)
   jtdx_json(kind: number, a: number, al: number, b: number, bl: number, c: number, cl: number): number;
   // 【追加 0.9371】一太郎の本文の流れの字句 (jtd.rs)
   jtd_parse(data: number, len: number, scan: number): number;
@@ -1017,6 +1101,9 @@ export type MtMeasureHook = (item: number, kind: number, s0: number, s1: number,
 let mtMeasure: MtMeasureHook | null = null;
 export function setMtMeasure(f: MtMeasureHook | null) { mtMeasure = f; }   // MTEXT の字の幅を測るフックを入れる (null で外す)
 export function getMtMeasure() { return mtMeasure; }   // 入れてある字の幅を測るフックを返す
+/** 【追加 0.11946】名前の並びの i 番目と j 番目を比べる関数 (tree-sort.ts が tree_sort の間だけ入れる。部品の file_lists.rs が js_collate で呼ぶ) */
+let collate: ((i: number, j: number) => number) | null = null;
+export function setCollate(f: ((i: number, j: number) => number) | null) { collate = f; }   // 名前の比べのフックを入れる (null で外す)
 /**
  * 【追加 0.6952】部品が呼ぶ JS の関数。SXF の第 2 段の三角関数は JS の Math と 1 ビットも同じ値にするため JS のものを使う。
  * 【変更 0.9451】部品ごとに作る (W2D の文字を読む js_text_decode・js_text_take はその部品のメモリーを読み書きする)。
@@ -1035,6 +1122,7 @@ function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExpo
     js_acos: Math.acos,   // 【追加 0.11701】DWG の引出線の引っかけ線 (dwg_ent.rs の leader)
     js_dgn_name: (ptr: number, len: number) => (nameHook ? nameHook(ptr >>> 0, len >>> 0) : -1),
     js_mt_measure: (i: number, k: number, s0: number, s1: number, h: number) => (mtMeasure ? mtMeasure(i >>> 0, k >>> 0, s0 >>> 0, s1 >>> 0, h) : 0),   // 【追加 0.11141】
+    js_collate: (i: number, j: number) => (collate ? collate(i >>> 0, j >>> 0) : 0),   // 【追加 0.11946】
     js_rtf_font: (p: number, n: number, cp: number, cpn: number, semi: number) => (rtfFont ? rtfFont(p, n, cp, cpn, semi) : 1),   // 【追加 0.9838】
     js_gltf_meshopt: (o: number, c: number, st: number, sp: number, sl: number, m: number, fp: number, fl: number) => (gltfMeshopt ? gltfMeshopt(o >>> 0, c >>> 0, st >>> 0, sp >>> 0, sl >>> 0, m, fp >>> 0, fl >>> 0) : 0),   // 【追加 0.10981】
     // 【変更 0.10041】js_td・js_td_enc・js_td8・js_text_take (文字コードの名前とバイトを文字にする所を JS の TextDecoder で) はやめた。
@@ -1114,6 +1202,14 @@ export function takeResult(k: KernelsExports): Uint8Array {
   return out;
 }
 
+/** 【追加 0.11945】部品の i32 の結果の置き場を写して返し、部品の側を放す */
+export function takeI32(k: KernelsExports): Int32Array {
+  const out = new Int32Array(k.memory.buffer, k.i32_ptr() >>> 0, k.i32_len() >>> 0).slice();
+  k.i32_free();
+  return out;
+}
+/** 【追加 0.11943】数の並びを f64 のバイトにする (部品に put で置く) */
+export function f64Bytes(v: ArrayLike<number>): Uint8Array { return new Uint8Array(Float64Array.from(v).buffer); }
 /** 【追加 0.9721】JS の文字列を UTF-16 のバイトにする (部品に put で置き、長さは単位の数 = バイト数 / 2) */
 export function utf16Bytes(s: string): Uint8Array {
   const a = new Uint16Array(s.length);

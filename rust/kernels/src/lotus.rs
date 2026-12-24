@@ -245,17 +245,25 @@ fn code(f: u8, ja: bool) -> String {
     }
 }
 
+/// 先頭の記録の長さと版だけを見る。2 = Release 2 まで、3 = Release 3 から、0 = この形ではない
+pub(crate) fn release(b: &[u8]) -> u8 {
+    if b.len() < 8 || u16_at(b, 0) != 0 { return 0; }
+    match (u16_at(b, 2), u16_at(b, 4)) { (2, 0x0404..=0x0407) => 2, (26, 0x1000..=0x1005) => 3, _ => 0 }
+}
+/// 【追加 0.11946】Lotus 1-2-3 のファイルか (1 = はい)
+#[no_mangle]
+pub unsafe extern "C" fn lotus_is(p: *const u8, n: usize) -> i32 { (release(bytes(p, n)) != 0) as i32 }
+
 /// Lotus 1-2-3 のワークシートを読む (cap: セルの数の上限)。
 /// 結果 (JSON): { ja, cut, xfs: [[表示形式, 揃え]], sheets: [{ name, defw, cols: [[列, 幅]], hidden: [列], cells: [[行, 列, 書式, 値]] }] }。
 /// 番号は 0 から。値は 数・文字、null は ERR。0 = 読めた、1 = この形ではない、2 = 合言葉つき
 #[no_mangle]
 pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, cap: usize) -> i32 {
     let b = bytes(p, n);
-    if b.len() < 8 || u16_at(b, 0) != 0 { return 1; }
     let mut bk = Book { cells: Vec::new(), map: HashMap::new(), sheets: Vec::new(), cap, cut: false };
-    let r = match (u16_at(b, 2), u16_at(b, 4)) {
-        (2, 0x0404..=0x0407) => read_r2(b, &mut bk),
-        (26, 0x1000..=0x1005) => read_r3(b, &mut bk),
+    let r = match release(b) {
+        2 => read_r2(b, &mut bk),
+        3 => read_r3(b, &mut bk),
         _ => return 1,
     };
     if r != 0 { return r; }

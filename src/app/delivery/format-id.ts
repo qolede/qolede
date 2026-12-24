@@ -2,8 +2,7 @@
 // 判定は中身 (先頭のバイトと ZIP の中の名前) で行う。拡張子は食い違いを知らせるのにだけ使う。
 // 形式名・規格の文言は対応形式の一覧 (QD_FORMATS。正本は docs/format-catalog.md) から引く。
 // ここに文言を持たないので、一覧を直せば表示も直る。
-import { isXdwHead } from '../formats/xdw/xdw-read';   // 【追加 0.2662】
-import { isMpegPs, mpegVideoKind } from '../formats/media/mpeg-kind';   // 【追加 0.1713】
+import { takeResult, withKernels } from '../../common/kernels';   // 【追加 0.11946】
 import { ignored } from '../../common/ignore';
 import { FORMAT_HEAD_BYTES, FORMAT_SNIFF_BYTES } from '../../common/limits';
 import { ZipReader } from '../../common/zip';   // 【追加 0.873】
@@ -72,121 +71,31 @@ const KINDS: Record<string, { label: string; ext: string; exts: string[]; cont?:
   zip: { label: 'ZIP 書庫', ext: 'zip', exts: ['zip', 'sfz', 'p2z', 'kmz', 'dwfx', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'ott', 'ots', 'vsdx'], cont: true }
 };
 
-const ascii = (u8: Uint8Array, from: number, len: number) => {   // from から len バイトを字にする
-  let s = '';
-  for (let i = from; i < from + len && i < u8.length; i++) s += String.fromCharCode(u8[i]);
-  return s;
-};
-// リトルエンディアンの 2・4 バイトの数 (4 バイトは符号なし)
-const le16 = (u8: Uint8Array, o: number) => u8[o] | (u8[o + 1] << 8);
-const le32 = (u8: Uint8Array, o: number) => (u8[o] | (u8[o + 1] << 8) | (u8[o + 2] << 16)) + u8[o + 3] * 0x1000000;   // 位置 o の 32 ビット整数
+const EXT_BITS: [string, number][] = [['docx', 1], ['xlsx', 2], ['pptx', 4], ['vsdx', 8], ['ole-office', 16]];   // 部品に渡す「拡張子がその形式の表にあるか」の印
+const isZip = (u8: Uint8Array) => u8[0] === 0x50 && u8[1] === 0x4B && u8[2] === 3 && u8[3] === 4;
 
 export const FormatId = {
   cache: new WeakMap<Blob, FormatResult | null>(),
-  // 【追加 0.873】ZIP の最初の項目 (先頭のローカルヘッダー) の名前と、無圧縮ならその中身の先頭 (ODF の mimetype を読むため)
-  zipFirst(u8: Uint8Array): { name: string; body: string } | null {
-    if (u8.length < 30 || ascii(u8, 0, 4) !== 'PK\x03\x04') return null;
-    const nameLen = le16(u8, 26), at = 30 + nameLen + le16(u8, 28);
-    return { name: ascii(u8, 30, nameLen), body: le16(u8, 8) === 0 ? ascii(u8, at, Math.min(le32(u8, 18), 128)) : '' };
-  },
-  // 【追加 0.873】ISO-10303-21 で始まるものを見出しで分ける。IFC は FILE_SCHEMA が IFC…、SXF は ASSOCIATIVE_DRAUGHTING で、
-  // FILE_DESCRIPTION の feature_mode が SFC・AP202_mode が P21 (cad-engine の SxfZipReader.sniffKind と同じ見分け方)。
-  // 拡張子が sfc・p21 ならその形式。見出しから分からないときは、sxf は SFC、ifc は IFC、ほかは STEP とする (どれも食い違いにはしない)
-  stepKind(u8: Uint8Array, ext: string): string {
-    const head = ascii(u8, 0, 8192);
-    const m = /FILE_SCHEMA\s*\(\s*\(\s*'\s*([^']*)'/i.exec(head);
-    const schema = m ? m[1].toUpperCase() : '';
-    if (/^IFC/.test(schema)) return 'ifc';
-    if (!schema || /^ASSOCIATIVE_DRAUGHTING/.test(schema)) {
-      if (ext === 'sfc' || ext === 'p21') return ext;   // 読み取りも拡張子で SFC・P21 を選ぶので、名前もそれに合わせる
-      if (/feature_mode/i.test(head)) return 'sfc';
-      if (/AP202_mode/i.test(head)) return 'p21';
-      if (ext === 'sxf') return 'sfc';
-      if (!schema && ext === 'ifc') return 'ifc';
-      if (schema) return 'p21';
-    }
-    return 'step';
-  },
   // 中身から判定キーと、詳しい名前 (PDF の版など) を決める。決められなければ null。
-  // 【変更 0.873】names: ZIP の目次 (中央ディレクトリ) の項目の名前 (detect が読んで渡す。無ければ最初の項目だけで決める)。
-  // 0.872 までは ZIP の中の名前を、圧縮データを含む生のバイトから文字列として探したので、Excel を埋め込んだ pptx が「Excel」、
-  // 文書を無圧縮で入れた ZIP が「Word」になった。PDF もいちばん先に先頭 1024 バイトの中を探したので、最初の項目が無圧縮の PDF の
-  // ZIP や、%PDF- と書いた文字のファイルが PDF になった (0.848 のレビュー A3・A4)
+  // 【変更 0.873】names: ZIP の目次 (中央ディレクトリ) の項目の名前 (detect が読んで渡す。無ければ最初の項目だけで決める)
+  // 【変更 0.11946】見分けは rust/kernels の sniff.rs (0.11945 までの TypeScript は tests/unit/ref/small-11946/format-id.ts)。
+  //   .xml の Office のフラット XML だけは、その番が来たら ('?') ここで OfficeCore に聞き、違えば続きを部品に聞く
   sniff(u8: Uint8Array, ext: string, names?: string[] | null): { key: string; label?: string } | null {
-    const a4 = ascii(u8, 0, 4), a8 = ascii(u8, 0, 8);
-    const pdf = (at: number) => {   // at にある PDF の見出しから版を読み、形式の説明を返す
-      const m = /^%PDF-(\d)\.(\d)/.exec(ascii(u8, at, 8));
-      const ver = m ? m[1] + '.' + m[2] : '';
-      const key = !m ? 'pdf-old' : (+m[1] >= 2 ? 'pdf-2.0' : (+m[2] >= 7 ? 'pdf-1.7' : 'pdf-old'));
-      return { key, label: 'PDF' + (ver ? ' ' + ver : '') };
-    };
-    if (ascii(u8, 0, 5) === '%PDF-') return pdf(0);
-    if (isXdwHead(u8)) return { key: 'xdw', label: ext === 'xbd' ? 'DocuWorks バインダー' : 'DocuWorks 文書' };   // 【追加 0.2662】
-    if (u8[0] === 0xFF && u8[1] === 0xD8 && u8[2] === 0xFF) return { key: 'jpeg' };
-    if (a8 === '\x89PNG\r\n\x1a\n') return { key: 'png' };
-    if (a4 === 'GIF8' && (u8[4] === 0x37 || u8[4] === 0x39) && u8[5] === 0x61) return { key: 'gif' };   // 【変更 0.873】GIF87a・GIF89a まで見る
-    if (a4 === 'II*\0' || a4 === 'MM\0*') return { key: 'tiff' };
-    if (ascii(u8, 4, 8) === 'jP  \r\n\x87\n' || (u8[0] === 0xFF && u8[1] === 0x4F && u8[2] === 0xFF && u8[3] === 0x51)) return { key: 'jp2' };
-    if (a4 === 'RIFF' && ascii(u8, 8, 4) === 'WEBP') return { key: 'webp' };
-    if (a4 === 'RIFF' && ascii(u8, 8, 4) === 'WAVE') return { key: 'wav' };
-    // 【変更 0.873】BMP は「BM」の 2 字だけでなく、予約の 4 バイトが 0 で、情報ヘッダーの長さが決まりの値のときだけ。
-    // 0.872 までは「BM1,35.1,…」で始まる水準点の CSV を BMP とした (A4)
-    if (ascii(u8, 0, 2) === 'BM' && u8.length >= 18 && le32(u8, 6) === 0 && [12, 16, 40, 52, 56, 64, 108, 124].includes(le32(u8, 14))) return { key: 'bmp' };
-    // 【変更 0.873】ID3 は版 (2〜4)・改訂 (FF でない)・長さの 4 バイト (どれも 0x80 未満) まで見る。0.872 までは「ID3,…」で始まる CSV を MP3 とした (A4)
-    const id3 = ascii(u8, 0, 3) === 'ID3' && u8.length >= 10 && u8[3] >= 2 && u8[3] <= 4 && u8[4] !== 0xFF && u8[6] < 0x80 && u8[7] < 0x80 && u8[8] < 0x80 && u8[9] < 0x80;
-    if (id3 || (u8[0] === 0xFF && (u8[1] & 0xE0) === 0xE0 && ['mp3'].includes(ext))) return { key: 'mp3' };
-    if (ascii(u8, 4, 4) === 'ftyp') {
-      const brand = ascii(u8, 8, 4);
-      if (/^(heic|heix|hevc|mif1|msf1|avif|avis)$/.test(brand)) return null;   // HEIF・AVIF は一覧の区分に無い (一覧の名前だけ引く)
-      return { key: 'mp4', label: 'MPEG-4 系 (' + brand.trim() + ')' };
-    }
-    // 【変更 0.1713】中の映像が MPEG-1 (系列の拡張が無い) と分かれば MPEG-1 と書く (区分は今までどおり MPEG-2 の欄)
-    if (isMpegPs(u8)) return { key: 'mpeg2', label: (mpegVideoKind(u8) === 'mpeg1' ? 'MPEG-1' : 'MPEG-2') + ' (プログラムストリーム)' };
-    // 【追加 0.3461】頭が系列の見出し (00 00 01 B3) の生の映像 (.m2v など)
-    if (u8.length >= 12 && u8[0] === 0 && u8[1] === 0 && u8[2] === 1 && u8[3] === 0xB3) return { key: 'mpeg2', label: (mpegVideoKind(u8) === 'mpeg1' ? 'MPEG-1' : 'MPEG-2') + ' (映像だけ)' };
-    // 【変更 0.873】188 バイトおきの 0x47 を 5 つ見る (0.872 までは 3 つで、G で始まる行の並んだ文字のファイルも当たった。A4)
-    if (u8.length > 752 && [0, 188, 376, 564, 752].every(o => u8[o] === 0x47)) return { key: 'mpeg2', label: 'MPEG-2 (トランスポートストリーム)' };
-    // 【追加 0.1136】.xml の Word・PowerPoint・Excel のフラット XML (<pkg:package>)
-    if (ext === 'xml') {
+    const exts = EXT_BITS.reduce((b, [k, v]) => KINDS[k].exts.includes(ext) ? b | v : b, 0);
+    const ask = (stage: number) => withKernels((k, put) => {
+      const t = new TextEncoder(), d = put(u8), e = put(t.encode(ext)), n = names?.length ? put(t.encode(names.join('\0'))) : null;
+      k.sniff_format(d.ptr, d.len, e.ptr, e.len, n ? n.ptr : 0, n ? n.len : -1, exts, stage);
+      return new TextDecoder().decode(takeResult(k));
+    });
+    let r = ask(0);
+    if (r === '?') {
       const fk = OfficeCore.officeXmlKindOf(u8);   // 【変更 0.1137】XML スプレッドシート 2003 も
       if (fk) return { key: fk === 'xmlss' || fk === 'wordml' || fk === 'mspdi' ? fk : 'flat-' + fk };   // 【変更 0.3504】mspdi   // 【変更 0.1138】wordml
+      r = ask(1);
     }
-    if (a8 === '\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1') {
-      if (/^(jtd|jtt|jfw|jvw)$/.test(ext)) return { key: 'jtd' };   // 【変更 0.11921】一太郎 7 も
-      // 【変更 0.873】Office の旧形式の拡張子のときだけ Office 97-2003 とする。OLE 複合ファイルは DGN V8・暗号化した OOXML なども使う入れ物で、
-      // 0.872 までは DGN V8 に「中身は Office 97-2003」の食い違いを出した (A2)
-      return { key: KINDS['ole-office'].exts.includes(ext) ? 'ole-office' : 'ole' };
-    }
-    if (a4 === 'DOC\0' && ascii(u8, 128, 7) === 'JXW.JEX') return { key: 'taro-old' };   // 【追加 0.11921】
-    if (OfficeCore.isLotus(u8)) return { key: 'lotus' };   // 【追加 0.11921】
-    if (ascii(u8, 0, 12) === 'ISO-10303-21') return { key: FormatId.stepKind(u8, ext) };
-    // 【追加 0.947】Shapefile: 先頭 4 バイトが 9994 (大きい方の端から)、28 バイト目が版 1000 (小さい方の端から)
-    if (u8.length >= 100 && u8[0] === 0 && u8[1] === 0 && u8[2] === 0x27 && u8[3] === 0x0A && le32(u8, 28) === 1000) return { key: 'shp', label: ext === 'shx' ? 'ESRI Shapefile (索引 .shx)' : undefined };
-    if (u8.length >= 20 && le32(u8, 0) === 0x100 && /^Standard (Jet|ACE) DB$/.test(ascii(u8, 4, 15))) return { key: 'mdb' };   // 【追加 0.3502】
-    if (ascii(u8, 0, 7) === 'DynaCAD' && u8[7] >= 0x30 && u8[7] <= 0x39) return { key: 'dcz' };   // 【追加 0.1342】
-    if (a4 === 'PK\x03\x04') {
-      const first = FormatId.zipFirst(u8);
-      if (first && first.name === 'mimetype') {
-        if (first.body.startsWith('application/vnd.oasis.opendocument.text')) return { key: 'odt' };
-        if (first.body.startsWith('application/vnd.oasis.opendocument.spreadsheet')) return { key: 'ods' };
-        if (first.body.startsWith('application/vnd.oasis.opendocument.presentation')) return { key: 'odp' };
-        if (first.body.startsWith('application/epub+zip')) return { key: 'epub' };   // 【追加 0.1140】
-      }
-      // 項目の名前そのもので見る (名前が word/・xl/・ppt/ で始まる項目があるか)。目次が無ければ最初の項目だけ
-      const all = (names?.length ? names : (first ? [first.name] : []));
-      if (all.includes('[Content_Types].xml')) {
-        const found = (['docx', 'xlsx', 'pptx', 'vsdx'] as const).filter(k => all.some(n => n.startsWith({ docx: 'word/', xlsx: 'xl/', pptx: 'ppt/', vsdx: 'visio/' }[k])));   // 【変更 0.3502】Visio も
-        const own = found.find(k => KINDS[k].exts.includes(ext));   // 2 つ以上あるとき (ふつうは無い) は、拡張子に合う方
-        if (found.length) return { key: own || found[0] };
-      }
-      return { key: 'zip' };
-    }
-    // 【変更 0.873】前に余分なバイトのある PDF (先頭 1024 バイトの中に %PDF-) は、拡張子が pdf のときだけ PDF とする
-    if (ext === 'pdf') {
-      const pdfAt = ascii(u8, 0, 1024).indexOf('%PDF-');
-      if (pdfAt > 0) return pdf(pdfAt);
-    }
-    return null;
+    if (!r) return null;
+    const at = r.indexOf('\n');   // 名前の中にも改行がありうる (壊れた MP4 の銘柄) ので、最初の改行だけで分ける
+    return at < 0 ? { key: r } : { key: r.slice(0, at), label: r.slice(at + 1) };
   },
   // 一覧 (QD_FORMATS) から拡張子で行を引く
   // 【変更 0.5041】拡張子 → 行の表を 1 度だけ作って引く (92 回目のレビュー R3)。0.5021 までは 1 回ごとに一覧を先頭から探し、形式の集計 (2 万 3 千件、
@@ -229,7 +138,7 @@ export const FormatId = {
       }
       // 【変更 0.873】ZIP は、目次 (中央ディレクトリ) の項目の名前を読んで決め直す (common/zip の listEntriesOfBlob。書庫の全体は読まない)。
       // 0.872 までは末尾 64 KB のバイトを足して文字列を探した。目次を読めないときは、最初の項目だけで決めたまま
-      if (s && ascii(u8, 0, 4) === 'PK\x03\x04' && !/^(od[tsp]|epub)$/.test(s.key)) {
+      if (s && isZip(u8) && !/^(od[tsp]|epub)$/.test(s.key)) {
         try {
           const names = (await ZipReader.listEntriesOfBlob(file)).map(e => e.name);
           s = FormatId.sniff(u8, ext, names) || s;

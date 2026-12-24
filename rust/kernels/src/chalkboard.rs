@@ -169,7 +169,7 @@ const LABELS: [(&str, &str); 15] = [
 fn eqs(a: &[u16], b: &str) -> bool { let b = u(b); a == &b[..] }   // UTF-16 の列が文字列と等しいか
 
 struct Measure { cls: Vec<u16>, name: Vec<u16>, design: Vec<u16>, measured: Vec<u16>, unit: Vec<u16> }
-pub(crate) struct Board { items: Vec<(Vec<u16>, Vec<u16>)>, terms: Vec<(Vec<u16>, Vec<u16>)>, measures: Vec<Measure>, vendor: Vec<(Vec<u16>, Vec<u16>)>, vendor_name: Vec<u16> }
+pub(crate) struct Board { items: Vec<(Vec<u16>, Vec<u16>)>, pub terms: Vec<(Vec<u16>, Vec<u16>)>, measures: Vec<Measure>, vendor: Vec<(Vec<u16>, Vec<u16>)>, vendor_name: Vec<u16> }
 fn empty_board() -> Board { Board { items: Vec::new(), terms: Vec::new(), measures: Vec::new(), vendor: Vec::new(), vendor_name: Vec::new() } }   // 空の黒板 (Board) を作る
 
 /// <P:tag\b[^>]*>([\s\S]*?)</P:tag> を全部 (開きの位置, 中身の始め, 中身の終わり, 終わり)
@@ -342,7 +342,7 @@ fn utf8_16(b: &[u8]) -> Vec<u16> {
 }
 const XMP_HEAD: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 /// boardFromJpegApps (区画の並び: マーカー, 中身)
-fn board_from_apps(apps: &[(u8, &[u8])]) -> Option<Board> {
+pub(crate) fn board_from_apps(apps: &[(u8, &[u8])]) -> Option<Board> {
     let mut board: Option<Board> = None;
     let mut vendor: Option<Vec<(Vec<u16>, Vec<u16>)>> = None;
     for &(m, seg) in apps {
