@@ -27,7 +27,7 @@ function annotWithColor(p: EntityProperties, c: CadColor | null | undefined) {
 // 【追加 0.11056】組み立ての計算は rust/kernels の cad_build.rs (cad_annot_build)。ここは並びを渡し、答えの記録から図形を作るだけ
 //   (0.11055 までの式は凍結した tests/unit/ref/annot-ts.ts)。記録の点 [id, x, y] の id が入力の点の番号なら、渡した物そのもの
 let K: KernelsExports | null = null;
-function k(): KernelsExports {
+function k(): KernelsExports {   // この場で使い続ける部品 (初めてのときに起こす)
   K ??= openKernels();
   return K;
 }

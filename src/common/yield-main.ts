@@ -6,7 +6,7 @@
 //   また scheduler の無い所 (試験を走らせる Node) では、今までどおり setTimeout にする。
 type YieldScheduler = { yield?: () => Promise<void> };
 
-export function yieldToMain(): Promise<void> {
+export function yieldToMain(): Promise<void> {   // 画面の処理に一度譲る
   const s = (globalThis as { scheduler?: YieldScheduler }).scheduler;
   if (typeof document !== 'undefined' && typeof s?.yield === 'function') return s.yield();
   return new Promise<void>(r => setTimeout(r, 0));

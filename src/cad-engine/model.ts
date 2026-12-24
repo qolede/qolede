@@ -348,10 +348,10 @@ export class CadBlock { // mathacad/model/CadBlock.java
 // 【追加 0.1152】MTEXT の \\ (\ の字)・\{・\} (括弧の字) を、書式を外す間だけ文字に出てこない印 (U+FDD0〜U+FDD2。Unicode の非文字) に替える。
 //   書式の外し方 (\P・\H…; など) と decodeCadTextCodes (\S・\U+ など) が、字としての \ の後ろを書式と読み違えないように
 const MT_BS = '\uFDD0', MT_LB = '\uFDD1', MT_RB = '\uFDD2';
-export function mtextEscapes(s: string) {
+export function mtextEscapes(s: string) {   // 字としての \\・\{・\} を印に替える
   return !s.includes('\\') ? s : s.replace(/\\([\\{}])/g, (_m: string, c: string) => (c === '\\' ? MT_BS : c === '{' ? MT_LB : MT_RB));
 }
-export function mtextUnescape(s: string) {
+export function mtextUnescape(s: string) {   // 印を \・{・} の字に戻す
   return /[\uFDD0-\uFDD2]/.test(s) ? s.replace(/[\uFDD0-\uFDD2]/g, (c: string) => (c === MT_BS ? '\\' : c === MT_LB ? '{' : '}')) : s;
 }
 // 【追加 0.2843】文字の飾り (下線・上線・取り消し線)。TEXT の %%u・%%o・%%k (切り替え) と MTEXT の \L \l・\O \o・\K \k (入・切。{ } の中は
@@ -413,7 +413,7 @@ export function cadDecoLines(marked: string, plain: string): CadDecoRange[][] | 
 // 【変更 0.11114】置き換えは rust/kernels の cad_mtext.rs (cad_text_decode)。\ も %% も無ければ置き換える所が無いので部品を呼ばない
 //   (0.11113 までの正規表現は凍結した tests/unit/ref/cad-text-ts.ts)
 let textK: KernelsExports | null = null;
-export function decodeCadTextCodes(s: string) {
+export function decodeCadTextCodes(s: string) {   // CAD の文字の書式の印 (%%d・\U+ など) を字に直す (計算は部品)
   if (!s || (!s.includes('\\') && !s.includes('%%'))) return s;
   const kk = (textK ??= openKernels()), n = s.length, nb = Math.max(8, n * 2), p = kk.alloc8(nb) >>> 0;
   let out = '';

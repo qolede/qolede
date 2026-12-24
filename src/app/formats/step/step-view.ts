@@ -30,7 +30,7 @@ const MESH_INFO: [string, string][] = [
   ['copyright', '著作権'], ['header', '見出し'], ['comment', '注釈'], ['units', '元の単位'], ['unitAssumption', '単位の見立て'], ['upAxis', '上の向き'],
   ['materials', '材質の数'], ['mtllib', '材質ファイル (mtllib)'], ['objects', 'オブジェクトの数'], ['models', 'モデルの数'], ['meshes', 'メッシュの数'],
 ];
-function meshValue(k: string, v: string | number): string {
+function meshValue(k: string, v: string | number): string {   // 3D メッシュの情報の値を画面に出す文字にする
   if (typeof v === 'number') return v.toLocaleString('ja-JP');
   if (k === 'variant') return v === 'ascii' ? '文字 (ASCII)' : v === 'binary' ? '2 進' : v;
   if (k === 'upAxis') {

@@ -56,7 +56,7 @@ export const mat4MulF32 = (a: Float32Array, b: Float32Array) => {
 
 /** 色の文字 (#rrggbb・rgba(…)・名前) を 0〜255 の 4 つに */
 let parseCtx: CanvasRenderingContext2D | null = null;
-export function rgba(s: string): [number, number, number, number] {
+export function rgba(s: string): [number, number, number, number] {   // CSS の色 (#rrggbb・#rgb・rgb()・rgba()) を [R, G, B, A] (0〜255) にする
   let m = /^#([0-9a-f]{6})$/i.exec(s);
   if (m) { const v = parseInt(m[1], 16); return [v >> 16, (v >> 8) & 255, v & 255, 255]; }
   m = /^#([0-9a-f]{3})$/i.exec(s);

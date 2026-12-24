@@ -47,7 +47,7 @@ const DOC_ICO = [null, '#000000', '#0000FF', '#00FFFF', '#00FF00', '#FF00FF', '#
 // 0.9834 までの SOP・docSprmReader・applyChp・applyPap・rOfStyle・pOfStyle・chain は tests/unit/ref/doc-ts.ts に凍結 (0.9827 の形)。
 /** 【追加 0.9835】readDoc の間だけ使う部品 (WordDocument・表の流れを 1 度だけ置き、続けて何度も読む) */
 interface DocKernels { k: KernelsExports; wd: Placed; tbl: Placed; }
-function placeIn(k: KernelsExports, b: Uint8Array): Placed {
+function placeIn(k: KernelsExports, b: Uint8Array): Placed {   // バイト列を部品のメモリーに置く
   const ptr = k.alloc8(b.length) >>> 0;
   new Uint8Array(k.memory.buffer, ptr, b.length).set(b);
   return { ptr, len: b.length };

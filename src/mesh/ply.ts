@@ -40,7 +40,7 @@ export function plyHeader(bytes: Uint8Array): { format: string; elems: PlyElem[]
   }
   return { format, elems, bodyAt: em.index + em[0].length };
 }
-export function sniffPly(bytes: Uint8Array): boolean { return plyHeader(bytes) !== null; }
+export function sniffPly(bytes: Uint8Array): boolean { return plyHeader(bytes) !== null; }   // 中身が PLY か (見出しが読めるか)
 
 // 【削除 0.9801】要素の行を順に読む読み手 (asciiReader・binaryReader) は rust/kernels の ply.rs の Rd に移した
 

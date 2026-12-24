@@ -104,7 +104,7 @@ export function judgeProbe(r: ProbeLoad, want: { width: number; height: number }
   }
   return { ok: true, why: '大きさ・色・向きが見本どおり' };
 }
-export function sampleBlob(fmt: NativeFmt): Blob {
+export function sampleBlob(fmt: NativeFmt): Blob {   // ブラウザがその形式を表示できるか試すための小さな見本の画像
   const u8 = base64ToBytes(NATIVE_IMG_SAMPLES[fmt].b64);
   return new Blob([u8], { type: MIME[fmt] });
 }

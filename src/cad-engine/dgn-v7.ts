@@ -35,7 +35,7 @@ const LINE_TYPES: Record<string, number[]> = {
   DGN_6: [4, -1.5, 0.5, -1.5, 0.5, -1.5], DGN_7: [8, -2, 3, -2]
 };
 
-export function dgnReadI32(b: Uint8Array, o: number) { return (b[o + 2] | (b[o + 3] << 8) | (b[o] << 16) | (b[o + 1] << 24)) | 0; }
+export function dgnReadI32(b: Uint8Array, o: number) { return (b[o + 2] | (b[o + 3] << 8) | (b[o] << 16) | (b[o + 1] << 24)) | 0; }   // 位置 o の 32 ビット整数 (DGN V7 の並び: 上の 16 ビットが先、それぞれの中は下のバイトが先)
 /** VAX D 浮動小数を IEEE に直す */
 export function dgnReadVax(b: Uint8Array, o: number) {
   const hi0 = (b[o + 2] | (b[o + 3] << 8) | (b[o] << 16) | (b[o + 1] << 24)) >>> 0;

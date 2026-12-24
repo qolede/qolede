@@ -30,7 +30,7 @@ export interface RarOut { index: number; data: Uint8Array; why: number }
 
 // 部品 (wasi-libc) が呼ぶ WASI の関数の代わり。ファイル・環境変数・出力は使わないので、空か「使えない」を返す
 const EBADF = 8;
-function wasiStubs(get: () => WebAssembly.Memory) {
+function wasiStubs(get: () => WebAssembly.Memory) {   // 部品に渡す WASI の関数の代わり (get は部品のメモリーを返す)
   return {
     environ_sizes_get(cnt: number, size: number) { const d = new DataView(get().buffer); d.setUint32(cnt, 0, true); d.setUint32(size, 0, true); return 0; },
     environ_get() { return 0; },
@@ -47,7 +47,7 @@ let modPromise: Promise<RarMod> | null = null;
 // 【追加 0.4981】部品のメモリー (WebAssembly.Memory) は縮まないので、大きな書庫の後は部品ごと放す (次は起こし直す)。0.4980 までは
 // 一度大きな書庫を開くと、書庫と取り出した中身の分 (数百 MB〜数 GB) をページを閉じるまで抱えた (誤り・安定性のレビュー 8 巡目 1 回目の S3)
 let held: RarMod | null = null;
-function releaseIfBig() {
+function releaseIfBig() {   // 部品のメモリーが大きくなっていたら、部品を手放す (次に使うとき起こし直す)
   if (held && held.memory.buffer.byteLength > ARCHIVE_WASM_KEEP_BYTES) { held = null; modPromise = null; }
 }
 // RAR を展開する WebAssembly を一度だけ起こす
@@ -68,7 +68,7 @@ function rarMod(): Promise<RarMod> {
 }
 // 部品は 1 つなので、同時に 2 つの書庫を扱わない (順番待ち)
 let queue: Promise<unknown> = Promise.resolve();
-function serial<T>(f: () => Promise<T>): Promise<T> {
+function serial<T>(f: () => Promise<T>): Promise<T> {   // f を前の頼みごとが済んでから動かす (部品は 1 つなので 1 件ずつ)
   const p = queue.then(f, f).finally(releaseIfBig);   // 【変更 0.4981】終わるたびに大きくなった部品を放す
   queue = p.catch(e => ignored('前の書庫の失敗は、次の順番に持ち越さない (失敗は呼んだ側が受ける)', e));
   return p;
@@ -77,7 +77,7 @@ const errText = (m: RarMod) => {
   const p = m.err_ptr() >>> 0;
   return new TextDecoder().decode(new Uint8Array(m.memory.buffer).slice(p, p + m.err_len())).slice(0, 120);
 };
-async function load(m: RarMod, u8: Uint8Array): Promise<void> {
+async function load(m: RarMod, u8: Uint8Array): Promise<void> {   // 書庫の中身を部品のメモリーに写して開く (開けなければ理由を付けて失敗にする)
   const p = m.alloc(u8.length) >>> 0;
   if (!p) throw new UserError('RAR 書庫を読むメモリーが足りません。');
   new Uint8Array(m.memory.buffer).set(u8, p);

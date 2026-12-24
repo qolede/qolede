@@ -41,7 +41,7 @@ const FONT_OBFUSCATION = ['http://www.idpf.org/2008/embedding', 'http://ns.adobe
 
 /** 子孫の要素を名前 (名前空間の接頭辞を除いた名前) で集める。名前空間を書き忘れた EPUB も読めるように */
 export function elementsNamed(root: Document | Element, local: string): Element[];
-export function elementsNamed(root: XmlDoc | XmlEl, local: string): XmlEl[];
+export function elementsNamed(root: XmlDoc | XmlEl, local: string): XmlEl[];   // root の下の、接頭辞を除いた名前が local の要素すべて
 export function elementsNamed(root: XDocument | XElement, local: string): XElement[];
 export function elementsNamed(root: XDocument | XElement, local: string): XElement[] {
   const out: XElement[] = [];
@@ -359,7 +359,7 @@ export class EpubBook {
     return this.pkg.spine.findIndex(s => s.path === path || this.entryName(s.path) === n);
   }
 }
-function typeByExt(path: string): string {
+function typeByExt(path: string): string {   // 拡張子から MIME の種類を決める (知らない拡張子は application/octet-stream)
   const ext = (/\.([a-z0-9]+)$/i.exec(path) || [])[1] || '';
   const t: Record<string, string> = {
     xhtml: 'application/xhtml+xml', xht: 'application/xhtml+xml', html: 'text/html', htm: 'text/html', css: 'text/css',

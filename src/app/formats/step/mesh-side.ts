@@ -43,7 +43,7 @@ export function meshTextureFile(fileData: FileRec, name: string): Blob | null {
   return r2?.file || null;
 }
 
-async function textOf(r: FileRec | null, max: number): Promise<string | null> {
+async function textOf(r: FileRec | null, max: number): Promise<string | null> {   // ファイルの頭 max バイトを、文字コードを推し量って読む (無ければ null)
   if (!r || !r.file) return null;
   const u8 = new Uint8Array(await r.file.slice(0, max).arrayBuffer());
   return new TextDecoder(sniffTextEncoding(u8)).decode(u8);

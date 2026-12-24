@@ -4,4 +4,4 @@
 // 【変更 0.9771】読み方は rust/kernels (metafile.rs の wmfc_split) に移した (EMF・WMF の図を SVG にする所と同じ所)。
 //   0.9371 までの TypeScript は tests/unit/ref/wmfc-ts.ts に凍結してある。結果は同じ
 import { splitWmfcK } from './metafile-kernels';
-export function splitWmfc(b: Uint8Array): { emf: Uint8Array | null; wmf: Uint8Array } { return splitWmfcK(b); }
+export function splitWmfc(b: Uint8Array): { emf: Uint8Array | null; wmf: Uint8Array } { return splitWmfcK(b); }   // WMF の中に入れた EMF を取り出す (無ければ emf は null)

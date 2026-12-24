@@ -42,7 +42,7 @@ export function normRefName(name: string | null | undefined) {
 export function deliveryOfPath(customPath: string | null | undefined) {
   return deliveryOf(['root'].concat(String(customPath || '').split('/').filter(p => p !== '').slice(1)).join('/'));
 }
-export function deliveryOf(id: string | null | undefined) {
+export function deliveryOf(id: string | null | undefined) {   // id の属する成果品の根 (いちばん長く一致するもの、無ければ root/)。結果は覚えておく
   const s = String(id || '');
   let d = AppState.deliveryCache.get(s);
   if (d !== undefined) return d;

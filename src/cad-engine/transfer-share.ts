@@ -95,7 +95,7 @@ export interface ShapePack {
 /** 図形の並びの所に置く数の種類 (番号 × 8 + 種類) */
 export const PACK_KIND = { line: 0, poly: 1, circle: 2, arc: 3, solid: 4, point: 5, hatch: 6 } as const;
 
-function xyOnly(p: unknown): p is { x: number; y: number } {
+function xyOnly(p: unknown): p is { x: number; y: number } {   // x・y の 2 つの数だけを持つ物か
   if (!p || typeof p !== 'object') return false;
   let n = 0;
   for (const k in p as Plain) { if (k !== 'x' && k !== 'y') return false; n++; }

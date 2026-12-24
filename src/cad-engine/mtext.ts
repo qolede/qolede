@@ -32,7 +32,7 @@ export interface MtPara { props: MtParaProps; items: MtItem[]; column: boolean; 
 const unmark = (t: string) => /[\uFDD0-\uFDD2]/.test(t) ? t.replace(/[\uFDD0-\uFDD2]/g, c => (c === '\uFDD0' ? '\\' : c === '\uFDD1' ? '{' : '}')) : t;
 const SAME = (s: string) => s;
 
-export function defaultMtStyle(): MtStyle {
+export function defaultMtStyle(): MtStyle {   // MTEXT の書式の初めの値
   return { h: 1, wf: 1, obl: 0, trk: 1, aci: null, rgb: null, font: '', bold: false, italic: false, ul: false, ol: false, st: false };
 }
 // 段落の書式の初期値 (字下げ・左右の余白 0、左揃え、タブなし)
@@ -110,7 +110,7 @@ export function parseMtext(raw: string, decode: (s: string) => string = SAME, ba
 export function mtextParasToPlain(paras: MtPara[]): string {
   return paras.map(p => p.items.map(it => it.k === 'text' ? it.s : it.k === 'tab' ? '\t' : stackPlain(it.a, it.b)).join('')).join('\n');
 }
-function stackPlain(a: string, b: string) {
+function stackPlain(a: string, b: string) {   // 積み上げ文字を「分子/分母」の 1 行にする (片方だけならそれだけ)
   const num = a.trim(), den = b.trim();
   if (num && den) return num + '/' + den;
   return num || den;

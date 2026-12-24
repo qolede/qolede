@@ -430,7 +430,7 @@ export function dczLayout(data: Uint8Array, version: string, partFile = false): 
   for (let i = 0; i < nr; i++) { const tf = r[o + 3 * i]; recs.push({ t: tf & 0xff, r: r[o + 3 * i + 1], n: r[o + 3 * i + 2], part: (tf & 0x100) !== 0, hidden: (tf & 0x200) !== 0 }); }
   return { recs, layout: layoutResult(k, recs, version === '7', partFile) };
 }
-function repairResult(k: KernelsExports, call: number) {
+function repairResult(k: KernelsExports, call: number) {   // 部品の答え (数の並び) を、直した数・捨てた数・行に分ける
   const r = u32Result(k, call);
   return { fixes: r[0], dropped: r[1], rows: r.slice(2) };
 }

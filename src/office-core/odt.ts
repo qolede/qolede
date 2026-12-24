@@ -89,7 +89,7 @@ export async function readOdt(src: OdtSrc): Promise<OdtDoc> {
     images++;
     return { url: m ? m.url : null, kind: m ? m.kind : 'unknown', w: f.w, h: f.h };
   }
-  async function oneImage(href: string | null, bin: string | null): Promise<OfficeMediaRef | null> {
+  async function oneImage(href: string | null, bin: string | null): Promise<OfficeMediaRef | null> {   // 画像 1 つを取り出す (文書の中の参照 href か、XML に埋めた中身 bin)
     // パッケージの中の参照は、先頭の ./ を繰り返し外し、IRI の %xx を戻した名前でも探す (ODF 1.3 Part 2 の 3.7)
     if (href && src.media && !/^[a-z][a-z0-9+.-]*:/i.test(href)) {
       const rel = href.replace(/^(?:\.\/)+/, '');

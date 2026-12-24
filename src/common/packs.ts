@@ -3,7 +3,7 @@
 // 部品は本体のスクリプトの後ろに置くので、起動の直後 (HTML を読み終える前) に呼ばれたときは、読み終えるのを待つ。
 // ほかの分野を import しない。
 
-function find(name: string): HTMLElement | null {
+function find(name: string): HTMLElement | null {   // 同梱の部品の入った要素を名前で引く (ページが無い・要素が無いときは null)
   return typeof document === 'undefined' ? null : document.getElementById('qd-pack-' + name);
 }
 

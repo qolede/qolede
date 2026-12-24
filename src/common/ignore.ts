@@ -3,8 +3,8 @@
 //   devLog(場所, e)   失敗が見えないと困る所。開発時に見えるよう console.debug に出すだけ
 // ほかの分野を import しない。
 
-export function ignored(_reason: string, _e?: unknown): void {}
+export function ignored(_reason: string, _e?: unknown): void {}   // わざと見過ごす失敗の印 (何もしない。理由を書き残すため)
 
-export function devLog(where: string, e: unknown): void {
+export function devLog(where: string, e: unknown): void {   // 開発のための知らせをコンソールに出す
   console.debug('[Qolédé] ' + where + ':', e);
 }

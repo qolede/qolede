@@ -21,7 +21,7 @@ interface LaszipExports {
 }
 
 let modPromise: Promise<WebAssembly.Module> | null = null;
-function laszipModule(): Promise<WebAssembly.Module> {
+function laszipModule(): Promise<WebAssembly.Module> {   // LAZ の部品を組み立てたもの (1 度だけ。失敗したら次に組み立て直す)
   if (!modPromise) {
     modPromise = (async () => WebAssembly.compile(await unpackGzipBase64(await laszipWasm())))();
     modPromise.catch(() => { modPromise = null; });   // 起こせなかったときは覚えず、次の LAZ で起こし直す

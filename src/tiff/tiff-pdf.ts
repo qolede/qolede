@@ -148,7 +148,7 @@ export function wrapTiffPage(buffer: ArrayBuffer, pageIndex: number, opts?: Tiff
 // 部分が画面で数画素より薄いと、細い線が消えたり濃くなったりする (0.685 で確かめた: 1 行ストリップを 0.5 倍で描くと、
 // 1 画素の線が消えた)。部分が画面で BLOCK_PX 画素以上になる倍率まで上げて描き、残りはキャンバスで縮める。
 const TIFF_PDF_BLOCK_PX = 4;
-export function pdfRenderScale(w: Pick<TiffPdf, 'tiled' | 'blockW' | 'blockH'>, scale: number) {
+export function pdfRenderScale(w: Pick<TiffPdf, 'tiled' | 'blockW' | 'blockH'>, scale: number) {   // scale 以上で、部分が画面で薄くなりすぎない描画の倍率 (1 まで)
   const b = w.tiled ? Math.min(w.blockW, w.blockH) : w.blockH;
   return Math.min(1, Math.max(scale, TIFF_PDF_BLOCK_PX / Math.max(1, b)));
 }

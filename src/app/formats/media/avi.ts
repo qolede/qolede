@@ -23,7 +23,7 @@ import { adpcmBlocks, WAVE_IMA_ADPCM } from './wav-adpcm';   // 【変更 0.6343
 import { takeF64, takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.9381】
 
 const fourcc = (b: Uint8Array, o: number) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
-async function readAt(f: Blob, off: number, len: number) { return new Uint8Array(await f.slice(off, off + len).arrayBuffer()); }
+async function readAt(f: Blob, off: number, len: number) { return new Uint8Array(await f.slice(off, off + len).arrayBuffer()); }   // ファイルの位置 off から len バイト読む
 
 export interface AviStream {
   type: string;            // vids・auds
@@ -149,7 +149,7 @@ const VIDEO_NAMES: [RegExp, string][] = [
   [/^(CVID)$/i, 'Cinepak'], [/^(IV3[12]|IV4[01]|IV50)$/i, 'Indeo'], [/^(DVSD|DV25|DV50|CDVC)$/i, 'DV'],
   [/^(MPG1|MPG2|MPEG)$/i, 'MPEG-1・MPEG-2'], [/^DIB$/, '非圧縮'], [/^(MSVC|CRAM)$/i, 'Microsoft Video 1'],
 ];
-export function aviVideoName(st: AviStream) {
+export function aviVideoName(st: AviStream) {   // 映像の圧縮の種類の名前 (表に無ければ 4 文字の印のまま)
   for (const k of [st.compression, st.handler]) for (const [re, n] of VIDEO_NAMES) if (re.test(k)) return n;
   return st.compression || st.handler || '不明';
 }

@@ -15,7 +15,7 @@ export class FormatError extends Error {}
 //   種類を分けていない読み取り (PDF・柱状図・STEP・ファイル情報など) は、通すと壊れたファイルまで「不具合」と出るので、種類を付けてから移す。
 export type ErrorKind = 'user' | 'format' | 'internal';
 
-export function errorKind(e: unknown): ErrorKind {
+export function errorKind(e: unknown): ErrorKind {   // 誤りの種類 (user: 使う人への知らせ、format: 中身がおかしい、internal: そのほか)
   if (e instanceof UserError) return 'user';
   if (e instanceof FormatError) return 'format';
   const k = e && typeof e === 'object' ? (e as { kind?: unknown }).kind : undefined;

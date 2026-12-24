@@ -81,7 +81,7 @@ export function parseOdfManifest(text: string): OdfCryptInfo | null {
 
 /** 種類を見分ける名前の言い回し (確かめの値・はじめの鍵) */
 const isSha256 = (name: string) => /sha256/i.test(name);
-async function digest(name: string, data: Uint8Array): Promise<Uint8Array> {
+async function digest(name: string, data: Uint8Array): Promise<Uint8Array> {   // 指定の名前のハッシュ (SHA-256 か、そうでなければ SHA-1) を求める
   return new Uint8Array(await crypto.subtle.digest(isSha256(name) ? 'SHA-256' : 'SHA-1', data as BufferSource));
 }
 

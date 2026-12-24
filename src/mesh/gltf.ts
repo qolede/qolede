@@ -17,7 +17,7 @@ import { DEFAULT_GREY, GeomBuilder, MeshError, type MatSpec, type MeshResult, ty
 import type { MeshTexture } from './types';
 import { openKernels, setGltfMeshopt, takeResult, withKernels, type KernelsExports } from '../common/kernels';
 
-export function sniffGltf(bytes: Uint8Array): boolean {
+export function sniffGltf(bytes: Uint8Array): boolean {   // 中身が glTF・GLB か (頭の 1 MB で見る)
   return withKernels((k, put) => { const d = put(bytes.subarray(0, 1 << 20)); return k.gltf_sniff(d.ptr, d.len, bytes.length) === 1; });
 }
 
