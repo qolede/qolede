@@ -74,23 +74,23 @@ fn seq_diff(a: &[&[u16]], b: &[&[u16]], what: &[u16]) -> Vec<Vec<u16>> {   // 2 
     out
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn diff_seq(pool: *const u16, pool_len: usize, shape: *const f64, shape_len: usize) {   // 並びの差を求めて結果に出す
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn diff_seq(pool: *const u16, pool_len: usize, shape: *const f64, shape_len: usize) { unsafe {   // 並びの差を求めて結果に出す
     let mut r = rd(pool, pool_len, shape, shape_len);
     let a = r.list(); let b = r.list(); let what = r.s();
     Out { lines: seq_diff(&a, &b, what) }.finish();
-}
+}}
 
-unsafe fn rd<'a>(pool: *const u16, pool_len: usize, shape: *const f64, shape_len: usize) -> Rd<'a> {   // JS から渡された文字の置き場 (pool) と形 (shape) を読む手を作る
+unsafe fn rd<'a>(pool: *const u16, pool_len: usize, shape: *const f64, shape_len: usize) -> Rd<'a> { unsafe {   // JS から渡された文字の置き場 (pool) と形 (shape) を読む手を作る
     let pool: &[u16] = if pool_len == 0 { &[] } else { std::slice::from_raw_parts(pool, pool_len) };
     let shape: &[f64] = if shape_len == 0 { &[] } else { std::slice::from_raw_parts(shape, shape_len) };
     Rd { shape, pool, i: 0, at: 0 }
-}
+}}
 
 const PDF_INFO: [&str; 6] = ["表題", "作成者", "作成ソフト", "PDF 変換", "作成日時", "更新日時"];
 
-#[no_mangle]
-pub unsafe extern "C" fn diff_pdf(pool: *const u16, pool_len: usize, shape: *const f64, shape_len: usize) {   // PDF の差を求めて結果に出す
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn diff_pdf(pool: *const u16, pool_len: usize, shape: *const f64, shape_len: usize) { unsafe {   // PDF の差を求めて結果に出す
     let mut r = rd(pool, pool_len, shape, shape_len);
     let (ap, bp) = (r.num(), r.num());
     let pa = r.list(); let pb = r.list();
@@ -113,7 +113,7 @@ pub unsafe extern "C" fn diff_pdf(pool: *const u16, pool_len: usize, shape: *con
     }
     if ap == bp && paper == 0 { out.push(u("ページ数・用紙は同じです (ページの中の文字・絵は比べていません。「開く」で見比べてください)")); }
     Out { lines: out }.finish();
-}
+}}
 
 struct Sheet<'a> { name: &'a [u16], cells: Vec<(&'a [u16], &'a [u16])>, extra: Vec<&'a [u16]> }
 fn sheets<'a>(r: &mut Rd<'a>) -> Vec<Sheet<'a>> {   // シートの並びを読む
@@ -142,8 +142,8 @@ fn col_num(s: &[u16]) -> Option<(f64, f64)> {
 }
 
 /// 戻り値 0、番地が A1 の形でなければ -1
-#[no_mangle]
-pub unsafe extern "C" fn diff_xlsx(pool: *const u16, pool_len: usize, shape: *const f64, shape_len: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn diff_xlsx(pool: *const u16, pool_len: usize, shape: *const f64, shape_len: usize) -> i32 { unsafe {
     let mut r = rd(pool, pool_len, shape, shape_len);
     let a = sheets(&mut r); let b = sheets(&mut r);
     let mut out: Vec<Vec<u16>> = Vec::new();
@@ -181,11 +181,11 @@ pub unsafe extern "C" fn diff_xlsx(pool: *const u16, pool_len: usize, shape: *co
     if out.is_empty() { out.push(u("シートとセルの値は同じです (書式・数式・図などだけが違います)")); }
     Out { lines: out }.finish();
     0
-}
+}}
 
 /// xmlDiff の葉の比べ。形: max・a の数・(道筋, 値)…・b の数・(道筋, 値)…。OUT_F64 = [more, (道筋, a, b の (位置, 長さ)。null は長さ -1)…]
-#[no_mangle]
-pub unsafe extern "C" fn diff_xml(pool: *const u16, pool_len: usize, shape: *const f64, shape_len: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn diff_xml(pool: *const u16, pool_len: usize, shape: *const f64, shape_len: usize) { unsafe {
     let mut r = rd(pool, pool_len, shape, shape_len);
     let max = r.num();
     let na = r.cnt();
@@ -239,4 +239,4 @@ pub unsafe extern "C" fn diff_xml(pool: *const u16, pool_len: usize, shape: *con
     for &(k, w) in &b { if !am.contains_key(k) { push(k, None, Some(w), &mut f); } }
     f[0] = more;
     OUT_F64 = f;
-}
+}}

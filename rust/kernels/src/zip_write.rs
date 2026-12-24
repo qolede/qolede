@@ -16,7 +16,7 @@ pub(crate) fn to_u32(v: f64) -> u32 {
     (t.rem_euclid(4294967296.0)) as u32
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn zip_dos(y: f64, mo: f64, d: f64, h: f64, mi: f64, s: f64) -> u32 {   // 日時を DOS の形 (下 16 ビットが時刻、上 16 ビットが日付) にする (1980〜2107 年の外は 0)
     if !(y >= 1980.0 && y <= 2107.0) { return 0; }
     let (y, mo, d, h, mi, s) = (y as i32, mo as i32, d as i32, h as i32, mi as i32, s as i32);
@@ -26,8 +26,8 @@ pub unsafe extern "C" fn zip_dos(y: f64, mo: f64, d: f64, h: f64, mi: f64, s: f6
 }
 
 /// names: 名前の UTF-8 をつないだもの。meta: 項目ごとに 5 つの f64 (名前のバイト数・大きさ・CRC-32・DOS の時刻・DOS の日付)
-#[no_mangle]
-pub unsafe extern "C" fn zip_heads(names: *const u8, names_len: usize, meta: *const f64, n: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn zip_heads(names: *const u8, names_len: usize, meta: *const f64, n: usize) -> i32 { unsafe {
     let names = crate::bytes(names, names_len);
     let meta = if n == 0 { &[][..] } else { std::slice::from_raw_parts(meta, n * 5) };
     let mut local: Vec<u8> = Vec::new();
@@ -73,4 +73,4 @@ pub unsafe extern "C" fn zip_heads(names: *const u8, names_len: usize, meta: *co
     set_result(local);
     OUT_I32 = starts;
     0
-}
+}}

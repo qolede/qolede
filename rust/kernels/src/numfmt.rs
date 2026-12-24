@@ -9,7 +9,7 @@ use crate::jsnum::{js_number, js_round};
 use crate::jsutil::js_ws;
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_pow(a: f64, b: f64) -> f64;   // JS の Math.pow を呼ぶ (wasm の外の部品)
     fn js_log10(x: f64) -> f64;   // JS の Math.log10 を呼ぶ (wasm の外の部品)
 }
@@ -28,7 +28,7 @@ fn pad_start(s: W, n: f64, c: u16) -> W {   // JS の padStart (長さ n に c �
     o
 }
 fn is_digit(u: u16) -> bool { (0x30..=0x39).contains(&u) }   // ASCII の数字か
-fn uws(u: u16) -> bool { char::from_u32(u as u32).map_or(false, js_ws) }   // JS の空白文字か
+fn uws(u: u16) -> bool { char::from_u32(u as u32).is_some_and(js_ws) }   // JS の空白文字か
 /// Number(字) (字は ASCII の数の形。ほかの字があれば NaN)
 fn num_of(s: &str) -> f64 { js_number(s.as_bytes()) }
 fn lossy(s: &[u16]) -> String { String::from_utf16_lossy(s) }   // UTF-16 を文字列にする (壊れた並びは置き換え文字)
@@ -45,7 +45,7 @@ fn sig_digits(x: f64, n: usize) -> (Vec<u8>, i32) {
     // 早道: 元に戻る最も短い桁 (k 桁) が n 桁以下なら、それが n 桁に丸めた値 (n ≤ 15 では 1 ulp が n 桁目の 1 より小さいので、
     // 短い桁はいちばん近い n 桁の点で、真ん中にもならない)。n 桁より長くても、捨てる最初の桁が 0〜2・7〜9 なら向きは決まる
     // (短い桁と本当の値の差は 1 ulp の半分 = n 桁目の 0.111 以下)
-    let sh = format!("{:e}", x);
+    let sh = format!("{x:e}");
     let (m, e) = sh.split_once('e').unwrap();
     let mut d: Vec<u8> = m.bytes().filter(|c| c.is_ascii_digit()).collect();
     let mut e: i32 = e.parse().unwrap();
@@ -84,7 +84,7 @@ pub(crate) fn to_precision(x: f64, p: usize) -> String {   // JS の Number.prot
         let k = (e + 1) as usize;
         if p > k { format!("{}.{}", &d[..k], &d[k..]) } else { d.clone() }
     } else { format!("0.{}{}", "0".repeat((-(e + 1)) as usize), d) };
-    if neg { format!("-{}", body) } else { body }
+    if neg { format!("-{body}") } else { body }
 }
 fn to_exponential(x: f64, f: usize) -> String {   // JS の toExponential (小数部 f 桁)
     if !x.is_finite() { return ns(x); }
@@ -92,7 +92,7 @@ fn to_exponential(x: f64, f: usize) -> String {   // JS の toExponential (小�
     let (d, e) = if x == 0.0 { (vec![b'0'; f + 1], 0) } else { sig_digits(x.abs(), f + 1) };
     let d = String::from_utf8(d).unwrap();
     let body = format!("{}{}e{}{}", &d[..1], if f > 0 { format!(".{}", &d[1..]) } else { String::new() }, if e >= 0 { "+" } else { "-" }, e.abs());
-    if neg { format!("-{}", body) } else { body }
+    if neg { format!("-{body}") } else { body }
 }
 /// a.split('e') の [0] と [1] (無ければ既定)
 fn split_e<'a>(s: &'a str, def: &'a str) -> (&'a str, &'a str) {
@@ -214,7 +214,7 @@ fn parse_section(s0: &[u16]) -> Sec {   // 区分け 1 つを字句に分けて 
     let mut sec = Sec { toks: Vec::new(), color: 0, cond: None, is_date: false, is_text: false, is_general: false, jp: false, gannen: false, has_digits: false,
         has_ampm: false, dbnum: 0, place: false, lo: false, man: false, pct: 0.0, frac: false, thousands: false, scale: 0.0, dec: 0.0, dot_at: -1, exp_at: -1, int_end: 0 };
     fn lit(t: &mut Vec<Tok>, x: &[u16]) {   // 文字そのままの字句を足す (直前が同じ種類なら続けてつなぐ)
-        if let Some(l) = t.last_mut() { if l.t == TT::Lit { l.s.extend_from_slice(x); return; } }
+        if let Some(l) = t.last_mut() && l.t == TT::Lit { l.s.extend_from_slice(x); return; }
         let mut k = tok(TT::Lit);
         k.s = x.to_vec();
         t.push(k);
@@ -331,8 +331,8 @@ fn parse_section(s0: &[u16]) -> Sec {   // 区分け 1 つを字句に分けて 
             if t[ti].t != TT::Dt || t[ti].c != b'm' as u16 || t[ti].n > 2.0 { continue; }
             let prev = if k > 0 { Some(&t[dts[k - 1]]) } else { None };
             let next = dts.get(k + 1).map(|&x| &t[x]);
-            let hp = prev.map_or(false, |p| p.c == b'h' as u16 || (p.t == TT::El && p.u == b'h' as u16));
-            let sn = next.map_or(false, |p| p.c == b's' as u16 || (p.t == TT::El && p.u == b's' as u16));
+            let hp = prev.is_some_and(|p| p.c == b'h' as u16 || (p.t == TT::El && p.u == b'h' as u16));
+            let sn = next.is_some_and(|p| p.c == b's' as u16 || (p.t == TT::El && p.u == b's' as u16));
             if hp || sn { t[ti].min = true; }
         }
         sec.has_ampm = t.iter().any(|x| x.t == TT::Ampm);
@@ -360,7 +360,7 @@ fn analyze_number(sec: &mut Sec) {   // 数の区分けの字句を調べ、百�
     let si = find(TT::Slash, t);
     let digit_idx: Vec<i64> = (0..t.len()).filter(|&i| t[i].t == TT::D).map(|i| i as i64).collect();
     sec.frac = si >= 0 && digit_idx.iter().any(|&i| i < si)
-        && (digit_idx.iter().any(|&i| i > si) || t.get((si + 1) as usize).map_or(false, |x| x.t == TT::Lit && x.s.first().map_or(false, |&u| is_digit(u))));
+        && (digit_idx.iter().any(|&i| i > si) || t.get((si + 1) as usize).is_some_and(|x| x.t == TT::Lit && x.s.first().is_some_and(|&u| is_digit(u))));
     let int_end = if di >= 0 { di } else if ei >= 0 { ei } else { t.len() as i64 };
     let int_digits: Vec<i64> = digit_idx.iter().copied().filter(|&i| i < int_end).collect();
     let first_d = int_digits.first().copied().unwrap_or(-1);
@@ -399,7 +399,7 @@ fn db_place(int: &[u16], k: u32, lo: bool) -> W {   // 整数の文字 int を D
     if ds.iter().all(|&c| c == b'0' as u16) { return vec![dd[0]]; }
     if ds.len() > 20 { return db_digits(ds, k); }
     let mut out = Vec::new();
-    let groups = (ds.len() + 3) / 4;
+    let groups = ds.len().div_ceil(4);
     for g in (0..groups).rev() {
         let end = ds.len() - g * 4;
         let grp = &ds[end.saturating_sub(4)..end];
@@ -421,7 +421,7 @@ fn db_man(int: &[u16], k: u32) -> W {   // 整数 int を表 k の位取りの�
     if ds.len() > 20 { return db_digits(ds, k); }
     let bg = DB_BIG[(k - 1) as usize];
     let mut out = Vec::new();
-    let groups = (ds.len() + 3) / 4;
+    let groups = ds.len().div_ceil(4);
     for g in (0..groups).rev() {
         let end = ds.len() - g * 4;
         let mut grp = &ds[end.saturating_sub(4)..end];
@@ -493,7 +493,7 @@ fn expo(v: f64, d: usize) -> String {   // 指数表記の文字 (小数部 d �
     if m.contains('.') { while m.ends_with('0') { m.pop(); } if m.ends_with('.') { m.pop(); } }
     let en = num_of(e);
     let digits = ns(en.abs());
-    format!("{}E{}{}", m, if en < 0.0 { "-" } else { "+" }, if digits.len() < 2 { format!("{:0>2}", digits) } else { digits })
+    format!("{}E{}{}", m, if en < 0.0 { "-" } else { "+" }, if digits.len() < 2 { format!("{digits:0>2}") } else { digits })
 }
 
 // ---- 区分を選ぶ -----------------------------------------------------------------------------------
@@ -531,7 +531,7 @@ fn fixed15(n: f64, dd: usize) -> String {   // 15 桁の精度で小数 dd 桁�
     else { ip = digs[..il as usize].to_string(); fp = digs[il as usize..].to_string(); }
     while fp.len() < dd { fp.push('0'); }
     fp.truncate(dd);
-    if dd > 0 { format!("{}.{}", ip, fp) } else { ip }
+    if dd > 0 { format!("{ip}.{fp}") } else { ip }
 }
 fn fill_int(toks: &[Tok], digits: &str, thousands: bool) -> W {   // 整数の桁 digits を、# と 0 の字句の位置に当てはめる。thousands なら 3 桁ごとに , を入れ、末尾の 0 の桁数までは前をゼロで埋める
     let ph: Vec<&Tok> = toks.iter().filter(|t| t.t == TT::D).collect();
@@ -542,7 +542,7 @@ fn fill_int(toks: &[Tok], digits: &str, thousands: bool) -> W {   // 整数の�
         while d.len() < min_digits { d.insert(0, '0'); }
         let b = d.as_bytes();
         let mut g = String::new();
-        for (i, &c) in b.iter().enumerate() { if i > 0 && (b.len() - i) % 3 == 0 { g.push(','); } g.push(c as char); }
+        for (i, &c) in b.iter().enumerate() { if i > 0 && (b.len() - i).is_multiple_of(3) { g.push(','); } g.push(c as char); }
         let gw = w(&g);
         let mut out = Vec::new();
         let mut placed = false;
@@ -901,31 +901,31 @@ fn fmt_date(v: f64, sec: &Sec, d1904: bool, width: f64) -> W {   // 日付・時
 
 // ---- 入口 ---------------------------------------------------------------------------------------
 static mut BOOK: Vec<Vec<Sec>> = Vec::new();
-fn book() -> &'static mut Vec<Vec<Sec>> { unsafe { &mut *std::ptr::addr_of_mut!(BOOK) } }   // 読み込んだ表示形式の表 (BOOK) を返す
+fn book() -> &'static mut Vec<Vec<Sec>> { unsafe { &mut *(&raw mut BOOK) } }   // 読み込んだ表示形式の表 (BOOK) を返す
 static mut BUF: Vec<u16> = Vec::new();
 /// 文を置き場に置き、(長さ << 7) | 色 を返す (置き場は使い回し、numfmt_buf が位置)
 fn put(t: &[u16], color: i32) -> i32 {
-    let b = unsafe { &mut *std::ptr::addr_of_mut!(BUF) };
+    let b = unsafe { &mut *(&raw mut BUF) };
     b.clear();
     b.extend_from_slice(t);
     ((t.len() as i32) << 7) | color
 }
 /// 文の置き場の位置 (numfmt_num・numfmt_str・numfmt_general の後に読む)
-#[no_mangle]
-pub extern "C" fn numfmt_buf() -> *const u16 { unsafe { (*std::ptr::addr_of!(BUF)).as_ptr() } }
+#[unsafe(no_mangle)]
+pub extern "C" fn numfmt_buf() -> *const u16 { unsafe { (*(&raw const BUF)).as_ptr() } }
 /// 書式の字 (UTF-16) を区分の並びにして覚え、番号を返す (同じ字は呼ぶ側の表で使い回す)
-#[no_mangle]
-pub unsafe extern "C" fn numfmt_compile(p: *const u16, n: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn numfmt_compile(p: *const u16, n: usize) -> u32 { unsafe {
     let code: &[u16] = if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) };
     let secs: Vec<Sec> = split_sections(code).iter().take(4).map(|s| parse_section(s)).collect();
     book().push(secs);
     (book().len() - 1) as u32
-}
+}}
 /// 書式 id の最初の区分が日付か
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn numfmt_is_date(id: u32) -> i32 { book().get(id as usize).and_then(|s| s.first()).map_or(0, |s| s.is_date as i32) }
 /// 数 v を書式 id で。(文の長さ << 7) | 色 (XL_INDEXED の位置 + 1、色なし 0) を返し、文は numfmt_buf
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn numfmt_num(id: u32, v: f64, width: f64, d1904: u32) -> i32 {
     let secs = &book()[id as usize];
     let (sec, abs) = pick_section(secs, v);
@@ -944,15 +944,15 @@ pub extern "C" fn numfmt_num(id: u32, v: f64, width: f64, d1904: u32) -> i32 {
     put(&fmt_number(v, sec, abs, width), sec.color)
 }
 /// 文字列 v (UTF-16) を書式 id で。文字の区分が無ければ -1 (v のまま)。あれば (文の長さ << 7) | 色、文は numfmt_buf
-#[no_mangle]
-pub unsafe extern "C" fn numfmt_str(id: u32, p: *const u16, n: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn numfmt_str(id: u32, p: *const u16, n: usize) -> i32 { unsafe {
     let v: &[u16] = if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) };
     let secs = &book()[id as usize];
-    let ts = if secs.len() >= 4 { &secs[3] } else if secs.first().map_or(false, |s| s.is_text) { &secs[0] } else { return -1 };
+    let ts = if secs.len() >= 4 { &secs[3] } else if secs.first().is_some_and(|s| s.is_text) { &secs[0] } else { return -1 };
     let mut out = Vec::new();
     for t in &ts.toks { if t.t == TT::At { out.extend_from_slice(v); } else if t.t == TT::Lit { out.extend_from_slice(&t.s); } }
     put(&out, ts.color)
-}
+}}
 /// NumFmt.general (文の長さ << 7 を返し、文は numfmt_buf)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn numfmt_general(v: f64, width: f64) -> i32 { put(&w(&general(v, width)), 0) }

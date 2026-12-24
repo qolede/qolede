@@ -55,8 +55,8 @@ fn ngsp_to_legacy(d: &[u8]) -> Result<Vec<u8>, u32> {
 
 /// 展開した SPZ を読み、gs.rs の出力に入れる (点が max 個を超えるなら step 個おき)。version 2・3 は 16 バイトの見出し、version 4 は ZSTD の NGSP。
 /// 返り: 0 できた、1 SPZ ではない、2 対応していない version (2・3・4 を読める)、3 途中で切れている・ZSTD として読めない、4 SH の次数・点の数・流れの大きさが正しくない
-#[no_mangle]
-pub unsafe extern "C" fn gs_spz_build(data: *const u8, len: usize, max: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gs_spz_build(data: *const u8, len: usize, max: usize) -> u32 { unsafe {
     let d0 = bytes(data, len);
     if len < 16 || u32le(d0, 0) != MAGIC { return 1; }
     let version0 = u32le(d0, 4);
@@ -130,4 +130,4 @@ pub unsafe extern "C" fn gs_spz_build(data: *const u8, len: usize, max: usize) -
     crate::gs::set_out(out);
     if kk > 0 { crate::gs::set_sh(kk, sh); }
     0
-}
+}}

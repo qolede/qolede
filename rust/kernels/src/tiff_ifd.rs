@@ -234,8 +234,8 @@ fn put(o: &mut Vec<f64>, pool: &mut Vec<u8>, p: &Page) {   // ページの項目
 /// listPages (src/tiff/tiff-decoder.ts)
 /// # Safety
 /// data は len バイト
-#[no_mangle]
-pub unsafe extern "C" fn tiff_pages(data: *const u8, len: usize, budget: f64, values: f64, pages_max: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_pages(data: *const u8, len: usize, budget: f64, values: f64, pages_max: f64) -> u32 { unsafe {
     let b = bytes(data, len);
     if b.len() < 8 { return 1; }
     let le = match (b[0], b[1]) { (0x49, 0x49) => true, (0x4D, 0x4D) => false, _ => return 2 };
@@ -250,4 +250,4 @@ pub unsafe extern "C" fn tiff_pages(data: *const u8, len: usize, budget: f64, va
     crate::OUT_F64 = o;
     set_result(pool);
     0
-}
+}}

@@ -10,7 +10,7 @@
 use crate::acis::{atan2, cos, hypot2, hypot3, js_max, js_min, sin};
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_atan(x: f64) -> f64;   // JS の Math.atan を呼ぶ (wasm の外の部品)
 }
 fn atan(x: f64) -> f64 { unsafe { js_atan(x) } }   // JS の Math.atan (結果を JS と同じにするため JS 側を呼ぶ)
@@ -93,7 +93,7 @@ pub(crate) fn spline_points(degree: i64, knots: &[f64], ctrl: &[f64], weights: O
         for j in 0..=p {
             let idx = (k - p + j) as usize;
             if 2 * idx + 1 >= ctrl.len() { return Err(()); }
-            let w = match weights { Some(ws) if ws.get(idx).map_or(false, |&x| x > 0.0) => ws[idx], _ => 1.0 };
+            let w = match weights { Some(ws) if ws.get(idx).is_some_and(|&x| x > 0.0) => ws[idx], _ => 1.0 };
             dx[j as usize] = ctrl[2 * idx] * w; dy[j as usize] = ctrl[2 * idx + 1] * w; dw[j as usize] = w;
         }
         for r in 1..=p {
@@ -118,7 +118,7 @@ pub(crate) fn spline_points(degree: i64, knots: &[f64], ctrl: &[f64], weights: O
 }
 /// 辺をつなげる (継ぎ目の同じ点は 1 つにする)。lp は輪の点の列、edge は辺の点の列
 pub(crate) fn append_edge(lp: &mut Vec<f64>, edge: &[f64]) {
-    for q in edge.chunks_exact(2) {
+    for q in edge.as_chunks::<2>().0 {
         let l = lp.len();
         if l >= 2 && (lp[l - 2] - q[0]).abs() < 1e-9 && (lp[l - 1] - q[1]).abs() < 1e-9 { continue; }
         lp.push(q[0]); lp.push(q[1]);
@@ -132,7 +132,7 @@ pub(crate) fn xclip_polygon(pts: &[f64], inv: &[f64]) -> Option<Vec<f64>> {
     if n < 2 || inv.len() < 12 || !inv.iter().all(|v| v.is_finite()) || !pts[..2 * n].iter().all(|v| v.is_finite()) { return None; }
     let ring: Vec<f64> = if n == 2 { vec![pts[0], pts[1], pts[2], pts[1], pts[2], pts[3], pts[0], pts[3]] } else { pts[..2 * n].to_vec() };
     let mut out: Vec<f64> = Vec::with_capacity(ring.len());
-    for q in ring.chunks_exact(2) {
+    for q in ring.as_chunks::<2>().0 {
         let (x, y) = (q[0], q[1]);
         out.push(inv[0] * x + inv[1] * y + inv[3]);
         out.push(inv[4] * x + inv[5] * y + inv[7]);
@@ -144,7 +144,7 @@ pub(crate) fn xclip_polygon(pts: &[f64], inv: &[f64]) -> Option<Vec<f64>> {
 /// 外接の四角の面積 (Math.min・Math.max と同じ NaN の扱い)
 fn box_area(q: &[f64]) -> f64 {
     let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
-    for p in q.chunks_exact(2) { x0 = js_min(x0, p[0]); y0 = js_min(y0, p[1]); x1 = js_max(x1, p[0]); y1 = js_max(y1, p[1]); }
+    for p in q.as_chunks::<2>().0 { x0 = js_min(x0, p[0]); y0 = js_min(y0, p[1]); x1 = js_max(x1, p[0]); y1 = js_max(y1, p[1]); }
     (x1 - x0) * (y1 - y0)
 }
 /// 【追加 0.11004】反転した切り抜き: 境界と内側のうち外接の四角が小さい方 (XClip.fromRead と同じ。ezdxf の ClippingPath.inner_polygon)
@@ -156,7 +156,7 @@ fn unit_m(u: f64) -> f64 {
     const T: [(f64, f64); 14] = [(1.0, 0.0254), (2.0, 0.3048), (3.0, 1609.344), (4.0, 0.001), (5.0, 0.01), (6.0, 1.0), (7.0, 1000.0), (8.0, 0.0000000254),
         (9.0, 0.0000254), (10.0, 0.9144), (14.0, 0.1), (15.0, 10.0), (16.0, 100.0), (21.0, 1200.0 / 3937.0)];
     // JS の UNIT_M[u] は数を文字にした名前で引く (-0 は "0"、小数・NaN は無い)
-    T.iter().find(|t| t.0 == u).map(|t| t.1).unwrap_or(0.0)
+    T.iter().find(|t| t.0 == u).map_or(0.0, |t| t.1)
 }
 /// 【追加 0.11004】地理位置の値を整える (GeoDataReader.norm)。g = [図面の x, y, 座標系の x, y, 尺度, 単位, 北の x, y] を書き換える。
 /// 使えなければ false (位置が数でない・尺度が 0 以下で単位からも決まらない)
@@ -169,7 +169,7 @@ pub(crate) fn geo_norm(g: &mut [f64; 8]) -> bool {
     true
 }
 
-fn out_f64() -> &'static mut Vec<f64> { unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) } }   // 答えの数の置き場 (OUT_F64)
+fn out_f64() -> &'static mut Vec<f64> { unsafe { &mut *(&raw mut crate::OUT_F64) } }   // 答えの数の置き場 (OUT_F64)
 const PI: f64 = std::f64::consts::PI;
 /// JS の Math.sign (NaN は NaN、±0 はそのまま)
 fn js_sign(x: f64) -> f64 { if x > 0.0 { 1.0 } else if x < 0.0 { -1.0 } else { x } }
@@ -205,13 +205,13 @@ pub(crate) fn bulge_arc_points(vs: &[f64], closed: bool, out: &mut Vec<f64>) {
     if closed && n > 0 { out.push(vs[0]); out.push(vs[1]); }
 }
 /// 【追加 0.11051】ふくらみの点列を OUT_F64 に。ptr は [x, y, ふくらみ] を n 個
-#[no_mangle]
-pub unsafe extern "C" fn cad_bulge_points(ptr: *const f64, n: usize, closed: u32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_bulge_points(ptr: *const f64, n: usize, closed: u32) { unsafe {
     let vs = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, 3 * n) };
     let o = out_f64();
     o.clear();
     bulge_arc_points(vs, closed != 0, o);
-}
+}}
 /// 【追加 0.11051】縦横の尺度が違う置き方の線形の部分 (a b; c d) で向き rot_deg (度) の文字を写したときの [向き (度), 高さの倍率, 幅係数の倍率,
 /// 基線の方向の伸び] (textAffine)
 pub(crate) fn text_affine(rot_deg: f64, a: f64, b: f64, c: f64, d: f64) -> [f64; 4] {
@@ -224,7 +224,7 @@ pub(crate) fn text_affine(rot_deg: f64, a: f64, b: f64, c: f64, d: f64) -> [f64;
     let hk = det / uk;
     [atan2(uy, ux) * 180.0 / PI, hk, if hk > 0.0 { uk / hk } else { 1.0 }, uk]
 }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn cad_text_affine(rot_deg: f64, a: f64, b: f64, c: f64, d: f64) {   // text_affine の答えを OUT_F64 に置く
     let o = out_f64();
     o.clear();
@@ -247,7 +247,7 @@ pub(crate) fn linear_ellipse(ux: f64, uy: f64, vx: f64, vy: f64, sp: f64, ep: f6
     if px * qy - py * qx < 0.0 { let t = a0; a0 = -a1; a1 = -t; }
     [px, py, ratio, a0, a1]
 }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn cad_linear_ellipse(ux: f64, uy: f64, vx: f64, vy: f64, sp: f64, ep: f64, a: f64, b: f64, c: f64, d: f64) {   // linear_ellipse の答えを OUT_F64 に置く
     let o = out_f64();
     o.clear();
@@ -282,8 +282,8 @@ impl Place {
 ///   5 XLINE [x, y, 向き x, y] → [x, y, 向き x, y]
 ///   6 文字・7 MTEXT・8 ハッチング (place_text・place_mtext・place_hatch の注釈)
 ///   9 寸法・10 入れ子の挿入 (下の注釈)
-#[no_mangle]
-pub unsafe extern "C" fn cad_place(kind: u32, ptr: *const f64, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_place(kind: u32, ptr: *const f64, n: usize) { unsafe {
     let a = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
     let o = out_f64();
     o.clear();
@@ -291,7 +291,7 @@ pub unsafe extern "C" fn cad_place(kind: u32, ptr: *const f64, n: usize) {
     let pl = Place::new(&a[..7]);
     let d = &a[7..];
     match kind {
-        0 => for q in d.chunks_exact(2) { pl.tp(q[0], q[1], o); },
+        0 => for q in d.as_chunks::<2>().0 { pl.tp(q[0], q[1], o); },
         1 => {
             let (cx, cy, r) = (d[0], d[1], d[2]);
             if pl.non_uni {
@@ -320,15 +320,15 @@ pub unsafe extern "C" fn cad_place(kind: u32, ptr: *const f64, n: usize) {
             let closed = d[0] != 0.0;
             let m = d[1] as usize;
             let vs = &d[2..2 + 3 * m];
-            let has_bulge = vs.chunks_exact(3).any(|v| v[2] != 0.0 && !v[2].is_nan());
+            let has_bulge = vs.as_chunks::<3>().0.iter().any(|v| v[2] != 0.0 && !v[2].is_nan());
             o.push(if pl.non_uni && has_bulge { 1.0 } else { 0.0 });
             if pl.non_uni && has_bulge {
                 let mut pts = Vec::new();
                 bulge_arc_points(vs, closed, &mut pts);
-                for q in pts.chunks_exact(2) { pl.tp(q[0], q[1], o); o.push(0.0); }
+                for q in pts.as_chunks::<2>().0 { pl.tp(q[0], q[1], o); o.push(0.0); }
             } else {
                 let bsign = if pl.tsx * pl.tsy < 0.0 { -1.0 } else { 1.0 };
-                for v in vs.chunks_exact(3) {
+                for v in vs.as_chunks::<3>().0 {
                     pl.tp(v[0], v[1], o);
                     o.push(if v[2] != 0.0 && !v[2].is_nan() { v[2] * bsign } else { v[2] });
                 }
@@ -363,7 +363,7 @@ pub unsafe extern "C" fn cad_place(kind: u32, ptr: *const f64, n: usize) {
             o.push(d[1] * pl.tsx.abs());
             o.push(if d[2].is_finite() { d[2] * pl.tsy.abs() } else { f64::NAN });
             o.push(if d[3].is_finite() { d[3] + rd * 180.0 / PI } else { f64::NAN });
-            for q in d[4..12].chunks_exact(2) { pl.tp(q[0], q[1], o); }
+            for q in d[4..12].as_chunks::<2>().0 { pl.tp(q[0], q[1], o); }
         }
         10 => {
             // 入れ子の挿入 [位置 x, y, 倍率 x, y, 回転 (度)] → [子をこのブロックの座標で展開するか, 位置 x, y, 倍率 x, y, 回転]
@@ -375,7 +375,7 @@ pub unsafe extern "C" fn cad_place(kind: u32, ptr: *const f64, n: usize) {
         }
         _ => {}
     }
-}
+}}
 
 /// 【追加 0.11053】文字 [向き (度), 高さ, 幅係数, 等幅の幅, 字間, 裏返さない (JWW), 位置 x, y, 揃えの点 x, y]
 ///   → [向き, 高さ, 縦横の尺度が違ったか (1 なら幅係数を使う), 幅係数, 等幅の幅を置くか, 幅, 字間を置くか, 字間, 位置 x, y, 揃えの点 x, y]
@@ -389,7 +389,7 @@ fn place_text(pl: &Place, d: &[f64], o: &mut Vec<f64>) {
         rot = atan2(pl.lc * ct + pl.ld * st, pl.la * ct + pl.lb * st) * 180.0 / PI;
     }
     let aff = if pl.non_uni { Some(text_affine(r0, pl.la, pl.lb, pl.lc, pl.ld)) } else { None };
-    if let Some(a) = aff { if !flip && pl.la * pl.ld - pl.lb * pl.lc > 0.0 { rot = a[0]; } }
+    if let Some(a) = aff && !flip && pl.la * pl.ld - pl.lb * pl.lc > 0.0 { rot = a[0]; }
     o.push(rot);
     o.push(match aff { Some(a) => h * a[1], None => h * pl.tsy.abs() });
     o.push(if aff.is_some() { 1.0 } else { 0.0 });
@@ -447,8 +447,8 @@ fn place_hatch(pl: &Place, d: &[f64], o: &mut Vec<f64>) {
 /// 番号は 1 から)、1 = 円 [中心 x, y, 半径]、2 = 楕円 [中心 x, y, 長軸の端 x, y, 短軸の比]、3 = 折れ線 [x, y, ふくらみ] × n (閉じて 5 度ごとの点に)。
 /// 円・楕円は 5 度ごとの 72 点。数でない点を除き、最後の点が最初と同じなら除く。3 点に足りなければ [0]、足りれば [点の数, (番号, x, y) × …]
 /// (番号は入力の点そのものなら 1 から、新しい点は 0)
-#[no_mangle]
-pub unsafe extern "C" fn cad_vp_clip(kind: u32, ptr: *const f64, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_vp_clip(kind: u32, ptr: *const f64, n: usize) { unsafe {
     let d = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
     let mut pts: Vec<(f64, f64, f64)> = Vec::new();
     match kind {
@@ -467,7 +467,7 @@ pub unsafe extern "C" fn cad_vp_clip(kind: u32, ptr: *const f64, n: usize) {
     if pts.len() < 3 { o.push(0.0); return; }
     o.push(pts.len() as f64);
     for q in pts { o.push(q.2); o.push(q.0); o.push(q.1); }
-}
+}}
 
 // ================================================================================================
 // 【追加 0.11261】幅のある折れ線を塗りの帯にする計算 (0.11222 までの wide-polyline.ts の toSegments・expandWidePolyline。
@@ -520,10 +520,10 @@ fn wide_segments(v: &[f64], n: usize, closed: bool) -> Vec<WideSeg> {
 }
 /// 幅のある折れ線を塗りの帯の並びにする。ptr = 頂点ごとに x・y・ふくらみ・始まりの幅・終わりの幅 (n 個)。
 /// OUT_F64 = [0] (幅が無い・区間が無い) か [1, 続けて区間ごとに 0 と線の 2 点 (4 つ) / 1 と帯の 4 点 (8 つ、CadSolid の p1・p2・p3・p4)]
-#[no_mangle]
-pub unsafe extern "C" fn cad_wide_pl(ptr: *const f64, n: usize, closed: u32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_wide_pl(ptr: *const f64, n: usize, closed: u32) { unsafe {
     let v = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n * 5) };
-    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let o = &mut *(&raw mut crate::OUT_F64);
     o.clear();
     let closed = closed != 0;
     if !(0..n).any(|i| v[i * 5 + 3] > 0.0 || v[i * 5 + 4] > 0.0) { o.push(0.0); return; }
@@ -575,7 +575,7 @@ pub unsafe extern "C" fn cad_wide_pl(ptr: *const f64, n: usize, closed: u32) {
         let b = joint(j, next, true);
         o.push(1.0); o.extend_from_slice(&a); o.extend_from_slice(&b);
     }
-}
+}}
 
 // =================================================================================================
 // 【追加 0.11481】押し出しの向き (OCS) で図形を WCS の XY に写す計算 (0.11441 までの dwg-helpers.ts の DwgHelpers.applyOcs・ocsMatrix・
@@ -592,7 +592,7 @@ pub(crate) fn ocs_matrix(nx: f64, ny: f64, nz: f64) -> [f64; 4] {
     let lb = hypot3(bx, by, bz); bx /= lb; by /= lb;
     [ax, bx, ay, by]
 }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn cad_ocs_matrix(nx: f64, ny: f64, nz: f64) {   // ocs_matrix の答えを OUT_F64 に置く
     let o = out_f64();
     o.clear();
@@ -612,7 +612,7 @@ pub(crate) fn ellipse_params(sp: f64, ep: f64, nz: f64) -> [f64; 2] {
     while a < 0.0 { a += TAU; b += TAU; }
     [a, b]
 }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn cad_ellipse_params(sp: f64, ep: f64, nz: f64) {   // ellipse_params の答えを OUT_F64 に置く
     let o = out_f64();
     o.clear();
@@ -653,8 +653,8 @@ fn to_i32(x: f64) -> i32 {
 ///   7 ハッチング [角度, グラデーションの角度, 模様は用紙か, 境界の数, (点の数, (x, y) × 点の数) × 境界, 線の組の数, (角度, x, y, dx, dy, 破線の数, 破線…) × 組]
 ///     → [角度, グラデーションの角度, 境界の数, (点の数, (x, y) …) …, 線の組の数, (角度, x, y, dx, dy, 破線の数, 破線…) …]
 ///   ほか → 何も足さない
-#[no_mangle]
-pub unsafe extern "C" fn cad_ocs(kind: u32, ptr: *const f64, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_ocs(kind: u32, ptr: *const f64, n: usize) { unsafe {
     let a = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
     let o = out_f64();
     o.clear();
@@ -695,14 +695,14 @@ pub unsafe extern "C" fn cad_ocs(kind: u32, ptr: *const f64, n: usize) {
         OcsMap::Flip => { o.push(1.0); ocs_flip(kind, d, o); }
         OcsMap::Lin(m) => { o.push(2.0); ocs_lin(kind, &m, d, o); }
     }
-}
+}}
 /// flipOcs の図形ごとの式
 fn ocs_flip(kind: u32, d: &[f64], o: &mut Vec<f64>) {
     match kind {
         1 => { o.push(-d[0]); o.push(180.0 - d[4]); o.push(180.0 - d[3]); }
         2 => o.push(-d[0]),
-        3 => for v in d[1..].chunks_exact(3) { o.push(-v[0]); o.push(-v[2]); },
-        4 => for q in d[..8].chunks_exact(2) { o.push(-q[0]); o.push(q[1]); },
+        3 => for v in d[1..].as_chunks::<3>().0 { o.push(-v[0]); o.push(-v[2]); },
+        4 => for q in d[..8].as_chunks::<2>().0 { o.push(-q[0]); o.push(q[1]); },
         5 => { o.push(-d[0]); o.push(-d[2]); o.push(-d[4]); }
         6 => { o.push(-d[0]); o.push(-d[2]); o.push(180.0 - d[4]); o.push((to_i32(d[7]) ^ 4) as f64); }
         7 => ocs_hatch(&OcsMap::Flip, [-1.0, 0.0, 0.0, 1.0], d, o),
@@ -737,13 +737,13 @@ fn ocs_lin(kind: u32, m: &[f64; 6], d: &[f64], o: &mut Vec<f64>) {
         }
         3 => {
             let vs = &d[1..];
-            let bulge = vs.chunks_exact(3).any(|v| v[2] != 0.0 && !v[2].is_nan());
+            let bulge = vs.as_chunks::<3>().0.iter().any(|v| v[2] != 0.0 && !v[2].is_nan());
             o.push(if bulge { 1.0 } else { 0.0 });
             let mut pts = Vec::new();
-            if bulge { bulge_arc_points(vs, d[0] != 0.0, &mut pts); } else { for v in vs.chunks_exact(3) { pts.push(v[0]); pts.push(v[1]); } }
-            for q in pts.chunks_exact(2) { map.tp(q[0], q[1], o); }
+            if bulge { bulge_arc_points(vs, d[0] != 0.0, &mut pts); } else { for v in vs.as_chunks::<3>().0 { pts.push(v[0]); pts.push(v[1]); } }
+            for q in pts.as_chunks::<2>().0 { map.tp(q[0], q[1], o); }
         }
-        4 => for q in d[..8].chunks_exact(2) { map.tp(q[0], q[1], o); },
+        4 => for q in d[..8].as_chunks::<2>().0 { map.tp(q[0], q[1], o); },
         5 => {
             let r = axis(or(d[4], 0.0));
             map.tp(d[0], d[1], o);
@@ -774,7 +774,7 @@ fn ocs_hatch(map: &OcsMap, l: [f64; 4], d: &[f64], o: &mut Vec<f64>) {
     for _ in 0..nl {
         let k = d[i] as usize;
         o.push(k as f64);
-        for q in d[i + 1..i + 1 + 2 * k].chunks_exact(2) { map.tp(q[0], q[1], o); }
+        for q in d[i + 1..i + 1 + 2 * k].as_chunks::<2>().0 { map.tp(q[0], q[1], o); }
         i += 1 + 2 * k;
     }
     let np = d[i] as usize;
@@ -864,7 +864,7 @@ fn mesh_lines(d: &[f64], o: &mut Vec<f64>) {
             let same = |a: usize, b: usize| pts[a].0 == pts[b].0 && pts[a].1 == pts[b].1;
             let mut lp: Vec<usize> = Vec::new();
             for v in &fv {
-                if lp.last().map_or(true, |&l| !same(l, v.0)) { lp.push(v.0); }
+                if lp.last().is_none_or(|&l| !same(l, v.0)) { lp.push(v.0); }
             }
             if lp.len() < 2 { continue; }
             if fv.len() < 2 || fv.iter().all(|v| v.1) { put_line(o, lp.len() >= 3, &lp); cnt += 1.0; continue; }
@@ -930,8 +930,8 @@ fn image_frame(d: &[f64], o: &mut Vec<f64>) {
     if nc >= 2.0 {
         if nc != 2.0 && nc != 4.0 { return; }
         let q = &d[10..10 + 2 * nc as usize];
-        let xs: Vec<f64> = q.chunks_exact(2).map(|p| p[0] + 0.5).collect();
-        let ys: Vec<f64> = q.chunks_exact(2).map(|p| p[1] + 0.5).collect();
+        let xs: Vec<f64> = q.as_chunks::<2>().0.iter().map(|p| p[0] + 0.5).collect();
+        let ys: Vec<f64> = q.as_chunks::<2>().0.iter().map(|p| p[1] + 0.5).collect();
         let (min_x, max_x) = (xs.iter().fold(f64::INFINITY, |a, &v| js_min(a, v)), xs.iter().fold(f64::NEG_INFINITY, |a, &v| js_max(a, v)));
         let (min_y, max_y) = (ys.iter().fold(f64::INFINITY, |a, &v| js_min(a, v)), ys.iter().fold(f64::NEG_INFINITY, |a, &v| js_max(a, v)));
         let near = |v: f64, lo: f64, hi: f64| (v - lo).abs() < 1e-6 || (v - hi).abs() < 1e-6;
@@ -951,8 +951,8 @@ fn image_frame(d: &[f64], o: &mut Vec<f64>) {
 /// 【追加 0.11511】入力 ptr は種類ごとの並び (0 = 3DFACE の辺、1 = 3D メッシュ、2 = 画像の枠)。結果は OUT_F64。
 ///   0・1 の答え = [点の数, (x, y) × 点の数, 折れ線の数, (閉じる, 点の数, 点の番号 × 点の数) × 折れ線の数] (1 は [-1] = メッシュでない・何も無い、
 ///   [-2] = 番号が整数でない)
-#[no_mangle]
-pub unsafe extern "C" fn cad_mesh(kind: u32, ptr: *const f64, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_mesh(kind: u32, ptr: *const f64, n: usize) { unsafe {
     let d = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
     let o = out_f64();
     o.clear();
@@ -962,11 +962,11 @@ pub unsafe extern "C" fn cad_mesh(kind: u32, ptr: *const f64, n: usize) {
         2 => image_frame(d, o),
         _ => {}
     }
-}
+}}
 
 /// 【追加 0.11521】列・行に並べる挿入 (DXF の INSERT の 70・71、DWG の MINSERT。dxf.ts の insertArrayOf・dwg-base.ts の minsert) の挿入点。
 /// 列・行は 1,024 まで (Math.min)。向き rot (度) に回した (i × dx, j × dy) を (x, y) に足す。答え OUT_F64 = [(x, y) × (行 × 列)] (行が外側)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn cad_minsert(x: f64, y: f64, rot: f64, dx: f64, dy: f64, cols: f64, rows: f64) {
     let o = out_f64();
     o.clear();

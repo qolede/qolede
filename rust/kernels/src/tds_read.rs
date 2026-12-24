@@ -39,8 +39,8 @@ fn sniff(b: &[u8], total: usize) -> bool {
 /// sniff3ds (data はファイルの頭 len バイト、total はファイルの長さ)
 /// # Safety
 /// data は len バイト
-#[no_mangle]
-pub unsafe extern "C" fn tds_sniff(data: *const u8, len: usize, total: usize) -> u32 { sniff(bytes(data, len), total) as u32 }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tds_sniff(data: *const u8, len: usize, total: usize) -> u32 { unsafe { sniff(bytes(data, len), total) as u32 }}
 
 struct Rd<'a> { b: &'a [u8], ev: Vec<(u8, String, f64)>, bad: u32, mats: Vec<Mat>, objs: Vec<Obj>, hier: Vec<(Vec<u16>, i32, i32)>,   // 塊の木を読む作業の状態 (知らせと進み具合・壊れた塊の数・材質・物・親子)
                 version: u32, mesh_version: u32, master: f64, lights: u32, cameras: u32 }
@@ -89,7 +89,7 @@ impl Rd<'_> {
             if id == 0xa000 { m.name = self.cstr(b, e).0; }
             else if id == 0xa020 { m.color = self.color(b, e); }
             else if id == 0xa050 { if let Some(p) = self.percent(b, e) { m.opacity = jmax(0.05, 1.0 - jmin(1.0, jmax(0.0, p))); } }
-            else if id == 0xa200 && m.texture.as_ref().map_or(true, |t| t.is_empty()) {
+            else if id == 0xa200 && m.texture.as_ref().is_none_or(|t| t.is_empty()) {
                 let mut xf = [1.0, 0.0, 1.0, 0.0];
                 let mut q = b;
                 while q + 6 <= e {
@@ -198,8 +198,8 @@ impl Rd<'_> {
 /// read3ds の塊の木
 /// # Safety
 /// data は len バイト
-#[no_mangle]
-pub unsafe extern "C" fn tds_read(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tds_read(data: *const u8, len: usize) -> u32 { unsafe {
     let b = bytes(data, len);
     OBJS = Vec::new();
     if !sniff(b, b.len()) { let mut s = String::from("{\"err\":"); json_s(&mut s, "3D Studio (.3ds) のファイルではありません"); s.push('}'); set_result(s.into_bytes()); return 0; }
@@ -233,9 +233,8 @@ pub unsafe extern "C" fn tds_read(data: *const u8, len: usize) -> u32 {
     let parent_of = |name: &[u16]| -> Option<Vec<u16>> {
         let mut found = None;
         for h in &r.hier {
-            if h.0 == name && h.1 >= 0 && h.0 != xml::u("$$$DUMMY") {
-                if let Some(p) = r.hier.iter().rev().find(|x| x.2 == h.1) { found = Some(p.0.clone()); }
-            }
+            if h.0 == name && h.1 >= 0 && h.0 != xml::u("$$$DUMMY")
+                && let Some(p) = r.hier.iter().rev().find(|x| x.2 == h.1) { found = Some(p.0.clone()); }
         }
         found
     };
@@ -276,13 +275,13 @@ pub unsafe extern "C" fn tds_read(data: *const u8, len: usize) -> u32 {
     OBJS = r.objs;
     set_result(s.into_bytes());
     0
-}
+}}
 /// 物 i を芯 (tds.rs) に置き、材質の組ごとの面の並び (前の組に出た面と、範囲の外の面の番号を除く) を作る。
 /// 結果は RESULT の JSON [材質の名前 か null (残りの面)…] (面の無い組は入れない)。uv があれば 1 を返す
 /// # Safety
 /// tds_read の後
-#[no_mangle]
-pub unsafe extern "C" fn tds_use(i: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tds_use(i: usize) -> u32 { unsafe {
     #[allow(static_mut_refs)]
     let ob = &OBJS[i];
     let (v, f) = (ob.verts.as_ref().unwrap(), ob.faces.as_ref().unwrap());
@@ -303,19 +302,19 @@ pub unsafe extern "C" fn tds_use(i: usize) -> u32 {
     LISTS = lists;
     set_result(s.into_bytes());
     ob.uv.is_some() as u32
-}
+}}
 /// tds_use の組 g を三角形にする (tds.rs の tds_emit と同じ。uv は物のテクスチャーの座標)
 /// # Safety
 /// tds_use の後
-#[no_mangle]
-pub unsafe extern "C" fn tds_emit_group(g: usize, want: u32, x0: f64, x1: f64, x2: f64, x3: f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tds_emit_group(g: usize, want: u32, x0: f64, x1: f64, x2: f64, x3: f64) { unsafe {
     #[allow(static_mut_refs)]
     let (ob, list) = (&OBJS[CUR], &LISTS[g]);
     let (tp, tn) = ob.uv.as_ref().map_or((std::ptr::null(), 0), |t| (t.as_ptr(), t.len()));
     crate::tds::tds_emit(list.as_ptr(), list.len(), want, tp, tn, x0, x1, x2, x3);
-}
+}}
 /// 置いた物を捨てる
 /// # Safety
 /// いつでも
-#[no_mangle]
-pub unsafe extern "C" fn tds_read_free() { OBJS = Vec::new(); LISTS = Vec::new(); crate::tds::tds_free(); }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tds_read_free() { unsafe { OBJS = Vec::new(); LISTS = Vec::new(); crate::tds::tds_free(); }}

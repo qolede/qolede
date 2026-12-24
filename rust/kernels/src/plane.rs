@@ -7,7 +7,7 @@
 use std::sync::OnceLock;
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
     fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ
     fn js_sinh(x: f64) -> f64;   // JS の Math.sinh を呼ぶ
@@ -103,7 +103,7 @@ pub(crate) fn zone_of_epsg(e: f64) -> Option<(f64, bool)> {
     None
 }
 /// 【追加 0.9721】zoneOfEpsg。系を返し (合わなければ NaN)、旧日本測地系なら plane_out1 が 1
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn plane_zone_of_epsg(e: f64) -> f64 {
     match zone_of_epsg(e) {
         Some((z, t)) => { unsafe { OUT[1] = if t { 1.0 } else { 0.0 }; } z }
@@ -113,12 +113,12 @@ pub extern "C" fn plane_zone_of_epsg(e: f64) -> f64 {
 
 static mut OUT: [f64; 2] = [0.0; 2];
 /// 2 つ目の結果 (経度・Y)。1 つ目は関数の値
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn plane_out1() -> f64 { unsafe { OUT[1] } }
 
 /// PlaneCoords.toLatLon (x = X 北、y = Y 東)。緯度を返し、経度は plane_out1。系が無ければ NaN を返して plane_out1 も NaN
 /// (呼ぶ側は zone を確かめて TypeError にする)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn plane_to_ll(zone: f64, x: f64, y: f64) -> f64 {
     let k = k();
     let o = match origin(k, zone) { Some(o) => o, None => { unsafe { OUT = [f64::NAN; 2]; } return f64::NAN; } };
@@ -140,7 +140,7 @@ pub extern "C" fn plane_to_ll(zone: f64, x: f64, y: f64) -> f64 {
     phi / k.rad
 }
 /// PlaneCoords.fromLatLon。X (北) を返し、Y (東) は plane_out1。系が無ければ NaN
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn plane_from_ll(zone: f64, lat: f64, lon: f64) -> f64 {
     let k = k();
     let o = match origin(k, zone) { Some(o) => o, None => { unsafe { OUT = [f64::NAN; 2]; } return f64::NAN; } };
@@ -164,7 +164,7 @@ pub extern "C" fn plane_from_ll(zone: f64, lat: f64, lon: f64) -> f64 {
     r[0]
 }
 /// 系 (1〜19) の原点の緯度 (i = 0) か経度 (i = 1) (度)。PlaneCoords.ORIGIN を作る。系が無ければ NaN
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn plane_origin(zone: f64, i: u32) -> f64 {
     match origin(k(), zone) { Some(o) if i < 2 => o[i as usize], _ => f64::NAN }
 }

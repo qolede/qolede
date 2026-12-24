@@ -20,30 +20,30 @@ static mut OUT: Vec<u8> = Vec::new();
 static mut SIZE: [u32; 3] = [0; 3];
 
 /// n バイトの入力の置き場を返す (前の入力と結果は放す)。0 は取れなかったとき
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn alloc(n: usize) -> *mut u8 {
-    unsafe { *core::ptr::addr_of_mut!(OUT) = Vec::new(); *core::ptr::addr_of_mut!(SIZE) = [0; 3]; }
-    let v = unsafe { &mut *core::ptr::addr_of_mut!(IN) };
+    unsafe { OUT = Vec::new(); SIZE = [0; 3]; }
+    let v = unsafe { &mut *(&raw mut IN) };
     *v = Vec::new();
     if v.try_reserve_exact(n.max(1)).is_err() { return core::ptr::null_mut(); }
     v.resize(n, 0);
     v.as_mut_ptr()
 }
-#[no_mangle]
-pub extern "C" fn out_ptr() -> *const u8 { unsafe { (*core::ptr::addr_of!(OUT)).as_ptr() } }   // 画素の場所
-#[no_mangle]
-pub extern "C" fn out_len() -> usize { unsafe { (*core::ptr::addr_of!(OUT)).len() } }   // 画素のバイト数
-#[no_mangle]
+#[unsafe(no_mangle)]
+pub extern "C" fn out_ptr() -> *const u8 { unsafe { (*(&raw const OUT)).as_ptr() } }   // 画素の場所
+#[unsafe(no_mangle)]
+pub extern "C" fn out_len() -> usize { unsafe { (*(&raw const OUT)).len() } }   // 画素のバイト数
+#[unsafe(no_mangle)]
 pub extern "C" fn width() -> u32 { unsafe { SIZE[0] } }   // 復号した幅
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn height() -> u32 { unsafe { SIZE[1] } }   // 復号した高さ
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn components() -> u32 { unsafe { SIZE[2] } }   // 成分の数
 
 /// 入力の先頭 n バイト (コードストリーム) を段 level (1/2^level) で復号する。標本の数 (全成分の合計) が max_samples を超えるものは TOO_BIG
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn decode(n: usize, level: u32, max_samples: f64) -> i32 {
-    let inp: &Vec<u8> = unsafe { &*core::ptr::addr_of!(IN) };
+    let inp: &Vec<u8> = unsafe { &*(&raw const IN) };
     let mut limits = Limits::default();
     limits.max_samples = max_samples as u64;
     limits.max_components = 4;
@@ -72,6 +72,6 @@ pub extern "C" fn decode(n: usize, level: u32, max_samples: f64) -> i32 {
             for (j, v) in c.data.iter().enumerate() { out[j * comps + k] = *v as u8; }
         }
     }
-    unsafe { *core::ptr::addr_of_mut!(OUT) = out; *core::ptr::addr_of_mut!(SIZE) = [w, h, comps as u32]; }
+    unsafe { OUT = out; SIZE = [w, h, comps as u32]; }
     OK
 }

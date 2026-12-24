@@ -18,7 +18,7 @@ static mut W: u32 = 0;
 static mut H: u32 = 0;
 
 /// n バイトの置き場を返す (decode に渡すと手放される)。0 は取れなかったとき
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn alloc(n: usize) -> *mut u8 {
     let mut v: Vec<u8> = Vec::new();
     if v.try_reserve_exact(n).is_err() {
@@ -33,7 +33,7 @@ pub extern "C" fn alloc(n: usize) -> *mut u8 {
 
 fn fail(code: i32, msg: String) -> i32 {   // 失敗の理由を ERR に置き (300 バイトまで)、状態の値を返す
     unsafe {
-        let e = &mut *core::ptr::addr_of_mut!(ERR);
+        let e = &mut *(&raw mut ERR);
         *e = msg.into_bytes();
         e.truncate(300);
     }
@@ -83,53 +83,53 @@ fn run(data: &[u8], limit: usize, srgb: bool) -> Result<(u32, u32, Vec<u8>), (i3
 }
 
 /// 復号する。戻りは 0 (できた)・1 (壊れている)・2 (上限を超えた)
-#[no_mangle]
-pub unsafe extern "C" fn decode(ptr: *mut u8, n: usize, limit: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn decode(ptr: *mut u8, n: usize, limit: usize) -> i32 { unsafe {
     decode_with(ptr, n, limit, true)
-}
+}}
 
 /// 【追加 0.8521】色を変えずに復号する (TIFF の JPEG XL 圧縮のブロック)。戻りは decode と同じ
-#[no_mangle]
-pub unsafe extern "C" fn decode_raw(ptr: *mut u8, n: usize, limit: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn decode_raw(ptr: *mut u8, n: usize, limit: usize) -> i32 { unsafe {
     decode_with(ptr, n, limit, false)
-}
+}}
 
-unsafe fn decode_with(ptr: *mut u8, n: usize, limit: usize, srgb: bool) -> i32 {   // 前の結果を放して復号し、状態の番号を返す
+unsafe fn decode_with(ptr: *mut u8, n: usize, limit: usize, srgb: bool) -> i32 { unsafe {   // 前の結果を放して復号し、状態の番号を返す
     release();
     let input = Box::from_raw(core::slice::from_raw_parts_mut(ptr, n));
     let r = run(&input, limit, srgb);
     drop(input);
     match r {
         Ok((w, h, px)) => {
-            *core::ptr::addr_of_mut!(OUT) = px;
+            OUT = px;
             W = w;
             H = h;
             OK
         }
         Err((code, msg)) => fail(code, msg),
     }
-}
+}}
 
 /// 結果を手放す
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn release() {
     unsafe {
-        *core::ptr::addr_of_mut!(OUT) = Vec::new();
-        *core::ptr::addr_of_mut!(ERR) = Vec::new();
+        OUT = Vec::new();
+        ERR = Vec::new();
         W = 0;
         H = 0;
     }
 }
 
-#[no_mangle]
-pub extern "C" fn out_ptr() -> *const u8 { unsafe { (*core::ptr::addr_of!(OUT)).as_ptr() } }   // 結果の画素の位置
-#[no_mangle]
-pub extern "C" fn out_len() -> usize { unsafe { (*core::ptr::addr_of!(OUT)).len() } }   // 結果のバイト数
-#[no_mangle]
+#[unsafe(no_mangle)]
+pub extern "C" fn out_ptr() -> *const u8 { unsafe { (*(&raw const OUT)).as_ptr() } }   // 結果の画素の位置
+#[unsafe(no_mangle)]
+pub extern "C" fn out_len() -> usize { unsafe { (*(&raw const OUT)).len() } }   // 結果のバイト数
+#[unsafe(no_mangle)]
 pub extern "C" fn out_width() -> u32 { unsafe { W } }   // 幅
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn out_height() -> u32 { unsafe { H } }   // 高さ
-#[no_mangle]
-pub extern "C" fn err_ptr() -> *const u8 { unsafe { (*core::ptr::addr_of!(ERR)).as_ptr() } }   // 失敗の理由の位置
-#[no_mangle]
-pub extern "C" fn err_len() -> usize { unsafe { (*core::ptr::addr_of!(ERR)).len() } }   // 失敗の理由のバイト数
+#[unsafe(no_mangle)]
+pub extern "C" fn err_ptr() -> *const u8 { unsafe { (*(&raw const ERR)).as_ptr() } }   // 失敗の理由の位置
+#[unsafe(no_mangle)]
+pub extern "C" fn err_len() -> usize { unsafe { (*(&raw const ERR)).len() } }   // 失敗の理由のバイト数

@@ -28,8 +28,8 @@ impl Zc {
 
 /// ZipCrypto で解く。check0・check1 は頭の 12 バイトの最後の値の候補 (無ければ -1)。
 /// 0 = 合言葉が合った (result に頭の 12 バイトを除いた中身)、1 = 合わない、2 = 12 バイトより短い
-#[no_mangle]
-pub unsafe extern "C" fn zipcrypto_decrypt(data: *const u8, len: usize, pw: *const u8, pw_len: usize, check0: i32, check1: i32) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn zipcrypto_decrypt(data: *const u8, len: usize, pw: *const u8, pw_len: usize, check0: i32, check1: i32) -> i32 { unsafe {
     let (d, p) = (bytes(data, len), bytes(pw, pw_len));
     if d.len() < 12 { return 2; }
     let mut z = Zc { k: [0x1234_5678, 0x2345_6789, 0x3456_7890], t: crc_table() };   // 鍵の初めの値 (APPNOTE の決まり) に合言葉を 1 文字ずつ入れる
@@ -44,7 +44,7 @@ pub unsafe extern "C" fn zipcrypto_decrypt(data: *const u8, len: usize, pw: *con
     }
     set_result(out);
     0
-}
+}}
 
 struct Aes { sbox: [u8; 256], t: [[u32; 256]; 4], w: Vec<u32> }   // AES の暗号化だけ (CTR なので復号は使わない)。sbox = S 箱、t = 1 回分をまとめた T 表 4 つ、w = 回ごとの鍵
 impl Aes {
@@ -102,8 +102,8 @@ impl Aes {
 }
 
 /// WinZip の AES-CTR で解く (鍵は 16・24・32 バイト)。0 = できた (result)、1 = 鍵の長さが違う
-#[no_mangle]
-pub unsafe extern "C" fn winzip_aes_ctr(key: *const u8, key_len: usize, data: *const u8, len: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn winzip_aes_ctr(key: *const u8, key_len: usize, data: *const u8, len: usize) -> i32 { unsafe {
     if key_len != 16 && key_len != 24 && key_len != 32 { return 1; }
     let aes = Aes::new(bytes(key, key_len));
     let d = bytes(data, len);
@@ -117,4 +117,4 @@ pub unsafe extern "C" fn winzip_aes_ctr(key: *const u8, key_len: usize, data: *c
     }
     set_result(out);
     0
-}
+}}

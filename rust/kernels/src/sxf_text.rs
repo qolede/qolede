@@ -36,42 +36,42 @@ struct State {
 }
 
 #[inline]
-pub(crate) fn t() -> &'static [u8] { unsafe { &*std::ptr::addr_of!(TEXT) } }   // 静的な TEXT を返す
+pub(crate) fn t() -> &'static [u8] { unsafe { &*(&raw const TEXT) } }   // 静的な TEXT を返す
 #[inline]
-fn st() -> &'static mut State { unsafe { &mut *std::ptr::addr_of_mut!(ST) } }   // 静的な ST を返す
+fn st() -> &'static mut State { unsafe { &mut *(&raw mut ST) } }   // 静的な ST を返す
 #[inline]
-fn out() -> &'static mut Vec<u32> { unsafe { &mut *std::ptr::addr_of_mut!(OUT) } }   // 静的な OUT を返す
+fn out() -> &'static mut Vec<u32> { unsafe { &mut *(&raw mut OUT) } }   // 静的な OUT を返す
 #[inline]
-fn sbuf() -> &'static mut Vec<u8> { unsafe { &mut *std::ptr::addr_of_mut!(STR) } }   // 静的な STR を返す
+fn sbuf() -> &'static mut Vec<u8> { unsafe { &mut *(&raw mut STR) } }   // 静的な STR を返す
 #[inline]
-fn vals() -> &'static mut Vec<f64> { unsafe { &mut *std::ptr::addr_of_mut!(VALS) } }   // 静的な VALS を返す
+fn vals() -> &'static mut Vec<f64> { unsafe { &mut *(&raw mut VALS) } }   // 静的な VALS を返す
 
 /// 型の名前の表 (sxf_ap202 が名前を見分けるのに使う)
 pub(crate) fn names() -> &'static Vec<Vec<u8>> { &st().names }
 
 /// 文字 (UTF-8) を置く受け皿。中身は JS が書く
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_text(len: usize) -> *mut u8 {
     unsafe {
-        let v = &mut *std::ptr::addr_of_mut!(TEXT);
+        let v = &mut *(&raw mut TEXT);
         *v = Vec::with_capacity(len.max(1));
         v.set_len(len);
         v.as_mut_ptr()
     }
 }
 /// 受け皿を len バイトに広げる (前の中身は残す。TextEncoder.encodeInto が入りきらなかったとき)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_text_grow(len: usize) -> *mut u8 {
     unsafe {
-        let v = &mut *std::ptr::addr_of_mut!(TEXT);
+        let v = &mut *(&raw mut TEXT);
         if len > v.len() { v.reserve_exact(len - v.len()); v.set_len(len); }
         v.as_mut_ptr()
     }
 }
 /// 切り分けを始める。len は書いた UTF-8 のバイト数
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_cut_begin(mode: u32, len: usize) {
-    unsafe { (*std::ptr::addr_of_mut!(TEXT)).truncate(len); }
+    unsafe { (*(&raw mut TEXT)).truncate(len); }
     let s = st();
     let tx = t();
     s.mode = mode; s.pos = 0; s.done = false; s.cb = 0; s.cu = 0; s.su = 0;
@@ -85,7 +85,7 @@ pub extern "C" fn sxf_cut_begin(mode: u32, len: usize) {
     if matches!(mode, 6 | 7) { crate::sxf_feat::clear(); }   // 【追加 0.10971】
 }
 /// 記録を limit 語ほど作る。1 = 続きがある、0 = 終わり
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_cut_step(limit: usize) -> u32 {
     let o = out();
     o.clear();
@@ -97,24 +97,24 @@ pub extern "C" fn sxf_cut_step(limit: usize) -> u32 {
     if !more { st().done = true; }
     more as u32
 }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_out_ptr() -> *const u32 { out().as_ptr() }   // 出力の並びの先頭の位置
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_out_len() -> usize { out().len() }   // 出力の並びの長さ
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_str_ptr() -> *const u8 { sbuf().as_ptr() }   // 文字の置き場の先頭の位置
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_str_len() -> usize { sbuf().len() }   // 文字の置き場の長さ
 /// 【追加 0.9691】記録 8 の引数の数 (f64) の置き場
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_vals_ptr() -> *const f64 { vals().as_ptr() }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_vals_len() -> usize { vals().len() }   // 値の並びの長さ
 /// 受け皿を放す
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_cut_free() {
     unsafe {
-        *std::ptr::addr_of_mut!(TEXT) = Vec::new();
+        TEXT = Vec::new();
     }
     *out() = Vec::new();
     *sbuf() = Vec::new();
@@ -410,9 +410,8 @@ pub(crate) fn matching_paren(s: &[u8], open: usize) -> Option<usize> {
     while i < n {
         let c = s[i];
         if c != b'/' && c != b'\'' && c != b'(' && c != b')' { i += 1; continue; }
-        if !ins && c == b'/' && i + 1 < n && s[i + 1] == b'*' {
-            if let Some(e) = find2(s, i + 2, b'*', b'/') { i = e + 2; continue; }
-        }
+        if !ins && c == b'/' && i + 1 < n && s[i + 1] == b'*'
+            && let Some(e) = find2(s, i + 2, b'*', b'/') { i = e + 2; continue; }
         if c == b'\'' && i + 1 < n && s[i + 1] == b'\'' { i += 2; continue; }
         if c == b'\'' { ins = !ins; }
         else if !ins {
@@ -469,7 +468,7 @@ fn feature_match(s: &[u8], lo: usize, hi: usize) -> Option<((usize, usize), (usi
         })();
         if let Some((d, nm, paren)) = r {
             let lc = *last_close.get_or_insert_with(|| sub[lo..hi].iter().rposition(|&c| c == b')').map(|q| q + lo));
-            if let Some(q) = lc { if q > paren { return Some((d, nm, (paren + 1, q))); } }
+            if let Some(q) = lc && q > paren { return Some((d, nm, (paren + 1, q))); }
         }
         at = find(sub, p + 1, b'#');
     }
@@ -518,8 +517,8 @@ fn ap202(limit: usize) -> bool {   // P21 (AP202) の実体を続きから読む
             let (la, lb) = trim(s, ae, semi);
             pos = semi + 1;
             let line = &s[la..lb];
-            if let (Some(p0), Some(p1)) = (line.iter().position(|&c| c == b'('), line.iter().rposition(|&c| c == b')')) {
-                if p1 > p0 {
+            if let (Some(p0), Some(p1)) = (line.iter().position(|&c| c == b'('), line.iter().rposition(|&c| c == b')'))
+                && p1 > p0 {
                     let (na, nb) = trim(s, la, la + p0);
                     ps.clear();
                     own.clear();
@@ -527,7 +526,6 @@ fn ap202(limit: usize) -> bool {   // P21 (AP202) の実体を続きから読む
                     if st().mode == 3 { let nid = name_id(&s[na..nb]); crate::sxf_ap202::store(&id, nid, &ps, &own); }
                     else { emit_inst(0, &id, &s[na..nb], &ps, s, true, &own); }
                 }
-            }
         }
         if out().len() >= limit { st().pos = pos; return true; }
     }
@@ -544,8 +542,8 @@ fn feature_p21(limit: usize) -> bool {   // P21 のフィーチャの形の実�
     let mut line: Vec<u8> = Vec::new();
     while pos < n {
         let stt = st();
-        if let Some(c) = stt.nc { if c < pos { stt.nc = find2(s, pos, b'/', b'*'); } }
-        if let Some(h) = stt.nh { if h < pos { stt.nh = find(s, pos, b'#'); } }
+        if let Some(c) = stt.nc && c < pos { stt.nc = find2(s, pos, b'/', b'*'); }
+        if let Some(h) = stt.nh && h < pos { stt.nh = find(s, pos, b'#'); }
         let (nc, nh) = (stt.nc, stt.nh);
         if nc.is_none() && nh.is_none() { return false; }
         let is_comment = match (nc, nh) { (Some(c), Some(h)) => c < h, (Some(_), None) => true, _ => false };
@@ -561,7 +559,7 @@ fn feature_p21(limit: usize) -> bool {   // P21 のフィーチャの形の実�
                 param_list(s, pa, pb, true, &mut ps, &mut own);
                 emit_inst(0x100, &id, &s[nm.0..nm.1], &ps, s, true, &own);
             }
-            pos = close.map(|x| x + 2).unwrap_or(n);
+            pos = close.map_or(n, |x| x + 2);
         } else {
             let h = nh.unwrap();
             let i = stmt_end(s, h);
@@ -634,9 +632,8 @@ fn plain_match(l: &[u8]) -> Option<((usize, usize), (usize, usize), (usize, usiz
             if i >= n || l[i] != b'(' { return None; }
             Some(((ds, de), (ns, ne), i))
         })();
-        if let Some((d, nm, paren)) = r {
-            if let Some(q) = last { if q > paren { return Some((d, nm, (paren + 1, q))); } }
-        }
+        if let Some((d, nm, paren)) = r
+            && let Some(q) = last && q > paren { return Some((d, nm, (paren + 1, q))); }
         at = find(l, p + 1, b'#');
     }
     None
@@ -835,9 +832,8 @@ fn complex(s: &[u8], id: &Id, ae: usize, cp: usize) -> bool {
         if ps < bb && b[ps] == b'(' {
             if !types.iter().any(|&(x, y)| b[x..y] == b[ns..ne]) { types.push((ns, ne)); }
             let pe = matching_paren(b, ps);
-            if &b[ns..ne] == b"DRAUGHTING_CALLOUT" {
-                if let Some(pe) = pe { match ref_list(&b[ps + 1..pe]) { None => return false, Some(l) => callouts.extend(l) } }
-            }
+            if &b[ns..ne] == b"DRAUGHTING_CALLOUT"
+                && let Some(pe) = pe { match ref_list(&b[ps + 1..pe]) { None => return false, Some(l) => callouts.extend(l) } }
             scan = match pe { Some(pe) => pe + 1, None => bb };
         } else {
             scan = ne;
@@ -847,9 +843,9 @@ fn complex(s: &[u8], id: &Id, ae: usize, cp: usize) -> bool {
     let mut own: Vec<u8> = Vec::new();
     // MAPPED_ITEM(写像, 配置先)
     let mut mapped: Option<(f64, f64)> = None;
-    if let Some(mi) = find_str(b, ba, b"MAPPED_ITEM") {
-        if let Some(ms) = find(b, mi, b'(') {
-            if let Some(me) = matching_paren(b, ms) {
+    if let Some(mi) = find_str(b, ba, b"MAPPED_ITEM")
+        && let Some(ms) = find(b, mi, b'(')
+            && let Some(me) = matching_paren(b, ms) {
                 param_list(s, ms + 1, me, false, &mut ps, &mut own);
                 if ps.len() >= 2 {
                     let r0 = match parse_ref(p_bytes(&ps[0], s, &own)) { None => return false, Some(v) => v };
@@ -857,28 +853,23 @@ fn complex(s: &[u8], id: &Id, ae: usize, cp: usize) -> bool {
                     mapped = Some((r0, r1));
                 }
             }
-        }
-    }
     // TEXT_STYLE(' ', #文字の体裁)
     let mut text_style = -1f64;
-    if let Some((idx, _)) = find_word_paren(b, ba, b"TEXT_STYLE") {
-        if let Some(ts) = find(b, idx, b'(') {
-            if let Some(te) = matching_paren(b, ts) {
+    if let Some((idx, _)) = find_word_paren(b, ba, b"TEXT_STYLE")
+        && let Some(ts) = find(b, idx, b'(')
+            && let Some(te) = matching_paren(b, ts) {
                 ps.clear();
                 own.clear();
                 param_list(s, ts + 1, te, false, &mut ps, &mut own);
                 if ps.len() >= 2 { match parse_ref(p_bytes(&ps[1], s, &own)) { None => return false, Some(v) => text_style = v } }
             }
-        }
-    }
     // TEXT_STYLE_WITH_SPACING(LENGTH_MEASURE(字間))・BOX_SLANT_ANGLE(弧度)
     let mut spacing = f64::NAN;
     for j in find_name_paren(b, ba, b"TEXT_STYLE_WITH_SPACING") {
         if starts(b, j, b"LENGTH_MEASURE") {
             let k = skip_space(b, j + 14);
-            if k < bb && b[k] == b'(' {
-                if let Some((x, y)) = num_run(b, skip_space(b, k + 1)) { spacing = js_float(&b[x..y]); break; }
-            }
+            if k < bb && b[k] == b'('
+                && let Some((x, y)) = num_run(b, skip_space(b, k + 1)) { spacing = js_float(&b[x..y]); break; }
         }
     }
     let mut slant = f64::NAN;
@@ -925,11 +916,9 @@ fn complex(s: &[u8], id: &Id, ae: usize, cp: usize) -> bool {
     let mut styled = false;
     ps.clear();
     own.clear();
-    if let Some(si) = find_str(b, ba, b"STYLED_ITEM") {
-        if let Some(ss) = find(b, si, b'(') {
-            if let Some(se) = matching_paren(b, ss) { param_list(s, ss + 1, se, false, &mut ps, &mut own); styled = true; }
-        }
-    }
+    if let Some(si) = find_str(b, ba, b"STYLED_ITEM")
+        && let Some(ss) = find(b, si, b'(')
+            && let Some(se) = matching_paren(b, ss) { param_list(s, ss + 1, se, false, &mut ps, &mut own); styled = true; }
     // ここから書く (名前の記録 3 を先に出す)
     let tids: Vec<u32> = types.iter().map(|&(x, y)| name_id(&b[x..y])).collect();
     out().push(5);

@@ -93,8 +93,8 @@ fn z_at(q: &[P2], sta: f64) -> Option<f64> {
 }
 
 /// 縦断・横断・測点の付け替え。mode 0 = 図 (Read.model)、1 = 縮小画像 (Thumb.collect の横断の幅)。abs = LANDXML_COORD_ABS
-#[no_mangle]
-pub unsafe extern "C" fn lx_prof(p: *const u8, n: usize, mode: u32, abs: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lx_prof(p: *const u8, n: usize, mode: u32, abs: f64) -> u32 { unsafe {
     let src = std::slice::from_raw_parts(p, n);
     let mut rd = Rd { f: src.split(|&c| c == 0).collect(), i: 0, abs, a: Vec::new() };
     let sta_start = num0(rd.next());
@@ -197,4 +197,4 @@ pub unsafe extern "C" fn lx_prof(p: *const u8, n: usize, mode: u32, abs: f64) ->
     out[at] = n_sect;
     OUT_F64 = out;
     0
-}
+}}

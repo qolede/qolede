@@ -52,11 +52,11 @@ impl State {
     }
     fn end_row(&mut self) {   // 行を閉じて表に足す
         self.end_cell();
-        if let Some(r) = self.row.take() { if let Some(t) = self.table.as_mut() { t.push(r); } }
+        if let Some(r) = self.row.take() && let Some(t) = self.table.as_mut() { t.push(r); }
     }
     fn end_table(&mut self, toks: &[Tok]) {   // 表を閉じて本文に足す (中身がすべて空の表は足さない)
         self.end_row();
-        if let Some(t) = self.table.take() { if !t.is_empty() && !table_blank(&t, toks) { self.out.push(Block::Table(t)); } }
+        if let Some(t) = self.table.take() && !t.is_empty() && !table_blank(&t, toks) { self.out.push(Block::Table(t)); }
     }
 }
 
@@ -180,8 +180,8 @@ pub(crate) fn toks_of<'a>(raw: &[[u32; 4]], text: &'a [u16]) -> Vec<Tok<'a>> {  
 
 /// 【jtd_paragraphs】字句 → blocks (put_blocks の u32 の並び)。data は jtd_parse の結果と同じ形 (字句の数 n、字の数 m、字句ごとに u32 の 4 つ組、字 (u16 LE) × m)。
 /// 形が合わなければ 0
-#[no_mangle]
-pub unsafe extern "C" fn jtd_paragraphs(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jtd_paragraphs(data: *const u8, len: usize) -> u32 { unsafe {
     let d = bytes(data, len);
     if d.len() < 8 { return 0; }
     let w = |p: usize| u32::from_le_bytes([d[p], d[p + 1], d[p + 2], d[p + 3]]);
@@ -189,14 +189,14 @@ pub unsafe extern "C" fn jtd_paragraphs(data: *const u8, len: usize) -> u32 {
     let base = 8 + n * 16;
     if d.len() < base + m * 2 { return 0; }
     let raw: Vec<[u32; 4]> = (0..n).map(|i| { let q = 8 + i * 16; [w(q), w(q + 4), w(q + 8), w(q + 12)] }).collect();
-    let text: Vec<u16> = d[base..base + m * 2].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    let text: Vec<u16> = d[base..base + m * 2].as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
     let toks = toks_of(&raw, &text);
     let blocks = paragraphs(&toks);
     let mut o: Vec<u32> = Vec::with_capacity(n * 2 + 16);
     put_blocks(&mut o, &blocks);
     set_result(o.iter().flat_map(|v| v.to_le_bytes()).collect());
     1
-}
+}}
 /// blocks を u32 の並びにする (jtd-kernels.ts の jtdParagraphs が物にする)。[ブロックの数, ブロック…]。
 /// 段落 [0, 項目の数, 項目…] (項目 [0, 字句, 始まり, 長さ] 文字の片・[1, 字句] インラインの文字そのまま・[2, 字句] ルビ (字句と次の字句))、
 /// 改ページ [1]、表 [2, 行の数, 行ごとに [セルの数, セルごとに blocks]]、画像の参照の組 [3, 数, 字句…]
@@ -221,11 +221,11 @@ pub(crate) fn put_blocks(o: &mut Vec<u32>, blocks: &[Block]) {
 /// 【jtd_layout_boxes】枠 (レイアウト枠) の中の文字 (LayoutBoxText)。TextV.01 の区間ごとに 1 つの枠として読む (jtd.ts の layoutBoxes)。
 /// 区間の境目は OpenJTD の資料 (RFC 0003) と実データで確かめたもの。枠の位置 (用紙の座標) はまだ読めない。
 /// 結果は [{ index, truncated, blocks }] の JSON。scan は PARA_HEAD_SCAN、limit は JTD_LAYOUT_BOXES (枠の数がこれを超えたら止める)
-#[no_mangle]
-pub unsafe extern "C" fn jtd_layout_boxes(data: *const u8, len: usize, scan: u32, limit: u32) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jtd_layout_boxes(data: *const u8, len: usize, scan: u32, limit: u32) -> u32 { unsafe {
     set_result(layout_boxes(bytes(data, len), scan, limit, false).0);
     1
-}
+}}
 /// 【追加 0.10731】jtd_layout_boxes の本体 (JSON と書いた枠の数)。shown: 見えている文字がすべて空白の枠を除く (readJtd の boxes。jtd_read.rs)。index は除く前の番号のまま
 pub(crate) fn layout_boxes(d: &[u8], scan: u32, limit: u32, shown: bool) -> (Vec<u8>, usize) {
     const SEGMENT: &[u8] = b"TextV.01";

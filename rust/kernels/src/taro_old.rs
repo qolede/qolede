@@ -196,12 +196,11 @@ impl Build {
         // 上の行の線を毎回端から探すので、壊れた長い行 (改行の無い罫線の並び) では行の長さの 2 乗の時間がかかる。そろえるのは紙に収まる数の線の行だけ
         if std::mem::take(&mut self.odd) && self.above.len() <= NEAR {
             let near = (c.saturating_sub(self.from) / 4).clamp(2, 12);
-            if let Some(&a) = self.above.iter().filter(|&&a| a >= self.from).min_by_key(|&&a| a.abs_diff(c)) { if a.abs_diff(c) <= near { c = a; } }
+            if let Some(&a) = self.above.iter().filter(|&&a| a >= self.from).min_by_key(|&&a| a.abs_diff(c)) && a.abs_diff(c) <= near { c = a; }
         }
         // 上へ伸びる縦線の真上に線が無く、1 桁となりにだけあるなら、字の幅の数え違いとみて上の行の線にそろえる
-        if m.0 & 2 != 0 && self.above.len() <= NEAR && !self.above.contains(&c) {
-            if let Some(&a) = self.above.iter().filter(|&&a| a >= self.from && a.abs_diff(c) <= 1 && self.line.marks.last().is_none_or(|l| a >= l.0 + l.1.2)).min_by_key(|&&a| a.abs_diff(c)) { c = a; }
-        }
+        if m.0 & 2 != 0 && self.above.len() <= NEAR && !self.above.contains(&c)
+            && let Some(&a) = self.above.iter().filter(|&&a| a >= self.from && a.abs_diff(c) <= 1 && self.line.marks.last().is_none_or(|l| a >= l.0 + l.1.2)).min_by_key(|&&a| a.abs_diff(c)) { c = a; }
         self.line.marks.push((c, m));
         self.from = c + m.2;
         self.col = self.from as f64;
@@ -557,8 +556,8 @@ fn put_line(j: &mut Json, pb: bool, l: &Line) {
 ///   pics: 【追加 0.12001】貼った図 [[置き場所の番号 (本文の目印 U+F0000 + 番号。無ければ -1), 0 左・1 右・2 中央, 枠の幅, 高さ, 図の幅, 高さ (mm), SVG, 図の文字]]、
 ///   paras: [文字 (折り返しは \n。飾りがあれば [[文字, 大きさ pt か 0, 1 半角・2 横倍・32 縦倍, 下線]]) か { b: 改ページの後, t: 同じ } か { b, cells, v, m, u, w } (罫線のある行)] }。
 /// 0 = 読めた、1 = この形ではない、2 = 本文を元に戻せない (Ver.4)
-#[no_mangle]
-pub unsafe extern "C" fn taro_old(p: *const u8, n: usize, q: *const u8, m: usize, mode: u32) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn taro_old(p: *const u8, n: usize, q: *const u8, m: usize, mode: u32) -> i32 { unsafe {
     let b = bytes(p, n);
     let (mut paras, mut page, mut ver, mut name, mut salvaged) = (Vec::new(), None, 0, String::new(), false);
     let (mut pics, mut spots) = (Vec::new(), Vec::new());
@@ -628,4 +627,4 @@ pub unsafe extern "C" fn taro_old(p: *const u8, n: usize, q: *const u8, m: usize
     j.raw("]}");
     set_result(j.s.into_bytes());
     0
-}
+}}

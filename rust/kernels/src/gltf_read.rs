@@ -27,7 +27,7 @@ use crate::xml;
 use std::rc::Rc;
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_pow(x: f64, y: f64) -> f64;   // JS の Math.pow を呼ぶ (wasm の外の部品)
     /// meshopt の復号 (JS の MeshoptDecoder.decodeGltfBuffer)。1 = できた
     fn js_gltf_meshopt(out: *mut u8, count: u32, stride: u32, src: *const u8, len: u32, mode: u32, filter: *const u16, flen: u32) -> u32;
@@ -107,7 +107,7 @@ impl Js {
         Ok(match v {
             V::U | V::N => return Err(Er::Type),
             V::S(s) => {
-                if let Some(i) = canon_index(k) { if (i as usize) < s.len() { return Ok(V::S(Rc::from(&s[i as usize..i as usize + 1]))); } }
+                if let Some(i) = canon_index(k) && (i as usize) < s.len() { return Ok(V::S(Rc::from(&s[i as usize..i as usize + 1]))); }
                 if eq_s(k, "length") { V::D(s.len() as f64) } else if in_list(k, P_STR) || in_list(k, P_OBJ) || eq_s(k, "constructor") { V::F } else { V::U }
             }
             V::A(a) => {
@@ -503,7 +503,7 @@ impl St {
         let es = csz * nc;
         let stv = match &view { Some(v) if v.stride != 0.0 => v.stride, _ => es };
         let base = self.byte_num(&self.js.g(&a, "byteOffset")?, "accessor byteOffset", 0.0)?;
-        if let Some(v) = &view { if count > 0.0 && base + stv * (count - 1.0) + es > v.n as f64 { return Err(unr(T::n().s("accessor ").v(&ais()).s(" reads past its bufferView").0)); } }
+        if let Some(v) = &view && count > 0.0 && base + stv * (count - 1.0) + es > v.n as f64 { return Err(unr(T::n().s("accessor ").v(&ais()).s(" reads past its bufferView").0)); }
         let norm = truthy(&self.js.g(&a, "normalized")?) && !num_is(&ctv, 5126.0);
         let (sp, sn) = match &view { Some(v) if count > 0.0 => (unsafe { v.p.add(base as usize) }, (stv * (count - 1.0) + es) as usize), _ => (std::ptr::null(), 0) };
         let stu = if stv > 4294967295.0 { usize::MAX } else { stv as usize };
@@ -681,7 +681,7 @@ impl St {
             let metal = if let V::D(x) = self.js.g(&pbr, "metallicFactor")? { Some(x > 0.5) } else { None };
             // 手順に書く
             let mut o = String::new();
-            o.push_str(&format!("[\"s\",{},", i));
+            o.push_str(&format!("[\"s\",{i},"));
             self.js.raw(&mut o, &name, 0);
             o.push_str(",[");
             for (j, c) in color.iter().enumerate() { if j > 0 { o.push(','); } fnum(&mut o, *c); }
@@ -710,7 +710,7 @@ impl St {
         vcj.push(']');
         match spec {
             None => match &vc {
-                Some(v) => { q(&mut o, &format!("vc{}", vcs(v))); o.push_str(&format!(",1,0,{},null]", vcj)); }
+                Some(v) => { q(&mut o, &format!("vc{}", vcs(v))); o.push_str(&format!(",1,0,{vcj},null]")); }
                 None => { q(&mut o, "default"); o.push_str(",0,0,[],null]"); }
             },
             Some(i) => {
@@ -718,10 +718,10 @@ impl St {
                 let s = &self.mats[i];
                 if let (Some(v), true) = (&vc, s.color.iter().all(|&c| c > 0.98)) {
                     xml::json_str(&mut o, &T::n().v(&mk).s("vc").s(&vcs(v)).0);
-                    o.push_str(&format!(",3,{},{},", i, vcj));
+                    o.push_str(&format!(",3,{i},{vcj},"));
                     xml::json_str(&mut o, &T::n().v(&self.js.to_s(&s.name)).s(" (vertex colours)").0);
                     o.push(']');
-                } else { xml::json_str(&mut o, &mk); o.push_str(&format!(",2,{},[],null]", i)); }
+                } else { xml::json_str(&mut o, &mk); o.push_str(&format!(",2,{i},[],null]")); }
             }
         }
         self.op();
@@ -772,7 +772,7 @@ impl St {
         let nv = plen as f64 / 3.0;
         let nrm = self.js.g(&at, "NORMAL")?;
         let mut nid = if !is_u(&nrm) { Some(self.read_acc(&nrm, false)?) } else { None };
-        if let Some(n) = nid { if self.arr_len(n) != plen { nid = None; } }
+        if let Some(n) = nid && self.arr_len(n) != plen { nid = None; }
         let pi = self.js.g(prim, "indices")?;
         let mut idx: Option<usize> = if !is_u(&pi) { Some(self.read_acc(&pi, true)?) } else { self.draco_idx.get(&key(prim)).copied() };
         let mut vc: Option<[f64; 3]> = None;
@@ -782,7 +782,7 @@ impl St {
             let c = self.read_acc(&c0, false)?;
             let nc = ncomp(&self.js.key_str(&self.js.g(&a, "type")?)).unwrap_or(4.0);
             let w = self.words(c);
-            let n = unsafe { crate::gltf::gltf_csum(w.as_ptr() as *const f32, w.len(), nc as usize) };
+            let n = unsafe { crate::gltf::gltf_csum(w.as_ptr().cast::<f32>(), w.len(), nc as usize) };
             if n != 0.0 && !n.is_nan() {
                 let (r, g, b) = unsafe { (crate::gltf::gltf_sum(0), crate::gltf::gltf_sum(1), crate::gltf::gltf_sum(2)) };
                 let qq = |x: f64| crate::jsnum::js_round(linear_to_srgb(x / n) * 32.0) / 32.0;
@@ -813,7 +813,7 @@ impl St {
                         if let Some(x) = xf {
                             let w = self.words(t);
                             let nn = tn as usize;
-                            unsafe { crate::gltf::gltf_uvxf(w.as_ptr() as *const f32, nn, x[0], x[1], x[2], x[3], x[4], x[5]); }
+                            unsafe { crate::gltf::gltf_uvxf(w.as_ptr().cast::<f32>(), nn, x[0], x[1], x[2], x[3], x[4], x[5]); }
                             let mut out = crate::gltf::take_out();
                             let want = (nv * 2.0).floor() as usize;   // new Float32Array(…, nv * 2) の長さ
                             while out.len() < want { out.push(0); }
@@ -835,12 +835,12 @@ impl St {
             let seq: Vec<u32> = match idx { Some(i) => self.words(i).to_vec(), None => (0..fl as u32).collect() };
             let pw = self.words(p);
             let m = if num_is(mode, 1.0) { 1 } else if num_is(mode, 2.0) { 2 } else { 3 };
-            unsafe { crate::gltf::gltf_lines(pw.as_ptr() as *const f32, pw.len(), seq.as_ptr(), seq.len(), m); }
+            unsafe { crate::gltf::gltf_lines(pw.as_ptr().cast::<f32>(), pw.len(), seq.as_ptr(), seq.len(), m); }
             let l = crate::gltf::take_lines();
             let lid = self.put(Arr::D(l));
             let wid = self.put(Arr::D(world.to_vec()));
             self.op();
-            self.ops.push_str(&format!("[\"l\",{},{}]", lid, wid));
+            self.ops.push_str(&format!("[\"l\",{lid},{wid}]"));
         } else if num_is(mode, 0.0) { self.warn(&u("点だけの形は描いていません"), None); }
         Ok(true)
     }
@@ -941,10 +941,10 @@ fn ends_with_ci(s: &[u16], t: &str) -> bool {   // s の末尾が t か (ASCII �
 }
 
 // ------------------------------------------------------------------ 口
-unsafe fn sl<'a>(p: *const u8, n: usize) -> &'a [u8] { if p.is_null() || n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // JS が置いたバイトの並び (無ければ空)
+unsafe fn sl<'a>(p: *const u8, n: usize) -> &'a [u8] { unsafe { if p.is_null() || n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }}   // JS が置いたバイトの並び (無ければ空)
 
-#[no_mangle]
-pub unsafe extern "C" fn gltf_sniff(p: *const u8, n: usize, total: f64) -> u32 {   // 先頭のバイトで glTF かを見分ける。先頭が glTF の印 (全体 12 バイト以上) なら GLB で 1、{ で始まり "asset" と "version" の鍵が両方あれば JSON で 1、ほかは 0
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gltf_sniff(p: *const u8, n: usize, total: f64) -> u32 { unsafe {   // 先頭のバイトで glTF かを見分ける。先頭が glTF の印 (全体 12 バイト以上) なら GLB で 1、{ で始まり "asset" と "version" の鍵が両方あれば JSON で 1、ほかは 0
     let b = sl(p, n);
     if total >= 12.0 && b.len() >= 4 && b[..4] == *b"glTF" { return 1; }
     let mut i = 0;
@@ -962,14 +962,14 @@ pub unsafe extern "C" fn gltf_sniff(p: *const u8, n: usize, total: f64) -> u32 {
     let asset = find(b"\"asset\"", &|b, k| { let k = skip(b, k); b.get(k) == Some(&b':') });
     let ver = find(b"\"version\"", &|b, k| { let k = skip(b, k); if b.get(k) != Some(&b':') { return false; } let k = skip(b, k + 1); b.get(k) == Some(&b'"') && b.get(k + 1) == Some(&b'2') });
     (asset && ver) as u32
-}
+}}
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn gltf_ext(np: *const u16, nn: usize, p: *const u8, n: usize) {   // 外部ファイル (名前 np・中身 p) を 1 つ登録する
+pub unsafe extern "C" fn gltf_ext(np: *const u16, nn: usize, p: *const u8, n: usize) { unsafe {   // 外部ファイル (名前 np・中身 p) を 1 つ登録する
     let name = if nn == 0 { Vec::new() } else { std::slice::from_raw_parts(np, nn).to_vec() };
     EXTS.push((name, p, n));
-}
+}}
 
 fn err_json(e: Er) -> String {   // エラーを JSON の文字列にする
     match e {
@@ -982,9 +982,9 @@ fn done(r: R<String>) -> u32 {   // 結果を set_result に渡し、成功な�
     match r { Ok(s) => { crate::set_result(s.into_bytes()); 1 } Err(e) => { crate::set_result(err_json(e).into_bytes()); 0 } }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn gltf_open(p: *const u8, n: usize) -> u32 {   // glTF (GLB か JSON) を開く。GLB の入れ物・JSON・バッファーを読み、形の数や拡張 (Draco・meshopt など) を調べて結果の JSON を返す
+pub unsafe extern "C" fn gltf_open(p: *const u8, n: usize) -> u32 { unsafe {   // glTF (GLB か JSON) を開く。GLB の入れ物・JSON・バッファーを読み、形の数や拡張 (Draco・meshopt など) を調べて結果の JSON を返す
     let exts = std::mem::take(&mut EXTS);
     let bytes = sl(p, n);
     let mut js = Js { arrs: Vec::new(), objs: Vec::new() };
@@ -1080,7 +1080,7 @@ pub unsafe extern "C" fn gltf_open(p: *const u8, n: usize) -> u32 {   // glTF (G
         Ok(out)
     })();
     done(r)
-}
+}}
 /// /^data:([^,]*?)(;base64)?,(.*)$/s → (base64 か, 中身)
 fn buf_data_uri(s: &[u16]) -> Option<(bool, Vec<u16>)> {
     if !s.starts_with(&u("data:")) { return None; }
@@ -1090,7 +1090,7 @@ fn buf_data_uri(s: &[u16]) -> Option<(bool, Vec<u16>)> {
     Some((h.ends_with(&u(";base64")), r[c + 1..].to_vec()))
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn gltf_mats(meshopt_ok: u32) -> u32 {   // bufferViews・accessors・images・textures・samplers の表を整え、材質を作る (meshopt_ok は meshopt の復号が使えるか)
     let s = st();
     s.meshopt_ok = meshopt_ok != 0;
@@ -1160,7 +1160,7 @@ pub unsafe extern "C" fn gltf_mats(meshopt_ok: u32) -> u32 {   // bufferViews・
     done(r)
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn gltf_draco_next() -> i32 {   // Draco 圧縮の形を 1 つ取り出して JS に復号させる準備をする。もう無ければ -1、あれば形の組の番号を返す
     let s = st();
     s.job = None;
@@ -1176,7 +1176,7 @@ pub unsafe extern "C" fn gltf_draco_next() -> i32 {   // Draco 圧縮の形を 1
                 let ids = or(s.js.go(&dx, "attributes"), V::E);
                 let mut list: Vec<f64> = Vec::new();
                 for (_, x) in s.js.entries(&ids) {
-                    if let V::D(d) = x { if d >= 0.0 && d <= 4294967295.0 && !list.iter().any(|&y| y == d) { list.push(d); } }
+                    if let V::D(d) = x && d >= 0.0 && d <= 4294967295.0 && !list.contains(&d) { list.push(d); }
                 }
                 let mut o = String::from("{\"w\":");
                 o.push_str(&s.take_ops());
@@ -1197,29 +1197,29 @@ pub unsafe extern "C" fn gltf_draco_next() -> i32 {   // Draco 圧縮の形を 1
         }
     }
 }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn gltf_draco_ptr() -> usize { st().job.as_ref().and_then(|j| j.src.as_ref()).map_or(0, |v| v.p as usize) }   // 復号待ちの Draco の元データの先頭の位置
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn gltf_draco_len() -> usize { st().job.as_ref().and_then(|j| j.src.as_ref()).map_or(0, |v| v.n) }   // 復号待ちの Draco の元データの長さ
 /// 先の手順 (gltf_draco_next が知らせだけを出して終わったとき) を JSON で
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn gltf_ops() { let s = st(); let o = s.take_ops(); crate::set_result(o.into_bytes()); }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn gltf_draco_fail() { let s = st(); if let Some(j) = s.job.take() { s.draco_failed.insert(key(&j.prim), ()); } }   // Draco の復号に失敗したことを覚える (この形は以後飛ばす)
-#[no_mangle]
-pub unsafe extern "C" fn gltf_draco_attr(j: usize, p: *const f32, n: usize, comps: f64, norm: u32) {   // JS が復号した属性 j の値 (成分数 comps・正規化 norm) を受け取る
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gltf_draco_attr(j: usize, p: *const f32, n: usize, comps: f64, norm: u32) { unsafe {   // JS が復号した属性 j の値 (成分数 comps・正規化 norm) を受け取る
     let s = st();
     if let Some(job) = s.job.as_mut() {
         let d = if n == 0 { Vec::new() } else { std::slice::from_raw_parts(p, n).to_vec() };
         if j < job.got.len() { job.got[j] = Some((d, comps, norm != 0)); }
     }
-}
-#[no_mangle]
-pub unsafe extern "C" fn gltf_draco_idx(p: *const u32, n: usize) {   // JS が復号した頂点の番号列を受け取る
+}}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gltf_draco_idx(p: *const u32, n: usize) { unsafe {   // JS が復号した頂点の番号列を受け取る
     let s = st();
     if let Some(job) = s.job.as_mut() { job.idx = Some(if n == 0 { Vec::new() } else { std::slice::from_raw_parts(p, n).to_vec() }); }
-}
-#[no_mangle]
+}}
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn gltf_draco_end() -> u32 {   // JS が復号した Draco の結果を、元の形の attributes に当てはめる (失敗した形は知らせを足す)
     let s = st();
     let Some(mut job) = s.job.take() else { crate::set_result(b"[]".to_vec()); return 1; };
@@ -1273,7 +1273,7 @@ pub unsafe extern "C" fn gltf_draco_end() -> u32 {   // JS が復号した Draco
     }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn gltf_walk() -> u32 {   // 場面の根から節をたどって描く物にする。節が無く形だけあるときは原点に置いて知らせる
     let s = st();
     let r = (|| -> R<String> {
@@ -1293,22 +1293,22 @@ pub unsafe extern "C" fn gltf_walk() -> u32 {   // 場面の根から節をた�
     done(r)
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn gltf_end() -> u32 {   // glTF の読みの最後に、GLB の別・生成元・件数・知らせをまとめた JSON を作る
     let s = st();
     let r = (|| -> R<String> {
         let mut o = String::from("{\"glb\":");
         o.push_str(if s.glb { "1" } else { "0" });
         let asset = s.js.go(&s.json, "asset");
-        let gen = or(s.js.go(&asset, "generator"), V::S(Rc::from(&[][..])));
-        o.push_str(",\"gen\":"); s.js.raw(&mut o, &gen, 0);
+        let generation = or(s.js.go(&asset, "generator"), V::S(Rc::from(&[][..])));
+        o.push_str(",\"gen\":"); s.js.raw(&mut o, &generation, 0);
         o.push_str(",\"ver\":"); xml::json_str(&mut o, &s.ver);
         let nl = s.js.g(&s.nodes, "length")?;
         o.push_str(&format!(",\"hasNodes\":{},\"nodes\":", (!is_u(&nl)) as u8)); s.js.raw(&mut o, &nl, 0);
         let ml = s.js.items(&s.meshes)?.len();
         let mats = s.js.g(&s.json, "materials")?;
         let mc = if nullish(&mats) { 0 } else { s.js.items(&mats)?.len() };
-        o.push_str(&format!(",\"meshes\":{},\"materials\":{}", ml, mc));
+        o.push_str(&format!(",\"meshes\":{ml},\"materials\":{mc}"));
         let ul = s.js.g(&s.used, "length")?;
         o.push_str(",\"used\":");
         if truthy(&ul) {
@@ -1326,17 +1326,17 @@ pub unsafe extern "C" fn gltf_end() -> u32 {   // glTF の読みの最後に、G
     })();
     done(r)
 }
-#[no_mangle]
+#[unsafe(no_mangle)]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn gltf_close() { ST = None; EXTS.clear(); crate::gltf::gltf_free(); }   // 作業状態と外部ファイルを捨てる
+pub unsafe extern "C" fn gltf_close() { unsafe { ST = None; EXTS.clear(); crate::gltf::gltf_free(); }}   // 作業状態と外部ファイルを捨てる
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn gltf_arr_ptr(id: usize) -> usize {   // 保管庫の配列 id の中身の先頭の位置 (無ければ 0)
     match st().store.get(id) { Some(Arr::W(_, w)) => w.as_ptr() as usize, Some(Arr::D(d)) => d.as_ptr() as usize, Some(Arr::B(b)) => b.as_ptr() as usize, None => 0 }
 }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn gltf_arr_len(id: usize) -> usize { let s = st(); if id < s.store.len() { s.arr_len(id) } else { 0 } }   // 保管庫の配列 id の要素数 (無ければ 0)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn gltf_arr_kind(id: usize) -> u32 {   // 保管庫の配列 id の型の番号 (2=浮動小数・3=バイト・無ければ 0)
     match st().store.get(id) { Some(Arr::W(k, _)) => *k as u32, Some(Arr::D(_)) => 2, Some(Arr::B(_)) => 3, None => 0 }
 }

@@ -65,7 +65,7 @@ fn is_array(id: u16) -> bool {
 fn is_text(id: u16) -> bool {
     matches!(id, 0x00C0 | 0x00C5 | 0x0105 | 0x0187 | 0x0380 | 0x0381 | 0x038D)
 }
-pub fn prop<'a>(ps: &'a [Prop], id: u16) -> Option<&'a Prop> { ps.iter().find(|p| p.id == id) }   // 番号の性質を探す
+pub fn prop(ps: &[Prop], id: u16) -> Option<&Prop> { ps.iter().find(|p| p.id == id) }   // 番号の性質を探す
 
 /// 図形 1 つ (グループなら kids に中の図形)
 #[derive(Clone, Debug, Default)]
@@ -144,7 +144,7 @@ pub fn props_json(o: &mut String, s: &[u8], ps: &[Prop]) {   // 図形の性質�
             o.push(',');
             let d = &s[a..e];
             if is_text(p.id) {
-                let u: Vec<u16> = d.chunks_exact(2).map(|c| c[0] as u16 | (c[1] as u16) << 8).take_while(|&c| c != 0).collect();
+                let u: Vec<u16> = d.as_chunks::<2>().0.iter().map(|c| c[0] as u16 | (c[1] as u16) << 8).take_while(|&c| c != 0).collect();
                 crate::text::text_json(o, &u);
             } else if is_array(p.id) && d.len() >= 6 {
                 let ne = u16le(d, 0) as usize;
@@ -161,13 +161,13 @@ pub fn props_json(o: &mut String, s: &[u8], ps: &[Prop]) {   // 図形の性質�
                         _ => (d.get(q..(q + cb as usize).min(d.len())).unwrap_or(&[]).iter().map(|&b| b as i64).collect(), (cb as usize).max(1)),
                     };
                     if q + es > d.len() { break; }
-                    for v in vals { if !first { o.push(','); } first = false; let _ = write!(o, "{}", v); }
+                    for v in vals { if !first { o.push(','); } first = false; let _ = write!(o, "{v}"); }
                     q += es;
                 }
                 let _ = write!(o, "],{}", if cb == 0xFFF0 { 4 } else { cb as u32 });
             } else {
                 o.push('"');
-                for b in d.iter().take(4096) { let _ = write!(o, "{:02x}", b); }
+                for b in d.iter().take(4096) { let _ = write!(o, "{b:02x}"); }
                 o.push('"');
             }
         }

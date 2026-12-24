@@ -10,7 +10,7 @@ use crate::cad_geom::{geo_norm, xclip_pick, xclip_polygon};
 use std::collections::HashMap;
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
     fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
 }
@@ -76,8 +76,8 @@ fn xclip(d: &Doc, s: usize, e: usize, j: &mut Json) {
     let mut xrec: Option<Vec<(f64, f64)>> = None;
     let flush = |owner: &mut HashMap<String, String>, filters: &mut Vec<F>, inv: &mut OMap<Vec<(f64, f64)>>, h: &str, own: &str, cur: &mut Option<F>, xrec: &mut Option<Vec<(f64, f64)>>| {
         if !h.is_empty() && !own.is_empty() { owner.insert(h.to_string(), own.to_string()); }
-        if let Some(mut c) = cur.take() { if !h.is_empty() { c.h = h.to_string(); filters.push(c); } }
-        if let Some(x) = xrec.take() { if x.len() >= 2 && !h.is_empty() { inv.set(h.to_string(), x); } }
+        if let Some(mut c) = cur.take() && !h.is_empty() { c.h = h.to_string(); filters.push(c); }
+        if let Some(x) = xrec.take() && x.len() >= 2 && !h.is_empty() { inv.set(h.to_string(), x); }
     };
     for i in s..e {
         let v = tv(d, i);
@@ -96,7 +96,7 @@ fn xclip(d: &Doc, s: usize, e: usize, j: &mut Json) {
         else if d.is(i, 330) && !in_grp && own.is_empty() { own = v.to_uppercase(); }
         if ty == "XRECORD" && in_sect && xrec.is_some() {
             if d.is(i, 10) { px = Some(parse_float(v.as_bytes())); }
-            else if d.is(i, 20) { if let Some(x) = px { xrec.as_mut().unwrap().push((x, parse_float(v.as_bytes()))); px = None; } }
+            else if d.is(i, 20) && let Some(x) = px { xrec.as_mut().unwrap().push((x, parse_float(v.as_bytes()))); px = None; }
             continue;
         }
         let Some(c) = cur.as_mut() else { continue };
@@ -110,7 +110,7 @@ fn xclip(d: &Doc, s: usize, e: usize, j: &mut Json) {
     // 反転の XRECORD → 拡張辞書 → SPATIAL_FILTER
     let mut inv_of: HashMap<String, &Vec<(f64, f64)>> = HashMap::new();
     for xh in &inv_pts.keys {
-        if let Some(dd) = owner.get(xh) { if let Some(f) = owner.get(dd) { inv_of.insert(f.clone(), inv_pts.get(xh).unwrap()); } }
+        if let Some(dd) = owner.get(xh) && let Some(f) = owner.get(dd) { inv_of.insert(f.clone(), inv_pts.get(xh).unwrap()); }
     }
     j.raw("[");
     for f in &filters {
@@ -207,7 +207,7 @@ fn file_info(d: &Doc, s: usize, e: usize, j: &mut Json) {
 
 /// OBJECTS の節 [os, oe) の描く順・切り抜き・地理的位置・図面のプロパティ。
 /// 結果の JSON: {"sort":…, "xclip":…, "geo":…, "info":…}
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn dxf_doc_objects(os: usize, oe: usize) -> u32 {
     let d = doc();
     let oe = oe.min(d.toks_len());
@@ -238,11 +238,11 @@ fn parse_hex2(u: &[u16]) -> u8 {
 }
 /// ACDSDATA の節 [s, e) の ASM_Data (parseAcds の読み)。RESULT に (ハンドル (大文字) の UTF-8, 中身) を順につなぎ、
 /// OUT_F64 に [記録の数, (ハンドルの長さ, 中身の長さ)…]。中身の長さが負 (94 が負) なら -1 を返す (JS の new Uint8Array と同じく投げる)
-#[no_mangle]
-pub unsafe extern "C" fn dxf_doc_acds(s: usize, e: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dxf_doc_acds(s: usize, e: usize) -> i32 { unsafe {
     let d = doc();
     let e = e.min(d.toks_len());
-    let out = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let out = &mut *(&raw mut crate::OUT_F64);
     out.clear();
     out.push(0.0);
     let mut res: Vec<u8> = Vec::new();
@@ -281,4 +281,4 @@ pub unsafe extern "C" fn dxf_doc_acds(s: usize, e: usize) -> i32 {
     crate::set_result(res);
     if let Some(n) = bad { out.clear(); out.push(n); return -1; }
     0
-}
+}}

@@ -11,7 +11,7 @@
 use crate::OUT_F64;
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_hypot(a: f64, b: f64) -> f64;   // JS の Math.hypot を呼ぶ (wasm の外の部品)
     fn js_sin(a: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
     fn js_cos(a: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
@@ -24,7 +24,7 @@ fn hyp(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }   // JS の Math.hyp
 fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a >= b { a } else { b } }   // JS の Math.max (NaN は NaN)
 const PI: f64 = std::f64::consts::PI;
 
-unsafe fn f64s<'a>(p: *const f64, n: usize) -> &'a [f64] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // JS から渡された (位置, 個数) を数の並びとして見る
+unsafe fn f64s<'a>(p: *const f64, n: usize) -> &'a [f64] { unsafe { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }}   // JS から渡された (位置, 個数) を数の並びとして見る
 
 fn bez(p: &[f64]) -> Vec<f64> {   // ベジェ曲線の制御点の並びから折れ線の点の並びを作る
     if p.len() < 2 { return Vec::new(); }
@@ -48,8 +48,8 @@ impl Walk<'_> {
     fn take(&mut self, n: usize) -> &[f64] { let a = self.i.min(self.g.len()); let b = (self.i + n).min(self.g.len()); self.i += n; &self.g[a..b] }   // 次の n 個の数を取り出す
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn w2d_emit(p: *const f64, n: usize) {   // W2D の図形の並び g (先頭 6 つは変換) を描画命令にして結果に出す
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn w2d_emit(p: *const f64, n: usize) { unsafe {   // W2D の図形の並び g (先頭 6 つは変換) を描画命令にして結果に出す
     let g = f64s(p, n);
     let (ma, mb, mc, md, me, mf) = (g[0], g[1], g[2], g[3], g[4], g[5]);
     let nominal = (ma * md - mb * mc).abs().sqrt();
@@ -68,7 +68,7 @@ pub unsafe extern "C" fn w2d_emit(p: *const f64, n: usize) {   // W2D の図形�
         if s != last { last = s; out.extend_from_slice(&[1.0, s, st[1].abs() * nominal]); }
         let white = st[0] != 0.0;
         match k {
-            1 | 2 | 3 | 4 | 5 | 6 => {
+            1..=6 => {
                 let n = w.f() as usize;
                 let p = w.take(n);
                 match k {
@@ -120,10 +120,10 @@ pub unsafe extern "C" fn w2d_emit(p: *const f64, n: usize) {   // W2D の図形�
         idx += 1.0;
     }
     OUT_F64 = out;
-}
+}}
 
-#[no_mangle]
-pub unsafe extern "C" fn w2d_bounds(p: *const f64, n: usize) {   // W2D の図形の並びの外枠 (範囲) を求めて結果に出す
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn w2d_bounds(p: *const f64, n: usize) { unsafe {   // W2D の図形の並びの外枠 (範囲) を求めて結果に出す
     let g = f64s(p, n);
     let ns = g[6] as usize;
     let mut w = Walk { g, i: 7 + ns * 5 };
@@ -141,4 +141,4 @@ pub unsafe extern "C" fn w2d_bounds(p: *const f64, n: usize) {   // W2D の図�
         }
     }
     OUT_F64 = if x0 <= x1 { vec![1.0, x0, y0, x1, y1] } else { vec![0.0, 0.0, 0.0, 0.0, 0.0] };
-}
+}}

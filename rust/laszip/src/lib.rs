@@ -43,23 +43,23 @@ fn input(n: usize) -> &'static [u8] { unsafe { &IN[..n.min(IN.len())] } }   // �
 fn out() -> &'static mut Vec<u8> { unsafe { &mut OUT } }   // 結果の入れ物
 
 /// n バイトの入力の置き場を返す (前の入力は放す)。0 は取れなかったとき
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn alloc(n: usize) -> *mut u8 {
-    let v = unsafe { &mut *core::ptr::addr_of_mut!(IN) };
+    let v = unsafe { &mut *(&raw mut IN) };
     *v = Vec::new();
     if v.try_reserve_exact(n.max(1)).is_err() { return core::ptr::null_mut(); }
     v.resize(n, 0);
     v.as_mut_ptr()
 }
-#[no_mangle]
-pub extern "C" fn out_ptr() -> *const u8 { unsafe { (*core::ptr::addr_of!(OUT)).as_ptr() } }   // 結果の場所
-#[no_mangle]
-pub extern "C" fn out_len() -> usize { unsafe { (*core::ptr::addr_of!(OUT)).len() } }   // 結果のバイト数
-#[no_mangle]
-pub extern "C" fn table_ptr() -> *const f64 { unsafe { (*core::ptr::addr_of!(TABLE)).as_ptr() } }   // 塊の表の場所
+#[unsafe(no_mangle)]
+pub extern "C" fn out_ptr() -> *const u8 { unsafe { (*(&raw const OUT)).as_ptr() } }   // 結果の場所
+#[unsafe(no_mangle)]
+pub extern "C" fn out_len() -> usize { unsafe { (*(&raw const OUT)).len() } }   // 結果のバイト数
+#[unsafe(no_mangle)]
+pub extern "C" fn table_ptr() -> *const f64 { unsafe { (*(&raw const TABLE)).as_ptr() } }   // 塊の表の場所
 
 /// 入力の先頭 n バイトを laszip の VLR (user "laszip encoded"・id 22204 の中身) として読む
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn open(n: usize) -> i32 {
     unsafe { STREAM = None; VLR = None; COMP = 0; }
     let v = match LazVlr::from_buffer(input(n)) { Ok(v) => v, Err(_) => return BROKEN };
@@ -71,23 +71,23 @@ pub extern "C" fn open(n: usize) -> i32 {
     OK
 }
 /// 点の記録 1 つのバイト数 (VLR の項目の大きさの和。0 は open の前)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn rec_len() -> u32 { vlr().map_or(0, |v| v.items_size() as u32) }
 /// 圧縮の作り: 1 = 点ごと (塊なし)、2 = 点ごとで塊に分ける、3 = 層ごと (LAS 1.4 の点形式 6〜10)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn compressor() -> i32 {
     if vlr().is_some() { unsafe { COMP as i32 } } else { 0 }
 }
 /// 塊の点の数が塊ごとに違う (塊の表に点の数がある) なら 1
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn variable() -> i32 { vlr().map_or(0, |v| v.uses_variable_size_chunks() as i32) }
 /// 決まった塊の点の数 (variable のときは意味がない)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn chunk_size() -> u32 { vlr().map_or(0, |v| v.chunk_size()) }
 
 /// 入力の先頭 n バイトを塊の表 (表の位置から始まる) として読む。塊の数を返し (負は状態の値)、table_ptr() に塊ごとの [点の数, バイト数] を
 /// f64 で並べる (決まった大きさの塊なら点の数は chunk_size)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn table(n: usize) -> i32 {
     unsafe { TABLE = Vec::new(); }
     let Some(v) = vlr() else { return -UNSUPPORTED };
@@ -111,7 +111,7 @@ fn prepare_out(npts: usize, rl: usize) -> Result<&'static mut Vec<u8>, i32> {
 }
 
 /// 入力の先頭 n バイトを 1 つの塊 (塊の表の 1 件、または COPC の節) として、npts 個の記録に広げて out に置く
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn chunk(n: usize, npts: usize) -> i32 {
     let Some(v) = vlr() else { return UNSUPPORTED };
     let rl = v.items_size() as usize;
@@ -130,11 +130,11 @@ pub extern "C" fn chunk(n: usize, npts: usize) -> i32 {
 }
 
 /// 塊の表の無い LAZ: 入力の先頭 n バイトをファイル全体として置き、点の記録の始まり data_off から順に広げる用意をする
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn stream_open(n: usize, data_off: f64) -> i32 {
     unsafe { STREAM = None; }
     let Some(v) = vlr() else { return UNSUPPORTED };
-    let whole = unsafe { std::mem::take(&mut *core::ptr::addr_of_mut!(IN)) };
+    let whole = unsafe { std::mem::take(&mut *(&raw mut IN)) };
     let mut whole = whole;
     whole.truncate(n);
     let mut cur = Cursor::new(whole);
@@ -146,12 +146,12 @@ pub extern "C" fn stream_open(n: usize, data_off: f64) -> i32 {
     }
 }
 /// stream_open の続きから npts 個の記録を広げて out に置く
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn stream_next(npts: usize) -> i32 {
     let Some(v) = vlr() else { return UNSUPPORTED };
     let rl = v.items_size() as usize;
     let o = match prepare_out(npts, rl) { Ok(o) => o, Err(e) => return e };
-    let Some(d) = (unsafe { (*core::ptr::addr_of_mut!(STREAM)).as_mut() }) else { return UNSUPPORTED };
+    let Some(d) = (unsafe { (*(&raw mut STREAM)).as_mut() }) else { return UNSUPPORTED };
     if d.decompress_many(o).is_err() { *o = Vec::new(); return BROKEN; }
     OK
 }

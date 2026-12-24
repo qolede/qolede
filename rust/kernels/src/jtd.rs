@@ -28,7 +28,7 @@ pub(crate) fn encode_into(out: &mut Vec<u8>, a: &[u8], b: &[u8]) {
     if i < n && i >= a.len() {
         let rest = &b[i - a.len()..];
         let whole = rest.len() / 3 * 3;
-        for c in rest[..whole].chunks_exact(3) {
+        for c in rest[..whole].as_chunks::<3>().0 {
             let v = (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32;
             out.extend_from_slice(&[TABLE[(v >> 18) as usize & 63], TABLE[(v >> 12) as usize & 63], TABLE[(v >> 6) as usize & 63], TABLE[v as usize & 63]]);
         }
@@ -46,8 +46,8 @@ pub(crate) fn encode_into(out: &mut Vec<u8>, a: &[u8], b: &[u8]) {
 
 /// data を base64 にして結果の置き場に置く。bmp が 0 でなければ、前に BMP の頭 ("BM"、全体の大きさ、0、中身の位置 = 14 + head) を付ける。
 /// 返り値は結果のバイト数
-#[no_mangle]
-pub unsafe extern "C" fn b64(data: *const u8, len: usize, bmp: u32, head: u32) -> usize {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn b64(data: *const u8, len: usize, bmp: u32, head: u32) -> usize { unsafe {
     let d = bytes(data, len);
     let mut h = [0u8; 14];
     let pre: &[u8] = if bmp != 0 {
@@ -61,7 +61,7 @@ pub unsafe extern "C" fn b64(data: *const u8, len: usize, bmp: u32, head: u32) -
     let n = out.len();
     set_result(out);
     n
-}
+}}
 
 // ---- 本文のブロック格納庫 (SsmgV.01) と字の並び。jtdx.ts の substreamsIndexed・pieces・documentUnits・normalize を写した
 //   (整数はビッグエンディアン。形が合わなければ 1 を返し、JS は null とみなす)
@@ -97,7 +97,7 @@ pub(crate) fn subs(b: &[u8]) -> Option<Vec<(u32, Vec<u8>)>> {
         let mut w: u64 = 0;
         let mut k = 0;
         while k < n && w < len {
-            let id = match be32(b, o + 20 + k * 4) { Some(v) => v, None => return None };
+            let id = be32(b, o + 20 + k * 4)?;
             if id >= block_count { return None; }
             let st = 20 + id * block_size;
             let lo = st.min(blen);
@@ -108,7 +108,7 @@ pub(crate) fn subs(b: &[u8]) -> Option<Vec<(u32, Vec<u8>)>> {
             k += 1;
         }
         if w < len { return None; }
-        out.push((be32(b, o).map(|v| v as u32).unwrap_or(s as u32), buf));
+        out.push((be32(b, o).map_or(s as u32, |v| v as u32), buf));
         o += 20 + n * 4;
     }
     Some(out)
@@ -120,7 +120,7 @@ pub(crate) fn pieces(b: &[u8]) -> Option<Vec<(Vec<u16>, Vec<u8>)>> {
     if list.is_empty() { return None; }
     let piece = |d: &[u8], n: u64| {
         let end = (n * 2).min((d.len() & !1) as u64) as usize;
-        let units: Vec<u16> = d[..end].chunks_exact(2).map(|c| (c[0] as u16) << 8 | c[1] as u16).collect();
+        let units: Vec<u16> = d[..end].as_chunks::<2>().0.iter().map(|c| (c[0] as u16) << 8 | c[1] as u16).collect();
         (units, d[end..].to_vec())
     };
     let head = &list[0].1;
@@ -148,10 +148,10 @@ pub(crate) fn pieces(b: &[u8]) -> Option<Vec<(Vec<u16>, Vec<u8>)>> {
 }
 
 /// 【jtdx_normalize】normalize: Jtd.parse にそのまま渡せる一続きの DocumentText。形が合わなければ 1 (JS は元のバイト列を使う)
-#[no_mangle]
-pub unsafe extern "C" fn jtdx_normalize(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jtdx_normalize(data: *const u8, len: usize) -> u32 { unsafe {
     match normalize(bytes(data, len)) { Some(out) => { set_result(out); 0 } None => 1 }
-}
+}}
 /// 【追加 0.10731】jtdx_normalize の本体 (jtd_read.rs も使う)。形が合わなければ None
 pub(crate) fn normalize(b: &[u8]) -> Option<Vec<u8>> {
     let Some(ps) = pieces(b) else { return None; };
@@ -177,9 +177,8 @@ pub(crate) fn spans_of(b: &[u8], unit_count: u64, offset: u64) -> (Vec<(u64, u64
     let push = |spans: &mut Vec<(u64, u64, u32)>, pos: &mut u64, state: u32, n: u64| {
         let n = n.min(unit_count.saturating_sub(*pos));
         if *pos >= unit_count || n == 0 { return; }
-        if let Some(last) = spans.last_mut() {
-            if last.2 == state && last.0 + last.1 == offset + *pos { last.1 += n; *pos += n; return; }
-        }
+        if let Some(last) = spans.last_mut()
+            && last.2 == state && last.0 + last.1 == offset + *pos { last.1 += n; *pos += n; return; }
         spans.push((offset + *pos, n, state));
         *pos += n;
     };
@@ -357,8 +356,8 @@ fn read_inline(u: &Units, i: i64, max: i64, out: &mut Vec<u16>) -> (i64, bool) {
 /// 【jtd_parse】本文の字句。結果: 字句の数 n、字の数 m、字句ごとに u32 の 4 つ組 (種類, a, b, c)、字 (u16 LE) × m。
 /// 種類 0 = 文字 (a = 字の位置, b = 字の数)、1 = インライン (a = selector, b, c = 字)、2 = 読み飛ばし (同じ)、3 = 制御 (a = code)、
 /// 4 = セル、5 = 画像の参照 (a = frameRef, b = byteStart)。scan は PARA_HEAD_SCAN
-#[no_mangle]
-pub unsafe extern "C" fn jtd_parse(data: *const u8, len: usize, scan: u32) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jtd_parse(data: *const u8, len: usize, scan: u32) -> u32 { unsafe {
     let (toks, text) = parse_tokens(bytes(data, len), scan);
     let mut out = Vec::with_capacity(8 + toks.len() * 16 + text.len() * 2);
     le_push(&mut out, toks.len() as u32);
@@ -367,12 +366,12 @@ pub unsafe extern "C" fn jtd_parse(data: *const u8, len: usize, scan: u32) -> u3
     for x in &text { out.extend_from_slice(&x.to_le_bytes()); }
     set_result(out);
     0
-}
+}}
 /// 【変更 0.10611】jtd_parse の本体。字句 [種類, a, b, c] の並びと、字句の文字を続けたもの (UTF-16)。
 /// 種類 0 文字 (a 文字の始まり・b 長さ)、1 インライン (a selector・b 始まり・c 長さ)、2 読み飛ばし (同じ)、3 制御 (a 符号)、4 セル、5 画像の参照 (a frameRef・b byteStart)。
 /// jtd_blocks.rs (段落・枠の文字) も使う
 pub(crate) fn parse_tokens(d: &[u8], scan: u32) -> (Vec<[u32; 4]>, Vec<u16>) {
-    let all: Vec<u16> = d.chunks_exact(2).map(|c| (c[0] as u16) << 8 | c[1] as u16).collect();
+    let all: Vec<u16> = d.as_chunks::<2>().0.iter().map(|c| (c[0] as u16) << 8 | c[1] as u16).collect();
     let header = d.len() >= 32 && &d[0..8] == b"SsmgV.01" && &d[20..28] == b"TextV.01";
     let length = if header { u32::from_be_bytes([d[28], d[29], d[30], d[31]]) as usize } else { all.len() };
     let ulen = if header { (16 + length as u64).min(all.len() as u64) as usize } else { all.len() };
@@ -457,13 +456,13 @@ pub(crate) fn parse_tokens(d: &[u8], scan: u32) -> (Vec<[u32; 4]>, Vec<u16>) {
 }
 
 /// 【jtd_fragments】OLE 複合文書でない一太郎文書の本文の断片 (SsmgV.01 + TextV.01) の (始まり, 終わり) の並び (jtd.ts の fragments)
-#[no_mangle]
-pub unsafe extern "C" fn jtd_fragments(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jtd_fragments(data: *const u8, len: usize) -> u32 { unsafe {
     let mut out = Vec::new();
     for (p, end) in fragments(bytes(data, len)) { out.extend_from_slice(&(p as f64).to_le_bytes()); out.extend_from_slice(&(end as f64).to_le_bytes()); }
     set_result(out);
     0
-}
+}}
 /// 【追加 0.10731】jtd_fragments の本体 (jtd_read.rs も使う)
 pub(crate) fn fragments(d: &[u8]) -> Vec<(usize, usize)> {
     let mut out = Vec::new();

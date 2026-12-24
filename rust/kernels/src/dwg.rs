@@ -71,20 +71,20 @@ pub(crate) fn lz77(comp: &[u8], dec: usize, warn: &mut usize) -> Result<Vec<u8>,
 }
 
 /// 状態: 0 = できた、1 = 途中で終わっている。どちらも consumed() は写す元が先頭より前を指した回数
-#[no_mangle]
-pub unsafe extern "C" fn dwg_lz77(data: *const u8, len: usize, dec: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dwg_lz77(data: *const u8, len: usize, dec: usize) -> u32 { unsafe {
     let mut warn = 0usize;
     let r = lz77(bytes(data, len), dec, &mut warn);
     CONSUMED = warn;
     match r { Ok(v) => { set_result(v); 0 } Err(()) => 1 }
-}
+}}
 
 /// R2007 の RS の並べ替え: dst[i * size + j] = src[i + j * blocks] (誤りの訂正はしない)
-#[no_mangle]
-pub unsafe extern "C" fn dwg_rs(data: *const u8, len: usize, blocks: usize, size: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dwg_rs(data: *const u8, len: usize, blocks: usize, size: usize) -> u32 { unsafe {
     set_result(rs_decode(bytes(data, len), blocks, size));
     0
-}
+}}
 /// 【変更 0.11411】RS の並べ替えの中身 (dwg_r2007.rs も使う)
 pub(crate) fn rs_decode(s: &[u8], blocks: usize, size: usize) -> Vec<u8> {
     let len = s.len();
@@ -227,21 +227,21 @@ pub(crate) fn r2007(src: &[u8], dst_size: usize) -> Vec<u8> {
     dst
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn dwg_r2007(data: *const u8, len: usize, dst_size: usize) -> u32 {   // R2007 の圧縮を解き、結果に入れる
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dwg_r2007(data: *const u8, len: usize, dst_size: usize) -> u32 { unsafe {   // R2007 の圧縮を解き、結果に入れる
     set_result(r2007(bytes(data, len), dst_size));
     0
-}
+}}
 
 /// 【追加 0.6991】DWG の AcDb:Handles (オブジェクトの表。ハンドルと位置の差分を 7 ビットずつの可変長で積み上げた塊の列) を読む
 /// (src/cad-engine/dwg-helpers.ts の DwgHelpers.parseHandlesSection。0.6990 までの TypeScript は同じファイルの parseHandlesSectionTs に残した)。
 /// 打ち切りの条件・位置の計算 (JS の数と同じ f64、データの外は 0) は同じ。結果は f64 の置き場 (f64_ptr・f64_len) に 1 件 3 つ: ハンドルの下 48 ビット、その上 (1 つの塊は 2^85 未満なので f64 で正確)、位置。
 /// 同じハンドルが 2 度出ればそのまま 2 件 (JS の Map が後の値で上書きする)
-#[no_mangle]
-pub unsafe extern "C" fn dwg_handles(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dwg_handles(data: *const u8, len: usize) -> u32 { unsafe {
     let d = bytes(data, len);
     let at = |p: usize| -> u32 { if p < len { d[p] as u32 } else { 0 } };   // データの外は JS の undefined と同じに 0
-    let out = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let out = &mut *(&raw mut crate::OUT_F64);
     out.clear();
     out.reserve(len * 3 / 2 + 3);   // 1 件は少なくとも 2 バイト
     let mut pos = 0usize;
@@ -281,4 +281,4 @@ pub unsafe extern "C" fn dwg_handles(data: *const u8, len: usize) -> u32 {
         pos = end + 2;
     }
     0
-}
+}}

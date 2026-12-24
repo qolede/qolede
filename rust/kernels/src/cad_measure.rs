@@ -8,7 +8,7 @@ use crate::numfmt::to_precision;
 use crate::{bytes, set_result, OUT_F64};
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_hypot(a: f64, b: f64) -> f64;   // JS の Math.hypot を呼ぶ (wasm の外の部品)
     fn js_sin(a: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
     fn js_cos(a: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
@@ -23,7 +23,7 @@ fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else i
 fn jround(x: f64) -> f64 { if !x.is_finite() { return x; } let r = x.floor(); if x - r >= 0.5 { r + 1.0 } else { r } }   // JS の Math.round
 fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }   // JS の真偽 (0・NaN は偽)
 fn or(x: f64, d: f64) -> f64 { if truthy(x) { x } else { d } }   // x が 0 や NaN なら既定値 d にする
-unsafe fn f64s<'a>(p: *const f64, n: usize) -> &'a [f64] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // JS から渡された (位置, 個数) を数の並びとして見る
+unsafe fn f64s<'a>(p: *const f64, n: usize) -> &'a [f64] { unsafe { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }}   // JS から渡された (位置, 個数) を数の並びとして見る
 
 // ---- 吸い付く点 ----
 const END: f64 = 0.0; const MID: f64 = 1.0; const CENTER: f64 = 2.0; const VERTEX: f64 = 3.0; const NODE: f64 = 4.0; const QUAD: f64 = 6.0; const BASE: f64 = 8.0; const DIM: f64 = 9.0;
@@ -31,8 +31,8 @@ const END: f64 = 0.0; const MID: f64 = 1.0; const CENTER: f64 = 2.0; const VERTE
 /// 2 折れ線 (閉じか, 頂点の数, 頂点ごとに x y 丸みの有無)、3 円弧 (cx cy sx sy tx ty r a0 a1 時計回りか)、4 円 (cx cy r)、5 点 (x y)、
 /// 6 楕円 (cx cy mx my 比 開始 終わり)、7 スプライン (閉じか, 通る点の数, 点…, 近似点の数, 点…)、8 SOLID (4 点)、9 ハッチング (点の数, 点…)、
 /// 10 文字の基点 (x y)、11 寸法 (有無 3 つ, 点…)。F64 = [切り詰めたか, 点ごとに (x, y, 種類, f)]
-#[no_mangle]
-pub unsafe extern "C" fn cad_snaps(p: *const f64, n: usize, max: f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_snaps(p: *const f64, n: usize, max: f64) { unsafe {
     let g = f64s(p, n);
     let mut out: Vec<f64> = vec![0.0];
     let add = |out: &mut Vec<f64>, x: f64, y: f64, k: f64, f: f64| { if x.is_finite() && y.is_finite() { out.extend_from_slice(&[x, y, k, f]); } };
@@ -50,7 +50,7 @@ pub unsafe extern "C" fn cad_snaps(p: *const f64, n: usize, max: f64) {
                     let (x, y, bulge) = (v[j * 3], v[j * 3 + 1], v[j * 3 + 2] != 0.0);
                     add(&mut out, x, y, if j == 0 || j == nv - 1 { END } else { VERTEX }, f);
                     let nx = if j + 1 < nv { Some(j + 1) } else if closed { Some(0) } else { None };
-                    if let Some(q) = nx { if !bulge { add(&mut out, (x + v[q * 3]) / 2.0, (y + v[q * 3 + 1]) / 2.0, MID, f); } }
+                    if let Some(q) = nx && !bulge { add(&mut out, (x + v[q * 3]) / 2.0, (y + v[q * 3 + 1]) / 2.0, MID, f); }
                 }
             }
             3 => {
@@ -103,7 +103,7 @@ pub unsafe extern "C" fn cad_snaps(p: *const f64, n: usize, max: f64) {
         }
     }
     OUT_F64 = out;
-}
+}}
 
 // ---- 文字の枠 ----
 fn half_width(c: u32) -> bool { c < 0x1100 || (0xff61..=0xff9f).contains(&c) }   // 半角の幅で描く字か (半角カナを含む)
@@ -177,12 +177,12 @@ fn frame(a: &[f64], plain: &str) -> Option<[f64; 8]> {
     Some(out)
 }
 /// 文字の枠 (textFrame) を 1 つ。a は 20 個の数、plain は枠に使う文字。F64 = [枠があるか (1・0), 8 個の座標]
-#[no_mangle]
-pub unsafe extern "C" fn cad_text_frame(a: *const f64, p: *const u8, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_text_frame(a: *const f64, p: *const u8, n: usize) { unsafe {
     let a = f64s(a, 20);
     let s = String::from_utf8_lossy(bytes(p, n)).into_owned();
     OUT_F64 = match frame(a, &s) { Some(b) => { let mut v = vec![1.0]; v.extend_from_slice(&b); v } None => vec![0.0; 9] };
-}
+}}
 
 /// MTEXT の書式 (\P・\f…;・{} など) を外した文字 (plainMtext)
 fn plain_mtext(s: &str) -> String {
@@ -216,13 +216,13 @@ fn plain_mtext(s: &str) -> String {
     if ws { out.push(' '); }
     js_trim(&out).to_string()
 }
-#[no_mangle]
-pub unsafe extern "C" fn cad_plain_mtext(p: *const u8, n: usize) { set_result(plain_mtext(&String::from_utf8_lossy(bytes(p, n))).into_bytes()); }   // MTEXT の書式の印を除いた文字を結果に出す
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_plain_mtext(p: *const u8, n: usize) { unsafe { set_result(plain_mtext(&String::from_utf8_lossy(bytes(p, n))).into_bytes()); }}   // MTEXT の書式の印を除いた文字を結果に出す
 
 /// 文字を集める (collectTexts の枠と文字)。a は文字ごとに 20 個の数、strs は NUL でつなぐ (文字ごとに 元の文字・枠に使う文字)。
 /// F64 = [残した数, 残した文字ごとに (元の番号, 8 個の座標)]、RESULT = 残した文字ごとの text を NUL でつないだもの
-#[no_mangle]
-pub unsafe extern "C" fn cad_texts(a: *const f64, n: usize, p: *const u8, sn: usize, max: f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_texts(a: *const f64, n: usize, p: *const u8, sn: usize, max: f64) { unsafe {
     let a = f64s(a, n);
     let s = String::from_utf8_lossy(bytes(p, sn)).into_owned();
     let parts: Vec<&str> = s.split('\0').collect();
@@ -239,11 +239,11 @@ pub unsafe extern "C" fn cad_texts(a: *const f64, n: usize, p: *const u8, sn: us
     }
     OUT_F64 = out;
     set_result(texts.join("\0").into_bytes());
-}
+}}
 
 /// 探す文字に当たる文字の番号を、上から下・左から右の順に (findTexts)。texts は NUL でつなぐ、ys・xs は文字ごとの y・x。F64 = 番号の並び
-#[no_mangle]
-pub unsafe extern "C" fn cad_find_texts(p: *const u8, sn: usize, ys: *const f64, xs: *const f64, n: usize, q: *const u8, qn: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_find_texts(p: *const u8, sn: usize, ys: *const f64, xs: *const f64, n: usize, q: *const u8, qn: usize) { unsafe {
     use unicode_normalization::UnicodeNormalization;
     let norm = |s: &str| -> String { s.nfkc().collect::<String>().to_lowercase().chars().filter(|&c| !js_ws(c)).collect() };
     let key = norm(&String::from_utf8_lossy(bytes(q, qn)));
@@ -253,23 +253,23 @@ pub unsafe extern "C" fn cad_find_texts(p: *const u8, sn: usize, ys: *const f64,
     let mut hit: Vec<usize> = s.split('\0').enumerate().take(n).filter(|(_, t)| norm(t).contains(&key)).map(|(i, _)| i).collect();
     js_sort_by(&mut hit, |a, b| { let d = ys[b] - ys[a]; if truthy(d) { d } else { xs[a] - xs[b] } });
     OUT_F64 = hit.into_iter().map(|i| i as f64).collect();
-}
+}}
 
 /// 折れ線の長さ・多角形の面積 (polyLength・polyArea)。xy は x, y の並び。F64 = [長さ, 面積]
-#[no_mangle]
-pub unsafe extern "C" fn cad_poly(p: *const f64, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_poly(p: *const f64, n: usize) { unsafe {
     let g = f64s(p, n * 2);
     let mut len = 0.0;
     for i in 1..n { len += hyp(g[i * 2] - g[i * 2 - 2], g[i * 2 + 1] - g[i * 2 - 1]); }
     let mut area = 0.0;
     if n >= 3 { let mut s = 0.0; for i in 0..n { let j = (i + 1) % n; s += g[i * 2] * g[j * 2 + 1] - g[j * 2] * g[i * 2 + 1]; } area = s.abs() / 2.0; }
     OUT_F64 = vec![len, area];
-}
+}}
 
 // ---- 書式 ----
 fn group3(s: &str) -> String {   // 数字の並びに 3 桁ごとの , を入れる
     let mut out = String::new();
-    for (i, c) in s.chars().enumerate() { if i > 0 && (s.len() - i) % 3 == 0 { out.push(','); } out.push(c); }
+    for (i, c) in s.chars().enumerate() { if i > 0 && (s.len() - i).is_multiple_of(3) { out.push(','); } out.push(c); }
     out
 }
 /// (x).toLocaleString('ja-JP', { minimumFractionDigits: minf, maximumFractionDigits: maxf })
@@ -303,7 +303,7 @@ fn fmt_area(mm2: f64) -> String {   // 面積 (mm²) を表示の文字にする
     format!("{} m² ({} 坪)", ja_fmt(m2, 3, 3), ja_fmt(m2 / (400.0 / 121.0), 2, 2))
 }
 /// 書式の文字を RESULT に。kind 0 = fmtLen、1 = fmtArea、2 = fmtSigned、3 = fmtAngle (a = dx, b = dy)、4 = scaleLabel (a = f, b = mm/単位)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn cad_fmt(kind: i32, a: f64, b: f64) {
     let s = match kind {
         0 => fmt_len(a),

@@ -22,7 +22,7 @@ const COMPARE: [&str; 7] = ["写真-大分類", "写真区分", "工種", "種�
 const PIXELS_LOW: f64 = 950_000.0;
 const PIXELS_HIGH: f64 = 3_200_000.0;
 
-unsafe fn u16s<'a>(p: *const u16, n: usize) -> &'a [u16] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // 呼び手が渡した UTF-16 の並び (0 個なら空)
+unsafe fn u16s<'a>(p: *const u16, n: usize) -> &'a [u16] { unsafe { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }}   // 呼び手が渡した UTF-16 の並び (0 個なら空)
 fn cut(p: &[u16]) -> usize { p.iter().rposition(|&c| c == 0x2F).map_or(0, |i| i + 1) }   // 最後の / の次の位置 (無ければ 0)
 fn dir_of(p: &[u16]) -> &[u16] { &p[..cut(p)] }   // パスのフォルダーの部分 (終わりの / つき)
 fn base_of(p: &[u16]) -> &[u16] { &p[cut(p)..] }   // パスのファイル名の部分
@@ -45,12 +45,12 @@ fn root(text: &[u16]) -> Option<Doc> { let d = parse(&bare(text)); if d.broken |
 
 /// f は成果品の全ファイルの格納パス、x は管理ファイルの [格納パス, 中身]… (どちらも長さを前に付けて並べた UTF-16、spec_xml.rs の unpack)。
 /// RESULT に写真の並びの JSON (SpecPhoto)
-#[no_mangle]
-pub unsafe extern "C" fn photo_plan(fp: *const u16, fl: usize, xp: *const u16, xl: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn photo_plan(fp: *const u16, fl: usize, xp: *const u16, xl: usize) { unsafe {
     let mut by: HashMap<S, &[u16]> = HashMap::new();
     for p in unpack(u16s(fp, fl)).into_iter().flatten() { by.insert(upper(p), p); }
     let xs = unpack(u16s(xp, xl));
-    let xs: Vec<(&[u16], &[u16])> = xs.chunks_exact(2).map(|c| (c[0].unwrap_or(&[]), c[1].unwrap_or(&[]))).collect();
+    let xs: Vec<(&[u16], &[u16])> = xs.as_chunks::<2>().0.iter().map(|c| (c[0].unwrap_or(&[]), c[1].unwrap_or(&[]))).collect();
     let mut index: HashMap<S, (S, S, bool)> = HashMap::new();   // 根 (大文字) → 工期の始まり・終わり・工事か
     for (p, t) in &xs {
         let b = upper(base_of(p));
@@ -97,13 +97,13 @@ pub unsafe extern "C" fn photo_plan(fp: *const u16, fl: usize, xp: *const u16, x
     }
     o.push(']');
     set_result(o.into_bytes());
-}
+}}
 
 // ---- JPEG の頭 ----------------------------------------------------------------------------------------
 /// RESULT に {"exifDate":…,"w":…,"h":…,"more":true,"terms":[[名前, 値]…]} (無いものは付けない)。JPEG でなければ null。
 /// more: 頭だけでは SOF (画素数) まで届かなかった (呼ぶ側はもっと長く読んで呼び直す)
-#[no_mangle]
-pub unsafe extern "C" fn jpeg_facts(p: *const u8, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jpeg_facts(p: *const u8, n: usize) { unsafe {
     let b = bytes(p, n);
     if n < 4 || b[0] != 0xFF || b[1] != 0xD8 { set_result(b"null".to_vec()); return; }
     let mut date: Option<Vec<u8>> = None;
@@ -137,7 +137,7 @@ pub unsafe extern "C" fn jpeg_facts(p: *const u8, n: usize) {
     }
     o.push('}');
     set_result(o.into_bytes());
-}
+}}
 
 // ---- 小黒板との食い違い --------------------------------------------------------------------------------
 /// 両方に値があって、全角・半角と空白の違いを除いても違うもの: (項目の番号, 黒板, 管理ファイル)
@@ -146,15 +146,15 @@ fn diffs<'a>(board: &[&'a [u16]], xml: &[&'a [u16]]) -> Vec<(usize, &'a [u16], &
     (0..COMPARE.len()).filter_map(|i| { let (a, b) = (trim(board[i]), trim(xml[i])); if !a.is_empty() && !b.is_empty() && norm(a) != norm(b) { Some((i, a, b)) } else { None } }).collect()
 }
 /// 形 (office_diff.rs の Rd): 黒板の 7 項目・管理ファイルの 7 項目 (COMPARE の順)。RESULT に [[項目の番号, 黒板, 管理ファイル]…]
-#[no_mangle]
-pub unsafe extern "C" fn board_diffs(pool: *const u16, pn: usize, shape: *const f64, sn: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn board_diffs(pool: *const u16, pn: usize, shape: *const f64, sn: usize) { unsafe {
     let mut r = Rd { shape: std::slice::from_raw_parts(shape, sn), pool: u16s(pool, pn), i: 0, at: 0 };
     let a: Vec<&[u16]> = (0..14).map(|_| r.s()).collect();
     let mut o = String::from("[");
     for (i, x, y) in diffs(&a[..7], &a[7..]) { if o.len() > 1 { o.push(','); } o.push_str(&format!("[{i},")); json_str(&mut o, x); o.push(','); json_str(&mut o, y); o.push(']'); }
     o.push(']');
     set_result(o.into_bytes());
-}
+}}
 
 // ---- 指摘 ---------------------------------------------------------------------------------------------
 struct Photo<'a> { xml: &'a [u16], name: &'a [u16], path: Option<&'a [u16]>, date: &'a [u16], div: &'a [u16], start: &'a [u16], end: &'a [u16], cons: bool,   // 写真 1 枚の、管理ファイルの記録と写真のファイルの値
@@ -164,8 +164,8 @@ fn ymd(s: &[u16]) -> bool { s.len() == 10 && s.iter().enumerate().all(|(i, &c)| 
 
 /// 形 (Rd): 写真の数、写真ごとに xml・name・path (null)・date・division・start・end・工事か・exifDate の印 (0 読んでいない・1 無い・2 あり)・exifDate・
 ///   w・h・hash (null)・terms の有無 (あれば 7 項目)・board の有無 (あれば 7 項目)。RESULT に指摘の JSON ({path, level, msg, fix?}…)
-#[no_mangle]
-pub unsafe extern "C" fn photo_findings(pool: *const u16, pn: usize, shape: *const f64, sn: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn photo_findings(pool: *const u16, pn: usize, shape: *const f64, sn: usize) { unsafe {
     let mut r = Rd { shape: std::slice::from_raw_parts(shape, sn), pool: u16s(pool, pn), i: 0, at: 0 };
     let n = r.cnt();
     let ps: Vec<Photo> = (0..n).map(|_| {
@@ -259,4 +259,4 @@ pub unsafe extern "C" fn photo_findings(pool: *const u16, pn: usize, shape: *con
     }
     o.push(']');
     set_result(o.into_bytes());
-}
+}}

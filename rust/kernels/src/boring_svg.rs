@@ -117,8 +117,8 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
     let mut x0: Vec<(String, f64)> = Vec::new();
     let mut x = 0.0;
     for c in &cols { x0.push((c.0.clone(), x)); x += c.2; }
-    let x0f = |k: &str| -> f64 { x0.iter().rev().find(|c| c.0 == k).map(|c| c.1).unwrap_or(f64::NAN) };
-    let cwf = |k: &str| -> f64 { cols.iter().find(|c| c.0 == k).map(|c| c.2).unwrap_or(f64::NAN) };
+    let x0f = |k: &str| -> f64 { x0.iter().rev().find(|c| c.0 == k).map_or(f64::NAN, |c| c.1) };
+    let cwf = |k: &str| -> f64 { cols.iter().find(|c| c.0 == k).map_or(f64::NAN, |c| c.2) };
     let mut above = 0.0;
     for w in &water { if let Some(d) = w.0 { above = jmax(above, if d < 0.0 { -d } else { 0.0 }); } }
     let wd = x;
@@ -256,9 +256,9 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
     o.s
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn boring_svg(nums: *const f64, nn: usize, strs: *const u8, ns: usize) {   // ボーリング柱状図の SVG を作って結果に出す
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn boring_svg(nums: *const f64, nn: usize, strs: *const u8, ns: usize) { unsafe {   // ボーリング柱状図の SVG を作って結果に出す
     let nums: &[f64] = if nn == 0 { &[] } else { std::slice::from_raw_parts(nums, nn) };
     let strs: &[u8] = if ns == 0 { &[] } else { std::slice::from_raw_parts(strs, ns) };
     set_result(build(nums, strs).into_bytes());
-}
+}}

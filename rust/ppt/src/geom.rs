@@ -99,7 +99,7 @@ fn eval(f: &str, v: &HashMap<String, f64>) -> f64 {   // 図形の式 1 つを�
         _ => 0.0,
     }
 }
-pub fn f(o: &mut String, x: f64) { let x = if x.is_finite() { (x * 100.0).round() / 100.0 } else { 0.0 }; let _ = write!(o, "{}", x); }   // 数を小数 2 桁までで足す
+pub fn f(o: &mut String, x: f64) { let x = if x.is_finite() { (x * 100.0).round() / 100.0 } else { 0.0 }; let _ = write!(o, "{x}"); }   // 数を小数 2 桁までで足す
 
 fn path_d(cmds: &str, v: &HashMap<String, f64>, sx: f64, sy: f64) -> String {   // 図形の道の指図を SVG の d にする
     const RAD: f64 = std::f64::consts::PI / 180.0 / 60000.0;
@@ -144,8 +144,8 @@ pub fn preset(t: u16, w: f64, h: f64, adj: &[Option<i32>; 8]) -> Vec<Part> {
     let (ss, ls) = (w.min(h), w.max(h));
     for (k, x) in [("l", 0.0), ("t", 0.0), ("r", w), ("b", h), ("w", w), ("h", h), ("hc", w / 2.0), ("vc", h / 2.0), ("ss", ss), ("ls", ls),
         ("cd2", 10800000.0), ("cd4", 5400000.0), ("cd8", 2700000.0), ("3cd4", 16200000.0), ("3cd8", 8100000.0), ("5cd8", 13500000.0), ("7cd8", 18900000.0)] { v.insert(k.into(), x); }
-    for k in [2u32, 3, 4, 5, 6, 8, 10, 12, 32] { v.insert(format!("wd{}", k), w / k as f64); v.insert(format!("hd{}", k), h / k as f64); }
-    for k in [2u32, 4, 6, 8, 16, 32] { v.insert(format!("ssd{}", k), ss / k as f64); }
+    for k in [2u32, 3, 4, 5, 6, 8, 10, 12, 32] { v.insert(format!("wd{k}"), w / k as f64); v.insert(format!("hd{k}"), h / k as f64); }
+    for k in [2u32, 4, 6, 8, 16, 32] { v.insert(format!("ssd{k}"), ss / k as f64); }
     for (i, (k, fm)) in def.a.iter().enumerate() {
         let x = match adj.get(i).copied().flatten() {
             Some(a) if angle_shape(t) => a as f64 / 65536.0 * 60000.0,

@@ -269,7 +269,7 @@ fn decode(d: &[u8], max_pixels: f64) -> R<Out> {   // JPEG 全体を読む: 印�
                     if blocks > 10 { return bad("MCU のブロックが多すぎます"); }
                     if !f.lossless { for &c in &sc { if f.comps[c].quant.is_none() { match quant[f.comps[c].tq] { Some(q) => f.comps[c].quant = Some(q), None => return bad("量子化表がありません") } } } }
                     if !f.arith && (f.lossless || !f.progressive || (ss == 0 && ah == 0)) {
-                        for &c in &sc { if let Some(t) = &dc_h[f.comps[c].dc_tbl] { if t.max_sym > (if f.lossless { 16 } else { 15 }) { return bad("ハフマンの表が壊れています"); } } }
+                        for &c in &sc { if let Some(t) = &dc_h[f.comps[c].dc_tbl] && t.max_sym > (if f.lossless { 16 } else { 15 }) { return bad("ハフマンの表が壊れています"); } }
                     }
                     let stream = scans == 0 && !f.progressive && !f.lossless && sc.len() == f.comps.len();   // 1 回の走査で全部の成分を読む順次の JPEG は、MCU の行ごとに逆 DCT して係数を捨てる (流し読み。係数の置き場が小さくて済む)
                     if scans == 0 {
@@ -293,10 +293,10 @@ fn decode(d: &[u8], max_pixels: f64) -> R<Out> {   // JPEG 全体を読む: 印�
                         if len < 8 { return bad("SOF が短すぎます"); }
                         let prec = d[seg] as u32; let hh = u16at(seg + 1)?; let ww = u16at(seg + 3)?; let nc = d[seg + 5] as usize;
                         let lossless = sof == 3;
-                        if if lossless { !(2..=16).contains(&prec) } else { prec != 8 && prec != 12 } { return Err(format!("{} ビットの JPEG には対応していません", prec)); }
+                        if if lossless { !(2..=16).contains(&prec) } else { prec != 8 && prec != 12 } { return Err(format!("{prec} ビットの JPEG には対応していません")); }
                         if ww == 0 || hh == 0 { return bad("大きさが 0 です (DNL には対応していません)"); }
-                        if (ww * hh) as f64 > max_pixels { return Err(format!("画像が大きすぎます ({}×{})", ww, hh)); }
-                        if nc != 1 && nc != 3 && nc != 4 { return Err(format!("{} 成分の JPEG には対応していません", nc)); }
+                        if (ww * hh) as f64 > max_pixels { return Err(format!("画像が大きすぎます ({ww}×{hh})")); }
+                        if nc != 1 && nc != 3 && nc != 4 { return Err(format!("{nc} 成分の JPEG には対応していません")); }
                         if len < 8 + 3 * nc { return bad("SOF が短すぎます"); }
                         let mut comps: Vec<Comp> = Vec::new();
                         let (mut max_h, mut max_v) = (1usize, 1usize);
@@ -327,7 +327,7 @@ fn decode(d: &[u8], max_pixels: f64) -> R<Out> {   // JPEG 全体を読む: 印�
             Ok(true) => break,
             Ok(false) => {}
             Err(why) => {   // 1 つ目の走査を読んだ後の壊れは、そこまでの絵と知らせを返す。その前の壊れは失敗
-                if scans > 0 { warnings.push(format!("途中から壊れています: {}{})。", MSG, why)); break; }
+                if scans > 0 { warnings.push(format!("途中から壊れています: {MSG}{why})。")); break; }
                 return Err(why);
             }
         }
@@ -412,7 +412,7 @@ fn scan_dct(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, se: i32, ah: i32, al
                             let diff = if s != 0 { extend(h.bits(s as u32), s) } else { 0 };
                             last_dc[ci] = last_dc[ci].wrapping_add(diff);
                             c.cs(off, last_dc[ci].wrapping_shl(al as u32));
-                        } else if h.bit() != 0 { if let Some(v) = c.cg(off) { c.cs(off, v | p1); } }
+                        } else if h.bit() != 0 && let Some(v) = c.cg(off) { c.cs(off, v | p1); }
                     } else if ah == 0 {   // プログレッシブの AC の初めの走査: EOBRUN (ブロックの終わりが続く数) の間は何もしない
                         if eobrun > 0 { eobrun -= 1; return; }
                         let ac = ac_h[c.ac_tbl].as_ref().unwrap();
@@ -438,7 +438,7 @@ fn scan_dct(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, se: i32, ah: i32, al
                                     let cur = c.cg(at);
                                     if cur != Some(0) {
                                         // JS: undefined !== 0 も真。(undefined & p1) === 0 も真で、書いても捨てられる
-                                        if h.bit() != 0 && (cur.unwrap_or(0) & p1) == 0 { if let Some(v) = cur { c.cs(at, v + if v >= 0 { p1 } else { m1 }); } }
+                                        if h.bit() != 0 && (cur.unwrap_or(0) & p1) == 0 && let Some(v) = cur { c.cs(at, v + if v >= 0 { p1 } else { m1 }); }
                                     } else { r -= 1; if r < 0 { break; } }
                                     k += 1;
                                     if k > se { break; }
@@ -451,7 +451,7 @@ fn scan_dct(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, se: i32, ah: i32, al
                             while k <= se {
                                 let at = off + NATURAL[k as usize] as usize;
                                 let cur = c.cg(at);
-                                if cur != Some(0) && h.bit() != 0 && (cur.unwrap_or(0) & p1) == 0 { if let Some(v) = cur { c.cs(at, v + if v >= 0 { p1 } else { m1 }); } }
+                                if cur != Some(0) && h.bit() != 0 && (cur.unwrap_or(0) & p1) == 0 && let Some(v) = cur { c.cs(at, v + if v >= 0 { p1 } else { m1 }); }
                                 k += 1;
                             }
                             eobrun -= 1;
@@ -514,7 +514,7 @@ fn scan_dct(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, se: i32, ah: i32, al
                     if !ac_decode(a, &mut st, &mut fixed_bin, c, 1, 63) { ar_bad = true; }
                 } else if ss == 0 {
                     if ah == 0 { if !dc_decode(a, &mut st, &mut dc_ctx, &mut last_dc, dt) { ar_bad = true; return; } c.cs(off, last_dc[ci].wrapping_shl(al as u32)); }
-                    else if a.decode(&mut fixed_bin, 0) != 0 { if let Some(v) = c.cg(off) { c.cs(off, v | p1); } }
+                    else if a.decode(&mut fixed_bin, 0) != 0 && let Some(v) = c.cg(off) { c.cs(off, v | p1); }
                 } else if ah == 0 {
                     if !ac_decode(a, &mut st, &mut fixed_bin, c, ss, se) { ar_bad = true; }
                 } else {   // プログレッシブの AC の精度を上げる走査 (jdarith の decode_mcu_AC_refine)。kex = 前の走査で 0 でなかった最後の位置
@@ -558,7 +558,7 @@ fn scan_dct(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, se: i32, ah: i32, al
             }
         }
     }
-    if huff.as_ref().map(|h| h.short).unwrap_or(false) || ar_bad { warnings.push("圧縮データが足りないか壊れています".into()); }
+    if huff.as_ref().is_some_and(|h| h.short) || ar_bad { warnings.push("圧縮データが足りないか壊れています".into()); }
     Ok(match (&huff, &ar) { (Some(h), _) => h.pos, (None, Some(a)) => a.end(), _ => pos })
 }
 
@@ -568,7 +568,7 @@ fn scan_lossless(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, al: i32, pos: u
     for &c in sc { if dc_h[f.comps[c].dc_tbl].is_none() { return bad("ハフマンの表がありません"); } }
     let single = sc.len() == 1;
     let (mx, my) = if single { (f.comps[sc[0]].wib, f.comps[sc[0]].hib) } else { (f.mcus_x, f.mcus_y) };
-    if ri != 0 && ri % mx != 0 { return bad("リスタートの間隔が MCU の行の倍数ではありません"); }
+    if ri != 0 && !ri.is_multiple_of(mx) { return bad("リスタートの間隔が MCU の行の倍数ではありません"); }
     let mut huff = Bits { d, pos, acc: 0, cnt: 0, marker: false, short: false };
     let mut restart_row = vec![0u8; my];
     let mut left = if ri != 0 { ri / mx } else { 0 };
@@ -783,8 +783,8 @@ fn up_row(c: &Comp, hx: usize, vy: usize, y: usize, row: &mut [i32], fancy: bool
 
 /// JPEG を復号する。0 = できた (result: 見出し 32 バイト + 知らせの UTF-8 + 画素)、1 = 読めない (result に理由の UTF-8)。
 /// 見出し (u32 の LE): 幅・高さ・成分の数・精度・最大値・色 (0 灰・1 RGB・2 CMYK)・知らせのバイト数・画素のバイト数 (u16 は LE)
-#[no_mangle]
-pub unsafe extern "C" fn jpeg_decode(data: *const u8, len: usize, max_pixels: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jpeg_decode(data: *const u8, len: usize, max_pixels: f64) -> i32 { unsafe {
     match decode(bytes(data, len), max_pixels) {
         Ok(o) => {
             let warn = o.warnings.join("\n");
@@ -798,7 +798,7 @@ pub unsafe extern "C" fn jpeg_decode(data: *const u8, len: usize, max_pixels: f6
         }
         Err(why) => { set_result(why.into_bytes()); 1 }
     }
-}
+}}
 
 /// 【追加 0.11971】復号して RGBA (8 ビット) にする。0 = できた (F64 = 幅・高さ、result = 画素)、1 = 読めない (result に理由の UTF-8)。
 /// tiff = 0: 写真の予備 (jpeg-fallback.ts の to8bit・jpegToRgba、0.11951 まで)。4 成分は Adobe の反転 CMYK として、合わせた値で RGB に。
@@ -806,8 +806,8 @@ pub unsafe extern "C" fn jpeg_decode(data: *const u8, len: usize, max_pixels: f6
 /// R = (255 − C) × (255 − K) / 255 で RGB に。どちらも 8 ビットでない値は最大値で 0〜255 に縮める
 /// # Safety
 /// data は len バイト
-#[no_mangle]
-pub unsafe extern "C" fn jpeg_rgba(data: *const u8, len: usize, max_pixels: f64, tiff: u32, cmyk: u32) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jpeg_rgba(data: *const u8, len: usize, max_pixels: f64, tiff: u32, cmyk: u32) -> i32 { unsafe {
     let o = match decode(bytes(data, len), max_pixels) { Ok(o) => o, Err(why) => { set_result(why.into_bytes()); return 1; } };
     let (n, nc, max) = (o.w * o.h, o.nc, o.maxval as u32);
     // 標本の値 → 0〜255 の表 (値は最大 16 ビット)
@@ -825,7 +825,7 @@ pub unsafe extern "C" fn jpeg_rgba(data: *const u8, len: usize, max_pixels: f64,
     crate::OUT_F64 = vec![o.w as f64, o.h as f64];
     set_result(out);
     0
-}
+}}
 /// nc 成分ずつの値 d を n 画素の RGBA に。ink = 4 成分の値がインクの量 (多いほど濃い)、mul = 4 成分を CMYK として合わせる
 fn to_rgba(mut d: impl Iterator<Item = u8>, nc: usize, n: usize, ink: bool, mul: bool, out: &mut Vec<u8>) {
     let mut px = [0u8; 4];

@@ -7,7 +7,7 @@
 //   点群: points_thumb(位置 3n の f32, n, 色 3n の u8 か 0, size)。
 // 結果は RESULT に size × size × 4 の RGBA (描く物が無ければ空)。
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
     fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
     fn js_hypot3(a: f64, b: f64, c: f64) -> f64;   // JS の Math.hypot (3 引数) を呼ぶ (wasm の外の部品)
@@ -27,12 +27,12 @@ fn clamp8(v: f64) -> u8 {
     let d = v - f;
     (if d > 0.5 || (d == 0.5 && (f as u32) & 1 == 1) { f + 1.0 } else { f }) as u8
 }
-fn f32_at(p: *const u8, i: usize) -> f64 { unsafe { f32::from_le_bytes(std::ptr::read_unaligned(p.add(i * 4) as *const [u8; 4])) as f64 } }   // i 番目の 32 ビット浮動小数
+fn f32_at(p: *const u8, i: usize) -> f64 { unsafe { f32::from_le_bytes(std::ptr::read_unaligned(p.add(i * 4).cast::<[u8; 4]>())) as f64 } }   // i 番目の 32 ビット浮動小数
 
 struct Geo { ca: f64, sa: f64, ce: f64, se: f64, l: [f64; 3], size: f64, lo0: f64, lo1: f64, hi0: f64, hi1: f64, any: bool,   // 三角形から縮小画像を描く作業の状態 (見る向き・光・範囲・画像と奥行き)
     s: usize, k: f64, ox: f64, oy: f64, span: f64, zb: Vec<f32>, rgba: Vec<u8>, drew: u64 }
 static mut GEO: Option<Geo> = None;
-fn geo() -> &'static mut Geo { unsafe { (*std::ptr::addr_of_mut!(GEO)).as_mut().unwrap() } }   // 静的な GEO を返す
+fn geo() -> &'static mut Geo { unsafe { (*(&raw mut GEO)).as_mut().unwrap() } }   // 静的な GEO を返す
 
 impl Geo {
     /// (x, y, z) を見る向きの座標 (右・上・奥) に
@@ -51,17 +51,17 @@ impl Geo {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn gt_begin(size: f64) {   // 縮小画像 (1 辺 size) の描き始め: 見る向きと光の向きを決め、範囲を空にする
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gt_begin(size: f64) { unsafe {   // 縮小画像 (1 辺 size) の描き始め: 見る向きと光の向きを決め、範囲を空にする
     let (az, el) = (std::f64::consts::PI / 4.0, std::f64::consts::PI / 6.0);
     let v = [-0.45, 0.75, -0.5];
     let n = js_hypot3(v[0], v[1], v[2]);
-    *std::ptr::addr_of_mut!(GEO) = Some(Geo { ca: js_cos(az), sa: js_sin(az), ce: js_cos(el), se: js_sin(el), l: [v[0] / n, v[1] / n, v[2] / n], size,
+    GEO = Some(Geo { ca: js_cos(az), sa: js_sin(az), ce: js_cos(el), se: js_sin(el), l: [v[0] / n, v[1] / n, v[2] / n], size,
         lo0: f64::INFINITY, lo1: f64::INFINITY, hi0: f64::NEG_INFINITY, hi1: f64::NEG_INFINITY, any: false,
         s: 0, k: 0.0, ox: 0.0, oy: 0.0, span: 0.0, zb: Vec::new(), rgba: Vec::new(), drew: 0 });
-}
+}}
 /// 束の頂点 (ptr に n 個) の範囲を足す
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn gt_bounds(ptr: *const u8, n: usize) {
     let g = geo();
     for i in 0..n {
@@ -74,7 +74,7 @@ pub unsafe extern "C" fn gt_bounds(ptr: *const u8, n: usize) {
     }
 }
 /// 描く準備。形が無ければ 0、あれば画素の幅
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn gt_setup() -> u32 {
     let g = geo();
     if !g.any { return 0; }
@@ -90,8 +90,8 @@ pub unsafe extern "C" fn gt_setup() -> u32 {
     g.s as u32
 }
 /// 束の三角形 (頂点 ptr に n 個、番号 idx に m 個) を塗る
-#[no_mangle]
-pub unsafe extern "C" fn gt_draw(ptr: *const u8, n: usize, idx: *const u32, m: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gt_draw(ptr: *const u8, n: usize, idx: *const u32, m: usize) { unsafe {
     let g = geo();
     let sf = g.s as f64;
     let idx = std::slice::from_raw_parts(idx, m);
@@ -152,12 +152,12 @@ pub unsafe extern "C" fn gt_draw(ptr: *const u8, n: usize, idx: *const u32, m: u
             y += 1.0;
         }
     }
-}
+}}
 /// 縁に細い線を引いて RESULT に RGBA を置く。描いた所が無ければ 0 (RESULT は空)
-#[no_mangle]
-pub unsafe extern "C" fn gt_finish() -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gt_finish() -> u32 { unsafe {
     let g = geo();
-    if g.drew == 0 { crate::set_result(Vec::new()); *std::ptr::addr_of_mut!(GEO) = None; return 0; }
+    if g.drew == 0 { crate::set_result(Vec::new()); GEO = None; return 0; }
     let s = g.s;
     let mut out = g.rgba.clone();
     let dk = g.span * g.k * 0.02;
@@ -175,9 +175,9 @@ pub unsafe extern "C" fn gt_finish() -> u32 {
         if edge { out[q * 4] = 70; out[q * 4 + 1] = 76; out[q * 4 + 2] = 86; }
     } }
     crate::set_result(out);
-    *std::ptr::addr_of_mut!(GEO) = None;
+    GEO = None;
     s as u32
-}
+}}
 
 /// 高さを色にする (低い青 → 緑 → 黄 → 高い赤)。t は 0〜1
 fn height_color(t: f64) -> [f64; 3] {
@@ -191,8 +191,8 @@ fn height_color(t: f64) -> [f64; 3] {
 }
 /// 点群を真上から見た size × size の画素に描く (renderPointsThumb)。pos は 3n の f32 (東・北・高さ)、col は 3n の RGB か 0。
 /// 点が無ければ 0 (RESULT は空)、あれば画素の幅
-#[no_mangle]
-pub unsafe extern "C" fn points_thumb(pos: *const u8, n: usize, col: *const u8, size: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn points_thumb(pos: *const u8, n: usize, col: *const u8, size: f64) -> u32 { unsafe {
     let (mut x0, mut y0, mut z0, mut x1, mut y1, mut z1, mut m) = (f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY, 0u64);
     for i in 0..n {
         let (x, y, z) = (f32_at(pos, i * 3), f32_at(pos, i * 3 + 1), f32_at(pos, i * 3 + 2));
@@ -232,4 +232,4 @@ pub unsafe extern "C" fn points_thumb(pos: *const u8, n: usize, col: *const u8, 
     }
     crate::set_result(rgba);
     s as u32
-}
+}}

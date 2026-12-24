@@ -12,18 +12,18 @@ fn st() -> &'static mut Fbx { unsafe { F.as_mut().expect("fbx_geom が先") } } 
 /// a[j] (JS の型付き配列の読み。小数・負・外は undefined → NaN)
 #[inline]
 fn get(a: &[f64], j: f64) -> f64 { if j >= 0.0 && j < a.len() as f64 && j.fract() == 0.0 { a[j as usize] } else { f64::NAN } }
-unsafe fn arr<'a>(p: *const f64, n: usize) -> &'a [f64] { if p.is_null() || n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // ポインタ p から n 個の f64 の並び (null か 0 なら空)
+unsafe fn arr<'a>(p: *const f64, n: usize) -> &'a [f64] { unsafe { if p.is_null() || n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }}   // ポインタ p から n 個の f64 の並び (null か 0 なら空)
 
 /// 写しの決まり: 0 多角形の頂点ごと (pv)・1 頂点ごと (vi)・2 多角形ごと・3 全部同じ
 #[inline]
 fn pick(map: u32, pv: f64, vi: f64, pi: f64) -> f64 { match map { 1 => vi, 2 => pi, 3 => 0.0, _ => pv } }
 
 /// has の 1 = 法線あり・2 = 法線の番号あり・4 = uv あり・8 = uv の番号あり・16 = 材質の番号あり・32 = 材質は全部同じ (AllSame)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn fbx_geom(v: *const f64, nv_len: usize, pvi: *const f64, npvi: usize, n: *const f64, nn: usize, ni: *const f64, nni: usize, n_map: u32,
-                                  uv: *const f64, nuv: usize, ui: *const f64, nui: usize, u_map: u32, mi: *const f64, nmi: usize, has: u32) {
+                                  uv: *const f64, nuv: usize, ui: *const f64, nui: usize, u_map: u32, mi: *const f64, nmi: usize, has: u32) { unsafe {
     run(arr(v, nv_len), arr(pvi, npvi), arr(n, nn), arr(ni, nni), n_map, arr(uv, nuv), arr(ui, nui), u_map, arr(mi, nmi), has);
-}
+}}
 /// 【追加 0.10980】fbx_geom の芯 (fbx_read.rs も呼ぶ)。結果は fbx_state・fbx_acc_* で読む
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn run(v: &[f64], pvi: &[f64], nr: &[f64], nix: &[f64], n_map: u32, uvs: &[f64], uix: &[f64], u_map: u32, mis: &[f64], has: u32) {
@@ -86,24 +86,24 @@ pub(crate) fn acc_uv_mut(g: usize) -> &'static mut Vec<f64> { &mut st().acc[g].u
 pub(crate) fn acc_mi(g: usize) -> f64 { st().acc[g].mi }
 pub(crate) fn state(k: u32) -> f64 { fbx_state(k) }   // fbx_state の値 (Rust の中から引く)
 /// 0 多角形の数・1 5 角以上・2 正しくない面・3 法線がそろったか・4 材質の組の数
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn fbx_state(k: u32) -> f64 {
     let s = st();
     match k { 0 => s.polys, 1 => s.ngon, 2 => s.bad, 3 => s.normals_ok as u32 as f64, _ => s.acc.len() as f64 }
 }
 /// 組 g の材質の番号
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn fbx_acc_mi(g: usize) -> f64 { st().acc[g].mi }
 /// 組 g の並び (0 位置・1 法線・2 添字 (u32)・3 uv)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn fbx_acc_ptr(g: usize, kind: u32) -> usize {
     let a = &st().acc[g];
     match kind { 0 => a.pos.as_ptr() as usize, 1 => a.nrm.as_ptr() as usize, 2 => a.idx.as_ptr() as usize, _ => a.uv.as_ptr() as usize }
 }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn fbx_acc_len(g: usize, kind: u32) -> usize {   // 形 g の並びの長さ (種類 0 位置・1 法線・2 番号・ほか UV)
     let a = &st().acc[g];
     match kind { 0 => a.pos.len(), 1 => a.nrm.len(), 2 => a.idx.len(), _ => a.uv.len() }
 }
-#[no_mangle]
-pub unsafe extern "C" fn fbx_free() { F = None; }   // 読み込んだ FBX を捨てる
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn fbx_free() { unsafe { F = None; }}   // 読み込んだ FBX を捨てる

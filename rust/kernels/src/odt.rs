@@ -126,9 +126,9 @@ fn props_of(d: &Doc, st: &St, family: &str, name: Option<&str>, with_default: bo
         chain.insert(0, s);
         cur = oas(d, Some(s), "parent-style-name");
     }
-    if with_default { if let Some(&def) = st.defaults.get(family) { add_props(d, &mut p, def); } }
+    if with_default && let Some(&def) = st.defaults.get(family) { add_props(d, &mut p, def); }
     for s in chain { add_props(d, &mut p, s); }
-    if let (Some(n), Some(f)) = (name.filter(|n| !n.is_empty()), fam) { if let Some(&own) = f.get(n) { attrs_into(d, Some(own), &mut p.style); } }
+    if let (Some(n), Some(f)) = (name.filter(|n| !n.is_empty()), fam) && let Some(&own) = f.get(n) { attrs_into(d, Some(own), &mut p.style); }
     p
 }
 
@@ -159,7 +159,7 @@ pub(crate) fn apply_text(st: &St, r: &mut Chp, t: &Rec) {   // 文字の性質 t
     if fa.is_some() { r.fa = fa; }
     if fe.is_some() { r.fe = fe; }
     let sz = pt_of(rget(t, "font-size-asian"), r.sz / 2.0).or_else(|| pt_of(rget(t, "font-size"), r.sz / 2.0));
-    if let Some(sz) = sz { if sz > 0.0 { r.sz = js_round(sz * 2.0); } }
+    if let Some(sz) = sz && sz > 0.0 { r.sz = js_round(sz * 2.0); }
     if let Some(w) = tro(rget(t, "font-weight-asian")).or(tro(rget(t, "font-weight"))) { r.b = w == "bold" || nums(Some(w), 400.0) >= 600.0; }
     if let Some(it) = tro(rget(t, "font-style-asian")).or(tro(rget(t, "font-style"))) { r.i = it == "italic" || it == "oblique"; }
     if let Some(ul) = tro(rget(t, "text-underline-style")) { r.u = if ul == "none" { 0.0 } else if rget(t, "text-underline-type") == Some("double") { 3.0 } else { 1.0 }; }
@@ -196,7 +196,7 @@ pub(crate) fn pap_of(p: &Rec) -> Pap {   // 段落の性質 p (揃え・字下�
     });
     if let Some(v) = pc { pp.line = Some(js_round(240.0 * v / 100.0)); pp.mult = Some(true); }
     else if let Some(lh) = lh.filter(|l| *l != "normal") { if let Some(t) = nz(len_tw(Some(lh))) { pp.line = Some(-t); pp.mult = Some(false); } }
-    else if tro(rget(p, "line-height-at-least")).is_some() { if let Some(t) = nz(len_tw(rget(p, "line-height-at-least"))) { pp.line = Some(t); pp.mult = Some(false); } }
+    else if tro(rget(p, "line-height-at-least")).is_some() && let Some(t) = nz(len_tw(rget(p, "line-height-at-least"))) { pp.line = Some(t); pp.mult = Some(false); }
     if rget(p, "break-before") == Some("page") { pp.pbb = true; }
     pp
 }
@@ -216,7 +216,7 @@ pub(crate) fn list_level(d: &Doc, st: &St, style: Option<&str>, level: f64) -> O
         let sb = or0(len_tw(oas(d, lp, "space-before").as_deref())); let mw = or0(len_tw(oas(d, lp, "min-label-width").as_deref()));
         if sb != 0.0 || mw != 0.0 { ind_l = Some(sb + mw); ind_f = Some(-mw); }
     }
-    let mut bullet = oas(d, Some(e), "bullet-char").filter(|s| !s.is_empty()).map(|s| us(&s)).unwrap_or_else(|| us("•"));
+    let mut bullet = oas(d, Some(e), "bullet-char").filter(|s| !s.is_empty()).map_or_else(|| us("•"), |s| us(&s));
     // codePointAt(0) (対になっていないサロゲートはその単位)
     let cp = match char::decode_utf16(bullet.iter().copied()).next() { Some(Ok(c)) => c as u32, Some(Err(e)) => e.unpaired_surrogate() as u32, None => 0 };
     if (0xF000..=0xF0FF).contains(&cp) {
@@ -299,7 +299,7 @@ pub(crate) fn odf_number(n: f64, fmt: &[u16]) -> Option<S> {
                 if lo != 0.0 { s.extend(digitwise(lo, dd)); }
                 Some(s)
             }
-            "ア" => cyc(AIUEO), "ｱ" => cyc(AIUEO_H), "イ" => cyc(&format!("{}ン", IROHA)), "ｲ" => cyc(IROHA_H),
+            "ア" => cyc(AIUEO), "ｱ" => cyc(AIUEO_H), "イ" => cyc(&format!("{IROHA}ン")), "ｲ" => cyc(IROHA_H),
             "甲" => upto("甲乙丙丁戊己庚辛壬癸"), "子" => upto("子丑寅卯辰巳午未申酉戌亥"),
             "ㄱ" => cyc("ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ"), "가" => cyc("가나다라마바사아자차카타파하"),
             _ => Some(jsn(n)),
@@ -457,7 +457,7 @@ impl<'a> Ctx<'a> {
                         "note-citation" | "annotation" | "tracked-changes" | "ruby-text" => {}
                         _ => {
                             if kn == "p" || kn == "h" { let s = &mut stk[top].2; if !s.is_empty() && *s.last().unwrap() != 10 { s.push(10); } }
-                            if depth + 1 <= self.lim.depth { stk.push((x, 0, Vec::new())); }
+                            if depth < self.lim.depth { stk.push((x, 0, Vec::new())); }
                         }
                     }
                 }
@@ -474,7 +474,7 @@ impl<'a> Ctx<'a> {
         fn push(me: &mut Ctx, items: &mut Vec<Item>, last_r: &mut Option<usize>, s: S, r: usize) {   // 文字列 s を書式 r の本文として items に足す (隠し文字は足さない、同じ書式が続けば前の文字列に連結)
             if s.is_empty() || me.chps[r].vanish { return; }
             me.chars += s.len() as f64;
-            if *last_r == Some(r) { if let Some(Item::Text(t, _)) = items.last_mut() { t.extend(s); return; } }
+            if *last_r == Some(r) && let Some(Item::Text(t, _)) = items.last_mut() { t.extend(s); return; }
             items.push(Item::Text(s, r)); *last_r = Some(r);
         }
         // 記号・番号の後ろは半角の空き (U+2002)
@@ -492,7 +492,7 @@ impl<'a> Ctx<'a> {
                 Child::E(x) => *x,
             };
             let kn = lname(d, x);
-            let into = |stk: &mut Vec<(usize, usize, usize)>, r2: usize| { if depth + 1 <= maxd { stk.push((x, 0, r2)); } };
+            let into = |stk: &mut Vec<(usize, usize, usize)>, r2: usize| { if depth < maxd { stk.push((x, 0, r2)); } };
             match kn.as_str() {
                 "s" => { let sp = spaces(attr_num(d, x, "c", 1.0))?; push(self, &mut items, &mut last_r, sp, r); }
                 "tab" => push(self, &mut items, &mut last_r, vec![9], r),
@@ -547,7 +547,7 @@ impl<'a> Ctx<'a> {
             let l2 = if dd == level { Some(lv.clone()) } else { list_level(self.d, &self.st, Some(key), dd) };
             if !first { out.push(0x2E); }
             first = false;
-            let fmt = l2.map(|l| l.fmt).unwrap_or_else(|| us("1"));
+            let fmt = l2.map_or_else(|| us("1"), |l| l.fmt);
             if let Some(s) = odf_number(c.get(dd - 1.0).unwrap_or(1.0), &fmt) { out.extend(s); }
             dd += 1.0;
         }
@@ -619,7 +619,7 @@ impl<'a> Ctx<'a> {
                 let name = if !dec.is_empty() { dec } else { oas(d, Some(el), "name").filter(|s| !s.is_empty()).unwrap_or_else(|| "名前なし".into()) };
                 let mut r = base_run(); r.color = Some(us("#666666"));
                 self.chps.push(r);
-                let t = us(&format!("[サブ文書: {} (中身はこのファイルに無いため表示できません)]", name));
+                let t = us(&format!("[サブ文書: {name} (中身はこのファイルに無いため表示できません)]"));
                 self.push_para(Para { pap: Pap::default(), items: vec![Item::Text(t, self.chps.len() - 1)] });
                 self.sub_docs += 1.0;
                 return None;
@@ -645,9 +645,9 @@ impl<'a> Ctx<'a> {
         }
         if k == "list" {
             let style = or2(&oas(d, Some(el), "style-name"), &list.as_ref().and_then(|l| l.style.clone()));
-            let level = list.as_ref().map(|l| l.level + 1.0).unwrap_or(1.0);
+            let level = list.as_ref().map_or(1.0, |l| l.level + 1.0);
             let cont = oas(d, Some(el), "continue-list");
-            if list.is_none() && tr(&cont) && tr(&style) { if let Some(a) = self.list_ids.get(cont.as_deref().unwrap()) { let a = a.slice(); self.counters.insert(style.clone().unwrap(), a); } }
+            if list.is_none() && tr(&cont) && tr(&style) && let Some(a) = self.list_ids.get(cont.as_deref().unwrap()) { let a = a.slice(); self.counters.insert(style.clone().unwrap(), a); }
             if list.is_none() && oas(d, Some(el), "continue-numbering").as_deref() != Some("true") && !tr(&cont) && tr(&style) { self.counters.remove(style.as_deref().unwrap()); }
             for item in kids(d, Some(el)) {
                 let ik = lname(d, item);
@@ -664,7 +664,7 @@ impl<'a> Ctx<'a> {
                 }
             }
             let xid = oas(d, Some(el), "id");
-            if list.is_none() && tr(&xid) && tr(&style) { let a = self.counters.get(style.as_deref().unwrap()).map(|a| a.slice()).unwrap_or_default(); self.list_ids.insert(xid.unwrap(), a); }
+            if list.is_none() && tr(&xid) && tr(&style) { let a = self.counters.get(style.as_deref().unwrap()).map_or_default(|a| a.slice()); self.list_ids.insert(xid.unwrap(), a); }
             return Ok(());
         }
         if k == "table" { return self.table(el, depth); }
@@ -675,7 +675,7 @@ impl<'a> Ctx<'a> {
             return Ok(());
         }
         if k == "index-title" { for c in kids(d, Some(el)) { self.block(c, depth + 1, None)?; } return Ok(()); }
-        if k == "frame" { if let Some(f) = self.media(el) { self.push_para(Para { pap: Pap::default(), items: vec![Item::Img(f)] }); } }
+        if k == "frame" && let Some(f) = self.media(el) { self.push_para(Para { pap: Pap::default(), items: vec![Item::Img(f)] }); }
         Ok(())
     }
     /// セル 1 つの書式 (罫線・塗り・揃え・縦書き) と結合の列・行の数。【変更 0.9913】再帰する table から分けた
@@ -686,7 +686,7 @@ impl<'a> Ctx<'a> {
         let cs = jmax(1.0, jmin(jmin(self.lim.span, self.lim.cols - col as f64), attr_num(d, ce, "number-columns-spanned", 1.0)));
         let rs = jmax(1.0, jmin(self.lim.span, attr_num(d, ce, "number-rows-spanned", 1.0)));
         let all4 = rget(&cp.cell, "border").map(|s| s.to_string());
-        let side = |s: &str| doc_border(rget(&cp.cell, &format!("border-{}", s)).map(|x| x.to_string()).or(all4.clone()).as_deref());
+        let side = |s: &str| doc_border(rget(&cp.cell, &format!("border-{s}")).map(|x| x.to_string()).or(all4.clone()).as_deref());
         let wm = tro(rget(&cp.para, "writing-mode")).or(tro(rget(&cp.cell, "writing-mode")));
         let bg = tro(rget(&cp.cell, "background-color"));
         let va = rget(&cp.cell, "vertical-align");
@@ -848,7 +848,7 @@ fn doc_border(s: Option<&str>) -> Brc {
         if x.first() == Some(&0x23) { if let Some(c) = hex6(Some(&x)) { color = Some(c); } continue; }
         if eq(&x, "double") { ty = 3.0; continue; }
         let xs = st(&x);
-        if let Some(px) = len_px(Some(&xs)) { if xs.chars().any(|c| c.is_ascii_digit()) { w = px * 0.75; } }
+        if let Some(px) = len_px(Some(&xs)) && xs.chars().any(|c| c.is_ascii_digit()) { w = px * 0.75; }
     }
     if w <= 0.0 { return zero; }
     Brc { w: jmax(1.0, js_round(w * 8.0)), ty, color }
@@ -899,8 +899,8 @@ fn sect_json(s: &mut String, x: &Sect) {   // 節 (セクション) を JSON で
 /// OpenDocument の文書を読む。flat = 1 なら content が 1 つの XML (fodt) で、styles・meta も同じ文書から読む。
 /// styles・meta は長さ 0 なら無い。lim = [段落と行の数, 結合の数, 入れ子の深さ, 列の数, 行の繰り返し, 1 つの表のセルの数]。
 /// 戻り値: 0 = 結果 (JSON) を置いた、-1 = 根から壊れている、-2 = 本文が無い、-4 = フラット XML の根が違う、-6 = 文書でない種類 (結果に種類の名前)
-#[no_mangle]
-pub unsafe extern "C" fn odt_read(cp: *const u16, cn: usize, sp: *const u16, sn: usize, mp: *const u16, mn: usize, flat: u32, lim: *const f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn odt_read(cp: *const u16, cn: usize, sp: *const u16, sn: usize, mp: *const u16, mn: usize, flat: u32, lim: *const f64) -> i32 { unsafe {
     let l = std::slice::from_raw_parts(lim, 7);
     let lim = Lim { blocks: l[0], span: l[1], depth: l[2] as usize, cols: l[3], row_repeat: l[4], cells: l[5], nest_text: l[6] as usize };
     let mut c = parse(slice(cp, cn));
@@ -908,9 +908,8 @@ pub unsafe extern "C" fn odt_read(cp: *const u16, cn: usize, sp: *const u16, sn:
     let Some(croot) = c.root.filter(|&r| !bad_root(&c, r)) else { return -1 };
     if flat == 1 {
         if !eq(&c.els[croot].local, "document") { return -4; }
-        if let Some(k) = oas(&c, Some(croot), "mimetype").and_then(|m| kind_of_mime(&m)) {
-            if k != "odt" && k != "odm" { set_result(k.into_bytes()); return -6; }
-        }
+        if let Some(k) = oas(&c, Some(croot), "mimetype").and_then(|m| kind_of_mime(&m))
+            && k != "odt" && k != "odm" { set_result(k.into_bytes()); return -6; }
     }
     let meta = if flat == 1 { meta_json(&c) } else if mn > 0 { let m = parse(slice(mp, mn)); if m.root.is_some_and(|r| !bad_root(&m, r)) { meta_json(&m) } else { "{}".into() } } else { "{}".into() };
     let sroot = if flat != 1 && sn > 0 {
@@ -1012,5 +1011,5 @@ pub unsafe extern "C" fn odt_read(cp: *const u16, cn: usize, sp: *const u16, sn:
     s.push('}');
     set_result(s.into_bytes());
     0
-}
+}}
 

@@ -349,8 +349,8 @@ impl<'a> Parser<'a> {
             } else { None };
             // 名前空間と名前が同じ属性が 2 つあるのは誤り
             if ns.is_some() {
-                let local = &n[n.iter().position(|&c| c == b':').map(|i| i + 1).unwrap_or(0)..];
-                if attrs.iter().any(|(m, mns, _)| mns == &ns && &m[m.iter().position(|&c| c == b':').map(|i| i + 1).unwrap_or(0)..] == local) { return Err(Bail); }
+                let local = &n[n.iter().position(|&c| c == b':').map_or(0, |i| i + 1)..];
+                if attrs.iter().any(|(m, mns, _)| mns == &ns && &m[m.iter().position(|&c| c == b':').map_or(0, |i| i + 1)..] == local) { return Err(Bail); }
             }
             attrs.push((n, ns, v));
         }
@@ -464,23 +464,23 @@ impl Sink for Text {
 }
 
 /// 文字 (UTF-8) を要素の木の JSON にする。0 = できた (RESULT に JSON)、3 = 読まない
-#[no_mangle]
-pub unsafe extern "C" fn epub_tree(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epub_tree(data: *const u8, len: usize) -> u32 { unsafe {
     let src = crate::bytes(data, len);
     let mut j = Json { out: Vec::with_capacity(len + len / 4 + 16), first: vec![true], pending: Vec::new() };
     match parse(src, &mut j) {
         Ok(()) => { crate::set_result(j.out); 0 }
         Err(_) => { crate::set_result(Vec::new()); 3 }
     }
-}
+}}
 
 /// 章の文字 (UTF-8) から本文で探す用の文字を取り出す。0 = できた (RESULT に UTF-8)、2 = body が無い、3 = 読まない
-#[no_mangle]
-pub unsafe extern "C" fn epub_text(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epub_text(data: *const u8, len: usize) -> u32 { unsafe {
     let src = crate::bytes(data, len);
     let mut t = Text { out: Vec::with_capacity(len / 2 + 16), depth: 0, in_body: 0, done: false, skip: 0, found: false };
     match parse(src, &mut t) {
         Ok(()) => { let f = t.found; crate::set_result(t.out); if f { 0 } else { 2 } }
         Err(_) => { crate::set_result(Vec::new()); 3 }
     }
-}
+}}

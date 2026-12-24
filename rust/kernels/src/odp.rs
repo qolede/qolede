@@ -134,7 +134,7 @@ fn geom(t: &str) -> String {
         "isosceles-triangle" | "ooxml-triangle" => "triangle",
         "diamond" | "ooxml-diamond" | "ooxml-flowChartDecision" => "diamond",
         "constructor" | "toString" | "valueOf" | "hasOwnProperty" | "isPrototypeOf" | "propertyIsEnumerable" | "toLocaleString" | "__proto__"
-        | "__defineGetter__" | "__defineSetter__" | "__lookupGetter__" | "__lookupSetter__" => return format!("\u{0}{}", t),
+        | "__defineGetter__" | "__defineSetter__" | "__lookupGetter__" | "__lookupSetter__" => return format!("\u{0}{t}"),
         _ => "box",
     };
     k.to_string()
@@ -147,8 +147,8 @@ impl<'a> Cx<'a> {
         for a in &d.els[el].attrs {
             let n = s16(&a.qname);
             if !(n == "style-name" || n.ends_with(":style-name")) || n.ends_with("text-style-name") { continue; }
-            let uri = a.ns.map(|i| s16(&d.nss[i])).unwrap_or_default();
-            let hit = if !uri.is_empty() { uri.contains(&format!(":{}:", ns)) } else { n.starts_with(if ns == "drawing" { "draw:" } else { "presentation:" }) };
+            let uri = a.ns.map_or_default(|i| s16(&d.nss[i]));
+            let hit = if !uri.is_empty() { uri.contains(&format!(":{ns}:")) } else { n.starts_with(if ns == "drawing" { "draw:" } else { "presentation:" }) };
             if hit { return Some(s16(&a.value)); }
         }
         None
@@ -205,8 +205,8 @@ impl<'a> Cx<'a> {
         let f = rget(g, "fill");
         let hx = |k: &str, def: &str| -> String { let mut s = String::new(); json_str(&mut s, &hex6(rget(g, k).map(us).as_deref()).unwrap_or_else(|| us(def))); s };
         if f == Some("none") { return "{\"kind\":\"none\"}".into(); }
-        if f == Some("gradient") {
-            if let Some(&gr) = self.gradients.get(rget(g, "fill-gradient-name").unwrap_or("")) {
+        if f == Some("gradient")
+            && let Some(&gr) = self.gradients.get(rget(g, "fill-gradient-name").unwrap_or("")) {
                 let d = self.d;
                 let c = |k: &str, def: &str| -> String { let mut s = String::new(); json_str(&mut s, &hex6(oas(d, Some(gr), k).map(|v| us(&v)).as_deref()).unwrap_or_else(|| us(def))); s };
                 let mut s = format!("{{\"kind\":\"gradient\",\"from\":{},\"to\":{},\"angle\":", c("start-color", "#FFFFFF"), c("end-color", "#000000"));
@@ -214,7 +214,6 @@ impl<'a> Cx<'a> {
                 s.push('}');
                 return s;
             }
-        }
         if f == Some("bitmap") { return format!("{{\"kind\":\"solid\",\"color\":{}}}", hx("fill-color", "#DDDDDD")); }
         if f == Some("solid") || f == Some("gradient") { return format!("{{\"kind\":\"solid\",\"color\":{}}}", hx("fill-color", "#729FCF")); }
         "{\"kind\":\"none\"}".into()
@@ -501,7 +500,7 @@ impl<'a> Cx<'a> {
             }
             "polyline" | "polygon" | "path" => {
                 self.shape_count += 1.0;
-                let vb = tr(&oas(d, Some(el), "viewBox")).map(|s| s.to_string()).unwrap_or_else(|| format!("0 0 {} {}", js_num_str(pl.w), js_num_str(pl.h)));
+                let vb = tr(&oas(d, Some(el), "viewBox")).map_or_else(|| format!("0 0 {} {}", js_num_str(pl.w), js_num_str(pl.h)), |s| s.to_string());
                 let paras = self.read_paras(el, &gp, tsn.as_deref())?;
                 if k == "path" {
                     let mut s = head("path", pl.x, pl.y, pl.w, pl.h, pl.rot, &stroke, &paras);
@@ -549,18 +548,17 @@ struct PC { base: Chp, gp_para: Rec, frame_para: Rec, list_style: Option<String>
 /// odp・odg・odi (content・styles・meta の UTF-16)、または fodp など (flat = 1、content だけ) を読む。lim = [ODP_SHAPES, ODT_DEPTH]。
 /// 0 = 読めた (結果は JSON)、-1 = content が根から壊れている、-2 = ページが無い、-4 = フラットの根が document でない、-6 = 種類が違う
 /// (-2・-4・-6 の結果は {broken, kind?}。途中で壊れた fodp の知らせのため)
-#[no_mangle]
-pub unsafe extern "C" fn odp_read(cp: *const u16, cn: usize, sp: *const u16, sn: usize, mp: *const u16, mn: usize, flat: u32, lim: *const f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn odp_read(cp: *const u16, cn: usize, sp: *const u16, sn: usize, mp: *const u16, mn: usize, flat: u32, lim: *const f64) -> i32 { unsafe {
     let l = std::slice::from_raw_parts(lim, 2);
     let lim = Lim { shapes: l[0], depth: l[1] as usize };
     let mut c = parse(slice(cp, cn));
     let broken = c.broken;
     let Some(croot) = c.root.filter(|&r| !bad_root(&c, r)) else { return -1 };
     if flat == 1 {
-        if !eq(&c.els[croot].local, "document") { set_result(format!("{{\"broken\":{}}}", broken).into_bytes()); return -4; }
-        if let Some(k) = oas(&c, Some(croot), "mimetype").and_then(|m| kind_of_mime(&m)) {
-            if k != "odp" && k != "odg" && k != "odi" { let mut r = format!("{{\"broken\":{},\"kind\":", broken); jstr(&mut r, &k); r.push('}'); set_result(r.into_bytes()); return -6; }
-        }
+        if !eq(&c.els[croot].local, "document") { set_result(format!("{{\"broken\":{broken}}}").into_bytes()); return -4; }
+        if let Some(k) = oas(&c, Some(croot), "mimetype").and_then(|m| kind_of_mime(&m))
+            && k != "odp" && k != "odg" && k != "odi" { let mut r = format!("{{\"broken\":{broken},\"kind\":"); jstr(&mut r, &k); r.push('}'); set_result(r.into_bytes()); return -6; }
     }
     let meta = if flat == 1 { meta_json(&c) } else if mn > 0 { let m = parse(slice(mp, mn)); if m.root.is_some_and(|r| !bad_root(&m, r)) { meta_json(&m) } else { "{}".into() } } else { "{}".into() };
     let off = c.els.len();
@@ -580,15 +578,15 @@ pub unsafe extern "C" fn odp_read(cp: *const u16, cn: usize, sp: *const u16, sn:
             if n != "styles" && n != "automatic-styles" { continue; }
             for s in kids(d, Some(sec)) {
                 let sk = lname(d, s);
-                if sk == "gradient" { if let Some(n) = tr(&oas(d, Some(s), "name")) { gradients.insert(n.to_string(), s); } }
-                if sk == "style" { for ls in kids_n(d, Some(s), "list-style") { if let Some(n) = tr(&oas(d, Some(ls), "name")) { if !st.lists.contains_key(n) { st.lists.insert(n.to_string(), ls); } } } }
+                if sk == "gradient" && let Some(n) = tr(&oas(d, Some(s), "name")) { gradients.insert(n.to_string(), s); }
+                if sk == "style" { for ls in kids_n(d, Some(s), "list-style") { if let Some(n) = tr(&oas(d, Some(ls), "name")) && !st.lists.contains_key(n) { st.lists.insert(n.to_string(), ls); } } }
             }
         }
     }
     let body = kid(d, Some(croot), "body");
     let pres = kid(d, body, "presentation").or_else(|| kid(d, body, "drawing"));
     let image_body = if pres.is_some() { None } else { kid(d, body, "image") };
-    if pres.is_none() && image_body.is_none() { set_result(format!("{{\"broken\":{}}}", broken).into_bytes()); return -2; }
+    if pres.is_none() && image_body.is_none() { set_result(format!("{{\"broken\":{broken}}}").into_bytes()); return -2; }
     let pages: Vec<usize> = match image_body { Some(ib) => vec![ib], None => kids_n(d, pres, "page") };
     let mut x = Cx { d, st, off, sroot, croot, lim, gradients, g_cache: HashMap::new(), text_cache: HashMap::new(), chps: Vec::new(), list: Vec::new(), shape_count: 0.0, cut: false, masters: HashMap::new() };
     // スライドの大きさ: 最初のスライドのマスターページのページのレイアウト
@@ -617,7 +615,7 @@ pub unsafe extern "C" fn odp_read(cp: *const u16, cn: usize, sp: *const u16, sn:
             let bg = x.bg_of(psn.as_deref()).or_else(|| x.bg_of(master.and_then(|m| oas(d, Some(m), "style-name")).as_deref()))
                 .unwrap_or_else(|| "{\"kind\":\"solid\",\"color\":\"#FFFFFF\"}".into());
             let mut shapes: Vec<usize> = Vec::new();
-            if let Some(m) = master { if oas(d, dpp, "background-objects-visible").as_deref() != Some("false") { shapes.extend(x.deco_of(m)?); } }
+            if let Some(m) = master && oas(d, dpp, "background-objects-visible").as_deref() != Some("false") { shapes.extend(x.deco_of(m)?); }
             for c in kids(d, Some(pg)) {
                 let ck = lname(d, c);
                 if ck == "notes" || ck == "forms" || ck == "animations" { continue; }
@@ -653,4 +651,4 @@ pub unsafe extern "C" fn odp_read(cp: *const u16, cn: usize, sp: *const u16, sn:
     s.push('}');
     set_result(s.into_bytes());
     0
-}
+}}

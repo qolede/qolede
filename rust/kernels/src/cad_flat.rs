@@ -14,14 +14,14 @@ use crate::jsutil::js_sort_by;
 use std::collections::HashMap;
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_atan(x: f64) -> f64;   // JS の Math.atan を呼ぶ
 }
 const PI: f64 = std::f64::consts::PI;
 const TAU: f64 = PI * 2.0;
 const INF: f64 = f64::INFINITY;
-unsafe fn f64s<'a>(p: *const f64, n: usize) -> &'a [f64] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // JS が置いた数の並び
-fn out() -> &'static mut Vec<f64> { unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) } }   // 数の出力の置き場
+unsafe fn f64s<'a>(p: *const f64, n: usize) -> &'a [f64] { unsafe { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }}   // JS が置いた数の並び
+fn out() -> &'static mut Vec<f64> { unsafe { &mut *(&raw mut crate::OUT_F64) } }   // 数の出力の置き場
 fn truthy(v: f64) -> bool { v != 0.0 && !v.is_nan() }   // JS の真偽 (0・NaN は偽)
 
 // ---- B スプライン ----
@@ -52,8 +52,8 @@ fn de_boor(degree: usize, knots: &[f64], c: &[f64], n: usize, t: f64, dx: &mut [
 }
 /// スプラインを折れ線に。d は [次数, 制御点の数 n, ノットの数, 重みの数, ノット…, 制御点 x, y…, 重み…]。
 /// 0 = 制御点を結ぶ (次数が 1〜10 の整数でない・ノットが足りない)、1 = 数の制御点だけを結ぶ (数でない値がある)、2 = 点を OUT_F64 に
-#[no_mangle]
-pub unsafe extern "C" fn cad_spline_eval(p: *const f64, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_spline_eval(p: *const f64, len: usize) -> u32 { unsafe {
     let d = f64s(p, len);
     let (deg, n, nk, nw) = (d[0], d[1] as usize, d[2] as usize, d[3] as usize);
     if !(deg >= 1.0 && deg <= 10.0 && deg.fract() == 0.0) { return 0; }
@@ -82,12 +82,12 @@ pub unsafe extern "C" fn cad_spline_eval(p: *const f64, len: usize) -> u32 {
     }
     *out() = o;
     2
-}
+}}
 
 // ---- DGN・DWF の曲線と楕円 ----
 /// DGN の型 11 の曲線。p は x, y を n 組 (6 組以上)。最初と最後の 2 点は端の向きを決める控えで、残りを通るなめらかな線 (カトマル・ロム) の点を OUT_F64 に
-#[no_mangle]
-pub unsafe extern "C" fn cad_curve_pts(p: *const f64, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_curve_pts(p: *const f64, n: usize) { unsafe {
     let g = f64s(p, n * 2);
     let mut o = vec![g[4], g[5]];
     for i in 2..n - 3 {
@@ -100,7 +100,7 @@ pub unsafe extern "C" fn cad_curve_pts(p: *const f64, n: usize) {
         }
     }
     *out() = o;
-}
+}}
 /// 楕円 g = [中心 x, y, t=0 の方向 x, y, t=90° の方向 x, y, 始め, 開き (度)] を点に (全周を 128 等分する細かさ)。finite なら数でない点を除く
 fn ell_pts(g: &[f64], finite: bool, o: &mut Vec<f64>) {
     let n = js_max(4.0, (g[7].abs() / 360.0 * 128.0).ceil());
@@ -114,11 +114,11 @@ fn ell_pts(g: &[f64], finite: bool, o: &mut Vec<f64>) {
     }
 }
 /// 楕円の点を OUT_F64 に (g は 8 つの数)
-#[no_mangle]
-pub unsafe extern "C" fn cad_ellipse_pts(g: *const f64) { let mut o = Vec::new(); ell_pts(f64s(g, 8), false, &mut o); *out() = o; }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_ellipse_pts(g: *const f64) { unsafe { let mut o = Vec::new(); ell_pts(f64s(g, 8), false, &mut o); *out() = o; }}
 /// 楕円をどの図形にするか。1 円 [半径]・2 円弧 [半径, 始め, 終わり (度)]・3 楕円 [長軸 x, y, 比]・4 折れ線 [閉じるか, x, y…] を OUT_F64 に。0 は図形なし
-#[no_mangle]
-pub unsafe extern "C" fn cad_ellipse_ent(g: *const f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_ellipse_ent(g: *const f64) -> u32 { unsafe {
     let g = f64s(g, 8);
     let (ux, uy, vx, vy) = (g[2], g[3], g[4], g[5]);
     let (lu, lv, dot, det) = (hypot2(ux, uy), hypot2(vx, vy), ux * vx + uy * vy, ux * vy - uy * vx);
@@ -144,7 +144,7 @@ pub unsafe extern "C" fn cad_ellipse_ent(g: *const f64) -> u32 {
     if o.len() < 5 { return 0; }
     *out() = o;
     4
-}
+}}
 
 // ---- 線の形 (図面で測る) ----
 const P: usize = 8;   // 形 1 つの数 (cad-pick.ts の PIECE_STRIDE)
@@ -201,8 +201,8 @@ fn ellipse_points(v: &[f64]) -> Vec<f64> {
 ///   4 楕円 [e, f, 中心, 長軸 x, y, 比, 始め, 終わり]・5 文字の枠 [e, f, 4 点]・8 円弧の形そのまま [e, f, 印, 中心, 半径, 始めの角, 回る角]・
 ///   6 [] 寸法のブロックの中身の始まり・7 [e, f] その終わり (中の形を、押して調べるだけの寸法の形にする。4096 個まで)
 /// n0 は今の形の数、max は上限。OUT_F64 = [上限を超えたか, 足した数 n, 形の図形の番号 × n, 形 8 つ × n]
-#[no_mangle]
-pub unsafe extern "C" fn cad_pieces(p: *const f64, len: usize, n0: usize, max: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_pieces(p: *const f64, len: usize, n0: usize, max: usize) { unsafe {
     let d = f64s(p, len);
     let mut ps = Pieces { d: Vec::new(), ent: Vec::new(), n: n0, max, cut: false };
     let mut tmp: Option<Pieces> = None;
@@ -214,7 +214,7 @@ pub unsafe extern "C" fn cad_pieces(p: *const f64, len: usize, n0: usize, max: u
         let (e, f) = (v[0], v[1]);
         if op == 7 {
             if let Some(t) = tmp.take() {
-                for q in t.d.chunks_exact(P) {
+                for q in t.d.as_chunks::<P>().0 {
                     if q[0] == 0.0 { ps.seg(e, &q[1..3], &q[3..5], f, PICK_ONLY); } else { ps.arc(e, q[1], q[2], q[3], q[4], q[5], f, PICK_ONLY); }
                 }
             }
@@ -259,7 +259,7 @@ pub unsafe extern "C" fn cad_pieces(p: *const f64, len: usize, n0: usize, max: u
     o.push(ps.cut as u32 as f64); o.push(ps.ent.len() as f64);
     o.extend(ps.ent); o.extend(ps.d);
     *out() = o;
-}
+}}
 
 // ---- 地図に重ねる線 ----
 /// 座標の直し方 (cad_geo_pt と同じ 1・2、3 = SXF の部分図の mm の平面直角、0 = そのまま) と、今までに作った線
@@ -283,7 +283,7 @@ impl Geo {
         if self.cut { return; }
         let at = self.rows.len();
         self.rows.push(layer); self.rows.push(0.0);
-        for q in p.chunks_exact(2) { match self.conv(q[0], q[1]) { Some((a, b)) => { self.rows.push(a); self.rows.push(b); } None => self.outside += 1.0 } }
+        for q in p.as_chunks::<2>().0 { match self.conv(q[0], q[1]) { Some((a, b)) => { self.rows.push(a); self.rows.push(b); } None => self.outside += 1.0 } }
         let n = (self.rows.len() - at - 2) / 2;
         if n < 1 { self.rows.truncate(at); return; }
         if self.pts + n as f64 > self.max { self.cut = true; self.rows.truncate(at); return; }
@@ -292,18 +292,18 @@ impl Geo {
         self.rows[at + 1] = (self.rows.len() - at - 2) as f64 / 2.0;
     }
 }
-fn geo() -> &'static mut Geo { unsafe { (*std::ptr::addr_of_mut!(GEO)).as_mut().unwrap() } }   // 今の線の置き場 (cad_geo_lines_begin の後)
+fn geo() -> &'static mut Geo { unsafe { (*(&raw mut GEO)).as_mut().unwrap() } }   // 今の線の置き場 (cad_geo_lines_begin の後)
 /// 始める。a は [直し方, 系, r0, r1, 北 x, y, 縮尺, 基準 x, y, 0]、max は点の数の上限
-#[no_mangle]
-pub unsafe extern "C" fn cad_geo_lines_begin(a: *const f64, max: f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_geo_lines_begin(a: *const f64, max: f64) { unsafe {
     let mut g = Geo { a: [0.0; 10], max, pts: 0.0, outside: 0.0, cut: false, skipped: 0.0, rows: Vec::new() };
     g.a.copy_from_slice(f64s(a, 10));
     GEO = Some(g);
-}
+}}
 /// 図形の記録を足す。上限で切ったら 1 (後の記録は見ない)。記録: 0 点の列 [画層, n, x, y…]・1 折れ線 [画層, 閉じ, n, x, y, ふくらみ…]・
 /// 2 円弧 [画層, 中心, 半径, 始め, 終わり (度)]・3 楕円 [画層, 中心, 長軸 x, y, 比, 始め, 終わり]・4 描かない図形 []
-#[no_mangle]
-pub unsafe extern "C" fn cad_geo_lines_add(p: *const f64, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_geo_lines_add(p: *const f64, len: usize) -> u32 { unsafe {
     let d = f64s(p, len);
     let g = geo();
     let mut i = 0;
@@ -338,20 +338,20 @@ pub unsafe extern "C" fn cad_geo_lines_add(p: *const f64, len: usize) -> u32 {
         };
     }
     g.cut as u32
-}
+}}
 /// 終わり。OUT_F64 = [点の数, 範囲の外の点の数, 切ったか, 描かなかった図形の数, (画層, 点の数 n, 緯度, 経度 × n)…]
-#[no_mangle]
-pub unsafe extern "C" fn cad_geo_lines_end() {
-    let Some(mut g) = (*std::ptr::addr_of_mut!(GEO)).take() else { return };
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_geo_lines_end() { unsafe {
+    let Some(mut g) = (*(&raw mut GEO)).take() else { return };
     g.rows.splice(0..0, [g.pts, g.outside, g.cut as u32 as f64, g.skipped]);
     *out() = g.rows;
-}
+}}
 
 // ---- 縮小画像と見比べる線分 ----
 /// 図形を線分 (4 つずつの数) にして OUT_F64 に。記録: 0 点の列 [閉じ, n, x, y…]・1 円弧 [中心, 半径, 始め, 終わり (度), 時計回り]・2 円 [中心, 半径]・3 範囲 [最小 x, y, 最大 x, y]
 /// (見比べるだけなので粗くてよい。円・円弧は 30° ずつ、そのほかは範囲の枠)
-#[no_mangle]
-pub unsafe extern "C" fn cad_segs(p: *const f64, len: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_segs(p: *const f64, len: usize) { unsafe {
     let d = f64s(p, len);
     let mut o: Vec<f64> = Vec::new();
     let mut i = 0;
@@ -393,7 +393,7 @@ pub unsafe extern "C" fn cad_segs(p: *const f64, len: usize) {
         };
     }
     *out() = o;
-}
+}}
 
 // ---- 図枠 ----
 type Bx = [f64; 4];   // x0, y0, x1, y1
@@ -401,7 +401,7 @@ type Bx = [f64; 4];   // x0, y0, x1, y1
 struct Seg { a: f64, b: f64, c: f64 }   // 横: x は a〜b、y は c / 縦: y は a〜b、x は c
 struct Frames { min: f64, tol: f64, rects: Vec<Bx>, hs: Vec<Seg>, vs: Vec<Seg>, cand: Vec<Bx>, centers: Vec<f64> }   // 図枠を探す作業の状態 (大きさの下限・許す差・四角・横と縦の線分・候補)
 static mut FRAMES: Option<Frames> = None;
-fn frames() -> &'static mut Frames { unsafe { (*std::ptr::addr_of_mut!(FRAMES)).as_mut().unwrap() } }   // 今の図枠探し (cad_frames_begin の後)
+fn frames() -> &'static mut Frames { unsafe { (*(&raw mut FRAMES)).as_mut().unwrap() } }   // 今の図枠探し (cad_frames_begin の後)
 impl Frames {
     fn near(&self, a: f64, b: f64) -> bool { (a - b).abs() <= self.tol }   // 図面の大きさに比べて同じ所か
     fn seg(&mut self, x0: f64, y0: f64, x1: f64, y1: f64) {   // 長い横線・縦線を控える
@@ -416,27 +416,27 @@ impl Frames {
         for i in 0..n - 1 { if !truthy(v[i * 3 + 2]) { self.seg(v[i * 3], v[i * 3 + 1], v[i * 3 + 3], v[i * 3 + 4]); } }
         if shut && !truthy(v[n * 3 - 1]) { self.seg(lx, ly, fx, fy); }
         let m = n + shut as usize;
-        if !(m == 5 || (m == 4 && closed)) || v.chunks_exact(3).any(|q| truthy(q[2])) { return; }
-        let mut p: Vec<f64> = v.chunks_exact(3).flat_map(|q| [q[0], q[1]]).collect();
+        if !(m == 5 || (m == 4 && closed)) || v.as_chunks::<3>().0.iter().any(|q| truthy(q[2])) { return; }
+        let mut p: Vec<f64> = v.as_chunks::<3>().0.iter().flat_map(|q| [q[0], q[1]]).collect();
         if shut { p.push(fx); p.push(fy); }
         let (mut x0, mut y0, mut x1, mut y1) = (INF, INF, -INF, -INF);
-        for q in p[..8].chunks_exact(2) { x0 = js_min(x0, q[0]); x1 = js_max(x1, q[0]); y0 = js_min(y0, q[1]); y1 = js_max(y1, q[1]); }
+        for q in p[..8].as_chunks::<2>().0 { x0 = js_min(x0, q[0]); x1 = js_max(x1, q[0]); y0 = js_min(y0, q[1]); y1 = js_max(y1, q[1]); }
         if m == 5 && !(self.near(p[0], p[8]) && self.near(p[1], p[9])) { return; }
-        if p[..8].chunks_exact(2).any(|q| !((self.near(q[0], x0) || self.near(q[0], x1)) && (self.near(q[1], y0) || self.near(q[1], y1)))) { return; }
+        if p[..8].as_chunks::<2>().0.iter().any(|q| !((self.near(q[0], x0) || self.near(q[0], x1)) && (self.near(q[1], y0) || self.near(q[1], y1)))) { return; }
         self.rects.push([x0, y0, x1, y1]);
     }
 }
 /// 始める。範囲 (x0, y0, x1, y1) が図面全体。大きさが無ければ 0 (図枠なし)
-#[no_mangle]
-pub unsafe extern "C" fn cad_frames_begin(x0: f64, y0: f64, x1: f64, y1: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_frames_begin(x0: f64, y0: f64, x1: f64, y1: f64) -> u32 { unsafe {
     let big = js_max(x1 - x0, y1 - y0);
     if !(big > 0.0) || !big.is_finite() { return 0; }
     FRAMES = Some(Frames { min: big * 0.015, tol: big * 0.0006, rects: Vec::new(), hs: Vec::new(), vs: Vec::new(), cand: Vec::new(), centers: Vec::new() });
     1
-}
+}}
 /// 図形の記録を足す: 0 線 [x, y, x, y]・1 折れ線 [閉じ, n, x, y, ふくらみ…]・2 点 [x, y] (文字の位置・円の中心)。pass 1 = 線と四角、2 = 図形の中心
-#[no_mangle]
-pub unsafe extern "C" fn cad_frames_add(p: *const f64, len: usize, pass: u32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_frames_add(p: *const f64, len: usize, pass: u32) { unsafe {
     let d = f64s(p, len);
     let fr = frames();
     let mut i = 0;
@@ -453,9 +453,9 @@ pub unsafe extern "C" fn cad_frames_add(p: *const f64, len: usize, pass: u32) {
             _ => { if pass != 1 { fr.centers.extend([v[0], v[1]]); } 2 }
         };
     }
-}
+}}
 /// 1 回目の終わり: 図枠の候補を選ぶ。2 つ以上残れば 1 (図形の中心を 2 回目に渡す)。pairs は横線の組の数の上限
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn cad_frames_cand(pairs: f64) -> u32 {
     let fr = frames();
     let (tol, min) = (fr.tol, fr.min);
@@ -489,10 +489,10 @@ pub unsafe extern "C" fn cad_frames_cand(pairs: f64) -> u32 {
     (fr.cand.len() >= 2) as u32
 }
 /// 終わり。図枠 (4 つずつ、上の段から左の順、max 個まで) を OUT_F64 に。無ければ空
-#[no_mangle]
-pub unsafe extern "C" fn cad_frames_end(max: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_frames_end(max: usize) { unsafe {
     out().clear();
-    let Some(fr) = (*std::ptr::addr_of_mut!(FRAMES)).take() else { return };
+    let Some(fr) = (*(&raw mut FRAMES)).take() else { return };
     let mut cand = fr.cand;
     if cand.len() < 2 { return; }
     let has = |b: &Bx, q: &[f64]| q[0] > b[0] && q[0] < b[2] && q[1] > b[1] && q[1] < b[3];
@@ -512,19 +512,19 @@ pub unsafe extern "C" fn cad_frames_end(max: usize) {
     let med = hs[hs.len() >> 1];
     js_sort_by(&mut cand, |a, b| { let dy = b[3] - a[3]; if dy.abs() > med * 0.5 { dy } else { a[0] - b[0] } });
     out().extend(cand.iter().take(max).flatten());
-}
+}}
 
 // ---- 新旧の比べ ----
 /// 元の図面の図形: 鍵 (形の並び) → 同じ鍵の図形の番号 (出た順)
 struct Diff { map: HashMap<Vec<u64>, usize>, pool: Vec<Vec<f64>>, refs: f64, curs: Vec<f64> }
 static mut DIFF: Option<Diff> = None;
-#[no_mangle]
-pub unsafe extern "C" fn cad_diff_begin() { DIFF = Some(Diff { map: HashMap::new(), pool: Vec::new(), refs: 0.0, curs: Vec::new() }); }   // 比べを始める
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_diff_begin() { unsafe { DIFF = Some(Diff { map: HashMap::new(), pool: Vec::new(), refs: 0.0, curs: Vec::new() }); }}   // 比べを始める
 /// 図形の記録を足す (cur が 0 = 元の図面、1 = 今の図面)。図形 1 つは [数の数 n, 印と値…]。印 1 の次は数 (0.001 単位に丸めて比べる)、ほかの印と値はそのまま比べる
-#[no_mangle]
-pub unsafe extern "C" fn cad_diff_add(p: *const f64, len: usize, cur: u32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_diff_add(p: *const f64, len: usize, cur: u32) { unsafe {
     let d = f64s(p, len);
-    let g = (*std::ptr::addr_of_mut!(DIFF)).as_mut().unwrap();
+    let g = (*(&raw mut DIFF)).as_mut().unwrap();
     let mut i = 0;
     while i < len {
         let n = d[i] as usize;
@@ -552,13 +552,13 @@ pub unsafe extern "C" fn cad_diff_add(p: *const f64, len: usize, cur: u32) {
             g.curs.push(hit as u32 as f64);
         }
     }
-}
+}}
 /// 終わり。OUT_F64 = [今の図形の数, 図形ごとに 1 同じ・0 増えた…, 残った (消えた) 元の図形の番号…]
-#[no_mangle]
-pub unsafe extern "C" fn cad_diff_end() {
-    let Some(g) = (*std::ptr::addr_of_mut!(DIFF)).take() else { return };
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_diff_end() { unsafe {
+    let Some(g) = (*(&raw mut DIFF)).take() else { return };
     let mut o = vec![g.curs.len() as f64];
     o.extend(g.curs);
     o.extend(g.pool.into_iter().flatten());
     *out() = o;
-}
+}}

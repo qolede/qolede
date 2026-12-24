@@ -50,10 +50,10 @@ fn grow_box(bx: &mut [f64; 6], x: f64, y: f64, z: f64) {   // 外枠 bx を点 (
     if x > bx[3] { bx[3] = x; } if y > bx[4] { bx[4] = y; } if z > bx[5] { bx[5] = z; }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn sg_begin(lim_v: f64, lim_t: f64) {   // STEP の形の組み立てを始める (lim_v・lim_t は頂点・画像の上限)
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_begin(lim_v: f64, lim_t: f64) { unsafe {   // STEP の形の組み立てを始める (lim_v・lim_t は頂点・画像の上限)
     ST = Some(St { lim_v: lim_v as usize, lim_t, main: Acc::new(-1.0), tex: Vec::new(), batches: Vec::new(), parts: Vec::new(), tris: 0.0, bks: Vec::new(), els: Vec::new() });
-}
+}}
 /// JS の数の並び (種類 0 = Float64Array・1 = Float32Array・2 = Uint32Array。JS の配列は Float64Array にして渡す)
 #[derive(Clone, Copy)]
 enum Src<'a> { D(&'a [f64]), F(&'a [f32]), U(&'a [u32]) }
@@ -61,24 +61,24 @@ impl Src<'_> {
     fn len(&self) -> usize { match self { Src::D(a) => a.len(), Src::F(a) => a.len(), Src::U(a) => a.len() } }   // 要素の数
     #[inline] fn g(&self, i: usize) -> f64 { match self { Src::D(a) => a[i], Src::F(a) => a[i] as f64, Src::U(a) => a[i] as f64 } }
 }
-unsafe fn sl<'a>(p: *const u8, n: f64, kind: u32) -> Option<Src<'a>> {   // JS から渡された (位置, 個数) を型 kind の並びとして見る (個数が負なら None)
+unsafe fn sl<'a>(p: *const u8, n: f64, kind: u32) -> Option<Src<'a>> { unsafe {   // JS から渡された (位置, 個数) を型 kind の並びとして見る (個数が負なら None)
     if n < 0.0 { return None; }
     let n = n as usize;
     Some(match kind {
-        1 => Src::F(if n == 0 { &[] } else { std::slice::from_raw_parts(p as *const f32, n) }),
-        2 => Src::U(if n == 0 { &[] } else { std::slice::from_raw_parts(p as *const u32, n) }),
-        _ => Src::D(if n == 0 { &[] } else { std::slice::from_raw_parts(p as *const f64, n) }),
+        1 => Src::F(if n == 0 { &[] } else { std::slice::from_raw_parts(p.cast::<f32>(), n) }),
+        2 => Src::U(if n == 0 { &[] } else { std::slice::from_raw_parts(p.cast::<u32>(), n) }),
+        _ => Src::D(if n == 0 { &[] } else { std::slice::from_raw_parts(p.cast::<f64>(), n) }),
     })
-}
+}}
 
 /// 部品 1 つ。長さが負なら無い。kinds は 位置・法線・uv・番号の種類 (2 ビットずつ)。faces は面ごとに 8 つ [first, last, 色の長さか -1, c0, c1, c2, tex が数なら 1, tex]、col は部品の色 4 つ。
 /// 返り値: 0 = 続ける、2 = 三角形の上限 (この部品は入れない。JS は止める)
-#[no_mangle]
-pub unsafe extern "C" fn sg_mesh(ord: f64, pos: *const u8, npos: f64, nor: *const u8, nnor: f64, uv: *const u8, nuv: f64, ix: *const u8, nix: f64, kinds: u32, faces: *const f64, nfaces: usize, col: *const f64) -> u32 {
-    let st = (*std::ptr::addr_of_mut!(ST)).as_mut().unwrap();
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_mesh(ord: f64, pos: *const u8, npos: f64, nor: *const u8, nnor: f64, uv: *const u8, nuv: f64, ix: *const u8, nix: f64, kinds: u32, faces: *const f64, nfaces: usize, col: *const f64) -> u32 { unsafe {
+    let st = (*(&raw mut ST)).as_mut().unwrap();
     let fcs: &[f64] = if nfaces == 0 { &[] } else { std::slice::from_raw_parts(faces, nfaces * 8) };
     mesh(st, ord, sl(pos, npos, kinds & 3), sl(nor, nnor, kinds >> 2 & 3), sl(uv, nuv, kinds >> 4 & 3), sl(ix, nix, kinds >> 6 & 3), fcs, std::slice::from_raw_parts(col, 4))
-}
+}}
 fn mesh(st: &mut St, ord: f64, pos: Option<Src>, nor: Option<Src>, uv: Option<Src>, ix: Option<Src>, fcs: &[f64], col: &[f64]) -> u32 {   // メッシュ 1 つ (位置・法線・UV・番号・面・色) を溜め場に足して結果を返す
     let color = rgb_of(col);
     st.parts.push(Part { ord, tris: 0.0, bx: [f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], col: color, faces: (fcs.len() / 8) as f64 });
@@ -181,9 +181,9 @@ fn mesh(st: &mut St, ord: f64, pos: Option<Src>, nor: Option<Src>, uv: Option<Sr
 }
 
 /// 終わり。OUT_F64 = [部品の数, (ord, tris, 箱 6, 色があれば 1, r, g, b, 面の数)…, 三角形の数, 束の数, (data の位置, 頂点の数, idx の位置, 番号の数, uv の位置 (無ければ 0), tex (無ければ -1))…]
-#[no_mangle]
-pub unsafe extern "C" fn sg_end() {
-    let st = (*std::ptr::addr_of_mut!(ST)).as_mut().unwrap();
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_end() { unsafe {
+    let st = (*(&raw mut ST)).as_mut().unwrap();
     st.main.flush(&mut st.batches);
     for (_, a) in st.tex.iter_mut() { a.flush(&mut st.batches); }
     let mut o: Vec<f64> = vec![st.parts.len() as f64];
@@ -200,9 +200,9 @@ pub unsafe extern "C" fn sg_end() {
         match &b.uv { Some(u) => { o.push(u.as_ptr() as usize as f64); o.push(b.tex); } None => { o.push(0.0); o.push(-1.0); } }
     }
     crate::OUT_F64 = o;
-}
-#[no_mangle]
-pub unsafe extern "C" fn sg_free() { ST = None; }   // 組み立ての状態を捨てる
+}}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_free() { unsafe { ST = None; }}   // 組み立ての状態を捨てる
 
 // ---- 【追加 0.10984】3D メッシュの読み取り結果 (入れ物と要素) から部品を作る所 (src/mesh/convert.ts の meshToStepGeom、0.10983 まで) ----
 //   要素 1 つを部品 1 つにする。要素の三角形は入れ物の範囲に散っているので集め、頂点の番号を部品の中の番号に付け替える (範囲ごとに付け替えの表を作り直す)。
@@ -211,9 +211,9 @@ pub unsafe extern "C" fn sg_free() { ST = None; }   // 組み立ての状態を�
 struct Bk { pos: Src<'static>, nor: Src<'static>, uv: Option<Src<'static>>, idx: &'static [u32], col: [f64; 4], tex: Option<f64>, ranges: Vec<[f64; 3]> }
 /// 入れ物 1 つ。位置・法線・uv は Float32Array (uv が無ければ nuv = -1)、番号は Uint32Array、col は [長さ, r, g, b]、
 /// tex_num は「uv があり texture が数」なら 1 (tex がその値)、ranges は [要素の id, 始まり, 数] の並び
-#[no_mangle]
-pub unsafe extern "C" fn sg_bucket(pos: *const f32, npos: usize, nor: *const f32, nnor: usize, uv: *const f32, nuv: f64, idx: *const u32, nidx: usize, col: *const f64, tex_num: u32, tex: f64, ranges: *const f64, nr: usize) {
-    let st = (*std::ptr::addr_of_mut!(ST)).as_mut().unwrap();
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_bucket(pos: *const f32, npos: usize, nor: *const f32, nnor: usize, uv: *const f32, nuv: f64, idx: *const u32, nidx: usize, col: *const f64, tex_num: u32, tex: f64, ranges: *const f64, nr: usize) { unsafe {
+    let st = (*(&raw mut ST)).as_mut().unwrap();
     let f = |p: *const f32, n: usize| -> &'static [f32] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } };
     let rs: &[f64] = if nr == 0 { &[] } else { std::slice::from_raw_parts(ranges, nr * 3) };
     let c = std::slice::from_raw_parts(col, 4);
@@ -222,11 +222,11 @@ pub unsafe extern "C" fn sg_bucket(pos: *const f32, npos: usize, nor: *const f32
         idx: if nidx == 0 { &[] } else { std::slice::from_raw_parts(idx, nidx) }, col: [c[0], c[1], c[2], c[3]],
         tex: if tex_num != 0 { Some(tex) } else { None }, ranges: rs.chunks(3).map(|r| [r[0], r[1], r[2]]).collect(),
     });
-}
+}}
 /// 要素の id の並び (g.elements の順) で部品を作る。終わりに sg_end。sg_els_out (OUT_F64) = [部品の数, 打ち切りの残り, (部品ごとの要素の番号。打ち切った後も)…]
-#[no_mangle]
-pub unsafe extern "C" fn sg_els(ids: *const f64, n: usize) {
-    let st = (*std::ptr::addr_of_mut!(ST)).as_mut().unwrap();
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_els(ids: *const f64, n: usize) { unsafe {
+    let st = (*(&raw mut ST)).as_mut().unwrap();
     let ids: &[f64] = if n == 0 { &[] } else { std::slice::from_raw_parts(ids, n) };
     let mut by: Vec<Vec<(usize, f64, f64)>> = Vec::new();
     let mut at_key: HashMap<u64, usize> = HashMap::new();
@@ -242,7 +242,7 @@ pub unsafe extern "C" fn sg_els(ids: *const f64, n: usize) {
     let els: Vec<f64> = list.iter().map(|l| l.0 as f64).collect();
     let mut rest = 0usize;
     let maxv = bks.iter().map(|b| b.pos.len() / 3).max().unwrap_or(0);
-    let (mut stamp, mut slot, mut gen) = (vec![0u32; maxv], vec![0u32; maxv], 0u32);
+    let (mut stamp, mut slot, mut generation) = (vec![0u32; maxv], vec![0u32; maxv], 0u32);
     for (ord, &(_, gi)) in list.iter().enumerate() {
         let rs = &by[gi];
         let ni: usize = rs.iter().map(|r| r.2 as usize).sum();
@@ -258,8 +258,8 @@ pub unsafe extern "C" fn sg_els(ids: *const f64, n: usize) {
             let first = index.len() as f64 / 3.0;
             // 番号 → 部品の頂点の番号: 頂点の数より小さい番号は表 (stamp が今の範囲の印)、ほか (範囲の外・undefined) は Map
             let bnv = bk.pos.len() / 3;
-            gen = gen.wrapping_add(1);
-            if gen == 0 { stamp.iter_mut().for_each(|x| *x = 0); gen = 1; }
+            generation = generation.wrapping_add(1);
+            if generation == 0 { stamp.iter_mut().for_each(|x| *x = 0); generation = 1; }
             let mut outside: HashMap<u64, u32> = HashMap::new();
             let mut i = start;
             while i < start + count {
@@ -269,10 +269,10 @@ pub unsafe extern "C" fn sg_els(ids: *const f64, n: usize) {
                 let w = match v {
                     Some(x) if (x as usize) < bnv => {
                         let x = x as usize;
-                        if stamp[x] == gen { slot[x] } else {
+                        if stamp[x] == generation { slot[x] } else {
                             let w = nv;
                             nv += 1;
-                            stamp[x] = gen; slot[x] = w;
+                            stamp[x] = generation; slot[x] = w;
                             for j in 0..3 { pos.push(bk.pos.g(x * 3 + j) * 1000.0); }
                             for j in 0..3 { let y = if x * 3 + j < bk.nor.len() { bk.nor.g(x * 3 + j) } else { f64::NAN }; nor.push(if y == 0.0 || y.is_nan() { 0.0 } else { y }); }
                             if textured { match &bk.uv { Some(u) => { uv.push(at(u, (x * 2) as f64)); uv.push(at(u, (x * 2 + 1) as f64)); } None => { uv.push(0.0); uv.push(0.0); } } }
@@ -311,10 +311,10 @@ pub unsafe extern "C" fn sg_els(ids: *const f64, n: usize) {
     st.els = els;
     st.els.insert(0, rest as f64);
     st.els.insert(0, total as f64);
-}
+}}
 /// sg_els の結果 (OUT_F64 = [部品の数, 打ち切りの残り, (要素の番号)…])
-#[no_mangle]
-pub unsafe extern "C" fn sg_els_out() {
-    let st = (*std::ptr::addr_of_mut!(ST)).as_mut().unwrap();
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_els_out() { unsafe {
+    let st = (*(&raw mut ST)).as_mut().unwrap();
     crate::OUT_F64 = std::mem::take(&mut st.els);
-}
+}}

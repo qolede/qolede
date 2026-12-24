@@ -8,7 +8,7 @@ use std::vec::Vec;
 use crate::cad_draw::{scene_ref, Scene, HEAD, K_ARC, K_CIRCLE, K_GROUP, K_JS, K_SKIP, K_LINE, K_POLY, K_SOLID, K_WIPEOUT};
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
     fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ
 }
@@ -32,19 +32,19 @@ const MAX_PIECES: f64 = 4096.0;
 
 static mut INST: Vec<f32> = Vec::new();
 static mut JS: Vec<u32> = Vec::new();
-fn inst() -> &'static mut Vec<f32> { unsafe { &mut *std::ptr::addr_of_mut!(INST) } }   // 静的な INST を返す
-fn js() -> &'static mut Vec<u32> { unsafe { &mut *std::ptr::addr_of_mut!(JS) } }   // 静的な JS を返す
+fn inst() -> &'static mut Vec<f32> { unsafe { &mut *(&raw mut INST) } }   // 静的な INST を返す
+fn js() -> &'static mut Vec<u32> { unsafe { &mut *(&raw mut JS) } }   // 静的な JS を返す
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn cad_gl_inst_ptr() -> *const f32 { inst().as_ptr() }   // 描画用の実体データの先頭の位置
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn cad_gl_inst_len() -> usize { inst().len() }   // 描画用の実体データの長さ
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn cad_gl_js_ptr() -> *const u32 { js().as_ptr() }   // JS へ渡す番号の並びの先頭の位置
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn cad_gl_js_len() -> usize { js().len() }   // JS へ渡す番号の並びの長さ
 /// 作った並びを放す (大きいので、GPU に送った後は持たない)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn cad_gl_release() { *inst() = Vec::new(); *js() = Vec::new(); }
 
 struct B<'a> {   // GPU に渡す並びを作る道具 (引く原点と、今の図形のレイヤ・色・線種・太さ)
@@ -112,7 +112,7 @@ fn arc(b: &mut B, from: Option<(f64, f64)>, cx: f64, cy: f64, r: f64, sa: f64, s
 
 /// 場面のかけらを作る。lod は円弧を割るときの倍率 (画面の画素/図面の単位)、(ox, oy) は図面の座標から引く値 (f32 の桁を保つ)。
 /// 返すのはかけらの数 (-1 は場面が無い)。JS で描く図形は [かけらの番号, 図形の番号] の対で cad_gl_js に並ぶ
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn cad_gl_build(id: usize, lod: f64, ox: f64, oy: f64) -> i32 {
     let s: &Scene = match scene_ref(id) { Some(s) => s, None => return -1 };
     let o = inst();
@@ -147,7 +147,7 @@ pub extern "C" fn cad_gl_build(id: usize, lod: f64, ox: f64, oy: f64) -> i32 {
                 K_LINE => {
                     let (x0, y0, x1, y1) = (g[0], g[1], g[2], g[3]);
                     let mut d0 = 0.0;
-                    if dashed { if let Some((lx, ly, llt, ld)) = last { if llt == lt && ((x0 - lx).powi(2) + (y0 - ly).powi(2)).sqrt() < eps { d0 = ld; } } }
+                    if dashed && let Some((lx, ly, llt, ld)) = last && llt == lt && ((x0 - lx).powi(2) + (y0 - ly).powi(2)).sqrt() < eps { d0 = ld; }
                     b.seg(x0, y0, x1, y1, d0, 0.0);
                     let l = ((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)).sqrt();
                     last = if dashed { Some((x1, y1, lt, d0 + l)) } else { None };
@@ -164,7 +164,7 @@ pub extern "C" fn cad_gl_build(id: usize, lod: f64, ox: f64, oy: f64) -> i32 {
                     let sx = cx + r * cos(sa);
                     let sy = cy + r * sin(sa);
                     let mut d0 = 0.0;
-                    if dashed { if let Some((lx, ly, llt, ld)) = last { if llt == lt && ((sx - lx).powi(2) + (sy - ly).powi(2)).sqrt() < eps { d0 = ld; } } }
+                    if dashed && let Some((lx, ly, llt, ld)) = last && llt == lt && ((sx - lx).powi(2) + (sy - ly).powi(2)).sqrt() < eps { d0 = ld; }
                     last = None;
                     if let Some(sw) = sweep_of(sa, ea, ccw) {
                         let full = sw >= TAU;

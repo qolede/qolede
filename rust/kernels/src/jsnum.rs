@@ -77,7 +77,7 @@ pub(crate) fn js_number(t: &[u8]) -> f64 {
         if i == e0 { return f64::NAN; }
     }
     if i != body.len() { return f64::NAN; }
-    match std::str::from_utf8(t).ok().and_then(|x| x.parse::<f64>().ok()) { Some(v) => v, None => f64::NAN }
+    std::str::from_utf8(t).ok().and_then(|x| x.parse::<f64>().ok()).unwrap_or(f64::NAN)
 }
 fn radix_number(d: &[u8], radix: u32) -> f64 {   // radix 進の数字 d を数にする (不正なら NaN)
     if d.is_empty() { return f64::NAN; }
@@ -98,7 +98,7 @@ fn radix_number(d: &[u8], radix: u32) -> f64 {   // radix 進の数字 d を数�
     let hi = (top >> 64) as u64;
     let lo_nonzero = (top as u64) != 0 || sticky;
     let m = hi | (lo_nonzero as u64);
-    let e = 64 - lz as i32 + extra * bits as i32;   // 値 = m × 2^e (v は top の上 64 ビット × 2^(64 - lz))
+    let e = 64 - lz as i32 + extra * bits;   // 値 = m × 2^e (v は top の上 64 ビット × 2^(64 - lz))
     let r = m as f64;   // 64 ビット → 53 ビットは偶数への丸め (印が下位にあるので正しい)
     if e > 1100 { return f64::INFINITY; }
     r * 2f64.powi(e)   // 2 の累乗を掛けるのは誤差なし (大きすぎれば無限大、JS も Infinity)
@@ -184,7 +184,7 @@ pub(crate) fn js_round(v: f64) -> f64 {
 // String(x)・x.toFixed(f) は jsutil.rs の js_num_push・js_to_fixed_push (1 か所)
 
 /// 試験用: String(x) (k = 0) と x.toFixed(3) (k = 1) の文字 (jsutil.rs) を RESULT に
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn js_num_text(x: f64, k: u32) -> usize {
     let mut v = String::new();
     if k == 0 { crate::jsutil::js_num_push(&mut v, x) } else { crate::jsutil::js_to_fixed_push(&mut v, x, 3) }

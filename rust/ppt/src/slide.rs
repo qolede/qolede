@@ -61,29 +61,27 @@ fn outline9(d: &Doc, slide_id: u32) -> Vec<(u32, Vec<text::Pf9>)> {
         let mut head: Option<(u32, u32)> = None;
         for k in kids(s, &c) {
             if k.typ == 0x0FAF && k.len() >= 8 { head = Some((u32le(s, k.start), u32le(s, k.start + 4))); }
-            else if k.typ == 0x0FAC { if let Some((id, ty)) = head.take() { if id == slide_id { v.push((ty, text::read_pf9(s, &k))); } } }
+            else if k.typ == 0x0FAC && let Some((id, ty)) = head.take() && id == slide_id { v.push((ty, text::read_pf9(s, &k))); }
         }
     }
     v
 }
 fn node(s: &[u8], mut a: Art, outline: &[Vec<Rec>], refd: &mut Vec<u32>, ol9: &[(u32, Vec<text::Pf9>)]) -> Node {   // 図形 1 つに、文字・置き場所・子を付ける
     let mut ph = None;
-    if let Some(c) = a.client { if let Some(p) = kid(s, &c, PLACEHOLDER) { if p.len() >= 6 { ph = Some((i32le(s, p.start), s[p.start + 4], s[p.start + 5])); } } }
+    if let Some(c) = a.client && let Some(p) = kid(s, &c, PLACEHOLDER) && p.len() >= 6 { ph = Some((i32le(s, p.start), s[p.start + 4], s[p.start + 5])); }
     let mut body = None;
     if let Some(c) = a.textbox {
         let recs: Vec<Rec> = kids(s, &c).collect();
         let mut b = text::body_from(s, &recs);
-        if b.text.is_empty() {
-            if let Some(i) = b.outline { if let Some(g) = outline.get(i as usize) {
+        if b.text.is_empty()
+            && let Some(i) = b.outline && let Some(g) = outline.get(i as usize) {
                 refd.push(i);
                 let mut o = text::body_from(s, g);
                 if let Some((_, v)) = ol9.iter().find(|x| x.0 == o.typ) { o.pf9 = v.clone(); }
                 b = Body { outline: Some(i), ..o };
-            } }
-        }
-        if b.pf9.is_empty() {
-            if let Some(c) = a.client { if let Some(t) = kid(s, &c, 0x1388) { if let Some(bl) = ppt9_blob(s, &t) { if let Some(p9) = kid(s, &bl, 0x0FAC) { b.pf9 = text::read_pf9(s, &p9); } } } }
-        }
+            }
+        if b.pf9.is_empty()
+            && let Some(c) = a.client && let Some(t) = kid(s, &c, 0x1388) && let Some(bl) = ppt9_blob(s, &t) && let Some(p9) = kid(s, &bl, 0x0FAC) { b.pf9 = text::read_pf9(s, &p9); }
         body = Some(b);
     }
     let ks = std::mem::take(&mut a.kids);
@@ -95,18 +93,16 @@ pub fn tree(d: &Doc, sr: &SlideRef) -> (Option<Node>, Option<Node>) {
     let s = &d.s;
     let mut refd = Vec::new();
     let (mut t, mut bg) = (None, None);
-    if let Some(r) = sr.rec {
-        if let Some(dr) = kid(s, &r, RT_PP_DRAWING) {
-            if let Some(dg) = kid(s, &dr, art::DG) {
+    if let Some(r) = sr.rec
+        && let Some(dr) = kid(s, &r, RT_PP_DRAWING)
+            && let Some(dg) = kid(s, &dr, art::DG) {
                 let (a, b) = art::read_drawing(s, &dg);
                 let ol9 = outline9(d, sr.id);
                 t = a.map(|a| node(s, a, &sr.outline, &mut refd, &ol9));
                 bg = b.map(|b| node(s, b, &sr.outline, &mut refd, &ol9));
             }
-        }
-    }
-    fn has_text(n: &Node) -> bool { n.body.as_ref().map_or(false, |b| !b.text.is_empty() || b.outline.is_some()) || n.kids.iter().any(has_text) }   // 文字のある図形が中にあるか
-    if !sr.outline.is_empty() && (sr.rec.is_none() || !t.as_ref().map_or(false, has_text)) {
+    fn has_text(n: &Node) -> bool { n.body.as_ref().is_some_and(|b| !b.text.is_empty() || b.outline.is_some()) || n.kids.iter().any(has_text) }   // 文字のある図形が中にあるか
+    if !sr.outline.is_empty() && (sr.rec.is_none() || !t.as_ref().is_some_and(has_text)) {
         // 文字だけのスライド (スライドの入れ物が無い・図に文字が 1 つも無い・壊れて一覧を指す印が読めない):
         //   一覧の組を順に本文にする (@web-ppt/core の兜底と同じ考え)
         let root = t.get_or_insert_with(|| Node { art: Art::default(), ph: None, body: None, kids: vec![] });
@@ -116,7 +112,7 @@ pub fn tree(d: &Doc, sr: &SlideRef) -> (Option<Node>, Option<Node>) {
 }
 fn node_json(o: &mut String, s: &[u8], n: &Node, depth: u32) {   // 図形と子を JSON で書く
     art::art_head_json(o, s, &n.art);
-    if let Some((pos, t, sz)) = n.ph { let _ = write!(o, ",\"ph\":[{},{},{}]", pos, t, sz); }
+    if let Some((pos, t, sz)) = n.ph { let _ = write!(o, ",\"ph\":[{pos},{t},{sz}]"); }
     if let Some(b) = &n.body { o.push_str(",\"body\":"); text::body_json(o, b); }
     if !n.kids.is_empty() && depth < 40 {
         o.push_str(",\"kids\":[");
@@ -132,11 +128,11 @@ pub fn slide_json(d: &Doc, sr: &SlideRef) -> String {   // スライド 1 枚を
     let mut o = String::from("{");
     // SlideAtom (0x03EF): 配置 (geom)・場所取りの種類 8 つ・masterIdRef・notesIdRef・印 (1 マスターの図形を使う・2 マスターの配色・4 マスターの背景)
     if let Some(r) = sr.rec {
-        if let Some(a) = kid(s, &r, RT_SLIDE_ATOM) { if a.len() >= 24 {
+        if let Some(a) = kid(s, &r, RT_SLIDE_ATOM) && a.len() >= 24 {
             let _ = write!(o, "\"layout\":[{},", u32le(s, a.start));
             for k in 0..8 { if k > 0 { o.push(','); } let _ = write!(o, "{}", s[a.start + 4 + k]); }
             let _ = write!(o, "],\"flags\":{},", u16le(s, a.start + 20));
-        } }
+        }
         // 配色 (ColorSchemeAtom 0x07F0、instance 1 がこのスライドの配色): 背景・文字・影・題の文字・塗り・強調 3 つ
         if let Some(c) = kids(s, &r).find(|k| k.typ == 0x07F0 && k.inst == 1 && k.len() >= 32) {
             o.push_str("\"scheme\":[");
@@ -186,8 +182,8 @@ pub fn info_json(d: &Doc) -> String {
     }
     // リンクの先 (ExObjList 0x0409 → ExHyperlink 0x0FD7: ExHyperlinkAtom 0x0FD3 の id と CString。instance 0 名前・1 先・3 場所)
     o.push_str("],\"links\":[");
-    if let Some(dr) = d.doc {
-        if let Some(xl) = kid(s, &dr, 0x0409) {
+    if let Some(dr) = d.doc
+        && let Some(xl) = kid(s, &dr, 0x0409) {
             let mut first = true;
             for h in kids(s, &xl).filter(|k| k.typ == 0x0FD7) {
                 let Some(a) = kid(s, &h, 0x0FD3).filter(|a| a.len() >= 4) else { continue };
@@ -204,7 +200,6 @@ pub fn info_json(d: &Doc) -> String {
                 o.push(']');
             }
         }
-    }
     o.push_str("],\"blips\":[");
     for (i, b) in art::blip_store(s, d.doc).iter().enumerate() { if i > 0 { o.push(','); } let _ = write!(o, "[{},{},{}]", b.bt, b.size, b.embedded as u8); }
     o.push_str("],\"masters\":[");

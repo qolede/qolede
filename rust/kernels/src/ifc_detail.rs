@@ -15,13 +15,13 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_ifc_ent(id: f64) -> i32;   // 実体 id の「種類 \x01 名前 \x01 日本語の名前 \x01 引数」(UTF-8) を ifc_ent_buf に置いて長さを返す (無ければ -1)
 }
 static mut BUF: Vec<u8> = Vec::new();
 /// js_ifc_ent が実体の行を置く受け皿 (len バイト)
-#[no_mangle]
-pub extern "C" fn ifc_ent_buf(len: usize) -> *mut u8 { let v = unsafe { &mut *std::ptr::addr_of_mut!(BUF) }; v.clear(); v.resize(len, 0); v.as_mut_ptr() }
+#[unsafe(no_mangle)]
+pub extern "C" fn ifc_ent_buf(len: usize) -> *mut u8 { let v = unsafe { &mut *(&raw mut BUF) }; v.clear(); v.resize(len, 0); v.as_mut_ptr() }
 
 // ---- 引数の値 --------------------------------------------------------------------------------------------
 enum V { Null, Bool(bool), Num(f64), Str(S), Ref(f64), En(S), List(Vec<V>), Ty(S, Box<V>) }
@@ -122,7 +122,7 @@ impl Model {
         if let Some(e) = self.ents.get(&id.to_bits()) { return e.clone(); }
         let len = unsafe { js_ifc_ent(id) };
         let e = if len < 0 { Ent { ty: String::new(), name: S::new(), jp: S::new(), a: Vec::new() } } else {
-            let b = unsafe { std::mem::take(&mut *std::ptr::addr_of_mut!(BUF)) };
+            let b = unsafe { std::mem::take(&mut *(&raw mut BUF)) };
             let s = String::from_utf8_lossy(&b[..len as usize]);
             let mut p = s.splitn(4, '\x01');
             let mut g = || p.next().unwrap_or("");
@@ -272,12 +272,12 @@ fn rows_json(o: &mut String, rows: &Rows) {   // 表の行の並びを JSON に 
     o.push(']');
 }
 fn nums(r: &mut Rd) -> Vec<f64> { (0..r.cnt()).map(|_| r.num()).collect() }   // 個数つきの数の並び
-unsafe fn rd<'a>(pool: *const u16, pn: usize, shape: *const f64, sn: usize) -> Rd<'a> { Rd { shape: if sn == 0 { &[] } else { std::slice::from_raw_parts(shape, sn) }, pool: units(pool, pn), i: 0, at: 0 } }   // 呼び手が渡した文字の溜まりと数の並びを読む口にする
+unsafe fn rd<'a>(pool: *const u16, pn: usize, shape: *const f64, sn: usize) -> Rd<'a> { unsafe { Rd { shape: if sn == 0 { &[] } else { std::slice::from_raw_parts(shape, sn) }, pool: units(pool, pn), i: 0, at: 0 } }}   // 呼び手が渡した文字の溜まりと数の並びを読む口にする
 
 /// 物 1 つの属性の表 (JSON)。形: [番号, 節の上限, 行の合計の上限, 1 つの節の行の上限, 型の有無, 型の番号 (型の名前などは JS からもらう実体の行で見る),
 /// 付いた定義 (数, 番号…), 材料 (同じ形), 分類 (同じ形), 型の分類 (同じ形), 単位の数, (種類, 字)…]
-#[no_mangle]
-pub unsafe extern "C" fn ifc_detail(pool: *const u16, pn: usize, shape: *const f64, sn: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ifc_detail(pool: *const u16, pn: usize, shape: *const f64, sn: usize) { unsafe {
     let mut r = rd(pool, pn, shape, sn);
     let (id, max_sec, max_sum) = (r.num(), r.cnt(), r.cnt());
     let mut m = Model::new(r.cnt());
@@ -326,7 +326,7 @@ pub unsafe extern "C" fn ifc_detail(pool: *const u16, pn: usize, shape: *const f
         sec.push((w("型 (Type)"), vec![Row { name: te.name.clone(), value: or(is_str(arg(&te.a, 2)), || hash(t)), ..Default::default() }]));
         // 同じ定義が物にも直に付いていれば、型からの方は出さない (直の方で 1 回だけ出す)
         let mut done: HashSet<u64> = props.iter().map(|x| x.to_bits()).collect();
-        for x in items(arg(&te.a, 5)) { if let Some(r) = ref_of(x) { if done.insert(r.to_bits()) && !add_def(&mut m, r, &mut sec, "(型から)") { break; } } }
+        for x in items(arg(&te.a, 5)) { if let Some(r) = ref_of(x) && done.insert(r.to_bits()) && !add_def(&mut m, r, &mut sec, "(型から)") { break; } }
     }
     let mut done = HashSet::new();
     for &d in &props { if done.insert(d.to_bits()) && !add_def(&mut m, d, &mut sec, "") { break; } }
@@ -358,10 +358,10 @@ pub unsafe extern "C" fn ifc_detail(pool: *const u16, pn: usize, shape: *const f
     }
     o.push_str("]}");
     set_result(o.into_bytes());
-}
+}}
 /// 単位の定義の番号の並びから、[種類, 字, …] (JSON。後のものが先のものに勝つ)
-#[no_mangle]
-pub unsafe extern "C" fn ifc_units(p: *const f64, k: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ifc_units(p: *const f64, k: usize) { unsafe {
     let mut m = Model::new(0);
     let mut o = String::from("[");
     for &id in if k == 0 { &[][..] } else { std::slice::from_raw_parts(p, k) } {
@@ -378,7 +378,7 @@ pub unsafe extern "C" fn ifc_units(p: *const f64, k: usize) {
     }
     o.push(']');
     set_result(o.into_bytes());
-}
+}}
 
 // ---- 見出し ----------------------------------------------------------------------------------------------
 fn skip_ws(s: &[u16], mut i: usize) -> usize { while i < s.len() && js_ws(s[i]) { i += 1; } i }   // 空白を飛ばした位置
@@ -390,8 +390,8 @@ fn head_kind(s: &[u16]) -> Option<(usize, usize)> {
 }
 fn texts(o: &mut String, v: impl Iterator<Item = S>) { o.push('['); for (i, x) in v.enumerate() { if i > 0 { o.push(','); } json_str(o, &x); } o.push(']'); }   // 文字の並びを JSON の配列で足す
 /// IFC の見出しの文 1 つ。答え (JSON): [種類, [引数ごとの字…]] か、見出しの文でなければ null。FILE_SCHEMA は字が 1 つ
-#[no_mangle]
-pub unsafe extern "C" fn ifc_head(p: *const u16, len: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ifc_head(p: *const u16, len: usize) { unsafe {
     let s = units(p, len);
     let mut o = String::from("null");
     if let Some((k, i)) = head_kind(s) {
@@ -404,7 +404,7 @@ pub unsafe extern "C" fn ifc_head(p: *const u16, len: usize) {
         o.push(']');
     }
     set_result(o.into_bytes());
-}
+}}
 /// 文を、文字列 ('…' の '' を含む) と注釈 (/* … */) を見分けて ; で区切る。注釈は空白 1 つにする
 fn statements(t: &[u16], mut i: usize, max: usize) -> Vec<S> {
     let mut out = Vec::new();
@@ -428,8 +428,8 @@ fn statements(t: &[u16], mut i: usize, max: usize) -> Vec<S> {
     out
 }
 /// STEP の見出し (JSON の {schema, name, desc, complete})。ISO 10303-21 でなければ null
-#[no_mangle]
-pub unsafe extern "C" fn step_head(p: *const u16, len: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn step_head(p: *const u16, len: usize) { unsafe {
     let t = units(p, len);
     let t = t.strip_prefix(&[0xFEFF]).unwrap_or(t);
     let i = skip_ws(t, 0);
@@ -454,4 +454,4 @@ pub unsafe extern "C" fn step_head(p: *const u16, len: usize) {
     json_str(&mut o, &schema);
     o.push_str(&format!(",\"name\":{},\"desc\":{},\"complete\":{complete}}}", lists[1], lists[0]));
     set_result(o.into_bytes());
-}
+}}

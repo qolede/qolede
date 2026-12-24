@@ -9,7 +9,7 @@ use crate::soil::{eq, kid, kids};
 use crate::xml::{json_num, parse, trim, Child, Doc};
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
 }
 
@@ -64,7 +64,7 @@ fn bands(d: &Doc, root: Option<usize>, tag: &str, pick: &dyn Fn(usize) -> Option
     let mut out = Vec::new();
     let mut prev = 0.0;
     for e in kids(d, root, Some(tag)) {
-        let Some(bottom) = num(&txt(d, Some(e), &format!("{}_下端深度", tag))) else { continue };
+        let Some(bottom) = num(&txt(d, Some(e), &format!("{tag}_下端深度"))) else { continue };
         if let Some(text) = pick(e) { out.push(Band { top: prev, bottom, text }); }
         prev = bottom;
     }
@@ -72,7 +72,7 @@ fn bands(d: &Doc, root: Option<usize>, tag: &str, pick: &dyn Fn(usize) -> Option
 }
 /// codeMap: 判定表 (コード→記号)。getElementsByTagName (名前は接頭辞ごと、文書の順) で探す
 fn code_map(d: &Doc, root: usize, prefix: &str) -> Vec<(String, String)> {
-    let want: Vec<u16> = format!("{}判定表_コード", prefix).encode_utf16().collect();
+    let want: Vec<u16> = format!("{prefix}判定表_コード").encode_utf16().collect();
     let mut m: Vec<(String, String)> = Vec::new();
     let mut st: Vec<usize> = vec![root];
     let mut order: Vec<usize> = Vec::new();
@@ -81,7 +81,7 @@ fn code_map(d: &Doc, root: usize, prefix: &str) -> Vec<(String, String)> {
         for c in d.els[x].kids.iter().rev() { if let Child::E(k) = c { st.push(*k); } }
     }
     for c in order {
-        let sym = d.els[c].parent.map(|p| txt(d, Some(p), &format!("{}判定表_記号", prefix))).unwrap_or_default();
+        let sym = d.els[c].parent.map_or_default(|p| txt(d, Some(p), &format!("{prefix}判定表_記号")));
         let code = String::from_utf16_lossy(trim(&d.text(c)));
         if !code.is_empty() && !sym.is_empty() && !m.iter().any(|x| x.0 == code) { m.push((code, sym)); }
     }
@@ -89,9 +89,9 @@ fn code_map(d: &Doc, root: usize, prefix: &str) -> Vec<(String, String)> {
 }
 /// ymd: 年月日 (1 つの要素か、年・月・日の 3 つ)
 fn ymd(d: &Doc, e: Option<usize>, pre: &str) -> String {
-    let one = txt(d, e, &format!("{}年月日", pre));
+    let one = txt(d, e, &format!("{pre}年月日"));
     if !one.is_empty() { return one; }
-    let (y, m, dd) = (txt(d, e, &format!("{}年", pre)), txt(d, e, &format!("{}月", pre)), txt(d, e, &format!("{}日", pre)));
+    let (y, m, dd) = (txt(d, e, &format!("{pre}年")), txt(d, e, &format!("{pre}月")), txt(d, e, &format!("{pre}日")));
     if y.is_empty() { return String::new(); }
     [y, m, dd].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("-")
 }
@@ -109,8 +109,8 @@ fn bands_json(out: &mut String, bs: &[Band]) {   // 層の並びを JSON の配�
 }
 
 /// readBoring。0 = 読めた (RESULT に JSON。柱状図の形でなければ null)、-1 = XML として読めない
-#[no_mangle]
-pub unsafe extern "C" fn boring_read(ptr: *const u16, len: usize, depth_max: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn boring_read(ptr: *const u16, len: usize, depth_max: f64) -> i32 { unsafe {
     let s = if len == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, len) };
     let d = parse(s);
     let Some(root) = d.root else { return -1 };
@@ -118,7 +118,7 @@ pub unsafe extern "C" fn boring_read(ptr: *const u16, len: usize, depth_max: f64
     let out = read(&d, root, crate::xml::doctype_system(s), depth_max).unwrap_or_else(|| "null".into());
     set_result(out.into_bytes());
     0
-}
+}}
 
 fn read(d: &Doc, root: usize, sys: Option<Vec<u16>>, depth_max: f64) -> Option<String> {   // ボーリング交換用データの XML から柱状図の中身を JSON にする (根の要素が違えば None)
     let in_depth = |v: f64| v.abs() <= depth_max;
@@ -145,7 +145,7 @@ fn read(d: &Doc, root: usize, sys: Option<Vec<u16>>, depth_max: f64) -> Option<S
         }
         v
     };
-    let va = d.attr(root, &"DTD_version".encode_utf16().collect::<Vec<u16>>()).map(String::from_utf16_lossy).unwrap_or_default();
+    let va = d.attr(root, &"DTD_version".encode_utf16().collect::<Vec<u16>>()).map_or_default(String::from_utf16_lossy);
     let pv = crate::sxf_sfc::parse_float(&va);
     let ver = if pv != 0.0 && !pv.is_nan() { pv } else { dm.unwrap_or(0.0) };
     let old_bed = ver > 0.0 && ver < 4.0;
@@ -155,11 +155,11 @@ fn read(d: &Doc, root: usize, sys: Option<Vec<u16>>, depth_max: f64) -> Option<S
     add("調査名", txt(d, info, "調査名"));
     add("事業・工事名", txt(d, info, "事業工事名"));
     add("ボーリング名", txt(d, info, "ボーリング名"));
-    add("孔口標高", elev.map(|v| js_num_str(v) + " m (T.P.)").unwrap_or_default());
+    add("孔口標高", elev.map_or_default(|v| js_num_str(v) + " m (T.P.)"));
     add("総削孔長", if total_len.is_empty() { String::new() } else { total_len.clone() + " m" });
     let ang = or(txt(d, base, "角度"), || txt(d, base, "掘進角度"));
     let dir = or(or(txt(d, base, "方位"), || txt(d, base, "掘進方位")), || txt(d, base, "掘進方向"));
-    if !ang.is_empty() { add("削孔の向き", format!("角度 {}°{}", ang, if dir.is_empty() { String::new() } else { format!("、方位 {}°", dir) })); }
+    if !ang.is_empty() { add("削孔の向き", format!("角度 {}°{}", ang, if dir.is_empty() { String::new() } else { format!("、方位 {dir}°") })); }
     let ll = kid(d, t, "経度緯度情報");
     if ll.is_some() {
         add("経度・緯度", format!("東経 {}°{}′{}″、北緯 {}°{}′{}″", txt(d, ll, "経度_度"), txt(d, ll, "経度_分"), txt(d, ll, "経度_秒"), txt(d, ll, "緯度_度"), txt(d, ll, "緯度_分"), txt(d, ll, "緯度_秒")));
@@ -180,8 +180,8 @@ fn read(d: &Doc, root: usize, sys: Option<Vec<u16>>, depth_max: f64) -> Option<S
     let mut prev = 0.0;
     let l = "工学的地質区分名現場土質名";
     for e in kids(d, c, Some(l)) {
-        let Some(bottom) = num(&txt(d, Some(e), &format!("{}_下端深度", l))) else { continue };
-        let (name, sym) = (txt(d, Some(e), &format!("{}_{}", l, l)), txt(d, Some(e), &format!("{}_{}記号", l, l)));
+        let Some(bottom) = num(&txt(d, Some(e), &format!("{l}_下端深度"))) else { continue };
+        let (name, sym) = (txt(d, Some(e), &format!("{l}_{l}")), txt(d, Some(e), &format!("{l}_{l}記号")));
         let kind = soil_kind(&name, &sym);
         layers.push(Layer { top: prev, bottom, text: name, sym, kind });
         prev = bottom;
@@ -205,13 +205,13 @@ fn read(d: &Doc, root: usize, sys: Option<Vec<u16>>, depth_max: f64) -> Option<S
     for e in kids(d, c, Some("観察記事")) {
         let (top, bottom) = (num(&txt(d, Some(e), "観察記事_上端深度")), num(&txt(d, Some(e), "観察記事_下端深度")));
         let text = txt(d, Some(e), "観察記事_記事").replace("¥n", "\n").replace("\\n", "\n");
-        if let (Some(top), Some(bottom)) = (top, bottom) { if !text.is_empty() && in_depth(top) && in_depth(bottom) { notes.push(Band { top, bottom, text }); } }
+        if let (Some(top), Some(bottom)) = (top, bottom) && !text.is_empty() && in_depth(top) && in_depth(bottom) { notes.push(Band { top, bottom, text }); }
     }
     let dens = bands(d, c, "相対密度稠度", &|e| {
         let (dd, dc, cc0, cc) = (txt(d, Some(e), "相対密度_状態"), txt(d, Some(e), "相対密度_コード"), txt(d, Some(e), "相対稠度_状態"), txt(d, Some(e), "相対稠度_コード"));
         let mut parts: Vec<String> = Vec::new();
-        if !dd.is_empty() { parts.push(dd); } else if !dc.is_empty() && dc != "00" { parts.push(format!("密度 {}", dc)); }
-        if !cc0.is_empty() { parts.push(cc0); } else if !cc.is_empty() && cc != "00" { parts.push(format!("稠度 {}", cc)); }
+        if !dd.is_empty() { parts.push(dd); } else if !dc.is_empty() && dc != "00" { parts.push(format!("密度 {dc}")); }
+        if !cc0.is_empty() { parts.push(cc0); } else if !cc.is_empty() && cc != "00" { parts.push(format!("稠度 {cc}")); }
         if parts.is_empty() { None } else { Some(parts.join("\n")) }
     });
     struct Spt { depth: f64, hits: f64, pen: f64, plot: f64, label: String }   // 標準貫入試験 1 回 (深さ・打撃回数・貫入量・図に打つ値・表示の字)
@@ -229,8 +229,8 @@ fn read(d: &Doc, root: usize, sys: Option<Vec<u16>>, depth_max: f64) -> Option<S
     for sn in ["試料採取", "採取試料"] {
         if !samples.is_empty() { break; }
         for e in kids(d, c, Some(sn)) {
-            let (top, bottom) = (num(&txt(d, Some(e), &format!("{}_上端深度", sn))), num(&txt(d, Some(e), &format!("{}_下端深度", sn))));
-            if let (Some(top), Some(bottom)) = (top, bottom) { samples.push(Sample { top, bottom, no: txt(d, Some(e), &format!("{}_試料番号", sn)) }); }
+            let (top, bottom) = (num(&txt(d, Some(e), &format!("{sn}_上端深度"))), num(&txt(d, Some(e), &format!("{sn}_下端深度"))));
+            if let (Some(top), Some(bottom)) = (top, bottom) { samples.push(Sample { top, bottom, no: txt(d, Some(e), &format!("{sn}_試料番号")) }); }
         }
     }
     struct Water { date: String, depth: Option<f64>, memo: String }   // 孔内水位 1 つ (測定日・深さ・備考)
@@ -248,7 +248,7 @@ fn read(d: &Doc, root: usize, sys: Option<Vec<u16>>, depth_max: f64) -> Option<S
         let none = kids(d, c, Some(tag0)).is_empty();
         let tag = if none && tag0 == "風化の程度区分" { "風化区分" } else if none && tag0 == "割れ目の状態区分" { "割れ目区分" } else { tag0 };
         let map = code_map(d, core, tag);
-        let bs = bands(d, c, tag, &|e| { let v = txt(d, Some(e), &format!("{}_{}", tag, tag)); if v.is_empty() { None } else { Some(map.iter().find(|x| x.0 == v).map(|x| x.1.clone()).unwrap_or(v)) } });
+        let bs = bands(d, c, tag, &|e| { let v = txt(d, Some(e), &format!("{tag}_{tag}")); if v.is_empty() { None } else { Some(map.iter().find(|x| x.0 == v).map(|x| x.1.clone()).unwrap_or(v)) } });
         if !bs.is_empty() { rock.push((label.into(), bs, false)); }
     }
     let mut last = 0.0f64;

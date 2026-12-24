@@ -84,8 +84,8 @@ fn put_u32(o: &mut Vec<u8>, v: u32) { o.extend_from_slice(&v.to_le_bytes()); }  
 // ---- ワールドファイル ----
 
 /// WorldFile.parse。text は UTF-8。読めれば 0 を返し、結果は a・b・c・d・e・f の f64 × 6。読めなければ 1 (null)
-#[no_mangle]
-pub unsafe extern "C" fn geo_world_file(p: *const u8, n: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn geo_world_file(p: *const u8, n: usize) -> u32 { unsafe {
     let s = match std::str::from_utf8(bytes(p, n)) { Ok(s) => s, Err(_) => return 3 };
     // replace(/^\uFEFF/, '').trim().split(/\s+/).slice(0, 6)。trim の後なので、空でなければ欄はどれも空でない
     let s = s.strip_prefix('\u{feff}').unwrap_or(s).trim_matches(is_js_ws);
@@ -106,7 +106,7 @@ pub unsafe extern "C" fn geo_world_file(p: *const u8, n: usize) -> u32 {
     for x in [a0, b0, c0 - (a0 + b0) / 2.0, d0, e0, f0 - (d0 + e0) / 2.0] { put_f64(&mut o, x); }
     set_result(o);
     0
-}
+}}
 
 // ---- GeoTIFF のタグ ----
 
@@ -234,8 +234,8 @@ fn read_tags(ch: &Chunks, size: f64) -> Result<Vec<(u16, Val)>, Stop> {
 /// 0 = 読めた (結果: 幅 f64・高さ f64 (無ければ NaN)・位置が決まったか u8・決まれば from_tags の形)、
 /// 1 = 切れ端が足りない (結果は次に読む位置 f64・長さ f64)、2 = null (TIFF でない・IFD が無い)、3 = 前の TypeScript では
 /// DataView の範囲の外を読んで例外 (RangeError) になる所、4 = 渡し方の誤り
-#[no_mangle]
-pub unsafe extern "C" fn geo_tiff_read(p: *const u8, n: usize, size: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn geo_tiff_read(p: *const u8, n: usize, size: f64) -> u32 { unsafe {
     let ch = match Chunks::parse(bytes(p, n)) { Some(c) => c, None => return 4 };
     match read_tags(&ch, size) {
         Ok(t) => {
@@ -253,7 +253,7 @@ pub unsafe extern "C" fn geo_tiff_read(p: *const u8, n: usize, size: f64) -> u32
         Err(Stop::Throw) => 3,
         Err(Stop::Bad) => 4,
     }
-}
+}}
 
 // ---- タグから位置と座標系 (前の TS の GeoTiff.fromTags) ----
 
@@ -283,8 +283,8 @@ fn from_tags(tags: &[(u16, Val)]) -> Option<Vec<u8>> {
     let dir = num(34735);
     let dbl = num(34736);
     let asc: &[u8] = match find(34737) { Some(Val::Str(s)) => s, _ => b"" };
-    if let Some(dir) = dir {
-        if dir.len() >= 4 {
+    if let Some(dir) = dir
+        && dir.len() >= 4 {
             let mut i = 0usize;
             while (i as f64) < dir[3] && 4 + i * 4 + 3 < dir.len() {
                 let (id, loc, cnt, val) = (dir[4 + i * 4], dir[5 + i * 4], dir[6 + i * 4], dir[7 + i * 4]);
@@ -304,8 +304,7 @@ fn from_tags(tags: &[(u16, Val)]) -> Option<Vec<u8>> {
                 i += 1;
             }
         }
-    }
-    let get = |id: f64| keys.iter().find(|(k, _)| *k == id).map(|(_, v)| v.clone()).unwrap_or(Key::Undef);
+    let get = |id: f64| keys.iter().find(|(k, _)| *k == id).map_or(Key::Undef, |(_, v)| v.clone());
     let is_num = |k: &Key, x: f64| matches!(k, Key::Num(v) if *v == x);
     // Number(値) || 0
     let to_num = |k: Key| -> f64 {

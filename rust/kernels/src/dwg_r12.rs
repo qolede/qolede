@@ -130,7 +130,7 @@ impl Warns {
 
 struct Ctx<'a> {   // R12 以前の DWG を読む作業の状態
     d: &'a [u8],
-    gen: u32,
+    generation: u32,
     r11: bool,
     crc: usize,
     pad: usize,
@@ -162,7 +162,7 @@ impl<'a> Ctx<'a> {
         if let Some(e) = self.skipped.iter_mut().find(|e| e.0 == k) { e.1 += 1; } else { self.skipped.push((k, 1)); }
     }
     fn finish_kinds(&mut self) {   // 読み飛ばした図形を、種類ごとの知らせにまとめる
-        for (k, c) in std::mem::take(&mut self.skipped) { self.warns.push("DwgR12Reader", format!("{} を {} 個読み飛ばした", k, c)); }
+        for (k, c) in std::mem::take(&mut self.skipped) { self.warns.push("DwgR12Reader", format!("{k} を {c} 個読み飛ばした")); }
     }
 
     /// read: 頭の変数と表を読み、図形の節とブロックの節の図形を DXF の群コードにする。戻り値は (コードページ, 群コード)
@@ -170,7 +170,7 @@ impl<'a> Ctx<'a> {
         let d = self.d;
         let n = d.len();
         if n < 0x100 { return Err("R12 の DWG の頭が短い"); }
-        if self.gen == 1 { self.read_r1(out)?; return Ok(0); }
+        if self.generation == 1 { self.read_r1(out)?; return Ok(0); }
         let ent_start = rd_u32(d, 0x14) as u64;
         let ent_end = rd_u32(d, 0x18) as u64;
         if !(ent_start >= 0x60 && ent_start <= ent_end && ent_end <= n as u64) { return Err("R12 の DWG の図形の節の位置が正しくない"); }
@@ -197,13 +197,13 @@ impl<'a> Ctx<'a> {
         for &(name, at, cs, real) in HEADER_VARS.iter() {
             if at + (if real { 8 * cs.len() } else { 2 }) > head_end { continue; }
             let old_ok = matches!(name, L_LIMMIN | L_LIMMAX | L_LTSCALE | L_TEXTSIZE);
-            if self.gen < 6 && !old_ok { continue; }
-            if self.gen < 6 && (name == L_LTSCALE || name == L_TEXTSIZE) && !(rd_f64(d, at) > 0.0) { continue; }
+            if self.generation < 6 && !old_ok { continue; }
+            if self.generation < 6 && (name == L_LTSCALE || name == L_TEXTSIZE) && !(rd_f64(d, at) > 0.0) { continue; }
             if (name == L_EXTMIN || name == L_EXTMAX) && !ext_ok { continue; }
             out.push(lit(9, name));
             for (k, &c) in cs.iter().enumerate() { out.push(num(c, if real { rd_f64(d, at + 8 * k) } else { rd_i16(d, at) as f64 })); }
         }
-        if self.gen >= 6 {
+        if self.generation >= 6 {
             for &(name, at, span) in TIME_VARS.iter() {
                 if at + 8 > head_end { continue; }
                 let dd = rd_i32(d, at); let ms = rd_i32(d, at + 4);
@@ -357,7 +357,7 @@ impl<'a> Ctx<'a> {
         let size = rd_u16(d, at) as u64; let count = rd_u16(d, at + 2) as u64; let start = rd_u32(d, at + 6) as u64;
         if count == 0 { return Vec::new(); }
         if size < 35 || count > self.item_max || start + size * count > d.len() as u64 {
-            self.warns.push("DwgR12Reader.readTable", format!("{} の表の位置か大きさが正しくない", name));
+            self.warns.push("DwgR12Reader.readTable", format!("{name} の表の位置か大きさが正しくない"));
             return Vec::new();
         }
         let (size, start) = (size as usize, start as usize);
@@ -415,11 +415,11 @@ impl<'a> Ctx<'a> {
             let kind = d[at] as u32;
             let size = rd_u16(d, at + 2) as usize;
             if size < self.crc + 8 || at + size > st + sz {
-                self.warns.push("DwgR12Reader.walk", format!("記録の大きさが正しくない ({}, 位置 0x{:x})", size, at));
+                self.warns.push("DwgR12Reader.walk", format!("記録の大きさが正しくない ({size}, 位置 0x{at:x})"));
                 break;
             }
             off += size as u64;
-            if kind & 0x7f == 18 && self.gen >= 6 {   // JUMP (R10 より前の 18 は POLYLINE)
+            if kind & 0x7f == 18 && self.generation >= 6 {   // JUMP (R10 より前の 18 は POLYLINE)
                 if kind & 0x80 != 0 { continue; }
                 let raw = rd_u32(d, at + 4);
                 let flag = raw >> 24;
@@ -434,17 +434,17 @@ impl<'a> Ctx<'a> {
                     if to.is_none() { to = Some((SEC_MAIN, raw as u64)); }
                 }
                 let Some((ns, no)) = to else {
-                    self.warns.push("DwgR12Reader.walk", format!("JUMP の行き先の印が正しくない (0x{:x})", flag));
+                    self.warns.push("DwgR12Reader.walk", format!("JUMP の行き先の印が正しくない (0x{flag:x})"));
                     break;
                 };
                 s = ns; off = no;
                 continue;
             }
             if kind & 0x80 != 0 { continue; }   // 消した図形
-            let name = if self.gen < 6 { old_kinds(kind).or_else(|| kinds(kind)) } else { kinds(kind) };
+            let name = if self.generation < 6 { old_kinds(kind).or_else(|| kinds(kind)) } else { kinds(kind) };
             let name = match name {
                 Some(L_SHAPE) => { self.skip_kind("SHAPE".into()); continue; }
-                None => { self.skip_kind(format!("種類 {}", kind)); continue; }
+                None => { self.skip_kind(format!("種類 {kind}")); continue; }
                 Some(n) => n,
             };
             match self.entity(name, at, size) {
@@ -472,7 +472,7 @@ impl<'a> Ctx<'a> {
             b: B { d, pos: at + 8, end: at + size - self.crc },
             rec,
             opts: rd_u16(d, at + 6) as u32,
-            old: self.gen < 6,
+            old: self.generation < 6,
             elev: 0.0,
             no_elev: matches!(name, L_LINE | L_POINT | L_3DFACE | L_3DLINE),
         };
@@ -663,18 +663,18 @@ fn repeats(ar: &mut Vec<C>, recs: Vec<Rec>, out: &mut Vec<Vec<Rec>>) -> Vec<Rec>
 
 /// R12 以前の DWG を読む。gen は形の世代 (dwg-r12.ts の DWG_OLD_GEN: 1 = AutoCAD 1.x、2 = 2.x、3 = 2.6、4 = R9、6 = R10・R11 試作、9 = R11/R12)、
 /// item_max は件数の上限 (limits.ts の DWG_ITEM_COUNT)。0 = 読めた、1 = 読めない (RESULT が知らせ)
-#[no_mangle]
-pub unsafe extern "C" fn dwg_r12(data: *const u8, len: usize, gen: u32, item_max: u32) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dwg_r12(data: *const u8, len: usize, generation: u32, item_max: u32) -> u32 { unsafe {
     let d = bytes(data, len);
-    let r11 = gen >= 9;
+    let r11 = generation >= 9;
     let mut cx = Ctx {
-        d, gen, r11, crc: if r11 { 2 } else { 0 }, pad: if r11 { 2 } else { 0 }, item_max: item_max as u64,
+        d, generation, r11, crc: if r11 { 2 } else { 0 }, pad: if r11 { 2 } else { 0 }, item_max: item_max as u64,
         tables: Default::default(), sections: [(0, 0); 3], skipped: Vec::new(), budget: i64::MAX,
         warns: Warns { list: Vec::new(), extra: 0 }, r1_kind: (0, 0),
         ar: Vec::new(), order: Vec::new(), tmp: Vec::with_capacity(64), seen: Vec::new(), seen_list: Vec::new(),
     };
     let mut codes: Vec<C> = Vec::new();
-    let out = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let out = &mut *(&raw mut crate::OUT_F64);
     out.clear();
     match cx.read(&mut codes) {
         Err(m) => {
@@ -703,5 +703,5 @@ pub unsafe extern "C" fn dwg_r12(data: *const u8, len: usize, gen: u32, item_max
             0
         }
     }
-}
+}}
 

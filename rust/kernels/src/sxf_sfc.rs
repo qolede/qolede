@@ -37,7 +37,7 @@ fn strip_quotes(s: &str) -> &str {
 /// parseInt(s) (基数を渡さない形: 前の空白を飛ばし、符号、0x・0X なら 16 進、ほかは 10 進。数字が無ければ NaN)
 pub(crate) fn parse_int(s: &str) -> f64 {
     let b = s.as_bytes();
-    let t = if b.first().map_or(true, |&c| c > b' ' && c < 0x80) { b } else { s.trim_start_matches(js_ws).as_bytes() };
+    let t = if b.first().is_none_or(|&c| c > b' ' && c < 0x80) { b } else { s.trim_start_matches(js_ws).as_bytes() };
     let n = t.len();
     let mut i = 0;
     let mut neg = false;

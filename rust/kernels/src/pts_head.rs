@@ -28,8 +28,8 @@ fn point_rgb_at(pdrf: u32) -> Option<usize> { match pdrf { 2 => Some(20), 3 | 5 
 /// lasHeader
 /// # Safety
 /// data は len バイト
-#[no_mangle]
-pub unsafe extern "C" fn las_head(data: *const u8, len: usize, file_size: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn las_head(data: *const u8, len: usize, file_size: f64) -> u32 { unsafe {
     let b = bytes(data, len);
     if b.len() < 227 || ascii(b, 0, 4) != Some(b"LASF") { crate::OUT_F64 = Vec::new(); return 1; }
     let (major, minor) = (b[24] as u32, b[25] as u32);
@@ -62,7 +62,7 @@ pub unsafe extern "C" fn las_head(data: *const u8, len: usize, file_size: f64) -
         i += 1;
         nv += 1;
     }
-    if point_len(pdrf).map_or(true, |p| rec_len < p) { crate::OUT_F64 = vec![pdrf as f64, rec_len as f64]; return 2; }
+    if point_len(pdrf).is_none_or(|p| rec_len < p) { crate::OUT_F64 = vec![pdrf as f64, rec_len as f64]; return 2; }
     let mut data_end = file_size;
     if v14 {
         let ev = u64le(b, 235) as f64;
@@ -81,7 +81,7 @@ pub unsafe extern "C" fn las_head(data: *const u8, len: usize, file_size: f64) -
     crate::OUT_F64 = o;
     set_result(pool);
     0
-}
+}}
 
 /// lasCs: VLR の並び (desc = [数, (LASF_Projection か, id, 中身の位置, 長さ)…]) から GeoKey の EPSG か WKT。結果は RESULT の文字 (無ければ空)
 fn cs_scan(b: &[u8], v: &[(bool, u32, usize, usize)]) -> Vec<u8> {
@@ -93,19 +93,19 @@ fn cs_scan(b: &[u8], v: &[(bool, u32, usize, usize)]) -> Vec<u8> {
             let mut i = 0;
             while i < n && 8 + i * 8 + 8 <= l {
                 let o = at + 8 + i * 8;
-                if u16le(b, o) == 3072 && u16le(b, o + 2) == 0 { let val = u16le(b, o + 6); if val > 0 && val < 32767 { return format!("EPSG:{}", val).into_bytes(); } }
+                if u16le(b, o) == 3072 && u16le(b, o + 2) == 0 { let val = u16le(b, o + 6); if val > 0 && val < 32767 { return format!("EPSG:{val}").into_bytes(); } }
                 i += 1;
             }
         }
-        if proj && id == 2112 && wkt.as_ref().map_or(true, |w| w.is_empty()) { wkt = Some(ascii(b, at, l.min(4000)).unwrap_or(&[]).to_vec()); }
+        if proj && id == 2112 && wkt.as_ref().is_none_or(|w| w.is_empty()) { wkt = Some(ascii(b, at, l.min(4000)).unwrap_or(&[]).to_vec()); }
     }
     wkt.unwrap_or_default()
 }
 /// 見出しの VLR の座標系 (las_head と同じ並びを読み直す)
 /// # Safety
 /// data は len バイト
-#[no_mangle]
-pub unsafe extern "C" fn las_cs(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn las_cs(data: *const u8, len: usize) -> u32 { unsafe {
     let b = bytes(data, len);
     if b.len() < 227 { set_result(Vec::new()); return 0; }
     let hdr = u16le(b, 94) as usize;
@@ -121,12 +121,12 @@ pub unsafe extern "C" fn las_cs(data: *const u8, len: usize) -> u32 {
     }
     set_result(cs_scan(b, &v));
     0
-}
+}}
 /// lasEvlrCs の 1 つの EVLR の見出し (60 バイト): [0 飛ばす・1 座標系を読む・-1 やめる, 中身の長さ]。rest = ファイルの残り (見出しの後ろ)
 /// # Safety
 /// data は len バイト
-#[no_mangle]
-pub unsafe extern "C" fn las_evlr(data: *const u8, len: usize, rest: f64, cs_max: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn las_evlr(data: *const u8, len: usize, rest: f64, cs_max: f64) -> u32 { unsafe {
     let b = bytes(data, len);
     if b.len() < 60 { crate::OUT_F64 = vec![-1.0, 0.0]; return 0; }
     let user = ascii(b, 2, 16).unwrap_or(&[]);
@@ -137,22 +137,22 @@ pub unsafe extern "C" fn las_evlr(data: *const u8, len: usize, rest: f64, cs_max
     let want = user == b"LASF_Projection" && (id == 2112 || id == 34735) && lf <= cs_max;
     crate::OUT_F64 = vec![if want { 1.0 } else { 0.0 }, lf, id as f64];
     0
-}
+}}
 /// EVLR の中身 1 つ (id) の座標系
 /// # Safety
 /// data は len バイト
-#[no_mangle]
-pub unsafe extern "C" fn las_evlr_cs(data: *const u8, len: usize, id: u32) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn las_evlr_cs(data: *const u8, len: usize, id: u32) -> u32 { unsafe {
     let b = bytes(data, len);
     set_result(cs_scan(b, &[(true, id, 0, b.len())]));
     0
-}
+}}
 
 /// colScaleOf (色の枠: 0 = 8 ビット、8 = 16 ビット、色の無い点形式は 1)
 /// # Safety
 /// data は len バイト
-#[no_mangle]
-pub unsafe extern "C" fn las_col_scale(data: *const u8, len: usize, pdrf: u32, rec_len: usize, probe: usize) -> f64 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn las_col_scale(data: *const u8, len: usize, pdrf: u32, rec_len: usize, probe: usize) -> f64 { unsafe {
     let b = bytes(data, len);
     let Some(rgb) = point_rgb_at(pdrf) else { return 1.0 };
     if rec_len == 0 { return 0.0; }
@@ -163,7 +163,7 @@ pub unsafe extern "C" fn las_col_scale(data: *const u8, len: usize, pdrf: u32, r
         m = m.max(u16le(b, o)).max(u16le(b, o + 2)).max(u16le(b, o + 4));
     }
     if m > 255 { 8.0 } else { 0.0 }
-}
+}}
 
 // ---- LAS 1.5 の知らせ (lasNotes) ----
 fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {   // 年月日 (月は 1 始まり) を 1970-01-01 からの日数に
@@ -207,8 +207,8 @@ fn iso19(ms: i64) -> (i64, String) {   // ミリ秒から (年, "YYYY-MM-DD hh:m
 /// lasNotes → RESULT (JSON の文字の並び)
 /// # Safety
 /// data は len バイト
-#[no_mangle]
-pub unsafe extern "C" fn las_notes(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn las_notes(data: *const u8, len: usize) -> u32 { unsafe {
     let b = bytes(data, len);
     let mut out: Vec<String> = Vec::new();
     (|| {
@@ -216,7 +216,7 @@ pub unsafe extern "C" fn las_notes(data: *const u8, len: usize) -> u32 {
         let (major, minor, hdr, pdrf) = (b[24], b[25], u16le(b, 94), (b[104] & 0x3f) as u32);
         if major != 1 || minor < 5 { return; }
         let ge = u16le(b, 6);
-        if pdrf < 6 { out.push(format!("LAS 1.5 では点形式 {} は無効です (1.5 は点形式 6〜10)。読めるので表示しています", pdrf)); }
+        if pdrf < 6 { out.push(format!("LAS 1.5 では点形式 {pdrf} は無効です (1.5 は点形式 6〜10)。読めるので表示しています")); }
         if ge & 0x10 == 0 { out.push("LAS 1.5 では座標系を WKT で書く決まりですが、見出しの WKT の印 (Global Encoding の bit 4) がありません".into()); }
         if hdr < 393 || b.len() < 393 { return; }
         let (t_max, t_min, off) = (f64le(b, 375), f64le(b, 383), u16le(b, 391));
@@ -235,4 +235,4 @@ pub unsafe extern "C" fn las_notes(data: *const u8, len: usize) -> u32 {
     j.raw("]");
     set_result(j.s.into_bytes());
     0
-}
+}}

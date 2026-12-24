@@ -98,7 +98,7 @@ pub(crate) fn guess_decode(b: &[u8]) -> S {
     let mut ascii = true; let mut esc = false;
     for &c in b { if c >= 0x80 { ascii = false; break; } if c == 0x1b { esc = true; } }
     if ascii {
-        if esc { if let Some(r) = td(b, &s("iso-2022-jp"), false) { return r; } }
+        if esc && let Some(r) = td(b, &s("iso-2022-jp"), false) { return r; }
         return latin1(b);
     }
     if let Some(r) = td(b, &s("utf-8"), true) { return r; }
@@ -181,7 +181,7 @@ fn decode_header(raw: &[u16]) -> S {
         let cs_all = &raw[ca..cb];
         let cs: S = match find(cs_all, 42) { Some(k) => cs_all[..k].to_vec(), None => cs_all.to_vec() };
         let b = if kind == 66 || kind == 98 { decode_b64(raw[da..db].iter().map(|&c| c as u32), db - da) } else { decode_qp(&raw[da..db], true) };
-        if let Some((pc, _)) = &pend { if lower(pc) != lower(&cs) { flush(&mut out, &mut pend); } }
+        if let Some((pc, _)) = &pend && lower(pc) != lower(&cs) { flush(&mut out, &mut pend); }
         if pend.is_none() { pend = Some((cs.clone(), Vec::new())); }
         let pb = &mut pend.as_mut().unwrap().1;
         let k = pb.len();
@@ -259,12 +259,11 @@ fn parse_params(raw: &[u16]) -> (S, Params) {
             let pos = match ext.iter().position(|e| e.0 == name) { Some(x) => x, None => { ext.push((name.clone(), S::new(), Vec::new())); ext.len() - 1 } };
             if star && idx == 0.0 {
                 // /^([^']*)'[^']*'(.*)$/
-                if let Some(a) = find(&v, 39) {
-                    if let Some(b) = find(&v[a + 1..], 39) {
+                if let Some(a) = find(&v, 39)
+                    && let Some(b) = find(&v[a + 1..], 39) {
                         let rest = &v[a + 1 + b + 1..];
                         if !rest.iter().any(|&c| line_term(c)) { ext[pos].1 = v[..a].to_vec(); v = rest.to_vec(); }
                     }
-                }
             }
             ext[pos].2.push((idx, v, star));
         } else { pset(&mut plain, name, v); }
@@ -326,9 +325,8 @@ fn parse_header_block(h: &[u8]) -> Vec<(S, Vec<S>)> {
             c.push(32); c.extend(latin1(btrim(ln)));
         } else {
             put(&mut out, &mut cur);
-            if let Some(k) = ln.iter().position(|&c| c == 58) {
-                if k > 0 && !ln[..k].iter().any(|&c| latin1_space(c)) { cur = Some((lower(&latin1(&ln[..k])), latin1(btrim(&ln[k + 1..])))); }
-            }
+            if let Some(k) = ln.iter().position(|&c| c == 58)
+                && k > 0 && !ln[..k].iter().any(|&c| latin1_space(c)) { cur = Some((lower(&latin1(&ln[..k])), latin1(btrim(&ln[k + 1..])))); }
         }
         match nl { Some(p) => at = p + 1, None => break }
     }
@@ -362,7 +360,7 @@ fn split_multipart(u: &[u8], from: usize, to: usize, boundary: &[u16]) -> Vec<(u
         start = Some(j + 1);
         i = j + 1;
     }
-    if let Some(st) = start { if st < to { out.push((st, to)); } }
+    if let Some(st) = start && st < to { out.push((st, to)); }
     out
 }
 
@@ -381,7 +379,7 @@ fn parse(cx: &mut Ctx, u: &[u8], buf: usize, off: usize, from: usize, to: usize,
     let me = cx.parts.len();
     let (he, bs) = split_head(u, from, to);
     let headers = parse_header_block(&u[from..he]);
-    let one = |k: &str| -> S { headers.iter().find(|e| is(&e.0, k)).map(|e| e.1[0].clone()).unwrap_or_default() };
+    let one = |k: &str| -> S { headers.iter().find(|e| is(&e.0, k)).map_or_default(|e| e.1[0].clone()) };
     let (ctv, ctp) = parse_params(&one("content-type"));
     let (cdv, cdp) = parse_params(&one("content-disposition"));
     let ty = if type_ok(&ctv) { ctv } else { s(def) };
@@ -422,13 +420,13 @@ fn push_s(o: &mut Vec<f64>, u: &[u16]) { let (p, l) = text_push_u16(u); o.push(p
 /// MIME の文書を読む。OUT_F64 = [部分の数, 部分…, 戻した中身の数, (位置, 長さ)…]。部分は [親, 種類, 引数の数, (名前, 値)…, disposition,
 /// filename, Content-ID, Content-Location, 中身の置き場, 始まり, 長さ, 見出しの数, (名前, 値の数, 値…)…] (文字は (位置, 長さ) で OUT_TEXT)。
 /// 戻した中身は RESULT につないで置く
-#[no_mangle]
-pub unsafe extern "C" fn mime_parse(p: *const u8, n: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mime_parse(p: *const u8, n: usize) -> i32 { unsafe {
     let src = bytes(p, n);
     text_clear();
     let mut cx = Ctx { parts: Vec::new(), arena: Vec::new(), count: 0 };
     parse(&mut cx, src, 0, 0, 0, src.len(), 0, "text/plain", -1.0);
-    let o = &mut *std::ptr::addr_of_mut!(OUT_F64);
+    let o = &mut *(&raw mut OUT_F64);
     o.clear();
     o.push(cx.parts.len() as f64);
     for pt in &cx.parts {
@@ -446,7 +444,7 @@ pub unsafe extern "C" fn mime_parse(p: *const u8, n: usize) -> i32 {
     for a in &cx.arena { o.push(res.len() as f64); o.push(a.len() as f64); res.extend_from_slice(a); }
     set_result(res);
     cx.parts.len() as i32
-}
+}}
 
 /// decodeFlowed
 fn decode_flowed(t: &[u16], del_sp: bool) -> S {
@@ -455,7 +453,7 @@ fn decode_flowed(t: &[u16], del_sp: bool) -> S {
     let mut flowed = false; let mut depth = 0usize;
     let mut at = 0usize;
     while at <= t.len() {
-        let end = t[at..].iter().position(|&c| c == 10).map(|p| at + p).unwrap_or(t.len());
+        let end = t[at..].iter().position(|&c| c == 10).map_or(t.len(), |p| at + p);
         let line = &t[at..end];
         let mut q = 0; while q < line.len() && line[q] == 0x3e { q += 1; }
         let content = &line[if line.get(q) == Some(&0x20) { q + 1 } else { q }..];
@@ -478,8 +476,8 @@ fn decode_flowed(t: &[u16], del_sp: bool) -> S {
 /// 文字の関数。s は JS の文字列 (UTF-16 の単位で sn 個)。op: 0 decodeHeader(s)、1 parseParams(s) (OUT_F64 = [値, 引数の数, (名前, 値)…])、
 /// 2 charsetLabel(s)、3 decodeCharset(d, s)、4 guessDecode(d)、5 partText (s = charset・type・format・delsp をつないだもの、長さは a・b・c)、
 /// 6 decodeQP(s, a) と 7 decodeBase64(s) (RESULT にバイト)、8 decodeBase64Bytes(d) (RESULT)、9 decodeFlowed(s, a)。文字は OUT_TEXT (位置 0 から)
-#[no_mangle]
-pub unsafe extern "C" fn mime_str(op: u32, d: *const u8, dn: usize, sp: *const u16, sn: usize, a: usize, b: usize, c: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mime_str(op: u32, d: *const u8, dn: usize, sp: *const u16, sn: usize, a: usize, b: usize, c: usize) -> i32 { unsafe {
     let data = bytes(d, dn);
     let st: &[u16] = if sn == 0 { &[] } else { std::slice::from_raw_parts(sp, sn) };
     text_clear();
@@ -487,7 +485,7 @@ pub unsafe extern "C" fn mime_str(op: u32, d: *const u8, dn: usize, sp: *const u
         0 => decode_header(st),
         1 => {
             let (v, ps) = parse_params(st);
-            let o = &mut *std::ptr::addr_of_mut!(OUT_F64);
+            let o = &mut *(&raw mut OUT_F64);
             o.clear();
             push_s(o, &v);
             o.push(ps.len() as f64);
@@ -517,4 +515,4 @@ pub unsafe extern "C" fn mime_str(op: u32, d: *const u8, dn: usize, sp: *const u
     };
     text_push_u16(&out);
     out.len() as i32
-}
+}}

@@ -360,7 +360,7 @@ pub(crate) fn json_str(s: &mut String, t: &[u16]) {   // 文字を JSON の文�
     for &c in t {
         match c {
             0x22 => s.push_str("\\\""), 0x5C => s.push_str("\\\\"),
-            0..=0x1F | 0xD800..=0xDFFF => { let _ = write!(s, "\\u{:04x}", c); }
+            0..=0x1F | 0xD800..=0xDFFF => { let _ = write!(s, "\\u{c:04x}"); }
             _ => s.push(char::from_u32(c as u32).unwrap_or('\u{FFFD}')),
         }
     }

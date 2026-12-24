@@ -115,7 +115,7 @@ fn tol_cell_text(s: &[u16]) -> Vec<u16> {
     while i < t.len() {
         if t[i] == b'\\' as u16 && i + 1 < t.len() && is_alpha(t[i + 1]) {
             let mut j = i + 2;
-            while j < t.len() && ![b';', b'\\', b'{', b'}'].iter().any(|&c| t[j] == c as u16) { j += 1; }
+            while j < t.len() && !b";\\{}".iter().any(|&c| t[j] == c as u16) { j += 1; }
             if j < t.len() && t[j] == b';' as u16 { i = j + 1; continue; }
         }
         u.push(t[i]);
@@ -269,7 +269,7 @@ fn underlay(o: &mut Out, d: &[f64], typ: &[u16], file: Option<&[u16]>) {   // PD
     }
     label.extend(u16s("] "));
     if let Some(f) = file.filter(|f| !f.is_empty()) {
-        let cut = f.iter().rposition(|&c| c == b'\\' as u16 || c == b'/' as u16).map(|p| p + 1).unwrap_or(0);
+        let cut = f.iter().rposition(|&c| c == b'\\' as u16 || c == b'/' as u16).map_or(0, |p| p + 1);
         label.extend_from_slice(&f[cut..]);
     }
     let h = js_max(sy.abs(), 1e-9) * 0.2;
@@ -473,11 +473,11 @@ fn mtext_bg(o: &mut Out, d: &[f64], text: &[u16]) {
     o.o.extend_from_slice(&boxes);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn cad_annot_build(kind: u32, ptr: *const f64, n: usize, tp: *const u16, tn: isize) {   // 注記図形 (kind) を作って出力に出す (tn が負なら文字なし)
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_annot_build(kind: u32, ptr: *const f64, n: usize, tp: *const u16, tn: isize) { unsafe {   // 注記図形 (kind) を作って出力に出す (tn が負なら文字なし)
     let d = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
     let t: Option<&[u16]> = if tn < 0 { None } else if tn == 0 { Some(&[][..]) } else { Some(std::slice::from_raw_parts(tp, tn as usize)) };
-    let ov = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let ov = &mut *(&raw mut crate::OUT_F64);
     ov.clear();
     let mut o = Out { o: ov, s: Vec::new(), next: 1e6 };
     let tx = t.unwrap_or(&[]);
@@ -509,4 +509,4 @@ pub unsafe extern "C" fn cad_annot_build(kind: u32, ptr: *const f64, n: usize, t
     }
     let s = std::mem::take(&mut o.s);
     crate::set_result(s.iter().flat_map(|c| c.to_le_bytes()).collect());
-}
+}}

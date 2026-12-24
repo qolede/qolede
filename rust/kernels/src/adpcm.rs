@@ -84,8 +84,8 @@ fn ms_block(b: &[u8], ch: usize, spb: f64, coefs: &[(i32, i32)], out: &mut Vec<i
 }
 
 /// kind: 0x11 = IMA ADPCM、0x02 = Microsoft ADPCM。coefs は MS ADPCM の係数の組 (i32 の 2 つずつ、ncoef 組)
-#[no_mangle]
-pub unsafe extern "C" fn adpcm(data: *const u8, len: usize, align: usize, kind: u32, ch: usize, spb: f64, coefs: *const i32, ncoef: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn adpcm(data: *const u8, len: usize, align: usize, kind: u32, ch: usize, spb: f64, coefs: *const i32, ncoef: usize) -> u32 { unsafe {
     if align == 0 || ch == 0 { set_result(Vec::new()); return 0; }
     let s = bytes(data, len);
     let co: Vec<(i32, i32)> = if ncoef == 0 { vec![(0, 0)] } else { (0..ncoef).map(|i| (*coefs.add(2 * i), *coefs.add(2 * i + 1))).collect() };
@@ -101,4 +101,4 @@ pub unsafe extern "C" fn adpcm(data: *const u8, len: usize, align: usize, kind: 
     for x in out { v.extend_from_slice(&x.to_le_bytes()); }
     set_result(v);
     0
-}
+}}

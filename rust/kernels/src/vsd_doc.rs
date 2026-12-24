@@ -81,7 +81,7 @@ fn prec12_fast(v: f64) -> Option<S> {
     else {
         o.push_str(&ds[..1]);
         if k > 1 { o.push('.'); o.push_str(&ds[1..]); }
-        o.push('e'); o.push(if nn - 1 >= 0 { '+' } else { '-' }); o.push_str(&(nn - 1).abs().to_string());
+        o.push('e'); o.push(if nn > 0 { '+' } else { '-' }); o.push_str(&(nn - 1).abs().to_string());
     }
     Some(u(&o))
 }
@@ -106,7 +106,7 @@ fn prec12(v: f64) -> f64 {
     let t = format!("{}{}.{}e{}", if v < 0.0 { "-" } else { "" }, d[0] as char, std::str::from_utf8(&d[1..]).unwrap_or("0"), e);
     t.parse().unwrap_or(v)
 }
-fn hex2(n: u8) -> String { format!("{:02X}", n) }   // 1 バイトを大文字 2 桁の 16 進にする
+fn hex2(n: u8) -> String { format!("{n:02X}") }   // 1 バイトを大文字 2 桁の 16 進にする
 fn rgb(c: [u8; 4]) -> S { u(&format!("#{}{}{}", hex2(c[0]), hex2(c[1]), hex2(c[2]))) }   // 色を #rrggbb に
 /// 文字の並び (UTF-16LE、または版 6 の ANSI。日本語の書体なら Shift_JIS)。NUL の前まで
 fn decode_text(b: &[u8], utf16: bool, sjis: bool) -> S {
@@ -149,7 +149,7 @@ type Cells = OMap<S>;   // セルの名前 → 値
 struct Row { t: S, cells: Cells }   // 節の行 1 つ (型とセル)
 struct Sec { n: S, ix: S, cells: Cells, rows: OMap<Row> }
 fn sec<'a>(secs: &'a mut OMap<Sec>, n: &str, ix: &str) -> &'a mut Sec {   // 節の表から「名前:番号」の節を取り出す (無ければ作る)
-    let k = u(&format!("{}:{}", n, ix));
+    let k = u(&format!("{n}:{ix}"));
     secs.entry(k, || Sec { n: u(n), ix: u(ix), cells: OMap::new(), rows: OMap::new() })
 }
 fn row<'a>(s: &'a mut Sec, key: &str, t: &str) -> &'a mut Row { s.rows.entry(u(key), || Row { t: u(t), cells: OMap::new() }) }   // 節の行 key を取り出す (無ければ型 t で作る)
@@ -213,9 +213,8 @@ impl Tree<'_> {
         let mut done: std::collections::HashSet<i64> = Default::default();
         for &(i, p) in &ptrs { if first(p.typ) { done.insert(i); let st = self.open(p, i as usize, depth + 1)?; out.push(st); } }
         for &j in &order {
-            if let Some(&(_, p)) = ptrs.iter().find(|(i, _)| *i == j as i64) {
-                if !done.contains(&(j as i64)) { done.insert(j as i64); let st = self.open(p, j as usize, depth + 1)?; out.push(st); }
-            }
+            if let Some(&(_, p)) = ptrs.iter().find(|(i, _)| *i == j as i64)
+                && !done.contains(&(j as i64)) { done.insert(j as i64); let st = self.open(p, j as usize, depth + 1)?; out.push(st); }
         }
         for &(i, p) in &ptrs { if !done.contains(&i) { done.insert(i); let st = self.open(p, i as usize, depth + 1)?; out.push(st); } }
         Ok(())
@@ -593,7 +592,7 @@ fn civil(z: i64) -> (i64, i64, i64) {
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     (if m <= 2 { y + 1 } else { y }, m, d)
 }
-fn p2(n: i64) -> String { format!("{:02}", n) }   // 数を 2 桁のゼロ埋めの文字にする
+fn p2(n: i64) -> String { format!("{n:02}") }   // 数を 2 桁のゼロ埋めの文字にする
 fn field_text(f: &FieldRaw, base: Option<&FieldRaw>) -> S {   // 差し込みの項目を画面に出す文字にする。書式が無ければ元の項目 base のものを使い、日付・時刻の名前なら日付・時刻の文字に直す
     if let Some(s) = &f.str { return s.clone(); }
     let v = f.v;
@@ -601,19 +600,18 @@ fn field_text(f: &FieldRaw, base: Option<&FieldRaw>) -> S {   // 差し込みの
     let mut fmt_no = if f.fmt >= 0.0 { f.fmt } else if let Some(b) = base.filter(|b| b.str.is_none() && b.fmt >= 0.0) { b.fmt } else { -1.0 };
     let name = f.fmt_name.clone().or_else(|| base.and_then(|b| b.fmt_name.clone()));
     let (mut is_date, mut is_time) = (false, false);
-    if fmt_no < 0.0 {
-        if let Some(nm) = &name {
+    if fmt_no < 0.0
+        && let Some(nm) = &name {
             // n = name.replace(/"[^"]*"/g, '')
             let mut n: S = Vec::new();
             let mut i = 0;
             while i < nm.len() {
-                if nm[i] == '"' as u16 { if let Some(j) = nm[i + 1..].iter().position(|&c| c == '"' as u16) { i += j + 2; continue; } }
+                if nm[i] == '"' as u16 && let Some(j) = nm[i + 1..].iter().position(|&c| c == '"' as u16) { i += j + 2; continue; }
                 n.push(nm[i]); i += 1;
             }
             let has = |cs: &[char]| n.iter().any(|&c| cs.iter().any(|&x| x as u16 == c));
             if has(&['y', 'd', 'Y', 'D']) && has(&['M']) { is_date = true; } else if has(&['h', 'H']) { is_time = true; } else { fmt_no = 0.0; }
         }
-    }
     if fmt_no < 0.0 && f.ct == 40 { is_date = true; }
     if fmt_no < 0.0 && !is_date && !is_time { return Vec::new(); }
     let fno = fmt_no;
@@ -742,7 +740,7 @@ fn read_shape(f: &Forest, n: usize, id: f64, ctx: &mut Ctx) -> Option<(usize, u3
     let mut gi = 0usize;
     let mut data: HashMap<u32, S> = HashMap::new();
     fn walk_data(f: &Forest, k: usize, data: &mut HashMap<u32, S>) {   // 形のデータのチャンク (0xd1) を木をたどって集め、id ごとの式の文字にする
-        if f.c(k).typ == 0xd1 { if let Some(d) = shape_data(f.d(k)) { data.insert(f.c(k).id, d); } }
+        if f.c(k).typ == 0xd1 && let Some(d) = shape_data(f.d(k)) { data.insert(f.c(k).id, d); }
         for &x in &f.nodes[k].kids { walk_data(f, x, data); }
     }
     for &k in &f.nodes[n].kids { walk_data(f, k, &mut data); }
@@ -761,7 +759,7 @@ fn read_shape(f: &Forest, n: usize, id: f64, ctx: &mut Ctx) -> Option<(usize, u3
                 let ix = gi.to_string(); gi += 1;
                 let g = sec(&mut s.sections, "Geometry", &ix);
                 for &rr in &f.nodes[k].kids { geom_row(f.c(rr), f.d(rr), g, &data, ctx); }
-                if g.rows.len() == 0 && g.cells.len() == 0 { s.sections.delete(&u(&format!("Geometry:{}", ix))); }
+                if g.rows.len() == 0 && g.cells.len() == 0 { s.sections.delete(&u(&format!("Geometry:{ix}"))); }
             }
             0x0e => { text_bytes = Some(sub(d, 8.min(d.len()) as i64, d.len() as i64 - c.trailer as i64)); }
             0x69 => {
@@ -872,14 +870,13 @@ fn shapes_of(nodes: &[(usize, usize, f64)], forests: &[Forest], ctx: &mut Ctx, l
     sort_by(&mut top, &ord, &ctx.shapes);
     for &(fi, n, id) in nodes {
         if shape_t(forests[fi].c(n).typ).is_none() { continue; }
-        if let Some(&sh) = by_map.get(&id.to_bits()) {
-            if ctx.shapes[sh].children.len() > 1 {
+        if let Some(&sh) = by_map.get(&id.to_bits())
+            && ctx.shapes[sh].children.len() > 1 {
                 let o = shape_order(&kids_of(fi, n), forests);
                 let mut ch = std::mem::take(&mut ctx.shapes[sh].children);
                 sort_by(&mut ch, &o, &ctx.shapes);
                 ctx.shapes[sh].children = ch;
             }
-        }
     }
     let _ = by_id;
     (top, all)
@@ -909,7 +906,7 @@ fn name_index(list: &Stream, names: &HashMap<usize, S>) -> HashMap<u32, S> {   /
         let n = (r.u32()? as i64).min(r.left().div_euclid(13));
         for _ in 0..n.max(0) {
             let nid = r.u32()?; r.u32()?; let el = r.u32()?; r.skip(1)?;
-            if let Some(nm) = names.get(&(nid as usize)) { if !nm.is_empty() { out.insert(el, nm.clone()); } }
+            if let Some(nm) = names.get(&(nid as usize)) && !nm.is_empty() { out.insert(el, nm.clone()); }
         }
         Ok(())
     })();
@@ -942,8 +939,8 @@ static mut FOREIGN: Vec<u8> = Vec::new();
 
 /// VisioDocument ストリームを読む。lims = [ストリームの数, ほどいた大きさ, チャンクの数, 式の点の数, 図形の数, マスターの数, ページの数]。
 /// 結果は JSON (RESULT)。{"err": "range" か "error", "msg"} か {v, colors, fonts, styles, shapes, masters, pages, notes, cut}。貼った画像は vsd_doc_bytes
-#[no_mangle]
-pub unsafe extern "C" fn vsd_doc(p: *const u8, n: usize, lims: *const f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vsd_doc(p: *const u8, n: usize, lims: *const f64) { unsafe {
     let b: &[u8] = if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) };
     let l = std::slice::from_raw_parts(lims, 7);
     let out = match read(b, l) {
@@ -954,9 +951,9 @@ pub unsafe extern "C" fn vsd_doc(p: *const u8, n: usize, lims: *const f64) {
         }
     };
     crate::set_result(out.into_bytes());
-}
-#[no_mangle]
-pub unsafe extern "C" fn vsd_doc_bytes() { crate::set_result(std::mem::take(&mut *std::ptr::addr_of_mut!(FOREIGN))); }   // 貼った画像のバイト列を結果の置き場に出す (中身を渡して空にする)
+}}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vsd_doc_bytes() { unsafe { crate::set_result(std::mem::take(&mut *(&raw mut FOREIGN))); }}   // 貼った画像のバイト列を結果の置き場に出す (中身を渡して空にする)
 
 fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {   // VisioDocument ストリーム全体を読む入口。ストリームの木を開き、色の表・書体・スタイル・マスター・ページ・図形を集めて Out にする (短すぎれば致命的な例外)
     if u8s.len() < 0x36 { return Err(E::Fatal("VisioDocument が短すぎます")); }
@@ -1011,8 +1008,8 @@ fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {   // VisioDocument ストリ�
     // スタイル
     let mut styles: Vec<Style> = Vec::new();
     let mut style_at: HashMap<u32, usize> = HashMap::new();
-    if let Some(ss) = find(0x1a) {
-        if let Some(cs) = &ss.chunks {
+    if let Some(ss) = find(0x1a)
+        && let Some(cs) = &ss.chunks {
             let (f, roots) = Forest::new(cs, &ss.data);
             for &rt in &roots {
                 for &n in &f.nodes[rt].kids {
@@ -1033,7 +1030,6 @@ fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {   // VisioDocument ストリ�
                 }
             }
         }
-    }
     let names = names_of(find(0x32), version);
     // マスター
     let mut masters: Vec<Master> = Vec::new();
@@ -1076,10 +1072,10 @@ fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {   // VisioDocument ストリ�
         if pn as f64 > l[6] { notes.push(u(&format!("ページが多いため、{} 枚までを表示しています。", js_num_str(l[6])))); break; }
         let (f, roots) = Forest::new(cs, &ps.data);
         let root = roots.iter().copied().find(|&r| f.c(r).typ == 0x15);
-        let mut page = Page { id: ps.idx, name: pnames.get(&(ps.idx as u32)).cloned().unwrap_or_else(|| u(&format!("ページ {}", pn))), background: ps.ptr.format & 1 == 0, back: None, cells: OMap::new(), sections: OMap::new(), shapes: Vec::new() };
+        let mut page = Page { id: ps.idx, name: pnames.get(&(ps.idx as u32)).cloned().unwrap_or_else(|| u(&format!("ページ {pn}"))), background: ps.ptr.format & 1 == 0, back: None, cells: OMap::new(), sections: OMap::new(), shapes: Vec::new() };
         if let Some(root) = root {
             let mut r = R::new(f.d(root), 0);
-            if r.skip(8).is_ok() { if let Ok(bp) = r.u32() { page.back = id_or_null(bp); } }
+            if r.skip(8).is_ok() && let Ok(bp) = r.u32() { page.back = id_or_null(bp); }
             if page.back == Some(ps.idx as u32) && ps.idx as u64 == page.back.unwrap() as u64 { page.back = None; }
             let kids = f.nodes[root].kids.clone();
             let sheet = kids.iter().copied().find(|&k| f.c(k).typ == 0x46);
@@ -1127,7 +1123,7 @@ fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {   // VisioDocument ストリ�
     for m in &masters { for &sh in &m.shapes { fill(sh, None, 0, &mut ctx, &masters, &master_at); } }
     for p in &pages { for &sh in &p.shapes { fill(sh, None, 0, &mut ctx, &masters, &master_at); } }
     let ids: Vec<usize> = pages.iter().map(|p| p.id).collect();
-    for p in pages.iter_mut() { if let Some(b) = p.back { if !ids.iter().any(|&q| q as u64 == b as u64) { p.back = None; } } }
+    for p in pages.iter_mut() { if let Some(b) = p.back && !ids.iter().any(|&q| q as u64 == b as u64) { p.back = None; } }
     let cut = ctx.count > ctx.lim_shapes;
     // JSON
     let mut o = String::from("{\"v\":");
@@ -1173,6 +1169,6 @@ fn read(u8s: &[u8], l: &[f64]) -> Result<Out, E> {   // VisioDocument ストリ�
     o.push_str("],\"cut\":");
     o.push_str(if cut { "true" } else { "false" });
     o.push('}');
-    unsafe { *std::ptr::addr_of_mut!(FOREIGN) = std::mem::take(&mut ctx.foreign); }
+    unsafe { FOREIGN = std::mem::take(&mut ctx.foreign); }
     Ok(Out { json: o })
 }

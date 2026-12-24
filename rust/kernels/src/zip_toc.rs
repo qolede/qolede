@@ -110,8 +110,8 @@ fn aes_info(extra: &[u8]) -> Option<(u32, u32, u32)> {
 
 struct Ent { method: u32, c: f64, u: f64, lho: f64, flags: u32, crc: u32, name: (usize, usize), uni: Option<(usize, usize)>, mt: (f64, [f64; 6]), aes: Option<(u32, u32, u32)> }
 fn push(out: &mut Vec<f64>, e: &Ent) {   // 項目 e を出力の数の並びに足す
-    let (uo, ul) = e.uni.map(|(o, l)| (o as f64, l as f64)).unwrap_or((-1.0, -1.0));
-    let (av, as_, am) = e.aes.map(|(a, b, c)| (a as f64, b as f64, c as f64)).unwrap_or((-1.0, 0.0, 0.0));
+    let (uo, ul) = e.uni.map_or((-1.0, -1.0), |(o, l)| (o as f64, l as f64));
+    let (av, as_, am) = e.aes.map_or((-1.0, 0.0, 0.0), |(a, b, c)| (a as f64, b as f64, c as f64));
     out.extend_from_slice(&[e.method as f64, e.c, e.u, e.lho, e.flags as f64, e.crc as f64, e.name.0 as f64, e.name.1 as f64, uo, ul, e.mt.0]);
     out.extend_from_slice(&e.mt.1);
     out.extend_from_slice(&[av, as_, am]);
@@ -150,13 +150,12 @@ fn read_central(u8: &[u8], cd_off: f64, count: f64, max: usize) -> Vec<f64> {
         let extra_at = q + 46 + name_len;
         let extra_clamped = (extra_len as i64).min(u8.len() as i64 - extra_at as i64).max(0) as usize;
         let (uni, mt, aes, name) = entry_extra(u8, q + 46, name_len, extra_at, extra_clamped, flags, method, u16le(u8, q + 12), u16le(u8, q + 14));
-        if c == 4294967295.0 || u == 4294967295.0 || lho == 4294967295.0 {
-            if let Some(mut ex) = zip64_extra(u8, extra_at, extra_clamped) {
+        if (c == 4294967295.0 || u == 4294967295.0 || lho == 4294967295.0)
+            && let Some(mut ex) = zip64_extra(u8, extra_at, extra_clamped) {
                 if u == 4294967295.0 && !ex.is_empty() { u = ex.remove(0) as f64; }
                 if c == 4294967295.0 && !ex.is_empty() { c = ex.remove(0) as f64; }
                 if lho == 4294967295.0 && !ex.is_empty() { lho = ex.remove(0) as f64; }
             }
-        }
         let f = (flags & 1) | if flags & 0x800 != 0 { 2 } else { 0 };
         push(&mut out, &Ent { method, c, u, lho, flags: f, crc, name, uni, mt, aes });
         n += 1;
@@ -180,8 +179,8 @@ fn eocd_values(u8: &[u8], eocd: usize) -> (f64, f64, f64, bool) {
 }
 
 /// listEntries: 0 = 読めた (置き場に目次)、1 = 終端レコードが無い、2 = ZIP64 の書庫が読めない
-#[no_mangle]
-pub unsafe extern "C" fn zip_list(data: *const u8, len: usize, max: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn zip_list(data: *const u8, len: usize, max: usize) -> u32 { unsafe {
     let u8 = crate::bytes(data, len);
     let eocd = find_eocd(u8);
     if eocd < 0 { return 1; }
@@ -196,12 +195,12 @@ pub unsafe extern "C" fn zip_list(data: *const u8, len: usize, max: usize) -> u3
     }
     crate::OUT_F64 = read_central(u8, cd_off, count, max);
     0
-}
+}}
 
 /// listEntriesOfBlob の終わりの方 (tail、書庫の tail_start から): 0 = 置き場に [件数, 目次の大きさ, 位置]、1 = 終端レコードが無い、
 /// 2 = ZIP64 の書庫が読めない、3 = ZIP64 の記録を読む (置き場に [記録の位置]。tail の中なら [位置, 件数, 大きさ, 位置] まで読んで 0)
-#[no_mangle]
-pub unsafe extern "C" fn zip_tail(data: *const u8, len: usize, tail_start: f64, size: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn zip_tail(data: *const u8, len: usize, tail_start: f64, size: f64) -> u32 { unsafe {
     let t = crate::bytes(data, len);
     let eocd = find_eocd(t);
     if eocd < 0 { return 1; }
@@ -214,34 +213,34 @@ pub unsafe extern "C" fn zip_tail(data: *const u8, len: usize, tail_start: f64, 
     if z64 >= tail_start { return z64_values(&t[(z64 - tail_start) as usize..][..56]); }
     crate::OUT_F64 = vec![z64];
     3
-}
+}}
 fn z64_values(rec: &[u8]) -> u32 {   // ZIP64 の終端の記録 (署名 0x06064b50) の 3 つの数を出力に出す (不正なら 2、正しければ 0)
     if rec.len() < 56 || u32le(rec, 0) != 0x06064b50 { return 2; }
     unsafe { crate::OUT_F64 = vec![u64le(rec, 32) as f64, u64le(rec, 40) as f64, u64le(rec, 48) as f64]; }
     0
 }
 /// ZIP64 の終端の記録 (56 バイト) から [件数, 目次の大きさ, 位置]。0 = 読めた、2 = 印が違う
-#[no_mangle]
-pub unsafe extern "C" fn zip_z64(data: *const u8, len: usize) -> u32 { z64_values(crate::bytes(data, len)) }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn zip_z64(data: *const u8, len: usize) -> u32 { unsafe { z64_values(crate::bytes(data, len)) }}
 
 /// 目次の位置と大きさが書庫の中にあり、上限 (max) 以下なら 1
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn zip_cd_ok(cd_off: f64, cd_size: f64, size: f64, max: f64) -> u32 {
     let safe = |v: f64| v.fract() == 0.0 && v.abs() <= 9007199254740991.0;
     (safe(cd_off) && safe(cd_size) && cd_off >= 0.0 && cd_size >= 0.0 && cd_off + cd_size <= size && cd_size <= max) as u32
 }
 
 /// 目次 (中央ディレクトリ) を cd_off から count 件 (上限 max) 読む。置き場に目次
-#[no_mangle]
-pub unsafe extern "C" fn zip_central(data: *const u8, len: usize, cd_off: f64, count: f64, max: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn zip_central(data: *const u8, len: usize, cd_off: f64, count: f64, max: usize) -> u32 { unsafe {
     crate::OUT_F64 = read_central(crate::bytes(data, len), cd_off, count, max);
     0
-}
+}}
 
 /// 終端レコードの無い書庫を頭からたどった目次 (中身は 0.9961 までの _salvageLocal のまま)。終端レコードがあれば空。
 /// with_partial のときは書庫の終わりで切れた最後の 1 件も入れる (旗 4)
-#[no_mangle]
-pub unsafe extern "C" fn zip_salvage(data: *const u8, len: usize, with_partial: u32, max: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn zip_salvage(data: *const u8, len: usize, with_partial: u32, max: usize) -> u32 { unsafe {
     let u8 = crate::bytes(data, len);
     let mut out: Vec<f64> = vec![0.0; 4];
     if find_eocd(u8) >= 0 { crate::OUT_F64 = out; return 0; }
@@ -294,4 +293,4 @@ pub unsafe extern "C" fn zip_salvage(data: *const u8, len: usize, with_partial: 
     if n > 0 { out[3] = 1.0; }
     crate::OUT_F64 = out;
     0
-}
+}}
