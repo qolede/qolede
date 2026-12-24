@@ -18,6 +18,7 @@ import mapping4Gz from '../../../vendor/ios/ios.mapping-ifc4.br.b64.txt?pack';
 import mapping4x3Gz from '../../../vendor/ios/ios.mapping-ifc4x3_add2.br.b64.txt?pack';
 import kernelGz from '../../../vendor/ios/ios.kernel-manifold.br.b64.txt?pack';
 import IosWorker from '../../../ios/worker.ts?worker&inline';
+import { kernelsModule } from '../../../common/kernels';
 import { IFC_RESERVE_FILE_BYTES } from '../../../common/limits';
 import type { IosElem } from '../../../ios/convert';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
@@ -76,6 +77,6 @@ export async function retryWithIfcOpenShell(bytes: Uint8Array, ids: number[], co
     };
     w.onerror = ev => { ev.preventDefault(); end(() => reject(new Error(ev.message || 'IfcOpenShell の Worker'))); };   // 【変更 0.1735】preventDefault (STEP と同じく、知らせは呼んだ側が出す)
     w.onmessageerror = () => end(() => reject(new Error('IfcOpenShell の Worker からの結果を受け取れませんでした')));   // 【追加 0.1735】受けないと Promise が決まらず止まった
-    w.postMessage({ glue, api, wasm, plugins: { schema: sch, mapping: map, kernel }, schema, buffer, ids, coord }, [wasm, sch, map, kernel, buffer]);
+    w.postMessage({ glue, api, wasm, plugins: { schema: sch, mapping: map, kernel }, schema, buffer, ids, coord, kernels: kernelsModule() }, [wasm, sch, map, kernel, buffer]);   // 【修正】kernels = 三角形を表示の束にする計算の部品。0.11973 から渡し忘れ、取り直した物が全部こぼれていた
   });
 }

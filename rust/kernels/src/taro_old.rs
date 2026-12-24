@@ -79,6 +79,7 @@ pub(crate) fn sections(b: &[u8], ver: usize) -> Vec<Section> {
             let Some(&to) = next.get(&n) else { break };
             let at = base + (n - 1) * unit;
             let Some(s) = b.get(at..(at + unit).min(b.len())) else { break };
+            if s.is_empty() { break; }   // 【修正】ファイルの終わりちょうどから始まるブロックは中身が無い。次の番号が自分を指すと回り続けた
             data.extend_from_slice(&s[..s.len().min(len - data.len())]);
             n = to;
         }
@@ -87,6 +88,8 @@ pub(crate) fn sections(b: &[u8], ver: usize) -> Vec<Section> {
     }
     out
 }
+
+const NEAR: usize = 4096;   // 上の行の罫線にそろえるときに調べる線の数の上限
 
 /// 罫線 1 字: 線の出る向き (1 下、2 上、4 右、8 左)、線の種類 (jtd-layout の線種。1 細線、3 太線、8 点線、9 長い破線)、幅 (半角の桁)
 type Mark = (u8, u8, usize);
@@ -190,12 +193,13 @@ impl Build {
         self.cell();
         let mut c = self.at();
         // 標準と違う大きさの字のある欄は、字の幅の端数で罫線の桁が決まらないので、上の行の近い罫線にそろえる
-        if std::mem::take(&mut self.odd) {
+        // 上の行の線を毎回端から探すので、壊れた長い行 (改行の無い罫線の並び) では行の長さの 2 乗の時間がかかる。そろえるのは紙に収まる数の線の行だけ
+        if std::mem::take(&mut self.odd) && self.above.len() <= NEAR {
             let near = (c.saturating_sub(self.from) / 4).clamp(2, 12);
             if let Some(&a) = self.above.iter().filter(|&&a| a >= self.from).min_by_key(|&&a| a.abs_diff(c)) { if a.abs_diff(c) <= near { c = a; } }
         }
         // 上へ伸びる縦線の真上に線が無く、1 桁となりにだけあるなら、字の幅の数え違いとみて上の行の線にそろえる
-        if m.0 & 2 != 0 && !self.above.contains(&c) {
+        if m.0 & 2 != 0 && self.above.len() <= NEAR && !self.above.contains(&c) {
             if let Some(&a) = self.above.iter().filter(|&&a| a >= self.from && a.abs_diff(c) <= 1 && self.line.marks.last().is_none_or(|l| a >= l.0 + l.1.2)).min_by_key(|&&a| a.abs_diff(c)) { c = a; }
         }
         self.line.marks.push((c, m));

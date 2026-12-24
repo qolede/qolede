@@ -79,7 +79,10 @@ try {
   check('CSV の見出しと BOM', csv.startsWith('\uFEFF"No.","区分","ファイル","内容","直し方"'), csv.slice(0, 40));
   check('CSV に誤りと直し方が同じ行に', /"誤り","[^"]*INDEX_C\.XML","工期の始まり[^"]*","契約書の工期/.test(csv));
   check('公式の代わりではないと書く', await page.evaluate(() => /公式の電子納品チェックシステムの代わりではありません/.test(document.getElementById('readlog-note').textContent)));
-  check('読み取り結果の件数に簡易整合確認を混ぜない', await page.evaluate(() => { const b = document.getElementById('sb-readlog'); return !b || b.hidden || !/問題/.test(b.textContent); }));
+  // 【修正】読み取り結果には、形式の集計 (後から数え終わる) が「判定できない」とする OTHER/INDEX_C.XLM の 1 件だけが出る。前は「問題」が 1 つも無いことを見ていて、集計が先に終わると落ちた
+  await page.waitForFunction(() => { const b = document.getElementById('sb-formats'); return !b || !/調べています/.test(b.textContent); }, null, { timeout: 15000 });
+  const sbLog = await page.evaluate(() => { const b = document.getElementById('sb-readlog'); return !b || b.hidden ? '' : b.textContent; });
+  check('読み取り結果の件数に簡易整合確認を混ぜない', sbLog === '' || /読み取り結果 1 /.test(sbLog), sbLog);
   if (shots) await page.screenshot({ path: path.join(shots, 'spec-check.png') });
   await ctx.close();
   const o2 = await open(['PHOTO/PIC/P0000001.PNG']);

@@ -11,6 +11,7 @@ use crate::jsutil::{sjis_decode, Json};
 use crate::{bytes, set_result};
 
 const COLS: usize = 256;   // 列の数の上限 (列の幅の表が 1 列 1 バイトで 256 列ぶん)
+const RULED: usize = 4_000_000;   // 罫線の記録をセルに広げる回数の合計の上限 (壊れたファイルで同じ広い範囲を何度も指すもの)
 
 fn u16_at(b: &[u8], o: usize) -> usize { b.get(o..o + 2).map_or(0, |s| u16::from_le_bytes([s[0], s[1]]) as usize) }   // 位置 o の 16 ビット (外なら 0)
 fn u32_at(b: &[u8], o: usize) -> usize { b.get(o..o + 4).map_or(0, |s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as usize) }   // 位置 o の 32 ビット (外なら 0)
@@ -20,7 +21,7 @@ enum Val<'a> { Num(f64), Text(&'a [u8]), Err, Blank }
 /// セルの見た目: 表示形式、そろえ (0 なし・1 左・2 右・3 中央)、罫線 [左, 右, 上, 下] (1 細線・3 太線・4 点線)
 type Look = (String, u8, [u8; 4]);
 /// シート 1 枚。widths: 列の幅 (半角の字数。0 は標準)、defw: 標準の幅、cells: (行, 列) → 値と見た目、left: 読めるセルの残りの数、cut: 全部は読めなかった
-struct Sheet<'a> { widths: &'a [u8], defw: usize, cells: HashMap<(usize, usize), (Val<'a>, Look)>, left: usize, cut: bool }
+struct Sheet<'a> { widths: &'a [u8], defw: usize, cells: HashMap<(usize, usize), (Val<'a>, Look)>, left: usize, room: usize, cut: bool }
 impl<'a> Sheet<'a> {
     /// (行, 列) のセル。無ければ空のセルを作る。数の上限を超えたら None
     fn at(&mut self, key: (usize, usize)) -> Option<&mut (Val<'a>, Look)> {
@@ -87,6 +88,8 @@ fn doc_rule(d: &[u8], up: bool, sh: &mut Sheet) {
     for i in a..=z.max(a) {
         let key = if up { (pos, i) } else { (i, pos) };
         if key.1 >= COLS { break; }
+        if sh.room == 0 { sh.cut = true; return; }
+        sh.room -= 1;
         let Some(c) = sh.at(key) else { return };
         c.1.2[side] = style;
     }
@@ -94,7 +97,7 @@ fn doc_rule(d: &[u8], up: bool, sh: &mut Sheet) {
 
 /// 本体 (記録 [種類 u16][長さ u16 (この 4 バイトを含む)][中身] の並び) を読む
 fn doc_sheet(b: &[u8], cap: usize) -> Sheet<'_> {
-    let mut sh = Sheet { widths: &[], defw: 8, cells: HashMap::new(), left: cap, cut: false };
+    let mut sh = Sheet { widths: &[], defw: 8, cells: HashMap::new(), left: cap, room: RULED, cut: false };
     let mut lines: Vec<(bool, &[u8])> = Vec::new();
     let mut at = 0;
     while at < b.len() {
@@ -138,7 +141,7 @@ fn mp_cell(b: &[u8], at: usize) -> Option<(Val<'_>, String, u8)> {
 
 /// Multiplan の形のシートを読む。0x286 から u32 の位置が並ぶ (行の索引・行の頁・セルの頁・その続き)
 fn mp_sheet(b: &[u8], cap: usize) -> Sheet<'_> {
-    let mut sh = Sheet { widths: b.get(0x15C..0x15C + COLS).unwrap_or(&[]), defw: 8, cells: HashMap::new(), left: cap, cut: false };
+    let mut sh = Sheet { widths: b.get(0x15C..0x15C + COLS).unwrap_or(&[]), defw: 8, cells: HashMap::new(), left: cap, room: RULED, cut: false };
     let (rows, cells, end) = (u32_at(b, 0x28A), u32_at(b, 0x28E), u32_at(b, 0x292));
     let (rows, cells) = (mp_pages(b, rows, cells, 4, &mut sh.cut), mp_pages(b, cells, end, 8, &mut sh.cut));
     let mut heads: Vec<usize> = rows.into_values().collect();
