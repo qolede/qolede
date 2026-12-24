@@ -202,7 +202,7 @@ pub unsafe extern "C" fn tga_decode(p: *const u8, n: usize, limit: f64) -> u32 {
     let b = std::slice::from_raw_parts(p, n);
     match tga(b, limit) { Some((w, h, out)) => { crate::set_result(out); (w << 16 | h) as u32 } None => 0 }
 }
-fn tga(b: &[u8], limit: f64) -> Option<(usize, usize, Vec<u8>)> {
+fn tga(b: &[u8], limit: f64) -> Option<(usize, usize, Vec<u8>)> {   // TGA を (幅, 高さ, RGBA) にする (読めない・大きすぎるときは None)
     let (id_len, cm_type, ty) = (b[0] as usize, b[1], b[2]);
     let cm_first = b[3] as i64 | (b[4] as i64) << 8;
     let cm_len = b[5] as usize | (b[6] as usize) << 8;

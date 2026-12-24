@@ -69,7 +69,7 @@ fn type_name(t: i64) -> Option<&'static str> {   // 図形の種類番号 t の�
 fn ok(v: f64) -> bool { v.is_finite() && v.abs() < 1e300 }
 /// JS の Math.min・Math.max (同じ値の 0 と -0 の選び方も同じ)
 fn js_min(a: f64, b: f64) -> f64 { if a < b { a } else if b < a { b } else if a.is_sign_negative() { a } else { b } }
-fn js_max(a: f64, b: f64) -> f64 { if a > b { a } else if b > a { b } else if a.is_sign_negative() { b } else { a } }
+fn js_max(a: f64, b: f64) -> f64 { if a > b { a } else if b > a { b } else if a.is_sign_negative() { b } else { a } }   // JS の Math.max と同じ (0 は -0 より大きい。NaN は来ない前提)
 
 fn put_out(v: Vec<f64>) { unsafe { OUT_F64 = v; } }   // 数の並びを OUT_F64 に出す
 

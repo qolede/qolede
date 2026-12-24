@@ -21,7 +21,7 @@ fn to_i32(v: f64) -> i32 { if !v.is_finite() { 0 } else { v.trunc().rem_euclid(4
 fn jround(v: f64) -> f64 { if v.is_nan() { v } else { js_round(v) } }   // JS の Math.round と同じ丸め (NaN はそのまま)
 
 impl Grid {
-    fn span(&self, i: usize, out: &mut [i64; 4]) -> bool {
+    fn span(&self, i: usize, out: &mut [i64; 4]) -> bool {   // 箱 i の掛かる升の範囲 [左, 右, 下, 上] を out に入れる (箱の範囲が正しくなければ false)
         let (a, b, c, d) = (self.bb[i * 4], self.bb[i * 4 + 1], self.bb[i * 4 + 2], self.bb[i * 4 + 3]);
         if !(a <= c) || !(b <= d) { return false; }
         // JS: cl = v < 0 ? 0 : v > m ? m : v を Int32Array に入れる (NaN は 0。升の数が NaN の壊れた範囲でも同じ値になるように)

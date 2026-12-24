@@ -167,7 +167,7 @@ fn js_space(c: char) -> bool {
     matches!(c, '\u{9}' | '\u{a}' | '\u{b}' | '\u{c}' | '\u{d}' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}'
         | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}')
 }
-fn js_join(a: &[f64], sep: &str) -> String { a.iter().map(|x| js_num(*x)).collect::<Vec<_>>().join(sep) }
+fn js_join(a: &[f64], sep: &str) -> String { a.iter().map(|x| js_num(*x)).collect::<Vec<_>>().join(sep) }   // 数の並びを JS の join と同じにつなぐ
 impl JV {
     /// JS の String(v) (配列は「,」でつなぐ)
     fn to_str(&self) -> String { match self { JV::Num(x) => js_num(*x), JV::Arr(a) => js_join(a, ","), JV::Str(s) => s.clone() } }

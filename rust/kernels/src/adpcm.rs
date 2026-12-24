@@ -10,7 +10,7 @@ const IMA_IDX: [i32; 8] = [-1, -1, -1, -1, 2, 4, 6, 8];
 const MS_ADAPT: [i32; 16] = [230, 230, 230, 230, 307, 409, 512, 614, 768, 614, 512, 409, 307, 230, 230, 230];
 
 #[inline]
-fn s16(b: &[u8], o: usize) -> i32 { i16::from_le_bytes([b[o], b[o + 1]]) as i32 }
+fn s16(b: &[u8], o: usize) -> i32 { i16::from_le_bytes([b[o], b[o + 1]]) as i32 }   // 位置 o の符号つき 16 ビット整数 (リトルエンディアン)
 
 // spb は小数のこともある (AVI の塊の大きさから出した数)。TS の Int16Array(spb * ch) と同じく、長さは小数を切り捨てる
 fn ima_block(b: &[u8], ch: usize, spb: f64, out: &mut Vec<i16>) {

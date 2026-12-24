@@ -362,7 +362,7 @@ fn empty_dist(start: &[u32], nx: usize, ny: usize) -> Vec<u8> {
     d
 }
 #[no_mangle]
-pub unsafe extern "C" fn empty_distance(start: *const u32, nx: usize, ny: usize) {
+pub unsafe extern "C" fn empty_distance(start: *const u32, nx: usize, ny: usize) {   // empty_dist の答えを結果に入れる
     let s = u32s(start, nx * ny + 1);
     set_result(empty_dist(s, nx, ny));
 }

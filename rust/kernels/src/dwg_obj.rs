@@ -12,7 +12,7 @@ static mut MTEXT_TYPES: Vec<i32> = Vec::new();
 /// 結果の並び (JS は Float64Array で読む)。1 回の呼び出しで使うのは 64 まで
 pub(crate) static mut REC: [f64; 64] = [0.0; 64];
 
-pub(crate) fn data<'a>() -> &'a [u8] { unsafe { let (p, n) = DATA; bytes(p, n) } }
+pub(crate) fn data<'a>() -> &'a [u8] { unsafe { let (p, n) = DATA; bytes(p, n) } }   // 置いてあるオブジェクトの区画
 pub(crate) fn rec() -> &'static mut [f64; 64] { unsafe { &mut *std::ptr::addr_of_mut!(REC) } }   // 静的な REC を返す
 
 #[no_mangle]
@@ -25,7 +25,7 @@ pub unsafe extern "C" fn dwg_obj_set(p: *const u8, n: usize) { DATA = (p, n); }
 pub unsafe extern "C" fn dwg_obj_mtext_types(p: *const i32, n: usize) {
     MTEXT_TYPES = if n == 0 { Vec::new() } else { std::slice::from_raw_parts(p, n).to_vec() };
 }
-fn wants_eed(t: i32) -> bool { unsafe { (*std::ptr::addr_of!(MTEXT_TYPES)).contains(&t) } }
+fn wants_eed(t: i32) -> bool { unsafe { (*std::ptr::addr_of!(MTEXT_TYPES)).contains(&t) } }   // 拡張データを控える型か
 
 /// ハンドルを rec[at..at+5] に置く: code, 値 (2^53 未満ならそのまま、ほかは -1), 値を 40 ビットずつ 3 つに分けたもの (上から)
 pub(crate) fn put_h(at: usize, h: Option<HRef>) {
@@ -141,7 +141,7 @@ pub extern "C" fn dwg_eed_decode(pos: f64, len: f64, ver: i32) -> i32 {
 pub extern "C" fn dwg_obj_open(offset: f64, mode: i32) -> i32 {
     match obj_open(offset as i64, mode) { Ok(()) => 0, Err(e) => e }
 }
-fn obj_open(offset: i64, mode: i32) -> R<()> {
+fn obj_open(offset: i64, mode: i32) -> R<()> {   // dwg_obj_open の中身
     let d = data();
     let (size, mut pos) = object_size(d, offset)?;
     let r = rec();
@@ -237,7 +237,7 @@ fn obj_open(offset: i64, mode: i32) -> R<()> {
 pub extern "C" fn dwg_ent_head(pos: f64, end: f64, ver: i32, flags: i32, gfx_max: f64) -> i32 {
     match ent_head(pos as i64, end as i64, ver, flags, gfx_max) { Ok(()) => 0, Err(e) => e }
 }
-fn ent_head(pos: i64, end: i64, v: i32, flags: i32, gfx_max: f64) -> R<()> {
+fn ent_head(pos: i64, end: i64, v: i32, flags: i32, gfx_max: f64) -> R<()> {   // dwg_ent_head の中身
     let mut r = Bits::new(data(), pos, end);
     let o = rec();
     o[2] = f64::NAN; o[3] = -1.0; o[8] = -1.0; o[9] = -1.0;
@@ -306,7 +306,7 @@ pub unsafe extern "C" fn dwg_ent_handles(pos: f64, end: f64, ver: i32, a: *const
     o[1] = r.pos as f64;
     match res { Ok(()) => 0, Err(e) => e }
 }
-fn ent_handles(r: &mut Bits, v: i32, a: &[f64]) -> R<()> {
+fn ent_handles(r: &mut Bits, v: i32, a: &[f64]) -> R<()> {   // dwg_ent_handles の中身
     let o = rec();
     let (mode, reac, xdic_missing, by_layer_lt, no_links, has_book) = (a[0] as i32, a[1] as i64, a[2] != 0.0, a[3] != 0.0, a[4] != 0.0, a[5] != 0.0);
     let (lt_f, mat_f, sh_f, pl_f, vis) = (a[6] as i32, a[7] as i32, a[8] as i32, a[9] as i32, a[10] as i64);

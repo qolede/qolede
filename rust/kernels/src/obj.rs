@@ -31,7 +31,7 @@ struct Obj {
 }
 static mut O: Option<Obj> = None;
 #[allow(static_mut_refs)]
-fn o() -> &'static mut Obj { unsafe { O.as_mut().expect("obj_begin が先") } }
+fn o() -> &'static mut Obj { unsafe { O.as_mut().expect("obj_begin が先") } }   // 読んでいる途中の OBJ (obj_begin が先に呼ばれていること)
 
 /// 文字 (UTF-8) を置く場所を作る (JS が len バイトを書き込む)。前の読みは捨てる
 #[no_mangle]
@@ -89,7 +89,7 @@ pub extern "C" fn obj_chunk_ptr(i: usize, kind: u32) -> usize {
     match kind { 0 => c.pos.as_ptr() as usize, 1 => c.nrm.as_ptr() as usize, 2 => c.idx.as_ptr() as usize, 3 => c.uv.as_ptr() as usize, 4 => c.flat.as_ptr() as usize, _ => c.flat_uv.as_ptr() as usize }
 }
 #[no_mangle]
-pub extern "C" fn obj_chunk_len(i: usize, kind: u32) -> usize {
+pub extern "C" fn obj_chunk_len(i: usize, kind: u32) -> usize {   // 塊 i の並びの長さ (種類 0 位置・1 法線・2 番号・3 UV・4 平らな面の位置・ほか平らな面の UV)
     let c = &o().chunks[i];
     match kind { 0 => c.pos.len(), 1 => c.nrm.len(), 2 => c.idx.len(), 3 => c.uv.len(), 4 => c.flat.len(), _ => c.flat_uv.len() }
 }

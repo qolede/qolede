@@ -120,7 +120,7 @@ pub unsafe extern "C" fn boring_read(ptr: *const u16, len: usize, depth_max: f64
     0
 }
 
-fn read(d: &Doc, root: usize, sys: Option<Vec<u16>>, depth_max: f64) -> Option<String> {
+fn read(d: &Doc, root: usize, sys: Option<Vec<u16>>, depth_max: f64) -> Option<String> {   // ボーリング交換用データの XML から柱状図の中身を JSON にする (根の要素が違えば None)
     let in_depth = |v: f64| v.abs() <= depth_max;
     if !eq(&d.els[root].local, "ボーリング情報") { return None; }
     let r = Some(root);

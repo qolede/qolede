@@ -4,14 +4,9 @@
 
 use crate::dxf_doc::{parse_float, parse_int_auto, trim};
 
-/// MTEXT の段組み (R2007 以降の 75・76・78・79・48・49・50 の並び、R2018 からの 101 の埋め込みの物の 71〜74・44・45・46・41、
-///   R2000 の拡張データ ACAD_MTEXT_COLUMN_INFO_BEGIN・ACAD_MTEXT_DEFINED_HEIGHT_BEGIN の「1070 番号・値」) と図形の高さ 46、
-///   続きの段の MTEXT (ACAD_MTEXT_COLUMNS_BEGIN の 1005) を読む。out に
-///   [段組みがあるか, 種類, 数, 幅, 間, 逆向きを書いたか, 逆向きか, 高さ自動か, 図形の高さ (NaN = 無し), 高さの数, 高さ…, 1005 の数, 1005 の位置…] を足す。
-///   def_h0 は DWG の図形が持つ決めた高さ (DXF は NaN)
-struct Cols { ty: f64, count: f64, width: f64, gutter: f64, auto: bool, reversed: Option<bool>, heights: Vec<f64>, def_h: f64, seen: bool }
+struct Cols { ty: f64, count: f64, width: f64, gutter: f64, auto: bool, reversed: Option<bool>, heights: Vec<f64>, def_h: f64, seen: bool }   // 読みながらためる段組みの設定
 impl Cols {
-    fn put(&mut self, code: i32, v: f64) {
+    fn put(&mut self, code: i32, v: f64) {   // 群コード 1 つの値を段組みの設定に入れる (有限の数だけ)
         if !v.is_finite() { return; }
         match code {
             75 => { self.ty = v; self.seen = true; }
@@ -26,7 +21,12 @@ impl Cols {
         }
     }
 }
-pub(crate) fn mtext_cols(codes: &[(i32, &[u8])], def_h0: f64, out: &mut Vec<f64>) {
+/// MTEXT の段組み (R2007 以降の 75・76・78・79・48・49・50 の並び、R2018 からの 101 の埋め込みの物の 71〜74・44・45・46・41、
+///   R2000 の拡張データ ACAD_MTEXT_COLUMN_INFO_BEGIN・ACAD_MTEXT_DEFINED_HEIGHT_BEGIN の「1070 番号・値」) と図形の高さ 46、
+///   続きの段の MTEXT (ACAD_MTEXT_COLUMNS_BEGIN の 1005) を読む。out に
+///   [段組みがあるか, 種類, 数, 幅, 間, 逆向きを書いたか, 逆向きか, 高さ自動か, 図形の高さ (NaN = 無し), 高さの数, 高さ…, 1005 の数, 1005 の位置…] を足す。
+///   def_h0 は DWG の図形が持つ決めた高さ (DXF は NaN)
+pub(crate) fn mtext_cols(codes: &[(i32, &[u8])], def_h0: f64, out: &mut Vec<f64>) {   // 群コードの並びから MTEXT の段組みを読む (答えの並びは上の説明)
     let mut c = Cols { ty: 0.0, count: 0.0, width: 0.0, gutter: 0.0, auto: false, reversed: None, heights: Vec::new(), def_h: def_h0, seen: false };
     let n = codes.len();
     let (mut after75, mut h_count) = (false, false);

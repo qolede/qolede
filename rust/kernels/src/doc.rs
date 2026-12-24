@@ -67,7 +67,7 @@ pub(crate) fn push_utf16(out: &mut Vec<u16>, b: &[u8]) {   // 【変更 0.9827�
 struct Piece { cs: f64, ce: f64, fc: f64, comp: bool }
 struct Run { f0: f64, f1: f64, s: f64, e: f64, istd: f64 }
 
-fn pieces(wd: &[u8], tbl: &[u8], clx_fc: u32, clx_lcb: u32, mode: u32, fc_min: u32, fc_mac: u32) -> R<Vec<Piece>> {
+fn pieces(wd: &[u8], tbl: &[u8], clx_fc: u32, clx_lcb: u32, mode: u32, fc_min: u32, fc_mac: u32) -> R<Vec<Piece>> {   // 文字の置き場の表 (CLX の中の piece table) を読む。Word 6・95 の単純な形は 1 つの続きにする
     let w6 = mode & W6 != 0;
     let ext6 = mode & EXT6 != 0;
     let mut out = Vec::new();

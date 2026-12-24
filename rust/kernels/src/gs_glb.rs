@@ -10,9 +10,9 @@ use crate::bytes;
 #[derive(Clone, Copy)]
 struct Acc { at: usize, stride: usize, count: usize, ctype: u32, norm: bool, ncomp: usize }
 
-fn csize(ctype: u32) -> usize { match ctype { 5120 | 5121 => 1, 5122 | 5123 => 2, 5125 | 5126 => 4, _ => 0 } }
+fn csize(ctype: u32) -> usize { match ctype { 5120 | 5121 => 1, 5122 | 5123 => 2, 5125 | 5126 => 4, _ => 0 } }   // 成分の型 1 つ分のバイト数 (知らない型は 0)
 
-fn read(bin: &[u8], a: &Acc, i: usize, k: usize) -> f32 {
+fn read(bin: &[u8], a: &Acc, i: usize, k: usize) -> f32 {   // i 番目の要素の k 番目の成分の値 (正規化の印があれば割る)
     let o = a.at + i * a.stride + k * csize(a.ctype);
     match a.ctype {
         5126 => f32::from_le_bytes([bin[o], bin[o + 1], bin[o + 2], bin[o + 3]]),

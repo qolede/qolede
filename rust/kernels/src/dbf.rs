@@ -33,7 +33,7 @@ fn trim(b: &[u8]) -> (usize, usize) {
 #[inline]
 fn type_of(b: u8) -> u8 { if b < 0x80 { b.to_ascii_uppercase() } else { 0 } }
 #[inline]
-fn u32le(b: &[u8], o: usize) -> u32 { u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) }
+fn u32le(b: &[u8], o: usize) -> u32 { u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) }   // 位置 o の 32 ビット整数 (リトルエンディアン)
 
 /// JS の String(数) と同じ書き方 (最短で元に戻る桁。1e21 以上・1e-7 未満は指数)
 pub(crate) fn js_num(v: f64) -> String {
@@ -112,7 +112,7 @@ fn currency(v: i64) -> String {
 ///  型の番号 (dbf_rows・dbf_text_bytes に渡す。大文字の ASCII、ほかは 0)]
 pub const HEAD: usize = 16;
 #[no_mangle]
-pub unsafe extern "C" fn dbf_head(data: *const u8, len: usize) -> u32 {
+pub unsafe extern "C" fn dbf_head(data: *const u8, len: usize) -> u32 {   // ヘッダーを読む (結果の並びは上の説明)
     let h = bytes(data, len);
     text_clear();
     let fail = |why: &str| { let (a, b) = text_push(why); unsafe { OUT_F64 = vec![1.0, a, b]; } 0 };

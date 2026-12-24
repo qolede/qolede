@@ -12,12 +12,12 @@ use crate::{bytes, OUT_I32};
 
 /// 文字の並び (UTF-8 のバイトか UTF-16 の単位) の位置 i の字・次の位置・UTF-16 の単位の数
 trait Src {
-    fn len(&self) -> usize;
-    fn at(&self, i: usize) -> (u32, usize, usize);
+    fn len(&self) -> usize;   // 並びの長さ
+    fn at(&self, i: usize) -> (u32, usize, usize);   // 位置 i の (字, 次の位置, UTF-16 の単位の数)
 }
 struct U8<'a>(&'a [u8]);
 impl Src for U8<'_> {
-    fn len(&self) -> usize { self.0.len() }
+    fn len(&self) -> usize { self.0.len() }   // バイトの数
     #[inline] fn at(&self, i: usize) -> (u32, usize, usize) {
         let b = self.0; let x = b[i] as u32;
         if x < 0x80 { (x, i + 1, 1) }
@@ -29,7 +29,7 @@ impl Src for U8<'_> {
 /// UTF-16 は単位ごと (サロゲートは対でも 1 つずつ。どちらも値の字・名前・空白に入らないので、対の字と同じ扱いになる)
 struct U16<'a>(&'a [u16]);
 impl Src for U16<'_> {
-    fn len(&self) -> usize { self.0.len() }
+    fn len(&self) -> usize { self.0.len() }   // UTF-16 の単位の数
     #[inline] fn at(&self, i: usize) -> (u32, usize, usize) { (self.0[i] as u32, i + 1, 1) }
 }
 #[inline] fn name_ch(c: u32) -> bool { c < 0x80 && ((c as u8).is_ascii_alphanumeric() || matches!(c as u8, b'_' | b':' | b'.' | b'-')) }
