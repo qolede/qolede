@@ -71,7 +71,7 @@ export const DocFallback = {
         sec.appendChild(f);
         box.appendChild(sec);
         await new Promise<void>(res => { f.addEventListener('load', () => res(), { once: true }); setTimeout(res, 3000); });
-        const fit = () => {
+        const fit = () => {   // 枠の高さを中の文書に合わせる
           const d = f.contentDocument;
           if (d?.documentElement) f.style.height = Math.max(200, d.documentElement.scrollHeight) + 'px';
         };

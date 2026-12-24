@@ -83,7 +83,7 @@ export function refIndexOf(key: string, from: number) {
     cands = cands.filter(i => deliveryOf(AppState.files[i].id) === d);
   }
   if (cands.length === 0) return -1;
-  const idOf = (i: number) => String(AppState.files[i].id || '').toLowerCase();
+  const idOf = (i: number) => String(AppState.files[i].id || '').toLowerCase();   // i 番目のファイルの項目の番号 (小文字)
   if (key.includes('/')) {
     const tail = '/' + key;
     const hits = cands.filter(i => idOf(i).endsWith(tail));

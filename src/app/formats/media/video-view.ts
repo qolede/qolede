@@ -46,16 +46,16 @@ export const VideoView = {
       // 【変更 0.3754】見張りは 1 つの AbortController の signal で付け、abort() 1 回で外す (新しい書き方の 2 回目の K3)。
       // 見出し (loadedmetadata) は 1 度だけ受ける (once)
       const watch = new AbortController();
-      const detach = () => {
+      const detach = () => {   // 見張りを外す
         watch.abort();
         if (VideoView.detach === detach) VideoView.detach = null;
       };
-      const finish = () => {
+      const finish = () => {   // 待ちを終える
         clearTimeout(timer);
         detach();
         resolve();
       };
-      const refuse = () => {
+      const refuse = () => {   // 再生できないときの後始末 (再生の欄を隠して知らせを出す)
         el.style.display = 'none';
         el.removeAttribute('src');
         el.load();
@@ -76,10 +76,10 @@ export const VideoView = {
       // 【変更 0.786】見出しを読めた後も、次の動画・後片付けまでエラーを見張る (再生・復号に失敗したら案内を出す)。0.766 までは
       // 見出しが届いた時点でエラーの見張りも外し、後から再生できなくなっても案内が出なかった (0.680 のレビューの動画メタデータ後のエラー)
       let refused = false;
-      const settle = () => { clearTimeout(timer); resolve(); };
-      const GEN = () => VideoView.gen;
+      const settle = () => { clearTimeout(timer); resolve(); };   // 待ちの見張りを止めて先へ進む
+      const GEN = () => VideoView.gen;   // 今の動画の世代
       let waited = false;
-      const onMeta = () => {
+      const onMeta = () => {   // 見出し (大きさ・長さなど) が読めたとき
         if (gen !== VideoView.gen || !isLive()) { finish(); return; }
         // 音声だけ読めて映像を読めないとき (H.265 など) は、エラーにならず大きさが 0 になる
         if (!el.videoWidth) { refused = true; refuse(); finish(); return; }
@@ -89,7 +89,7 @@ export const VideoView = {
         if (waited && gen === GEN() && isLive() && VideoView.lateInfo) { try { VideoView.lateInfo(); } catch (e) { devLog('lateInfo', e); } }
         settle();
       };
-      const onError = () => {
+      const onError = () => {   // 読めなかったとき
         if (!refused && gen === VideoView.gen && isLive()) { refused = true; refuse(); }
         finish();
       };
@@ -130,7 +130,7 @@ export function drawVideoThumbnail(url: string, canvas: HTMLCanvasElement, px: n
     const v = document.createElement('video');
     v.muted = true;
     v.preload = 'auto';
-    const finish = (ok: boolean) => {
+    const finish = (ok: boolean) => {   // 縮小画像の取り出しを終えて、動画を片付ける
       clearTimeout(timer);
       v.onerror = v.onloadedmetadata = v.onseeked = null;
       v.removeAttribute('src');

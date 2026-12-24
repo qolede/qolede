@@ -349,12 +349,12 @@ export function mainBox(elems: IfcElem[]): number[] | null {
   const total = elems.reduce((a, e) => a + e.tris, 0);
   const all = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], box = all.slice();
   let c = 0;
-  const widen = (b: number[], x: number[]) => { for (let i = 0; i < 3; i++) { b[i] = Math.min(b[i], x[i]); b[i + 3] = Math.max(b[i + 3], x[i + 3]); } };
+  const widen = (b: number[], x: number[]) => { for (let i = 0; i < 3; i++) { b[i] = Math.min(b[i], x[i]); b[i + 3] = Math.max(b[i + 3], x[i + 3]); } };   // 範囲 b を x を含むまで広げる
   for (const n of near) {
     widen(all, n.e.box);
     if (c < total * 0.95) widen(box, n.e.box);
     c += n.e.tris;
   }
-  const size = (b: number[]) => Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]);
+  const size = (b: number[]) => Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]);   // 範囲の対角の長さ
   return size(box) * 3 < size(all) ? box : null;
 }

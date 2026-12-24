@@ -132,7 +132,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
   const texts: string[] = [], faces: string[] = [], faceIds = new Map<string, number>();
   const decos: unknown[][] = [];
   const mtCols: [number | null, number | null][] = [], mtColIds = new Map<string, number>();
-  const faceOf = (css: string) => {
+  const faceOf = (css: string) => {   // 書体の指定に番号を振る (同じものには同じ番号)
     let fi = faceIds.get(css);
     if (fi === undefined) { fi = faces.length; faceIds.set(css, fi); faces.push(css); }
     return fi;
@@ -234,7 +234,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
           const e = ent as CadText, pos = e.effectivePosition(), face = e.jwwCell ? R.jwwFace(e.style) : R.cadFace(r._styleFamily(e.style));   // 【変更 0.11312】Jw_cad・JWC は図面の書体名
           const fi = faceOf(face.css);
           const t = e.plainText();
-          const num = (v: unknown) => (typeof v === 'number' ? v : NaN);
+          const num = (v: unknown) => (typeof v === 'number' ? v : NaN);   // 数でなければ NaN にする
           data.push(pos.x, pos.y, e.height(), face.k, fi, e.bold ? 1 : 0, e.ha || 0, e.va || 0, e.isVert ? 1 : 0, num(e.rot), num(e.wf), e.mirror || 0, e.oblique || 0,
             num(e.fitW), num(e.fitSp), texts.length, t.length);
           texts.push(t);
@@ -375,7 +375,6 @@ export function sceneFor(r: any, cache: Cache): CadDrawScene | null {
   return sc;
 }
 
-/** この仕分け先を命令の束で描けるか (この段で扱わない図面・状態なら偽) */
 /**
  * 【追加 0.10842】1 行の文字を命令の束で描けるか。字の幅を測る所 (両端揃え・フィット・下線などの飾り) と、JWW・JWC の文字
  * (升目・特殊文字・埋め込み文字・背景) は今までどおり JS の _paintText で描く
@@ -409,8 +408,8 @@ function dimKids(r: any, ent: CadEntity): CadEntity[] | null {
 }
 
 /**
- * 【追加 0.10845】ハッチングを命令の束で描けるか。文字の枠を切り抜くもの・グラデーション・模様の線の組が 2 つ以上か破線のあるものは
- * 今までどおり JS の _paintHatch で描く
+ * 【追加 0.10845】ハッチングを命令の束で描けるか。0.11171 からはすべて描ける (それまでは、文字の枠を切り抜くもの・グラデーション・
+ * 模様の線の組が 2 つ以上か破線のあるものを JS の _paintHatch で描いた)
  */
 function hatchByKernel(_e: CadHatch): boolean {
   return true;   // 【変更 0.11171】文字の枠の切り抜き・グラデーションも束 (O_TBCLIP・O_GRADFILL)。【変更 0.11021】模様の線の組が 2 つ以上か破線のあるもの (drawHatchPatLines) も束で描く
@@ -430,7 +429,8 @@ function mtextByKernel(lay: MtLayout): boolean {
   return true;
 }
 
-export function canDraw(_r: any, _cache: Cache): boolean {   // 部品で描けるか (部品の描画を切っていない・WebAssembly が使える)
+/** この仕分け先を命令の束で描けるか (この段で扱わない図面・状態なら偽) */
+export function canDraw(_r: any, _cache: Cache): boolean {
   if (!CadDrawKernel.enabled || typeof WebAssembly !== 'object') return false;
   // 【変更 0.10791】印刷 (SVG に書く) も命令の束で描く (作者の順 ②)。0.10744 までは JS で描いた
   return true;

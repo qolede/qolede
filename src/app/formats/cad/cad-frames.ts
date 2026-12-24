@@ -23,9 +23,9 @@ export function findFrames(ents: Iterable<CadEntity>, ext: FrameBox)   // 【変
   const big = Math.max(W, H);
   if (!(big > 0) || !Number.isFinite(big)) return [];
   const minSide = big * 0.015, tol = big * 0.0006;
-  const near = (a: number, b: number) => Math.abs(a - b) <= tol;
+  const near = (a: number, b: number) => Math.abs(a - b) <= tol;   // 許す誤差の中で等しいか
   const rects: FrameBox[] = [], hs: Seg[] = [], vs: Seg[] = [], centers: number[] = [];
-  const seg = (x0: number, y0: number, x1: number, y1: number) => {
+  const seg = (x0: number, y0: number, x1: number, y1: number) => {   // 水平・垂直で十分に長い線分だけを集める
     if (near(y0, y1) && Math.abs(x1 - x0) >= minSide) hs.push({ a: Math.min(x0, x1), b: Math.max(x0, x1), c: (y0 + y1) / 2 });
     else if (near(x0, x1) && Math.abs(y1 - y0) >= minSide) vs.push({ a: Math.min(y0, y1), b: Math.max(y0, y1), c: (x0 + x1) / 2 });
   };
@@ -60,7 +60,7 @@ export function findFrames(ents: Iterable<CadEntity>, ext: FrameBox)   // 【変
   // 別々に引いた 4 本: 同じ幅の横線 2 本と、その両端を結ぶ縦線
   if (hs.length * hs.length < CAD_FRAME_PAIRS) {
     hs.sort((p, q) => p.a - q.a || p.c - q.c);
-    const vAt = (x: number, ya: number, yb: number) => vs.some(v => near(v.c, x) && v.a <= ya + tol && v.b >= yb - tol);
+    const vAt = (x: number, ya: number, yb: number) => vs.some(v => near(v.c, x) && v.a <= ya + tol && v.b >= yb - tol);   // x の所に ya 〜 yb を覆う縦の線があるか
     for (let i = 0; i < hs.length; i++) {
       const h1 = hs[i];
       for (let j = i + 1; j < hs.length; j++) {
@@ -82,7 +82,7 @@ export function findFrames(ents: Iterable<CadEntity>, ext: FrameBox)   // 【変
   const uniq: FrameBox[] = [];
   for (const b of cand) if (!uniq.some(u => near(u[0], b[0]) && near(u[1], b[1]) && near(u[2], b[2]) && near(u[3], b[3]))) uniq.push(b);
   cand = uniq;
-  const inside = (a: FrameBox, b: FrameBox) => a !== b && a[0] >= b[0] - tol && a[1] >= b[1] - tol && a[2] <= b[2] + tol && a[3] <= b[3] + tol;
+  const inside = (a: FrameBox, b: FrameBox) => a !== b && a[0] >= b[0] - tol && a[1] >= b[1] - tol && a[2] <= b[2] + tol && a[3] <= b[3] + tol;   // 枠 a が枠 b の中に収まるか
   cand = cand.filter(a => !cand.some(b => inside(a, b)));
   if (cand.length < 2) return [];
   for (const e of ents) {

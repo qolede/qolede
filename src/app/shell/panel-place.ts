@@ -90,7 +90,7 @@ export const PanelPlace = {
     const dock = document.getElementById('view-dock');
     const dockIn = !!dock && dock.parentElement === pane && !dock.hidden;
     const D = PanelPlace.get('dock');
-    const put = (el: HTMLElement | null, place: Place, edge: number, prio: number, name: string) => {
+    const put = (el: HTMLElement | null, place: Place, edge: number, prio: number, name: string) => {   // 出ているパネルを、置き場所ごとの並びに入れる
       if (!el || el.parentElement !== pane && !(name.startsWith('pv') && pane.contains(el))) return;
       el.dataset.pp = name;
       if (el.dataset.place !== place) el.dataset.place = place;
@@ -250,12 +250,12 @@ export const PanelPlace = {
       host.appendChild(veil);
       el.classList.add('pp-dragging');
       PanelPlace.dragging = { name };
-      const mark = () => veil.querySelectorAll<HTMLElement>('.pp-slot').forEach(s => s.classList.toggle('is-near', s.dataset.place === place));
+      const mark = () => veil.querySelectorAll<HTMLElement>('.pp-slot').forEach(s => s.classList.toggle('is-near', s.dataset.place === place));   // 近い置き場所の枠に印を付ける
       mark();
       // 【変更 0.3754】window で受けるイベントは 1 つの AbortController の signal で付け、終わりに abort() 1 回で外す (新しい書き方の 2 回目の K3。
       // 0.3753 までは付けたときと同じ関数・capture を removeEventListener に 4 つ並べていた)
       const ac = new AbortController(), on = { capture: true, signal: ac.signal };
-      const move = (ev: PointerEvent) => {
+      const move = (ev: PointerEvent) => {   // パネルを引いて動かす
         if (ev.pointerId !== e.pointerId) return;
         const dx = ev.clientX - sx, dy = ev.clientY - sy;
         if (!moved && Math.hypot(dx, dy) < 4) return;
@@ -265,7 +265,7 @@ export const PanelPlace = {
         if (q !== place) { place = q; mark(); }
       };
       let done = false;
-      const end = (ev: PointerEvent, cancel: boolean) => {
+      const end = (ev: PointerEvent, cancel: boolean) => {   // 引き終わり (cancel なら元の場所に戻す)
         if (ev.pointerId !== e.pointerId || done) return;
         done = true;
         ac.abort();
@@ -278,7 +278,7 @@ export const PanelPlace = {
           PanelPlace.announce((PanelPlace.defs.get(name)?.label || '') + 'を' + PLACE_LABEL[place] + 'に置きました');
         }
       };
-      const up = (ev: PointerEvent) => end(ev, false);
+      const up = (ev: PointerEvent) => end(ev, false);   // 指やマウスを離したとき
       const cc = (ev: PointerEvent) => end(ev, true);
       // ドラッグ中の Esc は取りやめ (元の場所に戻す)
       const esc = (ev: KeyboardEvent) => {
@@ -312,7 +312,7 @@ export const PanelPlace = {
   // 同じ置き場の部品を積む。大きさ・置き場・表示が変わるたびに呼ぶ (次の描画の前に 1 回だけ)
   layout() {
     if (PanelPlace._frame) return;
-    const run = () => { PanelPlace._frame = 0; PanelPlace.layoutNow(); };
+    const run = () => { PanelPlace._frame = 0; PanelPlace.layoutNow(); };   // 並べ直しを 1 回だけ行う
     if (typeof requestAnimationFrame === 'function') PanelPlace._frame = requestAnimationFrame(run) as unknown as number;
     else run();
   },
@@ -425,7 +425,7 @@ export const PanelPlace = {
     let cs: CSSStyleDeclaration | null = null;
     try { cs = getComputedStyle(el); } catch (e) { ignored('測れなければ外側の大きさ', e); }
     if (!cs || cs.boxSizing === 'border-box') return { width: r.width, height: r.height };
-    const n = (v: string) => parseFloat(v) || 0;
+    const n = (v: string) => parseFloat(v) || 0;   // px の値を数に (空なら 0)
     return { width: r.width - n(cs.borderLeftWidth) - n(cs.borderRightWidth) - n(cs.paddingLeft) - n(cs.paddingRight),
       height: r.height - n(cs.borderTopWidth) - n(cs.borderBottomWidth) - n(cs.paddingTop) - n(cs.paddingBottom) };
   },
@@ -468,7 +468,7 @@ export const PanelPlace = {
       let cur: { w: number | null; h: number | null } | null = null;
       let movedX = false, movedY = false;
       const ac = new AbortController(), on = { capture: true, signal: ac.signal };   // 【変更 0.3754】終わりに abort() 1 回で外す (K3)
-      const move = (ev: PointerEvent) => {
+      const move = (ev: PointerEvent) => {   // つまみを引いて大きさを変える
         if (ev.pointerId !== e.pointerId) return;
         const dx = ev.clientX - e.clientX, dy = ev.clientY - e.clientY;
         // 【修正 0.939】下の段では、つまみは上の辺の真ん中にあって上下の矢印を出すので、高さだけを変える (Fable レビュー C5。0.938 は横に
@@ -484,7 +484,7 @@ export const PanelPlace = {
       };
       // 【修正 0.938】取り消された (pointercancel) ときは保存せず、動かす前の大きさに戻す (937-06。0.937 までは途中の大きさを保存した)
       let done = false;
-      const end = (ev: PointerEvent) => {
+      const end = (ev: PointerEvent) => {   // 大きさの変更を終える
         if (ev.pointerId !== e.pointerId || done) return;
         done = true;
         ac.abort();
@@ -498,8 +498,8 @@ export const PanelPlace = {
         try { h.releasePointerCapture(e.pointerId); } catch (err) { ignored('放せなくても後片付けはする', err); }
         end({ pointerId: e.pointerId, type: 'pointercancel' } as PointerEvent);
       };
-      const esc = (ev: KeyboardEvent) => { if (ev.key !== 'Escape') return; ev.preventDefault(); ev.stopPropagation(); abort(); };
-      const lost = () => abort();
+      const esc = (ev: KeyboardEvent) => { if (ev.key !== 'Escape') return; ev.preventDefault(); ev.stopPropagation(); abort(); };   // Esc で取りやめる
+      const lost = () => abort();   // 画面から外れたら取りやめる
       window.addEventListener('keydown', esc, on);
       window.addEventListener('blur', lost, { signal: ac.signal });
       window.addEventListener('pointermove', move, on);   // 【修正 0.938】つまみと同じく window で受ける (A5)

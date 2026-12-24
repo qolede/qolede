@@ -66,17 +66,17 @@ export function proxyGraphicsEntities(u: Uint8Array, base: EntityProperties, opt
     return r;
   });
   let dec: TextDecoder | null = null;
-  const decoder = () => (dec ??= opt.decoder || new TextDecoder('windows-1252'));
+  const decoder = () => (dec ??= opt.decoder || new TextDecoder('windows-1252'));   // 文字を読む仕組み (初めて要るときに作る)
   const out: CadEntity[] = [];
   let color: CadColor | null = null, lwMm: number | null = null, ltName: string | null = null;
-  const props = () => {
+  const props = () => {   // 今の色・線種などを入れた属性を作る
     const p = new EntityProperties(base.handle, base.layerName, color || base.color, ltName === null ? base.lineTypeName : ltName, lwMm === null ? base.lineWeightMm : lwMm);
     if (base.ltScale) p.ltScale = base.ltScale;
     if (base.alpha !== undefined) p.alpha = base.alpha;   // 【追加 0.1182】
     return p;
   };
-  const push = (e: CadEntity) => { if (out.length < CAD_PROXY_GFX_PRIMS) out.push(e); };
-  const pts = (i: number, n: number) => { const a: Point2D[] = []; for (let j = 0; j < n; j++) a.push(new Point2D(f[i + 2 * j], f[i + 2 * j + 1])); return a; };
+  const push = (e: CadEntity) => { if (out.length < CAD_PROXY_GFX_PRIMS) out.push(e); };   // 図形を足す (数の上限まで)
+  const pts = (i: number, n: number) => { const a: Point2D[] = []; for (let j = 0; j < n; j++) a.push(new Point2D(f[i + 2 * j], f[i + 2 * j + 1])); return a; };   // 並びの i から n 個の点
   replay: for (let i = 0; i < f.length;) {
     switch (f[i]) {
       case 1: push(new CadLine(new Point2D(f[i + 1], f[i + 2]), new Point2D(f[i + 3], f[i + 4]), props())); i += 5; break;

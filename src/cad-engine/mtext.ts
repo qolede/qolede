@@ -54,7 +54,7 @@ export function parseMtext(raw: string, decode: (s: string) => string = SAME, ba
   const s = raw || '';
   const st0: MtStyle = { ...defaultMtStyle(), ...(base || {}) };
   const mode = decode === SAME ? 0 : (decode as { inKernel?: boolean }).inKernel ? 1 : 2;
-  const num = (v: unknown) => typeof v === 'number' ? v : NaN;
+  const num = (v: unknown) => typeof v === 'number' ? v : NaN;   // 数でなければ NaN にする
   const kk = (K ??= openKernels()), n = s.length, nb = Math.max(8, n * 2), p = kk.alloc8(nb) >>> 0;
   let F: Float64Array, S = '';
   try {
@@ -68,7 +68,7 @@ export function parseMtext(raw: string, decode: (s: string) => string = SAME, ba
     kk.f64_free();
   } finally { kk.free8(p, nb); }
   if (kk.memory.buffer.byteLength > 32 << 20) K = null;
-  const txt = (at: number, len: number) => { const t = S.slice(at, at + len); return mode === 2 ? unmark(decode(t)) : t; };
+  const txt = (at: number, len: number) => { const t = S.slice(at, at + len); return mode === 2 ? unmark(decode(t)) : t; };   // 範囲の文字を取り出す (mode 2 は書き方の印も戻す)
   const styles: MtStyle[] = [st0], pps: MtParaProps[] = [defaultMtParaProps()], paras: MtPara[] = [];
   let cur: MtPara = null as unknown as MtPara;
   for (let i = 0; i < F.length;) {

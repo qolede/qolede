@@ -66,7 +66,7 @@ export const SecondWindow = {
     d.close();
     const st = d.createElement('style'); st.textContent = CSS; d.head.appendChild(st);
     const bar = d.createElement('div'); bar.id = 'sw-bar';
-    const btn = (id: string, text: string, title: string, f: () => void) => { const b = d.createElement('button'); b.type = 'button'; b.id = id; b.textContent = text; b.title = title; b.addEventListener('click', f); return b; };
+    const btn = (id: string, text: string, title: string, f: () => void) => { const b = d.createElement('button'); b.type = 'button'; b.id = id; b.textContent = text; b.title = title; b.addEventListener('click', f); return b; };   // 別の窓のボタンを 1 つ作る
     const name = d.createElement('span'); name.id = 'sw-name';
     const lab = d.createElement('label'); lab.title = '手元の窓で写真・PDF を選ぶたびに、ここにも出す';
     const chk = d.createElement('input'); chk.type = 'checkbox'; chk.id = 'sw-follow'; chk.checked = true;
@@ -168,7 +168,7 @@ export const SecondWindow = {
     }, { passive: false });
     body.addEventListener('pointerdown', e => { if (e.button !== 0 || !SecondWindow.img()) return; drag = { x: e.clientX, y: e.clientY, vx: SecondWindow.view.x, vy: SecondWindow.view.y }; body.setPointerCapture(e.pointerId); });
     body.addEventListener('pointermove', e => { if (!drag) return; SecondWindow.view.x = drag.vx + e.clientX - drag.x; SecondWindow.view.y = drag.vy + e.clientY - drag.y; SecondWindow.apply(); });
-    const end = () => { drag = null; };
+    const end = () => { drag = null; };   // 引く操作を終える
     body.addEventListener('pointerup', end); body.addEventListener('pointercancel', end);
     body.addEventListener('dblclick', () => SecondWindow.fit());
     void w;

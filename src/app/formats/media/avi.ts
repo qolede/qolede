@@ -99,7 +99,7 @@ const MOVI_WINDOW = 1 << 16;   // 【追加 0.9381】movi をたどるときに�
  */
 export async function aviChunks(f: Blob, info: AviInfo, n: number): Promise<AviChunk[]> {
   const out: AviChunk[] = [];
-  const tooMany = () => new FormatError('AVI のコマが多すぎます。');
+  const tooMany = () => new FormatError('AVI のコマが多すぎます。');   // コマの数が上限を超えたときの知らせ
   const take = (v: Float64Array) => { for (let i = 0; i + 2 <= v.length; i += 2) out.push({ off: v[i], size: v[i + 1] }); };
   // idx1 は最初の RIFF の分だけ。AVI 2.0 の続き (AVIX) と、idx1 の無いものは movi をたどる
   let scanFrom = 0;
@@ -172,7 +172,7 @@ export async function codecHint(f: Blob): Promise<string | null> {
   // (FFmpeg は知っているが、部品が読めないときの予備に残す)
   let mp4: { brand: string; codes: string[] } | null = null;
   try { mp4 = await mp4SampleCodes(f); } catch (e) { devLog('MP4 の標本の記述', e); }
-  const own = (kind: 'v' | 'a') => {
+  const own = (kind: 'v' | 'a') => {   // MP4 の中の符号から、映像・音声の方式の名前を引く
     for (const c of mp4 ? mp4.codes : []) { const n = MP4_CODES[c]; if (n && n[0] === kind) return n[1]; }
     return null;
   };
@@ -288,7 +288,7 @@ export async function transcodeMjpegAvi(file: Blob, opts: { progress?: (f: numbe
     if (aenc && a) {
       let t = 0, buf: Int16Array[] = [], n = 0;
       const ch = a.channels || 1, sr = a.sampleRate!;
-      const flush = async () => {
+      const flush = async () => {   // 溜めた音を 1 まとまりにして書き出す
         if (!n) return;
         const all = new Int16Array(n); let k = 0; for (const x of buf) { all.set(x, k); k += x.length; }
         const frames2 = Math.floor(all.length / ch);

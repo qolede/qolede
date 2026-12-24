@@ -40,17 +40,17 @@ export function withPts<T>(f: (q: PtsK) => T, key?: ArrayBufferView | null): T {
   } else h = { k: openKernels(), key: new Uint8Array(0), held: new Map() };
   const k = h.k;
   const temp: [number, number][] = [];
-  const place = (a: ArrayBufferView): number => {
+  const place = (a: ArrayBufferView): number => {   // 並びを部品のメモリーに写し、場所を返す
     const n = a.byteLength, p = k.alloc8(Math.max(n, 1)) >>> 0;
     if (n) new Uint8Array(k.memory.buffer, p, n).set(new Uint8Array(a.buffer, a.byteOffset, n));
     return p;
   };
-  const put = (a: ArrayBufferView | null | undefined): number => {
+  const put = (a: ArrayBufferView | null | undefined): number => {   // 1 回の呼び出しの間だけ置く (無ければ 0)
     if (!a) return 0;
     const p = place(a); temp.push([p, Math.max(a.byteLength, 1)]);
     return p;
   };
-  const hold = (a: ArrayBufferView | null | undefined): number => {
+  const hold = (a: ArrayBufferView | null | undefined): number => {   // 同じ点群の間は置いたままにする (次からは写さない)
     if (!a) return 0;
     if (!key) return put(a);
     let p = h.held.get(a);

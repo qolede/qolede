@@ -13,16 +13,15 @@ import type { MeshTexture } from '../../../mesh/types';
 import { MESH_TEXTURE_BYTES, MESH_TEXTURE_PIXELS, MESH_TEXTURE_SIDE, MESH_TEXTURES } from '../../../common/limits';
 import { takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.10982】
 
+/** 【追加 0.2281】TGA の見出しの幅 × 高さ (画素数)。見出しが短ければ 0 */
+export function tgaPixels(b: Uint8Array): number {
+  return withKernels((k, put) => { const d = put(b.subarray(0, 18)); return k.tga_pixels(d.ptr, d.len); });
+}
 /**
  * 【追加 0.2063】TGA (Truevision TGA) を RGBA の画素にする。型 1・2・3 (色の表・フルカラー・白黒) と RLE の 9・10・11、
  * 画素の深さ 8・15・16・24・32、原点 (左下が既定。記述子の bit 4 が右から、bit 5 が上から)。読めなければ null
  * 【変更 0.10982】読みは計算の部品 (rust/kernels の mesh_tex.rs の tga_pixels・tga_decode) に移した。0.10981 までの TypeScript は tests/unit/ref/mesh-10982/tga.ts
  */
-/** 【追加 0.2281】TGA の見出しの幅 × 高さ (画素数)。見出しが短ければ 0 */
-export function tgaPixels(b: Uint8Array): number {
-  return withKernels((k, put) => { const d = put(b.subarray(0, 18)); return k.tga_pixels(d.ptr, d.len); });
-}
-// TGA を RGBA にする (色の表・RLE・上下の向きに対応)。読めなければ null
 export function decodeTga(b: Uint8Array): { width: number; height: number; data: Uint8ClampedArray } | null {
   return withKernels((k, put) => {
     const d = put(b);
@@ -100,7 +99,7 @@ export async function loadMeshTextures(list: MeshTexture[], sink: TextureSink, f
 /** 知らせの文 (帯に出す) */
 export function textureNotes(r: TextureReport): string[] {
   const out: string[] = [];
-  const names = (a: string[]) => a.slice(0, 3).join('、') + (a.length > 3 ? ' ほか ' + (a.length - 3).toLocaleString('ja-JP') + ' 枚' : '');
+  const names = (a: string[]) => a.slice(0, 3).join('、') + (a.length > 3 ? ' ほか ' + (a.length - 3).toLocaleString('ja-JP') + ' 枚' : '');   // 画像の名前を 3 つまで並べ、残りは枚数にする
   if (r.shown) out.push('貼る画像 (テクスチャー) ' + r.shown.toLocaleString('ja-JP') + ' 枚を貼りました' + (r.shrunk ? ' (うち ' + r.shrunk.toLocaleString('ja-JP') + ' 枚は大きいので縮めました)' : ''));
   if (r.missing.length) out.push('貼る画像が同じフォルダに見つからないので、その面は材質の色で描きました (' + names(r.missing) + ')');
   if (r.unreadable.length) out.push('読めない画像 (DDS・KTX2 や壊れた画像など) は貼っていません (' + names(r.unreadable) + ')');

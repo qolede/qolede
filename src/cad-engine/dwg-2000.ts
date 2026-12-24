@@ -38,7 +38,7 @@ export class Dwg2000Parser extends BaseDwgParser {
     const L = withKernels((k, put) => { const d = put(this.data.subarray(0, 0x19 + 16 * 9)); k.dwg_r2000_locs(d.ptr, d.len, this.data.length); const f = kernelsF64(k).slice(); k.f64_free(); return f; });
     if (L[0]) throw new FormatError("DWG のファイルの先頭が短すぎます");
     this.textDecoder = new TextDecoder(DwgHelpers.getCharset(L[1]));
-    const slice = (no: number) => (L[2 + 2 * no] < 0 ? null : this.data.subarray(L[2 + 2 * no], L[3 + 2 * no]));
+    const slice = (no: number) => (L[2 + 2 * no] < 0 ? null : this.data.subarray(L[2 + 2 * no], L[3 + 2 * no]));   // no 番の区画のバイト (無ければ null)
     const handles = slice(2);
     if (!handles) throw new FormatError("DWG のオブジェクトの表が見つかりません");
     DwgHelpers.parseHandlesSection(handles, this.objectMap);

@@ -13,7 +13,7 @@ export function cadCurvePoints(p: Xy[]): Xy[] {
     const p0 = p[i - 1], p1 = p[i], p2 = p[i + 1], p3 = p[i + 2];
     for (let k = 1; k <= 8; k++) {
       const t = k / 8, t2 = t * t, t3 = t2 * t;
-      const f = (c: 0 | 1) => 0.5 * (2 * p1[c] + (p2[c] - p0[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t2 + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * t3);
+      const f = (c: 0 | 1) => 0.5 * (2 * p1[c] + (p2[c] - p0[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t2 + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * t3);   // Catmull-Rom の曲線の x か y の値
       out.push([f(0), f(1)]);
     }
   }

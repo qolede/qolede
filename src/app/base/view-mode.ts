@@ -41,7 +41,7 @@ export const ViewMode = {
     if (kind !== 'pdf') return '';
     const z = ViewMode.pdfSize;
     if (!z) return 'PDF の 1 ページ目を描くまでは文書';
-    const mm = (pt: number) => Math.round(pt * 25.4 / 72);
+    const mm = (pt: number) => Math.round(pt * 25.4 / 72);   // ポイントを mm にする (整数に丸める)
     const page = 'PDF の 1 ページ目は ' + mm(z.w) + ' × ' + mm(z.h) + ' mm: ';
     const limit = mm(PDF_DRAW_LONG_PT) + ' mm';
     if (z.w > z.h) return page + '横長なので図面・写真';

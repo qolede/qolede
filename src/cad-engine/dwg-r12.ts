@@ -131,7 +131,7 @@ export class DwgR12Reader {
       return nm;
     });
     const n = v[j++], codes: DxfCode[] = new Array(n);
-    const bytes = (x: number, y: number) => this.u8.subarray(x, x + y);
+    const bytes = (x: number, y: number) => this.u8.subarray(x, x + y);   // x から y バイトの範囲
     for (let i = 0; i < n; i++, j += 3) {
       const ct = v[j], code = ct >> 4, tag = ct & 15, x = v[j + 1], y = v[j + 2];   // 群コード × 16 + 値の種類
       let value: string;

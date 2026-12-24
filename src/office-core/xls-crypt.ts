@@ -67,7 +67,7 @@ export function rc4Key(password: string, salt: Uint8Array): KeyFor {
   const buf = new Uint8Array(21 * 16);
   for (let i = 0; i < 16; i++) { buf.set(h0, i * 21); buf.set(salt, i * 21 + 5); }
   const trunc = md5Digest(buf).subarray(0, 5);
-  const f: KeyFor = block => md5Digest(catBytes(trunc, le32(block)));
+  const f: KeyFor = block => md5Digest(catBytes(trunc, le32(block)));   // まとまりごとの鍵 (MD5)
   f.spec = { mode: 0, base: trunc.slice(), bits: 128 };
   return f;
 }
@@ -76,7 +76,7 @@ export function rc4Key(password: string, salt: Uint8Array): KeyFor {
 export function cryptoApiKey(password: string, salt: Uint8Array, keyBits: number): KeyFor {
   const h0 = sha1Digest(catBytes(salt, utf16(password)));
   const bits = keyBits || 40;
-  const f: KeyFor = block => {
+  const f: KeyFor = block => {   // まとまりごとの鍵 (SHA-1)
     const h = sha1Digest(catBytes(h0, le32(block)));
     return bits === 40 ? catBytes(h.subarray(0, 5), new Uint8Array(11)) : h.slice(0, bits / 8);
   };

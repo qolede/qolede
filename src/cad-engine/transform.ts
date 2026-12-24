@@ -160,7 +160,7 @@ export class SplineEvaluator { // mathacad/transform/SplineEvaluator.java
   //   (0.11056 までの式は凍結した tests/unit/ref/spline-fit-ts.ts)。頭と尻の制御点は通過点の物そのもの (番号で返る)
   static fromFitPoints(fit: Point2D[], t0: Point2D | null, t1: Point2D | null, closed: boolean, opt?: { z?: number[]; t0z?: number; t1z?: number; param?: number }): { knots: number[]; ctrl: Point2D[] } | null {
     const n = fit.length, z = opt?.z ?? [], nz = z.length, len = 12 + 2 * n + nz;
-    const num = (v: unknown) => typeof v === 'number' ? v : NaN;
+    const num = (v: unknown) => typeof v === 'number' ? v : NaN;   // 数でなければ NaN にする
     const kk = (fitK ??= openKernels()), nb = Math.max(8, len * 8), dp = kk.alloc8(nb) >>> 0;
     let F: Float64Array;
     try {

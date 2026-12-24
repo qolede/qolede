@@ -164,11 +164,11 @@ export const RefStrip = {
       if (i >= 0 && photos.length === 0) return;
       cards.push({ key: key, index: i, raw: raw, photos: photos });
     };
-    const addSelf = (i: number) => {
+    const addSelf = (i: number) => {   // ファイル自身を参照の対象として足す (どこかから参照されているとき)
       const f = AppState.files[i];
       if (f?.name && refSourcesOf(f).length > 0) addKey(refKeyOfFile(f), f.name);
     };
-    const addRefsOf = (i: number) => {
+    const addRefsOf = (i: number) => {   // ファイルが参照している図面などを足す
       const f = AppState.files[i];
       if (f?.refFiles) f.refFiles.forEach(raw => addKey(refKey(raw), String(raw).trim()));
     };
@@ -181,7 +181,7 @@ export const RefStrip = {
   },
   // 札から基準を決める。保てるなら保ち、だめなら自分、次に最初の同梱された札。
   chooseBase(index: number, cards: RefCard[], keep: boolean) {
-    const ok = (k: string) => cards.some(c => c.key === k && c.index >= 0);
+    const ok = (k: string) => cards.some(c => c.key === k && c.index >= 0);   // そのカードのファイルが成果品の中にあるか
     if (keep && ok(RefStrip.base)) return RefStrip.base;
     const f = AppState.files[index];
     const self = f?.name ? refKeyOfFile(f) : '';
@@ -553,7 +553,7 @@ export const RefStrip = {
     // ブラウザに任せないもの・ブラウザで出せなかったものは、今までの自前の道 (loadThumbSelf)
     if (ImageEntry.handles(f.name)) {
       const generation = AppState.datasetGeneration;
-      const gone = () => !el.isConnected || generation !== AppState.datasetGeneration;
+      const gone = () => !el.isConnected || generation !== AppState.datasetGeneration;   // 画面から外れたか、別の成果品に替わったか
       ImageEntry.thumb(el, f.file, f.name, gone, () => RefStrip.loadThumbSelf(el), createTrackedObjectURL, revokePreviewUrl);
       return;
     }

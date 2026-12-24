@@ -26,7 +26,7 @@ export const TransferShare = {
   apply(doc: unknown): { colors: number; props: number } {
     const colors = new Map<string, unknown>(), props = new Map<string, unknown>();
     let nc = 0, np = 0;
-    const one = (e: unknown) => {
+    const one = (e: unknown) => {   // 図形 1 つの色・属性を、同じ値の物にそろえる
       if (!e || typeof e !== 'object') return;
       const p = (e as Plain)._props as Plain | undefined;
       if (!p || typeof p !== 'object') return;
@@ -173,7 +173,7 @@ export const TransferPack = {
     let nv = 0, nhv = 0, nhl = 0;
     // 【変更 0.5461】種類は 1 度だけ見て覚えておく (kinds)。0.5461 より前は数える時と詰める時の 2 度 kindOf を呼び、ポリラインの頂点・ハッチングの境界の点を 2 度見ていた
     const lists: unknown[][] = [], kinds: Int8Array[] = [], listed = new Set<unknown>();
-    const add = (a: unknown) => {
+    const add = (a: unknown) => {   // 並びを 1 度だけ集める
       if (!Array.isArray(a) || listed.has(a)) return;
       listed.add(a);
       lists.push(a);
@@ -199,7 +199,7 @@ export const TransferPack = {
     //   木は持ち物の名前ごと・値ごとに枝を分ける (Map の鍵は値そのもの。文字の鍵と同じく、名前・型・値・並びの順がそろうものだけが同じになる)。
     //   色は値の鍵 (colorKey) を色の入れ物ごとに 1 度だけ作る (TransferShare で同じ値の色は同じ入れ物になっている)
     const root = new Map<unknown, unknown>(), colorKeys = new Map<unknown, string | null>();
-    const propIndex = (p: Plain) => {
+    const propIndex = (p: Plain) => {   // 属性の番号 (同じ値の並びなら同じ番号)
       let i = seen.get(p);
       if (i === undefined) {
         let node: Map<unknown, unknown> | null = root;

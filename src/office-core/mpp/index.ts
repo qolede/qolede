@@ -34,7 +34,7 @@ export function oldProjectVersion(has: (n: string) => boolean): string | null {
 /** .mpp (OLE)。【変更 0.9825】バイト列と has に替えて、開いた OLE の器を受ける */
 export function openMpp(cfb: Pick<Cfb, 'has' | 'at'>, props: DocProps, destroy: () => void) {
   const app = { ...props, application: props.application || 'Microsoft Project' };
-  const has = (n: string) => cfb.has(n);
+  const has = (n: string) => cfb.has(n);   // その名前の流れがあるか
   if (!has('   114')) {
     const v = oldProjectVersion(has);
     throw new OfficeError((v ? v + ' の形式の' : '古い形式の') + ' MS Project の計画 (.mpp) です。この形式は読めないため表示できません。Project で開くか、Project 2010 以降の形式か XML 形式で保存し直すと表示できます。');

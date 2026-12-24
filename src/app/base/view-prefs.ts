@@ -32,7 +32,7 @@ export const ViewTheme = {
     ViewTheme.systemTheme();
     const mq = ViewTheme._mq;
     if (mq) {
-      const onChange = () => { if (ViewTheme.pref === 'system') ViewTheme.apply('system', true); };
+      const onChange = () => { if (ViewTheme.pref === 'system') ViewTheme.apply('system', true); };   // OS の明暗が変わったら、「自動」のときだけ画面の色を合わせ直す
       if (mq.addEventListener) mq.addEventListener('change', onChange);
       else if (mq.addListener) mq.addListener(onChange);
     }
@@ -485,7 +485,7 @@ export const FitInsets = {
   start() {
     if (FitInsets._on || typeof document === 'undefined') return;
     FitInsets._on = true;
-    const fire = () => {
+    const fire = () => {   // 次の描画の番にまとめて 1 回だけ知らせる
       if (FitInsets._raf) return;
       FitInsets._raf = requestAnimationFrame(() => {
         FitInsets._raf = 0;

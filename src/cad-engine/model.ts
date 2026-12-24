@@ -212,6 +212,9 @@ export class AciColorTable { // mathacad/model/property/AciColorTable.java
   }
 }
 // =================================================================================================
+/** 【追加 0.2161】0〜255 の 2 桁の 16 進 (CadColor.toHex) */
+const HEX2: string[] = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
+const HEX_RGB = new Map<string, number>();   // 【追加 0.9521】CadColor.fromHex の読んだ文字の覚え
 /**
  * mathacad/model/property/CadColor.java 相当。
  *
@@ -224,9 +227,6 @@ export class AciColorTable { // mathacad/model/property/AciColorTable.java
  * aciIndex: 0=ByBlock, 1..255=標準色, 256=ByLayer, -1=ACI に対応しない実 RGB 指定
  *           (SXF のユーザー定義色や JWW のペン色など)
  */
-/** 【追加 0.2161】0〜255 の 2 桁の 16 進 (CadColor.toHex) */
-const HEX2: string[] = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
-const HEX_RGB = new Map<string, number>();   // 【追加 0.9521】CadColor.fromHex の読んだ文字の覚え
 export class CadColor { // mathacad/model/property/CadColor.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare aciIndex: number;
@@ -790,7 +790,7 @@ export class CadArc extends CadEntity { // mathacad/model/entity/CadArc.java
     const a0 = this.isCw ? this.ea : this.sa, a1 = this.isCw ? this.sa : this.ea;   // 反時計回りに a0 → a1
     let sw = ((a1 - a0) % 360 + 360) % 360;
     if (!Number.isFinite(sw) || sw < 1e-9 || Math.abs(a1 - a0) >= 360) return new Bounds2D(cx - r, cy - r, cx + r, cy + r);
-    const pt = (deg: number) => [cx + r * Math.cos(deg * Math.PI / 180), cy + r * Math.sin(deg * Math.PI / 180)];
+    const pt = (deg: number) => [cx + r * Math.cos(deg * Math.PI / 180), cy + r * Math.sin(deg * Math.PI / 180)];   // 円の角度 deg の点
     const p0 = pt(a0), p1 = pt(a0 + sw);
     let minX = Math.min(p0[0], p1[0]), maxX = Math.max(p0[0], p1[0]), minY = Math.min(p0[1], p1[1]), maxY = Math.max(p0[1], p1[1]);
     const s0 = ((a0 % 360) + 360) % 360;

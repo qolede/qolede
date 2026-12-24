@@ -85,13 +85,13 @@ interface SpecXmlRead { skip?: 1; data?: 1; broken?: 1; index?: { spec: string; 
 // 【変更 0.11012】部品はこの確かめのために起こす (openKernels)。0.11011 は共有の部品で、大きな管理ファイルを置いて部品が膨らむと起こし直され、会が消えた
 function specSession(files: string[], dtds: Map<string, string>) {
   const k = openKernels();
-  const call = <T>(f: (put: (b: Uint8Array) => Placed) => T): T => {
+  const call = <T>(f: (put: (b: Uint8Array) => Placed) => T): T => {   // バイト列を部品のメモリーに置いて f を呼び、終わったら置いた所を返す
     const placed: Placed[] = [];
     try {
       return f(b => { const ptr = k.alloc8(b.length) >>> 0; new Uint8Array(k.memory.buffer, ptr, b.length).set(b); const p = { ptr, len: b.length }; placed.push(p); return p; });
     } finally { for (const p of placed) k.free8(p.ptr, p.len); }
   };
-  const json = <T>(rc: number, what: string): T => {
+  const json = <T>(rc: number, what: string): T => {   // 部品が書いた JSON を読む (rc が負なら例外)
     if (rc < 0) throw new Error(what);
     return JSON.parse(new TextDecoder().decode(takeResult(k))) as T;
   };
@@ -131,7 +131,7 @@ export function specCheck(inp: SpecInput): SpecResult {
 /** 【追加 0.2141】簡易整合確認を少しずつ (管理ファイル 1 つ・ファイル 5,000 個ごとに yield。画面が止まらないように) */
 export function* specCheckSteps(inp: SpecInput): Generator<void, SpecResult, void> {
   const findings: SpecFinding[] = [];
-  const take = (list: Found[]) => { for (const [path, level, msg, fix] of list) findings.push(fix ? { path, level, msg, fix } : { path, level, msg }); };
+  const take = (list: Found[]) => { for (const [path, level, msg, fix] of list) findings.push(fix ? { path, level, msg, fix } : { path, level, msg }); };   // 部品が見つけたことを指摘の並びに足す
   const rootInfo: SpecResult['roots'] = [];
   const sess = specSession(inp.files, inp.dtds);
   try {

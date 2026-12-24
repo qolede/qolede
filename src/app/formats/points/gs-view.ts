@@ -179,7 +179,7 @@ async function loadLod(file: File, alive: () => boolean, progress: (f: number, s
     }
     if (Array.isArray(n.children)) todo.push(...n.children);
   }
-  const sum = (m: Map<number, number>) => [...m.values()].reduce((a, b) => a + b, 0);
+  const sum = (m: Map<number, number>) => [...m.values()].reduce((a, b) => a + b, 0);   // 数を合計する
   const have = per.map((m, i) => ({ i, n: sum(m) })).filter(x => x.n > 0);
   if (!have.length) throw new FormatError('lod-meta.json にガウスの参照がありません');
   // 【追加 0.11431】利用者が選んだ段階 (GsView.lodNext。1 回だけ使う) があればそれ、無ければ予算に収まる一番細かい段階
@@ -193,7 +193,7 @@ async function loadLod(file: File, alive: () => boolean, progress: (f: number, s
       if (!alive()) throw new UserError('中止しました');
       const path = meta.filenames[units[u]].replaceAll('\\', '/');
       const dir = path.slice(0, path.lastIndexOf('/') + 1);
-      const part = (f: number, s: string) => progress((u + f) / units.length, '段階 ' + pick.i + ' の ' + (u + 1) + ' / ' + units.length + ' 組目: ' + s);
+      const part = (f: number, s: string) => progress((u + f) / units.length, '段階 ' + pick.i + ' の ' + (u + 1) + ' / ' + units.length + ' 組目: ' + s);   // 何組目を読んでいるかを進み具合に出す
       await loadSogFiles(async (name: string): Promise<Uint8Array> => {
         const b = sib(dir + name);
         if (!b) throw new FormatError('同じフォルダに ' + dir + name + ' がありません');
@@ -222,7 +222,7 @@ function isSogMeta(m: unknown): boolean {
 async function loadSog(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
   let entries;
   try { entries = await ZipReader.listEntriesOfBlob(file); } catch { throw new FormatError('SOG は ZIP の書庫です。ZIP として読めませんでした'); }
-  const find = (name: string) => entries.find(e => e.name === name || e.name.endsWith('/' + name));
+  const find = (name: string) => entries.find(e => e.name === name || e.name.endsWith('/' + name));   // 書庫の中のファイルを名前で探す
   return loadSogFiles(async (name: string): Promise<Uint8Array> => {
     const e = find(name);
     if (!e) throw new FormatError('SOG に ' + name + ' がありません');
@@ -256,7 +256,7 @@ async function loadSogFiles(take: (name: string) => Promise<Uint8Array>, alive: 
   if (!(count > 0) || mins?.length !== 3 || maxs?.length !== 3 || mf?.length !== 2 || !v1ok || (ver !== 1 && (sc?.length !== 256 || c0?.length !== 256)) || !meta.scales?.files?.[0] || !meta.quats?.files?.[0] || !meta.sh0?.files?.[0]) {
     throw new FormatError('SOG の meta.json の内容が正しくありません');
   }
-  const put = (f: Float32Array): number => { const p = k.alloc8(f.byteLength) >>> 0; new Float32Array(k.memory.buffer, p, f.length).set(f); return p; };
+  const put = (f: Float32Array): number => { const p = k.alloc8(f.byteLength) >>> 0; new Float32Array(k.memory.buffer, p, f.length).set(f); return p; };   // 数の並びを部品のメモリーに置く
   const mm = put(new Float32Array([...mins, ...maxs]));
   k.gs_sog_begin(count, mm); k.free8(mm, 24);
   k.gs_sog_version(ver);
@@ -407,10 +407,10 @@ async function load(file: File, alive: () => boolean, progress: (f: number, s: s
 }
 
 export const GsView = {
-  /** 展開した SOG の WebP を、開いたファイルと同じフォルダから探す (文書の画面が渡す) */
   /** 【追加 0.11431】次に開く段階つき SOG で使う段階 (段階の選びが reload の前に入れる。loadLod が 1 回で使い切る) */
   lodNext: null as number | null,
   alive0: (() => true) as () => boolean,   // show に渡された、画面が古くなっていないかの問い (段階を選び直す読み直しで使う)
+  /** 展開した SOG の WebP を、開いたファイルと同じフォルダから探す (文書の画面が渡す) */
   siblings: null as ((name: string) => Blob | null) | null,
   isSogMeta,
   isLodMeta,
@@ -443,7 +443,7 @@ export const GsView = {
       const fwd = norm([d.center[0] - eye[0], d.center[1] - eye[1], d.center[2] - eye[2]]);
       k.gs_sort(fwd[0], fwd[1], fwd[2]);
       if (k.gs_sh_degree() > 0) k.gs_colors(eye[0], eye[1], eye[2]);
-      const project = (cam: GsCam, every: number, max: number): Float32Array => {
+      const project = (cam: GsCam, every: number, max: number): Float32Array => {   // 粒を視点から写す部品を呼ぶ (every 個おき、max 個まで)
         const vp = k.alloc8(64) >>> 0;
         new Float32Array(k.memory.buffer, vp, 16).set(cam.view);
         const m = k.gs_project(vp, cam.fx, cam.fy, cam.w, cam.h, cam.near, every, max);
@@ -469,7 +469,7 @@ export const GsView = {
     GsView.dispose();
     const my = ++GsView.gen;
     GsView.alive0 = alive;
-    const live = () => GsView.gen === my && alive();
+    const live = () => GsView.gen === my && alive();   // この表示がまだ続いているか
     GsView.host = wrap;
     const busy = Busy.show(wrap, '3D Gaussian Splatting を読み込んでいます', { cancel: () => { GsView.gen++; busy.done(); wrap.textContent = ''; wrap.appendChild(htmlEl('div', 'pv-msg', '読み込みを中止しました')); }, cancelNow: file.size > (64 << 20) });
     let d: Loaded;
@@ -498,7 +498,7 @@ export const GsView = {
     const stage = htmlEl('div', 'pv-canvas-host');
     stage.style.cssText = 'position:absolute;inset:0;';
     wrap.appendChild(stage);
-    const project = (cam: GsCam, every: number, max: number): Float32Array => {
+    const project = (cam: GsCam, every: number, max: number): Float32Array => {   // 粒を視点から写す部品を呼ぶ (every 個おき、max 個まで)
       const vp = k.alloc8(64) >>> 0;
       new Float32Array(k.memory.buffer, vp, 16).set(cam.view);
       const m = k.gs_project(vp, cam.fx, cam.fy, cam.w, cam.h, cam.near, every, max);
@@ -515,14 +515,14 @@ export const GsView = {
     let yaw = 0.6, pitch = 0.35, dist = d.radius * 4.5;
     let target: V3 = [...d.center];
     let lightBg = false;
-    const frame = () => { target = [...d.center]; dist = d.radius * 4.5; yaw = 0.6; pitch = 0.35; };
-    const basis = () => {
+    const frame = () => { target = [...d.center]; dist = d.radius * 4.5; yaw = 0.6; pitch = 0.35; };   // 全体が入る視点に戻す
+    const basis = () => {   // 上の向き U と、それに直交する 2 つの向き A・B
       const U = UP_VEC[up];
       const A = norm(cross(U, Math.abs(U[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0]));
       const B = cross(U, A);
       return { U, A, B };
     };
-    const eyeOf = (): V3 => {
+    const eyeOf = (): V3 => {   // 目の位置
       const { U, A, B } = basis();
       const cp = Math.cos(pitch), sp = Math.sin(pitch);
       return [0, 1, 2].map(i => target[i] + dist * (cp * Math.cos(yaw) * A[i] + cp * Math.sin(yaw) * B[i] + sp * U[i])) as V3;
@@ -532,7 +532,7 @@ export const GsView = {
     let rend: GsRenderer;
     let dead = false;
     const skip: GsKind[] = [];
-    const attach = async () => {
+    const attach = async () => {   // 描く仕組み (GPU か canvas) を付け直す
       rend?.dispose();
       rend?.canvas.remove();
       rend = await makeGsRenderer(project, skip);
@@ -547,7 +547,7 @@ export const GsView = {
       lastEye = null;   // 見る向きの色も作り直す
       status();
     };
-    const status = () => {
+    const status = () => {   // 状態欄の文 (名前・粒の数・描き方) を書く
       const thin = d.step > 1 ? ' (' + d.total.toLocaleString('ja-JP') + ' 個から ' + d.step + ' 個おきに間引き)' : '';
       info.textContent = file.name + ' ・ ' + (d.shown < d.n ? d.shown.toLocaleString('ja-JP') + ' / ' : '') + d.n.toLocaleString('ja-JP') + ' 個のガウス' + thin + (d.note ? ' ・ ' + d.note : '') + ' ・ 描き方: ' + (rend ? KIND_LABEL[rend.kind] : '');
       if (rend) { const e = rend.kind === 'canvas' ? ' ・ 見た目が粗いときは設定の「図面の描き方」で GPU を選んでください' : ''; info.textContent += e; }
@@ -559,7 +559,7 @@ export const GsView = {
     let shTimer = 0;
     const shDeg = k.gs_sh_degree();
     let dirty = true;
-    const draw = () => {
+    const draw = () => {   // 1 コマ描く
       GsView.raf = 0;
       if (!live() || !rend || dead) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -596,16 +596,16 @@ export const GsView = {
         void attach().then(() => schedule());
       }
     };
-    const schedule = () => { if (!GsView.raf) GsView.raf = requestAnimationFrame(draw); };
-    const touch = () => { dirty = true; schedule(); };
+    const schedule = () => { if (!GsView.raf) GsView.raf = requestAnimationFrame(draw); };   // 次の描画の番に 1 回だけ描く
+    const touch = () => { dirty = true; schedule(); };   // 視点が変わった印を付けて描く
     void dirty;
 
     // ---- 操作 ----
     const cv = stage;
     const pts = new Map<number, { x: number; y: number }>();
     let pinch = 0;
-    const orbit = (dx: number, dy: number) => { yaw -= dx * 0.008; pitch = Math.max(-1.5, Math.min(1.5, pitch + dy * 0.008)); touch(); };
-    const pan = (dx: number, dy: number) => {
+    const orbit = (dx: number, dy: number) => { yaw -= dx * 0.008; pitch = Math.max(-1.5, Math.min(1.5, pitch + dy * 0.008)); touch(); };   // 回す
+    const pan = (dx: number, dy: number) => {   // 平行に動かす
       const { U } = basis();
       const eye = eyeOf();
       const f = norm([target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]]);
@@ -615,8 +615,8 @@ export const GsView = {
       for (let i = 0; i < 3; i++) target[i] += (-dx * r[i] + dy * u[i]) * s;
       touch();
     };
-    const zoom = (f: number) => { dist = Math.max(d.radius * 0.01, Math.min(d.radius * 100, dist * f)); touch(); };
-    const on = <K extends keyof HTMLElementEventMap>(t: HTMLElement | Window, ev: K | string, fn: (e: never) => void, o?: AddEventListenerOptions) => {
+    const zoom = (f: number) => { dist = Math.max(d.radius * 0.01, Math.min(d.radius * 100, dist * f)); touch(); };   // 近づく・離れる
+    const on = <K extends keyof HTMLElementEventMap>(t: HTMLElement | Window, ev: K | string, fn: (e: never) => void, o?: AddEventListenerOptions) => {   // 操作の受け口を付け、片付けのときに外れるようにする
       t.addEventListener(ev, fn as EventListener, o);
       GsView.cleanup.push(() => t.removeEventListener(ev, fn as EventListener, o));
     };
@@ -635,7 +635,7 @@ export const GsView = {
       } else if (e.buttons & 2 || e.shiftKey) pan(dx, dy);
       else orbit(dx, dy);
     }) as never);
-    const up_ = ((e: PointerEvent) => { pts.delete(e.pointerId); pinch = 0; }) as never;
+    const up_ = ((e: PointerEvent) => { pts.delete(e.pointerId); pinch = 0; }) as never;   // 指やマウスを離したとき
     on(cv, 'pointerup', up_); on(cv, 'pointercancel', up_);
     on(cv, 'contextmenu', ((e: Event) => e.preventDefault()) as never);
     on(cv, 'wheel', ((e: WheelEvent) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0015)); }) as never, { passive: false });
@@ -682,11 +682,11 @@ export const GsView = {
     cropBox.style.cssText = 'display:none;position:absolute;left:8px;top:48px;z-index:3;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.92);color:#222;font-size:12px;min-width:240px;';
     const cq = { lo: [0, 0, 0], hi: [100, 100, 100], op: 0 };
     let ext: Float64Array | null = null;
-    const applyCrop = () => {
+    const applyCrop = () => {   // 切り抜きの範囲を部品に渡す
       if (!ext) { k.gs_extent(); ext = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, 303).slice(); }
       const e = ext;
-      const lo = (a: number) => (cq.lo[a] <= 0 ? -Infinity : e[a * 101 + cq.lo[a]]);
-      const hi = (a: number) => (cq.hi[a] >= 100 ? Infinity : e[a * 101 + cq.hi[a]]);
+      const lo = (a: number) => (cq.lo[a] <= 0 ? -Infinity : e[a * 101 + cq.lo[a]]);   // 軸 a の下の端 (0 % なら切らない)
+      const hi = (a: number) => (cq.hi[a] >= 100 ? Infinity : e[a * 101 + cq.hi[a]]);   // 軸 a の上の端 (100 % なら切らない)
       const m = k.gs_crop(lo(0), hi(0), lo(1), hi(1), lo(2), hi(2), cq.op);
       d.shown = m;
       lastDir = null;

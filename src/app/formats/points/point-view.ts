@@ -113,17 +113,16 @@ uniform vec4 uCol;
 out vec4 o;
 void main() { o = uCol; }`;
 
-/**
- * 【追加 0.769】WKT の一番外の座標系の EPSG 番号 (WKT1 の AUTHORITY["EPSG","6677"]、WKT2 の ID["EPSG",6677])。無ければ ''。
- * 楕円体・単位などの入れ子の識別子は採らない
- */
 /** 【追加 0.769】座標系の手がかり (EPSG:… か WKT) から、座標の単位の表示 ('m' か 'ft') */
 export function pointUnit(cs: string): string {
   if (!cs) return 'm';
   if (/UNIT\s*[[(]\s*"(?:US survey foot|foot|feet|ft|international foot|foot_us|us_survey_foot)/i.test(cs) || /LENGTHUNIT\s*[[(]\s*"[^"]*f(?:oo|ee)t/i.test(cs)) return 'ft';
   return 'm';
 }
-// WKT の一番外の座標系の EPSG の番号を取る (中の座標系の番号は見ない)
+/**
+ * 【追加 0.769】WKT の一番外の座標系の EPSG 番号 (WKT1 の AUTHORITY["EPSG","6677"]、WKT2 の ID["EPSG",6677])。無ければ ''。
+ * 楕円体・単位などの入れ子の識別子は採らない
+ */
 export function wktRootEpsg(wkt: string): string {
   let depth = 0, inStr = false, found = '';
   const re = /(?:AUTHORITY|ID)\s*[[(]\s*"EPSG"\s*,\s*"?(\d{4,5})"?/iy;
@@ -260,7 +259,7 @@ export const PointView = {
   async show(host: HTMLElement, file: File, alive: () => boolean = () => true, asPoints = false): Promise<PointSet | null> {
     PointView.dispose();
     const my = ++PointView.gen;
-    const live = () => PointView.gen === my && alive();
+    const live = () => PointView.gen === my && alive();   // この表示がまだ続いているか
     host.textContent = '';
     host.classList.add('pv-host');
     PointView.host = host;
@@ -344,7 +343,7 @@ export const PointView = {
       b.addEventListener('click', () => {
         PointView.dispose();
         PointView.meshHost = host;
-        const back = () => { PointView.meshHost = null; StepView.dispose(); void PointView.show(host, file, alive); };
+        const back = () => { PointView.meshHost = null; StepView.dispose(); void PointView.show(host, file, alive); };   // 面の表示をやめて点群に戻る
         void StepView.show(host, file, 'ply', alive, notes => { if (StepView.info) StepView.info.textContent += ' ・ ' + notes.join(' ・ '); }, undefined, undefined, back);   // 知らせは 3D の欄の文に足す
       });
       tools.appendChild(b);
@@ -372,7 +371,7 @@ export const PointView = {
     P.prog = prog;
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
-    const attr = (name: string, data: ArrayBufferView | null, size: number, type: number, normalized: boolean, fallback: number[]) => {
+    const attr = (name: string, data: ArrayBufferView | null, size: number, type: number, normalized: boolean, fallback: number[]) => {   // 頂点の属性を結び付ける (データが無ければ決まった値)
       const loc = gl.getAttribLocation(prog, name);
       if (loc < 0) return;
       if (data) {
@@ -404,7 +403,7 @@ export const PointView = {
     // 画面の操作の部品
     const tools = document.createElement('div');
     tools.className = 'pv-tools';
-    const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, title?: string) => {
+    const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, title?: string) => {   // 要素を作る (中身の文字と title も入れる)
       const e = document.createElement(tag);
       if (text !== undefined) e.textContent = text;
       if (title) e.title = title;
@@ -465,7 +464,7 @@ export const PointView = {
     const clipAt = mk('input'); clipAt.type = 'range'; clipAt.min = '0'; clipAt.max = '1000'; clipAt.value = '500'; clipAt.title = '断面の位置'; clipAt.hidden = true;
     const clipTh = mk('select', undefined, '断面の厚さ'); clipTh.hidden = true;
     for (const v of [0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 50]) { const o = mk('option', '厚さ ' + v + ' m'); o.value = String(v); if (v === P.clipTh) o.selected = true; clipTh.appendChild(o); }
-    const clipChange = () => {
+    const clipChange = () => {   // 断面の設定が変わったとき
       P.clipAxis = Number(clipSel.value); P.clipAt = Number(clipAt.value) / 1000; P.clipTh = Number(clipTh.value);
       clipAt.hidden = clipTh.hidden = P.clipAxis < 0;
       P.showClipInfo(); P.schedule(); P.syncMap();
@@ -577,7 +576,7 @@ export const PointView = {
     if (!gl) return false;
     if (P.fbo && P.fboW === w && P.fboH === h) return true;
     P.dropFbo();
-    const tex = (fmt: number, f: number, t: number) => {
+    const tex = (fmt: number, f: number, t: number) => {   // 描画先の画像を作る
       const x = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, x);
       gl.texImage2D(gl.TEXTURE_2D, 0, fmt, w, h, 0, f, t, null);
@@ -676,11 +675,11 @@ export const PointView = {
     const hi = htmlEl('input'); hi.type = 'number'; hi.step = 'any'; hi.title = '上限'; hi.setAttribute('aria-label', '色の範囲の上限');
     const unit = htmlEl('span');
     P.rangeLo = lo; P.rangeHi = hi; P.rangeUnit = unit;
-    const setRange = (r: [number, number] | null) => {
+    const setRange = (r: [number, number] | null) => {   // 色分けの範囲を今の色分けに入れる
       if (P.mode === 'height') P.rangeH = r; else if (P.mode === 'inten') P.rangeI = r;
       P.syncStyle(); P.schedule();
     };
-    const fromInputs = () => {
+    const fromInputs = () => {   // 入力欄の値を範囲にする
       const k = P.mode === 'inten' ? 100 : 1;
       const a = parseFloat(lo.value) / k, b = parseFloat(hi.value) / k;
       if (!Number.isFinite(a) || !Number.isFinite(b)) return;
@@ -715,7 +714,7 @@ export const PointView = {
       const cb = htmlEl('div', 'pv-sec');
       const ct = htmlEl('div', 'pv-sec-title', '分類 (点の数)');
       const boxes: [number, HTMLInputElement][] = [];
-      const apply = () => { P.hidden = new Set(boxes.filter(b => !b[1].checked).map(b => b[0])); P.uploadClasses(); P.refreshProfile(); P.schedule(); };
+      const apply = () => { P.hidden = new Set(boxes.filter(b => !b[1].checked).map(b => b[0])); P.uploadClasses(); P.refreshProfile(); P.schedule(); };   // 分類のチェックに合わせて表示を直す
       const allOn = htmlEl('button', undefined, 'すべて'); allOn.type = 'button';
       const allOff = htmlEl('button', undefined, 'なし'); allOff.type = 'button';
       allOn.addEventListener('click', () => { boxes.forEach(b => { b[1].checked = true; }); apply(); });
@@ -750,7 +749,7 @@ export const PointView = {
     if (P.rangeBox) P.rangeBox.hidden = !ranged;
     const [lo, hi] = P.colorRange();
     const pct = P.mode === 'inten';
-    const f = (v: number) => pct ? String(Math.round(v * 1000) / 10) : String(Math.round(v * 1000) / 1000);
+    const f = (v: number) => pct ? String(Math.round(v * 1000) / 10) : String(Math.round(v * 1000) / 1000);   // 範囲の値を入力欄の文字に
     if (P.rangeLo && P.rangeHi && ranged) { P.rangeLo.value = f(lo); P.rangeHi.value = f(hi); }
     if (P.rangeUnit) P.rangeUnit.textContent = pct ? '%' : P.unit;
     const tt = P.rangeBox && P.rangeBox.querySelector('.pv-sec-title');
@@ -829,7 +828,7 @@ export const PointView = {
     // removeEventListener の関数を後片付けの並びに積んでいた)
     const ac = new AbortController();
     P.cleanup.push(() => ac.abort());
-    const on = <E extends Event>(t: EventTarget, type: string, fn: (e: E) => void, opt?: AddEventListenerOptions) => {
+    const on = <E extends Event>(t: EventTarget, type: string, fn: (e: E) => void, opt?: AddEventListenerOptions) => {   // 操作の受け口を付ける (片付けのときにまとめて外れる)
       t.addEventListener(type, fn as EventListener, { ...opt, signal: ac.signal });
     };
     on<PointerEvent>(canvas, 'pointerdown', e => {
@@ -863,7 +862,7 @@ export const PointView = {
         P.rotate(-dx * 0.006, dy * 0.006);
       }
     });
-    const up = (e: PointerEvent) => { ptr.delete(e.pointerId); pinch = 0; };
+    const up = (e: PointerEvent) => { ptr.delete(e.pointerId); pinch = 0; };   // 指やマウスを離したとき
     on<PointerEvent>(canvas, 'pointerup', e => {
       const click = moved < 5 && ptr.size === 1 && !multi && (P.measuring || P.profPicking || P.cropping) && e.button === 0;
       up(e);
@@ -1496,7 +1495,7 @@ export const PointView = {
     const img = htmlEl('img', 'pv-photo-img'); img.alt = '';
     const stat = htmlEl('div', 'pv-cmp-status', ''); stat.setAttribute('role', 'status');
     let cur: Blob | null = null, seq = 0;
-    const show = async () => {
+    const show = async () => {   // 選んだ写真を出す
       const file = P.file, im = ps.images![Number(sel.value)];
       if (!file || !im) return;
       const my = ++seq;
@@ -1559,7 +1558,7 @@ export const PointView = {
     hl.append(hc, document.createTextNode('隠した分類・切り出しで外した点は使わない'));
     const note = htmlEl('div', 'pv-cmp-status', '地表の格子 (DEM) にするときは、「色・分類」で地表 (2) だけを出してから作ってください');
     const stat = htmlEl('div', 'pv-cmp-status', ''); stat.setAttribute('role', 'status');
-    const make = () => {
+    const make = () => {   // 今の設定で格子を作る
       const use = hc.checked ? P.shownMask() : null;
       const g = cloudToGrid(ps, Number(cellSel.value), statSel.value as GridStat, use, P.swap, P.gridCrs());
       if (!g) stat.textContent = '格子にする点がありません';

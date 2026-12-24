@@ -139,11 +139,11 @@ export async function readBlobAlive(file: { size: number; stream(): ReadableStre
   return n === out.length ? out.buffer as ArrayBuffer : out.slice(0, n).buffer as ArrayBuffer;
 }
 
-/** 形を読む。alive が偽になったら Worker を止めて null を返す。読めなかったら StepReadError */
 /** 【追加 0.1735】Worker からの結果を受け取れなかった (構造化複製を戻せなかった。大きな形でメモリーが足りないときなど) ときの知らせ。
  *  0.1734 までは onmessageerror を受けず、Promise が決まらないまま「読み込み中」で止まり、Worker も止めずに残った (CAD・TIFF の Worker は受けていた) */
 export const MSG_ERROR = 'Worker からの結果を受け取れませんでした (メモリーが足りないかもしれません)';
-export async function readStepGeometry(file: Blob, format: StepFormat, alive: () => boolean): Promise<StepGeom | null> {   // STEP・IGES・BREP を Worker で読んで形を返す (表示が替わってやめたら null)
+/** 形を読む。alive が偽になったら Worker を止めて null を返す。読めなかったら StepReadError */
+export async function readStepGeometry(file: Blob, format: StepFormat, alive: () => boolean): Promise<StepGeom | null> {
   // 【追加 0.769】読み始める前にも、表示が替わっていないか見る (替わっていれば、ファイル全体を読まない)。部品の展開は次の表示でも使うので待つ
   // (0.758 のレビューの STEP 中断後読込継続)
   const d = await runStepWorker(file, format, alive);
@@ -164,7 +164,7 @@ async function runStepWorker(file: Blob, format: StepFormat, alive: () => boolea
 function runWorker<T>(w: Worker, alive: () => boolean, msg: object, transfer: Transferable[]): Promise<T | null> {
   return new Promise<T | null>((resolve, reject) => {
     const timer = setInterval(() => { if (!alive()) { clearInterval(timer); w.terminate(); resolve(null); } }, 200);
-    const end = () => { clearInterval(timer); w.terminate(); };
+    const end = () => { clearInterval(timer); w.terminate(); };   // 見張りと Worker を止める
     w.onmessage = (e: MessageEvent) => {
       end();
       const d = e.data as { ok: boolean; error?: string };

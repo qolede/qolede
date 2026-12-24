@@ -31,7 +31,7 @@ export function readDocShapes(tbl: Uint8Array, wd: Uint8Array, spa: { fc: number
   let i = 0;
   // 図形の木 (グループか, 性質の文字の位置・長さ, 図の番号, 子の数, 子 …)。図は後ろの表を見てから付ける
   const imgs: [DocImg, number][] = [];
-  const node = (): RtfShapeCtx => {
+  const node = (): RtfShapeCtx => {   // 並びから図形 1 つと、その子を組み立てる
     const grp = v[i] === 1, s = v[i + 1], n = v[i + 2], blip = v[i + 3], kids = v[i + 4];
     i += 5;
     const props: Record<string, string> = {};

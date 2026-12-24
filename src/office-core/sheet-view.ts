@@ -207,7 +207,7 @@ export class SheetView {
     };
     // 使われている範囲 (値のあるセル・塗りや罫線のあるセル・結合・図)
     let maxR = 0, maxC = 0;
-    const visibleStyle = (s: number) => {
+    const visibleStyle = (s: number) => {   // 塗りか罫線のある書式か (文字が無くても見える)
       const x = wb.xfs[s];
       return x && (x.fill || (x.border && (x.border.l || x.border.r || x.border.t || x.border.b)));
     };
@@ -273,7 +273,7 @@ export class SheetView {
     this.mergeAt = new Map();
     this.covered = new Set();
     this.bigMerges = [];
-    const K = (r: number, c: number) => r * 16385 + c;
+    const K = (r: number, c: number) => r * 16385 + c;   // 行と列を 1 つの番号に
     this.K = K;
     for (const m of sh.merges) {
       if (m.r2 - m.r1 > SHEET_MERGE_ROWS || m.c2 - m.c1 > SHEET_MERGE_COLS) continue;   // 【変更 0.185】先に見る (無駄な絞り込みをしない)
@@ -453,7 +453,7 @@ export class SheetView {
     const R = this.vr[a];
     let pullTo = a;
     const tall: SvMerge[] = [];
-    const visit = (m: SvMerge) => {
+    const visit = (m: SvMerge) => {   // 上から続く結合のセルが見えるよう、描き始めの行を決める
       if (!(m.r0 < R && m.rl >= R)) return;
       const ia = lowerIdx(this.vr, m.r0);
       if (a - ia <= SHEET_MERGE_PULL_ROWS) pullTo = Math.min(pullTo, Math.max(f, ia));
@@ -813,7 +813,7 @@ export class SheetView {
     }
     // 折り返さない文字は、空いている隣のセルへはみ出す (Excel と同じ)
     if (!across && !wrap && !merge && cell.t === 's' && !rot) {
-      const avail = (dir: number) => {
+      const avail = (dir: number) => {   // dir の側に続く空きのセルの幅の合計
         let w = 0, cc = c;
         for (let k = 0; k < 64; k++) {
           const vi = this.vcIdx.get(cc);
@@ -841,13 +841,13 @@ export class SheetView {
   async _placeDrawings() {
     const sh = this.sh;
     if (!sh.drawings.length) return;
-    const colX = (c0: number, off: number) => {
+    const colX = (c0: number, off: number) => {   // 列と列の中のずれを、横の位置に
       const c = c0 + 1;
       const base = c <= this.maxC + 1 ? this.colLeft[c] : this.colLeft[this.maxC + 1] + (c - this.maxC - 1) * 64;
       const w = this.colPx(c);
       return base + Math.min(off / EMU_PER_PX, w || 0);
     };
-    const rowY = (r0: number, off: number) => {
+    const rowY = (r0: number, off: number) => {   // 行と行の中のずれを、縦の位置に
       const r = r0 + 1;
       const base = r <= this.maxR + 1 ? this.rowTop[r] : this.rowTop[this.maxR + 1] + (r - this.maxR - 1) * 20;
       const hh = this.rowPx(r);

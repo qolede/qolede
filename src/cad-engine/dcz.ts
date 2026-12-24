@@ -292,7 +292,7 @@ export const DczReader = {
     const { layerNames, layerPens, layerLts, layerShown, defs, subViews, groupsDrawn, imgNames } = tab.layout;
     /** 線種の番号 → 名前 (実線・レイヤのとおり・表に無い番号は '') */
     const ltName = (n: number) => (lt.names[n] ? 'DCZ_' + n : '');
-    const color = (pen: number) => {
+    const color = (pen: number) => {   // ペンの番号の色
       const c = pens[(Math.max(1, pen) - 1) % pens.length] || [0, 0, 0];
       // 黒と白は背景に合わせて反転する色 (ACI 7)
       if ((c[0] === 0 && c[1] === 0 && c[2] === 0) || (c[0] === 255 && c[1] === 255 && c[2] === 255)) return CadColor.byIndex(7);
@@ -300,7 +300,7 @@ export const DczReader = {
     };
     const layers: Record<string, CadLayer> = {};
     const NO_LAYER = '(レイヤ無し)';
-    const layerOf = (n: number) => {
+    const layerOf = (n: number) => {   // 番号のレイヤの名前 (初めてならレイヤを作る)
       const name = n >= 1 && n <= layerNames.length ? n + ' ' + layerNames[n - 1] : NO_LAYER;
       if (!layers[name]) {
         const col = n >= 1 && n <= layerNames.length ? color(layerPens[n - 1]) : CadColor.byIndex(7);
@@ -553,8 +553,8 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
   const { meta, layers, layerOf, color, ltName, imgNames, imgData, oleData, rasters } = c;
   const ents: CadEntity[] = [];
   const under: CadEntity[] = [];   // 【追加 0.1678】ほかの図形より先に描く薄い塗り
-  const pt = (i: number) => new Point2D(ops[i], ops[i + 1]);
-  const vertices = (i: number, n: number, share = -1, same: Point2D | null = null) => {
+  const pt = (i: number) => new Point2D(ops[i], ops[i + 1]);   // 並びの i 番目からの点
+  const vertices = (i: number, n: number, share = -1, same: Point2D | null = null) => {   // 頂点の並びを作る (share 番は same の点を使う)
     const vs: InstanceType<typeof CadPolyline.Vertex>[] = [];
     for (let k = 0; k < n; k++) vs.push(new CadPolyline.Vertex(k === share && same ? same : pt(i + 2 * k)));
     return vs;

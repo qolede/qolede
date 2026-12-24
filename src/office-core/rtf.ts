@@ -52,7 +52,7 @@ type RtfImgSrc = { type: string; picw: number; pich: number; goalW: number; goal
 // RTF を読み、Word と同じ形の文書 (DocModel) にする
 export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: DocProps; stats: Record<string, number> } {
   const decoders = new Map<string, TextDecoder>();
-  const decode = (cp: string, bytes: Uint8Array) => {
+  const decode = (cp: string, bytes: Uint8Array) => {   // バイトを文字コードに合わせて文字にする
     if (cp === 'cp437' || cp === 'cp850') return oemText(cp, bytes);
     let d = decoders.get(cp);
     if (!d) {
@@ -89,9 +89,9 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
   i += 8 * 7 + 1;
   const pieces: number[][] = [];
   for (let n = v[i++]; n > 0; n--) { const m = v[i++]; pieces.push(Array.from(v.subarray(i, i + m * 4))); i += m * 4; }
-  const table = () => { const out: string[] = []; for (let n = v[i++]; n > 0; n--, i += 2) out.push(str(v[i], v[i + 1])); return out; };
+  const table = () => { const out: string[] = []; for (let n = v[i++]; n > 0; n--, i += 2) out.push(str(v[i], v[i + 1])); return out; };   // 文字の表を取り出す (頭に数)
   const labels = table(), types = table();
-  const piece = (kind: number, a: number, b: number, c: number) =>
+  const piece = (kind: number, a: number, b: number, c: number) =>   // 文字の切れ端 1 つ (種類ごとの読み方)
     kind === 0 ? latin1(u8, a, b) : kind === 1 ? decode(labels[c], pool.subarray(a, a + b)) : String.fromCharCode(a);
   const strs = pieces.map(p => { let s = ''; for (let q = 0; q < p.length; q += 4) s += piece(p[q], p[q + 1], p[q + 2], p[q + 3]); return s; });
   // ---- 指図から組む ----
@@ -107,16 +107,16 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
   const shapeCtx: RtfShapeCtx[] = [];
   const imgs: DocImg[] = [];
   const pCache = new Map<number, DocPap>();
-  const pOf = (o: number, l: number): DocPap => { let p = pCache.get(o); if (!p) pCache.set(o, p = JSON.parse(str(o, l)) as DocPap); return { ...p }; };
-  const para = (P: DocPap, cell: boolean) => {
+  const pOf = (o: number, l: number): DocPap => { let p = pCache.get(o); if (!p) pCache.set(o, p = JSON.parse(str(o, l)) as DocPap); return { ...p }; };   // 段落の書式の写し (読んだものは覚えておく)
+  const para = (P: DocPap, cell: boolean) => {   // 溜めた中身で段落を閉じる
     const pa: DocPara = { P, items };
     items = [];
     if (cell) cellParas.push(pa);
     else { blocks.push({ para: pa, cpEnd: paraCount }); paraCount++; }
   };
-  const endCell = (P: DocPap) => { para(P, true); rowCells.push(cellParas); cellParas = []; };
-  const fontOf = (x: unknown) => (typeof x === 'number' ? names[x] ?? null : null);
-  const svgUrl = (svg: string) => {
+  const endCell = (P: DocPap) => { para(P, true); rowCells.push(cellParas); cellParas = []; };   // セルを閉じて行に足す
+  const fontOf = (x: unknown) => (typeof x === 'number' ? names[x] ?? null : null);   // 書体の番号を名前に
+  const svgUrl = (svg: string) => {   // SVG の一時の URL を作る
     if (urls.closed) return null;
     const u = URL.createObjectURL(new Blob([svg], { type: IMG_MIME.svg }));
     urls.push(u);
@@ -196,8 +196,8 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
   const INFO = ['title', 'subject', 'author', 'operator', 'creatim', 'revtim', 'company', 'manager'];
   // it は文書の情報 (\info) の文字、dt はその日時 (年・月・日・時・分)
   const it = (k: string) => { const s = v[infoAt + INFO.indexOf(k) * 7]; return s >= 0 && strs[s] ? strs[s].trim() : undefined; };
-  const dt = (k: string) => { const q = infoAt + INFO.indexOf(k) * 7 + 1; return v[q] && v[q + 1] ? new Date(v[q + 1], v[q + 2] - 1, v[q + 3], v[q + 4], v[q + 5]) : undefined; };
-  const put2 = <K extends keyof DocProps>(k: K, x: DocProps[K] | undefined) => { if (x !== undefined && x !== '') info[k] = x; };
+  const dt = (k: string) => { const q = infoAt + INFO.indexOf(k) * 7 + 1; return v[q] && v[q + 1] ? new Date(v[q + 1], v[q + 2] - 1, v[q + 3], v[q + 4], v[q + 5]) : undefined; };   // 文書の情報の日時
+  const put2 = <K extends keyof DocProps>(k: K, x: DocProps[K] | undefined) => { if (x !== undefined && x !== '') info[k] = x; };   // 値のあるものだけを文書の情報に入れる
   put2('title', it('title')); put2('subject', it('subject')); put2('creator', it('author')); put2('lastModifiedBy', it('operator'));
   put2('created', dt('creatim')); put2('modified', dt('revtim'));
   const pages = v[infoAt + 8 * 7];
@@ -209,7 +209,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
 function rtfImg(p: RtfImgSrc, urls: OfficeUrls, svgUrl: (svg: string) => string | null): DocImg {
   const data = p.data;
   const meta = p.type === 'emf' || p.type === 'wmf';
-  const px = (goal: number, raw: number, s: number) => (goal > 0 ? goal / 15 : (meta ? raw / 2540 * 96 : raw)) * s / 100;
+  const px = (goal: number, raw: number, s: number) => (goal > 0 ? goal / 15 : (meta ? raw / 2540 * 96 : raw)) * s / 100;   // 画像の大きさ (px)。指定が無ければ元の大きさ
   const w = px(p.goalW, p.picw, p.sx), h = px(p.goalH, p.pich, p.sy);
   const img: DocImg = { url: null, kind: p.type || 'unknown', w, h };
   // 【追加 0.803】切り抜き。量は切り抜く前の大きさ (twip) に対するもので、拡縮も同じに掛ける (無い所は NaN)

@@ -49,7 +49,7 @@ export const Chalkboard = {
     if (!b) return '';
     let h = '<div class="attr-row attr-header">小黒板の記入内容 (写真の中の電子小黒板の情報)</div>';
     const fields = fileData.fields || [];
-    const xml = (n: string) => { const f = fields.find(x => x[0] === n); return f ? f[1] : ''; };
+    const xml = (n: string) => { const f = fields.find(x => x[0] === n); return f ? f[1] : ''; };   // XML の項目の値を名前で引く (無ければ空)
     for (const d of boardDiffs(b.terms, xml)) {
       h += `<div class="attr-row attr-warn"><span class="attr-tag">${escapeHtml(d.name)}</span> ⚠ 管理ファイルと違います (小黒板「${escapeHtml(d.board)}」・管理ファイル「${escapeHtml(d.xml)}」)</div>`;
     }

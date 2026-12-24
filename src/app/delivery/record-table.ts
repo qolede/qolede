@@ -62,7 +62,7 @@ export function recordTableData(nodeId: string) {
   const withFields = rows.filter(r => r.f.fields && r.f.fields.length);
   const sc = RecordSort.col;
   if (sc) {
-    const val = (r: { f: FileRec }) => sc === 'ファイル名' ? r.f.name : ((r.f.fields || []).find(([t]) => t === sc) || [])[1] || '';
+    const val = (r: { f: FileRec }) => sc === 'ファイル名' ? r.f.name : ((r.f.fields || []).find(([t]) => t === sc) || [])[1] || '';   // 並べ替えに使う列の値
     const cmp = new Intl.Collator('ja', { numeric: true }).compare;
     // 空の値は向きによらず後ろに
     withFields.sort((a, b) => { const x = val(a), y = val(b); return !x === !y ? cmp(x, y) * RecordSort.dir : (x ? -1 : 1); });
@@ -217,7 +217,7 @@ export function photoGroupsOf(folderId: string, kids: FileRec[]): { label: strin
   const nImg = all.filter(r => r.f.type === 'image').length;
   if (nImg === 0 || nImg > PHOTO_GROUP_MAX || nImg * 2 < all.length) return null;
   const groups: { label: string; items: RecRow[] }[] = [];
-  const walk = (id: string, path: string[]) => {
+  const walk = (id: string, path: string[]) => {   // フォルダをたどって、行を表の順に集める
     const ids = TreeMode.childIds.get(id) || [];
     const imgs: RecRow[] = [];
     const subs: string[] = [];

@@ -50,7 +50,7 @@ interface RawDoc {
 /** OpenDocument の文書 (odt・fodt) を読み、Word と同じ形の文書 (DocModel) と文書の情報にする */
 export async function readOdt(src: OdtSrc): Promise<OdtDoc> {
   const raw = withKernels((k, put) => {
-    const part = (t: string | null) => t ? { ptr: put(utf16Bytes(t)).ptr, len: t.length } : { ptr: 0, len: 0 };
+    const part = (t: string | null) => t ? { ptr: put(utf16Bytes(t)).ptr, len: t.length } : { ptr: 0, len: 0 };   // 文字を UTF-16 で部品のメモリーに置く (無ければ 0)
     const c = part(src.content), s = part(src.styles), m = part(src.meta);
     const lim = put(new Uint8Array(new Float64Array([ODT_BLOCKS, ODT_SPAN, ODT_DEPTH, ODT_TABLE_COLS, ODT_ROW_REPEAT, ODT_TABLE_CELLS, ODT_NEST_TEXT]).buffer));
     const rc = k.odt_read(c.ptr, c.len, s.ptr, s.len, m.ptr, m.len, src.flat ? 1 : 0, lim.ptr);
@@ -134,7 +134,7 @@ export type OdtDoc = DocModel & { stats: Record<string, number>; info: DocProps 
 export async function readOdtZip(z: OfficeZip, urls: OfficeUrls): Promise<OdtDoc> {
   const content = await z.text('content.xml');
   if (content === null) throw new OfficeError('OpenDocument の文書として読めませんでした (content.xml がありません)。');
-  const optional = (n: string) => z.text(n).catch((e: unknown) => { ignored('odt の ' + n + ' は無くても本文を出せる', e); return null; });
+  const optional = (n: string) => z.text(n).catch((e: unknown) => { ignored('odt の ' + n + ' は無くても本文を出せる', e); return null; });   // 無くてもよい部品を読む
   const styles = await optional('styles.xml');
   const meta = await optional('meta.xml');
   return readOdt({ content, styles, meta, flat: false, media: makeMedia(z, urls), urls, z });

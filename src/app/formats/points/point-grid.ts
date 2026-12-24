@@ -27,7 +27,7 @@ export function cloudToGrid(ps: PointSet, cell: number, stat: GridStat, use: Uin
   const r = withPts((q) => {
     const cnt = q.k.pv_grid(ps.n, q.hold(ps.pos), ps.org[0], ps.org[1], ps.org[2], swap ? 1 : 0, cell, stat === 'min' ? 1 : stat === 'max' ? 2 : 0, q.put(use), maxCells);
     if (!cnt) return null;
-    const v = (k: number) => q.k.pv_stat(k);
+    const v = (k: number) => q.k.pv_stat(k);   // 格子の集計の k 番目の値
     return { cnt, nx: v(1), ny: v(2), i0: v(3), j1: v(4), cell: v(5), filled: v(6), valid: v(7), lo: v(8), hi: v(9), z: q.f32(1) };
   }, ps.pos);
   if (!r) return null;

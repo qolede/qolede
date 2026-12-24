@@ -84,8 +84,8 @@ export function parseMime(src: Uint8Array): MimePart {
     const f = takeF64(k), tx = kernelsTextExact(k), res = takeResult(k);
     k.text_free();
     let at = 0;
-    const num = () => f[at++]!;
-    const txt = () => { const p = f[at++]!; return tx(p, f[at++]!); };
+    const num = () => f[at++]!;   // 並びの次の数
+    const txt = () => { const p = f[at++]!; return tx(p, f[at++]!); };   // 並びの次の文字 (位置と長さ)
     const n = num();
     const parts: MimePart[] = [], bodies: [number, number, number][] = [];
     for (let i = 0; i < n; i++) {

@@ -35,8 +35,8 @@ export function readMpp(cfb: Pick<Cfb, 'at'>): { project: MppProject; extras: Ma
     const v = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
     k.f64_free();
     let i = 0;
-    const num = () => v[i++];
-    const str = () => { const o = num(), n = num(); let t = ''; for (let j = o; j < o + n; j += 8192) t += String.fromCharCode(...strs.subarray(j, Math.min(o + n, j + 8192))); return t; };
+    const num = () => v[i++];   // 並びの次の数
+    const str = () => { const o = num(), n = num(); let t = ''; for (let j = o; j < o + n; j += 8192) t += String.fromCharCode(...strs.subarray(j, Math.min(o + n, j + 8192))); return t; };   // 並びの次の文字 (位置と長さ)
     const title = str(), start = num(), nT = num(), nR = num(), nA = num(), nL = num();
     const extras = new Map<number, TaskExtra>();
     const project: MppProject = { title, start: new Date(Number.isNaN(start) ? Date.now() : start), tasks: [], resources: [], assignments: [], relations: [] };

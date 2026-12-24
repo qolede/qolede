@@ -32,8 +32,8 @@ export function unwrapJtdc(b: Uint8Array): Uint8Array {
   let sum = 0;
   for (let i = 2; i < h; i++) sum = (sum + a[i]) & 255;
   if (sum !== a[1]) fail('LHA の頭の検査値');
-  const u16 = (i: number) => a[i] | (a[i + 1] << 8);
-  const u32 = (i: number) => (a[i] | (a[i + 1] << 8) | (a[i + 2] << 16) | (a[i + 3] << 24)) >>> 0;
+  const u16 = (i: number) => a[i] | (a[i + 1] << 8);   // i の位置の 2 バイトの整数
+  const u32 = (i: number) => (a[i] | (a[i + 1] << 8) | (a[i + 2] << 16) | (a[i + 3] << 24)) >>> 0;   // i の位置の 4 バイトの整数
   if (u16(h - 2) !== 0) fail('拡張ヘッダー');   // 見た 31 件は拡張ヘッダーの長さが 0
   const packed = u32(7), size = u32(11);
   if (size > MAX_OUT) fail('展開後が大きすぎる');

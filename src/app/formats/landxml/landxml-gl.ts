@@ -121,7 +121,7 @@ export class TinGl {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(prog);
-    const u = (n: string) => gl.getUniformLocation(prog, n);
+    const u = (n: string) => gl.getUniformLocation(prog, n);   // シェーダーの uniform の場所
     gl.uniform2f(u('uC'), cx, cy);
     gl.uniform1f(u('uK'), k);
     gl.uniform2f(u('uWH'), W, H);
@@ -232,7 +232,7 @@ export class Gl3d {
       this.parts.push({ vao, vb, ib, n: t.idx.length });
     }
     const lf = gl.getAttribLocation(this.progF, 'aPos');
-    const flat = (data: Float32Array) => {
+    const flat = (data: Float32Array) => {   // 位置だけの頂点の並びを GPU に置く
       const vao = gl.createVertexArray(), vb = gl.createBuffer();
       gl.bindVertexArray(vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, vb);
@@ -354,7 +354,7 @@ export class Gl3d {
     gl.depthFunc(gl.LEQUAL);
     gl.disable(gl.BLEND);
     gl.useProgram(progT);
-    const ut = (n: string) => gl.getUniformLocation(progT, n);
+    const ut = (n: string) => gl.getUniformLocation(progT, n);   // シェーダーの uniform の場所 (三角網の面用)
     gl.uniformMatrix4fv(ut('uM'), false, m);
     gl.uniform1f(ut('uVex'), this.vex);
     gl.uniform2f(ut('uZ'), this.scene.zr[0], this.scene.zr[1]);
@@ -362,7 +362,7 @@ export class Gl3d {
     // 線・座標点は、面に隠れても見えるようにいちばん手前に重ねる
     gl.depthFunc(gl.ALWAYS);
     gl.useProgram(progF);
-    const uf = (n: string) => gl.getUniformLocation(progF, n);
+    const uf = (n: string) => gl.getUniformLocation(progF, n);   // シェーダーの uniform の場所 (線・座標点用)
     gl.uniformMatrix4fv(uf('uM'), false, m);
     gl.uniform1f(uf('uVex'), this.vex);
     gl.uniform4f(uf('uCol'), 1.0, 0.45, 0.05, 1);
@@ -448,7 +448,7 @@ export class MapOverlay {
     const [cLat, cLon] = PlaneCoords.toLatLon(zone, oy + h / 2, ox + w / 2);
     this.m0 = [mercX(cLon), mercY(cLat)];   // 【変更 0.814】格子の真ん中の点の代わりに、範囲の真ん中を直接変換する
     this.secLat = 1 / Math.cos(cLat * Math.PI / 180);
-    const interp = (e: number, n: number): P2 => {
+    const interp = (e: number, n: number): P2 => {   // 格子に求めておいた値から、間の位置の値を補間する
       const u = Math.min(GX - 1.000001, Math.max(0, (e - ox) / (w || 1) * (GX - 1))), v = Math.min(GY - 1.000001, Math.max(0, (n - oy) / (h || 1) * (GY - 1)));
       const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
       const a = j * GX + i;

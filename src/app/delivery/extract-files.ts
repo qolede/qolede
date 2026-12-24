@@ -51,7 +51,7 @@ export const ExtractFiles = {
     const when = Date.now();
     try {
       let read = 0, last = 0;
-      const mb = (n: number) => (n / 1048576).toFixed(1);
+      const mb = (n: number) => (n / 1048576).toFixed(1);   // バイト数を MB の文字にする (小数 1 桁)
       const entries: ZipWriteEntry[] = [];
       const fixed = ['抜き出しについて.txt', ...job.extras.map(e => e.name)];
       const names = uniqueEntryNames(ok.map(t => extractEntryName(t.path)), fixed);

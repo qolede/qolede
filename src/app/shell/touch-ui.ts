@@ -283,7 +283,7 @@ const TouchUi_ = {
       TouchUi.closeZoomMenu?.();
       PanelPlace.layout();
     });
-    const layout = () => {
+    const layout = () => {   // 幅と文字の大きさに合わせて、道具の並びを決める
       const width = dock.parentElement ? dock.parentElement.clientWidth : 0;
       const scale = ToolbarSize.scale();
       const phone = width > 0 && width < TouchUi.PHONE_W;
@@ -385,7 +385,7 @@ const TouchUi_ = {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close.click(); }
     });
     const sideBtn = pageEl('attr-side');
-    const sidePref = () => { try { return localStorage.getItem('edeliv-attr-side') !== '0'; } catch (e) { ignored('読めなければ並べる', e); return true; } };
+    const sidePref = () => { try { return localStorage.getItem('edeliv-attr-side') !== '0'; } catch (e) { ignored('読めなければ並べる', e); return true; } };   // 属性を横に並べる設定か
     sideBtn.addEventListener('click', () => {
       try { localStorage.setItem('edeliv-attr-side', sidePref() ? '0' : '1'); } catch (e) { ignored('保存できない環境でも今の閲覧では効く', e); }
       apply();
@@ -460,7 +460,7 @@ const TouchUi_ = {
     };
     new MutationObserver(apply).observe(attr, { attributes: true, attributeFilter: ['class'] });
     let scheduled = false;
-    const schedule = () => { if (!scheduled) { scheduled = true; requestAnimationFrame(() => { scheduled = false; apply(); }); } };
+    const schedule = () => { if (!scheduled) { scheduled = true; requestAnimationFrame(() => { scheduled = false; apply(); }); } };   // 次の描画の番に 1 回だけ当て直す
     if (window.ResizeObserver) { const observer = new ResizeObserver(schedule); observer.observe(workspace); observer.observe(column); }
     window.addEventListener('resize', schedule);
     apply();
@@ -472,7 +472,7 @@ const TouchUi_ = {
     let frame = 0;
     /** 【追加 0.2121】下の見張り (MutationObserver)。fit が自分で付け外しした hidden の知らせは fit の終わりで捨てる */
     const watchers: MutationObserver[] = [];
-    const fit = () => {
+    const fit = () => {   // 並びを合わせ、その間に自分が起こした変化は見なかったことにする
       frame = 0;
       try { fitNow(); } finally { for (const w of watchers) w.takeRecords(); }
     };
@@ -483,7 +483,7 @@ const TouchUi_ = {
     const fitNow = () => {
       if (!tb.clientWidth) return;
       tb.classList.remove('toolbar-compact', 'toolbar-small', 'toolbar-tiny');
-      const overflow = () => {
+      const overflow = () => {   // 道具があふれているか、2 行に折り返しているか
         const groups = Array.from(tb.children).filter(el => el.getBoundingClientRect().width > 0);
         return tb.scrollWidth > tb.clientWidth + 1 || groups.some(el =>
           el.getBoundingClientRect().top > groups[0].getBoundingClientRect().top + 4);
@@ -510,12 +510,12 @@ const TouchUi_ = {
       //   9 段 × 文字 3 段) を掛けた幅で比べるので JavaScript のまま (コンテナクエリの条件には CSS 変数を書けない)
       pane.classList.toggle('controls-narrow', pane.clientWidth < 720 * scale);
     };
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(fit); };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(fit); };   // 次の描画の番に 1 回だけ合わせ直す
     if (window.ResizeObserver) {
       const observer = new ResizeObserver(schedule);
       observer.observe(tb); observer.observe(pane);
     }
-    const watch = (target: Node, opts: MutationObserverInit) => { const w = new MutationObserver(schedule); w.observe(target, opts); watchers.push(w); };
+    const watch = (target: Node, opts: MutationObserverInit) => { const w = new MutationObserver(schedule); w.observe(target, opts); watchers.push(w); };   // 変化を見張って合わせ直す
     watch(tb, { attributes: true, attributeFilter: ['style'] });
     // 【追加 0.996】文脈で出し入れするボタン (信憑性確認・地図・レイヤなど) が変わったら、収まり方を測り直す。
     //   下の状態表示が変わったら、「…」に入れる状態表示の入口 (切れているときだけ出す) の有無も見直す
@@ -556,7 +556,7 @@ const TouchUi_ = {
     modeGroup.before(row); row.append(modeGroup, orderBtn);
     orderGroup.hidden = true;
     const sel = orderGroup.querySelector('select') as HTMLSelectElement | null;
-    const syncOrder = () => {
+    const syncOrder = () => {   // 並べ替えのボタンの文字を、選んだ順に合わせる
       const t = sel?.selectedOptions[0] ? sel.selectedOptions[0].text : '並べ替え';
       const label = t + ' ▾';
       if (orderBtn.textContent !== label) orderBtn.textContent = label;
@@ -639,7 +639,7 @@ const TouchUi_ = {
   // ⚙ の行はどれも localStorage に保存する。保存しないのは操作のモードだけで、切り替えは操作盤と M キーのまま、ここには説明の行だけを置く
   tagSettings() {
     const pop = pageEl('settings-pop');
-    const tag = (r: Element, text: string, title: string) => {
+    const tag = (r: Element, text: string, title: string) => {   // 設定の見出しに小さな印を足す
       const l = r.querySelector('.set-label');
       if (!l || l.querySelector('.set-keep')) return;
       const s = document.createElement('span');
@@ -718,7 +718,7 @@ const TouchUi_ = {
   // 設定の欄の項目を、まとまりごとに名前の順に並べる
   sortSettings() {
     const pop = pageEl('settings-pop');
-    const name = (r: Element) => {
+    const name = (r: Element) => {   // 設定の行の見出しの文字 (印は除く)
       const l = r.querySelector('.set-label');
       const keep = l ? l.querySelector('.set-keep') : null;
       return l ? String(l.textContent || '').replace(keep ? String(keep.textContent || '') : '', '').trim() : '';
@@ -772,7 +772,7 @@ const TouchUi_ = {
     }
     // 行を分類の順に入れ直す (分類の中は SET_GROUPS の順。知らない行は「その他」の末尾)
     const rows = Array.from(pop.querySelectorAll<HTMLElement>('.set-row'));
-    const order = (r: HTMLElement) => {
+    const order = (r: HTMLElement) => {   // 設定の行が、どの組の何番目か
       const n = name(r);
       for (const [title, list] of TouchUi.SET_GROUPS) { const i = list.indexOf(n); if (i >= 0) return { title, i }; }
       return { title: 'その他', i: 999 };
@@ -971,7 +971,7 @@ const TouchUi_ = {
     {
       const g = document.createElement('div');
       g.className = 'tb-group set-tips';
-      const box = (pref: TipPref, text: string) => {
+      const box = (pref: TipPref, text: string) => {   // チェック欄を 1 つ作る
         const lab = document.createElement('label');
         const b = document.createElement('input');
         b.type = 'checkbox';
@@ -1107,7 +1107,7 @@ const TouchUi_ = {
     // 空になったツールバーの区切りを消す
     document.querySelectorAll('#toolbar > .tb-group').forEach(g => { if (!g.children.length) g.remove(); });
     const btn = pageEl('tb-settings');
-    const close = () => { hidePop(pop); btn.classList.remove('active'); btn.setAttribute('aria-expanded', 'false'); };
+    const close = () => { hidePop(pop); btn.classList.remove('active'); btn.setAttribute('aria-expanded', 'false'); };   // 開いた欄を閉じる
     initPop(pop, btn, close);   // 【追加 0.1244】ブラウザのポップオーバーに (外を押す・Esc で閉じるのはブラウザ)
     // 【追加 0.204】右上の × でも閉じる
     const x = document.getElementById('settings-close');
@@ -1179,11 +1179,11 @@ const TouchUi_ = {
       // 使えない合わせ方は薄くする (元のボタンが無効なとき)
       const src: Record<string, string> = { both: 'tb-fit-both', width: 'tb-fit-width', height: 'tb-fit-height', '1': 'tb-zoom-100' };
       document.body.appendChild(menu);
-      const close = () => { menu.hidden = true; rb.setAttribute('aria-expanded', 'false'); };
+      const close = () => { menu.hidden = true; rb.setAttribute('aria-expanded', 'false'); };   // メニューを閉じる
       TouchUi.closeZoomMenu = close;
       TouchUi.bindMenuKeys(menu, rb, close);
       let anchorRect: DOMRect | null = null;
-      const position = () => {
+      const position = () => {   // メニューをボタンの近くに置く
         const r = rb.getBoundingClientRect(), margin = 8, gap = 6;
         anchorRect = r;
         const vv = window.visualViewport;
@@ -1225,8 +1225,8 @@ const TouchUi_ = {
           });
           // 区切りは、前後に見える項目があるときだけ
           menu.querySelectorAll('.zm-sep').forEach((sp: any) => {
-            const vis = (el: any) => { while (el && (el.hidden || el.classList.contains('zm-sep'))) el = el.nextElementSibling; return el; };
-            const prevVis = (() => { let el: any = sp.previousElementSibling; while (el && el.hidden) el = el.previousElementSibling; return el && !el.classList.contains('zm-sep'); })();
+            const vis = (el: any) => { while (el && (el.hidden || el.classList.contains('zm-sep'))) el = el.nextElementSibling; return el; };   // 隠れていない次の要素
+            const prevVis = (() => { let el: any = sp.previousElementSibling; while (el && el.hidden) el = el.previousElementSibling; return el && !el.classList.contains('zm-sep'); })();   // 隠れていない前の要素 (区切りなら無し)
             const nx = vis(sp.nextElementSibling);
             sp.hidden = !(prevVis && nx && !nx.classList.contains('zm-sep'));
           });
@@ -1326,7 +1326,7 @@ const TouchUi_ = {
   initPhase1() {
     const root = document.documentElement;
     const tb = pageEl('toolbar');
-    const setBottom = () => {
+    const setBottom = () => {   // 道具の並びの下の端を CSS に伝える
       const r = tb.getBoundingClientRect();
       if (r.height > 0) root.style.setProperty('--tb-bottom', Math.round(r.bottom) + 'px');
     };
@@ -1404,7 +1404,7 @@ const TouchUi_ = {
       });
       return pop.querySelectorAll('button[data-for]:not([hidden])').length;
     };
-    const open = () => {
+    const open = () => {   // 「その他」を開く
       TouchUi.closeZoomMenu?.();
       TouchUi.refreshMore?.();
       showPop(pop, more);   // 【変更 0.1244】popover
@@ -1485,7 +1485,7 @@ const TouchUi_ = {
       const nw = el ? el.naturalWidth : 0;
       if (!nw || !r.w) return null;
       const st = AppState.imgState, k = r.w / nw;
-      const near = (a: number, b: number) => Math.abs(a - b) < 0.005 * Math.max(1, b);
+      const near = (a: number, b: number) => Math.abs(a - b) < 0.005 * Math.max(1, b);   // ほぼ等しい倍率か
       let mode = null;
       // 【修正 0.924】幅・高さに合わせていて (imgState.fit)、その倍率のままなら、その合わせ方を先に出す。0.923 までは全体の倍率と
       // 同じになる縦横比のとき (幅に合わせた横長の写真など) に「全体」と出し、前のファイルを引き継ぐときに次の写真が全体で開いた (0.921 のレビューの 921-01)
@@ -1594,7 +1594,7 @@ const TouchUi_ = {
     TouchUi._rotSig = sig;
     dock.classList.remove('rot-in-menu', 'dock-lean-rot');
     if (on && !dock.hidden && tools) {
-      const over = () => {
+      const over = () => {   // 道具が幅に収まらないか
         const children = Array.from(tools.children).filter((c: any) => !c.hidden && getComputedStyle(c).display !== 'none');
         const gap = parseFloat(getComputedStyle(tools).columnGap) || 0;
         const needed = children.reduce((sum, c) => sum + c.getBoundingClientRect().width, 0) + Math.max(0, children.length - 1) * gap;
@@ -1705,7 +1705,7 @@ const TouchUi_ = {
     let hidden = false;
     try { hidden = localStorage.getItem(TouchUi.TREE_KEY) === '1'; } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
     document.body.classList.toggle('tree-hidden', hidden);
-    const applyMode = (initial: boolean) => {
+    const applyMode = (initial: boolean) => {   // ツリーを引き出し式にするかを、画面の幅で切り替える
       TouchUi.drawer = !!mq?.matches;
       document.body.classList.toggle('tree-drawer', TouchUi.drawer);
       // 引き出し式になった最初は、ツリーを出しておく (何も選べない画面にしない)
@@ -1782,7 +1782,7 @@ const TouchUi_ = {
     const chain = [];
     let id: string | null = f.id, guard = 0;
     while (id && guard++ < 200) { chain.unshift(id); id = parentFolderId(id); }
-    const label = (nid: string) => {
+    const label = (nid: string) => {   // ツリーの番号から表示の名前を引く
       const idx = AppState.fileIdMap.get(nid) ?? -1;
       const d = idx >= 0 ? AppState.files[idx] : null;
       return StatusBar._label(nid) || (d && d.name) || nid;
@@ -1832,7 +1832,7 @@ const TouchUi_ = {
       const max = Math.max(240, window.innerWidth - 260);
       side.style.width = Math.min(max, Math.max(160, drag.w + e.clientX - drag.x)) + 'px';
     });
-    const end = (e: PointerEvent) => {
+    const end = (e: PointerEvent) => {   // 引く操作を終える
       if (!drag || drag.id !== e.pointerId) return;
       const moved = Math.abs(e.clientX - drag.x) > 4;
       drag = null;
@@ -1860,7 +1860,7 @@ const TouchUi_ = {
       fit: () => ImageView.fit('both')   // 【変更 0.213】reset() だと回転まで戻るため
     });
     const cad = pageEl('view-cad-drawing');
-    const R = () => { const r = window.currentCadRenderer; return r && r.canvas === cad && r.doc ? r : null; };
+    const R = () => { const r = window.currentCadRenderer; return r && r.canvas === cad && r.doc ? r : null; };   // 画面に出ている図面の描画の物 (無ければ null)
     TouchUi.gesture(cad, {
       ready: () => !!R(),
       fitted: () => { const r = R(); return !r || !r.fitScale || r.view.scale <= r.fitScale * 1.01; },
@@ -1878,7 +1878,7 @@ const TouchUi_ = {
       fit: () => { const r = R(); if (r) r.fitToScreen('both'); }
     });
     const stage = PdfPane.stage;
-    const S = () => { const s = PdfPane.session; return s?.pdf && PdfPane.current(s) ? s : null; };
+    const S = () => { const s = PdfPane.session; return s?.pdf && PdfPane.current(s) ? s : null; };   // 画面に出ている PDF (無ければ null)
     TouchUi.gesture(stage, {
       ready: () => !!S(),
       fitted: () => { const s = S(); return !s || !!s.fitMode; },
@@ -1910,12 +1910,12 @@ const TouchUi_ = {
     let g: TouchGesture | null = null;          // 今の操作
     let lastTap = { t: 0, x: 0, y: 0 };
     const SLOP = 10, SWIPE = 70, DOUBLE_MS = 320;
-    const center = () => {
+    const center = () => {   // 2 本の指の真ん中と間の距離
       const a = Array.from(pts.values());
       return { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2, d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) };
     };
     const startOne = (p: { x: number; y: number }, lock: string | null): TouchGesture => ({ n: 1, sx: p.x, sy: p.y, lx: p.x, ly: p.y, t0: Date.now(), lock, moved: false });
-    const resetSwipe = () => { el.style.translate = ''; };
+    const resetSwipe = () => { el.style.translate = ''; };   // 横に送る動きの途中のずれを戻す
     el.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'touch' || !ad.ready()) return;
       e.preventDefault();

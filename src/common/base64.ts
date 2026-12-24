@@ -49,7 +49,7 @@ export async function unpackGzipBase64(b64: string): Promise<Uint8Array<ArrayBuf
   const packed = base64ToBytes(b64);
   if (packed.length >= 12 && BROTLI_PACK_MAGIC.every((c, i) => packed[i] === c)) {
     if (!brotliDecoder) throw new Error('Brotli の部品を広げる所が読み込まれていません (Worker の中では広げられません)。');
-    const u32 = (at: number) => (packed[at] | (packed[at + 1] << 8) | (packed[at + 2] << 16) | (packed[at + 3] << 24)) >>> 0;
+    const u32 = (at: number) => (packed[at] | (packed[at + 1] << 8) | (packed[at + 2] << 16) | (packed[at + 3] << 24)) >>> 0;   // at の位置の 4 バイトの整数
     return brotliDecoder(packed.subarray(12), u32(4), u32(8));
   }
   return new Uint8Array(await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());

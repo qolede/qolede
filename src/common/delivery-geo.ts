@@ -29,7 +29,7 @@ export function boxesFromIndex(text: string): GeoBox[] {
   const doc = new DOMParser().parseFromString(clean, 'text/xml');
   if (xmlParserError(doc) || !doc.documentElement) return [];
   const all = Array.from(doc.getElementsByTagName('*'));
-  const leaf = (n: string) => { const e = all.find(x => nameOf(x) === n && !x.children.length); return e ? (e.textContent || '').trim() : ''; };
+  const leaf = (n: string) => { const e = all.find(x => nameOf(x) === n && !x.children.length); return e ? (e.textContent || '').trim() : ''; };   // その名前の、子の無い要素の中の文字
   const label = leaf('工事名称') || leaf('業務名称');
   const out: GeoBox[] = [];
   for (const el of all) {
@@ -46,7 +46,7 @@ export function boxesFromIndex(text: string): GeoBox[] {
 /** Exif の GPS (「N 35.123456°」「E 139.5°」) を緯度・経度に。無ければ null */
 export function gpsOf(exif: Record<string, any> | null | undefined): { lat: number; lon: number; datum: string } | null {
   if (!exif) return null;
-  const num = (v: unknown, neg: string) => {
+  const num = (v: unknown, neg: string) => {   // 緯度・経度の文字を数にする (neg の方位なら負)
     const m = /^([NSEW])?\s*(-?[\d.]+)/.exec(String(v == null ? '' : v).trim());
     if (!m) return NaN;
     const x = Number(m[2]);

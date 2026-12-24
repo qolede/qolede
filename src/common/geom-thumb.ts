@@ -22,7 +22,7 @@ const VB = 32;   // 頂点 1 つのバイト数 (occt/convert の STEP_VERTEX_BY
  *  束は 1 つずつ部品に置く (2 回: 範囲を測るときと塗るとき。大きな形でも部品の中に全部を写さない) */
 export function renderGeomThumb(batches: GeomBatchLike[], size: number): ThumbPixels | null {
   return withKernels(k => {
-    const place = (b: Uint8Array) => { const ptr = k.alloc8(b.length) >>> 0; new Uint8Array(k.memory.buffer, ptr, b.length).set(b); return ptr; };
+    const place = (b: Uint8Array) => { const ptr = k.alloc8(b.length) >>> 0; new Uint8Array(k.memory.buffer, ptr, b.length).set(b); return ptr; };   // バイト列を部品のメモリーに置く
     k.gt_begin(size);
     for (const b of batches) {
       const v = new Uint8Array(b.data, 0, b.nV * VB), p = place(v);

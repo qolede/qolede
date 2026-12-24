@@ -113,7 +113,7 @@ export const SxfCheck = {
     const seen = new Set<string>();
     // r6 は座標を小数 4 桁で丸める (同じ形の見比べ用)。j は値を字に (無ければ '')
     const r6 = (v: number) => Math.round(v * 1e4) / 1e4;
-    const j = (v: unknown) => (v === undefined || v === null ? '' : String(v));
+    const j = (v: unknown) => (v === undefined || v === null ? '' : String(v));   // 文字にする (無い値は空)
     for (const e of ents) {
       const p = e.properties();
       if (EXCLUDED.test(p.layerName || '')) continue;
@@ -187,7 +187,7 @@ export const SxfCheck = {
     const segs: Seg[] = [];
     let ttl = false;
     const tol = 0.01;
-    const push = (x1: number, y1: number, x2: number, y2: number, lt: string, w: number) => {
+    const push = (x1: number, y1: number, x2: number, y2: number, lt: string, w: number) => {   // 用紙の半分より長い水平・垂直の線だけを集める
       if (Math.abs(y1 - y2) <= tol && Math.abs(x2 - x1) >= sheetW / 2) segs.push({ horiz: true, at: (y1 + y2) / 2, lt, w });
       else if (Math.abs(x1 - x2) <= tol && Math.abs(y2 - y1) >= sheetH / 2) segs.push({ horiz: false, at: (x1 + x2) / 2, lt, w });
     };
@@ -203,7 +203,7 @@ export const SxfCheck = {
         if (e.closedFlag && v.length > 2) push(v[v.length - 1].point.x, v[v.length - 1].point.y, v[0].point.x, v[0].point.y, lt, w);
       }
     }
-    const pick = (horiz: boolean, low: boolean) => {
+    const pick = (horiz: boolean, low: boolean) => {   // 向きの合う線のうち、いちばん端 (low なら小さい側) のもの
       let best: Seg | null = null;
       for (const g of segs) if (g.horiz === horiz && (!best || (low ? g.at < best.at : g.at > best.at))) best = g;
       return best;

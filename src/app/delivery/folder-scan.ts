@@ -336,8 +336,8 @@ export async function startBuild(filesArray: ScanFile[]) {
 export function pickIndexXml(xmlFiles: ScanFile[]) {
   // depthOf はパスの段の数 (ルート直下のファイルは 2)。isIndex は INDEX_*.XML か。byPath はパスの日本語の順
   const depthOf = (f: ScanFile) => (f.customPath || f.name).split('/').filter(p => p !== '').length;
-  const isIndex = (f: ScanFile) => f.name.toUpperCase().startsWith('INDEX_') && f.name.toLowerCase().endsWith('.xml');
-  const byPath = (a: ScanFile, b: ScanFile) => (a.customPath || a.name).localeCompare(b.customPath || b.name, 'ja');
+  const isIndex = (f: ScanFile) => f.name.toUpperCase().startsWith('INDEX_') && f.name.toLowerCase().endsWith('.xml');   // 管理ファイル (INDEX_….XML) か
+  const byPath = (a: ScanFile, b: ScanFile) => (a.customPath || a.name).localeCompare(b.customPath || b.name, 'ja');   // パスの順に並べる比べ
   return xmlFiles.filter(f => depthOf(f) === 2 && isIndex(f)).sort(byPath)[0]
     || xmlFiles.filter(isIndex).sort((a, b) => depthOf(a) - depthOf(b) || byPath(a, b))[0]
     || xmlFiles.filter(f => depthOf(f) === 2 && f.name.toLowerCase().endsWith('.xml')).sort(byPath)[0];
@@ -402,7 +402,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   const scan = metaScan(filesArray.map(f => f.name), XML_META_SKIM_CHARS);
   // 【追加 0.11341】同じ名前のファイルから記録の付く先を選ぶ (scan_pick) ための、全ファイルの表 (パス・名前の小文字・成果品の番号)。順は filesArray と同じ
   const deliveryNos = new Map<string, number>();
-  const deliveryNo = (c: ScanFile) => { const d = deliveryOfPath(c.customPath); let n = deliveryNos.get(d); if (n === undefined) deliveryNos.set(d, n = deliveryNos.size); return n; };
+  const deliveryNo = (c: ScanFile) => { const d = deliveryOfPath(c.customPath); let n = deliveryNos.get(d); if (n === undefined) deliveryNos.set(d, n = deliveryNos.size); return n; };   // パスの属する成果品に番号を振る (同じ成果品には同じ番号)
   scan.files(filesArray.map(f => ({ lp: (f.customPath || f.name).toLowerCase(), nameLower: f.name.toLowerCase(), delivery: deliveryNo(f), path: f.customPath || f.name })));
   // 【変更 0.5021】手を離すのは SCAN_SLICE_MS ごとに (91 回目のレビュー R1)。0.5001 までは 5 件ごとに setTimeout で待ち、入れ子の最短 4 ミリ秒が
   //   積み重なった (小さな XML 2,000 個で 1.6 秒)。下の「ファイル情報を構築中」も同じ
@@ -412,7 +412,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   // 【追加 0.5021】小さな XML は XML_READ_AHEAD 個先まで読み始めておく (91 回目のレビュー R4)。0.5001 までは 1 つ読み終えてから次を読み始め、
   //   読む待ち (1 つ 1 ミリ秒ほど) が数だけ積み重なった。読めない (消えたなど) ものは、順番が来たときに今までどおり「解析に失敗」になる
   const ahead = new Map<number, Promise<ArrayBuffer>>();
-  const readAhead = (from: number) => {
+  const readAhead = (from: number) => {   // 次の数個の XML を先に読み始めておく (大きいものは除く)
     for (let k = from; k < Math.min(xmlFiles.length, from + XML_READ_AHEAD); k++) {
       if (ahead.has(k) || !(xmlFiles[k].size <= XML_READ_AHEAD_BYTES)) continue;
       const p = xmlFiles[k].arrayBuffer();
@@ -531,7 +531,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       let textVal = dl.text;
       {
         let rr: ReturnType<typeof scan.record> | null = null;
-        const rec = () => rr ??= scan.record(xmlFile, dl.no, folderName, textVal);
+        const rec = () => rr ??= scan.record(xmlFile, dl.no, folderName, textVal);   // この要素の記録を、要るときに 1 度だけ作る
         let fileNameLower = textVal.split(/[/\\]/).pop()!.toLowerCase();
         let folderLower = folderName.toLowerCase();
         let actualFile: ScanFile | null = null;
@@ -866,7 +866,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     if (isFolder && nodeId !== 'root') {
       const code = String(nodeId).split('/').pop();
       let n = 0;
-      const countLeaves = (nd: TreeDataNode): void => {
+      const countLeaves = (nd: TreeDataNode): void => {   // 枝の下のファイルの数を足し上げる (空のフォルダは数えない)
         if (!nd.children || nd.children.length === 0) {
           if (nd.icon !== '📁') n++;
           return;

@@ -158,7 +158,7 @@ const OfficeView_ = {
     // 【追加 0.8471】zipBuf: 組み直しの元にする ZIP (読んだまま、または後ろが欠けたものを組み直した後)。retryBroken: 中身の部品が壊れていて
     // 開けなかったとき、壊れた部品を除いて組み直し、はじめから開き直す (1 度だけ)。0.8461 までは画像 1 つが壊れただけでも文書全体が開けなかった
     let zipBuf: ArrayBuffer | null = null;
-    const retryBroken = async (e: unknown): Promise<boolean> => {
+    const retryBroken = async (e: unknown): Promise<boolean> => {   // 壊れた ZIP を直せたら、直したもので開き直す
       const f = fileOf(fileData), z = zipBuf;
       if (!z || OfficeView.patched.has(f) || errorKind(e) !== 'format' || z.byteLength < 4 || new DataView(z).getUint32(0, true) !== 0x04034b50) return false;
       const r = await OfficeCore.repairBrokenZip(z);
@@ -275,7 +275,7 @@ const OfficeView_ = {
       // 【変更 0.394】docx はライブラリを LIB_WAIT_MS だけ待ち、終わらなければ内蔵の表示 (簡易表示) にする。
       // ライブラリは 1 MB ほどの docx で 30〜45 秒かかり (この PC)、そのあいだ「読み込んでいます…」のままだった
       let abandoned = false;
-      const libStale = () => stale() || abandoned;
+      const libStale = () => stale() || abandoned;   // ライブラリの表示を続けなくてよいか (表示が替わった・見切りを付けた)
       try {
         // 本文の大きな docx は、ライブラリを使わずに内蔵の表示にする (1 MB を超えると 30 秒を超えた)
         const max = OfficeView.LIB_MAX_MAIN[libKind];
@@ -487,7 +487,7 @@ const OfficeView_ = {
     const cache = OfficeView.file ? OfficeView.infoCache.get(OfficeView.file) : undefined;
     // 【変更 0.904】上限を超えた知らせは覚えておく (P5)。読み込みの間に届いたら、読み込みの失敗として呼んだ側へ返す。後から届いたら onLimit へ
     let limitErr: unknown = null, loaded = false;
-    const onError = (e: unknown) => {
+    const onError = (e: unknown) => {   // ライブラリの途中の誤りを受ける (上限に当たったものだけ覚える)
       console.warn('ooxml:', e);
       if (!OfficeView.isLibLimit(e) || stale()) return;
       if (!loaded) limitErr = limitErr || e;
@@ -570,7 +570,7 @@ const OfficeView_ = {
     // 【追加 0.257】頼んだ順の番号 (Codex のコードレビュー_0256 の R1)。0.256 は同じ文書の中の切り替えを見分けず、
     // 長いシートを描いている間に別のシートを選ぶと、先の描き込みが再開して新しいシートの後ろに用紙を足した
     const req = OfficeView.jtdReq = (OfficeView.jtdReq || 0) + 1;
-    const stale = () => isPreviewStale(token) || seq !== OfficeView.seq || req !== OfficeView.jtdReq;
+    const stale = () => isPreviewStale(token) || seq !== OfficeView.seq || req !== OfficeView.jtdReq;   // 表示がもう別のものに替わったか
     const before = doc.current;
     doc.current = i;
     box.textContent = '';
@@ -763,8 +763,6 @@ export const JtdSheetSource = {
   label: (i: number) => (i + 1) + '. ' + OfficeView.doc.sheets[i].name + (i === OfficeView.doc.active ? ' (開いたとき)' : ''),   // 【変更 0.462】札「シート」と重ねない
   go: (i: number) => OfficeView.goJtdSheet(i)
 };
-/** 【追加 0.3861】ZIP の書庫の中身を全部展開して CRC を確かめ、壊れていればその FormatError を返す (壊れていない・確かめられないときは null)。
- *  暗号化したもの・OFFICE_PART_BYTES を超えるものは見ない。表示用ライブラリが断った後にだけ呼ぶ */
 /** 【追加 0.9661】表示用ライブラリが文書の作りを断った英語の文 (部品の一覧 [Content_Types].xml が無い・本文の部品が無い・ZIP の見出しの食い違い) を、
  *  壊れたファイルの知らせ (FormatError) にする。0.9651 までは部品の一覧の名前の壊れた pptx が
  *  「ビューワの不具合かもしれません (This file is not an Office Open XML document: the ZIP archive is not an OPC package (missing [Content_Types].xml))」と出た */
@@ -777,7 +775,9 @@ export function libFormatError(e: unknown): Error | null {
   if (/not an Office Open XML document|not an OOXML \(ZIP\) document/i.test(m)) return new FormatError('Office Open XML の文書の作りになっていません', { cause: e });
   return null;
 }
-export async function zipBrokenError(buf: ArrayBuffer): Promise<Error | null> {   // ZIP の中身を順に解いてみて、壊れていればその誤りを返す (壊れていなければ null)
+/** 【追加 0.3861】ZIP の書庫の中身を全部展開して CRC を確かめ、壊れていればその FormatError を返す (壊れていない・確かめられないときは null)。
+ *  暗号化したもの・OFFICE_PART_BYTES を超えるものは見ない。表示用ライブラリが断った後にだけ呼ぶ */
+export async function zipBrokenError(buf: ArrayBuffer): Promise<Error | null> {
   try {
     for (const en of ZipReader.listEntries(buf)) if (!en.encrypted && en.uSize <= OFFICE_PART_BYTES) await ZipReader.extract(buf, en, 0, OFFICE_PART_BYTES);
   } catch (e) { return errorKind(e) === 'format' ? e as Error : null; }

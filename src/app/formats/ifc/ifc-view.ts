@@ -68,14 +68,13 @@ export function toggleHidden(gl: IfcGl, ords: number[]) {
   if (!ords.length) return;
   gl.setHidden(ords, ords.every(o => !gl.isHidden(o)));
 }
-/** 【追加 0.2281】属性の表 (名前・値 + 単位。注があれば値の title に)。IfcView と StepView が分け合う (48 回目のレビュー RF2) */
 /** 【追加 0.5141】大きな 3D のファイルの「形状を読む」ボタンを、知らせの文 (info) のすぐ下に置く (IFC・STEP・3D メッシュで使う)。
  *  0.5121 までは文の上から 2.2em の決まった位置に置いたので、欄が狭く文が 2 行以上に折り返すと、2 行目の上にボタンが重なって文が読めなかった
  *  (100 MB の STL で「読むのに時間 [形状を読む] ます」)。文の高さが変わる (欄の幅を変える) たびに置き直す。押したらボタンを外して onLoad */
 export function addGeomLoadButton(info: HTMLElement, onLoad: () => void): HTMLButtonElement {
   const b = htmlEl('button', 'ifc-gl-load', '形状を読む') as HTMLButtonElement;
   b.type = 'button';
-  const place = () => { if (b.isConnected) b.style.top = (info.offsetTop + info.offsetHeight + 4) + 'px'; };
+  const place = () => { if (b.isConnected) b.style.top = (info.offsetTop + info.offsetHeight + 4) + 'px'; };   // ボタンを知らせの文のすぐ下に置く
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { if (!b.isConnected) { ro?.disconnect(); return; } place(); }) : null;
   b.addEventListener('click', () => { ro?.disconnect(); b.remove(); onLoad(); });
   (info.parentElement as HTMLElement).appendChild(b);
@@ -83,7 +82,8 @@ export function addGeomLoadButton(info: HTMLElement, onLoad: () => void): HTMLBu
   ro?.observe(info);
   return b;
 }
-export function propTable(rows: IfcRow[]): HTMLTableElement {   // 属性の名前と値の並びを表にする
+/** 【追加 0.2281】属性の表 (名前・値 + 単位。注があれば値の title に)。IfcView と StepView が分け合う (48 回目のレビュー RF2) */
+export function propTable(rows: IfcRow[]): HTMLTableElement {
   const t = htmlEl('table', 'ifc-t');
   const body = htmlEl('tbody');
   for (const r of rows) {
@@ -160,7 +160,7 @@ export const IfcView = {
     if (!m || !wrap) return;
     wrap.textContent = '';
     const bar = htmlEl('div', 'ifc-bar');
-    const btn = (t: string, fn: () => void) => { const b = htmlEl('button', '', t) as HTMLButtonElement; b.type = 'button'; b.addEventListener('click', fn); bar.appendChild(b); return b; };
+    const btn = (t: string, fn: () => void) => { const b = htmlEl('button', '', t) as HTMLButtonElement; b.type = 'button'; b.addEventListener('click', fn); bar.appendChild(b); return b; };   // 道具のボタンを 1 つ作って並べる
     btn('概要', () => IfcView.select(null));
     btn('全部閉じる', () => IfcView.closeAll());
     btn('全体を見る', () => { if (IfcView.gl) { IfcView.gl.touched = false; IfcView.gl.refit(); } });
@@ -259,7 +259,7 @@ export const IfcView = {
     if (!m) return;
     const cnt = new Map<number, [number, number]>();
     if (gl) {
-      const own = (id: number): [number, number] => { const o = IfcView.ordOf.get(id); return o === undefined ? [0, 0] : [1, gl.isHidden(o) ? 1 : 0]; };
+      const own = (id: number): [number, number] => { const o = IfcView.ordOf.get(id); return o === undefined ? [0, 0] : [1, gl.isHidden(o) ? 1 : 0]; };   // その物に形があるか・隠しているかを数にする
       const seen = new Set<number>();
       // 子を全部数え終えてから親を足す (積み木の順)。同じ物が 2 か所に出るときは、先に出た所だけで数える
       const tops = [...m.roots, ...m.loose];
@@ -583,7 +583,7 @@ export const IfcView = {
   // 【追加 0.590】描けなかったものを帯で知らせる
   geomNotes(res: IfcGeomResult) {
     const m = IfcView.model as IfcModel, out: string[] = [];
-    const byType = (ids: number[]) => {
+    const byType = (ids: number[]) => {   // 種類ごとの数を、多い順に 6 つまで並べる
       const c = new Map<string, number>();
       for (const id of ids) { const t = ifcTypeName(m.type(id)); c.set(t, (c.get(t) || 0) + 1); }
       return Array.from(c).sort((a, b) => b[1] - a[1]).slice(0, 6).map(x => x[0] + ' ' + x[1].toLocaleString('ja-JP')).join('、') + (c.size > 6 ? ' ほか' : '');
@@ -627,12 +627,12 @@ export const IfcView = {
     const m = IfcView.model as IfcModel;
     side.appendChild(htmlEl('h3', 'ifc-title', 'IFC の概要'));
     const n = m.head.name, rows: IfcRow[] = [];
-    const add = (name: string, v: unknown) => { const s = ifcValueText(v); if (s) rows.push({ name, value: s }); };
+    const add = (name: string, v: unknown) => { const s = ifcValueText(v); if (s) rows.push({ name, value: s }); };   // 属性の行を足す
     add('スキーマ (FILE_SCHEMA)', m.head.schema);
     add('ファイル名', n[0]); add('作成日時', n[1]); add('作成者', n[2]); add('組織', n[3]); add('処理系', n[4]); add('作成元', n[5]); add('承認', n[6]);
     add('説明', m.head.desc[0]);
     add('行の数', m.total.toLocaleString('ja-JP'));
-    const unit = (k: string) => m.unitOf(k);
+    const unit = (k: string) => m.unitOf(k);   // その種類の単位の記号 (無ければ空)
     const us = [['長さ', 'LENGTHUNIT'], ['面積', 'AREAUNIT'], ['体積', 'VOLUMEUNIT'], ['角度', 'PLANEANGLEUNIT']].filter(u => unit(u[1])).map(u => u[0] + ' ' + unit(u[1])).join('、');
     if (us) rows.push({ name: '単位', value: us });
     side.appendChild(IfcView.table(rows));
@@ -676,7 +676,7 @@ export const IfcView = {
     if (!IfcView.hits.length) {
       const seen = new Set<number>(), hits: number[] = [];
       let over = false;
-      const walk = (start: number[]) => {
+      const walk = (start: number[]) => {   // 子孫をたどって、合う物を集める
         const st = start.toReversed();
         while (st.length) {
           const id = st.pop() as number;

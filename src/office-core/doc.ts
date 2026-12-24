@@ -67,7 +67,7 @@ export function byteText(u8: Uint8Array): string {
 /** 【追加 0.1084】1 バイトの文字 (0〜255 の文字コード) を並べた文字列を、コードページで読んだ文字列にする (256 以上の字はそのまま) */
 export function decodeByteText(s: string, dec: TextDecoder): string {
   let out = '', buf: number[] = [];
-  const flush = () => { if (buf.length) { out += dec.decode(new Uint8Array(buf)); buf = []; } };
+  const flush = () => { if (buf.length) { out += dec.decode(new Uint8Array(buf)); buf = []; } };   // 溜めたバイトを文字にして足す
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
     if (c > 0xFF) { flush(); out += s[i]; } else buf.push(c);
@@ -89,7 +89,7 @@ export function word6Codepage(lid: number, charsets: number[]): number {
 export function docLayout(wd: Uint8Array, tbl: Uint8Array, w6: boolean, ext6: boolean, complex: boolean, fcMin: number, fcMac: number,
   clx: { fc: number; lcb: number }, chp: { fc: number; lcb: number }, pap: { fc: number; lcb: number }, extText: (u8: Uint8Array) => string,
   on?: DocKernels) {   // 【変更 0.9835】on: readDoc の部品 (置いた WordDocument・表の流れを使う)。0.9831〜0.9834 の sprms はやめた
-  const body = (k: KernelsExports, w: Placed, t: Placed) => {
+  const body = (k: KernelsExports, w: Placed, t: Placed) => {   // 部品に本文の並びを読ませて、結果を取り出す
     const mode = (w6 ? 1 : 0) | (ext6 ? 2 : 0) | (w6 && !complex ? 4 : 0) | (on ? 64 : 0);   // 【追加 0.9836】64: 本文の文字を部品に残す (doc_paras が字句に分ける)
     const rc = k.doc_layout(w.ptr, w.len, t.ptr, w6 ? 0 : t.len, mode, clx.fc, clx.lcb, fcMin, fcMac, chp.fc, chp.lcb, pap.fc, pap.lcb);
     if (rc === 1) throw new OfficeError('Word 文書の本文の位置を読めませんでした。');
@@ -100,7 +100,7 @@ export function docLayout(wd: Uint8Array, tbl: Uint8Array, w6: boolean, ext6: bo
     const pieces: DocPiece[] = [];
     let i = 3;
     for (let n = 0; n < v[0]; n++, i += 4) pieces.push({ cs: v[i], ce: v[i + 1], fc: v[i + 2], comp: v[i + 3] === 1 });
-    const runs = (cnt: number) => { const out: DocFkpRun[] = []; for (let n = 0; n < cnt; n++, i += 5) out.push({ f0: v[i], f1: v[i + 1], s: v[i + 2], e: v[i + 3], istd: v[i + 4] }); return out; };
+    const runs = (cnt: number) => { const out: DocFkpRun[] = []; for (let n = 0; n < cnt; n++, i += 5) out.push({ f0: v[i], f1: v[i + 1], s: v[i + 2], e: v[i + 3], istd: v[i + 4] }); return out; };   // 書式の続きを cnt 個取り出す
     const chpx = runs(v[1]), papx = runs(v[2]);
     // 本文の文字は Rust が UTF-16 にしてある (対にならないサロゲートは U+FFFD にしてあるので、TextDecoder で読んでも変わらない)。
     // 日本語版などの Word 95 の 2 バイトの単位は、ピースごとに区切らずに読む (1 単位 = 1 字なので区切っても同じ)
@@ -182,7 +182,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
   // 【追加 0.3530】fExtChar の文字は 2 バイトの単位で、0x3000 以上は 2 バイト文字 (上位・下位の順のコードページの文字)、
   // それより下は下位の 1 バイトが書体のコードページの文字 (LibreOffice の ww8par.cxx と同じ読み方)
   const cjkDec = ext6 ? codepageDecoder(cp6n !== 1252 ? cp6n : wIdent === 0xA699 ? 949 : wIdent === 0xA698 ? 950 : 932) : null;
-  const extText = (u8: Uint8Array) => {
+  const extText = (u8: Uint8Array) => {   // Word 95 の拡張の文字を読む
     let out = '';
     for (let i = 0; i + 1 < u8.length; i += 2) {
       const u = u8[i] | u8[i + 1] << 8;
@@ -220,7 +220,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
     if (k.doc_tables(p.ptr, p.len, sprmMode, ff.fc, ff.lcb, st.fc, st.lcb, lp.fc, lp.lcb, lf.fc, lf.lcb) !== 0) throw new RangeError('Word 文書の書体・スタイルの表がファイルの外を指しています');
     const blob = takeResult(k);
     const v = f64Out(k);
-    const units = (off: number, len: number) => { let x = ''; for (let i = off; i + 1 < off + len; i += 2) x += String.fromCharCode(blob[i] | blob[i + 1] << 8); return x; };
+    const units = (off: number, len: number) => { let x = ''; for (let i = off; i + 1 < off + len; i += 2) x += String.fromCharCode(blob[i] | blob[i + 1] << 8); return x; };   // 範囲の UTF-16 の文字
     let i = 8;
     if (w6) for (const f of ffn6) fonts.push(cp6!.decode(f.name));   // 【追加 0.1084】
     for (let n = 0; n < v[0]; n++, i += 2) fonts.push(units(v[i], v[i + 1]));
@@ -252,7 +252,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
   }
   // doc_plcs の結果を順に読む
   let plcI = 0;
-  const plcNext = () => sedV[plcI++];
+  const plcNext = () => sedV[plcI++];   // セクションの並びの次の数
   const plcUnits = (off: number, len: number) => { let x = ''; for (let i = off; i + 1 < off + len; i += 2) x += String.fromCharCode(plcBlob[i] | plcBlob[i + 1] << 8); return x; };
   // 番号の数え: lsid ごとに 9 段
   const listCount = new Map<number, number[]>();
@@ -261,7 +261,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
     'decimalEnclosedCircle', 'decimalFullWidth2', 'aiueoFullWidth', 'irohaFullWidth', 'decimalZero', 'bullet', 'decimal', 'decimal',
     'decimalEnclosedFullstop', 'decimalEnclosedParen', 'decimalEnclosedCircleChinese', 'ideographEnclosedCircle', 'ideographTraditional',
     'ideographZodiac', 'ideographZodiacTraditional'];
-  const listLabel = (P: DocPap): { text: string; lvl: DocLvl } | null => {
+  const listLabel = (P: DocPap): { text: string; lvl: DocLvl } | null => {   // 段落の番号・記号の文字を作る (番号を 1 つ進める)
     if (!P.ilfo || P.ilfo < 1 || P.ilfo > lfoLsid.length) return null;
     const lsid = lfoLsid[P.ilfo - 1], lvls = lists.get(lsid);
     if (!lvls || !lvls.length) return null;
@@ -286,7 +286,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
   // 【変更 0.9835】段落・文字の書式は rust/kernels/src/doc_fmt.rs の doc_paras が当てて、書式の表 (JSON。書体は書体の表の番号) と、
   // 段落ごとの段落の書式・文字の書式の区切りを返す。ここは JSON を物にして書体の名前を入れるだけ。同じ書式の文字は同じ物を指す
   const fontOf = (x: unknown) => (typeof x === 'number' ? fonts[x] : null);
-  const toChp = (o: Record<string, unknown>): DocChp => {
+  const toChp = (o: Record<string, unknown>): DocChp => {   // 部品の書式の書体の番号を名前にする
     if ('fA' in o) o.fA = fontOf(o.fA);
     if ('fE' in o) o.fE = fontOf(o.fE);
     if ('symF' in o) o.symF = fontOf(o.symF);
@@ -324,7 +324,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
     const blob = takeResult(k), v = f64Out(k);
     const dec = new TextDecoder();
     let i = 0;
-    const tab = () => { const out: Record<string, unknown>[] = []; for (let n = v[i++]; n > 0; n--, i += 2) out.push(JSON.parse(dec.decode(blob.subarray(v[i], v[i] + v[i + 1])))); return out; };
+    const tab = () => { const out: Record<string, unknown>[] = []; for (let n = v[i++]; n > 0; n--, i += 2) out.push(JSON.parse(dec.decode(blob.subarray(v[i], v[i] + v[i + 1])))); return out; };   // JSON の表を取り出す (頭に数)
     const rt = tab().map(toChp), pt = tab() as unknown as DocPap[];
     for (let n = v[i++], q = 0; n > 0; n--, q += 2) {
       const P = pt[v[i]], R0 = rt[v[i + 1]], ns = v[i + 2];
@@ -347,7 +347,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
   };
   // 本文の段落の区切り (下の繰り返しと同じ分け方)。書式は 4096 段落ずつ先に当てる
   let sedEnds = new Set<number>();
-  const mainAhead = (cs: number, ce: number) => {
+  const mainAhead = (cs: number, ce: number) => {   // 後ろに続く段落の区切りを先に集める
     const rs = [cs, ce];
     for (let cp = ce + 1, p0 = ce + 1; cp < mainLen && rs.length < 8192; cp++) {
       const ch = allText.charCodeAt(cp);
@@ -402,7 +402,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
   // 長さ 1 バイトの文字列の並び (どちらも文書のコードページ)。litchi (Apache-2.0) の Word 6 の読み方を参考に自前で書いた
   // 【変更 0.9832】表を読むのは rust/kernels/src/doc_tables.rs の doc_plcs。ここは文字にして本文から切り出すだけ
   if (cmtState) {
-    const str = (off: number, len: number) => w6 ? cp6!.decode(plcBlob.subarray(off, off + len)) : plcUnits(off, len);
+    const str = (off: number, len: number) => w6 ? cp6!.decode(plcBlob.subarray(off, off + len)) : plcUnits(off, len);   // 脚注などの範囲の文字
     const owners = cmtOwners.map(([o, l]) => str(o, l));
     const base = Math.min(allText.length, ccp(0) + ccp(1) + ccp(2) + ccp(3));
     for (const [cp, io, il, who, a, b] of cmtRecs) {
@@ -574,7 +574,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
       if (w6) cps = expandHdd6(cps, ccp(2), pair(31).lcb >= 2 ? wd[pair(31).fc + 1] : 0, sects.map((_, i) => ihdt6[i] || 0));
       const n = cps.length;
       const base = mainLen + ccp(1), end = Math.min(allText.length, base + ccp(2));
-      const story = (k: number): DocPara[] | null => {
+      const story = (k: number): DocPara[] | null => {   // ヘッダー・フッターの k 番目の文 (無ければ null)
         if (k + 1 >= n) return null;
         const a = base + cps[k], b = Math.min(end, base + cps[k + 1]);
         if (!(b > a)) return null;
@@ -656,7 +656,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
 // 【変更 0.9837】命令を読むのは rust/kernels/src/doc_eq.rs の doc_field (PAGE の見分けも)。0.9836 までの TypeScript は tests/unit/ref/doc-ts.ts。
 // ここは返った文字に書式を付けるだけ。PAGE なら [{ pageNo }]、EQ なら出す文字、どちらでもなければ null
 export function docField(instr: string, R: DocChp, k?: KernelsExports): DocItem[] | null {
-  const body = (k: KernelsExports, put: (b: Uint8Array) => Placed) => {
+  const body = (k: KernelsExports, put: (b: Uint8Array) => Placed) => {   // フィールドの指図を部品に読ませる
     const u16 = new Uint16Array(instr.length);
     for (let i = 0; i < instr.length; i++) u16[i] = instr.charCodeAt(i);
     const w = put(new Uint8Array(u16.buffer));
@@ -699,7 +699,7 @@ const NO_BRC: DocBrc = { w: 0, type: 0, ico: 0 };   // 【追加 0.3526】罫線
 // Word 6.0 / 95 の罫線 (brcWord6) も)。ここは返った数から物を組むだけ (色の番号の表・RGB の文字)。0.9828 までは tests/unit/ref/doc-ts.ts
 export function readDocTap(P: DocPap, wd: Uint8Array, w6 = false, cache?: Map<string, Float64Array>): DocTap {   // 【追加 0.9831】cache: 同じ書式の行は 2 度読まない
   if (!P.tdef) return { rowH: P.rowH || 0 };
-  const r = (x: number[] | undefined) => x ? [x[0], x[1]] : [NaN, NaN];
+  const r = (x: number[] | undefined) => x ? [x[0], x[1]] : [NaN, NaN];   // 範囲の 2 つの数 (無ければ NaN)
   const sets = P.tsetbrc || [];
   const prm = [0, w6 ? 1 : 0, ...r(P.tdef), ...r(P.shd), ...r(P.shd80), ...r(P.tbrc), ...r(P.tbrc80), sets.length, ...sets.flatMap(t => [t[0], t[1], t[2]])];
   // 部品へ写すのは、範囲のすべてと列の境目の表 (最大 1 + 256 × 2 バイト) を含む所だけ
@@ -877,7 +877,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
   let page: DocPage = null!;   // 最初の newPage で入れる
   let sectFirst = true;   // 【追加 0.3531】次に作るページがセクションの先頭か
   let pageNo = 0;   // 【追加 0.3531】描いているページの番号 (PAGE の欄)
-  const newPage = () => {
+  const newPage = () => {   // 用紙を 1 枚足す
     const pg = htmlEl('section', 'ofd-page');
     pg.style.padding = twPx(sect.mT) + 'px ' + twPx(sect.mR) + 'px ' + twPx(sect.mB) + 'px ' + twPx(sect.mL) + 'px';
     // 【変更 0.803】縦書きの節は縦書きの用紙にする (docx の PageFlow と同じ ofd-vert)。0.766 までは読んだ縦書きの印を使わず、横書きで描いた
@@ -926,7 +926,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
     d.push('line-height:' + lineH(sz, P).toFixed(2) + 'pt');
     return d.join(';');
   };
-  const lineH = (sz: number, P: DocPap) => {
+  const lineH = (sz: number, P: DocPap) => {   // 行の高さ (pt)
     const nat = sz * 1.3;
     if (P.line && !P.mult) return P.line < 0 ? -P.line / TWIPS_PER_PT : Math.max(P.line / TWIPS_PER_PT, nat);
     const m = P.line && P.mult ? P.line / 240 : 1;
@@ -938,7 +938,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
   const renderPara: DocRenderPara = (para, target, allowPage) => {
     const { P, items } = para;
     let el = htmlEl('p', 'ofd-p');
-    const st = (e: HTMLElement) => {
+    const st = (e: HTMLElement) => {   // 段落の書式を style に写す
       const s = e.style;
       const jc = ['left', 'center', 'right', 'justify', 'justify'][P.jc || 0] || 'left';
       s.textAlign = jc;
@@ -1125,7 +1125,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
     }
     if (++n % 40 === 0) await yieldToMain();
   }
-  const tail = (title: string | null, list: string[], numbered: boolean) => {
+  const tail = (title: string | null, list: string[], numbered: boolean) => {   // 脚注・文末脚注を末尾に出す
     if (!list.length) return;
     const box = htmlEl('div', 'ofd-notes');
     box.appendChild(htmlEl('div', 'ofd-notes-sep'));
@@ -1148,7 +1148,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
     if (sect.vertical) return;
     const first = pg.first && sect.titlePg;
     pageNo = i + 1;
-    const put = (paras: DocPara[] | null | undefined, top: boolean) => {
+    const put = (paras: DocPara[] | null | undefined, top: boolean) => {   // ヘッダー・フッターを用紙に置く
       if (!paras || !paras.length) return;
       const box = htmlEl('div', top ? 'ofd-hf ofd-hdr' : 'ofd-hf ofd-ftr');
       box.style.cssText = 'position:absolute;left:' + twPx(sect.mL) + 'px;right:' + twPx(sect.mR) + 'px;' +
@@ -1225,7 +1225,7 @@ function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
     else if (first.tap.jc === 2) table.style.marginLeft = 'auto';
   }
   const tbody = htmlEl('tbody');
-  const bcss = (b: DocBrc | null) => {
+  const bcss = (b: DocBrc | null) => {   // 罫線を CSS に
     if (!b) return '1px solid #000';
     if (b.type === 0 || b.type === 0xFF) return 'none';
     const w = Math.max(0.5, b.w / 8);
@@ -1269,7 +1269,7 @@ function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
         const last = (r.tap?.cells?.length || 0) - 1;
         let ce = ci;
         if (c.first) while (ce + 1 <= last && r.tap!.cells![ce + 1].merged) ce++;
-        const side = (own: DocBrc | null | undefined, outer: boolean, o: DocBrc | null, inner: DocBrc | null) =>
+        const side = (own: DocBrc | null | undefined, outer: boolean, o: DocBrc | null, inner: DocBrc | null) =>   // セルの罫線。自分の指定が無ければ表の外枠か内側の線
           (own && own.type !== 0 && own.type !== 0xFF) || !tb ? own ?? null : (outer ? o : inner);
         if (c.brc || tb) {
           const lastRow = ri + Math.max(1, spans[ri][ci]) - 1 >= rows.length - 1;

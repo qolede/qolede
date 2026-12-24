@@ -27,7 +27,7 @@ export function distance(a: V3, b: V3): DistResult {
 /** b を頂点とした角 a-b-c (度)。3D の角と、水平に写した角。長さ 0 の辺があれば NaN */
 export function angleAt(a: V3, b: V3, c: V3): { deg3: number; degH: number } {
   const u = sub(a, b), v = sub(c, b);
-  const ang = (x: number[], y: number[]) => {
+  const ang = (x: number[], y: number[]) => {   // 2 つの向きの間の角 (決まらなければ NaN)
     const lx = Math.hypot(...x), ly = Math.hypot(...y);
     if (!(lx > 0 && ly > 0)) return NaN;
     let k = 0;
@@ -107,7 +107,7 @@ export function measureValues(kind: MeasureKind, pts: number[][], org: number[],
 
 /** 結果の一覧を CSV (BOM つきの UTF-8 で開ける文字) にする。1 行に 1 つの結果、点の座標も並べる */
 export function measureCsv(list: MeasureResult[], org: number[], unit: string): string {
-  const q = (s: string) => /[",\n\r]/.test(s) ? '"' + s.replaceAll('"', '""') + '"' : s;
+  const q = (s: string) => /[",\n\r]/.test(s) ? '"' + s.replaceAll('"', '""') + '"' : s;   // CSV の値を、要るときだけ引用符で囲む
   const rows = ['番号,種類,値,点 (x y z、' + unit + ')'];
   list.forEach((r, i) => {
     const v = r.values.map(([k, x]) => k + ' ' + x).join(' / ');

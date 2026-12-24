@@ -97,7 +97,7 @@ const trapped = (e: any): never => {   // 部品の中で止まったときの�
 
 /** 書庫の頭が RAR か ('Rar!' 1A 07 00 = RAR 1.5〜4.x、'Rar!' 1A 07 01 00 = RAR 5.0)。自己解凍 (先頭が MZ) は中を探す */
 export function isRar(h: Uint8Array): boolean {
-  const at = (i: number) => h[i] === 0x52 && h[i + 1] === 0x61 && h[i + 2] === 0x72 && h[i + 3] === 0x21 && h[i + 4] === 0x1A && h[i + 5] === 0x07 && (h[i + 6] === 0 || (h[i + 6] === 1 && h[i + 7] === 0));
+  const at = (i: number) => h[i] === 0x52 && h[i + 1] === 0x61 && h[i + 2] === 0x72 && h[i + 3] === 0x21 && h[i + 4] === 0x1A && h[i + 5] === 0x07 && (h[i + 6] === 0 || (h[i + 6] === 1 && h[i + 7] === 0));   // i の位置に RAR の印があるか (RAR4 と RAR5)
   if (at(0)) return true;
   if (h[0] !== 0x4D || h[1] !== 0x5A) return false;
   for (let i = 2; i + 8 <= h.length && i < 0x400000; i++) if (at(i)) return true;

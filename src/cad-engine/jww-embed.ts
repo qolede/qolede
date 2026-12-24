@@ -115,7 +115,7 @@ function dateToken(prefix: string, code: string, d: Date): string {
 // 縮尺の埋め込み文字 (%SS など) を、レイヤグループの縮尺の字 (1/100、倍尺は 10/1) にする
 function scaleToken(tok: string, scale: number): string {
   if (!(scale > 0) || !Number.isFinite(scale)) return tok;
-  const num = (v: number) => String(Math.round(v * 1000) / 1000);
+  const num = (v: number) => String(Math.round(v * 1000) / 1000);   // 小数 3 桁までの文字に
   const big = scale < 1;   // 倍尺 (10/1 など)
   if (tok === '%SS' || tok === '%SP') return big ? num(1 / scale) + '/1' : '1/' + num(scale);
   return big ? num(1 / scale) : num(scale);

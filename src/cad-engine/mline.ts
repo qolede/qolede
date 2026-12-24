@@ -69,7 +69,7 @@ export function buildMline(verts: MlineVertex[], nElems: number, flags71: number
   const pks: EntityProperties[] = [];
   const pk = (e: number) => (pks[e] ??= elementProps(p, els?.[e]));   // 要素の線 (折れ線・切れ目の線) は要素ごとに 1 つ
   const ids = new Map<number, Point2D>();
-  const P = (i: number) => { let q = ids.get(F[i]); if (!q) ids.set(F[i], q = new Point2D(F[i + 1], F[i + 2])); return q; };
+  const P = (i: number) => { let q = ids.get(F[i]); if (!q) ids.set(F[i], q = new Point2D(F[i + 1], F[i + 2])); return q; };   // 位置の番号に対応する点 (同じ番号なら同じ物)
   const out: CadEntity[] = [];
   for (let i = 1; i < F.length;) {
     switch (F[i]) {

@@ -111,7 +111,7 @@ export function jtdParagraphs(tokens: JtdToken[]): JtdBlock[] {
   const buf = new ArrayBuffer(8 + tokens.length * 16 + m * 2), w = new Uint32Array(buf, 0, 2 + tokens.length * 4), u = new Uint16Array(buf, 8 + tokens.length * 16, m);
   w[0] = tokens.length; w[1] = m;
   let p = 0;
-  const put = (s: string | undefined) => { const at = p; s = s || ''; for (let i = 0; i < s.length; i++) u[p++] = s.charCodeAt(i); return [at, s.length]; };
+  const put = (s: string | undefined) => { const at = p; s = s || ''; for (let i = 0; i < s.length; i++) u[p++] = s.charCodeAt(i); return [at, s.length]; };   // 文字を置いて、位置と長さを返す
   tokens.forEach((t, i) => {
     const q = 2 + i * 4;
     if (t.kind === 'text') { const [a, n] = put(t.text); w[q + 1] = a; w[q + 2] = n; }
@@ -127,7 +127,7 @@ export function jtdParagraphs(tokens: JtdToken[]): JtdBlock[] {
 function blocksOf(r: Uint8Array, tokens: JtdToken[]): JtdBlock[] {
   const v = new Uint32Array(r.buffer, r.byteOffset, r.byteLength >> 2);
   let at = 0;
-  const blocks = (): JtdBlock[] => {
+  const blocks = (): JtdBlock[] => {   // 並びからブロックを組み立てる
     const out: JtdBlock[] = [];
     for (let n = v[at++]; n > 0; n--) {
       const kind = v[at++];
@@ -233,7 +233,7 @@ export function jtdRead(x: JtdReadInput) {   // 一太郎の文書 1 枚の読�
   const k = idle ?? openKernels();
   idle = null;
   metaLimits(k);
-  const put = (b: Uint8Array) => { const ptr = k.alloc8(b.length) >>> 0; new Uint8Array(k.memory.buffer, ptr, b.length).set(b); return { ptr, len: b.length }; };
+  const put = (b: Uint8Array) => { const ptr = k.alloc8(b.length) >>> 0; new Uint8Array(k.memory.buffer, ptr, b.length).set(b); return { ptr, len: b.length }; };   // バイト列を部品のメモリーに置く
   const call = <T>(ins: Uint8Array[], f: (p: { ptr: number; len: number }[]) => T): T => {
     const ps = ins.map(put);
     try { return f(ps); } finally { for (const p of ps) k.free8(p.ptr, p.len); }
@@ -250,13 +250,13 @@ export function jtdRead(x: JtdReadInput) {   // 一太郎の文書 1 枚の読�
   if (code === 1) { release(k); return { error: utf8.decode(r) }; }
   const w = new DataView(r.buffer, r.byteOffset, r.byteLength);
   let at = 0;
-  const u32 = () => { const v = w.getUint32(at, true); at += 4; return v; };
-  const list = () => { const out: number[] = []; for (let n = u32(); n > 0; n--) out.push(u32()); return out; };
+  const u32 = () => { const v = w.getUint32(at, true); at += 4; return v; };   // 次の 4 バイトの整数
+  const list = () => { const out: number[] = []; for (let n = u32(); n > 0; n--) out.push(u32()); return out; };   // 数の並びを取り出す (頭に数)
   const embedOrder = list(), pressOrder = list();
   const tl = u32(), tokens = tokensOf(r.slice(at, at + tl)); at += tl;
   const bl = u32(), blocks = blocksOf(r.slice(at, at + bl), tokens); at += bl;
   const j = JSON.parse(utf8.decode(r.subarray(at))) as { formatted: unknown; boxes: JtdBox[] };
-  const words = (b: Uint8Array, n: number) => { const d = new DataView(b.buffer, b.byteOffset, b.byteLength); return Array.from({ length: n }, (_, i) => d.getUint32(i * 4, true)); };
+  const words = (b: Uint8Array, n: number) => { const d = new DataView(b.buffer, b.byteOffset, b.byteLength); return Array.from({ length: n }, (_, i) => d.getUint32(i * 4, true)); };   // バイト列を n 個の 4 バイトの整数に
   return {
     embedOrder, pressOrder, tokens, blocks, formatted: j.formatted, boxes: j.boxes,
     /** 埋め込みの Contents (b の中の画像は b から写す)。読めなければ null */

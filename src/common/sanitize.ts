@@ -87,8 +87,8 @@
   // リンクは http・https・mailto・ページ内 (#) だけ、input は checkbox だけ、style は text-align だけ。
   const MD_TAGS = new Set(Array.from(ALLOWED_TAGS).concat(['SECTION', 'INPUT', 'LABEL']));
   const MD_ATTR = new Set(Array.from(ALLOWED_ATTR).concat(['style', 'type', 'checked', 'disabled', 'start', 'for']));
-  const MD_URL_OK = (v: string) => /^(https?:|mailto:|#)/i.test(String(v).replace(/[\u0000-\u0020]/g, ''));
-  const MD_STYLE_OK = (v: string) => /^\s*text-align\s*:\s*(left|right|center)\s*;?\s*$/i.test(String(v));
+  const MD_URL_OK = (v: string) => /^(https?:|mailto:|#)/i.test(String(v).replace(/[\u0000-\u0020]/g, ''));   // Markdown で許すリンク先か
+  const MD_STYLE_OK = (v: string) => /^\s*text-align\s*:\s*(left|right|center)\s*;?\s*$/i.test(String(v));   // Markdown で許す style か (文字の寄せだけ)
   let mdMode = false;   // sanitizeMarkdown の間だけ true
 
   // 【追加 0.1140】EPUB の本文の許可の一覧 (formats/ebook/epub-view)。本文は影の木 (shadow DOM) の中に入れるので、本の CSS はアプリの画面に効かない。
@@ -101,7 +101,7 @@
   const EPUB_ATTR = new Set(Array.from(ALLOWED_ATTR).filter((a) => a !== 'target' && a !== 'rel').concat(['src', 'alt', 'width', 'height', 'style',
     'span', 'start', 'reversed', 'type', 'value', 'abbr', 'scope', 'headers', 'cite', 'align', 'valign']));
   let epubMode = false;   // sanitizeEpub の間だけ true
-  const EPUB_URL_OK = (name: string, v: string) => {
+  const EPUB_URL_OK = (name: string, v: string) => {   // EPUB で許す URL か
     v = String(v).replace(/[\u0000-\u0020]/g, '');
     if (name === 'href' && /^(https?:|mailto:)/i.test(v)) return true;
     if (/^[a-z][a-z0-9+.\-]*:/i.test(v)) return false;   // ほかの種類 (javascript: data: file: など)

@@ -229,7 +229,7 @@ export class GeomBuilder {
     // 【変更 0.5531】端が数でない (NaN・無限大・単精度に入らない) 線分は入れない。0.5521 までは OBJ の l で -1e309 の頂点を結ぶ線も入れ、
     //   無限大の座標の線を渡していた (三角形の方は描かない)
     const A = [0, 0, 0], B = [0, 0, 0];
-    const at = (j: number, out: number[]) => {
+    const at = (j: number, out: number[]) => {   // 線の端の点を取り出す (変換があれば掛ける)
       const x = seg[j], y = seg[j + 1], z = seg[j + 2];
       if (m) { out[0] = m[0] * x + m[4] * y + m[8] * z + m[12]; out[1] = m[1] * x + m[5] * y + m[9] * z + m[13]; out[2] = m[2] * x + m[6] * y + m[10] * z + m[14]; }
       else { out[0] = x; out[1] = y; out[2] = z; }
@@ -321,7 +321,7 @@ export class GeomBuilder {
   // 入力を部品のメモリーに置いて mesh_add を呼ぶ (位置は Float32Array ならそのまま、ほかは f64。添字は Uint32Array ならそのまま、ほかは f64)
   private kAdd(k: KernelsExports, b: BucketAcc, call: ReturnType<GeomBuilder['callOf']>, pos: ArrayLike<number>, nrm: ArrayLike<number> | null, idx: ArrayLike<number> | null, uv: ArrayLike<number> | null): number {
     const held: Array<[number, number]> = [];
-    const place = (a: ArrayLike<number>, f32: boolean, u32: boolean): number => {
+    const place = (a: ArrayLike<number>, f32: boolean, u32: boolean): number => {   // 数の並びを部品のメモリーに置く
       const bytes = a.length * (f32 || u32 ? 4 : 8), p = k.alloc8(bytes) >>> 0;
       held.push([p, bytes]);
       if (f32) new Float32Array(k.memory.buffer, p, a.length).set(a);
@@ -351,7 +351,7 @@ export class GeomBuilder {
     if (mp) k.free8(mp, 256);
     k.free8(bp, 48);
     this.skippedFaces += k.mesh_skipped();
-    const f32 = (kind: number) => new Float32Array(mem, k.mesh_out_ptr(kind) >>> 0, k.mesh_out_len(kind) >>> 0);
+    const f32 = (kind: number) => new Float32Array(mem, k.mesh_out_ptr(kind) >>> 0, k.mesh_out_len(kind) >>> 0);   // 部品の結果の並び (32 ビットの実数)
     b.pos.append(f32(0)); b.nrm.append(f32(1));
     if (b.uv) b.uv.append(f32(2));
     b.idx.append(new Uint32Array(mem, k.mesh_out_ptr(3) >>> 0, k.mesh_out_len(3) >>> 0));

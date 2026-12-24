@@ -100,7 +100,7 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
       audio(kind, b, pts, lpcm) { aq.push({ kind, bytes: b.slice(), lpcm }); if (st.firstAPts === null && pts !== null) st.firstAPts = pts; },   // 音の分を列に足す
     });
     let pos = 0;
-    const readMore = async () => {
+    const readMore = async () => {   // ファイルの続きを読んで部品に渡す (終わりなら偽)
       if (pos >= file.size) return false;
       const u8 = new Uint8Array(await file.slice(pos, Math.min(file.size, pos + CHUNK)).arrayBuffer());
       pos += u8.length;
@@ -108,7 +108,7 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
       if (pos >= file.size) demux.end();
       return true;
     };
-    const put = (u8: Uint8Array, f: (p: number, n: number) => unknown) => {
+    const put = (u8: Uint8Array, f: (p: number, n: number) => unknown) => {   // バイト列を部品のメモリーに置いて f を呼ぶ
       const p = m.alloc(u8.length) >>> 0;
       new Uint8Array(m.memory.buffer).set(u8, p);
       f(p, u8.length);
@@ -123,7 +123,7 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
     };
     // 映像の溜まりを部品に渡し、出たコマを onFrame に。出し切ったら戻る
     let vIdx = 0, pendingFeed = false;
-    const pump = async (onFrame: (() => Promise<void>) | null): Promise<void> => {
+    const pump = async (onFrame: (() => Promise<void>) | null): Promise<void> => {   // 映像を 1 コマずつ進め、出来たコマごとに onFrame を呼ぶ
       for (;;) {
         if (pendingFeed) {
           const r = m.v_step();
@@ -172,7 +172,7 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
     let ac3Time = aOffset, ac3First = true;
     let aacConfig: Uint8Array | null = null, aacRate = 0, aacChannels = 0, aacTime = aOffset;
     let aParts: Float32Array[] = [], aLen = 0, aRate = 0, aTime = aOffset;
-    const flushPcm = async () => {
+    const flushPcm = async () => {   // 溜めた音を書き出す
       if (!aParts.length || !asrc) { aParts = []; aLen = 0; return; }
       let all = new Float32Array(aLen * 2);
       let o = 0;
@@ -184,7 +184,7 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
       if (!all.length) return;
       await asrc.add(all, 2, aRate, ts);   // 48 kHz にするのは mp4-writer
     };
-    const addPcm = async (x: Float32Array, rate: number) => {
+    const addPcm = async (x: Float32Array, rate: number) => {   // 音を溜める (標本化の周波数が変わったら先に書き出す)
       if (aRate && rate !== aRate) await flushPcm();
       aRate = rate;
       aParts.push(x); aLen += x.length / 2;
