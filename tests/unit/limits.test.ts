@@ -89,7 +89,6 @@ const ALLOW: [string, string | null, string][] = [
   ['app/formats/media/mp4-writer.ts', 'this.outN / 48000) * 1e6', '秒からマイクロ秒への換算 (0.10772)'],
   ['app/formats/media/mpeg2.ts', 'Math.round(ac3Time * 1e6)', '秒からマイクロ秒への換算 (0.10772)'],
   ['app/formats/media/mpeg2.ts', 'Math.round(aacTime * 1e6)', '秒からマイクロ秒への換算 (0.10772)'],
-  ['common/num-text.ts', 'const P10 = [1e0', '10 のべき (double で正確な 10^22 まで) の表。上限ではない'],   // 【追加 0.986】
   ['app/shell/thumbnails.ts', 'HEAD: 24 * 1024', '先頭だけ読む長さ'],
   ['app/formats/text/text-view.ts', 't.length >= 65536', '先頭だけ読んだかの目印'],
   ['app/formats/text/text-view.ts', 'head: () => 16384', '点の並びかを見る先頭の長さ (形式の見分けの表。0.851)'],

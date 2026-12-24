@@ -1,7 +1,7 @@
 // 【追加 0.5431】108 回目のコード全体レビュー (速さ 2/10、13 巡目) で直した所の試験。採否は docs/changes/5431.md
 //   WsFields (common/num-text) が line.trim().split(/\s+/) と Number と同じ値・同じ欄の数になるか
 import { describe, expect, test } from 'vitest';
-import { WsFields } from '../../src/common/num-text';
+import { WsFields } from './ref/num-text-13002-ts';
 
 const SP = [' ', '\t', '  ', '　', ' ', ' ', '﻿', '\r', '\v', '\f', ' '];
 const TOK = ['1', '-2.5', '+3', '.5', '5.', '1e5', '-1E-3', '0x1F', 'Infinity', '-Infinity', 'nan', 'abc', '1_0', '12345678901234567890', '1.2.3', '-0', '0', '1e400', '9007199254740993', '\u00051', '１２'];

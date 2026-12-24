@@ -25,7 +25,7 @@ import { takeResult, withKernels } from '../../../src/common/kernels';   // 【�
 import { xmlParserError } from '../../../src/common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { mbText } from '../../../src/common/size-text';   // 【追加 0.1991】
 import { fileExt } from '../../../src/common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
-import { WsFields } from '../../../src/common/num-text';   // 【追加 0.5431】
+import { WsFields } from './num-text-13002-ts';   // 【追加 0.5431】
 const lazGlueModule = (glue: string) => glue + '\n;export default createLazPerf;';
 
 export interface PointSet {
