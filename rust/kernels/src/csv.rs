@@ -44,7 +44,7 @@ fn maybe_num(c: u16) -> bool {
 }
 /// /^\s*[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][-+]?\d+)?%?\s*$/
 fn is_num(v: &[u16]) -> bool {
-    let d = |i: usize| v.get(i).map_or(false, |&c| (48..=57).contains(&c));
+    let d = |i: usize| v.get(i).is_some_and(|&c| (48..=57).contains(&c));
     let mut i = 0;
     while i < v.len() && js_space(v[i]) { i += 1; }
     if i < v.len() && (v[i] == 43 || v[i] == 45) { i += 1; }
@@ -95,8 +95,8 @@ fn guess(b: &[u8]) -> u16 {
 /// info は textTable のセルの見分けを作るか。返り値は区切りの字。
 /// OUT_I32 = セルごとに [頭, 引用の中の終わり (引用でなければ -1), 終わり, 見分け]。見分けは 1 数・2 欄の中の改行・4 「""」がある、8 ビットから上は行の数。
 /// OUT_F64 = [行の数, cut, unclosed, 列の幅の数, 幅…, 行ごとのセルの数…]
-#[no_mangle]
-pub unsafe extern "C" fn csv_parse(p: *const u8, n: usize, skip: u32, delim: i32, max_cells: f64, info: u32) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn csv_parse(p: *const u8, n: usize, skip: u32, delim: i32, max_cells: f64, info: u32) -> i32 { unsafe {
     let b = bytes(p, n);
     let dc: i32 = if delim == -2 { guess(b) as i32 } else { delim };
     let mut i = 0usize; let mut u = 0usize;   // バイトと UTF-16 の位置
@@ -234,7 +234,7 @@ pub unsafe extern "C" fn csv_parse(p: *const u8, n: usize, skip: u32, delim: i32
     OUT_F64 = f;
     OUT_I32 = cells;
     dc
-}
+}}
 fn first_unit(b: &[u8], i: usize) -> u16 {   // 位置 i の字の、UTF-16 での最初の単位
     let (c, _) = decode_at(b, i);
     if c >= 0x10000 { 0xD800 + ((c - 0x10000) >> 10) as u16 } else { c as u16 }

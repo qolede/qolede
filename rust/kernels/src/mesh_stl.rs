@@ -37,11 +37,11 @@ fn looks_ascii(b: &[u8]) -> bool {   // 頭が文字の STL (ASCII) らしいか
 /// sniffStl
 /// # Safety
 /// data は len バイト
-#[no_mangle]
-pub unsafe extern "C" fn stl_sniff(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn stl_sniff(data: *const u8, len: usize) -> u32 { unsafe {
     let b = bytes(data, len);
     (looks_ascii(b) || is_binary_shape(b)) as u32
-}
+}}
 fn latin1_str(b: &[u8]) -> String { b.iter().map(|&c| c as char).collect() }
 /// JS の String.prototype.trim (Latin-1 の字)
 fn trim1(b: &[u8]) -> &[u8] {
@@ -62,7 +62,7 @@ fn unit_of(h: &[u8]) -> Option<&'static str> {
         while p < h.len() && ws1(h[p]) { p += 1; }
         for (k, u) in [(&b"mm"[..], "mm"), (b"cm", "cm"), (b"m", "m"), (b"in", "in"), (b"inch", "inch")] {
             let e = p + k.len();
-            if h.len() >= e && h[p..e].eq_ignore_ascii_case(k) && h.get(e).map_or(true, |&c| !word(c)) { return Some(u); }
+            if h.len() >= e && h[p..e].eq_ignore_ascii_case(k) && h.get(e).is_none_or(|&c| !word(c)) { return Some(u); }
         }
     }
     None
@@ -73,8 +73,8 @@ fn err(msg: &str) { let mut s = String::from("{\"err\":"); json_s(&mut s, msg); 
 /// readStl の見分けと 2 進の STL の見出し・色の組分け
 /// # Safety
 /// data は len バイト
-#[no_mangle]
-pub unsafe extern "C" fn stl_plan(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn stl_plan(data: *const u8, len: usize) -> u32 { unsafe {
     let b = bytes(data, len);
     crate::OUT_F64 = Vec::new();
     if b.is_empty() { err("空のファイルです"); return 0; }
@@ -89,7 +89,7 @@ pub unsafe extern "C" fn stl_plan(data: *const u8, len: usize) -> u32 {
     if !binary {
         if n == 0 || n > fit {
             if fit == 0 || n == 0 { err("STL のファイルではありません (文字の solid が無く、バイナリの三角形の数もファイルの大きさと合いません)"); return 0; }
-            warns.push(format!("バイナリの STL の見出しは三角形 {} 個ですが、ファイルには {} 個分しか無いので {} 個を読みました", n, fit, fit));
+            warns.push(format!("バイナリの STL の見出しは三角形 {n} 個ですが、ファイルには {fit} 個分しか無いので {fit} 個を読みました"));
             n = fit;
         } else { warns.push(format!("バイナリの STL の三角形の後ろに余りの {} バイトがあります (見ていません)", b.len() - 84 - n * 50)); }
     }
@@ -150,15 +150,15 @@ pub unsafe extern "C" fn stl_plan(data: *const u8, len: usize) -> u32 {
     o.push_str("]}");
     set_result(o.into_bytes());
     0
-}
+}}
 
 fn w16(c: u16) -> bool { c < 128 && word(c as u8) }   // ASCII の単語の文字か
 const KW: [&str; 6] = ["solid", "vertex", "endsolid", "endloop", "facet", "outer"];
 /// 文字の STL (decodeText で読んだ文字の UTF-16) の手順
 /// # Safety
 /// p は n 単位の u16
-#[no_mangle]
-pub unsafe extern "C" fn stl_ascii(p: *const u16, n: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn stl_ascii(p: *const u16, n: usize) -> u32 { unsafe {
     let s: &[u16] = if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) };
     let mut ops: Vec<f64> = Vec::new();
     let mut names: Vec<Vec<u16>> = Vec::new();
@@ -169,7 +169,7 @@ pub unsafe extern "C" fn stl_ascii(p: *const u16, n: usize) -> u32 {
     while i < s.len() {
         // /\b(solid|vertex|endsolid|endloop|facet|outer)\b([^\n\r]*)/g
         let hit = if i > 0 && w16(s[i - 1]) { None } else {
-            KW.iter().find(|k| { let e = i + k.len(); s.len() >= e && xml::eq(&s[i..e], k) && s.get(e).map_or(true, |&c| !w16(c)) })
+            KW.iter().find(|k| { let e = i + k.len(); s.len() >= e && xml::eq(&s[i..e], k) && s.get(e).is_none_or(|&c| !w16(c)) })
         };
         let Some(kw) = hit else { i += 1; continue };
         let a = i + kw.len();
@@ -196,7 +196,7 @@ pub unsafe extern "C" fn stl_ascii(p: *const u16, n: usize) -> u32 {
                 flush(&mut ops, &mut pos);
                 solids += 1;
                 let t = xml::trim(rest);
-                names.push(if t.is_empty() { xml::u(&format!("solid {}", solids)) } else { t.to_vec() });
+                names.push(if t.is_empty() { xml::u(&format!("solid {solids}")) } else { t.to_vec() });
                 ops.push(1.0);
                 ops.push((names.len() - 1) as f64);
             }
@@ -217,4 +217,4 @@ pub unsafe extern "C" fn stl_ascii(p: *const u16, n: usize) -> u32 {
     o.push('}');
     set_result(o.into_bytes());
     0
-}
+}}

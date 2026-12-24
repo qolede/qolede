@@ -26,27 +26,27 @@ struct Sog {
     lab: Vec<u8>,        // labels (RGBA。大きさは他の画像と同じ)
 }
 static mut S: Sog = Sog { count: 0, mins: [0.0; 3], maxs: [0.0; 3], w: 0, h: 0, img: [Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new()], cb: [Vec::new(), Vec::new()], version: 3, v1: [0.0; 16], sh_bands: 0, sh_count: 0, sh_cb: Vec::new(), cen: (0, 0, Vec::new()), lab: Vec::new() };
-fn st() -> &'static mut Sog { unsafe { &mut *std::ptr::addr_of_mut!(S) } }   // 静的な S を返す
+fn st() -> &'static mut Sog { unsafe { &mut *(&raw mut S) } }   // 静的な S を返す
 
 /// 新しい SOG を始める (前のものは捨てる)。mins・maxs は 3 つずつ
-#[no_mangle]
-pub unsafe extern "C" fn gs_sog_begin(count: usize, mm: *const f32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gs_sog_begin(count: usize, mm: *const f32) { unsafe {
     let s = st();
     let m = std::slice::from_raw_parts(mm, 6);
     *s = Sog { count, mins: [m[0], m[1], m[2]], maxs: [m[3], m[4], m[5]], w: 0, h: 0, img: Default::default(), cb: Default::default(), version: 3, v1: [0.0; 16], sh_bands: 0, sh_count: 0, sh_cb: Vec::new(), cen: (0, 0, Vec::new()), lab: Vec::new() };
-}
+}}
 
 /// 【0.11302】meta.json の version (2 か 3)。gs_sog_begin の後に呼ぶ。返り 0 = できた、1 = 対応しない version
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn gs_sog_version(v: u32) -> u32 { if v < 1 || v > 3 { return 1; } st().version = v; 0 }
 
 /// 【0.11303】version 1 (旧い SOG。codebook が無く、チャンネルごとの mins〜maxs の線形) の値 16 個: scales の mins 3・maxs 3、sh0 の mins 4・maxs 4、shN の mins・maxs
-#[no_mangle]
-pub unsafe extern "C" fn gs_sog_v1(p: *const f32) { let v = std::slice::from_raw_parts(p, 16); st().v1.copy_from_slice(v); }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gs_sog_v1(p: *const f32) { unsafe { let v = std::slice::from_raw_parts(p, 16); st().v1.copy_from_slice(v); }}
 
 /// 【0.11302】shN の始め: bands (1〜4)・palette の数・codebook (256 個の f32)。返り 0 = できた、1 = 値が正しくない
-#[no_mangle]
-pub unsafe extern "C" fn gs_sog_sh_begin(bands: usize, count: usize, cb: *const f32, n: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gs_sog_sh_begin(bands: usize, count: usize, cb: *const f32, n: usize) -> u32 { unsafe {
     let s = st();
     if s.version == 1 {
         // version 1: 帯の数は centroids の幅から (gs_sog_sh_image)、番号の数は幅と高さから、codebook の代わりに shN の mins〜maxs の線形
@@ -57,11 +57,11 @@ pub unsafe extern "C" fn gs_sog_sh_begin(bands: usize, count: usize, cb: *const 
     if bands == 0 || bands > 4 || count == 0 || n != 256 { return 1; }
     s.sh_bands = bands; s.sh_count = count; s.sh_cb = std::slice::from_raw_parts(cb, n).to_vec();
     0
-}
+}}
 
 /// 【0.11302】shN の画像 (WebP): kind 0 = centroids・1 = labels。返り 0 = できた、1 = WebP として読めない、2 = centroids の幅が合わない / labels の大きさが他の画像と違う
-#[no_mangle]
-pub unsafe extern "C" fn gs_sog_sh_image(kind: u32, data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gs_sog_sh_image(kind: u32, data: *const u8, len: usize) -> u32 { unsafe {
     let d = bytes(data, len);
     let Ok(mut dec) = image_webp::WebPDecoder::new(std::io::Cursor::new(d)) else { return 1 };
     let (w, h) = dec.dimensions();
@@ -69,7 +69,7 @@ pub unsafe extern "C" fn gs_sog_sh_image(kind: u32, data: *const u8, len: usize)
     let Some(sz) = dec.output_buffer_size() else { return 1 };
     let mut buf = vec![0u8; sz];
     if dec.read_image(&mut buf).is_err() { return 1; }
-    let rgba = if alpha { buf } else { let mut o = Vec::with_capacity(buf.len() / 3 * 4); for p in buf.chunks_exact(3) { o.extend_from_slice(&[p[0], p[1], p[2], 255]); } o };
+    let rgba = if alpha { buf } else { let mut o = Vec::with_capacity(buf.len() / 3 * 4); for p in buf.as_chunks::<3>().0 { o.extend_from_slice(&[p[0], p[1], p[2], 255]); } o };
     let s = st();
     if kind == 0 {
         if s.version == 1 && s.sh_bands == 0 { s.sh_bands = match w { 192 => 1, 512 => 2, 960 => 3, _ => 0 }; }
@@ -81,20 +81,20 @@ pub unsafe extern "C" fn gs_sog_sh_image(kind: u32, data: *const u8, len: usize)
         s.lab = rgba;
     }
     0
-}
+}}
 
 /// codebook (256 個の f32) を置く。kind 0 = scales・1 = sh0。返り 0 = できた、1 = 個数が 256 でない
-#[no_mangle]
-pub unsafe extern "C" fn gs_sog_codebook(kind: u32, data: *const f32, n: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gs_sog_codebook(kind: u32, data: *const f32, n: usize) -> u32 { unsafe {
     if n != 256 || kind > 1 { return 1; }
     st().cb[kind as usize] = std::slice::from_raw_parts(data, n).to_vec();
     0
-}
+}}
 
 /// 画像 (WebP のバイト) を復号して置く。kind 0 means_l・1 means_u・2 quats・3 scales・4 sh0。
 /// 返り: 0 できた、1 WebP として読めない、2 大きさが前の画像と違う、3 種類が違う。OUT_F64 = [幅, 高さ]
-#[no_mangle]
-pub unsafe extern "C" fn gs_sog_image(kind: u32, data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gs_sog_image(kind: u32, data: *const u8, len: usize) -> u32 { unsafe {
     if kind > 4 { return 3; }
     let d = bytes(data, len);
     let Ok(mut dec) = image_webp::WebPDecoder::new(std::io::Cursor::new(d)) else { return 1 };
@@ -106,16 +106,16 @@ pub unsafe extern "C" fn gs_sog_image(kind: u32, data: *const u8, len: usize) ->
     let s = st();
     if s.w != 0 && (s.w != w as usize || s.h != h as usize) { return 2; }
     s.w = w as usize; s.h = h as usize;
-    let rgba = if alpha { buf } else { let mut o = Vec::with_capacity(buf.len() / 3 * 4); for p in buf.chunks_exact(3) { o.extend_from_slice(&[p[0], p[1], p[2], 255]); } o };
+    let rgba = if alpha { buf } else { let mut o = Vec::with_capacity(buf.len() / 3 * 4); for p in buf.as_chunks::<3>().0 { o.extend_from_slice(&[p[0], p[1], p[2], 255]); } o };
     s.img[kind as usize] = rgba;
-    let o = &mut *std::ptr::addr_of_mut!(OUT_F64);
+    let o = &mut *(&raw mut OUT_F64);
     o.clear(); o.extend_from_slice(&[w as f64, h as f64]);
     0
-}
+}}
 
 /// 置いた画像と codebook からガウスを作り、gs.rs の出力に入れる (max 個を超えるなら step 個おき)。返り: 0 できた、1 足りないものがある、
 /// 2 画像に入りきらない個数。できたら gs_ptr・gs_count で読める
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn gs_sog_build(max: usize) -> u32 {
     let s = st();
     let n = s.w * s.h;

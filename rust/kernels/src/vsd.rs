@@ -6,10 +6,10 @@ use crate::{bytes, set_result};
 
 /// 縮めたストリームをほどく (4096 バイトの輪の窓、1 バイトの印で 8 つの「そのまま / 写し」)。結果は RESULT。
 /// 戻り値は 0 = できた、1 = ほどいた大きさが上限を超えた (TypeScript は RangeError。上限は limit と 64 の大きい方)
-#[no_mangle]
-pub unsafe extern "C" fn vsd_inflate(data: *const u8, len: usize, limit: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vsd_inflate(data: *const u8, len: usize, limit: usize) -> u32 { unsafe {
     match inflate(bytes(data, len), limit) { Some(v) => { set_result(v); 0 } None => { set_result(Vec::new()); 1 } }
-}
+}}
 /// 【変更 0.10985】ほどく本体 (vsd_doc.rs も使う)。上限を超えたら None
 pub(crate) fn inflate(src: &[u8], limit: usize) -> Option<Vec<u8>> {
     // 【変更 0.10985】4096 バイトの窓 (最初は 0) を別に持たず、書いた結果を窓にする。窓の位置 p からの写しは、
@@ -63,14 +63,14 @@ const TRAILER8_6: [u32; 19] = [0x76, 0x73, 0x72, 0x71, 0x70, 0x6f, 0x6e, 0x6d, 0
 
 /// チャンクの並びを分ける (版 6・11)。結果は f64 の置き場に 7 つずつ: 種類、番号、リスト、段、添え物の長さ、中身の頭、中身の終わり
 /// (中身は添え物も含む)。戻り値はチャンクの数
-#[no_mangle]
-pub unsafe extern "C" fn vsd_chunks(data: *const u8, len: usize, version: u32, max_chunks: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vsd_chunks(data: *const u8, len: usize, version: u32, max_chunks: usize) -> u32 { unsafe {
     let v = chunks(bytes(data, len), version, max_chunks);
-    let out = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let out = &mut *(&raw mut crate::OUT_F64);
     out.clear();
     for c in &v { out.extend_from_slice(c); }
     v.len() as u32
-}
+}}
 /// 【変更 0.10985】分ける本体 (vsd_doc.rs も使う)。7 つずつ: 種類、番号、リスト、段、添え物の長さ、中身の頭、中身の終わり
 pub(crate) fn chunks(u: &[u8], version: u32, max_chunks: usize) -> Vec<[f64; 7]> {
     let len = u.len();

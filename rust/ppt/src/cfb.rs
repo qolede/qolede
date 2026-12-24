@@ -21,7 +21,7 @@ impl<'a> Cfb<'a> {
         if d.len() < 512 || d[..8] != [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1] { return Err("not_cfb"); }
         let shift = u16le(d, 30);
         let ssz = match shift { 9 => 512, 12 => 4096, _ => 512 };
-        let n_sectors = (d.len().saturating_sub(ssz) + ssz - 1) / ssz;
+        let n_sectors = d.len().saturating_sub(ssz).div_ceil(ssz);
         let sector = |s: u32| -> Option<&[u8]> {
             let p = (s as usize).checked_add(1)?.checked_mul(ssz)?;
             if s as usize >= n_sectors || p >= d.len() { return None; }
@@ -50,12 +50,11 @@ impl<'a> Cfb<'a> {
             let size = if ssz == 512 { u32le(e, 120) as u64 } else { u32le(e, 120) as u64 | (u32le(e, 124) as u64) << 32 };
             c.entries.push(Entry { name: String::from_utf16_lossy(&units), kind: e[66], start: u32le(e, 116), size });
         }
-        if let Some(root) = c.entries.first().cloned() {
-            if root.kind == 5 {
+        if let Some(root) = c.entries.first().cloned()
+            && root.kind == 5 {
                 c.mini_stream = c.chain_bytes(root.start, root.size);
                 c.mini_fat = { let b = c.chain_bytes(u32le(d, 60), u64::MAX); (0..b.len() / 4).map(|i| u32le(&b, i * 4)).collect() };
             }
-        }
         Ok(c)
     }
     fn chain_bytes(&self, start: u32, limit: u64) -> Vec<u8> {   // 鎖をたどって流れを読む

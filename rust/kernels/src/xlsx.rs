@@ -25,7 +25,7 @@ fn xl_font(d: &Doc, el: Option<usize>, th: &Theme, ix: Option<&Vec<Option<S>>>) 
         else if eq(l, "i") { f.i = on_off(d, c); }
         else if eq(l, "strike") { f.strike = on_off(d, c); }
         else if eq(l, "u") {
-            let v = oa(d, Some(c), "val").filter(|x| !x.is_empty()).map(|x| x.to_vec()).unwrap_or_else(|| u("single"));
+            let v = oa(d, Some(c), "val").filter(|x| !x.is_empty()).map_or_else(|| u("single"), |x| x.to_vec());
             f.u = if eq(&v, "none") { None } else { Some(v) };
         }
         else if eq(l, "color") { f.color = xl_color(d, Some(c), Some(th), ix); }
@@ -54,13 +54,12 @@ pub(crate) fn unescape_x(t: &[u16]) -> S {
     let mut out = Vec::with_capacity(t.len());
     let mut i = 0;
     while i < t.len() {
-        if t[i] == 0x5F && i + 6 < t.len() && t[i + 1] == 0x78 && t[i + 6] == 0x5F {
-            if let (Some(a), Some(b), Some(c), Some(e)) = (hx(t[i + 2]), hx(t[i + 3]), hx(t[i + 4]), hx(t[i + 5])) {
+        if t[i] == 0x5F && i + 6 < t.len() && t[i + 1] == 0x78 && t[i + 6] == 0x5F
+            && let (Some(a), Some(b), Some(c), Some(e)) = (hx(t[i + 2]), hx(t[i + 3]), hx(t[i + 4]), hx(t[i + 5])) {
                 out.push((a << 12 | b << 8 | c << 4 | e) as u16);
                 i += 7;
                 continue;
             }
-        }
         out.push(t[i]);
         i += 1;
     }
@@ -79,7 +78,7 @@ fn rich_json(s: &mut String, d: &Doc, si: usize, th: &Theme, ix: Option<&Vec<Opt
     let rs = kids(d, Some(si), Some("r"));
     if rs.is_empty() {
         let t = kid(d, Some(si), "t");
-        s.push('['); json_str(s, &t.map(|t| unescape_x(&d.text(t))).unwrap_or_default()); s.push(']');
+        s.push('['); json_str(s, &t.map_or_default(|t| unescape_x(&d.text(t)))); s.push(']');
         return;
     }
     let mut whole = S::new();
@@ -91,7 +90,7 @@ fn rich_json(s: &mut String, d: &Doc, si: usize, th: &Theme, ix: Option<&Vec<Opt
     }
     for r in rs {
         let t = kid(d, Some(r), "t");
-        let x = t.map(|t| unescape_x(&d.text(t))).unwrap_or_default();
+        let x = t.map_or_default(|t| unescape_x(&d.text(t)));
         if runs.len() > 1 { runs.push(','); }
         runs.push('['); json_str(&mut runs, &x); runs.push(',');
         match kid(d, Some(r), "rPr") {
@@ -129,7 +128,7 @@ fn styles_json(s: &mut String, d: Option<&Doc>, th: &Theme, fonts: &mut String, 
     let mut fmts: Vec<(f64, S)> = Vec::new();
     for nfe in kids(d, kid(d, root, "numFmts"), Some("numFmt")) {
         let id = num(oa(d, Some(nfe), "numFmtId"), 0.0);
-        let code = oa(d, Some(nfe), "formatCode").filter(|x| !x.is_empty()).map(|x| x.to_vec()).unwrap_or_else(|| u("General"));
+        let code = oa(d, Some(nfe), "formatCode").filter(|x| !x.is_empty()).map_or_else(|| u("General"), |x| x.to_vec());
         if let Some(e) = fmts.iter_mut().find(|e| e.0 == id) { e.1 = code; } else { fmts.push((id, code)); }
     }
     let font_els = kids(d, kid(d, root, "fonts"), Some("font"));
@@ -205,7 +204,7 @@ fn styles_json(s: &mut String, d: Option<&Doc>, th: &Theme, fonts: &mut String, 
     s.push_str("],\"xfs\":[");
     let xfs = kids(d, kid(d, root, "cellXfs"), Some("xf"));
     if xfs.is_empty() { s.push_str("null"); }
-    let xsd = |v: Option<&[u16]>| { let v = v.map(crate::xml::trim); if v.is_some_and(|v| eq(v, "1") || eq(v, "true")) { true } else { false } };
+    let xsd = |v: Option<&[u16]>| { let v = v.map(crate::xml::trim); v.is_some_and(|v| eq(v, "1") || eq(v, "true")) };
     for (k, xf) in xfs.iter().enumerate() {
         if k > 0 { s.push(','); }
         let at = |n: &str| oa(d, Some(*xf), n);
@@ -243,9 +242,9 @@ fn styles_json(s: &mut String, d: Option<&Doc>, th: &Theme, fonts: &mut String, 
 /// (has のビット 1 テーマ・2 共有文字列・4 書式・8 関係が立っていなければ部品が無い)。
 /// 戻り値 0 = 結果 (JSON) を置いた、-1 = workbook が根から壊れている、-2 = 関係が根から壊れている、-3 = テーマが、-4 = 共有文字列が、-5 = 書式が。
 /// JSON: {date1904, active, sheets: [[名前, 状態, 種類, 部品]], theme, fonts: [書体], indexed, defaultFont, borders, xfs, sst: [[文字, 区切り?]]}
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn xlsx_book(wp: *const u16, wn: usize, rp: *const u16, rn: usize, pp: *const u16, pn: usize,
-    tp: *const u16, tn: usize, sp: *const u16, sn: usize, yp: *const u16, yn: usize, has: u32) -> i32 {
+    tp: *const u16, tn: usize, sp: *const u16, sn: usize, yp: *const u16, yn: usize, has: u32) -> i32 { unsafe {
     let wb = parse(slice(wp, wn));
     if root_ok(&wb).is_none() { return -1; }
     let rels = if has & 8 != 0 { match rels_of(slice(rp, rn), slice(pp, pn)) { Some(r) => r, None => return -2 } } else { Vec::new() };
@@ -264,7 +263,7 @@ pub unsafe extern "C" fn xlsx_book(wp: *const u16, wn: usize, rp: *const u16, rn
         if i > 0 { sheets.push(','); }
         let r = rel_id(&wb, Some(sh), "id").and_then(|id| rel_get(&rels, id));
         let kind = match r { None => "other", Some(r) if eq(&r.ty, "worksheet") => "sheet", Some(r) if eq(&r.ty, "chartsheet") => "chart", _ => "other" };
-        let state = oa(&wb, Some(sh), "state").filter(|x| !x.is_empty()).map(|x| x.to_vec()).unwrap_or_else(|| u("visible"));
+        let state = oa(&wb, Some(sh), "state").filter(|x| !x.is_empty()).map_or_else(|| u("visible"), |x| x.to_vec());
         states.push(eq(&state, "visible"));
         sheets.push('['); json_str(&mut sheets, oa(&wb, Some(sh), "name").unwrap_or(&[])); sheets.push(',');
         json_str(&mut sheets, &state); sheets.push_str(",\""); sheets.push_str(kind); sheets.push_str("\",");
@@ -295,7 +294,7 @@ pub unsafe extern "C" fn xlsx_book(wp: *const u16, wn: usize, rp: *const u16, rn
     s.push_str("],\"fonts\":["); s.push_str(&fonts); s.push_str("]}");
     set_result(s.into_bytes());
     0
-}
+}}
 
 // ---- シートの中身 (【追加 0.9915】xlsx.ts の readXlsxSheet・splitSheetData・decodeRef・decodeRange から移した) ----
 fn jws(c: u16) -> bool { crate::xml::js_ws(c) }
@@ -442,7 +441,7 @@ impl Rows<'_> {
                 c_auto = col;
                 let ve = kid(d, Some(ce), "v");
                 let is = kid(d, Some(ce), "is");
-                let t = d.attr(ce, &u("t")).filter(|x| !x.is_empty()).map(|x| x.to_vec()).unwrap_or_else(|| u("n"));
+                let t = d.attr(ce, &u("t")).filter(|x| !x.is_empty()).map_or_else(|| u("n"), |x| x.to_vec());
                 let cs = num(d.attr(ce, &u("s")), 0.0);
                 let vt = ve.map(|v| d.text(v));
                 let mut rec = [col, K_NUM, cs, f64::NAN, 0.0, -1.0];
@@ -454,7 +453,7 @@ impl Rows<'_> {
                         Some(is) => { rec[1] = K_TEXT; let (a, b, c) = self.rich(d, is, &mut runs); rec[3] = a; rec[4] = b; rec[5] = c; }
                     }
                 }
-                else if eq(&t, "str") { rec[1] = K_TEXT; let (a, b) = self.text(&vt.as_deref().map(unescape_x).unwrap_or_default()); rec[3] = a; rec[4] = b; }
+                else if eq(&t, "str") { rec[1] = K_TEXT; let (a, b) = self.text(&vt.as_deref().map_or_default(unescape_x)); rec[3] = a; rec[4] = b; }
                 else if eq(&t, "b") { rec[1] = K_BOOL; rec[3] = match &vt { Some(v) => if eq(crate::xml::trim(v), "1") { 1.0 } else { 0.0 }, None => f64::NAN }; }
                 else if eq(&t, "e") || eq(&t, "d") {
                     rec[1] = if eq(&t, "e") { K_ERR } else { K_DATE };
@@ -472,7 +471,7 @@ impl Rows<'_> {
     fn rich(&mut self, d: &Doc, si: usize, runs: &mut Vec<f64>) -> (f64, f64, f64) {
         let rs = kids(d, Some(si), Some("r"));
         if rs.is_empty() {
-            let t = kid(d, Some(si), "t").map(|t| unescape_x(&d.text(t))).unwrap_or_default();
+            let t = kid(d, Some(si), "t").map_or_default(|t| unescape_x(&d.text(t)));
             let (a, b) = self.text(&t);
             return (a, b, -1.0);
         }
@@ -480,7 +479,7 @@ impl Rows<'_> {
         let mut parts: Vec<(S, f64)> = Vec::new();
         if let Some(t0) = kid(d, Some(si), "t") { let x = unescape_x(&d.text(t0)); whole.extend_from_slice(&x); parts.push((x, -1.0)); }
         for r in rs {
-            let x = kid(d, Some(r), "t").map(|t| unescape_x(&d.text(t))).unwrap_or_default();
+            let x = kid(d, Some(r), "t").map_or_default(|t| unescape_x(&d.text(t)));
             let f = match kid(d, Some(r), "rPr") {
                 Some(fe) => {
                     if self.nf > 0 { self.fonts.push(','); }
@@ -509,8 +508,8 @@ fn safe_url(s: &[u16]) -> Option<S> {
 /// (has_rels = 0 なら無い)、part = シートの部品の名前、ctx = テーマの色 12 個 (",") + "\n" + 色番号の表 (",") か "-" (無い)。
 /// lim = [塊の字数, 列の数, 行の数, リンクの数]。戻り値 0 = 結果 (JSON: 表示・列・結合・リンク・図の部品・書体) と OUT_F64 (行とセル)・OUT_TEXT (文字)、
 /// -1 = シートが根から壊れている、-2 = 関係が根から壊れている
-#[no_mangle]
-pub unsafe extern "C" fn xlsx_sheet(tp: *const u16, tn: usize, big: u32, rp: *const u16, rn: usize, has_rels: u32, pp: *const u16, pn: usize, cp: *const u16, cn: usize, lim: *const f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xlsx_sheet(tp: *const u16, tn: usize, big: u32, rp: *const u16, rn: usize, has_rels: u32, pp: *const u16, pn: usize, cp: *const u16, cn: usize, lim: *const f64) -> i32 { unsafe {
     let l = std::slice::from_raw_parts(lim, 4);
     let (piece, max_cols, max_rows, max_links) = (l[0] as usize, l[1], l[2], l[3]);
     let text = slice(tp, tn);
@@ -641,4 +640,4 @@ pub unsafe extern "C" fn xlsx_sheet(tp: *const u16, tn: usize, big: u32, rp: *co
     crate::OUT_F64 = std::mem::take(&mut rows.out);
     set_result(s.into_bytes());
     0
-}
+}}

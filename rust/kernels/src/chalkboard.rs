@@ -85,9 +85,8 @@ fn text_of(inner: &[u16]) -> Vec<u16> {
     let mut t = Vec::with_capacity(inner.len());
     let mut i = 0;
     while i < inner.len() {
-        if inner[i] == 0x3C {
-            if let Some(g) = inner[i + 1..].iter().position(|&c| c == 0x3E) { t.push(0x20); i = i + 1 + g + 1; continue; }
-        }
+        if inner[i] == 0x3C
+            && let Some(g) = inner[i + 1..].iter().position(|&c| c == 0x3E) { t.push(0x20); i = i + 1 + g + 1; continue; }
         t.push(inner[i]);
         i += 1;
     }
@@ -248,20 +247,19 @@ pub(crate) fn board_from_xmp(x: &[u16]) -> Option<Board> {
         let mut hit: Option<(usize, usize, Option<(usize, usize)>)> = None;   // (名前の終わり, 終わり, 中身)
         let mut ne = nmax;
         while ne > n0 {
-            if bnd(s, ne) {
-                if let Some(gr) = s[ne..].iter().position(|&c| c == 0x3E) {
+            if bnd(s, ne)
+                && let Some(gr) = s[ne..].iter().position(|&c| c == 0x3E) {
                     let g = ne + gr;
                     if g > ne && s[g - 1] == 0x2F { hit = Some((ne, g + 1, None)); break; }
                     let mut c = u("</"); c.extend_from_slice(&p); c.push(0x3A); c.extend_from_slice(&s[n0..ne]); c.push(0x3E);
                     if let Some(e) = find(s, g + 1, &c) { hit = Some((ne, e + c.len(), Some((g + 1, e)))); break; }
                 }
-            }
             ne -= 1;
         }
         let Some((ne, end, inner)) = hit else { i = q + 1; continue };
         let name = &s[n0..ne];
         let inner: &[u16] = match inner { Some((a, e)) => &s[a..e], None => &[] };
-        let label: Vec<u16> = LABELS.iter().find(|(k, _)| eqs(name, k)).map(|(_, v)| u(v)).unwrap_or_else(|| name.to_vec());
+        let label: Vec<u16> = LABELS.iter().find(|(k, _)| eqs(name, k)).map_or_else(|| name.to_vec(), |(_, v)| u(v));
         let mut v: Vec<u16> = if rdf_li_any(inner) {
             let mut o: Vec<u16> = Vec::new();
             for li in rdf_lis(inner) {
@@ -320,7 +318,7 @@ pub(crate) fn vendor_rows(x: &[u16]) -> Option<Vec<(Vec<u16>, Vec<u16>)>> {
                     let mut name = at("fieldtitle");
                     if name.is_empty() {
                         let t = at("type");
-                        name = [("koujiName", "工事名"), ("albumName", "工事種目"), ("date", "日付"), ("company", "施工者"), ("comment", "備考")].iter().find(|(k, _)| eqs(&t, k)).map(|(_, v)| u(v)).unwrap_or_default();
+                        name = [("koujiName", "工事名"), ("albumName", "工事種目"), ("date", "日付"), ("company", "施工者"), ("comment", "備考")].iter().find(|(k, _)| eqs(&t, k)).map_or_default(|(_, v)| u(v));
                     }
                     if name.is_empty() { name = at("fieldname"); }
                     if name.is_empty() { name = u("欄"); }
@@ -354,7 +352,7 @@ pub(crate) fn board_from_apps(apps: &[(u8, &[u8])]) -> Option<Board> {
     }
     if board.is_none() && vendor.is_none() { return None; }
     let mut b = board.unwrap_or_else(empty_board);
-    if let Some(rows) = vendor { if !rows.is_empty() { b.vendor = rows; b.vendor_name = u("蔵衛門"); } }
+    if let Some(rows) = vendor && !rows.is_empty() { b.vendor = rows; b.vendor_name = u("蔵衛門"); }
     if b.items.is_empty() && b.measures.is_empty() && b.vendor.is_empty() { None } else { Some(b) }
 }
 fn put_board(b: Option<Board>) {   // 黒板 (無ければ null) を JSON にして結果に出す
@@ -383,7 +381,7 @@ fn sl16<'a>(t: *const u16, n: usize) -> &'a [u16] { if n == 0 { &[] } else { uns
 fn sl8<'a>(p: *const u8, n: usize) -> &'a [u8] { if n == 0 { &[] } else { unsafe { std::slice::from_raw_parts(p, n) } } }   // JS から渡された (位置, 個数) をバイト列として見る
 
 /// mode 0: JPEG の頭 (boardFromJpeg)、1: 区画の並び ([マーカー 1 バイト, 長さ 4 バイト (LE), 中身]…、boardFromJpegApps)。takeResult = Board の JSON か null
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn chalk_board(p: *const u8, n: usize, mode: u32) {
     let b = sl8(p, n);
     let mut apps: Vec<(u8, &[u8])> = Vec::new();
@@ -412,10 +410,10 @@ pub unsafe extern "C" fn chalk_board(p: *const u8, n: usize, mode: u32) {
     put_board(board_from_apps(&apps));
 }
 /// boardFromXmp (t は UTF-16)。takeResult = Board の JSON か null
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn chalk_xmp(t: *const u16, n: usize) { put_board(board_from_xmp(sl16(t, n))); }
 /// boardVendorRows (t は UTF-16)。takeResult = [[名前, 値]…] か null
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn chalk_vendor(t: *const u16, n: usize) {
     let mut o = String::new();
     match vendor_rows(sl16(t, n)) {

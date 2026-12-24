@@ -23,8 +23,8 @@ fn half(h: u32) -> f32 {
 
 /// 展開しなくてよい .ksplat 全体を読み、gs.rs の出力に入れる (点が max 個を超えるなら step 個おき)。
 /// 返り: 0 できた、1 .ksplat ではない (小さすぎる)、2 対応していない version、3 圧縮の段・SH の次数が未知、4 途中で切れている・区画の表が矛盾する、5 点がない
-#[no_mangle]
-pub unsafe extern "C" fn gs_ksplat_build(data: *const u8, len: usize, max: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gs_ksplat_build(data: *const u8, len: usize, max: usize) -> u32 { unsafe {
     let d = bytes(data, len);
     if len < 4096 { return 1; }
     let (major, minor) = (d[0], d[1]);
@@ -77,7 +77,7 @@ pub unsafe extern "C" fn gs_ksplat_build(data: *const u8, len: usize, max: usize
         let mut at = s.full * s.bucket;
         for k in 0..s.partial { part_start.push(at); at += u32le(d, s.part_at + k * 4) as usize; }
         for li in 0..s.n {
-            let take = gi % step == 0;
+            let take = gi.is_multiple_of(step);
             gi += 1;
             if !take { continue; }
             let o = s.data_at + li * s.bps;
@@ -122,4 +122,4 @@ pub unsafe extern "C" fn gs_ksplat_build(data: *const u8, len: usize, max: usize
     crate::gs::set_out(out);
     if kk > 0 { crate::gs::set_sh(kk, sh); }
     0
-}
+}}

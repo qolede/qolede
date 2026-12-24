@@ -141,12 +141,12 @@ fn push_head(a: &[u8], h: &LzhHead, out: &mut Vec<f64>, names: &mut Vec<u8>) {
 }
 
 /// 自己解凍の LZH の最初の頭の位置 (MZ でなければ 0、見つからなければ -1)
-#[no_mangle]
-pub unsafe extern "C" fn lzh_find(data: *const u8, len: usize) -> f64 { find_start(crate::bytes(data, len)) as f64 }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lzh_find(data: *const u8, len: usize) -> f64 { unsafe { find_start(crate::bytes(data, len)) as f64 }}
 
 /// LZH の中身 1 つの頭 (p から。l3 は頭のレベル 3 の長さの上限 (limits.ts の LZH_L3_HEADER_BYTES))。0 = 読めた (f64 の置き場に 1 件、名前は結果の置き場)、1 = 壊れている
-#[no_mangle]
-pub unsafe extern "C" fn lzh_head(data: *const u8, len: usize, p: usize, l3: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lzh_head(data: *const u8, len: usize, p: usize, l3: f64) -> i32 { unsafe {
     let a = crate::bytes(data, len);
     match lzh_head_at(a, p, l3) {
         Ok(h) => {
@@ -159,11 +159,11 @@ pub unsafe extern "C" fn lzh_head(data: *const u8, len: usize, p: usize, l3: f64
         }
         Err(Bad) => 1,
     }
-}
+}}
 
 /// 全体が手元にある LZH の目次。0 = 読めた (f64 の置き場は [件数, 壊れた数, 省いた数] の後に 1 件 LREC 個ずつ)、1 = 自己解凍の頭が見つからない
-#[no_mangle]
-pub unsafe extern "C" fn lzh_list(data: *const u8, len: usize, max: usize, l3: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lzh_list(data: *const u8, len: usize, max: usize, l3: f64) -> i32 { unsafe {
     let a = crate::bytes(data, len);
     let start = find_start(a);
     if start < 0 { return 1; }
@@ -185,7 +185,7 @@ pub unsafe extern "C" fn lzh_list(data: *const u8, len: usize, max: usize, l3: f
     crate::OUT_F64 = out;
     crate::set_result(names);
     0
-}
+}}
 
 // ---- tar ----
 fn js_ws(c: u8) -> bool { matches!(c, 0x09..=0x0d | 0x20 | 0xa0) }   // JS の trim が外す文字 (1 バイトの文字の中で)
@@ -214,8 +214,8 @@ fn cstr_len(h: &[u8], at: usize, len: usize) -> usize { h[at..at + len].iter().p
 
 /// tar の見出し 1 つ (h は 512 バイト、p はその位置、total は書庫の大きさ)。0 = 終わり (0 の区画)、1 = 壊れている、
 /// 2 = 読めた (f64 の置き場は [大きさ, 種類のバイト, 日時があるか, 日時 (ミリ秒), 名前の長さ, 前半の長さ (無ければ -1), 次の位置, 中身の位置])
-#[no_mangle]
-pub unsafe extern "C" fn tar_head(data: *const u8, len: usize, p: f64, total: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tar_head(data: *const u8, len: usize, p: f64, total: f64) -> i32 { unsafe {
     let h = crate::bytes(data, len);
     if h.len() < 512 { return if h.iter().all(|&c| c == 0) { 0 } else { 1 }; }
     let h = &h[..512];
@@ -233,12 +233,12 @@ pub unsafe extern "C" fn tar_head(data: *const u8, len: usize, p: f64, total: f6
     let prefix = if h[257] == 0x75 && h[262] == 0 && h[345] != 0 { cstr_len(h, 345, 155) as f64 } else { -1.0 };
     crate::OUT_F64 = vec![size, ty as f64, if has { 1.0 } else { 0.0 }, if has { mt * 1000.0 } else { 0.0 }, cstr_len(h, 0, 100) as f64, prefix, next, data_at];
     2
-}
+}}
 
 /// pax の拡張見出しの「数 path=値\n」の値の位置 (最初のもの)。無ければ -1。f64 の置き場に [長さ]。
 /// JS の /(?:^|\n)\d+ path=([^\n]*)\n/ を UTF-8 にした文字に当てるのと同じ (先頭の BOM は文字にするとき消えるので ^ は BOM の後)
-#[no_mangle]
-pub unsafe extern "C" fn tar_pax(data: *const u8, len: usize) -> f64 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tar_pax(data: *const u8, len: usize) -> f64 { unsafe {
     let t = crate::bytes(data, len);
     let bom = if t.len() >= 3 && t[0] == 0xef && t[1] == 0xbb && t[2] == 0xbf { 3 } else { 0 };
     let try_at = |mut i: usize| -> Option<(usize, usize)> {
@@ -261,12 +261,12 @@ pub unsafe extern "C" fn tar_pax(data: *const u8, len: usize) -> f64 {
         if let Some((v, l)) = try_at(s) { crate::OUT_F64 = vec![l as f64]; return v as f64; }
     }
     -1.0
-}
+}}
 
 // ---- gz ----
 /// gzip の頭の元の名前の位置 (無ければ -1)。f64 の置き場に [長さ]
-#[no_mangle]
-pub unsafe extern "C" fn gz_name(data: *const u8, len: usize) -> f64 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gz_name(data: *const u8, len: usize) -> f64 { unsafe {
     let h = crate::bytes(data, len);
     if h.len() < 10 || h[0] != 0x1f || h[1] != 0x8b { return -1.0; }
     let flg = h[3];
@@ -278,12 +278,12 @@ pub unsafe extern "C" fn gz_name(data: *const u8, len: usize) -> f64 {
         Some(z) => { crate::OUT_F64 = vec![z as f64]; p as f64 }
         None => -1.0,
     }
-}
+}}
 
 /// メンバーが 2 つ以上の gzip を順に展開してつなぐ (RFC 1952)。後ろの 0 の詰め物は読み飛ばす。
 /// 0 = できた (結果の置き場)、1 = どこかが壊れている (呼ぶ側が元の失敗を出す)、2 = 展開した大きさが limit を超えた
-#[no_mangle]
-pub unsafe extern "C" fn gz_members(data: *const u8, len: usize, limit: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gz_members(data: *const u8, len: usize, limit: f64) -> i32 { unsafe {
     let a = crate::bytes(data, len);
     let mut parts: Vec<Vec<u8>> = Vec::new();
     let mut p = 0usize;
@@ -315,4 +315,4 @@ pub unsafe extern "C" fn gz_members(data: *const u8, len: usize, limit: f64) -> 
     for x in parts { out.extend_from_slice(&x); }
     crate::set_result(out);
     0
-}
+}}

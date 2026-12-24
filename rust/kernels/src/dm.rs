@@ -35,7 +35,7 @@ use crate::jsutil::{ja_int, js_num_str, js_trim, js_ws, latin1, sjis_decode, FxM
 use crate::{bytes, set_result, OUT_F64};
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_atan2(y: f64, x: f64) -> f64;   // JS の Math.atan2 を呼ぶ (wasm の外の部品)
     fn js_hypot(x: f64, y: f64) -> f64;   // JS の Math.hypot を呼ぶ (wasm の外の部品)
 }
@@ -66,7 +66,7 @@ fn radix_int(t: &[u8], radix: u32) -> Option<f64> {
     let mut exp = (bits.len() - take) as i32;
     if bits.len() > 53 {
         let half = bits[53] == 1;
-        let sticky = bits[54..].iter().any(|&b| b == 1);
+        let sticky = bits[54..].contains(&1);
         if half && (sticky || m & 1 == 1) { m += 1; if m == 1u64 << 53 { m >>= 1; exp += 1; } }
     }
     Some((m as f64) * 2f64.powi(exp))
@@ -102,7 +102,7 @@ pub(crate) fn js_num(s: &[u8], latin1: bool) -> Num {
     if i != t.len() { return Num::Null; }
     // 形は JS の StrDecimalLiteral。15 桁までの仮数と小さな指数は textpts の速い道 (正しく丸まる)、ほかは Rust の正しく丸める読み
     let f = crate::textpts::fast_decimal(t, 0, t.len());
-    if f == f { return Num::Val(f); }
+    if !f.is_nan() { return Num::Val(f); }
     match std::str::from_utf8(t).ok().and_then(|x| x.parse::<f64>().ok()) {
         Some(v) if v.is_finite() => Num::Val(v),
         _ => Num::Null,
@@ -342,7 +342,7 @@ fn read(u: &[u8], limit: f64, o: &mut Out, j: &mut Json) -> ForParse {   // DM �
         let t = heads[i];
         if t == 0 {
             let s: String = asc(r, 0, 2).chars().map(|c| if (' '..='~').contains(&c) { c } else { '?' }).collect();
-            o.warn(format!("{} 行目", i + 1), format!("レコードの種類が読めない ({})", s));
+            o.warn(format!("{} 行目", i + 1), format!("レコードの種類が読めない ({s})"));
             i += 1;
             continue;
         }
@@ -437,16 +437,16 @@ fn read(u: &[u8], limit: f64, o: &mut Out, j: &mut Json) -> ForParse {   // DM �
         }
         let line = i + 1;
         i = k;
-        if sheets.is_empty() { o.warn(format!("{} 行目", line), "図郭 (M) の前にある要素".into()); continue; }
+        if sheets.is_empty() { o.warn(format!("{line} 行目"), "図郭 (M) の前にある要素".into()); continue; }
         budget -= 1.0;
-        if budget < 0.0 { o.warn(format!("{} 行目から後ろ", line), format!("要素の数が上限 ({}) を超えたので読むのをやめた", ja_int(limit as u64))); break; }
+        if budget < 0.0 { o.warn(format!("{line} 行目から後ろ"), format!("要素の数が上限 ({}) を超えたので読むのをやめた", ja_int(limit as u64))); break; }
         let code = ni(r, 2, 6, 0.0);
         let layer_name = match layer_of.iter().find(|e| e.0 == code) {
             Some(e) => e.1.clone(),
             None => {
                 let std = std_of.iter().find(|e| e.0 == code).map(|e| e.1);
                 let mut nm = code_name(code);
-                if nm.is_empty() { if let Some(s) = std { if s != code { nm = code_name(s); } } }
+                if nm.is_empty() && let Some(s) = std && s != code { nm = code_name(s); }
                 let s = format!("{} {}", code_key(code), if nm.is_empty() { "(分類コード表にない)" } else { nm });
                 layer_of.push((code, s.clone()));
                 s
@@ -563,9 +563,8 @@ fn read(u: &[u8], limit: f64, o: &mut Out, j: &mut Json) -> ForParse {   // DM �
                 } else {
                     for p in &pts { o.op(1.0, pg, h, layer, &[p.x, p.y]); }
                 }
-            } else if let Some(p) = rep {
-                if t == 5 || t == 6 || n == 0.0 { o.op(1.0, pg, h, layer, &[p.x, p.y]); }   // 実データの無い点 (記号・標高点) は代表点
-            }
+            } else if let Some(p) = rep
+                && (t == 5 || t == 6 || n == 0.0) { o.op(1.0, pg, h, layer, &[p.x, p.y]); }   // 実データの無い点 (記号・標高点) は代表点
             Ok(())
         })();
         if let Err(m) = res { o.warn(format!("{} 行目 ({} {})", line, tn, code_key(code)), m); }
@@ -577,7 +576,7 @@ fn read(u: &[u8], limit: f64, o: &mut Out, j: &mut Json) -> ForParse {   // DM �
     else if !sheets.is_empty() {
         let mut zs: Vec<Option<f64>> = Vec::new();
         for s in &sheets { let z = zone_from_sheet(&s.id, s.ll, s.ur); if !zs.contains(&z) { zs.push(z); } }
-        if let [Some(z)] = zs[..] { if z != 0.0 { zone = Some(z); zone_why = format!("図郭番号 ({}) の先頭 2 桁", sheets[0].id); } }
+        if let [Some(z)] = zs[..] && z != 0.0 { zone = Some(z); zone_why = format!("図郭番号 ({}) の先頭 2 桁", sheets[0].id); }
     }
     let mut geodetic = -1.0;
     for s in &sheets { for h in &s.history { if h.geodetic >= 0.0 && h.geodetic <= 2.0 { geodetic = h.geodetic; } } }   // いちばん新しい修正の値 (見本には仕様に無い 3 もあった)
@@ -636,8 +635,8 @@ fn read(u: &[u8], limit: f64, o: &mut Out, j: &mut Json) -> ForParse {   // DM �
 }
 
 /// DM を読む (mode 0 = read、1 = parse)。limit は要素の数の上限 (CAD_EXPAND_DOC_ENTITIES)
-#[no_mangle]
-pub unsafe extern "C" fn dm_read(data: *const u8, len: usize, mode: u32, limit: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dm_read(data: *const u8, len: usize, mode: u32, limit: f64) -> u32 { unsafe {
     let u = bytes(data, len);
     let mut o = Out::default();
     let mut j = Json::new();
@@ -697,17 +696,17 @@ pub unsafe extern "C" fn dm_read(data: *const u8, len: usize, mode: u32, limit: 
     set_result(j.s.into_bytes());
     OUT_F64 = o.ops;
     0
-}
+}}
 
 /// looksLikeDm
-#[no_mangle]
-pub unsafe extern "C" fn dm_looks(data: *const u8, len: usize) -> u32 { looks_like(bytes(data, len)) as u32 }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dm_looks(data: *const u8, len: usize) -> u32 { unsafe { looks_like(bytes(data, len)) as u32 }}
 
 /// インデックスファイル (.dmi) の最初のインデックスレコード (I) の座標系 (2〜3 桁目、1〜19)。無ければ 0。
 /// I レコードを持たない DM でも、同じフォルダの .dmi に系が書いてある (dmconverter (GPL-2.0) の read_dmi_coordinate_system を
 /// 情報として参考にした。コードは写していない。0.1425)
-#[no_mangle]
-pub unsafe extern "C" fn dmi_zone(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dmi_zone(data: *const u8, len: usize) -> u32 { unsafe {
     let u = bytes(data, len);
     for r in records(&u[..u.len().min(REC * 4 + 8)]) {
         if head(&r) != 14 { continue; }
@@ -715,8 +714,8 @@ pub unsafe extern "C" fn dmi_zone(data: *const u8, len: usize) -> u32 {
         return if z.fract() == 0.0 && (1.0..=19.0).contains(&z) { z as u32 } else { 0 };
     }
     0
-}
+}}
 
 /// 分類コードの名前 (RESULT に UTF-8。表に無ければ空)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn dm_code_name(code: f64) { set_result(code_name(code).as_bytes().to_vec()); }

@@ -9,7 +9,7 @@ use super::*;
 use crate::sxf_feat::{self as sf, Ctx, Ent, Lim, Prop, U16s};
 
 type R<T> = Result<T, String>;
-fn und(k: &str) -> String { format!("Cannot read properties of undefined (reading '{}')", k) }   // JS で undefined の中を読んだときと同じ誤りの文
+fn und(k: &str) -> String { format!("Cannot read properties of undefined (reading '{k}')") }   // JS で undefined の中を読んだときと同じ誤りの文
 fn us(s: &str) -> U16s { s.encode_utf16().collect() }   // UTF-16 に
 fn fin(v: f64) -> bool { v.is_finite() }   // 有限の数か
 fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a > b { a } else if a < b { b } else if a.is_sign_positive() { a } else { b } }
@@ -128,7 +128,7 @@ impl<'a> D<'a> {
             us(match n.as_str() { "red" => "#ff0000", "green" => "#00ff00", "blue" => "#0000ff", "yellow" => "#ffff00", "cyan" => "#00ffff",
                 "magenta" => "#ff00ff", "white" => "#ffffff", "black" => "#000000", _ => "#00ffff" })
         } else {
-            let f = |k: usize| par(&i, k).map(pf).unwrap_or(f64::NAN);
+            let f = |k: usize| par(&i, k).map_or(f64::NAN, pf);
             sf::rgb_hex(jround(f(1) * 255.0), jround(f(2) * 255.0), jround(f(3) * 255.0))
         };
         self.col_cache.insert(key(h), v.clone());
@@ -209,13 +209,10 @@ fn decode(d: &mut D) -> R<()> {
         let p0 = unq(&i, 0)?;
         let place = place_of(&p0);
         let mut font = Vec::new();
-        if np >= 6 {
-            if let Some(fi) = get(pref(par(&i, 5).unwrap())) {
-                if name_of(&fi).ends_with(b"TEXT_FONT") && !pars(&fi).is_empty() {
-                    if let Some(q) = first_quoted(par(&fi, 0).unwrap()) { font = requote(q); }
-                }
-            }
-        }
+        if np >= 6
+            && let Some(fi) = get(pref(par(&i, 5).unwrap()))
+                && name_of(&fi).ends_with(b"TEXT_FONT") && !pars(&fi).is_empty()
+                    && let Some(q) = first_quoted(par(&fi, 0).unwrap()) { font = requote(q); }
         let extent = if np >= 7 { pref(par(&i, 6).unwrap()) } else { -1.0 };
         d.texts.set(*id, TextJ { font, text, at, place, extent, rot, vert: path_vert });
     }
@@ -397,7 +394,7 @@ impl<'a> D<'a> {
 }
 
 /// 図形を作って書き出す。返す値: 0 = 出来た (OUT_F64・RESULT)、1 = JS なら例外 (RESULT に文)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_ap202_doc(tile_max: f64, tile_segs: f64) -> u32 {
     let store = sf::empty_store();
     let lim = Lim { curve_members: 0.0, ellipse_max: 0.0, tile_max, tile_segs };
@@ -423,7 +420,7 @@ fn run(d: &mut D) -> R<Vec<f64>> {   // 図面を組み立てて、数の並び�
     let mut inst_layer: Tab<U16s> = Tab::new();
     let mut curve_styled: Tab<f64> = Tab::new();
     let mut curve_user: Tab<f64> = Tab::new();
-    let has_type = |id: f64, w: &[u8]| meta_of(id).map(|m| m.types.iter().any(|&n| tx::names()[n as usize] == w)).unwrap_or(false);
+    let has_type = |id: f64, w: &[u8]| meta_of(id).is_some_and(|m| m.types.iter().any(|&n| tx::names()[n as usize] == w));
     for inst in &kept {
         let nm = name_of(inst);
         let ps = pars(inst);
@@ -438,18 +435,17 @@ fn run(d: &mut D) -> R<Vec<f64>> {   // 図面を組み立てて、数の並び�
             }
             if let Some(m) = meta_of(inst.id) {
                 let term = m.term;
-                if term >= 0.0 {
-                    if let Some(cur) = get(term) {
+                if term >= 0.0
+                    && let Some(cur) = get(term) {
                         let cp = pars(&cur);
                         if has_styled(name_of(&cur)) && cp.len() >= 2 {
                             let csa = prefs(pb(cp[cp.len() - 2])).into_iter().filter_map(|r| d.sa.get(r)).find(|x| !x.symbol).cloned();
                             if let Some(csa) = csa {
                                 lw = csa.w;
-                                if !style_refs.iter().any(|r| d.sa.get(*r).map(|x| x.symbol).unwrap_or(false)) { color = csa.color; }
+                                if !style_refs.iter().any(|r| d.sa.get(*r).is_some_and(|x| x.symbol)) { color = csa.color; }
                             }
                         }
                     }
-                }
             }
             let (l0, cc, ll) = (d.sid0, d.c.sid(&color), d.c.sid(&lt));
             d.c.props.push(Prop::Plain { layer: l0, color: cc, lt: ll, lw });
@@ -521,7 +517,7 @@ fn run(d: &mut D) -> R<Vec<f64>> {   // 図面を組み立てて、数の並び�
                 if !vert && fin(th) && th > 0.0 {
                     let r0 = if rot == 0.0 || rot.is_nan() { 0.0 } else { rot };
                     let tr = r0 * PI / 180.0;
-                    let row = place.map(|x| x.0).unwrap_or(0);
+                    let row = place.map_or(0, |x| x.0);
                     let off = match row { 2 => -1.0, 1 => -0.5, _ => 0.5 };
                     tx_ += sin(tr) * th * off;
                     ty_ -= cos(tr) * th * off;
@@ -565,9 +561,8 @@ fn run(d: &mut D) -> R<Vec<f64>> {   // 図面を組み立てて、数の並び�
     }
     for (k, curve) in curve_styled.ids.clone().iter().enumerate() {
         let styled = curve_styled.vals[k];
-        if let Some(&user) = curve_user.get(*curve) {
-            if !inst_layer.has(styled) { if let Some(l) = inst_layer.get(user).cloned() { inst_layer.set(styled, l); } }
-        }
+        if let Some(&user) = curve_user.get(*curve)
+            && !inst_layer.has(styled) && let Some(l) = inst_layer.get(user).cloned() { inst_layer.set(styled, l); }
     }
     for &(e, iid) in &ent_inst {
         if let Some(ln) = inst_layer.get(iid) {
@@ -601,9 +596,9 @@ fn run(d: &mut D) -> R<Vec<f64>> {   // 図面を組み立てて、数の並び�
         let tax = t.sym_targets.get(tgt).copied().unwrap_or(-1.0);
         let ta = t.ad(tax);
         let ma = t.ad(origin);
-        let tpt = match ta { Some((c, _)) => pt_xy(c), None => t.pt(tax).map(pt_xy).unwrap_or((0.0, 0.0)) };
-        let mpt = match ma { Some((c, _)) => pt_xy(c), None => t.pt(origin).map(pt_xy).unwrap_or((0.0, 0.0)) };
-        let rot = ta.map(|x| x.1).unwrap_or(0.0) - ma.map(|x| x.1).unwrap_or(0.0);
+        let tpt = match ta { Some((c, _)) => pt_xy(c), None => t.pt(tax).map_or((0.0, 0.0), pt_xy) };
+        let mpt = match ma { Some((c, _)) => pt_xy(c), None => t.pt(origin).map_or((0.0, 0.0), pt_xy) };
+        let rot = ta.map_or(0.0, |x| x.1) - ma.map_or(0.0, |x| x.1);
         let first = by_srm.get(m0).copied();
         let mut owners = vec![*cid];
         if let Some(&s2) = styled_of.get(*cid) { owners.push(s2); }
@@ -612,7 +607,7 @@ fn run(d: &mut D) -> R<Vec<f64>> {   // 図面を組み立てて、数の並び�
         let geo = starts_u(&raw_name, "$$SXF_FG_");
         let block = match first {
             Some(f) => infos[f].block,
-            None => { map_seq += 1; blks.push(Blk { name: us(&format!("*SXF_MAP{}", map_seq)), mpt, list: Vec::new(), sub: Vec::new(), geo: false }); blks.len() - 1 }
+            None => { map_seq += 1; blks.push(Blk { name: us(&format!("*SXF_MAP{map_seq}")), mpt, list: Vec::new(), sub: Vec::new(), geo: false }); blks.len() - 1 }
         };
         infos.push(Info { block, tpt, sx, sy, rot, owners });
         // ブロックの名前・属性の名前は最初の写像のもの
@@ -624,9 +619,8 @@ fn run(d: &mut D) -> R<Vec<f64>> {   // 図面を組み立てて、数の並び�
     }
     for (k, curve) in curve_styled.ids.iter().enumerate() {
         let styled = curve_styled.vals[k];
-        if let Some(&user) = curve_user.get(*curve) {
-            if !ref_info.has(styled) { if let Some(&x) = ref_info.get(user) { ref_info.set(styled, x); } }
-        }
+        if let Some(&user) = curve_user.get(*curve)
+            && !ref_info.has(styled) && let Some(&x) = ref_info.get(user) { ref_info.set(styled, x); }
     }
     for _ in 0..4 {
         let mut added = 0;
@@ -656,7 +650,7 @@ fn run(d: &mut D) -> R<Vec<f64>> {   // 図面を組み立てて、数の並び�
             let pos = d.c.pt(info.tpt.0, info.tpt.1);
             let ins = d.c.ent(Ent::Insert { p: ip, name, pos, sx: info.sx, sy: info.sy, rot: info.rot });
             let mut parent: Option<usize> = None;
-            for o in &info.owners { if let Some(&pi) = ref_info.get(*o) { if infos[pi].block != info.block { parent = Some(infos[pi].block); break; } } }
+            for o in &info.owners { if let Some(&pi) = ref_info.get(*o) && infos[pi].block != info.block { parent = Some(infos[pi].block); break; } }
             let _ = k;
             match parent { Some(pb_) => blks[pb_].list.push(ins), None => top.push((ins, info.block)) }
         }
@@ -679,15 +673,14 @@ fn run(d: &mut D) -> R<Vec<f64>> {   // 図面を組み立てて、数の並び�
     title.push(("事業名", strp(contract, 1)));
     title.push(("契約区分", strp(first(b"CONTRACT_TYPE"), 0)));
     title.push(("尺度", strp(first(b"DRAUGHTING_DRAWING_REVISION"), 2)));
-    if let Some(dt) = first(b"CALENDAR_DATE") {
-        if pars(&dt).len() >= 3 {
+    if let Some(dt) = first(b"CALENDAR_DATE")
+        && pars(&dt).len() >= 3 {
             let (y, dd, m) = (pint10(par(&dt, 0).unwrap()), pint10(par(&dt, 1).unwrap()), pint10(par(&dt, 2).unwrap()));
             if y != 0.0 && !y.is_nan() {
                 let n = crate::jsutil::js_num_str;
                 title.push(("年月日", us(&format!("{}年{}月{}日", n(y), n(m), n(dd)))));
             }
         }
-    }
     for a in &kept {
         if name_of(a) != b"DRAUGHTING_ORGANIZATION_ASSIGNMENT" || pars(a).len() < 2 { continue; }
         let role = strp(get(pref(par(a, 1).unwrap())), 0);
@@ -758,7 +751,7 @@ fn text_colour_of(d: &D, psa_ref: f64) -> Option<U16s> {
             Some(m) if m.text_style >= 0.0 => m.text_style,
             _ => match get(r) { Some(pl) if name_of(&pl) == b"TEXT_STYLE" && pars(&pl).len() >= 2 => pref(pb(pars(&pl)[1])), _ => -1.0 },
         };
-        if let Some(c) = d.ts_colors.get(font_ref) { if !c.is_empty() { return Some(c.clone()); } }
+        if let Some(c) = d.ts_colors.get(font_ref) && !c.is_empty() { return Some(c.clone()); }
     }
     None
 }
@@ -768,7 +761,7 @@ fn text_spacing_slant(style_refs: &[f64]) -> (f64, f64) {
         let psa = match get(pr) { Some(x) => x, None => continue };
         if name_of(&psa) != b"PRESENTATION_STYLE_ASSIGNMENT" || pars(&psa).is_empty() { continue; }
         for r in prefs(pb(pars(&psa)[0])) {
-            if let Some(m) = meta_of(r) { if fin(m.spacing) || fin(m.slant) { return (m.spacing, m.slant * 180.0 / PI); } }
+            if let Some(m) = meta_of(r) && (fin(m.spacing) || fin(m.slant)) { return (m.spacing, m.slant * 180.0 / PI); }
         }
     }
     (f64::NAN, f64::NAN)

@@ -24,7 +24,7 @@ use crate::jsutil::js_num_str;
 use std::collections::{HashMap, HashSet};
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_atan2(y: f64, x: f64) -> f64;   // JS の Math.atan2 を呼ぶ (wasm の外の部品)
     fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
     fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
@@ -60,10 +60,10 @@ struct Feat { id: f64, name: u32, p0: u32, np: u32, v0: u32, comment: bool }
 pub(crate) struct Store { feats: Vec<Feat>, pars: Vec<(u32, u32)>, bytes: Vec<u8>, vals: Vec<f64>, names: Vec<Vec<u8>> }
 static mut ST: Option<Store> = None;
 fn st() -> &'static mut Store {   // SXF のフィーチャの蓄え (Store) を返す (無ければ空で作る)
-    unsafe { (*std::ptr::addr_of_mut!(ST)).get_or_insert_with(|| Store { feats: Vec::new(), pars: Vec::new(), bytes: Vec::new(), vals: Vec::new(), names: Vec::new() }) }
+    unsafe { (*(&raw mut ST)).get_or_insert_with(|| Store { feats: Vec::new(), pars: Vec::new(), bytes: Vec::new(), vals: Vec::new(), names: Vec::new() }) }
 }
 /// 切り分けを始める前に空にする
-pub(crate) fn clear() { unsafe { *std::ptr::addr_of_mut!(ST) = None; } }
+pub(crate) fn clear() { unsafe { ST = None; } }
 /// 切り分け (mode 6・7) が見つけたフィーチャを蓄える。comment は P21 の注釈から拾ったもの
 pub(crate) fn store(flags: u32, id: &Id, name: u32, ps: &[P], buf: &[u8], own: &[u8], str_bytes: &[u8]) {
     let s = st();
@@ -292,7 +292,7 @@ impl<'a> Ctx<'a> {
             if code.fract() != 0.0 { return Err(Thrown("Cannot read properties of undefined (reading '1')".into())); }
             return Ok(u16s(SXF_FONTS[code as usize - 1].1));
         }
-        Ok(self.user_fonts.get(&kb(code)).map(|u| u.0.clone()).unwrap_or_default())
+        Ok(self.user_fonts.get(&kb(code)).map_or_default(|u| u.0.clone()))
     }
     /// lineTypePattern
     fn line_type_pattern(&self, code: f64) -> R<Option<Vec<f64>>> {
@@ -364,7 +364,7 @@ impl<'a> Ctx<'a> {
         let fname = if fi >= 0.0 && fi.fract() == 0.0 && (fi as usize) < self.font_names.len() { Some(self.font_names[fi as usize].clone()) } else { None };
         let fname = fname.filter(|v| !v.is_empty());
         let style = fname.as_ref().map(|v| self.sid(v));
-        if let Some(f) = &fname { if f[0] == 64 && !vert { self.vert_horiz += 1.0; } }
+        if let Some(f) = &fname && f[0] == 64 && !vert { self.vert_horiz += 1.0; }
         if non_jis(&str_) { self.non_jis += 1.0; }
         let s = self.sid(&str_);
         Ok(Some(self.ent(Ent::Text { p, pos, h, s, rot: angle, ha, va, al, vert, fit_w, fit_sp, obl, style })))
@@ -529,8 +529,8 @@ impl<'a> Ctx<'a> {
             self.arrow_line(&mut out, f, 27, pa, pb, Some(22))?;
             let nt = out.len();
             self.tail(&mut out, f, 32)?;
-            if nt < out.len() {
-                if let Ent::Text { s, .. } = self.ents[out[nt] as usize] {
+            if nt < out.len()
+                && let Ent::Text { s, .. } = self.ents[out[nt] as usize] {
                     let l = hypot(pb.0 - pa.0, pb.1 - pa.1);
                     let ext = i_(8)? != 0.0 && i_(15)? != 0.0;
                     let arw = i_(22)? > 0.0 && i_(27)? > 0.0;
@@ -542,7 +542,6 @@ impl<'a> Ctx<'a> {
                     };
                     self.dims.push((len, s));
                 }
-            }
             return Ok(Some(out));
         }
         if (n == "angular_dim_feature" || n == "curve_dim_feature") && nn >= 33 {
@@ -849,7 +848,7 @@ impl<'a> Ctx<'a> {
         if self.loops[outer as usize].len() < 3 { return out; }
         out.push(outer);
         for r in ref_list16(&hq(&ps[ps.len() - 1])) {
-            if let Some(&l) = curves.get(&kb(r)) { if self.loops[l as usize].len() >= 3 { out.push(l); } }
+            if let Some(&l) = curves.get(&kb(r)) && self.loops[l as usize].len() >= 3 { out.push(l); }
         }
         out
     }
@@ -1085,18 +1084,18 @@ fn sheet_size(ty: f64, orient: f64, w: f64, h: f64) -> (f64, f64) {
 }
 /// rgbToHex
 pub(crate) fn rgb_hex(r: f64, g: f64, b: f64) -> U16s {
-    let c = |v: f64| { let x = to_int32(v).clamp(0, 255); format!("{:02x}", x) };
+    let c = |v: f64| { let x = to_int32(v).clamp(0, 255); format!("{x:02x}") };
     u16s(&format!("#{}{}{}", c(r), c(g), c(b)))
 }
 /// userFontPattern
 pub(crate) fn user_font_pattern(p: &[f64]) -> Option<Vec<f64>> {
-    if p.len() < 2 || p.len() > 8 || p.len() % 2 != 0 || p.iter().any(|v| !(*v > 0.0) || !fin(*v)) { return None; }
+    if p.len() < 2 || p.len() > 8 || !p.len().is_multiple_of(2) || p.iter().any(|v| !(*v > 0.0) || !fin(*v)) { return None; }
     Some(p.iter().enumerate().map(|(i, v)| if i % 2 == 0 { *v } else { -*v }).collect())
 }
 
 /// 図面にする。kind: 0 = SFC (別の名前を本文の名前に直す)、1 = P21 のフィーチャの形 (素のインスタンスは先の番号、注釈は後の番号で上書き)。
 /// 返す値: 0 = 出来た (OUT_F64 と RESULT)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_feat_convert(kind: u32, curve_members: f64, ellipse_max: f64, tile_max: f64, tile_segs: f64) -> u32 {
     let s = st();
     s.names = tx::names().clone();
@@ -1155,7 +1154,7 @@ pub extern "C" fn sxf_feat_convert(kind: u32, curve_members: f64, ellipse_max: f
                     let pat = if f.n() >= 3 { user_font_pattern(&f.dl(2)?) } else { None };
                     user_font_names.push(if f.n() > 0 { unquote(&f.s(0)) } else { Vec::new() });
                     if let Some(p) = pat {
-                        c.user_fonts.insert(kb(code), (u16s(&format!("SXF_USER_{}", code)), p.clone()));
+                        c.user_fonts.insert(kb(code), (u16s(&format!("SXF_USER_{code}")), p.clone()));
                         c.user_font_list.push((code, p));
                     }
                 }
@@ -1234,7 +1233,7 @@ pub extern "C" fn sxf_feat_convert(kind: u32, curve_members: f64, ellipse_max: f
                 let ent = match &list { Some(l) => Some(l[0]), None => c.geometric(low, f)? };
                 if let Some(e) = ent {
                     emap.set(f.id(), e);
-                    if let Some(l) = list { if l.len() > 1 { attached.insert(kb(f.id()), l[1..].to_vec()); } }
+                    if let Some(l) = list && l.len() > 1 { attached.insert(kb(f.id()), l[1..].to_vec()); }
                 }
             }
             Ok(())
@@ -1291,7 +1290,7 @@ pub extern "C" fn sxf_feat_convert(kind: u32, curve_members: f64, ellipse_max: f
         let f = c.fe(k);
         let r: R<()> = (|| {
             let hs = c.hatch(f, &curve_loops)?;
-            if let Some(hs) = hs { if !hs.is_empty() {
+            if let Some(hs) = hs && !hs.is_empty() {
                 emap.set(f.id(), hs[0]);
                 let key = kb(f.id());
                 if hs.len() > 1 { attached.insert(key, hs[1..].to_vec()); }
@@ -1301,7 +1300,7 @@ pub extern "C" fn sxf_feat_convert(kind: u32, curve_members: f64, ellipse_max: f
                 for no in nos {
                     if let Some(o) = outline.remove(&kb(no)) { attached.entry(key).or_default().push(o); }
                 }
-            } }
+            }
             Ok(())
         })();
         if let Err(e) = r { c.skip(e); }
@@ -1313,7 +1312,7 @@ pub extern "C" fn sxf_feat_convert(kind: u32, curve_members: f64, ellipse_max: f
     let mut block_members: HashSet<u64> = HashSet::new();
     let mut prev: isize = -1;
     let mut orgs_sorted = orgs.clone();
-    orgs_sorted.sort_by_key(|&k| idx_of(c.fe(k).id()).map(|v| v as isize).unwrap_or(-1));
+    orgs_sorted.sort_by_key(|&k| idx_of(c.fe(k).id()).map_or(-1, |v| v as isize));
     for &org in &orgs_sorted {
         let f = c.fe(org);
         let r: R<()> = (|| {
@@ -1334,11 +1333,11 @@ pub extern "C" fn sxf_feat_convert(kind: u32, curve_members: f64, ellipse_max: f
             } else if let Some(oi) = idx_of(f.id()) {
                 for i in (prev + 1) as usize..oi {
                     let mid = c.fe(i).id();
-                    if let Some(&e) = emap.get(mid) { if !block_members.contains(&kb(mid)) {
+                    if let Some(&e) = emap.get(mid) && !block_members.contains(&kb(mid)) {
                         list.push(e);
                         if let Some(x) = attached.get(&kb(mid)) { list.extend(x.iter()); }
                         block_members.insert(kb(mid));
-                    } }
+                    }
                 }
                 prev = oi as isize;
                 let geo = f.i_(1)? == 2.0 && !list.is_empty() && !geo_names.contains(&name);
@@ -1455,7 +1454,7 @@ impl<'a> Ctx<'a> {
             Ent::Text { p, pos, h, s, rot, ha, va, al, vert, fit_w, fit_sp, obl, style } => {
                 let fl = b(fit_w.is_some()) + 2.0 * b(fit_sp.is_some()) + 4.0 * b(obl.is_some()) + 8.0 * b(style.is_some());
                 o.extend_from_slice(&[7.0, *p as f64, *pos as f64, *h, *s as f64, *rot, *ha, *va, *al as f64, b(*vert), fl,
-                    fit_w.unwrap_or(0.0), fit_sp.unwrap_or(0.0), obl.unwrap_or(0.0), style.map(|v| v as f64).unwrap_or(0.0)]);
+                    fit_w.unwrap_or(0.0), fit_sp.unwrap_or(0.0), obl.unwrap_or(0.0), style.map_or(0.0, |v| v as f64)]);
             }
             Ent::Spline { p, knots, c: cc } => { o.extend_from_slice(&[8.0, *p as f64, knots.len() as f64]); o.extend_from_slice(knots); o.push(cc.len() as f64); o.extend(cc.iter().map(|&x| x as f64)); }
             Ent::SplineLoop { p, knots, l } => { o.extend_from_slice(&[14.0, *p as f64, knots.len() as f64]); o.extend_from_slice(knots); o.push(*l as f64); }
@@ -1485,7 +1484,7 @@ impl<'a> Ctx<'a> {
     for s in &c.strs { at += s.len(); head.push(at as f64); for &u in s { bytes.extend_from_slice(&u.to_le_bytes()); } }
     head.extend_from_slice(&o);
     head.push(-1.0);   // 終わりの印 (JS が読み終えた位置を確かめる)
-    unsafe { *std::ptr::addr_of_mut!(crate::OUT_F64) = head; }
+    unsafe { *(&raw mut crate::OUT_F64) = head; }
     crate::set_result(bytes);
     }
 }
@@ -1499,13 +1498,13 @@ fn split_dd(s: &[u16]) -> Vec<&[u16]> {
     out
 }
 /// 蓄えを放す (読み取りを途中でやめたとき)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_feat_free() { clear(); }
 
 /// 【追加 0.10973】Jw_cad の点コードの付いた点 (矢印 1〜11・点マーカー −1〜−7) を SXF と同じ形にする (0.10972 までは TS の SxfAnnot.arrow・marker)。
 ///   (x, y) が置き場所、(ux, uy) が矢印の先の向き、deg が点マーカーの回転、scale が大きさの倍率。属性 0 は JS の点の属性 (結果では仮の物) で、
 ///   形は属性 0 を実線にして置き場所を付けた属性 (Prop::Fixed) を使う。返り値は図形の数 (0 なら JS は点として描く)。並びは sxfFeatOut と同じ
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_mark(code: f64, x: f64, y: f64, ux: f64, uy: f64, deg: f64, scale: f64) -> u32 {
     let s = empty_store();
     let mut c = Ctx::empty(&s, Lim { curve_members: 0.0, ellipse_max: 0.0, tile_max: 0.0, tile_segs: 0.0 });

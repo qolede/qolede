@@ -33,8 +33,8 @@ impl<'a> Seg<'a> {
     fn chars(&mut self, mut cch: u64, mut high: u8, out: &mut Vec<u16>) {   // 文字を cch 個読んで out に足す (high は 1 文字 2 バイトか 1 バイトかの印、続きをまたぐ)
         while cch > 0 {
             let mut s = self.segs.get(self.si).copied();
-            if let Some(x) = s {
-                if self.p >= x.len() {
+            if let Some(x) = s
+                && self.p >= x.len() {
                     self.si += 1;
                     self.p = 0;
                     s = self.segs.get(self.si).copied();
@@ -42,7 +42,6 @@ impl<'a> Seg<'a> {
                     high = y.get(self.p).map_or(0, |b| b & 1);
                     self.p += 1;
                 }
-            }
             let Some(s) = s else { break };
             let left = s.len() as i64 - self.p as i64;
             let avail = if high != 0 { left >> 1 } else { left };
@@ -128,11 +127,11 @@ fn hlink_url(d: &[u8]) -> Option<Option<Vec<u16>>> {
     Some(Some(u))
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn xls_sheet(data: *const u8, len: usize, start: usize, b5: u32) -> u32 {   // シート 1 枚の記録を start から読んで結果を作る
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xls_sheet(data: *const u8, len: usize, start: usize, b5: u32) -> u32 { unsafe {   // シート 1 枚の記録を start から読んで結果を作る
     let u = bytes(data, len);
     let b5 = b5 != 0;
-    let out = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let out = &mut *(&raw mut crate::OUT_F64);
     out.clear();
     let mut blob: Vec<u8> = Vec::new();
     let u16at = |p: usize| (u[p] as u32) | ((u[p + 1] as u32) << 8);
@@ -250,7 +249,7 @@ pub unsafe extern "C" fn xls_sheet(data: *const u8, len: usize, start: usize, b5
                 } else if n >= 8 {
                     let id = w(6) as u32;
                     let author = if n > 10 { match biff_string(d, 8, false, &[]) { Some(a) => Some(a), None => continue } } else { Some(Vec::new()) };
-                    let tb: Vec<u8> = note_text.get(&id).map(|v| v.iter().flat_map(|c| c.to_le_bytes()).collect()).unwrap_or_default();
+                    let tb: Vec<u8> = note_text.get(&id).map_or_default(|v| v.iter().flat_map(|c| c.to_le_bytes()).collect());
                     let ab: Vec<u8> = author.unwrap_or_default().iter().flat_map(|c| c.to_le_bytes()).collect();
                     let key = (r + 1.0, c + 1.0);
                     match notes.iter().position(|x| (x.0, x.1) == key) { Some(i) => notes[i] = (key.0, key.1, Some(ab), vec![tb]), None => notes.push((key.0, key.1, Some(ab), vec![tb])) }
@@ -267,7 +266,7 @@ pub unsafe extern "C" fn xls_sheet(data: *const u8, len: usize, start: usize, b5
     }
     set_result(blob);
     out.len() as u32
-}
+}}
 
 // RK の値 (詰めた数)。2 のビットで整数か浮動小数点か、1 のビットで 100 で割るか (xls.ts の decodeRk と同じ)
 fn rk(v: u32) -> f64 {

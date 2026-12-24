@@ -175,14 +175,12 @@ fn plan(tags: &Tags, w: f64, h: f64, le: bool, file_len: f64, lim: &Lim) -> Opti
     let sfmt = tags.first(339, 1.0);
     if sfmt != 1.0 && sfmt != 4.0 { return None; }
     if tags.get(340).is_some() && tags.get(341).is_some() && bps >= 8.0 { return None; }
-    if photometric == 2.0 && comp != 7.0 {
-        if let Some(rbw) = tags.get(532) {
-            if rbw.len() >= 6 {
+    if photometric == 2.0 && comp != 7.0
+        && let Some(rbw) = tags.get(532)
+            && rbw.len() >= 6 {
                 let top = 2f64.powf(bps) - 1.0;
                 if rbw[0] != 0.0 || rbw[2] != 0.0 || rbw[4] != 0.0 || rbw[1] != top || rbw[3] != top || rbw[5] != top { return None; }
             }
-        }
-    }
     if photometric == 5.0 && (tags.len(336) > 0 || tags.first(334, 4.0) != 4.0) { return None; }
     let mut decode = "";
     let color_space: String;
@@ -212,7 +210,7 @@ fn plan(tags: &Tags, w: f64, h: f64, le: bool, file_len: f64, lim: &Lim) -> Opti
         let pal = match pal { Some(p) if spp == 1.0 && bps <= 8.0 && !p.is_empty() && p.len() % 3 == 0 => p, _ => return None };
         let n = pal.len() / 3;
         let mut hex = String::with_capacity(n * 6);
-        for i in 0..n { for c in 0..3 { let v = (to_i32(pal[c * n + i]) >> 8) & 255; hex.push_str(&format!("{:02x}", v)); } }
+        for i in 0..n { for c in 0..3 { let v = (to_i32(pal[c * n + i]) >> 8) & 255; hex.push_str(&format!("{v:02x}")); } }
         color_space = format!("[/Indexed /DeviceRGB {} <{}>]", n - 1, hex);
     } else { return None; }
     let tw = tags.first(322, 0.0);
@@ -271,7 +269,7 @@ impl Pdf {
     fn obj(&mut self, n: usize, body: &[&[u8]]) {   // PDF のオブジェクト n を書き (位置を xref に控える)
         if self.xref.len() <= n { self.xref.resize(n + 1, 0); }
         self.xref[n] = self.out.len();
-        self.push(format!("{} 0 obj\n", n).as_bytes());
+        self.push(format!("{n} 0 obj\n").as_bytes());
         for b in body { self.push(b); }
         self.push(b"\nendobj\n");
     }
@@ -298,7 +296,7 @@ fn wrap(u8: &[u8], d: &[f64], meta: &mut Vec<f64>) -> Wrap {
     let first_img = 5usize;
     let icc = if !ccitt && (pl.color_space == "/DeviceRGB" || pl.color_space == "/DeviceCMYK") { icc_of(u8, &tags, pl.spp, icc_max) } else { None };
     let icc_obj = first_img + blocks;
-    let color_space = if icc.is_some() { format!("[/ICCBased {} 0 R]", icc_obj) } else { pl.color_space.clone() };
+    let color_space = if icc.is_some() { format!("[/ICCBased {icc_obj} 0 R]") } else { pl.color_space.clone() };
     let o_val = tags.first(274, 1.0);
     let o = if orient { orient_matrix(o_val, w, h) } else { None };
     let swap = o.is_some() && o_val >= 5.0;
@@ -384,7 +382,7 @@ fn wrap(u8: &[u8], d: &[f64], meta: &mut Vec<f64>) -> Wrap {
         let width = if !jpegs.is_empty() { jpegs[i].1 } else { pl.bw };
         let head = format!("<< /Type /XObject /Subtype /Image /Width {} /Height {}{} /ColorSpace {} /BitsPerComponent {}{}{}{} /Length {} >>\nstream\n",
             js_num(width), js_num(bh), if mk.is_some() { format!(" /SMask {} 0 R", mask_obj + i) } else { String::new() }, color_space, js_num(pl.bps), pl.decode,
-            if filter.is_empty() { String::new() } else { format!(" /Filter {}", filter) }, if parms.is_empty() { String::new() } else { format!(" /DecodeParms {}", parms) }, data.len());
+            if filter.is_empty() { String::new() } else { format!(" /Filter {filter}") }, if parms.is_empty() { String::new() } else { format!(" /DecodeParms {parms}") }, data.len());
         pdf.obj(first_img + i, &[head.as_bytes(), data, b"\nendstream"]);
     }
     if let Some(icc) = icc {
@@ -410,16 +408,16 @@ fn wrap(u8: &[u8], d: &[f64], meta: &mut Vec<f64>) -> Wrap {
             }
             let data: &[u8] = owned.as_deref().unwrap_or(raw);
             let head = format!("<< /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /DeviceGray /BitsPerComponent {}{} /Length {} >>\nstream\n",
-                js_num(pl.bw), js_num(bh), js_num(mk.bps), if filter.is_empty() { String::new() } else { format!(" /Filter {}", filter) }, data.len());
+                js_num(pl.bw), js_num(bh), js_num(mk.bps), if filter.is_empty() { String::new() } else { format!(" /Filter {filter}") }, data.len());
             pdf.obj(mask_obj + i, &[head.as_bytes(), data, b"\nendstream"]);
         }
     }
     let size = first_img + blocks + if icc.is_some() { 1 } else { 0 } + if mk.is_some() { blocks } else { 0 };
     let xref_at = pdf.out.len();
-    let mut tbl = format!("xref\n0 {}\n0000000000 65535 f \n", size);
+    let mut tbl = format!("xref\n0 {size}\n0000000000 65535 f \n");
     for n in 1..size { tbl.push_str(&format!("{:010} 00000 n \n", pdf.xref[n])); }
     pdf.push(tbl.as_bytes());
-    pdf.push(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{}\n%%EOF\n", size, xref_at).as_bytes());
+    pdf.push(format!("trailer\n<< /Size {size} /Root 1 0 R >>\nstartxref\n{xref_at}\n%%EOF\n").as_bytes());
     let b = |x: bool| if x { 1.0 } else { 0.0 };
     *meta = vec![out_w, out_h, b(icc.is_some()), pl.comp, pl.photometric, pl.bps, pl.spp, b(ccitt), b(pl.tiled), blocks as f64, pl.bw, pl.bh, b(swap), b(mk.is_some())];
     crate::set_result(pdf.out);
@@ -429,8 +427,8 @@ fn wrap(u8: &[u8], d: &[f64], meta: &mut Vec<f64>) -> Wrap {
 /// TIFF の 1 ページを PDF に包む。0 = 包めない (null)、1 = できた (結果の置き場に PDF、f64 の置き場に
 /// [幅, 高さ, ICC, 圧縮, Photometric, ビット, サンプル, CCITT か, タイルか, ブロックの数, ブロックの幅, 高さ, 縦横を入れ替えたか, マスク])、
 /// 2 = 長さに使えない数で受け皿を作ろうとした (f64 の置き場に [その数]。JS が new Uint8Array(数) で同じ例外を出す)
-#[no_mangle]
-pub unsafe extern "C" fn tiff_pdf(file: *const u8, len: usize, desc: *const f64, n: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_pdf(file: *const u8, len: usize, desc: *const f64, n: usize) -> i32 { unsafe {
     let u8 = crate::bytes(file, len);
     let d = if n == 0 { &[][..] } else { std::slice::from_raw_parts(desc, n) };
     let mut meta = Vec::new();
@@ -439,11 +437,11 @@ pub unsafe extern "C" fn tiff_pdf(file: *const u8, len: usize, desc: *const f64,
         Wrap::Ok => { crate::OUT_F64 = meta; 1 }
         Wrap::Range(v) => { crate::OUT_F64 = vec![v]; 2 }
     }
-}
+}}
 
 /// 埋め込みの ICC の位置と長さ (使えなければ -1)。d は [サンプルの数, TIFF_ICC_BYTES, タグ…]
-#[no_mangle]
-pub unsafe extern "C" fn tiff_pdf_icc(file: *const u8, len: usize, desc: *const f64, n: usize) -> f64 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_pdf_icc(file: *const u8, len: usize, desc: *const f64, n: usize) -> f64 { unsafe {
     let u8 = crate::bytes(file, len);
     let d = if n == 0 { &[][..] } else { std::slice::from_raw_parts(desc, n) };
     if d.len() < 2 { return -1.0; }
@@ -452,19 +450,19 @@ pub unsafe extern "C" fn tiff_pdf_icc(file: *const u8, len: usize, desc: *const 
         Some(icc) => { crate::OUT_F64 = vec![icc.len() as f64]; (icc.as_ptr() as usize - u8.as_ptr() as usize) as f64 }
         None => -1.0,
     }
-}
+}}
 
 /// 試験のため: PackBits の 0x80 を抜く (結果の置き場。無ければ 0 を返して置かない)
-#[no_mangle]
-pub unsafe extern "C" fn tiff_pdf_packbits(data: *const u8, len: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_pdf_packbits(data: *const u8, len: usize) -> i32 { unsafe {
     match packbits_for_pdf(crate::bytes(data, len)) { Some(v) => { crate::set_result(v); 1 } None => 0 }
-}
+}}
 
 /// 試験のため: 向きの変換行列 (f64 の置き場に 6 つ。無ければ 0)
-#[no_mangle]
-pub unsafe extern "C" fn tiff_pdf_orient(o: f64, w: f64, h: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_pdf_orient(o: f64, w: f64, h: f64) -> i32 { unsafe {
     match orient_matrix(o, w, h) { Some(m) => { crate::OUT_F64 = m.to_vec(); 1 } None => 0 }
-}
+}}
 
 // ---- BMP ------------------------------------------------------------------------------------------
 // 【追加 0.9964】展開した RGBA を無圧縮の BMP (1・8・24 ビット) にする所 (0.9963 までは src/tiff/bmp.ts の rgbaToBmp)。
@@ -472,9 +470,9 @@ pub unsafe extern "C" fn tiff_pdf_orient(o: f64, w: f64, h: f64) -> i32 {
 // (大きな絵でも部品の受け皿を大きくしないよう、行の帯ごとに呼ぶ)。RGBA が短いときの足りない画素は 0 (前の JS の undefined と同じ)。
 
 /// BMP の頭。結果の置き場に頭と色の表 (画素の始まりまで)、f64 の置き場に [画素の始まり, 1 行のバイト数, 全体のバイト数]
-#[no_mangle]
-pub unsafe extern "C" fn tiff_bmp_head(w: u32, h: u32, bits: u32) -> i32 {
-    let row = ((w as u64 * bits as u64).div_ceil(32) * 4) as u64;
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_bmp_head(w: u32, h: u32, bits: u32) -> i32 { unsafe {
+    let row = (w as u64 * bits as u64).div_ceil(32) * 4;
     let colors: u32 = if bits <= 8 { 1 << bits } else { 0 };
     let off = 14 + 40 + colors as u64 * 4;
     let size = off + row * h as u64;
@@ -496,11 +494,11 @@ pub unsafe extern "C" fn tiff_bmp_head(w: u32, h: u32, bits: u32) -> i32 {
     crate::set_result(b);
     crate::OUT_F64 = vec![off as f64, row as f64, size as f64];
     0
-}
+}}
 
 /// RGBA の rows 行 (幅 w) を BMP の行にする。結果の置き場に 1 行ずつ上から (行の長さは tiff_bmp_head の 1 行のバイト数)
-#[no_mangle]
-pub unsafe extern "C" fn tiff_bmp_rows(data: *const u8, len: usize, w: u32, rows: u32, bits: u32) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_bmp_rows(data: *const u8, len: usize, w: u32, rows: u32, bits: u32) -> i32 { unsafe {
     let rgba = crate::bytes(data, len);
     let w = w as usize;
     let row = (w * bits as usize).div_ceil(32) * 4;
@@ -520,4 +518,4 @@ pub unsafe extern "C" fn tiff_bmp_rows(data: *const u8, len: usize, w: u32, rows
     }
     crate::set_result(out);
     0
-}
+}}

@@ -16,7 +16,7 @@ use crate::jtd::{be32 as be32u, pieces, spans_of, subs, tokens_of};
 
 fn be16(b: &[u8], o: usize) -> Option<u32> { if o + 2 <= b.len() { Some((b[o] as u32) << 8 | b[o + 1] as u32) } else { None } }   // 位置 o の 16 ビット (ビッグエンディアン)。足りなければ None
 fn be32(b: &[u8], o: usize) -> Option<u32> { be32u(b, o as u64).map(|v| v as u32) }   // 位置 o の 32 ビット (ビッグエンディアン)。足りなければ None
-fn to_units(b: &[u8]) -> Vec<u16> { b.chunks_exact(2).map(|c| (c[0] as u16) << 8 | c[1] as u16).collect() }   // ビッグエンディアンの 16 ビットずつの並びにする (UTF-16 の列)
+fn to_units(b: &[u8]) -> Vec<u16> { b.as_chunks::<2>().0.iter().map(|c| (c[0] as u16) << 8 | c[1] as u16).collect() }   // ビッグエンディアンの 16 ビットずつの並びにする (UTF-16 の列)
 fn hex2(o: &mut String, v: u32) { const H: &[u8; 16] = b"0123456789abcdef"; o.push(H[(v >> 4 & 15) as usize] as char); o.push(H[(v & 15) as usize] as char); }
 /// colorrefHex (00 BB GG RR → #rrggbb)
 fn rgb(c: u32) -> String { let mut s = String::with_capacity(7); s.push('#'); hex2(&mut s, c & 255); hex2(&mut s, (c >> 8) & 255); hex2(&mut s, (c >> 16) & 255); s }
@@ -37,7 +37,7 @@ impl J {
             match c {
                 0x22 => self.s("\\\""),
                 0x5c => self.s("\\\\"),
-                0..=0x1f | 0xd800..=0xdfff => { let _ = self.s(&format!("\\u{:04x}", c)); }
+                0..=0x1f | 0xd800..=0xdfff => { let _ = self.s(&format!("\\u{c:04x}")); }
                 0x20..=0x7f => self.0.push(c as u8),
                 _ => { let ch = char::from_u32(c as u32).unwrap(); let mut buf = [0u8; 4]; self.0.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes()); }
             }
@@ -76,7 +76,7 @@ fn get(m: Option<&Vec<(u32, u32)>>, id: u32) -> Option<u32> { m.and_then(|m| m.i
 #[derive(Clone, PartialEq, Default)]
 struct Look { bold: bool, italic: bool, size_pt: Option<f64>, font: Option<u32>, underline: Option<u32>, color: Option<u32>, baseline: Option<i32>, emphasis: Option<bool>, sx: Option<u32>, sy: Option<u32> }
 const ATTR_ON: u32 = 0x8000_0000;
-fn flag_on(flags: u32, shift: u32) -> bool { flags & ATTR_ON != 0 && ((flags >> shift) & 3) % 3 != 0 }   // 属性の旗が立っていて、shift の位置の 2 ビットが 0・3 以外か
+fn flag_on(flags: u32, shift: u32) -> bool { flags & ATTR_ON != 0 && !((flags >> shift) & 3).is_multiple_of(3) }   // 属性の旗が立っていて、shift の位置の 2 ビットが 0・3 以外か
 fn char_style(raw: Option<&Vec<(u32, u32)>>) -> Look {   // 文字の属性の表 (番号, 値) から Look (太字・斜体・大きさ pt・書体・下線・色・基準線) を作る。属性が有効の印 (ATTR_ON) が無ければ大きさ以降は読まない
     let mut s = Look::default();
     let Some(raw) = raw else { return s; };
@@ -85,15 +85,15 @@ fn char_style(raw: Option<&Vec<(u32, u32)>>) -> Look {   // 文字の属性の�
     let g = |k: u32| if on { get(Some(raw), k) } else { None };
     if flag_on(flags, 26) { s.bold = true; }
     if flag_on(flags, 28) { s.italic = true; }
-    if let Some(size) = g(2) { if size > 0 { s.size_pt = Some(jsround((size as f64 / 35.2778) * 2.0) / 2.0); } }
-    if let Some(f) = g(3) { if f != 0xffff { s.font = Some(f); } }
-    if let Some(ul) = g(13) { if ul > 0 && ul != 0xffff && flags & 0x10 != 0 { s.underline = Some(ul); } }
-    if let Some(c) = g(15) { if c != 0xffff_ffff && c != 0 { s.color = Some(c); } }
-    if let Some(bl) = g(19) { if flags & 0x1000 != 0 { let v = if bl & 0x8000 != 0 { (bl & 0xffff) as i32 - 0x10000 } else { (bl & 0xffff) as i32 }; if v != 0 { s.baseline = Some(v); } } }
+    if let Some(size) = g(2) && size > 0 { s.size_pt = Some(jsround((size as f64 / 35.2778) * 2.0) / 2.0); }
+    if let Some(f) = g(3) && f != 0xffff { s.font = Some(f); }
+    if let Some(ul) = g(13) && ul > 0 && ul != 0xffff && flags & 0x10 != 0 { s.underline = Some(ul); }
+    if let Some(c) = g(15) && c != 0xffff_ffff && c != 0 { s.color = Some(c); }
+    if let Some(bl) = g(19) && flags & 0x1000 != 0 { let v = if bl & 0x8000 != 0 { (bl & 0xffff) as i32 - 0x10000 } else { (bl & 0xffff) as i32 }; if v != 0 { s.baseline = Some(v); } }
     if flags & ATTR_ON != 0 && ((flags >> 24) & 3) >= 2 { s.emphasis = Some(((flags >> 24) & 3) == 2); }
     let (sx, sy) = (g(4), g(5));
-    if let Some(v) = sx { if v > 0 && v != 100 && v <= 400 { s.sx = Some(v); } }
-    if let Some(v) = sy { if v > 0 && v != 100 && v <= 400 { s.sy = Some(v); } }
+    if let Some(v) = sx && v > 0 && v != 100 && v <= 400 { s.sx = Some(v); }
+    if let Some(v) = sy && v > 0 && v != 100 && v <= 400 { s.sy = Some(v); }
     s
 }
 fn w_look(j: &mut J, s: &Look) {   // Look を JSON にする (既定の値は鍵ごと出さない)
@@ -230,8 +230,8 @@ fn row_lines(x0: u32, rules: &[Rule], kinds: Option<&Vec<(Kind, KindC)>>) -> Opt
 fn line_starts(b: &[u8], body_units: i64) -> Option<LineMark> {
     if b.len() < 2 { return None; }
     let tag = be16(b, 0)?;
-    let head: usize = match tag { 0x0802 => 10, 0x0900 | 0x0901 | 0x0902 | 0x0903 => 14, 0x0905 | 0x0906 | 0x0908 | 0x0909 | 0x090b | 0x090d | 0x090e | 0x0912 | 0x0913 => 18, _ => return None };
-    if b.len() < head || (b.len() - head) % 4 != 0 { return None; }
+    let head: usize = match tag { 0x0802 => 10, 0x0900..=0x0903 => 14, 0x0905 | 0x0906 | 0x0908 | 0x0909 | 0x090b | 0x090d | 0x090e | 0x0912 | 0x0913 => 18, _ => return None };
+    if b.len() < head || !(b.len() - head).is_multiple_of(4) { return None; }
     let a = if head >= 14 { be32(b, head - 12).map(|v| v as i64) } else { None };
     let limit = body_units + 17;
     let mut starts = Vec::new();
@@ -263,14 +263,14 @@ impl<'a> B<'a> {
     }
     fn style_at(&mut self, i: i64) -> Look {   // 字の位置 i の書式を見た目 (Look) にする。段落書式の先頭の記録 (1・2) の段落は、字の大きさの目印 (7.001 pt) を足す
         let mut l = self.style_at0(i);
-        if let Some(sz) = self.sz_over { if l.size_pt.is_none() { l.size_pt = Some(sz); } }
+        if let Some(sz) = self.sz_over && l.size_pt.is_none() { l.size_pt = Some(sz); }
         l
     }
     fn style_at0(&mut self, i: i64) -> Look {   // 字の位置 i の書式を見た目 (Look) にする (直前と同じ書式なら引き直さない)
         let raw = self.at.at(i);
         let Some(m) = raw else { return Look::default(); };
-        let key = m as *const Vec<(u32, u32)>;
-        if let Some((k, l)) = &self.look_of { if *k == key { return l.clone(); } }
+        let key = std::ptr::from_ref::<Vec<(u32, u32)>>(m);
+        if let Some((k, l)) = &self.look_of && *k == key { return l.clone(); }
         let l = char_style(raw);
         self.look_of = Some((key, l.clone()));
         l
@@ -354,7 +354,7 @@ impl<'a> B<'a> {
                     let Some(qi) = self.g.rows[pv].cells.iter().position(|x| x.left == l && x.right == rt) else { continue; };
                     let x = l as i64 + 1;
                     if self.g.rows[ab].lines.as_ref().unwrap().below.iter().any(|s| s.0 <= x && x < s.1) { continue; }
-                    let h = head.iter().find(|e| e.0 == (pv, qi)).map(|e| e.1).unwrap_or((pv, qi));
+                    let h = head.iter().find(|e| e.0 == (pv, qi)).map_or((pv, qi), |e| e.1);
                     self.g.rows[r].cells[ci].up = true;
                     let hc = &mut self.g.rows[h.0].cells[h.1];
                     hc.rows = Some(hc.rows.unwrap_or(1) + 1);
@@ -366,16 +366,15 @@ impl<'a> B<'a> {
         }
     }
     fn close_table(&mut self) {   // いまの行と表を閉じて出す
-        if let Some(r) = self.row.take() {
-            if !self.g.rows[r].cells.is_empty() { let t = self.table_or_new(); self.g.tables[t].rows.push(r); }
-        }
+        if let Some(r) = self.row.take()
+            && !self.g.rows[r].cells.is_empty() { let t = self.table_or_new(); self.g.tables[t].rows.push(r); }
         if let Some(t) = self.table.take() { self.push_table(t); }
     }
     fn flush_para(&mut self, force: bool) {   // 作りかけの段落を確定して足す (force でなければ空は捨てる)。行・表の中なら配置や字下げを外してセルの段落にする
         self.break_pending = false;
         if !force && self.para.runs.is_empty() { return; }
         let mut p = std::mem::replace(&mut self.para, new_para());
-        if let Some(lm) = self.breaks { if self.last_unit >= lm.end { p.free = true; } }
+        if let Some(lm) = self.breaks && self.last_unit >= lm.end { p.free = true; }
         p.align = self.para_align.take().unwrap_or(self.align);
         let (i, f) = self.para_fmt.take().unwrap_or((self.indent.clone(), self.feed.clone()));
         p.indent = i; p.feed = f;
@@ -396,9 +395,8 @@ impl<'a> B<'a> {
     }
     fn close_row(&mut self) {   // いまの段落を出し、行を表に足して閉じる
         self.flush_para(false);
-        if let Some(r) = self.row.take() {
-            if !self.g.rows[r].cells.is_empty() { let t = self.table_or_new(); self.g.tables[t].rows.push(r); }
-        }
+        if let Some(r) = self.row.take()
+            && !self.g.rows[r].cells.is_empty() { let t = self.table_or_new(); self.g.tables[t].rows.push(r); }
     }
 }
 
@@ -413,7 +411,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
     let mut fit: Option<u32> = None;
     let mut prev_ctx = false;
     let mut tcy_pending = false;
-    for t in tokens.chunks_exact(7) {
+    for t in tokens.as_chunks::<7>().0 {
         let (kind, start) = (t[0], t[1] as i64);
         let is_rec = kind == 2;
         let cls = if is_rec { t[3] } else { u32::MAX };
@@ -491,7 +489,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
             let (ts, a, bb, te) = (t[2] as usize, t[3], t[4], t[5] as usize);
             let text = &units[ts..te];
             if bb == 0x82 {
-                if let Some(last) = b.para.runs.last_mut() { if last.anchor.is_none() && !last.line_break { last.ruby = if text.is_empty() { None } else { Some(text.to_vec()) }; } }
+                if let Some(last) = b.para.runs.last_mut() && last.anchor.is_none() && !last.line_break { last.ruby = if text.is_empty() { None } else { Some(text.to_vec()) }; }
             } else if !(a == 1 && bb == 0) {
                 // 【追加 0.11042】行の頭にある物 (段落番号の「１」など) の前で行が始まるときは、その物の前で行を区切る (段落の頭なら区切らない)。
                 // 0.11041 までは区切りを次の文字まで持ち越したので、物と後ろの文字の間で改行していた (公告の「１」と「業務概要」が別の行)
@@ -714,24 +712,23 @@ pub(crate) fn page_setup(b: &[u8], j: &mut J, hdr: Option<&[u8]>) -> bool {
             if let Some((f, next)) = g2 {
                 for k in 0..4 { if let Some(v) = f[3 + k] { margins[k] = v; } }
                 if let Some(v) = f[7] { col_gap = Some(v); }
-                if let Some(&m) = p.get(next) {
-                    if m & 0x08 == 0 {
+                if let Some(&m) = p.get(next)
+                    && m & 0x08 == 0 {
                         let mut i = next + 1;
                         if m & 1 != 0 { if let Some(v) = be32(p, i) { page_start = Some(v as i32); } i += 4; }
-                        if m & 2 != 0 { if let Some(&v) = p.get(i) { if (1..=3).contains(&v) { columns = Some(v as u32 + 1); } } i += 1; }
+                        if m & 2 != 0 { if let Some(&v) = p.get(i) && (1..=3).contains(&v) { columns = Some(v as u32 + 1); } i += 1; }
                         if m & 4 != 0 { i += 1; }
                         if m & 0x10 != 0 { vertical = p.get(i) == Some(&1); i += 1; }
-                        if m & 0x40 != 0 && m & 0x20 == 0 { if let Some(v) = be16(p, i) { col_gap3 = Some(v); } }
+                        if m & 0x40 != 0 && m & 0x20 == 0 && let Some(v) = be16(p, i) { col_gap3 = Some(v); }
                     }
-                }
             }
         } else if tag == 0x100b {
-            if let Some((f, _)) = group(p, 0, [1, 2, 1, 0, 1, 0, 1, 2]) { if let Some(v) = f[7] { if v > 0 { half_chars = v; } } }
+            if let Some((f, _)) = group(p, 0, [1, 2, 1, 0, 1, 0, 1, 2]) && let Some(v) = f[7] && v > 0 { half_chars = v; }
         } else if tag == 0x100d {
-            if !p.is_empty() && p[0] & 2 != 0 { if let Some(v) = be16(p, if p[0] & 1 != 0 { 2 } else { 1 }) { if v > 0 { lines = v; } } }
+            if !p.is_empty() && p[0] & 2 != 0 && let Some(v) = be16(p, if p[0] & 1 != 0 { 2 } else { 1 }) && v > 0 { lines = v; }
         } else if tag == 0x1006 && !p.is_empty() {
-            if p[0] & 1 != 0 { if let Some(v) = be32(p, 1) { if v > 0 { font = v; } } }
-            if p[0] & 2 != 0 { if let Some(v) = be16(p, if p[0] & 1 != 0 { 5 } else { 1 }) { default_font = Some(v); } }
+            if p[0] & 1 != 0 && let Some(v) = be32(p, 1) && v > 0 { font = v; }
+            if p[0] & 2 != 0 && let Some(v) = be16(p, if p[0] & 1 != 0 { 5 } else { 1 }) { default_font = Some(v); }
         } else if (tag & 0xf0ff) == 0x3006 && (1..=9).contains(&(tag >> 8 & 15)) && p.len() >= 3 && p[0] == 3 {
             let k = tag >> 8 & 15;
             let m = p[2];
@@ -742,7 +739,7 @@ pub(crate) fn page_setup(b: &[u8], j: &mut J, hdr: Option<&[u8]>) -> bool {
             if m & 4 == 0 && m & 8 != 0 { dist = be16(p, jx).unwrap_or(0); }
             if on && m & 4 == 0 {
                 headers.retain(|h| h.0 != k);
-                let al = header_align.iter().find(|e| e.0 == k).map(|e| e.1).unwrap_or(0);
+                let al = header_align.iter().find(|e| e.0 == k).map_or(0, |e| e.1);
                 headers.push((k, al, dist as f64 / 100.0));
             }
         } else if (tag & 0xf0ff) == 0x3007 && (1..=9).contains(&(tag >> 8 & 15)) && p.len() >= 4 && p[1] & 0x20 != 0 {
@@ -855,7 +852,7 @@ pub(crate) fn footnotes(b: &[u8], j: &mut J) {
         for (_, data) in list.iter().take(16) {
             let Some((units, st)) = text_sub(data) else { continue; };
             let mut s0 = 0usize;
-            for t in tokens_of(&units).chunks_exact(7) {
+            for t in tokens_of(&units).as_chunks::<7>().0 {
                 if t[0] != 3 || t[2] != 0x0d || count >= 4096 { continue; }
                 let e = t[1] as usize;
                 let mut g = build(&units[s0.min(e)..e], At { st: &st, off: s0 as i64 }, None);
@@ -927,8 +924,8 @@ fn box_styles(b: &[u8]) -> Vec<BoxStyle> {   // 囲みの様式の記録 (0x0201
             while q + 4 <= end {
                 let t = be16(b, q).unwrap_or(0);
                 let l = be16(b, q + 2).unwrap_or(0) as usize;
-                if let Some(st) = out.last_mut() {
-                    if q + 4 + l <= end {
+                if let Some(st) = out.last_mut()
+                    && q + 4 + l <= end {
                         if t == 0x6006 && l >= 1 {
                             let f = b[q + 4];
                             let mut p = q + 5;
@@ -958,7 +955,6 @@ fn box_styles(b: &[u8]) -> Vec<BoxStyle> {   // 囲みの様式の記録 (0x0201
                             if f & 2 != 0 && at + 2 <= q + 4 + l { st.line = be16(b, at); }
                         }
                     }
-                }
                 q += 4 + l;
             }
             if let Some(st) = out.last_mut() {
@@ -1040,7 +1036,7 @@ pub(crate) fn text_boxes(text: &[u8], style: &[u8], frame: &[u8], j: &mut J, sho
         }
         let s = styles.get(i);
         j.s(",\"pad\":[");
-        let pad = s.map(|s| s.pad).unwrap_or([200, 200, 100, 100]);
+        let pad = s.map_or([200, 200, 100, 100], |s| s.pad);
         for (k, v) in pad.iter().enumerate() { if k > 0 { j.s(","); } j.int(*v as i64); }
         j.s("],\"vertical\":"); j.b(s.is_some_and(|s| s.vertical));
         j.s(",\"sizePt\":"); match s.and_then(|s| s.size) { Some(v) => j.num(jsround(v as f64 / 100.0 * 72.0 / 25.4 * 2.0) / 2.0), None => j.s("null") }
@@ -1109,8 +1105,8 @@ pub(crate) fn fonts(b: &[u8], j: &mut J) {
 
 /// 【jtdx_json】kind: 1 parseBlocks (a = DocumentText、b = LineMark)、2 pageSetup、3 headerTexts、4 frames、5 footnotes、6 background、
 /// 7 textBoxes (a = LayoutBoxText、b = LayoutBox、c = Frame)、8 fonts。結果は JSON (UTF-8)。返り値 0 = null (読めない)、1 = できた
-#[no_mangle]
-pub unsafe extern "C" fn jtdx_json(kind: u32, a: *const u8, al: usize, b: *const u8, bl: usize, c: *const u8, cl: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jtdx_json(kind: u32, a: *const u8, al: usize, b: *const u8, bl: usize, c: *const u8, cl: usize) -> u32 { unsafe {
     let (a, b, c) = (crate::bytes(a, al), crate::bytes(b, bl), crate::bytes(c, cl));
     // 部品のメモリーを先に伸ばしておく (段落・字の並びと JSON は入力のおよそ 10 倍まで。少しずつの memory.grow は V8 では遅い。lib.rs の reserve_heap)
     crate::reserve_heap((al + bl + cl).saturating_mul(12) + (1 << 16));
@@ -1129,4 +1125,4 @@ pub unsafe extern "C" fn jtdx_json(kind: u32, a: *const u8, al: usize, b: *const
     if !ok { return 0; }
     crate::set_result(j.0);
     1
-}
+}}

@@ -4,7 +4,7 @@
 use crate::{bytes, set_result, OUT_F64};
 
 #[link(wasm_import_module = "env")]
-extern "C" { fn js_pow(x: f64, y: f64) -> f64; }
+unsafe extern "C" { fn js_pow(x: f64, y: f64) -> f64; }
 
 // ---- JPEG XL のコードストリームの SizeHeader ----
 struct Bits<'a> { b: &'a [u8], p: usize }
@@ -24,8 +24,8 @@ const JXL_DIM: [(f64, u32); 4] = [(1.0, 9), (1.0, 13), (1.0, 18), (1.0, 30)];
 const JXL_RATIO: [(f64, f64); 7] = [(1.0, 1.0), (12.0, 10.0), (4.0, 3.0), (3.0, 2.0), (16.0, 9.0), (5.0, 4.0), (2.0, 1.0)];
 
 /// 0 = 読めた ([幅, 高さ])、1 = 印 (FF 0A) が無い、2 = 途中で切れている
-#[no_mangle]
-pub unsafe extern "C" fn jxl_size(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jxl_size(data: *const u8, len: usize) -> u32 { unsafe {
     let cs = bytes(data, len);
     if cs.len() < 2 || cs[0] != 0xFF || cs[1] != 0x0A { return 1; }
     let mut r = Bits { b: &cs[2..], p: 0 };
@@ -37,7 +37,7 @@ pub unsafe extern "C" fn jxl_size(data: *const u8, len: usize) -> u32 {
         Some((width, height))
     };
     match f(&mut r) { Some((w, h)) => { OUT_F64 = vec![w, h]; 0 } None => 2 }
-}
+}}
 
 /// JPEG XL の箱の形をたどり、コードストリームの頭 (64 バイト) を集める。state は JS が持つ f64 × 12 (始めは全部 0)。
 /// data は前に頼んだ所を読んだバイト列。返す値と f64 の置き場:
@@ -45,8 +45,8 @@ pub unsafe extern "C" fn jxl_size(data: *const u8, len: usize) -> u32 {
 ///   4 = jxlp の中身 [位置, 終わり] を読んで集めに足し、次を呼ぶ、5 = 集めたものをつないで使う、
 ///   -1 = jxlp と jxlc が混ざっている、-2 = jxlp が短い、-3 = 最後の jxlp の後に jxlp、-4 = 通し番号が違う ([あるはずの番号, あった番号])、
 ///   -5 = コードストリームが見つからない
-#[no_mangle]
-pub unsafe extern "C" fn jxl_boxes(state: *mut f64, data: *const u8, len: usize, fsize: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jxl_boxes(state: *mut f64, data: *const u8, len: usize, fsize: f64) -> i32 { unsafe {
     const HEAD: f64 = 64.0;
     let s = std::slice::from_raw_parts_mut(state, 12);
     // s: [段, at, got, next, last, n, size, head, end]
@@ -104,11 +104,11 @@ pub unsafe extern "C" fn jxl_boxes(state: *mut f64, data: *const u8, len: usize,
             }
         }
     }
-}
+}}
 
 /// JPEG XR の IFD。0 = 読めた ([幅, 高さ, 画素の形式の番号 (無ければ -1), 符号列の位置 (無ければ -1)])、1 = 短すぎる、2 = IFD の位置が壊れている、3 = 大きさが無い
-#[no_mangle]
-pub unsafe extern "C" fn jxr_head(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jxr_head(data: *const u8, len: usize) -> u32 { unsafe {
     let u = bytes(data, len);
     if u.len() < 8 { return 1; }
     let r32 = |a: usize| u32::from_le_bytes([u[a], u[a + 1], u[a + 2], u[a + 3]]);
@@ -131,18 +131,18 @@ pub unsafe extern "C" fn jxr_head(data: *const u8, len: usize) -> u32 {
     if w == 0 || h == 0 { return 3; }
     OUT_F64 = vec![w as f64, h as f64, fmt, off];
     0
-}
+}}
 
 /// JPEG XR の符号列の頭 (WMPHOTO) の幅・高さ。1 = 読めた ([幅, 高さ])、0 = 読めない
-#[no_mangle]
-pub unsafe extern "C" fn jxr_cs_size(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jxr_cs_size(data: *const u8, len: usize) -> u32 { unsafe {
     let cs = bytes(data, len);
     if cs.len() < 20 || &cs[..8] != b"WMPHOTO\0" || (cs[8] >> 4) != 1 { return 0; }
     let r16 = |a: usize| u16::from_be_bytes([cs[a], cs[a + 1]]) as f64;
     let r32 = |a: usize| u32::from_be_bytes([cs[a], cs[a + 1], cs[a + 2], cs[a + 3]]) as f64;
     OUT_F64 = if cs[10] & 0x80 != 0 { vec![r16(12) + 1.0, r16(14) + 1.0] } else { vec![r32(12) + 1.0, r32(16) + 1.0] };
     1
-}
+}}
 
 // ---- JPEG XR の画素の形式から 8 ビットの RGBA へ ----
 const CF_Y_ONLY: u32 = 0; const CF_YUV_420: u32 = 1; const CF_YUV_422: u32 = 2; const CF_YUV_444: u32 = 3;
@@ -160,13 +160,13 @@ fn half(h: u32) -> f64 {   // 16 ビット浮動小数を数にする
     s * (1.0 + f / 1024.0) * (2f64).powi(e - 15)
 }
 fn js_round(x: f64) -> f64 { let r = x.floor(); if x - r >= 0.5 { r + 1.0 } else { r } }   // JS の Math.round と同じ丸め
-fn to8(v: f64) -> u8 { js_round((if v != v { 0.0 } else if v <= 0.0 { 0.0 } else if v >= 1.0 { 1.0 } else { v }) * 255.0) as u8 }   // 0〜1 の値を 0〜255 の 1 バイトにする (NaN は 0)
+fn to8(v: f64) -> u8 { js_round((if v.is_nan() { 0.0 } else if v <= 0.0 { 0.0 } else if v >= 1.0 { 1.0 } else { v }) * 255.0) as u8 }   // 0〜1 の値を 0〜255 の 1 バイトにする (NaN は 0)
 
 /// px は jxr_decode の画素。info は [幅, 高さ, stride, bpp, ch, cf, bd, grBit, bw]。RESULT に RGBA (幅 × 高さ × 4)。
 /// 返す値: 0〜3 = できた (1 の位 = 透明がある、2 の位 = 灰色)、-1 = YUV のまま、-2 = 深さが対応外 (bd)、-3 = 形式が壊れている、
 /// -4 = 色の形式が対応外 (cf)、-5 = 画素の外を読んだ (JS の DataView の RangeError)
-#[no_mangle]
-pub unsafe extern "C" fn jxr_rgba(data: *const u8, len: usize, info: *const f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jxr_rgba(data: *const u8, len: usize, info: *const f64) -> i32 { unsafe {
     let px = bytes(data, len);
     let i = std::slice::from_raw_parts(info, 9);
     let (w, h, stride, bpp, ch, cf, bd, gr, bw) = (i[0] as usize, i[1] as usize, i[2] as usize, i[3], i[4] as i64, i[5] as u32, i[6] as u32, i[7] as u32, i[8]);
@@ -274,4 +274,4 @@ pub unsafe extern "C" fn jxr_rgba(data: *const u8, len: usize, info: *const f64)
     }
     set_result(out);
     (if alpha_seen { 1 } else { 0 }) | (if gray { 2 } else { 0 })
-}
+}}

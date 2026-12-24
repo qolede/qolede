@@ -55,7 +55,7 @@ fn esc(o: &mut String, s: &str) {   // XML の特別な字を置き換えて足�
 }
 fn f(v: f64) -> String {   // 数を小数 2 桁までの文字に
     let r = (v * 100.0).round() / 100.0;
-    if r == r.trunc() { format!("{}", r as i64) } else { format!("{}", r) }
+    if r == r.trunc() { format!("{}", r as i64) } else { format!("{r}") }
 }
 
 // ---- PNG ----------------------------------------------------------------------------------------------------------------
@@ -149,10 +149,10 @@ impl St {
         let id = self.ids;
         let _ = write!(self.defs, "<pattern id=\"pp{}\" patternUnits=\"userSpaceOnUse\" width=\"8\" height=\"8\"><rect width=\"8\" height=\"8\" fill=\"{}\"/><path fill=\"{}\" d=\"", id, hex(self.bg), hex(self.fg));
         for (y, row) in p.iter().enumerate() {
-            for x in 0..8 { if row & (0x80 >> x) != 0 { let _ = write!(self.defs, "M{} {}h1v1h-1z", x, y); } }
+            for x in 0..8 { if row & (0x80 >> x) != 0 { let _ = write!(self.defs, "M{x} {y}h1v1h-1z"); } }
         }
         self.defs.push_str("\"/></pattern>");
-        format!("url(#pp{})", id)
+        format!("url(#pp{id})")
     }
     /// 塗り方 (verb 0 枠、1 塗り (ペンの模様)、2 消し (背景の模様)、3 反転、4 塗り (塗りの模様)) の属性
     fn attrs(&mut self, verb: u32, closed: bool) -> String {
@@ -163,17 +163,17 @@ impl St {
                 let _ = closed;
                 format!("fill=\"none\" stroke=\"{}\" stroke-width=\"{}\"", s, f(((self.pen.0 + self.pen.1) as f64 / 2.0).max(self.minw)))
             }
-            1 => { let s = match self.pen_pat { Some(p) => self.pattern(p), None => hex(self.fg) }; format!("fill=\"{}\"", s) }
-            2 => { let s = match self.bk_pat { Some(p) => self.pattern(p), None => hex(self.bg) }; format!("fill=\"{}\"", s) }
+            1 => { let s = match self.pen_pat { Some(p) => self.pattern(p), None => hex(self.fg) }; format!("fill=\"{s}\"") }
+            2 => { let s = match self.bk_pat { Some(p) => self.pattern(p), None => hex(self.bg) }; format!("fill=\"{s}\"") }
             3 => "fill=\"#000\" style=\"mix-blend-mode:difference\"".into(),
-            _ => { let s = match (self.fill_col, self.fill_pat) { (Some(c), _) => hex(c), (None, Some(p)) => self.pattern(p), _ => hex(self.fg) }; format!("fill=\"{}\"", s) }
+            _ => { let s = match (self.fill_col, self.fill_pat) { (Some(c), _) => hex(c), (None, Some(p)) => self.pattern(p), _ => hex(self.fg) }; format!("fill=\"{s}\"") }
         }
     }
     fn draw(&mut self, s: &str) {   // 切り抜きと原点を付けて SVG に足す
-        let c = self.clip.map(|i| format!(" clip-path=\"url(#pc{})\"", i)).unwrap_or_default();
+        let c = self.clip.map_or_default(|i| format!(" clip-path=\"url(#pc{i})\""));
         if self.origin != (0, 0) { let _ = write!(self.body, "<g{} transform=\"translate({} {})\">{}</g>", c, -self.origin.0, -self.origin.1, s); }
         else if c.is_empty() { self.body.push_str(s); }
-        else { let _ = write!(self.body, "<g{}>{}</g>", c, s); }
+        else { let _ = write!(self.body, "<g{c}>{s}</g>"); }
     }
 }
 
@@ -503,7 +503,7 @@ pub fn to_svg(b: &[u8]) -> Option<String> {
                         let mut d = String::new();
                         for (i, p) in st.poly.iter().enumerate() { let _ = write!(d, "{}{} {}", if i == 0 { "M" } else { "L" }, f(p.0 as f64 + dx), f(p.1 as f64 + dy)); }
                         if verb != 0 || closed { d.push('Z'); }
-                        let s = format!("<path d=\"{}\" {} stroke-linejoin=\"miter\"/>", d, a);
+                        let s = format!("<path d=\"{d}\" {a} stroke-linejoin=\"miter\"/>");
                         st.draw(&s);
                     }
                 }

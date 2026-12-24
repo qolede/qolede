@@ -3,9 +3,9 @@
 // (その前の TypeScript は tests/unit/ref/crc32-ts.ts)。値は同じ。
 
 /// crc (前の続き。初めは 0) に data を足した CRC-32
-#[no_mangle]
-pub unsafe extern "C" fn crc32_update(crc: u32, data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn crc32_update(crc: u32, data: *const u8, len: usize) -> u32 { unsafe {
     let mut h = crc32fast::Hasher::new_with_initial(crc);
     h.update(crate::bytes(data, len));
     h.finalize()
-}
+}}

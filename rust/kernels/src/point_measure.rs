@@ -6,11 +6,11 @@ use crate::jsutil::js_to_fixed;
 use crate::{set_result, text_clear, text_push, OUT_F64};
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_acos(x: f64) -> f64;   // JS の Math.acos を呼ぶ
 }
 type V3 = [f64; 3];
-unsafe fn f64s<'a>(p: *const f64, n: usize) -> &'a [f64] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }
+unsafe fn f64s<'a>(p: *const f64, n: usize) -> &'a [f64] { unsafe { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }}
 fn sub(a: V3, b: V3) -> V3 { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
 fn len(v: V3) -> f64 { hypot3(v[0], v[1], v[2]) }
 
@@ -69,9 +69,9 @@ fn fmt(v: f64, digits: usize) -> String { if v.is_finite() { ja_fmt(v, 0, digits
 
 /// 測った点から結果の項目 (名前・値) を作る。kind 0 点・1 距離・2 角度・3 面積・4 折れ線。p は x, y, z の並び (原点からの差)、org は原点、ft は単位がフィートか。
 /// OUT_TEXT に「名前\n値\n…」、OUT_F64 に数のままの値 (1: 斜距離・水平・高低差・勾配 (無ければ NaN)、2: 3D の角・水平の角、3: 水平の面積・斜めの面積・周長・水平の周長、4: 延長・水平の延長)
-#[no_mangle]
-pub unsafe extern "C" fn point_measure(kind: u32, p: *const f64, n: usize, ox: f64, oy: f64, oz: f64, ft: i32) {
-    let v: Vec<V3> = f64s(p, n).chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn point_measure(kind: u32, p: *const f64, n: usize, ox: f64, oy: f64, oz: f64, ft: i32) { unsafe {
+    let v: Vec<V3> = f64s(p, n).as_chunks::<3>().0.iter().map(|c| [c[0], c[1], c[2]]).collect();
     let at = |i: usize| v.get(i).copied().unwrap_or([f64::NAN; 3]);
     let u = if ft != 0 { " ft" } else { " m" };
     let mut t = String::new();
@@ -114,11 +114,11 @@ pub unsafe extern "C" fn point_measure(kind: u32, p: *const f64, n: usize, ox: f
     text_clear();
     text_push(&t);
     OUT_F64 = o;
-}
+}}
 
 /// 結果の一覧を CSV に。s は UTF-8 で「単位\0」の後、結果ごとに「種類の名前\0値の文\0」。c は結果ごとの点の数、p は点の並び。RESULT に UTF-8
-#[no_mangle]
-pub unsafe extern "C" fn point_measure_csv(s: *const u8, sn: usize, c: *const f64, cn: usize, p: *const f64, pn: usize, ox: f64, oy: f64, oz: f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn point_measure_csv(s: *const u8, sn: usize, c: *const f64, cn: usize, p: *const f64, pn: usize, ox: f64, oy: f64, oz: f64) { unsafe {
     let all = String::from_utf8_lossy(crate::bytes(s, sn));
     let mut it = all.split('\0');
     let q = |s: &str| if s.contains(['"', ',', '\n', '\r']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s.to_string() };
@@ -130,15 +130,15 @@ pub unsafe extern "C" fn point_measure_csv(s: *const u8, sn: usize, c: *const f6
         o.push_str(&format!("{},{},{},{}\r\n", i + 1, kind, q(vals), q(&xs.join(" ; "))));
     }
     set_result(o.into_bytes());
-}
+}}
 
 /// 残した点 (keep が 0 でない) の広がり。pos は f32 の x, y, z。OUT_F64 に [最小 x, y, z, 最大 x, y, z] (残した点が無ければ空)
-#[no_mangle]
-pub unsafe extern "C" fn point_kept_box(pos: *const f32, keep: *const u8, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn point_kept_box(pos: *const f32, keep: *const u8, n: usize) { unsafe {
     let (p, k): (&[f32], &[u8]) = if n == 0 { (&[], &[]) } else { (std::slice::from_raw_parts(pos, n * 3), std::slice::from_raw_parts(keep, n)) };
     let (mut mn, mut mx) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-    for (q, _) in p.chunks_exact(3).zip(k).filter(|x| *x.1 != 0) {
+    for (q, _) in p.as_chunks::<3>().0.iter().zip(k).filter(|x| *x.1 != 0) {
         for a in 0..3 { let v = q[a] as f64; if v < mn[a] { mn[a] = v; } if v > mx[a] { mx[a] = v; } }
     }
     OUT_F64 = if mx[0] >= mn[0] { mn.iter().chain(&mx).copied().collect() } else { Vec::new() };
-}
+}}

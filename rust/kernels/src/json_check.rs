@@ -68,9 +68,8 @@ fn unescape(s: &[u8]) -> Option<Vec<u8>> {
             b'u' => {
                 let mut v = hex4(&s[i..])?;
                 i += 4;
-                if (0xD800..0xDC00).contains(&v) && s.get(i) == Some(&b'\\') && s.get(i + 1) == Some(&b'u') {
-                    if let Some(l) = hex4(&s[i + 2..]) { if (0xDC00..0xE000).contains(&l) { v = 0x10000 + ((v - 0xD800) << 10) + (l - 0xDC00); i += 6; } }
-                }
+                if (0xD800..0xDC00).contains(&v) && s.get(i) == Some(&b'\\') && s.get(i + 1) == Some(&b'u')
+                    && let Some(l) = hex4(&s[i + 2..]) && (0xDC00..0xE000).contains(&l) { v = 0x10000 + ((v - 0xD800) << 10) + (l - 0xDC00); i += 6; }
                 push_cp(&mut o, v);
             }
             _ => return None,
@@ -112,8 +111,8 @@ fn path_of(st: &[Frame]) -> Vec<u8> {
 /// 続けて、同じ名前のキーが無く 1 が立っているとき、置き換える数を文書の順に 6 つずつ:
 ///   [種類 (0 = 入れ物・1 = 数), 親の入れ物の番号, 入れ物: 自分の番号 / 数: 0, キーの位置 (配列なら -1), キーの長さ / 配列の番号, 字面の位置, 字面の長さ (入れ物: オブジェクトなら 1)]
 /// 入れ物の番号 1 は一番上。入れ物は、その中に置き換える数があるときだけ、数より前に出る
-#[no_mangle]
-pub unsafe extern "C" fn json_scan(p: *const u8, n: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn json_scan(p: *const u8, n: usize) -> i32 { unsafe {
     let s = bytes(p, n);
     text_clear();
     let long = long_num(s);
@@ -191,11 +190,11 @@ pub unsafe extern "C" fn json_scan(p: *const u8, n: usize) -> i32 {
     out[0] = dups; out[1] = a; out[2] = b;
     OUT_F64 = out;
     long as i32 | (bad as i32) << 1 | (top as i32) << 2
-}
+}}
 
 /// 読めない JSON の誤りの場所。p・n は UTF-16。OUT_F64 に [位置, 行, 桁] (誤りが無ければ空)
-#[no_mangle]
-pub unsafe extern "C" fn json_error(p: *const u16, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn json_error(p: *const u16, n: usize) { unsafe {
     let s: &[u16] = if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) };
     OUT_F64 = match find_error(s) {
         None => Vec::new(),
@@ -206,7 +205,7 @@ pub unsafe extern "C" fn json_error(p: *const u16, n: usize) {
             vec![at as f64, line as f64, col as f64]
         }
     };
-}
+}}
 fn find_error(s: &[u16]) -> Option<usize> {
     let n = s.len();
     let at = |i: usize| s.get(i).copied().unwrap_or(0xFFFF);
@@ -286,8 +285,8 @@ fn find_error(s: &[u16]) -> Option<usize> {
 }
 
 /// 正しい JSON を 2 字下げにする (文字列・数の字面は変えない)。p・n は UTF-8、budget は増やしてよい字数。RESULT に UTF-8。戻り値 0 = 上限を超えた
-#[no_mangle]
-pub unsafe extern "C" fn json_reindent(p: *const u8, n: usize, budget: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn json_reindent(p: *const u8, n: usize, budget: f64) -> i32 { unsafe {
     let s = bytes(p, n);
     let ws = |c: u8| matches!(c, 0x20 | 9 | 10 | 13);
     let mut o: Vec<u8> = Vec::with_capacity(n + n / 2);
@@ -323,4 +322,4 @@ pub unsafe extern "C" fn json_reindent(p: *const u8, n: usize, budget: f64) -> i
     if run < n { o.extend_from_slice(&s[run..]); }
     set_result(o);
     1
-}
+}}

@@ -115,7 +115,7 @@ impl Fmt {
     }
     fn apply_chp(&self, r: &mut Rec, buf: &[u8], s: f64, e: f64) {   // 文字の書式の命令 (範囲 s〜e) を記録 r に反映する
         let v = self.ops(buf, s, e);
-        for op in v[1..].chunks_exact(4) {
+        for op in v[1..].as_chunks::<4>().0 {
             let (a, b, c) = (op[1], op[2], op[3]);
             let t = op[0];
             if t == OP_B { let x = toggle(a, r.truthy("b")); r.set("b", V::B(x)); }
@@ -153,7 +153,7 @@ impl Fmt {
     fn apply_pap(&self, p: &mut Rec, buf: &[u8], s: f64, e: f64) {   // 段落の書式の命令 (範囲 s〜e) を記録 p に反映する
         let v = self.ops(buf, s, e);
         let pair = |a: f64, b: f64| V::Raw(format!("[{},{}]", num(a), num(b)));
-        for op in v[1..].chunks_exact(4) {
+        for op in v[1..].as_chunks::<4>().0 {
             let (a, b, c) = (op[1], op[2], op[3]);
             let t = op[0];
             let truth = a != 0.0 && !a.is_nan();
@@ -178,7 +178,7 @@ impl Fmt {
             else if t == OP_TBRC80 { p.set("tbrc80", pair(a, b)); }
             else if t == OP_TSETBRC {
                 let item = format!("[{},{},{}]", num(a), num(b), num(c));
-                let v = match p.get("tsetbrc") { Some(V::Raw(x)) => format!("{},{}]", &x[..x.len() - 1], item), _ => format!("[{}]", item) };
+                let v = match p.get("tsetbrc") { Some(V::Raw(x)) => format!("{},{}]", &x[..x.len() - 1], item), _ => format!("[{item}]") };
                 p.set("tsetbrc", V::Raw(v));
             }
             else if t == OP_TJC { p.set("tjc", V::N(a)); }
@@ -227,8 +227,8 @@ impl Table {
 /// 文字の FKP の数, (f0, f1, s, e, istd) …, 段落の FKP の数, (同じ) …, 箇条書きの段の数, (段落の書式の始め・終わり) …,
 /// Word 6.0 / 95 か, 2 バイトの単位 (fExtChar) か]。書体の印は 0 = 名前が無い、1 = 有る、2 = Symbol・Wingdings の類。
 /// 書式の位置: FKP は WordDocument、スタイル・箇条書きは表の流れ
-#[no_mangle]
-pub unsafe extern "C" fn doc_fmt_init(prm: *const f64, nprm: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn doc_fmt_init(prm: *const f64, nprm: usize) -> i32 { unsafe {
     let v = if nprm == 0 { &[][..] } else { std::slice::from_raw_parts(prm, nprm) };
     let mut c = Cur { v, i: 0 };
     let mut f = Fmt { mode: c.n() as u32, ..Default::default() };
@@ -258,20 +258,20 @@ pub unsafe extern "C" fn doc_fmt_init(prm: *const f64, nprm: usize) -> i32 {
     f.base.set("fA", if f.font(def0) { V::N(def0) } else { V::Null });
     f.base.set("fE", if f.font(def1) { V::N(def1) } else { V::Null });
     for (k, x) in [("spec", V::B(false)), ("pic", V::Null), ("istdC", V::N(0.0))] { f.base.set(k, x); }
-    *std::ptr::addr_of_mut!(FMT) = Some(f);
+    FMT = Some(f);
     0
-}
+}}
 
 /// 段落 (始め, 終わり) n 個の段落の書式と文字の書式を当てる (doc_fmt_init の後)。lvls が 1 なら箇条書きの段の字下げも返す。
 /// 出力 OUT_F64 = [文字の書式の数, (JSON の位置, 長さ) …, 段落の書式の数, (同じ) …, 段落の数, 段落ごとに (段落の書式, スタイルの文字の書式,
 /// 字句の数, (種類, a, b, 文字の書式, 書式の表の鍵) …), 箇条書きの段の数, (左の字下げ, 1 行目の字下げ。無ければ NaN) …]、JSON は RESULT。
 /// 【変更 0.9836】字句の種類 1 = ふつうの文字の続き (文字位置 a〜b)、2 = 1 文字ずつ見る文字 (位置 a)。本文の文字は doc_layout (KEEP) が残したもの。
 /// 書式の表の番号はこの呼び出しの中だけのもの。戻り値 -1 = 準備が無い
-#[no_mangle]
-pub unsafe extern "C" fn doc_paras(wp: *const u8, wl: usize, tp: *const u8, tl: usize, ranges: *const f64, n: usize, lvls: u32) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn doc_paras(wp: *const u8, wl: usize, tp: *const u8, tl: usize, ranges: *const f64, n: usize, lvls: u32) -> i32 { unsafe {
     let wd = bytes(wp, wl);
     let tbl = bytes(tp, tl);
-    let Some(f) = (*std::ptr::addr_of_mut!(FMT)).as_mut() else { return -1 };
+    let Some(f) = (*(&raw mut FMT)).as_mut() else { return -1 };
     let rg = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ranges, n * 2) };
     let pieces = std::mem::take(&mut f.pieces);
     let chpx = std::mem::take(&mut f.chpx);
@@ -304,9 +304,9 @@ pub unsafe extern "C" fn doc_paras(wp: *const u8, wl: usize, tp: *const u8, tl: 
     let mut r0_cache: HashMap<u64, Rec> = HashMap::new();
     let mut rinfo: HashMap<u64, (bool, bool)> = HashMap::new();   // 文字の書式の番号 → (記号 (sprmCSymbol) が有るか, 欧文の書体が Symbol などか)
     let info = |r: &Rec, f: &Fmt| { let a = r.num("fA"); (r.get("sym").is_some(), a >= 0.0 && (a as usize) < f.symbol.len() && f.symbol[a as usize]) };
-    let text: &[u16] = &*std::ptr::addr_of!(crate::doc::DOC_TEXT);
+    let text: &[u16] = &*(&raw const crate::doc::DOC_TEXT);
     let ext6 = f.ext6;
-    for r in rg.chunks_exact(2) {
+    for r in rg.as_chunks::<2>().0 {
         let (cs, ce) = (r[0], r[1]);
         let mark = if pieces.is_empty() { None } else { run_at(&papx, fc_of(ce)) };
         let pk = mark.map_or((0, 0, 0, false), |m| (m.s.to_bits(), m.e.to_bits(), m.istd.to_bits(), true));
@@ -314,7 +314,7 @@ pub unsafe extern "C" fn doc_paras(wp: *const u8, wl: usize, tp: *const u8, tl: 
             Some(&x) => x,
             None => {
                 let mut p = f.p_of_style(mark.map_or(0.0, |m| m.istd), tbl);
-                if let Some(m) = mark { if m.e > m.s { f.apply_pap(&mut p, wd, m.s, m.e); } }
+                if let Some(m) = mark && m.e > m.s { f.apply_pap(&mut p, wd, m.s, m.e); }
                 let istd = p.num("istd");
                 let ri = if istd != 0.0 && !istd.is_nan() { istd } else { 0.0 };
                 let r0 = f.r_of_style(ri, tbl);
@@ -412,10 +412,10 @@ pub unsafe extern "C" fn doc_paras(wp: *const u8, wl: usize, tp: *const u8, tl: 
     out.push(pt.at.len() as f64);
     for &(o, l) in &pt.at { out.extend_from_slice(&[o as f64, l as f64]); }
     out.extend_from_slice(&body);
-    *std::ptr::addr_of_mut!(crate::OUT_F64) = out;
+    *(&raw mut crate::OUT_F64) = out;
     set_result(blob);
     0
-}
+}}
 
 /// 【追加 0.9836】文字位置 cp〜lim の文字を、ふつうの文字の続き (1, 始め, 終わり) と 1 文字ずつ見る文字 (2, 位置, 0) に分けて body に足す。
 /// 1 文字ずつ見るのは 0x20 未満・ノーブレークスペース (Word 97)・記号の「(」・Symbol などの書体の文字・私用領域 F0xx・
@@ -446,8 +446,8 @@ fn tokens(body: &mut Vec<f64>, at: usize, text: &[u16], f: &Fmt, ext6: bool, rin
 
 /// セクション (用紙) の書式。prm = [指定の読み方, セクションの数, (終わりの文字位置, SEPX の位置) …]。
 /// 出力 OUT_F64 = セクションごとに [JSON の位置, 長さ, Word 6.0 / 95 のヘッダー・フッターの印 (無ければ NaN)]、JSON は RESULT
-#[no_mangle]
-pub unsafe extern "C" fn doc_sects(wp: *const u8, wl: usize, prm: *const f64, nprm: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn doc_sects(wp: *const u8, wl: usize, prm: *const f64, nprm: usize) -> i32 { unsafe {
     let wd = bytes(wp, wl);
     let v = if nprm == 0 { &[][..] } else { std::slice::from_raw_parts(prm, nprm) };
     let f = Fmt { mode: v.first().copied().unwrap_or(0.0) as u32, ..Default::default() };
@@ -465,7 +465,7 @@ pub unsafe extern "C" fn doc_sects(wp: *const u8, wl: usize, prm: *const f64, np
             let fcu = fc as usize;
             let cb = u16::from_le_bytes([wd[fcu], wd[fcu + 1]]) as f64;
             let ops = f.ops(wd, fc + 2.0, fc + 2.0 + cb);
-            for op in ops[1..].chunks_exact(4) {
+            for op in ops[1..].as_chunks::<4>().0 {
                 let (t, a) = (op[0], op[1]);
                 let key = if t == OP_PG_W { "pgW" } else if t == OP_PG_H { "pgH" } else if t == OP_M_L { "mL" } else if t == OP_M_R { "mR" } else if t == OP_M_T { "mT" }
                     else if t == OP_M_B { "mB" } else if t == OP_COLS { "cols" } else if t == OP_PITCH { "pitchRaw" } else if t == OP_CLM { "clm" }
@@ -482,7 +482,7 @@ pub unsafe extern "C" fn doc_sects(wp: *const u8, wl: usize, prm: *const f64, np
         out.extend_from_slice(&[blob.len() as f64, j.len() as f64, ihdt]);
         blob.extend_from_slice(j.as_bytes());
     }
-    *std::ptr::addr_of_mut!(crate::OUT_F64) = out;
+    *(&raw mut crate::OUT_F64) = out;
     set_result(blob);
     0
-}
+}}

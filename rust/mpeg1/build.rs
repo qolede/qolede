@@ -6,7 +6,7 @@ fn main() {   // C の部品を組み立てて結び付ける
     println!("cargo:rerun-if-changed=c/pl_mpeg.h");
     println!("cargo:rerun-if-changed=c/shim");
     let out = std::env::var("OUT_DIR").unwrap();
-    let obj = format!("{}/plm.o", out);
+    let obj = format!("{out}/plm.o");
     let clang = std::env::var("QD_CLANG").unwrap_or_else(|_| "clang".into());
     let st = Command::new(&clang)
         .args(["--target=wasm32-unknown-unknown", "-O3", "-ffreestanding", "-fno-builtin", "-nostdlib", "-Ic/shim",
@@ -14,5 +14,5 @@ fn main() {   // C の部品を組み立てて結び付ける
         .status()
         .expect("clang を起こせませんでした (QD_CLANG で名前を指定できます)");
     assert!(st.success(), "clang で c/plm.c を組めませんでした");
-    println!("cargo:rustc-link-arg={}", obj);
+    println!("cargo:rustc-link-arg={obj}");
 }

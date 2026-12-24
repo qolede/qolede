@@ -58,10 +58,8 @@ fn find(s: &[u8], w: &[u8], from: usize) -> Option<usize> {
     let last = s.len() - w.len();
     let mut i = from;
     while i <= last {
-        match s[i..=last].iter().position(|&c| c == w[0]) {
-            None => return None,
-            Some(k) => { i += k; if &s[i..i + w.len()] == w { return Some(i); } i += 1; }
-        }
+        {
+            let k = s[i..=last].iter().position(|&c| c == w[0])?; i += k; if &s[i..i + w.len()] == w { return Some(i); } i += 1; }
     }
     None
 }
@@ -95,9 +93,8 @@ fn unhash(s: &[u8]) -> Option<Vec<u8>> {
             out.extend_from_slice(&s[last..j]);
             let mut k = j;
             while k < e {
-                if s[k] == b'#' && k + 2 < e {
-                    if let (Some(a), Some(b)) = (hex(s[k + 1]), hex(s[k + 2])) { out.push((a * 16 + b) as u8); k += 3; continue; }
-                }
+                if s[k] == b'#' && k + 2 < e
+                    && let (Some(a), Some(b)) = (hex(s[k + 1]), hex(s[k + 2])) { out.push((a * 16 + b) as u8); k += 3; continue; }
                 out.push(s[k]);
                 k += 1;
             }
@@ -194,11 +191,9 @@ fn count_missing(s: &[u8], objs: &[FontObj]) -> u32 {
         let mut i = 0;
         while let Some(p) = find(b, b"/FontDescriptor", i) {
             let e = p + 15;
-            if let Some(q) = ws1(b, e) {
-                if let Some(d) = digits(b, q) {
-                    if ref_at(b, q, true) { type3.push(parse_num(&b[q..d]).to_bits()); break; }
-                }
-            }
+            if let Some(q) = ws1(b, e)
+                && let Some(d) = digits(b, q)
+                    && ref_at(b, q, true) { type3.push(parse_num(&b[q..d]).to_bits()); break; }
             i = p + 1;
         }
     }
@@ -304,13 +299,13 @@ fn scan(raw: &[u8], check: bool) -> Option<Vec<u8>> {   // PDF の中身を調�
 }
 
 /// PDF の事実を拾う (上の説明)。check が 0 でなければ先に %PDF- を確かめる (0 は試験の PdfFacts.scan)。状態 0 = できた、3 = PDF でない
-#[no_mangle]
-pub unsafe extern "C" fn pdf_facts(data: *const u8, len: usize, check: u32) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pdf_facts(data: *const u8, len: usize, check: u32) -> u32 { unsafe {
     match scan(crate::bytes(data, len), check != 0) {
         Some(v) => { crate::set_result(v); 0 }
         None => 3,
     }
-}
+}}
 
 // =================================================================================================
 // 【追加 0.9462】1 ページ目の見た目の大きさ (前の pdf-facts.ts の PdfFacts.pageSizeOf。標準PDFを「全体」で開くとき、幅に合わせるか
@@ -495,12 +490,11 @@ fn page_size(s: &[u8]) -> Option<(f64, f64)> {
     let mut i = 0;
     while let Some(p) = find(s, b"/Root", i) {
         i = p + 1;
-        if let Some(q) = ws1(s, p + 5) {
-            if ref_at(s, q, false) { let d1 = digits(s, q).unwrap(); let q2 = skip_ws(s, d1); root = Some((&s[q..d1], &s[q2..digits(s, q2).unwrap()])); }
-        }
+        if let Some(q) = ws1(s, p + 5)
+            && ref_at(s, q, false) { let d1 = digits(s, q).unwrap(); let q2 = skip_ws(s, d1); root = Some((&s[q..d1], &s[q2..digits(s, q2).unwrap()])); }
     }
     let mut catalog = root.and_then(|(n, g)| obj_of(s, n, g));
-    if catalog.is_none() { if let Some(c) = type_at(s, b"Catalog", 0) { catalog = Some(around(s, c)); } }
+    if catalog.is_none() && let Some(c) = type_at(s, b"Catalog", 0) { catalog = Some(around(s, c)); }
     let pages_ref = catalog.filter(|c| !c.is_empty()).and_then(|c| ref_of(c, b"/Pages"));
     if let Some(mut r) = pages_ref {
         let (mut media, mut crop, mut rot): (Option<Rect>, Option<Rect>, Option<f64>) = (None, None, None);
@@ -534,10 +528,10 @@ fn page_size(s: &[u8]) -> Option<(f64, f64)> {
 }
 
 /// 1 ページ目の見た目の大きさ (上の説明)。状態 0 = 分かった、1 = 分からない
-#[no_mangle]
-pub unsafe extern "C" fn pdf_page_size(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pdf_page_size(data: *const u8, len: usize) -> u32 { unsafe {
     match page_size(crate::bytes(data, len)) {
         Some((w, h)) => { let mut v = w.to_le_bytes().to_vec(); v.extend_from_slice(&h.to_le_bytes()); crate::set_result(v); 0 }
         None => 1,
     }
-}
+}}

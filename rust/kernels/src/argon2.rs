@@ -29,11 +29,11 @@ fn argon2id_core(pw: &[u8], salt: &[u8], secret: &[u8], ad: &[u8], t: u32, m_kib
 }
 
 /// Argon2id (版 0x13)。合言葉・塩・秘密・添えを受け皿から読み、tag_len バイトの鍵を結果に置く
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn argon2id(pw: *const u8, pw_len: usize, salt: *const u8, salt_len: usize, secret: *const u8, secret_len: usize,
-    ad: *const u8, ad_len: usize, t: u32, m_kib: u32, lanes: u32, tag_len: u32) -> u32 {
+    ad: *const u8, ad_len: usize, t: u32, m_kib: u32, lanes: u32, tag_len: u32) -> u32 { unsafe {
     match argon2id_core(bytes(pw, pw_len), bytes(salt, salt_len), bytes(secret, secret_len), bytes(ad, ad_len), t, m_kib, lanes, tag_len) {
         Some(v) => { set_result(v); 0 }
         None => 2,
     }
-}
+}}

@@ -110,7 +110,7 @@ fn hana_dash(b: &B, f: i64, end: i64, lw: i64, extra: bool) -> Option<String> {
         for i in 0..n { let on = m >> (15 - i) & 1 != 0; match v.last_mut() { Some(l) if l.0 == on => l.1 += 12, _ => v.push((on, 12)) } }
         if v.len() < 2 { return Some(String::new()); }
         if !v[0].0 { v.rotate_left(1); }
-        if v.len() % 2 != 0 { v.push((false, 0)); }   // 並びの終わりと始めがどちらも線なら、つながって見えるようにする
+        if !v.len().is_multiple_of(2) { v.push((false, 0)); }   // 並びの終わりと始めがどちらも線なら、つながって見えるようにする
         v.iter().map(|x| x.1).collect()
     } else {
         match f >> 8 & 15 { 1 => vec![72, 36], 2 => vec![20, 20], 3 => vec![120, 28, 20, 28], 4 => vec![120, 24, 20, 24, 20, 24], _ => return Some(String::new()) }
@@ -366,12 +366,12 @@ pub(crate) fn json_str(o: &mut String, s: &str) {
 }
 
 pub(crate) fn lim_of(l: &[u32; 6]) -> Lim { Lim { figures: l[0] as usize, cmds: l[1] as i64, depth: l[2] as i64, side: l[3] as i64, chars: l[4] as usize, pixels: l[5] as i64 } }   // 6 つの数から上限 (Lim) を作る
-pub(crate) unsafe fn lims(p: *const u8) -> [u32; 6] { let s = bytes(p, 24); let w = |i: usize| u32::from_le_bytes([s[i * 4], s[i * 4 + 1], s[i * 4 + 2], s[i * 4 + 3]]); [w(0), w(1), w(2), w(3), w(4), w(5)] }   // JS から渡された 24 バイトの上限を読む
+pub(crate) unsafe fn lims(p: *const u8) -> [u32; 6] { unsafe { let s = bytes(p, 24); let w = |i: usize| u32::from_le_bytes([s[i * 4], s[i * 4 + 1], s[i * 4 + 2], s[i * 4 + 3]]); [w(0), w(1), w(2), w(3), w(4), w(5)] }}   // JS から渡された 24 バイトの上限を読む
 
 /// 【jtd_figures】FDMVector (data) と FDMBitmap (bm) の図形 → [{ w, h, svg, alt: [w, h, svg] | null }] の JSON。
 /// lim は u32 LE × 6 (JTD_FIGURES・JTD_FIGURE_CMDS・JTD_FIGURE_DEPTH・JTD_FIGURE_SIDE・JTD_FIGURE_SVG_CHARS・JTD_TEXTURE_PIXELS)
-#[no_mangle]
-pub unsafe extern "C" fn jtd_figures(data: *const u8, len: usize, bm: *const u8, bl: usize, lim: *const u8) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jtd_figures(data: *const u8, len: usize, bm: *const u8, bl: usize, lim: *const u8) -> u32 { unsafe {
     let figs = figures(bytes(data, len), bytes(bm, bl), lim_of(&lims(lim)));
     let mut o = String::from("[");
     for (i, g) in figs.iter().enumerate() {
@@ -385,7 +385,7 @@ pub unsafe extern "C" fn jtd_figures(data: *const u8, len: usize, bm: *const u8,
     o.push(']');
     set_result(o.into_bytes());
     1
-}
+}}
 
 /// 枠の a と c の大きさが近いか (1/100 mm。20 か a の 1/50 まで)
 fn near(a: f64, c: f64) -> bool { (a - c).abs() <= f64::max(20.0, (a / 50.0).trunc()) }
@@ -403,7 +403,7 @@ fn match_figures(fr: &[&Fr], idx: &[usize], figs: &[Option<Fig>]) -> Vec<Option<
     let fits = |j: usize, f: &Fr| -> Option<bool> {
         let g = figs[idx[j]].as_ref()?;
         if near(g.w as f64, f.w) && near(g.h as f64, f.h) { return Some(false); }
-        if let Some(a) = &g.alt { if near(a.0 as f64, f.w) && near(a.1 as f64, f.h) { return Some(true); } }
+        if let Some(a) = &g.alt && near(a.0 as f64, f.w) && near(a.1 as f64, f.h) { return Some(true); }
         None
     };
     let mut cursor = 0;
@@ -435,8 +435,8 @@ fn sign(d: f64) -> std::cmp::Ordering { if d < 0.0 { std::cmp::Ordering::Less } 
 ///   文字枠の数、文字枠ごとに文字枠の番号・目印の数・目印の枠の番号…
 /// data: FDMVector・FDMBitmap を順に続けたもの。文字枠の中の枠はその文字枠の layout_data の図形を、ほかの枠は main_data の図形を、
 /// それぞれ枠の (item, id) の順に見る。自分の layout_data に無い文字枠の中の枠は main_data も見る
-#[no_mangle]
-pub unsafe extern "C" fn jtd_frame_figures(nums: *const u8, nl: usize, data: *const u8, dl: usize, lim: *const u8) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jtd_frame_figures(nums: *const u8, nl: usize, data: *const u8, dl: usize, lim: *const u8) -> u32 { unsafe {
     let nb = bytes(nums, nl);
     let d = bytes(data, dl);
     let lim = lim_of(&lims(lim));
@@ -458,7 +458,7 @@ pub unsafe extern "C" fn jtd_frame_figures(nums: *const u8, nl: usize, data: *co
     let mut o = String::from("[");
     for (n, (k, svg, layout)) in frame_figures(&frames, stores, p, d, &box_anchors, lim).iter().enumerate() {
         if n > 0 { o.push(','); }
-        let _ = write!(o, "[{},", k);
+        let _ = write!(o, "[{k},");
         json_str(&mut o, svg);
         o.push(',');
         match layout { Some(l) => js_num_push(&mut o, *l), None => o.push_str("null") }
@@ -467,7 +467,7 @@ pub unsafe extern "C" fn jtd_frame_figures(nums: *const u8, nl: usize, data: *co
     o.push(']');
     set_result(o.into_bytes());
     1
-}
+}}
 /// 【追加 0.10731】jtd_frame_figures の本体: [(枠の番号 (frames の何番目), svg, layout)]。stores は (layout, 位置, FDMVector の長さ, FDMBitmap の長さ)、p はその合計 (jtd_read.rs も使う)
 pub(crate) fn frame_figures(frames: &[Fr], mut stores: Vec<(Option<f64>, usize, usize, usize)>, p: usize, d: &[u8], box_anchors: &[(f64, Vec<f64>)], lim: Lim) -> Vec<(usize, String, Option<f64>)> {
     let mut out: Vec<(usize, String, Option<f64>)> = Vec::new();

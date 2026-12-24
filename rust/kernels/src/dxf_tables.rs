@@ -29,7 +29,7 @@ fn header(d: &Doc, s: usize, e: usize, j: &mut Json) {
     let mut cur: Option<usize> = None;
     for i in s..e {
         if d.is(i, 9) { cur = Some(i); }
-        else if let Some(c) = cur { if !tv(d, c).is_empty() { j.sep().raw("[").str(tv(d, c)).raw(",").str(tv(d, i)).raw("]"); } }
+        else if let Some(c) = cur && !tv(d, c).is_empty() { j.sep().raw("[").str(tv(d, c)).raw(",").str(tv(d, i)).raw("]"); }
     }
     j.raw("]");
 }
@@ -62,11 +62,11 @@ fn layers(d: &Doc, s: usize, e: usize, j: &mut Json) {
         if is0 && tv(d, i) == "TABLE" {
             if next_is(d, i, e, "LAYER") { in_table = true; }
         } else if is0 && tv(d, i) == "ENDTAB" {
-            if in_table && in_entry { if let Some(n) = named(name) { mk(j, n, color, tc, plot, lt, lw, frozen, if has_ltr { Some(ltr) } else { None }); } }
+            if in_table && in_entry && let Some(n) = named(name) { mk(j, n, color, tc, plot, lt, lw, frozen, if has_ltr { Some(ltr) } else { None }); }
             in_table = false; in_entry = false; name = None;
         } else if in_table {
             if is0 && tv(d, i) == "LAYER" {
-                if in_entry { if let Some(n) = named(name) { mk(j, n, color, tc, plot, lt, lw, frozen, if has_ltr { Some(ltr) } else { None }); } }
+                if in_entry && let Some(n) = named(name) { mk(j, n, color, tc, plot, lt, lw, frozen, if has_ltr { Some(ltr) } else { None }); }
                 in_entry = true; name = None; color = 7.0; plot = true; lt = None; lw = -1.0; frozen = false; tc = -1.0; xapp.clear(); has_ltr = false;
             } else if in_entry {
                 let c = d.code(i);
@@ -180,7 +180,7 @@ fn styles(d: &Doc, s: usize, e: usize, j: &mut Json) {
             else if c == 70.0 { let f = pi(d, i); flags = if f.is_nan() || f == 0.0 { 0 } else { to_i32(f) }; }
             else if c == 3.0 { file = Some(i); }
             else if c == 1001.0 { app = tv(d, i).to_uppercase(); }
-            else if c == 1000.0 && app == "ACAD" && family.map_or(true, |k| tv(d, k).is_empty()) { family = Some(i); }
+            else if c == 1000.0 && app == "ACAD" && family.is_none_or(|k| tv(d, k).is_empty()) { family = Some(i); }
         }
     }
     done(j, in_entry, name, wf, obl, flags, file, family);
@@ -222,7 +222,7 @@ static mut DIMS: Option<Dims> = None;
 /// 図形の組 idx の寸法の変数 (寸法スタイル (3 の名前、無ければ STANDARD) と、拡張データ ACAD の DSTYLE の「1070 番号・値」の上書き。
 /// DIMSCALE が正でなければ 1) を作り、同じものをまとめた表の番号を返す (表は dxf_doc_dimvars で JSON に)。dxf_doc_tables の前なら -1
 pub(crate) fn dim_vars_index(d: &Doc, idx: &[u32]) -> f64 {
-    let Some(ds) = (unsafe { (*std::ptr::addr_of_mut!(DIMS)).as_mut() }) else { return -1.0 };
+    let Some(ds) = (unsafe { (*(&raw mut DIMS)).as_mut() }) else { return -1.0 };
     let pos = |c: i32| idx.iter().position(|&x| d.is(x as usize, c));
     let name = pos(3).map_or("STANDARD".to_string(), |k| tv(d, idx[k] as usize).to_string()).to_uppercase();
     let mut v = ds.styles.get(&name).cloned().unwrap_or_else(|| ds.d0.clone());
@@ -244,7 +244,7 @@ pub(crate) fn dim_vars_index(d: &Doc, idx: &[u32]) -> f64 {
             k += 2;
         }
     }
-    if let Some(x) = v.0.iter_mut().find(|x| x.0 == "scale") { if !matches!(x.1, Dv::N(f) if f > 0.0) { x.1 = Dv::N(1.0); } }
+    if let Some(x) = v.0.iter_mut().find(|x| x.0 == "scale") && !matches!(x.1, Dv::N(f) if f > 0.0) { x.1 = Dv::N(1.0); }
     let mut j = Json::new();
     v.write(&mut j);
     if let Some(&i) = ds.seen.get(&j.s) { return i as f64; }
@@ -254,14 +254,14 @@ pub(crate) fn dim_vars_index(d: &Doc, idx: &[u32]) -> f64 {
     i as f64
 }
 /// 図形の寸法の変数の表 ([値, …]、番号は計画の記録の中のもの)
-#[no_mangle]
-pub unsafe extern "C" fn dxf_doc_dimvars() -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dxf_doc_dimvars() -> u32 { unsafe {
     let mut s = String::from("[");
-    if let Some(ds) = (*std::ptr::addr_of_mut!(DIMS)).as_ref() { s.push_str(&ds.list.join(",")); }
+    if let Some(ds) = (*(&raw mut DIMS)).as_ref() { s.push_str(&ds.list.join(",")); }
     s.push(']');
     crate::set_result(s.into_bytes());
     0
-}
+}}
 
 // ---- 【追加 0.10622】寸法スタイルと OBJECTS の小さな表 ----
 
@@ -346,12 +346,12 @@ fn dim_default(d: &Doc, hs: usize, he: usize, brh: &Brh) -> DimVars {
     let mut cur: Option<usize> = None;
     for i in hs..he {
         if d.is(i, 9) { cur = Some(i); }
-        else if let Some(c) = cur { if !tv(d, c).is_empty() { hv.insert(tv(d, c), tv(d, i)); } }
+        else if let Some(c) = cur && !tv(d, c).is_empty() { hv.insert(tv(d, c), tv(d, i)); }
     }
     let f = |n: &str, def: f64| { let v = crate::sxf_sfc::parse_float(hv.get(n).copied().unwrap_or("")); if v.is_finite() { v } else { def } };
     let mut v = DimVars(vec![("txt", Dv::N(f("$DIMTXT", 2.5))), ("scale", Dv::N(f("$DIMSCALE", 1.0))), ("gap", Dv::N(f("$DIMGAP", 0.625))), ("asz", Dv::N(f("$DIMASZ", 2.5))), ("ldrBlk", Dv::Null)]);
     for (k, n, _) in DIM_VAR_CODES.iter() {
-        let name = format!("${}", n);
+        let name = format!("${n}");
         let Some(raw) = hv.get(name.as_str()) else { continue };
         if raw.is_empty() { continue; }
         set_dim_var(&mut v, k, raw, brh);
@@ -365,7 +365,7 @@ fn dim_styles(d: &Doc, s: usize, e: usize, d0: &DimVars, brh: &Brh, j: &mut Json
     let mut cur: Option<DimVars> = None;
     let mut name = String::new();
     let mut done = |j: &mut Json, cur: &mut Option<DimVars>, name: &str| {
-        if let Some(c) = cur.take() { if !name.is_empty() { let n = name.to_uppercase(); j.sep().raw("[").str(&n).raw(","); c.write(j); j.raw("]"); keep.insert(n, c); } }
+        if let Some(c) = cur.take() && !name.is_empty() { let n = name.to_uppercase(); j.sep().raw("[").str(&n).raw(","); c.write(j); j.raw("]"); keep.insert(n, c); }
     };
     for i in s..e {
         if d.is(i, 0) {
@@ -461,8 +461,8 @@ fn mline_styles(d: &Doc, s: usize, e: usize, j: &mut Json) {
 
 /// HEADER [hs, he)・TABLES [ts, te)・OBJECTS [os, oe) を読む (無い節は 0, 0)。max_dashes は線種の要素の上限 (DXF_LTYPE_DASHES)。
 /// 結果の JSON: {"header":…, "layers":…, "ltypes":…, "layerHandles":…, "styles":…, "blockRecords":…}
-#[no_mangle]
-pub unsafe extern "C" fn dxf_doc_tables(hs: usize, he: usize, ts: usize, te: usize, os: usize, oe: usize, max_dashes: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dxf_doc_tables(hs: usize, he: usize, ts: usize, te: usize, os: usize, oe: usize, max_dashes: usize) -> u32 { unsafe {
     let d = doc();
     let n = d.toks_len();
     let (he, te, oe) = (he.min(n), te.min(n), oe.min(n));
@@ -485,7 +485,7 @@ pub unsafe extern "C" fn dxf_doc_tables(hs: usize, he: usize, ts: usize, te: usi
     j.k("mlineStyles"); mline_styles(d, os, oe, &mut j);
     j.raw("}");
     // 【追加 0.10852】図形の寸法の変数 (dim_vars_index) のために持っておく
-    *std::ptr::addr_of_mut!(DIMS) = Some(Dims { d0, styles, brh, list: Vec::new(), seen: std::collections::HashMap::new() });
+    DIMS = Some(Dims { d0, styles, brh, list: Vec::new(), seen: std::collections::HashMap::new() });
     crate::set_result(j.s.into_bytes());
     0
-}
+}}

@@ -185,18 +185,18 @@ pub(crate) fn ccitt_rows(d: &[u8], width: i32, height: i32, mode: i32, t4options
     (out, rows)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn ccitt(data: *const u8, len: usize, width: i32, height: i32, mode: i32, t4options: i32, byte_align: i32) -> i32 {   // CCITT の圧縮を解き、行ごとの [変わり目の数, 変わり目…] を結果に入れて、行の数を返す
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ccitt(data: *const u8, len: usize, width: i32, height: i32, mode: i32, t4options: i32, byte_align: i32) -> i32 { unsafe {   // CCITT の圧縮を解き、行ごとの [変わり目の数, 変わり目…] を結果に入れて、行の数を返す
     let (out, rows) = ccitt_rows(bytes(data, len), width, height, mode, t4options, byte_align);
     let mut v: Vec<u8> = Vec::with_capacity(out.len() * 4);
     for x in out { v.extend_from_slice(&x.to_le_bytes()); }
     set_result(v);
     rows
-}
+}}
 
 /// TIFF の LZW を expected バイトまで展開する (足りなければ 0 のまま)。compat は古い形。guard は読む符号の数の上限
-#[no_mangle]
-pub unsafe extern "C" fn lzw(data: *const u8, len: usize, expected: usize, compat: i32, guard: u32) { set_result(lzw_vec(bytes(data, len), expected, compat, guard)); }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lzw(data: *const u8, len: usize, expected: usize, compat: i32, guard: u32) { unsafe { set_result(lzw_vec(bytes(data, len), expected, compat, guard)); }}
 pub(crate) fn lzw_vec(u8s: &[u8], expected: usize, compat: i32, guard: u32) -> Vec<u8> {   // 【変更 0.6931】中身は前の lzw (tiff_page からも呼ぶ)
     let mut out = vec![0u8; expected];
     let mut o = 0usize;
@@ -246,8 +246,8 @@ pub(crate) fn lzw_vec(u8s: &[u8], expected: usize, compat: i32, guard: u32) -> V
 
 // 【追加 0.6342】PackBits (32773) と横の差分 (Predictor 2) を戻す。src/tiff/tiff-decoder.ts の decodePackBits・applyPredictor
 // (0.6341 まで。tests/unit/ref/tiff-more-ts.ts に凍結) をそのまま写した。TS の配列の外の読み (undefined) は 0 として書かれる。
-#[no_mangle]
-pub unsafe extern "C" fn packbits(data: *const u8, len: usize, expected: usize) -> u32 { set_result(packbits_vec(bytes(data, len), expected)); 0 }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn packbits(data: *const u8, len: usize, expected: usize) -> u32 { unsafe { set_result(packbits_vec(bytes(data, len), expected)); 0 }}
 pub(crate) fn packbits_vec(s: &[u8], expected: usize) -> Vec<u8> {   // 【変更 0.6931】中身は前の packbits (tiff_page からも呼ぶ)
     let len = s.len();
     let mut out = vec![0u8; expected];
@@ -270,11 +270,11 @@ pub(crate) fn packbits_vec(s: &[u8], expected: usize) -> Vec<u8> {   // 【変�
 }
 
 /// 横の差分を戻す (その場で書き換える)。bps は 8・16・32・64 (ほかは何もしない)。le = 1 なら小さい桁が先
-#[no_mangle]
-pub unsafe extern "C" fn predictor2(data: *mut u8, len: usize, width: usize, spp: usize, bps: u32, le: u32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn predictor2(data: *mut u8, len: usize, width: usize, spp: usize, bps: u32, le: u32) { unsafe {
     if len == 0 { return; }
     predictor2_slice(std::slice::from_raw_parts_mut(data, len), width, spp, bps, le);
-}
+}}
 pub(crate) fn predictor2_slice(b: &mut [u8], width: usize, spp: usize, bps: u32, le: u32) {   // 【変更 0.6931】中身は前の predictor2 (tiff_page からも呼ぶ)
     if b.is_empty() { return; }
     let nb = (bps / 8) as usize;
@@ -327,8 +327,8 @@ pub(crate) fn js_round(x: f64) -> f64 {
 pub(crate) fn to_u8(x: f64) -> u8 { if x.is_nan() { 0 } else { x as u8 } }
 
 /// RGB・YCbCr (変換後) を RGBA にする。flags: 1 = 透明度あり (4 番目の標本)、2 = 透明度を掛けてある、4 = rbw (黒と白の値 6 つ) を使う
-#[no_mangle]
-pub unsafe extern "C" fn tiff_color(data: *const u8, n: usize, spp: usize, flags: u32, rbw: *const f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_color(data: *const u8, n: usize, spp: usize, flags: u32, rbw: *const f64) -> u32 { unsafe {
     let s = bytes(data, n * spp);
     let has_alpha = flags & 1 != 0;
     let premul = flags & 2 != 0;
@@ -345,9 +345,9 @@ pub unsafe extern "C" fn tiff_color(data: *const u8, n: usize, spp: usize, flags
     // よくある形 (広げない・掛けていない) は写すだけ
     if !use_rb && !premul {
         if spp == 3 {
-            for (o, p) in out.chunks_exact_mut(4).zip(s.chunks_exact(3)) { o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; o[3] = 255; }
+            for (o, p) in out.as_chunks_mut::<4>().0.iter_mut().zip(s.chunks_exact(3)) { o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; o[3] = 255; }
         } else {
-            for (o, p) in out.chunks_exact_mut(4).zip(s.chunks_exact(spp)) { o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; o[3] = if has_alpha { p[3] } else { 255 }; }
+            for (o, p) in out.as_chunks_mut::<4>().0.iter_mut().zip(s.chunks_exact(spp)) { o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; o[3] = if has_alpha { p[3] } else { 255 }; }
         }
         set_result(out);
         return 0;
@@ -370,11 +370,11 @@ pub unsafe extern "C" fn tiff_color(data: *const u8, n: usize, spp: usize, flags
     }
     set_result(out);
     0
-}
+}}
 
 /// 灰色を RGBA にする。flags: 1 = 0 が白 (反転)、2 = 2 番目の標本は掛けた透明度 (ExtraSamples 1)、4 = 2 番目の標本を透明度にする (1 か 2)
-#[no_mangle]
-pub unsafe extern "C" fn tiff_gray(data: *const u8, n: usize, spp: usize, flags: u32) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_gray(data: *const u8, n: usize, spp: usize, flags: u32) -> u32 { unsafe {
     let s = bytes(data, n * spp);
     let mut out = vec![0u8; n * 4];
     for i in 0..n {
@@ -392,4 +392,4 @@ pub unsafe extern "C" fn tiff_gray(data: *const u8, n: usize, spp: usize, flags:
     }
     set_result(out);
     0
-}
+}}

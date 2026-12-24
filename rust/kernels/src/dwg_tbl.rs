@@ -24,7 +24,7 @@ fn handle_section(r: &mut Bits, v: i32, start: f64, ds: f64, has_sr: bool) -> R<
     Ok(())
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn dwg_tbl(kind: i32, pos: f64, end: f64, ver: i32, flags: i32, spos: f64, send: f64, hpos: f64, hend: f64, start: f64, ds_in: f64) -> i32 {   // DWG の表の種類 (kind) のオブジェクト 1 つを pos〜end から読み、結果を数の並びと文字に出す。呼ぶ側 (TS) の入口
     let d = data();
     let mut r = Bits::new(d, pos as i64, end as i64);
@@ -117,7 +117,7 @@ fn ltype(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, flags: i32, out: &mut 
     let (reac, xdm) = tbl_head(r, v, flags)?;
     { let o = rec(); o[3] = reac as f64; o[4] = xdm as i32 as f64; o[8] = 0.0; o[9] = 0.0; }
     name(r, sr.as_deref_mut(), out, 5)?;
-    let f = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    let f = unsafe { &mut *(&raw mut crate::OUT_F64) };
     f.clear();
     let res = (|| -> R<()> {
         r.bit()?;
@@ -241,10 +241,10 @@ fn dim_handles(h: &mut Bits, reac: i32, xdm: bool) -> R<()> {   // 寸法スタ�
 
 /// 【追加 0.10896】ブロックの見出し (BLOCK_HEADER、型 49) の名前だけ (0.10895 までの readBlockHeaderName)。REC 5〜7 = 名前。
 /// 【追加 0.10897】kind 0 でほかの表の名前だけにも使う (0.10896 までの resolveLayerName)
-fn block_name(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, flags: i32, out: &mut Vec<u8>) -> R<()> {
+fn block_name(r: &mut Bits, sr: Option<&mut Bits>, v: i32, flags: i32, out: &mut Vec<u8>) -> R<()> {
     let (reac, xdm) = tbl_head(r, v, flags)?;
     { let o = rec(); o[3] = reac as f64; o[4] = xdm as i32 as f64; }
-    name(r, sr.as_deref_mut(), out, 5)
+    name(r, sr, out, 5)
 }
 
 /// CMC (0.10895 までの dwg-annot.ts の readDwgCmc と同じ並び)。(番号, RGB (無ければ NaN), 値 (R2000 までは NaN))。名前は読み飛ばす
@@ -254,7 +254,7 @@ fn cmc(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<(f64, f64, f64)> {
     let val = r.bl()?;
     let fl = r.ub()?;
     if fl & 1 != 0 { skip_t(r, sr.as_deref_mut())?; }
-    if fl & 2 != 0 { skip_t(r, sr.as_deref_mut())?; }
+    if fl & 2 != 0 { skip_t(r, sr)?; }
     let u = val as u32;
     let kind = (u >> 24) & 0xFF;
     Ok((if kind == 0xC3 { (u & 0xFF) as f64 } else { idx as f64 }, if kind == 0xC2 { (u & 0xFFFFFF) as f64 } else { f64::NAN }, u as f64))
@@ -278,15 +278,15 @@ fn mline_style(r: &mut Bits, mut sr: Option<&mut Bits>, hr: Option<&mut Bits>, v
     let (reac, xdm) = tbl_head(r, v, flags)?;
     let ds = if rec()[2].is_nan() { ds_in } else { rec()[2] };
     { let o = rec(); o[3] = reac as f64; o[4] = xdm as i32 as f64; o[12] = 0.0; }
-    let f = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    let f = unsafe { &mut *(&raw mut crate::OUT_F64) };
     f.clear();
     name(r, sr.as_deref_mut(), out, 5)?;
     skip_t(r, sr.as_deref_mut())?;   // 説明
     let fl = r.bs()?;
     let fill = cmc(r, sr.as_deref_mut(), v)?;
     // 【変更 0.11113】始め・終わりの印の並びは DWG と DXF で逆なので、ビット 1⇔2・32⇔64・512⇔1024 を入れ替えて DXF の並びで返す (0.11112 までは mline.ts の mlineFlagsFromDwg)
-    let sw = |a: i32, b: i32| (if fl as i32 & a != 0 { b } else { 0 }) | (if fl as i32 & b != 0 { a } else { 0 });
-    let fl = sw(1, 2) | sw(32, 64) | sw(512, 1024) | (fl as i32 & (16 | 256));
+    let sw = |a: i32, b: i32| (if fl & a != 0 { b } else { 0 }) | (if fl & b != 0 { a } else { 0 });
+    let fl = sw(1, 2) | sw(32, 64) | sw(512, 1024) | (fl & (16 | 256));
     { let o = rec(); o[8] = fl as f64; o[9] = fill.0; o[10] = fill.1; o[11] = fill.2; }
     r.bd()?; r.bd()?;
     let nl = r.ub()?;
@@ -327,11 +327,11 @@ fn db_color(r: &mut Bits, v: i32, flags: i32) -> R<()> {
 
 /// 【追加 0.10898】画像の定義 (IMAGEDEF) のファイル名 (0.10897 までの _imageDefName)。見出しの後の クラスの版 BL・画像の大きさ 2RD・ファイル名。
 /// REC 5〜7 = ファイル名
-fn image_def(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, flags: i32, out: &mut Vec<u8>) -> R<()> {
+fn image_def(r: &mut Bits, sr: Option<&mut Bits>, v: i32, flags: i32, out: &mut Vec<u8>) -> R<()> {
     tbl_head(r, v, flags)?;
     r.bl()?;
     r.rd()?; r.rd()?;
-    name(r, sr.as_deref_mut(), out, 5)
+    name(r, sr, out, 5)
 }
 
 /// 【追加 0.10899】オブジェクトの持ち主 (0.10898 までの _ownerOf): 見出しのすぐ後でハンドルの区画を決め、先頭のハンドルを読む。REC 14〜18 = ハンドル
@@ -359,7 +359,7 @@ fn wipeout_vars(r: &mut Bits, v: i32, flags: i32) -> R<()> {
 fn sortents(r: &mut Bits, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds_in: f64, has_sr: bool) -> R<()> {
     let (reac, xdm) = tbl_head(r, v, flags)?;
     let ds = if rec()[2].is_nan() { ds_in } else { rec()[2] };
-    let f = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    let f = unsafe { &mut *(&raw mut crate::OUT_F64) };
     f.clear();
     let n = r.bl()?;
     { let o = rec(); o[8] = n as f64; o[9] = 0.0; }
@@ -385,7 +385,7 @@ fn sort_handles(h: &mut Bits, reac: i32, xdm: bool, n: i32, f: &mut Vec<f64>) ->
 fn xclip(r: &mut Bits, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds_in: f64, has_sr: bool) -> R<()> {
     tbl_head(r, v, flags)?;
     let ds = if rec()[2].is_nan() { ds_in } else { rec()[2] };
-    let f = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    let f = unsafe { &mut *(&raw mut crate::OUT_F64) };
     f.clear();
     let n = r.bs()?;
     { let o = rec(); o[8] = n as f64; o[9] = 0.0; o[10] = 0.0; }
@@ -410,10 +410,10 @@ fn xclip(r: &mut Bits, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds
 /// 【追加 0.10902】ビューポートの表 (VPORT、型 65。0.10901 までの activeView)。名前まで読めなければ状態を返す。続き (64 のビット・外部参照の番号・
 /// 依存のビット・高さ BD・幅 BD・中心 2RD・目標点 3BD・視点の向き 3BD) は止まっても名前を返し、REC 8 = 続きで止まった状態、
 /// 9 = 高さ、10 = 幅、11・12 = 中心、13〜15 = 視点の向き
-fn vport(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, flags: i32, out: &mut Vec<u8>) -> R<()> {
+fn vport(r: &mut Bits, sr: Option<&mut Bits>, v: i32, flags: i32, out: &mut Vec<u8>) -> R<()> {
     tbl_head(r, v, flags)?;
     rec()[8] = 0.0;
-    name(r, sr.as_deref_mut(), out, 5)?;
+    name(r, sr, out, 5)?;
     let res = (|| -> R<()> {
         r.bit()?;
         if flags & 1 == 0 { r.bs()?; }
@@ -456,7 +456,7 @@ fn geodata(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, flags: i32, out: &mu
         r.bl()?; r.bd()?; r.bit()?; r.bd()?; r.bd()?;
         { let o = rec(); o[10] = rf[0]; o[11] = rf[1]; o[12] = hu as f64; o[13] = d[0]; o[14] = d[1]; o[22] = hs; o[23] = n[0]; o[24] = n[1]; }
         name(r, sr.as_deref_mut(), out, 16)?;
-        name(r, sr.as_deref_mut(), out, 19)?;
+        name(r, sr, out, 19)?;
     }
     // 【追加 0.11004】値を整える (0.11003 までは dwg-base.ts の attachGeoData が北の向きを作り geodata.ts の GeoDataReader.norm に渡した)。
     // REC 25 = 使えるか、26・27 = 図面の点、28・29 = 座標系の位置、30 = 尺度、31 = 単位、32・33 = 北の向き
@@ -475,7 +475,7 @@ fn geodata(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, flags: i32, out: &mu
 fn control(r: &mut Bits, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds_in: f64, has_sr: bool) -> R<()> {
     let (reac, xdm) = tbl_head(r, v, flags)?;
     let ds = if rec()[2].is_nan() { ds_in } else { rec()[2] };
-    let f = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    let f = unsafe { &mut *(&raw mut crate::OUT_F64) };
     f.clear();
     let n = r.bl()?;
     { let o = rec(); o[8] = n as f64; o[9] = 0.0; o[10] = 0.0; }
@@ -504,10 +504,10 @@ fn control_handles(h: &mut Bits, reac: i32, xdm: bool, n: i32, f: &mut Vec<f64>)
 /// 外部辞書の後のハンドルを 6 つまで読む (止まったら静かにやめる)。REC 5〜7 = 名前、8〜11 = 余白 (左・下・右・上)、12・13 = 用紙の幅・高さ、
 /// 14 = 用紙の単位、15 = 回転、16 = タブの順、17 = 読めたハンドルの数。OUT_F64 = ハンドル 5 つの数ずつ
 #[allow(clippy::too_many_arguments)]
-fn layout(r: &mut Bits, mut sr: Option<&mut Bits>, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds_in: f64, out: &mut Vec<u8>) -> R<()> {
+fn layout(r: &mut Bits, sr: Option<&mut Bits>, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds_in: f64, out: &mut Vec<u8>) -> R<()> {
     let (reac, xdm) = tbl_head(r, v, flags)?;
     let ds = if rec()[2].is_nan() { ds_in } else { rec()[2] };
-    let f = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    let f = unsafe { &mut *(&raw mut crate::OUT_F64) };
     f.clear();
     rec()[17] = 0.0;
     let has_sr = sr.is_some();
@@ -528,7 +528,7 @@ fn layout(r: &mut Bits, mut sr: Option<&mut Bits>, hr: Option<&mut Bits>, v: i32
     r.bs()?; r.bd()?; r.bd()?; r.bd()?;
     if v >= 18 { r.bs()?; r.bs()?; r.bs()?; }
     { let o = rec(); o[8] = ml; o[9] = mb; o[10] = mr; o[11] = mt; o[12] = pw; o[13] = ph; o[14] = pu as f64; o[15] = pr as f64; }
-    match sr.as_deref_mut() {
+    match sr {
         Some(s) => {
             for _ in 0..4 { let mut k: Vec<u8> = Vec::new(); s.tu_raw(&mut k)?; }
             name(r, Some(s), out, 5)?;
@@ -561,11 +561,11 @@ fn layout_handles(h: &mut Bits, reac: i32, xdm: bool, f: &mut Vec<f64>) -> R<()>
 fn block_header(r: &mut Bits, mut sr: Option<&mut Bits>, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds_in: f64, model: bool, out: &mut Vec<u8>) -> R<()> {
     let (reac, xdm) = tbl_head(r, v, flags)?;
     let ds = if rec()[2].is_nan() { ds_in } else { rec()[2] };
-    let f = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    let f = unsafe { &mut *(&raw mut crate::OUT_F64) };
     f.clear();
     { let o = rec(); o[5] = 0.0; o[6] = 0.0; o[7] = 0.0; o[8] = 0.0; o[9] = 0.0; o[10] = 0.0; o[11] = 0.0; o[12] = 0.0; o[16] = 0.0; }
     let r2004 = v <= 18;
-    if r2004 { name(r, None, out, 5)?; } else if !model { if let Some(s) = sr.as_deref_mut() { name(r, Some(s), out, 5)?; } }
+    if r2004 { name(r, None, out, 5)?; } else if !model && let Some(s) = sr.as_deref_mut() { name(r, Some(s), out, 5)?; }
     let res = (|| -> R<()> {
         r.bit()?;
         if r2004 { r.bs()?; }
@@ -579,12 +579,11 @@ fn block_header(r: &mut Bits, mut sr: Option<&mut Bits>, hr: Option<&mut Bits>, 
             name(r, None, out, 10)?;
             let mut c = 0;
             loop { let b = r.ub()?; c += 1; if !(c < 100 && b != 0) { break; } }
-        } else if xref {
-            if let Some(s) = sr.as_deref_mut() {
+        } else if xref
+            && let Some(s) = sr {
                 let mark = out.len();
                 if name(r, Some(s), out, 10).is_err() { out.truncate(mark); let o = rec(); o[10] = 0.0; o[11] = 0.0; o[12] = 0.0; }
             }
-        }
         match hr { Some(h) => bh_handles(h, reac, xdm, ocnt, f), None => { r.pos = (start + ds) as i64; bh_handles(r, reac, xdm, ocnt, f) } }
     })();
     if let Err(e) = res { rec()[16] = e as f64; }
@@ -638,10 +637,10 @@ fn bh2000_handles(h: &mut Bits, reac: i32, xdm: bool, both: bool) -> R<()> {   /
 /// _readVertices の hr.readHandle)。止まったらそこまで。room が 0 でなければ、n が 0 以上で残りのバイト数以下のときだけ読む
 /// (_ownedHandles の、壊れた数で回り続けない確かめ。外れたら何も読まず REC 11 = 1)。
 /// REC 1 = 読み終えた位置 (止まったときは止まった所)、9 = 読めた数、10 = 止まった状態、11 = 数が外れた。OUT_F64 = ハンドル 5 つの数ずつ
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn dwg_hseq(pos: f64, end: f64, n: f64, room: i32) -> i32 {
     let mut r = Bits::new(data(), pos as i64, end as i64);
-    let f = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    let f = unsafe { &mut *(&raw mut crate::OUT_F64) };
     f.clear();
     let o = rec();
     o[1] = pos; o[9] = 0.0; o[10] = 0.0; o[11] = 0.0;
@@ -677,7 +676,7 @@ fn byte_run(r: &mut Bits, n: i64, out: &mut Vec<u8>) -> R<()> {
 /// 版 1 は「長さ BL + 隠した SAT の文字」を長さ 0 まで繰り返し (合計が max を越えたら止まる)、隠しを戻した文字を返す。版 2 は SAB が
 /// そのまま続き、データの終わり (start + ds、ds が 0 以下なら読み手の終わり) まで max バイトまでを返す。
 /// REC 1 = 読み終えた位置、8 = 0 空・1 SAT の文字・2 SAB・3 知らない版。RESULT = 文字か SAB のバイト
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn dwg_acis(pos: f64, end: f64, start: f64, ds: f64, max: f64) -> i32 {
     let mut r = Bits::new(data(), pos as i64, end as i64);
     let mut out: Vec<u8> = Vec::new();
@@ -720,12 +719,12 @@ fn acis(r: &mut Bits, start: f64, ds: f64, max: f64, out: &mut Vec<u8>) -> R<i32
 /// 番号 BS・版 BS・アプリ名・C++ の名前・DXF の名前 (文字の流れがあれば TU、無ければ本体の T)・ゾンビの印 B・項目の番号 BS、
 /// R2004 からは 数 BL・版 BL・保守版 BL・2 つの予備 BL。本体の位置が終わりの 16 ビット手前に来るまで読む。
 /// REC 8 = 読めた項目の数。OUT_F64 = 項目ごとに 番号・DXF の名前の種類 (1 T・2 TU)・位置・長さ。RESULT = 名前のバイト。止まったら状態を返す
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn dwg_classes(start: f64, end: f64, spos: f64, send: f64, ver: i32) -> i32 {
     let d = data();
     let mut r = Bits::new(d, start as i64, end as i64);
     let mut sr = if spos.is_nan() { None } else { Some(Bits::new(d, spos as i64, send as i64)) };
-    let f = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    let f = unsafe { &mut *(&raw mut crate::OUT_F64) };
     f.clear();
     let mut out: Vec<u8> = Vec::new();
     let res = classes(&mut r, sr.as_mut(), ver, f, &mut out);
@@ -774,7 +773,7 @@ fn class_items(d: &[u8], start: i64, end: i64, sr: Option<(i64, i64)>, ver: i32,
     let mut out: Vec<u8> = Vec::new();
     let st = match classes(&mut r, s.as_mut(), ver, &mut f, &mut out) { Ok(()) => 0, Err(e) => e };
     let (mut expect, mut n) = (500.0f64, 0usize);
-    for it in f.chunks_exact(4) {
+    for it in f.as_chunks::<4>().0 {
         let (num, k, o, len) = (it[0], it[1], it[2] as usize, it[3] as usize);
         let name: Vec<u16> = if len == 0 { Vec::new() } else {
             let b = &out[o..o + len];
@@ -805,11 +804,11 @@ fn class_items(d: &[u8], start: i64, end: i64, sr: Option<(i64, i64)>, ver: i32,
 /// R2007 からはビット数の終わりを 0, 1, -1, 2, -2, … 64, -64 ずらして文字の流れの範囲が見つかり、項目が採れる読み方を採る。
 /// OUT_F64 = (0 = 名前の表・1 = クラスの表, 番号, 名前の字数) を JS が入れる順に。名前 (大文字) は RESULT に UTF-16 LE で同じ順に。
 /// 返すのは 0 = 知らせ無し、-1 = 見出しが区画の外 (DataView の RangeError)、正 = 項目の読みが止まった状態 (R2004 まで)
-#[no_mangle]
-pub unsafe extern "C" fn dwg_classes_all(ver: i32, maint: i32, lp: *const u16, ln: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dwg_classes_all(ver: i32, maint: i32, lp: *const u16, ln: usize) -> i32 { unsafe {
     let d = data();
     let label = if ln == 0 { &[][..] } else { std::slice::from_raw_parts(lp, ln) };
-    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let o = &mut *(&raw mut crate::OUT_F64);
     o.clear();
     let mut names: Vec<u16> = Vec::new();
     let res = (|| -> i32 {
@@ -829,7 +828,7 @@ pub unsafe extern "C" fn dwg_classes_all(ver: i32, maint: i32, lp: *const u16, l
             let (_, st) = class_items(d, start, end, None, ver, label, &mut ops, &mut nm, &mut pend);
             // クラスの表にはその場で入れる (項目ごとに クラスの表 → 名前の表 の順)
             let mut at = 0usize;
-            for (a, b) in pend.chunks_exact(3).zip(ops.chunks_exact(3)) {
+            for (a, b) in pend.as_chunks::<3>().0.iter().zip(ops.chunks_exact(3)) {
                 let n = a[2] as usize;
                 o.extend_from_slice(a); o.extend_from_slice(b);
                 names.extend_from_slice(&nm[at..at + n]); names.extend_from_slice(&nm[at + n..at + 2 * n]);
@@ -849,7 +848,7 @@ pub unsafe extern "C" fn dwg_classes_all(ver: i32, maint: i32, lp: *const u16, l
             // 名前の表には試すたびに入る。クラスの表には採れたときだけ
             let mut at = 0usize;
             let mut cm: Vec<u16> = Vec::new();
-            for b in ops.chunks_exact(3) {
+            for b in ops.as_chunks::<3>().0 {
                 let n = b[2] as usize;
                 o.extend_from_slice(b);
                 names.extend_from_slice(&nm[at..at + n]);
@@ -862,7 +861,7 @@ pub unsafe extern "C" fn dwg_classes_all(ver: i32, maint: i32, lp: *const u16, l
     })();
     set_result(names.iter().flat_map(|c| c.to_le_bytes()).collect());
     res
-}
+}}
 
 /// 【追加 0.10954】ヘッダーの変数 (0.10953 までの DwgHelpers.readHeaderVars と _readHeaderRest)。区画のバイト列 (部品に置いたデータ) で
 /// 印の 16 バイトを探し、その後ろを 版で決まる読み方 (R2007 からはビット数の有無、R2013 からは頭の数の形) で順に試す。並びは LibreDWG の
@@ -871,7 +870,7 @@ pub unsafe extern "C" fn dwg_classes_all(ver: i32, maint: i32, lp: *const u16, l
 /// 11 LUNITS・12 ATTMODE・13 PDMODE・14 PDSIZE・15 作った日時・16 更新した日時・17 日時の所まで来た・18 編集時間・19〜22 図形の範囲・
 /// 23〜26 DIMSCALE・DIMASZ・DIMTXT・DIMGAP・27〜29 HYPERLINKBASE の文字 (種類・位置・長さ)・30 INSUNITS・31 線の太さを出す・
 /// 32 後ろの読みが止まった状態 (0 なら最後まで、または R14 までの終わり)。値の無い所は NaN。RESULT = 文字のバイト
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn dwg_header(ver: i32, maint: i32) -> i32 {
     let d = data();
     let o = rec();
@@ -1015,10 +1014,10 @@ fn header_rest(r: &mut Bits, v: i32, out: &mut Vec<u8>) -> R<()> {   // ヘッ�
 /// max 個まで読む。文字 (0〜9・300〜309・999・1000〜1009) は 長さ RS と、R2007 からは UTF-16 のバイト、それより前は 文字コードの印 RC と
 /// バイト。点 (10〜18) は 3 つの RD を読み捨て、実数 (40〜59) は RD、整数は RS・RL・RC を読み捨てる。知らない群コードで止まる。
 /// REC 8 = 1 読んだ、9 = 項目の数。OUT_F64 = 項目ごとに 群コード・種類 (1 文字・2 数)・値 (文字は位置)・長さ。RESULT = 文字のバイト
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn dwg_xrec(pos: f64, end: f64, uni: i32, max: f64) -> i32 {
     let mut r = Bits::new(data(), pos as i64, end as i64);
-    let f = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    let f = unsafe { &mut *(&raw mut crate::OUT_F64) };
     f.clear();
     let mut out: Vec<u8> = Vec::new();
     let o = rec();

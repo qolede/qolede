@@ -139,7 +139,7 @@ fn read_text(d: &Doc, el: usize, o: &mut String) {
 /// atob (forgiving-base64)。空白は先に除いてある
 fn atob(s: &[u16]) -> Option<Vec<u8>> {
     let mut s = s;
-    if s.len() % 4 == 0 {
+    if s.len().is_multiple_of(4) {
         if s.ends_with(&[0x3D, 0x3D]) { s = &s[..s.len() - 2]; } else if s.ends_with(&[0x3D]) { s = &s[..s.len() - 1]; }
     }
     if s.len() % 4 == 1 { return None; }
@@ -164,7 +164,7 @@ fn read_shape(d: &Doc, el: usize, cx: &mut Ctx, depth: u32, o: &mut String) -> b
     let a = |n: &str| oa(d, Some(el), n);
     o.push('[');
     jn(o, int_or_null(a("ID")).unwrap_or(-1.0)); o.push(',');
-    let ty = truthy(a("Type")).map(|x| x.to_vec()).unwrap_or_else(|| crate::xml::u("Shape"));
+    let ty = truthy(a("Type")).map_or_else(|| crate::xml::u("Shape"), |x| x.to_vec());
     js(o, &ty); o.push(',');
     for n in ["Master", "MasterShape", "LineStyle", "FillStyle", "TextStyle"] { jon(o, int_or_null(a(n))); o.push(','); }
     j_sheet(o, &read_sheet(d, el)); o.push(',');
@@ -267,14 +267,14 @@ fn theme(d: &Doc, root: Option<usize>, o: &mut String) {   // テーマの clrSc
     // 色の名前 (表に無い名前・Object の名前 (constructor など) は無いもの。【直し】前は Object.prototype の値を引けた)
     let resolve = |f: &Clr| -> (Option<S>, bool, f64, f64) {
         let mut color = f.color.clone().filter(|c| !c.is_empty());
-        if color.is_none() { if let Some(sn) = &f.scheme {
+        if color.is_none() && let Some(sn) = &f.scheme {
             let s = String::from_utf16_lossy(sn);
             color = names.iter().find(|n| **n == s).and_then(|n| get(n));
             if color.is_none() {
                 let alias = match s.as_str() { "tx1" => "dk1", "bg1" => "lt1", "tx2" => "dk2", "bg2" => "lt2", _ => "" };
                 if !alias.is_empty() { color = get(alias); }
             }
-        } }
+        }
         (color, f.ph, f.tint, f.shade)
     };
     o.push_str("{\"colors\":[");
@@ -287,7 +287,7 @@ fn theme(d: &Doc, root: Option<usize>, o: &mut String) {   // テーマの clrSc
         o.push('[');
         for k in 1..=7 {
             if k > 1 { o.push(','); }
-            let e = child_of(d, v, &[&format!("varColor{}", k)]);
+            let e = child_of(d, v, &[&format!("varColor{k}")]);
             let c = resolve(&read_clr(d, e)).0.unwrap_or_else(|| crate::xml::u("#000000"));
             js(o, &c);
         }
@@ -333,8 +333,8 @@ static mut BYTES: Vec<u8> = Vec::new();
 
 /// XML の部品 1 つを読む。t は elTree の字 (UTF-16)。kind: 0 文書 (スタイル・色・書体)、1 マスターの一覧、2 図形の部品 (マスター・ページの中身)、
 /// 3 ページの一覧、4 テーマ (無ければ null)。count は今までの図形の数、limit は図形の上限 (2)・マスターかページの上限 (1・3。上限 + 1 個まで返す)。
-#[no_mangle]
-pub unsafe extern "C" fn vsdx_part(t: *const u16, n: usize, kind: u32, count: f64, limit: f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vsdx_part(t: *const u16, n: usize, kind: u32, count: f64, limit: f64) { unsafe {
     let t = if n == 0 { &[][..] } else { std::slice::from_raw_parts(t, n) };
     let (d, tops) = tree_doc(t);
     let root = tops.first().copied().flatten();
@@ -356,9 +356,8 @@ pub unsafe extern "C" fn vsdx_part(t: *const u16, n: usize, kind: u32, count: f6
             for c in kids(&d, kid(&d, root, "Colors"), Some("ColorEntry")) {
                 let ix = int_or_null(oa(&d, Some(c), "IX"));
                 let rgb = truthy(oa(&d, Some(c), "RGB"));
-                if let (Some(ix), Some(rgb)) = (ix, rgb) {
-                    if ix >= 0.0 && ix < 4096.0 { if !first { o.push(','); } first = false; o.push('['); jn(&mut o, ix); o.push(','); js(&mut o, rgb); o.push(']'); }
-                }
+                if let (Some(ix), Some(rgb)) = (ix, rgb)
+                    && ix >= 0.0 && ix < 4096.0 { if !first { o.push(','); } first = false; o.push('['); jn(&mut o, ix); o.push(','); js(&mut o, rgb); o.push(']'); }
             }
             o.push_str("],\"fo\":[");
             first = true;
@@ -411,7 +410,7 @@ pub unsafe extern "C" fn vsdx_part(t: *const u16, n: usize, kind: u32, count: f6
         }
     }
     crate::set_result(o.into_bytes());
-}
+}}
 /// 直前の vsdx_part (2) が base64 から戻した貼った画像のバイト
-#[no_mangle]
-pub unsafe extern "C" fn vsdx_bytes() { crate::set_result(std::mem::take(&mut *std::ptr::addr_of_mut!(BYTES))); }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vsdx_bytes() { unsafe { crate::set_result(std::mem::take(&mut *(&raw mut BYTES))); }}

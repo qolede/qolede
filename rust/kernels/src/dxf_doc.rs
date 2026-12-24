@@ -22,7 +22,7 @@ const XBIT: u32 = 1 << 31;
 
 pub(crate) struct Doc { s: Vec<u8>, x8: Vec<u8>, x16: Vec<u16>, toks: Vec<Tok>, odd: Vec<(u32, f64)> }
 static mut DOC: Option<Doc> = None;
-pub(crate) fn doc() -> &'static mut Doc { unsafe { (*std::ptr::addr_of_mut!(DOC)).get_or_insert_with(|| Doc { s: Vec::new(), x8: Vec::new(), x16: Vec::new(), toks: Vec::new(), odd: Vec::new() }) } }   // 静的な DOC を返す
+pub(crate) fn doc() -> &'static mut Doc { unsafe { (*(&raw mut DOC)).get_or_insert_with(|| Doc { s: Vec::new(), x8: Vec::new(), x16: Vec::new(), toks: Vec::new(), odd: Vec::new() }) } }   // 静的な DOC を返す
 
 impl Doc {
     pub(crate) fn code(&self, i: usize) -> f64 {   // i 番目の組の群コード (特別な値は表から引く)
@@ -80,7 +80,7 @@ fn small_int(t: &[u8]) -> Option<f64> {
 // ---- 字句 (テキストの DXF) ----
 
 /// JS の文字列の UTF-8 を置く場所を作る (len バイト)。前の並びは捨てる
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn dxf_doc_buf(len: usize) -> *mut u8 {
     let d = doc();
     *d = Doc { s: vec![0u8; len], x8: Vec::new(), x16: Vec::new(), toks: Vec::new(), odd: Vec::new() };
@@ -105,7 +105,7 @@ fn decode_caret(v: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// 置いた文字を群コードと値の組に分ける (tokenizeText と同じ)。戻り値は組の数
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn dxf_doc_text() -> u32 {
     let d = doc();
     let s = std::mem::take(&mut d.s);
@@ -115,7 +115,7 @@ pub unsafe extern "C" fn dxf_doc_text() -> u32 {
     let mut au = 0u32;            // その UTF-16 の位置
     // 1 行: (始め, 終わり (CR を除く), 次の行の始め, 行の UTF-16 の単位の数 (LF を除く全部))
     let next_line = |at: usize| -> (usize, usize, usize, u32) {
-        let end = s[at.min(n)..].iter().position(|&c| c == b'\n').map(|k| at + k).unwrap_or(n);
+        let end = s[at.min(n)..].iter().position(|&c| c == b'\n').map_or(n, |k| at + k);
         let e2 = if end > at && s[end - 1] == b'\r' { end - 1 } else { end };
         (at, e2, end + 1, units(&s[at.min(n)..end]))
     };
@@ -145,8 +145,8 @@ pub unsafe extern "C" fn dxf_doc_text() -> u32 {
             }
         }
         if code == 999.0 { continue; }
-        if (code == 1.0 || code == 3.0) && s[b0..b1].contains(&b'^') {
-            if let Some(o) = decode_caret(&s[b0..b1]) {
+        if (code == 1.0 || code == 3.0) && s[b0..b1].contains(&b'^')
+            && let Some(o) = decode_caret(&s[b0..b1]) {
                 let xb = d.x8.len() as u32; let xu = d.x16.len() as u32;
                 let st = String::from_utf8_lossy(&o);
                 d.x16.extend(st.encode_utf16());
@@ -155,7 +155,6 @@ pub unsafe extern "C" fn dxf_doc_text() -> u32 {
                 d.push(code, xb, o.len() as u32 | XBIT, xu, xl);
                 continue;
             }
-        }
         d.push(code, b0 as u32, (b1 - b0) as u32, u0, ul);
         if code == 0.0 { let t = &s[b0..b1]; if t.len() == 3 && t.eq_ignore_ascii_case(b"EOF") { break; } }
     }
@@ -164,7 +163,7 @@ pub unsafe extern "C" fn dxf_doc_text() -> u32 {
 }
 
 /// 「^」を戻した値の置き場 (UTF-16) を OUT_TEXT に置く (JS が 1 度だけ文字列にする)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn dxf_doc_extra() -> u32 {
     crate::text_clear();
     let d = doc();
@@ -175,8 +174,8 @@ pub unsafe extern "C" fn dxf_doc_extra() -> u32 {
 
 /// 群コードの並びを置く (バイナリの DXF・R12 の DWG)。値の UTF-8 は dxf_doc_buf の置き場に順につないで書き、meta は 1 組 2 つの f64
 /// (群コード、値の UTF-16 の単位の数)。値の位置は UTF-8 を単位の数で区切って決める
-#[no_mangle]
-pub unsafe extern "C" fn dxf_doc_codes(meta: *const f64, n: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dxf_doc_codes(meta: *const f64, n: usize) -> u32 { unsafe {
     let d = doc();
     let m = std::slice::from_raw_parts(meta, n * 2);
     let s = std::mem::take(&mut d.s);
@@ -191,13 +190,13 @@ pub unsafe extern "C" fn dxf_doc_codes(meta: *const f64, n: usize) -> u32 {
     }
     d.s = s;
     n as u32
-}
+}}
 
 /// 組 [s, e) の群コードと値の位置を OUT_F64 に置く (1 組 4 つ: 群コード、種類 (0 = JS の文字列、1 = 「^」を戻した置き場)、UTF-16 の始め、単位の数)
-#[no_mangle]
-pub unsafe extern "C" fn dxf_doc_toks(s: usize, e: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dxf_doc_toks(s: usize, e: usize) -> u32 { unsafe {
     let d = doc();
-    let out = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let out = &mut *(&raw mut crate::OUT_F64);
     out.clear();
     let e = e.min(d.toks.len());
     out.reserve(e.saturating_sub(s) * 4);
@@ -206,7 +205,7 @@ pub unsafe extern "C" fn dxf_doc_toks(s: usize, e: usize) -> u32 {
         out.extend_from_slice(&[d.code(i), if t.bl & XBIT != 0 { 1.0 } else { 0.0 }, t.u0 as f64, t.ul as f64]);
     }
     0
-}
+}}
 
 // ---- 節の切り分け (splitSections) ----
 
@@ -243,7 +242,7 @@ fn json_head40(s: &[u8]) -> String {
 }
 
 /// 節に分ける。結果の JSON: {"sec":[[名前の組の番号, 始め, 終わり], …] (JS が sections[名前] = 組 で入れる順), "warn":[文, …], "trunc":0|1}
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn dxf_doc_split() -> u32 {
     let d = doc();
     let n = d.toks.len();
@@ -278,10 +277,10 @@ pub unsafe extern "C" fn dxf_doc_split() -> u32 {
         } else if d.is(i, 2) && expecting {
             cur = Some((v.to_vec(), i)); expecting = false; start = i + 1;
         } else if is0 && v == b"ENDSEC" {
-            if let Some((nm, ni)) = &cur { if !nm.is_empty() {
+            if let Some((nm, ni)) = &cur && !nm.is_empty() {
                 // sections[名前] = …。同じ名前は値だけ替わる (並びの順は初めのまま)
                 if let Some(x) = secs.iter_mut().find(|x| &x.0 == nm) { x.1 = *ni; x.2 = start; x.3 = i; } else { secs.push((nm.clone(), *ni, start, i)); }
-            } }
+            }
             cur = None; expecting = false;
         }
     }
@@ -512,7 +511,7 @@ fn mtext_vals(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
     crate::cad_annot::mtext_cols(&pairs, f64::NAN, out);
 }
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_atan2(y: f64, x: f64) -> f64;   // JS の Math.atan2 を呼ぶ (wasm の外の部品)
     fn js_hypot(a: f64, b: f64) -> f64;   // JS の Math.hypot を呼ぶ (wasm の外の部品)
     fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
@@ -598,12 +597,11 @@ fn mleader(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
                     cnt += 1;
                 }
             }
-            if let (Some(lp), true, Some(dg)) = (n.last, dogleg, n.dog) {
-                if n.dog_len > 0.0 {
+            if let (Some(lp), true, Some(dg)) = (n.last, dogleg, n.dog)
+                && n.dog_len > 0.0 {
                     let dd = hypot(dg.0, dg.1);
                     if dd > 0.0 { out.extend_from_slice(&[0.0, 1.0, lp.0 + dg.0 / dd * n.dog_len, lp.1 + dg.1 / dd * n.dog_len]); cnt += 1; }
                 }
-            }
             out[cnt_at] = cnt as f64;
             out[at] += 1.0;
         }
@@ -614,7 +612,7 @@ fn mleader(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
     if text {
         let ins = t_ins.unwrap();
         let mut rot = if t_rot.is_finite() { t_rot * 180.0 / std::f64::consts::PI } else { 0.0 };
-        if let Some((dx, dy)) = t_dir { if dx != 0.0 || dy != 0.0 { rot = atan2(dy, dx) * 180.0 / std::f64::consts::PI; } }
+        if let Some((dx, dy)) = t_dir && (dx != 0.0 || dy != 0.0) { rot = atan2(dy, dx) * 180.0 / std::f64::consts::PI; }
         out.extend_from_slice(&[1.0, ins.0, ins.1, if t_h > 0.0 { t_h } else { 2.5 }, t_str, t_w, t_att, rot, text_color.is_some() as u8 as f64, text_color.unwrap_or(0.0)]);
     } else { out.extend_from_slice(&[0.0; 10]); }
     match (has_block && b_name >= 0.0, b_ins) {
@@ -687,10 +685,10 @@ fn js_upper_is(s: &[u8], word: &[u8]) -> bool {
 ///   BLOCKS の節 [bs, be) の *Paper_Space… のブロックの中のビューポートと、OBJECTS の節 [os, oe) の LAYOUT の用紙を OUT_F64 に返す:
 ///   [ビューポートの数, (名前の組の番号, 2 つ目以降か, 組の始めの番号, viewport の値…)…, 用紙の数, (71, 44, 45, 73, 1 の番号, 72, 40, 41, 42, 43, 330 の番号)…]。
 ///   組の番号は並び全体の番号 (-1 = 無し)。用紙は w・h が正で 71 が 0 以上のものだけ (MODEL かどうかを決めるのは JS)
-#[no_mangle]
-pub unsafe extern "C" fn dxf_doc_paper(bs: usize, be: usize, os: usize, oe: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dxf_doc_paper(bs: usize, be: usize, os: usize, oe: usize) -> u32 { unsafe {
     let d = doc();
-    let out = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let out = &mut *(&raw mut crate::OUT_F64);
     out.clear();
     let (be, oe) = (be.min(d.toks.len()), oe.min(d.toks.len()));
     // ---- ビューポート (前の JS の状態の移り方のまま) ----
@@ -764,7 +762,7 @@ pub unsafe extern "C" fn dxf_doc_paper(bs: usize, be: usize, os: usize, oe: usiz
         flush(in_l, &v, out);
     }
     0
-}
+}}
 /// 【追加 0.10857】HATCH・MPOLYGON (dxf.ts の hatchOf・readHatchPaths・hatchPatLines) の読み。辺の点にする所 (arcEdgePoints など) は DWG と共通の
 ///   dwg-hatch.ts のまま (JS)。並び:
 ///   A 前の読み (91 の後の 10・20 を 93 で区切る。91 が無ければ全部): [輪の数, (点の数, (x, y)…)…]
@@ -972,20 +970,19 @@ fn hatch(d: &Doc, idx: &[u32], is_mp: bool, out: &mut Vec<f64>) {   // ハッチ
     // MPOLYGON のずらし (76 の後の最初の 11 と、すぐ後の 21)
     let i76 = find(76);
     let mut off = [0.0, 0.0, 0.0];
-    if is_mp {
-        if let Some(k11) = i76.and_then(|a| (a + 1..n).find(|&k| code(k) == 11)) {
+    if is_mp
+        && let Some(k11) = i76.and_then(|a| (a + 1..n).find(|&k| code(k) == 11)) {
             let ox = num(k11);
             let oy = if k11 + 1 < n && code(k11 + 1) == 21 { num(k11 + 1) } else { 0.0 };
             if ox.is_finite() && oy.is_finite() && (ox != 0.0 || oy != 0.0) { off = [1.0, ox, oy]; }
         }
-    }
     out.extend_from_slice(&off);
     // MPOLYGON の色 (76 から 450 の前まで: 421 (数なら決めて終わり)・63 (1〜255))
     let mut col = [0.0, 0.0];
     if is_mp {
         let i450 = find(450);
         let mut k = i76.unwrap_or(0);
-        while k < n && i450.map_or(true, |e| k < e) {
+        while k < n && i450.is_none_or(|e| k < e) {
             match code(k) {
                 421 => { let v = int(k); if v.is_finite() { col = [1.0, v]; break; } }
                 63 => { let v = int(k); if v > 0.0 && v < 256.0 { col = [2.0, v]; } }
@@ -998,8 +995,8 @@ fn hatch(d: &Doc, idx: &[u32], is_mp: bool, out: &mut Vec<f64>) {   // ハッチ
     // 段階の色 (450 が 1): 453 の後の色 (421 は数でなくても決めて終わり)、450 の後の色の並び・460・461・462・452・470
     let grad = g(450, 0.0) == 1.0;
     let mut col2 = [0.0, 0.0];
-    if grad {
-        if let Some(i453) = find(453) {
+    if grad
+        && let Some(i453) = find(453) {
             for k in i453 + 1..n {
                 match code(k) {
                     421 => { col2 = [1.0, int(k)]; break; }
@@ -1009,7 +1006,6 @@ fn hatch(d: &Doc, idx: &[u32], is_mp: bool, out: &mut Vec<f64>) {   // ハッチ
                 }
             }
         }
-    }
     out.extend_from_slice(&col2);
     let cols_at = out.len();
     out.push(0.0);
@@ -1120,7 +1116,7 @@ fn emb_mtext(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
     if !emb.iter().any(|&x| { let c = d.toks[x as usize].code; c == 1 || c == 3 }) { return; }
     let f = idx.iter().position(|&x| d.toks[x as usize].code == 100 && { let v = d.tval(x as usize); v.starts_with(b"AcDbText") || v.starts_with(b"AcDbAttribute") });
     let mut syn: Vec<u32> = idx[..f.unwrap_or(0)].iter().copied().filter(|&x| { let c = d.toks[x as usize].code; c != 0 && c != 100 }).collect();
-    if !emb.iter().any(|&x| d.toks[x as usize].code == 7) { if let Some(&s7) = idx.iter().find(|&&x| d.toks[x as usize].code == 7) { syn.push(s7); } }
+    if !emb.iter().any(|&x| d.toks[x as usize].code == 7) && let Some(&s7) = idx.iter().find(|&&x| d.toks[x as usize].code == 7) { syn.push(s7); }
     syn.extend_from_slice(emb);
     mtext_vals(d, &syn, out);
     out[at] = (out.len() - at - 1) as f64;
@@ -1181,7 +1177,7 @@ fn mline(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
         let c = d.toks[k].code;
         let has = !vs.is_empty();
         match c {
-            11 | 12 | 13 => x = parse_float(d.val(k)),
+            11..=13 => x = parse_float(d.val(k)),
             21 => { vs.push(V { p: [x, parse_float(d.val(k)), 1.0, 0.0, 0.0, 1.0], params: Vec::new() }); el = -1; left = 0.0; mode = 0; if vs.len() > ITEM_COUNT { break; } }
             22 if has => { let v = vs.last_mut().unwrap(); v.p[2] = x; v.p[3] = parse_float(d.val(k)); }
             23 if has => { let v = vs.last_mut().unwrap(); v.p[4] = x; v.p[5] = parse_float(d.val(k)); }
@@ -1368,23 +1364,23 @@ fn ents_plan(d: &Doc, s: usize, e: usize, out: &mut Vec<f64>) {   // 範囲 s〜
 }
 
 /// 組 [s, e) (ENTITIES の節) の図形の記録の計画を OUT_F64 に置く
-#[no_mangle]
-pub unsafe extern "C" fn dxf_doc_ents(s: usize, e: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dxf_doc_ents(s: usize, e: usize) -> u32 { unsafe {
     let d = doc();
-    let out = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let out = &mut *(&raw mut crate::OUT_F64);
     out.clear();
     ents_plan(d, s, e.min(d.toks.len()), out);
     0
-}
+}}
 
 /// 組 [s, e) (BLOCKS の節) のブロックの計画を OUT_F64 に置く (parseBlocks)。記録:
 ///   ・3 = 見出しの終わり: [3, 名前の組 (-1 = 無し), 10 の X, 20 の Y, 70 (parseInt(, 10) || 0), 1 の組 (-1 = 無し)] (JS は外部参照なら知らせる)
 ///   ・4 = 中身の無いブロック (見出しの次が ENDBLK): [4]
 ///   ・5 = 中身の始め: [5] の後に図形の記録 (1・2)、終わりに [6] (ENDBLK まであったものだけ出す)
-#[no_mangle]
-pub unsafe extern "C" fn dxf_doc_blocks(s: usize, e: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dxf_doc_blocks(s: usize, e: usize) -> u32 { unsafe {
     let d = doc();
-    let out = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let out = &mut *(&raw mut crate::OUT_F64);
     out.clear();
     let e = e.min(d.toks.len());
     let (mut in_hdr, mut in_ents) = (false, false);
@@ -1405,14 +1401,13 @@ pub unsafe extern "C" fn dxf_doc_blocks(s: usize, e: usize) -> u32 {
             else if d.is(i, 1) { xref = i as i64; }
             else if d.is(i, 10) { bx = fin(parse_float(d.val(i))); }
             else if d.is(i, 20) { by = fin(parse_float(d.val(i))); }
-        } else if in_ents {
-            if d.is(i, 0) && d.tval(i) == b"ENDBLK" {
+        } else if in_ents
+            && d.is(i, 0) && d.tval(i) == b"ENDBLK" {
                 out.push(5.0);
                 ents_plan(d, body_start, i, out);
                 out.push(6.0);
                 in_ents = false;
             }
-        }
     }
     0
-}
+}}

@@ -151,10 +151,10 @@ fn build(d: &[f64], o: &mut Vec<f64>) {   // 多重線を線・円弧・塗り�
 }
 
 /// 【追加 0.11055】多重線を組み立てる (並びは頭の注釈)
-#[no_mangle]
-pub unsafe extern "C" fn cad_mline(ptr: *const f64, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_mline(ptr: *const f64, n: usize) { unsafe {
     let d = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
-    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let o = &mut *(&raw mut crate::OUT_F64);
     o.clear();
     build(d, o);
-}
+}}

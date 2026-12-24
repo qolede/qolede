@@ -74,20 +74,20 @@ pub(crate) fn run_cap(src: &[u8], cap: usize) -> Result<(Vec<u8>, usize), E> {
 }
 
 /// 0 = できた (result に辞書を除いた出力、consumed に使った入力のバイト数)、1 = 壊れている、2 = 上限を超えた
-#[no_mangle]
-pub unsafe extern "C" fn inflate_raw(input: *const u8, input_len: usize, start: usize, prefix: *const u8, prefix_len: usize, limit: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn inflate_raw(input: *const u8, input_len: usize, start: usize, prefix: *const u8, prefix_len: usize, limit: usize) -> i32 { unsafe {
     let pre = bytes(prefix, prefix_len);
     match run(bytes(input, input_len), start, pre, limit) {
         Ok((mut buf, consumed)) => { buf.drain(..pre.len()); set_result(buf); CONSUMED = consumed; 0 }
         Err(E::Broken) => 1,
         Err(E::TooBig) => 2,
     }
-}
+}}
 
 /// Deflate64 (deflate64 = 1) か Deflate を初めから展開し、cap バイトで止める (止めたときも 0)。
 /// 0 = できた (result に出力、consumed に使った入力のバイト数)、1 = 壊れているか途中で終わる
-#[no_mangle]
-pub unsafe extern "C" fn inflate64(src: *const u8, len: usize, cap: usize, deflate64: i32) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn inflate64(src: *const u8, len: usize, cap: usize, deflate64: i32) -> i32 { unsafe {
     let src = bytes(src, len);
     if deflate64 == 0 {
         let mut out = Vec::new();
@@ -112,13 +112,13 @@ pub unsafe extern "C" fn inflate64(src: *const u8, len: usize, cap: usize, defla
         if d.finished() || out.len() == cap { set_result(out); CONSUMED = used; return 0; }
         if r.bytes_written == 0 && r.bytes_consumed == 0 { return 1; }   // 入力が途中で終わった
     }
-}
+}}
 
 /// ZIP の Deflate を展開する。hint = 書庫に書かれた大きさ (0 = 不明)、limit = 出力の上限 (これに届いたら止める)。
 /// 0 = できた (RESULT に出力、consumed に使った入力のバイト数)、1 = 壊れている、
 /// 2 = 出力が limit に届いた (RESULT に先頭の limit バイト)、3 = 入力が途中で終わった (RESULT にそこまでの出力)
-#[no_mangle]
-pub unsafe extern "C" fn zip_inflate(input: *const u8, input_len: usize, hint: usize, limit: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn zip_inflate(input: *const u8, input_len: usize, hint: usize, limit: usize) -> i32 { unsafe {
     let input = bytes(input, input_len);
     let mut out = Vec::new();
     let first = if hint > 0 { hint } else { input.len().saturating_mul(4) };
@@ -130,7 +130,7 @@ pub unsafe extern "C" fn zip_inflate(input: *const u8, input_len: usize, hint: u
         End::Full => { set_result(out); CONSUMED = used; 2 }
         End::Short => { set_result(out); CONSUMED = used; 3 }
     }
-}
+}}
 
 /// 【追加 0.10980】DecompressionStream('deflate') (zlib の頭つき) を need バイト読むまで読むのと同じ結果 (FBX の圧縮した配列。src/mesh/fbx.ts の 0.10979 までの inflate)。
 /// 出力は 16 KB ずつ届く (Node・ブラウザーの zlib の塊の大きさ)。壊れていれば、その塊の前までしか届かず、need に届かなければ None。

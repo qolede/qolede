@@ -27,8 +27,8 @@ fn table_ids(offs: &[f64], nc: usize) -> ([u8; 4], Vec<f64>) {
 /// u は TIFF の全体。a は [JPEGInterchangeFormat (513), その長さ (514), 再開の間隔 (515), 色の種類, SamplesPerPixel, 間引き h, v,
 ///   519・520・521 の個数 (タグが無ければ -1) の 3 つ, その値…]。
 /// 戻り値 0 = 見出しの控えを RESULT に、1 = 絵全体の JPEG を指している (OUT_F64 に [始まり, 終わり])、2 = 誤り (RESULT に文)
-#[no_mangle]
-pub unsafe extern "C" fn ojpeg_head(p: *const u8, n: usize, a: *const f64, an: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ojpeg_head(p: *const u8, n: usize, a: *const f64, an: usize) -> i32 { unsafe {
     let u = bytes(p, n);
     let a = std::slice::from_raw_parts(a, an);
     match head(u, a) {
@@ -36,7 +36,7 @@ pub unsafe extern "C" fn ojpeg_head(p: *const u8, n: usize, a: *const f64, an: u
         Ok(Err((x, y))) => { OUT_F64 = vec![x as f64, y as f64]; 1 }
         Err(m) => { set_result(m.as_bytes().to_vec()); 2 }
     }
-}
+}}
 type Whole = (usize, usize);
 fn head(u: &[u8], a: &[f64]) -> Result<Result<Vec<u8>, Whole>, &'static str> {
     let n = u.len();
@@ -92,7 +92,7 @@ fn head(u: &[u8], a: &[f64]) -> Result<Result<Vec<u8>, Whole>, &'static str> {
     if !dri && ri > 0.0 { let r = ri as i64; tables.extend([0xFF, 0xDD, 0, 4, (r >> 8) as u8, r as u8]); }
     let real = has_sof && sof.len() >= 10;
     // SOF の成分 (番号, 間引き) と MCU の大きさ (成分の間引きの最大 × 8)
-    let comps: Vec<(u8, u8)> = if real { sof[10..].chunks_exact(3).take(sof[9] as usize).map(|c| (c[0], c[1])).collect() } else { Vec::new() };
+    let comps: Vec<(u8, u8)> = if real { sof[10..].as_chunks::<3>().0.iter().take(sof[9] as usize).map(|c| (c[0], c[1])).collect() } else { Vec::new() };
     let hv = if photo == 6.0 { ((sub[0] as i64) << 4 | sub[1] as i64) as u8 } else { 0x11 };
     let (mut hm, mut vm) = (1u8, 1u8);
     if real { for c in &comps { hm = hm.max(c.1 >> 4); vm = vm.max(c.1 & 15); } } else if photo == 6.0 { hm = sub[0] as i64 as u8; vm = sub[1] as i64 as u8; }
@@ -108,8 +108,8 @@ fn head(u: &[u8], a: &[f64]) -> Result<Result<Vec<u8>, Whole>, &'static str> {
 }
 
 /// 見出しの控え h と、ストリップ・タイル 1 つの中身 d から 1 枚の JPEG を作って RESULT に。w・ht は大きさ、rst は足す再開の間隔 (0 = 足さない)
-#[no_mangle]
-pub unsafe extern "C" fn ojpeg_build(h: *const u8, hn: usize, d: *const u8, dn: usize, w: i32, ht: i32, rst: i32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ojpeg_build(h: *const u8, hn: usize, d: *const u8, dn: usize, w: i32, ht: i32, rst: i32) { unsafe {
     let (Some(k), d) = (unpack(bytes(h, hn)), bytes(d, dn)) else { set_result(Vec::new()); return };
     let mut o: Vec<u8> = Vec::with_capacity(k.tables.len() + k.sof.len() + dn + 64);
     o.extend([0xFF, 0xD8]);
@@ -132,12 +132,12 @@ pub unsafe extern "C" fn ojpeg_build(h: *const u8, hn: usize, d: *const u8, dn: 
     o.extend_from_slice(d);
     if !(d.len() > 1 && d[d.len() - 2] == 0xFF && d[d.len() - 1] == 0xD9) { o.extend([0xFF, 0xD9]); }
     set_result(o);
-}
+}}
 /// ストリップ 1 つの MCU の数 (rows が MCU の高さの倍数でなければ 0)
-#[no_mangle]
-pub unsafe extern "C" fn ojpeg_mcus(h: *const u8, hn: usize, w: f64, rows: f64) -> f64 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ojpeg_mcus(h: *const u8, hn: usize, w: f64, rows: f64) -> f64 { unsafe {
     let b = bytes(h, hn);
     if b.len() < 3 { return 0.0; }
     let (hm, vm) = (8.0 * b[1] as f64, 8.0 * b[2] as f64);
     if rows % vm == 0.0 { (w / hm).ceil() * (rows / vm) } else { 0.0 }
-}
+}}

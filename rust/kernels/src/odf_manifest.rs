@@ -13,7 +13,7 @@ fn is(q: &[u16], n: &str) -> bool { xml::eq(lname(q), n) }   // 接頭辞を除�
 /// atob と同じ決まりの base64 (読めなければ None)
 pub(crate) fn b64(s: &[u16]) -> Option<Vec<u8>> {
     let mut c: Vec<u16> = s.iter().copied().filter(|&x| !js_ws(x)).collect();
-    if c.len() % 4 == 0 { for _ in 0..2 { if c.last() == Some(&0x3D) { c.pop(); } } }
+    if c.len().is_multiple_of(4) { for _ in 0..2 { if c.last() == Some(&0x3D) { c.pop(); } } }
     if c.len() % 4 == 1 { return None; }
     let val = |x: u16| -> Option<u32> {
         Some(match x { 0x41..=0x5A => x - 0x41, 0x61..=0x7A => x - 0x61 + 26, 0x30..=0x39 => x - 0x30 + 52, 0x2B => 62, 0x2F => 63, _ => return None } as u32)
@@ -40,8 +40,8 @@ fn preorder(d: &Doc) -> Vec<usize> {   // 要素を文書の順 (親が先) に�
 }
 
 /// parseOdfManifest → JSON: {"err":1} (根から壊れた) か null か {"entries":[…],"whole":…}
-#[no_mangle]
-pub unsafe extern "C" fn odf_manifest(t: *const u16, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn odf_manifest(t: *const u16, n: usize) { unsafe {
     let s: &[u16] = if n == 0 { &[] } else { std::slice::from_raw_parts(t, n) };
     let mut o = String::new();
     let d = xml::parse(s);
@@ -102,7 +102,7 @@ pub unsafe extern "C" fn odf_manifest(t: *const u16, n: usize) {
     if n_ent == 0 { crate::set_result(b"null".to_vec()); return; }
     o.push_str("],\"whole\":"); o.push_str(if whole { "true" } else { "false" }); o.push('}');
     crate::set_result(o.into_bytes());
-}
+}}
 
 fn name_ch(c: u16) -> bool { (0x30..=0x39).contains(&c) || (0x41..=0x5A).contains(&c) || (0x61..=0x7A).contains(&c) || c == 0x5F || c == 0x2E || c == 0x2D }   // 名前に使える文字か (英数字・_・.・-)
 fn word(c: u16) -> bool { (0x30..=0x39).contains(&c) || (0x41..=0x5A).contains(&c) || (0x61..=0x7A).contains(&c) || c == 0x5F }   // 単語の文字か (英数字・_)
@@ -181,11 +181,11 @@ pub(crate) fn strip(s: &[u16]) -> Vec<u16> {
     o
 }
 /// stripEncryption → RESULT (UTF-16LE)
-#[no_mangle]
-pub unsafe extern "C" fn odf_manifest_strip(t: *const u16, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn odf_manifest_strip(t: *const u16, n: usize) { unsafe {
     let s: &[u16] = if n == 0 { &[] } else { std::slice::from_raw_parts(t, n) };
     let r = strip(s);
     let mut b = Vec::with_capacity(r.len() * 2);
     for c in r { b.extend_from_slice(&c.to_le_bytes()); }
     crate::set_result(b);
-}
+}}

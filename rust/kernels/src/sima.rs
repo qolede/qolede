@@ -24,7 +24,7 @@ use crate::jsutil::{ja_int, js_num_str, js_to_fixed, js_trim, js_ws, sjis_decode
 use crate::{bytes, set_result, OUT_F64};
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_hypot(x: f64, y: f64) -> f64;   // JS の Math.hypot を呼ぶ (wasm の外の部品)
 }
 fn hypot(x: f64, y: f64) -> f64 { unsafe { js_hypot(x, y) } }   // JS の Math.hypot (結果を JS と同じにするため JS 側を呼ぶ)
@@ -152,7 +152,7 @@ fn read<'a>(text: &'a str, limit: f64, warns: &mut Vec<(String, String)>) -> Met
         let f = &fa[..nf.min(7)];
         let c0 = js_trim(f[0]);
         let code = if c0.is_ascii() { c0.to_ascii_uppercase() } else { c0.to_uppercase() };   // JS の toUpperCase
-        let s = |k: usize| -> &'a str { f.get(k).map(|x| js_trim(x)).unwrap_or("") };
+        let s = |k: usize| -> &'a str { f.get(k).map_or("", |x| js_trim(x)) };
         let fk = |k: usize| -> Option<&'a str> { f.get(k).copied() };
         let line = (i + 1) as f64;
         let r: Result<(), &str> = (|| {
@@ -266,7 +266,7 @@ fn meta_json(j: &mut Json, m: &Meta<'_>, encoding: &str, tape: &mut Vec<f64>) {
     }
     j.k("parcels").raw("[");
     for p in &m.parcels {
-        j.sep().raw("{").k("name").str(&p.name).k("kind").str(&p.kind).k("refs").raw("[");
+        j.sep().raw("{").k("name").str(p.name).k("kind").str(p.kind).k("refs").raw("[");
         for r in &p.refs { j.sep().num(*r as f64); }
         j.raw("]").k("missing").raw("[");
         for x in &p.missing { j.sep().str(x); }
@@ -278,17 +278,17 @@ fn meta_json(j: &mut Json, m: &Meta<'_>, encoding: &str, tape: &mut Vec<f64>) {
     }
     j.raw("]").k("routes").raw("[");
     for r in &m.routes {
-        j.sep().raw("{").k("name").str(&r.name).k("refs").raw("[");
+        j.sep().raw("{").k("name").str(r.name).k("refs").raw("[");
         for x in &r.refs { j.sep().num(*x as f64); }
         j.raw("]").k("missing").raw("[");
         for x in &r.missing { j.sep().str(x); }
         j.raw("]").k("line").num(r.line).k("curves").num(r.curves).raw("}");
     }
     j.raw("]").k("profile").raw("[");
-    for p in &m.profile { j.sep().raw("{").k("name").str(&p.name).k("dist").num(p.dist).k("h").opt(p.h).k("kind").str(&p.kind).raw("}"); }
+    for p in &m.profile { j.sep().raw("{").k("name").str(p.name).k("dist").num(p.dist).k("h").opt(p.h).k("kind").str(p.kind).raw("}"); }
     j.raw("]").k("profileK").num(m.profile_k).k("sections").raw("[");
     for s in &m.sections {
-        j.sep().raw("{").k("name").str(&s.name).k("dist").opt(s.dist).k("h").opt(s.h).k("pts").raw("[");
+        j.sep().raw("{").k("name").str(s.name).k("dist").opt(s.dist).k("h").opt(s.h).k("pts").raw("[");
         for (side, d, h) in &s.pts { j.sep().raw("{").k("side").str(side).k("d").num(*d).k("h").num(*h).raw("}"); }
         j.raw("]}");
     }
@@ -366,7 +366,7 @@ fn draw(m: &Meta<'_>) -> Draw {   // SIMA の内容から描画命令の並び (
         top = x1;
         any = true;
     }
-    let bbox_y0 = m.bbox.map(|b| b[1]).unwrap_or(0.0);
+    let bbox_y0 = m.bbox.map_or(0.0, |b| b[1]);
     let gap = |any: bool, right: f64| if any { js_max((right - bbox_y0) * 0.15, 10.0) } else { 0.0 };
     // ---- 縦断 ----
     let pf: Vec<(&ProfilePt, f64)> = m.profile.iter().filter_map(|p| p.h.map(|h| (p, h))).collect();
@@ -451,8 +451,8 @@ fn grow_once(n: usize) {
 }
 
 /// SIMA を読む (説明は頭)
-#[no_mangle]
-pub unsafe extern "C" fn sima_read(data: *const u8, len: usize, mode: u32, limit: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sima_read(data: *const u8, len: usize, mode: u32, limit: f64) -> u32 { unsafe {
     let u = bytes(data, len);
     grow_once(len.saturating_mul(8));
     let (text, utf8) = if mode == 2 { (String::from_utf8_lossy(u).into_owned(), true) } else { decode(u) };
@@ -488,26 +488,26 @@ pub unsafe extern "C" fn sima_read(data: *const u8, len: usize, mode: u32, limit
     finish(&mut j, &warns, err);
     set_result(j.s.into_bytes());
     0
-}
+}}
 
 /// simaDecode
-#[no_mangle]
-pub unsafe extern "C" fn sima_decode(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sima_decode(data: *const u8, len: usize) -> u32 { unsafe {
     let (t, utf8) = decode(bytes(data, len));
     set_result(t.into_bytes());
     utf8 as u32
-}
+}}
 /// looksLikeSima (UTF-8 の文字)
-#[no_mangle]
-pub unsafe extern "C" fn sima_looks(data: *const u8, len: usize) -> u32 { looks_like(&String::from_utf8_lossy(bytes(data, len))) as u32 }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sima_looks(data: *const u8, len: usize) -> u32 { unsafe { looks_like(&String::from_utf8_lossy(bytes(data, len))) as u32 }}
 /// /^\s*A01\s*,/m を simaDecode の字で (行の頭は文字の頭と \n・\r・U+2028・U+2029 の後ろ)
-#[no_mangle]
-pub unsafe extern "C" fn sima_has_points(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sima_has_points(data: *const u8, len: usize) -> u32 { unsafe {
     let (t, _) = decode(bytes(data, len));
     let starts = std::iter::once(0).chain(t.char_indices().filter(|(_, c)| matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')).map(|(i, c)| i + c.len_utf8()));
     for a in starts {
         let r = skip_ws(&t[a..]);
-        if let Some(r) = r.strip_prefix("A01") { if skip_ws(r).starts_with(',') { return 1; } }
+        if let Some(r) = r.strip_prefix("A01") && skip_ws(r).starts_with(',') { return 1; }
     }
     0
-}
+}}

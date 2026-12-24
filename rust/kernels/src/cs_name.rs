@@ -129,7 +129,7 @@ fn m_hcs(s: &[char]) -> Option<Vec<char>> {
 pub(crate) fn info(name_u: &[u16], desc_u: &[u16], hd_u: &[u16], hcs_u: &[u16], epsg_u: &[u16]) -> (Option<f64>, f64) {
     let (name, desc, hcs) = (utf16_str(name_u), utf16_str(desc_u), utf16_str(hcs_u));
     let dt: Vec<char> = nfkc(&utf16_str(hd_u)).into_iter().collect::<String>().to_lowercase().chars().collect();
-    let others = nfkc(&format!("{} {} {}", name, desc, hcs));
+    let others = nfkc(&format!("{name} {desc} {hcs}"));
     let mut datum = if !dt.is_empty() { if jgd(&dt) { 0.0 } else if dt.iter().collect::<String>() == "td" || tokyo(&dt) { 1.0 } else { 2.0 } }
         else if !jgd(&others) && tokyo(&others) { 1.0 } else { 0.0 };
     // epsg: replace(/^EPSG:/i, '').trim()
@@ -147,18 +147,18 @@ pub(crate) fn info(name_u: &[u16], desc_u: &[u16], hd_u: &[u16], hcs_u: &[u16], 
     if zone.is_none() {
         let txt = &others;
         if let Some(m) = m_plane(txt) { zone = num(&m); }
-        if zone.is_none() { if let Some(m) = m_dai(txt) { zone = num(&m); } }
-        if zone.is_none() { if let Some(m) = m_heimen(txt) { zone = from_roman(&m); } }
-        if zone.is_none() { if let Some(m) = m_hcs(&nfkc(&hcs)) { zone = num(&m); } }
+        if zone.is_none() && let Some(m) = m_dai(txt) { zone = num(&m); }
+        if zone.is_none() && let Some(m) = m_heimen(txt) { zone = from_roman(&m); }
+        if zone.is_none() && let Some(m) = m_hcs(&nfkc(&hcs)) { zone = num(&m); }
     }
-    if let Some(z) = zone { if z < 1.0 || z > 19.0 { zone = None; } }
+    if let Some(z) = zone && (z < 1.0 || z > 19.0) { zone = None; }
     (zone, datum)
 }
 
 /// PlaneCoords.info。文字の並び (UTF-16) は name・desc・horizontalDatum・horizontalCoordinateSystemName・epsgCode の 5 つ (長さ -1 は無い)。
 /// OUT_F64 = [系 (無ければ NaN), 測地系 (0 jgd・1 tokyo・2 unknown)]、OUT_TEXT = text
-#[no_mangle]
-pub unsafe extern "C" fn plane_info(pool: *const u16, lens: *const f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plane_info(pool: *const u16, lens: *const f64) { unsafe {
     let lens = std::slice::from_raw_parts(lens, 5);
     let mut at0 = 0usize;
     let mut parts: Vec<Option<&[u16]>> = Vec::new();
@@ -178,7 +178,7 @@ pub unsafe extern "C" fn plane_info(pool: *const u16, lens: *const f64) {
     text_clear();
     text_push_u16(&text);
     OUT_F64 = vec![zone.unwrap_or(f64::NAN), datum];
-}
+}}
 
 // =================================================================================================
 // 【追加 0.10716】DWG・DXF の地理的位置の座標系の見分けと、図面の点 → 緯度経度の計算 (src/app/formats/geo/cad-geo.ts の CadGeo の
@@ -186,7 +186,7 @@ pub unsafe extern "C" fn plane_info(pool: *const u16, lens: *const f64) {
 // XML は UTF-16 のまま見る (正規表現の位置と同じ。ラベルに入る名前も字を変えない)。i の付いた正規表現は ASCII の字だけ大文字・小文字を問わない。
 // =================================================================================================
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
     fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
 }
@@ -353,7 +353,7 @@ fn cs_no(label: Vec<u16>) -> Cs { (2, 0.0, label, u16s(TOKYO_WHY)) }
 /// CadGeo.csXml
 fn cs_xml(x: &[u16]) -> Cs {
     let pm = cs_block(x);
-    let geographic = pm.map_or(false, |p| p.0);
+    let geographic = pm.is_some_and(|p| p.0);
     let body = pm.map_or(x, |p| p.1);
     let name = tag(body, "Name");
     let id = name;
@@ -373,7 +373,7 @@ fn cs_xml(x: &[u16]) -> Cs {
     let mut zone = 0.0;
     let ez = if has_epsg { crate::plane::zone_of_epsg(epsg) } else { None };
     if let Some((z, _)) = ez { zone = z; }
-    if zone == 0.0 || zone.is_nan() { if let (Some(z), _) = info(name, desc, &[], &[], &[]) { if z != 0.0 { zone = z; } } }
+    if (zone == 0.0 || zone.is_nan()) && let (Some(z), _) = info(name, desc, &[], &[], &[]) && z != 0.0 { zone = z; }
     if zone == 0.0 || zone.is_nan() {
         let mut t = name.to_vec();
         t.push(b' ' as u16);
@@ -390,7 +390,7 @@ fn cs_xml(x: &[u16]) -> Cs {
         let mut zl = u16s(&format!("{} (", zen(zone)));
         zl.extend(&label);
         zl.extend(u16s(if from_params { "、投影の数値から)" } else { ")" }));
-        if tokyo || ez.map_or(false, |e| e.1) { let mut l = u16s("旧日本測地系 "); l.extend(zl); return cs_no(l); }
+        if tokyo || ez.is_some_and(|e| e.1) { let mut l = u16s("旧日本測地系 "); l.extend(zl); return cs_no(l); }
         return (0, zone, zl, Vec::new());
     }
     (3, 0.0, label, Vec::new())
@@ -418,19 +418,19 @@ fn cad_cs(def: &[u16]) -> Cs {
     (3, 0.0, t.to_vec(), Vec::new())
 }
 /// CadGeo.cs。OUT_F64 = [種類 (0 plane・1 geo・2 no・3 other), 系, ラベルの位置, 長さ, 訳の位置, 長さ]、文は OUT_TEXT
-#[no_mangle]
-pub unsafe extern "C" fn cad_geo_cs(p: *const u16, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_geo_cs(p: *const u16, n: usize) { unsafe {
     let t: &[u16] = if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) };
     let (kind, zone, label, why) = cad_cs(t);
     text_clear();
     let a = text_push_u16(&label);
     let b = text_push_u16(&why);
     OUT_F64 = vec![kind as f64, zone, a.0, a.1, b.0, b.1];
-}
+}}
 
 static mut OUT1: f64 = 0.0;
 /// 2 つ目の結果 (経度)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn cad_geo_out1() -> f64 { unsafe { OUT1 } }
 /// 数の字 (-?[\d.]+(?:e[-+]?\d+)?) の終わり
 fn rss_num(t: &[u16], mut i: usize) -> Option<usize> {
@@ -464,11 +464,11 @@ fn rss_point(t: &[u16]) -> Option<(f64, f64)> {
     None
 }
 /// 緯度を返し (無ければ NaN)、経度は cad_geo_out1
-#[no_mangle]
-pub unsafe extern "C" fn cad_geo_rss(p: *const u16, n: usize) -> f64 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_geo_rss(p: *const u16, n: usize) -> f64 { unsafe {
     let t: &[u16] = if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) };
     match rss_point(t) { Some((a, b)) => { OUT1 = b; a } None => { OUT1 = f64::NAN; f64::NAN } }
-}
+}}
 const RAD: f64 = std::f64::consts::PI / 180.0;
 /// CadGeo.offset: 緯度 lat0・経度 lon0 の点から北へ n m、東へ e m の点 (GRS80 の接平面)
 fn offset(lat0: f64, lon0: f64, n: f64, e: f64) -> (f64, f64) {
@@ -480,12 +480,12 @@ fn offset(lat0: f64, lon0: f64, n: f64, e: f64) -> (f64, f64) {
     let nn = a / w;
     (lat0 + n / m / RAD, lon0 + e / (nn * unsafe { js_cos(lat0 * RAD) }) / RAD)
 }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn cad_geo_offset(lat0: f64, lon0: f64, n: f64, e: f64) -> f64 { let (a, b) = offset(lat0, lon0, n, e); unsafe { OUT1 = b; } a }
 /// transform の conv: 図面の点 (x, y) → 緯度 (重ねられなければ NaN)、経度は cad_geo_out1。
 /// mode 1 は平面直角 (r0 = 原点の Y 東、r1 = X 北、系 zone)、mode 2 は接平面 (r0 = 緯度、r1 = 経度)。
 /// 北の向き (nx, ny)・縮尺 k・図面の基準の点 (dx0, dy0)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn cad_geo_pt(mode: u32, zone: f64, r0: f64, r1: f64, nx: f64, ny: f64, k: f64, dx0: f64, dy0: f64, x: f64, y: f64) -> f64 {
     let (dx, dy) = ((x - dx0) * k, (y - dy0) * k);
     let (n, e) = (dx * nx + dy * ny, dx * ny - dy * nx);

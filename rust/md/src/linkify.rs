@@ -21,7 +21,7 @@ fn line_term(c: char) -> bool { matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}
 struct T<'a> { c: &'a [char] }
 impl<'a> T<'a> {
     fn at(&self, i: usize) -> Option<char> { self.c.get(i).copied() }   // i 番目の字 (外なら None)
-    fn is(&self, i: usize, f: impl Fn(char) -> bool) -> bool { self.at(i).map_or(false, f) }   // i 番目の字が f に合うか (外なら偽)
+    fn is(&self, i: usize, f: impl Fn(char) -> bool) -> bool { self.at(i).is_some_and(f) }   // i 番目の字が f に合うか (外なら偽)
 
     // ラベル (pseudo letter で始まり終わる。間は pseudo letter か -。63 字まで) を i から最も長く。終わりを返す
     fn label(&self, i: usize) -> Option<usize> {
@@ -62,7 +62,7 @@ impl<'a> T<'a> {
             match self.label(p) { Some(e) if self.at(e) == Some('.') => { p = e + 1; ends.push(p); } _ => break }
         }
         for &s in ends.iter().rev() {
-            if let Some(e) = self.label(s) { if let Some(r) = self.after_host(e, port) { return Some(r); } }
+            if let Some(e) = self.label(s) && let Some(r) = self.after_host(e, port) { return Some(r); }
         }
         None
     }
@@ -95,7 +95,7 @@ impl<'a> T<'a> {
     // src_path の 1 回分
     fn path_step(&self, j: usize) -> Option<usize> {
         let c = self.at(j)?;
-        let not_zcc_end = |k: usize| self.at(k).map_or(false, |d| !zcc(d));
+        let not_zcc_end = |k: usize| self.at(k).is_some_and(|d| !zcc(d));
         match c {
             '[' => if let Some(e) = self.pair(j, '[', ']', 4) { return Some(e); },
             '(' => if let Some(e) = self.pair(j, '(', ')', 4) { return Some(e); },
@@ -117,7 +117,7 @@ impl<'a> T<'a> {
                 if self.at(k) == Some(':') && self.is(k + 1, cls) { return Some(k + 2); }
                 if self.is(k, cls) { return Some(k + 1); }
             }
-            if self.at(j + 1).map_or(false, |d| !zcc(d) && d != '.' && d != ')') { return Some(j + 1); }
+            if self.at(j + 1).is_some_and(|d| !zcc(d) && d != '.' && d != ')') { return Some(j + 1); }
         }
         if c == '-' {
             let mut k = j;
@@ -128,9 +128,9 @@ impl<'a> T<'a> {
         if c == '!' {
             let mut k = j;
             while self.at(k) == Some('!') { k += 1; }
-            if k - j <= 20 && self.at(k).map_or(false, |d| !zcc(d) && d != '!') { return Some(k); }
+            if k - j <= 20 && self.at(k).is_some_and(|d| !zcc(d) && d != '!') { return Some(k); }
         }
-        if c == '?' && self.at(j + 1).map_or(false, |d| !zcc(d) && d != '?') { return Some(j + 1); }
+        if c == '?' && self.at(j + 1).is_some_and(|d| !zcc(d) && d != '?') { return Some(j + 1); }
         if matches!(c, '\\' | '/' | ':' | '%' | '@' | '#' | '&' | '=' | '_' | '~' | '*') { return Some(j + 1); }
         if !zpcc(c) && !sep(c) && !line_term(c) { return Some(j + 1); }
         None

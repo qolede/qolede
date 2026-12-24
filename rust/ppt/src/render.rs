@@ -117,7 +117,7 @@ impl<'a> Ctx<'a> {
     fn str_prop(&self, ps: &[Prop], id: u16) -> Option<String> {
         let (a, e) = art::prop(ps, id)?.data?;
         let d = self.d.s.get(a..e)?;
-        let u: Vec<u16> = d.chunks_exact(2).map(|c| c[0] as u16 | (c[1] as u16) << 8).take_while(|&c| c != 0).collect();
+        let u: Vec<u16> = d.as_chunks::<2>().0.iter().map(|c| c[0] as u16 | (c[1] as u16) << 8).take_while(|&c| c != 0).collect();
         Some(String::from_utf16_lossy(&u))
     }
 
@@ -167,8 +167,8 @@ pub fn svg(d: &Doc, sr: &SlideRef, kind: u8, num: usize, today: &[String]) -> St
         .unwrap_or([0xFFFFFF, 0, 0x808080, 0, 0xCCCCCC, 0x996633, 0xFF0000, 0x808080]);
     let mut fonts = Vec::new();
     let (mut base_pf, mut base_cf, mut env) = (Pf::default(), Cf::default(), Vec::new());
-    if let Some(dr) = d.doc {
-        if let Some(e) = kid(s, &dr, slide::RT_ENVIRONMENT) {
+    if let Some(dr) = d.doc
+        && let Some(e) = kid(s, &dr, slide::RT_ENVIRONMENT) {
             if let Some(fc) = kid(s, &e, slide::RT_FONT_COLLECTION) {
                 for fe in kids(s, &fc).filter(|k| k.typ == text::RT_FONT_ENTITY && k.len() >= 64) {
                     let u: Vec<u16> = (0..32).map(|i| u16le(s, fe.start + i * 2) as u16).take_while(|&c| c != 0).collect();
@@ -182,7 +182,6 @@ pub fn svg(d: &Doc, sr: &SlideRef, kind: u8, num: usize, today: &[String]) -> St
             if let Some(a) = kid(s, &e, 0x0FA4) { let mut r = text::Rd { d: s, p: a.start, end: a.end, bad: false }; base_cf = text::read_cf(&mut r); }
             env = styles_of(s, &e);
         }
-    }
     let styles = style_master.and_then(|m| m.rec).map_or(vec![], |r| styles_of(s, &r));
     // ヘッダーとフッター: スライドのもの、無ければ文書のもの (instance 3)
     let hf = sr.rec.and_then(|r| kid(s, &r, slide::RT_HEADERS_FOOTERS)).or_else(|| d.doc.and_then(|dr| kids(s, &dr).find(|k| k.typ == slide::RT_HEADERS_FOOTERS && k.inst == 3))).map(|r| hf_read(s, &r));
@@ -209,11 +208,9 @@ pub fn svg(d: &Doc, sr: &SlideRef, kind: u8, num: usize, today: &[String]) -> St
             // タイトルのマスター (スライドの入れ物) が「マスターの図形を使う」なら、先にその上のマスターの図形
             if mm.rec.is_some_and(|r| r.typ == RT_SLIDE) {
                 let mflags = mm.rec.and_then(|r| kid(s, &r, RT_SLIDE_ATOM)).filter(|a| a.len() >= 24).map_or(0, |a| u16le(s, a.start + 20));
-                if mflags & 1 != 0 {
-                    if let Some(main) = d.masters.iter().find(|y| y.id == mm.master) {
-                        if let Some(t) = slide::tree(d, main).0 { for k in &t.kids { draw(&mut c, k, None, true, &own); } }
-                    }
-                }
+                if mflags & 1 != 0
+                    && let Some(main) = d.masters.iter().find(|y| y.id == mm.master)
+                        && let Some(t) = slide::tree(d, main).0 { for k in &t.kids { draw(&mut c, k, None, true, &own); } }
             }
             if let Some(t) = slide::tree(d, mm).0 { for k in &t.kids { draw(&mut c, k, None, true, &own); } }
         }
@@ -267,17 +264,16 @@ fn draw(c: &mut Ctx, n0: &Node, m: Option<([f64; 4], Bx)>, from_master: bool, ow
     } else { n0 };
     let a = &n.art;
     if a.flags & 0x400 != 0 { return; }   // 背景の図形
-    if from_master {
-        if let Some(p) = n.ph {
+    if from_master
+        && let Some(p) = n.ph {
             // 日付 7・番号 8・フッター 9・ヘッダー 10 (マスター側の種類)。スライドに同じものがあればそちら
             let want = match p.1 { 7 => 0x1, 8 => 0x8, 9 => 0x20, 10 => 0x10, _ => 0 };
             if want == 0 { return; }
             let slide_ph = match p.1 { 7 => 7, 8 => 8, 9 => 9, 10 => 10, _ => 0 };
             if own.contains(&slide_ph) { return; }
-            let on = c.hf.as_ref().map_or(false, |h| h.flags & want != 0);
+            let on = c.hf.as_ref().is_some_and(|h| h.flags & want != 0);
             if !on { return; }
         }
-    }
     // 隠れた図形 (Group Shape の性質 0x3BF の fHidden = bit 1)
     if c.flag(&a.props, 0x3BF, 1, false) { return; }
     let r = a.child.filter(|_| m.is_some()).or(a.anchor);
@@ -303,7 +299,7 @@ fn draw(c: &mut Ctx, n0: &Node, m: Option<([f64; 4], Bx)>, from_master: bool, ow
         if fh || fv {
             let _ = write!(tr, " translate({} {}) scale({} {}) translate({} {})", cx, cy, if fh { -1 } else { 1 }, if fv { -1 } else { 1 }, -cx, -cy);
         }
-        let g = a.group.map(|g| [g[0] as f64, g[1] as f64, g[2] as f64, g[3] as f64]).unwrap_or([0.0, 0.0, bx.w, bx.h]);
+        let g = a.group.map_or([0.0, 0.0, bx.w, bx.h], |g| [g[0] as f64, g[1] as f64, g[2] as f64, g[3] as f64]);
         if tr.is_empty() { c.o.push_str("<g>"); } else { let _ = write!(c.o, "<g transform=\"{}\">", tr.trim()); }
         for k in &n.kids { draw(c, k, Some((g, bx)), from_master, own); }
         c.o.push_str("</g>");
@@ -349,7 +345,7 @@ fn shape_body(c: &mut Ctx, n: &Node, bx: Bx, flip: &str) {
         f(&mut c.o, w); c.o.push_str("\" height=\""); f(&mut c.o, h);
         c.o.push_str("\" viewBox=\"");
         f(&mut c.o, cl * 1000.0); c.o.push(' '); f(&mut c.o, ct * 1000.0); c.o.push(' '); f(&mut c.o, vw * 1000.0); c.o.push(' '); f(&mut c.o, vh * 1000.0);
-        let _ = write!(c.o, "\" preserveAspectRatio=\"none\"{}><image width=\"1000\" height=\"1000\" preserveAspectRatio=\"none\" href=\"qd-blip:{}\"/></svg>", flip, pib);
+        let _ = write!(c.o, "\" preserveAspectRatio=\"none\"{flip}><image width=\"1000\" height=\"1000\" preserveAspectRatio=\"none\" href=\"qd-blip:{pib}\"/></svg>");
     }
     let img = std::mem::replace(&mut c.o, save);
     let t = a.typ;
@@ -397,8 +393,8 @@ fn shape_body(c: &mut Ctx, n: &Node, bx: Bx, flip: &str) {
         }
     }
     // 矢印 (線の形の終わり)
-    if let Some((_, col, wd)) = &line {
-        if line_shape {
+    if let Some((_, col, wd)) = &line
+        && line_shape {
             let (x0, y0, x1, y1) = { let (sx, sy) = (if a.flags & 0x40 != 0 { w } else { 0.0 }, if a.flags & 0x80 != 0 { h } else { 0.0 }); (sx, sy, w - sx, h - sy) };
             for (id, (px, py, qx, qy)) in [(0x1D0u16, (x1, y1, x0, y0)), (0x1D1, (x0, y0, x1, y1))] {
                 let k = c.p(ps, id).unwrap_or(0);
@@ -415,7 +411,6 @@ fn shape_body(c: &mut Ctx, n: &Node, bx: Bx, flip: &str) {
                 c.o.push_str("\"/>");
             }
         }
-    }
 }
 /// ワードアートの文字 (行ごとに枠の高さを分け、各行を枠の幅に伸ばす)
 fn word_art(c: &mut Ctx, ps: &[Prop], bx: Bx, flip: &str) {
@@ -473,7 +468,7 @@ fn array_vals(c: &Ctx, ps: &[Prop], id: u16) -> Vec<i32> {   // 並びの性質�
     out
 }
 fn array_pts(c: &Ctx, ps: &[Prop], id: u16) -> Vec<(f64, f64)> {   // 並びの性質を点の並びに
-    array_vals(c, ps, id).chunks_exact(2).map(|p| (p[0] as f64, p[1] as f64)).collect()
+    array_vals(c, ps, id).as_chunks::<2>().0.iter().map(|p| (p[0] as f64, p[1] as f64)).collect()
 }
 /// 塗りの属性 (fill="…" と透明)。塗らないなら None
 fn fill_attr(c: &mut Ctx, ps: &[Prop], bx: Bx) -> Option<String> {
@@ -489,12 +484,12 @@ fn fill_attr(c: &mut Ctx, ps: &[Prop], bx: Bx) -> Option<String> {
             // 図の塗り (並べる 2・伸ばす 3)
             if let Some(pib) = c.p(ps, 0x186).filter(|&v| v > 0) {
                 let id = c.id();
-                let _ = write!(c.o, "<defs><pattern id=\"qf{}\" patternUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"", id);
+                let _ = write!(c.o, "<defs><pattern id=\"qf{id}\" patternUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"");
                 f(&mut c.o, bx.w.max(1.0)); c.o.push_str("\" height=\""); f(&mut c.o, bx.h.max(1.0));
                 let _ = write!(c.o, "\"><image width=\"");
                 f(&mut c.o, bx.w.max(1.0)); c.o.push_str("\" height=\""); f(&mut c.o, bx.h.max(1.0));
-                let _ = write!(c.o, "\" preserveAspectRatio=\"none\" href=\"qd-blip:{}\"/></pattern></defs>", pib);
-                let _ = write!(o, "fill=\"url(#qf{})\"", id);
+                let _ = write!(c.o, "\" preserveAspectRatio=\"none\" href=\"qd-blip:{pib}\"/></pattern></defs>");
+                let _ = write!(o, "fill=\"url(#qf{id})\"");
                 return Some(o);
             }
             o.push_str("fill=\""); hex(&mut o, col); o.push('"');
@@ -504,7 +499,7 @@ fn fill_attr(c: &mut Ctx, ps: &[Prop], bx: Bx) -> Option<String> {
             let id = c.id();
             let ang = c.pi(ps, 0x18B).map_or(0.0, |v| v as f64 / 65536.0);
             let focus = c.pi(ps, 0x18C).unwrap_or(0);
-            let mut stops: Vec<(f64, u32)> = array_vals(c, ps, 0x197).chunks_exact(2).map(|p| (p[1] as f64 / 65536.0, c.color(p[0] as u32, col, 0))).collect();
+            let mut stops: Vec<(f64, u32)> = array_vals(c, ps, 0x197).as_chunks::<2>().0.iter().map(|p| (p[1] as f64 / 65536.0, c.color(p[0] as u32, col, 0))).collect();
             if stops.len() < 2 {
                 stops = match focus { 100 => vec![(0.0, back), (1.0, col)], 50 => vec![(0.0, col), (0.5, back), (1.0, col)], -50 => vec![(0.0, back), (0.5, col), (1.0, back)], _ => vec![(0.0, col), (1.0, back)] };
                 if focus == 100 || focus == -100 { stops = vec![(0.0, back), (1.0, col)]; }
@@ -517,19 +512,19 @@ fn fill_attr(c: &mut Ctx, ps: &[Prop], bx: Bx) -> Option<String> {
                 let _ = write!(c.o, "<defs><linearGradient id=\"qf{}\" x1=\"{:.4}\" y1=\"{:.4}\" x2=\"{:.4}\" y2=\"{:.4}\">", id, 0.5 - dy, 0.5 + dx, 0.5 + dy, 0.5 - dx);
                 let _ = id;
             } else {
-                let _ = write!(c.o, "<defs><radialGradient id=\"qf{}\" cx=\"0.5\" cy=\"0.5\" r=\"0.71\">", id);
+                let _ = write!(c.o, "<defs><radialGradient id=\"qf{id}\" cx=\"0.5\" cy=\"0.5\" r=\"0.71\">");
                 stops.reverse();
                 for s in stops.iter_mut() { s.0 = 1.0 - s.0; }
             }
             for (pos, cc) in &stops { let _ = write!(c.o, "<stop offset=\"{:.4}\" stop-color=\"", pos.clamp(0.0, 1.0)); hex(&mut c.o, *cc); c.o.push_str("\"/>"); }
             c.o.push_str(if ft == 4 || ft == 7 { "</linearGradient></defs>" } else { "</radialGradient></defs>" });
-            let _ = write!(o, "fill=\"url(#qf{})\"", id);
+            let _ = write!(o, "fill=\"url(#qf{id})\"");
         }
         9 => { o.push_str("fill=\""); hex(&mut o, c.scheme[0] & 0xFFFFFF); o.push('"'); }
         1 if pat.is_some() => {
             // 【追加 0.10755】模様: 図 (8×8 の白黒の絵) の明るい点を前の色、暗い点を後ろの色で並べる (LibreOffice と同じ見え方) (1 点 = 画面の 1 px = 6)
             let id = pat.unwrap_or(0);
-            let _ = write!(o, "fill=\"url(#qf{})\"", id);
+            let _ = write!(o, "fill=\"url(#qf{id})\"");
         }
         1 => {
             // 模様の図が読めなければ前と後ろの色を混ぜて近くする
@@ -538,7 +533,7 @@ fn fill_attr(c: &mut Ctx, ps: &[Prop], bx: Bx) -> Option<String> {
         }
         _ => { o.push_str("fill=\""); hex(&mut o, col); o.push('"'); }
     }
-    if op < 1.0 { let _ = write!(o, " fill-opacity=\"{:.3}\"", op); }
+    if op < 1.0 { let _ = write!(o, " fill-opacity=\"{op:.3}\""); }
     Some(o)
 }
 /// 模様の図 (pib 0x186) を SVG の pattern にして defs に書き、番号を返す
@@ -634,7 +629,7 @@ fn text_box(c: &mut Ctx, n: &Node, b: &Body, bx: Bx) {
     if nowrap { c.o.push_str("white-space:pre;"); } else { c.o.push_str("white-space:pre-wrap;overflow-wrap:break-word;"); }
     // 【追加 0.10755】タブの幅: 定規の既定のタブ (無ければ 1 インチ = 576)。決まったタブ位置は最初の位置で近く
     let tab = b.ruler.as_ref().and_then(|r| r.tabs.first().map(|t| t.0).filter(|&v| v > 0).or(r.tab).filter(|&v| v > 0)).unwrap_or(576);
-    let _ = write!(c.o, "tab-size:{}px;", tab);
+    let _ = write!(c.o, "tab-size:{tab}px;");
     if vert { c.o.push_str("writing-mode:vertical-rl;"); }
     c.o.push_str("\">");
     // 段落ごと
@@ -758,11 +753,11 @@ fn auto_number(sch: u16, n: u32) -> String {
         0 => alpha(n, false) + ".", 1 => alpha(n, true) + ".", 2 => a + ")", 3 => a + ".",
         4 => format!("({})", roman(n, false)), 5 => roman(n, false) + ")", 6 => roman(n, false) + ".", 7 => roman(n, true) + ".",
         8 => format!("({})", alpha(n, false)), 9 => alpha(n, false) + ")", 10 => format!("({})", alpha(n, true)), 11 => alpha(n, true) + ")",
-        12 => format!("({})", a), 13 => a, 14 => format!("({})", roman(n, true)), 15 => roman(n, true) + ")",
+        12 => format!("({a})"), 13 => a, 14 => format!("({})", roman(n, true)), 15 => roman(n, true) + ")",
         0x12 | 0x13 if (1..=20).contains(&n) => char::from_u32(0x2460 + n - 1).map(String::from).unwrap_or(a),
         0x14 if (1..=10).contains(&n) => char::from_u32(0x2776 + n - 1).map(String::from).unwrap_or(a),
         0x14 if (11..=20).contains(&n) => char::from_u32(0x24EB + n - 11).map(String::from).unwrap_or(a),
-        0x17 => format!("{}-", a), 0x18 => format!("- {} -", a),
+        0x17 => format!("{a}-"), 0x18 => format!("- {a} -"),
         0x1A | 0x1C => wide(a), 0x1B | 0x1D => wide(a) + "．",
         _ => a + ".",
     }
@@ -818,13 +813,13 @@ fn map_symbol(s: &str, font: &str) -> String {   // 記号の書体の字を、�
 fn span(c: &mut Ctx, cf: &Cf, t: &[u16], at: usize, b: &Body) {   // 同じ書式の文字のまとまりを書く
     let st = cf.style.unwrap_or(0);
     let sz = cf.size.unwrap_or(18).max(1) as f64 * 8.0;
-    let col = cf.color.map(|cc| c.text_color(&cc)).unwrap_or(c.scheme[1] & 0xFFFFFF);
+    let col = cf.color.map_or(c.scheme[1] & 0xFFFFFF, |cc| c.text_color(&cc));
     c.o.push_str("<span style=\"font-size:");
     f(&mut c.o, sz);
     c.o.push_str("px;color:");
     hex(&mut c.o, col);
     let mut fam: Vec<String> = vec![];
-    for i in [cf.font, cf.ea_font].into_iter().flatten() { if let Some(n) = c.fonts.get(i as usize) { if !n.is_empty() && !fam.contains(n) { fam.push(n.clone()); } } }
+    for i in [cf.font, cf.ea_font].into_iter().flatten() { if let Some(n) = c.fonts.get(i as usize) && !n.is_empty() && !fam.contains(n) { fam.push(n.clone()); } }
     // 【追加 0.10755】記号の書体の字は Unicode の字にして書体の名前は外す (その書体の無い環境でも同じ字に)
     //   U+F000〜U+F0FF の字は記号の書体 (sym_font) の字
     //   書体が Symbol の字は全部 (表がそろっている)。Wingdings などの ASCII の字は書体の名前のまま (表に無い字が多い)
@@ -840,14 +835,14 @@ fn span(c: &mut Ctx, cf: &Cf, t: &[u16], at: usize, b: &Body) {   // 同じ書�
     if st & 2 != 0 { c.o.push_str(";font-style:italic"); }
     if st & 4 != 0 { c.o.push_str(";text-decoration:underline"); }
     if st & 0x10 != 0 { c.o.push_str(";text-shadow:0.05em 0.05em 0 rgba(0,0,0,0.4)"); }
-    if let Some(p) = cf.pos.filter(|&p| p != 0) { let _ = write!(c.o, ";vertical-align:{}%;font-size:", p); f(&mut c.o, sz * 0.7); c.o.push_str("px"); }
+    if let Some(p) = cf.pos.filter(|&p| p != 0) { let _ = write!(c.o, ";vertical-align:{p}%;font-size:"); f(&mut c.o, sz * 0.7); c.o.push_str("px"); }
     c.o.push_str("\">");
     // 欄 (位置の * を置き換える)・行の区切り \v
     let mut s = String::new();
     for (k, ch) in char::decode_utf16(t.iter().copied()).map(|r| r.unwrap_or('\u{FFFD}')).enumerate() {
         let pos = (at + k) as u32;
-        if ch == '*' {
-            if let Some(fl) = b.fields.iter().find(|x| x.pos == pos) {
+        if ch == '*'
+            && let Some(fl) = b.fields.iter().find(|x| x.pos == pos) {
                 let h = c.hf.clone().unwrap_or_default();
                 let v = match fl.kind {
                     1 => c.num.to_string(),
@@ -859,7 +854,6 @@ fn span(c: &mut Ctx, cf: &Cf, t: &[u16], at: usize, b: &Body) {   // 同じ書�
                 esc(&mut s, &v);
                 continue;
             }
-        }
         if ch == '\u{000B}' { s.push_str("<br/>"); continue; }
         if ch == '\t' { s.push('\t'); continue; }
         let mut one = String::new();

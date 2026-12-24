@@ -11,7 +11,7 @@ use crate::xmlss::{jmax, jmin};
 use std::collections::HashMap;
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_atan2(y: f64, x: f64) -> f64;   // JS の Math.atan2 を呼ぶ (wasm の外の部品)
     fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
     fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
@@ -33,7 +33,7 @@ static TABLE: &str = include_str!("preset_shapes.txt");
 static mut PRESETS: Option<Vec<(String, Def)>> = None;
 fn presets() -> &'static Vec<(String, Def)> {   // 図形の既定の形 (表 TABLE を解いたもの) を最初の 1 回だけ作って返す。# の行が名前、a が調整値、g がガイドの式、ほかが経路
     unsafe {
-        let p = &mut *std::ptr::addr_of_mut!(PRESETS);
+        let p = &mut *(&raw mut PRESETS);
         p.get_or_insert_with(|| {
             let mut out: Vec<(String, Def)> = Vec::new();
             for line in TABLE.lines() {
@@ -169,7 +169,7 @@ fn get<'a>(at: &'a [(S, S)], k: &str) -> Option<&'a S> { at.iter().find(|x| crat
 fn geom_parts(def: &Def, w: f64, h: f64, av: &[(S, S)]) -> Vec<Part> {
     let mut v = builtins(w, h);
     for (k, fm) in &def.a {
-        let f = av.iter().rev().find(|x| &x.0 == k).map(|x| &x.1).unwrap_or(fm);
+        let f = av.iter().rev().find(|x| &x.0 == k).map_or(fm, |x| &x.1);
         let x = eval_fmla(f, &v);
         v.insert(k.clone(), x);
     }
@@ -262,13 +262,13 @@ fn rect(w: f64, h: f64) -> String {
 
 /// 図形の形を経路にする。text は形の記述 (上)、w・h は大きさ (px)。結果は JSON [{d, fill, stroke, evenodd?}]。
 /// 既定図形の名前が定義に無ければ四角 (dml.ts の presetPath の残りの場合。手描きの形の名前はどれも定義にあるので、四角だけが残る)
-#[no_mangle]
-pub unsafe extern "C" fn dml_geom(tp: *const u16, tn: usize, w: f64, h: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dml_geom(tp: *const u16, tn: usize, w: f64, h: f64) -> i32 { unsafe {
     let mut s = String::new();
     geom_json(crate::ooxml::slice(tp, tn), w, h, &mut s);
     set_result(s.into_bytes());
     0
-}
+}}
 /// 【追加 0.10671】prstGeom・custGeom の要素を形の記述 (上) にする (0.10631 までの dml-geom.ts の geomText。U+0003 は属性が無い)
 pub(crate) fn geom_text(d: &crate::xml::Doc, geom_p: Option<usize>, geom_c: Option<usize>) -> S {
     use crate::ooxml::{kid, kids, oa};
@@ -313,7 +313,7 @@ pub(crate) fn geom_json(t: &[u16], w: f64, h: f64, out: &mut String) {
         let at = |i: usize| f.get(i).and_then(|x| field(x));
         match f[0] {
             [0x6E] => name = at(1),
-            [0x76] => { let (n, fm) = (at(1), at(2)); ga.push((n.clone().unwrap_or_default(), fm.clone().filter(|x| !x.is_empty()).unwrap_or_else(|| u("val 0")))); if let (Some(n), Some(fm)) = (n, fm) { if !n.is_empty() && !fm.is_empty() { av.push((n, fm)); } } }
+            [0x76] => { let (n, fm) = (at(1), at(2)); ga.push((n.clone().unwrap_or_default(), fm.clone().filter(|x| !x.is_empty()).unwrap_or_else(|| u("val 0")))); if let (Some(n), Some(fm)) = (n, fm) && !n.is_empty() && !fm.is_empty() { av.push((n, fm)); } }
             [0x67] => gg.push((at(1).unwrap_or_default(), at(2).filter(|x| !x.is_empty()).unwrap_or_else(|| u("val 0")))),
             [0x70] => paths.push(PathIn { w: at(1), h: at(2), fill: at(3), stroke: at(4), cmds: Vec::new() }),
             [0x63] => if let Some(p) = paths.last_mut() {
@@ -373,7 +373,7 @@ pub(crate) fn geom_json(t: &[u16], w: f64, h: f64, out: &mut String) {
     s.push(']');
 }
 /// 既定図形の名前の一覧 (試験用。改行で区切る)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn dml_geom_names() -> i32 {
     let s: Vec<&str> = presets().iter().map(|p| p.0.as_str()).collect();
     set_result(s.join("\n").into_bytes());

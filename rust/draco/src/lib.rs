@@ -24,31 +24,31 @@ static mut NORM: i32 = 0;
 fn mesh() -> Option<&'static Mesh> { unsafe { MESH.as_ref() } }   // 今の形 (まだ読んでいなければ None)
 
 /// n バイトの入力の置き場を返す (前の入力と結果は放す)。0 は取れなかったとき
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn alloc(n: usize) -> *mut u8 {
-    unsafe { *core::ptr::addr_of_mut!(MESH) = None; *core::ptr::addr_of_mut!(OUT) = Vec::new(); *core::ptr::addr_of_mut!(IDX) = Vec::new(); }
-    let v = unsafe { &mut *core::ptr::addr_of_mut!(IN) };
+    unsafe { MESH = None; OUT = Vec::new(); IDX = Vec::new(); }
+    let v = unsafe { &mut *(&raw mut IN) };
     *v = Vec::new();
     if v.try_reserve_exact(n.max(1)).is_err() { return core::ptr::null_mut(); }
     v.resize(n, 0);
     v.as_mut_ptr()
 }
-#[no_mangle]
-pub extern "C" fn out_ptr() -> *const f32 { unsafe { (*core::ptr::addr_of!(OUT)).as_ptr() } }   // 取り出した属性の値の場所
-#[no_mangle]
-pub extern "C" fn indices_ptr() -> *const u32 { unsafe { (*core::ptr::addr_of!(IDX)).as_ptr() } }   // 面の頂点の番号の場所
-#[no_mangle]
+#[unsafe(no_mangle)]
+pub extern "C" fn out_ptr() -> *const f32 { unsafe { (*(&raw const OUT)).as_ptr() } }   // 取り出した属性の値の場所
+#[unsafe(no_mangle)]
+pub extern "C" fn indices_ptr() -> *const u32 { unsafe { (*(&raw const IDX)).as_ptr() } }   // 面の頂点の番号の場所
+#[unsafe(no_mangle)]
 pub extern "C" fn num_faces() -> u32 { mesh().map_or(0, |m| m.num_faces() as u32) }   // 面の数
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn num_points() -> u32 { mesh().map_or(0, |m| m.num_points() as u32) }
 /// 直前の attr の属性に正規化の印があったか (1 / 0)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn normalized() -> i32 { unsafe { NORM } }
 
 /// 入力の先頭 n バイトをメッシュとして戻す。点が max_points を超えるもの (三角形の頂点の番号が max_points * 6 を超えるもの) は TOO_BIG
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn decode(n: usize, max_points: u32) -> i32 {
-    let inp: &Vec<u8> = unsafe { &*core::ptr::addr_of!(IN) };
+    let inp: &Vec<u8> = unsafe { &*(&raw const IN) };
     let data = &inp[..n.min(inp.len())];
     // 点と三角形の数の上限は部品の中で先に断る (宣言だけ大きい壊れた塊でメモリーを取りに行かない)。属性のバイト数は draco-core の既定 (2 GiB)
     let limits = DecodeLimits::default().with_max_points(max_points as u64).with_max_faces(max_points as u64 * 2);
@@ -63,14 +63,14 @@ pub extern "C" fn decode(n: usize, max_points: u32) -> i32 {
         },
     }
     let np = m.num_points();
-    let idx = unsafe { &mut *core::ptr::addr_of_mut!(IDX) };
+    let idx = unsafe { &mut *(&raw mut IDX) };
     let mut v = Vec::new();
     if v.try_reserve_exact(m.num_faces() * 3).is_err() { return TOO_BIG; }
     for f in m.faces() {
         for p in f { if p.0 as usize >= np { return BROKEN; } v.push(p.0); }
     }
     *idx = v;
-    unsafe { *core::ptr::addr_of_mut!(MESH) = Some(m); }
+    unsafe { MESH = Some(m); }
     OK
 }
 
@@ -85,9 +85,9 @@ fn type_max(t: DataType) -> Option<f32> {
 }
 
 /// 属性 (glTF の拡張の attributes に書かれた番号 = unique id) を全部の点について f32 に広げる。成分の数を返す (無ければ -1)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn attr(unique_id: u32) -> i32 {
-    unsafe { NORM = 0; *core::ptr::addr_of_mut!(OUT) = Vec::new(); }
+    unsafe { NORM = 0; OUT = Vec::new(); }
     let Some(m) = mesh() else { return -1 };
     let Some(a) = m.attribute_by_unique_id(unique_id) else { return -1 };
     let comps = a.num_components() as usize;
@@ -96,6 +96,6 @@ pub extern "C" fn attr(unique_id: u32) -> i32 {
         if let Some(mx) = type_max(a.data_type()) { for x in v.iter_mut() { *x /= mx; } }
         unsafe { NORM = 1; }
     }
-    unsafe { *core::ptr::addr_of_mut!(OUT) = v; }
+    unsafe { OUT = v; }
     comps as i32
 }

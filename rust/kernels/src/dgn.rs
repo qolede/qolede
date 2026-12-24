@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_atan2(y: f64, x: f64) -> f64;   // JS の Math.atan2 を呼ぶ (wasm の外の部品)
     fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
     fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
@@ -222,7 +222,7 @@ impl<'a> V7<'a> {
         Self::each_linkage(b, &mut |typ, raw| {
             if typ != 0x51a9 || raw.len() < 8 { return false; }
             let words = u16le(raw, 4) as usize;
-            if words as i64 * 2 > raw.len() as i64 - 8 || words % 2 != 0 { return false; }
+            if words as i64 * 2 > raw.len() as i64 - 8 || !words.is_multiple_of(2) { return false; }
             out = Some((0..words).map(|i| u16le(raw, 8 + i as u64 * 2) as u16 as i16).collect());
             true
         });
@@ -238,7 +238,7 @@ impl<'a> V7<'a> {
         for i in 0..n {
             let o = 38 + i * self.stride;
             let (mut x, mut y) = (i32mid(b, o), i32mid(b, o + 4));
-            if let Some(d) = &d { if d.len() as u64 >= (i + 1) * 2 { x += d[(i * 2) as usize] as f64 / 32767.0; y += d[(i * 2 + 1) as usize] as f64 / 32767.0; } }
+            if let Some(d) = &d && d.len() as u64 >= (i + 1) * 2 { x += d[(i * 2) as usize] as f64 / 32767.0; y += d[(i * 2 + 1) as usize] as f64 / 32767.0; }
             pts.push(self.master(x, y, xf));
         }
         Ok(pts)
@@ -541,7 +541,7 @@ fn eval_bspline(poles: &[Xy], weights: Option<&Vec<f64>>, order: usize, inner: &
     } else {
         let n = poles.len(); let mid = n - order;
         let interior: Vec<f64> = if inner.len() == mid { inner.to_vec() } else { (0..mid).map(|i| (i + 1) as f64 / (mid + 1) as f64).collect() };
-        t.extend(std::iter::repeat(0.0).take(order)); t.extend_from_slice(&interior); t.extend(std::iter::repeat(1.0).take(order));
+        t.extend(std::iter::repeat_n(0.0, order)); t.extend_from_slice(&interior); t.extend(std::iter::repeat_n(1.0, order));
     }
     let tt = |i: usize| t.get(i).copied().unwrap_or(f64::NAN);
     let lo = tt(deg); let hi = tt(pp.len());
@@ -567,15 +567,15 @@ fn eval_bspline(poles: &[Xy], weights: Option<&Vec<f64>>, order: usize, inner: &
     out
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn dgn7_read(data: *const u8, len: usize) -> u32 {   // V7 の DGN (記録の連なり) を読む入口。結果の手順は OUT_F64 と RESULT に出す
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dgn7_read(data: *const u8, len: usize) -> u32 { unsafe {   // V7 の DGN (記録の連なり) を読む入口。結果の手順は OUT_F64 と RESULT に出す
     let b = bytes(data, len);
     let mut r = V7 { b, three: false, stride: 8, scale: 1.0, origin: (0.0, 0.0), recs: Vec::new(), t: Tape { t: Vec::new(), pool: Vec::new() } };
     let st = r.run(0.0);
     crate::OUT_F64 = std::mem::take(&mut r.t.t);
     crate::set_result(std::mem::take(&mut r.t.pool));
     st
-}
+}}
 
 // ---- V8 ----------------------------------------------------------------------------------------
 /** 読むだけの複合文書 (readCompound) */
@@ -734,7 +734,7 @@ fn units(s: &str) -> Vec<u16> { s.encode_utf16().collect() }   // Rust の文字
 fn starts(a: &[u16], p: &[u16]) -> bool { a.len() >= p.len() && &a[..p.len()] == p }   // a が p で始まるか
 
 fn zlib(b: &[u8], off: u64, limit: usize) -> R<Vec<u8>> {   // 位置 off から zlib の流れを検査して展開する (上限 limit まで。見出しが不正なら例外)
-    if ((b8(b, off) << 8) | b8(b, off + 1)) % 31 != 0 || (b8(b, off) & 0x0f) != 8 { return er(E_ZHEAD); }
+    if !((b8(b, off) << 8) | b8(b, off + 1)).is_multiple_of(31) || (b8(b, off) & 0x0f) != 8 { return er(E_ZHEAD); }
     let start = ((off + 2).min(b.len() as u64)) as usize;
     match inflate(b, start, &[], limit) {
         Ok((v, _)) => Ok(v),
@@ -1217,7 +1217,7 @@ fn v8_run(u: &[u8], prm: &[f64], t: &mut Tape) -> R<()> {
                 while i < cnt && p + 32 <= b.len() as u64 {
                     let id = u32le(&b, p + 4); let len = u16le(&b, p + 0x10) as u64; let nl = u16le(&b, p + 0x12) as u64;
                     if len < 32 || p + len > b.len() as u64 { break; }
-                    model_names.insert(units(&format!("/Dgn-Md/#{:06x}", id)), utf16le(sub(&b, p + 32, p + 32 + nl)));
+                    model_names.insert(units(&format!("/Dgn-Md/#{id:06x}")), utf16le(sub(&b, p + 32, p + 32 + nl)));
                     p += len; i += 1;
                 }
             }
@@ -1284,8 +1284,8 @@ fn v8_run(u: &[u8], prm: &[f64], t: &mut Tape) -> R<()> {
 }
 
 /** DGN V8 を読む。返すのは 0 (手順は OUT_F64・バイトは RESULT) か、全体が読めない理由の番号 (手順はそこまで) */
-#[no_mangle]
-pub unsafe extern "C" fn dgn8_read(data: *const u8, len: usize, params: *const f64, n_params: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dgn8_read(data: *const u8, len: usize, params: *const f64, n_params: usize) -> u32 { unsafe {
     let u = bytes(data, len);
     let prm = if n_params == 0 { &[][..] } else { std::slice::from_raw_parts(params, n_params) };
     if prm.len() < 5 { return E_CFB; }
@@ -1294,4 +1294,4 @@ pub unsafe extern "C" fn dgn8_read(data: *const u8, len: usize, params: *const f
     crate::OUT_F64 = std::mem::take(&mut t.t);
     crate::set_result(std::mem::take(&mut t.pool));
     st
-}
+}}

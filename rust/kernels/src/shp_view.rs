@@ -13,14 +13,14 @@ fn text_clear_all() { text_clear(); }   // 文字の置き場を空にする
 fn f64_set(v: Vec<f64>) { unsafe { OUT_F64 = v; } }   // 数の並びを OUT_F64 に出す
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_hypot(a: f64, b: f64) -> f64;   // JS の Math.hypot を呼ぶ (wasm の外の部品)
 }
 fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }   // JS の Math.hypot (結果を JS と同じにするため JS 側を呼ぶ)
 
-unsafe fn units<'a>(p: *const u16, n: usize) -> &'a [u16] {   // JS から渡された (位置, 個数) を UTF-16 の列として見る
+unsafe fn units<'a>(p: *const u16, n: usize) -> &'a [u16] { unsafe {   // JS から渡された (位置, 個数) を UTF-16 の列として見る
     if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) }
-}
+}}
 fn ws(u: u16) -> bool { is_js_ws(char::from_u32(u as u32).unwrap_or('\u{0}')) && !(0xD800..0xE000).contains(&u) }
 /// JS の trim (UTF-16 の単位で)
 fn trim(t: &[u16]) -> &[u16] {
@@ -64,7 +64,7 @@ fn cpg_candidate(text: &[u16]) -> Option<String> {
     // /^ANSI\s*/ を除いて空なら分からない
     let t: &str = match up.strip_prefix("ANSI") { Some(r) => r.trim_start_matches(is_js_ws), None => &up };
     if t.is_empty() { return None; }
-    let any = |xs: &[&str]| xs.iter().any(|x| *x == t);
+    let any = |xs: &[&str]| xs.contains(&t);
     let digits = |s: &str, lo: usize, hi: usize| s.len() >= lo && s.len() <= hi && s.bytes().all(|c| c.is_ascii_digit());
     if any(&["UTF8", "UTF-8", "65001"]) { return Some("utf-8".into()); }
     // S(HIFT)?[-_]?JIS | (CP|MS|WINDOWS-?)?932 | WINDOWS-31J | X-SJIS
@@ -84,7 +84,7 @@ fn cpg_candidate(text: &[u16]) -> Option<String> {
     for pre in ["ISO-", "ISO_", "ISO ", "ISO", ""] {
         if let Some(r) = t.strip_prefix(pre).and_then(|r| r.strip_prefix("8859")) {
             for sep in ["-", "_", " ", ""] {
-                if let Some(d) = r.strip_prefix(sep) { if digits(d, 1, 2) { return Some(format!("iso-8859-{}", d)); } }
+                if let Some(d) = r.strip_prefix(sep) && digits(d, 1, 2) { return Some(format!("iso-8859-{d}")); }
             }
         }
     }
@@ -93,34 +93,34 @@ fn cpg_candidate(text: &[u16]) -> Option<String> {
     Some(match n {
         Some(d) => match d {
             "936" => "gbk".into(), "949" => "euc-kr".into(), "950" => "big5".into(), "874" => "windows-874".into(),
-            _ if d == "1252" || (d.len() == 4 && d.starts_with("125")) => format!("windows-{}", d),
+            _ if d == "1252" || (d.len() == 4 && d.starts_with("125")) => format!("windows-{d}"),
             "28591" => "iso-8859-1".into(),
-            _ => format!("ibm{}", d),
+            _ => format!("ibm{d}"),
         },
         None => t.to_lowercase(),
     })
 }
 /// 【追加 0.9721】ShpEncoding.fromCpg の前半。TextDecoder に渡す名前の候補を文の置き場に置いて 1、分からなければ 0
-#[no_mangle]
-pub unsafe extern "C" fn shp_cpg(p: *const u16, n: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn shp_cpg(p: *const u16, n: usize) -> u32 { unsafe {
     text_clear_all();
     match cpg_candidate(units(p, n)) { Some(s) => { text_push_u16(&u16s(&s)); 1 } None => 0 }
-}
+}}
 /// 【追加 0.9721】ShpEncoding.label。文の置き場に置く
-#[no_mangle]
-pub unsafe extern "C" fn shp_enc_label(p: *const u16, n: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn shp_enc_label(p: *const u16, n: usize) -> u32 { unsafe {
     text_clear_all();
     let e = lossy(units(p, n));
     text_push_u16(&u16s(enc_label(&e)));
     0
-}
+}}
 /// 【追加 0.9721】ShpEncoding.resolve。cpg: .cpg があれば 1。cpg_enc: その名前を TextDecoder に通した名前 (通らなければ空)。cpg_raw: .cpg の中身。
 /// sniff: 見本を sniffTextEncoding で推し量った名前。sjis: 見本が Shift_JIS として正しく読めれば 1、読めなければ 0、まだ見ていなければ -1。
 /// 決まれば 0 を返し、文の置き場に [文字コード, 理由] を置く (位置は f64 の置き場の 0〜3)。Shift_JIS として読めるかが要るのに sjis が -1 なら 2、
 /// 中身から推し量った名前が要るのに has_sniff が 0 なら 3 (JS は答えを足して呼び直す。推し量りは要るときだけ)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn shp_encoding(cpg: u32, cpg_enc: *const u16, cpg_enc_len: usize, cpg_raw: *const u16, cpg_raw_len: usize, ldid: i32,
-                                      has_sniff: u32, sniff: *const u16, sniff_len: usize, sjis: i32) -> u32 {
+                                      has_sniff: u32, sniff: *const u16, sniff_len: usize, sjis: i32) -> u32 { unsafe {
     let ce = units(cpg_enc, cpg_enc_len);
     let put = |enc: &[u16], why: &[u16]| {
         text_clear_all();
@@ -130,8 +130,8 @@ pub unsafe extern "C" fn shp_encoding(cpg: u32, cpg_enc: *const u16, cpg_enc_len
         0
     };
     if cpg == 1 && !ce.is_empty() { return put(ce, &u16s(".cpg による")); }
-    let hex = format!("0x{:02X}", ldid);
-    if ldid == 0x13 || ldid == 0x7B { return put(&u16s("shift_jis"), &u16s(&format!(".dbf の言語ドライバ ID {} による", hex))); }
+    let hex = format!("0x{ldid:02X}");
+    if ldid == 0x13 || ldid == 0x7B { return put(&u16s("shift_jis"), &u16s(&format!(".dbf の言語ドライバ ID {hex} による"))); }
     if has_sniff == 0 { return 3; }
     let s = lossy(units(sniff, sniff_len));
     let mut note: Vec<u16> = Vec::new();
@@ -146,13 +146,13 @@ pub unsafe extern "C" fn shp_encoding(cpg: u32, cpg_enc: *const u16, cpg_enc_len
     let o = ldid_other(ldid);
     let latin = |o: &str| matches!(o, "windows-1250" | "windows-1252" | "windows-1254" | "windows-1257");
     let sl = s.to_lowercase();
-    if (sl == "euc-jp" || sl == "iso-2022-jp") && o.map_or(true, latin) {
+    if (sl == "euc-jp" || sl == "iso-2022-jp") && o.is_none_or(latin) {
         let why = match o { Some(o) => format!("中身から推定 (言語ドライバ ID {} は {})", hex, enc_label(o)), None => "中身から推定".into() };
         return put(&u16s(&sl), &with(why));
     }
-    if let Some(o) = o {
-        if s != "utf-8" {
-            let by_id = with(format!(".dbf の言語ドライバ ID {} による", hex));
+    if let Some(o) = o
+        && s != "utf-8" {
+            let by_id = with(format!(".dbf の言語ドライバ ID {hex} による"));
             if !latin(o) { return put(&u16s(o), &by_id); }
             return match sjis {
                 -1 => 2,
@@ -160,9 +160,8 @@ pub unsafe extern "C" fn shp_encoding(cpg: u32, cpg_enc: *const u16, cpg_enc_len
                 _ => put(&u16s("shift_jis"), &with(format!("中身から推定 (言語ドライバ ID {} は {} だが、Shift_JIS として読める)", hex, enc_label(o)))),
             };
         }
-    }
     put(&u16s(if sl == "shift_jis" { "shift_jis" } else { &sl }), &with("中身から推定".into()))
-}
+}}
 
 // ---- 座標系の定義 (.prj) ------------------------------------------------------------------------------
 
@@ -190,7 +189,7 @@ fn zone_name(all: &[char]) -> Option<f64> {
         // [IVX]+ (長い方から。後ろに IVX・数字が続かないこと)
         let mut e = k;
         while e < all.len() && is_ivx(all[e]) { e += 1; }
-        if e > k && !next(e).map_or(false, |c| is_ivx(c) || is_d(c)) {
+        if e > k && !next(e).is_some_and(|c| is_ivx(c) || is_d(c)) {
             let g: String = all[k..e].iter().collect();
             return Some(ROMAN.iter().position(|r| *r == g).map_or(-1.0, |p| p as f64));
         }
@@ -198,7 +197,7 @@ fn zone_name(all: &[char]) -> Option<f64> {
         let mut e = k;
         while e < all.len() && e < k + 2 && is_d(all[e]) { e += 1; }
         while e > k {
-            if !next(e).map_or(false, |c| is_ivx(c) || is_d(c)) {
+            if !next(e).is_some_and(|c| is_ivx(c) || is_d(c)) {
                 let g: String = all[k..e].iter().collect();
                 return Some(g.parse::<f64>().unwrap_or(0.0));
             }
@@ -266,7 +265,7 @@ fn zone_from_params(t: &[u16]) -> f64 {
             while j < up.len() && jsws(up[j]) { j += 1; }
             if up.get(j) != Some(&'"') { continue; }
             let r: String = up[j + 1..].iter().take(20).collect();
-            if seps.iter().any(|s| r.starts_with(&format!("TRANSVERSE{}MERCATOR\"", s))) { return true; }
+            if seps.iter().any(|s| r.starts_with(&format!("TRANSVERSE{s}MERCATOR\""))) { return true; }
         }
         false
     };
@@ -321,19 +320,19 @@ fn zone_from_params(t: &[u16]) -> f64 {
     match o.iter().position(|o| (o[0] - lat).abs() < 1e-6 && (o[1] - lon).abs() < 1e-6) { Some(i) => (i + 1) as f64, None => 0.0 }
 }
 /// 【追加 0.9721】Prj.zoneFromParams
-#[no_mangle]
-pub unsafe extern "C" fn prj_zone_from_params(p: *const u16, n: usize) -> f64 { zone_from_params(units(p, n)) }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn prj_zone_from_params(p: *const u16, n: usize) -> f64 { unsafe { zone_from_params(units(p, n)) }}
 
 /// 【追加 0.9721】Prj.describe。f64 の置き場に [経緯度か, 系, ラベルの位置, 長さ, 名前の位置, 長さ] を置き、ラベルと名前は文の置き場
-#[no_mangle]
-pub unsafe extern "C" fn prj_describe(p: *const u16, n: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn prj_describe(p: *const u16, n: usize) -> u32 { unsafe {
     let (geographic, zone, label, name) = describe(units(p, n));
     text_clear_all();
     let a = text_push_u16(&label);
     let b = text_push_u16(&name);
     f64_set(vec![if geographic { 1.0 } else { 0.0 }, zone, a.0, a.1, b.0, b.1]);
     0
-}
+}}
 /// Prj.describe の中身 (経緯度か・系・ラベル・名前)。【変更 0.10716】CadGeo (cs_name.rs) からも使う
 pub(crate) fn describe(t0: &[u16]) -> (bool, f64, Vec<u16>, Vec<u16>) {
     let mut t = t0;
@@ -367,16 +366,16 @@ pub(crate) fn describe(t0: &[u16]) -> (bool, f64, Vec<u16>, Vec<u16>) {
         }
     }
     let mut zone = zone_name(&all).unwrap_or(0.0);
-    if zone == 0.0 && epsg != 0.0 { if let Some((z, _)) = crate::plane::zone_of_epsg(epsg) { zone = z; } }
+    if zone == 0.0 && epsg != 0.0 && let Some((z, _)) = crate::plane::zone_of_epsg(epsg) { zone = z; }
     if zone < 1.0 || zone > 19.0 { zone = 0.0; }
     let mut from_params = false;
     if zone == 0.0 { let z = zone_from_params(t); if z != 0.0 { zone = z; from_params = true; } }
     let geographic = kind.starts_with("GEOG") || kind.starts_with("GEOD");
-    let ds = if datum.is_empty() { String::new() } else { format!(" ({})", datum) };
+    let ds = if datum.is_empty() { String::new() } else { format!(" ({datum})") };
     let mut label: Vec<u16> = if zone != 0.0 {
         u16s(&format!("平面直角座標系 第{}系{}{}", ROMAN[zone as usize], ds, if from_params { " (投影の数値から)" } else { "" }))
     } else if geographic {
-        u16s(&format!("経緯度{}", ds))
+        u16s(&format!("経緯度{ds}"))
     } else {
         match utm(&all) {
             Some((d, s)) => u16s(&format!("UTM 座標系 第 {} 帯{}{}", d, if s { " (南半球)" } else { "" }, ds)),
@@ -403,11 +402,11 @@ fn winding(xy: &[f64], x: f64, y: f64) -> i32 {
     w
 }
 /// 【追加 0.9721】windingOf (xy は f64 の x, y の並び、n は点の数)
-#[no_mangle]
-pub unsafe extern "C" fn shp_winding(xy: *const f64, n: usize, x: f64, y: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn shp_winding(xy: *const f64, n: usize, x: f64, y: f64) -> i32 { unsafe {
     if n == 0 { return 0; }
     winding(std::slice::from_raw_parts(xy, 2 * n), x, y)
-}
+}}
 /// cad-pick.ts の segDist (点から線分までの距離)
 fn seg_dist(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
     let dx = bx - ax;
@@ -420,11 +419,11 @@ fn seg_dist(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
 /// 【追加 0.9721】ShpView.pick。g は記録ごとに [記録の番号, 図形の数, 図形…]、図形は点 [1, 画層, x, y] か
 /// 折れ線 [2, 画層, 閉じているか, 頂点の数, x, y, …]。vis は画層ごとに表示していれば 1。base は基本の図形の種類 (5・31 は面)。
 /// 線・点は tol 以内で最も近いもの (同じ距離なら後のもの)、無ければ点を含む面のいちばん小さいもの (同じ面積なら先のもの)。無ければ -1
-#[no_mangle]
-pub unsafe extern "C" fn shp_pick(g: *const f64, gn: usize, vis: *const u8, vn: usize, wx: f64, wy: f64, tol: f64, base: f64) -> f64 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn shp_pick(g: *const f64, gn: usize, vis: *const u8, vn: usize, wx: f64, wy: f64, tol: f64, base: f64) -> f64 { unsafe {
     let g = if gn == 0 { &[][..] } else { std::slice::from_raw_parts(g, gn) };
     let vis = if vn == 0 { &[][..] } else { std::slice::from_raw_parts(vis, vn) };
-    let shown = |l: f64| vis.get(l as usize).map_or(true, |&v| v != 0);
+    let shown = |l: f64| vis.get(l as usize).is_none_or(|&v| v != 0);
     let (mut best, mut best_d) = (-1.0, tol);
     let (mut in_best, mut in_area) = (-1.0, f64::INFINITY);
     let face = base == 5.0 || base == 31.0;
@@ -472,4 +471,4 @@ pub unsafe extern "C" fn shp_pick(g: *const f64, gn: usize, vis: *const u8, vn: 
         }
     }
     if best >= 0.0 { best } else { in_best }
-}
+}}

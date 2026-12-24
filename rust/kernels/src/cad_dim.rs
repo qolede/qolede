@@ -353,16 +353,16 @@ fn build(d: &[f64], t: &[u16], o: &mut Vec<f64>) -> Vec<u16> {
 }
 
 /// 【追加 0.11054】寸法を組み立てる。ptr は f64 の並び (I_N 個)、tp は文字 (UTF-16 の並び、tn 個)。結果は OUT_F64 と RESULT (描く字)
-#[no_mangle]
-pub unsafe extern "C" fn cad_dim_build(ptr: *const f64, n: usize, tp: *const u16, tn: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_dim_build(ptr: *const f64, n: usize, tp: *const u16, tn: usize) { unsafe {
     let d = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
     let t = if tn == 0 { &[][..] } else { std::slice::from_raw_parts(tp, tn) };
-    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let o = &mut *(&raw mut crate::OUT_F64);
     o.clear();
     if d.len() < I_N { crate::set_result(Vec::new()); return; }
     let s = build(d, t, o);
     crate::set_result(s.iter().flat_map(|c| c.to_le_bytes()).collect());
-}
+}}
 
 // ================================================================================================
 // 【追加 0.11182】寸法のブロックを展開して足した文字の重なりを消す所の計算 (post-process.ts の deduplicateDimensionTexts と
@@ -397,8 +397,8 @@ fn numeric_near(a: &[u16], b: &[u16]) -> bool {
     (va - vb).abs() / js_max(va.abs(), vb.abs()) < 0.01
 }
 /// d = 文字ごとに [x, y, 高さ (0.001 以上にした値), 消してよいか, 字の位置, 字の長さ]、s = 字 (UTF-16)。OUT_F64 = 消す文字の番号
-#[no_mangle]
-pub unsafe extern "C" fn cad_dim_dedupe(dp: *const f64, n: usize, sp: *const u16, sn: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_dim_dedupe(dp: *const f64, n: usize, sp: *const u16, sn: usize) { unsafe {
     let d = if n == 0 { &[][..] } else { std::slice::from_raw_parts(dp, n * 6) };
     let s = if sn == 0 { &[][..] } else { std::slice::from_raw_parts(sp, sn) };
     let f = |i: usize, k: usize| d[i * 6 + k];
@@ -436,7 +436,7 @@ pub unsafe extern "C" fn cad_dim_dedupe(dp: *const f64, n: usize, sp: *const u16
         for j in cand { test(&mut removed, i, j); }
     }
     crate::OUT_F64 = (0..n).filter(|&i| removed[i]).map(|i| i as f64).collect();
-}
+}}
 
 // ================================================================================================
 // 【追加 0.11221】寸法のブロックに寸法の文字を入れる所の計算 (post-process.ts の fillDimensionBlockText・formatMeasurement・
@@ -451,10 +451,10 @@ fn fmt_meas(v: f64) -> String {
 }
 /// 定義点の初めの 2 つ (x0, y0, x1, y1) と寸法の文 (UTF-16、tn 個) から入れる文を作る。
 /// OUT_F64 = [0] (何もしない) か [1] (RESULT に入れる文、UTF-16 LE)
-#[no_mangle]
-pub unsafe extern "C" fn cad_dim_fill(x0: f64, y0: f64, x1: f64, y1: f64, tp: *const u16, tn: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_dim_fill(x0: f64, y0: f64, x1: f64, y1: f64, tp: *const u16, tn: usize) { unsafe {
     let t = if tn == 0 { &[][..] } else { std::slice::from_raw_parts(tp, tn) };
-    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let o = &mut *(&raw mut crate::OUT_F64);
     o.clear();
     let (dx, dy) = (x1 - x0, y1 - y0);
     let m = u16s(&fmt_meas((dx * dx + dy * dy).sqrt()));
@@ -463,20 +463,20 @@ pub unsafe extern "C" fn cad_dim_fill(x0: f64, y0: f64, x1: f64, y1: f64, tp: *c
     let s = if t.is_empty() || t == &lt[..] { m } else if find(t, &lt).is_some() { split_join(t, &lt, &m) } else { t.to_vec() };
     o.push(1.0);
     crate::set_result(s.iter().flat_map(|c| c.to_le_bytes()).collect());
-}
+}}
 /// 寸法の文字の高さの見積り。d = [MTEXT の数 nm, 高さ…, 線の始点と終点 (4 つずつ)…]。OUT_F64 = [高さ]
-#[no_mangle]
-pub unsafe extern "C" fn cad_dim_text_h(dp: *const f64, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_dim_text_h(dp: *const f64, n: usize) { unsafe {
     let d = if n == 0 { &[][..] } else { std::slice::from_raw_parts(dp, n) };
-    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let o = &mut *(&raw mut crate::OUT_F64);
     o.clear();
     let nm = if d.is_empty() { 0 } else { d[0] as usize };
     for &h in &d[1..1 + nm] { if h > 0.0 { o.push(h); return; } }
     let (mut total, mut cnt) = (0.0, 0usize);
-    for l in d[1 + nm..].chunks_exact(4) {
+    for l in d[1 + nm..].as_chunks::<4>().0 {
         let (dx, dy) = (l[2] - l[0], l[3] - l[1]);
         total += (dx * dx + dy * dy).sqrt();
         cnt += 1;
     }
     o.push(if cnt > 0 { (total / cnt as f64) * 0.02 } else { 2.5 });
-}
+}}

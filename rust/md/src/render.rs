@@ -70,7 +70,7 @@ fn number_notes<'a>(root: N<'a>) -> Fnum {
     for d in root.descendants() {
         if let NodeValue::FootnoteReference(ref f) = d.data().value {
             let sp = d.data().sourcepos.start;
-            refs.push((sp.line, sp.column, d as *const _ as usize, fold(&f.name)));
+            refs.push((sp.line, sp.column, std::ptr::from_ref(d) as usize, fold(&f.name)));
         }
     }
     refs.sort();
@@ -114,7 +114,7 @@ impl<'s> R<'s> {
     }
 
     fn block_in<'a>(&mut self, n: N<'a>, tight: bool) {   // 塊 1 つを書く
-        if self.skip == Some(n as *const _ as usize) { self.skip = None; return; }
+        if self.skip == Some(std::ptr::from_ref(n) as usize) { self.skip = None; return; }
         let v = n.data().value.clone();
         match v {
             NodeValue::Paragraph => {
@@ -135,9 +135,8 @@ impl<'s> R<'s> {
                 self.open();
                 let tag = format!("h{}", h.level);
                 self.out.push('<'); self.out.push_str(&tag); self.out.push('>');
-                if let Some((p, from)) = self.lead.take() {
-                    if p == n as *const _ as usize { self.out.push('\n'); self.raw_from = Some(from); }
-                }
+                if let Some((p, from)) = self.lead.take()
+                    && p == std::ptr::from_ref(n) as usize { self.out.push('\n'); self.raw_from = Some(from); }
                 self.inlines(n);
                 self.out.push_str("</"); self.out.push_str(&tag); self.out.push_str(">\n");
             }
@@ -203,13 +202,13 @@ impl<'s> R<'s> {
                 // "---"・"===" の行は、中身の無い見出しになる
                 // コメントのすぐ下の行から下線付きの見出しなら、見出しの中身はコメントから始まる (頭に改行が残る)
                 if let Some(next) = self.comment_heading(n) {
-                    self.lead = Some((next as *const _ as usize, self.off(n.data().sourcepos.start.line, n.data().sourcepos.start.column)));
+                    self.lead = Some((std::ptr::from_ref(next) as usize, self.off(n.data().sourcepos.start.line, n.data().sourcepos.start.column)));
                     return;
                 }
                 if let Some((lv, next)) = self.comment_setext(n) {
                     self.open();
                     self.out.push_str(&format!("<h{lv}></h{lv}>\n"));
-                    self.skip = Some(next as *const _ as usize);
+                    self.skip = Some(std::ptr::from_ref(next) as usize);
                     return;
                 }
                 self.html_block(&hb.literal)
@@ -228,7 +227,7 @@ impl<'s> R<'s> {
                     // 最後の塊が段落なら、戻りのリンクをその段落の中に入れる
                     let kids: Vec<N<'a>> = n.children().filter(|c| !silent(c)).collect();
                     let anchors = (0..refs.max(1)).map(|j| {
-                        let sub = if j > 0 { format!(":{}", j) } else { String::new() };
+                        let sub = if j > 0 { format!(":{j}") } else { String::new() };
                         format!(" <a href=\"#fnref-{}-{}{}\" class=\"footnote-backref\">\u{21a9}\u{fe0e}</a>", self.doc, ix, sub)
                     }).collect::<String>();
                     for (k, c) in kids.iter().enumerate() {
@@ -292,7 +291,7 @@ impl<'s> R<'s> {
         self.out.push_str(if task.is_some() { "<li class=\"task-list-item\">" } else { "<li>" });
         // 何も書かない子 (閉じたコメントだけの塊・使わない脚注の定義) は markdown-it ではトークンが無い
         let first = if self.depth < MAX_BLOCK { n.children().find(|c| !silent(c)) } else { None };
-        let first_hidden = tight && first.map_or(false, |c| matches!(c.data().value, NodeValue::Paragraph));
+        let first_hidden = tight && first.is_some_and(|c| matches!(c.data().value, NodeValue::Paragraph));
         if first.is_some() && !first_hidden { self.out.push('\n'); }
         let mut box_done = task.is_none();
         for c in n.children() {
@@ -518,7 +517,7 @@ impl<'s> R<'s> {
         self.out.push_str("<a href=\"");
         esc(&mut self.out, href);
         let t = normalize_link_text(href);
-        if title.map_or(false, |s| !s.is_empty()) {
+        if title.is_some_and(|s| !s.is_empty()) {
             // 文書に題があった: 題の位置 (href の次) に、行き先の文字で置き換えて出す
             self.out.push_str("\" title=\"");
             esc(&mut self.out, &t);
@@ -605,8 +604,8 @@ impl<'s> R<'s> {
             }
             NodeValue::FootnoteReference(f) => {
                 let ix = self.fnum.ix.get(&fold(&f.name)).map_or(f.ix, |e| e.0);
-                let k = self.fnum.sub.get(&(c as *const _ as usize)).copied().unwrap_or(f.ref_num.saturating_sub(1));
-                let sub = if k > 0 { format!(":{}", k) } else { String::new() };
+                let k = self.fnum.sub.get(&(std::ptr::from_ref(c) as usize)).copied().unwrap_or(f.ref_num.saturating_sub(1));
+                let sub = if k > 0 { format!(":{k}") } else { String::new() };
                 self.out.push_str(&format!("<sup class=\"footnote-ref\"><a href=\"#fn-{d}-{n}\" id=\"fnref-{d}-{n}{s}\">[{n}{s}]</a></sup>", d = self.doc, n = ix, s = sub));
             }
             NodeValue::Text(t) => { esc(&mut self.out, &t); }
@@ -680,7 +679,7 @@ pub fn render_body(text: &str, doc: &str) -> String {
         let mut notes = std::mem::take(&mut r.notes);
         notes.sort_by_key(|e| e.0);
         for (ix, body) in notes {
-            r.out.push_str(&format!("<li id=\"fn-{}-{}\" class=\"footnote-item\">", doc, ix));
+            r.out.push_str(&format!("<li id=\"fn-{doc}-{ix}\" class=\"footnote-item\">"));
             r.out.push_str(&body);
             r.out.push_str("</li>\n");
         }

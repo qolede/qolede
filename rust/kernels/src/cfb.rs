@@ -8,8 +8,8 @@ use crate::set_result;
 /// table (u32 × n) の鎖を start からたどる (0xFFFFFFFA 以上・表の外・2 度目で終わる。cfb.ts の chain と同じ)。
 /// outside_from が 0 でなければ、(s + 1) × sec_size が outside_from (ファイルの大きさ) 以上のセクタでそこまでにする (cfb.ts の readBig)。
 /// 結果: 外へ出たか (0・1)、組の数 k、(始まり, 数) × k (どれも u32 LE)。返り値はセクタの総数
-#[no_mangle]
-pub unsafe extern "C" fn cfb_chain(table: *const u32, n: usize, start: u32, sec_size: f64, outside_from: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cfb_chain(table: *const u32, n: usize, start: u32, sec_size: f64, outside_from: f64) -> u32 { unsafe {
     let t: &[u32] = if n == 0 { &[] } else { std::slice::from_raw_parts(table, n) };
     let mut seen = vec![0u64; n.div_ceil(64).max(1)];
     let mut runs: Vec<(u32, u32)> = Vec::new();
@@ -31,4 +31,4 @@ pub unsafe extern "C" fn cfb_chain(table: *const u32, n: usize, start: u32, sec_
     for (a, c) in runs { out.extend_from_slice(&a.to_le_bytes()); out.extend_from_slice(&c.to_le_bytes()); }
     set_result(out);
     total
-}
+}}

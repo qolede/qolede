@@ -291,10 +291,10 @@ pub(crate) fn cad_name_issues(file: &[u16]) -> Vec<S> {
         return out;
     };
     let fl = cp_len(file);
-    if fl > CAD_NAME_MAX { out.push(w(&format!("図面のファイル名が {} 字を超えています ({} 字)", CAD_NAME_MAX, fl))); }
+    if fl > CAD_NAME_MAX { out.push(w(&format!("図面のファイル名が {CAD_NAME_MAX} 字を超えています ({fl} 字)"))); }
     if n.new && file.contains(&0x2D) {
         let ul = cp_len(&n.user) + 1;
-        if ul > CAD_USER_MAX { out.push(w(&format!("図面のファイル名のユーザ定義領域が「-」を含めて {} 字を超えています ({} 字)", CAD_USER_MAX, ul))); }
+        if ul > CAD_USER_MAX { out.push(w(&format!("図面のファイル名のユーザ定義領域が「-」を含めて {CAD_USER_MAX} 字を超えています ({ul} 字)"))); }
         if n.user.is_empty() { out.push(w("図面のファイル名の「-」の後ろが空です")); }
         if n.user.iter().any(|&c| (0x61..=0x7A).contains(&c)) { out.push(w("図面のファイル名のユーザ定義領域に半角の英小文字があります (半角は英数大文字)")); }
         if n.user.iter().any(|&c| js_ws(c) || c == 0x3000) { out.push(w("図面のファイル名のユーザ定義領域に空白があります")); }
@@ -493,9 +493,8 @@ pub(crate) fn parse_dtd_list(text: &[u16]) -> Vec<(S, DtdElem)> {
     let (open, close) = (w("<!--"), w("-->"));
     let mut i = 0;
     while i < text.len() {
-        if let Some(a) = find(text, &open, i) {
-            if let Some(b) = find(text, &close, a + 4) { src.extend_from_slice(&text[i..a]); i = b + 3; continue; }
-        }
+        if let Some(a) = find(text, &open, i)
+            && let Some(b) = find(text, &close, a + 4) { src.extend_from_slice(&text[i..a]); i = b + 3; continue; }
         src.extend_from_slice(&text[i..]);
         break;
     }

@@ -70,7 +70,7 @@ fn s_str(t: &[u16], i: usize, last: bool) -> Option<(usize, usize)> {
         return Some((k, k + 1));
     }
     // 終わりまで閉じない: 最後の '' の 1 つ目で閉じる (後ろに続くものがあれば、次の字が ' なので合わない)
-    if last { if let Some(&p) = pairs.last() { return Some((p, p + 1)); } }
+    if last && let Some(&p) = pairs.last() { return Some((p, p + 1)); }
     None
 }
 /// L = \(((?:'[^']*'|[^)'])*)\) を i から → (中身の始め, 中身の終わり, 一致の終わり)
@@ -179,8 +179,8 @@ fn pixel_size(b: &[u8], mode: u32) -> Option<(f64, f64)> {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn file_head(kind: u32, p: *const u8, n: usize, mode: u32) {   // ファイルの頭 (kind の形式) を読んで見出しの情報を結果に出す
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn file_head(kind: u32, p: *const u8, n: usize, mode: u32) { unsafe {   // ファイルの頭 (kind の形式) を読んで見出しの情報を結果に出す
     let b: &[u8] = if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) };
     let mut o = String::new();
     match kind {
@@ -207,15 +207,14 @@ pub unsafe extern "C" fn file_head(kind: u32, p: *const u8, n: usize, mode: u32)
             let s = latin1(b, 0, 12);
             let ver = if at(&s, 0, "DynaCAD") { let mut e = 7; while e < s.len() && dig(s[e]) { e += 1; } if e > 7 { Some(s[7..e].to_vec()) } else { None } } else { None };
             let mut title: Vec<u16> = Vec::new();
-            if let Some(eof) = b.iter().position(|&c| c == 0x1A) {
-                if eof > 0 && eof < 64 {
+            if let Some(eof) = b.iter().position(|&c| c == 0x1A)
+                && eof > 0 && eof < 64 {
                     let mut e = eof + 6;
                     while e < b.len() && e < eof + 262 && b[e] != 0 { e += 1; }
                     let st = (eof + 6).min(b.len());
                     let e = e.max(st).min(b.len());
                     title = trim(&sjis16(&b[st..e])).to_vec();
                 }
-            }
             o.push_str("{\"ver\":"); jstr(&mut o, ver.as_deref()); o.push_str(",\"title\":"); json_str(&mut o, &title); o.push('}');
         }
         4 => {
@@ -257,4 +256,4 @@ pub unsafe extern "C" fn file_head(kind: u32, p: *const u8, n: usize, mode: u32)
         },
     }
     crate::set_result(o.into_bytes());
-}
+}}

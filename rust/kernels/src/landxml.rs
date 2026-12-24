@@ -36,37 +36,37 @@ impl Hasher for Fnv {
 fn tin() -> &'static mut Tin { unsafe { &mut TIN } }   // 読み込んだ TIN (三角網) を返す
 
 /// 流し読みを始める (範囲を空にする)。abs は座標として読む値の大きさの上限
-#[no_mangle]
-pub unsafe extern "C" fn lx_begin(abs: f64) { RANGE = [0.0, 0.0, 0.0, 0.0, f64::INFINITY, f64::NEG_INFINITY, 0.0]; COORD_ABS = abs; lx_tin_begin(); }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lx_begin(abs: f64) { unsafe { RANGE = [0.0, 0.0, 0.0, 0.0, f64::INFINITY, f64::NEG_INFINITY, 0.0]; COORD_ABS = abs; lx_tin_begin(); }}
 /// 新しい面 (Pnts) を始める (点の数・番号の表・飛ばした三角形の数を空に)
-#[no_mangle]
-pub unsafe extern "C" fn lx_tin_begin() { TIN = Tin { n: 0, skipped: 0, f_seen: 0, ids: None }; }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lx_tin_begin() { unsafe { TIN = Tin { n: 0, skipped: 0, f_seen: 0, ids: None }; }}
 /// len バイトの受け皿の位置 (JS が書き込む。前の中身は要らない)
-#[no_mangle]
+#[unsafe(no_mangle)]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn lx_buf(len: usize) -> *mut u8 {
+pub unsafe extern "C" fn lx_buf(len: usize) -> *mut u8 { unsafe {
     if BUF.len() < len { BUF = Vec::new(); BUF.resize(len, 0); }   // 足りなければ取り直す (写さない)
     BUF.as_mut_ptr()
-}
-#[no_mangle]
+}}
+#[unsafe(no_mangle)]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn lx_out_p() -> *const f64 { OUT_P.as_ptr() }   // 出力の点の先頭の位置
-#[no_mangle]
+pub unsafe extern "C" fn lx_out_p() -> *const f64 { unsafe { OUT_P.as_ptr() }}   // 出力の点の先頭の位置
+#[unsafe(no_mangle)]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn lx_out_f() -> *const u32 { OUT_F.as_ptr() }
+pub unsafe extern "C" fn lx_out_f() -> *const u32 { unsafe { OUT_F.as_ptr() }}
 /// 出口の器を放す (大きな片の後にメモリーを持ち続けない)
-#[no_mangle]
-pub unsafe extern "C" fn lx_out_free() { OUT_P = Vec::new(); OUT_F = Vec::new(); }
-#[no_mangle]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lx_out_free() { unsafe { OUT_P = Vec::new(); OUT_F = Vec::new(); }}
+#[unsafe(no_mangle)]
 pub extern "C" fn lx_n() -> u32 { tin().n }   // 点の数
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn lx_skipped() -> u32 { tin().skipped }
 /// 【追加 0.9501】面の F の要素の数 (見えない三角形・使えない番号のものも。縮小画像が三角形を描くかの判定に使う)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn lx_f_seen() -> u32 { tin().f_seen }
 /// 範囲の値 (0〜5) と、範囲があるか (6。1 か 0)
-#[no_mangle]
-pub unsafe extern "C" fn lx_range(i: usize) -> f64 { RANGE[i.min(6)] }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lx_range(i: usize) -> f64 { unsafe { RANGE[i.min(6)] }}
 
 // ---- 字の見分け (JS と同じ規則) ----
 /// i の位置の字が JS の正規表現の \s (= words の isWs) なら、その字のバイト数。違えば 0
@@ -156,8 +156,8 @@ fn parse_float(s: &[u8], st: usize, en: usize) -> f64 {
         if k > e0 { i = k; }   // 指数の数字が無ければ e の前まで (parseFloat("1e") は 1)
     }
     let v = fast_decimal(s, st, i);
-    if v == v { return v; }
-    match std::str::from_utf8(&s[st..i]).ok().and_then(|x| x.parse::<f64>().ok()) { Some(v) => v, None => f64::NAN }
+    if !v.is_nan() { return v; }
+    std::str::from_utf8(&s[st..i]).ok().and_then(|x| x.parse::<f64>().ok()).unwrap_or(f64::NAN)
 }
 /// wordInt (parseInt(語, 10)) - 1 を、点の番号として使えるか見るための値。読めなければ -1、大きすぎれば u32 を超える値 (どの点の数よりも大きい)
 fn word_index(s: &[u8], st: usize, en: usize) -> i64 {
@@ -272,9 +272,9 @@ fn hidden_face(a: &[u8]) -> bool {
 }
 
 /// 面の中の片 (受け皿の len バイト、注釈は JS が外したもの) の点を読む。読んだ点の数を返し、点は lx_out_p に (東, 北, 高さ) で置く
-#[no_mangle]
+#[unsafe(no_mangle)]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn lx_points(len: usize) -> u32 {
+pub unsafe extern "C" fn lx_points(len: usize) -> u32 { unsafe {
     let s = &BUF[..len];
     let t = tin();
     let abs = COORD_ABS;
@@ -291,15 +291,13 @@ pub unsafe extern "C" fn lx_points(len: usize) -> u32 {
         let z = if k > 2 { parse_float(s, tok[4], tok[5]) } else { f64::NAN };
         if crd(north) && crd(east) {
             let im = if a1 > a0 { find_id(&s[a0..a1]).map(|(x, y)| a0 + x..a0 + y) } else { None };
-            if t.ids.is_none() {
-                if let Some(r) = &im {
-                    if !id_is_num(&s[r.clone()], t.n + 1) {   // 番号が 1, 2, 3 … と並ばないときは、番号の表を作る
+            if t.ids.is_none()
+                && let Some(r) = &im
+                    && !id_is_num(&s[r.clone()], t.n + 1) {   // 番号が 1, 2, 3 … と並ばないときは、番号の表を作る
                         let mut m: HashMap<Vec<u16>, u32, BuildHasherDefault<Fnv>> = HashMap::default();
                         for i in 1..=t.n { m.insert(num_key(i), i - 1); }
                         t.ids = Some(m);
                     }
-                }
-            }
             if let Some(m) = t.ids.as_mut() { m.insert(match im { Some(r) => unent(&s[r]), None => num_key(t.n + 1) }, t.n); }
             OUT_P.push(east); OUT_P.push(north); OUT_P.push(if crd(z) { z } else { f64::NAN });
             t.n += 1; added += 1;
@@ -310,12 +308,12 @@ pub unsafe extern "C" fn lx_points(len: usize) -> u32 {
         p = next_elem(s, after, b'P', &mut elm);
     }
     added
-}
+}}
 
 /// 面の中の片の三角形を読む。読んだ三角形の数を返し、点の番号 3 つずつを lx_out_f に置く (使えない番号のものは飛ばして数える)
-#[no_mangle]
+#[unsafe(no_mangle)]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn lx_faces(len: usize) -> u32 {
+pub unsafe extern "C" fn lx_faces(len: usize) -> u32 { unsafe {
     let s = &BUF[..len];
     let t = tin();
     OUT_F.clear();
@@ -328,7 +326,7 @@ pub unsafe extern "C" fn lx_faces(len: usize) -> u32 {
         t.f_seen += 1;
         if !(elm[1] > elm[0] && hidden_face(&s[elm[0]..elm[1]])) && words(s, 3, elm[2], elm[3], &mut tok) >= 3 {   // i="1" は見えない三角形
             let mut ix = |a: usize, b: usize| -> i64 {
-                match t.ids.as_ref() { Some(m) => { unent_into(&mut key, &s[a..b]); m.get(&key[..]).map(|&v| v as i64).unwrap_or(-1) }, None => word_index(s, a, b) }
+                match t.ids.as_ref() { Some(m) => { unent_into(&mut key, &s[a..b]); m.get(&key[..]).map_or(-1, |&v| v as i64) }, None => word_index(s, a, b) }
             };
             let (i0, i1, i2) = (ix(tok[0], tok[1]), ix(tok[2], tok[3]), ix(tok[4], tok[5]));
             if i0 >= 0 && i0 < n && i1 >= 0 && i1 < n && i2 >= 0 && i2 < n { OUT_F.push(i0 as u32); OUT_F.push(i1 as u32); OUT_F.push(i2 as u32); added += 1; }
@@ -337,4 +335,4 @@ pub unsafe extern "C" fn lx_faces(len: usize) -> u32 {
         p = next_elem(s, after, b'F', &mut elm);
     }
     added
-}
+}}

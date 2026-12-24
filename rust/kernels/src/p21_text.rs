@@ -60,9 +60,8 @@ fn params16(s: &[u16], sxf: bool) -> Vec<U16s> {
     let at = |i: usize| s.get(i).copied().unwrap_or(0);
     while i < n {
         let c = s[i];
-        if c == 47 && !in_str && at(i + 1) == 42 {
-            if let Some(end) = index16(s, i + 2, b"*/") { i = end + 2; continue; }
-        }
+        if c == 47 && !in_str && at(i + 1) == 42
+            && let Some(end) = index16(s, i + 2, b"*/") { i = end + 2; continue; }
         if c == 92 && sxf && at(i + 1) == 39 {
             // \' で始めた文字は、\' の後に空白と「,」か「)」(または終わり) が続くときだけ閉じる (0.2321)
             if in_str && sxf_str {
@@ -97,15 +96,15 @@ fn params16(s: &[u16], sxf: bool) -> Vec<U16s> {
     out
 }
 
-pub(crate) unsafe fn units<'a>(p: *const u16, n: usize) -> &'a [u16] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // JS が置いた UTF-16 の並び
+pub(crate) unsafe fn units<'a>(p: *const u16, n: usize) -> &'a [u16] { unsafe { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }}   // JS が置いた UTF-16 の並び
 /// 文字の符号を戻して OUT_TEXT に。flags: 1 = iso、2 = bs
-#[no_mangle]
-pub unsafe extern "C" fn p21_decode(p: *const u16, n: usize, flags: u32) { crate::text_clear(); crate::text_push_u16(&decode16(units(p, n), flags & 1 != 0, flags & 2 != 0)); }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn p21_decode(p: *const u16, n: usize, flags: u32) { unsafe { crate::text_clear(); crate::text_push_u16(&decode16(units(p, n), flags & 1 != 0, flags & 2 != 0)); }}
 /// 引数の並びを分けて OUT_TEXT に続けて置き、それぞれの長さを OUT_I32 に
-#[no_mangle]
-pub unsafe extern "C" fn p21_params(p: *const u16, n: usize, sxf: u32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn p21_params(p: *const u16, n: usize, sxf: u32) { unsafe {
     crate::text_clear();
-    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_I32);
+    let o = &mut *(&raw mut crate::OUT_I32);
     o.clear();
     for q in params16(units(p, n), sxf != 0) { o.push(q.len() as i32); crate::text_push_u16(&q); }
-}
+}}

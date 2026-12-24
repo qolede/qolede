@@ -11,7 +11,7 @@ use std::vec::Vec;
 use crate::{bytes, set_result, OUT_F64};
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_hypot(a: f64, b: f64) -> f64;   // JS の Math.hypot を呼ぶ (wasm の外の部品)
 }
 
@@ -36,7 +36,7 @@ fn dec_bytes(raw: Vec<u8>) -> S {
 /// hexText: 4 字ずつの 16 進なら UTF-16 の符号として戻す。そうでなければ 1 バイト 1 字
 fn hex_text(raw: &[u8]) -> Vec<u16> {
     let hex = |c: u8| -> Option<u16> { match c { b'0'..=b'9' => Some((c - b'0') as u16), b'a'..=b'f' => Some((c - b'a' + 10) as u16), b'A'..=b'F' => Some((c - b'A' + 10) as u16), _ => None } };
-    if raw.len() % 4 != 0 || raw.iter().any(|&c| hex(c).is_none()) { return raw.iter().map(|&c| c as u16).collect(); }
+    if !raw.len().is_multiple_of(4) || raw.iter().any(|&c| hex(c).is_none()) { return raw.iter().map(|&c| c as u16).collect(); }
     raw.chunks(4).map(|g| g.iter().fold(0u16, |a, &c| (a << 4) | hex(c).unwrap())).collect()
 }
 fn is_js_space(c: u16) -> bool {   // JS の trim が空白とみなす文字か
@@ -64,7 +64,7 @@ fn js_number(s: &[u16]) -> R<f64> {
             }
             if bits.len() <= 64 { return Ok(bits.iter().fold(0u64, |a, &b| (a << 1) | b as u64) as f64); }
             let mut m = bits[..53].iter().fold(0u64, |a, &b| (a << 1) | b as u64);
-            let (half, sticky) = (bits[53] == 1, bits[54..].iter().any(|&b| b == 1));
+            let (half, sticky) = (bits[53] == 1, bits[54..].contains(&1));
             if half && (sticky || m & 1 == 1) { m += 1; }
             let e = (bits.len() - 53) as i32;
             return Ok(m as f64 * 2f64.powi(e));   // 2 の累乗を掛けるだけなので丸めは上の 1 回 (大きすぎれば Infinity)
@@ -181,12 +181,12 @@ impl W {
         let (mut cx, mut cy) = (self.cx, self.cy);
         let at = self.p as usize;
         if wide {
-            for c in self.b[at..at + n * 8].chunks_exact(8) {
+            for c in self.b[at..at + n * 8].as_chunks::<8>().0 {
                 cx += i32::from_le_bytes([c[0], c[1], c[2], c[3]]) as f64; cy += i32::from_le_bytes([c[4], c[5], c[6], c[7]]) as f64;
                 o.push(cx); o.push(cy);
             }
         } else {
-            for c in self.b[at..at + n * 4].chunks_exact(4) {
+            for c in self.b[at..at + n * 4].as_chunks::<4>().0 {
                 cx += i16::from_le_bytes([c[0], c[1]]) as f64; cy += i16::from_le_bytes([c[2], c[3]]) as f64;
                 o.push(cx); o.push(cy);
             }
@@ -515,7 +515,7 @@ impl W {
         if length < 3.0 || rec_end > self.len() || self.at(rec_end - 1) != Some(0x7d) { return er(E_EXT_LEN); }
         if op == 1 {
             let enc = self.u8()?; let n = if enc == 0 { 256 } else { enc as i64 };
-            if self.p + n * 4 <= rec_end - 1 { self.colors = self.b[self.p as usize..(self.p + n * 4) as usize].iter().map(|&c| c as f64).collect(); if self.color_index >= 0.0 { self.set_color_index(self.color_index); } }
+            if self.p + n * 4 < rec_end { self.colors = self.b[self.p as usize..(self.p + n * 4) as usize].iter().map(|&c| c as f64).collect(); if self.color_index >= 0.0 { self.set_color_index(self.color_index); } }
         } else if (2..=9).contains(&op) || op == 0x0c || op == 0x0d {
             let fmt = match op { 2 => "bitonal_mapped", 3 => "group3x_mapped", 4 => "indexed", 5 => "mapped", 6 => "rgb", 7 => "rgba", 8 => "jpeg", 9 => "group4", 0x0c => "png", _ => "group4x_mapped" };
             let cols = self.ru16()?; let rows = self.ru16()?;
@@ -667,7 +667,7 @@ impl W {
         let head = self.parse_ascii(self.p, end)?;
         let mut v = match head.get(1) {
             None => Vec::new(),
-            Some(n) => { let u = known(&segs_of(Some(n)))?; u }
+            Some(n) => {  known(&segs_of(Some(n)))? }
         };
         if v.first() == Some(&(b'V' as u16)) { v.remove(0); }
         // /^(\d+)\.(\d+)/
@@ -694,9 +694,9 @@ static mut W2D: Option<Box<W>> = None;   // 読みかけの W2D (w2d_begin で�
 
 /// W2D を読み始める (見出しまで)。続けて w2d_step を呼ぶ (見出しの誤りも w2d_step の終わりの記録で返す)
 /// colors は既定の色表 (r, g, b, a のバイト)、zdict・lzhist は展開の辞書、limit は展開後の上限、nest・depth は入れ子の上限
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn w2d_begin(data: *const u8, len: usize, colors: *const u8, colors_len: usize, zdict: *const u8, zdict_len: usize,
-    lzhist: *const u8, lzhist_len: usize, limit: f64, nest: u32, depth: u32) {
+    lzhist: *const u8, lzhist_len: usize, limit: f64, nest: u32, depth: u32) { unsafe {
     W2D = None;
     let mut w = Box::new(W {
         b: bytes(data, len).to_vec(), p: 0, zdict: bytes(zdict, zdict_len).to_vec(), lzhist: bytes(lzhist, lzhist_len).to_vec(), limit: limit as u64, nest_max: nest, depth_max: depth,
@@ -713,16 +713,16 @@ pub unsafe extern "C" fn w2d_begin(data: *const u8, len: usize, colors: *const u
         Ok(()) => {}
     }
     W2D = Some(w);
-}
+}}
 
 /// 続きを読む。並びが max 個を超えたら区切って返す (部品のメモリーを膨らませない)。0 = まだ続く、1 = 終わり、2 = 読み始めていない
 /// 並び (OUT_F64): [記録の終わりの位置, 記録…, 終わりか (0・1), 終わりなら (描けない画像の数・最後まで読めたか・誤りの番号・
 /// 誤りの位置 (-1 は見出し)・知らない命令・版の文字の番号), 新しい文字の数, 文字ごとに (位置, 符号の数)]。
 /// 位置は RESULT (この区切りの画像と文字のバイト) の中
-#[no_mangle]
-pub unsafe extern "C" fn w2d_step(max: usize) -> i32 {
-    let w = match (*std::ptr::addr_of_mut!(W2D)).as_mut() { Some(w) => w, None => return 2 };
-    w.out = std::mem::take(&mut *std::ptr::addr_of_mut!(OUT_F64));   // 前の区切りの器を使い回す (JS は読み終えている)
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn w2d_step(max: usize) -> i32 { unsafe {
+    let w = match (*(&raw mut W2D)).as_mut() { Some(w) => w, None => return 2 };
+    w.out = std::mem::take(&mut *(&raw mut OUT_F64));   // 前の区切りの器を使い回す (JS は読み終えている)
     w.out.clear();
     w.out.push(0.0);
     while !w.done {
@@ -754,8 +754,8 @@ pub unsafe extern "C" fn w2d_step(max: usize) -> i32 {
     set_result(pool);
     OUT_F64 = std::mem::take(&mut w.out);
     if w.done { 1 } else { 0 }
-}
+}}
 
 /// 読みかけの W2D を放す
-#[no_mangle]
-pub unsafe extern "C" fn w2d_end() { W2D = None; OUT_F64 = Vec::new(); }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn w2d_end() { unsafe { W2D = None; OUT_F64 = Vec::new(); }}

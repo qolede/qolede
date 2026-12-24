@@ -20,13 +20,13 @@ static mut OUT: Vec<u8> = Vec::new();
 static mut IDX: Vec<u32> = Vec::new();
 static mut ERR: Vec<u8> = Vec::new();
 
-fn data() -> &'static Vec<u8> { unsafe { &*core::ptr::addr_of!(DATA) } }   // 置き場を読む・書くための近道 (呼ぶのは 1 つずつなので static で足りる)
-fn out() -> &'static mut Vec<u8> { unsafe { &mut *core::ptr::addr_of_mut!(OUT) } }   // 結果の入れ物
-fn idx() -> &'static mut Vec<u32> { unsafe { &mut *core::ptr::addr_of_mut!(IDX) } }   // 結果の位置の表
+fn data() -> &'static Vec<u8> { unsafe { &*(&raw const DATA) } }   // 置き場を読む・書くための近道 (呼ぶのは 1 つずつなので static で足りる)
+fn out() -> &'static mut Vec<u8> { unsafe { &mut *(&raw mut OUT) } }   // 結果の入れ物
+fn idx() -> &'static mut Vec<u32> { unsafe { &mut *(&raw mut IDX) } }   // 結果の位置の表
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn alloc(n: usize) -> *mut u8 {   // n バイトの置き場を返す (前の書庫は放す)。0 は取れなかったとき
-    let d = unsafe { &mut *core::ptr::addr_of_mut!(DATA) };
+    let d = unsafe { &mut *(&raw mut DATA) };
     *d = Vec::new();
     if d.try_reserve_exact(n).is_err() { return core::ptr::null_mut(); }
     d.resize(n, 0);
@@ -34,7 +34,7 @@ pub extern "C" fn alloc(n: usize) -> *mut u8 {   // n バイトの置き場を�
 }
 
 fn fail(code: i32, msg: String) -> i32 {   // 失敗の理由を ERR に置き (300 バイトまで)、状態の値を返す
-    let e = unsafe { &mut *core::ptr::addr_of_mut!(ERR) };
+    let e = unsafe { &mut *(&raw mut ERR) };
     *e = msg.into_bytes();
     e.truncate(300);
     code
@@ -67,7 +67,7 @@ fn classify(e: &zesven::Error) -> i32 {   // zesven の誤りを「合言葉が�
     if s.contains("password") || s.contains("encrypt") || s.contains("aes") || s.contains("6f10701") || s.contains("107f106") { UNSUPPORTED } else { BROKEN }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn open(n: usize) -> i32 {   // 目次を読んで JSON にする。書庫は DATA の初めの n バイト
     let d = data();
     let n = n.min(d.len());
@@ -80,7 +80,7 @@ pub extern "C" fn open(n: usize) -> i32 {   // 目次を読んで JSON にする
         if i > 0 { s.push(','); }
         s.push('[');
         esc(e.path.as_str(), &mut s);
-        let mt = e.modification_time.map(|t| (t / 10_000) as i64 - 11_644_473_600_000).unwrap_or(-1);   // FILETIME (1601 年からの 100 ナノ秒) → 1970 年からのミリ秒
+        let mt = e.modification_time.map_or(-1, |t| (t / 10_000) as i64 - 11_644_473_600_000);   // FILETIME (1601 年からの 100 ナノ秒) → 1970 年からのミリ秒
         s.push_str(&format!(",{},{},{},{}]", e.size, e.is_directory as u8, e.is_encrypted as u8, mt));
     }
     s.push(']');
@@ -169,11 +169,11 @@ fn bcj2_folder(d: &[u8], h: &zesven::format::parser::ArchiveHeader, fi: usize, c
     if let Err(e) = dec.take(total).read_to_end(&mut v) { return Some(Err(e.to_string())); }
     if v.len() as u64 != total { return Some(Err("unexpected end of BCJ2 stream".into())); }
     // 塊の CRC は BCJ2 の出口 (塊の最後の出力) について書かれる
-    if let Some(crc) = f.unpack_crc { if crc32fast::hash(&v) != crc { return Some(Err("BCJ2 block CRC mismatch".into())); } }
+    if let Some(crc) = f.unpack_crc && crc32fast::hash(&v) != crc { return Some(Err("BCJ2 block CRC mismatch".into())); }
     Some(Ok(v))
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn extract_all(each_limit: f64, total_limit: f64) -> i32 {   // 中身をすべて取り出す (頭の説明のとおり)。each_limit・total_limit は 1 件と合計のバイト数の上限
     let d = data();
     let mut ar = match StreamingArchive::open_with_config(Cursor::new(&d[..]), config()) {
@@ -259,24 +259,24 @@ pub extern "C" fn extract_all(each_limit: f64, total_limit: f64) -> i32 {   // �
     OK
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn out_ptr() -> *const u8 { out().as_ptr() }   // 結果のバイト列の位置
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn out_len() -> usize { out().len() }   // 結果のバイト数
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn idx_ptr() -> *const u32 { idx().as_ptr() }   // 区切り (u32 × 4 ずつ) の位置
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn idx_len() -> usize { idx().len() }   // 区切りの u32 の数
-#[no_mangle]
-pub extern "C" fn err_ptr() -> *const u8 { unsafe { (*core::ptr::addr_of!(ERR)).as_ptr() } }   // 失敗の理由の位置
-#[no_mangle]
-pub extern "C" fn err_len() -> usize { unsafe { (*core::ptr::addr_of!(ERR)).len() } }   // 失敗の理由のバイト数
+#[unsafe(no_mangle)]
+pub extern "C" fn err_ptr() -> *const u8 { unsafe { (*(&raw const ERR)).as_ptr() } }   // 失敗の理由の位置
+#[unsafe(no_mangle)]
+pub extern "C" fn err_len() -> usize { unsafe { (*(&raw const ERR)).len() } }   // 失敗の理由のバイト数
 /// 書庫と結果を手放す
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn close() {
     unsafe {
-        *core::ptr::addr_of_mut!(DATA) = Vec::new();
-        *core::ptr::addr_of_mut!(OUT) = Vec::new();
-        *core::ptr::addr_of_mut!(IDX) = Vec::new();
+        DATA = Vec::new();
+        OUT = Vec::new();
+        IDX = Vec::new();
     }
 }

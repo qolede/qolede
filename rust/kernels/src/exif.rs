@@ -93,7 +93,7 @@ fn js_num(x: f64) -> String {
             let rest = &fd[k as usize..];
             if rest.first() == Some(&b'5') && rest[1..].iter().all(|&c| c == b'0') {
                 let lower = &fd[..k as usize];
-                if lower[k as usize - 1] % 2 == 0 && lower != digits.as_bytes() { digits = String::from_utf8(lower.to_vec()).unwrap(); }
+                if lower[k as usize - 1].is_multiple_of(2) && lower != digits.as_bytes() { digits = String::from_utf8(lower.to_vec()).unwrap(); }
             }
         }
     }
@@ -112,7 +112,7 @@ fn js_num(x: f64) -> String {
         s.push_str(&digits[..1]);
         if k > 1 { s.push('.'); s.push_str(&digits[1..]); }
         s.push('e');
-        s.push(if n - 1 >= 0 { '+' } else { '-' });
+        s.push(if n > 0 { '+' } else { '-' });
         s.push_str(&(n - 1).abs().to_string());
     }
     s
@@ -373,8 +373,8 @@ fn jpeg_exif_base(b: &[u8]) -> Option<u64> {
 
 /// 写真の Exif を読む (第 1 段)。kind 0 = JPEG、1 = TIFF (先頭が TIFF の頭)。
 /// 戻り値: 復号の要る文字の数 (RESULT に Texts の並び。JS は復号して exif_finish に渡す)、Exif が無い・読めなければ u32::MAX
-#[no_mangle]
-pub unsafe extern "C" fn exif_read(data: *const u8, len: usize, kind: u32) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn exif_read(data: *const u8, len: usize, kind: u32) -> u32 { unsafe {
     let b = crate::bytes(data, len);
     PENDING = Vec::new();
     let base = if kind == 0 { match jpeg_exif_base(b) { Some(x) => x, None => return u32::MAX } } else { 0 };
@@ -382,14 +382,14 @@ pub unsafe extern "C" fn exif_read(data: *const u8, len: usize, kind: u32) -> u3
         Some((items, texts)) => { PENDING = items; PENDING_TEXTS = texts.n; crate::set_result(texts.v); texts.n as u32 }
         None => u32::MAX,
     }
-}
+}}
 
 /// 写真の Exif を読む (第 2 段)。data は JS が復号した文字 (前後の空白を除いたもの) を、exif_read の順に u32 の長さ・UTF-8 で並べたもの。
 /// 結果は RESULT に JSON (名前 → 値。前の Exif.fromJpeg・fromTiff と同じ形・同じ順)。戻り値 0 = できた、1 = 渡された文字が合わない
-#[no_mangle]
-pub unsafe extern "C" fn exif_finish(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn exif_finish(data: *const u8, len: usize) -> u32 { unsafe {
     let b = crate::bytes(data, len);
-    let items = std::mem::take(&mut *std::ptr::addr_of_mut!(PENDING));
+    let items = std::mem::take(&mut *(&raw mut PENDING));
     let mut texts: Vec<String> = Vec::with_capacity(PENDING_TEXTS);
     let mut o = 0usize;
     while o + 4 <= b.len() {
@@ -426,13 +426,13 @@ pub unsafe extern "C" fn exif_finish(data: *const u8, len: usize) -> u32 {
     s.push('}');
     crate::set_result(s.into_bytes());
     0
-}
+}}
 
 // ---- exif_raw (PhotoAuth.exifRaw) ---------------------------------------------------------------
 /// APP1 の区画 1 つ (「Exif\0\0」から) の撮影日時・その秒の端を書かれたままのバイト列で、ソフトウェアを文字 (UTF-8) で、向きを数で。
 /// 戻り値: 0 = 読めた (RESULT に 3 つのバイト列 (i32 の長さ、無ければ -1・バイト列) と向き (u16))、1 = Exif の区画でない (JS は次の区画へ)
-#[no_mangle]
-pub unsafe extern "C" fn exif_raw(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn exif_raw(data: *const u8, len: usize) -> u32 { unsafe {
     let seg = crate::bytes(data, len);
     if seg.len() < 14 || &seg[..4] != b"Exif" { return 1; }
     let tb = &seg[6..];
@@ -479,14 +479,14 @@ pub unsafe extern "C" fn exif_raw(data: *const u8, len: usize) -> u32 {
     out.extend_from_slice(&(orient as u16).to_le_bytes());
     crate::set_result(out);
     0
-}
+}}
 
 // ---- exif_date (photo-check の exifDateOf) ------------------------------------------------------
 /// APP1 の区画 1 つの撮影日時 (DateTimeOriginal) の日を「CCYY-MM-DD」の 10 バイトにして RESULT に置く。戻り値 0 = 読めた、1 = 無い
-#[no_mangle]
-pub unsafe extern "C" fn exif_date(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn exif_date(data: *const u8, len: usize) -> u32 { unsafe {
     match date_of(crate::bytes(data, len)) { Some(o) => { crate::set_result(o); 0 } None => 1 }
-}
+}}
 /// APP1 の区画 1 つの撮影日 (【変更 0.11946】写真の確かめ (photo_check.rs) も使う)
 pub(crate) fn date_of(seg: &[u8]) -> Option<Vec<u8>> {
     if seg.len() < 14 || &seg[..4] != b"Exif" { return None; }
@@ -524,8 +524,8 @@ pub(crate) fn date_of(seg: &[u8]) -> Option<Vec<u8>> {
 
 // ---- exif_orient (jpeg-fallback の exifOrientation) ---------------------------------------------
 /// Exif の TIFF の頭 (「Exif\0\0」の後) から IFD0 の向き (0x0112) の値。無ければ 0 (外を読むと 0)
-#[no_mangle]
-pub unsafe extern "C" fn exif_orient(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn exif_orient(data: *const u8, len: usize) -> u32 { unsafe {
     let b = crate::bytes(data, len);
     if b.len() < 8 { return 0; }
     let t = Tiff { b, le: b[0] == 0x49 };
@@ -537,4 +537,4 @@ pub unsafe extern "C" fn exif_orient(data: *const u8, len: usize) -> u32 {
         if t.u16(e) == Some(0x0112) { return t.u16(e + 8).unwrap_or(0); }
     }
     0
-}
+}}

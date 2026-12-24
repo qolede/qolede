@@ -53,7 +53,7 @@ pub(crate) fn onum(v: Option<&[u16]>) -> Option<f64> {
 /// 根から壊れている (parseXml が投げるもの: 根が無い・html・parsererror)
 pub(crate) fn root_ok(d: &Doc) -> Option<usize> { d.root.filter(|&r| !eq(&d.els[r].local, "html") && !eq(&d.els[r].local, "parsererror")) }
 /// 長さ 0 で n = 0 なら空 (部品の受け皿の ptr は 0 のことがある)
-pub(crate) unsafe fn slice<'a>(p: *const u16, n: usize) -> &'a [u16] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }
+pub(crate) unsafe fn slice<'a>(p: *const u16, n: usize) -> &'a [u16] { unsafe { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }}
 /// JS の配列の添え字 (整数で 0 以上。-0 も 0)
 pub(crate) fn index(i: f64, len: usize) -> Option<usize> { if i >= 0.0 && i.fract() == 0.0 && i < len as f64 { Some(i as usize) } else { None } }
 
@@ -129,8 +129,8 @@ pub(crate) fn rels_of(text: &[u16], part: &[u16]) -> Option<Vec<Rel>> {
 pub(crate) fn rel_get<'a>(rels: &'a [Rel], id: &[u16]) -> Option<&'a Rel> { rels.iter().find(|r| r.id == id) }   // 関係の表から id のものを探す
 
 /// 部品の関係を JSON の [[Id, 種類, 行き先, 外か], …] にする。part は関係の元の部品の名前。-1 = 根から壊れている
-#[no_mangle]
-pub unsafe extern "C" fn ooxml_rels(tp: *const u16, tn: usize, pp: *const u16, pn: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ooxml_rels(tp: *const u16, tn: usize, pp: *const u16, pn: usize) -> i32 { unsafe {
     let Some(rels) = rels_of(slice(tp, tn), slice(pp, pn)) else { return -1 };
     let mut s = String::from("[");
     for (i, r) in rels.iter().enumerate() {
@@ -141,7 +141,7 @@ pub unsafe extern "C" fn ooxml_rels(tp: *const u16, tn: usize, pp: *const u16, p
     s.push(']');
     set_result(s.into_bytes());
     0
-}
+}}
 
 // ---- テーマ ----
 pub(crate) struct Theme { pub colors: Vec<(S, S)>, pub fonts: [Option<S>; 4], pub line_w: Vec<f64> }
@@ -192,14 +192,14 @@ pub(crate) fn theme_json(s: &mut String, th: &Theme) {   // テーマ (色・フ
     s.push_str("]}");
 }
 /// テーマの XML を読む (has = 0 なら部品が無い = 既定のテーマ)。-1 = 根から壊れている
-#[no_mangle]
-pub unsafe extern "C" fn ooxml_theme(tp: *const u16, tn: usize, has: u32) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ooxml_theme(tp: *const u16, tn: usize, has: u32) -> i32 { unsafe {
     let d = if has != 0 { let d = parse(slice(tp, tn)); if root_ok(&d).is_none() { return -1; } Some(d) } else { None };
     let mut s = String::new();
     theme_json(&mut s, &theme_of(d.as_ref()));
     set_result(s.into_bytes());
     0
-}
+}}
 
 // ---- 色 ----
 fn rgb_of(hex: &[u16]) -> [f64; 3] {
@@ -293,7 +293,7 @@ pub(crate) fn xl_color(d: &Doc, el: Option<usize>, theme: Option<&Theme>, indexe
 
 // ---- DrawingML の色 (prelude.ts の dmlColor・lumModOff と同じ。【追加 0.9991】グラフ [dml_chart.rs] が使う。図形の読み [dml.ts] を移したら prelude.ts の方は消す) ----
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_pow(x: f64, y: f64) -> f64;   // JS の Math.pow を呼ぶ (wasm の外の部品)
 }
 fn clamp01(x: f64) -> f64 { jmax(0.0, jmin(1.0, if x.is_finite() { x } else { 0.0 })) }   // 0〜1 に収める (有限でなければ 0)
@@ -333,7 +333,7 @@ pub(crate) fn dml_color(d: &Doc, el: Option<usize>, theme: Option<&Theme>, ph_cl
         if eq(n, "sysClr") { c = Some(hex6(at("lastClr")).unwrap_or_else(|| u(if at("val").is_some_and(|v| eq(v, "window")) { "#FFFFFF" } else { "#000000" }))); node = Some(k); break; }
         if eq(n, "prstClr") {
             let v = at("val");
-            c = Some(u(PRST_CLR.iter().find(|p| v.is_some_and(|v| eq(v, p.0))).map(|p| p.1).unwrap_or("#000000")));
+            c = Some(u(PRST_CLR.iter().find(|p| v.is_some_and(|v| eq(v, p.0))).map_or("#000000", |p| p.1)));
             node = Some(k); break;
         }
         if eq(n, "schemeClr") {

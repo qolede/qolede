@@ -135,10 +135,10 @@ pub(crate) fn fit(d: &[f64], o: &mut Vec<f64>) -> Option<()> {   // 通過点か
 }
 
 /// 【追加 0.11111】通過点から制御点とノット (並びは頭の注釈)
-#[no_mangle]
-pub unsafe extern "C" fn cad_fit_spline(ptr: *const f64, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_fit_spline(ptr: *const f64, n: usize) { unsafe {
     let d = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
-    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let o = &mut *(&raw mut crate::OUT_F64);
     o.clear();
     if d.len() < 12 || fit(d, o).is_none() { o.clear(); o.push(0.0); }
-}
+}}

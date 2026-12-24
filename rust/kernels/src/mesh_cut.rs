@@ -30,27 +30,27 @@ fn runs() -> &'static mut Vec<Run> { unsafe { &mut RUNS } }   // 連続する三
 fn st() -> &'static mut [f64; 8] { unsafe { &mut ST } }   // 状態の数 (8 個) を返す
 
 /// 結果の並び (0 F32A・1 F32B・2 U8) の位置と長さ
-#[no_mangle]
+#[unsafe(no_mangle)]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn mc_ptr(k: u32) -> usize { match k { 0 => F32A.as_ptr() as usize, 1 => F32B.as_ptr() as usize, _ => U8.as_ptr() as usize } }
-#[no_mangle]
+pub unsafe extern "C" fn mc_ptr(k: u32) -> usize { unsafe { match k { 0 => F32A.as_ptr() as usize, 1 => F32B.as_ptr() as usize, _ => U8.as_ptr() as usize } }}
+#[unsafe(no_mangle)]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn mc_len(k: u32) -> usize { match k { 0 => F32A.len(), 1 => F32B.len(), _ => U8.len() } }   // 置き場 k の長さ (0=F32A・1=F32B・それ以外=U8)
-#[no_mangle]
+pub unsafe extern "C" fn mc_len(k: u32) -> usize { unsafe { match k { 0 => F32A.len(), 1 => F32B.len(), _ => U8.len() } }}   // 置き場 k の長さ (0=F32A・1=F32B・それ以外=U8)
+#[unsafe(no_mangle)]
 pub extern "C" fn mc_stat(k: usize) -> f64 { st()[k.min(7)] }
 /// 結果を放す
-#[no_mangle]
-pub unsafe extern "C" fn mc_free() { F32A = Vec::new(); F32B = Vec::new(); U8 = Vec::new(); }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mc_free() { unsafe { F32A = Vec::new(); F32B = Vec::new(); U8 = Vec::new(); }}
 /// 持っている形を全部捨てる
-#[no_mangle]
-pub unsafe extern "C" fn mc_reset() { POS = Vec::new(); TRI = Vec::new(); RUNS = Vec::new(); mc_free(); }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mc_reset() { unsafe { POS = Vec::new(); TRI = Vec::new(); RUNS = Vec::new(); mc_free(); }}
 /// 持っている三角形の数
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn mc_tris() -> f64 { (tri().len() / 3) as f64 }
 
 /// 描くのと同じ頂点の並び (nv 個 × 32 バイト) と三角形の索引 (ni 個) を足す。足した三角形の数を返す
-#[no_mangle]
-pub unsafe extern "C" fn mc_add(data: *const u8, nv: usize, idx: *const u32, ni: usize) -> f64 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mc_add(data: *const u8, nv: usize, idx: *const u32, ni: usize) -> f64 { unsafe {
     if data.is_null() || idx.is_null() { return 0.0; }
     let d = std::slice::from_raw_parts(data, nv * 32);
     let ix = std::slice::from_raw_parts(idx, ni - ni % 3);
@@ -62,7 +62,7 @@ pub unsafe extern "C" fn mc_add(data: *const u8, nv: usize, idx: *const u32, ni:
     for v in 0..nv { p.push(f(v, 0)); p.push(f(v, 1)); p.push(f(v, 2)); }
     t.reserve(ix.len());
     let mut added = 0usize;
-    for c in ix.chunks_exact(3) {
+    for c in ix.as_chunks::<3>().0 {
         if c.iter().any(|&i| i as usize >= nv) { continue; }   // 壊れた索引は捨てる
         let ord = f(c[0] as usize, 7);
         let ord = if ord.is_finite() && ord >= 0.0 { ord as u32 } else { u32::MAX };
@@ -83,7 +83,7 @@ pub unsafe extern "C" fn mc_add(data: *const u8, nv: usize, idx: *const u32, ni:
         added += 1;
     }
     added as f64
-}
+}}
 
 type P3 = [f64; 3];
 #[inline]
@@ -207,8 +207,8 @@ fn fill(rings: &[Vec<P3>], n: &[f64], tris: &mut Vec<P3>) {
 
 /// 面 (n_planes 個、1 つ 4 つの数 nx ny nz d、残す側は n·x <= d) ごとの切り口の線とふた。flags は物ごとの印 (2 = 隠した物は切らない)。
 /// caps が 0 ならふたは作らない。線の数 (線分) を返し、ふたの三角形の数は mc_stat(0)
-#[no_mangle]
-pub unsafe extern "C" fn mc_section(planes: *const f64, n_planes: usize, flags: *const u8, n_flags: usize, caps: u32) -> f64 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mc_section(planes: *const f64, n_planes: usize, flags: *const u8, n_flags: usize, caps: u32) -> f64 { unsafe {
     let pl = std::slice::from_raw_parts(planes, n_planes * 4);
     let flags: &[u8] = if flags.is_null() { &[] } else { std::slice::from_raw_parts(flags, n_flags) };
     mc_free();
@@ -218,7 +218,7 @@ pub unsafe extern "C" fn mc_section(planes: *const f64, n_planes: usize, flags: 
     let mut ctri: Vec<P3> = Vec::new();
     let mut nseg = 0usize;
     let mut ncap = 0usize;
-    for (pi, q) in pl.chunks_exact(4).enumerate() {
+    for (pi, q) in pl.as_chunks::<4>().0.iter().enumerate() {
         let n = &q[0..3];
         let d = q[3];
         if !(n[0] * n[0] + n[1] * n[1] + n[2] * n[2] > 0.0) { continue; }
@@ -255,16 +255,16 @@ pub unsafe extern "C" fn mc_section(planes: *const f64, n_planes: usize, flags: 
     }
     st()[0] = ncap as f64;
     nseg as f64
-}
+}}
 
 /// 光線 (o + t·dir) が当たる一番近い三角形。隠した物と、面 (残す側は n·x <= d) の外の点は除く。
 /// 当たれば 1 を返し、mc_stat(0..7) = t, 点 x y z, 面の法線 x y z (光線に向けた向き), 物の通し番号。当たらなければ 0
-#[no_mangle]
-pub unsafe extern "C" fn mc_ray(ox: f64, oy: f64, oz: f64, dx: f64, dy: f64, dz: f64, planes: *const f64, n_planes: usize, flags: *const u8, n_flags: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mc_ray(ox: f64, oy: f64, oz: f64, dx: f64, dy: f64, dz: f64, planes: *const f64, n_planes: usize, flags: *const u8, n_flags: usize) -> u32 { unsafe {
     let pl: &[f64] = if planes.is_null() { &[] } else { std::slice::from_raw_parts(planes, n_planes * 4) };
     let flags: &[u8] = if flags.is_null() { &[] } else { std::slice::from_raw_parts(flags, n_flags) };
     let (o, dir) = ([ox, oy, oz], [dx, dy, dz]);
-    let kept = |p: &P3| pl.chunks_exact(4).all(|q| dot(p, &q[0..3]) <= q[3] + 1e-9 * (1.0 + q[3].abs()));
+    let kept = |p: &P3| pl.as_chunks::<4>().0.iter().all(|q| dot(p, &q[0..3]) <= q[3] + 1e-9 * (1.0 + q[3].abs()));
     let mut best = f64::INFINITY;
     let mut hit: Option<(P3, P3, u32)> = None;
     let t = tri();
@@ -314,15 +314,15 @@ pub unsafe extern "C" fn mc_ray(ox: f64, oy: f64, oz: f64, dx: f64, dy: f64, dz:
         Some((x, nn, ord)) => { *st() = [best, x[0], x[1], x[2], nn[0], nn[1], nn[2], ord as f64]; 1 }
         None => 0,
     }
-}
+}}
 
 /// 【追加 0.10813】物の縁の線 (折れ目と開いた縁)。渡した三角形の束 (mc_add と同じ並び) だけを見て、F32A に線分を置き、本数を返す。
 /// 同じ物 (通し番号) の中で、位置の同じ頂点をまとめ (範囲の対角の 100 万分の 1 で丸める)、辺を共有する三角形の面の向きの
 /// なす角の cos が cos_max より小さい辺 (折れ目)、三角形が 1 つしかない辺 (開いた縁)、3 つ以上の辺 (向きが違うものがあれば) を出す。
 /// 平らな面を割った三角形の間の辺・なめらかな曲面の細かい辺は出さない。線分は [x y z 通し番号 -1] × 2 (面の番号 -1 = どの面でも切る)。
-#[no_mangle]
+#[unsafe(no_mangle)]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn mc_edges(data: *const u8, nv: usize, idx: *const u32, ni: usize, cos_max: f64) -> f64 {
+pub unsafe extern "C" fn mc_edges(data: *const u8, nv: usize, idx: *const u32, ni: usize, cos_max: f64) -> f64 { unsafe {
     F32A = Vec::new();
     if data.is_null() || idx.is_null() || nv == 0 { return 0.0; }
     let d = std::slice::from_raw_parts(data, nv * 32);
@@ -395,4 +395,4 @@ pub unsafe extern "C" fn mc_edges(data: *const u8, nv: usize, idx: *const u32, n
         i = j;
     }
     (out.len() / 10) as f64
-}
+}}

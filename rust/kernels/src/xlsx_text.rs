@@ -120,9 +120,8 @@ fn attr<'a>(s: &'a [u16], name: &str, ok: impl Fn(&[u16]) -> bool) -> Option<&'a
     let mut i = 0;
     while i + name.len() + 2 <= s.len() {
         let v = i + name.len() + 2;
-        if starts(s, i, name) && s[v - 2] == 0x3D && s[v - 1] == 0x22 && bnd(s, i) {
-            if let Some(e) = pos(s, v, b'"') { if ok(&s[v..e]) { return Some(&s[v..e]); } }
-        }
+        if starts(s, i, name) && s[v - 2] == 0x3D && s[v - 1] == 0x22 && bnd(s, i)
+            && let Some(e) = pos(s, v, b'"') && ok(&s[v..e]) { return Some(&s[v..e]); }
         i += 1;
     }
     None
@@ -141,7 +140,7 @@ fn col_name(mut c: f64) -> S {
 }
 
 /// xl/sharedStrings.xml の文字列。OUT_F64 に [位置, 長さ]…
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn xt_shared(p: *const u16, n: usize) {
     let s = sl(p, n);
     text_clear();
@@ -156,7 +155,7 @@ pub extern "C" fn xt_shared(p: *const u16, n: usize) {
 }
 /// シートの XML のセル。OUT_F64 に 7 つずつ [種類, 番地の位置, 長さ, 値の位置, 長さ, 数, 書式の番号]。空のセルは出さない。
 /// 種類: 0 = 値の文字、1 = 共有文字列 (数 = 番号)、2 = 数 (fmt が 1 のとき。書式を当てて、当てられなければ値の文字)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn xt_cells(p: *const u16, n: usize, fmt: i32) {
     let s = sl(p, n);
     text_clear();
@@ -204,7 +203,7 @@ pub extern "C" fn xt_cells(p: *const u16, n: usize, fmt: i32) {
     unsafe { OUT_F64 = o; }
 }
 /// xl/workbook.xml のシートと、関係の部品の Target。OUT_F64 に 4 つずつ [シートの名前の位置, 長さ, Target の位置, 長さ]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn xt_sheets(w: *const u16, wn: usize, r: *const u16, rn: usize) {
     text_clear();
     let mut target: Vec<(S, S)> = Vec::new();   // 同じ Id は後のもの
@@ -225,12 +224,12 @@ fn rel_id(s: &[u16]) -> Option<&[u16]> {
         let mut word = false;
         while k > 0 && (is_w(s[k - 1]) || s[k - 1] == 0x2E || s[k - 1] == 0x2D) { k -= 1; word |= is_w(s[k]); }
         if !word { continue; }
-        if let Some(e) = pos(s, i + 5, b'"') { if e > i + 5 { return Some(&s[i + 5..e]); } }
+        if let Some(e) = pos(s, i + 5, b'"') && e > i + 5 { return Some(&s[i + 5..e]); }
     }
     None
 }
 /// xl/styles.xml の表示形式。OUT_F64 に [自前の数 k, (番号, 位置, 長さ)×k, cellXfs の番号…]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn xt_numfmts(p: *const u16, n: usize) {
     let s = sl(p, n);
     text_clear();
@@ -242,7 +241,7 @@ pub extern "C" fn xt_numfmts(p: *const u16, n: usize) {
     unsafe { OUT_F64 = o; }
 }
 /// セルのコメント (comment) とスレッドのコメント (text) の文字。OUT_F64 に [位置, 長さ]… (空は除く)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn xt_comments(p: *const u16, n: usize) {
     let s = sl(p, n);
     text_clear();

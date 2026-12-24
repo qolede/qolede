@@ -79,16 +79,16 @@ fn header(d: &[u8]) -> Result<Header, String> {   // 100 バイトの見出し�
     if d.len() < 100 { return Err("Shapefile のヘッダー (100 バイト) がありません".into()); }
     if be(d, 0) != Some(9994) { return Err("Shapefile のファイルコード (9994) がありません".into()); }
     let t = le(d, 32).unwrap_or(0);
-    if type_name(t).is_none() { return Err(format!("知らない図形の種類です ({})", t)); }
+    if type_name(t).is_none() { return Err(format!("知らない図形の種類です ({t})")); }
     let g = |o: i64| f(d, o).unwrap_or(0.0);
     Ok(Header { shape_type: t, file_words: be(d, 24).unwrap_or(0), bbox: [g(36), g(44), g(52), g(60)], z: [g(68), g(76)], m: [g(84), g(92)] })
 }
 
 /// 本体の大きさから見た索引 (.shx) の大きさの上限 (記録は少なくとも 12 バイト)。呼ぶ側はこれより 8 バイト多くまでしか読まない
 fn shx_max(shp_bytes: i64) -> i64 { 100 + 8 * ((shp_bytes - 100).div_euclid(12)).max(0) }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn shp_shx_max(shp_bytes: f64) -> f64 { shx_max(shp_bytes as i64) as f64 }   // .shp の大きさから .shx の記録数の上限を返す
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn shp_base_type(t: i32) -> i32 { base_type(t as i64) as i32 }   // 図形の種類番号を基本の種類 (Z・M なし) にする
 
 /// 索引 (.shx) から記録の位置 (バイト) を読む。本体と合わなければ理由の文 (本体は 100 バイト以上)
@@ -126,8 +126,8 @@ fn shx_offsets(s: &[u8], x: &[u8]) -> Result<Vec<i64>, String> {
 }
 
 /// 索引を確かめる。0 = 使える (位置を OUT_F64 に)、1 = 使えない (理由は OUT_TEXT)
-#[no_mangle]
-pub unsafe extern "C" fn shp_shx(shp: *const u8, shp_len: usize, shx: *const u8, shx_len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn shp_shx(shp: *const u8, shp_len: usize, shx: *const u8, shx_len: usize) -> u32 { unsafe {
     let (s, x) = (bytes(shp, shp_len), bytes(shx, shx_len));
     text_clear();
     put_out(Vec::new());
@@ -135,7 +135,7 @@ pub unsafe extern "C" fn shp_shx(shp: *const u8, shp_len: usize, shx: *const u8,
         Ok(o) => { put_out(o.into_iter().map(|v| v as f64).collect()); 0 }
         Err(e) => { text_push(&e); 1 }
     }
-}
+}}
 
 /// Shapefile を読む。has_shx が 0 でなければ shx は索引 (.shx)。budget は頂点の数の合計の上限。
 /// OUT_F64 の並び (文は OUT_TEXT の位置と長さ):
@@ -145,8 +145,8 @@ pub unsafe extern "C" fn shp_shx(shp: *const u8, shp_len: usize, shx: *const u8,
 ///  [25] 違う種類、[26] 番号の飛び、[27] 閉じていない輪、[28] 基本の種類、[29] 以降は並び:
 ///  記録 [0, 位置, 番号]、点 [1, x, y]、線 [2, 閉じた (1・0), 頂点の数, x, y, …]、知らせ [3, 場所の文の位置, 長さ, 理由の文の位置, 長さ]。
 /// 例外があっても知らせは並べる (知らせを出してから投げる)。ヘッダーが違うときは [0]〜[2] だけ
-#[no_mangle]
-pub unsafe extern "C" fn shp_parse(data: *const u8, len: usize, shx: *const u8, shx_len: usize, has_shx: u32, budget: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn shp_parse(data: *const u8, len: usize, shx: *const u8, shx_len: usize, has_shx: u32, budget: f64) -> u32 { unsafe {
     let d = bytes(data, len);
     text_clear();
     let h = match header(d) {
@@ -275,14 +275,14 @@ pub unsafe extern "C" fn shp_parse(data: *const u8, len: usize, shx: *const u8, 
                     parts += 1.0;
                 }
             } else {
-                return Err(format!("知らない図形の種類 ({})", t));
+                return Err(format!("知らない図形の種類 ({t})"));
             }
             Ok(())
         })();
         if let Err(why) = r { warn(&mut out, &format!("記録 {}", i + 1), &why); }
         off = c + rl;
     }
-    if over { warn(&mut out, &format!("記録 {} から後ろ", idx), &format!("頂点の数が上限 ({}) を超えたので読むのをやめた", group3(budget0 as u64))); }
+    if over { warn(&mut out, &format!("記録 {idx} から後ろ"), &format!("頂点の数が上限 ({}) を超えたので読むのをやめた", group3(budget0 as u64))); }
     out[21] = records as f64; out[22] = nulls; out[23] = parts; out[24] = points; out[25] = mismatch; out[26] = gaps; out[27] = open_rings;
     // 例外 (知らせは出してから)
     let err: Option<(f64, &str)> = if records == 0 && h.file_words * 2 > 100 { Some((ERR_FORMAT, "図形の記録を読めませんでした")) }
@@ -292,13 +292,13 @@ pub unsafe extern "C" fn shp_parse(data: *const u8, len: usize, shx: *const u8, 
     if let Some((k, e)) = err { let (a, b) = text_push(e); out[0] = k; out[1] = a; out[2] = b; }
     put_out(out);
     0
-}
+}}
 
 /// 3D の表示のために Z 付き・マルチパッチの図形を (X, Y, Z) で読む (頂点の数は max までで打ち切る)。offs (use_offs が 0 でないとき) は
 /// 索引で読んだ記録の位置 (記録の間に空きのある本体で、2D と同じ記録を描く)。0 = 読めた、4 = Z の無い種類、1・3 = 例外 (文は OUT_TEXT)。
 /// OUT_F64 の並び: 点 [1, x, y, z]、線 [2, 頂点の数, x, y, z, …]、三角形の頂点 [3, x, y, z]。最後に打ち切ったか (1・0)
-#[no_mangle]
-pub unsafe extern "C" fn shp_read3d(data: *const u8, len: usize, offs: *const f64, n_offs: usize, use_offs: u32, max: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn shp_read3d(data: *const u8, len: usize, offs: *const f64, n_offs: usize, use_offs: u32, max: f64) -> u32 { unsafe {
     let d = bytes(data, len);
     text_clear();
     put_out(Vec::new());
@@ -376,13 +376,13 @@ pub unsafe extern "C" fn shp_read3d(data: *const u8, len: usize, offs: *const f6
     out.push(if cut { 1.0 } else { 0.0 });
     put_out(out);
     0
-}
+}}
 
 /// 記録 1 件 (見出しの位置 off) の Z・M の範囲と頂点の数。Z・M の無い種類・省いた M は「なし」。M の「値なし」(-10^38 より小さい) は
 /// 数えない (すべて値なしなら「M がすべて値なし」)。読めなければ 0。読めたら 1 で、OUT_F64 は
 /// [頂点の数, Z あり, zmin, zmax, M あり, mmin, mmax, M がすべて値なし]
-#[no_mangle]
-pub unsafe extern "C" fn shp_record_zm(data: *const u8, len: usize, off: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn shp_record_zm(data: *const u8, len: usize, off: f64) -> u32 { unsafe {
     let d = bytes(data, len);
     put_out(Vec::new());
     let total = d.len() as i64;
@@ -435,4 +435,4 @@ pub unsafe extern "C" fn shp_record_zm(data: *const u8, len: usize, off: f64) ->
     let m_ok = hm && after + 16 + 8 * n <= rl;   // M は省ける (仕様の「optional」)
     let m = if m_ok { range_of(c + after + 16, n, true) } else { None };
     res(n, z, m, m_ok && m.is_none())
-}
+}}

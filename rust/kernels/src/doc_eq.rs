@@ -53,7 +53,7 @@ fn parse(s: &[u16], nodes: &mut Vec<Node>) -> Vec<usize> {
                         // 関数の名前と選び (\up 9・\ad・\lc\[ など)
                         p += 1;
                         let mut name = 0u16;
-                        if let Some(c) = at(p) { if alpha(c) { name = lower(c); p += 1; } }
+                        if let Some(c) = at(p) && alpha(c) { name = lower(c); p += 1; }
                         let mut opts = Vec::new();
                         loop {
                             while at(p) == Some(32) { p += 1; }
@@ -180,11 +180,11 @@ fn encl(s: &[u16]) -> bool { s.len() == 1 && "○◯〇□◇△▽☆◎".encod
 
 /// 欄の命令 (UTF-16、len 単位) を読む。戻り値 0 = PAGE でも EQ でもない、1 = PAGE、2 = EQ (出す文字は下)、-1 = 入れ子が深すぎる。
 /// EQ のとき OUT_F64 = [項目の数, (種類 0 = 文字・1 = 囲い文字・2 = ルビ, 文字の長さ, 囲い・ルビの長さ) …]、RESULT = その文字を順に並べた UTF-16
-#[no_mangle]
-pub unsafe extern "C" fn doc_field(ptr: *const u16, len: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn doc_field(ptr: *const u16, len: usize) -> i32 { unsafe {
     let s = if len == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, len) };
     // /^\s*PAGE(\s|\\|$)/i
-    if let Some(p) = word_at(s, "page") { if s.get(p).is_none_or(|&c| ws(c) || c == b'\\' as u16) { return 1; } }
+    if let Some(p) = word_at(s, "page") && s.get(p).is_none_or(|&c| ws(c) || c == b'\\' as u16) { return 1; }
     // /^\s*EQ\b/i
     let Some(p) = word_at(s, "eq") else { return 0 };
     if s.get(p).is_some_and(|&c| word(c)) { return 0; }
@@ -197,7 +197,7 @@ pub unsafe extern "C" fn doc_field(ptr: *const u16, len: usize) -> i32 {
             let mut q = i + 2;
             while q < rest.len() && ws(rest[q]) { q += 1; }
             let mut end = None;
-            if rest.get(q) == Some(&(b'"' as u16)) { if let Some(k) = rest[q + 1..].iter().position(|&c| c == b'"' as u16) { end = Some(q + 1 + k + 1); } }
+            if rest.get(q) == Some(&(b'"' as u16)) && let Some(k) = rest[q + 1..].iter().position(|&c| c == b'"' as u16) { end = Some(q + 1 + k + 1); }
             if end.is_none() {
                 // \S+ (空白で止まる。\s* が空白を食べすぎたら戻すが、\S+ は空白を取れないので同じ)
                 let mut r = q;
@@ -247,7 +247,7 @@ pub unsafe extern "C" fn doc_field(ptr: *const u16, len: usize) -> i32 {
         let o = txt_v(&nodes, &[ni]);
         if !o.is_empty() { put(0, &o, &[], &mut meta); }
     }
-    *std::ptr::addr_of_mut!(crate::OUT_F64) = meta;
+    *(&raw mut crate::OUT_F64) = meta;
     set_result(text.iter().flat_map(|c| c.to_le_bytes()).collect());
     2
-}
+}}

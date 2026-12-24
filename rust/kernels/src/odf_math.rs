@@ -30,7 +30,7 @@ fn first_chars(v: &[u16], k: usize) -> Vec<u16> {
 fn walk(d: &Doc, e: usize, depth: usize) -> Option<Node> {   // MathML の要素 e を、使ってよい要素と属性だけの木にする (知らない要素・深すぎる所は None)
     if depth > DEPTH { return None; }
     let ln = local(d, e);
-    let tag: &'static str = *TAGS.iter().find(|t| is_name(&ln, t))?;
+    let tag: &'static str = TAGS.iter().find(|t| is_name(&ln, t))?;
     if tag == "semantics" {
         // 最初の子 (式そのもの) だけ。annotation (StarMath の元の式) は描かない
         let first = d.kids(Some(e), None).into_iter().find(|&c| { let l = local(d, c); !is_name(&l, "annotation") && !is_name(&l, "annotation-xml") });
@@ -39,7 +39,7 @@ fn walk(d: &Doc, e: usize, depth: usize) -> Option<Node> {   // MathML の要素
     let mut attrs: Vec<(&'static str, Vec<u16>)> = Vec::new();
     for a in &d.els[e].attrs {
         let nm = strip(&a.local);
-        if let Some(k) = ATTRS.iter().find(|k| is_name(nm, k)) { if safe_value(&a.value) { attrs.push((k, a.value.clone())); } }
+        if let Some(k) = ATTRS.iter().find(|k| is_name(nm, k)) && safe_value(&a.value) { attrs.push((k, a.value.clone())); }
     }
     let text_tag = matches!(tag, "mi" | "mn" | "mo" | "ms" | "mtext");
     let mut kids: Vec<K> = Vec::new();
@@ -78,12 +78,12 @@ fn walk(d: &Doc, e: usize, depth: usize) -> Option<Node> {   // MathML の要素
 }
 
 /// math 要素 (elTree の字) を許した要素・属性だけの MathML の木にして JSON で返す (RESULT)。作り直せなければ null
-#[no_mangle]
-pub unsafe extern "C" fn odf_math_clean(tp: *const u16, tn: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn odf_math_clean(tp: *const u16, tn: usize) -> i32 { unsafe {
     let (d, tops) = tree_doc(slice(tp, tn));
     let Some(Some(top)) = tops.first().copied() else { return -1 };
     let mut s = String::new();
     match walk(&d, top, 0) { Some(m) => write(&mut s, &m), None => s.push_str("null") }
     set_result(s.into_bytes());
     0
-}
+}}

@@ -60,7 +60,7 @@ pub(crate) fn tree_doc(t: &[u16]) -> (Doc, Vec<Option<usize>>) {
 pub(crate) fn theme_js(t: &[u16]) -> Theme {
     let mut p = t.splitn(3, |&c| c == 2);
     let mut th = theme_from_pairs(p.next().unwrap_or(&[]));
-    if let Some(w) = p.next() { if !w.is_empty() { th.line_w = w.split(|&c| c == 0x2C).map(js_number).collect(); } }
+    if let Some(w) = p.next() && !w.is_empty() { th.line_w = w.split(|&c| c == 0x2C).map(js_number).collect(); }
     if let Some(f) = p.next() {
         for (i, x) in f.split(|&c| c == 1).take(4).enumerate() { th.fonts[i] = if x == [3] { None } else { Some(x.to_vec()) }; }
     }
@@ -402,12 +402,11 @@ fn node_json(d: &Doc, node0: Option<usize>, b: &Bx, th: &Theme, txbx_js: bool, d
                 if !["sp", "pic", "grpSp", "cxnSp", "graphicFrame", "wsp", "wgp"].iter().any(|p| eq(&d.els[c].local, p)) { continue; }
                 let sp = kid(d, Some(c), "spPr").or_else(|| kid(d, Some(c), "grpSpPr"));
                 let mut cx = xf_of(d, sp).map(|x| (x.x, x.y, x.cx, x.cy));
-                if eq(&d.els[c].local, "graphicFrame") {
-                    if let Some(x) = kid(d, Some(c), "xfrm") {
+                if eq(&d.els[c].local, "graphicFrame")
+                    && let Some(x) = kid(d, Some(c), "xfrm") {
                         let (o, e) = (kid(d, Some(x), "off"), kid(d, Some(x), "ext"));
                         cx = Some((num0(d, o, "x"), num0(d, o, "y"), num0(d, e, "cx"), num0(d, e, "cy")));
                     }
-                }
                 let Some((x, y, w, h)) = cx else { continue };
                 let cb = Bx { x: (x - chx) * sx, y: (y - chy) * sy, w: w * sx, h: h * sy };
                 if n > 0 { s.push(','); }
@@ -419,7 +418,7 @@ fn node_json(d: &Doc, node0: Option<usize>, b: &Bx, th: &Theme, txbx_js: bool, d
         "graphicFrame" => {
             let gd = kid(d, kid(d, Some(node), "graphic"), "graphicData");
             let uri = oa(d, gd, "uri").unwrap_or(&[]).to_vec();
-            if has(&uri, "picture") { if let Some(p) = kid(d, gd, "pic") { pic_json(d, p, b, th, s); return; } }
+            if has(&uri, "picture") && let Some(p) = kid(d, gd, "pic") { pic_json(d, p, b, th, s); return; }
             s.push_str("{\"k\":\"frame\","); box_json(b, s);
             if has(&uri, "chart") { s.push_str(",\"chart\":"); opt_json(s, rel_id(d, kid(d, gd, "chart"), "id")); }
             else if has(&uri, "diagram") { s.push_str(",\"diagram\":"); opt_json(s, rel_id(d, kid(d, gd, "relIds"), "dm")); }
@@ -461,8 +460,8 @@ fn pic_json(d: &Doc, node: usize, b: &Bx, th: &Theme, s: &mut String) {   // 画
 /// 図を読む。tp = elTree の字 (図の要素 1 つ)、hp = テーマ (theme_js)、x・y・w・h = 置く箱 (px)、
 /// flags: 1 = Word の文字枠を JS が描く、2 = 要素は SmartArt の描画済みの図の並び (spTree。子ごとに xfrm から箱を決める)。
 /// 結果は JSON (図 1 つ、または flags 2 なら図の並び)。図は {"k": "sp"・"pic"・"grp"・"frame", "box", …} か null
-#[no_mangle]
-pub unsafe extern "C" fn dml_node(tp: *const u16, tn: usize, hp: *const u16, hn: usize, x: f64, y: f64, w: f64, h: f64, flags: u32) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dml_node(tp: *const u16, tn: usize, hp: *const u16, hn: usize, x: f64, y: f64, w: f64, h: f64, flags: u32) -> i32 { unsafe {
     let (d, tops) = tree_doc(slice(tp, tn));
     let th = theme_js(slice(hp, hn));
     let node = tops.first().copied().flatten();
@@ -483,7 +482,7 @@ pub unsafe extern "C" fn dml_node(tp: *const u16, tn: usize, hp: *const u16, hn:
     }
     set_result(s.into_bytes());
     0
-}
+}}
 
 /// 【追加 0.10672】読んだ文書の要素を elTree と同じ字にする (要素は U+0002 局所名 (U+0001 [名前空間 U+0005] 属性の局所名 U+0001 値)… 子… U+0003、
 /// 子の文字と CDATA は U+0004 文字。コメント・PI は入らない)。DOM を作らずに読んだ図を dml_node に渡す
@@ -517,8 +516,8 @@ pub(crate) fn el_tree(d: &Doc, e: Option<usize>, out: &mut Vec<u16>) {
 /// 【追加 0.10672】Excel のシートの図の部品 (xl/drawings/drawingN.xml) を読む (xlsx.ts の readSheetDrawing から移した。0.10671 までの TypeScript は
 /// tests/unit/ref/xlsx-drawing-ts.ts)。根から壊れていれば -1。結果は JSON の並び
 /// [{"kind", "from", "to", "ext", "pos", "tree"}] (tree は図の要素を elTree と同じ字にしたもの。置く箱が決まってから dml_node に渡す)
-#[no_mangle]
-pub unsafe extern "C" fn xlsx_drawing(tp: *const u16, tn: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xlsx_drawing(tp: *const u16, tn: usize) -> i32 { unsafe {
     let d = crate::xml::parse(slice(tp, tn));
     let Some(root) = crate::ooxml::root_ok(&d) else { return -1 };
     let num_t = |e: Option<usize>| -> f64 { match e { None => 0.0, Some(e) => onum(Some(&d.text(e))).unwrap_or(0.0) } };
@@ -563,4 +562,4 @@ pub unsafe extern "C" fn xlsx_drawing(tp: *const u16, tn: usize) -> i32 {
     s.push(']');
     set_result(s.into_bytes());
     0
-}
+}}

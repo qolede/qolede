@@ -83,13 +83,13 @@ fn special(text: &[u16]) -> Option<(Vec<u16>, Vec<Glyph>)> {
     while i < ch.len() {
         let c = ch[i];
         let code = if one(c, 0x5E) { ch.get(i + 1).copied() } else { None };
-        let is = |u: u16| code.map(|x| one(x, u)).unwrap_or(false);
+        let is = |u: u16| code.is_some_and(|x| one(x, u));
         if is(0x2A) || is(0x5E) { on = is(0x5E); i += 2; changed = true; continue; }
-        if on && code.map(|x| x.len() == 1 && (0x31..=0x39).contains(&x[0])).unwrap_or(false) && i + 2 == ch.len() { i += 2; changed = true; continue; }
-        if on && is(0x24) && ch.get(i + 2).map(|x| x.len() == 1 && (0x31..=0x39).contains(&x[0])).unwrap_or(false) {
+        if on && code.is_some_and(|x| x.len() == 1 && (0x31..=0x39).contains(&x[0])) && i + 2 == ch.len() { i += 2; changed = true; continue; }
+        if on && is(0x24) && ch.get(i + 2).is_some_and(|x| x.len() == 1 && (0x31..=0x39).contains(&x[0])) {
             set(&mut cur, "pen", Sv::Pen((ch[i + 2][0] - 0x30) as u32)); i += 3; changed = true; continue;
         }
-        if on && code.map(|x| x.len() == 1 && (b"!/_-#\\&%".iter().any(|&b| b as u16 == x[0]) || x[0] == 0xA5)).unwrap_or(false) {
+        if on && code.is_some_and(|x| x.len() == 1 && (b"!/_-#\\&%".iter().any(|&b| b as u16 == x[0]) || x[0] == 0xA5)) {
             let k = code.unwrap()[0];
             match k {
                 0x21 => set(&mut cur, "b", Sv::T),
@@ -141,7 +141,7 @@ fn json_str(out: &mut Vec<u16>, t: &[u16]) {   // UTF-16 の文字列を JSON �
         match c {
             0x22 => out.extend_from_slice(&[0x5C, 0x22]),
             0x5C => out.extend_from_slice(&[0x5C, 0x5C]),
-            0..=0x1F => out.extend(format!("\\u{:04x}", c).encode_utf16()),
+            0..=0x1F => out.extend(format!("\\u{c:04x}").encode_utf16()),
             _ => out.push(c),
         }
     }
@@ -161,13 +161,13 @@ fn glyphs_json(glyphs: &[Glyph], print: &dyn Fn(u32) -> String, screen: &dyn Fn(
             let mut pen = None;
             for (m, (k, v)) in st.iter().enumerate() {
                 if m > 0 { raw(&mut o, ","); }
-                match v { Sv::T => raw(&mut o, &format!("\"{}\":true", k)), Sv::Pen(p) => { pen = Some(*p); raw(&mut o, &format!("\"{}\":{}", k, p)); } }
+                match v { Sv::T => raw(&mut o, &format!("\"{k}\":true")), Sv::Pen(p) => { pen = Some(*p); raw(&mut o, &format!("\"{k}\":{p}")); } }
             }
             // 【0.3404】^$1〜^$9 の文字色: 線色の印刷向けの色と Jw_cad の画面の色
             if let Some(p) = pen {
                 let c = print(p);
                 let cs = screen(p).filter(|s| !s.is_empty()).unwrap_or_else(|| c.clone());
-                raw(&mut o, &format!(",\"c\":\"{}\",\"cs\":\"{}\"", c, cs));
+                raw(&mut o, &format!(",\"c\":\"{c}\",\"cs\":\"{cs}\""));
             }
             raw(&mut o, "}");
         }
@@ -184,8 +184,8 @@ pub(crate) fn shape(ops: &mut Vec<f64>, text: &[u16], size_x: f64, h: f64, spaci
     let mut n = 0u32;
     let mut txt: Vec<u16> = text.to_vec();
     // applySpecial (横書きだけ。「^@」で始まる画像などの指示は除く)
-    if !vert && special_on && !(text.len() >= 2 && text[0] == 0x5E && text[1] == 0x40) {
-        if let Some((plain, glyphs)) = special(text) {
+    if !vert && special_on && !(text.len() >= 2 && text[0] == 0x5E && text[1] == 0x40)
+        && let Some((plain, glyphs)) = special(text) {
             let (p, l) = push_text(&plain);
             ops.extend_from_slice(&[SET_TXT, p, l]);
             let j = glyphs_json(&glyphs, print, screen);
@@ -194,7 +194,6 @@ pub(crate) fn shape(ops: &mut Vec<f64>, text: &[u16], size_x: f64, h: f64, spaci
             n += 2;
             txt = plain;
         }
-    }
     // applyTextPitch
     let mut wf = if size_x > 0.0 && size_x / h > 0.1 && size_x / h < 10.0 { size_x / h } else { 1.0 };
     ops.extend_from_slice(&[SET_WF, wf]);
@@ -206,7 +205,7 @@ pub(crate) fn shape(ops: &mut Vec<f64>, text: &[u16], size_x: f64, h: f64, spaci
         let mut len = end;
         if !(len > 0.0) {
             len = 0.0;
-            for (i, c) in s.iter().enumerate() { len = len + (if full(c) { 1.0 } else { 0.5 }) * (size_x + if i < s.len() - 1 { spacing } else { 0.0 }); }
+            for (i, c) in s.iter().enumerate() { len += (if full(c) { 1.0 } else { 0.5 }) * (size_x + if i < s.len() - 1 { spacing } else { 0.0 }); }
         }
         if !(len > 0.0) { break 'pitch; }
         fit_w = Some(len / wf);
@@ -222,14 +221,14 @@ pub(crate) fn shape(ops: &mut Vec<f64>, text: &[u16], size_x: f64, h: f64, spaci
         ops.push(SET_VERT);
         ops.extend_from_slice(&[SET_ROT, rot + 90.0, SET_HA, 0.0, SET_VA, 3.0]);
         n += 4;
-        if let Some(w) = fit_w { if w.is_finite() && w > 0.0 { fit_w = Some(w * wf); ops.extend_from_slice(&[SET_FITW, w * wf]); n += 1; } }
-        if let Some(w) = fit_sp { if w.is_finite() && w > 0.0 { ops.extend_from_slice(&[SET_FITSP, w * wf]); n += 1; } }
+        if let Some(w) = fit_w && w.is_finite() && w > 0.0 { fit_w = Some(w * wf); ops.extend_from_slice(&[SET_FITW, w * wf]); n += 1; }
+        if let Some(w) = fit_sp && w.is_finite() && w > 0.0 { ops.extend_from_slice(&[SET_FITSP, w * wf]); n += 1; }
         wf = 1.0;
         ops.extend_from_slice(&[SET_WF, wf, SET_HALFSP]);
         n += 2;
-        if !fit_w.map(|w| w.is_finite() && w > 0.0).unwrap_or(false) {
+        if !fit_w.is_some_and(|w| w.is_finite() && w > 0.0) {
             let mut a = 0.0;
-            for c in chars(&txt) { a = a + (if full(c) { 1.0 } else { 0.5 }) * unit; }
+            for c in chars(&txt) { a += (if full(c) { 1.0 } else { 0.5 }) * unit; }
             ops.extend_from_slice(&[SET_FITW, a]);
             n += 1;
         }

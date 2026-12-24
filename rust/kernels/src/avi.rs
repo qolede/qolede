@@ -43,8 +43,8 @@ fn walk(b: &[u8], s: u64, e: u64, cur: Option<&mut Stream>, out: &mut Vec<Stream
                 c.scale = match u32le(b, d + 20) { 0 => 1, x => x };
                 c.rate = u32le(b, d + 24);
             }
-        } else if id == STRF {
-            if let Some(c) = cur.as_deref_mut() {
+        } else if id == STRF
+            && let Some(c) = cur.as_deref_mut() {
                 if c.has_strh && c.ty == VIDS && size >= 20 {
                     c.vid = true;
                     c.width = (u32le(b, d + 4) as i32 as f64).abs();
@@ -62,7 +62,6 @@ fn walk(b: &[u8], s: u64, e: u64, cur: Option<&mut Stream>, out: &mut Vec<Stream
                     if c.format_tag == 0x11 && size >= 20 { c.spb = Some(u16le(b, d + 18)); }
                 }
             }
-        }
         p = d + size + (size & 1);
     }
 }
@@ -70,12 +69,12 @@ fn walk(b: &[u8], s: u64, e: u64, cur: Option<&mut Stream>, out: &mut Vec<Stream
 /// hdrl の中身 (LIST の頭の 12 バイトの後) を読む。流れ 1 つに f64 を 16 個ずつ置く:
 /// type・handler・scale・rate (4 文字は u32 のまま)、映像か (0/1)・幅・高さ・biCompression、音か (0/1)・形式の番号・音の数・標本の速さ・
 /// blockAlign・ビット数・1 塊の標本の数 (無ければ -1)、compression を最後に決めた strf (0 無し・1 映像・2 音)
-#[no_mangle]
-pub unsafe extern "C" fn avi_hdrl(data: *const u8, len: usize) -> usize {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn avi_hdrl(data: *const u8, len: usize) -> usize { unsafe {
     let b = bytes(data, len);
     let mut streams = Vec::new();
     walk(b, 0, b.len() as u64, None, &mut streams);
-    let mut out = std::mem::take(&mut *std::ptr::addr_of_mut!(OUT_F64));
+    let mut out = std::mem::take(&mut *(&raw mut OUT_F64));
     out.clear();
     for s in &streams {
         out.extend_from_slice(&[
@@ -87,7 +86,7 @@ pub unsafe extern "C" fn avi_hdrl(data: *const u8, len: usize) -> usize {
     }
     OUT_F64 = out;
     streams.len()
-}
+}}
 
 /// チャンクの名前 (00dc・01wb など) の頭の 2 文字が流れの番号 n か
 #[inline]
@@ -97,28 +96,28 @@ fn want(b: &[u8], p: u64, n: u32) -> bool {
 
 /// idx1 の中身 ix から流れ n のチャンクの (中身の位置, 大きさ) を f64 の置き場に 2 つずつ並べる。base は位置の起点 (JS が最初の項目で決めたもの)。
 /// count は前から並んでいる数、max を超えたら 2 を返す (超えた所まで置く)。できたら 0
-#[no_mangle]
-pub unsafe extern "C" fn avi_idx1(data: *const u8, len: usize, n: u32, base: f64, count: f64, max: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn avi_idx1(data: *const u8, len: usize, n: u32, base: f64, count: f64, max: f64) -> u32 { unsafe {
     let ix = bytes(data, len);
     idx1_list(ix, n, base, count, max)
-}
+}}
 /// 【追加 0.9966】idx1 の最初の項目の位置の欄 (movi からの相対か、ファイルの頭からかを JS が確かめるために読む所)。項目が無ければ -1
-#[no_mangle]
-pub unsafe extern "C" fn avi_idx1_first(data: *const u8, len: usize) -> f64 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn avi_idx1_first(data: *const u8, len: usize) -> f64 { unsafe {
     let ix = bytes(data, len);
     if ix.len() < 16 { -1.0 } else { u32le(ix, 8) as f64 }
-}
+}}
 /// 【追加 0.9966】avi_idx1 の起点を部品で決める版。rel は「movi の位置 + 最初の項目の位置の欄」から読んだ 4 バイト。
 /// それが最初の項目の名前と同じなら位置は movi からの相対 (起点 movi_pos)、違えばファイルの頭から (起点 0)
-#[no_mangle]
-pub unsafe extern "C" fn avi_idx1_rel(data: *const u8, len: usize, n: u32, rel: *const u8, rel_len: usize, movi_pos: f64, count: f64, max: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn avi_idx1_rel(data: *const u8, len: usize, n: u32, rel: *const u8, rel_len: usize, movi_pos: f64, count: f64, max: f64) -> u32 { unsafe {
     let ix = bytes(data, len);
     let r = bytes(rel, rel_len);
     let base = if r.len() == 4 && ix.len() >= 4 && r == &ix[..4] { movi_pos } else { 0.0 };
     idx1_list(ix, n, base, count, max)
-}
-unsafe fn idx1_list(ix: &[u8], n: u32, base: f64, count: f64, max: f64) -> u32 {   // 索引 idx1 から流れ n の (中身の位置, 大きさ) を並べる。戻り値は 0、数が max を超えたら 2
-    let mut out = std::mem::take(&mut *std::ptr::addr_of_mut!(OUT_F64));
+}}
+unsafe fn idx1_list(ix: &[u8], n: u32, base: f64, count: f64, max: f64) -> u32 { unsafe {   // 索引 idx1 から流れ n の (中身の位置, 大きさ) を並べる。戻り値は 0、数が max を超えたら 2
+    let mut out = std::mem::take(&mut *(&raw mut OUT_F64));
     out.clear();
     let mut k = count;
     let mut st = 0;
@@ -134,18 +133,18 @@ unsafe fn idx1_list(ix: &[u8], n: u32, base: f64, count: f64, max: f64) -> u32 {
     }
     OUT_F64 = out;
     st
-}
+}}
 
 /// movi の LIST をたどる (JS の積み (位置, 終わり) を受け取って続ける)。win はファイルの win_start からの窓、eof は窓がファイルの終わりまで届くか。
 /// 窓の中で読めるだけ読み、流れ n のチャンクの (中身の位置, 大きさ) を f64 の置き場に 2 つずつ置く。残った積みは RESULT に f64 の並び。
 /// 返す値: 0 = たどり終えた、1 = 窓の先が要る (積みの先頭の位置から読み直す)、2 = count (前からの数) と合わせて max を超えた
-#[no_mangle]
-pub unsafe extern "C" fn avi_movi(data: *const u8, len: usize, win_start: f64, eof: u32, stack: *const f64, nstack: usize, n: u32, count: f64, max: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn avi_movi(data: *const u8, len: usize, win_start: f64, eof: u32, stack: *const f64, nstack: usize, n: u32, count: f64, max: f64) -> u32 { unsafe {
     let w = bytes(data, len);
     let ws = win_start as u64;
     let we = ws + w.len() as u64;
     let mut stk: Vec<(u64, u64)> = (0..nstack).map(|i| (*stack.add(2 * i) as u64, *stack.add(2 * i + 1) as u64)).collect();
-    let mut out = std::mem::take(&mut *std::ptr::addr_of_mut!(OUT_F64));
+    let mut out = std::mem::take(&mut *(&raw mut OUT_F64));
     out.clear();
     let mut k = count;
     let mut st = 0u32;
@@ -170,7 +169,7 @@ pub unsafe extern "C" fn avi_movi(data: *const u8, len: usize, win_start: f64, e
     for (p, e) in &stk { r.extend_from_slice(&(*p as f64).to_le_bytes()); r.extend_from_slice(&(*e as f64).to_le_bytes()); }
     crate::set_result(r);
     st
-}
+}}
 
 // ---- 【追加 0.9751】一番上のたどり・Motion JPEG のハフマン表・PCM の音 (0.9741 までの avi.ts の parseAvi・withHuffman・audioToS16 を写した。
 // 前の版は tests/unit/ref/avi-ts.ts) ----
@@ -195,14 +194,14 @@ const T_IDX1: usize = 9;    // idx1 を見つけた
 /// RIFF の AVI の一番上 (RIFF・AVIX の並び、その中の hdrl・movi・idx1) をたどる。win はファイルの win_start からの窓。
 /// movi は [1, 始め, 終わり]、idx1 は [2, 中身の位置, 大きさ] を f64 の置き場に置く。返す値: 0 = たどり終えた、1 = 状態の T_A から窓を読んで呼び直す、
 /// 2 = hdrl を読む (位置 T_A・長さ T_B。読んで流れがあれば T_HAVE を 1 にして呼び直す)、3 = hdrl が header_max より大きい、4 = AVI でない
-#[no_mangle]
-pub unsafe extern "C" fn avi_top(data: *const u8, len: usize, win_start: f64, file_size: f64, header_max: f64, state: *mut f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn avi_top(data: *const u8, len: usize, win_start: f64, file_size: f64, header_max: f64, state: *mut f64) -> u32 { unsafe {
     let w = bytes(data, len);
     let st = std::slice::from_raw_parts_mut(state, 10);
     let ws = win_start as u64;
     let we = ws + w.len() as u64;
     let size = file_size as u64;
-    let out = &mut *std::ptr::addr_of_mut!(OUT_F64);
+    let out = &mut *(&raw mut OUT_F64);
     out.clear();
     if size < 12 { return 4; }
     loop {
@@ -246,7 +245,7 @@ pub unsafe extern "C" fn avi_top(data: *const u8, len: usize, win_start: f64, fi
             out.extend_from_slice(&[2.0, (q + 8) as f64, sz.min(riff_end - q - 8) as f64]);
         }
     }
-}
+}}
 
 /// JPEG の付録 K.3 の標準のハフマン表 (DHT の区切り 1 つ。輝度・色の DC と AC)
 fn std_dht() -> Vec<u8> {
@@ -283,12 +282,12 @@ fn std_dht() -> Vec<u8> {
     out
 }
 /// 標準のハフマン表 (試験が中身を確かめる) を RESULT に置く
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn jpeg_std_dht() { crate::set_result(std_dht()); }
 
 /// ハフマン表 (DHT) の無い JPEG に標準の表を足す。足したら 1 で、足した JPEG を RESULT に置く。表がある・JPEG でない・走査の頭が無ければ 0
-#[no_mangle]
-pub unsafe extern "C" fn mjpeg_huffman(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mjpeg_huffman(data: *const u8, len: usize) -> u32 { unsafe {
     let j = bytes(data, len);
     if j.len() < 4 || j[0] != 0xFF || j[1] != 0xD8 { return 0; }
     let mut p = 2usize;
@@ -309,12 +308,12 @@ pub unsafe extern "C" fn mjpeg_huffman(data: *const u8, len: usize) -> u32 {
         p += 2 + (((j[p + 2] as usize) << 8) | j[p + 3] as usize);
     }
     0
-}
+}}
 
 /// PCM の音のチャンク (8 ビットは 128 が 0 の符号なし、16 ビットは符号つきのリトルエンディアン) を 16 ビットの標本 (リトルエンディアン) にして RESULT に置く。
 /// 16 ビットの終わりの半端な 1 バイトは捨てる。bits が 8・16 でなければ 0
-#[no_mangle]
-pub unsafe extern "C" fn pcm_s16(data: *const u8, len: usize, bits: u32) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pcm_s16(data: *const u8, len: usize, bits: u32) -> u32 { unsafe {
     let d = bytes(data, len);
     match bits {
         16 => { crate::set_result(d[..d.len() & !1].to_vec()); 1 }
@@ -326,12 +325,12 @@ pub unsafe extern "C" fn pcm_s16(data: *const u8, len: usize, bits: u32) -> u32 
         }
         _ => 0,
     }
-}
+}}
 
 // ---- 【追加 0.9966】前の 2 つの音・MP4 の箱 (0.9965 までの avi.ts の downmix・mp4SampleCodes を写した) ----
 /// 3 つ以上の音の 16 ビットの標本 (n 個、ch ずつ) から前の 2 つだけを取る。RESULT に置く
-#[no_mangle]
-pub unsafe extern "C" fn pcm_downmix(data: *const u8, len: usize, ch: u32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pcm_downmix(data: *const u8, len: usize, ch: u32) { unsafe {
     let s = bytes(data, len);
     let ch = ch as usize;
     let count = len / 2;
@@ -342,12 +341,12 @@ pub unsafe extern "C" fn pcm_downmix(data: *const u8, len: usize, ch: u32) {
         o.extend_from_slice(&s[(i * ch + 1) * 2..(i * ch + 1) * 2 + 2]);
     }
     crate::set_result(o);
-}
+}}
 
 /// MP4・3GP の一番上の箱の頭 (位置 p から読んだ 16 バイトまで) を読む。返す値と f64 の置き場:
 /// -1 = 読めない (null)、0 = ほかの箱 [次の位置]、1 = ftyp [次の位置, brand の 4 バイト]、2 = moov [中身の位置, 長さ]
-#[no_mangle]
-pub unsafe extern "C" fn mp4_box(data: *const u8, len: usize, p: f64, fsize: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mp4_box(data: *const u8, len: usize, p: f64, fsize: f64) -> i32 { unsafe {
     let h = bytes(data, len);
     let at = |i: usize| -> u32 { if i < h.len() { h[i] as u32 } else { 0 } };
     let be = |i: usize| (at(i) << 24) | (at(i + 1) << 16) | (at(i + 2) << 8) | at(i + 3);
@@ -365,11 +364,11 @@ pub unsafe extern "C" fn mp4_box(data: *const u8, len: usize, p: f64, fsize: f64
     }
     OUT_F64 = vec![p + size];
     0
-}
+}}
 
 /// moov の中身から、標本の記述 (stsd) ごとに最初の記述の 4 文字 (表示できない字は _) を RESULT に並べる。数を返す
-#[no_mangle]
-pub unsafe extern "C" fn mp4_stsd(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mp4_stsd(data: *const u8, len: usize) -> u32 { unsafe {
     let m = bytes(data, len);
     let mut out = Vec::new();
     let mut n = 0;
@@ -383,4 +382,4 @@ pub unsafe extern "C" fn mp4_stsd(data: *const u8, len: usize) -> u32 {
     }
     crate::set_result(out);
     n
-}
+}}

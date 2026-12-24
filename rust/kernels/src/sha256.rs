@@ -7,28 +7,28 @@ use sha2::Digest;
 pub struct Sha256 { h: sha2::Sha256, out: [u8; 32] }   // 計算の状態と、終えた値
 
 /// 計算の状態を作る (はじめから)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sha256_new() -> *mut Sha256 {
     Box::into_raw(Box::new(Sha256 { h: sha2::Sha256::new(), out: [0; 32] }))
 }
 /// 状態を放す
-#[no_mangle]
-pub unsafe extern "C" fn sha256_free(s: *mut Sha256) { drop(Box::from_raw(s)); }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sha256_free(s: *mut Sha256) { unsafe { drop(Box::from_raw(s)); }}
 /// はじめからにする
-#[no_mangle]
-pub unsafe extern "C" fn sha256_reset(s: *mut Sha256) { Digest::reset(&mut (*s).h); }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sha256_reset(s: *mut Sha256) { unsafe { Digest::reset(&mut (*s).h); }}
 
 /// data の len バイトを足す
-#[no_mangle]
-pub unsafe extern "C" fn sha256_update(s: *mut Sha256, data: *const u8, len: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sha256_update(s: *mut Sha256, data: *const u8, len: usize) { unsafe {
     (*s).h.update(crate::bytes(data, len));
-}
+}}
 
 /// 終わりの詰め物をして、32 バイトの値の位置を返す (状態の中。次に sha256_reset するまで有効)。状態ははじめからに戻る
-#[no_mangle]
-pub unsafe extern "C" fn sha256_finish(s: *mut Sha256) -> *const u8 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sha256_finish(s: *mut Sha256) -> *const u8 { unsafe {
     let s = &mut *s;
     let v = s.h.finalize_reset();
     s.out.copy_from_slice(&v);
     s.out.as_ptr()
-}
+}}

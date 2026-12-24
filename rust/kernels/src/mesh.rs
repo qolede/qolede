@@ -26,7 +26,7 @@ pub(crate) fn hypot3(x: f64, y: f64, z: f64) -> f64 {
     sum.sqrt() * max
 }
 /// 試験用: Math.hypot と比べる
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn mesh_hypot(x: f64, y: f64, z: f64) -> f64 { hypot3(x, y, z) }
 
 const F32_MAX: f64 = 3.4028234663852886e38;
@@ -83,14 +83,14 @@ impl Src<'_> {
         if j >= 0.0 && j < self.len() as f64 && j.fract() == 0.0 { self.at(j as usize) } else { f64::NAN }
     }
 }
-unsafe fn src<'a>(p: usize, ty: u32, n: usize) -> Option<Src<'a>> {   // JS から渡された (位置, 個数) を型 ty の並びとして見る (位置 0 は None)
+unsafe fn src<'a>(p: usize, ty: u32, n: usize) -> Option<Src<'a>> { unsafe {   // JS から渡された (位置, 個数) を型 ty の並びとして見る (位置 0 は None)
     if p == 0 { return None; }
     Some(match ty {
         0 => Src::F32(if n == 0 { &[] } else { std::slice::from_raw_parts(p as *const f32, n) }),
         1 => Src::F64(if n == 0 { &[] } else { std::slice::from_raw_parts(p as *const f64, n) }),
         _ => Src::U32(if n == 0 { &[] } else { std::slice::from_raw_parts(p as *const u32, n) }),
     })
-}
+}}
 
 struct Ctx<'a> { pos: Src<'a>, m: Option<&'a [f64]> }
 impl Ctx<'_> {
@@ -124,9 +124,9 @@ fn push3(v: &mut Vec<f32>, a: f64, b: f64, c: f64) { v.push(a as f32); v.push(b 
 /// GeomBuilder.addMesh の本体。pos・nrm・idx・uv は JS が置いた並び (pos_ty 0 f32・1 f64、idx_ty 0 なし・1 f64・2 u32、nrm・uv は f64、無ければ 0)。
 /// mat は 32 個の f64 (行列 m と法線の行列 nm) か 0。base は入れ物の今の頂点の数。bx は要素の範囲 (min xyz・max xyz、読み書き)。
 /// 足した三角形の数を返し、OUT に位置・法線・uv (want_uv のとき)・添字を作る。飛ばした面の数は mesh_skipped
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn mesh_add(pos: usize, pos_ty: u32, pos_len: usize, nrm: usize, nrm_len: usize, idx: usize, idx_ty: u32, idx_len: usize,
-                                  uv: usize, uv_len: usize, want_uv: u32, mat: usize, base: f64, bx: *mut f64) -> u32 {
+                                  uv: usize, uv_len: usize, want_uv: u32, mat: usize, base: f64, bx: *mut f64) -> u32 { unsafe {
     let out = o();
     out.pos.clear(); out.nrm.clear(); out.uv.clear(); out.idx.clear(); out.skipped = 0.0;
     let pos = src(pos, pos_ty, pos_len).unwrap_or(Src::F64(&[]));
@@ -191,7 +191,7 @@ pub unsafe extern "C" fn mesh_add(pos: usize, pos_ty: u32, pos_len: usize, nrm: 
         for t in 0..ntri {
             let (i0, mut i1, mut i2) = tri(t);
             if bad_ix(i0, i1, i2) { out.skipped += 1.0; continue; }
-            if let Some(b) = &bad_v { if is_bad(b, i0) || is_bad(b, i1) || is_bad(b, i2) { out.skipped += 1.0; continue; } }
+            if let Some(b) = &bad_v && (is_bad(b, i0) || is_bad(b, i1) || is_bad(b, i2)) { out.skipped += 1.0; continue; }
             if flip { std::mem::swap(&mut i1, &mut i2); }
             out.idx.push(to_u32(base + i0)); out.idx.push(to_u32(base + i1)); out.idx.push(to_u32(base + i2));
             added += 1;
@@ -217,33 +217,33 @@ pub unsafe extern "C" fn mesh_add(pos: usize, pos_ty: u32, pos_len: usize, nrm: 
         }
     }
     added
-}
+}}
 
 /// 飛ばした面の数 (直前の mesh_add)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn mesh_skipped() -> f64 { o().skipped }
 
 /// 結果の並びの位置と長さ (0 位置・1 法線・2 uv は f32、3 添字は u32、4 目立つ辺・5 STL の位置は f32)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn mesh_out_ptr(kind: u32) -> usize {
     let out = o();
     match kind { 0 => out.pos.as_ptr() as usize, 1 => out.nrm.as_ptr() as usize, 2 => out.uv.as_ptr() as usize, 3 => out.idx.as_ptr() as usize, 4 => out.edges.as_ptr() as usize, _ => out.stl.as_ptr() as usize }
 }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn mesh_out_len(kind: u32) -> usize {   // 出力 kind の長さ
     let out = o();
     match kind { 0 => out.pos.len(), 1 => out.nrm.len(), 2 => out.uv.len(), 3 => out.idx.len(), 4 => out.edges.len(), _ => out.stl.len() }
 }
 /// 結果の置き場を放す
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn mesh_free() {
     let out = o();
     *out = Out { pos: Vec::new(), nrm: Vec::new(), uv: Vec::new(), idx: Vec::new(), edges: Vec::new(), stl: Vec::new(), skipped: 0.0 };
 }
 
 /// finish の倍率と範囲: 位置 (f32) に s を掛け (s が 1 なら掛けない)、範囲 bx (min xyz・max xyz) を広げる
-#[no_mangle]
-pub unsafe extern "C" fn mesh_scale_box(pos: *mut f32, n: usize, s: f64, bx: *mut f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mesh_scale_box(pos: *mut f32, n: usize, s: f64, bx: *mut f64) { unsafe {
     let p = if n == 0 { &mut [][..] } else { std::slice::from_raw_parts_mut(pos, n) };
     let bx = std::slice::from_raw_parts_mut(bx, 6);
     if s != 1.0 { for v in p.iter_mut() { *v = (*v as f64 * s) as f32; } }
@@ -252,14 +252,14 @@ pub unsafe extern "C" fn mesh_scale_box(pos: *mut f32, n: usize, s: f64, bx: *mu
         if v < bx[k] { bx[k] = v; }
         if v > bx[k + 3] { bx[k + 3] = v; }
     }
-}
+}}
 
 /// 【追加 0.11972】線分 (x0, y0, z0, x1, y1, z1 …) の n 個の数を、行列 m (0 なら無し) で出力の座標に。端が数でない (NaN・無限大・単精度に入らない) 線分は入れない。RESULT に f32
-#[no_mangle]
-pub unsafe extern "C" fn mesh_lines(p: *const f64, n: usize, m: *const f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mesh_lines(p: *const f64, n: usize, m: *const f64) { unsafe {
     let m = if m.is_null() { None } else { Some(std::slice::from_raw_parts(m, 16)) };
     let mut o = Vec::new();
-    for q in (if n == 0 { &[][..] } else { std::slice::from_raw_parts(p, n) }).chunks_exact(6) {
+    for q in (if n == 0 { &[][..] } else { std::slice::from_raw_parts(p, n) }).as_chunks::<6>().0 {
         let at = |x: f64, y: f64, z: f64| match m {
             Some(m) => [0, 1, 2].map(|k| m[k] * x + m[k + 4] * y + m[k + 8] * z + m[k + 12]),
             None => [x, y, z],
@@ -269,10 +269,10 @@ pub unsafe extern "C" fn mesh_lines(p: *const f64, n: usize, m: *const f64) {
         for v in a.iter().chain(&b) { o.extend_from_slice(&(*v as f32).to_le_bytes()); }
     }
     crate::set_result(o);
-}
+}}
 /// 【追加 0.11972】線の点の数 n 個に倍率 s を掛け (f32 で書き直す)、掛けた値 (丸める前) で範囲 bx を広げる
-#[no_mangle]
-pub unsafe extern "C" fn mesh_lines_box(p: *mut f32, n: usize, s: f64, bx: *mut f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mesh_lines_box(p: *mut f32, n: usize, s: f64, bx: *mut f64) { unsafe {
     let bx = std::slice::from_raw_parts_mut(bx, 6);
     for (i, q) in (if n == 0 { &mut [][..] } else { std::slice::from_raw_parts_mut(p, n) }).iter_mut().enumerate() {
         let (v, k) = (*q as f64 * s, i % 3);
@@ -280,24 +280,24 @@ pub unsafe extern "C" fn mesh_lines_box(p: *mut f32, n: usize, s: f64, bx: *mut 
         if v < bx[k] { bx[k] = v; }
         if v > bx[k + 3] { bx[k + 3] = v; }
     }
-}
+}}
 
 /// 2 進の STL の三角形 n 個 (記録は data から 50 バイトずつ、頂点は記録の 12 バイト目から f32 の 9 個) を位置の並び (OUT の 5) に
-#[no_mangle]
-pub unsafe extern "C" fn mesh_stl(data: *const u8, n: usize) -> usize {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mesh_stl(data: *const u8, n: usize) -> usize { unsafe {
     let d = crate::bytes(data, n * 50);
     let out = o();
     out.stl.clear();
     out.stl.reserve(n * 9);
-    for r in d.chunks_exact(50) {
+    for r in d.as_chunks::<50>().0 {
         for k in 0..9 { let o = 12 + k * 4; out.stl.push(f32::from_le_bytes([r[o], r[o + 1], r[o + 2], r[o + 3]])); }
     }
     out.stl.as_ptr() as usize
-}
+}}
 
 /// 目立つ辺 (JS の featureEdges): 位置で頂点をまとめ、境界の辺と、面どうしの角度が限りより鋭い辺を OUT の 4 に (線分の端の xyz を 2 つずつ)
-#[no_mangle]
-pub unsafe extern "C" fn mesh_edges(pos: *const f32, npos: usize, idx: *const u32, nidx: usize, cos_lim: f64) -> usize {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mesh_edges(pos: *const f32, npos: usize, idx: *const u32, nidx: usize, cos_lim: f64) -> usize { unsafe {
     let out = o();
     out.edges.clear();
     let nv = npos / 3;
@@ -418,7 +418,7 @@ pub unsafe extern "C" fn mesh_edges(pos: *const f32, npos: usize, idx: *const u3
     }
     for k in 0..ne { if eface[k] >= 0 { emit(edges, elo[k] as usize, ehi[k] as usize); } }
     edges.len()
-}
+}}
 
 /// 番地を散らす (MurmurHash3 の fmix32)
 #[inline]

@@ -19,20 +19,20 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_locale_cmp(ap: *const u16, al: usize, bp: *const u16, bl: usize) -> f64;   // JS の a.localeCompare(b, 'ja')
 }
 fn locale(a: &[u16], b: &[u16]) -> f64 { unsafe { js_locale_cmp(a.as_ptr(), a.len(), b.as_ptr(), b.len()) } }   // 日本語の順の比べ
-unsafe fn rd<'a>(pool: *const u16, pn: usize, shape: *const f64, sn: usize) -> Rd<'a> {   // JS の DiffArgs が置いた並びの読み手
+unsafe fn rd<'a>(pool: *const u16, pn: usize, shape: *const f64, sn: usize) -> Rd<'a> { unsafe {   // JS の DiffArgs が置いた並びの読み手
     Rd { shape: if sn == 0 { &[] } else { std::slice::from_raw_parts(shape, sn) }, pool: units(pool, pn), i: 0, at: 0 }
-}
+}}
 fn strs(o: &mut String, v: &[S]) { o.push('['); for (i, x) in v.iter().enumerate() { if i > 0 { o.push(','); } json_str(o, x); } o.push(']'); }   // 文字の並びを JSON で足す
 fn split(s: &[u16]) -> Vec<&[u16]> { s.split(|&c| c == 0x2F).collect() }   // / で分ける
 
 // ---- CSV ------------------------------------------------------------------------------------------------
 /// CSV の行 (JSON)。引用符はセルの途中でも効き、改行は \n・\r・\r\n。全部のセルが空の行は除く
-#[no_mangle]
-pub unsafe extern "C" fn csv_rows(p: *const u16, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn csv_rows(p: *const u16, n: usize) { unsafe {
     let s = units(p, n);
     let s = s.strip_prefix(&[0xFEFF]).unwrap_or(s);
     let mut o = String::from("[");
@@ -58,7 +58,7 @@ pub unsafe extern "C" fn csv_rows(p: *const u16, n: usize) {
     if !cell.is_empty() || !row.is_empty() { row.push(cell); flush(&mut row); }
     o.push(']');
     set_result(o.into_bytes());
-}
+}}
 
 // ---- Word・PowerPoint の XML -----------------------------------------------------------------------------
 fn at(s: &[u16], i: usize, t: &str) -> bool { s.len() >= i + t.len() && t.bytes().enumerate().all(|(k, c)| s[i + k] == c as u16) }   // 位置 i から t (ASCII) か
@@ -67,8 +67,8 @@ fn is_w(c: u16) -> bool { c < 0x80 && ((c as u8).is_ascii_alphanumeric() || c ==
 fn name_ch(c: u16) -> bool { is_w(c) || c == 0x2E || c == 0x2D }   // [\w.-]
 fn bnd(s: &[u16], i: usize) -> bool { (i > 0 && is_w(s[i - 1])) != (i < s.len() && is_w(s[i])) }   // \b
 /// 段落 (<ns:p>) ごとの文字 (<ns:t> をつなぐ) の並び (JSON)。入れ子の段落は別の段落にし、段落の始まりの順。空の段落は除く。tab は <ns:tab/> を \t にするか
-#[no_mangle]
-pub unsafe extern "C" fn xml_paras(p: *const u16, n: usize, ns: u32, tab: u32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xml_paras(p: *const u16, n: usize, ns: u32, tab: u32) { unsafe {
     let s = units(p, n);
     let ns = ns as u8 as char;
     let (p0, p1, t0, t1, tb) = (format!("<{ns}:p"), format!("</{ns}:p>"), format!("<{ns}:t"), format!("</{ns}:t>"), format!("<{ns}:tab/>"));
@@ -84,7 +84,7 @@ pub unsafe extern "C" fn xml_paras(p: *const u16, n: usize, ns: u32, tab: u32) {
             if !(g > e && s[g - 1] == 0x2F) { open.push((q, S::new())); }   // 空の段落 (<w:p/>) は数えない
             i = g + 1;
         } else if at(s, q, &p1) { close(open.pop(), &mut done); i = q + p1.len(); }
-        else if at(s, q, &tb) { if tab != 0 { if let Some(x) = open.last_mut() { x.1.push(9); } } i = q + tb.len(); }
+        else if at(s, q, &tb) { if tab != 0 && let Some(x) = open.last_mut() { x.1.push(9); } i = q + tb.len(); }
         else if at(s, q, &t0) {
             let e = q + t0.len();
             let Some(&c) = s.get(e) else { continue };
@@ -101,7 +101,7 @@ pub unsafe extern "C" fn xml_paras(p: *const u16, n: usize, ns: u32, tab: u32) {
     for (k, (_, t)) in done.iter().enumerate() { if k > 0 { o.push(','); } json_str(&mut o, t); }
     o.push(']');
     set_result(o.into_bytes());
-}
+}}
 /// 要素の開きのタグ <(接頭辞:)?名前\b … > の (始まり, 名前の終わり, > の位置)。接頭辞つきを先に試す。> が無ければ None の位置
 fn tag_at(s: &[u16], q: usize, name: &str) -> Option<usize> {
     let mut k = q + 1;
@@ -127,12 +127,12 @@ fn part_path(base: &[u16], target: &[u16]) -> S {
     for (i, x) in segs.iter().enumerate() { if i > 0 { o.push(0x2F); } o.extend(decode_uri(x).unwrap_or_else(|| x.to_vec())); }
     o
 }
-#[no_mangle]
-pub unsafe extern "C" fn ooxml_path(b: *const u16, bn: usize, t: *const u16, tn: usize) {   // part_path の結果 (JSON の文字) を返す
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ooxml_path(b: *const u16, bn: usize, t: *const u16, tn: usize) { unsafe {   // part_path の結果 (JSON の文字) を返す
     let mut o = String::new();
     json_str(&mut o, &part_path(units(b, bn), units(t, tn)));
     set_result(o.into_bytes());
-}
+}}
 /// 種類の URI の最後の部分 (/.*\//  を除いたもの。. は行を越えない)
 fn last_part(s: &[u16]) -> S {
     let mut a = 0;
@@ -144,8 +144,8 @@ fn last_part(s: &[u16]) -> S {
     }
 }
 /// 部品のつながり (_rels) の [id, 種類, 部品の名前, …] (JSON)。外へのつながりは除く
-#[no_mangle]
-pub unsafe extern "C" fn part_rels(p: *const u16, n: usize, b: *const u16, bn: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn part_rels(p: *const u16, n: usize, b: *const u16, bn: usize) { unsafe {
     let (s, base) = (units(p, n), units(b, bn));
     let mut v: Vec<S> = Vec::new();
     let mut i = 0;
@@ -161,7 +161,7 @@ pub unsafe extern "C" fn part_rels(p: *const u16, n: usize, b: *const u16, bn: u
     let mut o = String::new();
     strs(&mut o, &v);
     set_result(o.into_bytes());
-}
+}}
 /// 接頭辞つきの id (r:id="…") の値 (空でないもの)
 fn rel_id(s: &[u16]) -> Option<&[u16]> {
     for i in 0..s.len() {
@@ -170,13 +170,13 @@ fn rel_id(s: &[u16]) -> Option<&[u16]> {
         let mut word = false;
         while k > 0 && name_ch(s[k - 1]) { k -= 1; word |= is_w(s[k]); }
         if !word { continue; }
-        if let Some(e) = pos(s, i + 5, b'"') { if e > i + 5 { return Some(&s[i + 5..e]); } }
+        if let Some(e) = pos(s, i + 5, b'"') && e > i + 5 { return Some(&s[i + 5..e]); }
     }
     None
 }
 /// presentation.xml のスライドの並び (p:sldIdLst) の関係の id (JSON の並び)
-#[no_mangle]
-pub unsafe extern "C" fn pptx_order(p: *const u16, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pptx_order(p: *const u16, n: usize) { unsafe {
     let s = units(p, n);
     let mut v: Vec<S> = Vec::new();
     let mut i = 0;
@@ -206,10 +206,10 @@ pub unsafe extern "C" fn pptx_order(p: *const u16, n: usize) {
     let mut o = String::new();
     strs(&mut o, &v);
     set_result(o.into_bytes());
-}
+}}
 /// 要素に印の属性があるか。0 = workbookPr の date1904 が 1・true、1 = sld の show が 0・false (非表示のスライド)
-#[no_mangle]
-pub unsafe extern "C" fn ooxml_flag(p: *const u16, n: usize, kind: u32) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ooxml_flag(p: *const u16, n: usize, kind: u32) -> u32 { unsafe {
     let s = units(p, n);
     let (name, keys) = if kind == 0 { ("workbookPr", ["date1904=\"1\"", "date1904=\"true\""]) } else { ("sld", ["show=\"0\"", "show=\"false\""]) };
     let mut i = 0;
@@ -220,7 +220,7 @@ pub unsafe extern "C" fn ooxml_flag(p: *const u16, n: usize, kind: u32) -> u32 {
         if (e..m.len()).any(|k| bnd(m, k) && keys.iter().any(|x| at(m, k, x))) { return 1; }
     }
     0
-}
+}}
 
 // ---- 納品の比べ合わせの組作り ---------------------------------------------------------------------------------
 /// 比べるときの基準のフォルダ (末尾 /)。成果品の根があればいちばん浅いもの、無ければ全部に共通の先頭のフォルダ
@@ -241,8 +241,8 @@ fn diff_base(paths: &[S]) -> S {
 }
 /// 形: [数, 道筋…] を 2 つ (今・相手)。基準から下の道筋を大文字にそろえて組にする。答え (JSON):
 /// [今の基準, 相手の基準, 今の外の数, 相手の外の数, [今だけ (番号, 鍵)…], [相手だけ (番号, 鍵)…], [両方 (番号, 番号, 鍵)…]] (見つけた順)
-#[no_mangle]
-pub unsafe extern "C" fn pair_files(pool: *const u16, pn: usize, shape: *const f64, sn: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pair_files(pool: *const u16, pn: usize, shape: *const f64, sn: usize) { unsafe {
     let mut r = rd(pool, pn, shape, sn);
     let mut o = String::from("[");
     let mut outs = [0usize; 2];
@@ -271,11 +271,11 @@ pub unsafe extern "C" fn pair_files(pool: *const u16, pn: usize, shape: *const f
     for (j, k) in &sides[1].0 { if !sides[0].1.contains_key(k) { sep(&mut o); o.push_str(&format!("{j},")); json_str(&mut o, k); } }
     o.push_str("],["); o.push_str(&both); o.push_str("]]");
     set_result(o.into_bytes());
-}
+}}
 /// 全体情報の元の管理 XML の番号 (無ければ -1)。形: [数, (道筋, 名前)…]。
 /// ルート直下の INDEX_*.XML → どこかの INDEX_*.XML (浅い順) → ルート直下のほかの XML。同じ段ではパスの日本語の順
-#[no_mangle]
-pub unsafe extern "C" fn pick_index(pool: *const u16, pn: usize, shape: *const f64, sn: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pick_index(pool: *const u16, pn: usize, shape: *const f64, sn: usize) -> i32 { unsafe {
     let mut r = rd(pool, pn, shape, sn);
     let v: Vec<(&[u16], usize, bool, bool)> = (0..r.cnt()).map(|_| {
         let (p, name) = (r.s(), r.s());
@@ -293,7 +293,7 @@ pub unsafe extern "C" fn pick_index(pool: *const u16, pn: usize, shape: *const f
         if let Some(b) = best { return b as i32; }
     }
     -1
-}
+}}
 
 // ---- 分類表示の木 ------------------------------------------------------------------------------------------
 /// 分類ノードのラベル。値がコード (全角・半角の英数字と記号だけの 8 字まで) に見えるときは、階層の名前を前に付ける
@@ -368,8 +368,8 @@ impl Tree {
 /// ファイルを分類の段ごとの入れ物に振り分け、分類の木にする。形: [区切り, 元の id, 段の数, (名前, 省いてよいか, 空も並べるか, 決まった順の数 (無ければ -1), 値…)…,
 /// ファイルの数, (分類の数 (無ければ -1), 値…)…]。答え (JSON): [木, [分類の無いファイルの番号…]]。
 /// 木の節は、分類 [id, 見せる文字, 件数, [段, 値, …], 中の木] かファイルの番号
-#[no_mangle]
-pub unsafe extern "C" fn class_groups(pool: *const u16, pn: usize, shape: *const f64, sn: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn class_groups(pool: *const u16, pn: usize, shape: *const f64, sn: usize) { unsafe {
     let mut r = rd(pool, pn, shape, sn);
     let (sep, base) = (r.s().to_vec(), r.s().to_vec());
     let levels: Vec<Level> = (0..r.cnt()).map(|_| {
@@ -415,14 +415,14 @@ pub unsafe extern "C" fn class_groups(pool: *const u16, pn: usize, shape: *const
     t.emit(0, &base, 0, &mut o);
     o.push_str(&format!(",{none:?}]"));
     set_result(o.into_bytes());
-}
+}}
 
 // ---- 旧 Office・図形の順 -------------------------------------------------------------------------------------
 fn u32_of(v: f64) -> u32 { if v.is_finite() { v.trunc().rem_euclid(4294967296.0) as u32 } else { 0 } }   // JS の x >>> 0
 /// Word 6.0 / 95 のヘッダーの表 (印の立つ物語の始まりだけ) を、Word 97 の並び (区切り線 6 + セクションごとに 6、最後に 2 つ) に広げる。
 /// 印の無い所は前の物語の終わり (長さ 0)。cps は区切りの表、flags は [区切り線の印, セクションの印…]
-#[no_mangle]
-pub unsafe extern "C" fn doc_hdd6(cps: *const f64, n: usize, total: f64, flags: *const f64, m: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn doc_hdd6(cps: *const f64, n: usize, total: f64, flags: *const f64, m: usize) { unsafe {
     let last = (total - 1.0).max(0.0);
     let c: Vec<f64> = if n == 0 { Vec::new() } else { std::slice::from_raw_parts(cps, n).to_vec() }.iter().map(|&x| (u32_of(x) as f64).min(last)).collect();
     let mut o = Vec::with_capacity(6 * m + 2);
@@ -437,10 +437,10 @@ pub unsafe extern "C" fn doc_hdd6(cps: *const f64, n: usize, total: f64, flags: 
     }
     o.extend([last, total]);
     OUT_F64 = o;
-}
+}}
 /// Workbook の流れ wb の写し out を、暗号化されている所だけ解く。FILEPASS は種類と中身を 0 にする (長さは残す)。mode: 0 = RC4、1 = RC4 CryptoAPI、2 = XOR (key は 16 バイトの並び)
-#[no_mangle]
-pub unsafe extern "C" fn xls_unlock(wb: *const u8, out: *mut u8, n: usize, mode: u32, key: *const u8, key_len: usize, bits: u32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xls_unlock(wb: *const u8, out: *mut u8, n: usize, mode: u32, key: *const u8, key_len: usize, bits: u32) { unsafe {
     if n == 0 { return; }
     let w = std::slice::from_raw_parts(wb, n);
     // どのバイトを解くか: 1 = 解く、2 = 解く (BOUNDSHEET8 の残り。XOR の並びの位置がずれる)、0 = そのまま
@@ -461,22 +461,21 @@ pub unsafe extern "C" fn xls_unlock(wb: *const u8, out: *mut u8, n: usize, mode:
     }
     if mode == 2 { crate::office_crypt::xls_xor(wb, mark.as_ptr(), out, n, key); }
     else { crate::office_crypt::office_rc4(out, n, mark.as_ptr(), 0, 1024, mode, key, key_len, bits); }
-}
+}}
 /// 描く順。形: [表の数, (図形のハンドル, 並べ替えのハンドルの上・下 32 ビット)…, 図形の数, ハンドルの字…]。
 /// OUT_I32 に並べ替えた後の番号 (順が変わらなければ空)。表に無い図形は自分のハンドル、ハンドルの無い図形は前の図形に付いて動く
-#[no_mangle]
-pub unsafe extern "C" fn sort_ents(pool: *const u16, pn: usize, shape: *const f64, sn: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sort_ents(pool: *const u16, pn: usize, shape: *const f64, sn: usize) { unsafe {
     let mut r = rd(pool, pn, shape, sn);
     let m: HashMap<&[u16], u64> = (0..r.cnt()).map(|_| { let k = r.s(); let hi = r.num() as u64; (k, hi << 32 | r.num() as u64) }).collect();
     let mut last: Option<u64> = None;   // None はどのハンドルよりも前
     let mut v: Vec<(Option<u64>, i32)> = (0..r.cnt()).map(|i| {
         let h = upper(trim(r.s()));
-        if (1..=16).contains(&h.len()) {
-            if let Some(x) = h.iter().try_fold(0u64, |a, &c| Some(a << 4 | char::from_u32(c as u32)?.to_digit(16)? as u64)) { last = Some(m.get(&h[..]).copied().unwrap_or(x)); }
-        }
+        if (1..=16).contains(&h.len())
+            && let Some(x) = h.iter().try_fold(0u64, |a, &c| Some(a << 4 | char::from_u32(c as u32)?.to_digit(16)? as u64)) { last = Some(m.get(&h[..]).copied().unwrap_or(x)); }
         (last, i as i32)
     }).collect();
     let same = v.windows(2).all(|x| x[0].0 <= x[1].0);
     v.sort_by(|a, b| match a.0.cmp(&b.0) { Ordering::Equal => a.1.cmp(&b.1), x => x });
     OUT_I32 = if same { Vec::new() } else { v.into_iter().map(|x| x.1).collect() };
-}
+}}

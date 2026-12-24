@@ -11,12 +11,12 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_collate(i: u32, j: u32) -> f64;   // JS が持つ名前の並びの i 番目と j 番目を Intl.Collator で比べる
 }
-unsafe fn rd<'a>(pool: *const u16, pn: usize, shape: *const f64, sn: usize) -> Rd<'a> {
+unsafe fn rd<'a>(pool: *const u16, pn: usize, shape: *const f64, sn: usize) -> Rd<'a> { unsafe {
     Rd { shape: if sn == 0 { &[] } else { std::slice::from_raw_parts(shape, sn) }, pool: if pn == 0 { &[] } else { std::slice::from_raw_parts(pool, pn) }, i: 0, at: 0 }
-}
+}}
 
 // ---- 目録 ---------------------------------------------------------------------------------------------
 #[derive(Default)]
@@ -40,8 +40,8 @@ impl Row {
 fn ext_of(name: &[u16]) -> S { match name.iter().rposition(|&c| c == 0x2E) { Some(i) if i + 1 < name.len() => upper(&name[i + 1..]), _ => w("(なし)") } }
 /// ファイルをフォルダごとにまとめる。形: [数, (道筋, 大きさ)…]。道筋は成果品のフォルダの名前から始まる。
 /// 一番上のフォルダの行の後に、その 1 つ下のフォルダの行を続ける (名前の順。成果品のフォルダの直下のファイルは先頭)
-#[no_mangle]
-pub unsafe extern "C" fn catalog_rows(pool: *const u16, pn: usize, shape: *const f64, sn: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn catalog_rows(pool: *const u16, pn: usize, shape: *const f64, sn: usize) { unsafe {
     let mut r = rd(pool, pn, shape, sn);
     let mut top: HashMap<&[u16], (Row, HashMap<S, Row>)> = HashMap::new();
     for _ in 0..r.cnt() {
@@ -65,10 +65,10 @@ pub unsafe extern "C" fn catalog_rows(pool: *const u16, pn: usize, shape: *const
         for s in ks { subs.get_mut(&s).unwrap().put(&mut o, &s, 1.0); }
     }
     OUT_F64 = o;
-}
+}}
 /// 拡張子の数を「JPG 120・XML 1」の形に。形: [多い順に並べる数, 拡張子の数, (名前, 数)…]。残りは「ほか n」。RESULT に UTF-8
-#[no_mangle]
-pub unsafe extern "C" fn catalog_exts(pool: *const u16, pn: usize, shape: *const f64, sn: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn catalog_exts(pool: *const u16, pn: usize, shape: *const f64, sn: usize) { unsafe {
     let mut r = rd(pool, pn, shape, sn);
     let max = r.cnt();
     let mut v: Vec<String> = Vec::new();
@@ -77,12 +77,12 @@ pub unsafe extern "C" fn catalog_exts(pool: *const u16, pn: usize, shape: *const
     let mut o = v.join("・");
     if rest != 0.0 { o.push_str("・ほか "); o.push_str(&ja_int(rest as u64)); }
     set_result(o.into_bytes());
-}
+}}
 
 // ---- 並べ替え -----------------------------------------------------------------------------------------
 /// EXIF の DateTimeOriginal (YYYY:MM:DD HH:MM:SS) の時刻の部分を秒に。読めなければ -1
-#[no_mangle]
-pub unsafe extern "C" fn exif_time_of_day(p: *const u16, n: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn exif_time_of_day(p: *const u16, n: usize) -> i32 { unsafe {
     let s = if n == 0 { &[][..] } else { std::slice::from_raw_parts(p, n) };
     let s = &s[s.iter().take_while(|&&c| js_ws(c)).count()..];
     if s.len() < 19 { return -1; }
@@ -93,7 +93,7 @@ pub unsafe extern "C" fn exif_time_of_day(p: *const u16, n: usize) -> i32 {
     let d = |i: usize| (s[i] - 0x30) as i32 * 10 + (s[i + 1] - 0x30) as i32;
     let (h, m, x) = (d(11), d(14), d(17));
     if h > 23 || m > 59 || x > 59 { -1 } else { h * 3600 + m * 60 + x }
-}
+}}
 /// 名前の拡張子の点の位置 (無ければ長さ)。拡張子は英字で始まる 1〜5 文字だけ (表題の「No.9+15.5」の「.5」は拡張子としない)
 fn ext_at(s: &[u16]) -> usize {
     match s.iter().rposition(|&c| c == 0x2E) {
@@ -117,8 +117,8 @@ fn shown(s: &[u16]) -> &[u16] {
 }
 /// 名前を「拡張子の前・拡張子・全体」に分ける (エクスプローラーと同じく、拡張子の前を先に比べる)。形: [数, (文字, ツリーの行の名前か)…]。
 /// OUT_F64 に、名前ごとに [始まり, 拡張子の点の位置, 終わり] (その文字の中の位置。拡張子が無ければ点の位置 = 終わり)
-#[no_mangle]
-pub unsafe extern "C" fn name_parts(pool: *const u16, pn: usize, shape: *const f64, sn: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn name_parts(pool: *const u16, pn: usize, shape: *const f64, sn: usize) { unsafe {
     let mut r = rd(pool, pn, shape, sn);
     let mut o = Vec::new();
     for _ in 0..r.cnt() {
@@ -128,7 +128,7 @@ pub unsafe extern "C" fn name_parts(pool: *const u16, pn: usize, shape: *const f
         o.extend([a as f64, (a + ext_at(t)) as f64, (a + t.len()) as f64]);
     }
     OUT_F64 = o;
-}
+}}
 
 #[derive(Clone, Copy)]
 struct Item<'a> { i: f64, xml: Option<(&'a [u16], f64, f64)>, serial: Option<f64>, date: Option<f64>, scan: f64, id: &'a [u16], at: u32 }
@@ -144,18 +144,18 @@ fn tail(a: &Item, b: &Item) -> f64 { let r = by_name(a, b, 3); if r != 0.0 { ret
 fn xml_then_tail(a: &Item, b: &Item) -> f64 {
     let c = miss(&a.xml, &b.xml);
     if c != 0.0 { return c; }
-    if let (Some(x), Some(y)) = (a.xml, b.xml) { if x.0 != y.0 { return ord(x.0.cmp(y.0)); } }
+    if let (Some(x), Some(y)) = (a.xml, b.xml) && x.0 != y.0 { return ord(x.0.cmp(y.0)); }
     let c = miss(&a.serial, &b.serial);
     if c != 0.0 { return c; }
-    if let (Some(x), Some(y)) = (a.serial, b.serial) { if x != y { return x - y; } }
+    if let (Some(x), Some(y)) = (a.serial, b.serial) && x != y { return x - y; }
     if let (Some(x), Some(y)) = (a.xml, b.xml) { let r = if x.1 != y.1 { x.1 - y.1 } else { x.2 - y.2 }; if r != 0.0 { return r; } }
     tail(a, b)
 }
 /// 同じ親の直下のファイルを並べ替える。mode: 1 管理ファイルに書かれた順・2 管理番号順・3 表題 (図面名) 順・4 実ファイル名順・5 日付の新しい順・6 古い順。
 /// 形: [数, (管理ファイルの道筋 (null = 無し), レコード, 子, 管理番号の有無, 管理番号, 日付の有無, 日付, 元の順, id)…]。名前は js_collate の並びに、ファイルごとに 6 つ
 /// (見えている名前の 3 つ・実ファイル名の 3 つ)。OUT_I32 に並べた後の番号
-#[no_mangle]
-pub unsafe extern "C" fn tree_sort(mode: u32, pool: *const u16, pn: usize, shape: *const f64, sn: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tree_sort(mode: u32, pool: *const u16, pn: usize, shape: *const f64, sn: usize) { unsafe {
     let mut r = rd(pool, pn, shape, sn);
     let mut v: Vec<Item> = (0..r.cnt()).map(|k| {
         let (x, rec, child) = (r.opt(), r.num(), r.num());
@@ -172,4 +172,4 @@ pub unsafe extern "C" fn tree_sort(mode: u32, pool: *const u16, pn: usize, shape
         _ => a.i - b.i,
     });
     OUT_I32 = v.iter().map(|x| x.i as i32).collect();
-}
+}}

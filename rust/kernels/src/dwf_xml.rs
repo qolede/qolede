@@ -11,7 +11,7 @@ use crate::acis::{atan2, cos, sin};
 use crate::xml::{eq, js_number, js_ws, trim};
 
 #[link(wasm_import_module = "env")]
-extern "C" { fn js_pow(x: f64, y: f64) -> f64; }
+unsafe extern "C" { fn js_pow(x: f64, y: f64) -> f64; }
 fn pow(a: f64, b: f64) -> f64 { unsafe { js_pow(a, b) } }   // JS の Math.pow (結果を JS と同じにするため JS 側を呼ぶ)
 
 type S = Vec<u16>;
@@ -35,8 +35,8 @@ fn unescape(s: &[u16]) -> S {
     let mut o = Vec::with_capacity(s.len());
     let mut i = 0;
     while i < s.len() {
-        if s[i] == 0x26 {
-            if let Some(semi) = s[i + 1..].iter().position(|&c| c == 0x3B).map(|p| i + 1 + p) {
+        if s[i] == 0x26
+            && let Some(semi) = s[i + 1..].iter().position(|&c| c == 0x3B).map(|p| i + 1 + p) {
                 let e = &s[i + 1..semi];
                 let named = match () { _ if eq(e, "amp") => Some(0x26u16), _ if eq(e, "lt") => Some(0x3C), _ if eq(e, "gt") => Some(0x3E), _ if eq(e, "quot") => Some(0x22), _ if eq(e, "apos") => Some(0x27), _ => None };
                 if let Some(c) = named { o.push(c); i = semi + 1; continue; }
@@ -54,7 +54,6 @@ fn unescape(s: &[u16]) -> S {
                     i = semi + 1; continue;
                 }
             }
-        }
         o.push(s[i]);
         i += 1;
     }
@@ -67,10 +66,10 @@ pub(crate) fn xml_tags(s: &[u16], mut f: impl FnMut(Tag)) {
     while i < n {
         let Some(p) = s[i..].iter().position(|&c| c == 0x3C).map(|x| i + x) else { break };
         // 注釈・処理命令・CDATA・DOCTYPE (閉じが無ければ次の形を試す)
-        if starts(s, p, "<!--") { if let Some(e) = find(s, p + 4, "-->") { i = e + 3; continue; } }
-        if starts(s, p, "<?") { if let Some(e) = find(s, p + 2, "?>") { i = e + 2; continue; } }
-        if starts(s, p, "<![CDATA[") { if let Some(e) = find(s, p + 9, "]]>") { i = e + 3; continue; } }
-        if starts(s, p, "<!DOCTYPE") { if let Some(e) = s[p + 9..].iter().position(|&c| c == 0x3E) { i = p + 9 + e + 1; continue; } }
+        if starts(s, p, "<!--") && let Some(e) = find(s, p + 4, "-->") { i = e + 3; continue; }
+        if starts(s, p, "<?") && let Some(e) = find(s, p + 2, "?>") { i = e + 2; continue; }
+        if starts(s, p, "<![CDATA[") && let Some(e) = find(s, p + 9, "]]>") { i = e + 3; continue; }
+        if starts(s, p, "<!DOCTYPE") && let Some(e) = s[p + 9..].iter().position(|&c| c == 0x3E) { i = p + 9 + e + 1; continue; }
         match tag_at(s, p) {
             Some((t, end)) => { f(t); i = end; }
             None => { i = p + 1; }
@@ -120,7 +119,7 @@ fn tag_at(s: &[u16], p: usize) -> Option<(Tag, usize)> {
     for (k, v) in raw {
         let v = unescape(&v);
         set(&mut attrs, &k, &v, false);
-        if let Some(c) = k.iter().position(|&c| c == 0x3A) { if c > 0 && !eq(&k[..c], "xmlns") { set(&mut attrs, &k[c + 1..], &v, true); } }
+        if let Some(c) = k.iter().position(|&c| c == 0x3A) && c > 0 && !eq(&k[..c], "xmlns") { set(&mut attrs, &k[c + 1..], &v, true); }
     }
     let local = match name.iter().position(|&c| c == 0x3A) { Some(c) => name[c + 1..].to_vec(), None => name.to_vec() };
     Some((Tag { name: local, attrs, open: !slash, close: slash || selfc }, q + 1))
@@ -128,7 +127,7 @@ fn tag_at(s: &[u16], p: usize) -> Option<(Tag, usize)> {
 
 // ---- JS の値の決まり ----------------------------------------------------------------------------
 fn js_round(x: f64) -> f64 { if !x.is_finite() { return x; } let f = x.floor(); let r = if x - f >= 0.5 { f + 1.0 } else { f }; if r == 0.0 && (x < 0.0 || (x == 0.0 && x.is_sign_negative())) { -0.0 } else { r } }
-fn num_or0(v: Option<&[u16]>) -> f64 { let x = v.map(js_number).unwrap_or(f64::NAN); if x.is_nan() || x == 0.0 { 0.0 } else { x } }
+fn num_or0(v: Option<&[u16]>) -> f64 { let x = v.map_or(f64::NAN, js_number); if x.is_nan() || x == 0.0 { 0.0 } else { x } }
 /// s.trim().split(/[\s,]+/) (先頭・末尾の区切りは空の要素になる)
 fn split_ws_comma(s: &[u16]) -> Vec<&[u16]> {
     let t = trim(s);
@@ -338,8 +337,8 @@ fn json_str(o: &mut String, s: &[u16]) { crate::xml::json_str(o, s); }   // 文�
 // ---- manifest・シートの説明・XPS の並び ----------------------------------------------------------
 /// 資源 (href・役割・種類・変換) と、W2D の描画の流れか
 fn res_json(o: &mut String, t: &Tag) -> bool {
-    let role: S = t.get("role").map(lower).unwrap_or_default();
-    let mime: S = t.get("mime").map(lower).unwrap_or_default();
+    let role: S = t.get("role").map_or_default(lower);
+    let mime: S = t.get("mime").map_or_default(lower);
     o.push('['); json_str(o, t.get("href").unwrap_or(&[])); o.push(',');
     // 変換は 16 個の有限の数のときだけ (列優先の 4x4)
     let tr = t.get("transform").filter(|x| !x.is_empty()).map(|x| split_ws_comma(x).into_iter().map(js_number).collect::<Vec<f64>>());
@@ -360,8 +359,8 @@ fn ends_with(s: &[u16], p: &str) -> bool { let b: Vec<u16> = p.encode_utf16().co
 
 /// mode 0: manifest → [[名前, 題, [資源…]]…] (資源 = [href, 変換|null, W2D か, 説明か])。
 /// mode 1: シートの説明 → [順番|null, 名前|null, 幅, 高さ, インチか, [資源…]]。mode 2・3: .fdseq・.fdoc の Source の並び
-#[no_mangle]
-pub unsafe extern "C" fn dwf_xml(t: *const u16, n: usize, mode: u32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dwf_xml(t: *const u16, n: usize, mode: u32) { unsafe {
     let s = if n == 0 { &[][..] } else { std::slice::from_raw_parts(t, n) };
     let mut o = String::new();
     match mode {
@@ -372,18 +371,17 @@ pub unsafe extern "C" fn dwf_xml(t: *const u16, n: usize, mode: u32) {
             xml_tags(s, |t| {
                 if eq(&t.name, "Section") {
                     if t.open {
-                        if let (Some(i), Some((h, r))) = (cur_i, cur.take()) { secs[i] = format!("{}[{}]]", h, r); }
+                        if let (Some(i), Some((h, r))) = (cur_i, cur.take()) { secs[i] = format!("{h}[{r}]]"); }
                         let mut h = String::from("[");
                         json_str(&mut h, t.get("name").unwrap_or(&[])); h.push(',');
                         json_str(&mut h, t.get("title").unwrap_or(&[])); h.push(',');
                         secs.push(String::new()); cur_i = Some(secs.len() - 1); cur = Some((h, String::new()));
                     }
-                    if t.close { if let (Some(i), Some((h, r))) = (cur_i, cur.take()) { secs[i] = format!("{}[{}]]", h, r); } cur_i = None; }
-                } else if t.open && ends_with(&t.name, "Resource") && t.has("href") {
-                    if let Some((_, r)) = cur.as_mut() { if !r.is_empty() { r.push(','); } res_json(r, &t); }
-                }
+                    if t.close { if let (Some(i), Some((h, r))) = (cur_i, cur.take()) { secs[i] = format!("{h}[{r}]]"); } cur_i = None; }
+                } else if t.open && ends_with(&t.name, "Resource") && t.has("href")
+                    && let Some((_, r)) = cur.as_mut() { if !r.is_empty() { r.push(','); } res_json(r, &t); }
             });
-            if let (Some(i), Some((h, r))) = (cur_i, cur.take()) { secs[i] = format!("{}[{}]]", h, r); }
+            if let (Some(i), Some((h, r))) = (cur_i, cur.take()) { secs[i] = format!("{h}[{r}]]"); }
             o.push('['); o.push_str(&secs.join(",")); o.push(']');
         }
         1 => {
@@ -421,7 +419,7 @@ pub unsafe extern "C" fn dwf_xml(t: *const u16, n: usize, mode: u32) {
         }
     }
     crate::set_result(o.into_bytes());
-}
+}}
 
 // ---- XPS の 1 ページ ------------------------------------------------------------------------------
 struct Brush { src: S, vp: Vec<f64>, m: Option<Mat> }
@@ -432,8 +430,8 @@ struct GlyphSt { str_: Option<S>, idx: bool, ox: f64, oy: f64, em: f64, m: Optio
 /// OUT_F64 = [幅 px, 高さ px, 名前 (位置, 長さ), 参照の形の数, 打ち切り 0/1, 描かない画像の数, 文字コードの無い字の数, 手順の数, 手順…]
 /// 手順: 1 塗り [r,g,b,a, 輪の数, (点の数×2, 点…)…]・2 線 [r,g,b,a, 破線, 太さ, 閉じ, 点の数×2, 点…]・3 字 [x, y, 高さ, 文字, 角度, 幅係数, r,g,b,a]・
 /// 4 画像 [ImageSource, 4 隅 8 つ]・5 知らせ [0 Path / 1 PathGeometry, 文]
-#[no_mangle]
-pub unsafe extern "C" fn dwfx_page(t: *const u16, n: usize, ref_figs: f64, cap: f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dwfx_page(t: *const u16, n: usize, ref_figs: f64, cap: f64) { unsafe {
     let s = if n == 0 { &[][..] } else { std::slice::from_raw_parts(t, n) };
     let mut o = Out { f: vec![0.0; 11], s: Vec::new() };
     let mut ops = 0usize;
@@ -485,9 +483,9 @@ pub unsafe extern "C" fn dwfx_page(t: *const u16, n: usize, ref_figs: f64, cap: 
             } else if eq(nm, "SolidColorBrush") {
                 let c = xps_color(a.get("Color"));
                 if a.has("x:Key") { set(&mut brushes, a.get("x:Key").unwrap().to_vec(), c); }
-                if eq(&parent, "Path.Fill") { if let Some(p) = path.as_mut() { p.fill = c; } }
-                if eq(&parent, "Path.Stroke") { if let Some(p) = path.as_mut() { p.stroke = c; } }
-                if eq(&parent, "Glyphs.Fill") { if let Some(g) = glyph.as_mut() { g.fill = c; } }
+                if eq(&parent, "Path.Fill") && let Some(p) = path.as_mut() { p.fill = c; }
+                if eq(&parent, "Path.Stroke") && let Some(p) = path.as_mut() { p.stroke = c; }
+                if eq(&parent, "Glyphs.Fill") && let Some(g) = glyph.as_mut() { g.fill = c; }
             } else if eq(nm, "ImageBrush") {
                 let vb = nums(a.get("Viewbox"));
                 let cropped = vb.len() == 4 && (vb[0] != 0.0 || vb[1] != 0.0);
@@ -529,11 +527,11 @@ pub unsafe extern "C" fn dwfx_page(t: *const u16, n: usize, ref_figs: f64, cap: 
                 let rt = a.get("RenderTransform");
                 let pm = parse_mat(rt).or_else(|| { let kk = key_of(rt); if kk.is_empty() { None } else { get(&mats, &kk).copied() } });
                 let brush_of = |v: Option<&[u16]>| { let kk = key_of(v); if !kk.is_empty() { get(&brushes, &kk).copied().flatten() } else { xps_color(v) } };
-                let thick = { let v = a.get("StrokeThickness").map(js_number).unwrap_or(f64::NAN); if v.is_nan() || v == 0.0 { 1.0 } else { v } };
+                let thick = { let v = a.get("StrokeThickness").map_or(f64::NAN, js_number); if v.is_nan() || v == 0.0 { 1.0 } else { v } };
                 let own = new_list!();
                 let mut p = PathSt { fill: brush_of(a.get("Fill")), stroke: brush_of(a.get("Stroke")), thick, dash: a.has("StrokeDashArray"), figs: own, m: pm, img: None };
                 { let kk = key_of(a.get("Fill")); if let Some(&ib) = get(&img_brushes, &kk) { p.img = Some(ib); } }
-                if let Some(op) = a.get("Opacity") { if js_number(op) == 0.0 { p.fill = None; p.stroke = None; p.img = None; } }
+                if let Some(op) = a.get("Opacity") && js_number(op) == 0.0 { p.fill = None; p.stroke = None; p.img = None; }
                 let dk = key_of(a.get("Data"));
                 if !dk.is_empty() {
                     let g = match get(&geoms, &dk) { Some(&li) => li, None => new_list!() };
@@ -596,15 +594,14 @@ pub unsafe extern "C" fn dwfx_page(t: *const u16, n: usize, ref_figs: f64, cap: 
                         i += 4;
                     }
                 }
-            } else if eq(nm, "ArcSegment") {
-                if let Some(fi) = figure {
+            } else if eq(nm, "ArcSegment")
+                && let Some(fi) = figure {
                     let pt = nums(a.get("Point")); let sz = nums(a.get("Size"));
                     let g = |v: &Vec<f64>, i: usize| v.get(i).copied().unwrap_or(f64::NAN);
                     arc_sample(seg_x, seg_y, g(&sz, 0), g(&sz, 1), num_or0(a.get("RotationAngle")), a.get("IsLargeArc").is_some_and(|v| eq(v, "true")),
                         a.get("SweepDirection").is_some_and(|v| eq(v, "Clockwise")), g(&pt, 0), g(&pt, 1), &mut figs[fi].pts);
                     seg_x = g(&pt, 0); seg_y = g(&pt, 1);
                 }
-            }
             if !t.close { stack.push(t.name.clone()); }
         }
         if t.close {
@@ -642,21 +639,21 @@ pub unsafe extern "C" fn dwfx_page(t: *const u16, n: usize, ref_figs: f64, cap: 
                         let loops: Vec<Vec<f64>> = fl.iter().map(|&fi| conv(&figs[fi].pts)).collect();
                         let any_nf = fl.iter().any(|&fi| figs[fi].no_fill);
                         let fill_idx: Vec<usize> = (0..loops.len()).filter(|&i| !any_nf || !figs[fl[i]].no_fill).collect();
-                        if let Some(c) = p.fill { if c[3] > 0.0 && !is_white(Some(&c)) && !fill_idx.is_empty() {
+                        if let Some(c) = p.fill && c[3] > 0.0 && !is_white(Some(&c)) && !fill_idx.is_empty() {
                             o.f.push(1.0); o.color(&c); o.f.push(fill_idx.len() as f64);
                             for &i in &fill_idx { o.f.push(loops[i].len() as f64); o.f.extend_from_slice(&loops[i]); }
                             ops += 1;
-                        } }
-                        if let Some(c) = p.stroke { if c[3] > 0.0 {
+                        }
+                        if let Some(c) = p.stroke && c[3] > 0.0 {
                             for (i, l) in loops.iter().enumerate() {
                                 o.f.push(2.0); o.color(&c); o.f.push(if p.dash { 1.0 } else { 0.0 }); o.f.push(p.thick * scale); o.f.push(if figs[fl[i]].closed { 1.0 } else { 0.0 });
                                 o.f.push(l.len() as f64); o.f.extend_from_slice(l); ops += 1;
                             }
-                        } }
+                        }
                     }
                 }
-            } else if eq(nm, "Glyphs") {
-                if let Some(g) = glyph.take() {
+            } else if eq(nm, "Glyphs")
+                && let Some(g) = glyph.take() {
                     let mut st: S = g.str_.unwrap_or_default();
                     if st.len() >= 2 && st[0] == 0x7B && st[1] == 0x7D { st.drain(..2); }
                     if st.is_empty() { if g.idx { no_text += 1.0; } }
@@ -670,7 +667,6 @@ pub unsafe extern "C" fn dwfx_page(t: *const u16, n: usize, ref_figs: f64, cap: 
                         ops += 1;
                     }
                 }
-            }
         }
     }
     o.f[0] = w_px; o.f[1] = h_px;
@@ -678,4 +674,4 @@ pub unsafe extern "C" fn dwfx_page(t: *const u16, n: usize, ref_figs: f64, cap: 
     o.f[4] = ref_figs; o.f[5] = if capped { 1.0 } else { 0.0 }; o.f[6] = images; o.f[7] = no_text; o.f[8] = ops as f64;
     // 9・10 は使わない (0)
     finish(o);
-}
+}}
