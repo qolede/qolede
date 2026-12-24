@@ -91,7 +91,7 @@ fn format_of(b: &[u8], ext: &str, names: Option<&[&str]>, exts: u32, stage: i32)
         if n > 752 && [0, 188, 376, 564, 752].iter().all(|&o| b[o] == 0x47) { return k("mpeg2\nMPEG-2 (トランスポートストリーム)"); }
         if ext == "xml" { return k("?"); }
     }
-    if has(b, 0, &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) { return k(if matches!(ext, "jtd" | "jtt" | "jfw" | "jvw") { "jtd" } else if exts & 16 != 0 { "ole-office" } else { "ole" }); }
+    if has(b, 0, &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) { return k(if matches!(ext, "jtd" | "jtt" | "jfw" | "jvw") { "jtd" } else if ext == "jhd" { "jhd" } else if exts & 16 != 0 { "ole-office" } else { "ole" }); }
     if has(b, 0, b"DOC\0") && has(b, 128, b"JXW.JEX") { return k("taro-old"); }   // 一太郎 Ver.4〜6
     if crate::lotus::release(b) != 0 { return k("lotus"); }
     if has(b, 0, b"ISO-10303-21") { return k(step_kind(b, ext)); }
