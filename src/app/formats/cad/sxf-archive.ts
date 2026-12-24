@@ -13,7 +13,7 @@ import type { FileRec } from '../../base/file-rec';
 const lists = new WeakMap<Blob, Promise<ZipEntry[] | null>>();
 // base はパスのファイル名 (小文字)、stem はその拡張子を除いたもの
 const base = (n: string) => (n.split(/[\\/]/).pop() || n).toLowerCase();
-const stem = (n: string) => base(n).replace(/\.[^.]*$/, '');
+const stem = (n: string) => base(n).replace(/\.[^.]*$/, '');   // フォルダーと拡張子を除いた名前
 
 export const SxfArchive = {
   /** 書庫の中のファイルの一覧 (フォルダ・隠しファイルを除く)。SFZ・P2Z でない、ZIP でない (名前だけ変えた SXF)、目次が壊れているときは null */

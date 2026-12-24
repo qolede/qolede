@@ -196,10 +196,10 @@ const TextView_ = {
     pageEl('text-mode-points').addEventListener('click', () => TextView.setMode('points'));   // 【追加 0.503】
     TextView.applyStyle();
   },
-  save() {
+  save() {   // 表示の設定を保存する
     try { localStorage.setItem(TextView.KEY, JSON.stringify({ wrap: TextView.wrap, size: TextView.size, csvMode: TextView.csvMode, mdMode: TextView.mdMode, htmlMode: TextView.htmlMode, treeMode: TextView.treeMode })); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
   },
-  applyStyle() {
+  applyStyle() {   // 文字の大きさ・折り返しを画面に当てる
     const el = TextView.el;
     el.style.fontSize = TextView.size + 'px';
     el.classList.toggle('tv-nowrap', !TextView.wrap);
@@ -270,7 +270,7 @@ const TextView_ = {
     if (enc === 'utf-8' && TextView.detectWhy.includes('読めない所')) return true;
     try { new TextDecoder(enc, { fatal: true }).decode(t); return true; } catch { return false; }
   },
-  async tryGuess(fileData: FileRec, token: number) {
+  async tryGuess(fileData: FileRec, token: number) {   // 中身を見てテキストらしければ表示する
     const f = fileData.file;
     if (!f || !f.size) return false;
     const head = new Uint8Array(await f.slice(0, 65536).arrayBuffer());
@@ -402,8 +402,8 @@ const TextView_ = {
       return { bytes: new TextEncoder().encode('KMZ を読めませんでした: ' + ((e as Error).message || e)), note: 'KMZ を読めませんでした' };
     }
   },
-  encoding() { return TextView.enc === 'auto' ? TextView.detected : TextView.enc; },
-  decode() {
+  encoding() { return TextView.enc === 'auto' ? TextView.detected : TextView.enc; },   // 使う文字コード (自動なら見分けたもの)
+  decode() {   // 読んだバイト列を今の文字コードで文字にする
     let dec;
     try { dec = new TextDecoder(TextView.encoding()); } catch { dec = new TextDecoder('shift_jis'); }
     return dec.decode(TextView.bytes || new Uint8Array(0));
@@ -711,7 +711,7 @@ const TextView_ = {
     if (TextView.treeFmt) { TextView.treeMode = m; TextView.save(); }
     TextView.render();
   },
-  zoomBy(f: number) {
+  zoomBy(f: number) {   // 拡大・縮小する (表・地図なら、それぞれの表示で)
     if (TextView.mode === 'table') { OfficeView.zoomBy(f); return; }
     if (TextView.mode === 'map') { GeoMap.zoomBy(f); return; }   // 【追加 0.476】
     if (TextView.mode === 'draw') { if (TextView.gridKind) GridView.zoomBy(f); else if (TextView.step) StepView.zoomBy(f); else if (TextView.isIfc) IfcView.zoomBy(f); else if (TextView.soilKind) SoilTable.zoomBy(f); else if (TextView.isBed) BoringDraw.zoomBy(f); else LandXmlDraw.zoomBy(f); return; }   // 【追加 0.480】【変更 0.536】柱状図
@@ -721,7 +721,7 @@ const TextView_ = {
     TextView.save();
     TextView.applyStyle();
   },
-  actual() {
+  actual() {   // 元の大きさにする
     if (TextView.mode === 'table') { OfficeView.setZoom(1); return; }
     if (TextView.mode === 'map') { GeoMap.fit(); return; }   // 【追加 0.476】
     if (TextView.mode === 'draw') { if (TextView.gridKind) GridView.fit(); else if (TextView.step) StepView.fit(); else if (TextView.isIfc) IfcView.fit(); else if (TextView.soilKind) SoilTable.fit(); else if (TextView.isBed) BoringDraw.fit(); else LandXmlDraw.fit(); return; }   // 【追加 0.480】【変更 0.536】
@@ -730,7 +730,7 @@ const TextView_ = {
     TextView.save();
     TextView.applyStyle();
   },
-  fit(mode: string) {
+  fit(mode: string) {   // 枠に合わせる
     if (TextView.mode === 'table') OfficeView.fit(mode);
     if (TextView.mode === 'map') GeoMap.fit();   // 【追加 0.476】
     if (TextView.mode === 'draw') { if (TextView.gridKind) GridView.fit(); else if (TextView.step) StepView.fit(); else if (TextView.isIfc) IfcView.fit(); else if (TextView.soilKind) SoilTable.fit(); else if (TextView.isBed) BoringDraw.fit(); else LandXmlDraw.fit(); }   // 【追加 0.480】【変更 0.536】
@@ -759,7 +759,7 @@ export type TextViewType = typeof TextView_ & {
 };
 // 【追加 0.861】表示中のファイルの注記を読み取り結果 (ReadLog) に残す。読めない・できなかったものは問題として残す
 const ReadLogNote = {
-  text(notes: string[]) {
+  text(notes: string[]) {   // 表示の欄の注記を読み取り結果に残す (読めなかった旨のものは問題として分ける)
     const fd = AppState.files[AppState.currentIndex];
     if (!fd || !fd.file) return;
     const path = String(fd.file.customPath || fd.name);

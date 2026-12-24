@@ -25,18 +25,18 @@ export const InspectPanel = {
   next: null as (() => void) | null,   // 次のファイルへ (shell/start が入れる)
   _noteTimer: 0 as ReturnType<typeof setTimeout> | 0,
   _notePath: '',
-  isOpen() { return !!InspectPanel.pop && !InspectPanel.pop.hidden; },
-  listOpen() { return !!InspectPanel.list && !InspectPanel.list.hidden; },
-  available() { return !!InspectStore.key; },
-  toggle() { if (InspectPanel.isOpen()) InspectPanel.hide(); else InspectPanel.show(); },
-  show() {
+  isOpen() { return !!InspectPanel.pop && !InspectPanel.pop.hidden; },   // 検査の欄が開いているか
+  listOpen() { return !!InspectPanel.list && !InspectPanel.list.hidden; },   // 検査の一覧が開いているか
+  available() { return !!InspectStore.key; },   // 検査の印を付けられるか (成果品のフォルダーを開いているか)
+  toggle() { if (InspectPanel.isOpen()) InspectPanel.hide(); else InspectPanel.show(); },   // 検査の欄を開く・閉じる
+  show() {   // 検査の欄を開く
     if (!InspectPanel.pop) return;
     if (!InspectPanel.available()) { showToast('電子成果品のフォルダを開いてから使えます', 'warning'); return; }
     InspectPanel.pop.hidden = false;
     InspectPanel.syncButton();
     InspectPanel.sync();
   },
-  hide() {
+  hide() {   // 検査の欄を閉じる (書きかけのひとことは残す)
     if (!InspectPanel.pop) return;
     InspectPanel.flushNote();
     InspectPanel.pop.hidden = true;
@@ -49,11 +49,11 @@ export const InspectPanel = {
     const b = document.getElementById('tb-inspect');
     if (inside && b && b.getClientRects().length) b.focus();
   },
-  syncButton() {
+  syncButton() {   // ツールバーのボタンの見た目を開閉に合わせる
     const b = document.getElementById('tb-inspect');
     if (b) { b.setAttribute('aria-pressed', InspectPanel.isOpen() ? 'true' : 'false'); b.classList.toggle('active', InspectPanel.isOpen()); }
   },
-  currentPath() {
+  currentPath() {   // 今のファイルの、印を付けるための道筋
     const i = AppState.currentIndex;
     return InspectStore.pathOf(i >= 0 ? AppState.files[i] : null);
   },
@@ -76,21 +76,21 @@ export const InspectPanel = {
     InspectPanel._notePath = path;
     InspectPanel.syncCount();
   },
-  syncCount() {
+  syncCount() {   // 検査済・指摘ありの数を書き直す
     const c = InspectStore.counts();
     const el = document.getElementById('ip-count');
     if (el) el.textContent = '検査済 ' + c.done + '・指摘あり ' + c.issue + (c.note ? '・ひとことだけ ' + c.note : '');
   },
-  setState(state: InspectState) {
+  setState(state: InspectState) {   // 今のファイルに検査の印を付ける
     const path = InspectPanel.currentPath();
     if (!path) return;
     const note = (pageEl('ip-note') as HTMLTextAreaElement).value;
     InspectPanel.commit(path, state, note);
   },
-  commit(path: string, state: InspectState, note: string) {
+  commit(path: string, state: InspectState, note: string) {   // 印とひとことを保存する (できなければ知らせる)
     if (!InspectStore.set(path, state, note)) showToast('検査の印をこのブラウザーに残せませんでした (プライベートモードや容量の不足)。CSV で保存してください', 'warning');
   },
-  flushNote() {
+  flushNote() {   // 書きかけのひとことをすぐ保存する
     if (InspectPanel._noteTimer) { clearTimeout(InspectPanel._noteTimer); InspectPanel._noteTimer = 0; }
     const path = InspectPanel._notePath;
     if (!path) return;
@@ -108,7 +108,7 @@ export const InspectPanel = {
   },
   // ---- 一覧 ----
   backFocus: null as HTMLElement | null,
-  showList() {
+  showList() {   // 検査の一覧を開く
     if (!InspectPanel.list) return;
     InspectPanel.flushNote();
     InspectPanel.backFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
@@ -117,7 +117,7 @@ export const InspectPanel = {
     InspectPanel.renderList();
     pageEl('inspect-close').focus();
   },
-  hideList() {
+  hideList() {   // 検査の一覧を閉じる
     if (!InspectPanel.list) return;
     InspectPanel.list.hidden = true;
     modalHide(InspectPanel.list);   // 【追加 0.1245】
@@ -125,11 +125,11 @@ export const InspectPanel = {
     InspectPanel.backFocus = null;
     if (b?.isConnected) b.focus();
   },
-  indexOfPath(path: string): number {
+  indexOfPath(path: string): number {   // 道筋のファイルの番号 (無ければ -1)
     for (let i = 0; i < AppState.files.length; i++) if (InspectStore.pathOf(AppState.files[i]) === path) return i;
     return -1;
   },
-  titleOf(path: string): string {
+  titleOf(path: string): string {   // 道筋のファイルの題名 (無ければ空)
     const i = InspectPanel.indexOfPath(path);
     const fd = i >= 0 ? AppState.files[i] : null;
     return fd?.title ? String(fd.title) : '';
@@ -143,7 +143,7 @@ export const InspectPanel = {
     out.sort((a, b) => a.k - b.k || (a.m.path < b.m.path ? -1 : a.m.path > b.m.path ? 1 : 0));
     return out.map(({ m, idx }) => ({ m, idx }));
   },
-  stamp(at: number) {
+  stamp(at: number) {   // 日時の字 (0 なら空)
     if (!at) return '';
     return localStamp(at);   // 【変更 0.1951】common/date-text の 1 つを使う
   },
@@ -187,7 +187,7 @@ export const InspectPanel = {
       });
     } finally { if (InspectPanel.listOpen()) InspectPanel.renderList(); else z.disabled = false; }
   },
-  saveCsv() {
+  saveCsv() {   // 検査の印を CSV で保存する
     const list = InspectPanel.rows(true).map(r => r.m);   // 「指摘ありだけ」で絞っていても全部 (読み戻しで続きから検査するため)
     const blob = new Blob([inspectCsv(list, p => InspectPanel.titleOf(p))], { type: 'text/csv' });
     const pi = (AppState as any).projectInfo || {};
@@ -247,7 +247,7 @@ export const InspectPanel = {
     PrintUi.markTarget(PrintUi.root);
     return true;
   },
-  reset() {
+  reset() {   // 別の成果品を開くとき、欄を初めに戻す
     ExtractFiles.stop();   // 【追加 0.3471】
     InspectPanel.flushNote();
     InspectPanel._notePath = '';

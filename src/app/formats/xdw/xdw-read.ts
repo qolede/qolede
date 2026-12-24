@@ -62,9 +62,9 @@ function serial<T>(f: () => Promise<T>): Promise<T> {   // f を前の文書が�
 let openFile: Blob | null = null;
 let openInfo: XdwInfo | null = null;
 
-const bytesOut = (m: XdwMod) => { const p = m.out_ptr() >>> 0; return new Uint8Array(m.memory.buffer).slice(p, p + m.out_len()); };
-const errText = (m: XdwMod) => { const p = m.err_ptr() >>> 0; return new TextDecoder().decode(new Uint8Array(m.memory.buffer).slice(p, p + m.err_len())).slice(0, 160); };
-const jsonOut = (m: XdwMod) => JSON.parse(new TextDecoder().decode(bytesOut(m)));
+const bytesOut = (m: XdwMod) => { const p = m.out_ptr() >>> 0; return new Uint8Array(m.memory.buffer).slice(p, p + m.out_len()); };   // 部品の答えのバイト列 (写し)
+const errText = (m: XdwMod) => { const p = m.err_ptr() >>> 0; return new TextDecoder().decode(new Uint8Array(m.memory.buffer).slice(p, p + m.err_len())).slice(0, 160); };   // 部品の誤りの文 (160 字まで)
+const jsonOut = (m: XdwMod) => JSON.parse(new TextDecoder().decode(bytesOut(m)));   // 部品の答えの JSON
 
 function failOf(st: number, why: string): Error {   // 部品の失敗の番号 st を、画面に出す誤りにする
   if (st === 2) return new UserError('この DocuWorks 文書は合言葉 (パスワード) か電子証明書で保護されていて、中身を読めません。DocuWorks でセキュリティを解除してから開いてください。');
@@ -72,7 +72,7 @@ function failOf(st: number, why: string): Error {   // 部品の失敗の番号 
   if (st === 4) return new FormatError('この DocuWorks 文書は対応していない作りです (' + why + ')。');
   return new FormatError('DocuWorks の文書として読めませんでした (壊れているか、DocuWorks のファイルではありません' + (why ? '。' + why : '') + ')。');
 }
-const trapped = (e: unknown): never => {
+const trapped = (e: unknown): never => {   // 部品の中で止まったときの誤りに直して投げる
   if (e instanceof UserError || e instanceof FormatError) throw e;
   modPromise = null; openFile = null; openInfo = null;   // 部品の中で止まった。次は起こし直す
   throw new FormatError('DocuWorks の文書を読めません (' + errorDetail(e, 120) + ')。');

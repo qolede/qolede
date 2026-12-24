@@ -28,7 +28,7 @@ export const PhotoAhead = {
   /** 受け取った (今出している) 写真の Image。展開した絵を出し終えるまで手放さない */
   held: null as HTMLImageElement | null,
   timer: 0 as ReturnType<typeof setTimeout> | 0,
-  eligible(fd: FileRec | undefined): fd is FileRec & { file: File } {
+  eligible(fd: FileRec | undefined): fd is FileRec & { file: File } {   // 先読みしてよい写真か
     return !!fd && fd.type === 'image' && !!fd.file && AHEAD_EXT.test(fd.name || '') && fd.file.size > 0 && fd.file.size <= PHOTO_AHEAD_BYTES;
   },
   /** 写真を出し終えたときに呼ぶ (token はその表示の世代番号)。少し待ってまだその写真なら、隣を先に展開する */

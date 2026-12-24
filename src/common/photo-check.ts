@@ -39,10 +39,10 @@ export interface SpecPhoto {
   board?: Record<string, string> | null; // 【追加 0.1070】写真の中の小黒板の記入内容 (無ければ null)
 }
 
-const up = (s: string) => s.toUpperCase();
-const dirOf = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);
-const baseOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
-const nameOf = (e: Element) => e.localName || e.nodeName;
+const up = (s: string) => s.toUpperCase();   // 大文字にする
+const dirOf = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);   // 道筋のフォルダーの部分
+const baseOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);   // 道筋の最後の名前
+const nameOf = (e: Element) => e.localName || e.nodeName;   // 要素の名前 (名前空間の接頭辞なし)
 function parse(x: SpecXml, docs?: Map<SpecXml, Document>): Element | null {   // 管理 XML を読んで根の要素を返す (壊れていれば null)
   const doc = specDoc(x, docs);
   if (xmlParserError(doc) || !doc.documentElement) return null;

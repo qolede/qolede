@@ -37,7 +37,7 @@ const isCjk = (c: number) => (c >= 0x2e80 && c <= 0x9fff) || (c >= 0xac00 && c <
 //   字の幅は estimateMeasure なら部品の中で同じ式で、ほかの測り方 (CadRenderer.mtextMeasure の canvas) なら部品が js_mt_measure で呼ぶ。
 //   0.11121 までの TypeScript は tests/unit/ref/mtext-layout-ts.ts
 let layK: KernelsExports | null = null;
-const TAB_KIND = (k: string) => (k === 'l' ? 0 : k === 'r' ? 2 : 1);
+const TAB_KIND = (k: string) => (k === 'l' ? 0 : k === 'r' ? 2 : 1);   // タブの種類の番号 (左 0・右 2・ほか 1)
 
 // MTEXT の段落を折り返して並べ、字の塊ごとの位置 (段組みなら段も) と全体の幅・高さ・行の数を求める
 export function layoutMtext(paras: MtPara[], o: MtLayoutOpts): MtLayout {

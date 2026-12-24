@@ -13,7 +13,7 @@ import { cadEllipseEntity } from './cad-curves';   // 【変更 0.1010】0.1009 
 import { decodeW2d, type W2dShape, type W2dStyle } from './dwf-w2d';
 
 const LINE_TYPES: Record<string, number[]> = { DWF_DASH: [4, -2], DWF_DOT: [0.5, -1.5], DWF_DASHDOT: [6, -1.5, 0.5, -1.5] };
-const isWhite = (c: number[] | null) => !!c && c[0] >= 250 && c[1] >= 250 && c[2] >= 250;
+const isWhite = (c: number[] | null) => !!c && c[0] >= 250 && c[1] >= 250 && c[2] >= 250;   // ほとんど白の色か
 
 // ---- XML の読み (計算の部品) ---------------------------------------------------------------------
 // 【変更 0.10989】manifest・シートの説明・XPS の並びの XML と、DWFx のページ (XPS の FixedPage) の読みは計算の部品 (rust/kernels の dwf_xml.rs の
@@ -50,12 +50,12 @@ export class Builder {   // 【変更 0.812】試験から使うので export
     }
     return p;
   }
-  poly(xy: ArrayLike<number>, closed: boolean, props: EntityProperties) {
+  poly(xy: ArrayLike<number>, closed: boolean, props: EntityProperties) {   // 点の並びを折れ線にして足す
     const v = [];
     for (let i = 0; i + 1 < xy.length; i += 2) if (Number.isFinite(xy[i]) && Number.isFinite(xy[i + 1])) v.push(new CadPolyline.Vertex(new Point2D(xy[i], xy[i + 1])));
     if (v.length >= 2) this.entities.push(new CadPolyline(v, closed, props));
   }
-  fill(loops: number[][], props: EntityProperties) {
+  fill(loops: number[][], props: EntityProperties) {   // 輪の並びを塗りにして足す
     const out = loops.map(l => { const o: Point2D[] = []; for (let i = 0; i + 1 < l.length; i += 2) o.push(new Point2D(l[i], l[i + 1])); return o; }).filter(l => l.length >= 3);
     if (out.length) this.entities.push(new CadHatch(out, CadHatch.HatchType.SOLID, 'SOLID', 0, 1, props));
   }
@@ -77,7 +77,7 @@ export class Builder {   // 【変更 0.812】試験から使うので export
     this.shared.rasters.push({ figId: '', name: 'DWF の画像 ' + n, file: 'DWF の画像 ' + n, embedded: true, data: img.bytes });
     this.poly(corners, true, props);
   }
-  text(x: number, y: number, h: number, str: string, rot: number, wf: number, props: EntityProperties) {
+  text(x: number, y: number, h: number, str: string, rot: number, wf: number, props: EntityProperties) {   // 文字を足す
     if (!str || !(h > 0)) return;
     const t = new CadText(new Point2D(x, y), h, str, rot, wf > 0 ? wf : 1, '', 0, 0, null, false, props);
     t.literal = true;
@@ -115,7 +115,7 @@ function packShapes(shapes: W2dShape[]): PackedShapes {
   packed.set(shapes, r);
   return r;
 }
-const callKernel = (g: number[], call: (k: Parameters<Parameters<typeof withKernels>[0]>[0], ptr: number, n: number) => void) =>
+const callKernel = (g: number[], call: (k: Parameters<Parameters<typeof withKernels>[0]>[0], ptr: number, n: number) => void) =>   // 部品を呼ぶ (引数の数の並びを渡す)
   withKernels((k, put) => { const q = put(new Uint8Array(Float64Array.from(g).buffer)); call(k, q.ptr, g.length); return takeF64(k); });
 
 /** W2D の形を、変換 (a b c d e f: x' = a x + c y + e) をかけて図形にする */
@@ -209,7 +209,7 @@ class Archive {
     for (const e of list) this.map.set(e.name.replaceAll('\\', '/').replace(/^\.?\//, '').toLowerCase(), e);
   }
   has(name: string) { return this.map.has(name.replaceAll('\\', '/').replace(/^\.?\//, '').toLowerCase()); }
-  async read(name: string) {
+  async read(name: string) {   // 書庫の中のファイルを読む
     const e = this.map.get(name.replaceAll('\\', '/').replace(/^\.?\//, '').toLowerCase());
     if (!e) throw new FormatError('書庫の中にありません: ' + name);
     // 【修正 0.948】書庫の中の 1 件は W2D の展開と同じ上限まで (0.946 までは ZIP の 1 GB だけだった)
@@ -234,10 +234,10 @@ class Archive {
     ParseWarn.cut('DWF ' + name, new Error('ファイルの後ろが欠けているので、残っていた所 (' + got.length.toLocaleString('ja-JP') + ' バイト) までの図形を出しました'));
     return got;
   }
-  names() { return Array.from(this.map.keys()); }
+  names() { return Array.from(this.map.keys()); }   // 書庫の中の名前の並び
 }
 interface Res { href: string; transform: number[] | null; w2d: boolean; desc: boolean; }
-const resOf = (r: ResJson): Res => ({ href: r[0], transform: r[1], w2d: r[2] === 1, desc: r[3] === 1 });
+const resOf = (r: ResJson): Res => ({ href: r[0], transform: r[1], w2d: r[2] === 1, desc: r[3] === 1 });   // 部品の返した資源の情報を物にする
 
 // DWF 6 の包み (ZIP) を読む: manifest.xml の節 (シート) ごとに W2D の描画の流れを図形にし、用紙の大きさのレイアウトにする
 async function readPackage(buffer: ArrayBuffer, version: string) {

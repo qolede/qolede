@@ -42,8 +42,8 @@ export const FullText = {
   found: [] as { path: string; file: File; hits: Hit[] }[],   // 【追加 0.3471】最後に探した結果 (ZIP に抜き出す)
   foundQuery: '',
   backFocus: null as HTMLElement | null,
-  isOpen() { return !!FullText.el && !FullText.el.hidden; },
-  open() {
+  isOpen() { return !!FullText.el && !FullText.el.hidden; },   // 本文で探す欄が開いているか
+  open() {   // 本文で探す欄を開く
     if (!FullText.el) return;
     if (!SpecCheck.scanned.length) { showToast('先に成果品を開いてください', 'warning'); return; }
     FullText.backFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
@@ -52,7 +52,7 @@ export const FullText = {
     const q = pageEl('fts-q') as HTMLInputElement;
     q.focus(); q.select();
   },
-  close() {
+  close() {   // 本文で探す欄を閉じる
     if (!FullText.el) return;
     FullText.el.hidden = true;
     modalHide(FullText.el);   // 【追加 0.1245】
@@ -62,8 +62,8 @@ export const FullText = {
     const b = FullText.backFocus; FullText.backFocus = null;
     if (b?.isConnected) b.focus();
   },
-  toggle() { if (FullText.isOpen()) FullText.close(); else FullText.open(); },
-  syncBtn() { const b = pageEl('fts-go') as HTMLButtonElement; b.textContent = FullText.running ? '中止' : '探す'; },
+  toggle() { if (FullText.isOpen()) FullText.close(); else FullText.open(); },   // 本文で探す欄を開く・閉じる
+  syncBtn() { const b = pageEl('fts-go') as HTMLButtonElement; b.textContent = FullText.running ? '中止' : '探す'; },   // ボタンの字を「探す」「中止」に合わせる
   /** 探すファイル (成果品の全ファイルのうち、本文を読める種類) */
   targets(): { path: string; file: File; kind: Kind }[] {
     const scope = (pageEl('fts-scope') as HTMLSelectElement).value;
@@ -192,7 +192,7 @@ export const FullText = {
     if (FullText.chars + n <= FULLTEXT_CACHE_CHARS) { FullText.cache.set(t.path, parts); FullText.chars += n; }
     return parts;
   },
-  async readPdf(file: File): Promise<Part[] | null> {
+  async readPdf(file: File): Promise<Part[] | null> {   // PDF の本文をページごとに読む (読めなければ null)
     const w = window;   // 【変更 0.1564】as any を外した
     if (typeof w.ensurePdfJs === 'function') await w.ensurePdfJs();
     if (!w.pdfjsLib || !w.pdfjsLib.getDocument) return null;
@@ -236,7 +236,7 @@ export const FullText = {
   /** 【追加 0.5471】道筋 → ツリーのファイル。1 回探すごとに 1 度だけ作る (0.5461 までは結果のファイルごとに全ファイルを find でなめ、
    *  2 万 3 千件の成果品で 300 件の結果を出すと 0.1 秒余り)。同じ道筋が 2 つあるときは前の方 (find と同じ) */
   pathIndex: null as Map<string, (typeof AppState.files)[number]> | null,
-  fileByPath(path: string) {
+  fileByPath(path: string) {   // 道筋から成果品のファイルを引く
     let m = FullText.pathIndex;
     if (!m) {
       m = FullText.pathIndex = new Map();
@@ -307,8 +307,8 @@ export const FullText = {
       await new Promise(r => setTimeout(r, 100));
     }
   },
-  reset() { FullText.found = []; FullText.syncZip(); FullText.close(); FullText.cache.clear(); FullText.chars = 0; PdfFind.clear(); const l = document.getElementById('fts-list'); if (l) l.textContent = ''; const s = document.getElementById('fts-summary'); if (s) s.textContent = ''; },
-  init() {
+  reset() { FullText.found = []; FullText.syncZip(); FullText.close(); FullText.cache.clear(); FullText.chars = 0; PdfFind.clear(); const l = document.getElementById('fts-list'); if (l) l.textContent = ''; const s = document.getElementById('fts-summary'); if (s) s.textContent = ''; },   // 別の成果品を開くとき、結果と覚えた本文を消す
+  init() {   // 本文で探す欄の操作を用意する
     FullText.el = document.getElementById('overlay-fts');
     document.getElementById('tb-fts')?.addEventListener('click', () => FullText.open());
     if (!FullText.el) return;

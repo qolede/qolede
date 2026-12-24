@@ -75,9 +75,9 @@ const EpubView_ = {
   scroller: null as HTMLElement | null,
   baseSheet: null as CSSStyleSheet | null,
   infoCache: new WeakMap<Blob, EpubInfo>(),
-  get el() { return pageEl('view-epub'); },
-  get host() { return pageEl('epub-host'); },
-  get tocSel() { return pageEl<HTMLSelectElement>('epub-toc'); },
+  get el() { return pageEl('view-epub'); },   // EPUB の表示の欄
+  get host() { return pageEl('epub-host'); },   // 本文を置く所
+  get tocSel() { return pageEl<HTMLSelectElement>('epub-toc'); },   // 目次の選択欄
 
   /** 影の木と操作を 1 回だけ用意する */
   setup() {
@@ -174,7 +174,7 @@ const EpubView_ = {
     return (i + 1) + '. ' + (name.length > 40 ? clipText(name, 39) : name);
   },
 
-  async goPath(path: string, frag: string) {
+  async goPath(path: string, frag: string) {   // 本の中の path の章へ移る (frag は章の中の場所)
     const b = EpubView.book;
     if (!b) return;
     const i = b.spineIndexOf(path);
@@ -218,7 +218,7 @@ const EpubView_ = {
     });
   },
   req: 0,
-  notify() { if (EpubView.changed) { try { EpubView.changed(); } catch (e) { devLog('EpubView.changed', e); } } },
+  notify() { if (EpubView.changed) { try { EpubView.changed(); } catch (e) { devLog('EpubView.changed', e); } } },   // 表示が変わったことを知らせる
 
   /** 章を組み立てる (まだ画面には入れない) */
   async build(b: EpubBook, i: number) {
@@ -371,7 +371,7 @@ const EpubView_ = {
     }
     return out;
   },
-  markMissing(im: Element) {
+  markMissing(im: Element) {   // 出せない画像の代わりに、説明の字を置く
     const alt = im.getAttribute('alt') || '';
     const s = im.ownerDocument.createElement('span');
     s.className = 'epub-missing';
@@ -404,7 +404,7 @@ const EpubView_ = {
     await EpubView.cleanRules(sheet.cssRules, base, res, (i: number) => sheet.deleteRule(i));
     return sheet;
   },
-  async cleanRules(rules: CSSRuleList, base: string, res: (p: string) => Promise<Res>, del: (i: number) => void) {
+  async cleanRules(rules: CSSRuleList, base: string, res: (p: string) => Promise<Res>, del: (i: number) => void) {   // @import と知らない規則を捨て、残りの規則の効く範囲と値を直す
     for (let i = rules.length - 1; i >= 0; i--) {
       const r = rules[i] as any;
       try {
@@ -518,11 +518,11 @@ const EpubView_ = {
     sc.style.fontSize = Math.round(EpubView.scale * 100) + '%';
     sc.style.setProperty('--epub-img-max', Math.max(120, (EpubView.vertical ? w : h) - 64) + 'px');
   },
-  zoomBy(f: number) { EpubView.scale = Math.max(0.5, Math.min(4, EpubView.scale * f)); EpubView.applyScale(); },
-  fit() { EpubView.scale = 1; EpubView.applyScale(); },
-  actual() { EpubView.fit(); },
+  zoomBy(f: number) { EpubView.scale = Math.max(0.5, Math.min(4, EpubView.scale * f)); EpubView.applyScale(); },   // 文字の大きさを f 倍にする (0.5〜4 倍)
+  fit() { EpubView.scale = 1; EpubView.applyScale(); },   // 文字を元の大きさにする
+  actual() { EpubView.fit(); },   // 文字を元の大きさにする (100% の操作)
 
-  syncToc() {
+  syncToc() {   // 目次の選択を今の章に合わせる
     const b = EpubView.book;
     if (!b) return;
     const n = b.entryName(b.pkg.spine[EpubView.index].path);
@@ -558,7 +558,7 @@ const EpubView_ = {
     if (H && reg) reg.set('epub-find', new H(r));
     return true;
   },
-  scrollToFrag(frag: string) {
+  scrollToFrag(frag: string) {   // 章の中の場所 frag へ動かす
     const sh = EpubView.shadow;
     if (!sh || !frag) return;
     const t = sh.getElementById(frag) || sh.querySelector('[name="' + CSS.escape(frag) + '"]');
@@ -584,7 +584,7 @@ const EpubView_ = {
     if (EpubView.vertical) sc.scrollLeft -= d;
     else sc.scrollTop += d;
   },
-  onWheel(e: WheelEvent) {
+  onWheel(e: WheelEvent) {   // 縦書きのとき、ホイールで横へ動かす
     if (!EpubView.vertical || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
     e.preventDefault();
     EpubView.scrollBy(e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? EpubView.pos().page : 1));
@@ -613,7 +613,7 @@ const EpubView_ = {
       default: return false;
     }
   },
-  onClick(e: MouseEvent) {
+  onClick(e: MouseEvent) {   // 本の中のリンクを開く
     const a = (e.composedPath() as Element[]).find(x => x && x.nodeType === 1 && (x as Element).localName === 'a') as HTMLElement | undefined;
     if (!a) return;
     const inner = a.getAttribute('data-epub-href'), out = a.getAttribute('data-epub-out');
@@ -624,7 +624,7 @@ const EpubView_ = {
     void EpubView.goPath((inner as string).slice(0, h), (inner as string).slice(h + 1));
   },
 
-  clear() {
+  clear() {   // 今の章と画像の URL を片付ける
     const reg = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights;
     if (reg) reg.delete('epub-find');
     for (const u of EpubView.urls) URL.revokeObjectURL(u);
@@ -636,7 +636,7 @@ const EpubView_ = {
     EpubView.vertical = false;
     EpubView.fixedSize = null;
   },
-  dispose() {
+  dispose() {   // EPUB の表示を片付ける
     EpubView.gen++;
     EpubView.req++;
     EpubView.clear();
@@ -645,7 +645,7 @@ const EpubView_ = {
     const sel = document.getElementById('epub-toc');
     if (sel) sel.replaceChildren();
   },
-  statusText(file: Blob | null): string {
+  statusText(file: Blob | null): string {   // 下の状態表示の字 (今の章 / 章の数)
     const b = EpubView.book;
     if (!b || file !== EpubView.file) return '';
     const n = b.pkg.spine.length;

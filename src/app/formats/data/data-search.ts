@@ -87,7 +87,7 @@ export const DataSearch = {
     }
     DataSearch.step(1);
   },
-  step(dir: number) {
+  step(dir: number) {   // 前・次の見つかった所へ移る
     const n = DataTreeState.hits.length;
     if (!n) return;
     DataTreeState.hitAt = (DataTreeState.hitAt + dir + n) % n;

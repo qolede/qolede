@@ -87,7 +87,7 @@ function entitiesOf(b: Built, ins: readonly Point2D[], props: EntityProperties, 
   }
   return out;
 }
-const xy = (q: Point2D) => [q.x, q.y];
+const xy = (q: Point2D) => [q.x, q.y];   // 点を [x, y] にする
 
 /** 矢印 1 つ。tip が先、from は線の 1 つ手前の点。block があれば (「_NONE」は描かない) そのブロックを大きさ size で置き、
  * 無ければ AutoCAD の既定 (塗りつぶした閉じた矢印。長さ size・幅 size/3) の三角形にする (【変更 0.11056】計算は cad_build.rs の arrow) */

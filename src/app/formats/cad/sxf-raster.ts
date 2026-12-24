@@ -71,7 +71,7 @@ export const SxfRasterView = {
   },
   // 【追加 0.579】滑らかにするのは縮小するときだけ
   smoothFor(drawnPx: number, imagePx: number) { return drawnPx <= imagePx; },
-  kindOf(h: Uint8Array) {
+  kindOf(h: Uint8Array) {   // 頭のバイトから画像の種類を見分ける
     if ((h[0] === 0x49 && h[1] === 0x49 && h[2] === 0x2A) || (h[0] === 0x4D && h[1] === 0x4D && h[3] === 0x2A)) return 'tiff';
     if (h[0] === 0xFF && h[1] === 0xD8) return 'jpeg';
     // 【追加 0.1031】JWW の画像 (Jw_cad は BMP が主。JPEG・PNG・GIF も置ける)
@@ -230,7 +230,7 @@ export const SxfRasterView = {
     img.tintColor = color;
     return t;
   },
-  free(imgs: Map<number, RasterImg> | null | undefined) {
+  free(imgs: Map<number, RasterImg> | null | undefined) {   // 画像の置き場を放す
     if (!imgs) return;
     for (const m of imgs.values()) { m.cv.width = 0; if (m.tint) m.tint.width = 0; }
     imgs.clear();

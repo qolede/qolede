@@ -16,8 +16,8 @@ export interface PdfOutlineState { token: number; items: PdfOutlineItem[]; trunc
 export const PdfOutline = {
   /** 今出している PDF のしおり。無い・まだ読んでいない・PDF でないときは null */
   current: null as PdfOutlineState | null,
-  set(st: PdfOutlineState | null) { PdfOutline.current = st?.items.length ? st : null; },
-  available() { return !!PdfOutline.current; },
+  set(st: PdfOutlineState | null) { PdfOutline.current = st?.items.length ? st : null; },   // しおりを替える (空なら無しにする)
+  available() { return !!PdfOutline.current; },   // しおりがあるか
   /** しおりの数 (入れ子も数える) */
   countOf(items: PdfOutlineItem[]): number { let n = 0; for (const it of items) n += 1 + PdfOutline.countOf(it.items); return n; },
   /** 欄の中身の HTML。今のページを指すしおりの中で、いちばん後ろのもの (ページの番号が今以下で最大) に印を付ける */

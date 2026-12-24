@@ -12,8 +12,8 @@ import { segDist } from '../../../cad-engine/cad-pick';   // 【追加 0.1733】
 import { installTapPick, layerShown, selectionStyle } from './geo-pick';   // 【追加 0.1733】
 import type { CadDocument, CadEntity, DmElem, DmMeta } from '../../../cad-engine/index';
 
-const row = (tag: string, val: string, cls = '') => '<div class="attr-row' + (cls ? ' ' + cls : '') + '"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';
-const f2 = (v: number) => v.toLocaleString('ja-JP', { maximumFractionDigits: 2 });
+const row = (tag: string, val: string, cls = '') => '<div class="attr-row' + (cls ? ' ' + cls : '') + '"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';   // 属性の行の HTML
+const f2 = (v: number) => v.toLocaleString('ja-JP', { maximumFractionDigits: 2 });   // 小数 2 桁までの数の字
 /** 年月 (西暦の下 2 桁 + 月、例 1103) を読める形に。0000・空は '' */
 // 【修正 0.964】下 2 桁が今年より後なら 1900 年代 (DM は 1980 年代から)。0.963 はいつも 20 を付け、9603 を 2096 年とした (0.963 のレビュー G-13)
 export const dmYm = (s: string) => {
@@ -111,7 +111,7 @@ export const DmView = {
     DmView.install(renderer.canvas);
     return h;
   },
-  install(canvas: HTMLCanvasElement | null) {
+  install(canvas: HTMLCanvasElement | null) {   // 図面の押したときの操作を用意する (1 度だけ)
     if (DmView.installed || !canvas) return;
     DmView.installed = true;
     installTapPick(canvas, r => !!r.dmState, (r, sx, sy) => {   // 【変更 0.1733】押したことを拾うのは geo-pick に

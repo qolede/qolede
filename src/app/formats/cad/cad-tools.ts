@@ -57,7 +57,7 @@ export const CadTools = {
   infoHit: null as { e: CadEntity; idx: number[] } | null,   // 【追加 0.1352】「調べる」で押した図形と、その形の番号 (光らせる)
   attrPicked: false,
   _raf: 0,
-  available() { return !!CadTools.r && !!CadTools.r.doc; },
+  available() { return !!CadTools.r && !!CadTools.r.doc; },   // 測る・探す操作が使えるか (図面を開いているか)
   /** 【追加 0.1047、0.1064 でここへ】管理ファイルの図面縮尺 (「1:500」「1/500」「S=1:500」) から分母。無ければ 0 */
   scaleOf(fd: FileRec | null | undefined): number {
     const v = fd?.fields ? (fd.fields.find(([t]) => /縮尺/.test(t)) || [])[1] : '';
@@ -89,7 +89,7 @@ export const CadTools = {
   },
   // ---- 【追加 0.1170】図枠 (formats/cad/cad-frames) ----
   frameAt: -1,
-  syncFrames() {
+  syncFrames() {   // 図枠を移るボタンを今の図面に合わせる
     const b = document.getElementById('tb-cadframes');
     if (!b) return;
     const r = CadTools.r;
@@ -98,7 +98,7 @@ export const CadTools = {
     b.textContent = CadTools.frameAt >= 0 && CadTools.frameAt < fs.length ? '図枠 ' + (CadTools.frameAt + 1) + '/' + fs.length : '図枠 (' + fs.length + ')';
     b.setAttribute('aria-label', '図枠へ寄せる。' + fs.length + ' 枚' + (CadTools.frameAt >= 0 ? 'のうち ' + (CadTools.frameAt + 1) + ' 枚目を表示中' : ''));
   },
-  stepFrame(dir: number) {
+  stepFrame(dir: number) {   // 前・次の図枠へ移る
     const r = CadTools.r;
     if (!r) return;
     const fs = r.frames(), n = fs.length;
@@ -113,11 +113,11 @@ export const CadTools = {
   },
   // ---- 【追加 0.1233】JWW の保存時の表示・マークジャンプ (見出しに記録された倍率と中心) ----
   markAt: -1,
-  marks(): Array<{ label: string; box: [number, number, number, number] }> {
+  marks(): Array<{ label: string; box: [number, number, number, number] }> {   // JWW の図面の目印
     const r = CadTools.r;
     return (r && r.doc && r.doc._jww && r.doc._jww.marks) || [];
   },
-  syncMarks() {
+  syncMarks() {   // 目印を移るボタンを今の図面に合わせる
     const b = document.getElementById('tb-cadmarks');
     if (!b) return;
     const ms = CadTools.marks();
@@ -126,7 +126,7 @@ export const CadTools = {
     b.textContent = cur ? cur.label : 'マーク (' + ms.length + ')';
     b.setAttribute('aria-label', 'Jw_cad の記録した位置へ寄せる。' + ms.length + ' か所' + (cur ? '。' + cur.label + 'を表示中' : ''));
   },
-  stepMark(dir: number) {
+  stepMark(dir: number) {   // 前・次の目印へ移る
     const r = CadTools.r;
     const ms = CadTools.marks(), n = ms.length;
     if (!r || !n) return;
@@ -157,12 +157,12 @@ export const CadTools = {
     if (CadTools.el) CadTools.el.hidden = true;
     CadTools.syncButton();
   },
-  toggle() {
+  toggle() {   // 測る・探す欄を開く・閉じる
     if (!CadTools.available()) return;
     if (CadTools.el && !CadTools.el.hidden) { CadTools.wanted = false; CadTools.hide(); }
     else { CadTools.wanted = true; CadTools.show(); }
   },
-  show() {
+  show() {   // 測る・探す欄を開く
     const r = CadTools.r;
     if (!r || !CadTools.el) return;
     CadTools.el.hidden = false;
@@ -174,15 +174,15 @@ export const CadTools = {
     CadTools.renderResult();
     CadTools.runFind();
   },
-  hide() {
+  hide() {   // 測る・探す欄を閉じ、測りかけの点を消す
     if (CadTools.el) CadTools.el.hidden = true;
     if (CadTools.r) { CadTools.r.canvas.style.cursor = ''; CadTools.r.measuring = false; }
     CadTools.pts = []; CadTools.hover = null; CadTools.hits = []; CadTools.hitAt = -1;
     CadTools.redraw();
     CadTools.syncButton();
   },
-  isOpen() { return !!CadTools.el && !CadTools.el.hidden; },
-  syncButton() {
+  isOpen() { return !!CadTools.el && !CadTools.el.hidden; },   // 測る・探す欄が開いているか
+  syncButton() {   // ツールバーのボタンの見た目を開閉に合わせる
     const b = document.getElementById('tb-cadtools');
     if (!b) return;
     b.setAttribute('aria-pressed', CadTools.isOpen() ? 'true' : 'false');
@@ -309,14 +309,14 @@ export const CadTools = {
     if (CadTools.snapsCut || CadTools.pieces?.truncated) t += ' ・ 図形が多いので吸い付く点は途中まで';
     out.textContent = t;
   },
-  syncModes() {
+  syncModes() {   // 測り方のボタンを今の選び方に合わせる (SXF でなければ属性は選べない)
     if (CadTools.mode === 'attr' && !CadTools.isSxf(CadTools.r)) CadTools.mode = 'dist';
     CadTools.el?.querySelectorAll<HTMLButtonElement>('.ct-modes button').forEach(b => {
       b.setAttribute('aria-pressed', b.dataset.mode === CadTools.mode ? 'true' : 'false');
       if (b.dataset.mode === 'attr') b.hidden = !CadTools.isSxf(CadTools.r);   // 【追加 0.1100】属性は SXF だけ
     });
   },
-  setMode(m: Mode) { CadTools.mode = m; CadTools.pts = []; CadTools.attrHit = null; CadTools.attrPicked = false; CadTools.infoHit = null; CadTools.syncModes(); CadTools.renderResult(); CadTools.redraw(); },
+  setMode(m: Mode) { CadTools.mode = m; CadTools.pts = []; CadTools.attrHit = null; CadTools.attrPicked = false; CadTools.infoHit = null; CadTools.syncModes(); CadTools.renderResult(); CadTools.redraw(); },   // 測り方を替える
   /** 【追加 0.1100】今の図面の属性のグループ (初めてのときに集める) */
   groups(): SxfAttrGroup[] {
     const doc = CadTools.r?.doc as CadDocument | undefined;   // 【変更 0.1564】as any を外した
@@ -325,7 +325,7 @@ export const CadTools = {
     if (!g) { try { g = SxfAttrPick.collect(doc); } catch (e) { void e; g = []; } CadTools.attrGroups.set(doc, g); }
     return g;
   },
-  clear() { CadTools.pts = []; CadTools.attrHit = null; CadTools.attrPicked = false; CadTools.infoHit = null; CadTools.renderResult(); CadTools.redraw(); },
+  clear() { CadTools.pts = []; CadTools.attrHit = null; CadTools.attrPicked = false; CadTools.infoHit = null; CadTools.renderResult(); CadTools.redraw(); },   // 測った点と選んだ図形を消す
   redraw() { const r = CadTools.r; if (r && r._queueOverlay) r._queueOverlay(); else if (r && r._queueDraw) r._queueDraw(); },   // 【変更 0.1169】印だけ   // 【変更 0.1564】as any を外した
   // ---- 押した点 ----
   pick(e: PointerEvent): MPt | null {
@@ -389,7 +389,7 @@ export const CadTools = {
     CadTools.renderResult();
     CadTools.redraw();
   },
-  _onMove(e: PointerEvent) {
+  _onMove(e: PointerEvent) {   // 指しの動き (次のコマでまとめて行う)
     if (!CadTools.isOpen() || CadTools._down) return;
     if (CadTools._raf) return;
     CadTools._raf = requestAnimationFrame(() => {
@@ -408,11 +408,11 @@ export const CadTools = {
     CadTools.syncHits(q);
     CadTools.redraw();
   },
-  syncHits(q = (document.getElementById('ct-find') as HTMLInputElement | null)?.value || '') {
+  syncHits(q = (document.getElementById('ct-find') as HTMLInputElement | null)?.value || '') {   // 見つかった数を書き直す
     const el = document.getElementById('ct-hits');
     if (el) el.textContent = !q.trim() ? '' : CadTools.hits.length ? (CadTools.hitAt >= 0 ? (CadTools.hitAt + 1) + ' / ' : '') + CadTools.hits.length + ' 件' : '見つかりません';
   },
-  step(dir: number) {
+  step(dir: number) {   // 前・次の見つかった文字へ移る
     if (CadTools.builtVis !== CadTools.visKey()) CadTools.runFind();   // 【追加 0.1371】レイヤの表示が変わっていれば探し直す
     const n = CadTools.hits.length;
     if (!n) return;

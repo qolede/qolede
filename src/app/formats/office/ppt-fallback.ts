@@ -36,7 +36,7 @@ function slideView(n: number, W: number, H: number, drawSvg: (k: number) => Prom
   let alive = true;
   let timer: ReturnType<typeof setTimeout> | null = null;
   return {
-    async render(box: HTMLElement, opt?: { stale?: () => boolean }) {
+    async render(box: HTMLElement, opt?: { stale?: () => boolean }) {   // スライドを描く
       const slides: { sec: HTMLElement; img: HTMLImageElement; done: boolean }[] = [];
       const fail = (k: number, e: unknown) => {
         ignored('描けないスライドは知らせの文だけにする', e);
@@ -87,7 +87,7 @@ function slideView(n: number, W: number, H: number, drawSvg: (k: number) => Prom
       };
       timer = setTimeout(rest, 300);
     },
-    destroy() {
+    destroy() {   // 描画をやめて片付ける
       alive = false;
       if (timer) clearTimeout(timer);
       if (io) io.disconnect();

@@ -251,12 +251,12 @@ const TreeView_ = {
     return Icons.html(Icons.kindOf(f ? f.name : n.text));
   },
 
-  nodeAt(id: string) {
+  nodeAt(id: string) {   // id の行 (無ければ null)
     const i = TreeView.idIndex.get(id);
     return (i === undefined) ? null : TreeView.nodes[i];
   },
 
-  setCollapsed(id: string, collapsed: boolean) {
+  setCollapsed(id: string, collapsed: boolean) {   // フォルダーを畳む・開く
     const n = TreeView.nodeAt(id);
     if (!n || !n.hasKids) return false;
     n.collapsed = collapsed;
@@ -264,7 +264,7 @@ const TreeView_ = {
     return true;
   },
 
-  expandTo(id: string) {
+  expandTo(id: string) {   // id の行が見えるように上のフォルダーを開く
     if (TreeView._openAncestors(id)) TreeView.rebuild();
     return TreeView.idIndex.has(id);
   },
@@ -295,7 +295,7 @@ const TreeView_ = {
     // (_flushSelection)。
     TreeView._scheduleFlush();
   },
-  _scheduleFlush() {
+  _scheduleFlush() {   // 選びの見た目を次のコマでまとめて直す
     if (TreeView._raf) return;
     if (typeof requestAnimationFrame !== 'function') { TreeView._flushSelection(); return; }
     TreeView._raf = requestAnimationFrame(() => { TreeView._raf = 0; TreeView._flushSelection(); });
@@ -441,7 +441,7 @@ const TreeView_ = {
     if (handled) { e.preventDefault(); e.stopPropagation(); }
   },
 
-  parentId(id: string) {
+  parentId(id: string) {   // 1 つ上のフォルダーの id
     const n = TreeView.nodeAt(id);
     if (!n || n.parent < 0) return null;
     return TreeView.nodes[n.parent].id;
@@ -470,7 +470,7 @@ const TreeView_ = {
     }
     TreeView._open(ids[next]);
   },
-  showHits(n: number) {
+  showHits(n: number) {   // 検索で見つかった数を出す
     TreeView.searchHits = n;
     const c = document.getElementById('tb-search-count');
     if (!c) return;
@@ -491,7 +491,7 @@ const TreeView_ = {
   } as Record<string, { label: string; kinds: string[] }>,
   // 【追加 0.1045】絞り込みの鍵に合うファイルの行か。代表写真・提出頻度写真は管理項目の値が 1 のもの
   FLAG_FIELDS: { rep: '代表写真', freq: '提出頻度写真' } as Record<string, string>,
-  kindMatch(n: TreeNode, kind: string) {
+  kindMatch(n: TreeNode, kind: string) {   // 行 n が種類 kind に当たるか
     const tag = TreeView.FLAG_FIELDS[kind];
     if (!tag) return TreeView.kindKey(n) === kind;
     if (n.isFolder || n.isGroup || n.hasKids) return false;
@@ -510,7 +510,7 @@ const TreeView_ = {
   },
   // 形式ごとのファイルの数 (ボタンに出す。ツリーを組み直すまで覚えておく)
   _kindCounts: null as null | { nodes: TreeNode[]; counts: Record<string, number> },
-  kindCounts() {
+  kindCounts() {   // 種類ごとのファイルの数 (覚えて使い回す)
     const c = TreeView._kindCounts;
     if (c && c.nodes === TreeView.nodes) return c.counts;
     const counts: Record<string, number> = {};
@@ -534,7 +534,7 @@ const TreeView_ = {
   // 【変更 0.1153】NFC を NFKC に。全角の英数字 (日本語入力のままの「ｐ０００１」「ＤＷＧ」)・半角のカナ・「Ｎｏ．５」のような管理項目の値も
   //   ふつうの字と同じに扱う (本文で探す common/fulltext・図面の文字を探す cad-measure と同じ。0.1153 のレビューの R3)。NFKC は NFD の濁点もまとめる
   searchKey(s: string) { return String(s || '').normalize('NFKC').toLowerCase(); },
-  keysOf(n: TreeNode) {
+  keysOf(n: TreeNode) {   // 検索で比べる字
     const name = TreeView.fileNameOf(n);
     const src = n.text + '\u0000' + name;
     if (n.keySrc !== src) { n.keySrc = src; n.keyText = TreeView.searchKey(n.text); n.keyFile = name ? TreeView.searchKey(name) : ''; }

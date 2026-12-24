@@ -18,11 +18,11 @@ const HTML_PARTS = /^text\/html$/;
 
 export const MailView = {
   urls: [] as string[],
-  dispose() {
+  dispose() {   // 添付と画像の URL を放す
     for (const u of MailView.urls) URL.revokeObjectURL(u);
     MailView.urls = [];
   },
-  url(p: MimePart): string {
+  url(p: MimePart): string {   // 部分の中身の URL を作る
     const type = /^[\w.+-]+\/[\w.+-]+$/.test(p.type) ? p.type : 'application/octet-stream';
     const u = URL.createObjectURL(new Blob([p.body as BlobPart], { type }));
     MailView.urls.push(u);
@@ -70,7 +70,7 @@ export const MailView = {
     if (mht && att.length) notes.push('ページの中で使われていない部分が ' + att.length.toLocaleString('ja-JP') + ' 個あります');
     return body;
   },
-  headerTable(root: MimePart): HTMLElement {
+  headerTable(root: MimePart): HTMLElement {   // 差出人・件名などの表を作る
     const t = document.createElement('table');
     t.className = 'mail-head';
     const rows: [string, string][] = [['件名', 'subject'], ['差出人', 'from'], ['宛先', 'to'], ['CC', 'cc'], ['日付', 'date']];

@@ -5,7 +5,7 @@
 // 読み戻りが文字数の 3 乗になり、2 万字で 150 秒止まった (recheck で見つけ、Node で測った)。ここでは先頭から 1 度だけ読む。
 // DOMParser に渡す前に前置きを外すのは、宣言の encoding (文字にした後なので要らない)・外の DTD (読まない) で失敗させないため。
 
-const isSpace = (c: number) => c === 0x20 || c === 0x09 || c === 0x0A || c === 0x0D;
+const isSpace = (c: number) => c === 0x20 || c === 0x09 || c === 0x0A || c === 0x0D;   // XML の空白か
 
 /** 前置きの終わり (最初の要素の「<」の位置か、前置きが閉じていなければそこ)。DOCTYPE の内部サブセット [ … ] も飛ばす */
 export function xmlPrologEnd(text: string): number {

@@ -385,14 +385,14 @@ folderBtn.addEventListener('click', async () => {
 //   await QoledeTest.preview('ファイル名')  そのファイルをプレビューに出す (読み込みの終わりは呼ぶ側が待つ)
 if (new URLSearchParams(location.search).has('test')) {
   window.QoledeTest = {
-    async openFiles(files: File[]) {
+    async openFiles(files: File[]) {   // 渡したファイルを成果品として開く (試験用)
       folderBtn.hidden = true;
       resetAppState();
       RecentOpen.expect(null);   // 【追加 0.929】
       await startBuild(files);
       return AppState.files.filter(f => f.type !== 'folder').length;
     },
-    async preview(name: string) {
+    async preview(name: string) {   // 名前のファイルを表示する (試験用)
       const i = AppState.files.findIndex(f => f.type !== 'folder' && f.name === name);
       if (i >= 0) await showPreview(i, { force: true });
       return i;

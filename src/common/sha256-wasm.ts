@@ -24,14 +24,14 @@ export function sha256Stream(): Sha256Stream {
   const buf = k.alloc(STEP) >>> 0;
   return {
     reset: () => k.sha256_reset(st),
-    update(u8) {
+    update(u8) {   // 続きのバイト列を足す
       for (let i = 0; i < u8.length; i += STEP) {
         const part = u8.subarray(i, Math.min(u8.length, i + STEP));
         new Uint8Array(k.memory.buffer, buf, part.length).set(part);
         k.sha256_update(st, buf, part.length);
       }
     },
-    hex() {
+    hex() {   // ハッシュ値の 16 進の字
       const p = k.sha256_finish(st) >>> 0, h = new Uint8Array(k.memory.buffer, p, 32);
       let s = '';
       for (let i = 0; i < 32; i++) s += (h[i] < 16 ? '0' : '') + h[i].toString(16);

@@ -96,8 +96,8 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
     // 閉包の中で書き換えるものは 1 つの入れ物に (TypeScript が null のままと読み違えないように)
     const st: { seq: SeqInfo | null; firstVPts: number | null; firstAPts: number | null } = { seq: null, firstVPts: null, firstAPts: null };
     const demux = new PsDemuxer({
-      video(b, pts) { vq.push(b.slice()); if (st.firstVPts === null && pts !== null) st.firstVPts = pts; },
-      audio(kind, b, pts, lpcm) { aq.push({ kind, bytes: b.slice(), lpcm }); if (st.firstAPts === null && pts !== null) st.firstAPts = pts; },
+      video(b, pts) { vq.push(b.slice()); if (st.firstVPts === null && pts !== null) st.firstVPts = pts; },   // 映像の分を列に足す
+      audio(kind, b, pts, lpcm) { aq.push({ kind, bytes: b.slice(), lpcm }); if (st.firstAPts === null && pts !== null) st.firstAPts = pts; },   // 音の分を列に足す
     });
     let pos = 0;
     const readMore = async () => {

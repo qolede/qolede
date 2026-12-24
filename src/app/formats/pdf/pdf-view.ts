@@ -119,20 +119,20 @@ export const PdfAsync = {
     arm();
     return {
       cancel,
-      check() { if (reason) throw reason; },
-      wait<T>(value: T | PromiseLike<T>) { return Promise.race([Promise.resolve(value), stopped]) as Promise<T>; },
-      pause() {
+      check() { if (reason) throw reason; },   // 止められていれば、その理由を投げる
+      wait<T>(value: T | PromiseLike<T>) { return Promise.race([Promise.resolve(value), stopped]) as Promise<T>; },   // value を待つ (途中で止められればそこで終わる)
+      pause() {   // 期限の時計を止める
         if (reason || finished || paused) return;
         remaining = Math.max(0, deadline - Date.now());
         paused = true;
         clearTimeout(timer);
       },
-      resume() {
+      resume() {   // 期限の時計を続きから動かす
         if (reason || finished || !paused) return;
         paused = false;
         arm();
       },
-      finish() { finished = true; clearTimeout(timer); }
+      finish() { finished = true; clearTimeout(timer); }   // 操作の終わり (期限の時計を止める)
     };
   },
   // 文書を片付けてから Worker を閉じる。片付けが止まっても期限で閉じる
@@ -160,8 +160,8 @@ export const PdfPane = {
   drag: null as { id: number; x: number; y: number } | null,
   // 【変更 0.386】PDF の表示の部品は、使うときに引く (無ければどの部品が無いかを出す)
   get host() { return pageEl('view-pdf'); },
-  get stage() { return pageEl('pdf-stage'); },
-  get note() { return pageEl('pdf-note'); },
+  get stage() { return pageEl('pdf-stage'); },   // PDF を描く場所
+  get note() { return pageEl('pdf-note'); },   // PDF の知らせの場所
   current(s: PdfSession) { return PdfPane.session === s && !s.closed && !isPreviewStale(s.token); },
   // 【追加 0.687】操作のモード (ViewMode) を引くときの種類。TIFF は写真・画像と同じ扱い
   modeKey(s: PdfSession | null): string { return s?.tiff ? 'image' : 'pdf'; },
@@ -179,13 +179,13 @@ export const PdfPane = {
       updateNavState();   // ボタンを「しおり」にして使えるようにする
     } catch (e) { devLog('PDF のしおり', e); }
   },
-  dropOutline() {
+  dropOutline() {   // 目次 (しおり) を捨てる
     if (!PdfOutline.current) return;
     const open = LayerPanel.open && LayerPanel.outline();
     PdfOutline.set(null);
     if (open) LayerPanel.hide();
   },
-  release(s: PdfSession) {
+  release(s: PdfSession) {   // 開いた PDF と途中の処理を片付ける
     if (s.openOperation) s.openOperation.cancel();
     if (s.renderOperation) s.renderOperation.cancel();
     if (s.renderTask) { try { s.renderTask.cancel(); } catch (e) { ignored('止める描画が既に終わっていることがある', e); } }
@@ -221,7 +221,7 @@ export const PdfPane = {
   //           ぼやけない。足りない所が見えたら描き足しを頼む (schedule)。
   // =============================================================================
   view: null as PdfView | null,
-  dropView() {
+  dropView() {   // 今の表示を捨てる
     const v = PdfPane.view;
     PdfPane.view = null;
     if (v) { try { if (v.ro) v.ro.disconnect(); } catch (e) { ignored('片付けの失敗は次の表示に影響しない', e); } v.canvas.width = v.canvas.height = 0; }
@@ -688,7 +688,7 @@ export const PdfPane = {
     s.tail = s.tail.then(run, run);
     return s.tail;
   },
-  fit(mode: string | null) {
+  fit(mode: string | null) {   // ページを枠に合わせる (mode は幅・高さ・全体)
     const s = PdfPane.session;
     if (s?.pdf) { clearTimeout(PdfPane.zoomTimer); s.tx = 0; s.fitMode = mode; s.ty = s.fitTy = PdfPane.fitShift(mode); PdfPane.render(s, s.requestedIndex); }   // 【変更 0.978】縦は覆われていない範囲の中央
   },
@@ -730,7 +730,7 @@ export const PdfPane = {
   initialIsAuto(kind: string): boolean {
     return InitialFit.pick(kind).mode === 'auto';
   },
-  initialScale(kind: string): number {
+  initialScale(kind: string): number {   // 最初に開くときの倍率
     const p = InitialFit.pick(kind);
     return p.mode === 'scale' ? Math.max(0.05, Math.min(40, p.scale)) : 1;
   },
@@ -788,7 +788,7 @@ export const PdfPane = {
     s.ty = ny;
     PdfPane.applyTransform(s);
   },
-  endDrag() {
+  endDrag() {   // つかんで動かす操作の終わり
     const drag = PdfPane.drag;
     PdfPane.drag = null;
     PdfPane.stage.classList.remove('is-dragging');
@@ -816,7 +816,7 @@ export const PdfPane = {
       if (PdfPane.current(s)) PdfPane.render(s, s.requestedIndex);
     }, 100);
   },
-  actual() {
+  actual() {   // 100% の大きさにする
     const s = PdfPane.session;
     if (s?.pdf) { clearTimeout(PdfPane.zoomTimer); s.tx = s.ty = 0; s.fitMode = null; s.scale = 1; PdfPane.render(s, s.requestedIndex); }
   },
@@ -948,8 +948,8 @@ FitInsets.watch(() => {
 
 export const PdfFocus = {
   handed: false, timer: null as ReturnType<typeof setTimeout> | null, steals: 0, since: 0,
-  enabled() { return (document.getElementById('pdf-key-priority') as HTMLInputElement).checked && pageEl('view-native').style.display === 'flex'; },
-  reclaim() {
+  enabled() { return (document.getElementById('pdf-key-priority') as HTMLInputElement).checked && pageEl('view-native').style.display === 'flex'; },   // キーの操作をビューワーで受ける設定で、ブラウザーの PDF 表示が見えているか
+  reclaim() {   // キーの入力先をブラウザーの PDF 表示から取り戻す
     if (!PdfFocus.enabled() || PdfFocus.handed || !document.hasFocus()) return;
     const frame = document.getElementById('view-doc');
     if (!frame || document.activeElement !== frame) return;
@@ -960,7 +960,7 @@ export const PdfFocus = {
     const pane = pageEl('content-pane');
     pane.setAttribute('tabindex', '-1'); pane.focus({ preventScroll: true });
   },
-  schedule() { clearTimeout(PdfFocus.timer); PdfFocus.timer = setTimeout(PdfFocus.reclaim, 0); }
+  schedule() { clearTimeout(PdfFocus.timer); PdfFocus.timer = setTimeout(PdfFocus.reclaim, 0); }   // 取り戻しを少し後に行う
 };
 export const PDF_KEY_PRIORITY_KEY = 'edeliv-pdf-key-priority';
 export const PdfDisplay = {
@@ -977,8 +977,8 @@ export const PdfDisplay = {
       return false;
     } catch { return true; }
   },
-  nativeAvailable() { return navigator.pdfViewerEnabled !== false; },
-  init() {
+  nativeAvailable() { return navigator.pdfViewerEnabled !== false; },   // ブラウザーに PDF の表示があるか
+  init() {   // 保存した表示の方式を読む
     try {
       const current = localStorage.getItem(PdfDisplay.KEY);
       if (current === 'native' || current === 'pdfjs') PdfDisplay.mode = current;
@@ -1005,7 +1005,7 @@ export const PdfDisplay = {
     PdfDisplay.activeMode = mode;
     attempt.tried.add(mode);
   },
-  update() {
+  update() {   // 表示の方式のボタンを今のファイルに合わせる
     const visible = PdfDisplay.isPdf(AppState.files[AppState.currentIndex]);
     const mode = PdfDisplay.activeMode || PdfDisplay.mode;
     pageEl('tb-pdf-mode').hidden = !visible;
@@ -1028,7 +1028,7 @@ export const PdfDisplay = {
   // 【追加 0.918】標準PDFのツールバーを出して表示したとき、写しであることをトーストで 1 回だけ知らせる (開き直すまで。作者の依頼)。
   // 状態表示にはいつも出す (route の copy)
   copyNoticed: false,
-  copyNotice() {
+  copyNotice() {   // 写しを表示していることを 1 度だけ知らせる
     if (!NativePdfBar.shown() || PdfDisplay.copyNoticed) return;   // 【変更 0.938】B5
     PdfDisplay.copyNoticed = true;
     showToast('表示しているのは PDF の写しです。ツールバーで手書きなどを書き込んでも、元のファイルは変わりません。', 'info');
@@ -1058,14 +1058,14 @@ export const PdfDisplay = {
     if (pageEl('view-native').style.display !== 'flex') return;
     void showPreview(AppState.currentIndex, { force: true, pdfMode: 'native' });
   },
-  select(mode: string) {
+  select(mode: string) {   // 表示の方式を替えて保存する
     if (!['pdfjs', 'native'].includes(mode)) return;
     PdfDisplay.mode = mode;
     try { localStorage.setItem(PdfDisplay.KEY, mode); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
     if (PdfDisplay.isPdf(AppState.files[AppState.currentIndex])) showPreview(AppState.currentIndex, { force: true });
     else PdfDisplay.update();
   },
-  fallback(mode: string, token: number, reason: string) {
+  fallback(mode: string, token: number, reason: string) {   // 表示できないとき、もう一方の方式で開き直す
     const attempt = PdfDisplay.attempt;
     const fileData = AppState.files[AppState.currentIndex];
     if (isPreviewStale(token) || !attempt || !fileData || attempt.file !== fileData.file ||

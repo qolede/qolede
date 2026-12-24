@@ -28,7 +28,7 @@ const TYPES: Record<number, string> = {
   0x01: 'boolean', 0x02: 'byte', 0x03: 'integer', 0x04: 'long', 0x05: 'currency', 0x06: 'float', 0x07: 'double', 0x08: 'datetime',
   0x09: 'binary', 0x0a: 'text', 0x0b: 'ole', 0x0c: 'memo', 0x0f: 'repid', 0x10: 'numeric', 0x12: 'complex', 0x13: 'bigint', 0x14: 'datetimextended',
 };
-const int32 = (b: Uint8Array, off: number) => {
+const int32 = (b: Uint8Array, off: number) => {   // 位置 off の符号つき 32 ビット整数 (外なら投げる)
   if (off < 0 || off + 4 > b.length) throw new RangeError('Attempt to access memory outside buffer bounds');
   return new DataView(b.buffer, b.byteOffset, b.byteLength).getInt32(off, true);
 };
@@ -96,13 +96,13 @@ export class JetReader {
   }
   /** 文字の置き場 */
   strs(): Uint16Array { return new Uint16Array(this.k.memory.buffer, this.k.mdb_strs_ptr() >>> 0, this.k.mdb_strs_len() >>> 0).slice(); }
-  message(): string { return new TextDecoder().decode(this.take()); }
-  getCreationDate(): Date | null { const t = this.k.mdb_created(); return this.jet3 ? null : new Date(t); }
+  message(): string { return new TextDecoder().decode(this.take()); }   // 部品の誤りの文
+  getCreationDate(): Date | null { const t = this.k.mdb_created(); return this.jet3 ? null : new Date(t); }   // 作られた日時 (Jet 3 は無し)
   /** 利用者のテーブルの名前 (システムのものとリンクは除く) */
   getTableNames(): string[] {
     return this.sys.filter(o => o.type === 1 && ((o.flags & 0x80000002) === 0)).map(o => o.name);
   }
-  getTable(name: string): JetTable {
+  getTable(name: string): JetTable {   // 名前の表を取り出す (無ければ投げる)
     const o = this.sys.find(x => x.type === 1 && x.name === name);
     if (!o) throw new Error('Could not find table with name ' + name);
     return new JetTable(name, this, o.page);
@@ -125,7 +125,7 @@ export class JetTable {
   private text(kind: number, a: number, n: number, strs: Uint16Array, blob: Uint8Array): string {
     return kind === 9 ? decodeWindows1252(blob.subarray(a, a + n)) : str16(strs.subarray(a, a + n));
   }
-  private defs(): ColumnDef[] {
+  private defs(): ColumnDef[] {   // 列の定義を読む (1 度だけ)
     if (this.cols) return this.cols;
     const db = this.db;
     const n = db.k.mdb_columns(this.first >>> 0);
@@ -144,7 +144,7 @@ export class JetTable {
     }
     return (this.cols = cols);
   }
-  getColumns(): JetColumn[] {
+  getColumns(): JetColumn[] {   // 列の並び (定義の順)
     return this.defs().slice().sort((a, b) => a.index - b.index).map(({ code: _c, index: _i, variableIndex: _v, fixedIndex: _f, complex: _x, ...rest }) => rest);
   }
   /** 行を読む (columns があればその名前の列だけ、rowLimit 行まで) */

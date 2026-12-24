@@ -166,7 +166,7 @@ export class ComparePanel {
     if (xmls.length === 1 && !this.diff) { this.src.value = '0'; void this.load(this.cands[0]); }
     else if (!this.diff) this.status.textContent = '比べる相手を選んでください';
   }
-  private addCand(f: File, kind: 'landxml' | 'points', select: boolean) {
+  private addCand(f: File, kind: 'landxml' | 'points', select: boolean) {   // 比べる相手の候補を足す
     let k = this.cands.findIndex(c => c.f === f);
     if (k < 0) { this.cands.push({ f, kind }); k = this.cands.length - 1; }
     this.syncSrc();
@@ -264,7 +264,7 @@ export class ComparePanel {
     this.pushMesh();
     this.refresh();
   }
-  private pushMesh() {
+  private pushMesh() {   // 比べる面を 3D に出す・消す
     const s = this.surfaces[this.k];
     this.host.mesh(this.drawMesh && s && this.idx ? surfaceMesh(s.pts, s.tri, this.host.ps.org, this.flip) : null);
   }
@@ -409,12 +409,12 @@ export class ComparePanel {
     }
     c.textAlign = 'right'; c.fillText('mm', W - 2, bot + 3);
   }
-  private saveCsv() {
+  private saveCsv() {   // 差のまとめを CSV で保存する
     if (!this.stats) return;
     const blob = new Blob(['\ufeff' + diffStatsCsv(this.stats, this.host.unit, this.title, this.vol)], { type: 'text/csv' });
     downloadBlob(blob, (this.ref ? '点群' : '設計面') + 'との差の集計.csv');   // 【変更 0.1249】共通の downloadBlob に
   }
-  dispose() {
+  dispose() {   // 比べる欄を片付ける
     this.gen++;
     this.el.remove();
     this.diff = null; this.idx = null; this.surfaces = []; this.stats = null; this.ref = null; this.refGrid = null; this.vol = null;

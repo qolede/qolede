@@ -29,17 +29,17 @@ import { MeshTools, type CutResult } from './mesh-tools';   // 【追加 0.10812
 
 const SEL_W = 4096;
 const EDGE_COS = Math.cos(Math.PI / 6);   // 【追加 0.10813】縁の線にする折れ角 (30 度)
-const SEL = 1, HID = 2;
+const SEL = 1, HID = 2;   // 【追加 0.10811】物ごとの印のビット (選んだ・隠した)
 // 【追加 0.10814】見方: 仰ぎの限り (真上・真下の少し手前。真上ちょうどでは画面の上の向きが決まらない) と決まった向き (yaw・pitch)
 const PITCH_MAX = Math.PI / 2 - 1e-3;
 const VIEWS: Record<string, [number, number]> = { top: [0, PITCH_MAX], bottom: [0, -PITCH_MAX], front: [0, 0], back: [Math.PI, 0], right: [Math.PI / 2, 0], left: [-Math.PI / 2, 0], iso: [Math.PI / 4, Math.atan(1 / Math.SQRT2)] };
-const v3n = (a: number[]) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
-const v3x = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const v3n = (a: number[]) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };   // 長さを 1 にしたベクトル (長さ 0 はそのまま)
+const v3x = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];   // 外積
 /** v を単位の向き k の周りに角 a だけ回す (Rodrigues) */
 function v3rot(v: number[], k: number[], a: number): number[] {
   const c = Math.cos(a), s = Math.sin(a), d = (k[0] * v[0] + k[1] * v[1] + k[2] * v[2]) * (1 - c), x = v3x(k, v);
   return [v[0] * c + x[0] * s + k[0] * d, v[1] * c + x[1] * s + k[1] * d, v[2] * c + x[2] * s + k[2] * d];
-}   // 【追加 0.10811】物ごとの印のビット (選んだ・隠した)
+}
 const VS = `#version 300 es
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNor;
@@ -293,8 +293,8 @@ export class IfcGl extends Gl3d {
       this.onPick(this.pick(e.clientX - r.left, e.clientY - r.top));
     });
   }
-  get ready() { return this.ok && !!this.prog && !!this.progP; }
-  private allocSel() {
+  get ready() { return this.ok && !!this.prog && !!this.progP; }   // 描く用意ができているか
+  private allocSel() {   // 選びの印の表 (テクスチャー) を作る
     const gl = this.gl as WebGL2RenderingContext;
     gl.bindTexture(gl.TEXTURE_2D, this.selTex);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -387,7 +387,7 @@ export class IfcGl extends Gl3d {
   }
   /** 【追加 0.2062】GPU が受け取れる画像の一辺の画素の上限 (WebGL が使えなければ 0) */
   get maxTextureSize(): number { const gl = this.gl; return gl && this.ready ? gl.getParameter(gl.MAX_TEXTURE_SIZE) as number : 0; }
-  addLine(d: Float32Array) {
+  addLine(d: Float32Array) {   // 線の集まりを足す
     const gl = this.gl;
     if (!gl || !this.ready) return;
     const vao = gl.createVertexArray(), vb = gl.createBuffer();
@@ -486,7 +486,7 @@ export class IfcGl extends Gl3d {
     this.syncVisPanel();
     return box;
   }
-  private syncVisPanel() {
+  private syncVisPanel() {   // 表示・非表示の欄を今の状態に合わせる
     const e = this.visEls;
     if (!e) return;
     e.hide.disabled = e.only.disabled = !this.hasSel;
@@ -502,7 +502,7 @@ export class IfcGl extends Gl3d {
     this.dist = Math.max(this.radius * 0.02, Math.hypot(box[3] - box[0], box[4] - box[1], box[5] - box[2]) * 1.4 * this.wide());
     this.schedule();
   }
-  private matrix(w: number, h: number) {
+  private matrix(w: number, h: number) {   // 見る向きと投影を合わせた行列
     const far = this.dist + this.radius * 3;
     const lookAt = mat4LookAt(this.eye(), this.target, [0, 0, 1]);
     if (this.ortho) return mat4MulF32(mat4Ortho(this.dist * Math.tan(Math.PI / 8), w / h, this.dist - this.radius * 3, far), lookAt);   // 【追加 0.10814】
@@ -704,7 +704,7 @@ export class IfcGl extends Gl3d {
     this.touched = true;
     this.schedule();
   }
-  cutValue(): number {
+  cutValue(): number {   // 切る位置の値 (切っていなければ NaN)
     const p = this.cutPlane();
     return p ? (this.cut.flip ? -p[3] : p[3]) : NaN;
   }
@@ -718,7 +718,7 @@ export class IfcGl extends Gl3d {
     this.requestCut();
     this.schedule();
   }
-  private setClip(prog: WebGLProgram) {
+  private setClip(prog: WebGLProgram) {   // 切る面を描く部品に渡す
     setClipUniforms(this.gl as WebGL2RenderingContext, prog, this.clipPlanes());   // 【変更 0.10812】6 つまで
   }
   /** 【追加 0.10812】切り口の線とふたを計算の Worker に頼む (少し待ってまとめる) */
@@ -875,7 +875,7 @@ export class IfcGl extends Gl3d {
     return box;
   }
   private cutEls: { sel: HTMLSelectElement; at: HTMLInputElement; flip: HTMLButtonElement; val: HTMLElement; again: HTMLButtonElement; boxEl: HTMLElement; bx: HTMLInputElement[]; cap: HTMLInputElement; fromSel: HTMLButtonElement; pick: HTMLSelectElement } | null = null;
-  private syncCutPanel() {
+  private syncCutPanel() {   // 断面の欄を今の状態に合わせる
     const e = this.cutEls;
     if (!e) return;
     const a = this.cut.axis, on = a >= 0;
@@ -926,7 +926,7 @@ export class IfcGl extends Gl3d {
     }
     e.val.textContent = this.cutNote ? (t ? t + ' ・ ' : '') + this.cutNote : t;
   }
-  override draw() {
+  override draw() {   // 3D を描く
     const gl = this.gl, prog = this.prog, progF = this.progF;
     if (!gl || !prog || !progF) return;
     const dpr = window.devicePixelRatio || 1;
@@ -1059,7 +1059,7 @@ export class IfcGl extends Gl3d {
     this.schedule();
     return (px[0] | px[1] << 8 | px[2] << 16) - 1;
   }
-  override dispose() {
+  override dispose() {   // 欄と WebGL の物を放す
     this.cutPanel?.remove();   // 【追加 0.2661】
     this.visPanel?.remove();   // 【追加 0.10811】
     this.camPanel?.remove();   // 【追加 0.10814】

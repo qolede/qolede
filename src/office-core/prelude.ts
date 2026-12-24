@@ -246,7 +246,7 @@ export async function openZip(buffer: ArrayBuffer): Promise<OfficeZip> {
     has: (n) => map.has(normPart(n)),
     names: () => Array.from(map.keys()),
     size: (n) => { const e = map.get(normPart(n)); return e ? e.uSize : 0; },
-    async bytes(n) {
+    async bytes(n) {   // 部品 n のバイト列 (無ければ null。大きすぎれば誤り)
       const e = map.get(normPart(n));
       if (!e) return null;
       if (e.uSize > PART_LIMIT) throw new OfficeError('ファイルの中の部品が大きすぎるため表示できません (' + n + ')。');
@@ -259,11 +259,11 @@ export async function openZip(buffer: ArrayBuffer): Promise<OfficeZip> {
         throw err;
       }
     },
-    async text(n) {
+    async text(n) {   // 部品 n の文字 (無ければ null)
       const b = await z.bytes(n);
       return b ? decodeXmlBytes(b) : null;
     },
-    async xml(n) {
+    async xml(n) {   // 部品 n の XML (無ければ null)
       const t = await z.text(n);
       return t === null ? null : parseXml(t, n);
     }

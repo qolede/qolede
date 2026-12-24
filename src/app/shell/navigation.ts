@@ -88,10 +88,10 @@ export const NavScope = {
   mode: 'tree',   // 【変更 0.224】既定をツリーの順に (作者の依頼)
   cross: '',      // 【追加 0.461】「ファイルだけ」でフォルダをまたいだときに出す、入ったフォルダの名前
   crossUntil: 0,
-  init() {
+  init() {   // 保存した、前後に移る範囲を読む
     try { const v = localStorage.getItem(NavScope.KEY); if (v === 'folder' || v === 'tree' || v === 'files') NavScope.mode = v; } catch {}
   },
-  set(mode: string) {
+  set(mode: string) {   // 前後に移る範囲を替えて保存する
     NavScope.mode = mode === 'tree' || mode === 'files' ? mode : 'folder';
     try { localStorage.setItem(NavScope.KEY, NavScope.mode); } catch {}
     try { updateNavState(); } catch {}
@@ -113,14 +113,14 @@ export const NavScope = {
     });
     return { all, ids: all.filter((id: string) => NavScope.matches(id)) };
   },
-  matches(id: string) {
+  matches(id: string) {   // id の行が検索に一致しているか (絞っていないときは一致とみなす)
     if (TreeView.idIndex?.has(id)) {
       const n = TreeView.nodes[TreeView.idIndex.get(id)!];
       if (n && !n.match) return false;
     }
     return true;
   },
-  files() {
+  files() {   // 前後に移る相手 (同じフォルダーで検索に一致するファイル) の id (無ければ null)
     const s = NavScope.scope();
     return s ? s.ids : null;
   },
@@ -232,10 +232,10 @@ export const NavHold = {
   busy: false,
   seq: 0,   // 【追加 0.697】送りの要求の世代。最新の要求が終わったときだけ busy を解く
   step: (dir: number, opts?: { noSettle?: boolean }) => navStep(dir, opts),   // 【追加 0.697】送る処理 (試験で差し替える)
-  init() {
+  init() {   // 保存した、押し続けたときの動きを読む
     try { const v = localStorage.getItem(NavHold.KEY); if (v === 'skip' || v === 'show') NavHold.mode = v; } catch {}
   },
-  set(mode: string) {
+  set(mode: string) {   // 押し続けたときの動きを替えて保存する
     NavHold.mode = mode === 'skip' ? 'skip' : 'show';
     try { localStorage.setItem(NavHold.KEY, NavHold.mode); } catch {}
   },

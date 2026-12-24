@@ -27,7 +27,7 @@ export interface MimePart {
   children: MimePart[];
 }
 
-const u16Of = (s: string) => { const u = new Uint16Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Uint8Array(u.buffer); };
+const u16Of = (s: string) => { const u = new Uint16Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Uint8Array(u.buffer); };   // 文字列を UTF-16 のバイト列にする
 /** 部品の mime_str を呼ぶ。文字を返す op は文字、バイトを返す op は bytes に */
 function str(op: number, s: string, data?: Uint8Array, a = 0, b = 0, c = 0): string {
   return withKernels((k, put) => {

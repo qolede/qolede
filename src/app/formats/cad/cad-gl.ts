@@ -226,7 +226,7 @@ const webgl2: GpuBackend = {
   kind: 'webgl2',
   gen: () => glGen,
   canvas: () => GL!.cv,
-  makeScene(inst, dash, rows) {
+  makeScene(inst, dash, rows) {   // 図形の表を GPU に載せる
     const gl = GL!.gl;
     const buf = gl.createBuffer()!, vao = gl.createVertexArray()!;
     gl.bindVertexArray(vao);
@@ -243,13 +243,13 @@ const webgl2: GpuBackend = {
     const h: GlHandle = { buf, vao, colTex: gl.createTexture()!, dashTex };
     return h;
   },
-  freeScene(h) {
+  freeScene(h) {   // 図形の表を放す
     if (!GL) return;
     const gl = GL.gl, g = h as GlHandle;
     gl.deleteBuffer(g.buf); gl.deleteVertexArray(g.vao); gl.deleteTexture(g.colTex); gl.deleteTexture(g.dashTex);
   },
-  setColors(h, cols, n) { const gl = GL!.gl; tex2d(gl, (h as GlHandle).colTex, gl.RGBA8, n, 1, gl.RGBA, gl.UNSIGNED_BYTE, cols); },
-  begin(h, W, H, u, vis) {
+  setColors(h, cols, n) { const gl = GL!.gl; tex2d(gl, (h as GlHandle).colTex, gl.RGBA8, n, 1, gl.RGBA, gl.UNSIGNED_BYTE, cols); },   // 線の色を載せ替える
+  begin(h, W, H, u, vis) {   // 描き始め (画面の大きさ・見方・表示の印を渡す)
     const G = GL!, gl = G.gl, g = h as GlHandle;
     if (G.cv.width !== W) G.cv.width = W;
     if (G.cv.height !== H) G.cv.height = H;
@@ -270,7 +270,7 @@ const webgl2: GpuBackend = {
     gl.uniform4f(G.u.uBg, u[18], u[19], u[20], 1);
     gl.bindVertexArray(g.vao);
   },
-  draw(h, from, to) {
+  draw(h, from, to) {   // from から to までの図形を描く
     const gl = GL!.gl, g = h as GlHandle;
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
@@ -279,7 +279,7 @@ const webgl2: GpuBackend = {
     for (let a = 0; a < 4; a++) gl.vertexAttribPointer(a, 4, gl.FLOAT, false, STRIDE * 4, from * STRIDE * 4 + a * 16);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, to - from);
   },
-  end() { GL!.gl.bindVertexArray(null); },
+  end() { GL!.gl.bindVertexArray(null); },   // 描き終わり
 };
 
 /** 使う GPU の描き方 (設定「図面の描き方」と、使えるかで決める)。null は canvas */

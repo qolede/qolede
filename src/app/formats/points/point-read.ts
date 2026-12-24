@@ -79,7 +79,7 @@ class Sampler implements Sink {
     this.bufPtr = this.k.alloc8(BATCH * 64) >>> 0;
     this.descPtr = this.k.alloc8(REC_DESC * 8) >>> 0;
   }
-  get step() { return this.stride; }
+  get step() { return this.stride; }   // 何点おきに取っているか
   /** 取った点の数 */
   get n() { this.flush(); return this.k.pts_state(0); }
   // 点を 1 つ足す (数でない座標と、原点からの差が Float32 に収まらない点は捨てる)。範囲も広げる。溜めて部品に渡す
@@ -88,7 +88,7 @@ class Sampler implements Sink {
     f[q] = x; f[q + 1] = y; f[q + 2] = z; f[q + 3] = r; f[q + 4] = g; f[q + 5] = b; f[q + 6] = i; f[q + 7] = c;
     if (++this.nb === BATCH) this.flush();
   }
-  private flush() {
+  private flush() {   // 溜めた点を部品に渡す
     if (!this.nb) return;
     new Float64Array(this.k.memory.buffer, this.bufPtr, this.nb * 8).set(this.buf.subarray(0, this.nb * 8));
     this.k.pts_add(this.bufPtr, this.nb);
@@ -1106,7 +1106,7 @@ export class E57Stream {
   vals: Float64Array = new Float64Array(0);
   f: E57Field;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
   constructor(f: E57Field) { this.f = f;}
-  private append(v: Float64Array) {
+  private append(v: Float64Array) {   // 読んだ値を後ろにつなぐ
     if (!this.vals.length) { this.vals = v; return; }
     const c = new Float64Array(this.vals.length + v.length);
     c.set(this.vals); c.set(v, this.vals.length);
@@ -1137,7 +1137,7 @@ export class E57Stream {
     });
     if (got.length) this.append(got);
   }
-  value(raw: number) { const f = this.f; return f.kind === 'int' ? (f.scaled ? (raw + f.min) * f.scale + f.offset : raw + f.min) : raw; }
+  value(raw: number) { const f = this.f; return f.kind === 'int' ? (f.scaled ? (raw + f.min) * f.scale + f.offset : raw + f.min) : raw; }   // 書かれた整数を実際の値に直す
 }
 // E57 を読む (見出し・XML・走査ごとの点。変換を当てて 1 つの点群にする)
 async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
@@ -1277,7 +1277,7 @@ export const PointRead = {
   exts: Object.keys(EXT_FMT),
   // 【修正 0.948】拡張子は表そのものの名前だけを見る (x.constructor を点群と見ない)
   fmtOf(name: string): Fmt | null { const e = fileExt(name); return Object.hasOwn(EXT_FMT, e) ? EXT_FMT[e] : null; },
-  async read(file: File, opts: ReadOpts = {}): Promise<PointSet | null> {
+  async read(file: File, opts: ReadOpts = {}): Promise<PointSet | null> {   // 点群のファイルを読む
     const fmt = PointRead.fmtOf(file.name);
     if (!fmt) throw new UserError('対応していない点群の形式です');
     const o: PointCtx = { ...readerContext(opts.alive, opts.progress), cap: opts.cap || POINT_CAP };

@@ -166,7 +166,7 @@ export const FileOrder = {
     queueMicrotask(() => FileOrder.syncUi());
     return g;
   },
-  announce(text: string) {
+  announce(text: string) {   // 並べ替えたことを読み上げに伝える
     const l = document.getElementById('tb-order-live');
     if (l) { l.textContent = ''; setTimeout(() => { l.textContent = text; }, 30); }
   },

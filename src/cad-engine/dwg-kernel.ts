@@ -23,8 +23,8 @@ export class DwgPos {
     this.pos = startBit;
     this.endBit = Math.min(endBit, data.length * 8);   // 0.10962 までの DwgBitReader と同じく、データの長さを超えない
   }
-  position() { return this.pos; }
-  positionSet(p: number) { this.pos = p; }
+  position() { return this.pos; }   // 今の位置 (ビット)
+  positionSet(p: number) { this.pos = p; }   // 今の位置を替える
   /** 1 ビット進む (R2007 の文字列の流れの印)。区画の外なら 0.10962 までの readBit と同じ文の FormatError */
   skipBit() {
     if (this.pos >= this.endBit || this.pos < 0) throw new FormatError('DWG の記録が区画の終わりを越えています');
@@ -73,7 +73,7 @@ export class DwgKernel {
     }
     return this.rec;
   }
-  static error(st: number, R?: Float64Array): Error {
+  static error(st: number, R?: Float64Array): Error {   // 部品の状態の番号を誤りに直す
     if (st === 11) return new RangeError('複数行の属性の注釈の尺度の版が正しくありません');   // 【追加 0.10821】0.10802 までの dwg-annot.ts と同じ文
     if (st === 12) return new RangeError('複数行の属性の段の数が正しくありません: ' + (R ? R[42] : NaN));   // 【追加 0.10821】
     if (st === 6) return new RangeError('LWPOLYLINE の件数が大きすぎます');   // 【追加 0.9921】0.9873 までの TypeScript と同じ RangeError

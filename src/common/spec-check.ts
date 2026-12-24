@@ -106,8 +106,8 @@ function specSession(files: string[], dtds: Map<string, string>) {
         return json(k.spec_head(id, kb.ptr, kb.len / 2, ub.ptr, ub.len / 2), 'spec_head');
       });
     },
-    index(text: string) { call(put => { const b = put(utf16Bytes(text)); k.spec_index(id, b.ptr, text.length); }); },
-    xml(x: SpecXml): SpecXmlRead {
+    index(text: string) { call(put => { const b = put(utf16Bytes(text)); k.spec_index(id, b.ptr, text.length); }); },   // 管理ファイル (INDEX) の文字を部品に渡す
+    xml(x: SpecXml): SpecXmlRead {   // 管理 XML 1 つを部品で読む
       return call(put => {
         const b = put(packU16([x.path, x.text, x.encoding ?? null, x.bom ?? null]));
         return json<SpecXmlRead>(k.spec_xml(id, b.ptr, b.len / 2), 'spec_xml');
@@ -118,7 +118,7 @@ function specSession(files: string[], dtds: Map<string, string>) {
       const rc = k.spec_walk(id);
       return { done: rc === 1, f: json<Found[]>(rc, 'spec_walk') };
     },
-    end() { k.spec_end(id); },
+    end() { k.spec_end(id); },   // 部品の中の物を放す
   };
 }
 
@@ -167,7 +167,7 @@ export function* specCheckSteps(inp: SpecInput): Generator<void, SpecResult, voi
   return { findings, roots: rootInfo };
 }
 
-const baseOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
+const baseOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);   // 道筋の最後の名前
 /** 【追加 0.2141】管理ファイルを DOMParser で読む (前置きと既定の名前空間を外す)。docs を渡せば、同じ管理ファイルの 2 回目からは同じ解析を返す
  *  (簡易整合確認と写真の確かめ (photo-check) が同じ PHOTO.XML を読んでいた。写真 3 万枚で 1 回 1.2 秒) */
 export function specDoc(x: SpecXml, docs?: Map<SpecXml, Document>): Document {

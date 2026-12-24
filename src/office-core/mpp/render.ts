@@ -17,8 +17,8 @@ const COLS: { key: keyof PTask | 'idText'; title: string; w: number; align?: 'en
   { key: 'start', title: '開始日', w: 86 }, { key: 'finish', title: '終了日', w: 86 }, { key: 'preds', title: '先行作業', w: 70 }, { key: 'resources', title: 'リソース名', w: 120 },
 ];
 const TABLE_W = COLS.reduce((a, c) => a + c.w, 0);
-const p2 = (n: number) => String(n).padStart(2, '0');
-const ymd = (d: Date | null) => (d ? String(d.getUTCFullYear()).padStart(4, '0') + '/' + p2(d.getUTCMonth() + 1) + '/' + p2(d.getUTCDate()) : '');
+const p2 = (n: number) => String(n).padStart(2, '0');   // 2 桁の数の字
+const ymd = (d: Date | null) => (d ? String(d.getUTCFullYear()).padStart(4, '0') + '/' + p2(d.getUTCMonth() + 1) + '/' + p2(d.getUTCDate()) : '');   // 年/月/日の字 (無ければ空)
 const WD = '日月火水木金土';
 
 /** 目盛りの決め方: 全体の日数から 1 日の幅 */

@@ -49,7 +49,7 @@ function serial<T>(f: () => Promise<T>): Promise<T> {   // f を前の頼みご�
   queue = p.catch(e => ignored('前の書庫の失敗は、次の順番に持ち越さない (失敗は呼んだ側が受ける)', e));
   return p;
 }
-const errText = (m: SevenzMod) => {
+const errText = (m: SevenzMod) => {   // 部品の誤りの文 (120 字まで)
   const p = m.err_ptr() >>> 0;
   return new TextDecoder().decode(new Uint8Array(m.memory.buffer).slice(p, p + m.err_len())).slice(0, 120);
 };
@@ -65,7 +65,7 @@ async function load(m: SevenzMod, u8: Uint8Array): Promise<void> {   // 書庫�
     throw new FormatError('7z 書庫として読めませんでした (壊れているか、対応していない作りです' + (why ? '。' + why : '') + ')。');
   }
 }
-const trapped = (e: any): never => {
+const trapped = (e: any): never => {   // 部品の中で止まったときの誤りに直して投げる
   if (e instanceof UserError || e instanceof FormatError) throw e;
   modPromise = null;   // 部品の中で止まった。次は起こし直す
   throw new FormatError('7z 書庫を展開できません (' + errorDetail(e, 120) + ')。');

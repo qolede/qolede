@@ -108,7 +108,7 @@ export const AudioView = {
   ownsKeys(target: Element | null) {
     return !!target && target.id === 'view-audio-player';
   },
-  statusText(file: ScanFile | null) {
+  statusText(file: ScanFile | null) {   // 下の状態表示の字 (音声の情報)
     const inf = AudioView.info;
     if (!inf || file !== AudioView.file) return '';
     const len = formatDuration(inf.duration);

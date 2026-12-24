@@ -15,7 +15,7 @@ export interface CatalogRow {
   exts: [string, number][];
 }
 
-const extOf = (name: string) => { const m = /\.([^./]+)$/.exec(name); return m ? m[1].toUpperCase() : '(なし)'; };
+const extOf = (name: string) => { const m = /\.([^./]+)$/.exec(name); return m ? m[1].toUpperCase() : '(なし)'; };   // 拡張子 (大文字。無ければ「(なし)」)
 
 /** 拡張子の数を「JPG 120・XML 1」の形に。多い順に max 個まで、残りは「ほか n」 */
 export function extText(exts: [string, number][], max = 4): string {

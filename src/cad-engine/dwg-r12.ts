@@ -38,7 +38,7 @@ export const DWG_OLD_GEN: Record<string, number> = {
 
 /** 部品の決まった文字の表 (LITS。部品が 1 回目に返したもの) */
 let lits: string[] | null = null;
-const hex = (b: Uint8Array) => { let h = ''; for (const x of b) h += x.toString(16).padStart(2, '0'); return h; };
+const hex = (b: Uint8Array) => { let h = ''; for (const x of b) h += x.toString(16).padStart(2, '0'); return h; };   // バイト列を 16 進の字にする
 
 // R12 までの古い DWG (R1〜R11/R12) を読み、DXF の群コードの並びに直して DxfReader に渡す
 export class DwgR12Reader {
@@ -64,7 +64,7 @@ export class DwgR12Reader {
     this.cpUnknown = true;
   }
 
-  static async parse(buffer: ArrayBuffer) {
+  static async parse(buffer: ArrayBuffer) {   // 古い DWG を読んで図面にする
     return new DwgR12Reader(buffer).read();
   }
 
@@ -164,7 +164,7 @@ export class DwgR12Reader {
     const r = this.tables.LTYPE[i];
     return r && !r.deleted && r.name ? r.name : dflt;
   }
-  rowName(table: string, i: number, dflt: string) {
+  rowName(table: string, i: number, dflt: string) {   // 表の i 番目の名前 (無い・消されたなら dflt)
     const r = this.tables[table]?.[i];
     return r && !r.deleted && r.name ? r.name : dflt;
   }

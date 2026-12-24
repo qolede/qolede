@@ -8,7 +8,7 @@ import { ffProbe, ffRemux, FfRemuxError, type Playable } from './ffmpeg-remux';
 
 // FileReaderSync は Worker だけにある (TypeScript の dom の型に無い)
 declare const FileReaderSync: { new(): { readAsArrayBuffer(b: Blob): ArrayBuffer } };
-const post = (m: unknown) => (self as unknown as Worker).postMessage(m);
+const post = (m: unknown) => (self as unknown as Worker).postMessage(m);   // 本体へ知らせる
 self.onmessage = async (e: MessageEvent) => {
   const { id, mod, file, from, playable, probe } = e.data as { id: number; mod: WebAssembly.Module; file: Blob; from: 'ts' | 'mp4'; playable: Playable; probe?: boolean };
   try {

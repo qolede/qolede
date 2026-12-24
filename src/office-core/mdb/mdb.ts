@@ -43,7 +43,7 @@ const TYPE_NAME: Record<string, string> = {
 };
 const RIGHT = new Set(['byte', 'integer', 'long', 'currency', 'float', 'double', 'numeric', 'bigint']);
 
-const pad = (n: number, w = 2) => String(n).padStart(w, '0');
+const pad = (n: number, w = 2) => String(n).padStart(w, '0');   // 頭に 0 を付けて w 桁にする
 /** 日付は UTC の時刻として返す (Access の日付は時差を持たない) ので、UTC の値をそのまま書く */
 export function mdbDateText(d: Date): string {
   if (Number.isNaN(d.getTime())) return '';
@@ -51,7 +51,7 @@ export function mdbDateText(d: Date): string {
   const h = d.getUTCHours(), m = d.getUTCMinutes(), s = d.getUTCSeconds();
   return h || m || s ? day + ' ' + pad(h) + ':' + pad(m) + ':' + pad(s) : day;
 }
-const sizeText = (n: number) => n.toLocaleString('ja-JP') + ' バイト';
+const sizeText = (n: number) => n.toLocaleString('ja-JP') + ' バイト';   // バイト数の字
 
 /** セルに出す文字 */
 export function mdbValueText(v: unknown, type: string): string {

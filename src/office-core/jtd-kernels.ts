@@ -228,7 +228,7 @@ export interface JtdReadEnd { place: [number, number, number, number, number, nu
  * begin の後に、返った順で埋め込み (embed)・図 (press) を 1 つずつ渡し、図形 (figs)、終わり (end) を呼ぶ。本文が無ければ { error }
  */
 let idle: KernelsExports | null = null;   // 使い終えた部品 (小さいものだけ次の 1 枚に使い回す。起こすのに約 1 ms かかるので)
-const release = (k: KernelsExports) => { if (k.memory.buffer.byteLength <= 32 << 20) idle = k; };
+const release = (k: KernelsExports) => { if (k.memory.buffer.byteLength <= 32 << 20) idle = k; };   // 使い終えた部品を次に回す (32 MB までのとき)
 export function jtdRead(x: JtdReadInput) {   // 一太郎の文書 1 枚の読みを始める
   const k = idle ?? openKernels();
   idle = null;

@@ -71,7 +71,7 @@ export const FileInfo = {
     }
     return html;
   },
-  replaceJtdRows(c: OfficeInfo) {
+  replaceJtdRows(c: OfficeInfo) {   // 一太郎の情報の行を、読み終えた値で書き直す
     const attrEl = document.getElementById('overlay-attr');
     if (!attrEl || !c || c.format !== 'jtd') return;
     // 属性の行の名前の字
@@ -92,14 +92,14 @@ export const FileInfo = {
     const label = cadNameLabel(fileData.name, /(^|\/)BORING\//i.test(path));
     return label ? FileInfo.row('図面の名前', label) : '';
   },
-  row(tag: string, val: unknown) {
+  row(tag: string, val: unknown) {   // 情報の行の HTML (値が無ければ空)
     if (val === undefined || val === null || val === '') return '';
     return `<div class="attr-row"><span class="attr-tag">${escapeHtml(String(tag))}</span> ${escapeHtml(String(val))}</div>`;
   },
-  async head(file: Blob, n: number) {
+  async head(file: Blob, n: number) {   // ファイルの頭 n バイト
     return new Uint8Array(await file.slice(0, n).arrayBuffer());
   },
-  ascii(u8: Uint8Array, from: number, len: number) {
+  ascii(u8: Uint8Array, from: number, len: number) {   // from から len バイトを字にする
     let s = '';
     for (let i = from; i < Math.min(u8.length, from + len); i++) s += String.fromCharCode(u8[i]);
     return s;
@@ -448,7 +448,7 @@ export const FileInfo = {
   // 同じファイルを何度も読まないよう結果を控えておく。
   // Fileを鍵にして、別の成果品の同一IDや遅れて完了した旧処理を分離する。
   _pxCache: new WeakMap<Blob, { w: number; h: number }>(),
-  async pixelSize(fileData: FileRec): Promise<{ w: number; h: number } | null> {
+  async pixelSize(fileData: FileRec): Promise<{ w: number; h: number } | null> {   // 画像の画素数 (結果は覚える)
     if (!fileData || !fileData.file) return null;
     const key = fileData.file;
     const hit = FileInfo._pxCache.get(key);
@@ -462,7 +462,7 @@ export const FileInfo = {
     if (r) FileInfo._pxCache.set(key, r);
     return r;
   },
-  async _readPixelSize(fileData: FileRec): Promise<{ w: number; h: number } | null> {
+  async _readPixelSize(fileData: FileRec): Promise<{ w: number; h: number } | null> {   // 画像の画素数を読む
     const ext = fileExt(fileData.name);
     const f = fileOf(fileData);
     // 【変更 0.10994】ヘッダーの読み (PNG の IHDR・GIF・BMP・JPEG の SOFn まで辿る) は rust/kernels の file_head.rs (kind 8) に移した
@@ -485,7 +485,7 @@ export const FileInfo = {
     if (mp >= 10) return mp.toFixed(1) + ' 万画素';
     return Math.round(w * h / 1000) / 10 + ' 万画素';
   },
-  acadVer(code: string) {
+  acadVer(code: string) {   // AutoCAD の版の記号を版の名前にする
     const m: Record<string, string> = {
       // 【追加 0.1167】R9 以前と R11 の試作版
       'AC1.2': '1.2', 'AC1.40': '1.4', 'AC1.50': '2.0', 'AC2.10': '2.1', 'AC1001': '2.2', 'AC1002': '2.5', 'AC1003': '2.6',

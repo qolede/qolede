@@ -204,19 +204,19 @@ const backend: GpuBackend = {
   kind: 'webgpu',
   gen: () => gen,
   canvas: () => D!.cv,
-  makeScene(inst, dash) {
+  makeScene(inst, dash) {   // 図形の表を GPU に載せる
     const h: GpuHandle = { inst: buf(inst.byteLength, GPUBufferUsage_.VERTEX, inst), col: buf(16, GPUBufferUsage_.STORAGE), colSize: 16, dash: buf(dash.byteLength, GPUBufferUsage_.STORAGE, dash), bind: null, count: inst.length / 16 };
     return h;
   },
-  freeScene(h) { const g = h as GpuHandle; g.inst.destroy(); g.col.destroy(); g.dash.destroy(); },
-  setColors(h, cols) {
+  freeScene(h) { const g = h as GpuHandle; g.inst.destroy(); g.col.destroy(); g.dash.destroy(); },   // 図形の表を放す
+  setColors(h, cols) {   // 線の色を載せ替える
     const g = h as GpuHandle;
     const pad = new Uint8Array(Math.max(16, (cols.length + 3) & ~3));
     pad.set(cols);
     if (g.colSize < pad.length) { g.col.destroy(); g.col = buf(pad.length, GPUBufferUsage_.STORAGE); g.colSize = pad.length; g.bind = null; }
     D!.device.queue.writeBuffer(g.col, 0, pad);
   },
-  begin(h, W, H, u, vis) {
+  begin(h, W, H, u, vis) {   // 描き始め (画面の大きさ・見方・表示の印を渡す)
     const G = D!, g = h as GpuHandle;
     if (G.cv.width !== W) G.cv.width = W;
     if (G.cv.height !== H) G.cv.height = H;
@@ -234,7 +234,7 @@ const backend: GpuBackend = {
       (g as { visRef?: Gpu }).visRef = G.visBuf;
     }
   },
-  draw(h, from, to) {
+  draw(h, from, to) {   // from から to までの図形を描く
     const G = D!, g = h as GpuHandle;
     const enc = G.device.createCommandEncoder();
     const pass = enc.beginRenderPass({ colorAttachments: [{ view: G.ctx.getCurrentTexture().createView(), clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }] });
@@ -245,7 +245,7 @@ const backend: GpuBackend = {
     pass.end();
     G.device.queue.submit([enc.finish()]);
   },
-  end() { /* 何もしない */ },
+  end() { /* 何もしない */ },   // 描き終わり
 };
 
 /** WebGPU の再生器。まだ準備中・使えないなら null (準備は最初の呼び出しで始める) */

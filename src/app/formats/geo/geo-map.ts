@@ -534,25 +534,25 @@ export const GeoMap = {
     t.bringToBack();
     if (GeoMap.host) GeoMap.host.querySelectorAll('.gm-bar [data-base]').forEach(b => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.base === k)));
   },
-  popup(pr: Record<string, unknown>) {
+  popup(pr: Record<string, unknown>) {   // 図形の属性の吹き出しの表 (60 項目まで)
     const { t, add } = popTable();
     for (const k of Object.keys(pr).slice(0, 60)) { const v = pr[k]; add(k, v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v)); }
     return t;
   },
-  fit() {
+  fit() {   // 全体が入る大きさに地図を合わせる
     const map = GeoMap.map, b = GeoMap.bounds;
     if (!map || !b || !b.isValid()) return;
     map.fitBounds(b, { padding: [24, 24], maxZoom: 17 });
   },
-  zoomBy(f: number) { if (GeoMap.map) { if (f > 1) GeoMap.map.zoomIn(); else GeoMap.map.zoomOut(); } },
-  dispose() {
+  zoomBy(f: number) { if (GeoMap.map) { if (f > 1) GeoMap.map.zoomIn(); else GeoMap.map.zoomOut(); } },   // 地図を 1 段拡大・縮小する
+  dispose() {   // 地図と読んだ図形を片付ける
     GeoMap.tearDown();
     GeoMap.res = null;
     GeoMap.planeText = null;
     GeoMap.zone = null;
     GeoMap.swap = false;
   },
-  tearDown() {
+  tearDown() {   // 地図を片付ける
     if (GeoMap.ro) { GeoMap.ro.disconnect(); GeoMap.ro = null; }
     if (GeoMap.map) { try { GeoMap.map.remove(); } catch {} GeoMap.map = null; }
     for (const u of GeoMap.urls.splice(0)) URL.revokeObjectURL(u);   // 【追加 0.1116】

@@ -14,14 +14,14 @@ export interface GeoBox { west: number; east: number; south: number; north: numb
 //   地図に重ねる側 (geo-overlay の SXF) が delivery-map を import すると回り込みになるので、ここを通す
 export const IndexBoxes = { provider: null as null | (() => Promise<GeoBox[]>) };
 
-const dms7 = (v: string): number | null => {
+const dms7 = (v: string): number | null => {   // 7 桁の度分秒 (DDDMMSS) を度にする (読めなければ null)
   const s = String(v || '').normalize('NFKC').trim();
   if (!/^\d{7}$/.test(s) || /^9+$/.test(s)) return null;
   const d = +s.slice(0, 3), m = +s.slice(3, 5), sec = +s.slice(5, 7);
   if (m >= 60 || sec >= 60) return null;
   return d + m / 60 + sec / 3600;
 };
-const nameOf = (e: Element) => e.localName || e.nodeName;
+const nameOf = (e: Element) => e.localName || e.nodeName;   // 要素の名前 (名前空間の接頭辞なし)
 
 /** 管理ファイルの XML の文字から境界座標の枠。label は工事名称・業務名称 */
 export function boxesFromIndex(text: string): GeoBox[] {

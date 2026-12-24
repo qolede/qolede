@@ -28,10 +28,10 @@ export interface WavHead {
   dataLen: number;
 }
 
-const ascii = (b: Uint8Array, o: number) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
-const u16 = (b: Uint8Array, o: number) => b[o] | (b[o + 1] << 8);
-const s16 = (b: Uint8Array, o: number) => (u16(b, o) << 16) >> 16;
-const u32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
+const ascii = (b: Uint8Array, o: number) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);   // 位置 o の 4 文字の印
+const u16 = (b: Uint8Array, o: number) => b[o] | (b[o + 1] << 8);   // 位置 o の 16 ビット整数
+const s16 = (b: Uint8Array, o: number) => (u16(b, o) << 16) >> 16;   // 位置 o の符号つき 16 ビット整数
+const u32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;   // 位置 o の 32 ビット整数
 
 export const WAVE_IMA_ADPCM = 0x11;
 export const WAVE_MS_ADPCM = 0x02;

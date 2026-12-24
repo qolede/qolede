@@ -8,14 +8,14 @@
 import type { CadDocument } from '../../../cad-engine/index';
 import { escapeHtml } from '../../base/prelude';
 
-const row = (tag: string, val: string) => '<div class="attr-row"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';
+const row = (tag: string, val: string) => '<div class="attr-row"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';   // 属性の行の HTML
 
 /** $INSUNITS の名前 (DXF Reference の表) */
 const UNITS = ['単位なし', 'インチ', 'フィート', 'マイル', 'ミリメートル', 'センチメートル', 'メートル', 'キロメートル', 'マイクロインチ', 'ミル',
   'ヤード', 'オングストローム', 'ナノメートル', 'ミクロン', 'デシメートル', 'デカメートル', 'ヘクトメートル', 'ギガメートル', '天文単位', '光年', 'パーセク',
   '米国測量フィート', '米国測量インチ', '米国測量ヤード', '米国測量マイル'];
 
-const pad = (n: number) => String(n).padStart(2, '0');
+const pad = (n: number) => String(n).padStart(2, '0');   // 2 桁の数の字
 /** ユリウス日を「年-月-日 時:分」に。local = その PC の時刻のまま (SummaryInfo・R14 までのヘッダー)、そうでなければ世界時をこの PC の時刻に直す */
 export function julianText(jd: number, local: boolean): string {
   if (!(jd > 2e6 && jd < 3e6)) return '';

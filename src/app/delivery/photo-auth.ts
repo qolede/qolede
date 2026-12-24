@@ -56,17 +56,17 @@ export const PhotoAuth = {
   cache: new WeakMap<Blob, AuthResult>(),
   pending: new WeakMap<Blob, Promise<AuthResult>>(),   // 【追加 0.219】調べている最中の写真 (同じ写真を二重に読まない)
   LABEL: { ok: 'OK', ng: 'NG', 'ng-img': 'NG(画像)', 'ng-date': 'NG(撮影日時)', partial: '一部未照合', none: '対象外', error: '読めません' } as Record<string, string>,
-  isTarget(name: string) {
+  isTarget(name: string) {   // 改ざん検知を調べる形式か (JPEG と SVG)
     const ext = fileExt(name);
     return ['jpg', 'jpeg', 'jpe', 'svg', 'svgz'].includes(ext);   // 【変更 0.250】svgz
   },
-  hex(buf: ArrayBuffer | Uint8Array) {
+  hex(buf: ArrayBuffer | Uint8Array) {   // バイト列を 16 進の字にする
     const u8 = new Uint8Array(buf);
     let s = '';
     for (let i = 0; i < u8.length; i++) s += (u8[i] < 16 ? '0' : '') + u8[i].toString(16);
     return s;
   },
-  async sha256(u8: Uint8Array) {
+  async sha256(u8: Uint8Array) {   // SHA-256 の値 (16 進の字)
     try {
       if (window.crypto && crypto.subtle) return PhotoAuth.hex(await crypto.subtle.digest('SHA-256', u8 as Uint8Array<ArrayBuffer>));
     } catch { /* 下の計算の芯へ */ }
@@ -98,7 +98,7 @@ export const PhotoAuth = {
       return out;
     }
   },
-  dcpmiHashes(appn: JpegApp[]): { found: boolean; img?: string; date?: string; seg?: string } {
+  dcpmiHashes(appn: JpegApp[]): { found: boolean; img?: string; date?: string; seg?: string } {   // JPEG の APP の区画から、改ざん検知の値を取り出す
     const buf = new Uint8Array(appn.reduce((a, { seg }) => a + 5 + seg.length, 0));
     const dv = new DataView(buf.buffer);
     let o = 0;
@@ -161,7 +161,7 @@ export const PhotoAuth = {
       : '画像の信憑性確認・改ざん検知値がありません (撮影日時だけ照合しました)';
     return out;
   },
-  b64(s: string) {
+  b64(s: string) {   // base64 の字をバイト列にする
     return base64ToBytes(s);   // 【変更 0.1241】
   },
   // SVG の中で id の付いた <g> の最初の埋め込み JPEG を取り出す
@@ -344,7 +344,7 @@ export const PhotoAuth = {
   },
   // 【追加 0.219】属性パネルの先頭とツリーのプレビューに出す 1 行
   icon(r: AuthResult) { return r.status === 'ok' ? '✅ ' : /^ng/.test(r.status) ? '❌ ' : r.status === 'partial' ? '⚠️ ' : ''; },
-  summaryRow(r: AuthResult | null | undefined, more: boolean) {
+  summaryRow(r: AuthResult | null | undefined, more: boolean) {   // 属性の欄に出す信憑性の行
     if (!r) return '';
     return FileInfo.row('信憑性確認・改ざん検知', PhotoAuth.icon(r) + (PhotoAuth.LABEL[r.status] || r.status) + (more ? ' (詳しくは下の「信憑性確認・改ざん検知」の段)' : ''));
   },

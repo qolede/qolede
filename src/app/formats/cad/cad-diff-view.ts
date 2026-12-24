@@ -30,8 +30,8 @@ export const CadDiffView = {
   ref: null as { caches: LayerCache[]; name: string; fdId: string } | null,
   active: false,
   bar: null as HTMLElement | null,
-  renderer(): DiffRenderer | null { return (window.currentCadRenderer as unknown as DiffRenderer) || null; },
-  nameOf(r: DiffRenderer) {
+  renderer(): DiffRenderer | null { return (window.currentCadRenderer as unknown as DiffRenderer) || null; },   // 今の図面の描き手
+  nameOf(r: DiffRenderer) {   // 図面の題名とファイル名
     const fd = r.fileData || AppState.files[AppState.currentIndex];
     return fd ? (fd.title ? fd.title + ' (' + fd.name + ')' : fd.name) : '';
   },
@@ -45,7 +45,7 @@ export const CadDiffView = {
     CadDiffView.active = true;
     CadDiffView.attach(r);
   },
-  setRef(r: DiffRenderer) {
+  setRef(r: DiffRenderer) {   // 今の図面を比べる元として覚える
     CadDiffView.ref = { caches: [r._byLayerCache || {}, ...(r._viewportClips || []).map(v => v.layerCache)], name: CadDiffView.nameOf(r), fdId: r.fileData?.id || '' };
     showToast('「' + CadDiffView.ref.name + '」を比べる元に覚えました。比べる図面を開いて、もう一度「重ね比べ」を押してください', 'info');
     CadDiffView.sync();
@@ -60,14 +60,14 @@ export const CadDiffView = {
     r.draw();
     if (same) CadDiffView.show(r, null);
   },
-  stop() {
+  stop() {   // 重ね比べをやめて元の表示に戻す
     const r = CadDiffView.renderer();
     CadDiffView.active = false;
     CadDiffView.ref = null;
     if (r && r.diffRef) { r.diffRef = null; r._diff = null; r.onDiff = null; r.draw(); }
     CadDiffView.sync();
   },
-  reset() { CadDiffView.active = false; CadDiffView.ref = null; CadDiffView.sync(); },
+  reset() { CadDiffView.active = false; CadDiffView.ref = null; CadDiffView.sync(); },   // 別の成果品を開くとき、覚えた図面を消す
   /** 帯を出す。d が null なら元の図面を出している */
   show(r: DiffRenderer, d: DiffResult | null) {
     const bar = CadDiffView.ensureBar();
@@ -106,14 +106,14 @@ export const CadDiffView = {
     if (CadDiffView.bar && (!CadDiffView.active || !cad)) CadDiffView.bar.hidden = true;
     CadDiffView.syncButton();
   },
-  syncButton() {
+  syncButton() {   // ツールバーのボタンの見た目を合わせる
     const b = document.getElementById('tb-caddiff');
     if (!b) return;
     b.setAttribute('aria-pressed', String(CadDiffView.active));
     b.classList.toggle('active', CadDiffView.active);
     b.textContent = CadDiffView.active ? '重ね比べ中' : CadDiffView.ref ? '重ね比べ (元あり)' : '重ね比べ';
   },
-  init() {
+  init() {   // ボタンの操作を用意する
     document.getElementById('tb-caddiff')?.addEventListener('click', () => CadDiffView.toggle());
   }
 };

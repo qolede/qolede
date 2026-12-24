@@ -27,7 +27,7 @@ export interface PsSink {
 const DETECT_BYTES = 192 * 3 + 4;   // 形を決めるのに要る頭の長さ
 /** 【追加 0.9381】音の種類の番号 (rust/kernels の demux.rs と同じ。0 はまだ無い) */
 const KIND_OF: (PsAudioKind | null)[] = [null, 'mpa', 'ac3', 'lpcm', 'aac'];
-const codeOf = (k: PsAudioKind | null) => k ? KIND_OF.indexOf(k) : 0;
+const codeOf = (k: PsAudioKind | null) => k ? KIND_OF.indexOf(k) : 0;   // 音の種類の番号 (無ければ 0)
 /** DVD の LPCM の見出しの 1 バイト (副番号から 5 バイト目) から、ビット数・標本の速さ・音の数 */
 const lpcmOf = (x: number): PsLpcm => ({ bits: [16, 20, 24, 0][x >> 6], rate: [48000, 96000, 44100, 32000][(x >> 4) & 3], channels: (x & 7) + 1 });
 // MPEG-PS・MPEG-TS・生の映像 (.m2v) を少しずつ受け、映像と音声 (MPEG 音声・AC-3・LPCM・AAC) の中身に分ける
@@ -50,7 +50,7 @@ export class PsDemuxer {
   private tsAudioStarted = false;
   private state = new Int32Array(8);   // 部品に渡す状態 (demux.rs の S_*)
 
-  push(chunk: Uint8Array): void {
+  push(chunk: Uint8Array): void {   // 読んだ分を渡す
     if (this.raw) { this.sink.video(chunk, null); return; }
     let b = chunk;
     if (this.rest.length) { b = new Uint8Array(this.rest.length + chunk.length); b.set(this.rest); b.set(chunk, this.rest.length); }
@@ -63,7 +63,7 @@ export class PsDemuxer {
     const used = this.run(b, false);
     this.rest = b.slice(used);
   }
-  private detect(b: Uint8Array): void {
+  private detect(b: Uint8Array): void {   // 頭のバイトから、映像だけか・TS か・PS かを見分ける
     this.raw = b.length >= 4 && b[0] === 0 && b[1] === 0 && b[2] === 1 && b[3] === 0xB3;
     this.ts = this.raw ? 0 : tsPacketSize(b);
   }
@@ -123,7 +123,7 @@ class Framer {
   private rest = new Uint8Array(0);
   private readonly kind: 0 | 1;
   constructor(kind: 0 | 1) { this.kind = kind; }
-  protected cut(chunk: Uint8Array): { b: Uint8Array; f: Float64Array } {
+  protected cut(chunk: Uint8Array): { b: Uint8Array; f: Float64Array } {   // 残りとつないで部品で切り分け、使わなかった分を残す
     let b = chunk;
     if (this.rest.length) { b = new Uint8Array(this.rest.length + chunk.length); b.set(this.rest); b.set(chunk, this.rest.length); }
     const r = withKernels((k, put) => {

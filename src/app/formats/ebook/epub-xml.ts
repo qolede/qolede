@@ -18,7 +18,7 @@ const enc = new TextEncoder();
 
 type Node = XmlEl | string;
 interface XmlAttr { name: string; localName: string; namespaceURI: string | null; value: string }
-const localOf = (q: string) => { const i = q.indexOf(':'); return i < 0 ? q : q.slice(i + 1); };
+const localOf = (q: string) => { const i = q.indexOf(':'); return i < 0 ? q : q.slice(i + 1); };   // 名前から接頭辞を除く
 
 /** 部品で読んだ要素 (DOM の Element のうち、EPUB の目録・目次を読むのに使う所だけ) */
 export class XmlEl {
@@ -61,7 +61,7 @@ export class XmlEl {
     for (const a of this.attributes) if (a.name === name) return a.value;
     return null;
   }
-  getAttributeNS(ns: string | null, local: string): string | null {
+  getAttributeNS(ns: string | null, local: string): string | null {   // 名前空間 ns の属性 local の値 (無ければ null)
     const n = ns || null;
     for (const a of this.attributes) if (a.namespaceURI === n && a.localName === local) return a.value;
     return null;
@@ -78,7 +78,7 @@ export class XmlEl {
 export class XmlDoc {
   readonly documentElement: XmlEl;
   constructor(root: XmlEl) { this.documentElement = root; }
-  getElementsByTagName(name: string): XmlEl[] {
+  getElementsByTagName(name: string): XmlEl[] {   // 名前が name の要素の並び (根も含む)
     const r = this.documentElement;
     return (name === '*' || r.nodeName === name ? [r] : []).concat(r.getElementsByTagName(name));
   }

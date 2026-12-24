@@ -25,9 +25,9 @@ const UP_VEC: Record<Up, [number, number, number]> = { yDown: [0, -1, 0], zUp: [
 const KIND_LABEL: Record<GsKind, string> = { webgpu: 'WebGPU', webgl2: 'WebGL2', canvas: 'canvas (GPU を使わない。間引いて描く)' };
 
 type V3 = [number, number, number];
-const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const norm = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
-const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];   // 外積
+const norm = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };   // 長さを 1 にしたベクトル (長さ 0 はそのまま)
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];   // 内積
 
 interface Loaded { k: KernelsExports; n: number; shown: number; total: number; step: number; center: V3; radius: number; splat: boolean; compressed: boolean; note?: string; lods?: Array<{ i: number; n: number }>; lodAt?: number }
 
@@ -481,7 +481,7 @@ export const GsView = {
     return true;
   },
 
-  async build(wrap: HTMLElement, file: File, d: Loaded, live: () => boolean, onPoints?: () => void) {
+  async build(wrap: HTMLElement, file: File, d: Loaded, live: () => boolean, onPoints?: () => void) {   // 3D Gaussian Splatting の表示の欄を作って描き始める
     const k = d.k;
     const stage = htmlEl('div', 'pv-canvas-host');
     stage.style.cssText = 'position:absolute;inset:0;';
@@ -715,7 +715,7 @@ export const GsView = {
     GsView.cleanup.push(() => { dead = true; clearTimeout(shTimer); });
   },
 
-  dispose() {
+  dispose() {   // 表示を片付ける
     GsView.gen++;
     if (GsView.raf) cancelAnimationFrame(GsView.raf);
     GsView.raf = 0;
