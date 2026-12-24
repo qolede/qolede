@@ -5,11 +5,12 @@
 // 一太郎 7 (.jfw・.jvw) は一太郎 8 以降と同じ複合文書なので、ここは通らず jtd-read で読む。
 // =================================================================================================
 import { takeResult, withKernels } from '../common/kernels';
-import { LOTUS_CELLS } from '../common/limits';
+import { JSD_CELLS, LOTUS_CELLS } from '../common/limits';
 import { OfficeError } from './prelude';
+import type { Cfb } from './cfb';
 import type { JtdModel } from './jtd-layout';
 import type { JtdxBlock, JtdxCharStyle, JtdxPageSetup, JtdxPara, JtdxRow, JtdxRowLines, JtdxRun, JtdxTable } from './jtdx';
-import type { XlAlign, XlBorder, XlBorderSide, XlCell, XlFont, XlRow, XlSheet, XlWorkbook } from './xlsx';
+import type { XlAlign, XlBorder, XlBorderSide, XlCell, XlFont, XlRow, XlRun, XlSheet, XlWorkbook } from './xlsx';
 
 const utf8 = new TextDecoder('utf-8');
 const TABLE_ROWS = 60;   // 1 つの表にまとめる行の数の上限 (列の境目を全部の行で集めるので、長い表は分けて組む。見た目は変わらない)
@@ -100,7 +101,6 @@ export function readLotus(bytes: Uint8Array): { wb: XlWorkbook; cut: boolean } {
   });
   if (rc === 2) throw new OfficeError('Lotus 1-2-3 の、パスワードで保護されたファイルなので表示できません。');
   if (!r) throw new OfficeError('Lotus 1-2-3 のワークシートとして読めませんでした。');
-  const align = (n: number): XlAlign | null => n ? { h: n === 2 ? 'right' : n === 3 ? 'center' : 'left', v: null, wrap: false, indent: 0, rot: 0, shrink: false } : null;
   const wb: XlWorkbook = {
     format: 'lotus', date1904: false, active: 0, defaultFont: { name: 'ＭＳ ゴシック', sz: 11 },
     xfs: r.xfs.map(([fmt, a, line, f, u]) => {
@@ -115,6 +115,7 @@ export function readLotus(bytes: Uint8Array): { wb: XlWorkbook; cut: boolean } {
   };
   return { wb, cut: r.cut };
 }
+const align = (n: number): XlAlign | null => n ? { h: n === 2 ? 'right' : n === 3 ? 'center' : 'left', v: null, wrap: false, indent: 0, rot: 0, shrink: false } : null;   // セルの横のそろえ (0 は指定なし)
 // 【追加 0.11961】セルの罫線。線の番号は 1 細線、2 二重線、3 太線、4・5 点線、6〜 破線・鎖線
 function borderOf([l, r, t, b]: number[]): XlBorder {
   const side = (n: number): XlBorderSide | null => n ? { style: ['thin', 'double', 'medium', 'dotted', 'dotted'][n - 1] || 'dashed', color: '#000000' } : null;
@@ -139,4 +140,67 @@ function sheetOf(s: RawLotus['sheets'][number]): XlSheet {
   for (const c of hidden) if (!widths.has(c)) widths.set(c, defw);
   const cols = [...widths].sort((a, b) => a[0] - b[0]).map(([c, w]) => ({ min: c + 1, max: c + 1, width: w, hidden: w === 0 || hidden.has(c), s: 0 }));
   return { rows, cols, merges: [], links: new Map(), drawings: [], freeze: null, showGrid: true, showZeros: true, defRowHt: null, defColW: defw, baseColW: defw, zeroHeight: false };
+}
+
+// ---- 【追加 0.13204】三四郎のブック (.jsd・.jst)。読むのは rust/kernels/src/jsd.rs (並びの説明は docs/formats/sanshiro-jsd.md) ----
+type JsdSpan = [number, number, number];
+interface RawJsd {
+  cut: boolean; xfs: [string, number, number[] | 0, number][]; fonts: [string, number, number, number][];
+  sheets: { name: string; pt: number; defw: number; defh: number; cols: JsdSpan[]; heights: JsdSpan[]; hidden: [number, number][]; cells: [number, number, number, number | string | null | false, [string, number][]?][] }[];
+}
+const SHEET_STREAM = /^WorkSheet(\d{1,5})$/;
+
+/** 三四郎のブックか (Book と WorkSheet1 などの流れがあり、Book の先頭が三四郎の記録。Excel 5.0/95 のブックも Book という名前なので、先頭を見て分ける) */
+export function isSanshiro(cfb: Cfb): boolean {
+  const b = cfb.stream('Book');
+  return !!b && b[0] === 0xFF && b[1] === 0xFF && b[2] === 6 && b[3] === 0 && cfb.sub().some(n => SHEET_STREAM.test(n));
+}
+/** 三四郎のブックを読む。cut: 全部は読めなかった (壊れているか、セルが多すぎる) */
+export function readSanshiro(cfb: Cfb): { wb: XlWorkbook; cut: boolean } {
+  const parts: [number, Uint8Array][] = [[0, cfb.stream('Book') || new Uint8Array(0)]];
+  for (const n of cfb.sub()) {
+    const m = SHEET_STREAM.exec(n), d = m && cfb.stream(n);
+    if (m && d) parts.push([Number(m[1]), d]);
+  }
+  const data = new Uint8Array(parts.reduce((n, p) => n + p[1].length, 0));
+  let at = 0;
+  for (const [, d] of parts) { data.set(d, at); at += d.length; }
+  const nums = new Uint32Array(parts.flatMap(([no, d]) => [no, d.length]));
+  const r = withKernels((k, put) => {
+    const n = put(new Uint8Array(nums.buffer)), d = put(data);
+    return k.jsd_book(n.ptr, parts.length, d.ptr, d.len, JSD_CELLS) === 0 ? JSON.parse(utf8.decode(takeResult(k))) as RawJsd : null;
+  });
+  if (!r || !r.sheets.length) throw new OfficeError('三四郎のブックとして読めませんでした (シートが見つかりません)。');
+  const round = (v: number) => Math.round(v * 4) / 4;   // 字の大きさは 0.01 mm の単位なので、0.25 pt 刻みに直す (10.5 pt が 10.49 pt などになる)
+  const fonts = r.fonts.map(([name, pt, b, i]): XlFont => ({ name: name || null, sz: round(pt), b: !!b, i: !!i, u: null, strike: false, color: null, va: null }));
+  const base = { name: r.fonts[r.xfs[r.sheets[0]!.cells[0]?.[2] ?? 0]![3]]![0] || 'ＭＳ 明朝', sz: round(r.sheets[0]!.pt) };
+  const wb: XlWorkbook = {
+    format: 'jsd', fitGeneral: true, date1904: false, active: 0, defaultFont: base,
+    xfs: r.xfs.map(([fmt, a, line, f]) => ({ font: fonts[f]!, fill: null, border: line ? borderOf(line) : null, align: align(a), fmt })),
+    sheets: r.sheets.map((s, i) => {
+      let built: XlSheet | null = null;   // 開いたときに 1 度だけ作る
+      return { name: s.name || 'Sheet' + (i + 1), state: 'visible', kind: 'sheet', load: async () => built ??= jsdSheet(s, fonts, s.pt / r.sheets[0]!.pt) };
+    })
+  };
+  return { wb, cut: r.cut };
+}
+// シート 1 枚の物を作る。列の幅はシートの標準の字の半角の数なので、ブックの標準の字 (1 枚目のシートの大きさ) の数に直す (k 倍)
+function jsdSheet(s: RawJsd['sheets'][number], fonts: XlFont[], k: number): XlSheet {
+  const sheet = sheetOf({ name: s.name, defw: s.defw * k, cols: [], hidden: [], heights: [], cells: s.cells.map(([r, c, x, v]) => [r, c, x, v]) });
+  for (const [r, c, , , runs] of s.cells) if (runs) {
+    const cell = sheet.rows.get(r + 1)?.cells.get(c + 1);
+    if (cell) cell.rich = runs.map(([text, f]): XlRun => ({ text, font: fonts[f] ?? null }));
+  }
+  sheet.cols = s.cols.map(([a, z, w]) => ({ min: a + 1, max: z + 1, width: w * k, hidden: w === 0, s: 0 }));
+  sheet.defRowHt = s.defh;
+  // 高さ・隠した行は続いた範囲で書いてある。値のある行はその行に、ほかは範囲のまま (rowRuns) 渡す
+  const runs: NonNullable<XlSheet['rowRuns']> = [];
+  const apply = (a: number, z: number, ht: number | null, hide: boolean) => {
+    runs.push({ r1: a + 1, r2: z + 1, ht, hidden: hide });
+    for (const [n, row] of sheet.rows) if (n > a && n <= z + 1) { if (ht !== null) row.ht = ht; if (hide) row.hidden = true; }
+  };
+  for (const [a, z, h] of s.heights) if (!s.hidden.some(([p, q]) => p <= a && z <= q)) apply(a, z, h, false);
+  for (const [a, z] of s.hidden) apply(a, z, null, true);
+  sheet.rowRuns = runs;
+  return sheet;
 }

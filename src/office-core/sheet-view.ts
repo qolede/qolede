@@ -3,6 +3,7 @@ import { EMU_PER_PX, diagonalLinesCss, fontStack, imagePlaceholder, ptToPx, safe
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import type { OfficeMediaRef } from './prelude';
 import { colName, safeFormat } from './xlsx';
+import { fitNumber } from './numfmt';
 import type { XlAlign, XlBorderSide, XlCell, XlCol, XlRange, XlSheet, XlWorkbook, XlXf } from './xlsx';
 // 【追加 0.320】型。結合したセルの描き方 (左上のセル r0・c0 から rs 行 × cs 列。rl・cl は最後の見える行・列)
 interface SvMerge { rs: number; cs: number; m: XlRange; r0: number; c0: number; rl: number; cl: number; }
@@ -724,6 +725,7 @@ export class SheetView {
       const o = safeFormat(cell.v, fmt, { date1904: this.wb.date1904, width: Math.floor(wPx / this.mdw) });
       txt = o.text;
       color = o.color;
+      if (this.wb.fitGeneral && fmt === 'General') txt = fitNumber(cell.v, txt, Math.floor(wPx / this.mdw) - 1);   // 【追加 0.13204】
     } else txt = String(cell.v);
     let ha = al.h || 'general';
     if (ha === 'general') ha = cell.t === 's' ? 'left' : (cell.t === 'b' || cell.t === 'e' ? 'center' : 'right');

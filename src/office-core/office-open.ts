@@ -32,7 +32,7 @@ import { readJtd, readJtdSheets } from './jtd-read';
 import { jtdDoc } from './jtd-layout';
 import { unwrapJtdc } from './jtd-lh5';
 import { isHanako, openHanako } from './jhd';   // 【追加 0.11981】花子の図面
-import { isLotus, readLotus, readOldTaro } from './old-docs';   // 【追加 0.11921】古い一太郎・Lotus 1-2-3
+import { isLotus, isSanshiro, readLotus, readOldTaro, readSanshiro } from './old-docs';   // 【追加 0.11921】古い一太郎・Lotus 1-2-3
 import { readRtf } from './rtf';
 import type { OfficeUrls } from './prelude';
 import type { DocProps } from './cfb';
@@ -194,6 +194,12 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
       }
       if (cfb.has('EncryptedPackage')) throw new OfficeError('パスワードで保護 (暗号化) されているため表示できません。');
       const props = outerProps || readSummaryInfo(cfb.stream('\u0005SummaryInformation'));
+      // 【追加 0.13204】三四郎のブック (.jsd・.jst)。Excel 5.0/95 と同じ Book という名前の流れを持つので、先に見分ける
+      if (isSanshiro(cfb)) {
+        const { wb, cut } = readSanshiro(cfb);
+        const d = sheetDoc('jsd', wb, props, destroy);
+        return cut || cfb.short?.().length ? Object.assign(d, { note: 'ファイルが途中で切れているか、セルが多すぎるため、一部しか表示していません。' }) : d;
+      }
       if (cfb.has('Workbook') || cfb.has('Book')) {
         // 【変更 0.8461】ファイルが途中で切れていて流れを一部しか読めなかったら (cfb.short)、読めないときはその理由を、読めたときは知らせを添える。
         // 0.8451 までは黙って読めた所までを出し、後ろが欠けたブックが「このシートには何も入っていません」「シートが 1 枚もありません」と出た
