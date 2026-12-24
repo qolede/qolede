@@ -11,4 +11,4 @@ crate-type = ["cdylib"]
 # 【追加 0.10012】glTF の Draco 圧縮 (KHR_draco_mesh_compression) を戻す。draco-core 2.6 (Apache-2.0、Google の Draco 1.5.9 を純 Rust に
 # 写したもの) の復号だけを使う。依存は bytemuck だけ。版は Cargo.lock で固定する。0.10011 までは draco3dgltf 1.5.9 (C++ を Emscripten で WASM)
 [dependencies]
-draco-core = { version = "=2.6.0", default-features = false, features = ["decoder", "point_cloud_decode", "edgebreaker_valence_decode", "legacy_bitstream_decode"] }
+draco-core = { version = "=2.7.0", default-features = false, features = ["decoder", "point_cloud_decode", "edgebreaker_valence_decode", "legacy_bitstream_decode"] }
