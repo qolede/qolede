@@ -22,7 +22,7 @@ describe('CSV の欄の見分け (0.9551)', () => {
     const vals: string[] = [];
     for (const h of heads) for (const b of bodies) vals.push(h + b);
     for (const s of spaces) vals.push(s + '12' + s);
-    const rows = await cellsOf(vals.map(v => v.replace(/[,"]/g, m => m)).map(v => '"' + v.replace(/"/g, '""') + '"').join('\n'));
+    const rows = await cellsOf(vals.map(v => v.replace(/[,"]/g, m => m)).map(v => '"' + v.replaceAll('"', '""') + '"').join('\n'));
     const got = rows.map(r => (r[2] as [number, string, number][])[0]).filter(Boolean);
     let nums = 0;
     for (const [, v, s] of got) {

@@ -85,7 +85,7 @@ describe('部品 (pdf_facts) と前の TypeScript が同じ事実を拾う', () 
   });
   it('PdfFacts.scan の字の置き換え: 0xFF より上の字 (空白・ほか) も前と同じ', () => {
     for (let t = 0; t < 3000; t++) {
-      let s = '/S' + ['\u3000', '\u2028', '\ufeff', '\u0100', '\u65e5', ' '][rnd(6)] + '/URI ' + randomText(rnd(20)).replace(/x/g, () => ['\u3000', '\u65e5', '\u00a0'][rnd(3)]);
+      let s = '/S' + ['\u3000', '\u2028', '\ufeff', '\u0100', '\u65e5', ' '][rnd(6)] + '/URI ' + randomText(rnd(20)).replaceAll('x', () => ['\u3000', '\u65e5', '\u00a0'][rnd(3)]);
       if (rnd(2)) s = '/A#42\u3000/Type\u2029/Font ' + s;
       expect(scanPdfFacts(s, true), JSON.stringify(s)).toEqual(ref.scanPdfFacts(s, true));
     }

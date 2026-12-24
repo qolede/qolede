@@ -1993,7 +1993,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
    *  図形を写さずにブロックを 1 度ずつたどる (覚えは作った関数ごと) */
   static layerWalker(blocks: Record<string, CadBlock>): (e: CadEntity) => string[] {
     const memo = new Map<string, string[]>();
-    const own = (n: string) => Object.prototype.hasOwnProperty.call(blocks, n) ? blocks[n] : undefined;   // ブロックを名前で引く (表が元から持つ名前は除く)
+    const own = (n: string) => Object.hasOwn(blocks, n) ? blocks[n] : undefined;   // ブロックを名前で引く (表が元から持つ名前は除く)
     const lay = (e: CadEntity, inh: string) => { const l = String(e.properties()?.layerName ?? ''); return l === '0' && inh && inh !== '0' ? inh : l; };   // 図形のレイヤ。レイヤ 0 なら挿入した側のレイヤ inh を継ぐ
     const walk = (list: CadEntity[], inh: string, dimHost: boolean, depth: number, path: Set<string>, sink: (ln: string) => void) => {   // 図形とブロックの中を順にたどり、使われているレイヤを sink に渡す
       for (const e0 of list) {
@@ -2024,7 +2024,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
    *  ブロックは中身を入れ子までたどって足す (名前ごとに 1 度だけ。自分を参照するブロック・深すぎる入れ子は 0) */
   static drawWeigher(blocks: Record<string, CadBlock>): (e: CadEntity) => number {
     const memo = new Map<string, number>();
-    const own = (n: string) => Object.prototype.hasOwnProperty.call(blocks, n) ? blocks[n] : undefined;   // ブロックを名前で引く (表が元から持つ名前は除く)
+    const own = (n: string) => Object.hasOwn(blocks, n) ? blocks[n] : undefined;   // ブロックを名前で引く (表が元から持つ名前は除く)
     const one = (e: CadEntity, depth: number): number => {   // 図形 1 つの重さ (ブロックは中身を足す)
       if (!(e instanceof CadInsert)) { const v = (e as CadPolyline).verticesArr; return 1 + (v ? v.length / CAD_VERTEX_WEIGHT : 0); }
       const bn = e.blockName(), blk = own(bn);
@@ -2062,7 +2062,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const memo = new Map<string, Bounds2D | null>();   // null = 範囲を決められない (省かない)
     // own はブロックの名前から定義を引く (名前が Object の持ち物と重なっても誤らない)。lay は図形のレイヤ
     // (レイヤ 0 の図形は挿入したブロックのレイヤを受け継ぐ)。plain は線種が実線か
-    const own = (n: string) => Object.prototype.hasOwnProperty.call(blocks, n) ? blocks[n] : undefined;
+    const own = (n: string) => Object.hasOwn(blocks, n) ? blocks[n] : undefined;
     const lay = (e: CadEntity, inh: string) => { const l = String(e.properties()?.layerName ?? ''); return l === '0' && inh && inh !== '0' ? inh : l; };   // 図形のレイヤ。レイヤ 0 なら挿入した側のレイヤ inh を継ぐ
     const plain = (t: string) => { const u = String(t || '').trim().toUpperCase(); return u === '' || u === 'CONTINUOUS'; };
     // 【追加 0.8361】線種の名前ごと・レイヤごとに「実線か」を 1 度だけ求める (ブロックの中の図形も 1 つずつ見るようになったので)

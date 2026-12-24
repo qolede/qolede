@@ -29,7 +29,7 @@ function ser(v: unknown, seen = new Map<object, number>(), depth = 0): string {
   const ri = typeof (o as { properties?: unknown }).properties === 'function' ? 'ri=' + ser((o as unknown as { properties(): EntityProperties }).properties().rasterIdx) : '';
   return (v.constructor?.name || '') + ri + '{' + Object.keys(o).filter(k => k !== '_props').sort().map(k => k + ':' + ser(o[k], seen, depth + 1)).join(',') + '}';
 }
-function run(f: () => unknown) { try { return ser(f()); } catch (e) { return 'throw'; } }
+function run(f: () => unknown) { try { return ser(f()); } catch { return 'throw'; } }
 
 function face() {
   const p = Array.from({ length: 4 }, () => [num(), num(), 0]);

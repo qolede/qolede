@@ -12,7 +12,7 @@ const r = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
 const ri = (n: number) => Math.floor(r() * n);
 const pick = <T>(a: T[]): T => a[ri(a.length)];
 let budget = 0;
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
 const TAGS = ['mrow', 'mi', 'mn', 'mo', 'ms', 'mtext', 'mspace', 'msub', 'msup', 'msubsup', 'mfrac', 'msqrt', 'mroot', 'munder', 'mover', 'munderover', 'mtable', 'mtr', 'mtd', 'mstyle', 'mpadded', 'mphantom',
   'merror', 'mmultiscripts', 'mprescripts', 'none', 'semantics', 'menclose', 'mfenced', 'mlabeledtr', 'annotation', 'annotation-xml', 'maction', 'script', 'unknown'];
 const ATTRS = ['mathvariant', 'display', 'stretchy', 'fence', 'separator', 'lspace', 'width', 'mathcolor', 'bevelled', 'notation', 'onclick', 'style', 'href', 'class', 'open', 'close', 'separators', 'columnspan', 'largeop'];

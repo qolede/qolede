@@ -192,8 +192,8 @@ function makeFbx(): Uint8Array {
     const map = pick(MAPS), ref = pick(REFS);
     let t = `\t\t${name}: 0 {\n\t\t\tMappingInformationType: "${map}"\n\t\t\tReferenceInformationType: "${ref}"\n`;
     const a: string[] = []; for (let i = 0; i < cnt * w + (rnd(6) === 0 ? 1 : 0); i++) a.push(fnum());
-    t += arrTxt(data, a).replace(/\t\t/g, '\t\t\t');
-    if (rnd(4) !== 0) { const ix: string[] = []; for (let i = 0, m = rnd(P.length + 3); i < m; i++) ix.push(String(rnd(cnt + 2) - (rnd(12) === 0 ? 1 : 0))); t += arrTxt(idxName, ix).replace(/\t\t/g, '\t\t\t'); }
+    t += arrTxt(data, a).replaceAll('\t\t', '\t\t\t');
+    if (rnd(4) !== 0) { const ix: string[] = []; for (let i = 0, m = rnd(P.length + 3); i < m; i++) ix.push(String(rnd(cnt + 2) - (rnd(12) === 0 ? 1 : 0))); t += arrTxt(idxName, ix).replaceAll('\t\t', '\t\t\t'); }
     return t + '\t\t}\n';
   };
   if (rnd(4) !== 0) geo += layer('LayerElementNormal', 'Normals', 'NormalsIndex', 3, 1 + rnd(P.length + 2));
@@ -201,7 +201,7 @@ function makeFbx(): Uint8Array {
   const nm = rnd(4);
   if (rnd(3) !== 0) {
     const mm: string[] = []; for (let i = 0, m = rnd(np + 2); i < m; i++) mm.push(pick(['0', '1', '2', '-0', String(rnd(4)), '5']));
-    geo += `\t\tLayerElementMaterial: 0 {\n\t\t\tMappingInformationType: "${pick(['AllSame', 'ByPolygon', 'ByPolygon', ''])}"\n` + arrTxt('Materials', mm).replace(/\t\t/g, '\t\t\t') + '\t\t}\n';
+    geo += `\t\tLayerElementMaterial: 0 {\n\t\t\tMappingInformationType: "${pick(['AllSame', 'ByPolygon', 'ByPolygon', ''])}"\n` + arrTxt('Materials', mm).replaceAll('\t\t', '\t\t\t') + '\t\t}\n';
   }
   let objs = `\tGeometry: 100, "Geometry::g", "Mesh" {\n${geo}\t}\n\tModel: 200, "Model::m", "Mesh" {\n\t}\n`;
   let con = '\tC: "OO",200,0\n\tC: "OO",100,200\n';
