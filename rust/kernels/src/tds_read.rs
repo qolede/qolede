@@ -45,8 +45,10 @@ pub unsafe extern "C" fn tds_sniff(data: *const u8, len: usize, total: usize) ->
 struct Rd<'a> { b: &'a [u8], ev: Vec<(u8, String, f64)>, bad: u32, mats: Vec<Mat>, objs: Vec<Obj>, hier: Vec<(Vec<u16>, i32, i32)>,
                 version: u32, mesh_version: u32, master: f64, lights: u32, cameras: u32 }
 impl Rd<'_> {
-    /// 塊の見出し (id, len)。o + 6 <= lim は呼ぶ側
-    fn head(&self, o: usize) -> (u16, usize) { (u16le(self.b, o), u32le(self.b, o + 2) as usize) }
+    /// 塊の見出し (id, len)。o + 6 <= lim は呼ぶ側。
+    /// 【修正 0.11931】len はファイルの終わりの 10 バイト先まで。壊れた長さ (0xFFFFFFF0 など) をそのまま返すと、呼ぶ側の o + len が 32 ビットで
+    /// あふれて位置が後ろへ戻り、同じ塊を回り続けた。lim はファイルの長さ以下なので「範囲を越える」の見分けも、版の塊の「10 バイト以上」の見分けも変わらない
+    fn head(&self, o: usize) -> (u16, usize) { (u16le(self.b, o), (u32le(self.b, o + 2) as usize).min(self.b.len() - o + 10)) }
     fn warn(&mut self, m: &str) { self.ev.push((0, m.into(), 0.0)); }
     /// 0 で終わる文字 (Latin-1) と次の位置
     fn cstr(&self, o: usize, lim: usize) -> (Vec<u16>, usize) {

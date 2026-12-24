@@ -201,7 +201,7 @@ impl Bin<'_> {
         let len = b.len();
         while i < np && (p as f64) < pend {
             let t = if p < len { b[p] } else { 0 };
-            p += 1;
+            p = p.saturating_add(1);
             match t {
                 b'Y' => { self.need(p, 2)?; props.push(PV::Num(i16::from_le_bytes([b[p], b[p + 1]]) as f64)); p += 2; }
                 b'C' => { props.push(PV::Bool(p >= len || b[p] != 0)); p += 1; }
@@ -221,16 +221,16 @@ impl Bin<'_> {
                         let mut m = name.clone(); m.extend(xml::u(" の配列が節の範囲を越えています"));
                         return Err(Er::Mesh("corrupt", m));
                     }
-                    let (s, e) = (p.min(len), (p + cl as usize).min(len));
+                    let (s, e) = (p.min(len), p.saturating_add(cl as usize).min(len));
                     props.push(PV::Arr { ty: t, count, enc, off: s, len: e - s });
-                    p += cl as usize;
+                    p = p.saturating_add(cl as usize);
                 }
                 b'S' | b'R' => {
                     let n = self.u32(p)? as usize;
                     p += 4;
-                    let (s, e) = (p.min(len), (p + n).min(len));
+                    let (s, e) = (p.min(len), p.saturating_add(n).min(len));   // 【修正 0.11931】壊れた長さで 32 ビットの足し算があふれて部品が止まった
                     props.push(if t == b'S' { PV::Str(utf8(&b[s..e])) } else { PV::Raw(s, e - s) });
-                    p += n;
+                    p = p.saturating_add(n);
                 }
                 _ => {
                     let mut m = xml::u("節 "); m.extend_from_slice(&name); m.extend(xml::u(" に知らない値の型「")); m.push(t as u16); m.extend(xml::u("」があります"));

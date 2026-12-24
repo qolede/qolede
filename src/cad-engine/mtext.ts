@@ -11,8 +11,7 @@
 //   ・\\ \{ \} は字、{ } は書式の範囲、\U+XXXX・\M+nXXXX・%%d などは decode に任せる
 //   書式は { } の中だけに効く (外へ出たら戻す)。段落の書式 (\p) は次の段落にも引き継ぐ。
 
-import { kernelsF64, openKernels, u16String } from '../common/kernels';   // 【追加 0.11121】
-import type { KernelsExports } from '../common/kernels';
+import { kernelsF64, KernelsSlot, u16String } from '../common/kernels';   // 【追加 0.11121】
 
 /** 字の書式。h・wf・trk は MTEXT の文字の高さ (40) に対する倍率で、obl は度 */
 export interface MtStyle {
@@ -45,7 +44,7 @@ export function defaultMtParaProps(): MtParaProps { return { indent: 0, left: 0,
  * (0.11114 までの読みは凍結した tests/unit/ref/mtext-ts.ts)。書式は変えるたびに新しい物 (前と同じ)。decodeCadTextCodes は部品の中で掛け、
  * ほかの decode はここで掛ける
  */
-let K: KernelsExports | null = null;
+const K = new KernelsSlot();
 const KEYS = ['h', 'wf', 'trk', 'obl', 'aci', 'rgb', 'font', 'bold', 'italic', 'ul', 'ol', 'st'] as const;
 const STACK_KIND = ['', '^', '/', '#'] as const;
 const TAB_KIND = ['l', 'c', 'r'] as const;
@@ -55,7 +54,7 @@ export function parseMtext(raw: string, decode: (s: string) => string = SAME, ba
   const st0: MtStyle = { ...defaultMtStyle(), ...(base || {}) };
   const mode = decode === SAME ? 0 : (decode as { inKernel?: boolean }).inKernel ? 1 : 2;
   const num = (v: unknown) => typeof v === 'number' ? v : NaN;   // 数でなければ NaN にする
-  const kk = (K ??= openKernels()), n = s.length, nb = Math.max(8, n * 2), p = kk.alloc8(nb) >>> 0;
+  const kk = K.take(), n = s.length, nb = Math.max(8, n * 2), p = kk.alloc8(nb) >>> 0;
   let F: Float64Array, S = '';
   try {
     const T = new Uint16Array(kk.memory.buffer, p, n);
@@ -67,7 +66,7 @@ export function parseMtext(raw: string, decode: (s: string) => string = SAME, ba
     F = kernelsF64(kk).slice();
     kk.f64_free();
   } finally { kk.free8(p, nb); }
-  if (kk.memory.buffer.byteLength > 32 << 20) K = null;
+  K.give(kk);
   const txt = (at: number, len: number) => { const t = S.slice(at, at + len); return mode === 2 ? unmark(decode(t)) : t; };   // 範囲の文字を取り出す (mode 2 は書き方の印も戻す)
   const styles: MtStyle[] = [st0], pps: MtParaProps[] = [defaultMtParaProps()], paras: MtPara[] = [];
   let cur: MtPara = null as unknown as MtPara;
