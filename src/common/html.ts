@@ -17,7 +17,7 @@ export type HtmlValue = string | number | null | undefined | SafeHtml | readonly
 //   写真 3 万枚の成果品を開くとき (写真ごとの属性の HTML) に 0.3 秒かかった (1/5〜1/6 に)。結果の文字は同じ
 const HTML_SPECIAL = /[&<>"']/, HTML_SPECIAL_ALL = /[&<>"']/g;
 const HTML_ENTITY: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-export function escapeHtml(str: unknown) {
+export function escapeHtml(str: unknown) {   // HTML の特殊文字を書き換える (文字列でなければ空)
   if (typeof str !== 'string') return '';
   return HTML_SPECIAL.test(str) ? str.replace(HTML_SPECIAL_ALL, c => HTML_ENTITY[c]) : str;
 }
@@ -45,7 +45,7 @@ export function htmlButton(label: string, title: string, onClick: () => void): H
 export function keepOwnKeys(el: EventTarget): void {
   el.addEventListener('keydown', e => { const k = (e as KeyboardEvent).key; if (k === 'Enter' || k === ' ') e.stopPropagation(); });
 }
-export function nameRowControls(root: ParentNode): void {
+export function nameRowControls(root: ParentNode): void {   // 設定の行の入力部品のうち名前の無いものに、行の見出しの文字を aria-label として付ける
   for (const r of root.querySelectorAll('.set-row')) {
     const name = (r.querySelector('.set-label')?.textContent || '').trim();
     if (!name) continue;
@@ -55,20 +55,20 @@ export function nameRowControls(root: ParentNode): void {
     }
   }
 }
-function piece(v: HtmlValue): string {
+function piece(v: HtmlValue): string {   // テンプレートの値 1 つを HTML の文字列にする (SafeHtml はそのまま)
   if (v === null || v === undefined) return '';
   if (v instanceof SafeHtml) return v.value;
   if (typeof v === 'number') return String(v);
   if (typeof v === 'string') return escapeHtml(v);
   return v.map(piece).join('');
 }
-export function html(strings: TemplateStringsArray, ...values: HtmlValue[]): SafeHtml {
+export function html(strings: TemplateStringsArray, ...values: HtmlValue[]): SafeHtml {   // テンプレートリテラルから安全な HTML を作る (値は書き換えて入れる)
   let s = strings[0];
   for (let i = 0; i < values.length; i++) s += piece(values[i]) + strings[i + 1];
   return new SafeHtml(s);
 }
 /** HTML としてそのまま差し込む。中身が安全だと分かっている所だけで使う */
 export function raw(s: string): SafeHtml { return new SafeHtml(s); }
-export function setHtml(el: Element, h: SafeHtml) {
+export function setHtml(el: Element, h: SafeHtml) {   // 要素の中身を SafeHtml にする
   el.innerHTML = h.value;
 }
