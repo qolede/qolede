@@ -32,7 +32,7 @@ type BoardJson = Omit<Board, 'terms'> & { terms: [string, string][] };
 function boardOf(j: BoardJson | null): Board | null {
   return j ? { ...j, terms: Object.fromEntries(j.terms) } : null;
 }
-const runJson = <T>(f: (k: import('./kernels').KernelsExports, put: (b: Uint8Array) => import('./kernels').Placed) => void): T =>
+const runJson = <T>(f: (k: import('./kernels').KernelsExports, put: (b: Uint8Array) => import('./kernels').Placed) => void): T =>   // 部品を呼び、答えの JSON を物にする
   withKernels((k, put) => { f(k, put); return JSON.parse(new TextDecoder().decode(takeResult(k))) as T; });
 
 /** XMP の文字から黒板の項目を読む。黒板の名前空間が無ければ null */
@@ -75,7 +75,7 @@ export function measureText(m: BoardMeasure): string {
   return s;
 }
 
-const norm = (s: string) => String(s || '').normalize('NFKC').replace(/\s+/g, '');
+const norm = (s: string) => String(s || '').normalize('NFKC').replace(/\s+/g, '');   // 全角・半角をそろえ、空白を除く
 /** 黒板と管理ファイル (PHOTO.XML) の項目の食い違い。両方に値があって違うものだけ */
 export function boardDiffs(terms: Record<string, string>, xml: (name: string) => string): { name: string; board: string; xml: string }[] {
   const out: { name: string; board: string; xml: string }[] = [];

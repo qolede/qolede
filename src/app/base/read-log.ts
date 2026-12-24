@@ -28,12 +28,12 @@ export const ReadLog = {
     }
     ReadLog.changed();
   },
-  clear() {
+  clear() {   // 知らせをすべて消す
     if (!ReadLog.entries.size) return;
     ReadLog.entries.clear();
     ReadLog.changed();
   },
-  counts() {
+  counts() {   // 知らせのあるファイルの数と、問題のある数
     let files = 0, problems = 0;
     for (const e of ReadLog.entries.values()) {
       // 【追加 0.867】形式の照合 (format) で問題でないもの (対象外・未確認) だけの記録は数えない。形式の集計の側で見る
@@ -44,5 +44,5 @@ export const ReadLog = {
     }
     return { files, problems };
   },
-  changed() { for (const f of ReadLog.listeners) { try { f(); } catch (e) { ignored('一覧の描き直しの失敗は記録に影響しない', e); } } }
+  changed() { for (const f of ReadLog.listeners) { try { f(); } catch (e) { ignored('一覧の描き直しの失敗は記録に影響しない', e); } } }   // 変わったことを知らせる
 };

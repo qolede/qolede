@@ -135,7 +135,7 @@ export class TinGl {
     }
     gl.bindVertexArray(null);
   }
-  dispose() {
+  dispose() {   // 描画をやめ、WebGL の物を放す
     if (this.raf) cancelAnimationFrame(this.raf);
     const gl = this.gl;
     if (gl) {
@@ -150,8 +150,8 @@ export class TinGl {
 
 // ---- 3D ----
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const norm = (a: Vec3): Vec3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];   // 外積
+const norm = (a: Vec3): Vec3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };   // 長さを 1 にしたベクトル (長さ 0 はそのまま)
 
 const VS3D = `#version 300 es
 in vec3 aPos;
@@ -262,8 +262,8 @@ export class Gl3d {
     this.ro.observe(view);
     this.bind();
   }
-  get ok() { return !!this.gl && !!this.progT && !!this.progF; }
-  measure() {
+  get ok() { return !!this.gl && !!this.progT && !!this.progF; }   // 描く用意ができているか
+  measure() {   // 欄の大きさを測る (小さすぎるときは前のまま)
     const r = this.view.getBoundingClientRect();
     if (r.width > 20 && r.height > 20) { this.W = r.width; this.H = r.height; }
   }
@@ -277,23 +277,23 @@ export class Gl3d {
     this.pitch = 0.8;
     this.schedule();
   }
-  setVex(v: number) {
+  setVex(v: number) {   // 高さの強調の倍率を替える (見る中心の高さも合わせる)
     const k = v / this.vex;
     this.target[2] *= k;
     this.vex = v;
     this.radius = Math.hypot(this.scene.box.w, this.scene.box.h, (this.scene.box.z1 - this.scene.box.z0) * v) / 2;
     this.schedule();
   }
-  zoomBy(f: number) { this.dist = Math.min(this.radius * 30, Math.max(this.radius * 0.02, this.dist / f)); this.schedule(); }
+  zoomBy(f: number) { this.dist = Math.min(this.radius * 30, Math.max(this.radius * 0.02, this.dist / f)); this.schedule(); }   // f 倍に近づく (近さと遠さに限りがある)
   /** 【追加 0.10814】ホイールの拡大縮小 (x・y はカーソルの CSS の画素)。ここでは真ん中に向けて。IfcGl はカーソルの所へ寄る */
   zoomAt(f: number, _x: number, _y: number) { this.zoomBy(f); }
   /** 【追加 0.10814】ドラッグで回す (向きの角の増し分)。IfcGl は押した所を中心に回す */
   orbit(dYaw: number, dPitch: number) { this.yaw += dYaw; this.pitch = Math.min(1.5, Math.max(0.05, this.pitch + dPitch)); this.schedule(); }
-  eye(): Vec3 {
+  eye(): Vec3 {   // 目の位置
     const cp = Math.cos(this.pitch);
     return [this.target[0] + this.dist * Math.sin(this.yaw) * cp, this.target[1] - this.dist * Math.cos(this.yaw) * cp, this.target[2] + this.dist * Math.sin(this.pitch)];
   }
-  pan(dx: number, dy: number) {
+  pan(dx: number, dy: number) {   // 見る中心を画面の上下左右に動かす
     const f = norm(sub(this.target, this.eye()));
     const r = norm(cross(f, [0, 0, 1]));
     const u = cross(r, f);
@@ -328,11 +328,11 @@ export class Gl3d {
     c.addEventListener('pointerup', up);
     c.addEventListener('pointercancel', up);
   }
-  schedule() {
+  schedule() {   // 次のコマで 1 度だけ描く
     if (this.raf || !this.ok) return;
     this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); });
   }
-  protected bgColor() {
+  protected bgColor() {   // 背景の色 (画面の配色 --view-panel から)
     const dark = getComputedStyle(this.view).getPropertyValue('--view-panel').trim();
     const bg = /^#([0-9a-f]{6})$/i.exec(dark);
     return bg ? [parseInt(bg[1].slice(0, 2), 16), parseInt(bg[1].slice(2, 4), 16), parseInt(bg[1].slice(4, 6), 16)].map(v => v / 255) : [0.12, 0.12, 0.12];
@@ -376,7 +376,7 @@ export class Gl3d {
     }
     gl.bindVertexArray(null);
   }
-  dispose() {
+  dispose() {   // 描画をやめ、WebGL の物を放す
     if (this.raf) cancelAnimationFrame(this.raf);
     if (this.ro) this.ro.disconnect();
     const gl = this.gl;
@@ -398,7 +398,7 @@ const R_MERC = 6378137;
 const MAP_CG_MAX = LANDXML_MAP_POINTS;   // 【追加 0.506】地図に載せる座標点の上限 (これを超えたら間引く。Leaflet の部品を点の数だけ作るため)
 // 経緯度を球のメルカトル図法の x・y (メートル) に
 const mercX = (lon: number) => R_MERC * lon * Math.PI / 180;
-const mercY = (lat: number) => R_MERC * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
+const mercY = (lat: number) => R_MERC * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));   // 緯度からメルカトル図法の y (m)
 
 // TIN を地図 (Leaflet) の上に半透明で重ねる
 export class MapOverlay {
@@ -519,14 +519,14 @@ export class MapOverlay {
     t.bringToBack();
     this.tile = t;
   }
-  setAlpha(a: number) { this.alpha = a; this.schedule(); }
-  fit() { if (this.map && this.bounds) this.map.fitBounds(this.bounds, { padding: [24, 24], maxZoom: 18 }); }
-  zoomBy(f: number) { if (this.map) { if (f > 1) this.map.zoomIn(); else this.map.zoomOut(); } }
-  schedule() {
+  setAlpha(a: number) { this.alpha = a; this.schedule(); }   // 面の透け具合を変える
+  fit() { if (this.map && this.bounds) this.map.fitBounds(this.bounds, { padding: [24, 24], maxZoom: 18 }); }   // 全体が入る大きさに合わせる
+  zoomBy(f: number) { if (this.map) { if (f > 1) this.map.zoomIn(); else this.map.zoomOut(); } }   // 地図を 1 段拡大・縮小する
+  schedule() {   // 次のコマで 1 度だけ描く
     if (this.raf || !this.tin) return;
     this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); });
   }
-  draw() {
+  draw() {   // 地図の今の範囲に合わせて面を描く
     const map = this.map, tg = this.tin;
     if (!map || !tg) return;
     const s = map.getSize();
@@ -535,7 +535,7 @@ export class MapOverlay {
     const k = 256 * 2 ** map.getZoom() / (2 * Math.PI * R_MERC);
     tg.render(cx, cy, k, s.x, s.y, this.alpha);
   }
-  dispose() {
+  dispose() {   // 描画をやめ、地図と WebGL の物を放す
     if (this.raf) cancelAnimationFrame(this.raf);
     if (this.ro) { this.ro.disconnect(); this.ro = null; }
     if (this.tin) { this.tin.dispose(); this.tin = null; }

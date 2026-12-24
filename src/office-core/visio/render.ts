@@ -24,7 +24,7 @@ function measure(text: string, font: string, size: number): number {
   for (const ch of text) w += /[\u2E80-\uFFEF]/.test(ch) ? size : size * 0.55;
   return w;
 }
-const fontCss = (r: DrawText['paras'][number]['runs'][number]) =>
+const fontCss = (r: DrawText['paras'][number]['runs'][number]) =>   // 文字の書体の CSS
   (r.italic ? 'italic ' : '') + (r.bold ? 'bold ' : '') + r.size.toFixed(2) + 'px ' + (r.font ? '"' + r.font.replace(/["\\]/g, '') + '",' : '') + FONT_FALLBACK;
 
 /** 段落を枠の幅で行に分ける (行 = 続きの並び) */

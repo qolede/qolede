@@ -14,7 +14,7 @@ const defaultFail = (s: string): never => { throw new FormatError('LZH の中身
 // rust/kernels/src/lzh.rs の Why の番号 (1 から) と同じ並び
 const REASONS = ['途中で終わっている', '符号の長さ', '符号表が余る', '空の符号表', '符号表が足りない', '符号', '記号の番号',
   '符号の長さの表の数', '0 の並び', '文字の表の数', '空の塊', '展開済みより前を指している', '長さを越える', '塊の残り', '本文が余る', '最後の詰め物'];
-const why = (st: number) => REASONS[st - 1] ?? ('番号 ' + st);
+const why = (st: number) => REASONS[st - 1] ?? ('番号 ' + st);   // 展開できない訳の字
 
 export function crc16(b: Uint8Array): number {   // LZH の CRC-16
   return withKernels((k, put) => { const d = put(b); return k.crc16(d.ptr, d.len) >>> 0; });

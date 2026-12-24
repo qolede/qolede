@@ -11,7 +11,7 @@ import { MESH_CUT_TRIS } from '../../../common/limits';
 
 let k: KernelsExports | null = null;
 let full = false;
-const post = (m: unknown, tr: Transferable[] = []) => (self as unknown as Worker).postMessage(m, tr);
+const post = (m: unknown, tr: Transferable[] = []) => (self as unknown as Worker).postMessage(m, tr);   // 本体へ知らせる
 /** 数の並びを部品のメモリーに置いて f を呼び、置いた所を放す */
 function withPut<T>(bufs: (ArrayBufferView | null)[], f: (ptrs: number[]) => T): T {
   const kk = k as KernelsExports, ptrs: number[] = [], lens: number[] = [];
@@ -23,7 +23,7 @@ function withPut<T>(bufs: (ArrayBufferView | null)[], f: (ptrs: number[]) => T):
   }
   try { return f(ptrs); } finally { ptrs.forEach((p, i) => { if (p) kk.free8(p, lens[i]); }); }
 }
-const take = <T extends Float32Array | Uint8Array>(C: new (b: ArrayBuffer, o: number, n: number) => T, i: number): T => {
+const take = <T extends Float32Array | Uint8Array>(C: new (b: ArrayBuffer, o: number, n: number) => T, i: number): T => {   // 部品の i 番目の答えの配列 (写し)
   const kk = k as KernelsExports;
   return new C(kk.memory.buffer, kk.mc_ptr(i) >>> 0, kk.mc_len(i) >>> 0).slice() as T;
 };

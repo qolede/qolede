@@ -30,7 +30,7 @@ export const DataOpen = {
     const box = own || (e.el.parentElement?.classList.contains('dt-k') ? e.el.parentElement : null);
     if (box) box.classList.add('dt-guide-on');
   },
-  isOpen(e: DataNode) { return !!e.el && e.el.getAttribute('aria-expanded') === 'true'; },
+  isOpen(e: DataNode) { return !!e.el && e.el.getAttribute('aria-expanded') === 'true'; },   // 行が開いているか
   toggle(e: DataNode) { DataOpen.setOpen(e, !DataOpen.isOpen(e)); },
   // 節を max まで数える。【追加 0.407】積むと max に届く枝は、子を作らずにそこで max を返す。
   //   0.406 までは子を push(...子) で一度に積んでいたので、子が 15 万件ほどあると引数の数の上限で投げていた
@@ -69,14 +69,14 @@ export const DataOpen = {
     if (budget <= 0) DataTreeState.note('大きいため、途中まで開きました');
     else if (deep) DataTreeState.note('深いため、' + DATA_TREE_OPEN_DEPTH + ' 段までを開きました');
   },
-  closeAll() {
+  closeAll() {   // 開いた行をすべて閉じる
     if (!DataTreeState.body) return;
     DataTreeState.body.querySelectorAll('.dt-n[aria-expanded="true"]').forEach(n => {
       const e = DataTreeState.entOf(n as HTMLElement);
       if (e) DataOpen.setOpen(e, false);
     });
   },
-  select(e: DataNode) {
+  select(e: DataNode) {   // 行を選ぶ
     if (DataTreeState.sel?.el) DataTreeState.sel.el.classList.remove('dt-sel');
     DataTreeState.sel = e;
     if (e.el) e.el.classList.add('dt-sel');

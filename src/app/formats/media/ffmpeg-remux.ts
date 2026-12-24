@@ -56,7 +56,7 @@ export class PosSink {
   private end = 0;
   private tailSize: number;
   constructor(tailSize = 16 << 20) { this.tailSize = tailSize; }
-  write(pos: number, d: Uint8Array): boolean {
+  write(pos: number, d: Uint8Array): boolean {   // 位置 pos に d を書く (書けなければ false)
     const n = d.length;
     let k = 0;
     while (k < n) {
@@ -90,7 +90,7 @@ export class PosSink {
     }
     return true;
   }
-  blob(type: string): Blob {
+  blob(type: string): Blob {   // 書いた物を 1 つの Blob にする
     const ps: BlobPart[] = [this.head.subarray(0, this.headLen) as Uint8Array<ArrayBuffer>, ...this.parts];
     if (this.tailStart >= 0) ps.push(this.tail.subarray(0, this.tailLen) as Uint8Array<ArrayBuffer>);
     return new Blob(ps, { type });
@@ -102,14 +102,14 @@ const EBADF = 8;
 function wasiStubs(get: () => WebAssembly.Memory) {   // 部品に渡す WASI の関数の代わり (get は部品のメモリーを返す)
   const dv = () => new DataView(get().buffer);
   return {
-    environ_sizes_get(cnt: number, size: number) { const d = dv(); d.setUint32(cnt, 0, true); d.setUint32(size, 0, true); return 0; },
-    environ_get() { return 0; },
-    clock_time_get(_id: number, _prec: bigint, out: number) { dv().setBigUint64(out, BigInt(Math.round(performance.now() * 1e6)), true); return 0; },
-    fd_write(_fd: number, iovs: number, n: number, nw: number) { const d = dv(); let t = 0; for (let i = 0; i < n; i++) t += d.getUint32(iovs + i * 8 + 4, true); d.setUint32(nw, t, true); return 0; },
-    fd_close() { return EBADF; }, fd_fdstat_get() { return EBADF; }, fd_fdstat_set_flags() { return EBADF; },
-    fd_prestat_get() { return EBADF; }, fd_prestat_dir_name() { return EBADF; }, fd_read() { return EBADF; }, fd_seek() { return EBADF; },
-    path_open() { return EBADF; }, poll_oneoff() { return 52; },
-    proc_exit(code: number) { throw new Error('FFmpeg の部品が止まりました (' + code + ')'); },
+    environ_sizes_get(cnt: number, size: number) { const d = dv(); d.setUint32(cnt, 0, true); d.setUint32(size, 0, true); return 0; },   // 環境変数は無い (0 個)
+    environ_get() { return 0; },   // 環境変数は無い
+    clock_time_get(_id: number, _prec: bigint, out: number) { dv().setBigUint64(out, BigInt(Math.round(performance.now() * 1e6)), true); return 0; },   // 今の時刻 (ナノ秒)
+    fd_write(_fd: number, iovs: number, n: number, nw: number) { const d = dv(); let t = 0; for (let i = 0; i < n; i++) t += d.getUint32(iovs + i * 8 + 4, true); d.setUint32(nw, t, true); return 0; },   // 文字の出力は捨て、書いたことにする
+    fd_close() { return EBADF; }, fd_fdstat_get() { return EBADF; }, fd_fdstat_set_flags() { return EBADF; },   // ファイルは使わせない
+    fd_prestat_get() { return EBADF; }, fd_prestat_dir_name() { return EBADF; }, fd_read() { return EBADF; }, fd_seek() { return EBADF; },   // ファイルは使わせない
+    path_open() { return EBADF; }, poll_oneoff() { return 52; },   // ファイルと待ちは使わせない
+    proc_exit(code: number) { throw new Error('FFmpeg の部品が止まりました (' + code + ')'); },   // 部品が終わろうとしたら誤りにする
   };
 }
 
@@ -148,7 +148,7 @@ async function audioTarget(playable: Playable): Promise<AudioTarget | null> {
   }
   return null;
 }
-const toU8 = (b: AllowSharedBufferSource) => b instanceof ArrayBuffer ? new Uint8Array(b) : new Uint8Array((b as ArrayBufferView).buffer, (b as ArrayBufferView).byteOffset, (b as ArrayBufferView).byteLength);
+const toU8 = (b: AllowSharedBufferSource) => b instanceof ArrayBuffer ? new Uint8Array(b) : new Uint8Array((b as ArrayBufferView).buffer, (b as ArrayBufferView).byteOffset, (b as ArrayBufferView).byteLength);   // バイト列として見る (写さない)
 /**
  * 符号化した音の頭 (AAC の AudioSpecificConfig・Opus の OpusHead)。MP4 の頭を書く前に要るので、同じ設定の符号化を無音で 1 回試して受け取る。
  * 受け取れなければ決まった値 (AAC-LC 48 kHz 2ch、Opus 2ch・先読み 312)
@@ -174,7 +174,7 @@ async function encoderHead(t: AudioTarget): Promise<Uint8Array> {
   return h;
 }
 
-const nextTask = () => new Promise<void>(r => setTimeout(r, 0));
+const nextTask = () => new Promise<void>(r => setTimeout(r, 0));   // ほかの処理に 1 度譲る
 
 /** 部品を 1 つ起こしたもの。read は入力を読む関数 (読まないなら null)、書き出しは sink へ */
 export interface FfInstance {
@@ -192,7 +192,7 @@ export async function ffInstance(mod: WebAssembly.Module, read: ((pos: number, n
   let mem: WebAssembly.Memory | null = null;
   let readErr: unknown = null;
   const env = {
-    qd_read(pos: number, p: number, n: number) {
+    qd_read(pos: number, p: number, n: number) {   // 部品に入力の pos から n バイトを渡す (無ければ -1)
       if (!read) return -1;
       try {
         const b = read(pos, n);
@@ -200,7 +200,7 @@ export async function ffInstance(mod: WebAssembly.Module, read: ((pos: number, n
         return b.length;
       } catch (e) { readErr = e; return -1; }
     },
-    qd_write(pos: number, p: number, n: number) { return sink.write(pos, new Uint8Array((mem as WebAssembly.Memory).buffer, p, n)) ? n : -1; },
+    qd_write(pos: number, p: number, n: number) { return sink.write(pos, new Uint8Array((mem as WebAssembly.Memory).buffer, p, n)) ? n : -1; },   // 部品の書いた n バイトを受け取る
   };
   const inst = await WebAssembly.instantiate(mod, { env, wasi_snapshot_preview1: wasiStubs(() => mem as WebAssembly.Memory) });
   const x = inst.exports as unknown as FfExports;
@@ -211,7 +211,7 @@ export async function ffInstance(mod: WebAssembly.Module, read: ((pos: number, n
   return {
     x, u8, cstr,
     why: () => cstr(x.qd_msg()) + (readErr ? ' / ' + String((readErr as Error)?.message || readErr) : ''),
-    withBytes<T>(b: Uint8Array, f: (p: number, n: number) => T): T {
+    withBytes<T>(b: Uint8Array, f: (p: number, n: number) => T): T {   // b を部品のメモリーに置いて f を呼び、終われば放す
       const p = x.qd_alloc(Math.max(1, b.length));
       if (!p) throw new Error('メモリーが足りません');
       try { u8().set(b, p); return f(p, b.length); } finally { x.qd_free(p); }

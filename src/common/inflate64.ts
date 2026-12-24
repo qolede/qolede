@@ -14,7 +14,7 @@
 import { FormatError } from './errors';
 import { takeResult, withKernels } from './kernels';
 
-const broken = () => new FormatError('ZIP 書庫の中身 (Deflate64) が壊れているか、途中で切れていて展開できません。');
+const broken = () => new FormatError('ZIP 書庫の中身 (Deflate64) が壊れているか、途中で切れていて展開できません。');   // Deflate64 の中身が壊れているときの誤り
 
 /**
  * Deflate64 (deflate64 = true) か Deflate を展開する。cap を超えたら、そこで止めて cap バイトまでを返す (呼ぶ側が超えたかを見る)

@@ -61,7 +61,7 @@ export const SoilTable = {
     }
     return m.kind === 'list' ? SoilTable.list(wrap, m) : SoilTable.sheet(wrap, m);
   },
-  headBox(pairs: [string, string][]) {
+  headBox(pairs: [string, string][]) {   // 名前と値の並びの欄を作る
     const box = htmlEl('div', 'sl-head');
     for (const [k, v] of pairs) {
       const d = htmlEl('div');
@@ -153,16 +153,16 @@ export const SoilTable = {
     }
     for (const k of b.blocks) SoilTable.block(parent, k, depth + 1);
   },
-  zoomBy(f: number) {
+  zoomBy(f: number) {   // 文字の大きさを変える (9〜32)
     const s = Math.round(SoilTable.fontSize * f);
     SoilTable.fontSize = Math.max(9, Math.min(32, s === SoilTable.fontSize ? s + (f > 1 ? 1 : -1) : s));
     if (SoilTable.wrap) SoilTable.wrap.style.fontSize = SoilTable.fontSize + 'px';
   },
-  fit() {
+  fit() {   // 文字の大きさを元に戻す
     SoilTable.fontSize = 13;
     if (SoilTable.wrap) SoilTable.wrap.style.fontSize = '13px';
   },
-  dispose() {
+  dispose() {   // 土質試験の表を片付ける
     if (SoilTable.host) SoilTable.host.classList.remove('md-map');
     SoilTable.host = null;
     SoilTable.wrap = null;

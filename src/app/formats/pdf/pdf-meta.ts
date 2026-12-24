@@ -23,16 +23,16 @@ import type { FileRec } from '../../base/file-rec';
 // 内蔵ビューワ内部は別オリジンの場合があり、loadを成功判定には使えない。
 export const NativePdf = {
   timer: null as ReturnType<typeof setTimeout> | null, WAIT_MS: 3000, CONFIRM_MS: 500, MAX_WAIT_MS: 30000,
-  stop() {
+  stop() {   // 見張りをやめて案内を消す
     clearTimeout(NativePdf.timer);
     NativePdf.timer = null;
     pageEl('native-pdf-help').hidden = true;
   },
-  help(message: string) {
+  help(message: string) {   // 案内を出す
     pageEl('native-pdf-message').textContent = message;
     pageEl('native-pdf-help').hidden = false;
   },
-  inspect(frame: HTMLIFrameElement) {
+  inspect(frame: HTMLIFrameElement) {   // 枠の中の様子 (ok 表示できた・loading・blank 空・unknown)
     try {
       const d = frame.contentDocument;
       if (!d) return 'unknown';

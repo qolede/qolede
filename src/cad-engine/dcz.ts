@@ -85,7 +85,7 @@ export interface DczMeta {
 interface Def { base: Point2D; ents: { t: number; rows: number; n: number; viaInsert?: boolean }[] }
 
 export const DczReader = {
-  isDcz(u8: Uint8Array): boolean {
+  isDcz(u8: Uint8Array): boolean {   // DynaCAD の .dcz の形か
     if (u8.length < 32) return false;
     let s = '';
     for (let i = 0; i < SIG.length; i++) s += String.fromCharCode(u8[i]);

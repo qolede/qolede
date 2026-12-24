@@ -8,7 +8,7 @@
 export class SafeHtml {
   readonly value: string;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
   constructor(value: string) { this.value = value;}
-  toString() { return this.value; }
+  toString() { return this.value; }   // HTML の字
 }
 export type HtmlValue = string | number | null | undefined | SafeHtml | readonly HtmlValue[];
 

@@ -18,7 +18,7 @@ export const FileHash = {
   // 【追加 0.898】流し読みの部品。初めて大きなファイルを計算するときに起こす
   // 【変更 0.1631】計算の芯 (kernels) を自分用に起こす。起こすのは同期 (組み立て済みの部品から作る)。失敗したら覚えず、次の頼みでやり直す
   wasm: null as Sha256Stream | null,
-  stream() {
+  stream() {   // SHA-256 の部品 (初めて使うときに起こす)
     return FileHash.wasm ??= sha256Stream();
   },
   /** 【追加 0.898】少しずつ読みながら計算する (HASH_MAX_BYTES を超えるファイル) */
@@ -46,7 +46,7 @@ export const FileHash = {
   // 丸ごと読む。大きいときは読んだ割合を知らせる。stopped が真になったら、読むのをやめて確保を捨てる (AbortError)
   /** 【追加 0.1632】やめたときの例外 (0.1631 までは read と streamDigest がそれぞれ作っていた) */
   quit: () => Object.assign(new Error('計算をやめました'), { name: 'AbortError' }),
-  async read(file: Blob, progress: (p: number) => void, stopped: () => boolean = () => false) {
+  async read(file: Blob, progress: (p: number) => void, stopped: () => boolean = () => false) {   // ファイルを読んでハッシュ値を求める (大きければ少しずつ)
     if (file.size < HASH_PROGRESS_BYTES || typeof file.stream !== 'function') {
       const u8 = new Uint8Array(await file.arrayBuffer());
       if (stopped()) throw FileHash.quit();
@@ -173,7 +173,7 @@ export const FileHash = {
       v.appendChild(s);
     }
   },
-  select(el: HTMLElement) {
+  select(el: HTMLElement) {   // 要素の字を選んだ状態にする
     try {
       const r = document.createRange();
       r.selectNodeContents(el);

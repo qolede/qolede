@@ -15,14 +15,14 @@ export const PhotoPair = {
   tone: null as HTMLElement | null,
   leftUrl: '',
   st: { L: { s: 1, x: 0, y: 0, w: 0, h: 0 } as PaneState, R: { s: 1, x: 0, y: 0, w: 0, h: 0 } as PaneState },
-  isOpen() { return !!PhotoPair.el && !PhotoPair.el.hidden; },
-  mainImg() { return document.getElementById('view-image') as HTMLImageElement | null; },
-  imageShown() {
+  isOpen() { return !!PhotoPair.el && !PhotoPair.el.hidden; },   // 写真の比べる欄が開いているか
+  mainImg() { return document.getElementById('view-image') as HTMLImageElement | null; },   // 右の表示の写真
+  imageShown() {   // 右に写真が表示されているか
     const v = PhotoPair.mainImg();
     return !!v && !!v.getAttribute('src') && v.style.display !== 'none' && getComputedStyle(v).display !== 'none' && v.naturalWidth > 0;
   },
-  toggle() { if (PhotoPair.isOpen()) PhotoPair.close(); else PhotoPair.open(); },
-  open() {
+  toggle() { if (PhotoPair.isOpen()) PhotoPair.close(); else PhotoPair.open(); },   // 比べる欄を開く・閉じる
+  open() {   // 今の写真を左に留めて比べる欄を開く
     if (!PhotoPair.el) return;
     if (!PhotoPair.imageShown()) { showToast('写真を表示してから押してください', 'warning'); return; }
     if (!PhotoPair.pin()) return;
@@ -30,7 +30,7 @@ export const PhotoPair = {
     PhotoPair.syncRight();
     PhotoPair.sync();
   },
-  close() {
+  close() {   // 比べる欄を閉じる
     if (!PhotoPair.el) return;
     PhotoPair.el.hidden = true;
     if (PhotoPair.leftUrl) { URL.revokeObjectURL(PhotoPair.leftUrl); PhotoPair.leftUrl = ''; }
@@ -38,11 +38,11 @@ export const PhotoPair = {
     (PhotoPair.el.querySelector('#pp-right img') as HTMLImageElement).removeAttribute('src');
     PhotoPair.sync();
   },
-  sync() {
+  sync() {   // ツールバーのボタンの見た目を開閉に合わせる
     const b = document.getElementById('tb-photo-pair');
     if (b) { b.setAttribute('aria-pressed', PhotoPair.isOpen() ? 'true' : 'false'); b.classList.toggle('active', PhotoPair.isOpen()); }
   },
-  nameOfCurrent() {
+  nameOfCurrent() {   // 今の写真の題名とファイル名
     const fd = AppState.files[AppState.currentIndex];
     return fd ? (fd.title ? fd.title + ' (' + fd.name + ')' : fd.name) : '';
   },
@@ -81,10 +81,10 @@ export const PhotoPair = {
     img.onload = () => { if (PhotoPair.sameSync()) PhotoPair.copyView('L', 'R'); else PhotoPair.fit('R'); };
     img.src = src;
   },
-  sameSync() { return (document.getElementById('pp-sync') as HTMLInputElement | null)?.checked !== false; },
-  paneOf(k: 'L' | 'R') { return PhotoPair.el!.querySelector(k === 'L' ? '#pp-left' : '#pp-right') as HTMLElement; },
-  imgOf(k: 'L' | 'R') { return PhotoPair.paneOf(k).querySelector('img') as HTMLImageElement; },
-  fit(k: 'L' | 'R') {
+  sameSync() { return (document.getElementById('pp-sync') as HTMLInputElement | null)?.checked !== false; },   // 左右を一緒に動かすか
+  paneOf(k: 'L' | 'R') { return PhotoPair.el!.querySelector(k === 'L' ? '#pp-left' : '#pp-right') as HTMLElement; },   // 左か右の枠
+  imgOf(k: 'L' | 'R') { return PhotoPair.paneOf(k).querySelector('img') as HTMLImageElement; },   // 左か右の写真
+  fit(k: 'L' | 'R') {   // 写真を枠に合わせる
     const p = PhotoPair.paneOf(k), img = PhotoPair.imgOf(k), st = PhotoPair.st[k];
     const W = p.clientWidth, H = p.clientHeight, w = img.naturalWidth, h = img.naturalHeight;
     if (!(W > 0 && H > 0 && w > 0 && h > 0)) return;
@@ -93,8 +93,8 @@ export const PhotoPair = {
     st.x = (W - w * st.s) / 2; st.y = (H - h * st.s) / 2;
     PhotoPair.apply(k);
   },
-  fitBoth() { PhotoPair.fit('L'); PhotoPair.fit('R'); },
-  apply(k: 'L' | 'R') {
+  fitBoth() { PhotoPair.fit('L'); PhotoPair.fit('R'); },   // 左右とも枠に合わせる
+  apply(k: 'L' | 'R') {   // 位置と倍率を写真に当てる
     const st = PhotoPair.st[k];
     PhotoPair.imgOf(k).style.transform = 'translate(' + st.x + 'px,' + st.y + 'px) scale(' + st.s + ')';
   },
@@ -107,7 +107,7 @@ export const PhotoPair = {
     b.s = a.s * r; b.x = a.x; b.y = a.y;
     PhotoPair.apply(to);
   },
-  zoomAt(k: 'L' | 'R', cx: number, cy: number, f: number) {
+  zoomAt(k: 'L' | 'R', cx: number, cy: number, f: number) {   // (cx, cy) を動かさずに f 倍に拡大する
     const st = PhotoPair.st[k];
     const ns = Math.max(0.02, Math.min(64, st.s * f)), g = ns / st.s;
     st.x = cx - (cx - st.x) * g; st.y = cy - (cy - st.y) * g; st.s = ns;
@@ -140,7 +140,7 @@ export const PhotoPair = {
   },
   // ---- 明るさ・コントラスト ----
   toneOpen() { return !!PhotoPair.tone && !PhotoPair.tone.hidden; },
-  toggleTone() {
+  toggleTone() {   // 明るさ・コントラストの欄を開く・閉じる
     if (!PhotoPair.tone) return;
     // 【変更 0.3752】閉じるとき、焦点が欄の中にあればボタンへ戻す (0.3751 までは隠した欄の中に焦点が残り、Tab で行き先が分からなくなった。K4)
     const had = PhotoPair.tone.contains(document.activeElement);
@@ -150,7 +150,7 @@ export const PhotoPair = {
     if (PhotoPair.toneOpen()) (pageEl('pt-bright') as HTMLInputElement).focus();
     else if (had && btn && !btn.hidden) btn.focus();
   },
-  applyTone() {
+  applyTone() {   // 明るさ・コントラストを写真に当てる
     const b = +(pageEl('pt-bright') as HTMLInputElement).value, c = +(pageEl('pt-contrast') as HTMLInputElement).value;
     pageEl('pt-bright-v').textContent = b + '%';
     pageEl('pt-contrast-v').textContent = c + '%';
@@ -160,7 +160,7 @@ export const PhotoPair = {
     const btn = document.getElementById('tb-photo-tone');
     if (btn) { btn.classList.toggle('tone-on', on); btn.title = '写真の明るさ・コントラスト (見るときだけ。写真は変えない)' + (on ? ' ・ いま 明るさ ' + b + '%・コントラスト ' + c + '%' : ''); }
   },
-  resetTone() {
+  resetTone() {   // 明るさ・コントラストを 100% に戻す
     (pageEl('pt-bright') as HTMLInputElement).value = '100';
     (pageEl('pt-contrast') as HTMLInputElement).value = '100';
     PhotoPair.applyTone();

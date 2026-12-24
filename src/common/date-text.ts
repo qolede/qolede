@@ -5,7 +5,7 @@
 //   ほかの分野を import しない (common の決まり)。世界時で書く所 (VFP の日時・GPS の時刻・DWG のユリウス日) は対象にしない。
 // =================================================================================================
 
-const pad2 = (n: number) => String(n).padStart(2, '0');
+const pad2 = (n: number) => String(n).padStart(2, '0');   // 2 桁の数の字
 
 /** 「2026-12-11」 (この PC の日付) */
 export function localDate(t: number | Date): string {

@@ -8,7 +8,7 @@ import { pageEl } from '../base/prelude';
 // 読むと読み合い (回り込み) が増えるので、<img> だけを扱うこのファイルに分けた
 // =================================================================================================
 export const ImageHold = {
-  get el() { return pageEl<HTMLImageElement>('view-image'); },
+  get el() { return pageEl<HTMLImageElement>('view-image'); },   // 写真を出す要素
   holding: 0,
   holdTimer: 0 as ReturnType<typeof setTimeout> | 0,
   // 【変更 0.463】薄くするときに「読み込み中: 次のファイル名」の札も出す (残した写真を新しいファイルと取り違えないため。
@@ -27,17 +27,17 @@ export const ImageHold = {
       b.hidden = false;
     }, 150);
   },
-  endHold() {
+  endHold() {   // 前の写真を薄く残すのをやめる
     ImageHold.holding = 0;
     clearTimeout(ImageHold.holdTimer);
     ImageHold.el.classList.remove('qd-pending');
     const b = document.getElementById('qd-loading-badge');
     if (b) b.hidden = true;
   },
-  isHolding() { return ImageHold.holding !== 0; },
+  isHolding() { return ImageHold.holding !== 0; },   // 次の写真を読み込んでいる間か
   /** 【追加 0.8421】直前の show で、見えない Image の展開 (decode) が失敗したか。呼ぶ側 (preview-strategies の imageMain) が <img> でも読めないかを確かめて理由を出す */
   decodeFailed: false,
-  async show(url: string, stale: () => boolean) {
+  async show(url: string, stale: () => boolean) {   // 写真を裏で開いてから替える
     const pre = new Image();
     pre.src = url;
     ImageHold.decodeFailed = false;

@@ -15,7 +15,7 @@ export function readerContext(alive?: () => boolean, progress?: (frac: number, i
   return {
     alive: alive || (() => true),
     progress: progress || (() => {}),
-    async yield() {
+    async yield() {   // 前に譲ってから間が空いていれば、画面に 1 度譲る
       if (performance.now() - last < intervalMs) return;
       await yieldToMain();
       last = performance.now();

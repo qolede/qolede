@@ -44,7 +44,7 @@ export const ShpEncoding = {
     const c = withKernels((k, put) => { const t = put(utf16Bytes(String(text || ''))); const r = k.shp_cpg(t.ptr, t.len / 2) ? allText(k) : null; k.text_free(); return r; });
     return c === null ? null : decoderName(c);
   },
-  label(enc: string): string {
+  label(enc: string): string {   // 文字コードの表示の名前
     return withKernels((k, put) => { const t = put(utf16Bytes(enc)); k.shp_enc_label(t.ptr, t.len / 2); const r = allText(k); k.text_free(); return r; });
   },
   /** 決めた文字コードと、その理由 */
@@ -175,7 +175,7 @@ export const Dbf = {
       return k.dbf_text_bytes(d.ptr, d.len, h.recordLen, fd.ptr, h.fields.length, h.hidden) === 1 ? rows : takeResult(k);
     });
   },
-  decodeNames(h: DbfHead, dec: TextDecoder) {
+  decodeNames(h: DbfHead, dec: TextDecoder) {   // 項目の名前を文字にする
     for (const f of h.fields) f.name = dec.decode(f.raw).trim() || '(名前なし)';
   },
   /** 1 行 (削除の印を含む recordLen バイト) を [項目名, 値] の並びにする */
@@ -295,8 +295,8 @@ export const ShpView = {
   PICK_PX: 6,               // 線・点を拾う距離 (画面の画素)
   seq: 0,
   installed: false,
-  find(fileData: FileRec, ext: string): FileRec | null { return ShpView.findSibling(fileData, ext); },
-  async text(r: FileRec | null, max = SHP_SIDE_HEAD_BYTES): Promise<string | null> {
+  find(fileData: FileRec, ext: string): FileRec | null { return ShpView.findSibling(fileData, ext); },   // 同じ名前で拡張子が ext のファイル
+  async text(r: FileRec | null, max = SHP_SIDE_HEAD_BYTES): Promise<string | null> {   // 横のファイルの頭を文字で読む (無ければ null)
     if (!r || !r.file) return null;
     const u8 = new Uint8Array(await r.file.slice(0, max).arrayBuffer());
     return new TextDecoder(sniffTextEncoding(u8)).decode(u8);
@@ -490,7 +490,7 @@ export const ShpView = {
     }
     ctx.restore();
   },
-  pathOf(ctx: CanvasRenderingContext2D, r: any, e: CadPolyline) {
+  pathOf(ctx: CanvasRenderingContext2D, r: any, e: CadPolyline) {   // 折れ線の道筋を画面の座標で作る
     const vs = e.vertices();
     vs.forEach((v, i) => { const p = r.toScreen(v.point.x, v.point.y); if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
     if (e.closed()) ctx.closePath();
@@ -529,12 +529,12 @@ export const ShpView = {
   s3: null as null | { st: ShpState; open: boolean; gl: Gl3d | null; hidden: [HTMLElement, string][]; key: ((e: KeyboardEvent) => void) | null; gen?: number },
   /** 【追加 0.977】3D を開く前に地図 (formats/geo/geo-overlay) を閉じる。地図の側が入れる (互いに隠した表示を覚え合って、閉じたあと両方が出ていた) */
   beforeOpen3d: null as null | (() => void),
-  offer3d(_r: any, st: ShpState) {
+  offer3d(_r: any, st: ShpState) {   // 3D にできる図形の用意をする
     ShpView.dispose3d();
     ShpView.s3 = { st, open: false, gl: null, hidden: [], key: null };
     ShpView.sync3dButton();
   },
-  sync3dButton() {
+  sync3dButton() {   // 3D のボタンを今の状態に合わせる
     const b = document.getElementById('tb-shp-3d');
     if (!b) return;
     const s3 = ShpView.s3;
@@ -543,7 +543,7 @@ export const ShpView = {
     b.setAttribute('aria-pressed', String(!!s3?.open));
     b.title = s3?.open ? '3D を閉じて元の図に戻る (Esc)' : 'Z (高さ) を持つ Shapefile を立体で見る';
   },
-  toggle3d() { const s3 = ShpView.s3; if (!s3) return; if (s3.open) ShpView.close3d(); else void ShpView.open3d(); },
+  toggle3d() { const s3 = ShpView.s3; if (!s3) return; if (s3.open) ShpView.close3d(); else void ShpView.open3d(); },   // 3D の表示を開く・閉じる
   /** read3d の結果から Gl3d の場面を作る (DOM に触れない。試験から呼ぶ)。経緯度なら m に直す */
   scene3d(d: { lines: number[][][]; tris: number[][]; pts: number[][] }, geographic: boolean): Scene | null {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -619,7 +619,7 @@ export const ShpView = {
       info.textContent = '3D を描けませんでした (' + ((e as Error).message || e) + ')';
     }
   },
-  close3d() {
+  close3d() {   // 3D の表示を閉じる
     const s3 = ShpView.s3;
     if (!s3 || !s3.open) return;
     s3.open = false;
@@ -646,7 +646,7 @@ export const ShpView = {
     }
     ShpView.sync3dButton();
   },
-  findSibling(fileData: FileRec, ext: string): FileRec | null {
+  findSibling(fileData: FileRec, ext: string): FileRec | null {   // 同じフォルダーの、同じ名前で拡張子が ext のファイル (無ければ null)
     const dir = fileData.id.slice(0, fileData.id.lastIndexOf('/') + 1);
     const base = fileData.name.toLowerCase().replace(/\.[^.]*$/, '');
     for (const i of AppState.fileNameAll.get(base + '.' + ext) || []) {

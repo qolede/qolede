@@ -16,7 +16,7 @@ const PdfFactsRunner = {
   seq: 0,
   waits: new Map<number, (r: { ok: boolean; facts?: ScanFacts | null; message?: string }) => void>(),
   idle: 0 as ReturnType<typeof setTimeout> | 0,
-  stop() {
+  stop() {   // Worker を止める
     const w = PdfFactsRunner.worker;
     PdfFactsRunner.worker = null;
     if (w) w.terminate();
@@ -48,7 +48,7 @@ const PdfFactsRunner = {
     }
     return PdfFactsRunner.worker;
   },
-  async run(file: Blob): Promise<PdfFacts | null> {
+  async run(file: Blob): Promise<PdfFacts | null> {   // Worker で PDF を調べる (使えなければこの場で)
     const w = PdfFactsRunner.start();
     if (w) {
       if (PdfFactsRunner.idle) clearTimeout(PdfFactsRunner.idle);
@@ -77,7 +77,7 @@ export const PdfFacts = {
   //   (10 MB の PDF 10 本の成果品で合計 0.75 秒)。Worker を起こせないとき (試験など) や Worker が落ちたときは本体で今までどおり読む。
   //   同じファイルを同時に調べるときは 1 回にまとめる (pending)
   pending: new WeakMap<Blob, Promise<PdfFacts | null>>(),
-  async inspect(file: Blob): Promise<PdfFacts | null> {
+  async inspect(file: Blob): Promise<PdfFacts | null> {   // PDF を調べる (結果はファイルごとに覚える)
     if (PdfFacts.cache.has(file)) return PdfFacts.cache.get(file) || null;
     let p = PdfFacts.pending.get(file);
     if (!p) {
@@ -104,7 +104,7 @@ export const PdfFacts = {
   // 【変更 0.9462】中身は rust/kernels の pdf_page_size (pdf-facts-scan の pageSizeBytes) に移した。0.9461 までの TypeScript は
   //   tests/unit/ref/pdf-page-size-ts.ts。ここは文字列を渡す入口 (試験で直接呼ぶ)。字のバイトへの直し方は scanPdfFacts と同じ
   pageSizeOf(s: string): { w: number; h: number } | null { return pageSizeBytes(stringBytes(s)); },
-  async firstPageSize(file: Blob): Promise<{ w: number; h: number } | null> {
+  async firstPageSize(file: Blob): Promise<{ w: number; h: number } | null> {   // 1 ページ目の大きさ (先頭と末尾だけを読む。分からなければ null)
     try {
       // 【変更 0.9462】文字にせずバイトのまま部品 (pdf_page_size) に渡す。先頭と末尾は改行のバイトでつなぐ (0.9461 までの文字のつなぎ方と同じ)
       const head = new Uint8Array(await file.slice(0, PdfFacts.PAGE_HEAD_BYTES).arrayBuffer());

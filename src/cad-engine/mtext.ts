@@ -29,8 +29,8 @@ export type MtItem =
   | { k: 'stack'; a: string; b: string; kind: '' | '^' | '/' | '#'; st: MtStyle };
 export interface MtPara { props: MtParaProps; items: MtItem[]; column: boolean; }   // column: 段の区切り (\N) の後の段落
 
-const unmark = (t: string) => /[\uFDD0-\uFDD2]/.test(t) ? t.replace(/[\uFDD0-\uFDD2]/g, c => (c === '\uFDD0' ? '\\' : c === '\uFDD1' ? '{' : '}')) : t;
-const SAME = (s: string) => s;
+const unmark = (t: string) => /[\uFDD0-\uFDD2]/.test(t) ? t.replace(/[\uFDD0-\uFDD2]/g, c => (c === '\uFDD0' ? '\\' : c === '\uFDD1' ? '{' : '}')) : t;   // 仮の字を \・{・} に戻す
+const SAME = (s: string) => s;   // そのまま返す
 
 export function defaultMtStyle(): MtStyle {   // MTEXT の書式の初めの値
   return { h: 1, wf: 1, obl: 0, trk: 1, aci: null, rgb: null, font: '', bold: false, italic: false, ul: false, ol: false, st: false };

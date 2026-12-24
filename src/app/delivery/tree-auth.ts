@@ -68,7 +68,7 @@ export const TreeAuth = {
   // ここから写真を調べることはしない (数えるために読むと、CD やネットワークのフォルダで重い)。
   // 押すと NG・一部未照合だけの一覧を開く (shell/start が AuthList.openNg を繋ぐ)
   _sumFrame: 0,
-  summary() {
+  summary() {   // 調べた写真・NG・一部だけの数
     const s = { total: 0, checked: 0, ng: 0, part: 0 };
     // 対象外 (J-COMSIA 方式の値が無い普通の写真) は数に入れない (分母からも外す)
     for (const file of TreeAuth.idsOf.keys()) {
@@ -109,8 +109,8 @@ export const TreeAuth = {
         ' 枚は数に入りません。J-COMSIA 方式の値が無い対象外の写真は、調べた後は数から外します)。押すと一覧を開き、まだの写真も調べます';
     });
   },
-  alive(g: number, ds: number) { return g === TreeAuth.gen && ds === AppState.datasetGeneration && TreeAuth.mode === 'auto'; },
-  idle() {
+  alive(g: number, ds: number) { return g === TreeAuth.gen && ds === AppState.datasetGeneration && TreeAuth.mode === 'auto'; },   // 調べ続けてよいか (別の成果品を開いた・やめたなら false)
+  idle() {   // 手の空くのを待つ (0.3 秒まで)
     return new Promise<void>((res) => {
       if ((window as Partial<Window>).requestIdleCallback) requestIdleCallback(() => res(), { timeout: 300 });
       else setTimeout(res, 0);
@@ -150,7 +150,7 @@ export const TreeAuth = {
       if (r && /^ng/.test(r.status)) for (let p = n.parent; p >= 0; p = nodes[p].parent) nodes[p].authNg!++;
     });
   },
-  badgeHtml(n: TreeNode) {
+  badgeHtml(n: TreeNode) {   // ツリーの行に付ける信憑性の印の HTML
     if (n.hasKids || n.isFolder || n.isGroup) {
       return n.authNg ? '<span class="tree-auth ng" title="この下に信憑性確認・改ざん検知が NG の写真が ' + n.authNg + ' 枚あります">NG ' + n.authNg + '</span>' : '';
     }

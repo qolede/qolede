@@ -13,10 +13,10 @@ import { installTapPick, layerShown, selectionStyle } from './geo-pick';   // �
 
 // 【修正 0.966】Math.min(...配列) は点が十数万を超えると引数が多すぎて RangeError になり、図も出なくなる。1 つずつ比べる
 const arrMin = (a: number[]) => { let m = Infinity; for (const x of a) if (x < m) m = x; return m; };
-const arrMax = (a: number[]) => { let m = -Infinity; for (const x of a) if (x > m) m = x; return m; };
+const arrMax = (a: number[]) => { let m = -Infinity; for (const x of a) if (x > m) m = x; return m; };   // いちばん大きい数
 
-const row = (tag: string, val: string, cls = '') => '<div class="attr-row' + (cls ? ' ' + cls : '') + '"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';
-const f3 = (v: number) => v.toLocaleString('ja-JP', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+const row = (tag: string, val: string, cls = '') => '<div class="attr-row' + (cls ? ' ' + cls : '') + '"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';   // 属性の行の HTML
+const f3 = (v: number) => v.toLocaleString('ja-JP', { minimumFractionDigits: 3, maximumFractionDigits: 3 });   // 小数 3 桁の数の字
 /** 現場名の、読めない制御文字を除く */
 const clean = (s: string) => s.replace(/[\u0000-\u001f\u007f]/g, '').trim();
 
@@ -89,7 +89,7 @@ export const SimaView = {
     SimaView.install(renderer.canvas);
     return h;
   },
-  install(canvas: HTMLCanvasElement | null) {
+  install(canvas: HTMLCanvasElement | null) {   // 図面の押したときの操作を用意する (1 度だけ)
     if (SimaView.installed || !canvas) return;
     SimaView.installed = true;
     installTapPick(canvas, r => !!r.simaState, (r, sx, sy) => {   // 【変更 0.1733】押したことを拾うのは geo-pick に

@@ -178,7 +178,7 @@ export class IfcModel {
     if (/^IFC(REL|PROPERTY|ELEMENTQUANTITY|PROJECTLIBRARY|PERMEABLECOVERINGPROPERTIES|DOORLININGPROPERTIES|DOORPANELPROPERTIES|WINDOWLININGPROPERTIES|WINDOWPANELPROPERTIES)|(TYPE|STYLE|TEMPLATE|PROPERTIES)$/.test(e.type)) return false;
     return /^\s*'[0-9A-Za-z_$]{22}'/.test(e.raw);
   }
-  private addUnit(id: number) {
+  private addUnit(id: number) {   // 単位の定義を読んで覚える
     const e = this.ents.get(id);
     if (!e) return;
     const a = this.args(id);
@@ -191,7 +191,7 @@ export class IfcModel {
       if (ks) this.units.set(ks, String(a[2] ?? ''));
     }
   }
-  args(id: number): IfcVal[] {
+  args(id: number): IfcVal[] {   // 実体 id の引数 (初めて見るときに分ける)
     const e = this.ents.get(id);
     if (!e) return [];
     if (!e.args) e.args = parseIfcArgs(e.raw);
@@ -208,9 +208,9 @@ export class IfcModel {
     }
     return out;
   }
-  kids(id: number) { return this.kidsOf.get(id) || []; }
-  type(id: number) { return this.ents.get(id)?.type || ''; }
-  name(id: number) {
+  kids(id: number) { return this.kidsOf.get(id) || []; }   // 子の番号
+  type(id: number) { return this.ents.get(id)?.type || ''; }   // 種類の名前 (無ければ空)
+  name(id: number) {   // 名前 (無ければ空)
     const a = this.args(id);
     const nm = a[2];
     return typeof nm === 'string' && nm ? nm : '';
@@ -221,14 +221,14 @@ export class IfcModel {
     const n = this.name(id);
     return n || (typeof this.args(id)[3] === 'string' ? String(this.args(id)[3]) : '') || ifcTypeName(t);
   }
-  globalId(id: number) { const g = this.args(id)[0]; return typeof g === 'string' ? g : ''; }
-  pathOf(id: number) {
+  globalId(id: number) { const g = this.args(id)[0]; return typeof g === 'string' ? g : ''; }   // GlobalId (無ければ空)
+  pathOf(id: number) {   // 根から id までの番号の並び
     const out = [id];
     const seen = new Set([id]);
     for (let p = this.parent.get(id); p !== undefined && !seen.has(p); p = this.parent.get(p)) { out.unshift(p); seen.add(p); }
     return out;
   }
-  unitOf(kind: string) { return this.units.get(kind) || ''; }
+  unitOf(kind: string) { return this.units.get(kind) || ''; }   // 量の種類の単位の字 (無ければ空)
   /** 検索の相手の文字 (名前・種類・GlobalId・タグ) */
   searchText(id: number) {
     const a = this.args(id), t = this.type(id);
@@ -374,7 +374,7 @@ export class IfcModel {
       if (d < 8 && Array.isArray(a[3])) for (const x of a[3]) { const r = refOf(x); if (r !== null) this.propertyRows(r, rows, d + 1); }
     } else if (ty) rows.push({ name: nm, value: '(' + ifcTypeName(ty) + ')' });
   }
-  private namedUnit(v: unknown) {
+  private namedUnit(v: unknown) {   // 単位の定義の字
     const r = refOf(v);
     if (r === null) return '';
     const a = this.args(r), ty = this.type(r);
@@ -384,7 +384,7 @@ export class IfcModel {
     if (ty === 'IFCCONTEXTDEPENDENTUNIT') return ifcValueText(a[2]);
     return '';
   }
-  private measureUnit(v: unknown) {
+  private measureUnit(v: unknown) {   // 値の型から単位の字を決める
     if (v && typeof v === 'object' && 'ty' in v) { const k = MEASURE_UNIT[(v as { ty: string }).ty]; return k ? this.unitOf(k) : ''; }
     return '';
   }

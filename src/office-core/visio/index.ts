@@ -25,7 +25,7 @@ function thumbPage(bytes: Uint8Array, kind: string, name: string): DrawPage {
 function visioDoc(format: string, info: DocProps, vinfo: VisioInfo, names: string[], pages: (() => DrawPage)[], notes: string[], urls: OfficeUrls, destroy: () => void) {
   return {
     kind: 'word', format, info, pages: 0, visio: vinfo, destroy,
-    async render(host: HTMLElement, o?: { stale?: () => boolean }) {
+    async render(host: HTMLElement, o?: { stale?: () => boolean }) {   // ページを描く
       const out = await renderVisio(pages, names, host, urls, notes, o?.stale);
       this.pages = out.length;
       return out;

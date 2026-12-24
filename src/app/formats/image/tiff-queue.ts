@@ -36,8 +36,8 @@ import { bigLimitOf } from '../../base/big-limit';   // 【追加 0.2871】
 // 窓で描く経路 (shell/preview-strategies の TiffPane) は PdfPane の側で分かるので、ここには入れない
 export const TiffRoute = {
   map: new WeakMap<Blob, 'pdfium' | 'self'>(),
-  set(file: Blob, r: 'pdfium' | 'self') { TiffRoute.map.set(file, r); },
-  get(file: Blob) { return TiffRoute.map.get(file); }
+  set(file: Blob, r: 'pdfium' | 'self') { TiffRoute.map.set(file, r); },   // 描いた経路を覚える
+  get(file: Blob) { return TiffRoute.map.get(file); }   // 描いた経路 (まだなら undefined)
 };
 // 【追加 0.870】PC のメモリー量 (navigator.deviceMemory。GB)。分からなければ 8 GB とみなす
 function tiffDeviceGb() {
@@ -80,7 +80,7 @@ export interface TiffPageResult { url: string; pageCount: number; pageIndex: num
 interface TiffTask { file: Blob; pageIndex: number; options: TiffDecodeOpts; resolve: (r: TiffPageResult) => void; reject: (e: any) => void; }
 const TiffQueue = {
   pending: [] as TiffTask[], busy: false,
-  async pump() {
+  async pump() {   // 列を順に進める (同時に 1 つだけ)
     if (TiffQueue.busy) return;
     TiffQueue.busy = true;
     try {

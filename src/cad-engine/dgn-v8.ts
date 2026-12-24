@@ -83,9 +83,9 @@ class DgnV8Reader extends DgnReplay {
   shared = 0; dims = 0; hidden = 0; badTags = 0;
   dim = '';
 
-  static parse(buffer: ArrayBuffer) { return new DgnV8Reader().read(new Uint8Array(buffer)); }
+  static parse(buffer: ArrayBuffer) { return new DgnV8Reader().read(new Uint8Array(buffer)); }   // DGN V8 を読んで図面にする
 
-  read(u8: Uint8Array) {
+  read(u8: Uint8Array) {   // 部品で読み、レイヤ・ブロック・図形を作る
     const ids = new Map<string, number>();
     const { st, t, pool } = withKernels((k: KernelsExports, put) => {
       // 名前は文字にして比べる (同じ文字になる別のバイト列は同じ名前)。空の名前は -1 (名前が無いのと同じ)
@@ -143,7 +143,7 @@ class DgnV8Reader extends DgnReplay {
     return doc;
   }
 
-  props(lv: number, color: number, style: number, weight: number) {
+  props(lv: number, color: number, style: number, weight: number) {   // レイヤ・色・線種・太さから属性を作る (同じ組み合わせは使い回す)
     const level = this.levels.get(lv);
     const name = level?.name ? level.name : 'Lv' + lv;
     const key = name + '|' + color + '|' + style + '|' + weight;
@@ -156,9 +156,9 @@ class DgnV8Reader extends DgnReplay {
     }
     return p;
   }
-  decode(raw: Uint8Array) { return decodeDgn8Text(raw); }
-  textDeg(rot: number) { return rot * 180 / Math.PI; }
-  frameLabel(kind: number, a: number, _b: number, name: Uint8Array | null) {
+  decode(raw: Uint8Array) { return decodeDgn8Text(raw); }   // 文字のバイト列を字にする
+  textDeg(rot: number) { return rot * 180 / Math.PI; }   // 文字の角度 (V8 はラジアンなので度に直す)
+  frameLabel(kind: number, a: number, _b: number, name: Uint8Array | null) {   // 読めなかった組の呼び名
     switch (kind) {
       case 3: return 'DGN V8 型 ' + a;
       case 4: return 'DGN V8 共有セル ' + this.defNames[a];
@@ -175,7 +175,7 @@ class DgnV8Reader extends DgnReplay {
     this.fillTarget = null;
     this.cache = new Map();   // 属性はモデルごとに作り直す (0.9420 までのモデルごとの読み手と同じ)
   }
-  extra(op: number, dead: boolean) {
+  extra(op: number, dead: boolean) {   // V8 だけの記録を読む
     const n = () => this.n();
     switch (op) {
       case DGN_OP.TAG: {
@@ -250,7 +250,7 @@ class DgnV8Reader extends DgnReplay {
       default: throw new Error('DGN V8 の手順が分かりません: ' + op);
     }
   }
-  extraSkip(op: number) {
+  extraSkip(op: number) {   // V8 だけの記録を読み飛ばす
     const n = () => this.t[this.i++];
     const by = () => { this.i += 2; };
     switch (op) {
@@ -280,12 +280,12 @@ function dimTexts(runsRaw: Uint8Array[], tailRaw: Uint8Array[]): { upper: string
 
 /** 入口。先頭のバイトで V7 2D・3D・V8 を見分ける */
 export class DgnReader {
-  static kind(u8: Uint8Array): 'V7 2D' | 'V7 3D' | 'V8' | '' {
+  static kind(u8: Uint8Array): 'V7 2D' | 'V7 3D' | 'V8' | '' {   // 頭のバイトから DGN の版を見分ける (DGN でなければ空)
     if (u8.length >= 4 && (u8[0] === 0x08 || u8[0] === 0xc8) && u8[1] === 0x09 && u8[2] === 0xfe && u8[3] === 0x02) return u8[0] === 0x08 ? 'V7 2D' : 'V7 3D';
     if (u8.length >= 8 && u8[0] === 0xd0 && u8[1] === 0xcf && u8[2] === 0x11 && u8[3] === 0xe0) return 'V8';
     return '';
   }
-  static async parse(buffer: ArrayBuffer, _fileName: string | null = null) {
+  static async parse(buffer: ArrayBuffer, _fileName: string | null = null) {   // 版に合う読み手で DGN を読む
     const kind = DgnReader.kind(new Uint8Array(buffer, 0, Math.min(8, buffer.byteLength)));
     if (kind === 'V8') return DgnV8Reader.parse(buffer);   // 【追加 0.592】
     if (!kind) throw new FormatError('DGN の形ではありません。');

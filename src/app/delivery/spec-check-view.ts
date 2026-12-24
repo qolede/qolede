@@ -240,7 +240,7 @@ export const SpecCheck = {
     out.push(...pdfFindings(pdfs));
     return out;
   },
-  update() {
+  update() {   // 簡易整合確認のボタンを書き直す
     const b = document.getElementById('sb-spec');
     if (!b) return;
     const c = SpecCheck.counts;
@@ -252,13 +252,13 @@ export const SpecCheck = {
     b.classList.toggle('sb-spec-bad', c.error > 0);
     b.title = '電子納品要領に沿っているかを、管理ファイル・DTD・ファイル名から軽く確かめた結果です (公式の電子納品チェックシステムの代わりではありません)。押すと一覧を開きます';
   },
-  init(open: () => void) {
+  init(open: () => void) {   // 簡易整合確認のボタンを用意する
     const b = document.getElementById('sb-spec');
     if (!b) return;
     b.addEventListener('click', open);
     keepOwnKeys(b);
   },
-  reset() {
+  reset() {   // 別の成果品を開くとき、結果を消す
     SpecCheck.gen++;
     SpecCheck.scanned = [];   // 【追加 0.993】
     SpecCheck.counts = { error: 0, warn: 0, files: 0, running: false, ran: false };

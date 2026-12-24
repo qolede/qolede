@@ -33,8 +33,8 @@ export class MeshTools {
       this.fail(String((e as Error)?.message || e));
     }
   }
-  get ok() { return !!this.w && !this.broken; }
-  private fail(why: string, quiet = false) {
+  get ok() { return !!this.w && !this.broken; }   // 計算の Worker が使えるか
+  private fail(why: string, quiet = false) {   // Worker を使えないものとして印を付ける
     this.broken = why || 'エラー';
     if (!quiet) console.warn('3D の形の計算:', why);
     this.cutDone?.(null); this.cutDone = null;
@@ -57,7 +57,7 @@ export class MeshTools {
     if (this.busy) { this.next?.done(null); this.next = req; return; }
     this.send(req);
   }
-  private send(r: CutReq) {
+  private send(r: CutReq) {   // 切り口の計算を頼む
     this.busy = true;
     this.cutDone = r.done;
     this.w?.postMessage({ t: 'cut', seq: ++this.seq, planes: r.planes, flags: r.flags, caps: r.caps }, [r.planes.buffer, r.flags.buffer]);
@@ -86,7 +86,7 @@ export class MeshTools {
       if (n) this.send(n);
     }
   }
-  dispose() {
+  dispose() {   // Worker を止める
     this.w?.terminate();
     this.w = null;
     this.fail('閉じた', true);

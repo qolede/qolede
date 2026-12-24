@@ -36,7 +36,7 @@ export class DxfBinCode implements DxfCode {
   declare code: number;
   declare bin: Uint8Array;
   constructor(code: number, bin: Uint8Array) { this.code = code; this.bin = bin; }
-  get value(): string {
+  get value(): string {   // 2 進の値の 16 進の字
     const h: string[] = new Array(this.bin.length);
     for (let i = 0; i < h.length; i++) h[i] = HEX2[this.bin[i]];
     return h.join('');
@@ -788,7 +788,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (!gc) return "";
     return gc.value.replace(/[\r\n]+$/, '') === " " ? " " : gc.value.trim();
   }
-  static getStr(codes: DxfCode[], code: number, def: string): string {
+  static getStr(codes: DxfCode[], code: number, def: string): string {   // 群コード code の最初の値 (無ければ def)
     for (const gc of codes)
       if (gc.code === code) return gc.value.trim();
     return def;

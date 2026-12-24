@@ -42,8 +42,8 @@ export class PieceSet {
     this.ents.push(e);
     this.n++;
   }
-  seg(e: CadEntity, ax: number, ay: number, bx: number, by: number, f: number, flag = 0) { this.push(e, PIECE_SEG, ax, ay, bx, by, 0, f, flag); }
-  arc(e: CadEntity, cx: number, cy: number, r: number, a0: number, sw: number, f: number, flag = 0) {
+  seg(e: CadEntity, ax: number, ay: number, bx: number, by: number, f: number, flag = 0) { this.push(e, PIECE_SEG, ax, ay, bx, by, 0, f, flag); }   // 線分を足す
+  arc(e: CadEntity, cx: number, cy: number, r: number, a0: number, sw: number, f: number, flag = 0) {   // 円弧を足す (回る角は 1 周まで)
     if (!(r > 0)) return;
     this.push(e, PIECE_ARC, cx, cy, r, a0, Math.max(-TAU, Math.min(TAU, sw)), f, flag);
   }
@@ -52,9 +52,9 @@ export class PieceSet {
     for (let i = 1; i < pts.length; i++) this.seg(e, pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y, f, flag);
     if (closed && pts.length > 2) this.seg(e, pts[pts.length - 1].x, pts[pts.length - 1].y, pts[0].x, pts[0].y, f, flag);
   }
-  kind(i: number) { return this.d[i * PIECE_STRIDE]; }
-  flag(i: number) { return this.d[i * PIECE_STRIDE + 7]; }
-  factor(i: number) { return this.d[i * PIECE_STRIDE + 6]; }
+  kind(i: number) { return this.d[i * PIECE_STRIDE]; }   // i 番目の部品の種類
+  flag(i: number) { return this.d[i * PIECE_STRIDE + 7]; }   // i 番目の部品の印
+  factor(i: number) { return this.d[i * PIECE_STRIDE + 6]; }   // i 番目の部品の倍率
 }
 
 /** 点 (px, py) と線分 a–b の離れ。【変更 0.1733】export (0.1732 までは sxf-attr-pick・地図の DM と Shapefile の表示に同じ式が写してあった)。
@@ -265,7 +265,7 @@ function weightText(w: number, layer: CadLayer | null): string {   // 線幅を�
   if (w === EntityProperties.LW_DEFAULT || w < 0) return '既定の線幅';
   return w.toFixed(2) + ' mm';
 }
-const deg = (a: number) => (Math.round(a * 1000) / 1000).toLocaleString('ja-JP', { maximumFractionDigits: 3 }) + '°';
+const deg = (a: number) => (Math.round(a * 1000) / 1000).toLocaleString('ja-JP', { maximumFractionDigits: 3 }) + '°';   // 角度の字 (小数 3 桁まで)
 /** 折れ線の長さ (ふくらみの円弧も) と、閉じていれば面積 (ふくらみの弓形も足し引きする)。図面の単位 (【変更 0.10714】Rust の poly_measure) */
 export function polylineMeasure(e: CadPolyline): { len: number; area: number | null } {
   const vs = e.vertices(), n = vs.length, v = new Float64Array(n * 3);

@@ -4,7 +4,7 @@
 //   上の 1 バイトは見ない (配色の番号などかを見分けるのは呼ぶ側)。ほかの分野を import しない (common の決まり)。
 // =================================================================================================
 
-const hex2 = (v: number) => v.toString(16).padStart(2, '0');
+const hex2 = (v: number) => v.toString(16).padStart(2, '0');   // 2 桁の 16 進の字
 
 /** 0x00BBGGRR → #rrggbb */
 export function colorrefHex(c: number): string {

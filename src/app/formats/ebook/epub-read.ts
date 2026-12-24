@@ -52,7 +52,7 @@ export function elementsNamed(root: XDocument | XElement, local: string): XEleme
   }
   return out;
 }
-const kids = (root: XElement, local: string): XElement[] => Array.from(root.children as ArrayLike<XElement>).filter(e => (e.localName || e.nodeName.replace(/^.*:/, '')) === local);
+const kids = (root: XElement, local: string): XElement[] => Array.from(root.children as ArrayLike<XElement>).filter(e => (e.localName || e.nodeName.replace(/^.*:/, '')) === local);   // 直下の子のうち local のもの
 const text = (e: XElement | null | undefined) => (e?.textContent ? e.textContent : '').replace(/[ \t\r\n\f]+/g, ' ').replace(/^ | $/g, '');   // 全角の空白は残す
 /** 名前空間付きの属性 (epub:type など) を、接頭辞にかかわらず引く */
 export function attrNs(e: XElement, ns: string, local: string): string {
@@ -275,7 +275,7 @@ export class EpubBook {
     }
     return b;
   }
-  static drmError() {
+  static drmError() {   // 著作権保護 (DRM) で開けないときの誤り
     return new UserError('この EPUB は著作権保護 (DRM) がかかっているため表示できません。購入したストア・図書館のアプリで開いてください。');
   }
   /** 本文の XHTML を解析する。XML として読めなければ HTML として読む (XHTML の決まりに外れた EPUB もある) */
@@ -288,10 +288,10 @@ export class EpubBook {
   static readContent(src: string): XDocument {
     return kernelXmlTree(src) || EpubBook.parseContent(src);
   }
-  entryOf(path: string): ZipEntry | undefined { return this.entries.get(path) || this.lower.get(path.toLowerCase()); }
+  entryOf(path: string): ZipEntry | undefined { return this.entries.get(path) || this.lower.get(path.toLowerCase()); }   // 書庫の中のファイル (大文字・小文字の違いは許す)
   /** 書庫の中の本当の名前 (大文字・小文字の違いを直したもの) */
   entryName(path: string): string { const e = this.entryOf(path); return e ? e.name : path; }
-  has(path: string) { return !!this.entryOf(path); }
+  has(path: string) { return !!this.entryOf(path); }   // 書庫の中にあるか
   /** 部品の種類 (目録の media-type。無ければ拡張子から) */
   typeOf(path: string): string {
     const it = this.pkg && (this.pkg.byPath.get(path) || this.pkg.byPath.get(this.entryName(path)));

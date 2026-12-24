@@ -28,7 +28,7 @@ export interface DmlFill { color?: string; alpha?: number; grad?: { pos: number;
 // 【変更 0.3484】既定図形 187 種と自由曲線は、定義の計算式どおりに office-core/dml-geom で描く (上の手描きは定義に無い名前の予備)。
 // -------------------------------------------------------------------------------------------------
 let gradSeq = 0;
-const f = (n: number) => Math.round(n * 100) / 100;
+const f = (n: number) => Math.round(n * 100) / 100;   // 小数 2 桁に丸める
 
 // 【変更 0.9992】形の計算 (調整値・既定図形 187 種・自由曲線・定義に無い名前の予備) は rust/kernels/src/dml_geom.rs (【変更 0.10671】図の読み dml_node が経路まで返す)。
 //   0.9991 までの adjOf・rr・ell・poly・star・presetPath・avMap・custDef・customPath は tests/unit/ref/dml-shape-geom-ts.ts

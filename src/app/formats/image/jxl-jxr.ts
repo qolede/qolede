@@ -184,7 +184,7 @@ function jxrMod() { if (!jxrPromise) { jxrPromise = startJxr(); jxrPromise.catch
 // ---- JPEG XR の画素の形式から 8 ビットの RGBA へ ----
 // info は jxr_decode の 16 語 (src/vendor/jxr の元の build/wrapper/jxrwasm.c の注釈のとおり)
 export interface JxrPixInfo { width: number; height: number; stride: number; bpp: number; ch: number; cf: number; bd: number; grBit: number; bw: number }
-const jxrInfoOf = (w: ArrayLike<number>): JxrPixInfo =>
+const jxrInfoOf = (w: ArrayLike<number>): JxrPixInfo =>   // 部品の返した数の並びを JPEG XR の情報にする
   ({ width: w[1], height: w[2], stride: w[3], bpp: w[4], ch: w[5], cf: w[6], bd: w[7], grBit: w[8], bw: w[9] });
 /**
  * jxr_decode が返した画素 (px から stride × height バイト) を 8 ビットの RGBA にする。
@@ -250,12 +250,12 @@ export const JxlWorkerRun = {
   worker: null as Worker | null,
   sent: false,
   tail: Promise.resolve() as Promise<unknown>,
-  decode(W: new () => Worker, u8: Uint8Array): Promise<JxImage> {
+  decode(W: new () => Worker, u8: Uint8Array): Promise<JxImage> {   // 順番に 1 枚ずつ Worker で開く
     const run = JxlWorkerRun.tail.then(() => JxlWorkerRun._one(W, u8));
     JxlWorkerRun.tail = run.catch(e => ignored('順番待ちの列は止めない (失敗は呼んだ側へ返る)', e));
     return run;
   },
-  drop() {
+  drop() {   // Worker を捨てる
     const w = JxlWorkerRun.worker;
     JxlWorkerRun.worker = null; JxlWorkerRun.sent = false;
     if (w) { w.onmessage = null; w.onerror = null; w.onmessageerror = null; w.terminate(); }
@@ -342,12 +342,12 @@ async function rgbaToPng(img: JxImage, maxSide: number): Promise<Blob> {
 }
 
 export const JxlJxr = {
-  isName(name: string | null | undefined) { return NAME_RE.test(String(name || '')); },
+  isName(name: string | null | undefined) { return NAME_RE.test(String(name || '')); },   // JPEG XL・JPEG XR の名前か
   /** ファイルの先頭 12 バイトで見分ける (拡張子は見ない) */
   async kindOf(file: Blob): Promise<JxKind | null> {
     return sniffJxlJxr(new Uint8Array(await file.slice(0, 12).arrayBuffer()));
   },
-  label(kind: JxKind | null, name?: string) {
+  label(kind: JxKind | null, name?: string) {   // 形式の名前の字
     if (kind) return LABEL[kind];
     return /\.jxl$/i.test(String(name || '')) ? 'JPEG XL' : 'JPEG XR';
   },
@@ -390,7 +390,7 @@ export const JxlJxr = {
     }
     return run;
   },
-  async _toBlob(file: Blob, maxSide: number, stale?: () => boolean): Promise<Blob> {
+  async _toBlob(file: Blob, maxSide: number, stale?: () => boolean): Promise<Blob> {   // 開いて、ブラウザーで出せる画像の Blob にする
     if (stale && stale()) throw abort();
     const img = await decodeJxlJxr(file, maxSide ? { maxPixels: JXL_JXR_THUMB_PIXELS } : undefined);
     if (stale && stale()) throw abort();

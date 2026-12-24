@@ -196,7 +196,7 @@ export const NativeImg = {
     }
     return p;
   },
-  async browserCan(fmt: NativeFmt): Promise<boolean> { return (await NativeImg.probe(fmt)).ok; },
+  async browserCan(fmt: NativeFmt): Promise<boolean> { return (await NativeImg.probe(fmt)).ok; },   // ブラウザーがこの形式の画像を開けるか
   /** 判定を忘れる (試験用) */
   reset() { NativeImg.probes.clear(); NativeImg.results.clear(); NativeImg.failed = new WeakSet(); NativeImg.shown = new WeakMap(); },
 

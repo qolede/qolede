@@ -383,7 +383,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
       this.rotate = 0;
       this.userUnit = 1;
     }
-    getViewport(opts?: { scale?: number }) {
+    getViewport(opts?: { scale?: number }) {   // 倍率 scale でのページの大きさ
       const scale = opts?.scale || 1;
       return { width: this.view[2] * scale, height: this.view[3] * scale, scale };
     }
@@ -422,7 +422,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
       });
       return { promise, cancel: () => cancel && cancel() };
     }
-    cleanup() {}
+    cleanup() {}   // 何もしない (pdf.js と同じ呼び方のため)
   }
   interface PdfOutlineItem { title: string; page: number; items: PdfOutlineItem[] }   // 【追加 0.1061】
   /** 【追加 0.3341】添付ファイルの目次の 1 件。size は分からなければ -1。mod は /ModDate の文字のまま (無ければ空) */
@@ -442,12 +442,12 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
       this._data = data; this._password = password;   // 書体が届いたときに開き直す材料 (0.187)
       liveDocs.add(this);
     }
-    _check() {
+    _check() {   // 文書が使えるか確かめる (閉じた・描画が止まったなら投げる)
       if (this._closed) throw new Error('PDF の文書は閉じられています。');
       if (this._gen === -1) throw hungError('この PDF は描画が止まったので、PDFium では表示できません。');
       if (this._gen !== generation) throw new Error('PDF の描画エンジンが起動し直されました。もう一度開いてください。');
     }
-    async getPage(n: number) {
+    async getPage(n: number) {   // n ページ目 (1 から) を取り出す
       this._check();
       if (!(n >= 1 && n <= this.numPages)) throw new Error('ページ番号が範囲外です: ' + n);
       const size = await call('page', { doc: this._id, index: n - 1 });
@@ -467,7 +467,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
       const r: any = await call('outline', { doc: this._id });
       return { items: r.items || [], truncated: !!r.truncated, pageMode: typeof r.pageMode === 'number' ? r.pageMode : -1 };
     }
-    async getSecurityQd(): Promise<{ revision: number; perms: number }> {
+    async getSecurityQd(): Promise<{ revision: number; perms: number }> {   // 暗号化の版と許可を読む
       this._check();
       const r: any = await call('security', { doc: this._id });
       return { revision: typeof r.revision === 'number' ? r.revision : -1, perms: typeof r.perms === 'number' ? r.perms : 0xFFFFFFFF };
@@ -479,7 +479,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
       const r: any = await call('attachments', { doc: this._id });
       return { items: Array.isArray(r.items) ? r.items : [], total: typeof r.total === 'number' ? r.total : 0 };
     }
-    async getAttachmentQd(index: number): Promise<{ name: string; data?: ArrayBuffer; tooBig?: number }> {
+    async getAttachmentQd(index: number): Promise<{ name: string; data?: ArrayBuffer; tooBig?: number }> {   // index 番目の添付ファイルを読む (大きすぎればその大きさだけ)
       this._check();
       const r: any = await call('attachment', { doc: this._id, index, limit: PDF_ATTACH_BYTES });
       return { name: typeof r.name === 'string' ? r.name : '', data: r.data instanceof ArrayBuffer ? r.data : undefined, tooBig: typeof r.tooBig === 'number' ? r.tooBig : undefined };
@@ -491,12 +491,12 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
       const r: any = await call('text', { doc: this._id, index });
       return typeof r.text === 'string' ? r.text : '';
     }
-    async getTextRectsQd(index: number, ranges: [number, number][]): Promise<[number, number, number, number][][]> {
+    async getTextRectsQd(index: number, ranges: [number, number][]): Promise<[number, number, number, number][][]> {   // 文字の範囲ごとの四角を求める
       this._check();
       const r: any = await call('textRects', { doc: this._id, index, ranges });
       return Array.isArray(r.rects) ? r.rects : [];
     }
-    async destroy() {
+    async destroy() {   // 文書を閉じる
       if (this._closed) return;
       this._closed = true;
       liveDocs.delete(this);

@@ -53,7 +53,7 @@ export const ImageView = {
     const ins = ImageView.insets();
     return (ins.top - ins.bottom) / 2;
   },
-  apply() {
+  apply() {   // 位置・倍率・回転を画像に当てる
     const st: any = AppState.imgState;
     // 【変更 0.213】表示の回転 (st.rot 度、時計回り) を最後に足す。中心のまわりに回る
     ImageView.el.style.transform = `translate(${st.tx}px, ${st.ty}px) scale(${st.scale})` +
@@ -148,7 +148,7 @@ export const ImageView = {
     (AppState.imgState as any).fitTy = AppState.imgState.ty;   // 【追加 0.994】合わせたときのずらし (refit が差だけ動かす)
     ImageView.apply();
   },
-  zoomAt(mx: number, my: number, factor: number) {
+  zoomAt(mx: number, my: number, factor: number) {   // (mx, my) を動かさずに factor 倍に拡大する
     const st: any = AppState.imgState;
     const next = st.scale * factor;
     // 【修正 0.943】範囲 (0.05〜80 倍) の外へさらに出る操作だけを断る (939-02)。0.942 までは操作の後の倍率が範囲の外なら断ったので、
@@ -163,7 +163,7 @@ export const ImageView = {
     st.fit = null;   // 【追加 0.215】手で拡大縮小したら、大きさが変わっても合わせ直さない
     requestAnimationFrame(ImageView.apply);
   },
-  zoomBy(factor: number) {
+  zoomBy(factor: number) {   // 枠の真ん中で factor 倍に拡大する
     const rect = (ImageView.el.parentElement || ImageView.el).getBoundingClientRect();
     ImageView.zoomAt(rect.width / 2, rect.height / 2, factor);
   }
@@ -215,7 +215,7 @@ export const Gallery = {
     const n = Math.floor((w + g) / (Gallery.minTilePx() + g));
     return Math.max(Gallery.MIN, Math.min(Gallery.HARD_MAX, n));
   },
-  init() {
+  init() {   // 保存した列の数を読む
     let v = NaN;
     try { v = parseInt(localStorage.getItem(Gallery.KEY) || '', 10); } catch {}
     if (!Number.isNaN(v) && v >= Gallery.MIN && v <= Gallery.HARD_MAX) Gallery.want = v;
@@ -254,7 +254,7 @@ export const Gallery = {
     if (dec) dec.disabled = Gallery.cols <= Gallery.MIN;
     if (inc) inc.disabled = Gallery.cols >= mx;
   },
-  step(d: number) {
+  step(d: number) {   // 列の数を d だけ変えて保存する
     const before = Gallery.cols;
     Gallery.want = Math.max(Gallery.MIN, Math.min(Gallery.maxCols(), Gallery.cols + d));
     try { localStorage.setItem(Gallery.KEY, String(Gallery.want)); } catch (e) { ignored('保存できなくても、この閲覧の間は効く', e); }
@@ -275,7 +275,7 @@ export const Gallery = {
    *  (thumbObserver) が見えてきたタイルごとに測り、その間にタイルを書き換えるので、1 回ごとに一覧全体の配置をやり直した
    *  (6,000 個の一覧を速く巻くと 1 回の知らせで 0.7 秒止まった) */
   _tileMemo: null as null | { cols: number; w: number },
-  tileCssPx() {
+  tileCssPx() {   // 縮小画像 1 枚の幅 (続けて呼ばれる間だけ覚える)
     const m = Gallery._tileMemo;
     if (m && m.cols === Gallery.cols) return m.w;
     const w = Gallery.measureTileCssPx();
@@ -283,7 +283,7 @@ export const Gallery = {
     queueMicrotask(() => { Gallery._tileMemo = null; });
     return w;
   },
-  measureTileCssPx() {
+  measureTileCssPx() {   // 縮小画像 1 枚の幅を画面から測る
     const el = document.querySelector('#gallery-container .gallery-thumb');
     if (el) {
       const r = el.getBoundingClientRect();
@@ -305,7 +305,7 @@ export const Gallery = {
    */
   OVERSAMPLE: 2,
   MAX_THUMB_PX: 768,
-  thumbPx() {
+  thumbPx() {   // 縮小画像を作る大きさ (画面の画素)
     const dpr = window.devicePixelRatio || 1;
     const px = Gallery.tileCssPx() * dpr * Gallery.OVERSAMPLE;
     return Math.round(Math.max(96, Math.min(Gallery.MAX_THUMB_PX, px)));

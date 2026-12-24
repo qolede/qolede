@@ -162,7 +162,7 @@ export const DataShow = {
     DataRows.fill(root, body, DataTreeState.CHUNK);
     openFirst(p);
   },
-  dispose() {
+  dispose() {   // データの木を片付ける
     clearTimeout(DataTreeState.timer);
     DataTreeState.cur = null;
     DataTreeState.body = null;

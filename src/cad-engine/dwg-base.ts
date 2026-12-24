@@ -134,7 +134,7 @@ export class BaseDwgParser {
   // 【削除 0.9851】createObjReader (R13〜R2000・R2004)・createObjCtx (R2007・R2010)。版ごとの開き方は計算の部品 (dwg_obj.rs の obj_open) が読む
   /** 【追加 0.9851】オブジェクトの読みの部品 (パーサー 1 つに 1 つ、オブジェクトの区画を置いたもの) */
   _dwgK: DwgKernel | null = null;
-  _kern(): DwgKernel {
+  _kern(): DwgKernel {   // オブジェクトの区画を読む部品 (区画が替われば作り直す)
     const d = this.objectsData;
     if (!this._dwgK || this._dwgK.data !== d) this._dwgK = new DwgKernel(d);
     return this._dwgK;
@@ -228,7 +228,7 @@ export class BaseDwgParser {
   /** 【追加 0.1223】色見本の色 (DBCOLOR、LibreDWG の dwg.spec の DBCOLOR = CMC 1 つ) の RGB。CMC は R2004 から BS 索引・BL RGB の順。
    * RGB の印 (上の 8 ビットが 0xC2) が無い・読めないときは null。同じハンドルは 1 度だけ読む */
   declare _dbColors: Map<bigint, number | null> | undefined;
-  _dbColorRgb(h: bigint): number | null {
+  _dbColorRgb(h: bigint): number | null {   // DBCOLOR のハンドルの RGB (無ければ null。覚える)
     const m = (this._dbColors ||= new Map());
     if (m.has(h)) return m.get(h)!;
     let rgb: number | null = null;
@@ -1017,7 +1017,7 @@ export class BaseDwgParser {
       },
     };
   }
-  _ownedHandles(hr: DwgPos, selfH: bigint, owned: number): bigint[] | null {
+  _ownedHandles(hr: DwgPos, selfH: bigint, owned: number): bigint[] | null {   // 持ち物のハンドルの並び (壊れていれば null)
     if (this.ver >= 18) {
       // ハンドルは 1 つ 1 バイト以上。壊れた数で回り続けない (数が 0 以上で残りのバイト数以下のときだけ読む。確かめも部品の中)
       const { F, got, st, over } = this._kernOf(hr).hseq(hr, owned, true);
@@ -1326,7 +1326,7 @@ export class BaseDwgParser {
    *  始め・終わりの角度 BD・線の数 RC、線ごとに 離れ BD・色 CMC・線種 (R2018 からハンドル部、それより前は線種の番号 BS)。
    *  印は DXF の並び (【変更 0.11113】入れ替えは dwg_tbl.rs)。同じハンドルは 1 度だけ読む */
   declare _mlineStyles: Map<bigint, MlineStyle | null> | undefined;
-  _mlineStyle(h: bigint): MlineStyle | null {
+  _mlineStyle(h: bigint): MlineStyle | null {   // 多重線のスタイル (無ければ null。覚える)
     if (!h || !this.objectMap.has(h)) return null;
     const cache = (this._mlineStyles ||= new Map());
     if (cache.has(h)) return cache.get(h)!;
@@ -1374,7 +1374,7 @@ export class BaseDwgParser {
     cache.set(h, st);
     return st;
   }
-  _underlayDefName(h: bigint) {
+  _underlayDefName(h: bigint) {   // 下敷きの定義のファイルの名前 (無ければ空)
     if (!h || !this.objectMap.has(h)) return '';
     const info = this.getObjectReaderAndType(this.objectMap.get(h));
     // 【変更 0.10898】読み (見出しと名前) は rust/kernels の dwg_tbl.rs (dwg_tbl の 0)

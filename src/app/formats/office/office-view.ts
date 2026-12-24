@@ -47,7 +47,7 @@ export interface OfficeInfo {
 // ここは右ペインへの出し入れ・シートの切り替え (内蔵の表示のみ。ライブラリの Excel は
 // 自前のシート見出しを持つ)・拡大縮小を受け持つ。
 // =================================================================================================
-const A4_RATIO = 297 / 210;
+const A4_RATIO = 297 / 210;   // 【追加 0.4021】A4 の縦横の比 (長い 1 ページを全体・高さに合わせるときの高さ)
 /** 【追加 0.5451】縦のスクロールバーの幅 (重ねて出す画面では 0)。1 度だけ測る */
 let sbWidth = -1;
 function scrollbarWidth(): number {   // スクロールバーの幅 px (1 度だけ測る)
@@ -58,7 +58,7 @@ function scrollbarWidth(): number {   // スクロールバーの幅 px (1 度�
   sbWidth = Math.max(0, d.offsetWidth - d.clientWidth);
   d.remove();
   return sbWidth;
-}   // 【追加 0.4021】A4 の縦横の比 (長い 1 ページを全体・高さに合わせるときの高さ)
+}
 const OfficeView_ = {
   // 【変更 0.386】表示の部品は使うときに引く (無ければどの部品が無いかを出す)
   get el() { return pageEl('view-office'); },
@@ -363,7 +363,7 @@ const OfficeView_ = {
   LIMIT_NOTE: '大きな表のため、表示用ライブラリでは開けませんでした。簡易表示で表示しています。',
   // 【追加 0.1085】.doc の 3 番目の予備の読み取り。暗号化 (内蔵の読み取りが「パスワード」と断ったもの) と、.doc でないものは試さない
   DOC_FALLBACK_NOTE: '表示用ライブラリと内蔵の読み取りで開けなかったため、予備の読み取りで表示しています。',
-  async tryDocFallback(fileData: FileRec, buf: ArrayBuffer, e: unknown) {
+  async tryDocFallback(fileData: FileRec, buf: ArrayBuffer, e: unknown) {   // .doc を予備の読み取りで開く (開けなければ null)
     let kind: string | null = null;
     try { kind = OoxmlLib.legacyKind(fileOf(fileData).name, buf); } catch (x) { ignored('見分けられないものは試さない', x); }
     if (kind !== 'doc' || /パスワード/.test(String((e as { message?: string } | null)?.message || ''))) return null;
@@ -633,7 +633,7 @@ const OfficeView_ = {
     const sv = OfficeView.sheet ? (OfficeView.sheet as unknown as { view?: { refresh?: () => void } }).view : null;
     if (sv?.refresh) sv.refresh();
   },
-  zoomBy(f: number) {
+  zoomBy(f: number) {   // 拡大・縮小する
     OfficeView.fitMode = null;   // 【追加 0.921】手で拡大縮小した
     const lib = OfficeView.lib;
     if (lib) {

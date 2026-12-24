@@ -22,7 +22,7 @@ export const ViewMode = {
     if (kind === 'pdf') return ViewMode.pdfDraw ? 'draw' : 'doc';
     return 'doc';
   },
-  of(kind: string): ViewModeName {
+  of(kind: string): ViewModeName {   // 種類 kind で使うモード (選んでいなければ自動)
     return ViewMode.pref === 'auto' ? ViewMode.autoFor(kind) : ViewMode.pref;
   },
   // 【追加 0.528】PDF の判定をここに集めた (これまでは 05-pdf-view)。理由を why で同じ基準から言うため。null は判定を消す。
@@ -48,7 +48,7 @@ export const ViewMode = {
     if (Math.max(z.w, z.h) > PDF_DRAW_LONG_PT) return page + '長い辺が ' + limit + ' を超えるので図面・写真';
     return page + '横長でなく長い辺が ' + limit + ' 以内なので文書';
   },
-  set(p: 'auto' | ViewModeName) {
+  set(p: 'auto' | ViewModeName) {   // モードを替えて知らせる
     ViewMode.pref = p;
     for (const f of ViewMode.listeners) { try { f(); } catch (e) { devLog('ViewMode のリスナー', e); } }
   },

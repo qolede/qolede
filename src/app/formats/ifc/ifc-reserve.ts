@@ -44,7 +44,7 @@ export function fileSchemaOf(bytes: Uint8Array): string {
 }
 
 const unpackBytes = async (b64: string) => (await unpackGzipBase64(b64)).buffer;   // 【変更 0.1562】common/base64 の 1 つを使う
-const unpackText = async (b64: string) => new TextDecoder().decode(await unpackBytes(b64));
+const unpackText = async (b64: string) => new TextDecoder().decode(await unpackBytes(b64));   // 同梱の部品の字を展開する
 
 export interface IosRetry {
   /** 取り直しを試みたか (しなかったときの理由は skipped) */

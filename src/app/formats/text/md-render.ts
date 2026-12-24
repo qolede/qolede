@@ -33,7 +33,7 @@ interface MdMod {
 let mdMod: MdMod | null = null;
 let mdPromise: Promise<MdMod> | null = null;
 export const MdRender = {
-  esc(s: unknown) { return String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;'); },
+  esc(s: unknown) { return String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;'); },   // HTML の特別な字を置き換える
   HR: /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/,
   OK_URL: /^(https?:|mailto:)/i,
   // 【追加 0.978】成果品の中のファイルへの相対リンク (スキームも // も # も無いもの)。【変更 0.10001】リンクを通すかの判断は

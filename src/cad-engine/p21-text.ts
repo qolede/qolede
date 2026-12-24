@@ -225,27 +225,27 @@ export class SxfFeat implements SxfArgs {
   constructor(id: number, name: string, n: number, o: Uint32Array, at: number, vals: Float64Array, v0: number, text: string, str: string) {
     this.id = id; this.name = name; this.n = n; this.o = o; this.at = at; this.vals = vals; this.v0 = v0; this.text = text; this.str = str;
   }
-  get params(): string[] {
+  get params(): string[] {   // 引数をすべて文字で
     if (!this.ps) { const ps: string[] = []; for (let k = 0; k < this.n; k++) ps.push(this.S(k)); this.ps = ps; }
     return this.ps;
   }
-  S(k: number): string {
+  S(k: number): string {   // k 番目の引数の文字 (無ければ undefined)
     if (!(k >= 0 && k < this.n)) return undefined as unknown as string;
     const j = this.at + 2 * k, a = this.o[j];
     return a & 0x80000000 ? this.str.substring(a & 0x7fffffff, this.o[j + 1]) : this.text.substring(a, this.o[j + 1]);
   }
-  private v(k: number, q: number) {
+  private v(k: number, q: number) {   // k 番目の引数の、部品が読んだ数 (無ければ投げる)
     if (!(k >= 0 && k < this.n)) throw new TypeError('SXF のフィーチャの ' + (k + 1) + ' 番目の引数がありません');
     return this.vals[this.v0 + 3 * k + q];
   }
-  I(k: number) { return this.v(k, 0); }
-  D(k: number) { return this.v(k, 1); }
-  DL(k: number): number[] {
+  I(k: number) { return this.v(k, 0); }   // k 番目の引数の整数
+  D(k: number) { return this.v(k, 1); }   // k 番目の引数の実数
+  DL(k: number): number[] {   // k 番目の引数の実数の並び (並びでなければ 1 つだけ)
     const L = this.v(k, 2);
     if (L < 0) { const d = this.vals[this.v0 + 3 * k + 1]; return Number.isNaN(d) ? [] : [d]; }
     return Array.from(this.vals.subarray(L + 1, L + 1 + this.vals[L]));
   }
-  IL(k: number): number[] {
+  IL(k: number): number[] {   // k 番目の引数の整数の並び (並びでなければ 1 つだけ)
     const L = this.v(k, 2);
     if (L < 0) return [this.vals[this.v0 + 3 * k]];
     const at = L + 1 + this.vals[L];

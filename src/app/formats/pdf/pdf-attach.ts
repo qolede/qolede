@@ -19,8 +19,8 @@ import { showToast } from '../../base/prelude';
 export interface PdfAttachItem { index: number; name: string; size: number; mod: string }
 /** PdfiumDocument の添付の窓口 (pdf.js の窓口には無い) */
 interface AttachDoc {
-  getAttachmentsQd(): Promise<{ items: PdfAttachItem[]; total: number }>;
-  getAttachmentQd(index: number): Promise<{ name: string; data?: ArrayBuffer; tooBig?: number }>;
+  getAttachmentsQd(): Promise<{ items: PdfAttachItem[]; total: number }>;   // 添付ファイルの並び
+  getAttachmentQd(index: number): Promise<{ name: string; data?: ArrayBuffer; tooBig?: number }>;   // 添付ファイル 1 つの中身
 }
 
 /** 保存する名前。パスの区切り・制御文字・Windows で使えない文字を「_」に、前後の空白と末尾の点を外す。空なら「添付ファイル_n」 */
@@ -97,7 +97,7 @@ export const PdfAttach = {
     host.appendChild(box);
     PdfAttach.box = box;
   },
-  async save(doc: AttachDoc, index: number, name: string, btn: HTMLButtonElement) {
+  async save(doc: AttachDoc, index: number, name: string, btn: HTMLButtonElement) {   // 添付ファイルを保存する
     btn.disabled = true;
     try {
       const r = await doc.getAttachmentQd(index);
@@ -108,7 +108,7 @@ export const PdfAttach = {
       showToast(failText('添付ファイル「' + name + '」', e, '取り出し'), 'error');
     } finally { btn.disabled = false; }
   },
-  drop() {
+  drop() {   // 添付ファイルの欄を捨てる
     PdfAttach.token++;
     if (PdfAttach.box) { PdfAttach.box.remove(); PdfAttach.box = null; }
   }

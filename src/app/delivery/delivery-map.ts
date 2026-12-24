@@ -31,8 +31,8 @@ export const DeliveryMap = {
   gen: 0,
   bounds: null as L.LatLngBounds | null,
   backFocus: null as HTMLElement | null,
-  isOpen() { return !!DeliveryMap.el && !DeliveryMap.el.hidden; },
-  async open() {
+  isOpen() { return !!DeliveryMap.el && !DeliveryMap.el.hidden; },   // 成果品の地図が開いているか
+  async open() {   // 成果品の地図を開く
     if (!DeliveryMap.el) return;
     DeliveryMap.backFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     DeliveryMap.el.hidden = false;
@@ -41,7 +41,7 @@ export const DeliveryMap = {
     DeliveryMap.ensureMap();
     await DeliveryMap.load();
   },
-  close() {
+  close() {   // 成果品の地図を閉じる
     if (!DeliveryMap.el) return;
     DeliveryMap.el.hidden = true;
     modalHide(DeliveryMap.el);   // 【追加 0.1245】
@@ -50,7 +50,7 @@ export const DeliveryMap = {
     DeliveryMap.backFocus = null;
     if (b?.isConnected) b.focus();
   },
-  ensureMap() {
+  ensureMap() {   // 地図を用意する (1 度だけ作る)
     if (DeliveryMap.map) { setTimeout(() => DeliveryMap.map && DeliveryMap.map.invalidateSize(), 0); return; }
     ensureLeafletCss();
     const map = L.map(pageEl('dmap-map'), { keyboard: true, zoomControl: true, attributionControl: false, preferCanvas: true, maxZoom: 20 });
@@ -61,14 +61,14 @@ export const DeliveryMap = {
     DeliveryMap.layer = L.layerGroup().addTo(map);
     new ResizeObserver(() => map.invalidateSize()).observe(pageEl('dmap-map'));
   },
-  setBase(k: keyof typeof TILES) {
+  setBase(k: keyof typeof TILES) {   // 背景の地図を替える
     if (!DeliveryMap.map) return;
     DeliveryMap.base = k;
     if (DeliveryMap.tile) DeliveryMap.tile.remove();
     DeliveryMap.tile = L.tileLayer(TILES[k].url, { maxNativeZoom: TILES[k].max, maxZoom: 20, attribution: ATTR }).addTo(DeliveryMap.map);
     pageEl('dmap-base').textContent = '背景: ' + TILES[k].label;
   },
-  async boxes(): Promise<GeoBox[]> {
+  async boxes(): Promise<GeoBox[]> {   // 成果品の管理ファイルから、場所の範囲を集める
     const out: GeoBox[] = [];
     for (const f of SpecCheck.scanned) {
       const p = String(f.customPath || f.name);
@@ -140,14 +140,14 @@ export const DeliveryMap = {
     sum.classList.toggle('readlog-problem', outside > 0);
     if (!navigator.onLine) sum.textContent += ' ・ インターネットに繋がっていないので背景の地図は出ません';
   },
-  fit() {
+  fit() {   // すべての範囲が入るように地図を合わせる
     const map = DeliveryMap.map;
     if (!map) return;
     map.invalidateSize();
     if (DeliveryMap.bounds) map.fitBounds(DeliveryMap.bounds.pad(0.15), { maxZoom: 18 });
   },
-  reset() { DeliveryMap.close(); if (DeliveryMap.layer) DeliveryMap.layer.clearLayers(); DeliveryMap.bounds = null; },
-  init() {
+  reset() { DeliveryMap.close(); if (DeliveryMap.layer) DeliveryMap.layer.clearLayers(); DeliveryMap.bounds = null; },   // 別の成果品を開くとき、地図を初めに戻す
+  init() {   // 地図の操作を用意する
     DeliveryMap.el = document.getElementById('overlay-dmap');
     document.getElementById('tb-dmap')?.addEventListener('click', () => void DeliveryMap.open());
     if (!DeliveryMap.el) return;

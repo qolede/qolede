@@ -22,8 +22,8 @@ type Foreign = [string | null, [number, number] | -1 | null, string | null];
 type ShapeRow = [number, string, number | null, number | null, number | null, number | null, number | null, Cells, Secs,
   [string, string, string][] | null, ShapeRow[], Foreign | null];
 
-const cellsOf = (c: Cells) => new Map(c);
-const secsOf = (s: Secs) => new Map(s.map(([k, n, ix, del, cells, rows]): [string, VSection] =>
+const cellsOf = (c: Cells) => new Map(c);   // セルの組を表にする
+const secsOf = (s: Secs) => new Map(s.map(([k, n, ix, del, cells, rows]): [string, VSection] =>   // 節の並びを表にする
   [k, { n, ix, del: del === 1, cells: cellsOf(cells), rows: new Map(rows.map(([rk, t, rd, rc]): [string, VRow] => [rk, { t, del: rd === 1, cells: cellsOf(rc) }])) }]));
 
 /** XML の部品 (DOM) を部品に渡して読む */

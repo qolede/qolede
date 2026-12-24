@@ -35,7 +35,7 @@ export class DwgR2004Container extends BaseDwgParser {
     // 暗号化された区画は開けないと知らせる
     return DwgHelpers.readR2004DataSections(this.data, secMapData, this.sectionPages, names);
   }
-  readInfoSections(secMapData: Uint8Array) {
+  readInfoSections(secMapData: Uint8Array) {   // 図面の情報の区画 (SummaryInfo・AppInfo) を読む
     try {
       const inf = DwgHelpers.readR2004DataSections(this.data, secMapData, this.sectionPages, ["AcDb:SummaryInfo", "AcDb:AppInfo"]);
       this.infoSections = { summary: inf.get("AcDb:SummaryInfo"), app: inf.get("AcDb:AppInfo") };

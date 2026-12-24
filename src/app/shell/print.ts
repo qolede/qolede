@@ -64,11 +64,11 @@ class SvgPrintPath {
   declare ops: any[];
   // Path2D の代わり。命令を覚えておき、塗る・引くときに ctx の変換で書き出す。
   constructor() { this.ops = []; }
-  moveTo(x: number, y: number) { this.ops.push(['moveTo', x, y]); }
-  lineTo(x: number, y: number) { this.ops.push(['lineTo', x, y]); }
-  closePath() { this.ops.push(['closePath']); }
-  rect(x: number, y: number, w: number, h: number) { this.ops.push(['rect', x, y, w, h]); }
-  arc(x: number, y: number, r: number, a0: number, a1: number, ccw?: boolean) { this.ops.push(['arc', x, y, r, a0, a1, ccw]); }
+  moveTo(x: number, y: number) { this.ops.push(['moveTo', x, y]); }   // 道筋の始まりを控える
+  lineTo(x: number, y: number) { this.ops.push(['lineTo', x, y]); }   // 直線を控える
+  closePath() { this.ops.push(['closePath']); }   // 閉じる操作を控える
+  rect(x: number, y: number, w: number, h: number) { this.ops.push(['rect', x, y, w, h]); }   // 四角を控える
+  arc(x: number, y: number, r: number, a0: number, a1: number, ccw?: boolean) { this.ops.push(['arc', x, y, r, a0, a1, ccw]); }   // 円弧を控える
   ellipse(x: number, y: number, rx: number, ry: number, rot: number, a0: number, a1: number, ccw?: boolean) { this.ops.push(['ellipse', x, y, rx, ry, rot, a0, a1, ccw]); }
   // 【追加 0.4441】ハッチングの輪は LoopPath (common/loop-path) が小さな道を addPath で足す
   addPath(p: unknown) { if (p instanceof SvgPrintPath) for (const op of p.ops) this.ops.push(op); }
@@ -103,7 +103,7 @@ export class SvgPrintContext {
     this._cx = 0; this._cy = 0; this._sx = 0; this._sy = 0;
     this._measure = null;
   }
-  _initState() {
+  _initState() {   // 描く状態の初めの値 (canvas の既定と同じ)
     return {
       m: [1, 0, 0, 1, 0, 0], strokeStyle: '#000000', fillStyle: '#000000', lineWidth: 1,
       dash: [] as number[], lineDashOffset: 0, globalAlpha: 1, font: '10px sans-serif',
@@ -112,26 +112,26 @@ export class SvgPrintContext {
   }
   // ---- 状態 (canvas と同じ名前の属性) ----
   get strokeStyle() { return this.st.strokeStyle; } set strokeStyle(v) { this.st.strokeStyle = v; }
-  get fillStyle() { return this.st.fillStyle; } set fillStyle(v) { this.st.fillStyle = v; }
-  get lineWidth() { return this.st.lineWidth; } set lineWidth(v) { if (v > 0 && isFinite(v)) this.st.lineWidth = v; }
-  get lineDashOffset() { return this.st.lineDashOffset; } set lineDashOffset(v) { if (isFinite(v)) this.st.lineDashOffset = v; }
+  get fillStyle() { return this.st.fillStyle; } set fillStyle(v) { this.st.fillStyle = v; }   // 塗りの色
+  get lineWidth() { return this.st.lineWidth; } set lineWidth(v) { if (v > 0 && isFinite(v)) this.st.lineWidth = v; }   // 線の太さ (0 以下・有限でない値は無視)
+  get lineDashOffset() { return this.st.lineDashOffset; } set lineDashOffset(v) { if (isFinite(v)) this.st.lineDashOffset = v; }   // 破線の始まりのずれ
   get globalAlpha() { return this.st.globalAlpha; } set globalAlpha(v) { if (v >= 0 && v <= 1) this.st.globalAlpha = v; }
   // 【追加 0.579】false のとき画像に補間をかけない (SVG の image-rendering)。save・restore で戻る
   get imageSmoothingEnabled() { return this.st.smooth !== false; } set imageSmoothingEnabled(v) { this.st.smooth = !!v; }
-  get font() { return this.st.font; } set font(v) { this.st.font = v; }
-  get textAlign() { return this.st.textAlign; } set textAlign(v) { this.st.textAlign = v; }
-  get textBaseline() { return this.st.textBaseline; } set textBaseline(v) { this.st.textBaseline = v; }
-  get lineCap() { return this.st.lineCap; } set lineCap(v) { this.st.lineCap = v; }
-  get lineJoin() { return this.st.lineJoin; } set lineJoin(v) { this.st.lineJoin = v; }
-  setLineDash(a: number[]) { this.st.dash = Array.isArray(a) ? a.filter(x => Number.isFinite(x) && x >= 0) : []; }
-  getLineDash() { return this.st.dash.slice(); }
+  get font() { return this.st.font; } set font(v) { this.st.font = v; }   // 文字の書体
+  get textAlign() { return this.st.textAlign; } set textAlign(v) { this.st.textAlign = v; }   // 文字の横の揃え
+  get textBaseline() { return this.st.textBaseline; } set textBaseline(v) { this.st.textBaseline = v; }   // 文字の縦の揃え
+  get lineCap() { return this.st.lineCap; } set lineCap(v) { this.st.lineCap = v; }   // 線の端の形
+  get lineJoin() { return this.st.lineJoin; } set lineJoin(v) { this.st.lineJoin = v; }   // 線の角の形
+  setLineDash(a: number[]) { this.st.dash = Array.isArray(a) ? a.filter(x => Number.isFinite(x) && x >= 0) : []; }   // 破線の長さの並び (正しくない値は除く)
+  getLineDash() { return this.st.dash.slice(); }   // 破線の長さの並びの写し
   save() {
     // 【修正 0.205】積む状態は開いている切り抜きの数ごと残し、新しい状態は 0 から数える。
     // (内側の restore が外側の切り抜きまで閉じていた)
     this.stack.push({ ...this.st, m: this.st.m.slice(), dash: this.st.dash.slice() });
     this.st.clips = 0;
   }
-  restore() {
+  restore() {   // 積んだ状態を戻す
     if (!this.stack.length) return;
     // save の後に開いた切り抜きの <g> を閉じる
     if (this.st.clips > 0) { this._flush(); for (let i = 0; i < this.st.clips; i++) this.out.push('</g>'); }
@@ -142,28 +142,28 @@ export class SvgPrintContext {
     if (typeof a === 'object' && a) { const o = a; a = o.a; b = o.b; c = o.c; d = o.d; e = o.e; f = o.f; }
     this.st.m = [a, b, c, d, e, f];
   }
-  resetTransform() { this.st.m = [1, 0, 0, 1, 0, 0]; }
-  transform(a: number, b: number, c: number, d: number, e: number, f: number) {
+  resetTransform() { this.st.m = [1, 0, 0, 1, 0, 0]; }   // 変換を元に戻す
+  transform(a: number, b: number, c: number, d: number, e: number, f: number) {   // 今の変換に行列を掛ける
     const m = this.st.m;
     this.st.m = [m[0] * a + m[2] * b, m[1] * a + m[3] * b, m[0] * c + m[2] * d, m[1] * c + m[3] * d,
       m[0] * e + m[2] * f + m[4], m[1] * e + m[3] * f + m[5]];
   }
-  translate(x: number, y: number) { this.transform(1, 0, 0, 1, x, y); }
-  scale(x: number, y: number) { this.transform(x, 0, 0, y, 0, 0); }
-  rotate(r: number) { const c = Math.cos(r), s = Math.sin(r); this.transform(c, s, -s, c, 0, 0); }
-  _p(x: number, y: number) {
+  translate(x: number, y: number) { this.transform(1, 0, 0, 1, x, y); }   // 平行移動
+  scale(x: number, y: number) { this.transform(x, 0, 0, y, 0, 0); }   // 拡大・縮小
+  rotate(r: number) { const c = Math.cos(r), s = Math.sin(r); this.transform(c, s, -s, c, 0, 0); }   // 回転 (ラジアン)
+  _p(x: number, y: number) {   // 今の変換で写した点を「x y」の字にする
     const m = this.st.m;
     return SvgPrintContext.n(m[0] * x + m[2] * y + m[4]) + ' ' + SvgPrintContext.n(m[1] * x + m[3] * y + m[5]);
   }
-  _k() { const m = this.st.m; return Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1; }
-  static n(v: number) { return Number.isFinite(v) ? String(Math.round(v * 100) / 100) : '0'; }
+  _k() { const m = this.st.m; return Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1; }   // 今の変換の平均の倍率 (線の太さに掛ける)
+  static n(v: number) { return Number.isFinite(v) ? String(Math.round(v * 100) / 100) : '0'; }   // 数を小数 2 桁の字にする (有限でなければ 0)
   static esc(s: unknown) { return String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;'); }
   // ---- 経路 ----
   beginPath() { this._d = ''; this._has = false; }
-  moveTo(x: number, y: number) { this._d += 'M' + this._p(x, y); this._has = true; this._cx = this._sx = x; this._cy = this._sy = y; }
-  lineTo(x: number, y: number) { if (!this._has) { this.moveTo(x, y); return; } this._d += 'L' + this._p(x, y); this._cx = x; this._cy = y; }
-  closePath() { if (this._has) { this._d += 'Z'; this._cx = this._sx; this._cy = this._sy; } }
-  rect(x: number, y: number, w: number, h: number) { this.moveTo(x, y); this.lineTo(x + w, y); this.lineTo(x + w, y + h); this.lineTo(x, y + h); this.closePath(); }
+  moveTo(x: number, y: number) { this._d += 'M' + this._p(x, y); this._has = true; this._cx = this._sx = x; this._cy = this._sy = y; }   // 道筋を (x, y) から始める
+  lineTo(x: number, y: number) { if (!this._has) { this.moveTo(x, y); return; } this._d += 'L' + this._p(x, y); this._cx = x; this._cy = y; }   // (x, y) まで直線を引く (始まりが無ければ moveTo)
+  closePath() { if (this._has) { this._d += 'Z'; this._cx = this._sx; this._cy = this._sy; } }   // 道筋を閉じる
+  rect(x: number, y: number, w: number, h: number) { this.moveTo(x, y); this.lineTo(x + w, y); this.lineTo(x + w, y + h); this.lineTo(x, y + h); this.closePath(); }   // 四角の道筋
   arc(x: number, y: number, r: number, a0: number, a1: number, ccw?: boolean) { this.ellipse(x, y, r, r, 0, a0, a1, ccw); }
   // 円弧・楕円弧は 90° 以下に分けた 3 次ベジェにする (どんな変換の下でも形が崩れない)
   ellipse(x: number, y: number, rx: number, ry: number, rot: number, a0: number, a1: number, ccw?: boolean) {
@@ -215,7 +215,7 @@ export class SvgPrintContext {
     this._flush();
     this.pending = { key, attrs, d: [d] };
   }
-  _flush() {
+  _flush() {   // ためた <path> を書き出す
     const p = this.pending;
     if (!p) return;
     this.out.push('<path' + p.attrs + ' d="' + p.d.join('') + '"/>');
@@ -240,7 +240,7 @@ export class SvgPrintContext {
     if (cap) attrs += ' stroke-linecap="' + cap + '"';
     this._emit(key, attrs, d);
   }
-  fill(a?: unknown, b?: unknown) {
+  fill(a?: unknown, b?: unknown) {   // 塗る (引数は canvas と同じ: 道筋と塗り方のどちらも省ける)
     const path = (a instanceof SvgPrintPath) ? a : null;
     const rule = (typeof a === 'string') ? a : (typeof b === 'string' ? b : 'nonzero');
     const d = this._pathD(path);
@@ -254,7 +254,7 @@ export class SvgPrintContext {
     this._flush();
     this.out.push('<path' + attrs + ' d="' + d + '"/>');
   }
-  clip(a?: unknown, b?: unknown) {
+  clip(a?: unknown, b?: unknown) {   // 切り抜く (引数は fill と同じ)
     const path = (a instanceof SvgPrintPath) ? a : null;
     const rule = (typeof a === 'string') ? a : (typeof b === 'string' ? b : 'nonzero');
     const d = this._pathD(path);
@@ -264,8 +264,8 @@ export class SvgPrintContext {
     this.out.push('<g clip-path="url(#' + id + ')">');
     this.st.clips++;
   }
-  fillRect(x: number, y: number, w: number, h: number) { const d = this._d, has = this._has; this.beginPath(); this.rect(x, y, w, h); this.fill(); this._d = d; this._has = has; }
-  strokeRect(x: number, y: number, w: number, h: number) { const d = this._d, has = this._has; this.beginPath(); this.rect(x, y, w, h); this.stroke(); this._d = d; this._has = has; }
+  fillRect(x: number, y: number, w: number, h: number) { const d = this._d, has = this._has; this.beginPath(); this.rect(x, y, w, h); this.fill(); this._d = d; this._has = has; }   // 四角を塗る (作りかけの道筋は変えない)
+  strokeRect(x: number, y: number, w: number, h: number) { const d = this._d, has = this._has; this.beginPath(); this.rect(x, y, w, h); this.stroke(); this._d = d; this._has = has; }   // 四角の線を引く (作りかけの道筋は変えない)
   clearRect() {}
   // ---- 文字 ----
   _fontParts() {
@@ -297,8 +297,8 @@ export class SvgPrintContext {
     // 【変更 0.209】空白を詰めない (SVG の文字は既定で続く空白を 1 つにし、前後の空白を落とす)
     this.out.push(s + ' style="white-space:pre">' + SvgPrintContext.esc(text) + '</text>');
   }
-  strokeText(text: unknown, x: number, y: number) { this.fillText(text, x, y); }
-  measureText(text: string) {
+  strokeText(text: unknown, x: number, y: number) { this.fillText(text, x, y); }   // 文字の輪郭も塗りで描く
+  measureText(text: string) {   // 文字の幅を canvas で測る
     if (!this._measure) this._measure = must(document.createElement('canvas').getContext('2d'), '文字の幅を測る canvas');
     this._measure.font = this.st.font;
     return this._measure.measureText(text);
@@ -584,11 +584,11 @@ const PrintUi_ = {
     });
     window.addEventListener('afterprint', () => PrintUi.cleanup());
   },
-  save() { try { localStorage.setItem(PrintUi.KEY, JSON.stringify(PrintUi.prefs)); } catch {} },
-  today() {
+  save() { try { localStorage.setItem(PrintUi.KEY, JSON.stringify(PrintUi.prefs)); } catch {} },   // 印刷の設定を保存する
+  today() {   // 今日の日付の字
     return localDate(Date.now());   // 【変更 0.1951】common/date-text の 1 つを使う
   },
-  shown(id: string) {
+  shown(id: string) {   // id の要素が見えているか
     const el = document.getElementById(id);
     return !!(el && el.style.display !== 'none' && getComputedStyle(el).display !== 'none');
   },
@@ -848,7 +848,7 @@ const PrintUi_ = {
         return '';
     }
   },
-  updatePreflight() {
+  updatePreflight() {   // 印刷の前の知らせ (#pr-preflight) を書き直す
     const el = PrintUi.pop && PrintUi.pop.querySelector('#pr-preflight');
     if (!el) return;
     let t = '';
@@ -886,7 +886,7 @@ const PrintUi_ = {
     if (to?.isConnected && isShown(to)) to.focus({ preventScroll: true });
     else if (!focusFirstShown(PrintUi.btn.id, 'tb-more')) (document.activeElement as HTMLElement).blur();
   },
-  cadOptions(cur: PrintCur): CadPrintOpts {
+  cadOptions(cur: PrintCur): CadPrintOpts {   // 設定から CAD の印刷の指定を作る
     const p = PrintUi.prefs;
     // 【変更 0.1170】「図枠ごと」は図枠が 2 つ以上あるときだけ (無い図面では図面全体)
     const range = p.cadRange === 'frames' && !(cur.renderer && cur.renderer.frames().length >= 2) ? 'fit' : p.cadRange;
@@ -912,12 +912,12 @@ const PrintUi_ = {
       }
     }
   },
-  unmark() {
+  unmark() {   // 印刷のために付けた印 (クラス) を外す
     for (const n of PrintUi.marked) n.classList.remove('pr-target', 'pr-anc', 'pr-hide');
     PrintUi.marked = [];
     document.documentElement.classList.remove('qd-printing');
   },
-  cleanup() {
+  cleanup() {   // 印刷が終わった後の片付け
     PrintUi.unmark();
     for (const f of PrintUi.undo.splice(0)) { try { f(); } catch {} }
     if (PrintUi.root) PrintUi.root.textContent = '';
@@ -935,13 +935,13 @@ const PrintUi_ = {
     PrintUi.root.appendChild(pg);
     return pg;
   },
-  footer(pg: HTMLElement, text: string) {
+  footer(pg: HTMLElement, text: string) {   // ページに下の欄 (フッター) を足す
     const f = document.createElement('div');
     f.className = 'pr-footer';
     f.textContent = text;
     pg.appendChild(f);
   },
-  paperDims(name: string, orient: string, landscapeHint: boolean) {
+  paperDims(name: string, orient: string, landscapeHint: boolean) {   // 用紙の [幅, 高さ] (向きは指定か、auto なら中身の横長に合わせる)
     const ps = PrintUi.PAPERS[name] || PrintUi.PAPERS.A4;
     const land = orient === 'land' || (orient === 'auto' && landscapeHint);
     return land ? [ps[1], ps[0]] : [ps[0], ps[1]];
@@ -1047,7 +1047,7 @@ const PrintUi_ = {
     PrintUi.markTarget(target);
     return true;
   },
-  prepareCad(cur: PrintCur) {
+  prepareCad(cur: PrintCur) {   // CAD の図面を印刷のページにする
     const o = PrintUi.cadOptions(cur);
     if (o.range === 'frames') { PrintUi.prepareCadFrames(cur, o); return; }   // 【追加 0.1170】
     const res = CadPrint.buildSvg(must(cur.renderer, '印刷する図面'), o);
@@ -1566,7 +1566,7 @@ const PrintUi_ = {
   // 【追加 0.604】写真を切り替えている途中 (前の写真を薄く残して次を読み込んでいる間) は、画像の印刷を始めない。
   // 前の画像と次のファイル名の組み合わせで印刷の準備ができていた (コードレビュー_0602 の R6)。文は画面の札「読み込み中: …」に合わせる
   HOLD_MSG: '読み込み中です (薄く見えているのは前の写真)。表示されてから印刷してください',
-  checkNotHolding() {
+  checkNotHolding() {   // 写真を切り替えている途中は印刷しない (名前が PrintHolding の誤りを投げる)
     if (ImageHold.isHolding()) { const e = new Error(PrintUi.HOLD_MSG); e.name = 'PrintHolding'; throw e; }
   },
   // 【追加 0.205】印刷の準備を始めたときと表示中のファイルが違えば中止する

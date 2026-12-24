@@ -37,13 +37,13 @@ export const InspectStore = {
       return true;
     } catch (e) { devLog('検査の印を書けない', e); return false; }
   },
-  changed() { for (const f of InspectStore.listeners) { try { f(); } catch (e) { devLog('InspectStore.listeners', e); } } },
-  pathOf(fd: FileRec | null | undefined): string {
+  changed() { for (const f of InspectStore.listeners) { try { f(); } catch (e) { devLog('InspectStore.listeners', e); } } },   // 印が変わったことを知らせる
+  pathOf(fd: FileRec | null | undefined): string {   // 印を付けるための道筋 (フォルダーなら空)
     if (!fd || fd.type === 'folder' || !fd.file) return '';
     return String(fd.file.customPath || fd.name);
   },
-  get(path: string): InspectMark | null { return path ? InspectStore.marks.get(path) || null : null; },
-  set(path: string, state: InspectState, note: string): boolean {
+  get(path: string): InspectMark | null { return path ? InspectStore.marks.get(path) || null : null; },   // 道筋の印 (無ければ null)
+  set(path: string, state: InspectState, note: string): boolean {   // 印とひとことを覚えて保存する (保存できなければ false)
     if (!path) return false;
     const m = { path, state, note, at: Date.now() };
     if (isEmptyMark(m)) InspectStore.marks.delete(path); else InspectStore.marks.set(path, m);
@@ -51,12 +51,12 @@ export const InspectStore = {
     InspectStore.changed();
     return ok;
   },
-  counts() {
+  counts() {   // 検査済・指摘あり・ひとことだけの数
     let done = 0, issue = 0, note = 0;
     for (const m of InspectStore.marks.values()) { if (m.state === 'done') done++; else if (m.state === 'issue') issue++; else note++; }
     return { done, issue, note };
   },
-  fdOf(id: string): FileRec | null {
+  fdOf(id: string): FileRec | null {   // id のファイル (無ければ null)
     const i = AppState.fileIdMap ? AppState.fileIdMap.get(id) : undefined;
     return i === undefined ? null : AppState.files[i] || null;
   },
@@ -70,7 +70,7 @@ export const InspectStore = {
       if (m && m.state === 'issue') for (let p = n.parent; p >= 0; p = nodes[p].parent) nodes[p].inspIssue = (nodes[p].inspIssue || 0) + 1;
     });
   },
-  badgeHtml(n: InspectNode): string {
+  badgeHtml(n: InspectNode): string {   // ツリーの行に付ける印の HTML
     if (!InspectStore.marks.size) return '';
     if (n.hasKids || n.isFolder || n.isGroup) {
       return n.inspIssue ? '<span class="tree-insp issue" title="この下に検査で「指摘あり」の印を付けたファイルが ' + n.inspIssue + ' 個あります">指摘 ' + n.inspIssue + '</span>' : '';

@@ -222,19 +222,19 @@ export const StepView = {
     StepView.fill(tree, StepView.top, 0);
     if (StepView.top.length === 1) StepView.setOpen(StepView.top[0], true);   // 組み立ての一番上は開いておく
   },
-  add(node: StepNode, parent: number) {
+  add(node: StepNode, parent: number) {   // 木に部品を足し、その子も足す
     const id = StepView.nodes.length;
     const pname = parent >= 0 ? StepView.nodes[parent].path + ' › ' : '';
     StepView.nodes.push({ node, parent, path: pname + StepView.label(node) });
     return id;
   },
-  label(n: StepNode) {
+  label(n: StepNode) {   // 部品の名前 (無ければ形の名前など)
     const g = StepView.geom;
     if (n.name) return n.name;
     if (n.meshes.length === 1 && g && g.parts[n.meshes[0]].name) return g.parts[n.meshes[0]].name;
     return '(名前なし)';
   },
-  kids(id: number) {
+  kids(id: number) {   // 部品 id の子の番号 (初めて見るときに作る)
     const r = StepView.nodes[id];
     if (!r) return [] as number[];
     if (!r.kids) {
@@ -247,11 +247,11 @@ export const StepView = {
     }
     return r.kids;
   },
-  hasKids(id: number) {
+  hasKids(id: number) {   // 開ける部品か
     const n = StepView.nodes[id].node;
     return n.children.length > 0 || n.meshes.length > 1 || (n.meshes.length > 0 && n.children.length > 0);
   },
-  fill(box: HTMLElement, ids: number[], from: number) {
+  fill(box: HTMLElement, ids: number[], from: number) {   // 子の行を from から 1 ページ分作る
     const end = Math.min(ids.length, from + IFC_TREE_PAGE);
     for (let i = from; i < end; i++) box.appendChild(StepView.row(ids[i]));
     if (end < ids.length) {
@@ -261,7 +261,7 @@ export const StepView = {
       box.appendChild(more);
     }
   },
-  row(id: number) {
+  row(id: number) {   // 部品の行を作る
     const r = StepView.nodes[id];
     const n = htmlEl('div', 'ifc-n');
     n.dataset.id = String(id);
@@ -286,11 +286,11 @@ export const StepView = {
     for (const o of StepView.meshesUnder(id)) if (g.parts[o]?.tris) { total++; if (gl.isHidden(o)) hid++; }
     setEye(row, total, hid);
   },
-  refreshEyes() { for (const [id, row] of StepView.rows) StepView.eyeOf(id, row); },
-  setOpen(id: number, open: boolean) {
+  refreshEyes() { for (const [id, row] of StepView.rows) StepView.eyeOf(id, row); },   // 目の印をすべて今の表示に合わせる
+  setOpen(id: number, open: boolean) {   // 部品の行を開く・閉じる
     treeSetOpen(StepView.rows, id, open, box => StepView.fill(box, StepView.kids(id), 0));   // 【変更 0.2281】IfcView と分け合う (48 回目のレビュー RF2)
   },
-  onClick(ev: Event) {
+  onClick(ev: Event) {   // 木の行を押したとき
     const t = ev.target as HTMLElement;
     const h = t.closest && t.closest('.ifc-h');
     if (!h) return;
@@ -338,7 +338,7 @@ export const StepView = {
     };
     return find(StepView.top);
   },
-  meshesUnder(id: number) {
+  meshesUnder(id: number) {   // 部品の下にある形の番号
     const out = new Set<number>(), st = [StepView.nodes[id].node];
     while (st.length) { const n = st.pop() as StepNode; for (const m of n.meshes) out.add(m); for (const c of n.children) st.push(c); }
     return out;
@@ -393,7 +393,7 @@ export const StepView = {
     }
     side.appendChild(StepView.table(rows));
   },
-  boxOf(ords: number[]) {
+  boxOf(ords: number[]) {   // 形の集まりを囲む箱 (無ければ null)
     const g = StepView.geom;
     if (!g) return null;
     const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
@@ -404,7 +404,7 @@ export const StepView = {
     }
     return b[3] >= b[0] ? b : null;
   },
-  focusSel() {
+  focusSel() {   // 選んだ部品へ寄る
     const gl = StepView.gl;
     if (!gl || StepView.sel === null) return;
     const b = StepView.boxOf(Array.from(StepView.meshesUnder(StepView.sel)));
@@ -443,17 +443,17 @@ export const StepView = {
       : '形は occt-import-js (Open CASCADE Technology) で三角形にしています。曲面は細かな三角形で近似しています。'));
   },
   table(rows: IfcRow[]) { return propTable(rows); },   // 【変更 0.2281】IfcView と分け合う (48 回目のレビュー RF2)
-  zoomBy(f: number) {
+  zoomBy(f: number) {   // 文字の大きさを変える (9〜32)
     const s = Math.round(StepView.fontSize * f);
     StepView.fontSize = Math.max(9, Math.min(32, s === StepView.fontSize ? s + (f > 1 ? 1 : -1) : s));
     if (StepView.wrap) StepView.wrap.style.fontSize = StepView.fontSize + 'px';
   },
-  fit() {
+  fit() {   // 全体を見る向きと文字の大きさを元に戻す
     if (StepView.gl) { StepView.gl.touched = false; StepView.gl.refit(); }
     StepView.fontSize = 13;
     if (StepView.wrap) StepView.wrap.style.fontSize = '13px';
   },
-  dispose() {
+  dispose() {   // STEP の表示を片付ける
     StepView.seq++;
     if (StepView.gl) { StepView.gl.dispose(); StepView.gl = null; }
     if (StepView.host) StepView.host.classList.remove('md-map');

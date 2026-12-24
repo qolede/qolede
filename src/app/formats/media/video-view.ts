@@ -116,7 +116,7 @@ export const VideoView = {
   ownsKeys(target: Element | null) {
     return !!target && target.id === 'view-video';
   },
-  statusText(file: ScanFile | null) {
+  statusText(file: ScanFile | null) {   // 下の状態表示の字 (動画の情報)
     const inf = VideoView.info;
     if (!inf || file !== VideoView.file) return '';
     const sep = '<span class="sb-sep">│</span><span class="sb-k">';

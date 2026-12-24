@@ -8,13 +8,13 @@ import { PDF_3D_SCAN_BYTES } from '../../../common/limits';
 import { showToast } from '../../base/prelude';
 
 const MARK = /\/Subtype\s*\/(?:3D|RichMedia|U3D|PRC)(?![A-Za-z0-9])/;
-const latin1 = (u8: Uint8Array) => new TextDecoder('latin1').decode(u8);
+const latin1 = (u8: Uint8Array) => new TextDecoder('latin1').decode(u8);   // バイト列を 1 バイト 1 字で文字にする
 
 export const Pdf3d = {
   MESSAGE: 'この PDF には 3D モデル (U3D・PRC) があります。3D は表示できません',
   cache: new WeakMap<Blob, Promise<boolean>>(),
-  scan(text: string) { return MARK.test(text); },
-  detect(file: Blob): Promise<boolean> {
+  scan(text: string) { return MARK.test(text); },   // 3D の印があるか
+  detect(file: Blob): Promise<boolean> {   // 3D の入った PDF か (結果は覚える)
     let p = Pdf3d.cache.get(file);
     if (!p) {
       p = (async () => {
@@ -27,7 +27,7 @@ export const Pdf3d = {
     }
     return p;
   },
-  async notice(file: Blob, stale: () => boolean) {
+  async notice(file: Blob, stale: () => boolean) {   // 3D が入っていれば知らせる
     if (await Pdf3d.detect(file) && !stale()) showToast(Pdf3d.MESSAGE, 'warning');
   }
 };

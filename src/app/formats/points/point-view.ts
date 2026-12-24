@@ -548,7 +548,7 @@ export const PointView = {
     P.schedule();
   },
 
-  focus() { if (PointView.host) PointView.host.focus({ preventScroll: true }); },
+  focus() { if (PointView.host) PointView.host.focus({ preventScroll: true }); },   // キーの操作を受けられるようにする
   /** 【追加 0.1072】右の列 (色・分類と測った結果) が上の操作と重なるなら、操作の下から始める */
   layoutSide() {
     const P = PointView, side = P.sideEl, tools = P.toolsEl, wrap = P.mapBox;
@@ -601,7 +601,7 @@ export const PointView = {
     P.fboW = w; P.fboH = h;
     return true;
   },
-  dropFbo() {
+  dropFbo() {   // 画面の外の描き先 (FBO) を捨てる
     const P = PointView, gl = P.gl;
     if (gl) {
       if (P.fbo) gl.deleteFramebuffer(P.fbo);
@@ -640,7 +640,7 @@ export const PointView = {
       return q.u8();
     }, ps.pos);
   },
-  togglePanel(open?: boolean) {
+  togglePanel(open?: boolean) {   // 操作の盤を開く・閉じる (open が無ければ切り替え)
     const P = PointView;
     if (!P.panel) return;
     const on = open === undefined ? P.panel.hidden : open;
@@ -782,24 +782,24 @@ export const PointView = {
     PointView.dist = r * 2.2;
     PointView.schedule();
   },
-  center(): number[] {
+  center(): number[] {   // 点群の中心 (描く座標)
     const ps = PointView.ps as PointSet;
     // 点群の範囲の中心 (原点 org からの位置。縦横を入れ替える設定なら x と y を入れ替える)
     const mid = (a: number) => (ps.min[a] + ps.max[a]) / 2 - ps.org[a];
     const c = [mid(0), mid(1), mid(2)];
     return PointView.swap ? [c[1], c[0], c[2]] : c;
   },
-  radiusOf() {
+  radiusOf() {   // 点群を囲む球の半径
     const ps = PointView.ps as PointSet;
     return Math.hypot(ps.max[0] - ps.min[0], ps.max[1] - ps.min[1], ps.max[2] - ps.min[2]) / 2;
   },
-  top() { PointView.yaw = -Math.PI / 2; PointView.pitch = Math.PI / 2 - 0.0001; PointView.fit(); },
-  side() { PointView.yaw = -Math.PI / 2; PointView.pitch = 0; PointView.fit(); },
-  zoomBy(f: number) {
+  top() { PointView.yaw = -Math.PI / 2; PointView.pitch = Math.PI / 2 - 0.0001; PointView.fit(); },   // 真上から見る
+  side() { PointView.yaw = -Math.PI / 2; PointView.pitch = 0; PointView.fit(); },   // 真横から見る
+  zoomBy(f: number) {   // f 倍に近づく (近さと遠さに限りがある)
     PointView.dist = Math.min(PointView.radius * 60, Math.max(PointView.radius * 0.001, PointView.dist / f));
     PointView.schedule();
   },
-  rotate(dyaw: number, dpitch: number) {
+  rotate(dyaw: number, dpitch: number) {   // 見る向きを回す (真上・真下を越えない)
     PointView.yaw += dyaw;
     PointView.pitch = Math.max(-Math.PI / 2 + 0.0001, Math.min(Math.PI / 2 - 0.0001, PointView.pitch + dpitch));
     PointView.schedule();
@@ -937,7 +937,7 @@ export const PointView = {
     canvas.setAttribute('aria-label', '3D 点群の表示');
   },
 
-  schedule() {
+  schedule() {   // 次のコマで 1 度だけ描く
     if (PointView.raf || !PointView.gl) return;
     PointView.raf = requestAnimationFrame(() => { PointView.raf = 0; PointView.draw(); });
   },
@@ -1020,7 +1020,7 @@ export const PointView = {
     const c = lo + (hi - lo) * PointView.clipAt, h = PointView.clipTh / 2;
     return [c - h, c + h];
   },
-  showClipInfo() {
+  showClipInfo() {   // 断面の板の位置と厚さの説明を書き直す
     const P = PointView, ps = P.ps;
     if (!P.clipInfo || !ps) return;
     P.clipInfo.hidden = P.clipAxis < 0;
@@ -1098,7 +1098,7 @@ export const PointView = {
     P.renderResults();
     P.schedule();
   },
-  showHint() {
+  showHint() {   // 計測の操作の案内を出す
     const P = PointView;
     if (!P.hint) return;
     const k = P.measKind;
@@ -1202,13 +1202,13 @@ export const PointView = {
       list.appendChild(li);
     });
   },
-  saveResults() {
+  saveResults() {   // 計測の結果を CSV で保存する
     const P = PointView, ps = P.ps;
     if (!ps || !P.results.length) return;
     const blob = new Blob(['\ufeff' + measureCsv(P.results, ps.org, P.unit)], { type: 'text/csv' });
     downloadBlob(blob, '点群の測定.csv');   // 【変更 0.1249】共通の downloadBlob に
   },
-  showMeasure() {
+  showMeasure() {   // 計測の欄を書き直す
     const P = PointView, el = P.measInfo;
     if (!el) return;
     el.hidden = !P.measuring;
@@ -1312,7 +1312,7 @@ export const PointView = {
     P.startCropPoly();
     P.layoutSide();
   },
-  closeCrop() {
+  closeCrop() {   // 切り出しを閉じる
     const P = PointView;
     P.cropping = false; P.cropPoly = []; P.cropClosed = false; P.cropMouse = null;
     if (P.cropBox) P.cropBox.hidden = true;
@@ -1320,14 +1320,14 @@ export const PointView = {
     if (P.canvas && !P.measuring) P.canvas.style.cursor = '';
     P.layoutSide(); P.showHint(); P.schedule(); P.focus();
   },
-  startCropPoly() {
+  startCropPoly() {   // 切り出しの囲みを描き始める
     const P = PointView;
     P.cropping = true; P.cropPoly = []; P.cropClosed = false; P.cropMouse = null;
     if (P.canvas) P.canvas.style.cursor = 'crosshair';
     P.syncCrop(); P.showHint(); P.schedule();
   },
-  clearCropPoly() { PointView.startCropPoly(); },
-  cropVertex(x: number, y: number) {
+  clearCropPoly() { PointView.startCropPoly(); },   // 囲みを初めから描き直す
+  cropVertex(x: number, y: number) {   // 囲みに頂点を足す
     const P = PointView, q = P.cropPoly;
     if (P.cropClosed) return;
     const n = q.length;
@@ -1335,7 +1335,7 @@ export const PointView = {
     q.push(x, y);
     P.showHint(); P.drawOverlay();
   },
-  finishCropPoly() {
+  finishCropPoly() {   // 囲みを閉じる (3 点以上のとき)
     const P = PointView;
     if (!P.cropping || P.cropClosed || P.cropPoly.length < 6) return;
     P.cropClosed = true; P.cropMouse = null;
@@ -1394,7 +1394,7 @@ export const PointView = {
     const keep = P.keep;
     return withPts((q) => q.k.pv_count(ps.n, q.put(keep), q.put(use)), ps.pos);
   },
-  syncCrop() {
+  syncCrop() {   // 切り出しの欄を今の状態に合わせる
     const P = PointView, ps = P.ps;
     if (!ps) return;
     const kept = P.keep ? P.countKept() : ps.n;
@@ -1586,7 +1586,7 @@ export const PointView = {
     wrap.appendChild(box);
     P.gridBox = box;
   },
-  download(blob: Blob, name: string) {
+  download(blob: Blob, name: string) {   // ファイルに保存する
     downloadBlob(blob, name);   // 【変更 0.1249】共通の downloadBlob に
   },
   // ---- 【追加 0.1073】断面図 ----
@@ -1600,7 +1600,7 @@ export const PointView = {
     P.top();
     P.showHint();
   },
-  profPick(i: number) {
+  profPick(i: number) {   // 断面の端の点を選ぶ
     const P = PointView, ps = P.ps;
     if (!ps) return;
     const p = [ps.pos[i * 3], ps.pos[i * 3 + 1], ps.pos[i * 3 + 2]];
@@ -1659,7 +1659,7 @@ export const PointView = {
     P.updateProfile(false);
     P.schedule();
   },
-  updateProfile(keep: boolean) {
+  updateProfile(keep: boolean) {   // 断面の帯の点を取り直して断面図を描く
     const P = PointView, ps = P.ps;
     if (!ps || !P.prof || !P.profA || !P.profB) return;
     const band = extractBand(ps.pos, ps.n, P.profA, P.profB, P.profW, P.shownMask());
@@ -1667,13 +1667,13 @@ export const PointView = {
   },
   /** 色・分類を変えたとき、断面図も描き直す */
   refreshProfile() { if (PointView.prof) PointView.updateProfile(true); if (PointView.cmp) PointView.cmp.refresh(); },
-  saveProfileCsv() {
+  saveProfileCsv() {   // 断面の点を CSV で保存する
     const P = PointView, ps = P.ps, pr = P.prof;
     if (!ps || !pr || !pr.band) return;
     const blob = new Blob(['\ufeff', ...bandCsv(pr.band, ps.pos, ps.org, P.unit)], { type: 'text/csv' });
     downloadBlob(blob, '断面図の点.csv');   // 【変更 0.1249】共通の downloadBlob に
   },
-  closeProfile() {
+  closeProfile() {   // 断面図を閉じる
     const P = PointView;
     if (P.prof) { P.prof.dispose(); P.prof = null; }
     P.profPicking = false; P.profA = null; P.profB = null; P.profShift = 0;
@@ -1702,7 +1702,7 @@ export const PointView = {
     if (P.cmpBtn) P.cmpBtn.setAttribute('aria-pressed', 'true');
     P.layoutSide();
   },
-  closeCompare() {
+  closeCompare() {   // 比べる表示を閉じる
     const P = PointView;
     if (P.cmp) { P.cmp.dispose(); P.cmp = null; }
     P.setDiff(null);

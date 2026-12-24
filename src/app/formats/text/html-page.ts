@@ -32,7 +32,7 @@ const TYPES: Record<string, string> = {
   svg: 'image/svg+xml', avif: 'image/avif', ico: 'image/x-icon',
   otf: 'font/otf', ttf: 'font/ttf', woff: 'font/woff', woff2: 'font/woff2'
 };
-const typeOfPath = (p: string) => TYPES[((/\.([a-z0-9]+)$/i.exec(p) || [])[1] || '').toLowerCase()] || 'application/octet-stream';
+const typeOfPath = (p: string) => TYPES[((/\.([a-z0-9]+)$/i.exec(p) || [])[1] || '').toLowerCase()] || 'application/octet-stream';   // 拡張子から種類 (MIME) を決める
 
 /** 成果品の中のファイルを道筋で引く (大文字・小文字の違いは許す。Windows で作った成果品の参照のため) */
 export function findDeliveryFile(path: string): { id: string; file: File } | null {
@@ -133,15 +133,15 @@ export class HtmlBook {
     this.text = unframe(text.replace(/^\uFEFF/, '').replace(/^\s*<\?xml\b[^?]*\?>/i, ''));
     this.pkg = { spine: [{ path: main, type: 'text/html', fixed: false }] };
   }
-  isMain(p: string) { return p === this.main || p.toLowerCase() === this.main.toLowerCase(); }
-  entryName(p: string): string { if (this.isMain(p)) return this.main; const f = findDeliveryFile(p); return f ? f.id : p; }
-  has(p: string) { return this.isMain(p) || !!findDeliveryFile(p); }
-  typeOf(p: string) { return typeOfPath(p); }
-  spineIndexOf(p: string) { return this.isMain(p) ? 0 : -1; }
+  isMain(p: string) { return p === this.main || p.toLowerCase() === this.main.toLowerCase(); }   // 開いたページそのものか
+  entryName(p: string): string { if (this.isMain(p)) return this.main; const f = findDeliveryFile(p); return f ? f.id : p; }   // 成果品の中での名前
+  has(p: string) { return this.isMain(p) || !!findDeliveryFile(p); }   // 成果品の中にあるか
+  typeOf(p: string) { return typeOfPath(p); }   // 種類 (MIME)
+  spineIndexOf(p: string) { return this.isMain(p) ? 0 : -1; }   // ページの番号 (ページは 1 つだけ)
   /** HTML として読む (XHTML でも、名前空間の無いものでも同じに読めるように) */
   parse(src: string): Document { return new DOMParser().parseFromString(src, 'text/html'); }
-  prepareBody(from: Element) { legacyToStyle(from); }
-  async bytes(p: string, max = EPUB_PART_BYTES): Promise<Uint8Array> {
+  prepareBody(from: Element) { legacyToStyle(from); }   // 古い見た目の属性をスタイルに直す
+  async bytes(p: string, max = EPUB_PART_BYTES): Promise<Uint8Array> {   // p の中身 (max バイトまで。無ければ誤り)
     if (this.isMain(p)) return new TextEncoder().encode(this.text);
     const f = findDeliveryFile(p);
     if (!f) throw new FormatError('成果品の中に「' + p + '」がありません。');
@@ -207,7 +207,7 @@ export const HtmlPage = {
     box.appendChild(host);
     return true;
   },
-  onClick(e: MouseEvent) {
+  onClick(e: MouseEvent) {   // ページの中のリンクを開く
     const a = (e.composedPath() as Element[]).find(x => x && x.nodeType === 1 && (x as Element).localName === 'a') as HTMLElement | undefined;
     if (!a) return;
     const inner = a.getAttribute('data-epub-href'), out = a.getAttribute('data-epub-out');
@@ -222,7 +222,7 @@ export const HtmlPage = {
     if (f && HtmlPage.go) HtmlPage.go(f.id);
     else showToast('成果品の中に見つかりません: ' + path, 'info');
   },
-  scrollToFrag(frag: string) {
+  scrollToFrag(frag: string) {   // ページの中の場所 frag へ動かす
     const sh = HtmlPage.shadow;
     if (!sh) return;
     const sc = sh.querySelector('.epub-scroll');
@@ -230,11 +230,11 @@ export const HtmlPage = {
     const t = sh.getElementById(frag) || sh.querySelector('[name="' + CSS.escape(frag) + '"]');
     if (t) (t as HTMLElement).scrollIntoView({ block: 'start' });
   },
-  release() {
+  release() {   // 画像の URL とページを放す
     for (const u of HtmlPage.urls) URL.revokeObjectURL(u);
     HtmlPage.urls = [];
     HtmlPage.book = null;
     HtmlPage.shadow = null;
   },
-  dispose() { HtmlPage.gen++; HtmlPage.release(); }
+  dispose() { HtmlPage.gen++; HtmlPage.release(); }   // ページの表示を片付ける
 };

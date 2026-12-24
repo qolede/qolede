@@ -414,7 +414,7 @@ function sheetDoc(format: string, wb: XlWorkbook, props: DocProps, destroy: () =
 function odpDoc(format: string, model: OdpModel, destroy: () => void) {
   return {
     kind: 'word', format, info: model.info, pages: 0, stats: model.stats, destroy,
-    async render(host: HTMLElement, o?: { stale?: () => boolean }) {
+    async render(host: HTMLElement, o?: { stale?: () => boolean }) {   // スライドを描く
       const pages = await renderOdp(model, host, o?.stale);
       this.pages = pages.length;
       return pages;
@@ -429,7 +429,7 @@ function odtDoc(format: string, model: OdtDoc, urls: OfficeUrls, destroy: () => 
 function docModelDoc<I, E extends object>(format: string, model: DocModel, info: I, extra: E, urls: OfficeUrls, destroy: () => void) {
   return {
     kind: 'word', format, info, pages: 0, ...extra, destroy,
-    async render(host: HTMLElement, o?: { stale?: () => boolean }) {
+    async render(host: HTMLElement, o?: { stale?: () => boolean }) {   // 文書を描く
       const pages = await renderDoc(model, host, urls, o?.stale);
       this.pages = pages.length;
       return pages;

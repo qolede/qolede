@@ -50,7 +50,7 @@ export class CadStyleFilter {
   constructor(doc: CadDocument) { this.doc = doc; }
   /** 何か隠しているか (隠していなければ描くときに鍵を引かない) */
   active() { return this.hidden.color.size > 0 || this.hidden.ltype.size > 0; }
-  keysOf(ent: CadEntity, layerColor: CadColor | null | undefined): [string, string] {
+  keysOf(ent: CadEntity, layerColor: CadColor | null | undefined): [string, string] {   // 図形の色と線種の鍵 (覚えて使い回す)
     let k = this.keys.get(ent);
     if (!k) { k = [colorKeyOf(ent, layerColor).key, ltypeKeyOf(ent, this.doc).key]; this.keys.set(ent, k); }
     return k;
@@ -80,13 +80,13 @@ export class CadStyleFilter {
     const rank = (k: string) => { const m = /^(?:aci|pen):(\d+)$/.exec(k); return m ? Number(m[1]) : k === 'lt:' ? -1 : Infinity; };
     return Array.from(map.values()).sort((a, b) => (rank(a.key) === rank(b.key) ? 0 : rank(a.key) - rank(b.key)) || BY_NAME.compare(a.name, b.name));   // 【変更 0.4541】localeCompare をやめた (同じ並び)
   }
-  setVisible(kind: StyleKind, key: string, on: boolean) { if (on) this.hidden[kind].delete(key); else this.hidden[kind].add(key); }
-  setAll(kind: StyleKind, infos: StyleInfo[], on: boolean, onlyKey?: string) {
+  setVisible(kind: StyleKind, key: string, on: boolean) { if (on) this.hidden[kind].delete(key); else this.hidden[kind].add(key); }   // 1 つを出す・隠す
+  setAll(kind: StyleKind, infos: StyleInfo[], on: boolean, onlyKey?: string) {   // すべてを出す・隠す (onlyKey があればそれだけを出す)
     this.hidden[kind].clear();
     if (onlyKey !== undefined) { for (const i of infos) if (i.key !== onlyKey) this.hidden[kind].add(i.key); }
     else if (!on) for (const i of infos) this.hidden[kind].add(i.key);
   }
-  invert(kind: StyleKind, infos: StyleInfo[]) {
+  invert(kind: StyleKind, infos: StyleInfo[]) {   // 出す・隠すを逆にする
     for (const i of infos) this.setVisible(kind, i.key, !i.visible);
   }
 }

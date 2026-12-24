@@ -764,10 +764,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   _layoutCount() {
     return (this.doc && this.doc.paperLayouts()) ? this.doc.paperLayouts().length : 0;
   }
-  sheetCount() {
+  sheetCount() {   // 見られる紙の数 (レイアウトと「モデル」)
     return this._layoutCount() + (this._modelExtra ? 1 : 0);   // 【変更 0.953】最後に「モデル」(V-3)
   }
-  sheetIndex() {
+  sheetIndex() {   // 今の紙の番号
     if (this._modelExtra && this._sheetIndex === -1) return this._layoutCount();
     return (typeof this._sheetIndex === 'number') ? this._sheetIndex : 0;
   }
@@ -783,7 +783,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     } catch {}
     return nm ? (base + '  ' + nm) : base;
   }
-  setSheet(i: number) {
+  setSheet(i: number) {   // i 番目の紙に替える
     if (!this.doc) return;
     if (!(i >= 0 && i < this.sheetCount()) || i === this.sheetIndex()) return;
     if (this._modelExtra && i === this._layoutCount()) { this.render(this.doc, -1); return; }
@@ -800,17 +800,17 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const caches = [this._byLayerCache || {}, ...(this._viewportClips || []).map((v: { layerCache: LayerCache }) => v.layerCache)];
     return this.styleFilter.infos(kind, caches);
   }
-  setStyleVisible(kind: StyleKind, key: string, on: boolean) {
+  setStyleVisible(kind: StyleKind, key: string, on: boolean) {   // 色・線種・太さなどの 1 つを出す・隠す
     if (!this.styleFilter) return;
     this.styleFilter.setVisible(kind, key, on);
     this._queueDraw();
   }
-  setAllStyles(kind: StyleKind, on: boolean, onlyKey?: string) {
+  setAllStyles(kind: StyleKind, on: boolean, onlyKey?: string) {   // すべてを出す・隠す (onlyKey があればそれだけを出す)
     if (!this.styleFilter) return;
     this.styleFilter.setAll(kind, this.styleInfo(kind), on, onlyKey);
     this._queueDraw();
   }
-  invertStyles(kind: StyleKind) {
+  invertStyles(kind: StyleKind) {   // 出す・隠すを逆にする
     if (!this.styleFilter) return;
     this.styleFilter.invert(kind, this.styleInfo(kind));
     this._queueDraw();
@@ -922,7 +922,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   _clampRel(rel: number) {
     return Math.max(CadRenderer.ZOOM_MIN_REL, Math.min(CadRenderer.ZOOM_MAX_REL, rel));
   }
-  zoomActualSize() {
+  zoomActualSize() {   // 実際の大きさで表示する (画面の真ん中は動かさない)
     if (!this.doc) return;
     const { w, h } = this._vsize();
     const [wx, wy] = this._screenToWorld(w / 2, h / 2);
@@ -947,7 +947,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   }
   // 【追加 0.1169】重ねて描く印 (選んだ地物・測る印) だけが変わったとき。重い図面では、描き終えた絵の上に印だけを描き直す
   _queueOverlay() { this._queueFrame(); }
-  _queueFrame() {
+  _queueFrame() {   // 次のコマで 1 度だけ描く
     if (this._drawQueued) return;
     this._drawQueued = true;
     requestAnimationFrame(() => {
@@ -1093,7 +1093,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       if (!alive() || !this.doc) return false;
     }
   }
-  _blit(src: HTMLCanvasElement) {
+  _blit(src: HTMLCanvasElement) {   // 裏で描いた絵を画面へ写す
     const vis = this.ctx;
     vis.setTransform(1, 0, 0, 1, 0, 0);
     vis.drawImage(src, 0, 0);
@@ -1787,7 +1787,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   static _dispOnlySets = new WeakMap<object, Set<string>>();
   /** 【追加 0.3403】JWW・JWC の文字の、字の枠の下の端からベースラインまで (字の高さに対する比。MS ゴシックの descent 0.141) */
   static JWW_CELL_DESCENT = 0.14;
-  static entityColor(pr: EntityProperties, layerColor: CadColor | null | undefined, theme: string, jwwMode: string) {
+  static entityColor(pr: EntityProperties, layerColor: CadColor | null | undefined, theme: string, jwwMode: string) {   // 図形の線の色 (JWW の色の設定・レイヤの色・背景を見る)
     const jwwScreen = !!pr.jwwScreenColor && jwwMode === 'screen';
     if (jwwScreen && pr.penNumber === 10) return pr.jwwScreenColor!.toHex();
     // 【変更 0.1231】既定の描き方 (印刷向けの色) でも、ソリッドの任意色は図面の RGB で塗る。0.1230 までは線と同じ印刷向けの黒で塗り、
@@ -1821,7 +1821,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 【追加 0.2161】結果を覚えておく (背景ごとに、色の文字 → 描く色)。描き直しのたびに図形ごとに正規表現と文字の組み立てをしていた
   //   (図形の多い図面で描き直しの 1 割近く)。図面に出る色の数は高々数百なので、上限を超えたら捨てて数え直す
   static _dispMemo = new Map<string, Map<string, string>>();
-  static resolveDisplayColor(hex: string | null | undefined, theme: string) {
+  static resolveDisplayColor(hex: string | null | undefined, theme: string) {   // 背景に埋もれない色に直す (結果は覚える)
     if (typeof hex !== 'string') return CadRenderer._resolveDisplayColor(hex, theme);
     const t = theme || 'black';
     let m = CadRenderer._dispMemo.get(t);
@@ -2042,7 +2042,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     };
     return e => one(e, 1);
   }
-  static viewportWindow(pb: Bounds2D | null, xf: CoordinateTransform): Bounds2D | null {
+  static viewportWindow(pb: Bounds2D | null, xf: CoordinateTransform): Bounds2D | null {   // ビューポートの窓に写るモデルの範囲
     if (!pb || !(Math.abs(xf.scale) > 0) || !Number.isFinite(xf.scale)) return null;
     const x0 = pb.minX / xf.scale - xf.offsetX, x1 = pb.maxX / xf.scale - xf.offsetX;
     const y0 = pb.minY / xf.scale - xf.offsetY, y1 = pb.maxY / xf.scale - xf.offsetY;
@@ -2164,7 +2164,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       if ([x0, y0, x1, y1].every(Number.isFinite)) q = new Bounds2D(x0, y0, x1, y1);
     };
     return {
-      cull(e: CadEntity, ins: CadInsert, blk: CadBlock): CadEntity | null | undefined {
+      cull(e: CadEntity, ins: CadInsert, blk: CadBlock): CadEntity | null | undefined {   // ブロックの中の図形 e が窓の外か調べる (undefined = 描く、null = 飛ばす、点 = 飛ばした組の始まりの印)
         let out: boolean;
         if (e instanceof CadInsert) {
           const b = rg.insertExt(e, '0', 1);
@@ -2182,10 +2182,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         gapProps.set(gp, open = ls.slice());
         return new CadPoint(new Point2D(0, 0), gp);
       },
-      seen() { open = null; },
+      seen() { open = null; },   // 飛ばした組をここで区切る (描く図形が間に入ったとき)
     };
   }
-  static composeModelEntities(entities: CadEntity[], xf: CoordinateTransform, blocksMap: Record<string, CadBlock>) {
+  static composeModelEntities(entities: CadEntity[], xf: CoordinateTransform, blocksMap: Record<string, CadBlock>) {   // モデルの図形を、紙に置く位置と倍率へ写す
     const dummyBlock = new CadBlock("__compose__", new Point2D(0, 0), entities);
     const tx = xf.offsetX * xf.scale,
       ty = xf.offsetY * xf.scale;
@@ -3193,7 +3193,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     } else w = CadRenderer.mtextEstimate(s);
     return w * hAbs * (st.wf > 0 ? st.wf : 1) * (st.trk > 0 ? st.trk : 1);
   }
-  static mtextEstimate(s: string) {
+  static mtextEstimate(s: string) {   // 文字の幅の見積もり (全角 1、半角 0.6)
     let w = 0;
     for (const ch of s) w += CadRenderer.isFullWidthChar(ch) ? 1 : 0.6;
     return w;
