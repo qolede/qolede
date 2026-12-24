@@ -31,6 +31,7 @@ import { readDoc, renderDoc } from './doc';
 import { readJtd, readJtdSheets } from './jtd-read';
 import { jtdDoc } from './jtd-layout';
 import { unwrapJtdc } from './jtd-lh5';
+import { isLotus, readLotus, readOldTaro } from './old-docs';   // 【追加 0.11921】古い一太郎・Lotus 1-2-3
 import { readRtf } from './rtf';
 import type { OfficeUrls } from './prelude';
 import type { DocProps } from './cfb';
@@ -38,6 +39,7 @@ import type { DocModel } from './word-model';   // 【追加 0.1693】
 import type { XlAlign, XlCell, XlSheet, XlWorkbook, XlXf } from './xlsx';
 import type { JtdModel, JtdUrls } from './jtd-layout';
 import { mbText } from '../common/size-text';   // 【追加 0.2871】
+const OLD_TARO = /\.(jxw|jsw|jaw|jtw|jbw|juw)$/i, LOTUS_NAME = /\.(wk1|wks|wj2|wk3|wj3|wk4|wj4|123)$/i;   // 【追加 0.11921】
 const FILE_LIMIT = OFFICE_FILE_MAX_BYTES;   // 【変更 0.2871】ここは読める上限だけを見る。300 MB を超える文書を「開く」を押してから読むかは画面の側 (formats/office/office-view・shell/big-file) が決める。縮小画像・本文で探す・比べ合わせは手前でもっと小さく絞っている
 import { isMdb, readMdb } from './mdb/mdb';   // 【追加 0.3501】Access
 import { openVsd, openVsdx } from './visio/index';   // 【追加 0.3502】Visio
@@ -157,14 +159,20 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
       if (/^ppt\//.test(main)) throw new OfficeError('PowerPoint の表示用ライブラリを読み込めなかったため、表示できません。');
       throw new OfficeError('Excel / Word のファイルとして読めませんでした (中身が ZIP ですが、ブックや文書が入っていません)。');
     }
-    // 【追加 0.265】古い一太郎の形式。先頭が "DOC\0" で、128 バイト目に "JXW.JEX" がある (OLE の複合文書ではない)。
-    // 一太郎文書ファイル解析フォルダの analysis_result/z_drive/round2/追加知見.md の 4。本文の読み方は未解明
-    if (head[0] === 0x44 && head[1] === 0x4F && head[2] === 0x43 && head[3] === 0) {
-      const tag = buf.byteLength >= 135 ? String.fromCharCode(...new Uint8Array(buf, 128, 7)) : '';
-      throw new OfficeError(tag === 'JXW.JEX'
-        ? '古い一太郎の形式 (JXW) の文書です。この形式には対応していません。一太郎・一太郎ビューアで開いてください。'
-        : '古い形式の文書 (先頭が DOC) のようです。この形式には対応していません。');
+    // 【変更 0.11921】古い一太郎 (Ver.4〜6。先頭が "DOC\0"、128 バイト目に "JXW.JEX") の本文の文字と用紙を読む。0.13200 までは断っていた
+    // (0.265 は Ver.2・3 の「JXW」と書いていたが、この印は Ver.4〜6 に付く)。.jxw (Ver.2・3) などでこの形でないものは、文字の続いている所を拾う
+    if ((head[0] === 0x44 && head[1] === 0x4F && head[2] === 0x43 && head[3] === 0) || (OLD_TARO.test(file.name || '') && !(head[0] === 0xD0 && head[1] === 0xCF))) {
+      const old = readOldTaro(new Uint8Array(buf), file.name || '');
+      const d = Object.assign(jtdDoc(old.model, old.title ? { title: old.title } : {}, destroy, urls), { format: 'taro-old' });
+      return old.salvaged ? Object.assign(d, { note: '形のまだ分かっていない古い一太郎の文書です。文字として続いている所だけを拾って表示しています (余分な文字や抜けがあることがあります)。' }) : d;
     }
+    // 【追加 0.11921】Lotus 1-2-3 のワークシート
+    if (isLotus(new Uint8Array(buf, 0, Math.min(8, buf.byteLength)))) {
+      const { wb, cut } = readLotus(new Uint8Array(buf));
+      const d = sheetDoc('lotus', wb, {}, destroy);
+      return cut ? Object.assign(d, { note: 'ファイルが途中で切れているか、セルが多すぎるため、一部しか表示していません。' }) : d;
+    }
+    if (LOTUS_NAME.test(file.name || '')) throw new OfficeError('Lotus 1-2-3 のワークシートの形をしていません (壊れているか、まだ対応していない版です)。');
     if (head[0] === 0xD0 && head[1] === 0xCF && head[2] === 0x11 && head[3] === 0xE0) {
       let cfb = readCfb(buf);
       // 【追加 0.406】圧縮した一太郎文書 (.jtdc・.jttc)。/JSCompDocument を展開した中身 (普通の一太郎文書) を読む。
@@ -304,9 +312,9 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
     // 見本に 3 つ。0.6520 までは一太郎の断片として読もうとして「本文が見つかりません」と断っていた)
     const isRtf = head.length >= 5 && head[0] === 0x7B && head[1] === 0x5C && head[2] === 0x72 && head[3] === 0x74 && head[4] === 0x66;   // {\rtf
     // 【追加 0.6521】文書を開いている間に作られる「所有者ファイル」(名前が ~$ で始まる 162 バイトのもの。開いている人の名前だけが入る)
-    if (/^~\$/.test(file.name || '') && buf.byteLength <= 512 && /\.(jtd|jtt|jttc|jtdc|docx?|xlsx?|pptx?)$/i.test(file.name || ''))
+    if (/^~\$/.test(file.name || '') && buf.byteLength <= 512 && /\.(jtd|jtt|jttc|jtdc|jfw|jvw|docx?|xlsx?|pptx?)$/i.test(file.name || ''))
       throw new OfficeError('文書を開いている間に作られる一時ファイル (名前が ~$ で始まる所有者ファイル) です。開いている人の名前だけが入っていて、文書の中身はありません。');
-    if (!isRtf && /\.(jtd|jtt|jttc|jtdc)$/i.test(file.name || '')) {   // 【変更 0.406】.jtdc も
+    if (!isRtf && /\.(jtd|jtt|jttc|jtdc|jfw|jvw)$/i.test(file.name || '')) {   // 【変更 0.406】.jtdc も 【変更 0.11921】一太郎 7 (.jfw・.jvw) も
       // 【追加 0.6521】断片も拾えず、中身が全体に一様に散らばったバイトの並び (形式の印も文字も無い) なら、壊れているか暗号化されて
       // いると伝える。0.6520 までは「一太郎 8 より前の形式・圧縮形式などには対応していません」と、形式の違いのように伝えていた
       try { return jtdDoc(readJtd(new Uint8Array(buf), true), {}, destroy); }
@@ -560,4 +568,4 @@ export function textTable(text: string, opts?: { delimiter?: string | null; name
   doc.delimiter = delim;
   return doc;
 }
-export const OfficeCore = { open: openOfficeFile, sniff: sniffOfficeFile, oleProps, textTable, parseDelimited, OfficeError, OfficePasswordError, NumFmt, flatOpcToZip, flatOpcKindOf, officeXmlKindOf, wordMlToZip, flatOdfToZip, looksFlatOdfBytes, odfStandInKind, odfStandInZip, odfLibNumFmtZip, odfLibFormat, odfEncryptionOf, odfDecryptZip, ODF_LOCKED_MSG, repairCutZip, cutZipNote, repairBrokenZip, brokenZipNote };   // 【変更 0.8512】OfficePasswordError   // 【変更 0.8441】repairCutZip・cutZipNote。【変更 0.8471】repairBrokenZip・brokenZipNote   // 【変更 0.7551】odfEncryptionOf・odfDecryptZip・ODF_LOCKED_MSG   // 【変更 0.3491】odfLibNumFmtZip・odfLibFormat   // 【変更 0.3381】flatOdfToZip・looksFlatOdfBytes。【変更 0.3382】odfStandInKind・odfStandInZip。【修正 0.3451】0.3411 で消えていたのを戻した   // 【変更 0.1136】flatOpcToZip・flatOpcKindOf。【変更 0.1137】officeXmlKindOf。【変更 0.1138】wordMlToZip   // 【変更 0.183】parseDelimited (文字の縮小画像の表)。【変更 0.296】即時実行関数の戻り値だったもの
+export const OfficeCore = { open: openOfficeFile, isLotus, sniff: sniffOfficeFile, oleProps, textTable, parseDelimited, OfficeError, OfficePasswordError, NumFmt, flatOpcToZip, flatOpcKindOf, officeXmlKindOf, wordMlToZip, flatOdfToZip, looksFlatOdfBytes, odfStandInKind, odfStandInZip, odfLibNumFmtZip, odfLibFormat, odfEncryptionOf, odfDecryptZip, ODF_LOCKED_MSG, repairCutZip, cutZipNote, repairBrokenZip, brokenZipNote };   // 【変更 0.8512】OfficePasswordError   // 【変更 0.8441】repairCutZip・cutZipNote。【変更 0.8471】repairBrokenZip・brokenZipNote   // 【変更 0.7551】odfEncryptionOf・odfDecryptZip・ODF_LOCKED_MSG   // 【変更 0.3491】odfLibNumFmtZip・odfLibFormat   // 【変更 0.3381】flatOdfToZip・looksFlatOdfBytes。【変更 0.3382】odfStandInKind・odfStandInZip。【修正 0.3451】0.3411 で消えていたのを戻した   // 【変更 0.1136】flatOpcToZip・flatOpcKindOf。【変更 0.1137】officeXmlKindOf。【変更 0.1138】wordMlToZip   // 【変更 0.183】parseDelimited (文字の縮小画像の表)。【変更 0.296】即時実行関数の戻り値だったもの

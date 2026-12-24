@@ -60,7 +60,10 @@ export const StatusBar = {
     dotx: 'Word テンプレート', dotm: 'Word テンプレート', doc: 'Word 97-2003', dot: 'Word 97-2003 テンプレート',
     pptx: 'PowerPoint', pptm: 'PowerPoint (マクロ有効)', potx: 'PowerPoint テンプレート', potm: 'PowerPoint テンプレート',
     ppsx: 'PowerPoint スライド ショー', ppsm: 'PowerPoint スライド ショー', ppt: 'PowerPoint 97-2003', pps: 'PowerPoint 97-2003', pot: 'PowerPoint 97-2003',
-    jtd: '一太郎', jtt: '一太郎テンプレート', jttc: '一太郎テンプレート (圧縮)', jtdc: '一太郎 (圧縮)',   // 【追加 0.247】(0.406 jtdc)
+    jtd: '一太郎', jtt: '一太郎テンプレート', jttc: '一太郎テンプレート (圧縮)', jtdc: '一太郎 (圧縮)',
+    jfw: '一太郎 7', jvw: '一太郎 7 テンプレート', jxw: '一太郎 Ver.2・3', jsw: '一太郎 Ver.4', jaw: '一太郎 Ver.5', jtw: '一太郎 Ver.5 テンプレート', jbw: '一太郎 Ver.6', juw: '一太郎 Ver.6 テンプレート',   // 【追加 0.11921】
+    wk1: 'Lotus 1-2-3', wks: 'Lotus 1-2-3', wj2: 'Lotus 1-2-3 (日本語版)', wk3: 'Lotus 1-2-3', wj3: 'Lotus 1-2-3 (日本語版)', wk4: 'Lotus 1-2-3', wj4: 'Lotus 1-2-3 (日本語版)', '123': 'Lotus 1-2-3',   // 【追加 0.11921】
+      // 【追加 0.247】(0.406 jtdc)
     rtf: 'リッチテキスト (RTF)',   // 【追加 0.405】
     ods: 'OpenDocument 表計算', ots: 'OpenDocument 表計算テンプレート', fods: 'OpenDocument 表計算 (フラット XML)',
     odt: 'OpenDocument テキスト', ott: 'OpenDocument テキストテンプレート', fodt: 'OpenDocument テキスト (フラット XML)',   // 【追加 0.684】   // 【追加 0.614】

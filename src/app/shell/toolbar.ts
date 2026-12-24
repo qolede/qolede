@@ -188,10 +188,10 @@ function helpKindsOf(name: string): string[] {
   if (ext === 'xml') return ['xml', 'landxml'];
   if (/^(json|yaml|yml)$/.test(ext)) return ['xml'];
   if (/^(geojson|topojson|kml|kmz|gml)$/.test(ext)) return ['map'];   // 【変更 0.1116】topojson
-  if (/^(xlsx|xlsm|xls|docx|docm|doc|pptx|pptm|ppt)$/.test(ext)) return ['office'];
+  if (/^(xlsx|xlsm|xls|docx|docm|doc|pptx|pptm|ppt|wk1|wks|wj2|wk3|wj3|wk4|wj4|123)$/.test(ext)) return ['office'];
   if (ext === 'rtf') return ['rtf'];
   if (/^f?od[a-z]$|^ot[a-z]$/.test(ext)) return ['odf'];
-  if (/^(jtd|jtt|jtdc|jttc)$/.test(ext)) return ['jtd'];
+  if (/^(jtd|jtt|jtdc|jttc|jfw|jvw|jxw|jsw|jaw|jtw|jbw|juw)$/.test(ext)) return ['jtd'];
   return [];
 }
 // 使い方の窓を開く・閉じる (閉じたらフォーカスを戻す)

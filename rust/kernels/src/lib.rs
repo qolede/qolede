@@ -189,6 +189,8 @@ mod dwg_acds;   // 【追加 0.11401】DWG の R2013 からの立体の保管庫
 mod dwg_r2007;   // 【追加 0.11411】DWG R2007 のファイルの頭・システムのページ・データの区画 (src/cad-engine/dwg-2007.ts から)
 mod dwg_r2004;   // 【追加 0.11461】DWG R2004 形式の区画をページから組み立てる (src/cad-engine/dwg-helpers.ts の readR2004DataSections から)
 mod file_head;   // 【追加 0.10994】ファイルの属性の欄の頭の読み (src/app/shell/file-info.ts から)
+mod taro_old;   // 【追加 0.11921】一太郎 Ver.4〜6 の文書の本文の文字と用紙
+mod lotus;   // 【追加 0.11921】Lotus 1-2-3 のワークシート
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate.rs の展開が置き、consumed() で読む)
