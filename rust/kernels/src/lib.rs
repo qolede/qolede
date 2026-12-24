@@ -188,6 +188,8 @@ mod dwg_maps;   // 【追加 0.11321】DWG の R2004 形式のページの表・
 mod dwg_acds;   // 【追加 0.11401】DWG の R2013 からの立体の保管庫 (AcDs。src/cad-engine/dwg-acds.ts から)
 mod dwg_r2007;   // 【追加 0.11411】DWG R2007 のファイルの頭・システムのページ・データの区画 (src/cad-engine/dwg-2007.ts から)
 mod dwg_r2004;   // 【追加 0.11461】DWG R2004 形式の区画をページから組み立てる (src/cad-engine/dwg-helpers.ts の readR2004DataSections から)
+mod pts_e57;   // 【追加 0.13001】E57 の点の組 (パケット) を点にして間引きに足す (src/app/formats/points/point-read.ts の E57Stream と readE57 の emit から)
+mod pts_lines;   // 【追加 0.13002】文字の PLY・PCD・OBJ・PTX の点の行を読んで間引きに足す (point-read.ts の plyLine・pcdLine・readObj・readPtx から)
 mod file_head;   // 【追加 0.10994】ファイルの属性の欄の頭の読み (src/app/shell/file-info.ts から)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)

@@ -38,6 +38,14 @@ export interface KernelsExports {
   e57_unpack(data: number, len: number, bits: number, a0: number, a1: number, nb: number): number;   // 【追加 0.1595】
   e57_acc(i: number): number;
   e57_nb(): number;
+  pe_scan(d: number, n: number): void;   // 【追加 0.13001】E57 の走査を 1 つ始める (pts_e57.rs。点群ごとに起こした部品で使う)
+  pe_feed(b: number, n: number): number;
+  pe_const(lot: number): number;
+  pe_state(i: number): number;
+  pl_begin(mode: number, d: number, n: number): void;   // 【追加 0.13002】文字の PLY・PCD・OBJ・PTX の行 (pts_lines.rs。同じく)
+  pl_feed(b: number, n: number, last: number): number;
+  pl_state(i: number): number;
+  pl_obj_color_max(b: number, n: number): number;
   alloc8(n: number): number;   // 【追加 0.1596】8 バイト境界の受け皿
   free8(p: number, n: number): void;
   near_init(start: number, xyz: number, empty: number, nx: number, ny: number, i0: number, j0: number, cell: number, ox: number, oy: number, oz: number): void;

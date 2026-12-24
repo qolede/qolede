@@ -9,7 +9,7 @@
 // 座標は、最初に取った点を原点にして Float32 で持つ (平面直角座標の 6〜7 桁の値をそのまま Float32 にすると崩れるため)。
 // 読んだ中身は DOM に触れない (単体試験は Node の上で動かす)。
 // =================================================================================================
-import { chunkedRead, readerContext, streamBytes, streamText } from '../../../common/reader-context';   // 【追加 0.568】
+import { chunkedRead, readerContext, streamBytes } from '../../../common/reader-context';   // 【追加 0.568】
 import type { ReaderContext } from '../../../common/reader-context';
 import { FormatError, UserError } from '../../../common/errors';   // 【追加 0.563】
 import { COPC_HIERARCHY_PAGES, COPC_NODES, E57_IMAGE_BYTES, E57_XML_BYTES, LAS_BLOCK_BYTES, LAS_COLOR_PROBE_POINTS, LAS_EVLR_CS_BYTES, LAS_EVLR_SCAN, LAS_HEAD_BYTES, LAZ_FILE_BYTES, LAZ_TABLE_BYTES, PCD_COMPRESSED_BYTES, PCD_LZF_RATIO, PCD_UNPACKED_BYTES, POINT_CLOUD_POINTS, POINT_REC_BATCH_BYTES } from '../../../common/limits';   // 【変更 0.522】上限は台帳から
@@ -19,7 +19,6 @@ import { openKernels, takeF64, takeResult, utf16Bytes, withKernels } from '../..
 import type { KernelsExports } from '../../../common/kernels';
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
-import { WsFields } from '../../../common/num-text';   // 【追加 0.5431】
 
 export interface PointSet {
   n: number;                        // 取った点の数
@@ -46,10 +45,6 @@ interface Sink { add(x: number, y: number, z: number, r: number, g: number, b: n
 
 const POINT_CAP = POINT_CLOUD_POINTS;
 // 【変更 0.769】tsv・tab もテキストの点群 (文字の画面が「点群」を出す拡張子とそろえる。0.680 のレビューの区切りテキスト点群)
-// 【追加 0.5431】文字の PLY・PCD・OBJ の行の欄を読む入れ物と、PCD の rgb (float の並びのまま) を整数に読み替える入れ物 (行ごとに作らない。
-//   使うのは 1 行の中だけで、間に await は無い)
-const wsf = new WsFields();
-const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
 const EXT_FMT: Record<string, Fmt> = { las: 'las', laz: 'laz', ply: 'ply', pcd: 'pcd', ptx: 'ptx', obj: 'obj', e57: 'e57', xyz: 'text', pts: 'text', csv: 'text', txt: 'text', asc: 'text', pts3: 'text', tsv: 'text', tab: 'text' };
 // 有限の数か
 const fin = (n: number) => typeof n === 'number' && Number.isFinite(n);
@@ -129,6 +124,28 @@ class Sampler implements Sink {
       if (km.pts_records(0, 0, this.descPtr) < 0) throw new RangeError('Offset is outside the bounds of the DataView');
     } finally { km.result_clear(); }
   }
+  /** 【追加 0.13001】部品に数の並びを渡して f を呼ぶ (E57 の走査の始め・文字の点群の行の読みの始め) */
+  private nums(v: number[], f: (p: number, n: number) => void) {
+    const km = this.k, p = km.alloc8(v.length * 8) >>> 0;
+    try { new Float64Array(km.memory.buffer, p, v.length).set(v); f(p, v.length); } finally { km.free8(p, v.length * 8); }
+  }
+  private bytes<R>(b: Uint8Array, f: (p: number, n: number) => R): R {
+    const km = this.k, p = km.alloc8(b.length) >>> 0;
+    try { new Uint8Array(km.memory.buffer, p, b.length).set(b); return f(p, b.length); } finally { km.free8(p, b.length); }
+  }
+  /** 【追加 0.13001】E57 の点の組を部品 (pts_e57.rs) で点にする。scan で走査を始め、feed に続きのバイトを渡す (戻りの意味は pe_feed) */
+  e57 = {
+    scan: (d: number[]) => this.nums(d, (p, n) => this.k.pe_scan(p, n)),
+    feed: (b: Uint8Array) => this.bytes(b, (p, n) => this.k.pe_feed(p, n)),
+    constant: (lot: number) => this.k.pe_const(lot),
+    state: (i: number) => this.k.pe_state(i),
+  };
+  /** 【追加 0.13002】文字の PLY・PCD・OBJ・PTX の行を部品 (pts_lines.rs) で点にする */
+  lines = {
+    begin: (mode: number, d: number[]) => this.nums(d, (p, n) => this.k.pl_begin(mode, p, n)),
+    feed: (b: Uint8Array, last: boolean) => this.bytes(b, (p, n) => this.k.pl_feed(p, n, last ? 1 : 0)),
+    state: (i: number) => this.k.pl_state(i),
+  };
   // 【追加 0.760】LAS 系のヘッダーの範囲 (間引く前の全体) を採る。ただし、有限で min <= max で、読んだ点の範囲を含むときだけ。
   // 範囲を 0 のまま書き出す道具の LAS では、0.755 までは原点・範囲が 0 になり、視点が (0, 0, 0)・半径 1e-6 で、数万 m 先の点が
   // 画面に出なかった (理由も出ない)。外れていれば読んだ点の範囲を使う。
@@ -717,37 +734,16 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
   const h = headJson<PlyHead>((k, p, n) => k.ply_head(p, n), head);
   const bodyAt = h.bodyAt, fmt = h.fmt;
   const vn = Number(h.n), skipRows = Number(h.skipRows);
-  const [ix, iy, iz, ir, ig, ib, ii] = h.idx;
+  const [, , , ir, ig, ib, ii] = h.idx;
   const hasCol = ir >= 0 && ig >= 0 && ib >= 0;
   const sp = new Sampler(o.cap, vn, hasCol, ii >= 0, false);
   const k = sp.step;
-  // 色は成分ごとに、その成分の型で 0〜255 にする (0 そのまま・1 浮動小数点・2 16 ビット)
-  const toByte = (c: number): ((n: number) => number) => c === 1 ? n => Math.round(n * 255) : c === 2 ? n => n >> 8 : n => n;
-  const cr = toByte(h.col[0]), cg = toByte(h.col[1]), cb = toByte(h.col[2]);
-  const sink = sp;
   if (fmt === 'ascii') {
-    let row = 0, skipped = 0;
-    const plyLine = (line: string) => {
-      if (skipped < skipRows) { skipped++; return; }   // 頂点より前の要素の行 (1 つの要素が 1 行)
-      if (row % k === 0) {
-        const t = wsf.set(line);   // 【変更 0.5431】split と Number をやめた (値は同じ)
-        sink.add(t.num(ix), t.num(iy), t.num(iz), hasCol ? cr(t.num(ir)) : 0, hasCol ? cg(t.num(ig)) : 0, hasCol ? cb(t.num(ib)) : 0, ii >= 0 ? t.num(ii) : 0, 0);
-      }
-      row++;
-    };
-    const rest = await streamText(file, o, {
-      skip: bodyAt,
-      onText: text => {
-        let a = 0, nl: number;
-        while (row < vn && (nl = text.indexOf('\n', a)) >= 0) { plyLine(text.slice(a, nl)); a = nl + 1; }
-        return a;
-      },
-      info: () => row.toLocaleString('ja-JP') + ' / ' + vn.toLocaleString('ja-JP') + ' 点',
-      stop: () => row >= vn,
-    });
-    if (rest === null) return null;
-    // 【追加 0.648】末尾に改行の無い最後の行も読む (0.622 の詳細追加レビューの D03)。頂点の数に達した後の行 (面など) は読まない
-    if (row < vn && rest.trim()) plyLine(rest);
+    // 【変更 0.13002】行を読むのは部品 (pts_lines.rs)。頂点より前の要素の行 (1 つの要素が 1 行) を飛ばし、頂点の数に達した後の行 (面など) は読まない。
+    //   色は成分ごとに、その成分の型で 0〜255 にする (h.col: 0 そのまま・1 浮動小数点・2 16 ビット)
+    sp.lines.begin(LINES.ply, [k, vn, skipRows, ...h.idx, ...h.col]);
+    if (!await streamPoints(file, o, sp, bodyAt, () => sp.lines.state(1).toLocaleString('ja-JP') + ' / ' + vn.toLocaleString('ja-JP') + ' 点')) return null;
+    const row = sp.lines.state(1);
     return sp.finish(vn, 'PLY (ASCII)', row < vn ? ['見出しの頂点の数 ' + vn.toLocaleString('ja-JP') + ' に対し、' + row.toLocaleString('ja-JP') + ' 点しかありません'] : []);
   }
   const little = fmt === 'binary_little_endian';
@@ -858,43 +854,18 @@ async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
   const k = sp.step;
   const offs: number[] = []; let rec = 0;
   fields.forEach((_, q) => { offs.push(rec); rec += sizes[q] * counts[q]; });
-  const addRgb = (u: number) => [(u >> 16) & 255, (u >> 8) & 255, u & 255];
-  const put = (x: number, y: number, z: number, packed: number | null, inten: number) => {
-    const c = packed === null ? [0, 0, 0] : addRgb(packed);
-    sp.add(x, y, z, c[0], c[1], c[2], inten, 0);
-  };
   if (data === 'ascii') {
     // 【変更 0.648】1 行には項目ごとに COUNT 個の値が並ぶので、列の位置は COUNT の累積にする。
     // 0.622 までは項目の番号をそのまま列の位置にしていて、前に COUNT が 2 以上の項目があると別の値を座標にしていた (0.622 の詳細追加レビューの D01)
     if (counts.length !== fields.length || counts.some(c => !(Number.isInteger(c) && c > 0))) throw new FormatError('PCD の COUNT が正しくありません');
     const colAt: number[] = []; let ncols = 0;
     counts.forEach(c => { colAt.push(ncols); ncols += c; });
-    let row = 0, short = 0;
-    const pcdLine = (line: string) => {
-      if (line.trim() === '') return;
-      if (row % k === 0) {
-        const t = wsf.set(line);   // 【変更 0.5431】split と Number をやめた (値は同じ)
-        if (t.count < ncols) short++;   // 値の数が足りない行は、ずれた値を座標にしないよう飛ばす
-        else {
-          let packed: number | null = null;
-          if (irgb >= 0) { const v = t.num(colAt[irgb]); packed = types[irgb] === 'F' ? (f32[0] = v, u32[0]) : v; }   // 【変更 0.5431】行ごとに配列を作らない
-          put(t.num(colAt[ix]), t.num(colAt[iy]), t.num(colAt[iz]), packed, iint >= 0 ? t.num(colAt[iint]) : 0);
-        }
-      }
-      row++;
-    };
-    const rest = await streamText(file, o, {
-      skip: bodyAt,
-      onText: text => {
-        let a = 0, nl: number;
-        while ((nl = text.indexOf('\n', a)) >= 0) { pcdLine(text.slice(a, nl)); a = nl + 1; }
-        return a;
-      },
-      info: () => row.toLocaleString('ja-JP') + ' 点',
-    });
-    if (rest === null) return null;
-    if (rest.trim()) pcdLine(rest);   // 【追加 0.648】末尾に改行の無い最後の行も読む (D03)
-    return sp.finish(row, 'PCD (ASCII)', short ? [short.toLocaleString('ja-JP') + ' 行は値の数が足りず、飛ばしました'] : []);
+    // 【変更 0.13002】行を読むのは部品 (pts_lines.rs)。値の数が足りない行は、ずれた値を座標にしないよう飛ばす
+    const c = (q: number) => q < 0 ? -1 : colAt[q];
+    sp.lines.begin(LINES.pcd, [k, ncols, c(ix), c(iy), c(iz), c(irgb), c(iint), irgb >= 0 && types[irgb] === 'F' ? 1 : 0]);
+    if (!await streamPoints(file, o, sp, bodyAt, () => sp.lines.state(1).toLocaleString('ja-JP') + ' 点')) return null;
+    const short = sp.lines.state(2);
+    return sp.finish(sp.lines.state(1), 'PCD (ASCII)', short ? [short.toLocaleString('ja-JP') + ' 行は値の数が足りず、飛ばしました'] : []);
   }
   if (data !== 'binary' && data !== 'binary_compressed') throw new UserError('PCD の DATA ' + h.dataRaw + ' には対応していません');
   if (!(rec > 0)) throw new FormatError('PCD の SIZE・COUNT が正しくありません');   // 【追加 0.515】0 だと点の数が無限になり、固まる
@@ -929,20 +900,23 @@ async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
     npts > total ? ['見出しの点の数 ' + npts.toLocaleString('ja-JP') + ' に対し、ファイルには ' + total.toLocaleString('ja-JP') + ' 点分しかありません (途中で切れています)'] : []);
 }
 
-// ---- 行ごとに流し読みする共通の部分 (PTX・OBJ) ----
-async function streamLines(file: File, o: PointCtx, onLine: (line: string) => void): Promise<boolean> {
-  let n = 0;
-  const rest = await streamText(file, o, {
-    onText: text => {
-      let a = 0, nl: number;
-      while ((nl = text.indexOf('\n', a)) >= 0) { onLine(text.slice(a, nl)); a = nl + 1; n++; }
-      return a;
-    },
-    info: () => n.toLocaleString('ja-JP') + ' 行',
-  });
-  if (rest === null) return false;
-  if (rest.trim()) onLine(rest);
-  return true;
+// ---- 行ごとに流し読みする共通の部分 (文字の PLY・PCD・PTX・OBJ) ----
+// 【変更 0.13002】行に分ける・欄を数にする・点を足すのは部品 (rust/kernels の pts_lines.rs)。ここはファイルのバイトを流して渡し、中止と進み具合を見るだけ。
+//   0.11611 までの TypeScript (streamLines・plyLine・pcdLine) は tests/unit/ref/points-13001/point-read.ts
+const LINES = { obj: 0, ptx: 1, ply: 2, pcd: 3 };   // pl_begin の種類
+async function streamPoints(file: File, o: PointCtx, sp: Sampler, skip: number, info: () => string): Promise<boolean> {
+  let done = 0;
+  const ok = await streamBytes(file, async value => {
+    done += value.length;
+    if (skip >= value.length && skip > 0) { skip -= value.length; return; }
+    const full = sp.lines.feed(value.subarray(skip), false);
+    skip = 0;
+    o.progress(Math.min(1, done / file.size), info());
+    await o.yield();
+    if (full) return 'stop';
+  }, { before: () => o.alive() });
+  if (ok) sp.lines.feed(new Uint8Array(0), true);   // 末尾に改行の無い最後の行
+  return ok;
 }
 // 1 行の長さの平均から、行の数を見積もる
 async function estimateLines(file: File): Promise<number> {
@@ -953,42 +927,23 @@ async function estimateLines(file: File): Promise<number> {
 }
 
 // ---- OBJ: 頂点 (v x y z [r g b]) だけを点として読む。面は使わない ----
-// 【追加 0.653】行の先頭の言葉が v・f か。言葉の後ろは空白でもタブでもよく、行の頭の字下げも許す。
-// 0.648 までは「v」と半角空白しか見ず、v の後ろがタブの頂点を知らせずに捨てていた (0.630 の広範囲詳細レビューの W05)
-const OBJ_V = /^[ \t]*v[ \t]/, OBJ_F = /^[ \t]*f[ \t]/;
+// 行の先頭の言葉が v・f か (言葉の後ろは空白でもタブでもよく、行の頭の字下げも許す。vn・vt は除く) は pts_lines.rs の head_is が見る
+async function objColorMax(file: File): Promise<number> {
+  const head = new Uint8Array(await file.slice(0, 1 << 16).arrayBuffer());
+  return withKernels((k, put) => { const d = put(head); return k.pl_obj_color_max(d.ptr, d.len); });
+}
 // OBJ の頂点 (v x y z と色) を点として読む
 async function readObj(file: File, o: PointCtx): Promise<PointSet | null> {
   const est = await estimateLines(file);
   const sp = new Sampler(o.cap, est, true, false, false);
-  const k = sp.step;
-  let idx = 0, bad = 0, colMax = 0, faces = 0;
   // 色が 0〜1 の小数 (MeshLab など) か 0〜255 かを、先頭の頂点で見分ける
-  let mx = 0;
-  for (const l of new TextDecoder('utf-8').decode(await file.slice(0, 1 << 16).arrayBuffer()).split('\n')) {
-    if (!OBJ_V.test(l)) continue;   // 【変更 0.653】本文と同じ見分け方
-    const t = l.trim().split(/\s+/);
-    if (t.length >= 7) mx = Math.max(mx, Number(t[4]), Number(t[5]), Number(t[6]));
-  }
+  const mx = await objColorMax(file);
   // 【変更 0.782】見本の色が 1 を超えなければ 0〜1 の色 (OBJ の頂点の色のふつうの書き方) とみなす。0.760 までは見本が全部黒 (最大 0) だと
   // 0〜255 とみなし、後ろの (0.5, 0.5, 1) がほとんど黒になった (0.680 のレビューの OBJ の色の見本)
   const csc = mx <= 1 ? 255 : 1;
-  const ok = await streamLines(file, o, line => {
-    if (OBJ_F.test(line)) { faces++; return; }   // f
-    if (!OBJ_V.test(line)) return;               // v だけ (vn・vt は除く)。【変更 0.653】タブも
-    if (k > 1 && idx++ % k !== 0) return;
-    const t = wsf.set(line);   // 【変更 0.5431】split と Number をやめた (値は同じ)
-    const x = t.num(1), y = t.num(2), z = t.num(3);
-    if (!(fin(x) && fin(y) && fin(z))) { bad++; return; }
-    const hasC = t.count >= 7;
-    // OBJ の v の後ろの色 (欄 4〜6)。0〜1 の色なら 255 倍 (csc)
-    const cv = (q: number) => (hasC ? Math.min(255, Math.round(t.num(q) * csc)) : 0);
-    const r = cv(4), g = cv(5), b = cv(6);
-    if (r > colMax) colMax = r;
-    if (g > colMax) colMax = g;
-    if (b > colMax) colMax = b;
-    sp.add(x, y, z, r, g, b, 0, 0);
-  });
-  if (!ok) return null;
+  sp.lines.begin(LINES.obj, [sp.step, csc]);
+  if (!await streamPoints(file, o, sp, 0, () => sp.lines.state(0).toLocaleString('ja-JP') + ' 行')) return null;
+  const idx = sp.lines.state(1), bad = sp.lines.state(2), faces = sp.lines.state(3), colMax = sp.lines.state(4);
   const notes = ['OBJ は頂点だけを点として表示しています (面 ' + faces.toLocaleString('ja-JP') + ' 個は描きません)'];
   if (bad) notes.push(bad.toLocaleString('ja-JP') + ' 行は数として読めず、飛ばしました');
   const ps = sp.finish(idx || sp.n, 'OBJ (頂点)', notes);
@@ -1000,42 +955,9 @@ async function readObj(file: File, o: PointCtx): Promise<PointSet | null> {
 async function readPtx(file: File, o: PointCtx): Promise<PointSet | null> {
   const est = await estimateLines(file);
   const sp = new Sampler(o.cap, est, true, true, false);
-  const k = sp.step;
-  let hdr = 0, cols = 0, rows = 0, left = 0, idx = 0, scans = 0, colMax = 0;
-  const m = new Float64Array(16);   // 行列 4 行 (行が先)
-  const c = new Float64Array(3);
-  void c;
-  const ok = await streamLines(file, o, line => {
-    const t = line.trim();
-    if (t === '') return;
-    if (left > 0) {
-      left--;
-      if (k > 1 && idx++ % k !== 0) return;
-      const a = wsf.set(t);   // 【変更 0.5431】split と Number をやめた (値は同じ)
-      const x0 = a.num(0), y0 = a.num(1), z0 = a.num(2);
-      if (!(fin(x0) && fin(y0) && fin(z0)) || (x0 === 0 && y0 === 0 && z0 === 0)) return;   // 0 0 0 は計測できなかった点
-      const x = x0 * m[0] + y0 * m[4] + z0 * m[8] + m[12];
-      const y = x0 * m[1] + y0 * m[5] + z0 * m[9] + m[13];
-      const z = x0 * m[2] + y0 * m[6] + z0 * m[10] + m[14];
-      const r = a.count >= 7 ? a.num(4) : 0, g = a.count >= 7 ? a.num(5) : 0, b = a.count >= 7 ? a.num(6) : 0;
-      // 【変更 0.653】色の有無は赤・緑・青のどれかで見る。0.648 までは赤だけを見て、赤が全点 0 の緑・青の点群の色を捨てていた (W04)
-      if (r > colMax) colMax = r;
-      if (g > colMax) colMax = g;
-      if (b > colMax) colMax = b;
-      sp.add(x, y, z, r, g, b, a.num(3) || 0, 0);
-      return;
-    }
-    // 見出し: 1 列数・2 行数・3〜6 走査の位置と軸・7〜10 行列
-    hdr++;
-    if (hdr === 1) cols = Number(t);
-    else if (hdr === 2) rows = Number(t);
-    else if (hdr >= 7 && hdr <= 10) {
-      const a = t.split(/\s+/).map(Number);
-      for (let q = 0; q < 4; q++) m[(hdr - 7) * 4 + q] = a[q];
-      if (hdr === 10) { hdr = 0; left = cols * rows; scans++; }
-    }
-  });
-  if (!ok) return null;
+  sp.lines.begin(LINES.ptx, [sp.step]);
+  if (!await streamPoints(file, o, sp, 0, () => sp.lines.state(0).toLocaleString('ja-JP') + ' 行')) return null;
+  const idx = sp.lines.state(1), colMax = sp.lines.state(4), scans = sp.lines.state(5), left = sp.lines.state(6), hdr = sp.lines.state(7);
   // 【追加 0.769】走査の点の行や見出しの途中でファイルが終わっていれば知らせる。0.766 までは黙って読めた分を成功として出した
   // (0.723 のレビューの PTX 走査途中終端)
   const cut: string[] = [];
@@ -1096,49 +1018,9 @@ function e57Head(xml: string): { scans: E57Scan[]; images: E57Image[] } {
   const images = r.images.map(([name, ty, rep, w, h, at, len]) => ({ name, type: ty ? 'png' as const : 'jpeg' as const, rep: E57_REP_NAMES[rep], w: Number(w), h: Number(h), at: Number(at), len: Number(len) }));
   return { scans, images };
 }
-// 1 本のバイトストリームから値を取り出す (整数は下の桁から詰めてある。組をまたぐので、途中の桁は覚えておく)
-/** 1 項目分のビットで詰めた値を取り出す (【変更 0.1502】試験から使うため export) */
-export class E57Stream {
-  // 【変更 0.1595】整数の取り出しは rust/kernels (WebAssembly) の e57_unpack。持ち越しのビットは a0 (下の 32 ビット)・a1 と nb。
-  //   値の並び vals は Float64Array にした (0.1594 までは number[])。64 MB の 20 ビットで 555 → 170 ms、32 ビットで 2,600 → 150 ms。取り出す値は同じ
-  //   (試験 point-e57-1502 が 0.1501 の取り出しと比べる)
-  a0 = 0; a1 = 0; nb = 0; keep: number[] = [];
-  vals: Float64Array = new Float64Array(0);
-  f: E57Field;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
-  constructor(f: E57Field) { this.f = f;}
-  private append(v: Float64Array) {
-    if (!this.vals.length) { this.vals = v; return; }
-    const c = new Float64Array(this.vals.length + v.length);
-    c.set(this.vals); c.set(v, this.vals.length);
-    this.vals = c;
-  }
-  /** 値の並びを少なくとも n 個にする (足りない分は 0。全部同じ値の項目は中身が無い) */
-  padTo(n: number) { if (this.vals.length < n) { const c = new Float64Array(n); c.set(this.vals); this.vals = c; } }
-  // 圧縮した値の塊を受けて値を取り出す (小数はそのまま、整数はビットを詰めた並び)
-  feed(b: Uint8Array) {
-    const f = this.f;
-    if (f.kind !== 'int') {
-      const size = f.bits / 8;
-      let data = b;
-      if (this.keep.length) { data = new Uint8Array(this.keep.length + b.length); data.set(this.keep); data.set(b, this.keep.length); this.keep = []; }
-      const m = Math.floor(data.length / size), dv = new DataView(data.buffer, data.byteOffset, data.byteLength), v = new Float64Array(m);
-      for (let i = 0; i < m; i++) v[i] = size === 4 ? dv.getFloat32(i * 4, true) : dv.getFloat64(i * 8, true);
-      for (let i = m * size; i < data.length; i++) this.keep.push(data[i]);
-      if (m) this.append(v);
-      return;
-    }
-    const bits = f.bits;
-    if (bits === 0 || !b.length) return;
-    const got = withKernels((k, put) => {
-      const d = put(b);
-      const n = k.e57_unpack(d.ptr, d.len, bits, this.a0, this.a1, this.nb) >>> 0;
-      this.a0 = k.e57_acc(0) >>> 0; this.a1 = k.e57_acc(1) >>> 0; this.nb = k.e57_nb() >>> 0;
-      return new Float64Array(takeResult(k).buffer, 0, n);
-    });
-    if (got.length) this.append(got);
-  }
-  value(raw: number) { const f = this.f; return f.kind === 'int' ? (f.scaled ? (raw + f.min) * f.scale + f.offset : raw + f.min) : raw; }
-}
+// 【変更 0.13001】項目ごとの値の取り出し (E57Stream) と、組 (パケット) の切り分け・点の組み立て (無効の印・球座標・走査の向きと位置・色の換算) は部品
+// (rust/kernels の pts_e57.rs)。0.11611 までの TypeScript は tests/unit/ref/points-13001/point-read.ts
+const E57_KIND = { f32: 0, f64: 1, int: 2 };
 // E57 を読む (見出し・XML・走査ごとの点。変換を当てて 1 つの点群にする)
 async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
   const hd = new DataView(await file.slice(0, 48).arrayBuffer());
@@ -1157,7 +1039,7 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
   const withCol = has('colorRed') && has('colorGreen') && has('colorBlue');
   const sp = new Sampler(o.cap, total, withCol, has('intensity'), false);
   const k = sp.step;
-  let idx = 0, invalid = 0;
+  const st = sp.e57.state;
   const notes: string[] = [];
   for (let si = 0; si < scans.length; si++) {
     const sc = scans[si];
@@ -1165,107 +1047,45 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
     const cart = names.includes('cartesianX') && names.includes('cartesianY') && names.includes('cartesianZ');
     const sph = names.includes('sphericalRange') && names.includes('sphericalAzimuth') && names.includes('sphericalElevation');
     if (!cart && !sph) { notes.push('走査 ' + (si + 1) + ' は x y z も球座標も無いため、飛ばしました'); continue; }
-    const streams = sc.fields.map(f => new E57Stream(f));
-    const at = (n: string) => streams.findIndex(s => s.f.name === n);
-    const ix = at(cart ? 'cartesianX' : 'sphericalRange'), iy = at(cart ? 'cartesianY' : 'sphericalAzimuth'), iz = at(cart ? 'cartesianZ' : 'sphericalElevation');
-    const ir = at('colorRed'), ig = at('colorGreen'), ib = at('colorBlue'), ii = at('intensity');
-    // 【追加 0.689】座標の無効の印 (E57 の決まり: 0 が有効。直交座標なら 1 は向きだけ、2 は無効)。0 でない点は描かず数を知らせる。
-    // 0.680 までは見ずに、無効な点も実在する点として描き、範囲にも入れていた (0.653 のレビューの X28)
-    const iinv = at(cart ? 'cartesianInvalidState' : 'sphericalInvalidState');
-    // 色の最大 (Integer の maximum。255 なら 8 ビット、65535 なら 16 ビット)
-    const cmax = (j: number) => (j >= 0 && streams[j].f.kind === 'int' && streams[j].f.max > 0 ? streams[j].f.max + streams[j].f.min : 255);
+    const at = (n: string) => names.indexOf(n);
+    const cols = ['colorRed', 'colorGreen', 'colorBlue'];
+    // 【追加 0.689】座標の無効の印 (E57 の決まり: 0 が有効。直交座標なら 1 は向きだけ、2 は無効)。0 でない点は描かず数を知らせる (X28)
+    const use = (cart ? ['cartesianX', 'cartesianY', 'cartesianZ'] : ['sphericalRange', 'sphericalAzimuth', 'sphericalElevation'])
+      .concat(cols, 'intensity', cart ? 'cartesianInvalidState' : 'sphericalInvalidState');
+    // 【変更 0.769】colorLimits があれば、その下限を引いて上限との差で 0〜255 にする
+    const lims = cols.flatMap(c => { const L = sc.cl?.[c]; return L ? [1, L[0], L[1]] : [0, 0, 0]; });
     const hdr = new DataView((await e57Read(file, e57Logical(sc.fileOffset), 32)).buffer);   // 見出し 32 バイト: 種類・全体の長さ・データの先頭・索引の先頭
     if (hdr.getUint8(0) !== 1) throw new FormatError('E57 の点の区画の見出しが壊れています');
     let pos = e57Logical(Number(hdr.getBigUint64(16, true)));
-    const q = sc.q, t = sc.t;
-    // 【変更 0.1502】色の換算は点ごとに関数を作らず、走査ごとに 1 つ作る (r は組の中の点の番号)
-    const cv = (j: number, r: number) => {
-      if (j < 0) return 0;
-      const v = streams[j].value(streams[j].vals[r]);
-      // 【変更 0.769】colorLimits があれば、その下限を引いて上限との差で 0〜255 にする。0.766 までは欄の整数の範囲だけで割り、
-      // センサーの白 (範囲の上限) まで暗くした
-      const L = sc.cl && sc.cl[streams[j].f.name];
-      if (L) return Math.max(0, Math.min(255, Math.round((v - L[0]) * 255 / (L[1] - L[0]))));
-      return cmax(j) === 65535 ? v >> 8 : Math.min(255, Math.round(v * 255 / cmax(j)));
-    };
-    let emitted = 0;
-    const emit = (n: number) => {
-      for (let r = 0; r < n; r++) {
-        const take = k === 1 || idx % k === 0;
-        idx++;
-        emitted++;
-        if (!take) continue;
-        if (iinv >= 0 && streams[iinv].value(streams[iinv].vals[r]) !== 0) { invalid++; continue; }
-        const a = streams[ix].value(streams[ix].vals[r]), b = streams[iy].value(streams[iy].vals[r]), c = streams[iz].value(streams[iz].vals[r]);
-        let x = a, y = b, z = c;
-        if (!cart) { const ce = Math.cos(c); x = a * ce * Math.cos(b); y = a * ce * Math.sin(b); z = a * Math.sin(c); }
-        if (q) {   // 走査の向き (四元数 w x y z)
-          const [w, qx, qy, qz] = q;
-          const tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x);
-          x += w * tx + (qy * tz - qz * ty); y += w * ty + (qz * tx - qx * tz); z += w * tz + (qx * ty - qy * tx);
-        }
-        x += t[0]; y += t[1]; z += t[2];
-        sp.add(x, y, z, cv(ir, r), cv(ig, r), cv(ib, r), ii >= 0 ? streams[ii].value(streams[ii].vals[r]) : 0, 0);
-      }
-      for (const s of streams) s.vals = s.vals.slice(n);
-    };
-    let buf = new Uint8Array(0);
-    let ended = false;
-    while (emitted < sc.count && !ended) {
+    sp.e57.scan([sc.fields.length, cart ? 1 : 0, sc.count, k, ...use.map(at), sc.q ? 1 : 0, ...(sc.q ?? [0, 0, 0, 0]), ...sc.t, ...lims,
+      ...sc.fields.flatMap(f => [E57_KIND[f.kind], f.bits, f.min, f.max, f.scale, f.offset, f.scaled ? 1 : 0])]);
+    const tell = () => { const n = st(0); o.progress(Math.min(1, n / total), n.toLocaleString('ja-JP') + ' / ' + total.toLocaleString('ja-JP') + ' 点 (走査 ' + (si + 1) + ' / ' + scans.length + ')'); };
+    while (st(2) < sc.count) {
       if (!o.alive()) return null;
-      // 続きを 4 MB ずつ足す
+      // 続きを 4 MB ずつ渡す
       const more = await e57Read(file, pos, 4 * 1024 * 1024);   // 【0.952】読めない (移動・削除) ときは、壊れているとせずにそのまま知らせる
-      if (!more.length) { ended = true; }
-      else { const nb = new Uint8Array(buf.length + more.length); nb.set(buf); nb.set(more, buf.length); buf = nb; pos += more.length; }
-      let off = 0;
-      while (buf.length - off >= 4 && emitted < sc.count) {
-        const pt = buf[off], plen = (buf[off + 2] | (buf[off + 3] << 8)) + 1;
-        if (buf.length - off < plen) break;
-        if (pt === 1) {   // データの組 (packet): 本数・各本の長さ・各本の中身
-          const dv = new DataView(buf.buffer, buf.byteOffset + off, plen);
-          const cnt = dv.getUint16(4, true);
-          if (cnt !== streams.length) throw new FormatError('E57 の組の本数 ' + cnt + ' が見出しの項目数 ' + streams.length + ' と合いません');
-          let p = 6 + 2 * cnt;
-          for (let j = 0; j < cnt; j++) { const l = dv.getUint16(6 + 2 * j, true); streams[j].feed(buf.subarray(off + p, off + p + l)); p += l; }
-          let ready = Infinity;
-          for (const s of streams) if (s.f.kind !== 'int' || s.f.bits > 0) ready = Math.min(ready, s.vals.length);
-          // 【変更 0.782】全部の項目が同じ値 (中身が無い) のときは、宣言の点の数を一度に並べず、6 万 5 千点ずつ並べて読む。0.760 までは
-          // 宣言の点の数 (recordCount) の配列を一度に作り、表示の点の上限より大きな作業メモリーを使った (0.720 のレビューの E57 の定数の項目)
-          if (ready === Infinity) {
-            // 【修正 0.875】間引きで捨てる点は並べずに番号だけ進め、取る点だけを並べる (どの点も同じ値なので結果は同じ)。進み具合も知らせる。
-            // 0.874 までは宣言の点の数だけ 1 点ずつ回したので、1 KB のファイルでも recordCount が 1 兆なら何時間も終わらず、進み具合も出なかった
-            // (0.848 のレビュー B6)
-            const lot = 65536;   // 一度に並べる点の数・画面に手を離す間隔
-            let since = 0;
-            while (emitted < sc.count) {
-              const skip = k === 1 ? 0 : Math.min(sc.count - emitted, (k - idx % k) % k);
-              idx += skip; emitted += skip;
-              if (emitted >= sc.count) break;
-              const step = k === 1 ? Math.min(lot, sc.count - emitted) : 1;
-              for (const s of streams) s.vals = new Float64Array(step);
-              emit(step);
-              since += step;
-              if (since < lot) continue;
-              since = 0;
-              if (!o.alive()) return null;
-              o.progress(Math.min(1, idx / total), idx.toLocaleString('ja-JP') + ' / ' + total.toLocaleString('ja-JP') + ' 点 (走査 ' + (si + 1) + ' / ' + scans.length + ')');
-              await o.yield();
-            }
-            if (!o.alive()) return null;
-            ready = 0;
-          }
-          for (const s of streams) if (s.f.kind === 'int' && s.f.bits === 0) s.padTo(ready);   // 全部同じ値の項目は中身が無い
-          ready = Math.min(ready, sc.count - emitted);
-          if (ready > 0) emit(ready);
+      if (!more.length) break;
+      pos += more.length;
+      const r = sp.e57.feed(more);
+      if (r === 3) throw new FormatError('E57 の組の本数 ' + st(3) + ' が見出しの項目数 ' + sc.fields.length + ' と合いません');
+      if (r === 4) throw new RangeError('Offset is outside the bounds of the DataView');
+      if (r === 2) {
+        // 【変更 0.782】【修正 0.875】全部の項目が同じ値 (中身が無い) のとき: 間引きで捨てる点は番号だけ進め、取る点を 6 万 5 千点ずつ並べる。
+        // その間に中止と進み具合を見る (宣言の点の数 recordCount が 1 兆でも止まらない。0.848 のレビュー B6)
+        while (sp.e57.constant(65536)) {
+          if (!o.alive()) return null;
+          tell();
+          await o.yield();
         }
-        off += plen;
+        if (!o.alive()) return null;
       }
-      buf = buf.subarray(off);
-      o.progress(Math.min(1, idx / total), idx.toLocaleString('ja-JP') + ' / ' + total.toLocaleString('ja-JP') + ' 点 (走査 ' + (si + 1) + ' / ' + scans.length + ')');
+      tell();
       await o.yield();
     }
+    const emitted = st(2);
     if (emitted < sc.count) throw new FormatError('E57 の点の列が途中で終わっています (' + emitted.toLocaleString('ja-JP') + ' / ' + sc.count.toLocaleString('ja-JP') + ' 点)');
   }
+  const invalid = st(1);
   if (invalid) notes.push('無効の印の付いた座標 ' + invalid.toLocaleString('ja-JP') + ' 点は描いていません');   // 【追加 0.689】X28
   if (images.length) notes.push('写真 ' + images.length + ' 枚が入っています (「写真」で見られます)');   // 【追加 0.1426】
   const ps = sp.finish(total, 'E57 (走査 ' + scans.length + ')', notes);

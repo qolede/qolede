@@ -15,7 +15,7 @@
 // u・v は升の縁で数える。x は東、y は北)。値の無い升は NaN。
 // 読んだ中身は DOM に触れない (単体試験は Node の上で動かす)。
 // =================================================================================================
-import { numberAt } from '../../../src/common/num-text';   // 【追加 0.986】
+import { numberAt } from './num-text-13002-ts';   // 【追加 0.986】
 import { FormatError } from '../../../src/common/errors';
 import { GRID_CELLS, GRID_TEXT_POINTS } from '../../../src/common/limits';
 import type { Affine } from '../../../src/app/formats/geo/geo-overlay';
