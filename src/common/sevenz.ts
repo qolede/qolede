@@ -13,7 +13,7 @@ import sevenzWasmGz from '../vendor/sevenz/sevenz.wasm.br.b64.txt?pack';
 import { unpackGzipBase64 } from './base64';   // 【追加 0.1241】
 import { crc32 } from './crc32';   // 【追加 0.5621】
 
-interface SevenzMod {
+interface SevenzMod {   // 7z の部品の口
   memory: WebAssembly.Memory;
   alloc(n: number): number;
   open(n: number): number;

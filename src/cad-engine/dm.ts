@@ -15,8 +15,8 @@ import type { CadEntity } from './model';
 export const DM_TYPE_NAMES: Record<string, string> = { E1: '面', E2: '線', E3: '円', E4: '円弧', E5: '点', E6: '方向', E7: '注記', E8: '属性', E9: '(E9)' };
 
 
-interface DmHistory { made: string; survey: string; device: string; approval: string; geodetic: number; frameCode: number; method: number; org: string }
-interface DmSheet {
+interface DmHistory { made: string; survey: string; device: string; approval: string; geodetic: number; frameCode: number; method: number; org: string }   // 図郭の作成・修正の履歴 1 つ
+interface DmSheet {   // 図郭 1 つ
   id: string; name: string; level: number; title: string; mods: number;
   unit: number;                 // 座標値の単位 (1・10・999)
   ll: [number, number];         // 左下 [X 北, Y 東] (m、端数込み)
@@ -25,7 +25,7 @@ interface DmSheet {
   history: DmHistory[];
   neighbors: string[];
 }
-interface DmIndex { zone: number; planner: string; sheets: number; year: number; rule: string; version: number; codes: { use: number; std: number; note: string }[] }
+interface DmIndex { zone: number; planner: string; sheets: number; year: number; rule: string; version: number; codes: { use: number; std: number; note: string }[] }   // インデックスレコードの中身
 /** 要素 1 つの属性 (図形を押したときに出す) */
 export interface DmElem {
   t: string;        // E1〜E8
@@ -43,7 +43,7 @@ export interface DmElem {
   line: number;     // 要素レコードの行 (1 から)
   rx: number; ry: number;   // 代表点 (図の座標: x 東, y 北。無ければ NaN)
 }
-export interface DmMeta {
+export interface DmMeta {   // DM の図面の情報
   index: DmIndex | null;
   sheets: DmSheet[];
   zone: number | null;          // 平面直角座標系の系 (分からなければ null)
@@ -71,7 +71,7 @@ function dmCall(u8: Uint8Array, mode: number): { j: DmJson; ops: Float64Array } 
     return { j, ops };
   });
 }
-interface DmJson { meta: DmMeta; layerOf: [number, string][]; layers?: [string, number][]; lnames: string[]; strs: string[]; warns: [string, string][]; err?: [string, string] }
+interface DmJson { meta: DmMeta; layerOf: [number, string][]; layers?: [string, number][]; lnames: string[]; strs: string[]; warns: [string, string][]; err?: [string, string] }   // 部品の返す形
 
 /** 部品が返した図形の並び (dm.rs の説明) を図形にする。属性の組が同じ図形は 1 つの EntityProperties を分け合う */
 function buildEntities(ops: Float64Array, lnames: string[], strs: string[]): CadEntity[] {

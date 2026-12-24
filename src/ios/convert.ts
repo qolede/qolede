@@ -11,9 +11,9 @@
 // 【変更 0.11972】計算は rust/kernels の view_calc.rs の ios_place・ios_elem (0.11971 までの TypeScript は tests/unit/ref/view-11972/ios-convert.ts)
 import { f64Bytes, takeF64, takeResult, withKernels } from '../common/kernels';
 
-export interface IosMaterial { rgb: number[] | null; transparency: number }
-interface IosPart { pos: Float32Array; nrm: Float32Array; rgba: Uint8Array; alpha: boolean }
-export interface IosElem { id: number; parts: IosPart[]; tris: number }
+export interface IosMaterial { rgb: number[] | null; transparency: number }   // IfcOpenShell の材質 (色と透け具合)
+interface IosPart { pos: Float32Array; nrm: Float32Array; rgba: Uint8Array; alpha: boolean }   // 三角形のまとまり 1 つ
+export interface IosElem { id: number; parts: IosPart[]; tris: number }   // 物 1 つの形
 
 /** 高さが z のファイルの座標 (x, y, z) を、web-ifc の寄せ方で Qolédé の座標にする。coord は列の順に 16 個 */
 export function iosPlace(coord: ArrayLike<number>, x: number, y: number, z: number): [number, number, number] {

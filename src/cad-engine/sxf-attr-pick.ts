@@ -12,7 +12,7 @@ import { FlatBuf } from './cad-flat';   // 【追加 0.11972】
 import { f64Bytes, withKernels } from '../common/kernels';   // 【追加 0.11972】
 import { SXF_CHECK_ENTITIES } from '../common/limits';
 
-export interface SxfAttrGroup {
+export interface SxfAttrGroup {   // 属性の付いた図形のグループ 1 つ
   attr: SxfAttrName;
   ents: CadEntity[];
   box: Bounds2D | null;

@@ -110,8 +110,8 @@ fn si_text(p: &[u16], name: &[u16]) -> S {   // SI の接頭語と単位の名�
 // ---- 実体 ------------------------------------------------------------------------------------------------
 struct Ent { ty: String, name: S, jp: S, a: Vec<V> }   // 種類・画面の名前・日本語の名前・引数
 #[derive(Default)]
-struct Row { name: S, value: S, unit: Option<S>, note: Option<S> }
-type Rows = Vec<Row>;
+struct Row { name: S, value: S, unit: Option<S>, note: Option<S> }   // 属性の 1 行 (名前・値・単位・注)
+type Rows = Vec<Row>;   // 属性の行の並び
 struct Model { ents: HashMap<u64, Rc<Ent>>, units: HashMap<S, S>, max_rows: usize }
 const ANGLE_MICRO: f64 = 0.000001;   // 百万分の 1 秒
 const SPATIAL: [&str; 16] = ["SITE", "BUILDING", "BUILDINGSTOREY", "SPACE", "FACILITY", "FACILITYPART", "BRIDGE", "BRIDGEPART", "ROAD", "ROADPART", "RAILWAY", "RAILWAYPART",

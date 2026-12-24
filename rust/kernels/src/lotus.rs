@@ -108,7 +108,7 @@ struct Sheet { name: Option<(usize, usize)>, cols: Vec<(usize, usize)>, hidden: 
 /// 行の表示形式の 1 区切り (列の始まり・終わり・形式・揃え・セルの書式の番号)
 type Span = (usize, usize, u8, u8, Option<usize>);
 
-struct Book { cells: Vec<Cell>, map: HashMap<(usize, usize, usize), usize>, sheets: Vec<Sheet>, cap: usize, cut: bool, looks: Vec<Look>, seen: HashMap<Look, usize>, faces: HashMap<u8, Face> }
+struct Book { cells: Vec<Cell>, map: HashMap<(usize, usize, usize), usize>, sheets: Vec<Sheet>, cap: usize, cut: bool, looks: Vec<Look>, seen: HashMap<Look, usize>, faces: HashMap<u8, Face> }   // 読んだブック (セル・シート・上限・見え方と書体の表)
 impl Book {
     fn sheet(&mut self, i: usize) -> &mut Sheet { while self.sheets.len() <= i { self.sheets.push(Sheet::default()); } &mut self.sheets[i] }   // i 枚目のシート (無ければ足す。i は 255 まで)
     // セルを置く (同じ場所は後のもの)

@@ -8,7 +8,7 @@ import { PHOTO_PAIR_PX } from '../../../common/limits';
 import { imeBusy, pageEl, showToast } from '../../base/prelude';
 import { AppState } from '../../base/app-state';
 
-interface PaneState { s: number; x: number; y: number; w: number; h: number; }
+interface PaneState { s: number; x: number; y: number; w: number; h: number; }   // 並べた写真 1 枚の見え方 (倍率・位置・大きさ)
 
 export const PhotoPair = {
   el: null as HTMLElement | null,

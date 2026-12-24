@@ -157,7 +157,7 @@ pub unsafe extern "C" fn board_diffs(pool: *const u16, pn: usize, shape: *const 
 }
 
 // ---- 指摘 ---------------------------------------------------------------------------------------------
-struct Photo<'a> { xml: &'a [u16], name: &'a [u16], path: Option<&'a [u16]>, date: &'a [u16], div: &'a [u16], start: &'a [u16], end: &'a [u16], cons: bool,
+struct Photo<'a> { xml: &'a [u16], name: &'a [u16], path: Option<&'a [u16]>, date: &'a [u16], div: &'a [u16], start: &'a [u16], end: &'a [u16], cons: bool,   // 写真 1 枚の、管理ファイルの記録と写真のファイルの値
     exif: Option<&'a [u16]>, exif_read: bool, w: f64, h: f64, hash: Option<&'a [u16]>, board: Option<Vec<&'a [u16]>>, terms: Vec<&'a [u16]> }
 /// CCYY-MM-DD の形か
 fn ymd(s: &[u16]) -> bool { s.len() == 10 && s.iter().enumerate().all(|(i, &c)| if i == 4 || i == 7 { c == 0x2D } else { (0x30..=0x39).contains(&c) }) }

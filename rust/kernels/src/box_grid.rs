@@ -9,7 +9,7 @@ use std::vec::Vec;
 use crate::jsnum::js_round;
 use crate::OUT_I32;
 
-struct Grid {
+struct Grid {   // 図形の枠を升に分けた索引 (枠の並び・升の原点と大きさと数・升ごとの図形の番号・どの升にも入れない大きな図形・重なりを除く印)
     bb: Vec<f64>, mode: i32,
     x0: f64, y0: f64, cw: f64, ch: f64, nx: i64, ny: i64, fnx: f64, fny: f64,
     start: Vec<i32>, list: Vec<i32>, big: Vec<i32>, stamp: Vec<u32>, gen: u32,

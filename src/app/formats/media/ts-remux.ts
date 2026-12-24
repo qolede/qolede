@@ -16,7 +16,7 @@ import { TS_REMUX_BYTES } from '../../../common/limits';
 import { FormatError } from '../../../common/errors';
 import { ffmpegRemux } from './ffmpeg';   // 【追加 0.10771】
 
-export interface RemuxResult { blob: Blob; notes: string[] }
+export interface RemuxResult { blob: Blob; notes: string[] }   // 作り直した動画と知らせ
 
 /** 詰め替える拡張子 (MPEG-TS の動画) */
 export const TS_VIDEO_EXT = /^(mts|m2ts)$/i;

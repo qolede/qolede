@@ -72,7 +72,7 @@ pub(crate) fn typos(files: &[S]) -> Vec<(S, S)> {
 }
 
 // ---- 要領の版 (国交省の工事・業務の要領。出典は spec-check.ts の注) ----
-pub(crate) struct Ed { pub label: String, pub folders: Vec<&'static str>, pub files: &'static [(&'static str, &'static str)], pub dtd: &'static str, pub code: &'static str, pub names: bool }
+pub(crate) struct Ed { pub label: String, pub folders: Vec<&'static str>, pub files: &'static [(&'static str, &'static str)], pub dtd: &'static str, pub code: &'static str, pub names: bool }   // 要領の版 1 つ (名前・フォルダ・要るファイル・DTD・版の印・ファイル名の決まりを見るか)
 const PICS: &[(&str, &str)] = &[("REGISTER/PRE-PIC.JPG", "着手前の写真"), ("REGISTER/POST-PIC.JPG", "完成の写真")];
 const C_FOLDERS: [&str; 7] = ["MEET", "PLAN", "DRAWINGF", "REGISTER", "BORING", "OTHRS", "ICON"];
 const D_FOLDERS: [&str; 7] = ["REPORT", "REGISTER", "DRAWING", "PHOTO", "SURVEY", "BORING", "ICON"];
@@ -277,7 +277,7 @@ pub(crate) struct Facts {
     pub eizen: HashSet<S>,                    // 官庁営繕の根
 }
 #[derive(Default)]
-pub(crate) struct Walk {
+pub(crate) struct Walk {   // ファイルを少しずつ確かめる作業の状態 (どこまで見たか・フォルダごとの指摘の数)
     pub pos: usize, resumed: bool,
     folder_seen: HashSet<S>,
     per_folder: Vec<(S, S, &'static str, usize)>,   // (フォルダ, 種類, 段階, 数) を出た順に

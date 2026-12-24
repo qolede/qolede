@@ -58,7 +58,7 @@ impl Ctx {
 /// 部品 (kind 0 = 文字 (UTF-8)、1 = base64 の文字 (JS がバイトにする))
 struct Part { name: String, ty: String, kind: u8, data: String }
 
-struct Conv<'a> {
+struct Conv<'a> {   // WordprocessingML を docx の部品に分ける作業の状態
     d: &'a Doc,
     w03: Option<usize>, wx: Option<usize>, aml: Option<usize>, vml: Option<usize>,
     bin: Vec<(Vec<u16>, usize)>,   // wordml:// の名前 → out の何番目か

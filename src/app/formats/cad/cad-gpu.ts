@@ -132,7 +132,7 @@ fn dashv(row: i32, i: i32, nc: i32, mx: f32, k: f32, lts: f32) -> f32 {
 // WebGPU の型は同梱の型の宣言に無いので、ここで使う所だけを緩く書く
 type Gpu = { [k: string]: any };   // eslint-disable-line @typescript-eslint/no-explicit-any
 
-interface Dev { device: Gpu; ctx: Gpu; cv: HTMLCanvasElement; pipe: Gpu; ub: Gpu; visBuf: Gpu; visSize: number; format: string; gen: number }
+interface Dev { device: Gpu; ctx: Gpu; cv: HTMLCanvasElement; pipe: Gpu; ub: Gpu; visBuf: Gpu; visSize: number; format: string; gen: number }   // WebGPU の装置と描き場
 let D: Dev | null = null;
 let state: 'none' | 'wait' | 'ready' | 'dead' = 'none';
 let gen = 0;
@@ -191,7 +191,7 @@ function start() {
   })().catch(e => { console.debug('WebGPU を使えない', e); state = 'dead'; D = null; });
 }
 
-interface GpuHandle { inst: Gpu; col: Gpu; colSize: number; dash: Gpu; bind: Gpu | null; count: number }
+interface GpuHandle { inst: Gpu; col: Gpu; colSize: number; dash: Gpu; bind: Gpu | null; count: number }   // WebGPU に載せた図面の置き場
 
 function buf(size: number, usage: number, data?: ArrayBufferView): Gpu {   // GPU のバッファーを作り、data があれば書き込む (大きさは 4 の倍数・16 バイト以上)
   const d = D!.device;

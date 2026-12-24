@@ -13,8 +13,8 @@ use crate::jsutil::js_ws;
 const PI: f64 = std::f64::consts::PI;
 
 #[derive(Clone, Copy)]
-struct P { x: f64, y: f64, id: f64 }
-struct Out<'a> { o: &'a mut Vec<f64>, s: Vec<u16>, next: f64 }
+struct P { x: f64, y: f64, id: f64 }   // 点 (id は作った順の通し番号。同じ物の点かを JS が見分ける)
+struct Out<'a> { o: &'a mut Vec<f64>, s: Vec<u16>, next: f64 }   // 出力 (数の並び・文字・次の点の番号)
 impl Out<'_> {
     fn p(&mut self, x: f64, y: f64) -> P { self.next += 1.0; P { x, y, id: self.next } }   // 新しい点 (通し番号つき) を作る
     fn put(&mut self, q: P) { self.o.push(q.id); self.o.push(q.x); self.o.push(q.y); }   // 点の番号と座標を出力に足す

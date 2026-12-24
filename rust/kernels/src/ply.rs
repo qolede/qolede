@@ -4,15 +4,15 @@
 // 値の扱いは JS と同じ: 2 進は DataView の get*、ascii は /\S+/ の語を Number (jsnum.rs)、頂点の色は Float32Array に入れて平均する。
 use crate::jsnum::{js_number, OpenMap};
 
-struct Group { col: Option<[f64; 3]>, pos: Vec<f64> }
-struct Ply { groups: Vec<Group>, faces: f64, bad: f64, nv: f64, has_v: bool, trunc: i32, err: [i32; 3] }
+struct Group { col: Option<[f64; 3]>, pos: Vec<f64> }   // 色の同じ面の組 (色と、三角形の点)
+struct Ply { groups: Vec<Group>, faces: f64, bad: f64, nv: f64, has_v: bool, trunc: i32, err: [i32; 3] }   // PLY を読んだ結果 (色ごとの組・面と壊れた面の数・途中で切れているか・誤り)
 static mut P: Option<Ply> = None;
 #[allow(static_mut_refs)]
 fn st() -> &'static mut Ply { unsafe { P.as_mut().expect("ply_read が先") } }   // 読み込んだ PLY の置き場 (ply_read が先に呼ばれていること)
 
 const SIZE: [usize; 9] = [0, 1, 1, 2, 2, 4, 4, 4, 8];
 
-struct Rd<'a> { d: &'a [u8], p: usize, ascii: bool, little: bool, over: bool }
+struct Rd<'a> { d: &'a [u8], p: usize, ascii: bool, little: bool, over: bool }   // 値を順に読む読み手 (文字か 2 進か・バイトの順・終わりを超えたか)
 impl Rd<'_> {
     /// 1 つの値 (ty は 1 i8・2 u8・3 i16・4 u16・5 i32・6 u32・7 f32・8 f64、0 は知らない型)。知らない型の 2 進は Err
     #[inline]

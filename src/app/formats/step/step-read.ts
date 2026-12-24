@@ -18,7 +18,7 @@ import { kernelsModule, takeJson, utf16Bytes, withKernels } from '../../../commo
 
 // 【変更 0.1168】3D メッシュの形式 (gltf・glb・obj・stl・fbx・3ds) も同じ「3D・部品」の画面で見る。読むのは src/mesh (ezpzfile-cad の写し)
 export type MeshFileFormat = 'gltf' | 'glb' | 'obj' | 'stl' | 'fbx' | '3ds' | 'ply';   // 【変更 0.6073】ply (面のある PLY を点群の画面から「面」で開く。拡張子の振り分けは点群のまま)
-export type StepFormat = 'step' | 'iges' | 'brep' | MeshFileFormat;
+export type StepFormat = 'step' | 'iges' | 'brep' | MeshFileFormat;   // 3D モデルの形式
 export const MESH_EXTS: Record<string, MeshFileFormat> = { gltf: 'gltf', glb: 'glb', obj: 'obj', stl: 'stl', fbx: 'fbx', '3ds': '3ds' };
 export const STEP_EXTS: Record<string, StepFormat> = { stp: 'step', step: 'step', igs: 'iges', iges: 'iges', brep: 'brep', brp: 'brep', ...MESH_EXTS };
 export const STEP_FORMAT_NAME: Record<StepFormat, string> = { step: 'STEP', iges: 'IGES', brep: 'BREP', gltf: 'glTF', glb: 'glTF (GLB)', obj: 'OBJ', stl: 'STL', fbx: 'FBX', '3ds': '3DS', ply: 'PLY' };
@@ -85,7 +85,7 @@ function wasmBytes() {   // STEP などを読む部品の WebAssembly を解い�
   return wasmPromise;
 }
 
-export class StepReadError extends Error {}
+export class StepReadError extends Error {}   // 3D モデルを読めなかったときの誤り
 
 /**
  * 【追加 0.822】ファイル全体を片ずつ読む。alive が偽になったら読むのをやめて null を返す。Blob.arrayBuffer() は途中で止められず、

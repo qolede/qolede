@@ -31,7 +31,7 @@ const u8 = decodePack(fs.readFileSync(PACK, 'utf8'));
 const hl = u8.readUInt32LE(0);
 const head = JSON.parse(u8.subarray(4, 4 + hl).toString('utf8'));
 const names = Object.keys(head);
-const part = (n) => u8.subarray(4 + hl + head[n].o, 4 + hl + head[n].o + head[n].n);
+const part = (n) => u8.subarray(4 + hl + head[n].o, 4 + hl + head[n].o + head[n].n);   // 部品 n の本文
 const script = part(NAME).toString('utf8');
 const at = script.indexOf(MARK);
 if (at < 0) { console.error(NAME + ' に Qolédé の部分の目印がありません'); process.exit(1); }

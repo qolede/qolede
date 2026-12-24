@@ -10,7 +10,7 @@
 import { CAD_GRID_BIG_CELLS, CAD_GRID_MAX_SIDE, CAD_GRID_PER_CELL } from '../../../common/limits';
 import { KernelGrid } from '../../../cad-engine/box-grid';
 
-export interface Box4 { minX: number; minY: number; maxX: number; maxY: number }
+export interface Box4 { minX: number; minY: number; maxX: number; maxY: number }   // 四角の範囲
 
 // 図形の外接矩形を升目に分けて持ち、見えている範囲にかかる図形だけを速く選ぶ (描く図形の多い図面のため)
 export class CadGrid {

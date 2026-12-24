@@ -175,7 +175,7 @@ export interface GpuBackend {
   end(h: unknown): void;
 }
 
-interface GlScene { be: GpuBackend; gen: number; kgen: number; sceneId: number; lod: number; ox: number; oy: number; h: unknown; count: number;
+interface GlScene { be: GpuBackend; gen: number; kgen: number; sceneId: number; lod: number; ox: number; oy: number; h: unknown; count: number;   // GPU に載せた図面 1 枚 (作ったときの尺度と原点)
   // hatch: 描く順を守る図形 (ハッチングと、後に GPU の塗りがある図形)
   breaks: { at: number; ent: number; hatch: boolean }[]; colKey: string; runs: number }
 
@@ -221,7 +221,7 @@ function tex2d(gl: WebGL2RenderingContext, t: WebGLTexture, ifmt: number, w: num
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 }
 
-interface GlHandle { buf: WebGLBuffer; vao: WebGLVertexArrayObject; colTex: WebGLTexture; dashTex: WebGLTexture }
+interface GlHandle { buf: WebGLBuffer; vao: WebGLVertexArrayObject; colTex: WebGLTexture; dashTex: WebGLTexture }   // WebGL に載せた図面の置き場
 const webgl2: GpuBackend = {
   kind: 'webgl2',
   gen: () => glGen,

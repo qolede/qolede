@@ -25,7 +25,7 @@ import { jxlDecodeWith, JxlTrap, type JxlMod } from '../common/jxl-core';   // �
 
 /** IFD のタグ → 値の並び (数。ASCII (型 2) だけは文字列 1 つ) */
 export type TiffTags = Record<number, any[]>;   // 【変更 0.685】export (tiff-pdf が使う)
-export interface TiffPage {
+export interface TiffPage {   // TIFF のページ 1 枚
   tags: TiffTags; width: number; height: number; le: boolean;
   // 【追加 0.7971】このページの縮小版 (GDAL・COG の概観 (overview)、SubIFDs) と透明のマスク (GDAL の内部マスク)。
   // ページの後ろに続く NewSubfileType が 1 (縮小版)・4 (マスク)・5 (縮小版のマスク) の IFD と、SubIFDs (330) の指す IFD を、

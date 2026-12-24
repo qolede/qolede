@@ -71,7 +71,7 @@ pub(crate) fn border_json(s: &mut String, d: &Doc, e: usize) {
 }
 fn shd_json(s: &mut String, d: &Doc, e: usize) { match shd_fill(d, e) { Some(v) => json_str(s, &v), None => s.push_str("null") } }   // 網掛けの塗りの色を JSON で足す (無ければ null)
 
-struct Ops<'a> { s: &'a mut String, n: usize }
+struct Ops<'a> { s: &'a mut String, n: usize }   // 「重ね方の並び」(ops) を JSON に書く道具 (n は書いた数)
 impl Ops<'_> {
     fn key(&mut self, k: &str) { if self.n > 0 { self.s.push(','); } self.n += 1; self.s.push_str("[\""); self.s.push_str(k); self.s.push_str("\","); }   // 項目名 k を [ "k", の形で足す (2 つ目からは前に , を付ける)
     fn num(&mut self, k: &str, v: f64) { self.key(k); json_num(self.s, v); self.s.push(']'); }   // 項目 k の数を足す
@@ -604,8 +604,8 @@ pub(crate) fn tbl_json(s: &mut String, d: &Doc, tbl: usize) {
         json_num(s, num_or(attr(d, *g, "w"), 0.0));
     }
     s.push(']');
-    struct Cell { tc: usize, tcpr: Option<usize>, g: f64, span: f64, vm: u8, rs: u32, hidden: bool }
-    struct Row { tr: usize, trpr: Option<usize>, before: f64, after: f64, cells: Vec<Cell>, end: f64 }
+    struct Cell { tc: usize, tcpr: Option<usize>, g: f64, span: f64, vm: u8, rs: u32, hidden: bool }   // 表のセル 1 つ (要素・設定の要素・列の位置と数・縦の結合と行の数・隠れるか)
+    struct Row { tr: usize, trpr: Option<usize>, before: f64, after: f64, cells: Vec<Cell>, end: f64 }   // 表の行 1 つ (要素・設定の要素・前後に空ける列・セル・右端の列)
     let mut rows: Vec<Row> = Vec::new();
     for tr in flat_named(d, tbl, "tr") {
         let trpr = kid(d, Some(tr), "trPr");

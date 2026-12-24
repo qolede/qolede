@@ -21,7 +21,7 @@ async function bundle(repo, name) {
 }
 const A = await bundle(base, 'base'), B = await bundle(root, 'new');
 const files = [];
-const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.dxf$/i.test(e.name)) files.push(p); } };
+const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.dxf$/i.test(e.name)) files.push(p); } };   // フォルダーの中の .dxf を下まで集める
 dirs.forEach(walk);
 // 図面全体と読み飛ばしの記録を JSON の文字にする (数でない値は文字にして比べられるように)。例外は ERR と理由
 const snap = async (M, buf, name) => {

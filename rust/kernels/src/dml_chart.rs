@@ -125,7 +125,7 @@ fn sp_color(d: &Doc, sp: Option<usize>, th: Option<&Theme>, line_first: bool) ->
     if line_first { line().or_else(fill) } else { fill().or_else(line) }
 }
 
-struct Ser { name: S, values: Vec<Option<f64>>, xs: Option<Vec<f64>>, color: Option<S>, kind: Option<&'static str>, stack_false: bool,
+struct Ser { name: S, values: Vec<Option<f64>>, xs: Option<Vec<f64>>, color: Option<S>, kind: Option<&'static str>, stack_false: bool,   // 系列 1 つ (名前・値・横の値・色・種類・値の札・第 2 軸か・印と線の指定・点ごとの色)
     labels: Option<Labels>, axis2: bool, marks: Option<bool>, line_false: bool, point_colors: Option<Vec<Option<S>>> }
 
 fn s_opt(s: &mut String, v: &Option<S>) { match v { Some(v) => json_str(s, v), None => s.push_str("null") } }   // 文字列があれば JSON の文字列、無ければ null で足す

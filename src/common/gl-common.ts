@@ -5,7 +5,7 @@
 //   ・rgba: 色の文字を 0〜255 の 4 つに。0.10813 までは formats/cad/cad-gl
 // 線の作り (3D の太い線 formats/ifc/gl-lines と 2D の図面のかけら) は、要る物が違うので分けたまま
 // =================================================================================================
-export type Vec3 = [number, number, number];
+export type Vec3 = [number, number, number];   // 3 次元のベクトル
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];   // ベクトルの差
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];   // 外積
 const norm = (a: Vec3): Vec3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };   // 長さを 1 にしたベクトル (長さ 0 はそのまま)

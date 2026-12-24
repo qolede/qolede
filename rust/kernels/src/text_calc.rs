@@ -303,7 +303,7 @@ fn group_label(level: &[u16], value: &[u16]) -> S {
     if v.is_empty() || level.is_empty() || v.len() > 8 || !v.iter().all(|&c| code(c)) { return v.to_vec(); }
     let mut o = level.to_vec(); o.push(0x20); o.extend_from_slice(v); o
 }
-struct Level { name: S, optional: bool, empty: bool, order: Option<Vec<S>> }
+struct Level { name: S, optional: bool, empty: bool, order: Option<Vec<S>> }   // 分類の木の段 1 つ (名前・無くてもよいか・空も出すか・並べる順)
 #[derive(Default)]
 struct Bucket { keys: Vec<(S, usize)>, at: HashMap<S, usize>, files: Vec<usize>, level: S, value: S }
 fn norm_order(v: &[u16]) -> S {   // 「および」を「及び」にそろえる
@@ -313,7 +313,7 @@ fn norm_order(v: &[u16]) -> S {   // 「および」を「及び」にそろえ�
     while i < v.len() { if v[i..].starts_with(&a) { o.extend_from_slice(&b); i += a.len(); } else { o.push(v[i]); i += 1; } }
     o
 }
-struct Tree { b: Vec<Bucket>, levels: Vec<Level>, sep: S }
+struct Tree { b: Vec<Bucket>, levels: Vec<Level>, sep: S }   // 分類の木 (入れ物・段・見出しをつなぐ字)
 impl Tree {
     fn child(&mut self, cur: usize, key: S, level: &[u16], value: &[u16]) -> usize {   // cur の下に入れ物を足して番号を返す
         self.b.push(Bucket { level: level.to_vec(), value: value.to_vec(), ..Default::default() });

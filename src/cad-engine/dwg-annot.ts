@@ -3,7 +3,7 @@
 // 20.4.68 DIMSTYLE。仕様書の書き方があいまいな所は、公開の参照の実装の読み方と見本の DXF の値で確かめた (コードは写していない)。
 // ハンドル (H) はオブジェクトの後ろのハンドルの流れにあるので、ここでは読まない (数だけ返し、呼ぶ側がハンドルの流れから読む)。
 
-type DwgPoint3 = [number, number, number];
+type DwgPoint3 = [number, number, number];   // 点 [x, y, z]
 // 【変更 0.10896】CMC の読み (readDwgCmc) は rust/kernels (図形は dwg_ent.rs の cmc_rec、表は dwg_tbl.rs の cmc) に移した
 
 // 【変更 0.10821】埋め込まれた複数行の文字 (readDwgEmbeddedMtext) と後ろの欄 (skipDwgEmbeddedMtextTail) の読みは rust/kernels の dwg_ent.rs

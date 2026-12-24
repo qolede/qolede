@@ -11,8 +11,8 @@ use crate::spec_tables::{ends, eqs, find, starts, upper, w, S};
 use crate::xml::{js_ws, json_str, parse, trim, Child, Doc};
 use std::collections::{HashMap, HashSet};
 
-struct Sess { names: HashSet<S>, skim_safe: bool, skim_chars: usize, seen: HashSet<S>, folders: Vec<(S, S)>, folder_idx: HashSet<S>, clean: S, docs: Vec<Doc>, specs: Vec<Spec>, leaf_lists: HashMap<usize, Vec<usize>>, order: Order, files: Vec<(S, i32, S)>, by_name: HashMap<S, Vec<u32>>, existing: HashSet<S>, near: HashMap<S, i32>, strong: HashSet<S>, dirs: HashMap<S, Vec<(S, u32)>>, ph_seen: HashSet<S> }
-struct Spec { key: S, folders: Vec<S>, levels: Vec<Vec<S>> }
+struct Sess { names: HashSet<S>, skim_safe: bool, skim_chars: usize, seen: HashSet<S>, folders: Vec<(S, S)>, folder_idx: HashSet<S>, clean: S, docs: Vec<Doc>, specs: Vec<Spec>, leaf_lists: HashMap<usize, Vec<usize>>, order: Order, files: Vec<(S, i32, S)>, by_name: HashMap<S, Vec<u32>>, existing: HashSet<S>, near: HashMap<S, i32>, strong: HashSet<S>, dirs: HashMap<S, Vec<(S, u32)>>, ph_seen: HashSet<S> }   // 管理ファイルの読み取り 1 回分の状態 (ファイルの名前の表・読んだ XML・分類の決まり・順序の材料)
+struct Spec { key: S, folders: Vec<S>, levels: Vec<Vec<S>> }   // 分類の決まり 1 つ (鍵・フォルダの名前・段ごとの欄の名前)
 static mut SESS: Option<HashMap<u32, Sess>> = None;
 static mut NEXT: u32 = 1;
 #[allow(static_mut_refs)]
@@ -789,7 +789,7 @@ const PROFS: [Prof; 6] = [
     Prof { key: "register", record: &["台帳情報"], file_tags: &["オリジナルファイル名"], serial: &[&["オリジナルファイル情報", "シリアル番号"], &["シリアル番号"]], dates: &[], stop_at: &[] },
 ];
 #[derive(Clone)]
-struct OrderRec { xml: S, xml_dir: S, rec: usize, child: usize, prof: usize, serial: Option<u64>, serial_tag: S, day: Option<i64>, date_tag: S, date_raw: S, dup: bool }
+struct OrderRec { xml: S, xml_dir: S, rec: usize, child: usize, prof: usize, serial: Option<u64>, serial_tag: S, day: Option<i64>, date_tag: S, date_raw: S, dup: bool }   // ファイル 1 つの順序の材料 (管理ファイル・記録の位置・管理番号・日付)
 #[derive(Default)]
 struct Order { info: HashMap<S, OrderRec>, keys: Vec<S>, rec_pos: HashMap<(usize, usize), usize>, child_pos: HashMap<(usize, usize), usize>, rec_count: HashMap<S, usize> }
 fn han_digits(s: &[u16]) -> S { s.iter().map(|&c| if (0xFF10..=0xFF19).contains(&c) { c - 0xFEE0 } else { c }).collect() }   // 全角数字を半角にする

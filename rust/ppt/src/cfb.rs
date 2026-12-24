@@ -10,7 +10,7 @@ pub struct Cfb<'a> {
     pub entries: Vec<Entry>,
 }
 #[derive(Clone)]
-pub struct Entry { pub name: String, pub kind: u8, pub start: u32, pub size: u64 }
+pub struct Entry { pub name: String, pub kind: u8, pub start: u32, pub size: u64 }   // 複合文書の目次の 1 件 (名前・種類・始まりの区画・大きさ)
 
 const END: u32 = 0xFFFF_FFFE;
 fn u16le(d: &[u8], p: usize) -> u32 { if p + 2 <= d.len() { d[p] as u32 | (d[p + 1] as u32) << 8 } else { 0 } }   // p の 2 バイトの数 (外なら 0)

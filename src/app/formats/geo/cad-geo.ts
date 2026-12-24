@@ -14,7 +14,7 @@ import { FlatBuf } from '../../../cad-engine/cad-flat';   // 【追加 0.11944�
 import { f64Bytes, kernelsF64, kernelsTextExact, takeF64, utf16Bytes, withKernels } from '../../../common/kernels';
 import type { GeoBox } from '../../../common/delivery-geo';   // 【追加 0.7901】
 
-export type CadGeoCs =
+export type CadGeoCs =   // 図面の座標系の見分けの結果
   | { kind: 'plane'; zone: number; label: string }
   | { kind: 'geo'; label: string }
   | { kind: 'no'; label: string; why: string }

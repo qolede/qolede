@@ -25,7 +25,7 @@ if (!rows.length) { console.error(`対応表に 0.${Number(ver)} の id の行�
 
 // 調べる範囲: tsconfig.json の include と、tests/ の .ts
 const cfg = ts.getParsedCommandLineOfConfigFile(path.join(root, 'tsconfig.json'), {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: d => { throw new Error(String(d.messageText)); } });
-const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
+const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);   // フォルダーの中のファイルを下まで集める
 const files = [...new Set([...cfg.fileNames, ...walk(path.join(root, 'tests')).filter(f => /\.ts$/.test(f) && !/\.d\.ts$/.test(f))].map(f => path.resolve(f)))];
 const text = new Map(), version = new Map();
 const host = {

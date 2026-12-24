@@ -24,11 +24,11 @@ const MAX_DEPTH: usize = 100;   // js-yaml の DEFAULT_PARSER_OPTIONS.maxDepth (
 const CORE: &str = "tag:yaml.org,2002:";
 
 #[derive(Clone)]
-enum Val { Null, Bool(bool), Num(f64), Str(String), Big(String), Coll(i32) }
+enum Val { Null, Bool(bool), Num(f64), Str(String), Big(String), Coll(i32) }   // 値 (Big は大きな整数の文字、Coll は入れ物の通し番号)
 
-struct Frame { map: bool, id: i32, key: Option<Result<String, &'static str>>, keys: HashSet<String>, key_at: (f64, f64) }
+struct Frame { map: bool, id: i32, key: Option<Result<String, &'static str>>, keys: HashSet<String>, key_at: (f64, f64) }   // 開いている入れ物 1 段 (鍵と値の表か・番号・今の鍵・使った鍵)
 
-struct B {
+struct B {   // YAML の出来事を JS に返す並びにする作業の状態
     out: Vec<f64>,
     frames: Vec<Frame>,
     anchors: HashMap<usize, Val>,   // 別名の番号 → 値 (入れ物は Coll(通し番号))

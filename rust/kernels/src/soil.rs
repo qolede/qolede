@@ -6,7 +6,7 @@ use crate::set_result;
 use crate::xml::{json_num, json_str, parse, trim, u, Child, Doc};
 use std::collections::HashMap;
 
-type S = Vec<u16>;
+type S = Vec<u16>;   // UTF-16 の文字
 
 /// 名前の比べ (xml.rs の eq は ASCII の名前だけなので、日本語の名前は UTF-16 にして比べる)
 pub(crate) fn eq(a: &[u16], b: &str) -> bool { a.iter().copied().eq(b.encode_utf16()) }
@@ -64,7 +64,7 @@ fn sentinel(name: &[u16]) -> Option<&'static str> {
     [("D50", "算定不能"), ("D10", "算定不能"), ("均等係数", "算定不能"), ("液性限界", "NP"), ("塑性限界", "NP"), ("塑性指数", "NP")].iter().find(|(n, _)| eq(name, n)).map(|x| x.1)
 }
 
-struct Col { group: S, key: S, label: S, unit: &'static str }
+struct Col { group: S, key: S, label: S, unit: &'static str }   // 一覧表の列 1 つ (試験の組・鍵・見出し・単位)
 
 fn read_list(d: &Doc, root: usize, ver: f64, out: &mut String) {   // 土質試験結果一覧表データ (SOILTESTLIST) の標題情報と試験の一覧を読んで JSON にする
     let r = Some(root);

@@ -238,7 +238,7 @@ export function getFileCategory(ext: string) {
 // =================================================================================================
 // 【追加 0.333】型。分類の 1 階層 (tags は探すタグ名の候補) と、分類の定義
 interface GroupLevel { name: string; optional?: boolean; showEmpty?: boolean; tags: string[]; }
-export interface GroupSpec { label: string; folders: string[]; levels: GroupLevel[]; order: Record<string, string[]>; }
+export interface GroupSpec { label: string; folders: string[]; levels: GroupLevel[]; order: Record<string, string[]>; }   // ツリーの分類の決まり (対象のフォルダ・段・並べる順)
 export const GROUP_SPECS: Record<string, GroupSpec> = {
   photo: {
     label: '写真',

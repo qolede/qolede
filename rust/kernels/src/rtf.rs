@@ -71,10 +71,10 @@ const DOC_TABLE_CELLS: f64 = 200000.0;
 const ODT_DEPTH: usize = 64;
 
 #[derive(Clone, Copy, PartialEq)]
-enum Dest { Body, Note, Shptxt, Skip, Pict, Fonttbl, Colortbl, Info(u8), SkipInfo, Upr, Sn, Sv, Shpinst }
+enum Dest { Body, Note, Shptxt, Skip, Pict, Fonttbl, Colortbl, Info(u8), SkipInfo, Upr, Sn, Sv, Shpinst }   // 今の文字の行き先 (本文・注・図形の文字・画像・書体の表など)
 
 #[derive(Clone, Copy, Default, PartialEq)]
-struct Pap { istd: f64, jc: Option<f64>, ind_l: Option<f64>, ind_r: Option<f64>, ind_f: Option<f64>, sp_b: Option<f64>, sp_a: Option<f64>,
+struct Pap { istd: f64, jc: Option<f64>, ind_l: Option<f64>, ind_r: Option<f64>, ind_f: Option<f64>, sp_b: Option<f64>, sp_a: Option<f64>,   // 段落の書式 (無い欄は None = 既定)
     line: Option<f64>, mult: Option<bool>, pbb: Option<bool>, in_table: Option<bool> }
 
 #[derive(Clone)]
@@ -82,28 +82,28 @@ struct Chp { b: bool, i: bool, u: f64, strike: bool, sz: f64, color: Option<u32>
 fn base_r() -> Chp { Chp { b: false, i: false, u: 0.0, strike: false, sz: 24.0, color: None, hl: None, va: 0.0, vanish: false, fa: None, fe: None, shared: false } }   // 文字の書式の既定値 (Chp)
 
 #[derive(Clone, Copy)]
-struct St { dest: Dest, r: usize, fa: f64, fe: f64, fmode: u8, uc: f64, p: Pap, in_table: bool, shp: Option<usize>, del: bool, upr_back: Option<Dest> }
+struct St { dest: Dest, r: usize, fa: f64, fe: f64, fmode: u8, uc: f64, p: Pap, in_table: bool, shp: Option<usize>, del: bool, upr_back: Option<Dest> }   // { } ごとに積む状態 (行き先・文字と段落の書式・表の中か・図形など)
 
 #[derive(Clone, Copy)]
 struct Brc { w: f64, ty: f64, color: Option<u32> }
 fn new_brc() -> Brc { Brc { w: 0.0, ty: 1.0, color: None } }   // 罫線の既定値 (太さ 0・実線・色なし)
 #[derive(Clone, Default)]
-struct CellDef { merged: bool, first: bool, vmerge: bool, vrestart: bool, valign: f64, vertical: bool, brc: [Option<Brc>; 4],
+struct CellDef { merged: bool, first: bool, vmerge: bool, vrestart: bool, valign: f64, vertical: bool, brc: [Option<Brc>; 4],   // 表のセル 1 つの指定 (結合・縦の揃え・縦書き・罫線・塗り)
     cb: Option<Option<u32>>, cf: Option<Option<u32>>, pct: Option<f64>, shd: Option<u32> }
 #[derive(Clone, Default)]
 struct RowDef { left: f64, row_h: f64, right: Vec<f64>, cells: Vec<CellDef>, brd: [Option<Brc>; 6] }   // brd: t l b r h v
 #[derive(Clone, Copy, PartialEq)]
-enum BrcRef { None, Row(usize), Cell(usize), Loose }
+enum BrcRef { None, Row(usize), Cell(usize), Loose }   // 今指定している罫線の持ち主 (行・セル・それ以外)
 
 #[derive(Clone, Copy)]
-struct Sect { pg_w: f64, pg_h: f64, m_t: f64, m_b: f64, m_l: f64, m_r: f64, cols: f64 }
+struct Sect { pg_w: f64, pg_h: f64, m_t: f64, m_b: f64, m_l: f64, m_r: f64, cols: f64 }   // 用紙の指定 (大きさ・余白・段の数)
 
-struct Pict { ty: u8, picw: f64, pich: f64, goal_w: f64, goal_h: f64, sx: f64, sy: f64, crop: [f64; 4], bytes: Vec<u8>, hi: i32 }
+struct Pict { ty: u8, picw: f64, pich: f64, goal_w: f64, goal_h: f64, sx: f64, sy: f64, crop: [f64; 4], bytes: Vec<u8>, hi: i32 }   // 画像 1 つ (種類・大きさ・縮尺・切り取り・中身。hi は 16 進の上の桁の残り)
 
-enum CtlV { N(f64), S(&'static str) }
-struct Shape { grp: bool, ctl: Vec<(&'static str, CtlV)>, props: Vec<(Vec<u8>, Vec<u8>)>, children: Vec<usize>, text: Option<usize>, text_sz: f64, img: Option<usize> }
+enum CtlV { N(f64), S(&'static str) }   // 図形の制御語の値 (数か文字)
+struct Shape { grp: bool, ctl: Vec<(&'static str, CtlV)>, props: Vec<(Vec<u8>, Vec<u8>)>, children: Vec<usize>, text: Option<usize>, text_sz: f64, img: Option<usize> }   // 図形 1 つ (組か・制御語・性質・子・中の文字・画像)
 
-type Piece = [f64; 4];
+type Piece = [f64; 4];   // 文字の切れ端 1 つ (4 つの数)
 
 // ---- JSON ----
 // 【変更 0.9838】数は jsutil.rs の json_num_push (1 か所)
@@ -136,7 +136,7 @@ fn trim_l1(b: &[u8]) -> &[u8] {   // Latin-1 のバイト列の前後の空白�
     &b[a..e]
 }
 
-struct Rd<'a> {
+struct Rd<'a> {   // RTF を読む作業の状態
     u8: &'a [u8],
     ops: Vec<f64>, pool: Vec<u8>, strings: Vec<Vec<Piece>>,
     json_at: HashMap<String, (usize, usize)>,

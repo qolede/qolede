@@ -21,7 +21,7 @@ extern "C" {
 
 /// 前の TypeScript で例外 (DataView の範囲の外の読み) になった所
 pub(crate) struct Throw;
-pub(crate) type R<T> = Result<T, Throw>;
+pub(crate) type R<T> = Result<T, Throw>;   // 読みの結果 (だめなら誤り Throw)
 
 fn le16(b: &[u8], p: usize) -> u32 { u16::from_le_bytes([b[p], b[p + 1]]) as u32 }   // 位置 p の 16 ビット (リトルエンディアン)
 fn le32(b: &[u8], p: usize) -> u32 { u32::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) }   // 位置 p の 32 ビット (リトルエンディアン)

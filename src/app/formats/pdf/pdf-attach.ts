@@ -16,7 +16,7 @@ import { downloadBlob } from '../../../common/dispose';
 import { failText } from '../../../common/errors';
 import { showToast } from '../../base/prelude';
 
-export interface PdfAttachItem { index: number; name: string; size: number; mod: string }
+export interface PdfAttachItem { index: number; name: string; size: number; mod: string }   // PDF の添付ファイル 1 つ
 /** PdfiumDocument の添付の窓口 (pdf.js の窓口には無い) */
 interface AttachDoc {
   getAttachmentsQd(): Promise<{ items: PdfAttachItem[]; total: number }>;   // 添付ファイルの並び

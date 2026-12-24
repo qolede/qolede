@@ -60,7 +60,7 @@ void main() {
   o = vS > 0.5 ? uSelCol : uCol;
 }`;
 
-type LineSet = { vao: WebGLVertexArrayObject | null; vb: WebGLBuffer | null; n: number };
+type LineSet = { vao: WebGLVertexArrayObject | null; vb: WebGLBuffer | null; n: number };   // GPU に載せた線の組
 
 /** 太い線の束 (線分の並びを何組でも持つ)。描くのは draw */
 export class GlLines {

@@ -9,11 +9,11 @@
 import ToolsWorker from './mesh-tools-worker.ts?worker&inline';
 import { kernelsModule } from '../../../common/kernels';
 
-export interface CutResult { lines: Float32Array; caps: Float32Array; cols: Uint8Array }
-export interface RayHit { t: number; p: number[]; n: number[]; ord: number }
-type CutReq = { planes: Float64Array; flags: Uint8Array; caps: boolean; done: (r: CutResult | null) => void };
+export interface CutResult { lines: Float32Array; caps: Float32Array; cols: Uint8Array }   // 断面の切り口 (線・塗る面・色)
+export interface RayHit { t: number; p: number[]; n: number[]; ord: number }   // 画面を押した所に当たった面 (距離・点・向き・物の順番)
+type CutReq = { planes: Float64Array; flags: Uint8Array; caps: boolean; done: (r: CutResult | null) => void };   // 切り口の計算の頼み 1 つ
 
-export class MeshTools {
+export class MeshTools {   // 切り口と、押した所の面を求める Worker の窓口
   w: Worker | null = null;
   full = false;           // 持てる三角形の上限を超えた (それより後の形は切り口を作らない)
   broken = '';            // Worker が止まった理由

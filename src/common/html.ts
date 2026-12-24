@@ -10,7 +10,7 @@ export class SafeHtml {
   constructor(value: string) { this.value = value;}
   toString() { return this.value; }   // HTML の字
 }
-export type HtmlValue = string | number | null | undefined | SafeHtml | readonly HtmlValue[];
+export type HtmlValue = string | number | null | undefined | SafeHtml | readonly HtmlValue[];   // html`…` に差し込める値
 
 // 0.546 までは app/00-prelude.ts にあった (中身は同じ)。文字列でない値は空にする
 // 【変更 0.2141】消す文字が無ければそのまま返し、あれば 1 回の置き換えで直す (44 回目のレビュー、速さ)。0.2140 までは 5 回置き換え、

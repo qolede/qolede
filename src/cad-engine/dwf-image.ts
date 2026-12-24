@@ -14,7 +14,7 @@
 import { DWF_IMAGE_BYTES } from '../common/limits';
 import { kernelsF64, takeResult, withKernels } from '../common/kernels';
 
-export interface DwfImageOut {
+export interface DwfImageOut {   // 描ける形にした画像
   /** 描く形のバイト列 (PNG・JPEG・TIFF) */
   bytes: Uint8Array;
   /** 白黒 (TIFF) のとき、点を描く色 (r, g, b)。それ以外は null */

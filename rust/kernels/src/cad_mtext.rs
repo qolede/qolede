@@ -126,11 +126,11 @@ const MK_LB: u16 = 0xFDD1;
 const MK_RB: u16 = 0xFDD2;
 
 #[derive(Clone, Copy)]
-struct St { id: usize, h: f64, wf: f64, trk: f64, ul: bool, ol: bool, st: bool }
+struct St { id: usize, h: f64, wf: f64, trk: f64, ul: bool, ol: bool, st: bool }   // 今の文字の書式 (番号・高さ・幅の倍率・字の間・下線・上線・取り消し線)
 #[derive(Clone)]
-struct Pp { id: usize, indent: f64, left: f64, right: f64, align: f64, tabs: Vec<(f64, f64)> }
+struct Pp { id: usize, indent: f64, left: f64, right: f64, align: f64, tabs: Vec<(f64, f64)> }   // 今の段落の書式 (番号・字下げ・左右の余白・揃え・タブの位置)
 
-struct Mt<'a> { o: &'a mut Vec<f64>, s: Vec<u16>, n_st: usize, n_pp: usize, mode: u32 }
+struct Mt<'a> { o: &'a mut Vec<f64>, s: Vec<u16>, n_st: usize, n_pp: usize, mode: u32 }   // MTEXT を分けた結果の出力 (数の並び・文字・書式と段落の数・文字の返し方)
 impl Mt<'_> {
     fn text(&mut self, w: &[u16]) -> (f64, f64) {   // 文字 w を出力に足して (位置, 長さ) を返す (mode 1 なら書き方の印を直す)
         let t: Vec<u16> = if self.mode == 1 { decode_text(w) } else { w.to_vec() };
@@ -418,7 +418,7 @@ fn cps(s: &[u16], from: usize, to: usize) -> Vec<(usize, usize, u32)> {
 }
 
 #[derive(Clone)]
-struct LItem { k: u8, h: f64, wf: f64, trk: f64, stid: f64, s0: usize, s1: usize, hash: bool, a0: usize, a1: usize, b0: usize, b1: usize }
+struct LItem { k: u8, h: f64, wf: f64, trk: f64, stid: f64, s0: usize, s1: usize, hash: bool, a0: usize, a1: usize, b0: usize, b1: usize }   // 段落の中の 1 つ (種類 k: 0 字・1 タブ・2 積み上げ。書式と、文字の範囲・積み上げの上下の範囲)
 #[derive(Clone)]
 struct Unit { kind: u8, it: usize, s0: usize, s1: usize, w: f64, h_abs: f64, glue: bool, x: f64 }   // kind 0 字・1 空白・2 タブ・3 積み上げ
 const U_TEXT: u8 = 0;
@@ -426,7 +426,7 @@ const U_SPACE: u8 = 1;
 const U_TAB: u8 = 2;
 const U_STACK: u8 = 3;
 
-struct Lay<'a> { s: &'a [u16], items: Vec<LItem>, native: bool }
+struct Lay<'a> { s: &'a [u16], items: Vec<LItem>, native: bool }   // 割り付けの入力 (文字・段落の中の並び・字の幅をここで見積もるか。偽なら JS に測ってもらう)
 impl Lay<'_> {
     fn est(&self, seq: &[(usize, usize)], wf: f64, trk: f64, h_abs: f64) -> f64 {   // 並び seq の幅を字ごとに見積もる (全角 1・半角 0.6 に高さと倍率をかける)
         let mut w = 0.0;
@@ -512,8 +512,8 @@ impl Lay<'_> {
     }
 }
 
-struct Placed { x: f64, y: f64, w: f64, it: usize, text: Option<Vec<u16>> }
-struct Line { units: Vec<Unit>, x0: f64, width: f64, last: bool }
+struct Placed { x: f64, y: f64, w: f64, it: usize, text: Option<Vec<u16>> }   // 置いた 1 つ (位置・幅・もとの並びの番号・文字)
+struct Line { units: Vec<Unit>, x0: f64, width: f64, last: bool }   // 1 行 (中の単位・左端・幅・段落の最後の行か)
 
 /// 入力 d: [h, width, spacing, hAlign, 段組みか, type, count, width, gutter, auto, 高さの数, 高さ…, defHeight (無ければ NaN), 段落の数,
 ///   段落ごとに (column, indent, left, right, align, タブの数, (at, 種類 0 l・1 c・2 r)…, 字の並びの数, 並びごとに
@@ -529,7 +529,7 @@ fn layout(d: &[f64], s: &[u16], native: bool) -> (Vec<f64>, Vec<u16>) {
     let heights: Vec<f64> = (0..nh).map(|_| rd()).collect();
     let def_h = rd();
     let np = rd() as usize;
-    struct P { column: bool, indent: f64, left: f64, right: f64, align: f64, tabs: Vec<(f64, u8)>, items: Vec<usize> }
+    struct P { column: bool, indent: f64, left: f64, right: f64, align: f64, tabs: Vec<(f64, u8)>, items: Vec<usize> }   // 段落 1 つ (段の区切りか・字下げ・左右の余白・揃え・タブ・中の並びの番号)
     let mut paras: Vec<P> = Vec::new();
     let mut items: Vec<LItem> = Vec::new();
     for _ in 0..np {

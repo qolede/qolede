@@ -9,7 +9,7 @@ import { devLog } from '../../common/ignore';   // 【追加 0.562】
 // 操作盤で選んだら、この閲覧の間は次のファイルでも同じにする (保存はしない)。「自動」で種類から選ぶのに戻る。
 // 読み合いを増やさないよう、ここは何も読まない。種類 (kind) は呼ぶ側が渡す。
 // =================================================================================================
-export type ViewModeName = 'draw' | 'doc';
+export type ViewModeName = 'draw' | 'doc';   // 見せ方の区分 (図面・文書)
 const PDF_DRAW_LONG_PT = 1000;
 export const ViewMode = {
   pref: 'auto' as 'auto' | ViewModeName,

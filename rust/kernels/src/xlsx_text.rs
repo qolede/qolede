@@ -6,7 +6,7 @@ use crate::xlsx::unescape_x;
 use crate::xml::{js_number, js_ws, trim};
 use crate::{text_clear, text_push_u16, OUT_F64};
 
-type S = Vec<u16>;
+type S = Vec<u16>;   // UTF-16 の文字
 fn sl<'a>(p: *const u16, n: usize) -> &'a [u16] { if n == 0 { &[] } else { unsafe { std::slice::from_raw_parts(p, n) } } }   // 呼び手が渡した UTF-16 の並び (0 個なら空)
 fn is_w(c: u16) -> bool { c < 0x80 && ((c as u8).is_ascii_alphanumeric() || c == 0x5F) }   // 英数字か _ か (正規表現の \w)
 fn starts(s: &[u16], i: usize, t: &str) -> bool { s.len() >= i + t.len() && t.bytes().enumerate().all(|(k, c)| s[i + k] == c as u16) }   // 位置 i から t (ASCII) か

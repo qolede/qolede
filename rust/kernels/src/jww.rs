@@ -51,10 +51,10 @@ pub(crate) const OP_IMAGE: f64 = 15.0;
 
 /// 読みの誤り。Range は DataView の範囲の外 (JS の RangeError)、Fmt は FormatError、User は UserError
 enum E { Range, Fmt(String), User(String) }
-type R<V> = Result<V, E>;
+type R<V> = Result<V, E>;   // 読みの結果 (だめなら誤り E)
 
 #[derive(Default, Clone, Copy)]
-struct Ev { non_ascii: u32, utf8_valid: u32, seq: u32, anomalies: u32 }
+struct Ev { non_ascii: u32, utf8_valid: u32, seq: u32, anomalies: u32 }   // 文字コードを決める手掛かりの数 (ASCII でない文字列・UTF-8 として正しいもの・複数バイトの字・CP932 で読めない所)
 impl Ev { fn add(&mut self, o: &Ev) { self.non_ascii += o.non_ascii; self.utf8_valid += o.utf8_valid; self.seq += o.seq; self.anomalies += o.anomalies; } }
 /// prefersUtf8: すべての非 ASCII の文字列が UTF-8 として正しく、複数バイトの文字 3 つ以上か CP932 で読めない所がある
 fn prefers_utf8(ev: &Ev) -> bool { ev.non_ascii > 0 && ev.utf8_valid == ev.non_ascii && (ev.seq >= 3 || ev.anomalies > 0) }
@@ -354,12 +354,12 @@ fn warn(warns: &mut Vec<(String, String, bool)>, where_: &str, e: &E, cut: bool)
     warns.push((where_.into(), msg, cut));
 }
 
-// ---- 図形 (JwwReader.readBody・parseEntityInto・readCDataBase) ----
+// ---- 図形 (前の TS の JwwReader.readBody・parseEntityInto・readCDataBase) ----
 /// 図形の属性 (EntityProperties にするもの)
 #[derive(Clone, PartialEq)]
 struct Prop { layer: u32, color: String, lt: String, lw: f64, screen: Option<String>, pen_attr: u32, pen: u32, late: bool }   // late: 画面の色を線色の番号の後に持たせた (ソリッドの任意色。前の TS の欄の順)
 
-struct Doc<'a> {
+struct Doc<'a> {   // JWW を図形の並びにする作業の状態
     r: Rd<'a>,
     hdr: Option<Hdr>,
     layer_keys: Vec<Vec<u16>>,       // 見出しのレイヤ名から作ったレイヤの名前 (256 個。JWS は空)
@@ -1056,7 +1056,7 @@ pub unsafe extern "C" fn jww_read(p: *const u8, n: usize) {
 // 【追加 0.9942】DOS 版 Jw_cad (JWC・JWK、jwc_doc.rs) の図形を JWW と同じ図形の並び (OP_*)・属性の表・レイヤの名前にする道具。
 //   0.9941 までの jwc.ts の toDocument (props・enkoOutline・文字の組み方) を写した。色・線幅・線種の名前は JWW の既定の表
 // =================================================================================================
-pub(crate) struct JwcOut { d: Doc<'static>, gl: Vec<(u32, u32)> }
+pub(crate) struct JwcOut { d: Doc<'static>, gl: Vec<(u32, u32)> }   // DOS 版の図形を JWW と同じ並びで受け取る所 (gl は図形ごとのグループとレイヤ)
 impl JwcOut {
     /// layer_names はレイヤ名 256 個 (16 × グループ + レイヤ)、group_names はグループ名 16 個 (前後の空白は layerKeys が除く)
     pub(crate) fn new(layer_names: &[Vec<u16>], group_names: &[Vec<u16>]) -> Self {

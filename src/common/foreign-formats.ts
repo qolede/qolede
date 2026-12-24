@@ -6,7 +6,7 @@
 // (Visio の XML 図面・ワークスペース、Project のデータベース、Access のロック ファイル・ワークグループ情報など) をここに足した
 import { fileExt } from './file-ext';
 
-interface Foreign { exts: string[]; name: string; open: string; }
+interface Foreign { exts: string[]; name: string; open: string; }   // 表示しない形式の案内 (拡張子・名前・開くソフト)
 const FOREIGN: Foreign[] = [
   { exts: ['msg', 'oft'], name: 'Microsoft Outlook のメール', open: 'Microsoft Outlook で開いてください。メールを .eml で保存したものなら、このビューワでも表示できます。' },
   { exts: ['pst', 'ost'], name: 'Microsoft Outlook のデータファイル', open: 'Microsoft Outlook で開いてください。' },

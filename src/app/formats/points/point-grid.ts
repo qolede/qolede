@@ -13,7 +13,7 @@ import type { GridCrs, GridData } from '../geo/grid-read';
 import type { PointSet } from './point-read';
 import { withPts } from './point-kernels';   // 【追加 0.9811】
 
-export type GridStat = 'mean' | 'min' | 'max';
+export type GridStat = 'mean' | 'min' | 'max';   // 升の高さの取り方 (平均・最小・最大)
 export const GRID_STAT_LABEL: Record<GridStat, string> = { mean: '平均', min: '最低 (地表に近い)', max: '最高 (上面)' };
 
 // 【変更 0.1513】EPSG から系の番号を出す zoneOfEpsg は geo/plane-coords のものを使う。0.1512 まではここにも別の zoneOfEpsg があり、

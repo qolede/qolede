@@ -143,7 +143,7 @@ fn pdfaid(s: &[u8], name: &[u8], ok: impl Fn(u8) -> bool) -> u8 {
 const ACTIONS: [&[u8]; 8] = [b"Launch", b"GoToR", b"GoToE", b"URI", b"SubmitForm", b"ImportData", b"JavaScript", b"RichMedia"];
 const FONT_OBJ_SPAN: usize = 16384;
 
-struct FontObj { desc: bool, start: isize, num: f64, lo: usize, hi: usize }
+struct FontObj { desc: bool, start: isize, num: f64, lo: usize, hi: usize }   // 書体の物 1 つ (記述の物か・始まり・物の番号・見る範囲)
 
 /// /Subtype\s*/<name>\b
 fn subtype_is(b: &[u8], names: &[&[u8]]) -> bool {
@@ -320,7 +320,7 @@ pub unsafe extern "C" fn pdf_facts(data: *const u8, len: usize, check: u32) -> u
 // 受け渡し: JS が先頭 (2 MB) と末尾 (1 MB) を改行のバイトでつないで置き、pdf_page_size(data, len) を呼ぶ。
 // 状態: 0 = 分かった (RESULT に幅・高さの f64 を 2 つ、リトル エンディアン)、1 = 分からない (JS は null)
 // =================================================================================================
-type Rect = [f64; 4];
+type Rect = [f64; 4];   // 四角の範囲
 
 /// key の名前が続く字で終わるか ((?![a-zA-Z]))
 #[inline]

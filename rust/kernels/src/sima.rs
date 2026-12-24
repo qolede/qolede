@@ -106,13 +106,13 @@ fn profile_k(len: f64, h_range: f64) -> f64 {   // 縦断図の縮尺倍率を�
     STEPS[STEPS.len() - 1]
 }
 
-struct Point<'a> { no: &'a str, name: &'a str, x: f64, y: f64, h: Option<f64>, line: f64 }
-struct Parcel<'a> { name: &'a str, kind: &'a str, refs: Vec<usize>, missing: Vec<&'a str>, area: f64, perim: f64, line: f64, declared: f64 }
-struct Route<'a> { name: &'a str, refs: Vec<usize>, missing: Vec<&'a str>, line: f64, curves: f64 }
-struct ProfilePt<'a> { name: &'a str, dist: f64, h: Option<f64>, kind: &'a str }
-struct Section<'a> { name: &'a str, dist: Option<f64>, h: Option<f64>, pts: Vec<(&'a str, f64, f64)> }
+struct Point<'a> { no: &'a str, name: &'a str, x: f64, y: f64, h: Option<f64>, line: f64 }   // 座標点 1 つ (番号・名前・座標・高さ・元の行)
+struct Parcel<'a> { name: &'a str, kind: &'a str, refs: Vec<usize>, missing: Vec<&'a str>, area: f64, perim: f64, line: f64, declared: f64 }   // 区画 1 つ (名前・種類・点・見つからない点・面積・周長・書かれた面積)
+struct Route<'a> { name: &'a str, refs: Vec<usize>, missing: Vec<&'a str>, line: f64, curves: f64 }   // 路線 1 つ (名前・点・見つからない点・曲線の数)
+struct ProfilePt<'a> { name: &'a str, dist: f64, h: Option<f64>, kind: &'a str }   // 縦断の点 1 つ (名前・追加距離・高さ・種類)
+struct Section<'a> { name: &'a str, dist: Option<f64>, h: Option<f64>, pts: Vec<(&'a str, f64, f64)> }   // 横断 1 つ (名前・追加距離・高さ・点)
 #[derive(Default)]
-struct Meta<'a> {
+struct Meta<'a> {   // SIMA 1 つを読んだ結果
     version: &'a str, title: &'a str, points: Vec<Point<'a>>, parcels: Vec<Parcel<'a>>, routes: Vec<Route<'a>>, profile: Vec<ProfilePt<'a>>, profile_k: f64,
     sections: Vec<Section<'a>>, others: Vec<(String, f64)>, bbox: Option<[f64; 4]>, lines: f64,
 }

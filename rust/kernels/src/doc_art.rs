@@ -225,7 +225,7 @@ fn opt_bools(id: u32) -> &'static [(&'static str, u32, u32)] {
     }
 }
 
-struct Shapes<'a> { tbl: &'a [u8], wd_len: usize, bse: Vec<Rec>, blips: Vec<(u32, f64)>, blip_list: Vec<[f64; 3]>, text: Vec<u8> }
+struct Shapes<'a> { tbl: &'a [u8], wd_len: usize, bse: Vec<Rec>, blips: Vec<(u32, f64)>, blip_list: Vec<[f64; 3]>, text: Vec<u8> }   // 図形の木を読む作業の状態 (表の流れ・図の一覧・見つけた図・文字)
 impl<'a> Shapes<'a> {
     /// 図の番号 (pib、1 から) → 図の表の番号 (同じ図は同じ番号)。無ければ -1
     fn blip_of(&mut self, pib: u32) -> f64 {

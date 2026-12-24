@@ -32,7 +32,7 @@ interface RawSheet {
   rows: [number, number | null, boolean, number | null, number, 0 | 1][];
   rowRuns?: { r1: number; r2: number; ht: number | null; hidden: boolean }[];
 }
-interface RawBook {
+interface RawBook {   // 部品の返すブック
   props: Record<string, string>; date1904: boolean; active: number; sheets: { name: string; state: 'visible' | 'hidden' | 'veryHidden' }[];
   defaultFont: { name: string; sz: number }; xfs: XlXf[];
 }

@@ -15,7 +15,7 @@ trait Src {
     fn len(&self) -> usize;   // 並びの長さ
     fn at(&self, i: usize) -> (u32, usize, usize);   // 位置 i の (字, 次の位置, UTF-16 の単位の数)
 }
-struct U8<'a>(&'a [u8]);
+struct U8<'a>(&'a [u8]);   // UTF-8 のバイト列を字の並びとして読む形
 impl Src for U8<'_> {
     fn len(&self) -> usize { self.0.len() }   // バイトの数
     #[inline] fn at(&self, i: usize) -> (u32, usize, usize) {

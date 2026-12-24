@@ -23,7 +23,7 @@ import { Ac3Framer, AdtsFramer, PsDemuxer, lpcmToF32 } from './mpeg-ps';
 import type { PsAudioKind, PsLpcm } from './mpeg-ps';
 import type { RemuxResult } from './ts-remux';
 
-interface Mpeg2Mod {
+interface Mpeg2Mod {   // MPEG-2 の部品の口
   memory: WebAssembly.Memory;
   alloc(n: number): number; free(p: number, n: number): void;
   v_open(): number; v_close(): void; v_feed(p: number, n: number): number; v_finish(): void; v_step(): number;

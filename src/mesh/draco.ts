@@ -10,7 +10,7 @@
 import dracoWasmGz from '../vendor/draco/draco.wasm.gz.b64.txt?raw';
 import { unpackGzipBase64 } from '../common/base64';
 
-interface DracoExports {
+interface DracoExports {   // Draco の部品の口
   memory: WebAssembly.Memory;
   alloc(n: number): number;
   decode(n: number, maxPoints: number): number;
@@ -39,7 +39,7 @@ async function dracoInstance(): Promise<DracoExports> {   // Draco の部品 (�
 // 部品は、印のある整数の属性を型の最大値で割って返す (Draco の GeometryAttribute::ConvertComponentValue と同じ)。
 // 0.1460 までは印を見ず、呼ぶ側 (gltf.ts) がもう一度割ったので、印を付けて書き出した頂点の色 (COLOR_0 の 8 ビット) が黒になった (22 回目のレビューの R1)
 interface DracoAttr { data: Float32Array; comps: number; normalized: boolean }
-export interface DracoPrim { indices: Uint32Array; attrs: Map<number, DracoAttr> }
+export interface DracoPrim { indices: Uint32Array; attrs: Map<number, DracoAttr> }   // 展開した三角形と属性
 
 /** Draco の塊を戻す。ids: glTF の属性の名前 → Draco の unique id。戻せなければ例外 (呼ぶ側の gltf.ts が知らせに替える) */
 export async function decodeDraco(src: Uint8Array, ids: Record<string, number>, maxPoints: number): Promise<DracoPrim> {

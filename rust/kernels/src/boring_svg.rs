@@ -55,14 +55,14 @@ fn defs() -> String {   // 柱状図の砂・粘土などの模様 (pattern) の
     s + "</defs>"
 }
 
-struct Rd<'a> { g: &'a [f64], i: usize, st: std::vec::IntoIter<String> }
+struct Rd<'a> { g: &'a [f64], i: usize, st: std::vec::IntoIter<String> }   // JS の渡した数と文字の並びを、先頭から順に読む読み手
 impl Rd<'_> {
     fn f(&mut self) -> f64 { let v = self.g.get(self.i).copied().unwrap_or(0.0); self.i += 1; v }   // 次の数を 1 つ読む (足りなければ 0)
     fn s(&mut self) -> String { self.st.next().unwrap_or_default() }   // 次の文字列を 1 つ読む (無ければ空)
 }
-struct Band { top: f64, bottom: f64, text: String }
+struct Band { top: f64, bottom: f64, text: String }   // 深さの範囲 1 つと、その中に書く文字
 
-struct Out { s: String }
+struct Out { s: String }   // SVG の文字を溜める所
 impl Out {
     fn line(&mut self, xa: f64, ya: f64, xb: f64, yb: f64, stroke: &str, sw: f64) {   // 線を SVG で足す
         self.s += &format!("<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"{}\" stroke-width=\"{}\"/>", n(xa), n(ya), n(xb), n(yb), stroke, n(sw));

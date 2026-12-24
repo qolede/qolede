@@ -12,7 +12,7 @@ import { fromMpp, fromMspdi } from './model';
 import type { PDoc } from './model';
 import { renderProject } from './render';
 
-export interface ProjectInfo { tasks: number; resources: number; start: Date | null; finish: Date | null; }
+export interface ProjectInfo { tasks: number; resources: number; start: Date | null; finish: Date | null; }   // 工程表のあらまし
 // MS Project の読み取り結果を、文書と同じ口 (render・destroy) を持つものにする
 function projectDoc(format: string, info: DocProps, d: PDoc, notes: string[], destroy: () => void) {
   return {

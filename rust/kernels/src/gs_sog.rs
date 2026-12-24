@@ -9,7 +9,7 @@
 //   アルファで値が変わりうるので使わない)。
 use crate::{bytes, OUT_F64};
 
-struct Sog {
+struct Sog {   // SOG 1 つ (点の数・位置の範囲・画像 5 枚・数の表)
     count: usize,
     mins: [f32; 3],
     maxs: [f32; 3],

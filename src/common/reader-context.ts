@@ -3,7 +3,7 @@
 import { ignored } from './ignore';
 import { yieldToMain } from './yield-main';   // 【追加 0.3756】K9
 
-export interface ReaderContext {
+export interface ReaderContext {   // 読み手に渡す、中止・進み具合・画面への譲りの口
   alive(): boolean;                                // false になったら止める
   progress(frac: number, info: string): void;      // 進み具合 (0〜1 と、添える文)
   yield(): Promise<void>;                          // 時間がたっていれば画面に譲る

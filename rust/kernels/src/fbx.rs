@@ -3,8 +3,8 @@
 // 移す前の TypeScript は tests/unit/ref/fbx-ts.ts に凍結し、試験 wasm-kernels-9801 が比べる。【変更 0.10980】節の木・配列の展開・材質・行列は fbx_read.rs (ここの run を呼ぶ)。
 // 配列は JS の Float64Array か Int32Array (ここでは f64)。番号が小数・外なら JS の undefined と同じく NaN になる。
 
-struct Acc { mi: f64, pos: Vec<f64>, nrm: Vec<f64>, idx: Vec<u32>, uv: Vec<f64> }
-struct Fbx { acc: Vec<Acc>, polys: f64, ngon: f64, bad: f64, normals_ok: bool }
+struct Acc { mi: f64, pos: Vec<f64>, nrm: Vec<f64>, idx: Vec<u32>, uv: Vec<f64> }   // 材質 1 つ分の面の溜め場 (材質の番号・位置・法線・番号・貼り付けの座標)
+struct Fbx { acc: Vec<Acc>, polys: f64, ngon: f64, bad: f64, normals_ok: bool }   // 形 1 つを三角形にした結果 (材質ごとの溜め場と、面・多角形・壊れた番号の数・法線が使えるか)
 static mut F: Option<Fbx> = None;
 #[allow(static_mut_refs)]
 fn st() -> &'static mut Fbx { unsafe { F.as_mut().expect("fbx_geom が先") } }   // 読み込んだ FBX の置き場 (fbx_geom が先に呼ばれていること)

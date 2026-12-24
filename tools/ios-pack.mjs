@@ -41,7 +41,7 @@ for (const [k, f] of Object.entries(IOS_PLUGINS)) pack('ios.' + k + '.br.b64.txt
 
 // 注釈 (<!-- -->) の中に入れるので、注釈を閉じる・開く並びを崩す
 const safe = (s) => s.replaceAll('\r\n', '\n').replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
-const lic = (f) => safe(fs.readFileSync(path.join(root, 'tools', 'licenses', f), 'utf8'));
+const lic = (f) => safe(fs.readFileSync(path.join(root, 'tools', 'licenses', f), 'utf8'));   // 使用許諾の文
 fs.writeFileSync(path.join(srcDir, 'html', '23-ifcopenshell-note.html'), `    <!-- =================================================================================================
      【追加 0.1128】IFC の形の予備の取り出し: IfcOpenShell ${IFCOPENSHELL.version} (npm の ${IFCOPENSHELL.name} ${IFCOPENSHELL.version}、LGPL-3.0-or-later。
      https://github.com/IfcOpenShell/IfcOpenShell の src/ts/ifcopenshell-wasm、コミット ae1200db8d22395b3c4a20ebd16030746fc35ce9)。

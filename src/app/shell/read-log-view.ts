@@ -12,7 +12,7 @@ import { showPreview } from './show-preview';
 import { FormatSummary } from '../delivery/format-summary';   // 【追加 0.1048】
 import { keepOwnKeys } from '../../common/html';   // 【追加 0.2281】Enter・Space を画面の共通キーに渡さない (48 回目のレビュー RF1)
 
-type Picked = { e: ReadLogEntry; items: { texts: string[]; problem: boolean }[]; problem: boolean }[];
+type Picked = { e: ReadLogEntry; items: { texts: string[]; problem: boolean }[]; problem: boolean }[];   // 一覧に出すファイルと、出す文
 const FIX = '直し方: ';   // 【追加 0.989】簡易整合確認の直し方の行の頭 (delivery/spec-check-view の SpecCheck.FIX と同じ)。直す前の指摘の行のすぐ後に置かれる
 /** 【追加 0.989】keep に合う行と、そのすぐ後の直し方の行だけを残す */
 function keepWithFix(texts: string[], keep: (t: string) => boolean): string[] {

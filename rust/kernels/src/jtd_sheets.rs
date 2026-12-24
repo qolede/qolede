@@ -44,7 +44,7 @@ fn upper_is(name: &[u16], want: &str) -> bool {
     up == want
 }
 
-enum Sheet { Root(String), Doc(String, usize), Ole(String, Option<String>) }
+enum Sheet { Root(String), Doc(String, usize), Ole(String, Option<String>) }   // シート 1 枚 (Root 元の文書・Doc 中の文書・Ole 貼った別のアプリの物)
 
 fn by_info(info: &[u8], items: &[u8], has_items: bool, oi: &[u8], has_oi: bool, dirs: &[Dir]) -> Option<(Vec<Sheet>, u64)> {   // 文書の情報の流れからシートの並びを作る (形が合わなければ None)
     if info.len() < 4 { return None; }

@@ -12,7 +12,7 @@ import { OfficeCore } from '../../office-core/index';   // 【追加 0.1136】�
 import type { FileRec } from '../base/file-rec';
 import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 
-export interface FormatResult {
+export interface FormatResult {   // ファイルの形式を見分けた結果
   key: string;          // 判定キー (pdf・pdf-a1・png など)
   label: string;        // 判定した形式の名前 (例 PDF 1.7、PNG)
   ext: string;          // 一覧で引く代表の拡張子

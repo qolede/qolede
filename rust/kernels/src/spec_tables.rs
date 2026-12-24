@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 use unicode_normalization::UnicodeNormalization;
 
-pub(crate) type S = Vec<u16>;
+pub(crate) type S = Vec<u16>;   // UTF-16 の文字
 pub(crate) fn w(s: &str) -> S { s.encode_utf16().collect() }   // &str を UTF-16 の列にする
 pub(crate) fn eqs(a: &[u16], b: &str) -> bool { a.iter().copied().eq(b.encode_utf16()) }   // UTF-16 の列 a が文字列 b と等しいか
 pub(crate) fn find(h: &[u16], n: &[u16], from: usize) -> Option<usize> {   // h の位置 from 以降で n が最初に現れる位置

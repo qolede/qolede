@@ -116,7 +116,7 @@ function gridSheet(rows: string[][], styleOf: (r: number, c: number, v: string) 
   return sh;
 }
 
-export interface MdbInfo {
+export interface MdbInfo {   // データベースのあらまし
   version: string; created: Date | null; tables: number; linked: number; queries: number;
   /** 表で全部を出せなかったテーブル (名前 → 出した行数) */
   cut: Map<string, number>;

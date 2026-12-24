@@ -31,9 +31,9 @@ export interface DiscItem {
   inline?: Uint8Array;
   bad?: string;
 }
-export interface DiscList { kind: 'udf' | 'joliet' | 'rockridge' | 'iso9660'; items: DiscItem[]; omitted: number; broken: number }
+export interface DiscList { kind: 'udf' | 'joliet' | 'rockridge' | 'iso9660'; items: DiscItem[]; omitted: number; broken: number }   // ディスクイメージの一覧
 
-export type Reader = (off: number, len: number) => Promise<Uint8Array>;
+export type Reader = (off: number, len: number) => Promise<Uint8Array>;   // 範囲を読む関数 (位置, 長さ)
 
 /** 【追加 0.4941】小さな読み (ICB・フォルダの目次・Rock Ridge の続き) を 64 KB の塊でまとめて読み、最近の塊 (DISC_READ_CHUNKS 個) を覚える読み手。
  *  0.4843 は 1 回ずつ blob.slice().arrayBuffer() で読んだので、UDF のイメージでファイルごとの File Entry (2 KB) を 1 つずつ読み、

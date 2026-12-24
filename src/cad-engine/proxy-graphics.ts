@@ -22,7 +22,7 @@ export const ProxyGfxType = {
   LWPOLYLINE: 33, MATERIAL: 34, MAPPER: 35, UTEXT: 36, UNKNOWN37: 37, UTEXT2: 38,
 } as const;
 
-export interface ProxyGfxOptions {
+export interface ProxyGfxOptions {   // 代理図形の読み方の指定
   /** 型 10・11 (コードページの文字) を読む解読器。無ければ windows-1252 */
   decoder?: TextDecoder | null;
   /** 型 33 (LWPOLYLINE のビットの並び) を読むときの DWG の版の下 2 桁 (15 = R2000、24 = R2010 …)。DXF は $ACADVER から */

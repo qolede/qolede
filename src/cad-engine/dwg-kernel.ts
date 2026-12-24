@@ -44,7 +44,7 @@ const MESSAGES = [
 
 /** 【追加 0.10722】HATCH の数の確かめの名前 (dwg_ent.rs の hatch_count の番号) */
 const HATCH_WHAT = ['境界', '頂点', '辺', '結び目', '制御点', 'フィットポイント', 'グラデーションの色', '模様の線', '破線'];
-export class DwgKernel {
+export class DwgKernel {   // DWG のビット読みの部品と、置いた中身・受け渡しの置き場
   readonly k: KernelsExports;
   readonly data: Uint8Array;
   private rec: Float64Array;

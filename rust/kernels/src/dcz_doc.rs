@@ -560,7 +560,7 @@ pub unsafe extern "C" fn dcz_repair(sane_coord: f64) -> u32 {
 }
 
 // ---- 本体の表 (レイヤの区分・まとまり・部品の表の候補・記録の並び) ----
-struct Rows<'a> { d: &'a [u8], n: usize }
+struct Rows<'a> { d: &'a [u8], n: usize }   // 本体の行 (ROW バイトずつ) を行と位置で読む読み手
 impl Rows<'_> {
     // 行 r は呼ぶ側が r < n を確かめている (debug では確かめる)
     #[inline] fn u(&self, r: usize, o: usize) -> u32 { debug_assert!(r < self.n); unsafe { (self.d.as_ptr().add(r * ROW + o) as *const u32).read_unaligned().to_le() } }

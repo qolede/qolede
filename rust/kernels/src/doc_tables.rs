@@ -4,8 +4,8 @@
 // (Word 97。対にならないサロゲートもそのまま) で RESULT に並べ、JS が文字にする。
 use crate::{bytes, set_result};
 
-struct Oob;
-type R<T> = Result<T, Oob>;
+struct Oob;   // 範囲の外を読んだ印
+type R<T> = Result<T, Oob>;   // 読みの結果 (だめなら誤り Oob)
 fn u16_at(b: &[u8], o: f64) -> R<f64> {   // 位置 o の 16 ビット整数 (範囲外は Oob)
     if !(o >= 0.0) || o + 2.0 > b.len() as f64 { return Err(Oob); }
     let o = o as usize;

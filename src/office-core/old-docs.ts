@@ -19,8 +19,8 @@ const TABLE_ROWS = 60;   // 1 つの表にまとめる行の数の上限 (列の
 type RawText = string | [string, number, number, number][];
 /** 罫線のある行 (b: 改ページの後、cells: [左, 右, 文字]、v・m: 縦線・横線、u: 行の下の横線、w: 幅。位置は jtd-layout の格子) */
 interface RawLine { b: number; t?: undefined; cells: [number, number, RawText][]; v: JtdxRowLines['verticals']; m: JtdxRowLines['middle']; u: JtdxRowLines['below']; w: number; }
-interface RawTaro { ver: number; title: string; salvaged: boolean; page: number[] | null; pics: [number, number, number, number, number, number, string, string][]; paras: (RawText | { b: number; t: RawText } | RawLine)[]; }
-interface RawLotus {
+interface RawTaro { ver: number; title: string; salvaged: boolean; page: number[] | null; pics: [number, number, number, number, number, number, string, string][]; paras: (RawText | { b: number; t: RawText } | RawLine)[]; }   // 部品の返す、古い一太郎の文書
+interface RawLotus {   // 部品の返す、Lotus 1-2-3 のブック
   ja: boolean; cut: boolean; xfs: [string, number, number[] | 0, number, number][]; fonts: [string, number, number, number][];
   sheets: { name: string; defw: number; cols: [number, number][]; hidden: number[]; heights: [number, number][]; cells: [number, number, number, number | string | null | false][] }[];
 }
@@ -179,8 +179,8 @@ function sheetOf(s: RawLotus['sheets'][number]): XlSheet {
 }
 
 // ---- 【追加 0.11991】三四郎のブック (.jsd・.jst)。読むのは rust/kernels/src/jsd.rs (並びの説明は docs/formats/sanshiro-jsd.md) ----
-type JsdSpan = [number, number, number];
-interface RawJsd {
+type JsdSpan = [number, number, number];   // (始め, 終わり, 列の幅か行の高さ)
+interface RawJsd {   // 部品の返す、三四郎のブック
   cut: boolean; xfs: [string, number, number[] | 0, number][]; fonts: [string, number, number, number][];
   sheets: { name: string; pt: number; defw: number; defh: number; cols: JsdSpan[]; heights: JsdSpan[]; hidden: [number, number][]; cells: [number, number, number, number | string | null | false, [string, number][]?][] }[];
 }

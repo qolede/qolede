@@ -20,7 +20,7 @@ unsafe fn rd<'a>(pool: *const u16, pn: usize, shape: *const f64, sn: usize) -> R
 
 // ---- 目録 ---------------------------------------------------------------------------------------------
 #[derive(Default)]
-struct Row { files: f64, bytes: f64, exts: Vec<(S, f64)>, at: HashMap<S, usize> }
+struct Row { files: f64, bytes: f64, exts: Vec<(S, f64)>, at: HashMap<S, usize> }   // フォルダ 1 つの集計 (ファイルの数・大きさ・拡張子ごとの数)
 impl Row {
     fn add(&mut self, size: f64, e: &S) {   // ファイル 1 つの大きさと拡張子を数に足す
         self.files += 1.0;

@@ -16,8 +16,8 @@
 use crate::{bytes, set_result};
 use crate::doc::push_utf16;
 
-struct Eof;
-type R<T> = Result<T, Eof>;
+struct Eof;   // 記録の終わりを超えて読んだ印
+type R<T> = Result<T, Eof>;   // 読みの結果 (だめなら誤り Eof)
 
 /// CONTINUE をまたいで読む (0.9826 までの SegReader と同じ)
 struct Seg<'a> { segs: Vec<&'a [u8]>, si: usize, p: usize }
@@ -64,7 +64,7 @@ impl<'a> Seg<'a> {
     }
 }
 
-struct Out { nums: Vec<f64>, blob: Vec<u8> }
+struct Out { nums: Vec<f64>, blob: Vec<u8> }   // 出力 (数の並びと、文字などのバイト列)
 impl Out {
     fn utf16(&mut self, s: &[u16]) -> [f64; 4] {   // UTF-16 の文字を置き場に入れて [0, 位置, バイト長, 0] を返す
         let off = self.blob.len();

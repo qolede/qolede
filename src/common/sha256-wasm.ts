@@ -7,7 +7,7 @@
 
 import { openKernels } from './kernels';
 
-export interface Sha256Stream {
+export interface Sha256Stream {   // 少しずつ足して計算する SHA-256
   /** はじめからにする */
   reset(): void;
   /** データを足す */

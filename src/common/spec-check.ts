@@ -24,19 +24,19 @@ import { openKernels, takeResult, utf16Bytes, withKernels, type Placed } from '.
 import { SpecOp, specProbe } from './spec-probe';   // 【追加 0.11011】
 import { xmlErrorText, xmlParserError } from './xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 
-type SpecLevel = 'error' | 'warn' | 'info';
+type SpecLevel = 'error' | 'warn' | 'info';   // 下見の結果の重さ
 // 【変更 0.989】fix: 直し方の一文 (指摘の種類ごとの定型文。fixFor で付ける。無いものもある)
 export interface SpecFinding { path: string; level: SpecLevel; msg: string; fix?: string; }
 // encoding は XML 宣言に書かれた文字コードの名前 (無ければ null)。bom はファイルの先頭の BOM (【追加 0.967】無ければ null か省く)
 export interface SpecXml { path: string; text: string; encoding: string | null; bom?: string | null; }
-export interface SpecInput {
+export interface SpecInput {   // 下見の材料
   files: string[];                       // 成果品の全ファイルの格納パス (区切りは /)
   xmls: SpecXml[];                       // 管理ファイルの中身 (isManagementXml のもの)
   dtds: Map<string, string>;             // DTD の格納パス (大文字) → 中身
   knownFolders: Set<string>;             // 要領に載っているフォルダ名 (大文字)
   unread?: { path: string; why: string }[];   // 【追加 0.967】読まなかった (大きすぎる・読めない) 管理ファイルと、その理由
 }
-export interface SpecResult { findings: SpecFinding[]; roots: { path: string; spec: string; dtdVersion: string }[]; }
+export interface SpecResult { findings: SpecFinding[]; roots: { path: string; spec: string; dtdVersion: string }[]; }   // 下見の結果
 
 /** 機種依存文字 (JIS X 0208 に無い字) の最初の 1 字。無ければ ''。【変更 0.11011】spec_tables.rs の machine_dep */
 export function machineDependentChar(v: string): string { return specProbe<string>(SpecOp.MachineDep, v); }
@@ -49,7 +49,7 @@ export function isManagementXml(path: string): boolean { return specProbe<boolea
 export function specRoots(files: string[]): string[] { return specList<string[]>(1, files); }
 
 // ---- DTD (要素の宣言から、必須の子と葉を読む。【変更 0.11011】spec_tables.rs の parse_dtd_list) ---------------------------------
-interface DtdElem { required: string[]; pcdata: boolean; }
+interface DtdElem { required: string[]; pcdata: boolean; }   // DTD の要素 1 つ
 /** DTD の要素の宣言から、必須の子要素と文字を持つか (#PCDATA) を読む */
 export function parseDtd(text: string): Map<string, DtdElem> {
   const m = new Map<string, DtdElem>();
@@ -79,7 +79,7 @@ function specList<T>(op: number, strs: string[]): T {
   });
 }
 type Found = [string, SpecLevel, string, string?];   // [path, level, msg, fix]
-interface SpecXmlRead { skip?: 1; data?: 1; broken?: 1; index?: { spec: string; ver: string }; notes: Found[] }
+interface SpecXmlRead { skip?: 1; data?: 1; broken?: 1; index?: { spec: string; ver: string }; notes: Found[] }   // 部品が管理ファイル 1 つを確かめた結果
 // 成果品のファイルの一覧と DTD を部品に 1 度だけ渡し、管理ファイルを 1 つずつ見る (end で放す)。
 // 【変更 0.11012】部品はこの確かめのために起こす (openKernels)。0.11011 は共有の部品で、大きな管理ファイルを置いて部品が膨らむと起こし直され、会が消えた
 function specSession(files: string[], dtds: Map<string, string>) {
@@ -182,7 +182,7 @@ export function indexTypos(files: string[]): { path: string; msg: string }[] {
 export function fixFor(msg: string): string { return specProbe<string>(SpecOp.FixFor, msg); }
 
 // ---- 【追加 0.991】要領の版ごとの決まり (表と出典は spec_names.rs) -------------------------------------------------
-export interface SpecEdition { label: string; folders: string[]; files: { path: string; what: string }[]; dtd: string; code: string; bimcimNames: boolean; }
+export interface SpecEdition { label: string; folders: string[]; files: { path: string; what: string }[]; dtd: string; code: string; bimcimNames: boolean; }   // 要領の版 1 つの決まり
 /** 適用要領基準 (土木202303-01 など) の年月 (6 桁)。形が違えば '' */
 export function specCode(spec: string): string { return specProbe<string>(SpecOp.SpecCode, String(spec || '')); }
 /** DTD のファイル名 (パスでもよい) と、分かれば適用要領基準から要領の版。表に無ければ null */
@@ -192,7 +192,7 @@ export function specMismatch(dtdName: string, spec: string, dtdVersion: string):
 
 // ---- 【削除 0.1062】0.1044 の写真の中身の簡易整合確認 (photoFindings・photoDates・workPeriod) は common/photo-check の photoSpecFindings にまとめた
 // ---- 【追加 0.1044】PDF の簡易整合確認 (#21)。保護・フォントの埋め込み・しおり (報告書) を、PdfFacts の拾った事実から ---------------
-export interface PdfFact { path: string; encrypted: boolean; fonts: number; fontFiles: number; outlines: boolean; compressed: boolean; fontsMissing?: number; }
+export interface PdfFact { path: string; encrypted: boolean; fonts: number; fontFiles: number; outlines: boolean; compressed: boolean; fontsMissing?: number; }   // 下見に使う PDF 1 つの事実
 // PDF の保護・書体の埋め込み・しおりの確かめの結果を所見にする
 export function pdfFindings(pdfs: PdfFact[]): SpecFinding[] {
   const out: SpecFinding[] = [];

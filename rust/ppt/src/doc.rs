@@ -22,9 +22,9 @@ pub struct Doc {
     pub diag: Vec<String>,
 }
 #[derive(Clone)]
-pub struct SlideRef { pub id: u32, pub persist: u32, pub rec: Option<Rec>, pub master: u32, pub outline: Vec<Vec<Rec>> }
+pub struct SlideRef { pub id: u32, pub persist: u32, pub rec: Option<Rec>, pub master: u32, pub outline: Vec<Vec<Rec>> }   // スライド 1 枚の参照 (番号・置き場の番号・記録・マスター・アウトラインの文字)
 
-pub enum OpenErr { NoStream, NoSlides, Password, WrongPassword, BadCrypt, NotCfb }
+pub enum OpenErr { NoStream, NoSlides, Password, WrongPassword, BadCrypt, NotCfb }   // 開けなかった理由
 impl OpenErr {
     pub fn code(&self) -> &'static str {   // 画面の側に渡す誤りの名前
         match self { OpenErr::NoStream => "no_stream", OpenErr::NoSlides => "no_slides", OpenErr::Password => "password",
@@ -101,7 +101,7 @@ pub fn find_deep(s: &[u8], r: &Rec, typ: u16, inst: Option<u16>, depth: u32) -> 
     }
     None
 }
-type Lists = (Vec<SlideRef>, Vec<SlideRef>, usize);
+type Lists = (Vec<SlideRef>, Vec<SlideRef>, usize);   // スライドの並び・マスターの並び・ノートの数
 /// 文書の SlideListWithText (0 = スライド、1 = マスター、2 = ノート) を持続オブジェクトの表で引く。引けなかった数も返す
 fn slide_lists(s: &[u8], dr: &Rec, map: &HashMap<u32, usize>) -> (Lists, usize) {
     let mut out: Lists = (vec![], vec![], 0);

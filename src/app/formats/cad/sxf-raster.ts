@@ -21,9 +21,9 @@ import { withKernels } from '../../../common/kernels';   // 【追加 0.11972】
 import { jwwTrimPixelRect } from '../../../cad-engine/jww-image';   // 【追加 0.3404】
 import { Jtd } from '../../../office-core/jtd';   // 【追加 0.1362】DynaCAD の図面に貼った表 (WMF) を SVG にする
 
-export interface RasterImg { cv: HTMLCanvasElement; mono: boolean; tint: HTMLCanvasElement | null; tintColor: string }
-export interface RasterFail { file: string; reason: string }
-interface Decoded { cv: HTMLCanvasElement; mono: boolean }
+export interface RasterImg { cv: HTMLCanvasElement; mono: boolean; tint: HTMLCanvasElement | null; tintColor: string }   // 図面に貼るラスタ (mono は白黒、tint は線の色に塗り替えたもの)
+export interface RasterFail { file: string; reason: string }   // 貼れなかったラスタと理由
+interface Decoded { cv: HTMLCanvasElement; mono: boolean }   // 復号したラスタ
 
 // 1 枚を縮める先の長辺。拡大して見ることがあるので画面の 2 倍まで持つ
 function holdPx() {

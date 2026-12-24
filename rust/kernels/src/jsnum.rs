@@ -133,7 +133,7 @@ impl Hasher for FxH {
     #[inline]
     fn finish(&self) -> u64 { let mut h = self.0; h ^= h >> 33; h = h.wrapping_mul(0xff51afd7ed558ccd); h ^= h >> 33; h }   // 混ぜた値を仕上げて返す
 }
-pub(crate) type FxMap<K, V> = std::collections::HashMap<K, V, BuildHasherDefault<FxH>>;
+pub(crate) type FxMap<K, V> = std::collections::HashMap<K, V, BuildHasherDefault<FxH>>;   // ハッシュの速い表 (HashMap)
 
 /// 開番地法の小さな表 (鍵 → u32)。std の HashMap は wasm32 で遅かった (OBJ の法線つきの面で 1 面 10 µs) ので自前で持つ。
 /// 鍵の番地は h (鍵の 64 ビットの要約) を散らして決め、埋まりが半分を超えたら倍にする

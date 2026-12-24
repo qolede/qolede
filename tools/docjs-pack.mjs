@@ -16,7 +16,7 @@ const pkg = path.join(root, 'node_modules', '@file-viewer', 'doc');
 const meta = JSON.parse(fs.readFileSync(path.join(pkg, 'package.json'), 'utf8'));
 if (meta.version !== DOCJS.version) throw new Error(DOCJS.name + ' の版が台帳と違います: ' + meta.version + ' と ' + DOCJS.version);
 if (meta.license !== 'MIT') throw new Error(DOCJS.name + ' の使用許諾が MIT ではありません: ' + meta.license);
-const text = (p) => fs.readFileSync(p, 'utf8').replaceAll('\r\n', '\n');
+const text = (p) => fs.readFileSync(p, 'utf8').replaceAll('\r\n', '\n');   // ファイルの文字 (改行は LF にそろえる)
 
 const tmp = fs.mkdtempSync(path.join(root, 'node_modules', '.docjs-'));   // node_modules から部品を探せる所に入口を置く
 const entry = path.join(tmp, 'entry.mjs');
@@ -34,7 +34,7 @@ for (const n of ['parseMsDoc', 'renderMsDoc', 'defaultMsDocCss']) if (!new RegEx
 if (/\beval\(|new Function\(/.test(js)) throw new Error('文字からコードを作る所があります (CSP に unsafe-eval は無い)');
 if (/\bimport\(|^\s*import\s/m.test(js)) throw new Error('ほかのモジュールを読む所があります (data: URL から読むので使えない)');
 if (/dompurify|createDOMPurify/i.test(js)) throw new Error('DOMPurify が入っています (viewer.js は入れない)');
-const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
+const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');   // SHA-256 (16 進)
 const bytes = Buffer.from(js);
 const out = path.join(srcDir, 'vendor', 'docjs');
 fs.mkdirSync(out, { recursive: true });

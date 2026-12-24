@@ -34,7 +34,7 @@ const S_ASSN: usize = 13;
 const S_CONS: usize = 19;   // FixedMeta・FixedData
 const N_STREAMS: usize = 21;
 
-type R<T> = Result<T, String>;
+type R<T> = Result<T, String>;   // 読みの結果 (だめなら誤り String)
 
 fn u16_at(b: &[u8], o: usize) -> u16 { u16::from_le_bytes([b[o], b[o + 1]]) }   // 位置 o の 16 ビット (リトルエンディアン)
 fn u32_at(b: &[u8], o: usize) -> u32 { u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) }   // 位置 o の 32 ビット (リトルエンディアン)
@@ -123,7 +123,7 @@ fn split_fixed(meta: &[u8], items: &[(usize, usize)], data: &[u8]) -> R<Vec<(usi
     Ok(out)
 }
 
-struct Klass<'a> {
+struct Klass<'a> {   // 仕事・資源などの記録の組 1 つ (欄の置き場の表と、固定長・可変長の中身)
     fm: FieldMap,
     meta: &'a [u8], metas: Vec<(usize, usize)>, data: &'a [u8], recs: Vec<(usize, usize)>,
     meta2: &'a [u8], metas2: Vec<(usize, usize)>, data2: &'a [u8], recs2: Vec<(usize, usize)>,
