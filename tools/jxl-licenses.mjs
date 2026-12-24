@@ -10,7 +10,7 @@ import { root } from './assemble.mjs';
 
 // 【追加 0.1193】部品の名前を渡せる (node tools/jxl-licenses.mjs sevenz で rust/sevenz/LICENSES.txt)。既定は jxl
 const NAME = process.argv[2] || 'jxl';
-const WHAT = { jxl: 'JPEG XL の復号', sevenz: '7z 書庫の展開', xdw: 'DocuWorks の文書の読み取り', brotli: '同梱の部品を Brotli から広げる所', kernels: '計算の芯', md: 'Markdown の整形', laszip: 'LAZ の点の記録の展開', draco: 'glTF の Draco 圧縮の復号', ppt: 'PowerPoint 97-2003 (.ppt) の予備の読み取り' }[NAME];   // 【変更 0.2662】xdw 【変更 0.9711】brotli 【変更 0.9931】kernels 【変更 0.10001】md 【変更 0.10011】laszip 【変更 0.10012】draco 【変更 0.10751】ppt
+const WHAT = { jxl: 'JPEG XL の復号', sevenz: '7z 書庫の展開', xdw: 'DocuWorks の文書の読み取り', brotli: '同梱の部品を Brotli から広げる所', kernels: '計算の芯', md: 'Markdown の整形', laszip: 'LAZ の点の記録の展開', draco: 'glTF の Draco 圧縮の復号', ppt: 'PowerPoint 97-2003 (.ppt) の予備の読み取り', jpx: '大きな JPEG 2000 を縮めた解像度で復号する所' }[NAME];   // 【変更 0.2662】xdw 【変更 0.9711】brotli 【変更 0.9931】kernels 【変更 0.10001】md 【変更 0.10011】laszip 【変更 0.10012】draco 【変更 0.10751】ppt
 if (!WHAT) { console.error('部品の名前が違います: ' + NAME); process.exit(1); }
 
 // rust/ で cargo を走らせて出力を返す (失敗したら止まる)
@@ -309,4 +309,26 @@ if (NAME === 'draco') {
 ${body}    ================================================================================================= -->
 `);
   console.log('src/html/23-draco-note.html を書きました');
+}
+// 【追加 0.12071】JPEG 2000 の部品も注釈 (src/html/23-jpx-note.html) をここで書く
+if (NAME === 'jpx') {
+  const rec = fs.readFileSync(path.join(root, 'docs', 'wasm.txt'), 'utf8').split('\n').find(l => l.startsWith('jpx '));
+  if (!rec) { console.error('docs/wasm.txt に jpx の行がありません (npm run wasm -- --only jpx を先に)'); process.exit(1); }
+  const [, bytes, , sha] = rec.split(' ');
+  const jp = pkgs.find(p => p.name === 'rusty_jpx');
+  const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
+  const body = safe(out.slice(3).join('\n').trim()) + '\n';
+  fs.writeFileSync(path.join(root, 'src', 'html', '23-jpx-note.html'), `    <!-- =================================================================================================
+     【追加 0.12071】大きな JPEG 2000 を縮めた解像度で復号する部品。その画像を開いたとき (src/app/formats/image/jpx-reduce.ts) に初めて展開する。
+     起動時には読まない。作り方は npm run wasm -- --only jpx、使用許諾の文は node tools/jxl-licenses.mjs jpx (このファイルもそれが書く)。
+     0.14600 までは OpenJPEG を Emscripten で WASM にした @cornerstonejs/codec-openjpeg。
+
+     ・rusty_jpx ${jp.version} (Apache-2.0。https://github.com/Remade-With-Rust/remade_ffmpeg_rs) を、rust/jpx の接続部と一緒に Rust で
+       WebAssembly にしたもの (jpx.wasm、${Number(bytes).toLocaleString()} バイト、SHA-256 ${sha}。使う crate の版は rust/Cargo.lock)。
+
+     使用許諾の全文 (同じ文のものはまとめた):
+
+${body}    ================================================================================================= -->
+`);
+  console.log('src/html/23-jpx-note.html を書きました');
 }

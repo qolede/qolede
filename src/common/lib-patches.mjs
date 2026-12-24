@@ -16,7 +16,7 @@ export const WEBIFC = { name: 'web-ifc', version: '0.0.81' };   // 【追加 0.5
 export const JXL_OXIDE = { name: 'jxl-oxide', version: '0.12.6' };   // 【変更 0.1018】JPEG XL の復号 (rust/jxl で WASM にする。版は rust/Cargo.lock)。0.1017 までは @jsquash/jxl 1.3.0
 export const JXRLIB_WASM = { name: '@kreijstal/jxrlib-wasm', version: '1.1.0-build.1' };   // 【追加 0.736】JPEG XR の復号 (jxrlib 1.1)。接続部は書き換えない
 // 【削除 0.1503】LIBJPEG_TURBO (@cornerstonejs/codec-libjpeg-turbo-8bit の版)。JPEG の予備は TypeScript の復号 (app/formats/image/jpeg-decode.ts) になった
-export const OPENJPEG = { name: '@cornerstonejs/codec-openjpeg', version: '1.3.6' };   // 【追加 0.1123】大きな JPEG 2000 を縮めた解像度で復号する。接続部の末尾に export default を足すだけ
+// 【削除 0.12071】OPENJPEG (@cornerstonejs/codec-openjpeg の版)。大きな JPEG 2000 の縮めた復号は rust/jpx (rusty_jpx) にした
 // 【削除 0.10771】MEDIABUNNY_AC3 (@mediabunny/ac3 1.66.8)。AVCHD の音 (AC-3) の復号は FFmpeg の部品 (rust/ffmpeg) に替えた
 export const OCCT = { name: '@sunbox/occt-import-js', version: '0.0.29' };   // 【追加 0.756】STEP・IGES・BREP。【変更 0.1127】OCCT 8.0 のフォーク (0.1126 までは本家 occt-import-js 0.0.23)。ES モジュールの形を tools/occt-pack.mjs がクラシックに直す
 export const IFCOPENSHELL = { name: '@ifcopenshell/wasm', version: '0.9.0' };   // 【追加 0.1128】web-ifc で形が取れなかった IFC の物だけを取り直す予備 (形の計算は manifold)。ES モジュールの形と new Function を tools/ios-pack.mjs が直す

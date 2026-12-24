@@ -13,7 +13,7 @@ import { canReduce, JpxReduce, pickLevel, sizeAt } from './jpx-reduce';
 //   ・アルファ (透明) 付きは白地に重ねて出す。
 //   ・復号は PDFium の Worker で 1 件ずつ。画素数が JPX_PIXELS を超えるものは断る。
 //     JPX_VIEW_PIXELS を超える大きさは、縮めて描く。
-//   ・【追加 0.1123】縮める必要があるもの (JPX_VIEW_PIXELS を超える・縮小画像) は、OpenJPEG で縮めた解像度 (1/2・1/4…) を
+//   ・【追加 0.1123】縮める必要があるもの (JPX_VIEW_PIXELS を超える・縮小画像) は、rusty_jpx (【変更 0.12071】それまでは OpenJPEG) で縮めた解像度 (1/2・1/4…) を
 //     直接復号する (jpx-reduce.ts)。元が JPX_PIXELS を超えても、縮めた段が JPX_PIXELS 以下なら表示できる。
 // =================================================================================================
 const NAME_RE = /\.(jp2|j2k|j2c|jpx|jpf|jpc)$/i;
@@ -156,7 +156,7 @@ export const Jpx = {
     }
   },
 
-  /** 【追加 0.1123】OpenJPEG で段 level (1/2^level) を復号し、まだ大きければ縮めて PNG にする */
+  /** 【追加 0.1123】部品 (rust/jpx) で段 level (1/2^level) を復号し、まだ大きければ縮めて PNG にする */
   async _reduced(u8: Uint8Array, info: JpxInfo, level: number, maxSide: number, stale?: () => boolean): Promise<Blob> {
     if (stale && stale()) throw Object.assign(new Error('取り消しました。'), { name: 'AbortError' });
     let r;
