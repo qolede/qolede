@@ -4,7 +4,7 @@ import { XDW_THUMB_FILE_BYTES } from '../../common/limits';   // 【追加 0.266
 import { blobUrl } from '../../common/dispose';
 import { hasEmbeddedThumb, readEmbeddedCadThumb, type ThumbRgba } from '../../cad-engine/cad-thumb';   // 【変更 0.4401】DWG・DXF も (0.1761〜0.4400 は DynaCAD の dczThumbnail だけ)
 import type { CadDocument } from '../../cad-engine/index';   // 【追加 0.2081】
-import { CAD_FILE_BYTES, CAD_FILE_MAX_BYTES, CAD_THUMB_AHEAD_BYTES, CAD_THUMB_PARALLEL, DOCX_THUMB_LIB_MAIN_BYTES, EPUB_FILE_BYTES, LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, OFFICE_THUMB_XML_BYTES, RTF_THUMB_BYTES, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
+import { DOCX_LIB_PARA_LOAD, CAD_FILE_BYTES, CAD_FILE_MAX_BYTES, CAD_THUMB_AHEAD_BYTES, CAD_THUMB_PARALLEL, DOCX_THUMB_LIB_MAIN_BYTES, EPUB_FILE_BYTES, LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, OFFICE_THUMB_XML_BYTES, RTF_THUMB_BYTES, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { errMessage, failReason } from '../../common/errors';   // 【追加 0.848】
 import { must } from '../base/prelude';
 import { OfficeCore } from '../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
@@ -1187,8 +1187,8 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
    * 860 KB で 4.3 秒、2.2 MB で 11 秒 (開くと簡易表示になる 1 MB 超の文書も、0.5631 までは縮小画像だけライブラリに渡していた)。
    * 内蔵の読み取りの 1 ページ目は 150 px ほどの縮小画像ではほとんど見分けが付かない。開いたときの表示は今までどおり (1 MB までライブラリ)
    */
-  libTooBig(sn: { kind?: string | null; mainSize?: number } | null) {
-    return !!sn && sn.kind === 'docx' && (sn.mainSize || 0) > DOCX_THUMB_LIB_MAIN_BYTES;
+  libTooBig(sn: { kind?: string | null; mainSize?: number; paraLoad?: number } | null) {
+    return !!sn && sn.kind === 'docx' && ((sn.mainSize || 0) > DOCX_THUMB_LIB_MAIN_BYTES || (sn.paraLoad || 0) > DOCX_LIB_PARA_LOAD);   // 【変更 0.13805】長い段落も
   },
   /** 【追加 0.5641】本文が OFFICE_THUMB_XML_BYTES (8 MB) を超える docx は、内蔵の読み取りでも本文を丸ごと DOMParser に渡すので作らない (bigOdf と同じ) */
   bigDocx(sn: { kind?: string | null; mainSize?: number } | null) {
