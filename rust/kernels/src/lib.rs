@@ -188,6 +188,20 @@ mod dwg_maps;   // 【追加 0.11321】DWG の R2004 形式のページの表・
 mod dwg_acds;   // 【追加 0.11401】DWG の R2013 からの立体の保管庫 (AcDs。src/cad-engine/dwg-acds.ts から)
 mod dwg_r2007;   // 【追加 0.11411】DWG R2007 のファイルの頭・システムのページ・データの区画 (src/cad-engine/dwg-2007.ts から)
 mod dwg_r2004;   // 【追加 0.11461】DWG R2004 形式の区画をページから組み立てる (src/cad-engine/dwg-helpers.ts の readR2004DataSections から)
+mod pts_e57;   // 【追加 0.11941】E57 の点の組 (パケット) を点にして間引きに足す (src/app/formats/points/point-read.ts の E57Stream と readE57 の emit から)
+mod pts_lines;   // 【追加 0.11942】文字の PLY・PCD・OBJ・PTX の点の行を読んで間引きに足す (point-read.ts の plyLine・pcdLine・readObj・readPtx から)
+mod ifc_geom;
+mod cad_flat;   // 【追加 0.11944】図形の並びから計算する小さな処理 (スプライン・線の形・地図の線・図枠・新旧の比べ)
+mod p21_text;   // 【追加 0.11945】P21・SFC の値の文字の読み方 (符号・引用符・引数の並び)
+mod json_check;   // 【追加 0.11946】JSON の確かめと字下げ (src/app/formats/data/data-read.ts から)
+mod xlsx_text;   // 【追加 0.11946】検索・比べ合わせ用の xlsx の読み (src/common/office-diff.ts から)
+mod point_measure;   // 【追加 0.11946】点群の測定の計算
+mod ojpeg;   // 【追加 0.11946】旧方式の JPEG の TIFF の見出し作り
+mod sniff;   // 【追加 0.11946】ファイルの中身から形式を見分ける所
+mod photo_check;   // 【追加 0.11946】写真の確かめ
+mod file_lists;   // 【追加 0.11946】成果品の目録・左ツリーの並べ替え
+mod paper_pick;   // 【追加 0.11946】用紙・図枠の選び方、旧 Word の表の列そろえ
+mod sxf_check;   // 【追加 0.11945】SXF の図面確認 (src/cad-engine/sxf-check.ts から)
 mod file_head;   // 【追加 0.10994】ファイルの属性の欄の頭の読み (src/app/shell/file-info.ts から)
 mod taro_old;   // 【追加 0.11921】一太郎 Ver.4〜6 の文書の本文の文字と用紙
 mod lotus;   // 【追加 0.11921】Lotus 1-2-3 のワークシート

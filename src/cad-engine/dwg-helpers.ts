@@ -2,7 +2,7 @@
 import { AciColorTable, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEllipse, CadEntity, CadHatch, CadLine, CadInsert, CadLayer, CadPolyline, CadSolid, CadText, CadViewport, EntityProperties, PaperLayout, Point2D } from './model';
 import { DocumentPostProcessor } from './post-process';
 import { cadMesh, cadOcs, ellipseParams, ocsMatrix } from './cad-geom';   // 【追加 0.11481】押し出しの向き (OCS) の計算【追加 0.11511】cadMesh
-import type { Bounds2D, SxfRaster } from './model';
+import type { SxfRaster } from './model';
 import type { DwgHandleRef, DwgLayoutInfo } from './dwg-base';
 import { DwgKernel } from './dwg-kernel';   // 【追加 0.10954】ヘッダーの変数の読み
 import { ParseWarn } from './model';   // 【追加 0.1212】
@@ -10,7 +10,7 @@ import type { DwgMLeader } from './dwg-annot';   // 【追加 0.973】
 import { annotRawColor } from './annot';   // 【追加 0.973】
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.970】
 import { DWG_SECTION_BYTES } from '../common/limits';   // 【追加 0.970】
-import { kernelsF64, takeResult, withKernels } from '../common/kernels';   // 【追加 0.6991】【変更 0.10051】takeResult【変更 0.11281】kernelsF64・u16String
+import { kernelsF64, takeF64, takeResult, withKernels } from '../common/kernels';   // 【追加 0.6991】【変更 0.10051】takeResult【変更 0.11281】kernelsF64・u16String
 
 // =================================================================================================
 /** 【追加 0.1212】DWG のヘッダーの変数のうち、描くときに使うもの (読めなかったものは無い) */
@@ -100,12 +100,10 @@ export class DwgHelpers {
   // 検出する。このビューポートはmodelCenter/modelHeightがpaperCenter/
   // paperHeightとほぼ一致するという特徴的なパターンを持つ(単位系の違いを
   // 吸収するため、用紙サイズの20%を閾値とする相対判定を使う)。
-  static isOverallPageViewport(vp: CadViewport, ratio = 0.2) {
-    const dx = Math.abs(vp.modelCenter().x - vp.paperCenter().x);
-    const dy = Math.abs(vp.modelCenter().y - vp.paperCenter().y);
-    const dh = Math.abs(vp.modelHeight() - vp.paperHeight());
-    const threshold = ratio < 0.2 ? Math.max(vp.paperWidth(), vp.paperHeight()) * ratio : Math.max(1.0, Math.max(vp.paperWidth(), vp.paperHeight()) * ratio);
-    return dx < threshold && dy < threshold && dh < threshold;
+  // 【変更 0.11946】見分けは rust/kernels の paper_pick.rs の viewport_is_sheet。戻り値の印: 1 = 用紙全体、2 = 用紙の中心がちょうど 0,0 で高さがモデルと同じ (読めていない)
+  static sheetViewport(vp: CadViewport, ratio: number): number {
+    const m = vp.modelCenter(), p = vp.paperCenter();
+    return withKernels(k => k.viewport_is_sheet(m.x, m.y, vp.modelHeight(), p.x, p.y, vp.paperWidth(), vp.paperHeight(), ratio));
   }
   // -------------------------------------------------------------------------------------------------
   // 【削除 0.11361】generateMagicSequence (R2004 形式の隠した頭の乱数の並び。dwg_maps.rs の dwg_r2004_head)
@@ -609,39 +607,6 @@ export class DwgHelpers {
     DocumentPostProcessor.expandOrphanedDimensionBlocks(expanded, blocks, referenced);
     DocumentPostProcessor.deduplicateDimensionTexts(expanded, entities.length);   // 【修正 0.872】展開して足した文字だけが対象 (0.848 のレビュー C3)
     const paperLayouts = [];
-    // 用紙サイズの推測 (Java側の inferPaperSize と同等のロジック)
-    const inferPaperSize = (frameBounds: Bounds2D | null) => {
-      if (!frameBounds) return [0, 0, 0];
-      const boundsW = frameBounds.width();
-      const boundsH = frameBounds.height();
-      const paperSizes = [
-        [1189, 841],
-        [841, 594],
-        [594, 420],
-        [420, 297],
-        [297, 210]
-      ];
-      const w = Math.max(boundsW, boundsH);
-      const h = Math.min(boundsW, boundsH);
-      let bestScore = Infinity;
-      let bestPaperW = 420,
-        bestPaperH = 297;
-      for (const size of paperSizes) {
-        const printableW = size[0] - 40;
-        const printableH = size[1] - 20;
-        const score = Math.abs(printableW - w) + Math.abs(printableH - h);
-        if (score < bestScore) {
-          bestScore = score;
-          bestPaperW = size[0];
-          bestPaperH = size[1];
-        }
-      }
-      if (boundsW >= boundsH) {
-        return [bestPaperW, bestPaperH, 0];
-      } else {
-        return [bestPaperH, bestPaperW, 0];
-      }
-    };
     const entries = [];
     // blocks に格納されている *Paper_Space 系のブロックからペーパースペースを構築
     for (const [bName, blk] of Object.entries(blocks) as [string, any][]) {
@@ -671,15 +636,12 @@ export class DwgHelpers {
           // いる)ことを示唆する。このようなビューポートも同様に除外しないと、
           // モデル空間全体を用紙原点付近に誤って合成し、他の正当な
           // ビューポートと重なって深刻な視覚的破損を引き起こす。
-          const hasZeroPaperCenter = e.paperCenter().x === 0 && e.paperCenter().y === 0 &&
-            Math.abs(e.paperHeight() - e.modelHeight()) < 0.001;
           // 【変更 0.8201】用紙全体のビューポートは各レイアウトの最初のビューポート (AutoCAD が先に書く)。大まかな見分け (2 割の差まで) は
           // 最初の 1 つにだけ使い、2 つ目からは用紙とモデルがほぼ同じ (千分の 1 まで) ときだけ除く。0.8200 までは全部に 2 割の見分けを使い、
           // 用紙の中心の近くを 1:1 で見るビューポート (omd-test-drawings の annovis など) を用紙全体と取り違えて描かなかった
           const first = !sawVp;
           sawVp = true;
-          const overall = first ? DwgHelpers.isOverallPageViewport(e) : DwgHelpers.isOverallPageViewport(e, 0.001);
-          if (!overall && !hasZeroPaperCenter) {
+          if (!DwgHelpers.sheetViewport(e, first ? 0.2 : 0.001)) {
             viewports.push(e);
           }
         } else {
@@ -717,10 +679,9 @@ export class DwgHelpers {
         plotRotation = li.plotRot || 0;
         plotInfo = { units: li.units, margins: li.margins };
       } else {
-        const inferred = inferPaperSize(frameBounds);
-        paperW = inferred[0];
-        paperH = inferred[1];
-        plotRotation = inferred[2];
+        const b = frameBounds;
+        [paperW, paperH] = withKernels(k => { k.paper_size_of(b.width(), b.height()); return takeF64(k); });   // 【変更 0.11946】図形の広がりに近い A 判 (paper_pick.rs)
+        plotRotation = 0;
       }
       entries.push({
         tab: tabOrder,

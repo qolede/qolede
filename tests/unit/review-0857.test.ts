@@ -2,6 +2,7 @@
 // 【追加 0.857】0.802 のレビュー (reports/コードレビュー_0802_Fable.md) で直した所の試験。
 // 細工した小さな入力で「固まる・大きく確保する・例外で何も出ない」が起きないことと、書き誤りの直しを確かめる。
 import { describe, expect, test } from 'vitest';
+import { SplineEvaluator as OldSpline } from './ref/cad-11944/transform';   // 【変更 0.11944】1 点ずつの式は凍結した控えのもの
 import { DxfReader } from '../../src/cad-engine/index';
 import { CadDocument, CadSpline, CadText, EntityProperties, Point2D, ownEntry } from '../../src/cad-engine/model';
 import { DwgDecompressor } from '../../src/cad-engine/dwg-bits';
@@ -87,7 +88,7 @@ describe('CAD', () => {
     const small = mkSp(8), pts = SplineEvaluator.evaluate(small);
     for (const i of [0, 10, 33, 64]) {
       const t = Math.max(small.knots()[3], Math.min(small.knots()[8] - 1e-10, small.knots()[3] + (small.knots()[8] - small.knots()[3]) * i / 64));
-      const ref = SplineEvaluator.deBoorRational(3, small.knots(), small.controlPoints(), small.weights!, t);
+      const ref = OldSpline.deBoorRational(3, small.knots(), small.controlPoints(), small.weights!, t);
       expect(pts[i].x).toBeCloseTo(ref.x, 9); expect(pts[i].y).toBeCloseTo(ref.y, 9);
     }
     const t0 = performance.now();

@@ -1,6 +1,6 @@
 import { FormatError, UserError, errName } from '../common/errors';   // 【追加 0.567】
 import { TIFF_DECODE_BYTES, TIFF_IFD_PAGES, TIFF_LZW_CODES, TIFF_PIXELS, TIFF_REDUCE_PIXELS, TIFF_TAG_VALUES, TIFF_TAG_VALUE_BUDGET } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { takeF64, takeResult, withKernels } from '../common/kernels';   // 【追加 0.1598】CCITT・LZW の展開
+import { f64Bytes, takeF64, takeResult, withKernels } from '../common/kernels';   // 【追加 0.1598】CCITT・LZW の展開
 import type { KernelsExports, Placed } from '../common/kernels';   // 【追加 0.6345】色の変換
 import { decodeJpeg } from '../common/jpeg-decode';   // 【追加 0.7972】ブラウザーが読めない JPEG (12 ビット・可逆・算術符号・印の無い CMYK)
 import { jxlDecodeWith, JxlTrap, type JxlMod } from '../common/jxl-core';   // 【追加 0.8521】JPEG XL 圧縮 (50002・52546)
@@ -1196,128 +1196,26 @@ function jpegWithAdobe(u8: Uint8Array, transform: number) {
 // JPEGInterchangeFormat (513) が絵全体の JPEG を指していれば whole にそれを返す。
 // そうでなければ、513 の見出し (表) か、JPEGQTables (519)・JPEGDCTables (520)・JPEGACTables (521) から表を作り、
 // build(データ, 幅, 高さ) で SOI・表・SOF・SOS・データ・EOI をつないだ JPEG を返す
+// 【変更 0.11946】表と SOF を集めて見出しを作る所・1 枚の JPEG に組み立てる所は rust/kernels の ojpeg.rs
+//   (0.11945 までの TypeScript は tests/unit/ref/small-11946/tiff-decoder.ts)。ここは見出しの控え (head) を持って渡すだけ
 function ojpegHeader(u8: Uint8Array, tags: TiffTags, photometric: number, spp: number, sub: number[]) {
-  const parts: Uint8Array[] = [];
-  let sof: Uint8Array | null = null;
-  let hasDri = false;
-  const ifOff = t1(tags, 513, 0), ifLen = t1(tags, 514, 0);
-  if (ifOff > 0 && ifOff + 2 < u8.length && u8[ifOff] === 0xFF && u8[ifOff + 1] === 0xD8) {
-    const end = ifLen > 0 ? Math.min(u8.length, ifOff + ifLen) : u8.length;
-    let i = ifOff + 2;
-    while (i + 3 < end) {
-      if (u8[i] !== 0xFF) { i++; continue; }
-      const m = u8[i + 1];
-      if (m === 0xFF) { i++; continue; }
-      if (m === 0xD9) break;
-      if (m === 0xDA) {
-        // 見出しの中に SOS がある = 絵全体の JPEG
-        if (sof) return { whole: u8.subarray(ifOff, end), build: null as unknown as (d: Uint8Array, w: number, h: number) => Uint8Array, restart: true, mcusPerStrip: () => 0, setRestart: () => { /* 使わない */ } };
-        break;
-      }
-      if ((m >= 0xD0 && m <= 0xD7) || m === 0x01) { i += 2; continue; }
-      const len = (u8[i + 2] << 8) | u8[i + 3];
-      const seg = u8.subarray(i, Math.min(end, i + 2 + len));
-      if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) sof = seg.slice();
-      else if (m === 0xDB || m === 0xC4 || m === 0xDD) { parts.push(seg); if (m === 0xDD) hasDri = true; }
-      i += 2 + len;
-    }
-  }
-  let nc = photometric === 6 || photometric === 2 ? 3 : photometric === 5 ? 4 : 1;
-  if (nc > spp) nc = spp;
-  let qIds: number[] = [], dcIds: number[] = [], acIds: number[] = [];
-  // 表の位置が同じ成分は同じ番号の表を使う
-  const tableIds = (offs: number[] | undefined) => {
-    const ids: number[] = [], seen: number[] = [];
-    for (let k = 0; k < nc; k++) {
-      const o = offs?.length ? offs[Math.min(k, offs.length - 1)] : 0;
-      let at = seen.indexOf(o);
-      if (at < 0) { seen.push(o); at = seen.length - 1; }
-      ids.push(Math.min(at, 3));
-    }
-    return { ids: ids, offs: seen };
+  const tab = [519, 520, 521].map(t => tags[t] as ArrayLike<number> | undefined);
+  const a = f64Bytes([t1(tags, 513, 0), t1(tags, 514, 0), t1(tags, 515, 0), photometric, spp, sub[0], sub[1], ...tab.map(t => t ? t.length : -1), ...tab.flatMap(t => t ? Array.from(t) : [])]);
+  let whole: Uint8Array | null = null, head = new Uint8Array(0), rst = 0;
+  withKernels((k, put) => {
+    const u = put(u8), q = put(a), r = k.ojpeg_head(u.ptr, u.len, q.ptr, a.length / 8);
+    if (r === 1) { const [x, y] = takeF64(k); whole = u8.subarray(x, y); }
+    else { head = takeResult(k) as Uint8Array<ArrayBuffer>; if (r === 2) throw new FormatError(new TextDecoder().decode(head)); }
+  });
+  return {
+    whole: whole as Uint8Array | null,          // 絵全体の JPEG を指しているとき
+    restart: whole ? true : head[0] === 1,      // 再開の間隔 (DRI) が決まっているか
+    /** ストリップ・タイル 1 つの JPEG の中身に、SOF (大きさを合わせる)・表を足して、1 枚の JPEG にする */
+    build: (data: Uint8Array, w: number, h: number) => withKernels((k, put) => { const p = put(head), d = put(data); k.ojpeg_build(p.ptr, p.len, d.ptr, d.len, w, h, rst); return takeResult(k); }),
+    /** ストリップ 1 つの MCU の数 (行の数が MCU の高さの倍数でなければ 0) */
+    mcusPerStrip: (w: number, rows: number) => withKernels((k, put) => { const p = put(head); return k.ojpeg_mcus(p.ptr, p.len, w, rows); }),
+    setRestart: (n: number) => { rst = n; },
   };
-  const qt = tableIds(tags[519]), dc = tableIds(tags[520]), ac = tableIds(tags[521]);
-  qIds = qt.ids; dcIds = dc.ids; acIds = ac.ids;
-  if (!parts.length) {
-    if (!tags[519] || !tags[520] || !tags[521]) throw new FormatError('旧方式の JPEG の表 (JPEGQTables・JPEGDCTables・JPEGACTables) がありません。');
-    for (let q = 0; q < qt.offs.length && q < 4; q++) {
-      const qo = qt.offs[q];
-      if (qo + 64 > u8.length) throw new FormatError('旧方式の JPEG の量子化表がファイルの外を指しています。');
-      const dqt = new Uint8Array(69);
-      dqt.set([0xFF, 0xDB, 0x00, 0x43, q], 0);
-      dqt.set(u8.subarray(qo, qo + 64), 5);
-      parts.push(dqt);
-    }
-    const huff = (offs: number[], cls: number) => {   // ハフマン表を JPEG の部分として書き出す
-      for (let h = 0; h < offs.length && h < 4; h++) {
-        const ho = offs[h];
-        if (ho + 16 > u8.length) throw new FormatError('旧方式の JPEG のハフマン表がファイルの外を指しています。');
-        let n = 0;
-        for (let c = 0; c < 16; c++) n += u8[ho + c];
-        if (ho + 16 + n > u8.length) throw new FormatError('旧方式の JPEG のハフマン表がファイルの外を指しています。');
-        const dht = new Uint8Array(5 + 16 + n);
-        const L = 3 + 16 + n;
-        dht.set([0xFF, 0xC4, L >> 8, L & 255, (cls << 4) | h], 0);
-        dht.set(u8.subarray(ho, ho + 16 + n), 5);
-        parts.push(dht);
-      }
-    };
-    huff(dc.offs, 0);
-    huff(ac.offs, 1);
-  }
-  const ri = t1(tags, 515, 0);
-  if (!hasDri && ri > 0) parts.push(new Uint8Array([0xFF, 0xDD, 0x00, 0x04, (ri >> 8) & 255, ri & 255]));
-  const restart = hasDri || ri > 0;
-  const compIds: number[] = [];
-  if (sof && sof.length >= 10) {
-    const nf = sof[9];
-    for (let f = 0; f < nf && 12 + f * 3 < sof.length; f++) compIds.push(sof[10 + f * 3]);
-  } else {
-    for (let f2 = 0; f2 < nc; f2++) compIds.push(f2 + 1);
-  }
-  // ストリップ・タイル 1 つの JPEG の中身に、SOF (大きさを合わせる)・表を足して、1 枚の JPEG にする
-  const build = (data: Uint8Array, w: number, h: number) => {
-    let sofSeg: Uint8Array;
-    if (sof && sof.length >= 10) {
-      sofSeg = sof.slice();
-      sofSeg[5] = (h >> 8) & 255; sofSeg[6] = h & 255; sofSeg[7] = (w >> 8) & 255; sofSeg[8] = w & 255;
-    } else {
-      const Ls = 8 + 3 * nc;
-      sofSeg = new Uint8Array(2 + Ls);
-      sofSeg.set([0xFF, 0xC0, Ls >> 8, Ls & 255, 8, (h >> 8) & 255, h & 255, (w >> 8) & 255, w & 255, nc], 0);
-      for (let k = 0; k < nc; k++) {
-        const hv = k === 0 && photometric === 6 ? ((sub[0] << 4) | sub[1]) : 0x11;
-        sofSeg.set([compIds[k], hv, qIds[k]], 10 + k * 3);
-      }
-    }
-    let sos: Uint8Array | null = null;
-    if (!(data.length > 1 && data[0] === 0xFF && data[1] === 0xDA)) {
-      const ns = compIds.length, Lo = 6 + 2 * ns;
-      sos = new Uint8Array(2 + Lo);
-      sos.set([0xFF, 0xDA, Lo >> 8, Lo & 255, ns], 0);
-      for (let s = 0; s < ns; s++) sos.set([compIds[s], ((dcIds[s] || 0) << 4) | (acIds[s] || 0)], 5 + s * 2);
-      sos.set([0, 63, 0], 5 + ns * 2);
-    }
-    const eoi = !(data.length > 1 && data[data.length - 2] === 0xFF && data[data.length - 1] === 0xD9);
-    let size = 2 + sofSeg.length + (sos ? sos.length : 0) + data.length + (eoi ? 2 : 0);
-    parts.forEach((p) => { size += p.length; });
-    let r = new Uint8Array(size), at = 0;
-    r[0] = 0xFF; r[1] = 0xD8; at = 2;
-    parts.forEach((p) => { r.set(p, at); at += p.length; });
-    r.set(sofSeg, at); at += sofSeg.length;
-    if (sos) { r.set(sos, at); at += sos.length; }
-    r.set(data, at); at += data.length;
-    if (eoi) { r[at] = 0xFF; r[at + 1] = 0xD9; }
-    return r;
-  };
-  // MCU の大きさ (成分の間引きの最大 × 8)
-  let hMax = 1, vMax = 1;
-  if (sof && sof.length >= 10) {
-    for (let g = 0; g < sof[9] && 12 + g * 3 < sof.length; g++) { hMax = Math.max(hMax, sof[11 + g * 3] >> 4); vMax = Math.max(vMax, sof[11 + g * 3] & 15); }
-  } else if (photometric === 6) { hMax = sub[0]; vMax = sub[1]; }
-  const mcusPerStrip = (w: number, rows: number) => rows % (8 * vMax) === 0 ? Math.ceil(w / (8 * hMax)) * (rows / (8 * vMax)) : 0;   // 帯 1 つの MCU の数 (割り切れなければ 0)
-  const setRestart = (n: number) => { parts.push(new Uint8Array([0xFF, 0xDD, 0x00, 0x04, (n >> 8) & 255, n & 255])); };   // 区切り (DRI) の間隔を書く
-  return { whole: null as Uint8Array | null, build: build, restart: restart, mcusPerStrip: mcusPerStrip, setRestart: setRestart };
 }
 
 // JPEG 圧縮された TIFF を、ブラウザのデコーダに任せて RGBA 画素へ展開する。

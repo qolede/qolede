@@ -1,3 +1,4 @@
+import { DiffArgs } from '../common/office-diff';   // 【追加 0.11946】
 import { CAD_EXPAND_CALLS, CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CAD_EXPAND_ONE_ENTITIES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { bulgePoints, linearEllipse, place, placePoints, textAffine, vpClip, dimDedupe, dimFillText, dimTextHeight } from './cad-geom';   // 【追加 0.11051】(place は 0.11052)
 import { CadArc, CadBlock, CadEntity, CadCircle, CadDimension, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, ownEntry, PaperLayout, Point2D } from './model';
@@ -201,21 +202,12 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     // 【変更 0.2845】使っているかどうかは、上の段だけでなくブロックの中の挿入・寸法も数える (入れ子でだけ使う部品を図枠にしない)
     const used = new Set(referencedBlocks);
     for (const b of Object.values(blocks)) for (const n of this.collectReferencedBlockNames(b.entities())) used.add(n);
-    let tb: CadBlock | null = null;
-    for (const name of ["A0WAKU", "A1WAKU", "A2WAKU", "A3WAKU", "A4WAKU", "A0", "A1", "A2", "A3", "A4"]) {
-      if (blocks[name] && !used.has(name) && blocks[name].entities().length) {
-        tb = blocks[name];
-        break;
-      }
-    }
-    if (!tb)
-      for (const [name, block] of Object.entries(blocks)) {
-        // 【変更 0.2845】WAKU・図枠も図枠の名前とみなす
-        if (!name.startsWith("*") && /TITLE|BORDER|FRAME|WAKU|図枠/.test(name.toUpperCase()) && !used.has(name) && block.entities().length) {
-          tb = block;
-          break;
-        }
-      }
+    // 【変更 0.11946】名前の選び方は rust/kernels の paper_pick.rs の title_block (A0WAKU〜A4WAKU・A0〜A4、無ければ TITLE・BORDER・FRAME・WAKU・図枠を含む名前)
+    const g = new DiffArgs(), all = Object.entries(blocks);
+    g.num(all.length);
+    for (const [name, b] of all) g.str(name).num(b && !used.has(name) && b.entities().length ? 1 : 0);
+    const at = g.run((k, ...v) => k.title_block(...v));
+    const tb: CadBlock | null = at < 0 ? null : all[at][1];
     // 【変更 0.2845】0.2844 までは名前で当たらないとき「使っていない一番図形の多いブロック」を図枠にしていた。
     // 入れ子でだけ使う部品・使っていない定義・矢印のブロックを用紙にして、図面がその上に重なって出たので (ezdxf・GDAL の見本
     // 338 個のうち 31 個)、名前で当たったときだけにした

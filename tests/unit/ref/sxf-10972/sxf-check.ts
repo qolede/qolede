@@ -6,7 +6,7 @@
 import { CadArc, CadCircle, CadHatch, CadLine, CadPolyline, CadText } from '../../../../src/cad-engine/model';
 import type { CadEntity } from '../../../../src/cad-engine/model';
 import { SxfConstants } from '../sxf-10971/sxf-constants';
-import { p21DecodeStepString } from '../../../../src/cad-engine/p21-text';   // 【追加 0.2544】
+import { p21DecodeStepString } from '../cad-11944/p21-text';   // 【追加 0.2544】
 
 export interface SxfCheckNote { level: 'error' | 'warn' | 'info'; item: string; text: string }
 /** 読み取りのときに分かること (SxfFeatureParser.convert が集める) */

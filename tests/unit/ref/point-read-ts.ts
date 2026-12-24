@@ -11,7 +11,7 @@
 // 座標は、最初に取った点を原点にして Float32 で持つ (平面直角座標の 6〜7 桁の値をそのまま Float32 にすると崩れるため)。
 // 読んだ中身は DOM に触れない (単体試験は Node の上で動かす)。
 // =================================================================================================
-import { chunkedRead, readerContext, streamBytes, streamText } from '../../../src/common/reader-context';   // 【追加 0.568】
+import { chunkedRead, readerContext, streamBytes } from '../../../src/common/reader-context'; import { streamText } from './stream-text-11942-ts';   // 【追加 0.568】
 import type { ReaderContext } from '../../../src/common/reader-context';
 import { bundled, bundledDataUrl, importBundled } from '../../../src/common/bundled-code';   // 【追加 0.566】
 import { FormatError, UserError } from '../../../src/common/errors';   // 【追加 0.563】
@@ -25,7 +25,7 @@ import { takeResult, withKernels } from '../../../src/common/kernels';   // 【�
 import { xmlParserError } from '../../../src/common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { mbText } from '../../../src/common/size-text';   // 【追加 0.1991】
 import { fileExt } from '../../../src/common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
-import { WsFields } from '../../../src/common/num-text';   // 【追加 0.5431】
+import { WsFields } from './num-text-11942-ts';   // 【追加 0.5431】
 const lazGlueModule = (glue: string) => glue + '\n;export default createLazPerf;';
 
 export interface PointSet {

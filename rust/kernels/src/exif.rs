@@ -485,8 +485,11 @@ pub unsafe extern "C" fn exif_raw(data: *const u8, len: usize) -> u32 {
 /// APP1 の区画 1 つの撮影日時 (DateTimeOriginal) の日を「CCYY-MM-DD」の 10 バイトにして RESULT に置く。戻り値 0 = 読めた、1 = 無い
 #[no_mangle]
 pub unsafe extern "C" fn exif_date(data: *const u8, len: usize) -> u32 {
-    let seg = crate::bytes(data, len);
-    if seg.len() < 14 || &seg[..4] != b"Exif" { return 1; }
+    match date_of(crate::bytes(data, len)) { Some(o) => { crate::set_result(o); 0 } None => 1 }
+}
+/// APP1 の区画 1 つの撮影日 (【変更 0.11946】写真の確かめ (photo_check.rs) も使う)
+pub(crate) fn date_of(seg: &[u8]) -> Option<Vec<u8>> {
+    if seg.len() < 14 || &seg[..4] != b"Exif" { return None; }
     let tb = &seg[6..];
     let t = Tiff { b: tb, le: tb[0] == 0x49 };
     let tl = tb.len() as u64;
@@ -501,7 +504,7 @@ pub unsafe extern "C" fn exif_date(data: *const u8, len: usize) -> u32 {
         }
         None
     };
-    let r = (|| -> Option<Vec<u8>> {
+    (|| -> Option<Vec<u8>> {
         let ex = find(t.u32(4)? as u64, 0x8769)?;
         let e = find(t.u32(ex + 8)? as u64, 0x9003)?;
         let typ = t.u16(e + 2)?;
@@ -516,8 +519,7 @@ pub unsafe extern "C" fn exif_date(data: *const u8, len: usize) -> u32 {
         let mut o = Vec::with_capacity(10);
         o.extend_from_slice(&s[..4]); o.push(b'-'); o.extend_from_slice(&s[5..7]); o.push(b'-'); o.extend_from_slice(&s[8..10]);
         Some(o)
-    })();
-    match r { Some(o) => { crate::set_result(o); 0 } None => 1 }
+    })()
 }
 
 // ---- exif_orient (jpeg-fallback の exifOrientation) ---------------------------------------------

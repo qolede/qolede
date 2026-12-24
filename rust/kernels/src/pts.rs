@@ -7,7 +7,7 @@
 use crate::bytes;
 
 /// 間引き。JS の Sampler と同じ: 上限 cap を超えないよう等間隔 (stride は JS が決めて渡す) で取り、上限を超えたら一様な乱数で入れ替える
-struct Sampler {
+pub(crate) struct Sampler {
     cap: f64,
     n: usize,              // 取った数
     taken: f64,            // stride で受け取った数
@@ -33,7 +33,7 @@ struct Sampler {
 static mut S: Option<Sampler> = None;
 
 #[allow(static_mut_refs)]
-fn s() -> &'static mut Sampler { unsafe { S.as_mut().expect("pts_new が先") } }   // 標本の取り出し口 (pts_new が先に呼ばれていること)
+pub(crate) fn s() -> &'static mut Sampler { unsafe { S.as_mut().expect("pts_new が先") } }   // 標本の取り出し口 (pts_new が先に呼ばれていること)
 
 /// JS の ToUint8 (Uint8Array に入れるときの換え方)
 #[inline]
@@ -44,7 +44,7 @@ fn to_u8(v: f64) -> u8 {
 }
 /// JS の ToInt32
 #[inline]
-fn to_i32(v: f64) -> i32 {
+pub(crate) fn to_i32(v: f64) -> i32 {
     if v > -2147483649.0 && v < 2147483648.0 { return v as i32; }   // よくある所は割り算なしで
     if !v.is_finite() { return 0; }
     v.trunc().rem_euclid(4294967296.0) as u64 as u32 as i32
@@ -69,7 +69,7 @@ impl Sampler {
     }
     /// JS の Sampler.add と同じ
     #[inline]
-    fn add(&mut self, x: f64, y: f64, z: f64, r: f64, g: f64, b: f64, i: f64, c: f64) {
+    pub(crate) fn add(&mut self, x: f64, y: f64, z: f64, r: f64, g: f64, b: f64, i: f64, c: f64) {
         if !(fin(x) && fin(y) && fin(z)) { return; }
         if let Some(o) = self.org {
             if !(fin(((x - o[0]) as f32) as f64) && fin(((y - o[1]) as f32) as f64) && fin(((z - o[2]) as f32) as f64)) { return; }

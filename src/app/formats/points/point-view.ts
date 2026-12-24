@@ -31,6 +31,7 @@ import { NO_DIFF, diffRgb } from './point-compare';   // 【追加 0.1074】
 import { ComparePanel } from './point-compare-panel';
 import { cropKeep, epsgOf, lasBytes, pointsCsv } from './point-crop';   // 【追加 0.1076】【変更 0.9811】cropKeep
 import { classBits, releasePts, withPts } from './point-kernels';   // 【追加 0.9811】
+import { takeF64 } from '../../../common/kernels';   // 【追加 0.11946】
 import { GRID_STAT_LABEL, cloudToGrid, gridAsc } from './point-grid';   // 【追加 0.1077】
 import type { GridStat } from './point-grid';
 import { autoCell } from './point-compare';
@@ -1374,12 +1375,9 @@ export const PointView = {
   fitKept() {
     const P = PointView, ps = P.ps, k = P.keep;
     if (!ps || !k) { P.fit(); return; }
-    const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
-    for (let i = 0; i < ps.n; i++) {
-      if (!k[i]) continue;
-      for (let a = 0; a < 3; a++) { const v = ps.pos[i * 3 + a]; if (v < mn[a]) mn[a] = v; if (v > mx[a]) mx[a] = v; }
-    }
-    if (!(mx[0] >= mn[0])) return;
+    const b = withPts(q => { q.k.point_kept_box(q.hold(ps.pos), q.put(k), ps.n); return takeF64(q.k); }, ps.pos);   // 【変更 0.11946】範囲は point_measure.rs
+    if (!b.length) return;
+    const mn = b.subarray(0, 3), mx = b.subarray(3);
     const c = [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2];
     P.tg = P.swap ? [c[1], c[0], c[2]] : c;
     P.radius = Math.max(1e-6, Math.hypot(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]) / 2);

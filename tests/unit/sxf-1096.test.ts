@@ -8,20 +8,24 @@ const P = (l: string, w = 1.4, lt = 'CONTINUOUS') => ({ layerName: l, color: { r
 const rect = (x0: number, y0: number, x1: number, y1: number, p: any) => new CadPolyline([x0, y0, x1, y0, x1, y1, x0, y1].reduce((a: any[], _v, i, arr) => (i % 2 ? a : [...a, new CadPolyline.Vertex(new Point2D(arr[i], arr[i + 1]))]), []), true, p);
 const facts = (layers: string[], w = 841, h = 594) => ({ sheetSeen: true, sheetType: 1, orient: 1, sheetW: w, sheetH: h, layers, userColors: 0, userFonts: [], userWidths: [], usedWidths: [0.35], vertHoriz: 0, nonJis: 0, version: '3.1' });
 
+// 【変更 0.11945】名前 1 つ・輪郭線だけの確かめは部品 (sxf_check.rs) の中になったので、図面確認の文から取り出して見る
+const nameProblem = (n: string) => { const t = SxfCheck.atParse(facts([n])).find(x => x.item === 'レイヤ名')?.text; return t === undefined ? '' : t.slice(t.indexOf(n) + n.length); };
+const outline = (ents: any[], w: number, h: number) => SxfCheck.afterLayout(ents, w, h).filter(n => n.item === '輪郭線' || n.item === '余白');
+
 describe('レイヤ名 (CAD 製図基準 R7.12 の 1-5-7)', () => {
   test('R7.12 の形は合格: 日本語のユーザ定義領域・省略・旧形式の作図要素・電気の 4 字', () => {
     for (const n of ['D-STR-A1橋台', 'D-STR', 'C-ORD-指示事項', 'D-BGD-HICN', 'D-STR-STR1-床版', 'D-ELEC-CABL', 'M-TTL', 'S-SUV-基準点'])
-      expect([n, SxfCheck.layerNameProblem(n)]).toEqual([n, '']);
+      expect([n, nameProblem(n)]).toEqual([n, '']);
   });
   test('合わない名前には理由', () => {
-    expect(SxfCheck.layerNameProblem('壁')).toMatch(/ハイフン/);
-    expect(SxfCheck.layerNameProblem('X-STR')).toMatch(/責任主体/);
-    expect(SxfCheck.layerNameProblem('D-st')).toMatch(/図面オブジェクト/);
-    expect(SxfCheck.layerNameProblem('D-STR-abc')).toMatch(/半角英数大文字/);
-    expect(SxfCheck.layerNameProblem('D-STR-ｶﾅ')).toMatch(/半角英数大文字/);
-    expect(SxfCheck.layerNameProblem('D-STR-')).toMatch(/空/);
-    expect(SxfCheck.layerNameProblem('D-STR-' + 'あ'.repeat(125))).toBe('');
-    expect(SxfCheck.layerNameProblem('D-STR-' + 'あ'.repeat(126))).toMatch(/250/);
+    expect(nameProblem('壁')).toMatch(/ハイフン/);
+    expect(nameProblem('X-STR')).toMatch(/責任主体/);
+    expect(nameProblem('D-st')).toMatch(/図面オブジェクト/);
+    expect(nameProblem('D-STR-abc')).toMatch(/半角英数大文字/);
+    expect(nameProblem('D-STR-ｶﾅ')).toMatch(/半角英数大文字/);
+    expect(nameProblem('D-STR-')).toMatch(/空/);
+    expect(nameProblem('D-STR-' + 'あ'.repeat(125))).toBe('');
+    expect(nameProblem('D-STR-' + 'あ'.repeat(126))).toMatch(/250/);
   });
   test('atParse: 新しい形には警告を出さず、SUV のレイヤは対象外', () => {
     const ok = SxfCheck.atParse(facts(['D-STR-A1橋台', 'D-TTL', 'D-SUV-xyz']));
@@ -37,26 +41,26 @@ describe('レイヤ名 (CAD 製図基準 R7.12 の 1-5-7)', () => {
 
 describe('輪郭線と余白 (要件書 5-2 (7)(8))', () => {
   test('A1: 1.4 mm の実線・余白 20 mm なら合格 (info)', () => {
-    const g = SxfCheck.outline([rect(20, 20, 821, 574, P('D-TTL'))], 841, 594);
+    const g = outline([rect(20, 20, 821, 574, P('D-TTL'))], 841, 594);
     expect(g.map(n => [n.item, n.level])).toEqual([['輪郭線', 'info'], ['余白', 'info']]);
   });
   test('A1: 太さが違う・余白が狭いと警告。4 本の線分でもよい', () => {
     const L = (x1: number, y1: number, x2: number, y2: number) => new CadLine(new Point2D(x1, y1), new Point2D(x2, y2), P('D-TTL', 0.7));
-    const g = SxfCheck.outline([L(10, 10, 831, 10), L(831, 10, 831, 584), L(831, 584, 10, 584), L(10, 584, 10, 10)], 841, 594);
+    const g = outline([L(10, 10, 831, 10), L(831, 10, 831, 584), L(831, 584, 10, 584), L(10, 584, 10, 10)], 841, 594);
     expect(g.find(n => n.item === '輪郭線')!.level).toBe('warn');
     expect(g.find(n => n.item === '輪郭線')!.text).toContain('1.4 mm');
     expect(g.find(n => n.item === '余白')!.level).toBe('warn');
   });
   test('A1 以外は太さと余白を判定しない。実線でなければ警告', () => {
-    const g = SxfCheck.outline([rect(5, 5, 415, 292, P('D-TTL', 0.25))], 420, 297);
+    const g = outline([rect(5, 5, 415, 292, P('D-TTL', 0.25))], 420, 297);
     expect(g.map(n => n.level)).toEqual(['info', 'info']);
-    const d = SxfCheck.outline([rect(10, 10, 410, 287, P('D-TTL', 0.7, 'DASHED'))], 420, 297);
+    const d = outline([rect(10, 10, 410, 287, P('D-TTL', 0.7, 'DASHED'))], 420, 297);
     expect(d[0].level).toBe('warn');
   });
   test('TTL レイヤが無い・長方形が無いと警告。内側の小さな枠は輪郭線にしない', () => {
-    expect(SxfCheck.outline([rect(20, 20, 821, 574, P('D-STR'))], 841, 594)[0].text).toMatch(/TTL レイヤがありません/);
-    expect(SxfCheck.outline([rect(600, 20, 821, 100, P('D-TTL'))], 841, 594)[0].text).toMatch(/見つかりません/);
-    const g = SxfCheck.outline([rect(20, 20, 821, 574, P('D-TTL')), rect(600, 20, 821, 100, P('D-TTL'))], 841, 594);
+    expect(outline([rect(20, 20, 821, 574, P('D-STR'))], 841, 594)[0].text).toMatch(/TTL レイヤがありません/);
+    expect(outline([rect(600, 20, 821, 100, P('D-TTL'))], 841, 594)[0].text).toMatch(/見つかりません/);
+    const g = outline([rect(20, 20, 821, 574, P('D-TTL')), rect(600, 20, 821, 100, P('D-TTL'))], 841, 594);
     expect(g[0].level).toBe('info');
   });
 });

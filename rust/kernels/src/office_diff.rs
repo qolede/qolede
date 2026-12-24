@@ -10,11 +10,11 @@ use crate::{text_clear, text_push_u16, OUT_F64};
 
 const DIFF_MAX: usize = 8;
 
-struct Rd<'a> { shape: &'a [f64], pool: &'a [u16], i: usize, at: usize }
+pub(crate) struct Rd<'a> { pub shape: &'a [f64], pub pool: &'a [u16], pub i: usize, pub at: usize }
 impl<'a> Rd<'a> {
-    fn num(&mut self) -> f64 { let v = self.shape.get(self.i).copied().unwrap_or(0.0); self.i += 1; v }   // 次の数を 1 つ読む (足りなければ 0)
-    fn cnt(&mut self) -> usize { let v = self.num(); if v > 0.0 { v as usize } else { 0 } }   // 次の個数を読む (負なら 0)
-    fn opt(&mut self) -> Option<&'a [u16]> {   // 次の文字 (位置と長さ) を読む (無ければ None)
+    pub(crate) fn num(&mut self) -> f64 { let v = self.shape.get(self.i).copied().unwrap_or(0.0); self.i += 1; v }   // 次の数を 1 つ読む (足りなければ 0)
+    pub(crate) fn cnt(&mut self) -> usize { let v = self.num(); if v > 0.0 { v as usize } else { 0 } }   // 次の個数を読む (負なら 0)
+    pub(crate) fn opt(&mut self) -> Option<&'a [u16]> {   // 次の文字 (位置と長さ) を読む (無ければ None)
         let n = self.num();
         if n < 0.0 { return None; }
         let n = n as usize;
@@ -23,8 +23,8 @@ impl<'a> Rd<'a> {
         self.at = e;
         Some(s)
     }
-    fn s(&mut self) -> &'a [u16] { self.opt().unwrap_or(&[]) }   // 次の文字を読む (無ければ空)
-    fn list(&mut self) -> Vec<&'a [u16]> { let n = self.cnt(); (0..n).map(|_| self.s()).collect() }   // 個数つきの文字の並びを読む
+    pub(crate) fn s(&mut self) -> &'a [u16] { self.opt().unwrap_or(&[]) }   // 次の文字を読む (無ければ空)
+    pub(crate) fn list(&mut self) -> Vec<&'a [u16]> { let n = self.cnt(); (0..n).map(|_| self.s()).collect() }   // 個数つきの文字の並びを読む
 }
 
 fn u(s: &str) -> Vec<u16> { s.encode_utf16().collect() }
