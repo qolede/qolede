@@ -55,7 +55,7 @@ describe('R2 大きな図面の「開く」は、同じ位置・同じ名前で�
 
 describe('R3 狭い画面 (560 px 以下) の特徴は 1 列', () => {
   test('CSS', () => {
-    expect(readFileSync('src/styles/70-polish.css', 'utf8')).toContain('@media (max-width: 560px) { #start-screen .qd-features { grid-template-columns: 1fr; } }');
+    expect(readFileSync('src/styles/70-polish.css', 'utf8')).toContain('@media (width <= 560px) { #start-screen .qd-features { grid-template-columns: 1fr; } }');
   });
 });
 

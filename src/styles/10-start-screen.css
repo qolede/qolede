@@ -164,7 +164,7 @@
           max-width: 1160px;
           min-height: 76px;
           margin: 0 auto;
-          border-bottom: 1px solid rgba(255, 255, 255, 0.45);
+          border-bottom: 1px solid rgb(255 255 255 / 0.45);
         }
 
         .qd-brand {
@@ -196,7 +196,7 @@
         /* 版番号は右上の丸い札に入れる (codex 0.164 から) */
         .qd-ver {
           padding: 2px 12px;
-          border: 1px solid rgba(255, 255, 255, 0.8);
+          border: 1px solid rgb(255 255 255 / 0.8);
           border-radius: 999px;
           font-size: 13px;
           font-variant-numeric: tabular-nums;
@@ -206,7 +206,7 @@
       }
 
       /* 幅が足りなければ、案内のリンクは出さない (下へ進めば同じ順に並ぶ) */
-      @media (max-width: 760px) {
+      @media (width <= 760px) {
         #start-screen .qd-links {
           display: none;
         }
@@ -517,11 +517,11 @@
         .qd-recent-head { display: flex; justify-content: space-between; align-items: baseline; margin: 0 4px 6px; }
         .qd-recent-head h2 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .12em; opacity: .75; }
         .qd-recent-clear { font-size: 12px; opacity: .75; }
-        .qd-recent ul { list-style: none; margin: 0; padding: 0; border: 1px solid rgba(127, 127, 140, .35); border-radius: 12px; overflow: hidden; background: rgba(255, 255, 255, .6); }
-        .qd-recent li { display: flex; align-items: center; border-top: 1px solid rgba(127, 127, 140, .2); }
+        .qd-recent ul { list-style: none; margin: 0; padding: 0; border: 1px solid rgb(127 127 140 / .35); border-radius: 12px; overflow: hidden; background: rgb(255 255 255 / .6); }
+        .qd-recent li { display: flex; align-items: center; border-top: 1px solid rgb(127 127 140 / .2); }
         .qd-recent li:first-child { border-top: 0; }
         .qd-recent-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 9px 4px 9px 12px; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-        .qd-recent-open:hover, .qd-recent-open:focus-visible { background: rgba(110, 110, 255, .1); }
+        .qd-recent-open:hover, .qd-recent-open:focus-visible { background: rgb(110 110 255 / .1); }
         .qd-recent-ic { width: 22px; text-align: center; font-size: 17px; }
         .qd-recent-nm { flex: 1; min-width: 0; }
         .qd-recent-nm b, .qd-recent-nm small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -696,9 +696,9 @@
           width: 56px;
           height: 56px;
           margin-bottom: 24px;
-          border: 1px solid rgba(255, 255, 255, 0.4);
+          border: 1px solid rgb(255 255 255 / 0.4);
           border-radius: 16px;
-          background: rgba(255, 255, 255, 0.06);
+          background: rgb(255 255 255 / 0.06);
         }
 
         .qd-icon svg {
@@ -713,7 +713,7 @@
           display: block;
           margin-bottom: 16px;
           color: transparent;
-          -webkit-text-stroke: 1px rgba(255, 255, 255, 0.85);
+          -webkit-text-stroke: 1px rgb(255 255 255 / 0.85);
           font-weight: 700;
           line-height: 1;
           letter-spacing: -0.02em;
@@ -771,7 +771,7 @@
  
       }
 
-      @media (max-width: 560px) {
+      @media (width <= 560px) {
         #start-screen {
           .qd-env {
             grid-template-columns: 1fr;
@@ -821,10 +821,10 @@
           display: inline-block;
           min-width: 2em;
           padding: 1px 8px;
-          border: 1px solid rgba(255, 255, 255, 0.6);
+          border: 1px solid rgb(255 255 255 / 0.6);
           border-bottom-width: 3px;
           border-radius: 7px;
-          background: rgba(255, 255, 255, 0.06);
+          background: rgb(255 255 255 / 0.06);
           color: #fff;
           font: inherit;
           font-size: 13px;
@@ -916,7 +916,7 @@
       }
 
       /* ---- 狭い画面 (スマホ幅) ------------------------------------------- */
-      @media (max-width: 560px) {
+      @media (width <= 560px) {
         #start-screen {
           .qd-hero {
             padding: 0 20px;
@@ -1058,7 +1058,7 @@
 
         .qd-fmt-list li {
           padding: 6px 0;
-          border-top: 1px solid var(--qd-line, rgba(127, 127, 127, 0.3));
+          border-top: 1px solid var(--qd-line, rgb(127 127 127 / 0.3));
         }
 
         .qd-fmt-list p {

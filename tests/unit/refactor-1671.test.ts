@@ -87,6 +87,6 @@ describe('0.1675 地図の出典・背景のボタン、設定と印刷のパネ
   });
   test('設定と印刷のパネルの影は 1 か所に書く', () => {
     const css = read('styles/60-touch-ui.css');
-    expect((css.match(/box-shadow: 0 6px 24px rgba\(0, 0, 0, \.35\);/g) || []).length).toBe(1);
+    expect((css.match(/box-shadow: 0 6px 24px rgb\(0 0 0 \/ \.35\);/g) || []).length).toBe(1);
   });
 });
