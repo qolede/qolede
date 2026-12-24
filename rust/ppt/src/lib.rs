@@ -23,17 +23,17 @@ static mut TODAY: Vec<String> = Vec::new();
 
 #[allow(static_mut_refs)]
 #[no_mangle]
-pub extern "C" fn alloc(n: usize) -> *mut u8 {
+pub extern "C" fn alloc(n: usize) -> *mut u8 {   // n バイトの入力の置き場を返す
     unsafe { BUF = vec![0u8; n]; BUF.as_mut_ptr() }
 }
 #[allow(static_mut_refs)]
 #[no_mangle]
-pub extern "C" fn out_ptr() -> *const u8 { unsafe { OUT.as_ptr() } }
+pub extern "C" fn out_ptr() -> *const u8 { unsafe { OUT.as_ptr() } }   // 結果の場所
 #[allow(static_mut_refs)]
 #[no_mangle]
-pub extern "C" fn out_len() -> usize { unsafe { OUT.len() } }
+pub extern "C" fn out_len() -> usize { unsafe { OUT.len() } }   // 結果のバイト数
 
-fn esc(o: &mut String, s: &str) {
+fn esc(o: &mut String, s: &str) {   // JSON の文字として足す
     o.push('"');
     for c in s.chars() {
         match c { '"' => o.push_str("\\\""), '\\' => o.push_str("\\\\"), c if (c as u32) < 0x20 => { let _ = write!(o, "\\u{:04x}", c as u32); } c => o.push(c) }
@@ -43,7 +43,7 @@ fn esc(o: &mut String, s: &str) {
 
 #[allow(static_mut_refs)]
 #[no_mangle]
-pub extern "C" fn ppt_open(len: usize, pw_len: i32) -> i32 {
+pub extern "C" fn ppt_open(len: usize, pw_len: i32) -> i32 {   // 置いたファイルを開く (pw_len が負ならパスワード無し)
     let (file, pw) = unsafe {
         let n = len.min(BUF.len());
         let pw = if pw_len >= 0 { let e = (n + pw_len as usize).min(BUF.len()); Some(String::from_utf8_lossy(&BUF[n..e]).into_owned()) } else { None };

@@ -26,14 +26,14 @@ pub struct SlideRef { pub id: u32, pub persist: u32, pub rec: Option<Rec>, pub m
 
 pub enum OpenErr { NoStream, NoSlides, Password, WrongPassword, BadCrypt, NotCfb }
 impl OpenErr {
-    pub fn code(&self) -> &'static str {
+    pub fn code(&self) -> &'static str {   // 画面の側に渡す誤りの名前
         match self { OpenErr::NoStream => "no_stream", OpenErr::NoSlides => "no_slides", OpenErr::Password => "password",
             OpenErr::WrongPassword => "wrong_password", OpenErr::BadCrypt => "bad_crypt", OpenErr::NotCfb => "not_cfb" }
     }
 }
 
 struct Edit { doc_ref: u32, crypt_ref: u32, dirs: Vec<usize>, last: u32 }
-fn user_edit(s: &[u8], off: usize) -> Option<Edit> {
+fn user_edit(s: &[u8], off: usize) -> Option<Edit> {   // 保存 1 回分の記録 (UserEditAtom) を読む
     let r = rec_at(s, off)?;
     if r.typ != RT_USER_EDIT_ATOM || r.len() < 28 { return None; }
     let p = r.start;
@@ -132,7 +132,7 @@ fn slide_lists(s: &[u8], dr: &Rec, map: &HashMap<u32, usize>) -> (Lists, usize) 
     (out, miss)
 }
 
-pub fn open(file: &[u8], password: Option<&str>) -> Result<Doc, OpenErr> {
+pub fn open(file: &[u8], password: Option<&str>) -> Result<Doc, OpenErr> {   // ppt を開く (暗号化されていれば解く)
     let cfb = crate::cfb::Cfb::open(file).map_err(|_| OpenErr::NotCfb)?;
     let mut s = cfb.stream("PowerPoint Document").ok_or(OpenErr::NoStream)?;
     if s.len() < 8 { return Err(OpenErr::NoStream); }
@@ -264,7 +264,7 @@ pub fn open(file: &[u8], password: Option<&str>) -> Result<Doc, OpenErr> {
 /// 【追加 0.10753】Pictures の流れの暗号を解く。記録 (BLIP・FBSE) ごとに、区切り (頭 8・UID 16・FBSE の欄・メタファイルの頭の欄・
 /// 画像の印 1・残りの中身) のたびにブロック 0 の鍵で解き直す ([MS-PPT] 2.3.7.? と POI の decryptPicture と同じ)
 fn decrypt_pictures(key: &crypt::Key, p: &mut [u8]) {
-    fn seg(key: &crypt::Key, p: &mut [u8], at: &mut usize, n: usize) -> bool {
+    fn seg(key: &crypt::Key, p: &mut [u8], at: &mut usize, n: usize) -> bool {   // 画像の流れの中の n バイトを解いて進む
         let e = at.saturating_add(n).min(p.len());
         if *at >= e { return false; }
         key.block(0).apply(&mut p[*at..e]);

@@ -21,8 +21,8 @@ static mut IDX: Vec<u32> = Vec::new();
 static mut ERR: Vec<u8> = Vec::new();
 
 fn data() -> &'static Vec<u8> { unsafe { &*core::ptr::addr_of!(DATA) } }   // 置き場を読む・書くための近道 (呼ぶのは 1 つずつなので static で足りる)
-fn out() -> &'static mut Vec<u8> { unsafe { &mut *core::ptr::addr_of_mut!(OUT) } }
-fn idx() -> &'static mut Vec<u32> { unsafe { &mut *core::ptr::addr_of_mut!(IDX) } }
+fn out() -> &'static mut Vec<u8> { unsafe { &mut *core::ptr::addr_of_mut!(OUT) } }   // 結果の入れ物
+fn idx() -> &'static mut Vec<u32> { unsafe { &mut *core::ptr::addr_of_mut!(IDX) } }   // 結果の位置の表
 
 #[no_mangle]
 pub extern "C" fn alloc(n: usize) -> *mut u8 {   // n バイトの置き場を返す (前の書庫は放す)。0 は取れなかったとき
@@ -91,14 +91,14 @@ pub extern "C" fn open(n: usize) -> i32 {   // 目次を読んで JSON にする
 /// 上限を数えながら Vec に書く (超えたら書くのを止めて誤りにする)
 struct Capped<'a> { buf: &'a mut Vec<u8>, left: u64 }
 impl Write for Capped<'_> {
-    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {   // 中身を溜める (上限を超えたら誤り)
         if b.len() as u64 > self.left { return Err(std::io::Error::other("qd-limit")); }
         if self.buf.try_reserve(b.len()).is_err() { return Err(std::io::Error::other("qd-limit")); }
         self.buf.extend_from_slice(b);
         self.left -= b.len() as u64;
         Ok(b.len())
     }
-    fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+    fn flush(&mut self) -> std::io::Result<()> { Ok(()) }   // することは無い
 }
 
 

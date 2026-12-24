@@ -66,7 +66,7 @@ fn outline9(d: &Doc, slide_id: u32) -> Vec<(u32, Vec<text::Pf9>)> {
     }
     v
 }
-fn node(s: &[u8], mut a: Art, outline: &[Vec<Rec>], refd: &mut Vec<u32>, ol9: &[(u32, Vec<text::Pf9>)]) -> Node {
+fn node(s: &[u8], mut a: Art, outline: &[Vec<Rec>], refd: &mut Vec<u32>, ol9: &[(u32, Vec<text::Pf9>)]) -> Node {   // 図形 1 つに、文字・置き場所・子を付ける
     let mut ph = None;
     if let Some(c) = a.client { if let Some(p) = kid(s, &c, PLACEHOLDER) { if p.len() >= 6 { ph = Some((i32le(s, p.start), s[p.start + 4], s[p.start + 5])); } } }
     let mut body = None;
@@ -105,7 +105,7 @@ pub fn tree(d: &Doc, sr: &SlideRef) -> (Option<Node>, Option<Node>) {
             }
         }
     }
-    fn has_text(n: &Node) -> bool { n.body.as_ref().map_or(false, |b| !b.text.is_empty() || b.outline.is_some()) || n.kids.iter().any(has_text) }
+    fn has_text(n: &Node) -> bool { n.body.as_ref().map_or(false, |b| !b.text.is_empty() || b.outline.is_some()) || n.kids.iter().any(has_text) }   // 文字のある図形が中にあるか
     if !sr.outline.is_empty() && (sr.rec.is_none() || !t.as_ref().map_or(false, has_text)) {
         // 文字だけのスライド (スライドの入れ物が無い・図に文字が 1 つも無い・壊れて一覧を指す印が読めない):
         //   一覧の組を順に本文にする (@web-ppt/core の兜底と同じ考え)
@@ -114,7 +114,7 @@ pub fn tree(d: &Doc, sr: &SlideRef) -> (Option<Node>, Option<Node>) {
     }
     (t, bg)
 }
-fn node_json(o: &mut String, s: &[u8], n: &Node, depth: u32) {
+fn node_json(o: &mut String, s: &[u8], n: &Node, depth: u32) {   // 図形と子を JSON で書く
     art::art_head_json(o, s, &n.art);
     if let Some((pos, t, sz)) = n.ph { let _ = write!(o, ",\"ph\":[{},{},{}]", pos, t, sz); }
     if let Some(b) = &n.body { o.push_str(",\"body\":"); text::body_json(o, b); }
@@ -126,7 +126,7 @@ fn node_json(o: &mut String, s: &[u8], n: &Node, depth: u32) {
     o.push('}');
 }
 
-pub fn slide_json(d: &Doc, sr: &SlideRef) -> String {
+pub fn slide_json(d: &Doc, sr: &SlideRef) -> String {   // スライド 1 枚を JSON で書く
     let s = &d.s;
     let (t, bg) = tree(d, sr);
     let mut o = String::from("{");
@@ -217,7 +217,7 @@ pub fn info_json(d: &Doc) -> String {
     o.push_str("]}");
     o
 }
-fn styles_json(o: &mut String, s: &[u8], r: &Rec) {
+fn styles_json(o: &mut String, s: &[u8], r: &Rec) {   // マスターの文字のスタイルを JSON で書く
     o.push('{');
     let mut first = true;
     for t in kids(s, r).filter(|k| k.typ == text::RT_TX_MASTER_STYLE) {

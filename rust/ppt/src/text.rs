@@ -26,7 +26,7 @@ pub const RT_TEXT_RULER: u16 = 0x0FA6;
 /// 字下げの定規 (TextRulerAtom、[MS-PPT] 2.9.57)。段 (1〜5) ごとの左の余白と 1 行目の位置、タブ
 #[derive(Clone, Default, Debug)]
 pub struct Ruler { pub levels: Option<i16>, pub tab: Option<i16>, pub tabs: Vec<(i16, u16)>, pub lm: [Option<i16>; 5], pub ind: [Option<i16>; 5] }
-fn read_ruler(d: &[u8], r: &Rec) -> Ruler {
+fn read_ruler(d: &[u8], r: &Rec) -> Ruler {   // 字下げとタブの位置を読む
     let mut rd = Rd { d, p: r.start, end: r.end, bad: false };
     let m = rd.u32();
     let mut u = Ruler::default();
@@ -65,11 +65,11 @@ pub struct Cf {
 }
 pub struct Rd<'a> { pub d: &'a [u8], pub p: usize, pub end: usize, pub bad: bool }
 impl<'a> Rd<'a> {
-    fn u16(&mut self) -> u16 { if self.p + 2 > self.end { self.bad = true; self.p = self.end; return 0; } let v = u16le(self.d, self.p) as u16; self.p += 2; v }
-    fn u32(&mut self) -> u32 { if self.p + 4 > self.end { self.bad = true; self.p = self.end; return 0; } let v = u32le(self.d, self.p); self.p += 4; v }
-    fn color(&mut self) -> Color { if self.p + 4 > self.end { self.bad = true; self.p = self.end; return Color::default(); } let c = Color { r: self.d[self.p], g: self.d[self.p + 1], b: self.d[self.p + 2], idx: self.d[self.p + 3] }; self.p += 4; c }
+    fn u16(&mut self) -> u16 { if self.p + 2 > self.end { self.bad = true; self.p = self.end; return 0; } let v = u16le(self.d, self.p) as u16; self.p += 2; v }   // 次の 2 バイト (足りなければ印を付けて 0)
+    fn u32(&mut self) -> u32 { if self.p + 4 > self.end { self.bad = true; self.p = self.end; return 0; } let v = u32le(self.d, self.p); self.p += 4; v }   // 次の 4 バイト (足りなければ印を付けて 0)
+    fn color(&mut self) -> Color { if self.p + 4 > self.end { self.bad = true; self.p = self.end; return Color::default(); } let c = Color { r: self.d[self.p], g: self.d[self.p + 1], b: self.d[self.p + 2], idx: self.d[self.p + 3] }; self.p += 4; c }   // 次の色の指定 (足りなければ印を付けて既定の値)
 }
-pub fn read_pf(r: &mut Rd) -> Pf {
+pub fn read_pf(r: &mut Rd) -> Pf {   // 段落の書式を読む
     let m = r.u32();
     let mut f = Pf { mask: m, ..Default::default() };
     if m & 0xF != 0 { f.bullet_flags = Some(r.u16()); }
@@ -94,7 +94,7 @@ pub fn read_pf(r: &mut Rd) -> Pf {
     if m & 0x20_0000 != 0 { f.dir = Some(r.u16()); }
     f
 }
-pub fn read_cf(r: &mut Rd) -> Cf {
+pub fn read_cf(r: &mut Rd) -> Cf {   // 文字の書式を読む
     let m = r.u32();
     let mut f = Cf { mask: m, ..Default::default() };
     if m & 0xFFFF != 0 { f.style = Some(r.u16()); }
@@ -231,8 +231,8 @@ pub fn master_style(d: &[u8], r: &Rec) -> Vec<(Pf, Cf)> {
 
 // ---- JSON ----
 fn col(o: &mut String, k: &str, c: &Option<Color>) { if let Some(c) = c { let _ = write!(o, ",\"{}\":[{},{},{},{}]", k, c.r, c.g, c.b, c.idx); } }
-fn num<T: std::fmt::Display>(o: &mut String, k: &str, v: &Option<T>) { if let Some(v) = v { let _ = write!(o, ",\"{}\":{}", k, v); } }
-pub fn pf_json(o: &mut String, f: &Pf) {
+fn num<T: std::fmt::Display>(o: &mut String, k: &str, v: &Option<T>) { if let Some(v) = v { let _ = write!(o, ",\"{}\":{}", k, v); } }   // 値があれば JSON の項目として足す
+pub fn pf_json(o: &mut String, f: &Pf) {   // 段落の書式を JSON で書く
     let _ = write!(o, "{{\"m\":{}", f.mask);
     num(o, "bf", &f.bullet_flags); num(o, "bc", &f.bullet_char); num(o, "bfont", &f.bullet_font); num(o, "bs", &f.bullet_size); col(o, "bcol", &f.bullet_color);
     num(o, "al", &f.align); num(o, "ls", &f.line_spacing); num(o, "sb", &f.space_before); num(o, "sa", &f.space_after);
@@ -240,13 +240,13 @@ pub fn pf_json(o: &mut String, f: &Pf) {
     if !f.tabs.is_empty() { o.push_str(",\"tabs\":["); for (i, (p, t)) in f.tabs.iter().enumerate() { if i > 0 { o.push(','); } let _ = write!(o, "[{},{}]", p, t); } o.push(']'); }
     o.push('}');
 }
-pub fn cf_json(o: &mut String, f: &Cf) {
+pub fn cf_json(o: &mut String, f: &Cf) {   // 文字の書式を JSON で書く
     let _ = write!(o, "{{\"m\":{}", f.mask);
     num(o, "st", &f.style); num(o, "f", &f.font); num(o, "ea", &f.ea_font); num(o, "ansi", &f.ansi_font); num(o, "sym", &f.sym_font);
     num(o, "sz", &f.size); col(o, "c", &f.color); num(o, "pos", &f.pos);
     o.push('}');
 }
-pub fn text_json(o: &mut String, t: &[u16]) {
+pub fn text_json(o: &mut String, t: &[u16]) {   // UTF-16 の文字を JSON の文字で書く
     o.push('"');
     for c in char::decode_utf16(t.iter().copied()) {
         let c = c.unwrap_or('\u{FFFD}');
@@ -254,7 +254,7 @@ pub fn text_json(o: &mut String, t: &[u16]) {
     }
     o.push('"');
 }
-pub fn body_json(o: &mut String, b: &Body) {
+pub fn body_json(o: &mut String, b: &Body) {   // 文字の枠の中身を JSON で書く
     let _ = write!(o, "{{\"type\":{},\"text\":", b.typ);
     text_json(o, &b.text);
     o.push_str(",\"paras\":[");

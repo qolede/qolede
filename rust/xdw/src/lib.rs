@@ -21,8 +21,8 @@ static mut DOC: Option<Document> = None;
 static mut LAST: Option<Display> = None;
 
 fn out() -> &'static mut Vec<u8> { unsafe { &mut *core::ptr::addr_of_mut!(OUT) } }   // 置き場を読む・書くための近道 (呼ぶのは 1 つずつなので static で足りる)
-fn doc() -> &'static mut Option<Document> { unsafe { &mut *core::ptr::addr_of_mut!(DOC) } }
-fn last() -> &'static mut Option<Display> { unsafe { &mut *core::ptr::addr_of_mut!(LAST) } }
+fn doc() -> &'static mut Option<Document> { unsafe { &mut *core::ptr::addr_of_mut!(DOC) } }   // 開いている文書
+fn last() -> &'static mut Option<Display> { unsafe { &mut *core::ptr::addr_of_mut!(LAST) } }   // 直前に読んだページの表示
 
 #[no_mangle]
 pub extern "C" fn alloc(n: usize) -> *mut u8 {   // n バイトの置き場を返す (前の文書のバイト列は放す)。0 は取れなかったとき

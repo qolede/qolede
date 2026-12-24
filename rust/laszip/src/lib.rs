@@ -29,18 +29,18 @@ static mut STREAM: Option<LasZipDecompressor<'static, NoSeek>> = None;
 /// 点の記録の始まりから順に読む (塊の大きさが決まっているもの・層ごとのものはそれで読める)。
 struct NoSeek(Cursor<Vec<u8>>);
 impl std::io::Read for NoSeek {
-    fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> { self.0.read(b) }
+    fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> { self.0.read(b) }   // 中の読み手にそのまま頼む
 }
 impl std::io::Seek for NoSeek {
-    fn seek(&mut self, _: std::io::SeekFrom) -> std::io::Result<u64> { Err(std::io::ErrorKind::Unsupported.into()) }
+    fn seek(&mut self, _: std::io::SeekFrom) -> std::io::Result<u64> { Err(std::io::ErrorKind::Unsupported.into()) }   // 位置は動かせない (いつも誤りを返す)
 }
 
 #[allow(static_mut_refs)]
-fn vlr() -> Option<&'static LazVlr> { unsafe { VLR.as_ref() } }
+fn vlr() -> Option<&'static LazVlr> { unsafe { VLR.as_ref() } }   // 読んである laszip の VLR (無ければ None)
 #[allow(static_mut_refs)]
-fn input(n: usize) -> &'static [u8] { unsafe { &IN[..n.min(IN.len())] } }
+fn input(n: usize) -> &'static [u8] { unsafe { &IN[..n.min(IN.len())] } }   // 入力の先頭 n バイト
 #[allow(static_mut_refs)]
-fn out() -> &'static mut Vec<u8> { unsafe { &mut OUT } }
+fn out() -> &'static mut Vec<u8> { unsafe { &mut OUT } }   // 結果の入れ物
 
 /// n バイトの入力の置き場を返す (前の入力は放す)。0 は取れなかったとき
 #[no_mangle]
@@ -52,11 +52,11 @@ pub extern "C" fn alloc(n: usize) -> *mut u8 {
     v.as_mut_ptr()
 }
 #[no_mangle]
-pub extern "C" fn out_ptr() -> *const u8 { unsafe { (*core::ptr::addr_of!(OUT)).as_ptr() } }
+pub extern "C" fn out_ptr() -> *const u8 { unsafe { (*core::ptr::addr_of!(OUT)).as_ptr() } }   // 結果の場所
 #[no_mangle]
-pub extern "C" fn out_len() -> usize { unsafe { (*core::ptr::addr_of!(OUT)).len() } }
+pub extern "C" fn out_len() -> usize { unsafe { (*core::ptr::addr_of!(OUT)).len() } }   // 結果のバイト数
 #[no_mangle]
-pub extern "C" fn table_ptr() -> *const f64 { unsafe { (*core::ptr::addr_of!(TABLE)).as_ptr() } }
+pub extern "C" fn table_ptr() -> *const f64 { unsafe { (*core::ptr::addr_of!(TABLE)).as_ptr() } }   // 塊の表の場所
 
 /// 入力の先頭 n バイトを laszip の VLR (user "laszip encoded"・id 22204 の中身) として読む
 #[no_mangle]
