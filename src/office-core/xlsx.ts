@@ -80,6 +80,7 @@ export interface XlWorkbook {
   format: string; date1904: boolean; sheets: XlSheetEntry[]; active: number; xfs: XlXf[];
   /** 【追加 0.1081】既定のパスワードで暗号化を解いて読んだ (xls) */
   decrypted?: boolean;
+  fitGeneral?: boolean;   // 【追加 0.13204】書式の無い数を、列の幅に入るまで丸める (三四郎)
   biff5?: boolean;   // 【追加 0.1083】Excel 5.0 / 95 のブック
   defaultFont: { name: string; sz: number }; theme?: OfficeTheme;
 }

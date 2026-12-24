@@ -85,3 +85,13 @@ function format(v: unknown, code: string, opts?: { width?: number; date1904?: bo
   });
 }
 export const NumFmt = { format, codeFor, isDateCode, general, BUILTIN };
+/** 【追加 0.13204】書式の無い数 v の文字 text が半角 w 字に入らないとき、小数を丸めて入れる。整数の部分が入らなければ変えない。
+ *  Excel のブックは 11 字までは丸めない (今までどおり)。三四郎のブックは、狭い列に長い小数を置いたものが多く、となりの列に重なる */
+export function fitNumber(v: number, text: string, w: number): string {
+  if (text.length <= w || /e/i.test(text)) return text;
+  for (let d = Math.min(9, text.length - text.indexOf('.') - 1); text.includes('.') && d >= 0; d--) {
+    const s = String(Number(v.toFixed(d)));
+    if (s.length <= w) return s;
+  }
+  return text;
+}
