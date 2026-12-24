@@ -17,16 +17,16 @@ fn is_sab(d: &[u8]) -> bool { d.starts_with(b"ACIS BinaryFile") || d.starts_with
 /// 区画の中身 (ptr, n) から (ハンドル → SAB) を出す。max = CAD_ACIS_BYTES。返すのは 0 読めた (読めない段・記録は飛ばした)、1〜3 は頭の読みの誤り (E の順)。
 /// OUT_F64 = (ハンドルの下 32 ビット, 上 32 ビット, 種類, a, b) を JS の Map に入れる順に。種類 0 = 区画の a から b バイト、1 = RESULT の a から b バイト
 /// (ページをつないだ塊)、2 = a 番目の記録と同じ中身
-#[no_mangle]
-pub unsafe extern "C" fn dwg_acds(ptr: *const u8, n: usize, max: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dwg_acds(ptr: *const u8, n: usize, max: f64) -> i32 { unsafe {
     let u = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
-    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let o = &mut *(&raw mut crate::OUT_F64);
     o.clear();
     let mut res: Vec<u8> = Vec::new();
     let st = match acds(Rd { u }, max, o, &mut res) { Ok(()) => 0, Err(E::Out) => 1, Err(E::Big) => 2, Err(E::NoSeg(i)) => { o.clear(); o.push(i); 3 } };
     crate::set_result(res);
     st
-}
+}}
 fn acds(r: Rd, max: f64, o: &mut Vec<f64>, res: &mut Vec<u8>) -> Result<(), E> {   // dwg_acds の中身 (答えを o と res に置く)
     if r.u.len() < 56 { return Ok(()); }
     let (seg_idx, seg_count, data_seg) = (r.u32(24.0)?, r.u32(32.0)?, r.u32(40.0)?);

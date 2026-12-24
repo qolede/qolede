@@ -32,20 +32,19 @@ fn parse_ymd(s: &str) -> Option<(i64, i64, i64)> {
     let sp = |mut i: usize| { while i < t.len() && js_ws(t[i]) { i += 1; } i };
     let mut got: Option<(i64, i64, i64)> = None;
     if let Some(y) = num(&t, 0, 4) {
-        if t.get(4).map_or(false, |c| "-/:.年".contains(*c)) {
+        if t.get(4).is_some_and(|c| "-/:.年".contains(*c)) {
             let i = sp(5);
             'm: for ml in [2usize, 1] {
                 let mo = match num(&t, i, ml) { Some(v) => v, None => continue };
                 let j = i + ml;
-                if !t.get(j).map_or(false, |c| "-/:.月".contains(*c)) { continue; }
+                if !t.get(j).is_some_and(|c| "-/:.月".contains(*c)) { continue; }
                 let k = sp(j + 1);
                 let d = if let Some(v) = num(&t, k, 2) { v } else if let Some(v) = num(&t, k, 1) { v } else { continue 'm };
                 got = Some((y, mo, d)); break;
             }
         }
-        if got.is_none() {
-            if let (Some(mo), Some(d)) = (num(&t, 4, 2), num(&t, 6, 2)) { if dg(t.get(8)).is_none() { got = Some((y, mo, d)); } }
-        }
+        if got.is_none()
+            && let (Some(mo), Some(d)) = (num(&t, 4, 2), num(&t, 6, 2)) && dg(t.get(8)).is_none() { got = Some((y, mo, d)); }
     }
     let (y, mo, d) = got?;
     if y < 100 || mo < 1 || mo > 12 || d < 1 || d > dim(y, mo) { return None; }
@@ -54,16 +53,16 @@ fn parse_ymd(s: &str) -> Option<(i64, i64, i64)> {
 fn date_str(s: &str) -> String {   // 日付の文字を表示用に整える (読めなければそのまま)
     match parse_ymd(s) {
         None => js_trim(s).to_string(),
-        Some((y, m, d)) => { let e = era_year(y, m, d); format!("{}{}.{}.{}", y, if e.is_empty() { String::new() } else { format!("({})", e) }, m, d) }
+        Some((y, m, d)) => { let e = era_year(y, m, d); format!("{}{}.{}.{}", y, if e.is_empty() { String::new() } else { format!("({e})") }, m, d) }
     }
 }
 /// 和暦西暦併記 (albumDate)。結果の文字は RESULT
-#[no_mangle]
-pub unsafe extern "C" fn album_date(p: *const u8, n: usize) { set_result(date_str(&String::from_utf8_lossy(bytes(p, n))).into_bytes()); }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn album_date(p: *const u8, n: usize) { unsafe { set_result(date_str(&String::from_utf8_lossy(bytes(p, n))).into_bytes()); }}
 
 /// 部に分ける (albumParts)。ids は写真ごとの分類の見出しの列の番号 (同じ列は同じ番号)。F64 = 始め・終わりの並び
-#[no_mangle]
-pub unsafe extern "C" fn album_parts(ids: *const u32, n: usize, size: f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn album_parts(ids: *const u32, n: usize, size: f64) { unsafe {
     let ids: &[u32] = if n == 0 { &[] } else { std::slice::from_raw_parts(ids, n) };
     let nf = n as f64;
     let mut out: Vec<f64> = Vec::new();
@@ -80,12 +79,12 @@ pub unsafe extern "C" fn album_parts(ids: *const u32, n: usize, size: f64) {
     }
     out.push(s as f64); out.push(nf);
     OUT_F64 = out;
-}
+}}
 
 /// ページの組み方 (albumPlan)。ids は写真ごとの分類の見出しの列の番号 (空の列は 0)。cls は 0 = head・1 = break・2 = none。
 /// F64 = [ページの数, ページごとに (表紙なら 1 でなければ 0, 枠の数, 枠ごとに見出しを付けるなら 1)…]
-#[no_mangle]
-pub unsafe extern "C" fn album_plan(ids: *const u32, n: usize, per: f64, cls: i32, cover: i32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn album_plan(ids: *const u32, n: usize, per: f64, cls: i32, cover: i32) { unsafe {
     let ids: &[u32] = if n == 0 { &[] } else { std::slice::from_raw_parts(ids, n) };
     let mut pages: Vec<(bool, Vec<u8>)> = Vec::new();
     if cover != 0 { pages.push((true, vec![])); }
@@ -102,11 +101,11 @@ pub unsafe extern "C" fn album_plan(ids: *const u32, n: usize, per: f64, cls: i3
     let mut out = vec![pages.len() as f64];
     for (c, sl) in &pages { out.push(if *c { 1.0 } else { 0.0 }); out.push(sl.len() as f64); for &h in sl { out.push(h as f64); } }
     OUT_F64 = out;
-}
+}}
 
 fn paper_body(w: f64, h: f64) -> (f64, f64) { (w - 15.0 - 10.0, h - 0.6 - 14.0 - 12.0) }   // 用紙から、左右 25・上下 26.6 mm の余白と見出しの分を引いた中身の大きさ
 /// 写真の右に説明を置く様式の枠 (albumFrameRight)。F64 = [w, h, desc, colW]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn album_frame_right(cols: f64, rows: f64, pw: f64, ph: f64, heads: f64) {
     let (body_w, body_h) = paper_body(pw, ph);
     let col_w = (body_w - (cols - 1.0) * 8.0) / cols;
@@ -116,7 +115,7 @@ pub extern "C" fn album_frame_right(cols: f64, rows: f64, pw: f64, ph: f64, head
     unsafe { OUT_F64 = vec![w, h, jround((col_w - w - 4.0) * 100.0) / 100.0, jround(col_w * 100.0) / 100.0]; }
 }
 /// 写真の下に説明を置く様式の 1 つのこま (albumFrameBelow)。F64 = [cw, w, h, descH, band, short]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn album_frame_below(cols: f64, rows: f64, pw: f64, ph: f64, with_head: i32) {
     let (body_w, body_h) = paper_body(pw, ph);
     let cw = (body_w - (cols - 1.0) * 4.0) / cols;
@@ -128,15 +127,15 @@ pub extern "C" fn album_frame_below(cols: f64, rows: f64, pw: f64, ph: f64, with
     unsafe { OUT_F64 = vec![(cw * 100.0).floor() / 100.0, w, h, desc_h, band, if desc_h < 30.0 { 1.0 } else { 0.0 }]; }
 }
 /// 縮めた写真の幅・高さ (albumPixels)。F64 = [w, h]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn album_pixels(iw: f64, ih: f64, fw_mm: f64, fh_mm: f64, dpi: f64) {
     let (fw, fh) = (fw_mm / 25.4 * dpi, fh_mm / 25.4 * dpi);
     let k = jmin(jmin(1.0, fw / jmax(1.0, iw)), fh / jmax(1.0, ih));
     unsafe { OUT_F64 = vec![jmax(1.0, jround(iw * k)), jmax(1.0, jround(ih * k))]; }
 }
 /// 番号の並びを「1〜3、5、8〜9」の形に (albumNoRanges)。結果の文字は RESULT
-#[no_mangle]
-pub unsafe extern "C" fn album_no_ranges(p: *const f64, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn album_no_ranges(p: *const f64, n: usize) { unsafe {
     let src: &[f64] = if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) };
     let mut a: Vec<f64> = Vec::new();
     for &v in src { if !a.iter().any(|&x| x == v || (x.is_nan() && v.is_nan())) { a.push(v); } }
@@ -150,25 +149,25 @@ pub unsafe extern "C" fn album_no_ranges(p: *const f64, n: usize) {
         i = j + 1;
     }
     set_result(out.join("、").into_bytes());
-}
+}}
 /// 分類の見出しのどれかが「着手前及び完成写真」なら 0、ほかは 1 (albumFirstKey)。見出しは NUL でつなぐ
-#[no_mangle]
-pub unsafe extern "C" fn album_first_key(p: *const u8, n: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn album_first_key(p: *const u8, n: usize) -> i32 { unsafe {
     let s = String::from_utf8_lossy(bytes(p, n)).into_owned();
     for h in s.split('\0') {
         let t: String = h.replace("および", "及び").chars().filter(|c| !js_ws(*c)).collect();
         if t == "着手前及び完成写真" { return 0; }
     }
     1
-}
+}}
 /// 年月日から元号の頭文字と年 (eraYear)。結果の文字は RESULT
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn album_era(y: f64, m: f64, d: f64) { set_result(era_year(y as i64, m as i64, d as i64).into_bytes()); }
 /// 日付の文字を年・月・日に (parseYmd)。F64 = [読めたら 1 でなければ 0, 年, 月, 日]
-#[no_mangle]
-pub unsafe extern "C" fn album_ymd(p: *const u8, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn album_ymd(p: *const u8, n: usize) { unsafe {
     OUT_F64 = match parse_ymd(&String::from_utf8_lossy(bytes(p, n))) { Some((y, m, d)) => vec![1.0, y as f64, m as f64, d as f64], None => vec![0.0, 0.0, 0.0, 0.0] };
-}
+}}
 /// 用紙の本文の大きさ (albumPaper の BODY_W・BODY_H・pageH)。F64 = [BODY_W, BODY_H, pageH]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn album_paper(pw: f64, ph: f64) { let (w, h) = paper_body(pw, ph); unsafe { OUT_F64 = vec![w, h, ph - 0.6]; } }

@@ -30,13 +30,13 @@ const VIEWPORT: i32 = 34;   // 【追加 0.9981】
 pub(crate) const POLY_POINTS: i32 = 2_000_000;
 
 /// 【追加 0.9924】文字の流れ (R2007 から、図形の文字列はここ) の位置と終わり。spos が NaN なら無し。読み終えた位置は REC[63]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn dwg_ent_body_s(kind: i32, pos: f64, end: f64, ver: i32, spos: f64, send: f64) -> i32 {
     let d = data();
     let mut r = Bits::new(d, pos as i64, end as i64);
     let mut sr = if spos.is_nan() { None } else { Some(Bits::new(d, spos as i64, send as i64)) };
     let st = match kind {
-        1 | 2 | 3 => text(&mut r, sr.as_mut(), ver, kind),
+        1..=3 => text(&mut r, sr.as_mut(), ver, kind),
         44 => mtext(&mut r, sr.as_mut(), ver),   // 【追加 0.10601】
         46 => tolerance(&mut r, sr.as_mut(), ver),   // 【追加 0.10641】
         20..=26 | 1003 | 1013 => dimension(&mut r, sr.as_mut(), ver, kind),   // 【追加 0.10661】
@@ -53,7 +53,7 @@ pub extern "C" fn dwg_ent_body_s(kind: i32, pos: f64, end: f64, ver: i32, spos: 
     match st { Ok(()) => 0, Err(e) => e }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn dwg_ent_body(kind: i32, pos: f64, end: f64, ver: i32) -> i32 {   // DWG の図形 (kind) の本体を pos〜end から読む入口。種類ごとの読み (line・circle など) に振り分ける
     let mut r = Bits::new(data(), pos as i64, end as i64);
     let st = match kind {
@@ -200,7 +200,7 @@ fn lwpolyline(r: &mut Bits, v: i32) -> R<()> {
     let nv = if has_v { r.bl()? } else { 0 };
     let nw = if has_w { r.bl()? } else { 0 };
     if !(np <= POLY_POINTS && nb <= POLY_POINTS && nv <= POLY_POINTS && nw <= POLY_POINTS) { return Err(E_LWPL_COUNT); }
-    let out = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    let out = unsafe { &mut *(&raw mut crate::OUT_F64) };
     out.clear();
     let (mut px, mut py) = (0.0, 0.0);
     for i in 0..np.max(0) {
@@ -335,8 +335,8 @@ fn ent_t(r: &mut Bits, sr: Option<&mut Bits>, v: i32, out: &mut Vec<u8>, at: usi
 /// 文字のバイトは RESULT
 fn text(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, kind: i32) -> R<()> {
     let mut out: Vec<u8> = Vec::new();
-    let (mut elev, ins, mut align, ex, mut oblique, mut rot, height, mut width, mut gen, mut ha, mut va);
-    align = None; elev = 0.0; oblique = 0.0; rot = 0.0; width = 1.0; gen = 0; ha = 0; va = 0;
+    let (mut elev, ins, mut align, ex, mut oblique, mut rot, height, mut width, mut generation, mut ha, mut va);
+    align = None; elev = 0.0; oblique = 0.0; rot = 0.0; width = 1.0; generation = 0; ha = 0; va = 0;
     if v <= 14 {
         elev = r.bd()?;
         ins = r.rd2()?;
@@ -348,7 +348,7 @@ fn text(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, kind: i32) -> R<()> {
         height = r.bd()?;
         width = r.bd()?;
         ent_t(r, sr.as_deref_mut(), v, &mut out, 18)?;
-        gen = r.bs()?;
+        generation = r.bs()?;
         ha = r.bs()?;
         va = r.bs()?;
     } else {
@@ -363,7 +363,7 @@ fn text(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, kind: i32) -> R<()> {
         height = r.rd()?;
         if f & 0x10 == 0 { width = r.rd()?; }
         ent_t(r, sr.as_deref_mut(), v, &mut out, 18)?;
-        if f & 0x20 == 0 { gen = r.bs()?; }
+        if f & 0x20 == 0 { generation = r.bs()?; }
         if f & 0x40 == 0 { ha = r.bs()?; }
         if f & 0x80 == 0 { va = r.bs()?; }
     }
@@ -372,7 +372,7 @@ fn text(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, kind: i32) -> R<()> {
         o[2] = elev; o[3] = ins[0]; o[4] = ins[1];
         match align { Some(a) => { o[5] = 1.0; o[6] = a[0]; o[7] = a[1]; } None => { o[5] = 0.0; } }
         o[8] = ex[0]; o[9] = ex[1]; o[10] = ex[2]; o[11] = oblique_deg(oblique); o[12] = rot; o[13] = height; o[14] = width;
-        o[15] = gen as f64; o[16] = ha as f64; o[17] = va as f64;
+        o[15] = generation as f64; o[16] = ha as f64; o[17] = va as f64;
         o[50] = rot * 180.0 / PI;   // 【追加 0.11541】向き (度)
     }
     if kind == 2 || kind == 3 {
@@ -420,10 +420,10 @@ fn text(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, kind: i32) -> R<()> {
 /// 【追加 0.10821】埋め込まれた複数行の文字の後ろ (文字の後から属性のタグの前まで) を読み飛ばす (0.10802 までの dwg-annot.ts の
 /// skipDwgEmbeddedMtextTail と同じ並び)。行間・背景 (17 のビットで 倍率・色・透過)・注釈の尺度 (版が 10 を越えれば E_ATT_SCALE、
 /// 段の数が 0〜5000 の外なら E_ATT_COLS)・注釈のデータ
-fn att_tail(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
+fn att_tail(r: &mut Bits, sr: Option<&mut Bits>, v: i32) -> R<()> {
     r.bs()?; r.bd()?; r.bit()?;
     let bg = r.bl()?;
-    if bg & 17 != 0 { r.bd()?; cmc_rec(r, sr.as_deref_mut(), v, 47)?; r.bl()?; }
+    if bg & 17 != 0 { r.bd()?; cmc_rec(r, sr, v, 47)?; r.bl()?; }
     if r.bit()? {
         if r.bs()? > 10 { return Err(E_ATT_SCALE); }
         r.bit()?; r.bl()?; r.bd3()?; r.bd3()?;
@@ -601,7 +601,7 @@ fn mtext(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
             let o = rec();
             o[30] = count as f64; o[31] = width; o[32] = gutter; o[33] = if auto { 1.0 } else { 0.0 }; o[34] = if rev { 1.0 } else { 0.0 };
             if !(count >= 0 && count <= 1000) { o[35] = -1.0; return Ok(()); }
-            let f = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+            let f = unsafe { &mut *(&raw mut crate::OUT_F64) };
             f.clear();
             if !auto && ty == 2 { for _ in 0..count { let h = r.bd()?; f.push(h); } }
             rec()[35] = f.len() as f64;
@@ -675,7 +675,7 @@ fn cmc_rec(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, at: usize) -> R<()> 
     let fl = r.ub()?;
     let mut skip: Vec<u8> = Vec::new();
     if fl & 1 != 0 { ent_t(r, sr.as_deref_mut(), v, &mut skip, 60)?; }
-    if fl & 2 != 0 { ent_t(r, sr.as_deref_mut(), v, &mut skip, 60)?; }
+    if fl & 2 != 0 { ent_t(r, sr, v, &mut skip, 60)?; }
     let u = val as u32;
     let kind = (u >> 24) & 0xFF;
     let o = rec();
@@ -698,7 +698,7 @@ fn ml_count(n: i32) -> R<i32> {   // MULTILEADER の数 n が上限の中か確�
 /// 8〜10 = 位置、11〜13 = 文字の向きかブロックの尺度、14 = 回転、15 = 幅、16 = 高さ、17 = 行送り、18〜20 = 色 (cmc_rec)、21〜23 = 文字 (ent_t)、
 /// 24 = 引出線の種類、25〜27 = 引出線の色、28 = 着地、29 = 折れ、30 = 着地の距離、31 = スタイルの矢印の大きさ、32 = 線の数の合計。文字のバイトは RESULT
 fn mleader(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
-    let out = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    let out = unsafe { &mut *(&raw mut crate::OUT_F64) };
     out.clear();
     let mut txt: Vec<u8> = Vec::new();
     for i in 2..=32 { rec()[i] = 0.0; }
@@ -783,7 +783,7 @@ fn mleader(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
     if v >= 24 { r.bs()?; r.bs()?; }
     r.bl()?;
     let lt = r.bs()?;
-    cmc_rec(r, sr.as_deref_mut(), v, 25)?;
+    cmc_rec(r, sr, v, 25)?;
     r.bl()?;
     let landing = r.bit()?;
     let dogleg = r.bit()?;
@@ -816,7 +816,7 @@ fn hatch_cmc(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, out: &mut Vec<f64>
     let f = r.ub()?;
     let mut skip: Vec<u8> = Vec::new();
     if f & 1 != 0 { ent_t(r, sr.as_deref_mut(), v, &mut skip, 60)?; }
-    if f & 2 != 0 { ent_t(r, sr.as_deref_mut(), v, &mut skip, 60)?; }
+    if f & 2 != 0 { ent_t(r, sr, v, &mut skip, 60)?; }
     let kind = val >> 24;
     if kind == 0xC2 { out.push(2.0); out.push((val & 0xFFFFFF) as f64); }
     else if kind == 0xC3 && (val & 255) > 0 { out.push(1.0); out.push((val & 255) as f64); }
@@ -856,7 +856,7 @@ fn hatch_pattern(r: &mut Bits, out: &mut Vec<f64>, hdr: usize) -> R<()> {
 /// 10・11 = 塗りの色 (種類 0 無し・1 番号・2 RGB と値)、12・13 = ずらし。文字のバイトは RESULT。
 /// OUT_F64: 境界の数、境界ごとに 閉じ・点の数・点 X・Y (【変更 0.11002】ふくらみは cad_geom.rs で点に)、続けて 模様の角度・尺度・読み終えた線の組の数と線の組 (hatch_pattern)
 fn mpolygon(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
-    let out = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    let out = unsafe { &mut *(&raw mut crate::OUT_F64) };
     out.clear();
     let mut txt: Vec<u8> = Vec::new();
     r.bs()?;
@@ -915,7 +915,7 @@ fn tangent_like(v: f64) -> bool { v.is_finite() && (v == 0.0 || (v.abs() >= 1e-9
 /// 点 X・Y (【変更 0.11002】辺は cad_geom.rs で点の列にしてつなぐ。0.11001 までは辺の種類と値を返した)、
 /// 続けて 方式 (読めなければ 0)・模様の状態 (0 読めた)・角度・尺度・読み終えた線の組の数、線の組ごとに 角度・基準点・ずれ・破線の数・破線
 fn hatch(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
-    let out = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    let out = unsafe { &mut *(&raw mut crate::OUT_F64) };
     out.clear();
     let mut txt: Vec<u8> = Vec::new();
     { let o = rec(); o[10] = 0.0; o[11] = 0.0; o[12] = 0.0; }
@@ -929,7 +929,7 @@ fn hatch(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
     }
     let elev = r.bd()?;
     let ex = r.bd3()?;
-    ent_t(r, sr.as_deref_mut(), v, &mut txt, 6)?;
+    ent_t(r, sr, v, &mut txt, 6)?;
     crate::set_result(txt);
     let solid = r.bit()?;
     r.bit()?;
@@ -1015,7 +1015,7 @@ fn hatch(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
 /// 6・7 = X の向き、8 = 引っかけ線の向きの印、9 = 矢印あり、10 = 矢印の種類、11 = 矢印の大きさ (R14 まで。後は 0)、12 = 点の数。
 /// 13 = 引っかけ線を足すか、14・15 = その向き (【変更 0.11541】前は JS で計算)。OUT_F64: 点 X・Y
 fn leader(r: &mut Bits, v: i32) -> R<()> {
-    let out = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    let out = unsafe { &mut *(&raw mut crate::OUT_F64) };
     out.clear();
     r.bit()?;
     let ann = r.bs()?;
@@ -1076,7 +1076,7 @@ fn leader_tail(r: &mut Bits, v: i32) -> R<()> {   // LEADER の後ろの部分 (
 /// 【追加 0.10662】MLINE (仕様書 20.4.47)。REC 2 = 旗 (開閉)、3 = 線の数、4 = 頂点の数、5 = 図形にしない (1: 数が上限を越えた。そこで止める)。
 /// OUT_F64: 頂点ごとに 位置 X・Y、向き X・Y、留めの向き X・Y、続けて線ごとに 媒介変数の数と値 (面の媒介変数は読み飛ばす)
 fn mline(r: &mut Bits) -> R<()> {
-    let out = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    let out = unsafe { &mut *(&raw mut crate::OUT_F64) };
     out.clear();
     r.bd()?;
     r.ub()?;
@@ -1109,7 +1109,7 @@ fn mline(r: &mut Bits) -> R<()> {
 /// 16 = 後ろの欄の状態 (IMAGE だけ。0 読めた。WIPEOUT は読めなければ止める)、17 = 表示の印を読めたか、18 = 切り抜きの点の数。
 /// OUT_F64: 切り抜きの点 X・Y (種類 1 の四角は 4 隅にして返す。点の数が範囲の外の IMAGE は 0 個)
 fn image_frame(r: &mut Bits, v: i32, wipe: bool) -> R<()> {
-    let out = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    let out = unsafe { &mut *(&raw mut crate::OUT_F64) };
     out.clear();
     r.bl()?;
     let ins = r.bd3()?; let u = r.bd3()?; let vv = r.bd3()?;
@@ -1147,7 +1147,7 @@ fn image_frame(r: &mut Bits, v: i32, wipe: bool) -> R<()> {
 /// 【追加 0.10761】PDF・DWF・DGN の下敷き (libdxfrw の DRW_Underlay::parseDwg の並び)。REC 2〜4 = 挿入点、5 = 回転、6・7 = 尺度 X・Y、
 /// 8 = 図形にしない (切り抜きの点の数が範囲の外)、9 = 切り抜きの点の数。OUT_F64: 切り抜きの点 X・Y
 fn underlay(r: &mut Bits) -> R<()> {
-    let out = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    let out = unsafe { &mut *(&raw mut crate::OUT_F64) };
     out.clear();
     r.bd3()?;
     let ins = r.bd3()?; let rot = r.bd()?; let sx = r.bd()?; let sy = r.bd()?;
@@ -1166,7 +1166,7 @@ fn underlay(r: &mut Bits) -> R<()> {
 /// 面の並びの長さ BL と並び BL、辺の数 BL と両端 BL×2)。REC 2 = 図形にしない (数が範囲の外)、3 = 頂点の数、4 = 面の並びの長さ、5 = 辺の数。
 /// OUT_F64: 頂点 X・Y、面の並び、辺の両端
 fn mesh_sub(r: &mut Bits) -> R<()> {
-    let out = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    let out = unsafe { &mut *(&raw mut crate::OUT_F64) };
     out.clear();
     { let o = rec(); o[2] = 1.0; o[3] = 0.0; o[4] = 0.0; o[5] = 0.0; }
     r.bs()?; r.bit()?; r.bl()?;
@@ -1283,7 +1283,7 @@ fn position_marker(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
     let framed = r.bit()?;
     let (mut em, mut est) = (0.0, 0);
     if framed {
-        match embedded_mtext(r, sr.as_deref_mut(), v, &mut out, 16, 13) {
+        match embedded_mtext(r, sr, v, &mut out, 16, 13) {
             Ok(()) => em = 1.0,
             Err(e) => { em = 2.0; est = e; }
         }
@@ -1300,7 +1300,7 @@ fn position_marker(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
 /// 6 = 旗 (1 閉じた・2 周期・4 有理)、7〜9 = 始めの接線、10〜12 = 終わりの接線、13 = 通過点の数、14 = ノットの数、15 = 制御点の数、16 = 重みの有無。
 /// OUT_F64: 場合 2 は通過点 X・Y・Z、場合 1 はノット、続けて制御点 X・Y (重みがあれば X・Y・重み)。数が上限を越えれば E_SPL_COUNT
 fn spline(r: &mut Bits, v: i32) -> R<()> {
-    let out = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    let out = unsafe { &mut *(&raw mut crate::OUT_F64) };
     out.clear();
     let mut sc = r.bl()?;
     let mut fit_closed = false;

@@ -131,10 +131,10 @@ fn parse(url: &str) -> Url {   // URL を部分に分ける (mdurl の parse と
         rest = rest[2..].to_string();
         u.slashes = true;
     }
-    let slashed_proto = proto.as_deref().map(|p| SLASHED.contains(&p)).unwrap_or(false);
+    let slashed_proto = proto.as_deref().is_some_and(|p| SLASHED.contains(&p));
     if !hostless && (slashes || (proto.is_some() && !slashed_proto)) {
         let mut host_end: Option<usize> = None;
-        for c in ['/', '?', '#'] { if let Some(h) = rest.find(c) { if host_end.map_or(true, |e| h < e) { host_end = Some(h); } } }
+        for c in ['/', '?', '#'] { if let Some(h) = rest.find(c) && host_end.is_none_or(|e| h < e) { host_end = Some(h); } }
         let at = match host_end { None => rest.rfind('@'), Some(e) => rest[..(e + 1).min(rest.len())].rfind('@') };
         if let Some(a) = at {
             u.auth = Some(rest[..a].to_string());
@@ -142,7 +142,7 @@ fn parse(url: &str) -> Url {   // URL を部分に分ける (mdurl の parse と
         }
         const NON_HOST: [char; 19] = ['%', '/', '?', ';', '#', '\'', '{', '}', '|', '\\', '^', '`', '<', '>', '"', ' ', '\r', '\n', '\t'];
         let mut he = rest.len();
-        for c in NON_HOST { if let Some(h) = rest.find(c) { if h < he { he = h; } } }
+        for c in NON_HOST { if let Some(h) = rest.find(c) && h < he { he = h; } }
         if he > 0 && rest.as_bytes()[he - 1] == b':' { he -= 1; }
         let host = rest[..he].to_string();
         rest = rest[he..].to_string();
@@ -188,7 +188,7 @@ fn parse(url: &str) -> Url {   // URL を部分に分ける (mdurl の parse と
         rest.truncate(q);
     }
     if !rest.is_empty() { u.pathname = Some(rest); }
-    if SLASHED.contains(&lower_proto.as_str()) && u.hostname.as_deref().map_or(false, |h| !h.is_empty()) && u.pathname.is_none() {
+    if SLASHED.contains(&lower_proto.as_str()) && u.hostname.as_deref().is_some_and(|h| !h.is_empty()) && u.pathname.is_none() {
         u.pathname = Some(String::new());
     }
     u
@@ -198,28 +198,27 @@ fn format(u: &Url) -> String {   // 部分をつないで URL に戻す
     let mut r = String::new();
     if let Some(p) = &u.protocol { r.push_str(p); }
     if u.slashes { r.push_str("//"); }
-    if let Some(a) = &u.auth { if !a.is_empty() { r.push_str(a); r.push('@'); } }
+    if let Some(a) = &u.auth && !a.is_empty() { r.push_str(a); r.push('@'); }
     if let Some(h) = &u.hostname {
         if h.contains(':') { r.push('['); r.push_str(h); r.push(']'); } else { r.push_str(h); }
     }
-    if let Some(p) = &u.port { if !p.is_empty() { r.push(':'); r.push_str(p); } }
+    if let Some(p) = &u.port && !p.is_empty() { r.push(':'); r.push_str(p); }
     for x in [&u.pathname, &u.search, &u.hash] { if let Some(v) = x { r.push_str(v); } }
     r
 }
 
 fn recode(u: &Url) -> bool {   // ホスト名を Punycode と行き来させる URL か
-    u.hostname.as_deref().map_or(false, |h| !h.is_empty())
+    u.hostname.as_deref().is_some_and(|h| !h.is_empty())
         && match u.protocol.as_deref() { None => true, Some(p) => matches!(p, "http:" | "https:" | "mailto:") }
 }
 
 /// markdown-it の normalizeLink (15.1.0 は部分ごとに %XX にしてから組み立てる。scheme とポートはそのまま)
 pub fn normalize_link(url: &str) -> String {
     let mut u = parse(url);
-    if recode(&u) {
-        if let Some(h) = u.hostname.take() { u.hostname = Some(to_ascii(&h)); }
-    }
+    if recode(&u)
+        && let Some(h) = u.hostname.take() { u.hostname = Some(to_ascii(&h)); }
     for x in [&mut u.auth, &mut u.hostname, &mut u.pathname, &mut u.search, &mut u.hash] {
-        if let Some(v) = x.as_mut() { if !v.is_empty() { *v = encode(v); } }
+        if let Some(v) = x.as_mut() && !v.is_empty() { *v = encode(v); }
     }
     format(&u)
 }
@@ -227,9 +226,8 @@ pub fn normalize_link(url: &str) -> String {
 /// markdown-it の normalizeLinkText
 pub fn normalize_link_text(url: &str) -> String {
     let mut u = parse(url);
-    if recode(&u) {
-        if let Some(h) = u.hostname.take() { u.hostname = Some(to_unicode(&h).unwrap_or(h)); }
-    }
+    if recode(&u)
+        && let Some(h) = u.hostname.take() { u.hostname = Some(to_unicode(&h).unwrap_or(h)); }
     decode(&format(&u))
 }
 

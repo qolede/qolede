@@ -84,8 +84,8 @@ fn und(s: &Option<String>) -> &str { s.as_deref().unwrap_or("undefined") }   // 
 /// readPly の見出し (頭の 64 KB)
 /// # Safety
 /// data は len バイト
-#[no_mangle]
-pub unsafe extern "C" fn ply_head(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ply_head(data: *const u8, len: usize) -> u32 { unsafe {
     let b = bytes(data, len);
     let em = end_header(b);
     if !b.starts_with(b"ply") || em.is_none() { err(0, "PLY ファイルではありません"); return 0; }
@@ -153,12 +153,12 @@ pub unsafe extern "C" fn ply_head(data: *const u8, len: usize) -> u32 {
     j.raw("}");
     set_result(j.s.into_bytes());
     0
-}
+}}
 /// plyFaceCount (面の数。無ければ 0)
 /// # Safety
 /// data は len バイト
-#[no_mangle]
-pub unsafe extern "C" fn ply_face_count(data: *const u8, len: usize) -> f64 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ply_face_count(data: *const u8, len: usize) -> f64 { unsafe {
     let b = bytes(data, len);
     let Some((e, _)) = end_header(b) else { return 0.0 };
     if !b.starts_with(b"ply") { return 0.0; }
@@ -170,7 +170,7 @@ pub unsafe extern "C" fn ply_face_count(data: *const u8, len: usize) -> f64 {
         else if in_face && t[0] == "property" && t.get(1) == Some(&"list") && (t.get(4) == Some(&"vertex_indices") || t.get(4) == Some(&"vertex_index")) { ok = true; }
     }
     if in_face && ok && safe_int(n) && n > 0.0 { n } else { 0.0 }
-}
+}}
 
 /// /\n[ \t]*DATA[ \t]+(\w+)[ \t]*\r?\n/ (t は頭に \n を足した文字) → (合った始め, 合った終わり, 語の始め, 語の終わり)
 fn pcd_data(t: &[u8]) -> Option<(usize, usize, usize, usize)> {
@@ -198,8 +198,8 @@ fn pcd_data(t: &[u8]) -> Option<(usize, usize, usize, usize)> {
 /// readPcd の見出し (頭の 16 KB)
 /// # Safety
 /// data は len バイト
-#[no_mangle]
-pub unsafe extern "C" fn pcd_head(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pcd_head(data: *const u8, len: usize) -> u32 { unsafe {
     let b = bytes(data, len);
     let mut t = Vec::with_capacity(b.len() + 1);
     t.push(b'\n');
@@ -243,4 +243,4 @@ pub unsafe extern "C" fn pcd_head(data: *const u8, len: usize) -> u32 {
     j.raw("}");
     set_result(j.s.into_bytes());
     0
-}
+}}

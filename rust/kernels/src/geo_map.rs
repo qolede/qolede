@@ -30,7 +30,7 @@ fn run(s: &[u16], i: usize, f: impl Fn(u16) -> bool) -> usize { let mut j = i; w
 fn loc(n: usize) -> String {
     let d = n.to_string();
     let mut o = String::new();
-    for (i, c) in d.chars().enumerate() { if i > 0 && (d.len() - i) % 3 == 0 { o.push(','); } o.push(c); }
+    for (i, c) in d.chars().enumerate() { if i > 0 && (d.len() - i).is_multiple_of(3) { o.push(','); } o.push(c); }
     o
 }
 
@@ -137,12 +137,12 @@ pub(crate) fn geo_srs(srs: &[u16]) -> bool {
     t.len() == 4 && GEO_CODES.iter().any(|c| eq(t, c))
 }
 /// 座標系の名前の見分け → OUT_F64 [平面直角か, 系 (無ければ NaN), 旧日本測地系か, 知っている経緯度か]
-#[no_mangle]
-pub unsafe extern "C" fn geo_srs_kind(t: *const u16, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn geo_srs_kind(t: *const u16, n: usize) { unsafe {
     let s = if n == 0 { &[][..] } else { std::slice::from_raw_parts(t, n) };
     let p = plane_of_srs(s);
     crate::OUT_F64 = vec![if p.is_some() { 1.0 } else { 0.0 }, p.and_then(|x| x.0).unwrap_or(f64::NAN), if p.is_some_and(|x| x.1) { 1.0 } else { 0.0 }, if geo_srs(s) { 1.0 } else { 0.0 }];
-}
+}}
 
 // ---- 書き出し -----------------------------------------------------------------------------------
 struct W { o: String, nan: bool }   // JSON を書く道具 (nan は数でない座標があったか)
@@ -297,11 +297,11 @@ pub(crate) fn overlay_corners(n: f64, s: f64, e: f64, w: f64, rot: f64) -> [P; 4
     let f = |x: f64, y: f64| -> P { [cx + (x * c - y * sn) / k, cy + x * sn + y * c] };
     [f(-hx, -hy), f(hx, -hy), f(hx, hy), f(-hx, hy)]
 }
-#[no_mangle]
-pub unsafe extern "C" fn geo_overlay_corners(n: f64, s: f64, e: f64, w: f64, rot: f64) {   // 重ね画像の北・南・東・西・回転から四隅の座標を OUT_F64 に出す
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn geo_overlay_corners(n: f64, s: f64, e: f64, w: f64, rot: f64) { unsafe {   // 重ね画像の北・南・東・西・回転から四隅の座標を OUT_F64 に出す
     let c = overlay_corners(n, s, e, w, rot);
     crate::OUT_F64 = c.iter().flat_map(|p| p.iter().copied()).collect();
-}
+}}
 struct Kml<'a, 'b> { x: &'b X<'a>, tracks: usize, deep: usize }   // KML の図形を読む作業 (gx:Track と深すぎた入れ子の数を数える)
 impl Kml<'_, '_> {
     fn geom(&mut self, g: usize, depth: usize) -> Option<G> {   // KML の図形の要素 g を G にする (Point・LineString・Polygon・MultiGeometry・gx:Track など)。入れ子が GC_DEPTH を超えたら数えて None
@@ -338,8 +338,8 @@ fn kml_color(x: &X, e: Option<usize>) -> Option<KColor> {   // KML の色 (aabbg
     let h = |c: u16| (c as u8 as char).to_digit(16).unwrap() as f64;
     Some(KColor { css, a: (h(t[0]) * 16.0 + h(t[1])) / 255.0 })
 }
-#[no_mangle]
-pub unsafe extern "C" fn geo_kml(t: *const u16, n: usize) {   // KML を読んで GeoJSON の形の結果にする。Placemark の図形・名前・説明・GroundOverlay (重ねる画像の四隅) を集める。XML が壊れていれば知らせる
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn geo_kml(t: *const u16, n: usize) { unsafe {   // KML を読んで GeoJSON の形の結果にする。Placemark の図形・名前・説明・GroundOverlay (重ねる画像の四隅) を集める。XML が壊れていれば知らせる
     let s = if n == 0 { &[][..] } else { std::slice::from_raw_parts(t, n) };
     let d = xml::parse(s);
     if d.broken || d.root.is_none() { return bad_xml(); }
@@ -366,7 +366,7 @@ pub unsafe extern "C" fn geo_kml(t: *const u16, n: usize) {   // KML を読ん�
         let id = x.attr(sm, "id");
         let normal = x.kids(sm, "Pair").into_iter().find(|&pr| eq(&x.text_of(x.kid(pr, "key")), "normal"));
         let uu = match normal { Some(nm) => x.text_of(x.kid(nm, "styleUrl")), None => Vec::new() };
-        if let Some(id) = id.filter(|v| !v.is_empty()) { if !uu.is_empty() { match maps.iter_mut().find(|e| e.0 == id) { Some(e) => e.1 = uu, None => maps.push((id.to_vec(), uu)) } } }
+        if let Some(id) = id.filter(|v| !v.is_empty()) && !uu.is_empty() { match maps.iter_mut().find(|e| e.0 == id) { Some(e) => e.1 = uu, None => maps.push((id.to_vec(), uu)) } }
     }
     let style_of = |pm: usize| -> Option<usize> {
         if let Some(i) = x.kid(pm, "Style") { return Some(i); }
@@ -375,7 +375,7 @@ pub unsafe extern "C" fn geo_kml(t: *const u16, n: usize) {   // KML を読ん�
             if uu.first() != Some(&0x23) { break; }
             let id = &uu[1..];
             if let Some(e) = styles.iter().find(|e| e.0 == id) { return Some(e.1); }
-            uu = maps.iter().find(|e| e.0 == id).map(|e| e.1.clone()).unwrap_or_default();
+            uu = maps.iter().find(|e| e.0 == id).map_or_default(|e| e.1.clone());
         }
         None
     };
@@ -387,7 +387,7 @@ pub unsafe extern "C" fn geo_kml(t: *const u16, n: usize) {   // KML を読ん�
         let mut props: Vec<(Vec<u16>, Vec<u16>)> = Vec::new();
         if let Some(nm) = x.kid(pm, "name") { props.push((u("名前"), x.text_of(Some(nm)))); }
         if let Some(ds) = x.kid(pm, "description") { props.push((u("説明"), x.text_of(Some(ds)))); }
-        let nm_of = |e: usize| x.attr_nz(e, "name").map(|v| v.to_vec()).unwrap_or_else(|| u("?"));
+        let nm_of = |e: usize| x.attr_nz(e, "name").map_or_else(|| u("?"), |v| v.to_vec());
         for e in x.by_local(Some(pm), "Data") { props.push((nm_of(e), x.text_of(x.first_deep(e, "value")))); }
         for e in x.by_local(Some(pm), "SimpleData") { props.push((nm_of(e), x.text_of(Some(e)))); }
         let gs: Vec<Option<G>> = x.children(pm).into_iter().map(|c| k.geom(c, 0)).collect();
@@ -440,7 +440,7 @@ pub unsafe extern "C" fn geo_kml(t: *const u16, n: usize) {   // KML を読ん�
                 corners = Some(overlay_corners(nn, so, ee, ww, rot).to_vec());
             }
         }
-        match corners { Some(c) if !href.is_empty() => ovs.push(Ov { href, corners: c, opacity: col.map(|c| c.a).unwrap_or(1.0), name: nm, quad, order }), _ => bad_overlay += 1 }
+        match corners { Some(c) if !href.is_empty() => ovs.push(Ov { href, corners: c, opacity: col.map_or(1.0, |c| c.a), name: nm, quad, order }), _ => bad_overlay += 1 }
     }
     ovs.sort_by(|a, b| { let d = a.order - b.order; if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } });
     let mut notes: Vec<String> = Vec::new();
@@ -458,7 +458,7 @@ pub unsafe extern "C" fn geo_kml(t: *const u16, n: usize) {   // KML を読ん�
     }
     w.raw("]}");
     w.finish();
-}
+}}
 
 // ---- GML ----------------------------------------------------------------------------------------
 const GEOMS: [&str; 11] = ["Point", "LineString", "Curve", "Polygon", "Surface", "LinearRing", "MultiPoint", "MultiCurve", "MultiSurface", "MultiLineString", "MultiPolygon"];
@@ -512,15 +512,15 @@ impl Gml<'_, '_> {
         let mut out: Vec<P> = Vec::new();
         let mut uneven = 0usize;
         let take = |raw: &[f64], dim: usize, out: &mut Vec<P>, uneven: &mut usize| {
-            if raw.len() % dim != 0 { *uneven += 1; }
+            if !raw.len().is_multiple_of(dim) { *uneven += 1; }
             let mut i = 0;
             while i + 1 < raw.len() { out.push([raw[i], raw[i + 1]]); i += dim; }
         };
         let ce = if self_.is_some_and(|s| x.is(s, "coordinates")) { self_ } else if self_.is_none() && list.is_none() && pos_els.is_empty() { coord_el } else { None };
         if let Some(ce) = ce {
-            let ts = x.attr_nz(ce, "ts").map(|v| v.to_vec()).unwrap_or_else(|| u(" "));
-            let cs = x.attr_nz(ce, "cs").map(|v| v.to_vec()).unwrap_or_else(|| u(","));
-            let dec = x.attr_nz(ce, "decimal").map(|v| v.to_vec()).unwrap_or_else(|| u("."));
+            let ts = x.attr_nz(ce, "ts").map_or_else(|| u(" "), |v| v.to_vec());
+            let cs = x.attr_nz(ce, "cs").map_or_else(|| u(","), |v| v.to_vec());
+            let dec = x.attr_nz(ce, "decimal").map_or_else(|| u("."), |v| v.to_vec());
             let txt = x.text_of(Some(ce));
             let tuples: Vec<Vec<u16>> = if ts.iter().all(|&c| js_ws(c)) { split_ws(&txt).into_iter().map(|t| t.to_vec()).collect() }
                 else { split_str(&txt, &ts).into_iter().map(|t| trim(t).to_vec()).collect() };
@@ -546,7 +546,7 @@ impl Gml<'_, '_> {
         let plane = match pl0 { Some(p) => Some(p), None => if srs.is_empty() && out.iter().any(|a| a[0].abs() > 180.0 || a[1].abs() > 180.0) { Some((None, false)) } else { None } };
         if let Some(pl) = plane {
             self.saw_plane = true;
-            if let Some(z) = pl.0 { if z != 0.0 && !self.zones.contains(&z) { self.zones.push(z); } }
+            if let Some(z) = pl.0 && z != 0.0 && !self.zones.contains(&z) { self.zones.push(z); }
             let zone = if self.zone != 0.0 && !self.zone.is_nan() { self.zone } else { pl.0.unwrap_or(0.0) };
             if zone == 0.0 || zone.is_nan() { self.need = true; return Vec::new(); }
             let mut res = Vec::new();
@@ -601,8 +601,8 @@ impl Gml<'_, '_> {
         Some(G::Coll(inner.into_iter().filter_map(|c| self.geom(c)).collect()))
     }
 }
-#[no_mangle]
-pub unsafe extern "C" fn geo_gml(t: *const u16, n: usize, zone: f64, swap: u32) {   // GML を読んで GeoJSON の形の結果にする。系 (JGD・平面直角・旧日本測地系) を見分け、図形を持つ要素ごとに属性と図形を出す
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn geo_gml(t: *const u16, n: usize, zone: f64, swap: u32) { unsafe {   // GML を読んで GeoJSON の形の結果にする。系 (JGD・平面直角・旧日本測地系) を見分け、図形を持つ要素ごとに属性と図形を出す
     let s = if n == 0 { &[][..] } else { std::slice::from_raw_parts(t, n) };
     let d = xml::parse(s);
     if d.broken || d.root.is_none() { return bad_xml(); }
@@ -651,7 +651,7 @@ pub unsafe extern "C" fn geo_gml(t: *const u16, n: usize, zone: f64, swap: u32) 
     }
     w.raw("}");
     w.finish();
-}
+}}
 /// 知らせの JSON (対応していない座標系の名前は元の UTF-16 のまま入れる)
 fn json_note(nt: &str, unknown: &[Vec<u16>]) -> String {
     let mut o = String::new();
@@ -691,8 +691,8 @@ fn val_json(js: &Js, w: &mut W, v: &V, depth: u32) {
         }
     }
 }
-#[no_mangle]
-pub unsafe extern "C" fn geo_topo(t: *const u16, n: usize) {   // TopoJSON を読んで GeoJSON の形の結果にする。arcs の差分の座標と transform を戻し、objects の図形を組み立てる
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn geo_topo(t: *const u16, n: usize) { unsafe {   // TopoJSON を読んで GeoJSON の形の結果にする。arcs の差分の座標と transform を戻し、objects の図形を組み立てる
     let s = if n == 0 { &[][..] } else { std::slice::from_raw_parts(t, n) };
     let mut js = Js { arrs: Vec::new(), objs: Vec::new() };
     let Some(top) = js.parse(s) else { let w = W { o: "{\"err\":\"JSON\"}".into(), nan: false }; return w.finish(); };
@@ -806,4 +806,4 @@ pub unsafe extern "C" fn geo_topo(t: *const u16, n: usize) {   // TopoJSON を�
     w.notes(&notes);
     w.raw("}");
     w.finish();
-}
+}}

@@ -121,21 +121,21 @@ fn curve_points(e: &[f64]) -> (Vec<[f64; 2]>, Vec<usize>) {
 type V3 = [f64; 3];   // 3 次元の点か向き
 
 /// 文字 1 つの値 (jww25dValues) → OUT_F64 [a, b] か空
-#[no_mangle]
-pub unsafe extern "C" fn jww_25d_values(t: *const u16, n: usize, unit_mm: f64, max_mm: f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jww_25d_values(t: *const u16, n: usize, unit_mm: f64, max_mm: f64) { unsafe {
     let s: &[u16] = if n == 0 { &[] } else { std::slice::from_raw_parts(t, n) };
     crate::OUT_F64 = match values(s, unit_mm, max_mm) { Some(v) => v.to_vec(), None => Vec::new() };
-}
+}}
 /// ents: 図形 (W 個ずつ)、ne は図形の数。labs: 文字 (4 個ずつ)、nl は文字の数。txt: 文字の中身 (UTF-16)。scales: レイヤの縮尺 (nlay 個)
-#[no_mangle]
-pub unsafe extern "C" fn jww_25d(ents: *const f64, ne: usize, labs: *const f64, nl: usize, txt: *const u16, nt: usize, scales: *const f64, nlay: usize, unit_mm: f64, max_mm: f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jww_25d(ents: *const f64, ne: usize, labs: *const f64, nl: usize, txt: *const u16, nt: usize, scales: *const f64, nlay: usize, unit_mm: f64, max_mm: f64) { unsafe {
     let sl = |p: *const f64, n: usize| if n == 0 { &[][..] } else { std::slice::from_raw_parts(p, n) };
     let ents = sl(ents, ne * W);
     let labs = sl(labs, nl * 4);
     let txt: &[u16] = if nt == 0 { &[] } else { std::slice::from_raw_parts(txt, nt) };
     let scales = sl(scales, nlay);
     crate::OUT_F64 = build(ents, labs, txt, scales, unit_mm, max_mm);
-}
+}}
 
 fn build(ents: &[f64], labs: &[f64], txt: &[u16], scales: &[f64], unit_mm: f64, max_mm: f64) -> Vec<f64> {   // 高さの文字を図形に当てて 2.5D の形を作る (入力の並びは上の説明)
     let nl = labs.len() / 4;
@@ -157,7 +157,7 @@ fn build(ents: &[f64], labs: &[f64], txt: &[u16], scales: &[f64], unit_mm: f64, 
             None => {
                 skipped += 1.0;
                 let tt = trim(t);
-                if samples.len() < 5 && !sample_txt.iter().any(|x| *x == tt) { samples.push(i); sample_txt.push(tt); }
+                if samples.len() < 5 && !sample_txt.contains(&tt) { samples.push(i); sample_txt.push(tt); }
             }
             Some(v) => {
                 if l[0] >= 0.0 && (l[0] as usize) < nlay { labels_of[l[0] as usize].insert((rkey(l[1] * 1000.0), rkey(l[2] * 1000.0)), v); }

@@ -40,22 +40,22 @@ impl Rc4 {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn md5_digest(p: *const u8, n: usize) { set_result(md5(bytes(p, n)).to_vec()); }   // MD5 の値を結果に入れる
-#[no_mangle]
-pub unsafe extern "C" fn sha1_digest(p: *const u8, n: usize) { set_result(sha1(bytes(p, n)).to_vec()); }   // SHA-1 の要約 20 バイトを RESULT に
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn md5_digest(p: *const u8, n: usize) { unsafe { set_result(md5(bytes(p, n)).to_vec()); }}   // MD5 の値を結果に入れる
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sha1_digest(p: *const u8, n: usize) { unsafe { set_result(sha1(bytes(p, n)).to_vec()); }}   // SHA-1 の要約 20 バイトを RESULT に
 /// RC4 の鍵の流れを drop バイト進めてから data に重ねる (その場で書き換える)
-#[no_mangle]
-pub unsafe extern "C" fn rc4_apply(key: *const u8, klen: usize, data: *mut u8, len: usize, drop: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rc4_apply(key: *const u8, klen: usize, data: *mut u8, len: usize, drop: usize) { unsafe {
     let mut r = Rc4::new(bytes(key, klen));
     for _ in 0..drop { r.next(); }
     if len == 0 { return; }
     let d = std::slice::from_raw_parts_mut(data, len);
     for b in d.iter_mut() { *b ^= r.next(); }
-}
+}}
 /// ブロックごとに鍵を作り直す RC4 (Excel・Word)。mark が 0 (位置) なら skip より後ろ、そうでなければ mark が 0 でないバイトを解く
-#[no_mangle]
-pub unsafe extern "C" fn office_rc4(data: *mut u8, len: usize, mark: *const u8, skip: usize, block: usize, mode: u32, base: *const u8, base_len: usize, key_bits: u32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn office_rc4(data: *mut u8, len: usize, mark: *const u8, skip: usize, block: usize, mode: u32, base: *const u8, base_len: usize, key_bits: u32) { unsafe {
     if len == 0 || block == 0 { return; }
     let d = std::slice::from_raw_parts_mut(data, len);
     let m = if mark.is_null() { None } else { Some(bytes(mark, len)) };
@@ -83,11 +83,11 @@ pub unsafe extern "C" fn office_rc4(data: *mut u8, len: usize, mark: *const u8, 
         a = b;
         blk = blk.wrapping_add(1);
     }
-}
+}}
 /// Excel の XOR 難読化: 印 (1・2) の付いたひと続きごとに、並びの位置を (続きの終わり (+ 4: 印 2)) % 16 から始め、
 /// ((元 ^ 並び) を右へ 5 ビット回す) で out に書く。印の無いバイトの out はそのまま
-#[no_mangle]
-pub unsafe extern "C" fn xls_xor(wb: *const u8, mark: *const u8, out: *mut u8, len: usize, xor: *const u8) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xls_xor(wb: *const u8, mark: *const u8, out: *mut u8, len: usize, xor: *const u8) { unsafe {
     if len == 0 { return; }
     let w = bytes(wb, len);
     let m = bytes(mark, len);
@@ -103,15 +103,15 @@ pub unsafe extern "C" fn xls_xor(wb: *const u8, mark: *const u8, out: *mut u8, l
         for k in q..end { o[k] = (w[k] ^ x[xi]).rotate_right(5); xi = (xi + 1) % 16; }
         q = end;
     }
-}
+}}
 
 // ---- Blowfish ----
 // 【変更 0.9952】OSS の blowfish・cfb-mode crate (RustCrypto、MIT / Apache-2.0) に換えた。0.9821〜0.9951 の自前の計算 (円周率の 1,042 語の表も) は消した。
 // blowfish crate の鍵は 4〜56 バイト。1〜3 バイトの鍵は、Blowfish の鍵の広げ方 (鍵を頭から繰り返して 72 バイトにする) で同じになるよう、
 // 4 バイト以上になるまで繰り返して渡す (1 → 4、2 → 4、3 → 6 バイト)。
 /// Blowfish CFB (64 ビットの送り)。decrypt が 1 なら復号。結果は result
-#[no_mangle]
-pub unsafe extern "C" fn blowfish_cfb(key: *const u8, klen: usize, iv: *const u8, data: *const u8, len: usize, decrypt: u32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn blowfish_cfb(key: *const u8, klen: usize, iv: *const u8, data: *const u8, len: usize, decrypt: u32) { unsafe {
     use cfb_mode::cipher::KeyIvInit;
     let k = bytes(key, klen);
     if k.is_empty() || k.len() > 56 { set_result(Vec::new()); return; }
@@ -125,7 +125,7 @@ pub unsafe extern "C" fn blowfish_cfb(key: *const u8, klen: usize, iv: *const u8
         match cfb_mode::Encryptor::<blowfish::Blowfish>::new_from_slices(&kk, iv) { Ok(c) => c.encrypt(&mut out), Err(_) => out.clear() }
     }
     set_result(out);
-}
+}}
 
 // ---- 【追加 0.11946】Excel の XOR 難読化の鍵 ([MS-OFFCRYPTO] 2.3.7。src/office-core/xls-crypt.ts の xorVerifier・xorArray から) ----
 const XOR_PAD: [u8; 15] = [0xBB, 0xFF, 0xFF, 0xBA, 0xFF, 0xFF, 0xB9, 0x80, 0x00, 0xBE, 0x0F, 0x00, 0xBF, 0x0F, 0x00];
@@ -140,8 +140,8 @@ const XOR_MATRIX: [u16; 105] = [
     0x06E6, 0x0DCC, 0x1021, 0x2042, 0x4084, 0x8108, 0x1231, 0x2462, 0x48C4];
 /// パスワード (UTF-16、1〜15 字) の確かめの値を返し、16 バイトの難読化の並び (Method 1) を RESULT に置く。長さが外れていれば -1。
 /// 1 字 (サロゲートの対も 1 字) を 1 バイト (符号の下 8 ビット) にする
-#[no_mangle]
-pub unsafe extern "C" fn xls_xor_key(p: *const u16, n: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xls_xor_key(p: *const u16, n: usize) -> i32 { unsafe {
     if n == 0 || n > 15 { return -1; }
     let s = std::slice::from_raw_parts(p, n);
     let mut pw: Vec<u8> = Vec::new();
@@ -163,4 +163,4 @@ pub unsafe extern "C" fn xls_xor_key(p: *const u16, n: usize) -> i32 {
     }).collect();
     crate::set_result(out);
     (v ^ 0xCE4B) & 0xFFFF
-}
+}}

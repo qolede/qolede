@@ -42,8 +42,8 @@ impl<'a> Seg<'a> {
     fn chars(&mut self, mut cch: u64, mut high: u8, out: &mut Vec<u16>) {
         while cch > 0 {
             let mut s = self.segs.get(self.si).copied();
-            if let Some(x) = s {
-                if self.p >= x.len() {
+            if let Some(x) = s
+                && self.p >= x.len() {
                     self.si += 1;
                     self.p = 0;
                     s = self.segs.get(self.si).copied();
@@ -51,7 +51,6 @@ impl<'a> Seg<'a> {
                     high = y.get(self.p).map_or(0, |b| b & 1);   // 空の塊の頭は undefined & 1 = 0
                     self.p += 1;
                 }
-            }
             let Some(s) = s else { break };
             let left = s.len() as i64 - self.p as i64;
             let avail = if high != 0 { left >> 1 } else { left };
@@ -125,8 +124,8 @@ fn u16_at(d: &[u8], o: usize) -> R<u32> { if o + 2 > d.len() { Err(Eof) } else {
 fn u32_at(d: &[u8], o: usize) -> R<u32> { if o + 4 > d.len() { Err(Eof) } else { Ok(u32::from_le_bytes(d[o..o + 4].try_into().unwrap())) } }   // 位置 o の 32 ビット (足りなければ Eof)
 
 /// ブックの全体部を読む (b5 = 1 なら Excel 5.0 / 95)
-#[no_mangle]
-pub unsafe extern "C" fn xls_book(ptr: *const u8, len: usize, b5: u32) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xls_book(ptr: *const u8, len: usize, b5: u32) -> i32 { unsafe {
     let u = bytes(ptr, len);
     let b5 = b5 != 0;
     let mut o = Out { nums: Vec::new(), blob: Vec::new() };
@@ -247,8 +246,8 @@ pub unsafe extern "C" fn xls_book(ptr: *const u8, len: usize, b5: u32) -> i32 {
     let n = &mut o.nums;
     n.extend_from_slice(&[status, date1904, active, cp as f64, nf as f64, nm as f64, nx as f64, np as f64, nb as f64, ns as f64]);
     for v in [&fonts, &fmts, &xfs, &pal, &bounds, &sst] { n.extend_from_slice(v); }
-    *std::ptr::addr_of_mut!(crate::OUT_F64) = std::mem::take(&mut o.nums);
+    *(&raw mut crate::OUT_F64) = std::mem::take(&mut o.nums);
     set_result(o.blob);
     0
-}
+}}
 fn w_at(d: &[u8], o: usize) -> u32 { d[o] as u32 | (d[o + 1] as u32) << 8 }   // 位置 o の 16 ビット (範囲は呼ぶ側が確かめる)

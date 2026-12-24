@@ -34,8 +34,8 @@ static mut O: Option<Obj> = None;
 fn o() -> &'static mut Obj { unsafe { O.as_mut().expect("obj_begin が先") } }   // 読んでいる途中の OBJ (obj_begin が先に呼ばれていること)
 
 /// 文字 (UTF-8) を置く場所を作る (JS が len バイトを書き込む)。前の読みは捨てる
-#[no_mangle]
-pub unsafe extern "C" fn obj_begin(len: usize) -> *mut u8 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn obj_begin(len: usize) -> *mut u8 { unsafe {
     O = None;
     crate::reserve_heap(len.saturating_mul(4));   // 位置・法線・入れ物の並びの分 (文字の 4 倍のおよそ)
     O = Some(Obj {
@@ -45,29 +45,29 @@ pub unsafe extern "C" fn obj_begin(len: usize) -> *mut u8 {
         line: Vec::new(), tok: Vec::new(), cv: Vec::new(), cn: Vec::new(), ct: Vec::new(), ids: Vec::new(),
     });
     o().text.as_mut_ptr()
-}
-#[no_mangle]
-pub unsafe extern "C" fn obj_free() { O = None; }   // 読んだ物を放す
+}}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn obj_free() { unsafe { O = None; }}   // 読んだ物を放す
 /// 材質を登録する (番号は 0 から順)。has なら貼る画像の -s・-o
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn obj_mtl(has: u32, x0: f64, x1: f64, x2: f64, x3: f64) -> u32 {
     let s = o();
     s.mtls.push(if has != 0 { Some([x0, x1, x2, x3]) } else { None });
     (s.mtls.len() - 1) as u32
 }
 /// 今の材質 (usemtl)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn obj_use(id: u32) { o().cur = id; }
 /// o・g の後: 次の面で要素を作る (JS の el = -1)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn obj_need_el(v: u32) { o().need_el = v != 0; }
 /// JS に返した行 (obj_next が 1 のとき) の位置と長さ
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn obj_line_ptr() -> *const u8 { o().line.as_ptr() }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn obj_line_len() -> usize { o().line.len() }   // JS に返した行の長さ
 /// 数: 0 頂点・1 法線・2 vt の行・3 面・4 5 角以上の面・5 番号の正しくない面・6 色あり・7 色が変わる・8 位置の並びの場所・9 今の位置 (バイト)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn obj_stat(k: u32) -> f64 {
     let s = o();
     match k {
@@ -75,26 +75,26 @@ pub extern "C" fn obj_stat(k: u32) -> f64 {
         6 => s.has_colors as u32 as f64, 7 => s.color_varies as u32 as f64, 8 => s.v.as_ptr() as usize as f64, _ => s.p as f64,
     }
 }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn obj_chunk_count() -> usize { o().chunks.len() }   // 入れ物 (材質・要素ごとの面のまとまり) の数
 /// 入れ物 i の色 (k = 0〜2。色が無ければ 3 で 0 を返す)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn obj_chunk_col(i: usize, k: u32) -> f64 {
     match o().chunks[i].col { Some(c) if k < 3 => c[k as usize], Some(_) => 1.0, None => 0.0 }
 }
 /// 入れ物 i の並び (0 位置・1 法線・2 添字 (u32)・3 uv・4 平らな位置・5 平らな uv) の場所と長さ
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn obj_chunk_ptr(i: usize, kind: u32) -> usize {
     let c = &o().chunks[i];
     match kind { 0 => c.pos.as_ptr() as usize, 1 => c.nrm.as_ptr() as usize, 2 => c.idx.as_ptr() as usize, 3 => c.uv.as_ptr() as usize, 4 => c.flat.as_ptr() as usize, _ => c.flat_uv.as_ptr() as usize }
 }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn obj_chunk_len(i: usize, kind: u32) -> usize {   // 塊 i の並びの長さ (種類 0 位置・1 法線・2 番号・3 UV・4 平らな面の位置・ほか平らな面の UV)
     let c = &o().chunks[i];
     match kind { 0 => c.pos.len(), 1 => c.nrm.len(), 2 => c.idx.len(), 3 => c.uv.len(), 4 => c.flat.len(), _ => c.flat_uv.len() }
 }
 /// o・g の前の flush の後: 入れ物を空に
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn obj_flush() { let s = o(); s.chunks.clear(); s.chunk_of.clear(); }
 
 /// JS の Math.round
@@ -116,7 +116,7 @@ fn q15(x: f64) -> f64 {
 fn num_or0(v: f64) -> f64 { if v.is_nan() || v == 0.0 { 0.0 } else { v } }   // +t || 0
 
 /// 次の行へ進む。0 終わり、1 JS が読む行 (obj_line_ptr)、2 要素が要る (JS が作り obj_need_el(0) の後に呼び直す)、3 入れ物ができた (最後の入れ物。JS が gb.bucket を作る)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn obj_next() -> u32 {
     let s = o();
     let len = s.text.len();
@@ -201,7 +201,7 @@ fn face(s: &mut Obj, line: &[u8]) -> Option<u32> {
         let mut ti = -1.0f64;
         if let Some(i1) = s1 {
             let s2 = tok[i1 + 1..].iter().position(|&c| c == b'/').map(|k| i1 + 1 + k);
-            if let Some(i2) = s2 { if i2 + 1 < tok.len() { ni = js_parse_int(&tok[i2 + 1..]); ni = if ni < 0.0 { n_n + ni } else { ni - 1.0 }; } }
+            if let Some(i2) = s2 && i2 + 1 < tok.len() { ni = js_parse_int(&tok[i2 + 1..]); ni = if ni < 0.0 { n_n + ni } else { ni - 1.0 }; }
             let tt = &tok[i1 + 1..s2.unwrap_or(tok.len())];
             if !tt.is_empty() {
                 ti = js_parse_int(tt);

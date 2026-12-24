@@ -16,7 +16,7 @@ use std::cmp::Reverse;
 use std::fmt::Write as _;
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_atan2(y: f64, x: f64) -> f64;   // JS の Math.atan2 を呼ぶ (wasm の外の部品)
     fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
     fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
@@ -31,17 +31,17 @@ fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }   // JS の Math.cos
 #[derive(Clone, Copy)]
 struct Limits { font_height: f64, poly_items: f64, poly_points: f64, draw_side: f64, image_pixels: f64, emf_wrap: f64, wmf_wrap: f64, dib_bytes: f64, wmf_extent: f64, wmf_records: f64, svg_parts: f64, emf_records_jtd: f64 }   // 読み方の上限の値 (JS の limits.ts から受け取る)
 static mut LIMITS: Limits = Limits { font_height: 0.0, poly_items: 0.0, poly_points: 0.0, draw_side: 0.0, image_pixels: 0.0, emf_wrap: 0.0, wmf_wrap: 0.0, dib_bytes: 0.0, wmf_extent: 0.0, wmf_records: 0.0, svg_parts: 0.0, emf_records_jtd: 0.0 };
-fn lim() -> Limits { unsafe { *std::ptr::addr_of!(LIMITS) } }   // 今の上限
+fn lim() -> Limits { unsafe { *(&raw const LIMITS) } }   // 今の上限
 /// 【追加 0.10731】一太郎の図の EMF の命令の数の上限 (jtd_read.rs が埋め込みの EMF の絵に使う)
 pub(crate) fn emf_records_jtd() -> f64 { lim().emf_records_jtd }
 
 /// 上限を受け取る (EMF_FONT_HEIGHT, EMF_POLY_ITEMS, EMF_POLY_POINTS, JTD_DRAW_SIDE, JTD_IMAGE_PIXELS, METAFILE_EMF_WRAP_BYTES,
 /// METAFILE_WMF_WRAP_BYTES, WMF_DIB_BYTES, WMF_EXTENT, WMF_RECORDS, WMF_SVG_PARTS, EMF_RECORDS_JTD の順)
-#[no_mangle]
+#[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
-pub unsafe extern "C" fn meta_limits(a: f64, b: f64, c: f64, d: f64, e: f64, f: f64, g: f64, h: f64, i: f64, j: f64, k: f64, l: f64) {
+pub unsafe extern "C" fn meta_limits(a: f64, b: f64, c: f64, d: f64, e: f64, f: f64, g: f64, h: f64, i: f64, j: f64, k: f64, l: f64) { unsafe {
     LIMITS = Limits { font_height: a, poly_items: b, poly_points: c, draw_side: d, image_pixels: e, emf_wrap: f, wmf_wrap: g, dib_bytes: h, wmf_extent: i, wmf_records: j, svg_parts: k, emf_records_jtd: l };
-}
+}}
 
 /// 前の TypeScript で例外 (DataView の範囲の外の読み) になった所
 pub(crate) struct Throw;
@@ -454,9 +454,8 @@ pub(crate) fn wmf(b: &[u8]) -> R<Option<Vector>> {   // 一太郎などが包ん
                 put!(WObj::Font(WFont { h: i16(q)?, esc: i16(q + 4)?, w: i16(q + 8)?, it: b[(q + 10) as usize] != 0, cs, name }));
             },
             0x06ff | 0x00f8 => put!(WObj::Other),
-            0x012d => if need(2) {
-                if let Some(Some(o)) = objs.get(u16(q)? as usize) { match o { WObj::Pen(x) => st.pen = x.clone(), WObj::Brush(x) => st.brush = x.clone(), WObj::Font(x) => st.font = Some(x.clone()), WObj::Other => {} } }
-            },
+            0x012d => if need(2)
+                && let Some(Some(o)) = objs.get(u16(q)? as usize) { match o { WObj::Pen(x) => st.pen = x.clone(), WObj::Brush(x) => st.brush = x.clone(), WObj::Font(x) => st.font = Some(x.clone()), WObj::Other => {} } },
             0x01f0 => if need(2) { let k = u16(q)? as usize; if let Some(Some(_)) = objs.get(k) { objs[k] = None; free.push(Reverse(k)); } },
             0x0214 => if need(4) { st.pos = [i16(q + 2)?, i16(q)?]; },
             0x0213 => if need(4) && drawable {
@@ -558,7 +557,7 @@ pub(crate) fn wmf(b: &[u8]) -> R<Option<Vector>> {   // 一太郎などが包ん
     let _ = write!(j, "{{\"format\":\"wmf\",\"width\":{},\"height\":{},\"texts\":[", jsnum(w_px), jsnum(h_px));
     for (k, t) in texts.iter().enumerate() { if k > 0 { j.push(','); } json_str(&mut j, t); }
     j.push_str("],\"unsupportedRecords\":[");
-    j.push_str(&unsupported.iter().map(|v| format!("\"0x{:x}\"", v)).collect::<Vec<_>>().join(","));
+    j.push_str(&unsupported.iter().map(|v| format!("\"0x{v:x}\"")).collect::<Vec<_>>().join(","));
     let _ = write!(j, "],\"approximate\":true,\"truncated\":{}}}", truncated || full);
     Ok(Some(Vector { json: j, svg, w: w_px, h: h_px }))
 }
@@ -588,7 +587,7 @@ fn blit(parts: &mut Out, b: &[u8], st: &WState, vref: &Option<[i64; 2]>, im: Opt
         unsafe { encode_into(s.as_mut_vec(), &im.hdr, &b[im.at..im.at + im.len]); }   // base64 は ASCII だけ
     };
     match cut {
-        None => { let _ = write!(parts.s, "<image {} href=\"", bx); url(&mut parts.s); parts.s.push_str("\"/>"); }
+        None => { let _ = write!(parts.s, "<image {bx} href=\""); url(&mut parts.s); parts.s.push_str("\"/>"); }
         Some(c) => { let _ = write!(parts.s, "<svg {} viewBox=\"{} {} {} {}\" overflow=\"hidden\"><image width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" href=\"", bx, c[0], c[1], c[2], c[3], im.w, im.h); url(&mut parts.s); parts.s.push_str("\"/></svg>"); }
     }
     parts.n += 1;
@@ -682,8 +681,8 @@ pub(crate) fn press(b: &[u8]) -> R<Option<Vector>> {   // 一太郎の貼った�
 /// 読む見込みがあるか (中身を部品に写す前に、先頭 head と全体の長さ total だけで見る)。kind: 1 = meta_wmf、2 = meta_press。
 /// 0.9371 までの TypeScript は、合わない大きな流れ (一太郎の図の入れ物は数十 MB のこともある) をすぐ null にしていたので、
 /// 写す手間をかけない
-#[no_mangle]
-pub unsafe extern "C" fn meta_wants(kind: u32, head: *const u8, head_len: usize, total: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn meta_wants(kind: u32, head: *const u8, head_len: usize, total: f64) -> u32 { unsafe {
     let h = bytes(head, head_len); let l = lim();
     let ok = match kind {
         1 => total >= 72.0 && total <= l.wmf_wrap && matchs(h, 0, b"METAFILE"),
@@ -691,23 +690,23 @@ pub unsafe extern "C" fn meta_wants(kind: u32, head: *const u8, head_len: usize,
         _ => true,
     };
     ok as u32
-}
-#[no_mangle]
-pub unsafe extern "C" fn meta_emf(data: *const u8, len: usize, start: f64, length: f64, max_records: f64, more: u32) -> u32 {   // EMF (start から length バイト) を読んで SVG の図にする。結果は 1=図あり・0=図なし・2=失敗
+}}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn meta_emf(data: *const u8, len: usize, start: f64, length: f64, max_records: f64, more: u32) -> u32 { unsafe {   // EMF (start から length バイト) を読んで SVG の図にする。結果は 1=図あり・0=図なし・2=失敗
     finish(emf(bytes(data, len), start as i64, length as i64, max_records, more != 0))
-}
-#[no_mangle]
-pub unsafe extern "C" fn meta_wmf(data: *const u8, len: usize) -> u32 { finish(wmf(bytes(data, len))) }   // WMF を読んで SVG にする
-#[no_mangle]
-pub unsafe extern "C" fn meta_press(data: *const u8, len: usize) -> u32 { finish(press(bytes(data, len))) }   // 一太郎の貼った図の入れ物を読んで SVG にする
+}}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn meta_wmf(data: *const u8, len: usize) -> u32 { unsafe { finish(wmf(bytes(data, len))) }}   // WMF を読んで SVG にする
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn meta_press(data: *const u8, len: usize) -> u32 { unsafe { finish(press(bytes(data, len))) }}   // 一太郎の貼った図の入れ物を読んで SVG にする
 /// 結果: [emf の長さ u32 (0xFFFFFFFF = 無し)][emf][wmf (外したとき)]。返り値 1 = wmf を作り直した、0 = 元のまま
-#[no_mangle]
-pub unsafe extern "C" fn wmfc_split(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wmfc_split(data: *const u8, len: usize) -> u32 { unsafe {
     let (e, w) = split_wmfc(bytes(data, len));
     let mut out = Vec::new();
     match &e { Some(e) => { out.extend_from_slice(&(e.len() as u32).to_le_bytes()); out.extend_from_slice(e); } None => out.extend_from_slice(&u32::MAX.to_le_bytes()) }
     let r = if let Some(w) = &w { out.extend_from_slice(w); 1 } else { 0 };
     set_result(out);
     r
-}
+}}
 

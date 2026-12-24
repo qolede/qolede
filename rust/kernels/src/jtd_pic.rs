@@ -13,7 +13,7 @@
 use crate::jsutil::{js_num_push, js_to_fixed};
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_atan2(y: f64, x: f64) -> f64;   // JS の Math.atan2 を呼ぶ (wasm の外の部品)
     fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
     fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
@@ -79,7 +79,7 @@ pub(crate) fn json_u16(o: &mut Vec<u8>, s: &[u16]) {
         match c {
             0x22 => o.extend_from_slice(b"\\\""),
             0x5c => o.extend_from_slice(b"\\\\"),
-            0..=0x1f | 0xd800..=0xdfff => { let _ = std::io::Write::write_fmt(o, format_args!("\\u{:04x}", c)); }
+            0..=0x1f | 0xd800..=0xdfff => { let _ = std::io::Write::write_fmt(o, format_args!("\\u{c:04x}")); }
             _ => { let mut t = [0u8; 4]; o.extend_from_slice(char::from_u32(c as u32).unwrap().encode_utf8(&mut t).as_bytes()); }
         }
         i += 1;
@@ -211,7 +211,7 @@ pub(crate) fn embedded_dib(b: &[u8], pix: f64) -> Option<(u32, u32, Vec<u8>)> {
     if ![1, 4, 8, 16, 24, 32].contains(&bits) || !(comp == 0 || (comp == 3 && (bits == 16 || bits == 32))) { return None; }
     let colors: u64 = if bits <= 8 { if used != 0 && used as u64 <= 1u64 << bits { used as u64 } else { 1u64 << bits } } else { 0 };
     let start = 72 + if comp == 3 { 12 } else { 0 } + colors * 4;
-    let end = start + ((w as u64 * bits as u64 + 31) / 32) * 4 * h as u64;
+    let end = start + (w as u64 * bits as u64).div_ceil(32) * 4 * h as u64;
     if end > b.len() as u64 { return None; }
     let end = end as usize;
     let mut data = Vec::with_capacity(14 + end - 32);
@@ -247,7 +247,7 @@ pub(crate) fn snapshot32(b: &[u8], pix: f64, max_records: f64) -> Option<Snap> {
         if ty == 155 && size >= 12 + 28 + 2 { if let Some(n) = name_at(b, p + 40, p + size) { font = Some(n); } }
         else if ty == 148 && size >= 32 && u(p + 28) != 0 {
             let at = p as u64 + 16 + u(p + 28) as u64 + 28;
-            if at + 2 <= (p + size) as u64 { if let Some(n) = name_at(b, at as usize, p + size) { font = Some(n); } }
+            if at + 2 <= (p + size) as u64 && let Some(n) = name_at(b, at as usize, p + size) { font = Some(n); }
         }
         if ty == 199 && size >= 92 {
             let q = p + 28;
@@ -496,9 +496,9 @@ pub(crate) fn links(info: &[u8], frame: &[u8], max_frames: f64) -> Option<Vec<Li
         if n > info.len() { return None; }
         let tail = p + 46 + n;
         let end = tail + 80;
-        if n % 2 != 0 || end > info.len() { return None; }
+        if !n.is_multiple_of(2) || end > info.len() { return None; }
         // 名前 (TextDecoder('utf-16le') は先頭の BOM を落とす。終わりの 0 は外す)
-        let mut name: Vec<u16> = info[p + 46..tail].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        let mut name: Vec<u16> = info[p + 46..tail].as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
         if name.first() == Some(&0xfeff) { name.remove(0); }
         while name.last() == Some(&0) { name.pop(); }
         let index = le32(info, p + 8);
@@ -524,8 +524,8 @@ pub(crate) fn links(info: &[u8], frame: &[u8], max_frames: f64) -> Option<Vec<Li
 // ---- 入口 ----
 /// kind 1 JPEG: [幅, 高さ, 始まり, 終わり] (u32)。2 画像: [種類, 幅, 高さ, 始まり, 終わり (EMF は長さ)]。3 DIB: [幅, 高さ, BMP…]。
 /// 4 JSSnapShot32: [JSON {"i":[[幅,高さ,位置,長さ]…],"t":[[文字,書体|null]…]}][BMP…][JSON の長さ u32]。pix は画素の数の上限、recs はレコードの数の上限
-#[no_mangle]
-pub unsafe extern "C" fn jtd_pic(kind: u32, data: *const u8, len: usize, pix: f64, recs: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jtd_pic(kind: u32, data: *const u8, len: usize, pix: f64, recs: f64) -> u32 { unsafe {
     let b = crate::bytes(data, len);
     let words = |w: &[u32]| { let mut o = Vec::with_capacity(w.len() * 4); for x in w { o.extend_from_slice(&x.to_le_bytes()); } o };
     match kind {
@@ -537,7 +537,7 @@ pub unsafe extern "C" fn jtd_pic(kind: u32, data: *const u8, len: usize, pix: f6
         },
         _ => 0,
     }
-}
+}}
 /// 【追加 0.10731】JSSnapShot32 の結果の置き場 (jtd_pic の kind 4。jtd_read.rs も使う)
 pub(crate) fn snap_bytes(s: &Snap) -> Vec<u8> {
     let mut j: Vec<u8> = b"{\"i\":[".to_vec();
@@ -561,11 +561,11 @@ pub(crate) fn snap_bytes(s: &Snap) -> Vec<u8> {
     j
 }
 /// gciSvg: JSON {"format":"gci","width","height","texts","unsupportedRecords":[],"approximate":true,"svg"} (前の TypeScript と同じ鍵の順)。side は幅・高さの上限
-#[no_mangle]
-pub unsafe extern "C" fn jtd_gci(data: *const u8, len: usize, side: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jtd_gci(data: *const u8, len: usize, side: f64) -> u32 { unsafe {
     let b = crate::bytes(data, len);
     match gci_json(b, side) { Err(_) => 2, Ok(None) => 0, Ok(Some(j)) => { crate::set_result(j); 1 } }
-}
+}}
 /// 【追加 0.10731】jtd_gci の JSON (jtd_read.rs も使う)
 pub(crate) fn gci_json(b: &[u8], side: f64) -> R<Option<Vec<u8>>> {
     match gci(b, side) {

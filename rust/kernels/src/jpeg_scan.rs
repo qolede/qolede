@@ -6,8 +6,8 @@ use crate::{bytes, set_result, OUT_F64};
 /// 頭から区画を辿る (scanJpeg)。p は頭の n バイト、total はファイルの長さ。
 /// 戻り値 0 = JPEG として読めない、1 = 読めた、2 = 頭が足りない (もっと長く渡す)。
 /// 読めたとき F64 = [SOS の位置 (無ければ -1), APPn の数, ごとに (印, 本体の始め, 本体の長さ)…]
-#[no_mangle]
-pub unsafe extern "C" fn jpeg_scan(p: *const u8, n: usize, total: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jpeg_scan(p: *const u8, n: usize, total: usize) -> i32 { unsafe {
     let d = bytes(p, n);
     if total < 4 { return 0; }
     // 範囲外 (頭に届かない) は None
@@ -34,12 +34,12 @@ pub unsafe extern "C" fn jpeg_scan(p: *const u8, n: usize, total: usize) -> i32 
     out.extend(segs);
     OUT_F64 = out;
     1
-}
+}}
 
 /// 区画の並びから最初に値の入った DCPMI の区画を探す (dcpmiHashes)。入力は 区画ごとに [印 1 バイト][長さ 4 バイト (小さい桁が先)][本体]。
 /// F64 = [見つかったか, 区画の番号 (APPn の n、無ければ -1)]、RESULT = 画像の値 + NUL + 撮影日時の値 (無ければ空)
-#[no_mangle]
-pub unsafe extern "C" fn dcpmi_hashes(p: *const u8, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dcpmi_hashes(p: *const u8, n: usize) { unsafe {
     let d = bytes(p, n);
     let hex = |c: u8| c.is_ascii_digit() || (b'A'..=b'F').contains(&c) || (b'a'..=b'f').contains(&c);
     let mut first: Option<(u8, Vec<String>)> = None;
@@ -68,11 +68,11 @@ pub unsafe extern "C" fn dcpmi_hashes(p: *const u8, n: usize) {
     match first {
         Some((m, out)) => {
             OUT_F64 = vec![1.0, (m as i32 - 0xE0) as f64];
-            let mut r = out.get(0).cloned().unwrap_or_default().into_bytes();
+            let mut r = out.first().cloned().unwrap_or_default().into_bytes();
             r.push(0);
             r.extend(out.get(1).cloned().unwrap_or_default().into_bytes());
             set_result(r);
         }
         None => { OUT_F64 = vec![0.0, -1.0]; set_result(Vec::new()); }
     }
-}
+}}

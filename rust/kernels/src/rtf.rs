@@ -23,7 +23,7 @@ use crate::set_result;
 use std::collections::HashMap;
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     /// 書体の名前 (バイト) を符号 cp でデコードし、semi なら末尾の ; を外し、前後の空白を外して JS に覚えてもらう。戻り値 = 番号 × 2 + 空か
     fn js_rtf_font(p: *const u8, n: usize, cp: *const u8, cpn: usize, semi: i32) -> i32;
 }
@@ -110,13 +110,13 @@ type Piece = [f64; 4];   // 文字の切れ端 1 つ (4 つの数)
 use crate::jsutil::json_num_push as num;
 fn color(s: &mut String, c: Option<u32>) {   // 色を "#RRGGBB" で JSON に足す (無ければ null)
     use std::fmt::Write;
-    match c { Some(v) => { let _ = write!(s, "\"#{:06X}\"", v); } None => s.push_str("null") }
+    match c { Some(v) => { let _ = write!(s, "\"#{v:06X}\""); } None => s.push_str("null") }
 }
 fn latin1(s: &mut String, b: &[u8]) {   // バイト列を Latin-1 の JSON 文字列にして足す (" \ 制御文字は逃がす)
     use std::fmt::Write;
     s.push('"');
     for &c in b {
-        match c { b'"' => s.push_str("\\\""), b'\\' => s.push_str("\\\\"), 0..=0x1F => { let _ = write!(s, "\\u{:04x}", c); } _ => s.push(c as char) }
+        match c { b'"' => s.push_str("\\\""), b'\\' => s.push_str("\\\\"), 0..=0x1F => { let _ = write!(s, "\\u{c:04x}"); } _ => s.push(c as char) }
     }
     s.push('"');
 }
@@ -424,8 +424,8 @@ impl Rd<'_> {
         s.push_str(",\"ctl\":{");
         for (k, (name, v)) in c.ctl.iter().enumerate() {
             if k > 0 { s.push(','); }
-            let _ = write!(s, "\"{}\":", name);
-            match v { CtlV::N(x) => num(&mut s, *x), CtlV::S(t) => { let _ = write!(s, "\"{}\"", t); } }
+            let _ = write!(s, "\"{name}\":");
+            match v { CtlV::N(x) => num(&mut s, *x), CtlV::S(t) => { let _ = write!(s, "\"{t}\""); } }
         }
         s.push_str("},\"props\":{");
         for (k, (name, v)) in c.props.iter().enumerate() {
@@ -433,12 +433,12 @@ impl Rd<'_> {
             latin1(&mut s, name); s.push(':'); latin1(&mut s, v);
         }
         s.push_str("},\"children\":[");
-        for (k, ch) in c.children.iter().enumerate() { if k > 0 { s.push(','); } let _ = write!(s, "{}", ch); }
+        for (k, ch) in c.children.iter().enumerate() { if k > 0 { s.push(','); } let _ = write!(s, "{ch}"); }
         s.push_str("],\"text\":");
-        match c.text { Some(t) => { let _ = write!(s, "{}", t); } None => s.push_str("-1") }
+        match c.text { Some(t) => { let _ = write!(s, "{t}"); } None => s.push_str("-1") }
         s.push_str(",\"textSz\":"); num(&mut s, c.text_sz);
         s.push_str(",\"img\":");
-        match c.img { Some(t) => { let _ = write!(s, "{}", t); } None => s.push_str("-1") }
+        match c.img { Some(t) => { let _ = write!(s, "{t}"); } None => s.push_str("-1") }
         s.push('}');
         let pos = self.pool.len();
         self.pool.extend_from_slice(s.as_bytes());
@@ -460,8 +460,8 @@ impl Rd<'_> {
             return Ok(());
         }
         match self.st.dest { Dest::Skip | Dest::Shpinst | Dest::Sn | Dest::Sv | Dest::Upr => return Ok(()), _ => {} }
-        if self.st.dest == Dest::Pict {
-            if let Some(p) = self.pict.as_mut() {
+        if self.st.dest == Dest::Pict
+            && let Some(p) = self.pict.as_mut() {
                 match word {
                     "pngblip" => p.ty = 1, "jpegblip" => p.ty = 2, "emfblip" => p.ty = 3, "wmetafile" => p.ty = 4, "dibitmap" => p.ty = 5,
                     "wbitmap" => p.ty = 6, "macpict" => p.ty = 7, "pmmetafile" => p.ty = 8,
@@ -472,7 +472,6 @@ impl Rd<'_> {
                 }
                 return Ok(());
             }
-        }
         if self.st.dest == Dest::Fonttbl {
             match word {
                 "f" => { self.font_no = v; self.font_cp = None; self.font_name.clear(); }
@@ -730,14 +729,13 @@ impl Rd<'_> {
                     self.box_buf = self.new_string();
                     self.box_start = -1;
                 }
-                if was.dest == Dest::Sv && depth == self.sv_start {
-                    if let Some(&(c, _)) = self.shape_stack.last() {
+                if was.dest == Dest::Sv && depth == self.sv_start
+                    && let Some(&(c, _)) = self.shape_stack.last() {
                         let (k, v) = (self.sv_name.clone(), trim_l1(&self.sv).to_vec());
                         let props = &mut self.shapes[c].props;
                         if let Some(e) = props.iter_mut().find(|e| e.0 == k) { e.1 = v; } else { props.push((k, v)); }
                         self.sv_start = -1;
                     }
-                }
                 let shape_end = match self.shape_stack.last() { Some(&(c, d)) if d == self.stack.len() => { self.shape_stack.pop(); Some(c) } _ => None };
                 if was.dest == Dest::Fonttbl && self.font_no >= 0.0 && !self.font_name.is_empty() { let no = self.font_no; self.font_set(no, true); }
                 if !self.stack.is_empty() { self.pop(); }
@@ -770,7 +768,7 @@ impl Rd<'_> {
                     i = j;
                     if word == "bin" {   // 生のバイトが v 個続く
                         let end = n.min(i + v.max(0.0).min(n as f64) as usize);
-                        if self.st.dest == Dest::Pict { if let Some(p) = self.pict.as_mut() { p.bytes.extend_from_slice(&u8[i..end]); } }
+                        if self.st.dest == Dest::Pict && let Some(p) = self.pict.as_mut() { p.bytes.extend_from_slice(&u8[i..end]); }
                         i = end;
                         group_head = false;
                         continue;
@@ -867,8 +865,8 @@ fn cell_shade(c: &mut CellDef) {
 /// OUT_F64 = [後ろの長さ, 後ろ (文書の情報 8 × (文字の番号 (無ければ -1), 日時が有るか, 年, 月, 日, 時, 分), ページの数 (無ければ NaN),
 /// 文字の数, (断片の数, 断片 …) …, 符号の名前の数, (位置, 長さ) …, 図の種類の名前の数, (位置, 長さ) …), 指図 …,
 /// 17 終わり (段落の書式 2, 表の中か, 本文か, 行の書式 2, 行を足すと上限を超えるか, 用紙 2, 前に続けるか)]
-#[no_mangle]
-pub unsafe extern "C" fn rtf_read(ptr: *const u8, len: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rtf_read(ptr: *const u8, len: usize) -> i32 { unsafe {
     let u8 = if len == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, len) };
     if !u8.starts_with(b"{\\rtf") { return -1; }
     let st = St { dest: Dest::Body, r: 0, fa: 0.0, fe: 0.0, fmode: 0, uc: 1.0, p: Pap::default(), in_table: false, shp: None, del: false, upr_back: None };
@@ -909,7 +907,7 @@ pub unsafe extern "C" fn rtf_read(ptr: *const u8, len: usize) -> i32 {
     out.extend_from_slice(&tail);
     out.extend_from_slice(&rd.ops);
     out.extend_from_slice(&ops_end);
-    *std::ptr::addr_of_mut!(crate::OUT_F64) = out;
+    *(&raw mut crate::OUT_F64) = out;
     set_result(std::mem::take(&mut rd.pool));
     0
-}
+}}

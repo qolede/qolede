@@ -17,13 +17,13 @@ static mut DB: Option<Db> = None;
 struct Tbl { pages: Vec<u32>, cols: Vec<Col>, cols_err: Option<String>, var_count: usize, nums: [f64; 4], names16: Vec<u16>, names8: Vec<u8> }   // 表 1 つの定義 (ページ・列・可変長の列の数・名前)
 static mut TABLES: Vec<(u32, Tbl)> = Vec::new();
 static mut STRS: Vec<u16> = Vec::new();   // 文字の置き場 (UTF-16)。JS は mdb_strs_ptr・mdb_strs_len から読む
-#[no_mangle] pub unsafe extern "C" fn mdb_strs_ptr() -> *const u16 { (*std::ptr::addr_of!(STRS)).as_ptr() }
-#[no_mangle] pub unsafe extern "C" fn mdb_strs_len() -> usize { (*std::ptr::addr_of!(STRS)).len() }
-fn strs() -> &'static mut Vec<u16> { unsafe { &mut *std::ptr::addr_of_mut!(STRS) } }   // 静的な STRS を返す
+#[unsafe(no_mangle)] pub unsafe extern "C" fn mdb_strs_ptr() -> *const u16 { unsafe { (*(&raw const STRS)).as_ptr() }}
+#[unsafe(no_mangle)] pub unsafe extern "C" fn mdb_strs_len() -> usize { unsafe { (*(&raw const STRS)).len() }}
+fn strs() -> &'static mut Vec<u16> { unsafe { &mut *(&raw mut STRS) } }   // 静的な STRS を返す
 
 type R<T> = Result<T, String>;   // 読みの結果 (だめなら誤り String)
 
-fn db() -> &'static Db { unsafe { (*std::ptr::addr_of!(DB)).as_ref().unwrap() } }   // 静的な DB を返す
+fn db() -> &'static Db { unsafe { (*(&raw const DB)).as_ref().unwrap() } }   // 静的な DB を返す
 fn jet3() -> bool { db().ver == 0 }   // Jet3 (Access 97) の版か
 fn rco() -> usize { if jet3() { 8 } else { 12 } }   // レコード 1 件の見出しの大きさ (Jet3 は 8、それ以外は 12)
 
@@ -56,7 +56,7 @@ fn page(p: i64) -> R<Cow<'static, [u8]>> {
     let d = db();
     if p == 0 { return Ok(Cow::Borrowed(&d.page0)); }
     let off = p * d.page_size as i64;
-    if (d.file.len() as i64) < off { return Err(format!("Page {} does not exist", p)); }
+    if (d.file.len() as i64) < off { return Err(format!("Page {p} does not exist")); }
     let (a, b) = js_slice(d.file.len(), off, off + d.page_size as i64);
     let Some(k) = d.key else { return Ok(Cow::Borrowed(&d.file[a..b])) };
     let mut v = d.file[a..b].to_vec();
@@ -84,14 +84,14 @@ fn fail(e: String) -> i32 { set_result(e.into_bytes()); -1 }   // エラーの�
 
 /// ファイルを開く。戻り値 0 = 読める、1 = 暗号化されている (読めない)、-1 = 読めない (知らせは RESULT)。
 /// 読めるときは、解いた頭のページを RESULT に置く (作成日などを JS が読む)
-#[no_mangle]
-pub unsafe extern "C" fn mdb_open(data: *const u8, len: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mdb_open(data: *const u8, len: usize) -> i32 { unsafe {
     let f: &'static [u8] = bytes(data, len);
     DB = None;
     TABLES = Vec::new();
     if f.first() != Some(&0) { return fail(format!("Wrong page type. Expected 0 but received {}.", ptype(f))); }
     let ver = if f.len() > 0x14 { f[0x14] } else { return fail("Unsupported version 'undefined'".into()) };
-    if ver > 6 { return fail(format!("Unsupported version '{}'", ver)); }
+    if ver > 6 { return fail(format!("Unsupported version '{ver}'")); }
     let page_size = if ver == 0 { 2048 } else { 4096 };
     let mut p0 = vec![0u8; page_size];
     let n = f.len().min(page_size);
@@ -109,7 +109,7 @@ pub unsafe extern "C" fn mdb_open(data: *const u8, len: usize) -> i32 {
     DB = Some(Db { file: f, ver, page_size, key, page0: p0.clone() });
     set_result(p0);
     0
-}
+}}
 
 // ---- テーブル ----
 fn table_pages(first: i64) -> R<(Vec<u8>, Vec<f64>)> {   // 表の定義のページをつないだバイトと、データのページの番号の並びを返す
@@ -118,7 +118,7 @@ fn table_pages(first: i64) -> R<(Vec<u8>, Vec<f64>)> {   // 表の定義のペ�
     let mut seen: Vec<i64> = Vec::new();
     let mut started = false;
     while next > 0 {
-        if seen.contains(&next) { return Err(format!("Cyclic table definition for table \"{{T}}\": repeated page {}", next)); }
+        if seen.contains(&next) { return Err(format!("Cyclic table definition for table \"{{T}}\": repeated page {next}")); }
         seen.push(next);
         let cur = page(next)?;
         assert_type(&cur, 2)?;
@@ -215,7 +215,7 @@ fn columns(def: &[u8], col_count: usize, real_idx: i64, blob: &mut Vec<u8>) -> R
 }
 
 fn tbl(first: u32) -> R<&'static Tbl> {   // 最初のページ first の表の定義とページ列を読み、列とページの表にして覚える (同じ表は覚えたものを返す)
-    let ts = unsafe { &mut *std::ptr::addr_of_mut!(TABLES) };
+    let ts = unsafe { &mut *(&raw mut TABLES) };
     if let Some(i) = ts.iter().position(|t| t.0 == first) { return Ok(&ts[i].1); }
     let (def, pages) = table_pages(first as i64)?;
     let j3 = jet3();
@@ -235,28 +235,28 @@ fn tbl(first: u32) -> R<&'static Tbl> {   // 最初のページ first の表の�
 }
 
 /// テーブルを開く (定義のページをつなぎ、使用ページの地図を読む)。f64 の置き場に 行の数・列の数・可変長の列の数・索引の数。戻り値 0 か -1
-#[no_mangle]
-pub unsafe extern "C" fn mdb_table(first: u32) -> i32 {
-    match tbl(first) { Ok(t) => { *std::ptr::addr_of_mut!(crate::OUT_F64) = t.nums.to_vec(); 0 } Err(e) => fail(e) }
-}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mdb_table(first: u32) -> i32 { unsafe {
+    match tbl(first) { Ok(t) => { *(&raw mut crate::OUT_F64) = t.nums.to_vec(); 0 } Err(e) => fail(e) }
+}}
 /// 列の定義 (定義の順)。f64 の置き場に 12 ずつ: 型の番号、index、variableIndex、fixedIndex、size、flags、precision、scale、
 /// 添付の型の番号、名前 (種類 4 = 文字の置き場・9 = RESULT のバイト、位置、長さ)。戻り値は列の数か -1 (読めない列がある)
-#[no_mangle]
-pub unsafe extern "C" fn mdb_columns(first: u32) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mdb_columns(first: u32) -> i32 { unsafe {
     let t = match tbl(first) { Ok(t) => t, Err(e) => return fail(e) };
     if let Some(e) = &t.cols_err { return fail(e.clone()); }
     *strs() = t.names16.clone();
     set_result(t.names8.clone());
-    let out = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let out = &mut *(&raw mut crate::OUT_F64);
     out.clear();
     for c in &t.cols {
         out.extend_from_slice(&[c.ty as f64, c.index as f64, c.var_index as f64, c.fixed_index as f64, c.size as f64, c.flags as f64,
             c.precision as f64, c.scale as f64, c.complex as f64, c.name.0, c.name.1, c.name.2]);
     }
     t.cols.len() as i32
-}
+}}
 /// 作成日 (Jet 4 以降、頭のページの 0x72 の日付)。ミリ秒 (1970 年から)。Jet 3 は NaN
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn mdb_created() -> f64 {
     if jet3() { return f64::NAN; }
     let p = &db().page0;
@@ -277,7 +277,7 @@ fn memo(b: &[u8]) -> R<Vec<u8>> {
             let mut seen: Vec<u32> = Vec::new();
             let mut out: Vec<u8> = Vec::new();
             while out.len() < n {
-                if seen.contains(&pr) { return Err(format!("Cyclic Memo long-value chain at page-row {}", pr)); }
+                if seen.contains(&pr) { return Err(format!("Cyclic Memo long-value chain at page-row {pr}")); }
                 seen.push(pr);
                 let r = page_row(pr)?;
                 if r.len() <= 4 { return Err("Invalid Memo long-value row: no payload".into()); }
@@ -289,7 +289,7 @@ fn memo(b: &[u8]) -> R<Vec<u8>> {
             out.truncate(n);
             Ok(out)
         }
-        _ => Err(format!("Unknown memo type {}", t)),
+        _ => Err(format!("Unknown memo type {t}")),
     }
 }
 fn ole(b: &[u8]) -> R<Vec<u8>> {   // OLE 型・長文の値の入れ物 (最初の 4 バイトの印で、そのまま・別のページ・ページの鎖) から中身のバイト列を取り出す
@@ -304,7 +304,7 @@ fn ole(b: &[u8]) -> R<Vec<u8>> {   // OLE 型・長文の値の入れ物 (最初
             let mut out = vec![0u8; n];
             let mut off = 0usize;
             while off < n {
-                if seen.contains(&pr) { return Err(format!("Cyclic OLE long-value chain at page-row {}", pr)); }
+                if seen.contains(&pr) { return Err(format!("Cyclic OLE long-value chain at page-row {pr}")); }
                 seen.push(pr);
                 let r = page_row(pr)?;
                 if r.len() <= 4 { return Err("Invalid OLE long-value row: no payload".into()); }
@@ -317,7 +317,7 @@ fn ole(b: &[u8]) -> R<Vec<u8>> {   // OLE 型・長文の値の入れ物 (最初
             }
             Ok(out)
         }
-        _ => Err(format!("Unknown OLE type {}", t)),
+        _ => Err(format!("Unknown OLE type {t}")),
     }
 }
 
@@ -360,13 +360,13 @@ fn numeric(b: &[u8], scale: usize) -> String {
     let d = if nan { vec![None; 40] } else { digits_of(v, 40) };
     build_value(&d, scale, neg)
 }
-fn hex(b: &[u8]) -> String { b.iter().map(|x| format!("{:02x}", x)).collect() }   // バイト列を 16 進の文字にする
+fn hex(b: &[u8]) -> String { b.iter().map(|x| format!("{x:02x}")).collect() }   // バイト列を 16 進の文字にする
 fn repid(b: &[u8]) -> R<String> {   // GUID を {…} の文字に
     // 頭の 3 つは語ごとに逆順 (Buffer の swap32・swap16。長さが合わなければ RangeError)
     let sw = |s: usize, e: usize, w: usize| -> R<String> {
         let (a, z) = (s.min(b.len()), e.min(b.len()));
         let mut x = b[a..z].to_vec();
-        if x.len() % w != 0 { return Err(format!("Buffer size must be a multiple of {}-bits", w * 8)); }
+        if !x.len().is_multiple_of(w) { return Err(format!("Buffer size must be a multiple of {}-bits", w * 8)); }
         for c in x.chunks_mut(w) { c.reverse(); }
         Ok(hex(&x))
     };
@@ -376,7 +376,7 @@ fn repid(b: &[u8]) -> R<String> {   // GUID を {…} の文字に
 // JS の BigInt(文字) (前後の空白を除く、空は 0、0x・0o・0b、10 進は符号つき)。値は f64 (Number(...)) と、そのままの整数
 fn js_bigint(s: &str) -> R<(f64, i128)> {
     let t = s.trim_matches(|c: char| matches!(c, '\t' | '\n' | '\x0b' | '\x0c' | '\r' | ' '));
-    let bad = || format!("Cannot convert {} to a BigInt", s);
+    let bad = || format!("Cannot convert {s} to a BigInt");
     if t.is_empty() { return Ok((0.0, 0)); }
     let tb = t.as_bytes();
     if tb.len() > 2 && tb[0] == b'0' && matches!(tb[1], b'x' | b'X' | b'o' | b'O' | b'b' | b'B') {
@@ -414,12 +414,12 @@ fn datetime_ext(b: &[u8]) -> R<String> {   // 拡張の日時型 (日・秒・�
     let clip = |t: f64| if t.is_finite() && t.abs() <= 8.64e15 { t } else { f64::NAN };
     let mut t = clip(-62135596800000.0 + days * 86400000.0);
     if !t.is_nan() { t = clip(t + secs * 1000.0); }
-    let nano = if nanos < 0 { format!("-{:0>8}", -nanos) } else { format!("{:09}", nanos) };
-    if t.is_nan() { return Ok(format!("0NaN.NaN.NaN NaN:NaN:NaN.{}", nano)); }
+    let nano = if nanos < 0 { format!("-{:0>8}", -nanos) } else { format!("{nanos:09}") };
+    if t.is_nan() { return Ok(format!("0NaN.NaN.NaN NaN:NaN:NaN.{nano}")); }
     let ms = t as i64;
     let (y, m, d) = civil(ms.div_euclid(86400000));
     let sod = ms.rem_euclid(86400000) / 1000;
-    let ys = if y < 0 { format!("-{:0>3}", -y) } else { format!("{:04}", y) };
+    let ys = if y < 0 { format!("-{:0>3}", -y) } else { format!("{y:04}") };
     Ok(format!("{}.{:02}.{:02} {:02}:{:02}:{:02}.{}", ys, m, d, sod / 3600, sod / 60 % 60, sod % 60, nano))
 }
 
@@ -465,7 +465,7 @@ fn rows(first: u32, want: &[usize], limit: f64, out: &mut Vec<f64>, blob: &mut V
         if to_read <= 0.0 { break; }
         let pb = page(dp as i64)?;
         assert_type(&pb, 1)?;
-        if u32at(&pb, 4)? != first { return Err(format!("Data page {} does not belong to table {{T}}", dp)); }
+        if u32at(&pb, 4)? != first { return Err(format!("Data page {dp} does not belong to table {{T}}")); }
         // 行の位置 (消した行は飛ばす)
         let count = u16at(&pb, rco)?;
         let mut recs: Vec<(i64, i64)> = Vec::new();
@@ -533,14 +533,14 @@ fn rows(first: u32, want: &[usize], limit: f64, out: &mut Vec<f64>, blob: &mut V
 /// テーブルの行を読む。want は読む列 (定義の順の番号、u32)。limit 行まで。
 /// 結果は f64 の置き場に、行ごと・列ごとに 3 つ (種類 0 = NULL、1 = はい、2 = いいえ、ほかは value の種類)。
 /// 文字は文字の置き場 (mdb_strs_ptr)、バイトは RESULT。戻り値は読んだ行の数か -1
-#[no_mangle]
-pub unsafe extern "C" fn mdb_rows(first: u32, want: *const u32, nw: usize, limit: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mdb_rows(first: u32, want: *const u32, nw: usize, limit: f64) -> i32 { unsafe {
     let w: Vec<usize> = (0..nw).map(|i| *want.add(i) as usize).collect();
     let mut out: Vec<f64> = Vec::new();
     let mut blob: Vec<u8> = Vec::new();
     strs().clear();
     match rows(first, &w, limit, &mut out, &mut blob) {
-        Ok(n) => { *std::ptr::addr_of_mut!(crate::OUT_F64) = out; set_result(blob); n as i32 }
+        Ok(n) => { *(&raw mut crate::OUT_F64) = out; set_result(blob); n as i32 }
         Err(e) => fail(e),
     }
-}
+}}

@@ -39,7 +39,7 @@ pub(crate) fn js_num_push(out: &mut String, v: f64) {
     // 【変更 0.9771】桁の数は「元に戻る最も短い桁」(Rust の {:e})、桁そのものはその桁数で値にいちばん近いもの ({:.*e} は正しく丸める)。
     // ECMAScript の Number::toString はこの 2 つを求める。0.9741〜0.9761 は Rust の {} と {:e} の桁をそのまま使い、桁数は同じでも
     // いちばん近い桁でないことがあった (例 879.5320434570312 を 879.5320434570313 と書く)
-    let short = format!("{:e}", a);
+    let short = format!("{a:e}");
     let k0 = short.split_once('e').unwrap().0.bytes().filter(|c| c.is_ascii_digit()).count();
     let e = format!("{:.*e}", k0.saturating_sub(1), a);
     let (m, x) = e.split_once('e').unwrap();
@@ -150,7 +150,7 @@ pub(crate) type FxMap<K, V> = std::collections::HashMap<K, V, std::hash::BuildHa
 pub(crate) fn ja_int(n: u64) -> String {
     let s = n.to_string();
     let mut out = String::new();
-    for (i, c) in s.chars().enumerate() { if i > 0 && (s.len() - i) % 3 == 0 { out.push(','); } out.push(c); }
+    for (i, c) in s.chars().enumerate() { if i > 0 && (s.len() - i).is_multiple_of(3) { out.push(','); } out.push(c); }
     out
 }
 
@@ -481,12 +481,12 @@ fn merge_high<T: Copy>(a: &mut [T], st: &mut Ts, base_a: usize, len_a0: usize, b
     }
 }
 /// 【追加 0.11055】答え合わせ用: f64 の並び (ptr, n) の番号 0..n を (i, j) => v[i] − v[j] で並べ替え、OUT_F64 に番号を
-#[no_mangle]
-pub unsafe extern "C" fn js_sort_check(ptr: *const f64, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn js_sort_check(ptr: *const f64, n: usize) { unsafe {
     let v = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
     let mut idx: Vec<usize> = (0..n).collect();
     js_sort_by(&mut idx, |i, j| v[i] - v[j]);
-    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let o = &mut *(&raw mut crate::OUT_F64);
     o.clear();
     o.extend(idx.iter().map(|&i| i as f64));
-}
+}}

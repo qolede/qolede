@@ -42,7 +42,7 @@ pub(crate) fn js_num(v: f64) -> String {
     if v == 0.0 { return "0".into(); }
     // 最短の桁 d.ddde±x。同じ桁数で元に戻る数が 2 つあるときは近い方 (同じ近さなら偶数) を選ぶのが JS の決まりなので、その桁数で
     // 丸め直す (Rust の最短は真ん中で上に丸めることがある: 598798916776698.25 → …698.3、JS は …698.2)。元に戻らなければ最短のまま
-    let short = format!("{:e}", v);
+    let short = format!("{v:e}");
     let k0 = short.split('e').next().unwrap_or("").chars().filter(|c| c.is_ascii_digit()).count();
     let exact = format!("{:.*e}", k0.saturating_sub(1), v);
     let e = if exact.parse::<f64>().ok() == Some(v) { exact } else { short };
@@ -93,7 +93,7 @@ fn date_time(day: u32, ms: u32) -> String {
     let mut s = String::new();
     for _ in ys.len()..4 { s.push('0'); }   // JS の String(年).padStart(4, '0') (負の年も同じ)
     s.push_str(&ys);
-    s.push_str(&format!("-{:02}-{:02}", m, d));
+    s.push_str(&format!("-{m:02}-{d:02}"));
     if ms != 0 { s.push_str(&format!(" {:02}:{:02}:{:02}", tod / 3_600_000, tod / 60_000 % 60, tod / 1000 % 60)); }
     s
 }
@@ -111,11 +111,11 @@ fn currency(v: i64) -> String {
 ///  [16] から項目ごとに 10: [名前の始め, 名前の終わり, 型の文字 (位置, 長さ), 長さ, 小数の桁, 行の中の場所, 値なしのビット (-1), 長さのビット (-1),
 ///  型の番号 (dbf_rows・dbf_text_bytes に渡す。大文字の ASCII、ほかは 0)]
 pub const HEAD: usize = 16;
-#[no_mangle]
-pub unsafe extern "C" fn dbf_head(data: *const u8, len: usize) -> u32 {   // ヘッダーを読む (結果の並びは上の説明)
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dbf_head(data: *const u8, len: usize) -> u32 { unsafe {   // ヘッダーを読む (結果の並びは上の説明)
     let h = bytes(data, len);
     text_clear();
-    let fail = |why: &str| { let (a, b) = text_push(why); unsafe { OUT_F64 = vec![1.0, a, b]; } 0 };
+    let fail = |why: &str| { let (a, b) = text_push(why); OUT_F64 = vec![1.0, a, b]; 0 };
     if h.len() < 32 { return fail(".dbf のヘッダーが短すぎます"); }
     let version = h[0];
     let records = u32le(h, 4);
@@ -172,15 +172,15 @@ pub unsafe extern "C" fn dbf_head(data: *const u8, len: usize) -> u32 {   // ヘ
     let (ua, ub) = text_push(&updated);
     out[..HEAD].copy_from_slice(&[0.0, 0.0, 0.0, version as f64, records as f64, header_len as f64, record_len as f64, h[29] as f64, vfp as u8 as f64,
         hidden as f64, memo as u8 as f64, nulls.map_or(-1.0, |n| n.0 as f64), nulls.map_or(0.0, |n| n.1 as f64), nf as f64, ua, ub]);
-    unsafe { OUT_F64 = out; }
+    OUT_F64 = out;
     0
-}
+}}
 
 /// 文字コードを推し量る見本から、文字の項目 (C・V) の所だけを抜き出す (整数・実数・日時などの 2 進の値で UTF-8 を Shift_JIS と
 /// 推し量らないように)。fields は項目ごとに i32 が 5 つ (dbf_rows と同じ)、hidden は隠しの項目の数。
 /// 1 = 抜き出すまでもない (文字の項目が無い・全部が文字の項目)。0 = 抜き出した (RESULT)。項目の後ろに空白を 1 つ置く
-#[no_mangle]
-pub unsafe extern "C" fn dbf_text_bytes(rows: *const u8, len: usize, record_len: usize, fields: *const i32, nf: usize, hidden: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dbf_text_bytes(rows: *const u8, len: usize, record_len: usize, fields: *const i32, nf: usize, hidden: usize) -> u32 { unsafe {
     let r = bytes(rows, len);
     let fs: &[i32] = if nf == 0 { &[] } else { std::slice::from_raw_parts(fields, 5 * nf) };
     let tf: Vec<(usize, usize)> = (0..nf).filter(|&k| fs[5 * k] == b'C' as i32 || fs[5 * k] == b'V' as i32).map(|k| (fs[5 * k + 1] as usize, fs[5 * k + 2] as usize)).collect();
@@ -203,7 +203,7 @@ pub unsafe extern "C" fn dbf_text_bytes(rows: *const u8, len: usize, record_len:
     out.truncate(p);
     set_result(out);
     0
-}
+}}
 
 /// メモのファイル (.dbt・.fpt) の i 番目の中身 (位置の範囲)。無い・読めない番号は None (dbfread の memo.py と同じ決まり)。
 /// .fpt (kind 1): 見出しの 6〜7 バイト目が区画の大きさ (大きい方が先)、区画ごとに 種類 4 バイト・長さ 4 バイト (大きい方が先) と中身。
@@ -251,9 +251,9 @@ fn memo_index(b: &[u8]) -> u128 {
 /// nulls_off < 0 なら VFP の値なしの印は無い。memo_kind はメモのファイル (0 なし・1 .fpt・2 .dbt)、version は表の版 (.dbt の読み方)。
 /// ascii は文字コードが ASCII と同じ字になるか (ASCII だけの文字の値は字にする手間を省く)。
 /// OUT_I32: 行ごとに [削除の印] と、項目ごとに [種類 (K_*), a, b]。作った文は OUT_TEXT (呼ぶたびに空にする)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn dbf_rows(data: *const u8, len: usize, start: usize, record_len: usize, count: usize, fields: *const i32, nf: usize,
-                                  nulls_off: i32, nulls_len: i32, vfp: u32, memo: *const u8, memo_len: usize, memo_kind: u32, version: u32, ascii: u32) -> u32 {
+                                  nulls_off: i32, nulls_len: i32, vfp: u32, memo: *const u8, memo_len: usize, memo_kind: u32, version: u32, ascii: u32) -> u32 { unsafe {
     let d = bytes(data, len);
     let m = bytes(memo, memo_len);
     let fs: &[i32] = if nf == 0 { &[] } else { std::slice::from_raw_parts(fields, 5 * nf) };
@@ -343,7 +343,7 @@ pub unsafe extern "C" fn dbf_rows(data: *const u8, len: usize, start: usize, rec
                     let s = if n == 4 { u32le(b, 0).to_string() } else {
                         match clean(&mut buf) { Some((x, y)) => b[x..y].iter().map(|&c| c as char).collect(), None => buf.iter().map(|&c| c as char).collect() }
                     };
-                    if s.is_empty() || s == "0" { [K_EMPTY, 0, 0] } else { text(&format!("(メモ {})", s)) }
+                    if s.is_empty() || s == "0" { [K_EMPTY, 0, 0] } else { text(&format!("(メモ {s})")) }
                 }
                 _ => match ascii_end() {
                     Some(te) => { let (x, y) = trim(&b[..te]); if x == y { [K_EMPTY, 0, 0] } else { [K_LATIN1, a0 + x as i32, a0 + y as i32] } }
@@ -353,6 +353,6 @@ pub unsafe extern "C" fn dbf_rows(data: *const u8, len: usize, start: usize, rec
             out.extend_from_slice(&r);
         }
     }
-    unsafe { OUT_I32 = out; }
+    OUT_I32 = out;
     0
-}
+}}

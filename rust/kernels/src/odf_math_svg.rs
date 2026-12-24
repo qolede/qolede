@@ -87,8 +87,8 @@ fn extent(m: &N, depth: usize) -> Ext {   // 要素 m の高さ・幅の見積�
 }
 
 /// mode 0: mathString(木)、mode 1: mathSvg(木, w, hgt)。結果は UTF-16 の文字 (RESULT)
-#[no_mangle]
-pub unsafe extern "C" fn odf_math_svg(tp: *const u16, tn: usize, mode: u32, w: f64, hgt: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn odf_math_svg(tp: *const u16, tn: usize, mode: u32, w: f64, hgt: f64) -> i32 { unsafe {
     let Some(m) = parse(slice(tp, tn)) else { return -1 };
     let mut o: Vec<u16> = Vec::new();
     if mode == 0 { math_string(&mut o, &m); }
@@ -110,4 +110,4 @@ pub unsafe extern "C" fn odf_math_svg(tp: *const u16, tn: usize, mode: u32, w: f
     }
     set_result(o.iter().flat_map(|c| c.to_le_bytes()).collect());
     0
-}
+}}

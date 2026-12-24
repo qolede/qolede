@@ -151,7 +151,7 @@ fn mp_sheet(b: &[u8], cap: usize) -> Sheet<'_> {
         let (mut at, end) = (p + 6, (p + u16_at(b, p + 2)).min(b.len()));
         while at + 6 <= end {
             let (n, r) = (u16_at(b, at), u16_at(b, at + 2));
-            for (c, e) in b[at + 6..end].chunks_exact(5).take(n.min(COLS)).enumerate() {
+            for (c, e) in b[at + 6..end].as_chunks::<5>().0.iter().take(n.min(COLS)).enumerate() {
                 let cell = if u16_at(e, 0) == 0 { None } else { cells.get(&e[2]).and_then(|q| mp_cell(b, (q + u16_at(e, 0)).checked_sub(4)?)) };
                 let line = [e[4] & 15, e[4] >> 4, e[3] & 15, e[3] >> 4].map(|v| match v { 0 => 0, 1 => 1, _ => 3 });
                 let blank = matches!(cell, None | Some((Val::Blank, ..)));
@@ -170,12 +170,12 @@ pub(crate) fn kind(b: &[u8]) -> i32 {
     if b.starts_with(b"DOC\0") && b.get(128..135) == Some(b"SNS.JEX") { 1 } else if b.starts_with(&[0x0C, 0xEF, 0x4D, 0x50]) { 2 } else { 0 }
 }
 /// kind を JS から呼ぶ口 (先頭の 135 バイトがあれば足りる)
-#[no_mangle]
-pub unsafe extern "C" fn jac_kind(p: *const u8, n: usize) -> i32 { kind(bytes(p, n)) }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jac_kind(p: *const u8, n: usize) -> i32 { unsafe { kind(bytes(p, n)) }}
 
 /// 古い三四郎のワークシートを読む。cap: セルの数の上限。結果 (JSON) は lotus_book と同じ形。0 = 読めた、1 = この形ではない
-#[no_mangle]
-pub unsafe extern "C" fn jac_book(p: *const u8, n: usize, cap: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jac_book(p: *const u8, n: usize, cap: usize) -> i32 { unsafe {
     let b = bytes(p, n);
     let body;
     let sh = match kind(b) {
@@ -210,4 +210,4 @@ pub unsafe extern "C" fn jac_book(p: *const u8, n: usize, cap: usize) -> i32 {
     j.raw("]").k("fonts").raw("[]}");
     set_result(j.s.into_bytes());
     0
-}
+}}

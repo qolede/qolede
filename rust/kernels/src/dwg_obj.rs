@@ -13,19 +13,19 @@ static mut MTEXT_TYPES: Vec<i32> = Vec::new();
 pub(crate) static mut REC: [f64; 64] = [0.0; 64];
 
 pub(crate) fn data<'a>() -> &'a [u8] { unsafe { let (p, n) = DATA; bytes(p, n) } }   // 置いてあるオブジェクトの区画
-pub(crate) fn rec() -> &'static mut [f64; 64] { unsafe { &mut *std::ptr::addr_of_mut!(REC) } }   // 静的な REC を返す
+pub(crate) fn rec() -> &'static mut [f64; 64] { unsafe { &mut *(&raw mut REC) } }   // 静的な REC を返す
 
-#[no_mangle]
-pub extern "C" fn dwg_rec_ptr() -> *const f64 { std::ptr::addr_of!(REC) as *const f64 }   // 記録 REC の位置
+#[unsafe(no_mangle)]
+pub extern "C" fn dwg_rec_ptr() -> *const f64 { (&raw const REC).cast::<f64>() }   // 記録 REC の位置
 /// オブジェクトの区画を置く (受け皿は JS が alloc8 でもらい、読み終えるまで持つ)
-#[no_mangle]
-pub unsafe extern "C" fn dwg_obj_set(p: *const u8, n: usize) { DATA = (p, n); }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dwg_obj_set(p: *const u8, n: usize) { unsafe { DATA = (p, n); }}
 /// 拡張データを控える型 (クラス番号を寄せた後に MTEXT = 44 になる生の型の番号) を置く
-#[no_mangle]
-pub unsafe extern "C" fn dwg_obj_mtext_types(p: *const i32, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dwg_obj_mtext_types(p: *const i32, n: usize) { unsafe {
     MTEXT_TYPES = if n == 0 { Vec::new() } else { std::slice::from_raw_parts(p, n).to_vec() };
-}
-fn wants_eed(t: i32) -> bool { unsafe { (*std::ptr::addr_of!(MTEXT_TYPES)).contains(&t) } }   // 拡張データを控える型か
+}}
+fn wants_eed(t: i32) -> bool { unsafe { (*(&raw const MTEXT_TYPES)).contains(&t) } }   // 拡張データを控える型か
 
 /// ハンドルを rec[at..at+5] に置く: code, 値 (2^53 未満ならそのまま、ほかは -1), 値を 40 ビットずつ 3 つに分けたもの (上から)
 pub(crate) fn put_h(at: usize, h: Option<HRef>) {
@@ -120,7 +120,7 @@ fn eed_decode(b: &[u8], ver: i32, out: &mut Vec<u8>, n: &mut i32) {
 
 /// 【追加 0.10962】置いたデータの pos バイト目から len バイトを拡張データの塊 1 つとして項目にする (試験と、塊だけを持つ所のため)。
 /// REC 8 = 項目の数。RESULT = 項目 (eed_decode と同じ形)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn dwg_eed_decode(pos: f64, len: f64, ver: i32) -> i32 {
     let d = data();
     let (a, e) = (pos as usize, ((pos + len) as usize).min(d.len()));
@@ -137,7 +137,7 @@ pub extern "C" fn dwg_eed_decode(pos: f64, len: f64, ver: i32) -> i32 {
 ///   1 型 (生の番号)・2 読み手の始まり・3 読み手の終わり・4 読み手の今の位置・5 start (mode 2 は NaN)・6 ds (mode 0 は 0、mode 2 は NaN)
 ///   7 文字の読み手の有無・8 その始まり・9 終わり・10 ハンドルの読み手の有無・11 始まり・12 終わり
 ///   13〜17 自己ハンドル (mode 2)・18 拡張データの項目の数 (mode 2 で控えるとき。ほかは -1。中身は RESULT、eed_decode の形)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn dwg_obj_open(offset: f64, mode: i32) -> i32 {
     match obj_open(offset as i64, mode) { Ok(()) => 0, Err(e) => e }
 }
@@ -233,7 +233,7 @@ fn obj_open(offset: i64, mode: i32) -> R<()> {   // dwg_obj_open の中身
 ///   9 代理図形のバイト数 (-1 = 無し)・10 mode・11 反応の数・12 外部辞書なし・13 画層が ByLayer の線種・14 リンクなし・15 色
 ///   16 実 RGB (NaN = 無し)・17 色見本あり・18 透明度 (NaN = 無し)・19 線種の尺度・20 線種・21 印刷スタイル・22 材質・23 影・24 表示の数
 ///   25 非表示・26 線幅。RESULT は代理図形のバイトの後に拡張データ (0.10962 から項目。eed_decode の形)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn dwg_ent_head(pos: f64, end: f64, ver: i32, flags: i32, gfx_max: f64) -> i32 {
     match ent_head(pos as i64, end as i64, ver, flags, gfx_max) { Ok(()) => 0, Err(e) => e }
 }
@@ -297,15 +297,15 @@ fn ent_head(pos: i64, end: i64, v: i32, flags: i32, gfx_max: f64) -> R<()> {   /
 /// a: [mode, 反応の数, 外部辞書なし, 画層が ByLayer の線種, リンクなし, 色見本あり, 線種, 材質, 影, 印刷スタイル, 表示の数]。REC:
 ///   1 読み終えた位置 (止まったときは止まった位置)・2 読めた所の印 (1 所有者、2 リンクの所に来た、4 前、8 次、16 色見本、32 全部)
 ///   3 所有者・8 画層・13 線種 (無ければ code -1)・18 前・23 次・28 色見本 (それぞれ 5 つ)
-#[no_mangle]
-pub unsafe extern "C" fn dwg_ent_handles(pos: f64, end: f64, ver: i32, a: *const f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dwg_ent_handles(pos: f64, end: f64, ver: i32, a: *const f64) -> i32 { unsafe {
     let a = std::slice::from_raw_parts(a, 11);
     let mut r = Bits::new(data(), pos as i64, end as i64);
     let res = ent_handles(&mut r, ver, a);
     let o = rec();
     o[1] = r.pos as f64;
     match res { Ok(()) => 0, Err(e) => e }
-}
+}}
 fn ent_handles(r: &mut Bits, v: i32, a: &[f64]) -> R<()> {   // dwg_ent_handles の中身
     let o = rec();
     let (mode, reac, xdic_missing, by_layer_lt, no_links, has_book) = (a[0] as i32, a[1] as i64, a[2] != 0.0, a[3] != 0.0, a[4] != 0.0, a[5] != 0.0);
@@ -346,7 +346,7 @@ fn ent_handles(r: &mut Bits, v: i32, a: &[f64]) -> R<()> {   // dwg_ent_handles 
 /// flags: 1 = 大きさ (ds) は読み済み、2 = 自己ハンドルと拡張データは読み済み。R13・R14 は自己ハンドルの後に大きさ (RL)、
 /// R2004 より前は外部辞書の有無のビットが無い。REC: 1 読み終えた位置 (止まったときも)、2 ds (読んだときだけ。読まなければ NaN)、
 /// 3 反応の数、4 外部辞書なし (0 / 1)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn dwg_obj_tbl_head(pos: f64, end: f64, ver: i32, flags: i32) -> i32 {
     let mut r = Bits::new(data(), pos as i64, end as i64);
     let st = tbl_head(&mut r, ver, flags).map(|(reac, xdm)| { let o = rec(); o[3] = reac as f64; o[4] = xdm as i32 as f64; });

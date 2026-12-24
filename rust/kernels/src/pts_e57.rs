@@ -9,7 +9,7 @@ use crate::pts::{s as sampler, to_i32};
 use crate::jsnum::js_round;
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_sin(x: f64) -> f64;   // Math.sin
     fn js_cos(x: f64) -> f64;   // Math.cos
 }
@@ -97,7 +97,7 @@ impl Scan {
         while r < n {
             let at = r;
             r = r.saturating_add(step);
-            if let Some(j) = self.ix[7] { if self.st[j].value(at) != 0.0 { *invalid += 1.0; continue; } }
+            if let Some(j) = self.ix[7] && self.st[j].value(at) != 0.0 { *invalid += 1.0; continue; }
             let g = |c: usize| self.ix[c].map_or(0.0, |j| self.st[j].value(at));
             let (mut x, mut y, mut z) = (g(0), g(1), g(2));
             if !self.cart {   // 球座標 (距離・方位・仰角)
@@ -124,11 +124,11 @@ impl Scan {
 ///   [29..] 項目ごとの [種類 (0 単精度・1 倍精度・2 整数), ビット, 最小, 最大, 倍率, 足す数, 倍率つきか]
 /// # Safety
 /// d は n 個の f64
-#[no_mangle]
-pub unsafe extern "C" fn pe_scan(d: *const f64, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pe_scan(d: *const f64, n: usize) { unsafe {
     let d = std::slice::from_raw_parts(d, n);
     let m = d[0] as usize;
-    let st: Vec<Stream> = d[29..29 + m * 7].chunks_exact(7).map(|f| Stream {
+    let st: Vec<Stream> = d[29..29 + m * 7].as_chunks::<7>().0.iter().map(|f| Stream {
         kind: f[0] as u32, bits: f[1] as u32, min: f[2], max: f[3], scale: f[4], offset: f[5], scaled: f[6] != 0.0,
         acc: 0, nb: 0, keep: Vec::new(), vals: Vec::new(),
     }).collect();
@@ -144,14 +144,14 @@ pub unsafe extern "C" fn pe_scan(d: *const f64, n: usize) {
     s.k = d[3];
     s.sc = Some(Scan { st, ix, cart: d[1] != 0.0, q: if d[12] != 0.0 { Some([d[13], d[14], d[15], d[16]]) } else { None }, t: [d[17], d[18], d[19]],
         cl, cmax, count: d[2], emitted: 0.0, buf: Vec::new() });
-}
+}}
 
 /// 続きのバイトを受けて、そろった組を点にする。戻り: 0 = 渡した分を読み終えた (続きが要る)、1 = 走査の点がそろった、
 /// 2 = 全部の項目が同じ値 (中身が無い) なので pe_const で並べる、3 = 組の本数が項目の数と合わない (pe_state(3) が本数)、4 = 組の見出しが組の長さの外
 /// # Safety
 /// b は n バイト
-#[no_mangle]
-pub unsafe extern "C" fn pe_feed(b: *const u8, n: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pe_feed(b: *const u8, n: usize) -> u32 { unsafe {
     let s = p();
     let (k, idx, invalid) = (s.k, &mut s.idx, &mut s.invalid);
     let Some(sc) = s.sc.as_mut() else { return 1 };
@@ -187,11 +187,11 @@ pub unsafe extern "C" fn pe_feed(b: *const u8, n: usize) -> u32 {
     buf.drain(..off);
     sc.buf = buf;
     if sc.emitted < sc.count { 0 } else { 1 }
-}
+}}
 
 /// 全部の項目が同じ値の走査: 間引きで捨てる点は番号だけ進め、取る点を lot 個まで並べる。まだ残っていれば 1、並べ終われば 0
 /// (宣言の点の数だけの配列は作らない。lot ごとに JS が中止と進み具合を見る)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn pe_const(lot: f64) -> u32 {
     let s = p();
     let k = s.k;
@@ -212,7 +212,7 @@ pub extern "C" fn pe_const(lot: f64) -> u32 {
 }
 
 /// 0 = 読んだ点の通しの数 (走査をまたぐ)、1 = 無効の印の付いた点の数、2 = 今の走査で読んだ点の数、3 = 合わなかった組の本数 (pe_feed が 3 を返したとき)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn pe_state(i: u32) -> f64 {
     let s = p();
     match i { 0 => s.idx, 1 => s.invalid, 3 => s.bad, _ => s.sc.as_ref().map_or(0.0, |c| c.emitted) }

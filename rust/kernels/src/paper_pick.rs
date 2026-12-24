@@ -10,7 +10,7 @@ use crate::spec_tables::{upper, w};
 use crate::OUT_F64;
 
 /// 広がり bw × bh に一番近い A 判 (用紙から長い辺 40・短い辺 20 mm の余白を引いた大きさと比べる)。OUT_F64 に [幅, 高さ] (横長なら横、縦長なら縦)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn paper_size_of(bw: f64, bh: f64) {
     let (l, s) = (js_max(bw, bh), crate::acis::js_min(bw, bh));
     let (mut best, mut p) = (f64::INFINITY, (420.0, 297.0));
@@ -22,7 +22,7 @@ pub extern "C" fn paper_size_of(bw: f64, bh: f64) {
 }
 /// 用紙全体のビューポート (AutoCAD が用紙空間に自動で作り、用紙をそのまま映す) か。モデルの側の中心・高さが用紙の側とほぼ同じ (大きさの ratio 倍まで。ratio が 0.2 以上のときは、少なくとも 1 まで)。
 /// m はモデルの側の中心 x, y・高さ、p は用紙の側の中心 x, y・幅・高さ。戻り値の印: 1 = 用紙全体、2 = 用紙の中心がちょうど 0,0 で高さが同じ (読めていない)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn viewport_is_sheet(mx: f64, my: f64, mh: f64, px: f64, py: f64, pw: f64, ph: f64, ratio: f64) -> i32 {
     let t = js_max(pw, ph) * ratio;
     let t = if ratio < 0.2 { t } else { js_max(1.0, t) };
@@ -31,8 +31,8 @@ pub extern "C" fn viewport_is_sheet(mx: f64, my: f64, mh: f64, px: f64, py: f64,
 }
 /// 図枠のブロックの番号 (無ければ -1)。形: [数, (名前, 図枠にしてよいか (使われていず、図形がある))…]。
 /// 決まった名前 (A0WAKU〜A4WAKU・A0〜A4) を先に、無ければ TITLE・BORDER・FRAME・WAKU・図枠を含む名前 (* で始まるものは除く)
-#[no_mangle]
-pub unsafe extern "C" fn title_block(pool: *const u16, pn: usize, shape: *const f64, sn: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn title_block(pool: *const u16, pn: usize, shape: *const f64, sn: usize) -> i32 { unsafe {
     let mut r = Rd { shape: std::slice::from_raw_parts(shape, sn), pool: if pn == 0 { &[] } else { std::slice::from_raw_parts(pool, pn) }, i: 0, at: 0 };
     let v: Vec<(&[u16], bool)> = (0..r.cnt()).map(|_| (r.s(), r.num() != 0.0)).collect();
     for n in ["A0WAKU", "A1WAKU", "A2WAKU", "A3WAKU", "A4WAKU", "A0", "A1", "A2", "A3", "A4"] {
@@ -41,12 +41,12 @@ pub unsafe extern "C" fn title_block(pool: *const u16, pn: usize, shape: *const 
     }
     let keys = ["TITLE", "BORDER", "FRAME", "WAKU", "図枠"].map(w);
     v.iter().position(|x| x.1 && x.0.first() != Some(&0x2A) && { let u = upper(x.0); keys.iter().any(|k| u.windows(k.len()).any(|q| q == &k[..])) }).map_or(-1, |i| i as i32)
-}
+}}
 
 /// ひと続きの表の行の列の境目をそろえる。a は行ごとに [セルの数 (欄の無い行は -1), 左端, (幅)…]。
 /// OUT_F64 に、そろえるときは行ごとに [分けた後のセルの数 (欄の無い行は -1), (元のセルの番号, 何番目の切れ端か (分けないセルは -1), 幅)…]。境目がばらばらな表 (200 を超える) は空
-#[no_mangle]
-pub unsafe extern "C" fn table_align(a: *const f64, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn table_align(a: *const f64, n: usize) { unsafe {
     let a = if n == 0 { &[][..] } else { std::slice::from_raw_parts(a, n) };
     let mut rows: Vec<Option<(f64, &[f64])>> = Vec::new();
     let mut i = 0;
@@ -80,4 +80,4 @@ pub unsafe extern "C" fn table_align(a: *const f64, n: usize) {
         }
     }
     OUT_F64 = o;
-}
+}}

@@ -34,7 +34,7 @@ impl Shape { fn group(&self) -> Option<u32> { match self { Shape::Line { g, .. }
 /// 失敗 (UserError か FormatError と知らせの文)
 type Fail = (&'static str, String);
 fn jwc_unsupported(at: f64, field: &str, why: &str) -> Fail { ("UserError", format!("対応していない作りの JWC です ({}、{} バイト目: {})", field, js_num_str(at), why)) }   // 対応していない作りの JWC の誤り (UserError と知らせの文)
-fn jwk_bad(at: usize, why: &str) -> Fail { ("UserError", format!("対応していない作りの JWK です ({} バイト目: {})", at, why)) }   // 対応していない作りの JWK の誤り (UserError と知らせの文)
+fn jwk_bad(at: usize, why: &str) -> Fail { ("UserError", format!("対応していない作りの JWK です ({at} バイト目: {why})")) }   // 対応していない作りの JWK の誤り (UserError と知らせの文)
 
 /// 記録の線種のバイトを描く線種の番号にする (jwcStyle: 1〜9・11〜19 はそのまま、ほかは下位 4 ビットで 0 は実線)
 fn jwc_style(b: u32) -> u32 { if (1..=9).contains(&b) || (11..=19).contains(&b) { b } else if b & 0x0F != 0 { b & 0x0F } else { 1 } }
@@ -227,7 +227,7 @@ fn jwk_records(u8: &[u8], pool_max: f64, records_max: f64, text_bytes: u32, warn
     for i in 0..lines {
         let at = lines_at + i * 22;
         let (x1, y1, x2, y2) = (f32(at), f32(at + 4), f32(at + 8), f32(at + 12));
-        if !fin(&[x1, y1, x2, y2]) { warns.push((format!("JWK の線 ({} バイト目)", at), "座標が数でない".into())); continue; }
+        if !fin(&[x1, y1, x2, y2]) { warns.push((format!("JWK の線 ({at} バイト目)"), "座標が数でない".into())); continue; }
         out.push(Rec::Line { x1, y1, x2, y2, st: stroke(at + 16) });
     }
     let angle = |at: usize| i32::from_le_bytes([u8[at], u8[at + 1], u8[at + 2], u8[at + 3]]) as f64 / 65536.0;
@@ -237,7 +237,7 @@ fn jwk_records(u8: &[u8], pool_max: f64, records_max: f64, text_bytes: u32, warn
         let (cx, cy, r, fl) = (f32(at), f32(at + 4), f32(at + 8), u16at(at + 12));
         if !fin(&[cx, cy, r]) || !(r > 0.0) || fl == 0 {
             let why = if !fin(&[cx, cy, r]) { "座標が数でない" } else if r > 0.0 { "扁平率が 0" } else { "半径が正でない" };
-            warns.push((format!("JWK の円弧 ({} バイト目)", at), why.into()));
+            warns.push((format!("JWK の円弧 ({at} バイト目)"), why.into()));
             continue;
         }
         let (s0, e0, t0) = (angle(at + 14), angle(at + 18), angle(at + 22));
@@ -249,7 +249,7 @@ fn jwk_records(u8: &[u8], pool_max: f64, records_max: f64, text_bytes: u32, warn
     for i in 0..points {
         let at = points_at + i * 12;
         let (x, y) = (f32(at), f32(at + 4));
-        if !fin(&[x, y]) { warns.push((format!("JWK の点 ({} バイト目)", at), "座標が数でない".into())); continue; }
+        if !fin(&[x, y]) { warns.push((format!("JWK の点 ({at} バイト目)"), "座標が数でない".into())); continue; }
         out.push(Rec::Point { x, y, g: (u8[at + 8] >> 4) as u32, l: (u8[at + 8] & 15) as u32, color: u8[at + 9] as u32 });
     }
     // 文字の番地は DOS の far ポインタ。1 つ目の文字が置き場の先頭。番地が合わないときは置き場の頭から NUL で区切って順に
@@ -265,7 +265,7 @@ fn jwk_records(u8: &[u8], pool_max: f64, records_max: f64, text_bytes: u32, warn
         let lim = (pool_at + pool_len).min(s_at + text_bytes as usize + 1);
         let n = if lim > s_at { match u8[s_at..lim].iter().position(|&c| c == 0) { Some(n) => n, None => lim - s_at } } else { 0 };
         seq = rel + n + 1;
-        if !fin(&[x1, y1, x2, y2]) { warns.push((format!("JWK の文字 ({} バイト目)", at), "座標が数でない".into())); continue; }
+        if !fin(&[x1, y1, x2, y2]) { warns.push((format!("JWK の文字 ({at} バイト目)"), "座標が数でない".into())); continue; }
         let lay = u8[at + 21];
         let content = if n > 0 { u16s(&sjis_decode(&u8[s_at..s_at + n])) } else { Vec::new() };
         out.push(Rec::Text { x1, y1, x2, y2, g: (lay >> 4) as u32, l: (lay & 15) as u32, preset: u8[at + 20] as usize, content, bytes: n });
@@ -338,8 +338,8 @@ fn emit(o: &mut JwcOut, shapes: &[Shape]) {
 /// JWC (kind 0) か JWK (kind 1) を読んで図形の並びにする。結果は RESULT (JSON)・OUT_F64 (図形の並び)・OUT_TEXT (文字列)。
 /// JSON: err?・warns・profile・paper・sheet (用紙に並べる大きさ)・paperName・groups (使うグループの [番号, 名前, 縮尺])・
 ///   keys・props・lay (keys ごとの [見せる, 表示のみ])・jwk? (名前・添え書き・縮尺・余り)
-#[no_mangle]
-pub unsafe extern "C" fn jwc_doc(data: *const u8, len: usize, kind: u32, pool_max: f64, records_max: f64, text_bytes: u32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jwc_doc(data: *const u8, len: usize, kind: u32, pool_max: f64, records_max: f64, text_bytes: u32) { unsafe {
     let u8 = bytes(data, len);
     crate::text_clear();
     let mut warns: Vec<(String, String)> = Vec::new();
@@ -368,10 +368,10 @@ pub unsafe extern "C" fn jwc_doc(data: *const u8, len: usize, kind: u32, pool_ma
             emit(&mut o, &shapes);
             j.k("profile").str(h.profile).k("paper").num(h.paper);
             match paper_size(h.paper) { Some((w, hh, _)) => { j.k("sheet").raw("[").num(w).raw(",").num(hh).raw("]"); } None => { j.k("sheet").raw("null"); } }
-            j.k("paperName").str(paper_size(h.paper).or_else(|| paper_large(h.paper)).map(|p| p.2).unwrap_or(""));
+            j.k("paperName").str(paper_size(h.paper).or_else(|| paper_large(h.paper)).map_or("", |p| p.2));
             // 使うグループ (仮点を除く図形のあるもの、番号の順)
             let mut used = [false; 16];
-            for s in &shapes { if let Some(g) = s.group() { if (g as usize) < 16 { used[g as usize] = true; } } }
+            for s in &shapes { if let Some(g) = s.group() && (g as usize) < 16 { used[g as usize] = true; } }
             j.k("groups").raw("[");
             for g in 0..16 { if used[g] { j.sep().raw("[").num(g as f64).raw(",").str(js_trim(&String::from_utf16_lossy(&h.gnames[g]))).raw(",").num(h.scales[g]).raw("]"); } }
             j.raw("]");
@@ -395,4 +395,4 @@ pub unsafe extern "C" fn jwc_doc(data: *const u8, len: usize, kind: u32, pool_ma
     j.raw("}");
     crate::set_result(j.s.into_bytes());
     crate::OUT_F64 = ops;
-}
+}}

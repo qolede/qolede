@@ -87,9 +87,9 @@ fn w6_entry(n: u8, cjk: bool) -> Option<(i32, u16)> {
         match n { 111 => return Some((2, 0x4A4F)), 112 => return Some((2, 0x4A50)), 113..=116 => return Some((2, 0)), _ => {} }
     }
     Some(match n {
-        2 => (2, 0), 3 => (-1, 0), 4 => (1, 0), 5 => (1, 0x2403), 6 | 7 | 8 => (1, 0), 9 => (1, 0x2407), 10 | 11 => (1, 0), 12 => (-1, 0),
+        2 => (2, 0), 3 => (-1, 0), 4 => (1, 0), 5 => (1, 0x2403), 6..=8 => (1, 0), 9 => (1, 0x2407), 10 | 11 => (1, 0), 12 => (-1, 0),
         13 | 14 => (1, 0), 15 => (-1, 0), 16 => (2, 0x840E), 17 => (2, 0x840F), 18 => (2, 0), 19 => (2, 0x8411), 20 => (4, 0x6412), 21 => (2, 0xA413),
-        22 => (2, 0xA414), 23 => (-1, 0), 24 => (1, 0x2416), 25 => (1, 0x2417), 26 | 27 | 28 => (2, 0), 29 => (1, 0), 30..=36 => (2, 0),
+        22 => (2, 0xA414), 23 => (-1, 0), 24 => (1, 0x2416), 25 => (1, 0x2417), 26..=28 => (2, 0), 29 => (1, 0), 30..=36 => (2, 0),
         37 => (1, 0), 38..=43 => (2, 0), 44 => (1, 0), 45..=49 => (2, 0), 50 | 51 => (1, 0), 52 => (-1, 0),
         65 => (1, 0x0800), 66 | 67 => (1, 0), 68 => (-1, 0x6A03), 69 => (2, 0), 70 => (4, 0), 71 => (1, 0), 72 => (2, 0), 73 => (3, 0), 74 => (-1, 0x6A09), 75 => (1, 0),
         80 => (2, 0x4A30), 81 | 82 => (-1, 0), 83 => (0, 0), 85 => (1, 0x0835), 86 => (1, 0x0836), 87 => (1, 0x0837), 88..=91 => (1, 0),
@@ -100,7 +100,7 @@ fn w6_entry(n: u8, cjk: bool) -> Option<(i32, u16)> {
         142 => (1, 0), 143 => (1, 0x300A), 144 => (2, 0x500B), 145 => (2, 0), 146 | 147 => (1, 0), 148 | 149 => (2, 0), 150 | 151 => (1, 0),
         152 => (1, 0), 153 => (1, 0x3014), 154 | 155 => (2, 0), 156 => (2, 0xB017), 157 => (2, 0xB018), 158 | 159 => (1, 0), 160 | 161 => (2, 0),
         162 => (1, 0), 164 => (2, 0xB01F), 165 => (2, 0xB020), 166 => (2, 0xB021), 167 => (2, 0xB022), 168 => (2, 0x9023), 169 => (2, 0x9024), 170 => (2, 0),
-        171 => (2, 0), 182 | 183 | 184 => (2, 0), 185 | 186 => (1, 0), 187 => (12, 0), 188 => (-2, 0), 189 => (2, 0x9407), 190 => (-2, 0xD608),
+        171 => (2, 0), 182..=184 => (2, 0), 185 | 186 => (1, 0), 187 => (12, 0), 188 => (-2, 0), 189 => (2, 0x9407), 190 => (-2, 0xD608),
         191 => (-1, 0xD609), 192 => (4, 0), 193 => (5, 0), 194 => (4, 0), 195 => (2, 0), 196 => (4, 0), 197 | 198 => (2, 0), 199 => (5, 0), 200 => (4, 0),
         _ => return None,
     })
@@ -160,13 +160,13 @@ fn sprms(b: &[u8], mut p: usize, end: usize, mode: u32, out: &mut Vec<(u16, usiz
 
 /// 書式の指定の並び (ptr〜ptr+len。JS はファイルの s〜e だけを写して渡す) を指図にする (mode: 1 = Word 6.0 / 95、2 を足すと
 /// 日本語などの Word 95)。指図の中のバイトの範囲はファイルの位置 (base = 写した所の頭の位置を足す) で返す
-#[no_mangle]
-pub unsafe extern "C" fn doc_sprm_ops(ptr: *const u8, len: usize, mode: u32, base: f64) -> i32 {
-    let out = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn doc_sprm_ops(ptr: *const u8, len: usize, mode: u32, base: f64) -> i32 { unsafe {
+    let out = &mut *(&raw mut crate::OUT_F64);
     out.clear();
     ops_into(bytes(ptr, len), 0, len, mode, base, out);
     0
-}
+}}
 
 /// b の lo〜hi の書式の指定を指図にして out に足す ([数, 指図 …])。範囲の位置は base + b の中の位置
 pub(crate) fn ops_into(b: &[u8], lo: usize, hi: usize, mode: u32, base: f64, out: &mut Vec<f64>) {
@@ -273,8 +273,8 @@ pub(crate) fn ops_into(b: &[u8], lo: usize, hi: usize, mode: u32, base: f64, out
 type Brc = [f64; 5];
 const NO_BRC: Brc = [0.0, 0.0, 0.0, 0.0, 0.0];
 
-#[no_mangle]
-pub unsafe extern "C" fn doc_tap(prm: *const f64, nprm: usize, data: *const u8, len: usize) -> i32 {   // 表の行の書式を読む (入力・出力・戻り値は上の説明)
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn doc_tap(prm: *const f64, nprm: usize, data: *const u8, len: usize) -> i32 { unsafe {   // 表の行の書式を読む (入力・出力・戻り値は上の説明)
     let p = std::slice::from_raw_parts(prm, nprm);
     let d = bytes(data, len);
     let base = p[0];
@@ -372,7 +372,7 @@ pub unsafe extern "C" fn doc_tap(prm: *const f64, nprm: usize, data: *const u8, 
             i += 1.0;
         }
     }
-    let out = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let out = &mut *(&raw mut crate::OUT_F64);
     out.clear();
     out.extend_from_slice(&[x.first().copied().unwrap_or(f64::NAN), cells.len() as f64, tb.is_some() as u8 as f64]);
     for b in tb.unwrap_or([NO_BRC; 6]) { out.extend_from_slice(&b); }
@@ -383,4 +383,4 @@ pub unsafe extern "C" fn doc_tap(prm: *const f64, nprm: usize, data: *const u8, 
         out.extend_from_slice(&[c.shd.0, c.shd.1]);
     }
     0
-}
+}}

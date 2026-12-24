@@ -20,14 +20,14 @@ fn read(bin: &[u8], a: &Acc, i: usize, k: usize) -> f32 {   // i 番目の要素
         5121 => { let v = bin[o] as f32; if a.norm { v / 255.0 } else { v } }
         5122 => { let v = i16::from_le_bytes([bin[o], bin[o + 1]]) as f32; if a.norm { (v / 32767.0).max(-1.0) } else { v } }
         5123 => { let v = u16::from_le_bytes([bin[o], bin[o + 1]]) as f32; if a.norm { v / 65535.0 } else { v } }
-        _ => { let v = u32::from_le_bytes([bin[o], bin[o + 1], bin[o + 2], bin[o + 3]]) as f32; v }
+        _ => {  u32::from_le_bytes([bin[o], bin[o + 1], bin[o + 2], bin[o + 3]]) as f32 }
     }
 }
 
 /// 属性の表 desc (u32 × 30 = 位置・回転・大きさ・不透明度・SH0 の 5 属性 × 6 個: at, stride, count, ctype, normalized, ncomp) と BIN から作る。
 /// 点が max 個を超えるなら step 個おき。返り: 0 できた、1 表の型・成分の数が正しくない、2 BIN に収まらない、3 点の数が属性でそろわない
-#[no_mangle]
-pub unsafe extern "C" fn gs_glb_build(bin: *const u8, len: usize, desc: *const u32, max: usize, sdesc: *const u32, sn: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gs_glb_build(bin: *const u8, len: usize, desc: *const u32, max: usize, sdesc: *const u32, sn: usize) -> u32 { unsafe {
     let b = bytes(bin, len);
     let d = std::slice::from_raw_parts(desc, 30);
     let want: [(usize, &[u32]); 5] = [(3, &[5126, 5120, 5121, 5122, 5123]), (4, &[5126, 5120, 5122]), (3, &[5126, 5121, 5123]), (1, &[5126, 5121, 5123]), (3, &[5126])];
@@ -82,4 +82,4 @@ pub unsafe extern "C" fn gs_glb_build(bin: *const u8, len: usize, desc: *const u
     crate::gs::set_out(out);
     if kk > 0 { crate::gs::set_sh(kk, sh); }
     0
-}
+}}

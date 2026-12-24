@@ -9,8 +9,8 @@ const ROW: usize = 32;
 /// data (len バイト) の頭から、印 (4 バイト) と印のビットの数だけのバイトの組を rows 組まで戻す。
 /// len がファイルの終わりでないときは、呼ぶ側が rows 組を読み切れるだけ渡す (1 組は 36 バイトまで)。
 /// 結果は戻した行 (32 × 組の数)、CONSUMED は読んだバイト数。prev はその場で書き換える
-#[no_mangle]
-pub unsafe extern "C" fn dcz_rows(data: *const u8, len: usize, rows: usize, prev: *mut u8) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dcz_rows(data: *const u8, len: usize, rows: usize, prev: *mut u8) -> u32 { unsafe {
     let s = bytes(data, len);
     let pv = std::slice::from_raw_parts_mut(prev, ROW);
     let mut row = [0u8; ROW];
@@ -35,4 +35,4 @@ pub unsafe extern "C" fn dcz_rows(data: *const u8, len: usize, rows: usize, prev
     CONSUMED = pos;
     set_result(out);
     0
-}
+}}

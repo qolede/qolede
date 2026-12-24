@@ -74,23 +74,23 @@ fn parse(u: &[u8]) -> Option<[f64; 11]> {   // JPEG 2000 の箱とコードス�
     Some([b(j2k), width, height, comps, bits, atp, levels, b(signed), b(sub), b(palette), enumcs])
 }
 /// Jpx.parse。JPEG 2000 なら 1 を返し、OUT_F64 = [j2k か, 幅, 高さ, 成分の数, ビット, コードストリームの位置, 段数, 符号付き, 間引き, 色の表, EnumCS]
-#[no_mangle]
-pub unsafe extern "C" fn jpx_parse(p: *const u8, n: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jpx_parse(p: *const u8, n: usize) -> i32 { unsafe {
     let u: &[u8] = if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) };
     match parse(u) { Some(v) => { OUT_F64 = v.to_vec(); 1 } None => { OUT_F64 = Vec::new(); 0 } }
-}
+}}
 
 /// Jpx.wrapPdf の中身 (長さ len) の前と後ろ。結果に [前][後ろ] を置き、前の長さを返す
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn jpx_pdf(w: f64, h: f64, len: f64) -> u32 {
     let (ws, hs, ls) = (crate::jsutil::js_num_str(w), crate::jsutil::js_num_str(h), crate::jsutil::js_num_str(len));
-    let content = format!("q {} 0 0 {} 0 0 cm /Im0 Do Q", ws, hs);
+    let content = format!("q {ws} 0 0 {hs} 0 0 cm /Im0 Do Q");
     let mut out: Vec<u8> = b"%PDF-1.5\n".to_vec();
     let mut xref: Vec<usize> = Vec::new();
     let objs = [
         "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
-        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>", ws, hs),
+        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {ws} {hs}] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>"),
         format!("<< /Length {} >>\nstream\n{}\nendstream", content.len(), content),
     ];
     for (i, o) in objs.iter().enumerate() {
@@ -98,13 +98,13 @@ pub extern "C" fn jpx_pdf(w: f64, h: f64, len: f64) -> u32 {
         out.extend(format!("{} 0 obj\n{}\nendobj\n", i + 1, o).bytes());
     }
     xref.push(out.len());
-    out.extend(format!("5 0 obj\n<< /Type /XObject /Subtype /Image /Width {} /Height {} /SMaskInData 1 /Filter /JPXDecode /Length {} >>\nstream\n", ws, hs, ls).bytes());
+    out.extend(format!("5 0 obj\n<< /Type /XObject /Subtype /Image /Width {ws} /Height {hs} /SMaskInData 1 /Filter /JPXDecode /Length {ls} >>\nstream\n").bytes());
     let head = out.len();
     // 中身の後ろ (位置は中身の長さだけ進める)
     let mut tail: Vec<u8> = b"\nendstream\nendobj\n".to_vec();
     let xref_at = head as f64 + len + tail.len() as f64;
     let mut x = String::from("xref\n0 6\n0000000000 65535 f \n");
-    for v in &xref { x += &format!("{:0>10} 00000 n \n", v); }
+    for v in &xref { x += &format!("{v:0>10} 00000 n \n"); }
     tail.extend(x.bytes());
     tail.extend(format!("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{}\n%%EOF\n", crate::jsutil::js_num_str(xref_at)).bytes());
     out.extend(tail);
@@ -121,8 +121,8 @@ fn clamp8(x: f64) -> u8 {
 }
 /// jpxToRgba。d (len バイト) は成分を並べた画素 (8 ビット以下は 1 バイト、上は 2 バイトのリトルエンディアン)。
 /// 結果に RGBA を置き 1 を返す。2 バイトの読みが範囲を超えれば 0 (JS の DataView の RangeError)
-#[no_mangle]
-pub unsafe extern "C" fn jpx_rgba(dp: *const u8, len: usize, w: f64, h: f64, comps: f64, bits: f64, signed: u32, enumcs: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jpx_rgba(dp: *const u8, len: usize, w: f64, h: f64, comps: f64, bits: f64, signed: u32, enumcs: f64) -> i32 { unsafe {
     let d: &[u8] = if len == 0 { &[] } else { std::slice::from_raw_parts(dp, len) };
     let n = (w * h) as usize;
     let comps = comps as usize;
@@ -164,4 +164,4 @@ pub unsafe extern "C" fn jpx_rgba(dp: *const u8, len: usize, w: f64, h: f64, com
     }
     set_result(out);
     1
-}
+}}

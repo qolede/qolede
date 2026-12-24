@@ -256,7 +256,7 @@ impl G {
         if r.is_err() { vis = None; }
         let mut seen: HashSet<(i32, i32)> = HashSet::new();
         for (i, &(a, b)) in edges.iter().enumerate() {
-            if let Some(v) = &vis { if v[i] != 0 { continue; } }
+            if let Some(v) = &vis && v[i] != 0 { continue; }
             if !(a >= 0 && a < nv && b >= 0 && b < nv) || a == b { continue; }
             let key = if a < b { (a, b) } else { (b, a) };
             if !seen.insert(key) { continue; }
@@ -400,8 +400,8 @@ impl G {
 }
 
 /// 代理図形の項目を読む。頭 (全体の大きさ・項目の数) は JS が looksLikeProxyGraphics で確かめてから呼ぶ。結果は OUT_F64
-#[no_mangle]
-pub unsafe extern "C" fn proxy_gfx(data: *const u8, len: usize, depth: usize, ver: f64, max_pts: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn proxy_gfx(data: *const u8, len: usize, depth: usize, ver: f64, max_pts: f64) -> u32 { unsafe {
     MAX_PTS = max_pts;
     let u = crate::bytes(data, len);
     if u.len() < 8 { return 1; }
@@ -423,4 +423,4 @@ pub unsafe extern "C" fn proxy_gfx(data: *const u8, len: usize, depth: usize, ve
     }
     crate::OUT_F64 = g.o;
     0
-}
+}}

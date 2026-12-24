@@ -36,17 +36,17 @@ fn put_u32s(v: &[u32]) { let mut o = Vec::with_capacity(v.len() * 4); for x in v
 
 // ---- ファイルの写し ----
 /// 図面のファイルの受け皿 (len バイト) を取り、その位置を返す (JS が書き込む)
-#[no_mangle]
-pub unsafe extern "C" fn dcz_file(len: usize) -> *mut u8 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dcz_file(len: usize) -> *mut u8 { unsafe {
     // JS が全部を書くので 0 で埋めない (WebAssembly のメモリーは広げた所が 0 なので、読まれても値は決まっている)
     let mut v: Vec<u8> = Vec::with_capacity(len);
     v.set_len(len);
     FILE = v;
-    (*std::ptr::addr_of_mut!(FILE)).as_mut_ptr()
-}
+    (*(&raw mut FILE)).as_mut_ptr()
+}}
 /// ファイルの写しを放す (本体の表を読む前に、その場所を使えるように)
-#[no_mangle]
-pub unsafe extern "C" fn dcz_file_free() { FILE = Vec::new(); }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dcz_file_free() { unsafe { FILE = Vec::new(); }}
 
 // ---- 本体の始まりの候補 (DczReader.candidates) ----
 /// from から後ろの最初の 0xFF の位置 (8 バイトずつ見る。JS の indexOf と同じ)
@@ -81,13 +81,13 @@ fn candidates(u8s: &[u8]) -> Vec<u32> {   // 0xFF が 32 個以上続いたあ�
     out
 }
 /// 候補の位置 (u32 の並び) を結果に置く。data・len が 0 ならファイルの写し
-#[no_mangle]
-pub unsafe extern "C" fn dcz_candidates(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dcz_candidates(data: *const u8, len: usize) -> u32 { unsafe {
     let s = if data.is_null() { file() } else { bytes(data, len) };
     let c = candidates(s);
     put_u32s(&c);
     c.len() as u32
-}
+}}
 
 // ---- 0 の省略と行ごとの XOR を戻す ----
 /// pos から rows 組まで読み進めた位置と組の数 (戻さずに数えるだけ)。ファイルの終わりを越える組は残りのバイトだけ読む (dcz_rows と同じ)
@@ -124,29 +124,29 @@ fn unpack_into(s: &[u8], mut pos: usize, rows: usize, prev: &mut [u8; ROW], out:
     pos
 }
 /// ファイルの写しの pos から、行の数 max_rows まで読み進めた位置 (CONSUMED) と行の数 (戻り値)。lim はファイルの何バイト目までを見るか
-#[no_mangle]
-pub unsafe extern "C" fn dcz_walk(pos: usize, max_rows: usize, lim: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dcz_walk(pos: usize, max_rows: usize, lim: usize) -> u32 { unsafe {
     let f = file();
     let s = &f[..lim.min(f.len())];
     let (p, k) = walk(s, pos.min(s.len()), max_rows);
     CONSUMED = p;
     k as u32
-}
+}}
 /// 本体を戻し始める: 受け皿を cap_rows 行ちょうど取る (足りなければ JS が数え直して呼び直す)
-#[no_mangle]
-pub unsafe extern "C" fn dcz_unpack_begin(pos: usize, cap_rows: usize, max_rows: usize) -> *const u8 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dcz_unpack_begin(pos: usize, cap_rows: usize, max_rows: usize) -> *const u8 { unsafe {
     BODY = Vec::new();
     SEC = Vec::new();
     BODY = Vec::with_capacity(cap_rows.min(max_rows).max(1) * ROW);
     UNPACK = (pos, 0, max_rows);
     PREV = [0u8; ROW];
     body().as_ptr()
-}
+}}
 static mut PREV: [u8; ROW] = [0u8; ROW];
 /// 本体を step 行まで戻し進める (進み具合を JS が知らせられるよう区切って呼ぶ)。戻り値 1 = まだ続く、0 = 終わり。CONSUMED = 読んだ位置
-#[no_mangle]
+#[unsafe(no_mangle)]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn dcz_unpack_step(step: usize) -> u32 {
+pub unsafe extern "C" fn dcz_unpack_step(step: usize) -> u32 { unsafe {
     let f = file();
     let (pos, rows, max) = UNPACK;
     let b = body();
@@ -157,17 +157,17 @@ pub unsafe extern "C" fn dcz_unpack_step(step: usize) -> u32 {
     UNPACK = (p, rows + got, max);
     CONSUMED = p;
     if got == 0 || rows + got >= max || b.len() == b.capacity() { 0 } else { 1 }
-}
-#[no_mangle]
+}}
+#[unsafe(no_mangle)]
 pub extern "C" fn dcz_body_ptr() -> *const u8 { body().as_ptr() }   // 戻した本体の位置
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn dcz_body_len() -> usize { body().len() }   // 戻した本体のバイト数
 /// 本体の受け皿を len バイト取る (試験から dczRepair だけを呼ぶとき。JS が書き込む)
-#[no_mangle]
-pub unsafe extern "C" fn dcz_body_set(len: usize) -> *mut u8 { BODY = vec![0u8; len]; body().as_mut_ptr() }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dcz_body_set(len: usize) -> *mut u8 { unsafe { BODY = vec![0u8; len]; body().as_mut_ptr() }}
 
 /// 本体の始まりの候補 c の、頭の 4000 行の座標のまともな見出しの数 (DczReader.parse の候補選び)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn dcz_cand_score(c: usize, sane: f64) -> u32 {
     let f = file();
     let lim = f.len().min(c + 4000 * ROW);
@@ -187,8 +187,8 @@ fn score(d: &[u8], rows: usize, sane: f64) -> u32 {   // 行の並びがどれ�
     s
 }
 /// 【DczReader.score】戻した行の並びの、座標のまともな見出しの数
-#[no_mangle]
-pub unsafe extern "C" fn dcz_score(data: *const u8, len: usize, rows: usize, sane: f64) -> u32 { let d = bytes(data, len); score(d, rows.min(len / ROW), sane) }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dcz_score(data: *const u8, len: usize, rows: usize, sane: f64) -> u32 { unsafe { let d = bytes(data, len); score(d, rows.min(len / ROW), sane) }}
 
 fn settings_at(u8s: &[u8], at: i64) -> bool {   // 位置 at から設定の目印 (8 バイト) が始まるか
     const KEY: [u8; 8] = [0x89, 0xe6, 0x96, 0xca, 0x90, 0xdd, 0x92, 0xe8];
@@ -196,14 +196,14 @@ fn settings_at(u8s: &[u8], at: i64) -> bool {   // 位置 at から設定の目�
     u8s[at as usize..at as usize + 8] == KEY
 }
 /// 【DczReader.declaredSize】戻した後の大きさ。back = 版ごとに決まった位置 (0 = 分からない版: 152・154・162 を試し、読み終えた所の後ろの「画面設定」で確かめる)
-#[no_mangle]
-pub unsafe extern "C" fn dcz_declared(data: *const u8, len: usize, cand: usize, back: usize, declared_max: u32, expanded: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dcz_declared(data: *const u8, len: usize, cand: usize, back: usize, declared_max: u32, expanded: f64) -> u32 { unsafe {
     let s = if data.is_null() { file() } else { bytes(data, len) };
     let ss = cand as i64 + 4;
     let read = |bk: i64| -> u32 {
         if ss - bk < 0 || (ss - bk + 4) as usize > s.len() { return 0; }
         let l = rd32(s, (ss - bk) as usize);
-        let ok = l as usize >= ROW && l as usize % ROW == 0 && l <= declared_max && ((l as i64 / ROW as i64 - 1) * 4) <= s.len() as i64 - ss - ROW as i64;
+        let ok = l as usize >= ROW && (l as usize).is_multiple_of(ROW) && l <= declared_max && ((l as i64 / ROW as i64 - 1) * 4) <= s.len() as i64 - ss - ROW as i64;
         if ok { l } else { 0 }
     };
     if back > 0 { return read(back as i64); }
@@ -215,12 +215,12 @@ pub unsafe extern "C" fn dcz_declared(data: *const u8, len: usize, cand: usize, 
         if settings_at(s, end as i64 + 10) { return l; }
     }
     0
-}
+}}
 
 // ---- 図面の頭の表 (色・ペン・線種) の位置 ----
 /// kind 0 = 色の表 (palette)、1 = ペンの色 16 色 (pens)、2 = 線種の最初の名前「破線」(lineTypes)。見つからなければ -1
-#[no_mangle]
-pub unsafe extern "C" fn dcz_find(data: *const u8, len: usize, kind: u32, end: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dcz_find(data: *const u8, len: usize, kind: u32, end: f64) -> i32 { unsafe {
     let s = if data.is_null() { file() } else { bytes(data, len) };
     let n = s.len() as i64;
     let end = if end.is_nan() { 0 } else { end.max(-1.0).min(1e15) as i64 };
@@ -247,7 +247,7 @@ pub unsafe extern "C" fn dcz_find(data: *const u8, len: usize, kind: u32, end: f
             -1
         }
     }
-}
+}}
 
 // ---- 本体の後ろの画像 (DczReader.images・oleImages) ----
 fn is_wmf(s: &[u8], k: usize) -> bool { s[k] == 1 && s[k + 1] == 0 && s[k + 2] == 9 && s[k + 3] == 0 && s[k + 4] == 0 && s[k + 5] == 3 }   // 位置 k が WMF の見出し (種類 1・長さ 9・版 0x300) か
@@ -266,8 +266,8 @@ fn is_ole_class_name(s: &[u8], end: i64) -> bool {   // end の手前が OLE の
 }
 fn alnum_at(s: &[u8], i: i64) -> bool { let c = at(s, i); c >= 0 && alnum(c as u8) }   // 位置 i が英数字か (範囲の外は偽)
 /// 【DczReader.images】本体の後ろの JPEG と WMF。結果は 1 件 5 つの u32 (種類 0 = JPEG・1 = WMF、始まり、長さ、幅、高さ)、位置の順に max 件まで
-#[no_mangle]
-pub unsafe extern "C" fn dcz_images(data: *const u8, len: usize, from: f64, max: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dcz_images(data: *const u8, len: usize, from: f64, max: usize) -> u32 { unsafe {
     let s = if data.is_null() { file() } else { bytes(data, len) };
     let n = s.len();
     let from = if from > 0.0 { from as usize } else { 0 };
@@ -309,10 +309,10 @@ pub unsafe extern "C" fn dcz_images(data: *const u8, len: usize, from: f64, max:
     for f in &found { for &v in &f[1..] { o.push(v as u32); } }
     put_u32s(&o);
     found.len() as u32
-}
+}}
 /// 【DczReader.oleImages】貼り付けた OLE の物の見た目の WMF。結果は 1 件 5 つの u32 (番号、始まり、長さ、幅、高さ)、番号の順
-#[no_mangle]
-pub unsafe extern "C" fn dcz_ole_images(data: *const u8, len: usize, from: f64, max: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dcz_ole_images(data: *const u8, len: usize, from: f64, max: usize) -> u32 { unsafe {
     let s = if data.is_null() { file() } else { bytes(data, len) };
     let n = s.len();
     let from = if from > 0.0 { from as usize } else { 0 };
@@ -341,7 +341,7 @@ pub unsafe extern "C" fn dcz_ole_images(data: *const u8, len: usize, from: f64, 
     }
     put_u32s(&o);
     cnt as u32
-}
+}}
 
 // ---- 壊れた所の後ろを読み直す (dczRepair) ----
 const REPAIR_ZERO: [usize; 15] = [1, 2, 6, 7, 3, 5, 9, 10, 11, 13, 14, 15, 4, 8, 12];
@@ -460,7 +460,7 @@ fn repair(d: &mut [u8], lim: f64) -> Vec<u32> {   // 壊れた行を直して (�
     for it in 0..REPAIR_MAX {
         let mut k = -1i64;
         let zs = zero_shifts(d, nn, &REPAIR_ZERO, from);
-        for &c in &REPAIR_ZERO { if let Some((fk, _)) = zs[c] { if k < 0 || fk < k { k = fk; } } }
+        for &c in &REPAIR_ZERO { if let Some((fk, _)) = zs[c] && (k < 0 || fk < k) { k = fk; } }
         let kt = type_shift(d, nn, from);
         if kt >= 0 && (k < 0 || kt < k) { k = kt; }
         for base in [16usize, 24] { let kc = coord_shift(d, nn, base, from, lim); if kc >= 0 && (k < 0 || kc < k) { k = kc; } }
@@ -471,7 +471,7 @@ fn repair(d: &mut [u8], lim: f64) -> Vec<u32> {   // 壊れた行を直して (�
         let hb_all = if b1 - b0 >= 64 { Some(hist_all(d, b0, b1)) } else { None };
         let ha_all = hist_all(d, if a0 < nn - 16 { a0 } else { k }, nn);
         for c in 0..ROW {
-            if let Some((zk, zv)) = zs[c] { if (zk - k).abs() < 400 { dd[c] = zv; continue; } }
+            if let Some((zk, zv)) = zs[c] && (zk - k).abs() < 400 { dd[c] = zv; continue; }
             let hb = hb_all.as_ref().map(|h| &h[c * 256..c * 256 + 256]);
             let ha = &ha_all[c * 256..c * 256 + 256];
             let ov = |dl: usize| -> f64 { let mut s = 0.0; for x in 0..256 { let p = match hb { Some(h) => h[x], None => if x == 0 { 1.0 } else { 0.0 } }; s += p.min(ha[x ^ dl]); } s };
@@ -550,7 +550,7 @@ fn repair(d: &mut [u8], lim: f64) -> Vec<u32> {   // 壊れた行を直して (�
     out
 }
 /// 【dczRepair】戻した本体の壊れた所の後ろを読み直す (その場で書き換える)。結果は u32 の並び (直した数、0 にした行の数、直した行 …)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn dcz_repair(sane_coord: f64) -> u32 {
     let b = body();
     let r = repair(b, sane_coord);
@@ -563,7 +563,7 @@ pub unsafe extern "C" fn dcz_repair(sane_coord: f64) -> u32 {
 struct Rows<'a> { d: &'a [u8], n: usize }   // 本体の行 (ROW バイトずつ) を行と位置で読む読み手
 impl Rows<'_> {
     // 行 r は呼ぶ側が r < n を確かめている (debug では確かめる)
-    #[inline] fn u(&self, r: usize, o: usize) -> u32 { debug_assert!(r < self.n); unsafe { (self.d.as_ptr().add(r * ROW + o) as *const u32).read_unaligned().to_le() } }
+    #[inline] fn u(&self, r: usize, o: usize) -> u32 { debug_assert!(r < self.n); unsafe { self.d.as_ptr().add(r * ROW + o).cast::<u32>().read_unaligned().to_le() } }
     #[inline] fn b(&self, r: usize, o: usize) -> u8 { debug_assert!(r < self.n); unsafe { *self.d.get_unchecked(r * ROW + o) } }
     #[inline] fn x(&self, r: usize) -> f64 { f64at(self.d, r * ROW + 16) }
     #[inline] fn y(&self, r: usize) -> f64 { f64at(self.d, r * ROW + 24) }
@@ -598,9 +598,9 @@ impl Rows<'_> {
 ///   [レイヤの区分で分かった行の数, まとまりの表の行 (無ければ 0xffffffff), 中身の頭, 合計, 始まりの数, 部品の表の候補の数, 記録の数, 後ろの索引から先の行の数,
 ///    始まり …, 部品の表の候補の行 …, 記録 (種類 | 印 << 8 (1 = 部品の中身、2 = 表示しない), 見出しの行, 行の数) …]
 /// レイヤの区分 (行ごとのレイヤの番号) は SEC に置く (dcz_sec_ptr)
-#[no_mangle]
+#[unsafe(no_mangle)]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn dcz_tables(layers: u32, rec_rows: u32) -> u32 {
+pub unsafe extern "C" fn dcz_tables(layers: u32, rec_rows: u32) -> u32 { unsafe {
     let d = &BODY[..];
     let n = d.len() / ROW;
     let rs = Rows { d, n };
@@ -682,14 +682,14 @@ pub unsafe extern "C" fn dcz_tables(layers: u32, rec_rows: u32) -> u32 {
     put_u32s(&out);
     TAB = out;
     0
-}
-#[no_mangle]
-pub extern "C" fn dcz_sec_ptr() -> *const i32 { unsafe { (*std::ptr::addr_of!(SEC)).as_ptr() } }   // 行ごとのレイヤの番号 (dcz_tables の後)
+}}
+#[unsafe(no_mangle)]
+pub extern "C" fn dcz_sec_ptr() -> *const i32 { unsafe { (*(&raw const SEC)).as_ptr() } }   // 行ごとのレイヤの番号 (dcz_tables の後)
 
 // ---- 縮小画像 (dcz-thumb) ----
 /// 【findDib】先頭近くの 8 ビットの DIB (頭の 256 KB から探す)。結果は 7 つの u32 (位置、幅、高さ (i32)、色の数、画素の位置、1 行のバイト数、終わり)。見つからなければ 0
-#[no_mangle]
-pub unsafe extern "C" fn dcz_dib(data: *const u8, len: usize, total: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dcz_dib(data: *const u8, len: usize, total: f64) -> u32 { unsafe {
     let s = bytes(data, len);   // ファイルの頭 (256 KB まで)。total はファイル全体の長さ (画素が収まるかを見る)
     let lim = s.len().min(1 << 18);
     let mut i = 16;
@@ -716,10 +716,10 @@ pub unsafe extern "C" fn dcz_dib(data: *const u8, len: usize, total: f64) -> u32
     }
     set_result(Vec::new());
     0
-}
+}}
 /// 【dczThumbnail】見つけた DIB を RGBA にする (結果 = 幅 × 高さ × 4)
-#[no_mangle]
-pub unsafe extern "C" fn dcz_thumb(data: *const u8, len: usize, at: usize, w: usize, h0: i32, ncol: usize, pix: usize, stride: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dcz_thumb(data: *const u8, len: usize, at: usize, w: usize, h0: i32, ncol: usize, pix: usize, stride: usize) -> u32 { unsafe {
     let s = bytes(data, len);
     let pal = at + 40;
     let h = (h0 as i64).unsigned_abs() as usize;
@@ -735,7 +735,7 @@ pub unsafe extern "C" fn dcz_thumb(data: *const u8, len: usize, at: usize, w: us
     }
     set_result(o);
     0
-}
+}}
 
 // ---- 縮小画像との見比べ (dcz-paper) ----
 #[inline] fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) } }   // JS の Math.max (NaN があれば NaN)
@@ -772,7 +772,7 @@ fn rasterize(segs: &[f64], w: usize, h: usize, win: [f64; 4]) -> Vec<u8> {   // 
     let s = jmin(wf / ww, hf / wh);
     let x0 = (win[0] + win[2]) / 2.0 - wf / 2.0 / s;
     let y0 = (win[1] + win[3]) / 2.0 - hf / 2.0 / s;
-    for g in segs.chunks_exact(4) {
+    for g in segs.as_chunks::<4>().0 {
         let (ax, ay, bx, by) = (g[0], g[1], g[2], g[3]);
         let (xa, ya, xb, yb) = ((ax - x0) * s, hf - (ay - y0) * s, (bx - x0) * s, hf - (by - y0) * s);
         if jmax(xa, xb) < 0.0 || jmin(xa, xb) > wf || jmax(ya, yb) < 0.0 || jmin(ya, yb) > hf { continue; }
@@ -800,22 +800,22 @@ fn fscore(m: &[u8], md: &[u8], r: &[u8], w: usize, h: usize) -> f64 {   // 白�
     if p + q > 0.0 { 2.0 * p * q / (p + q) } else { 0.0 }
 }
 /// 【thumbMask】縮小画像の線の画素 (結果 = w × h)
-#[no_mangle]
-pub unsafe extern "C" fn thumb_mask(rgba: *const u8, n: usize) -> u32 { let s = bytes(rgba, n * 4); set_result(mask(s, n)); 0 }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn thumb_mask(rgba: *const u8, n: usize) -> u32 { unsafe { let s = bytes(rgba, n * 4); set_result(mask(s, n)); 0 }}
 /// 【dilate】3×3 に太らせる (結果 = w × h)
-#[no_mangle]
-pub unsafe extern "C" fn thumb_dilate(m: *const u8, w: usize, h: usize) -> u32 { let s = bytes(m, w * h); set_result(dilate(s, w, h)); 0 }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn thumb_dilate(m: *const u8, w: usize, h: usize) -> u32 { unsafe { let s = bytes(m, w * h); set_result(dilate(s, w, h)); 0 }}
 /// 【rasterize】線分 (f64 × 4 × ns) を範囲 win (f64 × 4: minX, minY, maxX, maxY) で w × h に描く
-#[no_mangle]
-pub unsafe extern "C" fn thumb_rasterize(segs: *const f64, ns: usize, w: usize, h: usize, win: *const f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn thumb_rasterize(segs: *const f64, ns: usize, w: usize, h: usize, win: *const f64) -> u32 { unsafe {
     let sg = if ns == 0 { &[][..] } else { std::slice::from_raw_parts(segs, ns * 4) };
     let wn = std::slice::from_raw_parts(win, 4);
     set_result(rasterize(sg, w, h, [wn[0], wn[1], wn[2], wn[3]]));
     0
-}
+}}
 /// 【dczPaperScore】縮小画像 (rgba) と線分の重なりの F 値を 3 つの範囲 (f64 × 12) で。結果 = f64 × 3
-#[no_mangle]
-pub unsafe extern "C" fn dcz_paper_score(rgba: *const u8, w: usize, h: usize, segs: *const f64, ns: usize, wins: *const f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dcz_paper_score(rgba: *const u8, w: usize, h: usize, segs: *const f64, ns: usize, wins: *const f64) -> u32 { unsafe {
     let px = bytes(rgba, w * h * 4);
     let sg = if ns == 0 { &[][..] } else { std::slice::from_raw_parts(segs, ns * 4) };
     let wn = std::slice::from_raw_parts(wins, 12);
@@ -828,7 +828,7 @@ pub unsafe extern "C" fn dcz_paper_score(rgba: *const u8, w: usize, h: usize, se
     }
     set_result(o);
     0
-}
+}}
 /// 【DczReader.isOleClassName】end の直前が MFC の CArchive の新しい型の印か (1 = そう)
-#[no_mangle]
-pub unsafe extern "C" fn dcz_is_ole_class(data: *const u8, len: usize, end: f64) -> u32 { is_ole_class_name(bytes(data, len), end as i64) as u32 }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dcz_is_ole_class(data: *const u8, len: usize, end: f64) -> u32 { unsafe { is_ole_class_name(bytes(data, len), end as i64) as u32 }}

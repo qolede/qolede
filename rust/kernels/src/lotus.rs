@@ -218,7 +218,7 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
             0x01 if len == 0 && u16_at(b, 4) < 0x1003 => break,   // 終わり。リリース 4・5 は後ろに書式の別の流れが続く (97 以降は後ろの流れに範囲の表示形式がある)
             0x1b if len >= 12 && u16_at(b, p) == 0x0fe6 => {
                 let add = u16_at(b, p + 10) * 256;
-                for s in b[p + 12..end].chunks_exact(15) { if styles.len() < RANGES { styles.insert(add + s[0] as usize, look_of(s)); } }
+                for s in b[p + 12..end].as_chunks::<15>().0 { if styles.len() < RANGES { styles.insert(add + s[0] as usize, look_of(s)); } }
             }
             0x1b if len >= 22 && u16_at(b, p) == 0x0ff0 => {
                 let n = b[p + 21..end].iter().position(|&c| c == 0).unwrap_or(len - 21);
@@ -226,12 +226,12 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
             }
             0x1b if len >= 4 && u16_at(b, p) == 0x07d7 => {
                 let s = bk.sheet(b[p + 2] as usize);
-                for c in b[p + 4..end].chunks_exact(8) { let h = u16_at(c, 2); if (32..=13_000).contains(&h) { s.heights.push((u16_at(c, 0), h)); } }   // FFFF は自動
+                for c in b[p + 4..end].as_chunks::<8>().0 { let h = u16_at(c, 2); if (32..=13_000).contains(&h) { s.heights.push((u16_at(c, 0), h)); } }   // FFFF は自動
             }
             0x02 if len == 16 => return 2,
             0x07 if len >= 4 => {
                 let s = bk.sheet(b[p] as usize);
-                for c in b[d..end].chunks_exact(2) { s.cols.push((c[0] as usize, c[1] as usize)); }
+                for c in b[d..end].as_chunks::<2>().0 { s.cols.push((c[0] as usize, c[1] as usize)); }
             }
             0x16 | 0x1a if len >= 5 => { let (a, v) = label(b, d, end); bk.put(sheet, row, col, 0xFF, a, v) }
             0x17 | 0x19 if len >= 14 => if let Some(v) = f80_at(b, d) { bk.put(sheet, row, col, 0xFF, 0, num(v)) },
@@ -292,7 +292,7 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
     if !styles.is_empty() {
         for (sh, r) in keys {
             for &(a, z, _, _, id) in root.get(&(sh, r)).copied().flatten().and_then(|k| rows.get(&k)).into_iter().flatten() {
-                if let Some(&l) = id.and_then(|i| styles.get(&i)) { if l != PLAIN { for c in a..=z.min(255) { bk.dress((sh, r, c), l); } } }
+                if let Some(&l) = id.and_then(|i| styles.get(&i)) && l != PLAIN { for c in a..=z.min(255) { bk.dress((sh, r, c), l); } }
             }
         }
     }
@@ -344,15 +344,15 @@ pub(crate) fn release(b: &[u8]) -> u8 {
     match (u16_at(b, 2), u16_at(b, 4)) { (2, 0x0404..=0x0407 | 0x0600..=0x0602) => 2, (26, 0x1000..=0x1005) => 3, _ => 0 }
 }
 /// 【追加 0.11946】Lotus 1-2-3 のファイルか (1 = はい)
-#[no_mangle]
-pub unsafe extern "C" fn lotus_is(p: *const u8, n: usize) -> i32 { (release(bytes(p, n)) != 0) as i32 }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lotus_is(p: *const u8, n: usize) -> i32 { unsafe { (release(bytes(p, n)) != 0) as i32 }}
 
 /// Lotus 1-2-3 のワークシートを読む (cap: セルの数の上限)。
 /// 結果 (JSON): { ja, cut, xfs: [[表示形式, 揃え, [左, 右, 上, 下] の線 か 0, 書体の番号 か -1, 下線 0/1]], fonts: [[名前, 大きさ pt, 太字 0/1, 斜体 0/1]],
 ///   sheets: [{ name, defw, cols: [[列, 幅]], hidden: [列], heights: [[行, 高さ pt]], cells: [[行, 列, 書式, 値]] }] }。
 /// 番号は 0 から。値は 数・文字、null は ERR、false は値の無いセル (罫線だけ)。0 = 読めた、1 = この形ではない、2 = 合言葉つき
-#[no_mangle]
-pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, cap: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, cap: usize) -> i32 { unsafe {
     let b = bytes(p, n);
     let mut bk = Book { cells: Vec::new(), map: HashMap::new(), sheets: Vec::new(), cap, cut: false, looks: vec![PLAIN], seen: HashMap::from([(PLAIN, 0)]), faces: HashMap::new() };
     let r = match release(b) {
@@ -429,4 +429,4 @@ pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, cap: usize) -> i32 {
     j.raw("]}");
     set_result(j.s.into_bytes());
     0
-}
+}}

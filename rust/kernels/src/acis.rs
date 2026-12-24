@@ -15,7 +15,7 @@ use std::f64::consts::PI;
 use std::vec::Vec;
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_atan2(y: f64, x: f64) -> f64;   // JS の Math.atan2 を呼ぶ (wasm の外の部品)
     fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
     fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
@@ -44,7 +44,7 @@ pub(crate) fn js_min(a: f64, b: f64) -> f64 {
 pub(crate) fn is_integer(x: f64) -> bool { x.is_finite() && x.trunc() == x }   // Number.isInteger
 
 pub(crate) static mut ERR_TAG: u32 = 0;
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn acis_err_tag() -> u32 { unsafe { ERR_TAG } }   // 直前のエラーの種類の番号
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -460,7 +460,7 @@ fn intcurve_points(d: &Doc, r: &Rec, max_knots: f64, max_ctrl: f64) -> Option<Ve
             let kv = num();
             let m = num();
             if !kv.is_finite() || !(is_integer(m) && m >= 1.0 && m <= deg + 1.0) { return None; }
-            if let Some(&l) = knots.last() { if kv < l { return None; } }
+            if let Some(&l) = knots.last() && kv < l { return None; }
             for _ in 0..m as usize { knots.push(kv); }
             total += m as usize;
         }
@@ -525,7 +525,7 @@ impl Out {
 /// ACIS の辺を上から見た図形にする。Err(5) は TypeScript が TypeError で止まった所
 fn wireframe(d: &Doc, max_edges: f64, max_knots: f64, max_ctrl: f64, out: &mut Out) -> Result<(), u32> {
     let ptr_to = |r: Option<&Rec>, kind: Base| -> f64 {
-        if let Some(r) = r { for x in d.toks(r) { if let Tok::P(v) = *x { if let Some(q) = d.get(v) { if q.b == kind { return v; } } } } }
+        if let Some(r) = r { for x in d.toks(r) { if let Tok::P(v) = *x && let Some(q) = d.get(v) && q.b == kind { return v; } } }
         -1.0
     };
     let point_of = |vp: f64| -> Option<V3> {
@@ -721,10 +721,10 @@ fn surface_isolines(t: &[u16], n: &[f64]) -> Result<Vec<Vec<V3>>, u32> {
 }
 
 /// ACIS を読んで辺を図形の数の並びにする。mode: 0 = SAT の UTF-16 (len は字の数)、1 = SAT のバイト (1 字 1 バイト)、2 = SAB のバイト
-#[no_mangle]
-pub unsafe extern "C" fn acis_wire(data: *const u8, len: usize, mode: u32, max_recs: f64, max_edges: f64, max_knots: f64, max_ctrl: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn acis_wire(data: *const u8, len: usize, mode: u32, max_recs: f64, max_edges: f64, max_knots: f64, max_ctrl: f64) -> u32 { unsafe {
     let parsed = match mode {
-        0 => { let s = if len == 0 { &[][..] } else { std::slice::from_raw_parts(data as *const u16, len) }; parse_sat(s, max_recs) }
+        0 => { let s = if len == 0 { &[][..] } else { std::slice::from_raw_parts(data.cast::<u16>(), len) }; parse_sat(s, max_recs) }
         1 => { let b = crate::bytes(data, len); let s: Vec<u16> = b.iter().map(|&c| c as u16).collect(); parse_sat(&s, max_recs) }
         _ => parse_sab(crate::bytes(data, len), max_recs),
     };
@@ -733,4 +733,4 @@ pub unsafe extern "C" fn acis_wire(data: *const u8, len: usize, mode: u32, max_r
     if let Err(e) = wireframe(&doc, max_edges, max_knots, max_ctrl, &mut out) { return e; }
     crate::OUT_F64 = out.v;
     0
-}
+}}

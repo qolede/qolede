@@ -17,12 +17,12 @@ const WAV_CHUNKS: u32 = 256;
 
 static mut CACHE: Vec<Vec<u8>> = Vec::new();
 /// 読んだ切れ端を積む (読んだ順)
-#[no_mangle]
-pub unsafe extern "C" fn audio_feed(p: *const u8, n: usize) { (*std::ptr::addr_of_mut!(CACHE)).push(crate::bytes(p, n).to_vec()); }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn audio_feed(p: *const u8, n: usize) { unsafe { (*(&raw mut CACHE)).push(crate::bytes(p, n).to_vec()); }}
 
 /// 積んだ分を捨てる (次の音声ファイルの前と、読み終えた後)
-#[no_mangle]
-pub unsafe extern "C" fn audio_reset() { CACHE = Vec::new(); }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn audio_reset() { unsafe { CACHE = Vec::new(); }}
 
 struct Need(f64, f64);   // まだ渡されていない所 (位置, 長さ)。JS が読んで積み、もう一度呼ぶ
 struct Rd<'a> { c: &'a [Vec<u8>], i: usize }   // JS が積んだ切れ端を、読む順に取り出す読み手
@@ -56,10 +56,10 @@ fn zstr(b: &[u8]) -> S {
 fn khz(r: u32) -> S {
     let mut t = group3((r / 1000) as u64);
     let f = r % 1000;
-    if f > 0 { let x = format!("{:03}", f); t.push('.'); t.push_str(x.trim_end_matches('0')); }
+    if f > 0 { let x = format!("{f:03}"); t.push('.'); t.push_str(x.trim_end_matches('0')); }
     s(&(t + " kHz"))
 }
-fn ch_name(n: u32) -> S { if n == 1 { s("モノラル") } else if n == 2 { s("ステレオ") } else { s(&format!("{} チャンネル", n)) } }   // チャンネルの数を画面の言葉に
+fn ch_name(n: u32) -> S { if n == 1 { s("モノラル") } else if n == 2 { s("ステレオ") } else { s(&format!("{n} チャンネル")) } }   // チャンネルの数を画面の言葉に
 /// JS の Math.round
 fn js_round(x: f64) -> f64 { let f = x.floor(); if x - f >= 0.5 { f + 1.0 } else { f } }
 
@@ -69,12 +69,12 @@ pub(crate) fn wav_name(tag: u32) -> S {
         0x01 => "PCM", 0x02 => "Microsoft ADPCM", 0x03 => "浮動小数の PCM", 0x06 => "A-law", 0x07 => "μ-law", 0x11 => "IMA ADPCM", 0x22 => "TrueSpeech",
         0x31 => "GSM 6.10", 0x40 => "G.721 ADPCM", 0x42 => "G.723.1", 0x45 => "G.726 ADPCM", 0x50 => "MPEG 音声", 0x55 => "MP3", 0x64 => "G.726 ADPCM", 0x65 => "G.722 ADPCM",
         0x0161 => "WMA", 0x0162 => "WMA Pro", 0x2000 => "AC-3", 0x2001 => "DTS",
-        _ => return s(&format!("方式 0x{:04X}", tag)),
+        _ => return s(&format!("方式 0x{tag:04X}")),
     };
     s(n)
 }
 /// 【追加 0.9970】WAV の方式の番号の名前 (wav-adpcm.ts の wavCodecName が呼ぶ)。OUT_TEXT に置き長さを返す
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn wav_codec_name(tag: f64) -> usize {
     text_clear();
     // 前の TS は名前の表を数で引き、無ければ tag.toString(16) (整数の値で呼ぶ)
@@ -142,7 +142,7 @@ fn read_wav(r: &mut Rd, size: f64) -> R<Out> {   // WAV のタグ (LIST/INFO な
                 let mut q: u64 = 4;
                 while q + 8 <= b.len() as u64 {
                     let sid = ascii(b, q, 4); let sl = u32le(b, q + 4) as u64;
-                    if let Some(nm) = info_name(&sid) { if q + 8 + sl <= b.len() as u64 { tags.push((s(nm), zstr(sub(b, q + 8, q + 8 + sl)))); } }
+                    if let Some(nm) = info_name(&sid) && q + 8 + sl <= b.len() as u64 { tags.push((s(nm), zstr(sub(b, q + 8, q + 8 + sl)))); }
                     q += 8 + sl + (sl & 1);
                 }
             }
@@ -270,21 +270,21 @@ fn mpa(b: &[u8], from: usize) -> Option<(&'static str, u32, u32, u32, bool)> {
     None
 }
 /// 【追加 0.9970】mpaHeader (audio-tags.ts)。見つかれば 1 で OUT_F64 = [層, kbps, 周波数, モノラル]、OUT_TEXT に版の名前
-#[no_mangle]
-pub unsafe extern "C" fn mpa_header(p: *const u8, n: usize, from: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mpa_header(p: *const u8, n: usize, from: f64) -> i32 { unsafe {
     let b = crate::bytes(p, n);
     text_clear();
     let f = if from.is_finite() && from >= 0.0 { from.ceil().min(n as f64) as usize } else { 0 };
     match mpa(b, f) {
         Some((ver, layer, kbps, rate, mono)) => {
             text_push_u16(&s(ver));
-            let o = &mut *std::ptr::addr_of_mut!(OUT_F64);
+            let o = &mut *(&raw mut OUT_F64);
             o.clear(); o.extend_from_slice(&[layer as f64, kbps as f64, rate as f64, mono as u8 as f64]);
             1
         }
         None => 0,
     }
-}
+}}
 fn read_mp3(r: &mut Rd, size: f64) -> R<Out> {   // MP3 のタグ (ID3) を読む
     let mut tags: Vec<(S, S)> = Vec::new();
     let at = read_id3v2(r, &mut tags)?;
@@ -294,8 +294,8 @@ fn read_mp3(r: &mut Rd, size: f64) -> R<Out> {   // MP3 のタグ (ID3) を読�
     let mut tech: Vec<S> = Vec::new();
     let mut codec = s("MP3");
     if let Some((ver, layer, kbps, rate, mono)) = m {
-        codec = if layer == 3 { s(&format!("MP3 ({} Layer III)", ver)) } else { s(&format!("{} Layer {}", ver, ["", "I", "II", "III"][layer as usize])) };
-        tech.push(khz(rate)); tech.push(s(if mono { "モノラル" } else { "ステレオ" })); tech.push(s(&format!("{} kbps (最初の区切り)", kbps)));
+        codec = if layer == 3 { s(&format!("MP3 ({ver} Layer III)")) } else { s(&format!("{} Layer {}", ver, ["", "I", "II", "III"][layer as usize])) };
+        tech.push(khz(rate)); tech.push(s(if mono { "モノラル" } else { "ステレオ" })); tech.push(s(&format!("{kbps} kbps (最初の区切り)")));
     }
     if tags.is_empty() && size >= 128.0 {
         let t = r.rd(size - 128.0, 128.0)?;
@@ -330,7 +330,7 @@ fn read_flac(r: &mut Rd) -> R<Out> {   // FLAC のタグ (Vorbis コメント) �
             let st = r.rd(p + 4.0, 18.0)?;
             let rate = (g(st, 10) << 12) | (g(st, 11) << 4) | (g(st, 12) >> 4);
             let ch = ((g(st, 12) >> 1) & 7) + 1; let bits = (((g(st, 12) & 1) << 4) | (g(st, 13) >> 4)) + 1;
-            tech.push(khz(rate)); tech.push(ch_name(ch)); tech.push(s(&format!("{} ビット", bits)));
+            tech.push(khz(rate)); tech.push(ch_name(ch)); tech.push(s(&format!("{bits} ビット")));
         } else if ty == 4 && len as f64 <= TAG_BYTES {
             let b = r.rd(p + 4.0, len as f64)?;
             let bl = b.len() as u64;
@@ -341,9 +341,8 @@ fn read_flac(r: &mut Rd) -> R<Out> {   // FLAC のタグ (Vorbis コメント) �
                 k += 1;
                 let l = u32le(b, q) as u64; q += 4;
                 let t = td(sub(b, q, q + l), &s("utf-8"), false).unwrap_or_default(); q += l;
-                if let Some(e) = t.iter().position(|&c| c == 61) {
-                    if e > 0 { if let Some(nm) = vorbis_name(&t[..e]) { tags.push((s(nm), t[e + 1..].to_vec())); } }
-                }
+                if let Some(e) = t.iter().position(|&c| c == 61)
+                    && e > 0 && let Some(nm) = vorbis_name(&t[..e]) { tags.push((s(nm), t[e + 1..].to_vec())); }
             }
         }
         p += 4.0 + len as f64;
@@ -365,12 +364,12 @@ fn read_any(r: &mut Rd, size: f64, name: &[u16]) -> R<Out> {   // 先頭の印�
 
 /// 頭から読み直す。0 = 読めた (OUT_F64 = [方式, 行の数, (項目, 値)…]、文字は OUT_TEXT の (位置, 長さ))、
 /// 1 = 次を読んでほしい (OUT_F64 = [位置, 長さ])、2 = 分からない形 (null)
-#[no_mangle]
-pub unsafe extern "C" fn audio_run(size: f64, np: *const u16, nn: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn audio_run(size: f64, np: *const u16, nn: usize) -> i32 { unsafe {
     let name: &[u16] = if nn == 0 { &[] } else { std::slice::from_raw_parts(np, nn) };
-    let cache = &*std::ptr::addr_of!(CACHE);
+    let cache = &*(&raw const CACHE);
     let mut r = Rd { c: cache, i: 0 };
-    let o = &mut *std::ptr::addr_of_mut!(OUT_F64);
+    let o = &mut *(&raw mut OUT_F64);
     o.clear();
     text_clear();
     match read_any(&mut r, size, name) {
@@ -383,4 +382,4 @@ pub unsafe extern "C" fn audio_run(size: f64, np: *const u16, nn: usize) -> i32 
             0
         }
     }
-}
+}}

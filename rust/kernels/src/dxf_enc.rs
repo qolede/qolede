@@ -21,7 +21,7 @@ pub(crate) fn dxf_charset(v: &str) -> &'static str {
     let cp0 = up.replacen("ANSI_", "", 1);
     let mut cp: &str = &cp0;
     if cp == "UTF8" || cp == "UTF-8" { return "utf-8"; }
-    if let Some(d) = cp.strip_prefix("DOS") { if matches!(d, "932" | "936" | "949" | "950") { cp = d; } }
+    if let Some(d) = cp.strip_prefix("DOS") && matches!(d, "932" | "936" | "949" | "950") { cp = d; }
     match cp {
         "SJIS" | "SHIFT_JIS" | "SHIFT-JIS" => return "shift_jis",
         "EUC-JP" | "EUCJP" => return "euc-jp",
@@ -73,7 +73,7 @@ fn find_code_page(t: &str) -> Option<&str> {
         while it.peek().is_some_and(|&c| ws(c)) { it.next(); }
         if it.next() != Some('9') { continue; }
         while it.peek().is_some_and(|&c| ws(c)) { it.next(); }
-        if let Some(c) = it.next() { if c != '\n' { continue; } }
+        if let Some(c) = it.next() && c != '\n' { continue; }
         // 後ろ
         let rest = &t[i..];
         let mut p = rest.char_indices().peekable();
@@ -83,8 +83,8 @@ fn find_code_page(t: &str) -> Option<&str> {
             if p.next().map(|x| x.1) != Some(want) { ok = false; break; }
         }
         if !ok { continue; }
-        let s = p.peek().map(|x| x.0).unwrap_or(rest.len());
-        let e = rest[s..].find('\n').map(|k| s + k).unwrap_or(rest.len());
+        let s = p.peek().map_or(rest.len(), |x| x.0);
+        let e = rest[s..].find('\n').map_or(rest.len(), |k| s + k);
         return Some(&rest[s..e]);
     }
     None
@@ -125,7 +125,7 @@ fn binary_header(s: &[u8]) -> Vec<(i32, String)> {
             if off + 1 > len { break; }
             let n = s[off] as usize;
             if code == 310 && (gfx || prev == 92 || prev == 94) && off + 1 + n <= len {
-                v = s[off + 1..off + 1 + n].iter().map(|b| format!("{:02X}", b)).collect();
+                v = s[off + 1..off + 1 + n].iter().map(|b| format!("{b:02X}")).collect();
                 gfx = true;
             } else { v = String::new(); }
             off += 1 + n;
@@ -151,8 +151,8 @@ fn ver_utf8(ver: &str) -> bool {
 }
 
 /// 文字コードを決める。結果は JSON: {"bin":1,"enc":名前} か {"bin":0,"enc":名前か null,"valid":UTF-8 として正しいか,"ask":0|1|2}
-#[no_mangle]
-pub unsafe extern "C" fn dxf_enc(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dxf_enc(data: *const u8, len: usize) -> u32 { unsafe {
     let s = bytes(data, len);
     let mut j = Json::new();
     j.raw("{");
@@ -197,19 +197,19 @@ pub unsafe extern "C" fn dxf_enc(data: *const u8, len: usize) -> u32 {
     j.k("valid").num(if valid { 1.0 } else { 0.0 }).k("ask").num(ask as f64).raw("}");   // 【変更 0.10052】mode (dxf_lines の文字コードの印) は要らなくなった
     crate::set_result(j.s.into_bytes());
     0
-}
+}}
 
 /// 試験用: $DWGCODEPAGE の値の行 (find_code_page) を UTF-8 で結果に置く。見つかれば 1、無ければ 0
-#[no_mangle]
-pub unsafe extern "C" fn dxf_code_page(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dxf_code_page(data: *const u8, len: usize) -> u32 { unsafe {
     let lossy = String::from_utf8_lossy(bytes(data, len));
     match find_code_page(&lossy) { Some(l) => { crate::set_result(l.as_bytes().to_vec()); 1 } None => { crate::set_result(Vec::new()); 0 } }
-}
+}}
 
 /// DwgHelpers.dxfCharset の代わり ($DWGCODEPAGE の値 (UTF-8) → TextDecoder の名前を結果に置く)。代理図形の文字の読みに使う
-#[no_mangle]
-pub unsafe extern "C" fn dxf_charset_name(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dxf_charset_name(data: *const u8, len: usize) -> u32 { unsafe {
     let v = String::from_utf8_lossy(bytes(data, len));
     crate::set_result(dxf_charset(&v).as_bytes().to_vec());
     0
-}
+}}

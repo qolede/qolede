@@ -20,7 +20,7 @@ fn u32_at(b: &[u8], o: usize) -> u32 { b.get(o..o + 4).map_or(0, |s| u32::from_l
 
 /// UTF-16LE の文字 (0 で終わり。奇数の余りは捨てる)
 fn utf16(b: &[u8]) -> String {
-    let v: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&c| c != 0).collect();
+    let v: Vec<u16> = b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&c| c != 0).collect();
     String::from_utf16_lossy(&v)
 }
 
@@ -97,7 +97,7 @@ fn cell<'a>(d: &'a [u8], k: &Book) -> Option<Cell<'a>> {
             }
             2 => c.fmt = u32_at(s, 0),
             6 => c.runs = s,
-            8 => if let Some(&a) = k.align.get(&u32_at(s, 0)) { if a != 0 { c.align = a; } },
+            8 => if let Some(&a) = k.align.get(&u32_at(s, 0)) && a != 0 { c.align = a; },
             _ => {}
         }
     }
@@ -149,8 +149,8 @@ fn sheet(name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut usize, cut:
             0x08 => defw = u32_at(d, 0) as usize,
             0x09 => defh = u32_at(d, 0) as usize,
             0x0F => { size = (u32_at(d, 0) as usize).clamp(1, 65535); face = u16_at(d, 4); }
-            0x20 => for e in d.chunks_exact(8) { let (a, z) = span(e); if a < COLS { cols.push((a, z.min(COLS - 1), u32_at(e, 4) as usize)); } },
-            0x28 => for e in d.chunks_exact(8) { let (a, z) = span(e); heights.push((a, z, u32_at(e, 4))); },
+            0x20 => for e in d.as_chunks::<8>().0 { let (a, z) = span(e); if a < COLS { cols.push((a, z.min(COLS - 1), u32_at(e, 4) as usize)); } },
+            0x28 => for e in d.as_chunks::<8>().0 { let (a, z) = span(e); heights.push((a, z, u32_at(e, 4))); },
             0x2F if d.len() >= 4 => hidden.push(span(d)),
             0x30 | 0x31 if d.len() >= 6 => lines.push((t == 0x30, d)),
             0x1000 if d.len() >= 8 => {
@@ -188,7 +188,7 @@ fn sheet(name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut usize, cut:
     let mut order: Vec<(&(usize, usize), &Cell)> = cells.iter().collect();
     order.sort_unstable_by_key(|c| *c.0);
     for (&(r, c), v) in order {
-        let runs: Vec<(u32, usize, usize)> = v.runs.chunks_exact(8).map(|e| (u32_at(e, 0), u16_at(e, 4), u16_at(e, 6))).collect();
+        let runs: Vec<(u32, usize, usize)> = v.runs.as_chunks::<8>().0.iter().map(|e| (u32_at(e, 0), u16_at(e, 4), u16_at(e, 6))).collect();
         let f = if runs.len() == 1 && runs[0].1 == 0 { font(runs[0].0, pool) } else { plain };   // セルの全部にかかる見た目
         let x = pool.xf((v.fmt, v.align, v.line, f));
         j.sep().raw("[").num(r as f64).sep().num(c as f64).sep().num(x as f64).sep();
@@ -224,12 +224,12 @@ fn sheet(name: &str, b: &[u8], k: &Book, pool: &mut Pool, left: &mut usize, cut:
 /// 結果 (JSON): { cut, sheets: [{ name, pt: 標準の字の大きさ, defw: 標準の幅 (半角の字数), defh: 標準の高さ pt, cols: [[始め, 終わり, 幅]], heights: [[始め, 終わり, pt]],
 ///   hidden: [[始め, 終わり]] (隠した行), cells: [[行, 列, 書式, 値, 文字の続き?]] }], xfs: [[表示形式, そろえ, [左, 右, 上, 下] か 0, 書体]], fonts: [[名前, 大きさ pt, 太字, 斜体]] }。
 /// 番号は 0 から。値は 数・文字、null はエラー、false は値の無いセル (罫線だけ)。0 = 読めた、1 = この形ではない
-#[no_mangle]
-pub unsafe extern "C" fn jsd_book(nums: *const u8, n: usize, data: *const u8, len: usize, cap: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jsd_book(nums: *const u8, n: usize, data: *const u8, len: usize, cap: usize) -> i32 { unsafe {
     let (nums, data) = (bytes(nums, n * 8), bytes(data, len));
     let mut parts: Vec<(usize, &[u8])> = Vec::new();
     let mut at = 0usize;
-    for e in nums.chunks_exact(8) {
+    for e in nums.as_chunks::<8>().0 {
         let end = at.saturating_add(u32_at(e, 4) as usize).min(len);
         parts.push((u32_at(e, 0) as usize, &data[at..end]));
         at = end;
@@ -263,4 +263,4 @@ pub unsafe extern "C" fn jsd_book(nums: *const u8, n: usize, data: *const u8, le
     j.raw("]}");
     set_result(j.s.into_bytes());
     0
-}
+}}

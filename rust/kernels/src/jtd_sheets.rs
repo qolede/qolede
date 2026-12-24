@@ -21,7 +21,7 @@ fn u32le(b: &[u8], p: usize) -> u64 { u32::from_le_bytes([b[p], b[p + 1], b[p + 
 fn u16le(b: &[u8], p: usize) -> u64 { u16::from_le_bytes([b[p], b[p + 1]]) as u64 }   // 位置 p の 16 ビットの数 (下位が先)
 /// TextDecoder('utf-16le') と同じ (先頭の BOM を落とし、片方だけのサロゲートは U+FFFD)
 fn utf16(b: &[u8], p: usize, k: usize) -> String {
-    let u: Vec<u16> = b[p..p + 2 * k].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    let u: Vec<u16> = b[p..p + 2 * k].as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
     let s: String = char::decode_utf16(u.iter().copied()).map(|r| r.unwrap_or('\u{fffd}')).collect();
     match s.strip_prefix('\u{feff}') { Some(t) => t.to_string(), None => s }
 }
@@ -166,7 +166,7 @@ fn by_names(info: &[u8], has_info: bool, items: &[u8], has_items: bool, dirs: &[
     }
     let mut sheets = vec![Sheet::Root(if root_name.is_empty() { "Sheet1".to_string() } else { root_name })];
     for (i, &(d, id)) in docs.iter().enumerate() {
-        let got = by_id.iter().find(|x| x.0 == id).map(|x| x.1.clone()).unwrap_or_default();
+        let got = by_id.iter().find(|x| x.0 == id).map_or_default(|x| x.1.clone());
         let name = if !got.is_empty() { got } else if !by_id.is_empty() { String::new() } else { names.get(i).cloned().unwrap_or_default() };
         sheets.push(Sheet::Doc(if name.is_empty() { format!("Sheet{}", i + 2) } else { name }, d));
     }
@@ -175,8 +175,8 @@ fn by_names(info: &[u8], has_info: bool, items: &[u8], has_items: bool, dirs: &[
 
 /// 【jtd_sheets】シートの並び。info・items・oi は /ObjectSheets/SheetInfo・DocSheet/DocItemInfo・OleSheet/ItemInfo (has は流れがあるか: 1 ビット目 info、
 /// 2 ビット目 items、3 ビット目 oi)。dirs は /ObjectSheets/DocSheet の子の並び (u32 LE の数、子ごとに u32 /DocumentText があるか、u32 字数、UTF-16LE の名前)
-#[no_mangle]
-pub unsafe extern "C" fn jtd_sheets(info: *const u8, il: usize, items: *const u8, tl: usize, oi: *const u8, ol: usize, has: u32, dirs: *const u8, dl: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jtd_sheets(info: *const u8, il: usize, items: *const u8, tl: usize, oi: *const u8, ol: usize, has: u32, dirs: *const u8, dl: usize) -> u32 { unsafe {
     let (info, items, oi, db) = (bytes(info, il), bytes(items, tl), bytes(oi, ol), bytes(dirs, dl));
     let mut ds: Vec<Dir> = Vec::new();
     if db.len() >= 4 {
@@ -185,7 +185,7 @@ pub unsafe extern "C" fn jtd_sheets(info: *const u8, il: usize, items: *const u8
             if p + 8 > db.len() { break; }
             let (doc, k) = (u32le(db, p) != 0, u32le(db, p + 4) as usize);
             if p + 8 + 2 * k > db.len() { break; }
-            ds.push(Dir { name: db[p + 8..p + 8 + 2 * k].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect(), doc });
+            ds.push(Dir { name: db[p + 8..p + 8 + 2 * k].as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes([c[0], c[1]])).collect(), doc });
             p += 8 + 2 * k;
         }
     }
@@ -219,4 +219,4 @@ pub unsafe extern "C" fn jtd_sheets(info: *const u8, il: usize, items: *const u8
     }
     set_result(o.into_bytes());
     1
-}
+}}

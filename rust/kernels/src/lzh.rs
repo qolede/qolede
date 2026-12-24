@@ -207,18 +207,18 @@ fn lh1(data: &[u8], size: usize) -> R<Vec<u8>> {   // -lh1- の展開 (LHarc の
 }
 
 /// 0 = できた (result に size バイト)、ほかは失敗の理由 (Why)。np・pbit: lh5 = 14・4、lh6 = 16・5、lh7 = 17・5
-#[no_mangle]
-pub unsafe extern "C" fn lh5_decode(data: *const u8, len: usize, size: usize, np: u32, pbit: u32) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lh5_decode(data: *const u8, len: usize, size: usize, np: u32, pbit: u32) -> i32 { unsafe {
     match lh5(bytes(data, len), size, np, pbit) { Ok(v) => { set_result(v); 0 } Err(w) => w as i32 }
-}
-#[no_mangle]
-pub unsafe extern "C" fn lh1_decode(data: *const u8, len: usize, size: usize) -> i32 {   // -lh1- の展開 (戻り値は lh5_decode と同じ)
+}}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lh1_decode(data: *const u8, len: usize, size: usize) -> i32 { unsafe {   // -lh1- の展開 (戻り値は lh5_decode と同じ)
     match lh1(bytes(data, len), size) { Ok(v) => { set_result(v); 0 } Err(w) => w as i32 }
-}
+}}
 /// LHA の CRC-16 (多項式 0xA001)
-#[no_mangle]
-pub unsafe extern "C" fn crc16(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn crc16(data: *const u8, len: usize) -> u32 { unsafe {
     let mut c = 0u32;
     for &x in bytes(data, len) { c ^= x as u32; for _ in 0..8 { c = (c >> 1) ^ (if c & 1 != 0 { 0xa001 } else { 0 }); } }
     c
-}
+}}

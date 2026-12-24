@@ -180,7 +180,7 @@ pub fn body_from(d: &[u8], recs: &[Rec]) -> Body {
             RT_RTF_DATETIME_MC if r.len() >= 4 => b.fields.push(Field { pos: u32le(d, r.start), kind: 6, fmt: 0 }),
             RT_INTERACTIVE_INFO => {
                 // InteractiveInfoAtom (0x0FF3): soundIdRef, exHyperlinkIdRef, action, oleVerb, jump, flags, hyperlinkType
-                if let Some(a) = kid(d, r, 0x0FF3) { if a.len() >= 16 { pending_link = Some((u32le(d, a.start + 4), d[a.start + 8], d[a.start + 10])); } }
+                if let Some(a) = kid(d, r, 0x0FF3) && a.len() >= 16 { pending_link = Some((u32le(d, a.start + 4), d[a.start + 8], d[a.start + 10])); }
             }
             RT_TEXT_INTERACTIVE_INFO if r.len() >= 8 => {
                 if let Some((id, action, jump)) = pending_link.take() { b.links.push(Link { a: u32le(d, r.start), b: u32le(d, r.start + 4), id, action, jump }); }
@@ -231,13 +231,13 @@ pub fn master_style(d: &[u8], r: &Rec) -> Vec<(Pf, Cf)> {
 
 // ---- JSON ----
 fn col(o: &mut String, k: &str, c: &Option<Color>) { if let Some(c) = c { let _ = write!(o, ",\"{}\":[{},{},{},{}]", k, c.r, c.g, c.b, c.idx); } }   // 色があれば "名前":[赤, 緑, 青, 番号] で足す
-fn num<T: std::fmt::Display>(o: &mut String, k: &str, v: &Option<T>) { if let Some(v) = v { let _ = write!(o, ",\"{}\":{}", k, v); } }   // 値があれば JSON の項目として足す
+fn num<T: std::fmt::Display>(o: &mut String, k: &str, v: &Option<T>) { if let Some(v) = v { let _ = write!(o, ",\"{k}\":{v}"); } }   // 値があれば JSON の項目として足す
 pub fn pf_json(o: &mut String, f: &Pf) {   // 段落の書式を JSON で書く
     let _ = write!(o, "{{\"m\":{}", f.mask);
     num(o, "bf", &f.bullet_flags); num(o, "bc", &f.bullet_char); num(o, "bfont", &f.bullet_font); num(o, "bs", &f.bullet_size); col(o, "bcol", &f.bullet_color);
     num(o, "al", &f.align); num(o, "ls", &f.line_spacing); num(o, "sb", &f.space_before); num(o, "sa", &f.space_after);
     num(o, "lm", &f.left_margin); num(o, "ind", &f.indent); num(o, "tab", &f.tab_size); num(o, "fa", &f.font_align); num(o, "wr", &f.wrap); num(o, "dir", &f.dir);
-    if !f.tabs.is_empty() { o.push_str(",\"tabs\":["); for (i, (p, t)) in f.tabs.iter().enumerate() { if i > 0 { o.push(','); } let _ = write!(o, "[{},{}]", p, t); } o.push(']'); }
+    if !f.tabs.is_empty() { o.push_str(",\"tabs\":["); for (i, (p, t)) in f.tabs.iter().enumerate() { if i > 0 { o.push(','); } let _ = write!(o, "[{p},{t}]"); } o.push(']'); }
     o.push('}');
 }
 pub fn cf_json(o: &mut String, f: &Cf) {   // 文字の書式を JSON で書く
@@ -258,9 +258,9 @@ pub fn body_json(o: &mut String, b: &Body) {   // 文字の枠の中身を JSON 
     let _ = write!(o, "{{\"type\":{},\"text\":", b.typ);
     text_json(o, &b.text);
     o.push_str(",\"paras\":[");
-    for (i, (n, l, f)) in b.paras.iter().enumerate() { if i > 0 { o.push(','); } let _ = write!(o, "[{},{},", n, l); pf_json(o, f); o.push(']'); }
+    for (i, (n, l, f)) in b.paras.iter().enumerate() { if i > 0 { o.push(','); } let _ = write!(o, "[{n},{l},"); pf_json(o, f); o.push(']'); }
     o.push_str("],\"runs\":[");
-    for (i, (n, f)) in b.runs.iter().enumerate() { if i > 0 { o.push(','); } let _ = write!(o, "[{},", n); cf_json(o, f); o.push(']'); }
+    for (i, (n, f)) in b.runs.iter().enumerate() { if i > 0 { o.push(','); } let _ = write!(o, "[{n},"); cf_json(o, f); o.push(']'); }
     o.push_str("],\"fields\":[");
     for (i, f) in b.fields.iter().enumerate() { if i > 0 { o.push(','); } let _ = write!(o, "[{},{},{}]", f.pos, f.kind, f.fmt); }
     o.push_str("],\"links\":[");
@@ -269,9 +269,9 @@ pub fn body_json(o: &mut String, b: &Body) {   // 文字の枠の中身を JSON 
     if let Some(u) = &b.ruler {
         o.push_str(",\"ruler\":{\"m\":0");
         num(o, "levels", &u.levels); num(o, "tab", &u.tab);
-        if !u.tabs.is_empty() { o.push_str(",\"tabs\":["); for (i, (p, t)) in u.tabs.iter().enumerate() { if i > 0 { o.push(','); } let _ = write!(o, "[{},{}]", p, t); } o.push(']'); }
+        if !u.tabs.is_empty() { o.push_str(",\"tabs\":["); for (i, (p, t)) in u.tabs.iter().enumerate() { if i > 0 { o.push(','); } let _ = write!(o, "[{p},{t}]"); } o.push(']'); }
         for (k, a) in [("lm", &u.lm), ("ind", &u.ind)] {
-            if a.iter().any(|x| x.is_some()) { let _ = write!(o, ",\"{}\":[", k); for (i, x) in a.iter().enumerate() { if i > 0 { o.push(','); } match x { Some(v) => { let _ = write!(o, "{}", v); } None => o.push_str("null") } } o.push(']'); }
+            if a.iter().any(|x| x.is_some()) { let _ = write!(o, ",\"{k}\":["); for (i, x) in a.iter().enumerate() { if i > 0 { o.push(','); } match x { Some(v) => { let _ = write!(o, "{v}"); } None => o.push_str("null") } } o.push(']'); }
         }
         o.push('}');
     }

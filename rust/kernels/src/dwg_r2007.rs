@@ -46,15 +46,15 @@ fn decompress(src: &[u8], dst: f64, max: f64) -> Result<Vec<u8>, E> {
 fn unpack(pe: &[u8], c: f64, u: f64, max: f64) -> Result<Vec<u8>, E> {
     if c < u { let (s, t) = sub(pe.len(), 0.0, Some(c)); decompress(&pe[s..t], u, max) } else { let (s, t) = sub(pe.len(), 0.0, Some(u)); Ok(pe[s..t].to_vec()) }
 }
-unsafe fn file<'a>(p: *const u8, n: usize) -> &'a [u8] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // ポインタ p から n バイト (0 なら空)
+unsafe fn file<'a>(p: *const u8, n: usize) -> &'a [u8] { unsafe { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }}   // ポインタ p から n バイト (0 なら空)
 fn done(r: Result<Vec<u8>, E>) -> i32 { match r { Ok(v) => { crate::set_result(v); 0 } Err(e) => e as i32 } }   // 答えを RESULT に置いて 0、失敗なら誤りの番号
 
 /// ファイルの頭 (0x80 から 0x3D8 バイトを RS(3, 239) で戻し、圧縮後の長さが正なら 272 バイトに展開) の値。
 /// OUT_F64 = dwg_r2007_fh と同じ ([状態 (0 読めた・1 足りない = DataView の RangeError), 値 × 8])。返すのは 0 か E
-#[no_mangle]
-pub unsafe extern "C" fn dwg_r2007_head(p: *const u8, n: usize, max: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dwg_r2007_head(p: *const u8, n: usize, max: f64) -> i32 { unsafe {
     let u = file(p, n);
-    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let o = &mut *(&raw mut crate::OUT_F64);
     o.clear();
     let (s, t) = sub(u.len(), 128.0, Some(128.0 + 984.0));
     let rs = match decode_rs(&u[s..t], 3.0, 239.0, max) { Ok(v) => v, Err(e) => return e as i32 };
@@ -65,15 +65,15 @@ pub unsafe extern "C" fn dwg_r2007_head(p: *const u8, n: usize, max: f64) -> i32
     } else { let (s, t) = sub(rs.len(), 32.0, Some(304.0)); rs[s..t].to_vec() };
     match r2007_fh_vals(&fh) { Some(v) => { o.push(0.0); o.extend_from_slice(&v); } None => o.push(1.0) }
     0
-}
+}}
 
 /// システムのページ (ページの表・区画の表)。c・u = 圧縮後・展開後の大きさ、rep = 繰り返し、off = ファイルの中の位置。
 /// RESULT = 展開したなら展開した中身、展開しないなら RS で戻した塊の全体。OUT_F64 = [中身の長さ] (JS はその長さで切って見る。
 /// 区画の表の名前は表の外でも塊の中なら読む (dwg-2007.ts)。0.11401 までの subarray と同じ)
-#[no_mangle]
-pub unsafe extern "C" fn dwg_r2007_sys(p: *const u8, n: usize, c: f64, u: f64, rep: f64, off: f64, max: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dwg_r2007_sys(p: *const u8, n: usize, c: f64, u: f64, rep: f64, off: f64, max: f64) -> i32 { unsafe {
     let f = file(p, n);
-    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let o = &mut *(&raw mut crate::OUT_F64);
     o.clear();
     let r = (|| {
         let pe_size = align8(c) * rep;
@@ -85,7 +85,7 @@ pub unsafe extern "C" fn dwg_r2007_sys(p: *const u8, n: usize, c: f64, u: f64, r
         if c < u { let (s, t) = sub(pe.len(), 0.0, Some(c)); let d = decompress(&pe[s..t], u, max)?; Ok((d.len(), d)) } else { let (_, t) = sub(pe.len(), 0.0, Some(u)); Ok((t, pe)) }
     })();
     match r { Ok((len, v)) => { o.push(len as f64); crate::set_result(v); 0 } Err(e) => e as i32 }
-}
+}}
 
 /// SameValueZero (JS の Map・Set の鍵の比べ)
 fn same(a: f64, b: f64) -> bool { a == b || (a.is_nan() && b.is_nan()) }
@@ -93,8 +93,8 @@ fn same(a: f64, b: f64) -> bool { a == b || (a.is_nan() && b.is_nan()) }
 /// データの区画。pages = (ページの番号, 圧縮後, 展開後, 区画の中の位置 (無ければ NaN)) × np、phys = (ページの番号, ファイルの中の位置) × nph
 /// (ページの表。番号は重ならない)、sec = 区画の大きさ、raw = 1 なら RS で並べ替えずに読む (符号の形 1)。表に無いページ・2 度目のページは飛ばす。
 /// 中身 (置いた区画) は RESULT
-#[no_mangle]
-pub unsafe extern "C" fn dwg_r2007_data(p: *const u8, n: usize, pg: *const f64, np: usize, ph: *const f64, nph: usize, sec: f64, raw: i32, max: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dwg_r2007_data(p: *const u8, n: usize, pg: *const f64, np: usize, ph: *const f64, nph: usize, sec: f64, raw: i32, max: f64) -> i32 { unsafe {
     let f = file(p, n);
     let pages = if np == 0 { &[][..] } else { std::slice::from_raw_parts(pg, np * 4) };
     let phys = if nph == 0 { &[][..] } else { std::slice::from_raw_parts(ph, nph * 2) };
@@ -102,9 +102,9 @@ pub unsafe extern "C" fn dwg_r2007_data(p: *const u8, n: usize, pg: *const f64, 
         let mut bufs: Vec<(Vec<u8>, f64)> = Vec::new();
         let mut used: Vec<f64> = Vec::new();
         let mut tot = 0.0f64;
-        for q in pages.chunks_exact(4) {
+        for q in pages.as_chunks::<4>().0 {
             let (id, c, u, start) = (q[0], q[1], q[2], q[3]);
-            let Some(off) = phys.chunks_exact(2).find(|e| same(e[0], id)).map(|e| e[1]) else { continue };
+            let Some(off) = phys.as_chunks::<2>().0.iter().find(|e| same(e[0], id)).map(|e| e[1]) else { continue };
             if used.iter().any(|&x| same(x, id)) { continue; }
             used.push(id);
             if !(u >= 0.0 && c >= 0.0) || tot + u > max { return Err(E::SecBig); }
@@ -127,4 +127,4 @@ pub unsafe extern "C" fn dwg_r2007_data(p: *const u8, n: usize, pg: *const f64, 
         }
         Ok(out)
     })())
-}
+}}

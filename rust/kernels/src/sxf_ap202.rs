@@ -16,7 +16,7 @@ use std::vec::Vec;
 use crate::sxf_text::{self as tx, P, Id};
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_atan2(y: f64, x: f64) -> f64;   // JS の Math.atan2 を呼ぶ (wasm の外の部品)
     fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
     fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
@@ -92,7 +92,7 @@ struct Store {   // P21 のインスタンスの蓄え (引数・戻した文字
 static mut S: Option<Store> = None;
 fn s() -> &'static mut Store {   // 読み込んだ AP202 の蓄え (Store) を返す (無ければ作る)
     unsafe {
-        (*std::ptr::addr_of_mut!(S)).get_or_insert_with(|| {
+        (*(&raw mut S)).get_or_insert_with(|| {
             // 置き場は文字の長さから見積もって先に取る (広げ直しの写しと表の作り直しを減らす。P21 は 1 インスタンス 70 バイト・1 引数 18 バイトほど)
             let n = tx::t().len();
             let mut map = FxMap::default();
@@ -132,7 +132,7 @@ pub(crate) fn store(id: &Id, name: u32, ps: &[P], own: &[u8]) {
 struct Meta { types: Vec<u32>, callouts: Vec<f64>, mapped: Option<(f64, f64)>, text_style: f64, spacing: f64, slant: f64, term: f64 }
 /// 番号 → 位置 (並びは最初に入れた所、中身は後のもので上書き。JS の Map と同じ)
 static mut M: Option<(FxMap<u32>, Vec<(f64, Meta)>)> = None;
-fn metas() -> &'static mut (FxMap<u32>, Vec<(f64, Meta)>) { unsafe { (*std::ptr::addr_of_mut!(M)).get_or_insert_with(|| (FxMap::default(), Vec::new())) } }   // 図形の付随情報 (Meta) の表を返す (無ければ作る)
+fn metas() -> &'static mut (FxMap<u32>, Vec<(f64, Meta)>) { unsafe { (*(&raw mut M)).get_or_insert_with(|| (FxMap::default(), Vec::new())) } }   // 図形の付随情報 (Meta) の表を返す (無ければ作る)
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn meta(id: &Id, types: &[u32], callouts: &[f64], mapped: Option<(f64, f64)>, text_style: f64, spacing: f64, slant: f64, term: f64) {   // 図形 id の付随情報を登録する (同じ番号なら上書き)
     let idv = match *id { Id::Num(v) => v, Id::Text(..) => f64::NAN };
@@ -145,10 +145,10 @@ fn meta_of(id: f64) -> Option<&'static Meta> { let (map, v) = metas(); map.get(&
 mod doc;
 
 /// 蓄えを空にする (切り分けの始めと終わり)
-#[no_mangle]
-pub extern "C" fn sxf_store_clear() { unsafe { *std::ptr::addr_of_mut!(S) = None; } unsafe { *std::ptr::addr_of_mut!(T) = None; } unsafe { *std::ptr::addr_of_mut!(M) = None; } }
+#[unsafe(no_mangle)]
+pub extern "C" fn sxf_store_clear() { unsafe { S = None; } unsafe { T = None; } unsafe { M = None; } }
 /// 読みきれない形があったか
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_store_failed() -> u32 { s().failed as u32 }
 
 // ---- インスタンスを読む小物 ----
@@ -292,9 +292,8 @@ fn param_value(b: &[u8]) -> f64 {
     while i + name.len() <= n {
         if b[i..i + name.len()].eq_ignore_ascii_case(name) {
             let j = tx::skip_space(b, i + name.len());
-            if j < n && b[j] == b'(' {
-                if let Some(c) = tx::find(b, j + 1, b')') { if c > j + 1 { return pf(&b[j + 1..c]); } }
-            }
+            if j < n && b[j] == b'('
+                && let Some(c) = tx::find(b, j + 1, b')') && c > j + 1 { return pf(&b[j + 1..c]); }
         }
         i += 1;
     }
@@ -371,7 +370,7 @@ struct Tables {   // 番号から引く表 (点・軸・色・線種・線幅・
     texts: Tab<(u32, f64)>,   // 置き場の点, 角度
 }
 static mut T: Option<Tables> = None;
-fn tb() -> &'static mut Tables { unsafe { (*std::ptr::addr_of_mut!(T)).as_mut().unwrap() } }   // 読み込んだ表の組 (Tables) を返す
+fn tb() -> &'static mut Tables { unsafe { (*(&raw mut T)).as_mut().unwrap() } }   // 読み込んだ表の組 (Tables) を返す
 
 impl Tables {
     fn new() -> Self {   // 空の表の組を作る
@@ -475,15 +474,14 @@ fn referenced_first() {   // 実体が、自分より後ろの番号を指して
             if top.2 < top.1.len() {
                 let id = top.1[top.2];
                 top.2 += 1;
-                if let Some(&sl) = st.map.get(&key(id)) {
-                    if !state.contains_key(&key(id)) {
+                if let Some(&sl) = st.map.get(&key(id))
+                    && !state.contains_key(&key(id)) {
                         state.insert(key(id), 1);
                         let nx = st.order[sl as usize];
                         let mut rr = Vec::new();
                         refs_of(&st.insts[nx as usize], &mut rr);
                         stack.push((nx, rr, 0));
                     }
-                }
             } else {
                 let (ix, _, _) = stack.pop().unwrap();
                 state.insert(key(st.insts[ix as usize].id), 2);
@@ -512,18 +510,15 @@ fn basics() {   // 1 回目: 点・向き・色など、ほかから引かれる
                 if let Some((x, y)) = cart(ps) { let n = t.pts.len() as u32; t.pts.push(Pt { id: i.id, x, y }); t.points.set(i.id, n); }
             }
             K::Axis2 => {
-                if ps.len() >= 2 {
-                    if let Some(pt) = t.pt(pref(pb(ps[1]))) {
+                if ps.len() >= 2
+                    && let Some(pt) = t.pt(pref(pb(ps[1]))) {
                         t.axes.set(i.id, pt);
                         let mut angle = 0.0;
-                        if ps.len() >= 3 {
-                            if let Some(d) = get(pref(pb(ps[2]))) {
-                                if kind(&d) == K::Direction { if let Some((x, y)) = cart(pars(&d)) { angle = atan2(y, x) * 180.0 / PI; } }
-                            }
-                        }
+                        if ps.len() >= 3
+                            && let Some(d) = get(pref(pb(ps[2])))
+                                && kind(&d) == K::Direction && let Some((x, y)) = cart(pars(&d)) { angle = atan2(y, x) * 180.0 / PI; }
                         t.axis_details.set(i.id, (pt, angle));
                     }
-                }
             }
             K::PreColour => { if !ps.is_empty() { t.colors.set(i.id, i.id); } }
             K::ColourRgb => { if ps.len() >= 4 { t.colors.set(i.id, i.id); } }
@@ -535,9 +530,8 @@ fn basics() {   // 1 回目: 点・向き・色など、ほかから引かれる
                     let b = pb(ps[0]);
                     let (x, y) = tx::trim(b, 0, b.len());
                     let v = &b[x..y];
-                    if let (Some(a), Some(e)) = (v.iter().position(|&c| c == b'('), v.iter().rposition(|&c| c == b')')) {
-                        if e > a { t.widths.set(i.id, pf(&v[a + 1..e])); }
-                    }
+                    if let (Some(a), Some(e)) = (v.iter().position(|&c| c == b'('), v.iter().rposition(|&c| c == b')'))
+                        && e > a { t.widths.set(i.id, pf(&v[a + 1..e])); }
                 }
             }
             K::PlanarBox => {
@@ -556,7 +550,7 @@ fn basics() {   // 1 回目: 点・向き・色など、ほかから引かれる
         let mut pitches: Vec<f64> = Vec::new();
         for r in prefs(pb(ps[1])) { match t.font_patterns.get(r) { Some(&(a, b)) => { pitches.push(a); pitches.push(b); } None => pitches.push(f64::NAN) } }
         // SxfConstants.userFontPattern
-        let ok = !(pitches.len() < 2 || pitches.len() > 8 || pitches.len() % 2 != 0 || pitches.iter().any(|&v| !(v > 0.0) || !v.is_finite()));
+        let ok = !(pitches.len() < 2 || pitches.len() > 8 || !pitches.len().is_multiple_of(2) || pitches.iter().any(|&v| !(v > 0.0) || !v.is_finite()));
         if ok { t.user_fonts.push((i.id, no, pitches)); t.curve_fonts.set(i.id, (i.id, true)); }
     }
 }
@@ -660,14 +654,13 @@ fn styles_and_curves() {   // 2 回目: 表示の様式と曲線を表に入れ�
                 let gap = match vec { Some(v) if kind(&v) == K::Vector && pars(&v).len() >= 3 => pf(pb(pars(&v)[2])).abs(), _ => f64::NAN };
                 let at = t.pt(pref(p(3)));
                 let ang = pf(p(5)) * 180.0 / PI;
-                if gap > 0.0 && ang.is_finite() {
-                    if let Some(at) = at {
+                if gap > 0.0 && ang.is_finite()
+                    && let Some(at) = at {
                         let q = t.pts[at as usize];
-                        t.hlines.push(HLine { cs: cs.map(|c| c as i64).unwrap_or(-1), x: q.x, y: q.y, gap, ang });
+                        t.hlines.push(HLine { cs: cs.map_or(-1, |c| c as i64), x: q.x, y: q.y, gap, ang });
                         t.fhs.push(vec![t.hlines.len() as u32 - 1]);
                         t.fill_hatches.set(i.id, t.fhs.len() as u32 - 1);
                     }
-                }
             }
             K::ExtHatch if !ps.is_empty() => {
                 if icontains(p(0), b"area_control") { t.fhs.push(Vec::new()); t.fill_hatches.set(i.id, t.fhs.len() as u32 - 1); }
@@ -689,9 +682,8 @@ fn styles_and_curves() {   // 2 回目: 表示の様式と曲線を表に入れ�
                     for r in hs { let k = *t.fill_hatches.get(r).unwrap(); all.extend_from_slice(&t.fhs[k as usize]); }
                     t.fhs.push(all);
                     t.fill_hatches.set(i.id, t.fhs.len() as u32 - 1);
-                } else if !t.fill_colours.has(i.id) {
-                    if let Some(&o) = refs.iter().find(|&&r| t.fill_other.has(r)) { let k = *t.fill_other.get(o).unwrap(); t.fill_other.set(i.id, k); }
-                }
+                } else if !t.fill_colours.has(i.id)
+                    && let Some(&o) = refs.iter().find(|&&r| t.fill_other.has(r)) { let k = *t.fill_other.get(o).unwrap(); t.fill_other.set(i.id, k); }
             }
             K::Psa if !ps.is_empty() => {
                 for r in prefs(p(0)) {
@@ -710,14 +702,12 @@ fn styles_and_curves() {   // 2 回目: 表示の様式と曲線を表に入れ�
                     if kind(&v) == K::Vector && vp.len() >= 3 {
                         let d = get(pref(pb(vp[1])));
                         let mag = pf(pb(vp[2]));
-                        if let Some(d) = d {
-                            if kind(&d) == K::Direction {
-                                if let Some((x, y)) = cart(pars(&d)) {
+                        if let Some(d) = d
+                            && kind(&d) == K::Direction
+                                && let Some((x, y)) = cart(pars(&d)) {
                                     let len = (x * x + y * y).sqrt();
                                     if len > 0.0 { t.line_geoms.set(i.id, (start, x / len, y / len, mag)); }
                                 }
-                            }
-                        }
                     }
                 }
             }
@@ -779,9 +769,9 @@ fn placed() {   // 3 回目: 置いた図形 (様式と形の組) を図形の�
                 let master = p(5);
                 if let Some(&(st0, dx, dy, len)) = t.line_geoms.get(basis) {
                     if master.windows(9).any(|w| w == b"CARTESIAN") {
-                        let s0 = t.pt(trim_ref(p(2))).map(PtRef::Shared).unwrap_or(PtRef::Shared(st0));
+                        let s0 = t.pt(trim_ref(p(2))).map_or(PtRef::Shared(st0), PtRef::Shared);
                         let sp = t.pts[st0 as usize];
-                        let e0 = t.pt(trim_ref(p(3))).map(PtRef::Shared).unwrap_or(PtRef::New(sp.x + dx * len, sp.y + dy * len));
+                        let e0 = t.pt(trim_ref(p(3))).map_or(PtRef::New(sp.x + dx * len, sp.y + dy * len), PtRef::Shared);
                         t.tcs.set(i.id, Tc::Seg(s0, e0));
                     } else {
                         let mut p1 = param_value(p(2));
@@ -820,12 +810,11 @@ fn placed() {   // 3 回目: 置いた図形 (様式と形の組) を図形の�
                     let l0 = match nm { Some((x, _)) => x, None => param_value(p(2)) };
                     let l1 = match nm { Some((_, y)) => y, None => param_value(p(3)) };
                     let dir = if cdir >= 0 { cdir } else if ps.len() > 4 && trim_is(p(4), b".F.") { 1 } else { 0 };
-                    if let Some(at) = at {
-                        if l0.is_finite() && l1.is_finite() {
+                    if let Some(at) = at
+                        && l0.is_finite() && l1.is_finite() {
                             let q = t.pts[at as usize];
                             t.tcs.set(i.id, Tc::Clo([q.x, q.y, a_, dir as f64, t.ang0(axis), l0, l1]));
                         }
-                    }
                 } else if let Some(&(c, r, adeg)) = t.circle_geoms.get(basis) {
                     let sa = param_value(p(2));
                     let ea = param_value(p(3));
@@ -858,7 +847,7 @@ fn placed() {   // 3 回目: 置いた図形 (様式と形の組) を図形の�
                 let pr = pref(p(2));
                 let at = t.pt(pr).or_else(|| t.ax(pr));
                 let rot = match t.ad(pr) { Some((_, a)) => a, None => 0.0 };
-                if let Some(at) = at { if txt { t.texts.set(i.id, (at, rot)); } }
+                if let Some(at) = at && txt { t.texts.set(i.id, (at, rot)); }
             }
             _ => {}
         }
@@ -867,12 +856,12 @@ fn placed() {   // 3 回目: 置いた図形 (様式と形の組) を図形の�
 
 // ---- JS に渡す ----
 static mut OUTF: Vec<f64> = Vec::new();
-fn of() -> &'static mut Vec<f64> { unsafe { &mut *std::ptr::addr_of_mut!(OUTF) } }   // 出力の数の並び (OUTF) を返す
+fn of() -> &'static mut Vec<f64> { unsafe { &mut *(&raw mut OUTF) } }   // 出力の数の並び (OUTF) を返す
 fn put_pt(r: PtRef) { match r { PtRef::Shared(k) => of().extend_from_slice(&[0.0, k as f64, 0.0]), PtRef::New(x, y) => of().extend_from_slice(&[1.0, x, y]) } }   // 点の参照を出力に足す (共有は [0,番号,0]、新しい点は [1,x,y])
 fn put_list(v: &[f64]) { of().push(v.len() as f64); of().extend_from_slice(v); }   // 数の並びを個数つきで出力に足す
 
 /// 蓄えたインスタンスを並べ直して表を作る。0 = できた、1 = 読みきれない (JS が前の道で読む)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_ap202_finish() -> u32 {
     if s().failed { return 1; }
     {
@@ -880,7 +869,7 @@ pub extern "C" fn sxf_ap202_finish() -> u32 {
         st.kinds = tx::names().iter().map(|n| kind_of(n)).collect();
     }
     referenced_first();
-    unsafe { *std::ptr::addr_of_mut!(T) = Some(Tables::new()); }
+    unsafe { T = Some(Tables::new()); }
     basics();
     styles_and_curves();
     placed();
@@ -907,7 +896,7 @@ pub extern "C" fn sxf_ap202_finish() -> u32 {
     o.push(t.tiles.len() as f64);
     for x in &t.tiles { o.extend_from_slice(&[x.name, x.ox, x.oy, x.v1, x.a1, x.v2, x.a2, x.sx, x.sy, x.ang, x.color, x.occ]); }
     o.push(t.fos.len() as f64);
-    for f in &t.fos { match *f { Fo::Predef(h) => o.extend_from_slice(&[0.0, h]), Fo::Tile(k) => o.extend_from_slice(&[1.0, k.map(|x| x as f64).unwrap_or(-1.0)]) } }
+    for f in &t.fos { match *f { Fo::Predef(h) => o.extend_from_slice(&[0.0, h]), Fo::Tile(k) => o.extend_from_slice(&[1.0, k.map_or(-1.0, |x| x as f64)]) } }
     o.push(t.tile_occs.ids.len() as f64);
     o.extend_from_slice(&t.tile_occs.ids);
     o.push(t.style_assign.ids.len() as f64);
@@ -963,14 +952,14 @@ pub extern "C" fn sxf_ap202_finish() -> u32 {
     for (k, id) in t.texts.ids.iter().enumerate() { let (at, rot) = t.texts.vals[k]; o.extend_from_slice(&[*id, at as f64, rot]); }
     0
 }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_tab_ptr() -> *const f64 { of().as_ptr() }   // 出力の数の並びの先頭の位置
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_tab_len() -> usize { of().len() }   // 出力の数の並びの長さ
 
 // ---- JS の rawInstances ----
 static mut REC: Vec<u32> = Vec::new();
-fn rec() -> &'static mut Vec<u32> { unsafe { &mut *std::ptr::addr_of_mut!(REC) } }   // インスタンスの記録の並び (REC) を返す
+fn rec() -> &'static mut Vec<u32> { unsafe { &mut *(&raw mut REC) } }   // インスタンスの記録の並び (REC) を返す
 fn put_inst(ix: u32) {   // インスタンス ix を記録 (番号 2 語・名前・引数の数・各引数の範囲) に書き出す
     let st = s();
     let i = st.insts[ix as usize];
@@ -983,7 +972,7 @@ fn put_inst(ix: u32) {   // インスタンス ix を記録 (番号 2 語・名�
     }
 }
 /// JS が回す種類のインスタンス (並べ直した後の順) を記録にする: [番号の f64 × 2, 名前の番号, 引数の数, (始め, 終わり)…]。始めの bit31 = OWN の文字
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_kept() -> usize {
     rec().clear();
     let st = s();
@@ -992,25 +981,25 @@ pub extern "C" fn sxf_kept() -> usize {
     rec().len()
 }
 /// 番号のインスタンス (rawInstances.get) を記録にする。無ければ 0
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_inst_get(id: f64) -> usize {
     rec().clear();
     let st = s();
     match st.map.get(&key(id)) { Some(&sl) => { put_inst(st.order[sl as usize]); rec().len() } None => 0 }
 }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_rec_ptr() -> *const u32 { rec().as_ptr() }   // 記録の位置
 /// OWN の文字 (UTF-8)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_own_ptr() -> *const u8 { s().own.as_ptr() }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_own_len() -> usize { s().own.len() }   // OWN の文字の長さ
 /// points.get(番号) の点の表の位置 (無ければ -1)
-#[no_mangle]
-pub extern "C" fn sxf_point_of(id: f64) -> i32 { tb().points.get(id).map(|&k| k as i32).unwrap_or(-1) }
+#[unsafe(no_mangle)]
+pub extern "C" fn sxf_point_of(id: f64) -> i32 { tb().points.get(id).map_or(-1, |&k| k as i32) }
 /// axisDetails.get(番号): 点の表の位置 (無ければ -1) と角度 (sxf_axis_angle)
 static mut AXA: f64 = 0.0;
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_axis_of(id: f64) -> i32 { match tb().ad(id) { Some((k, a)) => { unsafe { AXA = a; } k as i32 } None => -1 } }   // 軸の詳細 id の軸の番号を返す (無ければ -1、角度は sxf_axis_angle で取る)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn sxf_axis_angle() -> f64 { unsafe { AXA } }   // 直前の sxf_axis_of の角度

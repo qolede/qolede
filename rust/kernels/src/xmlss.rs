@@ -16,8 +16,8 @@ fn t(s: &[u16]) -> String { String::from_utf16_lossy(s) }   // UTF-16 の列を�
 /// ss: の属性 (名前空間の付かない同じ名前も見る)
 fn sa(d: &Doc, e: Option<usize>, name: &str) -> Option<S> {
     let e = e?;
-    if let Some(v) = d.attr_ns(e, &u(SS), &u(name)) { if !v.is_empty() { return Some(v.to_vec()); } }
-    d.attr(e, &u(&format!("ss:{}", name))).or_else(|| d.attr(e, &u(name))).map(|v| v.to_vec())
+    if let Some(v) = d.attr_ns(e, &u(SS), &u(name)) && !v.is_empty() { return Some(v.to_vec()); }
+    d.attr(e, &u(&format!("ss:{name}"))).or_else(|| d.attr(e, &u(name))).map(|v| v.to_vec())
 }
 fn on(v: Option<&S>) -> bool { v.is_some_and(|v| eq(v, "1") || eq(v, "true") || eq(v, "True")) }   // 1 か true か True か
 /// prelude.ts の ooxmlNum (空・無ければ d、有限の数でなければ d)
@@ -201,12 +201,12 @@ fn date_serial(s: &[u16], date1904: bool) -> Option<f64> {
     if s[4] != 0x2D || s[7] != 0x2D { return None; }
     let y = if y <= 99.0 { 1900.0 + y } else { y };   // Date.UTC は 0〜99 年を 1900 年代にする
     let (mut h, mut mi, mut se, mut ms) = (0.0, 0.0, 0.0, 0.0);
-    if s.get(10) == Some(&0x54) {
-        if let (Some(a), Some(b)) = (dg(11, 2), dg(14, 2)) {
-            if s.get(13) == Some(&0x3A) {
+    if s.get(10) == Some(&0x54)
+        && let (Some(a), Some(b)) = (dg(11, 2), dg(14, 2))
+            && s.get(13) == Some(&0x3A) {
                 h = a; mi = b;
-                if s.get(16) == Some(&0x3A) {
-                    if let Some(c) = dg(17, 2) {
+                if s.get(16) == Some(&0x3A)
+                    && let Some(c) = dg(17, 2) {
                         se = c;
                         if s.get(19) == Some(&0x2E) {
                             let mut k = 20;
@@ -217,10 +217,7 @@ fn date_serial(s: &[u16], date1904: bool) -> Option<f64> {
                             }
                         }
                     }
-                }
             }
-        }
-    }
     let day = |y: f64, mo: f64, d: f64| days_from_civil(y, mo, d - 1.0 + 1.0) - 1.0;
     let t = (day(y, mo - 1.0, d) * 86400000.0) + h * 3600000.0 + mi * 60000.0 + se * 1000.0 + ms;
     let t0 = day(1899.0, 11.0, 30.0) * 86400000.0;
@@ -337,7 +334,7 @@ fn rich_walk(d: &Doc, el: usize, f: usize, depth: u32, fonts: &mut Vec<Font>, ou
             "SUP" => g = nf(fonts, &|x| x.va = Some("superscript")),
             "SUB" => g = nf(fonts, &|x| x.va = Some("subscript")),
             "FONT" => {
-                let at = |nm: &str| d.attr(e, &u(&format!("html:{}", nm))).or_else(|| d.attr(e, &u(nm))).or_else(|| d.attr_ns(e, &u(HTML40), &u(nm))).map(|v| v.to_vec());
+                let at = |nm: &str| d.attr(e, &u(&format!("html:{nm}"))).or_else(|| d.attr(e, &u(nm))).or_else(|| d.attr_ns(e, &u(HTML40), &u(nm))).map(|v| v.to_vec());
                 let sz = at("Size");
                 let cur = fonts[f].clone();
                 let name = clean_font(at("Face").as_deref()).or(cur.name.clone());
@@ -373,7 +370,7 @@ impl Book<'_> {
         let mut base = Props::default();
         loop {
             if chain.contains(&cur) { break; }   // 回った: 空 (覚えるが後で上書き)
-            if chain.len() > 0 { if let Some(p) = self.merged.get(&cur) { base = p.clone(); break; } }
+            if !chain.is_empty() && let Some(p) = self.merged.get(&cur) { base = p.clone(); break; }
             let Some(&st) = self.style_els.get(&cur) else { self.merged.insert(cur.clone(), Props::default()); break };
             chain.push(cur.clone());
             let parent = sa(self.d, Some(st), "Parent").filter(|p| !p.is_empty()).or_else(|| if !eq(&cur, "Default") { Some(u("Default")) } else { None });
@@ -585,8 +582,8 @@ impl Book<'_> {
 /// XML スプレッドシート 2003 (UTF-16 の ptr・len 単位) を読む。lim = [行の上限, 列の上限, セルの上限, リンクの上限, 空の行を並べる上限]。
 /// 戻り値 0 = 読めた、-1 = XML として読めない (根が無い)、-2 = 根が Workbook でない、-3 = シートが無い。
 /// OUT_F64 = [XML が途中で壊れていたか, ブックの JSON の位置, 長さ, シートの数, (シートの JSON の位置, 長さ) …]、JSON は RESULT
-#[no_mangle]
-pub unsafe extern "C" fn xmlss_read(ptr: *const u16, len: usize, lim: *const f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xmlss_read(ptr: *const u16, len: usize, lim: *const f64) -> i32 { unsafe {
     let s = if len == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, len) };
     let l = std::slice::from_raw_parts(lim, 5);
     let lim = Lim { rows: l[0], cols: l[1], cells: l[2], links: l[3], repeat: l[4] };
@@ -626,7 +623,7 @@ pub unsafe extern "C" fn xmlss_read(ptr: *const u16, len: usize, lim: *const f64
     let mut bodies = Vec::new();
     for (i, &ws) in ws_els.iter().enumerate() {
         let opt = d.kid(Some(ws), "WorksheetOptions");
-        let vis = d.kid(opt, "Visible").map(|e| trim(&d.text(e)).to_vec()).unwrap_or_default();
+        let vis = d.kid(opt, "Visible").map_or_default(|e| trim(&d.text(e)).to_vec());
         if act_el.is_none() && d.kid(opt, "Selected").is_some() { active = i as f64; }
         let name = sa(&d, Some(ws), "Name").filter(|x| !x.is_empty()).unwrap_or_else(|| u(&format!("Sheet{}", i + 1)));
         let state = if eq(&vis, "SheetHidden") { "hidden" } else if eq(&vis, "SheetVeryHidden") { "veryHidden" } else { "visible" };
@@ -655,7 +652,7 @@ pub unsafe extern "C" fn xmlss_read(ptr: *const u16, len: usize, lim: *const f64
         blob.extend_from_slice(b.as_bytes());
         if k == 0 { out.push(bodies.len() as f64); }
     }
-    *std::ptr::addr_of_mut!(crate::OUT_F64) = out;
+    *(&raw mut crate::OUT_F64) = out;
     set_result(blob);
     0
-}
+}}

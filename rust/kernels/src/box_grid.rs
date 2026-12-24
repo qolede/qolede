@@ -12,7 +12,7 @@ use crate::OUT_I32;
 struct Grid {   // 図形の枠を升に分けた索引 (枠の並び・升の原点と大きさと数・升ごとの図形の番号・どの升にも入れない大きな図形・重なりを除く印)
     bb: Vec<f64>, mode: i32,
     x0: f64, y0: f64, cw: f64, ch: f64, nx: i64, ny: i64, fnx: f64, fny: f64,
-    start: Vec<i32>, list: Vec<i32>, big: Vec<i32>, stamp: Vec<u32>, gen: u32,
+    start: Vec<i32>, list: Vec<i32>, big: Vec<i32>, stamp: Vec<u32>, generation: u32,
 }
 static mut GRID: Option<Grid> = None;
 
@@ -35,13 +35,13 @@ impl Grid {
 }
 
 /// bb: n 個の外接矩形 (minX, minY, maxX, maxY) の f64。部品の中に写して持つ
-#[no_mangle]
-pub unsafe extern "C" fn grid_build(bb: *const f64, n: usize, per_cell: f64, max_side: f64, big_cells: f64, mode: i32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn grid_build(bb: *const f64, n: usize, per_cell: f64, max_side: f64, big_cells: f64, mode: i32) { unsafe {
     let bb: Vec<f64> = if n == 0 { Vec::new() } else { std::slice::from_raw_parts(bb, n * 4).to_vec() };
     build(bb, n, per_cell, max_side, big_cells, mode);
-}
+}}
 /// 索引を作って部品に置く (cad_pick.rs の形の索引も)
-pub(crate) unsafe fn build(bb: Vec<f64>, n: usize, per_cell: f64, max_side: f64, big_cells: f64, mode: i32) {
+pub(crate) unsafe fn build(bb: Vec<f64>, n: usize, per_cell: f64, max_side: f64, big_cells: f64, mode: i32) { unsafe {
     let (mut ex0, mut ey0, mut ex1, mut ey1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
     for i in 0..n {
         let o = i * 4;
@@ -58,7 +58,7 @@ pub(crate) unsafe fn build(bb: Vec<f64>, n: usize, per_cell: f64, max_side: f64,
     // 範囲に無限があると升の数が NaN になる (JS では升の表が空になり、升に入るはずの図形は引けない。同じにする)
     let dead = nx.is_nan() || ny.is_nan();
     let mut g = Grid { bb, mode, x0: ex0, y0: ey0, cw: w / nx, ch: h / ny, nx: if dead { 0 } else { nx as i64 }, ny: if dead { 0 } else { ny as i64 },
-        fnx: nx, fny: ny, start: Vec::new(), list: Vec::new(), big: Vec::new(), stamp: vec![0; n], gen: 0 };
+        fnx: nx, fny: ny, start: Vec::new(), list: Vec::new(), big: Vec::new(), stamp: vec![0; n], generation: 0 };
     let nc = (g.nx * g.ny) as usize;
     let mut counts = vec![0i32; nc + 1];
     let mut is_big = vec![false; n];
@@ -78,26 +78,26 @@ pub(crate) unsafe fn build(bb: Vec<f64>, n: usize, per_cell: f64, max_side: f64,
     }
     g.start = counts; g.list = list;
     GRID = Some(g);
-}
+}}
 
 /// JS の Math.max(a, b) (どちらかが NaN なら NaN)
 fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) } }
 fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else { a.min(b) } }   // JS の Math.min と同じ (NaN があれば NaN)
 
 /// 矩形にかかる図形の番号を OUT_I32 に。数を返す (索引が無ければ -1)
-#[no_mangle]
-pub unsafe extern "C" fn grid_query(min_x: f64, min_y: f64, max_x: f64, max_y: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn grid_query(min_x: f64, min_y: f64, max_x: f64, max_y: f64) -> i32 { unsafe {
     match query(min_x, min_y, max_x, max_y) {
         None => -1,
         Some(out) => { let c = out.len() as i32; OUT_I32 = out; c }
     }
-}
+}}
 /// 矩形にかかる番号 (索引が無ければ None)
-pub(crate) unsafe fn query(min_x: f64, min_y: f64, max_x: f64, max_y: f64) -> Option<Vec<i32>> {
-    let g = match (*std::ptr::addr_of_mut!(GRID)).as_mut() { Some(g) => g, None => return None };
-    g.gen = g.gen.wrapping_add(1);
-    if g.gen == 0 { g.stamp.fill(0); g.gen = 1; }
-    let gen = g.gen;
+pub(crate) unsafe fn query(min_x: f64, min_y: f64, max_x: f64, max_y: f64) -> Option<Vec<i32>> { unsafe {
+    let g = (*(&raw mut GRID)).as_mut()?;
+    g.generation = g.generation.wrapping_add(1);
+    if g.generation == 0 { g.stamp.fill(0); g.generation = 1; }
+    let generation = g.generation;
     let mut out: Vec<i32> = Vec::new();
     let bb = &g.bb;
     let mode = g.mode;
@@ -118,8 +118,8 @@ pub(crate) unsafe fn query(min_x: f64, min_y: f64, max_x: f64, max_y: f64) -> Op
                 let k = (y * g.nx + x) as usize;
                 for j in g.start[k]..g.start[k + 1] {
                     let i = g.list[j as usize] as usize;
-                    if g.stamp[i] == gen { continue; }
-                    g.stamp[i] = gen;
+                    if g.stamp[i] == generation { continue; }
+                    g.stamp[i] = generation;
                     if hit(i) { out.push(i as i32); }
                 }
             }
@@ -128,4 +128,4 @@ pub(crate) unsafe fn query(min_x: f64, min_y: f64, max_x: f64, max_y: f64) -> Op
     for &i in &g.big { if hit(i as usize) { out.push(i); } }
     if mode == 0 { out.sort_unstable(); }
     Some(out)
-}
+}}

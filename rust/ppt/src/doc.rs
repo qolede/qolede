@@ -96,8 +96,8 @@ fn push_outline(o: &mut Vec<Vec<Rec>>, r: Rec) {
 /// 入れ物の中を深さ depth まで探す (最初の 1 つ)
 pub fn find_deep(s: &[u8], r: &Rec, typ: u16, inst: Option<u16>, depth: u32) -> Option<Rec> {
     for k in kids(s, r) {
-        if k.typ == typ && inst.map_or(true, |i| i == k.inst) { return Some(k); }
-        if k.ver == 0xF && depth > 0 { if let Some(x) = find_deep(s, &k, typ, inst, depth - 1) { return Some(x); } }
+        if k.typ == typ && inst.is_none_or(|i| i == k.inst) { return Some(k); }
+        if k.ver == 0xF && depth > 0 && let Some(x) = find_deep(s, &k, typ, inst, depth - 1) { return Some(x); }
     }
     None
 }
@@ -110,7 +110,7 @@ fn slide_lists(s: &[u8], dr: &Rec, map: &HashMap<u32, usize>) -> (Lists, usize) 
         let mut cur: Option<usize> = None;   // 今のスライド (out.0 の番号)。文字の組はそのスライドの outline に入る
         for a in kids(s, &l) {
             if a.typ != RT_SLIDE_PERSIST_ATOM {
-                if l.inst == 0 { if let Some(c) = cur { push_outline(&mut out.0[c].outline, a); } }
+                if l.inst == 0 && let Some(c) = cur { push_outline(&mut out.0[c].outline, a); }
                 continue;
             }
             cur = None;
@@ -143,15 +143,14 @@ pub fn open(file: &[u8], password: Option<&str>) -> Result<Doc, OpenErr> {   // 
     // 1. Current User
     let cu = cfb.stream("Current User").unwrap_or_default();
     let mut cu_ok = false;
-    if let Some(r) = rec_at(&cu, 0) {
-        if r.typ == RT_CURRENT_USER_ATOM && r.len() >= 12 {
+    if let Some(r) = rec_at(&cu, 0)
+        && r.typ == RT_CURRENT_USER_ATOM && r.len() >= 12 {
             let off = u32le(&cu, r.start + 8) as usize;
             if chain(&s, off, &mut map, &mut head) > 0 { cu_ok = true; } else { diag.push("current_user_edit".into()); }
         }
-    }
     let top = scan(&s);
     // 2. 一番上の記録をなめて最後の UserEdit から
-    if !cu_ok || head.as_ref().map_or(true, |h| !map.contains_key(&h.doc_ref)) {
+    if !cu_ok || head.as_ref().is_none_or(|h| !map.contains_key(&h.doc_ref)) {
         map.clear(); head = None;
         if let Some(last) = top.iter().rev().find(|r| r.typ == RT_USER_EDIT_ATOM) {
             mode = "scan";
@@ -159,7 +158,7 @@ pub fn open(file: &[u8], password: Option<&str>) -> Result<Doc, OpenErr> {   // 
         }
     }
     // 2'. 鎖が使えなければ、流れの中の持続オブジェクトの表を並びの順に全部読む (後の表が勝つ。増分の保存は後ろに足されるため)
-    if head.as_ref().map_or(true, |h| !map.contains_key(&h.doc_ref)) {
+    if head.as_ref().is_none_or(|h| !map.contains_key(&h.doc_ref)) {
         let mut all = HashMap::new();
         for r in top.iter().filter(|r| r.typ == RT_PERSIST_DIRECTORY_ATOM) { read_dir(&s, r, &mut all, true); }
         if !all.is_empty() { map = all; mode = "dirs"; }
@@ -167,11 +166,11 @@ pub fn open(file: &[u8], password: Option<&str>) -> Result<Doc, OpenErr> {   // 
     // 暗号
     let mut encrypted = false;
     let mut pics = cfb.stream("Pictures").unwrap_or_default();
-    if let Some(h) = head.as_ref() {
-        if h.crypt_ref != 0 {
-            if let Some(&cp) = map.get(&h.crypt_ref) {
-                if let Some(r) = rec_at(&s, cp) {
-                    if r.typ == RT_CRYPT_SESSION10 {
+    if let Some(h) = head.as_ref()
+        && h.crypt_ref != 0
+            && let Some(&cp) = map.get(&h.crypt_ref)
+                && let Some(r) = rec_at(&s, cp)
+                    && r.typ == RT_CRYPT_SESSION10 {
                         encrypted = true;
                         let info = s[r.start..r.end].to_vec();
                         let key = match crypt::open(&info, password.unwrap_or(crypt::DEFAULT_PASSWORD)) {
@@ -195,10 +194,6 @@ pub fn open(file: &[u8], password: Option<&str>) -> Result<Doc, OpenErr> {   // 
                             rc.apply(&mut s[off + 8..end]);
                         }
                     }
-                }
-            }
-        }
-    }
     // 文書
     let mut doc = head.as_ref().and_then(|h| map.get(&h.doc_ref)).and_then(|&p| rec_at(&s, p)).filter(|r| r.typ == RT_DOCUMENT);
     let top = if encrypted { scan(&s) } else { top };
@@ -225,9 +220,9 @@ pub fn open(file: &[u8], password: Option<&str>) -> Result<Doc, OpenErr> {   // 
             for r in top.iter().filter(|r| r.typ == RT_PERSIST_DIRECTORY_ATOM) { read_dir(s, r, &mut all, true); }
             let (l2, m2) = slide_lists(s, &dr, &all);
             let found = |l: &Lists| l.0.iter().filter(|x| x.rec.is_some()).count();
-            if found(&l2) > found(&lists) { d.diag.push(format!("dirs_retry {}", miss)); lists = l2; miss = m2; map = all; d.mode = "dirs"; }
+            if found(&l2) > found(&lists) { d.diag.push(format!("dirs_retry {miss}")); lists = l2; miss = m2; map = all; d.mode = "dirs"; }
         }
-        if miss > 0 { d.diag.push(format!("persist_missing {}", miss)); }
+        if miss > 0 { d.diag.push(format!("persist_missing {miss}")); }
         (d.slides, d.masters, d.notes) = lists;
         d.slides.retain(|x| x.rec.is_some() || !x.outline.is_empty());
     }
@@ -292,7 +287,7 @@ fn decrypt_pictures(key: &crypt::Key, p: &mut [u8]) {
         }
         let two = matches!(inst, 0x217 | 0x3D5 | 0x46B | 0x543 | 0x6E1 | 0x6E3 | 0x6E5 | 0x7A9);
         for _ in 0..if two { 2 } else { 1 } { seg(key, p, &mut at, 16); }
-        if matches!(typ, 0xF01A | 0xF01B | 0xF01C) { for n in [4, 16, 8, 4, 1, 1] { seg(key, p, &mut at, n); } } else { seg(key, p, &mut at, 1); }
+        if matches!(typ, 0xF01A..=0xF01C) { for n in [4, 16, 8, 4, 1, 1] { seg(key, p, &mut at, n); } } else { seg(key, p, &mut at, 1); }
         if at < end { let n = end - at; seg(key, p, &mut at, n); }
         off = end.max(off + 8);
     }

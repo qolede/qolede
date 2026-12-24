@@ -42,7 +42,7 @@ fn list_end(o: &[f64], mut i: usize) -> usize {
 
 fn pool(p: f64, l: f64) -> Vec<u16> {   // 文字の出力 (OUT_TEXT) から (位置, 長さ) の文字を取り出す
     unsafe {
-        let t = &*std::ptr::addr_of!(crate::OUT_TEXT);
+        let t = &*(&raw const crate::OUT_TEXT);
         let (a, n) = (p as usize, l as usize);
         t[a.min(t.len())..(a + n).min(t.len())].to_vec()
     }
@@ -80,7 +80,7 @@ fn split_seps(t: &[u16], sep: impl Fn(u16) -> bool) -> Vec<&[u16]> {   // sep �
     out.push(&t[st..]);
     out
 }
-fn last_seg(t: &[u16]) -> &[u16] { *split_seps(t, |c| c == 0x5C || c == 0x2F).last().unwrap() }   // パスの最後の部分 (\ か / より後ろ)
+fn last_seg(t: &[u16]) -> &[u16] { split_seps(t, |c| c == 0x5C || c == 0x2F).last().unwrap() }   // パスの最後の部分 (\ か / より後ろ)
 fn ends_gz(t: &[u16]) -> bool {   // 名前が .gz で終わるか
     let n = t.len();
     n >= 3 && t[n - 3] == 0x2E && (t[n - 2] | 0x20) == 0x67 && (t[n - 1] | 0x20) == 0x7A
@@ -232,11 +232,11 @@ pub(crate) fn place_images(o: Vec<f64>, names: &[Vec<u16>]) -> Vec<f64> {   // �
                 let (pp, pl) = crate::text_push_u16(&r.path);
                 let (fp, fl) = if file.is_empty() { (-1.0, 0.0) } else { crate::text_push_u16(&file) };
                 let im = if embedded && !file.is_empty() { let k = image_key(&file); by_name.iter().find(|x| x.0 == k).map(|x| x.1) } else { None };
-                let packed = im.map(|n| ends_gz(&names[n])).unwrap_or(false);
+                let packed = im.is_some_and(|n| ends_gz(&names[n]));
                 let crop = image_trim(&r).unwrap_or([f64::NAN; 4]);
                 out.extend_from_slice(&[OP_IMAGE, p, d25 as f64, sx, sy, tp, tl]);
                 for q in &corners { out.extend_from_slice(q); }
-                out.extend_from_slice(&[ri as f64, pp, pl, fp, fl, if embedded { 1.0 } else { 0.0 }, im.map(|n| n as f64).unwrap_or(-1.0), if packed { 1.0 } else { 0.0 }]);
+                out.extend_from_slice(&[ri as f64, pp, pl, fp, fl, if embedded { 1.0 } else { 0.0 }, im.map_or(-1.0, |n| n as f64), if packed { 1.0 } else { 0.0 }]);
                 out.extend_from_slice(&crop);
             }
             _ => { if d25 != 0 { out.extend_from_slice(&[OP_D25, p, sx, sy, tp, tl]); } }
@@ -316,13 +316,12 @@ pub(crate) fn text_scale(o: &[f64]) -> f64 {   // 部分図ごとの図形・文
     while k < e {
         if o[k] == OP_INSERT {
             let name: Vec<u16> = format!("BLOCK_{}", crate::jsutil::js_num_str(o[k + 7])).encode_utf16().collect();
-            if let Some(id) = l.get(&name) {
-                if !dim_like(id) {
+            if let Some(id) = l.get(&name)
+                && !dim_like(id) {
                     let ys = if o[k + 5].is_finite() { o[k + 5].abs() } else { 1.0 };   // CadInsert は数でない倍率を 1 にする
                     count += 1;
                     if unan_scale == 0.0 { unan_scale = ys; } else if (unan_scale - ys).abs() > 0.001 { return 0.0; }
                 }
-            }
         }
         k = op_end(o, k).unwrap();
     }
@@ -366,8 +365,8 @@ fn js_round_key(v: f64) -> u64 {   // 丸めた整数を比べるための鍵に
     let r = if v - r >= 0.5 { r + 1.0 } else { r };
     (if r == 0.0 { 0.0 } else { r }).to_bits()
 }
-#[no_mangle]
-pub unsafe extern "C" fn jww_overlaps(text: *const u16, tlen: usize, prm: *const f64, n: usize) {   // 重なっている文字を調べて結果に出す
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jww_overlaps(text: *const u16, tlen: usize, prm: *const f64, n: usize) { unsafe {   // 重なっている文字を調べて結果に出す
     let t = if tlen == 0 { &[][..] } else { std::slice::from_raw_parts(text, tlen) };
     let p = if n == 0 { &[][..] } else { std::slice::from_raw_parts(prm, n * 7) };
     let sl = |a: f64, l: f64| -> (usize, usize) { let a = (a as usize).min(t.len()); (a, (a + l as usize).min(t.len())) };
@@ -397,4 +396,4 @@ pub unsafe extern "C" fn jww_overlaps(text: *const u16, tlen: usize, prm: *const
     }
     j.raw("]}");
     crate::set_result(j.s.into_bytes());
-}
+}}

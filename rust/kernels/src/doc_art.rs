@@ -65,7 +65,7 @@ fn art_walk(d: &[u8], mut s: usize, e: usize, depth: u32) -> Option<Blip> {
             if let Some(r) = art_walk(d, body, bend, depth + 1) { return Some(r); }
         } else if ty == 0xF007 {
             // BSE: 36 バイトと名前の後に BLIP (名前の長さのバイトがファイルの外なら探さない)
-            if body + 33 < d.len() { if let Some(r) = art_walk(d, body + 36 + d[body + 33] as usize, bend, depth + 1) { return Some(r); } }
+            if body + 33 < d.len() && let Some(r) = art_walk(d, body + 36 + d[body + 33] as usize, bend, depth + 1) { return Some(r); }
         } else if (0xF018..=0xF117).contains(&ty) {
             let inst = vi >> 4;
             if ty == 0xF01A || ty == 0xF01B {
@@ -119,16 +119,16 @@ fn emit_blip(d: &[u8], b: Option<Blip>, cap: usize, out: &mut Vec<f64>) -> Got {
 }
 
 /// OfficeArt の記録の並びから図を探す (浮動する図の BLIP の記録)。出力 OUT_F64 = [種類, 幅, 高さ, 在りか, 位置, 長さ] (emit_blip・Got)
-#[no_mangle]
-pub unsafe extern "C" fn doc_art_blip(ptr: *const u8, len: usize, cap: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn doc_art_blip(ptr: *const u8, len: usize, cap: usize) -> u32 { unsafe {
     let d = bytes(ptr, len);
     let mut out = Vec::with_capacity(3);
     let mut blob = Vec::new();
     emit_blip(d, art_walk(d, 0, d.len(), 0), cap, &mut out).put(0, &mut out, &mut blob);
-    *std::ptr::addr_of_mut!(crate::OUT_F64) = out;
+    *(&raw mut crate::OUT_F64) = out;
     set_result(blob);
     0
-}
+}}
 
 /// 本文の図 1 つ (PICF + OfficeArt、Word 6.0 / 95 は PICF + WMF)。out に [有るか, 幅 (twip), 高さ (twip), 種類, 幅, 高さ] を足し、バイトを返す。
 /// 種類は emit_blip と同じほか 6 = Word 6.0 / 95 の WMF (幅・高さは 0.01 mm、バイトは WMF)
@@ -161,28 +161,28 @@ fn pic_one(d: &[u8], off: f64, word6: bool, cap: usize, out: &mut Vec<f64>) -> G
 /// 本文の図をまとめて読む。大きな Data の流れを全部写さないよう、JS は図ごとの切れ端 (図の位置から PICF の長さか 65,604 バイトの
 /// 大きい方まで。PICF の読みが届くのはそこまで) を続けて置き、spans に (始め, 長さ) を n 組渡す。図の位置は切れ端の頭 (0)。
 /// 出力 OUT_F64 = 図ごとに [有るか, 幅, 高さ, 種類, 幅, 高さ, 在りか, 位置, 長さ] (pic_one・Got。位置は置いたバイトの中)、作ったバイトは RESULT
-#[no_mangle]
-pub unsafe extern "C" fn doc_pics(ptr: *const u8, len: usize, spans: *const f64, n: usize, word6: u32, cap: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn doc_pics(ptr: *const u8, len: usize, spans: *const f64, n: usize, word6: u32, cap: usize) -> u32 { unsafe {
     let d = bytes(ptr, len);
     let spans = if n == 0 { &[][..] } else { std::slice::from_raw_parts(spans, n * 2) };
     let mut out = Vec::with_capacity(n * 9);
     let mut blob = Vec::new();
-    for sp in spans.chunks_exact(2) {
+    for sp in spans.as_chunks::<2>().0 {
         let s = (sp[0] as usize).min(len);
         let e = (s + sp[1] as usize).min(len);
         pic_one(&d[s..e], 0.0, word6 != 0, cap, &mut out).put(s, &mut out, &mut blob);
     }
-    *std::ptr::addr_of_mut!(crate::OUT_F64) = out;
+    *(&raw mut crate::OUT_F64) = out;
     set_result(blob);
     0
-}
+}}
 
 /// DIB に BMP の頭を付ける (RTF の図)。RESULT に置く
-#[no_mangle]
-pub unsafe extern "C" fn dib_to_bmp(ptr: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dib_to_bmp(ptr: *const u8, len: usize) -> u32 { unsafe {
     set_result(dib_bmp(bytes(ptr, len)));
     0
-}
+}}
 
 #[derive(Clone, Copy)]
 struct Rec { inst: u32, ty: u32, body: usize, end: usize }
@@ -306,8 +306,8 @@ impl<'a> Shapes<'a> {
 /// 浮動する図・図形 (FSPA と DggInfo。[MS-DOC] 2.9.84・2.9.172)。WordDocument は長さ (wl) だけ受け取る (大きな文書を部品に写さない)。
 /// 出力 OUT_F64 = [図形の木の数, 木 (node の形) …, 図の数, (流れ, 位置, 長さ) …, 置く所の数, (文字位置, 木の番号, 左, 上, 右, 下, 横の測り方, 縦の測り方, 文字の後ろか) …]。
 /// 測り方: 横 0 margin・1 page・2 column・3 ignore、縦 0 margin・1 page・2 para・3 ignore。性質の文字は RESULT
-#[no_mangle]
-pub unsafe extern "C" fn doc_shapes(tp: *const u8, tl: usize, wl: usize, spa_fc: f64, spa_lcb: f64, dgg_fc: f64, dgg_lcb: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn doc_shapes(tp: *const u8, tl: usize, wl: usize, spa_fc: f64, spa_lcb: f64, dgg_fc: f64, dgg_lcb: f64) -> u32 { unsafe {
     let tbl = bytes(tp, tl);
     let mut trees: Vec<f64> = Vec::new();
     let mut places: Vec<f64> = Vec::new();
@@ -342,7 +342,7 @@ pub unsafe extern "C" fn doc_shapes(tp: *const u8, tl: usize, wl: usize, spa_fc:
             for (i, c) in recs(tbl, r.body, r.end).into_iter().enumerate() {
                 if i == 0 { continue; }
                 if c.ty == 0xF004 { set_top(spid_of(c), c); }
-                else if c.ty == 0xF003 { if let Some(f) = first_rec(tbl, c.body, c.end) { set_top(spid_of(f), c); } }
+                else if c.ty == 0xF003 && let Some(f) = first_rec(tbl, c.body, c.end) { set_top(spid_of(f), c); }
             }
         }
         let n = (spa_lcb - 4) / 30;
@@ -383,7 +383,7 @@ pub unsafe extern "C" fn doc_shapes(tp: *const u8, tl: usize, wl: usize, spa_fc:
     for b in &st.blip_list { out.extend_from_slice(b); }
     out.push((places.len() / 9) as f64);
     out.extend_from_slice(&places);
-    *std::ptr::addr_of_mut!(crate::OUT_F64) = out;
+    *(&raw mut crate::OUT_F64) = out;
     set_result(st.text);
     0
-}
+}}

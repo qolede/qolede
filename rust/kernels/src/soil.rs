@@ -20,7 +20,7 @@ pub(crate) fn kid(d: &Doc, e: Option<usize>, name: &str) -> Option<usize> { kids
 fn has_kids(d: &Doc, e: usize) -> bool { d.els[e].kids.iter().any(|c| matches!(c, Child::E(_))) }   // 子の要素があるか
 fn tx(d: &Doc, e: usize) -> S { trim(&d.text(e)).to_vec() }   // 要素の文字 (前後の空白を除く)
 /// val: 子 name の textContent を trim したもの (無ければ '')
-fn val(d: &Doc, e: Option<usize>, name: &str) -> S { kid(d, e, name).map(|k| tx(d, k)).unwrap_or_default() }
+fn val(d: &Doc, e: Option<usize>, name: &str) -> S { kid(d, e, name).map_or_default(|k| tx(d, k)) }
 fn cat(parts: &[&[u16]]) -> S { let mut o = S::new(); for p in parts { o.extend_from_slice(p); } o }   // 文字の断片をつなぐ
 fn js(s: &mut String, t: &[u16]) { json_str(s, t) }   // 文字を JSON の引用符つきで足す
 fn jstr_list(s: &mut String, v: &[S]) { s.push('['); for (i, x) in v.iter().enumerate() { if i > 0 { s.push(','); } js(s, x); } s.push(']'); }   // 文字の並びを JSON の配列で足す
@@ -28,7 +28,7 @@ fn jpairs(s: &mut String, v: &[(S, S)]) { s.push('['); for (i, (a, b)) in v.iter
 
 /// 様式の版 (soilVersion)。DTD_version を parseFloat、無ければ DOCTYPE の ST0500.DTD から
 fn version(d: &Doc, root: usize, sys: Option<&[u16]>) -> f64 {
-    let a = d.attr(root, &u("DTD_version")).map(|v| String::from_utf16_lossy(v)).unwrap_or_default();
+    let a = d.attr(root, &u("DTD_version")).map_or_default(String::from_utf16_lossy);
     let v = crate::sxf_sfc::parse_float(&a);
     if v > 0.0 { return v; }
     // /ST(\d)(\d{3})\.DTD/i
@@ -57,7 +57,7 @@ fn unit(name: &[u16], ver: f64) -> &'static str {
     let no = ver == 0.0 || ver.is_nan();
     if ["湿潤密度", "乾燥密度", "土粒子密度", "最大乾燥密度"].iter().any(|n| eq(name, n)) { return if no { "" } else if ver >= 5.0 { "Mg/m³" } else { "g/cm³" }; }
     if eq(name, "透水係数") { return if no { "" } else if ver >= 4.0 { "m/s" } else { "cm/s" }; }
-    UNITS.iter().find(|(n, _)| eq(name, n)).map(|x| x.1).unwrap_or("")
+    UNITS.iter().find(|(n, _)| eq(name, n)).map_or("", |x| x.1)
 }
 /// -1 が決まった意味を持つ項目
 fn sentinel(name: &[u16]) -> Option<&'static str> {
@@ -76,7 +76,7 @@ fn read_list(d: &Doc, root: usize, ver: f64, out: &mut String) {   // 土質試�
     add("地点名", val(d, pos, "地点名"));
     add("フォルダ名", val(d, pos, "フォルダ名"));
     let dms = |n: &str| match kid(d, pos, n) {
-        Some(x) => cat(&[&val(d, Some(x), &format!("{}_度", n)), &u("°"), &val(d, Some(x), &format!("{}_分", n)), &u("′"), &val(d, Some(x), &format!("{}_秒", n)), &u("″")]),
+        Some(x) => cat(&[&val(d, Some(x), &format!("{n}_度")), &u("°"), &val(d, Some(x), &format!("{n}_分")), &u("′"), &val(d, Some(x), &format!("{n}_秒")), &u("″")]),
         None => S::new(),
     };
     add("経度", dms("経度"));
@@ -101,7 +101,7 @@ fn read_list(d: &Doc, root: usize, ver: f64, out: &mut String) {   // 土質試�
             let mut v = tx(d, e);
             if v.is_empty() { return; }
             let local = &d.els[e].local;
-            if eq(&v, "-1") { if let Some(s) = sentinel(local) { v = u(s); } }
+            if eq(&v, "-1") && let Some(s) = sentinel(local) { v = u(s); }
             let key = cat(&[group, &u("/"), local]);
             if !col_at.contains_key(&key) { col_at.insert(key.clone(), cols.len()); cols.push(Col { group: group.clone(), key: key.clone(), label: local.clone(), unit: unit(local, ver) }); }
             let a = sink.entry(key).or_default();
@@ -154,7 +154,7 @@ fn read_list(d: &Doc, root: usize, ver: f64, out: &mut String) {   // 土質試�
     out.push_str("],\"rows\":[");
     for (n, s) in rows_cells.iter().enumerate() {
         if n > 0 { out.push(','); }
-        let row: Vec<S> = idx.iter().map(|&i| s.get(&cols[i].key).map(|a| a.join(&[0x0A][..])).unwrap_or_default()).collect();
+        let row: Vec<S> = idx.iter().map(|&i| s.get(&cols[i].key).map_or_default(|a| a.join(&[0x0A][..]))).collect();
         jstr_list(out, &row);
     }
     out.push_str("],\"notes\":[");
@@ -208,7 +208,7 @@ fn flat_table(d: &Doc, list: &[usize]) -> (Vec<S>, Vec<Vec<S>>) {
         }
     }
     for &e in list { let mut m = HashMap::new(); walk(d, e, &S::new(), &mut cols, &mut m); maps.push(m); }
-    let rows = maps.iter().map(|m| cols.iter().map(|c| m.get(c).map(|a| a.iter().filter(|x| !x.is_empty()).cloned().collect::<Vec<S>>().join(&u(", ")[..])).unwrap_or_default()).collect()).collect();
+    let rows = maps.iter().map(|m| cols.iter().map(|c| m.get(c).map_or_default(|a| a.iter().filter(|x| !x.is_empty()).cloned().collect::<Vec<S>>().join(&u(", ")[..]))).collect()).collect();
     (cols, rows)
 }
 /// readSheetBlock: データシートの要素の並びを見出しつきの塊にする
@@ -264,8 +264,8 @@ fn read_sheet(d: &Doc, root: usize, out: &mut String) {   // データシート�
 }
 
 /// 土質試験の XML (UTF-16) を読み、表にできる形を JSON で RESULT に。0 = 済み、-1 = XML として読めない (壊れている・根が無い)
-#[no_mangle]
-pub unsafe extern "C" fn soil_read(ptr: *const u16, len: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn soil_read(ptr: *const u16, len: usize) -> i32 { unsafe {
     let s = if len == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, len) };
     let d = parse(s);
     let Some(root) = d.root else { return -1 };
@@ -281,4 +281,4 @@ pub unsafe extern "C" fn soil_read(ptr: *const u16, len: usize) -> i32 {
     out.push('}');
     set_result(out.into_bytes());
     0
-}
+}}

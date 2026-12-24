@@ -28,7 +28,7 @@ use crate::{set_result, OUT_F64};
 use std::collections::HashSet;
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_atan2(y: f64, x: f64) -> f64;   // JS の Math.atan2 を呼ぶ (wasm の外の部品)
     fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
     fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
@@ -368,8 +368,8 @@ impl Em<'_> {
         if vs.len() >= 2 { let v: Vec<P> = vs.iter().map(|&p| pm(p, xf)).collect(); self.pline(false, &v, -1); }
         let at = self.pt(h0 + 3)?;
         let rows_n = if 5 + np < n as u64 { self.u(h0 + 5 + np as usize, 4)? as u64 } else { 0 };
-        if let Some(at) = at {
-            if rows_n >= 1 && 5 + np + rows_n <= n as u64 {
+        if let Some(at) = at
+            && rows_n >= 1 && 5 + np + rows_n <= n as u64 {
                 let t_row = h0 + 5 + np as usize;
                 let text = js_trim(&crlf(&self.str(t_row, 8, rows_n as f64))).to_string();
                 let mut h = if 13 < n { self.y(h0 + 13)? } else { 0.0 };
@@ -381,7 +381,6 @@ impl Em<'_> {
                     self.text(pm(at, xf), h * sx, first, rot_deg, if right { 2.0 } else { 0.0 }, 0.0, align, 0.0, f64::NAN);
                 }
             }
-        }
         self.count(C::Leader); Ok(true)
     }
     /// 丸の付いた符号 (0x93 の点の数 0)
@@ -429,8 +428,8 @@ impl Em<'_> {
         let mut h = 0.0;
         for q in t_row + 1..h0 + n { if self.u(q, 0)? == 0 && self.u(q, 4)? == 5 { h = self.y(q)?; break; } }
         if !(h > 0.1 && h < 1000.0) { h = 3.0; }
-        if let Some(at) = at {
-            if rows_n >= 1 && rows_n < n as u64 {
+        if let Some(at) = at
+            && rows_n >= 1 && rows_n < n as u64 {
                 let text = js_trim(&crlf(&self.str(t_row, 8, rows_n as f64))).split('\n').next().unwrap().to_string();
                 if !text.is_empty() {
                     let left = vs.len() >= 2 && {
@@ -442,7 +441,6 @@ impl Em<'_> {
                     else { self.text(pm(at, xf), h * sx, text, rot_deg, 1.0, 0.0, if xf.is_none() { 1.0 } else { 2.0 }, 0.0, f64::NAN); }
                 }
             }
-        }
         self.count(C::Leader); Ok(true)
     }
     /// 部品の配置 (drawInsert)
@@ -454,8 +452,8 @@ impl Em<'_> {
         let di = match &self.st.by_no { Some(b) => if i >= 0 && (i as usize) < b.len() { b[i as usize] } else { -1 }, None => i };
         let st = self.st;
         let d = if di >= 0 && (di as usize) < st.defs.len() { Some(&st.defs[di as usize]) } else { None };
-        let (Some(d), Some(at)) = (d, at) else { return Err(E::Msg(format!("部品 {} が部品の表に無い", k))) };
-        if d.1.is_empty() { return Err(E::Msg(format!("部品 {} の中身が見つからない", k))); }
+        let (Some(d), Some(at)) = (d, at) else { return Err(E::Msg(format!("部品 {k} が部品の表に無い"))) };
+        if d.1.is_empty() { return Err(E::Msg(format!("部品 {k} の中身が見つからない"))); }
         let (a, b, c, e) = (self.x(h0 + 5)?, self.y(h0 + 5)?, self.x(h0 + 6)?, self.y(h0 + 6)?);
         if ![a, b, c, e].iter().all(|&v| okv(v)) { return err("部品の配置の行列が読めない"); }
         let xf = Xf { at, base: P { x: d.0 .0, y: d.0 .1 }, a, b, c, e };
@@ -463,7 +461,7 @@ impl Em<'_> {
         let rot_deg = atan2(c, a) * 180.0 / PI;
         for &(t, q, nn, via) in &d.1 {
             if t == 0x20 && via { if nn >= 3 { let g = self.u(q + 2, 4)? as u64; self.draw_group(g, 1, &mut HashSet::new(), &xf, sx, rot_deg)?; } continue; }
-            if let Err(e) = self.emit(t, q, nn, Some(&xf), sx, rot_deg) { self.warn(format!("{} 行目 (部品の中)", q), e); }
+            if let Err(e) = self.emit(t, q, nn, Some(&xf), sx, rot_deg) { self.warn(format!("{q} 行目 (部品の中)"), e); }
         }
         self.out.push(INSERT_DRAWN);
         Ok(())
@@ -490,7 +488,7 @@ fn arrow_head(tip: P, ux: f64, uy: f64, len: f64, half: f64) -> [P; 3] {
 fn crlf(s: &str) -> String { s.replace("\r\n", "\n").replace('\r', "\n") }
 
 /// 記録を図形にする (dcz_layout の後)。budget = 図形の数の上限。手順は OUT_F64、字の表は RESULT (JSON の文字の並び)
-#[no_mangle]
+#[unsafe(no_mangle)]
 #[allow(static_mut_refs)]
 pub extern "C" fn dcz_emit(budget: f64) -> u32 {
     let (d, _) = body_and_tables();

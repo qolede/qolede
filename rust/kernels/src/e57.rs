@@ -23,8 +23,8 @@ pub(crate) fn unpack(d: &[u8], bits: u32, acc: &mut u64, nb: &mut u32, mut f: im
     *nb = n;
 }
 /// data を幅 bits で取り出す。持ち越しは acc (a0 が下の 32 ビット)・nb ビット。取り出した数を返し、値は result (f64 の並び)
-#[no_mangle]
-pub unsafe extern "C" fn e57_unpack(data: *const u8, len: usize, bits: u32, a0: u32, a1: u32, nb: u32) -> usize {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn e57_unpack(data: *const u8, len: usize, bits: u32, a0: u32, a1: u32, nb: u32) -> usize { unsafe {
     let d = crate::bytes(data, len);
     let mut acc: u64 = a0 as u64 | (a1 as u64) << 32;
     let mut nb = nb;
@@ -35,12 +35,12 @@ pub unsafe extern "C" fn e57_unpack(data: *const u8, len: usize, bits: u32, a0: 
     ACC = [acc as u32, (acc >> 32) as u32];
     NB = nb;
     n
-}
+}}
 /// e57_unpack の後の持ち越し (i = 0・1、下の 32 ビットから)
-#[no_mangle]
-pub unsafe extern "C" fn e57_acc(i: usize) -> u32 { ACC[i.min(1)] }
-#[no_mangle]
-pub unsafe extern "C" fn e57_nb() -> u32 { NB }   // e57_unpack の後の持ち越しのビット数
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn e57_acc(i: usize) -> u32 { unsafe { ACC[i.min(1)] }}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn e57_nb() -> u32 { unsafe { NB }}   // e57_unpack の後の持ち越しのビット数
 
 // ---- 【追加 0.10977】E57 の XML の見出しの読み (src/app/formats/points/point-read.ts の e57Doc・e57Scans・e57Images。0.10976 までの TypeScript は
 //      tests/unit/ref/points-10977/point-read.ts)。ブラウザーの DOMParser の代わりに xml.rs で読み、走査 (data3D) ごとの点の区画の位置・数・項目・
@@ -50,7 +50,7 @@ use crate::xml::{self, eq, Doc};
 use crate::jsutil::js_num_str;
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_log2(x: f64) -> f64;   // Math.log2 (整数の幅を前と同じにする)
 }
 /// String(数) を Number で戻せる文字 (-0 は "-0")
@@ -91,8 +91,8 @@ const REPS: [&str; 4] = ["pinholeRepresentation", "sphericalRepresentation", "cy
 /// fo・count・最小・最大・倍率・足す数は文字 (Number で戻す)
 /// # Safety
 /// p は n 単位の u16
-#[no_mangle]
-pub unsafe extern "C" fn e57_xml(p: *const u16, n: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn e57_xml(p: *const u16, n: usize) -> u32 { unsafe {
     let s: &[u16] = if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) };
     let d = xml::parse(s);
     let Some(root) = d.root.filter(|_| !d.broken) else { err(2, ""); return 0 };
@@ -182,7 +182,7 @@ pub unsafe extern "C" fn e57_xml(p: *const u16, n: usize) -> u32 {
     let mut ni = 0;
     if let Some(im) = kid(&d, root, "images2D") {
         for (i, c) in kids(&d, im).into_iter().enumerate() {
-            let mut nm = kid(&d, c, "name").map(|e| xml::trim(&d.text(e)).to_vec()).unwrap_or_default();
+            let mut nm = kid(&d, c, "name").map_or_default(|e| xml::trim(&d.text(e)).to_vec());
             if nm.is_empty() { nm = xml::u(&format!("写真 {}", i + 1)); }
             for (ri, rep) in REPS.iter().enumerate() {
                 let Some(r) = kid(&d, c, rep) else { continue };
@@ -206,4 +206,4 @@ pub unsafe extern "C" fn e57_xml(p: *const u16, n: usize) -> u32 {
     o.push_str("]}");
     crate::set_result(o.into_bytes());
     0
-}
+}}

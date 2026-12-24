@@ -73,10 +73,10 @@ fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
         if to <= recs.last().map_or(1, |r| r.4) || to > n + 2 { break; }
         recs.push((short(q + 4)? + short(q + 16)?, b.be16(q + 8)?, b.bei(q + 18)?, b.be16(q + 14)?, to));
         q += 24;
-        if to >= n + 1 { break; }
+        if to > n { break; }
     }
     let base = b.be16(0x34).filter(|&v| v > 0).unwrap_or(140);
-    let table = recs.last().is_some_and(|r| r.4 >= n + 1);
+    let table = recs.last().is_some_and(|r| r.4 > n);
     if recs.last().is_none_or(|r| r.4 < n + 1) || recs.iter().any(|r| r.3 == 0) {   // 行の表が読めなければ、改行で分けて等間隔に置く
         recs.clear();
         for i in 1..=n { if unit(i) == 13 { recs.push((base * 3 / 2 * recs.len() as i64, 0, 0, base, i + 1)); if recs.len() >= RUNS { break; } } }
@@ -159,7 +159,7 @@ fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
 fn shown(page: &B, pane: &B, k: i64) -> (i64, i64) {
     let o = 4 + 20 * k;
     let (vis, backs) = (page.be16(o + 2).unwrap_or(0xFFFF), page.be16(o + 6).unwrap_or(0xFF));
-    if k == BACKS { if let (Some(v), Some(m)) = (pane.be16(0x1E), pane.be16(0x28)) { return (v, m); } }
+    if k == BACKS && let (Some(v), Some(m)) = (pane.be16(0x1E), pane.be16(0x28)) { return (v, m); }
     if k < BACKS && pane.be16(0x16) == Some(2) && pane.be16(0x1A) == Some(k) { return (pane.be16(0x24).unwrap_or(vis), backs); }
     (vis, backs)
 }
@@ -200,12 +200,11 @@ fn doc(s: &Parts, lim: Lim) -> String {
         for i in 0..count {
             let o = e + 22 * i;
             let (Some(at), Some(t)) = (bi.bei(o), ix.get(o as usize + 4)) else { cut = true; break };
-            if first && (*t != 22 || usize::try_from(at).ok().and_then(|a| tx.get(a)).is_some_and(|&l| l != 0xFF && see(l))) {
-                if let (Some(l), Some(r), Some(t), Some(b)) = (bi.bei(o + 6), bi.bei(o + 10), bi.bei(o + 14), bi.bei(o + 18)) {
+            if first && (*t != 22 || usize::try_from(at).ok().and_then(|a| tx.get(a)).is_some_and(|&l| l != 0xFF && see(l)))
+                && let (Some(l), Some(r), Some(t), Some(b)) = (bi.bei(o + 6), bi.bei(o + 10), bi.bei(o + 14), bi.bei(o + 18)) {
                     let a = area.unwrap_or([l, t, r, b]);
                     area = Some([a[0].min(l), a[1].min(t), a[2].max(r), a[3].max(b)]);
                 }
-            }
             if *t != 22 {
                 match recs.get(ri) { Some(r) if same && r.ty == *t && r.at < stop => { shape(r, &mut out, &mut fonts, &mut pages, &mut hid, &mut room, &mut put); ri += 1; } _ => same = false }
                 continue;
@@ -296,8 +295,8 @@ fn text_at(b: &B, at: i64, fonts: &mut Vec<String>, room: &mut i64) -> Option<St
 }
 
 /// 【jhd_doc】nums は u32 LE × 12: FDMIndex・FDMVector・FDMText・PrintStyle・Page・Pane の長さと、図形の上限 (jtd_figures の lim と同じ 6 つ)。data は 6 つの流れを続けたもの
-#[no_mangle]
-pub unsafe extern "C" fn jhd_doc(nums: *const u8, data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jhd_doc(nums: *const u8, data: *const u8, len: usize) -> u32 { unsafe {
     let (nb, d) = (bytes(nums, 48), bytes(data, len));
     let mut at = 0usize;
     let mut part = |i: usize| -> &[u8] { let l = le32(nb, i * 4) as usize; let s = d.get(at..at + l).unwrap_or(&[]); at += l; s };
@@ -305,4 +304,4 @@ pub unsafe extern "C" fn jhd_doc(nums: *const u8, data: *const u8, len: usize) -
     let l: [u32; 6] = lims(nb[24..].as_ptr());
     set_result(doc(&p, lim_of(&l)).into_bytes());
     1
-}
+}}

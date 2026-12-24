@@ -4,42 +4,42 @@ use std::alloc::{alloc as raw_alloc, dealloc, realloc as raw_realloc, Layout};
 
 // C のメモリー。大きさを頭の 8 バイトに持つ (rust/mpeg1 と同じ)
 const HEAD: usize = 8;
-#[no_mangle]
-pub unsafe extern "C" fn qd_malloc(n: usize) -> *mut u8 {   // C の malloc の代わり (libmpeg2・pl_mpeg が呼ぶ)。頭の 8 バイトに大きさを置き、その後を返す
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qd_malloc(n: usize) -> *mut u8 { unsafe {   // C の malloc の代わり (libmpeg2・pl_mpeg が呼ぶ)。頭の 8 バイトに大きさを置き、その後を返す
     let l = match Layout::from_size_align(n + HEAD, 8) { Ok(l) => l, Err(_) => return std::ptr::null_mut() };
     let p = raw_alloc(l);
     if p.is_null() { return p; }
-    *(p as *mut usize) = n;
+    *p.cast::<usize>() = n;
     p.add(HEAD)
-}
-#[no_mangle]
-pub unsafe extern "C" fn qd_free(p: *mut u8) {   // C の free の代わり。頭の大きさから割り当ての形を戻して放す
+}}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qd_free(p: *mut u8) { unsafe {   // C の free の代わり。頭の大きさから割り当ての形を戻して放す
     if p.is_null() { return; }
     let b = p.sub(HEAD);
     let n = *(b as *const usize);
     dealloc(b, Layout::from_size_align_unchecked(n + HEAD, 8));
-}
-#[no_mangle]
-pub unsafe extern "C" fn qd_realloc(p: *mut u8, n: usize) -> *mut u8 {   // C の realloc の代わり。頭の大きさを新しい値に書き直す
+}}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qd_realloc(p: *mut u8, n: usize) -> *mut u8 { unsafe {   // C の realloc の代わり。頭の大きさを新しい値に書き直す
     if p.is_null() { return qd_malloc(n); }
     let b = p.sub(HEAD);
     let old = *(b as *const usize);
     let q = raw_realloc(b, Layout::from_size_align_unchecked(old + HEAD, 8), n + HEAD);
     if q.is_null() { return q; }
-    *(q as *mut usize) = n;
+    *q.cast::<usize>() = n;
     q.add(HEAD)
-}
+}}
 
 /// n バイトの受け皿 (JS がデータを置く)。free(p, n) で放す
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn alloc(n: usize) -> *mut u8 {
     let mut v: Vec<u8> = Vec::with_capacity(n.max(1));
     let p = v.as_mut_ptr();
     std::mem::forget(v);
     p
 }
-#[no_mangle]
-pub unsafe extern "C" fn free(p: *mut u8, n: usize) { drop(Vec::from_raw_parts(p, 0, n.max(1))); }   // alloc でもらった受け皿を放す
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn free(p: *mut u8, n: usize) { unsafe { drop(Vec::from_raw_parts(p, 0, n.max(1))); }}   // alloc でもらった受け皿を放す
 
 // 【追加 0.9965】復号した 1 コマ (Y・Cb・Cr の面) を、偶数の大きさ w × h の I420 (4:2:0) にして out に並べる。0.9964 までの
 // src/app/formats/media/mpeg2.ts の onFrame の中の画素の写し (tests/unit/ref/mpeg2-frame-ts.ts に凍結) をそのまま写した。
@@ -56,15 +56,15 @@ fn js_max(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else
 fn js_min(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a < b { a } else { b } }   // JS の Math.min と同じ小さい方 (NaN があれば NaN)
 /// メモリーの i バイト目 (外・小数なら None = JS の undefined)
 #[inline]
-unsafe fn rd(i: f64, ml: f64) -> Option<f64> { if i >= 0.0 && i < ml && i == i.trunc() { Some(*(i as usize as *const u8) as f64) } else { None } }
+unsafe fn rd(i: f64, ml: f64) -> Option<f64> { unsafe { if i >= 0.0 && i < ml && i == i.trunc() { Some(*(i as usize as *const u8) as f64) } else { None } }}
 /// JS の Uint8Array への代入 (out の外・小数の位置は何もしない。値は ToUint8)
 #[inline]
-unsafe fn wr(out: *mut u8, out_len: f64, i: f64, v: f64) {
+unsafe fn wr(out: *mut u8, out_len: f64, i: f64, v: f64) { unsafe {
     if i >= 0.0 && i < out_len && i == i.trunc() {
         let b = if v.is_finite() { (v.trunc().rem_euclid(256.0)) as u8 } else { 0 };
         *out.add(i as usize) = b;
     }
-}
+}}
 /// JS の subarray の begin・end (ToIntegerOrInfinity、負は後ろから、0〜長さに収める)
 #[inline]
 fn rel(v: f64, len: f64) -> f64 {
@@ -72,18 +72,18 @@ fn rel(v: f64, len: f64) -> f64 {
     if v < 0.0 { (len + v).max(0.0) } else { v.min(len) }
 }
 /// img.set(mem.subarray(s, e), at): 写す元はメモリー全体の subarray、写す先は out の at から (はみ出しは JS では例外だが、呼ぶ所では起きない)
-unsafe fn set_sub(out: *mut u8, out_len: f64, at: f64, s: f64, e: f64, ml: f64) {
+unsafe fn set_sub(out: *mut u8, out_len: f64, at: f64, s: f64, e: f64, ml: f64) { unsafe {
     let b = rel(s, ml);
     let en = rel(e, ml);
     let n = if en > b { en - b } else { 0.0 };
     let at = if at.is_nan() { 0.0 } else { at.trunc() };
     if n <= 0.0 || at < 0.0 || at + n > out_len { return; }
     std::ptr::copy(b as usize as *const u8, out.add(at as usize), n as usize);
-}
+}}
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn v_i420(y: f64, cb: f64, cr: f64, stride: f64, sh: f64, cw_in: f64, ch_in: f64, coded_h: f64,   // コマを I420 の並びにして out に書く
-                                w: f64, h: f64, interlaced: u32, out: *mut u8, out_len: usize) {
+                                w: f64, h: f64, interlaced: u32, out: *mut u8, out_len: usize) { unsafe {
     let ml = mem_len();
     let ol = out_len as f64;
     if interlaced != 0 {
@@ -144,4 +144,4 @@ pub unsafe extern "C" fn v_i420(y: f64, cb: f64, cr: f64, stride: f64, sh: f64, 
         }
         yy += 1.0;
     }
-}
+}}

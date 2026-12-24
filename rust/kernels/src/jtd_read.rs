@@ -34,7 +34,7 @@ struct Sess {   // 開いている一太郎の文書 1 つ (上限・字句・�
     bad: u32,                            // 対応していない形か壊れた図の数
 }
 static mut SESS: Option<Sess> = None;
-fn sess() -> &'static mut Sess { unsafe { (*std::ptr::addr_of_mut!(SESS)).as_mut().expect("jtd_read_begin") } }   // 静的な SESS を返す
+fn sess() -> &'static mut Sess { unsafe { (*(&raw mut SESS)).as_mut().expect("jtd_read_begin") } }   // 静的な SESS を返す
 
 fn le(o: &mut Vec<u8>, v: u32) { o.extend_from_slice(&v.to_le_bytes()); }   // 32 ビットの数を下位が先で足す
 /// JS の \s (と trim の空白)。単位ごと (サロゲートは空白でない)
@@ -53,8 +53,8 @@ fn order(ns: &[f64]) -> Vec<u32> {
 /// 埋め込みの数と番号、図の数と番号。data: 流れを順に続けたもの。
 /// 返り値 0 = 読めた (結果: [埋め込みの数, 渡す順…][図の数, 渡す順…][字句の長さ, 字句 (jtd_parse と同じ形)][段落の長さ, 段落 (jtd_paragraphs と同じ形)]
 /// [JSON {"formatted", "boxes"}])、1 = 本文が無い (結果は文 UTF-8。JS が OfficeError にする)
-#[no_mangle]
-pub unsafe extern "C" fn jtd_read_begin(cfg: *const u8, cl: usize, data: *const u8, dl: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jtd_read_begin(cfg: *const u8, cl: usize, data: *const u8, dl: usize) -> u32 { unsafe {
     let cb = bytes(cfg, cl);
     let d = bytes(data, dl);
     let mut at = 0usize;
@@ -149,17 +149,17 @@ pub unsafe extern "C" fn jtd_read_begin(cfg: *const u8, cl: usize, data: *const 
     let lk = match (info, frame) { (Some(i), Some(f)) => links(i, f, max_frames), _ => None };
     SESS = Some(Sess {
         pix, recs, side, toks, text, blocks, warnings, boxes: nboxes,
-        frames: frame.map(frames_of), links: lk, box_anchors: box_text.map(box_anchors).unwrap_or_default(),
+        frames: frame.map(frames_of), links: lk, box_anchors: box_text.map_or_default(box_anchors),
         images: Vec::new(), vectors: Vec::new(), snaps: Vec::new(), unread: Vec::new(), bad: 0,
     });
     set_result(out);
     0
-}
+}}
 
 /// 【jtd_read_embed】埋め込みの Contents (番号 n)。結果: [0] 読めない、[1, 種類 (1 JPEG・2 PNG・3 GIF), 幅, 高さ, 始まり, 終わり] (u32)、
 /// [2][幅 f64][高さ f64][SVG (UTF-8)] (EMF の絵)
-#[no_mangle]
-pub unsafe extern "C" fn jtd_read_embed(n: f64, data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jtd_read_embed(n: f64, data: *const u8, len: usize) -> u32 { unsafe {
     let s = sess();
     let b = bytes(data, len);
     let mut out: Vec<u8> = Vec::new();
@@ -178,12 +178,12 @@ pub unsafe extern "C" fn jtd_read_embed(n: f64, data: *const u8, len: usize) -> 
     }
     set_result(out);
     1
-}
+}}
 
 /// 【jtd_read_press】図 (\x03EmbeddedPress、番号 n)。結果: [0] 描けない、[1][図 (metafile.rs の put_result と同じ形)]、[2, 幅, 高さ][BMP] (DIB)、
 /// [3, 画像を足すか, 0 なし・1 GCI の SVG・2 文字を出す, JSSnapShot32 の長さ][JSSnapShot32 (jtd_pic の kind 4 と同じ形)][GCI の SVG の JSON]
-#[no_mangle]
-pub unsafe extern "C" fn jtd_read_press(n: f64, data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jtd_read_press(n: f64, data: *const u8, len: usize) -> u32 { unsafe {
     let s = sess();
     let b = bytes(data, len);
     let mut out: Vec<u8> = Vec::new();
@@ -210,10 +210,10 @@ pub unsafe extern "C" fn jtd_read_press(n: f64, data: *const u8, len: usize) -> 
     } else { le(&mut out, 0); s.bad += 1; }
     set_result(out);
     1
-}
+}}
 
 /// 【jtd_read_drawn】【追加 0.12002】埋め込み n を、貼ったソフトの元データ (花子) から描けた。図に数え、was が 1 (jtd_read_press が「描けない」と数えた) なら取り消す
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn jtd_read_drawn(n: f64, was: u32) {
     let s = sess();
     s.vectors.push(Some(n));
@@ -223,8 +223,8 @@ pub extern "C" fn jtd_read_drawn(n: f64, was: u32) {
 /// 【jtd_read_figs】図形 (/Frame の種類 4 の枠と /FigureData の FDMVector)。nums・data は jtd_frame_figures と同じ (枠と文字枠は部品が持つので、
 /// FDMVector の数から)。lim は図形の上限 (u32 × 6)。/Frame が無ければ null、あれば [[svg, 枠の番号, x, y, w, h, fixed, 幅, 高さ, 置き方, 目印の位置], …] の JSON。
 /// 置き方 1 = 本文の位置 (本文に目印が 1 つだけある枠)、2 = 文字枠の中 (文字枠の文字に目印のある枠)、0 = どちらでもない (末尾の一覧)
-#[no_mangle]
-pub unsafe extern "C" fn jtd_read_figs(nums: *const u8, nl: usize, data: *const u8, dl: usize, lim: *const u8) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jtd_read_figs(nums: *const u8, nl: usize, data: *const u8, dl: usize, lim: *const u8) -> u32 { unsafe {
     let s = sess();
     let Some(frames) = s.frames.as_ref() else { set_result(b"null".to_vec()); return 1; };
     let nb = bytes(nums, nl);
@@ -263,7 +263,7 @@ pub unsafe extern "C" fn jtd_read_figs(nums: *const u8, nl: usize, data: *const 
     s.vectors.extend(std::iter::repeat_n(None, figs.len()));
     set_result(j.0);
     1
-}
+}}
 
 /// 画像・図と本文の目印を結び付ける (0.254 linkAnchors。jtd.js の linkImageAnchors を移したもの。OpenJTD の rjtd-model の EmbeddingInfo・Frame の観察の控えめな部分)。
 /// objs: 画像 (0)・図 (1) と埋め込みの番号 (無ければ None) の並び (画像が先)。anchors: 本文の目印 (frameRef, byteStart) の並び。
@@ -298,8 +298,8 @@ fn w_place(j: &mut J, place: &[(u32, usize, &Link, u32)]) {   // 図の置き場
 }
 /// 【jtd_link_match】link_match だけを呼ぶ口 (jtd.ts の Jtd.linkAnchors)。nums (f64): 画像の数と番号 (無ければ NaN)、図の数と番号、目印の数と (frameRef, byteStart)。
 /// /EmbeddingInfo と /Frame が読めなければ 0、読めれば [[0 画像・1 図, 何番目, index, frameRef, x, y, width, height, anchorByte], …] の JSON
-#[no_mangle]
-pub unsafe extern "C" fn jtd_link_match(info: *const u8, il: usize, frame: *const u8, fl: usize, max_frames: f64, nums: *const u8, nl: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jtd_link_match(info: *const u8, il: usize, frame: *const u8, fl: usize, max_frames: f64, nums: *const u8, nl: usize) -> u32 { unsafe {
     let Some(ls) = links(bytes(info, il), bytes(frame, fl), max_frames) else { return 0; };
     let nb = bytes(nums, nl);
     let mut at = 0usize;
@@ -313,17 +313,17 @@ pub unsafe extern "C" fn jtd_link_match(info: *const u8, il: usize, frame: *cons
     j.s("]");
     set_result(j.0);
     1
-}
+}}
 
 /// 【jtd_read_end】JSON {"place": [[0 画像・1 図, 何番目, index, frameRef, x, y, width, height, anchorByte], …], "warnings", "stats", "anchors": [字句の番号…]}
-#[no_mangle]
-pub unsafe extern "C" fn jtd_read_end() -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jtd_read_end() -> u32 { unsafe {
     let s = sess();
     // Contents が画像でなくても、同じ埋め込みの図を描けたものは数えない (0.6521)
-    let drawn = |n: f64| s.vectors.iter().any(|v| *v == Some(n)) || s.images.contains(&n) || s.snaps.contains(&n);
+    let drawn = |n: f64| s.vectors.contains(&Some(n)) || s.images.contains(&n) || s.snaps.contains(&n);
     let unsupported = s.unread.iter().filter(|&&n| !drawn(n)).count();
     let mut warnings = std::mem::take(&mut s.warnings);
-    if unsupported > 0 { warnings.push(format!("埋め込みのうち {} 個は対応していない形式 (JPEG・PNG・GIF・EMF 以外の画像・図・OLE オブジェクトなど) のため表示していません。", unsupported)); }
+    if unsupported > 0 { warnings.push(format!("埋め込みのうち {unsupported} 個は対応していない形式 (JPEG・PNG・GIF・EMF 以外の画像・図・OLE オブジェクトなど) のため表示していません。")); }
     if s.bad > 0 { warnings.push(format!("文字枠・図形のうち {} 個は対応していない形か壊れているため表示していません。", s.bad)); }
     // 本文の参照位置と結び付ける
     let anchors: Vec<(u32, u32)> = s.toks.iter().filter(|t| t[0] == 5).map(|t| (t[1], t[2])).collect();
@@ -353,4 +353,4 @@ pub unsafe extern "C" fn jtd_read_end() -> u32 {
     SESS = None;
     set_result(j.0);
     1
-}
+}}

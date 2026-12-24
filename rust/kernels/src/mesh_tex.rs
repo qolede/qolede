@@ -107,8 +107,8 @@ fn num(s: &mut String, v: f64) { if v == 0.0 && v.is_sign_negative() { s.push_st
 struct Mat { color: Option<[f64; 3]>, opacity: Option<f64>, map: Option<(usize, [f64; 4])> }   // 材質 1 つ (色・不透明度・貼る画像の番号と拡大・移動)
 
 /// 材質のファイル (.mtl) の newmtl ごとの色 (Kd) と不透明度 (d、無ければ 1 - Tr) と貼る画像 (map_Kd)。text は UTF-16 の文字
-#[no_mangle]
-pub unsafe extern "C" fn obj_mtl_read(text: *const u16, len: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn obj_mtl_read(text: *const u16, len: usize) { unsafe {
     let t: &[u16] = if len == 0 { &[] } else { std::slice::from_raw_parts(text, len) };
     let mut names: Vec<Vec<u16>> = Vec::new();
     let mut mats: Vec<Mat> = Vec::new();
@@ -171,15 +171,15 @@ pub unsafe extern "C" fn obj_mtl_read(text: *const u16, len: usize) {
     }
     s.push_str("]}");
     crate::set_result(s.into_bytes());
-}
+}}
 
 /// TGA の見出しの幅 × 高さ (画素数)。見出しが短ければ 0
-#[no_mangle]
-pub unsafe extern "C" fn tga_pixels(p: *const u8, n: usize) -> f64 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tga_pixels(p: *const u8, n: usize) -> f64 { unsafe {
     if n < 18 { return 0.0; }
     let b = std::slice::from_raw_parts(p, n);
     (b[12] as u32 | (b[13] as u32) << 8) as f64 * (b[14] as u32 | (b[15] as u32) << 8) as f64
-}
+}}
 
 /// 色の 1 つ (BGR の順。15・16 ビットは 5 ビットずつ、32 ビットは 4 つ目が α) を RGBA にする。α のビットが記述子に無ければ不透明
 fn rgba_of(src: &[u8], o: usize, bits: u32, dst: &mut [u8], alpha_bits: u8) {
@@ -196,12 +196,12 @@ fn rgba_of(src: &[u8], o: usize, bits: u32, dst: &mut [u8], alpha_bits: u8) {
 
 /// TGA を RGBA にする。型 1・2・3 (色の表・フルカラー・白黒) と RLE の 9・10・11、画素の深さ 8・15・16・24・32、
 /// 原点 (左下が既定。記述子の bit 4 が右から、bit 5 が上から)。limit は画素数の上限 (MESH_TEXTURE_PIXELS)。読めなければ 0
-#[no_mangle]
-pub unsafe extern "C" fn tga_decode(p: *const u8, n: usize, limit: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tga_decode(p: *const u8, n: usize, limit: f64) -> u32 { unsafe {
     if n < 18 { return 0; }
     let b = std::slice::from_raw_parts(p, n);
     match tga(b, limit) { Some((w, h, out)) => { crate::set_result(out); (w << 16 | h) as u32 } None => 0 }
-}
+}}
 fn tga(b: &[u8], limit: f64) -> Option<(usize, usize, Vec<u8>)> {   // TGA を (幅, 高さ, RGBA) にする (読めない・大きすぎるときは None)
     let (id_len, cm_type, ty) = (b[0] as usize, b[1], b[2]);
     let cm_first = b[3] as i64 | (b[4] as i64) << 8;
