@@ -11,7 +11,7 @@ static TABLE: &str = include_str!("../../kernels/src/preset_shapes.txt");
 pub struct Def { a: Vec<(String, String)>, g: Vec<(String, String)>, p: Vec<(Vec<(String, String)>, String)> }
 static mut PRESETS: Option<HashMap<String, Def>> = None;
 #[allow(static_mut_refs)]
-fn presets() -> &'static HashMap<String, Def> {
+fn presets() -> &'static HashMap<String, Def> {   // 決まった図形の式の表 (初めて使うときに読む)
     unsafe {
         PRESETS.get_or_insert_with(|| {
             let mut out: HashMap<String, Def> = HashMap::new();
@@ -72,8 +72,8 @@ fn angle_shape(t: u16) -> bool { matches!(t, 19 | 95 | 99 | 100 | 183) }
 /// 経路 1 本 (d・塗る (none でない)・線を引く)
 pub struct Part { pub d: String, pub fill: bool, pub stroke: bool }
 
-fn num(s: &str, v: &HashMap<String, f64>) -> f64 { s.parse::<f64>().ok().unwrap_or_else(|| *v.get(s).unwrap_or(&0.0)) }
-fn eval(f: &str, v: &HashMap<String, f64>) -> f64 {
+fn num(s: &str, v: &HashMap<String, f64>) -> f64 { s.parse::<f64>().ok().unwrap_or_else(|| *v.get(s).unwrap_or(&0.0)) }   // 数か、名前の値
+fn eval(f: &str, v: &HashMap<String, f64>) -> f64 {   // 図形の式 1 つを計算する
     const RAD: f64 = std::f64::consts::PI / 180.0 / 60000.0;
     let t: Vec<&str> = f.split_whitespace().collect();
     let n = |i: usize| t.get(i).map_or(0.0, |s| num(s, v));
@@ -99,9 +99,9 @@ fn eval(f: &str, v: &HashMap<String, f64>) -> f64 {
         _ => 0.0,
     }
 }
-pub fn f(o: &mut String, x: f64) { let x = if x.is_finite() { (x * 100.0).round() / 100.0 } else { 0.0 }; let _ = write!(o, "{}", x); }
+pub fn f(o: &mut String, x: f64) { let x = if x.is_finite() { (x * 100.0).round() / 100.0 } else { 0.0 }; let _ = write!(o, "{}", x); }   // 数を小数 2 桁までで足す
 
-fn path_d(cmds: &str, v: &HashMap<String, f64>, sx: f64, sy: f64) -> String {
+fn path_d(cmds: &str, v: &HashMap<String, f64>, sx: f64, sy: f64) -> String {   // 図形の道の指図を SVG の d にする
     const RAD: f64 = std::f64::consts::PI / 180.0 / 60000.0;
     let mut o = String::new();
     let (mut cx, mut cy, mut x0, mut y0) = (0.0, 0.0, 0.0, 0.0);
@@ -166,7 +166,7 @@ pub fn preset(t: u16, w: f64, h: f64, adj: &[Option<i32>; 8]) -> Vec<Part> {
     }
     out
 }
-pub fn rect(w: f64, h: f64) -> Vec<Part> {
+pub fn rect(w: f64, h: f64) -> Vec<Part> {   // 四角の形
     let mut d = String::from("M0,0 L");
     f(&mut d, w); d.push_str(",0 L"); f(&mut d, w); d.push(','); f(&mut d, h); d.push_str(" L0,"); f(&mut d, h); d.push_str(" Z");
     vec![Part { d, fill: true, stroke: true }]

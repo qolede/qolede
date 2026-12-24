@@ -8,14 +8,14 @@ pub const DEFAULT_PASSWORD: &str = "/01Hannes Ruescher/01";
 
 pub struct Rc4 { s: [u8; 256], i: u8, j: u8 }
 impl Rc4 {
-    pub fn new(key: &[u8]) -> Rc4 {
+    pub fn new(key: &[u8]) -> Rc4 {   // 鍵から RC4 の状態を作る
         let mut s = [0u8; 256];
         for (i, v) in s.iter_mut().enumerate() { *v = i as u8; }
         let mut j = 0u8;
         for i in 0..256 { j = j.wrapping_add(s[i]).wrapping_add(key[i % key.len()]); s.swap(i, j as usize); }
         Rc4 { s, i: 0, j: 0 }
     }
-    pub fn apply(&mut self, b: &mut [u8]) {
+    pub fn apply(&mut self, b: &mut [u8]) {   // RC4 で b を解く (その場で書き換える)
         for x in b.iter_mut() {
             self.i = self.i.wrapping_add(1);
             self.j = self.j.wrapping_add(self.s[self.i as usize]);
@@ -28,10 +28,10 @@ impl Rc4 {
 pub struct Key { h0: [u8; 20], bits: u32 }
 pub enum Info { Ok(Key), Wrong, Bad }
 
-fn u32le(d: &[u8], p: usize) -> u32 { if p + 4 <= d.len() { u32::from_le_bytes([d[p], d[p + 1], d[p + 2], d[p + 3]]) } else { 0 } }
+fn u32le(d: &[u8], p: usize) -> u32 { if p + 4 <= d.len() { u32::from_le_bytes([d[p], d[p + 1], d[p + 2], d[p + 3]]) } else { 0 } }   // p の 4 バイトの数 (外なら 0)
 
 impl Key {
-    pub fn block(&self, n: u32) -> Rc4 {
+    pub fn block(&self, n: u32) -> Rc4 {   // まとまり n の鍵の RC4 を作る
         let mut h = Sha1::new();
         h.update(self.h0);
         h.update(n.to_le_bytes());

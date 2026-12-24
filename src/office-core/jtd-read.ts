@@ -41,7 +41,7 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
   // 【試作】段落書式の先頭の記録 (1・2) の段落の字は、Rust が 7.001 pt の目印で返す。段落スタイルの記録が読めたときだけ 7 pt にし、読めないときは目印を消す
   if (formatted) {
     const sf = formatted.page && formatted.page.styleFeedMm, has = !!sf && (sf[1] > 0 || sf[2] > 0);
-    const fix = (ps: any[]) => { for (const p of ps) for (const r of (p.runs || [])) if (r.style && r.style.sizePt === 7.001) { if (has) r.style.sizePt = 7; else delete r.style.sizePt; } };
+    const fix = (ps: any[]) => { for (const p of ps) for (const r of (p.runs || [])) if (r.style && r.style.sizePt === 7.001) { if (has) r.style.sizePt = 7; else delete r.style.sizePt; } };   // 段落の字の目印 (7.001 pt) を 7 pt にするか、消す
     for (const b of formatted.blocks || []) { if (b.type === 'table') { for (const row of b.rows) for (const c of row.cells) fix(c.paragraphs); } else fix([b]); }
   }
   const images: any[] = [], vectors: any[] = [];

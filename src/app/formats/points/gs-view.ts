@@ -110,7 +110,7 @@ async function loadGlb(file: File, alive: () => boolean, progress: (f: number, s
   const attrs = prims[0].attributes ?? {};
   const names = ['POSITION', 'KHR_gaussian_splatting:ROTATION', 'KHR_gaussian_splatting:SCALE', 'KHR_gaussian_splatting:OPACITY', 'KHR_gaussian_splatting:SH_DEGREE_0_COEF_0'];
   const ncomp: Record<string, number> = { SCALAR: 1, VEC3: 3, VEC4: 4 };
-  const ncompOf = (n: string, into: Uint32Array, slot: number) => {
+  const ncompOf = (n: string, into: Uint32Array, slot: number) => {   // アクセサーの置き場所・間隔・型を into に書き、成分の数を返す
     const ai = attrs[n];
     const a = ai === undefined ? undefined : j.accessors?.[ai];
     if (!a) throw new FormatError('GLB に ' + n + ' がありません');

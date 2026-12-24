@@ -1,7 +1,7 @@
 // 【追加 0.1713】c/plm.c (pl_mpeg) を clang で wasm32 の .o にして、この部品に繋ぐ。標準ライブラリの無い所なので c/shim の最小の宣言を見せる。
 // clang の名前は環境変数 QD_CLANG で替えられる (既定は clang)。crate (cc) は使わない
 use std::process::Command;
-fn main() {
+fn main() {   // C の部品を組み立てて結び付ける
     println!("cargo:rerun-if-changed=c/plm.c");
     println!("cargo:rerun-if-changed=c/pl_mpeg.h");
     println!("cargo:rerun-if-changed=c/shim");

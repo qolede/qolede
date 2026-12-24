@@ -13,11 +13,11 @@ pub struct Cfb<'a> {
 pub struct Entry { pub name: String, pub kind: u8, pub start: u32, pub size: u64 }
 
 const END: u32 = 0xFFFF_FFFE;
-fn u16le(d: &[u8], p: usize) -> u32 { if p + 2 <= d.len() { d[p] as u32 | (d[p + 1] as u32) << 8 } else { 0 } }
-fn u32le(d: &[u8], p: usize) -> u32 { u16le(d, p) | u16le(d, p + 2) << 16 }
+fn u16le(d: &[u8], p: usize) -> u32 { if p + 2 <= d.len() { d[p] as u32 | (d[p + 1] as u32) << 8 } else { 0 } }   // p の 2 バイトの数 (外なら 0)
+fn u32le(d: &[u8], p: usize) -> u32 { u16le(d, p) | u16le(d, p + 2) << 16 }   // p の 4 バイトの数 (外なら 0)
 
 impl<'a> Cfb<'a> {
-    pub fn open(d: &'a [u8]) -> Result<Cfb<'a>, &'static str> {
+    pub fn open(d: &'a [u8]) -> Result<Cfb<'a>, &'static str> {   // 複合ファイルの見出しと表を読んで開く
         if d.len() < 512 || d[..8] != [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1] { return Err("not_cfb"); }
         let shift = u16le(d, 30);
         let ssz = match shift { 9 => 512, 12 => 4096, _ => 512 };
@@ -58,7 +58,7 @@ impl<'a> Cfb<'a> {
         }
         Ok(c)
     }
-    fn chain_bytes(&self, start: u32, limit: u64) -> Vec<u8> {
+    fn chain_bytes(&self, start: u32, limit: u64) -> Vec<u8> {   // 鎖をたどって流れを読む
         let mut out = Vec::new();
         let mut s = start;
         let mut seen = 0usize;
@@ -73,7 +73,7 @@ impl<'a> Cfb<'a> {
         if (out.len() as u64) > limit { out.truncate(limit as usize); }
         out
     }
-    fn mini_bytes(&self, start: u32, limit: u64) -> Vec<u8> {
+    fn mini_bytes(&self, start: u32, limit: u64) -> Vec<u8> {   // 小さな流れの鎖をたどって読む
         let mut out = Vec::new();
         let mut s = start;
         let mut seen = 0usize;

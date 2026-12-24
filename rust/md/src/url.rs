@@ -27,8 +27,8 @@ fn encode(s: &str) -> String {
     }
     out
 }
-fn utf8_len(c: u8) -> usize { if c >= 0xF0 { 4 } else if c >= 0xE0 { 3 } else { 2 } }
-fn push_hex(out: &mut String, c: u8) {
+fn utf8_len(c: u8) -> usize { if c >= 0xF0 { 4 } else if c >= 0xE0 { 3 } else { 2 } }   // 先頭のバイトから、UTF-8 の字のバイト数を求める
+fn push_hex(out: &mut String, c: u8) {   // 1 バイトを %XX で足す
     const H: &[u8; 16] = b"0123456789ABCDEF";
     out.push('%');
     out.push(H[(c >> 4) as usize] as char);
@@ -110,7 +110,7 @@ fn js_trim(s: &str) -> &str {
 }
 const SLASHED: [&str; 5] = ["http:", "https:", "ftp:", "gopher:", "file:"];
 
-fn parse(url: &str) -> Url {
+fn parse(url: &str) -> Url {   // URL を部分に分ける (mdurl の parse と同じ)
     let mut u = Url::default();
     let mut rest: String = js_trim(url).to_string();
     // protocolPattern /^([a-z0-9.+-]+:)/i
@@ -194,7 +194,7 @@ fn parse(url: &str) -> Url {
     u
 }
 
-fn format(u: &Url) -> String {
+fn format(u: &Url) -> String {   // 部分をつないで URL に戻す
     let mut r = String::new();
     if let Some(p) = &u.protocol { r.push_str(p); }
     if u.slashes { r.push_str("//"); }
@@ -207,7 +207,7 @@ fn format(u: &Url) -> String {
     r
 }
 
-fn recode(u: &Url) -> bool {
+fn recode(u: &Url) -> bool {   // ホスト名を Punycode と行き来させる URL か
     u.hostname.as_deref().map_or(false, |h| !h.is_empty())
         && match u.protocol.as_deref() { None => true, Some(p) => matches!(p, "http:" | "https:" | "mailto:") }
 }
@@ -258,15 +258,15 @@ pub fn js_space(c: char) -> bool {
 
 // ---- punycode 2 (toASCII・toUnicode) ----
 const BASE: u32 = 36; const TMIN: u32 = 1; const TMAX: u32 = 26; const SKEW: u32 = 38; const DAMP: u32 = 700; const IBIAS: u32 = 72; const IN: u32 = 128;
-fn adapt(mut delta: u32, num: u32, first: bool) -> u32 {
+fn adapt(mut delta: u32, num: u32, first: bool) -> u32 {   // Punycode の偏りの調整 (RFC 3492)
     delta = if first { delta / DAMP } else { delta >> 1 };
     delta += delta / num;
     let mut k = 0;
     while delta > ((BASE - TMIN) * TMAX) >> 1 { delta /= BASE - TMIN; k += BASE; }
     k + (BASE - TMIN + 1) * delta / (delta + SKEW)
 }
-fn digit(d: u32) -> char { (if d < 26 { b'a' + d as u8 } else { b'0' + (d - 26) as u8 }) as char }
-fn pencode(input: &[u32]) -> Option<String> {
+fn digit(d: u32) -> char { (if d < 26 { b'a' + d as u8 } else { b'0' + (d - 26) as u8 }) as char }   // Punycode の数字の字
+fn pencode(input: &[u32]) -> Option<String> {   // Punycode にする
     let mut out = String::new();
     for &c in input { if c < 0x80 { out.push(char::from_u32(c)?); } }
     let basic = out.chars().count() as u32;
@@ -301,7 +301,7 @@ fn pencode(input: &[u32]) -> Option<String> {
     }
     Some(out)
 }
-fn pdecode(input: &str) -> Option<String> {
+fn pdecode(input: &str) -> Option<String> {   // Punycode を戻す
     let cp: Vec<u32> = input.chars().map(|c| c as u32).collect();
     let basic = cp.iter().rposition(|&c| c == '-' as u32).unwrap_or(0);
     let mut out: Vec<u32> = Vec::new();
@@ -333,14 +333,14 @@ fn pdecode(input: &str) -> Option<String> {
     // JS は String.fromCodePoint で組み立てるので、範囲の外は投げる
     out.iter().map(|&c| char::from_u32(c)).collect::<Option<String>>()
 }
-fn map_domain(d: &str, f: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+fn map_domain(d: &str, f: &dyn Fn(&str) -> Option<String>) -> Option<String> {   // ドメインの部分ごとに f を当てる (@ の前はそのまま)
     let (pre, dom) = match d.find('@') { Some(a) => (&d[..=a], &d[a + 1..]), None => ("", d) };
     let dom: String = dom.chars().map(|c| if matches!(c, '\u{3002}' | '\u{ff0e}' | '\u{ff61}') { '.' } else { c }).collect();
     let mut parts = Vec::new();
     for l in dom.split('.') { parts.push(f(l)?); }
     Some(pre.to_string() + &parts.join("."))
 }
-fn to_ascii(h: &str) -> String {
+fn to_ascii(h: &str) -> String {   // 日本語などのドメインを xn-- の形に
     map_domain(h, &|l: &str| if l.chars().any(|c| (c as u32) >= 0x80) {
         let cps: Vec<u32> = l.encode_utf16().collect::<Vec<u16>>().iter().map(|&u| u as u32).collect();
         // ucs2decode: サロゲートの対は 1 つの数にする
@@ -353,6 +353,6 @@ fn to_ascii(h: &str) -> String {
         pencode(&v).map(|s| "xn--".to_string() + &s)
     } else { Some(l.to_string()) }).unwrap_or_else(|| h.to_string())
 }
-fn to_unicode(h: &str) -> Option<String> {
+fn to_unicode(h: &str) -> Option<String> {   // xn-- のドメインを元の字に
     map_domain(h, &|l: &str| if l.starts_with("xn--") { pdecode(&l[4..].to_ascii_lowercase()) } else { Some(l.to_string()) })
 }

@@ -21,7 +21,7 @@ static mut MESH: Option<Mesh> = None;
 static mut NORM: i32 = 0;
 
 #[allow(static_mut_refs)]
-fn mesh() -> Option<&'static Mesh> { unsafe { MESH.as_ref() } }
+fn mesh() -> Option<&'static Mesh> { unsafe { MESH.as_ref() } }   // 今の形 (まだ読んでいなければ None)
 
 /// n バイトの入力の置き場を返す (前の入力と結果は放す)。0 は取れなかったとき
 #[no_mangle]
@@ -34,11 +34,11 @@ pub extern "C" fn alloc(n: usize) -> *mut u8 {
     v.as_mut_ptr()
 }
 #[no_mangle]
-pub extern "C" fn out_ptr() -> *const f32 { unsafe { (*core::ptr::addr_of!(OUT)).as_ptr() } }
+pub extern "C" fn out_ptr() -> *const f32 { unsafe { (*core::ptr::addr_of!(OUT)).as_ptr() } }   // 取り出した属性の値の場所
 #[no_mangle]
-pub extern "C" fn indices_ptr() -> *const u32 { unsafe { (*core::ptr::addr_of!(IDX)).as_ptr() } }
+pub extern "C" fn indices_ptr() -> *const u32 { unsafe { (*core::ptr::addr_of!(IDX)).as_ptr() } }   // 面の頂点の番号の場所
 #[no_mangle]
-pub extern "C" fn num_faces() -> u32 { mesh().map_or(0, |m| m.num_faces() as u32) }
+pub extern "C" fn num_faces() -> u32 { mesh().map_or(0, |m| m.num_faces() as u32) }   // 面の数
 #[no_mangle]
 pub extern "C" fn num_points() -> u32 { mesh().map_or(0, |m| m.num_points() as u32) }
 /// 直前の attr の属性に正規化の印があったか (1 / 0)

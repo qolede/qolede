@@ -5,23 +5,23 @@
 use crate::uc_p::P;
 use crate::url::{normalize_link, normalize_link_text, validate_link};
 
-pub fn is_p(c: char) -> bool {
+pub fn is_p(c: char) -> bool {   // 句読点か (Unicode の P)
     let c = c as u32;
     P.binary_search_by(|&(a, b)| if b < c { core::cmp::Ordering::Less } else if a > c { core::cmp::Ordering::Greater } else { core::cmp::Ordering::Equal }).is_ok()
 }
-fn is_z(c: char) -> bool { matches!(c, ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}') }
-fn is_cc(c: char) -> bool { (c as u32) < 0x20 || (0x7f..=0x9f).contains(&(c as u32)) }
-fn zcc(c: char) -> bool { is_z(c) || is_cc(c) }
-fn zpcc(c: char) -> bool { is_z(c) || is_p(c) || is_cc(c) }
-fn sep(c: char) -> bool { matches!(c, '<' | '>' | '\u{ff5c}') }
-fn pl(c: char) -> bool { !sep(c) && !zpcc(c) }
-fn line_term(c: char) -> bool { matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}') }
+fn is_z(c: char) -> bool { matches!(c, ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}') }   // 空白か (Unicode の Z)
+fn is_cc(c: char) -> bool { (c as u32) < 0x20 || (0x7f..=0x9f).contains(&(c as u32)) }   // 制御文字か (Unicode の Cc)
+fn zcc(c: char) -> bool { is_z(c) || is_cc(c) }   // 空白か制御文字か
+fn zpcc(c: char) -> bool { is_z(c) || is_p(c) || is_cc(c) }   // 空白・句読点・制御文字か
+fn sep(c: char) -> bool { matches!(c, '<' | '>' | '\u{ff5c}') }   // 文をリンクから分ける字か
+fn pl(c: char) -> bool { !sep(c) && !zpcc(c) }   // ラベルに使える字か (pseudo letter)
+fn line_term(c: char) -> bool { matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}') }   // 改行の字か
 
 /// 文字の並び (位置は字の番号)
 struct T<'a> { c: &'a [char] }
 impl<'a> T<'a> {
-    fn at(&self, i: usize) -> Option<char> { self.c.get(i).copied() }
-    fn is(&self, i: usize, f: impl Fn(char) -> bool) -> bool { self.at(i).map_or(false, f) }
+    fn at(&self, i: usize) -> Option<char> { self.c.get(i).copied() }   // i 番目の字 (外なら None)
+    fn is(&self, i: usize, f: impl Fn(char) -> bool) -> bool { self.at(i).map_or(false, f) }   // i 番目の字が f に合うか (外なら偽)
 
     // ラベル (pseudo letter で始まり終わる。間は pseudo letter か -。63 字まで) を i から最も長く。終わりを返す
     fn label(&self, i: usize) -> Option<usize> {
@@ -66,7 +66,7 @@ impl<'a> T<'a> {
         }
         None
     }
-    fn after_host(&self, e: usize, port: bool) -> Option<usize> {
+    fn after_host(&self, e: usize, port: bool) -> Option<usize> {   // ホスト名の後ろのポートと、続けてよい字かを見る
         let mut t = e;
         if port && self.at(e) == Some(':') && self.is(e + 1, |c| c.is_ascii_digit()) {
             let mut j = e + 1;
@@ -135,7 +135,7 @@ impl<'a> T<'a> {
         if !zpcc(c) && !sep(c) && !line_term(c) { return Some(j + 1); }
         None
     }
-    fn path(&self, i: usize) -> usize {
+    fn path(&self, i: usize) -> usize {   // パス・問い合わせの終わりまで進む
         if self.is(i, |c| matches!(c, '/' | '?' | '#')) {
             let mut j = i + 1;
             let mut n = 0;
@@ -168,11 +168,11 @@ impl<'a> T<'a> {
 
 pub struct Link { pub start: usize, pub end: usize, pub href: String, pub text: String }   // start・end はバイトの位置
 
-fn starts_ci(c: &[char], i: usize, p: &str) -> bool {
+fn starts_ci(c: &[char], i: usize, p: &str) -> bool {   // i から p で始まるか (大文字小文字を分けない)
     let n = p.len();
     i + n <= c.len() && c[i..i + n].iter().zip(p.chars()).all(|(a, b)| a.to_ascii_lowercase() == b)
 }
-fn scheme_char(c: char) -> bool { c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.') }
+fn scheme_char(c: char) -> bool { c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.') }   // スキームの名前に使える字か
 
 /// 文の 1 かたまり (改行で切ったもの) の中のリンクを探す
 pub fn find(s: &str) -> Vec<Link> {

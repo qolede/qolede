@@ -43,7 +43,7 @@ pub extern "C" fn decode(n: usize, size: usize, crc: u32) -> i32 {   // 入力�
 }
 
 #[no_mangle]
-pub extern "C" fn out_ptr() -> *const u8 { unsafe { (*core::ptr::addr_of!(OUT)).as_ptr() } }
+pub extern "C" fn out_ptr() -> *const u8 { unsafe { (*core::ptr::addr_of!(OUT)).as_ptr() } }   // 広げた結果の場所
 
 // CRC-32 (gzip・ZIP と同じ多項式 0xEDB88320)。表は初めの呼び出しで作る
 fn crc32(data: &[u8]) -> u32 {

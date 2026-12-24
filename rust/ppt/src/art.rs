@@ -65,7 +65,7 @@ fn is_array(id: u16) -> bool {
 fn is_text(id: u16) -> bool {
     matches!(id, 0x00C0 | 0x00C5 | 0x0105 | 0x0187 | 0x0380 | 0x0381 | 0x038D)
 }
-pub fn prop<'a>(ps: &'a [Prop], id: u16) -> Option<&'a Prop> { ps.iter().find(|p| p.id == id) }
+pub fn prop<'a>(ps: &'a [Prop], id: u16) -> Option<&'a Prop> { ps.iter().find(|p| p.id == id) }   // 番号の性質を探す
 
 /// 図形 1 つ (グループなら kids に中の図形)
 #[derive(Clone, Debug, Default)]
@@ -100,7 +100,7 @@ pub fn read_sp(s: &[u8], r: &Rec) -> Art {
     }
     a
 }
-fn rect(s: &[u8], p: usize) -> [i32; 4] { [i32le(s, p), i32le(s, p + 4), i32le(s, p + 8), i32le(s, p + 12)] }
+fn rect(s: &[u8], p: usize) -> [i32; 4] { [i32le(s, p), i32le(s, p + 4), i32le(s, p + 8), i32le(s, p + 12)] }   // 4 つの 32 ビットの数の四角
 
 /// グループ (SpgrContainer) を木にする。初めの SpContainer がグループそのもの
 pub fn read_group(s: &[u8], r: &Rec, depth: u32, budget: &mut usize) -> Art {
@@ -187,7 +187,7 @@ pub fn art_head_json(o: &mut String, s: &[u8], a: &Art) {
 /// 図の一覧 (FBSE)。(種類 btWin32, Pictures の中の位置 or 埋め込みの位置, 埋め込みか)
 #[derive(Clone, Copy, Debug)]
 pub struct Bse { pub bt: u8, pub off: usize, pub embedded: bool, pub size: u32 }
-pub fn blip_store(s: &[u8], doc: Option<Rec>) -> Vec<Bse> {
+pub fn blip_store(s: &[u8], doc: Option<Rec>) -> Vec<Bse> {   // 文書の画像の一覧を読む
     let mut out = Vec::new();
     let Some(dr) = doc else { return out };
     let Some(g) = kid(s, &dr, RT_DRAWING_GROUP) else { return out };
@@ -207,7 +207,7 @@ pub fn blip_store(s: &[u8], doc: Option<Rec>) -> Vec<Bse> {
 /// 図の種類: 1 PNG・2 JPEG・3 BMP (DIB に頭を付けた)・4 TIFF・5 EMF・6 WMF・7 PICT・0 読めない
 /// 【追加 0.10754】最後に読んだ EMF・WMF・PICT の大きさ (EMU、メタファイルの頭の ptSize)
 pub static mut LAST_EXT: (u32, u32) = (0, 0);
-pub fn blip_bytes(d: &[u8], off: usize, cap: usize) -> (u8, Vec<u8>) {
+pub fn blip_bytes(d: &[u8], off: usize, cap: usize) -> (u8, Vec<u8>) {   // 画像の種類と中身のバイトを取り出す
     unsafe { LAST_EXT = (0, 0); }
     let Some(r) = rec_at(d, off) else { return (0, vec![]) };
     let uid2 = |base: u16| if r.inst == base + 1 { 32 } else { 16 };
