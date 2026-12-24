@@ -46,7 +46,7 @@ const mutate = (b) => {
   return rbytes(1 + rnd(64));
 };
 
-const browser = await chromium.launch(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER, headless: true } : { channel: 'msedge', headless: true });
+const browser = await chromium.launch({ ...(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER } : { channel: 'msedge' }), headless: true, args: ['--enable-features=WebAssemblyUnlimitedSyncCompilation'] });   // 【修正】計算の部品が 8 MB を超え、この指定が無いと画面の側で同期に起こせない
 let ng = 0, total = 0, allowedCases = 0, allowedReads = 0;
 try {
   const page = await browser.newPage();
