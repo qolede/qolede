@@ -83,7 +83,7 @@ fn l_list(t: &[u16], i: usize) -> Option<(usize, usize, usize)> {
     }
     None
 }
-fn step(s: &[u16]) -> Vec<u16> { crate::p21_text::decode16(s, false, false) }
+fn step(s: &[u16]) -> Vec<u16> { crate::p21_text::decode16(s, false, false) }   // STEP の文字の符号を元の文字に戻す
 /// SXF の HEADER: FILE_DESCRIPTION・SXF の版・FILE_NAME
 fn sxf_head(o: &mut String, t: &[u16]) {
     // FILE_DESCRIPTION\s*\(\s*\(\s*S

@@ -79,7 +79,7 @@ fn fpos(u: &[u8], c: u8, from: usize) -> Option<usize> {
 }
 
 // ---- 正規表現の写し (i は ASCII の大文字・小文字を問わない。JS の i は 0x80 以上の字を ASCII に重ねない) ----
-fn word(c: u16) -> bool { matches!(c, 0x30..=0x39 | 0x41..=0x5A | 0x61..=0x7A | 0x5F) }
+fn word(c: u16) -> bool { matches!(c, 0x30..=0x39 | 0x41..=0x5A | 0x61..=0x7A | 0x5F) }   // 英数字か _ か (正規表現の \w)
 fn ci_at(h: &[u16], i: usize, a: &str) -> bool {   // h の位置 i が a と (ASCII の大文字小文字を区別せず) 一致するか
     let b = a.as_bytes();
     i + b.len() <= h.len() && h[i..i + b.len()].iter().zip(b).all(|(&c, &x)| c < 0x80 && (c as u8).to_ascii_lowercase() == x)
@@ -150,7 +150,7 @@ fn encoding_label(name: &[u16]) -> S {
     for (a, v) in ALIAS { if k.len() == a.len() && k.iter().zip(a.bytes()).all(|(&c, b)| c == b as u16) { return s(v); } }
     if td_ok(&k) { k } else { n.to_vec() }
 }
-fn latin1_head(u: &[u8]) -> S { u[..u.len().min(1024)].iter().map(|&c| c as u16).collect() }
+fn latin1_head(u: &[u8]) -> S { u[..u.len().min(1024)].iter().map(|&c| c as u16).collect() }   // 先頭の 1024 バイトを Latin-1 の文字に
 /// xmlHeadEncoding
 fn xml_head(u: &[u8]) -> Option<S> {
     if let Some(b) = bom(u) { return Some(s(b)); }
@@ -451,7 +451,7 @@ pub unsafe extern "C" fn te_detect(p: *const u8, n: usize, off: f64, total: f64,
 }
 
 // ---- 短い文字列 ----
-fn ascii_letter(c: u16) -> bool { matches!(c, 0x41..=0x5A | 0x61..=0x7A) }
+fn ascii_letter(c: u16) -> bool { matches!(c, 0x41..=0x5A | 0x61..=0x7A) }   // 英字か
 /// utf8LooksLikeSjisKana
 pub(crate) fn utf8_looks_sjis_kana(t: &[u16]) -> bool {
     let mut wide = 0;

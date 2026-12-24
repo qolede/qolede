@@ -7,7 +7,7 @@ use crate::{bytes, set_result, CONSUMED};
 struct Rd<'a> { s: &'a [u8], i: usize }
 impl<'a> Rd<'a> {
     #[inline]
-    fn next(&mut self) -> Result<u8, ()> { if self.i >= self.s.len() { return Err(()); } let b = self.s[self.i]; self.i += 1; Ok(b) }
+    fn next(&mut self) -> Result<u8, ()> { if self.i >= self.s.len() { return Err(()); } let b = self.s[self.i]; self.i += 1; Ok(b) }   // 次の 1 バイト (終わりなら Err)
     /// 字そのままの長さ。次のバイトが命令 (0x0F より大きい) なら読まずに 0
     #[inline]
     fn lit_len(&mut self) -> Result<usize, ()> {

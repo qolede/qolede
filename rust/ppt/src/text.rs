@@ -230,7 +230,7 @@ pub fn master_style(d: &[u8], r: &Rec) -> Vec<(Pf, Cf)> {
 }
 
 // ---- JSON ----
-fn col(o: &mut String, k: &str, c: &Option<Color>) { if let Some(c) = c { let _ = write!(o, ",\"{}\":[{},{},{},{}]", k, c.r, c.g, c.b, c.idx); } }
+fn col(o: &mut String, k: &str, c: &Option<Color>) { if let Some(c) = c { let _ = write!(o, ",\"{}\":[{},{},{},{}]", k, c.r, c.g, c.b, c.idx); } }   // 色があれば "名前":[赤, 緑, 青, 番号] で足す
 fn num<T: std::fmt::Display>(o: &mut String, k: &str, v: &Option<T>) { if let Some(v) = v { let _ = write!(o, ",\"{}\":{}", k, v); } }   // 値があれば JSON の項目として足す
 pub fn pf_json(o: &mut String, f: &Pf) {   // 段落の書式を JSON で書く
     let _ = write!(o, "{{\"m\":{}", f.mask);

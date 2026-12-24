@@ -110,7 +110,7 @@ pub(crate) fn js_num(s: &[u8], latin1: bool) -> Num {
 }
 
 // ---- レコードの欄 (r は 84 バイト以上) ----
-fn asc(r: &[u8], a: usize, b: usize) -> String { latin1(&r[a.min(r.len())..b.min(r.len())]) }
+fn asc(r: &[u8], a: usize, b: usize) -> String { latin1(&r[a.min(r.len())..b.min(r.len())]) }   // a〜b のバイトを文字に (Latin-1。範囲の外は切る)
 /// Shift_JIS の字にして、後ろの空白 (全角も) と前の空白を除く
 fn sj(r: &[u8], a: usize, b: usize) -> String {
     let s = sjis_decode(&r[a.min(r.len())..b.min(r.len())]);

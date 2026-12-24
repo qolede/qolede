@@ -7,11 +7,11 @@ use crate::xml::{js_number, js_ws, trim};
 use crate::{text_clear, text_push_u16, OUT_F64};
 
 type S = Vec<u16>;
-fn sl<'a>(p: *const u16, n: usize) -> &'a [u16] { if n == 0 { &[] } else { unsafe { std::slice::from_raw_parts(p, n) } } }
-fn is_w(c: u16) -> bool { c < 0x80 && ((c as u8).is_ascii_alphanumeric() || c == 0x5F) }
-fn starts(s: &[u16], i: usize, t: &str) -> bool { s.len() >= i + t.len() && t.bytes().enumerate().all(|(k, c)| s[i + k] == c as u16) }
-fn bnd(s: &[u16], i: usize) -> bool { (i > 0 && is_w(s[i - 1])) != (i < s.len() && is_w(s[i])) }
-fn pos(s: &[u16], from: usize, c: u8) -> Option<usize> { s.get(from..)?.iter().position(|&x| x == c as u16).map(|k| from + k) }
+fn sl<'a>(p: *const u16, n: usize) -> &'a [u16] { if n == 0 { &[] } else { unsafe { std::slice::from_raw_parts(p, n) } } }   // 呼び手が渡した UTF-16 の並び (0 個なら空)
+fn is_w(c: u16) -> bool { c < 0x80 && ((c as u8).is_ascii_alphanumeric() || c == 0x5F) }   // 英数字か _ か (正規表現の \w)
+fn starts(s: &[u16], i: usize, t: &str) -> bool { s.len() >= i + t.len() && t.bytes().enumerate().all(|(k, c)| s[i + k] == c as u16) }   // 位置 i から t (ASCII) か
+fn bnd(s: &[u16], i: usize) -> bool { (i > 0 && is_w(s[i - 1])) != (i < s.len() && is_w(s[i])) }   // 位置 i が語の境目か (正規表現の \b)
+fn pos(s: &[u16], from: usize, c: u8) -> Option<usize> { s.get(from..)?.iter().position(|&x| x == c as u16).map(|k| from + k) }   // from から後で最初の字 c の位置
 
 /// 名前の後ろの決まり
 #[derive(Clone, Copy, PartialEq)]
@@ -36,7 +36,7 @@ fn opens(s: &[u16], i: usize, name: &str, after: After) -> [Option<(usize, usize
 /// </接頭辞 名前> を from から探す。(始まり, 終わり)
 struct Closer { dead: Vec<S> }   // 後ろに閉じが無いと分かった名前 (同じ物を何度も終わりまで探さない)
 impl Closer {
-    fn find(&mut self, s: &[u16], from: usize, prefix: &[u16], name: &str) -> Option<(usize, usize)> {
+    fn find(&mut self, s: &[u16], from: usize, prefix: &[u16], name: &str) -> Option<(usize, usize)> {   // from から後の閉じタグの始まりと終わり (無かった名前は控え、次からは探さない)
         let mut key: S = vec![0x3C, 0x2F];
         key.extend_from_slice(prefix);
         key.extend(name.bytes().map(|c| c as u16));
@@ -127,13 +127,13 @@ fn attr<'a>(s: &'a [u16], name: &str, ok: impl Fn(&[u16]) -> bool) -> Option<&'a
     }
     None
 }
-fn any(_: &[u16]) -> bool { true }
-fn some(v: &[u16]) -> bool { !v.is_empty() }
-fn digits(v: &[u16]) -> bool { !v.is_empty() && v.iter().all(|c| (0x30..=0x39).contains(c)) }
-fn letters(v: &[u16]) -> usize { v.iter().take_while(|c| (0x41..=0x5A).contains(*c)).count() }
-fn a1(v: &[u16]) -> bool { let n = letters(v); n > 0 && digits(&v[n..]) }
-fn put(o: &mut Vec<f64>, t: &[u16]) { let (a, b) = text_push_u16(t); o.extend([a, b]); }
-fn col_name(mut c: f64) -> S {
+fn any(_: &[u16]) -> bool { true }   // 何でも通す
+fn some(v: &[u16]) -> bool { !v.is_empty() }   // 空でないか
+fn digits(v: &[u16]) -> bool { !v.is_empty() && v.iter().all(|c| (0x30..=0x39).contains(c)) }   // 数字だけか (空は偽)
+fn letters(v: &[u16]) -> usize { v.iter().take_while(|c| (0x41..=0x5A).contains(*c)).count() }   // 先頭の A〜Z の数
+fn a1(v: &[u16]) -> bool { let n = letters(v); n > 0 && digits(&v[n..]) }   // A1 の形 (英大文字 + 数字) か
+fn put(o: &mut Vec<f64>, t: &[u16]) { let (a, b) = text_push_u16(t); o.extend([a, b]); }   // 文字を結果の置き場に足し、その位置と長さを o に
+fn col_name(mut c: f64) -> S {   // 列の番号 (1 始まり) を A・B…AA の名前に
     let mut o = S::new();
     while c > 0.0 && c.is_finite() { o.push(65 + ((c - 1.0) % 26.0) as u16); c = ((c - 1.0) / 26.0).floor(); }
     o.reverse();

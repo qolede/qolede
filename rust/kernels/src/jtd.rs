@@ -279,7 +279,7 @@ impl<'a> Units<'a> {
 fn control(c: u32) -> bool { (c < 32 && c != 9 && c != 10 && c != 13) || (127..=159).contains(&c) }   // 制御文字か (タブ・改行を除く)
 fn invalid(c: u32) -> bool { (0xd800..=0xdfff).contains(&c) || c == 0xffff }   // UTF-16 で使えない値か (サロゲートと U+FFFF)
 fn rule(c: u32) -> bool { (0xfe00..=0xfe0f).contains(&c) }   // 異体字選択子 (U+FE00〜FE0F) か
-fn visible(c: u32) -> bool { ((0x3000..=0x9fff).contains(&c) || (0xff01..=0xff5e).contains(&c) || (32..=126).contains(&c)) && !rule(c) }
+fn visible(c: u32) -> bool { ((0x3000..=0x9fff).contains(&c) || (0xff01..=0xff5e).contains(&c) || (32..=126).contains(&c)) && !rule(c) }   // 目に見える字か (罫線の字は除く)
 /// charAt: i 番目の字 (サロゲートの組なら 2 単位) を out に足し、単位の数を返す。使えない符号は U+FFFD
 fn char_at(u: &Units, i: i64, out: &mut Vec<u16>) -> i64 {
     let c = u.g(i);

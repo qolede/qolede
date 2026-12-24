@@ -12,18 +12,18 @@ type R<T> = Result<T, String>;
 fn und(k: &str) -> String { format!("Cannot read properties of undefined (reading '{}')", k) }   // JS で undefined の中を読んだときと同じ誤りの文
 fn us(s: &str) -> U16s { s.encode_utf16().collect() }   // UTF-16 に
 fn fin(v: f64) -> bool { v.is_finite() }   // 有限の数か
-fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a > b { a } else if a < b { b } else if a.is_sign_positive() { a } else { b } }
+fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a > b { a } else if a < b { b } else if a.is_sign_positive() { a } else { b } }   // JS の Math.max と同じ (NaN があれば NaN、0 は -0 より大きい)
 /// Math.round
 fn jround(x: f64) -> f64 { if !x.is_finite() { return x; } let r = x.floor(); if x - r >= 0.5 { r + 1.0 } else { r } }
 fn name_of(i: &Inst) -> &'static [u8] { &tx::names()[i.name as usize] }   // インスタンスの名前
-fn has_styled(n: &[u8]) -> bool { n.windows(11).any(|w| w == b"STYLED_ITEM") }
+fn has_styled(n: &[u8]) -> bool { n.windows(11).any(|w| w == b"STYLED_ITEM") }   // 種類の名前に STYLED_ITEM を含むか
 /// 引数 k の文字 (無ければ None = undefined)
 fn par(i: &Inst, k: usize) -> Option<&'static [u8]> { pars(i).get(k).map(|&p| pb(p)) }
 /// P21Reader.unquote(引数) (undefined なら例外)
 fn unq(i: &Inst, k: usize) -> R<U16s> { par(i, k).map(unquote).ok_or_else(|| und("trim")) }
 fn trim_u(s: &[u16]) -> U16s { trim16(s).to_vec() }   // 前後の空白を除いた写し
 fn starts_u(s: &[u16], p: &str) -> bool { let p: Vec<u16> = p.encode_utf16().collect(); s.len() >= p.len() && s[..p.len()] == p[..] }   // p で始まるか
-fn lossy(s: &[u16]) -> String { String::from_utf16_lossy(s) }
+fn lossy(s: &[u16]) -> String { String::from_utf16_lossy(s) }   // UTF-16 の列を文字列に
 /// /'((?:[^']|'')*)'/ の最初の一致の中身 (バイト)
 fn first_quoted(b: &[u8]) -> Option<&[u8]> {
     let n = b.len();
@@ -111,7 +111,7 @@ impl<'a> D<'a> {
         self.pmemo.insert(i, k);
         k
     }
-    fn xy(&self, k: u32) -> (f64, f64) { self.c.xy(k) }
+    fn xy(&self, k: u32) -> (f64, f64) { self.c.xy(k) }   // 点 k の座標
     /// 切った曲線の線分の端 (表の点は同じ物、そうでなければこの曲線ごとに 1 つの新しい点)
     fn seg_pt(&mut self, tci: u32, w: u8, r: PtRef) -> u32 {
         match r {

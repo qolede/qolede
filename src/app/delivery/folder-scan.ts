@@ -462,8 +462,8 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   // まだ記録の無いファイルにだけ付け、すでにある記録を上書きしない。0.653 までは別の XML の <備考>map.jpg</備考> で
   // 正しい写真の題名が置き換わった (0.653 のレビューの「既報に関連する XML 属性の誤割当て」)
   let folderMetadataMap: Record<string, { html: string; tooltip: string; attrs: RecordItem[] }> = {};
-  // 【追加 0.768】ファイルの順序 (左ツリーのソート) の材料。管理 XML の記載の位置・管理番号・日付を、下の照合 (pickXmlTarget) で
-  // 決まった実ファイルごとに控える。対応表 (shell/tree-sort の XML_PROFILES) にある種類の XML だけ。parsedDoc を捨てる前に取り出す
+  // 【追加 0.768】ファイルの順序 (左ツリーのソート) の材料。管理 XML の記載の位置・管理番号・日付を、下の照合 (scan.pick) で
+  // 決まった実ファイルごとに控える。対応表 (shell/tree-sort の XML_PROFILES) にある種類の XML だけ。取り出すのは部品 (scan.note)
   // 【追加 0.1040】管理ファイルに書かれているのに無いファイル (使う人の目で通しで使った確認_1011 の #1)。0.1011 までは知らせが数秒出るだけで、
   // ツリー・一覧からは黙って消え、検査員が欠けに気付けなかった。記録の属性・分類を作り、ツリーと一覧に「ファイルなし」の行で残す
   const missingRecs: { xmlKey: string; xmlDir: string; rel: string; meta: FileMeta; leafNo: number; xmlFile: MetaXmlFile; profile: boolean; xmlDirLower: string }[] = [];
@@ -501,8 +501,8 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         };
       }
     }
-    // 【変更 0.11091】「.」を含む葉 (ファイルの名前かもしれないもの) と、その記録の項目・分類・手掛かりは部品 (scan_meta.rs) が求める。DOM の葉は、
-    //   表題・順序の材料を作る所 (extractSmartLabel・orderCol) がまだ使う
+    // 【変更 0.11091】「.」を含む葉 (ファイルの名前かもしれないもの) と、その記録の項目・分類・手掛かりは部品 (scan_meta.rs) が求める。
+    //   表題 (scan.smart)・順序の材料 (scan.note) も部品が作る (0.11151・0.11231 から。DOM の葉は使わない)
     const dotted = scan.leaves(xmlFile);
     // 【追加 0.859】大きな記録 (要素が RECORD_BIG 個を超える) から属性を作る手間を、管理ファイル 1 つにつき RECORD_WORK までにする。
     //   記録の要素が無く、1 つの親の下にファイル名が何千個も並ぶ XML (壊れた管理ファイル・独自の形式) では、どの葉にも同じ親が記録として返り、
@@ -537,7 +537,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         let actualAt = -1;   // 【追加 0.11351】actualFile の、全ファイルの表 (scan.files) での番号
         let hasRecord = false;   // 【変更 0.11241】記録の節は部品が決める (葉に親があるので、あるはず)
         {
-          // 【変更 0.279】XML のある場所の下を先に探す (pickXmlTarget。コードレビュー_0277 の R1)。【変更 0.11291】選ぶのは部品の scan_pick
+          // 【変更 0.279】XML のある場所の下を先に探す (コードレビュー_0277 の R1)。【変更 0.11291】選ぶのは部品の scan_pick
           const relPath = textVal.replaceAll('\\', '/').split('/').map((x: string) => x.trim()).filter((x: string) => x !== '' && x !== '.').join('/').toLowerCase();   // 【追加 0.693】
           const r = rec();
           const at = scan.pick(xmlFile, r.rec, { nameLower: fileNameLower, rel: relPath, xmlDirLower, folderLower, delivery: deliveryNos.get(xmlDelivery) ?? -1, multi: AppState.deliveryRoots.length >= 2 });
@@ -573,7 +573,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
           if (!scan.claim(actualAt, strong, xmlKey, xmlDirLower)) continue;
           // 【変更 0.280】0.279 の「ファイルに近いフォルダの XML の記録は上書きしない」をやめた (コードレビュー_0279 の C2)。
           // 管理ファイルかどうかを見なかったので、ORG フォルダの中の普通の XML が OTHRS.XML などの記録を必ず
-          // 押しのけていた。別の成果品の XML の記録が付かないことは pickXmlTarget で守る。同じ成果品の中では
+          // 押しのけていた。別の成果品の XML の記録が付かないことは、記録の付く先を選ぶ所 (scan.pick) で守る。同じ成果品の中では
           // 0.278 までと同じく、後の記録で上書きする
           // 【変更 0.449】項目をデータ (RecordItem) として 1 回だけ取り出し、属性の HTML・参考図・一覧表の項目をそこから作る。
           // 0.448 までは、それぞれが同じ葉をたどっていた (中身は同じ)

@@ -2007,7 +2007,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         if (!got) {
           const acc: string[] = [], s2 = new Set<string>();
           path.add(bn);
-          walk(blk.entities(), ci, /^\*D/i.test(bn), depth + 1, path, ln => { if (!s2.has(ln)) { s2.add(ln); acc.push(ln); } });
+          walk(blk.entities(), ci, /^\*D/i.test(bn), depth + 1, path, ln => { if (!s2.has(ln)) { s2.add(ln); acc.push(ln); } });   // 初めての画層だけを足す
           path.delete(bn);
           memo.set(key, got = acc);
         }
@@ -2016,7 +2016,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     };
     return (e: CadEntity) => {
       const out: string[] = [], seen = new Set<string>();
-      walk([e], '0', false, 0, new Set(), ln => { if (!seen.has(ln)) { seen.add(ln); out.push(ln); } });
+      walk([e], '0', false, 0, new Set(), ln => { if (!seen.has(ln)) { seen.add(ln); out.push(ln); } });   // 初めての画層だけを足す
       return out;
     };
   }

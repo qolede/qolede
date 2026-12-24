@@ -138,7 +138,7 @@ pub extern "C" fn ppt_svg(kind: i32, i: usize) -> i32 {
 #[no_mangle]
 pub extern "C" fn ppt_blip_w() -> u32 { unsafe { art::LAST_EXT.0 } }
 #[no_mangle]
-pub extern "C" fn ppt_blip_h() -> u32 { unsafe { art::LAST_EXT.1 } }
+pub extern "C" fn ppt_blip_h() -> u32 { unsafe { art::LAST_EXT.1 } }   // 高さ
 /// 【追加 0.10755】最後に ppt_blip で読んだ PICT (種類 7) を SVG にして OUT に置く。描けなければ 0 (OUT は空)
 #[allow(static_mut_refs)]
 #[no_mangle]

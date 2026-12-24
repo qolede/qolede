@@ -93,7 +93,7 @@ pub unsafe extern "C" fn lx_gl(p: *mut f64, n: usize, at: usize, ox: f64, oy: f6
     }
 }
 /// 小さな面の三角形の辺を SVG の線に (同じ辺は 1 度だけ)。pts は点ごとに (東, 北)、f は三角形の角 3 つずつの番号 (番号 n 以上は無い点)。
-/// count は前の面までに書いた辺の数、max を超えたら打ち切り。文は OUT_TEXT に、書いた後の辺の数を返す
+/// count は前の面までに書いた辺の数、max に届いたら打ち切り。文は OUT_TEXT に、書いた後の辺の数を返す
 #[no_mangle]
 pub unsafe extern "C" fn lx_tin_svg(pts: *const f64, n: usize, f: *const u32, nf: usize, ox: f64, oy: f64, mut count: usize, max: usize) -> usize {
     let (pts, f) = (sl(pts, n * 2), sl(f, nf * 3));

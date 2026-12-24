@@ -31,7 +31,7 @@ impl<'a> Rd<'a> {
     fn i32_(&self, p: f64) -> f64 { self.u32r(p) as i32 as f64 }   // 位置 p の符号つき 32 ビット
     fn f32_(&self, p: f64) -> f64 { f32::from_bits(self.u32r(p)) as f64 }   // 位置 p の 32 ビット浮動小数
     fn u64r(&self, p: f64) -> u64 { let s = self.at(p, 8); let mut a = [0u8; 8]; a.copy_from_slice(s); if self.le { u64::from_le_bytes(a) } else { u64::from_be_bytes(a) } }   // 位置 p の 64 ビット (ファイルのバイト順)
-    fn f64_(&self, p: f64) -> f64 { f64::from_bits(self.u64r(p)) }
+    fn f64_(&self, p: f64) -> f64 { f64::from_bits(self.u64r(p)) }   // 位置 p の 64 ビットの小数
     /// u64 (hi × 2^32 + lo)
     fn u64_(&self, p: f64) -> f64 { let lo = self.u32_(p + if self.le { 0.0 } else { 4.0 }); let hi = self.u32_(p + if self.le { 4.0 } else { 0.0 }); hi * 4294967296.0 + lo }
     fn i64_(&self, p: f64) -> f64 { self.u64r(p) as i64 as f64 }   // 位置 p の符号つき 64 ビット

@@ -134,7 +134,7 @@ pub fn read_drawing(s: &[u8], dg: &Rec) -> (Option<Art>, Option<Art>) {
 }
 
 // ---- JSON ----
-pub fn props_json(o: &mut String, s: &[u8], ps: &[Prop]) {
+pub fn props_json(o: &mut String, s: &[u8], ps: &[Prop]) {   // 図形の性質の並びを [番号, 値, …] の JSON に
     o.push('[');
     for (i, p) in ps.iter().enumerate() {
         if i > 0 { o.push(','); }
@@ -175,7 +175,7 @@ pub fn props_json(o: &mut String, s: &[u8], ps: &[Prop]) {
     }
     o.push(']');
 }
-fn rect_json(o: &mut String, k: &str, r: &Option<[i32; 4]>) { if let Some(r) = r { let _ = write!(o, ",\"{}\":[{},{},{},{}]", k, r[0], r[1], r[2], r[3]); } }
+fn rect_json(o: &mut String, k: &str, r: &Option<[i32; 4]>) { if let Some(r) = r { let _ = write!(o, ",\"{}\":[{},{},{},{}]", k, r[0], r[1], r[2], r[3]); } }   // 四角 (数 4 つ) があれば "名前":[…] で足す
 /// 図形の共通の部分 (番号・形・印・位置・性質)。呼ぶ側が文字・子を足して閉じる
 pub fn art_head_json(o: &mut String, s: &[u8], a: &Art) {
     let _ = write!(o, "{{\"spid\":{},\"t\":{},\"fl\":{}", a.spid, a.typ, a.flags);

@@ -168,7 +168,7 @@ impl Slow {
         }
         self.at.push((a, self.buf.len()));
     }
-    fn get(&self, i: i32) -> Option<&[u8]> { self.at.get(i as usize).map(|&(a, b)| trim(&self.buf[a..b])) }
+    fn get(&self, i: i32) -> Option<&[u8]> { self.at.get(i as usize).map(|&(a, b)| trim(&self.buf[a..b])) }   // 欄 i の文字 (前後の空白を除く。無ければ None)
     /// 欄 i の数 (欄の番号が無ければ 0、行に欄が無ければ NaN、空の欄は 0)
     fn num(&self, i: i32) -> f64 { if i < 0 { 0.0 } else { self.get(i).map_or(f64::NAN, js_number_any) } }
 }
@@ -200,7 +200,7 @@ impl Rows {
         let v = c.map(|i| w.num(i));
         self.point(v);
     }
-    fn point(&mut self, v: [f64; 8]) {
+    fn point(&mut self, v: [f64; 8]) {   // 点 1 つの色を 0〜255 にそろえて溜め場へ渡す (座標が数でなければ数えて捨てる)
         if !(v[0].is_finite() && v[1].is_finite() && v[2].is_finite()) { self.bad += 1.0; return; }
         // 色を 0〜255 にする。16 ビットの色 (先頭の行に 255 を超える値がある、またはこの値が 255 を超える) は上の 8 ビット
         let mut c = [0.0; 3];

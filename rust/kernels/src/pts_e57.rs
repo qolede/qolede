@@ -64,7 +64,7 @@ struct Scan {
     q: Option<[f64; 4]>,             // 走査の向き (四元数 w x y z)
     t: [f64; 3],
     cl: [Option<[f64; 2]>; 3],       // 色の範囲 (colorLimits の下と上)
-    cmax: [f64; 3],                  // 色の最大 (整数の maximum。255 なら 8 ビット、65535 なら 16 ビット)
+    cmax: [f64; 3],                  // 色の最大 (整数の項目は最大 + 最小、ほかは 255。65535 なら 16 ビットとして 8 ビット下げる)
     count: f64,                      // 走査の点の数 (見出しの recordCount)
     emitted: f64,                    // 点にした数 (間引いて捨てた分も)
     buf: Vec<u8>,                    // まだ切り分けていないバイト
@@ -76,9 +76,9 @@ fn p() -> &'static mut State { unsafe { &mut P } }   // 読みの状態 (部品 
 
 /// Math.min・Math.max (どちらかが NaN なら NaN)
 #[inline]
-pub(crate) fn js_min(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if b < a { b } else { a } }
+pub(crate) fn js_min(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if b < a { b } else { a } }   // JS の Math.min と同じ小さい方 (どちらかが NaN なら NaN)
 #[inline]
-pub(crate) fn js_max(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if b > a { b } else { a } }
+pub(crate) fn js_max(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if b > a { b } else { a } }   // JS の Math.max と同じ大きい方 (どちらかが NaN なら NaN)
 
 impl Scan {
     fn color(&self, c: usize, r: usize) -> f64 {   // 色 c (0 赤・1 緑・2 青) を 0〜255 に。範囲 (colorLimits) があればそれで、無ければ項目の最大で割る

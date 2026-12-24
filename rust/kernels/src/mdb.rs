@@ -112,7 +112,7 @@ pub unsafe extern "C" fn mdb_open(data: *const u8, len: usize) -> i32 {
 }
 
 // ---- テーブル ----
-fn table_pages(first: i64) -> R<(Vec<u8>, Vec<f64>)> {
+fn table_pages(first: i64) -> R<(Vec<u8>, Vec<f64>)> {   // 表の定義のページをつないだバイトと、データのページの番号の並びを返す
     let mut next = first;
     let mut buf: Vec<u8> = Vec::new();
     let mut seen: Vec<i64> = Vec::new();
@@ -170,7 +170,7 @@ fn uncompress(b: &[u8], out: &mut Vec<u16>) {   // Jet4 の圧縮 Unicode の文
     }
     ucs2(&tmp, out);
 }
-fn push_ascii(s: &str) -> (f64, f64) { let o = strs().len(); for c in s.bytes() { strs().push(c as u16); } (o as f64, (strs().len() - o) as f64) }
+fn push_ascii(s: &str) -> (f64, f64) { let o = strs().len(); for c in s.bytes() { strs().push(c as u16); } (o as f64, (strs().len() - o) as f64) }   // ASCII の文字を文字の置き場に足し、位置と長さを返す
 /// 文字の値: Jet 4 以降は文字の置き場に (種類 4)、Jet 3 は 1 バイトの文字コードのまま (種類 9、JS が TextDecoder で読む)
 fn text(b: &[u8], blob: &mut Vec<u8>) -> (f64, f64, f64) {
     if jet3() { let o = blob.len(); blob.extend_from_slice(b); return (9.0, o as f64, b.len() as f64); }
@@ -337,7 +337,7 @@ fn build_value(digits: &[Option<u8>], scale: usize, neg: bool) -> String {
     v
 }
 fn digits_of(mut v: u128, n: usize) -> Vec<Option<u8>> { (0..n).map(|_| { let d = (v % 10) as u8; v /= 10; Some(d) }).collect() }   // 整数 v の下位 n 桁を 1 桁ずつの並びにする
-fn currency(b0: &[u8]) -> String {
+fn currency(b0: &[u8]) -> String {   // 通貨の型の値を文字に
     // 8 バイトの 2 の補数 (短ければあるだけ)。20 桁で数え、小数 4 桁
     let b = &b0[..b0.len().min(8)];
     let mut v: u128 = 0;
@@ -361,7 +361,7 @@ fn numeric(b: &[u8], scale: usize) -> String {
     build_value(&d, scale, neg)
 }
 fn hex(b: &[u8]) -> String { b.iter().map(|x| format!("{:02x}", x)).collect() }   // バイト列を 16 進の文字にする
-fn repid(b: &[u8]) -> R<String> {
+fn repid(b: &[u8]) -> R<String> {   // GUID を {…} の文字に
     // 頭の 3 つは語ごとに逆順 (Buffer の swap32・swap16。長さが合わなければ RangeError)
     let sw = |s: usize, e: usize, w: usize| -> R<String> {
         let (a, z) = (s.min(b.len()), e.min(b.len()));

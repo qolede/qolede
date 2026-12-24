@@ -150,7 +150,7 @@ impl<'a> T<'a> {
         if self.at(i) != Some('/') || self.at(i + 1) != Some('/') { return 0; }
         match self.host(i + 2, 10, true) { Some(e) => self.path(e) - i, None => 0 }
     }
-    fn mail_name_char(c: char) -> bool { c.is_ascii_alphanumeric() || "-!#$%&'*+/=?^_`{|}~".contains(c) }
+    fn mail_name_char(c: char) -> bool { c.is_ascii_alphanumeric() || "-!#$%&'*+/=?^_`{|}~".contains(c) }   // メールの名前 (@ の前) に使える記号・英数字か
     // mailto_validator
     fn mailto(&self, i: usize) -> usize {
         if !self.is(i, Self::mail_name_char) { return 0; }

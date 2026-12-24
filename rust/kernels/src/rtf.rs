@@ -269,7 +269,7 @@ impl Rd<'_> {
     }
 
     // ---- 文字を出す ----
-    fn font_cp_of(&self) -> u8 {
+    fn font_cp_of(&self) -> u8 {   // 今の書体の文字コード (決まっていなければ文書のもの)
         if matches!(self.st.dest, Dest::Info(_)) { return self.ansi; }
         match self.font(if self.st.fmode == 2 { self.st.fe } else { self.st.fa }) { Some((_, _, Some(cp))) => cp, _ => self.ansi }
     }
@@ -334,7 +334,7 @@ impl Rd<'_> {
         }
     }
     fn put_char(&mut self, c: u16) { self.put([3.0, c as f64, 0.0, 0.0]); }   // 1 文字の手順を足す
-    fn text(&mut self, c: u8) {
+    fn text(&mut self, c: u8) {   // 文字の 1 バイトを、今の行き先 (書体の表・色の表・本文など) に入れる
         // 書体の表・色の表は ; で 1 つが終わる
         match self.st.dest {
             Dest::Fonttbl => {
@@ -359,7 +359,7 @@ impl Rd<'_> {
     }
 
     // ---- 段落・セル・行・セクションの終わり ----
-    fn end_para(&mut self, cell: bool) {
+    fn end_para(&mut self, cell: bool) {   // 段落 (cell ならセル) の終わりの手順を足す
         self.flush();
         match self.st.dest {
             Dest::Note => { let s = self.note_buf; self.strings[s].push([3.0, 10.0, 0.0, 0.0]); return; }
@@ -401,7 +401,7 @@ impl Rd<'_> {
     fn item(&mut self, op: f64) { self.ops.push(op); self.last_r = None; }   // 手順の符号だけを足す
 
     // ---- 図 ----
-    fn end_pict(&mut self, p: Pict) {
+    fn end_pict(&mut self, p: Pict) {   // 図の終わり。本文か図形に図を足す
         // 本文の図と、図形の図 (脚注・テキストボックスの図は出さない)。図形の中の図 (図の枠の pib) は図形に持たせる
         let in_shape = !self.shape_stack.is_empty() && matches!(self.st.dest, Dest::Shpinst | Dest::Sv);
         if self.st.dest != Dest::Body && !in_shape { return; }
@@ -446,7 +446,7 @@ impl Rd<'_> {
     }
 
     // ---- 制御語 ----
-    fn control(&mut self, word: &str, has: bool, v: f64) -> Result<(), i32> {
+    fn control(&mut self, word: &str, has: bool, v: f64) -> Result<(), i32> {   // 制御語 1 つを処理する (has = 数が付いているか、v = その数)
         let on = !has || v != 0.0;
         if self.st.dest == Dest::Shpinst && !self.shape_stack.is_empty() {   // 図形の位置
             let c = self.shape_stack.last().unwrap().0;

@@ -104,12 +104,12 @@ pub extern "C" fn sxf_out_len() -> usize { out().len() }   // 出力の並びの
 #[no_mangle]
 pub extern "C" fn sxf_str_ptr() -> *const u8 { sbuf().as_ptr() }   // 文字の置き場の先頭の位置
 #[no_mangle]
-pub extern "C" fn sxf_str_len() -> usize { sbuf().len() }
+pub extern "C" fn sxf_str_len() -> usize { sbuf().len() }   // 文字の置き場の長さ
 /// 【追加 0.9691】記録 8 の引数の数 (f64) の置き場
 #[no_mangle]
 pub extern "C" fn sxf_vals_ptr() -> *const f64 { vals().as_ptr() }
 #[no_mangle]
-pub extern "C" fn sxf_vals_len() -> usize { vals().len() }
+pub extern "C" fn sxf_vals_len() -> usize { vals().len() }   // 値の並びの長さ
 /// 受け皿を放す
 #[no_mangle]
 pub extern "C" fn sxf_cut_free() {
@@ -127,7 +127,7 @@ pub extern "C" fn sxf_cut_free() {
 
 // ---- 文字を探す小物 ----
 #[inline]
-pub(crate) fn find(s: &[u8], from: usize, c: u8) -> Option<usize> {
+pub(crate) fn find(s: &[u8], from: usize, c: u8) -> Option<usize> {   // 位置 from から後で最初の c (8 バイトずつ見る)
     if from >= s.len() { return None; }
     let n = s.len();
     let mut i = from;
@@ -160,7 +160,7 @@ pub(crate) fn find_str(s: &[u8], from: usize, pat: &[u8]) -> Option<usize> {   /
     }
 }
 #[inline]
-pub(crate) fn starts(s: &[u8], at: usize, pat: &[u8]) -> bool { at <= s.len() && s.len() - at >= pat.len() && &s[at..at + pat.len()] == pat }
+pub(crate) fn starts(s: &[u8], at: usize, pat: &[u8]) -> bool { at <= s.len() && s.len() - at >= pat.len() && &s[at..at + pat.len()] == pat }   // 位置 at に並び pat があるか
 /// 正規表現の \s・trim() の空白なら、その文字のバイト数 (でなければ 0)
 #[inline]
 pub(crate) fn space_len(s: &[u8], i: usize) -> usize {
@@ -204,7 +204,7 @@ pub(crate) fn skip_space(s: &[u8], mut i: usize) -> usize {   // 位置 i から
     i
 }
 #[inline]
-pub(crate) fn utf8_len(b: u8) -> usize { if b < 0x80 { 1 } else if b < 0xE0 { 2 } else if b < 0xF0 { 3 } else { 4 } }
+pub(crate) fn utf8_len(b: u8) -> usize { if b < 0x80 { 1 } else if b < 0xE0 { 2 } else if b < 0xF0 { 3 } else { 4 } }   // UTF-8 の先頭のバイトから 1 字の長さ
 /// UTF-8 の並びの UTF-16 の単位の数
 pub(crate) fn units(s: &[u8]) -> u32 {
     let mut u = 0u32;
@@ -484,7 +484,7 @@ fn digits_id(s: &[u8], a: usize, b: usize) -> Id {
 }
 
 // ---- P21 の AP202 の形 (P21Ap202Parser.parseAp202Instances) ----
-fn ap202(limit: usize) -> bool {
+fn ap202(limit: usize) -> bool {   // P21 (AP202) の実体を続きから読む (limit まで溜めたら一度返す)
     let s = t();
     let n = s.len();
     let mut pos = st().pos;
@@ -535,7 +535,7 @@ fn ap202(limit: usize) -> bool {
 }
 
 // ---- P21 のフィーチャの形 (P21Reader.parseInstances) ----
-fn feature_p21(limit: usize) -> bool {
+fn feature_p21(limit: usize) -> bool {   // P21 のフィーチャの形の実体を続きから読む (limit まで溜めたら一度返す)
     let s = t();
     let n = s.len();
     let mut pos = st().pos;
@@ -643,7 +643,7 @@ fn plain_match(l: &[u8]) -> Option<((usize, usize), (usize, usize), (usize, usiz
 }
 
 // ---- SFC (SfcReader.extractFeatures)。文字は 'DATA;' からを置く ----
-fn sfc(limit: usize) -> bool {
+fn sfc(limit: usize) -> bool {   // SFC のフィーチャを続きから読む (limit まで溜めたら一度返す)
     let s = t();
     let mut pos = st().pos;
     let mut ps: Vec<P> = Vec::new();
@@ -685,7 +685,7 @@ fn sfc(limit: usize) -> bool {
 
 // ---- 複合インスタンス #id=(A(…)B(…)) の中身 (P21Ap202Parser._ap202Complex) ----
 #[inline]
-fn is_name_head(c: u8) -> bool { c.is_ascii_alphabetic() || c == b'_' }
+fn is_name_head(c: u8) -> bool { c.is_ascii_alphabetic() || c == b'_' }   // 名前の先頭に使える字か
 /// parseInt(文字) と同じ (前の空白を飛ばし、符号、0x なら 16 進、ほかは 10 進)。数字が無ければ NaN。
 /// 16 進の 14 桁以上は None (JS に任せる)。10 進の 16 桁以上は桁の文字を f64 に直す (JS と同じく正しく丸める)
 pub(crate) fn js_int(t: &[u8]) -> Option<f64> {
@@ -782,7 +782,7 @@ pub(crate) fn parse_ref(s: &[u8]) -> Option<f64> {
     let v = js_int(t)?;
     Some(if v.is_nan() || v == 0.0 { -1.0 } else { v })
 }
-fn p_bytes<'a>(p: &P, s: &'a [u8], own: &'a [u8]) -> &'a [u8] { match *p { P::Slice(x, y) => &s[x..y], P::Owned(x, y) => &own[x..y] } }
+fn p_bytes<'a>(p: &P, s: &'a [u8], own: &'a [u8]) -> &'a [u8] { match *p { P::Slice(x, y) => &s[x..y], P::Owned(x, y) => &own[x..y] } }   // 引数のバイト (元の文字の中か、作り直した文字の中)
 /// (?:^|[^A-Za-z0-9_])NAME\s*\( の最初の一致の位置 (前の 1 字の位置か、頭なら lo) と ( の位置
 fn find_word_paren(s: &[u8], lo: usize, name: &[u8]) -> Option<(usize, usize)> {
     let mut at = lo;

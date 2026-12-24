@@ -33,7 +33,7 @@ pub(crate) type Mat4 = [f64; 16];
 type Props = FxMap<Vec<u16>, (u32, u32)>;   // 名前 → (節, 値の始まり)
 
 // ------------------------------------------------------------------ 行列 (src/mesh/common.ts と同じ式・同じ順)
-fn ident() -> Mat4 { let mut m = [0.0; 16]; m[0] = 1.0; m[5] = 1.0; m[10] = 1.0; m[15] = 1.0; m }
+fn ident() -> Mat4 { let mut m = [0.0; 16]; m[0] = 1.0; m[5] = 1.0; m[10] = 1.0; m[15] = 1.0; m }   // 単位行列
 fn mul(a: &Mat4, b: &Mat4) -> Mat4 {   // 4x4 行列の積 a×b
     let mut r = [0.0; 16];
     for c in 0..4 { for rr in 0..4 { let mut s = 0.0; for k in 0..4 { s += a[k * 4 + rr] * b[c * 4 + k]; } r[c * 4 + rr] = s; } }
@@ -79,11 +79,11 @@ fn euler(r: [f64; 3], order: f64) -> Mat4 {   // オイラー角 r (度) を行�
 }
 
 // ------------------------------------------------------------------ 文字の道具
-fn sl(a: &Option<Vec<f64>>) -> &[f64] { a.as_deref().unwrap_or(&[]) }
+fn sl(a: &Option<Vec<f64>>) -> &[f64] { a.as_deref().unwrap_or(&[]) }   // 数の並び (無ければ空)
 fn lat(b: &[u8]) -> Vec<u16> { b.iter().map(|&c| c as u16).collect() }   // バイト列を Latin-1 として UTF-16 にする
 fn eqs(a: &[u16], b: &str) -> bool { xml::eq(a, b) }   // UTF-16 の列 a が文字列 b と等しいか
 fn utf8(b: &[u8]) -> Vec<u16> { crate::textdec::decode16(encoding_rs::UTF_8, b, false).unwrap_or_default() }   // バイト列を UTF-8 として UTF-16 にする (失敗したら空)
-fn js_ws(c: u16) -> bool { xml::js_ws(c) }
+fn js_ws(c: u16) -> bool { xml::js_ws(c) }   // JS の空白文字か
 /// 大文字小文字を問わない ASCII の部分一致 (正規表現の /…/i。探す語は小文字)
 fn has_ci(s: &[u16], w: &str) -> bool {
     let w = w.as_bytes();
@@ -142,7 +142,7 @@ fn id_of(v: Option<&PV>, data: &[u8]) -> Vec<u16> { match v { Some(p) => p.strin
 fn str_or_empty(v: Option<&PV>, data: &[u8]) -> Vec<u16> { match v { Some(p) => p.string(data), None => Vec::new() } }
 
 // ------------------------------------------------------------------ 見分け
-fn ws_l1(c: u8) -> bool { matches!(c, 9..=13 | 32 | 160) }
+fn ws_l1(c: u8) -> bool { matches!(c, 9..=13 | 32 | 160) }   // Latin-1 の 1 バイトが JS の空白か
 /// 位置 i から「語 \s* : \s* 」の後の位置
 fn after_colon(h: &[u8], mut i: usize) -> Option<usize> {
     while i < h.len() && ws_l1(h[i]) { i += 1; }
@@ -343,7 +343,7 @@ fn ascii_version(t: &[u16]) -> Option<f64> {
 }
 
 // ------------------------------------------------------------------ base64 (atob と同じ決まり)
-pub(crate) fn atob(s: &[u16]) -> Option<Vec<u8>> {
+pub(crate) fn atob(s: &[u16]) -> Option<Vec<u8>> {   // base64 をバイトに (空白は除く。正しくなければ None)
     let mut s: Vec<u16> = s.iter().copied().filter(|&c| !matches!(c, 9 | 10 | 12 | 13 | 32)).collect();
     if s.len() % 4 == 0 {
         if s.ends_with(&[61, 61]) { s.truncate(s.len() - 2); } else if s.ends_with(&[61]) { s.truncate(s.len() - 1); }

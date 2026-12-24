@@ -870,7 +870,7 @@ export const GeoOverlay = {
     // 【変更 0.11972】図形の座標を直して線・面にするのは rust/kernels の view_calc.rs の dm_shapes (0.11971 までの TypeScript は tests/unit/ref/view-11972/view.ts)
     const r = dmShapes(ents, m.elems, zone);
     let outside = r.outside;
-    const conv = (x: number, y: number): [number, number] | null => { const p = toLatLng(crs, zone, x, y); if (!p) { outside++; return null; } return [p[1], p[0]]; };
+    const conv = (x: number, y: number): [number, number] | null => { const p = toLatLng(crs, zone, x, y); if (!p) { outside++; return null; } return [p[1], p[0]]; };   // 図面の座標を [経度, 緯度] に (日本の外は数えて null)
     const feats: any[] = r.feats;
     // 図郭の枠
     for (const s of m.sheets) {

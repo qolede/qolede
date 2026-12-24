@@ -36,7 +36,7 @@ export interface SpecPhoto {
   board?: Record<string, string> | null; // 【追加 0.1070】写真の中の小黒板の記入内容 (無ければ null)
 }
 
-const json = <T>(f: (k: KernelsExports, put: (b: Uint8Array) => Placed) => void): T => withKernels((k, put) => { f(k, put); return JSON.parse(new TextDecoder().decode(takeResult(k))) as T; });
+const json = <T>(f: (k: KernelsExports, put: (b: Uint8Array) => Placed) => void): T => withKernels((k, put) => { f(k, put); return JSON.parse(new TextDecoder().decode(takeResult(k))) as T; });   // 部品を呼び、結果の JSON を値にする
 
 /** 成果品の PHOTO.XML から、確かめる写真の並び (写真の中身はまだ読まない) */
 export function photoPlan(files: string[], xmls: SpecXml[]): SpecPhoto[] {
@@ -60,7 +60,7 @@ export function jpegFacts(u8: Uint8Array): { exifDate: string | null; w?: number
 /** 読んだ写真の中身と管理項目から指摘を作る */
 export function photoSpecFindings(photos: SpecPhoto[]): SpecFinding[] {
   const g = new DiffArgs().num(photos.length);
-  const items = (t: Record<string, string> | null | undefined) => { g.num(t ? 1 : 0); if (t) for (const n of BOARD_COMPARE) g.str(t[n] || ''); };
+  const items = (t: Record<string, string> | null | undefined) => { g.num(t ? 1 : 0); if (t) for (const n of BOARD_COMPARE) g.str(t[n] || ''); };   // 黒板の項目 1 組を足す (無ければ 0 だけ)
   for (const p of photos) {
     g.str(p.xml).str(p.name).str(p.path).str(p.date).str(p.division).str(p.start).str(p.end).num(p.construction ? 1 : 0);
     g.num(p.exifDate === undefined ? 0 : p.exifDate === null ? 1 : 2).str(p.exifDate || '').num(p.w || 0).num(p.h || 0).str(p.hash || null);

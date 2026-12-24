@@ -122,7 +122,7 @@ function drawItems(svg: SVGElement, items: RawJhd['pages'][number], fonts: strin
 /** 【追加 0.12002】一太郎の文書に貼った花子の図 (base: 埋め込みの格納庫の道) を、中に残っている元データから SVG の図にする。花子の図でなければ null。
  *  図形のある最初の頁を、図形全体の外形で切り出す (一太郎の枠も、図形の外形に合わせてある)。絵は SVG の中に埋め込む (img で見せる SVG は、外の URL を読めないため) */
 export function hanakoFigure(cfb: Cfb, base: string[]): JtdVector | null {
-  const at = (...path: string[]) => cfb.at(...base, ...path);
+  const at = (...path: string[]) => cfb.at(...base, ...path);   // 貼った図のフォルダーの中のストリーム
   const index = at('FDMIndex'), vector = at('FDMVector');
   if (!index || !vector) return null;
   const r = readHanako(index, vector, at('FDMText'), at('DocumentInfo', 'PrintStyle'), at('DocumentInfo', 'Page'), at('FigureWindow', 'Pane'));

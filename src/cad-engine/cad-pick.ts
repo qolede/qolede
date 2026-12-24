@@ -36,9 +36,9 @@ export class PieceSet {
   private most = 0;                // 溜めた記録がすべて形になったときの形の数 (多めの見積もり。上限に届かないうちは部品に渡さない)
   readonly max: number;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
   constructor(max: number) { this.max = max;}
-  get n() { this.flush(); return this._n; }
-  get d() { this.flush(); return this._d; }
-  get ents() { this.flush(); return this._ents; }
+  get n() { this.flush(); return this._n; }   // 形の数
+  get d() { this.flush(); return this._d; }   // 形の並び (1 つ PIECE_STRIDE 個の数)
+  get ents() { this.flush(); return this._ents; }   // 形ごとの元の図形
   /** 上限を超えて捨てた形があるか */
   get truncated() { if (this.most > this.max) this.flush(); return this._cut; }
   /** 図形 e の記録を始める (op は cad_flat.rs の種類)。most は作る形の数の見積もり */
@@ -49,7 +49,7 @@ export class PieceSet {
     return this.raw;
   }
   open = 0;   // 寸法のブロックの中身を書いている途中 (途中では部品に渡さない)
-  private flush() {
+  private flush() {   // 溜めた記録を部品で形にして、並びの後ろに足す
     if (!this.raw.n) return;
     const o = flatF64(this.raw, (k, p, n) => k.cad_pieces(p, n, this._n, this.max)), m = o[1];
     if (o[0]) this._cut = true;
@@ -61,8 +61,8 @@ export class PieceSet {
     this.raw.clear();
     this.src = [];
   }
-  seg(e: CadEntity, ax: number, ay: number, bx: number, by: number, f: number, flag = 0) { this.rec(0, e, f, 1).push(flag, 0, 2, ax, ay, bx, by); }
-  arc(e: CadEntity, cx: number, cy: number, r: number, a0: number, sw: number, f: number, flag = 0) { this.rec(8, e, f, 1).push(flag, cx, cy, r, a0, sw); }
+  seg(e: CadEntity, ax: number, ay: number, bx: number, by: number, f: number, flag = 0) { this.rec(0, e, f, 1).push(flag, 0, 2, ax, ay, bx, by); }   // 線分を足す
+  arc(e: CadEntity, cx: number, cy: number, r: number, a0: number, sw: number, f: number, flag = 0) { this.rec(8, e, f, 1).push(flag, cx, cy, r, a0, sw); }   // 円弧を足す (中心・半径・始まりの角・回る角)
   /** 点の列を線分にする */
   path(e: CadEntity, pts: { x: number; y: number }[], closed: boolean, f: number, flag = 0) {
     const b = this.rec(0, e, f, pts.length);

@@ -78,7 +78,7 @@ fn js_number_str(s: &str) -> f64 {
 }
 
 // ---- 結果の書き出し ----
-fn put_f64(o: &mut Vec<u8>, v: f64) { o.extend_from_slice(&v.to_le_bytes()); }
+fn put_f64(o: &mut Vec<u8>, v: f64) { o.extend_from_slice(&v.to_le_bytes()); }   // f64 を下位が先の 8 バイトで足す
 fn put_u32(o: &mut Vec<u8>, v: u32) { o.extend_from_slice(&v.to_le_bytes()); }   // 32 ビット整数をリトルエンディアンで足す
 
 // ---- ワールドファイル ----

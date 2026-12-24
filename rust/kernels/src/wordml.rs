@@ -36,7 +36,7 @@ fn st(s: &[u16]) -> String { String::from_utf16_lossy(s) }   // UTF-16 の列を
 fn esc_into(o: &mut String, s: &str) {   // XML の特殊文字を逃がして足す
     for c in s.chars() { match c { '&' => o.push_str("&amp;"), '<' => o.push_str("&lt;"), '>' => o.push_str("&gt;"), '"' => o.push_str("&quot;"), _ => o.push(c) } }
 }
-fn esc(s: &str) -> String { let mut o = String::with_capacity(s.len()); esc_into(&mut o, s); o }
+fn esc(s: &str) -> String { let mut o = String::with_capacity(s.len()); esc_into(&mut o, s); o }   // HTML に書けるように逃がした文字
 /// w:sz-cs → szCs (ハイフンの後ろの小文字を大文字に)
 fn camel(s: &str) -> String {
     let b: Vec<char> = s.chars().collect();
@@ -82,7 +82,7 @@ enum Fr {
 impl Conv<'_> {
     fn ns_of(&self, e: usize) -> Option<usize> { self.d.els[e].ns }   // 要素 e の名前空間の番号
     fn is_w(&self, e: usize, ln: &str) -> bool { self.w03.is_some() && self.ns_of(e) == self.w03 && eq(&self.d.els[e].local, ln) }   // 要素 e が WordprocessingML 2003 の名前 ln か
-    fn uri(&self, n: Option<usize>) -> &[u16] { match n { Some(k) => &self.d.nss[k], None => &[] } }
+    fn uri(&self, n: Option<usize>) -> &[u16] { match n { Some(k) => &self.d.nss[k], None => &[] } }   // 名前空間の番号 n の URI (無ければ空)
     /// getAttributeNS(W03, name) || getAttribute('w:' + name) || ''
     fn w_attr(&self, e: usize, name: &str) -> String {
         let el = &self.d.els[e];

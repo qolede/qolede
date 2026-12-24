@@ -6,7 +6,7 @@ use crate::{bytes, set_result, OUT_F64};
 
 /// 見出しの控え。バイトの並び: [再開あり, 成分の数の最大 h, v, 成分の数 nc, 先頭の成分の間引き hv, 成分の番号の数, 番号…, qIds・dcIds・acIds (4 つずつ), SOF の長さ (LE 4), SOF, 表の並び]
 struct Head<'a> { nc: usize, hv: u8, comps: &'a [u8], q: &'a [u8], dc: &'a [u8], ac: &'a [u8], sof: &'a [u8], tables: &'a [u8] }
-fn unpack(b: &[u8]) -> Option<Head<'_>> {
+fn unpack(b: &[u8]) -> Option<Head<'_>> {   // head が作った見出しのバイト列を、成分・表の番号・SOF・表に分ける
     let n = *b.get(5)? as usize;
     let k = 6 + n;
     let ids = b.get(k..k + 12)?;
@@ -38,7 +38,7 @@ pub unsafe extern "C" fn ojpeg_head(p: *const u8, n: usize, a: *const f64, an: u
     }
 }
 type Whole = (usize, usize);
-fn head(u: &[u8], a: &[f64]) -> Result<Result<Vec<u8>, Whole>, &'static str> {
+fn head(u: &[u8], a: &[f64]) -> Result<Result<Vec<u8>, Whole>, &'static str> {   // 古い形式の JPEG のタグから見出しを作る。絵全体が 1 つの JPEG なら、その始まりと終わりを返す
     let n = u.len();
     let (off, len, ri, photo, spp, sub) = (a[0], a[1], a[2], a[3], a[4], [a[5], a[6]]);
     let mut at = 10;

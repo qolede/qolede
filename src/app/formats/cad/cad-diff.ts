@@ -23,8 +23,8 @@ export type DiffState = 'same' | 'add' | 'del';
 class Shapes {
   b = new FlatBuf();
   private words = new Map<string, number>();   // 文字・名前の番号
-  private word(s: string) { let i = this.words.get(s); if (i === undefined) this.words.set(s, i = this.words.size); return i; }
-  add(e: CadEntity) {
+  private word(s: string) { let i = this.words.get(s); if (i === undefined) this.words.set(s, i = this.words.size); return i; }   // 文字・名前を番号にする (初めて出たら次の番号)
+  add(e: CadEntity) {   // 図形 1 つを [数の数, 印と値…] で足す
     const b = this.b, at = b.n;
     b.push(0, 2, this.word(e.constructor?.name || 'E'));
     this.put(e, 0);
@@ -67,7 +67,7 @@ export function diffEntities(ref: LayerCache[], cur: LayerCache[]): DiffResult {
   const refLn = new Map<CadEntity, string>();
   const o = withKernels(k => {
     const s = new Shapes();
-    const send = (cur: number) => s.b.send(k, (p, n) => k.cad_diff_add(p, n, cur));
+    const send = (cur: number) => s.b.send(k, (p, n) => k.cad_diff_add(p, n, cur));   // 溜めた図形を部品に渡す (cur 0 = 比べる相手、1 = 今の図面)
     k.cad_diff_begin();
     for (const c of ref) for (const ln in c) for (const e of c[ln]) { refs.push(e); refLn.set(e, ln); s.add(e); if (s.b.n > 1 << 16) send(0); }
     send(0);

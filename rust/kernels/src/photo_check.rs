@@ -22,14 +22,14 @@ const COMPARE: [&str; 7] = ["写真-大分類", "写真区分", "工種", "種�
 const PIXELS_LOW: f64 = 950_000.0;
 const PIXELS_HIGH: f64 = 3_200_000.0;
 
-unsafe fn u16s<'a>(p: *const u16, n: usize) -> &'a [u16] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }
-fn cut(p: &[u16]) -> usize { p.iter().rposition(|&c| c == 0x2F).map_or(0, |i| i + 1) }
-fn dir_of(p: &[u16]) -> &[u16] { &p[..cut(p)] }
-fn base_of(p: &[u16]) -> &[u16] { &p[cut(p)..] }
-fn cat(parts: &[&[u16]]) -> S { parts.concat() }
+unsafe fn u16s<'a>(p: *const u16, n: usize) -> &'a [u16] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // 呼び手が渡した UTF-16 の並び (0 個なら空)
+fn cut(p: &[u16]) -> usize { p.iter().rposition(|&c| c == 0x2F).map_or(0, |i| i + 1) }   // 最後の / の次の位置 (無ければ 0)
+fn dir_of(p: &[u16]) -> &[u16] { &p[..cut(p)] }   // パスのフォルダーの部分 (終わりの / つき)
+fn base_of(p: &[u16]) -> &[u16] { &p[cut(p)..] }   // パスのファイル名の部分
+fn cat(parts: &[&[u16]]) -> S { parts.concat() }   // 文字の並びをつなぐ
 
 // ---- 写真の並び ---------------------------------------------------------------------------------------
-fn first_kids(d: &Doc, e: usize) -> impl DoubleEndedIterator<Item = usize> + '_ { d.els[e].kids.iter().filter_map(|c| match c { Child::E(k) => Some(*k), _ => None }) }
+fn first_kids(d: &Doc, e: usize) -> impl DoubleEndedIterator<Item = usize> + '_ { d.els[e].kids.iter().filter_map(|c| match c { Child::E(k) => Some(*k), _ => None }) }   // 直下の子の要素
 /// e から幅の順 (近い段から) にたどって、子の要素の無い要素の名前ごとに最初のものの文字を集める
 fn leaves(d: &Doc, e: usize) -> HashMap<&[u16], S> {
     let mut out: HashMap<&[u16], S> = HashMap::new();
@@ -41,7 +41,7 @@ fn leaves(d: &Doc, e: usize) -> HashMap<&[u16], S> {
     }
     out
 }
-fn root(text: &[u16]) -> Option<Doc> { let d = parse(&bare(text)); if d.broken || d.root.is_none() { None } else { Some(d) } }
+fn root(text: &[u16]) -> Option<Doc> { let d = parse(&bare(text)); if d.broken || d.root.is_none() { None } else { Some(d) } }   // XML を読む (壊れているか、根の要素が無ければ None)
 
 /// f は成果品の全ファイルの格納パス、x は管理ファイルの [格納パス, 中身]… (どちらも長さを前に付けて並べた UTF-16、spec_xml.rs の unpack)。
 /// RESULT に写真の並びの JSON (SpecPhoto)

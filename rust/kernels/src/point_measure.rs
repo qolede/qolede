@@ -10,9 +10,9 @@ extern "C" {
     fn js_acos(x: f64) -> f64;   // JS の Math.acos を呼ぶ
 }
 type V3 = [f64; 3];
-unsafe fn f64s<'a>(p: *const f64, n: usize) -> &'a [f64] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }
-fn sub(a: V3, b: V3) -> V3 { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
-fn len(v: V3) -> f64 { hypot3(v[0], v[1], v[2]) }
+unsafe fn f64s<'a>(p: *const f64, n: usize) -> &'a [f64] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // 呼び手が渡した数の並び (0 個なら空)
+fn sub(a: V3, b: V3) -> V3 { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }   // 引き算 a - b
+fn len(v: V3) -> f64 { hypot3(v[0], v[1], v[2]) }   // 長さ
 
 /// 2 点の斜距離・水平距離・高低差 (b − a)・勾配 (水平が 0 なら None)
 fn distance(a: V3, b: V3) -> (f64, f64, f64, Option<f64>) {

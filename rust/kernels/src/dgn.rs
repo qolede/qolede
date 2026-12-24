@@ -7,7 +7,7 @@
 //   ・三角関数と Math.hypot は JS の Math を呼ぶ (js_sin など)。値を前と 1 ビットも同じにするため。
 //   ・JS の読み (b[o] が範囲の外なら undefined → 0、DataView は範囲の外で RangeError) をそのまま写した (b8・f64le など)。
 //   ・V8 の名前 (共有セルの定義と配置) は JS が文字にして比べる (js_dgn_name。同じ文字になる別のバイト列を同じ名前とみなす)。
-// 手順の並び (OUT_F64) の形は dgn-v7.ts の replayDgn に書いた。バイトの置き場 (RESULT) は文字と名前のバイト列。
+// 手順の並び (OUT_F64) の形は dgn-v7.ts の DgnReplay (run) に書いた。バイトの置き場 (RESULT) は文字と名前のバイト列。
 use crate::bytes;
 use crate::inflate::{run as inflate, E as IE};
 use std::collections::HashMap;
@@ -98,7 +98,7 @@ fn u32dv(b: &[u8], o: u64) -> R<u32> { if o + 4 > b.len() as u64 { er(E_DV) } el
 fn sub(b: &[u8], s: u64, e: u64) -> &[u8] { let n = b.len() as u64; let s = s.min(n); let e = e.min(n).max(s); &b[s as usize..e as usize] }   // subarray (負でない位置)
 
 /** TextDecoder('utf-16le') と同じに UTF-16 の単位にする (対にならない代理は U+FFFD、先頭の BOM は外す) */
-fn utf16le(b: &[u8]) -> Vec<u16> {
+fn utf16le(b: &[u8]) -> Vec<u16> {   // 下位が先の UTF-16 のバイトを文字の並びに (対になっていないサロゲートと半端なバイトは U+FFFD、先頭の BOM は除く)
     let mut out: Vec<u16> = Vec::with_capacity(b.len() / 2 + 1);
     let mut lead_sur: Option<u16> = None;
     let mut i = 0;
@@ -204,7 +204,7 @@ impl<'a> V7<'a> {
         if o >= 36 && o < b.len() as i64 { o } else { -1 }
     }
     /** eachLinkage。f が真を返したら止める */
-    fn each_linkage(b: &[u8], f: &mut dyn FnMut(u32, &[u8]) -> bool) {
+    fn each_linkage(b: &[u8], f: &mut dyn FnMut(u32, &[u8]) -> bool) {   // V7 の要素に付いた属性を先頭から 1 つずつ f に渡す (f が真を返せば止める)
         let p0 = Self::attr_offset(b);
         if p0 < 0 { return; }
         let mut p = p0 as usize;
@@ -385,7 +385,7 @@ impl<'a> V7<'a> {
         Ok(())
     }
     /** 型 27 と続く節点・極・重み。最後に読んだ記録の番号を返す */
-    fn bspline_curve(&mut self, i: usize, recs: &[Rec], xf: Option<&Xf>) -> R<usize> {
+    fn bspline_curve(&mut self, i: usize, recs: &[Rec], xf: Option<&Xf>) -> R<usize> {   // B スプライン曲線 (続く極・節点・重みの要素を集めて折れ線にする)。返すのは最後に使った要素の番号
         let h = recs[i];
         let b = self.rb(&h);
         if b.len() < 46 { return er(E_SHORT); }
@@ -523,7 +523,7 @@ impl<'a> V7<'a> {
 }
 
 /** de Boor の算法 (DgnV7Reader.evalBspline)。JS の配列の外 (undefined) は NaN として読む */
-fn eval_bspline(poles: &[Xy], weights: Option<&Vec<f64>>, order: usize, inner: &[f64], closed: bool) -> Vec<Xy> {
+fn eval_bspline(poles: &[Xy], weights: Option<&Vec<f64>>, order: usize, inner: &[f64], closed: bool) -> Vec<Xy> {   // B スプラインを折れ線の点にする (重みつき。closed は閉じた曲線)
     let deg = order - 1;
     let mut pp: Vec<[f64; 3]> = poles.iter().enumerate().map(|(i, p)| { let w = match weights { Some(w) => w[i], None => 1.0 }; [p.0 * w, p.1 * w, w] }).collect();
     let mut t: Vec<f64> = Vec::new();
@@ -745,7 +745,7 @@ fn zlib(b: &[u8], off: u64, limit: usize) -> R<Vec<u8>> {   // 位置 off から
 #[derive(Clone, Copy)]
 struct Obj { typ: u32, role: u32, s: usize, e: usize, attr: u64 }
 /** 1 頁を展開してオブジェクトに分ける */
-fn page_objects(stream: &[u8], t: &mut Tape, limit: usize) -> R<(Vec<u8>, Vec<Obj>)> {
+fn page_objects(stream: &[u8], t: &mut Tape, limit: usize) -> R<(Vec<u8>, Vec<Obj>)> {   // V8 の 1 ページを展開し、中身と、その中の要素の並びを返す
     if stream.len() < 16 { return Ok((Vec::new(), Vec::new())); }
     let n = u32le(stream, 0);
     if n == 0 || stream.len() == 16 { return Ok((Vec::new(), Vec::new())); }
@@ -778,7 +778,7 @@ fn sorted_pages(names: &[Vec<u16>], prefix: &[u16]) -> Vec<Vec<u16>> {   // pref
     v.into_iter().map(|x| x.1).collect()
 }
 /** eachLinkage (V8) */
-fn each_linkage8(b: &[u8], attr: u64, f: &mut dyn FnMut(u32, u64, u64) -> bool) {
+fn each_linkage8(b: &[u8], attr: u64, f: &mut dyn FnMut(u32, u64, u64) -> bool) {   // V8 の要素に付いた属性を先頭から 1 つずつ f (番号, 位置, 長さ) に渡す (f が真を返せば止める)
     let mut p = attr;
     let bl = b.len() as u64;
     while p + 4 <= bl {
@@ -1163,7 +1163,7 @@ fn quat_axes8(b: &[u8], o: u64) -> R<[f64; 4]> {   // V8 の向きの 4 元数 (
 }
 
 /** params: [W2D_EXPANDED_BYTES, CFB_DIFAT_SECTORS, CFB_TREE_DEPTH, CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES] */
-fn v8_run(u: &[u8], prm: &[f64], t: &mut Tape) -> R<()> {
+fn v8_run(u: &[u8], prm: &[f64], t: &mut Tape) -> R<()> {   // DGN V8 の全体を読んで手順の並びにする
     let limit = prm[0] as usize;
     let cf = Cfb::open(u, prm[1], prm[2])?;
     let has = |s: &str| cf.files.contains_key(&units(s));

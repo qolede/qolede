@@ -56,14 +56,14 @@ function nameParts(names: { s: string; shown: boolean }[]): string[] {
   const f = g.run((k, ...v) => { k.name_parts(...v); return takeF64(k); });
   return names.flatMap(({ s }, i) => { const a = f[i * 3], d = f[i * 3 + 1], e = f[i * 3 + 2]; return [s.slice(a, d), s.slice(d + 1, Math.max(d + 1, e)), s.slice(a, e)]; });
 }
-const compareAt = (v: string[]) => (i: number, j: number) => collator.compare(v[i], v[j]);
+const compareAt = (v: string[]) => (i: number, j: number) => collator.compare(v[i], v[j]);   // 並び v の i 番目と j 番目を比べる関数を作る
 export function compareFileName(a: string, b: string) {   // ファイル名の比べ (拡張子を除いた名前 → 拡張子 → 全体、数字は数として自然に)
   const c = compareAt(nameParts([{ s: a, shown: false }, { s: b, shown: false }]));
   return c(0, 3) || c(1, 4) || c(2, 5);
 }
 /** 【追加 0.950】ツリーの行に出している名前 (表題があれば表題)。行末の印は除く */
 export function shownNameOf(n: TreeDataNode): string { return nameParts([{ s: textOf(n), shown: true }])[2]; }
-const textOf = (n: TreeDataNode) => String(n.text == null ? '' : n.text);
+const textOf = (n: TreeDataNode) => String(n.text == null ? '' : n.text);   // ツリーの行の文字 (無ければ空)
 function xmlOk(m: SortMeta | undefined): m is SortMeta & { xml: XmlOrderKey } { return !!(m?.xml && !m.dup); }   // 管理 XML の記載の位置があり、重複でないか
 function serialOk(m: SortMeta | undefined) { return !!(m && !m.dup && m.serial != null); }   // 管理番号があり、重複でないか
 /** 日付の並べ替えの値 (本物の時刻のミリ秒)。XML の日付 (写真は同じ日の中を EXIF の時刻で) → ファイルの更新日時。どちらも無ければ null。

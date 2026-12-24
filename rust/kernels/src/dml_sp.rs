@@ -195,7 +195,7 @@ fn line_json(d: &Doc, sp: Option<usize>, style: Option<usize>, th: Option<&Theme
 fn desc(d: &Doc, el: usize, name: &str, out: &mut Vec<usize>) {
     for c in kids(d, Some(el), None) { if eq(&d.els[c].local, name) { out.push(c); } desc(d, c, name, out); }
 }
-fn opt_json(s: &mut String, v: Option<&[u16]>) { match v { Some(v) => json_str(s, v), None => s.push_str("null") } }
+fn opt_json(s: &mut String, v: Option<&[u16]>) { match v { Some(v) => json_str(s, v), None => s.push_str("null") } }   // 文字か null を JSON に足す
 /// 空でない (JS の || で残る) もの
 fn truthy(v: Option<&[u16]>) -> Option<&[u16]> { v.filter(|x| !x.is_empty()) }
 
@@ -328,7 +328,7 @@ fn blip_json(d: &Doc, bf: Option<usize>, s: &mut String) {
 //      renderPic・renderFrame・renderShape の読みと箱の計算。0.10631 までの TypeScript は tests/unit/ref/dml-render-ts.ts) ----
 
 const PICKS: [&str; 9] = ["sp", "pic", "grpSp", "cxnSp", "graphicFrame", "wsp", "wgp", "drawing", "pict"];
-fn has(u: &[u16], t: &str) -> bool { let t: Vec<u16> = t.encode_utf16().collect(); u.windows(t.len()).any(|w| w == &t[..]) }
+fn has(u: &[u16], t: &str) -> bool { let t: Vec<u16> = t.encode_utf16().collect(); u.windows(t.len()).any(|w| w == &t[..]) }   // u の中に t があるか
 /// choose (AlternateContent なら分かる方を選ぶ)
 fn choose(d: &Doc, node: Option<usize>) -> Option<usize> {
     let node = node?;

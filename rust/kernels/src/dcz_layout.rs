@@ -61,7 +61,7 @@ impl Rows<'_> {
 pub(crate) struct Rec { pub t: u32, pub r: usize, pub n: usize, pub part: bool, pub hidden: bool, pub sub: bool, pub via: bool }
 struct Def { base: (f64, f64), min: (f64, f64), max: (f64, f64), ents: Vec<(u32, usize, usize, bool)>, flagged: bool, row: usize, prefixed: bool }
 
-fn digit(c: u16) -> bool { (0x30..=0x39).contains(&c) }
+fn digit(c: u16) -> bool { (0x30..=0x39).contains(&c) }   // 数字か
 /// `\d+(\.\d+)?` の終わり (合わなければ None)
 fn number(s: &[u16], i: usize) -> Option<usize> {
     let mut j = i;

@@ -6,10 +6,10 @@
 use crate::jsutil::{js_ws, latin1};
 use crate::{bytes, set_result};
 
-fn has(b: &[u8], at: usize, s: &[u8]) -> bool { b.get(at..at + s.len()) == Some(s) }
-fn le16(b: &[u8], o: usize) -> usize { b[o] as usize | (b[o + 1] as usize) << 8 }
-fn le32(b: &[u8], o: usize) -> u32 { u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) }
-fn clip(b: &[u8], from: usize, n: usize) -> &[u8] { let e = b.len().min(from.saturating_add(n)); if from >= e { &[] } else { &b[from..e] } }
+fn has(b: &[u8], at: usize, s: &[u8]) -> bool { b.get(at..at + s.len()) == Some(s) }   // 位置 at に並び s があるか
+fn le16(b: &[u8], o: usize) -> usize { b[o] as usize | (b[o + 1] as usize) << 8 }   // 位置 o の 16 ビットの数 (下位が先)
+fn le32(b: &[u8], o: usize) -> u32 { u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) }   // 位置 o の 32 ビットの数 (下位が先)
+fn clip(b: &[u8], from: usize, n: usize) -> &[u8] { let e = b.len().min(from.saturating_add(n)); if from >= e { &[] } else { &b[from..e] } }   // from から最大 n バイト (範囲の外は切る)
 
 /// ZIP の最初の項目 (先頭のローカルヘッダー) の名前と、無圧縮ならその中身の先頭
 fn zip_first(b: &[u8]) -> Option<(&[u8], &[u8])> {
@@ -50,7 +50,7 @@ fn step_kind(b: &[u8], ext: &str) -> &'static str {
     }
     "step"
 }
-fn pdf(b: &[u8], at: usize) -> String {
+fn pdf(b: &[u8], at: usize) -> String {   // PDF の見出しの版から判定キーと名前を作る (版が読めなければ pdf-old)
     let (ma, mi) = (b.get(at + 5).copied().unwrap_or(0), b.get(at + 7).copied().unwrap_or(0));
     if has(b, at, b"%PDF-") && ma.is_ascii_digit() && b.get(at + 6) == Some(&b'.') && mi.is_ascii_digit() {
         let key = if ma >= b'2' { "pdf-2.0" } else if mi >= b'7' { "pdf-1.7" } else { "pdf-old" };

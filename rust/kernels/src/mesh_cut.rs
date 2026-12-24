@@ -37,7 +37,7 @@ pub unsafe extern "C" fn mc_ptr(k: u32) -> usize { match k { 0 => F32A.as_ptr() 
 #[allow(static_mut_refs)]
 pub unsafe extern "C" fn mc_len(k: u32) -> usize { match k { 0 => F32A.len(), 1 => F32B.len(), _ => U8.len() } }   // 置き場 k の長さ (0=F32A・1=F32B・それ以外=U8)
 #[no_mangle]
-pub extern "C" fn mc_stat(k: usize) -> f64 { st()[k.min(7)] }
+pub extern "C" fn mc_stat(k: usize) -> f64 { st()[k.min(7)] }   // 光線の答えなどの数の k 番目 (7 を超えたら 7 番目)
 /// 結果を放す
 #[no_mangle]
 pub unsafe extern "C" fn mc_free() { F32A = Vec::new(); F32B = Vec::new(); U8 = Vec::new(); }

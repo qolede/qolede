@@ -477,7 +477,7 @@ export interface KernelsExports {
   scan_specs(id: number, p: number, n: number): number;   // 【追加 0.11091】分類の定義
   scan_leaves(id: number, idx: number): number;   // 【追加 0.11091】「.」を含む葉
   scan_record(id: number, idx: number, leaf: number, p: number, n: number): number;   // 【追加 0.11091】葉の記録 (項目・分類)
-  scan_hints(id: number, idx: number, rec: number): number;   // 【追加 0.11091】pickXmlTarget の手掛かり
+  scan_hints(id: number, idx: number, rec: number): number;   // 【追加 0.11091】記録の付く先を選ぶとき (scan_pick) の手掛かり
   scan_files(id: number, p: number, n: number): number;   // 【追加 0.11341】成果品の全ファイルの表
   scan_claim(id: number, file: number, strong: number, p: number, n: number): number;   // 【追加 0.11351】近い XML の記録を先にする
   scan_phantom(id: number, p: number, n: number): number;   // 【追加 0.11351】無いファイルの行の置き場
@@ -1273,8 +1273,8 @@ export function withKernels<T>(f: (k: KernelsExports, put: (b: Uint8Array) => Pl
  */
 export class KernelsSlot {
   private kept: KernelsExports | null = null;
-  take(): KernelsExports { const k = this.kept ?? openKernels(); this.kept = null; return k; }
-  give(k: KernelsExports) { this.kept = k.memory.buffer.byteLength > KEEP_BYTES ? null : k; }
+  take(): KernelsExports { const k = this.kept ?? openKernels(); this.kept = null; return k; }   // 借りる (取り置きが無ければ起こす)
+  give(k: KernelsExports) { this.kept = k.memory.buffer.byteLength > KEEP_BYTES ? null : k; }   // 戻す (膨らんだ部品は取り置かない)
 }
 
 /** 【追加 0.9381】f64 の置き場 (f64_ptr・f64_len) を JS の配列に写して、部品の側は放す */

@@ -317,7 +317,7 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
     0
 }
 
-/// 表示形式の番号を Excel の書き方にする (上の 4 ビットが種類、下が小数の桁数)
+/// 表示形式の番号を Excel の書き方にする (ビット 4〜6 が種類、下の 4 ビットが小数の桁数。種類 7 は下の 4 ビットが日付・時刻などの番号)
 fn code(f: u8, ja: bool) -> String {
     let dec = |s: &str| { let n = (f & 15) as usize; if n > 0 { format!("{s}.{}", "0".repeat(n)) } else { s.to_string() } };
     match f >> 4 & 7 {

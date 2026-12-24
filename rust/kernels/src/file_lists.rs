@@ -14,7 +14,7 @@ use std::collections::HashMap;
 extern "C" {
     fn js_collate(i: u32, j: u32) -> f64;   // JS が持つ名前の並びの i 番目と j 番目を Intl.Collator で比べる
 }
-unsafe fn rd<'a>(pool: *const u16, pn: usize, shape: *const f64, sn: usize) -> Rd<'a> {
+unsafe fn rd<'a>(pool: *const u16, pn: usize, shape: *const f64, sn: usize) -> Rd<'a> {   // 呼び手が渡した文字の溜まりと数の並びを読む口にする
     Rd { shape: if sn == 0 { &[] } else { std::slice::from_raw_parts(shape, sn) }, pool: if pn == 0 { &[] } else { std::slice::from_raw_parts(pool, pn) }, i: 0, at: 0 }
 }
 
@@ -22,7 +22,7 @@ unsafe fn rd<'a>(pool: *const u16, pn: usize, shape: *const f64, sn: usize) -> R
 #[derive(Default)]
 struct Row { files: f64, bytes: f64, exts: Vec<(S, f64)>, at: HashMap<S, usize> }
 impl Row {
-    fn add(&mut self, size: f64, e: &S) {
+    fn add(&mut self, size: f64, e: &S) {   // ファイル 1 つの大きさと拡張子を数に足す
         self.files += 1.0;
         self.bytes += size;
         let k = *self.at.entry(e.clone()).or_insert_with(|| { self.exts.push((e.clone(), 0.0)); self.exts.len() - 1 });
@@ -132,7 +132,7 @@ pub unsafe extern "C" fn name_parts(pool: *const u16, pn: usize, shape: *const f
 
 #[derive(Clone, Copy)]
 struct Item<'a> { i: f64, xml: Option<(&'a [u16], f64, f64)>, serial: Option<f64>, date: Option<f64>, scan: f64, id: &'a [u16], at: u32 }
-fn ord(o: Ordering) -> f64 { match o { Ordering::Less => -1.0, Ordering::Equal => 0.0, Ordering::Greater => 1.0 } }
+fn ord(o: Ordering) -> f64 { match o { Ordering::Less => -1.0, Ordering::Equal => 0.0, Ordering::Greater => 1.0 } }   // 比べた結果を -1・0・1 に
 /// 欠損は両方向とも末尾 (ある方を先に)
 fn miss<T>(a: &Option<T>, b: &Option<T>) -> f64 { match (a, b) { (Some(_), None) => -1.0, (None, Some(_)) => 1.0, _ => 0.0 } }
 /// 名前の比べ: 拡張子の前 → 拡張子 → 全体。k は 0 = 見えている名前、3 = 実ファイル名 (JS の並びの中の位置)

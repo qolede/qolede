@@ -122,7 +122,7 @@ impl<'a> Rd<'a> {
     fn peek_f64(&self, p: i64) -> R<f64> { let p = self.at(p, 8)?; let mut a = [0u8; 8]; a.copy_from_slice(&self.b[p..p + 8]); Ok(f64::from_le_bytes(a)) }   // 位置 p の 64 ビット浮動小数を読む (位置は進めない)
     fn u16(&mut self) -> R<u32> { let v = self.peek_u16(self.pos)?; self.pos += 2; Ok(v) }   // 16 ビットを読んで進む
     fn i32(&mut self) -> R<i32> { let v = self.peek_u32(self.pos)? as i32; self.pos += 4; Ok(v) }   // 32 ビット符号つき整数を読んで進む
-    fn f64(&mut self) -> R<f64> { let v = self.peek_f64(self.pos)?; self.pos += 8; Ok(v) }
+    fn f64(&mut self) -> R<f64> { let v = self.peek_f64(self.pos)?; self.pos += 8; Ok(v) }   // 64 ビットの小数を読んで進む
     /// readBytes (長さが負か終わりを越えれば FormatError)
     fn bytes(&mut self, len: i64) -> R<&'a [u8]> {
         if len < 0 || self.pos + len > self.len() { return Err(E::Fmt(MSG_EOF.into())); }
@@ -1081,7 +1081,7 @@ impl JwcOut {
         i
     }
     pub(crate) fn line(&mut self, p: u32, x1: f64, y1: f64, x2: f64, y2: f64) { self.d.ops.extend_from_slice(&[OP_LINE, p as f64, x1, y1, x2, y2]); }   // 線の命令を出力に足す
-    pub(crate) fn point(&mut self, p: u32, x: f64, y: f64) { self.d.ops.extend_from_slice(&[OP_POINT, p as f64, x, y, 0.0]); }
+    pub(crate) fn point(&mut self, p: u32, x: f64, y: f64) { self.d.ops.extend_from_slice(&[OP_POINT, p as f64, x, y, 0.0]); }   // 点の命令を出力に足す
     /// enkoOutline (角度は弧度)
     pub(crate) fn enko(&mut self, p: u32, cx: f64, cy: f64, r: f64, sa: f64, arc: f64, rot: f64, ecc: f64, full: bool) { self.d.enko(p, cx, cy, r, sa, arc, rot, ecc, full); }
     /// 1 行の文字 (高さ h・角度 rot の度・書体なし)。形は jww_text.rs の shape (色は既定の表)
@@ -1097,7 +1097,7 @@ impl JwcOut {
     }
     /// レイヤの名前の番号ごとの (グループ, レイヤ)
     pub(crate) fn layer_of(&self, id: usize) -> (u32, u32) { self.gl[id] }
-    pub(crate) fn key_count(&self) -> usize { self.d.keys.len() }
+    pub(crate) fn key_count(&self) -> usize { self.d.keys.len() }   // 出した図形の鍵の数
     /// JSON に keys・props を足し (「,"keys":…,"props":…」)、図形の並びを返す
     pub(crate) fn finish(self, j: &mut Json) -> Vec<f64> {
         j.k("keys"); json_strs(j, &self.d.keys);
@@ -1116,7 +1116,7 @@ impl JwcOut {
 // 【追加 0.11258】線種の表 (0.11257 までの jww.ts の JwwReader.jwwLineTypes・lineTypeName の名前の表)。用紙の mm (正 = 線、負 = 空き)。
 // 入力は見出しの線種 [個数, 種類ごとに (番号, 長さ, 値…)]。結果は RESULT の JSON {"JWW_DOT1":[…], …}
 // =================================================================================================
-fn lt_base(n: u32) -> &'static str {
+fn lt_base(n: u32) -> &'static str {   // 線種の番号を線種の名前に (実線など、名前の無いものは空)
     match n { 2 => "JWW_DOT1", 3 => "JWW_DOT2", 4 => "JWW_DOT3", 5 => "JWW_CHAIN1", 6 => "JWW_CHAIN2", 7 => "JWW_CHAIN3", 8 => "JWW_CHAIN4", 9 => "JWW_AUX",
         16 => "JWW_W6", 17 => "JWW_W7", 18 => "JWW_W8", 19 => "JWW_W9", _ => "" }
 }

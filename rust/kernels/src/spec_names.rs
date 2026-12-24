@@ -12,7 +12,7 @@ const STEP_FILES: usize = 5000;   // specCheckSteps の区切り (ファイル�
 pub(crate) fn base_of(p: &[u16]) -> &[u16] { match p.iter().rposition(|&c| c == 0x2F) { Some(i) => &p[i + 1..], None => p } }   // パスの最後の / より後ろ
 pub(crate) fn dir_of(p: &[u16]) -> &[u16] { match p.iter().rposition(|&c| c == 0x2F) { Some(i) => &p[..i + 1], None => &p[..0] } }   // パスの最後の / まで (フォルダー部分)
 fn d(c: u16) -> bool { (0x30..=0x39).contains(&c) }   // ASCII の数字か
-fn az(c: u16) -> bool { (0x41..=0x5A).contains(&c) }
+fn az(c: u16) -> bool { (0x41..=0x5A).contains(&c) }   // 英大文字か
 /// 大文字・小文字を ASCII だけ同じと見て等しいか (JS の u の無い /i と同じ)
 pub(crate) fn ci_eq(v: &[u16], s: &str) -> bool { v.len() == s.len() && v.iter().zip(s.bytes()).all(|(&c, b)| c < 0x80 && (c as u8).to_ascii_uppercase() == b) }
 fn ci_starts(v: &[u16], s: &str) -> bool { v.len() >= s.len() && ci_eq(&v[..s.len()], s) }   // v が s で (大文字小文字を区別せず) 始まるか
@@ -254,7 +254,7 @@ fn pat_match(m: &[u16], pat: &str) -> bool {
     }
     false
 }
-pub(crate) fn fix_for(m: &[u16]) -> &'static str { FIXES.iter().find(|f| pat_match(m, f.0)).map_or("", |f| f.1) }
+pub(crate) fn fix_for(m: &[u16]) -> &'static str { FIXES.iter().find(|f| pat_match(m, f.0)).map_or("", |f| f.1) }   // 指摘の文 m に合う直し方の文 (無ければ空)
 /// 指摘 1 つを [path, level, msg, fix] の JSON に
 pub(crate) fn finding(o: &mut String, first: &mut bool, path: &[u16], level: &str, m: &[u16]) {
     if !*first { o.push(','); }

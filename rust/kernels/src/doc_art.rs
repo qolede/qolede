@@ -7,7 +7,7 @@ use crate::{bytes, set_result};
 fn u16le(d: &[u8], p: usize) -> u32 { d[p] as u32 | (d[p + 1] as u32) << 8 }   // 位置 p の 16 ビット整数 (リトルエンディアン)
 fn u32le(d: &[u8], p: usize) -> u32 { u16le(d, p) | u16le(d, p + 2) << 16 }   // 位置 p の 32 ビット整数 (リトルエンディアン)
 fn i16le(d: &[u8], p: usize) -> i32 { u16le(d, p) as u16 as i16 as i32 }   // 位置 p の符号つき 16 ビット整数 (リトルエンディアン)
-fn i32le(d: &[u8], p: usize) -> i32 { u32le(d, p) as i32 }
+fn i32le(d: &[u8], p: usize) -> i32 { u32le(d, p) as i32 }   // 位置 p の 32 ビットの符号つきの数 (下位が先)
 /// JS の Math.round (端数 0.5 は大きい方へ)
 use crate::jsnum::js_round;   // 【変更 0.9838】JS の Math.round は jsnum.rs (1 か所)
 
@@ -271,7 +271,7 @@ impl<'a> Shapes<'a> {
         }
         pib
     }
-    fn prop(&mut self, k: &str, v: &str) { self.text.extend_from_slice(k.as_bytes()); self.text.push(b'='); self.text.extend_from_slice(v.as_bytes()); self.text.push(b'\n'); }
+    fn prop(&mut self, k: &str, v: &str) { self.text.extend_from_slice(k.as_bytes()); self.text.push(b'='); self.text.extend_from_slice(v.as_bytes()); self.text.push(b'\n'); }   // 「名前=値」の 1 行を足す
     /// 図形の入れ物 1 つを [グループか, 性質の文字の位置, 長さ, 図の表の番号, 子の数] と子 (同じ形) で out に足す。読めなければ false
     fn node(&mut self, sp: Rec, depth: u32, out: &mut Vec<f64>) -> bool {
         let d = self.tbl;

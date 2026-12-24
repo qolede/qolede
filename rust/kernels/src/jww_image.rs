@@ -333,7 +333,7 @@ pub(crate) fn text_scale(o: &[f64]) -> f64 {   // 部分図ごとの図形・文
 // 【追加 0.10022】保存時の表示・範囲記憶・マークジャンプ (0.10021 までの jww.ts の viewMarks)。用紙の大きさ ÷ 倍率の範囲で、中心は記録した原点。
 //   既定 (倍率 1・原点 0,0) と、でたらめな値は外す
 // =================================================================================================
-pub(crate) fn view_marks(j: &mut crate::jsutil::Json, views: &[(f64, f64, f64)], paper_w: f64, paper_h: f64) {
+pub(crate) fn view_marks(j: &mut crate::jsutil::Json, views: &[(f64, f64, f64)], paper_w: f64, paper_h: f64) {   // 保存された表示の範囲 (倍率と中心) を [名前, 左, 下, 右, 上] の JSON に
     j.raw("[");
     for (i, &(sc, x, y)) in views.iter().enumerate() {
         if !(sc > 0.001 && sc < 1e6) || !x.is_finite() || !y.is_finite() || x.abs() > 1e7 || y.abs() > 1e7 { continue; }
@@ -359,7 +359,7 @@ pub(crate) fn paper_name(code: i32) -> &'static str {
 //   (レイヤの位置, 長さ, 文字の位置, 長さ, x, y, 角度) の 7 つ。結果は JSON {"count":数,"samples":[[[位置, 長さ], …], …]}
 //   (見本は 5 組・3 つまで。前後の空白を除いた文字の text の中の位置)
 // =================================================================================================
-fn js_round_key(v: f64) -> u64 {
+fn js_round_key(v: f64) -> u64 {   // 丸めた整数を比べるための鍵に
     // String(Math.round(v)) が同じなら同じ鍵 (-0 は 0、NaN は 1 つ)
     if v.is_nan() { return f64::NAN.to_bits(); }
     let r = v.floor();
