@@ -229,7 +229,7 @@ export interface JtdReadEnd { place: [number, number, number, number, number, nu
  */
 let idle: KernelsExports | null = null;   // 使い終えた部品 (小さいものだけ次の 1 枚に使い回す。起こすのに約 1 ms かかるので)
 const release = (k: KernelsExports) => { if (k.memory.buffer.byteLength <= 32 << 20) idle = k; };
-export function jtdRead(x: JtdReadInput) {
+export function jtdRead(x: JtdReadInput) {   // 一太郎の文書 1 枚の読みを始める
   const k = idle ?? openKernels();
   idle = null;
   metaLimits(k);

@@ -32,10 +32,10 @@ let modPromise: Promise<SevenzMod> | null = null;
 // 【追加 0.4981】部品のメモリー (WebAssembly.Memory) は縮まないので、大きな書庫の後は部品ごと放す (次は起こし直す)。0.4980 までは
 // 一度大きな書庫を開くと、書庫と取り出した中身の分 (数百 MB〜数 GB) をページを閉じるまで抱えた (誤り・安定性のレビュー 8 巡目 1 回目の S3)
 let held: SevenzMod | null = null;
-function releaseIfBig() {
+function releaseIfBig() {   // 部品のメモリーが大きくなっていたら、部品を手放す (次に使うとき起こし直す)
   if (held && held.memory.buffer.byteLength > ARCHIVE_WASM_KEEP_BYTES) { held = null; modPromise = null; }
 }
-function sevenzMod(): Promise<SevenzMod> {
+function sevenzMod(): Promise<SevenzMod> {   // 7z の部品 (初めてのときだけ起こす。失敗したら次に起こし直す)
   if (!modPromise) {
     modPromise = (async () => (held = (await WebAssembly.instantiate(await unpack(await sevenzWasmGz()))).instance.exports as unknown as SevenzMod))();
     modPromise.catch(() => { modPromise = null; });
@@ -44,7 +44,7 @@ function sevenzMod(): Promise<SevenzMod> {
 }
 // 部品は 1 つなので、同時に 2 つの書庫を扱わない (順番待ち)
 let queue: Promise<unknown> = Promise.resolve();
-function serial<T>(f: () => Promise<T>): Promise<T> {
+function serial<T>(f: () => Promise<T>): Promise<T> {   // f を前の頼みごとが済んでから動かす (部品は 1 つなので 1 件ずつ)
   const p = queue.then(f, f).finally(releaseIfBig);   // 【変更 0.4981】終わるたびに大きくなった部品を放す
   queue = p.catch(e => ignored('前の書庫の失敗は、次の順番に持ち越さない (失敗は呼んだ側が受ける)', e));
   return p;
@@ -53,7 +53,7 @@ const errText = (m: SevenzMod) => {
   const p = m.err_ptr() >>> 0;
   return new TextDecoder().decode(new Uint8Array(m.memory.buffer).slice(p, p + m.err_len())).slice(0, 120);
 };
-async function load(m: SevenzMod, u8: Uint8Array): Promise<void> {
+async function load(m: SevenzMod, u8: Uint8Array): Promise<void> {   // 書庫の中身を部品のメモリーに写して開く (開けなければ理由を付けて失敗にする)
   const p = m.alloc(u8.length) >>> 0;
   if (!p) throw new UserError('7z 書庫を読むメモリーが足りません。');
   new Uint8Array(m.memory.buffer).set(u8, p);

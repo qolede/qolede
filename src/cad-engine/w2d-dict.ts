@@ -65,7 +65,7 @@ function legacyAci(white: boolean) {
   for (const g of white ? [0, 45, 91, 137, 183, 179] : [51, 91, 132, 173, 214, 255]) out.push(g, g, g, 255);
   return out;
 }
-export function w2dLzHistory() {
+export function w2dLzHistory() {   // LZ の履歴の初めの中身 (zlib の辞書と、白・黒の背景の古い色の表をつないだもの)
   const d = w2dZlibDictionary(), w = legacyAci(true), k = legacyAci(false), out = new Uint8Array(d.length + w.length - 1 + k.length);
   out.set(d); out.set(w.slice(1), d.length); out.set(k, d.length + w.length - 1);
   return out;

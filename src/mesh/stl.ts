@@ -13,7 +13,7 @@ import { takeF64, takeResult, utf16Bytes, withKernels } from '../common/kernels'
 type StlPlan = { err?: string; ascii: number; n: number; warns: string[]; header?: string; trap?: number; unit?: 'mm' | 'cm' | 'm' | 'in'; el: string; use: number;
   groups: [number, number, [number, number, number] | null][] };
 
-export function sniffStl(bytes: Uint8Array): boolean {
+export function sniffStl(bytes: Uint8Array): boolean {   // 中身が STL か
   return withKernels((k, put) => { const d = put(bytes); return k.stl_sniff(d.ptr, d.len); }) === 1;
 }
 

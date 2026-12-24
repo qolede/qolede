@@ -119,7 +119,7 @@ export const GeoTiff = {
 /** f64 × 6 (a・b・c・d・e・f) をアフィンに */
 const affineOf = (dv: DataView, at: number): Affine =>
   ({ a: dv.getFloat64(at, true), b: dv.getFloat64(at + 8, true), c: dv.getFloat64(at + 16, true), d: dv.getFloat64(at + 24, true), e: dv.getFloat64(at + 32, true), f: dv.getFloat64(at + 40, true) });
-function concatBytes(parts: Uint8Array[]): Uint8Array {
+function concatBytes(parts: Uint8Array[]): Uint8Array {   // バイト列をつなげる
   const out = new Uint8Array(parts.reduce((s, p) => s + p.length, 0));
   let at = 0;
   for (const p of parts) { out.set(p, at); at += p.length; }
@@ -241,7 +241,7 @@ const baseOf = (name: string) => name.replace(/\.[^.]*$/, '');
 const dirOf = (r: FileRec) => r.id.slice(0, r.id.lastIndexOf('/') + 1);
 const COLORS = ['#e8590c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#f08c00', '#0c8599', '#e03131', '#5c940d'];
 
-async function readText(r: FileRec | null, max = SHP_SIDE_HEAD_BYTES): Promise<string | null> {
+async function readText(r: FileRec | null, max = SHP_SIDE_HEAD_BYTES): Promise<string | null> {   // ファイルの頭 max バイトを、文字コードを推し量って読む (無ければ null)
   if (!r || !r.file) return null;
   const u8 = new Uint8Array(await r.file.slice(0, max).arrayBuffer());
   return new TextDecoder(sniffTextEncoding(u8)).decode(u8);

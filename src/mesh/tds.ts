@@ -15,7 +15,7 @@ type TdsRead = { err?: string; range?: number; ev: [number, string | number][]; 
   mats: [string, string[] | null, string, string | null, string[] | null][]; objs: [string, number, string | null, number][] };
 interface Mat { name: string; color: [number, number, number] | null; opacity: number; texture?: string; uvXf?: number[] }   // 【変更 0.2063】uvXf: 画像の拡大・移動 [su, ou, sv, ov]
 
-export function sniff3ds(bytes: Uint8Array): boolean {
+export function sniff3ds(bytes: Uint8Array): boolean {   // 中身が 3DS か (頭の 16 バイトと大きさで見る)
   return withKernels((k, put) => { const d = put(bytes.subarray(0, 16)); return k.tds_sniff(d.ptr, d.len, bytes.length) === 1; });   // 【変更 0.10979】部品 (tds_read.rs)
 }
 

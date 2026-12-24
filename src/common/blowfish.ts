@@ -14,7 +14,7 @@ export function blowfishCfbDecrypt(key: Uint8Array, iv: Uint8Array, data: Uint8A
 /** Blowfish の CFB の暗号化 (試験で暗号化した見本を作るため) */
 export function blowfishCfbEncrypt(key: Uint8Array, iv: Uint8Array, data: Uint8Array): Uint8Array { return cfb(key, iv, data, false); }
 
-function cfb(key: Uint8Array, iv: Uint8Array, data: Uint8Array, decrypt: boolean): Uint8Array {
+function cfb(key: Uint8Array, iv: Uint8Array, data: Uint8Array, decrypt: boolean): Uint8Array {   // Blowfish の CFB で解く・掛ける (計算は部品)
   if (iv.length !== 8) throw new RangeError('Blowfish の初期化ベクトルは 8 バイトです');
   if (key.length < 1 || key.length > 56) throw new RangeError('Blowfish の鍵は 1〜56 バイトです');
   return withKernels((k, put) => {

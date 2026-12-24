@@ -159,7 +159,7 @@ export function findTexts(texts: CadTextHit[], q: string): CadTextHit[] {
 function polyBoth(p: { x: number; y: number }[]): Float64Array {
   return withKernels((k, put) => { const q = put(new Uint8Array(Float64Array.from(p.flatMap(v => [v.x, v.y])).buffer)); k.cad_poly(q.ptr, p.length); return takeF64(k); });
 }
-export function polyLength(p: { x: number; y: number }[]): number { return polyBoth(p)[0]; }
+export function polyLength(p: { x: number; y: number }[]): number { return polyBoth(p)[0]; }   // 折れ線の長さ
 /** 多角形の面積 (閉じた形として。図面の単位の 2 乗) */
 export function polyArea(p: { x: number; y: number }[]): number { return p.length < 3 ? 0 : polyBoth(p)[1]; }
 const fmtK = (kind: number, a: number, b = 0): string => withKernels((k) => { k.cad_fmt(kind, a, b); return new TextDecoder().decode(takeResult(k)); });

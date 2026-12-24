@@ -35,7 +35,7 @@ import { splitWmfc } from '../common/wmfc';   // 【変更 0.3351】DynaCAD の�
 // 本文の項目・段落・行を並べる所。書体の名前は rtf_read が読み終えた所で js_rtf_font (下の setRtfFont) を呼んでデコードする
 
 const CP850_HI = 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ðÐÊËÈıÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµþÞÚÛÙýÝ¯´­±‗¾¶§÷¸°¨·¹³²■ ';
-export function oemText(cp: string, bytes: ArrayLike<number>) {
+export function oemText(cp: string, bytes: ArrayLike<number>) {   // OEM の文字コード (CP437・CP850) のバイト列を文字にする
   if (cp === 'cp437') return cp437(Uint8Array.from(bytes));
   let out = '';
   for (let i = 0; i < bytes.length; i++) { const b = bytes[i]; out += b < 0x80 ? String.fromCharCode(b) : CP850_HI[b - 0x80]; }

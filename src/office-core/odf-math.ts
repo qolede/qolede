@@ -43,7 +43,7 @@ function mnodeText(m: MNode, out: string[] = []): string[] {
   out.push('\u0003');
   return out;
 }
-function mathText(m: MNode, mode: number, w: number, h: number): string {
+function mathText(m: MNode, mode: number, w: number, h: number): string {   // 数式の木を部品 (odf_math_svg) に渡し、答えの文字を受け取る (mode 0 は MathML の文字)
   const text = mnodeText(m).join('');
   return withKernels((k, put) => {
     const t = put(utf16Bytes(text));
@@ -55,8 +55,8 @@ function mathText(m: MNode, mode: number, w: number, h: number): string {
     return out;
   });
 }
-export function mathString(m: MNode): string { return mathText(m, 0, 0, 0); }
-export function mathDom(m: MNode): Element {
+export function mathString(m: MNode): string { return mathText(m, 0, 0, 0); }   // 数式の木を MathML の文字にする
+export function mathDom(m: MNode): Element {   // 数式の木を MathML の要素にする
   const e = document.createElementNS(MATHML_NS, m.tag);
   for (const [k, v] of m.attrs) e.setAttribute(k, v);
   for (const k of m.kids) e.appendChild(typeof k === 'string' ? document.createTextNode(k) : mathDom(k));

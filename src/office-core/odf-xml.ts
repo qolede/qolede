@@ -13,23 +13,23 @@ export function odfAttr(el: Element | null | undefined, name: string): string | 
   }
   return null;
 }
-export function odfLocalName(el: Element) {
+export function odfLocalName(el: Element) {   // 要素の名前から接頭辞 (: まで) を除いたもの
   const n = el.localName || el.nodeName;
   const k = n.indexOf(':');
   return k >= 0 ? n.slice(k + 1) : n;
 }
-export function odfChildren(el: Element | Document | null | undefined, name?: string): Element[] {
+export function odfChildren(el: Element | Document | null | undefined, name?: string): Element[] {   // 子要素のうち名前が name のもの (name を渡さなければ全部)
   const out: Element[] = [];
   if (!el) return out;
   for (let c = el.firstElementChild; c; c = c.nextElementSibling) if (!name || odfLocalName(c) === name) out.push(c);
   return out;
 }
-export function odfChild(el: Element | Document | null | undefined, name: string): Element | null {
+export function odfChild(el: Element | Document | null | undefined, name: string): Element | null {   // 名前が name の最初の子要素 (無ければ null)
   if (!el) return null;
   for (let c = el.firstElementChild; c; c = c.nextElementSibling) if (odfLocalName(c) === name) return c;
   return null;
 }
-export function odfPath(el: Element | Document | null | undefined, ...names: string[]): Element | null {
+export function odfPath(el: Element | Document | null | undefined, ...names: string[]): Element | null {   // 名前を順にたどった先の要素 (途中で無ければ null)
   let e: Element | Document | null | undefined = el;
   for (const n of names) { e = odfChild(e, n); if (!e) return null; }
   return (e as Element) || null;
