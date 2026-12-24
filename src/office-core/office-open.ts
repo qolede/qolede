@@ -31,7 +31,8 @@ import { readDoc, renderDoc } from './doc';
 import { readJtd, readJtdSheets } from './jtd-read';
 import { jtdDoc } from './jtd-layout';
 import { unwrapJtdc } from './jtd-lh5';
-import { isHanako, openHanako } from './jhd';   // 【追加 0.11981】花子の図面
+import { hanakoFigure, isHanako, openHanako } from './jhd';   // 【追加 0.11981】花子の図面
+import type { JtdVector } from './jtd';
 import { isJac, isLotus, isSanshiro, readJac, readLotus, readOldTaro, readSanshiro } from './old-docs';   // 【追加 0.11921】古い一太郎・Lotus 1-2-3
 import { readRtf } from './rtf';
 import type { OfficeUrls } from './prelude';
@@ -254,7 +255,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
           return out;
         };
         const partsOf = (...base: string[]) => {   // 埋め込みの物とその見た目の流れを集める
-          const embeds = [], presses = [];
+          const embeds = [], presses = [], hana = new Map<number, () => JtdVector | null>();
           for (const nm of cfb.sub(...base, 'EmbedItems')) {
             const m = /^Embedding (\d+)$/.exec(nm);
             if (!m) continue;
@@ -263,13 +264,18 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
             if (bytes) { embeds.push({ n: +m[1], bytes }); embedBytes += bytes.length; }
             const press = cfb.at(...base, 'EmbedItems', nm, '\u0003EmbeddedPress');   // 【追加 0.255】文字枠・図形
             if (press) { presses.push({ n: +m[1], bytes: press }); embedBytes += press.length; }
+            // 【追加 0.12002】貼った花子の図の元データ。見た目の控えが無いか読めないときだけ、ここから描く
+            hana.set(+m[1], () => {
+              if (embedBytes > OFFICE_MEDIA_TOTAL_BYTES) return null;
+              try { const v = hanakoFigure(cfb, [...base, 'EmbedItems', nm]); if (v) embedBytes += v.svg.length; return v; } catch (e) { ignored('読めない花子の図は出さない', e); return null; }
+            });
           }
           return {
             embeds, presses, boxes: cfb.at(...base, 'LayoutBoxText'), view: cfb.at(...base, 'DocumentViewStyles'), font: cfb.at(...base, 'Font'),   // 【変更 0.261】font: 書体の表
             header: cfb.at(...base, 'Header'),   // 【追加 0.267】ページ番号の書式
             layoutStyle: cfb.at(...base, 'TextLayoutStyle'),   // 【試作】段落スタイルの行送り
             lineMark: cfb.at(...base, 'LineMark'),   // 【追加 0.351】一太郎が折り返した行
-            link: { info: cfb.at(...base, 'EmbedItems', 'EmbeddingInfo'), frame: cfb.at(...base, 'Frame'), box: cfb.at(...base, 'LayoutBox'), figs: figsOf(...base), bg: cfb.at(...base, 'HtmlAdditionalData'), note: cfb.at(...base, 'Footnote') }   // 【変更 0.1020】box: 文字枠の見た目 (0.1023 figs: 図形、0.1024 bg: ページの背景、0.1025 note: 脚注)
+            link: { hana, info: cfb.at(...base, 'EmbedItems', 'EmbeddingInfo'), frame: cfb.at(...base, 'Frame'), box: cfb.at(...base, 'LayoutBox'), figs: figsOf(...base), bg: cfb.at(...base, 'HtmlAdditionalData'), note: cfb.at(...base, 'Footnote') }   // 【変更 0.1020】box: 文字枠の見た目 (0.1023 figs: 図形、0.1024 bg: ページの背景、0.1025 note: 脚注)
           };
         };
         const rp = partsOf();

@@ -280,6 +280,8 @@ export function jtdRead(x: JtdReadInput) {   // 一太郎の文書 1 枚の読�
       const sn = snapOf(q.subarray(16, 16 + sl));
       return { snap: { images: add ? sn.images : null, vector: kind === 1 ? JSON.parse(utf8.decode(q.subarray(16 + sl))) as JtdVector : null, texts: kind === 2 ? sn.texts : null } };
     },
+    /** 【追加 0.12002】埋め込み n を花子の元データから描けた。bad: press で「描けない」と数えていた */
+    drawn(n: number, bad: boolean): void { k.jtd_read_drawn(n, bad ? 1 : 0); },
     /** 図形 (/FigureData の FDMVector ごとに [layout_data の番号 (main_data は null), FDMVector, FDMBitmap])。/Frame が無ければ null */
     figs(stores: [number | null, Uint8Array, Uint8Array | null][]): JtdFigRow[] | null {
       const nums: number[] = [stores.length];

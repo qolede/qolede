@@ -8,12 +8,14 @@
 import { takeResult, withKernels } from '../common/kernels';
 import { JHD_CMDS, JHD_FIGURES, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_TEXTURE_PIXELS, OFFICE_MEDIA_TOTAL_BYTES } from '../common/limits';
 import { ignored } from '../common/ignore';
+import { bytesToBase64 } from '../common/base64';
 import { htmlEl } from '../common/html';
 import { yieldToMain } from '../common/yield-main';
 import { OfficeError, SVG_NS, fontStack, svgEl } from './prelude';
 import type { OfficeUrls } from './prelude';
 import type { DocProps, readCfb } from './cfb';
 import { Jtd } from './jtd';
+import type { JtdVector } from './jtd';
 
 type Cfb = ReturnType<typeof readCfb>;
 /** 1 行: [左からの位置, 上からの位置, 幅 (0 は分からない), 字の高さ, [文字, 大きさ, 色 (0 は黒)][]]。縦組みは、上からの位置・右からの位置 */
@@ -22,7 +24,7 @@ type Line = [number, number, number, number, [string, number, string | 0][]];
 interface TextBox { t: 1; x: number; y: number; w: number; h: number; r: number; v: number; f: number; l: Line[]; }
 /** 貼り付けた物の枠 (p: EmbedItems の Embedding の番号) */
 interface Pasted { p: number; x: number; y: number; w: number; h: number; }
-interface RawJhd { w: number; h: number; x: number; y: number; fonts: string[]; pages: (string | TextBox | Pasted)[][]; cut: boolean; hid: number; }
+interface RawJhd { w: number; h: number; x: number; y: number; fonts: string[]; pages: (string | TextBox | Pasted)[][]; area?: [number, number, number, number]; cut: boolean; hid: number; }
 
 /** 花子の図面か (図形と頁の流れがあり、一太郎の本文が無い) */
 export const isHanako = (cfb: Cfb) => cfb.has('FDMVector') && cfb.has('FDMIndex') && !cfb.has('DocumentText');
@@ -80,27 +82,71 @@ function tailTable(b: Uint8Array): Uint8Array {
 }
 /** 数式の絵の字は、位置が字の左上 (グラフの絵は字の真ん中)。真ん中として書いた SVG を直す */
 const leftTop = (svg: string) => svg.replace(/ y="([-\d.]+)" font-size="([\d.]+)"([^>]*?) text-anchor="\w+"/g, (_, y, size, rest) => ' y="' + (+y + size / 2) + '" font-size="' + size + '"' + rest + ' text-anchor="start"');
-/** 貼り付けた物を絵の URL にする。絵にできなければ null */
-function pictureUrl(cfb: Cfb, n: number, urls: OfficeUrls): string | null {
-  if (urls.closed) return null;
-  const at = (name: string) => cfb.at('EmbedItems', 'Embedding ' + n, name);
-  let blob: Blob | null = null;
+/** 貼り付けた物 (at: その中の流れを取る関数) を絵 [種類, 中身] にする。絵にできなければ null */
+function pictureOf(at: (name: string) => Part): [string, Uint8Array<ArrayBuffer>] | null {
   try {
     const c = at('Contents'), press = at('\u0003EmbeddedPress');
     const im = (c && (Jtd.embeddedImage(c) || Jtd.embeddedImage(tailTable(c)))) || (press && Jtd.embeddedDib(press));
-    if (im) blob = im.svg !== undefined ? new Blob([im.svg], { type: 'image/svg+xml' }) : new Blob([im.data as Uint8Array<ArrayBuffer>], { type: im.mime || 'image/jpeg' });
-    else if (press) {
+    if (im) return im.svg !== undefined ? ['image/svg+xml', new TextEncoder().encode(im.svg)] : [im.mime || 'image/jpeg', im.data as Uint8Array<ArrayBuffer>];
+    if (press) {
       const v = Jtd.parseEmbeddedPress(press) || Jtd.wmfSvg(press) || (Jtd.snapshot32(press) && Jtd.gciSvg(press));
-      if (v) blob = new Blob([at('JSEQ3Contents') || at('JSNative000') ? leftTop(v.svg) : v.svg], { type: 'image/svg+xml' });
+      if (v) return ['image/svg+xml', new TextEncoder().encode(at('JSEQ3Contents') || at('JSNative000') ? leftTop(v.svg) : v.svg)];
     }
   } catch (e) { ignored('絵にできない物は枠だけを出す', e); }
-  if (!blob) return null;
-  const u = URL.createObjectURL(blob);
+  return null;
+}
+/** 貼り付けた物を絵の URL にする。絵にできなければ null */
+function pictureUrl(cfb: Cfb, n: number, urls: OfficeUrls): string | null {
+  const im = urls.closed ? null : pictureOf(name => cfb.at('EmbedItems', 'Embedding ' + n, name));
+  if (!im) return null;
+  const u = URL.createObjectURL(new Blob([im[1]], { type: im[0] }));
   urls.push(u);
   return u;
 }
-
 let serial = 0;   // 模様の名前が、同時に開いているほかの図面と重ならないように
+/** 頁 1 枚の部品を SVG に足す。picture: 貼り付けた物の番号から絵の URL (絵にできなければ null) */
+function drawItems(svg: SVGElement, items: RawJhd['pages'][number], fonts: string[], picture: (n: number) => string | null) {
+  const key = 'jhd' + ++serial + '-';
+  for (const it of items) {
+    if (typeof it === 'string') {   // 図形の小片 (rust が作った、数と決まった名前だけの SVG)
+      const s = it.replaceAll(' id="', ' id="' + key).replaceAll('url(#', 'url(#' + key);
+      const g = new DOMParser().parseFromString('<g xmlns="' + SVG_NS + '">' + s + '</g>', 'image/svg+xml').documentElement;
+      if (g.localName === 'g') svg.appendChild(document.importNode(g, true));
+    } else if ('t' in it) svg.appendChild(textEl(it, fonts));
+    else {
+      const url = picture(it.p), box = { x: it.x, y: it.y, width: Math.max(1, it.w), height: Math.max(1, it.h) };
+      svg.appendChild(url ? svgEl('image', { href: url, ...box, preserveAspectRatio: 'none' }) : svgEl('rect', { ...box, fill: 'none', stroke: '#B0B0B0', 'stroke-width': 8, 'stroke-dasharray': '40 30' }));
+    }
+  }
+}
+/** 【追加 0.12002】一太郎の文書に貼った花子の図 (base: 埋め込みの格納庫の道) を、中に残っている元データから SVG の図にする。花子の図でなければ null。
+ *  図形のある最初の頁を、図形全体の外形で切り出す (一太郎の枠も、図形の外形に合わせてある)。絵は SVG の中に埋め込む (img で見せる SVG は、外の URL を読めないため) */
+export function hanakoFigure(cfb: Cfb, base: string[]): JtdVector | null {
+  const at = (...path: string[]) => cfb.at(...base, ...path);
+  const index = at('FDMIndex'), vector = at('FDMVector');
+  if (!index || !vector) return null;
+  const r = readHanako(index, vector, at('FDMText'), at('DocumentInfo', 'PrintStyle'), at('DocumentInfo', 'Page'), at('FigureWindow', 'Pane'));
+  const items = r.pages.find(p => p.length);
+  if (!items) return null;
+  const [l, t, right, bottom] = r.area ?? [r.x, r.y, r.x + r.w * 40, r.y + r.h * 40], edge = 8;   // edge: 端の線の太さの分 (0.2 mm)
+  const w = right - l + 2 * edge, h = bottom - t + 2 * edge, px = 96 / 25.4 / 40;
+  if (!(w > 2 * edge || h > 2 * edge) || w > JTD_FIGURE_SIDE || h > JTD_FIGURE_SIDE) return null;
+  const svg = svgEl('svg', { xmlns: SVG_NS, width: w / 40 + 'mm', height: h / 40 + 'mm', viewBox: [l - edge, t - edge, w, h].join(' '), preserveAspectRatio: 'none' });
+  svg.appendChild(svgEl('rect', { x: l - edge, y: t - edge, width: w, height: h, fill: '#FFFFFF' }));   // 控えの図と同じ、白い地
+  const pictures = new Map<number, string | null>();
+  let used = 0;
+  drawItems(svg, items, r.fonts, n => {
+    if (!pictures.has(n)) {
+      const im = used > OFFICE_MEDIA_TOTAL_BYTES ? null : pictureOf(name => at('EmbedItems', 'Embedding ' + n, name));
+      used += im ? im[1].length : 0;
+      pictures.set(n, im && 'data:' + im[0] + ';base64,' + bytesToBase64(im[1]));
+    }
+    return pictures.get(n) ?? null;
+  });
+  const texts = items.flatMap(it => (typeof it !== 'string' && 't' in it ? it.l.map(x => x[4].map(q => q[0]).join('')) : []));
+  return { format: 'hanako', width: w * px, height: h * px, svg: new XMLSerializer().serializeToString(svg), texts, unsupportedRecords: [], approximate: false };
+}
+
 /** 花子の図面を、文書と同じ表示の物にする */
 export function openHanako(cfb: Cfb, props: DocProps, urls: OfficeUrls, destroy: () => void) {
   const index = cfb.stream('FDMIndex'), vector = cfb.stream('FDMVector');
@@ -124,22 +170,13 @@ export function openHanako(cfb: Cfb, props: DocProps, urls: OfficeUrls, destroy:
         pg.setAttribute('aria-label', 'ページ ' + (i + 1));
         const svg = svgEl('svg', { width: w, height: h, viewBox: [r.x, r.y, r.w * 40, r.h * 40].join(' ') });
         svg.style.cssText = 'position:absolute;left:0;top:0;overflow:hidden';
-        const key = 'jhd' + ++serial + '-';
-        for (const it of items) {
-          if (typeof it === 'string') {   // 図形の小片 (rust が作った、数と決まった名前だけの SVG)
-            const s = it.replaceAll(' id="', ' id="' + key).replaceAll('url(#', 'url(#' + key);
-            const g = new DOMParser().parseFromString('<g xmlns="' + SVG_NS + '">' + s + '</g>', 'image/svg+xml').documentElement;
-            if (g.localName === 'g') svg.appendChild(document.importNode(g, true));
-          } else if ('t' in it) svg.appendChild(textEl(it, r.fonts));
-          else {
-            if (!pictures.has(it.p)) {
-              used += (cfb.at('EmbedItems', 'Embedding ' + it.p, 'Contents')?.length || 0) + (cfb.at('EmbedItems', 'Embedding ' + it.p, '\u0003EmbeddedPress')?.length || 0);
-              pictures.set(it.p, used > OFFICE_MEDIA_TOTAL_BYTES ? null : pictureUrl(cfb, it.p, urls));
-            }
-            const url = pictures.get(it.p), box = { x: it.x, y: it.y, width: Math.max(1, it.w), height: Math.max(1, it.h) };
-            svg.appendChild(url ? svgEl('image', { href: url, ...box, preserveAspectRatio: 'none' }) : svgEl('rect', { ...box, fill: 'none', stroke: '#B0B0B0', 'stroke-width': 8, 'stroke-dasharray': '40 30' }));
+        drawItems(svg, items, r.fonts, n => {
+          if (!pictures.has(n)) {
+            used += (cfb.at('EmbedItems', 'Embedding ' + n, 'Contents')?.length || 0) + (cfb.at('EmbedItems', 'Embedding ' + n, '\u0003EmbeddedPress')?.length || 0);
+            pictures.set(n, used > OFFICE_MEDIA_TOTAL_BYTES ? null : pictureUrl(cfb, n, urls));
           }
-        }
+          return pictures.get(n) ?? null;
+        });
         pg.appendChild(svg);
         host.appendChild(pg);
         out.push({ el: pg });
