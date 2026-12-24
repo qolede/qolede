@@ -19,6 +19,18 @@ export interface JtdSheet { name: string; dir?: string; bytes: Uint8Array | null
 // 注意書き・数えは rust/kernels (jtd_read.rs。jtd-kernels.ts の jtdRead) に移した (作者の方針 2026-12-18「WebAssembly で処理できない処理を除き、
 // なるべく Rust/WebAssembly で。直すときに両方を触らずに済むように」)。それぞれの説明も jtd_read.rs に移した。結果は 0.10652 までと同じ。
 // 0.10652 までの TypeScript は tests/unit/ref/jtd-read-ts.ts に凍結してある。ここは流れを渡し、返った値で物を作るだけ
+// 【追加 0.12061】図・枠の目印 (本文の at バイト目から) のすぐ後ろが、改行などでなく次の行の書式の記録 (001C 0010) かセルの記録 (001C 0030) か。形が合わなければ null。
+//   目印は、記録 (001C 0000、長さ、…、001F) と物の印 (001C 0001 0007 …、001D、…、001E、…、001F) が続いた 27 単位。
+//   一太郎の行の記録 (/LineMark) では、すぐ後ろが改行 (000A) の目印は 1 行を取り、記録が続く目印は次の行と同じ 1 行に入っている
+export function anchorJoined(b: Uint8Array, at: number | undefined): boolean | null {
+  if (at === undefined) return null;
+  const w = (k: number) => at + k * 2 + 1 < b.length ? b[at + k * 2] * 256 + b[at + k * 2 + 1] : -1;   // 目印の頭から k 単位目
+  const skip = (k: number) => { for (let n = 0; n < 64 && w(k) === 0x1c && w(k + 1) === 0 && w(k + 2) > 2; n++) k += w(k + 2); return k; };   // 種類 0 の記録 (長さは記録の全体) を飛ばす
+  const k = skip(0);
+  if (w(k) !== 0x1c || w(k + 1) !== 1 || w(k + 6) !== 0x1d || w(k + 8) !== 0x1e || w(k + 12) !== 0x1f) return null;
+  const e = skip(k + 13);
+  return w(e) === 0x1c && (w(e + 1) === 0x10 || w(e + 1) === 0x30);
+}
 export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes?: Uint8Array | null, embeds?: JtdPart[], link?: JtdLink | null, presses?: JtdPart[],
   viewStyles?: Uint8Array | null, fontBytes?: Uint8Array | null, headerBytes?: Uint8Array | null, lineMarkBytes?: Uint8Array | null, layoutStyle?: Uint8Array | null) {   // 【変更 0.351】lineMarkBytes: /LineMark   // 【変更 0.260】viewStyles: 用紙 (/DocumentViewStyles) (0.261 fontBytes: /Font、0.267 headerBytes: /Header)
     // 【変更 0.254】link: { info, frame } (0.255 presses: 図形 [{ n, bytes }])   // 【変更 0.252】embeds: [{ n, bytes }] (埋め込みの番号と中身)
@@ -93,7 +105,9 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
     const g = { index, frameRef, x, y, width, height, vector: vec === 1, anchorByte };
     if (vec) vectors[i].geometry = g; else images[i].placement = g;
   }
-  return { blocks, boxes, images, vectors, snapTexts, warnings: end.warnings, stats: end.stats, formatted, anchors: end.anchors.map(i => tokens[i]) };   // 【変更 0.260】formatted・anchors (画像の参照の並び) (0.268 snapTexts)
+  const anchors = end.anchors.map(i => tokens[i]);
+  if (bytes && !isFragments) for (const t of anchors) { const j = anchorJoined(bytes, t.byteStart); if (j !== null) t.joined = j; }   // 【追加 0.12061】
+  return { blocks, boxes, images, vectors, snapTexts, warnings: end.warnings, stats: end.stats, formatted, anchors };   // 【変更 0.260】formatted・anchors (画像の参照の並び) (0.268 snapTexts)
 }
 // 【追加 0.253】一太郎の「シート」(一太郎文書ファイル解析フォルダの jtd.js の readSheets を移した)。
 // 1 枚目は根の /DocumentText、2 枚目からは /ObjectSheets/DocSheet/DOCS_nnnn/DocumentText。
