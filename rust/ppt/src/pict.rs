@@ -12,21 +12,21 @@ const MAX_OPS: usize = 200_000;
 
 struct R<'a> { b: &'a [u8], p: usize }
 impl<'a> R<'a> {
-    fn need(&self, n: usize) -> Option<()> { if self.p.checked_add(n)? <= self.b.len() { Some(()) } else { None } }
-    fn skip(&mut self, n: usize) -> Option<()> { self.need(n)?; self.p += n; Some(()) }
-    fn u8(&mut self) -> Option<u8> { self.need(1)?; self.p += 1; Some(self.b[self.p - 1]) }
-    fn i8(&mut self) -> Option<i32> { self.u8().map(|v| v as i8 as i32) }
-    fn u16(&mut self) -> Option<u32> { self.need(2)?; self.p += 2; Some(u16::from_be_bytes([self.b[self.p - 2], self.b[self.p - 1]]) as u32) }
-    fn i16(&mut self) -> Option<i32> { self.u16().map(|v| v as u16 as i16 as i32) }
-    fn u32(&mut self) -> Option<u32> { self.need(4)?; let v = u32::from_be_bytes(self.b[self.p..self.p + 4].try_into().ok()?); self.p += 4; Some(v) }
-    fn bytes(&mut self, n: usize) -> Option<&'a [u8]> { self.need(n)?; self.p += n; Some(&self.b[self.p - n..self.p]) }
+    fn need(&self, n: usize) -> Option<()> { if self.p.checked_add(n)? <= self.b.len() { Some(()) } else { None } }   // あと n バイトあるか
+    fn skip(&mut self, n: usize) -> Option<()> { self.need(n)?; self.p += n; Some(()) }   // n バイト飛ばす
+    fn u8(&mut self) -> Option<u8> { self.need(1)?; self.p += 1; Some(self.b[self.p - 1]) }   // 1 バイトの数
+    fn i8(&mut self) -> Option<i32> { self.u8().map(|v| v as i8 as i32) }   // 1 バイトの符号つきの数
+    fn u16(&mut self) -> Option<u32> { self.need(2)?; self.p += 2; Some(u16::from_be_bytes([self.b[self.p - 2], self.b[self.p - 1]]) as u32) }   // 2 バイトの数
+    fn i16(&mut self) -> Option<i32> { self.u16().map(|v| v as u16 as i16 as i32) }   // 2 バイトの符号つきの数
+    fn u32(&mut self) -> Option<u32> { self.need(4)?; let v = u32::from_be_bytes(self.b[self.p..self.p + 4].try_into().ok()?); self.p += 4; Some(v) }   // 4 バイトの数
+    fn bytes(&mut self, n: usize) -> Option<&'a [u8]> { self.need(n)?; self.p += n; Some(&self.b[self.p - n..self.p]) }   // n バイトを取り出す
     fn pt(&mut self) -> Option<(i32, i32)> { let y = self.i16()?; let x = self.i16()?; Some((x, y)) }
     /// 四角 (top, left, bottom, right) → (x, y, w, h)
     fn rect(&mut self) -> Option<[i32; 4]> { let t = self.i16()?; let l = self.i16()?; let b = self.i16()?; let r = self.i16()?; Some([l, t, r - l, b - t]) }
-    fn rgb(&mut self) -> Option<u32> { let r = self.u16()? >> 8; let g = self.u16()? >> 8; let b = self.u16()? >> 8; Some((r << 16) | (g << 8) | b) }
+    fn rgb(&mut self) -> Option<u32> { let r = self.u16()? >> 8; let g = self.u16()? >> 8; let b = self.u16()? >> 8; Some((r << 16) | (g << 8) | b) }   // 16 ビットずつの色を 8 ビットずつに
 }
 
-fn hex(c: u32) -> String { format!("#{:06x}", c & 0xFF_FFFF) }
+fn hex(c: u32) -> String { format!("#{:06x}", c & 0xFF_FFFF) }   // 色を #rrggbb に
 
 /// 古い 8 色 (FgColor・BkColor の値)
 fn old_color(v: u32) -> u32 {
@@ -44,16 +44,16 @@ const MAC_ROMAN: [u16; 128] = [
     0x2021, 0xB7, 0x201A, 0x201E, 0x2030, 0xC2, 0xCA, 0xC1, 0xCB, 0xC8, 0xCD, 0xCE, 0xCF, 0xCC, 0xD3, 0xD4,
     0xF8FF, 0xD2, 0xDA, 0xDB, 0xD9, 0x131, 0x2C6, 0x2DC, 0xAF, 0x2D8, 0x2D9, 0x2DA, 0xB8, 0x2DD, 0x2DB, 0x2C7,
 ];
-fn mac_roman(b: &[u8]) -> String {
+fn mac_roman(b: &[u8]) -> String {   // Mac の欧文の文字コードを文字に
     b.iter().map(|&c| if c < 0x80 { c as char } else { char::from_u32(MAC_ROMAN[(c - 0x80) as usize] as u32).unwrap_or('?') }).collect()
 }
-fn esc(o: &mut String, s: &str) {
+fn esc(o: &mut String, s: &str) {   // XML の特別な字を置き換えて足す
     for c in s.chars() {
         match c { '&' => o.push_str("&amp;"), '<' => o.push_str("&lt;"), '>' => o.push_str("&gt;"), '"' => o.push_str("&quot;"),
             c if (c as u32) < 0x20 => {}, c => o.push(c) }
     }
 }
-fn f(v: f64) -> String {
+fn f(v: f64) -> String {   // 数を小数 2 桁までの文字に
     let r = (v * 100.0).round() / 100.0;
     if r == r.trunc() { format!("{}", r as i64) } else { format!("{}", r) }
 }
@@ -95,7 +95,7 @@ pub fn png(w: usize, h: usize, rgba: &[u8]) -> Option<Vec<u8>> {
     chunk(&mut o, b"IEND", &[]);
     Some(o)
 }
-fn b64(o: &mut String, b: &[u8]) {
+fn b64(o: &mut String, b: &[u8]) {   // base64 にして足す
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     for c in b.chunks(3) {
         let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
@@ -142,7 +142,7 @@ struct St {
 }
 
 impl St {
-    fn pattern(&mut self, p: [u8; 8]) -> String {
+    fn pattern(&mut self, p: [u8; 8]) -> String {   // 8 × 8 の模様を塗りの指定にする (全部同じなら色だけ)
         if p.iter().all(|&v| v == 0xFF) { return hex(self.fg); }
         if p.iter().all(|&v| v == 0) { return hex(self.bg); }
         self.ids += 1;
@@ -169,7 +169,7 @@ impl St {
             _ => { let s = match (self.fill_col, self.fill_pat) { (Some(c), _) => hex(c), (None, Some(p)) => self.pattern(p), _ => hex(self.fg) }; format!("fill=\"{}\"", s) }
         }
     }
-    fn draw(&mut self, s: &str) {
+    fn draw(&mut self, s: &str) {   // 切り抜きと原点を付けて SVG に足す
         let c = self.clip.map(|i| format!(" clip-path=\"url(#pc{})\"", i)).unwrap_or_default();
         if self.origin != (0, 0) { let _ = write!(self.body, "<g{} transform=\"translate({} {})\">{}</g>", c, -self.origin.0, -self.origin.1, s); }
         else if c.is_empty() { self.body.push_str(s); }
@@ -298,7 +298,7 @@ fn pixels(r: &mut R, pm: &Pm, packed: bool, bg_clear: Option<u32>) -> Option<Vec
     Some(rgba)
 }
 
-fn bits_op(r: &mut R, st: &mut St, op: u32) -> Option<()> {
+fn bits_op(r: &mut R, st: &mut St, op: u32) -> Option<()> {   // 画像を置く命令を読んで描く
     let pm = pixmap(r, op == 0x9A || op == 0x9B, st.fg, st.bg)?;
     let src = r.rect()?;
     let dst = r.rect()?;
@@ -344,7 +344,7 @@ fn pix_pat(r: &mut R, st: &mut St, op: u32) -> Option<()> {
     Some(())
 }
 
-fn shape(r: &mut R, st: &mut St, op: u32) -> Option<()> {
+fn shape(r: &mut R, st: &mut St, op: u32) -> Option<()> {   // 四角・角丸・楕円・円弧の命令を読んで描く
     let g = ((op >> 4) - 3) as usize;     // 0 四角、1 角丸、2 楕円、3 円弧
     let verb = op & 7;
     let same = op & 8 != 0;
@@ -377,7 +377,7 @@ fn shape(r: &mut R, st: &mut St, op: u32) -> Option<()> {
     Some(())
 }
 
-fn line(st: &mut St, a: (i32, i32), b: (i32, i32)) {
+fn line(st: &mut St, a: (i32, i32), b: (i32, i32)) {   // 線を引く
     if st.pen.0 <= 0 || st.pen.1 <= 0 { return; }
     // ペンは点の右下に垂れる
     let (dx, dy) = (st.pen.0 as f64 / 2.0, st.pen.1 as f64 / 2.0);
@@ -387,7 +387,7 @@ fn line(st: &mut St, a: (i32, i32), b: (i32, i32)) {
     st.draw(&s);
 }
 
-fn text(st: &mut St, t: &[u8]) {
+fn text(st: &mut St, t: &[u8]) {   // 文字を描く
     let s = mac_roman(t);
     let size = if st.size == 0 { 12 } else { st.size };
     let mut o = format!("<text x=\"{}\" y=\"{}\" fill=\"{}\" font-size=\"{}\" font-family=\"", st.tloc.0, st.tloc.1, hex(st.fg), size);
@@ -402,7 +402,7 @@ fn text(st: &mut St, t: &[u8]) {
     st.draw(&o);
 }
 
-fn font_name(id: u32) -> &'static str {
+fn font_name(id: u32) -> &'static str {   // 書体の番号を名前に
     match id { 0 => "Chicago", 1 | 3 => "Geneva", 2 => "New York", 4 => "Monaco", 20 => "Times", 21 => "Helvetica", 22 => "Courier", 23 => "Symbol", _ => "Helvetica" }
 }
 

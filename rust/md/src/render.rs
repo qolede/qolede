@@ -14,7 +14,7 @@ use crate::url::{normalize_link, normalize_link_text, ok_url, rel, validate_link
 const MAX_BLOCK: u32 = 100;
 const MAX_INLINE: u32 = 400;
 
-pub fn options() -> Options<'static> {
+pub fn options() -> Options<'static> {   // comrak の設定 (表・取り消し線など)
     let mut o = Options::default();
     o.extension.table = true;
     o.extension.strikethrough = true;
@@ -31,7 +31,7 @@ pub fn options() -> Options<'static> {
 /// comrak に渡す行き先の確かめ (markdown-it と同じく、整えてから確かめる)
 fn link_ok(u: &str) -> bool { validate_link(&normalize_link(u)) }
 
-pub fn esc(out: &mut String, s: &str) {
+pub fn esc(out: &mut String, s: &str) {   // HTML の特別な字を置き換えて足す
     for c in s.chars() {
         match c { '&' => out.push_str("&amp;"), '<' => out.push_str("&lt;"), '>' => out.push_str("&gt;"), '"' => out.push_str("&quot;"), _ => out.push(c) }
     }
@@ -87,11 +87,11 @@ fn number_notes<'a>(root: N<'a>) -> Fnum {
 type N<'a> = &'a AstNode<'a>;
 
 impl<'s> R<'s> {
-    fn off(&self, line: usize, col: usize) -> usize {
+    fn off(&self, line: usize, col: usize) -> usize {   // 行と桁を、文のバイトの位置にする
         let b = self.lines.get(line.wrapping_sub(1)).copied().unwrap_or(self.src.len());
         (b + col.saturating_sub(1)).min(self.src.len())
     }
-    fn slice(&self, a: usize, e: usize) -> &'s str {
+    fn slice(&self, a: usize, e: usize) -> &'s str {   // 文の a 〜 e を取り出す (字の途中なら切れ目まで動かす)
         let mut a = a.min(self.src.len());
         let mut e = e.min(self.src.len()).max(a);
         while !self.src.is_char_boundary(a) { a -= 1; }
@@ -101,7 +101,7 @@ impl<'s> R<'s> {
     // ブロックの開きの前: 直前が隠れた段落なら改行 (markdown-it の renderToken と同じ)
     fn open(&mut self) { if self.hidden_last { self.out.push('\n'); } self.hidden_last = false; }
 
-    fn blocks<'a>(&mut self, n: N<'a>, tight: bool) {
+    fn blocks<'a>(&mut self, n: N<'a>, tight: bool) {   // 子の塊を順に書く
         for c in n.children() { self.block(c, tight); }
     }
 
@@ -113,7 +113,7 @@ impl<'s> R<'s> {
         self.depth -= 1;
     }
 
-    fn block_in<'a>(&mut self, n: N<'a>, tight: bool) {
+    fn block_in<'a>(&mut self, n: N<'a>, tight: bool) {   // 塊 1 つを書く
         if self.skip == Some(n as *const _ as usize) { self.skip = None; return; }
         let v = n.data().value.clone();
         match v {
@@ -264,7 +264,7 @@ impl<'s> R<'s> {
         self.depth -= 1;
     }
 
-    fn item_in<'a>(&mut self, n: N<'a>, tight: bool) {
+    fn item_in<'a>(&mut self, n: N<'a>, tight: bool) {   // 箇条書きの項目 1 つを書く (チェック付きも)
         let task = task_of(n);
         // comrak はチェックの印だけ (後ろに文が無い・文が次の行) でもチェック付きにするが、markdown-it-task-lists は "[ ] 文" の形だけ。
         // その形でないものは、印を文字として段落の頭に戻す
@@ -340,7 +340,7 @@ impl<'s> R<'s> {
         true
     }
 
-    fn comment_setext<'a>(&self, n: N<'a>) -> Option<(u8, N<'a>)> {
+    fn comment_setext<'a>(&self, n: N<'a>) -> Option<(u8, N<'a>)> {   // 見えない注記の次の行が見出しの下線になる形か
         if !silent(n) { return None; }
         let next = n.next_sibling()?;
         let end = n.data().sourcepos.end.line;
@@ -363,7 +363,7 @@ impl<'s> R<'s> {
         Some((lv, next))
     }
 
-    fn html_block(&mut self, lit: &str) {
+    fn html_block(&mut self, lit: &str) {   // HTML の塊を書く
         let lead = lit.len() - lit.trim_start_matches(' ').len();
         let body = &lit[lead..];
         if let Some(rest) = body.strip_prefix("<!--") {
@@ -384,7 +384,7 @@ impl<'s> R<'s> {
         s.push_str(body);
         self.sub(&s);
     }
-    fn sub(&mut self, text: &str) {
+    fn sub(&mut self, text: &str) {   // 切り出した文を、あらためて Markdown として書く
         self.open();
         let arena = Arena::new();
         let opts = options();
@@ -411,7 +411,7 @@ impl<'s> R<'s> {
         self.core_ok = saved;
     }
 
-    fn inl_children<'a>(&mut self, n: N<'a>, in_link: bool) { let _ = self.inl_children_c(n, in_link, false); }
+    fn inl_children<'a>(&mut self, n: N<'a>, in_link: bool) { let _ = self.inl_children_c(n, in_link, false); }   // 行の中の子を書く
 
     /// 子を書く。carry なら、終わりにある ~ の余り (Raw) を書かずに返す
     /// (markdown-it は ~ の並びの余りを、すぐ後ろに続く </s> の外へ出す)
@@ -423,7 +423,7 @@ impl<'s> R<'s> {
         r
     }
 
-    fn inl_children_in<'a>(&mut self, n: N<'a>, in_link: bool, carry: bool) -> String {
+    fn inl_children_in<'a>(&mut self, n: N<'a>, in_link: bool, carry: bool) -> String {   // 行の中の子を書く (続いた文字はまとめてリンクを探す)
         let mut buf = String::new();   // 続いた文字 (リンクにする所を探すため、まとめてから書く)
         let mut lone = 0usize;          // buf の終わりの ~ の余りのバイト数
         for c in n.children() {
@@ -486,7 +486,7 @@ impl<'s> R<'s> {
         self.flush(&mut buf, in_link);
         k
     }
-    fn flush(&mut self, buf: &mut String, in_link: bool) {
+    fn flush(&mut self, buf: &mut String, in_link: bool) {   // まとめた文字を、リンクを付けて書く
         let after_sp = std::mem::take(&mut self.after_sp);
         if buf.is_empty() { return; }
         if in_link { esc(&mut self.out, buf); buf.clear(); return; }
@@ -505,7 +505,7 @@ impl<'s> R<'s> {
         buf.clear();
     }
 
-    fn link_open(&mut self, href: &str, title: Option<&str>) {
+    fn link_open(&mut self, href: &str, title: Option<&str>) {   // リンクの始まりを書く
         if starts_ci(href, "data:") { self.out.push_str("<span class=\"md-link\">"); return; }
         if !ok_url(href) && rel(href) {
             self.out.push_str("<a href=\"#\" class=\"md-rel\" data-qd-rel=\"");
@@ -529,7 +529,7 @@ impl<'s> R<'s> {
             self.out.push_str("\">");
         }
     }
-    fn link_close(&mut self, href: &str) { self.out.push_str(if starts_ci(href, "data:") { "</span>" } else { "</a>" }); }
+    fn link_close(&mut self, href: &str) { self.out.push_str(if starts_ci(href, "data:") { "</span>" } else { "</a>" }); }   // リンクの終わりを書く
 
     // 行き先が通らないリンク・画像は、文字のまま (ラベルの中身は読む)
     fn literal_link<'a>(&mut self, c: N<'a>, bang: bool, in_link: bool) {
@@ -551,7 +551,7 @@ impl<'s> R<'s> {
         esc(&mut self.out, s);
     }
 
-    fn inline<'a>(&mut self, c: N<'a>, in_link: bool) {
+    fn inline<'a>(&mut self, c: N<'a>, in_link: bool) {   // 行の中の物 1 つを書く
         let v = c.data().value.clone();
         match v {
             NodeValue::SoftBreak => self.out.push('\n'),
@@ -637,7 +637,7 @@ fn task_of<'a>(n: N<'a>) -> Option<bool> {
     Some(t.symbol.is_some())
 }
 
-fn starts_ci(s: &str, p: &str) -> bool { s.len() >= p.len() && s.as_bytes()[..p.len()].eq_ignore_ascii_case(p.as_bytes()) }
+fn starts_ci(s: &str, p: &str) -> bool { s.len() >= p.len() && s.as_bytes()[..p.len()].eq_ignore_ascii_case(p.as_bytes()) }   // p で始まるか (大文字小文字を分けない)
 
 // 画像の代わりの文字 (markdown-it の子のトークンを平文にしたものと同じ)
 fn plain<'a>(n: N<'a>, out: &mut String) {
@@ -655,7 +655,7 @@ fn plain<'a>(n: N<'a>, out: &mut String) {
     }
 }
 
-pub fn line_starts(s: &str) -> Vec<usize> {
+pub fn line_starts(s: &str) -> Vec<usize> {   // 各行の始まりの位置
     let mut v = vec![0];
     for (i, b) in s.bytes().enumerate() { if b == b'\n' { v.push(i + 1); } }
     v

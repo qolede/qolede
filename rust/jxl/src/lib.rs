@@ -94,7 +94,7 @@ pub unsafe extern "C" fn decode_raw(ptr: *mut u8, n: usize, limit: usize) -> i32
     decode_with(ptr, n, limit, false)
 }
 
-unsafe fn decode_with(ptr: *mut u8, n: usize, limit: usize, srgb: bool) -> i32 {
+unsafe fn decode_with(ptr: *mut u8, n: usize, limit: usize, srgb: bool) -> i32 {   // 前の結果を放して復号し、状態の番号を返す
     release();
     let input = Box::from_raw(core::slice::from_raw_parts_mut(ptr, n));
     let r = run(&input, limit, srgb);
