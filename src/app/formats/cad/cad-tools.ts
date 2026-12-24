@@ -85,7 +85,7 @@ export const CadTools = {
     CadTools.syncFrames();
     CadTools.markAt = -1;
     CadTools.syncMarks();   // 【追加 0.1233】
-    setTimeout(() => { if (CadTools.r === r && r.doc) { r.frames(); CadTools.syncFrames(); } }, 0);
+    setTimeout(() => { if (CadTools.r === r && r.doc) { r.frames(); CadTools.syncFrames(); } }, 0);   // 先に図面を出してから図枠を数える
   },
   // ---- 【追加 0.1170】図枠 (formats/cad/cad-frames) ----
   frameAt: -1,

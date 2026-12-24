@@ -202,7 +202,7 @@ pub unsafe extern "C" fn ooxml_theme(tp: *const u16, tn: usize, has: u32) -> i32
 }
 
 // ---- 色 ----
-fn rgb_of(hex: &[u16]) -> [f64; 3] {
+fn rgb_of(hex: &[u16]) -> [f64; 3] {   // #RRGGBB を赤・緑・青の数に
     // parseInt(hex.slice(1), 16) (頭の 16 進の字だけ読む。"#NANNANNAN" [toHex の NaN] は NaN で、ビットの演算で 0 になる)
     let mut n: u32 = 0;
     for &c in hex.get(1..).unwrap_or(&[]) {
@@ -297,7 +297,7 @@ extern "C" {
     fn js_pow(x: f64, y: f64) -> f64;   // JS の Math.pow を呼ぶ (wasm の外の部品)
 }
 fn clamp01(x: f64) -> f64 { jmax(0.0, jmin(1.0, if x.is_finite() { x } else { 0.0 })) }   // 0〜1 に収める (有限でなければ 0)
-fn linear_to_srgb(x: f64) -> f64 { let x = clamp01(x); if x <= 0.0031308 { 12.92 * x } else { 1.055 * unsafe { js_pow(x, 1.0 / 2.4) } - 0.055 } }
+fn linear_to_srgb(x: f64) -> f64 { let x = clamp01(x); if x <= 0.0031308 { 12.92 * x } else { 1.055 * unsafe { js_pow(x, 1.0 / 2.4) } - 0.055 } }   // 線形の明るさ (0〜1) を sRGB に
 /// hslMod (k: 0 色相・1 彩度・2 明度)
 fn hsl_mod(hex: &[u16], k: usize, f: impl Fn(f64) -> f64) -> S {
     let [r, g, b] = rgb_of(hex);

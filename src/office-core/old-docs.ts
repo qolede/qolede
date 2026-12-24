@@ -1,6 +1,6 @@
 // =================================================================================================
-// 【追加 0.11921】古い一太郎 (Ver.2〜6) の文書と Lotus 1-2-3 のワークシートを開く口。作者の依頼 (2026-12-24)。
-// 読むのは rust/kernels (taro_old.rs・lotus.rs。形式の説明・出どころもそちら)。ここは結果 (JSON) を、一太郎文書の模型 (JtdModel) と
+// 【追加 0.11921】古い一太郎 (Ver.2〜6) の文書、Lotus 1-2-3 のワークシート、三四郎の表 (.jsd・.jst・.jac、0.11991〜) を開く口。作者の依頼 (2026-12-24)。
+// 読むのは rust/kernels (taro_old.rs・lotus.rs・jsd.rs・jac.rs。形式の説明・出どころもそちら)。ここは結果 (JSON) を、一太郎文書の模型 (JtdModel) と
 // ブックの模型 (XlWorkbook) の物にするだけ。描くのは今の一太郎 (jtd-layout) と表 (sheet-view)。
 // 一太郎 7 (.jfw・.jvw) は一太郎 8 以降と同じ複合文書なので、ここは通らず jtd-read で読む。
 // =================================================================================================
@@ -25,10 +25,10 @@ interface RawLotus {
   sheets: { name: string; defw: number; cols: [number, number][]; hidden: number[]; heights: [number, number][]; cells: [number, number, number, number | string | null | false][] }[];
 }
 
-/** 一太郎 Ver.4〜6 (先頭が「DOC\0」) と Ver.2・3 (.jxw) の文書を読む。ctl は Ver.2・3 の用紙の設定のファイル (同じ名前の .ctl。無ければ既定の用紙)。
+/** 一太郎 Ver.4〜6 (先頭が「DOC\0」) と Ver.2・3 (.jxw) の文書を読む。ctl は Ver.2・3 の用紙の設定のファイル (同じ名前の .ctl。無ければ、いちばん長い行に合わせた A4)。
  *  古い拡張子なのにどの形でもなければ、文字として続いている所を拾う (salvaged。順番や余分な文字を確かめられないので、呼ぶ側が知らせを添える) */
 export function readOldTaro(bytes: Uint8Array, name = '', ctl: Uint8Array | null = null): { model: JtdModel; title: string; salvaged: boolean } {
-  const run = (mode: number) => withKernels((k, put) => {
+  const run = (mode: number) => withKernels((k, put) => {   // 部品で読む (mode 0 = 先頭が「DOC」の文書 (Ver.4〜6)、1 = それ以外 (Ver.2・3))
     const d = put(bytes), c = put(ctl || new Uint8Array(0)), rc = k.taro_old(d.ptr, d.len, c.ptr, c.len, mode);
     return { rc, r: rc === 0 ? JSON.parse(utf8.decode(takeResult(k))) as RawTaro : null };
   });
@@ -90,7 +90,7 @@ const columnsOf = (s: string) => { let n = 0; for (const c of s) n += /[ -~｡-�
 /** 段落 1 つ。\n は一太郎が折り返した所。1 行の字数 (chars 桁) に入らない行のある段落 (折り返しの印を持たない文書がある) は、印を使わず Qolédé が折り返す */
 function para(t: RawText, pageBreakBefore = false, chars = Infinity): JtdxPara {
   const free = textOf(t).split('\n').some(x => columnsOf(x.trimEnd()) > chars + 4);   // 4 桁までは行の終わりの句読点のはみ出し
-  const runs = (typeof t === 'string' ? [[t, 0, 0, 0] as const] : t).flatMap(([text, sizePt, flags, line]) => {
+  const runs = (typeof t === 'string' ? [[t, 0, 0, 0] as const] : t).flatMap(([text, sizePt, flags, line]) => {   // 見た目つきの文字を、段落の文字の並びに
     const style: JtdxCharStyle = {};
     if (sizePt) style.sizePt = sizePt;
     if (flags & 3) style.scaleX = flags & 1 ? 50 : 200;
@@ -105,7 +105,7 @@ function para(t: RawText, pageBreakBefore = false, chars = Infinity): JtdxPara {
   return { type: 'paragraph', align: 'left', indent: null, feed: null, pageBreakBefore, runs, ...(free ? { free } : {}) };
 }
 const PIN = /[\u{F0000}-\u{F0FFF}]/gu, PIN_ONE = /^[\u{F0000}-\u{F0FFF}]$/u;   // 【追加 0.12001】図の目印 (taro_old.rs が本文に入れる)
-const pinOf = (s: string) => (s.codePointAt(0) || 0) - 0xF0000;
+const pinOf = (s: string) => (s.codePointAt(0) || 0) - 0xF0000;   // 目印の文字から図の番号
 const textOf = (t: RawText) => (typeof t === 'string' ? t : t.map(x => x[0]).join('')).replace(PIN, '');   // 見た目を除いた文字
 
 /** Lotus 1-2-3 のファイルか (先頭の記録の長さと版だけを見る) */
@@ -154,7 +154,7 @@ function bookOf(r: RawLotus, about: Pick<XlWorkbook, 'format' | 'fitGeneral' | '
 const align = (n: number): XlAlign | null => n ? { h: n === 2 ? 'right' : n === 3 ? 'center' : 'left', v: null, wrap: false, indent: 0, rot: 0, shrink: false } : null;   // セルの横のそろえ (0 は指定なし)
 // 【追加 0.11961】セルの罫線。線の番号は 1 細線、2 二重線、3 太線、4・5 点線、6〜 破線・鎖線
 function borderOf([l, r, t, b]: number[]): XlBorder {
-  const side = (n: number): XlBorderSide | null => n ? { style: ['thin', 'double', 'medium', 'dotted', 'dotted'][n - 1] || 'dashed', color: '#000000' } : null;
+  const side = (n: number): XlBorderSide | null => n ? { style: ['thin', 'double', 'medium', 'dotted', 'dotted'][n - 1] || 'dashed', color: '#000000' } : null;   // 線の種類の番号を罫線に (0 = 線なし)
   return { l: side(l), r: side(r), t: side(t), b: side(b) };
 }
 // シート 1 枚の物を作る (番号は 0 始まりから 1 始まりに)
@@ -231,7 +231,7 @@ function jsdSheet(s: RawJsd['sheets'][number], fonts: XlFont[], k: number): XlSh
   sheet.defRowHt = s.defh;
   // 高さ・隠した行は続いた範囲で書いてある。値のある行はその行に、ほかは範囲のまま (rowRuns) 渡す
   const runs: NonNullable<XlSheet['rowRuns']> = [];
-  const apply = (a: number, z: number, ht: number | null, hide: boolean) => {
+  const apply = (a: number, z: number, ht: number | null, hide: boolean) => {   // a〜z 行目 (0 始まり) の高さ・隠すを、範囲と値のある行の両方に付ける
     runs.push({ r1: a + 1, r2: z + 1, ht, hidden: hide });
     for (const [n, row] of sheet.rows) if (n > a && n <= z + 1) { if (ht !== null) row.ht = ht; if (hide) row.hidden = true; }
   };

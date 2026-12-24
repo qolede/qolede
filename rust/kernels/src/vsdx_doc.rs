@@ -34,7 +34,7 @@ fn int_or_null(v: Option<&[u16]>) -> Option<f64> {
 fn jn(o: &mut String, v: f64) { if v == 0.0 && v.is_sign_negative() { o.push_str("-0"); } else { o.push_str(&js_num_str(v)); } }   // 数を JSON に足す (-0 は -0 のまま)
 fn jon(o: &mut String, v: Option<f64>) { match v { Some(x) => jn(o, x), None => o.push_str("null") } }   // 数か null を JSON に足す
 fn js(o: &mut String, s: &[u16]) { json_str(o, s); }   // 文字を JSON の引用符つきで足す
-fn jos(o: &mut String, s: Option<&[u16]>) { match s { Some(x) => js(o, x), None => o.push_str("null") } }
+fn jos(o: &mut String, s: Option<&[u16]>) { match s { Some(x) => js(o, x), None => o.push_str("null") } }   // 文字か null を JSON に足す
 /// a || b (空の文字は偽)
 fn or<'a>(a: Option<&'a [u16]>, b: Option<&'a [u16]>) -> Option<&'a [u16]> { match a { Some(x) if !x.is_empty() => Some(x), _ => b } }
 fn truthy(a: Option<&[u16]>) -> Option<&[u16]> { a.filter(|x| !x.is_empty()) }   // 属性が空でなければそのまま、空なら None
@@ -216,7 +216,7 @@ fn desc(d: &Doc, e: Option<usize>, name: &str, self_too: bool, out: &mut Vec<usi
 }
 fn all_of(d: &Doc, e: Option<usize>, name: &str, self_too: bool) -> Vec<usize> { let mut v = Vec::new(); desc(d, e, name, self_too, &mut v); v }   // e の子孫 (self_too なら e も) のうち名前 name のものすべて
 fn first_of(d: &Doc, e: Option<usize>, name: &str, self_too: bool) -> Option<usize> { all_of(d, e, name, self_too).first().copied() }   // e の子孫のうち名前 name の最初のもの
-fn child_of(d: &Doc, e: usize, names: &[&str]) -> Option<usize> { kids(d, Some(e), None).into_iter().find(|&c| names.iter().any(|n| eq(&d.els[c].local, n))) }
+fn child_of(d: &Doc, e: usize, names: &[&str]) -> Option<usize> { kids(d, Some(e), None).into_iter().find(|&c| names.iter().any(|n| eq(&d.els[c].local, n))) }   // 直下の子のうち、名前が names のどれかの最初のもの
 /// String.prototype.toUpperCase (サロゲートの片割れはそのまま)
 fn js_upper(s: &[u16]) -> S {
     let mut out = Vec::with_capacity(s.len());

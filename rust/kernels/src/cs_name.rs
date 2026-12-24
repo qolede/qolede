@@ -10,7 +10,7 @@ use crate::{text_clear, text_push_u16, OUT_F64};
 const ROMAN: [&str; 19] = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX"];
 
 pub(crate) fn utf16_str(u: &[u16]) -> String { char::decode_utf16(u.iter().copied()).map(|r| r.unwrap_or('\u{FFFD}')).collect() }   // UTF-16 の列を文字列にする (壊れた並びは U+FFFD)
-pub(crate) fn nfkc(s: &str) -> Vec<char> { s.nfkc().collect() }
+pub(crate) fn nfkc(s: &str) -> Vec<char> { s.nfkc().collect() }   // NFKC にそろえた文字の並び
 /// s[i..] が w (ASCII) と大文字・小文字を問わず同じか
 pub(crate) fn ci_at(s: &[char], i: usize, w: &str) -> bool {
     let w = w.as_bytes();
@@ -28,7 +28,7 @@ pub(crate) fn from_roman(r: &[char]) -> Option<f64> {   // ローマ数字を数
     let u: String = r.iter().map(|c| c.to_ascii_uppercase()).collect();
     ROMAN.iter().position(|x| *x == u).map(|p| (p + 1) as f64)
 }
-fn digits_num(d: &[char]) -> f64 { let t: String = d.iter().collect(); t.parse::<f64>().unwrap_or(f64::NAN) }
+fn digits_num(d: &[char]) -> f64 { let t: String = d.iter().collect(); t.parse::<f64>().unwrap_or(f64::NAN) }   // 数字の並びを数に (読めなければ NaN)
 /// num(t): 数字だけなら Number、でなければローマ数字の番号
 fn num(t: &[char]) -> Option<f64> { if !t.is_empty() && t.iter().all(|c| c.is_ascii_digit()) { Some(digits_num(t)) } else { from_roman(t) } }
 
@@ -210,7 +210,7 @@ fn u_skip(t: &[u16], mut i: usize) -> usize { while i < t.len() && uws(t[i]) { i
 fn uword(u: u16) -> bool { u < 128 && is_word(u as u8 as char) }   // ASCII の英数字か下線か
 fn u_is(t: &[u16], i: usize, c: u8) -> bool { t.get(i) == Some(&(c as u16)) }   // t の位置 i が ASCII の字 c か
 fn u16s(s: &str) -> Vec<u16> { s.encode_utf16().collect() }   // 文字列を UTF-16 の列にする
-fn u_has(t: &[u16], w: &str) -> bool { let w = u16s(w); t.windows(w.len()).any(|x| x == &w[..]) }
+fn u_has(t: &[u16], w: &str) -> bool { let w = u16s(w); t.windows(w.len()).any(|x| x == &w[..]) }   // t の中に w があるか
 /// Number(s) (s は JS の空白を除いてから。ASCII でない字があれば NaN)
 fn u_number(t: &[u16]) -> f64 {
     let t = utrim(t);
@@ -349,7 +349,7 @@ fn zone_from_xml_params(body: &[u16]) -> f64 {
 }
 /// 見分けた座標系: 種類 (0 平面直角・1 経緯度・2 重ねない・3 ほか)、系、ラベル、重ねない訳
 type Cs = (u32, f64, Vec<u16>, Vec<u16>);
-fn cs_no(label: Vec<u16>) -> Cs { (2, 0.0, label, u16s(TOKYO_WHY)) }
+fn cs_no(label: Vec<u16>) -> Cs { (2, 0.0, label, u16s(TOKYO_WHY)) }   // 地図に重ねない座標系 (旧日本測地系) の答え
 /// CadGeo.csXml
 fn cs_xml(x: &[u16]) -> Cs {
     let pm = cs_block(x);
@@ -481,7 +481,7 @@ fn offset(lat0: f64, lon0: f64, n: f64, e: f64) -> (f64, f64) {
     (lat0 + n / m / RAD, lon0 + e / (nn * unsafe { js_cos(lat0 * RAD) }) / RAD)
 }
 #[no_mangle]
-pub extern "C" fn cad_geo_offset(lat0: f64, lon0: f64, n: f64, e: f64) -> f64 { let (a, b) = offset(lat0, lon0, n, e); unsafe { OUT1 = b; } a }
+pub extern "C" fn cad_geo_offset(lat0: f64, lon0: f64, n: f64, e: f64) -> f64 { let (a, b) = offset(lat0, lon0, n, e); unsafe { OUT1 = b; } a }   // 基準の点から北へ n・東へ e (m) 離れた点の緯度 (経度は OUT1)
 /// transform の conv: 図面の点 (x, y) → 緯度 (重ねられなければ NaN)、経度は cad_geo_out1。
 /// mode 1 は平面直角 (r0 = 原点の Y 東、r1 = X 北、系 zone)、mode 2 は接平面 (r0 = 緯度、r1 = 経度)。
 /// 北の向き (nx, ny)・縮尺 k・図面の基準の点 (dx0, dy0)

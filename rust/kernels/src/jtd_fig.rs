@@ -34,7 +34,7 @@ impl B<'_> {
     pub(crate) fn le16(&self, o: i64) -> Option<i64> { if self.ok(o, 2) { let p = o as usize; Some(self.0[p] as i64 | ((self.0[p + 1] as i64) << 8)) } else { None } }   // 位置 o の符号なし 16 ビット (リトルエンディアン)
     pub(crate) fn bei(&self, o: i64) -> Option<i64> { if self.ok(o, 4) { let p = o as usize; Some(i32::from_be_bytes([self.0[p], self.0[p + 1], self.0[p + 2], self.0[p + 3]]) as i64) } else { None } }   // 位置 o の符号つき 32 ビット (ビッグエンディアン)
     fn lei(&self, o: i64) -> Option<i64> { if self.ok(o, 4) { let p = o as usize; Some(i32::from_le_bytes([self.0[p], self.0[p + 1], self.0[p + 2], self.0[p + 3]]) as i64) } else { None } }   // 位置 o の符号つき 32 ビット (リトルエンディアン)
-    fn at(&self, o: i64) -> i64 { if o >= 0 && (o as usize) < self.0.len() { self.0[o as usize] as i64 } else { 0 } }
+    fn at(&self, o: i64) -> i64 { if o >= 0 && (o as usize) < self.0.len() { self.0[o as usize] as i64 } else { 0 } }   // 位置 o の 1 バイト (範囲の外は 0)
     /// 00 BB GG RR の色。読めなければ黒
     fn bgr(&self, o: i64) -> String {
         if o + 4 <= self.0.len() as i64 { let p = o as usize; format!("#{:02x}{:02x}{:02x}", self.0[p + 3], self.0[p + 2], self.0[p + 1]) } else { "#000000".to_string() }
@@ -47,7 +47,7 @@ fn clamp(v: i64, lo: i64, hi: i64) -> i64 { hi.min(lo.max(v)) }   // v を lo〜
 pub(crate) struct Out<'a> { pub(crate) s: String, pub(crate) cmds: i64, pub(crate) ids: i64, bm: &'a [u8], pub(crate) lim: Lim, hana: bool }
 impl<'a> Out<'a> {
     pub(crate) fn hanako(bm: &'a [u8], lim: Lim) -> Out<'a> { Out { s: String::new(), cmds: 0, ids: 0, bm, lim, hana: true } }   // 花子の図面 1 枚ぶんの出力
-    pub(crate) fn full(&self) -> bool { self.cmds > self.lim.cmds || self.s.len() > self.lim.chars } }
+    pub(crate) fn full(&self) -> bool { self.cmds > self.lim.cmds || self.s.len() > self.lim.chars } }   // 命令の数か文字の数が上限を超えたか
 
 /// テクスチャの絵 (24 ビット、RGB の順) を BMP にする。figure.rs は PNG にするが、Qolédé には PNG を書く部品が無いので BMP で埋め込む
 fn texture_bmp(p: &[u8], pixels: i64) -> Option<(i64, i64, Vec<u8>)> {

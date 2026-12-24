@@ -20,7 +20,7 @@ static mut UNPACK: (usize, usize, usize) = (0, 0, 0);   // 戻している途中
 #[allow(static_mut_refs)]
 fn file() -> &'static [u8] { unsafe { &FILE } }   // 読み込んだファイルの写し (FILE)
 #[allow(static_mut_refs)]
-fn body() -> &'static mut Vec<u8> { unsafe { &mut BODY } }
+fn body() -> &'static mut Vec<u8> { unsafe { &mut BODY } }   // 読んでいる本体のバイト
 /// 【追加 0.10941】戻した本体と dcz_tables の結果 (dcz_layout.rs)
 #[allow(static_mut_refs)]
 pub(crate) fn body_and_tables() -> (&'static [u8], &'static [u32]) { unsafe { (&BODY, &TAB) } }
@@ -250,7 +250,7 @@ pub unsafe extern "C" fn dcz_find(data: *const u8, len: usize, kind: u32, end: f
 }
 
 // ---- 本体の後ろの画像 (DczReader.images・oleImages) ----
-fn is_wmf(s: &[u8], k: usize) -> bool { s[k] == 1 && s[k + 1] == 0 && s[k + 2] == 9 && s[k + 3] == 0 && s[k + 4] == 0 && s[k + 5] == 3 }
+fn is_wmf(s: &[u8], k: usize) -> bool { s[k] == 1 && s[k + 1] == 0 && s[k + 2] == 9 && s[k + 3] == 0 && s[k + 4] == 0 && s[k + 5] == 3 }   // 位置 k が WMF の見出し (種類 1・長さ 9・版 0x300) か
 fn alnum(c: u8) -> bool { c.is_ascii_digit() || c.is_ascii_uppercase() || c.is_ascii_lowercase() || c == 0x5f }   // 英数字か下線か
 fn is_ole_class_name(s: &[u8], end: i64) -> bool {   // end の手前が OLE のクラス名 (英数字と下線の 64 字まで) の形か
     for len in 1..=64i64 {
@@ -264,7 +264,7 @@ fn is_ole_class_name(s: &[u8], end: i64) -> bool {   // end の手前が OLE の
     }
     false
 }
-fn alnum_at(s: &[u8], i: i64) -> bool { let c = at(s, i); c >= 0 && alnum(c as u8) }
+fn alnum_at(s: &[u8], i: i64) -> bool { let c = at(s, i); c >= 0 && alnum(c as u8) }   // 位置 i が英数字か (範囲の外は偽)
 /// 【DczReader.images】本体の後ろの JPEG と WMF。結果は 1 件 5 つの u32 (種類 0 = JPEG・1 = WMF、始まり、長さ、幅、高さ)、位置の順に max 件まで
 #[no_mangle]
 pub unsafe extern "C" fn dcz_images(data: *const u8, len: usize, from: f64, max: usize) -> u32 {
@@ -740,7 +740,7 @@ pub unsafe extern "C" fn dcz_thumb(data: *const u8, len: usize, at: usize, w: us
 // ---- 縮小画像との見比べ (dcz-paper) ----
 #[inline] fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) } }   // JS の Math.max (NaN があれば NaN)
 #[inline] fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else { a.min(b) } }
-fn mask(rgba: &[u8], n: usize) -> Vec<u8> {
+fn mask(rgba: &[u8], n: usize) -> Vec<u8> {   // 下地 (いちばん多い色) と違う画素を 1 にした並び (RGB の差の合計が 40 を超えるもの)
     // いちばん多い色 (同じ数なら先に出た色。JS の Map の順)
     let mut idx: std::collections::HashMap<u32, usize> = std::collections::HashMap::new();
     let mut cnt: Vec<(u32, u32)> = Vec::new();

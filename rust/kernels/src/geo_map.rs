@@ -18,14 +18,14 @@ const GML32: &str = "http://www.opengis.net/gml/3.2";
 const PI: f64 = std::f64::consts::PI;
 
 fn u(s: &str) -> Vec<u16> { s.encode_utf16().collect() }   // &str を UTF-16 の列にする
-fn ci(c: u16, a: u8) -> bool { c < 128 && (c as u8).eq_ignore_ascii_case(&a) }
+fn ci(c: u16, a: u8) -> bool { c < 128 && (c as u8).eq_ignore_ascii_case(&a) }   // 大小の字を問わず ASCII の a か
 /// s[i..] が w (英字は大小を問わない) で始まるか
 fn ci_at(s: &[u16], i: usize, w: &str) -> bool { i + w.len() <= s.len() && w.bytes().enumerate().all(|(k, b)| ci(s[i + k], b)) }
 fn at(s: &[u16], i: usize, w: &str) -> bool { let w = u(w); i + w.len() <= s.len() && s[i..i + w.len()] == w[..] }   // s の位置 i が w と一致するか
 fn ci_has(s: &[u16], w: &str) -> bool { (0..=s.len()).any(|i| ci_at(s, i, w)) }   // s の中に w が (大文字小文字を区別せず) あるか
 fn dig(c: u16) -> bool { (0x30..=0x39).contains(&c) }   // ASCII の数字か
 fn word(c: u16) -> bool { dig(c) || (0x41..=0x5A).contains(&c) || (0x61..=0x7A).contains(&c) || c == 0x5F }   // 英数字か下線か
-fn run(s: &[u16], i: usize, f: impl Fn(u16) -> bool) -> usize { let mut j = i; while j < s.len() && f(s[j]) { j += 1; } j }
+fn run(s: &[u16], i: usize, f: impl Fn(u16) -> bool) -> usize { let mut j = i; while j < s.len() && f(s[j]) { j += 1; } j }   // 位置 i から f に合う字が続く終わり
 /// 数を JS の toLocaleString('ja-JP') に (0 以上の整数)
 fn loc(n: usize) -> String {
     let d = n.to_string();
@@ -35,7 +35,7 @@ fn loc(n: usize) -> String {
 }
 
 // ---- 座標系の名前 -------------------------------------------------------------------------------
-fn nfkc16(s: &[u16]) -> Vec<u16> { nfkc(&utf16_str(s)).into_iter().collect::<String>().encode_utf16().collect() }
+fn nfkc16(s: &[u16]) -> Vec<u16> { nfkc(&utf16_str(s)).into_iter().collect::<String>().encode_utf16().collect() }   // NFKC にそろえる (UTF-16)
 /// /EPSG(?:\/\d+\/|:[\d.]+:|[^0-9]{0,12})(\d{4,5})\b/i の頭の後ろ (EPSG の後ろの位置 i) から、番号の始まりの候補
 fn epsg_after(s: &[u16], i: usize) -> Vec<usize> {
     let mut c = Vec::new();
@@ -177,7 +177,7 @@ impl W {
             }
         }
     }
-    fn notes(&mut self, n: &[String]) { self.raw("\"notes\":["); for (i, x) in n.iter().enumerate() { if i > 0 { self.raw(","); } self.s(&u(x)); } self.raw("]"); }
+    fn notes(&mut self, n: &[String]) { self.raw("\"notes\":["); for (i, x) in n.iter().enumerate() { if i > 0 { self.raw(","); } self.s(&u(x)); } self.raw("]"); }   // 注意書きの並びを "notes":[…] で足す
     /// 属性 (鍵と値の文字。__proto__ は JS の代入が何もしないので書かない。同じ鍵は JSON.parse が先の場所・後の値にする)
     fn props(&mut self, p: &[(Vec<u16>, Vec<u16>)]) {
         self.raw("{");
@@ -227,7 +227,7 @@ impl<'a> X<'a> {
     fn parent(&self, e: usize) -> Option<usize> { self.d.els[e].parent }   // 要素 e の親
     fn children(&self, e: usize) -> Vec<usize> { self.d.kids(Some(e), None) }   // 要素 e の子の要素
     fn kids(&self, e: usize, n: &str) -> Vec<usize> { self.d.kids(Some(e), Some(n)) }   // 要素 e の子のうち名前 n のもの
-    fn kid(&self, e: usize, n: &str) -> Option<usize> { self.d.kid(Some(e), n) }
+    fn kid(&self, e: usize, n: &str) -> Option<usize> { self.d.kid(Some(e), n) }   // 要素 e の直下の子 n
     /// 子孫 (自分は含まない。文書の順)
     fn desc(&self, e: usize) -> &[usize] { &self.order[self.pos[e] + 1..self.end[e]] }
     /// 文書の全部の要素
@@ -241,7 +241,7 @@ impl<'a> X<'a> {
     fn attr(&self, e: usize, q: &str) -> Option<&[u16]> { self.d.attr(e, &u(q)) }   // 要素 e の属性 q の値
     fn attr_nz(&self, e: usize, q: &str) -> Option<&[u16]> { self.attr(e, q).filter(|v| !v.is_empty()) }   // 要素 e の属性 q の値 (空なら None)
 }
-fn zero_or_false(t: &[u16]) -> bool { let t = trim(t); eq(t, "0") || (t.len() == 5 && ci_at(t, 0, "false")) }
+fn zero_or_false(t: &[u16]) -> bool { let t = trim(t); eq(t, "0") || (t.len() == 5 && ci_at(t, 0, "false")) }   // 0 か false か (前後の空白は除く)
 /// JS の s.split(/\s+/)
 fn split_ws(t: &[u16]) -> Vec<&[u16]> {
     let mut out = Vec::new();
@@ -285,7 +285,7 @@ fn kml_coords(x: &X, e: Option<usize>) -> Vec<P> {
     }
     out
 }
-fn ok_lon_lat(p: &P) -> bool { p[0].is_finite() && p[1].is_finite() && p[0].abs() <= 180.0 && p[1].abs() <= 90.0 }
+fn ok_lon_lat(p: &P) -> bool { p[0].is_finite() && p[1].is_finite() && p[0].abs() <= 180.0 && p[1].abs() <= 90.0 }   // 経度・緯度の範囲の中の有限の数か
 /// LatLonBox の 4 隅 (overlayCorners)
 pub(crate) fn overlay_corners(n: f64, s: f64, e: f64, w: f64, rot: f64) -> [P; 4] {
     let (cx, cy) = ((e + w) / 2.0, (n + s) / 2.0);
@@ -666,8 +666,8 @@ fn json_note(nt: &str, unknown: &[Vec<u16>]) -> String {
 }
 
 // ---- TopoJSON -----------------------------------------------------------------------------------
-fn is_arr(v: &V) -> bool { matches!(v, V::A(_)) }
-fn num_of(v: &V) -> Option<f64> { if let V::D(x) = v { Some(*x) } else { None } }
+fn is_arr(v: &V) -> bool { matches!(v, V::A(_)) }   // 配列か
+fn num_of(v: &V) -> Option<f64> { if let V::D(x) = v { Some(*x) } else { None } }   // 数ならその値
 /// JS の値を JSON に (JSON.parse で同じ物に戻る。±Infinity は 1e999)
 fn val_json(js: &Js, w: &mut W, v: &V, depth: u32) {
     match v {

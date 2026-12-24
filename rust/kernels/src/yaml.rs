@@ -52,8 +52,8 @@ fn key_of(v: &Val) -> Result<String, &'static str> {
 }
 
 // ---- Core Schema の字の値 (js-yaml の int_core・float_core・null_core・bool_core) ----
-fn is_dec(s: &[u8]) -> bool { !s.is_empty() && s.iter().all(u8::is_ascii_digit) }
-fn radix_digits(s: &[u8], r: u32) -> bool { !s.is_empty() && s.iter().all(|&c| (c as char).to_digit(r).is_some()) }
+fn is_dec(s: &[u8]) -> bool { !s.is_empty() && s.iter().all(u8::is_ascii_digit) }   // 数字だけか (空は偽)
+fn radix_digits(s: &[u8], r: u32) -> bool { !s.is_empty() && s.iter().all(|&c| (c as char).to_digit(r).is_some()) }   // 基数 r の数字だけか (空は偽)
 /// parseInt(字, 基数) (字は基数の数字だけ。2・8・16 は jsnum の 0x などの読みと同じ丸め)
 fn parse_radix(d: &[u8], r: u32) -> f64 {
     if r == 10 { return crate::jsnum::js_parse_int(d); }
@@ -206,7 +206,7 @@ impl B {
         }
         let _ = f.id;
     }
-    fn scalar(&mut self, v: &str, style: ScalarStyle, anchor: usize, tag: Option<&Tag>) {
+    fn scalar(&mut self, v: &str, style: ScalarStyle, anchor: usize, tag: Option<&Tag>) {   // 字の節 1 つを値にして、今の並び・対応表に入れる
         // 空の節 (「k:」の値など、字もタグも別名の印も無いもの) は js-yaml では節を読まないので深さに数えない
         // 対応表の鍵の字も数えない (js-yaml は鍵を節として読まない)
         let empty = v.is_empty() && style == ScalarStyle::Plain && tag.is_none() && anchor == 0;

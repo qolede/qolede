@@ -51,7 +51,7 @@ export class DiffRun {
     this.op = place(out);
     k.cmp_begin(pp, this.op, sp, org[0], org[1], org[2], maxDist);
   }
-  step(i0: number, i1: number) {
+  step(i0: number, i1: number) {   // i0 から i1 の前までの点を計算する (部品が止まったら、相手の側の部品も捨てる)
     if (!this.k || i1 <= i0) return;
     try { this.k.cmp_step(this.kind, i0, i1); } catch (e) { this.k = null; this.ref.dropKernel(); throw e; }
   }
@@ -62,8 +62,8 @@ export class DiffRun {
 }
 /** 面との差・相手の升の高さとの差・最も近い点との距離の計算を始める */
 export const surfaceDiffRun = (pos: Float32Array, org: number[], idx: TinIndex, flip: boolean, out: Float32Array, order?: Uint32Array) => new DiffRun(idx, flip ? DIFF_SURFACE_FLIP : DIFF_SURFACE, pos, org, out, order);
-export const cloudDiffRun = (pos: Float32Array, org: number[], ref: HeightGrid, out: Float32Array) => new DiffRun(ref, DIFF_GRID, pos, org, out);
-export const c2cRun = (pos: Float32Array, org: number[], ref: NearIndex, maxDist: number, out: Float32Array, order?: Uint32Array) => new DiffRun(ref, DIFF_NEAREST, pos, org, out, order, maxDist);
+export const cloudDiffRun = (pos: Float32Array, org: number[], ref: HeightGrid, out: Float32Array) => new DiffRun(ref, DIFF_GRID, pos, org, out);   // 点と升の高さとの差の計算を始める
+export const c2cRun = (pos: Float32Array, org: number[], ref: NearIndex, maxDist: number, out: Float32Array, order?: Uint32Array) => new DiffRun(ref, DIFF_NEAREST, pos, org, out, order, maxDist);   // 最も近い点との距離の計算を始める (maxDist まで)
 
 /** 【追加 0.11251】型付き配列のバイト (部品に置く) */
 const rawBytes = (a: ArrayBufferView) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);

@@ -153,7 +153,7 @@ const AREA: f64 = 2.0;
 /// 形の並び。上限を超えたら cut を立てて捨て、数でない値を含む形は捨てる
 struct Pieces { d: Vec<f64>, ent: Vec<f64>, n: usize, max: usize, cut: bool }
 impl Pieces {
-    fn push(&mut self, e: f64, v: [f64; 8]) {
+    fn push(&mut self, e: f64, v: [f64; 8]) {   // 形 1 つを足す (上限を超えたら捨てて印を付ける。座標が数でない形は捨てる)
         if self.n >= self.max { self.cut = true; return; }
         if !v[1..6].iter().all(|x| x.is_finite()) { return; }
         self.d.extend(v); self.ent.push(e); self.n += 1;

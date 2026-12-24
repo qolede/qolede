@@ -17,7 +17,7 @@ static mut SESS: Option<HashMap<u32, Sess>> = None;
 static mut NEXT: u32 = 1;
 #[allow(static_mut_refs)]
 fn sessions() -> &'static mut HashMap<u32, Sess> { unsafe { SESS.get_or_insert_with(HashMap::new) } }   // 読み取り中の作業 (Sess) の表を返す
-unsafe fn u16s<'a>(p: *const u16, n: usize) -> &'a [u16] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }
+unsafe fn u16s<'a>(p: *const u16, n: usize) -> &'a [u16] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // 呼び手が渡した UTF-16 の並び (0 個なら空)
 /// 長さ (u32) を前に付けて並べた UTF-16 の字を切り出す
 fn unpack(b: &[u16]) -> Vec<&[u16]> {
     let mut out = Vec::new();
@@ -31,7 +31,7 @@ fn unpack(b: &[u16]) -> Vec<&[u16]> {
     }
     out
 }
-fn word(c: u16) -> bool { (0x30..=0x39).contains(&c) || (0x41..=0x5A).contains(&c) || (0x61..=0x7A).contains(&c) || c == 0x5F }
+fn word(c: u16) -> bool { (0x30..=0x39).contains(&c) || (0x41..=0x5A).contains(&c) || (0x61..=0x7A).contains(&c) || c == 0x5F }   // 英数字か _ か (正規表現の \w)
 /// 大文字・小文字を ASCII だけ同じと見て s で始まるか (JS の u の無い /i)
 fn ci_at(t: &[u16], i: usize, s: &str) -> bool { i + s.len() <= t.len() && t[i..i + s.len()].iter().zip(s.bytes()).all(|(&c, b)| c < 0x80 && (c as u8).to_ascii_lowercase() == b.to_ascii_lowercase()) }
 
@@ -162,7 +162,7 @@ fn skim_unused(t: &[u16], names: &HashSet<S>) -> Option<S> {
 fn contains(t: &[u16], s: &str) -> bool { find(t, &w(s), 0).is_some() }   // t の中に文字列 s があるか
 fn segs(path: &[u16]) -> Vec<&[u16]> { path.split(|&c| c == 0x2F).filter(|s| !s.is_empty()).collect() }   // パスを / で区切った空でない部分の並び
 fn join(v: &[&[u16]]) -> S { let mut o = S::new(); for (i, s) in v.iter().enumerate() { if i > 0 { o.push(0x2F); } o.extend_from_slice(s); } o }   // 部分の並びを / でつなぐ
-fn is_index(name: &[u16]) -> bool { ci_at(name, 0, "INDEX_") }
+fn is_index(name: &[u16]) -> bool { ci_at(name, 0, "INDEX_") }   // INDEX_ で始まる名前か (大小の字を問わない)
 /// xmlPlaceKept: INDEX_、まだ XML を読めていないフォルダ、成果品のいちばん上の段、フォルダと同じ名前の XML
 fn place_kept(path: &[u16], name: &[u16], seen: &HashSet<S>) -> bool {
     if is_index(name) { return true; }
@@ -311,7 +311,7 @@ fn profile_of(d: &Doc, root: usize, sys: Option<&[u16]>) -> i32 {
     let p = roots.iter().position(|r| eqs(&name, r)).or(if !file.is_empty() && dtd(5, &file) { Some(5) } else { None });
     match p { None => -1, Some(i) => if !file.is_empty() && !dtd(i, &file) { -1 } else { i as i32 } }
 }
-fn up_has(t: &[u16], s: &str) -> bool { contains(&upper(t), s) }
+fn up_has(t: &[u16], s: &str) -> bool { contains(&upper(t), s) }   // 大文字にそろえた t の中に s があるか
 /// フォルダの管理ファイルの項目 (extractFolderItems)。idx は scan_xml の idx。deep のときは深さで切らず、まとまりの名前を group に入れる。
 /// RESULT に [[項目名, 値(, まとまり)]…]
 #[no_mangle]
@@ -565,7 +565,7 @@ fn hints_of(d: &Doc, n: Node) -> Vec<S> {
     }
     hints
 }
-/// pickXmlTarget の手掛かり。rec は scan_record の rec。RESULT に ["/名前/"…]
+/// 記録の付く先を選ぶとき (scan_pick) の手掛かり。rec は scan_record の rec。RESULT に ["/名前/"…]
 #[no_mangle]
 pub extern "C" fn scan_hints(id: u32, idx: u32, rec: u32) -> i32 {
     let Some(sess) = sessions().get(&id) else { return -1 };
@@ -793,7 +793,7 @@ struct OrderRec { xml: S, xml_dir: S, rec: usize, child: usize, prof: usize, ser
 #[derive(Default)]
 struct Order { info: HashMap<S, OrderRec>, keys: Vec<S>, rec_pos: HashMap<(usize, usize), usize>, child_pos: HashMap<(usize, usize), usize>, rec_count: HashMap<S, usize> }
 fn han_digits(s: &[u16]) -> S { s.iter().map(|&c| if (0xFF10..=0xFF19).contains(&c) { c - 0xFEE0 } else { c }).collect() }   // 全角数字を半角にする
-fn is_d(c: u16) -> bool { (0x30..=0x39).contains(&c) }
+fn is_d(c: u16) -> bool { (0x30..=0x39).contains(&c) }   // 数字か
 /// normalizeSerial: 全角数字は半角に。空白を除き、半角数字 1〜15 桁だけ数に
 fn normalize_serial(v: &[u16]) -> Option<u64> {
     let s: S = han_digits(v).into_iter().filter(|&c| !js_ws(c)).collect();

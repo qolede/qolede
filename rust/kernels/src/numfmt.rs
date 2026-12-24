@@ -28,7 +28,7 @@ fn pad_start(s: W, n: f64, c: u16) -> W {   // JS の padStart (長さ n に c �
     o
 }
 fn is_digit(u: u16) -> bool { (0x30..=0x39).contains(&u) }   // ASCII の数字か
-fn uws(u: u16) -> bool { char::from_u32(u as u32).map_or(false, js_ws) }
+fn uws(u: u16) -> bool { char::from_u32(u as u32).map_or(false, js_ws) }   // JS の空白文字か
 /// Number(字) (字は ASCII の数の形。ほかの字があれば NaN)
 fn num_of(s: &str) -> f64 { js_number(s.as_bytes()) }
 fn lossy(s: &[u16]) -> String { String::from_utf16_lossy(s) }   // UTF-16 を文字列にする (壊れた並びは置き換え文字)
@@ -100,7 +100,7 @@ fn split_e<'a>(s: &'a str, def: &'a str) -> (&'a str, &'a str) {
 }
 
 // ---- 日付 (Date.UTC・getUTC…) -----------------------------------------------------------------------
-fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {   // 年月日 (月は 1 始まり) を 1970-01-01 からの日数に
     let y = if m <= 2 { y - 1 } else { y };
     let era = if y >= 0 { y } else { y - 399 } / 400;
     let yoe = y - era * 400;
@@ -471,7 +471,7 @@ fn db_number_text(sec: &Sec, v: f64, abs: bool, width: f64) -> W {   // 数の�
 }
 
 // ---- General・指数 -------------------------------------------------------------------------------
-fn general(v: f64, width: f64) -> String {
+fn general(v: f64, width: f64) -> String {   // General の表示 (欄の幅に収まる桁まで。大きい数・小さい数は指数)
     if !v.is_finite() { return ns(v); }
     if v == 0.0 { return "0".into(); }
     let a = v.abs();
@@ -497,7 +497,7 @@ fn expo(v: f64, d: usize) -> String {   // 指数表記の文字 (小数部 d �
 }
 
 // ---- 区分を選ぶ -----------------------------------------------------------------------------------
-fn test(c: &Cond, v: f64) -> bool {
+fn test(c: &Cond, v: f64) -> bool {   // 書式の区分の条件に v が合うか
     match c.op { "<" => v < c.v, "<=" => v <= c.v, ">" => v > c.v, ">=" => v >= c.v, "=" => v == c.v, "<>" => v != c.v, _ => false }
 }
 fn pick_section(all: &[Sec], v: f64) -> (&Sec, bool) {   // 値 v に使う区分けを選び、符号を表に出さなくてよいか (条件が負の側) も返す。条件があれば最初の 2 つで、無ければ 正・負・零 の順
@@ -519,7 +519,7 @@ fn pick_section(all: &[Sec], v: f64) -> (&Sec, bool) {   // 値 v に使う区�
 }
 
 // ---- 数値 ----------------------------------------------------------------------------------------
-fn fixed15(n: f64, dd: usize) -> String {
+fn fixed15(n: f64, dd: usize) -> String {   // 15 桁の精度で小数 dd 桁の文字に
     if !(n > 0.0) || !n.is_finite() { return if dd > 0 { format!("0.{}", "0".repeat(dd)) } else { "0".into() }; }
     let s = to_exponential(n, 14);
     let (mm, ee) = split_e(&s, "");

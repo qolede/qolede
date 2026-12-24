@@ -2,7 +2,7 @@
 // 紙への変換は dwf.ts がする。決まりは ezdwf (MIT) で確かめ、コードは写さずに書いた。
 // 【変更 0.9451】読み取りは rust/kernels の w2d.rs (命令・拡張 ASCII・拡張の記録・圧縮の展開・誤りと途中で止める所まで全部)。
 //   W2D の読み方を直すのは w2d.rs だけでよい。このファイルは部品を呼び、返った並びから形の物を作る (W2dOutReader)。
-//   ASCII でない文字は部品が js_text_decode (common/kernels) で decodeShortText を呼んで読む。0.9441 までの TypeScript の版は
+//   ASCII でない文字も部品が読む (text_encoding.rs の short_text。【変更 0.9971】0.9970 までは JS の decodeShortText)。0.9441 までの TypeScript の版は
 //   tests/unit/ref/dwf-w2d-ts.ts に凍結し、tests/unit/wasm-kernels-9451.test.ts が同じ結果かを比べる。
 import { FormatError, UserError } from '../common/errors';
 import { W2D_ASCII_DEPTH, W2D_EXPANDED_BYTES, W2D_NEST } from '../common/limits';

@@ -15,7 +15,7 @@ use crate::jsutil::{js_num_str, Json};
 const CP1252: [u16; 32] = [0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x8D, 0x017D, 0x8F,
     0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178];
 fn ch(c: u8) -> char { char::from_u32(if (0x80..0xA0).contains(&c) { CP1252[(c - 0x80) as usize] as u32 } else { c as u32 }).unwrap_or('\u{FFFD}') }   // 1 バイトを文字にする (0x80〜0x9F は CP1252 の表)
-fn text(b: &[u8]) -> String { b.iter().map(|&c| ch(c)).collect() }
+fn text(b: &[u8]) -> String { b.iter().map(|&c| ch(c)).collect() }   // バイトを文字に (0x80〜0x9F は CP1252)
 /// JS の \s (windows-1252 の文字で出るもの)
 fn ws(c: char) -> bool { matches!(c, '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{FEFF}' | '\u{2028}' | '\u{2029}') }
 /// l.trim().split(/\s+/)
@@ -28,11 +28,11 @@ fn words(l: &str) -> Vec<&str> {
 fn number(w: Option<&&str>) -> f64 { match w { Some(s) => js_number(s.as_bytes()), None => f64::NAN } }
 /// String(数) を Number で戻せる文字 (-0 は "-0")
 fn ns(v: f64) -> String { if v == 0.0 && v.is_sign_negative() { "-0".into() } else { js_num_str(v) } }
-fn safe_int(v: f64) -> bool { v.is_finite() && v.trunc() == v && v.abs() <= 9007199254740991.0 }
+fn safe_int(v: f64) -> bool { v.is_finite() && v.trunc() == v && v.abs() <= 9007199254740991.0 }   // JS で正確に表せる整数か
 /// s.split(/\r?\n/)
 fn lines(s: &str) -> Vec<&str> { s.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l)).collect() }
 fn opt(j: &mut Json, v: Option<&str>) { match v { Some(s) => { j.str(s); } None => { j.raw("null"); } } }   // 文字列があれば JSON の文字列、無ければ null で足す
-fn err(kind: u8, msg: &str) { let mut j = Json::new(); j.raw("{\"err\":[").num(kind as f64).raw(",").str(msg).raw("]}"); set_result(j.s.into_bytes()); }
+fn err(kind: u8, msg: &str) { let mut j = Json::new(); j.raw("{\"err\":[").num(kind as f64).raw(",").str(msg).raw("]}"); set_result(j.s.into_bytes()); }   // 誤りの種類と文を RESULT に置く
 /// 型の名前 → (長さ, 型の番号 (pts.rs の T と同じ: i8 1・u8 2・i16 3・u16 4・i32 5・u32 6・f32 7・f64 8))
 fn ply_type(t: &str) -> Option<(f64, f64)> {
     Some(match t {

@@ -22,7 +22,7 @@ fn jn(s: &mut String, v: f64) {
 /// ODF の長さ → px (読めなければ 0。JS の odfLenPx(s) || 0)
 fn px(s: Option<&str>) -> f64 { or0(len_px(s)) }
 fn rset(r: &mut Rec, k: &str, v: &str) { match r.iter_mut().find(|x| x.0 == k) { Some(x) => x.1 = v.to_string(), None => r.push((k.to_string(), v.to_string())) } }   // 記録 r のキー k に値 v を入れる (あれば替える)
-fn merge_rec(a: &mut Rec, b: &Rec) { for (k, v) in b { rset(a, k, v); } }
+fn merge_rec(a: &mut Rec, b: &Rec) { for (k, v) in b { rset(a, k, v); } }   // 記録 b のキーを a に上書きする
 /// Object.assign を書式の分かれごとに
 fn merge(a: &mut Props, b: &Props) {
     merge_rec(&mut a.para, &b.para); merge_rec(&mut a.text, &b.text); merge_rec(&mut a.cell, &b.cell); merge_rec(&mut a.table, &b.table);
@@ -64,7 +64,7 @@ fn find_all(u: &[u16], name: &str) -> Vec<usize> {
     if u.len() < n { return Vec::new(); }
     (0..=u.len() - n).filter(|&i| eq(&u[i..i + n], name)).collect()
 }
-fn skip_ws(u: &[u16], mut i: usize) -> usize { while i < u.len() && wsu(u[i]) { i += 1; } i }
+fn skip_ws(u: &[u16], mut i: usize) -> usize { while i < u.len() && wsu(u[i]) { i += 1; } i }   // 空白を飛ばした位置
 /// /rotate\s*\(\s*(-?[\d.eE+-]+)\s*\)/ の中の数の文字
 fn rotate_of(u: &[u16]) -> Option<&[u16]> {
     for p in find_all(u, "rotate") {
@@ -241,7 +241,7 @@ impl<'a> Cx<'a> {
     }
 
     // ---- 文字の箱の段落 ----
-    fn read_paras(&mut self, bx: usize, gp: &Props, tsn: Option<&str>) -> R<String> {
+    fn read_paras(&mut self, bx: usize, gp: &Props, tsn: Option<&str>) -> R<String> {   // 文字の箱の段落を JSON の並びに (図形・枠の書式を土台にする)
         let mut base = base_run();
         apply_text(&self.st, &mut base, &gp.text);
         let frame_p = self.para_style(tsn);

@@ -18,7 +18,7 @@ fn txt(d: &Doc, e: Option<usize>, name: &str) -> String {   // 要素 name の�
 }
 /// parseFloat で有限なら Some
 fn num(s: &str) -> Option<f64> { let v = crate::sxf_sfc::parse_float(s); if v.is_finite() { Some(v) } else { None } }
-fn or<'a>(a: String, b: impl FnOnce() -> String) -> String { if a.is_empty() { b() } else { a } }
+fn or<'a>(a: String, b: impl FnOnce() -> String) -> String { if a.is_empty() { b() } else { a } }   // a が空なら b
 /// Math.round
 fn js_round(x: f64) -> f64 { let f = x.floor(); if x - f >= 0.5 { f + 1.0 } else { f } }
 fn jstr(out: &mut String, s: &str) { crate::xml::json_str(out, &s.encode_utf16().collect::<Vec<u16>>()) }   // 文字列を JSON の文字列として足す

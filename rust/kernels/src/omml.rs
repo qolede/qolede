@@ -53,7 +53,7 @@ fn accent(c: &[u16]) -> Option<&'static str> {   // アクセントの字を Mat
 fn is_letter(c: u32) -> bool {   // 文字 (英字など) か
     LETTERS.binary_search_by(|&(lo, hi)| if c < lo { std::cmp::Ordering::Greater } else if c > hi { std::cmp::Ordering::Less } else { std::cmp::Ordering::Equal }).is_ok()
 }
-pub(crate) fn js_space(c: u32) -> bool { matches!(c, 9..=13 | 0x20 | 0xA0 | 0x1680 | 0x2000..=0x200A | 0x2028 | 0x2029 | 0x202F | 0x205F | 0x3000 | 0xFEFF) }
+pub(crate) fn js_space(c: u32) -> bool { matches!(c, 9..=13 | 0x20 | 0xA0 | 0x1680 | 0x2000..=0x200A | 0x2028 | 0x2029 | 0x202F | 0x205F | 0x3000 | 0xFEFF) }   // JS の空白文字か
 /// u16 の並びから次の符号位置 (u フラグの正規表現と同じ: 対のサロゲートは 1 つ、孤立は 1 字) と長さ
 pub(crate) fn cp_at(t: &[u16], i: usize) -> (u32, usize) {
     let c = t[i] as u32;

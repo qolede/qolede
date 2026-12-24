@@ -164,7 +164,7 @@ export const IfcView = {
     const btn = (t: string, fn: () => void) => { const b = htmlEl('button', '', t) as HTMLButtonElement; b.type = 'button'; b.addEventListener('click', fn); bar.appendChild(b); return b; };   // 道具のボタンを 1 つ作って並べる
     btn('概要', () => IfcView.select(null));
     btn('全部閉じる', () => IfcView.closeAll());
-    btn('全体を見る', () => { if (IfcView.gl) { IfcView.gl.touched = false; IfcView.gl.refit(); } });
+    btn('全体を見る', () => { if (IfcView.gl) { IfcView.gl.touched = false; IfcView.gl.refit(); } });   // 視点を最初に戻し、全体が入るようにする
     btn('選んだ物へ寄る', () => IfcView.focusSel());
     const find = htmlEl('input', 'ifc-find') as HTMLInputElement;
     find.type = 'search';

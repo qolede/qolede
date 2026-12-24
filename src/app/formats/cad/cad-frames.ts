@@ -26,7 +26,7 @@ export function findFrames(ents: Iterable<CadEntity>, ext: FrameBox)   // 【変
     const b = new FlatBuf();
     // 図形の数を部品に渡す (大きな図面でも溜めすぎないよう、少しずつ)
     const feed = (pass: number) => {
-      const send = () => b.send(k, (p, n) => k.cad_frames_add(p, n, pass));
+      const send = () => b.send(k, (p, n) => k.cad_frames_add(p, n, pass));   // 図形を部品に渡す (pass 1 = 線と折れ線だけ、2 = 文字と円の位置も)
       for (const e of ents) {
         if (e instanceof CadLine) { const s = e.start(), t = e.end(); b.push(0, s.x, s.y, t.x, t.y); }
         else if (e instanceof CadPolyline) { const v = e.vertices(); b.push(1, e.closed() ? 1 : 0, v.length); b.vertices(v); }

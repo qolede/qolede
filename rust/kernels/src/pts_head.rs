@@ -13,7 +13,7 @@ use crate::jsutil::{js_num_str, Json};
 fn u16le(b: &[u8], p: usize) -> u32 { u16::from_le_bytes([b[p], b[p + 1]]) as u32 }   // 位置 p の 16 ビット (リトルエンディアン)
 fn u32le(b: &[u8], p: usize) -> u32 { u32::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) }   // 位置 p の 32 ビット
 fn u64le(b: &[u8], p: usize) -> u64 { let mut a = [0u8; 8]; a.copy_from_slice(&b[p..p + 8]); u64::from_le_bytes(a) }   // 位置 p の 64 ビット
-fn f64le(b: &[u8], p: usize) -> f64 { f64::from_bits(u64le(b, p)) }
+fn f64le(b: &[u8], p: usize) -> f64 { f64::from_bits(u64le(b, p)) }   // 位置 p の 64 ビットの小数 (下位が先)
 /// ascii (0 まで。範囲の外は JS の DataView と同じく読めない → None)
 fn ascii(b: &[u8], at: usize, len: usize) -> Option<&[u8]> {
     for i in 0..len {
@@ -166,7 +166,7 @@ pub unsafe extern "C" fn las_col_scale(data: *const u8, len: usize, pdrf: u32, r
 }
 
 // ---- LAS 1.5 の知らせ (lasNotes) ----
-fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {   // 年月日 (月は 1 始まり) を 1970-01-01 からの日数に
     let y = if m <= 2 { y - 1 } else { y };
     let era = if y >= 0 { y } else { y - 399 } / 400;
     let yoe = y - era * 400;

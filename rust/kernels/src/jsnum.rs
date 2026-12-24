@@ -141,7 +141,7 @@ pub(crate) struct OpenMap<K: Copy + PartialEq> { keys: Vec<K>, hs: Vec<u64>, val
 impl<K: Copy + PartialEq> OpenMap<K> {
     pub(crate) fn new() -> Self { OpenMap { keys: Vec::new(), hs: Vec::new(), vals: Vec::new(), slot: vec![u32::MAX; 16], mask: 15 } }   // 空の連想配列を作る (16 スロット)
     #[inline]
-    fn mix(mut h: u64) -> u64 { h ^= h >> 33; h = h.wrapping_mul(0xff51afd7ed558ccd); h ^= h >> 33; h = h.wrapping_mul(0xc4ceb9fe1a85ec53); h ^ (h >> 33) }
+    fn mix(mut h: u64) -> u64 { h ^= h >> 33; h = h.wrapping_mul(0xff51afd7ed558ccd); h ^= h >> 33; h = h.wrapping_mul(0xc4ceb9fe1a85ec53); h ^ (h >> 33) }   // 要約 h のビットを散らす (番地を決めるため)
     /// 鍵 k (要約 h) の値。無ければ v を入れて None
     #[inline]
     pub(crate) fn get_or_insert(&mut self, k: K, h: u64, v: u32) -> Option<u32> {

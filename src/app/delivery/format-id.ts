@@ -75,7 +75,7 @@ const KINDS: Record<string, { label: string; ext: string; exts: string[]; cont?:
 };
 
 const EXT_BITS: [string, number][] = [['docx', 1], ['xlsx', 2], ['pptx', 4], ['vsdx', 8], ['ole-office', 16]];   // 部品に渡す「拡張子がその形式の表にあるか」の印
-const isZip = (u8: Uint8Array) => u8[0] === 0x50 && u8[1] === 0x4B && u8[2] === 3 && u8[3] === 4;
+const isZip = (u8: Uint8Array) => u8[0] === 0x50 && u8[1] === 0x4B && u8[2] === 3 && u8[3] === 4;   // ZIP の始まりの印 (PK 03 04) か
 
 export const FormatId = {
   cache: new WeakMap<Blob, FormatResult | null>(),
@@ -85,7 +85,7 @@ export const FormatId = {
   //   .xml の Office のフラット XML だけは、その番が来たら ('?') ここで OfficeCore に聞き、違えば続きを部品に聞く
   sniff(u8: Uint8Array, ext: string, names?: string[] | null): { key: string; label?: string } | null {
     const exts = EXT_BITS.reduce((b, [k, v]) => KINDS[k].exts.includes(ext) ? b | v : b, 0);
-    const ask = (stage: number) => withKernels((k, put) => {
+    const ask = (stage: number) => withKernels((k, put) => {   // 部品に見分けを頼む (stage 0 = 初め、1 = .xml が Office のものでなかった後の続き)
       const t = new TextEncoder(), d = put(u8), e = put(t.encode(ext)), n = names?.length ? put(t.encode(names.join('\0'))) : null;
       k.sniff_format(d.ptr, d.len, e.ptr, e.len, n ? n.ptr : 0, n ? n.len : -1, exts, stage);
       return new TextDecoder().decode(takeResult(k));

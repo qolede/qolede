@@ -273,7 +273,7 @@ pub unsafe extern "C" fn gs_chunk(data: *const u8, len: usize, first: usize) -> 
 #[no_mangle]
 pub extern "C" fn gs_ptr() -> *const f32 { st().out.as_ptr() }   // 出力の先頭の位置
 #[no_mangle]
-pub extern "C" fn gs_count() -> usize { st().out.len() / 16 }
+pub extern "C" fn gs_count() -> usize { st().out.len() / 16 }   // 出力の点の数 (1 点は f32 が 16 個)
 /// 読んだ点・並び・射影を放す
 #[no_mangle]
 pub extern "C" fn gs_free() { let g = st(); g.acc = Acc { on: false, kk: 0, out: Vec::new(), sh: Vec::new() }; g.out = Vec::new(); g.idx = Vec::new(); g.proj = Vec::new(); g.sh = Vec::new(); g.cols = Vec::new(); g.keep = Vec::new(); g.kk = 0; }

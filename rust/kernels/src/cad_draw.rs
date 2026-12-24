@@ -24,7 +24,7 @@ const PI: f64 = std::f64::consts::PI;
 
 /// JS の Math.min・Math.max (どちらかが NaN なら NaN)
 fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a < b { a } else if b < a { b } else if a == 0.0 && b == 0.0 && (a.is_sign_negative() || b.is_sign_negative()) { -0.0 } else { a } }
-fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a > b { a } else if b > a { b } else if a == 0.0 && b == 0.0 && (a.is_sign_positive() || b.is_sign_positive()) { 0.0 } else { a } }
+fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a > b { a } else if b > a { b } else if a == 0.0 && b == 0.0 && (a.is_sign_positive() || b.is_sign_positive()) { 0.0 } else { a } }   // JS の Math.max と同じ (NaN があれば NaN、0 は -0 より大きい)
 /// JS の真偽 (0・NaN は偽)
 fn truthy(v: f64) -> bool { v != 0.0 && !v.is_nan() }
 

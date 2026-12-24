@@ -84,7 +84,7 @@ pub(crate) fn run(v: &[f64], pvi: &[f64], nr: &[f64], nix: &[f64], n_map: u32, u
 pub(crate) fn acc_uv_mut(g: usize) -> &'static mut Vec<f64> { &mut st().acc[g].uv }
 /// 【追加 0.10980】組 g の材質の番号と、組の数
 pub(crate) fn acc_mi(g: usize) -> f64 { st().acc[g].mi }
-pub(crate) fn state(k: u32) -> f64 { fbx_state(k) }
+pub(crate) fn state(k: u32) -> f64 { fbx_state(k) }   // fbx_state の値 (Rust の中から引く)
 /// 0 多角形の数・1 5 角以上・2 正しくない面・3 法線がそろったか・4 材質の組の数
 #[no_mangle]
 pub extern "C" fn fbx_state(k: u32) -> f64 {

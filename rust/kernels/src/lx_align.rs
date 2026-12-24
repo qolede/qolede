@@ -61,7 +61,7 @@ fn fin(v: f64) -> bool { v.is_finite() }   // 有限の数か
 struct Rd<'a> { f: Vec<&'a [u8]>, i: usize, abs: f64, a: Vec<f64> }
 impl<'a> Rd<'a> {
     fn next(&mut self) -> &'a [u8] { let v = self.f.get(self.i).copied().unwrap_or(&[]); self.i += 1; v }   // 次の欄 (足りなければ空) を返す
-    fn crd(&self, v: f64) -> bool { fin(v) && v.abs() <= self.abs }
+    fn crd(&self, v: f64) -> bool { fin(v) && v.abs() <= self.abs }   // 座標として使える数か (有限で上限まで)
     /// pEN: 「北 東」の並びを [東, 北] に
     fn pen(&mut self, s: &[u8]) -> Option<P2> {
         let mut a = std::mem::take(&mut self.a);

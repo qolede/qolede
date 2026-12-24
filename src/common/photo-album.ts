@@ -91,7 +91,7 @@ interface AlbumSlot { i: number; head: string | null; }
 // 【変更 0.3443】巻末の参考図のページ (ref: 参考図の番号、refTable: 対応表の [始め, 終わり)) も同じ並びに入れる
 export interface AlbumPage { cover?: boolean; slots: AlbumSlot[]; ref?: number; refTable?: [number, number]; }
 /**
- * 1 部のページの並び (pagePlan)。items は写真ごとの分類の見出しの列。per は 1 ページの枚数。
+ * 1 部のページの並び。items は写真ごとの分類の見出しの列。per は 1 ページの枚数。
  * cls: head = 分類が変わる所に見出し、break = 分類ごとに改ページ (見出しも付ける)、none = 見出しなし。
  * 見出しは、その分類の最初の写真と同じコマに付ける (ページの最後に見出しだけが残らない)。
  * 最後のページの余った枠は、slots に入れない (描く側が枠の線だけ描く)

@@ -223,7 +223,7 @@ impl<'a> Parser<'a> {
     fn flush(&mut self) {   // 溜めた文字を sink へ渡す
         if !self.tbuf.is_empty() { let t = std::mem::take(&mut self.tbuf); self.sink.text(&t); self.tbuf = t; self.tbuf.clear(); }
     }
-    fn element(&mut self) -> R<()> {
+    fn element(&mut self) -> R<()> {   // 根の要素を終わりまで読み、始まり・文字・終わりを受け手に渡す
         // 根の要素から終わりまで (入れ子は積み重ねで読む)
         loop {
             if self.p >= self.s.len() { return Err(Bail); }
@@ -420,7 +420,7 @@ impl Sink for Json {
 }
 
 // ---- epub_text: 本文で探す用の文字 ----
-fn local(q: &[u8]) -> &[u8] { match q.iter().position(|&c| c == b':') { Some(i) => &q[i + 1..], None => q } }
+fn local(q: &[u8]) -> &[u8] { match q.iter().position(|&c| c == b':') { Some(i) => &q[i + 1..], None => q } }   // 名前から接頭辞を除く
 struct Text { out: Vec<u8>, depth: usize, in_body: usize, done: bool, skip: usize, found: bool }
 impl Sink for Text {
     fn start(&mut self, qname: &[u8], _ns: Option<&[u8]>, _a: &[(Vec<u8>, Option<Vec<u8>>, Vec<u8>)]) {   // 要素の開始 (body の中に入る。rt・rp・script・style は読み飛ばす)

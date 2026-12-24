@@ -38,7 +38,7 @@ fn js_max(a: f64, b: f64) -> f64 {   // JS の Math.max と同じ (NaN があれ
     if a > b { a } else { b }
 }
 
-fn dig(c: u16) -> bool { (0x30..=0x39).contains(&c) }
+fn dig(c: u16) -> bool { (0x30..=0x39).contains(&c) }   // 数字か
 /// NUM = [-+]?(?:\d+\.?\d*|\.\d+) を i から読む。終わりの位置
 fn num_at(s: &[u16], i: usize) -> Option<usize> {
     let mut j = i;
@@ -53,7 +53,7 @@ fn num_at(s: &[u16], i: usize) -> Option<usize> {
         Some(j)
     } else { None }
 }
-fn ws_run(s: &[u16], mut i: usize) -> usize { while i < s.len() && js_ws(s[i]) { i += 1; } i }
+fn ws_run(s: &[u16], mut i: usize) -> usize { while i < s.len() && js_ws(s[i]) { i += 1; } i }   // 位置 i から続く空白の終わり
 /// 「a , b」・「a」を [a, b] (mm) に (jww25dValues)。描けない書き方は None
 pub(crate) fn values(text: &[u16], unit_mm: f64, max_mm: f64) -> Option<[f64; 2]> {
     let s: Vec<u16> = text.iter().map(|&c| if c == 0xFF0C { 0x2C } else { c }).collect();

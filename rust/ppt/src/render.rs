@@ -88,7 +88,7 @@ fn hex(o: &mut String, rgb: u32) { let _ = write!(o, "#{:02x}{:02x}{:02x}", rgb 
 
 impl<'a> Ctx<'a> {
     fn p(&self, ps: &[Prop], id: u16) -> Option<u32> { art::prop(ps, id).map(|p| p.val) }   // 番号の性質の値
-    fn pi(&self, ps: &[Prop], id: u16) -> Option<i32> { self.p(ps, id).map(|v| v as i32) }
+    fn pi(&self, ps: &[Prop], id: u16) -> Option<i32> { self.p(ps, id).map(|v| v as i32) }   // 番号の性質の値 (符号つき)
     /// 真偽の組の性質 (下 16 ビットが値、上 16 ビットが使う印) の bit。無ければ dflt
     fn flag(&self, ps: &[Prop], id: u16, bit: u32, dflt: bool) -> bool {
         match self.p(ps, id) { Some(v) if v & (1 << (bit + 16)) != 0 => v & (1 << bit) != 0, _ => dflt }
@@ -112,7 +112,7 @@ impl<'a> Ctx<'a> {
     fn text_color(&self, c: &Color) -> u32 {   // 文字の色の指定を RGB に (配色の番号なら引く)
         if c.idx == 0xFE { c.r as u32 | (c.g as u32) << 8 | (c.b as u32) << 16 } else if c.idx < 8 { self.scheme[c.idx as usize] & 0xFFFFFF } else { c.r as u32 | (c.g as u32) << 8 | (c.b as u32) << 16 }
     }
-    fn id(&mut self) -> usize { self.ids += 1; self.ids }
+    fn id(&mut self) -> usize { self.ids += 1; self.ids }   // 新しい id の番号
     /// 文字の性質 (UTF-16、NUL まで)
     fn str_prop(&self, ps: &[Prop], id: u16) -> Option<String> {
         let (a, e) = art::prop(ps, id)?.data?;

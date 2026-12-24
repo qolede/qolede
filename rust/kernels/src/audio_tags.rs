@@ -39,7 +39,7 @@ fn ascii(b: &[u8], o: u64, n: u64) -> S { let mut r = S::new(); let mut i = 0; w
 fn u16le(b: &[u8], o: u64) -> u32 { g(b, o) | (g(b, o + 1) << 8) }   // 位置 o の 16 ビット (リトルエンディアン)
 fn u32le(b: &[u8], o: u64) -> u32 { g(b, o) | (g(b, o + 1) << 8) | (g(b, o + 2) << 16) | (g(b, o + 3) << 24) }   // 位置 o の 32 ビット (リトルエンディアン)
 fn be32(b: &[u8], o: u64) -> u32 { (g(b, o) << 24) | (g(b, o + 1) << 16) | (g(b, o + 2) << 8) | g(b, o + 3) }   // 位置 o の 32 ビット (ビッグエンディアン)
-fn syncsafe(b: &[u8], o: u64) -> u32 { ((g(b, o) & 0x7f) << 21) | ((g(b, o + 1) & 0x7f) << 14) | ((g(b, o + 2) & 0x7f) << 7) | (g(b, o + 3) & 0x7f) }
+fn syncsafe(b: &[u8], o: u64) -> u32 { ((g(b, o) & 0x7f) << 21) | ((g(b, o + 1) & 0x7f) << 14) | ((g(b, o + 2) & 0x7f) << 7) | (g(b, o + 3) & 0x7f) }   // ID3 の長さ (4 バイト、各バイトの下 7 ビット)
 /// subarray(a, e) (はみ出しは切り詰める)
 fn sub(b: &[u8], a: u64, e: u64) -> &[u8] { let n = b.len() as u64; let a = a.min(n); let e = e.min(n).max(a); &b[a as usize..e as usize] }
 fn is(u: &[u16], a: &str) -> bool { u.len() == a.len() && u.iter().zip(a.bytes()).all(|(&c, b)| c == b as u16) }   // UTF-16 の列 u が文字列 a と等しいか
@@ -59,7 +59,7 @@ fn khz(r: u32) -> S {
     if f > 0 { let x = format!("{:03}", f); t.push('.'); t.push_str(x.trim_end_matches('0')); }
     s(&(t + " kHz"))
 }
-fn ch_name(n: u32) -> S { if n == 1 { s("モノラル") } else if n == 2 { s("ステレオ") } else { s(&format!("{} チャンネル", n)) } }
+fn ch_name(n: u32) -> S { if n == 1 { s("モノラル") } else if n == 2 { s("ステレオ") } else { s(&format!("{} チャンネル", n)) } }   // チャンネルの数を画面の言葉に
 /// JS の Math.round
 fn js_round(x: f64) -> f64 { let f = x.floor(); if x - f >= 0.5 { f + 1.0 } else { f } }
 
@@ -104,7 +104,7 @@ fn finish(codec: S, tech: Vec<S>, tags: Vec<(S, S)>) -> (S, Vec<(S, S)>) {
 type Out = Option<(S, Vec<(S, S)>)>;
 
 // ---- WAV ----
-fn info_name(id: &[u16]) -> Option<&'static str> {
+fn info_name(id: &[u16]) -> Option<&'static str> {   // WAV の INFO の項目の名前を画面の言葉に (出さない項目は None)
     let k: Vec<u8> = id.iter().map(|&c| c as u8).collect();
     if id.iter().any(|&c| c > 0xff) { return None; }
     Some(match &k[..] {
@@ -168,7 +168,7 @@ fn read_wav(r: &mut Rd, size: f64) -> R<Out> {   // WAV のタグ (LIST/INFO な
 }
 
 // ---- MP3 ----
-fn id3_name(id: &[u16]) -> Option<&'static str> {
+fn id3_name(id: &[u16]) -> Option<&'static str> {   // ID3 のフレームの名前を画面の言葉に (出さないものは None)
     let k: Vec<u8> = id.iter().map(|&c| c as u8).collect();
     Some(match &k[..] {
         b"TIT2" | b"TT2" => "題名", b"TPE1" | b"TP1" => "作者", b"TALB" | b"TAL" => "アルバム", b"TDRC" | b"TYER" | b"TYE" => "録音・作成の日付",
@@ -206,7 +206,7 @@ fn txxx_name(d: &[u16]) -> Option<&'static str> {   // TXXX の説明の文字�
     let l = lower(d);
     if is(&l, "comment") || is(&l, "description") { Some("コメント") } else if is(&l, "date") || is(&l, "creation_time") { Some("録音・作成の日付") } else { None }
 }
-fn four_digits(u: &[u16]) -> bool { u.len() == 4 && u.iter().all(|&c| (48..=57).contains(&c)) }
+fn four_digits(u: &[u16]) -> bool { u.len() == 4 && u.iter().all(|&c| (48..=57).contains(&c)) }   // 数字 4 つか (年)
 /// ID3v2 の枠を読む。tags に足し、タグの終わりを返す
 fn read_id3v2(r: &mut Rd, tags: &mut Vec<(S, S)>) -> R<f64> {
     let h = r.rd(0.0, 10.0)?;
@@ -308,7 +308,7 @@ fn read_mp3(r: &mut Rd, size: f64) -> R<Out> {   // MP3 のタグ (ID3) を読�
 }
 
 // ---- FLAC ----
-fn vorbis_name(k: &[u16]) -> Option<&'static str> {
+fn vorbis_name(k: &[u16]) -> Option<&'static str> {   // FLAC の Vorbis コメントの項目の名前を画面の言葉に (出さない項目は None)
     // JS の toUpperCase (ı → I、ſ → S なども)
     let u = String::from_utf16_lossy(k).to_uppercase();
     Some(match u.as_str() {
@@ -352,7 +352,7 @@ fn read_flac(r: &mut Rd) -> R<Out> {   // FLAC のタグ (Vorbis コメント) �
     Ok(Some(finish(s("FLAC"), tech, tags)))
 }
 
-fn read_any(r: &mut Rd, size: f64, name: &[u16]) -> R<Out> {
+fn read_any(r: &mut Rd, size: f64, name: &[u16]) -> R<Out> {   // 先頭の印と拡張子から WAV・FLAC・MP3 の読みに分ける (どれでもなければ None)
     // (/\.([^.]+)$/.exec(name)?.[1] || '').toLowerCase()
     let ext = match name.iter().rposition(|&c| c == 46) { Some(d) if d + 1 < name.len() => lower(&name[d + 1..]), _ => S::new() };
     let h = r.rd(0.0, 12.0)?;

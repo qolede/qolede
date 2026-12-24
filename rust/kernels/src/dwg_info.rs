@@ -15,7 +15,7 @@ impl<'a> Rd<'a> {
     fn need(&self, n: usize) -> Option<()> { if self.p + n > self.u.len() { None } else { Some(()) } }   // あと n バイトあるか (無ければ None)
     fn rs(&mut self) -> Option<u32> { self.need(2)?; let v = u16::from_le_bytes([self.u[self.p], self.u[self.p + 1]]) as u32; self.p += 2; Some(v) }   // 16 ビット整数を読んで進む
     fn rl(&mut self) -> Option<u32> { self.need(4)?; let v = u32::from_le_bytes(self.u[self.p..self.p + 4].try_into().unwrap()); self.p += 4; Some(v) }   // 32 ビット整数を読んで進む
-    fn skip(&mut self, n: usize) -> Option<()> { self.need(n)?; self.p += n; Some(()) }
+    fn skip(&mut self, n: usize) -> Option<()> { self.need(n)?; self.p += n; Some(()) }   // n バイト飛ばす (足りなければ None)
     /// 長さ RS の文字。後ろの NUL を外し、制御文字を除き、前後の空白を外す (JS の trim)
     fn t16(&mut self) -> Option<Vec<u16>> {
         let n = self.rs()? as usize;
@@ -30,7 +30,7 @@ impl<'a> Rd<'a> {
     }
     fn time(&mut self) -> Option<f64> { let d = self.rl()? as f64; let ms = self.rl()? as f64; Some(if ms < 864e5 { d + ms / 864e5 } else { f64::NAN }) }   // ユリウス日とミリ秒を日数にする (ミリ秒が 1 日以上なら NaN)
 }
-fn ws(c: u16) -> bool { char::from_u32(c as u32).is_some_and(js_ws) }
+fn ws(c: u16) -> bool { char::from_u32(c as u32).is_some_and(js_ws) }   // JS の空白文字か
 /// s.replace(/\0+$/, '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '').trim()
 fn clean(mut s: Vec<u16>) -> Vec<u16> {
     while s.last() == Some(&0) { s.pop(); }
@@ -41,7 +41,7 @@ fn clean(mut s: Vec<u16>) -> Vec<u16> {
     s[i..j].to_vec()
 }
 fn word(c: u16) -> bool { c < 128 && ((c as u8).is_ascii_alphanumeric() || c == b'_' as u16) }   // 単語の字か (ASCII の英数字・_)
-fn lower(c: u16) -> u16 { if (b'A' as u16..=b'Z' as u16).contains(&c) { c + 32 } else { c } }
+fn lower(c: u16) -> u16 { if (b'A' as u16..=b'Z' as u16).contains(&c) { c + 32 } else { c } }   // 英大文字を小文字に
 /// /<ProductInformation\b/i
 fn has_product(t: &[u16]) -> bool {
     let k: Vec<u16> = "<productinformation".encode_utf16().collect();

@@ -42,7 +42,7 @@ pub unsafe extern "C" fn stl_sniff(data: *const u8, len: usize) -> u32 {
     let b = bytes(data, len);
     (looks_ascii(b) || is_binary_shape(b)) as u32
 }
-fn latin1_str(b: &[u8]) -> String { b.iter().map(|&c| c as char).collect() }
+fn latin1_str(b: &[u8]) -> String { b.iter().map(|&c| c as char).collect() }   // バイトを Latin-1 の文字に
 /// JS の String.prototype.trim (Latin-1 の字)
 fn trim1(b: &[u8]) -> &[u8] {
     let (mut a, mut e) = (0, b.len());
@@ -50,7 +50,7 @@ fn trim1(b: &[u8]) -> &[u8] {
     while e > a && ws1(b[e - 1]) { e -= 1; }
     &b[a..e]
 }
-fn word(c: u8) -> bool { c.is_ascii_alphanumeric() || c == b'_' }
+fn word(c: u8) -> bool { c.is_ascii_alphanumeric() || c == b'_' }   // 英数字か _ か (正規表現の \w)
 /// /UNITS\s*=\s*(mm|cm|m|in|inch)\b/i の 1 の部分 (小文字)
 fn unit_of(h: &[u8]) -> Option<&'static str> {
     for i in 0..h.len() {

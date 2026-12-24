@@ -53,14 +53,14 @@ pub unsafe extern "C" fn lx_buf(len: usize) -> *mut u8 {
 pub unsafe extern "C" fn lx_out_p() -> *const f64 { OUT_P.as_ptr() }   // 出力の点の先頭の位置
 #[no_mangle]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn lx_out_f() -> *const u32 { OUT_F.as_ptr() }
+pub unsafe extern "C" fn lx_out_f() -> *const u32 { OUT_F.as_ptr() }   // 出力の面の番号の先頭の位置
 /// 出口の器を放す (大きな片の後にメモリーを持ち続けない)
 #[no_mangle]
 pub unsafe extern "C" fn lx_out_free() { OUT_P = Vec::new(); OUT_F = Vec::new(); }
 #[no_mangle]
 pub extern "C" fn lx_n() -> u32 { tin().n }   // 点の数
 #[no_mangle]
-pub extern "C" fn lx_skipped() -> u32 { tin().skipped }
+pub extern "C" fn lx_skipped() -> u32 { tin().skipped }   // 読み飛ばした面の数
 /// 【追加 0.9501】面の F の要素の数 (見えない三角形・使えない番号のものも。縮小画像が三角形を描くかの判定に使う)
 #[no_mangle]
 pub extern "C" fn lx_f_seen() -> u32 { tin().f_seen }

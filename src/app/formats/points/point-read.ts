@@ -129,7 +129,7 @@ class Sampler implements Sink {
     const km = this.k, p = km.alloc8(v.length * 8) >>> 0;
     try { new Float64Array(km.memory.buffer, p, v.length).set(v); f(p, v.length); } finally { km.free8(p, v.length * 8); }
   }
-  private bytes<R>(b: Uint8Array, f: (p: number, n: number) => R): R {
+  private bytes<R>(b: Uint8Array, f: (p: number, n: number) => R): R {   // 部品にバイト列を渡して f を呼び、置き場を放す
     const km = this.k, p = km.alloc8(b.length) >>> 0;
     try { new Uint8Array(km.memory.buffer, p, b.length).set(b); return f(p, b.length); } finally { km.free8(p, b.length); }
   }
@@ -962,7 +962,7 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
     const cart = names.includes('cartesianX') && names.includes('cartesianY') && names.includes('cartesianZ');
     const sph = names.includes('sphericalRange') && names.includes('sphericalAzimuth') && names.includes('sphericalElevation');
     if (!cart && !sph) { notes.push('走査 ' + (si + 1) + ' は x y z も球座標も無いため、飛ばしました'); continue; }
-    const at = (n: string) => names.indexOf(n);
+    const at = (n: string) => names.indexOf(n);   // 見出しの項目の番号 (無ければ -1)
     const cols = ['colorRed', 'colorGreen', 'colorBlue'];
     // 【追加 0.689】座標の無効の印 (E57 の決まり: 0 が有効。直交座標なら 1 は向きだけ、2 は無効)。0 でない点は描かず数を知らせる (X28)
     const use = (cart ? ['cartesianX', 'cartesianY', 'cartesianZ'] : ['sphericalRange', 'sphericalAzimuth', 'sphericalElevation'])
@@ -974,7 +974,7 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
     let pos = e57Logical(Number(hdr.getBigUint64(16, true)));
     sp.e57.scan([sc.fields.length, cart ? 1 : 0, sc.count, k, ...use.map(at), sc.q ? 1 : 0, ...(sc.q ?? [0, 0, 0, 0]), ...sc.t, ...lims,
       ...sc.fields.flatMap(f => [E57_KIND[f.kind], f.bits, f.min, f.max, f.scale, f.offset, f.scaled ? 1 : 0])]);
-    const tell = () => { const n = st(0); o.progress(Math.min(1, n / total), n.toLocaleString('ja-JP') + ' / ' + total.toLocaleString('ja-JP') + ' 点 (走査 ' + (si + 1) + ' / ' + scans.length + ')'); };
+    const tell = () => { const n = st(0); o.progress(Math.min(1, n / total), n.toLocaleString('ja-JP') + ' / ' + total.toLocaleString('ja-JP') + ' 点 (走査 ' + (si + 1) + ' / ' + scans.length + ')'); };   // 読んだ点の数を進み具合に出す
     while (st(2) < sc.count) {
       if (!o.alive()) return null;
       // 続きを 4 MB ずつ渡す

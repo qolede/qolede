@@ -90,7 +90,7 @@ export function jsonFixNums(sc: JsonScan, root: unknown): boolean {
   if (root === null || typeof root !== 'object' || sc.top || sc.dup) return false;
   type Box = Record<string, unknown> | unknown[];
   const boxes: (Box | undefined)[] = [undefined, root as Box];   // 部品の付けた入れ物の番号 → 値
-  const at = (b: Box | undefined, r: Float64Array, i: number): { b: Box; k: string | number; v: unknown } | null => {
+  const at = (b: Box | undefined, r: Float64Array, i: number): { b: Box; k: string | number; v: unknown } | null => {   // 記録 i の指す値と、その入れ物・名前 (無ければ null)
     if (!b) return null;
     const k = r[i + 2] < 0 ? r[i + 3] : sc.text(r[i + 2], r[i + 3]);
     return Array.isArray(b) !== (typeof k === 'number') || !Object.hasOwn(b, k) ? null : { b, k, v: (b as Record<string, unknown>)[k] };
