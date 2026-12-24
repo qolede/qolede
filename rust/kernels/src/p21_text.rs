@@ -3,7 +3,7 @@
 //   凍結した前の TypeScript は tests/unit/ref/cad-11944/p21-text.ts、比べる試験は tests/unit/wasm-kernels-11945.test.ts
 use crate::jsutil::js_ws;
 
-pub(crate) type U16s = Vec<u16>;
+pub(crate) type U16s = Vec<u16>;   // UTF-16 の文字
 pub(crate) fn is_ws16(c: u16) -> bool { char::from_u32(c as u32).is_some_and(js_ws) }   // JS の空白文字 (trim が除くもの) か
 pub(crate) fn trim16(s: &[u16]) -> &[u16] {   // UTF-16 の列の前後の空白を除く (JS の trim)
     let (mut a, mut b) = (0, s.len());

@@ -2,7 +2,7 @@
 //   ・形式: PLY (3DGS の学習結果。x y z・f_dc_0〜2 (球面調和関数の 0 次の色)・opacity (ロジット)・scale_0〜2 (対数)・rot_0〜3 (w x y z) を持つ 2 進の little endian)
 //     と .splat (1 点 32 バイト: 位置 f32×3・大きさ f32×3 (指数を取った後)・色と不透明度 u8×4・回転 u8×4 (w x y z。(b - 128) / 128))。
 //   ・出力は 1 つのガウスごとに f32 を 16 個 (4 テクセル): [x y z 不透明度][r g b 共分散 xx][xy xz yy yz][zz 0 0 0]。
-//     共分散は R S Sᵀ Rᵀ (R は回転、S は大きさの対角)。WebGL2 の再生器・WebGPU の再生器は同じ並びを GPU に送り、同じ式で 2 次元に射影する (gs-gl.ts・gs-gpu.ts)。
+//     共分散は R S Sᵀ Rᵀ (R は回転、S は大きさの対角)。WebGL2 の再生器・WebGPU の再生器は同じ並びを GPU に送り、同じ式で 2 次元に射影する (gs-render.ts)。
 //   ・【0.11206】球面調和関数の高次 (f_rest_*。普通の 3DGS の PLY だけ) は 1 つの係数を 8 ビット (±2 を 127 刻み) にして取っておき、
 //     目の位置が変わるたび gs_colors が見る向きの色 (RGBA8) を作る。【0.11301】SuperSplat の圧縮 PLY の sh 要素も読む。.splat・SOG などは 0 次だけ (向きで色は変わらない)。
 //   ・読みは 8 MB ほどずつの塊で呼ぶ (gs_begin → gs_chunk を繰り返す)。点が多すぎれば step 個おきに間引く。
@@ -12,7 +12,7 @@ use crate::{bytes, OUT_F64};
 const SH0: f32 = 0.282_094_8;
 const PLY_PROPS: [&str; 14] = ["x", "y", "z", "f_dc_0", "f_dc_1", "f_dc_2", "opacity", "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3"];
 
-struct Gs {
+struct Gs {   // 3D Gaussian Splatting の点を読む作業の状態 (並びの形・項目の位置・残した点)
     splat: bool,
     compressed: bool,
     chunks: Vec<f32>,
@@ -30,7 +30,7 @@ struct Gs {
     acc: Acc,             // 【0.11371】複数の塊 (LOD の SOG の組) を 1 つにつなぐ入れ物
     shbuf: (usize, usize), // 【0.11301】圧縮 PLY の sh の塊 (場所, 長さ)。gs_chunk が同じ範囲の点について読む
 }
-struct Acc { on: bool, kk: usize, out: Vec<f32>, sh: Vec<u8> }
+struct Acc { on: bool, kk: usize, out: Vec<f32>, sh: Vec<u8> }   // 複数の塊を 1 つにつなぐ入れ物 (使っているか・高次の係数の数・点・係数)
 static mut G: Gs = Gs { splat: false, compressed: false, chunks: Vec::new(), rec: 0, off: [0; 14], step: 1, out: Vec::new(), idx: Vec::new(), proj: Vec::new(), kk: 0, rest: [0; 45], sh: Vec::new(), cols: Vec::new(), keep: Vec::new(), acc: Acc { on: false, kk: 0, out: Vec::new(), sh: Vec::new() }, shbuf: (0, 0) };
 fn st() -> &'static mut Gs { unsafe { &mut *std::ptr::addr_of_mut!(G) } }   // 静的な G を返す
 

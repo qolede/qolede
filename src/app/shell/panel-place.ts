@@ -15,7 +15,7 @@
 // =================================================================================================
 import { ignored } from '../../common/ignore';
 
-export type Place = 'tl' | 'tc' | 'tr' | 'bl' | 'bc' | 'br';
+export type Place = 'tl' | 'tc' | 'tr' | 'bl' | 'bc' | 'br';   // 欄の置き場 (左上・上・右上・左下・下・右下)
 export const PLACES: Place[] = ['tl', 'tc', 'tr', 'bl', 'bc', 'br'];
 const PLACE_LABEL: Record<Place, string> = { tl: '左上', tc: '上の中央', tr: '右上', bl: '左下', bc: '下の中央', br: '右下' };
 const isPlace = (v: unknown): v is Place => typeof v === 'string' && (PLACES as string[]).includes(v);   // 置き場の名前か
@@ -58,7 +58,7 @@ export function stackOffsets(items: { edge: number; h: number; shown: boolean; x
   return out;
 }
 
-export type PanelDef = {
+export type PanelDef = {   // 置き場を選べる欄 1 つ
   name: string;              // 保存のキーに使う (英字)
   label: string;             // 画面の名前 (「属性」など)
   def: Place;                // 初期値
@@ -320,7 +320,7 @@ export const PanelPlace = {
   layoutNow() {
     const pane = document.getElementById('content-pane');
     if (!pane) return;
-    type M = { el: HTMLElement; place: Place; edge: number; prio: number };
+    type M = { el: HTMLElement; place: Place; edge: number; prio: number };   // 今出ている欄 1 つと、置き場
     const ms: M[] = [];
     for (const [name, d] of PanelPlace.defs) {
       if (name === 'dock') continue;   // 操作盤は followers が並べる (狭い画面では段の 3 か所に場所を取るため)

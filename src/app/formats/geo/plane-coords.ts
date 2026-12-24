@@ -28,7 +28,7 @@ export function checkZone(zone: number) {
   if (!(zone >= 1 && zone <= 19 && Math.trunc(zone) === zone)) throw new TypeError("Cannot read properties of undefined (reading '0')");
 }
 
-export interface CsInfo { zone: number | null; datum: 'jgd' | 'tokyo' | 'unknown'; text: string }
+export interface CsInfo { zone: number | null; datum: 'jgd' | 'tokyo' | 'unknown'; text: string }   // 座標系の見分けの結果 (系の番号・測地系・説明)
 
 export const PlaneCoords = {
   /** 系ごとの原点の [緯度, 経度] (度)。部品の表から作る */

@@ -17,7 +17,7 @@ const EMU: f64 = 914400.0 / 576.0;   // EMU → マスター単位
 
 /// 文字の書式の組 (本文の種類ごとに段 5 つ)
 type Lv = [(Pf, Cf); 5];
-pub struct Ctx<'a> {
+pub struct Ctx<'a> {   // スライドを SVG にする作業の状態
     d: &'a Doc,
     scheme: [u32; 8],
     fonts: Vec<String>,
@@ -32,7 +32,7 @@ pub struct Ctx<'a> {
     ids: usize,
 }
 #[derive(Clone, Default)]
-struct Hf { flags: u16, fmt: i16, date: String, header: String, footer: String }
+struct Hf { flags: u16, fmt: i16, date: String, header: String, footer: String }   // ヘッダー・フッターの設定 (印・日付の形・文字)
 
 fn hf_read(s: &[u8], r: &Rec) -> Hf {   // ヘッダー・フッターの設定を読む
     let mut h = Hf::default();

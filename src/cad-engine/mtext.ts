@@ -22,7 +22,7 @@ export interface MtStyle {
 }
 /** 段落の書式。字下げ・タブの位置は文字の高さの倍数。align は 0 既定 (付け位置に従う)・1 左・2 右・3 中・4 両端・5 均等 */
 export interface MtParaProps { indent: number; left: number; right: number; align: number; tabs: Array<{ at: number; kind: 'l' | 'c' | 'r' }>; }
-export type MtItem =
+export type MtItem =   // MTEXT の中身の並びの 1 つ
   | { k: 'text'; s: string; st: MtStyle }
   | { k: 'tab'; st: MtStyle }
   | { k: 'stack'; a: string; b: string; kind: '' | '^' | '/' | '#'; st: MtStyle };

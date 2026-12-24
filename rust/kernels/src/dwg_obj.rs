@@ -43,7 +43,7 @@ pub(crate) fn put_h(at: usize, h: Option<HRef>) {
     }
 }
 
-/// 拡張データ (EED) を読む (DwgHelpers.readEed)。want なら塊の中身を項目にして (eed_decode) out に足し、項目の数を返す。want でなければ読み飛ばして -1。
+/// 拡張データ (EED) を読む (前の TS の DwgHelpers.readEed)。want なら塊の中身を項目にして (eed_decode) out に足し、項目の数を返す。want でなければ読み飛ばして -1。
 /// 【変更 0.10962】0.10961 までは塊ごとに (長さ u32 LE, バイト) を返し、中身は JS (DwgHelpers.decodeEed) が読んだ
 fn read_eed(r: &mut Bits, want: bool, ver: i32, out: &mut Vec<u8>) -> R<i32> {
     let mut n = 0;

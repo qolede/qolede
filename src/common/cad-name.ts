@@ -11,7 +11,7 @@
 
 import { SpecOp, specProbe } from './spec-probe';
 
-export interface CadName {
+export interface CadName {   // CAD の図面のファイル名を区切りごとに分けたもの
   form: 'new' | 'old';
   number: string;      // 図面番号 (3 字)
   life: string;        // ライフサイクル (S・D・C・M)

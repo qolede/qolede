@@ -13,8 +13,8 @@ use crate::{bytes, set_result};
 use crate::xml;
 use crate::jsutil::js_num_str;
 
-struct Obj { name: Vec<u16>, verts: Option<Vec<f32>>, faces: Option<Vec<u16>>, groups: Vec<(Vec<u16>, Vec<u16>)>, smooth: Option<Vec<u32>>, matrix: Option<[f64; 12]>, uv: Option<Vec<f32>> }
-struct Mat { name: Vec<u16>, color: Option<[f64; 3]>, opacity: f64, texture: Option<Vec<u16>>, xf: Option<[f64; 4]> }
+struct Obj { name: Vec<u16>, verts: Option<Vec<f32>>, faces: Option<Vec<u16>>, groups: Vec<(Vec<u16>, Vec<u16>)>, smooth: Option<Vec<u32>>, matrix: Option<[f64; 12]>, uv: Option<Vec<f32>> }   // 物 1 つ (名前・頂点・面・材質の組・滑らかさの組・行列・貼り付けの座標)
+struct Mat { name: Vec<u16>, color: Option<[f64; 3]>, opacity: f64, texture: Option<Vec<u16>>, xf: Option<[f64; 4]> }   // 材質 1 つ (名前・色・不透明度・画像の名前・拡大と移動)
 static mut OBJS: Vec<Obj> = Vec::new();
 static mut LISTS: Vec<Vec<u32>> = Vec::new();   // tds_use の後の組ごとの面の並び (使い済みの面を除いたもの)
 static mut CUR: usize = 0;
@@ -42,7 +42,7 @@ fn sniff(b: &[u8], total: usize) -> bool {
 #[no_mangle]
 pub unsafe extern "C" fn tds_sniff(data: *const u8, len: usize, total: usize) -> u32 { sniff(bytes(data, len), total) as u32 }
 
-struct Rd<'a> { b: &'a [u8], ev: Vec<(u8, String, f64)>, bad: u32, mats: Vec<Mat>, objs: Vec<Obj>, hier: Vec<(Vec<u16>, i32, i32)>,
+struct Rd<'a> { b: &'a [u8], ev: Vec<(u8, String, f64)>, bad: u32, mats: Vec<Mat>, objs: Vec<Obj>, hier: Vec<(Vec<u16>, i32, i32)>,   // 塊の木を読む作業の状態 (知らせと進み具合・壊れた塊の数・材質・物・親子)
                 version: u32, mesh_version: u32, master: f64, lights: u32, cameras: u32 }
 impl Rd<'_> {
     /// 塊の見出し (id, len)。o + 6 <= lim は呼ぶ側。

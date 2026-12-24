@@ -17,7 +17,7 @@ export function sniffFbx(bytes: Uint8Array): boolean {   // 中身が FBX か (�
   return withKernels((k, put) => { const d = put(bytes.subarray(0, 4096)); return k.fbx_sniff(d.ptr, d.len, bytes.length) === 1; });
 }
 
-type Op = ['e', string, string, string | null, string] | ['w', string, string | null] | ['t', number, string | null, number, [number, number] | null]
+type Op = ['e', string, string, string | null, string] | ['w', string, string | null] | ['t', number, string | null, number, [number, number] | null]   // 部品の返す手順 1 つ (頭の文字が種類)
   | ['b', string, 0] | ['b', string, 1, string, string[], string | null, string | null, number | null, string] | ['m', string, number, number, number];
 const json = <T>(k: KernelsExports): T => JSON.parse(new TextDecoder().decode(takeResult(k))) as T;   // 部品の答えの JSON
 

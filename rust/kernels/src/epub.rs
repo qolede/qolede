@@ -25,10 +25,10 @@ pub(crate) trait Sink {
     fn text(&mut self, t: &[u8]);   // 文字
 }
 
-pub(crate) struct Bail;
-pub(crate) type R<T> = Result<T, Bail>;
+pub(crate) struct Bail;   // XML を読めずにやめる印
+pub(crate) type R<T> = Result<T, Bail>;   // 読みの結果 (だめなら誤り Bail)
 
-struct Parser<'a> {
+struct Parser<'a> {   // XML を先頭から読み、Sink に要素と文字を渡す読み手
     s: &'a [u8],
     p: usize,
     sink: &'a mut dyn Sink,
@@ -421,7 +421,7 @@ impl Sink for Json {
 
 // ---- epub_text: 本文で探す用の文字 ----
 fn local(q: &[u8]) -> &[u8] { match q.iter().position(|&c| c == b':') { Some(i) => &q[i + 1..], None => q } }   // 名前から接頭辞を除く
-struct Text { out: Vec<u8>, depth: usize, in_body: usize, done: bool, skip: usize, found: bool }
+struct Text { out: Vec<u8>, depth: usize, in_body: usize, done: bool, skip: usize, found: bool }   // 本文で探す用の文字を集める受け手 (body の中だけ。skip は読み飛ばす要素の深さ)
 impl Sink for Text {
     fn start(&mut self, qname: &[u8], _ns: Option<&[u8]>, _a: &[(Vec<u8>, Option<Vec<u8>>, Vec<u8>)]) {   // 要素の開始 (body の中に入る。rt・rp・script・style は読み飛ばす)
         self.depth += 1;

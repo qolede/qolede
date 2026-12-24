@@ -50,7 +50,7 @@ const lines = (_r: number | void, f: Float64Array, text: (p: number, n: number) 
 };
 
 // ---- PDF -----------------------------------------------------------------------------------------------
-export interface PdfSummary { pages: number; papers: string[]; info: Record<string, string>; }
+export interface PdfSummary { pages: number; papers: string[]; info: Record<string, string>; }   // 比べるための PDF のあらまし
 const PDF_INFO: [string, string][] = [['Title', '表題'], ['Author', '作成者'], ['Creator', '作成ソフト'], ['Producer', 'PDF 変換'], ['CreationDate', '作成日時'], ['ModDate', '更新日時']];   // 見出しの名前は rust の office_diff.rs の PDF_INFO と同じ順
 // 2 つの PDF のページ数・用紙・文書の情報の違いを文にする (【変更 0.10713】文は Rust の diff_pdf)
 export function pdfDiff(a: PdfSummary, b: PdfSummary): string[] {

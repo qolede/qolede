@@ -2,7 +2,7 @@
 import { iosGlueSource } from '../common/lib-patches.mjs';
 import { iosElem, type IosMaterial } from './convert';
 
-type Raw = {
+type Raw = {   // IfcOpenShell の接続部のうち使う口
   loadPlugin(kind: string, id: string): Promise<void>;
   parse: { openBytes(b: Uint8Array, name: string, readonly: boolean): unknown };
   geom: {
@@ -10,12 +10,12 @@ type Raw = {
     createIteratorWithIncludeExcludeId(kernel: string, s: unknown, f: unknown, ids: number[], include: boolean, threads: number): IosIterator;
   };
 };
-type IosColour = { getData(): number[] | null };
-type IosGeometry = { verts(): ArrayLike<number>; faces(): ArrayLike<number>; materialIds(): ArrayLike<number>; materials(): { diffuse(): IosColour | null; transparency(): number | null }[] };
-type IosShape = { id(): number; asTriangulationElement(): { geometry(): IosGeometry } };
-type IosIterator = { initialize(): boolean; get(): IosShape; next(): unknown };
+type IosColour = { getData(): number[] | null };   // IfcOpenShell の色
+type IosGeometry = { verts(): ArrayLike<number>; faces(): ArrayLike<number>; materialIds(): ArrayLike<number>; materials(): { diffuse(): IosColour | null; transparency(): number | null }[] };   // IfcOpenShell の形 (頂点・面・材質)
+type IosShape = { id(): number; asTriangulationElement(): { geometry(): IosGeometry } };   // IfcOpenShell の、形のできた物 1 つ
+type IosIterator = { initialize(): boolean; get(): IosShape; next(): unknown };   // IfcOpenShell の、形を順に作る繰り返し
 
-export interface IosJob { glue: string; api: string; wasm: ArrayBuffer; plugins: Record<string, ArrayBuffer>; schema: string; buffer: ArrayBuffer; ids: number[]; coord: number[] }
+export interface IosJob { glue: string; api: string; wasm: ArrayBuffer; plugins: Record<string, ArrayBuffer>; schema: string; buffer: ArrayBuffer; ids: number[]; coord: number[] }   // 取り直し 1 回分の頼み
 /** 取り直しの本体。load は ES モジュールの本文を読み込む関数 (Worker では blob: からの import、試験では data: URL)。post で結果を返す */
 export async function runIos(d: IosJob, load: (text: string) => Promise<any>, post: (m: object, t?: Transferable[]) => void) {
   try {

@@ -8,8 +8,8 @@ import type { CadEntity } from './model';
 import { FlatBuf } from './cad-flat';
 import { type KernelsExports, f64Bytes, kernelsTextExact, takeI32, utf16Bytes, withKernels } from '../common/kernels';
 
-export interface SxfCheckNote { level: 'error' | 'warn' | 'info'; item: string; text: string }
-/** 読み取りのときに分かること (SxfFeatureParser.convert が集める) */
+export interface SxfCheckNote { level: 'error' | 'warn' | 'info'; item: string; text: string }   // 表示確認の結果 1 件
+/** 読み取りのときに分かること (sxf-sfc.ts の sxfFeatDoc と sxf-p21.ts が集める) */
 export interface SxfParseFacts {
   sheetSeen: boolean; sheetType: number; orient: number; sheetW: number; sheetH: number;
   layers: string[]; userColors: number; userFonts: string[]; userWidths: number[]; usedWidths: number[];

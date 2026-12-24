@@ -14,8 +14,8 @@
 import { elTree } from '../prelude';
 import { takeResult, withKernels } from '../../common/kernels';
 
-interface ThemeFill { color: string | null; ph: boolean; tint: number; shade: number; }
-export interface VTheme {
+interface ThemeFill { color: string | null; ph: boolean; tint: number; shade: number; }   // テーマの塗り 1 つ
+export interface VTheme {   // テーマ
   colors: (string | null)[];          // 0〜8
   variations: string[][];             // 変化ごとの 7 色
   fills: ThemeFill[]; lines: (ThemeFill & { w: number })[];

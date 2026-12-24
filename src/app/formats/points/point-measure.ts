@@ -9,14 +9,14 @@
 
 import { f64Bytes, kernelsTextExact, takeF64, takeResult, withKernels } from '../../../common/kernels';
 
-export type MeasureKind = 'point' | 'dist' | 'angle' | 'area' | 'line';
+export type MeasureKind = 'point' | 'dist' | 'angle' | 'area' | 'line';   // 測り方の区分
 export const MEASURE_LABEL: Record<MeasureKind, string> = { point: '点', dist: '距離', angle: '角度', area: '面積', line: '折れ線' };
 /** その種類で、測り終える点の数 (0 は Enter・ダブルクリックで終える) */
 export const MEASURE_POINTS: Record<MeasureKind, number> = { point: 1, dist: 2, angle: 3, area: 0, line: 0 };
 /** 終えるのに要る最低の点の数 */
 export const MEASURE_MIN: Record<MeasureKind, number> = { point: 1, dist: 2, angle: 3, area: 3, line: 2 };
 
-type V3 = number[];
+type V3 = number[];   // 3 次元の点
 const KIND: Record<MeasureKind, number> = { point: 0, dist: 1, angle: 2, area: 3, line: 4 };
 /** 測った点から、数のままの値 (距離: 斜距離・水平・高低差 (b − a)・勾配 (水平が 0 なら NaN)、角度: 3D・水平に写した角、面積: 水平・斜め・周長・水平の周長、
  *  折れ線: 延長・水平の延長) と、結果の項目 (名前・値) */
@@ -35,7 +35,7 @@ export function measure(kind: MeasureKind, pts: V3[], org: V3 = [0, 0, 0], unit 
 /** 数を 3 桁 (mm) までの文字にする */
 export const fmtPointLen = (v: number, digits = 3) => Number.isFinite(v) ? v.toLocaleString('ja-JP', { maximumFractionDigits: digits, minimumFractionDigits: 0 }) : '—';
 
-export interface MeasureResult { kind: MeasureKind; pts: number[][]; values: [string, string][]; }
+export interface MeasureResult { kind: MeasureKind; pts: number[][]; values: [string, string][]; }   // 測った結果
 
 /**
  * 測った点から、結果の項目 (名前・値) を作る。pts は原点からの差、org を足すと座標。unit は 'm' か 'ft'。

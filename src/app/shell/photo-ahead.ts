@@ -17,7 +17,7 @@ import type { FileRec } from '../base/file-rec';
 /** ブラウザーがそのまま出せる写真の拡張子 (自前の道・SVG・TIFF は先に展開しない) */
 const AHEAD_EXT = /\.(jpe?g|jpe|jfif|png|gif|webp|bmp)$/i;
 
-interface Ahead { fd: FileRec; file: File; url: string; img: HTMLImageElement }
+interface Ahead { fd: FileRec; file: File; url: string; img: HTMLImageElement }   // 先に読んだ写真 1 枚
 
 export const PhotoAhead = {
   /** 最後に送った向き (navigation の navStep が入れる。1: 次・-1: 前) */

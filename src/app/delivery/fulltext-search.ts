@@ -27,7 +27,7 @@ import { ExtractFiles } from './extract-files';   // 【追加 0.3471】
 import { searchResultCsv } from '../../common/extract-pack';   // 【追加 0.3471】
 import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9
 
-type Kind = 'pdf' | 'office' | 'text' | 'epub';
+type Kind = 'pdf' | 'office' | 'text' | 'epub';   // 本文の取り出し方の区分
 interface Part { label: string; page: number; text: string; ch?: number; }      // page: PDF のページ (0 始まり)。PDF 以外は -1。ch: EPUB の章 (読む順の番号)
 interface Hit { part: Part; start: number; len: number; n: number; }   // n: そのページ (部分) の中で何番目か
 // ファイル名から、本文を探せる種類 (PDF・Office・文字) を決める。探せなければ null

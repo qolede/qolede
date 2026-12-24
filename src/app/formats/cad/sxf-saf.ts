@@ -17,8 +17,8 @@ import { SxfArchive } from './sxf-archive';   // 【追加 0.1097】
 import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 
-export interface SafSet { id: string; name: string; version: string; designedBy: string; figures: number }
-export interface SafInfo { version: string; sets: SafSet[]; figures: number; images: Map<string, string>; files: string[]; figIds?: string[]; attrs?: Map<string, SafFigure> }
+export interface SafSet { id: string; name: string; version: string; designedBy: string; figures: number }   // SAF の属性の組 1 つ
+export interface SafInfo { version: string; sets: SafSet[]; figures: number; images: Map<string, string>; files: string[]; figIds?: string[]; attrs?: Map<string, SafFigure> }   // SAF を読んだ結果
 /** 【追加 0.1100】SAF の 1 図形の属性 (図形識別番号で引く)。図形を押したときに出す */
 interface SafAttr { set: string; group: string; name: string; value: string; type: string; unit: string }
 export interface SafFigure { name: string; rows: SafAttr[] }   // figIds: 【追加 0.1099】Figure の id

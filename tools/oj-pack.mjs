@@ -14,14 +14,14 @@ import { encodePack } from './pack-codec.mjs';   // 【追加 0.9712】
 const pkg = path.join(root, 'node_modules', '@cornerstonejs', 'codec-openjpeg');
 const ver = JSON.parse(fs.readFileSync(path.join(pkg, 'package.json'), 'utf8')).version;
 if (ver !== OPENJPEG.version) throw new Error(OPENJPEG.name + ' の版が台帳と違います: ' + ver + ' と ' + OPENJPEG.version);
-const text = (p) => fs.readFileSync(p, 'utf8').replaceAll('\r\n', '\n');
+const text = (p) => fs.readFileSync(p, 'utf8').replaceAll('\r\n', '\n');   // ファイルの文字 (改行は LF にそろえる)
 const glue0 = text(path.join(pkg, 'dist', 'openjpegwasm_decode.js'));
 const wasm = fs.readFileSync(path.join(pkg, 'dist', 'openjpegwasm_decode.wasm'));
 if (!/^\s*var OpenJPEGWASM = \(\(\) => \{/.test(glue0)) throw new Error('接続の JS の頭が想定と違います');
 if (/<script|<!--/i.test(glue0)) throw new Error('接続の JS に HTML の読み方を変える文字があります');
 if (/new Function|\beval\(/.test(glue0)) throw new Error('接続の JS が eval・new Function を使っています (CSP で動かない)');
 const glue = glue0.replace(/\s*$/, '\n') + 'export default OpenJPEGWASM;\n';
-const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
+const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');   // SHA-256 (16 進)
 
 // Brotli + base64 にして src/vendor/oj に置く
 const pack = (name, buf) => {
@@ -36,7 +36,7 @@ pack('oj.wasm.br.b64.txt', wasm);
 
 // 注釈 (<!-- -->) の中に入れるので、注釈を閉じる・開く並びを崩す
 const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--').trim() + '\n';
-const lic = (n) => safe(text(path.join(root, 'tools', 'licenses', n)));
+const lic = (n) => safe(text(path.join(root, 'tools', 'licenses', n)));   // 使用許諾の文
 fs.writeFileSync(path.join(srcDir, 'html', '23-openjpeg-note.html'), `    <!-- =================================================================================================
      【追加 0.1123】大きな JPEG 2000 (オルソ画像など) を、縮めた解像度で直接復号する部品。そのファイルを開いたとき
      (src/app/formats/image/jpx-reduce.ts) に初めて展開する。起動時には読まない。作り方は tools/oj-pack.mjs。

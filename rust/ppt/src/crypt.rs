@@ -6,7 +6,7 @@ use sha1::{Digest, Sha1};
 
 pub const DEFAULT_PASSWORD: &str = "/01Hannes Ruescher/01";
 
-pub struct Rc4 { s: [u8; 256], i: u8, j: u8 }
+pub struct Rc4 { s: [u8; 256], i: u8, j: u8 }   // RC4 の状態
 impl Rc4 {
     pub fn new(key: &[u8]) -> Rc4 {   // 鍵から RC4 の状態を作る
         let mut s = [0u8; 256];
@@ -25,8 +25,8 @@ impl Rc4 {
     }
 }
 
-pub struct Key { h0: [u8; 20], bits: u32 }
-pub enum Info { Ok(Key), Wrong, Bad }
+pub struct Key { h0: [u8; 20], bits: u32 }   // 文書の鍵 (パスワードのハッシュと、鍵のビット数)
+pub enum Info { Ok(Key), Wrong, Bad }   // パスワードの確かめの結果 (Ok 合った・Wrong 違う・Bad 形が読めない)
 
 fn u32le(d: &[u8], p: usize) -> u32 { if p + 4 <= d.len() { u32::from_le_bytes([d[p], d[p + 1], d[p + 2], d[p + 3]]) } else { 0 } }   // p の 4 バイトの数 (外なら 0)
 

@@ -7,7 +7,7 @@
 // =================================================================================================
 import type { NativeFmt } from './native-img';
 
-export interface NativeImgSample { width: number; height: number; b64: string }
+export interface NativeImgSample { width: number; height: number; b64: string }   // ブラウザーが読めるかを確かめる小さな画像
 export const NATIVE_IMG_SAMPLES: Record<NativeFmt, NativeImgSample> = {
   // jxl: 106 バイト。tests/fixtures/jxl-jxr/lossless.jxl (0.736 の見本。imagecodecs の libjxl・可逆)
   jxl: { width: 37, height: 29, b64: '/wrgAEiASAgAAQB0AUsoM92EdRpcFQbfSUgoKYgYUeIn7sa4G16IhTF4CcQYAzGYqo0AlAAh6ACCIAAAiCGzAHZJ/r+/AACc+gGgr9Yo0N3FoksA2SwezWpaQnTEKT1W1ejGothhDl3bBg==' },

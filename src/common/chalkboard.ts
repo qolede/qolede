@@ -19,8 +19,8 @@ import { takeResult, utf16Bytes, withKernels } from './kernels';   // 【追加 
 /** PHOTO.XML と見比べる項目 (黒板と管理ファイルの両方に値があるときだけ比べる) */
 export const BOARD_COMPARE = ['写真-大分類', '写真区分', '工種', '種別', '細別', '撮影箇所', '写真タイトル'];
 
-export interface BoardMeasure { cls: string; name: string; design: string; measured: string; unit: string; }
-export interface Board {
+export interface BoardMeasure { cls: string; name: string; design: string; measured: string; unit: string; }   // 測定の項目 1 つ (設計値と実測値)
+export interface Board {   // 電子小黒板の記入内容
   items: [string, string][];          // [画面の名前, 値] (値の無い項目は入れない)
   terms: Record<string, string>;      // 画面の名前 → 値 (見比べ用。値の無い項目も入れる)
   measures: BoardMeasure[];
@@ -28,7 +28,7 @@ export interface Board {
   vendorName: string;                 // 独自の記録の名前 (例: 蔵衛門)
 }
 
-type BoardJson = Omit<Board, 'terms'> & { terms: [string, string][] };
+type BoardJson = Omit<Board, 'terms'> & { terms: [string, string][] };   // 部品の返す形 (terms は組の並び)
 /** 部品の答え (Board の JSON か null) を Board に。terms は組の並びで来る */
 function boardOf(j: BoardJson | null): Board | null {
   return j ? { ...j, terms: Object.fromEntries(j.terms) } : null;

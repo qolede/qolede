@@ -9,7 +9,7 @@ import { takeResult, utf16Bytes, withKernels } from '../common/kernels';
 type PropOp = [string, unknown];
 /** 部品が読んだ書式の重ね方の並び */
 export type PropOps = PropOp[];
-type PropKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
+type PropKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;   // 部品に頼む読みの種類の番号 (propOf に渡す)
 const propCache: WeakMap<Element, unknown>[] = Array.from({ length: 16 }, () => new WeakMap());
 /** 【追加 0.10881】部品が JSON に文字で書いた NaN・無限大を数に戻す (XML の文字に U+0000 は無いので取り違えない) */
 const numReviver = (_k: string, v: unknown) => v === '\u0000NaN' ? NaN : v === '\u0000Infinity' ? Infinity : v === '\u0000-Infinity' ? -Infinity : v;
@@ -119,8 +119,8 @@ export function readSectPr(el: Element): SectProps { return propOf(el, 7) as Sec
  *  【変更 0.11032】頭は RunHead (w:rPr の重ね方の並びと rStyle)。図は d (DrawingML)・v (VML) とランの子孫の番号 [descendants]、
  *  n は脚注・文末脚注の参照 [種類, id]、ruby は RunRuby */
 export type RunHead = ['R', PropOps | null, string | null];
-export type RunRuby = ['ruby', PropOps | null, string | null, string, string];
-export type RunItem = ['f', string | null] | ['i' | 't' | 'x', string] | ['tab' | 'cr' | 'lrpb' | 'nr' | 'pg' | 'sep'] | ['br', boolean] | ['d' | 'v', number] | ['n', 'fn' | 'en', string | null] | RunRuby;
+export type RunRuby = ['ruby', PropOps | null, string | null, string, string];   // ルビ
+export type RunItem = ['f', string | null] | ['i' | 't' | 'x', string] | ['tab' | 'cr' | 'lrpb' | 'nr' | 'pg' | 'sep'] | ['br', boolean] | ['d' | 'v', number] | ['n', 'fn' | 'en', string | null] | RunRuby;   // ランの中身の 1 つ
 export function runItems(r: Element): [RunHead, ...RunItem[]] { return propOf(r, 8) as [RunHead, ...RunItem[]]; }   // ラン (w:r) の中身の並びを読む
 /** 【追加 0.10832】図の置き方 (wp:inline・wp:anchor。読みは rust/kernels/src/docx.rs の anchor_json。w・h は px、f は anchor の浮動の置き方) */
 export interface AnchorProps {
@@ -136,7 +136,7 @@ export function readDrawing(dr: Element): DrawingProps { return propOf(dr, 12) a
  *  p は行の設定、c は [w:tc の番号, セルの設定] の並び。sdt・customXml の中の行・セルもほどいてある) */
 // 【変更 0.11101】行の開始列 b・a・e と、セルの開始列 g・列の数 span・縦に結合した行数 rs・結合で隠れる印 hidden (0/1) も Rust が出す。ge は列の数
 export interface TblRow { k: number; p: TrProps | null; b: number; a: number; e: number; c: [number, TcProps | null, number, number, number, number][]; }
-export interface TblRead { t: TblProps | null; g: number[]; ge: number; r: TblRow[]; }
+export interface TblRead { t: TblProps | null; g: number[]; ge: number; r: TblRow[]; }   // 部品が読んだ表 1 つ
 export function readTbl(tbl: Element): TblRead { return propOf(tbl, 13) as TblRead; }   // 表 (w:tbl) 全体 (設定・列の幅・行・セル) を読む
 /** 【追加 0.10881】VML の図形の節 (読みは rust/kernels/src/docx.rs の vml_json。p は親の節の番号 [-1 は上]、k は親の要素の子の番号、
  *  pos はグループの中の位置 px、line は線 [x1, y1, x2, y2, 色, 太さ]、g は描く形 [ellipse, cx, cy, rx, ry] か [rect, x, y, 幅, 高さ, rx]、
@@ -194,7 +194,7 @@ export function shdFill(c: Element): string | null {
 }
 // 【追加 0.324】型。罫線 1 本 (none は「線なし」の指定。sz は 1/8 pt)
 export interface WBorder { none?: boolean; val?: string; sz?: number; color?: string; space?: number; }   // none でなければ val・sz・color・space がそろう
-interface WTab { pos: number; val: string | null; leader: string | null; }
+interface WTab { pos: number; val: string | null; leader: string | null; }   // タブの位置 1 つ
 /** 段落の書式 (w:pPr を読んだもの。長さは twip) */
 export interface WPPr {
   jc?: string | null; indL?: number; indR?: number; indF?: number; indLC?: number; indFC?: number; indRC?: number;
@@ -228,7 +228,7 @@ export interface WLvl {
   start: number; fmt: string; text: string; suff: string; restart: number | null; isLgl: boolean; jc: string | null;
   pPr: PropOps | null; rPr: PropOps | null;   // 【変更 0.10783】重ね方の並び (applyProps で当てる)
 }
-interface WNum { abs: string | null; ov: Map<number, { start: number | null; lvl: WLvl | null }>; }
+interface WNum { abs: string | null; ov: Map<number, { start: number | null; lvl: WLvl | null }>; }   // 番号の付け方 1 つ (abs は元の定義、ov は段ごとの上書き)
 /** 行の高さを決めるのに使うセクションの値 (文書グリッド) */
 interface WSectGrid { grid?: { pitch?: number; type?: string } | null; }
 /** 中身を流し込む先 (表のセルの中など、改ページしない流れ) */

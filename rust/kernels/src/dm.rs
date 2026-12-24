@@ -248,13 +248,13 @@ fn group_aci(code: f64) -> f64 {
 }
 
 // ---- 読んだもの ----
-struct Hist { made: String, survey: String, device: String, approval: String, geodetic: f64, frame_code: f64, method: f64, org: String }
-struct Sheet { id: String, name: String, level: f64, title: String, mods: f64, unit: f64, ll: [f64; 2], ur: [f64; 2], elements: f64, records: f64, history: Vec<Hist>, neighbors: Vec<String> }
-struct Index { zone: f64, planner: String, sheets: f64, year: f64, rule: String, version: f64, codes: Vec<(f64, f64, String)> }
-struct Elem { t: &'static str, c: f64, id: f64, fig: f64, data: f64, acc: String, n: f64, av: Option<f64>, ak: f64, got: String, text: String, sheet: f64, line: f64, rx: f64, ry: f64 }
+struct Hist { made: String, survey: String, device: String, approval: String, geodetic: f64, frame_code: f64, method: f64, org: String }   // 図葉の作成・修正の履歴 1 つ
+struct Sheet { id: String, name: String, level: f64, title: String, mods: f64, unit: f64, ll: [f64; 2], ur: [f64; 2], elements: f64, records: f64, history: Vec<Hist>, neighbors: Vec<String> }   // 図葉 1 枚の見出し (番号・名前・レベル・左下と右上の座標・要素の数・履歴・隣の図葉)
+struct Index { zone: f64, planner: String, sheets: f64, year: f64, rule: String, version: f64, codes: Vec<(f64, f64, String)> }   // ファイルの見出し (座標系・計画機関・図葉の数・作成年・規程の版・分類コードの表)
+struct Elem { t: &'static str, c: f64, id: f64, fig: f64, data: f64, acc: String, n: f64, av: Option<f64>, ak: f64, got: String, text: String, sheet: f64, line: f64, rx: f64, ry: f64 }   // 要素 1 つの記録 (種類・分類コード・番号・図形と精度の区分・点の数・属性・文字・元の行)
 
 #[derive(Clone, Copy)]
-struct P { x: f64, y: f64 }
+struct P { x: f64, y: f64 }   // 点 (x・y)
 
 /// 図形の並び・字・知らせ
 #[derive(Default)]

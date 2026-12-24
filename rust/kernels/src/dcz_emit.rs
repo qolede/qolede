@@ -61,7 +61,7 @@ enum C { Line, Pline, Circle, Zero, Arc, Ellipse, EllArc, Rect, Image, Text, Mar
 
 /// JS の例外: 文 (Error) か範囲の外 (RangeError)
 enum E { Msg(String), Range }
-type R<T> = Result<T, E>;
+type R<T> = Result<T, E>;   // 読みの結果 (だめなら誤り E)
 fn err<T>(m: &str) -> R<T> { Err(E::Msg(m.to_string())) }   // メッセージつきのエラーを返す
 
 #[derive(Clone, Copy)]
@@ -78,7 +78,7 @@ impl Xf {
 fn pm(p: P, xf: Option<&Xf>) -> P { match xf { Some(f) => f.map(p), None => p } }   // 変換があれば点 p を写す (無ければそのまま)
 fn okv(v: f64) -> bool { v.is_finite() && v.abs() < 1e12 }   // 座標として使える大きさの有限の数か
 
-struct Em<'a> {
+struct Em<'a> {   // 記録を図形の並びにする作業の状態 (本体・節の位置・読んだ表・出力・文字・残りの手間)
     d: &'a [u8], n: usize, sec: &'a [i32], st: &'a State,
     out: Vec<f64>, strs: Vec<String>, budget: i64,
 }

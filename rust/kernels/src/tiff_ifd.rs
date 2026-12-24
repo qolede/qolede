@@ -15,10 +15,10 @@ use crate::{bytes, set_result};
 use crate::jsnum::{js_number, ws_len, ws_len_back};
 
 #[derive(Clone)]
-enum Val { Num(Vec<f64>), Str(Vec<u8>) }
-struct Page { tags: BTreeMap<u16, Val>, kids: Vec<(u8, Page)> }
+enum Val { Num(Vec<f64>), Str(Vec<u8>) }   // タグの値 (Num 数の並び・Str 文字のバイト列)
+struct Page { tags: BTreeMap<u16, Val>, kids: Vec<(u8, Page)> }   // IFD 1 つ (タグと、中の IFD)
 
-struct Rd<'a> { b: &'a [u8], le: bool, budget: f64, values: f64 }
+struct Rd<'a> { b: &'a [u8], le: bool, budget: f64, values: f64 }   // IFD の読み手 (le はリトルエンディアンか、budget は残りの手間、values は読んだ値の数)
 impl<'a> Rd<'a> {
     #[inline] fn len(&self) -> f64 { self.b.len() as f64 }
     #[inline] fn at(&self, p: f64, n: usize) -> &[u8] { let i = p as usize; &self.b[i..i + n] }

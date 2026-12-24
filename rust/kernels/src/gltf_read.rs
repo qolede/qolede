@@ -42,7 +42,7 @@ const P_ARR: &[&str] = &["at", "concat", "copyWithin", "fill", "find", "findInde
 const P_STR: &[&str] = &["anchor", "at", "big", "blink", "bold", "charAt", "charCodeAt", "codePointAt", "concat", "endsWith", "fontcolor", "fontsize", "fixed", "includes", "indexOf", "isWellFormed", "italics", "lastIndexOf", "link", "localeCompare", "match", "matchAll", "normalize", "padEnd", "padStart", "repeat", "replace", "replaceAll", "search", "slice", "small", "split", "strike", "sub", "substr", "substring", "sup", "startsWith", "toString", "toWellFormed", "trim", "trimStart", "trimLeft", "trimEnd", "trimRight", "toLocaleLowerCase", "toLocaleUpperCase", "toLowerCase", "toUpperCase", "valueOf"];
 const P_NUM: &[&str] = &["toExponential", "toFixed", "toPrecision", "toString", "valueOf", "toLocaleString"];
 
-pub(crate) type S = Rc<[u16]>;
+pub(crate) type S = Rc<[u16]>;   // UTF-16 の文字 (写さずに分け合う)
 fn u(s: &str) -> Vec<u16> { s.encode_utf16().collect() }   // Rust の &str を JS の文字列と同じ UTF-16 の並びにする
 fn eq_s(a: &[u16], b: &str) -> bool { a.len() == b.len() && a.iter().zip(b.bytes()).all(|(&x, y)| x == y as u16) }   // UTF-16 の列 a が ASCII の文字列 b と等しいか
 fn in_list(k: &[u16], l: &[&str]) -> bool { l.iter().any(|s| eq_s(k, s)) }   // キー k が一覧 l のどれかと等しいか
@@ -53,8 +53,8 @@ pub(crate) enum V { U, N, B(bool), D(f64), S(S), A(u32), O(u32), F, E }
 /// SameValueZero の鍵 (Map・Set)
 #[derive(Clone, PartialEq, Eq, Hash)]
 enum K { U, N, B(bool), D(u64), S(S), A(u32), O(u32), F, E }
-pub(crate) enum Er { Type, Unr(Vec<u16>), Mesh(&'static str, Vec<u16>) }
-pub(crate) type R<T> = Result<T, Er>;
+pub(crate) enum Er { Type, Unr(Vec<u16>), Mesh(&'static str, Vec<u16>) }   // 読みの誤り (Type は JS の TypeError、Unr は未対応、Mesh は形の誤り)
+pub(crate) type R<T> = Result<T, Er>;   // 読みの結果 (だめなら誤り Er)
 fn unr(v: Vec<u16>) -> Er { Er::Unr(v) }   // Er::Unr (未対応の知らせ) を作る
 
 /// 文を作る
@@ -197,7 +197,7 @@ impl Js {
 
     // ---- JSON.parse ----
     pub(crate) fn parse(&mut self, t: &[u16]) -> Option<V> {   // JSON の文字を値にする (入れ子は積み重ねで読む。正しくなければ None)
-        enum Fr { A(Vec<V>), O(Vec<S>, Vec<V>, Option<FxMap<S, usize>>, S) }
+        enum Fr { A(Vec<V>), O(Vec<S>, Vec<V>, Option<FxMap<S, usize>>, S) }   // JSON の読みかけの入れ物 1 段 (A 配列・O 物)
         let n = t.len();
         let c = |i: usize| -> u32 { if i < n { t[i] as u32 } else { 0x110000 } };
         let ws = |i: &mut usize| { while *i < n && matches!(t[*i], 0x20 | 9 | 10 | 13) { *i += 1; } };
@@ -329,18 +329,18 @@ impl Js {
 }
 
 // ------------------------------------------------------------------ 置き場
-enum Arr { W(u8, Vec<u32>), D(Vec<f64>), B(Vec<u8>) }
+enum Arr { W(u8, Vec<u32>), D(Vec<f64>), B(Vec<u8>) }   // 数の置き場 1 つ (W 型の番号と 32 ビットの並び・D 倍精度・B バイト)
 #[derive(Clone)]
-enum Buf { Raw(*const u8, usize), Own(Rc<Vec<u8>>) }
+enum Buf { Raw(*const u8, usize), Own(Rc<Vec<u8>>) }   // buffer の中身 (Raw は JS の渡した範囲、Own は作った中身)
 impl Buf { fn bytes(&self) -> &[u8] { match self { Buf::Raw(p, n) => if *n == 0 { &[] } else { unsafe { std::slice::from_raw_parts(*p, *n) } }, Buf::Own(v) => v } } }
 /// bufferView の中身 (位置・長さ) と間隔
 struct View { p: *const u8, n: usize, stride: f64 }
 impl View { fn bytes(&self) -> &[u8] { if self.n == 0 { &[] } else { unsafe { std::slice::from_raw_parts(self.p, self.n) } } } }
 
-struct Mat { name: V, color: [f64; 3] }
-struct DracoJob { prim: V, src: Option<View>, ids: Vec<f64>, got: Vec<Option<(Vec<f32>, f64, bool)>>, idx: Option<Vec<u32>> }
+struct Mat { name: V, color: [f64; 3] }   // 材質 1 つ (名前と色)
+struct DracoJob { prim: V, src: Option<View>, ids: Vec<f64>, got: Vec<Option<(Vec<f32>, f64, bool)>>, idx: Option<Vec<u32>> }   // Draco の展開を JS に頼んでいる面 1 つ (圧縮の中身・属性の番号・受け取った結果)
 
-struct St {
+struct St {   // 開いている glTF の作業の状態
     js: Js, json: V, glb: bool, file: (*const u8, usize),
     used: V, ver: Vec<u16>,
     buffers: Vec<Option<Buf>>, buf_why: Vec<Vec<u16>>,
@@ -365,7 +365,7 @@ fn linear_to_srgb(c: f64) -> f64 {
     let c = js_min(1.0, js_max(0.0, c));
     if c <= 0.0031308 { c * 12.92 } else { 1.055 * unsafe { js_pow(c, 1.0 / 2.4) } - 0.055 }
 }
-type M4 = [f64; 16];
+type M4 = [f64; 16];   // 4×4 の行列
 fn ident() -> M4 { let mut m = [0.0; 16]; m[0] = 1.0; m[5] = 1.0; m[10] = 1.0; m[15] = 1.0; m }   // 単位行列 (4x4、列の順)
 fn mul(a: &M4, b: &M4) -> M4 {   // 4x4 行列の積 a×b
     let mut r = [0.0; 16];

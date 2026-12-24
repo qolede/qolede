@@ -12,16 +12,16 @@ use crate::office_crypt::Rc4;
 use crate::{bytes, set_result};
 use std::borrow::Cow;
 
-struct Db { file: &'static [u8], ver: u8, page_size: usize, key: Option<[u8; 4]>, page0: Vec<u8> }
+struct Db { file: &'static [u8], ver: u8, page_size: usize, key: Option<[u8; 4]>, page0: Vec<u8> }   // 開いている MDB (ファイル・版・ページの大きさ・暗号の鍵・先頭のページ)
 static mut DB: Option<Db> = None;
-struct Tbl { pages: Vec<u32>, cols: Vec<Col>, cols_err: Option<String>, var_count: usize, nums: [f64; 4], names16: Vec<u16>, names8: Vec<u8> }
+struct Tbl { pages: Vec<u32>, cols: Vec<Col>, cols_err: Option<String>, var_count: usize, nums: [f64; 4], names16: Vec<u16>, names8: Vec<u8> }   // 表 1 つの定義 (ページ・列・可変長の列の数・名前)
 static mut TABLES: Vec<(u32, Tbl)> = Vec::new();
 static mut STRS: Vec<u16> = Vec::new();   // 文字の置き場 (UTF-16)。JS は mdb_strs_ptr・mdb_strs_len から読む
 #[no_mangle] pub unsafe extern "C" fn mdb_strs_ptr() -> *const u16 { (*std::ptr::addr_of!(STRS)).as_ptr() }
 #[no_mangle] pub unsafe extern "C" fn mdb_strs_len() -> usize { (*std::ptr::addr_of!(STRS)).len() }
 fn strs() -> &'static mut Vec<u16> { unsafe { &mut *std::ptr::addr_of_mut!(STRS) } }   // 静的な STRS を返す
 
-type R<T> = Result<T, String>;
+type R<T> = Result<T, String>;   // 読みの結果 (だめなら誤り String)
 
 fn db() -> &'static Db { unsafe { (*std::ptr::addr_of!(DB)).as_ref().unwrap() } }   // 静的な DB を返す
 fn jet3() -> bool { db().ver == 0 }   // Jet3 (Access 97) の版か
@@ -181,7 +181,7 @@ fn text(b: &[u8], blob: &mut Vec<u8>) -> (f64, f64, f64) {
 
 // ---- 列の定義 ----
 #[derive(Clone, Copy)]
-struct Col { ty: u8, index: usize, var_index: usize, fixed: bool, fixed_index: usize, size: usize, flags: u8, precision: u8, scale: u8, complex: i32, name: (f64, f64, f64) }
+struct Col { ty: u8, index: usize, var_index: usize, fixed: bool, fixed_index: usize, size: usize, flags: u8, precision: u8, scale: u8, complex: i32, name: (f64, f64, f64) }   // 列 1 つの定義 (型・番号・固定長か可変長か・位置と大きさ・精度)
 const KNOWN: [u8; 17] = [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0f, 0x10, 0x12, 0x13, 0x14];
 
 fn columns(def: &[u8], col_count: usize, real_idx: i64, blob: &mut Vec<u8>) -> R<Vec<Col>> {   // 表の定義 def から列の並び (名前・型・大きさ・位置) を読む (Jet3 と Jet4 で見出しの大きさが違う)

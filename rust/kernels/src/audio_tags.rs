@@ -8,7 +8,7 @@ use std::vec::Vec;
 use crate::mime::{guess_decode, js_space, lower, td, trim};
 use crate::{group3, text_clear, text_push_u16, OUT_F64};
 
-type S = Vec<u16>;
+type S = Vec<u16>;   // UTF-16 の文字
 fn s(a: &str) -> S { a.encode_utf16().collect() }   // &str を UTF-16 の列にする
 fn cat(parts: &[&[u16]]) -> S { let mut o = S::new(); for p in parts { o.extend_from_slice(p); } o }   // 文字の断片をつなぐ
 
@@ -24,15 +24,15 @@ pub unsafe extern "C" fn audio_feed(p: *const u8, n: usize) { (*std::ptr::addr_o
 #[no_mangle]
 pub unsafe extern "C" fn audio_reset() { CACHE = Vec::new(); }
 
-struct Need(f64, f64);
-struct Rd<'a> { c: &'a [Vec<u8>], i: usize }
+struct Need(f64, f64);   // まだ渡されていない所 (位置, 長さ)。JS が読んで積み、もう一度呼ぶ
+struct Rd<'a> { c: &'a [Vec<u8>], i: usize }   // JS が積んだ切れ端を、読む順に取り出す読み手
 impl<'a> Rd<'a> {
     /// JS の read(off, len)。積んだ分を順に返し、無ければ読んでもらう
     fn rd(&mut self, off: f64, len: f64) -> Result<&'a [u8], Need> {
         if self.i < self.c.len() { self.i += 1; Ok(&self.c[self.i - 1]) } else { Err(Need(off, len)) }
     }
 }
-type R<T> = Result<T, Need>;
+type R<T> = Result<T, Need>;   // 読みの結果 (だめなら誤り Need)
 
 fn g(b: &[u8], i: u64) -> u32 { if i < b.len() as u64 { b[i as usize] as u32 } else { 0 } }   // 位置 i のバイト (範囲外は 0)
 fn ascii(b: &[u8], o: u64, n: u64) -> S { let mut r = S::new(); let mut i = 0; while i < n && o + i < b.len() as u64 { r.push(b[(o + i) as usize] as u16); i += 1; } r }   // 位置 o から n バイトを ASCII の文字にする
@@ -101,7 +101,7 @@ fn finish(codec: S, tech: Vec<S>, tags: Vec<(S, S)>) -> (S, Vec<(S, S)>) {
     }
     (codec, rows)
 }
-type Out = Option<(S, Vec<(S, S)>)>;
+type Out = Option<(S, Vec<(S, S)>)>;   // 読めたタグ (形式の名前と、項目の名前・値の並び)
 
 // ---- WAV ----
 fn info_name(id: &[u16]) -> Option<&'static str> {   // WAV の INFO の項目の名前を画面の言葉に (出さない項目は None)

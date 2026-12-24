@@ -8,8 +8,8 @@
 import { takeResult } from './kernels';
 import { DiffArgs } from './office-diff';
 
-export interface CatalogFile { path: string; size: number; }
-export interface CatalogRow {
+export interface CatalogFile { path: string; size: number; }   // 数えるファイル 1 つ
+export interface CatalogRow {   // 目録の 1 行 (フォルダごとの数と大きさ)
   /** 成果品のフォルダからの道筋 (例 'PHOTO'、'PHOTO/PIC')。成果品のフォルダの直下のファイルは '' */
   dir: string;
   depth: 0 | 1;

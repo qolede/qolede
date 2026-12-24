@@ -38,7 +38,7 @@ impl Hasher for Fx {
     #[inline]
     fn finish(&self) -> u64 { self.0 }   // 混ぜた値を返す
 }
-type FxMap<V> = HashMap<Vec<u8>, V, BuildHasherDefault<Fx>>;
+type FxMap<V> = HashMap<Vec<u8>, V, BuildHasherDefault<Fx>>;   // ハッシュの速い表 (HashMap)
 
 static mut IN: Vec<u8> = Vec::new();
 static mut OUT: Vec<u32> = Vec::new();
@@ -50,7 +50,7 @@ static mut ST: Option<State> = None;
 
 const OTHER: u32 = u32::MAX;
 
-struct State {
+struct State {   // IFC の文字を少しずつ読む作業の状態 (持ち越したバイト・文字や注釈の中か・種類の数の上限など)
     carry: Vec<u8>,
     prev: u8,
     in_str: bool,
@@ -460,7 +460,7 @@ pub(crate) fn args_tape(raw: &[u8], tp: &mut Vec<u32>) {
     let at = tp.len() - 1;
     p.list(0, tp, at);
 }
-struct Args<'a> { r: &'a [u8], i: usize, depth: u32, u: Option<Vec<u32>> }
+struct Args<'a> { r: &'a [u8], i: usize, depth: u32, u: Option<Vec<u32>> }   // 記録の引数を順に読む読み手 (u は文字を戻す作業用の置き場)
 impl Args<'_> {
     #[inline]
     fn pos(&self, b: usize) -> u32 { match &self.u { None => b as u32, Some(u) => u[b.min(self.r.len())] } }   // バイトの位置 b を文字の位置にする (変換表が無ければそのまま)

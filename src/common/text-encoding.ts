@@ -59,7 +59,7 @@ function opStr(op: number, t: string): string | null {
   return withTe((k, put) => { const n = k.te_op(op, put(utf16Bytes(t)), t.length); return n < 0 ? null : teText(k, n); });
 }
 
-export type BomEncoding = 'utf-8' | 'utf-16le' | 'utf-16be';
+export type BomEncoding = 'utf-8' | 'utf-16le' | 'utf-16be';   // BOM で分かる文字コード
 
 /** 先頭の BOM が示す文字コード。BOM が無ければ null */
 export function bomEncoding(u8: Uint8Array): BomEncoding | null {
@@ -110,7 +110,7 @@ export function xmlUtf16NoBom(u8: Uint8Array): 'utf-16le' | 'utf-16be' | null {
   return opBytes(1, u8.subarray(0, 4)) as 'utf-16le' | 'utf-16be' | null;
 }
 
-export interface TextEncodingGuess {
+export interface TextEncodingGuess {   // 文字コードの見当
   /** TextDecoder に渡せる名前 (utf-8・shift_jis・euc-jp・iso-2022-jp・utf-16le・utf-16be ほか宣言の名前) */
   enc: string;
   /** どうしてそう見たか (情報の欄に出す) */

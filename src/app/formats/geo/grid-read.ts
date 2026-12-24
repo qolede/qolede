@@ -27,12 +27,12 @@ import { planeOfSrs } from './geo-map';
 import { openKernels, withKernels } from '../../../common/kernels';   // 【追加 0.9701】
 import type { KernelsExports } from '../../../common/kernels';
 
-export type GridCrs =
+export type GridCrs =   // 格子の座標系
   | { kind: 'geo'; label: string }                                 // 経緯度 (度)
   | { kind: 'plane'; zone: number | null; label: string }          // 平面直角 (系が分からなければ null)
   | { kind: 'tokyo'; label: string }                               // 旧日本測地系 (地図に重ねない)
   | { kind: 'unknown'; label: string };                            // 書かれていない (値の大きさで見る)
-export interface GridData {
+export interface GridData {   // 読んだ格子
   nx: number; ny: number;           // 列 (東へ)・行 (北から南へ)
   z: Float32Array;                  // nx × ny。row 0 が北。値なしは NaN
   aff: Affine;                      // 升の縁 (u 列, v 行) → (x 東, y 北)
@@ -43,7 +43,7 @@ export interface GridData {
   notes: string[];                  // 帯に出す知らせ
   meta: [string, string][];         // 属性の欄に出すもの
 }
-export type GridKind = 'jpgis' | 'asc' | 'xyz';
+export type GridKind = 'jpgis' | 'asc' | 'xyz';   // 格子の書き方の区分
 
 
 // ---- 【追加 0.9701】部品 (rust/kernels の grid.rs) に文字を渡す ----

@@ -14,11 +14,11 @@
 import type { MtItem, MtPara, MtStyle } from './mtext';
 import { getMtMeasure, kernelsF64, KernelsSlot, setMtMeasure, u16String } from '../common/kernels';   // 【追加 0.11141】
 
-export interface MtColumns { type: number; count: number; width: number; gutter: number; heights: number[]; auto: boolean; reversed?: boolean; }
+export interface MtColumns { type: number; count: number; width: number; gutter: number; heights: number[]; auto: boolean; reversed?: boolean; }   // 段組みの決まり
 /** 置いた字の並び 1 つ (x は行の左から、y は行の基線) */
 export interface MtPlaced { x: number; y: number; w: number; it: MtItem; }
-export interface MtLayout { items: MtPlaced[]; width: number; height: number; lines: number; }
-export interface MtLayoutOpts {
+export interface MtLayout { items: MtPlaced[]; width: number; height: number; lines: number; }   // 並べた結果 (置いた字と全体の大きさ)
+export interface MtLayoutOpts {   // 並べ方の指定
   h: number;            // MTEXT の文字の高さ (40)
   width: number;        // 幅 (41)。0 なら折り返さない
   spacing: number;      // 行送り (字の高さに対する倍率。1.2 × 44)

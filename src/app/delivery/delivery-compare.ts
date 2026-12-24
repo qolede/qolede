@@ -23,8 +23,8 @@ import { cellNumberText } from '../../office-core/xlsx';   // 【追加 0.3481�
 import { SpecCheck } from './spec-check-view';
 import { DirPicker } from '../shell/dir-picker';   // 【追加 0.1014】
 
-type CFile = File & { customPath?: string };
-interface CompareRow { kind: '相手だけ' | 'こちらだけ' | '中身が違う'; path: string; other: string; detail: string[]; id: string | null; }
+type CFile = File & { customPath?: string };   // 比べるファイル (customPath は成果品の中の道筋)
+interface CompareRow { kind: '相手だけ' | 'こちらだけ' | '中身が違う'; path: string; other: string; detail: string[]; id: string | null; }   // 比べた結果の 1 行
 
 /** 2 つのファイルの中身が同じか (大きさが同じものだけを頼む)。塊ごとに読み、違えばそこでやめる */
 async function sameBytes(a: Blob, b: Blob, stopped: () => boolean): Promise<boolean> {

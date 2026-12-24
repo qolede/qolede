@@ -25,7 +25,7 @@ const where = (a, b) => {
   for (let i = 0; i < n; i++) if (a[i] !== b[i]) return i;
   return n;
 };
-const show = (label, a, b) => {
+const show = (label, a, b) => {   // 最初に違う位置と、その前後の文字を出す
   const i = where(a, b);
   console.error(`${label}: ${i} バイト目から違う (大きさ ${a.length} / ${b.length})`);
   console.error('  A: ' + JSON.stringify(a.subarray(Math.max(0, i - 40), i + 60).toString('utf8')));

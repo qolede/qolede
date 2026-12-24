@@ -93,7 +93,7 @@ fn units(s: &[u8]) -> Vec<u16> {
     o
 }
 
-type Key<'a> = Cow<'a, [u8]>;
+type Key<'a> = Cow<'a, [u8]>;   // 物の鍵の名前 (逃がしの無い鍵は写さずに指す)
 enum Seen<'a> { Arr(Vec<Key<'a>>), Set(HashSet<Key<'a>>) }   // キーが 8 個までは並び、超えたら Set (小さなオブジェクトごとに Set を作らない)
 struct Frame<'a> { obj: bool, seen: Seen<'a>, key: Option<Key<'a>>, idx: usize, id: u32 }   // id: JS に知らせた入れ物の番号 (0 はまだ)
 

@@ -9,7 +9,7 @@
 import { PDF_FACTS_SCAN_BYTES } from '../../../common/limits';
 import { takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.9461】
 
-export interface PdfFactsData {
+export interface PdfFactsData {   // PDF を走査して分かったこと
   version: string;        // 見出しの版 (1.7 など)
   pdfa: string;           // PDF/A の申告 (例 PDF/A-2B)。無ければ ''
   encrypted: boolean;     // /Encrypt が見つかった

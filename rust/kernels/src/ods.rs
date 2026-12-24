@@ -9,13 +9,13 @@ use crate::xml::{eq, json_num, json_str, parse, trim, js_ws, Child, Doc};
 use crate::xmlss::{clean_font, days_from_civil, hex6, jmax, jmin, js_round, num};
 use std::collections::HashMap;
 
-type S = Vec<u16>;
+type S = Vec<u16>;   // UTF-16 の文字
 #[inline(never)]
 pub(crate) fn st(s: &[u16]) -> String { String::from_utf16_lossy(s) }   // UTF-16 の列を文字列にする (壊れた並びは置き換え文字)
 #[inline(never)]
 pub(crate) fn u16s(s: &str) -> S { s.encode_utf16().collect() }   // 文字列を UTF-16 の列にする
 
-struct Lim { rows: f64, cols: f64, cells: f64, links: f64, repeat: f64 }
+struct Lim { rows: f64, cols: f64, cells: f64, links: f64, repeat: f64 }   // 行・列・セル・リンク・繰り返しの数の上限
 
 // ---- XML の小道具 (局所名で見る) ----
 /// 属性の値 (局所名で引く。最初のもの)
@@ -425,7 +425,7 @@ pub(crate) fn attrs_into(d: &Doc, e: Option<usize>, into: &mut Rec) {   // 要�
         match into.iter_mut().find(|x| x.0 == n) { Some(x) => x.1 = v, None => into.push((n, v)) }
     }
 }
-struct Props { cell: Rec, para: Rec, text: Rec, data: Option<String> }
+struct Props { cell: Rec, para: Rec, text: Rec, data: Option<String> }   // セルのスタイルを重ねた結果 (セル・段落・文字の性質と、表示形式の名前)
 #[inline(never)]
 fn cell_props(d: &Doc, set: &Set, name: Option<&str>) -> Props {   // セルのスタイル名から parent-style-name の鎖 (16 段まで・輪は断つ) をたどり、親から子の順で重ねたセル・段落・文字の性質を返す
     let mut chain: Vec<usize> = Vec::new();
@@ -629,7 +629,7 @@ fn formula_text(f: &str) -> String {
 }
 
 // ---- セルの文字 ----
-struct CellText { text: String, runs: Option<Vec<(String, Option<usize>)>>, link: Option<String>, bad: bool }
+struct CellText { text: String, runs: Option<Vec<(String, Option<usize>)>>, link: Option<String>, bad: bool }   // セルの文字 (書式つきの並び・リンク・読めない所があったか)
 #[inline(never)]
 pub(crate) fn safe_url(s: Option<&str>) -> Option<String> {   // http・https・mailto の URL だけ返す (ほかは None)
     let s = s.filter(|x| !x.is_empty())?;
@@ -807,7 +807,7 @@ pub(crate) fn ns_decls(d: &Doc, e: usize) -> String {
 }
 
 // ---- シート ----
-struct Book<'a> { d: &'a Doc, set: Set, xfs: Vec<Xf>, xf_idx: HashMap<String, usize>, raw_xf: Vec<bool>, fonts: Vec<Font> }
+struct Book<'a> { d: &'a Doc, set: Set, xfs: Vec<Xf>, xf_idx: HashMap<String, usize>, raw_xf: Vec<bool>, fonts: Vec<Font> }   // シートを読む作業の状態 (書式と書体の表)
 impl Book<'_> {
     fn xf_for(&mut self, style: Option<&str>, force_right: bool) -> usize {   // スタイル名 (と右寄せの強制) に対応する書式の番号を返す。初めてなら作って表に足す (同じ鍵は同じ番号)
         let key = format!("{}{}", style.unwrap_or(""), if force_right { "\u{1}R" } else { "" });

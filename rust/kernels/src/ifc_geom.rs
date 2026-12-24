@@ -24,7 +24,7 @@ const VB: usize = 32;   // 頂点 1 つのバイト数 (ifc-geom.ts の IFC_VERT
 struct Out { data: Vec<u8>, idx: Vec<u32>, nv: usize }
 /// 物の部分 1 つ (置き場 V・I の中の位置)
 struct Part { alpha: usize, v0: usize, nv: usize, i0: usize, ni: usize }
-struct St { lim: usize, out: [Out; 2], v: Vec<u8>, i: Vec<u32>, parts: Vec<Part>, bx: [f64; 6], inv: Vec<f32>, ini: Vec<u32> }
+struct St { lim: usize, out: [Out; 2], v: Vec<u8>, i: Vec<u32>, parts: Vec<Part>, bx: [f64; 6], inv: Vec<f32>, ini: Vec<u32> }   // 立体を集める作業の状態 (1 組の頂点の上限・濃い色と透ける色の出力・置き場・部分・範囲)
 static mut ST: Option<St> = None;
 unsafe fn st() -> &'static mut St { (*std::ptr::addr_of_mut!(ST)).as_mut().unwrap() }   // 今の溜め場 (ig_begin の後)
 fn no_box() -> [f64; 6] { [INF, INF, INF, -INF, -INF, -INF] }   // まだ何も入っていない範囲

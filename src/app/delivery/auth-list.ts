@@ -16,7 +16,7 @@ import { PhotoAuth } from './photo-auth';
 import type { AuthResult } from './photo-auth';
 /** 一覧の 1 行 (sec: 0 分類のある写真・1 分類の無い写真・2 参考図・3 PHOTO の外、heads: 分類の見出し) */
 export interface AuthRow { idx: number; path: string; r: AuthResult | null; file: File; sec: number; heads: string[]; title: string; }
-interface AuthTarget { idx: number; fd: FileRec; path: string; sec: number; seq: number; heads: string[]; title: string; }
+interface AuthTarget { idx: number; fd: FileRec; path: string; sec: number; seq: number; heads: string[]; title: string; }   // 改ざん検知の一覧に出す写真 1 枚 (見出し・題名・並び順)
 /** 表示する行 (x と i) か、分類の見出し (head と depth) */
 // 【変更 0.387】行と見出しの 2 通りの型に分けた
 export type AuthItem = { x: AuthRow; i: number; head?: undefined; depth?: undefined } | { head: string; depth: number; x?: undefined; i?: undefined };

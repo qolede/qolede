@@ -149,12 +149,12 @@ fn icc_of<'a>(u8: &'a [u8], tags: &Tags, spp: f64, max: f64) -> Option<&'a [u8]>
 }
 
 // ---- 包めるかを決める --------------------------------------------------------------------------------
-struct Plan {
+struct Plan {   // TIFF のページを PDF に包む方針 (圧縮・色・帯か升かとその位置)
     comp: f64, photometric: f64, bps: f64, spp: f64, predictor: f64,
     color_space: String, decode: &'static str, tiled: bool, bw: f64, bh: f64, across: f64, down: f64,
     offsets: Vec<f64>, counts: Vec<f64>,
 }
-struct Lim { ccitt_px: f64, color_px: f64, pixels: f64, decode_bytes: f64, blocks: f64 }
+struct Lim { ccitt_px: f64, color_px: f64, pixels: f64, decode_bytes: f64, blocks: f64 }   // 画素と展開後の大きさ・区画の数の上限
 
 fn plan(tags: &Tags, w: f64, h: f64, le: bool, file_len: f64, lim: &Lim) -> Option<Plan> {   // タグを調べて PDF に埋め込む方針を決める (埋め込めない形なら None)
     let comp = tags.first(259, 1.0);
@@ -265,7 +265,7 @@ fn mask_plan(t: &Tags, mh: f64, pl: &Plan, file_len: f64) -> Option<MaskPlan> { 
 }
 
 // ---- PDF を書く ------------------------------------------------------------------------------------
-struct Pdf { out: Vec<u8>, xref: Vec<usize> }
+struct Pdf { out: Vec<u8>, xref: Vec<usize> }   // 書いている PDF (中身と、物の位置)
 impl Pdf {
     fn push(&mut self, b: &[u8]) { self.out.extend_from_slice(b); }   // バイト列 b を出力へ足す
     fn obj(&mut self, n: usize, body: &[&[u8]]) {   // PDF のオブジェクト n を書き (位置を xref に控える)
@@ -277,7 +277,7 @@ impl Pdf {
     }
 }
 
-enum Wrap { Null, Ok, Range(f64) }
+enum Wrap { Null, Ok, Range(f64) }   // 包んだ結果 (Null 包めない・Ok できた・Range 範囲の外)
 
 /// d (f64 の並び): [幅, 高さ, リトルエンディアンか, CCITT の画素の上限, カラーの画素の上限, TIFF_PIXELS, TIFF_DECODE_BYTES, TIFF_PDF_BLOCKS,
 /// TIFF_ICC_BYTES, 向きを付けるか, マスクがあるか, マスクの高さ, ページのタグ…, (マスクがあれば) マスクのタグ…]

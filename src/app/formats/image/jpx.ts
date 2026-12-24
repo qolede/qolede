@@ -17,7 +17,7 @@ import { canReduce, JpxReduce, pickLevel, sizeAt } from './jpx-reduce';
 //     直接復号する (jpx-reduce.ts)。元が JPX_PIXELS を超えても、縮めた段が JPX_PIXELS 以下なら表示できる。
 // =================================================================================================
 const NAME_RE = /\.(jp2|j2k|j2c|jpx|jpf|jpc)$/i;
-export interface JpxInfo {
+export interface JpxInfo {   // JPEG 2000 の見出し
   container: 'jp2' | 'j2k';
   width: number; height: number;
   components: number; bits: number;

@@ -32,12 +32,12 @@ pub(crate) fn sub(len: usize, b: f64, e: Option<f64>) -> (usize, usize) {
     let t = match e { Some(e) => rel(e), None => l };
     (s as usize, if t > s { t as usize } else { s as usize })
 }
-/// Dwg2007Parser.decodeRs (大きさの確かめと並べ替え)
+/// 前の TS の Dwg2007Parser.decodeRs (大きさの確かめと並べ替え)
 fn decode_rs(src: &[u8], blocks: f64, size: f64, max: f64) -> Result<Vec<u8>, E> {
     if !(blocks >= 0.0 && size > 0.0 && blocks * size <= max) { return Err(E::RsSize); }
     Ok(rs_decode(src, to_i32(blocks) as u32 as usize, to_i32(size) as u32 as usize))
 }
-/// Dwg2007Parser.decompressR2007 (大きさの確かめと展開)
+/// 前の TS の Dwg2007Parser.decompressR2007 (大きさの確かめと展開)
 fn decompress(src: &[u8], dst: f64, max: f64) -> Result<Vec<u8>, E> {
     if !(dst >= 0.0) || dst > max || dst > src.len() as f64 * 1024.0 + 65536.0 { return Err(E::DecSize); }
     Ok(r2007(src, to_i32(dst) as u32 as usize))
@@ -117,7 +117,7 @@ pub unsafe extern "C" fn dwg_r2007_data(p: *const u8, n: usize, pg: *const f64, 
             tot += d.len() as f64;
             bufs.push((d, start));
         }
-        // DwgHelpers.assemblePages
+        // 前の TS の DwgHelpers.assemblePages
         let a: Vec<f64> = bufs.iter().flat_map(|(d, st)| [*st, d.len() as f64]).collect();
         let len = assemble_len(&a, sec, max);
         if len < 0.0 { return Ok(bufs.into_iter().flat_map(|(d, _)| d).collect()); }

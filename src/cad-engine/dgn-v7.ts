@@ -14,7 +14,7 @@ import { Bounds2D, CadArc, CadColor, CadDocument, CadEntity, CadHatch, CadHeader
 import { cadCurvePoints, cadEllipseEntity, cadEllipsePoints, type CadEllipseGeom } from './cad-curves';   // 【変更 0.1010】0.1009 まではこのファイルにあった
 import { takeResult, withKernels, type KernelsExports } from '../common/kernels';   // 【追加 0.9421】
 
-type Xy = [number, number];
+type Xy = [number, number];   // 点 [x, y]
 // 色表が無いファイルの色 (MicroStation の V7 の既定の 256 色。値は ezdgn の表と同じ)
 function defaultColors(): Xy3[] {
   const c: Xy3[] = [[255, 255, 255], [0, 0, 255], [0, 255, 0], [255, 0, 0], [255, 255, 0], [255, 0, 255], [255, 127, 0], [0, 255, 255],
@@ -28,7 +28,7 @@ function defaultColors(): Xy3[] {
   return c;
 }
 const DEFAULT_COLORS = defaultColors();
-type Xy3 = [number, number, number];
+type Xy3 = [number, number, number];   // 点 [x, y, z]
 // 線種 1〜7 (0 は実線)。長さは CadRenderer の線種の単位 (JWW と同じ)
 const LINE_TYPES: Record<string, number[]> = {
   DGN_1: [0.5, -1.5], DGN_2: [4, -2], DGN_3: [8, -2], DGN_4: [4, -1.5, 0.5, -1.5], DGN_5: [2, -1.5],
@@ -167,7 +167,7 @@ export function dgnUnits(b: Uint8Array): string {
   return s;
 }
 
-interface DgnFrame { kind: number; label: string; dead: boolean; }
+interface DgnFrame { kind: number; label: string; dead: boolean; }   // 手順の区切り (BEGIN〜END) 1 つ (dead は途中で止まった印)
 /**
  * 手順の並びを頭から行う。区切り (BEGIN〜END) は 0.9420 までの try〜catch に当たり、部品の中で止まった (FAIL) か、ここで例外が出たら、
  * 区切りの名前で知らせて、その区切りの残りを飛ばす。V7・V8 の違い (属性・文字・モデル) は継いだ側が持つ

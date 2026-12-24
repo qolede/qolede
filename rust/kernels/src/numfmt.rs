@@ -16,7 +16,7 @@ extern "C" {
 fn pow(a: f64, b: f64) -> f64 { unsafe { js_pow(a, b) } }   // JS の Math.pow (結果を JS と同じにするため JS 側を呼ぶ)
 fn log10(x: f64) -> f64 { unsafe { js_log10(x) } }   // JS の Math.log10
 
-type W = Vec<u16>;
+type W = Vec<u16>;   // UTF-16 の文字
 fn w(s: &str) -> W { s.encode_utf16().collect() }   // &str を UTF-16 の並び W にする
 fn push(o: &mut W, s: &str) { o.extend(s.encode_utf16()); }   // &str を UTF-16 にして o の末尾に足す
 fn ns(v: f64) -> String { crate::jsutil::js_num_str(v) }   // 数を JS の String(数) と同じ文字にする
@@ -139,14 +139,14 @@ fn civil(t: f64) -> (f64, f64, f64, f64) {
 
 // ---- 書式の字の並び ----------------------------------------------------------------------------------
 #[derive(Clone, Copy, PartialEq)]
-enum TT { Lit, D, Dot, Comma, Pct, At, Exp, Slash, Dt, El, Fs, Ampm, Gen }
+enum TT { Lit, D, Dot, Comma, Pct, At, Exp, Slash, Dt, El, Fs, Ampm, Gen }   // 表示形式の字句の種類 (字そのまま・数の桁・小数点・桁の区切り・%・@・指数・分数・日付・経過時間・秒の小数・午前午後・標準)
 #[derive(Clone)]
 struct Tok { t: TT, s: W, c: u16, n: f64, u: u16, f: u8, plus: bool, min: bool }
 fn tok(t: TT) -> Tok { Tok { t, s: Vec::new(), c: 0, n: 0.0, u: 0, f: 0, plus: false, min: false } }   // 種類 t の空の字句を作る
 #[derive(Clone)]
-struct Cond { op: &'static str, v: f64 }
+struct Cond { op: &'static str, v: f64 }   // 区分の条件 (比べ方と値。[>=100] など)
 #[derive(Clone)]
-struct Sec {
+struct Sec {   // 表示形式の区分 1 つ (字句と、色・条件・日付か・桁の数など)
     toks: Vec<Tok>, color: i32, cond: Option<Cond>, is_date: bool, is_text: bool, is_general: bool, jp: bool, gannen: bool, has_digits: bool, has_ampm: bool,
     dbnum: u32, place: bool, lo: bool, man: bool,
     pct: f64, frac: bool, thousands: bool, scale: f64, dec: f64, dot_at: i64, exp_at: i64, int_end: usize,

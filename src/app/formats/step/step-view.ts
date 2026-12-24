@@ -22,7 +22,7 @@ import { loadMeshTextures, textureNotes } from './mesh-texture';   // 【追加 
 const mm = (v: number) => StepView.format === 'brep' ? v.toLocaleString('ja-JP', { maximumFractionDigits: 3 })
   : (Math.abs(v) >= 1000 ? (v / 1000).toLocaleString('ja-JP', { maximumFractionDigits: 3 }) + ' m' : v.toLocaleString('ja-JP', { maximumFractionDigits: 2 }) + ' mm');
 
-interface Row { node: StepNode; parent: number; path: string; kids?: number[] }
+interface Row { node: StepNode; parent: number; path: string; kids?: number[] }   // 部品の一覧の 1 行
 
 // 【追加 0.1168】3D メッシュの見出しの名前 (src/mesh の info の名前 → 概要の欄の名前)。ここに無い名前は出さない
 const MESH_INFO: [string, string][] = [

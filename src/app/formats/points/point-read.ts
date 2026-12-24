@@ -20,7 +20,7 @@ import type { KernelsExports } from '../../../common/kernels';
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 
-export interface PointSet {
+export interface PointSet {   // 読み込んだ点群
   n: number;                        // 取った点の数
   total: number;                    // ファイルにあった点の数 (分かるとき。分からなければ読んだ数)
   pos: Float32Array;                // 3n。原点 org からの差 (東・北・高さ の順にファイルの x, y, z)
@@ -35,13 +35,13 @@ export interface PointSet {
   images?: E57Image[];              // 【追加 0.1426】E57 の中の写真 (images2D)。中身は PointRead.e57Image で読む
   cs?: string;                      // 座標系の手がかり (LAS の GeoTIFF の EPSG 番号 'EPSG:6674' や WKT の文字)。地図に重ねるときの系の推定に使う
 }
-export interface ReadOpts {
+export interface ReadOpts {   // 読み方の指定
   cap?: number;                                       // 取る点の上限 (既定 500 万)
   alive?: () => boolean;                              // false になったら止める
   progress?: (frac: number, info: string) => void;
 }
-type Fmt = 'las' | 'laz' | 'ply' | 'pcd' | 'ptx' | 'obj' | 'e57' | 'text';
-interface Sink { add(x: number, y: number, z: number, r: number, g: number, b: number, i: number, c: number): void }
+type Fmt = 'las' | 'laz' | 'ply' | 'pcd' | 'ptx' | 'obj' | 'e57' | 'text';   // 点群の形式
+interface Sink { add(x: number, y: number, z: number, r: number, g: number, b: number, i: number, c: number): void }   // 読んだ点の受け取り手
 
 const POINT_CAP = POINT_CLOUD_POINTS;
 // 【変更 0.769】tsv・tab もテキストの点群 (文字の画面が「点群」を出す拡張子とそろえる。0.680 のレビューの区切りテキスト点群)
@@ -59,7 +59,7 @@ type PointCtx = ReaderContext & { cap: number };
 //   決まった長さの記録 (LAS・LAZ・PLY と PCD の 2 進) は records で記録のバイト列のまま渡す (値を読むのも部品)。
 //   0.9780 までの TypeScript は tests/unit/ref/point-read-ts.ts (試験 wasm-kernels-9781 が結果を比べる)。
 const BATCH = 8192;
-class Sampler implements Sink {
+class Sampler implements Sink {   // 点を上限まで間引いて溜める受け取り手 (溜めるのは部品)
   private k: KernelsExports;
   private buf = new Float64Array(BATCH * 8);
   private nb = 0;
@@ -194,7 +194,7 @@ class Sampler implements Sink {
 const REC_DESC = 43;
 // 欄の型の番号 (pts.rs と同じ)
 const T: Record<string, number> = { i8: 1, u8: 2, i16: 3, u16: 4, i32: 5, u32: 6, f32: 7, f64: 8 };
-type RecField = [type: number, base: number, stride: number] | null;
+type RecField = [type: number, base: number, stride: number] | null;   // 記録の中の欄 1 つ (型の番号・先頭の位置・記録ごとの間隔。無ければ null)
 /**
  * 【追加 0.9781】記録の読み方を作る。fields は x y z 赤 緑 青 強度 分類 の順の [型の番号・先頭の位置・記録ごとの間隔] (無い欄は null)
  */
@@ -239,7 +239,7 @@ async function lasEvlrCs(file: File, h: LasHeader): Promise<string> {
   }
   return '';
 }
-interface LasHeader {
+interface LasHeader {   // LAS・LAZ の見出し
   ver: string; hdrSize: number; dataOff: number; nVlr: number; pdrf: number; recLen: number; count: number;
   sc: [number, number, number]; off: [number, number, number]; laszip: boolean; sys: string; vlrs: { user: string; id: number; at: number; len: number }[];
   /** 【追加 0.1712】除外の印 (withheld) を見るか (LAS 1.1 から。1.0 は分類が 1 バイトまるごと) と、読んだ点・除いた点の数 (写した見出しと分け合う) */
@@ -661,7 +661,7 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
 // 【変更 0.10976】見出しの読みと確かめ (要素・項目・型・色の型・2 進の記録の並び・頂点より前の要素の長さ) は部品 (rust/kernels の pts_text_head.rs の ply_head)。
 //   0.10975 までの TypeScript は tests/unit/ref/points-10976/point-read.ts。ここは結果から読み進めるだけ
 type PlySkip = { n: number; name: string; err?: string; size?: number; props?: number[][] };
-type PlyHead = { err?: [number, string]; bodyAt: number; fmt: string | null; fmtErr?: string; n: string; skip: PlySkip[]; skipRows: string;
+type PlyHead = { err?: [number, string]; bodyAt: number; fmt: string | null; fmtErr?: string; n: string; skip: PlySkip[]; skipRows: string;   // 部品が読んだ PLY の見出し
   idx: number[]; col: number[]; binErr?: string; rec?: number; fld?: ([number, number] | null)[] };
 // 部品の結果の JSON (err があれば投げる: 0 = FormatError・1 = UserError)
 function headJson<H extends { err?: [number, string] }>(f: (k: KernelsExports, ptr: number, len: number) => void, head: Uint8Array): H {
@@ -908,15 +908,15 @@ async function e57Read(file: File, a: number, len: number): Promise<Uint8Array> 
 /** 【追加 0.1426】E57 の写真 (images2D の 1 枚)。at は CRC を除いた並びでの中身の先頭、len はバイト数 */
 export interface E57Image { name: string; type: 'jpeg' | 'png'; rep: string; w: number; h: number; at: number; len: number }
 const E57_REP_NAMES = ['ピンホール', '全天球', '円筒', '参考の写真'];   // e57.rs の REPS の順 (pinhole・spherical・cylindrical・visualReference の Representation)
-interface E57Field { name: string; kind: 'f32' | 'f64' | 'int'; bits: number; min: number; max: number; scale: number; offset: number; scaled: boolean }
-interface E57Scan { fileOffset: number; count: number; fields: E57Field[]; t: [number, number, number]; q: [number, number, number, number] | null; cl: Record<string, [number, number]> | null }
+interface E57Field { name: string; kind: 'f32' | 'f64' | 'int'; bits: number; min: number; max: number; scale: number; offset: number; scaled: boolean }   // E57 の点の項目 1 つ
+interface E57Scan { fileOffset: number; count: number; fields: E57Field[]; t: [number, number, number]; q: [number, number, number, number] | null; cl: Record<string, [number, number]> | null }   // E57 の走査 1 つ (点の位置・項目・置き場と向き・色の範囲)
 /**
  * 【変更 0.10977】E57 の XML の見出し (走査 data3D ごとの点の区画・数・項目・位置と向き・色の範囲と、写真 images2D の一覧) は部品
  * (rust/kernels の e57.rs の e57_xml。XML は xml.rs で読み、DOMParser を使わない) が読む。0.10976 までの e57Doc・e57Scans・e57Images の
  * TypeScript は tests/unit/ref/points-10977/point-read.ts。数は文字で受けて Number で戻す (NaN・-0・Infinity も同じ)
  */
 function e57Head(xml: string): { scans: E57Scan[]; images: E57Image[] } {
-  type Raw = { err?: [number, string]; scans: { fo: string; count: string; fields: [string, number, number, string, string, string, string, number][]; t: string[]; q: string[] | null; cl: Record<string, string[]> | null }[];
+  type Raw = { err?: [number, string]; scans: { fo: string; count: string; fields: [string, number, number, string, string, string, string, number][]; t: string[]; q: string[] | null; cl: Record<string, string[]> | null }[];   // 部品の返す E57 の見出し (大きな数は文字)
     images: [string, number, number, string, string, string, string][] };
   const r = withKernels((k, put) => { const d = put(utf16Bytes(xml)); k.e57_xml(d.ptr, d.len >>> 1); return JSON.parse(new TextDecoder().decode(takeResult(k))) as Raw; });
   if (r.err) {

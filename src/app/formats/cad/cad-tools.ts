@@ -31,7 +31,7 @@ import type { CadRenderer } from './cad-renderer';
 
 const SNAP_PX = 12, MAX_SNAPS = CAD_SNAP_POINTS, MAX_TEXTS = CAD_FIND_TEXTS;
 type Mode = 'dist' | 'poly' | 'area' | 'coord' | 'info' | 'attr';   // attr: 【追加 0.1100】SXF の属性の付いた図形を押して属性を出す。info: 【追加 0.1352】図形を押して調べる
-interface MPt { x: number; y: number; snap: SnapPt | null; }
+interface MPt { x: number; y: number; snap: SnapPt | null; }   // 測る点 1 つ (snap は図形の点に吸い付いたとき)
 
 export const CadTools = {
   r: null as CadRenderer | null,

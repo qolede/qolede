@@ -24,16 +24,16 @@ import type { XmlDoc, XmlEl } from './epub-xml';
 
 // 【追加 0.9031】読みの関数が受け取る要素・文書。DOM の Element・Document か、部品で読んだ XmlEl・XmlDoc (同じ所だけを持つ)
 type XElement = Element | XmlEl;
-type XDocument = Document | XmlDoc;
+type XDocument = Document | XmlDoc;   // ブラウザーか自前の部品で読んだ XML
 
 const utf8 = new TextEncoder();
-interface EpubItem { id: string; path: string; type: string; props: string[]; fallback: string }
-interface EpubSpineItem { idref: string; path: string; type: string; linear: boolean; fixed: boolean; props: string[] }
-export interface EpubTocEntry { label: string; path: string; frag: string; depth: number }
-interface EpubMeta {
+interface EpubItem { id: string; path: string; type: string; props: string[]; fallback: string }   // 目録 (manifest) の 1 件
+interface EpubSpineItem { idref: string; path: string; type: string; linear: boolean; fixed: boolean; props: string[] }   // 読む順 (spine) の 1 件
+export interface EpubTocEntry { label: string; path: string; frag: string; depth: number }   // 目次の 1 件
+interface EpubMeta {   // 書名・著者などの情報
   title: string; creators: string[]; language: string; publisher: string; date: string; identifier: string; modified: string; version: string;
 }
-export interface EpubPackage {
+export interface EpubPackage {   // OPF を読んだ結果
   opfPath: string; meta: EpubMeta; items: Map<string, EpubItem>; byPath: Map<string, EpubItem>; spine: EpubSpineItem[];
   rtl: boolean; fixed: boolean; navPath: string; ncxPath: string; coverPath: string;
 }
@@ -110,7 +110,7 @@ export function resolvePath(base: string, rel: string): { path: string; frag: st
 
 /** 目録 (OPF) を読む。opfPath は書庫の中のパス (中の参照の起点) */
 function parseOpf(src: string, opfPath: string): EpubPackage {
-  type Raw = Omit<EpubPackage, 'items' | 'byPath'> & { all: EpubItem[]; items: number[]; byPath: number[] };
+  type Raw = Omit<EpubPackage, 'items' | 'byPath'> & { all: EpubItem[]; items: number[]; byPath: number[] };   // 部品の返す OPF の形 (目録は番号で指す)
   const r = buildPart<Raw | null>('opf', src, opfPath, parseXml('目録 (OPF) '));
   if (!r) throw new FormatError('EPUB の目録 (OPF) に package がありません。');
   const { all, items, byPath, ...rest } = r;
@@ -121,7 +121,7 @@ function parseOpf(src: string, opfPath: string): EpubPackage {
 // =================================================================================================
 // 書庫を開いた本
 // =================================================================================================
-export class EpubBook {
+export class EpubBook {   // 開いた EPUB 1 冊 (書庫の中身と、OPF・目次)
   file: Blob;
   entries = new Map<string, ZipEntry>();
   lower = new Map<string, ZipEntry>();   // 大文字・小文字の違う参照のため

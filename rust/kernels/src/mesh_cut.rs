@@ -85,7 +85,7 @@ pub unsafe extern "C" fn mc_add(data: *const u8, nv: usize, idx: *const u32, ni:
     added as f64
 }
 
-type P3 = [f64; 3];
+type P3 = [f64; 3];   // 3 次元の点
 #[inline]
 fn vtx(i: u32) -> P3 { let p = pos(); let k = i as usize * 3; [p[k] as f64, p[k + 1] as f64, p[k + 2] as f64] }   // 頂点 i の位置
 #[inline]

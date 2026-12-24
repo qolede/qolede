@@ -29,7 +29,7 @@ export async function officeParts(blob: Blob, max: number): Promise<{ read: Offi
 //   別の名前で保存した文書 (決まりでは名前は自由。Open XML SDK・LibreOffice の一部) の文字を拾わなかった (OOXML を OSS と比べた結果_20261212) ----
 /** 部品 part の _rels の道筋 (word/document.xml → word/_rels/document.xml.rels) */
 export const relsPathOf = (part: string) => { const k = part.lastIndexOf('/'); return part.slice(0, k + 1) + '_rels/' + part.slice(k + 1) + '.rels'; };
-export interface OfficePartRel { id: string; type: string; target: string; }
+export interface OfficePartRel { id: string; type: string; target: string; }   // Office の部品どうしの関係 1 つ
 /** 部品のつながり。type は種類の URI の最後の部分 (header・comments など)。外へのつながりは除く */
 export async function partRels(read: OfficePartText, part: string): Promise<OfficePartRel[]> {
   const xml = await read(part === '' ? '_rels/.rels' : relsPathOf(part));

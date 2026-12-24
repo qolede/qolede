@@ -17,19 +17,19 @@ import type { DocProps, readCfb } from './cfb';
 import { Jtd } from './jtd';
 import type { JtdVector } from './jtd';
 
-type Cfb = ReturnType<typeof readCfb>;
+type Cfb = ReturnType<typeof readCfb>;   // 複合ファイルを読んだ結果
 /** 1 行: [左からの位置, 上からの位置, 幅 (0 は分からない), 字の高さ, [文字, 大きさ, 色 (0 は黒)][]]。縦組みは、上からの位置・右からの位置 */
 type Line = [number, number, number, number, [string, number, string | 0][]];
 /** 文字の枠 (t)。r: 時計回りの回転 (度)、v: 縦組み、f: 書体の番号 */
 interface TextBox { t: 1; x: number; y: number; w: number; h: number; r: number; v: number; f: number; l: Line[]; }
 /** 貼り付けた物の枠 (p: EmbedItems の Embedding の番号) */
 interface Pasted { p: number; x: number; y: number; w: number; h: number; }
-interface RawJhd { w: number; h: number; x: number; y: number; fonts: string[]; pages: (string | TextBox | Pasted)[][]; area?: [number, number, number, number]; cut: boolean; hid: number; }
+interface RawJhd { w: number; h: number; x: number; y: number; fonts: string[]; pages: (string | TextBox | Pasted)[][]; area?: [number, number, number, number]; cut: boolean; hid: number; }   // 部品の返す図面
 
 /** 花子の図面か (図形と頁の流れがあり、一太郎の本文が無い) */
 export const isHanako = (cfb: Cfb) => cfb.has('FDMVector') && cfb.has('FDMIndex') && !cfb.has('DocumentText');
 
-type Part = Uint8Array | null;
+type Part = Uint8Array | null;   // 流れの中身 (無ければ null)
 /** 流れ (図形の索引・図形・文字・用紙・頁ごとの画層・窓の画層) から図面を読む (試験も使う) */
 export function readHanako(index: Uint8Array, vector: Uint8Array, text: Part, style: Part, page: Part = null, pane: Part = null): RawJhd {
   const parts = [index, vector, ...[text, style, page, pane].map(p => p ?? new Uint8Array(0))];

@@ -217,7 +217,7 @@ fn block_records(d: &Doc, s: usize, e: usize, j: &mut Json) {
 }
 
 // ---- 【追加 0.10852】図形の寸法の変数 (dxf.ts の dimVarsOf) ----
-struct Dims { d0: DimVars, styles: std::collections::HashMap<String, DimVars>, brh: Brh, list: Vec<String>, seen: std::collections::HashMap<String, usize> }
+struct Dims { d0: DimVars, styles: std::collections::HashMap<String, DimVars>, brh: Brh, list: Vec<String>, seen: std::collections::HashMap<String, usize> }   // 寸法スタイルの表と、図形ごとに求めた寸法の変数 (同じものは 1 つにまとめる)
 static mut DIMS: Option<Dims> = None;
 /// 図形の組 idx の寸法の変数 (寸法スタイル (3 の名前、無ければ STANDARD) と、拡張データ ACAD の DSTYLE の「1070 番号・値」の上書き。
 /// DIMSCALE が正でなければ 1) を作り、同じものをまとめた表の番号を返す (表は dxf_doc_dimvars で JSON に)。dxf_doc_tables の前なら -1
@@ -417,8 +417,8 @@ fn or0(v: f64) -> f64 { if v.is_nan() || v == 0.0 { 0.0 } else { v } }
 /// 多重線スタイル (parseMlineStyles)。[[[引く名前…], 名前, 70, 塗りの 62, 塗りの 420, [[49, 62, 420, 6], …]], …]。
 /// 引く名前は '#' + ハンドル (大文字) と、まだ無ければ名前 (大文字)。62・420 は parseInt の値 (色にするのは JS)
 fn mline_styles(d: &Doc, s: usize, e: usize, j: &mut Json) {
-    struct El { off: f64, c: f64, rgb: f64, lt: String }
-    struct St { name: String, flags: f64, fill_c: f64, fill_rgb: f64, els: Vec<El>, h: String }
+    struct El { off: f64, c: f64, rgb: f64, lt: String }   // 多重線スタイルの線 1 本 (ずれ・色の番号・RGB・線種)
+    struct St { name: String, flags: f64, fill_c: f64, fill_rgb: f64, els: Vec<El>, h: String }   // 多重線スタイル 1 つ (名前・印・塗りの色・線・ハンドル)
     j.raw("[");
     let mut keys: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut cur: Option<St> = None;

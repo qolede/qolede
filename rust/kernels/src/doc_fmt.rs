@@ -74,11 +74,11 @@ impl Rec {
 fn toggle(v: f64, cur: bool) -> bool { if v == 0.0 { false } else if v == 1.0 { true } else if v == 128.0 { cur } else { !cur } }
 
 #[derive(Clone, Copy)]
-struct Style { base: f64, pap: Option<(f64, f64)>, chp: Option<(f64, f64)> }
+struct Style { base: f64, pap: Option<(f64, f64)>, chp: Option<(f64, f64)> }   // スタイル 1 つ (元のスタイルの番号と、段落・文字の書式の指定の範囲)
 #[derive(Clone, Copy)]
-struct Piece { cs: f64, fc: f64, comp: bool }
+struct Piece { cs: f64, fc: f64, comp: bool }   // 文字の区切り 1 つ (始まりの文字の位置・ファイルの中の位置・縮めてあるか)
 #[derive(Clone, Copy)]
-struct Run { f0: f64, f1: f64, s: f64, e: f64, istd: f64 }
+struct Run { f0: f64, f1: f64, s: f64, e: f64, istd: f64 }   // 書式の同じ範囲 (ファイルの中の位置 f0〜f1・書式の指定の範囲 s〜e・スタイルの番号)
 
 /// 文書で変わらない部分 (doc_fmt_init で置き、doc_paras が何度も使う。部品は文書ごとに起こすので文書ごと)
 #[derive(Default)]

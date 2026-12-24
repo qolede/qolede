@@ -9,8 +9,8 @@ import { compileGlProgram } from '../../../common/gl-common';
 import { GS_CANVAS_SPLATS } from '../../../common/limits';
 import { DrawEngine } from '../../base/view-prefs';
 
-export type GsKind = 'webgpu' | 'webgl2' | 'canvas';
-export interface GsCam {
+export type GsKind = 'webgpu' | 'webgl2' | 'canvas';   // 描き方の区分
+export interface GsCam {   // 目の位置と画面の大きさ
   view: Float32Array;   // 世界 → 目 (WebGL の並び)
   proj: Float32Array;
   w: number; h: number; // 描き場の画素
@@ -18,7 +18,7 @@ export interface GsCam {
   near: number;
   bg: [number, number, number];
 }
-export interface GsRenderer {
+export interface GsRenderer {   // 描く側の共通の口
   kind: GsKind;
   canvas: HTMLCanvasElement;
   setSplats(data: Float32Array): void;     // n × 16 個の f32

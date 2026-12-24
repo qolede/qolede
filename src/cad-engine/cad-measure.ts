@@ -12,7 +12,7 @@ import type { CadEntity } from './model';
 import { takeF64, takeResult, withKernels } from '../common/kernels';   // 【追加 0.11257】
 
 export type SnapKind = 'end' | 'mid' | 'center' | 'vertex' | 'node' | 'cross' | 'quad' | 'ins' | 'base' | 'dim';   // quad・ins・base・dim: 【追加 0.1354】   // cross: 【追加 0.1351】交点 (cad-pick の nearestIntersection。集めておかず、押した所の近くで求める)
-export interface SnapPt { x: number; y: number; k: SnapKind; f: number; }
+export interface SnapPt { x: number; y: number; k: SnapKind; f: number; }   // 吸い付く点 1 つ (k は種類)
 export interface CadTextHit { text: string; x: number; y: number; h: number; rot: number; box: { x: number; y: number }[]; }   // box: 【追加 0.1371】文字の枠の四隅 (textFrame)
 export const SNAP_LABEL: Record<SnapKind, string> = { end: '端点', mid: '中点', center: '中心', vertex: '頂点', node: '点', cross: '交点', quad: '四分点', ins: '挿入点', base: '文字の基点', dim: '寸法の点' };
 

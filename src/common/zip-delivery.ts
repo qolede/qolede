@@ -13,7 +13,7 @@ import { mbText } from './size-text';   // 【追加 0.1991】
 
 /** 納品 ZIP から取り出した 1 件。customPath は「ZIP の名前/中のパス」 */
 export type ZipFile = File & { customPath?: string };
-export interface ZipOpened { rootName: string; files: ZipFile[]; notes: string[]; }
+export interface ZipOpened { rootName: string; files: ZipFile[]; notes: string[]; }   // 開いた成果品の ZIP
 
 /** ZIP 内のパスを「/ 区切り・先頭の / なし」にそろえる。危ないもの (.. の段・ドライブ名) は null */
 export function cleanEntryPath(name: string): string | null {

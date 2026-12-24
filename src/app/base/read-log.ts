@@ -3,7 +3,7 @@
 // 記録するだけで、ほかの部品は読まない (どこからでも書けるように)。成果品を読み直すと消す (shell/dataset-reset)。
 // 同じファイル・同じ出どころは上書きする (開き直すたびに増えない)。
 import { ignored } from '../../common/ignore';
-export interface ReadLogEntry {
+export interface ReadLogEntry {   // 読み込みの知らせの一覧の、ファイル 1 つ分
   path: string;                 // 格納パス (並べ替えと、ファイルを開くときの鍵)
   name: string;                 // ファイル名
   id: string | null;            // ツリーの id (開けないもの = 読めなかったファイルは null)

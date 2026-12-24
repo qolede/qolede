@@ -12,7 +12,7 @@
 //   bit1 = 番号は w1 (0 以上 2^30 未満の整数)、どちらでもなければ w1・w2 は番号の f64 の下と上。印の bit8 = P21 のフィーチャの形で注釈から拾った (でなければ素のインスタンス)。
 //   引数の a の bit31 = STR の位置 (でなければ元の文字の位置)。
 // 2 = 複合インスタンス (AP202 の #n=(A(..)B(..)) の形) [2, 印, w1, w2, = の後の ( の位置, 対の ) の位置]。中身は JS が読む (数が少ない)。
-// 5 = 複合インスタンスを読んだもの (P21Ap202Parser._ap202Complex と同じ中身。並びは complex() の説明)。読みきれないときだけ 2 にする。
+// 5 = 複合インスタンスを読んだもの (前の TS の P21Ap202Parser._ap202Complex と同じ中身。並びは complex() の説明)。読みきれないときだけ 2 にする。
 // 3 = 新しい型の名前 [3, a, b] (STR の位置)。名前の番号は出た順に 0 から。4 = SFC の読めなかったフィーチャ記述 [4]。
 use std::vec::Vec;
 
@@ -483,7 +483,7 @@ fn digits_id(s: &[u8], a: usize, b: usize) -> Id {
     Id::Num(v)
 }
 
-// ---- P21 の AP202 の形 (P21Ap202Parser.parseAp202Instances) ----
+// ---- P21 の AP202 の形 (前の TS の P21Ap202Parser.parseAp202Instances) ----
 fn ap202(limit: usize) -> bool {   // P21 (AP202) の実体を続きから読む (limit まで溜めたら一度返す)
     let s = t();
     let n = s.len();
@@ -534,7 +534,7 @@ fn ap202(limit: usize) -> bool {   // P21 (AP202) の実体を続きから読む
     false
 }
 
-// ---- P21 のフィーチャの形 (P21Reader.parseInstances) ----
+// ---- P21 のフィーチャの形 (前の TS の P21Reader.parseInstances) ----
 fn feature_p21(limit: usize) -> bool {   // P21 のフィーチャの形の実体を続きから読む (limit まで溜めたら一度返す)
     let s = t();
     let n = s.len();
@@ -683,7 +683,7 @@ fn sfc(limit: usize) -> bool {   // SFC のフィーチャを続きから読む 
     }
 }
 
-// ---- 複合インスタンス #id=(A(…)B(…)) の中身 (P21Ap202Parser._ap202Complex) ----
+// ---- 複合インスタンス #id=(A(…)B(…)) の中身 (前の TS の P21Ap202Parser._ap202Complex) ----
 #[inline]
 fn is_name_head(c: u8) -> bool { c.is_ascii_alphabetic() || c == b'_' }   // 名前の先頭に使える字か
 /// parseInt(文字) と同じ (前の空白を飛ばし、符号、0x なら 16 進、ほかは 10 進)。数字が無ければ NaN。
@@ -772,7 +772,7 @@ pub(crate) fn ref_list(s: &[u8]) -> Option<Vec<f64>> {
     }
     Some(r)
 }
-/// P21Ap202Parser.parseRef と同じ (None = JS に任せる)
+/// 前の TS の P21Ap202Parser.parseRef と同じ (None = JS に任せる)
 pub(crate) fn parse_ref(s: &[u8]) -> Option<f64> {
     let (a, b) = trim(s, 0, s.len());
     let t = &s[a..b];

@@ -20,7 +20,7 @@ struct Tok { code: i32, b0: u32, bl: u32, u0: u32, ul: u32 }
 const ODD: i32 = i32::MIN;
 const XBIT: u32 = 1 << 31;
 
-pub(crate) struct Doc { s: Vec<u8>, x8: Vec<u8>, x16: Vec<u16>, toks: Vec<Tok>, odd: Vec<(u32, f64)> }
+pub(crate) struct Doc { s: Vec<u8>, x8: Vec<u8>, x16: Vec<u16>, toks: Vec<Tok>, odd: Vec<(u32, f64)> }   // DXF 1 つ (元のバイト列・戻した文字の置き場・群コードと値の組・形の変わったコード)
 static mut DOC: Option<Doc> = None;
 pub(crate) fn doc() -> &'static mut Doc { unsafe { (*std::ptr::addr_of_mut!(DOC)).get_or_insert_with(|| Doc { s: Vec::new(), x8: Vec::new(), x16: Vec::new(), toks: Vec::new(), odd: Vec::new() }) } }   // 静的な DOC を返す
 
@@ -525,7 +525,7 @@ extern "C" {
 ///   文字があるか, 挿入点 x, y, 高さ, 304 の位置, 幅 43, 揃え 171, 向き (度), 90 があるか, 90 の値,
 ///   ブロックがあるか, 341 の位置, 挿入点 x, y, 尺度 x, y, 向き (度)]。位置は図形の組の中の番号 (ブロックの名前を引くのは JS)
 fn mleader(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
-    struct Node { last: Option<(f64, f64)>, dog: Option<(f64, f64)>, dog_len: f64, lines: Vec<usize> }
+    struct Node { last: Option<(f64, f64)>, dog: Option<(f64, f64)>, dog_len: f64, lines: Vec<usize> }   // 引出線の根元 1 つ (最後の点・引っかけ線の向きと長さ・線の番号)
     let (mut depth, mut in_ctx) = (0, false);
     let (mut has_text, mut has_block, mut ctx_arrow, mut ctx_scale) = (false, false, f64::NAN, 1f64);
     let (mut t_ins, mut t_dir, mut t_h, mut t_w, mut t_att, mut t_str, mut t_rot) = (None::<(f64, f64)>, None::<(f64, f64)>, f64::NAN, 0f64, 1f64, -1f64, f64::NAN);
@@ -1040,7 +1040,7 @@ fn hatch(d: &Doc, idx: &[u32], is_mp: bool, out: &mut Vec<f64>) {   // ハッチ
     out.push(0.0);
     if let Some(i78) = find(78) {
         let want = int0(i78);
-        struct L { v: [f64; 5], dash: Vec<f64> }
+        struct L { v: [f64; 5], dash: Vec<f64> }   // 破線の線 1 本 (角度・基準の点・ずらす量の 5 つと、線と空きの長さ)
         let mut ls: Vec<L> = Vec::new();
         let mut cur: Option<L> = None;
         let mut i = i78 + 1;
@@ -1173,7 +1173,7 @@ fn mline(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
     let nl = nl0.floor().min(64.0).max(0.0);
     let nli = nl as i64;
     out.extend_from_slice(&[nl, get_num(d, idx, 71, 0.0), pos_of(d, idx, 340), pos_of(d, idx, 2)]);
-    struct V { p: [f64; 6], params: Vec<Vec<f64>> }
+    struct V { p: [f64; 6], params: Vec<Vec<f64>> }   // 多重線の頂点 1 つ (位置・向き・留め継ぎの向きの 6 つと、線ごとの値)
     let mut vs: Vec<V> = Vec::new();
     let (mut x, mut el, mut left, mut mode) = (0f64, -1i64, 0f64, 0);
     for &k in idx {

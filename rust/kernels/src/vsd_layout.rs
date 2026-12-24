@@ -9,31 +9,31 @@ use crate::acis::{atan2, cos, hypot2, sin};
 use crate::jsutil::js_to_fixed_push;
 use crate::xml::{eq, js_number, js_ws, trim};
 
-type S = Vec<u16>;
+type S = Vec<u16>;   // UTF-16 の文字
 const PX: f64 = 96.0;
 const PI: f64 = std::f64::consts::PI;
-type M = [f64; 6];
-type Pt = [f64; 2];
+type M = [f64; 6];   // 2×3 の変換の行列
+type Pt = [f64; 2];   // 点 (x・y)
 const ID: M = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
 
 // ---- 入力 (文字は入力の文字を指すだけで写さない) ----
-type T<'a> = &'a [u16];
-type Cells<'a> = Vec<(T<'a>, T<'a>)>;
-struct Row<'a> { t: T<'a>, del: bool, cells: Cells<'a> }
-struct Sec<'a> { n: T<'a>, ix: T<'a>, del: bool, cells: Cells<'a>, rows: Vec<(T<'a>, Row<'a>)> }
-struct Shape<'a> {
+type T<'a> = &'a [u16];   // UTF-16 の文字 (写さずに指す)
+type Cells<'a> = Vec<(T<'a>, T<'a>)>;   // セルの (名前, 値) の並び
+struct Row<'a> { t: T<'a>, del: bool, cells: Cells<'a> }   // 節の行 1 つ (型・消されたか・セル)
+struct Sec<'a> { n: T<'a>, ix: T<'a>, del: bool, cells: Cells<'a>, rows: Vec<(T<'a>, Row<'a>)> }   // 節 1 つ (名前・番号・消されたか・セル・行)
+struct Shape<'a> {   // 図形 1 つ (種類・元のマスター・スタイル・セル・文字・子・貼った物)
     ty: T<'a>, master: Option<f64>, master_shape: Option<f64>, ls: Option<f64>, fs: Option<f64>, ts: Option<f64>,
     cells: Cells<'a>, secs: Vec<(T<'a>, Sec<'a>)>, text: Option<Vec<(T<'a>, T<'a>, T<'a>)>>, kids: Vec<usize>, foreign: Option<f64>, geom_own: bool, fields: Option<Vec<T<'a>>>,
 }
 struct Style<'a> { id: f64, ls: Option<f64>, fs: Option<f64>, ts: Option<f64>, cells: Cells<'a>, secs: Vec<(T<'a>, Sec<'a>)> }
 /// マスター: 図形の数と、1 つだけのときのその図形 (引くのはそれだけ)、ID → 図形 (JS が引かれる ID だけ詰める)
 struct Master { id: f64, n_shapes: usize, first: Option<usize>, by_id: Vec<(f64, usize)> }
-struct Page<'a> { id: f64, back: Option<f64>, cells: Cells<'a>, secs: Vec<(T<'a>, Sec<'a>)>, shapes: Vec<usize> }
-struct Fill<'a> { color: Option<T<'a>>, ph: bool, tint: f64, shade: f64, w: f64 }
-struct Theme<'a> { colors: Vec<Option<T<'a>>>, variations: Vec<Vec<T<'a>>>, fills: Vec<Fill<'a>>, lines: Vec<Fill<'a>>, var_styles: Vec<Vec<(f64, f64)>> }
-struct Doc<'a> { colors: Vec<(f64, T<'a>)>, fonts: Vec<(f64, T<'a>)>, theme: Option<Theme<'a>>, styles: Vec<Style<'a>>, shapes: Vec<Shape<'a>>, masters: Vec<Master>, pages: Vec<Page<'a>> }
+struct Page<'a> { id: f64, back: Option<f64>, cells: Cells<'a>, secs: Vec<(T<'a>, Sec<'a>)>, shapes: Vec<usize> }   // ページ 1 枚 (背景のページ・セル・図形)
+struct Fill<'a> { color: Option<T<'a>>, ph: bool, tint: f64, shade: f64, w: f64 }   // テーマの塗りか線 1 つ (色・差し替えの色か・明るさ・太さ)
+struct Theme<'a> { colors: Vec<Option<T<'a>>>, variations: Vec<Vec<T<'a>>>, fills: Vec<Fill<'a>>, lines: Vec<Fill<'a>>, var_styles: Vec<Vec<(f64, f64)>> }   // テーマ (色・変化形の色・塗り・線・変化形の書式)
+struct Doc<'a> { colors: Vec<(f64, T<'a>)>, fonts: Vec<(f64, T<'a>)>, theme: Option<Theme<'a>>, styles: Vec<Style<'a>>, shapes: Vec<Shape<'a>>, masters: Vec<Master>, pages: Vec<Page<'a>> }   // JS から受け取った文書 (packDoc の並びを読んだもの)
 
-struct In<'a> { n: &'a [f64], p: usize, s: &'a [u16] }
+struct In<'a> { n: &'a [f64], p: usize, s: &'a [u16] }   // JS の渡した数と文字の並びの読み手
 impl<'a> In<'a> {
     fn f(&mut self) -> f64 { let v = self.n.get(self.p).copied().unwrap_or(0.0); self.p += 1; v }   // 次の数を 1 つ読む (足りなければ 0)
     fn u(&mut self) -> usize { let v = self.f(); if v >= 0.0 && v.is_finite() { v as usize } else { 0 } }   // 次の数を番号として読む (負・有限でない数は 0)
@@ -243,7 +243,7 @@ fn row_cell<'a>(secs: &[(T<'a>, Sec<'a>)], n: &[u16], ix: &[u16], row: Option<&[
     if let Some(sec) = get_sec(secs, &k) { if !sec.del { if let Some(v) = gets(&sec.cells, name) { return Some(v); } } }
     None
 }
-struct Res<'a> { d: &'a Doc<'a> }
+struct Res<'a> { d: &'a Doc<'a> }   // セルの値を、マスター・スタイルまでたどって引く道具
 impl<'a> Res<'a> {
     fn base_of(&self, s: usize, master_of: Option<f64>) -> Option<usize> {   // 図形 s の元になるマスターの図形を探す
         let sh = &self.d.shapes[s];
@@ -471,13 +471,13 @@ fn formula_nums(f: Option<&[u16]>, head: &str) -> Option<Vec<f64>> {
 }
 
 // ---- 出力 ----
-struct Out { f: Vec<f64>, s: Vec<u16> }
+struct Out { f: Vec<f64>, s: Vec<u16> }   // 出力 (数の並びと文字)
 impl Out {
     fn str(&mut self, t: &[u16]) { self.f.push(self.s.len() as f64); self.f.push(t.len() as f64); self.s.extend_from_slice(t); }   // 文字を出力に足す (位置と長さを数の並びに書く)
     fn ostr(&mut self, t: Option<&[u16]>) { match t { Some(t) => self.str(t), None => { self.f.push(-1.0); self.f.push(0.0); } } }   // 文字か無し (-1) を出力に足す
     fn astr(&mut self, t: &str) { let off = self.s.len(); self.s.extend(t.encode_utf16()); self.f.push(off as f64); self.f.push((self.s.len() - off) as f64); }   // ASCII の文字を出力に足す
 }
-struct Ctx<'a> { d: &'a Doc<'a>, res: Res<'a>, scale: f64, h: f64, var_color: f64, var_style: f64, items: usize, cut: bool, max: f64, hidden: Vec<S>, o: Out }
+struct Ctx<'a> { d: &'a Doc<'a>, res: Res<'a>, scale: f64, h: f64, var_color: f64, var_style: f64, items: usize, cut: bool, max: f64, hidden: Vec<S>, o: Out }   // ページを描く物にする作業の状態 (尺度・ページの高さ・テーマの変化形・物の数と上限)
 
 fn to_px(cx: &Ctx, m: &M, p: Pt) -> Pt { let q = apply(m, p[0], p[1]); [q[0] * cx.scale * PX, (cx.h - q[1] * cx.scale) * PX] }   // 図の座標 p を画面の座標 (px、下が正) にする
 

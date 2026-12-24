@@ -7,7 +7,7 @@ import { bareXml } from './xml-prolog';
 import { xmlParserError } from './xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { DiffArgs } from './office-diff';   // 【追加 0.10713】
 
-interface DiffSide<T> { path: string; key: string; item: T; }
+interface DiffSide<T> { path: string; key: string; item: T; }   // 組にするファイルの片方 (key は基準から下の道筋)
 // 【追加 0.994】outA・outB: 基準のフォルダの外にあって比べなかったファイルの数 (0.994 のレビュー R3。0.993 は黙って比べず、
 //   メディアごとに根のある成果品 (DISK1/INDEX_C.XML・DISK2/INDEX_C.XML) では 2 枚目からが比べられないまま「違いなし」に見えた)
 export interface DiffPairs<T> { onlyA: DiffSide<T>[]; onlyB: DiffSide<T>[]; both: [DiffSide<T>, DiffSide<T>][]; baseA: string; baseB: string; outA: number; outB: number; }
@@ -16,7 +16,7 @@ export interface DiffPairs<T> { onlyA: DiffSide<T>[]; onlyB: DiffSide<T>[]; both
  *  基準 (末尾 /) は、INDEX_C.XML などのある成果品の根があればそこ (いちばん浅いもの)、無ければ全部に共通の先頭のフォルダ。
  *  【変更 0.11973】基準と組作りは rust/kernels の text_calc.rs の pair_files。日本語の順に並べるのはここ (Intl.Collator) */
 export function pairFiles<T>(a: { path: string; item: T }[], b: { path: string; item: T }[]): DiffPairs<T> {
-  type One = (number | string)[];
+  type One = (number | string)[];   // 部品の返す番号とキーの並び
   const [baseA, baseB, outA, outB, va, vb, vc] = new DiffArgs().list(a.map(x => x.path)).list(b.map(x => x.path))
     .json<[string, string, number, number, One, One, One]>((k, ...v) => k.pair_files(...v));
   const side = (list: { path: string; item: T }[], i: number | string, key: number | string): DiffSide<T> => { const x = list[i as number]!; return { path: x.path, key: key as string, item: x.item }; };
@@ -66,7 +66,7 @@ export function xmlLeaves(text: string, allIdx = false): Map<string, string> | n
   walk(doc.documentElement, doc.documentElement.localName || doc.documentElement.nodeName);
   return out;
 }
-export interface XmlDiffLine { path: string; a: string | null; b: string | null; }
+export interface XmlDiffLine { path: string; a: string | null; b: string | null; }   // 管理ファイルの項目の違い 1 つ
 /** 2 つの管理ファイルの項目の違い (a: 今の値、b: 相手の値、無ければ null)。max 件まで。読めなければ null
  *  【変更 0.10713】葉を比べて道筋を見せる形にする所は Rust の diff_xml (rust/kernels/src/office_diff.rs)。葉を取り出すのは DOMParser (xmlLeaves) */
 export function xmlDiff(textA: string, textB: string, max = 50): { lines: XmlDiffLine[]; more: number } | null {

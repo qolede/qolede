@@ -144,7 +144,7 @@ impl std::hash::Hasher for Fx {
     fn write_u8(&mut self, i: u8) { self.0 = (self.0.rotate_left(5) ^ i as u64).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95); }   // 1 バイトを混ぜて値にする
     fn write_usize(&mut self, i: usize) { self.0 = (self.0.rotate_left(5) ^ i as u64).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95); }   // 整数を混ぜて値にする
 }
-pub(crate) type FxMap<K, V> = std::collections::HashMap<K, V, std::hash::BuildHasherDefault<Fx>>;
+pub(crate) type FxMap<K, V> = std::collections::HashMap<K, V, std::hash::BuildHasherDefault<Fx>>;   // ハッシュの速い表 (HashMap)
 /// 整数の (n).toLocaleString('ja-JP') (3 桁ごとに ,)
 #[inline(never)]   // 呼ぶ所が多いので、写して大きくしない
 pub(crate) fn ja_int(n: u64) -> String {

@@ -19,13 +19,13 @@ import type { JpxInfo } from './jpx';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 import { takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.10717】
 
-interface OjDecoder {
+interface OjDecoder {   // OpenJPEG の復号器のうち使う口
   getEncodedBuffer(n: number): Uint8Array;
   decodeSubResolution(level: number, layer: number): void;
   getDecodedBuffer(): Uint8Array;
   delete(): void;
 }
-interface OjMod { J2KDecoder: new () => OjDecoder }
+interface OjMod { J2KDecoder: new () => OjDecoder }   // OpenJPEG の接続部のうち使う口
 
 const unpack = unpackGzipBase64;   // 【変更 0.1562】common/base64 の 1 つを使う (0.1561 まではここに同じ 1 行を持っていた)
 let modPromise: Promise<OjMod> | null = null;

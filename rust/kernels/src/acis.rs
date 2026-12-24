@@ -54,7 +54,7 @@ enum Tok { P(f64), N(f64), I(u32), S(u32) }
 /// 型の名前の最後の部分 (straight-curve → curve) のうち、たどるのに使うもの
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Base { Body, Transform, Point, Vertex, Curve, Edge, Coedge, Loop, Wire, Face, Shell, Lump, Surface, Other }
-struct Rec { ty: u32, b: Base, no: f64, t0: usize, t1: usize }
+struct Rec { ty: u32, b: Base, no: f64, t0: usize, t1: usize }   // 記録 1 つ (型の名前の番号・型の大分け・記録の番号・字句の範囲 t0〜t1)
 
 /// 文字の表 (同じ文字は 1 つにまとめる)。よく比べる名前は先に入れて番号を決めておく
 struct Strs { v: Vec<Vec<u16>>, at: HashMap<Vec<u16>, u32> }
@@ -368,7 +368,7 @@ fn sab_tok(u: &[u8], pos: &mut usize, out: &mut Vec<Tok>, strs: &mut Strs) -> Re
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-type V3 = [f64; 3];
+type V3 = [f64; 3];   // 3 次元の点か向き
 fn sub(a: V3, b: V3) -> V3 { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }   // 3 次元ベクトルの差 a−b
 fn dot(a: V3, b: V3) -> f64 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }   // 3 次元ベクトルの内積
 fn cross(a: V3, b: V3) -> V3 { [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] }   // 3 次元ベクトルの外積
@@ -509,7 +509,7 @@ fn cut_between(pts: Vec<V3>, a: V3, b: V3, closed: bool) -> Vec<V3> {
     part
 }
 
-struct Out { v: Vec<f64>, n: usize }
+struct Out { v: Vec<f64>, n: usize }   // 出力 (数の並びと、入れた図形の数)
 impl Out {
     fn line(&mut self, a: V3, b: V3) { self.v.extend_from_slice(&[1.0, a[0], a[1], b[0], b[1]]); self.n += 1; }   // 線 (種類 1) を出力に足す
     fn circle(&mut self, x: f64, y: f64, r: f64) { self.v.extend_from_slice(&[2.0, x, y, r]); self.n += 1; }   // 円 (種類 2) を出力に足す

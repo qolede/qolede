@@ -37,7 +37,7 @@ pub(crate) const E_ACIS_BIG: i32 = 13;
 /// 【追加 0.11002】HATCH のスプラインの辺の次数が制御点の数以上で、制御点の外を見た (0.11001 までの JS の splineEdgePoints の TypeError と同じ文にする)
 pub(crate) const E_SPL_CTRL: i32 = 14;
 
-pub(crate) type R<T> = Result<T, i32>;
+pub(crate) type R<T> = Result<T, i32>;   // 読みの結果 (だめなら誤り i32)
 
 /// ハンドルの参照 (readHandle の結果)。offset は 15 バイト (120 ビット) まで
 #[derive(Clone, Copy, Default)]
@@ -55,7 +55,7 @@ pub(crate) fn bit_at(d: &[u8], bit: i64) -> u32 {
     match d.get(i as usize) { Some(&b) => ((b as u32) >> (7 - (js_i32(bit) & 7) as u32)) & 1, None => 0 }
 }
 
-pub(crate) struct Bits<'a> {
+pub(crate) struct Bits<'a> {   // DWG のビットの流れの読み手 (pos・end はビットの位置。last_… は直前に読んだ色)
     pub d: &'a [u8],
     pub pos: i64,
     pub end: i64,

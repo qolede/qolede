@@ -5,9 +5,9 @@
 import { findAll } from '../../../common/fulltext';
 import { ignored } from '../../../common/ignore';
 
-type Rect = [number, number, number, number];
-interface FindSession { base?: { width: number; height: number } | null; rot: number; index: number; pdf: any; fileData: { id: string }; tiff?: unknown }
-interface FindGeom { x0: number; y0: number; pw: number; ph: number }
+type Rect = [number, number, number, number];   // 四角の範囲
+interface FindSession { base?: { width: number; height: number } | null; rot: number; index: number; pdf: any; fileData: { id: string }; tiff?: unknown }   // 探す相手の、開いているページの状態
+interface FindGeom { x0: number; y0: number; pw: number; ph: number }   // 見つけた所を画面に重ねるための、ページの原点と大きさ
 
 export const PdfFind = {
   fileId: '',

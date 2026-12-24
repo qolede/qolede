@@ -28,8 +28,8 @@ import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K
 
 /** 台帳に載せる写真 1 枚 */
 interface AlbumItem { idx: number; fd: FileRec; path: string; heads: string[]; date: string; }
-interface AlbumScope { kind: 'one' | 'here' | 'all' | 'pick'; label: string; items: AlbumItem[]; }
-interface AlbumCover { no: string; name: string; place: string; period: string; orderer: string; contractor: string; }
+interface AlbumScope { kind: 'one' | 'here' | 'all' | 'pick'; label: string; items: AlbumItem[]; }   // 台帳に入れる写真の範囲の選び方 1 つ
+interface AlbumCover { no: string; name: string; place: string; period: string; orderer: string; contractor: string; }   // 台帳の表紙に書く事項
 /** 【追加 0.3443】巻末の参考図の一覧 (idx: 参考図の AppState.files の添字、同梱なしは -1) */
 interface AlbumRefs { refs: AlbumRef[]; byNo: Map<number, string[]>; idx: Map<string, number>; }
 

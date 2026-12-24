@@ -102,7 +102,7 @@ fn decode(s: &str) -> String {   // %XX を文字に戻す (区切りの字の %
 
 // ---- mdurl.parse (slashesDenoteHost = true) と format ----
 #[derive(Default)]
-struct Url { protocol: Option<String>, slashes: bool, auth: Option<String>, port: Option<String>, hostname: Option<String>, hash: Option<String>, search: Option<String>, pathname: Option<String> }
+struct Url { protocol: Option<String>, slashes: bool, auth: Option<String>, port: Option<String>, hostname: Option<String>, hash: Option<String>, search: Option<String>, pathname: Option<String> }   // URL を部分に分けたもの (無い部分は None)
 
 fn js_trim(s: &str) -> &str {   // JS の trim と同じく前後の空白を除く
     // String.prototype.trim (空白と改行。Unicode の空白も)

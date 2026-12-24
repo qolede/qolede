@@ -8,7 +8,7 @@
 // =================================================================================================
 import { openKernels, type KernelsExports } from '../../../common/kernels';
 
-export interface PtsK {
+export interface PtsK {   // 点群の計算の部品と、置いた並びを使い回す口
   k: KernelsExports;
   /** 点群ごとに変わらない並び (点の位置・分類・強度・色) を置く。同じ並びなら前に置いた所を返す (null は 0) */
   hold(a: ArrayBufferView | null | undefined): number;
@@ -24,7 +24,7 @@ export interface PtsK {
   u32(): Uint32Array<ArrayBuffer>;
 }
 
-interface Host { k: KernelsExports; key: ArrayBufferView; held: Map<ArrayBufferView, number>; slots: Map<string, { a: ArrayBufferView; p: number }> }
+interface Host { k: KernelsExports; key: ArrayBufferView; held: Map<ArrayBufferView, number>; slots: Map<string, { a: ArrayBufferView; p: number }> }   // 部品 1 つと、置いてある並びの控え
 let host: Host | null = null;
 
 /** 開いている点群の並びを置いた部品を放す (点群を閉じたとき) */

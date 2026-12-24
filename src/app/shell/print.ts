@@ -26,7 +26,7 @@ import { ViewTurn } from '../base/view-turn';   // 【追加 0.2261】回した�
 // 【追加 0.344】型。図面の印刷の設定 (CadPrint.plan・buildSvg に渡す)、印刷の設定の控え (localStorage に覚える)、
 // 今表示しているものの種類 (PrintUi.current の結果。token は run で足す開き直しの世代)
 interface CadPrintOpts { paper: string; orient: string; range: string; mono: boolean; lw: string; footer: boolean; title?: string; }
-interface PrintPrefs {
+interface PrintPrefs {   // 印刷の設定
   [k: string]: string | boolean;
   cadPaper: string; cadOrient: string; cadRange: string; mono: boolean; lw: string; footer: boolean;
   imgPaper: string; imgOrient: string; docPaper: string; docOrient: string; authPaper: string; authCols: string; recPaper: string;
@@ -35,7 +35,7 @@ interface PrintPrefs {
   albumPaper: string; albumRefs: boolean;   // 【追加 0.3443】用紙・巻末の参考図
   slideRange: string;   // 【追加 0.3342】PowerPoint の印刷の範囲 ('cur' 表示中の 1 枚・'all' 全スライド)
 }
-interface PrintCur { kind: string; fd: FileRec | null; mode?: string | null; renderer?: CadRenderer; sub?: string; token?: number; }
+interface PrintCur { kind: string; fd: FileRec | null; mode?: string | null; renderer?: CadRenderer; sub?: string; token?: number; }   // 今印刷しようとしているもの
 // =================================================================================================
 // 【追加 0.201】印刷 (PrintUi・SvgPrintContext・CadPrint)
 //

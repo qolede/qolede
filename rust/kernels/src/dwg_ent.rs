@@ -317,7 +317,7 @@ fn mesh(r: &mut Bits, v: i32) -> R<()> {
     Ok(())
 }
 
-/// 【追加 0.9924】図形の文字列 (BaseDwgParser._entT): R2007 からは文字の流れの TU (流れが無ければ空)、前は本体の TV。
+/// 【追加 0.9924】図形の文字列 (前の TS の BaseDwgParser._entT): R2007 からは文字の流れの TU (流れが無ければ空)、前は本体の TV。
 /// バイトを out に足し、REC[at] = 種類 (0 空・1 8 ビットの文字コード・2 UTF-16LE)、at+1 = 始まり、at+2 = 長さ
 fn ent_t(r: &mut Bits, sr: Option<&mut Bits>, v: i32, out: &mut Vec<u8>, at: usize) -> R<()> {
     let (k, span) = if v >= 21 {

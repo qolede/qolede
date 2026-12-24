@@ -29,7 +29,7 @@ impl<'a> Recs<'a> {
     fn new(b: &'a [u8]) -> Self { Recs { b, at: 0, ok: true } }   // b の頭からたどる
 }
 impl<'a> Iterator for Recs<'a> {
-    type Item = (usize, &'a [u8]);
+    type Item = (usize, &'a [u8]);   // 記録 1 つ (種類, 中身)
     fn next(&mut self) -> Option<Self::Item> {   // 次の記録 (種類、中身)
         if self.at >= self.b.len() { return None; }
         let (t, l) = (u16_at(self.b, self.at), u16_at(self.b, self.at + 2));

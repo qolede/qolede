@@ -101,7 +101,7 @@ fn run_text(text: &[u16], sty: &Option<Vec<u16>>, nor: bool) -> Vec<K> {
     out
 }
 
-struct Ctx<'a> { d: &'a Doc, und_int: bool, und_nary: bool }
+struct Ctx<'a> { d: &'a Doc, und_int: bool, und_nary: bool }   // 数式を読む作業 (積分と総和などの上下の位置の既定)
 impl Ctx<'_> {
     fn arg(&self, el: usize, name: &str, depth: usize) -> Node {   // 子の要素 name を式にする (無ければ空の mrow)
         match kid(self.d, Some(el), name) { Some(c) => self.row(c, depth + 1), None => node("mrow", vec![], vec![]) }

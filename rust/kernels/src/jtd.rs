@@ -271,7 +271,7 @@ pub(crate) fn tokens_of(u: &[u16]) -> Vec<u32> {
 
 const MISSING: u32 = 0x1_0000;   // JS の u[i] が undefined (範囲の外) の印。どの u16 の値とも等しくならない
 
-struct Units<'a> { u: &'a [u16] }
+struct Units<'a> { u: &'a [u16] }   // UTF-16 の並びを位置で読む読み手 (範囲の外は MISSING)
 impl<'a> Units<'a> {
     fn g(&self, i: i64) -> u32 { if i >= 0 && (i as usize) < self.u.len() { self.u[i as usize] as u32 } else { MISSING } }   // 位置 i の字 (範囲外は MISSING)
     fn equal(&self, i: i64, a: &[u32]) -> bool { i >= 0 && a.iter().enumerate().all(|(k, &v)| self.g(i + k as i64) == v) }   // 位置 i から a と同じ字が並んでいるか
@@ -291,7 +291,7 @@ fn char_at(u: &Units, i: i64, out: &mut Vec<u16>) -> i64 {
 fn push_str(out: &mut Vec<u16>, s: &str) { out.extend(s.encode_utf16()); }   // 文字列を UTF-16 にして足す
 fn circled(n: i64) -> String { if (1..=20).contains(&n) { char::from_u32(0x245f + n as u32).unwrap().to_string() } else { format!("({n})") } }   // 1〜20 の丸数字 (範囲外は (n))
 
-struct Numbering { chapter: i64, section: i64, subsection: i64, list_style: Option<u32>, list_counter: i64, c1: i64, c2: i64 }
+struct Numbering { chapter: i64, section: i64, subsection: i64, list_style: Option<u32>, list_counter: i64, c1: i64, c2: i64 }   // 章・節・項と箇条書きの番号の数え手
 
 fn paragraph_prefix(u: &Units, i: i64, st: &mut Numbering, scan: i64) -> String {   // 位置 i が段落の記録の終わりなら、その先頭に付く番号や記号の文字を返す (無ければ空)
     if i < 3 || u.g(i - 2) != 0 || u.g(i - 1) != 16 { return String::new(); }

@@ -10,7 +10,7 @@ use crate::jsutil::js_ws;
 
 const VERSION_TEXT_MAX: usize = 256;   // 【0.5241】AppInfo の版の字として形を見る長さの上限
 
-struct Rd<'a> { u: &'a [u8], p: usize, ver: i32, label: &'a [u16], max_chars: usize }
+struct Rd<'a> { u: &'a [u8], p: usize, ver: i32, label: &'a [u16], max_chars: usize }   // 図面のプロパティの読み手 (版によって文字の書き方が違う)
 impl<'a> Rd<'a> {
     fn need(&self, n: usize) -> Option<()> { if self.p + n > self.u.len() { None } else { Some(()) } }   // あと n バイトあるか (無ければ None)
     fn rs(&mut self) -> Option<u32> { self.need(2)?; let v = u16::from_le_bytes([self.u[self.p], self.u[self.p + 1]]) as u32; self.p += 2; Some(v) }   // 16 ビット整数を読んで進む

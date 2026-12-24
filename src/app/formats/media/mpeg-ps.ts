@@ -17,9 +17,9 @@
 import { takeF64, takeResult, withKernels } from '../../../common/kernels';
 import { tsPacketSize } from './mpeg-kind';
 
-export type PsAudioKind = 'mpa' | 'ac3' | 'lpcm' | 'aac';
-export interface PsLpcm { bits: number; rate: number; channels: number }
-export interface PsSink {
+export type PsAudioKind = 'mpa' | 'ac3' | 'lpcm' | 'aac';   // PS の音の種類
+export interface PsLpcm { bits: number; rate: number; channels: number }   // LPCM の音の形
+export interface PsSink {   // 分けた映像と音の受け取り手
   video(bytes: Uint8Array, pts: number | null): void;
   audio(kind: PsAudioKind, bytes: Uint8Array, pts: number | null, lpcm: PsLpcm | null): void;
 }
@@ -112,7 +112,7 @@ export class PsDemuxer {
 }
 
 // ---- AC-3 (1 区切り 1536 標本)・AAC の ADTS (1 区切り 1024 標本) の区切り ----
-export interface Ac3Frame { bytes: Uint8Array; rate: number; channels: number }
+export interface Ac3Frame { bytes: Uint8Array; rate: number; channels: number }   // AC-3 のコマ 1 つ
 /** ADTS の区切り 1 つ。bytes は見出しを除いた中身、config は MP4 に書く AudioSpecificConfig (2 バイト) */
 export interface AacFrame { bytes: Uint8Array; rate: number; channels: number; config: Uint8Array }
 /**

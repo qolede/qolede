@@ -9,14 +9,14 @@ use std::collections::HashMap;
 use crate::xml::json_str;
 use crate::jsutil::{js_num_str, js_to_fixed};
 
-type S = Vec<u16>;
+type S = Vec<u16>;   // UTF-16 の文字
 fn u(s: &str) -> S { s.encode_utf16().collect() }   // Rust の文字列を UTF-16 (S) にする
 const NONE: u32 = 0xffff_ffff;
 
 // ---- 読み手 (VsdReader。位置は負にもなる。終わりを超えると Short) ----
 #[derive(Debug)]
-enum E { Short, Fatal(&'static str), Error(&'static str) }
-struct R<'a> { u: &'a [u8], pos: i64 }
+enum E { Short, Fatal(&'static str), Error(&'static str) }   // 読みの誤り (Short 終わりを超えた・Fatal 続けられない・Error 普通の誤り)
+struct R<'a> { u: &'a [u8], pos: i64 }   // 位置を持つ読み手 (位置は負にもなる)
 impl<'a> R<'a> {
     fn new(u: &'a [u8], pos: i64) -> Self { R { u, pos } }   // 位置 pos からの読み手を作る
     fn left(&self) -> i64 { self.u.len() as i64 - self.pos }   // 残りのバイト数
@@ -145,8 +145,8 @@ impl<V> OMap<V> {
         &mut self.vals[i]
     }
 }
-type Cells = OMap<S>;
-struct Row { t: S, cells: Cells }
+type Cells = OMap<S>;   // セルの名前 → 値
+struct Row { t: S, cells: Cells }   // 節の行 1 つ (型とセル)
 struct Sec { n: S, ix: S, cells: Cells, rows: OMap<Row> }
 fn sec<'a>(secs: &'a mut OMap<Sec>, n: &str, ix: &str) -> &'a mut Sec {   // 節の表から「名前:番号」の節を取り出す (無ければ作る)
     let k = u(&format!("{}:{}", n, ix));
@@ -156,10 +156,10 @@ fn row<'a>(s: &'a mut Sec, key: &str, t: &str) -> &'a mut Row { s.rows.entry(u(k
 
 // ---- ストリームとチャンク ----
 #[derive(Clone, Copy)]
-struct Ptr { typ: u32, offset: u32, length: u32, format: u16 }
+struct Ptr { typ: u32, offset: u32, length: u32, format: u16 }   // 流れの置き場 (種類・位置・長さ・形)
 #[derive(Clone)]
-struct Chunk { typ: u32, id: u32, level: f64, trailer: u32, a: usize, b: usize }
-struct Stream { ptr: Ptr, idx: usize, data: Vec<u8>, shift: usize, chunks: Option<Vec<Chunk>>, blob: Option<usize>, children: Vec<Stream> }
+struct Chunk { typ: u32, id: u32, level: f64, trailer: u32, a: usize, b: usize }   // チャンク 1 つ (種類・番号・深さ・後ろの余り・中身の範囲)
+struct Stream { ptr: Ptr, idx: usize, data: Vec<u8>, shift: usize, chunks: Option<Vec<Chunk>>, blob: Option<usize>, children: Vec<Stream> }   // 流れ 1 つ (置き場・展開した中身・チャンク・子の流れ)
 impl Stream { fn blob(&self) -> Option<&[u8]> { self.blob.map(|a| &self.data[a..]) } }
 
 struct Tree<'a> { u: &'a [u8], version: u8, count: usize, total: u64, visited: std::collections::HashSet<u32>, lim_streams: usize, lim_bytes: f64, lim_chunks: usize }
@@ -223,8 +223,8 @@ impl Tree<'_> {
 }
 
 // ---- チャンクの木 ----
-struct Node { c: usize, kids: Vec<usize> }
-struct Forest<'a> { cs: &'a [Chunk], data: &'a [u8], nodes: Vec<Node> }
+struct Node { c: usize, kids: Vec<usize> }   // チャンクの木の節 (チャンクの番号と子)
+struct Forest<'a> { cs: &'a [Chunk], data: &'a [u8], nodes: Vec<Node> }   // チャンクを深さで木にしたもの
 impl<'a> Forest<'a> {
     fn new(cs: &'a [Chunk], data: &'a [u8]) -> (Self, Vec<usize>) {   // チャンクの並びをレベルで木 (森) にし、根の番号も返す
         let mut f = Forest { cs, data, nodes: Vec::new() };
@@ -244,18 +244,18 @@ impl<'a> Forest<'a> {
 }
 
 // ---- 文書の物 ----
-struct Run { text: S, cp: S, pp: S }
+struct Run { text: S, cp: S, pp: S }   // 文字の並び 1 つ (文字・文字の書式の番号・段落の書式の番号)
 #[derive(Clone)]
-struct FieldRaw { str: Option<S>, ct: u8, v: f64, fmt: f64, fmt_name: Option<S> }
-struct Shape {
+struct FieldRaw { str: Option<S>, ct: u8, v: f64, fmt: f64, fmt_name: Option<S> }   // 文字の中の欄 1 つ (文字か、数と表示形式)
+struct Shape {   // 図形 1 つ (種類・元のマスター・スタイル・セル・文字・子・貼った物)
     id: f64, typ: &'static str, master: Option<u32>, master_shape: Option<u32>, line: Option<u32>, fill: Option<u32>, text_style: Option<u32>,
     cells: Cells, sections: OMap<Sec>, text: Option<Vec<Run>>, children: Vec<usize>, foreign: Option<(usize, usize, &'static str)>,
     geom_own: bool, raw: Option<Vec<FieldRaw>>, fields: Option<Vec<S>>,
 }
-struct Style { id: u32, ls: Option<u32>, fs: Option<u32>, ts: Option<u32>, cells: Cells, sections: OMap<Sec> }
-struct Master { id: usize, name: S, shapes: Vec<usize>, by_id: Vec<(f64, usize)> }
-struct Page { id: usize, name: S, background: bool, back: Option<u32>, cells: Cells, sections: OMap<Sec>, shapes: Vec<usize> }
-struct Ctx { version: u8, colors: Vec<S>, fonts: OMap<(S, bool)>, count: usize, lim_shapes: usize, lim_points: usize, shapes: Vec<Shape>, foreign: Vec<u8> }
+struct Style { id: u32, ls: Option<u32>, fs: Option<u32>, ts: Option<u32>, cells: Cells, sections: OMap<Sec> }   // スタイル 1 つ (元になる線・塗り・文字のスタイルと、セル)
+struct Master { id: usize, name: S, shapes: Vec<usize>, by_id: Vec<(f64, usize)> }   // マスター 1 つ (名前・図形・ID → 図形)
+struct Page { id: usize, name: S, background: bool, back: Option<u32>, cells: Cells, sections: OMap<Sec>, shapes: Vec<usize> }   // ページ 1 枚 (名前・背景か・背景のページ・セル・図形)
+struct Ctx { version: u8, colors: Vec<S>, fonts: OMap<(S, bool)>, count: usize, lim_shapes: usize, lim_points: usize, shapes: Vec<Shape>, foreign: Vec<u8> }   // 文書を組み立てる作業の状態 (版・色と書体の表・上限・図形・貼った物の中身)
 
 fn shape_t(t: u32) -> Option<&'static str> { match t { 0x47 => Some("Group"), 0x48 => Some("Shape"), 0x4e => Some("Foreign"), 0x4d => Some("Guide"), _ => None } }   // 形のチャンクの型を名前 (Group・Shape・Foreign・Guide) にする
 fn row_t(t: u32) -> Option<&'static str> {   // 行のチャンクの型を行の名前 (MoveTo・LineTo など) にする
@@ -937,7 +937,7 @@ fn jsecs(o: &mut String, s: &OMap<Sec>) {   // 節の表を JSON の配列にす
 }
 fn jlist(o: &mut String, v: &[usize]) { o.push('['); for (i, x) in v.iter().enumerate() { if i > 0 { o.push(','); } jnum(o, *x as f64); } o.push(']'); }   // 番号の並びを JSON の配列にする
 
-struct Out { json: String }
+struct Out { json: String }   // JSON の文字を溜める所
 static mut FOREIGN: Vec<u8> = Vec::new();
 
 /// VisioDocument ストリームを読む。lims = [ストリームの数, ほどいた大きさ, チャンクの数, 式の点の数, 図形の数, マスターの数, ページの数]。

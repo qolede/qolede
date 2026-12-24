@@ -278,7 +278,7 @@ function pickGeomOf(st: { byRec: Map<number, CadEntity[]> }): PickGeom {   // �
 // -------------------------------------------------------------------------------------------------
 // 同じフォルダの同じ名前の関連ファイル
 const SHP_SIDE_EXTS = ['shx', 'dbf', 'prj', 'cpg', 'sbn', 'sbx', 'qix', 'fix', 'shp.xml'];
-interface ShpState {
+interface ShpState {   // 開いている Shapefile の表示の状態
   fileData: FileRec;
   dbf: Blob | null; head: DbfHead | null; dec: TextDecoder | null;
   byRec: Map<number, CadEntity[]>;   // 記録の番号 → 図形
@@ -290,7 +290,7 @@ interface ShpState {
   meta: ShpMetaLike;                 // 【追加 0.972】
   geographic: boolean;               // 【追加 0.972】経緯度 (3D で東西・南北を m に直す)
 }
-type ShpMetaLike = NonNullable<CadDocument['_shp']>;
+type ShpMetaLike = NonNullable<CadDocument['_shp']>;   // 図面に付いた Shapefile の情報
 export const ShpView = {
   PICK_PX: 6,               // 線・点を拾う距離 (画面の画素)
   seq: 0,

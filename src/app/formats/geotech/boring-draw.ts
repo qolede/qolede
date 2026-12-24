@@ -15,12 +15,12 @@ import { takeResult, withKernels } from '../../../common/kernels';   // 【追�
 // 【変更 0.10946】XML の読み (DOMParser の代わり)・様式の版・標題・地層 (版ごとの要素名)・模様の種類 (soilKind)・帯・判定表・N 値・試料・
 //   孔内水位・岩盤の欄・削孔角度は rust/kernels の boring.rs (0.10945 までの TypeScript は tests/unit/ref/boring-draw-ts.ts)。ここは返った形で SVG を描くだけ
 interface BoringBand { top: number; bottom: number; text: string; extra?: string }
-interface BoringLayer extends BoringBand { sym: string; kind: string }
-interface SptRow { depth: number; hits: number; pen: number; plot: number; label: string }
-interface BoringSample { top: number; bottom: number; no: string }
-interface BoringWater { date: string; depth: number | null; memo: string }
-interface RockCol { label: string; bands: BoringBand[]; bar?: boolean }
-export interface BoringModel {
+interface BoringLayer extends BoringBand { sym: string; kind: string }   // 地層 1 つ (柱状図の記号と土の種類つき)
+interface SptRow { depth: number; hits: number; pen: number; plot: number; label: string }   // 標準貫入試験 1 回
+interface BoringSample { top: number; bottom: number; no: string }   // 試料 1 つ
+interface BoringWater { date: string; depth: number | null; memo: string }   // 孔内水位 1 つ
+interface RockCol { label: string; bands: BoringBand[]; bar?: boolean }   // 岩の区分の列 1 つ
+export interface BoringModel {   // 柱状図を描く材料
   head: [string, string][];
   total: number; elev: number | null;
   layers: BoringLayer[]; colors: BoringBand[]; notes: BoringBand[]; dens: BoringBand[];

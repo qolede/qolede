@@ -47,8 +47,8 @@ const BASES: CanvasTextBaseline[] = ['alphabetic', 'bottom', 'middle', 'top'];
 /** 1 回に命令にする図形の数 (この数ごとに描く時間の持ち時間を見る) */
 const STEP_ENTS = 256;
 
-export type Cache = Record<string, CadEntity[]>;
-export interface CadDrawScene { gen: number; id: number; ents: CadEntity[]; layers: string[]; layerCounts: number[]; dashes: number[][]; shapeKey: string; colorKey: string; colors: string[];
+export type Cache = Record<string, CadEntity[]>;   // レイヤ → 図形の並び
+export interface CadDrawScene { gen: number; id: number; ents: CadEntity[]; layers: string[]; layerCounts: number[]; dashes: number[][]; shapeKey: string; colorKey: string; colors: string[];   // 部品に渡した図面 1 枚 (部品の中の番号と、番号で引く色・文字・レイヤの表)
   /** 【追加 0.10842】文字 (plainText) と書体 (CSS) の表 */
   texts: string[]; faces: string[];
   /** 【追加 0.10843】MTEXT の字の色の書式 (rgb・aci、無ければ null) */
@@ -62,7 +62,7 @@ export interface CadDrawScene { gen: number; id: number; ents: CadEntity[]; laye
 
 /** 【追加 0.11172】場面の区間。仕分け先のレイヤごと、描く順の指定のある図面 (SXF・WIPEOUT のある DXF/DWG) は定義の順に同じレイヤが続く所ごと */
 interface Seg { ln: string; ents: CadEntity[]; own?: string[] }
-interface SegSet { own: unknown; n: number; segs: Seg[]; uniq: string[]; seq: boolean }
+interface SegSet { own: unknown; n: number; segs: Seg[]; uniq: string[]; seq: boolean }   // 区間に分けた結果の控え (own と n が同じ間は使い回す)
 const SEGS = new WeakMap<object, SegSet>();
 function segsOf(r: any, cache: Cache): SegSet {   // 場面を区間に分ける (描く順の指定が無ければレイヤごと、あれば同じレイヤ・同じ持ち主の続きごと。順のある方は覚えておく)
   const seq: CadEntity[] | undefined = r._seqOf ? r._seqOf.get(cache) : undefined;

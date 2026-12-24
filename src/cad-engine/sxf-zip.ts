@@ -20,7 +20,7 @@ import type { ZipEntry } from '../common/zip';
  */
 // ZIP の中央ディレクトリの 1 件の型 (【追加 0.309】)。0.441 から common/zip.ts にある (【変更 0.1563】ここから出し直すのをやめた。使う所は無かった)
 
-export class SxfZipReader {
+export class SxfZipReader {   // SFZ・P2Z (圧縮した SXF) の読み手
   // -------------------------------------------------------------------------------------------------
   static async parse(buffer: ArrayBuffer, providedFileName: string | null = null) {
     // 拡張子が sfz / p2z でも中身が ZIP でないことがある (圧縮せずに

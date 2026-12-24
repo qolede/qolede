@@ -59,7 +59,7 @@ function qolSegments(doc: CadDocument, ents: CadEntity[], max = 400000, reach = 
   return out;
 }
 
-export interface ThumbCompare {
+export interface ThumbCompare {   // 縮小画像と描いた図面を比べた結果
   /** 選んだ範囲の名前 ('model'・'model+5%'・'layout:名前' など) */
   view: string;
   f: number; recall: number; precision: number;

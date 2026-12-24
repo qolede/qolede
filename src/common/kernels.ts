@@ -19,7 +19,7 @@
 import { base64ToBytes } from './base64';
 import { ignored } from './ignore';
 
-export interface KernelsExports {
+export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   memory: WebAssembly.Memory;
   alloc(n: number): number;
   free(p: number, n: number): void;
