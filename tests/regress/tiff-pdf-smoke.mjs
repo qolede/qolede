@@ -32,6 +32,8 @@ page.on('pageerror', e => errors.push(String(e)));
 await page.goto(pathToFileURL(path.resolve(html)).href, { waitUntil: 'load' });
 await page.waitForFunction(() => window.pdfjsLib);
 await page.addScriptTag({ content: code });
+// 【修正】この束は画面とは別なので、計算の部品を渡す (渡さないと全部「包めない」になった)
+await page.evaluate(b => window.QdTiffPdfTest.provide(b), fs.readFileSync(path.join(here, '..', '..', 'src', 'vendor', 'kernels', 'kernels.wasm.b64.txt'), 'utf8').replace(/\s+/g, ''));
 
 await page.evaluate(() => {
   const T = window.QdTiffPdfTest;

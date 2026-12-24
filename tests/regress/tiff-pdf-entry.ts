@@ -2,5 +2,7 @@
 import { pdfRenderScale, wrapTiffPage } from '../../src/tiff/tiff-pdf';
 import { TiffDecoder } from '../../src/tiff/tiff-decoder';
 import { bmpBitsFor, rgbaToBmp } from '../../src/tiff/bmp';   // 【追加 0.686】
+import { provideKernels } from '../../src/common/kernels';
+import { base64ToBytes } from '../../src/common/base64';
 
-(window as any).QdTiffPdfTest = { wrapTiffPage, pdfRenderScale, TiffDecoder, bmpBitsFor, rgbaToBmp };
+(window as any).QdTiffPdfTest = { provide: (b64: string) => provideKernels(base64ToBytes(b64) as Uint8Array<ArrayBuffer>), wrapTiffPage, pdfRenderScale, TiffDecoder, bmpBitsFor, rgbaToBmp };
