@@ -64,7 +64,21 @@ try {
       if (shots) fs.writeFileSync(path.join(shots, engine + '-' + n + '.png'), png);
       check(engine + ' ' + n + ' に絵が描かれている', png.length > 20000, png.length + ' バイト');
       // 回して描き直す
-      await page.mouse.move(600, 400); await page.mouse.down(); await page.mouse.move(700, 380, { steps: 5 }); await page.mouse.up();
+      await page.mouse.move(600, 400); await page.mouse.down(); await page.mouse.move(700, 380, { steps: 5 });
+      // 【0.12021】高次の色: 回した直後のコマと、止まってしばらく後のコマが同じ色 (前は止まって 0.12 秒後に色が変わった)
+      let still = null;
+      if (/-sh/.test(n) && engine !== 'auto') {
+        // 描いた絵は次のコマで消える (preserveDrawingBuffer なし) ので、描く番の直後に読む。同じ向きのまま描き直させるのは大きさの知らせ
+        still = await page.evaluate(() => new Promise(done => {
+          const c = document.querySelector('canvas.pv-canvas'), host = c.parentElement, out = [];
+          const read = () => { const t = new OffscreenCanvas(c.width, c.height).getContext('2d'); t.drawImage(c, 0, 0); return t.getImageData(0, 0, c.width, c.height).data; };
+          const fire = dx => host.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: 700 + dx, clientY: 380, bubbles: true, buttons: 1 }));
+          fire(60);
+          requestAnimationFrame(() => { out.push(read()); setTimeout(() => { fire(60); requestAnimationFrame(() => { out.push(read()); let dif = 0, lit = 0; for (let i = 0; i < out[0].length; i++) { dif = Math.max(dif, Math.abs(out[0][i] - out[1][i])); if (out[0][i] > 60) lit++; } done({ dif, lit }); }); }, 500); });
+        }));
+      }
+      await page.mouse.up();
+      if (still) check(engine + ' ' + n + ' 回している間と止まった後の色が同じ', still.dif <= 1 && still.lit > 1000, JSON.stringify(still));
       await page.waitForTimeout(500);
       const png2 = await page.locator('canvas.pv-canvas').screenshot();
       check(engine + ' ' + n + ' を回すと絵が変わる', Buffer.compare(png, png2) !== 0);

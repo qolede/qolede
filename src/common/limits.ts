@@ -521,3 +521,4 @@ export const GS_SPZ_BYTES = mb(600);                // SPZ を gzip から展開
 export const GS_GLB_BYTES = mb(600);                // .glb の BIN の塊の大きさの上限 (全体を部品の記憶に置くため)
 export const GS_KSPLAT_BYTES = mb(600);             // .ksplat の大きさの上限 (全体を部品の記憶に置くため)
 export const GS_CANVAS_SPLATS = 40000;              // canvas の描き手が 1 コマに描く楕円の数 (これより多ければ間引く)
+export const GS_WORKGROUPS = 65_535;               // 【追加 0.12021】WebGPU の計算の段を 1 回に走らせる組の数の上限 (仕様の最小の保証。1 組 256 個)

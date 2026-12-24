@@ -809,6 +809,7 @@ export interface KernelsExports {
   gs_sh_degree(): number;   // 【追加 0.11206】球面調和関数の高次の次数 (0 = 無し)
   gs_colors(ex: number, ey: number, ez: number): number;
   gs_cols_ptr(): number;
+  gs_sh_ptr(): number;   // 【追加 0.12021】量子化した高次の係数の並び (GPU で色を作る)
   gs_sh_pending(data: number, len: number): void;   // 【追加 0.11301】圧縮 PLY の sh の塊
   gs_accum_begin(): void;   // 【追加 0.11381】LOD の SOG の組を 1 つにつなぐ入れ物
   gs_accum_push(): number;
