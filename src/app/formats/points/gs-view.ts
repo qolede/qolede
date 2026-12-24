@@ -170,14 +170,15 @@ async function loadLod(file: File, alive: () => boolean, progress: (f: number, s
   // 木をたどって、段階ごとの (組の番号 → ガウス数) を集める (深い木でも溢れないよう、再帰でなく積み)
   const per: Array<Map<number, number>> = Array.from({ length: meta.lodLevels }, () => new Map());
   const todo: LodNode[] = [meta.tree];
-  for (let n: LodNode | undefined; (n = todo.pop()); ) {
+  while (todo.length) {   // 【修正 0.11931】null の子で黙って終わらせない (下の確かめで断る)
+    const n = todo.pop();
     if (!n || typeof n !== 'object') throw new FormatError('lod-meta.json の木が正しくありません');
     for (const [key, ref] of Object.entries(n.lods ?? {})) {
       const lod = Number(key), f = Number(ref?.file), c = Number(ref?.count);
       if (!Number.isInteger(lod) || lod < 0 || lod >= meta.lodLevels || !Number.isInteger(f) || f < 0 || f >= meta.filenames.length || !(c >= 0)) throw new FormatError('lod-meta.json の段階の参照が正しくありません');
       per[lod].set(f, (per[lod].get(f) ?? 0) + c);
     }
-    if (Array.isArray(n.children)) todo.push(...n.children);
+    if (Array.isArray(n.children)) for (const c of n.children) todo.push(c);
   }
   const sum = (m: Map<number, number>) => [...m.values()].reduce((a, b) => a + b, 0);   // 数を合計する
   const have = per.map((m, i) => ({ i, n: sum(m) })).filter(x => x.n > 0);

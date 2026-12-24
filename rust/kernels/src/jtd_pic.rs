@@ -102,7 +102,7 @@ fn picture_start(b: &[u8]) -> Option<usize> {
 fn embedded_jpeg(b: &[u8], pix: f64) -> Option<(u32, u32, usize, usize)> {
     let start = picture_start(b)?;
     let length = le32(b, start - 4) as usize;
-    let end = start + length;
+    let end = start.saturating_add(length);   // 【修正 0.11931】壊れた長さで 32 ビットの足し算があふれないように (下の n・size も同じ)
     if length < 4 || end > b.len() || b.get(start) != Some(&255) || b.get(start + 1) != Some(&216) { return None; }
     let (mut width, mut height, mut p, mut saw) = (0u32, 0u32, start + 2, false);
     while p + 2 < end {
@@ -139,7 +139,7 @@ pub(crate) fn embedded_image(b: &[u8], pix: f64) -> Option<(u32, u32, u32, usize
     let mut start = picture_start(b)?;
     let mut length = le32(b, start - 4) as usize;
     if length == 0 { if start + 4 > b.len() { return None; } length = le32(b, start) as usize; start += 4; }
-    let end = start + length;
+    let end = start.saturating_add(length);   // 【修正 0.11931】壊れた長さで 32 ビットの足し算があふれないように (下の n・size も同じ)
     if length < 13 || end > b.len() { return None; }
     if length >= 108 && le32(b, start) == 1 && matchs(b, start + 40, b" EMF") { return Some((4, 0, 0, start, length)); }
     let (mut width, mut height): (u32, u32);
@@ -149,8 +149,8 @@ pub(crate) fn embedded_image(b: &[u8], pix: f64) -> Option<(u32, u32, u32, usize
         let (mut p, mut head, mut pixels, mut ended) = (start + 8, false, false, false);
         while p + 12 <= end {
             let n = be32(b, p) as usize;
+            if n > end - (p + 12) { return None; }
             let next = p + 12 + n;
-            if next > end { return None; }
             let crc = unsafe { crate::crc32::crc32_update(0, b[p + 4..p + 8 + n].as_ptr(), 4 + n) };
             if crc != be32(b, p + 8 + n) { return None; }
             if !head {
@@ -243,7 +243,7 @@ pub(crate) fn snapshot32(b: &[u8], pix: f64, max_records: f64) -> Option<Snap> {
         let size = u(p);
         let ty = u(p + 4);
         count += 1.0;
-        if size < 8 || size % 4 != 0 || p + size > b.len() || count > max_records { return None; }
+        if size < 8 || size % 4 != 0 || size > b.len() - p || count > max_records { return None; }
         if ty == 155 && size >= 12 + 28 + 2 { if let Some(n) = name_at(b, p + 40, p + size) { font = Some(n); } }
         else if ty == 148 && size >= 32 && u(p + 28) != 0 {
             let at = p as u64 + 16 + u(p + 28) as u64 + 28;
@@ -493,6 +493,7 @@ pub(crate) fn links(info: &[u8], frame: &[u8], max_frames: f64) -> Option<Vec<Li
     for _ in 0..count {
         if p + 46 > info.len() { return None; }
         let n = le32(info, p + 42) as usize;
+        if n > info.len() { return None; }
         let tail = p + 46 + n;
         let end = tail + 80;
         if n % 2 != 0 || end > info.len() { return None; }

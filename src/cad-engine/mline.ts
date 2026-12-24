@@ -9,15 +9,10 @@
 //     多重線の 71 の 4・8 は始め・終わりの閉じを描かない。閉じた多重線には端の閉じが無い。
 //   ・0.4160 までは要素の数だけ図形の色の実線を引き、スタイルの色・線種・塗り・端の閉じ・切れ目を描かなかった。
 // =================================================================================================
-import { kernelsF64, openKernels } from '../common/kernels';
-import type { KernelsExports } from '../common/kernels';
+import { kernelsF64, KernelsSlot } from '../common/kernels';
 import { CadArc, CadColor, CadEntity, CadHatch, CadLine, CadPolyline, EntityProperties, Point2D } from './model';
 
-let K: KernelsExports | null = null;
-function k(): KernelsExports {   // この場で使い続ける部品 (初めてのときに起こす)
-  K ??= openKernels();
-  return K;
-}
+const K = new KernelsSlot();
 
 /** スタイルの 1 本の線。color が null なら ByLayer、byBlock なら多重線の色。ltype は線種の名前 ('BYLAYER'・'BYBLOCK' も) */
 export interface MlineElement { offset: number; color: CadColor | null; byBlock: boolean; ltype: string }
@@ -56,7 +51,7 @@ export function buildMline(verts: MlineVertex[], nElems: number, flags71: number
     d.push(v.pos.x, v.pos.y, v.dir.x, v.dir.y, v.miter.x, v.miter.y, v.params.length);
     for (const q of v.params) { d.push(q.length); for (const x of q) d.push(x); }
   }
-  const kk = k(), nb = Math.max(8, d.length * 8), dp = kk.alloc8(nb) >>> 0;
+  const kk = K.take(), nb = Math.max(8, d.length * 8), dp = kk.alloc8(nb) >>> 0;
   let F: Float64Array;
   try {
     new Float64Array(kk.memory.buffer, dp, d.length).set(d.map(x => (typeof x === 'number' ? x : NaN)));
@@ -64,7 +59,7 @@ export function buildMline(verts: MlineVertex[], nElems: number, flags71: number
     F = kernelsF64(kk).slice();
     kk.f64_free();
   } finally { kk.free8(dp, nb); }
-  if (kk.memory.buffer.byteLength > 32 << 20) K = null;
+  K.give(kk);
   const els = F[0] ? els0 : null;
   const pks: EntityProperties[] = [];
   const pk = (e: number) => (pks[e] ??= elementProps(p, els?.[e]));   // 要素の線 (折れ線・切れ目の線) は要素ごとに 1 つ

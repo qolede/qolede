@@ -2,8 +2,7 @@
 // DXF (dxf.ts) と DWG (06-dwg-*.ts) で同じ見え方にするため、読み取りとは分けてここに置く。
 //   仕様: AutoCAD DXF Reference (2012・2018) の TOLERANCE・MLEADER (Common / Context Data / Leader Node / Leader Line)・LEADER
 import { estimateMeasure, layoutMtext } from './mtext-layout';   // 【追加 0.3434】
-import { kernelsF64, openKernels } from '../common/kernels';
-import type { KernelsExports } from '../common/kernels';
+import { kernelsF64, KernelsSlot } from '../common/kernels';
 import { CadColor, CadHatch, CadInsert, CadLine, CadMtext, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, EntityProperties, Point2D } from './model';
 import type { CadEntity } from './model';
 
@@ -26,15 +25,11 @@ function annotWithColor(p: EntityProperties, c: CadColor | null | undefined) {
 
 // 【追加 0.11056】組み立ての計算は rust/kernels の cad_build.rs (cad_annot_build)。ここは並びを渡し、答えの記録から図形を作るだけ
 //   (0.11055 までの式は凍結した tests/unit/ref/annot-ts.ts)。記録の点 [id, x, y] の id が入力の点の番号なら、渡した物そのもの
-let K: KernelsExports | null = null;
-function k(): KernelsExports {   // この場で使い続ける部品 (初めてのときに起こす)
-  K ??= openKernels();
-  return K;
-}
+const K = new KernelsSlot();
 interface Built { F: Float64Array; S: string }
 // 部品の注記の作り (cad_annot_build) を kind で呼ぶ。数の並びと文字を部品のメモリーに渡し、結果の数の並び F と文字 S を取り出して Built にする
 function call(kind: number, nums: ArrayLike<number>, text: string | null): Built {
-  const kk = k(), n = nums.length, nb = Math.max(8, n * 8), t = text ?? '', tb = Math.max(8, t.length * 2);
+  const kk = K.take(), n = nums.length, nb = Math.max(8, n * 8), t = text ?? '', tb = Math.max(8, t.length * 2);
   const dp = kk.alloc8(nb) >>> 0, tp = kk.alloc8(tb) >>> 0;
   let S = '';
   let F: Float64Array;
@@ -50,7 +45,7 @@ function call(kind: number, nums: ArrayLike<number>, text: string | null): Built
     F = kernelsF64(kk).slice();
     kk.f64_free();
   } finally { kk.free8(dp, nb); kk.free8(tp, tb); }
-  if (kk.memory.buffer.byteLength > 32 << 20) K = null;
+  K.give(kk);
   return { F, S };
 }
 /** 記録から図形を作る。ins は入力の点 (id 1 から)。block は挿入のブロックの名前、style は文字のスタイル、literal は文字に literal の印 */
@@ -244,7 +239,7 @@ export function mtextColumnsOf(codes: { code: number; value: string }[], mt: Cad
   const vs = codes.map(c => enc.encode(c.value));
   let nb = 0;
   for (const v of vs) nb += 8 + v.length;
-  const kk = k(), p = kk.alloc8(Math.max(8, nb)) >>> 0;
+  const kk = K.take(), p = kk.alloc8(Math.max(8, nb)) >>> 0;
   let g: Float64Array;
   try {
     const B = new Uint8Array(kk.memory.buffer, p, nb), V = new DataView(kk.memory.buffer, p, Math.max(8, nb));
@@ -254,6 +249,7 @@ export function mtextColumnsOf(codes: { code: number; value: string }[], mt: Cad
     g = kernelsF64(kk).slice();
     kk.f64_free();
   } finally { kk.free8(p, Math.max(8, nb)); }
+  K.give(kk);
   applyMtextColumns(mtextColsFrom(g, 0, i => codes[i].value), mt, linkMap, handle);
 }
 /** 【追加 0.10855】読んだ段組みを MTEXT に付ける (続きの段の MTEXT へ段の幅を渡す linkMap も) */

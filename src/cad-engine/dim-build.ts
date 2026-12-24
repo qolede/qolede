@@ -9,15 +9,10 @@
 //   文字は DIMTXT × DIMSCALE の高さで 11 の点を真ん中に置き、DIMTAD が 0 (寸法線の上に載せない) で文字が寸法線に重なるときは、
 //   寸法線を文字の幅と DIMGAP の分だけ切る。値は DIMLFAC を掛け DIMRND で丸め、DIMDEC 桁 (角度は DIMADEC 桁) で、DIMZIN の 8 は
 //   末尾の 0 を、4 は先頭の 0 を省く。DIMDSEP は小数点の字、DIMPOST は前後に付ける字 (<> の所に値)。
-import { kernelsF64, openKernels } from '../common/kernels';
-import type { KernelsExports } from '../common/kernels';
+import { kernelsF64, KernelsSlot } from '../common/kernels';
 import { CadArc, CadColor, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadSolid, EntityProperties, Point2D } from './model';
 
-let K: KernelsExports | null = null;
-function k(): KernelsExports {   // この場で使い続ける部品 (初めてのときに起こす)
-  K ??= openKernels();
-  return K;
-}
+const K = new KernelsSlot();
 
 /** 寸法スタイルの値 (DXF の DIMSTYLE と拡張データの上書きから)。長さは DIMSCALE を掛ける前 */
 export interface DimStyleVars {
@@ -59,7 +54,7 @@ export function buildDimension(g: DimGeom, vars: DimStyleVars, props: EntityProp
     vars.dec, vars.adec, vars.zin, vars.azin, vars.dsep, vars.sah, vars.se1, vars.se2, vars.sd1, vars.sd2, vars.tad, blk(0), blk(1),
     ...strs.map(t => (typeof t === 'string' ? t.length : -1))].map(v => (typeof v === 'number' ? v : NaN));
   const text = strs.map(t => (typeof t === 'string' ? t : '')).join('');
-  const kk = k(), nb = d.length * 8, tb = Math.max(8, text.length * 2), dp = kk.alloc8(nb) >>> 0, tp = kk.alloc8(tb) >>> 0;
+  const kk = K.take(), nb = d.length * 8, tb = Math.max(8, text.length * 2), dp = kk.alloc8(nb) >>> 0, tp = kk.alloc8(tb) >>> 0;
   let s = '';
   let F: Float64Array;
   try {
@@ -74,7 +69,7 @@ export function buildDimension(g: DimGeom, vars: DimStyleVars, props: EntityProp
     F = kernelsF64(kk).slice();
     kk.f64_free();
   } finally { kk.free8(dp, nb); kk.free8(tp, tb); }
-  if (kk.memory.buffer.byteLength > 32 << 20) K = null;
+  K.give(kk);
   const pd = propsWith(props, vars.clrd), pe = propsWith(props, vars.clre), pt = propsWith(props, vars.clrt);
   // 点は [id, x, y]。同じ id は同じ物 (1〜6 は g の点、前の TypeScript と同じく図形どうしで分け合う)
   const ids = new Map<number, Point2D>([[1, g.p10], [2, g.p11!], [3, g.p13!], [4, g.p14!], [5, g.p15!], [6, g.p16!]]);

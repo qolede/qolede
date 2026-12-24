@@ -12,8 +12,7 @@
 // =================================================================================================
 
 import { DWG_INFO_CHARS, DWG_INFO_PROPS } from '../common/limits';
-import { openKernels, kernelsF64 } from '../common/kernels';
-import type { KernelsExports } from '../common/kernels';
+import { KernelsSlot, kernelsF64 } from '../common/kernels';
 
 export interface DwgFileInfo {
   title?: string; subject?: string; author?: string; keywords?: string; comments?: string;
@@ -28,10 +27,10 @@ export interface DwgFileInfo {
 }
 
 
-let K: KernelsExports | null = null;
+const K = new KernelsSlot();
 /** 部品で読む。F = 数 (dwg_info.rs の説明)、S = 字を続けたもの */
 function run(u8: Uint8Array, ver: number, kind: number, dec: TextDecoder | null): { F: Float64Array; S: string } {
-  const kk = (K ??= openKernels()), label = dec ? dec.encoding : '';
+  const kk = K.take(), label = dec ? dec.encoding : '';
   const nb = Math.max(8, u8.length), lb = Math.max(8, label.length * 2), p = kk.alloc8(nb) >>> 0, lp = kk.alloc8(lb) >>> 0;
   let F: Float64Array, S = '';
   try {
@@ -45,7 +44,7 @@ function run(u8: Uint8Array, ver: number, kind: number, dec: TextDecoder | null)
     F = kernelsF64(kk).slice();
     kk.f64_free();
   } finally { kk.free8(p, nb); kk.free8(lp, lb); }
-  if (kk.memory.buffer.byteLength > 32 << 20) K = null;
+  K.give(kk);
   return { F, S };
 }
 
