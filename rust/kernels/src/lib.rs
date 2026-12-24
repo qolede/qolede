@@ -211,6 +211,7 @@ mod file_head;   // 【追加 0.10994】ファイルの属性の欄の頭の読�
 mod taro_old;   // 【追加 0.11921】一太郎 Ver.4〜6 の文書の本文の文字と用紙
 mod lotus;   // 【追加 0.11921】Lotus 1-2-3 のワークシート
 mod jhd;   // 【追加 0.11981】花子の図面 (.jhd)
+mod jac;   // 【追加 0.11992】古い三四郎のワークシート (.jac)
 mod jsd;   // 【追加 0.11991】三四郎のブック (.jsd・.jst)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)

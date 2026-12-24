@@ -111,6 +111,6 @@ describe('三四郎のブック', () => {
       expect(foreignFormatMessage('a.' + e)).toBeFalsy();
     }
     expect(FormatId.sniff(new Uint8Array([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, ...new Array(504).fill(0)]), 'jsd')).toEqual({ key: 'jsd' });
-    expect(foreignFormatMessage('a.jac')).toMatch(/三四郎/);
+    expect(foreignFormatMessage('a.jsdc')).toMatch(/三四郎/);
   });
 });

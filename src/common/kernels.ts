@@ -565,6 +565,8 @@ export interface KernelsExports {
   taro_old(p: number, n: number, q: number, m: number, mode: number): number;   // 【追加 0.11921】一太郎 Ver.4〜6。【変更 0.11961】q・m: Ver.2・3 の用紙の設定 (.ctl)
   lotus_book(p: number, n: number, cap: number): number;   // 【追加 0.11921】Lotus 1-2-3
   jhd_doc(nums: number, data: number, len: number): number;   // 【追加 0.11981】花子の図面 (.jhd) を頁ごとの部品の JSON に (jhd.rs)
+  jac_kind(p: number, n: number): number;   // 【追加 0.11992】古い三四郎のワークシートか (0 = いいえ) (jac.rs)
+  jac_book(p: number, n: number, cap: number): number;
   jsd_book(nums: number, n: number, data: number, len: number, cap: number): number;   // 【追加 0.11991】三四郎のブック (.jsd・.jst) (jsd.rs)
   lotus_is(p: number, n: number): number;   // 【追加 0.11946】Lotus 1-2-3 か (1 = はい)
   jtdx_json(kind: number, a: number, al: number, b: number, bl: number, c: number, cl: number): number;
