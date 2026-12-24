@@ -44,6 +44,8 @@ export const MPP_GANTT_PX = 16000;                 // 【追加 0.8451】ガン�
 export const MPP_LINKS = 20000;                    // 【追加 0.3504】ガントチャートに描く先行の線の数
 export const WORD_NEST_DEPTH = 64;                  // 【追加 0.5381】【変更 0.11031】rust/kernels/src/docx.rs の WORD_NEST_DEPTH も同じ値に。内蔵の表示で Word の表の中の表・ハイパーリンクとフィールドの入れ子を描く深さ。これより内側の表は省いて知らせる (1,000 段の表の入れ子で呼び出しが深すぎて開けなかった)。sdt・ins などの入れ物は深さによらずほどく
 export const DOCX_LIB_MAIN_BYTES = mb(1);           // 表示用ライブラリに任せる docx の本文の大きさ
+export const DOCX_LIB_PARA_FREE = 2000;              // 【追加 0.12081】この字の数までの段落は、表示用ライブラリの重さに数えない
+export const DOCX_LIB_PARA_LOAD = 36_000_000;        // 【追加 0.12081】表示用ライブラリに任せる docx・odt の段落の重さ (FREE を超えた字の数の 2 乗の合計) の上限。8,000 字の段落 1 つ、5,000 字の段落 4 つで届く
 export const DOCX_THUMB_LIB_MAIN_BYTES = 128 * 1024;  // 【追加 0.5641】縮小画像を表示用ライブラリで作る docx の本文 (word/document.xml を展開した大きさ) の上限。超えると内蔵の読み取りで作る (ライブラリは文書を丸ごと組み版し、本文 1 KB あたり約 5 ms 画面が止まる)
 export const JTDC_EXPANDED_BYTES = mb(256);         // 圧縮した一太郎文書を展開した大きさ
 export const LOTUS_CELLS = 1_000_000;                 // 【追加 0.11921】Lotus 1-2-3 のファイル 1 つから読むセルの数 (リリース 2 のシートの全部は 256 × 8192 = 約 200 万だが、値の入ったものはまず無い)
