@@ -8,40 +8,85 @@ import { takeResult, withKernels } from '../common/kernels';
 import { LOTUS_CELLS } from '../common/limits';
 import { OfficeError } from './prelude';
 import type { JtdModel } from './jtd-layout';
-import type { JtdxBlocks, JtdxPageSetup, JtdxPara } from './jtdx';
-import type { XlAlign, XlCell, XlRow, XlSheet, XlWorkbook } from './xlsx';
+import type { JtdxBlock, JtdxCharStyle, JtdxPageSetup, JtdxPara, JtdxRow, JtdxRowLines, JtdxRun, JtdxTable } from './jtdx';
+import type { XlAlign, XlBorder, XlBorderSide, XlCell, XlFont, XlRow, XlSheet, XlWorkbook } from './xlsx';
 
 const utf8 = new TextDecoder('utf-8');
-interface RawTaro { ver: number; title: string; page: number[] | null; paras: string[]; }
-interface RawLotus { ja: boolean; cut: boolean; xfs: [string, number][]; sheets: { name: string; defw: number; cols: [number, number][]; hidden: number[]; cells: [number, number, number, number | string | null][] }[]; }
+const TABLE_ROWS = 60;   // 1 つの表にまとめる行の数の上限 (列の境目を全部の行で集めるので、長い表は分けて組む。見た目は変わらない)
+/** 文字。見た目の違う所があれば、続きごとに [文字, 大きさ pt (0 は標準), 1 半角・2 横倍・32 縦倍, 下線] */
+type RawText = string | [string, number, number, number][];
+/** 罫線のある行 (b: 改ページの後、cells: [左, 右, 文字]、v・m: 縦線・横線、u: 行の下の横線、w: 幅。位置は jtd-layout の格子) */
+interface RawLine { b: number; t?: undefined; cells: [number, number, RawText][]; v: JtdxRowLines['verticals']; m: JtdxRowLines['middle']; u: JtdxRowLines['below']; w: number; }
+interface RawTaro { ver: number; title: string; salvaged: boolean; page: number[] | null; paras: (RawText | { b: number; t: RawText } | RawLine)[]; }
+interface RawLotus {
+  ja: boolean; cut: boolean; xfs: [string, number, number[] | 0, number, number][]; fonts: [string, number, number, number][];
+  sheets: { name: string; defw: number; cols: [number, number][]; hidden: number[]; heights: [number, number][]; cells: [number, number, number, number | string | null | false][] }[];
+}
 
-/** 一太郎 Ver.4〜6 (先頭が「DOC\0」) の文書を読む。name の拡張子が .jxw などの古いもので、この形でなければ、文字として続いている所を拾う
- *  (salvaged。順番や余分な文字を確かめられないので、呼ぶ側が知らせを添える) */
-export function readOldTaro(bytes: Uint8Array, name = ''): { model: JtdModel; title: string; salvaged: boolean } {
+/** 一太郎 Ver.4〜6 (先頭が「DOC\0」) と Ver.2・3 (.jxw) の文書を読む。ctl は Ver.2・3 の用紙の設定のファイル (同じ名前の .ctl。無ければ既定の用紙)。
+ *  古い拡張子なのにどの形でもなければ、文字として続いている所を拾う (salvaged。順番や余分な文字を確かめられないので、呼ぶ側が知らせを添える) */
+export function readOldTaro(bytes: Uint8Array, name = '', ctl: Uint8Array | null = null): { model: JtdModel; title: string; salvaged: boolean } {
   const run = (mode: number) => withKernels((k, put) => {
-    const d = put(bytes), rc = k.taro_old(d.ptr, d.len, mode);
+    const d = put(bytes), c = put(ctl || new Uint8Array(0)), rc = k.taro_old(d.ptr, d.len, c.ptr, c.len, mode);
     return { rc, r: rc === 0 ? JSON.parse(utf8.decode(takeResult(k))) as RawTaro : null };
   });
   let { rc, r } = run(0);
-  let salvaged = false;
-  if (rc === 1 && /\.(jxw|jsw|jaw|jtw|jbw|juw)$/i.test(name)) { ({ rc, r } = run(1)); salvaged = true; }
+  if (rc === 1 && /\.(jxw|jsw|jaw|jtw|jbw|juw)$/i.test(name)) ({ rc, r } = run(1));
   if (rc === 2) throw new OfficeError('一太郎 Ver.4 の文書です。かき混ぜて保存された本文を元に戻せませんでした (合言葉がかかっているか、まだ分かっていない保存のしかたです)。一太郎・一太郎ビューアで開いてください。');
   if (!r) throw new OfficeError('古い一太郎の文書として読めませんでした (本文が見つかりません)。一太郎・一太郎ビューアで開いてください。');
-  const paras: JtdxPara[] = r.paras.map(text => ({ type: 'paragraph', align: 'left', indent: null, feed: null, pageBreakBefore: false, runs: text ? [{ text, style: {}, ruby: null, inline: false }] : [] }));
+  // 【変更 0.13202】罫線のある行は、今の一太郎の表と同じ物 (JtdxTable) にして、罫線を jtd-layout の drawRules で引く。続く行は 1 つの表にする
+  const blocks: JtdxBlock[] = [], plain: string[] = [];
+  let table: JtdxTable | null = null;
+  for (const x of r.paras) {
+    if (typeof x !== 'string' && !Array.isArray(x) && x.t === undefined) {
+      const row: JtdxRow = {
+        cells: x.cells.map(([left, right, t]) => ({ left, right, paragraphs: [para(t)] })), x0: 0, rules: [], width: x.w, feed: null, ruled: false,
+        lines: { verticals: x.v, below: x.u, middle: x.m, join: true }
+      };
+      if (!table || x.b || table.rows.length >= TABLE_ROWS) blocks.push(table = { type: 'table', width: 0, rows: [], pageBreakBefore: !!x.b });
+      table.rows.push(row);
+      table.width = Math.max(table.width, x.w);
+      plain.push(x.cells.map(c => textOf(c[2])).join(' '));
+      continue;
+    }
+    table = null;
+    const [t, b] = typeof x === 'string' || Array.isArray(x) ? [x, false] : [x.t, !!x.b];
+    blocks.push(para(t, b, r.page ? r.page[6] : 80));
+    plain.push(textOf(t).replaceAll('\n', ''));
+  }
   const p = r.page;
   // 用紙: 幅・高さ・左・右・上・下 (mm)、半角の字数、行数、文字の大きさ (pt)。余白は jtd と同じ 上・下・左・右 の順に並べる
   const page: JtdxPageSetup | null = p ? {
     paperMm: [p[0], p[1]], marginsMm: [p[4], p[5], p[2], p[3]], charsPerLine: Math.max(1, Math.round(p[6] / 2)), linesPerPage: p[7], fontPt: p[8],
     columns: 1, colGapMm: 0, vertical: false, headers: [], pageStart: 1
   } : null;
-  const chars = r.paras.reduce((n, t) => n + t.replace(/\s/g, '').length, 0);
+  const chars = plain.reduce((n, t) => n + t.replace(/\s/g, '').length, 0);
   const model: JtdModel = {
-    blocks: r.paras.map(text => ({ items: text ? [{ text }] : [] })) as JtdModel['blocks'], boxes: [], images: [], vectors: [], anchors: [], warnings: [],
-    formatted: { blocks: paras as unknown as JtdxBlocks, page, fonts: new Map() },   // 用紙が読めなければ page は null (jtd-layout の既定の用紙)
+    blocks: plain.map(text => ({ items: text ? [{ text }] : [] })) as JtdModel['blocks'], boxes: [], images: [], vectors: [], anchors: [], warnings: [],
+    formatted: { blocks: Object.assign(blocks, { lineMark: true }), page, fonts: new Map() },   // 用紙が読めなければ page は null (jtd-layout の既定の用紙)
     stats: { chars, ruby: 0, tables: 0, pageBreaks: 0, boxes: 0, images: 0, unsupported: 0 }
   };
-  return { model, title: r.title, salvaged };
+  return { model, title: r.title, salvaged: r.salvaged };
 }
+
+const columnsOf = (s: string) => { let n = 0; for (const c of s) n += /[ -~｡-ﾟ]/.test(c) ? 1 : 2; return n; };   // 文字の幅 (半角の桁)
+/** 段落 1 つ。\n は一太郎が折り返した所。1 行の字数 (chars 桁) に入らない行のある段落 (折り返しの印を持たない文書がある) は、印を使わず Qolédé が折り返す */
+function para(t: RawText, pageBreakBefore = false, chars = Infinity): JtdxPara {
+  const free = textOf(t).split('\n').some(x => columnsOf(x.trimEnd()) > chars + 4);   // 4 桁までは行の終わりの句読点のはみ出し
+  const runs = (typeof t === 'string' ? [[t, 0, 0, 0] as const] : t).flatMap(([text, sizePt, flags, line]) => {
+    const style: JtdxCharStyle = {};
+    if (sizePt) style.sizePt = sizePt;
+    if (flags & 3) style.scaleX = flags & 1 ? 50 : 200;
+    if (flags & 32) style.scaleY = 200;
+    if (line) style.underline = 1;
+    return text.split('\n').flatMap((s, i): JtdxRun[] => {
+      const run: JtdxRun = { text: s, style, ruby: null, inline: false };
+      return [...(i && !free ? [{ ...run, text: '', lineBreak: true }] : []), ...(s ? [run] : [])];
+    });
+  });
+  return { type: 'paragraph', align: 'left', indent: null, feed: null, pageBreakBefore, runs, ...(free ? { free } : {}) };
+}
+const textOf = (t: RawText) => typeof t === 'string' ? t : t.map(x => x[0]).join('');   // 見た目を除いた文字
 
 /** Lotus 1-2-3 のファイルか (先頭の記録の長さと版だけを見る) */
 export function isLotus(b: Uint8Array): boolean {
@@ -58,7 +103,11 @@ export function readLotus(bytes: Uint8Array): { wb: XlWorkbook; cut: boolean } {
   const align = (n: number): XlAlign | null => n ? { h: n === 2 ? 'right' : n === 3 ? 'center' : 'left', v: null, wrap: false, indent: 0, rot: 0, shrink: false } : null;
   const wb: XlWorkbook = {
     format: 'lotus', date1904: false, active: 0, defaultFont: { name: 'ＭＳ ゴシック', sz: 11 },
-    xfs: r.xfs.map(([fmt, a]) => ({ font: null, fill: null, border: null, align: align(a), fmt })),
+    xfs: r.xfs.map(([fmt, a, line, f, u]) => {
+      const face = r.fonts[f];
+      const font: XlFont | null = face || u ? { name: face ? face[0] : null, sz: face ? face[1] : null, b: !!face?.[2], i: !!face?.[3], u: u ? 'single' : null, strike: false, color: null, va: null } : null;
+      return { font, fill: null, border: line ? borderOf(line) : null, align: align(a), fmt };
+    }),
     sheets: r.sheets.map((s, i) => {
       let built: XlSheet | null = null;   // 開いたときに 1 度だけ作る
       return { name: s.name || String.fromCharCode(...(i < 26 ? [65 + i] : [64 + Math.floor(i / 26), 65 + i % 26])), state: 'visible', kind: 'sheet', load: async () => built ??= sheetOf(s) };
@@ -66,15 +115,25 @@ export function readLotus(bytes: Uint8Array): { wb: XlWorkbook; cut: boolean } {
   };
   return { wb, cut: r.cut };
 }
+// 【追加 0.13202】セルの罫線。線の番号は 1 細線、2 二重線、3 太線、4・5 点線、6〜 破線・鎖線
+function borderOf([l, r, t, b]: number[]): XlBorder {
+  const side = (n: number): XlBorderSide | null => n ? { style: ['thin', 'double', 'medium', 'dotted', 'dotted'][n - 1] || 'dashed', color: '#000000' } : null;
+  return { l: side(l), r: side(r), t: side(t), b: side(b) };
+}
 // シート 1 枚の物を作る (番号は 0 始まりから 1 始まりに)
 function sheetOf(s: RawLotus['sheets'][number]): XlSheet {
   const rows = new Map<number, XlRow>();
-  for (const [r, c, x, v] of s.cells) {
+  const rowOf = (r: number) => {   // r 行目 (無ければ作る)
     let row = rows.get(r + 1);
     if (!row) rows.set(r + 1, row = { ht: null, hidden: false, s: null, cells: new Map() });
-    const cell: XlCell = v === null ? { v: 'ERR', t: 'e', s: x, rich: null } : { v, t: typeof v === 'number' ? 'n' : 's', s: x, rich: null };
+    return row;
+  };
+  for (const [r, c, x, v] of s.cells) {
+    const row = rowOf(r);
+    const cell: XlCell = v === false ? { v: null, t: 'n', s: x, rich: null } : v === null ? { v: 'ERR', t: 'e', s: x, rich: null } : { v, t: typeof v === 'number' ? 'n' : 's', s: x, rich: null };
     row.cells.set(c + 1, cell);
   }
+  for (const [r, h] of s.heights) rowOf(r).ht = h;
   const defw = s.defw || 9;
   const widths = new Map<number, number>(s.cols), hidden = new Set(s.hidden);
   for (const c of hidden) if (!widths.has(c)) widths.set(c, defw);

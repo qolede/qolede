@@ -21,6 +21,7 @@ import { readWhole } from '../../../common/reader-context';   // 【追加 0.396
 import { mbText } from '../../../common/size-text';   // 【追加 0.3961】
 import { ReadLog } from '../../base/read-log';   // 【追加 0.861】
 import { Busy } from '../../base/busy';   // 【追加 0.864】
+import { ShpView } from '../geo/shapefile-view';   // 【追加 0.13202】findSibling (同じ名前の別の拡張子のファイル)
 import { InitialFit } from '../../base/view-prefs';   // 【追加 0.921】
 import { BigFile } from '../../shell/big-file';   // 【追加 0.2871】
 import { promptPassword } from '../../shell/password-prompt';   // 【追加 0.7551】合言葉つきの OpenDocument
@@ -386,6 +387,12 @@ const OfficeView_ = {
     }
     return null;
   },
+  // 【追加 0.13202】一太郎 Ver.2・3 (.jxw) の用紙の設定。同じフォルダーの同じ名前の .ctl にある (無ければ null)
+  async oldTaroPage(fileData: FileRec) {
+    const rec = /\.jxw$/i.test(fileData.name) ? ShpView.findSibling(fileData, 'ctl') : null;
+    if (!rec) return null;
+    try { return new Uint8Array(await fileOf(rec).slice(0, 4096).arrayBuffer()); } catch (x) { ignored('用紙の設定が読めなければ、既定の用紙で組む', x); return null; }
+  },
   // 【追加 0.1082】古い形式の PowerPoint (OLE の .ppt・.pps・.pot) か
   isLegacyPpt(fileData: FileRec, buf: ArrayBuffer) {
     try { return OoxmlLib.legacyKind(fileOf(fileData).name, buf) === 'ppt'; } catch (x) { ignored('見分けられないものは内蔵の読み取りへ', x); return false; }
@@ -406,7 +413,7 @@ const OfficeView_ = {
     try {
       // 【追加 0.1082】.ppt は内蔵の読み取りが無いので、予備の読み取り (PptFallback) で開く
       const legacy = OfficeView.isLegacyPpt(fileData, buf);
-      try { doc = legacy ? await PptFallback.open(buf, OfficeCore.oleProps(buf)) : await OfficeCore.open(fileOf(fileData), buf); }
+      try { doc = legacy ? await PptFallback.open(buf, OfficeCore.oleProps(buf)) : await OfficeCore.open(fileOf(fileData), buf, { ctl: await OfficeView.oldTaroPage(fileData) }); }
       catch (e) {
         // 【追加 0.8512】パスワードで暗号化された .doc・.xls・.ppt は、合言葉を聞いて開き直す (やめたら、これまでどおり断る)
         if (!(e instanceof OfficeCore.OfficePasswordError) || stale()) throw e;
