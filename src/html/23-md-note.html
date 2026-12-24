@@ -3,8 +3,8 @@
      作り方は npm run wasm -- --only md、使用許諾の文は node tools/jxl-licenses.mjs md (このファイルもそれが書く)。
 
      ・comrak 1.4.0 (BSD-2-Clause。Comrak contributors、https://github.com/kivikakk/comrak) を rust/patches/comrak に写して直し (README_qolede.txt)、
-       rust/md の描き手と一緒に Rust で WebAssembly にしたもの (md.wasm、550,875 バイト、SHA-256 499965f644e48942433857fe50875bacf31f09e4cafcbf018473861effdaae4e。使う crate の版は rust/Cargo.lock)。
-     ・組み込んだ crate: caseless 0.2.2 (MIT)・comrak 1.4.0 (BSD-2-Clause)・fearless_simd 1.3.0 (Apache-2.0 OR MIT)・finl_unicode 1.5.1 ((MIT OR Apache-2.0) AND Unicode-DFS-2016)・memchr-n 0.1.10 (MIT OR Apache-2.0)・phf 0.14.0 (MIT)・phf_shared 0.14.0 (MIT)・rustc-hash 2.1.5 (Apache-2.0 OR MIT)・serde 1.0.230 (MIT OR Apache-2.0)・serde_core 1.0.230 (MIT OR Apache-2.0)・siphasher 1.0.5 (MIT OR Apache-2.0)・smallvec 1.16.6 (MIT OR Apache-2.0)・tinyvec 1.13.3 (Zlib OR Apache-2.0 OR MIT)・typed-arena 2.0.2 (MIT)・unicode-normalization 0.1.26 ((MIT OR Apache-2.0) AND Unicode-3.0)
+       rust/md の描き手と一緒に Rust で WebAssembly にしたもの (md.wasm、550,875 バイト、SHA-256 21f0bd6579fbd0a18c694c14c8acc73ef781c05ed059a2cbd9dd16fd9afac00e。使う crate の版は rust/Cargo.lock)。
+     ・組み込んだ crate: caseless 0.2.2 (MIT)・comrak 1.4.0 (BSD-2-Clause)・fearless_simd 1.4.0 (Apache-2.0 OR MIT)・finl_unicode 1.5.1 ((MIT OR Apache-2.0) AND Unicode-DFS-2016)・memchr-n 0.1.10 (MIT OR Apache-2.0)・phf 0.14.0 (MIT)・phf_shared 0.14.0 (MIT)・rustc-hash 2.1.5 (Apache-2.0 OR MIT)・serde 1.0.230 (MIT OR Apache-2.0)・serde_core 1.0.230 (MIT OR Apache-2.0)・siphasher 1.0.6 (MIT OR Apache-2.0)・smallvec 1.16.7 (MIT OR Apache-2.0)・tinyvec 1.13.3 (Zlib OR Apache-2.0 OR MIT)・typed-arena 2.0.2 (MIT)・unicode-normalization 0.1.26 ((MIT OR Apache-2.0) AND Unicode-3.0)
        組み立てのときだけ動く proc-macro (fearless_simd_macros・syn など) は wasm に入らないので除いた。
      ・0.9992 までは markdown-it 15.1.0 と追加部品 (cjk-friendly・task-lists・footnote) を使っていた。同じ HTML を出すように、描き手は
        markdown-it・linkify-it・mdurl・uc.micro・punycode.js・markdown-it-footnote・markdown-it-task-lists の規則を Rust に写した (下にそれらの許諾の文も載せる)。
@@ -242,7 +242,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
----- fearless_simd 1.3.0 (Apache-2.0 OR MIT。作者: Raph Levien。MIT を選ぶ) ----
+---- fearless_simd 1.4.0 (Apache-2.0 OR MIT。作者: Raph Levien。MIT を選ぶ) ----
 
 Copyright (c) 2018 Raph Levien
 
@@ -385,7 +385,7 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
----- siphasher 1.0.5 (MIT OR Apache-2.0。作者: Frank Denis。MIT を選ぶ) ----
+---- siphasher 1.0.6 (MIT OR Apache-2.0。作者: Frank Denis。MIT を選ぶ) ----
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -405,7 +405,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
----- smallvec 1.16.6 (MIT OR Apache-2.0。作者: The Servo Project Developers。MIT を選ぶ) ----
+---- smallvec 1.16.7 (MIT OR Apache-2.0。作者: The Servo Project Developers。MIT を選ぶ) ----
 
 Copyright (c) 2018 The Servo Project Developers
 

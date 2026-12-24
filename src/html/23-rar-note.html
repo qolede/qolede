@@ -2,9 +2,9 @@
      【追加 0.4842】RAR 書庫 (.rar) の展開部品。RAR の成果品・フォルダの中の RAR を開くとき (src/common/rar.ts) に初めて組み立てる。起動時には読まない。
      作り方は npm run wasm -- --only rar (wasi-sdk 30 が要る)。rust/rar の説明は rust/rar/LICENSES.txt。
 
-     ・libarchive 3.8.11 (BSD-2-Clause。Tim Kientzle ほか、https://github.com/libarchive/libarchive) の RAR (RAR 1.5〜4.x)・RAR5 の読み取りに要る
+     ・libarchive 3.8.12 (BSD-2-Clause。Tim Kientzle ほか、https://github.com/libarchive/libarchive) の RAR (RAR 1.5〜4.x)・RAR5 の読み取りに要る
        19 本 (rust/rar/c/libarchive、書き換えていない) と、受け渡しの rust/rar/c/glue.c を、wasi-libc (wasi-sdk 30) と一緒に clang で
-       WebAssembly にしたもの (rar.wasm、186295 バイト、SHA-256 db5e63d831dfb44d1911362d5e5ba91291a6d057d2e3223f11ec730ea7cf38ca)。RARLAB の unrar は使っていない。
+       WebAssembly にしたもの (rar.wasm、188616 バイト、SHA-256 a0e18512a0d07fe01516846438fe08c5d6422c8fe4c3ffa7b5f4992fb9d45eb2)。RARLAB の unrar は使っていない。
        BLAKE2 の参照実装 (Samuel Neves) は CC0 1.0・OpenSSL・Apache 2.0 から CC0 1.0 を選んだ。PPMd (Igor Pavlov・Dmitry Shkarin) はパブリックドメイン。
        wasi-libc は Apache-2.0 WITH LLVM-exception・Apache-2.0・MIT から MIT を選んだ。中の musl は MIT、cloudlibc は BSD-2-Clause、dlmalloc は CC0。
 

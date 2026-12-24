@@ -1,6 +1,6 @@
 // =================================================================================================
 // 【追加 0.4842】RAR 書庫 (.rar。RAR 1.5〜4.x と RAR 5.0) の目次と取り出し。作者の決定 (2026-12-15、RAR に圧縮した成果品も開く)。
-// 展開は libarchive 3.8.11 (BSD-2-Clause) の RAR・RAR5 の読み取りだけを WebAssembly にしたもの (rust/rar、npm run wasm -- --only rar)。
+// 展開は libarchive 3.8.12 (BSD-2-Clause) の RAR・RAR5 の読み取りだけを WebAssembly にしたもの (rust/rar、npm run wasm -- --only rar)。
 // RAR の作者の unrar は使わない (unrar の使用許諾は「RAR の圧縮を作り直すのに使わない」という条件があり、GPL と両立しない。
 // libarchive の RAR の読み取りは独自の実装)。受け渡しは 7z (common/sevenz) と同じ形。
 //   ・方式: RAR 2.9/3.x/4.x の LZSS・PPMd・フィルター (E8・デルタ・RGB・音)、RAR5 の LZ とフィルター。ソリッド書庫も読む。
