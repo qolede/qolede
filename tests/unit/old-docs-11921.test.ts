@@ -13,19 +13,19 @@ const f64 = (v: number) => [...new Uint8Array(new Float64Array([v]).buffer)];
 const put = (b: Uint8Array, at: number, x: number[]) => b.set(x, at);
 
 // ---- 一太郎
-/** かき混ぜ (Ver.4)。1 KB ごとに同じ鍵の列と XOR する */
-function mix(b: Uint8Array, k: number): Uint8Array {
-  const out = b.slice();
+/** かき混ぜ (Ver.4)。1 KB ごとに同じ鍵の列と XOR する。最初の値 s は区画ごとに違い、鍵は s と区画の種類で決まる (【変更 0.13202】実物に合わせた) */
+function mix(b: Uint8Array, s: number, kind: number): Uint8Array {
+  const out = b.slice(), k = s ^ kind;
   for (let at = 0; at < b.length; at += 1024) {
-    let x = 0x3627;
+    let x = s;
     for (let i = at; i < Math.min(b.length, at + 1024); i += 2) { out[i] ^= x >> 8; out[i + 1] ^= x & 255; x = (((x << 1) | (x >> 15)) & 0xFFFF) ^ (x & 0x80 ? k : 0); }
   }
   return out;
 }
 const BODY = [...TEST, 0xFE, 0x41, ...asc('abc 12'), 0x1F, 0x00, ...u16(8), 1, 2, 3, 4, ...NIPPON, 0xB1, 0x85, 0x60, 0xFE, 0x41, 0xFE, 0x41, 0x1E, 0x80, ...new Array(10).fill(0x41), ...TEST, 0xFE, 0x41];
 const LINES = ['テスト', 'abc 12日本ｱA', '', 'テスト'];
-/** Ver.4〜6 の文書を作る (ver: 1 = Ver.4、2 = 5、3 = 6) */
-function taro(ver: number, body = BODY, keys = [0xF462, 0xC1AE]): Uint8Array {
+/** Ver.4〜6 の文書を作る (ver: 1 = Ver.4、2 = 5、3 = 6。keys は本文・書式のかき混ぜの最初の値。far なら本文の 2 つ目のブロックを、書式より後ろへ離す) */
+function taro(ver: number, body = BODY, keys = [0x9A26, 0x3627], far = false): Uint8Array {
   const v4 = ver === 1, unit = v4 ? 0x400 : 0x200, dir = v4 ? 0x400 : 0x600;
   const text = v4 ? body : [...u32(body.length + 4), ...body];
   const blocks = Math.ceil((text.length + 40) / unit);
@@ -39,14 +39,19 @@ function taro(ver: number, body = BODY, keys = [0xF462, 0xC1AE]): Uint8Array {
     const r = [...rec(0x3001, u32(1)), ...rec(0x3061, [0, 0, 11880, 8400, 1000, 1000, 1080, 1280].flatMap(u16)), ...rec(0x3062, [0, 72, 88, 34, 88, 22, 87, 30, 317, 0, 142].flatMap(u16))];
     fmt = [...u32(r.length + 4), ...r];
   }
-  const b = new Uint8Array(0x800 + (blocks + 1) * unit);
+  const b = new Uint8Array(0x800 + (blocks + 2) * unit);
   put(b, 0, asc('DOC')); put(b, 0x12, u16(ver)); put(b, 0x40, TEST); put(b, 0x80, asc('JXW.JEX'));
   if (v4) put(b, 0x90, asc('JDASH.JEX'));
   put(b, 0xe2, [dir, 4, 0x800, unit].flatMap(u16));
   const entry = (i: number, kind: number, n: number, len: number) => { put(b, dir + i * 64, [...u16(1), ...u16(kind), ...u32(0), ...u32(n)]); put(b, dir + i * 64 + (ver === 3 ? 0x10 : 0x0c), u32(len)); };
   entry(0, 2, 1, text.length); entry(1, 0, blocks + 1, fmt.length); b.fill(255, dir + 128, dir + 192);
-  const sec = (at: number, x: number[], size: number, k: number) => { const s = new Uint8Array(size); s.set(x); b.set(v4 ? mix(s, k) : s, at); };
-  sec(0x800, text, blocks * unit, keys[0]); sec(0x800 + blocks * unit, fmt, unit, keys[1]);
+  const sec = (at: number, x: number[], size: number, s: number, kind: number) => { const d = new Uint8Array(size); d.set(x); b.set(v4 ? mix(d, s, kind) : d, at); };
+  sec(0x800, text, blocks * unit, keys[0], 0xC245); sec(0x800 + blocks * unit, fmt, unit, keys[1], 0xF789);
+  // 次のブロックの番号の表 (Ver.6 は 32 ビット)
+  const num = ver === 3 ? u32 : u16, end = ver === 3 ? 0xFFFFFFFF : 0xFFFF;
+  const next = Array.from({ length: blocks + 2 }, (_, i) => i + 1 < blocks ? i + 2 : end);
+  if (far) { next[0] = blocks + 2; b.copyWithin(0x800 + (blocks + 1) * unit, 0x800 + unit, 0x800 + 2 * unit); b.fill(0x41, 0x800 + unit, 0x800 + 2 * unit); }
+  put(b, 0x100, [1, blocks + 2, 0].flatMap(num)); put(b, 0x100 + (ver === 3 ? 0x20 : 0x10), next.flatMap(num));
   return b;
 }
 const textOf = (r: ReturnType<typeof readOldTaro>) => (r.model.formatted!.blocks as unknown as { runs: { text: string }[] }[]).map(p => p.runs.map(x => x.text).join(''));
@@ -59,20 +64,64 @@ describe('古い一太郎', () => {
     expect(r.salvaged).toBe(false);
     expect(r.model.formatted!.page).toMatchObject({ paperMm: [210, 297], marginsMm: [27, 32, 25, 25], charsPerLine: 36, linesPerPage: 30, fontPt: 10 });
   });
-  test('Ver.4: 2 ブロックに渡る本文、余りの無い区画、違う鍵', () => {
-    const long: number[] = [];
-    while (long.length < 1500) long.push(...TEST, ...NIPPON, 0xFE, 0x41);
-    expect(textOf(readOldTaro(taro(1, long, [0xBE01, 0x9432]))).every(t => t === 'テスト日本')).toBe(true);
-    // 余りの無い区画: ちょうど 1 KB の本文だけが並ぶ
-    const b = taro(1, long.slice(0, 1020)), full = new Uint8Array(1024);
-    full.set(long.slice(0, 1024));
-    b.set(mix(full, 0x5A17), 0x800); put(b, 0x40c, u32(1024));
-    expect(textOf(readOldTaro(b)).slice(0, 80).every(t => t === 'テスト日本')).toBe(true);
+  for (const ver of [1, 2, 3]) test('Ver.' + (ver + 3) + ': 離れたブロックに渡る本文 (次のブロックの番号の表でたどる)', () => {   // 【変更 0.13202】
+    const long: number[] = [], unit = ver === 1 ? 1500 : 800;
+    while (long.length < unit) long.push(...TEST, ...NIPPON, 0xFE, 0x41);
+    const n = long.length / 12;
+    for (const keys of [[0xBE27, 0x9432], [0x0026, 0x5A17]]) expect(textOf(readOldTaro(taro(ver, long, keys, true)))).toEqual(new Array(n).fill('テスト日本'));
+  });
+  // 【追加 0.13202】罫線・見た目・改ページ
+  type Row = { cells: { left: number; right: number; paragraphs: { runs: { text: string }[] }[] }[]; lines: { verticals: unknown[]; middle: unknown[]; below: unknown[] } };
+  type Block = { type: string; pageBreakBefore: boolean; rows: Row[]; runs: { text: string; lineBreak?: boolean; style: object }[] };
+  const blocksOf = (body: number[], ver = 2) => readOldTaro(taro(ver, body)).model.formatted!.blocks as unknown as Block[];
+  const cellText = (r: Row) => r.cells.map(c => c.paragraphs[0].runs.map(x => x.text).join(''));
+  const FD = (...x: number[]) => x.flatMap(v => [0xFD, v]);
+  test('罫線: 縦線・横線・行の境の横線、均等割付、欄', () => {
+    const spread = [0x1E, 4, ...u16(24 + 6), ...u16(8), ...new Array(6).fill(0), 0x1E, 0x80, ...new Array(10).fill(1), ...TEST];
+    const box = [0x1E, 5, ...u16(30 + 6), ...u16(8), ...new Array(24).fill(0), ...TEST];
+    const [t, after] = blocksOf([...FD(0x85, 0x8C, 0x8C, 0x8C, 0x8C, 0x89), 0xFE, 0x45, ...FD(0x83), ...spread, ...FD(0x83), 0xFE, 0x45,
+      0x1F, 0, ...u16(13), 1, 1, 5, 2, 4, 0x20, 0x2C, 0x2C, 0x28, ...FD(0x23), ...box, ...FD(0x2B), 0xFE, 0x45, ...TEST, 0xFE, 0x41]);
+    expect(t.type).toBe('table');
+    expect(t.rows.length).toBe(3);
+    expect(t.rows[0].lines).toMatchObject({ verticals: [[2, false, true, 1, 1], [22, false, true, 1, 1]], middle: [[2, 22, 1]], below: [] });
+    expect(cellText(t.rows[1])).toEqual(['テ ス ト']);
+    expect(t.rows[1].cells[0]).toMatchObject({ left: 4, right: 20 });
+    expect(t.rows[1].lines.verticals).toEqual([[2, true, true, 1, 1], [22, true, true, 1, 1]]);
+    expect(t.rows[2].lines.below).toEqual([[2, 7, 1]]);   // 半角 1 桁が格子 2 つ分。終わりの桁は左半分だけ
+    expect(cellText(t.rows[2])).toEqual(['テスト']);
+    expect(t.rows[2].lines.middle).toEqual([[20, 21, 1]]);   // 1 桁ずれた縦線は、上の行の線にそろえる
+    expect(after.runs.map(r => r.text)).toEqual(['テスト']);
+  });
+  test('Ver.4 の幅の決まった欄 (空でも幅を取る)', () => {
+    const field = (kind: number, width: number, x: number[]) => [0x1E, 0, ...u16(20 + x.length), ...u16(kind), ...u16(1), ...u16(width), ...new Array(10).fill(0), ...x];
+    const [t] = blocksOf([...FD(0x83), ...field(4, 2, []), ...FD(0x83), 0xFE, 0x48, ...FD(0x83), ...field(4, 2, NIPPON.slice(0, 2)), ...FD(0x83), 0xFE, 0x48,
+      ...FD(0x83), ...field(3, 2, [1, 0xB1, 0xB2, ...NIPPON.slice(0, 2)]), ...FD(0x83), 0xFE, 0x41], 1);
+    expect(t.rows.map(cellText)).toEqual([[], ['日'], ['日']]);
+    for (const r of t.rows) expect(r.lines.verticals.map(v => (v as number[])[0])).toEqual([2, 10]);
+  });
+  test('字の大きさ・横倍・半角・下線・小さい字・外字、折り返し、改ページ', () => {
+    const N = NIPPON.slice(0, 2);
+    const [a, b] = blocksOf([0x12, 113, 0x80, ...N, 0x12, 2, 0, ...N, 0x12, 1, 0, ...N, 0x11, 8, 0, ...N, 0x12, 0, 2, ...N, ...N, 0x1C, 1, 2, 0xFE, 0x45, ...TEST, 0xFE, 0x42, ...NIPPON, 0xFE, 0x41]);
+    expect(a.runs.map(r => [r.text, r.lineBreak ? 1 : 0, r.style])).toEqual([['日', 0, { sizePt: 8 }], ['日', 0, { scaleX: 200 }], ['日', 0, { scaleX: 50 }], ['日', 0, { underline: 1 }],
+      ['日', 0, { sizePt: 6.5 }], ['日〓', 0, {}], ['', 1, {}], ['テスト', 0, {}]]);
+    expect(a.pageBreakBefore).toBe(false);
+    expect([b.pageBreakBefore, b.runs[0].text]).toEqual([true, '日本']);
+  });
+  test('Ver.2・3 (.jxw): 本文と PC-98 の罫線、用紙は .ctl から', () => {
+    const jxw = new Uint8Array([...TEST, 0x0D, 0x0A, 0x86, 0xAE, 0x86, 0xA2, 0x86, 0xB2, 0x0D, 0x0A, 0x86, 0xA4, ...NIPPON.slice(0, 2), 0x86, 0xA4, 0x0D, 0x0A, 0x1A, 1, 2, 3]);
+    const ctl = new Uint8Array(0x100);
+    put(ctl, 0, asc('V03.01')); put(ctl, 0x16, [2970, 2100].flatMap(u16)); put(ctl, 0x20, [250, 250, 270, 320, 72, 30].flatMap(u16)); put(ctl, 0x40, NIPPON);
+    const r = readOldTaro(jxw, 'a.jxw', ctl), [p, t] = r.model.formatted!.blocks as unknown as Block[];
+    expect([r.salvaged, r.title, p.runs[0].text]).toEqual([false, '日本', 'テスト']);
+    expect(r.model.formatted!.page).toMatchObject({ paperMm: [210, 297], marginsMm: [27, 32, 25, 25], charsPerLine: 36, linesPerPage: 30 });
+    expect(t.rows.map(x => x.lines.verticals)).toEqual([[[2, false, true, 1, 1], [10, false, true, 1, 1]], [[2, true, true, 1, 1], [10, true, true, 1, 1]]]);
+    expect(cellText(t.rows[1])).toEqual(['日']);
+    expect(readOldTaro(jxw, 'a.jxw').model.formatted!.page!.paperMm).toEqual([210, 297]);   // .ctl が無ければ A4
   });
   test('元に戻せない Ver.4・知らない形は断り、.jxw は文字を拾う', () => {
-    const b = taro(1);
+    const b = taro(1, new Array(1200).fill(0x41));
     let x = 1;
-    for (let i = 0x800; i < 0xc00; i++) { x = (x * 1103515245 + 12345) & 0x7fffffff; b[i] = x >> 16; }
+    for (let i = 0x800; i < 0x1000; i++) { x = (x * 1103515245 + 12345) & 0x7fffffff; b[i] = x >> 16; }
     expect(() => readOldTaro(b)).toThrow(/元に戻せません/);
     expect(() => readOldTaro(new Uint8Array(4000), 'a.jbw')).toThrow(/読めませんでした/);
     const jxw = new Uint8Array(600); put(jxw, 300, [...TEST, 0x0D, 0x0A, ...NIPPON, ...NIPPON, 0x0D, 0x0A]);
@@ -142,6 +191,25 @@ describe('Lotus 1-2-3', () => {
     expect(at(3, 2)).toEqual([0.5, '0.0%', 'right']);
     expect(at(4, 1)).toEqual(['x', 'General', 'right']);
     expect((await table(b, 1)).at(1, 1)![0]).toBe(7);
+  });
+  // 【追加 0.13202】
+  test('リリース 2 の日本語版の罫線 (外枠・横線・縦線)', async () => {
+    const box = (c1: number, r1: number, c2: number, r2: number, a: number, d: number) => rec(0x14, [...[c1, r1, c2, r2].flatMap(u16), 0, a, d]);
+    const b = new Uint8Array([...rec(0, u16(0x0600)), ...c1(0x0f, 0xff, 0, 0, [0x27, ...NIPPON, 0]), ...box(0, 0, 1, 1, 0x01, 0), ...box(0, 0, 0, 0, 0x10, 0), ...EOF]);
+    const { wb, sh } = await table(b), side = (r: number, c: number) => { const x = wb.xfs[sh.rows.get(r)!.cells.get(c)!.s].border!; return [x.l, x.r, x.t, x.b].map(v => v ? 1 : 0).join(''); };
+    expect([side(1, 1), side(1, 2), side(2, 1), side(2, 2)]).toEqual(['1011', '0110', '1001', '0101']);
+    expect(sh.rows.get(1)!.cells.get(1)!.v).toBe('日本');
+  });
+  test('リリース 4 の罫線・書体・行の高さ、使っていないシート', async () => {
+    const face = [0xf0, 0x0f, 9, ...u16(12 * 256), ...new Array(16).fill(0), ...asc('Mincho'), 0], style = [1, 9, ...new Array(7).fill(0), ...u16(1 << 10), ...u16(0x0012), ...u16(0)];
+    const b = new Uint8Array([...BOF3(0x1002), ...rec(0x1b, face), ...rec(0x1b, [0xe6, 0x0f, ...new Array(8).fill(0), ...u16(0), ...style]), ...rec(0x1b, [0xd7, 0x07, 0, 0, ...u16(0), ...u16(20 * 32), 0, 0, 0, 0]),
+      ...c3(0x17, 0, 0, 0, f80(5)), ...rec(0x13, [0, 0, ...u16(0), 0xff, ...u16(1 << 6), 0x40]), ...rec(0x07, [1, 0, 0, 0, 1, 15]), ...EOF, ...c3(0x17, 0, 5, 0, f80(9))]);
+    const { wb, sh, at } = await table(b);
+    expect(wb.xfs[sh.rows.get(1)!.cells.get(1)!.s].font).toMatchObject({ name: 'Mincho', sz: 12, b: true });
+    expect(wb.xfs[sh.rows.get(1)!.cells.get(1)!.s].border).toMatchObject({ l: null, r: { style: 'thin' }, t: { style: 'double' }, b: { style: 'thin' } });
+    expect(sh.rows.get(1)!.ht).toBe(20);
+    expect(at(6, 1)).toBe(null);   // 終わりの印の後ろは読まない
+    expect(wb.sheets.length).toBe(1);
   });
   test('97 以降の範囲の表示形式', async () => {
     const open = rec(0x0106, []), close = rec(0x0107, []), sel = (n: number) => rec(0x0800, u32(n));

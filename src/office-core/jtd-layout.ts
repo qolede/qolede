@@ -627,6 +627,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         td.colSpan = span;
         // 【変更 0.1021】セルの文字揃えがあれば段落の揃えより先 (ezpzfile-jtd 0.5.12 の own。学校便りの予定表は日付が下、曜日が中央)
         for (const p of c.paragraphs) td.appendChild(fParaEl({ ...p, ...(p.feed ? {} : { feed: r.feed }), ...(c.align ? { align: c.align } : {}) }));   // 【変更 0.261】行の改行幅
+        // 【追加 0.13202】古い一太郎の罫線のある行は、字を行の高さの中央に置く (行の境の横線が、上下の字のちょうど間を通る)
+        if (r.lines?.join) for (const e of td.children) (e as HTMLElement).style.insetBlockStart = '0';
         if (c.shade) td.style.backgroundColor = c.shade;   // 【追加 0.1021】網掛け (文字と罫線の下)
         tr.appendChild(td);
         at = a + span;
@@ -1036,7 +1038,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         if (vb) {
           top0 = left + el.offsetWidth; bottom = left;
           for (let e: HTMLElement = vb; e && e !== pg.el; e = e.offsetParent as HTMLElement) ox += e.offsetTop;
-        } else { top0 = top; bottom = top + el.offsetHeight; ox = leftOf(el, pg.el); }   // 【変更 0.273】段組なら段の左端から
+        } else { top0 = top; bottom = top + el.offsetHeight + (L.join ? 1 : 0); ox = leftOf(el, pg.el); }   // 【変更 0.273】段組なら段の左端から
         const mid = (top0 + bottom) / 2;
         const x = (g: number) => ox + g * u;   // 格子の位置を用紙の横の位置に
         const add2 = (g1: number, r1: number, g2: number, r2: number, k: number, c?: string | null) => (vb ? add(r1, g1, r2, g2, k, c) : add(g1, r1, g2, r2, k, c));   // 線を引く (縦書きなら縦横を入れ替える)

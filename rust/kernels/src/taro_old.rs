@@ -1,25 +1,40 @@
-// 【追加 0.11921】一太郎 Ver.4〜6 の文書 (.jsw・.jaw・.jtw・.jbw・.juw。先頭が「DOC\0」) の本文の文字と用紙を読む。
+// 【追加 0.11921】一太郎 Ver.4〜6 の文書 (.jsw・.jaw・.jtw・.jbw・.juw。先頭が「DOC\0」) と、Ver.2・3 の文書 (.jxw) の本文・表の罫線・用紙を読む。
 // 作者の依頼 (2026-12-24)「この順で始めてください」。作り手から仕様は公開されていない。
-//   出どころ: Namazu 2.0.21 の filter/taro56.pl (GPL v2 以降。本文の位置と制御の並びの長さ) と、同じ配布物の試験用の文書を 1 つずつ見て分かったこと
-//   (目録・版の印・用紙・Ver.4 のかき混ぜ)。同じ短い文書 1 つずつでしか確かめていないので、書式 (太字・罫線・表・画像) は読まない。
+//   出どころ: Namazu 2.0.21 の filter/taro56.pl (GPL v2 以降。本文の位置と制御の並びの長さ) を手がかりに、文書そのものを見て分かったこと。
+// 【変更 0.13202】作者が持っている 400 個近い実物で確かめて書き直した。0.11921 は Ver.4 をどれも読めず、Ver.5・6 は余分な文字が混じり、表の罫線を
+//   捨てていた。文字は大きさ・横倍・縦倍・半角・下線だけを読む (太字・書体・画像はまだ読まない)。
 //
-// ■ 全体の形 (リトルエンディアン)
-//   +0x00 "DOC\0"、+0x12 u16 版の印 (1 = Ver.4、2 = Ver.5、3 = Ver.6)、+0x40 表題 (Shift_JIS、64 バイト)、+0x80 "JXW.JEX" (どの版も同じ)、
-//   +0x90 "JDASH.JEX" (Ver.4)、+0xe2 u16 目録の位置、+0xe4 u16 目録の項目の数の上限、+0xe6 u16 区画の始まり (0x800)、+0xe8 u16 ブロックの大きさ。
-//   目録は 64 バイトずつ: +2 u16 種類 (2 = 本文、0 = 書式)、+8 u32 ブロックの番号 (1 から)、大きさは +0x0c (Ver.4・5) か +0x10 (Ver.6)。FF で終わり。
+// ■ 入れ物 (リトルエンディアン)
+//   +0x00 "DOC\0"、+0x12 u16 版の印 (1 = Ver.4、2 = Ver.5、3 = Ver.6)、+0x40 表題 (Shift_JIS、64 バイト)、+0xe2 u16 目録の位置、
+//   +0xe4 u16 目録の項目の数の上限、+0xe6 u16 ブロックの始まり、+0xe8 u16 ブロックの大きさ。ブロックの番号は 1 から。
+//   中身は続いて並ぶとは限らず、「次のブロックの番号」の表でたどる。表の 1 枚目は +0x100 で、見出しが [最初の番号][最後の番号][次の表のあるブロックの番号]、
+//   項目は見出しの 0x10 (Ver.4・5。どれも u16) か 0x20 (Ver.6。u32) から。0xFFFF・0xFFFFFFFF が終わり。
+//   目録は 64 バイトずつ: +2 u16 種類 (2 = 本文、0 = 書式)、+8 最初のブロックの番号 (Ver.4・5 は u16、Ver.6 は u32)、大きさは +0x0c (Ver.4・5) か +0x10 (Ver.6)
 // ■ 本文の区画: Ver.5・6 は先頭の u32 が自分を含む長さで、続けて Shift_JIS の文字と制御。Ver.4 は長さの前置きが無く、下のかき混ぜがある
-// ■ 書式の区画 (Ver.5・6): u32 長さの後に [u16 印][u16 長さ (見出し込み)][中身]。0x3061 が用紙、0x3062 が字数・行数・文字の大きさ
+//   制御: FE 41 段落の終わり、FE 42 改ページ、FE 45〜48 行の終わり (一太郎が折り返した所)、FD xx 罫線、1F 00 [u16 長さ (見出し込み)] 行の書式
+//   (中は [種類 u8][長さ u8][値] の並び。種類 2 が行の下の横線で、半角 1 桁に 1 バイト、4 が右半分・8 が左半分)、
+//   1E 04 [u16 長さ][u16 幅の桁] 均等割付 (中に 1E 80 の見出しと文字)、Ver.4 の 1E 00 [u16 長さ][u16 種類][u16 ?][u16 幅の桁] 欄 (20 バイト目から文字)、
+//   1E xx [u16 長さ] 物の参照・ふりがななど (1E 05 は表の中の欄で、+4 u16 が幅の桁数、30 バイト目から中身)、1C xx xx 外字 1 字、
+//   12 xx xx 次の 1 字の大きさ (後のバイトのビット 7 があれば 9 ビットの大きさ (1/40 mm)、無ければ先のバイトのビット 0 半角、1 横倍、5 縦倍。
+//   後のバイトが 2 なら標準の 2/3 の大きさ)、11 xx xx 次の 1 字の飾り (先のバイトのビット 3 が下線。空白だけの所に並ぶので線と分かる。ほかのビットは分からない)、
+//   1D xx (Ver.4) 次の 1 字の飾り (ビット 0 半角、1 横倍、3 下線、5 縦倍)
+//   罫線の xx: 下の 4 ビットが線の出る向き (1 下、2 上、4 右、8 左)、上の 4 ビットは 8 が全角 (半角 2 字分)、2 が半角 1 字分の幅
+// ■ 書式の区画 (Ver.5・6): u32 長さの後に [u16 印][u16 長さ (見出し込み)][中身]。0x3061 が用紙、0x3062 が字数・行数・文字の大きさ。Ver.4 は並びが固定
 // ■ Ver.4 のかき混ぜ: 1 KB ごとに同じ鍵の列 (16 ビットずつ、先のバイトが上位) と XOR してある。鍵の列は
-//   次 = rotl1(今) ^ (今のビット 7 が 1 なら K)。K は区画ごとに違い、どこに書いてあるかは分からないので、区画の余り (0 の並び) に
-//   そのまま出ている鍵の列から求める。余りが無ければ K を全部試し、いちばん文字らしく読めるものを使う
+//   次 = rotl1(今) ^ (今のビット 7 が 1 なら K)。最初の値 S は区画ごとに違い、K は S と種類で決まる (書式 S^0xF789、本文 S^0xC245)。
+//   書式は頭の 2 バイトが必ず 0 なので S がそのまま見えている。本文の S は下のバイトが 0x26 か 0x27 なので、512 通りのうちいちばん文字らしく読めるもの
+// ■ Ver.2・3 (.jxw): 本文だけの Shift_JIS の文字 (行の終わりは CR LF、罫線は PC-98 の 2 バイトの罫線、0E・0F は外す)。用紙は同じ名前の .ctl
+//   (先頭 "v02.00"・"V03.01"。+0x16 から 高さ・幅 (0.1 mm)、+0x20 から 左・右・上・下の余白、半角の字数、行数、+0x40 表題)
+use std::collections::HashMap;
 use crate::jsutil::{sjis_decode, Json};
 use crate::{bytes, set_result};
 
 const PARAS: usize = 200_000;   // 段落の数の上限 (壊れたファイルで物を作りすぎない)
 const SECTIONS: usize = 64;     // 目録の項目の数の上限
-const LEVEL_STEPS: usize = 64;  // 鍵の列を逆にたどるときの候補の数の上限
+const BOXES: usize = 4;         // 欄の入れ子の深さの上限
+const WIDE_PAD: usize = 400;   // 均等割付で足す空白の数の上限
 const V4_BLOCK: usize = 1024;   // Ver.4 のかき混ぜが元に戻る間隔
-const V4_START: u16 = 0x3627;   // 鍵の列の最初の値 (試験用の文書の 3 つの区画でどれも同じ)
+const V4_LIKE: f64 = 0.75;      // Ver.4 の本文を元に戻せたと見る文字らしさ (実物は 0.89 以上、違う鍵では 0.6 まで)
 
 fn u16_at(b: &[u8], o: usize) -> usize { match b.get(o..o + 2) { Some(s) => u16::from_le_bytes([s[0], s[1]]) as usize, None => 0 } }   // 位置 o の 16 ビット (外なら 0)
 fn u32_at(b: &[u8], o: usize) -> usize { match b.get(o..o + 4) { Some(s) => u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as usize, None => 0 } }   // 位置 o の 32 ビット (外なら 0)
@@ -27,67 +42,359 @@ fn u32_at(b: &[u8], o: usize) -> usize { match b.get(o..o + 4) { Some(s) => u32:
 /// 用紙。長さは 1/40 mm、chars は半角の字数、size は文字の大きさ (1/40 mm)
 struct Page { w: usize, h: usize, left: usize, right: usize, top: usize, bottom: usize, chars: usize, lines: usize, size: usize }
 
-/// 目録の項目 1 つ (種類・始まり・大きさ)
-struct Section { kind: usize, at: usize, len: usize }
+/// 目録の項目 1 つ (種類と、ブロックをつないだ中身)
+struct Section { kind: usize, data: Vec<u8> }
 
-/// 目録を読む。外を指す項目は飛ばす
+/// 「次のブロックの番号」の表を読む (番号 → 次の番号)
+fn block_table(b: &[u8], ver: usize, base: usize, unit: usize) -> HashMap<usize, usize> {
+    let mut next = HashMap::new();
+    let (six, blocks) = (ver == 3, b.len() / unit + 2);   // ファイルに入るより大きい番号は読まない
+    let num = |o: usize| if six { u32_at(b, o) } else { u16_at(b, o) };
+    let (width, head) = if six { (4, 0x20) } else { (2, 0x10) };
+    let mut at = 0x100;
+    for _ in 0..blocks {
+        let (first, last, more) = (num(at), num(at + width), num(at + width * 2));
+        if first == 0 || first > last || next.contains_key(&first) { break; }
+        for n in first..=last.min(blocks) { next.insert(n, num(at + head + (n - first) * width)); }
+        if more == 0 || more > blocks { break; }
+        at = base + (more - 1) * unit;
+    }
+    next
+}
+
+/// 目録の区画を、ブロックをたどってつなぐ。外を指す項目は飛ばす
 fn sections(b: &[u8], ver: usize) -> Vec<Section> {
     let (dir, max, base, unit) = (u16_at(b, 0xe2), u16_at(b, 0xe4), u16_at(b, 0xe6), u16_at(b, 0xe8));
     let mut out = Vec::new();
-    if dir < 0x100 || base == 0 || unit == 0 { return out; }
+    if dir < 0x100 || base == 0 || unit < 16 { return out; }
+    let next = block_table(b, ver, base, unit);
+    let mut room = b.len();   // つないだ大きさの合計の上限 (同じブロックを何度も指す壊れたファイル)
     for i in 0..max.min(SECTIONS) {
-        let e = dir + i * 64;
-        let Some(h) = b.get(e..e + 64) else { break };
+        let Some(h) = b.get(dir + i * 64..dir + i * 64 + 64) else { break };
         if h[..4] == [0xFF; 4] { break; }
-        let n = u32_at(h, 8);
-        if n == 0 { continue; }
-        let Some(at) = (n - 1).checked_mul(unit).and_then(|x| x.checked_add(base)) else { continue };
-        if at >= b.len() { continue; }
-        let len = u32_at(h, if ver == 3 { 0x10 } else { 0x0c }).min(b.len() - at);
-        out.push(Section { kind: u16_at(h, 2), at, len });
+        let (mut n, len) = if ver == 3 { (u32_at(h, 8), u32_at(h, 0x10)) } else { (u16_at(h, 8), u32_at(h, 0x0c)) };
+        let len = len.min(room);
+        let mut data = Vec::new();
+        while data.len() < len {
+            let Some(&to) = next.get(&n) else { break };
+            let at = base + (n - 1) * unit;
+            let Some(s) = b.get(at..(at + unit).min(b.len())) else { break };
+            data.extend_from_slice(&s[..s.len().min(len - data.len())]);
+            n = to;
+        }
+        room -= data.len();
+        if !data.is_empty() { out.push(Section { kind: u16_at(h, 2), data }); }
     }
     out
 }
 
-/// 本文の区画を段落に分ける。制御の並びの長さは Namazu の taro56.pl と同じ
-fn paragraphs(b: &[u8], out: &mut Vec<String>) {
-    let mut run: Vec<u8> = Vec::new();
-    let mut i = 0;
-    let at = |i: usize| b.get(i).copied().unwrap_or(0);
-    while i < b.len() && out.len() < PARAS {
-        let (c, d) = (at(i), at(i + 1));
-        match c {
-            0xFE => {
-                if matches!(d, 0x41 | 0x45 | 0x46) { out.push(sjis_decode(&run)); run.clear(); }   // 段落の終わり (45・46 は taro56.pl が改行とするもの)
-                i += if (0x40..0x50).contains(&d) { 2 } else { 1 };
-            }
-            0x1F if d == 0 => { let n = u16_at(b, i + 2); i += if n == 0 { 5 } else { n.max(2) }; }   // 長さを持つ制御
-            0x1E if d == 0x05 => i += 30,
-            0x1E if d == 0x80 => i += 12,
-            0xFD => i += if (0x23..=0x2F).contains(&d) || d >= 0x83 { 2 } else { 1 },
-            0x12 if at(i + 2) >= 0x80 => i += 3,
-            0x09 | 0x20..=0x7E => { run.push(c); i += 1; }
-            0xA1..=0xDF => { run.push(c); i += 1; }   // 半角カナ
-            0x81..=0x9F | 0xE0..=0xFC => {
-                match (c, d) {   // 2 バイトの半角 (PC-98 の 9・10 区。Shift_JIS の表に無いので 1 バイトに直す)
-                    (0x85, 0x40..=0x7E) => run.push(d - 0x40 + 0x21),
-                    (0x85, 0x80..=0x9E) => run.push(d - 0x80 + 0x60),
-                    (0x85, 0x9F..=0xDD) => run.push(d - 0x9F + 0xA1),
-                    (_, 0x40..=0x7E | 0x80..=0xFC) => { run.push(c); run.push(d); }
-                    _ => { i += 1; continue; }
-                }
-                i += 2;
-            }
-            _ => i += 1,   // 意味の分からない制御は飛ばす
+/// 罫線 1 字: 線の出る向き (1 下、2 上、4 右、8 左)、線の種類 (jtd-layout の線種。1 細線、3 太線、8 点線、9 長い破線)、幅 (半角の桁)
+type Mark = (u8, u8, usize);
+/// PC-98 の 2 バイトの罫線 (Shift_JIS の 86A2〜86ED。並びは Unicode の U+2500〜U+254B と同じ) を罫線の印にする
+fn box_mark(c: u8, d: u8) -> Option<Mark> {
+    if c != 0x86 || !(0xA2..=0xED).contains(&d) { return None; }
+    let i = d - 0xA2;
+    let dirs = match i {
+        0 | 1 | 4 | 5 | 8 | 9 => 12, 2 | 3 | 6 | 7 | 10 | 11 => 3,
+        12..=15 => 5, 16..=19 => 9, 20..=23 => 6, 24..=27 => 10,
+        28..=35 => 7, 36..=43 => 11, 44..=51 => 13, 52..=59 => 14, _ => 15,
+    };
+    let kind = match i { 1 | 3 | 15 | 19 | 23 | 27 | 35 | 43 | 51 | 59 | 75 => 3, 4 | 6 | 8 | 10 => 8, 5 | 7 | 9 | 11 => 9, _ => 1 };   // 細線と太線の混じった字は細線にする
+    Some((dirs, kind, 2))
+}
+
+/// 文字の見た目: 大きさ (1/40 mm。0 は標準)、flags (1 半角、2 横倍、0x20 縦倍)、下線
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+struct Look { size: usize, flags: u8, line: bool }
+/// 見た目の同じ文字を続けたもの。折り返しは \n
+#[derive(Default)]
+struct Rich(Vec<(String, Look)>);
+impl Rich {
+    fn add(&mut self, t: &str, k: Look) {   // 文字を足す (見た目が同じなら前のものにつなぐ)
+        if t.is_empty() { return; }
+        match self.0.last_mut() { Some(l) if l.1 == k => l.0.push_str(t), _ => self.0.push((t.to_string(), k)) }
+    }
+    fn blank(&self) -> bool { self.0.iter().all(|x| x.0.trim().is_empty() && !x.1.line) }   // 見えるものが無いか
+    fn chomp(&mut self) {   // 終わりの改行を外す
+        while let Some(l) = self.0.last_mut() {
+            while l.0.ends_with('\n') { l.0.pop(); }
+            if !l.0.is_empty() { break; }
+            self.0.pop();
         }
     }
-    if !run.is_empty() && out.len() < PARAS { out.push(sjis_decode(&run)); }
+    fn json(&self, j: &mut Json) {   // 飾りが無ければ文字、あれば [[文字, 大きさ pt, flags, 下線 0/1]]
+        match self.0.as_slice() {
+            [] => { j.str(""); }
+            [(t, k)] if *k == Look::default() => { j.str(t); }
+            v => {
+                j.raw("[");
+                for (t, k) in v { j.sep().raw("[").str(t).sep().num((k.size as f64 / 40.0 * 72.0 / 25.4 * 2.0).round() / 2.0).sep().num(k.flags as f64).sep().num(k.line as u8 as f64).raw("]"); }
+                j.raw("]");
+            }
+        }
+    }
 }
+
+/// 段落 (改ページの後か、文字) か、罫線のある行
+enum Para { Text(bool, Rich), Rule(bool, Line) }
+/// 罫線のある行。位置は半角の桁。marks は (桁, 罫線)、cells は罫線の間の文字 (始まり・終わりの桁)、below は行の下の横線 (始まり・終わり。半角の半分が単位)
+#[derive(Default)]
+struct Line { marks: Vec<(usize, Mark)>, cells: Vec<(usize, usize, Rich)>, below: Vec<(usize, usize)> }
+impl Line { fn any(&self) -> bool { !self.marks.is_empty() || !self.cells.is_empty() || !self.below.is_empty() } }   // 罫線か欄があるか
+
+/// 本文を段落と行に組み立てる物。run は見た目の同じ続き (Shift_JIS)、now・next は続きの見た目と次の 1 字の見た目、base は標準の大きさ、
+/// above は上の行の罫線の桁 (大きさの違う字のある欄の幅を合わせるのに使う)
+#[derive(Default)]
+struct Build { out: Vec<Para>, text: Rich, open: bool, run: Vec<u8>, seg: Rich, now: Look, next: Look, base: usize, line: Line, col: f64, from: usize, pb: bool, above: Vec<usize>, odd: bool }
+impl Build {
+    fn turn(&mut self) { let t = sjis_decode(&self.run); self.run.clear(); self.seg.add(&t, self.now); }   // 続きを見た目つきで溜める
+    fn put(&mut self, s: &[u8], wide: usize) {   // 文字を足す (wide: 半角の桁数)
+        let k = std::mem::take(&mut self.next);
+        if k != self.now { self.turn(); self.now = k; }
+        self.run.extend_from_slice(s);
+        let mut w = wide as f64;
+        if k.flags & 1 != 0 { w /= 2.0; }
+        if k.flags & 2 != 0 { w *= 2.0; }
+        if k.size > 0 && self.base > 0 { w *= k.size as f64 / self.base as f64; self.odd = true; }
+        self.col += w;
+    }
+    fn at(&self) -> usize { self.col.round() as usize }   // 今の桁
+    fn cell(&mut self) {   // 罫線の前までの文字を 1 つの欄にする
+        self.turn();
+        let t = std::mem::take(&mut self.seg);
+        if !t.blank() { let to = self.at(); self.line.cells.push((self.from, to, t)); }
+    }
+    fn boxed(&mut self, width: usize, inner: Vec<Para>) {   // 欄 1 つ (幅は半角の桁)。中の段落は \n でつなぐ
+        self.cell();
+        let mut t = Rich::default();
+        for (i, p) in inner.into_iter().enumerate() {
+            if i > 0 { t.add("\n", Look::default()); }
+            match p { Para::Text(_, x) => for (s, k) in x.0 { t.add(&s, k); }, Para::Rule(_, l) => for c in l.cells { for (s, k) in c.2.0 { t.add(&s, k); } } }
+        }
+        t.chomp();
+        let from = self.at();
+        if !t.blank() { self.line.cells.push((from, from + width, t)); }
+        self.from = from + width;
+        self.col = self.from as f64;
+    }
+    fn mark(&mut self, m: Mark) {   // 罫線 1 字
+        self.cell();
+        let mut c = self.at();
+        // 標準と違う大きさの字のある欄は、字の幅の端数で罫線の桁が決まらないので、上の行の近い罫線にそろえる
+        if std::mem::take(&mut self.odd) {
+            let near = (c.saturating_sub(self.from) / 4).clamp(2, 12);
+            if let Some(&a) = self.above.iter().filter(|&&a| a >= self.from).min_by_key(|&&a| a.abs_diff(c)) { if a.abs_diff(c) <= near { c = a; } }
+        }
+        // 上へ伸びる縦線の真上に線が無く、1 桁となりにだけあるなら、字の幅の数え違いとみて上の行の線にそろえる
+        if m.0 & 2 != 0 && !self.above.contains(&c) {
+            if let Some(&a) = self.above.iter().filter(|&&a| a >= self.from && a.abs_diff(c) <= 1 && self.line.marks.last().is_none_or(|l| a >= l.0 + l.1.2)).min_by_key(|&&a| a.abs_diff(c)) { c = a; }
+        }
+        self.line.marks.push((c, m));
+        self.from = c + m.2;
+        self.col = self.from as f64;
+    }
+    /// 行の頭の記録 (1F 00) の中身 ([種類 u8][長さ u8][値] の並び)。種類 2 が行の下の横線で、半角 1 桁に 1 バイト (4 右半分・8 左半分)
+    fn under(&mut self, b: &[u8]) {
+        let mut i = 0;
+        while i + 2 <= b.len() {
+            let v = b.get(i + 2..i + 2 + b[i + 1] as usize).unwrap_or(&[]);
+            if b[i] == 2 {
+                self.line.below.clear();
+                for (k, x) in v.iter().enumerate() {
+                    for (bit, at) in [(8, k * 2), (4, k * 2 + 1)] {
+                        if x & bit == 0 { continue; }
+                        match self.line.below.last_mut() { Some(p) if p.1 == at => p.1 = at + 1, _ => self.line.below.push((at, at + 1)) }   // 続く線は 1 本に
+                    }
+                }
+            }
+            i += 2 + b[i + 1] as usize;
+        }
+    }
+    fn flush(&mut self) {   // 溜めた段落を出す
+        if self.open { let t = std::mem::take(&mut self.text); self.push(|pb| Para::Text(pb, t)); }
+        self.open = false;
+    }
+    fn push(&mut self, f: impl FnOnce(bool) -> Para) { if self.out.len() < PARAS { self.out.push(f(std::mem::take(&mut self.pb))); } }   // 段落を並びに足す (改ページの印は 1 度だけ)
+    fn end(&mut self, soft: bool) {   // 行の終わり。soft は折り返し (段落は続く)
+        if self.line.any() {
+            self.cell();
+            self.text.chomp();
+            self.flush();
+            let l = std::mem::take(&mut self.line);
+            self.above = l.marks.iter().filter(|m| m.1.0 & 1 != 0).map(|m| m.0).collect();
+            self.push(|pb| Para::Rule(pb, l));
+        } else {
+            self.turn();
+            for (t, k) in std::mem::take(&mut self.seg).0 { self.text.add(&t, k); }
+            self.open = true;
+            if soft { self.text.add("\n", self.now); } else { self.flush(); }
+        }
+        self.col = 0.0;
+        self.from = 0;
+        self.odd = false;
+    }
+    fn rest(&mut self) -> bool { !self.run.is_empty() || !self.seg.0.is_empty() || self.line.any() }   // 行の途中か
+    fn page(&mut self) {   // 改ページ
+        if self.rest() { self.end(false); }
+        self.text.chomp();
+        self.flush();
+        self.col = 0.0;
+        self.from = 0;
+        self.pb = true;
+    }
+    fn close(&mut self) {   // 残りの行と段落を出す
+        if self.rest() { self.end(false); }
+        self.text.chomp();
+        if self.text.0.is_empty() { self.open = false; } else { self.flush(); }
+    }
+    fn finish(mut self) -> Vec<Para> { self.close(); self.out }   // 残りを出して終わる
+    /// 文字 1 つ (1 か 2 バイト) を足して、進めるバイト数を返す。文字でなければ 0
+    fn char(&mut self, c: u8, d: u8) -> usize {
+        match (c, d) {
+            (0x20..=0x7E | 0xA1..=0xDF, _) => { self.put(&[c], 1); 1 }
+            (0x86, 0xA2..=0xED) => { if let Some(m) = box_mark(c, d) { self.mark(m); } 2 }
+            // 2 バイトの半角 (PC-98 の 9・10 区。Shift_JIS の表に無いので 1 バイトに直す)
+            (0x85, 0x40..=0x7E) => { self.put(&[d - 0x40 + 0x21], 1); 2 }
+            (0x85, 0x80..=0x9E) => { self.put(&[d - 0x80 + 0x60], 1); 2 }
+            (0x85, 0x9F..=0xDD) => { self.put(&[d - 0x9F + 0xA1], 1); 2 }
+            (0xEB, 0x9F..=0xFC) | (0xEC, 0x40..=0x9E) => { self.put(&[0x81, 0xAC], 2); 2 }   // PC-98 の外字 (76・77 区)。字の形は文書に無いので 〓
+            (0x81..=0x9F | 0xE0..=0xFC, 0x40..=0x7E | 0x80..=0xFC) => { self.put(&[c, d], 2); 2 }
+            _ => 0,
+        }
+    }
+    /// 次の 1 字の見た目の印 (12 大きさ・半角など、11 下線、1D は Ver.4) を読み、進めるバイト数を返す。印でなければ 0
+    fn look(&mut self, c: u8, d: u8, e: u8) -> usize {
+        match c {
+            0x12 => { if e & 0x80 != 0 { self.next.size = (e as usize & 7) << 8 | d as usize; } else if e & 2 != 0 { self.next.size = self.base * 2 / 3; } else { self.next.flags = d & 0x23; } 3 }
+            0x11 => { self.next.line = d & 8 != 0; 3 }
+            0x1D => { self.next.flags = d & 0x23; self.next.line = d & 8 != 0; 2 }
+            _ => 0,
+        }
+    }
+    fn tab(&mut self) {   // タブ。罫線のある行の桁は 8 桁ごとに進める
+        let n = 8 - self.at() % 8;
+        self.next = Look::default();
+        self.put(b"\t", n);
+    }
+}
+
+/// Ver.4〜6 の本文の区画を段落に分ける
+fn paragraphs(b: &[u8], ver: usize, depth: usize, out: &mut Build) {
+    paragraphs_in(b, ver, depth, out);
+    out.close();
+}
+/// paragraphs の本体。行の途中の欄にも使うので、終わりで段落を閉じない
+fn paragraphs_in(b: &[u8], ver: usize, depth: usize, out: &mut Build) {
+    let mut i = 0;
+    let at = |i: usize| b.get(i).copied().unwrap_or(0);
+    while i < b.len() && out.out.len() < PARAS {
+        let (c, d) = (at(i), at(i + 1));
+        let n = out.char(c, d);
+        if n > 0 { i += n; continue; }
+        let len = u16_at(b, i + 2);
+        i += match c {
+            0xFE => {
+                match d { 0x41 | 0x47 => out.end(false), 0x42 => out.page(), 0x45 | 0x46 | 0x48 => out.end(true), _ => {} }
+                2
+            }
+            0xFD => { if d & 15 != 0 { out.mark((d & 15, 1, if d < 0x80 { 1 } else { 2 })); } 2 }
+            0x1F if d == 0 => { out.under(b.get(i + 4..i + len).unwrap_or(&[])); len.max(4) }
+            0x1E if d == 1 => len.max(4),
+            0x1E if d == 0x80 && at(i + 8) | at(i + 9) | at(i + 10) | at(i + 11) == 0 => len.max(12),   // 物の参照だけのもの
+            0x1E if d == 4 && len > 24 && i + len <= b.len() && spread(&b[i + 12..i + len], u16_at(b, i + 4), out) => len,
+            0x1E if matches!(d, 0x80 | 4) => 12,   // 見出しだけ飛ばす (中の文字は本文)
+            0x1E if d == 5 && len >= 30 && i + len <= b.len() && depth < BOXES => {   // 表の中の欄。中身の段落の終わりは行の終わりではない
+                let mut inner = Build { base: out.base, ..Build::default() };
+                paragraphs(&b[i + 30..i + len], ver, depth + 1, &mut inner);
+                out.boxed(u16_at(b, i + 4), inner.finish());
+                len
+            }
+            0x1E if d == 5 => 30,
+            // Ver.4 の欄。+4 が種類 (3・4・11 は字のある欄)、+8 が幅 (半角の桁)。字の長さが幅より短ければ残りは空き、長ければ前の余りは字ではない
+            0x1E if d == 0 && len >= 20 && i + len <= b.len() && matches!(u16_at(b, i + 4), 3 | 4 | 11) && depth < BOXES => {
+                let (width, from) = (u16_at(b, i + 8), out.col);
+                let body = (i + 20).max((i + len).saturating_sub(width));
+                paragraphs_in(&b[body..i + len], ver, depth + 1, out);
+                while out.col < from + width.min(WIDE_PAD) as f64 { out.char(b' ', 0); }
+                len
+            }
+            0x1E if d == 0 => 20,
+            0x1C => { out.put(&[0x81, 0xAC], 2); 3 }   // 外字は 〓 (Shift_JIS の 81AC)
+            0x11 | 0x12 | 0x1D => out.look(c, d, at(i + 2)),
+            0x09 => { out.tab(); if ver == 1 { 3 } else { 1 } }
+            _ => 1,   // 意味の分からない制御は飛ばす
+        };
+    }
+}
+
+/// 均等割付の欄 (1E 04)。欄の幅 (半角の桁) に合わせて、字の間へ空白を同じように配る。文字だけの欄でなければ何もせず false
+fn spread(b: &[u8], width: usize, out: &mut Build) -> bool {
+    let b = if b.starts_with(&[0x1E, 0x80]) { &b[12..] } else { b };   // 中の見出し
+    let mut probe = Build { base: out.base, now: out.now, next: out.next, ..Build::default() };
+    let (mut ends, mut i) = (Vec::new(), 0);
+    let at = |i: usize| b.get(i).copied().unwrap_or(0);
+    while i < b.len() {
+        let n = probe.char(at(i), at(i + 1));
+        if n > 0 { i += n; ends.push(i); continue; }
+        match probe.look(at(i), at(i + 1), at(i + 2)) { 0 => return false, n => i += n }   // 見た目の印は次の字に付く
+    }
+    if ends.is_empty() || probe.line.any() { return false; }
+    let pad = width.saturating_sub(probe.at());
+    if pad > WIDE_PAD { return false; }
+    let gaps = (ends.len() - 1).max(1);
+    i = 0;
+    for (k, &to) in ends.iter().enumerate() {
+        while i < to { i += match out.look(at(i), at(i + 1), at(i + 2)) { 0 => out.char(at(i), at(i + 1)).max(1), n => n }; }
+        if k < gaps { for _ in pad * k / gaps..pad * (k + 1) / gaps { out.char(b' ', 0); } }
+    }
+    true
+}
+
+/// Ver.2・3 (.jxw) の本文 (Shift_JIS の文字と CR LF だけのファイル) を段落に分ける。制御のバイトが多ければ None
+fn plain(b: &[u8]) -> Option<Vec<Para>> {
+    let b = &b[..b.iter().position(|&c| c == 0x1A).unwrap_or(b.len())];   // 1A が終わり
+    if b.is_empty() || !b.contains(&b'\n') { return None; }
+    let (mut out, mut i, mut bad) = (Build::default(), 0, 0usize);
+    while i < b.len() && out.out.len() < PARAS {
+        let (c, d) = (b[i], b.get(i + 1).copied().unwrap_or(0));
+        let n = out.char(c, d);
+        if n > 0 { i += n; continue; }
+        match c {
+            b'\n' => { while out.run.last() == Some(&b' ') && !out.line.any() { out.run.pop(); } out.end(false); }
+            b'\r' | 0x0E | 0x0F => {}
+            0x09 => out.tab(),
+            0x0C => out.page(),
+            _ => bad += 1,
+        }
+        i += 1;
+    }
+    (bad * 100 <= b.len()).then(|| out.finish())
+}
+
+/// Ver.2・3 の用紙の設定 (.ctl) から用紙と表題を読む。文字の大きさの決まりは分からないので、字送りから決めてもらう (0)
+fn page_ctl(b: &[u8]) -> (Option<Page>, String) {
+    if b.len() < 0x80 || !matches!(b[0], b'v' | b'V') || b[3] != b'.' { return (None, String::new()); }
+    let v = |o: usize| u16_at(b, o) * 4;   // 0.1 mm → 1/40 mm
+    let p = Page { h: v(0x16), w: v(0x18), left: v(0x20), right: v(0x22), top: v(0x24), bottom: v(0x26), chars: u16_at(b, 0x28), lines: u16_at(b, 0x2a), size: 136 };
+    (sane(p), title(&b[0x40..0x80]))
+}
+/// .ctl が無いときの用紙。いちばん長い行が入る字数の A4 (100 字を超えるなら横) にする。折り返して表の罫線が崩れるより、小さくても形が残るほうを取る
+fn page_guess(paras: &[Para]) -> Option<Page> {
+    let wide = |t: &Rich| t.0.iter().flat_map(|x| x.0.chars()).map(|c| if (c as u32) < 0x100 || (0xFF61..=0xFF9F).contains(&(c as u32)) { 1 } else { 2 }).sum::<usize>();
+    let most = paras.iter().map(|p| match p {
+        Para::Text(_, t) => wide(t),
+        Para::Rule(_, l) => l.marks.iter().map(|m| m.0 + m.1.2).chain(l.cells.iter().map(|c| c.1)).max().unwrap_or(0),
+    }).max().unwrap_or(0).next_multiple_of(2);
+    let (chars, on_side) = (most.clamp(80, 200), most > 100);
+    let (w, h) = if on_side { (11880, 8400) } else { (8400, 11880) };
+    let lines = (h - 1600) * chars / (w - 1600) / 4;   // 行送りは全角の字送りの 2 倍ほど
+    sane(Page { w, h, left: 800, right: 800, top: 800, bottom: 800, chars, lines, size: 136 })
+}
+/// 表題 (Shift_JIS、0 で終わる)
+fn title(t: &[u8]) -> String { sjis_decode(&t[..t.iter().position(|&c| c == 0).unwrap_or(t.len())]).trim().to_string() }
 
 // ---- Ver.4 のかき混ぜ
 fn step(x: u16, k: u16) -> u16 { x.rotate_left(1) ^ if x & 0x80 != 0 { k } else { 0 } }   // 鍵の列の次の値
-fn word(b: &[u8], i: usize) -> u16 { u16::from_be_bytes([b[i * 2], b[i * 2 + 1]]) }   // i 番目の 16 ビット (先のバイトが上位)
-
 /// 鍵の列で元に戻す
 fn unmix(b: &[u8], start: u16, k: u16) -> Vec<u8> {
     let mut out = Vec::with_capacity(b.len());
@@ -108,63 +415,26 @@ fn text_like(b: &[u8]) -> f64 {
     let (mut ok, mut i) = (0usize, 0usize);
     while i < b.len() {
         let (c, d) = (b[i], b.get(i + 1).copied().unwrap_or(0));
-        let two = matches!(c, 0x81..=0x84 | 0x88..=0x9F | 0xE0..=0xEA) && matches!(d, 0x40..=0x7E | 0x80..=0xFC) || (c == 0xFE && d == 0x41);
+        let two = matches!(c, 0x81..=0x84 | 0x88..=0x9F | 0xE0..=0xEA) && matches!(d, 0x40..=0x7E | 0x80..=0xFC)
+            || matches!((c, d), (0xFE, 0x41) | (0xFD, 0x83..) | (0x1D | 0x1F, _));
         if two { ok += 2; i += 2; continue; }
         if matches!(c, 0 | 0x20..=0x7E) { ok += 1; }
         i += 1;
     }
     ok as f64 / b.len().max(1) as f64
 }
-
-/// 区画の余り (0 の並び) に出ている鍵の列から (最初の値, K) を求める。sec は区画の全部のブロック、score は合っているほど大きい数を返す
-fn key_from_padding(sec: &[u8], score: &dyn Fn(u16, u16) -> f64) -> Option<(u16, u16, f64)> {
-    let mut count: std::collections::HashMap<u16, usize> = Default::default();
-    for blk in sec.chunks(V4_BLOCK) {
-        for i in 0..(blk.len() / 2).saturating_sub(1) {
-            let x = word(blk, i);
-            if x & 0x80 != 0 { *count.entry(x.rotate_left(1) ^ word(blk, i + 1)).or_default() += 1; }
+/// Ver.4 の本文の区画を元に戻す。文字として読めなければ None
+fn unmix_body(b: &[u8]) -> Option<Vec<u8>> {
+    let head = &b[..b.len().min(V4_BLOCK)];
+    let (mut start, mut best) = (0u16, -1.0);
+    for hi in 0..=255u16 {
+        for lo in [0x26, 0x27] {
+            let s = hi << 8 | lo;
+            let v = text_like(&unmix(head, s, s ^ 0xC245));
+            if v > best { (start, best) = (s, v); }
         }
     }
-    let (&k, &n) = count.iter().max_by_key(|&(&k, &n)| (n, k))?;
-    if n < 6 { return None; }
-    for blk in sec.chunks(V4_BLOCK) {
-        let m = blk.len() / 2;
-        let mut good = 0;   // 規則どおりに続いた数
-        for i in 0..m.saturating_sub(1) {
-            if step(word(blk, i), k) == word(blk, i + 1) { good += 1; } else { good = 0; }
-            if good < 16 { continue; }
-            let mut cand = vec![word(blk, i + 1)];   // ここからブロックの頭まで逆にたどる (1 つ前の値は 0〜2 通り)
-            for _ in 0..=i {
-                let mut prev = Vec::new();
-                for &y in &cand {
-                    let (a, b) = (y.rotate_right(1), (y ^ k).rotate_right(1));
-                    if a & 0x80 == 0 { prev.push(a); }
-                    if b & 0x80 != 0 { prev.push(b); }
-                }
-                prev.sort_unstable();
-                prev.dedup();
-                prev.truncate(LEVEL_STEPS);
-                cand = prev;
-            }
-            return cand.into_iter().map(|s| (s, k, score(s, k))).max_by(|a, b| a.2.total_cmp(&b.2));
-        }
-    }
-    None
-}
-
-/// Ver.4 の本文の区画を元に戻す。戻せなければ None
-fn unmix_body(b: &[u8], s: &Section, unit: usize) -> Option<Vec<u8>> {
-    let raw = &b[s.at..s.at + s.len];
-    if raw.is_empty() { return Some(Vec::new()); }
-    let whole = &b[s.at..(s.at + s.len.div_ceil(unit.max(1)) * unit.max(1)).min(b.len())];
-    let head = &raw[..raw.len().min(V4_BLOCK)];
-    let score = |st: u16, k: u16| text_like(&unmix(head, st, k));
-    if let Some((st, k, v)) = key_from_padding(whole, &score) { if v >= 0.5 { return Some(unmix(raw, st, k)); } }
-    // 余りから求められない (区画がちょうど埋まっている) ときは K を全部試す。まぐれを拾わないように、ほとんどが文字として読めるときだけ使う
-    let probe = &head[..head.len().min(256)];
-    let mut best = (0u16, 0.0);
-    for k in 0..=u16::MAX { let v = text_like(&unmix(probe, V4_START, k)); if v > best.1 { best = (k, v); } }
-    (score(V4_START, best.0) >= 0.85).then(|| unmix(raw, V4_START, best.0))
+    (best >= V4_LIKE).then(|| unmix(b, start, start ^ 0xC245))
 }
 
 /// 用紙の値が筋の通るものだけを返す
@@ -189,14 +459,12 @@ fn page_v56(b: &[u8]) -> Option<Page> {
     sane(Page { h: p[0], w: p[1], left: p[2], right: p[3], top: p[4], bottom: p[5], chars: g[0], lines: g[1], size: g[2] })
 }
 
-/// Ver.4 の書式の区画 (かき混ぜてある) から用紙を読む。並びは固定で、0x2a から用紙、0x18c に文字の大きさ
-fn page_v4(b: &[u8], s: &Section, mixed: bool, unit: usize) -> Option<Page> {
-    let read = |c: &[u8]| sane(Page { h: u16_at(c, 0x2a), w: u16_at(c, 0x2c), left: u16_at(c, 0x34), right: u16_at(c, 0x36), top: u16_at(c, 0x38), bottom: u16_at(c, 0x3a), chars: u16_at(c, 0x3c), lines: u16_at(c, 0x3e), size: u16_at(c, 0x18c) });
-    let whole = &b[s.at..(s.at + s.len.div_ceil(unit.max(1)) * unit.max(1)).min(b.len())];
-    if !mixed { return read(whole); }
-    let head = &whole[..whole.len().min(V4_BLOCK)];
-    let (st, k, _) = key_from_padding(whole, &|st, k| if read(&unmix(head, st, k)).is_some() { if st == V4_START { 2.0 } else { 1.0 } } else { 0.0 })?;
-    read(&unmix(head, st, k))
+/// Ver.4 の書式の区画から用紙を読む。並びは固定で、0x2a から用紙、0x18c に文字の大きさ
+fn page_v4(b: &[u8]) -> Option<Page> {
+    if b.len() < 2 { return None; }
+    let start = u16::from_be_bytes([b[0], b[1]]);   // 元の頭の 2 バイトが 0 なので、鍵の列の最初の値がそのまま出ている
+    let c = unmix(b, start, start ^ 0xF789);
+    sane(Page { h: u16_at(&c, 0x2a), w: u16_at(&c, 0x2c), left: u16_at(&c, 0x34), right: u16_at(&c, 0x36), top: u16_at(&c, 0x38), bottom: u16_at(&c, 0x3a), chars: u16_at(&c, 0x3c), lines: u16_at(&c, 0x3e), size: u16_at(&c, 0x18c) })
 }
 
 /// 形の分からない古い文書 (Ver.2・3 の .jxw など) から、Shift_JIS の文字として続いている所を拾う。改行 (CR・LF・FE 41) と、離れた所で行を分ける
@@ -231,49 +499,89 @@ fn salvage(b: &[u8]) -> Vec<String> {
     out
 }
 
-/// 一太郎 Ver.4〜6 の文書を読む。mode 0 = 「DOC\0」の文書、1 = 形の分からない文書から文字を拾う。
-/// 結果 (JSON): { ver, title, page: [幅, 高さ, 左, 右, 上, 下, 半角の字数, 行数, 文字の大きさ (長さは mm、大きさは pt)] か null, paras: [文字] }。
+/// 罫線のある行を JSON にする: cells [[左, 右, 文字]]、v 縦線 [[位置, 上に出る, 下に出る, 線種, 線種]]、m 横線 [[左, 右, 線種]]、u 行の下の横線 (m と同じ形)、w 行の幅。
+/// 位置は jtd-layout の格子 (全角 1 字の 1/4) で、線は罫線の字の中央を通る
+fn put_line(j: &mut Json, pb: bool, l: &Line) {
+    j.raw("{").k("b").num(pb as u8 as f64).k("cells").raw("[");
+    let mut width = 0;
+    for (a, z, t) in &l.cells { width = width.max(z * 2); j.sep().raw("[").num((a * 2) as f64).sep().num((z * 2) as f64).sep(); t.json(j); j.raw("]"); }
+    j.raw("]").k("v").raw("[");
+    let mut across: Vec<(usize, usize, u8)> = Vec::new();
+    for &(c, (dirs, kind, w)) in &l.marks {
+        let x = c * 2;   // 字の幅は格子 w × 2 つ分なので、中央は x + w
+        width = width.max(x + w * 2);
+        if dirs & 3 != 0 {
+            j.sep().raw("[").num((x + w) as f64).sep().raw(if dirs & 2 != 0 { "true" } else { "false" }).sep().raw(if dirs & 1 != 0 { "true" } else { "false" });
+            j.sep().num(kind as f64).sep().num(kind as f64).raw("]");
+        }
+        let (a, z) = (if dirs & 8 != 0 { x } else { x + w }, if dirs & 4 != 0 { x + w * 2 } else { x + w });
+        if a == z { continue; }
+        match across.last_mut() { Some(p) if p.1 == a && p.2 == kind => p.1 = z, _ => across.push((a, z, kind)) }   // 続く横線は 1 本に
+    }
+    j.raw("]").k("m").raw("[");
+    for (a, z, k) in across { j.sep().raw("[").num(a as f64).sep().num(z as f64).sep().num(k as f64).raw("]"); }
+    j.raw("]").k("u").raw("[");
+    for &(a, z) in &l.below { width = width.max(z); j.sep().raw("[").num(a as f64).sep().num(z as f64).sep().num(1.0).raw("]"); }
+    j.raw("]").k("w").num(width as f64).raw("}");
+}
+
+/// 古い一太郎の文書を読む。mode 0 = 「DOC\0」の文書 (Ver.4〜6)、1 = それ以外 (Ver.2・3。読めなければ文字を拾う)。q は Ver.2・3 の用紙の設定 (.ctl。無ければ長さ 0)。
+/// 結果 (JSON): { ver, title, salvaged, page: [幅, 高さ, 左, 右, 上, 下, 半角の字数, 行数, 文字の大きさ (長さは mm、大きさは pt)] か null,
+///   paras: [文字 (折り返しは \n。飾りがあれば [[文字, 大きさ pt か 0, 1 半角・2 横倍・32 縦倍, 下線]]) か { b: 改ページの後, t: 同じ } か { b, cells, v, m, u, w } (罫線のある行)] }。
 /// 0 = 読めた、1 = この形ではない、2 = 本文を元に戻せない (Ver.4)
 #[no_mangle]
-pub unsafe extern "C" fn taro_old(p: *const u8, n: usize, mode: u32) -> i32 {
+pub unsafe extern "C" fn taro_old(p: *const u8, n: usize, q: *const u8, m: usize, mode: u32) -> i32 {
     let b = bytes(p, n);
-    let (mut paras, mut page, mut ver, mut title) = (Vec::new(), None, 0, String::new());
-    if mode == 1 { paras = salvage(b); if paras.is_empty() { return 1; } } else {
+    let (mut paras, mut page, mut ver, mut name, mut salvaged) = (Vec::new(), None, 0, String::new(), false);
+    if mode == 1 {
+        if m > 0 { (page, name) = page_ctl(bytes(q, m)); }
+        match plain(b) {
+            Some(v) => { paras = v; page = page.or_else(|| page_guess(&paras)); }
+            None => { salvaged = true; paras.extend(salvage(b).into_iter().map(|t| Para::Text(false, Rich(vec![(t, Look::default())])))); }
+        }
+        if paras.is_empty() { return 1; }
+    } else {
         if b.len() < 0x100 || &b[..4] != b"DOC\0" { return 1; }
         ver = u16_at(b, 0x12);
         if !(1..=3).contains(&ver) { return 1; }
-        let t = &b[0x40..0x80];
-        title = sjis_decode(&t[..t.iter().position(|&c| c == 0).unwrap_or(64)]).trim().to_string();
+        name = title(&b[0x40..0x80]);
         let secs = sections(b, ver);
-        let unit = u16_at(b, 0xe8);
-        let mixed = ver == 1 && b.get(0x90..0x95) == Some(b"JDASH");
-        let mut found = false;
+        if let Some(s) = secs.iter().find(|s| s.kind == 0) { page = if ver == 1 { page_v4(&s.data) } else { page_v56(&s.data) }; }
+        let mut build = Build { base: page.as_ref().map_or(0, |p| p.size), ..Build::default() };
+        let (mut found, mut locked) = (false, false);
         for s in secs.iter().filter(|s| s.kind == 2) {
-            found = true;
             if ver == 1 {
-                if mixed { match unmix_body(b, s, unit) { Some(t) => paragraphs(&t, &mut paras), None => return 2 } } else { paragraphs(&b[s.at..s.at + s.len], &mut paras); }
+                match unmix_body(&s.data) { Some(t) => { found = true; paragraphs(&t, ver, 0, &mut build); } None => locked = true }
             } else {
-                let len = u32_at(b, s.at).min(b.len() - s.at);
-                if len > 4 { paragraphs(&b[s.at + 4..s.at + len], &mut paras); }
+                found = true;
+                let len = u32_at(&s.data, 0).min(s.data.len());
+                if len > 4 { paragraphs(&s.data[4..len], ver, 0, &mut build); }
             }
         }
-        if !found { return 1; }
-        if let Some(s) = secs.iter().find(|s| s.kind == 0) {
-            page = if ver == 1 { page_v4(b, s, mixed, unit) } else { page_v56(&b[s.at..s.at + s.len]) };
-        }
+        if !found { return if locked { 2 } else { 1 }; }
+        paras = build.finish();
     }
     let mut j = Json::new();
-    j.raw("{").k("ver").num(ver as f64).k("title").str(&title).k("page");
+    j.raw("{").k("ver").num(ver as f64).k("title").str(&name).k("salvaged").raw(if salvaged { "true" } else { "false" }).k("page");
     match page {
         None => { j.raw("null"); }
         Some(p) => {
             j.raw("[");
             for v in [p.w, p.h, p.left, p.right, p.top, p.bottom] { j.sep().num(v as f64 / 40.0); }
-            j.sep().num(p.chars as f64).sep().num(p.lines as f64).sep().num((p.size as f64 / 40.0 * 72.0 / 25.4 * 2.0).round() / 2.0).raw("]");
+            // 字送りより大きい文字は、字送りの大きさにする (古い一太郎は升目に字を置くので、1 行の字数は変わらない)
+            let size = (p.size as f64).min((p.w - p.left - p.right) as f64 / p.chars as f64 * 2.0);
+            j.sep().num(p.chars as f64).sep().num(p.lines as f64).sep().num((size / 40.0 * 72.0 / 25.4 * 2.0).round() / 2.0).raw("]");
         }
     }
     j.k("paras").raw("[");
-    for s in &paras { j.sep().str(s); }
+    for p in &paras {
+        j.sep();
+        match p {
+            Para::Text(false, t) => t.json(&mut j),
+            Para::Text(true, t) => { j.raw("{").k("b").num(1.0).k("t"); t.json(&mut j); j.raw("}"); }
+            Para::Rule(pb, l) => put_line(&mut j, *pb, l),
+        }
+    }
     j.raw("]}");
     set_result(j.s.into_bytes());
     0
