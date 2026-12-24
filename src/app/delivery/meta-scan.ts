@@ -68,11 +68,11 @@ export function metaScan(names: string[], skimChars: number) {
         return (JSON.parse(new TextDecoder().decode(takeResult(k))) as [number, string, string][]).map(([no, tag, text]) => ({ no, tag, text }));
       });
     },
-    /** 【追加 0.11091】葉の記録 (findRecordNode と、その項目・分類・要素の数)。rec は記録の節の番号 (0 = 文書) */
-    record(f: MetaXmlFile, leafNo: number, folderLower: string, actual: string): { rec: number; n: number; items: { tag: string; value: string; isRef: boolean }[]; group: { key: string; values: string[] } | null } {
+    /** 【追加 0.11091】葉の記録 (findRecordNode と、その項目・分類・要素の数)。rec は記録の節の番号 (0 = 文書)。【追加 0.12054】要素が max 個を超える記録は、項目と分類を作らない (items は空、group は null) */
+    record(f: MetaXmlFile, leafNo: number, folderLower: string, actual: string, max = 0xFFFFFFFF): { rec: number; n: number; items: { tag: string; value: string; isRef: boolean }[]; group: { key: string; values: string[] } | null } {
       return call(put => {
         const b = put(packU16([folderLower, actual]));
-        if (f.scanIdx === undefined || k.scan_record(id, f.scanIdx, leafNo, b.ptr, b.len / 2) !== 0) throw new Error('scan_record');
+        if (f.scanIdx === undefined || k.scan_record(id, f.scanIdx, leafNo, b.ptr, b.len / 2, max) !== 0) throw new Error('scan_record');
         const r = JSON.parse(new TextDecoder().decode(takeResult(k)));
         r.items = (r.items as [string, string, number][]).map(([tag, value, isRef]) => ({ tag, value, isRef: isRef === 1 }));
         return r;
