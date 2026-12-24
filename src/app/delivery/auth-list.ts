@@ -33,9 +33,9 @@ export const AuthList = {
     if (c) c.checked = true;
     if (AuthList.isOpen()) AuthList.render(); else AuthList.show();
   },
-  toggle() { AuthList.isOpen() ? AuthList.hide() : AuthList.show(); },
+  toggle() { AuthList.isOpen() ? AuthList.hide() : AuthList.show(); },   // 信憑性の一覧を開く・閉じる
   backFocus: null as HTMLElement | null,
-  hide() {
+  hide() {   // 信憑性の一覧を閉じる (調べている途中なら止める)
     if (AuthList.el) { AuthList.el.style.display = 'none'; modalHide(AuthList.el); }   // 【変更 0.1245】<dialog>
     AuthList.running++;
     // 【追加 0.439】開く前にフォーカスのあった所 (ツリーなど) へ戻す
@@ -43,7 +43,7 @@ export const AuthList = {
     AuthList.backFocus = null;
     if (b?.isConnected && typeof b.focus === 'function') b.focus();
   },
-  show() {
+  show() {   // 信憑性の一覧を開く
     const el = AuthList.el = pageEl('overlay-auth');
     el.style.display = 'flex';
     AuthList.backFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
@@ -60,7 +60,7 @@ export const AuthList = {
   },
   // 【追加 0.548】調べる対象 (JPEG・SVG) が成果品にあるか。操作盤の更新のたびに呼ばれるので、一覧が同じ間は数え直さない
   _has: { files: null as unknown, n: -1, on: false },
-  hasTargets() {
+  hasTargets() {   // 調べる写真があるか (結果は覚える)
     const c = AuthList._has, fs = AppState.files;
     if (c.files !== fs || c.n !== fs.length) {
       c.files = fs; c.n = fs.length;
@@ -194,7 +194,7 @@ export const AuthList = {
   // (当たった行を、分類の見出しと一緒に正しい位置へ足すため)
   pending: [] as number[],
   trs: [] as (HTMLTableRowElement | undefined)[],   // 行の番号 → 表の行 (render が作る)
-  flush() {
+  flush() {   // たまった結果を一覧に書く
     const list = AuthList.pending;
     AuthList.pending = [];
     if (!list.length) return;
@@ -202,7 +202,7 @@ export const AuthList = {
     for (const i of list) AuthList.updateRow(i);
     AuthList.renderSummary();
   },
-  updateRow(i: number) {
+  updateRow(i: number) {   // i 番目の行を書き直す
     const tr = AuthList.trs[i], x = AuthList.rows[i];
     if (!tr || !x) return;
     tr.className = AuthList.rowClass(x);
@@ -289,11 +289,11 @@ export const AuthList = {
     });
     return out;
   },
-  rowClass(x: AuthRow) {
+  rowClass(x: AuthRow) {   // 結果に合う行の色のクラス
     const st = x.r ? x.r.status : '';
     return st === 'ok' ? 'auth-ok' : /^ng/.test(st) ? 'auth-ng' : st === 'partial' ? 'auth-part' : 'auth-none';
   },
-  cells(x: AuthRow, i: number) {
+  cells(x: AuthRow, i: number) {   // 行の欄の字
     const st = x.r ? x.r.status : '';
     const ynd = (v: boolean | null | undefined) => v === true ? '一致' : v === false ? '不一致' : '';
     return [String(i + 1), x.path.replaceAll('/', '/\u200B'), x.r ? PhotoAuth.LABEL[st] : '…',

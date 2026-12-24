@@ -14,7 +14,7 @@ export const ViewTheme = {
   onThemeChange: null as ((theme: string) => void) | null,
   // 【追加 0.223】OS のダーク・ライト。「システム」を選んでいる間だけ使う。
   _mq: null as MediaQueryList | null,
-  systemTheme() {
+  systemTheme() {   // OS のテーマ (明・暗) を調べる
     try {
       if (!ViewTheme._mq && window.matchMedia) ViewTheme._mq = window.matchMedia('(prefers-color-scheme: dark)');
     } catch (e) { ignored('テーマの見張りが作れなくても表示はできる', e); }
@@ -22,7 +22,7 @@ export const ViewTheme = {
     if (!ViewTheme._mq || ViewTheme._mq.media === 'not all') return 'black';
     return ViewTheme._mq.matches ? 'black' : 'white';
   },
-  init() {
+  init() {   // 保存したテーマを読んで当てる
     let t = null;
     try { t = localStorage.getItem(ViewTheme.KEY); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
     // 【変更 0.116】灰を廃止。過去に灰を保存していた人は黒に寄せる。
@@ -84,7 +84,7 @@ export const ViewTheme = {
 export const WheelZoomDir = {
   current: 'normal', // 'normal' = 奥へ回すと拡大 / 'reversed' = 手前へ回すと拡大
   KEY: 'edeliv-viewer-wheel-zoom-dir',
-  init() {
+  init() {   // 保存した向きを読んで当てる
     let v = null;
     try { v = localStorage.getItem(WheelZoomDir.KEY); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
     WheelZoomDir.apply(v === 'reversed' ? 'reversed' : 'normal', true);
@@ -108,7 +108,7 @@ export const WheelZoomDir = {
         : 'ホイールでの拡大縮小: 奥へ回すと拡大・手前へ回すと縮小 (クリックで反転)';
     }
   },
-  toggle() {
+  toggle() {   // ホイールの向きを逆にする
     WheelZoomDir.apply(WheelZoomDir.current === 'reversed' ? 'normal' : 'reversed');
   },
   // deltaY の符号から「今回のホイール操作が拡大方向かどうか」を返す。
@@ -134,13 +134,13 @@ export const UiText = {
   current: 'mid',
   KEY: 'edeliv-viewer-ui-text',
   SCALES: { small: 0.9, mid: 1, large: 1.15 } as Record<string, number>,
-  scale() { return UiText.SCALES[UiText.current] || 1; },
-  init() {
+  scale() { return UiText.SCALES[UiText.current] || 1; },   // 文字の倍率
+  init() {   // 保存した文字の大きさを読んで当てる
     let v = null;
     try { v = localStorage.getItem(UiText.KEY); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
     UiText.apply(v || 'mid', true);
   },
-  apply(name: string, silent?: boolean) {
+  apply(name: string, silent?: boolean) {   // 文字の大きさを替えて保存する
     if (!Object.hasOwn(UiText.SCALES, name)) name = 'mid';
     const changed = name !== UiText.current;
     UiText.current = name;
@@ -158,7 +158,7 @@ export const ToolbarSize = {
   current: 100,
   KEY: 'edeliv-viewer-toolbar-size',
   STEPS: [80, 90, 100, 110, 125, 150, 175, 200, 250], // 選べる大きさ (%)。HTML の #sb-toolbar-size と同じ
-  init() {
+  init() {   // 保存したツールバーの大きさを読んで当てる
     let v = null;
     try { v = localStorage.getItem(ToolbarSize.KEY); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
     // 【変更 0.224】まだ選んでいなければ、指で操作する画面でも 100% から始める
@@ -176,13 +176,13 @@ export const ToolbarSize = {
   },
   // 【追加 0.549】ボタンの大きさ × 文字の大きさ
   scale() { return ToolbarSize.current / 100 * UiText.scale(); },
-  setScale() {
+  setScale() {   // ツールバーなどの倍率を画面に当てる
     const tb = document.getElementById('toolbar');
     if (tb) tb.style.setProperty('--tb-scale', String(ToolbarSize.scale()));
     // 【追加 0.194】右下の操作盤・設定・パンくずも同じ大きさにする
     document.documentElement.style.setProperty('--tb-scale', String(ToolbarSize.scale()));
   },
-  apply(pct: number, silent?: boolean) {
+  apply(pct: number, silent?: boolean) {   // ツールバーの大きさを替えて保存する
     if (!ToolbarSize.STEPS.includes(pct)) pct = 100;
     const changed = pct !== ToolbarSize.current;
     ToolbarSize.current = pct;
@@ -204,12 +204,12 @@ export const ToolbarSize = {
 export const ImgSelf = {
   current: false,
   KEY: 'edeliv-viewer-img-self',
-  init() {
+  init() {   // 保存した設定を読む
     let v = null;
     try { v = localStorage.getItem(ImgSelf.KEY); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
     ImgSelf.current = v === '1';
   },
-  apply(on: boolean) {
+  apply(on: boolean) {   // 設定を替えて保存し、設定の欄も合わせる
     ImgSelf.current = !!on;
     try { localStorage.setItem(ImgSelf.KEY, on ? '1' : '0'); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
     const box = document.getElementById('set-img-self') as HTMLInputElement | null;
@@ -235,12 +235,12 @@ function tipPref(KEY: string, boxId: string, def: boolean): TipPref {
     KEY,
     boxId,
     onOff: null,
-    init() {
+    init() {   // 保存した設定を読む
       let v = null;
       try { v = localStorage.getItem(p.KEY); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
       p.current = v === '1' ? true : v === '0' ? false : def;   // 【変更 0.916】保存が無ければ既定 (def)
     },
-    apply(on: boolean) {
+    apply(on: boolean) {   // 設定を替えて保存し、設定の欄も合わせる
       p.current = !!on;
       try { localStorage.setItem(p.KEY, on ? '1' : '0'); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
       const box = document.getElementById(p.boxId) as HTMLInputElement | null;
@@ -272,12 +272,12 @@ export const JwwColor = {
   KEY: 'edeliv-viewer-jww-color',
   // 変わったときに呼ぶ (shell/start が一覧の CAD サムネイルの描き直しを入れる)
   onChange: null as (() => void) | null,
-  init() {
+  init() {   // 保存した JWW の色の設定を読む
     let v = null;
     try { v = localStorage.getItem(JwwColor.KEY); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
     JwwColor.current = v === 'print' ? 'print' : 'screen';   // 【変更 0.933】保存が無ければ screen
   },
-  apply(v: string) {
+  apply(v: string) {   // JWW の色を画面の色・印刷の色で替える
     const next = v === 'print' ? 'print' : 'screen';
     if (next === JwwColor.current) return;
     JwwColor.current = next;
@@ -298,12 +298,12 @@ export const JwwColor = {
 export const DrawEngine = {
   current: 'auto' as 'auto' | 'webgpu' | 'webgl2' | 'canvas',
   KEY: 'edeliv-viewer-draw-engine',
-  init() {
+  init() {   // 保存した描画の方式を読む
     let v = null;
     try { v = localStorage.getItem(DrawEngine.KEY); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
     DrawEngine.current = v === 'webgpu' || v === 'webgl2' || v === 'canvas' ? v : 'auto';
   },
-  apply(v: string) {
+  apply(v: string) {   // 描画の方式を替える
     const next = v === 'webgpu' || v === 'webgl2' || v === 'canvas' ? v : 'auto';
     if (next === DrawEngine.current) return;
     DrawEngine.current = next;
@@ -325,12 +325,12 @@ export const NativePdfBar = {
   boxId: 'set-pdf-toolbar',
   // 変わったときに呼ぶ (shell/touch-ui が、いま出ている標準PDFを読み直す)
   onChange: null as (() => void) | null,
-  init() {
+  init() {   // 保存した設定を読む
     let v = null;
     try { v = localStorage.getItem(NativePdfBar.KEY); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
     NativePdfBar.current = v === '1';
   },
-  apply(on: boolean) {
+  apply(on: boolean) {   // 設定を替え、設定の欄も合わせる
     const next = !!on;
     const box = document.getElementById(NativePdfBar.boxId) as HTMLInputElement | null;
     if (box) box.checked = next;
@@ -373,15 +373,15 @@ export const InitialFit = {
   current: 'kind' as InitialFitMode,   // 【変更 0.978】既定を全体から「種類で選ぶ」に (保存した選択はそのまま)
   KEY: 'edeliv-view-initial-fit',
   selId: 'set-initial-fit',
-  norm(v: string | null): InitialFitMode {
+  norm(v: string | null): InitialFitMode {   // 知らない値を既定にそろえる
     return v === 'both' || v === 'width' || v === 'height' || v === '1' || v === 'auto' || v === 'keep' ? v : 'kind';
   },
-  init() {
+  init() {   // 保存した最初の大きさの設定を読む
     let v = null;
     try { v = localStorage.getItem(InitialFit.KEY); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
     InitialFit.current = InitialFit.norm(v);
   },
-  apply(v: string) {
+  apply(v: string) {   // 最初の大きさを替え、設定の欄も合わせる
     const next = InitialFit.norm(v);
     const sel = document.getElementById(InitialFit.selId) as HTMLSelectElement | null;
     if (sel) sel.value = next;
@@ -394,7 +394,7 @@ export const InitialFit = {
   last: null as { kind: string; mode: string | null; scale: number } | null,
   // 表示を替える前に呼ぶ (shell/show-preview)。今の見え方を返す関数は shell/start が入れる (shell/touch-ui の zoomState から作る)
   snapshot: null as (() => { kind: string; mode: string | null; scale: number } | null) | null,
-  capture() {
+  capture() {   // 今の表示の大きさを控える (次のファイルに引き継ぐため)
     if (!InitialFit.snapshot) return;
     let z = null;
     try { z = InitialFit.snapshot(); } catch (e) { devLog('InitialFit.snapshot', e); }
@@ -452,7 +452,7 @@ export const InitialFit = {
 export const FitInsets = {
   IDS: ['view-dock', 'page-bar', 'text-tools', 'floating-ref-container'],
   GAP: 6,
-  of(pane: Element | null | undefined): { top: number; bottom: number } {
+  of(pane: Element | null | undefined): { top: number; bottom: number } {   // pane の上下で、重なる部品に隠れる高さ
     const z = { top: 0, bottom: 0 };
     if (!pane || typeof document === 'undefined' || typeof pane.getBoundingClientRect !== 'function') return z;
     const pr = pane.getBoundingClientRect();
@@ -478,7 +478,7 @@ export const FitInsets = {
   _cbs: [] as (() => void)[],
   _on: false,
   _raf: 0,
-  watch(cb: () => void) {
+  watch(cb: () => void) {   // 隠れる高さが変わったときに呼ぶ関数を足す
     FitInsets._cbs.push(cb);
   },
   // 見張りを始める (部品が画面にできてから。ImageView.init が呼ぶ)

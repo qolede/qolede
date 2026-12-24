@@ -22,7 +22,7 @@ import { codecName, formatName } from './ffmpeg-remux';
 import { adpcmBlocks, WAVE_IMA_ADPCM } from './wav-adpcm';   // 【変更 0.6343】imaBlock から
 import { takeF64, takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.9381】
 
-const fourcc = (b: Uint8Array, o: number) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
+const fourcc = (b: Uint8Array, o: number) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);   // 位置 o の 4 文字の印
 async function readAt(f: Blob, off: number, len: number) { return new Uint8Array(await f.slice(off, off + len).arrayBuffer()); }   // ファイルの位置 off から len バイト読む
 
 export interface AviStream {
@@ -156,7 +156,7 @@ export function aviVideoName(st: AviStream) {   // 映像の圧縮の種類の�
 // isMjpeg は映像が Motion JPEG か。aviAudioName は音の形式の名前 (知らない形式は番号)
 export const isMjpeg = (st: AviStream) => aviVideoName(st) === 'Motion JPEG';
 const AUDIO_NAMES: Record<number, string> = { 1: 'PCM', 2: 'MS ADPCM', 3: 'PCM (浮動小数)', 6: 'A-law', 7: 'μ-law', 0x11: 'IMA ADPCM', 0x55: 'MP3', 0x50: 'MPEG Audio', 0xff: 'AAC', 0x2000: 'AC-3', 0x161: 'WMA' };
-export const aviAudioName = (st: AviStream) => AUDIO_NAMES[st.formatTag || 0] || ('形式 ' + st.compression);
+export const aviAudioName = (st: AviStream) => AUDIO_NAMES[st.formatTag || 0] || ('形式 ' + st.compression);   // 音の形式の名前
 
 /** 再生できない動画の中の方式の名前 (案内に出す)。分からなければ null */
 export async function codecHint(f: Blob): Promise<string | null> {

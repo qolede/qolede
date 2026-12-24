@@ -26,7 +26,7 @@ interface WField { instr: string; phase: string; R: WRPr; skip?: boolean; pushed
 // 0.946 までは字のたびに山の全部を見ており、閉じない begin・separate の組を並べた文書で、組の数の 2 乗の時間がかかった
 // (10 万組で 16 秒、本文の描画が止まる。.doc は 0.900 で直した 0.877 のレビューの R7 の docx の側)
 type WFieldStack = WField[] & { hidden?: number };
-const fldHidden = (fld: WField[], d: number) => { (fld as WFieldStack).hidden = ((fld as WFieldStack).hidden || 0) + d; };
+const fldHidden = (fld: WField[], d: number) => { (fld as WFieldStack).hidden = ((fld as WFieldStack).hidden || 0) + d; };   // フィールドの隠す数を d だけ増やす
 /** 組んでいる段落 (stack はリンクなどの入れ子、cur はいま足す先) */
 interface WParaBuilder {
   p: HTMLElement; stack: HTMLElement[]; P: WPPr; geo: { indL: number }; hasContent: boolean;
@@ -96,14 +96,14 @@ class PageFlow {
       page.flow = c;
     } else page.flow = page.body;
   }
-  append(el: Node, content?: boolean) {
+  append(el: Node, content?: boolean) {   // 今のページに要素を足す (content なら中身のあるページにする)
     this.cur.flow.appendChild(el);
     if (content) this.cur.fresh = false;
   }
-  breakPage() {
+  breakPage() {   // 改ページする (何も無いページでは何もしない)
     if (!this.cur.fresh) this.newPage(this.cur.sect, false);
   }
-  section(sect: WSect) {
+  section(sect: WSect) {   // 区切り (セクション) を始める
     if (sect.type === 'continuous' || sect.type === 'nextColumn') { this.columns(this.cur, sect); return; }
     if (this.cur.fresh) { this.style(this.cur, sect); this.cur.firstOfSect = true; }
     else this.newPage(sect, true);
@@ -212,7 +212,7 @@ const docxFlow = {
     const baseR = isDef ? { ...this.defR, ...this.styleR(sid), ...ctx.tblR } : { ...this.defR, ...ctx.tblR, ...this.styleR(sid) };
     return { sid, P, baseR, numInfo };
   },
-  charPt() {
+  charPt() {   // 標準の文字の大きさ pt (1 度だけ求める)
     if (this._charPt === undefined) this._charPt = this.szOf({ ...this.defR, ...this.styleR(this.defParaStyle) });
     return this._charPt;
   },
@@ -271,10 +271,10 @@ const docxFlow = {
     }
     const pb: WParaBuilder = {
       p: el, stack: [el], P, geo, hasContent: false, lastSpan: null, lastCss: null, split: false,
-      get cur() { return this.stack[this.stack.length - 1]; },
-      push(e: HTMLElement) { this.cur.appendChild(e); this.stack.push(e); this.lastSpan = null; },
-      pop() { if (this.stack.length > 1) this.stack.pop(); this.lastSpan = null; },
-      add(node: Node, content = true) { this.cur.appendChild(node); if (content) this.hasContent = true; this.lastSpan = null; }
+      get cur() { return this.stack[this.stack.length - 1]; },   // 今足している要素
+      push(e: HTMLElement) { this.cur.appendChild(e); this.stack.push(e); this.lastSpan = null; },   // 要素を足し、その中へ入る
+      pop() { if (this.stack.length > 1) this.stack.pop(); this.lastSpan = null; },   // 今の要素から出る (いちばん外からは出ない)
+      add(node: Node, content = true) { this.cur.appendChild(node); if (content) this.hasContent = true; this.lastSpan = null; }   // 今の要素に足す (content なら中身ありの印を付ける)
     };
     pb.splitPage = async () => {
       if (!ctx.allowBreaks || !flow.breakPage) { pb.add(htmlEl('br')); return; }
@@ -331,7 +331,7 @@ const docxFlow = {
     const el = (i: number) => (els ??= descendants(p))[i];
     await this.inlineOps(ops, 1, ops.length, el, pb, ctx, R0);   // 【変更 0.11033】頭 (段落の書式) は飛ばす
   },
-  async inlineOps(ops: (ParaHead | ParaItem)[], from: number, to: number, el: (i: number) => Element, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr) {
+  async inlineOps(ops: (ParaHead | ParaItem)[], from: number, to: number, el: (i: number) => Element, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr) {   // 段落の中身 [from, to) を順に要素にする
     for (let i = from; i < to; i++) {
       const o = ops[i] as ParaItem;
       switch (o[0]) {
@@ -372,11 +372,11 @@ const docxFlow = {
       }
     }
   },
-  fieldValue(kind: string, ctx: WRenderCtx) {
+  fieldValue(kind: string, ctx: WRenderCtx) {   // PAGE・NUMPAGES の値の字
     if (kind === 'PAGE') return String(ctx.pageNum !== undefined ? ctx.pageNum : '');
     return String(ctx.numPages !== undefined ? ctx.numPages : '');
   },
-  inHiddenField(ctx: WRenderCtx) {
+  inHiddenField(ctx: WRenderCtx) {   // 隠すフィールドの中か
     return ((ctx.fld as WFieldStack).hidden || 0) > 0;   // 【変更 0.948】数えておいた数で見る
   },
   // フィールドの結果の始まり。PAGE・NUMPAGES はその場の値を書いて、元の結果は飛ばす

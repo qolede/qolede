@@ -49,8 +49,8 @@ export const ReadLogView = {
       .replace(/(フォルダ名|ファイル名|フォルダ|ファイル) [^\s、。]+ (は|が|を|の)/, '$1 … $2')
       .trim();
   },
-  isSpecError(text: string): boolean { return !/^注意: /.test(text) && !/^適用要領基準 /.test(text); },
-  init() {
+  isSpecError(text: string): boolean { return !/^注意: /.test(text) && !/^適用要領基準 /.test(text); },   // 要領に合わない知らせか (注意と適用要領基準は除く)
+  init() {   // 読み取り結果の欄の操作を用意する
     const sb = document.getElementById('sb-readlog');
     if (sb) {
       sb.addEventListener('click', () => ReadLogView.show('all'));
@@ -65,7 +65,7 @@ export const ReadLogView = {
   // 最初の 1 回はすぐ直す (1 件だけの記録は今までどおりその場で出る)。その後の間に届いた分は、間が明けたときに 1 回で直す
   _timer: 0 as ReturnType<typeof setTimeout> | 0,
   _dirty: false,
-  onChanged() {
+  onChanged() {   // 知らせが増えたとき (少し待ってまとめて書き直す)
     if (ReadLogView._timer) { ReadLogView._dirty = true; return; }
     ReadLogView.refresh();
     ReadLogView._timer = setTimeout(() => {
@@ -75,8 +75,8 @@ export const ReadLogView = {
       ReadLogView.onChanged();
     }, ReadLogView.isOpen() ? READLOG_OPEN_REFRESH_MS : READLOG_REFRESH_MS);
   },
-  refresh() { ReadLogView.updateButton(); if (ReadLogView.isOpen()) ReadLogView.render(); },
-  updateButton() {
+  refresh() { ReadLogView.updateButton(); if (ReadLogView.isOpen()) ReadLogView.render(); },   // ボタンと、開いていれば一覧を書き直す
+  updateButton() {   // ボタンの字と色を知らせの数に合わせる
     const b = document.getElementById('sb-readlog');
     if (!b) return;
     const c = ReadLog.counts();
@@ -183,13 +183,13 @@ export const ReadLogView = {
     const c = el.querySelector<HTMLElement>('.readlog-close');
     if (c) c.focus();
   },
-  hide() {
+  hide() {   // 読み取り結果の欄を閉じる
     if (ReadLogView.el) { ReadLogView.el.hidden = true; modalHide(ReadLogView.el); }   // 【変更 0.1245】
     const b = ReadLogView.backFocus;
     ReadLogView.backFocus = null;
     if (b?.isConnected) b.focus();
   },
-  render() {
+  render() {   // 一覧を書き直す
     const tb = document.getElementById('readlog-tbody') as HTMLTableSectionElement | null;
     if (!tb) return;
     tb.textContent = '';
@@ -314,7 +314,7 @@ export const ReadLogView = {
     }
     return '\uFEFF' + lines.join('\r\n') + '\r\n';
   },
-  csv() {
+  csv() {   // 一覧を CSV で保存する
     const blob = new Blob([ReadLogView.csvText()], { type: 'text/csv' });
     downloadBlob(blob, ReadLogView.specOnly ? '簡易整合確認.csv' : ReadLogView.formatOnly ? '形式の照合.csv' : '読み取り結果.csv');   // 【変更 0.1249】共通の downloadBlob に
   },

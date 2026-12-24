@@ -39,7 +39,7 @@ export class SxfConstants { // mathacad/reader/sxf/SxfConstants.java
   // (読み取りは Worker の中で 1 つずつ、途中で待たずに進むので、ほかの図面と混ざらない)
   static userFonts: Record<number, { name: string; pattern: number[] }> = {};
   static userWidths: Record<number, number> = {};
-  static resetUserTables() { SxfConstants.userFonts = {}; SxfConstants.userWidths = {}; }
+  static resetUserTables() { SxfConstants.userFonts = {}; SxfConstants.userWidths = {}; }   // ファイルが決めた文字フォントと線幅の表を消す
   /** ユーザ定義線種の線と空きの長さ (線・空き・線・空き… の並び。mm) を線種の形にする。使えない並びは null */
   static userFontPattern(pitches: number[]): number[] | null {
     if (pitches.length < 2 || pitches.length > 8 || pitches.length % 2 !== 0 || pitches.some(v => !(v > 0) || !Number.isFinite(v))) return null;
@@ -67,7 +67,7 @@ export class SxfConstants { // mathacad/reader/sxf/SxfConstants.java
   // -------------------------------------------------------------------------------------------------
   // SXF/ISO 128系の9種の線幅(mm)。mathacad の LINE_WIDTHS と一致させる。
   static LINE_WIDTHS = [0.13, 0.18, 0.25, 0.35, 0.50, 0.70, 1.00, 1.40, 2.00];
-  static lineWidthMm(code: number) {
+  static lineWidthMm(code: number) {   // 線幅のコードの太さ mm
     if (code >= 1 && code <= SxfConstants.LINE_WIDTHS.length) return SxfConstants.LINE_WIDTHS[code - 1];
     // 【修正 0.872】コード 11 以上はユーザ定義線幅 (0.848 のレビュー C14)。0.871 までは定義を読まず 0.25 mm にしていた
     const u = SxfConstants.userWidths[code];

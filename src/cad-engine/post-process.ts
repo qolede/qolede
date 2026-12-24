@@ -18,7 +18,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   /** 【追加 0.1234】裏返して置いた部分図の文字を、字は裏返さず向き (基線) だけ裏返す (JWW。Jw_cad の描き方。jww-tools の扱いと同じ) */
   static _textUnmirrored = false;
   static owners: WeakMap<CadEntity, string[]> | null = null;   // 【追加 0.974】SXF: 入れ子の配置で展開した図形ごとに、配置のレイヤを控える (描く側が使う)   // 【追加 0.974】用紙に固定する SXF の記号を置いている最中 (下の emit)
-  static clips: WeakMap<CadEntity, Point2D[][]> = new WeakMap();
+  static clips: WeakMap<CadEntity, Point2D[][]> = new WeakMap();   // 【追加 0.1185】展開した図形ごとの切り抜きの境界 (置いた先の座標。入れ子なら外側も)。本体が描くときに切り抜く
   /** 【追加 0.8361】置いた先の座標で窓の外の図形を写さない見分け (用紙のビューポートで使う。ふだんは null)。cull が undefined なら写す、
    *  null なら写さない、図形 (印) を返したらその印を代わりに置く。seen は「見分けずに写した図形がある」を知らせる。
    *  入れ子の挿入を 1 つの挿入にまとめた (置いた先の座標になった) 所だけで見分ける (縦横の尺度が違う親の中・SXF の固定の記号の中は見分けない) */
@@ -26,11 +26,11 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   static _placedOff = 0;
   // 【追加 0.3436】反転した切り抜き (境界の内を消して外を残す) の多角形。clips の中の多角形のうち、これに入っているものは外を残す
   static invClips: WeakSet<Point2D[]> = new WeakSet();
-  static mapClip(poly: Point2D[], f: (q: Point2D) => Point2D): Point2D[] {
+  static mapClip(poly: Point2D[], f: (q: Point2D) => Point2D): Point2D[] {   // 切り抜きの多角形を写す (外を残す印も引き継ぐ)
     const out = poly.map(f);
     if (this.invClips.has(poly)) this.invClips.add(out);
     return out;
-  }   // 【追加 0.1185】展開した図形ごとの切り抜きの境界 (置いた先の座標。入れ子なら外側も)。本体が描くときに切り抜く
+  }
   static placements: WeakMap<CadEntity, CadInsert[]> | null = null;   // 【追加 0.1100】入れ子の配置で展開した図形ごとに、通った配置 (内側から外へ。置き場所ごとに別のもの) を控える (SXF の属性を押す側が使う)
   declare static _expandCut: boolean;   // 【追加 0.952】1 回の展開で上限 (呼び出し・図形の数・深さ) に当たった
   // -------------------------------------------------------------------------------------------------

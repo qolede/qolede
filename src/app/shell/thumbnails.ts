@@ -109,7 +109,7 @@ function isThumbTaskStale(task: ThumbTask) {
 //   一覧を作り直した・通り過ぎた予約の読み取りは取り消す。右の表示の図面を読んでいる間は、先の分を始めない。
 export const CadThumbAhead = {
   running: 0, bytes: 0, seq: 0,
-  max() { return Math.max(1, Math.min(CAD_THUMB_PARALLEL, (navigator.hardwareConcurrency || 2) - 1)); },
+  max() { return Math.max(1, Math.min(CAD_THUMB_PARALLEL, (navigator.hardwareConcurrency || 2) - 1)); },   // 同時に読む図面の数
   /** この予約の図面の読み取りを始める (始めていれば何もしない)。ほかに走っているときは大きさの合計の上限を見る */
   start(task: ThumbTask, force: boolean): boolean {
     if (task.cadDoc) return true;
@@ -591,7 +591,7 @@ export const CadEarlyThumb = {
   _read: new Map<Blob, Promise<ThumbRgba | null>>(),
   READ_KEEP: 64,
   KEEP_BYTES: 4 << 20,   // 【追加 0.4481】覚える画素の大きさの上限 (1,024 × 1,024)
-  read(file: Blob): Promise<ThumbRgba | null> {
+  read(file: Blob): Promise<ThumbRgba | null> {   // ファイルに入っている縮小画像を読む (結果は覚える)
     const m = CadEarlyThumb._read;
     let p = m.get(file);
     if (!p) {
@@ -605,8 +605,8 @@ export const CadEarlyThumb = {
     }
     return p;
   },
-  forget(file: Blob) { CadEarlyThumb._read.delete(file); },
-  is(file: { name: string }) { return hasEmbeddedThumb(file.name); },
+  forget(file: Blob) { CadEarlyThumb._read.delete(file); },   // 覚えた結果を捨てる
+  is(file: { name: string }) { return hasEmbeddedThumb(file.name); },   // 縮小画像の入る形式か
   /** 縮小画像を size × size の白い四角の真ん中に、縦横の比を保って置いた画素 (双線形で拡げる・縮める) */
   fit(t: { width: number; height: number; rgba: Uint8ClampedArray }, size: number): ImageData {
     const out = new ImageData(size, size), d = out.data;
@@ -751,7 +751,7 @@ export const CadBigThumb = {
     canvas.__renderedPx = size;
     return true;
   },
-  remember(file: Blob, off: HTMLCanvasElement) {
+  remember(file: Blob, off: HTMLCanvasElement) {   // 描いた縮小画像の画素を覚える
     const g = off.getContext('2d', { willReadFrequently: true });
     if (!g || !off.width) return;
     const d = g.getImageData(0, 0, off.width, off.height);
@@ -761,7 +761,7 @@ export const CadBigThumb = {
   },
   /** 色・JWW の線の色を替えたとき (作った縮小画像は前の色) */
   forgetMade() { CadBigThumb.made.clear(); },
-  push(file: File, canvas: ThumbCanvas, px: number, stale: () => boolean) {
+  push(file: File, canvas: ThumbCanvas, px: number, stale: () => boolean) {   // 大きな図面を列に足す
     const r = CadBigThumb.running, runs = canvas.__cadRuns || 0;
     // 同じタイルの同じ図面を作っている最中 (列の数を変えた・見張りに戻ってまた見えた): 読み直さず、作る大きさだけ今のものに
     if (r && r.canvas === canvas && r.file === file && !stale()) { r.px = px; r.runs = runs; r.stale = stale; return; }
@@ -783,12 +783,12 @@ export const CadBigThumb = {
   // 【修正 0.4781】回すのは 1 つだけ。0.4761 までは 1 枚を作り終えて次までの 10 ms の間 (running が空) に呼ばれると (タイルの予約・別の列の終わり)、
   //   2 つ目の回しが始まり、同じ読み取りの枠 (SLOT) で 2 枚を読み始めて先の 1 枚が止められ、その図面は中の縮小画像のまま残った
   _pumping: false,
-  async pump() {
+  async pump() {   // 列を進める (同時に 1 つだけ)
     if (CadBigThumb.running || CadBigThumb._pumping) return;
     CadBigThumb._pumping = true;
     try { await CadBigThumb._pumpLoop(); } finally { CadBigThumb._pumping = false; }
   },
-  async _pumpLoop() {
+  async _pumpLoop() {   // 列の図面を順に描く
     while (CadBigThumb.queue.length) {
       if (AppState.isThumbPaused || AppState.isThumbProcessing || AppState.thumbQueue.length || ThumbSideLane.running || ThumbSideLane.queue.length) return;
       if (cadParseSlots.has('preview')) {   // 右の表示の図面を読んでいる: 少し待って見直す
@@ -874,7 +874,7 @@ export const TextThumb = {
   HEAD: 24 * 1024,
   MONO: '"BIZ UDGothic", "BIZ UDゴシック", "MS Gothic", "ＭＳ ゴシック", "Osaka-Mono", Consolas, monospace',
   SANS: '"BIZ UDPGothic", "BIZ UDPゴシック", Meiryo, "メイリオ", "Yu Gothic", "游ゴシック", "Hiragino Sans", sans-serif',
-  async read(file: Blob) {
+  async read(file: Blob) {   // テキストの頭を読む (文字コードも見分ける)
     const u8 = new Uint8Array(await file.slice(0, TextThumb.HEAD).arrayBuffer());
     let text;
     try { text = new TextDecoder(TextView.detect(u8)).decode(u8); } catch { text = new TextDecoder('shift_jis').decode(u8); }
@@ -972,7 +972,7 @@ export const TextThumb = {
     push();
     return out;
   },
-  reindentXml(text: string) {
+  reindentXml(text: string) {   // XML を字下げして行に分ける
     const out: string[] = [];
     let depth = 0;
     for (const p of text.replace(/>\s*</g, '>\n<').split('\n').slice(0, 130)) {
@@ -1211,7 +1211,7 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
     return !!sn && sn.kind === 'docx' && (sn.mainSize || 0) > OFFICE_THUMB_XML_BYTES;
   },
   lingering: 0,              // 【追加 0.244】時間切れにしたが、裏でまだ終わっていない処理の数 (R2)
-  icon(file: File | null) {
+  icon(file: File | null) {   // 拡張子から絵文字 (表・スライド・文書) を選ぶ
     const e = (file?.name ? (file.name.split('.').pop() || '') : '').toLowerCase();
     return /^x|^f?od?s$|^ots$|^f?odc$|^otc$/.test(e) ? '📗' : (/^p|^f?od[pg]$|^ot[pg]$/.test(e) ? '📙' : '📘');   // 【変更 0.824】odp・odg も橙   // 【変更 0.614】ods・ots・fods も緑
   },

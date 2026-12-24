@@ -28,7 +28,7 @@ export function albumPeriod(a: string, b: string): string {
 
 // ---- 説明欄 ----
 export interface AlbumLine { k: string; v: string; }
-const get = (f: Map<string, string>, ...keys: string[]) => {
+const get = (f: Map<string, string>, ...keys: string[]) => {   // keys のうち最初に値のある項目の値
   for (const k of keys) { const v = (f.get(k) || '').trim(); if (v) return v; }
   return '';
 };

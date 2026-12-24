@@ -42,7 +42,7 @@ import { takeResult, withKernels } from '../../../common/kernels';   // 【追�
 // 画素 → 座標 (アフィン)。u は左端から右へ、v は上端から下への画素の位置 (画素の縁で数える。中心は +0.5)
 //   x = a*u + b*v + c、y = d*u + e*v + f
 export interface Affine { a: number; b: number; c: number; d: number; e: number; f: number }
-export const affineAt = (t: Affine, u: number, v: number): [number, number] => [t.a * u + t.b * v + t.c, t.d * u + t.e * v + t.f];
+export const affineAt = (t: Affine, u: number, v: number): [number, number] => [t.a * u + t.b * v + t.c, t.d * u + t.e * v + t.f];   // アフィン変換で (u, v) を写す
 
 /** ワールドファイル (6 行: A・D・B・E・C・F。C・F は左上の画素の中心)。読めなければ null */
 export const WorldFile = {
@@ -74,7 +74,7 @@ export const WorldFile = {
 // (0.9401 までの TypeScript は tests/unit/ref/geo-overlay-ts.ts)。読みを直すときは geo_photo.rs だけを直す
 export interface GeoTiffInfo { affine: Affine; epsg: number; geographic: boolean; pixelIsPoint: boolean; citation: string }
 export const GeoTiff = {
-  async read(blob: Blob): Promise<GeoTiffInfo | null> {
+  async read(blob: Blob): Promise<GeoTiffInfo | null> {   // GeoTIFF の位置の情報を読む (無ければ null)
     return (await GeoTiff.scan(blob))?.info ?? null;
   },
   /** 先頭のページの画素の幅・高さ (タグ 256・257)。読めなければ null */
@@ -133,7 +133,7 @@ export type Crs =
   | { kind: 'geo'; label: string }                          // 経緯度 (度)
   | { kind: 'no'; label: string; why: string };              // 重ねない (旧日本測地系・UTM など)
 export const GeoCrs = {
-  fromEpsg(epsg: number, geographic: boolean, citation = ''): Crs {
+  fromEpsg(epsg: number, geographic: boolean, citation = ''): Crs {   // EPSG の番号から座標系を決める
     const label = 'EPSG:' + epsg + (citation ? ' (' + citation + ')' : '');
     if (epsg === 4301) return { kind: 'no', label, why: '旧日本測地系 (Tokyo Datum) の経緯度は数百 m ずれるので重ねません' };
     if (geographic || GEOGRAPHIC_EPSG.includes(epsg)) {   // 【変更 0.1107】JGD2024 + 標高の複合 6697 も
@@ -145,7 +145,7 @@ export const GeoCrs = {
     if (epsg) return { kind: 'no', label, why: '平面直角座標系・経緯度でない座標系 (' + label + ') は重ねられません' };
     return { kind: 'plane', zone: null, label: citation || '座標系の番号なし' };
   },
-  fromPrj(wkt: string): Crs {
+  fromPrj(wkt: string): Crs {   // .prj の文字から座標系を決める
     const d = Prj.describe(wkt);
     if (d.label.includes('(旧)')) {
       return { kind: 'no', label: d.label, why: '旧日本測地系 (Tokyo Datum) は数百 m ずれるので重ねません' };
@@ -197,18 +197,18 @@ class AffineImage extends L.Layer {
     img.style.opacity = String(opacity);
     img.draggable = false;
   }
-  override onAdd(map: L.Map) { (map.getPane('goPhoto') || map.getPane('overlayPane'))!.appendChild(this.img); this.reset(); return this; }
-  override onRemove() { this.img.remove(); return this; }
-  override getEvents() { return { zoom: this.reset, viewreset: this.reset, zoomanim: this.anim } as any; }
-  place(p: L.Point[]) {
+  override onAdd(map: L.Map) { (map.getPane('goPhoto') || map.getPane('overlayPane'))!.appendChild(this.img); this.reset(); return this; }   // 地図に載せる (画像を専用の面に置く)
+  override onRemove() { this.img.remove(); return this; }   // 地図から外す
+  override getEvents() { return { zoom: this.reset, viewreset: this.reset, zoomanim: this.anim } as any; }   // 地図の動きに合わせて置き直す知らせ
+  place(p: L.Point[]) {   // 3 つの角の画面の位置から、画像の変形を決める
     const [p0, p1, p2] = p;
     const a = (p1.x - p0.x) / this.w, b = (p1.y - p0.y) / this.w, c = (p2.x - p0.x) / this.h, d = (p2.y - p0.y) / this.h;
     this.img.style.transform = 'matrix(' + [a, b, c, d, p0.x, p0.y].join(',') + ')';
   }
-  reset() { const m = (this as any)._map as L.Map; if (m) this.place(this.pts.map(q => m.latLngToLayerPoint(q))); }
-  anim(e: L.ZoomAnimEvent) { const m = (this as any)._map; if (m) this.place(this.pts.map(q => m._latLngToNewLayerPoint(q, e.zoom, e.center))); }
-  setOpacity(o: number) { this.img.style.opacity = String(o); }
-  bounds() { return L.latLngBounds([this.pts[0], this.pts[1], this.pts[2], L.latLng(this.pts[1].lat + this.pts[2].lat - this.pts[0].lat, this.pts[1].lng + this.pts[2].lng - this.pts[0].lng)]); }
+  reset() { const m = (this as any)._map as L.Map; if (m) this.place(this.pts.map(q => m.latLngToLayerPoint(q))); }   // 今の地図の倍率で置き直す
+  anim(e: L.ZoomAnimEvent) { const m = (this as any)._map; if (m) this.place(this.pts.map(q => m._latLngToNewLayerPoint(q, e.zoom, e.center))); }   // 拡大・縮小の動きの途中の位置に置く
+  setOpacity(o: number) { this.img.style.opacity = String(o); }   // 透け具合を変える
+  bounds() { return L.latLngBounds([this.pts[0], this.pts[1], this.pts[2], L.latLng(this.pts[1].lat + this.pts[2].lat - this.pts[0].lat, this.pts[1].lng + this.pts[2].lng - this.pts[0].lng)]); }   // 画像の範囲 (平行四辺形の 4 つの角)
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -236,9 +236,9 @@ const DM_EXT = ['dm'];   // 【追加 0.957】
 const CAD_EXT = ['dwg', 'dxf', 'sfc', 'p21', 'sfz', 'p2z'];   // 【追加 0.1183】地理的位置 (GEODATA) を持てる図面。【変更 0.7901】測地座標系の部分図を持てる SXF
 const GRID_SCAN_EXT = ['asc', 'xml', 'gml'];   // 【追加 0.958】同じフォルダから頭を読んで探すグリッドデータ (X Y Z の文字は開いたものだけ)
 const WORLD_EXT = ['tfw', 'tifw', 'tiffw', 'jgw', 'jpgw', 'jpegw', 'pgw', 'pngw', 'gfw', 'bpw', 'wld'];
-const extOf = (name: string) => (/\.([^.]+)$/.exec(name) || ['', ''])[1].toLowerCase();
-const baseOf = (name: string) => name.replace(/\.[^.]*$/, '');
-const dirOf = (r: FileRec) => r.id.slice(0, r.id.lastIndexOf('/') + 1);
+const extOf = (name: string) => (/\.([^.]+)$/.exec(name) || ['', ''])[1].toLowerCase();   // 拡張子 (小文字、点なし)
+const baseOf = (name: string) => name.replace(/\.[^.]*$/, '');   // 拡張子を除いた名前
+const dirOf = (r: FileRec) => r.id.slice(0, r.id.lastIndexOf('/') + 1);   // フォルダーの部分 (最後の / まで)
 const COLORS = ['#e8590c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#f08c00', '#0c8599', '#e03131', '#5c940d'];
 
 async function readText(r: FileRec | null, max = SHP_SIDE_HEAD_BYTES): Promise<string | null> {   // ファイルの頭 max バイトを、文字コードを推し量って読む (無ければ null)
@@ -269,7 +269,7 @@ export const GeoOverlay = {
     for (const x of exts) { const s = ShpView.findSibling(r, x); if (s) return s; }
     return null;
   },
-  worldOf(r: FileRec) { return GeoOverlay.sibling(r, WorldFile.exts(extOf(r.name))); },
+  worldOf(r: FileRec) { return GeoOverlay.sibling(r, WorldFile.exts(extOf(r.name))); },   // 画像の横にあるワールドファイル
   /** ワールドファイルから、同じ名前の画像を探す */
   imageOfWorld(r: FileRec): FileRec | null {
     const dir = dirOf(r), base = baseOf(r.name).toLowerCase();
@@ -315,7 +315,7 @@ export const GeoOverlay = {
       if (GeoOverlay.onChange) GeoOverlay.onChange();
     })();
   },
-  syncButton() {
+  syncButton() {   // ツールバーのボタンの見た目を開閉に合わせる
     const b = document.getElementById('tb-geo-map');
     if (!b) return;
     b.classList.toggle('active', GeoOverlay.isOpen);
@@ -391,7 +391,7 @@ export const GeoOverlay = {
     GeoOverlay.build(host);
     await GeoOverlay.refresh();
   },
-  close() {
+  close() {   // 重ねた地図を閉じる
     if (!GeoOverlay.isOpen) return;
     GeoOverlay.tearDown();
     const host = document.getElementById('view-geo');
@@ -416,7 +416,7 @@ export const GeoOverlay = {
     GeoOverlay.zone = null;
     GeoOverlay.syncButton();
   },
-  tearDown() {
+  tearDown() {   // 地図と読み込みを片付ける
     GeoOverlay.isOpen = false;
     GeoOverlay.openSeq++;
     GeoOverlay.pending = null;
@@ -476,7 +476,7 @@ export const GeoOverlay = {
     GeoOverlay.ro = new ResizeObserver(() => { if (GeoOverlay.map) GeoOverlay.map.invalidateSize(); });
     GeoOverlay.ro.observe(el);
   },
-  setBase(k: keyof typeof TILES) {
+  setBase(k: keyof typeof TILES) {   // 背景の地図を替える
     const map = GeoOverlay.map;
     if (!map) return;
     GeoOverlay.base = k;
@@ -540,7 +540,7 @@ export const GeoOverlay = {
   release(i: GeoItem) {
     if (i.url && !i.layer) { revokePreviewUrl(i.url); i.url = null; }
   },
-  drop(i: GeoItem) {
+  drop(i: GeoItem) {   // 重ねた物を地図から外し、読む前の状態に戻す
     if (i.layer && GeoOverlay.map) GeoOverlay.map.removeLayer(i.layer);
     i.layer = null; i.bounds = null; i.state = ''; i.warn = false;
     i.token = (i.token || 0) + 1;
@@ -591,7 +591,7 @@ export const GeoOverlay = {
     for (const i of GeoOverlay.items) if (i.crs && i.crs.kind === 'plane' && i.crs.zone) zs.add(i.crs.zone);
     return zs.size === 1 ? [...zs][0] : null;
   },
-  renderZone() {
+  renderZone() {   // 系を選ぶ欄を書き直す
     const sel = GeoOverlay.zoneSel;
     if (!sel) return;
     const auto = GeoOverlay.autoZone();
@@ -605,7 +605,7 @@ export const GeoOverlay = {
     sel.value = GeoOverlay.zone ? String(GeoOverlay.zone) : '';
     sel.classList.toggle('go-need', need && !auto && !GeoOverlay.zone);
   },
-  renderInfo() {
+  renderInfo() {   // 下の説明を書き直す
     const info = GeoOverlay.info;
     if (!info) return;
     const drawn = GeoOverlay.items.filter(i => i.layer);
@@ -614,7 +614,7 @@ export const GeoOverlay = {
     if (navigator.onLine === false) t.push('オフラインのため背景の地図は出ません');
     info.textContent = t.join('。');
   },
-  fit(force: boolean) {
+  fit(force: boolean) {   // 重ねた物が入る大きさに地図を合わせる
     const map = GeoOverlay.map;
     if (!map) return;
     const first = GeoOverlay.items.find(i => i.bounds && i.rec === GeoOverlay.subject);
@@ -633,7 +633,7 @@ export const GeoOverlay = {
     if (i.tiff && (i.tiff.epsg || i.tiff.geographic)) return GeoCrs.fromEpsg(i.tiff.epsg, i.tiff.geographic, i.tiff.citation);
     return GeoCrs.guess(sample.xs, sample.ys);
   },
-  zoneFor(crs: Crs): number | null {
+  zoneFor(crs: Crs): number | null {   // 平面直角座標の系の番号を決める (平面直角でなければ null)
     if (crs.kind !== 'plane') return null;
     // 【修正 0.964】ファイルに書かれた系 (.prj・GeoTIFF) を、上の欄で選んだ系より先に使う。欄は系の分からないものだけに使う
     // (欄の説明のとおり)。0.963 は欄で選ぶと、.prj のある図も選んだ系で置き直した (0.963 のレビュー G-5)
@@ -780,7 +780,7 @@ export const GeoOverlay = {
   },
   // 【追加 0.956】SIMA: 先頭の部分に座標の記録 (A01) があるか
   simaSeen: new WeakMap<Blob, Promise<boolean>>(),
-  simaHasPoints(r: FileRec): Promise<boolean> {
+  simaHasPoints(r: FileRec): Promise<boolean> {   // SIMA に点があるか (結果はファイルごとに覚える)
     const f = r.file;
     if (!f) return Promise.resolve(false);
     let p = GeoOverlay.simaSeen.get(f);
@@ -842,7 +842,7 @@ export const GeoOverlay = {
   },
   // 【追加 0.957】DM: 先頭が図郭 (M) かインデックス (I) のレコードか
   dmSeen: new WeakMap<Blob, Promise<boolean>>(),
-  dmLooks(r: FileRec): Promise<boolean> {
+  dmLooks(r: FileRec): Promise<boolean> {   // 数値地形図 (DM) らしいか (結果はファイルごとに覚える)
     const f = r.file;
     if (!f) return Promise.resolve(false);
     let p = GeoOverlay.dmSeen.get(f);
@@ -962,7 +962,7 @@ export const GeoOverlay = {
    * 無ければほかの重ねるものの系。押すとレイヤの名前を出す
    */
   sxfZone: null as { doc: CadDocument; zone: number | null } | null,
-  async drawSxf(i: GeoItem) {
+  async drawSxf(i: GeoItem) {   // 開いている SXF の図面を地図に描く
     const map = GeoOverlay.map, doc = GeoOverlay.cadDoc;
     const v = doc ? SxfGeo.view(doc) : null;
     if (!map || !doc || !v) return;

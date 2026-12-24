@@ -312,7 +312,7 @@ export const TreeMode = {
   current: 'folder',
   trees: null as Record<string, TreeDataNode[]> | null,   // 'folder' と 'group' のツリー
   hasGroups: false,
-  init() {
+  init() {   // 保存したツリーの並べ方を読んで当てる
     let m = null;
     try { m = localStorage.getItem(TreeMode.KEY); } catch {}
     // 【v0.96】既定を「分類」にした。電子成果品は要領・基準に沿った分類で
@@ -479,6 +479,6 @@ export const TreeMode = {
       if (g) g.hidden = !TreeMode.hasGroups;
     }
   },
-  toggle() { TreeMode.apply(TreeMode.current === 'group' ? 'folder' : 'group'); }
+  toggle() { TreeMode.apply(TreeMode.current === 'group' ? 'folder' : 'group'); }   // 分類の並びとフォルダーの並びを切り替える
 };
 FileOrder.onChange = () => TreeMode.reorder();   // 【追加 0.768】

@@ -203,7 +203,7 @@ export async function pptDocument(buf: ArrayBuffer | Uint8Array, password?: stri
   openedBy = token;
   return {
     res,
-    async svg(i: number, now = new Date()) {
+    async svg(i: number, now = new Date()) {   // i 番目のスライドの SVG
       if (openedBy !== token) { const r = await pptOpen(bytes, password); if (!r.ok) return null; openedBy = token; }
       return await pptSvg(0, i, now);
     },

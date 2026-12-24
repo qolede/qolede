@@ -44,7 +44,7 @@ export function layerColorLabel(c: { aciIndex?: number; toHex?: () => string } |
   return 'レイヤの色: ' + hex + (swap ? ' (この背景では' + swap + 'で描く)' : '');
 }
 const CadLayerSource = {
-  infos() {
+  infos() {   // 図面のレイヤの並び (名前・色の見本・表示しているか)
     const r = window.currentCadRenderer;
     if (!r) return [];
     // 【変更 0.937】見本は、ファイルのレイヤの色そのものではなく、今の背景で線を描く色で塗る (resolveDisplayColor と同じ補正)。
@@ -56,14 +56,14 @@ const CadLayerSource = {
       return { key: i.name, name: i.name, visible: i.visible, count: i.count, hex, tip: tip as string | null };
     });
   },
-  setVisible(key: string, on: boolean) { const r = window.currentCadRenderer; if (r) r.setLayerVisible(key, on); },
-  setAll(on: boolean, onlyKey?: string) {
+  setVisible(key: string, on: boolean) { const r = window.currentCadRenderer; if (r) r.setLayerVisible(key, on); },   // レイヤを出す・隠す
+  setAll(on: boolean, onlyKey?: string) {   // すべてのレイヤを出す・隠す
     const r = window.currentCadRenderer;
     if (!r) return;
     if (onlyKey !== undefined) r.setAllLayersVisible(false, onlyKey);
     else r.setAllLayersVisible(on);
   },
-  invert() {
+  invert() {   // レイヤの表示を逆にする
     const r = window.currentCadRenderer;
     if (!r) return;
     for (const i of r.layerInfo()) if (i.plottable) r.doc.ensureLayer(i.name).visible = !i.visible;   // 【変更 0.953】印刷しないレイヤは変えない (V-2)
@@ -73,7 +73,7 @@ const CadLayerSource = {
 /** 【追加 0.3343】図面の色・線種で絞る一覧 (formats/cad/cad-style-filter)。レイヤの一覧 (CadLayerSource) と同じ形 */
 function cadStyleSource(kind: StyleKind) {
   return {
-    infos() {
+    infos() {   // 色・線種などの並び (名前・見本・表示しているか)
       const r = window.currentCadRenderer;
       if (!r) return [];
       return r.styleInfo(kind).map(i => {
@@ -81,9 +81,9 @@ function cadStyleSource(kind: StyleKind) {
         return { key: i.key, name: i.name, visible: i.visible, count: i.count, hex, tip: hex ? '色: ' + i.name : null };
       });
     },
-    setVisible(key: string, on: boolean) { const r = window.currentCadRenderer; if (r) r.setStyleVisible(kind, key, on); },
-    setAll(on: boolean, onlyKey?: string) { const r = window.currentCadRenderer; if (r) r.setAllStyles(kind, on, onlyKey); },
-    invert() { const r = window.currentCadRenderer; if (r) r.invertStyles(kind); }
+    setVisible(key: string, on: boolean) { const r = window.currentCadRenderer; if (r) r.setStyleVisible(kind, key, on); },   // 1 つを出す・隠す
+    setAll(on: boolean, onlyKey?: string) { const r = window.currentCadRenderer; if (r) r.setAllStyles(kind, on, onlyKey); },   // すべてを出す・隠す
+    invert() { const r = window.currentCadRenderer; if (r) r.invertStyles(kind); }   // 表示を逆にする
   };
 }
 /** 【追加 0.3343】図面のときの欄の切り替え (レイヤ・色・線種) */
@@ -94,7 +94,7 @@ export const LayerPanel = {
   // 【変更 0.388】レイヤーの欄は使うときに引く
   get el() { return pageEl('overlay-layers'); },
   open: false,
-  init() {
+  init() {   // レイヤの欄の操作を用意する
     LayerPanel.el.addEventListener('click', LayerPanel._onClick);
     LayerPanel.el.addEventListener('change', LayerPanel._onChange);
     // 【追加 0.937】背景色を切り替えたら、開いている欄の見本を塗り直す (見本は今の背景で線を描く色なので)
@@ -106,19 +106,19 @@ export const LayerPanel = {
       if (e.key === 'Escape' && LayerPanel.open) { e.preventDefault(); e.stopPropagation(); LayerPanel.hide(); }
     });
   },
-  src() {
+  src() {   // レイヤの出どころ (CAD か SVG。無ければ null)
     if (currentViewKind() === 'cad' && !!window.currentCadRenderer && !!window.currentCadRenderer.doc) return LayerPanel.tab === 'layer' ? CadLayerSource : cadStyleSource(LayerPanel.tab);   // 【変更 0.3343】
     if (SvgLayers.active()) return SvgLayers;
     return null;
   },
-  available() {
+  available() {   // レイヤの欄を使えるか
     return !!LayerPanel.src() || LayerPanel.outline();
   },
   /** 【追加 0.1061】PDF のしおりを出すとき (PDF を出していて、しおりがある)。レイヤの欄とボタンを使い回す */
   outline() {
     return currentViewKind() === 'doc' && PdfOutline.available();
   },
-  toggle() {
+  toggle() {   // レイヤの欄を開く・閉じる
     if (!LayerPanel.available()) return;
     if (LayerPanel.open) { LayerPanel.hide(); return; }   // 【変更 0.903】閉じる側は hide に寄せる (フォーカスの戻しを 1 か所に。K1)
     LayerPanel.open = true;
@@ -266,7 +266,7 @@ export const LayerPanel = {
     if (!had || !LayerPanel.el) return;
     for (const b of Array.from(LayerPanel.el.querySelectorAll<HTMLElement>(sel))) if (b.dataset[key] === val) { b.focus(); return; }
   },
-  _onChange(e: Event) {
+  _onChange(e: Event) {   // レイヤの印を押したとき
     const item = (e.target as HTMLInputElement).closest<HTMLElement>('.lp-item');
     if (!item || (e.target as HTMLInputElement).type !== 'checkbox') return;
     const src = LayerPanel.src();
@@ -366,11 +366,11 @@ export const PageBar = {
       inp.blur();
     });
   },
-  inputTitle() {
+  inputTitle() {   // ページの番号の欄の説明を元に戻す
     const inp = document.getElementById('page-input');
     if (inp) inp.title = 'ページの番号を入れて Enter で移る (Esc で元に戻す)';
   },
-  attach(src: PageSource) {
+  attach(src: PageSource) {   // ページをめくる相手を替える
     PageBar.src = src;
     PageBar._built = null;   // 供給側が変わったら選択肢を作り直す
     PageBar.update();
@@ -437,7 +437,7 @@ export const PageBar = {
     s.go(s.index() + d);
     return true;
   },
-  hide() {
+  hide() {   // ページの操作盤を隠す
     PageBar.src = null;
     PageBar._built = null;
     if (PageBar.el) PageBar.el.classList.remove('show');

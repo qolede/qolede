@@ -62,13 +62,13 @@ const NS = 'http://www.w3.org/2000/svg';
 const K_MIN = 1e-9, K_MAX = 1e7;   // 拡大率の範囲 (1 m あたりの画素)。【追加 0.506】上の限りは、目盛りの間隔が座標の桁に埋もれないように
 const CG_DOTS = 5000;              // 【追加 0.506】座標点がこれより多いときは、1 点ごとの部品にせず 1 本の path で描く
 const GRID_MAX = LANDXML_GRID_LINES;              // 【追加 0.506】目盛りの線の数の上限
-const kids = (el: Element, name: string) => Array.from(el.children).filter(c => c.localName === name);
+const kids = (el: Element, name: string) => Array.from(el.children).filter(c => c.localName === name);   // 直下の子のうち name のもの
 const kid = (el: Element, name: string) => kids(el, name)[0] || null;
 // 【変更 0.4761】文書の全体から引くときは、要素を名前ごとに分けた表を文書ごとに 1 度だけ作って使い回す。
 //   0.4741 までは呼ぶたびに全部の要素を配列に写して名前で選んでいた (1 つの図で 10 回ほど。5.8 MB の LandXML の縮小画像で 0.08 秒)。
 //   選ばれる要素と順は同じ (localName が等しいもの・文書の順)。読み込んだ文書は書き換えない
 const byName = new WeakMap<Document, Map<string, Element[]>>();
-const all = (el: Element | Document, name: string): Element[] => {
+const all = (el: Element | Document, name: string): Element[] => {   // 子孫のうち name のもの (文書全体なら結果を覚える)
   if (el.nodeType !== 9) return Array.from(el.getElementsByTagName('*')).filter(c => c.localName === name);
   const doc = el as Document;
   let m = byName.get(doc);
@@ -79,8 +79,8 @@ const all = (el: Element | Document, name: string): Element[] => {
   }
   return (m.get(name) || []).slice();
 };
-const nums = (t: string | null | undefined) => (t || '').trim().split(/[\s,]+/).filter(Boolean).map(Number);
-const fin = (n: number) => typeof n === 'number' && Number.isFinite(n);
+const nums = (t: string | null | undefined) => (t || '').trim().split(/[\s,]+/).filter(Boolean).map(Number);   // 空白・カンマで区切った数の並び
+const fin = (n: number) => typeof n === 'number' && Number.isFinite(n);   // 有限の数か
 /**
  * 【追加 0.8501】座標・高さとして読める値か (有限で、大きさが LANDXML_COORD_ABS まで)。0.8491 までは 9e12 のような壊れた値の点 1 つで
  *   平面の範囲がその点まで伸びて図が白くなり、1e15 の高さ 1 つで面の色分けが 1 色になった。そうした点は読めない点 (NaN) と同じに扱う
@@ -98,14 +98,14 @@ const staText = (a: { eqs: StaEq[] }, s: number, d: number) => {
   return Math.abs(v - s) > 1e-9 ? fmt(v, d) + ' m (内部 ' + fmt(s, d) + ' m)' : fmt(s, d) + ' m';
 };
 const fmt = (n: number, d = 3) => (Math.abs(n) < 10 ** (-d) / 2 ? 0 : n).toLocaleString('ja-JP', { maximumFractionDigits: d, minimumFractionDigits: 0 });   // -0 は 0 と出す
-const el = (tag: string, attrs: Record<string, string | number>, parent?: Element, text?: string) => {
+const el = (tag: string, attrs: Record<string, string | number>, parent?: Element, text?: string) => {   // SVG の要素を作る (parent があればそこへ足す)
   const e = document.createElementNS(NS, tag);
   for (const k of Object.keys(attrs)) e.setAttribute(k, String(attrs[k]));
   if (text !== undefined) e.textContent = text;
   if (parent) parent.appendChild(e);
   return e;
 };
-const grow = (b: Box | null, x: number, y: number): Box => {
+const grow = (b: Box | null, x: number, y: number): Box => {   // 範囲 b を (x, y) を含むように広げる (null なら新しく作る)
   if (!b) return { x0: x, y0: y, x1: x, y1: y };
   if (x < b.x0) b.x0 = x;
   if (x > b.x1) b.x1 = x;
@@ -457,11 +457,11 @@ class Stage {
     svg.addEventListener('pointerup', up);
     svg.addEventListener('pointercancel', up);
   }
-  measure() {
+  measure() {   // 欄の大きさを測る (小さすぎるときは前のまま)
     const [w, h] = ViewTurn.boxOf(this.svg);   // 【変更 0.2221】横に倒した欄では、外枠の幅と高さが入れ替わる
     if (w > 20 && h > 20) { this.W = w; this.H = h; }
   }
-  toWorld(px: number, py: number): [number, number] {
+  toWorld(px: number, py: number): [number, number] {   // 画面の位置を図の座標にする
     return [this.cx + (px - this.W / 2) / this.k, this.cy + (py - this.H / 2) / this.k];
   }
   // 範囲 b が入るように合わせる (縦横の比は変えない)
@@ -474,15 +474,15 @@ class Stage {
     this.cy = (b.y0 + b.y1) / 2;
     this.apply();
   }
-  zoomAt(px: number, py: number, f: number) {
+  zoomAt(px: number, py: number, f: number) {   // 画面の位置 (px, py) を動かさずに f 倍に拡大する
     const [wx, wy] = this.toWorld(px, py);
     this.k = Math.min(K_MAX, Math.max(K_MIN, this.k * f));
     this.cx = wx - (px - this.W / 2) / this.k;
     this.cy = wy - (py - this.H / 2) / this.k;
     this.apply();
   }
-  zoomBy(f: number) { this.zoomAt(this.W / 2, this.H / 2, f); }
-  apply() {
+  zoomBy(f: number) { this.zoomAt(this.W / 2, this.H / 2, f); }   // 欄の真ん中で f 倍に拡大する
+  apply() {   // 今の位置と倍率を SVG に当てる
     const w = this.W / this.k, h = this.H / this.k;
     this.svg.setAttribute('viewBox', [this.cx - w / 2, this.cy - h / 2, w, h].join(' '));
     this.svg.style.setProperty('--ld-px', String(1 / this.k));   // 1 画素の長さ (世界の単位)。文字の縁取り (.ld-lab) の太さに使う
@@ -492,7 +492,7 @@ class Stage {
   }
   // 見えている範囲 (世界の座標)
   view(): Box { const w = this.W / this.k / 2, h = this.H / this.k / 2; return { x0: this.cx - w, x1: this.cx + w, y0: this.cy - h, y1: this.cy + h }; }
-  dispose() {
+  dispose() {   // SVG と大きさの見張りを片付ける
     this.ro.disconnect();
     this.svg.remove();
   }
@@ -509,7 +509,7 @@ class Chunks<T extends Float64Array | Uint32Array> {
   private make: (n: number) => T;
   private size: number;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
   constructor(make: (n: number) => T, size: number) { this.make = make; this.size = size; this.cur = make(size); this.list.push(this.cur); }
-  push(v: number) {
+  push(v: number) {   // 数を 1 つ足す (塊が一杯なら次の塊を作る)
     if (this.at === this.size) { this.cur = this.make(this.size); this.list.push(this.cur); this.at = 0; }
     this.cur[this.at++] = v;
     this.n++;
@@ -525,7 +525,7 @@ class Chunks<T extends Float64Array | Uint32Array> {
     }
     this.n += v.length;
   }
-  get(i: number): number { return this.list[Math.floor(i / this.size)][i % this.size]; }
+  get(i: number): number { return this.list[Math.floor(i / this.size)][i % this.size]; }   // i 番目の数
 }
 // 【変更 0.9391】番号の表 (ids) は部品の中に持つ (0.8521 までは Map)
 interface RawTin { pts: Chunks<Float64Array>; faces: Chunks<Uint32Array>; n: number; skipped: number; name?: string; nF?: number }   // 【追加 0.9501】nF = F の要素の数 (見えない三角形も。縮小画像が三角形を描くかの判定)
@@ -1035,7 +1035,7 @@ export const LandXmlDraw = {
       LandXmlDraw.message(host, '図にできません', failReason(e));
     }
   },
-  stopStage() {
+  stopStage() {   // 平面図・3D・地図の表示を片付ける
     if (LandXmlDraw.gl3) { LandXmlDraw.gl3.dispose(); LandXmlDraw.gl3 = null; }
     if (LandXmlDraw.mapo) { LandXmlDraw.mapo.dispose(); LandXmlDraw.mapo = null; }
     if (LandXmlDraw.gl) { LandXmlDraw.gl.dispose(); LandXmlDraw.gl = null; }
@@ -1154,13 +1154,13 @@ export const LandXmlDraw = {
   keepView: null as { cx: number; cy: number; k: number } | null,
   mapBase: 'std' as 'std' | 'photo',
   mapAlpha: 0.6,
-  fit() {
+  fit() {   // 全体が入る大きさに合わせる
     if (LandXmlDraw.gl3) { LandXmlDraw.gl3.fit(); return; }
     if (LandXmlDraw.mapo) { LandXmlDraw.mapo.fit(); return; }
     const st = LandXmlDraw.stage;
     if (st) { st.fit(LandXmlDraw.fitBox); }
   },
-  zoomBy(f: number) {
+  zoomBy(f: number) {   // f 倍に拡大する
     if (LandXmlDraw.gl3) { LandXmlDraw.gl3.zoomBy(f); return; }
     if (LandXmlDraw.mapo) { LandXmlDraw.mapo.zoomBy(f); return; }
     if (LandXmlDraw.stage) LandXmlDraw.stage.zoomBy(f);
@@ -1416,7 +1416,7 @@ export const LandXmlDraw = {
     st.readout = (wx, wy) => '中心から ' + fmt(wx, 2) + ' m ・ 標高 ' + fmt(-wy / vx, 3) + ' m';
     info.textContent = (cur.name || '測点') + ' (' + staText(a, cur.sta, 3) + ') ・ ' + (LandXmlDraw.sectAt + 1) + ' / ' + ss.length;
   },
-  dispose() {
+  dispose() {   // LandXML の表示を片付ける
     LandXmlDraw.gen++;   // 読み込み中の大きなファイルは、ここで止める
     LandXmlDraw.stopStage();
     if (LandXmlDraw.host) LandXmlDraw.host.classList.remove('md-map');

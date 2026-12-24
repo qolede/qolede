@@ -20,7 +20,7 @@ import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241
 
 interface DocJsRender { html: string; css: string; layoutPages?: { width: number; height: number; html: string }[]; warnings: unknown[] }
 interface DocJs {
-  parseMsDoc(b: ArrayBuffer, o?: object): { meta?: { counts?: { paragraphs?: number } } };
+  parseMsDoc(b: ArrayBuffer, o?: object): { meta?: { counts?: { paragraphs?: number } } };   // 古い Word を読む
   renderMsDoc(p: unknown, o?: object): DocJsRender;
 }
 const unpack = unpackGzipBase64;   // 【変更 0.1562】common/base64 の 1 つを使う (0.1561 まではここに同じ 1 行を持っていた)
@@ -58,7 +58,7 @@ export const DocFallback = {
     let ro: ResizeObserver | null = null;
     return {
       kind: 'word', format: 'doc', info: info || {}, pages: 1, lib: 'docjs',
-      async render(box: HTMLElement) {
+      async render(box: HTMLElement) {   // 文書を枠 (iframe) の中に出す
         const sec = document.createElement('section');
         sec.className = 'ofd-page oc-doc-frame';
         sec.style.width = width + 'px';
@@ -79,7 +79,7 @@ export const DocFallback = {
         const d = f.contentDocument;
         if (d?.body && typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(fit); ro.observe(d.body); }
       },
-      destroy() {
+      destroy() {   // 枠と見張りを片付ける
         if (ro) ro.disconnect();
         if (frame) { frame.srcdoc = ''; frame.remove(); frame = null; }
       },

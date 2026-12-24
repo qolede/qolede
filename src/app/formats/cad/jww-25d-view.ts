@@ -71,13 +71,13 @@ export class Jww25dGl extends Gl3d {
     }
     this.home();
   }
-  override get ok() { return super.ok && !!this.progL; }
+  override get ok() { return super.ok && !!this.progL; }   // 描く用意ができているか (線を描く部品も)
   /** Jw_cad のアイソメ図と同じ向き (南西から、真上から 35.26°) */
   iso() { this.yaw = -Math.PI / 4; this.pitch = Math.atan(1 / Math.SQRT2); this.schedule(); }
   /** 全体が入る大きさで、南西の斜め上から */
   home() { this.fit(); this.dist = this.radius * 1.9; this.iso(); }
   protected override bgColor() { return [1, 1, 1]; }   // Jw_cad と同じ白 (線の色は印刷向けの色で、黒が多い)
-  override draw() {
+  override draw() {   // 2.5D の形を描く
     const gl = this.gl, prog = this.progL;
     if (!gl || !prog) return;
     const dpr = window.devicePixelRatio || 1;
@@ -97,7 +97,7 @@ export class Jww25dGl extends Gl3d {
     for (const b of this.bufs) if (this.shown.has(b.name)) { gl.bindVertexArray(b.vao); gl.drawArrays(gl.LINES, 0, b.n); }
     gl.bindVertexArray(null);
   }
-  override dispose() {
+  override dispose() {   // WebGL の物を放す
     const gl = this.gl;
     if (gl) {
       for (const b of this.bufs) { gl.deleteBuffer(b.vb); gl.deleteBuffer(b.cb); gl.deleteVertexArray(b.vao); }
@@ -120,7 +120,7 @@ export const Jww25dView = {
     if (d && d.layers.length) Jww25dView.st = { d, open: false, gl: null, hidden: [], key: null };
     Jww25dView.sync();
   },
-  sync() {
+  sync() {   // 2.5D のボタンを今の図面に合わせる
     const b = document.getElementById('tb-jww25d');
     if (!b) return;
     const st = Jww25dView.st;
@@ -184,7 +184,7 @@ export const Jww25dView = {
       (d.skipped ? ' ・ 描けない書き方 ' + n(d.skipped) + ' 個 (管・球・螺旋など。例: ' + d.skippedSamples.slice(0, 3).map(s => '「' + s + '」').join('') + ')' : '') +
       ' ・ 隠れた線も描いています ・ ドラッグで回す、Shift+ドラッグで動かす、ホイールで拡大縮小';
   },
-  close() {
+  close() {   // 2.5D の表示を閉じる
     const st = Jww25dView.st;
     if (!st || !st.open) return;
     st.open = false;

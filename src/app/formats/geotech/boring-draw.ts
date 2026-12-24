@@ -135,21 +135,21 @@ export const BoringDraw = {
     if (!m.layers.length) notes.push('地層 (工学的地質区分名現場土質名) が入っていません');
     return notes;
   },
-  redraw() {
+  redraw() {   // 柱状図を描き直す
     const m = BoringDraw.model, s = BoringDraw.scroll;
     if (!m || !s) return;
     s.textContent = '';
     s.appendChild(buildSvg(m, BoringDraw.ppm));
   },
-  zoomBy(f: number) {
+  zoomBy(f: number) {   // 1 m あたりの高さを f 倍にする
     BoringDraw.ppm = Math.max(PPM_MIN, Math.min(PPM_MAX, BoringDraw.ppm * f));
     BoringDraw.redraw();
   },
-  fit() {
+  fit() {   // 1 m あたりの高さを元に戻す
     BoringDraw.ppm = PPM_DEF;
     BoringDraw.redraw();
   },
-  dispose() {
+  dispose() {   // 柱状図を片付ける
     if (BoringDraw.host) BoringDraw.host.classList.remove('md-map');
     BoringDraw.host = null;
     BoringDraw.scroll = null;

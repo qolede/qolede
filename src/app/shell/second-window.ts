@@ -33,11 +33,11 @@ export const SecondWindow = {
   url: '',            // 別の窓に出している写真・PDF の Blob の URL (替えたら放す)
   shownIdx: -1,
   view: { s: 1, x: 0, y: 0 },
-  isOpen() { return !!SecondWindow.win && !SecondWindow.win.closed; },
-  doc() { return SecondWindow.isOpen() ? SecondWindow.win!.document : null; },
-  follow() { const c = SecondWindow.doc()?.getElementById('sw-follow') as HTMLInputElement | null; return !c || c.checked; },
-  toggle() { if (SecondWindow.isOpen()) SecondWindow.close(); else SecondWindow.open(); },
-  open() {
+  isOpen() { return !!SecondWindow.win && !SecondWindow.win.closed; },   // 別の窓が開いているか
+  doc() { return SecondWindow.isOpen() ? SecondWindow.win!.document : null; },   // 別の窓の文書 (閉じていれば null)
+  follow() { const c = SecondWindow.doc()?.getElementById('sw-follow') as HTMLInputElement | null; return !c || c.checked; },   // 選んだファイルを追うか
+  toggle() { if (SecondWindow.isOpen()) SecondWindow.close(); else SecondWindow.open(); },   // 別の窓を開く・閉じる
+  open() {   // 別の窓を開く
     if (SecondWindow.isOpen()) { SecondWindow.win!.focus(); SecondWindow.show(true); return; }
     const w = window.open('', 'qolede-second', 'popup,width=960,height=720');
     if (!w) { showToast('別の窓を開けませんでした (ポップアップを止める設定を確かめてください)', 'warning'); return; }
@@ -46,15 +46,15 @@ export const SecondWindow = {
     SecondWindow.show(true);
     SecondWindow.sync();
   },
-  close() {
+  close() {   // 別の窓を閉じる
     const w = SecondWindow.win;
     SecondWindow.win = null;
     if (w && !w.closed) { try { w.close(); } catch (e) { ignored('閉じられない窓はそのまま', e); } }
     SecondWindow.drop();
     SecondWindow.sync();
   },
-  drop() { if (SecondWindow.url) { URL.revokeObjectURL(SecondWindow.url); SecondWindow.url = ''; } SecondWindow.shownIdx = -1; },
-  sync() {
+  drop() { if (SecondWindow.url) { URL.revokeObjectURL(SecondWindow.url); SecondWindow.url = ''; } SecondWindow.shownIdx = -1; },   // 出している物の URL を放す
+  sync() {   // ツールバーのボタンの見た目を開閉に合わせる
     const b = document.getElementById('tb-second');
     if (b) { b.setAttribute('aria-pressed', SecondWindow.isOpen() ? 'true' : 'false'); b.classList.toggle('active', SecondWindow.isOpen()); }
   },
@@ -85,7 +85,7 @@ export const SecondWindow = {
     w.addEventListener('resize', () => SecondWindow.fit());
     w.addEventListener('pagehide', () => { if (SecondWindow.win === w) { SecondWindow.win = null; SecondWindow.drop(); SecondWindow.sync(); } });
   },
-  step(dir: number) {
+  step(dir: number) {   // 前・次のファイルへ移る
     NavHold.key(dir, false);
   },
   /** 今のファイルを別の窓に出す。force でないとき (選び直したとき) は「追う」が入っていて、写真か PDF のときだけ替える */
@@ -137,16 +137,16 @@ export const SecondWindow = {
       body.replaceChildren(im);
     }, 'image/jpeg', 0.92);
   },
-  message(d: Document, t: string) {
+  message(d: Document, t: string) {   // 別の窓に知らせの字を出す
     const m = d.createElement('div'); m.id = 'sw-msg'; m.textContent = t;
     const body = d.getElementById('sw-body')!;
     body.querySelector('#sw-msg')?.remove();
     if (body.querySelector('img, iframe')) { m.style.background = 'rgba(0,0,0,.6)'; m.style.inset = 'auto 0 0 0'; m.style.padding = '8px'; setTimeout(() => m.remove(), 2500); }
     body.appendChild(m);
   },
-  img() { return SecondWindow.doc()?.querySelector('#sw-body img') as HTMLImageElement | null; },
-  apply() { const im = SecondWindow.img(); if (im) im.style.transform = 'translate(' + SecondWindow.view.x + 'px,' + SecondWindow.view.y + 'px) scale(' + SecondWindow.view.s + ')'; },
-  fit() {
+  img() { return SecondWindow.doc()?.querySelector('#sw-body img') as HTMLImageElement | null; },   // 別の窓の写真
+  apply() { const im = SecondWindow.img(); if (im) im.style.transform = 'translate(' + SecondWindow.view.x + 'px,' + SecondWindow.view.y + 'px) scale(' + SecondWindow.view.s + ')'; },   // 位置と倍率を写真に当てる
+  fit() {   // 写真を窓に合わせる
     const im = SecondWindow.img(), body = SecondWindow.doc()?.getElementById('sw-body');
     if (!im || !body || !im.naturalWidth) return;
     const W = body.clientWidth, H = body.clientHeight;
@@ -175,7 +175,7 @@ export const SecondWindow = {
   },
   /** 成果品を閉じたとき */
   reset() { SecondWindow.close(); },
-  init() {
+  init() {   // ボタンの操作を用意し、元の窓を閉じたら別の窓も閉じる
     document.getElementById('tb-second')?.addEventListener('click', () => SecondWindow.toggle());
     window.addEventListener('pagehide', () => SecondWindow.close());
   }

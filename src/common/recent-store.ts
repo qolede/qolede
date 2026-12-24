@@ -137,7 +137,7 @@ export const RecentStore = {
       r.onsuccess = () => { const e = r.result as RecentEntry | undefined; if (e) { e.gone = true; s.put(e); } };
     }));
   },
-  async remove(id: string): Promise<void> { await serial(() => tx('readwrite', s => { s.delete(id); })); },
+  async remove(id: string): Promise<void> { await serial(() => tx('readwrite', s => { s.delete(id); })); },   // 覚えたもの 1 つを消す
   /** 全部消す (「履歴を消す」・⚙ でオフにしたとき・「すべて初期値に戻す」) */
   async clear(): Promise<void> {
     try { await serial(() => tx('readwrite', s => { s.clear(); })); } catch { /* 開けない保存先には消すものも無い */ }

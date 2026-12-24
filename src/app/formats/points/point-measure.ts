@@ -14,8 +14,8 @@ export const MEASURE_POINTS: Record<MeasureKind, number> = { point: 1, dist: 2, 
 export const MEASURE_MIN: Record<MeasureKind, number> = { point: 1, dist: 2, angle: 3, area: 3, line: 2 };
 
 type V3 = number[];
-const sub = (a: V3, b: V3) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const len = (v: V3) => Math.hypot(v[0], v[1], v[2]);
+const sub = (a: V3, b: V3) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];   // ベクトルの差
+const len = (v: V3) => Math.hypot(v[0], v[1], v[2]);   // ベクトルの長さ
 
 export interface DistResult { slope: number; horiz: number; dz: number; grade: number | null }
 /** 2 点の斜距離・水平距離・高低差 (b − a)・勾配 (高低差 / 水平。水平が 0 なら null) */

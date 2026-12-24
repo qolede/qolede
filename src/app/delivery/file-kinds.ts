@@ -174,7 +174,7 @@ export const Icons = {
   // 【追加 0.213】表示の回転 (左へ・右へ)。kindOf() は返さないので、ファイルの種類とは混ざらない
   ROT: '<path d="M3.2 9.2a5 5 0 1 0 1.5-4.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>' +
     '<path d="M4.4 1.8v3.2h3.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>',
-  html(kind: string, label?: string) {
+  html(kind: string, label?: string) {   // 絵の印の HTML
     if (kind === 'rotl' || kind === 'rotr') {
       return '<span class="qi qi-' + kind + '"' + (label ? ' role="img" aria-label="' + label + '"' : ' aria-hidden="true"') +
         '><svg viewBox="0 0 16 16" focusable="false"' + (kind === 'rotr' ? ' style="transform:scaleX(-1)"' : '') + '>' + Icons.ROT + '</svg></span>';

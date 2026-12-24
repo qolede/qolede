@@ -30,7 +30,7 @@ export function acisReveal(s: string) {
   return o;
 }
 
-const ascii = (u: Uint8Array, a: number, n: number) => { let s = ''; for (let i = 0; i < n && a + i < u.length; i++) s += String.fromCharCode(u[a + i]); return s; };
+const ascii = (u: Uint8Array, a: number, n: number) => { let s = ''; for (let i = 0; i < n && a + i < u.length; i++) s += String.fromCharCode(u[a + i]); return s; };   // 位置 a から n バイトを字にする
 
 /** バイト列が SAB (バイナリ) か */
 export function isSab(u: Uint8Array) {

@@ -40,8 +40,8 @@ export const BigFile = {
   ok: { cad: new Set(), tiff: new Set(), office: new Set() } as Record<BigKind, Set<string>>,
   /** 「開く」を押したファイルの中身。FileRec の無い所 (TIFF の復号の入口など) で上限を引く */
   blobs: bigOpened,
-  soft(kind: BigKind): number { return SPEC[kind].soft; },
-  hard(kind: BigKind): number { return SPEC[kind].hard; },
+  soft(kind: BigKind): number { return SPEC[kind].soft; },   // ふだんの上限 (これを超えれば確かめる)
+  hard(kind: BigKind): number { return SPEC[kind].hard; },   // 読める上限
   /** 大きさの確かめが要るか。【変更 0.3961】ふだんの上限を超え読める上限 (hard) までのものは、メモリーの少ない PC でなければ確かめずに
    *  「開く」を押したものとして覚え (autoOpen)、false を返す。hard を超えるもの・メモリーの少ない PC は true (ask が理由か「開く」を出す) */
   needsAsk(kind: BigKind, fd: FileRec, size: number): boolean {

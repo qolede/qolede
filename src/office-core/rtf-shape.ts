@@ -41,7 +41,7 @@ export interface RtfShapeCtx {
   img: DocImg | null;
 }
 
-const num = (p: Record<string, string>, k: string, d: number) => {
+const num = (p: Record<string, string>, k: string, d: number) => {   // 図形の値 k の数 (無ければ d)
   const v = p[k];
   if (v === undefined || v === '') return d;
   const n = parseInt(v, 10);

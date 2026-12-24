@@ -61,4 +61,4 @@ export function odfLenPx(s: string | null | undefined): number | null {
     default: return v * 96 / 72;
   }
 }
-export const pxToPt = (px: number) => px * 72 / 96;
+export const pxToPt = (px: number) => px * 72 / 96;   // 画素を pt にする

@@ -21,7 +21,7 @@ export const Svgz = {
   // 一覧の縮小画像・関連の帯・信憑性確認は覚えずに展開する (toSvg の第 2 引数を false にする)。
   cache: new Map<Blob, Promise<File>>(),
   CACHE_MAX: 3,
-  isName(name: string | null | undefined) {
+  isName(name: string | null | undefined) {   // .svgz の名前か
     return /\.svgz$/i.test(String(name || ''));
   },
   // 【追加 0.901】<img> に渡す SVG の Blob に、種類 (image/svg+xml) を付ける (0.877 のレビューの S2)。
@@ -32,7 +32,7 @@ export const Svgz = {
   typed<T extends Blob>(file: T, name: string | null | undefined): T | Blob {
     return /\.svg$/i.test(String(name || '')) && file.type !== 'image/svg+xml' ? file.slice(0, file.size, 'image/svg+xml') : file;
   },
-  isGzip(u8: Uint8Array | null | undefined) {
+  isGzip(u8: Uint8Array | null | undefined) {   // gzip の始まりか
     return !!u8 && u8.length >= 2 && u8[0] === 0x1F && u8[1] === 0x8B;
   },
   // 【追加 0.279】ファイルの先頭が gzip の印か (拡張子が .svg の gzip を見分ける。コードレビュー_0277 の R3)
@@ -130,7 +130,7 @@ export const SvgParse = {
   /** 【追加 0.8331】下見の文書: 長い値を空にした文字 (skimText) を解析したもの。要素の並び・名前空間・短い属性 (id など)・XML として読めるかは
    *  本当の文書と同じ (長い値の中身だけが違う)。短くするものが無ければ本当の文書。レイヤの欄と信憑性確認は、まずこれで足りるかを見る */
   lastSkim: null as { file: Blob; text: string; doc: Document } | null,
-  skim(file: Blob | null, text: string): Document {
+  skim(file: Blob | null, text: string): Document {   // 下見の文書を作る (直前のものは使い回す)
     const l = SvgParse.last, k = SvgParse.lastSkim;
     if (file && l && l.file === file && l.text === text) return l.doc;
     if (file && k && k.file === file && k.text === text) return k.doc;
@@ -166,5 +166,5 @@ export const SvgParse = {
       return out + text.slice(at);
     });
   },
-  clear() { SvgParse.last = null; SvgParse.lastSkim = null; },
+  clear() { SvgParse.last = null; SvgParse.lastSkim = null; },   // 覚えた文書を捨てる
 };

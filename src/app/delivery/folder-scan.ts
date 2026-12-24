@@ -42,9 +42,9 @@ export const folderBtn = document.getElementById('folder-btn') as HTMLButtonElem
 export const ScanProgress = {
   files: 0, folders: 0, t0: 0, last: 0, path: '',
   failed: [] as string[],   // 【追加 0.693】読めなかったファイルのパス (0.653 のレビューの X22)
-  start() { LoadCancel.begin(); ScanProgress.failed = []; ScanProgress.files = 0; ScanProgress.folders = 0; ScanProgress.t0 = performance.now(); ScanProgress.last = 0; ScanProgress.path = ''; ScanProgress.show(true); },
-  counts() { return 'ファイル ' + ScanProgress.files.toLocaleString('ja-JP') + ' 件・フォルダ ' + ScanProgress.folders.toLocaleString('ja-JP') + ' 件'; },
-  show(force: boolean) {
+  start() { LoadCancel.begin(); ScanProgress.failed = []; ScanProgress.files = 0; ScanProgress.folders = 0; ScanProgress.t0 = performance.now(); ScanProgress.last = 0; ScanProgress.path = ''; ScanProgress.show(true); },   // フォルダーの読み始め (数を 0 に戻す)
+  counts() { return 'ファイル ' + ScanProgress.files.toLocaleString('ja-JP') + ' 件・フォルダ ' + ScanProgress.folders.toLocaleString('ja-JP') + ' 件'; },   // 読んだファイルとフォルダーの数の字
+  show(force: boolean) {   // 読んでいる途中の知らせを書き直す
     const now = performance.now();
     if (!force && now - ScanProgress.last < 150) return;   // 書き換えは 0.15 秒に 1 回まで
     ScanProgress.last = now;
@@ -79,7 +79,7 @@ const LOAD_CANCEL_AFTER_MS = 3000;
 export const LoadCancel = {
   active: false, requested: false, timer: 0 as ReturnType<typeof setTimeout> | 0,
   btn: null as HTMLButtonElement | null,
-  button(): HTMLButtonElement {
+  button(): HTMLButtonElement {   // 中止のボタン (初めて使うときに作る)
     if (LoadCancel.btn) return LoadCancel.btn;
     const b = document.createElement('button');
     b.type = 'button';
@@ -160,7 +160,7 @@ class OpenQueue {
   path: string;
   files: ScanFile[];   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
   constructor(path: string, files: ScanFile[]) { this.path = path; this.files = files;}
-  push(name: string, open: () => Promise<ScanFile>) {
+  push(name: string, open: () => Promise<ScanFile>) {   // ファイルを開き始めて列に足す (待ちが多ければ古いものを先に受け取る)
     let p: Promise<ScanFile | { failed: unknown }>;
     try { p = open().catch(e => ({ failed: e })); } catch (e) { p = Promise.resolve({ failed: e }); }
     this.pending.push({ name, p });
@@ -976,7 +976,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   setTimeout(() => {
     InspectStore.load();        // 【追加 0.1063】この成果品の検査の印 (ツリーの印に使うので、ツリーを描く前に)
     TreeMode.init();            // 【v0.95】保存されたモードでツリーを描画
-    TreeAuth.start();
+    TreeAuth.start();   // 【追加 0.219】ツリーの検証の印
     void FormatSummary.start();   // 【追加 0.867】形式の集計 (手の空いたときに進める)
     void SpecCheck.start(filesArray);   // 【追加 0.963】簡易整合確認 (管理ファイルを含む全ファイル)
     // 【追加 0.861】読めなかったファイルを、読み取り結果の一覧に名前で出す (0.693 までは件数だけ)
@@ -984,7 +984,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     for (const p of ScanProgress.failed) {
       if (p.endsWith('/')) ReadLog.put(p, p.slice(0, -1).split('/').pop() + '/', null, 'scan', ['フォルダの中身を読めなかった (読む権限が無い・途中で消えたなど)。この下のファイルは一覧に出ていない'], true);
       else ReadLog.put(p, p.split('/').pop() || p, null, 'scan', ['フォルダの読み込みで読めなかった (使用中・途中で消えたなど)'], true);
-    }           // 【追加 0.219】ツリーの検証の印
+    }
     // 【追加 0.5061】管理ファイルとして読めなかった XML も、読み取り結果の一覧に名前と理由で載せる (93 回目のレビュー S2)。0.5021 で知らせを 1 つに
     //   まとめ (名前は 3 つまで)、0.5001 までも知らせは 4 秒で消えたので、どの XML が読めなかったかを後から確かめる所が無かった
     if (xmlFailedLog.length) {

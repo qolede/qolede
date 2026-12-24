@@ -8,7 +8,7 @@ import type { FileRec } from '../../base/file-rec';
 export const BigCad = {
   /** 「開く」を押したファイル (BigFile の図面の分と同じもの) */
   ok: BigFile.ok.cad,
-  needsAsk(fd: FileRec, size: number): boolean { return BigFile.needsAsk('cad', fd, size); },
-  maxBytes(fd: FileRec): number { return BigFile.maxBytes('cad', fd); },
-  ask(fd: FileRec, size: number) { BigFile.ask('cad', fd, size); },
+  needsAsk(fd: FileRec, size: number): boolean { return BigFile.needsAsk('cad', fd, size); },   // 大きいので確かめが要るか
+  maxBytes(fd: FileRec): number { return BigFile.maxBytes('cad', fd); },   // 読む大きさの上限
+  ask(fd: FileRec, size: number) { BigFile.ask('cad', fd, size); },   // 開くかを確かめる欄を出す
 };

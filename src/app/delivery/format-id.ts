@@ -70,14 +70,14 @@ const KINDS: Record<string, { label: string; ext: string; exts: string[]; cont?:
   zip: { label: 'ZIP 書庫', ext: 'zip', exts: ['zip', 'sfz', 'p2z', 'kmz', 'dwfx', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'ott', 'ots', 'vsdx'], cont: true }
 };
 
-const ascii = (u8: Uint8Array, from: number, len: number) => {
+const ascii = (u8: Uint8Array, from: number, len: number) => {   // from から len バイトを字にする
   let s = '';
   for (let i = from; i < from + len && i < u8.length; i++) s += String.fromCharCode(u8[i]);
   return s;
 };
 // リトルエンディアンの 2・4 バイトの数 (4 バイトは符号なし)
 const le16 = (u8: Uint8Array, o: number) => u8[o] | (u8[o + 1] << 8);
-const le32 = (u8: Uint8Array, o: number) => (u8[o] | (u8[o + 1] << 8) | (u8[o + 2] << 16)) + u8[o + 3] * 0x1000000;
+const le32 = (u8: Uint8Array, o: number) => (u8[o] | (u8[o + 1] << 8) | (u8[o + 2] << 16)) + u8[o + 3] * 0x1000000;   // 位置 o の 32 ビット整数
 
 export const FormatId = {
   cache: new WeakMap<Blob, FormatResult | null>(),
@@ -189,7 +189,7 @@ export const FormatId = {
   //   1 件 3 回) で合わせて 0.12 秒ほど。同じ拡張子が 2 つの行にあれば、今までどおり先の行
   _rows: null as Map<string, (typeof QD_FORMATS)[number]['rows'][number]> | null,
   _rowsOf: null as unknown,   // 表を作った元の一覧 (一覧が替われば作り直す)
-  row(ext: string) {
+  row(ext: string) {   // 拡張子に当たる形式の行 (無ければ null)
     try {
       if (!FormatId._rows || FormatId._rowsOf !== QD_FORMATS) {
         const m = new Map<string, (typeof QD_FORMATS)[number]['rows'][number]>();

@@ -157,7 +157,7 @@ const TouchUi_ = {
     if (k === 'text') return 'text';
     return null;
   },
-  toggleMode() {
+  toggleMode() {   // 操作のモード (動かす・選ぶ) を替える
     const k = TouchUi.modeKind();
     if (!k) return;
     ViewMode.set(ViewMode.of(k) === 'draw' ? 'doc' : 'draw');
@@ -203,7 +203,7 @@ const TouchUi_ = {
     const tt = document.getElementById('text-tools');
     if (tt) new MutationObserver(() => TouchUi.updateTextBtn()).observe(tt, { attributes: true, subtree: true, attributeFilter: ['hidden', 'aria-pressed'] });
   },
-  updateTextBtn() {
+  updateTextBtn() {   // 文字の操作のボタンを今の表示に合わせる
     const t = document.getElementById('dock-text');
     const tools = document.getElementById('text-tools');
     if (!t || !tools) return;
@@ -312,7 +312,7 @@ const TouchUi_ = {
     window.addEventListener('resize', schedule);
     layout(); TouchUi.refresh();
   },
-  visibleControl(el: HTMLElement | null) {
+  visibleControl(el: HTMLElement | null) {   // 画面に見えていて使える部品か
     if (!el || el.hidden || !el.getClientRects().length) return false;
     if (el.closest('#sidebar') && (document.body.classList.contains('tree-hidden') ||
         (document.body.classList.contains('tree-drawer') && !document.body.classList.contains('tree-open')))) return false;
@@ -355,7 +355,7 @@ const TouchUi_ = {
       if (e.relatedTarget && !pop.contains(e.relatedTarget as Node) && e.relatedTarget !== trigger) close();
     });
   },
-  openSearch() {
+  openSearch() {   // 検索の欄を開いて字を打てるようにする
     if (TouchUi.drawer) TouchUi.setDrawerOpen(true);
     else if (document.body.classList.contains('tree-hidden')) TouchUi.toggleTree();
     pageEl('tb-search').focus();
@@ -815,7 +815,7 @@ const TouchUi_ = {
     }
     pop.appendChild(r);   // 分類の見出しより後ろ (いつも下端) に置く
   },
-  filterSettings(q: string) {
+  filterSettings(q: string) {   // 設定の項目を字で絞る
     const pop = pageEl('settings-pop');
     const v = normQuery(q);   // 【変更 0.1321】全角の「ＰＤＦ」「ｊｗｗ」でも当たるように (R2)
     pop.classList.toggle('set-searching', !!v);   // 【追加 0.979】探している間は「詳しい設定」も畳まない
@@ -1731,7 +1731,7 @@ const TouchUi_ = {
         pageEl('workspace').contains(to) && !pageEl('sidebar').contains(to)) TouchUi.setDrawerOpen(false);
     });
   },
-  toggleTree() {
+  toggleTree() {   // ツリーを出す・隠す
     if (TouchUi.drawer) { TouchUi.setDrawerOpen(!document.body.classList.contains('tree-open')); return; }
     const hidden = !document.body.classList.contains('tree-hidden');
     document.body.classList.toggle('tree-hidden', hidden);
@@ -1748,7 +1748,7 @@ const TouchUi_ = {
     document.body.classList.toggle('tree-open', !!open);
     TouchUi.syncTreeButton();
   },
-  syncTreeButton() {
+  syncTreeButton() {   // ツリーのボタンの見た目を開閉に合わせる
     const b = document.getElementById('tb-tree');
     if (!b) return;
     const shown = TouchUi.drawer ? document.body.classList.contains('tree-open')
@@ -1804,7 +1804,7 @@ const TouchUi_ = {
   // ダブルクリック・ダブルタップでツリーを畳む / 戻す。
   // 【追加 0.462】ツリーの幅を覚えて、次に開いたときに戻す (操作性の改善案_0418 の 6-D。0.461 までは読み直すと戻った)
   WIDTH_KEY: 'edeliv-viewer-tree-width',
-  saveTreeWidth() {
+  saveTreeWidth() {   // ツリーの幅を保存する
     const w = pageEl('sidebar').offsetWidth;
     if (w >= 160) { try { localStorage.setItem(TouchUi.WIDTH_KEY, String(w)); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); } }
   },

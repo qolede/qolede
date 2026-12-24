@@ -41,10 +41,10 @@ const jv = (v: Raw): Raw => {
   return v;
 };
 const MODES = ['ATTRIBUTES', 'TRIANGLES', 'INDICES'];
-const json = <T>(k: KernelsExports): T => JSON.parse(new TextDecoder().decode(takeResult(k))) as T;
-const corrupt = () => new MeshError('corrupt', 'glTF の JSON の作りが読めません (思っていたのと違う種類の値があります)');
+const json = <T>(k: KernelsExports): T => JSON.parse(new TextDecoder().decode(takeResult(k))) as T;   // 部品の答えの JSON
+const corrupt = () => new MeshError('corrupt', 'glTF の JSON の作りが読めません (思っていたのと違う種類の値があります)');   // glTF の作りが読めないときの誤り
 type Err = { e?: ['m', string, string] | ['t'] };
-const fail = (r: Err): never => { const e = r.e!; throw e[0] === 't' ? corrupt() : new MeshError(e[1] as never, e[2]); };
+const fail = (r: Err): never => { const e = r.e!; throw e[0] === 't' ? corrupt() : new MeshError(e[1] as never, e[2]); };   // 部品の誤りを投げる
 
 /** 【変更 0.1168】externals: 別のファイルのデータ (.bin)。uri (decodeURIComponent した名前) → 中身。Qolede が同じフォルダから探して渡す */
 export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externals?: Record<string, Uint8Array> | null): Promise<MeshResult> {

@@ -6,10 +6,10 @@
 // 線の作り (3D の太い線 formats/ifc/gl-lines と 2D の図面のかけら) は、要る物が違うので分けたまま
 // =================================================================================================
 export type Vec3 = [number, number, number];
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const norm = (a: Vec3): Vec3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
-const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];   // ベクトルの差
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];   // 外積
+const norm = (a: Vec3): Vec3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };   // 長さを 1 にしたベクトル (長さ 0 はそのまま)
+const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];   // 内積
 
 // WebGL のシェーダを作ってつなぐ (失敗したら理由の文字で投げる)
 export const compileGlProgram = (gl: WebGL2RenderingContext, vs: string, fs: string) => {
@@ -40,11 +40,11 @@ export const mat4Ortho = (hh: number, aspect: number, n: number, f: number) => {
   const hw = hh * aspect;
   return new Float32Array([1 / hw, 0, 0, 0, 0, 1 / hh, 0, 0, 0, 0, -2 / (f - n), 0, 0, 0, -(f + n) / (f - n), 1]);
 };
-export const mat4LookAt = (eye: Vec3, c: Vec3, up: Vec3) => {
+export const mat4LookAt = (eye: Vec3, c: Vec3, up: Vec3) => {   // eye から c を見る行列 (up が上)
   const f = norm(sub(c, eye)), s = norm(cross(f, up)), u = cross(s, f);
   return new Float32Array([s[0], u[0], -f[0], 0, s[1], u[1], -f[1], 0, s[2], u[2], -f[2], 0, -dot(s, eye), -dot(u, eye), dot(f, eye), 1]);
 };
-export const mat4MulF32 = (a: Float32Array, b: Float32Array) => {
+export const mat4MulF32 = (a: Float32Array, b: Float32Array) => {   // 4×4 の行列の積 a・b (列優先)
   const o = new Float32Array(16);
   for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
     let s = 0;

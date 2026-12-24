@@ -36,13 +36,13 @@ export const ViewTurn = {
     el.style.setProperty('--qd-turn', ViewTurn.deg + 'deg');
     ViewTurn.size(el);
   },
-  size(el: HTMLElement) {
+  size(el: HTMLElement) {   // 回した欄の幅と高さを、親の高さと幅に合わせる
     const pane = el.parentElement;
     if (!pane) return;
     el.style.setProperty('--qd-turn-w', pane.clientHeight + 'px');
     el.style.setProperty('--qd-turn-h', pane.clientWidth + 'px');
   },
-  clear(el: HTMLElement) {
+  clear(el: HTMLElement) {   // 回転をやめる
     el.classList.remove('qd-turn', 'qd-turn-side');
     el.style.removeProperty('--qd-turn');
     el.style.removeProperty('--qd-turn-w');

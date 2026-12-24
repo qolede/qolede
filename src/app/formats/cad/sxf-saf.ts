@@ -24,7 +24,7 @@ interface SafAttr { set: string; group: string; name: string; value: string; typ
 export interface SafFigure { name: string; rows: SafAttr[] }   // figIds: 【追加 0.1099】Figure の id
 // local は要素の名前 (名前空間の接頭辞を除く)。row は属性の 1 行の HTML
 const local = (e: Element) => e.localName || e.nodeName;
-const row = (tag: string, val: string) => '<div class="attr-row"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';
+const row = (tag: string, val: string) => '<div class="attr-row"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';   // 属性の行の HTML
 
 export const SxfSaf = {
   /** 【追加 0.1100】図面ごとに読んだ SAF */
@@ -116,7 +116,7 @@ export const SxfSaf = {
       if (i !== undefined && rs[i] && rs[i].file) markRasterBlue(p);
     }
   },
-  rowsFor(saf: SafInfo | null, safNote: string, rasters: number, title?: Array<[string, string]>, inlineFiles: string[] = [], safFrom = '', atrf?: string[]) {
+  rowsFor(saf: SafInfo | null, safNote: string, rasters: number, title?: Array<[string, string]>, inlineFiles: string[] = [], safFrom = '', atrf?: string[]) {   // SXF の属性ファイルの行の HTML
     let h = '';
     // 【追加 0.578】表題欄の値 (図面名・工事名・尺度ほか)
     if (title) for (const [k, v] of title) h += row('表題 ' + k, v);

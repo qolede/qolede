@@ -83,7 +83,7 @@ function takeZ(k: KernelsExports, n: number): Float32Array {
   return new Float32Array(k.memory.buffer, k.grid_z_ptr() >>> 0, n).slice();
 }
 const dec = new TextDecoder();
-const strOf = (k: KernelsExports, i: number) => dec.decode(new Uint8Array(k.memory.buffer, k.grid_str_ptr(i) >>> 0, k.grid_str_len(i)));
+const strOf = (k: KernelsExports, i: number) => dec.decode(new Uint8Array(k.memory.buffer, k.grid_str_ptr(i) >>> 0, k.grid_str_len(i)));   // 部品の i 番目の文字
 function checkSize(nx: number, ny: number) {   // 格子の列・行の数が 1 以上の整数で、升の数が上限以内か確かめる (だめなら失敗にする)
   // 【修正 0.9701】列・行の数は整数だけ (0.9692 までは「2.5」も通り、値の置き場の大きさが整数にならず例外 (RangeError) になるか、升に入らない値が出た)
   if (!(nx >= 1 && ny >= 1) || !Number.isSafeInteger(nx) || !Number.isSafeInteger(ny)) throw new FormatError('格子の大きさ (列・行の数) を読めません');
@@ -243,9 +243,9 @@ export class XyzGrid {
   private enc = new TextEncoder();
   swap = false;   // X・Y を入れ替える (測量の X 北・Y 東の順のとき)
   constructor() { this.k.grid_xyz_begin(GRID_TEXT_POINTS); }
-  get n(): number { return this.k.grid_xyz_count(0); }
-  get lines(): number { return this.k.grid_xyz_count(1); }
-  get skipped(): number { return this.k.grid_xyz_count(2); }
+  get n(): number { return this.k.grid_xyz_count(0); }   // 読んだ点の数
+  get lines(): number { return this.k.grid_xyz_count(1); }   // 読んだ行の数
+  get skipped(): number { return this.k.grid_xyz_count(2); }   // 読み飛ばした行の数
   /** 文字の塊を足す (途中で切れた行は次の塊とつなぐ) */
   push(chunk: string, last = true) {
     for (let p = 0; p < chunk.length;) {

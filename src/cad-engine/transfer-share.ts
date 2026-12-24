@@ -113,7 +113,7 @@ const LINE_KEYS = ['_props', 'startPt', 'endPt'] as const, POLY_KEYS = ['_props'
 const CIRCLE_KEYS = ['_props', 'centerPt', 'r'] as const, ARC_KEYS = ['_props', 'centerPt', 'r', 'sa', 'ea', 'isCw'] as const;
 const SOLID_KEYS = ['_props', 'p1', 'p2', 'p3', 'p4'] as const, POINT_KEYS = ['_props', 'pos'] as const;
 const HATCH_KEYS = ['_props', 'boundariesArr', 'hType', 'pattern', 'ang', 'scl'] as const, HATCH_KEYS_O = [...HATCH_KEYS, 'opaque'] as const;
-const num = (v: unknown) => typeof v === 'number';
+const num = (v: unknown) => typeof v === 'number';   // 数か
 /** 本体で CadLine になる形か */
 function plainLine(e: unknown): boolean {
   return onlyKeys(e, LINE_KEYS) && xyOnly(e.startPt) && xyOnly(e.endPt);

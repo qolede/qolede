@@ -14,7 +14,7 @@ const CLASS_NAMES: Record<number, string> = {
   8: '予約 (キーポイント)', 9: '水面', 10: '鉄道', 11: '道路面', 12: '予約 (重なり)', 13: '電線の防護線', 14: '電線',
   15: '送電塔', 16: '電線の接続部', 17: '橋の床版', 18: 'ノイズ (高い)'
 };
-export const className = (k: number) => CLASS_NAMES[k] || '分類 ' + k;
+export const className = (k: number) => CLASS_NAMES[k] || '分類 ' + k;   // 分類の番号の名前
 
 /** 分類の色 (0〜255)。0.1070 までのシェーダの色をそのまま移し、無かった番号に色を足した */
 const CLASS_RGB: Record<number, [number, number, number]> = {
@@ -22,7 +22,7 @@ const CLASS_RGB: Record<number, [number, number, number]> = {
   7: [242, 77, 204], 8: [255, 140, 0], 9: [64, 128, 242], 10: [128, 128, 153], 11: [102, 102, 102], 12: [180, 180, 120],
   13: [120, 200, 230], 14: [255, 255, 120], 15: [200, 120, 60], 16: [170, 90, 220], 17: [242, 204, 51], 18: [255, 40, 40]
 };
-export const classColor = (k: number): [number, number, number] => CLASS_RGB[k] || [153, 153, 179];
+export const classColor = (k: number): [number, number, number] => CLASS_RGB[k] || [153, 153, 179];   // 分類の番号の色 (決まっていなければ灰)
 
 /** 分類ごとの点の数 (256 個) */
 export function classCounts(cls: Uint8Array | null, n: number): Uint32Array {

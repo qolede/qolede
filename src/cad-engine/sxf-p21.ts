@@ -171,7 +171,7 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
  *   結果が同じことを wasm-kernels-10972 で確かめる。部品が 13 桁を超える 16 進の番号も JS の parseInt と同じに読むので、前の道は要らなくなった
  */
 export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
-  static parse(text: string, headerVars: Record<string, any>) {
+  static parse(text: string, headerVars: Record<string, any>) {   // P21 を読んで図面にする
     const dataStart = text.indexOf("DATA;");
     if (dataStart < 0) throw new FormatError("P21 ファイルに DATA の部 (DATA;) がありません");   // 【変更 0.1301】0.1282 までは英語
     const { k } = sxfCut(text.substring(dataStart + 5), 3, { inst: () => {}, complexRead: () => {}, complex: () => {} });

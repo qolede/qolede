@@ -12,7 +12,7 @@ import { ownedUrl } from '../common/dispose';
 import { bundled, bundledBlobUrl, importBundled } from '../common/bundled-code';
 import { runIos, type IosJob } from './run';
 
-const load = async (text: string) => {
+const load = async (text: string) => {   // 同梱の部品の字を読み込む
   using tmp = ownedUrl(bundledBlobUrl(bundled(text)));   // 【変更 0.1249】抜けるときに手放す
   return await importBundled(tmp.url);
 };

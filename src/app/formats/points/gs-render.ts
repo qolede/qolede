@@ -112,7 +112,7 @@ function webgl2Renderer(): GsRenderer | null {
   let count = 0, ordered = 0, useCol = false;
   return {
     kind: 'webgl2', canvas,
-    setSplats(data) {
+    setSplats(data) {   // ガウスの値を表 (テクスチャー) に載せる
       const n = data.length / 16;
       const rows = Math.max(1, Math.ceil(n * 4 / TEX_W));
       if (rows > gl.getParameter(gl.MAX_TEXTURE_SIZE)) throw new Error('ガウスが多すぎて WebGL2 の表に載りません');
@@ -130,7 +130,7 @@ function webgl2Renderer(): GsRenderer | null {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       count = n;
     },
-    setColors(rgba) {
+    setColors(rgba) {   // 色を替える (null なら元の色)
       useCol = !!rgba && rgba.length > 0;
       if (!useCol || !rgba) return;
       const n = rgba.length / 4, rows = Math.max(1, Math.ceil(n / TEX_W));
@@ -142,12 +142,12 @@ function webgl2Renderer(): GsRenderer | null {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     },
-    setOrder(idx) {
+    setOrder(idx) {   // 描く順を入れる
       gl.bindBuffer(gl.ARRAY_BUFFER, ib);
       gl.bufferData(gl.ARRAY_BUFFER, idx, gl.DYNAMIC_DRAW);
       ordered = idx.length;
     },
-    draw(cam) {
+    draw(cam) {   // 今の見方で描く
       if (canvas.width !== cam.w) canvas.width = cam.w;
       if (canvas.height !== cam.h) canvas.height = cam.h;
       gl.viewport(0, 0, cam.w, cam.h);
@@ -176,7 +176,7 @@ function webgl2Renderer(): GsRenderer | null {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
       gl.bindVertexArray(null);
     },
-    dispose() {
+    dispose() {   // WebGL の物を放す
       gl.deleteTexture(tex); gl.deleteTexture(ctex); gl.deleteBuffer(cb); gl.deleteBuffer(ib); gl.deleteVertexArray(vao); gl.deleteProgram(prog);
       gl.getExtension('WEBGL_lose_context')?.loseContext();
     },
@@ -267,10 +267,10 @@ async function webgpuRenderer(): Promise<GsRenderer | null> {
   };
   return {
     kind: 'webgpu', canvas,
-    setSplats(data) { sb?.destroy(); sb = mk(data); count = data.length / 16; bind = null; },
-    setOrder(idx) { ob?.destroy(); ob = mk(idx); ordered = idx.length; bind = null; },
-    setColors(rgba) { useCol = !!rgba && rgba.length > 0; if (useCol && rgba) { cb?.destroy(); cb = mk(rgba); bind = null; } },
-    draw(cam) {
+    setSplats(data) { sb?.destroy(); sb = mk(data); count = data.length / 16; bind = null; },   // ガウスの値を装置に載せる
+    setOrder(idx) { ob?.destroy(); ob = mk(idx); ordered = idx.length; bind = null; },   // 描く順を入れる
+    setColors(rgba) { useCol = !!rgba && rgba.length > 0; if (useCol && rgba) { cb?.destroy(); cb = mk(rgba); bind = null; } },   // 色を替える (null なら元の色)
+    draw(cam) {   // 今の見方で描く
       if (lost) throw new Error('WebGPU の装置が失われました');
       if (canvas.width !== cam.w) canvas.width = cam.w;
       if (canvas.height !== cam.h) canvas.height = cam.h;
@@ -291,7 +291,7 @@ async function webgpuRenderer(): Promise<GsRenderer | null> {
       pass.end();
       device.queue.submit([enc.finish()]);
     },
-    dispose() { sb?.destroy(); ob?.destroy(); cb?.destroy(); ub.destroy(); try { ctx.unconfigure?.(); } catch { /* 無視 */ } device.destroy?.(); },
+    dispose() { sb?.destroy(); ob?.destroy(); cb?.destroy(); ub.destroy(); try { ctx.unconfigure?.(); } catch { /* 無視 */ } device.destroy?.(); },   // WebGPU の物を放す
   };
 }
 
@@ -305,10 +305,10 @@ export function canvasRenderer(project: GsProject): GsRenderer | null {
   let total = 0;
   return {
     kind: 'canvas', canvas,
-    setSplats(data) { total = data.length / 16; },
-    setOrder() { /* 並びは部品の中 (gs_project が読む) */ },
-    setColors() { /* 色も部品の中 (gs_project が読む) */ },
-    draw(cam) {
+    setSplats(data) { total = data.length / 16; },   // ガウスの数を控える
+    setOrder() { /* 並びは部品の中 (gs_project が読む) */ },   // 何もしない
+    setColors() { /* 色も部品の中 (gs_project が読む) */ },   // 何もしない
+    draw(cam) {   // 部品が求めた楕円を 1 つずつ塗る
       if (canvas.width !== cam.w) canvas.width = cam.w;
       if (canvas.height !== cam.h) canvas.height = cam.h;
       c2.setTransform(1, 0, 0, 1, 0, 0);
@@ -328,7 +328,7 @@ export function canvasRenderer(project: GsProject): GsRenderer | null {
       c2.globalAlpha = 1;
       c2.setTransform(1, 0, 0, 1, 0, 0);
     },
-    dispose() { canvas.width = canvas.height = 0; },
+    dispose() { canvas.width = canvas.height = 0; },   // 画面の置き場を放す
   };
 }
 

@@ -320,7 +320,7 @@ export const GridView = {
     G.ro.observe(wrap);
     G.setMode(G.mode);
   },
-  contourStep(): number {
+  contourStep(): number {   // 等高線の間隔 (自動なら高さの幅から決める)
     const g = GridView.g;
     if (!g) return 0;
     return GridView.contour < 0 ? niceStep(g.zmax - g.zmin) : GridView.contour;
@@ -415,7 +415,7 @@ export const GridView = {
     G.ox = (W - iw * G.k) / 2; G.oy = (H - ih * G.k) / 2;
     G.schedule();
   },
-  zoomBy(f: number, cx?: number, cy?: number) {
+  zoomBy(f: number, cx?: number, cy?: number) {   // 拡大・縮小する (3D なら近づく)
     const G = GridView;
     if (G.mode === '3d') { if (G.gl) G.gl.zoomBy(f); return; }
     const c = G.canvas;
@@ -427,7 +427,7 @@ export const GridView = {
     G.ox = x - (x - G.ox) * r; G.oy = y - (y - G.oy) * r; G.k = nk;
     G.schedule();
   },
-  schedule() {
+  schedule() {   // 次のコマで 1 度だけ描く
     const G = GridView;
     if (G.raf) return;
     G.raf = requestAnimationFrame(() => { G.raf = 0; G.draw(); });
@@ -456,7 +456,7 @@ export const GridView = {
     const u = Math.floor((x - G.ox) / (G.k * G.aspect) * G.stride), v = Math.floor((y - G.oy) / G.k * G.stride);
     return u >= 0 && v >= 0 && u < g.nx && v < g.ny ? [u, v] : null;
   },
-  showReadout(x: number, y: number) {
+  showReadout(x: number, y: number) {   // 指している所の座標と高さを出す
     const G = GridView, g = G.g, el = G.readout;
     if (!g || !el) return;
     const cl = G.cellAt(x, y);
@@ -497,7 +497,7 @@ export const GridView = {
     c.addEventListener('pointercancel', up);
     c.addEventListener('pointerleave', () => { if (!down.size && G.readout) G.readout.hidden = true; });
   },
-  dispose() {
+  dispose() {   // グリッドの表示を片付ける
     const G = GridView;
     G.gen++;
     if (G.raf) cancelAnimationFrame(G.raf);

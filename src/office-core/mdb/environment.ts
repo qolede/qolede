@@ -17,6 +17,6 @@ function inflate(data: Uint8Array): Buffer {
 
 export const environment = {
   inflate,
-  createDecipheriv(): never { throw new MdbEncryptedError(); },
-  createHash(): never { throw new MdbEncryptedError(); },
+  createDecipheriv(): never { throw new MdbEncryptedError(); },   // 暗号の解除は持たないので断る
+  createHash(): never { throw new MdbEncryptedError(); },   // 暗号の解除は持たないので断る
 };

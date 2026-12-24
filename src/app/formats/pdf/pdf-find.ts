@@ -18,14 +18,14 @@ export const PdfFind = {
   rects: new Map<number, Rect[][]>(),      // ページ → 見つけた所ごとの四角
   asked: new Set<number>(),
   gen: 0,
-  set(fileId: string, query: string, texts: Map<number, string> | null, page = -1, hit = 0) {
+  set(fileId: string, query: string, texts: Map<number, string> | null, page = -1, hit = 0) {   // 探す字と今の所を入れる (字やファイルが替われば覚えた印を消す)
     if (fileId !== PdfFind.fileId || query !== PdfFind.query) { PdfFind.rects.clear(); PdfFind.asked.clear(); PdfFind.texts.clear(); PdfFind.gen++; }
     PdfFind.fileId = fileId; PdfFind.query = query;
     if (texts) for (const [k, v] of texts) PdfFind.texts.set(k, v);
     PdfFind.focusPage = page; PdfFind.focusHit = hit;
   },
-  clear() { PdfFind.fileId = ''; PdfFind.query = ''; PdfFind.rects.clear(); PdfFind.asked.clear(); PdfFind.texts.clear(); PdfFind.focusPage = -1; PdfFind.gen++; },
-  active(s: FindSession) { return !!PdfFind.query && !!s && !s.tiff && !!s.fileData && s.fileData.id === PdfFind.fileId; },
+  clear() { PdfFind.fileId = ''; PdfFind.query = ''; PdfFind.rects.clear(); PdfFind.asked.clear(); PdfFind.texts.clear(); PdfFind.focusPage = -1; PdfFind.gen++; },   // 探した結果を消す
+  active(s: FindSession) { return !!PdfFind.query && !!s && !s.tiff && !!s.fileData && s.fileData.id === PdfFind.fileId; },   // この PDF に印を付けるか
   /** 印の四角を頼む (まだなら)。届いたら repaint */
   async ask(s: FindSession, page: number, repaint: () => void) {
     if (PdfFind.asked.has(page) || !s.pdf || typeof s.pdf.getTextRectsQd !== 'function') return;

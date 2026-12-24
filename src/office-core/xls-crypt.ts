@@ -48,15 +48,15 @@ export class Rc4Cipher {
   }
 }
 
-export const catBytes = (...parts: Uint8Array[]) => {
+export const catBytes = (...parts: Uint8Array[]) => {   // バイト列をつなぐ
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let o = 0;
   for (const p of parts) { out.set(p, o); o += p.length; }
   return out;
 };
-const utf16 = (s: string) => { const u = new Uint8Array(s.length * 2); for (let i = 0; i < s.length; i++) { u[i * 2] = s.charCodeAt(i) & 255; u[i * 2 + 1] = s.charCodeAt(i) >> 8; } return u; };
-const le32 = (n: number) => new Uint8Array([n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255]);
-export const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
+const utf16 = (s: string) => { const u = new Uint8Array(s.length * 2); for (let i = 0; i < s.length; i++) { u[i * 2] = s.charCodeAt(i) & 255; u[i * 2 + 1] = s.charCodeAt(i) >> 8; } return u; };   // 文字列を UTF-16LE のバイト列にする
+const le32 = (n: number) => new Uint8Array([n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255]);   // 数を 4 バイト (リトルエンディアン) にする
+export const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);   // 同じバイト列か
 
 /** 鍵を作る (block 番目の 1,024 バイト用)。【追加 0.9821】spec: 部品 (office_rc4) にブロックごとの鍵を作らせるための種類 (0 = RC4、1 = CryptoAPI)・基・鍵の長さ */
 export type KeyFor = ((block: number) => Uint8Array) & { spec?: { mode: number; base: Uint8Array; bits: number } };

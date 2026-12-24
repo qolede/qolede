@@ -29,12 +29,12 @@ const CatalogPrint = {
     const list = all.map(f => ({ size: f.size, path: f.path.startsWith(pre) ? name + '/' + f.path.slice(pre.length) : name + '/(成果品のフォルダの外)/' + f.path.split('/').pop() }));
     return { list, root: pre.slice(0, -1) };
   },
-  entryHtml(): string {
+  entryHtml(): string {   // 印刷の欄に出す「成果品の目録」ボタンの HTML
     if (!CatalogPrint.files().list.length) return '';
     return '<div class="pr-album-entry"><button type="button" class="pr-btn" id="pr-catalog">成果品の目録…</button>' +
       '<span class="set-note">工事の要点・フォルダごとのファイル数と大きさ・合計の大きさを A4 縦にまとめて印刷します</span></div>';
   },
-  bindEntry(pop: HTMLElement) {
+  bindEntry(pop: HTMLElement) {   // 「成果品の目録」ボタンの操作を用意する
     const b = pop.querySelector('#pr-catalog');
     if (b) b.addEventListener('click', () => void PrintUi.printWith(() => CatalogPrint.prepare()));
   },

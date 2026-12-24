@@ -162,7 +162,7 @@ function polyBoth(p: { x: number; y: number }[]): Float64Array {
 export function polyLength(p: { x: number; y: number }[]): number { return polyBoth(p)[0]; }   // 折れ線の長さ
 /** 多角形の面積 (閉じた形として。図面の単位の 2 乗) */
 export function polyArea(p: { x: number; y: number }[]): number { return p.length < 3 ? 0 : polyBoth(p)[1]; }
-const fmtK = (kind: number, a: number, b = 0): string => withKernels((k) => { k.cad_fmt(kind, a, b); return new TextDecoder().decode(takeResult(k)); });
+const fmtK = (kind: number, a: number, b = 0): string => withKernels((k) => { k.cad_fmt(kind, a, b); return new TextDecoder().decode(takeResult(k)); });   // 測った値の字を部品で作る
 /** 実寸の長さ (mm) を読みやすく: 1 m 以上は m (小数 3 桁)、それ未満は mm (小数 1 桁) */
 export function fmtLen(mm: number): string { return fmtK(0, mm); }
 /** 実寸の面積 (mm²) を読みやすく: 0.01 m² 以上は m² (小数 3 桁)、それ未満は mm²。【変更 0.1233】m² のときは坪を添える (「12.340 m² (3.73 坪)」。1 坪 = 400/121 m²) */

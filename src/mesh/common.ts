@@ -32,21 +32,21 @@ function f32Fits(p: ArrayLike<number>): boolean { return Math.abs(p[0]) <= F32_M
 export class GrowF32 {
   a: Float32Array; n = 0;
   constructor(cap = 1024) { this.a = new Float32Array(cap); }
-  reserve(extra: number) {
+  reserve(extra: number) {   // あと extra 個入るように広げる
     if (this.n + extra <= this.a.length) return;
     let c = this.a.length * 2; while (c < this.n + extra) c *= 2;
     const b = new Float32Array(c); b.set(this.a.subarray(0, this.n)); this.a = b;
   }
-  push3(x: number, y: number, z: number) { this.reserve(3); const a = this.a, n = this.n; a[n] = x; a[n + 1] = y; a[n + 2] = z; this.n = n + 3; }
-  push(v: number) { this.reserve(1); this.a[this.n++] = v; }
+  push3(x: number, y: number, z: number) { this.reserve(3); const a = this.a, n = this.n; a[n] = x; a[n + 1] = y; a[n + 2] = z; this.n = n + 3; }   // 3 つの数を足す
+  push(v: number) { this.reserve(1); this.a[this.n++] = v; }   // 数を 1 つ足す
   append(src: Float32Array) { this.reserve(src.length); this.a.set(src, this.n); this.n += src.length; }   // 【追加 0.9791】
-  take(): Float32Array { return this.a.slice(0, this.n); }
+  take(): Float32Array { return this.a.slice(0, this.n); }   // 足した分だけの配列を取り出す
 }
 /** 【追加 0.5421】倍精度の数を足していく配列 (値は number[] と同じ。OBJ の面の頂点を number[] に伸ばす手間が 100 万面で 0.5 秒あった) */
 export class GrowF64 {
   a: Float64Array; n = 0;
   constructor(cap = 4096) { this.a = new Float64Array(cap); }
-  push3(x: number, y: number, z: number) {
+  push3(x: number, y: number, z: number) {   // 3 つの数を足す
     if (this.n + 3 > this.a.length) { const b = new Float64Array(this.a.length * 2); b.set(this.a); this.a = b; }
     const a = this.a, n = this.n; a[n] = x; a[n + 1] = y; a[n + 2] = z; this.n = n + 3;
   }
@@ -56,15 +56,15 @@ export class GrowF64 {
 class GrowU32 {
   a: Uint32Array; n = 0;
   constructor(cap = 1024) { this.a = new Uint32Array(cap); }
-  reserve(extra: number) {
+  reserve(extra: number) {   // あと extra 個入るように広げる
     if (this.n + extra <= this.a.length) return;
     let c = this.a.length * 2; while (c < this.n + extra) c *= 2;
     const b = new Uint32Array(c); b.set(this.a.subarray(0, this.n)); this.a = b;
   }
-  push3(x: number, y: number, z: number) { this.reserve(3); const a = this.a, n = this.n; a[n] = x; a[n + 1] = y; a[n + 2] = z; this.n = n + 3; }
-  push(v: number) { this.reserve(1); this.a[this.n++] = v; }
+  push3(x: number, y: number, z: number) { this.reserve(3); const a = this.a, n = this.n; a[n] = x; a[n + 1] = y; a[n + 2] = z; this.n = n + 3; }   // 3 つの数を足す
+  push(v: number) { this.reserve(1); this.a[this.n++] = v; }   // 数を 1 つ足す
   append(src: Uint32Array) { this.reserve(src.length); this.a.set(src, this.n); this.n += src.length; }   // 【追加 0.9791】
-  take(): Uint32Array { return this.a.slice(0, this.n); }
+  take(): Uint32Array { return this.a.slice(0, this.n); }   // 足した分だけの配列を取り出す
 }
 
 // ------------------------------------------------------------------ 4×4 の行列 (列優先、glTF と同じ)
@@ -205,7 +205,7 @@ export class GeomBuilder {
   private warnKeys: string[] = [];
   private warnMsg = new Map<string, string>();
 
-  bucket(key: string, mat: MatSpec): number {
+  bucket(key: string, mat: MatSpec): number {   // 材質 mat の入れ物の番号 (無ければ作る)
     let i = this.bucketByKey.get(key);
     if (i !== undefined) return i;
     i = this.buckets.length;
@@ -214,7 +214,7 @@ export class GeomBuilder {
     return i;
   }
 
-  element(spec: ElemSpec): number {
+  element(spec: ElemSpec): number {   // 部材を足し、その番号 (1 から) を返す
     const id = this.elements.length + 1;
     this.elements.push({
       id, category: null, categoryName: spec.categoryName ?? null, className: spec.className,
@@ -340,7 +340,7 @@ export class GeomBuilder {
       for (const [p, n] of held) k.free8(p, n);
     }
   }
-  private kAddPlaced(k: KernelsExports, b: BucketAcc, call: ReturnType<GeomBuilder['callOf']>, pp: number, pt: number, pn: number, np: number, nn: number, ip: number, it: number, inn: number, up: number, un: number): number {
+  private kAddPlaced(k: KernelsExports, b: BucketAcc, call: ReturnType<GeomBuilder['callOf']>, pp: number, pt: number, pn: number, np: number, nn: number, ip: number, it: number, inn: number, up: number, un: number): number {   // 部品 (kernels) で、置き方を掛けた形を入れ物に足す
     const mp = call.mat ? k.alloc8(256) >>> 0 : 0, bp = k.alloc8(48) >>> 0;
     if (call.mat) new Float64Array(k.memory.buffer, mp, 32).set(call.mat);
     const B = call.box, bx = new Float64Array(k.memory.buffer, bp, 6);

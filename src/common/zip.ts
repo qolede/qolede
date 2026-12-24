@@ -381,7 +381,7 @@ export class ZipReader {
   }
   /** 【追加 0.819】記録の CRC が 0 で中身と合わないときに呼ぶ (画面は札、CAD の Worker は読み取りの注意にする)。無ければコンソールに出す */
   static onCrcZero: ((name: string) => void) | null = null;
-  static _crcZero(name: string) {
+  static _crcZero(name: string) {   // CRC の欄が 0 のファイルを知らせる
     if (ZipReader.onCrcZero) { try { ZipReader.onCrcZero(name); } catch (e) { console.warn(e); } }
     else console.warn(ZipReader.crcZeroText(name));
   }

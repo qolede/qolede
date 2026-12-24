@@ -17,7 +17,7 @@ export interface ProjectInfo { tasks: number; resources: number; start: Date | n
 function projectDoc(format: string, info: DocProps, d: PDoc, notes: string[], destroy: () => void) {
   return {
     kind: 'word', format, info, pages: 0, project: { tasks: d.tasks.length, resources: d.resources.length, start: d.start, finish: d.finish } as ProjectInfo, destroy,
-    async render(host: HTMLElement, o?: { stale?: () => boolean }) {
+    async render(host: HTMLElement, o?: { stale?: () => boolean }) {   // 工程表を描く
       const out = await renderProject(d, host, notes, o?.stale);
       this.pages = out.length;
       return out;

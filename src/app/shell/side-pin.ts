@@ -34,9 +34,9 @@ export const SidePin = {
   iw: 0, ih: 0,
   v: { s: 1, x: 0, y: 0 } as View,
   drag: null as { id: number; x: number; y: number } | null,
-  isOpen() { return !!SidePin.el && !SidePin.el.hidden; },
-  toggle() { if (SidePin.isOpen()) SidePin.close(); else void SidePin.pin(); },
-  nameOfCurrent() {
+  isOpen() { return !!SidePin.el && !SidePin.el.hidden; },   // 横に留めた写真が出ているか
+  toggle() { if (SidePin.isOpen()) SidePin.close(); else void SidePin.pin(); },   // 今の写真を横に留める・外す
+  nameOfCurrent() {   // 今のファイルの題名とファイル名
     const fd = AppState.files[AppState.currentIndex];
     return fd ? (fd.title ? fd.title + ' (' + fd.name + ')' : fd.name) : '';
   },
@@ -101,14 +101,14 @@ export const SidePin = {
     SidePin.sync();
     requestAnimationFrame(() => SidePin.fit());
   },
-  close() {
+  close() {   // 留めた写真を外す
     if (!SidePin.el) return;
     SidePin.el.hidden = true;
     (SidePin.el.querySelector('img') as HTMLImageElement).removeAttribute('src');
     if (SidePin.url) { URL.revokeObjectURL(SidePin.url); SidePin.url = ''; }
     SidePin.sync();
   },
-  sync() {
+  sync() {   // ツールバーのボタンの見た目を合わせる
     const b = document.getElementById('tb-side-pin');
     if (b) { b.setAttribute('aria-pressed', String(SidePin.isOpen())); b.classList.toggle('active', SidePin.isOpen()); }
     document.body.classList.toggle('qd-side-pin', SidePin.isOpen());
@@ -158,7 +158,7 @@ export const SidePin = {
     return el;
   },
   fitted: true,
-  fit() {
+  fit() {   // 写真を枠に合わせる
     const body = SidePin.el?.querySelector('.sp-body') as HTMLElement | null;
     if (!body || !SidePin.iw) return;
     const W = body.clientWidth, H = body.clientHeight;
@@ -167,7 +167,7 @@ export const SidePin = {
     SidePin.apply();
     SidePin.fitted = true;
   },
-  apply() {
+  apply() {   // 位置と倍率を写真に当てる
     const img = SidePin.el?.querySelector('img') as HTMLImageElement | null;
     if (!img) return;
     const v = SidePin.v;
@@ -178,7 +178,7 @@ export const SidePin = {
   },
   /** 成果品を閉じたとき */
   reset() { SidePin.close(); },
-  init() {
+  init() {   // ボタンの操作を用意する
     document.getElementById('tb-side-pin')?.addEventListener('click', () => SidePin.toggle());
   }
 };

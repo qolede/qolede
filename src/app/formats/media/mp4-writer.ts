@@ -17,7 +17,7 @@ export type VideoCodecKind = 'avc' | 'vp9';
 /** 画質。mediabunny の Quality と同じ値 (0.75・1) */
 export type QualityLevel = 'high' | 'very-high';
 const QUALITY: Record<QualityLevel, number> = { 'high': 0.75, 'very-high': 1 };
-const bitrateFactor = (q: QualityLevel) => 0.3 * Math.exp(2.5538 * QUALITY[q]);
+const bitrateFactor = (q: QualityLevel) => 0.3 * Math.exp(2.5538 * QUALITY[q]);   // 品質からビットレートの係数を求める
 /** 映像のビットレート (mediabunny の computeVideoBitrate と同じ式: 1080p で 3 Mbps を基に、画素の数の 0.95 乗と方式の効率で増減) */
 export function videoBitrate(codec: VideoCodecKind, w: number, h: number, q: QualityLevel): number {
   const base = 3_000_000 * Math.pow(w * h / (1920 * 1080), 0.95);
@@ -55,7 +55,7 @@ export async function pickAudioEncoder(ch: number, q: QualityLevel): Promise<{ k
   return null;
 }
 
-const toBytes = (b: AllowSharedBufferSource) => b instanceof ArrayBuffer ? new Uint8Array(b).slice() : new Uint8Array((b as ArrayBufferView).buffer, (b as ArrayBufferView).byteOffset, (b as ArrayBufferView).byteLength).slice();
+const toBytes = (b: AllowSharedBufferSource) => b instanceof ArrayBuffer ? new Uint8Array(b).slice() : new Uint8Array((b as ArrayBufferView).buffer, (b as ArrayBufferView).byteOffset, (b as ArrayBufferView).byteLength).slice();   // バイト列の写しを作る
 const CODEC_ID = { avc: 0, vp9: 1, aac: 2, opus: 3, ac3: 4 } as const;
 interface Track { codec: keyof typeof CODEC_ID; w: number; h: number; rate: number; ch: number; sar: [number, number]; desc: Uint8Array | null; ready: boolean }
 
@@ -68,7 +68,7 @@ export class Mp4Writer {
   private ff: FfInstance;
   private sink: PosSink;
   private constructor(ff: FfInstance, sink: PosSink) { this.ff = ff; this.sink = sink; }
-  static async create(): Promise<Mp4Writer> {
+  static async create(): Promise<Mp4Writer> {   // MP4 を書く用意をする
     const sink = new PosSink();
     const ff = await ffInstance(await ffmpegModule(), null, sink);
     if (ff.x.qd_mux_open() < 0) throw new Error(ff.why());
@@ -92,15 +92,15 @@ export class Mp4Writer {
     k.ready = true;
     this.tryStart();
   }
-  setDescription(t: number, desc: Uint8Array | null) {
+  setDescription(t: number, desc: Uint8Array | null) {   // 流れ t の符号化の設定を入れる
     const k = this.tracks[t];
     if (k.ready) return;
     k.desc = desc;
     k.ready = true;
     this.tryStart();
   }
-  private fail(): never { throw new Error(this.ff.why()); }
-  private tryStart(force = false) {
+  private fail(): never { throw new Error(this.ff.why()); }   // 部品の誤りを投げる
+  private tryStart(force = false) {   // すべての流れの設定がそろえば書き始める (force なら待たない)
     if (this.started || (!force && !this.tracks.every(t => t.ready))) return;
     const x = this.ff.x;
     for (const t of this.tracks) {
@@ -116,7 +116,7 @@ export class Mp4Writer {
     this.pending = [];
     for (const [t, d, ts, dur, key] of q) this.write(t, d, ts, dur, key);
   }
-  private write(t: number, d: Uint8Array, ts: number, dur: number, key: boolean) {
+  private write(t: number, d: Uint8Array, ts: number, dur: number, key: boolean) {   // 符号化したデータ 1 つを書く
     const st = this.streamOf[t];
     if (st < 0) return;
     if (this.ff.withBytes(d, (p, n) => this.ff.x.qd_mux_packet(st, p, n, ts, ts, dur, key ? 1 : 0)) < 0) this.fail();
@@ -132,7 +132,7 @@ export class Mp4Writer {
     if (this.ff.x.qd_mux_finish() < 0) this.fail();
     return this.sink.blob('video/mp4');
   }
-  close() {
+  close() {   // 部品の中の物を閉じる
     try { this.ff.x.qd_mux_close(); this.ff.x.qd_swr_close(); } catch (e) { ignored('部品の中で止まった後は放すだけ', e); }
   }
   /** 音の変換 (48 kHz の f32 の交互へ)。部品は同じものを使う */
@@ -169,7 +169,7 @@ export class VideoTrackEncoder {
     });
     this.enc.configure(config);
   }
-  private check() { if (this.err) throw this.err; }
+  private check() { if (this.err) throw this.err; }   // 符号化の誤りがあれば投げる
   /** コマを 1 枚足す (時刻・長さは秒)。大きさが違えば黒い縁で収める */
   async add(f: FrameIn, ts: number, dur: number) {
     this.check();
@@ -197,13 +197,13 @@ export class VideoTrackEncoder {
     while (this.enc.encodeQueueSize > 8 && !this.err) await new Promise(r => this.enc.addEventListener('dequeue', r, { once: true }));
     this.check();
   }
-  async close() {
+  async close() {   // 残りを符号化して終える
     this.check();
     await this.enc.flush();
     this.check();
     this.enc.close();
   }
-  dispose() { try { if (this.enc.state !== 'closed') this.enc.close(); } catch (e) { ignored('閉じられないときは放すだけ', e); } }
+  dispose() { try { if (this.enc.state !== 'closed') this.enc.close(); } catch (e) { ignored('閉じられないときは放すだけ', e); } }   // 符号化を放す
 }
 
 /** 音を 48 kHz にしてから AudioEncoder で符号化し、Mp4Writer に渡す。入れるのは 1ch か 2ch の交互の s16・f32 */
@@ -237,7 +237,7 @@ export class AudioTrackEncoder {
     });
     this.enc.configure(config);
   }
-  private check() { if (this.err) throw this.err; }
+  private check() { if (this.err) throw this.err; }   // 符号化の誤りがあれば投げる
   /** 変換の残りを出して符号化する */
   private drain() {
     if (this.inFmt < 0) return;
@@ -245,7 +245,7 @@ export class AudioTrackEncoder {
     if (x.qd_swr_run(0, 0) < 0) throw new Error(this.mp4.ffi.why());
     this.emit();
   }
-  private emit() {
+  private emit() {   // 変換した音を符号化に渡す
     const x = this.mp4.ffi.x, n = x.qd_pcm_frames();
     if (n <= 0) return;
     const data = new Float32Array(x.memory.buffer, x.qd_pcm_ptr(), n * this.ch).slice();
@@ -272,12 +272,12 @@ export class AudioTrackEncoder {
     while (this.enc.encodeQueueSize > 16 && !this.err) await new Promise(r => this.enc.addEventListener('dequeue', r, { once: true }));
     this.check();
   }
-  async close() {
+  async close() {   // 残りを変換・符号化して終える
     this.check();
     this.drain();
     await this.enc.flush();
     this.check();
     this.enc.close();
   }
-  dispose() { try { if (this.enc.state !== 'closed') this.enc.close(); } catch (e) { ignored('閉じられないときは放すだけ', e); } }
+  dispose() { try { if (this.enc.state !== 'closed') this.enc.close(); } catch (e) { ignored('閉じられないときは放すだけ', e); } }   // 符号化を放す
 }

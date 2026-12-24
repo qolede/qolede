@@ -28,9 +28,9 @@ interface WebIfcMod {
   SetLogLevel(n: number): void;
   OpenModel(s: object, read: (dest: number, off: number, size: number) => number): number;
   CloseModel(id: number): void;
-  GetFlatMesh(id: number, expressId: number, scale: boolean): { geometries: Vec<Placed>; delete?(): void };
+  GetFlatMesh(id: number, expressId: number, scale: boolean): { geometries: Vec<Placed>; delete?(): void };   // 形 1 つを三角形にする
   GetGeometry(id: number, geomId: number): Geometry;
-  GetAllAlignments(id: number): Vec<{ PlacementExpressId: number; Absolute: { curves: Vec<Curve> } }>;
+  GetAllAlignments(id: number): Vec<{ PlacementExpressId: number; Absolute: { curves: Vec<Curve> } }>;   // 線形 (道路の中心線など) をすべて取り出す
   GetCoordinationMatrix(id: number): number[];
   GetWorldTransformMatrix(id: number, placement: number): number[];
 }
@@ -131,7 +131,7 @@ class Writer {
   alpha: boolean;
   private out: (b: IfcBatch) => void;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
   constructor(alpha: boolean, out: (b: IfcBatch) => void) { this.alpha = alpha; this.out = out;}
-  room(v: number, i: number) {
+  room(v: number, i: number) {   // 頂点 v 個・番号 i 個が入るようにする (1 回分を超えるなら先に渡す)
     if (this.nV && this.nV + v > IFC_GEOM_BATCH_VERTS) this.flush();
     if (this.nV + v > this.cap) {
       this.cap = Math.max(this.cap * 2, this.nV + v);
@@ -145,7 +145,7 @@ class Writer {
       this.idx = x;
     }
   }
-  flush() {
+  flush() {   // ためた形を渡して空にする
     if (!this.nV) return;
     this.out({ data: this.data.slice(0, this.nV * IFC_VERTEX_BYTES), nV: this.nV, idx: this.idx.slice(0, this.nI), alpha: this.alpha });
     this.nV = 0; this.nI = 0;
@@ -201,7 +201,7 @@ export async function readIfcGeometryWith(parts: IfcGeomParts, bytes: Uint8Array
   G.__morphBoolPrev = undefined; G.__morphBoolLast = undefined;   // 大きな形を持ち続けない
   return res;
 }
-const closeModel = (mod: WebIfcMod, model: number) => { try { mod.CloseModel(model); } catch { /* 止まった wasm は閉じられない。捨てるので構わない */ } };
+const closeModel = (mod: WebIfcMod, model: number) => { try { mod.CloseModel(model); } catch { /* 止まった wasm は閉じられない。捨てるので構わない */ } };   // 開いたモデルを閉じる
 
 // 【追加 0.699】法線に掛ける 3×3 (置き方の行列 t の線の部分 A の逆転置 A^-T。列の順に 9 個)。位置と同じ A を掛けると、
 // 非一様な拡大 (IfcCartesianTransformationOperator3DnonUniform) のときに法線が面に垂直でなくなる (0.653 のレビューの X13)。

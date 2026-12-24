@@ -124,7 +124,7 @@ export const XdwPager = {
       }
     }
   },
-  async go(i: number) {
+  async go(i: number) {   // i 番目のページへ移る
     if (!XdwPager.fileData || i < 0 || i >= XdwPager.count) return;
     const ui = XdwPager.ui;
     if (!ui) return;

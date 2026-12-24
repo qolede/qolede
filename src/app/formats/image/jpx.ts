@@ -36,7 +36,7 @@ export interface JpxInfo {
   enumcs: number;
 }
 export const Jpx = {
-  isName(name: string | null | undefined) { return NAME_RE.test(String(name || '')); },
+  isName(name: string | null | undefined) { return NAME_RE.test(String(name || '')); },   // JPEG 2000 の名前か
 
   /** 先頭の印と SIZ (画像と大きさ) を読む。JPEG 2000 でなければ null。
    *  【変更 0.10717】読みは Rust (rust/kernels/src/jpx.rs の jpx_parse)。0.10716 までの TypeScript は tests/unit/ref/jpx-ts.ts */

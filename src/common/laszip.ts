@@ -52,7 +52,7 @@ export class Laszip {
     check(k.open(vlr.length));
     return z;
   }
-  private put(b: Uint8Array): void {
+  private put(b: Uint8Array): void {   // バイト列を部品に渡す
     const p = this.k.alloc(b.length) >>> 0;
     if (!p && b.length) throw new UserError('メモリが足りません');
     new Uint8Array(this.k.memory.buffer, p, b.length).set(b);
@@ -91,7 +91,7 @@ export class Laszip {
     check(this.k.stream_next(npts));
     return this.out();
   }
-  private out(): Uint8Array<ArrayBuffer> {
+  private out(): Uint8Array<ArrayBuffer> {   // 部品の出したバイト列 (写し)
     return new Uint8Array(this.k.memory.buffer, this.k.out_ptr() >>> 0, this.k.out_len() >>> 0).slice();
   }
 }

@@ -50,7 +50,7 @@ const cryptShapeOk = (e: OdfCryptEntry) => {
   return e.algorithm === AES_CBC ? e.iv.length === 16 : e.algorithm === BLOWFISH ? e.iv.length === 8 : true;
 };
 
-const isZip = (u8: Uint8Array) => u8.length >= 4 && u8[0] === 0x50 && u8[1] === 0x4b && u8[2] === 3 && u8[3] === 4;
+const isZip = (u8: Uint8Array) => u8.length >= 4 && u8[0] === 0x50 && u8[1] === 0x4b && u8[2] === 3 && u8[3] === 4;   // ZIP の始まりか
 
 /** ZIP の OpenDocument の manifest に暗号の記録があれば、その中身。無ければ (暗号化していない・OpenDocument でない) null */
 export async function odfEncryptionOf(buf: ArrayBuffer): Promise<OdfCryptInfo | null> {

@@ -40,8 +40,8 @@ export function errName(e: unknown): string | undefined {
   const n = errProp(e, 'name');
   return typeof n === 'string' ? n : undefined;
 }
-const messageOf = (e: unknown) => String((e && typeof e === 'object' && (e as { message?: unknown }).message) || (typeof e === 'string' ? e : '') || '').trim();
-const core = (m: string) => m.replace(/。$/, '');
+const messageOf = (e: unknown) => String((e && typeof e === 'object' && (e as { message?: unknown }).message) || (typeof e === 'string' ? e : '') || '').trim();   // 誤りの文 (無ければ空)
+const core = (m: string) => m.replace(/。$/, '');   // 終わりの「。」を除く
 /** 【追加 0.1971】知らせの括弧の中に入れる、失敗の文の先頭 max 字 (message が無ければ String(e)。fallback を渡せば、e が空のとき fallback)。0.1970 までは
  *  JPEG XL・JPEG XR・7z・画像の見分け・Office の簡易表示に同じ式 (e && e.message ? String(e.message).slice(0, n) : String(e)) の写しがあった (38 回目のレビュー RF2) */
 export function errorDetail(e: unknown, max: number, fallback = ''): string {

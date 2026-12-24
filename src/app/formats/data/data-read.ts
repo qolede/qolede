@@ -39,8 +39,8 @@ export const FMT_NAME: Record<DataFormat, string> = { json: 'JSON', yaml: 'YAML'
 export class JsonNum {
   readonly raw: string;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
   constructor(raw: string) { this.raw = raw;}
-  toString() { return this.raw; }
-  toJSON() {
+  toString() { return this.raw; }   // 書かれたままの数の字
+  toJSON() {   // JSON に書かれたままの数で書き出す (できない環境では数に直す)
     const rawJSON = (JSON as unknown as { rawJSON?: (s: string) => unknown }).rawJSON;
     return typeof rawJSON === 'function' ? rawJSON(this.raw) : Number(this.raw);
   }
@@ -376,7 +376,7 @@ export const DataRead = {
     }
     return e.message;
   },
-  xmlEnt(n: Node, base: string, d: number, name: string | null): DataNode {
+  xmlEnt(n: Node, base: string, d: number, name: string | null): DataNode {   // XML の要素を木の 1 行にする
     return { k: null, v: n, p: name ? (base ? base + '/' : '') + name : base, d };
   },
   // ---- 子 ----
@@ -428,11 +428,11 @@ export const DataRead = {
       if (v.length > 1000) {
         const arr: DataNode[] = new Array(v.length);
         out = new Proxy(arr, {
-          get(t, prop, r) {
+          get(t, prop, r) {   // 番号の所の行 (まだ無ければ作る)
             if (typeof prop === 'string' && /^\d+$/.test(prop)) { const i = +prop; if (i < t.length && t[i] === undefined) t[i] = mk(i); return t[i]; }
             return Reflect.get(t, prop, r);
           },
-          has(t, prop) { return typeof prop === 'string' && /^\d+$/.test(prop) ? +prop < t.length : Reflect.has(t, prop); },
+          has(t, prop) { return typeof prop === 'string' && /^\d+$/.test(prop) ? +prop < t.length : Reflect.has(t, prop); },   // 番号の所があるか
         });
       } else out = v.map((_x, i) => mk(i));
     } else if (isObj(v)) {
@@ -455,7 +455,7 @@ export const DataRead = {
     for (let a: DataNode | undefined = e; a && a.d >= 0; a = a.up) out.push(a);
     return out.reverse();
   },
-  isBranch(e: DataNode) {
+  isBranch(e: DataNode) {   // 開ける行か
     const v = e.v;
     if (e.bad || e.loop) return false;
     if (v instanceof Node) return (v.nodeType === 1 || v.nodeType === 9) && Xml.leafText(v) === null;

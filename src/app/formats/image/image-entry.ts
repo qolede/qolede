@@ -56,7 +56,7 @@ export const ImageEntry = {
   plan(file: Blob, name: string): Promise<ImgPlan> { return NativeImg.plan(file, name, measureImage); },
   /** 主表示で使った道を覚える (属性の欄の「表示」) */
   noteShown(file: Blob, route: ImgRoute) { NativeImg.shown.set(file, route); },
-  shownRoute(file: Blob): ImgRoute | undefined { return NativeImg.shown.get(file); },
+  shownRoute(file: Blob): ImgRoute | undefined { return NativeImg.shown.get(file); },   // 画像を出した経路 (まだなら undefined)
   /**
    * 主表示をブラウザの道で出す。url (元のファイルの Blob URL) を見えない Image で展開し、できたら el に入れて true。
    * 展開できなければ、このファイルを覚えて false (呼んだ側が自前の道で出す)。stale になったら何もせず true。

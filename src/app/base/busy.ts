@@ -61,7 +61,7 @@ export const Busy = {
     }, 500);
     const handle: BusyHandle = {
       el,
-      set(fraction, detail) {
+      set(fraction, detail) {   // 進みの棒と説明を書き直す
         if (fraction === null || !Number.isFinite(fraction)) bar.classList.add('qd-busy-indef');
         else {
           bar.classList.remove('qd-busy-indef');
@@ -70,7 +70,7 @@ export const Busy = {
         const t = what + '…' + (detail ? ' ' + detail : '');
         if (head.textContent !== t) head.textContent = t;
       },
-      done() {
+      done() {   // 知らせを消す
         clearInterval(tick);
         el.remove();
       }

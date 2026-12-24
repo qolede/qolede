@@ -9,7 +9,7 @@ import { jxlDecodeWith, JxlTrap, type JxlMod } from '../../../common/jxl-core';
 
 let mod: WebAssembly.Module | null = null;
 let inst: JxlMod | null = null;
-const post = (m: unknown, t?: Transferable[]) => (self as unknown as Worker).postMessage(m, t || []);
+const post = (m: unknown, t?: Transferable[]) => (self as unknown as Worker).postMessage(m, t || []);   // 本体へ知らせる
 self.onmessage = async (e: MessageEvent) => {
   const d = e.data as { module?: WebAssembly.Module; buf: ArrayBuffer };
   if (d.module) mod = d.module;

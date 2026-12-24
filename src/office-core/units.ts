@@ -3,4 +3,4 @@
 import { ptToPx } from './prelude';
 
 export const TWIPS_PER_PT = 20;                              // 1pt = 20 twip
-export const twPx = (t: number) => ptToPx(t / TWIPS_PER_PT);
+export const twPx = (t: number) => ptToPx(t / TWIPS_PER_PT);   // twip を CSS の画素にする
