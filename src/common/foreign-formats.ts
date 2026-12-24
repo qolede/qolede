@@ -19,14 +19,15 @@ const FOREIGN: Foreign[] = [
   { exts: ['vsw'], name: 'Microsoft Visio のワークスペース (開いていた図面と窓の並びの記録。図面そのものは入っていない)', open: '同じフォルダーの図面 (.vsd・.vsdx) を開いてください。' },
   { exts: ['mpd'], name: 'Microsoft Project のデータベース', open: 'Microsoft Project で開いてください。Project で .mpp (2010 以降の形式) か XML で保存し直すと、このビューワでも表示できます。' },
   { exts: ['mpw'], name: 'Microsoft Project のワークスペース (開いていた計画の一覧。計画そのものは入っていない)', open: '同じフォルダーの計画 (.mpp) を開いてください。' },
-  { exts: ['ldb', 'laccdb'], name: 'Microsoft Access のロック ファイル (データベースを開いている人の記録。データは入っていない)', open: 'データは同じ名前の .mdb・.accdb にあります。そちらを開いてください (.ctl が同じフォルダーにあれば、用紙の設定に使います)。' },
+  { exts: ['ldb', 'laccdb'], name: 'Microsoft Access のロック ファイル (データベースを開いている人の記録。データは入っていない)', open: 'データは同じ名前の .mdb・.accdb にあります。そちらを開いてください。' },
   { exts: ['mdw'], name: 'Microsoft Access のワークグループ情報ファイル (利用者とパスワードの記録。データは入っていない)', open: 'データは .mdb にあります。そちらを開いてください。' },
   { exts: ['adp', 'ade'], name: 'Microsoft Access のプロジェクト (SQL Server に繋ぐ画面のファイル。データは入っていない)', open: 'データは SQL Server にあります。Access 2010 以前で開いてください。' },
   { exts: ['accdt'], name: 'Microsoft Access のテンプレート', open: 'Microsoft Access で開き、データベース (.accdb) を作ってから開いてください。' },
   // 【追加 0.11921】花子・三四郎 (仕様も読める OSS も見つからないので、名前と開き方だけ) と、古い一太郎の付属のファイル
-  { exts: ['jhd', 'jhdc', 'jbh', 'jah', 'jsh', 'drh', 'dra'], name: 'ジャストシステムの「花子」の図面', open: '花子で開いてください。花子で PDF に書き出したものなら、このビューワでも表示できます。' },
+  // 【変更 0.13203】花子は .jhd (花子 9 以降) を表示するようになったので、残りは圧縮した .jhdc と、花子 8 までの古い形
+  { exts: ['jhdc', 'jbh', 'jah', 'jsh', 'drh', 'dra'], name: 'ジャストシステムの「花子」の図面 (圧縮した形か、古い版の形)', open: '花子で開いてください。花子で .jhd か PDF で保存し直したものなら、このビューワでも表示できます。' },
   { exts: ['jsd', 'jsdc', 'jac'], name: 'ジャストシステムの表計算「三四郎」のブック', open: '三四郎で開いてください。Excel の形式 (.xls・.xlsx) で保存し直したものなら、このビューワでも表示できます。' },
-  { exts: ['atr', 'ctl'], name: '古い一太郎 (Ver.2・3) の文書に付くファイル (文字の飾りや用紙の設定の記録。本文は入っていない)', open: '本文は同じ名前の .jxw にあります。そちらを開いてください。' },
+  { exts: ['atr', 'ctl'], name: '古い一太郎 (Ver.2・3) の文書に付くファイル (文字の飾りや用紙の設定の記録。本文は入っていない)', open: '本文は同じ名前の .jxw にあります。そちらを開いてください (.ctl が同じフォルダーにあれば、用紙の設定に使います)。' },
 ];
 const BY_EXT = new Map<string, Foreign>();
 for (const f of FOREIGN) for (const e of f.exts) BY_EXT.set(e, f);

@@ -1,0 +1,269 @@
+// 【追加 0.13203】花子の図面 (.jhd) を、用紙の上の図形 (SVG) と文字にする。作者の選択 (2026-12-24)「両方作る (花子から)」。
+// 仕様書も読める OSS も見つからないので、作者の持っている実物で並びを調べて自前で書いた。説明は docs/formats/hanako-jhd.md。
+// 図形の記録の形は一太郎の図形 (jtd_fig.rs) と同じなので、図形はそちらの figure_rec で SVG にする。
+//   ■ 入れ物は OLE の複合文書。FDMVector 図形、FDMText 文字、FDMIndex 頁ごとの並び、DocumentInfo/PrintStyle 用紙と余白
+//   ■ 座標は i32 (BE)、1/40 mm。(-16384, -16384) が、用紙の左上から余白ぶん内側の点
+//   ■ PrintStyle: +0x76 横置き、+0x7C・+0x80 用紙の短辺・長辺 (u32 LE、1/100 mm)、+0x100 から余白 上・下・左・右 (u32 BE、1/100 mm)
+//   ■ FDMIndex: +0x12 から 8 枚の背景の頁、+0x42 から 99 頁ぶんの [u16 図形の数][u32 その頁の FDMVector の終わり] (BE)、+0x296 から図形ごとに 22 バイト
+//     [u32 位置][u8 種類][u8][外形 i32 × 4 (左・右・上・下)]。種類 22 が文字で、位置は FDMText の中。ほかは FDMVector の順と同じ
+//   ■ 記録の先頭のバイトが画層の番号 (1〜16)、0xFF は消した図形。DocumentInfo/Page の +4 から、背景 8 枚・99 頁の順に 20 バイトずつ
+//     [u16 今の画層][u16 見せる画層のビット][u16 直せる画層のビット][u16 見せる背景の頁のビット]… (BE)。FigureWindow/Pane の +0x1C から、
+//     最後に見ていた頁の同じ 4 つ ([今][見せる][直せる])、+0x22 から見ていた背景の 3 つ、+0x28 見せる背景のビット。+0x1A 見ていた背景の番号
+//   ■ FDMText の記録: [u8 画層][u8][u16 種類 0x6016 LE][u32 長さ BE][外形 i32 × 4 (左・上・右・下)]…。+0x22 文字の数 n、+0x24 組み方の印、+0x26 回転 (度、時計回り)、
+//     +0x62 から行の表 (24 バイトずつ: [i32 枠の幅][i16 行の上][u16][u16 左からの位置][u16][u16 半角の幅][u16 字の高さ][i16 行の上から字までの空き][u32 行の幅][u16 次の行の始まり])、
+//     行の表の終わりから 46 バイト (使わない行の無いときは 22 バイト) 後ろから字の見た目 (22 バイトずつ: [u16 字数 BE][u32][u16 飾り LE][u16 大きさ LE][RGB と 1 バイト][RGB…][RGB…]。字数の合計が n + 2)、
+//     その後ろに文字 (UTF-16BE、改行で始まり改行 2 つで終わる)、書体 (LOGFONT の形で 1〜2 個)
+//
+//   jhd_doc: 結果は { w, h (mm), x, y (用紙の左上の座標), fonts, pages: [[部品…]…], cut, hid (隠した画層の図形の数) } の JSON。部品は、文字列 = SVG の小片、
+//     { t: 1, … } = 文字の枠、{ p: 番号, … } = 貼り付けた物 (EmbedItems/Embedding 番号) の枠
+use std::fmt::Write;
+use crate::jtd_fig::{figure_rec, json_str, lim_of, lims, Lim, Out, B};
+use crate::{bytes, set_result};
+
+const ORIGIN: i64 = -16384;   // 余白の内側の左上の座標
+const BACKS: i64 = 8;         // 背景の頁の数 (頁の表の前にある)
+const PAGES: i64 = 99;        // 頁の表の大きさ
+const RUNS: usize = 4096;     // 文字の枠 1 つの、行・見た目の続きの数の上限
+
+fn le32(b: &[u8], o: usize) -> i64 { b.get(o..o + 4).map_or(0, |s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as i64) }   // 位置 o の 32 ビット (リトルエンディアン。外なら 0)
+
+/// 用紙。[幅, 高さ, 左の余白, 上の余白] (1/100 mm)。読めなければ A4 縦・余白 10 mm
+fn paper(p: &[u8]) -> [i64; 4] {
+    let b = B(p);
+    let (mut w, mut h) = (le32(p, 0x7C), le32(p, 0x80));
+    if !(1000..=500_000).contains(&w) || !(1000..=500_000).contains(&h) { (w, h) = (21000, 29700); }
+    if p.get(0x76) == Some(&1) { (w, h) = (h, w); }
+    let m = |o: i64, side: i64| b.bei(o).filter(|&v| (0..side).contains(&v)).unwrap_or(1000);
+    [w, h, m(0x108, w), m(0x100, h)]
+}
+
+struct Rec { at: i64, ty: u8, skip: bool }
+/// FDMVector の記録を頭から並べる。絵 (0x600d) は長さの語が 0 で、次の語が長さ
+fn chain(b: &B, len: i64, cap: usize) -> Vec<Rec> {
+    let mut v = Vec::new();
+    let mut o = 0;
+    while o + 8 <= len && v.len() < cap {
+        let (Some(ty), Some(mut ln)) = (b.le16(o + 2), b.be16(o + 4)) else { break };
+        if ty == 0x600D && ln == 0 { ln = b.be16(o + 6).unwrap_or(0); }
+        if ln < 8 || o + ln > len { break; }
+        v.push(Rec { at: o, ty: (ty & 0xFF) as u8, skip: b.0[o as usize] == 0xFF });   // 印 0xFF は消した図形 (文書の頭に 1 つ残ることがある)
+        o += ln;
+    }
+    v
+}
+
+/// 文字の枠の 1 行: 左からの位置・上からの位置・幅・字の高さ・[文字, 大きさ, 色]
+struct Line { x: i64, y: i64, w: i64, h: i64, runs: Vec<(String, i64, [u8; 3])> }
+/// FDMText の記録 1 つを JSON の部品にする。読めなければ None
+fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
+    let b = B(d);
+    let n = b.be16(0x22)?;
+    if n < 2 { return None; }   // 文字の無い枠
+    // 文字: 0D で始まり、n 個めと n + 1 個めが 0D
+    let end = d.len() as i64 - 2 * n - 2;
+    let p = (0xC4..end).step_by(2).find(|&p| b.be16(p) == Some(13) && b.be16(p + 2 * n) == Some(13) && b.be16(p + 2 * n + 2) == Some(13))?;
+    let unit = |i: i64| b.be16(p + 2 * i).unwrap_or(0) as u16;
+    // 行の表
+    let mut recs: Vec<(i64, i64, i64, i64, i64)> = Vec::new();   // (上 + 空き, 左, 幅, 字の高さ, 次の行の始まり)
+    let short = |o: i64| b.be16(o).map(|v| v as u16 as i16 as i64);
+    let mut q = 0x62;
+    while q + 24 <= p && recs.len() < RUNS {
+        let to = b.be16(q + 22)?;
+        if to <= recs.last().map_or(1, |r| r.4) || to > n + 2 { break; }
+        recs.push((short(q + 4)? + short(q + 16)?, b.be16(q + 8)?, b.bei(q + 18)?, b.be16(q + 14)?, to));
+        q += 24;
+        if to >= n + 1 { break; }
+    }
+    let base = b.be16(0x34).filter(|&v| v > 0).unwrap_or(140);
+    let table = recs.last().is_some_and(|r| r.4 >= n + 1);
+    if recs.last().is_none_or(|r| r.4 < n + 1) || recs.iter().any(|r| r.3 == 0) {   // 行の表が読めなければ、改行で分けて等間隔に置く
+        recs.clear();
+        for i in 1..=n { if unit(i) == 13 { recs.push((base * 3 / 2 * recs.len() as i64, 0, 0, base, i + 1)); if recs.len() >= RUNS { break; } } }
+    }
+    // 字の見た目
+    let mut looks: Vec<(i64, i64, [u8; 3])> = Vec::new();   // (字数, 大きさ, 色)
+    // 行の表の終わりから 46 バイト後ろか 22 バイト後ろ (使わない行が 1 つ付くかどうかの違い)。行の表が読めなかったときは、合う所を探す
+    let starts: Vec<i64> = if table { vec![q + 46, q + 22] } else { (0xA8..p).step_by(24).collect() };
+    for from in starts {
+        let (mut q, mut sum) = (from, 0);
+        looks.clear();
+        while q + 22 <= p && sum < n + 2 && looks.len() < RUNS {
+            let (c, sz) = (b.be16(q)?, b.le16(q + 8)?);
+            if c == 0 || sz == 0 || sz > 9000 { break; }
+            let k = q as usize + 10;
+            looks.push((c, sz, [d[k], d[k + 1], d[k + 2]]));
+            sum += c;
+            q += 22;
+        }
+        if sum == n + 2 { break; }
+        looks.clear();
+    }
+    let look = |i: i64| -> (i64, [u8; 3]) { let mut s = 0; for l in &looks { s += l.0; if i < s { return (l.1, l.2); } } (0, [0; 3]) };
+    let mut lines: Vec<Line> = Vec::new();
+    let mut i = 1;
+    let mut any = false;
+    for &(y, x, w, h, to) in &recs {
+        let mut ln = Line { x, y, w, h, runs: Vec::new() };
+        let (mut cur, mut key): (Vec<u16>, (i64, [u8; 3])) = (Vec::new(), (0, [0; 3]));
+        let flush = |cur: &mut Vec<u16>, key: (i64, [u8; 3]), ln: &mut Line| if !cur.is_empty() { ln.runs.push((String::from_utf16_lossy(cur), if key.0 > 0 { key.0 } else { h }, key.1)); cur.clear(); };
+        while i < to.min(n + 1) {
+            let c = unit(i);
+            if c == 0x1E || c == 0x1C {   // 制御: 1E か 1C、[語数] … [語数]、同じ印
+                let l = unit(i + 1) as i64;
+                if l >= 4 && i + l <= n + 1 && unit(i + l - 1) == c && unit(i + l - 2) as i64 == l { i += l; continue; }
+            }
+            if c == 0x1D && i + 2 <= n && unit(i + 2) == 0x1D { i += 3; continue; }   // 1C で始めた範囲の終わり: 1D [番号] 1D
+            if c >= 0x20 {
+                let k = look(i);
+                if k != key { flush(&mut cur, key, &mut ln); key = k; }
+                cur.push(c);
+                any = true;
+            }
+            i += 1;
+        }
+        flush(&mut cur, key, &mut ln);
+        if !ln.runs.is_empty() { lines.push(ln); }
+    }
+    if !any { return None; }
+    // 書体: 文字の後ろの LOGFONT (太さ・文字の組 0x80・名前) の 1 つめ
+    let tail = &d[(p + 2 * n + 4) as usize..];
+    let mut face = String::new();
+    if let Some(k) = tail.windows(8).position(|w| w[..2] == [0, 0] && w[4..] == [0, 0, 0, 0x80]) {
+        let u: Vec<u16> = tail.get(k + 12..).unwrap_or(&[]).as_chunks::<2>().0.iter().take(32).map(|c| u16::from_be_bytes(*c)).take_while(|&c| c != 0).collect();
+        face = String::from_utf16_lossy(&u);
+    }
+    let f = fonts.iter().position(|x| *x == face).unwrap_or_else(|| { if fonts.len() < 256 { fonts.push(face); } fonts.len() - 1 });
+    let (x0, y0, x1, y1) = (b.bei(8)?, b.bei(12)?, b.bei(16)?, b.bei(20)?);
+    let kind = d[0x24];
+    let mut o = String::new();
+    let _ = write!(o, "{{\"t\":1,\"x\":{x0},\"y\":{y0},\"w\":{},\"h\":{},\"r\":{},\"v\":{},\"f\":{f},\"l\":[", x1 - x0, y1 - y0, b.be16(0x26)? % 360, (kind & 3 == 0 || kind & 4 != 0) as u8);
+    for (i, l) in lines.iter().enumerate() {
+        if i > 0 { o.push(','); }
+        let _ = write!(o, "[{},{},{},{},[", l.x, l.y, l.w, l.h);
+        for (k, (t, sz, c)) in l.runs.iter().enumerate() {
+            if k > 0 { o.push(','); }
+            o.push('[');
+            json_str(&mut o, t);
+            let _ = write!(o, ",{sz},{}]", if *c == [0, 0, 0] { "0".to_string() } else { format!("\"#{:02x}{:02x}{:02x}\"", c[0], c[1], c[2]) });
+        }
+        o.push_str("]]");
+    }
+    o.push_str("]}");
+    Some(o)
+}
+
+/// 頁 k (0〜7 は背景、8 から頁) の、見せる画層のビットと見せる背景のビット。最後に見ていた頁 (1 頁め) は窓の記録 (pane) のほうが新しい
+fn shown(page: &B, pane: &B, k: i64) -> (i64, i64) {
+    let o = 4 + 20 * k;
+    let (vis, backs) = (page.be16(o + 2).unwrap_or(0xFFFF), page.be16(o + 6).unwrap_or(0xFF));
+    if k == BACKS { if let (Some(v), Some(m)) = (pane.be16(0x1E), pane.be16(0x28)) { return (v, m); } }
+    if k < BACKS && pane.be16(0x16) == Some(2) && pane.be16(0x1A) == Some(k) { return (pane.be16(0x24).unwrap_or(vis), backs); }
+    (vis, backs)
+}
+
+/// 流れの束: FDMIndex・FDMVector・FDMText・PrintStyle・Page・Pane
+struct Parts<'a> { ix: &'a [u8], vec: &'a [u8], tx: &'a [u8], style: &'a [u8], page: &'a [u8], pane: &'a [u8] }
+/// 図面を頁ごとの部品の JSON にする
+fn doc(s: &Parts, lim: Lim) -> String {
+    let (ix, vec, tx) = (s.ix, s.vec, s.tx);
+    let (bi, bv, bt, page, pane) = (B(ix), B(vec), B(tx), B(s.page), B(s.pane));
+    let recs = chain(&bv, vec.len() as i64, lim.figures);
+    let mut fonts: Vec<String> = Vec::new();
+    let mut out = Out::hanako(&[], lim);
+    let mut sheets: Vec<String> = Vec::new();   // 背景 8 枚と頁ごとの、部品の JSON をコンマでつないだもの
+    let (mut ri, mut e, mut start, mut cut, mut parts, mut hid, mut size) = (0usize, 0x296i64, 0i64, false, 0usize, 0usize, 0usize);
+    let known = ix.len() >= 0x296;
+    let last = if known { (BACKS..BACKS + PAGES).rev().find(|&k| bi.be16(0x12 + 6 * k).unwrap_or(0) > 0).unwrap_or(BACKS) } else { BACKS };
+    for k in 0..=last {
+        let count = if known { bi.be16(0x12 + 6 * k).unwrap_or(0) } else { 0 };
+        let stop = if k == last { i64::MAX } else if known { bi.bei(0x14 + 6 * k).unwrap_or(start).max(start) } else { start };   // この頁の図形の終わり
+        let vis = shown(&page, &pane, k).0;
+        let see = |layer: u8| !(1..=16).contains(&layer) || vis >> (layer - 1) & 1 == 1;
+        let mut pages = String::new();
+        let mut n = 0usize;
+        let mut put = |s: &str, pages: &mut String| { if n > 0 { pages.push(','); } pages.push_str(s); n += 1; };
+        // 図形 1 つ (続く図形は 1 つの小片にまとめる)
+        let shape = |r: &Rec, out: &mut Out, pages: &mut String, hid: &mut usize, put: &mut dyn FnMut(&str, &mut String)| {
+            if r.skip { return; }
+            if !see(vec[r.at as usize]) { *hid += 1; return; }
+            if r.ty == 13 {
+                flush(out, pages, put);
+                if let (Some(x), Some(y), Some(x1), Some(y1), Some(k)) = (bv.bei(r.at + 14), bv.bei(r.at + 18), bv.bei(r.at + 22), bv.bei(r.at + 26), bv.be16(r.at + 86)) {
+                    put(&format!("{{\"p\":{k},\"x\":{x},\"y\":{y},\"w\":{},\"h\":{}}}", x1 - x, y1 - y), pages);
+                }
+                return;
+            }
+            figure_rec(&bv, r.at, 0, out);
+        };
+        let mut same = true;   // FDMIndex の種類の並びが FDMVector と合っている間は、その順に描く
+        let mut texts: Vec<i64> = Vec::new();
+        for i in 0..count {
+            let o = e + 22 * i;
+            let (Some(at), Some(t)) = (bi.bei(o), ix.get(o as usize + 4)) else { cut = true; break };
+            if *t != 22 {
+                match recs.get(ri) { Some(r) if same && r.ty == *t && r.at < stop => { shape(r, &mut out, &mut pages, &mut hid, &mut put); ri += 1; } _ => same = false }
+                continue;
+            }
+            if usize::try_from(at).ok().and_then(|a| tx.get(a)).is_some_and(|&l| l != 0xFF && !see(l)) { hid += 1; continue; }
+            if same { flush(&mut out, &mut pages, &mut put); if let Some(s) = text_at(&bt, at, &mut fonts) { put(&s, &mut pages); } } else { texts.push(at); }
+            parts += 1;
+            if parts > lim.figures { cut = true; break; }
+        }
+        e += 22 * count;
+        while let Some(r) = recs.get(ri) { if r.at >= stop { break; } shape(r, &mut out, &mut pages, &mut hid, &mut put); ri += 1; }
+        flush(&mut out, &mut pages, &mut put);
+        for at in texts { if let Some(s) = text_at(&bt, at, &mut fonts) { put(&s, &mut pages); } }
+        start = stop;
+        size += pages.len();
+        sheets.push(pages);
+        if size > 8 * lim.chars { cut = true; break; }
+    }
+    let p = paper(s.style);
+    let mut o = String::new();
+    let _ = write!(o, "{{\"w\":{},\"h\":{},\"x\":{},\"y\":{},\"fonts\":[", p[0] as f64 / 100.0, p[1] as f64 / 100.0, ORIGIN - p[2] * 40 / 100, ORIGIN - p[3] * 40 / 100);
+    for (i, f) in fonts.iter().enumerate() { if i > 0 { o.push(','); } json_str(&mut o, f); }
+    o.push_str("],\"pages\":[");
+    for k in BACKS..=last {
+        if k > BACKS { o.push(','); }
+        o.push('[');
+        let backs = shown(&page, &pane, k).1;
+        let own = sheets.get(k as usize).map_or("", |s| s.as_str());
+        let mut n = 0;
+        // 背景の頁を下に敷く
+        for s in (0..BACKS).filter(|i| backs >> i & 1 == 1).filter_map(|i| sheets.get(i as usize)).map(|s| s.as_str()).chain([own]).filter(|s| !s.is_empty()) {
+            if o.len() > 16 * lim.chars { cut = true; break; }
+            if n > 0 { o.push(','); }
+            o.push_str(s);
+            n += 1;
+        }
+        o.push(']');
+    }
+    let _ = write!(o, "],\"cut\":{},\"hid\":{hid}}}", cut || out.full() || recs.len() >= lim.figures);
+    o
+}
+/// ためた図形の SVG を小片として出す
+fn flush(out: &mut Out, pages: &mut String, put: &mut dyn FnMut(&str, &mut String)) {
+    if out.s.is_empty() { return; }
+    let mut j = String::with_capacity(out.s.len() + 64);
+    json_str(&mut j, &out.s);
+    out.s.clear();
+    put(&j, pages);
+}
+/// FDMText の位置 at の記録
+fn text_at(b: &B, at: i64, fonts: &mut Vec<String>) -> Option<String> {
+    if at < 0 || b.le16(at + 2)? != 0x6016 { return None; }
+    let ln = b.bei(at + 4)?;
+    text_rec(b.0.get(at as usize..(at + ln).max(at) as usize)?, fonts)
+}
+
+/// 【jhd_doc】nums は u32 LE × 12: FDMIndex・FDMVector・FDMText・PrintStyle・Page・Pane の長さと、図形の上限 (jtd_figures の lim と同じ 6 つ)。data は 6 つの流れを続けたもの
+#[no_mangle]
+pub unsafe extern "C" fn jhd_doc(nums: *const u8, data: *const u8, len: usize) -> u32 {
+    let (nb, d) = (bytes(nums, 48), bytes(data, len));
+    let mut at = 0usize;
+    let mut part = |i: usize| -> &[u8] { let l = le32(nb, i * 4) as usize; let s = d.get(at..at + l).unwrap_or(&[]); at += l; s };
+    let p = Parts { ix: part(0), vec: part(1), tx: part(2), style: part(3), page: part(4), pane: part(5) };
+    let l: [u32; 6] = lims(nb[24..].as_ptr());
+    set_result(doc(&p, lim_of(&l)).into_bytes());
+    1
+}

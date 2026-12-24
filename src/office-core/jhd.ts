@@ -1,0 +1,152 @@
+// =================================================================================================
+// 【追加 0.13203】花子の図面 (.jhd。花子 9 以降) を開く口。作者の選択 (2026-12-24)「両方作る (花子から)」。
+// 読むのは rust/kernels (jhd.rs。並びの説明は docs/formats/hanako-jhd.md)。ここは結果を、頁 1 枚ずつ用紙の形の SVG にするだけ。
+// 文書と同じ表示 (section.ofd-page を縦に並べる) に乗せるので、拡大・印刷・縮小画像・本文で探す はほかの文書と同じ。
+// ・文字は SVG の text (選べて探せる)。行ごとの幅は花子が割り付けた幅が入っているので、textLength でその幅に合わせる。
+// ・貼り付けた物 (画像・ほかのソフトの表など) は、一太郎と同じ読み取りで絵にする。絵にできないものは枠だけを出す。
+// =================================================================================================
+import { takeResult, withKernels } from '../common/kernels';
+import { JHD_CMDS, JHD_FIGURES, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_TEXTURE_PIXELS, OFFICE_MEDIA_TOTAL_BYTES } from '../common/limits';
+import { ignored } from '../common/ignore';
+import { htmlEl } from '../common/html';
+import { yieldToMain } from '../common/yield-main';
+import { OfficeError, SVG_NS, fontStack, svgEl } from './prelude';
+import type { OfficeUrls } from './prelude';
+import type { DocProps, readCfb } from './cfb';
+import { Jtd } from './jtd';
+
+type Cfb = ReturnType<typeof readCfb>;
+/** 1 行: [左からの位置, 上からの位置, 幅 (0 は分からない), 字の高さ, [文字, 大きさ, 色 (0 は黒)][]]。縦組みは、上からの位置・右からの位置 */
+type Line = [number, number, number, number, [string, number, string | 0][]];
+/** 文字の枠 (t)。r: 時計回りの回転 (度)、v: 縦組み、f: 書体の番号 */
+interface TextBox { t: 1; x: number; y: number; w: number; h: number; r: number; v: number; f: number; l: Line[]; }
+/** 貼り付けた物の枠 (p: EmbedItems の Embedding の番号) */
+interface Pasted { p: number; x: number; y: number; w: number; h: number; }
+interface RawJhd { w: number; h: number; x: number; y: number; fonts: string[]; pages: (string | TextBox | Pasted)[][]; cut: boolean; hid: number; }
+
+/** 花子の図面か (図形と頁の流れがあり、一太郎の本文が無い) */
+export const isHanako = (cfb: Cfb) => cfb.has('FDMVector') && cfb.has('FDMIndex') && !cfb.has('DocumentText');
+
+type Part = Uint8Array | null;
+/** 流れ (図形の索引・図形・文字・用紙・頁ごとの画層・窓の画層) から図面を読む (試験も使う) */
+export function readHanako(index: Uint8Array, vector: Uint8Array, text: Part, style: Part, page: Part = null, pane: Part = null): RawJhd {
+  const parts = [index, vector, ...[text, style, page, pane].map(p => p ?? new Uint8Array(0))];
+  const nums = new Uint32Array([...parts.map(p => p.length), JHD_FIGURES, JHD_CMDS, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_TEXTURE_PIXELS]);
+  const data = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) { data.set(p, at); at += p.length; }
+  const r = withKernels((k, put) => { const n = put(new Uint8Array(nums.buffer)), d = put(data); k.jhd_doc(n.ptr, d.ptr, d.len); return takeResult(k); });
+  return JSON.parse(new TextDecoder().decode(r)) as RawJhd;
+}
+
+/** 縦組みの字の始まりの並び。gap は字の間 (詰めるときは負) */
+function starts(at: number, sizes: number[], gap: number): string {
+  return sizes.map(n => { const s = at.toFixed(1); at += n + gap; return s; }).join(' ');
+}
+/** 文字の枠を SVG の text にする */
+function textEl(b: TextBox, fonts: string[]): SVGElement {
+  const g = svgEl('g', { 'font-family': fontStack([fonts[b.f] || ''], /明朝/.test(fonts[b.f] || '')), transform: b.r ? 'rotate(' + b.r + ' ' + (b.x + b.w / 2) + ' ' + (b.y + b.h / 2) + ')' : null });
+  for (const [x, y, w, h, runs] of b.l) {
+    const chars = runs.flatMap(([s, size]) => [...s].map(c => size * (/[ -~｡-ﾟ]/.test(c) ? 0.5 : 1)));   // 字ごとの、詰めも空けもしないときの幅
+    const natural = chars.reduce((n, c) => n + c, 0), fit = w > 0 && chars.length > 1;
+    const flat = b.v && fit && w < natural * 0.97 ? w / natural : 1;   // 平たくした字の縦組み (字の高さの割合)
+    const top = b.y + x;
+    const t = b.v
+      // 縦組み: 右の列から左へ、列の真ん中が並びの線。字の始まりを 1 つずつ書く (縦組みの textLength は、ブラウザーでは決めた長さに合わない)
+      ? svgEl('text', {
+        x: (b.x + b.w - y - h / 2).toFixed(1), y: flat < 1 ? starts(0, chars, 0) : starts(top, chars, fit ? (w - natural) / (chars.length - 1) : 0), 'xml:space': 'preserve',
+        style: 'writing-mode:vertical-rl', transform: flat < 1 ? 'translate(0 ' + top + ') scale(1 ' + flat.toFixed(3) + ')' : null,
+      })
+      : svgEl('text', {
+        x: b.x + x, y: (b.y + y + h * 0.86).toFixed(1), 'xml:space': 'preserve',   // 字の枠の上から 0.86 の所が並びの線
+        // 花子が割り付けた幅に合わせる。字の間を空けた行は間だけを広げ、そうでなければ字の幅も合わせる (書体が違うと英字の幅が変わるため)
+        textLength: fit ? w : null, lengthAdjust: fit && w < natural * 1.03 ? 'spacingAndGlyphs' : null,
+      });
+    for (const [s, size, color] of runs) {
+      const ts = svgEl('tspan', { 'font-size': size, fill: color || null });
+      ts.textContent = s;
+      t.appendChild(ts);
+    }
+    g.appendChild(t);
+  }
+  return g;
+}
+
+/** 外の画像ファイルとつないだ絵は、絵の前にあるはずの表 (24 バイトずつ) が絵の後ろにある。表の数を 0 にした写しを返す (絵は同じ所から読める) */
+function tailTable(b: Uint8Array): Uint8Array {
+  const c = b.slice();
+  if (c.length > 42) c.fill(0, 19 + c[16], 23 + c[16]);
+  return c;
+}
+/** 数式の絵の字は、位置が字の左上 (グラフの絵は字の真ん中)。真ん中として書いた SVG を直す */
+const leftTop = (svg: string) => svg.replace(/ y="([-\d.]+)" font-size="([\d.]+)"([^>]*?) text-anchor="\w+"/g, (_, y, size, rest) => ' y="' + (+y + size / 2) + '" font-size="' + size + '"' + rest + ' text-anchor="start"');
+/** 貼り付けた物を絵の URL にする。絵にできなければ null */
+function pictureUrl(cfb: Cfb, n: number, urls: OfficeUrls): string | null {
+  if (urls.closed) return null;
+  const at = (name: string) => cfb.at('EmbedItems', 'Embedding ' + n, name);
+  let blob: Blob | null = null;
+  try {
+    const c = at('Contents'), press = at('\u0003EmbeddedPress');
+    const im = (c && (Jtd.embeddedImage(c) || Jtd.embeddedImage(tailTable(c)))) || (press && Jtd.embeddedDib(press));
+    if (im) blob = im.svg !== undefined ? new Blob([im.svg], { type: 'image/svg+xml' }) : new Blob([im.data as Uint8Array<ArrayBuffer>], { type: im.mime || 'image/jpeg' });
+    else if (press) {
+      const v = Jtd.parseEmbeddedPress(press) || Jtd.wmfSvg(press) || (Jtd.snapshot32(press) && Jtd.gciSvg(press));
+      if (v) blob = new Blob([at('JSEQ3Contents') || at('JSNative000') ? leftTop(v.svg) : v.svg], { type: 'image/svg+xml' });
+    }
+  } catch (e) { ignored('絵にできない物は枠だけを出す', e); }
+  if (!blob) return null;
+  const u = URL.createObjectURL(blob);
+  urls.push(u);
+  return u;
+}
+
+let serial = 0;   // 模様の名前が、同時に開いているほかの図面と重ならないように
+/** 花子の図面を、文書と同じ表示の物にする */
+export function openHanako(cfb: Cfb, props: DocProps, urls: OfficeUrls, destroy: () => void) {
+  const index = cfb.stream('FDMIndex'), vector = cfb.stream('FDMVector');
+  if (!index || !vector) throw new OfficeError('花子の図面として読めませんでした (図形の流れがありません)。');
+  const r = readHanako(index, vector, cfb.has('FDMText') ? cfb.stream('FDMText') : null, cfb.at('DocumentInfo', 'PrintStyle'), cfb.at('DocumentInfo', 'Page'), cfb.at('FigureWindow', 'Pane'));
+  const notes: string[] = [];
+  if (r.cut) notes.push('図形が多いか、ファイルが途中で終わっているため、一部しか表示していません。');
+  const lost = cfb.short?.() || [];
+  if (lost.length) notes.push('ファイルが途中で切れているため、一部しか表示していません。');
+  return {
+    kind: 'word' as const, format: 'jhd', info: { ...props, application: props.application || '花子' }, pages: r.pages.length, note: notes.join(' ') || undefined, hidden: r.hid, destroy,
+    async render(host: HTMLElement, o?: { stale?: () => boolean }) {   // 頁を描く
+      const out: { el: HTMLElement }[] = [];
+      const mm = 96 / 25.4, w = Math.round(r.w * mm), h = Math.round(r.h * mm);
+      const pictures = new Map<number, string | null>();
+      let used = 0;   // 絵にした物の大きさの合計
+      for (const [i, items] of r.pages.entries()) {
+        if (o?.stale?.()) break;
+        const pg = htmlEl('section', 'ofd-page');
+        pg.style.cssText = 'position:relative;overflow:hidden;padding:0;box-sizing:border-box;background:#FFFFFF;width:' + w + 'px;height:' + h + 'px;min-height:' + h + 'px';
+        pg.setAttribute('aria-label', 'ページ ' + (i + 1));
+        const svg = svgEl('svg', { width: w, height: h, viewBox: [r.x, r.y, r.w * 40, r.h * 40].join(' ') });
+        svg.style.cssText = 'position:absolute;left:0;top:0;overflow:hidden';
+        const key = 'jhd' + ++serial + '-';
+        for (const it of items) {
+          if (typeof it === 'string') {   // 図形の小片 (rust が作った、数と決まった名前だけの SVG)
+            const s = it.replaceAll(' id="', ' id="' + key).replaceAll('url(#', 'url(#' + key);
+            const g = new DOMParser().parseFromString('<g xmlns="' + SVG_NS + '">' + s + '</g>', 'image/svg+xml').documentElement;
+            if (g.localName === 'g') svg.appendChild(document.importNode(g, true));
+          } else if ('t' in it) svg.appendChild(textEl(it, r.fonts));
+          else {
+            if (!pictures.has(it.p)) {
+              used += (cfb.at('EmbedItems', 'Embedding ' + it.p, 'Contents')?.length || 0) + (cfb.at('EmbedItems', 'Embedding ' + it.p, '\u0003EmbeddedPress')?.length || 0);
+              pictures.set(it.p, used > OFFICE_MEDIA_TOTAL_BYTES ? null : pictureUrl(cfb, it.p, urls));
+            }
+            const url = pictures.get(it.p), box = { x: it.x, y: it.y, width: Math.max(1, it.w), height: Math.max(1, it.h) };
+            svg.appendChild(url ? svgEl('image', { href: url, ...box, preserveAspectRatio: 'none' }) : svgEl('rect', { ...box, fill: 'none', stroke: '#B0B0B0', 'stroke-width': 8, 'stroke-dasharray': '40 30' }));
+          }
+        }
+        pg.appendChild(svg);
+        host.appendChild(pg);
+        out.push({ el: pg });
+        await yieldToMain();
+      }
+      this.pages = out.length;
+      return out;
+    }
+  };
+}

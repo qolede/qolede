@@ -32,7 +32,7 @@ describe('起動画面の「表示について」', () => {
   test('対応ファイル形式の節にあり、参考表示と簡易表示を書いている', () => {
     const sec = html.slice(html.indexOf('id="qd-formats"'), html.indexOf('id="qd-env"'));
     expect(sec).toContain('表示について');
-    expect(sec).toMatch(/一太郎・DynaCAD[^<]*参考表示/);
+    expect(sec).toMatch(/一太郎・[^<]*DynaCAD[^<]*参考表示/);
     expect(sec).toMatch(/簡易表示に切り替える/);
   });
 });
