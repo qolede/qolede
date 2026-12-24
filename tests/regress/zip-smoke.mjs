@@ -2,7 +2,6 @@
 // 中身がツリーに出ること・Shift_JIS の名前・暗号化と危ないパスを飛ばすことを確かめる。見本のファイルは要らない。
 //   node tests/regress/zip-smoke.mjs <Qolede0NNN.html か dist/index.html> [画面を撮るフォルダ]
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
@@ -21,9 +20,6 @@ const zip = buildZip([
   { name: '../evil.txt', data: B('x') },
   { name: 'chkres.txt', data: B('チェック結果'), method: 0 }
 ]);
-const tmp = path.join(os.tmpdir(), '納品物_試験.zip');
-fs.writeFileSync(tmp, zip);
-
 const browser = await chromium.launch(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER, headless: true } : { channel: 'msedge', headless: true });
 const errors = [];
 const check = (label, ok, detail = '') => { console.log((ok ? 'ok ' : 'NG ') + label + (detail ? ' ' + detail : '')); if (!ok) errors.push(label); };
@@ -36,7 +32,8 @@ const open = async (how) => {
   await page.goto(pathToFileURL(path.resolve(html)).href, { waitUntil: 'load' });
   if (how === 'button') {
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#zip-btn').click()]);
-    await chooser.setFiles(tmp);
+    // 【変更 0.12093】ファイルのパスではなく中身を渡す。UTF-8 でないロケールの Linux では、日本語の名前のパスを渡すと選んだことにならず、合言葉の窓を待って時間切れになった
+    await chooser.setFiles({ name: '納品物_試験.zip', mimeType: 'application/zip', buffer: zip });
   } else {
     await page.evaluate(async (b64) => {
       const bin = atob(b64), u = new Uint8Array(bin.length);
@@ -78,7 +75,6 @@ try {
   }
 } finally {
   await browser.close();
-  fs.rmSync(tmp, { force: true });
 }
 console.log(errors.length ? 'NG ' + errors.length + ' 件' : 'すべて通りました');
 process.exit(errors.length ? 1 : 0);
