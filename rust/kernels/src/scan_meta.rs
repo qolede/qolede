@@ -11,7 +11,7 @@ use crate::spec_tables::{ends, eqs, find, starts, upper, w, S};
 use crate::xml::{js_ws, json_str, parse, trim, Child, Doc};
 use std::collections::{HashMap, HashSet};
 
-struct Sess { names: HashSet<S>, skim_safe: bool, skim_chars: usize, seen: HashSet<S>, folders: Vec<(S, S)>, folder_idx: HashSet<S>, clean: S, docs: Vec<Doc>, specs: Vec<Spec>, leaf_lists: HashMap<usize, Vec<usize>>, order: Order, files: Vec<(S, i32, S)>, by_name: HashMap<S, Vec<u32>>, existing: HashSet<S>, near: HashMap<S, i32>, strong: HashSet<S>, dirs: HashMap<S, Vec<(S, u32)>>, ph_seen: HashSet<S> }
+struct Sess { names: HashSet<S>, skim_safe: bool, skim_chars: usize, seen: HashSet<S>, folders: Vec<(S, S)>, folder_idx: HashSet<S>, clean: S, docs: Vec<Doc>, specs: Vec<Spec>, leaf_lists: HashMap<usize, Vec<usize>>, order: Order, files: Vec<(S, i32, S)>, by_name: HashMap<S, Vec<u32>>, existing: HashSet<S>, near: HashMap<S, i32>, rec_sizes: HashMap<(u32, usize), usize>, strong: HashSet<S>, dirs: HashMap<S, Vec<(S, u32)>>, ph_seen: HashSet<S> }
 struct Spec { key: S, folders: Vec<S>, levels: Vec<Vec<S>> }
 static mut SESS: Option<HashMap<u32, Sess>> = None;
 static mut NEXT: u32 = 1;
@@ -42,7 +42,7 @@ pub unsafe extern "C" fn scan_begin(p: *const u16, n: usize, skim_chars: usize) 
     let skim_safe = !names.iter().any(|k| k.contains(&0x3C) || k.contains(&0x3E));
     let id = NEXT;
     NEXT = NEXT.wrapping_add(1).max(1);
-    sessions().insert(id, Sess { names, skim_safe, skim_chars, seen: HashSet::new(), folders: Vec::new(), folder_idx: HashSet::new(), clean: S::new(), docs: Vec::new(), specs: Vec::new(), leaf_lists: HashMap::new(), order: Order::default(), files: Vec::new(), by_name: HashMap::new(), existing: HashSet::new(), near: HashMap::new(), strong: HashSet::new(), dirs: HashMap::new(), ph_seen: HashSet::new() });
+    sessions().insert(id, Sess { names, skim_safe, skim_chars, seen: HashSet::new(), folders: Vec::new(), folder_idx: HashSet::new(), clean: S::new(), docs: Vec::new(), specs: Vec::new(), leaf_lists: HashMap::new(), order: Order::default(), files: Vec::new(), by_name: HashMap::new(), existing: HashSet::new(), near: HashMap::new(), rec_sizes: HashMap::new(), strong: HashSet::new(), dirs: HashMap::new(), ph_seen: HashSet::new() });
     id
 }
 #[no_mangle]
@@ -527,7 +527,7 @@ pub extern "C" fn scan_leaves(id: u32, idx: u32) -> i32 {
 }
 /// 葉の記録。buf = [フォルダ名 (小文字), そのファイルの名前 (actualFileName)]。RESULT に {"rec":節の番号 (0 = 文書),"n":子孫の要素の数,"items":[[名前,値,参考図か]…],"group":…}
 #[no_mangle]
-pub unsafe extern "C" fn scan_record(id: u32, idx: u32, leaf: u32, p: *const u16, n: usize) -> i32 {
+pub unsafe extern "C" fn scan_record(id: u32, idx: u32, leaf: u32, p: *const u16, n: usize, max: u32) -> i32 {
     let a = unpack(u16s(p, n));
     let (Some(&folder), Some(&actual)) = (a.first(), a.get(1)) else { return -1 };
     let Some(sess) = sessions().get_mut(&id) else { return -1 };
@@ -536,11 +536,17 @@ pub unsafe extern "C" fn scan_record(id: u32, idx: u32, leaf: u32, p: *const u16
     let all = sess.leaf_lists.entry(idx as usize).or_insert_with(|| leaves_of(d, None));
     let Some(&le) = all.get(leaf as usize) else { return -1 };
     let rec = find_record(d, le, &upper(folder), root);
-    let mut o = format!("{{\"rec\":{},\"n\":{},\"items\":", node_id(rec), descendants(d, rec).len());
-    record_items(d, rec, actual, &mut o);
-    o.push_str(",\"group\":");
-    group_path(d, rec, folder, &sess.specs, &mut o);
-    o.push('}');
+    // 【追加 0.13804】数は記録の節ごとに 1 度だけ数える。max を超える記録は呼び手が使わないので、項目と分類を作らない
+    let count = *sess.rec_sizes.entry((idx, node_id(rec))).or_insert_with(|| descendants(d, rec).len());
+    let mut o = format!("{{\"rec\":{},\"n\":{},\"items\":", node_id(rec), count);
+    if count > max as usize {
+        o.push_str("[],\"group\":null}");
+    } else {
+        record_items(d, rec, actual, &mut o);
+        o.push_str(",\"group\":");
+        group_path(d, rec, folder, &sess.specs, &mut o);
+        o.push('}');
+    }
     set_result(o.into_bytes());
     0
 }
