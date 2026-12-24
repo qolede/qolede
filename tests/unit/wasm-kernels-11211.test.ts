@@ -12,7 +12,7 @@ const r = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
 const ri = (n: number) => Math.floor(r() * n);
 const pick = <T>(a: T[]): T => a[ri(a.length)];
 let budget = 0;
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
 const TEXTS = ['x', 'abc', '12', '3.14', '1.', '.5', 'a1b2', '+', '=', ' ', 'x y', '∑', 'α', 'αβγ', '𝑥', '😀', '日本語', 'sin', '\u00a0', '٣', 'ǅ', '\u0301', '', '1.2.3', '9\u3000z', 'a\u2028b', '\ufeff'];
 const CHRS = ['', '∑', '∫', '∬', '∏', '⋃', '\u0302', '\u0301', '\u20d7', '\u0300', '\u0303', '\u0304', '\u0305', '\u0306', '\u0307', '\u0308', '\u030c', '\u20d6', '\u20e1', '\u20d0', '\u20d1', '⏞', '⏟', '(', '[', '|', '{', '‖', '\u2a0b', 'x'];
 const VALS = ['off', '0', 'false', 'on', '1', 'true', '', 'subSup', 'undOvr', 'top', 'bot', 'lin', 'skw', 'noBar', 'bar', 'p', 'b', 'bi', 'i'];

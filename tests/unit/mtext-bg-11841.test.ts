@@ -25,7 +25,7 @@ function mtext(): CadMtext {
   if (rnd() % 3 === 0) mt.defH = pick([0, 9, NaN]);
   return mt;
 }
-const ser = (v: unknown) => JSON.stringify(v, function (k, x) {
+const ser = (v: unknown) => JSON.stringify(v, (k, x) => {
   if (typeof x === 'number') return Object.is(x, -0) ? '-0' : Number.isFinite(x) ? x : String(x);
   if (x && typeof x === 'object' && !Array.isArray(x) && k !== '') return { _c: x.constructor?.name, ...x };
   return x;

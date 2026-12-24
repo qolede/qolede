@@ -74,7 +74,7 @@ try {
         await page.waitForTimeout(400);
         const i1 = await page.evaluate(() => document.querySelector('.pv-info').textContent);
         const m = /([\d,]+) \/ 20,000 個/.exec(i1);
-        check(engine + ' 切り出しで数が減る', !!m && Number(m[1].replace(/,/g, '')) < 20000, i1);
+        check(engine + ' 切り出しで数が減る', !!m && Number(m[1].replaceAll(',', '')) < 20000, i1);
         const png3 = await page.locator('canvas.pv-canvas').screenshot();
         check(engine + ' 切り出しで絵が変わる', Buffer.compare(png2, png3) !== 0);
         await page.locator('.pv-crop button', { hasText: 'もとに戻す' }).click();

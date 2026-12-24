@@ -12,7 +12,7 @@ export function inlineGen(seed: number): string {
   const r = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
   const ri = (n: number) => Math.floor(r() * n);
   const pick = <T>(a: T[]): T => a[ri(a.length)];
-  const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const esc = (v: string) => v.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
   const run = () => '<w:r>' + (r() < 0.4 ? '<w:rPr>' + (r() < 0.5 ? '<w:rStyle w:val="' + pick(['S1', '', 'S2']) + '"/>' : '') + (r() < 0.5 ? '<w:b/>' : '') + '</w:rPr>' : '') + '<w:t>' + pick(['a', 'あ', '', '1']) + '</w:t></w:r>';
   let budget = 60;
   const kids = (d: number): string => Array.from({ length: ri(d > 3 ? 3 : 6) }, () => kid(d)).join('');

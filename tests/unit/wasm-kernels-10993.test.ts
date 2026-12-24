@@ -49,7 +49,7 @@ describe('OpenDocument の manifest を部品で読む (0.10993)', () => {
       const a = run(() => parseOdfManifest(m)), b = run(() => refParse(m));
       if (b !== 'null') some++;
       if (a !== b && diff++ < 3) console.log('parse', m, '\nNEW', a, '\nREF', b);
-      const s = rnd() < 0.3 ? m.replace(/encryption-data/g, () => pick(['encryption-data', 'encryption-dataX', 'Encryption-data'])) + pick(['<a:encryption-data x="1"/>', '<encryption-data/>', '<encryption-data//>', '<b:c:encryption-data/>', '']) : m;
+      const s = rnd() < 0.3 ? m.replaceAll('encryption-data', () => pick(['encryption-data', 'encryption-dataX', 'Encryption-data'])) + pick(['<a:encryption-data x="1"/>', '<encryption-data/>', '<encryption-data//>', '<b:c:encryption-data/>', '']) : m;
       const x = strip(s), y = refStrip(s);
       if (x !== y && diff++ < 3) console.log('strip', s, '\nNEW', x, '\nREF', y);
     }

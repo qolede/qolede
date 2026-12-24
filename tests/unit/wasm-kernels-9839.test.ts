@@ -117,7 +117,7 @@ function cell(ids: string[]): string {
   if (maybe(0.15)) a += attr('MergeAcross', pick(['1', '2', '0', '-1', '20000']));
   if (maybe(0.1)) a += attr('MergeDown', pick(['1', '3', '0', '1048575']));
   if (maybe(0.4)) a += attr('StyleID', pick([...ids, 'nope', '']));
-  if (maybe(0.15)) a += attr('Formula', formula().replace(/&/g, '&amp;').replace(/"/g, '&quot;'));
+  if (maybe(0.15)) a += attr('Formula', formula().replaceAll('&', '&amp;').replaceAll('"', '&quot;'));
   if (maybe(0.1)) a += attr('HRef', pick(['https://example.com/', ' http://x/ ', 'mailto:a@b', 'javascript:alert(1)', 'HTTPS://Y/', '']));
   if (maybe(0.15)) return `<Cell${a}/>`;
   const ty = pick(['Number', 'String', 'DateTime', 'Boolean', 'Error', '', 'Other']);

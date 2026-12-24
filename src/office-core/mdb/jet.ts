@@ -145,7 +145,7 @@ export class JetTable {
     return (this.cols = cols);
   }
   getColumns(): JetColumn[] {   // 列の並び (定義の順)
-    return this.defs().slice().sort((a, b) => a.index - b.index).map(({ code: _c, index: _i, variableIndex: _v, fixedIndex: _f, complex: _x, ...rest }) => rest);
+    return this.defs().toSorted((a, b) => a.index - b.index).map(({ code: _c, index: _i, variableIndex: _v, fixedIndex: _f, complex: _x, ...rest }) => rest);
   }
   /** 行を読む (columns があればその名前の列だけ、rowLimit 行まで) */
   getData(o: { columns?: readonly string[]; rowLimit?: number } = {}): Record<string, JetValue>[] {

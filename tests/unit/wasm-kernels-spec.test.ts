@@ -22,7 +22,7 @@ const pick = <T>(a: readonly T[]): T => a[rnd(a.length)];
 const fp = (v: unknown) => JSON.stringify(v, (_k, x) => typeof x === 'number' ? (x !== x ? 'NaN' : Object.is(x, -0) ? '-0' : x) : x instanceof Map ? Array.from(x) : x);
 
 const WS = ['', '', '', ' ', '\n  ', '\u3000', '\t'];
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
 const el = (n: string, b: string) => '<' + n + '>' + b + '</' + n + '>';
 const v = (s: string) => pick(WS) + esc(s) + pick(WS);
 /** いろいろな字 (半角カナ・機種依存文字・IBM 拡張・JIS の字・サロゲート) */

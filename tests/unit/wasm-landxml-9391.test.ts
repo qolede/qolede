@@ -71,7 +71,7 @@ describe('決まった見本', () => {
     const r = await same(u16, 5);
     expect(r.tins[0].faces).toEqual([0, 1, 2]);
     // Shift_JIS (点１ = 93 5F 82 50、面 = 96 CA、全角の空白 = 81 40)
-    const sj = (s: string) => s.replace(/点１/g, '\x93\x5f\x82\x50').replace(/点２/g, '\x93\x5f\x82\x51').replace(/点３/g, '\x93\x5f\x82\x52').replace(/面　一/g, '\x96\xca\x81\x40\x88\xea');
+    const sj = (s: string) => s.replaceAll('点１', '\x93\x5f\x82\x50').replaceAll('点２', '\x93\x5f\x82\x51').replaceAll('点３', '\x93\x5f\x82\x52').replaceAll('面　一', '\x96\xca\x81\x40\x88\xea');
     const x2 = sj(x).replace('<?xml version="1.0"?>', '<?xml version="1.0" encoding="Shift_JIS"?>');
     const r2 = await same(Uint8Array.from(x2, c => c.charCodeAt(0)), 300);   // 宣言は最初の片で見るので、最初の片に宣言が入る区切り
     expect(r2.tins[0].name).toBe('面　一');
