@@ -63,7 +63,7 @@ export function readOdfChart(content: Document | Element, styles: Document | Ele
  *   系列ごとに (値の数, xs の有無, xs の数, marks, line, stack, axis2, labels, 値…, xs…)]。文字の並び (NUL でつなぐ): 種類・題名・副題・x 題名・y 題名・y2 題名・項目…・
  *  系列ごとに (名前・色・種類)・円の点の色…。null は NaN・空の文字、真偽の 3 値は 0 (無い)・1 (真)・2 (偽) */
 function packChart(c: OdfChart, w: number, h: number): { nums: Float64Array; strs: Uint8Array } {
-  const tri = (b: boolean | undefined) => b === undefined ? 0 : b ? 1 : 2;
+  const tri = (b: boolean | undefined) => b === undefined ? 0 : b ? 1 : 2;   // 真偽と「指定なし」を数に (0 なし・1 真・2 偽)
   const legend = !c.legend ? 0 : c.legend === 'bottom' ? 1 : c.legend === 'top' ? 2 : c.legend === 'start' ? 3 : 4;
   const pcs = c.series[0]?.pointColors || [];
   const nums: number[] = [w, h, c.w, c.h, +c.horizontal, +c.stacked, +c.percent, +c.lines, +c.symbols, c.seriesAll ?? 0,

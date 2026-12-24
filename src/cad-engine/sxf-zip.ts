@@ -91,7 +91,7 @@ export class SxfZipReader {
       !/^__MACOSX\//.test(e.name) &&
       !/(^|\/)\.[^/]*$/.test(e.name));
     if (usable.length === 0) return null;
-    const byExt = (re: RegExp) => usable.find(e => re.test(e.name));
+    const byExt = (re: RegExp) => usable.find(e => re.test(e.name));   // 名前の合う初めのファイル
     return byExt(/\.(sfc|p21|sxf)$/i) || (usable.length === 1 ? usable[0] : null);
   }
   // -------------------------------------------------------------------------------------------------

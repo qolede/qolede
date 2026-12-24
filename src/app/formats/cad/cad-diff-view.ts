@@ -71,7 +71,7 @@ export const CadDiffView = {
   /** 帯を出す。d が null なら元の図面を出している */
   show(r: DiffRenderer, d: DiffResult | null) {
     const bar = CadDiffView.ensureBar();
-    const sw = (st: 'same' | 'add' | 'del') => html`<span class="cdf-sw" style="background:${safeCssColor(diffColor(st, r.theme) || '#888888', '#888888')}"></span>`;
+    const sw = (st: 'same' | 'add' | 'del') => html`<span class="cdf-sw" style="background:${safeCssColor(diffColor(st, r.theme) || '#888888', '#888888')}"></span>`;   // 違いの種類の色見本
     const head = html`<b>重ね比べ</b> 元「${CadDiffView.ref?.name || ''}」`;
     setHtml(bar.querySelector('.cdf-text')!, d
       ? html`${head} と 今「${CadDiffView.nameOf(r)}」<br>${sw('same')}同じ ${fmt(d.same)}　${sw('add')}増えた ${fmt(d.added)}　${sw('del')}消えた ${fmt(d.deleted)}${

@@ -2,14 +2,14 @@ import { CAD_EXPAND_CALLS, CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CAD_EXPAND
 import { bulgePoints, linearEllipse, place, placePoints, textAffine, vpClip, dimDedupe, dimFillText, dimTextHeight } from './cad-geom';   // 【追加 0.11051】(place は 0.11052)
 import { CadArc, CadBlock, CadEntity, CadCircle, CadDimension, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, ownEntry, PaperLayout, Point2D } from './model';
 // =================================================================================================
+/** ブロック名 → ブロック (【追加 0.310】型) */
+export type CadBlocks = Record<string, CadBlock>;
+
 /**
  * DxfReader と DwgReader (ほかの CAD の読み取りも) が共に使う後始末。
  * 読み取った図形について、寸法の文字の重なりを消し、縦書きの文字のスタイルを当て、
  * 用紙のレイアウトを見つけ、ブロックを展開する。
  */
-/** ブロック名 → ブロック (【追加 0.310】型) */
-export type CadBlocks = Record<string, CadBlock>;
-
 export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.java
   // 【追加 0.294】TypeScript のための値の宣言 (静的な値。式の展開の数を数える)
   declare static _expandOut: number;
@@ -237,7 +237,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   // 【変更 0.952】上限で展開を省いたら onCut で知らせる (ステータスバーに「展開を省略」。0.951 までは console だけだった)
   static expandBudget(onCut?: () => void): (insert: CadInsert, block: CadBlock, blocks: CadBlocks) => CadEntity[] {
     let used = 0, warned = false;
-    const cut = () => {
+    const cut = () => {   // 展開を途中で省いたことを 1 度だけ知らせる
       if (warned) return;
       warned = true;
       console.warn('[Qolédé] 部分図 (ブロック) を展開した図形が多すぎるため、残りの展開を省きました。');
@@ -311,7 +311,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     // 0.701 までは色の ByBlock だけを引き継ぎ、ByBlock の破線・太線は実線・0.25 mm に、レイヤ 0 の図形はレイヤ 0 の色になった
     // (0.680 のレビューの DXF ブロックの線種線幅・ブロック内のレイヤ 0)
     const ip = insert.properties();
-    const resolveByBlock = (p: EntityProperties) => {
+    const resolveByBlock = (p: EntityProperties) => {   // ByBlock の色・線種・太さを、挿入した側の値にする
       if (!p) return p;
       const cBy = !!(p.color?.isByBlock && p.color.isByBlock());
       // 【変更 0.9551】線種の名前は 7 字のときだけ大文字にして比べる (図形ごとに大文字の文字を作らない)
@@ -338,8 +338,8 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     //   置き方の 7 数 (基点・倍率・挿入点・回転) を毎回渡す (入れ子の展開で部品に状態を持たない)。
     //   【変更 0.11053】文字・MTEXT・ハッチング・寸法・入れ子の挿入も。縦横の尺度が違う置き方 (0.706) の線形の部分 (LA〜LD) の式もそちら
     const PL = [block.basePoint().x, block.basePoint().y, insert.xScale(), insert.yScale(), insert.position().x, insert.position().y, insert.rotation()];
-    const pts = (a: readonly Point2D[]) => placePoints(PL, a);
-    const tp = (q: Point2D) => pts([q])[0];
+    const pts = (a: readonly Point2D[]) => placePoints(PL, a);   // 点の並びを置く先の座標に
+    const tp = (q: Point2D) => pts([q])[0];   // 点 1 つを置く先の座標に
     const pt2 = (F: ArrayLike<number>, i: number) => new Point2D(F[i], F[i + 1]);
     // 【変更 0.706】図形 1 つを置く先へ変える (0.701 まではループの中にあった。入れ子の展開の後にも使う)
     const emit = (e: CadEntity) => {
@@ -351,7 +351,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         const fa = e._props?.fixAt;
         if (fa && !DocumentPostProcessor._inFix) {
           const at = tp(fa);
-          const sg = (v: number) => (v < 0 ? -1 : 1);
+          const sg = (v: number) => (v < 0 ? -1 : 1);   // 符号だけを取る (0 は 1)
           const one = new CadInsert('*SXFFIX', at, sg(insert.xScale()), sg(insert.yScale()), insert.rotation(), ip);
           DocumentPostProcessor._inFix = true;
           let xs: CadEntity[];
@@ -467,7 +467,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           //   式は cad_geom.rs の cad_place の種類 9 (【変更 0.11053】)
           const q = [e.defPt, e.txtPos, e.fp1, e.fp2];
           const F = place(9, PL, [e.ang, e.meas, e.txtH, e.txtRot, ...q.flatMap(p => (p ? [p.x, p.y] : [NaN, NaN]))]);
-          const at = (i: number) => (q[i] ? pt2(F, 4 + 2 * i) : null);
+          const at = (i: number) => (q[i] ? pt2(F, 4 + 2 * i) : null);   // 部品が返した i 番目の点 (無ければ null)
           result.push(new CadDimension(e.blkName, at(0), at(1), at(2), at(3), e.dimType, e.txt, F[1], F[0], resolveByBlock(e._props), F[2], F[3]));
         } else {
           result.push(e);

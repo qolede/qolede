@@ -43,7 +43,7 @@ export function odfLibUnmark(formatCode: string): string | null {
  */
 export function odfLibNumFmtFixes(stylesXml: string, head: string): Map<string, string> {
   return withKernels((k, put) => {
-    const part = (t: string) => t ? { ptr: put(utf16Bytes(t)).ptr, len: t.length } : { ptr: 0, len: 0 };
+    const part = (t: string) => t ? { ptr: put(utf16Bytes(t)).ptr, len: t.length } : { ptr: 0, len: 0 };   // 文字を UTF-16 で部品のメモリーに置く (空なら 0)
     const s = part(stylesXml), h = part(head);
     k.odf_numfmt_fixes(s.ptr, s.len, h.ptr, h.len, 0);
     return new Map(JSON.parse(new TextDecoder().decode(takeResult(k))) as [string, string][]);

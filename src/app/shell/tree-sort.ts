@@ -176,7 +176,7 @@ function isFileNode(n: TreeDataNode) { return !n.children?.length && n.icon !== 
 export function sortFolderFileChildren(nodes: TreeDataNode[], mode: FileOrderMode, metaOf: (id: string) => SortMeta | undefined): TreeDataNode[] {
   if (mode === 'scan') return nodes;
   const cmp = comparatorFor(mode);
-  const sortList = (list: TreeDataNode[]): TreeDataNode[] => {
+  const sortList = (list: TreeDataNode[]): TreeDataNode[] => {   // 枝ごとに並べ替えた写しを作る
     const out = list.map(n => (n.children?.length) ? { ...n, children: sortList(n.children) } : n);
     const slots: number[] = [];
     const files: Entry[] = [];
@@ -191,7 +191,7 @@ export function sortFolderFileChildren(nodes: TreeDataNode[], mode: FileOrderMod
 /** 木のファイルの id を先行順に並べる (試験と件数の確かめに使う) */
 export function fileIdsInOrder(nodes: TreeDataNode[]): string[] {
   const out: string[] = [];
-  const walk = (l: TreeDataNode[]) => { for (const n of l) { if (isFileNode(n)) out.push(n.id); if (n.children) walk(n.children); } };
+  const walk = (l: TreeDataNode[]) => { for (const n of l) { if (isFileNode(n)) out.push(n.id); if (n.children) walk(n.children); } };   // ファイルの番号を上から順に集める
   walk(nodes);
   return out;
 }

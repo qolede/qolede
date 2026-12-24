@@ -112,7 +112,7 @@ export const FormatId = {
   // ZIP や、%PDF- と書いた文字のファイルが PDF になった (0.848 のレビュー A3・A4)
   sniff(u8: Uint8Array, ext: string, names?: string[] | null): { key: string; label?: string } | null {
     const a4 = ascii(u8, 0, 4), a8 = ascii(u8, 0, 8);
-    const pdf = (at: number) => {
+    const pdf = (at: number) => {   // at にある PDF の見出しから版を読み、形式の説明を返す
       const m = /^%PDF-(\d)\.(\d)/.exec(ascii(u8, at, 8));
       const ver = m ? m[1] + '.' + m[2] : '';
       const key = !m ? 'pdf-old' : (+m[1] >= 2 ? 'pdf-2.0' : (+m[2] >= 7 ? 'pdf-1.7' : 'pdf-old'));

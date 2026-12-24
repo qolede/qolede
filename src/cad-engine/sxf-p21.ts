@@ -11,6 +11,9 @@ import { SXF_TILE_MAX, SXF_TILE_SEGS } from './sxf-hatch';   // 【変更 0.1097
 // 【削除 0.10972】isNameHead・isNameChar・hashRefs (AP202 の複合インスタンスと並べ直しの読み) は部品 (rust/kernels) に移した
 // =================================================================================================
 // ====== P21 (STEP) 解析エンジン (SFCとは完全に独立) ======
+/** STEP (P21) のインスタンス 1 つ (#id = NAME(params);)。【追加 0.316】型 */
+export interface P21Instance { id: number; name: string; params: string[]; }
+
 /**
  * SXF の決まりで書いた P21 (ISO 10303-21 / STEP) のファイルを読む。
  * <p>
@@ -24,9 +27,6 @@ import { SXF_TILE_MAX, SXF_TILE_SEGS } from './sxf-hatch';   // 【変更 0.1097
  * <p>
  * 参照: ISO 10303-21 (STEP の物理ファイルの形式)、SXF Ver.3.1 の仕様書
  */
-/** STEP (P21) のインスタンス 1 つ (#id = NAME(params);)。【追加 0.316】型 */
-export interface P21Instance { id: number; name: string; params: string[]; }
-
 export class P21Reader { // mathacad/reader/p21/P21Reader.java
   // -------------------------------------------------------------------------------------------------
   static async parse(buffer: ArrayBuffer, _fileName: string | null) {
@@ -189,7 +189,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     }
     const R = sxfFeatOut(o, pool), S = R.S, ents = R.ents;
     let i = R.at;
-    const n = () => o[i++];
+    const n = () => o[i++];   // 並びの次の数
     const layers: Record<string, CadLayer> = { "0": CadLayer.defaultLayer() };
     // 【修正 0.872】INVISIBILITY に並ぶレイヤは非表示で作る
     for (let c = n(); c > 0; c--) { const nm = S(o[i]); layers[nm] = new CadLayer(nm, CadColor.byIndex(7), o[i + 1] === 1, true); i += 2; }

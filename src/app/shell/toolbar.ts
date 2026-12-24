@@ -15,7 +15,7 @@ import { keepOwnKeys } from '../../common/html';   // 【追加 0.2281】Enter�
 // ツールパレットの配線
 // =================================================================================================
 export function initToolbar() {
-  const on = (id: string, fn: (e: MouseEvent) => void) => {
+  const on = (id: string, fn: (e: MouseEvent) => void) => {   // 要素があれば、押したときの処理を付ける
     const el = document.getElementById(id);
     if (el) el.addEventListener('click', fn);
   };
@@ -70,7 +70,7 @@ export function initToolbar() {
   const si = document.getElementById('tb-search') as HTMLInputElement;
   const sc = pageEl('tb-search-clear');
   let composing = false;
-  const run = () => {
+  const run = () => {   // 今の文字でツリーを絞り込む
     if (composing) return;
     sc.hidden = !si.value.length;   // 【変更 0.3755】hidden で出し入れ (K5)
     if (TreeView.rootEl) TreeView.filter(si.value);
@@ -82,7 +82,7 @@ export function initToolbar() {
   // 少し待ってからまとめて絞り込む。IME確定・クリア操作は従来どおり
   // 即時に反映する。
   let filterTimer: ReturnType<typeof setTimeout> | null = null;
-  const runDebounced = () => {
+  const runDebounced = () => {   // 少し待ってから絞り込む (続けて打つ間は待つ)
     if (composing) return;
     sc.hidden = !si.value.length;
     clearTimeout(filterTimer);

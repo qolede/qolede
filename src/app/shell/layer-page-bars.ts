@@ -323,7 +323,7 @@ export const PageBar = {
   // ページの帯 (先頭・前・番号・次・最後) のボタンと入力をつなぐ
   init() {
     PageBar.el = document.getElementById('page-bar');
-    const jump = (pick: (s: PageSource) => number) => () => {
+    const jump = (pick: (s: PageSource) => number) => () => {   // pick で決めたページへ移る操作を作る
       const s = PageBar.src;
       if (s) s.go(pick(s));
     };
@@ -345,7 +345,7 @@ export const PageBar = {
     inp.autocomplete = 'off';
     inp.hidden = true;
     PageBar.sel.after(inp);
-    const reset = () => { const s = PageBar.src; inp.classList.remove('is-bad'); if (s) inp.value = String(s.index() + 1); PageBar.inputTitle(); };
+    const reset = () => { const s = PageBar.src; inp.classList.remove('is-bad'); if (s) inp.value = String(s.index() + 1); PageBar.inputTitle(); };   // 入力欄を今のページの番号に戻す
     inp.addEventListener('focus', () => inp.select());
     inp.addEventListener('blur', reset);
     inp.addEventListener('keydown', (e) => {

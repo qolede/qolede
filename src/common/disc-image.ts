@@ -41,7 +41,7 @@ export type Reader = (off: number, len: number) => Promise<Uint8Array>;
  *  並べて書くので、塊で読めば読む回数が数十分の一になる。返すのは塊の一部の見え (写さない)。呼ぶ側は書き換えない */
 export function discReader(blob: Blob, size = DISC_READ_CHUNK, keep = DISC_READ_CHUNKS): Reader {   // 【追加 0.4941】size・keep は塊の大きさと数 (archive の写しは 1 MB を 4 つ)
   const chunks = new Map<number, Promise<Uint8Array>>();
-  const chunkOf = (c: number): Promise<Uint8Array> => {
+  const chunkOf = (c: number): Promise<Uint8Array> => {   // c 番目のまとまりを読む (最近使ったものは覚えておく)
     let p = chunks.get(c);
     if (p) { chunks.delete(c); chunks.set(c, p); return p; }   // 最近使った順に並べ直す
     const at = c * size;

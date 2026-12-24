@@ -60,7 +60,7 @@ export function transcodeMpeg1(file: Blob, opts: { progress?: (f: number) => voi
 }
 // MPEG-1・2 の動画を、ブラウザで再生できる形 (映像は作り直し、音声は詰め替え) にする
 async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; stale?: () => boolean }): Promise<RemuxResult> {
-  const abort = () => { const e = new Error('中止しました'); e.name = 'AbortError'; return e; };
+  const abort = () => { const e = new Error('中止しました'); e.name = 'AbortError'; return e; };   // 中止の例外を作る
   if (opts.stale && opts.stale()) throw abort();   // 【追加 0.1714】順番を待つ間に別のファイルへ移った
   const m = await mpeg1Mod();
   let pos = 0;
@@ -99,7 +99,7 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
     // 音は 1 秒ほどずつまとめて渡す (1 区切り 1152 標本、左右交互)
     const SPF = 1152;
     let aParts: Float32Array[] = [], aStart = -1, aNext = 0;
-    const flushAudio = async () => {
+    const flushAudio = async () => {   // 溜めた音を書き出す
       if (!asrc || !aParts.length) return;
       const all = new Float32Array(aParts.length * SPF * 2);
       aParts.forEach((x, i) => all.set(x, i * SPF * 2));

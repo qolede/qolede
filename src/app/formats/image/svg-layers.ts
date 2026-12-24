@@ -83,7 +83,7 @@ export const SvgLayers = {
     const SKIP = new Set(['defs', 'title', 'desc', 'metadata', 'style', 'script', 'symbol', 'clipPath', 'mask',
       'linearGradient', 'radialGradient', 'pattern', 'filter', 'marker', 'font', 'font-face', 'cursor', 'view']);
     const GROUP = new Set(['g', 'svg', 'image', 'use', 'a', 'switch']);
-    const kids = (el: Element) => Array.from(el.children).filter((c: any) => c.namespaceURI === SVG && !SKIP.has(c.localName));
+    const kids = (el: Element) => Array.from(el.children).filter((c: any) => c.namespaceURI === SVG && !SKIP.has(c.localName));   // 層として数える子の要素 (SVG の要素だけ)
     let list = kids(root);
     for (let d = 0; d < 3 && list.length === 1 && list[0].localName !== 'image' && list[0].localName !== 'use'; d++) {   // 【変更 0.1564】as any を外した
       const inner = kids(list[0]);
@@ -219,7 +219,7 @@ export const SvgLayers = {
   async load(fileData: FileRec, img: HTMLImageElement, token: number) {
     SvgLayers.dispose();
     const seq = SvgLayers.seq;
-    const stale = () => isPreviewStale(token) || seq !== SvgLayers.seq;
+    const stale = () => isPreviewStale(token) || seq !== SvgLayers.seq;   // 表示がもう別のものに替わったか
     const file = fileData.file;
     if (!file || file.size > SvgLayers.MAX_BYTES) return false;
     let doc: Document | null = null;
@@ -268,7 +268,7 @@ export const SvgLayers = {
   // 図層を出す・隠すを SVG の要素に当てる (元の display・visibility は覚えておく)
   _apply(L: SvgLayer) {
     L.el.forEach((x, i) => {
-      const strip = (s: string | null) => String(s || '').replace(/(^|;)\s*display\s*:\s*none\s*(!important)?\s*(?=;|$)/gi, '$1')
+      const strip = (s: string | null) => String(s || '').replace(/(^|;)\s*display\s*:\s*none\s*(!important)?\s*(?=;|$)/gi, '$1')   // style から display:none を取り除く
         .replace(/(^|;)\s*visibility\s*:\s*hidden\s*(!important)?\s*(?=;|$)/gi, '$1').replace(/^[;\s]+|[;\s]+$/g, '');
       const os = L.origStyle || [], od = L.origDisplay || [], ov = L.origVis || [];
       const base = strip(os[i]);

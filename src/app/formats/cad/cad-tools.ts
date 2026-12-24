@@ -221,8 +221,8 @@ export const CadTools = {
     const shown = (n: string) => { const l = doc.layer(n); return !!l && l.visible !== false && l.plottable !== false; };
     // 【変更 0.1371】SXF の部分図・作図部品の配置のレイヤを隠したときは、中身も隠れる (描く側の _sxfOwners と同じ)
     const owners: WeakMap<CadEntity, string[]> | null = r._sxfOwners || null;
-    const hidden = (e: CadEntity) => !shown(e.properties().layerName) || !!owners?.get(e)?.some(o => !shown(o));
-    const flat = (cache: Record<string, CadEntity[]>) => ({ *[Symbol.iterator]() { for (const k in cache) yield* cache[k]; } });
+    const hidden = (e: CadEntity) => !shown(e.properties().layerName) || !!owners?.get(e)?.some(o => !shown(o));   // 自分か、入っているブロックのレイヤが隠れている図形か
+    const flat = (cache: Record<string, CadEntity[]>) => ({ *[Symbol.iterator]() { for (const k in cache) yield* cache[k]; } });   // レイヤごとの並びを、続けて 1 つずつ取り出せるようにする
     const exp: WeakMap<CadEntity, number> | null = r._expScale || null;
     const groups = [{ ents: flat(r._byLayerCache || {}), f: (e: CadEntity) => mm / ((exp && exp.get(e)) || 1), hidden }];
     for (const vp of r._viewportClips || []) groups.push({ ents: flat(vp.layerCache || {}), f: () => mm / (vp.compositionScale || 1), hidden });
@@ -234,7 +234,7 @@ export const CadTools = {
     // 【追加 0.1351】線の形と格子の索引 (交点に吸い付くため。dxf-viewer に倣う。交点は押した所の近くでその場で求める)
     const ps = new PieceSet(CAD_PICK_PIECES);
     const blocks = doc.blocks ? doc.blocks() : {};
-    const blockEnts = (name: string) => { const b = name ? blocks[name] : null; return b ? b.entities() : null; };
+    const blockEnts = (name: string) => { const b = name ? blocks[name] : null; return b ? b.entities() : null; };   // ブロックの中の図形 (無ければ null)
     try {
       for (const g of groups) for (const e of g.ents) {
         if (ps.truncated) break;
@@ -436,7 +436,7 @@ export const CadTools = {
   // ---- 重ねて描く (CadRenderer.draw の最後。ctx は回した仮の画面の座標) ----
   draw(ctx: CanvasRenderingContext2D, r: CadRenderer) {
     if (!CadTools.isOpen()) return;
-    const S = (x: number, y: number) => r.toScreen(x, y);
+    const S = (x: number, y: number) => r.toScreen(x, y);   // 図面の座標を画面の座標に
     ctx.save();
     ctx.setLineDash([]);
     // 文字を探した結果: 当たった文字すべてに薄い枠、今の文字に太い枠

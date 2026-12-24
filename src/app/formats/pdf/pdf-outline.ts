@@ -25,7 +25,7 @@ export const PdfOutline = {
     const cur = st.index();
     let mark = -1, seq = 0, best = -1;
     const flat: { it: PdfOutlineItem; depth: number; n: number }[] = [];
-    const walk = (items: PdfOutlineItem[], depth: number) => { for (const it of items) { flat.push({ it, depth, n: seq++ }); walk(it.items, depth + 1); } };
+    const walk = (items: PdfOutlineItem[], depth: number) => { for (const it of items) { flat.push({ it, depth, n: seq++ }); walk(it.items, depth + 1); } };   // しおりの木を、深さと通し番号つきの 1 列に並べる
     walk(st.items, 0);
     for (const f of flat) if (f.it.page >= 0 && f.it.page <= cur && f.it.page >= best) { best = f.it.page; mark = f.n; }
     const rows = flat.map(f => {

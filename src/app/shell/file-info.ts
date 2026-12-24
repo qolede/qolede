@@ -252,7 +252,7 @@ export const FileInfo = {
     } else if (XdwPage.isName(fileData.name)) {   // 【追加 0.2662】DocuWorks の文書・バインダー
       try {
         const xi = await xdwInfo(file);
-        const mm = (v: number) => (v / 100).toLocaleString('ja-JP', { maximumFractionDigits: 1 });
+        const mm = (v: number) => (v / 100).toLocaleString('ja-JP', { maximumFractionDigits: 1 });   // 1/100 mm を mm の文字に
         html += FileInfo.row('形式', xi.binder ? 'DocuWorks バインダー' : 'DocuWorks 文書');
         html += FileInfo.row('ページ数', xi.pages.length + ' ページ');
         const at = XdwPager.fileData === fileData ? XdwPager.index : 0, pg = xi.pages[at];
@@ -396,7 +396,7 @@ export const FileInfo = {
       html += FileInfo.row('形式', c ? fmtName[c.format] : (StatusBar.KIND[ext] || ext.toUpperCase()));
       if (c) {
         const inf = c.info || {};
-        const d = (v: any) => v instanceof Date && !isNaN((v as any)) ? v.toLocaleString('ja-JP') : '';
+        const d = (v: any) => v instanceof Date && !isNaN((v as any)) ? v.toLocaleString('ja-JP') : '';   // 日付の文字 (日付でなければ空)
         html += FileInfo.row('表題', inf.title || '');
         html += FileInfo.row('作成者', inf.creator || '');
         html += FileInfo.row('最終更新者', inf.lastModifiedBy || '');

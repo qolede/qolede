@@ -50,7 +50,7 @@ export const SxfSaf = {
       const k = keyOf(st.name, st.version, st.designedBy);
       if (!byKey.has(k)) byKey.set(k, st);
     }
-    const inlineSet = (e: Element) => {
+    const inlineSet = (e: Element) => {   // 要素に直に書いた属性の組を登録する
       const name = e.getAttribute('name') || '', version = e.getAttribute('version') || '', designedBy = e.getAttribute('designedBy') || '';
       const k = keyOf(name, version, designedBy);
       let st = byKey.get(k);
@@ -153,7 +153,7 @@ export const SxfSaf = {
     if (!seq && pl && doc._sxfCheck) seq = SxfSaf.flatten(doc);
     if (seq && pl) { try { notes.push(...SxfCheck.afterLayout(seq, pl.paperW, pl.paperH)); } catch (e) { void e; } }
     if (!notes.length) return '';
-    const mark = (lv: string) => (lv === 'error' ? '✖ ' : lv === 'warn' ? '⚠ ' : '');
+    const mark = (lv: string) => (lv === 'error' ? '✖ ' : lv === 'warn' ? '⚠ ' : '');   // 重さに合わせた印
     const bad = notes.filter(n => n.level !== 'info').length;
     let h = row('図面確認', bad ? '合わない・確かめる所 ' + bad + ' 件 (CAD 製図基準の定型確認。電子納品チェックシステムの代わりではありません)' : '定型確認で気になる所はありません');
     for (const n of notes) h += row('確認 ' + n.item, mark(n.level) + n.text);
@@ -162,7 +162,7 @@ export const SxfSaf = {
   // 【追加 0.1096】配置 (CadInsert) をほどいた用紙の座標の図形。入れ子は 8 段まで、図形は SXF_CHECK_ENTITIES まで
   flatten(doc: CadDocument): CadEntity[] {
     const out: CadEntity[] = [], blocks = doc.blocks();
-    const walk = (es: CadEntity[], d: number) => {
+    const walk = (es: CadEntity[], d: number) => {   // 図形をブロックの中までたどって調べる (数の上限まで)
       for (const e of es) {
         if (out.length >= SXF_CHECK_ENTITIES) return;
         if (e instanceof CadInsert) {
@@ -180,7 +180,7 @@ export const SxfSaf = {
    */
   describe(g: SxfAttrGroup | null, saf: SafInfo | null): string[] {
     const out: string[] = [];
-    const add = (t: string) => { if (out.length < 40 && !out.includes(t)) out.push(t); };
+    const add = (t: string) => { if (out.length < 40 && !out.includes(t)) out.push(t); };   // 知らせを足す (同じ文は 1 度、40 件まで)
     for (let c = g; c; c = c.parent) {
       const a = c.attr;
       const head = '図形識別番号 ' + a.figId;

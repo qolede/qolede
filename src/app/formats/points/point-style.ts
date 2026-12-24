@@ -59,7 +59,7 @@ export function percentileRange(v: ArrayLike<number>, n: number, stride: number,
     h[b]++; cnt++;
   }
   if (!cnt) return null;
-  const want = (f: number) => {
+  const want = (f: number) => {   // 下から割合 f の点が入る区間を探す
     const target = cnt * f;
     let s = 0;
     for (let b = 0; b < B; b++) { s += h[b]; if (s > target) return b; }

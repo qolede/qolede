@@ -112,8 +112,8 @@ export const Jpx = {
     // levelOf は表示に足りる大きさまで縮めて復号する段 (縮められない画像は 0)。tooMany はその大きさでも画素数の上限を超えるか。
     // refuse はそのときの知らせ
     const levelOf = (i: JpxInfo) => canReduce(i) ? pickLevel(i, target) : 0;
-    const tooMany = (i: JpxInfo) => { const s = sizeAt(i.width, i.height, levelOf(i)); return s.width * s.height > JPX_PIXELS; };
-    const refuse = (i: JpxInfo) => new UserError('画像が大きすぎて表示できません (' + i.width + ' × ' + i.height + ' px。上限は ' + (JPX_PIXELS / 1e8).toFixed(1) + ' 億画素' +
+    const tooMany = (i: JpxInfo) => { const s = sizeAt(i.width, i.height, levelOf(i)); return s.width * s.height > JPX_PIXELS; };   // 縮めても画素数の上限を超えるか
+    const refuse = (i: JpxInfo) => new UserError('画像が大きすぎて表示できません (' + i.width + ' × ' + i.height + ' px。上限は ' + (JPX_PIXELS / 1e8).toFixed(1) + ' 億画素' +   // 大きすぎるときの知らせ
       (i.levels && canReduce(i) ? '。縮めた解像度でも上限を超えます' : '') + ')。');
     if (info && tooMany(info)) throw refuse(info);
     if (file.size > JPX_FILE_BYTES) throw tooBig();

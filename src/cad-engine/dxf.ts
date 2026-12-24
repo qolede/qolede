@@ -42,7 +42,6 @@ export class DxfBinCode implements DxfCode {
     return h.join('');
   }
 }
-/** 【追加 0.1089】バイトの 16 進 2 桁 (大文字) */
 /** 【追加 0.10621】部品が JSON に書いた数 (null は NaN) */
 const num = (v: number | null) => v === null ? NaN : v;
 /** 【追加 0.10052】部品から組の位置を 1 度に受け取る数 (26 万組 = 8 MB) */
@@ -63,6 +62,7 @@ function utf8Length(t: string): number {
 const DXF_BINARY_PAIRS = 1 << 18;
 /** 【追加 0.6991】部品を使うか (試験で切り替える)。last は最後のバイナリ DXF の読みで部品を使ったか ('kernel'・'ts') */
 export const dxfKernelTuning = { kernel: true, last: '' };
+/** 【追加 0.1089】バイトの 16 進 2 桁 (大文字) */
 const HEX2 = Array.from({ length: 256 }, (_, i) => (i | 0x100).toString(16).slice(1).toUpperCase());
 // 【変更 0.10852】寸法スタイルの群コード → 変数の表 (DIM_VAR_CODES・DIM_CODE_KEY) は rust/kernels の dxf_tables.rs に移した
 /** 【追加 0.3432】寸法のブロックが無いときに組み立てる材料 (読んだ DIMENSION → 点と寸法スタイル)。buildMissingDimBlocks が使って消す */
@@ -380,7 +380,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
    */
   static fileInfoOf(objects: DxfObjectsRead, header: CadHeader): DwgFileInfo | null {   // 【変更 0.10860】XRECORD を探して組を拾うのは dxf_objects.rs (0.10859 までは parseFileInfo)
     const info: DwgFileInfo = {};
-    const txt = (v: string) => decodeCadTextCodes(v).trim();
+    const txt = (v: string) => decodeCadTextCodes(v).trim();   // 記号の書き方 (%%c・\U+ など) を戻した文字
     const keys: Record<number, keyof DwgFileInfo> = { 2: 'title', 3: 'subject', 4: 'author', 6: 'comments', 7: 'keywords', 8: 'lastSavedBy', 9: 'revision' };
     for (const [code, value] of objects.info) {
       const k = keys[code];
@@ -391,7 +391,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         if (eq > 0 && v.slice(eq + 1).trim()) (info.custom ||= []).push([v.slice(0, eq).trim(), v.slice(eq + 1).trim()]);
       }
     }
-    const hv = (k: string) => { const v = header.variable(k); return typeof v === 'string' ? txt(v) : ''; };
+    const hv = (k: string) => { const v = header.variable(k); return typeof v === 'string' ? txt(v) : ''; };   // ヘッダーの文字の変数 (無ければ空)
     if (!info.lastSavedBy && hv('$LASTSAVEDBY')) info.lastSavedBy = hv('$LASTSAVEDBY');
     if (info.editDays === undefined) { const n = parseFloat(hv('$TDINDWG')); if (n > 0) info.editDays = n; }
     if (!info.hyperlinkBase && hv('$HYPERLINKBASE')) info.hyperlinkBase = hv('$HYPERLINKBASE');
@@ -546,8 +546,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   /** 【追加 0.3432】寸法のブロックの無い寸法 (名前が無いか、その名前のブロックが無い) に、組み立てた図形のブロック「*QD_DIM番号」を作って
    * 指させる。名前を *D で始めないのは、どこからも指されない *D のブロックを図面に足す expandOrphanedDimensionBlocks に拾わせないため */
   static buildMissingDimBlocks(lists: CadEntity[][], blocks: Record<string, CadBlock>) {
-    const has = (n: string) => !!n && Object.hasOwn(blocks, n);
-    const hasCi = (n: string) => has(n) || Object.keys(blocks).some(k => k.toUpperCase() === n.toUpperCase());
+    const has = (n: string) => !!n && Object.hasOwn(blocks, n);   // その名前のブロックがあるか
+    const hasCi = (n: string) => has(n) || Object.keys(blocks).some(k => k.toUpperCase() === n.toUpperCase());   // その名前のブロックがあるか (大文字小文字を分けない)
     let n = 0;
     for (const list of lists) for (const e of list) {
       if (!(e instanceof CadDimension)) continue;
@@ -763,7 +763,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   /** 【追加 0.10681】部品 (dxf_doc.rs の put_props) が読んだ共通の値から属性を作る。文字は図形の組の位置で引く */
   static propsOf(pr: Float64Array, codes: DxfCode[]) {
-    const str = (k: number, d: string) => k >= 0 ? codes[k].value.trim() : d;
+    const str = (k: number, d: string) => k >= 0 ? codes[k].value.trim() : d;   // k 番目の組の文字 (k が負なら既定の値 d)
     const c = pr[3], tc = pr[4];
     const color = tc >= 0 ? new CadColor(CadColor.RGB, (tc >> 16) & 255, (tc >> 8) & 255, tc & 255) : CadColor.byIndex(c < 0 ? -c : c);
     const p = EntityProperties.of(str(pr[1], "0"), str(pr[2], "0"), color, str(pr[5], ""), pr[6]);
@@ -842,11 +842,11 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       const hgt = y1 > y0 ? y1 - y0 : 1;
       size = size < 0 ? hgt * Math.min(100, -size) / 100 : hgt * 0.05;
     }
-    const shape = (pt: CadPoint): CadEntity[] => {
+    const shape = (pt: CadPoint): CadEntity[] => {   // 点を、PDMODE の形の図形に置き換える (DEFPOINTS の点はそのまま)
       const p = pt.properties(), c = pt.pos, r = size / 2, V = CadPolyline.Vertex;
       if (String(p.layerName || '').toUpperCase() === 'DEFPOINTS') return [pt];
       const out: CadEntity[] = [];
-      const L = (x0: number, y0: number, x1: number, y1: number) => out.push(new CadLine(new Point2D(c.x + x0, c.y + y0), new Point2D(c.x + x1, c.y + y1), p));
+      const L = (x0: number, y0: number, x1: number, y1: number) => out.push(new CadLine(new Point2D(c.x + x0, c.y + y0), new Point2D(c.x + x1, c.y + y1), p));   // 点の中心からの線を足す
       const m = mode & 7;
       if (m === 0) out.push(pt);
       else if (m === 2) { L(-r, 0, r, 0); L(0, -r, 0, r); }
@@ -856,13 +856,13 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       if (mode & 64) out.push(new CadPolyline([new V(new Point2D(c.x - r, c.y - r), 0), new V(new Point2D(c.x + r, c.y - r), 0), new V(new Point2D(c.x + r, c.y + r), 0), new V(new Point2D(c.x - r, c.y + r), 0)], true, p));
       return out;
     };
-    const conv = (list: CadEntity[]) => {
+    const conv = (list: CadEntity[]) => {   // 並びの点を形に置き換えた並びを返す (点が無ければ同じ並び)
       if (!list.some(e => e instanceof CadPoint)) return list;
       const out: CadEntity[] = [];
       for (const e of list) { if (e instanceof CadPoint) { for (const x of shape(e)) out.push(x); } else out.push(e); }
       return out;
     };
-    const rep = (list: CadEntity[]) => { const n = conv(list); if (n !== list) { list.length = 0; for (const x of n) list.push(x); } };
+    const rep = (list: CadEntity[]) => { const n = conv(list); if (n !== list) { list.length = 0; for (const x of n) list.push(x); } };   // 並びの中身をその場で置き換える
     rep(model);
     rep(paper);
     for (const [name, b] of Object.entries(blocks)) {
@@ -903,7 +903,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         leaders.push({ pts, arrow: kind !== 0 });
       }
     }
-    const blk = (k: number) => k >= 0 ? (this._blockRecHandles || {})[codes[k].value.trim().toUpperCase()] || '' : '';
+    const blk = (k: number) => k >= 0 ? (this._blockRecHandles || {})[codes[k].value.trim().toUpperCase()] || '' : '';   // k 番目の組のハンドルから、ブロックの名前を引く
     const size = g[o], arrowBlk = blk(g[o + 1]) || null, spline = g[o + 2] === 1, lineColor = g[o + 3] ? annotRawColor(g[o + 4]) : null;
     o += 5;
     const text = g[o] ? { ins: new Point2D(g[o + 1], g[o + 2]), height: g[o + 3], content: codes[g[o + 4]].value, width: g[o + 5], attachment: g[o + 6], rotation: g[o + 7],
@@ -922,7 +922,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     let o = 1;
     const pts: Point2D[] = [];
     for (let n = g[o++]; n > 0; n--, o += 2) pts.push(new Point2D(g[o], g[o + 1]));
-    const list = () => { const n = g[o++], a = Array.from(g.subarray(o, o + n)); o += n; return a; };
+    const list = () => { const n = g[o++], a = Array.from(g.subarray(o, o + n)); o += n; return a; };   // 数の並びを取り出す (頭に数)
     const faces = list(), edges = list();
     return buildMesh(pts, faces, edges, p);   // 【変更 0.1214】DWG と共通
   }
@@ -953,7 +953,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   static sectionOf(g: Float64Array, p: EntityProperties): CadEntity | CadEntity[] | null {
     // 【変更 0.10851】点の読み (数でない点を除く) は部品 (dxf_doc.rs の section): [A の数, (x, y)…, B の数, (x, y)…]
     let o = 0;
-    const pts = () => { const n = g[o++], a: Point2D[] = []; for (let k = 0; k < n; k++, o += 2) a.push(new Point2D(g[o], g[o + 1])); return a; };
+    const pts = () => { const n = g[o++], a: Point2D[] = []; for (let k = 0; k < n; k++, o += 2) a.push(new Point2D(g[o], g[o + 1])); return a; };   // 点の並びを取り出す (頭に点の数)
     const A = pts(), B = pts(), V = CadPolyline.Vertex, out: CadEntity[] = [];
     if (A.length >= 2) out.push(new CadPolyline(A.map(q => new V(q, 0)), false, p));
     if (A.length >= 2 && B.length >= 2) {
@@ -1072,7 +1072,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // 0.970 までは (0,0) にして、AutoCAD でない道具の書いた三角形が原点まで伸びた
     // 【変更 0.10682】LINE・CIRCLE・ARC・POINT・SOLID・TRACE・3DFACE・XLINE・RAY・ELLIPSE・INSERT の値は部品 (dxf_doc.rs の put_geom) が読む
     const g = geomRec.get(codes) || new Float64Array(16);
-    const G = (k: number) => new Point2D(g[k], g[k + 1]);
+    const G = (k: number) => new Point2D(g[k], g[k + 1]);   // 並びの k からの点
     const S = (k: number) => k >= 0 ? codes[k].value.trim() : "";   // 【追加 0.10851】部品が返した組の位置の文字 (getStr と同じく前後を詰める)
     if (type === "SOLID" || type === "TRACE") return new CadSolid(G(0), G(2), G(4), G(6), p);
     if (type === "3DFACE") return DwgHelpers.faceEdges([G(0), G(2), G(4), G(6)].map(q => [q.x, q.y, 0]), g[8], p);
@@ -1221,7 +1221,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // 74 の数の 41・75 の数の 42 を読み、多重線スタイル (340 のハンドル、無ければ 2 の名前) どおりに組み立てる (mline.ts)。
     // 【変更 0.10851】読みは部品 (dxf_doc.rs の mline): [要素の数, 71, 340 の位置, 2 の位置, 頂点の数, (x, y, 向き, 留め継ぎ, 要素の数, (値の数, 値…)…)…]
     const g = geomRec.get(codes)!;
-    const S = (k: number) => k >= 0 ? codes[k].value.trim() : "";
+    const S = (k: number) => k >= 0 ? codes[k].value.trim() : "";   // k 番目の組の文字 (無ければ空)
     const verts: MlineVertex[] = [];
     let o = 5;
     for (let n = g[4]; n > 0; n--) {
@@ -1239,7 +1239,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
    *  【変更 0.10622】読みと引く名前の決めは dxf_tables.rs (0.10621 までは parseMlineStyles)。ここは色を作るだけ */
   static mlineStylesOf(t: DxfTablesJson) {
     const m = new Map<string, MlineStyle>();
-    const color = (aci: number, rgb: number) => rgb >= 0 ? new CadColor(CadColor.RGB, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255) : aci > 0 && aci < 256 ? CadColor.byIndex(aci) : null;
+    const color = (aci: number, rgb: number) => rgb >= 0 ? new CadColor(CadColor.RGB, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255) : aci > 0 && aci < 256 ? CadColor.byIndex(aci) : null;   // RGB か番号から色を作る (どちらも無ければ null)
     for (const [keys, name, flags, fc, frgb, els] of t.mlineStyles) {
       const fillC = num(fc), fillRgb = num(frgb);
       const elements: MlineElement[] = els.map(([o, c, r, ltype]) => { const elC = num(c), elRgb = num(r); return { offset: num(o), color: color(elC, elRgb), byBlock: elC === 0 && elRgb < 0, ltype }; });
@@ -1281,7 +1281,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (am === 0 || (am !== 2 && (fl & 1))) return null;
     // 【追加 0.1221】ブロックの中の定数の複数行の属性は、埋め込みの MTEXT (既定値) で描く
     if (this._inBlock && (fl & 2)) { const mt = this.embeddedMtextOf(codes, g, 17); if (mt) return mt; }   // 【変更 0.10853】値は 3 + 14 個の後
-    const at = (k: number) => k >= 0 ? codes[k].value.trim() : "";
+    const at = (k: number) => k >= 0 ? codes[k].value.trim() : "";   // k 番目の組の文字 (無ければ空)
     const str = this._inBlock ? ((fl & 2) ? at(g[1]) : "") : at(g[2]);
     if (!str) return null;
     // 【変更 0.1221】埋め込みの MTEXT (101 の後) は名札・1 行の値には使わない
@@ -1299,7 +1299,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   static textOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
     // 【変更 0.10684】値の読みは部品 (dxf_doc.rs の text_vals): [10, 20, 40, 50, 41, 72, 73 か 74, 11, 21, 鏡像, 斜体, 70, 1 の位置, 7 の位置]
     const g = geomRec.get(codes)!;
-    const str = (k: number) => k >= 0 ? codes[k].value.trim() : "";
+    const str = (k: number) => k >= 0 ? codes[k].value.trim() : "";   // k 番目の組の文字 (無ければ空)
     const t = new CadText(new Point2D(g[0], g[1]), g[2], str(g[12]), g[3], g[4], str(g[13]), g[5], g[6], new Point2D(g[7], g[8]), false, p);
     // 【追加 0.706】71 の 2 = 左右の鏡像、4 = 上下の鏡像。0.701 までは読まず、反転した注記も普通の向きで出た (0.680 のレビューの DXF 文字の鏡像)
     if (g[9]) t.mirror = g[9];
@@ -1367,8 +1367,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // 【変更 0.10683】値の読みは部品 (dxf_doc.rs の spline): [71, 70, 制御点, 通過点, 節点, 重みを使う, 重み, 12 の接線, 13 の接線]
     const g = geomRec.get(codes)!;
     let o = 2;
-    const pts = () => { const n = g[o++], a: Point2D[] = []; for (let k = 0; k < n; k++, o += 2) a.push(new Point2D(g[o], g[o + 1])); return a; };
-    const list = () => { const n = g[o++], a = Array.from(g.subarray(o, o + n)); o += n; return a; };
+    const pts = () => { const n = g[o++], a: Point2D[] = []; for (let k = 0; k < n; k++, o += 2) a.push(new Point2D(g[o], g[o + 1])); return a; };   // 点の並びを取り出す (頭に点の数)
+    const list = () => { const n = g[o++], a = Array.from(g.subarray(o, o + n)); o += n; return a; };   // 数の並びを取り出す (頭に数)
     const deg = g[0], flags = g[1], cpts = pts(), fpts = pts(), knts = list(), useW = g[o++] === 1, wts = list();
     const tan = (k: number) => Number.isFinite(g[k]) && Number.isFinite(g[k + 1]) ? new Point2D(g[k], g[k + 1]) : null;
     // 【追加 0.968】制御点が無く通過点だけのスプラインは、通過点を通る 3 次の曲線の制御点を作る (12・22 と 13・23 は両端の接線)。
@@ -1423,7 +1423,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     }
     o += 3;
     const hSolid = (fl & 1) === 1 || pat.toUpperCase() === 'SOLID';
-    const rawColor = (kind: number, v: number) => kind === 1 ? new CadColor(CadColor.RGB, (v >> 16) & 255, (v >> 8) & 255, v & 255) : CadColor.byIndex(v);
+    const rawColor = (kind: number, v: number) => kind === 1 ? new CadColor(CadColor.RGB, (v >> 16) & 255, (v >> 8) & 255, v & 255) : CadColor.byIndex(v);   // 種類 1 は RGB、ほかは番号の色
     if (g[o]) p.color = rawColor(g[o], g[o + 1]);   // MPOLYGON の塗りの色
     o += 2;
     if (!(hSp > 0)) hSp = 3.175 * (s41 || 1);
@@ -1503,7 +1503,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     for (const s of sizes)
       if (s.bName) sMap[s.bName] = s;
     const res: { tab: number; lay: PaperLayout }[] = [];
-    const build = (ents: CadEntity[], vps: CadViewport[], sz: DxfPaperSize | undefined) => {
+    const build = (ents: CadEntity[], vps: CadViewport[], sz: DxfPaperSize | undefined) => {   // 用紙の図形とビューポートから、レイアウトを 1 つ作る
       const validVps = vps.filter(v => v.modelHeight() > 0);
       if (validVps.length === 0 && ents.length === 0) return null;
       DocumentPostProcessor.viewportClips(validVps, ents);   // 【追加 0.1179】多角形のビューポート

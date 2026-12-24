@@ -95,7 +95,7 @@ export const DeliveryCompare = {
   },
   // 今の成果品と選んだ成果品のファイルを道筋で組にし、有無・大きさ・中身の違いを調べる
   async run(other: CFile[], g: number) {
-    const alive = () => g === DeliveryCompare.gen && !!DeliveryCompare.el && !DeliveryCompare.el.hidden;
+    const alive = () => g === DeliveryCompare.gen && !!DeliveryCompare.el && !DeliveryCompare.el.hidden;   // この比べ合わせがまだ有効か (新しく始めていない・画面が開いている)
     const ids = new Map<string, string>();
     for (const fd of AppState.files) if (fd?.file && fd.id) ids.set(String((fd.file as CFile).customPath || fd.name), fd.id);
     const pairs = pairFiles(SpecCheck.scanned.map(f => ({ path: String(f.customPath || f.name), item: f as CFile })), other.map(f => ({ path: String(f.customPath || f.name), item: f })));
@@ -108,7 +108,7 @@ export const DeliveryCompare = {
     //   0.5821 までは 1 組ずつ読み終えてから次を読んだので、写真 3,000 組 (49 MB) で 4.4 秒かかり、大半が読みの待ちだった
     const both = pairs.both;
     const ahead: (Promise<boolean | Error> | undefined)[] = [];
-    const startAt = (k: number) => {
+    const startAt = (k: number) => {   // k 番目の組の中身の比べを先に始めておく
       if (k >= both.length || ahead[k]) return;
       const [a, b] = both[k];
       ahead[k] = sameBytes(a.item, b.item, () => !alive()).catch((e: unknown) => e instanceof Error ? e : new Error(String(e)));
@@ -324,7 +324,7 @@ async function contentDiff(a: Blob, b: Blob, path: string): Promise<string[]> {
     return x && y ? xlsxDiff(x, y) : ['Excel の中は、どちらかが読めないので比べていません'];
   }
   if (/\.(CSV|TXT|SIM|XYZ)$/i.test(path) && a.size <= OFFICE_ENTRY_MAX && b.size <= OFFICE_ENTRY_MAX) {
-    const lines = async (f: Blob) => (await detectEncodingAndReadText(f as File)).split(/\r?\n/).filter(l => l !== '');
+    const lines = async (f: Blob) => (await detectEncodingAndReadText(f as File)).split(/\r?\n/).filter(l => l !== '');   // 文書を空でない行に分ける
     const d = seqDiff(await lines(a), await lines(b), '行');
     return d.length ? d : ['行の文字は同じです (改行・文字コードなどだけが違います)'];
   }

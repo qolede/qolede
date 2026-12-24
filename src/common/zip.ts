@@ -128,7 +128,7 @@ export class ZipReader {
     const tailLen = Math.min(size, 0xFFFF + 22 + 8192);   // 終端レコード + コメントの最大 + ZIP64 の記録の分
     const tailStart = size - tailLen;
     const tail = new Uint8Array(await blob.slice(tailStart).arrayBuffer());
-    const read = (b: Uint8Array, f: (k: KernelsExports, ptr: number, len: number) => number) =>
+    const read = (b: Uint8Array, f: (k: KernelsExports, ptr: number, len: number) => number) =>   // バイト列を部品に渡して、状態と結果の数を受け取る
       withKernels((k, put) => { const p = put(b), st = f(k, p.ptr, p.len), v = kernelsF64(k).slice(); k.f64_free(); return { st, v }; });
     let r = read(tail, (k, ptr, len) => k.zip_tail(ptr, len, tailStart, size));
     if (r.st === 1) throw new FormatError('ZIP 書庫として読めませんでした (終端レコードがありません)。');
@@ -145,7 +145,7 @@ export class ZipReader {
   // 【追加 0.537】目次の 1 件を、書庫のファイル (Blob) から必要な範囲だけ読んで展開する。want・maxBytes は extract と同じ
   // 【変更 0.2101】at を渡すと、中身のデータが書庫の何バイト目から始まるかを at.data に入れる (無圧縮の中身を写さずに書庫の一部として扱うため)
   static async extractOfBlob(blob: Blob, entry: ZipEntry, want = 0, maxBytes = 0, at?: { data: number }): Promise<Uint8Array> {
-    const bad = () => new FormatError('ZIP 書庫が途中で切れているか、中身の大きさの記録が正しくありません。');
+    const bad = () => new FormatError('ZIP 書庫が途中で切れているか、中身の大きさの記録が正しくありません。');   // 途中で切れているか、大きさの記録が合わないときの知らせ
     if (!(Number.isSafeInteger(entry.lho) && Number.isSafeInteger(entry.cSize) && entry.lho >= 0 && entry.cSize >= 0) || entry.lho + 30 > blob.size) throw bad();
     const hd = new DataView(await blob.slice(entry.lho, entry.lho + 30).arrayBuffer());
     if (hd.byteLength < 30 || hd.getUint32(0, true) !== 0x04034b50) throw new FormatError('ZIP 書庫の中身の位置が正しくありません。');
@@ -173,7 +173,7 @@ export class ZipReader {
       entry.cSize > W / 2 || entry.lho + 30 > blob.size) return ZipReader.extractOfBlob(blob, entry, 0, maxBytes, at);
     // has は a〜b が読み込んだ窓の中にあるか。load は項目の頭から窓の大きさ W だけ読み直す
     const has = (a: number, b: number) => !!win.buf && a >= win.start && b <= win.start + win.buf.byteLength;
-    const load = async () => { win.start = entry.lho; win.buf = null; win.buf = await blob.slice(entry.lho, Math.min(blob.size, entry.lho + W)).arrayBuffer(); };
+    const load = async () => { win.start = entry.lho; win.buf = null; win.buf = await blob.slice(entry.lho, Math.min(blob.size, entry.lho + W)).arrayBuffer(); };   // 見出しから W バイトをまとめて読んでおく
     if (!has(entry.lho, entry.lho + 30)) await load();
     const hd = new DataView(win.buf as ArrayBuffer, entry.lho - win.start, 30);
     if (hd.getUint32(0, true) !== 0x04034b50) return ZipReader.extractOfBlob(blob, entry, 0, maxBytes, at);
@@ -296,7 +296,7 @@ export class ZipReader {
     } catch (e) {
       throw new UserError('ZIP 書庫の中身を展開できませんでした。メモリーが足りないかもしれません (' + entry.name + ')。', { cause: e });
     }
-    const broken = () => new FormatError('ZIP 書庫の中身が壊れているか、途中で切れていて展開できません (' + entry.name + ')。');
+    const broken = () => new FormatError('ZIP 書庫の中身が壊れているか、途中で切れていて展開できません (' + entry.name + ')。');   // 中身を展開できないときの知らせ
     if (r.st === 1) throw broken();
     const res = r.out, len = res.length;
     if (len < cap && (r.st === 3 || (r.st === 0 && r.used < raw.length))) throw broken();
@@ -324,7 +324,7 @@ export class ZipReader {
     if (entry.method !== 8 || typeof DecompressionStream === 'undefined') return new Uint8Array(0);
     const ds = new DecompressionStream('deflate-raw');
     const w = ds.writable.getWriter();
-    const quiet = (e: unknown) => ignored('書き込み側の失敗は読み側で分かる (壊れた所で止める)', e);
+    const quiet = (e: unknown) => ignored('書き込み側の失敗は読み側で分かる (壊れた所で止める)', e);   // 書き込み側の失敗を見なかったことにする
     w.write(raw as Uint8Array<ArrayBuffer>).catch(quiet); w.close().catch(quiet);
     const r = ds.readable.getReader();
     const chunks: Uint8Array[] = [];

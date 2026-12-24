@@ -32,7 +32,7 @@ function wrapPara(p: DrawText['paras'][number], width: number) {
   type Piece = { text: string; r: DrawText['paras'][number]['runs'][number]; w: number };
   const lines: { pieces: Piece[]; w: number; h: number }[] = [];
   let line: Piece[] = [], lw = 0, lh = 0;
-  const push = () => { lines.push({ pieces: line, w: lw, h: lh || (p.runs[0]?.size ?? 12) }); line = []; lw = 0; lh = 0; };
+  const push = () => { lines.push({ pieces: line, w: lw, h: lh || (p.runs[0]?.size ?? 12) }); line = []; lw = 0; lh = 0; };   // 今の行を閉じる
   for (const r of p.runs) {
     const font = fontCss(r);
     // 英数字は語ごと、日本語は 1 字ずつ折り返せる
@@ -107,7 +107,7 @@ function drawItem(svg: SVGSVGElement, it: DrawItem, urls: OfficeUrls) {
     svg.appendChild(p);
     for (const a of it.arrows) {
       const s = a.size, c = Math.cos(a.ang), n = Math.sin(a.ang);
-      const pt = (dx: number, dy: number) => (a.x + dx * c - dy * n).toFixed(2) + ' ' + (a.y + dx * n + dy * c).toFixed(2);
+      const pt = (dx: number, dy: number) => (a.x + dx * c - dy * n).toFixed(2) + ' ' + (a.y + dx * n + dy * c).toFixed(2);   // 回転した座標の点を文字に
       svg.appendChild(svgEl('path', { d: 'M' + pt(0, 0) + 'L' + pt(-s, s * 0.45) + 'L' + pt(-s, -s * 0.45) + 'Z', fill: it.stroke || '#000000', 'fill-opacity': it.strokeOpacity < 1 ? it.strokeOpacity.toFixed(3) : null }));
     }
     return;

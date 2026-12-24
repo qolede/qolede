@@ -51,7 +51,7 @@ export function readSpreadsheetMl(text: string, notes?: string[]): { wb: XlWorkb
     const v = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
     k.f64_free();
     const blob = takeResult(k), dec = new TextDecoder();
-    const json = (o: number, n: number) => dec.decode(blob.subarray(o, o + n));
+    const json = (o: number, n: number) => dec.decode(blob.subarray(o, o + n));   // 範囲の JSON の文字
     const sheets: string[] = [];
     for (let i = 0; i < v[3]; i++) sheets.push(json(v[4 + 2 * i], v[5 + 2 * i]));
     return { broken: v[0] === 1, book: JSON.parse(json(v[1], v[2])) as RawBook, sheets };
@@ -63,7 +63,7 @@ export function readSpreadsheetMl(text: string, notes?: string[]): { wb: XlWorkb
   for (const key of Object.keys(props) as (keyof DocProps)[]) if (props[key] === undefined) delete props[key];
   const { defaultFont, xfs } = book;
   const mdw = maxDigitWidth(defaultFont.name, defaultFont.sz);
-  const ptToCh = (pt: number) => (pt * 96 / 72) / mdw;
+  const ptToCh = (pt: number) => (pt * 96 / 72) / mdw;   // pt を列幅の字数に
   const sheets: XlSheetEntry[] = book.sheets.map((e, i) => ({ name: e.name, state: e.state, kind: 'sheet', load: async () => toSheet(JSON.parse(raws[i]) as RawSheet, ptToCh) }));
   return { wb: { format: 'xmlss', date1904: book.date1904, sheets, active: book.active, xfs, defaultFont }, props };
 }

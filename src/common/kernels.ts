@@ -170,7 +170,6 @@ export interface KernelsExports {
   dxf_charset_name(data: number, len: number): number;   // 【追加 0.10051】$DWGCODEPAGE の値 → TextDecoder の名前
   tiff_block(data: number, len: number, params: number, wide: number, nWide: number): number;   // 【追加 0.6931】TIFF の 1 ページの復号 (rust/kernels/src/tiff_page.rs)
   tiff_reverse(data: number, len: number): number;
-  /** 【追加 0.10974】TIFF の IFD とページの一覧 (0 = 出来た: takeF64・takeResult、1 短い・2 バイト順の印が無い・3 マジックナンバー) */
   /** 【追加 0.10975】LAS の見出し (0 = 出来た: takeF64・takeResult、1 = LAS でない、2 = 対応していない点形式: takeF64 = [点形式, 1 点のバイト]) */
   las_head(data: number, len: number, fileSize: number): number;
   /** 【追加 0.10975】見出しの VLR の座標系 (takeResult、1 バイト = 1 字) */
@@ -202,6 +201,7 @@ export interface KernelsExports {
   fbx_tex(i: number): void;
   fbx_end(): void;
   fbx_close(): void;
+  /** 【追加 0.10974】TIFF の IFD とページの一覧 (0 = 出来た: takeF64・takeResult、1 短い・2 バイト順の印が無い・3 マジックナンバー) */
   tiff_pages(data: number, len: number, budget: number, values: number, pagesMax: number): number;
   /** 【追加 0.10974】JPEG 圧縮の YCbCr のブロック (RGBA) を RGB に (takeResult) */
   tiff_ycc_rgba(data: number, len: number, prm: number): number;
@@ -1002,14 +1002,6 @@ export function initKernels(): Promise<void> {   // 部品 (kernels の wasm) �
 let nameHook: ((ptr: number, len: number) => number) | null = null;
 /** 【追加 0.9431】部品が名前のバイト列 (部品のメモリーの ptr・len) を渡してくる所を差し替える。null なら -1 を返す */
 export function setNameHook(f: ((ptr: number, len: number) => number) | null): void { nameHook = f; }
-/**
- * 【追加 0.6952】部品が呼ぶ JS の関数。SXF の第 2 段の三角関数は JS の Math と 1 ビットも同じ値にするため JS のものを使う。
- * 【変更 0.9451】部品ごとに作る (W2D の文字を読む js_text_decode・js_text_take はその部品のメモリーを読み書きする)。
- *   【変更 0.9971】js_text_decode (W2D の文字を JS の decodeShortText で読む) はやめた (text_encoding.rs の short_text)。
- * 【変更 0.9411】平面直角座標の変換 (plane.rs) も、前の TypeScript と同じ値にするため sinh・cosh・asin・atan・atanh・pow (** と同じ) を JS のものを使う
- *   js_text_take(dst): 直前に読んだ文字の符号を dst に写す。js_hypot は Math.hypot (W2D の文字の高さ)
- * 【追加 0.9741】DM・SIMA の読み取り (dm.rs・sima.rs) も Math.hypot と Math.atan2 を使う
- */
 /** 【追加 0.9838】RTF の書体の名前をデコードする関数 (rtf.ts が rtf_read の間だけ入れる。部品の rtf.rs が js_rtf_font で呼ぶ) */
 export type RtfFontHook = (p: number, n: number, cp: number, cpn: number, semi: number) => number;
 let rtfFont: RtfFontHook | null = null;
@@ -1023,7 +1015,14 @@ export type MtMeasureHook = (item: number, kind: number, s0: number, s1: number,
 let mtMeasure: MtMeasureHook | null = null;
 export function setMtMeasure(f: MtMeasureHook | null) { mtMeasure = f; }   // MTEXT の字の幅を測るフックを入れる (null で外す)
 export function getMtMeasure() { return mtMeasure; }   // 入れてある字の幅を測るフックを返す
-// 部品 (kernels の wasm) に渡す JS の関数 (Math の三角関数・文字の変換・各種フック) の表と、起こした後に部品の出口を結ぶ bind を作る
+/**
+ * 【追加 0.6952】部品が呼ぶ JS の関数。SXF の第 2 段の三角関数は JS の Math と 1 ビットも同じ値にするため JS のものを使う。
+ * 【変更 0.9451】部品ごとに作る (W2D の文字を読む js_text_decode・js_text_take はその部品のメモリーを読み書きする)。
+ *   【変更 0.9971】js_text_decode (W2D の文字を JS の decodeShortText で読む) はやめた (text_encoding.rs の short_text)。
+ * 【変更 0.9411】平面直角座標の変換 (plane.rs) も、前の TypeScript と同じ値にするため sinh・cosh・asin・atan・atanh・pow (** と同じ) を JS のものを使う
+ *   js_text_take(dst): 直前に読んだ文字の符号を dst に写す。js_hypot は Math.hypot (W2D の文字の高さ)
+ * 【追加 0.9741】DM・SIMA の読み取り (dm.rs・sima.rs) も Math.hypot と Math.atan2 を使う
+ */
 function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExports) => void } {
   const env = {
     js_atan2: Math.atan2, js_sin: Math.sin, js_cos: Math.cos, js_hypot: Math.hypot, js_tan: Math.tan,   // 【変更 0.9992】js_tan (DrawingML の形の計算 dml_geom.rs)
@@ -1077,7 +1076,7 @@ export interface Placed { ptr: number; len: number }
 export function withKernels<T>(f: (k: KernelsExports, put: (b: Uint8Array) => Placed) => T): T {
   const k = kernels();
   const placed: Placed[] = [];
-  const put = (b: Uint8Array): Placed => {
+  const put = (b: Uint8Array): Placed => {   // バイト列を部品のメモリーに置く (終わったらまとめて返す)
     const ptr = k.alloc8(b.length) >>> 0;   // 【変更 0.1597】8 バイト境界 (数の並びも置けるように)
     new Uint8Array(k.memory.buffer, ptr, b.length).set(b);
     const p = { ptr, len: b.length };

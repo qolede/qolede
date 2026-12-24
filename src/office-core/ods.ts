@@ -60,7 +60,7 @@ interface RawBook {
 /** OpenDocument の表計算 (ods・fods) を読み、Excel と同じ形の帳簿 (XlWorkbook) と文書のプロパティにする */
 export function readOds(src: OdsSources): { wb: XlWorkbook; props: DocProps } {
   const { broken, book, sheets: raws } = withKernels((k, put) => {
-    const part = (t: string | null) => t ? { ptr: put(utf16Bytes(t)).ptr, len: t.length } : { ptr: 0, len: 0 };
+    const part = (t: string | null) => t ? { ptr: put(utf16Bytes(t)).ptr, len: t.length } : { ptr: 0, len: 0 };   // 文字を UTF-16 で部品のメモリーに置く (無ければ 0)
     const c = part(src.content), s = part(src.styles), g = part(src.settings), m = part(src.meta);
     const lim = put(new Uint8Array(new Float64Array([SHEET_ROWS, SHEET_COLS, ODS_CELLS, SHEET_LINKS, ODS_MATERIAL_REPEAT]).buffer));
     const rc = k.ods_read(c.ptr, c.len, s.ptr, s.len, g.ptr, g.len, m.ptr, m.len, src.flat ? 1 : 0, lim.ptr);
@@ -72,7 +72,7 @@ export function readOds(src: OdsSources): { wb: XlWorkbook; props: DocProps } {
     const v = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
     k.f64_free();
     const blob = takeResult(k), dec = new TextDecoder();
-    const json = (o: number, n: number) => dec.decode(blob.subarray(o, o + n));
+    const json = (o: number, n: number) => dec.decode(blob.subarray(o, o + n));   // 範囲の JSON の文字
     const sheets: string[] = [];
     for (let i = 0; i < v[3]; i++) sheets.push(json(v[4 + 2 * i], v[5 + 2 * i]));
     return { broken: v[0] === 1, book: JSON.parse(json(v[1], v[2])) as RawBook, sheets };
@@ -159,7 +159,7 @@ async function placeFrames(sh: XlSheet, r: RawSheet, src: OdsSources): Promise<X
   const emu = (px: number | null) => Math.round((px || 0) * EMU_PER_PX);
   // 【追加 0.9911】枠の要素は、元の文字のその範囲を、効いている名前空間の宣言を付けた包みの中で読む (枠ごとに 1 回)
   const els = new Map<number, Element | null>();
-  const frameEl = (i: number): Element | null => {
+  const frameEl = (i: number): Element | null => {   // i 番目の枠の XML を要素にする (覚えておく)
     if (els.has(i)) return els.get(i)!;
     const [a, b, decls] = r.frames[i];
     let el: Element | null = null;
@@ -173,7 +173,7 @@ async function placeFrames(sh: XlSheet, r: RawSheet, src: OdsSources): Promise<X
   };
   // 【修正 0.860】同じ枠の画像は 1 回だけ取り出す (繰り返したセルの枠で、繰り返しの数だけ base64 を解かない)
   const medias = new Map<Element, Promise<OfficeMediaRef | null>>();
-  const push = async (fr: Element, kind: string, from: XlDrawing['from'], to: XlDrawing['to'], pos: XlDrawing['pos']) => {
+  const push = async (fr: Element, kind: string, from: XlDrawing['from'], to: XlDrawing['to'], pos: XlDrawing['pos']) => {   // 枠の画像やグラフを読んで、図の並びに足す
     let got = medias.get(fr);
     if (!got) medias.set(fr, got = frameMedia(fr, src));
     const pic = await got;

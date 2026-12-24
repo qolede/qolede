@@ -156,7 +156,7 @@ class Sampler implements Sink {
     if (!km.pts_finish()) return null;
     const n = km.pts_state(0);
     const mem = km.memory.buffer;
-    const at = (kind: number) => km.pts_ptr(kind) >>> 0;
+    const at = (kind: number) => km.pts_ptr(kind) >>> 0;   // 部品の出力の場所
     const pos = new Float32Array(mem, at(0), n * 3).slice();
     const col = at(1) ? new Uint8Array(mem, at(1), n * 3).slice() : null;
     const inten = at(2) ? new Float32Array(mem, at(2), n).slice() : null;
@@ -435,7 +435,7 @@ export function lazFail(e: unknown): unknown {
 }
 /** 【追加 0.10011】塊の表の位置 (点の記録の始まりの 8 バイト。書き手が書き戻せなかったときはファイルの最後の 8 バイト。LASzip と laz-rs の決まり)。無ければ -1 */
 async function lazTableAt(file: File, dataOff: number): Promise<number> {
-  const at = async (a: number) => (a >= 0 && a + 8 <= file.size ? Number(new DataView(await file.slice(a, a + 8).arrayBuffer()).getBigInt64(0, true)) : -1);
+  const at = async (a: number) => (a >= 0 && a + 8 <= file.size ? Number(new DataView(await file.slice(a, a + 8).arrayBuffer()).getBigInt64(0, true)) : -1);   // a の位置の 8 バイトの整数 (外なら -1)
   let t = await at(dataOff);
   if (t <= dataOff) t = await at(file.size - 8);
   return t > dataOff && t < file.size ? t : -1;
@@ -651,7 +651,7 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
   };
   // buf の a から改行ごとに読み (last なら残りも 1 行として)、次に読む位置を返す
   const NL = crOnly ? 13 : 10;
-  const lines = (buf: Uint8Array, a: number, last: boolean): number => withKernels((km, put) => {
+  const lines = (buf: Uint8Array, a: number, last: boolean): number => withKernels((km, put) => {   // 文字の点群の行をまとめて読む (読み終えた位置を返す)
     const b = put(buf), cp = put(cols);
     // 6 万 5 千行ずつ読む (部品の出力を小さく保つ)
     for (;;) {
@@ -727,7 +727,7 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
   const sink = sp;
   if (fmt === 'ascii') {
     let row = 0, skipped = 0;
-    const plyLine = (line: string) => {
+    const plyLine = (line: string) => {   // PLY の文字の行 1 つを点にする
       if (skipped < skipRows) { skipped++; return; }   // 頂点より前の要素の行 (1 つの要素が 1 行)
       if (row % k === 0) {
         const t = wsf.set(line);   // 【変更 0.5431】split と Number をやめた (値は同じ)
@@ -789,7 +789,7 @@ async function plySkipBinary(file: File, at: number, elems: PlySkip[], little: b
     if (el.size !== undefined) { at += el.n * el.size; continue; }
     const CH = 1 << 20;
     let buf = new Uint8Array(0), bufAt = at;
-    const need = async (end: number): Promise<boolean> => {
+    const need = async (end: number): Promise<boolean> => {   // end までのバイトを手元に読んでおく (足りなければ偽)
       if (end <= bufAt + buf.length) return true;
       if (end > file.size) return false;
       buf = new Uint8Array(await file.slice(at, Math.min(file.size, Math.max(end, at + CH))).arrayBuffer()); bufAt = at;
@@ -858,8 +858,8 @@ async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
   const k = sp.step;
   const offs: number[] = []; let rec = 0;
   fields.forEach((_, q) => { offs.push(rec); rec += sizes[q] * counts[q]; });
-  const addRgb = (u: number) => [(u >> 16) & 255, (u >> 8) & 255, u & 255];
-  const put = (x: number, y: number, z: number, packed: number | null, inten: number) => {
+  const addRgb = (u: number) => [(u >> 16) & 255, (u >> 8) & 255, u & 255];   // まとめた色の値を赤・緑・青に分ける
+  const put = (x: number, y: number, z: number, packed: number | null, inten: number) => {   // 点を 1 つ足す
     const c = packed === null ? [0, 0, 0] : addRgb(packed);
     sp.add(x, y, z, c[0], c[1], c[2], inten, 0);
   };
@@ -870,7 +870,7 @@ async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
     const colAt: number[] = []; let ncols = 0;
     counts.forEach(c => { colAt.push(ncols); ncols += c; });
     let row = 0, short = 0;
-    const pcdLine = (line: string) => {
+    const pcdLine = (line: string) => {   // PCD の文字の行 1 つを点にする
       if (line.trim() === '') return;
       if (row % k === 0) {
         const t = wsf.set(line);   // 【変更 0.5431】split と Number をやめた (値は同じ)
@@ -902,8 +902,8 @@ async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
   // 【変更 0.9781】2 進の記録を読むのは部品 (pts_records)。欄の型は 0.9780 までの rd と同じ: F は 4 バイトなら float32・ほかは float64、
   //   U は 1・2 バイトならその大きさ・ほかは uint32、ほかの型は 1・2 バイトなら int8・int16・ほかは int32。色は詰めた uint32 から
   const tOf = (q: number) => { const t = types[q], sz = sizes[q]; return t === 'F' ? (sz === 4 ? T.f32 : T.f64) : t === 'U' ? (sz === 1 ? T.u8 : sz === 2 ? T.u16 : T.u32) : (sz === 1 ? T.i8 : sz === 2 ? T.i16 : T.i32); };
-  const pcdDesc = (base: (q: number) => number, stride: (q: number) => number) => {
-    const f = (q: number, t?: number): RecField => q < 0 ? null : [t ?? tOf(q), base(q), stride(q)];
+  const pcdDesc = (base: (q: number) => number, stride: (q: number) => number) => {   // PCD の項目の置き場所を、部品に渡す形にする
+    const f = (q: number, t?: number): RecField => q < 0 ? null : [t ?? tOf(q), base(q), stride(q)];   // 項目 1 つの型・位置・間隔 (無ければ null)
     return recDesc(true, [f(ix), f(iy), f(iz), f(irgb, T.u32), null, null, f(iint), null], { color: 3 });
   };
   if (data === 'binary_compressed') {
@@ -1086,7 +1086,7 @@ function e57Head(xml: string): { scans: E57Scan[]; images: E57Image[] } {
     if (r.err[0] === 2) throw new FormatError('E57 の XML を読めません: ' + xml.slice(0, 60));
     throw r.err[0] ? new UserError(r.err[1]) : new FormatError(r.err[1]);
   }
-  const N = (a: string[]) => a.map(Number);
+  const N = (a: string[]) => a.map(Number);   // 文字の数の並びを数に
   const scans = r.scans.map(s => ({
     fileOffset: Number(s.fo), count: Number(s.count),
     fields: s.fields.map(([name, kind, bits, mn, mx, scale, offset, scaled]) => ({ name, kind: (['f32', 'f64', 'int'] as const)[kind], bits, min: Number(mn), max: Number(mx), scale: Number(scale), offset: Number(offset), scaled: !!scaled })),
@@ -1166,7 +1166,7 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
     const sph = names.includes('sphericalRange') && names.includes('sphericalAzimuth') && names.includes('sphericalElevation');
     if (!cart && !sph) { notes.push('走査 ' + (si + 1) + ' は x y z も球座標も無いため、飛ばしました'); continue; }
     const streams = sc.fields.map(f => new E57Stream(f));
-    const at = (n: string) => streams.findIndex(s => s.f.name === n);
+    const at = (n: string) => streams.findIndex(s => s.f.name === n);   // その名前の項目が何番目か
     const ix = at(cart ? 'cartesianX' : 'sphericalRange'), iy = at(cart ? 'cartesianY' : 'sphericalAzimuth'), iz = at(cart ? 'cartesianZ' : 'sphericalElevation');
     const ir = at('colorRed'), ig = at('colorGreen'), ib = at('colorBlue'), ii = at('intensity');
     // 【追加 0.689】座標の無効の印 (E57 の決まり: 0 が有効。直交座標なら 1 は向きだけ、2 は無効)。0 でない点は描かず数を知らせる。
@@ -1189,7 +1189,7 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
       return cmax(j) === 65535 ? v >> 8 : Math.min(255, Math.round(v * 255 / cmax(j)));
     };
     let emitted = 0;
-    const emit = (n: number) => {
+    const emit = (n: number) => {   // 溜まった値から n 個の点を出す
       for (let r = 0; r < n; r++) {
         const take = k === 1 || idx % k === 0;
         idx++;

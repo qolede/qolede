@@ -151,7 +151,7 @@ function sysObjects(r: JetReader): { queries: string[]; linked: string[] } {
       else if (o.Type === 4 || o.Type === 6) out.linked.push(name);
     }
   } catch (e) { ignored('MSysObjects が読めなければクエリ・リンクの名前は出さない', e); }
-  const cmp = (a: string, b: string) => a.localeCompare(b, 'ja');
+  const cmp = (a: string, b: string) => a.localeCompare(b, 'ja');   // 名前の順の比べ (日本語の並び)
   out.queries.sort(cmp);
   out.linked.sort(cmp);
   return out;

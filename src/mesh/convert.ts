@@ -19,7 +19,7 @@ import type { RvtGeometry } from './types';
 export function meshToStepGeom(g: RvtGeometry): StepGeom {
   const out = withKernels((k) => {
     const held: [number, number][] = [];
-    const place = (a: Float32Array | Uint32Array | Float64Array): number => {
+    const place = (a: Float32Array | Uint32Array | Float64Array): number => {   // 数の並びを部品のメモリーに置く
       const ptr = k.alloc8(a.byteLength) >>> 0;
       new Uint8Array(k.memory.buffer, ptr, a.byteLength).set(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
       held.push([ptr, a.byteLength]);
@@ -41,7 +41,7 @@ export function meshToStepGeom(g: RvtGeometry): StepGeom {
       const e = takeF64(k);
       const n = e[0], rest = e[1], els = e.subarray(2);
       k.sg_end();
-      const nameOf = (ord: number) => { const el = g.elements[els[ord]]; return el.name || el.typeName || el.categoryName || ''; };
+      const nameOf = (ord: number) => { const el = g.elements[els[ord]]; return el.name || el.typeName || el.categoryName || ''; };   // 物の表示の名前
       const kids: OcctNode[] = Array.from({ length: n }, (_, i) => ({ name: nameOf(i), meshes: [i] }));   // 木は部品ごとに 1 行 (打ち切った後も)
       return takeStepGeom(k, nameOf, { name: '', meshes: [], children: kids }, rest);
     } finally {

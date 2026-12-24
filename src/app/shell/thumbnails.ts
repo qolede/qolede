@@ -327,7 +327,7 @@ export const ThumbSideLane = {
 export function refreshTiffThumbnail(el: ThumbImg, fileData: FileRec, px: number, onError?: (e?: any) => void) {
   const generation = AppState.galleryGeneration;
   const request = el.__tiffRequest = (el.__tiffRequest || 0) + 1;
-  const stale = () => !el.isConnected || generation !== AppState.galleryGeneration || request !== el.__tiffRequest;
+  const stale = () => !el.isConnected || generation !== AppState.galleryGeneration || request !== el.__tiffRequest;   // この縮小画像がもう要らなくなったか
   el.__requestedPx = px;
   void (async () => {   // 【変更 0.1247】.then を await に (J7)
     try {
@@ -335,7 +335,7 @@ export function refreshTiffThumbnail(el: ThumbImg, fileData: FileRec, px: number
       if (stale()) { revokePreviewUrl(url); return; }
       if (el.__tiffUrl) revokePreviewUrl(el.__tiffUrl);
       el.__tiffUrl = url;
-      const release = () => { revokePreviewUrl(url); if (el.__tiffUrl === url) el.__tiffUrl = null; };
+      const release = () => { revokePreviewUrl(url); if (el.__tiffUrl === url) el.__tiffUrl = null; };   // 一時の URL を返す
       el.onload = () => { release(); if (!stale()) el.__renderedPx = px; };
       el.onerror = () => { release(); if (!stale() && onError) onError(); };
       el.src = url;
@@ -376,7 +376,7 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
         if (ImageEntry.handles(fileData.name)) {
           revokePreviewUrl(url);
           const gen = AppState.galleryGeneration;
-          const gone = () => !el.isConnected || gen !== AppState.galleryGeneration;
+          const gone = () => !el.isConnected || gen !== AppState.galleryGeneration;   // この縮小画像がもう要らなくなったか
           ImageEntry.thumb(el, fileData.file, fileData.name, gone, () => selfThumb(el, fileData, index, showBrokenIcon), createTrackedObjectURL, revokePreviewUrl);
         } else if (XdwPage.isName(fileData.name)) {   // 【追加 0.2662】DocuWorks は 1 ページ目を描く (selfThumb)
           revokePreviewUrl(url);
@@ -537,7 +537,7 @@ function selfThumb(el: ThumbImg, fileData: FileRec, index: string, showBrokenIco
           // TIFF より先に中身で見分ける (JPEG XR の先頭は TIFF に似ていて、拡張子が .tif のこともある)
           const file = fdFile;
           const gen = AppState.galleryGeneration;
-          const gone = () => !el.isConnected || gen !== AppState.galleryGeneration;
+          const gone = () => !el.isConnected || gen !== AppState.galleryGeneration;   // この縮小画像がもう要らなくなったか
           showThumbBlob(el, async () => {   // 【変更 0.1693】showThumbBlob
             const jx = await JxlJxr.kindOf(file);
             if (gone()) return null;
@@ -551,7 +551,7 @@ function selfThumb(el: ThumbImg, fileData: FileRec, index: string, showBrokenIco
           }, gone, showBrokenIcon);
         } else if (XdwPage.isName(fileData.name)) {   // 【追加 0.2662】DocuWorks は 1 ページ目を縮めて描く
           const gen = AppState.galleryGeneration;
-          const gone = () => !el.isConnected || gen !== AppState.galleryGeneration;
+          const gone = () => !el.isConnected || gen !== AppState.galleryGeneration;   // この縮小画像がもう要らなくなったか
           showThumbBlob(el, async () => {
             if (fdFile.size > XDW_THUMB_FILE_BYTES) { showBrokenIcon(new Error('大きな DocuWorks 文書は縮小画像を作りません')); return null; }
             const r = await XdwPage.toBlob(fdFile, { maxSide: Gallery.thumbPx(), stale: gone });
@@ -559,7 +559,7 @@ function selfThumb(el: ThumbImg, fileData: FileRec, index: string, showBrokenIco
           }, gone, showBrokenIcon);
         } else if (Jpx.isName(fileData.name)) {   // 【追加 0.606】JPEG 2000 は PDFium で縮めて描く (1 件ずつ・覚えない)
           const gen = AppState.galleryGeneration;
-          const gone = () => !el.isConnected || gen !== AppState.galleryGeneration;
+          const gone = () => !el.isConnected || gen !== AppState.galleryGeneration;   // この縮小画像がもう要らなくなったか
           showThumbBlob(el, () => Jpx.toPng(fdFile, { maxSide: Gallery.thumbPx(), remember: false, stale: gone }), gone, showBrokenIcon);   // 【変更 0.1693】showThumbBlob
         }
   }
@@ -958,7 +958,7 @@ export const TextThumb = {
   reindentJson(text: string) {
     const out: string[] = [];
     let row = '', depth = 0, inStr = false, esc = false;
-    const push = () => { if (row.trim()) out.push('  '.repeat(Math.max(0, depth)) + row.trim()); row = ''; };
+    const push = () => { if (row.trim()) out.push('  '.repeat(Math.max(0, depth)) + row.trim()); row = ''; };   // 溜めた 1 行を出す (深さだけ字下げ)
     for (let i = 0; i < text.length && out.length < 130; i++) {
       const c = text[i];
       if (inStr) { row += c; if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
@@ -1038,7 +1038,7 @@ export const TextThumb = {
   mdLines(text: string) {
     const out: MdLine[] = [];
     const fst: { fence: { ch: string; n: number } | null } = { fence: null };   // 0.203: dropComments と同じ囲みの見分け方
-    const plain = (s: string) => s.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    const plain = (s: string) => s.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')   // Markdown の飾りを外した文字
       .replace(/(\*\*|__|~~|`)/g, '').replace(/(^|[^*])\*(?=\S)([^*]*\S)\*/g, '$1$2').replace(/<br\s*\/?>/gi, ' ');
     let lines = TextThumb.dropComments(text.split(/\r\n|\n|\r/));
     // 先頭の --- で囲んだ設定 (YAML) は描かない
@@ -1099,7 +1099,7 @@ export const TextThumb = {
       // 右端で折り返す (1 文字ずつの幅は書体ごとに覚えておく)
       let row = '', w = 0;
       const room = maxW - (ln.indent || 0);
-      const cw = (c: string) => { const key = font + c; let v = widths.get(key); if (v === undefined) { v = ctx.measureText(c).width; widths.set(key, v); } return v; };
+      const cw = (c: string) => { const key = font + c; let v = widths.get(key); if (v === undefined) { v = ctx.measureText(c).width; widths.set(key, v); } return v; };   // 字の幅 (覚えておく)
       for (const c of t) {
         const d = cw(c);
         if (w + d > room && row) {
@@ -1234,7 +1234,7 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
     if (stale()) return null;
     const opts = Object.assign(await OoxmlLib.baseOptions(), legacy ? await OoxmlLib.legacy(legacy) : {});   // 【変更 0.1106】数式・新しいグラフなどの部品と地域の書式を、表示と同じに渡す   // 【追加 0.485】legacy: 古い形式の読み
     let doc: any = null, timer: ReturnType<typeof setTimeout> | number = 0, timedOut = false;   // doc: @silurus/ooxml の文書
-    const work = (async () => {
+    const work = (async () => {   // 文書を読んで描く仕事
       if (kind === 'docx') {
         doc = await m.DocxDocument.load(buf, opts);
         if (stale() || timedOut) return null;
@@ -1317,7 +1317,7 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
         // (開いたときのシートの次から順に、最後まで行ったら頭から) で縮小画像を作る。0.459 までは 文書O1.jtd の縮小画像が
         // 空のシート「空き」で白紙になっていた。文書の表示で開くシートは変えない
         if (doc.format === 'jtd' && doc.sheets && doc.sheets.length > 1) {
-          const empty = () => { const s = doc.stats || {}; return !(s.chars || s.tables || s.images || s.vectors || s.boxes); };
+          const empty = () => { const s = doc.stats || {}; return !(s.chars || s.tables || s.images || s.vectors || s.boxes); };   // 中身が何も無い文書か
           if (empty()) {
             const n = doc.sheets.length, from = doc.current;
             for (let k = 1; k < n; k++) { doc.current = (from + k) % n; if (!empty()) break; }
@@ -1335,13 +1335,13 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
         //   内蔵の描き方は高さでは改ページしないので、改ページの無い長い文書 (法令の RTF 9 MB で高さ 43 万 px) は全文を描いて配置してから
         //   1 ページ分だけ写していた (縮小画像 1 枚に 0.75 秒)。高さは 20 段落ごとに測る (毎回測ると配置をやり直すので)
         let calls = 0;
-        const tall = () => {
+        const tall = () => {   // 1 ページ目がもう十分な高さになったか (20 回に 1 度だけ測る)
           if (++calls % 20) return false;
           const pg = box.querySelector<HTMLElement>('.ofd-page');
           if (!pg || pg.classList.contains('ofd-vert')) return false;
           return pg.offsetHeight > pg.offsetWidth * 297 / 210 + OfficeThumb.TALL_SLACK;
         };
-        const enough = () => stale() || box.querySelectorAll('.ofd-page').length > 1 || tall();
+        const enough = () => stale() || box.querySelectorAll('.ofd-page').length > 1 || tall();   // もう読むのをやめてよいか
         try { await doc.render(box, { stale: enough }); } catch (e) { if (!box.querySelector('.ofd-page')) throw e; }
         if (stale()) return null;
         target = box.querySelector<HTMLElement>('.ofd-page');
@@ -1495,7 +1495,7 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
 async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanvas, px: number, stale: () => boolean) {
   const size = px || 150;
   const file = fileOf(fileData);
-  const toIcon = (title?: string) => thumbIcon(canvas, { text: OfficeThumb.icon(file), title });
+  const toIcon = (title?: string) => thumbIcon(canvas, { text: OfficeThumb.icon(file), title });   // 絵の代わりに形式の札を出す
   const hit = OfficeThumb.cache.get(file);
   if (hit) { OfficeThumb.cache.delete(file); OfficeThumb.cache.set(file, hit); }   // 使った分を新しい側へ
   if (hit && hit.px >= size * 0.8) {
@@ -1575,7 +1575,7 @@ async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanvas, px:
 // 【追加 0.1141】EPUB の表紙を縮小画像にする (formats/ebook/epub-read の cover)。表紙が無い・読めないときは本のアイコン
 async function renderEpubThumbnail(fileData: FileRec, canvas: ThumbCanvas, px: number, stale: () => boolean) {
   const size = px || 150;
-  const toIcon = (title?: string) => thumbIcon(canvas, { svg: 'doc', title });
+  const toIcon = (title?: string) => thumbIcon(canvas, { svg: 'doc', title });   // 絵の代わりに文書の札を出す
   const file = fileOf(fileData);
   if (file.size > EPUB_FILE_BYTES) { toIcon(); return; }
   let bmp: ImageBitmap | null = null;

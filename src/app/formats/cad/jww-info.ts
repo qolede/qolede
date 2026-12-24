@@ -26,7 +26,7 @@ export const JwwInfo = {
     if (j?.symbol) out += row('挿入の基準点', j.symbol.x.toLocaleString('ja-JP') + ', ' + j.symbol.y.toLocaleString('ja-JP'));
     // 【追加 0.1033】図形のあるレイヤグループの名前と縮尺 (Jw_cad の縮尺は分母。小数のこともある)
     if (j?.groups.length) {
-      const sc = (v: number) => '1/' + (Math.round(v * 1000) / 1000).toLocaleString('ja-JP');
+      const sc = (v: number) => '1/' + (Math.round(v * 1000) / 1000).toLocaleString('ja-JP');   // 縮尺を 1/n の文字にする
       out += row('縮尺', j.groups.map(x => x.g.toString(16).toUpperCase() + (x.name ? ' ' + x.name : '') + ' ' + sc(x.scale)).join('、'));
     }
     // 【追加 0.4302】同じ位置に重なった違う文字 (消し忘れかもしれない所。どちらが正しいかは図面を見て確かめてもらう)

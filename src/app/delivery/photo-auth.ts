@@ -177,7 +177,7 @@ export const PhotoAuth = {
   // <style> 要素の CSS は読まない (あるときは svgStyle の注記を出す)。
   svgUnseen(im: Element): string {
     const SVG = 'http://www.w3.org/2000/svg';
-    const bad = (k: string, v: string) => {
+    const bad = (k: string, v: string) => {   // 文字を見えなくする・動かすなど、許さない書式の値か
       const t = v.trim().toLowerCase().replace(/\s*!important$/, '');
       if (k === 'display') return t === 'none';
       if (k === 'visibility') return t === 'hidden' || t === 'collapse';
@@ -237,7 +237,7 @@ export const PhotoAuth = {
     return { external: true };
   },
   async checkSvg(text: string, file: Blob | null = null): Promise<AuthResult> {   // 【変更 0.3421】file: 解析をレイヤの欄と分け合う (SvgParse)
-    const xmp = (tag: string) => { const m = new RegExp('<dcpm:' + tag + '>([^<]*)</dcpm:' + tag + '>').exec(text); return m ? m[1].trim() : ''; };
+    const xmp = (tag: string) => { const m = new RegExp('<dcpm:' + tag + '>([^<]*)</dcpm:' + tag + '>').exec(text); return m ? m[1].trim() : ''; };   // XMP の dcpm の項目の値を取り出す (無ければ空)
     const vendor = xmp('vender'), software = xmp('software'), svgHash = xmp('hashCode');
     let doc = null;
     // 【変更 0.8331】まず下見の文書 (SvgParse.skim: 長い値を空にしたもの。要素の並び・id・XML として読めるかは本当の文書と同じ) で、

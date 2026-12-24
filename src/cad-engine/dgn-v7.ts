@@ -77,7 +77,7 @@ export function tightenDgnArcs(ents: CadEntity[], bb: Float64Array = dgnBoxes(en
     for (let i = 0; i <= n; i++) { const t = (a.startAngle() + (a.endAngle() - a.startAngle()) * i / n) * Math.PI / 180; f(c.x + r * Math.cos(t), c.y + r * Math.sin(t)); }
   };
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  const add = (x: number, y: number) => { if (Number.isFinite(x) && Number.isFinite(y)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } };
+  const add = (x: number, y: number) => { if (Number.isFinite(x) && Number.isFinite(y)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } };   // 点を含むように範囲を広げる
   for (let i = 0; i < ents.length; i++) {
     const e = ents[i];
     if (e instanceof CadArc) each(e, add);
@@ -285,7 +285,7 @@ export abstract class DgnReplay {
   skipOp(op: number, at: number) {
     this.i = at;
     const t = this.t;
-    const pts = () => { const n = t[this.i++]; this.i += 2 * n; };
+    const pts = () => { const n = t[this.i++]; this.i += 2 * n; };   // 点の並びを読み飛ばす
     switch (op) {
       case DGN_OP.LINE: this.i += 8; break;
       case DGN_OP.POINT: this.i += 6; break;

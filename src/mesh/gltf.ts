@@ -50,7 +50,7 @@ const fail = (r: Err): never => { const e = r.e!; throw e[0] === 't' ? corrupt()
 export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externals?: Record<string, Uint8Array> | null): Promise<MeshResult> {
   const t0 = Date.now();
   const k = openKernels();   // glTF を 1 つ読むごとに起こす (ファイルのバイトは読み終わるまで部品の中に置く)
-  const place = (b: Uint8Array): number => { const p = k.alloc8(b.length) >>> 0; new Uint8Array(k.memory.buffer, p, b.length).set(b); return p; };
+  const place = (b: Uint8Array): number => { const p = k.alloc8(b.length) >>> 0; new Uint8Array(k.memory.buffer, p, b.length).set(b); return p; };   // バイト列を部品のメモリーに置く
   if (externals) for (const [name, data] of Object.entries(externals)) {
     const np = k.alloc8(name.length * 2) >>> 0;
     const nv = new Uint16Array(k.memory.buffer, np, name.length);
@@ -64,7 +64,7 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
   onProgress?.('json', 0.05);
   // 置き場の値を JS の型付き配列に写す (同じ番号は 1 度だけ)
   const arrs = new Map<number, Float32Array | Uint32Array | Float64Array | Uint8Array>();
-  const arr = (id: number) => {
+  const arr = (id: number) => {   // 番号の並びを写して取り出す (覚えておく)
     let a = arrs.get(id);
     if (a) return a;
     const p = k.gltf_arr_ptr(id) >>> 0, n = k.gltf_arr_len(id) >>> 0, kind = k.gltf_arr_kind(id);
@@ -75,8 +75,8 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
   };
   const textures: MeshTexture[] = [], specs: MatSpec[] = [], els: number[] = [];
   let bucket = 0;
-  const N = (x: Num) => Number(x);
-  const replay = (ops: Op[]) => {
+  const N = (x: Num) => Number(x);   // 文字で来た数も数に
+  const replay = (ops: Op[]) => {   // 部品が書いた指図を順に行う (知らせ・材質・形など)
     for (const op of ops) {
       switch (op[0]) {
         case 'w': gb.warn(op[1], op[2] ?? undefined); break;
@@ -125,7 +125,7 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
     try { MeshoptDecoder.decodeGltfBuffer(new Uint8Array(m, o, count * stride), count, stride, new Uint8Array(m, sp, sl), MODES[mode] as never, filter as never); return 1; }
     catch { return 0; }
   };
-  const step = <T>(f: () => T): T => { setGltfMeshopt(meshopt); try { return f(); } finally { setGltfMeshopt(null); } };
+  const step = <T>(f: () => T): T => { setGltfMeshopt(meshopt); try { return f(); } finally { setGltfMeshopt(null); } };   // meshopt の復号を入れている間だけ f を行う
   try {
     replay(r.w);
     if (r.mo) {

@@ -261,16 +261,6 @@ export const Gallery = {
     Gallery.apply();
     if (Gallery.cols !== before) Gallery.scheduleRerender();
   },
-  /**
-   * 今の 1 タイルの実ピクセル数(devicePixelRatio 込み)。
-   * サムネイルはこの解像度で描く。列数を変えたら作り直す必要がある。
-   */
-  /**
-   * 【追加 0.105】タイル1枚の実際の表示幅[CSSピクセル]。
-   * 以前は右ペイン幅から逆算していたが、余白の見込み違いで実寸より
-   * 3% ほど小さい値になり、サムネイルが等倍を下回って拡大表示され、
-   * わずかにぼけていた。描画済みのタイルがあれば実測を使う。
-   */
   /** 【追加 0.4741】同じ処理の続きの間 (同期の 1 回分) は測った幅を覚えておく (列の数が変われば測り直す)。0.4721 までは縮小画像の見張り
    *  (thumbObserver) が見えてきたタイルごとに測り、その間にタイルを書き換えるので、1 回ごとに一覧全体の配置をやり直した
    *  (6,000 個の一覧を速く巻くと 1 回の知らせで 0.7 秒止まった) */
@@ -283,7 +273,13 @@ export const Gallery = {
     queueMicrotask(() => { Gallery._tileMemo = null; });
     return w;
   },
-  measureTileCssPx() {   // 縮小画像 1 枚の幅を画面から測る
+  /**
+   * 【追加 0.105】タイル1枚の実際の表示幅[CSSピクセル]。
+   * 以前は右ペイン幅から逆算していたが、余白の見込み違いで実寸より
+   * 3% ほど小さい値になり、サムネイルが等倍を下回って拡大表示され、
+   * わずかにぼけていた。描画済みのタイルがあれば実測を使う。
+   */
+  measureTileCssPx() {
     const el = document.querySelector('#gallery-container .gallery-thumb');
     if (el) {
       const r = el.getBoundingClientRect();
@@ -305,7 +301,11 @@ export const Gallery = {
    */
   OVERSAMPLE: 2,
   MAX_THUMB_PX: 768,
-  thumbPx() {   // 縮小画像を作る大きさ (画面の画素)
+  /**
+   * 今の 1 タイルの実ピクセル数(devicePixelRatio 込み)。
+   * サムネイルはこの解像度で描く。列数を変えたら作り直す必要がある。
+   */
+  thumbPx() {
     const dpr = window.devicePixelRatio || 1;
     const px = Gallery.tileCssPx() * dpr * Gallery.OVERSAMPLE;
     return Math.round(Math.max(96, Math.min(Gallery.MAX_THUMB_PX, px)));

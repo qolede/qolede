@@ -100,7 +100,7 @@ export class PosSink {
 // 部品 (wasi-libc) が呼ぶ WASI の関数の代わり。ファイル・環境変数は使わない。FFmpeg の知らせ (標準エラー) は捨てる
 const EBADF = 8;
 function wasiStubs(get: () => WebAssembly.Memory) {   // 部品に渡す WASI の関数の代わり (get は部品のメモリーを返す)
-  const dv = () => new DataView(get().buffer);
+  const dv = () => new DataView(get().buffer);   // 部品のメモリーを読み書きする窓 (メモリーが伸びても効くよう、毎回作る)
   return {
     environ_sizes_get(cnt: number, size: number) { const d = dv(); d.setUint32(cnt, 0, true); d.setUint32(size, 0, true); return 0; },   // 環境変数は無い (0 個)
     environ_get() { return 0; },   // 環境変数は無い
@@ -206,8 +206,8 @@ export async function ffInstance(mod: WebAssembly.Module, read: ((pos: number, n
   const x = inst.exports as unknown as FfExports;
   mem = x.memory;
   x._initialize();
-  const u8 = () => new Uint8Array(x.memory.buffer);
-  const cstr = (p: number) => { const m = u8(); let e = p; while (m[e]) e++; return new TextDecoder().decode(m.subarray(p, e)); };
+  const u8 = () => new Uint8Array(x.memory.buffer);   // 部品のメモリーのバイトの並び (毎回取り直す)
+  const cstr = (p: number) => { const m = u8(); let e = p; while (m[e]) e++; return new TextDecoder().decode(m.subarray(p, e)); };   // 0 で終わる文字列を読む
   return {
     x, u8, cstr,
     why: () => cstr(x.qd_msg()) + (readErr ? ' / ' + String((readErr as Error)?.message || readErr) : ''),
@@ -278,7 +278,7 @@ export async function ffRemux(mod: WebAssembly.Module, job: FfRemuxJob): Promise
       });
       enc.configure(target.config);
     }
-    const failed = () => {
+    const failed = () => {   // 音を直せなかったときの理由 (無ければ空)
       if (encErr) return '音を直せません (' + String((encErr as Error)?.message || encErr) + ')';
       return audioErr;
     };

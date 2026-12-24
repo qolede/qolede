@@ -63,7 +63,7 @@ function freeform(p: Record<string, string>): string | null {
   if (!pts.length) return null;
   const segs = (p.pSegmentInfo || '').split(';').slice(2).map(Number).filter(Number.isFinite);
   let d = '', k = 0;
-  const pt = () => { const q = pts[Math.min(k++, pts.length - 1)]; return q[0] + ',' + q[1]; };
+  const pt = () => { const q = pts[Math.min(k++, pts.length - 1)]; return q[0] + ',' + q[1]; };   // 次の点を「x,y」の文字に (足りなければ最後の点)
   if (!segs.length) {   // 区切りが無ければ、点を順に結ぶ
     d = 'M' + pts.map(q => q[0] + ',' + q[1]).join(' L');
     return d;
@@ -192,7 +192,7 @@ function shapeSvg(s: DocShape, W: number, H: number): SVGSVGElement | null {
   if (s.type === 75) return null;
   const svg = svgEl('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, class: 'ofd-shape-svg' });
   const lw = s.line ? s.line.w : 0;
-  const style = (e: SVGElement, closed: boolean) => {
+  const style = (e: SVGElement, closed: boolean) => {   // 塗りと線を要素に付ける
     e.setAttribute('fill', closed && s.fill ? s.fill : 'none');
     if (s.line) {
       e.setAttribute('stroke', s.line.color);
@@ -203,7 +203,7 @@ function shapeSvg(s: DocShape, W: number, H: number): SVGSVGElement | null {
     e.setAttribute('vector-effect', 'non-scaling-stroke');
     return e;
   };
-  const add = (tag: 'path' | 'rect' | 'ellipse' | 'line', attrs: Record<string, string | number>, closed: boolean) => {
+  const add = (tag: 'path' | 'rect' | 'ellipse' | 'line', attrs: Record<string, string | number>, closed: boolean) => {   // 図形を 1 つ足す
     const e = svgEl(tag, attrs);
     svg.appendChild(style(e, closed));
     return e;
@@ -216,7 +216,7 @@ function shapeSvg(s: DocShape, W: number, H: number): SVGSVGElement | null {
     const ln = add('line', { x1, y1, x2, y2 }, false);
     if (s.line && (s.arrows[0] || s.arrows[1])) {
       const defs = svgEl('defs');
-      const mk = (id: string) => {
+      const mk = (id: string) => {   // 矢印の頭の印を作る
         const m = svgEl('marker', { id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 8, markerHeight: 8, orient: 'auto-start-reverse', markerUnits: 'strokeWidth' });
         const p = svgEl('path', { d: 'M0,0 L10,5 L0,10 Z', fill: s.line!.color });
         m.appendChild(p);

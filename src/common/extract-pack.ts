@@ -25,7 +25,7 @@ export function uniqueEntryNames(names: string[], taken: string[] = []): string[
   const used = new Set(taken.map(n => n.toLowerCase()));
   const dirs = new Set<string>();
   for (const n of [...taken, ...names]) for (let i = n.indexOf('/'); i > 0; i = n.indexOf('/', i + 1)) dirs.add(n.slice(0, i).toLowerCase());
-  const busy = (k: string) => used.has(k) || dirs.has(k);
+  const busy = (k: string) => used.has(k) || dirs.has(k);   // その名前がもうファイルかフォルダで使われているか
   return names.map(n => {
     let name = n;
     if (busy(name.toLowerCase())) {

@@ -10,7 +10,7 @@ export function w2dDefaultColors(): number[] {
   const L = [0, 51, 102, 153, 204, 255];
   const G = [0, 13, 26, 40, 53, 67, 80, 93, 107, 120, 134, 147, 161, 174, 187, 201, 214, 228, 241, 255];
   const out: number[] = [];
-  const add = (r: number, g: number, b: number) => out.push(r, g, b, 255);
+  const add = (r: number, g: number, b: number) => out.push(r, g, b, 255);   // 色を 1 つ足す (不透明)
   for (const c of [[0, 0, 0], [0, 0, 128], [0, 128, 0], [0, 128, 128], [128, 0, 0], [128, 0, 128], [128, 128, 0], [192, 192, 192], [192, 220, 192], [240, 202, 166]]) add(c[0], c[1], c[2]);
   for (const b of L) for (const g of L) for (const r of L) add(r, g, b);
   for (const v of G) add(v, v, v);
@@ -20,7 +20,7 @@ export function w2dDefaultColors(): number[] {
 // 0〜9 の数の 4 つの並びのすべてを 1 度ずつ含む最短の列 (de Bruijn 列)。古い W2D の LZ の辞書の一部
 function deBruijn() {
   const st = new Array(6).fill(0), seq: number[] = [];
-  const gen = (t: number, per: number) => {
+  const gen = (t: number, per: number) => {   // 繰り返しにならない並び (リンドン語) を順に作って足す
     if (t > 4) { if (4 % per === 0) for (let i = 1; i <= per; i++) seq.push(st[i]); return; }
     st[t] = st[t - per]; gen(t + 1, per);
     for (let d = st[t - per] + 1; d < 10; d++) { st[t] = d; gen(t + 1, t); }

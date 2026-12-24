@@ -292,7 +292,7 @@ export function describeEntity(e: CadEntity, o: { layer: CadLayer | null; block:
     out.push('線幅 ' + weightText(pr.lineWeightMm, o.layer));
   }
   if (o.block) out.push('ブロック ' + o.block);
-  const L = (v: number) => fmtLen(v * o.f);
+  const L = (v: number) => fmtLen(v * o.f);   // 長さを、縮尺を掛けた文字に
   if (e instanceof CadLine) {
     const a = e.start(), b = e.end();
     out.push('長さ ' + L(Math.hypot(b.x - a.x, b.y - a.y)) + ' ・ 向き ' + deg(Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI));

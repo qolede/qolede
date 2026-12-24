@@ -56,7 +56,7 @@ export async function sameEntry(a: RecentEntry, b: RecentEntry): Promise<boolean
 export function recentWhen(time: number, now: number = Date.now()): string {
   const d = new Date(time), n = new Date(now);
   const hm = localTime(d);   // 【変更 0.1951】common/date-text の 1 つを使う
-  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();   // その日の 0 時の時刻
   const diff = Math.round((day(n) - day(d)) / 86400000);
   if (diff === 0) return '今日 ' + hm;
   if (diff === 1) return '昨日 ' + hm;
@@ -93,7 +93,7 @@ function tx<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>
 // 「履歴を消す」と重なった失効の印が消した行を作り直したりした。同じタブの中は約束の鎖で、タブどうしは Web Locks (あれば) で順番にする
 let chain: Promise<unknown> = Promise.resolve();
 function serial<T>(f: () => Promise<T>): Promise<T> {   // f を前の書き換えが済んでから行う (タブどうしは Web Locks で順番にする)
-  const run = (): Promise<T> => {
+  const run = (): Promise<T> => {   // 書き換えを行う (あれば Web Locks で、ほかのタブとも順番にする)
     const locks: any = globalThis.navigator && globalThis.navigator.locks;   // 【変更 0.1564】as any を外した
     return locks && typeof locks.request === 'function' ? locks.request(DB_NAME, () => f()) : f();
   };

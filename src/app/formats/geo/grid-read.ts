@@ -174,7 +174,7 @@ export const GridRead = {
 // -------------------------------------------------------------------------------------------------
 function readIn(k: KernelsExports, n: number, kind: GridKind, boms: number): GridData {
   const code = k.grid_parse(n, kind === 'jpgis' ? 0 : 1, boms, GRID_CELLS);
-  const o = (i: number) => k.grid_out(i);
+  const o = (i: number) => k.grid_out(i);   // 部品の結果の i 番目の値
   return kind === 'jpgis' ? jpgisOf(k, code, o) : ascOf(k, code, o);
 }
 // 部品 (grid_parse) の結果の番号 code を JPGIS の格子の GridData にする。code が 0 でなければ、番号に対応する知らせで例外にする
@@ -279,7 +279,7 @@ export class XyzGrid {
     if (n < 4) { this.why = '点が少なすぎます (' + n + ' 点)'; return null; }
     // 値を小さい順に並べ、隣との差のいちばん多いもの (0 を除く) を升の幅とする (部品の grid_xyz_steps)
     k.grid_xyz_steps(this.swap ? 1 : 0);
-    const o = (i: number) => k.grid_out(i);
+    const o = (i: number) => k.grid_out(i);   // 部品の結果の i 番目の値
     const sx = { lo: o(0), hi: o(1), d: o(2) }, sy = { lo: o(3), hi: o(4), d: o(5) };
     if (!(sx.d > 0 && sy.d > 0)) { this.why = '点が一直線に並んでいるため、格子になりません'; return null; }
     const nx = Math.round((sx.hi - sx.lo) / sx.d) + 1, ny = Math.round((sy.hi - sy.lo) / sy.d) + 1;

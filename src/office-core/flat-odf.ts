@@ -181,7 +181,7 @@ function flatOdfToZipParts(text: string, pre0: string, nsAttrs0?: string, xlink0
   let n = 0;
   const pics: { name: string; data: Uint8Array; type: string }[] = [];
   const binRe = new RegExp('<([A-Za-z_][\\w.-]*:[\\w.-]+)((?:\\s[^>]*?)?)>\\s*<' + pre + 'binary-data>([\\s\\S]*?)</' + pre + 'binary-data>', 'g');
-  const fix = (s: string) => s.replace(binRe, (m, el: string, attrs: string, b64: string) => {
+  const fix = (s: string) => s.replace(binRe, (m, el: string, attrs: string, b64: string) => {   // 文書に埋め込んだ画像を外の部品に出し、参照に替える
     let bytes: Uint8Array;
     try { bytes = base64ToBytes(b64.replace(/[^A-Za-z0-9+/=]/g, '')); } catch { return m; }
     const mt = (attr(attrs, 'mime-type') || '').toLowerCase();
@@ -192,13 +192,13 @@ function flatOdfToZipParts(text: string, pre0: string, nsAttrs0?: string, xlink0
       ' ' + xlink + ':href="' + name + '" ' + xlink + ':type="simple" ' + xlink + ':show="embed" ' + xlink + ':actuate="onLoad">';
   });
   const at = root.end;
-  const sec = (name: string) => section(text, at, pre, name);
+  const sec = (name: string) => section(text, at, pre, name);   // その名前の節を取り出す
   const body = sec('body');
   if (!body) return null;
   const fonts = sec('font-face-decls'), auto = fix(sec('automatic-styles'));
-  const head = (name: string) => '<?xml version="1.0" encoding="UTF-8"?>\n<' + pre + name + nsAttrs + '>';
-  const tail = (name: string) => '</' + pre + name + '>';
-  const xml = (name: string, s: string) => parts.push({ name, data: enc.encode(s), type: 'text/xml' });
+  const head = (name: string) => '<?xml version="1.0" encoding="UTF-8"?>\n<' + pre + name + nsAttrs + '>';   // 部品の頭 (XML の宣言と名前空間)
+  const tail = (name: string) => '</' + pre + name + '>';   // 部品の終わり
+  const xml = (name: string, s: string) => parts.push({ name, data: enc.encode(s), type: 'text/xml' });   // XML の部品を足す
   xml('content.xml', head('document-content') + sec('scripts') + fonts + auto + fix(body) + tail('document-content'));
   xml('styles.xml', head('document-styles') + fonts + fix(sec('styles')) + auto + fix(sec('master-styles')) + tail('document-styles'));
   const meta = sec('meta'), settings = sec('settings');

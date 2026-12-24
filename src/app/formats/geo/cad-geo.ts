@@ -80,7 +80,7 @@ export const CadGeo = {
     const out = new Map<string, [number, number][][]>();
     let pts = 0, outside = 0, cut = false, skipped = 0;
     const layers = doc.layers();
-    const hidden = (e: CadEntity) => { const l = layers[e.properties()?.layerName || '0']; return !!l && l.visible === false; };
+    const hidden = (e: CadEntity) => { const l = layers[e.properties()?.layerName || '0']; return !!l && l.visible === false; };   // レイヤが非表示の図形か
     const push = (layer: string, xy: Array<{ x: number; y: number }>) => {
       if (cut) return;
       const ll: [number, number][] = [];
@@ -92,14 +92,14 @@ export const CadGeo = {
       if (!a) out.set(layer, a = []);
       a.push(ll.length === 1 ? [ll[0], ll[0]] : ll);
     };
-    const arc = (cx: number, cy: number, r: number, a0: number, a1: number) => {
+    const arc = (cx: number, cy: number, r: number, a0: number, a1: number) => {   // 円弧を折れ線の点の並びにする (約 5 度ごと)
       if (a1 <= a0) a1 += 360;
       const n = Math.max(8, Math.min(90, Math.ceil((a1 - a0) / 5)));
       const v: { x: number; y: number }[] = [];
       for (let q = 0; q <= n; q++) { const t = (a0 + (a1 - a0) * q / n) * RAD; v.push({ x: cx + r * Math.cos(t), y: cy + r * Math.sin(t) }); }
       return v;
     };
-    const one = (e: CadEntity) => {
+    const one = (e: CadEntity) => {   // 図形 1 つを、地図に重ねる線・点に直す
       if (hidden(e)) return;
       const ly = e.properties()?.layerName || '0';
       if (e instanceof CadLine) push(ly, [e.start(), e.end()]);
@@ -164,7 +164,7 @@ export const SxfGeo = {
     const xs: number[] = [], ys: number[] = [];
     for (const parts of r.byLayer.values()) for (const p of parts) for (const q of p) { xs.push(q[0]); ys.push(q[1]); }
     if (!xs.length) return null;
-    const med = (a: number[]) => { a.sort((p, q) => p - q); return a[a.length >> 1]; };
+    const med = (a: number[]) => { a.sort((p, q) => p - q); return a[a.length >> 1]; };   // 中央の値 (並べ替えて真ん中を取る)
     return [med(xs), med(ys)];
   },
   /** 境界座標の枠 (緯度経度) に入る系。ちょうど 1 つのときだけ。枠の外へ margin 度 (既定 0.05 度 = 5 km ほど) の余裕 */

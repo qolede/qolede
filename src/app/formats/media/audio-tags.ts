@@ -47,7 +47,7 @@ export const AudioTags = {
   /** 音声のファイルを読む。分からない形・読めなければ null */
   async read(file: Blob, name: string): Promise<AudioTagInfo | null> {
     const size = file.size;
-    const read = async (off: number, len: number) => off >= size || len <= 0 ? new Uint8Array(0) : new Uint8Array(await file.slice(off, Math.min(size, off + len)).arrayBuffer());
+    const read = async (off: number, len: number) => off >= size || len <= 0 ? new Uint8Array(0) : new Uint8Array(await file.slice(off, Math.min(size, off + len)).arrayBuffer());   // ファイルの一部を読む (外なら空)
     let k: KernelsExports | null = null, np = 0;
     try {
       k = idle ?? openKernels();

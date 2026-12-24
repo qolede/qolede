@@ -76,7 +76,7 @@ export const StepView = {
     StepView.extras = extras || null;
     StepView.textureFile = textureFile || null;
     const seq = StepView.seq;
-    const ok = () => alive() && seq === StepView.seq;
+    const ok = () => alive() && seq === StepView.seq;   // この表示がまだ続いているか
     host.textContent = '';
     host.classList.add('md-map');
     StepView.host = host;
@@ -417,7 +417,7 @@ export const StepView = {
     const what = STEP_FORMAT_NAME[StepView.format], head = StepView.head, g = StepView.geom, file = StepView.file;
     side.appendChild(htmlEl('h3', 'ifc-title', what + ' の概要'));
     const rows: IfcRow[] = [];
-    const add = (name: string, v: string | undefined) => { if (v && v.trim()) rows.push({ name, value: v }); };
+    const add = (name: string, v: string | undefined) => { if (v && v.trim()) rows.push({ name, value: v }); };   // 値のある行だけを表に足す
     if (head) {
       add('スキーマ (FILE_SCHEMA)', head.schema);
       add('ファイル名', head.name[0]); add('作成日時', head.name[1]); add('作成者', head.name[2]); add('組織', head.name[3]);

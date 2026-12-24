@@ -100,7 +100,7 @@ export const TEXT_SNIFFS: readonly TextSniff[] = [
 export function sniffText(ext: string, u8: Uint8Array, treeFmt: unknown): TextSniffed {
   const s: TextSniffed = { isGeo: false, isLx: false, isBed: false, soilKind: null, isPts: false, gridKind: null };
   const heads = new Map<number, string>();
-  const headOf = (n: number) => {
+  const headOf = (n: number) => {   // 先頭 n バイトを文字にしたもの (覚えておく)
     let t = heads.get(n);
     if (t === undefined) { t = new TextDecoder('utf-8').decode(u8.subarray(0, n)); heads.set(n, t); }
     return t;
@@ -362,7 +362,7 @@ const TextView_ = {
     // 文字コードの欄 (自動の行に判定結果を出す)
     const name = (e: string) => (TextView.ENCODINGS.find(x => x[0] === e) || [e, e])[1];
     TextView.encSel.textContent = '';
-    const add = (v: string, label: string) => { const o = document.createElement('option'); o.value = v; o.textContent = label; TextView.encSel.appendChild(o); };
+    const add = (v: string, label: string) => { const o = document.createElement('option'); o.value = v; o.textContent = label; TextView.encSel.appendChild(o); };   // 文字コードの選択肢を足す
     add('auto', '自動 (' + name(TextView.detected) + ')');
     for (const [v, label] of TextView.ENCODINGS) add(v, label);
     TextView.encSel.value = 'auto';
@@ -619,7 +619,7 @@ const TextView_ = {
       // 測量の道具の書き出しを .csv にしたもの)。0.952 までは 1 列の表になった (0.952 のレビュー M-3)
       let delim = TextView.delimiter;
       if (delim === ',') {
-        const first = (text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text).split(/\r\n|\n|\r/, 30).find(l => l.trim() !== '') || '';
+        const first = (text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text).split(/\r\n|\n|\r/, 30).find(l => l.trim() !== '') || '';   // 初めの空でない行
         if (first.includes('\t') && !first.includes(',')) delim = '\t';
       }
       const doc = OfficeCore.textTable(text, { delimiter: delim, name: TextView.file ? TextView.file.name : 'CSV' });
