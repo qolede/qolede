@@ -90,12 +90,17 @@ pub unsafe extern "C" fn ply_read(data: *const u8, len: usize, ascii: u32, littl
         let is_v = kind == 1; let is_f = kind == 2;
         if is_v && (ix < 0 || iy < 0 || iz < 0) { s.err = [e as i32, -1, -1]; return 3; }   // 頂点に x y z が無い (JS が断る)
         if is_v {
-            let nn = n as usize;
+            // 【修正 0.12801】見出しの数が大きすぎる (壊れた・途中で切れた) ときは、残りのバイトに入りうる数までの置き場にする (足りなくなる前に
+            // rd.over で抜ける)。前は 40 億などで掛け算があふれるか確保に失敗し、部品が止まった
+            let row: usize = if ascii != 0 { np * 2 } else { props.iter().map(|&(list, t1, _)| SIZE.get(t1 as usize).copied().unwrap_or(0).max(list as usize)).sum() };
+            let fit = d.len().saturating_sub(rd.p) / row.max(1) + 2;
+            let nn = if n < fit as f64 { n as usize } else { fit };
             crate::reserve_heap(nn * 40);
             s.nv = n; s.has_v = true;
             v = vec![0.0; nn * 3];
             vc = if has_col { Some(vec![0f32; nn * 3]) } else { None };
         }
+        if np == 0 { continue; }   // 【修正 0.12801】欄の無い要素は読む物が無い (前は見出しの数だけ空で回り、大きな数だと終わらなかった)
         let mut row = vec![0f64; np];
         let mut idx: Vec<f64> = Vec::new();
         let rowv = |row: &Vec<f64>, q: i32| if q >= 0 { row[q as usize] } else { f64::NAN };

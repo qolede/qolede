@@ -49,12 +49,16 @@ pub(crate) fn zlib(src: &[u8], cap: usize) -> Option<Vec<u8>> {
 /// Bytes = 画像のバイト (範囲と DIB か)
 enum Blip { Meta { emf: bool, s: usize, e: usize, comp: u8, size: u32, w: f64, h: f64 }, Label { emf: bool }, Bytes { s: usize, e: usize, dib: bool } }
 
+/// 【追加 0.12801】OfficeArt の記録の長さ (見出し s の 4 バイト目から)。流れの長さまでにする: 壊れた長さをそのまま足すと 32 ビットであふれて
+/// 位置が後ろへ戻り、同じ記録を回り続けた。どの範囲の終わりも流れの長さ以下なので、範囲の求まり方は変わらない
+fn rec_len(d: &[u8], s: usize) -> usize { (u32le(d, s + 4) as usize).min(d.len()) }
+
 /// OfficeArt の記録を s から e まで見て、最初の図 (BLIP) を探す (入れ物と BSE の中にも入る。深さ 8 まで)
 fn art_walk(d: &[u8], mut s: usize, e: usize, depth: u32) -> Option<Blip> {
     while s + 8 <= e && depth < 8 {
         let vi = u16le(d, s);
         let ty = u16le(d, s + 2);
-        let len = u32le(d, s + 4) as usize;
+        let len = rec_len(d, s);
         let body = s + 8;
         let bend = e.min(body + len);
         if vi & 0xF == 0xF {
@@ -70,7 +74,7 @@ fn art_walk(d: &[u8], mut s: usize, e: usize, depth: u32) -> Option<Blip> {
                 if h + 34 > bend { return Some(Blip::Label { emf }); }
                 let cb = u32le(d, h + 28) as usize;
                 let ds = h + 34;
-                return Some(Blip::Meta { emf, s: ds, e: bend.min(ds + cb).max(ds), comp: d[h + 32], size: u32le(d, h),
+                return Some(Blip::Meta { emf, s: ds, e: bend.min(ds.saturating_add(cb)).max(ds), comp: d[h + 32], size: u32le(d, h),
                     w: js_round(i32le(d, h + 20) as f64 / 360.0), h: js_round(i32le(d, h + 24) as f64 / 360.0) });
             }
             if ty == 0xF01C { return Some(Blip::Label { emf: false }); }
@@ -141,7 +145,7 @@ fn pic_one(d: &[u8], off: f64, word6: bool, cap: usize, out: &mut Vec<f64>) -> G
     out.extend_from_slice(&[1.0, w, h]);
     if word6 {
         if !(1..=8).contains(&mm) || cbh < 58 || lcb <= cbh { out.extend_from_slice(&[0.0, 0.0, 0.0]); return Got::At(0, 0); }
-        let e = len.min(off + lcb);
+        let e = len.min(off.saturating_add(lcb));
         let s = (off + cbh).min(e);
         let hmm = |v: i32, goal: i32| if v > 0 { v as f64 } else { js_round(goal as f64 * 2540.0 / 1440.0) };
         out.extend_from_slice(&[6.0, hmm(i16le(d, off + 8), i16le(d, off + 28)), hmm(i16le(d, off + 10), i16le(d, off + 30))]);
@@ -150,7 +154,7 @@ fn pic_one(d: &[u8], off: f64, word6: bool, cap: usize, out: &mut Vec<f64>) -> G
     let mut p = off + cbh;
     let mut ok = true;
     if mm == 0x66 { if p < len { p += 1 + d[p] as usize; } else { ok = false; } }
-    let e = len.min(off + lcb);
+    let e = len.min(off.saturating_add(lcb));
     emit_blip(d, if ok { art_walk(d, p, e, 0) } else { None }, cap, out)
 }
 
@@ -187,7 +191,7 @@ fn recs(d: &[u8], mut s: usize, e: usize) -> Vec<Rec> {
     let mut v = Vec::new();
     while s + 8 <= e {
         let vi = u16le(d, s);
-        let len = u32le(d, s + 4) as usize;
+        let len = rec_len(d, s);
         let body = s + 8;
         v.push(Rec { inst: vi >> 4, ty: u16le(d, s + 2), body, end: e.min(body + len) });
         s = body + len;
@@ -197,7 +201,7 @@ fn recs(d: &[u8], mut s: usize, e: usize) -> Vec<Rec> {
 fn first_rec(d: &[u8], s: usize, e: usize) -> Option<Rec> {
     if s + 8 > e { return None; }
     let vi = u16le(d, s);
-    let len = u32le(d, s + 4) as usize;
+    let len = rec_len(d, s);
     Some(Rec { inst: vi >> 4, ty: u16le(d, s + 2), body: s + 8, end: e.min(s + 8 + len) })
 }
 
@@ -239,9 +243,9 @@ impl<'a> Shapes<'a> {
         if b.end > b.body + 36 + cb_name + 8 { let s = b.body + 36 + cb_name; return Some([0.0, s as f64, (b.end - s) as f64]); }
         let size = u32le(self.tbl, b.body + 20) as usize;
         let fo = u32le(self.tbl, b.body + 28);
-        if fo == 0xFFFF_FFFF || fo as usize + 8 > self.wd_len { return None; }
+        if fo == 0xFFFF_FFFF || fo as u64 + 8 > self.wd_len as u64 { return None; }
         let fo = fo as usize;
-        Some([1.0, fo as f64, (self.wd_len.min(fo + size) - fo) as f64])
+        Some([1.0, fo as f64, (self.wd_len.min(fo.saturating_add(size)) - fo) as f64])
     }
     /// 図形の性質を "名前=値\n" の並びで text に足す。図の番号 (pib) を返す
     fn read(&mut self, r: Rec) -> u32 {

@@ -641,13 +641,15 @@ fn split_wmfc(b: &[u8]) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
     let mut chunks: Vec<&[u8]> = Vec::new(); let mut keep: Vec<&[u8]> = vec![&b[..18]];
     let (mut total, mut emf_size, mut p, mut dropped) = (0usize, 0usize, 18usize, false);
     while p + 6 <= b.len() {
-        let size = rd32(p) * 2; let f = rd16(p + 4);
-        if size < 6 || p + size > b.len() { keep.push(&b[p..]); break; }
+        // 【修正 0.12801】残りの長さと比べてから 2 倍にする (壊れた長さの 2 倍・足し算が 32 ビットであふれて部品が止まった)
+        let words = rd32(p); let f = rd16(p + 4);
+        if words < 3 || words > (b.len() - p) / 2 { keep.push(&b[p..]); break; }
+        let size = words * 2;
         let is_wmfc = f == 0x626 && size >= 44 && rd16(p + 6) == 0x0f && &b[p + 10..p + 14] == b"WMFC" && rd32(p + 14) == 1;
         if is_wmfc {
             let cur = rd32(p + 32);
             emf_size = rd32(p + 40);
-            if 44 + cur <= size { chunks.push(&b[p + 44..p + 44 + cur]); total += cur; }
+            if cur <= size - 44 { chunks.push(&b[p + 44..p + 44 + cur]); total += cur; }
             dropped = true;
         } else { keep.push(&b[p..p + size]); }
         p += size;

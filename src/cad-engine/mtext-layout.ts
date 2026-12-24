@@ -12,8 +12,7 @@
 //   ・行の高さはその行の一番高い字。行送りは今までどおり字の高さ × 1.2 × 行送りの倍率 (44)
 //   長さはすべて図面の単位で、左上を原点に右・下へ (y は下が正)。描く側 (app/formats/cad/cad-renderer の _paintMtext) が向きと付け位置で置く。
 import type { MtItem, MtPara, MtStyle } from './mtext';
-import { getMtMeasure, kernelsF64, openKernels, setMtMeasure, u16String } from '../common/kernels';   // 【追加 0.11141】
-import type { KernelsExports } from '../common/kernels';
+import { getMtMeasure, kernelsF64, KernelsSlot, setMtMeasure, u16String } from '../common/kernels';   // 【追加 0.11141】
 
 export interface MtColumns { type: number; count: number; width: number; gutter: number; heights: number[]; auto: boolean; reversed?: boolean; }
 /** 置いた字の並び 1 つ (x は行の左から、y は行の基線) */
@@ -36,7 +35,7 @@ const isCjk = (c: number) => (c >= 0x2e80 && c <= 0x9fff) || (c >= 0xac00 && c <
 //   rust/kernels の cad_mtext.rs (cad_mtext_layout)。ここは段落と書式を数の並びにして渡し、置いた字の並びを物にするだけ。
 //   字の幅は estimateMeasure なら部品の中で同じ式で、ほかの測り方 (CadRenderer.mtextMeasure の canvas) なら部品が js_mt_measure で呼ぶ。
 //   0.11121 までの TypeScript は tests/unit/ref/mtext-layout-ts.ts
-let layK: KernelsExports | null = null;
+const layK = new KernelsSlot();
 const TAB_KIND = (k: string) => (k === 'l' ? 0 : k === 'r' ? 2 : 1);
 
 // MTEXT の段落を折り返して並べ、字の塊ごとの位置 (段組みなら段も) と全体の幅・高さ・行の数を求める
@@ -65,7 +64,7 @@ export function layoutMtext(paras: MtPara[], o: MtLayoutOpts): MtLayout {
     }
   }
   const all = strs.join(''), native = o.measure === estimateMeasure;
-  const kk = (layK ??= openKernels()), nd = d.length * 8, ns = Math.max(8, all.length * 2);
+  const kk = layK.take(), nd = d.length * 8, ns = Math.max(8, all.length * 2);
   const pd = kk.alloc8(nd || 8) >>> 0, ps = kk.alloc8(ns) >>> 0;
   const prev = getMtMeasure();
   if (!native) {
@@ -90,8 +89,8 @@ export function layoutMtext(paras: MtPara[], o: MtLayoutOpts): MtLayout {
   } finally {
     setMtMeasure(prev);
     kk.free8(pd, nd || 8); kk.free8(ps, ns);
-    if (kk.memory.buffer.byteLength > 32 << 20) layK = null;
   }
+  layK.give(kk);
   const placed: MtPlaced[] = [], n = F[3];
   for (let i = 0, q = 4; i < n; i++, q += 6) {
     const it = items[F[q + 3]];
