@@ -1,6 +1,6 @@
 import { FormatError, errMessage, errName, errorDetail, errorKind, failText } from '../../../common/errors';   // 【追加 0.846】【変更 0.1971】errorDetail 【変更 0.3861】errorKind   // 【変更 0.9661】FormatError
 import { devLog, ignored } from '../../../common/ignore';   // 【追加 0.562】
-import { DOCX_LIB_MAIN_BYTES, OFFICE_PART_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から 【変更 0.3861】OFFICE_PART_BYTES
+import { DOCX_LIB_MAIN_BYTES, DOCX_LIB_PARA_LOAD, OFFICE_PART_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から 【変更 0.3861】OFFICE_PART_BYTES
 import { ZipReader } from '../../../common/zip';   // 【追加 0.3861】
 import { OfficeCore } from '../../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { SHEET_LINK_EVENT } from '../../../office-core/sheet-view';   // 【追加 0.3483】
@@ -168,7 +168,7 @@ const OfficeView_ = {
       void OfficeView.load(fileData, token);
       return true;
     };
-    let buf: ArrayBuffer, sn: { zip?: boolean; kind?: string | null; info?: any; sheets?: any; mainSize?: number; odf?: string; firstSheetValues?: number };
+    let buf: ArrayBuffer, sn: { zip?: boolean; kind?: string | null; info?: any; sheets?: any; mainSize?: number; paraLoad?: number; odf?: string; firstSheetValues?: number };
     let flat = '';   // 【追加 0.1136】フラット XML なら flat-docx・flat-pptx・flat-xlsx (形式の名前に使う)
     let flatOdf: ArrayBuffer | null = null;   // 【追加 0.3381】1 つの XML の OpenDocument の元のバイト列 (ライブラリで開けなかったときは、これを内蔵の読み取りで開く)。【変更 0.3382】odg・odm を組み直したときも
     let standIn = '';   // 【追加 0.3382】odp・odt の形に組み直した odg・odm の元の種類 (形式の名前に使う)
@@ -281,6 +281,8 @@ const OfficeView_ = {
         // 本文の大きな docx は、ライブラリを使わずに内蔵の表示にする (1 MB を超えると 30 秒を超えた)
         const max = OfficeView.LIB_MAX_MAIN[libKind];
         if (max && (sn.mainSize || 0) > max) { const x = new Error('大きな文書のため'); x.name = 'LibTooBig'; throw x; }
+        // 【追加 0.12081】とても長い段落のある文書も内蔵の表示にする (ライブラリが画面を止めて、待つのを打ち切れない)
+        if (libKind === 'docx' && (sn.paraLoad || 0) > DOCX_LIB_PARA_LOAD) { const x = new Error('長い段落のため'); x.name = 'LibTooBig'; throw x; }
         // 【追加 0.5181】最初に出すシートの値のあるセルがライブラリの上限を超える xlsx は、初めから内蔵の読み取りにする (ライブラリが読み終えて
         //   断るのを待たない。80 万セルで約 4 秒)。知らせはライブラリが断ったときと同じ (LIMIT_NOTE)
         const over = !legacy && !odf ? OoxmlLib.limitBefore(sn) : null;
