@@ -14,7 +14,7 @@ export function tableGen(seed: number): string {
   const pick = <T>(a: T[]): T => a[ri(a.length)];
   const num = () => pick(['0', '-0', '12', '-240', '1.5', 'x', '', ' 7 ', '1e3', 'Infinity', '0x10', '360', '-0.5', '9', '100', '3', '7']);
   const color = () => pick(['FF0000', 'auto', '', '#123456', 'zz']);
-  const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const esc = (v: string) => v.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
   const at = (pairs: [string, () => string][], p = 0.6) => pairs.filter(() => r() < p).map(([k, f]) => ' ' + (r() < 0.9 ? 'w:' : '') + k + '="' + esc(f()) + '"').join('');
   const el = (n: string, a: string, kids = '') => '<w:' + n + a + (kids ? '>' + kids + '</w:' + n + '>' : '/>');
   const border = (n: string) => el(n, at([['val', () => pick(['single', 'double', 'nil', 'none', '', 'dotted'])], ['sz', num], ['color', color], ['space', num]], 0.7));

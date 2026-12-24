@@ -11,7 +11,7 @@ export function runGen(seed: number, browser = false): string {
   const r = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
   const ri = (n: number) => Math.floor(r() * n);
   const pick = <T>(a: T[]): T => a[ri(a.length)];
-  const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const esc = (v: string) => v.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
   const at = (pairs: [string, () => string][], p = 0.6) => pairs.filter(() => r() < p).map(([k, f]) => ' ' + (r() < 0.9 ? 'w:' : '') + k + '="' + esc(f()) + '"').join('');
   const txt = () => pick(['abc', '', ' a  b ', 'あいう', '&amp;&lt;&#x1F600;', '\t\n', '😀x', '&#65;', 'x<!--c-->y', 'p<?pi x?>q']) + (browser && r() < 0.2 ? '<![CDATA[<c>]]>' : '');
   const kid = (): string => {

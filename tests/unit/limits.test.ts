@@ -84,7 +84,7 @@ const ALLOW: [string, string | null, string][] = [
   ['app/formats/points/point-read.ts', '16 * 1024 * 1024', 'LAZ を少しずつ写す 1 回の長さ'],
   ['app/formats/cad/cad-renderer.ts', '7: 1e6', '単位の換算の表'],
   ['app/formats/media/ffmpeg-remux.ts', 'performance.now() * 1e6', 'WASI の時計 (ナノ秒) にするミリ秒からの換算 (0.10771)'],
-  ['app/formats/media/mp4-writer.ts', '3_000_000 * Math.pow', 'ビットレートの式の基 (1080p で 3 Mbps、mediabunny と同じ。0.10772)'],
+  ['app/formats/media/mp4-writer.ts', '3_000_000 * (w * h', 'ビットレートの式の基 (1080p で 3 Mbps、mediabunny と同じ。0.10772)'],
   ['app/formats/media/mp4-writer.ts', 'Math.round(ts * 1e6)', '秒からマイクロ秒への換算 (0.10772)'],
   ['app/formats/media/mp4-writer.ts', 'this.outN / 48000) * 1e6', '秒からマイクロ秒への換算 (0.10772)'],
   ['app/formats/media/mpeg2.ts', 'Math.round(ac3Time * 1e6)', '秒からマイクロ秒への換算 (0.10772)'],

@@ -43,7 +43,7 @@ function makeXmp(): string {
 function makeVendor(): string {
   const field = () => {
     const at = (n: string, v: string) => rnd() < 0.8 ? ` ${n}="${v}"` : '';
-    return `<_${pick([' ', '\n', '\t'])}${at('fieldname', pick(['KoujiName', 'text2', '']))}${at('fieldtitle', pick(['', '部位', ' 符号 ']))}${at('type', pick(['koujiName', 'albumName', 'date', 'company', 'comment', 'text']))}${at('value', txt().replace(/"/g, ''))}${pick([' />', '/>', '>', '//>'])}`;
+    return `<_${pick([' ', '\n', '\t'])}${at('fieldname', pick(['KoujiName', 'text2', '']))}${at('fieldtitle', pick(['', '部位', ' 符号 ']))}${at('type', pick(['koujiName', 'albumName', 'date', 'company', 'comment', 'text']))}${at('value', txt().replaceAll('"', ''))}${pick([' />', '/>', '>', '//>'])}`;
   };
   let s = `<?xml version="1.0"?><KuraemonConnectPhotoInfo version="1.0"><kokuban><fields>${many(5, field)}</fields></kokuban></KuraemonConnectPhotoInfo>`;
   if (rnd() < 0.1) s = s.replace('KuraemonConnectPhotoInfo version', 'KuraemonConnectPhotoInfoX version');

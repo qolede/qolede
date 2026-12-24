@@ -71,7 +71,7 @@ function param(): string {
   const r = rnd(7);
   if (r === 0) return `${name}*=${pick(CS)}'${pick(['ja', ''])}'${Array.from(textBytes(), x => rnd(3) ? '%' + x.toString(16).padStart(2, '0') : String.fromCharCode(x)).join('')}`;
   if (r === 1) { const k = rnd(3); let s = ''; for (let i = 0; i < 3; i++) s += `; ${name}*${pick([i, k, 0, 10, '00'])}${rnd(2) ? '*' : ''}=${i === 0 && rnd(2) ? "utf-8''" : ''}%E5%9B%B3x${i}`; return s.slice(2); }
-  if (r === 2) return `${name}="${headerValue().replace(/"/g, '\\"')}${pick(['', '\\\\', '\\'])}"`;
+  if (r === 2) return `${name}="${headerValue().replaceAll('"', '\\"')}${pick(['', '\\\\', '\\'])}"`;
   if (r === 3) return `${name}=${pick(['utf-8', 'ISO-2022-JP', 'flowed', 'yes', 'b1', '"b1"', 'shift_jis'])}`;
   if (r === 4) return `${name}`;
   if (r === 5) return ` ${name} = "a;b" `;

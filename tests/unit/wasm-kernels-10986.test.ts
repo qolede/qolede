@@ -78,7 +78,7 @@ const NS = "xmlns='http://schemas.microsoft.com/office/visio/2012/main' xmlns:r=
 const V = 'http://schemas.microsoft.com/visio/2010/relationships/';
 const rels = (items: [string, string, string][]) => '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
   items.map(([id, type, t]) => '<Relationship Id="' + id + '" Type="' + type + '" Target="' + t + '"/>').join('') + '</Relationships>';
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/'/g, '&apos;');
+const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('\'', '&apos;');
 const num = () => pick(['1', '0', '-0', '2.5', ' 3 ', '', 'x', '1e3', '0x10', '-7', '4294967296', '1.0', 'Infinity']);
 const attr = (n: string, v = num()) => rnd(3) ? ` ${n}='${esc(v)}'` : '';
 const NAMES = ['PinX', 'PinY', 'Width', 'Height', 'LineColor', 'X', 'Y', 'A', 'E', 'NoFill', ''];

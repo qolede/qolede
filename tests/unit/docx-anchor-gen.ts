@@ -10,7 +10,7 @@ export function anchorGen(seed: number, browser = false): string {
   const ri = (n: number) => Math.floor(r() * n);
   const pick = <T>(a: T[]): T => a[ri(a.length)];
   const num = () => pick(['0', '-0', '952500', '-12700', '1.5', 'x', '', ' 7 ', '1e6', 'Infinity', '0x10', '9525', '19050']);
-  const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const esc = (v: string) => v.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
   const at = (pairs: [string, () => string][], p = 0.6) => pairs.filter(() => r() < p).map(([k, f]) => ' ' + k + '="' + esc(f()) + '"').join('');
   const txt = (vals: string[]) => pick(vals) + (browser && r() < 0.2 ? '<![CDATA[ 5 ]]>' : '') + (r() < 0.1 ? '<!--c-->' : '');
   const pos = (n: string) => '<wp:' + n + at([['relativeFrom', () => pick(['page', 'margin', 'column', 'paragraph', ''])]]) + '>'

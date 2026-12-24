@@ -11,7 +11,7 @@ let seed = 11;
 const r = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
 const ri = (n: number) => Math.floor(r() * n);
 const pick = <T>(a: T[]): T => a[ri(a.length)];
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
 const RANGES = ['local-table.$B$2:.$B$5', 'local-table.A1:A3', "'表 1'.B2:B5", 'Sheet1.$A$1:$A$4', 'Sheet1.$B$1:.$B$3', 'A0', 'AAAA1', '', 'x:y', "'a b'.C3 D4", '$A$1', '.B2:.C3', 'local-table.$A$2:.$A$4',
   'Local-Table.B1:B2', '.A1:.A9', 'local-table.$C$1:.$C$3', "'a:b'.A1:A2", 'a.b.C1', 'B2:C3', 'local-table.A1:ZZ1', 'local-table.A99999999', 'local-table.A1234567', 'local-table.$A$1:$A$1234567', 'local-table.AB12.5', 'local-table.$$A1', 'local-table.$A$0:.$A$2', "'unclosed.A1", '   local-table.A2:A3  ', 'ＡＢ1', 'local-table.\nA1', "'x\ny'.A1:A2"];
 const NUMS = ['1', '2.5', '-0', '0', 'abc', '', '1e3', '0x10', ' 7 ', 'Infinity', '1,5', '-3', '1e400', '.5', '1_0'];

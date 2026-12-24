@@ -17,7 +17,7 @@ const el = (x: string) => new DOMParser().parseFromString(x.replace(/^<a:(\w+)/,
 const both = (x: string, w0: number, h0: number) => {
   const w = Math.max(0, w0), h = Math.max(0, h0);
   const e = el(x), c = e.localName === 'custGeom';
-  const a = (() => { try { return canon(refShapeParts(c ? null : e, c ? e : null, w, h)); } catch (er) { return 'ERR'; } })();
+  const a = (() => { try { return canon(refShapeParts(c ? null : e, c ? e : null, w, h)); } catch { return 'ERR'; } })();
   const b = canon(shapeParts(c ? null : e, c ? e : null, w, h));
   return [a, b];
 };

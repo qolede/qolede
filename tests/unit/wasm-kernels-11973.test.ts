@@ -61,7 +61,7 @@ describe('文字の読み', () => {
     for (let r = 0; r < N * 3; r++) { const a = soup(W, 6), b = soup(W, 10); eq(resolvePart(a, b), R.resolvePart(a, b), JSON.stringify([a, b])); }
     const X = ['<', '>', '"', '/', ' ', '=', '<p:sldId r:id="r1">', '</p:sldIdLst>', '<p:sldIdLst>', 'Id="', ' show="0"', 'xId="q"', ':id="r2"', '\n', '-', 'é'];
     const rel = () => '<' + pick(['', 'r:', 'a.b-c:']) + pick(['Relationship', 'Relationship', 'Relationships', 'relationship']) + arr(rnd(6), () => ' ' + pick(['Id="r' + rnd(4) + '"', 'Type="http://x/y/' + pick(['slide', 'header', 'officeDocument', 'sharedStrings', 'styles', 'worksheet', 'a\nb/c']) + '"',
-      'Target="' + soup(W, 5).replace(/"/g, '') + '"', 'Target="s' + rnd(4) + '.xml"', 'TargetMode="' + pick(['External', 'external', 'Internal']) + '"', 'rId="z"', "Id='q'"])).join('') + pick(['/>', '>', ' />']);
+      'Target="' + soup(W, 5).replaceAll('"', '') + '"', 'Target="s' + rnd(4) + '.xml"', 'TargetMode="' + pick(['External', 'external', 'Internal']) + '"', 'rId="z"', "Id='q'"])).join('') + pick(['/>', '>', ' />']);
     for (let r = 0; r < N * 2; r++) {
       const files: Record<string, string> = {
         '_rels/.rels': hurt(pick(['', '<Relationship Id="a" Type="x/officeDocument" Target="ppt/presentation.xml"/>']) + arr(rnd(4), rel).join(''), X),

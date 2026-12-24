@@ -21,7 +21,7 @@ const PARAM_NAMES = ['Latitude of natural origin', 'Latitude of origin', 'Longit
 const VALS = ['36', '33', '139.833333333333', '139.8333333333333', '129.5', '0.9999', '0.99990000000001', '0', '1', '-0', ' 0 ', '1e-12', 'x', '０', '0x0', ''];
 function param(): string {
   const n = pick(PARAM_NAMES);
-  return `<${cas('ParameterValue')}>${sp()}<${cas('OperationParameterId')}>${rnd(5) ? n : n.replace(/ /g, '\u3000')}</${cas('OperationParameterId')}>${sp()}<${cas('Value')}${pick(['', ' uom="degree"', '/'])}>${pick(VALS)}</${cas('Value')}></ParameterValue>`;
+  return `<${cas('ParameterValue')}>${sp()}<${cas('OperationParameterId')}>${rnd(5) ? n : n.replaceAll(' ', '\u3000')}</${cas('OperationParameterId')}>${sp()}<${cas('Value')}${pick(['', ' uom="degree"', '/'])}>${pick(VALS)}</${cas('Value')}></ParameterValue>`;
 }
 function zone9(): string[] {
   const lon = pick(['139.833333333333', '139.8333333333333', '130', '139.833333333333']);
