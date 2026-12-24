@@ -17,7 +17,7 @@ pub(crate) struct Doc { pub els: Vec<Elem>, pub root: Option<usize>, pub broken:
 
 pub(crate) fn u(s: &str) -> Vec<u16> { s.encode_utf16().collect() }   // &str を UTF-16 の列にする
 pub(crate) fn eq(a: &[u16], b: &str) -> bool { a.len() == b.len() && a.iter().zip(b.bytes()).all(|(&x, y)| x == y as u16) }   // UTF-16 の列 a が文字列 b と等しいか
-fn ws(c: u16) -> bool { matches!(c, 0x20 | 0x09 | 0x0A | 0x0D) }
+fn ws(c: u16) -> bool { matches!(c, 0x20 | 0x09 | 0x0A | 0x0D) }   // XML の空白か
 /// XML 1.0 (第 5 版) の NameStartChar (コロンは除く。サロゲートは 10000〜EFFFF の字として通す)
 fn name_start(c: u16) -> bool {
     matches!(c, 0x41..=0x5A | 0x61..=0x7A | 0x5F | 0xC0..=0xD6 | 0xD8..=0xF6 | 0xF8..=0x2FF | 0x370..=0x37D | 0x37F..=0x1FFF | 0x200C..=0x200D
@@ -148,7 +148,7 @@ fn ns_id(d: &mut Doc, v: &[u16]) -> usize {   // 名前空間 URI v の番号を
     d.nss.len() - 1
 }
 
-fn run(ps: &mut Ps, d: &mut Doc) -> Result<(), Bad> {
+fn run(ps: &mut Ps, d: &mut Doc) -> Result<(), Bad> {   // XML を終わりまで読んで木にする
     // 開いている要素と、その所で効いている名前空間 (接頭辞, 番号。番号 None は宣言を外したもの)
     let mut open: Vec<usize> = Vec::new();
     let mut scope: Vec<(Vec<u16>, Option<usize>, usize)> = Vec::new();   // (接頭辞 (空 = 既定), 名前空間, 開いた深さ)
@@ -333,7 +333,7 @@ impl Doc {
         let e = e?;
         self.els[e].kids.iter().find_map(|c| match c { Child::E(k) if eq(&self.els[*k].local, name) => Some(*k), _ => None })
     }
-    pub(crate) fn first_el(&self, e: usize) -> Option<usize> { self.els[e].kids.iter().find_map(|c| match c { Child::E(k) => Some(*k), _ => None }) }
+    pub(crate) fn first_el(&self, e: usize) -> Option<usize> { self.els[e].kids.iter().find_map(|c| match c { Child::E(k) => Some(*k), _ => None }) }   // 最初の子の要素
     /// getAttribute (名前は接頭辞ごと)
     pub(crate) fn attr(&self, e: usize, qname: &[u16]) -> Option<&[u16]> { self.els[e].attrs.iter().find(|a| a.qname == qname).map(|a| &a.value[..]) }
     /// getAttributeNS
@@ -354,7 +354,7 @@ impl Doc {
 }
 
 // ---- JSON ----
-pub(crate) fn json_str(s: &mut String, t: &[u16]) {
+pub(crate) fn json_str(s: &mut String, t: &[u16]) {   // 文字を JSON の文字列で足す (引用符・制御文字・対になっていないサロゲートを逃がす)
     use std::fmt::Write;
     s.push('"');
     for &c in t {

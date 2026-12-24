@@ -25,7 +25,7 @@ import { DwgHelpers } from './dwg-helpers';
  * ・種類は BS (bitshort) で持つ (OT ではない)
  * ・データの中に RL (ハンドルの前までのビット数) がある
  * ・文字列は TU (UTF-16LE)。T (コードページの文字) ではない
- * ・文字列はデータの終わりの側の別の流れ (文字列の流れ) に入れる (下の readObject で読む)
+ * ・文字列はデータの終わりの側の別の流れ (文字列の流れ) に入れる (読むのは rust/kernels の dwg_obj.rs)
  * ・図形の共通部分に materialFlags (BB) と shadowFlags (RC) がある
  * (ここまで)
  */

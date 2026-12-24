@@ -47,7 +47,7 @@ pub unsafe extern "C" fn obj_begin(len: usize) -> *mut u8 {
     o().text.as_mut_ptr()
 }
 #[no_mangle]
-pub unsafe extern "C" fn obj_free() { O = None; }
+pub unsafe extern "C" fn obj_free() { O = None; }   // 読んだ物を放す
 /// 材質を登録する (番号は 0 から順)。has なら貼る画像の -s・-o
 #[no_mangle]
 pub extern "C" fn obj_mtl(has: u32, x0: f64, x1: f64, x2: f64, x3: f64) -> u32 {
@@ -65,7 +65,7 @@ pub extern "C" fn obj_need_el(v: u32) { o().need_el = v != 0; }
 #[no_mangle]
 pub extern "C" fn obj_line_ptr() -> *const u8 { o().line.as_ptr() }
 #[no_mangle]
-pub extern "C" fn obj_line_len() -> usize { o().line.len() }
+pub extern "C" fn obj_line_len() -> usize { o().line.len() }   // JS に返した行の長さ
 /// 数: 0 頂点・1 法線・2 vt の行・3 面・4 5 角以上の面・5 番号の正しくない面・6 色あり・7 色が変わる・8 位置の並びの場所・9 今の位置 (バイト)
 #[no_mangle]
 pub extern "C" fn obj_stat(k: u32) -> f64 {
@@ -76,7 +76,7 @@ pub extern "C" fn obj_stat(k: u32) -> f64 {
     }
 }
 #[no_mangle]
-pub extern "C" fn obj_chunk_count() -> usize { o().chunks.len() }
+pub extern "C" fn obj_chunk_count() -> usize { o().chunks.len() }   // 入れ物 (材質・要素ごとの面のまとまり) の数
 /// 入れ物 i の色 (k = 0〜2。色が無ければ 3 で 0 を返す)
 #[no_mangle]
 pub extern "C" fn obj_chunk_col(i: usize, k: u32) -> f64 {

@@ -20,7 +20,7 @@ impl<'a> R<'a> {
     fn i16(&mut self) -> Option<i32> { self.u16().map(|v| v as u16 as i16 as i32) }   // 2 バイトの符号つきの数
     fn u32(&mut self) -> Option<u32> { self.need(4)?; let v = u32::from_be_bytes(self.b[self.p..self.p + 4].try_into().ok()?); self.p += 4; Some(v) }   // 4 バイトの数
     fn bytes(&mut self, n: usize) -> Option<&'a [u8]> { self.need(n)?; self.p += n; Some(&self.b[self.p - n..self.p]) }   // n バイトを取り出す
-    fn pt(&mut self) -> Option<(i32, i32)> { let y = self.i16()?; let x = self.i16()?; Some((x, y)) }
+    fn pt(&mut self) -> Option<(i32, i32)> { let y = self.i16()?; let x = self.i16()?; Some((x, y)) }   // 点を読む (縦・横の順に入っているのを横・縦に)
     /// 四角 (top, left, bottom, right) → (x, y, w, h)
     fn rect(&mut self) -> Option<[i32; 4]> { let t = self.i16()?; let l = self.i16()?; let b = self.i16()?; let r = self.i16()?; Some([l, t, r - l, b - t]) }
     fn rgb(&mut self) -> Option<u32> { let r = self.u16()? >> 8; let g = self.u16()? >> 8; let b = self.u16()? >> 8; Some((r << 16) | (g << 8) | b) }   // 16 ビットずつの色を 8 ビットずつに
@@ -59,7 +59,7 @@ fn f(v: f64) -> String {   // 数を小数 2 桁までの文字に
 }
 
 // ---- PNG ----------------------------------------------------------------------------------------------------------------
-fn chunk(o: &mut Vec<u8>, t: &[u8; 4], d: &[u8]) {
+fn chunk(o: &mut Vec<u8>, t: &[u8; 4], d: &[u8]) {   // PNG の塊 (長さ・種類・中身・CRC) を足す
     o.extend_from_slice(&(d.len() as u32).to_be_bytes());
     let s = o.len();
     o.extend_from_slice(t);

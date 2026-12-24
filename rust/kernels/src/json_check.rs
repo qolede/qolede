@@ -9,7 +9,7 @@ use crate::{bytes, set_result, text_clear, text_push, text_push_u16, OUT_F64};
 use std::borrow::Cow;
 use std::collections::HashSet;
 
-fn dig(c: u8) -> bool { c.is_ascii_digit() }
+fn dig(c: u8) -> bool { c.is_ascii_digit() }   // 数字か
 
 /// /\d(?:\.?\d){15}|\d[eE][+-]?\d{3}/ に当たる所があるか (数字が 16 個以上並ぶ、または指数が 3 桁以上)
 fn long_num(s: &[u8]) -> bool {
@@ -45,7 +45,7 @@ fn num_at(s: &[u8], i: usize) -> (usize, bool) {
     (j, (odd || nd > 15 || (dot && last == b'0')) && js_num_str(js_number(t)).as_bytes() != t)
 }
 
-fn hex4(s: &[u8]) -> Option<u32> { let mut v = 0; for k in 0..4 { v = v * 16 + (*s.get(k)? as char).to_digit(16)?; } Some(v) }
+fn hex4(s: &[u8]) -> Option<u32> { let mut v = 0; for k in 0..4 { v = v * 16 + (*s.get(k)? as char).to_digit(16)?; } Some(v) }   // 先頭の 16 進 4 字の値 (違う字があれば None)
 /// 符号位置を UTF-8 の形で足す (対になっていないサロゲートもそのまま。比べるためと、JS に UTF-16 で返すため)
 fn push_cp(o: &mut Vec<u8>, c: u32) {
     if c < 0x80 { o.push(c as u8); } else if c < 0x800 { o.extend([0xC0 | (c >> 6) as u8, 0x80 | (c & 63) as u8]); }
@@ -110,7 +110,7 @@ fn path_of(st: &[Frame]) -> Vec<u8> {
 /// 戻り値の印: 1 = 桁が変わりうる数がある (LONG_NUM)、2 = 字面どおりに戻らない数がある、4 = その数が一番上の値 (入れ物の外)。2 は 1 のときだけ立つ。
 /// OUT_F64 の頭 3 つは [同じ名前のキーの数, 最初の道筋の位置, 長さ] (文は OUT_TEXT)。
 /// 続けて、同じ名前のキーが無く 1 が立っているとき、置き換える数を文書の順に 6 つずつ:
-///   [種類 (0 = 入れ物・1 = 数), 親の入れ物の番号, 入れ物: 自分の番号 / 数: 0, キーの位置 (配列なら -1), キーの長さ / 配列の番号, 字面の位置, 字面の長さ (入れ物: オブジェクトなら 1)]
+///   [種類 (0 = 入れ物・1 = 数), 親の入れ物の番号, キーの位置 (親が配列なら -1), キーの長さ (親が配列ならその中の番号), 数: 字面の位置 / 入れ物: 自分の番号, 数: 字面の長さ / 入れ物: オブジェクトなら 1・配列なら 0]
 /// 入れ物の番号 1 は一番上。入れ物は、その中に置き換える数があるときだけ、数より前に出る
 #[no_mangle]
 pub unsafe extern "C" fn json_scan(p: *const u8, n: usize) -> i32 {
@@ -207,7 +207,7 @@ pub unsafe extern "C" fn json_error(p: *const u16, n: usize) {
         }
     };
 }
-fn find_error(s: &[u16]) -> Option<usize> {
+fn find_error(s: &[u16]) -> Option<usize> {   // JSON の最初の誤りの場所 (UTF-16 の単位)。誤りが無ければ None
     let n = s.len();
     let at = |i: usize| s.get(i).copied().unwrap_or(0xFFFF);
     let is = |i: usize, c: u8| i < n && s[i] == c as u16;
@@ -292,7 +292,7 @@ pub unsafe extern "C" fn json_reindent(p: *const u8, n: usize, budget: f64) -> i
     let ws = |c: u8| matches!(c, 0x20 | 9 | 10 | 13);
     let mut o: Vec<u8> = Vec::with_capacity(n + n / 2);
     let (mut depth, mut size, mut i, mut run) = (0i64, 0f64, 0usize, 0usize);
-    fn pad(o: &mut Vec<u8>, d: i64) { o.push(b'\n'); o.resize(o.len() + d.max(0) as usize * 2, b' '); }
+    fn pad(o: &mut Vec<u8>, d: i64) { o.push(b'\n'); o.resize(o.len() + d.max(0) as usize * 2, b' '); }   // 改行し、深さ × 2 個の空白で字下げする
     while i < n {
         let c = s[i];
         match c {

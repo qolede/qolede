@@ -149,7 +149,7 @@ impl Mt<'_> {
         self.n_st
     }
 }
-fn ascii(c: u16) -> u8 { if c < 128 { c as u8 } else { 0 } }
+fn ascii(c: u16) -> u8 { if c < 128 { c as u8 } else { 0 } }   // ASCII ならそのバイト、ほかは 0
 /// ^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)? に合う長さ (合わなければ 0)
 fn float_len(s: &[u16]) -> usize {
     let n = s.len();

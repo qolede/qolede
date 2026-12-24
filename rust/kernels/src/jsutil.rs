@@ -188,7 +188,7 @@ impl Json {
     #[inline(never)]   // 呼ぶ所が多いので、写して大きくしない
     pub fn opt(&mut self, v: Option<f64>) -> &mut Self { match v { Some(x) => self.num(x), None => self.raw("null") } }   // 数か null を足す
     #[inline(never)]   // 呼ぶ所が多いので、写して大きくしない
-    pub fn key(&mut self, k: &str) -> &mut Self { if !self.s.ends_with('{') { self.s.push(','); } self.str(k); self.s.push(':'); self }
+    pub fn key(&mut self, k: &str) -> &mut Self { if !self.s.ends_with('{') { self.s.push(','); } self.str(k); self.s.push(':'); self }   // 名前と : を書く (2 つ目からは前に ,)
     /// 書き換える字の無い決まった名前の鍵 (JSON の名前の字をそのまま書く)
     #[inline(never)]
     pub fn k(&mut self, k: &str) -> &mut Self { if !self.s.ends_with('{') { self.s.push(','); } self.s.push('"'); self.s.push_str(k); self.s.push_str("\":"); self }

@@ -65,7 +65,7 @@ const CHARSET_ALIASES: &[(&str, &str)] = &[
 ];
 const CODE_PAGES: &[(&str, &str)] = &[("932", "shift_jis"), ("51932", "euc-jp"), ("50220", "iso-2022-jp"), ("50221", "iso-2022-jp"), ("50222", "iso-2022-jp"), ("936", "gbk"), ("949", "euc-kr"), ("950", "big5"), ("874", "windows-874")];
 fn starts(u: &[u16], a: &str) -> bool { u.len() >= a.len() && u.iter().zip(a.bytes()).all(|(&c, b)| c == b as u16) }   // u が a で始まるか
-fn is(u: &[u16], a: &str) -> bool { u.len() == a.len() && starts(u, a) }
+fn is(u: &[u16], a: &str) -> bool { u.len() == a.len() && starts(u, a) }   // u が a と同じか
 /// charsetLabel。前の TypeScript は名前が「constructor」になると Object の関数を返した (TextDecoder は断る)。ここでは空の名前を返す
 fn charset_label(cs: &[u16]) -> S {
     let rest: &[u16] = if starts(cs, "x-ms-") { &cs[5..] } else if starts(cs, "x-") || starts(cs, "cs") { &cs[2..] } else { cs };
@@ -106,7 +106,7 @@ pub(crate) fn guess_decode(b: &[u8]) -> S {
 }
 
 // ---- base64・quoted-printable ----
-fn b64v(c: u32) -> i32 {
+fn b64v(c: u32) -> i32 {   // base64 の 1 字の値 (URL 用の - _ も。= は -2、違う字は -1)
     match c {
         65..=90 => (c - 65) as i32, 97..=122 => (c - 71) as i32, 48..=57 => (c + 4) as i32,
         43 | 45 => 62, 47 | 95 => 63, 61 => -2, _ => -1,
@@ -290,7 +290,7 @@ fn parse_params(raw: &[u16]) -> (S, Params) {
 }
 
 // ---- 部分 ----
-fn split_head(u: &[u8], from: usize, to: usize) -> (usize, usize) {
+fn split_head(u: &[u8], from: usize, to: usize) -> (usize, usize) {   // 見出しと本文の境 (最初の空の行) の始まりと終わり。無ければ全部が見出し
     let g = |i: usize| u.get(i).copied();
     if from < to && u[from] == 10 { return (from, from + 1); }
     if from + 1 < to && u[from] == 13 && u[from + 1] == 10 { return (from, from + 2); }

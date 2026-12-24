@@ -42,7 +42,7 @@ pub extern "C" fn cad_gl_inst_len() -> usize { inst().len() }   // 描画用の�
 #[no_mangle]
 pub extern "C" fn cad_gl_js_ptr() -> *const u32 { js().as_ptr() }   // JS へ渡す番号の並びの先頭の位置
 #[no_mangle]
-pub extern "C" fn cad_gl_js_len() -> usize { js().len() }
+pub extern "C" fn cad_gl_js_len() -> usize { js().len() }   // JS へ渡す番号の並びの長さ
 /// 作った並びを放す (大きいので、GPU に送った後は持たない)
 #[no_mangle]
 pub extern "C" fn cad_gl_release() { *inst() = Vec::new(); *js() = Vec::new(); }

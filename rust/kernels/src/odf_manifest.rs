@@ -106,7 +106,7 @@ pub unsafe extern "C" fn odf_manifest(t: *const u16, n: usize) {
 
 fn name_ch(c: u16) -> bool { (0x30..=0x39).contains(&c) || (0x41..=0x5A).contains(&c) || (0x61..=0x7A).contains(&c) || c == 0x5F || c == 0x2E || c == 0x2D }   // 名前に使える文字か (英数字・_・.・-)
 fn word(c: u16) -> bool { (0x30..=0x39).contains(&c) || (0x41..=0x5A).contains(&c) || (0x61..=0x7A).contains(&c) || c == 0x5F }   // 単語の文字か (英数字・_)
-fn at_w(s: &[u16], i: usize, w: &[u16]) -> bool { i + w.len() <= s.len() && s[i..i + w.len()] == *w }
+fn at_w(s: &[u16], i: usize, w: &[u16]) -> bool { i + w.len() <= s.len() && s[i..i + w.len()] == *w }   // 位置 i に並び w があるか
 /// 位置 i の「<」から ([\w.-]+:)?encryption-data\b を読む候補 (接頭辞つき → 無し の順): (接頭辞の終わり, 名前の終わり)
 fn ed_open(s: &[u16], i: usize, key: &[u16]) -> Vec<(usize, usize)> {
     let a = i + 1;

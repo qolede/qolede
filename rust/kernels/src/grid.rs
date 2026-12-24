@@ -1,7 +1,7 @@
 // 【追加 0.9701】グリッドデータ (formats/geo/grid-read.ts・grid-view.ts) の数の読みと段彩・3D の網 (作者の依頼 2026-12-18
 // 「グリッドデータ (JPGIS・.asc・XYZ) の数の読みと段彩・網の関係の処理を Rust/WebAssembly に移す」)。
 // 0.9692 までの TypeScript (tests/unit/ref/grid-read-ts.ts・grid-view-ts.ts に凍結) と 1 ビットも違わない値を返す。
-//   ・ESRI ASCII グリッドの値 (grid_asc)・JPGIS の値の並び gml:tupleList (grid_tuples)。JS が文字を区切りの所で切って UTF-8 にして置く。
+//   ・ESRI ASCII グリッドと JPGIS (gml:tupleList など) の見出しと値 (grid_parse)。JS がファイルの全体を UTF-8 にして受け皿 (grid_in) に置く。
 //     値は JS の Number と同じ読み方 (js_number_full: 前後の空白 (全角の空白なども)・Infinity・0x・0o・0b も)。
 //   ・X・Y・Z の文字 (grid_xyz_*): バイトのまま行に分けて読み (TS の xyzFast・xyzOfLine と同じ)、点を溜め、升の幅を決め
 //     (grid_xyz_steps)、格子にする (grid_xyz_fill)。ファイルの頭が格子に並んだ X Y Z か (grid_xyz_sniff) も。
@@ -31,7 +31,7 @@ pub unsafe extern "C" fn grid_z_ptr() -> *mut f32 { z().as_mut_ptr() }   // 高�
 #[no_mangle]
 pub unsafe extern "C" fn grid_z_len() -> usize { z().len() }   // 高さの置き場の個数
 #[no_mangle]
-pub unsafe extern "C" fn grid_z_free() { *z() = Vec::new(); *inp() = Vec::new(); }
+pub unsafe extern "C" fn grid_z_free() { *z() = Vec::new(); *inp() = Vec::new(); }   // 高さと入力の置き場を放す
 /// len バイトの受け皿 (JS が切れ端を書く)
 #[no_mangle]
 pub unsafe extern "C" fn grid_in(len: usize) -> *mut u8 { let v = inp(); if v.len() < len { v.resize(len, 0); } v.as_mut_ptr() }
@@ -267,7 +267,7 @@ fn ws_at(s: &[u8], i: usize) -> Option<usize> {
     if is_js_ws(u) { Some(n) } else { None }
 }
 fn skip_ws(s: &[u8], mut i: usize) -> usize { while let Some(n) = ws_at(s, i) { i = n; } i }   // 位置 i から空白を読み飛ばした位置
-fn find_from(s: &[u8], c: u8, from: usize) -> Option<usize> { if from >= s.len() { None } else { s[from..].iter().position(|&b| b == c).map(|p| p + from) } }
+fn find_from(s: &[u8], c: u8, from: usize) -> Option<usize> { if from >= s.len() { None } else { s[from..].iter().position(|&b| b == c).map(|p| p + from) } }   // 位置 from から後で最初の c
 /// (?:[\w.-]+:)?(名前1|名前2…) を i から読み、続き (follow) も合うか。合えば (何番目の名前か, follow の結果)。
 /// 接頭辞の形 ([\w.-]+:) があるときは接頭辞つき、無いときは接頭辞なしだけを見る (名前が [\w] の字だけなので、両方が合うことはない)
 fn tag_at<T>(s: &[u8], i: usize, names: &[&[u8]], follow: &dyn Fn(usize) -> Option<T>) -> Option<(usize, T)> {
@@ -370,7 +370,7 @@ fn u16_end(s: &[u8], from: usize, units: usize) -> usize {
     i
 }
 fn u16_len(s: &[u8]) -> usize { let (mut i, mut u) = (0, 0); while i < s.len() { let (_, n) = next_char(s, i); u += if n - i == 4 { 2 } else { 1 }; i = n; } u }   // UTF-8 のバイト列を UTF-16 にしたときの長さ
-fn safe_int(v: f64) -> bool { v.is_finite() && v.floor() == v && v.abs() <= 9007199254740991.0 }
+fn safe_int(v: f64) -> bool { v.is_finite() && v.floor() == v && v.abs() <= 9007199254740991.0 }   // JS で正確に表せる整数か
 /// <(?:P:)?NAME>([^<]{1,max})</(?:P:)?NAME> の中身 (前後の空白を除く)
 fn simple_el(s: &[u8], name: &[u8], max: usize) -> Option<Vec<u8>> {
     let gt = |e: usize| if e < s.len() && s[e] == b'>' { Some(e + 1) } else { None };
@@ -543,7 +543,7 @@ fn asc_head_line(l: &[u8]) -> Option<(&[u8], f64)> {
     }
 }
 /// ESRI ASCII グリッド。戻り値 0 = 読めた、1 = 見出しを読めない、2 = 格子の大きさ (OUT 0・1)、3 = 左下の座標を読めない。
-/// OUT: 0 nx・1 ny・2 dx・3 dy・4 x0・5 y0・6 値の数・7 zmin・8 zmax・9 値のある升・10 見出しの数 (名前は grid_str、値は grid_head_val)
+/// OUT: 0 nx・1 ny・2 dx・3 dy・4 x0・5 y0・6 値の数・7 zmin・8 zmax・9 値のある升・10 見出しの数 (名前は grid_str_ptr・grid_str_len、値は grid_head_val)
 unsafe fn asc(s: &[u8], max_cells: f64) -> i32 {
     let (mut keys, mut vals): (Vec<Vec<u8>>, Vec<f64>) = (Vec::new(), Vec::new());
     let mut p = 0;
@@ -618,7 +618,7 @@ pub unsafe extern "C" fn grid_xyz_feed(len: usize, skip_bom: i32) {
 #[inline]
 fn is_sep(c: u8) -> bool { c == 32 || c == 44 || c == 9 || c == 13 || c == 59 }   // 区切りの字 (空白・カンマ・タブ・CR・;) か
 #[inline]
-fn is_numch(c: u8) -> bool { c.is_ascii_digit() || c == 46 || c == 45 || c == 43 || c == 101 || c == 69 }
+fn is_numch(c: u8) -> bool { c.is_ascii_digit() || c == 46 || c == 45 || c == 43 || c == 101 || c == 69 }   // 数に使う字か (数字と . - + e E)
 /// numTokAt・isNumTok と同じ ([+-]? (数字+ [. 数字*] | . 数字+) [eE [+-]? 数字+])
 fn num_tok(s: &[u8]) -> bool {
     let (b, mut i) = (s.len(), 0usize);
@@ -721,7 +721,7 @@ pub unsafe extern "C" fn grid_xyz_scan(last: i32) {
     x.pos = pos;
 }
 #[no_mangle]
-pub unsafe extern "C" fn grid_xyz_idcol() -> i32 { xyz().idcol }
+pub unsafe extern "C" fn grid_xyz_idcol() -> i32 { xyz().idcol }   // XYZ の文字の先頭の列が点の番号か (1 = そう・0 = 違う・-1 = まだ決まっていない)
 /// 【追加 0.9702】JPGIS の格子か: /<(?:[\w.-]+:)?(?:GridCoverage|RectifiedGridCoverage|gridDomain|RectifiedGrid)[\s>]/
 fn sniff_jpgis(s: &[u8]) -> bool { find_tag(s, 0, &[b"GridCoverage", b"RectifiedGridCoverage", b"gridDomain", b"RectifiedGrid"], &|e| ws_or_gt(s, e)).is_some() }
 /// 【追加 0.9702】ESRI ASCII グリッドの見出しか: 頭の 2048 字 (UTF-16) を小文字にして、行の頭 (m フラグの ^) から

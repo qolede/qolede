@@ -18,7 +18,7 @@ use crate::{bytes, set_result};
 use std::fmt::Write;
 
 fn u32le(b: &[u8], p: usize) -> u64 { u32::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) as u64 }   // 位置 p の 32 ビット整数 (リトルエンディアン)
-fn u16le(b: &[u8], p: usize) -> u64 { u16::from_le_bytes([b[p], b[p + 1]]) as u64 }
+fn u16le(b: &[u8], p: usize) -> u64 { u16::from_le_bytes([b[p], b[p + 1]]) as u64 }   // 位置 p の 16 ビットの数 (下位が先)
 /// TextDecoder('utf-16le') と同じ (先頭の BOM を落とし、片方だけのサロゲートは U+FFFD)
 fn utf16(b: &[u8], p: usize, k: usize) -> String {
     let u: Vec<u16> = b[p..p + 2 * k].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();

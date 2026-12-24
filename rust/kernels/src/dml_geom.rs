@@ -164,7 +164,7 @@ fn path_d(cmds: &[u16], v: &HashMap<S, f64>, sx: f64, sy: f64) -> String {
     out.join(" ")
 }
 struct Part { d: String, fill: S, stroke: bool, evenodd: bool }
-fn get<'a>(at: &'a [(S, S)], k: &str) -> Option<&'a S> { at.iter().find(|x| crate::xml::eq(&x.0, k)).map(|x| &x.1) }
+fn get<'a>(at: &'a [(S, S)], k: &str) -> Option<&'a S> { at.iter().find(|x| crate::xml::eq(&x.0, k)).map(|x| &x.1) }   // 属性の並びから名前 k の値
 /// geomParts
 fn geom_parts(def: &Def, w: f64, h: f64, av: &[(S, S)]) -> Vec<Part> {
     let mut v = builtins(w, h);

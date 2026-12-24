@@ -1,7 +1,7 @@
 //! 【追加 0.10781】Word (docx) の書式の要素 (段落の w:pPr・文字の w:rPr・罫線・網掛け w:shd) の読み (src/office-core/docx.ts の readPPr・readRPr・
 //! readBorder・shdFill・ilvlOf から移した。0.10672 までの TypeScript は tests/unit/ref/docx-props-ts.ts)。
 //!
-//! 受け継いだ書式に重ねる所は JS (docx.ts の applyP・applyR) が、ここが返す「重ね方の並び」(ops) をその順に当てるだけにした
+//! 受け継いだ書式に重ねる所は JS (docx.ts の applyProps) が、ここが返す「重ね方の並び」(ops) をその順に当てるだけにした
 //! (受け継いだ値を見る所 [タブ位置の足し引き・段落の罫線の重ね・読めない文字の大きさは前のまま] も並びで表す)。
 //! 要素は JS の側で elTree の字にして渡す (dml_sp.rs の tree_doc で木に戻す)。
 //!
@@ -18,10 +18,10 @@ use crate::set_result;
 use crate::xml::{eq, json_str, u, Doc};
 use crate::xmlss::hex6;
 
-fn opt_str(s: &mut String, v: Option<&[u16]>) { match v { Some(v) => json_str(s, v), None => s.push_str("null") } }
+fn opt_str(s: &mut String, v: Option<&[u16]>) { match v { Some(v) => json_str(s, v), None => s.push_str("null") } }   // 文字か null を JSON に足す
 /// ooxmlNum(v, d)
 fn num_or(v: Option<&[u16]>, d: f64) -> f64 { onum(v).unwrap_or(d) }
-fn attr<'a>(d: &'a Doc, e: usize, n: &str) -> Option<&'a [u16]> { oa(d, Some(e), n) }
+fn attr<'a>(d: &'a Doc, e: usize, n: &str) -> Option<&'a [u16]> { oa(d, Some(e), n) }   // 要素 e の属性 n
 /// onOff (要素はある)
 fn on_off(d: &Doc, e: usize) -> bool {
     let v = attr(d, e, "val");
@@ -227,7 +227,7 @@ fn side_mar(s: &mut String, d: &Doc, box_: Option<usize>) {
     }
     s.push(']');
 }
-fn js_ws16(c: u16) -> bool { char::from_u32(c as u32).is_some_and(crate::jsutil::js_ws) }
+fn js_ws16(c: u16) -> bool { char::from_u32(c as u32).is_some_and(crate::jsutil::js_ws) }   // JS の空白文字か
 /// parseInt(v, 16)
 fn parse_hex(v: &[u16]) -> f64 {
     let mut i = 0;
@@ -358,7 +358,7 @@ pub(crate) fn sect_json(s: &mut String, d: &Doc, sp: usize) {
 /// (部品にまとめて読ませるときに、要素ごとに全体の表を作ると文書の大きさの 2 乗になるので、引き算にした)
 struct Pre(usize);
 impl Pre { fn at(&self, x: usize) -> u32 { (x - self.0 - 1) as u32 } }
-fn pre_index(_d: &Doc, root: usize) -> Pre { Pre(root) }
+fn pre_index(_d: &Doc, root: usize) -> Pre { Pre(root) }   // root の子孫の番号を数える元を作る
 /// ooxmlAll(e, name) (要素の子孫で局所名の合うものを文書の順に。e 自身は入らない)
 fn desc_named(d: &Doc, e: Option<usize>, name: &str) -> Vec<usize> {
     let mut out = Vec::new();
@@ -665,7 +665,7 @@ pub(crate) fn tbl_json(s: &mut String, d: &Doc, tbl: usize) {
 fn jnum(s: &mut String, v: f64) {
     if v.is_nan() { s.push_str("\"\\u0000NaN\""); } else if v.is_infinite() { s.push_str(if v > 0.0 { "\"\\u0000Infinity\"" } else { "\"\\u0000-Infinity\"" }); } else { json_num(s, v); }
 }
-fn jopt(s: &mut String, v: Option<f64>) { match v { Some(v) => jnum(s, v), None => s.push_str("null") } }
+fn jopt(s: &mut String, v: Option<f64>) { match v { Some(v) => jnum(s, v), None => s.push_str("null") } }   // 数か null を JSON に足す
 /// VML の style 属性 (「名前:値;」の並び。名前は前後の空白を除いて小文字、値は前後の空白を除く。同じ名前は後のもの)
 struct VStyle { kv: Vec<(String, S)> }
 impl VStyle {
@@ -680,7 +680,7 @@ impl VStyle {
         VStyle { kv }
     }
     fn get(&self, k: &str) -> Option<&[u16]> { self.kv.iter().rev().find(|x| x.0 == k).map(|x| &x.1[..]) }   // キー k の値 (同じキーは後のものが優先)
-    fn set(&mut self, k: &str, v: S) { self.kv.push((k.to_string(), v)); }
+    fn set(&mut self, k: &str, v: S) { self.kv.push((k.to_string(), v)); }   // キー k に値 v を入れる (後に足したものが勝つ)
     /// JS の真 (あって空でない)
     fn t(&self, k: &str) -> Option<&[u16]> { truthy(self.get(k)) }
 }
@@ -721,7 +721,7 @@ pub(crate) fn vml_color(v: Option<&[u16]>) -> Option<String> {
     let lo = t.to_lowercase();
     VML_COLORS.iter().find(|x| x.0 == t).or_else(|| VML_COLORS.iter().find(|x| x.0 == lo)).map(|x| x.1.to_string())
 }
-fn jstr_opt(s: &mut String, v: Option<String>) { match v { Some(v) => json_str(s, &u(&v)), None => s.push_str("null") } }
+fn jstr_opt(s: &mut String, v: Option<String>) { match v { Some(v) => json_str(s, &u(&v)), None => s.push_str("null") } }   // 文字か null を JSON に足す
 /// 子孫の要素から局所名の最初のもの (自分は入れない。getElementsByTagNameNS('*', 名) の [0])
 fn desc_first(d: &Doc, e: usize, name: &str) -> Option<usize> {
     let mut st: Vec<usize> = d.els[e].kids.iter().rev().filter_map(|c| if let crate::xml::Child::E(k) = c { Some(*k) } else { None }).collect();
@@ -1008,13 +1008,13 @@ fn from_char_code(x: f64) -> u16 {
     let t = x.trunc() % 65536.0;
     (if t < 0.0 { t + 65536.0 } else { t }) as u16
 }
-fn num_s(n: f64) -> S { let mut s = String::new(); js_num_push(&mut s, n); u(&s) }
+fn num_s(n: f64) -> S { let mut s = String::new(); js_num_push(&mut s, n); u(&s) }   // 数を JS の String(数) と同じ文字に
 /// 文字の並びの n 番目 (JS の str[i]。整数で範囲の中でなければ無し)
 fn char_at(t: &str, i: f64) -> Option<u16> {
     let v: Vec<u16> = t.encode_utf16().collect();
     if i >= 0.0 && i.fract() == 0.0 && i < v.len() as f64 { Some(v[i as usize]) } else { None }
 }
-fn or_empty(c: Option<u16>) -> S { c.map(|c| vec![c]).unwrap_or_default() }
+fn or_empty(c: Option<u16>) -> S { c.map(|c| vec![c]).unwrap_or_default() }   // 字があればその 1 字、無ければ空
 /// 数字を別の字に (String(n).replace(/\d/g, …))
 fn map_digits(n: f64, f: impl Fn(u16) -> S) -> S {
     let mut o = Vec::new();
@@ -1055,7 +1055,7 @@ fn letters(n: f64) -> S {   // 1 始まりの番号を a・b・…・aa の字�
     let k = ((n - 1.0) / 26.0).floor() + 1.0;
     vec![ch; if k > 0.0 { k as usize } else { 0 }]
 }
-fn lower(s: S) -> S { String::from_utf16_lossy(&s).to_lowercase().encode_utf16().collect() }
+fn lower(s: S) -> S { String::from_utf16_lossy(&s).to_lowercase().encode_utf16().collect() }   // 小文字にする
 /// 番号の書式 (docx.ts の fmtListNum)
 pub(crate) fn fmt_list_num(n: f64, fmt: &[u16]) -> S {
     let f = String::from_utf16_lossy(fmt);

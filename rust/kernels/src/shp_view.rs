@@ -21,7 +21,7 @@ fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }   // JS の Math.h
 unsafe fn units<'a>(p: *const u16, n: usize) -> &'a [u16] {   // JS から渡された (位置, 個数) を UTF-16 の列として見る
     if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) }
 }
-fn ws(u: u16) -> bool { is_js_ws(char::from_u32(u as u32).unwrap_or('\u{0}')) && !(0xD800..0xE000).contains(&u) }
+fn ws(u: u16) -> bool { is_js_ws(char::from_u32(u as u32).unwrap_or('\u{0}')) && !(0xD800..0xE000).contains(&u) }   // JS の空白文字か (サロゲートは空白でない)
 /// JS の trim (UTF-16 の単位で)
 fn trim(t: &[u16]) -> &[u16] {
     let mut a = 0;
@@ -31,7 +31,7 @@ fn trim(t: &[u16]) -> &[u16] {
     &t[a..b]
 }
 fn lossy(t: &[u16]) -> String { String::from_utf16_lossy(t) }   // UTF-16 を文字列にする (壊れた並びは置き換え文字)
-fn u16s(s: &str) -> Vec<u16> { s.encode_utf16().collect() }
+fn u16s(s: &str) -> Vec<u16> { s.encode_utf16().collect() }   // 文字列を UTF-16 の列に
 /// t[i..] が英字の語 w (大文字) で始まるか (英字は大文字・小文字を同じに見る)
 fn at_ci(t: &[u16], i: usize, w: &str) -> bool {
     let w = w.as_bytes();

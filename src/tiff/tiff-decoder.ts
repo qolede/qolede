@@ -223,10 +223,10 @@ function applyPredictor(bytes: Uint8Array, predictor: number, width: number, spp
 // 【追加 0.766】TIFF 6.0 の、これまで黒く化けたり形が崩れたりしたもの (規格どおりに自分で書いた。参考にした tiff6.js の
 // 正解の見本 (tests/fixtures/tiff6) と照らして確かめてある)
 //   ・32・64 ビット、符号つき整数、浮動小数点 (SampleFormat 339)。SMinSampleValue・SMaxSampleValue (340・341) が
-//     あればその範囲、無ければ整数は型の範囲、浮動小数点は 0〜1 を 0〜255 にする (wideReader)
-//   ・浮動小数点の差分 (Predictor 3。バイトを上位から順に平面に並べ替えてから、横の差分をとった形。floatPredictor)
-//   ・YCbCr (Photometric 6、JPEG 以外)。間引き (530)・係数 (529)・黒白の基準 (532) を見る (yccToRgb)
-//   ・CIELab (Photometric 8、8 ビット)。D50 の白から、Bradford で合わせた sRGB にする (labToRgb)
+//     あればその範囲、無ければ整数は型の範囲、浮動小数点は 0〜1 を 0〜255 にする
+//   ・浮動小数点の差分 (Predictor 3。バイトを上位から順に平面に並べ替えてから、横の差分をとった形)
+//   ・YCbCr (Photometric 6、JPEG 以外)。間引き (530)・係数 (529)・黒白の基準 (532) を見る
+//   ・CIELab (Photometric 8、8 ビット)。D50 の白から、Bradford で合わせた sRGB にする。ここまでの画素の計算は rust/kernels の tiff_page.rs
 //   ・向き (Orientation 274) の 8 通りを出力に付ける。5〜8 は幅と高さが入れ替わる (orientResult)
 // 対応できない組み合わせは、黒く出さずに理由つきで断る (UserError)。
 // =================================================================================================
@@ -802,7 +802,7 @@ async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number
         out.set(row, y3 * width * 4);
       }
     } else byRanges(width * height, 2 << 20, (i, n) => withKernels((k, put) => {   // 【変更 0.11971】画素に合わせる所は rust/kernels の tiff_planes_rgba
-      const at = (p: number) => put(jPlanes[p].subarray(i, i + n)).ptr, r = at(0);
+      const at = (p: number) => put(jPlanes[p].subarray(i, i + n)).ptr, r = at(0);   // 成分 p の画素 i〜 を部品に置き、その場所を返す
       k.tiff_planes_rgba(r, nCol === 3 ? at(1) : r, nCol === 3 ? at(2) : r, jAlphaPlane >= 0 ? at(jAlphaPlane) : 0, n);
       out.set(resultView(k), i * 4);
       k.result_clear();

@@ -89,7 +89,7 @@ struct Fmt {
 static mut FMT: Option<Fmt> = None;
 impl Fmt {
     fn font(&self, a: f64) -> bool { a >= 0.0 && a.fract() == 0.0 && (a as usize) < self.named.len() && self.named[a as usize] }   // 番号 a が名前つきのフォントか
-    fn style(&self, i: f64) -> Option<Style> { if i >= 0.0 && i.fract() == 0.0 && (i as usize) < self.styles.len() { self.styles[i as usize] } else { None } }
+    fn style(&self, i: f64) -> Option<Style> { if i >= 0.0 && i.fract() == 0.0 && (i as usize) < self.styles.len() { self.styles[i as usize] } else { None } }   // i 番目のスタイル (整数で範囲の中でなければ無し)
     /// スタイルの継承の鎖 (元から順に。16 段まで)
     fn chain(&self, mut istd: f64) -> Vec<Style> {
         let mut out = Vec::new();
@@ -102,7 +102,7 @@ impl Fmt {
         out.reverse();
         out
     }
-    /// buf の s〜e の書式の指定の指図 (JS の sprmOps と同じくファイルの長さで抑える)
+    /// buf の s〜e の書式の指定の指図 (範囲はファイルの長さで抑える)
     fn ops(&self, buf: &[u8], s: f64, e: f64) -> Vec<f64> {
         let l = buf.len() as f64;
         let lo = s.clamp(0.0, l);

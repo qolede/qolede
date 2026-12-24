@@ -19,7 +19,7 @@ type S = Vec<u16>;
 // ---- 小さな XML の読み手 -------------------------------------------------------------------------
 pub(crate) struct Tag { pub name: S, pub attrs: Vec<(S, S)>, pub open: bool, pub close: bool }
 impl Tag {
-    pub fn get(&self, k: &str) -> Option<&[u16]> { self.attrs.iter().find(|(n, _)| eq(n, k)).map(|(_, v)| v.as_slice()) }
+    pub fn get(&self, k: &str) -> Option<&[u16]> { self.attrs.iter().find(|(n, _)| eq(n, k)).map(|(_, v)| v.as_slice()) }   // 属性 k の値
     /// 値があって空でない (JS の真偽)
     fn has(&self, k: &str) -> bool { self.get(k).is_some_and(|v| !v.is_empty()) }
 }
@@ -77,7 +77,7 @@ pub(crate) fn xml_tags(s: &[u16], mut f: impl FnMut(Tag)) {
         }
     }
 }
-fn is_name(c: u16) -> bool { !js_ws(c) && c != 0x2F && c != 0x3C && c != 0x3E }
+fn is_name(c: u16) -> bool { !js_ws(c) && c != 0x2F && c != 0x3C && c != 0x3E }   // 要素の名前に使える字か (空白・/・<・> でない)
 /// <(\/?)([^\s/<>]+)((?:\s+[^\s=]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>
 fn tag_at(s: &[u16], p: usize) -> Option<(Tag, usize)> {
     let n = s.len();
@@ -127,8 +127,8 @@ fn tag_at(s: &[u16], p: usize) -> Option<(Tag, usize)> {
 }
 
 // ---- JS の値の決まり ----------------------------------------------------------------------------
-fn js_round(x: f64) -> f64 { if !x.is_finite() { return x; } let f = x.floor(); let r = if x - f >= 0.5 { f + 1.0 } else { f }; if r == 0.0 && (x < 0.0 || (x == 0.0 && x.is_sign_negative())) { -0.0 } else { r } }
-fn num_or0(v: Option<&[u16]>) -> f64 { let x = v.map(js_number).unwrap_or(f64::NAN); if x.is_nan() || x == 0.0 { 0.0 } else { x } }
+fn js_round(x: f64) -> f64 { if !x.is_finite() { return x; } let f = x.floor(); let r = if x - f >= 0.5 { f + 1.0 } else { f }; if r == 0.0 && (x < 0.0 || (x == 0.0 && x.is_sign_negative())) { -0.0 } else { r } }   // JS の Math.round と同じ (-0 も)
+fn num_or0(v: Option<&[u16]>) -> f64 { let x = v.map(js_number).unwrap_or(f64::NAN); if x.is_nan() || x == 0.0 { 0.0 } else { x } }   // 属性の数 (無いか数でなければ 0)
 /// s.trim().split(/[\s,]+/) (先頭・末尾の区切りは空の要素になる)
 fn split_ws_comma(s: &[u16]) -> Vec<&[u16]> {
     let t = trim(s);
@@ -353,7 +353,7 @@ fn res_json(o: &mut String, t: &Tag) -> bool {
     o.push(']');
     w2d
 }
-fn contains(s: &[u16], p: &str) -> bool { let b: Vec<u16> = p.encode_utf16().collect(); s.windows(b.len()).any(|w| w == b.as_slice()) }
+fn contains(s: &[u16], p: &str) -> bool { let b: Vec<u16> = p.encode_utf16().collect(); s.windows(b.len()).any(|w| w == b.as_slice()) }   // s の中に p があるか
 /// toLowerCase (英字と、それ以外は Rust の小文字。役割・種類の名前を比べるだけ)
 fn lower(s: &[u16]) -> S { String::from_utf16_lossy(s).to_lowercase().encode_utf16().collect() }
 fn ends_with(s: &[u16], p: &str) -> bool { let b: Vec<u16> = p.encode_utf16().collect(); s.len() >= b.len() && s[s.len() - b.len()..] == b[..] }   // s の末尾が p か

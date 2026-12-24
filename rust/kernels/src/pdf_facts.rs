@@ -22,7 +22,7 @@ use std::vec::Vec;
 #[inline]
 fn is_ws(c: u8) -> bool { matches!(c, 0x09..=0x0D | 0x20 | 0xA0) }   // PDF の空白の文字か
 #[inline]
-fn is_word(c: u8) -> bool { c.is_ascii_alphanumeric() || c == b'_' }
+fn is_word(c: u8) -> bool { c.is_ascii_alphanumeric() || c == b'_' }   // 英数字か _ か (正規表現の \w)
 /// 名前に使えない字 (前の式の [\s/<>[\](){}%])
 #[inline]
 fn is_stop(c: u8) -> bool { is_ws(c) || matches!(c, b'/' | b'<' | b'>' | b'[' | b']' | b'(' | b')' | b'{' | b'}' | b'%') }
@@ -30,7 +30,7 @@ fn is_stop(c: u8) -> bool { is_ws(c) || matches!(c, b'/' | b'<' | b'>' | b'[' | 
 #[inline]
 fn word_end(s: &[u8], p: usize) -> bool { p >= s.len() || !is_word(s[p]) }
 #[inline]
-fn at(s: &[u8], p: usize, w: &[u8]) -> bool { s.len() >= p + w.len() && &s[p..p + w.len()] == w }
+fn at(s: &[u8], p: usize, w: &[u8]) -> bool { s.len() >= p + w.len() && &s[p..p + w.len()] == w }   // 位置 p に並び w があるか
 /// \s* を読み飛ばした所
 #[inline]
 fn skip_ws(s: &[u8], mut p: usize) -> usize { while p < s.len() && is_ws(s[p]) { p += 1; } p }
@@ -489,7 +489,7 @@ fn around(s: &[u8], at_: usize) -> &[u8] {
     if st <= en { &s[st..en] } else { &s[0..0] }
 }
 
-fn page_size(s: &[u8]) -> Option<(f64, f64)> {
+fn page_size(s: &[u8]) -> Option<(f64, f64)> {   // 最初のページの大きさ (向きを当てた後の幅と高さ)
     // ページの木の根: 最後の /Root\s+(\d+)\s+(\d+)\s+R のオブジェクト、無ければ /Type /Catalog の所
     let mut root: Option<(&[u8], &[u8])> = None;
     let mut i = 0;

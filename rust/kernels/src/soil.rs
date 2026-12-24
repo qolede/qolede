@@ -18,7 +18,7 @@ pub(crate) fn kids(d: &Doc, e: Option<usize>, name: Option<&str>) -> Vec<usize> 
 pub(crate) fn kid(d: &Doc, e: Option<usize>, name: &str) -> Option<usize> { kids(d, e, Some(name)).first().copied() }   // 要素 e の子のうち名前 name の最初のもの
 
 fn has_kids(d: &Doc, e: usize) -> bool { d.els[e].kids.iter().any(|c| matches!(c, Child::E(_))) }   // 子の要素があるか
-fn tx(d: &Doc, e: usize) -> S { trim(&d.text(e)).to_vec() }
+fn tx(d: &Doc, e: usize) -> S { trim(&d.text(e)).to_vec() }   // 要素の文字 (前後の空白を除く)
 /// val: 子 name の textContent を trim したもの (無ければ '')
 fn val(d: &Doc, e: Option<usize>, name: &str) -> S { kid(d, e, name).map(|k| tx(d, k)).unwrap_or_default() }
 fn cat(parts: &[&[u16]]) -> S { let mut o = S::new(); for p in parts { o.extend_from_slice(p); } o }   // 文字の断片をつなぐ

@@ -96,7 +96,7 @@ pub(crate) fn u16s(s: &str) -> U16s { s.encode_utf16().collect() }   // &str を
 fn unquote(s: &[u16]) -> U16s { decode16(strip_quotes16(s), false, true) }
 /// sxf-hatch の q: p21Unquote(s.trim()).trim()
 fn hq(s: &[u16]) -> U16s { trim16(&decode16(strip_quotes16(trim16(s)), false, false)).to_vec() }
-fn to_string16(s: &[u16]) -> String { String::from_utf16_lossy(s) }
+fn to_string16(s: &[u16]) -> String { String::from_utf16_lossy(s) }   // UTF-16 の列を文字列に
 /// parseInt(s) (16 進も)
 fn pint(s: &[u16]) -> f64 { if s.iter().all(|&c| c < 0x80) { parse_int(&s.iter().map(|&c| c as u8 as char).collect::<String>()) } else { parse_int(&to_string16(s)) } }
 /// parseInt(s, 10)
@@ -334,7 +334,7 @@ impl<'a> Ctx<'a> {
     }
 
     // ---- 文字 (textOf) ----
-    fn text_of(&mut self, a: F, i: usize, layer: f64, color: f64, font: f64) -> R<Option<u32>> {
+    fn text_of(&mut self, a: F, i: usize, layer: f64, color: f64, font: f64) -> R<Option<u32>> {   // 文字の要素を 1 つ作る (引数 i から 文字・位置・大きさ・角度など。文字が空か引数が足りなければ None)
         if a.n() < i + 7 { return Ok(None); }
         let str_ = unquote(&a.s(i));
         if str_.is_empty() { return Ok(None); }
@@ -510,7 +510,7 @@ impl<'a> Ctx<'a> {
     }
 
     // ---- 表記要素 (parseAnnotation)。None = 表記要素でない (null) ----
-    fn annotation(&mut self, n: &str, f: F) -> R<Option<Vec<u32>>> {
+    fn annotation(&mut self, n: &str, f: F) -> R<Option<Vec<u32>>> {   // 寸法・引出線・点のマーク・クロソイド・外部定義の記号などを図形の並びにする
         if !ANNOTATIONS.contains(&n) { return Ok(None); }
         let i_ = |k: usize| f.i_(k);
         let d = |k: usize| f.d(k);
@@ -703,7 +703,7 @@ impl<'a> Ctx<'a> {
     }
 
     // ---- 形の図形 (geometricOf) ----
-    fn geometric(&mut self, n: &str, a: F) -> R<Option<u32>> {
+    fn geometric(&mut self, n: &str, a: F) -> R<Option<u32>> {   // 線・円・円弧などの図形を 1 つ作る (図形の要素でなければ None)
         macro_rules! props { () => { self.props(a.i_(0)?, a.i_(1)?, a.i_(2)?, a.i_(3)?)? } }
         let nn = a.n();
         if n == "line_feature" && nn >= 8 {
@@ -764,7 +764,7 @@ impl<'a> Ctx<'a> {
     }
 
     // ---- 複合曲線 ----
-    fn append_vertex(&mut self, all: &mut Vec<u32>, x: f64, y: f64) {
+    fn append_vertex(&mut self, all: &mut Vec<u32>, x: f64, y: f64) {   // 折れ線に点を足す (前の点と 0.001 以内なら足さない)
         if let Some(&l) = all.last() {
             let (lx, ly) = self.xy(l);
             if (x - lx).abs() > 0.001 || (y - ly).abs() > 0.001 { all.push(self.pt(x, y)); }

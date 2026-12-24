@@ -238,7 +238,7 @@ function addElement(mod: WebIfcMod, k: KernelsExports, arg: number, model: numbe
 export function addReserveElems(list: IosElem[], firstOrd: number, sink: IfcGeomSink) {
   return withKernels((k, put) => {
     let ord = firstOrd, tris = 0;
-    const at = (a: Float32Array | Uint8Array) => put(new Uint8Array(a.buffer, a.byteOffset, a.byteLength)).ptr;
+    const at = (a: Float32Array | Uint8Array) => put(new Uint8Array(a.buffer, a.byteOffset, a.byteLength)).ptr;   // 並びを部品に置いて、その場所を返す
     k.ig_begin(IFC_GEOM_BATCH_VERTS);
     try {
       for (const e of list) {

@@ -47,7 +47,7 @@ impl<'a> Rd<'a> {
     fn has(&self, n: f64) -> bool { n >= 0.0 && self.p as f64 + n <= self.end as f64 }   // あと n バイト読めるか
     fn rl(&mut self) -> Result<i32, u32> { if !self.has(4.0) { return Err(1); } let v = i32::from_le_bytes(self.u[self.p..self.p + 4].try_into().unwrap()); self.p += 4; Ok(v) }   // 32 ビット整数を読む (足りなければエラー 1)
     fn rd(&mut self) -> Result<f64, u32> { if !self.has(8.0) { return Err(1); } let v = f64::from_le_bytes(self.u[self.p..self.p + 8].try_into().unwrap()); self.p += 8; Ok(v) }   // 64 ビット浮動小数を読む (足りなければエラー 1)
-    fn p3(&mut self) -> Result<V, u32> { Ok([self.rd()?, self.rd()?, self.rd()?]) }
+    fn p3(&mut self) -> Result<V, u32> { Ok([self.rd()?, self.rd()?, self.rd()?]) }   // 点 (実数 3 つ) を読む
     /// PS: 0 で終わり 4 バイトに詰めた文字。[位置, バイト数]
     fn ps(&mut self) -> (usize, usize) {
         let mut n = 0;
@@ -90,7 +90,7 @@ impl<'a> Bits<'a> {
     fn rd(&mut self) -> Result<f64, u32> { let mut b = [0u8; 8]; for x in b.iter_mut() { *x = self.byte()? as u8; } Ok(f64::from_le_bytes(b)) }   // 64 ビット浮動小数を読む
     fn bs(&mut self) -> Result<i32, u32> { Ok(match self.bits2()? { 0 => self.rs()?, 1 => self.byte()? as i32, 2 => 0, _ => 256 }) }   // ビット短整数を読む (符号 0=16 ビット・1=8 ビット・2=0・3=256)
     fn bl(&mut self) -> Result<i32, u32> { Ok(match self.bits2()? { 0 => self.rl()?, 1 => self.byte()? as i32, _ => 0 }) }   // ビット長整数を読む (符号 0=32 ビット・1=8 ビット・それ以外=0)
-    fn bd(&mut self) -> Result<f64, u32> { Ok(match self.bits2()? { 0 => self.rd()?, 1 => 1.0, _ => 0.0 }) }
+    fn bd(&mut self) -> Result<f64, u32> { Ok(match self.bits2()? { 0 => self.rd()?, 1 => 1.0, _ => 0.0 }) }   // ビット倍精度を読む (符号 0=そのまま・1=1.0・ほか=0)
     /// DD: 前の値を元にした実数 (0 = そのまま、1 = 下の 4 バイトを替える、2 = 下の 6 バイトを決まった順で替える、3 = RD)
     fn dd(&mut self, def: f64) -> Result<f64, u32> {
         let code = self.bits2()?;

@@ -62,8 +62,8 @@ pub unsafe extern "C" fn csv_rows(p: *const u16, n: usize) {
 
 // ---- Word・PowerPoint の XML -----------------------------------------------------------------------------
 fn at(s: &[u16], i: usize, t: &str) -> bool { s.len() >= i + t.len() && t.bytes().enumerate().all(|(k, c)| s[i + k] == c as u16) }   // 位置 i から t (ASCII) か
-fn pos(s: &[u16], from: usize, c: u8) -> Option<usize> { s.get(from..)?.iter().position(|&x| x == c as u16).map(|k| from + k) }
-fn is_w(c: u16) -> bool { c < 0x80 && ((c as u8).is_ascii_alphanumeric() || c == 0x5F) }
+fn pos(s: &[u16], from: usize, c: u8) -> Option<usize> { s.get(from..)?.iter().position(|&x| x == c as u16).map(|k| from + k) }   // from から後で最初の字 c の位置
+fn is_w(c: u16) -> bool { c < 0x80 && ((c as u8).is_ascii_alphanumeric() || c == 0x5F) }   // 英数字か _ か (正規表現の \w)
 fn name_ch(c: u16) -> bool { is_w(c) || c == 0x2E || c == 0x2D }   // [\w.-]
 fn bnd(s: &[u16], i: usize) -> bool { (i > 0 && is_w(s[i - 1])) != (i < s.len() && is_w(s[i])) }   // \b
 /// 段落 (<ns:p>) ごとの文字 (<ns:t> をつなぐ) の並び (JSON)。入れ子の段落は別の段落にし、段落の始まりの順。空の段落は除く。tab は <ns:tab/> を \t にするか
@@ -102,7 +102,7 @@ pub unsafe extern "C" fn xml_paras(p: *const u16, n: usize, ns: u32, tab: u32) {
     o.push(']');
     set_result(o.into_bytes());
 }
-/// 要素の開きのタグ <(接頭辞:)?名前\b … > の (始まり, 名前の終わり, > の位置)。接頭辞つきを先に試す。> が無ければ None の位置
+/// 位置 q の < が要素の開きのタグ <(接頭辞:)?名前\b なら、名前の終わりの位置。接頭辞つきを先に試す。違えば None
 fn tag_at(s: &[u16], q: usize, name: &str) -> Option<usize> {
     let mut k = q + 1;
     while k < s.len() && name_ch(s[k]) { k += 1; }

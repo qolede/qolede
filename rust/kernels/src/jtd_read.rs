@@ -36,7 +36,7 @@ struct Sess {
 static mut SESS: Option<Sess> = None;
 fn sess() -> &'static mut Sess { unsafe { (*std::ptr::addr_of_mut!(SESS)).as_mut().expect("jtd_read_begin") } }   // 静的な SESS を返す
 
-fn le(o: &mut Vec<u8>, v: u32) { o.extend_from_slice(&v.to_le_bytes()); }
+fn le(o: &mut Vec<u8>, v: u32) { o.extend_from_slice(&v.to_le_bytes()); }   // 32 ビットの数を下位が先で足す
 /// JS の \s (と trim の空白)。単位ごと (サロゲートは空白でない)
 fn js_space(c: u16) -> bool { matches!(c, 9..=13 | 0x20 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff) }
 /// JS の Math.round

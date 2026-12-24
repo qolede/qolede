@@ -18,13 +18,13 @@ pub(crate) type S = Vec<u16>;
 const OUTLINE: &str = "\u{0}outline";
 
 pub(crate) fn us(s: &str) -> S { s.encode_utf16().collect() }   // 文字列を UTF-16 の列にする
-pub(crate) fn st(s: &[u16]) -> String { String::from_utf16_lossy(s) }
+pub(crate) fn st(s: &[u16]) -> String { String::from_utf16_lossy(s) }   // UTF-16 の列を文字列に
 /// JS の真偽 (空でない文字)
 fn tr(v: &Option<String>) -> bool { v.as_ref().is_some_and(|s| !s.is_empty()) }
-pub(crate) fn tro(v: Option<&str>) -> Option<&str> { v.filter(|s| !s.is_empty()) }
+pub(crate) fn tro(v: Option<&str>) -> Option<&str> { v.filter(|s| !s.is_empty()) }   // 空でないときだけ
 /// a || b (空の文字は偽)
 fn or2(a: &Option<String>, b: &Option<String>) -> Option<String> { if tr(a) { a.clone() } else { b.clone() } }
-fn len_tw(s: Option<&str>) -> Option<f64> { len_px(s).map(|px| js_round(px * 15.0)) }
+fn len_tw(s: Option<&str>) -> Option<f64> { len_px(s).map(|px| js_round(px * 15.0)) }   // 長さを twip (1/1440 インチ) に
 /// x || 0 (0・-0 は 0)
 pub(crate) fn or0(v: Option<f64>) -> f64 { match v { Some(x) if x != 0.0 && !x.is_nan() => x, _ => 0.0 } }
 
@@ -239,7 +239,7 @@ const IROHA_H: &str = "ｲﾛﾊﾆﾎﾍﾄﾁﾘﾇﾙｦﾜｶﾖﾀﾚｿﾂ
 const FULL: &str = "０１２３４５６７８９";
 /// String.fromCharCode (ToUint16)
 fn fcc(x: f64) -> u16 { if !x.is_finite() { 0 } else { (x.trunc() as i64).rem_euclid(65536) as u16 } }
-fn jsn(n: f64) -> S { us(&js_num_str(n)) }
+fn jsn(n: f64) -> S { us(&js_num_str(n)) }   // 数を JS の String(数) と同じ文字に
 /// String(x).replace(/\d/g, c => d[+c])
 fn digitwise(x: f64, d: &str) -> S { let dd: Vec<char> = d.chars().collect(); js_num_str(x).chars().map(|c| if let Some(v) = c.to_digit(10) { dd[v as usize] } else { c }).collect::<String>().encode_utf16().collect() }
 fn zh_number(n: f64, digits: &str, mult: &str, man: &str, lead10: bool) -> S {   // 漢数字・大字などの位取りの数 (1 以上 1 億未満の整数) を digits・mult・man の字で作る (範囲外は普通の数の文字)
@@ -568,7 +568,7 @@ impl<'a> Ctx<'a> {
         let s = std::mem::replace(&mut self.cur_sect, sect_of(self.d, &self.st, Some(&m)));
         self.sects.push(s);
     }
-    fn set_counter(&mut self, style: &str, level: f64, v: f64) { let mut c = self.counters.get(style).cloned().unwrap_or_default(); c.set(level - 1.0, v); self.counters.insert(style.into(), c); }
+    fn set_counter(&mut self, style: &str, level: f64, v: f64) { let mut c = self.counters.get(style).cloned().unwrap_or_default(); c.set(level - 1.0, v); self.counters.insert(style.into(), c); }   // 番号つきの並び style の段 level の番号を v にする
     /// 段落・見出し (箇条書きの印と章番号も)。【変更 0.9913】再帰する block から分けた (1 段のスタックを小さくする)
     #[inline(never)]
     fn para_block(&mut self, el: usize, k: &str, list: Option<&ListCtx>) -> R<()> {
@@ -855,7 +855,7 @@ fn doc_border(s: Option<&str>) -> Brc {
 }
 
 // ---- JSON ----
-fn jopt_s(s: &mut String, v: &Option<S>) { match v { Some(x) => json_str(s, x), None => s.push_str("null") } }
+fn jopt_s(s: &mut String, v: &Option<S>) { match v { Some(x) => json_str(s, x), None => s.push_str("null") } }   // 文字か null を JSON に足す
 /// 文字の書式 (DocChp) の JSON
 pub(crate) fn chp_json(s: &mut String, r: &Chp) {
     s.push_str("{\"b\":"); jb(s, r.b); s.push_str(",\"i\":"); jb(s, r.i); s.push_str(",\"u\":"); json_num(s, r.u);

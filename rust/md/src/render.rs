@@ -64,7 +64,7 @@ struct Fnum {
 /// 脚注の名前を比べる形に (comrak の normalize_label と同じく空白をまとめ、大小を問わない)
 fn fold(s: &str) -> String { s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase() }
 
-fn number_notes<'a>(root: N<'a>) -> Fnum {
+fn number_notes<'a>(root: N<'a>) -> Fnum {   // 脚注に参照の順の番号を付ける
     // 使わない定義・重なった定義 (Raw にしたもの) の中の参照も数える
     let mut refs: Vec<(usize, usize, usize, String)> = Vec::new();
     for d in root.descendants() {
@@ -105,7 +105,7 @@ impl<'s> R<'s> {
         for c in n.children() { self.block(c, tight); }
     }
 
-    fn block<'a>(&mut self, n: N<'a>, tight: bool) {
+    fn block<'a>(&mut self, n: N<'a>, tight: bool) {   // 塊 (段落・見出し・表など) を HTML に書く (tight = 詰めた箇条書きの中)
         // markdown-it の maxNesting (100) と同じく、深すぎる入れ子の中は書かない (積み場があふれないように)
         if self.depth >= MAX_BLOCK { return; }
         self.depth += 1;
@@ -256,7 +256,7 @@ impl<'s> R<'s> {
         }
     }
 
-    fn item<'a>(&mut self, n: N<'a>, tight: bool) {
+    fn item<'a>(&mut self, n: N<'a>, tight: bool) {   // 箇条書きの項目 1 つを HTML に書く
         // 項目も 1 段と数える (markdown-it は list_open と list_item_open で 2 段)
         if self.depth >= MAX_BLOCK { return; }
         self.depth += 1;
@@ -395,7 +395,7 @@ impl<'s> R<'s> {
     }
 
     // ---- インライン ----
-    fn inlines<'a>(&mut self, n: N<'a>) {
+    fn inlines<'a>(&mut self, n: N<'a>) {   // 文の中身 (文字・強調・リンクなど) を HTML に書く
         // markdown-it の core の linkify は、塊の元の文にリンクにできる所が無ければ塊ごと飛ばす
         let (mut a, mut e) = (usize::MAX, 0usize);
         for d in n.descendants().skip(1) {

@@ -18,10 +18,10 @@ use crate::lx_align::{nums, number};
 use crate::OUT_F64;
 
 type P2 = [f64; 2];
-fn fin(v: f64) -> bool { v.is_finite() }
+fn fin(v: f64) -> bool { v.is_finite() }   // 有限の数か
 /// JS の Math.min・Math.max (NaN を通す)
 fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a < b || (a == b && a.is_sign_negative()) { a } else { b } }
-fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a > b || (a == b && b.is_sign_negative()) { a } else { b } }
+fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a > b || (a == b && b.is_sign_negative()) { a } else { b } }   // JS の Math.max と同じ (NaN があれば NaN、0 は -0 より大きい)
 /// Number(x) || 0
 fn num0(s: &[u8]) -> f64 { let v = number(s); if v == 0.0 || v.is_nan() { 0.0 } else { v } }
 /// (x) || 1 (0・-0・NaN は 1)

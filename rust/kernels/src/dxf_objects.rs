@@ -14,7 +14,7 @@ extern "C" {
     fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
     fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
 }
-fn tv(d: &Doc, i: usize) -> &str { st(d.tval(i)) }
+fn tv(d: &Doc, i: usize) -> &str { st(d.tval(i)) }   // i 番目の組の値の文字
 /// v.trim().toUpperCase()
 fn up(d: &Doc, i: usize) -> String { tv(d, i).to_uppercase() }
 /// ハンドルの字を大文字の 16 進にそろえる (16 進でなければ '')。sortents.ts の hex
@@ -223,7 +223,7 @@ pub unsafe extern "C" fn dxf_doc_objects(os: usize, oe: usize) -> u32 {
 
 /// JS の空白 (UTF-16 の 1 単位)
 fn ws16(c: u16) -> bool { matches!(c, 9..=13 | 0x20 | 0xA0 | 0x1680 | 0x2000..=0x200A | 0x2028 | 0x2029 | 0x202F | 0x205F | 0x3000 | 0xFEFF) }
-fn hexv(c: u16) -> i32 { match c { 0x30..=0x39 => (c - 0x30) as i32, 0x41..=0x46 => (c - 0x37) as i32, 0x61..=0x66 => (c - 0x57) as i32, _ => -1 } }
+fn hexv(c: u16) -> i32 { match c { 0x30..=0x39 => (c - 0x30) as i32, 0x41..=0x46 => (c - 0x37) as i32, 0x61..=0x66 => (c - 0x57) as i32, _ => -1 } }   // 16 進の 1 字の値 (違えば -1)
 /// new Uint8Array([parseInt(2 単位の字, 16)]) の値
 fn parse_hex2(u: &[u16]) -> u8 {
     let mut k = 0;

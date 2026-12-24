@@ -60,7 +60,7 @@ pub unsafe extern "C" fn spec_begin(fp: *const u16, fl: usize, dp: *const u16, d
     id
 }
 #[no_mangle]
-pub extern "C" fn spec_end(id: u32) { sessions().remove(&id); }
+pub extern "C" fn spec_end(id: u32) { sessions().remove(&id); }   // 確認 id の控えを放す
 /// 【追加 0.11012】始まり: known = 要領のフォルダ名 (大文字)、unread = [path, why]…。RESULT に {"roots":根の数,"f":[指摘…]}
 ///   (管理ファイルの名前の打ち間違いは根が無くても出す。読まなかった管理ファイルは根があるときだけ)
 #[no_mangle]
@@ -148,7 +148,7 @@ impl Part for &[u16] { fn put(&self, m: &mut S) { m.extend_from_slice(self); } }
 fn num(v: f64) -> String { crate::jsutil::js_num_str(v) }   // 数を JS と同じ文字にする
 
 // ---- 前置き (xml-prolog.ts の xmlPrologEnd・bareXml と同じ) ----
-fn sp(c: u16) -> bool { matches!(c, 0x20 | 0x09 | 0x0A | 0x0D) }
+fn sp(c: u16) -> bool { matches!(c, 0x20 | 0x09 | 0x0A | 0x0D) }   // XML の空白か
 fn prolog_end(t: &[u16]) -> usize {   // XML の宣言などの終わり (本体の始まり) の位置
     let mut i = if t.first() == Some(&0xFEFF) { 1 } else { 0 };
     let at = |i: usize, s: &str| starts(&t[i.min(t.len())..], s);
@@ -167,7 +167,7 @@ fn prolog_end(t: &[u16]) -> usize {   // XML の宣言などの終わり (本体
         } else { return i; }
     }
 }
-fn word(c: u16) -> bool { (0x30..=0x39).contains(&c) || (0x41..=0x5A).contains(&c) || (0x61..=0x7A).contains(&c) || c == 0x5F }
+fn word(c: u16) -> bool { (0x30..=0x39).contains(&c) || (0x41..=0x5A).contains(&c) || (0x61..=0x7A).contains(&c) || c == 0x5F }   // 英数字か _ か (正規表現の \w)
 /// DOMParser に渡していた形: 前置きは改行だけ残し、既定の名前空間 (\bxmlns="…") を外す
 pub(crate) fn bare(t: &[u16]) -> S {
     let end = prolog_end(t);
@@ -254,9 +254,9 @@ fn sjis_name(e: &[u16]) -> bool {   // 符号化の名前が Shift_JIS 系か
 }
 
 // ---- 木をたどる ----
-fn kids_el(d: &Doc, e: usize) -> impl Iterator<Item = usize> + '_ { d.els[e].kids.iter().filter_map(|c| if let Child::E(k) = c { Some(*k) } else { None }) }
+fn kids_el(d: &Doc, e: usize) -> impl Iterator<Item = usize> + '_ { d.els[e].kids.iter().filter_map(|c| if let Child::E(k) = c { Some(*k) } else { None }) }   // 直下の子の要素
 fn is_leaf(d: &Doc, e: usize) -> bool { d.first_el(e).is_none() }   // 子の要素を持たない葉か
-fn ttext(d: &Doc, e: usize) -> S { trim(&d.text(e)).to_vec() }
+fn ttext(d: &Doc, e: usize) -> S { trim(&d.text(e)).to_vec() }   // 要素の文字 (前後の空白を除く)
 /// 前から (親が先) たどった順
 fn preorder(d: &Doc, top: usize) -> Vec<usize> {
     let mut out = Vec::new();

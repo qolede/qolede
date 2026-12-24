@@ -42,7 +42,7 @@ fn sub(b: &[u8], begin: i64, end: i64) -> &[u8] {
 }
 
 // ---- 数と字 ----
-fn fmt(v: f64) -> S {
+fn fmt(v: f64) -> S {   // 数を有効数字 12 桁までの文字に (有限でなければ 0)
     if !v.is_finite() { return u("0"); }
     if let Some(t) = prec12_fast(v) { return t; }
     u(&js_num_str(prec12(v)))
@@ -107,7 +107,7 @@ fn prec12(v: f64) -> f64 {
     t.parse().unwrap_or(v)
 }
 fn hex2(n: u8) -> String { format!("{:02X}", n) }   // 1 バイトを大文字 2 桁の 16 進にする
-fn rgb(c: [u8; 4]) -> S { u(&format!("#{}{}{}", hex2(c[0]), hex2(c[1]), hex2(c[2]))) }
+fn rgb(c: [u8; 4]) -> S { u(&format!("#{}{}{}", hex2(c[0]), hex2(c[1]), hex2(c[2]))) }   // 色を #rrggbb に
 /// 文字の並び (UTF-16LE、または版 6 の ANSI。日本語の書体なら Shift_JIS)。NUL の前まで
 fn decode_text(b: &[u8], utf16: bool, sjis: bool) -> S {
     let mut s = if utf16 { crate::textdec::decode16(encoding_rs::UTF_16LE, &b[..b.len() & !1], false).unwrap_or_default() }
@@ -917,7 +917,7 @@ fn name_index(list: &Stream, names: &HashMap<usize, S>) -> HashMap<u32, S> {   /
 }
 
 // ---- JSON ----
-fn js(o: &mut String, s: &[u16]) { json_str(o, s); }
+fn js(o: &mut String, s: &[u16]) { json_str(o, s); }   // 文字を JSON で足す
 fn jnum(o: &mut String, v: f64) { crate::xml::json_num(o, v); }   // 数を JSON に書く
 fn jopt(o: &mut String, v: Option<u32>) { match v { Some(x) => jnum(o, x as f64), None => o.push_str("null") } }   // 数か null を JSON に書く
 fn jcells(o: &mut String, c: &Cells) {   // セルの表を JSON の配列にする

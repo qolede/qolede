@@ -53,7 +53,7 @@ fn js_round(x: f64) -> f64 { if !x.is_finite() { return x; } let r = x.floor(); 
 #[inline]
 fn js_max(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a > b { a } else { b } }   // Math.max と同じ (NaN があれば NaN)
 #[inline]
-fn js_min(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a < b { a } else { b } }
+fn js_min(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a < b { a } else { b } }   // JS の Math.min と同じ小さい方 (NaN があれば NaN)
 /// メモリーの i バイト目 (外・小数なら None = JS の undefined)
 #[inline]
 unsafe fn rd(i: f64, ml: f64) -> Option<f64> { if i >= 0.0 && i < ml && i == i.trunc() { Some(*(i as usize as *const u8) as f64) } else { None } }

@@ -24,13 +24,13 @@ struct El { local: S, attrs: Vec<Attr>, kids: Vec<Kid> }
 #[derive(Default)]
 struct Doc { e: Vec<El>, end: Vec<usize>, open: Vec<usize> }
 impl Doc {
-    fn start(&mut self, el: El) {
+    fn start(&mut self, el: El) {   // 要素を足して開く (開いている要素の子にする)
         let k = self.e.len();
         if let Some(&p) = self.open.last() { self.e[p].kids.push(Kid::E(k)); }
         self.e.push(el); self.end.push(0); self.open.push(k);
     }
-    fn close(&mut self) { if let Some(k) = self.open.pop() { self.end[k] = self.e.len(); } }
-    fn put(&mut self, t: S) { if let Some(&p) = self.open.last() { self.e[p].kids.push(Kid::T(t)); } }
+    fn close(&mut self) { if let Some(k) = self.open.pop() { self.end[k] = self.e.len(); } }   // 今の要素を閉じ、その中身の終わりの番号を控える
+    fn put(&mut self, t: S) { if let Some(&p) = self.open.last() { self.e[p].kids.push(Kid::T(t)); } }   // 今の要素に文字を足す
     /// el の子孫 (None は根も含めた全部) のうち名前が local のもの (文書の順)
     fn named<'a>(&'a self, el: Option<usize>, local: &'a str) -> impl Iterator<Item = usize> + 'a {
         let r = match el { None => 0..self.e.len(), Some(k) => k + 1..self.end[k] };
@@ -66,14 +66,14 @@ impl Doc {
     }
 }
 struct Tree(Doc);
-fn s8(b: &[u8]) -> S { w(&String::from_utf8_lossy(b)) }
+fn s8(b: &[u8]) -> S { w(&String::from_utf8_lossy(b)) }   // UTF-8 のバイトを UTF-16 の文字に
 fn local_of(q: S) -> S { match q.iter().position(|&c| c == 0x3A) { Some(i) => q[i + 1..].to_vec(), None => q } }   // 名前から接頭辞を除く
 impl Sink for Tree {
-    fn start(&mut self, q: &[u8], _ns: Option<&[u8]>, attrs: &[(Vec<u8>, Option<Vec<u8>>, Vec<u8>)]) {
+    fn start(&mut self, q: &[u8], _ns: Option<&[u8]>, attrs: &[(Vec<u8>, Option<Vec<u8>>, Vec<u8>)]) {   // XML の要素の始まり (名前・属性を写して開く)
         self.0.start(El { local: local_of(s8(q)), attrs: attrs.iter().map(|(n, ns, v)| Attr { name: s8(n), local: local_of(s8(n)), ns: ns.as_deref().map(s8), value: s8(v) }).collect(), kids: Vec::new() });
     }
-    fn end(&mut self, _q: &[u8]) { self.0.close(); }
-    fn text(&mut self, t: &[u8]) { self.0.put(s8(t)); }
+    fn end(&mut self, _q: &[u8]) { self.0.close(); }   // XML の要素の終わり
+    fn text(&mut self, t: &[u8]) { self.0.put(s8(t)); }   // XML の文字
 }
 
 // ---- パス -------------------------------------------------------------------------------------------------
@@ -111,19 +111,19 @@ pub unsafe extern "C" fn epub_path(b: *const u16, bn: usize, r: *const u16, rn: 
 // ---- 組み立て ----------------------------------------------------------------------------------------------
 struct Out(String);
 impl Out {
-    fn sep(&mut self) { if !self.0.ends_with(['[', '{', ':']) { self.0.push(','); } }
+    fn sep(&mut self) { if !self.0.ends_with(['[', '{', ':']) { self.0.push(','); } }   // 並びの 2 つ目からは前に , を置く
     fn s(&mut self, k: &str, v: &[u16]) { self.key(k); json_str(&mut self.0, v); }   // 名前つきの文字
-    fn b(&mut self, k: &str, v: bool) { self.key(k); self.0.push_str(if v { "true" } else { "false" }); }
-    fn key(&mut self, k: &str) { self.sep(); self.0.push('"'); self.0.push_str(k); self.0.push_str("\":"); }
-    fn list(&mut self, k: &str, v: &[S]) { self.key(k); self.0.push('['); for (i, x) in v.iter().enumerate() { if i > 0 { self.0.push(','); } json_str(&mut self.0, x); } self.0.push(']'); }
+    fn b(&mut self, k: &str, v: bool) { self.key(k); self.0.push_str(if v { "true" } else { "false" }); }   // 名前つきの真偽
+    fn key(&mut self, k: &str) { self.sep(); self.0.push('"'); self.0.push_str(k); self.0.push_str("\":"); }   // 名前と : を書く
+    fn list(&mut self, k: &str, v: &[S]) { self.key(k); self.0.push('['); for (i, x) in v.iter().enumerate() { if i > 0 { self.0.push(','); } json_str(&mut self.0, x); } self.0.push(']'); }   // 名前つきの文字の配列
 }
 fn words(s: &[u16]) -> Vec<S> { s.split(|&c| js_ws(c)).filter(|x| !x.is_empty()).map(|x| x.to_vec()).collect() }   // 空白で区切った語
-fn has(v: &[S], x: &str) -> bool { v.iter().any(|a| eqs(a, x)) }
+fn has(v: &[S], x: &str) -> bool { v.iter().any(|a| eqs(a, x)) }   // 語の並びに x があるか
 fn container(d: &Doc) -> S {   // 目録 (OPF) のパス
     let rf = d.named(None, "rootfile").find(|&e| eqs(d.get(e, "media-type"), "application/oebps-package+xml")).or_else(|| d.named(None, "rootfile").next());
     rf.and_then(|e| resolve(&[], d.get(e, "full-path"))).map_or(S::new(), |r| r.0)
 }
-fn encryption(d: &Doc, o: &mut Out) {
+fn encryption(d: &Doc, o: &mut Out) {   // encryption.xml: 書体の難読化だけなら対象のファイルの並び、ほかの暗号があれば drm の印
     let mut drm = false;
     let (mut seen, mut v) = (HashSet::new(), Vec::new());
     for ed in d.named(None, "EncryptedData") {
@@ -234,7 +234,7 @@ impl Toc<'_> {
         }
     }
 }
-fn build(d: &Doc, kind: u32, base: &[u16], max: usize, depth: usize) {
+fn build(d: &Doc, kind: u32, base: &[u16], max: usize, depth: usize) {   // 種類ごとに読んだ木から答えの JSON を作る (0 = 置き場、1 = 暗号化、2 = 本の情報、3 = nav の目次、ほか = NCX の目次)
     let mut o = Out(String::new());
     match kind {
         0 => json_str(&mut o.0, &container(d)),

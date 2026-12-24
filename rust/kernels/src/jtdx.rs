@@ -17,7 +17,7 @@ use crate::jtd::{be32 as be32u, pieces, spans_of, subs, tokens_of};
 fn be16(b: &[u8], o: usize) -> Option<u32> { if o + 2 <= b.len() { Some((b[o] as u32) << 8 | b[o + 1] as u32) } else { None } }   // 位置 o の 16 ビット (ビッグエンディアン)。足りなければ None
 fn be32(b: &[u8], o: usize) -> Option<u32> { be32u(b, o as u64).map(|v| v as u32) }   // 位置 o の 32 ビット (ビッグエンディアン)。足りなければ None
 fn to_units(b: &[u8]) -> Vec<u16> { b.chunks_exact(2).map(|c| (c[0] as u16) << 8 | c[1] as u16).collect() }   // ビッグエンディアンの 16 ビットずつの並びにする (UTF-16 の列)
-fn hex2(o: &mut String, v: u32) { const H: &[u8; 16] = b"0123456789abcdef"; o.push(H[(v >> 4 & 15) as usize] as char); o.push(H[(v & 15) as usize] as char); }
+fn hex2(o: &mut String, v: u32) { const H: &[u8; 16] = b"0123456789abcdef"; o.push(H[(v >> 4 & 15) as usize] as char); o.push(H[(v & 15) as usize] as char); }   // 1 バイトを 16 進 2 桁で足す
 /// colorrefHex (00 BB GG RR → #rrggbb)
 fn rgb(c: u32) -> String { let mut s = String::with_capacity(7); s.push('#'); hex2(&mut s, c & 255); hex2(&mut s, (c >> 8) & 255); hex2(&mut s, (c >> 16) & 255); s }
 /// Math.round
@@ -29,7 +29,7 @@ impl J {
     pub(crate) fn s(&mut self, t: &str) { self.0.extend_from_slice(t.as_bytes()); }   // 文字列をそのまま足す
     pub(crate) fn num(&mut self, v: f64) { if v.is_nan() { self.s("null"); return; } let mut t = String::new(); js_num_push(&mut t, v); self.s(&t); }   // 数を JS の JSON と同じ書き方で足す (NaN は null)
     pub(crate) fn int(&mut self, v: i64) { self.s(&v.to_string()); }   // 整数を足す
-    pub(crate) fn b(&mut self, v: bool) { self.s(if v { "true" } else { "false" }); }
+    pub(crate) fn b(&mut self, v: bool) { self.s(if v { "true" } else { "false" }); }   // 真偽を足す
     /// UTF-16 の単位の並びを JSON の文字列に (サロゲートは \uXXXX のまま。JSON.parse が元の単位に戻す)
     pub(crate) fn u16s(&mut self, u: &[u16]) {
         self.0.push(b'"');
@@ -59,7 +59,7 @@ impl Styles {
         self.states.extend(st);
         self.spans.extend(sp.into_iter().map(|(s, l, k)| (s, l, k + base)));
     }
-    fn of(b: &[u8], n: u64) -> Self { let mut s = Styles::new(); s.add(b, n, 0); s }
+    fn of(b: &[u8], n: u64) -> Self { let mut s = Styles::new(); s.add(b, n, 0); s }   // 1 つの塊だけから書式の範囲の表を作る
     /// styleMap の at (範囲の並びを二分探索する)
     fn at(&self, unit: i64) -> Option<&Vec<(u32, u32)>> {
         let (mut lo, mut hi) = (0usize, self.spans.len());
@@ -547,7 +547,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
 }
 
 // ---- JSON に書く
-fn w_feed(j: &mut J, f: &Option<Feed>) {
+fn w_feed(j: &mut J, f: &Option<Feed>) {   // 送り (行送り・字送りなど) の指定を JSON に (無ければ null)
     let Some(f) = f else { j.s("null"); return; };
     j.s("{\"kind\":"); j.int(f.kind as i64); j.s(",\"value\":"); j.int(f.value as i64);
     if let Some(raw) = &f.raw { j.s(",\"raw\":["); for (i, v) in raw.iter().enumerate() { if i > 0 { j.s(","); } j.int(*v as i64); } j.s("]"); }

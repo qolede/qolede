@@ -34,7 +34,7 @@ fn flag(d: &Doc, el: Option<usize>, name: &str, dflt: bool) -> bool {   // 要�
     let Some(e) = kid(d, el, name) else { return dflt };
     match oa(d, Some(e), "val") { None => true, Some(v) => eq(v, "1") || eq(v, "true") }
 }
-fn is(v: Option<&[u16]>, s: &str) -> bool { v.is_some_and(|v| eq(v, s)) }
+fn is(v: Option<&[u16]>, s: &str) -> bool { v.is_some_and(|v| eq(v, s)) }   // v があって s と同じか
 /// 子孫の要素を局所名で (文書の順)
 fn desc(d: &Doc, el: Option<usize>, name: &str, out: &mut Vec<usize>) {
     let Some(e) = el else { return };
@@ -100,7 +100,7 @@ fn to_num(s: &Option<S>) -> Option<f64> {   // 文字列を数にする (空や�
     let n = js_number(s);
     if n.is_finite() { Some(n) } else { None }
 }
-fn join(parts: &[S], sep: &str) -> S { let sep = u(sep); let mut o = Vec::new(); for (i, p) in parts.iter().enumerate() { if i > 0 { o.extend_from_slice(&sep); } o.extend_from_slice(p); } o }
+fn join(parts: &[S], sep: &str) -> S { let sep = u(sep); let mut o = Vec::new(); for (i, p) in parts.iter().enumerate() { if i > 0 { o.extend_from_slice(&sep); } o.extend_from_slice(p); } o }   // sep を挟んでつなぐ
 /// richText
 fn rich_text(d: &Doc, el: Option<usize>, lim: &Lim) -> Result<S, Bad> {
     if el.is_none() { return Ok(Vec::new()); }

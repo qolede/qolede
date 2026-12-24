@@ -107,7 +107,7 @@ pub(crate) fn parse_float(s: &str) -> f64 {
 
 // ---- 日付・時刻 ----
 #[inline(never)]
-fn digits_at(w: &[char], i: usize, max: usize) -> (usize, String) {
+fn digits_at(w: &[char], i: usize, max: usize) -> (usize, String) {   // 位置 i から続く数字 (max 桁まで) の終わりと、その字
     let mut j = i;
     while j < w.len() && j - i < max && w[j].is_ascii_digit() { j += 1; }
     (j, w[i..j].iter().collect())
@@ -192,7 +192,7 @@ fn time_fraction(s: Option<&str>) -> Option<f64> {
 
 // ---- 表示形式 (number:*-style → Excel の書式記号) ----
 #[inline(never)]
-fn digits(v: f64) -> f64 { if v.is_finite() { jmax(0.0, jmin(30.0, v.floor())) } else { 0.0 } }
+fn digits(v: f64) -> f64 { if v.is_finite() { jmax(0.0, jmin(30.0, v.floor())) } else { 0.0 } }   // 小数の桁数を 0〜30 の整数に (数でなければ 0)
 #[inline(never)]
 pub(crate) fn rep(s: &str, n: f64) -> String { if n.is_finite() && n >= 1.0 { s.repeat(n.floor() as usize) } else { String::new() } }   // 文字列 s を n 回 (小数は切り捨て) くり返す (1 未満や不正なら空)
 #[inline(never)]
@@ -576,7 +576,7 @@ fn xf_json(s: &mut String, x: &Xf) {   // 書式 1 つを JSON にする (斜め
 }
 
 // ---- 数式 ----
-fn split_quoted(f: &str) -> Vec<(bool, String)> {
+fn split_quoted(f: &str) -> Vec<(bool, String)> {   // 数式を " の中と外に分ける (真 = 中)
     let w: Vec<char> = f.chars().collect();
     let mut out = Vec::new();
     let (mut i, mut seg) = (0, 0);

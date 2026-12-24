@@ -53,7 +53,7 @@ fn base_type(t: i64) -> i64 {
     let b = t % 10;
     if b == 1 || b == 3 || b == 5 || b == 8 { b } else { -1 }
 }
-fn has_z(t: i64) -> bool { (11..=18).contains(&t) || t == 31 }
+fn has_z(t: i64) -> bool { (11..=18).contains(&t) || t == 31 }   // 高さ z を持つ形の種類か
 /// M (計測値) を持つ種類か。M 付き (21〜28)・Z 付き (11〜18、M は省けるが範囲の欄はある)・マルチパッチ
 fn has_m(t: i64) -> bool { (11..=18).contains(&t) || (21..=28).contains(&t) || t == 31 }
 fn type_name(t: i64) -> Option<&'static str> {   // 図形の種類番号 t の名前 (知らなければ None)

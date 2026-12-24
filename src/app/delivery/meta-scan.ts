@@ -112,7 +112,7 @@ export function metaScan(names: string[], skimChars: number) {
         return JSON.parse(new TextDecoder().decode(takeResult(k)));
       });
     },
-    /** 【追加 0.11091】pickXmlTarget の手掛かり (記録の中の、フォルダの名前を書いた葉) */
+    /** 【追加 0.11091】記録の付く先を選ぶとき (pick) の手掛かり (記録の中の、フォルダの名前を書いた葉) */
     hints(f: MetaXmlFile, rec: number): string[] {
       return call(() => {
         if (f.scanIdx === undefined || k.scan_hints(id, f.scanIdx, rec) !== 0) throw new Error('scan_hints');

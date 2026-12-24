@@ -32,7 +32,7 @@ impl Out<'_> {
 }
 fn finite(q: P) -> bool { q.x.is_finite() && q.y.is_finite() }   // 座標が有限か
 fn u16s(s: &str) -> Vec<u16> { s.encode_utf16().collect() }   // 文字列を UTF-16 の列にする
-fn ws16(c: u16) -> bool { char::from_u32(c as u32).is_some_and(js_ws) }
+fn ws16(c: u16) -> bool { char::from_u32(c as u32).is_some_and(js_ws) }   // JS の空白文字か
 /// s.trim()
 fn trim(s: &[u16]) -> &[u16] {
     let mut a = 0; let mut b = s.len();

@@ -106,7 +106,7 @@ pub unsafe extern "C" fn cad_snaps(p: *const f64, n: usize, max: f64) {
 }
 
 // ---- 文字の枠 ----
-fn half_width(c: u32) -> bool { c < 0x1100 || (0xff61..=0xff9f).contains(&c) }
+fn half_width(c: u32) -> bool { c < 0x1100 || (0xff61..=0xff9f).contains(&c) }   // 半角の幅で描く字か (半角カナを含む)
 /// 先頭 400 の UTF-16 の符号の中の字の数 (半角 0.5・全角 1)
 fn units(s: &str) -> f64 {
     let u: Vec<u16> = s.encode_utf16().take(400).collect();
@@ -267,7 +267,7 @@ pub unsafe extern "C" fn cad_poly(p: *const f64, n: usize) {
 }
 
 // ---- 書式 ----
-fn group3(s: &str) -> String {
+fn group3(s: &str) -> String {   // 数字の並びに 3 桁ごとの , を入れる
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() { if i > 0 && (s.len() - i) % 3 == 0 { out.push(','); } out.push(c); }
     out

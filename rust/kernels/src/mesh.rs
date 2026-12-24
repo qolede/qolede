@@ -73,7 +73,7 @@ fn o() -> &'static mut Out { unsafe { &mut O } }   // 出力の置き場 (O) を
 enum Src<'a> { F32(&'a [f32]), F64(&'a [f64]), U32(&'a [u32]) }
 impl Src<'_> {
     #[inline]
-    fn len(&self) -> usize { match self { Src::F32(a) => a.len(), Src::F64(a) => a.len(), Src::U32(a) => a.len() } }
+    fn len(&self) -> usize { match self { Src::F32(a) => a.len(), Src::F64(a) => a.len(), Src::U32(a) => a.len() } }   // 数の並びの長さ
     /// 整数の番地 (範囲の中と分かっている)
     #[inline]
     fn at(&self, i: usize) -> f64 { match self { Src::F32(a) => a[i] as f64, Src::F64(a) => a[i], Src::U32(a) => a[i] as f64 } }

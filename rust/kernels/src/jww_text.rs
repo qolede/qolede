@@ -35,7 +35,7 @@ pub(crate) fn chars(t: &[u16]) -> Vec<&[u16]> {
     }
     v
 }
-fn one(c: &[u16], u: u16) -> bool { c.len() == 1 && c[0] == u }
+fn one(c: &[u16], u: u16) -> bool { c.len() == 1 && c[0] == u }   // ちょうど 1 字 u か
 /// jwwCharCells: CP932 で 1 バイトの字 (ASCII の 0x20〜0x7E と半角カナ) は半角
 fn cells(c: &[u16]) -> f64 { if c.len() == 1 && ((0x20..=0x7E).contains(&c[0]) || (0xFF61..=0xFF9F).contains(&c[0])) { 0.5 } else { 1.0 } }
 /// applyTextPitch・toVertical の全角 (コードポイントが 0x100 以上で半角カナでない)

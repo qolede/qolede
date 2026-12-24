@@ -322,7 +322,7 @@ pub extern "C" fn pts_set_range(a0: f64, a1: f64, a2: f64, b0: f64, b1: f64, b2:
     sm.max = [b0, b1, b2];
 }
 
-/// JS の Sampler.finish の数の所: 原点を範囲の中心へ寄せ、強度を 0〜1 にそろえる。点が無ければ 0、あれば 1 (pts_ptr・pts_len で読む)
+/// JS の Sampler.finish の数の所: 原点を範囲の中心へ寄せ、強度を 0〜1 にそろえる。点が無ければ 0、あれば 1 (中身は pts_ptr で読む)
 #[no_mangle]
 pub extern "C" fn pts_finish() -> u32 {
     let sm = s();

@@ -30,7 +30,7 @@ fn args(raw: &str) -> Vec<V> {
     let mut t = Vec::new();
     args_tape(raw.as_bytes(), &mut t);
     let u: S = raw.encode_utf16().collect();
-    fn val(u: &[u16], t: &[u32], i: &mut usize) -> V {
+    fn val(u: &[u16], t: &[u32], i: &mut usize) -> V {   // 字句 1 つから値を作り、i を次へ進める (並び・型つきの値は中身も)
         let at = *i;
         let cut = |k: usize| &u[t[at + k] as usize..t[at + k + 1] as usize];
         match t[at] & 0xFF {
@@ -50,7 +50,7 @@ fn args(raw: &str) -> Vec<V> {
             _ => { *i += 3; let x = js_number(cut(1)); if x.is_finite() { V::Num(x) } else { V::Str(cut(1).to_vec()) } }
         }
     }
-    fn list(u: &[u16], t: &[u32], i: &mut usize, n: u32) -> Vec<V> { (0..n).map(|_| val(u, t, i)).collect() }
+    fn list(u: &[u16], t: &[u32], i: &mut usize, n: u32) -> Vec<V> { (0..n).map(|_| val(u, t, i)).collect() }   // n 個の値の並び
     match val(&u, &t, &mut 0) { V::List(v) => v, _ => Vec::new() }
 }
 static NULL: V = V::Null;
@@ -58,7 +58,7 @@ fn arg(a: &[V], i: usize) -> &V { a.get(i).unwrap_or(&NULL) }   // i 番目の�
 fn items(v: &V) -> &[V] { if let V::List(l) = v { l } else { &[] } }   // 並びなら中身
 fn ref_of(v: &V) -> Option<f64> { if let V::Ref(r) = v { Some(*r) } else { None } }   // 参照なら番号
 fn is_enum(v: &V) -> &[u16] { if let V::En(e) = v { e } else { &[] } }   // 列挙なら名前 (無ければ空)
-fn n(v: f64) -> S { w(&js_num_str(v)) }
+fn n(v: f64) -> S { w(&js_num_str(v)) }   // 数を JS の String(数) と同じ文字に
 /// 値を画面に出す文字にする
 fn text(v: &V) -> S {
     match v {
@@ -71,9 +71,9 @@ fn text(v: &V) -> S {
         V::List(l) => join(l.iter().map(text), ", "),
     }
 }
-fn join(v: impl Iterator<Item = S>, sep: &str) -> S { let mut o = S::new(); for (i, x) in v.enumerate() { if i > 0 { o.extend(w(sep)); } o.extend(x); } o }
+fn join(v: impl Iterator<Item = S>, sep: &str) -> S { let mut o = S::new(); for (i, x) in v.enumerate() { if i > 0 { o.extend(w(sep)); } o.extend(x); } o }   // 区切りを挟んでつなぐ
 fn hash(id: f64) -> S { cat(&[&w("#"), &n(id)]) }   // #番号
-fn cat(v: &[&[u16]]) -> S { v.concat() }
+fn cat(v: &[&[u16]]) -> S { v.concat() }   // 文字の並びをつなぐ
 fn or(a: S, b: impl FnOnce() -> S) -> S { if a.is_empty() { b() } else { a } }   // 空なら b
 /// JS の String(値)
 fn js_string(v: &V) -> S {
@@ -101,7 +101,7 @@ const MEASURE_UNIT: [(&str, &str); 19] = [("IFCLENGTHMEASURE", "LENGTHUNIT"), ("
     ("IFCELECTRICVOLTAGEMEASURE", "ELECTRICVOLTAGEUNIT"), ("IFCLUMINOUSINTENSITYMEASURE", "LUMINOUSINTENSITYUNIT"), ("IFCSOLIDANGLEMEASURE", "SOLIDANGLEUNIT")];
 const QTY_UNIT: [(&str, &str); 5] = [("IFCQUANTITYLENGTH", "LENGTHUNIT"), ("IFCQUANTITYAREA", "AREAUNIT"), ("IFCQUANTITYVOLUME", "VOLUMEUNIT"), ("IFCQUANTITYWEIGHT", "MASSUNIT"), ("IFCQUANTITYTIME", "TIMEUNIT")];
 fn look(t: &[(&str, &'static str)], k: &[u16]) -> Option<&'static str> { t.iter().find(|x| crate::spec_tables::eqs(k, x.0)).map(|x| x.1) }   // 表を引く
-fn si_text(p: &[u16], name: &[u16]) -> S {
+fn si_text(p: &[u16], name: &[u16]) -> S {   // SI の接頭語と単位の名前を記号に (表に無ければ元の名前のまま)
     let mut o = if p.is_empty() { S::new() } else { look(&SI_PREFIX, p).map_or_else(|| cat(&[p, &[0x20]]), w) };
     match look(&SI_NAME, name) { Some(s) => o.extend(w(s)), None => o.extend_from_slice(name) }
     o
@@ -117,7 +117,7 @@ const ANGLE_MICRO: f64 = 0.000001;   // 百万分の 1 秒
 const SPATIAL: [&str; 16] = ["SITE", "BUILDING", "BUILDINGSTOREY", "SPACE", "FACILITY", "FACILITYPART", "BRIDGE", "BRIDGEPART", "ROAD", "ROADPART", "RAILWAY", "RAILWAYPART",
     "MARINEFACILITY", "MARINEPART", "SPATIALZONE", "EXTERNALSPATIALELEMENT"];
 impl Model {
-    fn new(max_rows: usize) -> Model { Model { ents: HashMap::new(), units: HashMap::new(), max_rows } }
+    fn new(max_rows: usize) -> Model { Model { ents: HashMap::new(), units: HashMap::new(), max_rows } }   // 空の台帳
     fn ent(&mut self, id: f64) -> Rc<Ent> {   // 実体 (初めてのときに JS からもらって読む。無ければ種類が空)
         if let Some(e) = self.ents.get(&id.to_bits()) { return e.clone(); }
         let len = unsafe { js_ifc_ent(id) };
@@ -259,7 +259,7 @@ fn lat_long(v: &V) -> S {
     let dec = d.abs() + m.abs() / 60.0 + sec / 3600.0;
     w(&format!("{}{}°{}′{}″ ({}°)", if neg { "-" } else { "" }, js_num_str(d.abs()), js_num_str(m.abs()), js_to_fixed(sec, 2), js_to_fixed(if neg { -dec } else { dec }, 6)))
 }
-fn rows_json(o: &mut String, rows: &Rows) {
+fn rows_json(o: &mut String, rows: &Rows) {   // 表の行の並びを JSON に (単位・補足は有るときだけ)
     o.push('[');
     for (i, r) in rows.iter().enumerate() {
         if i > 0 { o.push(','); }
@@ -272,10 +272,10 @@ fn rows_json(o: &mut String, rows: &Rows) {
     o.push(']');
 }
 fn nums(r: &mut Rd) -> Vec<f64> { (0..r.cnt()).map(|_| r.num()).collect() }   // 個数つきの数の並び
-unsafe fn rd<'a>(pool: *const u16, pn: usize, shape: *const f64, sn: usize) -> Rd<'a> { Rd { shape: if sn == 0 { &[] } else { std::slice::from_raw_parts(shape, sn) }, pool: units(pool, pn), i: 0, at: 0 } }
+unsafe fn rd<'a>(pool: *const u16, pn: usize, shape: *const f64, sn: usize) -> Rd<'a> { Rd { shape: if sn == 0 { &[] } else { std::slice::from_raw_parts(shape, sn) }, pool: units(pool, pn), i: 0, at: 0 } }   // 呼び手が渡した文字の溜まりと数の並びを読む口にする
 
-/// 物 1 つの属性の表 (JSON)。形: [番号, 節の上限, 行の合計の上限, 1 つの節の行の上限, 型の有無, 型の番号, 型の名前 (IfcRel… の物の名前) は JS からもらう行で見る,
-/// 付いた定義 (数, 番号…), 材料, 分類, 型の分類, 単位の数, (種類, 字)…]
+/// 物 1 つの属性の表 (JSON)。形: [番号, 節の上限, 行の合計の上限, 1 つの節の行の上限, 型の有無, 型の番号 (型の名前などは JS からもらう実体の行で見る),
+/// 付いた定義 (数, 番号…), 材料 (同じ形), 分類 (同じ形), 型の分類 (同じ形), 単位の数, (種類, 字)…]
 #[no_mangle]
 pub unsafe extern "C" fn ifc_detail(pool: *const u16, pn: usize, shape: *const f64, sn: usize) {
     let mut r = rd(pool, pn, shape, sn);
@@ -381,14 +381,14 @@ pub unsafe extern "C" fn ifc_units(p: *const f64, k: usize) {
 }
 
 // ---- 見出し ----------------------------------------------------------------------------------------------
-fn skip_ws(s: &[u16], mut i: usize) -> usize { while i < s.len() && js_ws(s[i]) { i += 1; } i }
+fn skip_ws(s: &[u16], mut i: usize) -> usize { while i < s.len() && js_ws(s[i]) { i += 1; } i }   // 空白を飛ばした位置
 fn lead(s: &[u16], t: &str) -> bool { s.len() >= t.len() && t.bytes().zip(s).all(|(c, &x)| x < 0x80 && (x as u8).to_ascii_uppercase() == c) }   // t (大文字) で始まるか (大小の字を問わない)
 /// 見出しの文「名前 (」の種類 (0 = FILE_DESCRIPTION、1 = FILE_NAME、2 = FILE_SCHEMA) と、括弧の次の位置
 fn head_kind(s: &[u16]) -> Option<(usize, usize)> {
     ["FILE_DESCRIPTION", "FILE_NAME", "FILE_SCHEMA"].iter().position(|t| lead(s, t) && { let i = skip_ws(s, t.len()); s.get(i) == Some(&0x28) })
         .map(|k| (k, skip_ws(s, [16, 9, 11][k]) + 1))
 }
-fn texts(o: &mut String, v: impl Iterator<Item = S>) { o.push('['); for (i, x) in v.enumerate() { if i > 0 { o.push(','); } json_str(o, &x); } o.push(']'); }
+fn texts(o: &mut String, v: impl Iterator<Item = S>) { o.push('['); for (i, x) in v.enumerate() { if i > 0 { o.push(','); } json_str(o, &x); } o.push(']'); }   // 文字の並びを JSON の配列で足す
 /// IFC の見出しの文 1 つ。答え (JSON): [種類, [引数ごとの字…]] か、見出しの文でなければ null。FILE_SCHEMA は字が 1 つ
 #[no_mangle]
 pub unsafe extern "C" fn ifc_head(p: *const u16, len: usize) {

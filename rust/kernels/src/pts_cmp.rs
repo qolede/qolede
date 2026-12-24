@@ -253,7 +253,7 @@ pub unsafe extern "C" fn hg_init(sum: *const f64, cnt: *const u32, nx: f64, ny: 
     HG = Hg { sum, cnt, i0, j0, nx, ny, cell };
 }
 #[inline]
-unsafe fn hg_avg(c: usize) -> Option<f64> { let g = &*std::ptr::addr_of!(HG); let k = *g.cnt.add(c); if k != 0 { Some(*g.sum.add(c) / k as f64) } else { None } }
+unsafe fn hg_avg(c: usize) -> Option<f64> { let g = &*std::ptr::addr_of!(HG); let k = *g.cnt.add(c); if k != 0 { Some(*g.sum.add(c) / k as f64) } else { None } }   // 升 c の高さの平均 (点が無ければ None)
 /// 升の高さの平均 (点が無ければ NaN)
 unsafe fn hg_zat(x: f64, y: f64) -> f64 {
     let g = &*std::ptr::addr_of!(HG);

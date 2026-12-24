@@ -159,7 +159,7 @@ pub extern "C" fn ifc_finish() {
 #[no_mangle]
 pub extern "C" fn ifc_full() { st().full = true; }
 #[no_mangle]
-pub extern "C" fn ifc_total() -> f64 { st().total }
+pub extern "C" fn ifc_total() -> f64 { st().total }   // 読んだ実体の数
 /// 種類ごとの数を CNT に並べ、語の数を返す
 #[no_mangle]
 pub extern "C" fn ifc_counts() -> usize {
@@ -191,7 +191,7 @@ pub extern "C" fn ifc_keep2_len() -> usize { keep2().len() }   // 文字の置�
 #[no_mangle]
 pub extern "C" fn ifc_tape_ptr() -> *const u32 { tape().as_ptr() }   // 字句の記録の先頭の位置
 #[no_mangle]
-pub extern "C" fn ifc_tape_len() -> usize { tape().len() }
+pub extern "C" fn ifc_tape_len() -> usize { tape().len() }   // 字句の並びの長さ
 /// 受け皿と表を放す
 #[no_mangle]
 pub extern "C" fn ifc_free() {
@@ -207,7 +207,7 @@ pub extern "C" fn ifc_free() {
 }
 
 #[inline]
-fn find(s: &[u8], from: usize, c: u8) -> Option<usize> { crate::sxf_text::find(s, from, c) }
+fn find(s: &[u8], from: usize, c: u8) -> Option<usize> { crate::sxf_text::find(s, from, c) }   // 位置 from から後で最初の c
 /// 注釈・文字列の外で意味のある字 (; ' /) を探す (TS の FEED_RE)
 #[inline]
 fn find_feed(s: &[u8], from: usize) -> Option<usize> {

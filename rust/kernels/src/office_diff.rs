@@ -27,7 +27,7 @@ impl<'a> Rd<'a> {
     pub(crate) fn list(&mut self) -> Vec<&'a [u16]> { let n = self.cnt(); (0..n).map(|_| self.s()).collect() }   // 個数つきの文字の並びを読む
 }
 
-fn u(s: &str) -> Vec<u16> { s.encode_utf16().collect() }
+fn u(s: &str) -> Vec<u16> { s.encode_utf16().collect() }   // 文字列を UTF-16 の列に
 /// clipText (common/text-clip.ts): max 字より長ければ先頭の max 字 + 「…」。切る所で上の片割れは落とす
 fn clip(s: &[u16], max: usize) -> Vec<u16> {
     if s.len() <= max { return s.to_vec(); }

@@ -298,7 +298,7 @@ pub unsafe extern "C" fn xlsx_book(wp: *const u16, wn: usize, rp: *const u16, rn
 }
 
 // ---- シートの中身 (【追加 0.9915】xlsx.ts の readXlsxSheet・splitSheetData・decodeRef・decodeRange から移した) ----
-fn jws(c: u16) -> bool { crate::xml::js_ws(c) }
+fn jws(c: u16) -> bool { crate::xml::js_ws(c) }   // JS の空白文字か
 /// xlsx.ts の decodeRef (A1・$B$2 → 行・列。toUpperCase は Unicode の大文字に [ı → I、ﬀ → FF など])
 fn decode_ref(s: &[u16]) -> (f64, f64) {
     let up: Vec<u16> = String::from_utf16_lossy(s).to_uppercase().encode_utf16().collect();

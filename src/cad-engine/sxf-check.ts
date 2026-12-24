@@ -79,7 +79,7 @@ export const SxfCheck = {
     return withKernels(k => {
       k.sxf_sheet_begin(sheetW, sheetH);
       const b = new FlatBuf(), ids = new Map<string, number>();
-      const word = (s: string | null | undefined) => {
+      const word = (s: string | null | undefined) => {   // 文字を部品に渡して番号にする (同じ文字は 1 度だけ渡す)
         let i = ids.get(s || '');
         if (i === undefined) {
           ids.set(s || '', i = ids.size);
