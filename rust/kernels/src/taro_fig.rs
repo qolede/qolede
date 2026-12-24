@@ -55,7 +55,7 @@ pub(crate) fn figures(b: &[u8], base: usize, unit: usize, next: &HashMap<usize, 
     let (mut out, mut room) = (Vec::new(), b.len());
     let mut chars = 0;
     for h in first {
-        let block = |n: usize| { let at = base + (n - 1) * unit; b.get(at..(at + unit).min(b.len())) };
+        let block = |n: usize| { let at = n.checked_sub(1)?.checked_mul(unit)?.checked_add(base)?; b.get(at..at.checked_add(unit)?.min(b.len())) };   // n は表の次の番号で、どんな値も来る
         let Some(s) = block(h) else { continue };
         if u16_at(s, 0) != 4 || u16_at(s, 18) != 0x150 || u16_at(s, 2) == 0 || u16_at(s, 4) == 0 { continue; }
         let (mut data, mut n) = (Vec::new(), h);
