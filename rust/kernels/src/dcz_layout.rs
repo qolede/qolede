@@ -21,8 +21,8 @@ impl Rows<'_> {
     fn u(&self, r: usize, o: usize) -> u32 { let k = r * ROW + o; u32::from_le_bytes([self.d[k], self.d[k + 1], self.d[k + 2], self.d[k + 3]]) }
     /// B (範囲の外は undefined → None)
     fn b(&self, r: u64, o: usize) -> Option<u8> { if r < self.n as u64 { Some(self.d[r as usize * ROW + o]) } else { None } }
-    fn f(&self, k: usize) -> f64 { f64::from_le_bytes(self.d[k..k + 8].try_into().unwrap()) }
-    fn pt(&self, r: usize) -> Option<(f64, f64)> {
+    fn f(&self, k: usize) -> f64 { f64::from_le_bytes(self.d[k..k + 8].try_into().unwrap()) }   // 位置 k の 64 ビット浮動小数 (リトルエンディアン)
+    fn pt(&self, r: usize) -> Option<(f64, f64)> {   // r 行目の点 (x, y) (有限で大きすぎない数だけ、ほかは None)
         let (x, y) = (self.f(r * ROW + 16), self.f(r * ROW + 24));
         let ok = |v: f64| v.is_finite() && v.abs() < 1e12;
         if ok(x) && ok(y) { Some((x, y)) } else { None }

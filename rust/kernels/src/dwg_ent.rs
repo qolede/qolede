@@ -687,7 +687,7 @@ fn cmc_rec(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, at: usize) -> R<()> 
 
 /// MULTILEADER の数の上限 (dwg-annot.ts の MAX と同じ)。越えれば E_ML_COUNT (REC 40 = その数)
 const ML_MAX: i32 = 5000;
-fn ml_count(n: i32) -> R<i32> {
+fn ml_count(n: i32) -> R<i32> {   // MULTILEADER の数 n が上限の中か確かめる (外なら数を REC 40 に置いて止める)
     if !(n >= 0 && n <= ML_MAX) { rec()[40] = n as f64; return Err(E_ML_COUNT); }
     Ok(n)
 }

@@ -274,7 +274,7 @@ type Brc = [f64; 5];
 const NO_BRC: Brc = [0.0, 0.0, 0.0, 0.0, 0.0];
 
 #[no_mangle]
-pub unsafe extern "C" fn doc_tap(prm: *const f64, nprm: usize, data: *const u8, len: usize) -> i32 {
+pub unsafe extern "C" fn doc_tap(prm: *const f64, nprm: usize, data: *const u8, len: usize) -> i32 {   // 表の行の書式を読む (入力・出力・戻り値は上の説明)
     let p = std::slice::from_raw_parts(prm, nprm);
     let d = bytes(data, len);
     let base = p[0];

@@ -31,7 +31,7 @@ struct Demux<'a> {
     out: Vec<f64>,
 }
 impl Demux<'_> {
-    fn emit(&mut self, kind: f64, off: usize, len: usize, pts: Option<u64>, lpcm: u8) {
+    fn emit(&mut self, kind: f64, off: usize, len: usize, pts: Option<u64>, lpcm: u8) {   // 見つけた中身 1 つ (種類・位置・長さ・表示の時刻・LPCM の形) を出力に足す
         self.out.extend_from_slice(&[kind, off as f64, len as f64, pts.map_or(f64::NAN, |v| v as f64), lpcm as f64]);
     }
     fn skip(&mut self, n: usize) { self.st[S_SKIPPED] = self.st[S_SKIPPED].wrapping_add(n as i32); }   // 読み飛ばしたバイト数 n を数える

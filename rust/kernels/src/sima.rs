@@ -63,7 +63,7 @@ fn split_lines(t: &str) -> Vec<&str> {
     out.push(&t[a..]);
     out
 }
-fn skip_ws(t: &str) -> &str { t.trim_start_matches(js_ws) }
+fn skip_ws(t: &str) -> &str { t.trim_start_matches(js_ws) }   // 頭の空白を外す
 
 /// simaDecode: UTF-8 として正しければ UTF-8 (先頭の BOM は 2 つまで除く。2 つ目は TextDecoder が除く)、ほかは Shift_JIS
 fn decode(u8: &[u8]) -> (String, bool) {

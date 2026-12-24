@@ -20,8 +20,8 @@ pub(crate) fn to_i32(v: f64) -> i32 {
     let u = if t < 0.0 { t + 4294967296.0 } else { t };
     (u as u64) as u32 as i32
 }
-fn tv(d: &Doc, i: usize) -> &str { st(d.tval(i)) }
-fn pi(d: &Doc, i: usize) -> f64 { parse_int_auto(d.val(i)) }
+fn tv(d: &Doc, i: usize) -> &str { st(d.tval(i)) }   // i 番目の組の値 (前後の空白なし)
+fn pi(d: &Doc, i: usize) -> f64 { parse_int_auto(d.val(i)) }   // i 番目の組の値を整数にする (JS の parseInt と同じ)
 
 /// HEADER の [s, e): 9 の名前の後の組の値 (trim)。JSON は [[名前, 値], …] (JS が vars[名前] = 値 を順に入れる)
 fn header(d: &Doc, s: usize, e: usize, j: &mut Json) {
@@ -272,10 +272,10 @@ enum Dv { N(f64), S(String), Null }
 #[derive(Clone)]
 struct DimVars(Vec<(&'static str, Dv)>);
 impl DimVars {
-    fn set(&mut self, k: &'static str, v: Dv) {
+    fn set(&mut self, k: &'static str, v: Dv) {   // 変数 k の値を v にする (無ければ後ろに足す)
         if let Some(x) = self.0.iter_mut().find(|x| x.0 == k) { x.1 = v; } else { self.0.push((k, v)); }
     }
-    fn write(&self, j: &mut Json) {
+    fn write(&self, j: &mut Json) {   // 変数の組を JSON で足す
         j.raw("{");
         for (k, v) in &self.0 {
             j.k(k);
@@ -292,7 +292,7 @@ const DIM_VAR_CODES: [(&str, &str, i32); 24] = [
     ("clrd", "DIMCLRD", 176), ("clre", "DIMCLRE", 177), ("clrt", "DIMCLRT", 178), ("se1", "DIMSE1", 75), ("se2", "DIMSE2", 76),
     ("sd1", "DIMSD1", 281), ("sd2", "DIMSD2", 282), ("tad", "DIMTAD", 77),
 ];
-fn dim_code_key(c: f64) -> Option<&'static str> {
+fn dim_code_key(c: f64) -> Option<&'static str> {   // 寸法スタイルの群コードに当たる変数の名前 (表に無ければ None)
     if c == 5.0 { return Some("blk"); }
     if c == 6.0 { return Some("blk1"); }
     if c == 7.0 { return Some("blk2"); }
@@ -300,7 +300,7 @@ fn dim_code_key(c: f64) -> Option<&'static str> {
 }
 /// BLOCK_RECORD のハンドル (大文字) → 名前 (block_records と同じ項目。後のものが勝つのは JS の m[ハンドル] = 名前 と同じ)
 type Brh = std::collections::HashMap<String, String>;
-fn brh_map(d: &Doc, s: usize, e: usize) -> Brh {
+fn brh_map(d: &Doc, s: usize, e: usize) -> Brh {   // BLOCK_RECORD の表 [s, e) からハンドル → 名前を作る
     let mut m = Brh::new();
     let (mut in_t, mut in_e) = (false, false);
     let (mut h, mut n): (Option<String>, Option<usize>) = (None, None);

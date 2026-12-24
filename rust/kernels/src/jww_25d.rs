@@ -32,7 +32,7 @@ fn js_min(a: f64, b: f64) -> f64 {
     if a == 0.0 && b == 0.0 { return if a.is_sign_negative() { a } else { b }; }
     if a < b { a } else { b }
 }
-fn js_max(a: f64, b: f64) -> f64 {
+fn js_max(a: f64, b: f64) -> f64 {   // JS の Math.max と同じ (NaN があれば NaN、0 は -0 より大きい)
     if a.is_nan() || b.is_nan() { return f64::NAN; }
     if a == 0.0 && b == 0.0 { return if a.is_sign_negative() { b } else { a }; }
     if a > b { a } else { b }
@@ -137,7 +137,7 @@ pub unsafe extern "C" fn jww_25d(ents: *const f64, ne: usize, labs: *const f64, 
     crate::OUT_F64 = build(ents, labs, txt, scales, unit_mm, max_mm);
 }
 
-fn build(ents: &[f64], labs: &[f64], txt: &[u16], scales: &[f64], unit_mm: f64, max_mm: f64) -> Vec<f64> {
+fn build(ents: &[f64], labs: &[f64], txt: &[u16], scales: &[f64], unit_mm: f64, max_mm: f64) -> Vec<f64> {   // 高さの文字を図形に当てて 2.5D の形を作る (入力の並びは上の説明)
     let nl = labs.len() / 4;
     if nl == 0 { return Vec::new(); }
     let nlay = scales.len();
