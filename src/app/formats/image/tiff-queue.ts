@@ -57,7 +57,7 @@ export function tiffColorPaneLimit() {
 function tiffThumbLimit() {
   return Math.max(TIFF_THUMB_MEMORY_BYTES, Math.min(TIFF_THUMB_MEMORY_MAX_BYTES, tiffDeviceGb() * TIFF_THUMB_MEMORY_BYTES_PER_GB));
 }
-function tiffMainLimit() {
+function tiffMainLimit() {   // TIFF の復号に使ってよいメモリーの上限 (バイト。PC のメモリーが分からない・8 GB 以上なら 0 = 既定のまま)
   let gb = 0;
   try { gb = Number((navigator as any).deviceMemory) || 0; } catch {}
   return gb > 0 && gb < 8 ? gb * TIFF_MEMORY_BYTES_PER_GB : 0;
@@ -95,7 +95,7 @@ const TiffQueue = {
     } finally { TiffQueue.busy = false; }
   }
 };
-export function decodeTiffPage(file: Blob, pageIndex = 0, options: TiffDecodeOpts = {}) {
+export function decodeTiffPage(file: Blob, pageIndex = 0, options: TiffDecodeOpts = {}) {   // TIFF の 1 ページの復号を順番待ちに入れ、結果の約束を返す
   return new Promise<TiffPageResult>((resolve, reject) => {
     TiffQueue.pending.push({ file, pageIndex, options, resolve, reject });
     TiffQueue.pump();

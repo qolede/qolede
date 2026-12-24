@@ -50,7 +50,7 @@ export async function xdwBitmaps(pg: XdwPageData): Promise<(ImageBitmap | null)[
 }
 
 const MEASURE = new Map<string, number>();
-function measure(ctx: CanvasRenderingContext2D, c: string) {
+function measure(ctx: CanvasRenderingContext2D, c: string) {   // 今の書体での文字の幅 (書体と文字ごとに覚えておく)
   const key = ctx.font + '\u0000' + c;
   let w = MEASURE.get(key);
   if (w === undefined) {

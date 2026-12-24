@@ -20,7 +20,7 @@ export const safeSanitizeEpub: (root: Element) => void = (global.EDelivViewer &&
 // 【追加 0.542】style に入れる色の値を確かめる。#rgb・#rgba・#rrggbb・#rrggbbaa・rgb()・rgba()・hsl()・hsla() の数の形だけを通し、ほかは fallback にする
 const N = '\\s*[0-9]+(?:\\.[0-9]+)?%?\\s*';
 const CSS_COLOR = new RegExp('^(?:#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|(?:rgb|hsl)a?\\(' + N + ',' + N + ',' + N + '(?:,' + N + ')?\\))$', 'i');
-export function safeCssColor(v: unknown, fallback: string) { return typeof v === 'string' && CSS_COLOR.test(v.trim()) ? v.trim() : fallback; }
+export function safeCssColor(v: unknown, fallback: string) { return typeof v === 'string' && CSS_COLOR.test(v.trim()) ? v.trim() : fallback; }   // CSS の色として正しい文字ならそれ、でなければ fallback
 // =================================================================================================
 // 【追加 0.384】ページにある部品を id で引く。無いときは、どの部品が無いかを出す
 // (0.383 までは document.getElementById(…)! で「必ずある」として使い、無ければ分かりにくい例外になっていた)
@@ -35,7 +35,7 @@ export function pressable(t: EventTarget | null): boolean {
   if (!p || p !== el) return false;
   try { return el.matches(':focus-visible'); } catch { return false; }
 }
-export function pageEl<T extends HTMLElement = HTMLElement>(id: string): T {
+export function pageEl<T extends HTMLElement = HTMLElement>(id: string): T {   // ページの部品を id で引く (無ければ、その id を出して失敗にする)
   const el = document.getElementById(id);
   if (!el) throw new Error('ページの部品 #' + id + ' が見つかりません。');
   return el as T;
@@ -156,7 +156,7 @@ export function anchorPop(pop: HTMLElement, btn: HTMLElement | null) {
   pop.style.setProperty('position-anchor', name);
   pop.classList.add('qd-anchored');
 }
-function reanchorPops() {
+function reanchorPops() {   // 開いている欄の付け直し (閉じた欄は外し、ボタンが見えなくなった欄はボタンから離す)
   for (const [pop, btn] of Array.from(anchoredPops)) {
     if (pop.hidden || !pop.isConnected) { anchoredPops.delete(pop); btn.style.removeProperty('anchor-name'); continue; }
     if (!btn.isConnected || !btn.getClientRects().length) anchorPop(pop, null);
@@ -204,7 +204,7 @@ export function modalShow(el: HTMLElement) {
     try { el.showModal(); } catch (e) { ignored('開けないときは最前面でないだけで、そのまま出る', e); }
   }
 }
-export function modalHide(el: HTMLElement) {
+export function modalHide(el: HTMLElement) {   // 窓を閉じる (閉じたときにブラウザが戻したフォーカスは外す)
   if (!(el instanceof HTMLDialogElement) || !el.open) return;
   // ブラウザは閉じたとき、開く前にフォーカスのあった所へ必ず戻す。フォーカスをどこへ戻すかは今までどおり各窓の閉じる処理が決める
   // (マウスで開け閉めしたときはボタンへ戻さない、など。0.1048 の #20) ので、窓の中にあったフォーカスは一度外す

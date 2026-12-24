@@ -70,7 +70,7 @@ export async function odfStandInZip(buf: ArrayBuffer, from: string): Promise<Odf
 
 /** 根の要素 (office:document) の開きの札。無ければ null */
 function rootTag(text: string): { pre: string; tag: string; end: number } | null { return rootTagOf(text, 'document'); }
-function rootTagOf(text: string, name: string): { pre: string; tag: string; end: number } | null {
+function rootTagOf(text: string, name: string): { pre: string; tag: string; end: number } | null {   // 頭の 64 KB から name の開始タグを探す (接頭辞・タグ・終わりの位置。無ければ null)
   const m = new RegExp('<([A-Za-z_][\\w.-]*:)?' + name + '(?=[\\s>])[^>]*>').exec(text.slice(0, 65536));
   if (!m) return null;
   return { pre: m[1] || '', tag: m[0], end: m.index + m[0].length };

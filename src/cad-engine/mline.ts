@@ -14,7 +14,7 @@ import type { KernelsExports } from '../common/kernels';
 import { CadArc, CadColor, CadEntity, CadHatch, CadLine, CadPolyline, EntityProperties, Point2D } from './model';
 
 let K: KernelsExports | null = null;
-function k(): KernelsExports {
+function k(): KernelsExports {   // この場で使い続ける部品 (初めてのときに起こす)
   K ??= openKernels();
   return K;
 }
@@ -29,7 +29,7 @@ export interface MlineVertex { pos: Point2D; dir: Point2D; miter: Point2D; param
 export const MLINE_FILL = 1, MLINE_MITERS = 2, MLINE_START_SQUARE = 16, MLINE_START_INNER = 32, MLINE_START_ROUND = 64,
   MLINE_END_SQUARE = 256, MLINE_END_INNER = 512, MLINE_END_ROUND = 1024;
 
-function propsWith(p: EntityProperties, color: CadColor, ltype: string) {
+function propsWith(p: EntityProperties, color: CadColor, ltype: string) {   // 属性 p の色と線種だけを替えた写し
   const q = EntityProperties.of(p.handle, p.layerName, color, ltype, p.lineWeightMm);
   if (p.ltScale !== undefined) q.ltScale = p.ltScale;
   if (p.alpha !== undefined) q.alpha = p.alpha;

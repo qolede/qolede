@@ -83,7 +83,7 @@ export function addGeomLoadButton(info: HTMLElement, onLoad: () => void): HTMLBu
   ro?.observe(info);
   return b;
 }
-export function propTable(rows: IfcRow[]): HTMLTableElement {
+export function propTable(rows: IfcRow[]): HTMLTableElement {   // 属性の名前と値の並びを表にする
   const t = htmlEl('table', 'ifc-t');
   const body = htmlEl('tbody');
   for (const r of rows) {

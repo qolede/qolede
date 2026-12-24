@@ -82,7 +82,7 @@ interface PdfView {
   canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; cssW: number; cssH: number;
   dev: { w: number; h: number; cssW: number; cssH: number } | null; ro: ResizeObserver | null; ready: Promise<unknown> | null;
 }
-export function isPreviewStale(token: number) {
+export function isPreviewStale(token: number) {   // token を取った後に、表示が別のものに替わったか
   return token !== AppState.previewToken;
 }
 // ファイル種別ごとの「主表示の組み立て方」。

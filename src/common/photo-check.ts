@@ -43,12 +43,12 @@ const up = (s: string) => s.toUpperCase();
 const dirOf = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);
 const baseOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
 const nameOf = (e: Element) => e.localName || e.nodeName;
-function parse(x: SpecXml, docs?: Map<SpecXml, Document>): Element | null {
+function parse(x: SpecXml, docs?: Map<SpecXml, Document>): Element | null {   // 管理 XML を読んで根の要素を返す (壊れていれば null)
   const doc = specDoc(x, docs);
   if (xmlParserError(doc) || !doc.documentElement) return null;
   return doc.documentElement;
 }
-function leaf(el: Element, name: string): string {
+function leaf(el: Element, name: string): string {   // el の下の項目 name の値 (無ければ空)
   return leaves(el).get(name) ?? '';
 }
 // 【追加 0.2081】el から幅の順 (近い段から) にたどって、子の無い要素の名前ごとに最初のものの文字を集める (41 回目のレビュー、速さ)。

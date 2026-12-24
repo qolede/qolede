@@ -92,7 +92,7 @@ function codecBits(comp: number, bps: number) {
   if (comp === 32809 && bps !== 4) throw new UserError('ThunderScan 圧縮の TIFF は 4 ビットのものだけ読めます (' + bps + ' ビット)。');
   if (comp === 32766 && bps !== 2) throw new UserError('NeXT 圧縮の TIFF は 2 ビットのものだけ読めます (' + bps + ' ビット)。');
 }
-function decodeThunder(u8: Uint8Array, w: number, h: number, bps: number) {
+function decodeThunder(u8: Uint8Array, w: number, h: number, bps: number) {   // ThunderScan の圧縮を解く
   codecBits(32809, bps);
   return withKernels((k, put) => { const d = put(u8); k.tiff_thunder(d.ptr, d.len, w, h); return takeResult(k); });
 }
@@ -316,7 +316,7 @@ export function maskFor(full: TiffPage, img: TiffPage): TiffPage | null {
   if (img.tags[274]) tags[274] = img.tags[274];
   return { ...m, tags };
 }
-async function applyMask(buffer: ArrayBuffer, full: TiffPage, img: TiffPage, r: { width: number; height: number; rgba: Uint8Array }, maxOut: number) {
+async function applyMask(buffer: ArrayBuffer, full: TiffPage, img: TiffPage, r: { width: number; height: number; rgba: Uint8Array }, maxOut: number) {   // 内部マスクがあれば読み、透明度に当てる (マスクが読めない・大きさが違うときは何もしない)
   const m = maskFor(full, img);
   if (!m) return;
   let mr;
@@ -848,7 +848,7 @@ export function jxlPagePixels(buffer: ArrayBuffer, pageIndex: number): number {
     return pg && [pg, ...(pg.ovr || [])].some((q) => isJxl(t1(q.tags, 259, 1))) ? Math.max(1, pg.width * pg.height) : 0;
   } catch { return 0; }
 }
-export function provideJxl(m: WebAssembly.Module | null) { if (m && m !== jxlModule) { jxlModule = m; jxlInst = null; } }
+export function provideJxl(m: WebAssembly.Module | null) { if (m && m !== jxlModule) { jxlModule = m; jxlInst = null; } }   // JPEG XL の部品 (組み立てたもの) を受け取っておく
 // 1 つのブロックの JPEG XL を読み、blobToRgbaRaw と同じ形 (8 ビットの RGBA) にする。色空間は変えず (decode_raw)、16 ビット・浮動小数点は
 // 0〜255 に縮める。灰色は R = G = B、透明度はそのまま
 function jxlBlockRgba(bytes: Uint8Array, maxPixels: number) {

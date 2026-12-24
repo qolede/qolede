@@ -21,11 +21,11 @@ export function inspectKey(folder: string, name: string): string {
 /** 印も、ひとことも無ければ残さない */
 export function isEmptyMark(m: { state: InspectState; note: string }): boolean { return !m.state && !String(m.note || '').trim(); }
 
-function stamp(at: number): string {
+function stamp(at: number): string {   // 時刻 (ミリ秒) を日時の文字にする (0 は空)
   if (!at) return '';
   return localStamp(at, true);   // 【変更 0.1951】common/date-text の 1 つを使う
 }
-function unstamp(s: string): number {
+function unstamp(s: string): number {   // 日時の文字を時刻 (ミリ秒) に戻す (読めなければ 0)
   const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(String(s || '').trim());
   return m ? new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)).getTime() : 0;
 }

@@ -45,7 +45,7 @@ export interface XdwDisplay {
 export interface XdwPageData { d: XdwDisplay; images: Uint8Array[] }
 
 let modPromise: Promise<XdwMod> | null = null;
-function xdwMod(): Promise<XdwMod> {
+function xdwMod(): Promise<XdwMod> {   // DocuWorks の部品 (初めてのときだけ起こす。失敗したら次に起こし直す)
   if (!modPromise) {
     modPromise = (async () => (await WebAssembly.instantiate(await unpackGzipBase64(await xdwWasmGz()))).instance.exports as unknown as XdwMod)();
     modPromise.catch(() => { modPromise = null; });
@@ -53,7 +53,7 @@ function xdwMod(): Promise<XdwMod> {
   return modPromise;
 }
 let queue: Promise<unknown> = Promise.resolve();
-function serial<T>(f: () => Promise<T>): Promise<T> {
+function serial<T>(f: () => Promise<T>): Promise<T> {   // f を前の文書が済んでから動かす (1 件ずつ)
   const p = queue.then(f, f);
   queue = p.catch(e => ignored('前の文書の失敗は、次の順番に持ち越さない (失敗は呼んだ側が受ける)', e));
   return p;
@@ -66,7 +66,7 @@ const bytesOut = (m: XdwMod) => { const p = m.out_ptr() >>> 0; return new Uint8A
 const errText = (m: XdwMod) => { const p = m.err_ptr() >>> 0; return new TextDecoder().decode(new Uint8Array(m.memory.buffer).slice(p, p + m.err_len())).slice(0, 160); };
 const jsonOut = (m: XdwMod) => JSON.parse(new TextDecoder().decode(bytesOut(m)));
 
-function failOf(st: number, why: string): Error {
+function failOf(st: number, why: string): Error {   // 部品の失敗の番号 st を、画面に出す誤りにする
   if (st === 2) return new UserError('この DocuWorks 文書は合言葉 (パスワード) か電子証明書で保護されていて、中身を読めません。DocuWorks でセキュリティを解除してから開いてください。');
   if (st === 3) return new UserError('この DocuWorks 文書は大きすぎるか壊れています (' + why + ')。');
   if (st === 4) return new FormatError('この DocuWorks 文書は対応していない作りです (' + why + ')。');

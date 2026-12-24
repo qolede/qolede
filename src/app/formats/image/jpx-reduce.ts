@@ -29,7 +29,7 @@ interface OjMod { J2KDecoder: new () => OjDecoder }
 
 const unpack = unpackGzipBase64;   // 【変更 0.1562】common/base64 の 1 つを使う (0.1561 まではここに同じ 1 行を持っていた)
 let modPromise: Promise<OjMod> | null = null;
-async function start(): Promise<OjMod> {
+async function start(): Promise<OjMod> {   // JPEG 2000 の部品 (OpenJPEG) を起こす
   const [g, bin] = await Promise.all([unpack(await ojGlueGz()), unpack(await ojWasmGz())]);
   const m = await importBundled(bundledDataUrl(bundled(new TextDecoder().decode(g))));
   return startEmscripten(m.default as (o: object) => Promise<OjMod>, bin, {   // 【変更 0.1151】起こせないときは失敗にする
@@ -38,7 +38,7 @@ async function start(): Promise<OjMod> {
     printErr: (s: string) => ignored('部品の知らせは出さない (失敗は例外で見る)', s),
   });
 }
-function mod() { if (!modPromise) { modPromise = start(); modPromise.catch(() => { modPromise = null; }); } return modPromise; }
+function mod() { if (!modPromise) { modPromise = start(); modPromise.catch(() => { modPromise = null; }); } return modPromise; }   // JPEG 2000 の部品 (初めてのときだけ起こす。失敗したら次に起こし直す)
 
 /** 段 level で復号したときの大きさ (OpenJPEG と同じく切り上げ。画像の原点は 0 として扱う) */
 export const sizeAt = (w: number, h: number, level: number) => ({ width: Math.ceil(w / 2 ** level), height: Math.ceil(h / 2 ** level) });

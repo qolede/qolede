@@ -51,7 +51,7 @@ function teText(k: KernelsExports, n: number): string {
 function opBytes(op: number, b: Uint8Array): string | null {
   return withTe((k, put) => { const n = k.te_op(op, put(b), b.length); return n < 0 ? null : teText(k, n); });
 }
-function opBytesNum(op: number, b: Uint8Array): number {
+function opBytesNum(op: number, b: Uint8Array): number {   // バイトを渡す小さな確かめ (te_op) の、数の答え
   return withTe((k, put) => k.te_op(op, put(b), b.length));
 }
 /** 文字列を渡す小さな確かめ */

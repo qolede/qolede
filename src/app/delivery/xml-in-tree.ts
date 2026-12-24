@@ -45,7 +45,7 @@ export const XmlInTree = {
 // 根の要素が分かっていて (root)、それがデータの XML (LandXML) なら、名前が管理ファイルの形 (LANDXML/LANDXML.XML など) でも管理ファイルにしない。
 // 管理ファイルとして読むには大きすぎた XML (root が '#large'。XML_META_MAX 超え) も管理ファイルにしない
 const DATA_XML_ROOTS = /^(landxml|#large)$/i;
-export function isTreeManagementXml(path: string, root?: string): boolean {
+export function isTreeManagementXml(path: string, root?: string): boolean {   // ツリーで管理ファイルとして扱う XML か (名前の形で見る。根の要素がデータの XML なら違う)
   const parts = String(path || '').split(/[\\/]/).filter(p => p !== '');
   const name = (parts.pop() || '').toUpperCase();
   if (!/\.XML$/.test(name)) return false;

@@ -8,7 +8,7 @@ import type { KernelsExports } from '../common/kernels';
 import { Point2D } from './model';
 
 let K: KernelsExports | null = null;
-function k(): KernelsExports {
+function k(): KernelsExports {   // この場で使い続ける部品 (初めてのときに起こす)
   K ??= openKernels();
   return K;
 }

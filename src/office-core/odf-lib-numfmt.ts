@@ -73,7 +73,7 @@ export function rewriteDataStyles(text: string, fixes: Map<string, string>): str
   return out + text.slice(last);
 }
 
-function unescapeXml(s: string) {
+function unescapeXml(s: string) {   // XML の 5 つの実体参照 (&lt; など) を字に戻す
   return s.replace(/&(lt|gt|quot|apos|amp);/g, (_m, e: string) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' } as Record<string, string>)[e]);
 }
 

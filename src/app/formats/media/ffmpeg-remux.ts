@@ -99,7 +99,7 @@ export class PosSink {
 
 // 部品 (wasi-libc) が呼ぶ WASI の関数の代わり。ファイル・環境変数は使わない。FFmpeg の知らせ (標準エラー) は捨てる
 const EBADF = 8;
-function wasiStubs(get: () => WebAssembly.Memory) {
+function wasiStubs(get: () => WebAssembly.Memory) {   // 部品に渡す WASI の関数の代わり (get は部品のメモリーを返す)
   const dv = () => new DataView(get().buffer);
   return {
     environ_sizes_get(cnt: number, size: number) { const d = dv(); d.setUint32(cnt, 0, true); d.setUint32(size, 0, true); return 0; },
@@ -221,7 +221,7 @@ export async function ffInstance(mod: WebAssembly.Module, read: ((pos: number, n
 
 /** 【追加 0.10772】入れ物と方式の名前 (FFmpeg の名前)。読めなければ null */
 export interface FfProbeInfo { format: string; v: string; w: number; h: number; a: string; ach: number; arate: number }
-export async function ffProbe(mod: WebAssembly.Module, size: number, read: (pos: number, n: number) => Uint8Array): Promise<FfProbeInfo | null> {
+export async function ffProbe(mod: WebAssembly.Module, size: number, read: (pos: number, n: number) => Uint8Array): Promise<FfProbeInfo | null> {   // 動画の中の流れの種類などを部品で調べる (読めなければ null)
   const ff = await ffInstance(mod, read, new PosSink(0));
   try {
     if (ff.x.qd_rx_open(size, 0) < 0) return null;

@@ -27,7 +27,7 @@ const RECORD_TABLE_MAX_ROWS = RECORD_TABLE_ROWS;   // 描画コスト対策。�
 
 // 【追加 0.332】型。一覧の 1 行 (f: ファイル、i: AppState.files の添字)
 interface RecRow { f: FileRec; i: number; }
-export function collectDescendantFiles(nodeId: string, out: RecRow[]): RecRow[] {
+export function collectDescendantFiles(nodeId: string, out: RecRow[]): RecRow[] {   // フォルダ nodeId の配下すべてのファイルを out に集める
   const kids = TreeMode.childIds.get(nodeId);
   if (!kids) return out;
   for (const id of kids) {
@@ -51,7 +51,7 @@ export function collectDescendantFiles(nodeId: string, out: RecRow[]): RecRow[] 
 // 【追加 0.1045】一覧の並べ替え (見出しを押す。もう一度で逆順、3 度目で元の順)。この閲覧の間だけ。印刷も同じ順にする (#8)
 //   col は列の名前 ('ファイル名' か管理項目の名前)。'' は元の順 (ツリーの順)。数を含む値は数の大きさで比べる
 const RecordSort = { col: '', dir: 1 as 1 | -1 };
-export function recordSortClick(col: string) {
+export function recordSortClick(col: string) {   // 列の見出しを押したときの並べ替え (昇順 → 降順 → 並べ替えなし)
   if (RecordSort.col !== col) { RecordSort.col = col; RecordSort.dir = 1; }
   else if (RecordSort.dir === 1) RecordSort.dir = -1;
   else RecordSort.col = '';
@@ -98,7 +98,7 @@ function recordNodeLabel(id: string) {
   // 要領のフォルダは「写真 <PHOTO>」のように出ているので、日本語名だけにする
   return String(t).replace(/\s+\(\d+\)$/, '').replace(/^(.*\S)\s*<[^<>]+>$/, '$1').trim();
 }
-export function recordListTitle(id: string) {
+export function recordListTitle(id: string) {   // 一覧表の題 (フォルダの名前に「一覧」を付ける。英字だけの名前は表にあれば日本語にする)
   if (id === 'root') return '電子成果品一覧';
   let base = recordNodeLabel(id);
   if (/^[\x21-\x7e]+$/.test(base) && RECORD_SPEC_JA[base.toUpperCase()]) base = RECORD_SPEC_JA[base.toUpperCase()];

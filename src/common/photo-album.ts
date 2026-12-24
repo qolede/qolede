@@ -218,7 +218,7 @@ export function albumRefPages(nRefs: number, rowsPerPage: number): AlbumPage[] {
 export function albumEditText(lines: AlbumLine[]): string {
   return lines.filter(l => l.k !== 'No.').map(l => (l.k ? l.k + ': ' : '') + l.v).join('\n');
 }
-export function albumEditLines(no: number, text: string): AlbumLine[] {
+export function albumEditLines(no: number, text: string): AlbumLine[] {   // 書き直した説明の文字を写真帳の行にする (「項目: 値」の形は分け、頭に No. を足す)
   const out: AlbumLine[] = [{ k: 'No.', v: String(no) }];
   for (const raw of String(text || '').split(/\r?\n/)) {
     const t = raw.trim();

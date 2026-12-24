@@ -325,7 +325,7 @@ const CODE_MEANINGS: Record<string, Record<string, string>> = {
   '代表写真': { '0': '代表写真でない', '1': '代表写真' },
   '提出頻度写真': { '0': '提出頻度写真でない', '1': '提出頻度写真' }
 };
-export function codeMeaning(tag: string, value: string): string {
+export function codeMeaning(tag: string, value: string): string {   // 管理項目のコードの意味 (試験コード・コード表・境界座標の度分秒。分からなければ空)
   if (tag === '試験コード') return soilTestName(value);   // 【追加 0.1192】地質の GRNDTST.XML (要領 R8.2 の表 4-2〜4-6)
   const t = CODE_MEANINGS[tag];
   if (t) return t[value.trim()] || '';
@@ -334,7 +334,7 @@ export function codeMeaning(tag: string, value: string): string {
   if (m && Number(m[3]) < 60 && Number(m[4]) < 60) return m[1] + Number(m[2]) + '°' + m[3] + '′' + m[4] + '″';
   return '';
 }
-function codeNote(tag: string, value: string): string {
+function codeNote(tag: string, value: string): string {   // コードの意味を括弧つきの HTML にする (無ければ空)
   const c = codeMeaning(tag, value);
   return c ? ' <span class="attr-code">(' + escapeHtml(c) + ')</span>' : '';
 }
@@ -385,7 +385,7 @@ export function folderItemsHtml(folderName: string, items: RecordItem[]) {
 // 【追加 0.1048】成果品の合計の大きさ (【変更 0.2011】sizeText は common/size-text に移した) と、1 枚に収まる媒体 (使う人の目で通しで使った確認_1011 の #16)。受注者が納める媒体を選ぶときの目安
 //   容量は書き込める大きさの公称 (CD-R 700 MB = 737,280,000 バイト、DVD-R 4.7 GB = 4,707,319,808 バイト、BD-R 25 GB = 25,025,314,816 バイト)
 export const MEDIA: [string, number][] = [['CD-R (700 MB)', 737280000], ['DVD-R (4.7 GB)', 4707319808], ['BD-R (25 GB)', 25025314816], ['BD-R DL (50 GB)', 50050629632]];
-export function sizeSummaryHtml(total: number, n: number): string {
+export function sizeSummaryHtml(total: number, n: number): string {   // 合計の大きさ・件数と、1 枚に収まる媒体を HTML にする
   const fit = MEDIA.find(([, cap]) => total <= cap);
   return '<div class="attr-row"><span class="attr-tag">合計の大きさ</span> ' + escapeHtml(sizeText(total)) + ' (' + n.toLocaleString('ja-JP') + ' ファイル、' + total.toLocaleString('ja-JP') + ' バイト)</div>' +
     '<div class="attr-row"><span class="attr-tag">収まる媒体</span> ' + escapeHtml(fit ? fit[0] + ' 1 枚' : '1 枚に収まりません (分けて納めるか、発注者と協議)') + '</div>';

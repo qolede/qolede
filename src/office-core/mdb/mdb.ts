@@ -79,7 +79,7 @@ const XFS: XlXf[] = [
   { font: font(true), fill: 'FFE8E8E8', border: null, align: null, fmt: '@' },
 ];
 
-function emptySheet(): XlSheet {
+function emptySheet(): XlSheet {   // 中身の無いシート
   return { rows: new Map(), cols: [], merges: [], links: new Map(), drawings: [], freeze: null,
     showGrid: true, showZeros: true, defRowHt: null, defColW: null, baseColW: 8, zeroHeight: false };
 }

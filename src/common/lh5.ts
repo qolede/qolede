@@ -16,7 +16,7 @@ const REASONS = ['途中で終わっている', '符号の長さ', '符号表が
   '符号の長さの表の数', '0 の並び', '文字の表の数', '空の塊', '展開済みより前を指している', '長さを越える', '塊の残り', '本文が余る', '最後の詰め物'];
 const why = (st: number) => REASONS[st - 1] ?? ('番号 ' + st);
 
-export function crc16(b: Uint8Array): number {
+export function crc16(b: Uint8Array): number {   // LZH の CRC-16
   return withKernels((k, put) => { const d = put(b); return k.crc16(d.ptr, d.len) >>> 0; });
 }
 // -lh5- の本体 (data) を size バイトに展開する

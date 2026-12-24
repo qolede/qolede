@@ -72,7 +72,7 @@ const TYPE_NAME: Record<string, [string, string]> = {
 };
 // IFC の型の英語の名前・日本語の名前 (知らない型はそのまま・空)
 export function ifcTypeName(type: string) { const t = TYPE_NAME[type]; return t ? t[0] : type; }
-export function ifcTypeJp(type: string) { const t = TYPE_NAME[type]; return t ? t[1] : ''; }
+export function ifcTypeJp(type: string) { const t = TYPE_NAME[type]; return t ? t[1] : ''; }   // IFC の型の日本語名 (表に無ければ空)
 
 const SPATIAL = /^IFC(SITE|BUILDING|BUILDINGSTOREY|SPACE|FACILITY|FACILITYPART|BRIDGE|BRIDGEPART|ROAD|ROADPART|RAILWAY|RAILWAYPART|MARINEFACILITY|MARINEPART|SPATIALZONE|EXTERNALSPATIALELEMENT)$/;
 // 【変更 0.769】SI 接頭辞は IfcSIPrefix の 16 個すべて。0.766 までは 8 個だけで、HECTO・PICO などは接頭辞を落とし、数を保ったまま単位を変えた
@@ -413,9 +413,9 @@ export class IfcModel {
   }
 }
 
-function refOf(v: unknown): number | null { return v && typeof v === 'object' && 'ref' in v ? (v as { ref: number }).ref : null; }
-function isEnum(v: unknown): string { return v && typeof v === 'object' && 'en' in v ? (v as { en: string }).en : ''; }
-export function ifcValueText(v: unknown): string {
+function refOf(v: unknown): number | null { return v && typeof v === 'object' && 'ref' in v ? (v as { ref: number }).ref : null; }   // 値がほかの実体への参照なら、その番号 (そうでなければ null)
+function isEnum(v: unknown): string { return v && typeof v === 'object' && 'en' in v ? (v as { en: string }).en : ''; }   // 値が列挙なら、その名前 (そうでなければ空)
+export function ifcValueText(v: unknown): string {   // IFC の値を画面に出す文字にする
   if (v === null || v === undefined) return '';
   if (typeof v === 'string') return v;
   if (typeof v === 'number') return String(Number(v.toPrecision(12)));

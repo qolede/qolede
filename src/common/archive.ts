@@ -85,7 +85,7 @@ function dosTime(y: number, mo: number, da: number, h: number, mi: number, s: nu
   return Number.isFinite(ms) ? ms : undefined;
 }
 
-async function readAll(blob: Blob, what: string): Promise<Uint8Array> {
+async function readAll(blob: Blob, what: string): Promise<Uint8Array> {   // 書庫を丸ごと読む (上限より大きければ失敗にする)
   if (blob.size > ARCHIVE_READ_BYTES) throw new UserError(what + 'が大きすぎるため開けません (上限 ' + mbText(ARCHIVE_READ_BYTES) + ')。');
   return new Uint8Array(await blob.arrayBuffer());
 }
@@ -335,8 +335,8 @@ async function expandLimited(blob: Blob, fmt: 'gzip' | 'deflate', limit: number,
 // 【追加 0.964】tar.gz・LZH は目次を作るのに全体を読む (tar.gz は全部を展開する) ので、最後の 1 つを覚えて、行を選び直したときと
 // 「広げる」で使い回す。0.963 は行を選ぶたびに全体を展開し直した (1 GB まで。0.963 のレビュー A-7)。広げ終えたら、別の成果品を開いたら忘れる
 let lastList: { blob: Blob; kind: string; p: Promise<ArchiveList> } | null = null;
-export function forgetArchiveList() { lastList = null; }
-export async function listArchive(blob: Blob & { name?: string }, kind: Exclude<ArchiveKind, 'zip'>): Promise<ArchiveList> {
+export function forgetArchiveList() { lastList = null; }   // 覚えている書庫の一覧を捨てる
+export async function listArchive(blob: Blob & { name?: string }, kind: Exclude<ArchiveKind, 'zip'>): Promise<ArchiveList> {   // 書庫の中身の一覧を返す (まとめて読む形式は、直前と同じ書庫なら前の結果を使う)
   if (kind !== 'tgz' && kind !== 'lzh' && kind !== '7z' && kind !== 'rar' && kind !== 'iso') return listArchiveNow(blob, kind);
   if (lastList && lastList.blob === blob && lastList.kind === kind) return lastList.p;
   const ent = { blob, kind, p: listArchiveNow(blob, kind) };
@@ -416,7 +416,7 @@ export async function sevenzHeads(blob: Blob, small: number): Promise<{ name: st
  *  記録されていない所 (UDF の割り付けたが書いていない範囲) の大きなファイルや、大きさの壊れたイメージで、数 GB の配列を取ろうとして
  *  タブのメモリーが尽きた (誤り・安定性のレビュー 8 巡目 1 回目の S1。壊したイメージで見つけた) */
 let zeroChunk: Blob | null = null;
-function zeroBlob(len: number): Blob {
+function zeroBlob(len: number): Blob {   // len バイトの 0 の Blob
   const C = 1 << 20;
   if (len <= C) return new Blob([new Uint8Array(len)]);
   const z = (zeroChunk ??= new Blob([new Uint8Array(C)]));

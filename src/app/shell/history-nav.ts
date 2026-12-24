@@ -32,20 +32,20 @@ export function parentFolderId(id: string): string | null {
   return i > 0 ? id.slice(0, i) : 'root';
 }
 
-export function goToId(id: string) {
+export function goToId(id: string) {   // ファイル・フォルダの id のものを開く (無ければ何もしない)
   if (!id) return;
   const idx = AppState.fileIdMap.get(id) ?? -1;
   if (idx >= 0) showPreview(idx);
 }
 
-export function goUp() {
+export function goUp() {   // 今のファイルの親フォルダへ移る
   const f = AppState.files[AppState.currentIndex];
   if (!f) return;
   const pid = parentFolderId(f.id);
   if (pid) goToId(pid);
 }
 
-export function goRoot() { goToId('root'); }
+export function goRoot() { goToId('root'); }   // いちばん上のフォルダへ移る
 
 // 【変更 0.137】◀ ▶ の帯を淡くするかどうかも、移動先と同じ基準で決める。
 // ここだけ AppState.files 順のままだと、押しても動かない帯が
@@ -58,7 +58,7 @@ export function hasPrevFile() {
   return AppState.currentIndex - 1 >= 0;
 }
 
-export function hasNextFile() {
+export function hasNextFile() {   // 次のファイルがあるか (移動の範囲の指定 → ツリーの並び → 読み込みの順で見る)
   const sc = NavScope.neighbor(1);   // 【追加 0.202】
   if (sc !== undefined) return sc >= 0;
   const t = treeNeighborIndex(1);

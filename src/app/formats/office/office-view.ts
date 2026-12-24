@@ -50,7 +50,7 @@ export interface OfficeInfo {
 const A4_RATIO = 297 / 210;
 /** 【追加 0.5451】縦のスクロールバーの幅 (重ねて出す画面では 0)。1 度だけ測る */
 let sbWidth = -1;
-function scrollbarWidth(): number {
+function scrollbarWidth(): number {   // スクロールバーの幅 px (1 度だけ測る)
   if (sbWidth >= 0) return sbWidth;
   const d = document.createElement('div');
   d.style.cssText = 'position:absolute;top:-9999px;width:100px;height:100px;overflow:scroll;visibility:hidden';
@@ -777,7 +777,7 @@ export function libFormatError(e: unknown): Error | null {
   if (/not an Office Open XML document|not an OOXML \(ZIP\) document/i.test(m)) return new FormatError('Office Open XML の文書の作りになっていません', { cause: e });
   return null;
 }
-export async function zipBrokenError(buf: ArrayBuffer): Promise<Error | null> {
+export async function zipBrokenError(buf: ArrayBuffer): Promise<Error | null> {   // ZIP の中身を順に解いてみて、壊れていればその誤りを返す (壊れていなければ null)
   try {
     for (const en of ZipReader.listEntries(buf)) if (!en.encrypted && en.uSize <= OFFICE_PART_BYTES) await ZipReader.extract(buf, en, 0, OFFICE_PART_BYTES);
   } catch (e) { return errorKind(e) === 'format' ? e as Error : null; }

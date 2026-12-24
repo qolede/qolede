@@ -25,11 +25,11 @@ interface DocJs {
 }
 const unpack = unpackGzipBase64;   // 【変更 0.1562】common/base64 の 1 つを使う (0.1561 まではここに同じ 1 行を持っていた)
 let modPromise: Promise<DocJs> | null = null;
-async function startDocJs(): Promise<DocJs> {
+async function startDocJs(): Promise<DocJs> {   // .doc の予備の読み取り (同梱の JS) を読み込む
   const g = await unpack(await docGz());
   return await importBundled(bundledDataUrl(bundled(new TextDecoder().decode(g)))) as DocJs;
 }
-function docJs() { if (!modPromise) { modPromise = startDocJs(); modPromise.catch(() => { modPromise = null; }); } return modPromise; }
+function docJs() { if (!modPromise) { modPromise = startDocJs(); modPromise.catch(() => { modPromise = null; }); } return modPromise; }   // .doc の予備の読み取り (初めてのときだけ読み込む。失敗したら次に読み直す)
 
 /** iframe の中の CSP。外への読み込みをすべて止め、画像・書体は data: だけ、CSS は中に書いたものだけ */
 export const DOC_FRAME_CSP = "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'";

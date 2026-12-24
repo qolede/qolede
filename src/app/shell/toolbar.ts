@@ -176,7 +176,7 @@ export const tooltip = pageEl('custom-tooltip');
 // 【変更 0.903】開くときにフォーカスを「×」へ移し、閉じるときに元の所へ戻す (信憑性確認の一覧と同じ。0.877 のレビューの K2)。
 // 0.902 まではフォーカスが幕の裏に残り、Tab を押すと見えない所 (裏のパンくずなど) に止まった
 let helpBackFocus: HTMLElement | null = null;
-export function helpIsOpen() {
+export function helpIsOpen() {   // 使い方の窓が開いているか
   const el = document.getElementById('overlay-help');
   return !!el && el.style.display === 'flex';
 }

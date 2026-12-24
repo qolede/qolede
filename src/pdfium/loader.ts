@@ -62,12 +62,12 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
   //   WASM のメモリーが IDLE_BYTES を超えていれば、Worker を止める。次に PDF を開くとき起こし直す。
   const IDLE_MS = 30000, IDLE_BYTES = PDFIUM_IDLE_BYTES;
   let lastUse = 0, idleTimer: ReturnType<typeof setTimeout> | null = null, opening = 0;
-  function touch() {
+  function touch() {   // 使った時刻を控え、休ませるかを見るタイマーが無ければ掛ける
     lastUse = Date.now();
     if (!idleTimer) idleTimer = setTimeout(idleCheck, IDLE_MS);
   }
-  function isIdle() { return !!worker && pending.size === 0 && liveDocs.size === 0 && opening === 0; }
-  async function idleCheck() {
+  function isIdle() { return !!worker && pending.size === 0 && liveDocs.size === 0 && opening === 0; }   // Worker は動いているが、返事待ちも開いている文書も無いか
+  async function idleCheck() {   // しばらく使っておらず WASM のメモリーが大きければ、Worker を止める
     idleTimer = null;
     if (!isIdle()) return;   // 文書を閉じたとき・頼みごとが済んだときに、また見る
     const wait = lastUse + IDLE_MS - Date.now();
@@ -99,17 +99,17 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     fullKeyCache.set(buf, k);
     return k;
   }
-  function markHung(key: string | null, data: ArrayBuffer | null) {
+  function markHung(key: string | null, data: ArrayBuffer | null) {   // 止まった PDF として控える (部分の目印 key の下に、中身全体の目印を足す)
     if (!key || !data) return;
     let set = hungKeys.get(key);
     if (!set) hungKeys.set(key, set = new Set());
     set.add(fullKey(data));
   }
-  function isHung(key: string | null, data: ArrayBuffer | null) {
+  function isHung(key: string | null, data: ArrayBuffer | null) {   // 前に止まった PDF と同じ中身か (部分の目印が合うときだけ、中身全体の目印で確かめる)
     const set = key && hungKeys.get(key);
     return !!(set && data && set.has(fullKey(data)));
   }
-  function pdfKey(buf: ArrayBuffer) {
+  function pdfKey(buf: ArrayBuffer) {   // 部分の目印 (大きさと、先頭・末尾 64 KB の FNV-1a)
     const u8 = new Uint8Array(buf);
     let h = 0x811c9dc5;
     const mix = (a: number, b: number) => { for (let i = a; i < b; i++) { h ^= u8[i]; h = Math.imul(h, 0x01000193) >>> 0; } };
@@ -117,12 +117,12 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     mix(Math.max(65536, u8.length - 65536), u8.length);
     return u8.length + ':' + h.toString(16);
   }
-  function hungError(message?: string) {
+  function hungError(message?: string) {   // 描画が止まって中断したときの誤り (name は PdfEngineHung)
     const e = new Error(message || 'PDF の描画が' + (HANG_MS / 1000) + '秒以上止まったので中断し、描画エンジンを起動し直しました。');
     e.name = 'PdfEngineHung';
     return e;
   }
-  function watch() {
+  function watch() {   // 返事待ちがある間、2 秒ごとに見て、返事が長く途絶えていたら止まったとみなす (hang)
     if (watchTimer) return;
     watchTimer = setInterval(() => {
       if (!worker || pending.size === 0) { clearInterval(watchTimer); watchTimer = null; return; }
@@ -259,7 +259,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     }
   }
 
-  function cancelled() {
+  function cancelled() {   // 描画を取り消したときの誤り (name は RenderingCancelledException)
     const e = new Error('描画を取り消しました。');
     e.name = 'RenderingCancelledException';
     return e;
@@ -286,7 +286,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     if (el) el.textContent = '';
     return parts;
   }
-  function reset(error: Error) {
+  function reset(error: Error) {   // Worker を止めて初めの状態に戻し、返事待ちをすべて error で失敗にする
     if (worker) { try { worker.terminate(); } catch {} }
     worker = null;
     ready = null;
@@ -310,7 +310,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     });
     return { id, promise, box };
   }
-  function resend(q: PdfReq, args: Record<string, any>) {
+  function resend(q: PdfReq, args: Record<string, any>) {   // 返事待ちだった頼みごと q を、新しい番号で今の Worker に送り直す
     if (!worker) { q.reject(new Error('PDF の描画エンジンが動いていません。')); return; }
     const id = ++seq;
     if (q.box) q.box.id = id;   // 【追加 0.3541】取り消しが新しい番号へ届くように

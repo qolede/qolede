@@ -41,7 +41,7 @@ const WEEK_JA = ['日', '月', '火', '水', '木', '金', '土'];
 /** 元号 (始まりの日の新しい順) */
 const ERAS: Array<[string, number, number, number]> = [['令和', 2019, 5, 1], ['平成', 1989, 1, 8], ['昭和', 1926, 12, 25], ['大正', 1912, 7, 30], ['明治', 1868, 1, 25]];
 
-export function jwwEra(d: Date): { name: string; year: number } | null {
+export function jwwEra(d: Date): { name: string; year: number } | null {   // 日付の元号の名前と年 (表より前の日付は null)
   for (const [name, y, m, day] of ERAS) {
     if (d.getTime() >= new Date(y, m - 1, day).getTime()) return { name, year: d.getFullYear() - y + 1 };
   }
@@ -59,7 +59,7 @@ function cutBytes(s: string, n: number) {
   return out;
 }
 
-function pad(prefix: string, v: number) {
+function pad(prefix: string, v: number) {   // 1 桁の数の空きを、印 prefix に合わせて埋める (&・_ は前に空白、=・% は前に 0、ほかは後ろに空白)
   if (v >= 10 || v < 0) return String(v);
   if (prefix === '&' || prefix === '_') return ' ' + v;
   if (prefix === '=' || prefix === '%') return '0' + v;

@@ -409,7 +409,7 @@ if (new URLSearchParams(location.search).has('test')) {
 // 【追加 0.3361】落とした物を drop の処理の中ですぐ取り出した形。起動画面へのドロップと、本体が動き出す前のドロップ
 // (src/scripts/landing.ts が受け止めて window.QdEarlyFolder.drop に置く。takeEarlyClicks) で共通
 type Dropped = NonNullable<NonNullable<Window['QdEarlyFolder']>['drop']>;
-function dropOf(e: DragEvent): Dropped {
+function dropOf(e: DragEvent): Dropped {   // 落とした物の数・入り口・ファイル・扱い口を受け取る (drop の処理の中で呼ぶ)
   const items = Array.from((e.dataTransfer && e.dataTransfer.items) || []).filter(it => it.kind === 'file');
   const it: any = items.length === 1 ? items[0] : null;
   return {

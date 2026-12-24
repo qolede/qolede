@@ -44,7 +44,7 @@ function withText<T>(k: KernelsExports, s: string, f: (p: number, n: number) => 
   new Uint8Array(k.memory.buffer, p, b.length).set(b);
   try { return f(p, b.length / 2); } finally { k.free8(p, b.length); }
 }
-function idOf(k: KernelsExports, code: string): number {
+function idOf(k: KernelsExports, code: string): number {   // 表示形式の文字を部品で組み立てた番号 (同じ文字は 1 度だけ)
   let id = ids.get(code);
   if (id === undefined) { id = withText(k, code, (p, n) => k.numfmt_compile(p, n)); ids.set(code, id); }
   return id;
@@ -57,12 +57,12 @@ function textOf(k: KernelsExports, r: number): string {
 /** 部品の色の番号 (XL_INDEXED の位置 + 1、0 は色なし) */
 const colorOf = (r: number) => { const c = r & 127; return c > 0 ? XL_INDEXED[c - 1] ?? null : null; };
 
-function codeFor(id: number, custom: Map<number, string> | null | undefined) {
+function codeFor(id: number, custom: Map<number, string> | null | undefined) {   // 表示形式の番号の文字 (ブックの指定 → 組み込みの表 → General)
   const own = custom ? custom.get(id) : undefined;
   if (own !== undefined) return own;
   return BUILTIN[id] !== undefined ? BUILTIN[id] : 'General';
 }
-function isDateCode(code: string) {
+function isDateCode(code: string) {   // 日付・時刻の表示形式か
   return run(k => k.numfmt_is_date(idOf(k, code || 'General')) === 1);
 }
 // General: 列の幅に収まる範囲で、有効桁 15 桁まで

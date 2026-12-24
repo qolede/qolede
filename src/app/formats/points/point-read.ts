@@ -362,7 +362,7 @@ function laszipVlr(head: ArrayBuffer, h: LasHeader): Uint8Array {
 // 【追加 0.515】点のレコードを一度に置くバイト列の上限。点数もレコード長もファイルの値なので、積を確かめてから確保する。
 // 上限 500 万点でも、1 点 200 バイトまでは収まる (レコード長そのものは追加の項目があるので絞らない)
 const LAS_BLOCK_MAX_BYTES = LAS_BLOCK_BYTES;
-function lasBlockBytes(n: number, recLen: number): number {
+function lasBlockBytes(n: number, recLen: number): number {   // 点 n 個分のバイト数 (上限を超えたら失敗にする)
   const bytes = n * recLen;
   if (bytes > LAS_BLOCK_MAX_BYTES) throw new UserError('点のレコードが大きすぎます (' + n.toLocaleString('ja-JP') + ' 点 × ' + recLen.toLocaleString('ja-JP') + ' バイト)');
   return bytes;
@@ -554,7 +554,7 @@ export function splitQuoted(l: string, d: string): string[] {
   out.push(cur);
   return out;
 }
-function detectDelim(line: string): string | RegExp {
+function detectDelim(line: string): string | RegExp {   // 行の区切りを決める (タブ → コンマ → セミコロン → 空白の順)
   if (line.includes('\t')) return '\t';
   if (line.includes(',')) return ',';
   if (line.includes(';')) return ';';
@@ -783,7 +783,7 @@ const PLY_COUNT: Record<number, (dv: DataView, little: boolean) => number> = {
   [T.i8]: dv => dv.getInt8(0), [T.u8]: dv => dv.getUint8(0), [T.i16]: (dv, l) => dv.getInt16(0, l), [T.u16]: (dv, l) => dv.getUint16(0, l),
   [T.i32]: (dv, l) => dv.getInt32(0, l), [T.u32]: (dv, l) => dv.getUint32(0, l), [T.f32]: (dv, l) => dv.getFloat32(0, l), [T.f64]: (dv, l) => dv.getFloat64(0, l)
 };
-async function plySkipBinary(file: File, at: number, elems: PlySkip[], little: boolean): Promise<number | null> {
+async function plySkipBinary(file: File, at: number, elems: PlySkip[], little: boolean): Promise<number | null> {   // 要素 elems を飛ばした後の位置を返す (途中でファイルが終われば null)
   for (const el of elems) {
     if (el.err) throw new UserError(el.err);
     if (el.size !== undefined) { at += el.n * el.size; continue; }

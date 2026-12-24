@@ -422,7 +422,7 @@ function odpDoc(format: string, model: OdpModel, destroy: () => void) {
     }
   };
 }
-function odtDoc(format: string, model: OdtDoc, urls: OfficeUrls, destroy: () => void) {
+function odtDoc(format: string, model: OdtDoc, urls: OfficeUrls, destroy: () => void) {   // ODT の文書の型から、画面に描く文書を作る
   return docModelDoc(format, model, model.info, { stats: model.stats }, urls, destroy);   // 【変更 0.1693】
 }
 /** 【追加 0.1693】DOC・RTF・ODT の文書の型 (DocModel) を renderDoc で描く文書。0.1692 までは .doc・RTF・ODT に同じ 8 行の写しがあった
@@ -466,7 +466,7 @@ interface CsvCells {
   rowLens: Float64Array; widths: Float64Array; cut: boolean; unclosed: number; delim: string;
 }
 const csvEnc = new TextEncoder();
-function csvCells(text: string, delim: string | null, skipBom: boolean, maxCells: number, info: boolean): CsvCells {
+function csvCells(text: string, delim: string | null, skipBom: boolean, maxCells: number, info: boolean): CsvCells {   // CSV・TSV の文字を部品 (csv_parse) で区切り、欄の位置と行ごとの欄の数などを返す (delim が null なら区切りを当てる)
   return withKernels((k) => {
     const cap = Math.max(1, text.length * 3);
     const ptr = k.alloc8(cap) >>> 0;
@@ -487,7 +487,7 @@ function csvValue(text: string, cells: Int32Array, c: number) {
   const inner = cells[c + 3] & 4 ? text.slice(s + 1, ie).replaceAll('""', '"') : text.slice(s + 1, ie);
   return ie + 1 < e ? inner + text.slice(ie + 1, e) : inner;
 }
-export function parseDelimited(text: string, delim: string, maxCells: number) {
+export function parseDelimited(text: string, delim: string, maxCells: number) {   // 区切り文字 delim の表を、maxCells 個のセルまで行の並びにする
   // 縮小画像のようにセルが少しで足りるときは、頭の方だけを渡す (上限で止まり、閉じない引用も無ければ、全部を渡したときと同じ。
   //   そうでなければ 4 倍にして渡し直す)。25 MB の CSV の 4,000 セルのために全部を UTF-8 にしない
   let end = Math.min(text.length, Math.max(65536, maxCells * 16));
@@ -499,7 +499,7 @@ export function parseDelimited(text: string, delim: string, maxCells: number) {
     end = Math.min(text.length, end * 4);
   }
 }
-function csvRows(text: string, { cells, rowLens, cut, unclosed }: CsvCells) {
+function csvRows(text: string, { cells, rowLens, cut, unclosed }: CsvCells) {   // csvCells の返した位置で文字を切り出し、行の並びにする
   const rows: string[][] = new Array(rowLens.length);
   let c = 0;
   for (let ri = 0; ri < rowLens.length; ri++) {

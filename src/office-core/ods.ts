@@ -212,7 +212,7 @@ export async function odfKindOfZip(z: OfficeZip): Promise<string | null> {
   }
   return odfKindOfMime(mt);
 }
-export function odfKindOfMime(mt: string | null | undefined): string | null {
+export function odfKindOfMime(mt: string | null | undefined): string | null {   // ODF の MIME の種類を ods・odt・odp などの短い名前にする (ODF でなければ null)
   const m = /^application\/vnd\.oasis\.opendocument\.([a-z]+(?:-master)?)(-template)?/.exec((mt || '').trim());
   if (!m) return null;
   return ({ spreadsheet: 'ods', text: 'odt', presentation: 'odp', graphics: 'odg', formula: 'odf', chart: 'odc', image: 'odi', 'text-master': 'odm', database: 'odb' } as Record<string, string>)[m[1]] || 'odf';   // 【変更 0.824】image・text-master・database

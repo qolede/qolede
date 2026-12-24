@@ -45,20 +45,20 @@ export function runBundledScript(src: BundledSource): unknown {
     delete g.QdBundledResult;
   }
 }
-export function bundledBlobUrl(src: BundledSource): BundledUrl {
+export function bundledBlobUrl(src: BundledSource): BundledUrl {   // 同梱のコードを blob: URL にする
   return URL.createObjectURL(new Blob([src], { type: 'text/javascript' })) as BundledUrl;
 }
-export function bundledDataUrl(src: BundledSource): BundledUrl {
+export function bundledDataUrl(src: BundledSource): BundledUrl {   // 同梱のコードを data: URL にする
   return ('data:text/javascript;charset=utf-8,' + encodeURIComponent(src)) as BundledUrl;
 }
 /** 同梱の wasm の base64 を data: URL にする */
 export function bundledWasmUrl(b64: BundledSource): BundledUrl {
   return ('data:application/wasm;base64,' + b64) as BundledUrl;
 }
-export function importBundled(url: BundledUrl): Promise<any> {
+export function importBundled(url: BundledUrl): Promise<any> {   // 同梱のコードの URL をモジュールとして読み込む
   return import(/* @vite-ignore */ url);
 }
-export function startBundledWorker(url: BundledUrl, name: string): Worker {
+export function startBundledWorker(url: BundledUrl, name: string): Worker {   // 同梱のコードの URL から Worker を起こす
   return new Worker(url, { name });
 }
 

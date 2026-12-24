@@ -93,7 +93,7 @@ const DBF_ROWS_I32 = 1 << 20;
 const DBF_HEAD = 16, DBF_FIELD = 10;
 /** 【追加 0.9431】部品に渡す項目の並び (項目ごとに i32 が 5 つ: 型の番号・行の中の場所・長さ・値なしのビット・長さのビット)。Dbf.head が作る */
 const dbfDesc = new WeakMap<DbfHead, Uint8Array>();
-function descOf(h: DbfHead): Uint8Array {
+function descOf(h: DbfHead): Uint8Array {   // Dbf.head が覚えた項目の定義を引く
   const d = dbfDesc.get(h);
   if (!d) throw new Error('Dbf.head で読んだヘッダーではありません');
   return d;
@@ -245,7 +245,7 @@ export function windingOf(pts: { x: number; y: number }[], x: number, y: number)
  */
 interface PickGeom { k: KernelsExports; g: Placed; gn: number; layers: string[]; vis: Placed }
 const pickGeoms = new WeakMap<object, PickGeom>();
-function pickGeomOf(st: { byRec: Map<number, CadEntity[]> }): PickGeom {
+function pickGeomOf(st: { byRec: Map<number, CadEntity[]> }): PickGeom {   // 選ぶための図形の並びを部品に置く (図面ごとに 1 度だけ)
   let pg = pickGeoms.get(st);
   if (pg) return pg;
   const layers: string[] = [], layerNo = new Map<string, number>();

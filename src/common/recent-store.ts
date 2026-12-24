@@ -79,7 +79,7 @@ function db(): Promise<IDBDatabase> {
   }
   return dbP;
 }
-function tx<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
+function tx<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {   // IndexedDB の 1 回の取引で f を行い、終わったら結果を返す
   return db().then(d => new Promise<T | undefined>((res, rej) => {
     const t = d.transaction(STORE, mode);
     const r = f(t.objectStore(STORE));
@@ -92,7 +92,7 @@ function tx<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>
 // 【追加 0.938】書き換え (読む → 決める → 書く) を 1 つずつ順に行う (936-02)。0.937 までは並んだ追加が同じ古い一覧を読み、上限を超えたり、
 // 「履歴を消す」と重なった失効の印が消した行を作り直したりした。同じタブの中は約束の鎖で、タブどうしは Web Locks (あれば) で順番にする
 let chain: Promise<unknown> = Promise.resolve();
-function serial<T>(f: () => Promise<T>): Promise<T> {
+function serial<T>(f: () => Promise<T>): Promise<T> {   // f を前の書き換えが済んでから行う (タブどうしは Web Locks で順番にする)
   const run = (): Promise<T> => {
     const locks: any = globalThis.navigator && globalThis.navigator.locks;   // 【変更 0.1564】as any を外した
     return locks && typeof locks.request === 'function' ? locks.request(DB_NAME, () => f()) : f();

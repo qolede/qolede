@@ -21,7 +21,7 @@ interface DracoExports {
 }
 
 let modPromise: Promise<WebAssembly.Module> | null = null;
-function dracoModule(): Promise<WebAssembly.Module> {
+function dracoModule(): Promise<WebAssembly.Module> {   // Draco の部品を組み立てたもの (1 度だけ。失敗したら次に組み立て直す)
   if (!modPromise) {
     modPromise = (async () => WebAssembly.compile(await unpackGzipBase64(dracoWasmGz)))();
     modPromise.catch(() => { modPromise = null; });   // 起こせなかったときは覚えず、次の形で起こし直す
@@ -30,7 +30,7 @@ function dracoModule(): Promise<WebAssembly.Module> {
 }
 /** 部品 (インスタンス) は使い回す。部品の中で止まった (trap) ときは捨てて、次は起こし直す */
 let inst: DracoExports | null = null;
-async function dracoInstance(): Promise<DracoExports> {
+async function dracoInstance(): Promise<DracoExports> {   // Draco の部品 (初めてのときだけ起こす)
   inst ??= (await WebAssembly.instantiate(await dracoModule(), {})).exports as unknown as DracoExports;
   return inst;
 }
