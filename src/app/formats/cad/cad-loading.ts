@@ -11,7 +11,7 @@ const SHOW_AFTER_MS = 400;
 /** 全体の割合: ファイルを読む所 0〜0.3、図形を読み取る所 0.3〜1 */
 const READ_SHARE = 0.3;
 
-export interface CadLoadingHandle {
+export interface CadLoadingHandle {   // 図面を読む間の表示を動かす取っ手
   progress: CadProgress;
   /** 終わった (成功・失敗とも)。表示を外す */
   done(): void;

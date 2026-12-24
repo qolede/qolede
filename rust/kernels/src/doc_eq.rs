@@ -31,7 +31,7 @@ fn word_at(s: &[u16], w: &str) -> Option<usize> {
 /// (0.9836 までの TypeScript は再帰で読んだので、入れ子が千数百〜七千ほどより深いと RangeError で文書を読めなかった)
 enum Node { T(Vec<u16>), F { name: u16, opts: Vec<Vec<u16>>, args: Vec<Vec<usize>> } }
 
-enum Fr { Seq { in_arg: bool, out: Vec<usize>, text: Vec<u16> }, Func { name: u16, opts: Vec<Vec<u16>>, args: Vec<Vec<usize>> } }
+enum Fr { Seq { in_arg: bool, out: Vec<usize>, text: Vec<u16> }, Func { name: u16, opts: Vec<Vec<u16>>, args: Vec<Vec<usize>> } }   // 読みかけの入れ子 1 段 (Seq は並び、Func は関数の選びと引数)
 
 /// 並び (引数の中なら , か ) で終わる) と \ で始まる関数 (\o・\s・\f など 1 文字の名前。その選びと引数) を読む
 fn parse(s: &[u16], nodes: &mut Vec<Node>) -> Vec<usize> {
@@ -136,7 +136,7 @@ fn parse(s: &[u16], nodes: &mut Vec<Node>) -> Vec<usize> {
     }
 }
 
-enum Act<'a> { N(usize), S(&'a [usize]), L(&'a [u16]), Join(&'a [Vec<usize>], &'static [u16]) }
+enum Act<'a> { N(usize), S(&'a [usize]), L(&'a [u16]), Join(&'a [Vec<usize>], &'static [u16]) }   // MathML を書く手順 1 つ (N 節・S 節の並び・L 字そのまま・Join 引数を記号でつなぐ)
 const SLASH: &[u16] = &[0x2F];
 const ROOT: &[u16] = &[0x221A];
 const INTEG: &[u16] = &[0x222B];

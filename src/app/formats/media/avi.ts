@@ -25,7 +25,7 @@ import { takeF64, takeResult, withKernels } from '../../../common/kernels';   //
 const fourcc = (b: Uint8Array, o: number) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);   // 位置 o の 4 文字の印
 async function readAt(f: Blob, off: number, len: number) { return new Uint8Array(await f.slice(off, off + len).arrayBuffer()); }   // ファイルの位置 off から len バイト読む
 
-export interface AviStream {
+export interface AviStream {   // AVI の流れ 1 本の見出し
   type: string;            // vids・auds
   handler: string;         // strh の fccHandler
   compression: string;     // 映像: strf の biCompression (4 文字)。音: 形式の番号 (16 進)
@@ -34,7 +34,7 @@ export interface AviStream {
   formatTag?: number; channels?: number; sampleRate?: number; bits?: number; blockAlign?: number; samplesPerBlock?: number;
 }
 export interface AviChunk { off: number; size: number }   // 中身の位置 (チャンクの頭の 8 バイトの後) と大きさ
-export interface AviInfo { streams: AviStream[]; movi: { start: number; end: number }[]; idx1: { off: number; size: number } | null; }
+export interface AviInfo { streams: AviStream[]; movi: { start: number; end: number }[]; idx1: { off: number; size: number } | null; }   // AVI の見出し (流れと、中身と索引の位置)
 
 const TOP_WINDOW = 1 << 16;   // 【追加 0.9751】一番上をたどるときに一度に読む大きさ (0.9741 までは 12 バイトずつ読んだ)
 /**

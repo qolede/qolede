@@ -56,8 +56,8 @@ fn to_int32(v: f64) -> i32 {
 }
 
 // ---- 蓄え ----
-struct Feat { id: f64, name: u32, p0: u32, np: u32, v0: u32, comment: bool }
-pub(crate) struct Store { feats: Vec<Feat>, pars: Vec<(u32, u32)>, bytes: Vec<u8>, vals: Vec<f64>, names: Vec<Vec<u8>> }
+struct Feat { id: f64, name: u32, p0: u32, np: u32, v0: u32, comment: bool }   // フィーチャ 1 つ (番号・名前・引数の範囲・数の範囲・注釈の中か)
+pub(crate) struct Store { feats: Vec<Feat>, pars: Vec<(u32, u32)>, bytes: Vec<u8>, vals: Vec<f64>, names: Vec<Vec<u8>> }   // 読んだフィーチャの蓄え (引数の範囲・バイト列・数・名前)
 static mut ST: Option<Store> = None;
 fn st() -> &'static mut Store {   // SXF のフィーチャの蓄え (Store) を返す (無ければ空で作る)
     unsafe { (*std::ptr::addr_of_mut!(ST)).get_or_insert_with(|| Store { feats: Vec::new(), pars: Vec::new(), bytes: Vec::new(), vals: Vec::new(), names: Vec::new() }) }
@@ -116,7 +116,7 @@ fn pint10(s: &[u16]) -> f64 {
 fn pfloat(s: &[u16]) -> f64 { parse_float(&to_string16(s)) }
 
 // ---- JS の物 (鍵は String(番号)) ----
-pub(crate) struct JsObj<V> { m: HashMap<u64, (f64, V, u64)>, seq: u64 }
+pub(crate) struct JsObj<V> { m: HashMap<u64, (f64, V, u64)>, seq: u64 }   // JS の物と同じ並びで引ける表 (番号の鍵は小さい順、ほかは入れた順)
 impl<V: Clone> JsObj<V> {
     fn new() -> Self { JsObj { m: HashMap::new(), seq: 0 } }   // 空の JS オブジェクトを作る
     fn set(&mut self, k: f64, v: V) {   // 番号の鍵 k に値 v を入れる (既にあれば値だけ替え、順は変えない)
@@ -145,7 +145,7 @@ impl<V: Clone> JsObj<V> {
 
 // ---- 結果に出すもの ----
 #[derive(Clone)]
-pub(crate) enum Prop {
+pub(crate) enum Prop {   // 図形の属性 (Base 普通・Fixed 位置つき・Plain と Relayer は AP202 用)
     Base { layer: u32, color: u32, code: f64, lt: u32, lw: Option<f64> },
     Fixed { base: u32, x: f64, y: f64 },
     /// 【追加 0.10972】AP202 の属性 EntityProperties.of(画層, 色, 線種, 太さ) (sxfColorCode なし)
@@ -154,7 +154,7 @@ pub(crate) enum Prop {
     Relayer { from: u32, layer: u32 },
 }
 #[derive(Clone)]
-pub(crate) enum Ent {
+pub(crate) enum Ent {   // 作る図形 1 つ (点・属性・文字は番号で指す)
     Line { p: u32, a: u32, b: u32 },
     Poly { p: u32, closed: bool, v: Vec<u32> },
     PolyLoop { p: u32, closed: bool, l: u32 },
@@ -174,7 +174,7 @@ pub(crate) enum Ent {
 }
 /// 例外 (JS の TypeError の文)
 struct Thrown(String);
-type R<T> = Result<T, Thrown>;
+type R<T> = Result<T, Thrown>;   // 読みの結果 (だめなら誤り Thrown)
 
 pub(crate) const SXF_FONTS: [(&str, &str); 15] = [
     ("continuous", "CONTINUOUS"), ("dashed", "DASHED"), ("dashed spaced", "SXF_DASHED_SPACED"), ("long dashed dotted", "SXF_LONG_DASHED_DOTTED"),
@@ -247,7 +247,7 @@ impl<'a> F<'a> {
     fn s(&self, k: usize) -> U16s { self.s_(k as isize).unwrap_or_default() }
 }
 
-pub(crate) struct Ctx<'a> {
+pub(crate) struct Ctx<'a> {   // フィーチャを図形にする作業の状態
     pub(crate) s: &'a Store,
     pub(crate) feats: Vec<usize>,
     pub(crate) lim: Lim,

@@ -20,7 +20,7 @@ import { SpecCheck } from './spec-check-view';
 import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9
 
 const HEAD = 131072;
-interface Spot { idx: number; name: string; lat: number; lon: number; inside: boolean | null; datum: string; }
+interface Spot { idx: number; name: string; lat: number; lon: number; inside: boolean | null; datum: string; }   // 地図に出す点 1 つ (写真などの位置)
 
 export const DeliveryMap = {
   el: null as HTMLElement | null,

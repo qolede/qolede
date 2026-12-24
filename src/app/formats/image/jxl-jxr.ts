@@ -30,12 +30,12 @@ import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 import { jxlDecodeWith, JxlTrap, type JxImage, type JxlMod } from '../../../common/jxl-core';   // 【追加 0.2161】
 import { takeF64, takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.9968】
 
-export type JxKind = 'jxl' | 'jxr';
+export type JxKind = 'jxl' | 'jxr';   // JPEG XL か JPEG XR か
 const NAME_RE = /\.(jxl|jxr|hdp|wdp)$/i;
 const SIG_JXL_BOX = [0x00, 0x00, 0x00, 0x0C, 0x4A, 0x58, 0x4C, 0x20, 0x0D, 0x0A, 0x87, 0x0A];
 const LABEL: Record<JxKind, string> = { jxl: 'JPEG XL', jxr: 'JPEG XR' };
 
-export interface JxHead {
+export interface JxHead {   // 見出しから読んだこと
   kind: JxKind;
   width: number;
   height: number;
@@ -156,7 +156,7 @@ const moduleOpts = {
   print: (s: string) => ignored('部品の知らせは出さない', s),
   printErr: (s: string) => ignored('部品の知らせは出さない (失敗は戻り値で見る)', s),
 };
-interface JxrMod {
+interface JxrMod {   // JPEG XR の部品の口
   HEAPU8: Uint8Array; HEAP32: Int32Array;
   _malloc(n: number): number; _free(p: number): void;
   _jxr_decode(data: number, size: number, info: number): number;

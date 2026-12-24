@@ -14,7 +14,7 @@ import { BIG_LIMITS, bigLimitOf, bigOpened, type BigKind } from '../base/big-lim
 import type { FileRec } from '../base/file-rec';
 import { mbText } from '../../common/size-text';
 
-type BigSpec = { soft: number; hard: number; what: string; hint: string; title: string };
+type BigSpec = { soft: number; hard: number; what: string; hint: string; title: string };   // 大きなファイルの扱い (確かめを出す大きさ・開かない大きさ・文)
 // 目安はコンテナの Chrome で測った値 (0.1761 の図面、0.2871 の TIFF・Word。作業の報告 大きなファイルの上限_2521.md)
 const SPEC: Record<BigKind, BigSpec> = {
   cad: { ...BIG_LIMITS.cad, what: '図面', hint: '目安: 300 MB の図面で 10 秒ほど、メモリー 1〜2 GB', title: 'この大きな図面を読み込んで表示します' },

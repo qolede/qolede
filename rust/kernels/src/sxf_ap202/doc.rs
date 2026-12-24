@@ -1,5 +1,5 @@
 // 【追加 0.10972】SXF の P21 (AP202 の形) の図形を作る (処理全般の WASM 化の 4 回目の洗い出しの 1 の第 2 段)。0.10971 までは TypeScript
-// (sxf-p21.ts の P21Ap202Parser._ap202FromKernels の表の文字の値・_ap202Entities・resolveAp202Geometry・compositePoints・_ap202Mapped・
+// (sxf-p21.ts の前の P21Ap202Parser._ap202FromKernels の表の文字の値・_ap202Entities・resolveAp202Geometry・compositePoints・_ap202Mapped・
 // readTitle・_ap202Check の材料) で、中身をそのまま写した (0.10971 の写しは tests/unit/ref/sxf-10972/sxf-p21.ts)。
 //
 // 表 (親の sxf_ap202 が作るもの) から、色・線種・記号・文字の値を前と同じ式で作り、表記要素 (STYLED_ITEM) ごとに図形を作り、
@@ -8,7 +8,7 @@
 use super::*;
 use crate::sxf_feat::{self as sf, Ctx, Ent, Lim, Prop, U16s};
 
-type R<T> = Result<T, String>;
+type R<T> = Result<T, String>;   // 読みの結果 (だめなら誤り String)
 fn und(k: &str) -> String { format!("Cannot read properties of undefined (reading '{}')", k) }   // JS で undefined の中を読んだときと同じ誤りの文
 fn us(s: &str) -> U16s { s.encode_utf16().collect() }   // UTF-16 に
 fn fin(v: f64) -> bool { v.is_finite() }   // 有限の数か
@@ -63,22 +63,22 @@ fn line_type_by_sxf_name(f: &[u16]) -> U16s {
     for (k, v) in sf::SXF_FONTS.iter() { if *k == l { return us(v); } }
     us("CONTINUOUS")
 }
-/// P21Ap202Parser.mapCurveFontToLineType
+/// 前の TS の P21Ap202Parser.mapCurveFontToLineType
 fn map_curve_font(f: &[u16]) -> U16s { if starts_u(f, "SXF_USER_") { f.to_vec() } else { line_type_by_sxf_name(f) } }
 
 #[derive(Clone)]
-struct Css { color: U16s, lt: U16s, w: f64 }
+struct Css { color: U16s, lt: U16s, w: f64 }   // 線の様式 (色・線種・太さ。値は文字にしたもの)
 #[derive(Clone)]
-struct Hl { color: U16s, lt: U16s, w: f64, x: f64, y: f64, gap: f64, ang: f64 }
+struct Hl { color: U16s, lt: U16s, w: f64, x: f64, y: f64, gap: f64, ang: f64 }   // ハッチングの線 1 本 (Css の値と、基準の点・間隔・角度)
 #[derive(Clone)]
-struct TileJ { name: U16s, ox: f64, oy: f64, v1: f64, a1: f64, v2: f64, a2: f64, sx: f64, sy: f64, ang: f64, color: U16s }
+struct TileJ { name: U16s, ox: f64, oy: f64, v1: f64, a1: f64, v2: f64, a2: f64, sx: f64, sy: f64, ang: f64, color: U16s }   // 敷き詰める模様 1 つ (Tile の名前と色を文字にしたもの)
 #[derive(Clone)]
 enum FoJ { Predef(U16s), Tile(Option<usize>) }
 /// 様式の割り当て (styleAssignments の値)
 #[derive(Clone)]
 struct SaJ { color: U16s, lt: U16s, w: f64, hatch: Option<usize>, other: Option<usize>, symbol: bool }
-struct TextJ { font: U16s, text: U16s, at: u32, place: Option<(u8, u8)>, extent: f64, rot: f64, vert: bool }
-struct ArrowJ { tip: u32, dx: f64, dy: f64, sx: f64, kind: u8, sym: U16s }
+struct TextJ { font: U16s, text: U16s, at: u32, place: Option<(u8, u8)>, extent: f64, rot: f64, vert: bool }   // 文字 1 つ (書体・文字・置く点・揃え・大きさ・回転・縦書きか)
+struct ArrowJ { tip: u32, dx: f64, dy: f64, sx: f64, kind: u8, sym: U16s }   // 矢印 1 つ (先の点・向き・大きさ・種類・記号の名前)
 
 /// 表を作り終えた後の値と、図形を作る入れ物
 struct D<'a> {
@@ -584,8 +584,8 @@ fn run(d: &mut D) -> R<Vec<f64>> {   // 図面を組み立てて、数の並び�
     // ---- _ap202Mapped ----
     let mut styled_of: Tab<f64> = Tab::new();
     for inst in &kept { let ps = pars(inst); if has_styled(name_of(inst)) && ps.len() >= 2 { styled_of.set(pref(pb(ps[ps.len() - 1])), inst.id); } }
-    struct Info { block: usize, tpt: (f64, f64), sx: f64, sy: f64, rot: f64, owners: Vec<f64> }
-    struct Blk { name: U16s, mpt: (f64, f64), list: Vec<u32>, sub: U16s, geo: bool }
+    struct Info { block: usize, tpt: (f64, f64), sx: f64, sy: f64, rot: f64, owners: Vec<f64> }   // 複合図形の配置 1 つ (部品・置く点・尺度・回転・持ち主)
+    struct Blk { name: U16s, mpt: (f64, f64), list: Vec<u32>, sub: U16s, geo: bool }   // 複合図形の定義 1 つ (名前・基準の点・中の物・種類・名前が $$SXF_FG_ で始まるか)
     let mut blks: Vec<Blk> = Vec::new();
     let mut infos: Vec<Info> = Vec::new();
     let mut by_srm: Tab<usize> = Tab::new();

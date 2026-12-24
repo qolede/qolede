@@ -595,7 +595,7 @@ pub unsafe extern "C" fn grid_utf8(len: usize) -> i32 { std::str::from_utf8(&inp
 // -------------------------------------------------------------------------------------------------
 // X・Y・Z の文字
 // -------------------------------------------------------------------------------------------------
-struct Xyz { buf: Vec<u8>, pos: usize, xs: Vec<f64>, ys: Vec<f64>, zs: Vec<f32>, lines: f64, skipped: f64, idcol: i32, limit: usize, first: bool, kept: usize }
+struct Xyz { buf: Vec<u8>, pos: usize, xs: Vec<f64>, ys: Vec<f64>, zs: Vec<f32>, lines: f64, skipped: f64, idcol: i32, limit: usize, first: bool, kept: usize }   // X・Y・Z の文字を読む作業の状態 (残りのバイト・点・行の数・先頭の列が番号か・点の上限)
 static mut XYZ: Option<Xyz> = None;
 fn xyz() -> &'static mut Xyz { unsafe { (*std::ptr::addr_of_mut!(XYZ)).as_mut().unwrap() } }   // 読み込み中の XYZ の状態 (Xyz) を返す
 

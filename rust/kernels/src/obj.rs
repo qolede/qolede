@@ -13,7 +13,7 @@ struct Chunk {
     smap: OpenMap<(u32, i64, u32)>,    // 画像つきの頂点 (cv, ct, cn)
     flat: Vec<f64>, flat_uv: Vec<f64>,
 }
-struct Obj {
+struct Obj {   // OBJ を読む作業の状態 (頂点・色・法線・貼り付けの座標・材質ごとの塊・数)
     text: Vec<u8>,
     p: usize,
     v: Vec<f64>, c: Vec<f64>, n: Vec<f64>, vt: Vec<f64>,

@@ -139,7 +139,7 @@ const I_N: usize = 46;
 fn truthy(v: f64) -> bool { v != 0.0 && !v.is_nan() }   // JS の真偽 (0・NaN は偽)
 fn or0(v: f64) -> f64 { if truthy(v) { v } else { 0.0 } }   // 0 や NaN を 0 にそろえる
 
-struct B<'a> { o: &'a mut Vec<f64> }
+struct B<'a> { o: &'a mut Vec<f64> }   // 寸法の図形を数の並びに足す道具
 impl B<'_> {
     fn line(&mut self, a: P, b: P, pr: f64) { if ok(a) && ok(b) && len(sub(a, b)) > EPS { self.o.push(1.0); self.o.push(pr); put(self.o, a); put(self.o, b); } }   // 線分 (種類 1) を出力に足す (どちらかの点が不正、または長さ 0 なら足さない)
 }

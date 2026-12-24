@@ -6,7 +6,7 @@
 //   ・チャンクの頭は 型 u32・番号 u32・リスト u32・長さ u32・段 u16・不明 u8 の 19 バイト。型によって後ろに 4〜12 バイトの添え物が付く。
 import { takeResult, withKernels } from '../../common/kernels';   // 【追加 0.9823】
 
-export interface VsdChunk { type: number; id: number; level: number; data: Uint8Array; trailer: number; list: number; }
+export interface VsdChunk { type: number; id: number; level: number; data: Uint8Array; trailer: number; list: number; }   // .vsd の記録 1 つ
 
 /**
  * 縮めたストリームをほどく (4096 バイトの輪の窓、1 バイトの印で 8 つの「そのまま / 写し」)。

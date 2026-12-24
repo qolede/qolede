@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 
 static TABLE: &str = include_str!("../../kernels/src/preset_shapes.txt");
-pub struct Def { a: Vec<(String, String)>, g: Vec<(String, String)>, p: Vec<(Vec<(String, String)>, String)> }
+pub struct Def { a: Vec<(String, String)>, g: Vec<(String, String)>, p: Vec<(Vec<(String, String)>, String)> }   // 既定図形 1 つの定義 (調整値・計算式・経路)
 static mut PRESETS: Option<HashMap<String, Def>> = None;
 #[allow(static_mut_refs)]
 fn presets() -> &'static HashMap<String, Def> {   // 決まった図形の式の表 (初めて使うときに読む)

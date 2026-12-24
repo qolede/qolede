@@ -19,21 +19,21 @@ import { htmlButton, htmlEl } from '../../../common/html';   // 【追加 0.1733
 import { f64Bytes, type KernelsExports, takeF64, takeResult, utf16Bytes, withKernels } from '../../../common/kernels';   // 【追加 0.10990】
 
 type Pos = [number, number];   // [経度, 緯度]
-type Geom =
+type Geom =   // GeoJSON の図形
   | { type: 'Point'; coordinates: Pos }
   | { type: 'LineString'; coordinates: Pos[] }
   | { type: 'Polygon'; coordinates: Pos[][] }
   | { type: 'GeometryCollection'; geometries: Geom[] };
 // 【変更 0.691】style: KML の描き方 (塗り・輪郭・色)。無ければ決まった色で描く
 interface FeatStyle { fill?: boolean; stroke?: boolean; color?: string; fillColor?: string; opacity?: number; fillOpacity?: number; weight?: number }
-interface Feat { type: 'Feature'; properties: Record<string, unknown>; geometry: Geom | null; style?: FeatStyle }
+interface Feat { type: 'Feature'; properties: Record<string, unknown>; geometry: Geom | null; style?: FeatStyle }   // GeoJSON の地物 1 つ
 // plane: 平面直角座標があったとき。auto は座標系の名前から決めた系 (1 つに決まらなければ null)、need は系を選ばないと描けない図形があること
 interface Conv { features: Feat[]; notes: string[]; plane?: { auto: number | null; need: boolean; outside: number }; overlays?: GroundOverlay[] }
 /** 【追加 0.1116】KML の GroundOverlay (地図に貼る画像)。corners は 左下・右下・右上・左上 の [経度, 緯度] */
 export interface GroundOverlay { href: string; corners: Pos[]; opacity: number; name: string; quad: boolean; order: number }
 /** 【追加 0.1116】KMZ の中の画像を取り出す (href は KML に書かれたまま)。読めなければ null */
 export type OverlayRes = (href: string) => Promise<Blob | null>;
-export interface PlaneOpts { zone?: number | null; swap?: boolean }
+export interface PlaneOpts { zone?: number | null; swap?: boolean }   // 平面直角座標として読むときの指定 (系の番号・X と Y を入れ替えるか)
 
 const GEO_EXT = ['geojson', 'kml', 'gml', 'topojson'];   // 【変更 0.1116】topojson
 const GEOJSON_TYPES = ['Topology', 'FeatureCollection', 'Feature', 'Point', 'LineString', 'Polygon', 'MultiPoint', 'MultiLineString', 'MultiPolygon', 'GeometryCollection'];   // 【追加 0.691】

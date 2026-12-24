@@ -88,7 +88,7 @@ export class Builder {   // 【変更 0.812】試験から使うので export
 // 【変更 0.11260】形 (W2dShape) を紙の座標の図形の記録にする計算 (変換・ベジエの分割・楕円と文字の向きと倍率) と、形全体の範囲は
 //   rust/kernels の w2d_emit.rs。ここは形を数の並びに写し、返った記録から図形の物を作るだけ (0.11259 までの TypeScript は tests/unit/ref/dwf-11260-ts.ts)
 const SHAPE_KIND: Record<string, number> = { line: 1, lines: 2, poly: 3, bez: 4, mark: 5, tri: 6, fill: 7, ell: 8, image: 9, text: 10 };
-interface PackedShapes { g: number[]; styles: W2dStyle[]; styleAt: Map<W2dStyle, number>; head: number }
+interface PackedShapes { g: number[]; styles: W2dStyle[]; styleAt: Map<W2dStyle, number>; head: number }   // 図形を数の並びにまとめたもの (部品に渡す)
 const packed = new WeakMap<W2dShape[], PackedShapes>();
 /** 形の並びを数の並び (rust 側の入力。先頭の 7 つは変換の場所) にする。同じ並びには 1 度だけ作る */
 function packShapes(shapes: W2dShape[]): PackedShapes {
@@ -191,7 +191,7 @@ function readStream(u: Uint8Array, kind: string) {
 }
 
 // ---- DWF 6 ---------------------------------------------------------------------------------------
-class Archive {
+class Archive {   // DWF の書庫 (名前 → 中身)
   map = new Map<string, ZipEntry>();
   buffer: ArrayBuffer;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
   cut = false;   // 【追加 0.9591】後ろが欠けた書庫を頭からたどって拾った
@@ -236,13 +236,13 @@ class Archive {
   }
   names() { return Array.from(this.map.keys()); }   // 書庫の中の名前の並び
 }
-interface Res { href: string; transform: number[] | null; w2d: boolean; desc: boolean; }
+interface Res { href: string; transform: number[] | null; w2d: boolean; desc: boolean; }   // 用紙の資源 1 つ
 const resOf = (r: ResJson): Res => ({ href: r[0], transform: r[1], w2d: r[2] === 1, desc: r[3] === 1 });   // 部品の返した資源の情報を物にする
 
 // DWF 6 の包み (ZIP) を読む: manifest.xml の節 (シート) ごとに W2D の描画の流れを図形にし、用紙の大きさのレイアウトにする
 async function readPackage(buffer: ArrayBuffer, version: string) {
   const ar = new Archive(buffer);
-  interface Sheet { name: string; order: number; w: number; h: number; inch: boolean; res: Res[]; }
+  interface Sheet { name: string; order: number; w: number; h: number; inch: boolean; res: Res[]; }   // 用紙 1 枚
   const sheets: Sheet[] = [];
   if (ar.has('manifest.xml')) {
     // 【修正 0.9591】目録・シートの説明 (XML) が展開できないときは、知らせて W2D の名前から・シートの既定で読む (0.9581 までは全体が開けなかった)
@@ -324,7 +324,7 @@ async function readPackage(buffer: ArrayBuffer, version: string) {
 // ---- DWFx (XPS) ----------------------------------------------------------------------------------
 // 【追加 0.1091】ページの中の画像 1 つ: ImageSource と、紙の上の範囲の 4 隅 (左下・左上・右上・右下)
 interface XpsImageRef { src: string; corners: number[] }
-interface PageWarn { images: number; glyphsNoText: number; refFigs: number; capped: boolean }
+interface PageWarn { images: number; glyphsNoText: number; refFigs: number; capped: boolean }   // DWFx のページの知らせの数え
 /** DWFx の 1 ページ (XPS の FixedPage) を部品で描く手順にし、図形にして b に足す。画像は imgs に (中身は書庫から呼ぶ側が読む)。
  *  手順: 1 塗り [r,g,b,a, 輪の数, (長さ, 点…)…]・2 線 [r,g,b,a, 破線, 太さ, 閉じ, 長さ, 点…]・3 字 [x, y, 高さ, 文字, 角度, 幅係数, r,g,b,a]・
  *  4 画像 [ImageSource, 4 隅]・5 知らせ [0 Path / 1 PathGeometry, 文] (文字は (位置, 長さ)) */
@@ -423,7 +423,7 @@ async function readDwfx(buffer: ArrayBuffer) {
 }
 
 // ---- 入口 ----------------------------------------------------------------------------------------
-export class DwfReader {
+export class DwfReader {   // DWF・DWFx・W2D の読み手
   /** 先頭のバイトで見分ける。拡張子は当てにしない */
   static kind(u8: Uint8Array): { kind: 'package' | 'legacy' | 'w2d' | 'dwfx' | ''; version: string } {
     const head = String.fromCharCode(...u8.subarray(0, 12));

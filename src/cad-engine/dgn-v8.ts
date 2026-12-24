@@ -69,7 +69,7 @@ export function dropInfiniteLines(ents: CadEntity[], bb: Float64Array = dgnBoxes
   return { ents: kept, bb: kept.length < n ? Float64Array.from(kb) : bb };
 }
 
-interface Level { name: string; flags: number | null; }
+interface Level { name: string; flags: number | null; }   // レベル 1 つ
 
 // DGN V8 を読む。【変更 0.9421】部品 (dgn8_read) の手順を、モデルごとに図形にして 1 枚ずつのシートにする
 class DgnV8Reader extends DgnReplay {

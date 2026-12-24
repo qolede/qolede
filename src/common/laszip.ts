@@ -8,7 +8,7 @@ import { FormatError, UserError } from './errors';
 import { unpackGzipBase64 } from './base64';
 import laszipWasm from '../vendor/laszip/laszip.wasm.br.b64.txt?pack';
 
-interface LaszipExports {
+interface LaszipExports {   // LAZ の部品の口
   memory: WebAssembly.Memory;
   alloc(n: number): number;
   out_ptr(): number; out_len(): number; table_ptr(): number;

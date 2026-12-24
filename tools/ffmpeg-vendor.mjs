@@ -10,7 +10,7 @@ import { root } from './assemble.mjs';
 const [srcDir, buildDir] = process.argv.slice(2).map(p => p && path.resolve(p));
 if (!srcDir || !buildDir) { console.error('使い方: node tools/ffmpeg-vendor.mjs <FFmpeg のソース> <組み立てた所>'); process.exit(1); }
 const out = path.join(root, 'rust', 'ffmpeg', 'c', 'ffmpeg');
-const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
+const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);   // フォルダーの中のファイルを下まで集める
 const all = walk(buildDir).filter(f => !f.includes(path.sep + 'src' + path.sep));
 const objs = all.filter(f => f.endsWith('.o')).map(f => path.relative(buildDir, f).split(path.sep).join('/')).sort();
 const deps = new Set();

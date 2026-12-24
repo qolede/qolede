@@ -9,9 +9,9 @@ import { detectTextEncoding } from '../common/text-encoding';   // 【追加 0.2
 
 import type { BBox3, GeomBucket, GeomElement, MeshTexture, RvtGeometry, RvtMaterial } from './types';
 
-export type MeshErrorCode = 'unsupported-version' | 'corrupt' | 'encrypted' | 'too-large' | 'not-format';
+export type MeshErrorCode = 'unsupported-version' | 'corrupt' | 'encrypted' | 'too-large' | 'not-format';   // 3D メッシュの読めなかった理由
 
-export class MeshError extends Error {
+export class MeshError extends Error {   // 3D メッシュを読めなかったときの誤り
   code: MeshErrorCode;
   constructor(code: MeshErrorCode, message: string) {
     super(message);
@@ -20,13 +20,13 @@ export class MeshError extends Error {
   }
 }
 
-export type Progress = (stage: string, ratio: number) => void;
-type Info = Record<string, string | number>;
-export interface MeshResult { kind: '3d'; geometry: RvtGeometry; info: Info }
+export type Progress = (stage: string, ratio: number) => void;   // 進み具合の知らせ方
+type Info = Record<string, string | number>;   // 見出しの情報 (名前 → 値)
+export interface MeshResult { kind: '3d'; geometry: RvtGeometry; info: Info }   // 読んだ 3D メッシュ
 
 
 // ------------------------------------------------------------------ 伸ばせる型付き配列
-export class GrowF32 {
+export class GrowF32 {   // 足すたびに広がる f32 の並び
   a: Float32Array; n = 0;
   constructor(cap = 1024) { this.a = new Float32Array(cap); }
   reserve(extra: number) {   // あと extra 個入るように広げる
@@ -39,7 +39,7 @@ export class GrowF32 {
   append(src: Float32Array) { this.reserve(src.length); this.a.set(src, this.n); this.n += src.length; }   // 【追加 0.9791】
   take(): Float32Array { return this.a.slice(0, this.n); }   // 足した分だけの配列を取り出す
 }
-class GrowU32 {
+class GrowU32 {   // 足すたびに広がる u32 の並び
   a: Uint32Array; n = 0;
   constructor(cap = 1024) { this.a = new Uint32Array(cap); }
   reserve(extra: number) {   // あと extra 個入るように広げる
@@ -54,7 +54,7 @@ class GrowU32 {
 }
 
 // ------------------------------------------------------------------ 4×4 の行列 (列優先、glTF と同じ)
-export type Mat4 = Float64Array;
+export type Mat4 = Float64Array;   // 4×4 の行列
 // 【削除 0.11972】行列の計算 (積・逆行列・平行移動・拡大縮小・回転・行列式)・linearToSrgb・uvFromBottom・GrowF64 は、読み手が rust/kernels に移って
 //   使われなくなったので外した (同じ計算は fbx_read.rs・gltf_read.rs・mesh.rs。0.11971 までの TypeScript は tests/unit/ref/mesh-common-ts.ts)
 /** Y が上 (glTF・OBJ・FBX の既定) から Z が上へ: (x, y, z) → (x, -z, y) */
@@ -80,7 +80,7 @@ export function decodeText(bytes: Uint8Array): string {
 }
 
 // ------------------------------------------------------------------ 形の組み立て
-export interface MatSpec {
+export interface MatSpec {   // 材質 1 つ
   name: string;
   color: [number, number, number];   // 表示の色 0〜1 (sRGB)
   opacity?: number;
@@ -90,14 +90,14 @@ export interface MatSpec {
   roughness?: number;
   metallic?: boolean;
 }
-export interface ElemSpec {
+export interface ElemSpec {   // 物 1 つの名前と分類
   name: string | null;
   className: string;
   categoryName?: string | null;
   typeName?: string | null;
   familyName?: string | null;
 }
-interface BucketAcc {
+interface BucketAcc {   // 材質ごとに三角形を溜める入れ物
   mat: MatSpec; materialId: number;
   pos: GrowF32; nrm: GrowF32; idx: GrowU32;
   uv: GrowF32 | null;   // 【追加 0.2062】貼る画像のある入れ物だけ

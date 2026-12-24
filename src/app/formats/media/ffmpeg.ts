@@ -34,7 +34,7 @@ export function playableInMp4(): Playable {
   return out;
 }
 
-type Msg = { id: number; type: 'progress'; f: number } | { id: number; type: 'done'; blob: Blob; notes: string[] } | { id: number; type: 'probe'; info: FfProbeInfo | null } | { id: number; type: 'error'; kind: string; message: string };
+type Msg = { id: number; type: 'progress'; f: number } | { id: number; type: 'done'; blob: Blob; notes: string[] } | { id: number; type: 'probe'; info: FfProbeInfo | null } | { id: number; type: 'error'; kind: string; message: string };   // Worker から届く知らせ
 const Runner = {
   worker: null as Worker | null,
   broken: false,

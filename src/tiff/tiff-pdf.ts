@@ -37,7 +37,7 @@ export interface TiffPdf {
   fullWidth: number; fullHeight: number; overview: boolean;
   mask: boolean;                           // 【追加 0.7973】透明のマスクを /SMask にした
 }
-export interface TiffPdfOpts {
+export interface TiffPdfOpts {   // TIFF を PDF に包むときの指定
   orient?: boolean;
   // 【追加 0.687】白黒の CCITT に許す画素数 (既定は自前と同じ TIFF_PIXELS)。原寸の絵を作らずに描く所 (窓で描く主表示・
   // 縮小画像) が上げる。PDFium は CCITT を 1 画素 1 ビットで持つので、5 億画素でも 70 MB ほど。カラーは上げない

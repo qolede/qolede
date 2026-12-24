@@ -26,10 +26,10 @@ const DEFAULT_GREY: [f64; 3] = [0.72, 0.72, 0.72];
 
 /// 節の値 (JS の number・bigint・string・boolean・配列の参照・数の並び・Uint8Array)
 enum PV { Num(f64), Big(String), Str(Vec<u16>), Bool(bool), Arr { ty: u8, count: u32, enc: u32, off: usize, len: usize }, List(Vec<f64>), Raw(usize, usize) }
-struct Node { name: Vec<u16>, props: Vec<PV>, kids: Vec<u32> }
+struct Node { name: Vec<u16>, props: Vec<PV>, kids: Vec<u32> }   // 節 1 つ (名前・値・子の節の番号)
 enum Er { Mesh(&'static str, Vec<u16>), Range }
 fn er(code: &'static str, m: &str) -> Er { Er::Mesh(code, xml::u(m)) }   // メッシュ読み取りのエラー (符号 code と文 m) を作る
-pub(crate) type Mat4 = [f64; 16];
+pub(crate) type Mat4 = [f64; 16];   // 4×4 の行列
 type Props = FxMap<Vec<u16>, (u32, u32)>;   // 名前 → (節, 値の始まり)
 
 // ------------------------------------------------------------------ 行列 (src/mesh/common.ts と同じ式・同じ順)
@@ -177,7 +177,7 @@ fn sniff(head: &[u8], total: usize) -> bool {   // FBX かを見分ける。バ�
 pub unsafe extern "C" fn fbx_sniff(head: *const u8, len: usize, total: usize) -> u32 { sniff(crate::bytes(head, len), total) as u32 }
 
 // ------------------------------------------------------------------ 2 進の読み
-struct Bin<'a> { b: &'a [u8], big: bool, hdr: usize, nodes: &'a mut Vec<Node>, guard: u32, warns: Vec<Vec<u16>> }
+struct Bin<'a> { b: &'a [u8], big: bool, hdr: usize, nodes: &'a mut Vec<Node>, guard: u32, warns: Vec<Vec<u16>> }   // バイナリの FBX の読み手 (32 ビットと 64 ビットの見出しの違いを hdr に持つ)
 impl Bin<'_> {
     fn need(&self, p: usize, n: usize) -> Result<(), Er> { if p.checked_add(n).map_or(true, |e| e > self.b.len()) { Err(Er::Range) } else { Ok(()) } }   // 位置 p から n バイト読めるか確かめる (足りなければ範囲外のエラー)
     fn u32(&self, p: usize) -> Result<u32, Er> { self.need(p, 4)?; Ok(u32::from_le_bytes(self.b[p..p + 4].try_into().unwrap())) }   // 位置 p の 32 ビット整数 (リトルエンディアン)
@@ -364,11 +364,11 @@ pub(crate) fn atob(s: &[u16]) -> Option<Vec<u8>> {   // base64 をバイトに (
 }
 
 // ------------------------------------------------------------------ 場面
-struct Obj { id: Vec<u16>, cls: Vec<u16>, name: Vec<u16>, sub: Vec<u16>, node: u32 }
-struct Tex { bytes: Option<Vec<u8>>, xf: [f64; 4] }
+struct Obj { id: Vec<u16>, cls: Vec<u16>, name: Vec<u16>, sub: Vec<u16>, node: u32 }   // Objects の物 1 つ (番号・種類・名前・細かい種類・節の番号)
+struct Tex { bytes: Option<Vec<u8>>, xf: [f64; 4] }   // 貼る画像 1 つ (中身と、拡大・移動)
 #[derive(Default)]
-struct Count { mesh_models: f64, hidden: f64, non_mesh: f64, polys: f64, ngons: f64, shapes: f64, lines: f64, nurbs: f64 }
-struct St {
+struct Count { mesh_models: f64, hidden: f64, non_mesh: f64, polys: f64, ngons: f64, shapes: f64, lines: f64, nurbs: f64 }   // 知らせに出す数 (隠れた物・面・多角形・線など)
+struct St {   // 開いている FBX の作業の状態
     data: (*const u8, usize), nodes: Vec<Node>, binary: bool, legacy: bool, version: f64, unit: f64, up_axis: f64, up_sign: f64,
     objs: Vec<Obj>, obj_ix: FxMap<Vec<u16>, usize>,
     parents: FxMap<Vec<u16>, Vec<Vec<u16>>>, children: FxMap<Vec<u16>, Vec<(Vec<u16>, Option<Vec<u16>>)>>,

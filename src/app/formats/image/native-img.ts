@@ -31,8 +31,8 @@ import { base64ToBytes } from '../../../common/base64';   // 【追加 0.1241】
 import { errorDetail } from '../../../common/errors';   // 【追加 0.1971】
 import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 
-export type NativeFmt = 'jxl' | 'heic' | 'avif' | 'tiff' | 'jxr' | 'jp2';
-export type ImgRoute = 'browser' | 'self';
+export type NativeFmt = 'jxl' | 'heic' | 'avif' | 'tiff' | 'jxr' | 'jp2';   // ブラウザーに任せられるかを確かめる形式
+export type ImgRoute = 'browser' | 'self';   // 描く道 (ブラウザー・自前)
 export const NATIVE_FMTS: NativeFmt[] = ['jxl', 'heic', 'avif', 'tiff', 'jxr', 'jp2'];
 export const NATIVE_FMT_LABEL: Record<NativeFmt, string> = {
   jxl: 'JPEG XL', heic: 'HEIC / HEIF', avif: 'AVIF', tiff: 'TIFF', jxr: 'JPEG XR', jp2: 'JPEG 2000',
@@ -64,8 +64,8 @@ export function nativeFmtOfName(name: string | null | undefined): NativeFmt | nu
 // ---- 判定 ----
 /** 見本を読ませた結果。pixels は width × height の RGBA (読めなければ null) */
 export interface ProbeLoad { width: number; height: number; pixels: Uint8ClampedArray | null }
-export type ProbeLoader = (blob: Blob) => Promise<ProbeLoad>;
-export interface ProbeResult { ok: boolean; why: string }
+export type ProbeLoader = (blob: Blob) => Promise<ProbeLoad>;   // 確かめの画像を読む関数 (試験で差し替える)
+export interface ProbeResult { ok: boolean; why: string }   // 確かめの結果
 
 /** 読ませた結果が見本 (width × height) どおりか。四隅の 2 画素内側の色を見本の式と比べる */
 export function judgeProbe(r: ProbeLoad, want: { width: number; height: number }): ProbeResult {
@@ -131,7 +131,7 @@ async function domProbeLoader(blob: Blob): Promise<ProbeLoad> {
 // ---- 振り分け ----
 /** TIFF の 1 ページ目の諸元 (振り分けに使う分だけ) */
 export interface TiffBrief { pages: number; width: number; height: number; ccitt: boolean; blocks: number }
-export interface RouteInput {
+export interface RouteInput {   // 描く道を決める材料
   fmt: NativeFmt | null;
   forceSelf: boolean;        // 設定「画像は常に自前で表示する」
   browserOk: boolean;        // 判定の結果
@@ -156,7 +156,7 @@ export function decideRoute(i: RouteInput): ImgRoute {
 }
 
 // ---- 状態 (判定の Promise・ブラウザで失敗したファイル・どちらで出したか) ----
-export interface ImgPlan { fmt: NativeFmt | null; route: ImgRoute }
+export interface ImgPlan { fmt: NativeFmt | null; route: ImgRoute }   // 決めた形式と道
 export const NativeImg = {
   loader: domProbeLoader as ProbeLoader,       // 試験で差し替える
   probes: new Map<NativeFmt, Promise<ProbeResult>>(),

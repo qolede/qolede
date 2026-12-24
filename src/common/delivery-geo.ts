@@ -8,7 +8,7 @@
 import { bareXml } from './xml-prolog';
 import { xmlParserError } from './xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 
-export interface GeoBox { west: number; east: number; south: number; north: number; label: string; }
+export interface GeoBox { west: number; east: number; south: number; north: number; label: string; }   // 成果品の場所の範囲 (経緯度)
 
 // 【追加 0.7901】開いている成果品の管理ファイルの境界座標の枠を返す関数 (app/delivery/delivery-map が入れる)。
 //   地図に重ねる側 (geo-overlay の SXF) が delivery-map を import すると回り込みになるので、ここを通す

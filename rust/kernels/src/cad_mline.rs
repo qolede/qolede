@@ -18,11 +18,11 @@ const FILL: i32 = 1; const MITERS: i32 = 2; const START_SQUARE: i32 = 16; const 
 const END_SQUARE: i32 = 256; const END_INNER: i32 = 512; const END_ROUND: i32 = 1024;
 
 #[derive(Clone, Copy)]
-struct P { x: f64, y: f64, id: f64 }
-struct Ids(f64);
+struct P { x: f64, y: f64, id: f64 }   // 点 (id は作った順の通し番号)
+struct Ids(f64);   // 点の番号を順に付ける数え手
 impl Ids { fn p(&mut self, x: f64, y: f64) -> P { self.0 += 1.0; P { x, y, id: self.0 } } }
 fn put(o: &mut Vec<f64>, q: P) { o.push(q.id); o.push(q.x); o.push(q.y); }   // 点を (id, x, y) で足す
-struct V<'a> { px: f64, py: f64, dx: f64, dy: f64, mx: f64, my: f64, params: Vec<&'a [f64]> }
+struct V<'a> { px: f64, py: f64, dx: f64, dy: f64, mx: f64, my: f64, params: Vec<&'a [f64]> }   // 頂点 1 つ (位置・線の向き・留め継ぎの向き・線ごとの値の並び)
 
 fn build(d: &[f64], o: &mut Vec<f64>) {   // 多重線を線・円弧・塗りの記録にする (入力と結果の並びは頭の説明)
     o.push(0.0);

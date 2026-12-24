@@ -68,7 +68,7 @@ pub unsafe extern "C" fn dwg_r2004_secs(p: *const u8, n: usize, mp: *const u8, m
                 if total > max { return Err(E_BIG); }
                 bufs.push((d, start));
             }
-            // DwgHelpers.assemblePages
+            // 前の TS の DwgHelpers.assemblePages
             let a: Vec<f64> = bufs.iter().flat_map(|(d, st)| [*st, d.len() as f64]).collect();
             let len = assemble_len(&a, s.size, max);
             let before = res.len();

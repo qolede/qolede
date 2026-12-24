@@ -1,9 +1,9 @@
 // 【追加 0.9801】3D Studio (.3ds) の物ごとの形の芯: 面ごとの法線、スムージンググループの頂点の法線 (隣り合う面の和)、
 // 材質の組ごとの三角形の位置・法線・テクスチャーの座標。src/mesh/tds.ts の read3ds の emit の回り (0.1168〜0.9800) をそのまま写した。
-// 移す前の TypeScript は tests/unit/ref/tds-ts.ts に凍結し、試験 wasm-kernels-9801 が比べる。塊 (チャンク) の木を読むのは今も TypeScript。
+// 移す前の TypeScript は tests/unit/ref/tds-ts.ts に凍結し、試験 wasm-kernels-9801 が比べる。塊 (チャンク) の木を読むのは tds_read.rs。
 use crate::mesh::hypot3;
 
-struct Tds { v: Vec<f32>, f: Vec<u16>, sg: Option<Vec<u32>>, nv: usize, nf: usize, fnrm: Vec<f32>, adj_start: Vec<u32>, adj: Vec<u32>,
+struct Tds { v: Vec<f32>, f: Vec<u16>, sg: Option<Vec<u32>>, nv: usize, nf: usize, fnrm: Vec<f32>, adj_start: Vec<u32>, adj: Vec<u32>,   // 3DS の物 1 つの芯 (頂点・面・滑らかさの組・面の法線・頂点の隣の面) と、作った三角形
              pos: Vec<f32>, nrm: Vec<f32>, uv: Vec<f32>, skipped: f64 }
 static mut T: Option<Tds> = None;
 #[allow(static_mut_refs)]

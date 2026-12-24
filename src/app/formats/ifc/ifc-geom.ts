@@ -20,11 +20,11 @@ import type { IosElem } from '../../../ios/convert';
 import { type KernelsExports, openKernels, takeF64, withKernels } from '../../../common/kernels';   // 【追加 0.11943】束の組み立て (ifc_geom.rs)
 import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3756】K9
 
-type Vec<T> = { size(): number; get(i: number): T };
-type Placed = { color: { x: number; y: number; z: number; w: number }; geometryExpressID: number; flatTransformation: number[] };
-type Geometry = { GetVertexData(): number; GetVertexDataSize(): number; GetIndexData(): number; GetIndexDataSize(): number; delete(): void };
-type Curve = { points: Vec<{ x: number; y: number; z: number }> };
-interface WebIfcMod {
+type Vec<T> = { size(): number; get(i: number): T };   // web-ifc の並び
+type Placed = { color: { x: number; y: number; z: number; w: number }; geometryExpressID: number; flatTransformation: number[] };   // web-ifc の、置いた形 1 つ (色・形の番号・変換)
+type Geometry = { GetVertexData(): number; GetVertexDataSize(): number; GetIndexData(): number; GetIndexDataSize(): number; delete(): void };   // web-ifc の三角形の置き場 (使い終わったら delete)
+type Curve = { points: Vec<{ x: number; y: number; z: number }> };   // web-ifc の線
+interface WebIfcMod {   // web-ifc の接続部のうち使う口
   HEAPU8: Uint8Array; HEAPF32: Float32Array; HEAPU32: Uint32Array;
   SetLogLevel(n: number): void;
   OpenModel(s: object, read: (dest: number, off: number, size: number) => number): number;
@@ -42,11 +42,11 @@ interface WebIfcMod {
 //   0.1111 まではやり直しが一度も働かず、壁の開口などで面が抜けたままだった。IfcAPI.Init と同じ関数をここで置く。
 //   読み込みに失敗したら置かずに続ける (0.1111 までと同じ形)。数え (__morphBoolStats) は IfcGeomResult.reserve に写す
 type MorphBool = (op: string, a: object, b: object, o: object) => object;
-type ReserveStats = { chainsChecked?: number; chainsOpen?: number; chainsRedone?: number; chainsKeptGeokernel?: number; chainsKeptWebifc?: number; geokernelFails?: number };
+type ReserveStats = { chainsChecked?: number; chainsOpen?: number; chainsRedone?: number; chainsKeptGeokernel?: number; chainsKeptWebifc?: number; geokernelFails?: number };   // 予備の形の計算の数え
 const G = globalThis as unknown as { __morphBool?: MorphBool; __morphBoolStats?: ReserveStats & Record<string, unknown>; __morphBoolPrev?: unknown; __morphBoolLast?: unknown };
 /** 【追加 0.3981】展開した同梱の部品 (接続部の文字・wasm・geokernel の文字。geokernel が展開できなければ null)。本体が作って Worker へ渡す */
 export interface IfcGeomParts { glue: string; wasm: Uint8Array<ArrayBuffer>; geokernel: string | null }
-type Loaded = { factory: (o: object) => Promise<WebIfcMod>; bin: Uint8Array; morph: MorphBool | null };
+type Loaded = { factory: (o: object) => Promise<WebIfcMod>; bin: Uint8Array; morph: MorphBool | null };   // 読み込んだ web-ifc の部品
 const loaded = new WeakMap<IfcGeomParts, Promise<Loaded>>();
 async function loadGeokernel(src: string | null): Promise<MorphBool | null> {   // 予備の計算部品 geokernel の関数を読み込む (読めなければ null)
   if (src === null) return null;
@@ -95,8 +95,8 @@ const SETTINGS = {
 
 export const IFC_VERTEX_BYTES = 32;   // 位置 3f・法線 3f・色 4ub・物の通し番号 1f
 export interface IfcBatch { data: ArrayBuffer; nV: number; idx: Uint32Array; alpha: boolean; uv?: Float32Array; tex?: number }   // 【変更 0.2062】uv・tex は 3D メッシュの貼る画像 (IFC は使わない)
-export interface IfcElem { id: number; ord: number; tris: number; box: [number, number, number, number, number, number] }
-export interface IfcGeomSink {
+export interface IfcElem { id: number; ord: number; tris: number; box: [number, number, number, number, number, number] }   // 形のできた物 1 つ (三角形の数と範囲)
+export interface IfcGeomSink {   // できた形の受け取り手
   alive(): boolean;
   /** 描ける分がたまったら渡す。data と idx はここで手放す */
   batch(b: IfcBatch): void;
@@ -104,7 +104,7 @@ export interface IfcGeomSink {
   element(e: IfcElem): void;
   progress(done: number, total: number): void;
 }
-export interface IfcGeomResult {
+export interface IfcGeomResult {   // 形の取り出しの結果
   elems: number; tris: number;
   empty: number[];      // 形にならなかった物 (線だけの形状など)
   failed: number[];     // 取り出しで例外になった物

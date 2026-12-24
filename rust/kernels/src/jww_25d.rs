@@ -118,7 +118,7 @@ fn curve_points(e: &[f64]) -> (Vec<[f64; 2]>, Vec<usize>) {
     (pts, marks)
 }
 
-type V3 = [f64; 3];
+type V3 = [f64; 3];   // 3 次元の点か向き
 
 /// 文字 1 つの値 (jww25dValues) → OUT_F64 [a, b] か空
 #[no_mangle]
@@ -169,7 +169,7 @@ fn build(ents: &[f64], labs: &[f64], txt: &[u16], scales: &[f64], unit_mm: f64, 
     let ne = ents.len() / W;
     let mut by_layer: Vec<Vec<usize>> = vec![Vec::new(); nlay];
     for i in 0..ne { let li = ents[i * W + 1] as usize; if li < nlay { by_layer[li].push(i); } }
-    struct Out { li: usize, segs: Vec<[f64; 9]>, elevation: bool, labels: f64 }
+    struct Out { li: usize, segs: Vec<[f64; 9]>, elevation: bool, labels: f64 }   // レイヤ 1 つ分の 2.5D の線 (立面か・寸法などの文字の数)
     let mut out: Vec<Out> = Vec::new();
     let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
     for (li, list) in by_layer.iter().enumerate() {

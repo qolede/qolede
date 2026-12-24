@@ -13,11 +13,11 @@ import { encodePack } from './pack-codec.mjs';   // 【追加 0.9712】
 
 const nm = path.join(root, 'node_modules');
 const jxrPkg = path.join(nm, '@kreijstal', 'jxrlib-wasm');
-const verOf = (p) => JSON.parse(fs.readFileSync(path.join(p, 'package.json'), 'utf8')).version;
+const verOf = (p) => JSON.parse(fs.readFileSync(path.join(p, 'package.json'), 'utf8')).version;   // パッケージの版
 if (verOf(jxrPkg) !== JXRLIB_WASM.version) throw new Error('@kreijstal/jxrlib-wasm の版が台帳と違います: ' + verOf(jxrPkg) + ' と ' + JXRLIB_WASM.version);
 
-const read = (p) => fs.readFileSync(p);
-const text = (p) => fs.readFileSync(p, 'utf8').replaceAll('\r\n', '\n');
+const read = (p) => fs.readFileSync(p);   // ファイルの中身
+const text = (p) => fs.readFileSync(p, 'utf8').replaceAll('\r\n', '\n');   // ファイルの文字 (改行は LF にそろえる)
 const jxrGlue = text(path.join(jxrPkg, 'jxrlib.mjs'));
 const jxrWasm = read(path.join(jxrPkg, 'jxrlib.wasm'));
 if (!/export default createJxrlib\s*;?\s*$/.test(jxrGlue)) throw new Error('jxrlib.mjs の末尾に export default createJxrlib がありません');
@@ -26,7 +26,7 @@ for (const [n, s] of [['jxrlib.mjs', jxrGlue]]) {
 }
 // jxrlib の BUILDINFO に書かれたハッシュと合うか (作り直した部品が入れ替わっていないか)
 const buildInfo = text(path.join(jxrPkg, 'BUILDINFO'));
-const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
+const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');   // SHA-256 (16 進)
 for (const [n, b] of [['jxrlib.mjs', read(path.join(jxrPkg, 'jxrlib.mjs'))], ['jxrlib.wasm', jxrWasm]]) {
   if (!buildInfo.includes(sha(b) + '  ' + n)) throw new Error(n + ' のハッシュが BUILDINFO と合いません');
 }

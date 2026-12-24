@@ -77,7 +77,7 @@ function tiffMainLimit() {   // TIFF の復号に使ってよいメモリーの�
 interface TiffDecodeOpts { thumbPx?: number; holdPx?: number; stale?: (() => boolean) | null; }
 /** 開いた TIFF の 1 ページ (url は PNG にした Blob の URL) */
 export interface TiffPageResult { url: string; pageCount: number; pageIndex: number; width: number; height: number; info: any; }
-interface TiffTask { file: Blob; pageIndex: number; options: TiffDecodeOpts; resolve: (r: TiffPageResult) => void; reject: (e: any) => void; }
+interface TiffTask { file: Blob; pageIndex: number; options: TiffDecodeOpts; resolve: (r: TiffPageResult) => void; reject: (e: any) => void; }   // 復号の順番待ち 1 つ
 const TiffQueue = {
   pending: [] as TiffTask[], busy: false,
   async pump() {   // 列を順に進める (同時に 1 つだけ)

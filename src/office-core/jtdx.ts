@@ -26,21 +26,21 @@ export type JtdxRawStyle = Map<number, number>;
 export interface JtdxCharStyle { bold?: boolean; italic?: boolean; sizePt?: number; font?: number; underline?: number; color?: string; baseline?: number; emphasis?: 'over' | 'under'; scaleX?: number; scaleY?: number; }   // 【変更 0.401】scaleX・scaleY: 横・縦の倍率 (%)
 /** 段落の中の 1 続き (同じ見た目の文字)。anchor は図・枠の目印の通し番号 */
 export interface JtdxRun { text: string; style: JtdxCharStyle; ruby: string | null; inline: boolean; anchor?: number; lineBreak?: boolean; fit?: number; note?: boolean; tcy?: boolean; leader?: number; }   // 【変更 0.3141】tcy: 縦中横 (縦書きで 2 字までを横に並べて 1 字の場所に)   // 【変更 0.3142】leader: 目次のリーダー (100「…」、101「‥」、1 実線。後ろの字はページ番号で、行の右端へ)   // 【変更 0.1025】note: 脚注の番号 (本文の「*1」など)   // 【変更 0.1021】fit: 均等割付の幅 (1/120 インチ = 0.6 pt)   // 【変更 0.351】lineBreak: LineMark の行の切れ目
-export interface JtdxIndent { mm: boolean; left: number; right: number; firstLeft: number; firstRight: number; }
+export interface JtdxIndent { mm: boolean; left: number; right: number; firstLeft: number; firstRight: number; }   // 段落の字下げ
 export interface JtdxFeed { kind: number; value: number; raw?: number[]; wrap?: { kind: number; value: number } | null; }   // 【変更 0.524】wrap: 前の組 (段落の中の折返しの行送り。null は標準)   // 【変更 0.496】raw: TLV の 4 つの値のすべて (表示に使った組の他の組も追えるように)
-export interface JtdxRule { style: number; a: number; b: number; dist: number; }
-export interface JtdxRuleKind { up: number; down: number; mid: number; below: number; nextMid: number; nextBelow: number; bUp: number; bDown: number;
+export interface JtdxRule { style: number; a: number; b: number; dist: number; }   // 罫線 1 本
+export interface JtdxRuleKind { up: number; down: number; mid: number; below: number; nextMid: number; nextBelow: number; bUp: number; bDown: number;   // 段落の罫線の種類
   cUp?: string | null; cDown?: string | null; cMid?: string | null; cBelow?: string | null; cNextMid?: string | null; cNextBelow?: string | null; cBUp?: string | null; cBDown?: string | null; }   // 【変更 0.1021】c…: 罫線の色 (#rrggbb、null は自動 = 黒)
 /** 罫線の行が引く線 (格子の単位)。【追加 0.11961】join: 縦線を次の行まで 1 px 長く引く (古い一太郎の、1 行ずつの罫線の字。行の高さの端数で切れて見えるのを防ぐ) */
 export interface JtdxRowLines { verticals: [number, boolean, boolean, number, number, (string | null)?, (string | null)?][]; below: [number, number, number, (string | null)?][]; middle: [number, number, number, (string | null)?][]; join?: boolean; }   // 【変更 0.1021】終わりに色
 export interface JtdxCell { left: number; right: number; paragraphs: JtdxPara[]; shade?: string | null; align?: string | null; up?: boolean; rows?: number; }   // 【変更 0.1026】up: 上の行のセルの続き (縦の結合)、rows: 結合した物理行の数 (先頭のセルだけ、2 以上)   // 【変更 0.1021】shade: 網掛けの色、align: セルの文字揃え (段落の揃えより先)
-export interface JtdxRow { cells: JtdxCell[]; x0: number; rules: JtdxRule[]; width?: number; feed: JtdxFeed | null; ruled: boolean; lines: JtdxRowLines | null; }
+export interface JtdxRow { cells: JtdxCell[]; x0: number; rules: JtdxRule[]; width?: number; feed: JtdxFeed | null; ruled: boolean; lines: JtdxRowLines | null; }   // 表の行 1 つ
 /** 本文の並びの 1 つ。type が 'paragraph' なら段落 (runs など)、'table' なら表 (width・rows)。【変更 0.383】2 通りの型に分けた */
 // 【変更 0.393】pageBreaks: 前にある改ページ (000C) の数 (続けて 2 つ以上あるときだけ)。段組の文書では 1 つで 1 段送る
 interface JtdxBlockBase { align?: string; indent?: JtdxIndent | null; feed?: JtdxFeed | null; pageBreakBefore?: boolean; pageBreaks?: number; boxed?: boolean; rule?: JtdxRow | null; }
 export interface JtdxPara extends JtdxBlockBase { type: 'paragraph'; runs: JtdxRun[]; free?: boolean; }   // 【変更 0.393】free: LineMark の行が届かない段落 (Qolédé が折り返す)
-export interface JtdxTable extends JtdxBlockBase { type: 'table'; width: number; rows: JtdxRow[]; }
-export type JtdxBlock = JtdxPara | JtdxTable;
+export interface JtdxTable extends JtdxBlockBase { type: 'table'; width: number; rows: JtdxRow[]; }   // 表 1 つ
+export type JtdxBlock = JtdxPara | JtdxTable;   // 本文の並びの 1 つ (段落か表)
 /** buildBlocks の結果 (tabMm: タブの間隔 mm) */
 export type JtdxBlocks = JtdxBlock[] & { tabMm?: number | null; lineMark?: boolean; colsMark?: number };   // 【変更 0.1201】colsMark: 本文の先頭の 0020 レコードの段数   // 【変更 0.351】lineMark: LineMark の行で改行した
 /** 用紙の設定 (pageSetup の結果) */

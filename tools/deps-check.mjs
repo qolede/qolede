@@ -13,7 +13,7 @@ import { root, srcDir } from './assemble.mjs';
 
 // 決まりの例外と回り込みの基準の置き場、src/ からの相対パス (/ 区切り)
 const BASELINE = path.join(root, 'tools', 'deps-baseline.json');
-const rel = (p) => path.relative(srcDir, p).split(path.sep).join('/');
+const rel = (p) => path.relative(srcDir, p).split(path.sep).join('/');   // src からの道筋 (区切りは /)
 
 // 決まり: from に当たるファイルは、to に当たるファイルを (動くときに) import しない
 const RULES = [

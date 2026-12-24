@@ -58,8 +58,8 @@ impl Rows<'_> {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct Rec { pub t: u32, pub r: usize, pub n: usize, pub part: bool, pub hidden: bool, pub sub: bool, pub via: bool }
-struct Def { base: (f64, f64), min: (f64, f64), max: (f64, f64), ents: Vec<(u32, usize, usize, bool)>, flagged: bool, row: usize, prefixed: bool }
+pub(crate) struct Rec { pub t: u32, pub r: usize, pub n: usize, pub part: bool, pub hidden: bool, pub sub: bool, pub via: bool }   // 描く記録 1 つ (型・始まりの行・行の数・部品の中か・隠すか など)
+struct Def { base: (f64, f64), min: (f64, f64), max: (f64, f64), ents: Vec<(u32, usize, usize, bool)>, flagged: bool, row: usize, prefixed: bool }   // 部品の定義 1 つ (基準の点・範囲・中の図形・表の行)
 
 fn digit(c: u16) -> bool { (0x30..=0x39).contains(&c) }   // 数字か
 /// `\d+(\.\d+)?` の終わり (合わなければ None)

@@ -17,7 +17,7 @@ if (!listFile || !out) { console.error('使い方: node tools/ppt-yardstick.mjs 
 globalThis.document = { createElement: () => ({ getContext: () => null }) };
 const pj = await import(pathToFileURL(path.join(root, 'node_modules', '@file-viewer', 'ppt', 'dist', 'pptjs.mjs')).href);
 const wp = await import('@web-ppt/core');
-const txt = (s) => s.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]*>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+const txt = (s) => s.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]*>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();   // HTML から文字だけを取り出す
 const res = [];
 for (const f of fs.readFileSync(listFile, 'utf8').split('\n').map(s => s.trim()).filter(Boolean)) {
   const b = fs.readFileSync(f);
@@ -42,5 +42,5 @@ for (const f of fs.readFileSync(listFile, 'utf8').split('\n').map(s => s.trim())
   res.push(r);
 }
 fs.writeFileSync(out, JSON.stringify(res));
-const ok = (x) => x && !x.err && x.slides > 0;
+const ok = (x) => x && !x.err && x.slides > 0;   // 読めてスライドがあるか
 console.log('ファイル ' + res.length + '、@file-viewer/ppt ' + res.filter(r => ok(r.a)).length + '、@web-ppt/core ' + res.filter(r => ok(r.b)).length + '、どちらか ' + res.filter(r => ok(r.a) || ok(r.b)).length);

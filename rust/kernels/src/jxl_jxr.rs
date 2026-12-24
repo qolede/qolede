@@ -7,7 +7,7 @@ use crate::{bytes, set_result, OUT_F64};
 extern "C" { fn js_pow(x: f64, y: f64) -> f64; }
 
 // ---- JPEG XL のコードストリームの SizeHeader ----
-struct Bits<'a> { b: &'a [u8], p: usize }
+struct Bits<'a> { b: &'a [u8], p: usize }   // ビットを順に読む読み手 (p はビットの位置)
 impl Bits<'_> {
     fn u(&mut self, n: u32) -> Option<f64> {   // n ビットを下の位から読む (足りなければ None)
         let mut v = 0.0;

@@ -14,7 +14,7 @@ import { readVsdx } from './vsdx';
 import { readVsd } from './vsd';
 import { renderVisio } from './render';
 
-export interface VisioInfo { pages: number; masters: number; thumbOnly: boolean; }
+export interface VisioInfo { pages: number; masters: number; thumbOnly: boolean; }   // Visio の図面のあらまし
 /** 見本の絵 (EMF・WMF・PNG など) を 1 枚のページとして描く物 */
 function thumbPage(bytes: Uint8Array, kind: string, name: string): DrawPage {
   // 大きさは画像に任せる (EMF・WMF は描くときに読む)。仮に A4 横の幅で置く

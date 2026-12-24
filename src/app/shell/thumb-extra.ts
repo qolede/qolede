@@ -45,7 +45,7 @@ export interface TextPainter {
 }
 let TextThumb: TextPainter;
 
-export type ExtraKind = 'geom' | 'points' | 'audio' | 'archive' | 'dbf' | 'geo' | 'grid';
+export type ExtraKind = 'geom' | 'points' | 'audio' | 'archive' | 'dbf' | 'geo' | 'grid';   // 後から縮小画像を作る種類
 
 /** 画素を canvas に入れる (canvas の大きさも合わせる) */
 function putPixels(canvas: ThumbCanvas, px: ThumbPixels) {
@@ -306,7 +306,7 @@ export const ThumbExtra = {
 };
 
 // ---- 音声の波形 ----
-interface Wave { lo: Float32Array; hi: Float32Array; seconds: number }
+interface Wave { lo: Float32Array; hi: Float32Array; seconds: number }   // 音声の波形 (区間ごとの最小と最大)
 const waves = new WeakMap<Blob, Wave>();
 /** WAV (PCM の 8〜32 ビット (8 の倍数でないものは入れ物の大きさで) と 32 ビットの浮動小数) の波形を、全体を読まずに cols か所から拾う。読めない形なら null */
 export async function wavPeaks(file: File, cols: number): Promise<Wave | null> {
@@ -394,7 +394,7 @@ function drawWave(ctx: CanvasRenderingContext2D, size: number, w0: Wave) {
 }
 
 // ---- 地図の図形 ----
-type Pos = number[];
+type Pos = number[];   // 座標 1 つ (経度, 緯度)
 /** GeoJSON の図形 (経度・緯度) を描く。緯度の cos で東西を縮める。何も描けなければ false */
 export function drawFeatures(ctx: CanvasRenderingContext2D, size: number, feats: { geometry: unknown }[]): boolean {
   const polys: Pos[][][] = [], lines: Pos[][] = [], pts: Pos[] = [];

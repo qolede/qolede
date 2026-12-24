@@ -22,7 +22,7 @@ import { TiffDecoder } from '../../../tiff/tiff-decoder';
 import { rgbaToBmp } from '../../../tiff/bmp';
 import { OFFICE_TIFF_PIXELS } from '../../../common/limits';
 
-interface PptMod {
+interface PptMod {   // ppt の部品の口
   memory: WebAssembly.Memory;
   alloc(n: number): number;
   ppt_open(len: number, pwLen: number): number;

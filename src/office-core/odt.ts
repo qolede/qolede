@@ -39,8 +39,8 @@ interface OdtSrc {
 }
 /** 部品の返す枠の手がかり: 大きさ (px)、draw:object の元の文字の範囲と名前空間の宣言、OLE か、画像ごとの [参照, base64 の文字] */
 interface RawFrame { w: number; h: number; ole: boolean; obj: [number, number | null, string] | null; imgs: [string | null, string | null][] }
-type RawItem = { text: string; R: number } | { br: true } | { note: number; R: number } | { img: number };
-interface RawDoc {
+type RawItem = { text: string; R: number } | { br: true } | { note: number; R: number } | { img: number };   // 部品の返す段落の中身 1 つ (R は書式の番号)
+interface RawDoc {   // 部品の返す文書
   broken: boolean; err?: { count?: number; len?: number };
   chps: DocChp[]; paras: { P: DocPap & { line?: number | string }; items: RawItem[] }[];
   blocks: ({ p: number; cpEnd: number } | { row: number[][]; left: number; rowH: number; cells: DocTapCell[] })[];
@@ -129,7 +129,7 @@ export async function readOdt(src: OdtSrc): Promise<OdtDoc> {
 }
 
 // ---- 入口 ---------------------------------------------------------------------------------------
-export type OdtDoc = DocModel & { stats: Record<string, number>; info: DocProps };
+export type OdtDoc = DocModel & { stats: Record<string, number>; info: DocProps };   // ODT の文書 (数えと情報つき)
 // odt の書庫を開いて content.xml・styles.xml・meta.xml を読み、文書と文書の情報を返す
 export async function readOdtZip(z: OfficeZip, urls: OfficeUrls): Promise<OdtDoc> {
   const content = await z.text('content.xml');

@@ -10,7 +10,7 @@ use crate::{text_clear, text_push_u16, OUT_F64};
 
 const DIFF_MAX: usize = 8;
 
-pub(crate) struct Rd<'a> { pub shape: &'a [f64], pub pool: &'a [u16], pub i: usize, pub at: usize }
+pub(crate) struct Rd<'a> { pub shape: &'a [f64], pub pool: &'a [u16], pub i: usize, pub at: usize }   // JS の渡した並び (数 shape と文字 pool) の読み手
 impl<'a> Rd<'a> {
     pub(crate) fn num(&mut self) -> f64 { let v = self.shape.get(self.i).copied().unwrap_or(0.0); self.i += 1; v }   // 次の数を 1 つ読む (足りなければ 0)
     pub(crate) fn cnt(&mut self) -> usize { let v = self.num(); if v > 0.0 { v as usize } else { 0 } }   // 次の個数を読む (負なら 0)
@@ -41,7 +41,7 @@ fn clip(s: &[u16], max: usize) -> Vec<u16> {
 fn q(s: Option<&[u16]>) -> Vec<u16> {
     match s { None => u("(無い)"), Some(t) => { let mut o = u("「"); o.extend(clip(t, 40)); o.extend(u("」")); o } }
 }
-struct Out { lines: Vec<Vec<u16>> }
+struct Out { lines: Vec<Vec<u16>> }   // 違いの文を溜める所
 impl Out {
     fn line(parts: &[&[u16]]) -> Vec<u16> { let mut o = Vec::new(); for p in parts { o.extend_from_slice(p); } o }   // 文字の断片をつないで 1 行にする
     fn finish(self) {   // 結果を出して作業の置き場を空にする

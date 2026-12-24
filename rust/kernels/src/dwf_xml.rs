@@ -14,10 +14,10 @@ use crate::xml::{eq, js_number, js_ws, trim};
 extern "C" { fn js_pow(x: f64, y: f64) -> f64; }
 fn pow(a: f64, b: f64) -> f64 { unsafe { js_pow(a, b) } }   // JS の Math.pow (結果を JS と同じにするため JS 側を呼ぶ)
 
-type S = Vec<u16>;
+type S = Vec<u16>;   // UTF-16 の文字
 
 // ---- 小さな XML の読み手 -------------------------------------------------------------------------
-pub(crate) struct Tag { pub name: S, pub attrs: Vec<(S, S)>, pub open: bool, pub close: bool }
+pub(crate) struct Tag { pub name: S, pub attrs: Vec<(S, S)>, pub open: bool, pub close: bool }   // タグ 1 つ (名前・属性・開きか・閉じか。両方なら空の要素)
 impl Tag {
     pub fn get(&self, k: &str) -> Option<&[u16]> { self.attrs.iter().find(|(n, _)| eq(n, k)).map(|(_, v)| v.as_slice()) }   // 属性 k の値
     /// 値があって空でない (JS の真偽)
@@ -144,7 +144,7 @@ fn split_ws_comma(s: &[u16]) -> Vec<&[u16]> {
 }
 /// nums: (s || '').trim().split(/[\s,]+/).filter(Boolean).map(Number)
 fn nums(s: Option<&[u16]>) -> Vec<f64> { match s { None => Vec::new(), Some(s) => split_ws_comma(s).into_iter().filter(|x| !x.is_empty()).map(js_number).collect() } }
-type Mat = [f64; 6];
+type Mat = [f64; 6];   // 2×3 の変換の行列
 fn parse_mat(s: Option<&[u16]>) -> Option<Mat> {   // 6 つの数の行列の文字を読む (不正なら None)
     let s = s.filter(|x| !x.is_empty())?;
     let v: Vec<f64> = split_ws_comma(s).into_iter().map(js_number).collect();
@@ -322,7 +322,7 @@ fn parse_xps_data(d: &[u16]) -> Result<Vec<Fig>, S> {
 }
 
 // ---- 書き出し ------------------------------------------------------------------------------------
-struct Out { f: Vec<f64>, s: Vec<u16> }
+struct Out { f: Vec<f64>, s: Vec<u16> }   // 出力 (数の並びと文字)
 impl Out {
     fn str(&mut self, t: &[u16]) { self.f.push(self.s.len() as f64); self.f.push(t.len() as f64); self.s.extend_from_slice(t); }   // 文字を出力に足す (位置と長さを数の並びに書く)
     fn color(&mut self, c: &[f64; 4]) { self.f.extend_from_slice(c); }   // 色を出力に足す
@@ -424,9 +424,9 @@ pub unsafe extern "C" fn dwf_xml(t: *const u16, n: usize, mode: u32) {
 }
 
 // ---- XPS の 1 ページ ------------------------------------------------------------------------------
-struct Brush { src: S, vp: Vec<f64>, m: Option<Mat> }
-struct PathSt { fill: Option<[f64; 4]>, stroke: Option<[f64; 4]>, thick: f64, dash: bool, figs: usize, m: Option<Mat>, img: Option<usize> }
-struct GlyphSt { str_: Option<S>, idx: bool, ox: f64, oy: f64, em: f64, m: Option<Mat>, fill: Option<[f64; 4]> }
+struct Brush { src: S, vp: Vec<f64>, m: Option<Mat> }   // 画像の塗り (画像の名前・貼る範囲・変換)
+struct PathSt { fill: Option<[f64; 4]>, stroke: Option<[f64; 4]>, thick: f64, dash: bool, figs: usize, m: Option<Mat>, img: Option<usize> }   // Path 要素の描き方 (塗りと線の色・太さ・破線・図形の数・変換・画像の塗り)
+struct GlyphSt { str_: Option<S>, idx: bool, ox: f64, oy: f64, em: f64, m: Option<Mat>, fill: Option<[f64; 4]> }   // Glyphs 要素の描き方 (文字・字の番号の指定があるか・原点・大きさ・変換・塗りの色)
 
 /// XPS の FixedPage を描く手順にする。ref_figs: これまでのページで参照から作った形の数、cap: その上限。
 /// OUT_F64 = [幅 px, 高さ px, 名前 (位置, 長さ), 参照の形の数, 打ち切り 0/1, 描かない画像の数, 文字コードの無い字の数, 手順の数, 手順…]

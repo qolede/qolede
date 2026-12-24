@@ -26,7 +26,7 @@ function annotWithColor(p: EntityProperties, c: CadColor | null | undefined) {
 // 【追加 0.11056】組み立ての計算は rust/kernels の cad_build.rs (cad_annot_build)。ここは並びを渡し、答えの記録から図形を作るだけ
 //   (0.11055 までの式は凍結した tests/unit/ref/annot-ts.ts)。記録の点 [id, x, y] の id が入力の点の番号なら、渡した物そのもの
 const K = new KernelsSlot();
-interface Built { F: Float64Array; S: string }
+interface Built { F: Float64Array; S: string }   // 部品の答え (数の並びと文字)
 // 部品の注記の作り (cad_annot_build) を kind で呼ぶ。数の並びと文字を部品のメモリーに渡し、結果の数の並び F と文字 S を取り出して Built にする
 function call(kind: number, nums: ArrayLike<number>, text: string | null): Built {
   const kk = K.take(), n = nums.length, nb = Math.max(8, n * 8), t = text ?? '', tb = Math.max(8, t.length * 2);
@@ -104,8 +104,8 @@ export function buildTolerance(text: string, ins: Point2D, xdir: Point2D, height
   return entitiesOf(call(3, [ins.x, ins.y, xdir.x, xdir.y, height, gap], String(text || '')), [], props, { literal: true });
 }
 
-export interface MLeaderLine { pts: Point2D[]; arrow: boolean; }
-export interface MLeaderSpec {
+export interface MLeaderLine { pts: Point2D[]; arrow: boolean; }   // 引出線 1 本
+export interface MLeaderSpec {   // マルチ引出線 1 つの材料
   leaders: MLeaderLine[];
   arrowSize: number;
   arrowBlock?: string | null;

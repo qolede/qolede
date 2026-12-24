@@ -56,7 +56,7 @@ const BASE_CSS = `
 .epub-missing { display: inline-block; padding: 0.2em 0.5em; border: 1px dashed #999; color: #666; font-size: 0.85em; }
 `;
 
-type Res = { url: string | null; bytes: number };
+type Res = { url: string | null; bytes: number };   // 本文から参照する画像など 1 つ (表示用の URL と大きさ)
 
 const EpubView_ = {
   // 下端の帯 (PageBar) と状態の欄 (StatusBar) は shell/start が入れる (ここから shell を読むと読み合いになるため。AudioView.lateInfo と同じ)

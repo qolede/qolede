@@ -13,7 +13,7 @@ import { ARCHIVE_WASM_KEEP_BYTES } from './limits';   // 【追加 0.4981】
 import rarWasmGz from '../vendor/rar/rar.wasm.br.b64.txt?pack';
 import { unpackGzipBase64 } from './base64';
 
-interface RarMod {
+interface RarMod {   // RAR の部品の口
   memory: WebAssembly.Memory;
   _initialize(): void;
   alloc(n: number): number;

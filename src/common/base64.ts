@@ -5,8 +5,8 @@
 // 空白 (改行など) は読み飛ばす。base64 でない文字があれば、どちらの道でも例外になる。
 // 【追加 0.1821】0.1241 で漏れていた 6 か所 (WordML・フラット XML の Office・OpenDocument の 3 つ・glTF の data URI) もここを使う (31 回目のレビュー F1)。
 
-type B64Ctor = { fromBase64?: (s: string) => Uint8Array<ArrayBuffer> };
-type B64Proto = { toBase64?: () => string };
+type B64Ctor = { fromBase64?: (s: string) => Uint8Array<ArrayBuffer> };   // ブラウザーの Uint8Array.fromBase64 (無ければ undefined)
+type B64Proto = { toBase64?: () => string };   // ブラウザーの toBase64 (無ければ undefined)
 
 /** base64 の文字列をバイト列にする (空白は読み飛ばす) */
 export function base64ToBytes(s: string): Uint8Array<ArrayBuffer> {

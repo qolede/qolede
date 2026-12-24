@@ -112,7 +112,7 @@ export function dateSourceOf(m: SortMeta | undefined): 'xml' | 'mtime' | '' {
   if (!m.dup && m.day != null) return 'xml';
   return dateKeyOf(m) === null ? '' : 'mtime';
 }
-interface Entry { n: TreeDataNode; i: number; m: SortMeta | undefined; }
+interface Entry { n: TreeDataNode; i: number; m: SortMeta | undefined; }   // 並べ替えるファイル 1 つ
 const SORT_MODE: Record<FileOrderMode, number> = { scan: 0, xml: 1, serial: 2, title: 3, name: 4, 'date-desc': 5, 'date-asc': 6 };   // rust の file_lists.rs の tree_sort と同じ番号
 /** 並べ替えた後の順 (files の番号)。比べ方は file_lists.rs の tree_sort: 欠損は両方向とも末尾、同じ値のときは管理ファイルの位置・管理番号・実ファイル名・元の順・id */
 function sortedOrder(files: Entry[], mode: FileOrderMode): Int32Array {

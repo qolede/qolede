@@ -39,7 +39,7 @@ if (!moves.size) { console.log('当てる行はありません'); process.exit(0
 // import を書き換えるファイル、道筋の文字を書き換えるファイル、書き換えないファイル
 const CODE = /\.(ts|mts|js|mjs|cjs)$/;
 const TEXT = /\.(ts|mts|js|mjs|cjs|json|md|html|css|py)$/;   // 【変更 0.1001】py (試験の見本を作る台本) も
-const skip = (f) => f.startsWith('docs/changes/') || f === 'docs/releases.txt' || f === 'docs/renames.tsv' ||
+const skip = (f) => f.startsWith('docs/changes/') || f === 'docs/releases.txt' || f === 'docs/renames.tsv' ||   // 書き換えないファイルか
   f.startsWith('src/vendor/') || f === 'package-lock.json' || f.startsWith('rust/') ||
   // 【追加 0.998】名前の整理の道具とその試験・決まりは、例として古い名前を書いているので書き換えない
   f.startsWith('tools/rename-') || f === 'tests/unit/rename-tools.test.ts' || f === 'docs/naming.md';

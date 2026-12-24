@@ -16,8 +16,8 @@ import type { CadEntity } from '../../../cad-engine/index';
 import { FlatBuf } from '../../../cad-engine/cad-flat';
 import { takeF64, withKernels } from '../../../common/kernels';
 
-type LayerCache = Record<string, CadEntity[]>;
-export type DiffState = 'same' | 'add' | 'del';
+type LayerCache = Record<string, CadEntity[]>;   // レイヤ → 図形の並び
+export type DiffState = 'same' | 'add' | 'del';   // 図形の違い (同じ・足された・消えた)
 
 /** 図形を比べるための値の並び: 形 (数) と文字。色・線種・レイヤ (_props) と、_ で始まる控えは見ない。物は名前の順に、中まで 4 段 */
 class Shapes {
@@ -55,7 +55,7 @@ class Shapes {
   }
 }
 
-export interface DiffResult {
+export interface DiffResult {   // 2 枚の図面を比べた結果
   state: WeakMap<CadEntity, DiffState>;
   /** 元にだけある図形 (消えた)。描くときに今の図形の後に重ねる */
   removed: LayerCache;

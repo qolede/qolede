@@ -163,7 +163,7 @@ function kindOf(e: unknown): number {
 }
 /** 属性の木の葉 (表の番号) の印 */
 const PROPS_END = Symbol('props');
-type XY = { x: number; y: number };
+type XY = { x: number; y: number };   // 点
 export const TransferPack = {
   /** doc の図形の並びの線・ポリライン・円・円弧・ソリッド・点・ハッチングを数の並びにまとめ、doc._shapePack に置く。まとめた図形の数を返す (試験・計測用) */
   apply(doc: unknown): number {

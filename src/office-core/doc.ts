@@ -28,7 +28,7 @@ type DocMedia = { url?: string | null; kind: string; meta?: DocMeta };
 /** 【追加 0.3528】OfficeArt の EMF・WMF (中身・幅と高さ 0.01 mm)。描く前に SVG にする。【変更 0.9834】中身は展開済み (rust/kernels/src/doc_art.rs) */
 type DocMeta = { data: Uint8Array; wHmm: number; hHmm: number };
 interface DocPage { el: HTMLElement; body: HTMLElement; fresh: boolean; si: number; first: boolean; }   // 【追加 0.3531】si・first: セクションとその先頭のページか
-type DocRenderPara = (para: DocPara, target: () => HTMLElement, allowPage: boolean) => boolean;
+type DocRenderPara = (para: DocPara, target: () => HTMLElement, allowPage: boolean) => boolean;   // 段落 1 つを描く関数
 // -------------------------------------------------------------------------------------------------
 // Word 97-2003 文書 (.doc / .dot) を読む
 //
@@ -760,7 +760,7 @@ function docPicture(data: Uint8Array | null, off: number, urls: OfficeUrls, word
 // (図の位置から、PICF の長さか 65,604 バイト (頭の長さ 2 バイトの最大 + 69) の大きい方まで) だけを、8 MB ほどずつ部品に置く。
 // JS が見るのは写す長さを決める PICF の長さ (4 バイト) だけ。画像のバイトは部品から写して戻さず、元の流れから切る
 function docPictures(data: Uint8Array | null, offs: number[], urls: OfficeUrls, word6: boolean) {
-  type Pic = { w: number; h: number; media: DocMedia | null } | null;
+  type Pic = { w: number; h: number; media: DocMedia | null } | null;   // 本文の図 1 つ (読めなければ null)
   if (!data) return offs.map((): Pic => null);
   const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const spans = offs.map(off => (Number.isInteger(off) && off >= 0 && off + 4 <= data.length

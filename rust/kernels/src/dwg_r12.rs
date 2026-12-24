@@ -118,7 +118,7 @@ impl<'a> B<'a> {
 /// ラジアン → 度 (JS の x * 180 / Math.PI と同じ順)
 #[inline] fn deg(x: f64) -> f64 { x * 180.0 / std::f64::consts::PI }
 
-struct Row { flag: u8, ns: usize, nl: usize, start: usize, size: usize }
+struct Row { flag: u8, ns: usize, nl: usize, start: usize, size: usize }   // 表の 1 行 (印・名前の位置と長さ・記録の位置と大きさ)
 impl Row { fn live(&self) -> bool { self.flag & 0x80 == 0 && self.nl > 0 } }
 
 /// 読み飛ばしの知らせ (ParseWarn.skip に渡す場所と知らせ)。多すぎる分は数だけ (JS は最初の 5 件しか控えない)
@@ -128,7 +128,7 @@ impl Warns {
     fn push(&mut self, at: &str, msg: String) { if self.list.len() < WARN_KEEP { self.list.push((at.into(), msg)); } else { self.extra += 1; } }   // 読み取りの知らせを足す (WARN_KEEP 件まで控え、後は数だけ)
 }
 
-struct Ctx<'a> {
+struct Ctx<'a> {   // R12 以前の DWG を読む作業の状態
     d: &'a [u8],
     gen: u32,
     r11: bool,

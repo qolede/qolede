@@ -16,21 +16,21 @@ import { takeF64, withKernels, type KernelsExports } from '../common/kernels';  
 
 export const STEP_VERTEX_BYTES = 32;
 
-type Arr = { array: ArrayLike<number> };
-export interface OcctMesh {
+type Arr = { array: ArrayLike<number> };   // 数の並び (occt の返す形)
+export interface OcctMesh {   // occt の返す部品 1 つ
   name?: string;
   color?: number[] | null;
   brep_faces?: { first: number; last: number; color: number[] | null; tex?: number }[];
   attributes: { position: Arr; normal?: Arr; uv?: Arr };
   index: Arr;
 }
-export interface OcctNode { name?: string; meshes?: number[]; children?: OcctNode[] }
-export interface OcctResult { success: boolean; root?: OcctNode; meshes?: OcctMesh[] }
+export interface OcctNode { name?: string; meshes?: number[]; children?: OcctNode[] }   // occt の返す組み立ての節
+export interface OcctResult { success: boolean; root?: OcctNode; meshes?: OcctMesh[] }   // occt の返す結果
 
-export interface StepBatch { data: ArrayBuffer; nV: number; idx: Uint32Array; alpha: boolean; uv?: Float32Array; tex?: number }
-interface StepPart { ord: number; name: string; tris: number; box: [number, number, number, number, number, number]; color: [number, number, number] | null; faces: number }
-export interface StepNode { name: string; meshes: number[]; children: StepNode[] }
-export interface StepGeom {
+export interface StepBatch { data: ArrayBuffer; nV: number; idx: Uint32Array; alpha: boolean; uv?: Float32Array; tex?: number }   // GPU に載せる三角形のまとまり 1 つ
+interface StepPart { ord: number; name: string; tris: number; box: [number, number, number, number, number, number]; color: [number, number, number] | null; faces: number }   // 部品 1 つ (ord は番号、tris は三角形の数)
+export interface StepNode { name: string; meshes: number[]; children: StepNode[] }   // 組み立ての木の節
+export interface StepGeom {   // 表示に渡す形の全体
   parts: StepPart[];        // ord の順。形の無かった部品も入れる (tris 0)
   tree: StepNode;
   batches: StepBatch[];

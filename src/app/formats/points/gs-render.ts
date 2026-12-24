@@ -9,8 +9,8 @@ import { compileGlProgram } from '../../../common/gl-common';
 import { GS_CANVAS_SPLATS, GS_WORKGROUPS } from '../../../common/limits';
 import { DrawEngine } from '../../base/view-prefs';
 
-export type GsKind = 'webgpu' | 'webgl2' | 'canvas';
-export interface GsCam {
+export type GsKind = 'webgpu' | 'webgl2' | 'canvas';   // 描き方の区分
+export interface GsCam {   // 目の位置と画面の大きさ
   view: Float32Array;   // 世界 → 目 (WebGL の並び)
   proj: Float32Array;
   w: number; h: number; // 描き場の画素
@@ -19,7 +19,7 @@ export interface GsCam {
   eye: [number, number, number];   // 【追加 0.12021】目の位置 (高次の色を作る)
   bg: [number, number, number];
 }
-export interface GsRenderer {
+export interface GsRenderer {   // 描く側の共通の口
   kind: GsKind;
   canvas: HTMLCanvasElement;
   setSplats(data: Float32Array): void;     // n × 16 個の f32
@@ -36,13 +36,13 @@ export type GsProject = (cam: GsCam, every: number, max: number) => Float32Array
 // 【追加 0.12021】高次の球面調和関数の色 (rust/kernels の gs.rs の sh_color と同じ式)。目の位置が変わったコマの最初に、1 つのガウスにつき 1 回だけ GPU で作り、
 //   色の表 (WebGL2 はテクスチャー、WebGPU はバッファー) に書く。0.12011 までは CPU で作っていたので、止まってからしか色を替えられなかった。
 //   SH_SUM は、見る向き x y z と 0 次の色 rgb を用意した後に続ける文 (sh(k) は k 番目の係数。R・G・B の順に並ぶ)。GLSL と WGSL で同じ文を使う
-const shBasis = (deg: number): string[] => [
+const shBasis = (deg: number): string[] => [   // 係数ごとに掛ける、向き x y z の式 (次数 deg まで)
   '-0.4886025 * y', '0.4886025 * z', '-0.4886025 * x',
   ...(deg >= 2 ? ['1.0925484 * x * y', '-1.0925484 * y * z', '0.3153916 * (2.0 * z * z - x * x - y * y)', '-1.0925484 * x * z', '0.5462742 * (x * x - y * y)'] : []),
   ...(deg >= 3 ? ['-0.5900436 * y * (3.0 * x * x - y * y)', '2.8906114 * x * y * z', '-0.4570458 * y * (4.0 * z * z - x * x - y * y)', '0.3731763 * z * (2.0 * z * z - 3.0 * x * x - 3.0 * y * y)',
     '-0.4570458 * x * (4.0 * z * z - x * x - y * y)', '1.4453057 * z * (x * x - y * y)', '-0.5900436 * x * (x * x - 3.0 * y * y)'] : []),
 ];
-const SH_SUM = (deg: number, v3: string): string => {
+const SH_SUM = (deg: number, v3: string): string => {   // rgb に高次の和を足す文 (v3 は 3 つ組の型の名前。GLSL は vec3、WGSL は vec3f)
   const b = shBasis(deg), kk = b.length;
   return b.map((e, j) => `  rgb += ${v3}(sh(${j}u), sh(${kk + j}u), sh(${2 * kk + j}u)) * (${e});`).join('\n');
 };
@@ -179,13 +179,13 @@ function webgl2Renderer(): GsRenderer | null {
   return {
     kind: 'webgl2', canvas,
     setSh(sh, deg) {   // 高次の係数を表に載せ、色の表を描き先にする
-      const fail = () => { shProg = null; gl.bindFramebuffer(gl.FRAMEBUFFER, null); return false; };
+      const fail = () => { shProg = null; gl.bindFramebuffer(gl.FRAMEBUFFER, null); return false; };   // 作れないので、色は setColors でもらう
       try {
         while (gl.getError() !== gl.NO_ERROR) { /* 前の誤りを捨てる */ }
         const per = TEX_W * 16, rows = Math.max(1, Math.ceil(sh.length / per));
         shRows = Math.max(1, Math.ceil(count / TEX_W));
         if (Math.max(rows, shRows) > gl.getParameter(gl.MAX_TEXTURE_SIZE)) return fail();
-        const near = () => { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); };
+        const near = () => { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); };   // 表は補間せずに引く
         shTex ??= gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, shTex);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32UI, TEX_W, rows, 0, gl.RGBA_INTEGER, gl.UNSIGNED_INT, null);

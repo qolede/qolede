@@ -21,7 +21,7 @@ export interface OfficeZip {
 export interface OfficeRel { type: string; target: string; external: boolean; }
 /** 取り出した画像 (url が null なら表示できない形式。kind は png・jpeg … emf・wmf・tiff・unknown) */
 export interface OfficeMediaRef { url: string | null; kind: string; }
-export interface OfficeMedia { get(part: string): Promise<OfficeMediaRef | null>; }
+export interface OfficeMedia { get(part: string): Promise<OfficeMediaRef | null>; }   // 部品の名前から画像を引く口
 /** 作った Blob URL の控え (文書を閉じるときに片付ける。closed は閉じた印) */
 export type OfficeUrls = string[] & { closed?: boolean };
 /** テーマ (色・書体・線の太さ) */

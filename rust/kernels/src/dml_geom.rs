@@ -22,7 +22,7 @@ fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }   // JS の Math.sin (結果を J
 fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }   // JS の Math.cos (結果を JS と同じにするため JS 側を呼ぶ)
 fn tan(x: f64) -> f64 { unsafe { js_tan(x) } }   // JS の Math.tan (結果を JS と同じにするため JS 側を呼ぶ)
 
-type S = Vec<u16>;
+type S = Vec<u16>;   // UTF-16 の文字
 const PI: f64 = std::f64::consts::PI;
 const RAD: f64 = PI / 180.0 / 60000.0;
 

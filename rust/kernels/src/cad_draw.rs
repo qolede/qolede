@@ -120,7 +120,7 @@ const O_RAWDASH: f64 = 41.0;   // 【追加 0.11021】数、値… (setLineDash�
 const POLY_SKIP_PX: f64 = 0.4;
 const JWW_CELL_DESCENT: f64 = 0.14;   // 【追加 0.11312】CadRenderer.JWW_CELL_DESCENT
 
-pub(crate) struct Scene {
+pub(crate) struct Scene {   // 描く図面 1 枚 (図形の数の並び・図形ごとの位置と色・レイヤの区切り・線種)
     pub(crate) data: Vec<f64>,
     pub(crate) starts: Vec<u32>,          // 図形ごとの data の位置
     pub(crate) layer_end: Vec<u32>,       // レイヤごとの図形の番号の終わり (レイヤの順)
@@ -132,9 +132,9 @@ pub(crate) struct Scene {
 /// 【追加 0.10742】GPU の再生器 (cad_gl.rs) が場面を読む
 pub(crate) fn scene_ref(id: usize) -> Option<&'static Scene> { scenes().get(id).and_then(|s| s.as_ref()) }
 
-struct DashMemo { scale: f64, lts: f64, arr: Vec<f64>, valid: bool, ver: u64 }
+struct DashMemo { scale: f64, lts: f64, arr: Vec<f64>, valid: bool, ver: u64 }   // 線種 1 つの、画面の単位に直した破線の控え (尺度が同じなら作り直さない)
 
-struct Run {
+struct Run {   // 描いている 1 コマの状態 (画面の尺度と位置・描き方の設定・どこまで描いたか・破線の続き)
     scene: usize,
     // 1 コマの値
     scale: f64, tx: f64, ty: f64, comp: f64,

@@ -10,7 +10,7 @@
 // =================================================================================================
 import { ignored } from '../../../common/ignore';
 
-export interface FfRemuxResult { blob: Blob; notes: string[] }
+export interface FfRemuxResult { blob: Blob; notes: string[] }   // 作り直した動画と知らせ
 /** 失敗の種類。format = 動画として読めない・直せない (FormatError で知らせる)、abort = 中止 */
 export class FfRemuxError extends Error {
   kind: 'format' | 'abort';
@@ -18,7 +18,7 @@ export class FfRemuxError extends Error {
 }
 /** 本体が調べた「video 要素が MP4 の中で再生できるか」(canPlayType は Worker で使えない)。鍵は FFmpeg の方式の名前 (h264・hevc・aac・ac3 …) */
 export type Playable = Record<string, boolean>;
-export interface FfRemuxJob {
+export interface FfRemuxJob {   // 作り直し 1 回分の頼み
   size: number;
   read: (pos: number, n: number) => Uint8Array;
   from: 'ts' | 'mp4';
@@ -27,7 +27,7 @@ export interface FfRemuxJob {
   progress?: (f: number) => boolean;
 }
 
-export interface FfExports {
+export interface FfExports {   // FFmpeg の部品の口
   memory: WebAssembly.Memory;
   _initialize(): void;
   qd_msg(): number; qd_info(): number; qd_alloc(n: number): number; qd_free(p: number): void;
@@ -137,7 +137,7 @@ const DECODABLE = new Set(['ac3', 'eac3', 'aac', 'pcm_bluray']);
 /** そのまま MP4 に写せる映像 (0.10770 までと同じく、再生できるかは調べずに写す) */
 const COPY_VIDEO = new Set(['h264', 'hevc']);
 
-type AudioTarget = { codec: 'aac' | 'opus'; config: AudioEncoderConfig };
+type AudioTarget = { codec: 'aac' | 'opus'; config: AudioEncoderConfig };   // 音を符号化し直す先の形式
 /** 直して入れる音の形式 (video 要素が MP4 の中で再生でき、ブラウザーが符号化できるもの)。AudioEncoder が無ければ null */
 async function audioTarget(playable: Playable): Promise<AudioTarget | null> {
   if (typeof AudioEncoder === 'undefined' || typeof AudioData === 'undefined') return null;

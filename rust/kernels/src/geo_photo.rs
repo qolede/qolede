@@ -115,7 +115,7 @@ enum Val { Nums(Vec<f64>), Str(Vec<u8>) }
 
 /// JS の渡したファイルの切れ端 (位置・長さ → 中身)
 struct Chunks<'a> { list: Vec<(f64, f64, &'a [u8])>, next: std::cell::Cell<usize> }
-enum Get<'a> { Have(&'a [u8]), Need(f64, f64), Bad }
+enum Get<'a> { Have(&'a [u8]), Need(f64, f64), Bad }   // 切れ端を引いた結果 (Have 有る・Need この範囲を読んでほしい・Bad 範囲がおかしい)
 impl<'a> Chunks<'a> {
     fn parse(b: &'a [u8]) -> Option<Chunks<'a>> {   // JS の渡した切れ端の並び ((位置, 長さ, バイト数, 中身) の続き) を分ける (足りなければ None)
         let mut list = Vec::new();
@@ -255,7 +255,7 @@ pub unsafe extern "C" fn geo_tiff_read(p: *const u8, n: usize, size: f64) -> u32
     }
 }
 
-// ---- タグから位置と座標系 (GeoTiff.fromTags) ----
+// ---- タグから位置と座標系 (前の TS の GeoTiff.fromTags) ----
 
 /// GeoKey の値 (前の TypeScript の Map の値: 数・文字・undefined)
 #[derive(Clone)]
@@ -271,7 +271,7 @@ fn js_slice_pos(x: f64, len: usize) -> usize {
 /// Latin-1 のバイトを UTF-8 の文字に
 fn latin1_utf8(o: &mut Vec<u8>, s: &[u8]) { for &c in s { let mut b = [0u8; 2]; o.extend_from_slice((c as char).encode_utf8(&mut b).as_bytes()); } }
 
-/// GeoTiff.fromTags。位置が決まれば a・b・c・d・e・f・epsg の f64 × 7、経緯度 u8、点で数える u8、名前の UTF-8 のバイト数 u32 と中身
+/// 前の TS の GeoTiff.fromTags。位置が決まれば a・b・c・d・e・f・epsg の f64 × 7、経緯度 u8、点で数える u8、名前の UTF-8 のバイト数 u32 と中身
 fn from_tags(tags: &[(u16, Val)]) -> Option<Vec<u8>> {
     let find = |t: u16| tags.iter().find(|(x, _)| *x == t).map(|(_, v)| v);
     let num = |t: u16| match find(t) { Some(Val::Nums(v)) => Some(v), _ => None };

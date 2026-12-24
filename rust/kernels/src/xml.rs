@@ -13,7 +13,7 @@ pub(crate) struct Attr { pub qname: Vec<u16>, pub local: Vec<u16>, pub ns: Optio
 pub(crate) enum Child { E(usize), T(Vec<u16>), C(Vec<u16>) }   // 要素・文字・CDATA
 /// span は元の文字の中の位置 (< から終わりのタグの > の後ろまで。閉じないまま終わった要素は終わりが usize::MAX)、parent は親の要素
 pub(crate) struct Elem { pub qname: Vec<u16>, pub local: Vec<u16>, pub ns: Option<usize>, pub attrs: Vec<Attr>, pub kids: Vec<Child>, pub parent: Option<usize>, pub span: (usize, usize) }
-pub(crate) struct Doc { pub els: Vec<Elem>, pub root: Option<usize>, pub broken: bool, pub nss: Vec<Vec<u16>> }
+pub(crate) struct Doc { pub els: Vec<Elem>, pub root: Option<usize>, pub broken: bool, pub nss: Vec<Vec<u16>> }   // 読んだ XML の木 (要素の並び・根・壊れていたか・名前空間の表)
 
 pub(crate) fn u(s: &str) -> Vec<u16> { s.encode_utf16().collect() }   // &str を UTF-16 の列にする
 pub(crate) fn eq(a: &[u16], b: &str) -> bool { a.len() == b.len() && a.iter().zip(b.bytes()).all(|(&x, y)| x == y as u16) }   // UTF-16 の列 a が文字列 b と等しいか
@@ -26,8 +26,8 @@ fn name_start(c: u16) -> bool {
 fn name_char(c: u16) -> bool { name_start(c) || matches!(c, 0x2D | 0x2E | 0x30..=0x39 | 0xB7 | 0x300..=0x36F | 0x203F..=0x2040) }   // XML の名前の字として使えるか
 fn name_stop(c: u16) -> bool { ws(c) || matches!(c, 0x2F | 0x3E | 0x3D | 0x3C | 0x22 | 0x27 | 0x26) }   // / > = < " ' &
 
-struct Ps<'a> { s: &'a [u16], p: usize }
-struct Bad;
+struct Ps<'a> { s: &'a [u16], p: usize }   // XML の文字を先頭から読む読み手
+struct Bad;   // 形が正しくない印
 impl Ps<'_> {
     fn at(&self, k: usize) -> Option<u16> { self.s.get(self.p + k).copied() }   // いまの位置から k 字先の字
     fn starts(&self, t: &str) -> bool { t.encode_utf16().enumerate().all(|(k, c)| self.at(k) == Some(c)) }   // いまの位置が t で始まるか

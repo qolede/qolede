@@ -20,8 +20,8 @@ export interface DataNode {
   loop?: DataNode;              // 祖先と同じ値 (YAML の別名の循環)。開かずに、その祖先を指す 1 行にする。【追加 0.407】
   tree?: boolean;          // 【追加 0.900】値が JSON から作ったもの (循環も共有も無い木)。子に引き継ぎ、循環の見張りを飛ばす
 }
-export type DataFormat = 'json' | 'yaml' | 'xml' | 'ndjson';
-export interface Parsed { fmt: DataFormat; top: DataNode[]; xml: boolean; landxml?: [string, string][] | null;
+export type DataFormat = 'json' | 'yaml' | 'xml' | 'ndjson';   // 木で見せるデータの形式
+export interface Parsed { fmt: DataFormat; top: DataNode[]; xml: boolean; landxml?: [string, string][] | null;   // データを読んだ結果 (top は一番上の節)
   /** 【追加 0.785】JSON の同じ名前のキーの数と、最初のものの道筋 */
   dup?: { n: number; first: string } | null; }   // landxml: 【追加 0.479】LandXML の概要
 
@@ -88,7 +88,7 @@ const JSON_SOURCE = (() => {
  */
 export function jsonFixNums(sc: JsonScan, root: unknown): boolean {
   if (root === null || typeof root !== 'object' || sc.top || sc.dup) return false;
-  type Box = Record<string, unknown> | unknown[];
+  type Box = Record<string, unknown> | unknown[];   // 入れ物になる値 (物か配列)
   const boxes: (Box | undefined)[] = [undefined, root as Box];   // 部品の付けた入れ物の番号 → 値
   const at = (b: Box | undefined, r: Float64Array, i: number): { b: Box; k: string | number; v: unknown } | null => {   // 記録 i の指す値と、その入れ物・名前 (無ければ null)
     if (!b) return null;

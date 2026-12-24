@@ -11,8 +11,8 @@ import { AppState } from '../../base/app-state';
 import type { DiffResult } from './cad-diff';
 import { diffColor } from './cad-diff';
 
-type LayerCache = Record<string, unknown[]>;
-interface DiffRenderer {
+type LayerCache = Record<string, unknown[]>;   // レイヤ → 図形の並び
+interface DiffRenderer {   // 図面の違いを重ねて描くために使う、描く側の持ち物
   _byLayerCache: LayerCache | null;
   _viewportClips: { layerCache: LayerCache }[] | null;
   fileData?: { id: string; name: string; title?: string } | null;

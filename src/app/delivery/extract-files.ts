@@ -14,8 +14,8 @@ import { showToast } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import { isMissingScanFile } from '../base/file-rec';
 
-export interface ExtractItem { path: string; file: File | null | undefined; }
-export interface ExtractJob {
+export interface ExtractItem { path: string; file: File | null | undefined; }   // 取り出すファイル 1 つ
+export interface ExtractJob {   // 取り出し 1 回分の内容
   /** 「検査の印 (指摘あり)」など。ZIP の名前と説明に使う */
   what: string;
   zipHead: string;

@@ -12,7 +12,7 @@ import { XDW_FILE_BYTES } from '../../../common/limits';
 import { mbText } from '../../../common/size-text';
 import xdwWasmGz from '../../../vendor/xdw/xdw.wasm.br.b64.txt?pack';
 
-interface XdwMod {
+interface XdwMod {   // DocuWorks の部品の口
   memory: WebAssembly.Memory;
   alloc(n: number): number;
   open(n: number): number;

@@ -57,7 +57,7 @@ export async function pickAudioEncoder(ch: number, q: QualityLevel): Promise<{ k
 
 const toBytes = (b: AllowSharedBufferSource) => b instanceof ArrayBuffer ? new Uint8Array(b).slice() : new Uint8Array((b as ArrayBufferView).buffer, (b as ArrayBufferView).byteOffset, (b as ArrayBufferView).byteLength).slice();   // バイト列の写しを作る
 const CODEC_ID = { avc: 0, vp9: 1, aac: 2, opus: 3, ac3: 4 } as const;
-interface Track { codec: keyof typeof CODEC_ID; w: number; h: number; rate: number; ch: number; sar: [number, number]; desc: Uint8Array | null; ready: boolean }
+interface Track { codec: keyof typeof CODEC_ID; w: number; h: number; rate: number; ch: number; sar: [number, number]; desc: Uint8Array | null; ready: boolean }   // MP4 に書く流れ 1 本
 
 /** MP4 にまとめる所。流れを足し (addVideo・addAudio)、区切りを渡し (packet)、finish で Blob を受け取る。使い終えたら close */
 export class Mp4Writer {

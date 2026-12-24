@@ -399,7 +399,7 @@ pub unsafe extern "C" fn cad_segs(p: *const f64, len: usize) {
 type Bx = [f64; 4];   // x0, y0, x1, y1
 #[derive(Clone, Copy)]
 struct Seg { a: f64, b: f64, c: f64 }   // 横: x は a〜b、y は c / 縦: y は a〜b、x は c
-struct Frames { min: f64, tol: f64, rects: Vec<Bx>, hs: Vec<Seg>, vs: Vec<Seg>, cand: Vec<Bx>, centers: Vec<f64> }
+struct Frames { min: f64, tol: f64, rects: Vec<Bx>, hs: Vec<Seg>, vs: Vec<Seg>, cand: Vec<Bx>, centers: Vec<f64> }   // 図枠を探す作業の状態 (大きさの下限・許す差・四角・横と縦の線分・候補)
 static mut FRAMES: Option<Frames> = None;
 fn frames() -> &'static mut Frames { unsafe { (*std::ptr::addr_of_mut!(FRAMES)).as_mut().unwrap() } }   // 今の図枠探し (cad_frames_begin の後)
 impl Frames {

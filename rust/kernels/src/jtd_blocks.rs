@@ -14,7 +14,7 @@ use crate::{bytes, set_result};
 
 /// 段落の中の 1 つ。Text は字句 k の文字の s から l 字 (改行で分けた片)、Whole は字句 k (インライン) の文字そのまま、Ruby は字句 k (親文字) と k + 1 (読み)
 pub(crate) enum Item { Text(u32, u32, u32), Whole(u32), Ruby(u32) }
-pub(crate) enum Block { Para(Vec<Item>), Page, Table(Vec<Vec<Vec<Block>>>), Anchors(Vec<u32>) }
+pub(crate) enum Block { Para(Vec<Item>), Page, Table(Vec<Vec<Vec<Block>>>), Anchors(Vec<u32>) }   // 本文のかたまり (Para 段落・Page 改ページ・Table 表 (行・セル・中身)・Anchors 図などの目印の番号)
 
 /// jtd.ts の space (\s とは少し違う: 0x1C〜0x1F を含み、0xA0・0x2007・0x202F・0xFEFF を含まない)。サロゲートは空白でない
 fn space(c: u16) -> bool {
@@ -37,9 +37,9 @@ pub(crate) fn item_text<'a>(x: &Item, toks: &[Tok<'a>]) -> &'a [u16] {
     match *x { Item::Text(k, s, l) => &toks[k as usize].text[s as usize..(s + l) as usize], Item::Whole(k) | Item::Ruby(k) => toks[k as usize].text }
 }
 
-pub(crate) struct Tok<'a> { pub(crate) kind: u32, pub(crate) a: u32, pub(crate) b: u32, pub(crate) text: &'a [u16] }
+pub(crate) struct Tok<'a> { pub(crate) kind: u32, pub(crate) a: u32, pub(crate) b: u32, pub(crate) text: &'a [u16] }   // 字句 1 つ (種類・値 2 つ・文字)
 
-struct State { out: Vec<Block>, cur: Vec<Item>, table: Option<Vec<Vec<Vec<Block>>>>, row: Option<Vec<Vec<Block>>>, cell: Option<Vec<Block>> }
+struct State { out: Vec<Block>, cur: Vec<Item>, table: Option<Vec<Vec<Vec<Block>>>>, row: Option<Vec<Vec<Block>>>, cell: Option<Vec<Block>> }   // 字句をかたまりに組み立てる作業の状態 (出力・今の段落・今の表と行とセル)
 impl State {
     fn target(&mut self) -> &mut Vec<Block> { match self.cell.as_mut() { Some(c) => c, None => &mut self.out } }   // いまの書き込み先 (セルの中ならそのセル、そうでなければ本文)
     fn end(&mut self) { let items = std::mem::take(&mut self.cur); self.target().push(Block::Para(items)); }   // いまの段落を閉じて書き込み先に足す

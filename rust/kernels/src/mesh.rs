@@ -56,7 +56,7 @@ fn js_round(v: f64) -> f64 {
     if r == 0.0 && v.is_sign_negative() { -0.0 } else { r }
 }
 
-struct Out {
+struct Out {   // 作った面と線の並び (位置・法線・貼り付けの座標・番号・稜線・STL)
     pos: Vec<f32>,
     nrm: Vec<f32>,
     uv: Vec<f32>,
@@ -92,7 +92,7 @@ unsafe fn src<'a>(p: usize, ty: u32, n: usize) -> Option<Src<'a>> {   // JS か�
     })
 }
 
-struct Ctx<'a> { pos: Src<'a>, m: Option<&'a [f64]> }
+struct Ctx<'a> { pos: Src<'a>, m: Option<&'a [f64]> }   // 頂点の並びと、かける行列
 impl Ctx<'_> {
     /// 頂点 i (数) を出力の座標に (JS の tp)
     #[inline]

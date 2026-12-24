@@ -17,13 +17,13 @@ export interface MppProject {
 /** 作業の行の番号 (ID)・マイルストーン・サマリーの印 (【変更 0.9825】extras.ts から移した) */
 export interface TaskExtra { id: number; milestone: boolean; summary: boolean; }
 
-export interface PTask {
+export interface PTask {   // 作業 1 つ
   id: number; uid: number; name: string; level: number; summary: boolean; milestone: boolean;
   start: Date | null; finish: Date | null; duration: string; pct: number; preds: string; resources: string; manual: boolean;
 }
-export interface PLink { from: number; to: number; type: 'FS' | 'SS' | 'FF' | 'SF'; }
-export interface PResource { id: number; name: string; initials: string; maxUnits: number | null; }
-export interface PDoc { title: string; start: Date | null; finish: Date | null; tasks: PTask[]; links: PLink[]; resources: PResource[]; notes: string[]; }
+export interface PLink { from: number; to: number; type: 'FS' | 'SS' | 'FF' | 'SF'; }   // 作業のつながり 1 つ
+export interface PResource { id: number; name: string; initials: string; maxUnits: number | null; }   // 資源 1 つ
+export interface PDoc { title: string; start: Date | null; finish: Date | null; tasks: PTask[]; links: PLink[]; resources: PResource[]; notes: string[]; }   // 工程表の全体
 
 const UNIT_JA: Record<string, [number, string]> = {
   m: [1 / 480, '分'], h: [1 / 8, '時間'], d: [1, '日'], w: [5, '週'], mo: [20, 'か月'],

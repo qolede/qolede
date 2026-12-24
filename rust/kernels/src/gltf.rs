@@ -1,5 +1,5 @@
 // 【追加 0.9801】glTF の数の芯: accessor の値の読み (型・間隔・normalized・番号)・疎な値 (sparse)・帯と扇の三角形・線・テクスチャーの座標の変換・頂点の色の和。
-// src/mesh/gltf.ts の readAcc と形の回り (0.1168〜0.9800) をそのまま写した。JSON・材質・節の木・Draco は今も TypeScript。
+// src/mesh/gltf.ts の readAcc と形の回り (0.1168〜0.9800) をそのまま写した。JSON・材質・節の木は gltf_read.rs (Draco の展開は rust/draco)。
 // 移す前の TypeScript は tests/unit/ref/gltf-ts.ts に凍結し、試験 wasm-kernels-9801 が比べる。
 // 結果は OUT (u32 の並び。小数なら f32 のビット) か LINES (線の端の f64) に置き、JS は gltf_out_ptr・gltf_lines_ptr から写す。
 

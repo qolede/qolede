@@ -22,7 +22,7 @@ import { FormatError, UserError } from '../common/errors';
 import { W2D_EXPANDED_BYTES } from '../common/limits';
 import { takeResult, withKernels } from '../common/kernels';
 
-export interface Expanded { bytes: Uint8Array; consumed: number; }
+export interface Expanded { bytes: Uint8Array; consumed: number; }   // 展開した中身と、読んだ長さ
 
 const broken = () => new FormatError('W2D の圧縮データが壊れています。');   // 圧縮データが壊れているときの誤り
 const tooBig = () => new UserError('W2D の展開後の大きさが上限を超えました。');   // 展開後が大きすぎるときの誤り

@@ -2,9 +2,9 @@
 //   ・形式: PLY (3DGS の学習結果。x y z・f_dc_0〜2 (球面調和関数の 0 次の色)・opacity (ロジット)・scale_0〜2 (対数)・rot_0〜3 (w x y z) を持つ 2 進の little endian)
 //     と .splat (1 点 32 バイト: 位置 f32×3・大きさ f32×3 (指数を取った後)・色と不透明度 u8×4・回転 u8×4 (w x y z。(b - 128) / 128))。
 //   ・出力は 1 つのガウスごとに f32 を 16 個 (4 テクセル): [x y z 不透明度][r g b 共分散 xx][xy xz yy yz][zz 0 0 0]。
-//     共分散は R S Sᵀ Rᵀ (R は回転、S は大きさの対角)。WebGL2 の再生器・WebGPU の再生器は同じ並びを GPU に送り、同じ式で 2 次元に射影する (gs-gl.ts・gs-gpu.ts)。
-//   ・【0.11206】球面調和関数の高次 (f_rest_*。普通の 3DGS の PLY だけ) は 1 つの係数を 8 ビット (±2 を 127 刻み) にして取っておき、
-//     目の位置が変わるたび gs_colors が見る向きの色 (RGBA8) を作る。【0.11301】SuperSplat の圧縮 PLY の sh 要素も読む。.splat・SOG などは 0 次だけ (向きで色は変わらない)。
+//     共分散は R S Sᵀ Rᵀ (R は回転、S は大きさの対角)。WebGL2 の再生器・WebGPU の再生器は同じ並びを GPU に送り、同じ式で 2 次元に射影する (gs-render.ts)。
+//   ・【0.11206】球面調和関数の高次 (PLY は f_rest_*) は 1 つの係数を 8 ビット (±2 を 127 刻み) にして取っておき、
+//     【0.12021】描き手が目の位置ごとに見る向きの色を作る (canvas は gs_project の sh_color。GPU で作れないときは gs_colors の RGBA8)。圧縮 PLY・SOG・GLB・SPZ・.ksplat の高次も読む。.splat は 0 次だけ (向きで色は変わらない)。
 //   ・読みは 8 MB ほどずつの塊で呼ぶ (gs_begin → gs_chunk を繰り返す)。点が多すぎれば step 個おきに間引く。
 //   ・並べ替えは視線の向き (dx dy dz) への距離を 16 ビットに丸めた数え上げの整列 (奥から手前の順)。
 use crate::{bytes, OUT_F64};
@@ -12,7 +12,7 @@ use crate::{bytes, OUT_F64};
 const SH0: f32 = 0.282_094_8;
 const PLY_PROPS: [&str; 14] = ["x", "y", "z", "f_dc_0", "f_dc_1", "f_dc_2", "opacity", "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3"];
 
-struct Gs {
+struct Gs {   // 3D Gaussian Splatting の点を読む作業の状態 (並びの形・項目の位置・残した点)
     splat: bool,
     compressed: bool,
     chunks: Vec<f32>,
@@ -25,12 +25,12 @@ struct Gs {
     kk: usize,            // 1 チャンネルの高次の係数の数 (0・3・8・15)
     rest: [usize; 45],    // f_rest_i の記録の中の位置
     sh: Vec<u8>,          // 残した点ごとに 3×kk バイト (チャンネルごと)
-    cols: Vec<u8>,        // 残した点ごとに RGBA の 4 バイト (見る向きの色)
+    cols: Vec<u8>,        // 残した点ごとに RGBA の 4 バイト (見る向きの色。GPU で色を作れないときの控え)
     keep: Vec<u8>,        // 【0.11207】切り出しの印 (1 = 描く)。空は全部描く
     acc: Acc,             // 【0.11371】複数の塊 (LOD の SOG の組) を 1 つにつなぐ入れ物
     shbuf: (usize, usize), // 【0.11301】圧縮 PLY の sh の塊 (場所, 長さ)。gs_chunk が同じ範囲の点について読む
 }
-struct Acc { on: bool, kk: usize, out: Vec<f32>, sh: Vec<u8> }
+struct Acc { on: bool, kk: usize, out: Vec<f32>, sh: Vec<u8> }   // 複数の塊を 1 つにつなぐ入れ物 (使っているか・高次の係数の数・点・係数)
 static mut G: Gs = Gs { splat: false, compressed: false, chunks: Vec::new(), rec: 0, off: [0; 14], step: 1, out: Vec::new(), idx: Vec::new(), proj: Vec::new(), kk: 0, rest: [0; 45], sh: Vec::new(), cols: Vec::new(), keep: Vec::new(), acc: Acc { on: false, kk: 0, out: Vec::new(), sh: Vec::new() }, shbuf: (0, 0) };
 fn st() -> &'static mut Gs { unsafe { &mut *std::ptr::addr_of_mut!(G) } }   // 静的な G を返す
 
@@ -336,7 +336,7 @@ pub extern "C" fn gs_sort(dx: f32, dy: f32, dz: f32) -> usize {
 #[no_mangle]
 pub extern "C" fn gs_idx_ptr() -> *const u32 { st().idx.as_ptr() }   // 並べ替えた番号の先頭の位置
 
-/// canvas の描き手のために、並べた順の every 個おきの点を画面の 2 次元の楕円にする (gs-gl.ts のシェーダーと同じ式)。
+/// canvas の描き手のために、並べた順の every 個おきの点を画面の 2 次元の楕円にする (gs-render.ts のシェーダーと同じ式。高次があれば色もその場で作る)。
 /// view は目の座標への 4×4 (WebGL の並び)、fx fy は画素の焦点距離、vw vh は画素の大きさ、near はこれより手前を描かない距離。1 個ごとに 10 個の f32:
 /// [中心 x y (画素。上が 0)、長軸 x y、短軸 x y (画素)、r g b 不透明度]。返り: 作った数
 #[no_mangle]

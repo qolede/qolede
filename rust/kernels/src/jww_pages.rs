@@ -11,8 +11,8 @@ fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else i
 fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a > b || (a == b && b.is_sign_negative()) { a } else { b } }   // JS の Math.max と同じ (NaN があれば NaN、0 は -0 より大きい)
 fn safe_int(v: f64) -> bool { v.is_finite() && v.fract() == 0.0 && v.abs() <= 9007199254740991.0 }   // JS で正確に表せる整数か
 
-struct Page { f: [f64; 4], two: bool, ents: Vec<usize> }
-struct In<'a> { v: &'a [f64], n: usize }
+struct Page { f: [f64; 4], two: bool, ents: Vec<usize> }   // ページ 1 枚 (範囲の 4 つ・区切りの線で分けたページか・入っている図形の番号)
+struct In<'a> { v: &'a [f64], n: usize }   // JS の渡した図形の並び (1 つ 9 個ずつの数) の読み手
 impl<'a> In<'a> {
     fn b(&self, i: usize, k: usize) -> f64 { self.v[i * 9 + k] }   // 図形 i の記録の k 番目の数
     /// 線なら (始点 x, y, 終点 x, y)

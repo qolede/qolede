@@ -1,4 +1,4 @@
-// 【追加 0.10943】LandXML の平面線形 (src/app/formats/landxml/landxml-draw.ts の Read.coordGeom・clothoidPoints・Read.piPlan と、
+// 【追加 0.10943】LandXML の平面線形 (src/app/formats/landxml/landxml-draw.ts の前の Read.coordGeom・clothoidPoints・Read.piPlan と、
 // Read.model・Thumb.collect の線形の点の選び方・測点の距離 (cum・total)。0.10871 までは TypeScript。tests/unit/ref/landxml-draw-ts.ts に凍結)。
 // 文書の木 (DOMParser) を辿るのは JS に残す。JS は CoordGeom の Line・Curve・Spiral・IrregularLine (Chain の中も文書の順) の
 // 要素の文字 (Start・End・Center・PI の textContent と属性) を NUL で区切って並べ、lx_plan に渡す。
@@ -24,7 +24,7 @@ fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }   // JS の Math.sin (結果を J
 fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }   // JS の Math.cos (結果を JS と同じにするため JS 側を呼ぶ)
 fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }   // JS の Math.hypot (結果を JS と同じにするため JS 側を呼ぶ)
 const PI: f64 = std::f64::consts::PI;
-type P2 = [f64; 2];
+type P2 = [f64; 2];   // 平面の点
 
 /// JS の Math.min・Math.max (NaN を通す)
 fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a < b || (a == b && a.is_sign_negative()) { a } else { b } }
@@ -58,7 +58,7 @@ pub(crate) fn nums(s: &[u8], out: &mut Vec<f64>) {
 }
 fn fin(v: f64) -> bool { v.is_finite() }   // 有限の数か
 
-struct Rd<'a> { f: Vec<&'a [u8]>, i: usize, abs: f64, a: Vec<f64> }
+struct Rd<'a> { f: Vec<&'a [u8]>, i: usize, abs: f64, a: Vec<f64> }   // 区切った欄を順に読む読み手 (abs は座標の大きさの上限、a は作業用の置き場)
 impl<'a> Rd<'a> {
     fn next(&mut self) -> &'a [u8] { let v = self.f.get(self.i).copied().unwrap_or(&[]); self.i += 1; v }   // 次の欄 (足りなければ空) を返す
     fn crd(&self, v: f64) -> bool { fin(v) && v.abs() <= self.abs }   // 座標として使える数か (有限で上限まで)
@@ -133,7 +133,7 @@ fn clothoid(spi_type: &[u8], r_start: &[u8], r_end: &[u8], length: &[u8], rot: &
     Some(pts.iter().enumerate().map(|(i, p)| [p[0] + dx * (i as f64 + 1.0) / n, p[1] + dy * (i as f64 + 1.0) / n]).collect())
 }
 
-/// Read.coordGeom: 要素の並びを点の並びにする (円弧は 5 度ごと、緩和曲線はクロソイドか 2 次曲線で 12 分割)
+/// 前の TS の Read.coordGeom: 要素の並びを点の並びにする (円弧は 5 度ごと、緩和曲線はクロソイドか 2 次曲線で 12 分割)
 fn coord_geom(rd: &mut Rd) -> Vec<P2> {
     let mut out: Vec<P2> = Vec::new();
     loop {

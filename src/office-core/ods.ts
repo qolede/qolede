@@ -32,7 +32,7 @@ import { odfAttr, odfLenPx, odfChild, odfChildren } from './odf-xml';
 import { embeddedImage } from './odf-math';   // 【変更 0.855】グラフと数式
 
 // ---- ブック -------------------------------------------------------------------------------------
-interface OdsSources {
+interface OdsSources {   // 読む材料 (XML と画像の置き場)
   content: string; styles: string | null; settings: string | null; meta: string | null;   // 【変更 0.9911】XML の文字 (fods は content だけ)
   flat: boolean;                 // 1 つの XML (fods)
   media: OfficeMedia | null;     // ZIP の中の画像 (fods は null。base64 を読む)
@@ -52,7 +52,7 @@ interface RawSheet {
   frames: [number, number | null, string][];   // [元の文字の始め, 終わり (閉じていなければ null), 名前空間の宣言]
   rowRuns?: { r1: number; r2: number; ht: number | null; hidden: boolean }[];
 }
-interface RawBook {
+interface RawBook {   // 部品の返すブック
   date1904: boolean; active: number; sheets: { name: string; state: 'visible' | 'hidden' }[];
   defaultFont: { name: string; sz: number }; meta: Record<string, string>; xfs: XlXf[];
 }

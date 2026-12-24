@@ -13,11 +13,11 @@ import { takeResult, withKernels } from '../../../common/kernels';   // 【追�
 // 【変更 0.10945】XML の読み (DOMParser の代わり)・様式の版 (DTD_version と DOCTYPE)・項目の単位・一覧表の列と行・データシートの塊は
 //   rust/kernels の soil.rs (0.10944 までの TypeScript は tests/unit/ref/soil-table-ts.ts)。ここは返った JSON で表の要素を作るだけ
 
-export type SoilKind = 'list' | 'sheet';
+export type SoilKind = 'list' | 'sheet';   // 土質試験の XML の区分 (一覧表・データシート)
 
-interface SoilColumn { group: string; key: string; label: string; unit: string }
-export interface SoilList { head: [string, string][]; cols: SoilColumn[]; rows: string[][]; notes: string[] }
-export interface SheetBlock { title: string; kv: [string, string][]; table?: { cols: string[]; rows: string[][] }; blocks: SheetBlock[] }
+interface SoilColumn { group: string; key: string; label: string; unit: string }   // 一覧表の列 1 つ
+export interface SoilList { head: [string, string][]; cols: SoilColumn[]; rows: string[][]; notes: string[] }   // 土質試験結果の一覧表
+export interface SheetBlock { title: string; kv: [string, string][]; table?: { cols: string[]; rows: string[][] }; blocks: SheetBlock[] }   // データシートのまとまり 1 つ (項目・表・中のまとまり)
 /** 【追加 0.10945】rust/kernels の soil_read が返す形 (一覧表は ver = 様式の版 (分からなければ 0)、データシートは graphs = 表にしないグラフの数) */
 export type SoilRead =
   | ({ kind: 'list'; ver: number; comments: string[] } & SoilList)

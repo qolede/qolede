@@ -7,7 +7,7 @@
 // =================================================================================================
 import { takeResult, withKernels } from './kernels';
 
-export interface Argon2Params { iterations: number; memoryKiB: number; lanes: number; tagLength: number; }
+export interface Argon2Params { iterations: number; memoryKiB: number; lanes: number; tagLength: number; }   // Argon2id の計算の指定
 
 /** Argon2id の鍵 (tagLength バイト)。値が範囲の外 (メモリー 1 GB まで。【変更 0.9952】塩は 8 バイト以上・添えは 32 バイトまで) なら RangeError */
 export function argon2id(password: Uint8Array, salt: Uint8Array, p: Argon2Params, secret = new Uint8Array(0), ad = new Uint8Array(0)): Uint8Array {

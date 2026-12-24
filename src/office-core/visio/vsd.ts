@@ -12,13 +12,13 @@ import type { VDoc, VMaster, VPage, VRow, VSection, VShape, VStyle } from './mod
 import { VISIO_MASTERS, VISIO_PAGES, VISIO_SHAPES, VISIO_VSD_BYTES, VISIO_VSD_CHUNKS, VISIO_VSD_POINTS, VISIO_VSD_STREAMS } from '../../common/limits';
 import { takeResult, withKernels } from '../../common/kernels';
 
-export interface VsdResult { doc: VDoc; notes: string[]; cut: boolean; version: number; }
+export interface VsdResult { doc: VDoc; notes: string[]; cut: boolean; version: number; }   // .vsd を読んだ結果
 
-type Cells = [string, string][];
-type Secs = [string, string, string, Cells, [string, string, Cells][]][];
-type ShapeRow = [number, string, number | null, number | null, number | null, number | null, number | null, Cells, Secs,
+type Cells = [string, string][];   // セルの名前と値の組の並び
+type Secs = [string, string, string, Cells, [string, string, Cells][]][];   // 部品の返す節の並び
+type ShapeRow = [number, string, number | null, number | null, number | null, number | null, number | null, Cells, Secs,   // 部品の返す図形 1 つ
   [string, string, string][] | null, number[], [number, number, string] | null, 0 | 1, string[] | null];
-interface Raw {
+interface Raw {   // 部品の返す全体
   err?: 'range' | 'error'; msg?: string;
   v: number; colors: string[]; fonts: [number, string][];
   styles: [number, number | null, number | null, number | null, Cells, Secs][];

@@ -12,8 +12,8 @@
 
 import { takeResult, withKernels } from './kernels';
 
-export interface ThumbPixels { w: number; h: number; rgba: Uint8ClampedArray }
-export interface GeomBatchLike { data: ArrayBuffer; nV: number; idx: Uint32Array }
+export interface ThumbPixels { w: number; h: number; rgba: Uint8ClampedArray }   // 縮小画像の画素
+export interface GeomBatchLike { data: ArrayBuffer; nV: number; idx: Uint32Array }   // 三角形のまとまり 1 つ
 
 const VB = 32;   // 頂点 1 つのバイト数 (occt/convert の STEP_VERTEX_BYTES と同じ。試験で揃えを確かめる)
 

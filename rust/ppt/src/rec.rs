@@ -23,7 +23,7 @@ impl Rec {
 pub struct Kids<'a> { d: &'a [u8], p: usize, end: usize }
 pub fn kids<'a>(d: &'a [u8], r: &Rec) -> Kids<'a> { Kids { d, p: r.start, end: r.end } }   // 子の記録を順に取り出す
 impl<'a> Iterator for Kids<'a> {
-    type Item = Rec;
+    type Item = Rec;   // 記録 1 つ
     fn next(&mut self) -> Option<Rec> {   // 次の子の記録 (親からはみ出せば切り詰めて印を付ける)
         if self.p + 8 > self.end { return None; }
         let mut r = rec_at(self.d, self.p)?;

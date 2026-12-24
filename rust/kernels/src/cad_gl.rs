@@ -47,7 +47,7 @@ pub extern "C" fn cad_gl_js_len() -> usize { js().len() }   // JS へ渡す番�
 #[no_mangle]
 pub extern "C" fn cad_gl_release() { *inst() = Vec::new(); *js() = Vec::new(); }
 
-struct B<'a> {
+struct B<'a> {   // GPU に渡す並びを作る道具 (引く原点と、今の図形のレイヤ・色・線種・太さ)
     o: &'a mut Vec<f32>,
     ox: f64, oy: f64,
     layer: f32, color: f32, pat: f32, lw: f32, lts: f32,

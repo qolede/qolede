@@ -10,8 +10,8 @@
 import { csvCell, csvUnguard } from './csv';   // 【追加 0.1281】
 import { takeJson, utf16Bytes, withKernels } from './kernels';   // 【追加 0.11973】
 import { localStamp } from './date-text';   // 【追加 0.1951】
-export type InspectState = 'done' | 'issue' | '';
-export interface InspectMark { path: string; state: InspectState; note: string; at: number; }
+export type InspectState = 'done' | 'issue' | '';   // 検査の印 (済・指摘・無し)
+export interface InspectMark { path: string; state: InspectState; note: string; at: number; }   // ファイル 1 つの検査の印とメモ
 export const INSPECT_LABEL: Record<string, string> = { done: '検査済', issue: '指摘あり', '': '未' };
 
 /** 成果品を見分ける鍵 (一番上のフォルダの名前と、工事名称・業務名称) */

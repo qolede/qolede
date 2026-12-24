@@ -71,8 +71,8 @@ export function countLines(text: string): number {
 //   skip   前の見分けの結果が当たっていれば見ない
 // 拡張子だけで決まるもの (IFC・STEP) は表に入れない (TextView.show の中)。
 // =================================================================================================
-export type TextSniffed = { isGeo: boolean; isLx: boolean; isBed: boolean; soilKind: SoilKind | null; isPts: boolean; gridKind: GridKind | null };
-type TextSniff = {
+export type TextSniffed = { isGeo: boolean; isLx: boolean; isBed: boolean; soilKind: SoilKind | null; isPts: boolean; gridKind: GridKind | null };   // 頭の文字から見分けた結果
+type TextSniff = {   // 見分け方 1 つ (対象の拡張子・読む長さ・判定)
   key: keyof TextSniffed;
   exts: readonly string[] | 'tree';
   head: (ext: string) => number;

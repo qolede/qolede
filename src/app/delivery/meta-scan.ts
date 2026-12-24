@@ -20,8 +20,8 @@ function packU16(strs: string[]): Uint8Array {
 }
 /** 管理ファイルに書かれた 1 ファイルの記載 (順・管理番号・日付) */
 export interface XmlOrder { xml: string; rec: number; child: number; profile: string; serial: number | null; serialTag: string; day: number | null; dateTag: string; dateRaw: string; dup: boolean }
-export interface MetaXmlFile { name: string; customPath?: string; xmlRoot?: string; scanIdx?: number; xmlProfile?: number }
-interface Read { land?: 1; skim?: string; broken?: 1; root?: string; used?: boolean; idx?: number; profile?: number }
+export interface MetaXmlFile { name: string; customPath?: string; xmlRoot?: string; scanIdx?: number; xmlProfile?: number }   // 管理ファイル 1 つ (scanIdx は部品の中の番号、xmlProfile は順序の決まりの番号)
+interface Read { land?: 1; skim?: string; broken?: 1; root?: string; used?: boolean; idx?: number; profile?: number }   // 部品が XML を読んだ結果 (LandXML か・壊れていたか・根の要素・番号)
 
 /** 1 回目のなめの会。names は成果品の全ファイルの名前 (f.name)、skimChars は XML_META_SKIM_CHARS */
 export function metaScan(names: string[], skimChars: number) {

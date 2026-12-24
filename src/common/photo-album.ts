@@ -27,7 +27,7 @@ export function albumPeriod(a: string, b: string): string {
 }
 
 // ---- 説明欄 ----
-export interface AlbumLine { k: string; v: string; }
+export interface AlbumLine { k: string; v: string; }   // 写真の下の欄の 1 行 (項目名と値)
 const get = (f: Map<string, string>, ...keys: string[]) => {   // keys のうち最初に値のある項目の値
   for (const k of keys) { const v = (f.get(k) || '').trim(); if (v) return v; }
   return '';
@@ -86,8 +86,8 @@ function keyIds(items: string[][], sep: string, zero: boolean): number[] {
 }
 
 // ---- ページの組み方 ----
-export type AlbumCls = 'head' | 'break' | 'none';
-interface AlbumSlot { i: number; head: string | null; }
+export type AlbumCls = 'head' | 'break' | 'none';   // 分類が変わる所の扱い (見出しを出す・ページを替える・何もしない)
+interface AlbumSlot { i: number; head: string | null; }   // ページの枠 1 つ (写真の番号と見出し)
 // 【変更 0.3443】巻末の参考図のページ (ref: 参考図の番号、refTable: 対応表の [始め, 終わり)) も同じ並びに入れる
 export interface AlbumPage { cover?: boolean; slots: AlbumSlot[]; ref?: number; refTable?: [number, number]; }
 /**
@@ -184,7 +184,7 @@ export function albumRefPairs(fields: [string, string][] | null | undefined): { 
   }
   return out.filter(r => r.name);
 }
-export interface AlbumRef { id: string; label: string; name: string; title: string; photos: number[]; }
+export interface AlbumRef { id: string; label: string; name: string; title: string; photos: number[]; }   // 巻末の参考図 1 つ
 /** 巻末の参考図の一覧: 同じ図 (id が同じ) は 1 回だけ、出てきた順に R-01・R-02… (100 枚以上は R-001…)。photos は関連写真の No. */
 export function albumRefList(items: { no: number; refs: { id: string; name: string; title: string }[] }[]): { refs: AlbumRef[]; byNo: Map<number, string[]> } {
   const map = new Map<string, AlbumRef>();

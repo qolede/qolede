@@ -20,7 +20,7 @@ use crate::jtdx::{background, box_anchors, fonts, footnotes, frames_of, page_set
 use crate::metafile::{emf, emf_records_jtd, press, vector_bytes, wmf};
 use crate::{bytes, reserve_heap, set_result};
 
-struct Sess {
+struct Sess {   // 開いている一太郎の文書 1 つ (上限・字句・本文・枠・画像と図の番号)
     pix: f64, recs: f64, side: f64,
     toks: Vec<[u32; 4]>, text: Vec<u16>, blocks: Vec<Block>,
     warnings: Vec<String>, boxes: usize,

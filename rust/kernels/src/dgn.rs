@@ -65,13 +65,13 @@ const E_CFB: u32 = 20;   // 20〜29 は複合文書 (CFB_MSG の順)
 const E_CUT: u32 = 30; const E_NOTV8: u32 = 31; const E_NOTCB: u32 = 32; const E_SETOFF: u32 = 33;
 const N_RECHEAD: u32 = 40; const N_REC: u32 = 41; const N_TCB: u32 = 42; const N_PAGE: u32 = 43; const N_OBJ: u32 = 44;
 
-pub(crate) struct Er { code: u32, data: Vec<u8> }
-type R<T> = Result<T, Er>;
+pub(crate) struct Er { code: u32, data: Vec<u8> }   // 読みの誤り (知らせの番号と、知らせに使うバイト列)
+type R<T> = Result<T, Er>;   // 読みの結果 (だめなら誤り Er)
 fn er<T>(code: u32) -> R<T> { Err(Er { code, data: Vec::new() }) }   // 番号 code だけの例外 (Err) を作る
 
-struct Tape { t: Vec<f64>, pool: Vec<u8> }
-type Xy = (f64, f64);
-type P4 = [f64; 4];
+struct Tape { t: Vec<f64>, pool: Vec<u8> }   // JS に返す手順の並び (数と、文字のバイト列)
+type Xy = (f64, f64);   // 点 (x・y)
+type P4 = [f64; 4];   // 4 つの数の組
 impl Tape {
     #[inline] fn n(&mut self, v: f64) { self.t.push(v); }
     fn bytes(&mut self, b: &[u8]) { let o = self.pool.len(); self.pool.extend_from_slice(b); self.t.push(o as f64); self.t.push(b.len() as f64); }   // バイト列を置き場 (pool) に足し、手順の並びには [位置, 長さ] を書く
@@ -146,12 +146,12 @@ fn vax(b: &[u8], o: u64) -> f64 {   // dgnReadVax
 }
 
 #[derive(Clone, Copy)]
-struct Rec { off: usize, s: usize, e: usize, level: u32, typ: u32, deleted: bool, component: bool }
+struct Rec { off: usize, s: usize, e: usize, level: u32, typ: u32, deleted: bool, component: bool }   // V7 の記録 1 つ (ファイルの中の位置・中身の範囲・レイヤ・型・消されたか・複合の部品か)
 #[derive(Clone, Copy)]
-struct Xf { ox: f64, oy: f64, a: f64, b: f64, c: f64, d: f64 }
-struct Geom { c: Xy, ux: f64, uy: f64, vx: f64, vy: f64, start: f64, sweep: f64 }
+struct Xf { ox: f64, oy: f64, a: f64, b: f64, c: f64, d: f64 }   // 平面の変換 (原点と 2×2 の行列)
+struct Geom { c: Xy, ux: f64, uy: f64, vx: f64, vy: f64, start: f64, sweep: f64 }   // 楕円弧 (中心・2 つの軸のベクトル・始まりの角・回る角)
 
-struct V7<'a> { b: &'a [u8], three: bool, stride: u64, scale: f64, origin: Xy, recs: Vec<Rec>, t: Tape }
+struct V7<'a> { b: &'a [u8], three: bool, stride: u64, scale: f64, origin: Xy, recs: Vec<Rec>, t: Tape }   // DGN V7 を読む作業の状態 (ファイル・3 次元か・1 点のバイト数・尺度と原点・記録・出力)
 impl<'a> V7<'a> {
     fn rb(&self, r: &Rec) -> &'a [u8] { &self.b[r.s..r.e] }   // 記録 r のバイト列 (b[s..e]) を返す
     fn scan(&mut self) {   // ファイルを記録の連なりとして先頭から区切り、recs に集める
@@ -522,7 +522,7 @@ impl<'a> V7<'a> {
     }
 }
 
-/** de Boor の算法 (DgnV7Reader.evalBspline)。JS の配列の外 (undefined) は NaN として読む */
+/** de Boor の算法 (前の TS の DgnV7Reader.evalBspline)。JS の配列の外 (undefined) は NaN として読む */
 fn eval_bspline(poles: &[Xy], weights: Option<&Vec<f64>>, order: usize, inner: &[f64], closed: bool) -> Vec<Xy> {   // B スプラインを折れ線の点にする (重みつき。closed は閉じた曲線)
     let deg = order - 1;
     let mut pp: Vec<[f64; 3]> = poles.iter().enumerate().map(|(i, p)| { let w = match weights { Some(w) => w[i], None => 1.0 }; [p.0 * w, p.1 * w, w] }).collect();
@@ -743,7 +743,7 @@ fn zlib(b: &[u8], off: u64, limit: usize) -> R<Vec<u8>> {   // 位置 off から
     }
 }
 #[derive(Clone, Copy)]
-struct Obj { typ: u32, role: u32, s: usize, e: usize, attr: u64 }
+struct Obj { typ: u32, role: u32, s: usize, e: usize, attr: u64 }   // V8 のページの中の物 1 つ (型・役・中身の範囲・属性)
 /** 1 頁を展開してオブジェクトに分ける */
 fn page_objects(stream: &[u8], t: &mut Tape, limit: usize) -> R<(Vec<u8>, Vec<Obj>)> {   // V8 の 1 ページを展開し、中身と、その中の要素の並びを返す
     if stream.len() < 16 { return Ok((Vec::new(), Vec::new())); }
@@ -806,9 +806,9 @@ fn fill_linkage(b: &[u8], attr: u64) -> f64 {   // V8 のリンケージ 0x0041 
 const PROP_HIDDEN: u32 = 0x0080; const PROP_HOLE: u32 = 0x8000;
 
 #[derive(Clone, Copy)]
-struct Level { style: u32, weight: u32, color: u32 }
-type Def = (Rc<Vec<u8>>, Vec<Obj>);
-struct Names { cache: HashMap<Vec<u8>, f64> }
+struct Level { style: u32, weight: u32, color: u32 }   // V8 のレイヤの既定の見え方 (線種・太さ・色)
+type Def = (Rc<Vec<u8>>, Vec<Obj>);   // セルの定義 (ページの中身と、その中の物)
+struct Names { cache: HashMap<Vec<u8>, f64> }   // 名前のバイト列 → JS が付けた番号 の控え
 impl Names {
     fn id(&mut self, raw: Option<Vec<u8>>) -> f64 {   // 名前のバイト列に番号を付ける (同じ名前は同じ番号。JS が文字にして比べる)。無ければ -1
         let raw = match raw { Some(r) => r, None => return -1.0 };
@@ -819,9 +819,9 @@ impl Names {
     }
 }
 #[derive(Clone, Copy)]
-struct Xf8 { a: f64, b: f64, c: f64, d: f64, ox: f64, oy: f64 }
+struct Xf8 { a: f64, b: f64, c: f64, d: f64, ox: f64, oy: f64 }   // V8 のセルの変換 (2×2 の行列と原点)
 
-struct Mr<'d> {
+struct Mr<'d> {   // V8 の図形を手順にする作業の状態 (レイヤ・セルの定義・尺度・今の変換・入れ子の深さ・読み飛ばした数・上限)
     t: &'d mut Tape, levels: &'d HashMap<u32, Level>, defs: &'d HashMap<i64, Def>, names: &'d mut Names,
     scale: f64, origin: Xy, xf: Option<Xf8>, cell_sym: Option<[u32; 3]>, depth: f64, count: f64, fill_target: bool,
     sk_shared: f64, sk_dim: f64, sk_hidden: f64, sk_tags: f64, lim_depth: f64, lim_ents: f64,

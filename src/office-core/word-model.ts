@@ -38,10 +38,10 @@ export interface DocImg { url: string | null; kind: string; w: number; h: number
   crop?: { l: number; t: number; r: number; b: number }; }
 /** 段落の中身 1 つ (文字・図・脚注の参照・改ページ・改行のどれか) 【変更 0.405】img (RTF の図) */
 export interface DocItem { cmt?: number; pageNo?: boolean; text?: string; R?: DocChp; ruby?: string; encl?: string; pic?: number; img?: DocImg; shapes?: DocShape[]; note?: number; page?: boolean; br?: boolean; col?: boolean; }   // 【追加 0.3534】cmt: コメントの番号 (1 始まり)   // 【追加 0.3531】pageNo: ページ番号 (PAGE の欄)   // 【追加 0.3525】ruby: ルビ、encl: 囲い文字の囲み (EQ の欄)   // 【追加 0.803】col: 段区切り (次の段へ)   // 【変更 0.417】shapes (RTF の図形)
-export interface DocPara { P: DocPap; items: DocItem[]; }
+export interface DocPara { P: DocPap; items: DocItem[]; }   // 段落 1 つ
 /** 罫線 (w は 1/8 pt、type 0 は無し・3 は二重、ico は色の番号。【追加 0.405】color は RTF の色) */
 export interface DocBrc { w: number; type: number; ico: number; color?: string | null; }
-export interface DocTapCell {
+export interface DocTapCell {   // 表のセル 1 つの設定
   w: number; merged: boolean; first: boolean; vmerge: boolean; vrestart: boolean; valign: number; vertical: boolean;
   btlr?: boolean;   // 【追加 0.1119】下から上へ読む縦書き (ODF 1.4 の writing-mode="bt-lr"、Word の btLr)
   brc: { t: DocBrc; l: DocBrc; b: DocBrc; r: DocBrc } | null; shd?: string;

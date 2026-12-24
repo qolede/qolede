@@ -163,7 +163,7 @@ void main() {
   o = vec4(c, 1.0);
 }`;
 
-type Part = { vao: WebGLVertexArrayObject | null; vb: WebGLBuffer | null; ib: WebGLBuffer | null; n: number; ub?: WebGLBuffer | null; tex?: number };
+type Part = { vao: WebGLVertexArrayObject | null; vb: WebGLBuffer | null; ib: WebGLBuffer | null; n: number; ub?: WebGLBuffer | null; tex?: number };   // GPU に載せた三角形のまとまり 1 つ
 /** 【追加 0.787】半透明のバッチの中の 1 つの物の三角形の範囲 (索引の start から n 個) と、その重心 */
 export type GlassPiece = { part: Part; start: number; n: number; c: [number, number, number] };
 
