@@ -2,7 +2,7 @@
 // 【追加 0.5821】速さのレビュー 15 巡目の 1 回目 (131 回目)
 //   R1 長い数があってもどれも字面どおりに戻る JSON は reviver を通さない (jsonNumsRoundTrip)
 import { describe, expect, test } from 'vitest';
-import { parseJsonExact, jsonNumsRoundTrip, JsonNum } from '../../src/app/formats/data/data-read';
+import { parseJsonExact, jsonScan, JsonNum } from '../../src/app/formats/data/data-read';
 
 // 0.5661 までの読み方 (長い数が 1 つでもあれば、すべての値に reviver を通す。無ければ JSON.parse)
 function slow(text: string) {
@@ -13,6 +13,8 @@ function slow(text: string) {
 }
 const raw = (v: unknown): unknown => v instanceof JsonNum ? { raw: v.raw } : Array.isArray(v) ? v.map(raw) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, raw(x)])) : v;
 
+// 【変更 0.13006】調べるのは部品 (json_check.rs) の jsonScan。下の桁が変わりうる長さの数があるときだけ調べるので、字面どおりに戻る長い数を足す
+const jsonNumsRoundTrip = (s: string) => !jsonScan('[139.123456789012,' + s + ',139.81231231231232]').bad;
 describe('R1 jsonNumsRoundTrip', () => {
   test('字面どおりに戻る数', () => {
     for (const t of ['0', '1', '-1', '100', '139.123456789012', '35.12345678901234', '139.81231231231232', '1.5', '-0.5', '123456789012345', '9007199254740991', '0.25'])

@@ -13,6 +13,7 @@ import wasmGz from '../../../vendor/webifc/web-ifc.wasm.br.b64.txt?pack';
 import geokernelGz from '../../../vendor/webifc/web-ifc.geokernel.br.b64.txt?pack';
 import IfcGeomWorker from './ifc-geom-worker.ts?worker&inline';
 import { unpackGzipBase64 } from '../../../common/base64';
+import { kernelsModule } from '../../../common/kernels';   // 【追加 0.13003】
 import { ignored } from '../../../common/ignore';
 import { type IfcBatch, type IfcElem, type IfcGeomParts, type IfcGeomResult, type IfcGeomSink, ifcBooleanReserve, readIfcGeometryWith } from './ifc-geom';
 
@@ -44,7 +45,7 @@ export type IfcGeomMsg =
   | { kind: 'done'; elems: IfcElem[]; res: IfcGeomResult | null }
   | { kind: 'error'; message: string; started: boolean };
 /** Worker へ渡す仕事 */
-export interface IfcGeomJob { parts: IfcGeomParts; file: Blob; ids: number[]; hasAlignment: boolean; reserve: boolean }
+export interface IfcGeomJob { parts: IfcGeomParts; file: Blob; ids: number[]; hasAlignment: boolean; reserve: boolean; kernels: WebAssembly.Module }
 
 let workerBroken = false;
 /** 【追加 0.3981】Worker で形状を取り出す。ファイルは File のまま渡す。Worker を使えなければ本体で読む */
@@ -84,7 +85,7 @@ export async function readIfcGeometryOffMain(file: Blob, ids: number[], hasAlign
       end(() => reject(new Error(ev.message || 'IFC の形状の Worker が止まりました')));
     };
     w.onmessageerror = () => end(() => reject(new Error('IFC の形状の Worker からの結果を受け取れませんでした')));
-    const job: IfcGeomJob = { parts: { glue: parts.glue, wasm: parts.wasm.slice(), geokernel: parts.geokernel }, file, ids, hasAlignment, reserve: ifcBooleanReserve() };
+    const job: IfcGeomJob = { parts: { glue: parts.glue, wasm: parts.wasm.slice(), geokernel: parts.geokernel }, file, ids, hasAlignment, reserve: ifcBooleanReserve(), kernels: kernelsModule() };
     try { w.postMessage(job, [job.parts.wasm.buffer]); } catch (e) { ignored('渡せないときは本体で読む', e); end(() => resolve({ fallback: true })); }
   });
   if ('fallback' in got) return sink.alive() ? await onMain() : null;

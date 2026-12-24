@@ -2,7 +2,8 @@
 // 【追加 0.785】0.680・0.701 のレビューのデータの木 (JSON の短い指数・自動の字下げ・重複キー、YAML の大きい整数、XML の混在内容の道筋、大きな配列の子)。
 // レビューの台本は 0.762 からの組み立てでは中を取り出せないので、同じ入力をここで試す
 import { describe, expect, test } from 'vitest';
-import { DataRead, JsonNum, jsonDupKeys, parseJsonExact } from '../../src/app/formats/data/data-read';
+import { DataRead, JsonNum, jsonScan, parseJsonExact } from '../../src/app/formats/data/data-read';
+const jsonDupKeys = (s: string) => jsonScan(s).dup;   // 【変更 0.13006】数えるのは部品 (json_check.rs)
 
 describe('JSON', () => {
   test('3 桁の指数は字面のまま (1e400 を Infinity、1e-400 を 0 にしない)', () => {

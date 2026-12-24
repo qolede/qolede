@@ -35,7 +35,6 @@ export interface SpecInput {
   dtds: Map<string, string>;             // DTD の格納パス (大文字) → 中身
   knownFolders: Set<string>;             // 要領に載っているフォルダ名 (大文字)
   unread?: { path: string; why: string }[];   // 【追加 0.967】読まなかった (大きすぎる・読めない) 管理ファイルと、その理由
-  docs?: Map<SpecXml, Document>;          // 【追加 0.2141】解析した管理ファイルの控え (photo-check の photoPlan に同じ物を渡すと 2 回読まない)
 }
 export interface SpecResult { findings: SpecFinding[]; roots: { path: string; spec: string; dtdVersion: string }[]; }
 
@@ -59,7 +58,7 @@ export function parseDtd(text: string): Map<string, DtdElem> {
 }
 
 // 長さ (u32、null は 0xFFFFFFFF) を前に付けて UTF-16 の字を並べる (spec_xml.rs の unpack)
-function packU16(strs: (string | null)[]): Uint8Array {
+export function packU16(strs: (string | null)[]): Uint8Array {
   let n = 0;
   for (const s of strs) n += 2 + (s ? s.length : 0);
   const a = new Uint16Array(n);
@@ -146,7 +145,7 @@ export function* specCheckSteps(inp: SpecInput): Generator<void, SpecResult, voi
       if (r.skip || r.data) continue;   // 根の下でない・管理ファイルの形の名前でも LandXML
       if (r.broken) {
         // 理由の字はブラウザーの parsererror から (写真の確かめ (photo-check の photoPlan) と同じ解析を使い回す)
-        const perr = xmlParserError(specDoc(x, inp.docs));
+        const perr = xmlParserError(specDoc(x));
         const msg = 'XML の書き方に誤りがあります' + (perr ? ' (' + xmlErrorText(perr, 120) + ')' : '');   // 【変更 0.1931】0.1911 までは Chromium の英語の前置き「This page contains the following errors:」から出ていた (R1)
         take([[x.path, 'error', msg, fixFor(msg)]]);
         take(r.notes);
@@ -168,13 +167,9 @@ export function* specCheckSteps(inp: SpecInput): Generator<void, SpecResult, voi
 }
 
 const baseOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
-/** 【追加 0.2141】管理ファイルを DOMParser で読む (前置きと既定の名前空間を外す)。docs を渡せば、同じ管理ファイルの 2 回目からは同じ解析を返す
- *  (簡易整合確認と写真の確かめ (photo-check) が同じ PHOTO.XML を読んでいた。写真 3 万枚で 1 回 1.2 秒) */
-export function specDoc(x: SpecXml, docs?: Map<SpecXml, Document>): Document {
-  let d = docs?.get(x);
-  if (!d) { d = new DOMParser().parseFromString(bareXml(x.text, true), 'text/xml'); docs?.set(x, d); }
-  return d;
-}
+/** 【追加 0.2141】管理ファイルを DOMParser で読む (前置きと既定の名前空間を外す)。XML の書き方の誤りの理由の字を出すのにだけ使う。
+ *  【変更 0.13006】写真の確かめ (photo-check) は Rust が読むようになり、解析を使い回す控え (docs) は要らなくなった */
+function specDoc(x: SpecXml): Document { return new DOMParser().parseFromString(bareXml(x.text, true), 'text/xml'); }
 /** CCYY-MM-DD のありうる日付か。【変更 0.11011】spec_tables.rs の valid_date */
 export function validDate(v: string): boolean { return specProbe<boolean>(SpecOp.ValidDate, v); }
 /** 発注年度の値を西暦の年に (「2025」「2025年度」。和暦や 2 桁は null)。【変更 0.11011】spec_tables.rs の fiscal_year */

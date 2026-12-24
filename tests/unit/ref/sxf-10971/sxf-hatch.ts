@@ -3,7 +3,7 @@
 import { Bounds2D, CadHatch, CadLine, CadPolyline, Point2D } from '../../../../src/cad-engine/model';
 import type { CadEntity } from '../../../../src/cad-engine/model';
 import { SxfConstants } from './sxf-constants';   // 【変更 0.446】0.445 までは 02-sxf から
-import { p21RefList, p21Unquote } from '../../../../src/cad-engine/p21-text';   // 【変更 0.446】0.445 までは P21Reader・P21Ap202Parser (03-p21) から
+import { p21RefList, p21Unquote } from '../cad-13004/p21-text';   // 【変更 0.446】0.445 までは P21Reader・P21Ap202Parser (03-p21) から
 // =================================================================================================
 // =================================================================================================
 /**

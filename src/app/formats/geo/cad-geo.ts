@@ -10,7 +10,8 @@
 import { CadArc, CadCircle, CadEllipse, CadInsert, CadLine, CadPoint, CadPolyline, CadSpline, DocumentPostProcessor } from '../../../cad-engine/index';
 import type { CadDocument, CadEntity, CadGeoData } from '../../../cad-engine/index';
 import { PlaneCoords } from './plane-coords';
-import { kernelsF64, kernelsTextExact, utf16Bytes, withKernels } from '../../../common/kernels';
+import { FlatBuf } from '../../../cad-engine/cad-flat';   // 【追加 0.13004】
+import { f64Bytes, kernelsF64, kernelsTextExact, takeF64, utf16Bytes, withKernels } from '../../../common/kernels';
 import type { GeoBox } from '../../../common/delivery-geo';   // 【追加 0.7901】
 
 export type CadGeoCs =
@@ -19,16 +20,20 @@ export type CadGeoCs =
   | { kind: 'no'; label: string; why: string }
   | { kind: 'other'; label: string };
 
+/** 図面の座標 → [緯度, 経度] の関数。【追加 0.13004】p は部品 (cad_flat.rs の cad_geo_lines_begin) に渡す直し方 [やり方, 系, r0, r1, 北 x, y, 縮尺, 基準 x, y, 0] */
+export type GeoConv = ((x: number, y: number) => [number, number] | null) & { p: number[] };
+const geoConv = (f: (x: number, y: number) => [number, number] | null, p: number[]): GeoConv => Object.assign(f, { p });
+/** 直さずそのまま (x, y) を返す */
+export const GEO_AS_IS = geoConv((x, y) => [x, y], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 /** 図面の座標 → [緯度, 経度]。重ねられなければ why */
-export type CadGeoXf = { ok: true; label: string; approx: boolean; conv: (x: number, y: number) => [number, number] | null } | { ok: false; label: string; why: string };
+export type CadGeoXf = { ok: true; label: string; approx: boolean; conv: GeoConv } | { ok: false; label: string; why: string };
 
-const RAD = Math.PI / 180;
 /** 【追加 0.10716】部品の答え [種類, 系, ラベルの位置, 長さ, 訳の位置, 長さ] を CadGeoCs に */
 const CS_KIND = ['plane', 'geo', 'no', 'other'] as const;
 
 // 【変更 0.10716】座標系の見分け (WKT・CS-MAP の XML・名前)・GeoRSS の地点・接平面・図面の点 → 緯度経度の計算は
 //   rust/kernels (cs_name.rs の cad_geo_cs・cad_geo_rss・cad_geo_offset・cad_geo_pt) に移した。csXml・zoneFromXmlParams は部品の中だけ。
-//   0.10715 までの TypeScript は tests/unit/ref/cad-geo-ts.ts。図面の図形を線にする所 (lines) は図形の物を見るので TypeScript のまま
+//   0.10715 までの TypeScript は tests/unit/ref/cad-geo-ts.ts
 export const CadGeo = {
   /** 座標系の定義 (XML・WKT・名前) を見分ける */
   cs(def: string): CadGeoCs {
@@ -59,8 +64,8 @@ export const CadGeo = {
     const cs = CadGeo.cs(g.cs);
     const [nx, ny] = g.north, k = g.hScale, [dx0, dy0] = g.design;
     // mode 1 平面直角 (r0 = 原点の Y 東、r1 = X 北)、2 接平面 (r0 = 緯度、r1 = 経度)
-    const conv = (mode: number, zone: number, r0: number, r1: number) => (x: number, y: number): [number, number] | null =>
-      withKernels(w => { const lat = w.cad_geo_pt(mode, zone, r0, r1, nx, ny, k, dx0, dy0, x, y); return Number.isNaN(lat) ? null : [lat, w.cad_geo_out1()]; });
+    const conv = (mode: number, zone: number, r0: number, r1: number) => geoConv((x: number, y: number): [number, number] | null =>
+      withKernels(w => { const lat = w.cad_geo_pt(mode, zone, r0, r1, nx, ny, k, dx0, dy0, x, y); return Number.isNaN(lat) ? null : [lat, w.cad_geo_out1()]; }), [mode, zone, r0, r1, nx, ny, k, dx0, dy0, 0]);
     if (cs.kind === 'no') return { ok: false, label: cs.label, why: cs.why };
     if (cs.kind === 'plane') {
       return { ok: true, label: cs.label, approx: false, conv: conv(1, cs.zone, g.ref[0], g.ref[1]) };
@@ -76,60 +81,54 @@ export const CadGeo = {
   },
   /** モデル空間の線 (線・折れ線・円・円弧・楕円・スプライン・点) を画層ごとの [緯度, 経度] の列にする。配置 (INSERT) は展開する。
    *  見えない画層 (オフ・凍結) は描かない。文字・ハッチ・寸法の文字は描かない。点の数は max まで */
-  lines(doc: CadDocument, conv: (x: number, y: number) => [number, number] | null, max: number) {
-    const out = new Map<string, [number, number][][]>();
-    let pts = 0, outside = 0, cut = false, skipped = 0;
+  lines(doc: CadDocument, conv: GeoConv, max: number) {
+    // 【変更 0.13004】点を作る所・緯度経度への直し・上限は rust/kernels の cad_flat.rs (cad_geo_lines_*)。ここは図形の数を拾って渡し、画層ごとに分けるだけ
     const layers = doc.layers();
+    const names: string[] = [], ids = new Map<string, number>();
     const hidden = (e: CadEntity) => { const l = layers[e.properties()?.layerName || '0']; return !!l && l.visible === false; };
-    const push = (layer: string, xy: Array<{ x: number; y: number }>) => {
-      if (cut) return;
-      const ll: [number, number][] = [];
-      for (const q of xy) { const p = conv(q.x, q.y); if (p) ll.push(p); else outside++; }
-      if (ll.length < 1) return;
-      if (pts + ll.length > max) { cut = true; return; }
-      pts += ll.length;
-      let a = out.get(layer);
-      if (!a) out.set(layer, a = []);
-      a.push(ll.length === 1 ? [ll[0], ll[0]] : ll);
-    };
-    const arc = (cx: number, cy: number, r: number, a0: number, a1: number) => {
-      if (a1 <= a0) a1 += 360;
-      const n = Math.max(8, Math.min(90, Math.ceil((a1 - a0) / 5)));
-      const v: { x: number; y: number }[] = [];
-      for (let q = 0; q <= n; q++) { const t = (a0 + (a1 - a0) * q / n) * RAD; v.push({ x: cx + r * Math.cos(t), y: cy + r * Math.sin(t) }); }
-      return v;
-    };
-    const one = (e: CadEntity) => {
-      if (hidden(e)) return;
-      const ly = e.properties()?.layerName || '0';
-      if (e instanceof CadLine) push(ly, [e.start(), e.end()]);
-      else if (e instanceof CadPolyline) { const vs = e.vertices(); if (vs.length) push(ly, DocumentPostProcessor.bulgePoints(vs, e.closed())); }
-      else if (e instanceof CadArc) push(ly, arc(e.center().x, e.center().y, e.radius(), e.startAngle(), e.endAngle()));
-      else if (e instanceof CadCircle) push(ly, arc(e.center().x, e.center().y, e.radius(), 0, 360));
-      else if (e instanceof CadEllipse) {
-        const c = e.center(), m = e.majorAxisEndpoint(), k = e.minorRatio(), v: { x: number; y: number }[] = [];
-        let t0 = e.startParam(), t1 = e.endParam();
-        if (!Number.isFinite(t0) || !Number.isFinite(t1)) { t0 = 0; t1 = 2 * Math.PI; }
-        if (t1 <= t0) t1 += 2 * Math.PI;
-        if (t1 - t0 > 2 * Math.PI) t1 = t0 + 2 * Math.PI;   // 【追加 0.4461】1 周まで (壊れた幅で点を何兆も作って止まった。cad-pick と同じ)
-        const n = Math.max(8, Math.ceil((t1 - t0) / (Math.PI / 36)));
-        for (let q = 0; q <= n; q++) { const t = t0 + (t1 - t0) * q / n, a = Math.cos(t), b = Math.sin(t) * k; v.push({ x: c.x + m.x * a - m.y * b, y: c.y + m.y * a + m.x * b }); }
-        push(ly, v);
-      } else if (e instanceof CadSpline) { const fp = e.fitPoints && e.fitPoints(); push(ly, fp && fp.length >= 2 ? fp : e.controlPoints()); }
-      else if (e instanceof CadPoint) push(ly, [e.pos]);
-      else skipped++;
-    };
-    const expand = DocumentPostProcessor.expandBudget(() => { cut = true; });
-    for (const e of doc.entities()) {
-      if (cut) break;
-      if (e instanceof CadInsert) {
-        if (hidden(e)) continue;
-        const b = doc.blocks()[e.blockName()];
-        if (b) { for (const t of expand(e, b, doc.blocks())) { if (cut) break; one(t); } continue; }
+    const b = new FlatBuf();
+    return withKernels((k, put) => {
+      let full = false, cut = false;   // full = 部品が上限で切った、cut = 展開を省いた
+      const send = () => { if (full) b.n = 0; else b.send(k, (p, n) => { full = k.cad_geo_lines_add(p, n) === 1; }); };
+      const one = (e: CadEntity) => {
+        if (hidden(e)) return;
+        const ln = e.properties()?.layerName || '0';
+        let ly = ids.get(ln);
+        if (ly === undefined) { ids.set(ln, ly = names.length); names.push(ln); }
+        const path = (pts: ArrayLike<{ x: number; y: number }>) => { b.push(0, ly, pts.length); b.points(pts); };
+        if (e instanceof CadLine) path([e.start(), e.end()]);
+        else if (e instanceof CadPolyline) { const vs = e.vertices(); if (vs.length) { b.push(1, ly, e.closed() ? 1 : 0, vs.length); b.vertices(vs); } }
+        else if (e instanceof CadArc) b.push(2, ly, e.center().x, e.center().y, e.radius(), e.startAngle(), e.endAngle());
+        else if (e instanceof CadCircle) b.push(2, ly, e.center().x, e.center().y, e.radius(), 0, 360);
+        else if (e instanceof CadEllipse) { const c = e.center(), m = e.majorAxisEndpoint(); b.push(3, ly, c.x, c.y, m.x, m.y, e.minorRatio(), e.startParam(), e.endParam()); }
+        else if (e instanceof CadSpline) { const fp = e.fitPoints && e.fitPoints(); path(fp && fp.length >= 2 ? fp : e.controlPoints()); }
+        else if (e instanceof CadPoint) path([e.pos]);
+        else b.push(4);
+        if (b.n > 1 << 16) send();
+      };
+      k.cad_geo_lines_begin(put(f64Bytes(conv.p)).ptr, max);
+      const expand = DocumentPostProcessor.expandBudget(() => { cut = true; });
+      for (const e of doc.entities()) {
+        if (full || cut) break;
+        if (e instanceof CadInsert) {
+          if (hidden(e)) continue;
+          const bl = doc.blocks()[e.blockName()];
+          if (bl) { for (const t of expand(e, bl, doc.blocks())) { if (full || cut) break; one(t); } continue; }
+        }
+        one(e);
       }
-      one(e);
-    }
-    return { byLayer: out, points: pts, outside, cut, skipped };
+      send();
+      k.cad_geo_lines_end();
+      const o = takeF64(k), out = new Map<string, [number, number][][]>();
+      for (let i = 4; i < o.length;) {
+        const ln = names[o[i]], n = o[i + 1], ll: [number, number][] = [];
+        for (let q = 0; q < n; q++) ll.push([o[i + 2 + q * 2], o[i + 3 + q * 2]]);
+        const a = out.get(ln);
+        if (a) a.push(ll); else out.set(ln, [ll]);
+        i += 2 + n * 2;
+      }
+      return { byLayer: out, points: o[0], outside: o[1], cut: cut || o[2] === 1, skipped: o[3] };
+    });
   }
 };
 
@@ -152,15 +151,15 @@ export const SxfGeo = {
     return { entities: () => ents, blocks: () => bs, layers: () => doc.layers() } as unknown as CadDocument;
   },
   /** 部分図の座標 (mm、X 東・Y 北) → [緯度, 経度]。系 zone (1〜19) */
-  conv(zone: number) {
-    return (x: number, y: number): [number, number] | null => {
+  conv(zone: number): GeoConv {
+    return geoConv((x: number, y: number): [number, number] | null => {
       const p = PlaneCoords.toLatLon(zone, y / 1000, x / 1000);   // 引数は (X 北, Y 東) の m
       return Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180 ? p : null;
-    };
+    }, [3, zone, 0, 0, 0, 0, 0, 0, 0, 0]);
   },
   /** 部分図の中の点の真ん中 (座標の中央値、mm)。点が無ければ null */
   middle(v: CadDocument): [number, number] | null {
-    const r = CadGeo.lines(v, (x, y) => [x, y], 4000);
+    const r = CadGeo.lines(v, GEO_AS_IS, 4000);
     const xs: number[] = [], ys: number[] = [];
     for (const parts of r.byLayer.values()) for (const p of parts) for (const q of p) { xs.push(q[0]); ys.push(q[1]); }
     if (!xs.length) return null;

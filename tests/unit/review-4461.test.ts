@@ -6,7 +6,7 @@ import { CadDocument, CadEllipse, EntityProperties, Point2D } from '../../src/ca
 import { JwwReader } from '../../src/cad-engine/jww';
 import type { Jww25d } from '../../src/cad-engine/jww-25d';
 import { dibToRgba, dxfThumbFromTail, readDwgThumb } from '../../src/cad-engine/cad-thumb';
-import { CadGeo } from '../../src/app/formats/geo/cad-geo';
+import { CadGeo, GEO_AS_IS } from '../../src/app/formats/geo/cad-geo';
 import { ascii, base, buf, d, dw, header, newClass, text, w } from './jww-make';
 
 const TAU = Math.PI * 2;
@@ -60,7 +60,7 @@ describe('R1 楕円弧の壊れた媒介変数', () => {
     const e = ell(0, 1);
     (e as unknown as { ep: number }).ep = 1e12;   // 読み取りを通らずに来た値 (コンストラクターの直しの外)
     const doc = new CadDocument({}, {}, {}, [e], [], {});
-    const r = CadGeo.lines(doc, (x, y) => [x, y], 1e6);
+    const r = CadGeo.lines(doc, GEO_AS_IS, 1e6);
     const n = [...r.byLayer.values()].flat(2).length;
     expect(n).toBeGreaterThan(8);
     expect(n).toBeLessThanOrEqual(73);   // 5° ずつで 1 周 = 72 本

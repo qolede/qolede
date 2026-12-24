@@ -11,7 +11,7 @@
 // 座標は、最初に取った点を原点にして Float32 で持つ (平面直角座標の 6〜7 桁の値をそのまま Float32 にすると崩れるため)。
 // 読んだ中身は DOM に触れない (単体試験は Node の上で動かす)。
 // =================================================================================================
-import { chunkedRead, readerContext, streamBytes, streamText } from '../../../src/common/reader-context';   // 【追加 0.568】
+import { chunkedRead, readerContext, streamBytes } from '../../../src/common/reader-context'; import { streamText } from './stream-text-13002-ts';   // 【追加 0.568】
 import type { ReaderContext } from '../../../src/common/reader-context';
 import { bundled, bundledDataUrl, importBundled } from '../../../src/common/bundled-code';   // 【追加 0.566】
 import { FormatError, UserError } from '../../../src/common/errors';   // 【追加 0.563】

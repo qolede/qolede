@@ -310,22 +310,11 @@ export function safeUrl(u: unknown) {
 
 // ---- 画像 ----------------------------------------------------------------------------------------
 // 中身の先頭から画像の種類を見分ける (拡張子と中身が違うことがあるため)
+// 【変更 0.13006】見分けは rust/kernels の sniff.rs の sniff_image
+const IMG_KINDS = [null, 'png', 'jpeg', 'gif', 'bmp', 'webp', 'tiff', 'emf', 'wmf', 'svg'] as const;
 export function sniffImage(u8: Uint8Array | null | undefined) {
   if (!u8 || u8.length < 8) return null;
-  if (u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4E && u8[3] === 0x47) return 'png';
-  if (u8[0] === 0xFF && u8[1] === 0xD8) return 'jpeg';
-  if (u8[0] === 0x47 && u8[1] === 0x49 && u8[2] === 0x46) return 'gif';
-  if (u8[0] === 0x42 && u8[1] === 0x4D) return 'bmp';
-  if (u8[0] === 0x52 && u8[1] === 0x49 && u8[2] === 0x46 && u8[3] === 0x46 && u8.length > 12 &&
-    u8[8] === 0x57 && u8[9] === 0x45 && u8[10] === 0x42 && u8[11] === 0x50) return 'webp';
-  if ((u8[0] === 0x49 && u8[1] === 0x49 && u8[2] === 0x2A) || (u8[0] === 0x4D && u8[1] === 0x4D && u8[3] === 0x2A)) return 'tiff';
-  if (u8[0] === 0x01 && u8[1] === 0x00 && u8[2] === 0x00 && u8[3] === 0x00 && u8.length > 44 &&
-    u8[40] === 0x20 && u8[41] === 0x45 && u8[42] === 0x4D && u8[43] === 0x46) return 'emf';
-  if ((u8[0] === 0xD7 && u8[1] === 0xCD && u8[2] === 0xC6 && u8[3] === 0x9A) ||
-    ((u8[0] === 0x01 || u8[0] === 0x02) && u8[1] === 0x00 && u8[2] === 0x09 && u8[3] === 0x00)) return 'wmf';
-  const head = new TextDecoder('utf-8').decode(u8.subarray(0, Math.min(512, u8.length)));
-  if (/<svg[\s>]/i.test(head)) return 'svg';
-  return null;
+  return IMG_KINDS[withKernels((k, put) => { const d = put(u8.subarray(0, 512)); return k.sniff_image(d.ptr, d.len); })];
 }
 export const IMG_MIME: Record<string, string> = { png: 'image/png', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp', svg: 'image/svg+xml' };
 

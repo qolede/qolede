@@ -2,7 +2,11 @@
 //   ・管理 XML の種類 (写真・打合せ簿・図面・その他資料・施工計画書) の見分けと、ファイルごとの順序の情報 (記載の位置・管理番号・日付) の取り出し
 //   ・同じフォルダ (実フォルダ・分類の仮想フォルダ) の直下のファイルだけを並べ替えた表示用の木を作る (元の木は変えない)
 // 画面との接続 (選択欄・保存・ツリーの組み直し・EXIF の時刻) は shell/file-order.ts。
+// 【変更 0.13006】名前の分け方・並べ方・EXIF の時刻の読みは rust/kernels の file_lists.rs (0.13005 までの TypeScript は tests/unit/ref/small-13006/tree-sort.ts)。
+//   ここに残すのは、ブラウザーの機能を使う所 (名前の比べの Intl.Collator・この PC の時刻帯での日時) と、木の作り直し
 import type { TreeDataNode } from './tree-view';
+import { setCollate, takeF64, takeI32, utf16Bytes, withKernels } from '../../common/kernels';
+import { DiffArgs } from '../../common/office-diff';
 // -------------------------------------------------------------------------------------------------
 /** ファイルの順序 (内部名)。初期値は scan (読み込み順) */
 // 【変更 0.951】「表題（図面名）順」(title) を足し、ファイル名順 (name) は「実ファイル名順」に戻した (作者の依頼。両方欲しい)
@@ -38,30 +42,28 @@ export interface SortMeta {
 /** EXIF の DateTimeOriginal (「YYYY:MM:DD HH:MM:SS」) から時刻の部分だけを秒にする。読めなければ null */
 export function exifTimeOfDay(v: string | null | undefined): number | null {
   if (!v) return null;
-  const m = /^\s*\d{4}:\d{2}:\d{2}[ T](\d{2}):(\d{2}):(\d{2})/.exec(String(v));
-  if (!m) return null;
-  const h = Number(m[1]), mi = Number(m[2]), s = Number(m[3]);
-  if (h > 23 || mi > 59 || s > 59) return null;
-  return h * 3600 + mi * 60 + s;
+  const s = String(v), r = withKernels((k, put) => k.exif_time_of_day(put(utf16Bytes(s)).ptr, s.length));
+  return r < 0 ? null : r;
 }
 // -------------------------------------------------------------------------------------------------
 // 比べ方
 const collator = new Intl.Collator('ja', { numeric: true, sensitivity: 'base' });   // 一度だけ作って使い回す
 // 【変更 0.950】名前は「拡張子の前」を先に比べ、同じなら拡張子を比べる (エクスプローラーと同じ。「図.pdf」が「図 (1).pdf」より先)。
-// 0.949 までは拡張子の点も 1 文字として比べたので、「図 (1).pdf」〜「図 (9).pdf」の後に「図.pdf」が並んだ
-function splitExt(s: string): [string, string] {
-  const i = s.lastIndexOf('.');
-  // 【変更 0.952】拡張子は英字で始まる 1〜5 文字だけ。表題の「No.9+15.5」「No.10」の「.5」「.10」を拡張子とみなし、No.9 → No.10 → No.11 → No.9+15.5 と並んだ
-  return (i > 0 && /^\.[A-Za-z][A-Za-z0-9]{0,4}$/.test(s.slice(i))) ? [s.slice(0, i), s.slice(i + 1)] : [s, ''];
+//   分けるのは name_parts。shown はツリーの行に出している名前 (行末の印 (🗺️ 参考図あり・📷n 参照している写真の枚数) を除く)。返すのは 1 つの名前につき 3 つ (前・拡張子・全体)
+function nameParts(names: { s: string; shown: boolean }[]): string[] {
+  const g = new DiffArgs().num(names.length);
+  for (const n of names) g.str(n.s).num(n.shown ? 1 : 0);
+  const f = g.run((k, ...v) => { k.name_parts(...v); return takeF64(k); });
+  return names.flatMap(({ s }, i) => { const a = f[i * 3], d = f[i * 3 + 1], e = f[i * 3 + 2]; return [s.slice(a, d), s.slice(d + 1, Math.max(d + 1, e)), s.slice(a, e)]; });
 }
+const compareAt = (v: string[]) => (i: number, j: number) => collator.compare(v[i], v[j]);
 export function compareFileName(a: string, b: string) {
-  const [ab, ae] = splitExt(a), [bb, be] = splitExt(b);
-  return collator.compare(ab, bb) || collator.compare(ae, be) || collator.compare(a, b);
+  const c = compareAt(nameParts([{ s: a, shown: false }, { s: b, shown: false }]));
+  return c(0, 3) || c(1, 4) || c(2, 5);
 }
-/** 【追加 0.950】ツリーの行に出している名前 (表題があれば表題)。行末の印 (🗺️ 参考図あり・📷n 参照している写真の枚数) は除く */
-export function shownNameOf(n: TreeDataNode): string {
-  return String(n.text == null ? '' : n.text).replace(/(\s*(🗺️|🗺|📷\s*\d+))+\s*$/u, '').trim();
-}
+/** 【追加 0.950】ツリーの行に出している名前 (表題があれば表題)。行末の印は除く */
+export function shownNameOf(n: TreeDataNode): string { return nameParts([{ s: textOf(n), shown: true }])[2]; }
+const textOf = (n: TreeDataNode) => String(n.text == null ? '' : n.text);
 function xmlOk(m: SortMeta | undefined): m is SortMeta & { xml: XmlOrderKey } { return !!(m?.xml && !m.dup); }
 function serialOk(m: SortMeta | undefined) { return !!(m && !m.dup && m.serial != null); }
 /** 日付の並べ替えの値 (本物の時刻のミリ秒)。XML の日付 (写真は同じ日の中を EXIF の時刻で) → ファイルの更新日時。どちらも無ければ null。
@@ -110,61 +112,21 @@ export function dateSourceOf(m: SortMeta | undefined): 'xml' | 'mtime' | '' {
   if (!m.dup && m.day != null) return 'xml';
   return dateKeyOf(m) === null ? '' : 'mtime';
 }
-function cmpXml(a: XmlOrderKey, b: XmlOrderKey) {
-  return a.xml < b.xml ? -1 : a.xml > b.xml ? 1 : (a.rec - b.rec) || (a.child - b.child);
-}
 interface Entry { n: TreeDataNode; i: number; m: SortMeta | undefined; }
-/** 欠損は両方向とも末尾 (ある方を先に) */
-function missLast(ha: boolean, hb: boolean) { return ha === hb ? 0 : ha ? -1 : 1; }
-// 【修正 0.950】【変更 0.951 で表題（図面名）順に】ツリーの行に見えている名前 (管理 XML の表題・図面名など。無ければ実ファイル名) で並べ、同じなら実ファイル名で並べる。
-// 0.949 までは実ファイル名 (D0001Z.P21 など、行には出ない名前) だけで並べたので、表題の出る図面・写真・打合せ簿では、見えている名前が
-// 管理番号の順などのばらばらな順に並び、「ファイル名順」を選んでも名前の順にならなかった (作者の報告。発注図の対象工種 001 で 005〜017、
-// 修正018、020、025、021… の順)
-function byShownName(a: Entry, b: Entry) {
-  return compareFileName(shownNameOf(a.n), shownNameOf(b.n)) || tail(a, b);
-}
-function tail(a: Entry, b: Entry) {
-  return compareFileName(a.m ? a.m.name : '', b.m ? b.m.name : '') || ((a.m ? a.m.scanOrder : a.i) - (b.m ? b.m.scanOrder : b.i)) || (a.n.id < b.n.id ? -1 : a.n.id > b.n.id ? 1 : 0);
-}
-// 同値のときの後続キー。1 本の辞書順 (XML の相対パス → 管理番号 → レコード・子の位置 → 実ファイル名 → 元順 → id) で、欠損は各段で末尾。
-// 段ごとに「両方にあるときだけ比べる」形にすると三つ巴で循環する (比較が推移律を満たさない) ので、必ず欠損の有無を先に比べる
-function xmlThenTail(a: Entry, b: Entry) {
-  const xa = xmlOk(a.m), xb = xmlOk(b.m);
-  const c1 = missLast(xa, xb);
-  if (c1) return c1;
-  if (xa && xb) { const p = a.m!.xml!.xml, q = b.m!.xml!.xml; if (p !== q) return p < q ? -1 : 1; }
-  const sa = serialOk(a.m), sb = serialOk(b.m);
-  const c2 = missLast(sa, sb);
-  if (c2) return c2;
-  if (sa && sb && a.m!.serial !== b.m!.serial) return a.m!.serial! - b.m!.serial!;
-  if (xa && xb) { const r = (a.m!.xml!.rec - b.m!.xml!.rec) || (a.m!.xml!.child - b.m!.xml!.child); if (r) return r; }
-  return tail(a, b);
-}
-// 並べ方 (表題・名前・XML の順・日時・大きさ・種類) の比べ方を返す
-function comparatorFor(mode: FileOrderMode): (a: Entry, b: Entry) => number {
-  switch (mode) {
-    case 'title': return byShownName;   // 【追加 0.951】見えている名前 (表題・図面名) → 実ファイル名
-    case 'name': return tail;           // 【変更 0.951】実ファイル名 (0.949 までと同じ。0.950 の拡張子の比べ方は使う)
-    case 'xml': return (a, b) => {
-      const xa = xmlOk(a.m), xb = xmlOk(b.m);
-      return missLast(xa, xb) || (xa && xb ? cmpXml(a.m!.xml!, b.m!.xml!) : 0) || tail(a, b);   // XML の相対パス → レコード → 子 → 実ファイル名 → 元順 → id
-    };
-    case 'serial': return (a, b) => {
-      const ha = serialOk(a.m), hb = serialOk(b.m);
-      return missLast(ha, hb) || (ha && hb ? a.m!.serial! - b.m!.serial! : 0) || xmlThenTail(a, b);
-    };
-    case 'date-desc': case 'date-asc': {
-      const dir = mode === 'date-desc' ? -1 : 1;
-      return (a, b) => {
-        const ka = dateKeyOf(a.m), kb = dateKeyOf(b.m);
-        const c = missLast(ka !== null, kb !== null) || (ka !== null && kb !== null ? dir * (ka - kb) : 0);
-        if (c) return c;
-        // 同じ日時: 後続キー (xmlThenTail)
-        return xmlThenTail(a, b);
-      };
-    }
-    default: return (a, b) => a.i - b.i;
+const SORT_MODE: Record<FileOrderMode, number> = { scan: 0, xml: 1, serial: 2, title: 3, name: 4, 'date-desc': 5, 'date-asc': 6 };   // rust の file_lists.rs の tree_sort と同じ番号
+/** 並べ替えた後の順 (files の番号)。比べ方は file_lists.rs の tree_sort: 欠損は両方向とも末尾、同じ値のときは管理ファイルの位置・管理番号・実ファイル名・元の順・id */
+function sortedOrder(files: Entry[], mode: FileOrderMode): Int32Array {
+  const names = nameParts(files.flatMap(e => [{ s: mode === 'title' ? textOf(e.n) : '', shown: true }, { s: e.m ? e.m.name : '', shown: false }]));
+  const g = new DiffArgs().num(files.length), byDate = mode === 'date-desc' || mode === 'date-asc';
+  for (const { n, i, m } of files) {
+    const x = xmlOk(m) ? m.xml : null, day = byDate ? dateKeyOf(m) : null, no = serialOk(m) ? m!.serial! : null;
+    g.str(x ? x.xml : null).num(x ? x.rec : 0).num(x ? x.child : 0).num(no === null ? 0 : 1).num(no ?? 0).num(day === null ? 0 : 1).num(day ?? 0).num(m ? m.scanOrder : i).str(n.id);
   }
+  return g.run((k, ...v) => {
+    setCollate(compareAt(names));
+    try { k.tree_sort(SORT_MODE[mode], ...v); } finally { setCollate(null); }
+    return takeI32(k);
+  });
 }
 /** ファイルの行か (フォルダ・分類の行でない) */
 function isFileNode(n: TreeDataNode) { return !n.children?.length && n.icon !== '📁'; }
@@ -175,15 +137,14 @@ function isFileNode(n: TreeDataNode) { return !n.children?.length && n.icon !== 
  */
 export function sortFolderFileChildren(nodes: TreeDataNode[], mode: FileOrderMode, metaOf: (id: string) => SortMeta | undefined): TreeDataNode[] {
   if (mode === 'scan') return nodes;
-  const cmp = comparatorFor(mode);
   const sortList = (list: TreeDataNode[]): TreeDataNode[] => {
     const out = list.map(n => (n.children?.length) ? { ...n, children: sortList(n.children) } : n);
     const slots: number[] = [];
     const files: Entry[] = [];
     out.forEach((n, i) => { if (isFileNode(n)) { slots.push(i); files.push({ n, i, m: metaOf(n.id) }); } });
     if (files.length < 2) return out;
-    files.sort(cmp);
-    slots.forEach((s, k) => { out[s] = files[k].n; });
+    const order = sortedOrder(files, mode);
+    slots.forEach((s, k) => { out[s] = files[order[k]].n; });
     return out;
   };
   return sortList(nodes);

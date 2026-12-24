@@ -8,37 +8,51 @@
 //     座標は 0.001 単位まで (図面の単位。mm の図面なら 1 μm) で比べる。同じ図形が複数あれば数も合わせる。
 //   ・図面の座標がそろっている (同じ図面の版違い) ことが前提。用紙・縮尺を替えた図面は、ほぼ全部が「違う」と出る。
 //   ・比べている間に別の図面へ送ると、その図面と元を比べ直す。「やめる」で普段の色に戻す。成果品を閉じると元も忘れる。
-// 画面に触らない部分 (entityKey・diffEntities) は試験 (tests/unit/cad-diff-3345.test.ts) から直に呼ぶ。
+//   【変更 0.13004】同じ図形かの比べ (0.001 単位の丸め・数の合わせ) は rust/kernels の cad_flat.rs (cad_diff_*)。ここは図形の値を並べて渡し、答えの印を付けるだけ。
+//   0.13003 までの TypeScript は tests/unit/ref/cad-13004/cad-diff.ts
+// 画面に触らない部分 (diffEntities) は試験 (tests/unit/cad-diff-3345.test.ts) から直に呼ぶ。
 // =================================================================================================
 import type { CadEntity } from '../../../cad-engine/index';
+import { FlatBuf } from '../../../cad-engine/cad-flat';
+import { takeF64, withKernels } from '../../../common/kernels';
 
 type LayerCache = Record<string, CadEntity[]>;
 export type DiffState = 'same' | 'add' | 'del';
 
-/** 同じ図形か比べるための鍵。形 (数は 0.001 単位に丸める) と文字。色・線種・レイヤ (_props) と、_ で始まる控えは見ない */
-export function entityKey(ent: CadEntity): string {
-  return (ent.constructor?.name || 'E') + ':' + sig(ent, 0);
-}
-// 値を比べるための文字にする (数は 0.001 に丸め、物は _ で始まる名前と _props を除いて中まで 4 段)
-function sig(v: unknown, depth: number): string {
-  if (typeof v === 'number') { const r = Math.round(v * 1000) / 1000; return Object.is(r, -0) ? '0' : String(r); }
-  if (typeof v === 'string') return JSON.stringify(v);
-  if (typeof v === 'boolean') return v ? 'T' : 'F';
-  if (v === null || v === undefined) return '_';
-  if (typeof v !== 'object' || depth > 4) return '?';
-  if (Array.isArray(v) || ArrayBuffer.isView(v)) {
-    const a = v as ArrayLike<unknown>, n = Math.min(a.length, 20000);
-    let s = '[';
-    for (let i = 0; i < n; i++) s += (i ? ',' : '') + sig(a[i], depth + 1);
-    return s + (a.length > n ? ',…' + a.length : '') + ']';
+/** 図形を比べるための値の並び: 形 (数) と文字。色・線種・レイヤ (_props) と、_ で始まる控えは見ない。物は名前の順に、中まで 4 段 */
+class Shapes {
+  b = new FlatBuf();
+  private words = new Map<string, number>();   // 文字・名前の番号
+  private word(s: string) { let i = this.words.get(s); if (i === undefined) this.words.set(s, i = this.words.size); return i; }
+  add(e: CadEntity) {
+    const b = this.b, at = b.n;
+    b.push(0, 2, this.word(e.constructor?.name || 'E'));
+    this.put(e, 0);
+    b.d[at] = b.n - at - 1;
   }
-  const o = v as Record<string, unknown>;
-  let s = '{';
-  for (const k of Object.keys(o).sort()) {
-    if (k.startsWith('_') || typeof o[k] === 'function') continue;
-    s += k + ':' + sig(o[k], depth + 1) + ';';
+  // 値 1 つ (印は cad_flat.rs の cad_diff_add: 1 = 数、2 = 文字の番号、ほかはそのまま比べる)
+  private put(v: unknown, depth: number) {
+    const b = this.b;
+    if (typeof v === 'number') b.push(1, v);
+    else if (typeof v === 'string') b.push(2, this.word(v));
+    else if (typeof v === 'boolean') b.push(v ? 3 : 4);
+    else if (v === null || v === undefined) b.push(5);
+    else if (typeof v !== 'object' || depth > 4) b.push(6);
+    else if (Array.isArray(v) || ArrayBuffer.isView(v)) {
+      const a = v as ArrayLike<unknown>, n = Math.min(a.length, 20000);
+      b.push(7, 2, a.length);   // 長さも比べる (文字の番号と同じくそのまま)
+      for (let i = 0; i < n; i++) this.put(a[i], depth + 1);
+    } else {
+      const o = v as Record<string, unknown>;
+      b.push(8);
+      for (const k of Object.keys(o).sort()) {
+        if (k.startsWith('_') || typeof o[k] === 'function') continue;
+        b.push(2, this.word(k));
+        this.put(o[k], depth + 1);
+      }
+      b.push(9);
+    }
   }
-  return s + '}';
 }
 
 export interface DiffResult {
@@ -49,29 +63,29 @@ export interface DiffResult {
 }
 /** 元 (ref) と今 (cur) の図形を比べる。数も合わせる (同じ図形が元に 2 つ・今に 1 つなら、1 つは消えた) */
 export function diffEntities(ref: LayerCache[], cur: LayerCache[]): DiffResult {
-  const pool = new Map<string, CadEntity[]>();
+  const refs: CadEntity[] = [], curs: CadEntity[] = [];
   const refLn = new Map<CadEntity, string>();
-  for (const c of ref) for (const ln in c) for (const e of c[ln]) {
-    const k = entityKey(e);
-    let a = pool.get(k);
-    if (!a) pool.set(k, a = []);
-    a.push(e);
-    refLn.set(e, ln);
-  }
-  const state = new WeakMap<CadEntity, DiffState>();
-  let same = 0, added = 0, deleted = 0;
-  for (const c of cur) for (const ln in c) for (const e of c[ln]) {
-    const a = pool.get(entityKey(e));
-    if (a && a.length) { a.pop(); state.set(e, 'same'); same++; }
-    else { state.set(e, 'add'); added++; }
-  }
+  const o = withKernels(k => {
+    const s = new Shapes();
+    const send = (cur: number) => s.b.send(k, (p, n) => k.cad_diff_add(p, n, cur));
+    k.cad_diff_begin();
+    for (const c of ref) for (const ln in c) for (const e of c[ln]) { refs.push(e); refLn.set(e, ln); s.add(e); if (s.b.n > 1 << 16) send(0); }
+    send(0);
+    for (const c of cur) for (const ln in c) for (const e of c[ln]) { curs.push(e); s.add(e); if (s.b.n > 1 << 16) send(1); }
+    send(1);
+    k.cad_diff_end();
+    return takeF64(k);
+  });
+  const state = new WeakMap<CadEntity, DiffState>(), n = o[0];
+  let same = 0;
+  for (let i = 0; i < n; i++) { state.set(curs[i], o[1 + i] ? 'same' : 'add'); if (o[1 + i]) same++; }
+  const added = n - same, deleted = o.length - 1 - n;
   // 残った元の図形が消えたもの
   const removed: LayerCache = Object.create(null);
-  for (const a of pool.values()) for (const e of a) {
-    const ln = refLn.get(e) || '0';
+  for (let i = 1 + n; i < o.length; i++) {
+    const e = refs[o[i]], ln = refLn.get(e) || '0';
     (removed[ln] ||= []).push(e);
     state.set(e, 'del');
-    deleted++;
   }
   return { state, removed, same, added, deleted };
 }
