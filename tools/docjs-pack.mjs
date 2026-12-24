@@ -24,7 +24,10 @@ fs.writeFileSync(entry, "export { parseMsDoc, renderMsDoc, defaultMsDocCss } fro
 const res = await build({
   configFile: false, root, logLevel: 'warn',
   resolve: { alias: {} },
-  build: { write: false, minify: false, lib: { entry, formats: ['es'], fileName: 'docjs' } },
+  build: { write: false, minify: false, lib: { entry, formats: ['es'], fileName: 'docjs' },
+    // 【追加 0.14501】3.4.3 からリンク先の確かめ (sanitize.js) が DOMPurify を読み込む。使う所は無いが、DOMPurify は読み込んだだけで
+    // 動くので丸ごと残る。副作用が無いものとして扱い、使わない分を落とす (下の確かめで、残っていれば止まる)。
+    rollupOptions: { treeshake: { moduleSideEffects: (id) => !id.replaceAll('\\', '/').includes('/node_modules/dompurify/') } } },
 });
 fs.rmSync(tmp, { recursive: true, force: true });
 const outs = (Array.isArray(res) ? res : [res]).flatMap(r => r.output).filter(o => o.type === 'chunk');
