@@ -530,7 +530,9 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       let textVal = dl.text;
       {
         let rr: ReturnType<typeof scan.record> | null = null;
-        const rec = () => rr ??= scan.record(xmlFile, dl.no, folderName, textVal);   // この要素の記録を、要るときに 1 度だけ作る
+        // この要素の記録を、要るときに 1 度だけ作る。【変更 0.12054】tooBig が捨てる大きさの記録は、部品で項目を作らない
+        //   (作ってから捨てていたので、大きな記録が 1 つあると葉の数 × 記録の大きさの時間がかかり、壊れた写真管理ファイルで画面が固まった)
+        const rec = () => rr ??= scan.record(xmlFile, dl.no, folderName, textVal, Math.max(RECORD_BIG, RECORD_WORK - recWork));
         let fileNameLower = textVal.split(/[/\\]/).pop()!.toLowerCase();
         let folderLower = folderName.toLowerCase();
         let actualFile: ScanFile | null = null;
