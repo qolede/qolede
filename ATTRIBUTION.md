@@ -135,6 +135,8 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | [OpenJTD rjtd と形式資料](https://github.com/OpenJTD/rjtd) | Apache-2.0 | 一太郎文書の構造 | 読み取りの移植元の資料 (`src/office-core/jtd.ts`) |
 | [tika-jtd](https://github.com/KHiyowa/tika-jtd) | Apache-2.0 | 一太郎文書の本文の取り出し | 参考 |
 | [OpenJTD corpus](https://github.com/OpenJTD/corpus) | Apache-2.0 | 一太郎 2026 で作ったルビの見本 (rb15) とその PDF | 読みが親文字より長いときの親文字の揃えを確かめた (0.7131、`src/styles/30-viewers.css`。見本は同梱していない) |
+| [Namazu](http://www.namazu.org/) 2.0.21 の filter/taro56.pl | GPL-2.0+ | 一太郎 Ver.5・6 の本文の位置と制御の並びの長さ | 決まりを移して自前で書いた (0.13201、`rust/kernels/src/taro_old.rs`)。同じ配布物の試験用の文書を見て Ver.4 の形も確かめた (見本は同梱していない) |
+| [libwps](https://libwps.sourceforge.net/) 0.4.14 | MPL-2.0・LGPL-2.1+ | Lotus 1-2-3 (WK1・WK3・WK4・123) の記録の並び | 形式の説明として読み、自前で書いた (0.13201、`rust/kernels/src/lotus.rs`。コードは同梱していない) |
 | [ezdgn](https://github.com/monozukuri-ai/ezdgn) | MIT | MicroStation DGN の形式の決まり | 文書とソースで確かめて自前で書いた (コードは同梱していない) |
 | [ezdwf](https://github.com/monozukuri-ai/ezdwf) | MIT | DWF・DWFx の形式の決まり | ソースで確かめて自前で書いた (コードは同梱していない) |
 | [ezsxf](https://github.com/monozukuri-ai/ezsxf) | MIT | SXF の表題欄の属性・注記の項目の並び | 文書とソースで確かめて自前で書いた (コードは転載していない) |

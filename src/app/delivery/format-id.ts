@@ -51,7 +51,9 @@ const KINDS: Record<string, { label: string; ext: string; exts: string[]; cont?:
   mpeg2: { label: 'MPEG-2', ext: 'mpg', exts: ['mpg', 'mpeg', 'vob', 'm2v', 'mts', 'm2ts', 'ts'] },
   'ole-office': { label: 'Office 97-2003 (OLE 複合ファイル)', ext: 'doc', exts: ['doc', 'dot', 'xls', 'xlt', 'ppt', 'pps', 'pot', 'msg', 'vsd', 'vss', 'vst', 'mpp', 'mpt'], cont: true },   // 【変更 0.3502】Visio 2003〜2010 も
   ole: { label: 'OLE 複合ファイル', ext: '', exts: [], cont: true },   // 【追加 0.873】DGN V8 など、Office の旧形式でない OLE
-  jtd: { label: '一太郎文書', ext: 'jtd', exts: ['jtd', 'jtt', 'jtdc', 'jttc'] },
+  jtd: { label: '一太郎文書', ext: 'jtd', exts: ['jtd', 'jtt', 'jtdc', 'jttc', 'jfw', 'jvw'] },   // 【変更 0.13201】一太郎 7
+  'taro-old': { label: '一太郎文書 (Ver.4〜6)', ext: 'jbw', exts: ['jsw', 'jaw', 'jtw', 'jbw', 'juw', 'jxw', 'jtd', 'jtt'] },   // 【追加 0.13201】古い形のまま名前だけ .jtd のものもある
+  lotus: { label: 'Lotus 1-2-3 ワークシート', ext: 'wk4', exts: ['wk1', 'wks', 'wj2', 'wk3', 'wj3', 'wk4', 'wj4', '123'] },   // 【追加 0.13201】
   // 【変更 0.873】ISO-10303-21 で始まるものは見出しで分ける。0.872 までは全部を「SXF P21」とし、SFC に食い違いの警告を出した (A1)
   sfc: { label: 'SXF SFC (フィーチャコメント形式)', ext: 'sfc', exts: ['sfc', 'sxf'], soft: true, fam: 'step' },
   p21: { label: 'SXF P21 (STEP 物理ファイル)', ext: 'p21', exts: ['p21', 'sxf'], soft: true, fam: 'step' },
@@ -150,11 +152,13 @@ export const FormatId = {
       if (fk) return { key: fk === 'xmlss' || fk === 'wordml' || fk === 'mspdi' ? fk : 'flat-' + fk };   // 【変更 0.3504】mspdi   // 【変更 0.1138】wordml
     }
     if (a8 === '\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1') {
-      if (/^(jtd|jtt)$/.test(ext)) return { key: 'jtd' };
+      if (/^(jtd|jtt|jfw|jvw)$/.test(ext)) return { key: 'jtd' };   // 【変更 0.13201】一太郎 7 も
       // 【変更 0.873】Office の旧形式の拡張子のときだけ Office 97-2003 とする。OLE 複合ファイルは DGN V8・暗号化した OOXML なども使う入れ物で、
       // 0.872 までは DGN V8 に「中身は Office 97-2003」の食い違いを出した (A2)
       return { key: KINDS['ole-office'].exts.includes(ext) ? 'ole-office' : 'ole' };
     }
+    if (a4 === 'DOC\0' && ascii(u8, 128, 7) === 'JXW.JEX') return { key: 'taro-old' };   // 【追加 0.13201】
+    if (OfficeCore.isLotus(u8)) return { key: 'lotus' };   // 【追加 0.13201】
     if (ascii(u8, 0, 12) === 'ISO-10303-21') return { key: FormatId.stepKind(u8, ext) };
     // 【追加 0.947】Shapefile: 先頭 4 バイトが 9994 (大きい方の端から)、28 バイト目が版 1000 (小さい方の端から)
     if (u8.length >= 100 && u8[0] === 0 && u8[1] === 0 && u8[2] === 0x27 && u8[3] === 0x0A && le32(u8, 28) === 1000) return { key: 'shp', label: ext === 'shx' ? 'ESRI Shapefile (索引 .shx)' : undefined };
