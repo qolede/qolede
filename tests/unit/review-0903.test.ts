@@ -276,7 +276,7 @@ describe('K12 文字のコントラスト 4.5:1 (ライト・ダーク)', () => 
   test('参考図・写真に戻るのボタン: 白い写真の上でも黒い写真の上でも 4.5 以上', () => {
     const css = src('src/styles/40-layers-ref-strip.css');
     for (const sel of ['\\.floating-ref-btn \\{', '\\.floating-ref-btn\\.is-back \\{']) {
-      const m = css.match(new RegExp(sel + '[\\s\\S]*?background: rgba\\((\\d+), (\\d+), (\\d+), ([\\d.]+)\\)'))!;
+      const m = css.match(new RegExp(sel + '[\\s\\S]*?background: rgb\\((\\d+) (\\d+) (\\d+) / ([\\d.]+)\\)'))!;
       const c = [+m[1], +m[2], +m[3]], a = +m[4];
       expect(ratio(W, over(c, a, W))).toBeGreaterThanOrEqual(4.5);
       expect(ratio(W, over(c, a, K))).toBeGreaterThanOrEqual(4.5);
@@ -313,6 +313,6 @@ describe('K10・K13・K14 の CSS', () => {
   test('K14: 設定・印刷の欄の高さはツールバーの高さを引く。高さの小さい画面では参考図のボタンを横に並べる', () => {
     // 【変更 0.1675】設定と印刷のパネルの同じ形は 1 つの規則 (#settings-pop, #print-pop) に書く (0.1674 までは 2 つ)
     expect(src('src/styles/60-touch-ui.css')).toMatch(/#settings-pop, #print-pop \{[^}]*max-height: calc\(100dvh - 48px \* var\(--tb-scale\) - 10px\);/);
-    expect(src('src/styles/70-polish.css')).toMatch(/@media \(max-height: 480px\) \{\s*#floating-ref-container \{ flex-direction: row;/);
+    expect(src('src/styles/70-polish.css')).toMatch(/@media \(height <= 480px\) \{\s*#floating-ref-container \{ flex-direction: row;/);
   });
 });
