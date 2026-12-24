@@ -26,12 +26,6 @@ fn first_chars(v: &[u16], k: usize) -> Vec<u16> {
     while i < v.len() && c < k { i += cp_at(v, i).1; c += 1; }
     v[..i].to_vec()
 }
-fn code_points(v: &[u16]) -> Vec<Vec<u16>> {   // 文字列を 1 字 (サロゲートの対は 1 つ) ずつに分ける
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < v.len() { let l = cp_at(v, i).1; out.push(v[i..i + l].to_vec()); i += l; }
-    out
-}
 
 fn walk(d: &Doc, e: usize, depth: usize) -> Option<Node> {   // MathML の要素 e を、使ってよい要素と属性だけの木にする (知らない要素・深すぎる所は None)
     if depth > DEPTH { return None; }

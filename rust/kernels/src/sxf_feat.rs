@@ -90,7 +90,7 @@ pub(crate) fn store(flags: u32, id: &Id, name: u32, ps: &[P], buf: &[u8], own: &
 
 // ---- 文字 (UTF-16) ----
 pub(crate) use crate::p21_text::{decode16, U16s};
-use crate::p21_text::{index16, is_ws16, starts16, strip_quotes16, trim16};
+use crate::p21_text::{is_ws16, strip_quotes16, trim16};
 pub(crate) fn u16s(s: &str) -> U16s { s.encode_utf16().collect() }   // &str を UTF-16 の並びにする
 /// SxfFeatureParser.unquote (p21Unquote(s, false, true))
 fn unquote(s: &[u16]) -> U16s { decode16(strip_quotes16(s), false, true) }
