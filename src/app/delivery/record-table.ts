@@ -250,7 +250,7 @@ function galleryTile(file: FileRec, i: number, icon: (kind: string) => SafeHtml)
       const oe = fileExt(file.name);
       // 【変更 0.181】新しい形式 (拡張子が 4 文字: xlsx・docm・ppsx など) は縮小画像を作る。
       // 作れなかったときは renderOfficeThumbnail がアイコンに差し替える。
-      content = (oe.length === 4 || ['xls', 'xlt', 'doc', 'dot', 'ppt', 'pps', 'pot', 'jtd', 'jtt', 'rtf', 'ods', 'ots', 'odt', 'ott', 'odp', 'otp', 'odg', 'otg', 'odi', 'oti', 'odc', 'otc', 'odf', 'odm', 'otm'].includes(oe))   // 【変更 0.485】ppt・pps・pot も (旧形式の読みで作れたものだけ。作れなければアイコン)。【変更 0.182】古い形式も (0.247 一太郎も、0.405 RTF も)
+      content = (oe.length === 4 || ['xls', 'xlt', 'doc', 'dot', 'ppt', 'pps', 'pot', 'jtd', 'jtt', 'jfw', 'jvw', 'jxw', 'jsw', 'jaw', 'jtw', 'jbw', 'juw', 'wk1', 'wks', 'wj2', 'wk3', 'wj3', 'wk4', 'wj4', '123', 'rtf', 'ods', 'ots', 'odt', 'ott', 'odp', 'otp', 'odg', 'otg', 'odi', 'oti', 'odc', 'otc', 'odf', 'odm', 'otm'].includes(oe))   // 【変更 0.485】ppt・pps・pot も (旧形式の読みで作れたものだけ。作れなければアイコン)。【変更 0.182】古い形式も (0.247 一太郎も、0.405 RTF も)
         ? html`<canvas data-file-index="${i}"></canvas>`
         : icon(Icons.kindOf(file.name));   // 【変更 0.210】
     } else if (file.type === 'video') {

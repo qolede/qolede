@@ -414,6 +414,8 @@ export interface KernelsExports {
   // 【追加 0.9371】一太郎の本文のブロック格納庫・書式の範囲・字句の区切り (jtd.rs)
   jtdx_normalize(data: number, len: number): number;
   // 【追加 0.9861】一太郎 2004 以降の書式付きの本文を JSON に (jtdx.rs。kind 1 parseBlocks・2 pageSetup・3 headerTexts・4 frames・5 footnotes・6 background・7 textBoxes・8 fonts)
+  taro_old(p: number, n: number, mode: number): number;   // 【追加 0.11921】一太郎 Ver.4〜6
+  lotus_book(p: number, n: number, cap: number): number;   // 【追加 0.11921】Lotus 1-2-3
   jtdx_json(kind: number, a: number, al: number, b: number, bl: number, c: number, cl: number): number;
   // 【追加 0.9371】一太郎の本文の流れの字句 (jtd.rs)
   jtd_parse(data: number, len: number, scan: number): number;
