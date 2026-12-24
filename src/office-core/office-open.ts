@@ -32,7 +32,7 @@ import { readJtd, readJtdSheets } from './jtd-read';
 import { jtdDoc } from './jtd-layout';
 import { unwrapJtdc } from './jtd-lh5';
 import { isHanako, openHanako } from './jhd';   // 【追加 0.11981】花子の図面
-import { isLotus, isSanshiro, readLotus, readOldTaro, readSanshiro } from './old-docs';   // 【追加 0.11921】古い一太郎・Lotus 1-2-3
+import { isJac, isLotus, isSanshiro, readJac, readLotus, readOldTaro, readSanshiro } from './old-docs';   // 【追加 0.11921】古い一太郎・Lotus 1-2-3
 import { readRtf } from './rtf';
 import type { OfficeUrls } from './prelude';
 import type { DocProps } from './cfb';
@@ -159,6 +159,12 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
       }
       if (/^ppt\//.test(main)) throw new OfficeError('PowerPoint の表示用ライブラリを読み込めなかったため、表示できません。');
       throw new OfficeError('Excel / Word のファイルとして読めませんでした (中身が ZIP ですが、ブックや文書が入っていません)。');
+    }
+    // 【追加 0.11992】古い三四郎のワークシート (.jac)。片方の形は古い一太郎と同じ「DOC\0」で始まるので、先に見分ける
+    if (isJac(new Uint8Array(buf))) {
+      const { wb, cut } = readJac(new Uint8Array(buf));
+      const d = sheetDoc('jac', wb, {}, destroy);
+      return cut ? Object.assign(d, { note: 'ファイルが途中で切れているか、セルが多すぎるため、一部しか表示していません。' }) : d;
     }
     // 【変更 0.11921】古い一太郎 (Ver.4〜6。先頭が "DOC\0"、128 バイト目に "JXW.JEX") の本文の文字と用紙を読む。0.13200 までは断っていた
     // (0.265 は Ver.2・3 の「JXW」と書いていたが、この印は Ver.4〜6 に付く)。【変更 0.11961】.jxw (Ver.2・3) と、表の罫線も読む。どの形でもないものは、文字の続いている所を拾う

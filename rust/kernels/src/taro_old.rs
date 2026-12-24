@@ -43,7 +43,7 @@ fn u32_at(b: &[u8], o: usize) -> usize { match b.get(o..o + 4) { Some(s) => u32:
 struct Page { w: usize, h: usize, left: usize, right: usize, top: usize, bottom: usize, chars: usize, lines: usize, size: usize }
 
 /// 目録の項目 1 つ (種類と、ブロックをつないだ中身)
-struct Section { kind: usize, data: Vec<u8> }
+pub(crate) struct Section { pub(crate) kind: usize, pub(crate) data: Vec<u8> }
 
 /// 「次のブロックの番号」の表を読む (番号 → 次の番号)
 fn block_table(b: &[u8], ver: usize, base: usize, unit: usize) -> HashMap<usize, usize> {
@@ -63,7 +63,7 @@ fn block_table(b: &[u8], ver: usize, base: usize, unit: usize) -> HashMap<usize,
 }
 
 /// 目録の区画を、ブロックをたどってつなぐ。外を指す項目は飛ばす
-fn sections(b: &[u8], ver: usize) -> Vec<Section> {
+pub(crate) fn sections(b: &[u8], ver: usize) -> Vec<Section> {
     let (dir, max, base, unit) = (u16_at(b, 0xe2), u16_at(b, 0xe4), u16_at(b, 0xe6), u16_at(b, 0xe8));
     let mut out = Vec::new();
     if dir < 0x100 || base == 0 || unit < 16 { return out; }

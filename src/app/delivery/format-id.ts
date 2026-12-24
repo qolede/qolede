@@ -53,6 +53,7 @@ const KINDS: Record<string, { label: string; ext: string; exts: string[]; cont?:
   jtd: { label: '一太郎文書', ext: 'jtd', exts: ['jtd', 'jtt', 'jtdc', 'jttc', 'jfw', 'jvw'] },   // 【変更 0.11921】一太郎 7
   jhd: { label: '花子の図面', ext: 'jhd', exts: ['jhd'] },   // 【追加 0.11981】
   jsd: { label: '三四郎のブック', ext: 'jsd', exts: ['jsd', 'jst'] },   // 【追加 0.11991】
+  jac: { label: '三四郎のワークシート (古い形)', ext: 'jac', exts: ['jac'] },   // 【追加 0.11992】
   'taro-old': { label: '一太郎文書 (Ver.2〜6)', ext: 'jbw', exts: ['jsw', 'jaw', 'jtw', 'jbw', 'juw', 'jxw', 'jtd', 'jtt'] },   // 【追加 0.11921】古い形のまま名前だけ .jtd のものもある
   lotus: { label: 'Lotus 1-2-3 ワークシート', ext: 'wk4', exts: ['wk1', 'wks', 'wj2', 'wk3', 'wj3', 'wk4', 'wj4', '123'] },   // 【追加 0.11921】
   // 【変更 0.873】ISO-10303-21 で始まるものは見出しで分ける。0.872 までは全部を「SXF P21」とし、SFC に食い違いの警告を出した (A1)
