@@ -6,7 +6,7 @@
 //   (J W Σ Wᵀ Jᵀ + 0.3 I、固有値から長軸・短軸) は WebGL2 のシェーダー・WGSL・Rust (gs_project) で同じ。直すときは 3 つとも直す。
 // =================================================================================================
 import { compileGlProgram } from '../../../common/gl-common';
-import { GS_CANVAS_SPLATS } from '../../../common/limits';
+import { GS_CANVAS_SPLATS, GS_WORKGROUPS } from '../../../common/limits';
 import { DrawEngine } from '../../base/view-prefs';
 
 export type GsKind = 'webgpu' | 'webgl2' | 'canvas';
@@ -16,6 +16,7 @@ export interface GsCam {
   w: number; h: number; // 描き場の画素
   fx: number; fy: number; // 画素の焦点距離
   near: number;
+  eye: [number, number, number];   // 【追加 0.14301】目の位置 (高次の色を作る)
   bg: [number, number, number];
 }
 export interface GsRenderer {
@@ -24,14 +25,57 @@ export interface GsRenderer {
   setSplats(data: Float32Array): void;     // n × 16 個の f32
   setOrder(idx: Uint32Array): void;        // 奥から手前の番号
   setColors(rgba: Uint8Array | null): void; // 【0.11206】見る向きの色 (RGBA8 / 1 ガウス)。null は 0 次の色
+  /** 【追加 0.14301】高次の係数 (gs_sh_ptr の並び) を渡し、以後は描き手が目の位置ごとに色を作る (setSplats の後に呼ぶ)。false なら作れないので setColors で渡す */
+  setSh(sh: Uint8Array, deg: number): boolean;
   draw(cam: GsCam): void;
   dispose(): void;
 }
 /** canvas の描き手が使う射影 (rust/kernels の gs_project)。10 個の f32 / 1 つ */
 export type GsProject = (cam: GsCam, every: number, max: number) => Float32Array;
 
+// 【追加 0.14301】高次の球面調和関数の色 (rust/kernels の gs.rs の sh_color と同じ式)。目の位置が変わったコマの最初に、1 つのガウスにつき 1 回だけ GPU で作り、
+//   色の表 (WebGL2 はテクスチャー、WebGPU はバッファー) に書く。0.14300 までは CPU で作っていたので、止まってからしか色を替えられなかった。
+//   SH_SUM は、見る向き x y z と 0 次の色 rgb を用意した後に続ける文 (sh(k) は k 番目の係数。R・G・B の順に並ぶ)。GLSL と WGSL で同じ文を使う
+const shBasis = (deg: number): string[] => [
+  '-0.4886025 * y', '0.4886025 * z', '-0.4886025 * x',
+  ...(deg >= 2 ? ['1.0925484 * x * y', '-1.0925484 * y * z', '0.3153916 * (2.0 * z * z - x * x - y * y)', '-1.0925484 * x * z', '0.5462742 * (x * x - y * y)'] : []),
+  ...(deg >= 3 ? ['-0.5900436 * y * (3.0 * x * x - y * y)', '2.8906114 * x * y * z', '-0.4570458 * y * (4.0 * z * z - x * x - y * y)', '0.3731763 * z * (2.0 * z * z - 3.0 * x * x - 3.0 * y * y)',
+    '-0.4570458 * x * (4.0 * z * z - x * x - y * y)', '1.4453057 * z * (x * x - y * y)', '-0.5900436 * x * (x * x - 3.0 * y * y)'] : []),
+];
+const SH_SUM = (deg: number, v3: string): string => {
+  const b = shBasis(deg), kk = b.length;
+  return b.map((e, j) => `  rgb += ${v3}(sh(${j}u), sh(${kk + j}u), sh(${2 * kk + j}u)) * (${e});`).join('\n');
+};
+
 // ---- WebGL2 ----
 const TEX_W = 4096;
+// 色を作る側 (色の表へ、1 画素 = 1 ガウス)。係数の表は 16 バイト = 1 テクセル (RGBA32UI)
+const SH_VS = `#version 300 es
+void main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }`;
+const shFs = (deg: number) => `#version 300 es
+precision highp float; precision highp int; precision highp usampler2D;
+uniform highp sampler2D uTex;
+uniform highp usampler2D uSh;
+uniform vec3 uEye;
+out vec4 o;
+uvec4 w[4];
+uint first;
+float sh(uint k) { uint b = first + k; return (float((w[b >> 4u][(b >> 2u) & 3u] >> ((b & 3u) * 8u)) & 255u) - 128.0) * (2.0 / 127.0); }
+void main() {
+  uint i = uint(gl_FragCoord.y) * 4096u + uint(gl_FragCoord.x);
+  uint t = i * 4u;
+  vec3 p = texelFetch(uTex, ivec2(int(t & 4095u), int(t >> 12u)), 0).xyz;
+  vec3 rgb = texelFetch(uTex, ivec2(int((t + 1u) & 4095u), int((t + 1u) >> 12u)), 0).xyz;
+  uint at = i * ${3 * shBasis(deg).length}u;
+  first = at & 15u;
+  for (uint q = 0u; q < 4u; q++) { uint s = (at >> 4u) + q; w[q] = texelFetch(uSh, ivec2(int(s & 4095u), int(s >> 12u)), 0); }
+  vec3 d = p - uEye;
+  float l = length(d);
+  if (l > 1e-12) d /= l;
+  float x = d.x, y = d.y, z = d.z;
+${SH_SUM(deg, 'vec3')}
+  o = vec4(clamp(rgb, 0.0, 1.0), 1.0);
+}`;
 const VS = `#version 300 es
 precision highp float; precision highp int;
 uniform highp sampler2D uTex;
@@ -110,8 +154,61 @@ function webgl2Renderer(): GsRenderer | null {
   const tex = gl.createTexture();
   const ctex = gl.createTexture();
   let count = 0, ordered = 0, useCol = false;
+  let shProg: WebGLProgram | null = null, shTex: WebGLTexture | null = null, shFbo: WebGLFramebuffer | null = null, shRows = 0, shEye = '';
+  const shVao = gl.createVertexArray();
+  const paintSh = (eye: [number, number, number]) => {   // 【追加 0.14301】目の位置 eye から見た色を、色の表 (ctex) に描く。目が動いていなければ何もしない
+    if (!shProg || eye.join() === shEye) return;
+    shEye = eye.join();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shFbo);
+    gl.viewport(0, 0, TEX_W, shRows);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(shProg);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, shTex);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.uniform1i(gl.getUniformLocation(shProg, 'uTex'), 0);
+    gl.uniform1i(gl.getUniformLocation(shProg, 'uSh'), 1);
+    gl.uniform3f(gl.getUniformLocation(shProg, 'uEye'), eye[0], eye[1], eye[2]);
+    gl.bindVertexArray(shVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  };
   return {
     kind: 'webgl2', canvas,
+    setSh(sh, deg) {   // 高次の係数を表に載せ、色の表を描き先にする
+      const fail = () => { shProg = null; gl.bindFramebuffer(gl.FRAMEBUFFER, null); return false; };
+      try {
+        while (gl.getError() !== gl.NO_ERROR) { /* 前の誤りを捨てる */ }
+        const per = TEX_W * 16, rows = Math.max(1, Math.ceil(sh.length / per));
+        shRows = Math.max(1, Math.ceil(count / TEX_W));
+        if (Math.max(rows, shRows) > gl.getParameter(gl.MAX_TEXTURE_SIZE)) return fail();
+        const near = () => { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); };
+        shTex ??= gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, shTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32UI, TEX_W, rows, 0, gl.RGBA_INTEGER, gl.UNSIGNED_INT, null);
+        near();
+        const row = new Uint8Array(per);
+        for (let r = 0; r < rows; r++) {   // 部品の記憶の並びは 4 の倍数の位置とは限らないので、1 行ずつ写して送る
+          const part = sh.subarray(r * per, (r + 1) * per);
+          row.set(part); row.fill(0, part.length);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, r, TEX_W, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, new Uint32Array(row.buffer));
+        }
+        gl.bindTexture(gl.TEXTURE_2D, ctex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, TEX_W, shRows, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        near();
+        shFbo ??= gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, shFbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, ctex, 0);
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE || gl.getError() !== gl.NO_ERROR) return fail();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        shProg = compileGlProgram(gl, SH_VS, shFs(deg));
+      } catch (e) { console.debug('3DGS の高次の色を WebGL2 で作れない', e); return fail(); }
+      shEye = ''; useCol = true;
+      return true;
+    },
     setSplats(data) {   // ガウスの値を表 (テクスチャー) に載せる
       const n = data.length / 16;
       const rows = Math.max(1, Math.ceil(n * 4 / TEX_W));
@@ -150,6 +247,7 @@ function webgl2Renderer(): GsRenderer | null {
     draw(cam) {   // 今の見方で描く
       if (canvas.width !== cam.w) canvas.width = cam.w;
       if (canvas.height !== cam.h) canvas.height = cam.h;
+      paintSh(cam.eye);
       gl.viewport(0, 0, cam.w, cam.h);
       gl.clearColor(cam.bg[0], cam.bg[1], cam.bg[2], 1);
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -177,6 +275,7 @@ function webgl2Renderer(): GsRenderer | null {
       gl.bindVertexArray(null);
     },
     dispose() {   // WebGL の物を放す
+      gl.deleteTexture(shTex); gl.deleteFramebuffer(shFbo); gl.deleteVertexArray(shVao); gl.deleteProgram(shProg);
       gl.deleteTexture(tex); gl.deleteTexture(ctex); gl.deleteBuffer(cb); gl.deleteBuffer(ib); gl.deleteVertexArray(vao); gl.deleteProgram(prog);
       gl.getExtension('WEBGL_lose_context')?.loseContext();
     },
@@ -231,6 +330,28 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) color: vec4f, @locatio
   return vec4f(i.color.rgb, exp(A) * i.color.a);
 }
 `;
+// 【追加 0.14301】色を作る計算の段 (1 ガウス = 1 回)。係数の並びは詰めたバイトの並びのまま読む
+const shWgsl = (deg: number) => /* wgsl */ `
+struct E { eye: vec3f, count: u32 };
+@group(0) @binding(0) var<uniform> e: E;
+@group(0) @binding(1) var<storage, read> sp: array<vec4f>;
+@group(0) @binding(2) var<storage, read> shb: array<u32>;
+@group(0) @binding(3) var<storage, read_write> cols: array<u32>;
+var<private> first: u32;
+fn sh(k: u32) -> f32 { let b = first + k; return (f32((shb[b >> 2u] >> ((b & 3u) * 8u)) & 255u) - 128.0) * (2.0 / 127.0); }
+@compute @workgroup_size(256) fn cs(@builtin(global_invocation_id) id: vec3u) {
+  let i = id.x;
+  if (i >= e.count) { return; }
+  first = i * ${3 * shBasis(deg).length}u;
+  var rgb = sp[i * 4u + 1u].xyz;
+  var d = sp[i * 4u].xyz - e.eye;
+  let l = length(d);
+  if (l > 1e-12) { d = d / l; }
+  let x = d.x; let y = d.y; let z = d.z;
+${SH_SUM(deg, 'vec3f')}
+  cols[i] = pack4x8unorm(vec4f(clamp(rgb, vec3f(0.0), vec3f(1.0)), 1.0));
+}
+`;
 type Gpu = { [k: string]: any };   // eslint-disable-line @typescript-eslint/no-explicit-any
 const BUF = { COPY_DST: 0x8, UNIFORM: 0x40, STORAGE: 0x80 };
 
@@ -265,8 +386,24 @@ async function webgpuRenderer(): Promise<GsRenderer | null> {
     device.queue.writeBuffer(b, 0, data.buffer, data.byteOffset, data.byteLength);
     return b;
   };
+  let shPipe: Gpu | null = null, shb: Gpu | null = null, eb: Gpu | null = null, shBind: Gpu | null = null, shEye = '';
   return {
     kind: 'webgpu', canvas,
+    setSh(sh, deg) {   // 高次の係数を装置に載せ、色を作る段を用意する
+      if (!sb || !count || Math.ceil(count / 256) > GS_WORKGROUPS) return false;
+      const whole = sh.byteLength & ~3, tail = new Uint8Array(4);   // 送る長さは 4 の倍数だけ
+      tail.set(sh.subarray(whole));
+      shb?.destroy(); cb?.destroy(); eb?.destroy();
+      shb = device.createBuffer({ size: whole + 4, usage: BUF.STORAGE | BUF.COPY_DST });
+      device.queue.writeBuffer(shb, 0, sh.buffer, sh.byteOffset, whole);
+      device.queue.writeBuffer(shb, whole, tail);
+      cb = device.createBuffer({ size: Math.max(16, count * 4), usage: BUF.STORAGE | BUF.COPY_DST });
+      eb = device.createBuffer({ size: 16, usage: BUF.UNIFORM | BUF.COPY_DST });
+      shPipe = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: shWgsl(deg) }), entryPoint: 'cs' } });
+      shBind = device.createBindGroup({ layout: shPipe!.getBindGroupLayout(0), entries: [eb, sb, shb, cb].map((buffer, binding) => ({ binding, resource: { buffer } })) });
+      shEye = ''; useCol = true; bind = null;
+      return true;
+    },
     setSplats(data) { sb?.destroy(); sb = mk(data); count = data.length / 16; bind = null; },   // ガウスの値を装置に載せる
     setOrder(idx) { ob?.destroy(); ob = mk(idx); ordered = idx.length; bind = null; },   // 描く順を入れる
     setColors(rgba) { useCol = !!rgba && rgba.length > 0; if (useCol && rgba) { cb?.destroy(); cb = mk(rgba); bind = null; } },   // 色を替える (null なら元の色)
@@ -279,6 +416,17 @@ async function webgpuRenderer(): Promise<GsRenderer | null> {
       ud.set([cam.w, cam.h, cam.fx, cam.fy, cam.near, useCol ? 1 : 0, 0, 0], 32);
       device.queue.writeBuffer(ub, 0, ud);
       const enc = device.createCommandEncoder();
+      if (shPipe && cam.eye.join() !== shEye) {   // 【追加 0.14301】目が動いたコマは、描く前に色を作る
+        shEye = cam.eye.join();
+        const eu = new Float32Array(4);
+        eu.set(cam.eye); new Uint32Array(eu.buffer)[3] = count;
+        device.queue.writeBuffer(eb, 0, eu);
+        const cp = enc.beginComputePass();
+        cp.setPipeline(shPipe);
+        cp.setBindGroup(0, shBind);
+        cp.dispatchWorkgroups(Math.ceil(count / 256));
+        cp.end();
+      }
       const pass = enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), clearValue: { r: cam.bg[0], g: cam.bg[1], b: cam.bg[2], a: 1 }, loadOp: 'clear', storeOp: 'store' }] });
       const n = Math.min(count, ordered);
       if (n && sb && ob) {
@@ -291,7 +439,7 @@ async function webgpuRenderer(): Promise<GsRenderer | null> {
       pass.end();
       device.queue.submit([enc.finish()]);
     },
-    dispose() { sb?.destroy(); ob?.destroy(); cb?.destroy(); ub.destroy(); try { ctx.unconfigure?.(); } catch { /* 無視 */ } device.destroy?.(); },   // WebGPU の物を放す
+    dispose() { shb?.destroy(); eb?.destroy(); sb?.destroy(); ob?.destroy(); cb?.destroy(); ub.destroy(); try { ctx.unconfigure?.(); } catch { /* 無視 */ } device.destroy?.(); },   // WebGPU の物を放す
   };
 }
 
@@ -307,7 +455,8 @@ export function canvasRenderer(project: GsProject): GsRenderer | null {
     kind: 'canvas', canvas,
     setSplats(data) { total = data.length / 16; },   // ガウスの数を控える
     setOrder() { /* 並びは部品の中 (gs_project が読む) */ },   // 何もしない
-    setColors() { /* 色も部品の中 (gs_project が読む) */ },   // 何もしない
+    setColors() { /* 色も部品の中 (gs_project が作る) */ },   // 何もしない
+    setSh() { return true; },   // 【追加 0.14301】gs_project が目の位置ごとに作る
     draw(cam) {   // 部品が求めた楕円を 1 つずつ塗る
       if (canvas.width !== cam.w) canvas.width = cam.w;
       if (canvas.height !== cam.h) canvas.height = cam.h;

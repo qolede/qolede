@@ -443,7 +443,6 @@ export const GsView = {
       const eye = [0, 1, 2].map(i => d!.center[i] + dist * (cp * Math.cos(yaw) * A[i] + cp * Math.sin(yaw) * B[i] + sp * U[i])) as V3;
       const fwd = norm([d.center[0] - eye[0], d.center[1] - eye[1], d.center[2] - eye[2]]);
       k.gs_sort(fwd[0], fwd[1], fwd[2]);
-      if (k.gs_sh_degree() > 0) k.gs_colors(eye[0], eye[1], eye[2]);
       const project = (cam: GsCam, every: number, max: number): Float32Array => {   // 粒を視点から写す部品を呼ぶ (every 個おき、max 個まで)
         const vp = k.alloc8(64) >>> 0;
         new Float32Array(k.memory.buffer, vp, 16).set(cam.view);
@@ -455,7 +454,7 @@ export const GsView = {
       if (!rend) return null;
       rend.setSplats(new Float32Array(k.memory.buffer, k.gs_ptr() >>> 0, d.n * 16));   // canvas の描き手は点の数だけ覚える (中身は部品の中)
       const fovy = (50 * Math.PI) / 180, near = Math.max(d.radius * 0.002, 1e-4), f = size / 2 / Math.tan(fovy / 2);
-      rend.draw({ view: mat4LookAt(eye, d.center, U), proj: mat4Perspective(fovy, 1, near, d.radius * 200), w: size, h: size, fx: f, fy: f, near, bg: [0.05, 0.05, 0.06] });
+      rend.draw({ view: mat4LookAt(eye, d.center, U), proj: mat4Perspective(fovy, 1, near, d.radius * 200), w: size, h: size, fx: f, fy: f, near, eye, bg: [0.05, 0.05, 0.06] });
       return rend.canvas;
     } catch (e) {
       console.debug('3DGS の縮小画像', file.name, e);
@@ -532,6 +531,8 @@ export const GsView = {
     // ---- 描き手 ----
     let rend: GsRenderer;
     let dead = false;
+    const shDeg = k.gs_sh_degree();
+    let gpuSh = false;   // 【追加 0.14301】描き手が高次の色を自分で作っているか
     const skip: GsKind[] = [];
     const attach = async () => {   // 描く仕組み (GPU か canvas) を付け直す
       rend?.dispose();
@@ -546,6 +547,8 @@ export const GsView = {
       catch (e) { skip.push(rend.kind); console.debug('3DGS の描き手を替える', e); await attach(); return; }
       lastDir = null;   // 並べ替え直す
       lastEye = null;   // 見る向きの色も作り直す
+      // 【追加 0.14301】高次の色は描き手が毎コマ作る (回している間も色が追う)
+      gpuSh = shDeg > 0 && rend.setSh(new Uint8Array(k.memory.buffer, k.gs_sh_ptr() >>> 0, d.n * 3 * ((shDeg + 1) ** 2 - 1)), shDeg);
       status();
     };
     const status = () => {   // 状態欄の文 (名前・粒の数・描き方) を書く
@@ -558,7 +561,6 @@ export const GsView = {
     let lastDir: V3 | null = null;
     let lastEye: V3 | null = null;   // 【0.11206】見る向きの色を作った目の位置
     let shTimer = 0;
-    const shDeg = k.gs_sh_degree();
     let dirty = true;
     const draw = () => {   // 1 コマ描く
       GsView.raf = 0;
@@ -576,11 +578,11 @@ export const GsView = {
       const near = Math.max(d.radius * 0.002, 1e-4);
       const cam: GsCam = {
         view: mat4LookAt(eye, target, UP_VEC[up]), proj: mat4Perspective(fovy, W / H, near, Math.max(d.radius * 200, dist * 4)),
-        w: W, h: H, fy: H / 2 / Math.tan(fovy / 2), fx: H / 2 / Math.tan(fovy / 2), near,
+        w: W, h: H, fy: H / 2 / Math.tan(fovy / 2), fx: H / 2 / Math.tan(fovy / 2), near, eye,
         bg: lightBg ? [0.94, 0.94, 0.94] : [0.05, 0.05, 0.06],
       };
-      if (shDeg > 0 && (!lastEye || Math.hypot(eye[0] - lastEye[0], eye[1] - lastEye[1], eye[2] - lastEye[2]) > d.radius * 0.01)) {
-        // 球面調和関数の高次の色は、動きが止まってから作る (数百万個では 1 回に時間がかかる)
+      if (shDeg > 0 && !gpuSh && (!lastEye || Math.hypot(eye[0] - lastEye[0], eye[1] - lastEye[1], eye[2] - lastEye[2]) > d.radius * 0.01)) {
+        // 描き手が高次の色を作れないときの控え: 動きが止まってから CPU で作る (数百万個では 1 回に時間がかかる)
         clearTimeout(shTimer);
         shTimer = window.setTimeout(() => {
           if (!live() || !rend || dead) return;
