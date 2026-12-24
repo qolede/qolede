@@ -7,7 +7,7 @@
 // =================================================================================================
 import { FormatError, failText } from '../../../common/errors';   // 【追加 0.846】
 import { IFC_GEOM_AUTO_BYTES, IFC_GEOM_FILE_BYTES, IFC_SEARCH_HITS, IFC_TREE_PAGE } from '../../../common/limits';
-import { IfcModel, type IfcRow, ifcTypeJp, ifcTypeName, readIfc, ifcValueText } from './ifc-read';
+import { IfcModel, type IfcRow, ifcTypeJp, ifcTypeName, readIfc } from './ifc-read';
 import { f64Bytes, takeF64, withKernels } from '../../../common/kernels';   // 【追加 0.11943】
 import { addReserveElems, type IfcElem, type IfcGeomResult, mainBox } from './ifc-geom';
 import { readIfcGeometryOffMain } from './ifc-geom-run';   // 【追加 0.3981】
@@ -624,7 +624,7 @@ export const IfcView = {
     const m = IfcView.model as IfcModel;
     side.appendChild(htmlEl('h3', 'ifc-title', 'IFC の概要'));
     const n = m.head.name, rows: IfcRow[] = [];
-    const add = (name: string, v: unknown) => { const s = ifcValueText(v); if (s) rows.push({ name, value: s }); };   // 属性の行を足す
+    const add = (name: string, s: string | undefined) => { if (s) rows.push({ name, value: s }); };   // 属性の行を足す
     add('スキーマ (FILE_SCHEMA)', m.head.schema);
     add('ファイル名', n[0]); add('作成日時', n[1]); add('作成者', n[2]); add('組織', n[3]); add('処理系', n[4]); add('作成元', n[5]); add('承認', n[6]);
     add('説明', m.head.desc[0]);

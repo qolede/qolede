@@ -7,9 +7,10 @@
 //   ・画像 (PNG) と、帯の点の CSV (A からの距離・高さ・座標) を保存する
 // 点の位置は PointSet と同じ「原点からの差」。画面の部品 (shell など) は読まない。
 // =================================================================================================
-import { withPts } from './point-kernels';   // 【追加 0.9811】
+import { canvasPixels, withPts } from './point-kernels';   // 【追加 0.9811】
 import { downloadBlob } from '../../../common/dispose';
-import { niceTick, percentileRange } from './point-style';
+import { takeF64 } from '../../../common/kernels';
+import { niceTick } from './point-style';
 import { fmtPointLen } from './point-measure';
 import { htmlEl } from '../../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 
@@ -50,10 +51,20 @@ export function bandCsv(band: Band, pos: Float32Array, org: number[], unit: stri
   }, pos)];
 }
 
+/** 点の色の付け方 (rust/kernels の pf_draw が読む)。data は色の並び (点の番号で引く。RGB・強度・分類・差。高さは null) */
+export interface ProfilePaint {
+  mode: 0 | 1 | 2 | 3 | 4;                           // 0 RGB・1 高さ・2 強度・3 分類・4 差
+  data: Uint8Array | Float32Array | null;
+  lo: number; hi: number;                            // 色の範囲 (高さ・強度)
+  tol: number;                                       // 差の規格値
+  table: Uint8Array;                                 // 分類の色 (256 × RGBA)
+}
+
 export interface ProfileOpts {
   unit: string;
   org: number[];
-  color: (i: number) => [number, number, number];   // 点の番号から色
+  pos: Float32Array;                                 // 点群の位置の並び (計算の部品を使い回す鍵)
+  paint: () => ProfilePaint;                         // 点の色の付け方 (【変更 0.11971】0.11951 までは点ごとに色を返す関数)
   title: () => string;                               // 図の左上に書く文字 (線の位置など)
   dark: () => boolean;
   onStep: (dir: number, step: number) => void;      // 次・前の断面
@@ -152,11 +163,8 @@ export class ProfileView {
   }
   fit() {   // 断面図の全体が入る大きさに合わせる
     const b = this.band, W = this.cv.clientWidth || 1, H = this.cv.clientHeight || 1;
-    let lo = Infinity, hi = -Infinity;
-    if (b) for (let k = 0; k < b.n; k++) { const z = b.z[k]; if (z < lo) lo = z; if (z > hi) hi = z; }
-    if (!Number.isFinite(lo)) { lo = 0; hi = 1; }
-    // 飛び点 (空中のノイズなど) で図が潰れないよう、上と下の 0.5% を除いた高さに合わせる
-    if (b && b.n > 200) { const r = percentileRange(b.z, b.n, 1, 0, lo, hi, 0.005, 0.005); if (r) { const m = (r[1] - r[0]) * 0.08; lo = Math.max(lo, r[0] - m); hi = Math.min(hi, r[1] + m); } }
+    // 帯の高さの範囲。飛び点 (空中のノイズなど) で図が潰れないよう、上と下の 0.5% を除く (【変更 0.11971】計算は rust/kernels の pf_fit)
+    const [lo, hi] = b ? withPts(q => { q.k.pf_fit(q.slot('band.z', b.z), b.n); return takeF64(q.k); }, this.o.pos) : [0, 1];
     const zr = Math.max(hi - lo, 1e-3), tr = Math.max(this.L, 1e-3);
     this.k = Math.min((W - 100) / tr, (H - 50) / (zr * this.vex));
     if (!(this.k > 0)) this.k = 1;
@@ -175,15 +183,8 @@ export class ProfileView {
   pickAt(x: number, y: number) {
     const b = this.band;
     if (!b || !b.n) return;
-    // 14 画素の内で一番近い点。無ければ、その縦の筋 (左右 6 画素) の点のうち、高さの近いもの (地面などに吸い付く)
-    let best = -1, bd = 14 * 14, col = -1, cd = Infinity;
-    for (let k = 0; k < b.n; k++) {
-      const [sx, sy] = this.toScreen(b.t[k], b.z[k]);
-      const d = (sx - x) * (sx - x) + (sy - y) * (sy - y);
-      if (d < bd) { bd = d; best = k; }
-      if (Math.abs(sx - x) <= 6 && Math.abs(sy - y) < cd) { cd = Math.abs(sy - y); col = k; }
-    }
-    if (best < 0) best = col;
+    // 14 画素の内で一番近い点。無ければ、その縦の筋 (左右 6 画素) の点のうち、高さの近いもの (地面などに吸い付く)。【変更 0.11971】rust/kernels の pf_pick
+    const best = withPts(q => q.k.pf_pick(q.slot('band.t', b.t), q.slot('band.z', b.z), b.n, this.cv.clientWidth, this.cv.clientHeight, this.cx, this.cz, this.k, this.vex, x, y), this.o.pos);
     if (best < 0) return;
     if (this.picks.length >= 2) this.picks = [];
     this.picks.push([b.t[best], b.z[best]]);
@@ -204,6 +205,18 @@ export class ProfileView {
     if (this.raf) return;
     this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); });
   }
+  /** 帯の点を描いた画素 (pw × ph 画素、下地は bg) */
+  private pixels(pw: number, ph: number, dpr: number, W: number, H: number, bg: number): ImageData {
+    const b = this.band, p = this.o.paint(), r = Math.max(1, Math.round(dpr * 1.5));
+    return withPts(q => {
+      const at = b ? [q.slot('band.t', b.t), q.slot('band.z', b.z), q.slot('band.idx', b.idx)] : [0, 0, 0];
+      // 差は比べ直すたびに替わるので名前つきの置き場に、他は点群の間は同じなので置いたままに
+      const data = p.mode === 4 ? q.slot('diff', p.data) : q.hold(p.data);
+      q.k.pf_draw(pw, ph, bg, r, dpr, at[0], at[1], at[2], b ? b.n : 0, W, H, this.cx, this.cz, this.k, this.vex,
+        p.mode, p.lo, p.hi, p.tol, this.o.org[2], data, this.o.pos.length / 3, q.put(p.table));
+      return canvasPixels(q.k, pw, ph);
+    }, this.o.pos);
+  }
   // 断面の図 (帯の中の点・目盛り・選んだ点) を描く
   draw() {
     const cv = this.cv, dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
@@ -214,19 +227,8 @@ export class ProfileView {
     if (!c) return;
     const dark = this.o.dark();
     const bg = dark ? [20, 23, 28] : [246, 246, 248], ink = dark ? '#ccc' : '#333', grid = dark ? 'rgba(255,255,255,.12)' : 'rgba(0,0,0,.10)';
-    // 点は画素に直に書く (数十万点でも速い)
-    const img = c.createImageData(pw, ph), px = new Uint32Array(img.data.buffer);
-    px.fill((255 << 24) | (bg[2] << 16) | (bg[1] << 8) | bg[0]);
-    const b = this.band, r = Math.max(1, Math.round(dpr * 1.5));
-    if (b) for (let k = 0; k < b.n; k++) {
-      const [sx, sy] = this.toScreen(b.t[k], b.z[k]);
-      const x0 = Math.round(sx * dpr), y0 = Math.round(sy * dpr);
-      if (x0 < 0 || y0 < 0 || x0 >= pw || y0 >= ph) continue;
-      const [R, G, B] = this.o.color(b.idx[k]);
-      const v = (255 << 24) | (B << 16) | (G << 8) | R;
-      for (let yy = y0; yy < Math.min(ph, y0 + r); yy++) for (let xx = x0; xx < Math.min(pw, x0 + r); xx++) px[yy * pw + xx] = v;
-    }
-    c.putImageData(img, 0, 0);
+    // 点は画素に直に書く (数十万点でも速い)。【変更 0.11971】点の色と画素は rust/kernels の pf_draw (0.11951 までの TypeScript は tests/unit/ref/points-11971/)
+    c.putImageData(this.pixels(pw, ph, dpr, W, H, ((255 << 24) | (bg[2] << 16) | (bg[1] << 8) | bg[0]) >>> 0), 0, 0);
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     // 目盛り (横は距離、縦は高さ)
     c.font = '11px sans-serif';

@@ -1,0 +1,114 @@
+// 【試験のため 0.11971】0.11951 の src/app/formats/image/jpeg-fallback.ts の写し
+// =================================================================================================
+// 【追加 0.1122】ブラウザで読めない JPEG の予備 (JpegFallback)
+//
+// Chrome・Edge は、算術符号の JPEG (SOF9〜11) と 12 ビットの JPEG を、大きさだけ読んで中身を描かない (白いまま。createImageBitmap は
+// 「decoded できない」で断る)。可逆 JPEG (SOF3) も環境による。こうした JPEG は、写真の電子納品の古い機器・医用の機器などで出ることがある。
+//   ・見分け: 先頭の印を SOF までたどり (JPEG_SNIFF_BYTES まで)、算術符号・可逆・8 ビットでない、のどれかなら候補にする。
+//     候補だけ createImageBitmap で試し (ふつうの JPEG は今までどおり試さずに <img> に任せる)、読めなければ予備で描く。
+//   ・予備: 【変更 0.1503】libjpeg-turbo の復号を TypeScript に移したもの (./jpeg-decode.ts)。0.1122〜0.1502 は libjpeg-turbo を WASM にした
+//     @cornerstonejs/codec-libjpeg-turbo-8bit (8 ビットだけ、CMYK は読めなかった) を使っていた。今は 12 ビット・可逆の 2〜16 ビット・CMYK・YCCK も読む。
+//     8 ビットでない絵は、表示のために 8 ビットにする (値 × 255 ÷ 最大値 を四捨五入)。
+//   ・描いた画素は PNG にして、今までの写真の表示に渡す (拡大・印刷・比べるなどはそのまま)。EXIF の向きは PNG に入らないので、ここで回す。
+//   ・どこへも送らない。
+// =================================================================================================
+import { decodeJpeg } from '../../../../src/common/jpeg-decode';
+import type { JpegImage } from '../../../../src/common/jpeg-decode';
+import { FormatError } from '../../../../src/common/errors';
+import { ignored } from '../../../../src/common/ignore';
+import { JPEG_FALLBACK_PIXELS, JPEG_SNIFF_BYTES } from '../../../../src/common/limits';
+import { exifOrientOf } from '../../../../src/common/exif-kernels';   // 【追加 0.9471】
+
+/** 先頭の印から分かる JPEG の作り */
+export interface JpegKind { sof: number; precision: number; components: number; width: number; height: number; arithmetic: boolean; lossless: boolean; orientation: number }
+
+/** JPEG の先頭を SOF までたどる。JPEG でなければ null */
+export function jpegKindOf(b: Uint8Array): JpegKind | null {
+  if (b.length < 4 || b[0] !== 0xFF || b[1] !== 0xD8) return null;
+  let p = 2, orientation = 1;
+  while (p + 4 <= b.length) {
+    if (b[p] !== 0xFF) return null;
+    const m = b[p + 1];
+    if (m === 0xFF) { p++; continue; }
+    if (m === 0xD8 || m === 0x01 || (m >= 0xD0 && m <= 0xD7)) { p += 2; continue; }
+    const len = (b[p + 2] << 8) | b[p + 3];
+    if (len < 2) return null;
+    // EXIF の向き (APP1)
+    if (m === 0xE1 && p + 4 + len - 2 <= b.length && b[p + 4] === 0x45 && b[p + 5] === 0x78 && b[p + 6] === 0x69 && b[p + 7] === 0x66) orientation = exifOrientation(b.subarray(p + 10, p + 2 + len)) || 1;
+    // SOF0〜15 (DHT C4・JPG C8・DAC CC を除く)
+    if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) {
+      if (p + 10 > b.length) return null;
+      return { sof: m - 0xC0, precision: b[p + 4], height: (b[p + 5] << 8) | b[p + 6], width: (b[p + 7] << 8) | b[p + 8], components: b[p + 9],
+        arithmetic: m >= 0xC9, lossless: m === 0xC3 || m === 0xC7 || m === 0xCB || m === 0xCF, orientation };
+    }
+    if (m === 0xDA) return null;
+    p += 2 + len;
+  }
+  return null;
+}
+// 【変更 0.9471】Exif の向きは計算の芯 (rust/kernels の exif.rs の exif_orient、common/exif-kernels)。0.9350 までは TypeScript
+// (控えは tests/unit/ref/exif-ts.ts の exifOrientTs)
+const exifOrientation = exifOrientOf;
+/** 読み取り結果に残す作りの名前 */
+export const jpegKindLabel = (k: JpegKind) => [k.arithmetic ? '算術符号' : '', k.lossless ? '可逆' : '', k.precision !== 8 ? k.precision + ' ビット' : ''].filter(Boolean).join('・') || 'SOF' + k.sof;
+/** ブラウザが描けないかもしれない JPEG (算術符号・可逆・8 ビットでない) */
+export const needsCheck = (k: JpegKind | null) => !!k && (k.arithmetic || k.lossless || k.precision !== 8);
+
+/** 【追加 0.1503】8 ビットでない絵を、表示のために 0〜255 にする */
+export function to8bit(img: JpegImage): Uint8Array {
+  const { data, maxval } = img;
+  if (maxval === 255 && data instanceof Uint8Array) return data;
+  const out = new Uint8Array(data.length), half = maxval >> 1;
+  for (let i = 0; i < data.length; i++) out[i] = Math.floor((data[i] * 255 + half) / maxval);
+  return out;
+}
+
+/** 復号した画素 (1・3・4 成分の 8 ビット) を RGBA にする。4 成分は Adobe の反転 CMYK として 255 − 合わせた値で RGB に */
+export function jpegToRgba(d: Uint8Array, w: number, h: number, comps: number): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0, j = 0; i < w * h; i++, j += comps) {
+    let r, g, bl;
+    if (comps === 1) r = g = bl = d[j];
+    else if (comps === 3) { r = d[j]; g = d[j + 1]; bl = d[j + 2]; }
+    else { const k = d[j + 3]; r = (d[j] * k) / 255; g = (d[j + 1] * k) / 255; bl = (d[j + 2] * k) / 255; }
+    out[4 * i] = r; out[4 * i + 1] = g; out[4 * i + 2] = bl; out[4 * i + 3] = 255;
+  }
+  return out;
+}
+
+export const JpegFallback = {
+  /** 先頭を読んで作りを見る */
+  async kindOf(file: Blob): Promise<JpegKind | null> {
+    return jpegKindOf(new Uint8Array(await file.slice(0, JPEG_SNIFF_BYTES).arrayBuffer()));
+  },
+  /**
+   * ブラウザが描けるか (候補だけ試す)。
+   * 【変更 0.3941】8 ビットでない JPEG は試さずに予備で描く。Chrome 158 は 2〜7 ビットの可逆 JPEG (3 成分) を「読めた」と返すが、
+   * 値を 255 に広げずに 0〜3 などのまま描くので、ほとんど黒い絵になっていた (12・16 ビットは断るので、どのみち予備で描いていた)
+   */
+  async browserCan(file: Blob, k: JpegKind | null = null): Promise<boolean> {
+    if (k && k.precision !== 8) return false;
+    try { const bm = await createImageBitmap(file); const ok = bm.width > 0; bm.close(); return ok; } catch (e) { ignored('ブラウザが描けない JPEG', e); return false; }
+  },
+  /** 予備の復号で描いて PNG にする */
+  async toPng(file: Blob, k: JpegKind, opts: { stale?: () => boolean } = {}): Promise<Blob> {
+    if (k.width * k.height > JPEG_FALLBACK_PIXELS) throw new FormatError('画像が大きすぎます (' + k.width + '×' + k.height + ')。');
+    const data = new Uint8Array(await file.arrayBuffer());
+    if (opts.stale && opts.stale()) throw Object.assign(new Error('中止しました'), { name: 'AbortError' });
+    const img = decodeJpeg(data, JPEG_FALLBACK_PIXELS);   // 【変更 0.1503】TypeScript の復号 (読めないときは FormatError)
+    const w = img.width, h = img.height;
+    const rgba = jpegToRgba(to8bit(img), w, h, img.components);
+    // EXIF の向き (PNG には入らないので、ここで回す)
+    const o = k.orientation, swap = o >= 5 && o <= 8;
+    const src = new OffscreenCanvas(w, h);
+    src.getContext('2d')!.putImageData(new ImageData(rgba as Uint8ClampedArray<ArrayBuffer>, w, h), 0, 0);
+    const c = new OffscreenCanvas(swap ? h : w, swap ? w : h), x = c.getContext('2d')!;
+    const T: Record<number, [number, number, number, number, number, number]> = {
+      2: [-1, 0, 0, 1, w, 0], 3: [-1, 0, 0, -1, w, h], 4: [1, 0, 0, -1, 0, h],
+      5: [0, 1, 1, 0, 0, 0], 6: [0, 1, -1, 0, h, 0], 7: [0, -1, -1, 0, h, w], 8: [0, -1, 1, 0, 0, w],
+    };
+    if (T[o]) x.setTransform(...T[o]);
+    x.drawImage(src, 0, 0);
+    return c.convertToBlob({ type: 'image/png' });
+  },
+};

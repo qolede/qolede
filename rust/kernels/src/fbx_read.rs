@@ -29,7 +29,7 @@ enum PV { Num(f64), Big(String), Str(Vec<u16>), Bool(bool), Arr { ty: u8, count:
 struct Node { name: Vec<u16>, props: Vec<PV>, kids: Vec<u32> }
 enum Er { Mesh(&'static str, Vec<u16>), Range }
 fn er(code: &'static str, m: &str) -> Er { Er::Mesh(code, xml::u(m)) }   // メッシュ読み取りのエラー (符号 code と文 m) を作る
-type Mat4 = [f64; 16];
+pub(crate) type Mat4 = [f64; 16];
 type Props = FxMap<Vec<u16>, (u32, u32)>;   // 名前 → (節, 値の始まり)
 
 // ------------------------------------------------------------------ 行列 (src/mesh/common.ts と同じ式・同じ順)
@@ -44,7 +44,7 @@ fn scaling(x: f64, y: f64, z: f64) -> Mat4 { let mut m = ident(); m[0] = x; m[5]
 fn rot_x(d: f64) -> Mat4 { let r = d * PI / 180.0; let (c, s) = (cos(r), sin(r)); let mut m = ident(); m[5] = c; m[6] = s; m[9] = -s; m[10] = c; m }   // X 軸まわりの回転の行列 (度)
 fn rot_y(d: f64) -> Mat4 { let r = d * PI / 180.0; let (c, s) = (cos(r), sin(r)); let mut m = ident(); m[0] = c; m[2] = -s; m[8] = s; m[10] = c; m }   // Y 軸まわりの回転の行列 (度)
 fn rot_z(d: f64) -> Mat4 { let r = d * PI / 180.0; let (c, s) = (cos(r), sin(r)); let mut m = ident(); m[0] = c; m[1] = s; m[4] = -s; m[5] = c; m }   // Z 軸まわりの回転の行列 (度)
-fn invert(m: &Mat4) -> Mat4 {   // 4×4 行列の逆行列 (余因子展開)。行列式が 0 か有限でなければ単位行列を返す
+pub(crate) fn invert(m: &Mat4) -> Mat4 {   // 4×4 行列の逆行列 (余因子展開)。行列式が 0 か有限でなければ単位行列を返す
     let mut inv = [0.0; 16];
     inv[0] = m[5] * m[10] * m[15] - m[5] * m[11] * m[14] - m[9] * m[6] * m[15] + m[9] * m[7] * m[14] + m[13] * m[6] * m[11] - m[13] * m[7] * m[10];
     inv[4] = -m[4] * m[10] * m[15] + m[4] * m[11] * m[14] + m[8] * m[6] * m[15] - m[8] * m[7] * m[14] - m[12] * m[6] * m[11] + m[12] * m[7] * m[10];

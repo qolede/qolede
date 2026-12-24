@@ -27,7 +27,7 @@ describe('IFC の階層', () => {
   it('見出しと単位', () => {
     const m = model();
     expect(m.head.schema).toBe('IFC4');
-    expect(m.head.name[2]).toEqual(['〇']);
+    expect(m.head.name[2]).toBe('〇');
     expect(m.unitOf('LENGTHUNIT')).toBe('mm');
     expect(m.unitOf('VOLUMEUNIT')).toBe('m³');
   });

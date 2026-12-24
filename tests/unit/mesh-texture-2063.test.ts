@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { readMesh } from '../../src/mesh/index';
 import { decodeTga } from '../../src/app/formats/step/mesh-texture';
-import { uvFromBottom } from '../../src/mesh/common';
+import { uvFromBottom } from './ref/mesh-common-ts';
 import type { MeshTexture } from '../../src/mesh/types';
 
 const enc = (s: string) => new TextEncoder().encode(s);

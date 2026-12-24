@@ -9,11 +9,13 @@
 //   ・【追加 0.1075】volumeBetween: 升ごとに点の差を平均し、盛土・切土の量
 // 点群の点は「原点からの差」(PointSet.pos) で、org を足すと座標。画面の部品は読まない。
 // 【変更 0.1596】C2C (NearIndex.nearest・c2cRange) と面との差 (surfaceDiffRange) の計算は rust/kernels (WebAssembly)。索引ごとに部品を
-//   起こして索引を写し、比べる点は組ごとに写す (500 万点どうしの C2C で 1.5 → 0.93 秒)。部品は索引と一緒に捨てる。
+//   起こして索引を写す (500 万点どうしの C2C で 1.5 → 0.93 秒)。部品は索引と一緒に捨てる。
+// 【変更 0.11971】比べる点・回す順・結果は、計算の間 (DiffRun) 索引の部品に置いたままにする (0.11951 までは組ごとに JS で集めて写した)。
 // =================================================================================================
 
 import { POINT_HEIGHT_GRID_CELLS, POINT_TIN_INDEX_CELLS } from '../../../common/limits';
 import { csvGuard } from '../../../common/csv';   // 【追加 0.1281】
+import { unpackRgb } from './point-style';   // 【追加 0.11971】
 import { openKernels, takeF64, takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.1596】(【変更 0.11251】withKernels・takeF64・takeResult)
 import type { KernelsExports } from '../../../common/kernels';
 
@@ -27,21 +29,41 @@ function upload(k: KernelsExports, a: ArrayBufferView): number {
   new Uint8Array(k.memory.buffer, p, b.length).set(b);
   return p;
 }
+/** 比べる相手 (面・升の高さ・点群の索引) */
+interface DiffRef { kernel(): KernelsExports; dropKernel(): void }
+/** 差の計算の種類 (rust/kernels の cmp_step の kind) */
+const DIFF_SURFACE = 0, DIFF_SURFACE_FLIP = 1, DIFF_NEAREST = 2, DIFF_GRID = 3;
 /**
- * 【追加 0.1596】order (cellOrder の並び) の i0 〜 i1 − 1 の点を部品に写して run を呼び、結果 (f32) を out の点の番号の所に書く。
- * 部品の中で止まったら (trap) 索引の部品を捨てる (次は写し直す)
+ * 【追加 0.11971】点ごとの差の計算 1 回分。点の位置・回す順・結果を相手の索引の部品に置き、少しずつ進め (step)、終わりに結果を写す (finish)。
+ * order (cellOrder の並び) を渡すと、step の i0 〜 i1 − 1 は order の位置になる。部品の中で止まったら (trap) 索引の部品を捨てる (次は写し直す)
  */
-function runChunk(k: KernelsExports, pos: Float32Array, out: Float32Array, i0: number, i1: number, order: Uint32Array | undefined, run: (qp: number, n: number, op: number) => void) {
-  const n = Math.max(0, i1 - i0), q = new Float32Array(n * 3);
-  for (let r = 0; r < n; r++) { const i = (order ? order[i0 + r] : i0 + r) * 3; q[r * 3] = pos[i]; q[r * 3 + 1] = pos[i + 1]; q[r * 3 + 2] = pos[i + 2]; }
-  const qp = upload(k, q), op = k.alloc8(n * 4) >>> 0;
-  try {
-    run(qp, n, op);
-    const res = new Float32Array(k.memory.buffer, op, n);
-    for (let r = 0; r < n; r++) out[order ? order[i0 + r] : i0 + r] = res[r];
-  } finally { k.free8(qp, n * 12); k.free8(op, n * 4); }
+export class DiffRun {
+  private ref: DiffRef; private kind: number; private out: Float32Array;
+  private k: KernelsExports | null;
+  private held: [number, number][] = [];
+  private op: number;
+  constructor(ref: DiffRef, kind: number, pos: Float32Array, org: number[], out: Float32Array, order?: Uint32Array, maxDist = 0) {
+    this.ref = ref; this.kind = kind; this.out = out;
+    const k = this.k = ref.kernel();
+    const place = (a: ArrayBufferView) => { const p = upload(k, a); this.held.push([p, a.byteLength]); return p; };   // 終わるまで置く
+    k.heap_reserve(out.length * 20 + (1 << 20));
+    const pp = place(padF32(pos, out.length * 3)), sp = order ? place(order) : 0;
+    this.op = place(out);
+    k.cmp_begin(pp, this.op, sp, org[0], org[1], org[2], maxDist);
+  }
+  step(i0: number, i1: number) {
+    if (!this.k || i1 <= i0) return;
+    try { this.k.cmp_step(this.kind, i0, i1); } catch (e) { this.k = null; this.ref.dropKernel(); throw e; }
+  }
+  /** 置いた並びを放す (途中でやめるとき) */
+  close() { const k = this.k; if (k) for (const [p, n] of this.held) k.free8(p, n); this.k = null; }
+  /** 結果を out に写して放す */
+  finish() { if (this.k) this.out.set(new Float32Array(this.k.memory.buffer, this.op, this.out.length)); this.close(); }
 }
-
+/** 面との差・相手の升の高さとの差・最も近い点との距離の計算を始める */
+export const surfaceDiffRun = (pos: Float32Array, org: number[], idx: TinIndex, flip: boolean, out: Float32Array, order?: Uint32Array) => new DiffRun(idx, flip ? DIFF_SURFACE_FLIP : DIFF_SURFACE, pos, org, out, order);
+export const cloudDiffRun = (pos: Float32Array, org: number[], ref: HeightGrid, out: Float32Array) => new DiffRun(ref, DIFF_GRID, pos, org, out);
+export const c2cRun = (pos: Float32Array, org: number[], ref: NearIndex, maxDist: number, out: Float32Array, order?: Uint32Array) => new DiffRun(ref, DIFF_NEAREST, pos, org, out, order, maxDist);
 
 /** 【追加 0.11251】型付き配列のバイト (部品に置く) */
 const rawBytes = (a: ArrayBufferView) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
@@ -90,27 +112,9 @@ export class TinIndex {
   dropKernel() { this.k = null; }
   /**
    * (x, y) の面の高さ。面の外 (どの三角形にも入らない・高さの無い点の三角形) は NaN。
-   * 【変更 0.1596】点群ごとの差 (surfaceDiffRange) は rust/kernels の surface_diff が同じ計算をする。ここは向きの見分け (detectFlip) の
-   * 数千点だけに使う (試験 wasm-kernels-1596 が両方を比べる)
+   * 【変更 0.11971】計算は rust/kernels の tin_z (面との差と同じもの。0.11951 までの TypeScript は tests/unit/ref/points-11971/)
    */
-  zAt(x: number, y: number): number {
-    const fi = (x - this.x0) / this.cell, fj = (y - this.y0) / this.cell;
-    if (fi < 0 || fj < 0 || fi > this.nx || fj > this.ny) return NaN;
-    const c = Math.min(this.ny - 1, Math.floor(fj)) * this.nx + Math.min(this.nx - 1, Math.floor(fi));
-    const p = this.pts, tr = this.tri;
-    for (let k = this.start[c]; k < this.start[c + 1]; k++) {
-      const t = this.items[k], a = tr[t * 3] * 3, b = tr[t * 3 + 1] * 3, d = tr[t * 3 + 2] * 3;
-      const x1 = p[a], y1 = p[a + 1], x2 = p[b], y2 = p[b + 1], x3 = p[d], y3 = p[d + 1];
-      const det = (y2 - y3) * (x1 - x3) + (x3 - x2) * (y1 - y3);
-      if (det === 0) continue;
-      const l1 = ((y2 - y3) * (x - x3) + (x3 - x2) * (y - y3)) / det;
-      const l2 = ((y3 - y1) * (x - x3) + (x1 - x3) * (y - y3)) / det;
-      const l3 = 1 - l1 - l2;
-      const e = -1e-9;
-      if (l1 >= e && l2 >= e && l3 >= e) return l1 * p[a + 2] + l2 * p[b + 2] + l3 * p[d + 2];
-    }
-    return NaN;
-  }
+  zAt(x: number, y: number): number { return this.kernel().tin_z(x, y); }
 }
 
 /**
@@ -119,31 +123,31 @@ export class TinIndex {
  */
 export function detectFlip(pos: Float32Array, n: number, org: number[], idx: TinIndex, sample = 4000): { flip: boolean; hits: number; tried: number } {
   const step = Math.max(1, Math.floor(n / sample));
-  let a = 0, b = 0, tried = 0;
-  for (let i = 0; i < n; i += step) {
-    const x = pos[i * 3] + org[0], y = pos[i * 3 + 1] + org[1];
-    tried++;
-    if (Number.isFinite(idx.zAt(x, y))) a++;
-    if (Number.isFinite(idx.zAt(y, x))) b++;
-  }
+  // 【変更 0.11971】選んだ点 (数千個) の x・y だけを写し、rust/kernels の tin_flip で数える
+  const tried = Math.max(0, Math.ceil(n / step)), xy = new Float32Array(tried * 2);
+  for (let q = 0, i = 0; q < tried; q++, i += step) { xy[q * 2] = pos[i * 3]; xy[q * 2 + 1] = pos[i * 3 + 1]; }
+  const k = idx.kernel(), p = upload(k, xy);
+  k.tin_flip(p, tried, org[0], org[1]);
+  k.free8(p, xy.byteLength);
+  const [a, b] = takeF64(k);
   return b > a ? { flip: true, hits: b, tried } : { flip: false, hits: a, tried };
 }
 
 /** 点ごとの「点の高さ − 面の高さ」。面の外は NO_DIFF。flip なら点の x を北、y を東として面を引く */
 export function surfaceDiff(pos: Float32Array, n: number, org: number[], idx: TinIndex, flip: boolean, alive?: () => boolean): Float32Array | null {
-  const out = new Float32Array(n), order = cellOrder(pos, n, idx.cell, flip);   // 【変更 0.1501】升の順に回す
+  const out = new Float32Array(n), run = surfaceDiffRun(pos, org, idx, flip, out, cellOrder(pos, n, idx.cell, flip));   // 【変更 0.1501】升の順に回す
   for (let i = 0; i < n; i += 1 << 20) {
-    if (alive && i && !alive()) return null;
-    surfaceDiffRange(pos, org, idx, flip, out, i, Math.min(n, i + (1 << 20)), order);
+    if (alive && i && !alive()) { run.close(); return null; }
+    run.step(i, Math.min(n, i + (1 << 20)));
   }
+  run.finish();
   return out;
 }
 /** surfaceDiff の i0 〜 i1 − 1 の点だけ (少しずつ計算して画面を止めないため) */
 /** 【変更 0.1501】order (cellOrder の並び) を渡すと、i0 〜 i1 − 1 は order の位置で、order[q] 番の点を計算する (500 万点で 4.5 → 0.34 秒) */
 export function surfaceDiffRange(pos: Float32Array, org: number[], idx: TinIndex, flip: boolean, out: Float32Array, i0: number, i1: number, order?: Uint32Array) {
-  // 【変更 0.1596】計算は rust/kernels の surface_diff (0.1595 までの TypeScript を写した。結果は同じ。500 万点で 1.09 → 0.58 秒)
-  const k = idx.kernel();
-  try { runChunk(k, pos, out, i0, i1, order, (qp, n, op) => k.surface_diff(qp, n, org[0], org[1], org[2], flip ? 1 : 0, op)); } catch (e) { idx.dropKernel(); throw e; }
+  const run = surfaceDiffRun(pos, org, idx, flip, out, order);
+  run.step(i0, i1); run.finish();
 }
 /**
  * 面の三角形を点群と同じ「原点からの差」の座標にする (描くため)。flip なら (北, 東) を点群の (x, y) に。
@@ -210,14 +214,7 @@ export function diffStats(diff: Float32Array, n: number, tol: number, cell = 0, 
 }
 
 /** 差の色 (−規格値 → 青、0 → 緑、+規格値 → 赤。規格値の外は、下が紺・上が赤紫)。シェーダの dcol と同じ */
-export function diffRgb(d: number, tol: number): [number, number, number] {
-  if (isNoDiff(d)) return [115, 115, 115];
-  if (d > tol) return [217, 26, 153];
-  if (d < -tol) return [26, 26, 115];
-  const t = (d / tol + 1) / 2, RAMP = [[0.17, 0.25, 0.75], [0.10, 0.70, 0.75], [0.45, 0.85, 0.30], [0.98, 0.85, 0.20], [0.90, 0.20, 0.15]];
-  const x = Math.max(0, Math.min(1, t)) * 4, i = Math.min(3, Math.floor(x)), f = x - i, a = RAMP[i], b = RAMP[i + 1];
-  return [Math.round((a[0] + (b[0] - a[0]) * f) * 255), Math.round((a[1] + (b[1] - a[1]) * f) * 255), Math.round((a[2] + (b[2] - a[2]) * f) * 255)];
-}
+export const diffRgb = (d: number, tol: number): [number, number, number] => unpackRgb(withKernels(k => k.pd_diff_rgb(d, tol)));   // 【変更 0.11971】rust/kernels (断面図の点の色と同じもの)
 
 // ---- 【追加 0.1075】点群どうしの差と土量 ----
 
@@ -282,9 +279,8 @@ export function autoCell(min: number[], max: number[], n: number): number {
 
 /** 点ごとの「点の高さ − 相手の升の高さ (升の中心から双一次で引く)」(i0 〜 i1 − 1)。相手の点の無い所は NO_DIFF */
 export function cloudDiffRange(pos: Float32Array, org: number[], ref: HeightGrid, out: Float32Array, i0: number, i1: number) {
-  // 【変更 0.11252】計算は rust/kernels の hg_diff (0.11251 までの TypeScript は tests/unit/ref/point-compare-11252-ts.ts)
-  const k = ref.kernel();
-  try { runChunk(k, pos, out, i0, i1, undefined, (qp, n, op) => k.hg_diff(qp, n, org[0], org[1], org[2], op)); } catch (e) { ref.dropKernel(); throw e; }
+  const run = cloudDiffRun(pos, org, ref, out);
+  run.step(i0, i1); run.finish();
 }
 
 export interface Volume {
@@ -358,7 +354,7 @@ export class NearIndex {
    * 近い升の輪から順に見て、見つけた距離より輪が遠くなったら止める
    * 【変更 0.1501】結果は 0.1500 と 1 ビットも違わないまま、(1) 点のある升まで空の輪を飛ばし、(2) 今の最短より確かに遠い升を飛ばし、
    * (3) 升の順に写した座標を読む。升を見る順と升の中の点の順は変えないので、同じ距離が 2 つあるときに取る点も同じ
-   * 【変更 0.1596】計算は rust/kernels の near_one・c2c (0.1595 までの TypeScript の nearest を写した。結果は同じ)
+   * 【変更 0.1596】計算は rust/kernels の near_one・cmp_step (0.1595 までの TypeScript の nearest を写した。結果は同じ)
    */
   nearest(X: number, Y: number, Z: number, maxDist: number): number {
     const k = this.kernel();
@@ -396,6 +392,6 @@ export function cellOrder(pos: Float32Array, n: number, cell: number, swap = fal
 /** 点ごとの最も近い相手の点との距離 (上が正、i0 〜 i1 − 1)。maxDist より遠い点は NO_DIFF */
 /** 【変更 0.1501】order (cellOrder の並び) を渡すと、i0 〜 i1 − 1 は order の位置で、order[q] 番の点を計算する */
 export function c2cRange(pos: Float32Array, org: number[], ref: NearIndex, maxDist: number, out: Float32Array, i0: number, i1: number, order?: Uint32Array) {
-  const k = ref.kernel();
-  try { runChunk(k, pos, out, i0, i1, order, (qp, n, op) => k.c2c(qp, n, org[0], org[1], org[2], maxDist, op)); } catch (e) { ref.dropKernel(); throw e; }
+  const run = c2cRun(pos, org, ref, maxDist, out, order);
+  run.step(i0, i1); run.finish();
 }

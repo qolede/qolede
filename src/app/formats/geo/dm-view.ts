@@ -8,7 +8,8 @@ import { escapeHtml, safeSanitize } from '../../base/prelude';
 import type { FileRec } from '../../base/file-rec';
 import { AppState } from '../../base/app-state';
 import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, CadText, DM_TYPE_NAMES, dmCodeName, dmiZone } from '../../../cad-engine/index';
-import { segDist } from '../../../cad-engine/cad-pick';   // 【追加 0.1733】
+import { FlatBuf } from '../../../cad-engine/cad-flat';   // 【追加 0.11972】
+import { takeF64, withKernels } from '../../../common/kernels';   // 【追加 0.11972】
 import { installTapPick, layerShown, selectionStyle } from './geo-pick';   // 【追加 0.1733】
 import type { CadDocument, CadEntity, DmElem, DmMeta } from '../../../cad-engine/index';
 
@@ -31,6 +32,49 @@ interface DmState {
   byElem: Map<number, CadEntity[]>;
   sel: number;
   baseRows: string;
+  flat?: FlatEnts;   // 【追加 0.11972】押して選ぶ計算に渡す図形の並び
+}
+/** 【追加 0.11972】図形の並び (rust/kernels の view_calc.rs の Ent) と、画層の番号ごとの名前 */
+interface FlatEnts { buf: FlatBuf; layers: string[] }
+/** 【追加 0.11972】(要素の番号, 図形) を部品に渡す並びにする: 番号・画層・種類・面か・閉じているか・数の個数・数 */
+function flatEnts(list: [number, CadEntity][], elems: DmElem[]): FlatEnts {
+  const buf = new FlatBuf(), ids = new Map<string, number>();
+  for (const [k, e] of list) {
+    const name = e.properties().layerName;
+    let layer = ids.get(name);
+    if (layer === undefined) ids.set(name, layer = ids.size);
+    const area = elems[k]?.t === 'E1' ? 1 : 0;
+    if (e instanceof CadPolyline) {
+      const vs = e.vertices();
+      buf.push(k, layer, 1, area, e.closed() ? 1 : 0, vs.length * 2);
+      buf.points(vs.map(v => v.point));
+    } else if (e instanceof CadLine) buf.push(k, layer, 0, area, 0, 4, e.start().x, e.start().y, e.end().x, e.end().y);
+    else if (e instanceof CadArc) buf.push(k, layer, 3, area, 0, 5, e.center().x, e.center().y, e.radius(), e.startAngle(), e.endAngle());
+    else if (e instanceof CadCircle) buf.push(k, layer, 2, area, 0, 5, e.center().x, e.center().y, e.radius(), 0, 360);
+    else if (e instanceof CadPoint) buf.push(k, layer, 4, area, 0, 2, e.pos.x, e.pos.y);
+    else if (e instanceof CadText) buf.push(k, layer, 5, area, 0, 2, e.pos.x, e.pos.y);
+  }
+  return { buf, layers: [...ids.keys()] };
+}
+/** 【追加 0.11972】DM の図形を地図に重ねる GeoJSON の形にする (系 zone の平面直角座標 → 経緯度。日本の外の点は落として数える)。注記は入れない */
+export function dmShapes(ents: Iterable<CadEntity>, elems: DmElem[], zone: number | null): { feats: any[]; outside: number } {
+  const list: [number, CadEntity][] = [];
+  for (const e of ents) { const k = Number(e.properties().handle); if (Number.isInteger(k) && k >= 0) list.push([k, e]); }
+  const { buf } = flatEnts(list, elems);
+  const r = withKernels((k, put) => { k.dm_shapes(put(buf.bytes()).ptr, buf.n, zone || 0); return takeF64(k); });
+  const byElem = new Map<number, any[]>();
+  for (let i = 1; i < r.length;) {
+    const k = r[i], form = r[i + 1], n = r[i + 2];
+    i += 3;
+    const vs = Array.from({ length: n }, (_, j): [number, number] => [r[i + j * 2], r[i + j * 2 + 1]]);
+    i += n * 2;
+    let a = byElem.get(k);
+    if (!a) byElem.set(k, a = []);
+    a.push(form === 1 ? { type: 'Point', coordinates: vs[0] } : form === 3 ? { type: 'Polygon', coordinates: [vs] } : { type: 'LineString', coordinates: vs });
+  }
+  const feats: any[] = [];
+  for (const [k, gs] of byElem) feats.push({ type: 'Feature', properties: { k }, geometry: gs.length === 1 ? gs[0] : { type: 'GeometryCollection', geometries: gs } });
+  return { feats, outside: r[0] };
 }
 export const DmView = {
   PICK_PX: 8,
@@ -125,33 +169,10 @@ export const DmView = {
   },
   /** 図の座標 (x 東, y 北) の位置にある要素の番号。線・点・円・注記の位置は tol 以内で最も近いもの、無ければ点を含む面 (いちばん小さいもの)。無ければ -1 */
   pick(st: DmState, wx: number, wy: number, tol: number, visible: (layer: string) => boolean = () => true): number {
-    let best = -1, bestD = tol;
-    let inBest = -1, inArea = Infinity;
-    for (const [k, ents] of st.byElem) {
-      for (const e of ents) {
-        if (!visible(e.properties().layerName)) continue;
-        let d = Infinity;
-        if (e instanceof CadPoint) d = Math.hypot(e.pos.x - wx, e.pos.y - wy);
-        else if (e instanceof CadText) d = Math.hypot(e.pos.x - wx, e.pos.y - wy);
-        else if (e instanceof CadLine) d = segDist(wx, wy, e.start().x, e.start().y, e.end().x, e.end().y);
-        else if (e instanceof CadCircle || e instanceof CadArc) d = Math.abs(Math.hypot(e.center().x - wx, e.center().y - wy) - e.radius());
-        else if (e instanceof CadPolyline) {
-          const vs = e.vertices(), n = vs.length, closed = e.closed();
-          let c = 0, area = 0;
-          for (let i = 0; i < n - (closed ? 0 : 1); i++) {
-            const a = vs[i].point, b = vs[(i + 1) % n].point;
-            d = Math.min(d, segDist(wx, wy, a.x, a.y, b.x, b.y));
-            if (closed) {
-              if ((a.y > wy) !== (b.y > wy) && wx < (b.x - a.x) * (wy - a.y) / (b.y - a.y) + a.x) c++;
-              area += a.x * b.y - b.x * a.y;
-            }
-          }
-          if (closed && (c & 1) && st.meta.elems[k] && st.meta.elems[k].t === 'E1' && Math.abs(area) / 2 < inArea) { inArea = Math.abs(area) / 2; inBest = k; }
-        }
-        if (d <= bestD) { bestD = d; best = k; }
-      }
-    }
-    return best >= 0 ? best : inBest;
+    // 【変更 0.11972】計算は rust/kernels の view_calc.rs の dm_pick (0.11971 までの TypeScript は tests/unit/ref/view-11972/view.ts)。図形の並びは 1 度だけ作る
+    const f = st.flat ??= flatEnts([...st.byElem].flatMap(([k, es]) => es.map(e => [k, e] as [number, CadEntity])), st.meta.elems);
+    const vis = Uint8Array.from(f.layers, l => visible(l) ? 1 : 0);
+    return withKernels((k, put) => k.dm_pick(put(f.buf.bytes()).ptr, f.buf.n, put(vis).ptr, vis.length, wx, wy, tol));
   },
   /** 要素の属性の行 ([項目, 値]) */
   elemRows(m: DmMeta, el: DmElem): [string, string][] {

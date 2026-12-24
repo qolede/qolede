@@ -10,7 +10,8 @@
 import { LANDXML_MAP_POINTS, POINT_MAP_GRID_CELL, POINT_MAP_GRID_MAX } from '../../../common/limits';   // 【変更 0.516】上限は台帳から (【変更 0.814】地図の格子)
 import * as L from 'leaflet';
 import { ATTR, TILES, ensureLeafletCss, leafletCredit } from '../geo/geo-map';   // 【変更 0.1675】leafletCredit
-import { PlaneCoords } from '../geo/plane-coords';
+import { PlaneCoords, checkZone } from '../geo/plane-coords';
+import { openKernels, takeF64 } from '../../../common/kernels';   // 【追加 0.11972】
 import { WheelZoomDir } from '../../base/view-prefs';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 
@@ -399,6 +400,31 @@ const MAP_CG_MAX = LANDXML_MAP_POINTS;   // 【追加 0.506】地図に載せる
 // 経緯度を球のメルカトル図法の x・y (メートル) に
 const mercX = (lon: number) => R_MERC * lon * Math.PI / 180;
 const mercY = (lat: number) => R_MERC * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));   // 緯度からメルカトル図法の y (m)
+const MAP_POS_STEP = 3 << 18;   // 【追加 0.11972】面の頂点を部品に 1 度に渡す数の個数
+
+/** 面の頂点を地図の座標 (メルカトル、範囲の真ん中 m0 を引く) に直す。secLat は真ん中の緯度の sec (地図の上の長さの伸び)
+ *  範囲の格子だけ正確に変換し、あいだは補間する (数百万の点でも速く、数 km の範囲で誤差は 1 mm より小さい)
+ *  【変更 0.814】格子の点の数を縦と横で別に、範囲の長さに合わせる (1 マスは 1 km まで、1 辺 17〜257 点)。0.766 までは 17×17 で、
+ *  細長い広い範囲では補間で数 m ずれた (0.720 のレビューの点群・LandXML 地図補間精度)。真ん中は格子の点の代わりに直接変換する
+ *  【変更 0.11972】格子と補間は rust/kernels の view_calc.rs の lx_map_begin・lx_map_pos (0.11971 までの TypeScript は tests/unit/ref/view-11972/view.ts) */
+export function mapTins(scene: Pick<Scene, 'org' | 'box' | 'tins'>, zone: number): { m0: P2; secLat: number; tins: GlTin[] } {
+  checkZone(zone);
+  const k = openKernels();
+  k.lx_map_begin(zone, scene.org[0], scene.org[1], scene.box.w, scene.box.h, POINT_MAP_GRID_CELL, POINT_MAP_GRID_MAX);
+  const [mx, my, secLat] = takeF64(k);
+  const tins: GlTin[] = scene.tins.map(t => {
+    const pos = new Float32Array(t.pos.length);
+    for (let i = 0; i < pos.length; i += MAP_POS_STEP) {
+      const s = t.pos.subarray(i, i + MAP_POS_STEP), len = s.length * 4, p = k.alloc8(len) >>> 0;
+      new Float32Array(k.memory.buffer, p, s.length).set(s);
+      k.lx_map_pos(p, s.length / 3);
+      pos.set(new Float32Array(k.memory.buffer, p, s.length), i);
+      k.free8(p, len);
+    }
+    return { ...t, pos };
+  });
+  return { m0: [mx, my], secLat, tins };
+}
 
 // TIN を地図 (Leaflet) の上に半透明で重ねる
 export class MapOverlay {
@@ -435,43 +461,17 @@ export class MapOverlay {
     leafletCredit(map);   // 【変更 0.1675】geo-map の 1 つ
     const [ox, oy] = scene.org;
     const { w, h } = scene.box;
-    // 範囲の格子だけ正確に変換し、あいだは補間する (数百万の点でも速く、数 km の範囲で誤差は 1 mm より小さい)
-    // 【変更 0.814】格子の点の数を縦と横で別に、範囲の長さに合わせる (1 マスは 1 km まで、1 辺 17〜257 点)。0.766 までは 17×17 で、
-    // 細長い広い範囲では補間で数 m ずれた (0.720 のレビューの点群・LandXML 地図補間精度)
-    const gN = (len: number) => Math.min(POINT_MAP_GRID_MAX, Math.max(17, Math.ceil(len / POINT_MAP_GRID_CELL) + 1));
-    const GX = gN(w), GY = gN(h);
-    const gx = new Float64Array(GX * GY), gy = new Float64Array(GX * GY);
-    for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) {
-      const [lat, lon] = PlaneCoords.toLatLon(zone, oy + h * j / (GY - 1), ox + w * i / (GX - 1));
-      gx[j * GX + i] = mercX(lon); gy[j * GX + i] = mercY(lat);
-    }
-    const [cLat, cLon] = PlaneCoords.toLatLon(zone, oy + h / 2, ox + w / 2);
-    this.m0 = [mercX(cLon), mercY(cLat)];   // 【変更 0.814】格子の真ん中の点の代わりに、範囲の真ん中を直接変換する
-    this.secLat = 1 / Math.cos(cLat * Math.PI / 180);
-    const interp = (e: number, n: number): P2 => {   // 格子に求めておいた値から、間の位置の値を補間する
-      const u = Math.min(GX - 1.000001, Math.max(0, (e - ox) / (w || 1) * (GX - 1))), v = Math.min(GY - 1.000001, Math.max(0, (n - oy) / (h || 1) * (GY - 1)));
-      const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
-      const a = j * GX + i;
-      const x = gx[a] * (1 - fu) * (1 - fv) + gx[a + 1] * fu * (1 - fv) + gx[a + GX] * (1 - fu) * fv + gx[a + GX + 1] * fu * fv;
-      const y = gy[a] * (1 - fu) * (1 - fv) + gy[a + 1] * fu * (1 - fv) + gy[a + GX] * (1 - fu) * fv + gy[a + GX + 1] * fu * fv;
-      return [x, y];
-    };
+    const g = mapTins(scene, zone);
+    this.m0 = g.m0;
+    this.secLat = g.secLat;
     // 背景
     this.setBase(this.base);
     // 面 (WebGL): 頂点を地図の座標 (メルカトル) に直した別の配列を作る
     if (scene.tins.length) {
-      const tins: GlTin[] = scene.tins.map(t => {
-        const pos = new Float32Array(t.pos.length);
-        for (let i = 0; i < t.nPts; i++) {
-          const [mx, my] = interp(t.pos[i * 3] + ox, oy - t.pos[i * 3 + 1]);
-          pos[i * 3] = mx - this.m0[0]; pos[i * 3 + 1] = my - this.m0[1]; pos[i * 3 + 2] = t.pos[i * 3 + 2];
-        }
-        return { ...t, pos };
-      });
       const cv = document.createElement('canvas');
       cv.className = 'ld-gl-over';
       map.getContainer().appendChild(cv);
-      const tg = new TinGl(cv, tins, scene.zr, 1, 2 * this.secLat);
+      const tg = new TinGl(cv, g.tins, scene.zr, 1, 2 * this.secLat);
       if (tg.ok) { this.tin = tg; this.canvas = cv; } else { tg.dispose(); this.note = GlNote.short('面'); }   // 【変更 0.1017】
     }
     // 線形・座標点 (Leaflet の図形。属性は textContent の吹き出し)

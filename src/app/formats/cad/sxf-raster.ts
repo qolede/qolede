@@ -17,6 +17,7 @@ import type { FileRec } from '../../base/file-rec';
 import { decodeTiffPage } from '../image/tiff-queue';
 import { gunzip, inflateZlib } from '../../../common/archive';   // 【変更 0.1281】inflateZlib
 import { SxfArchive } from './sxf-archive';   // 【追加 0.1097】
+import { withKernels } from '../../../common/kernels';   // 【追加 0.11972】
 import { jwwTrimPixelRect } from '../../../cad-engine/jww-image';   // 【追加 0.3404】
 import { Jtd } from '../../../office-core/jtd';   // 【追加 0.1362】DynaCAD の図面に貼った表 (WMF) を SVG にする
 
@@ -62,12 +63,13 @@ export const SxfRasterView = {
     return null;
   },
   // RGBA の明るさから透明度を作る (黒い図形 → 不透明、白い地 → 透明)。縮めたときの灰色は半透明になる
+  // 【変更 0.11972】計算は rust/kernels の view_calc.rs の px_mask (0.11971 までの TypeScript は tests/unit/ref/view-11972/view.ts)
   maskFrom(d: Uint8ClampedArray) {
-    for (let i = 0; i < d.length; i += 4) {
-      const a = 255 - Math.round((d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000);
-      d[i] = d[i + 1] = d[i + 2] = 0;
-      d[i + 3] = a;
-    }
+    for (let i = 0; i < d.length; i += 1 << 20) withKernels((k, put) => {   // 1 MB ずつ (部品のメモリーを膨らませない)
+      const part = d.subarray(i, i + (1 << 20)), p = put(new Uint8Array(part.buffer, part.byteOffset, part.length));
+      k.px_mask(p.ptr, p.len);
+      part.set(new Uint8Array(k.memory.buffer, p.ptr, p.len));
+    });
   },
   // 【追加 0.579】滑らかにするのは縮小するときだけ
   smoothFor(drawnPx: number, imagePx: number) { return drawnPx <= imagePx; },

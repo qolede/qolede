@@ -2,7 +2,9 @@
 // NearIndex.nearest と c2cRange、TinIndex.zAt と surfaceDiffRange (0.1501〜0.1595) をそのまま写した (升を見る順・升の中の点の順・
 // 浮動小数の計算の順も同じなので、結果は 1 ビットも違わない)。
 // 索引 (升の表と升の順の座標、三角形の表) は JS が作り、この部品のメモリーに写してから near_init・tin_init で渡す。
-// 比べる点は組ごとに写し、結果は f32 の並び (out) に書く。部品は比べる間だけ使う別の起こし (openKernels)。
+// 部品は比べる間だけ使う別の起こし (openKernels)。
+// 【変更 0.11971】比べる点・回す順・結果の並びは計算の間この部品に置いたままにし (cmp_begin)、少しずつ進める (cmp_step)。0.11951 までは JS が組ごとに
+// 点を集めて写し、結果を散らして書いていた (surface_diff・c2c・hg_diff)。
 use std::ptr::addr_of;
 
 const NO_DIFF: f32 = 3e38;   // 差が無い (相手が見つからない・面の外) 印。JS の側で色を付けない値として見る
@@ -70,16 +72,6 @@ unsafe fn nearest(n: &Near, x: f64, y: f64, z: f64, max_dist: f64) -> f64 {   //
     if dz < 0.0 { -d } else { d }
 }
 
-/// 点 (q: x y z の f32、n 点、原点 o) ごとに最も近い相手の点との距離。maxDist より遠ければ NO_DIFF
-#[no_mangle]
-pub unsafe extern "C" fn c2c(q: *const f32, n: usize, ox: f64, oy: f64, oz: f64, max_dist: f64, out: *mut f32) {
-    let near = &*addr_of!(NEAR);
-    for i in 0..n {
-        let d = nearest(near, *q.add(i * 3) as f64 + ox, *q.add(i * 3 + 1) as f64 + oy, *q.add(i * 3 + 2) as f64 + oz, max_dist);
-        *out.add(i) = if d.is_finite() { d as f32 } else { NO_DIFF };
-    }
-}
-
 struct Tin { pts: *const f64, tri: *const u32, start: *const u32, items: *const u32, nx: f64, ny: f64, x0: f64, y0: f64, cell: f64 }   // 面 (TIN) の索引 (JS が作り tin_init で渡す)。pts = 頂点 (x y z)、tri = 三角形の頂点の番号、 start・items = 升ごとの、重なる三角形の番号の並び、nx・ny・x0・y0・cell = 升の数・原点・大きさ
 static mut TIN: Tin = Tin { pts: std::ptr::null(), tri: std::ptr::null(), start: std::ptr::null(), items: std::ptr::null(), nx: 0.0, ny: 0.0, x0: 0.0, y0: 0.0, cell: 1.0 };
 
@@ -109,15 +101,45 @@ unsafe fn z_at(t: &Tin, x: f64, y: f64) -> f64 {   // (x, y) での面の高さ�
     f64::NAN
 }
 
-/// 点ごとの「点の高さ − 面の高さ」。面の外は NO_DIFF。flip なら点の x を北、y を東として面を引く
+/// 【追加 0.11971】点ごとの差の計算 1 回分 (点の位置・回す順・結果の並びは JS が置き、終わるまで置いたままにする)
+struct Run { pos: *const f32, out: *mut f32, order: *const u32, org: [f64; 3], max_dist: f64 }
+static mut RUN: Run = Run { pos: std::ptr::null(), out: std::ptr::null_mut(), order: std::ptr::null(), org: [0.0; 3], max_dist: 0.0 };
+
+/// 計算を始める。order (cell_order の並び) は無ければ 0
 #[no_mangle]
-pub unsafe extern "C" fn surface_diff(q: *const f32, n: usize, ox: f64, oy: f64, oz: f64, flip: i32, out: *mut f32) {
-    let tin = &*addr_of!(TIN);
-    for i in 0..n {
-        let x = *q.add(i * 3) as f64 + ox; let y = *q.add(i * 3 + 1) as f64 + oy;
-        let z = if flip != 0 { z_at(tin, y, x) } else { z_at(tin, x, y) };
-        *out.add(i) = if z.is_finite() { (*q.add(i * 3 + 2) as f64 + oz - z) as f32 } else { NO_DIFF };
+pub unsafe extern "C" fn cmp_begin(pos: *const f32, out: *mut f32, order: *const u32, ox: f64, oy: f64, oz: f64, max_dist: f64) {
+    RUN = Run { pos, out, order, org: [ox, oy, oz], max_dist };
+}
+/// i0 〜 i1 − 1 (order があればその位置) の点の差を結果の並びの点の番号の所に書く。相手の無い点は NO_DIFF。
+/// kind 0 = 面との高さの差 (tin_init)・1 = 同じで点の x を北、y を東として面を引く・2 = 最も近い点との距離 (near_init)・3 = 升の高さ (滑らか) との差 (hg_init)
+#[no_mangle]
+pub unsafe extern "C" fn cmp_step(kind: u32, i0: usize, i1: usize) {
+    let r = &*addr_of!(RUN);
+    for q in i0..i1 {
+        let i = if r.order.is_null() { q } else { *r.order.add(q) as usize };
+        let p = r.pos.add(i * 3);
+        let (x, y, z) = (*p as f64 + r.org[0], *p.add(1) as f64 + r.org[1], *p.add(2) as f64 + r.org[2]);
+        let over = |h: f64| if h.is_finite() { (z - h) as f32 } else { NO_DIFF };   // 相手の高さとの差
+        *r.out.add(i) = match kind {
+            0 => over(z_at(&*addr_of!(TIN), x, y)),
+            1 => over(z_at(&*addr_of!(TIN), y, x)),
+            2 => { let d = nearest(&*addr_of!(NEAR), x, y, z, r.max_dist); if d.is_finite() { d as f32 } else { NO_DIFF } }
+            _ => over(crate::pts_cmp::hg_zsmooth(x, y)),
+        };
     }
+}
+
+/// 点群の x・y と面の東・北の向きを見分けるための数え。xy は選んだ点の x・y。F64 = [そのままで面に入った点の数, x と y を入れ替えて入った数]
+#[no_mangle]
+pub unsafe extern "C" fn tin_flip(xy: *const f32, n: usize, ox: f64, oy: f64) {
+    let tin = &*addr_of!(TIN);
+    let (mut a, mut b) = (0u32, 0u32);
+    for i in 0..n {
+        let (x, y) = (*xy.add(i * 2) as f64 + ox, *xy.add(i * 2 + 1) as f64 + oy);
+        a += z_at(tin, x, y).is_finite() as u32;
+        b += z_at(tin, y, x).is_finite() as u32;
+    }
+    crate::OUT_F64 = vec![a as f64, b as f64];
 }
 
 /// 1 点だけ (世界座標) の最も近い点との距離 (無ければ NaN)。試験と、1 点ずつ引く所に

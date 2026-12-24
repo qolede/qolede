@@ -12,10 +12,9 @@ import { devLog } from '../../../common/ignore';
 import { STEP_HEAD_BYTES, STEP_HEAD_MAX_BYTES } from '../../../common/limits';
 import type { StepGeom } from '../../../occt/convert';
 import type { ThumbPixels } from '../../../common/geom-thumb';   // 【追加 0.2241】
-import { parseIfcArgs, ifcValueText } from '../ifc/ifc-read';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 import { streamBytes } from '../../../common/reader-context';   // 【追加 0.1632】
-import { kernelsModule } from '../../../common/kernels';   // 【追加 0.9791】
+import { kernelsModule, takeJson, utf16Bytes, withKernels } from '../../../common/kernels';   // 【追加 0.9791】
 
 // 【変更 0.1168】3D メッシュの形式 (gltf・glb・obj・stl・fbx・3ds) も同じ「3D・部品」の画面で見る。読むのは src/mesh (ezpzfile-cad の写し)
 export type MeshFileFormat = 'gltf' | 'glb' | 'obj' | 'stl' | 'fbx' | '3ds' | 'ply';   // 【変更 0.6073】ply (面のある PLY を点群の画面から「面」で開く。拡張子の振り分けは点群のまま)
@@ -41,45 +40,10 @@ export interface StepHead { schema: string; name: string[]; desc: string[]; comp
  * 0.766 までは見出しを正規表現で切り出し、説明の文字列の中の ENDSEC; や、FILE_NAME の文字列の中の ); で見出しが切れ、
  * 注釈の中の偽の HEADER を本物として読んだ (0.758 のレビューの STEP 見出し文字列内 ENDSEC・ファイル名内区切り・コメント内見出し)
  */
-function p21Statements(t: string, from: number, max: number): { stmts: string[]; end: number } {
-  const stmts: string[] = [];
-  let cur = '', i = from;
-  while (i < t.length && stmts.length < max) {
-    const c = t[i];
-    if (c === "'") {
-      const st = i;
-      for (i++; i < t.length; i++) { if (t[i] === "'") { if (t[i + 1] === "'") i++; else break; } }
-      cur += t.slice(st, i + 1); i++; continue;
-    }
-    if (c === '/' && t[i + 1] === '*') { const e = t.indexOf('*/', i + 2); if (e < 0) { i = t.length; break; } cur += ' '; i = e + 2; continue; }
-    if (c === ';') { stmts.push(cur.trim()); cur = ''; i++; continue; }
-    cur += c; i++;
-  }
-  return { stmts, end: i };
-}
-
+/* 【変更 0.11973】文に区切る所と見出しの読みは rust/kernels の ifc_detail.rs の step_head */
 /** 先頭の文字から HEADER を読む。ISO 10303-21 でなければ null */
 export function readStepHead(text: string): StepHead | null {
-  const t = text.replace(/^﻿/, '');
-  if (!/^\s*ISO-10303-21\s*;/.test(t)) return null;
-  const head: StepHead = { schema: '', name: [], desc: [], complete: false };
-  // 文で見る: ISO-10303-21; の次が HEADER; (決まりの位置)。その後 ENDSEC; までの文が見出しの項目
-  const { stmts } = p21Statements(t, t.indexOf(';') + 1, 64);
-  if (!/^HEADER$/i.test(stmts[0] || '')) return head;
-  for (const s of stmts.slice(1)) {
-    if (/^ENDSEC$/i.test(s)) { head.complete = true; break; }
-    const m = /^(FILE_DESCRIPTION|FILE_NAME|FILE_SCHEMA)\s*\(([\s\S]*)\)$/i.exec(s);
-    if (!m) continue;
-    let args: unknown[];
-    try { args = parseIfcArgs(m[2]); } catch { continue; }
-    // 入れ子の並びを平たい字の並びにする
-    const flat = (v: unknown): string[] => Array.isArray(v) ? v.flatMap(flat) : [ifcValueText(v)];
-    const k = m[1].toUpperCase();
-    if (k === 'FILE_SCHEMA') head.schema = flat(args[0]).filter(Boolean).join(', ');
-    else if (k === 'FILE_NAME') head.name = args.map(a => flat(a).filter(Boolean).join(', '));
-    else head.desc = args.map(a => flat(a).filter(Boolean).join(', '));
-  }
-  return head;
+  return withKernels((k, put) => { k.step_head(put(utf16Bytes(text)).ptr, text.length); return takeJson(k); });
 }
 /** SXF (P21) の図面か */
 export const isSxfSchema = (schema: string) => /ASSOCIATIVE_DRAUGHTING/i.test(schema);

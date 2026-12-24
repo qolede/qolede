@@ -12,6 +12,8 @@ export interface PtsK {
   k: KernelsExports;
   /** 点群ごとに変わらない並び (点の位置・分類・強度・色) を置く。同じ並びなら前に置いた所を返す (null は 0) */
   hold(a: ArrayBufferView | null | undefined): number;
+  /** 【追加 0.11971】名前つきの置き場 (断面の帯・地図の点の位置と色など、描くたびに読むが、ときどき作り直す並び)。同じ並びなら前に置いた所を返し、別の並びなら前のものを放して置き直す */
+  slot(name: string, a: ArrayBufferView | null | undefined): number;
   /** 操作ごとの並びを置く (操作が終われば放す。null は 0。空でも 0 でない位置) */
   put(a: ArrayBufferView | null | undefined): number;
   /** 数の並びを f64 で置く (操作ごと) */
@@ -22,7 +24,7 @@ export interface PtsK {
   u32(): Uint32Array<ArrayBuffer>;
 }
 
-interface Host { k: KernelsExports; key: ArrayBufferView; held: Map<ArrayBufferView, number> }
+interface Host { k: KernelsExports; key: ArrayBufferView; held: Map<ArrayBufferView, number>; slots: Map<string, { a: ArrayBufferView; p: number }> }
 let host: Host | null = null;
 
 /** 開いている点群の並びを置いた部品を放す (点群を閉じたとき) */
@@ -35,9 +37,9 @@ export function releasePts(): void { host = null; }
 export function withPts<T>(f: (q: PtsK) => T, key?: ArrayBufferView | null): T {
   let h: Host;
   if (key) {
-    if (!host || host.key !== key) host = { k: openKernels(), key, held: new Map() };
+    if (!host || host.key !== key) host = { k: openKernels(), key, held: new Map(), slots: new Map() };
     h = host;
-  } else h = { k: openKernels(), key: new Uint8Array(0), held: new Map() };
+  } else h = { k: openKernels(), key: new Uint8Array(0), held: new Map(), slots: new Map() };
   const k = h.k;
   const temp: [number, number][] = [];
   const place = (a: ArrayBufferView): number => {   // 並びを部品のメモリーに写し、場所を返す
@@ -57,8 +59,17 @@ export function withPts<T>(f: (q: PtsK) => T, key?: ArrayBufferView | null): T {
     if (p === undefined) { k.heap_reserve(a.byteLength + (1 << 20)); p = place(a); h.held.set(a, p); }
     return p;
   };
+  const slot = (name: string, a: ArrayBufferView | null | undefined): number => {   // 名前ごとに 1 つだけ置いておく (無ければ 0)
+    if (!key) return put(a);
+    const old = h.slots.get(name);
+    if (old && old.a === a) return old.p;
+    if (old) { k.free8(old.p, Math.max(old.a.byteLength, 1)); h.slots.delete(name); }
+    if (!a) return 0;
+    const p = place(a); h.slots.set(name, { a, p });
+    return p;
+  };
   const q: PtsK = {
-    k, put, hold,
+    k, put, hold, slot,
     f64: (a) => put(Float64Array.from(a)),
     u8: () => new Uint8Array(k.memory.buffer, k.pv_ptr(0) >>> 0, k.pv_len(0) >>> 0).slice(),
     f32: (kind) => new Float32Array(k.memory.buffer, k.pv_ptr(kind) >>> 0, k.pv_len(kind) >>> 0).slice(),
@@ -73,6 +84,9 @@ export function withPts<T>(f: (q: PtsK) => T, key?: ArrayBufferView | null): T {
     if (host === h) for (const [p, n] of temp) k.free8(p, n);
   }
 }
+
+/** 【追加 0.11971】描いた画素 (pts_draw.rs) を画像にする */
+export const canvasPixels = (k: KernelsExports, w: number, h: number): ImageData => new ImageData(new Uint8ClampedArray(k.memory.buffer, k.pd_ptr() >>> 0, w * h * 4).slice(), w, h);
 
 /** 隠した分類の集まりを 256 ビット (u32 × 8) に */
 export function classBits(hid: Set<number>): Uint32Array {

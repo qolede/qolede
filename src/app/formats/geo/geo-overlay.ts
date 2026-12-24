@@ -28,8 +28,8 @@ import { ATTR, TILES, baseButtons, ensureLeafletCss, leafletCredit, popTable } f
 import { htmlButton } from '../../../common/html';   // 【変更 0.1733】0.1732 までは geo-map の mapButton
 import { GEOGRAPHIC_EPSG, PlaneCoords } from './plane-coords';
 import { Dbf, Prj, ShpView, windingOf } from './shapefile-view';
-import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, DmReader, ParseWarn, ShpReader, SimaReader, looksLikeDm, shpBaseType, shxMaxBytes, simaHasPoints } from '../../../cad-engine/index';
-import { DmView } from './dm-view';   // 【追加 0.957】
+import { CadPoint, CadPolyline, DmReader, ParseWarn, ShpReader, SimaReader, looksLikeDm, shpBaseType, shxMaxBytes, simaHasPoints } from '../../../cad-engine/index';
+import { DmView, dmShapes } from './dm-view';   // 【追加 0.957】
 import { CadGeo, SxfGeo } from './cad-geo';   // 【追加 0.1183】【変更 0.7901】SxfGeo
 import { IndexBoxes } from '../../../common/delivery-geo';   // 【追加 0.7901】管理ファイルの境界座標の枠 (SXF の系を決める)
 import type { CadDocument } from '../../../cad-engine/index';
@@ -865,40 +865,13 @@ export const GeoOverlay = {
       : { kind: 'plane', zone: m.zone, label: m.zone ? '平面直角座標系 第 ' + m.zone + ' 系 (' + m.zoneWhy + ')' : '座標系の定義なし (DM)' };
     if (!GeoOverlay.check(i, crs)) return;
     const zone = GeoOverlay.zoneFor(crs);
-    let outside = 0;
     // 【修正 0.964】図は x = 東、y = 北。toLatLng も (東, 北) で受けるので、そのまま渡す。0.963 は入れ替えて渡し、北と東を取り違えた
     // 所 (図郭 09LD123 で 28 km ほど離れた所) に重ねた (0.963 のレビュー G-1)。図郭の枠は [X 北, Y 東] を conv(Y, X) で渡す
+    // 【変更 0.11972】図形の座標を直して線・面にするのは rust/kernels の view_calc.rs の dm_shapes (0.11971 までの TypeScript は tests/unit/ref/view-11972/view.ts)
+    const r = dmShapes(ents, m.elems, zone);
+    let outside = r.outside;
     const conv = (x: number, y: number): [number, number] | null => { const p = toLatLng(crs, zone, x, y); if (!p) { outside++; return null; } return [p[1], p[0]]; };
-    const byElem = new Map<number, any[]>();
-    // 図形の番号 k ごとに、地図の部品を並べる
-    const put = (k: number, g: any) => { let a = byElem.get(k); if (!a) byElem.set(k, a = []); a.push(g); };
-    for (const e of ents) {
-      const k = Number(e.properties().handle);
-      if (!Number.isInteger(k) || k < 0) continue;
-      if (e instanceof CadPolyline) {
-        const vs = e.vertices().map(v => conv(v.point.x, v.point.y)).filter((p): p is [number, number] => !!p);
-        if (vs.length < 2) continue;
-        if (e.closed() && vs.length >= 3 && m.elems[k] && m.elems[k].t === 'E1') put(k, { type: 'Polygon', coordinates: [vs.concat([vs[0]])] });
-        else put(k, { type: 'LineString', coordinates: e.closed() ? vs.concat([vs[0]]) : vs });
-      } else if (e instanceof CadLine) {
-        const a = conv(e.start().x, e.start().y), b = conv(e.end().x, e.end().y);
-        if (a && b) put(k, { type: 'LineString', coordinates: [a, b] });
-      } else if (e instanceof CadCircle || e instanceof CadArc) {
-        const c = e.center(), rr = e.radius();
-        const a0 = e instanceof CadArc ? e.startAngle() : 0;
-        let a1 = e instanceof CadArc ? e.endAngle() : 360;
-        if (a1 <= a0) a1 += 360;
-        const n = Math.max(8, Math.min(64, Math.ceil((a1 - a0) / 10)));
-        const vs: [number, number][] = [];
-        for (let q = 0; q <= n; q++) { const t = (a0 + (a1 - a0) * q / n) * Math.PI / 180; const p = conv(c.x + rr * Math.cos(t), c.y + rr * Math.sin(t)); if (p) vs.push(p); }
-        if (vs.length >= 2) put(k, { type: 'LineString', coordinates: vs });
-      } else if (e instanceof CadPoint) {
-        const p = conv(e.pos.x, e.pos.y);
-        if (p) put(k, { type: 'Point', coordinates: p });
-      }
-    }
-    const feats: any[] = [];
-    for (const [k, gs] of byElem) feats.push({ type: 'Feature', properties: { k }, geometry: gs.length === 1 ? gs[0] : { type: 'GeometryCollection', geometries: gs } });
+    const feats: any[] = r.feats;
     // 図郭の枠
     for (const s of m.sheets) {
       const cs = [[s.ll[0], s.ll[1]], [s.ll[0], s.ur[1]], [s.ur[0], s.ur[1]], [s.ur[0], s.ll[1]], [s.ll[0], s.ll[1]]].map(([x, y]) => conv(y, x));

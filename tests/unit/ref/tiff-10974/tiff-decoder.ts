@@ -1172,28 +1172,22 @@ function mergePlanarYcc(S: SampleSet, cbcr: Uint8Array[], yccP: Float64Array) {
 }
 // 色の表 (パレット) の番号を RGBA にする。色は番号 (0〜65535) ごとに JS の式のまま先に表にする (番号が表の外なら最後の色、
 // 表の長さが 3 の倍数でないときの undefined も 0)
-function paletteToRgba(S: SampleSet, palette: number[], rgbaOut: Uint8Array, n: number) {
+/* 【変更 0.11971】部品の口が変わったので、0.6930 までの TypeScript (tiff-decoder-ts.ts) に戻した (試験のため) */ function paletteToRgba(S: SampleSet, palette: number[], rgbaOut: Uint8Array, n: number) {
   const { samples, spp, extraSamples, pidx } = S;
   const entries = palette.length / 3;
   const pa = alphaCol(spp, extraSamples, 1);   // 【追加 0.975】パレット + 透明度 (TIFF 6.0 の 18 章: 掛けてあるのは色の表の方)
-  const NIDX = 1 << 16;   // 色の番号は 16 ビットまで (上で断っている)
-  const lut = new Uint8Array(3 * NIDX);
-  for (let i = 0; i < NIDX; i++) {
+  for (let i = 0; i < n; i++) {
     // 【変更 0.975】色の番号はそのままの値 (pidx) で引く。0.974 までは 0〜255 に縮めた値から戻していた (8 ビットまで)
-    let pi = i;
+    let pi = pidx ? pidx[i] : 0;
     if (pi >= entries) pi = entries - 1;
-    lut[i] = palette[pi] >> 8;
-    lut[NIDX + i] = palette[entries + pi] >> 8;
-    lut[2 * NIDX + i] = palette[2 * entries + pi] >> 8;
+    rgbaOut[i * 4] = palette[pi] >> 8;
+    rgbaOut[i * 4 + 1] = palette[entries + pi] >> 8;
+    rgbaOut[i * 4 + 2] = palette[2 * entries + pi] >> 8;
+    rgbaOut[i * 4 + 3] = pa >= 0 ? samples[i * spp + pa] : 255;
   }
-  const idx = pidx || new Uint16Array(n);
-  byPixelRanges(samples, spp, rgbaOut, n, (k, put, d, count, i0) => {
-    const ix = idx.subarray(i0, i0 + count);
-    k.tiff_palette(put(new Uint8Array(ix.buffer, ix.byteOffset, ix.byteLength)).ptr, d, count, spp, pa, put(lut).ptr);
-  });
 }
 // 印刷のインク (CMYK・特色) の量を RGBA にする
-function inkToRgba(S: SampleSet, rgbaOut: Uint8Array, n: number) {
+/* 【変更 0.11971】部品の口が変わったので、0.6930 までの TypeScript (tiff-decoder-ts.ts) に戻した (試験のため) */ function inkToRgba(S: SampleSet, rgbaOut: Uint8Array, n: number) {
   const { samples, spp, extraSamples, tags, bps } = S;
   // 【追加 0.975】インクの数 (NumberOfInks 334。既定は 4) と DotRange (336。0% と 100% の網点に当たる値、既定は 0 と 2^bps - 1) を見る
   // (TIFF 6.0 の 16 章)。InkSet (332) が 2 (CMYK でない) で版が 1 つなら、インクの量を灰色の濃さにする。2 つ以上の CMYK でない
@@ -1208,11 +1202,21 @@ function inkToRgba(S: SampleSet, rgbaOut: Uint8Array, n: number) {
   const ca = alphaCol(spp, extraSamples, inks);
   // 【変更 0.869】掛け算の式 (R = (255 - C) × (255 - K) / 255。libtiff の RGBA の読み取りと同じ) にした。0.868 までの足し算の式
   // (R = 255 - min(255, C + K)) は、K の多い所がすぐ真っ黒になり、PDFium の経路 (Acrobat に近い換算) と色が大きく違った。
+  // flower-separated-contig-08.tif を同じ絵の RGB 版と比べると、平均の差は 足し算 70・掛け算 42・PDFium 35。掛け算と PDFium の差は 9。
   // 包める CMYK は PDFium で描く (formats/image/tiff-queue の tiffPdfiumWanted) ので、この式を使うのは包めないもの (面順次・アルファ付きなど) だけ
-  // インクの量は欄 (4 つ) と値 (256 通り) だけで決まるので、先に表にして渡す
-  const lut = new Float64Array(4 * 256);
-  for (let k = 0; k < 4; k++) for (let v = 0; v < 256; v++) lut[k * 256 + v] = ink(v, k);
-  byPixelRanges(samples, spp, rgbaOut, n, (k, put, d, count) => k.tiff_ink(d, count, spp, inks, ca, put(new Uint8Array(lut.buffer)).ptr));
+  for (let i5 = 0; i5 < n; i5++) {
+    const A5 = ca >= 0 ? samples[i5 * spp + ca] : 255;
+    if (inks < 4) {   // 版が 1〜3 つ: 1 つ目のインクの量を濃さにする
+      const g5 = Math.round(255 - ink(samples[i5 * spp], 0));
+      rgbaOut[i5 * 4] = rgbaOut[i5 * 4 + 1] = rgbaOut[i5 * 4 + 2] = g5; rgbaOut[i5 * 4 + 3] = A5;
+      continue;
+    }
+    const C = ink(samples[i5 * spp], 0), M = ink(samples[i5 * spp + 1], 1), Y = ink(samples[i5 * spp + 2], 2), K = 255 - ink(samples[i5 * spp + 3], 3);
+    rgbaOut[i5 * 4] = Math.round((255 - C) * K / 255);
+    rgbaOut[i5 * 4 + 1] = Math.round((255 - M) * K / 255);
+    rgbaOut[i5 * 4 + 2] = Math.round((255 - Y) * K / 255);
+    rgbaOut[i5 * 4 + 3] = A5;
+  }
 }
 // CIELab・ICCLab を RGBA にする。a・b は、CIELab (8) では符号つき 8 ビット (規格・libtiff・Pillow と同じ)、ICCLab (9) では 128 を 0 とする符号なし。
 // 白は D50、sRGB へは Bradford で合わせた行列

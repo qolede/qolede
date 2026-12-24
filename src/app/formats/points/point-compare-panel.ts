@@ -13,7 +13,7 @@ import { downloadBlob } from '../../../common/dispose';
 import { AppState } from '../../base/app-state';
 import { PointRead } from './point-read';
 import type { PointSet } from './point-read';
-import { HeightGrid, NearIndex, TinIndex, autoCell, c2cRange, cellOrder, cloudDiffRange, detectFlip, diffRgb, diffStats, diffStatsCsv, isNoDiff, surfaceDiffRange, surfaceMesh, volumeBetween } from './point-compare';
+import { HeightGrid, NearIndex, TinIndex, autoCell, c2cRun, cellOrder, cloudDiffRun, detectFlip, diffRgb, diffStats, diffStatsCsv, isNoDiff, surfaceDiffRun, surfaceMesh, volumeBetween } from './point-compare';
 import type { DiffStats, Volume } from './point-compare';
 import { readLandXmlSurfaces } from '../landxml/landxml-draw';
 import type { LandXmlSurface } from '../landxml/landxml-draw';
@@ -248,15 +248,16 @@ export class ComparePanel {
     }
     const out = new Float32Array(ps.n);
     const order = cellOrder(ps.pos, ps.n, idx.cell, fl.flip);   // 【追加 0.1501】点を升の順に回す (結果は同じで、500 万点で 4.5 → 0.3 秒ほど)
-    const STEP = 1 << 18;
+    const STEP = 1 << 18, run = surfaceDiffRun(ps.pos, ps.org, idx, fl.flip, out, order);
     for (let i = 0; i < ps.n; i += STEP) {
-      surfaceDiffRange(ps.pos, ps.org, idx, fl.flip, out, i, Math.min(ps.n, i + STEP), order);
+      run.step(i, Math.min(ps.n, i + STEP));
       if (i + STEP < ps.n) {
         this.status.textContent = name + ' と比べています ' + Math.round(i / ps.n * 100) + '%';
         await yieldToMain();
-        if (!alive()) return;
+        if (!alive()) { run.close(); return; }
       }
     }
+    run.finish();
     this.idx = idx; this.flip = fl.flip; this.diff = out; this.refGrid = null; this.ref = null;
     this.title = name;
     this.status.textContent = name + (fl.flip ? ' (点群の X を北・Y を東として重ねました)' : '');
@@ -327,15 +328,16 @@ export class ComparePanel {
     // 【追加 0.1501】C2C は点を升の順に回す (結果は同じで、相手の升を続けて読むので速い)
     const order = near ? cellOrder(ps.pos, ps.n, near.cell) : undefined;
     const STEP = c2c ? 1 << 16 : 1 << 18;
+    const run = near ? c2cRun(ps.pos, ps.org, near, maxDist, out, order) : cloudDiffRun(ps.pos, ps.org, grid as HeightGrid, out);
     for (let i = 0; i < ps.n; i += STEP) {
-      if (near) c2cRange(ps.pos, ps.org, near, maxDist, out, i, Math.min(ps.n, i + STEP), order);
-      else if (grid) cloudDiffRange(ps.pos, ps.org, grid, out, i, Math.min(ps.n, i + STEP));
+      run.step(i, Math.min(ps.n, i + STEP));
       if (i + STEP < ps.n) {
         this.status.textContent = name + ' と比べています ' + Math.round(i / ps.n * 100) + '%';
         await yieldToMain();
-        if (!alive()) return;
+        if (!alive()) { run.close(); return; }
       }
     }
+    run.finish();
     let hits = 0;
     for (let i = 0; i < ps.n && !hits; i++) if (!isNoDiff(out[i])) hits++;
     if (!hits) {

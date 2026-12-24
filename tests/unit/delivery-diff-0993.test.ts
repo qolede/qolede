@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.993】2 つの納品の比べ合わせ (common/delivery-diff)
 import { describe, expect, test } from 'vitest';
-import { diffBase, pairFiles, shortPath, xmlDiff, xmlLeaves } from '../../src/common/delivery-diff';
+import { pairFiles, shortPath, xmlDiff, xmlLeaves } from '../../src/common/delivery-diff';
 
 describe('組にする', () => {
   test('根 (INDEX_C.XML のあるフォルダ) から下の道筋で、大文字・小文字を区別せずに', () => {
@@ -15,9 +15,10 @@ describe('組にする', () => {
     expect(p.onlyB.map(x => x.key)).toEqual(['PHOTO/PIC/P0000003.JPG']);   // 根の外 (メモ.TXT) は比べない
   });
   test('根が無ければ共通の先頭のフォルダ', () => {
-    expect(diffBase(['A/x/1.txt', 'A/x/2.txt'])).toBe('A/x/');
-    expect(diffBase(['A/1.txt', 'B/2.txt'])).toBe('');
-    expect(diffBase([])).toBe('');
+    const base = (paths: string[]) => pairFiles(paths.map(path => ({ path, item: 0 })), []).baseA;   // 【変更 0.11973】diffBase は部品の中へ
+    expect(base(['A/x/1.txt', 'A/x/2.txt'])).toBe('A/x/');
+    expect(base(['A/1.txt', 'B/2.txt'])).toBe('');
+    expect(base([])).toBe('');
   });
 });
 

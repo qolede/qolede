@@ -6,31 +6,28 @@
 //   ・DWG: クラス名 SORTENTSTABLE。本体に組の数 (BL) と並べ替えのハンドル、ハンドル部に空間と図形のハンドル (acad-ts の _readSortentsTable)。
 //   ・並べ替えた図面は doc._drawOrder を立て、本体はそれを見て画層ごとでなく図形の列の順に描く。
 // =================================================================================================
+import { takeI32 } from '../common/kernels';   // 【追加 0.11973】
+import { DiffArgs } from '../common/office-diff';   // 【追加 0.11973】
 import type { CadEntity } from './model';
 
 /** 1 つの表。owner は空間・ブロックの BLOCK_RECORD のハンドル、sort は図形のハンドル → 並べ替えのハンドル (どれも大文字の 16 進) */
 export interface SortTable { owner: string; sort: Map<string, bigint> }
 
-// ハンドルの字を大文字の 16 進にそろえる (16 進でなければ '')
-const hex = (s: string) => { const t = String(s || '').trim().toUpperCase(); return /^[0-9A-F]{1,16}$/.test(t) ? t : ''; };
-
 export const SortEnts = {
   /** 図形の列を描く順に並べ替える (その場で)。順が変わったら true。ハンドルの無い図形 (寸法の展開など) は前の図形に付いて動く */
   apply(list: CadEntity[], t: SortTable): boolean {
     if (!list.length || !t.sort.size) return false;
-    const keys: bigint[] = [];
-    let last = -1n;
+    const g = new DiffArgs().num(t.sort.size);
+    for (const [h, v] of t.sort) g.str(h).num(Number(v >> 32n)).num(Number(v & 0xFFFFFFFFn));
+    g.num(list.length);
     for (const e of list) {
       const pr = typeof e.properties === 'function' ? e.properties() : (e as { _props?: { handle?: string } })._props;   // 用紙空間の列にはビューポート (properties を持たない) も入る
-      const h = hex(String(pr?.handle ?? ''));
-      if (h) last = t.sort.get(h) ?? BigInt('0x' + h);
-      keys.push(last);
+      g.str(String(pr?.handle ?? ''));
     }
-    const idx = list.map((_, i) => i);
-    idx.sort((a, b) => (keys[a] < keys[b] ? -1 : keys[a] > keys[b] ? 1 : a - b));
-    if (idx.every((v, i) => v === i)) return false;
+    const idx = g.run((k, ...v) => { k.sort_ents(...v); return takeI32(k); });   // 【変更 0.11973】順を決めるのは rust/kernels の text_calc.rs
+    if (!idx.length) return false;
     const copy = list.slice();
-    for (let i = 0; i < idx.length; i++) list[i] = copy[idx[i]];
+    for (let i = 0; i < idx.length; i++) list[i] = copy[idx[i]!]!;
     return true;
   }
 };

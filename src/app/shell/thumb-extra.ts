@@ -32,7 +32,7 @@ import { GridRead } from '../formats/geo/grid-read';
 import { LoopPath, type PathSink } from '../../common/loop-path';   // 【追加 0.4441】
 import { cellMeters, gridShade, parseGridBytes } from '../formats/geo/grid-view';
 import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
-import { takeF64, withKernels } from '../../common/kernels';   // 【追加 0.11253】
+import { takeF64, takeResult, withKernels } from '../../common/kernels';   // 【追加 0.11253】
 import { adpcmBlock, isAdpcmHead, readWavHead } from '../formats/media/wav-adpcm';   // 【追加 0.3111】
 import type { WavHead } from '../formats/media/wav-adpcm';
 
@@ -186,14 +186,7 @@ export const ThumbExtra = {
       const ac = new OfflineAudioContext(1, 1, AUDIO_THUMB_RATE);
       const ab = await ac.decodeAudioData(buf);
       if (!alive()) return false;
-      const ch = ab.getChannelData(0), lo = new Float32Array(cols), hi = new Float32Array(cols);
-      for (let c = 0; c < cols; c++) {
-        const a = Math.floor(c * ch.length / cols), b = Math.max(a + 1, Math.floor((c + 1) * ch.length / cols));
-        let mn = 0, mx = 0;
-        for (let i = a; i < b && i < ch.length; i += 1 + ((b - a) >> 12)) { const v = ch[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
-        lo[c] = mn; hi[c] = mx;
-      }
-      w = { lo, hi, seconds: ab.duration };
+      w = { ...wavCols(ab.getChannelData(0), cols), seconds: ab.duration };
     }
     waves.set(file, w);
     if (!alive()) return false;
@@ -357,20 +350,29 @@ async function adpcmPeaks(file: File, h: WavHead, cols: number): Promise<Wave | 
   // 長さは 1 塊の標本の数 × 塊の数 (最後の塊は短いことがあるが、波形の長さの表示には足りる)
   return { lo, hi, seconds: samples * blocks / h.rate };
 }
+/** 【追加 0.11972】展開した音を cols 列の高低に (rust/kernels の wav_peak.rs の wav_cols。0.11971 までの TypeScript は tests/unit/ref/view-11972/view.ts) */
+export function wavCols(ch: Float32Array, cols: number): { lo: Float32Array; hi: Float32Array } {
+  const n = ch.length, lo = new Float32Array(cols), hi = new Float32Array(cols), at = (c: number) => Math.floor(c * n / cols);
+  const step = Math.max(1, Math.floor(cols * (1 << 19) / Math.max(1, n)));   // 長い音は 2 MB ほどずつ渡す (部品のメモリーを膨らませない)
+  for (let c = 0; c < cols; c += step) {
+    const e = Math.min(cols, c + step), part = ch.subarray(at(c), Math.max(at(e), at(e - 1) + 1));
+    const b = withKernels((k, put) => { k.wav_cols(put(new Uint8Array(part.buffer, part.byteOffset, part.byteLength)).ptr, part.length, n, cols, c, e); return new Float32Array(takeResult(k).buffer as ArrayBuffer); });
+    lo.set(b.subarray(0, e - c), c); hi.set(b.subarray(e - c), c);
+  }
+  return { lo, hi };
+}
+/** 【追加 0.11972】波形を n 列に減らし、いちばん大きい所に合わせる倍率 g も返す (同じ wav_peak.rs の wav_draw) */
+export function waveColumns(w: { lo: Float32Array; hi: Float32Array }, n: number): { lo: Float64Array; hi: Float64Array; g: number } {
+  const cols = w.lo.length, b = new Float32Array(cols * 2);
+  b.set(w.lo); b.set(w.hi, cols);
+  const r = withKernels((k, put) => { k.wav_draw(put(new Uint8Array(b.buffer)).ptr, cols, n); return takeF64(k); });
+  return { g: r[0], lo: r.subarray(1, n + 1), hi: r.subarray(n + 1) };
+}
 // 波形を縮小画像に描く (列は描く幅に合わせて減らす)
 function drawWave(ctx: CanvasRenderingContext2D, size: number, w0: Wave) {
   // 列を描く幅に合わせて減らす (1 列 1 画素ほど)
   const n = Math.max(16, Math.min(w0.lo.length, Math.round(size * 0.84))), m = size * 0.08, mid = size * 0.47, amp = size * 0.3;
-  const w = { lo: new Float32Array(n), hi: new Float32Array(n), seconds: w0.seconds };
-  for (let i = 0; i < n; i++) {
-    const a = Math.floor(i * w0.lo.length / n), b = Math.max(a + 1, Math.floor((i + 1) * w0.lo.length / n));
-    let mn = 0, mx = 0;
-    for (let j = a; j < b; j++) { if (w0.lo[j] < mn) mn = w0.lo[j]; if (w0.hi[j] > mx) mx = w0.hi[j]; }
-    w.lo[i] = mn; w.hi[i] = mx;
-  }
-  let peak = 0;
-  for (let i = 0; i < n; i++) peak = Math.max(peak, -w.lo[i], w.hi[i]);
-  const g = peak > 0 ? Math.min(1 / peak, 8) : 1;   // 小さな音も形が見えるよう、いちばん大きい所に合わせる (8 倍まで)
+  const { lo, hi, g } = waveColumns(w0, n);   // 小さな音も形が見えるよう、いちばん大きい所に合わせる (8 倍まで)
   ctx.fillStyle = '#f2f6fb';
   ctx.fillRect(m * 0.5, mid - amp - m * 0.5, size - m, amp * 2 + m);
   ctx.fillStyle = '#c5d3e3';
@@ -378,10 +380,10 @@ function drawWave(ctx: CanvasRenderingContext2D, size: number, w0: Wave) {
   ctx.fillStyle = '#2f6fb0';
   const cw = (size - m * 2) / n;
   for (let i = 0; i < n; i++) {
-    const y0 = mid - w.hi[i] * g * amp, y1 = mid - w.lo[i] * g * amp;
+    const y0 = mid - hi[i] * g * amp, y1 = mid - lo[i] * g * amp;
     ctx.fillRect(m + i * cw, y0, Math.max(1, cw * 0.8), Math.max(1, y1 - y0));
   }
-  const s = Math.round(w.seconds);
+  const s = Math.round(w0.seconds);
   const t = s >= 3600 ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0') : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   ctx.fillStyle = '#334';
   ctx.font = 'bold ' + Math.round(size * 0.09) + 'px ' + TextThumb.SANS;

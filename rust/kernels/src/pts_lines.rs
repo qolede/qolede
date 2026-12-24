@@ -38,7 +38,7 @@ impl Fields {
         if v == v { v } else { js_number(&s[a..b]) }
     }
 }
-fn trim(s: &[u8]) -> &[u8] {   // String.prototype.trim
+pub(crate) fn trim(s: &[u8]) -> &[u8] {   // String.prototype.trim
     let (mut a, mut b) = (0, s.len());
     while a < b { let w = ws_len(&s[..b], a); if w == 0 { break; } a += w; }
     while b > a { let w = ws_len_back(&s[a..b], b - a); if w == 0 { break; } b -= w; }
@@ -193,7 +193,7 @@ impl Lines {
     fn done(&self) -> bool { self.mode == PLY && !(self.row < self.vn) }
 }
 /// 終わりの、文字の途中で切れた UTF-8 のバイトの数 (TextDecoder が続きを待って溜めるもの)
-fn cut_tail(b: &[u8]) -> usize {
+pub(crate) fn cut_tail(b: &[u8]) -> usize {
     for n in 1..=3.min(b.len()) {
         let t = &b[b.len() - n..];
         if t[0] < 0x80 { return 0; }

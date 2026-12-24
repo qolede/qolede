@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
+import { pcdLzf } from './pcd-lzf';
 import { PointRead } from '../../src/app/formats/points/point-read';
 import { OoxmlLib } from '../../src/app/formats/office/ooxml-lib';
 import { LINK_GUARD } from '../../src/common/lib-patches.mjs';
@@ -36,12 +37,12 @@ describe('N1: PCD の展開後の大きさ', () => {
   test('上限を超える値は断る', async () => {
     await expect(PointRead.read(pcd(0xFFFFFFFF))).rejects.toThrow('大きすぎます');
   });
-  test('上限の内でも、LZF でありえない倍率は断る', () => {
-    expect(() => PointRead.lzf(new Uint8Array(3), 900_000_000)).toThrow('壊れています');
-    expect(() => PointRead.lzf(new Uint8Array(3), 265)).toThrow('壊れています');
+  test('上限の内でも、LZF でありえない倍率は断る', async () => {
+    await expect(PointRead.read(pcd(900_000_000))).rejects.toThrow('壊れています');
+    await expect(PointRead.read(pcd(265))).rejects.toThrow('壊れています');
   });
   test('よく縮んだ形 (5 バイトで 265 バイト) は通る', () => {
-    const out = PointRead.lzf(new Uint8Array([0, 65, 0xE0, 255, 0]), 265);
+    const out = pcdLzf(new Uint8Array([0, 65, 0xE0, 255, 0]), 265)!;
     expect(out.length).toBe(265);
     expect(out.every(v => v === 65)).toBe(true);
   });

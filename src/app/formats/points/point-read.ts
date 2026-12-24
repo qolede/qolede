@@ -140,6 +140,12 @@ class Sampler implements Sink {
     constant: (lot: number) => this.k.pe_const(lot),
     state: (i: number) => this.k.pe_state(i),
   };
+  /** 【追加 0.11971】文字の点群 (XYZ・CSV・TXT・PTS) の行を部品 (textpts.rs) で点にする */
+  text = {
+    begin: (nl: number, delim: number, cols: number[], skip: number, cs: number, wide: boolean) => this.bytes(new Uint8Array(Int32Array.from(cols).buffer), p => this.k.tp_begin(nl, delim, p, skip, this.stride, cs, wide ? 1 : 0)),
+    feed: (b: Uint8Array, last: boolean) => this.bytes(b, (p, n) => this.k.tp_feed(p, n, last ? 1 : 0)),
+    state: (i: number) => this.k.tp_state(i),
+  };
   /** 【追加 0.11942】文字の PLY・PCD・OBJ・PTX の行を部品 (pts_lines.rs) で点にする */
   lines = {
     begin: (mode: number, d: number[]) => this.nums(d, (p, n) => this.k.pl_begin(mode, p, n)),
@@ -579,8 +585,6 @@ function detectDelim(line: string): string | RegExp {   // 行の区切りを決
 }
 // 空でない数の字か
 const isNum = (s: string) => s !== '' && Number.isFinite(Number(s));
-// 【変更 0.1597】文字の点群の 1 行の欄の位置 (textFields) と欄の数 (fieldNum) は rust/kernels の text_points に移した
-// (0.1596 までの TypeScript は tests/unit/ref/text-fields-ts.ts)
 async function readText(file: File, name: string, o: PointCtx): Promise<PointSet | null> {
   const ext = fileExt(name);
   const sizeHead = await file.slice(0, 1 << 16).arrayBuffer();
@@ -608,7 +612,6 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
   // 列の割り当て: 見出しの名前 → なければ列の数で決める
   const sample = lines0.slice(skip).map(l => split(l.trim()));
   const row = sample.find(t => t.length >= 3 && t.filter(isNum).length >= 3) || [];
-  const ncol = row.length;
   const col: Record<string, number> = {};
   if (names) names.forEach((nm, k) => { const key = HEAD_NAMES[nm]; if (key && col[key] === undefined) col[key] = k; });
   if (col.x === undefined || col.y === undefined || col.z === undefined) {
@@ -625,88 +628,26 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
   }
   const hasCol = col.r !== undefined && col.g !== undefined && col.b !== undefined;
   const sp = new Sampler(o.cap, est, hasCol, col.i !== undefined, col.c !== undefined);
-  const k = sp.step;
-  let lineNo = 0, bad = 0, skipLeft = skip, c16 = 0;
-  // 行 t から欄 key の数を読む (その欄が無ければ 0)
-  const num = (t: string[], key: string) => (col[key] === undefined ? 0 : Number(t[col[key]]));
   // 【追加 0.769】色が 0〜1 の小数 (先頭の行に 0 と 1 の間の数がある) なら 255 倍にする。0.766 までは整数に切り捨ててから
   // 最大が 1 以下なら色なしとし、0〜1 の色を黙って捨てた (0.701 のレビューのテキスト点群小さい RGB)
   const unitCol = hasCol && sample.some(t => ['r', 'g', 'b'].some(key => { const v = Number(t[col[key]]); return v > 0 && v < 1; }))
     && sample.every(t => ['r', 'g', 'b'].every(key => { const s = t[col[key]]; return s === undefined || s.trim() === '' || Number(s) <= 1; }));
-  const cs = unitCol ? 255 : 1;
   // 【追加 0.953】色が 16 ビット (0〜65535。LAS から書き出した文字の点群など) なら 8 ビットへ縮める。0.952 までは 255 で頭を切り、
   // ほとんどの点が白になった (0.952 のレビュー T-2)。先頭の行に 255 を超える色があれば全部を縮め、無ければ超えた値だけを縮める (LAS と同じ)
   const wideCol = hasCol && sample.some(t => ['r', 'g', 'b'].some(key => Number(t[col[key]]) > 255));
-  // 色を 0〜255 にする。16 ビットの色 (255 を超える値がある) は上の 8 ビット
-  const c8 = (v: number) => Math.max(0, Math.min(255, wideCol || v > 255 ? v >> 8 : v)) | 0;
-  // 【追加 0.986】速い道: 行が数字・符号・小数点・e・空白 (空白・タブ・CR)・区切りの文字だけなら、split と Number をせず、
-  // 欄の位置だけを数えて読む。値・欄の分け方・空欄の扱いは今までの読み方と同じ。
-  // それ以外の文字 (引用符・全角の空白・Infinity など) を含む行は、今までの読み方に回す
-  // 【変更 0.1597】速い道 (行に分ける・欄の位置・数の読み・飛ばす行・間引き) は rust/kernels の text_points (WebAssembly) で行う。
-  //   0.1596 までの textFields・numberAtBytes をそのまま写した (試験 wasm-kernels-1597 が tests/unit/ref の TypeScript と比べる)。
-  //   行の分けと数の読みだけなら 1.8 倍速く、45 MB の読み全体では 1 割ほど速い (点を足す所は変わらない)。色の換算と点を足すのは今までどおりここ
-  const charDelim = typeof delim === 'string' ? delim.charCodeAt(0) : -1;
-  const cols = new Uint8Array(Int32Array.of(col.x, col.y, col.z, col.r ?? -1, col.g ?? -1, col.b ?? -1, col.i ?? -1, col.c ?? -1).buffer);
-  // 【変更 0.986】行は UTF-8 のバイト列のまま受け取る (改行はどれも ASCII なので、文字にしてから分けたときと同じ行になる)。
-  // 速い道で読めない行だけ、その行を文字にして今までの読み方で読む
-  // 行の中の BOM は外さない (0.985 までの streamText はファイルの頭の BOM だけを外した。頭の BOM は下で飛ばす)
-  const lineTd = new TextDecoder('utf-8', { ignoreBOM: true });
-  const slowLine = (bytes: Uint8Array, ls: number, le: number, last: boolean) => {
-    // 最後の行は、0.985 までと同じく、途中で切れた UTF-8 の文字を捨てる (streamText は最後に decoder を流し切らなかった)
-    const line = last ? new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes.subarray(ls, le), { stream: true }) : lineTd.decode(bytes.subarray(ls, le));
-    const t = split(line.trim());
-    // 【変更 0.648】空欄は Number('') = 0 になるので、x だけでなく y・z も空欄・欠けを先に確かめる (0.622 の詳細追加レビューの D02)
-    const blank = (q: number) => t[q] === undefined || t[q].trim() === '';
-    if (blank(col.x) || blank(col.y) || blank(col.z)) { bad++; return; }
-    const x = Number(t[col.x]), y = Number(t[col.y]), z = Number(t[col.z]);
-    if (!(fin(x) && fin(y) && fin(z))) { bad++; return; }
-    const r = Math.round(num(t, 'r') * cs), g = Math.round(num(t, 'g') * cs), b = Math.round(num(t, 'b') * cs);
-    if (r > c16) c16 = r;
-    if (g > c16) c16 = g;
-    if (b > c16) c16 = b;
-    sp.add(x, y, z, c8(r), c8(g), c8(b), num(t, 'i'), num(t, 'c'));
-  };
-  // buf の a から改行ごとに読み (last なら残りも 1 行として)、次に読む位置を返す
-  const NL = crOnly ? 13 : 10;
-  const lines = (buf: Uint8Array, a: number, last: boolean): number => withKernels((km, put) => {   // 文字の点群の行をまとめて読む (読み終えた位置を返す)
-    const b = put(buf), cp = put(cols);
-    // 6 万 5 千行ずつ読む (部品の出力を小さく保つ)
-    for (;;) {
-      const n = km.text_points(b.ptr, b.len, a, NL, charDelim, cp.ptr, skipLeft, lineNo, k, last ? 1 : 0, 65536) >>> 0;
-      // 【修正 0.1791】1 行も返らなかった回 (改行の無い 1 行だけ・見出しの行だけの片) は並びを作らない。部品の結果が空のときの
-      //   位置は 8 の倍数でないので、0.1597〜0.1790 は Float64Array が RangeError を出し「ビューワの不具合かもしれません」と出た
-      //   (見出しと 1 点だけで最後に改行の無い CSV など。30 回目のレビュー R3)
-      const rec = n ? new Float64Array(km.memory.buffer, km.result_ptr() >>> 0, n * 10) : new Float64Array(0);
-      skipLeft = km.text_state(1); lineNo = km.text_state(2); a = km.text_state(0);
-      for (let q = 0; q < rec.length; q += 10) {
-        const kind = rec[q];
-        if (kind === 1) { bad++; continue; }
-        if (kind === 2) { slowLine(buf, rec[q + 1], rec[q + 2], last); continue; }
-        const r = Math.round(rec[q + 4] * cs), g = Math.round(rec[q + 5] * cs), bb = Math.round(rec[q + 6] * cs);
-        if (r > c16) c16 = r;
-        if (g > c16) c16 = g;
-        if (bb > c16) c16 = bb;
-        sp.add(rec[q + 1], rec[q + 2], rec[q + 3], c8(r), c8(g), c8(bb), rec[q + 7], rec[q + 8]);
-      }
-      km.result_clear();
-      if (km.text_state(3) !== 1) return a;
-    }
-  });
-  // 【変更 0.986】UTF-8 を文字にせず、バイト列のまま行に分ける (0.985 までは streamText で文字にしてから indexOf で分けていた)
-  let carry = new Uint8Array(0), done = 0;
+  // 【変更 0.11971】行に分ける・欄を数にする・色の換算・点を足すのは部品 (rust/kernels の textpts.rs)。引用符・点名・全角の空白などのある行も同じ部品で読む。
+  //   0.11951 までの TypeScript は tests/unit/ref/points-11971/point-read.ts
+  sp.text.begin(crOnly ? 13 : 10, typeof delim === 'string' ? delim.charCodeAt(0) : -1, [col.x, col.y, col.z, col.r ?? -1, col.g ?? -1, col.b ?? -1, col.i ?? -1, col.c ?? -1], skip, unitCol ? 255 : 1, wideCol);
+  let done = 0;
   const ok = await streamBytes(file, async value => {
     done += value.length;
-    let buf = value;
-    if (carry.length) { buf = new Uint8Array(carry.length + value.length); buf.set(carry); buf.set(value, carry.length); }
-    let a = 0;
-    if (done === value.length && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) a = 3;   // ファイルの頭の BOM
-    carry = buf.slice(lines(buf, a, false));
-    o.progress(Math.min(1, done / file.size), lineNo.toLocaleString('ja-JP') + ' 点');
+    sp.text.feed(value, false);
+    o.progress(Math.min(1, done / file.size), sp.text.state(0).toLocaleString('ja-JP') + ' 点');
     await o.yield();
   }, { before: () => o.alive() });
   if (!ok) return null;
-  if (new TextDecoder('utf-8', { ignoreBOM: true }).decode(carry, { stream: true }).trim()) lines(carry, 0, true);
-  void ncol;
+  sp.text.feed(new Uint8Array(0), true);   // 末尾に改行の無い最後の行
+  const lineNo = sp.text.state(0), bad = sp.text.state(1), c16 = sp.text.state(2);
   // 色が 0〜1 の小数で入っていれば、色は無いとみなす (0 に近くなって真っ黒に見えるため)
   const ps = sp.finish(lineNo, 'テキスト (' + (names ? '見出しあり' : '見出しなし') + '、列 ' + Object.keys(col).join('') + ')', bad ? [bad.toLocaleString('ja-JP') + ' 行は数として読めず、飛ばしました'] : []);
   if (ps?.col && c16 <= 1) {
@@ -809,36 +750,10 @@ async function plySkipBinary(file: File, at: number, elems: PlySkip[], little: b
 // 【追加 0.515】展開後の大きさはファイルの値なので、確保の前に確かめる。LZF は 3 バイトの指示で最大 264 バイトにしかならない (88 倍)
 const PCD_UNPACKED_MAX_BYTES = PCD_UNPACKED_BYTES;
 const LZF_MAX_RATIO = PCD_LZF_RATIO;
-// PCD の LZF の圧縮を解く (大きさと比を確かめる)
-// 【追加 0.9781】展開の前の大きさの確かめ (部品で展開する lzfRecords も使う)
+// PCD の LZF の圧縮を解く (部品の pts_lzf) 前の、大きさと比の確かめ。【変更 0.11971】試験だけが使っていた TypeScript の展開 (PointRead.lzf) は消した
 function lzfCheck(src: Uint8Array, outLen: number) {
   if (outLen > PCD_UNPACKED_MAX_BYTES) throw new UserError('圧縮された PCD が大きすぎます (展開後 ' + mbText(outLen) + ')');
   if (outLen > src.length * LZF_MAX_RATIO) throw new FormatError('PCD の圧縮が壊れています');
-}
-// 【変更 0.9781】読み取りでは部品 (pts_lzf) で展開する (Sampler.lzfRecords)。これは PointRead.lzf (試験) が使う TypeScript の版
-function lzfDecompress(src: Uint8Array, outLen: number): Uint8Array {
-  lzfCheck(src, outLen);
-  const out = new Uint8Array(outLen);
-  let i = 0, o = 0;
-  while (i < src.length) {
-    const ctrl = src[i++];
-    if (ctrl < 32) {
-      const n = ctrl + 1;
-      if (o + n > outLen || i + n > src.length) throw new FormatError('PCD の圧縮が壊れています');
-      out.set(src.subarray(i, i + n), o); i += n; o += n;
-    } else {
-      let len = ctrl >> 5;
-      // 【追加 0.648】長さ・参照の位置のバイトが欠けていたら壊れているとする。欠けると ref が NaN になり、ref < 0 を素通りして 0 を書いていた (D05)
-      if (i + (len === 7 ? 2 : 1) > src.length) throw new FormatError('PCD の圧縮が壊れています');
-      if (len === 7) len += src[i++];
-      let ref = o - ((ctrl & 0x1f) << 8) - 1 - src[i++];
-      len += 2;
-      if (ref < 0 || o + len > outLen) throw new FormatError('PCD の圧縮が壊れています');
-      while (len--) out[o++] = out[ref++];
-    }
-  }
-  if (o !== outLen) throw new FormatError('PCD の圧縮が壊れています');
-  return out;
 }
 // PCD を読む (ascii・binary・binary_compressed。x y z と色・強さ)
 async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
@@ -1110,7 +1025,6 @@ export const PointRead = {
     if (fmt === 'e57') return readE57(file, o);
     return readText(file, file.name, o);
   },
-  lzf: lzfDecompress,
   /** 【追加 0.1426】E57 の写真の中身 (JPEG・PNG)。大きすぎれば断る */
   async e57Image(file: Blob, img: E57Image): Promise<Blob> {
     if (img.len > E57_IMAGE_BYTES) throw new UserError('写真が大きすぎます (' + mbText(img.len) + ')');

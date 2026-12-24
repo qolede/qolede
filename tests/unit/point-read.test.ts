@@ -1,5 +1,6 @@
 // 【追加 0.503】点群の読み取り (src/app/formats/points/point-read.ts) の単体試験。画面の描きは画面で見る。
 import { describe, expect, test } from 'vitest';
+import { pcdLzf } from './pcd-lzf';
 import { PointRead } from '../../src/app/formats/points/point-read';
 
 // 凍結の laz-perf (tests/unit/ref) の Web 用の組み立ては、ブラウザーの外では動かない。Node の上では window があるふりをする
@@ -117,7 +118,7 @@ describe('PLY・PCD', () => {
   });
   test('LZF の展開', () => {
     // 文字列 "abcabcabc": リテラル "abc" (ctrl=2) + 後方参照 (長さ 6 = len 4+2, 距離 3)
-    const out = PointRead.lzf(new Uint8Array([2, 97, 98, 99, 4 << 5, 2]), 9);
+    const out = pcdLzf(new Uint8Array([2, 97, 98, 99, 4 << 5, 2]), 9)!;
     expect(new TextDecoder().decode(out)).toBe('abcabcabc');
   });
 });

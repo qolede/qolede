@@ -8,6 +8,7 @@
 // =================================================================================================
 
 import { csvCell, csvUnguard } from './csv';   // 【追加 0.1281】
+import { takeJson, utf16Bytes, withKernels } from './kernels';   // 【追加 0.11973】
 import { localStamp } from './date-text';   // 【追加 0.1951】
 export type InspectState = 'done' | 'issue' | '';
 export interface InspectMark { path: string; state: InspectState; note: string; at: number; }
@@ -40,23 +41,8 @@ export function inspectCsv(marks: InspectMark[], title: (path: string) => string
 
 /** CSV を行と列に (引用符・引用符の中の改行・"" に対応) */
 export function parseCsvRows(text: string): string[][] {
-  const s = String(text || '').replace(/^﻿/, '');
-  const rows: string[][] = [];
-  let row: string[] = [], cell = '', q = false;
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (q) {
-      if (c === '"') { if (s[i + 1] === '"') { cell += '"'; i++; } else q = false; }
-      else cell += c;
-    } else if (c === '"') q = true;
-    else if (c === ',') { row.push(cell); cell = ''; }
-    else if (c === '\n' || c === '\r') {
-      if (c === '\r' && s[i + 1] === '\n') i++;
-      row.push(cell); rows.push(row); row = []; cell = '';
-    } else cell += c;
-  }
-  if (cell || row.length) { row.push(cell); rows.push(row); }
-  return rows.filter(r => r.some(x => x !== ''));
+  const s = String(text || '');
+  return withKernels((k, put) => { k.csv_rows(put(utf16Bytes(s)).ptr, s.length); return takeJson(k); });   // 【変更 0.11973】rust/kernels の text_calc.rs
 }
 
 /** 印の CSV を読む。見出しの行で列を探す (並びが変わっていても読める)。読めない CSV は null */

@@ -8,22 +8,18 @@
 import { POINT_MAP_GRID_CELL, POINT_MAP_GRID_MAX, POINT_MAP_POINTS } from '../../../common/limits';   // 【変更 0.522】上限は台帳から
 import * as L from 'leaflet';
 import { TILES, ATTR, ensureLeafletCss, leafletCredit } from '../geo/geo-map';   // 【変更 0.1675】leafletCredit
-import { PlaneCoords } from '../geo/plane-coords';
+import { takeF64 } from '../../../common/kernels';
+import { checkZone } from '../geo/plane-coords';
+import { canvasPixels, withPts } from './point-kernels';
 import type { PointSet } from './point-read';
 
 export type PointColor = 'rgb' | 'height' | 'inten' | 'class';
-const R = 6378137;
-const mercX = (lon: number) => R * lon * Math.PI / 180;   // 経度からメルカトル図法の x (m)
-const mercY = (lat: number) => R * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));   // 緯度からメルカトル図法の y (m)
-const MAP_MAX_POINTS = POINT_MAP_POINTS;
-
-const RAMP: number[][] = [[43, 64, 191], [26, 179, 191], [115, 217, 77], [250, 217, 51], [230, 51, 38]];
 const CLASS_RGB: Record<number, number[]> = { 1: [191, 191, 191], 2: [166, 128, 77], 3: [140, 204, 102], 4: [77, 179, 77], 5: [26, 128, 51], 6: [230, 89, 77], 7: [242, 77, 204], 9: [64, 128, 242], 10: [128, 128, 153], 11: [102, 102, 102], 17: [242, 204, 51] };
-const rampRgb = (t: number): number[] => {   // 0〜1 の値を色の帯の色にする
-  const x = Math.min(0.9999, Math.max(0, t)) * (RAMP.length - 1), i = Math.floor(x), f = x - i;
-  return [0, 1, 2].map(k => RAMP[i][k] + (RAMP[i + 1][k] - RAMP[i][k]) * f);
-};
+/** 地図の分類の色の表 (256 × RGBA。A は使わない) */
+const classTable = () => { const t = new Uint8Array(1024); for (let k = 0; k < 256; k++) t.set(CLASS_RGB[k] || [153, 153, 179], k * 4); return t; };
+const MODES: Record<PointColor, number> = { rgb: 0, height: 1, inten: 2, class: 3 };   // 色の付け方の番号 (rust/kernels の pm_color)
 
+// 【変更 0.11971】間引き・位置の計算・色・画素に描く所は rust/kernels の pts_draw.rs (pm_*)。0.11951 までの TypeScript は tests/unit/ref/points-11971/
 // 点群を地図 (Leaflet) の上に canvas で重ねる (平面直角座標を緯度経度にして)
 export class PointMap {
   map: L.Map | null = null;
@@ -41,42 +37,22 @@ export class PointMap {
   private ps: PointSet;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
   constructor(host: HTMLElement, ps: PointSet, zone: number, swap: boolean, mode: PointColor) { this.host = host; this.ps = ps;
     ensureLeafletCss();
-    // 間引く
-    const stride = Math.max(1, Math.ceil(ps.n / MAP_MAX_POINTS));
-    const m = Math.ceil(ps.n / stride);
-    this.idx = new Uint32Array(m);
-    // 【変更 0.769】区切りごとに、その中の位置を散らして選ぶ (決まった数の繰り返しにしない)。0.766 までは i × stride の固定の周期で、
-    // 分類が点の順に周期で並ぶと、ある分類が地図から全部消えた (0.701 のレビューの点群地図間引き周期)
-    for (let i = 0; i < m; i++) {
-      const off = stride > 1 ? Math.imul(i + 1, 2654435761) >>> 0 : 0;
-      this.idx[i] = Math.min(ps.n - 1, i * stride + (stride > 1 ? off % stride : 0));
-    }
-    // 範囲の格子 (ファイルの全体の範囲) だけを正確に変換する
-    const [x0, y0] = [ps.min[0], ps.min[1]], w = ps.max[0] - ps.min[0], h = ps.max[1] - ps.min[1];
-    // 【変更 0.814】格子の点の数を、縦と横で別に、範囲の長さに合わせる (1 マスは 1 km まで、1 辺 17〜257 点)。0.766 までは 17×17 の
-    // 決まった格子で、南北 200 km・東西 2 km のような細長い範囲では補間で数 m ずれた (0.720 のレビューの点群地図補間精度)
-    const gN = (len: number) => Math.min(POINT_MAP_GRID_MAX, Math.max(17, Math.ceil(len / POINT_MAP_GRID_CELL) + 1));
-    const GX = gN(w), GY = gN(h);
-    const gx = new Float64Array(GX * GY), gy = new Float64Array(GX * GY);
-    let lat0 = 90, lat1 = -90, lon0 = 180, lon1 = -180;
-    for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) {
-      const ex = x0 + w * i / (GX - 1), ey = y0 + h * j / (GY - 1);
-      const [lat, lon] = swap ? PlaneCoords.toLatLon(zone, ex, ey) : PlaneCoords.toLatLon(zone, ey, ex);   // 引数は (X 北, Y 東)
-      if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw new Error('緯度経度に直せない座標です (系の選び方を確かめてください)');
-      gx[j * GX + i] = mercX(lon); gy[j * GX + i] = mercY(lat);
-      lat0 = Math.min(lat0, lat); lat1 = Math.max(lat1, lat); lon0 = Math.min(lon0, lon); lon1 = Math.max(lon1, lon);
-    }
-    if (lat0 < 20 || lat1 > 46 || lon0 < 122 || lon1 > 154) throw new Error('日本の外になります (第 ' + zone + ' 系では、この座標は地図に載りません。系か X↔Y を確かめてください)');
-    this.mx = new Float64Array(m); this.my = new Float64Array(m);
-    for (let q = 0; q < m; q++) {
-      const k = this.idx[q];
-      const ex = ps.pos[k * 3] + ps.org[0], ey = ps.pos[k * 3 + 1] + ps.org[1];
-      const u = Math.min(GX - 1.000001, Math.max(0, (ex - x0) / (w || 1) * (GX - 1))), v = Math.min(GY - 1.000001, Math.max(0, (ey - y0) / (h || 1) * (GY - 1)));
-      const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, a = j * GX + i;
-      this.mx[q] = gx[a] * (1 - fu) * (1 - fv) + gx[a + 1] * fu * (1 - fv) + gx[a + GX] * (1 - fu) * fv + gx[a + GX + 1] * fu * fv;
-      this.my[q] = gy[a] * (1 - fu) * (1 - fv) + gy[a + 1] * fu * (1 - fv) + gy[a + GX] * (1 - fu) * fv + gy[a + GX + 1] * fu * fv;
-    }
-    this.rgb = new Uint8Array(m * 3);
+    checkZone(zone);
+    // 間引いて (区切りごとに位置を散らして選ぶ)、メルカトル図法の位置にする (範囲の格子だけを正確に変換し、あいだは補間する)
+    const g = withPts(q => {
+      const k = q.k;
+      try {
+        const st = k.pm_build(q.hold(ps.pos), ps.n, ps.org[0], ps.org[1], ps.min[0], ps.min[1], ps.max[0], ps.max[1], zone, swap ? 1 : 0, POINT_MAP_POINTS, POINT_MAP_GRID_CELL, POINT_MAP_GRID_MAX);
+        if (st) return st;
+        const n = k.pm_len(), f = (kind: number) => new Float64Array(k.memory.buffer, k.pm_ptr(kind) >>> 0, n).slice();   // 0 = 横・1 = 縦
+        return { range: takeF64(k), mx: f(0), my: f(1), idx: new Uint32Array(k.memory.buffer, k.pm_ptr(2) >>> 0, n).slice() };
+      } finally { k.pm_free(); }
+    }, ps.pos);
+    if (g === 1) throw new Error('緯度経度に直せない座標です (系の選び方を確かめてください)');
+    if (typeof g === 'number') throw new Error('日本の外になります (第 ' + zone + ' 系では、この座標は地図に載りません。系か X↔Y を確かめてください)');
+    const [lat0, lat1, lon0, lon1] = g.range;
+    this.mx = g.mx; this.my = g.my; this.idx = g.idx;
+    this.rgb = new Uint8Array(0);
     this.recolor(mode);
     // 地図
     const el = document.createElement('div');
@@ -102,17 +78,15 @@ export class PointMap {
   }
   // 色を付け直す (PointView の色の付け方と同じ)
   recolor(mode: PointColor) {
-    const ps = this.ps, rgb = this.rgb;
-    const z0 = ps.min[2] - ps.org[2], z1 = ps.max[2] - ps.org[2];
-    for (let q = 0; q < this.idx.length; q++) {
-      const k = this.idx[q];
-      let c: number[];
-      if (mode === 'rgb' && ps.col) c = [ps.col[k * 3], ps.col[k * 3 + 1], ps.col[k * 3 + 2]];
-      else if (mode === 'inten' && ps.inten) { const v = Math.round(255 * (0.1 + 0.9 * ps.inten[k])); c = [v, v, v]; }
-      else if (mode === 'class' && ps.cls) c = CLASS_RGB[ps.cls[k]] || [153, 153, 179];
-      else c = rampRgb((ps.pos[k * 3 + 2] - z0) / Math.max(z1 - z0, 1e-6));
-      rgb[q * 3] = c[0]; rgb[q * 3 + 1] = c[1]; rgb[q * 3 + 2] = c[2];
-    }
+    const ps = this.ps, m = this.idx.length;
+    // その色の並びが無ければ高さで付ける
+    const by: PointColor = (mode === 'rgb' && ps.col) || (mode === 'inten' && ps.inten) || (mode === 'class' && ps.cls) ? mode : 'height';
+    const data = by === 'rgb' ? ps.col : by === 'inten' ? ps.inten : by === 'class' ? ps.cls : ps.pos;
+    this.rgb = withPts(q => {
+      const out = q.put(new Uint8Array(m * 3));
+      q.k.pm_color(q.slot('map.idx', this.idx), m, MODES[by], q.hold(data), ps.n, ps.min[2] - ps.org[2], ps.max[2] - ps.org[2], q.put(classTable()), out);
+      return new Uint8Array(q.k.memory.buffer, out, m * 3).slice();
+    }, ps.pos);
     this.schedule();
   }
   schedule() {   // 次のコマで 1 度だけ描く
@@ -130,23 +104,16 @@ export class PointMap {
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; cv.style.width = W + 'px'; cv.style.height = H + 'px'; }
     const c = cv.getContext('2d');
     if (!c) return;
-    const img = c.createImageData(W, H), d = img.data;
-    const scale = 256 * 2 ** map.getZoom(), E = Math.PI * R;
+    const scale = 256 * 2 ** map.getZoom();
     const o = map.getPixelBounds().min;
     if (!o) return;
-    const r = this.size, mx = this.mx, my = this.my, rgb = this.rgb;
     // 【追加 0.769】断面の外の点は描かない (3D と同じ点)。0.766 までは断面を見ず、板の外の点まで地図に出した (0.680 のレビューの点群地図の断面表示)
-    const cl = this.clip && this.clip.axis >= 0 ? this.clip : null, pos = this.ps.pos, idx = this.idx;
-    for (let q = 0; q < mx.length; q++) {
-      if (cl) { const v = pos[idx[q] * 3 + cl.axis]; if (v < cl.lo || v > cl.hi) continue; }
-      const px = Math.round((mx[q] + E) / (2 * E) * scale - o.x), py = Math.round((E - my[q]) / (2 * E) * scale - o.y);
-      if (px < 0 || py < 0 || px + r > W || py + r > H) continue;
-      for (let dy = 0; dy < r; dy++) for (let dx = 0; dx < r; dx++) {
-        const a = ((py + dy) * W + px + dx) * 4;
-        d[a] = rgb[q * 3]; d[a + 1] = rgb[q * 3 + 1]; d[a + 2] = rgb[q * 3 + 2]; d[a + 3] = 255;
-      }
-    }
-    c.putImageData(img, 0, 0);
+    const cl = this.clip && this.clip.axis >= 0 ? this.clip : null, ps = this.ps;
+    c.putImageData(withPts(q => {
+      q.k.pm_draw(W, H, scale, o.x, o.y, this.size, q.slot('map.x', this.mx), q.slot('map.y', this.my), q.slot('map.rgb', this.rgb), q.slot('map.idx', this.idx), this.idx.length,
+        cl ? q.hold(ps.pos) : 0, ps.n, cl ? cl.axis : -1, cl ? cl.lo : 0, cl ? cl.hi : 0);
+      return canvasPixels(q.k, W, H);
+    }, ps.pos), 0, 0);
   }
   dispose() {   // 地図と描画を片付ける
     if (this.raf) cancelAnimationFrame(this.raf);

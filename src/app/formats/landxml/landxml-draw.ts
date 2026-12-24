@@ -27,7 +27,7 @@ import { ViewTurn } from '../../base/view-turn';   // 【追加 0.2221】表示�
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 import { xmlErrorText, xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
-import { openKernels, takeF64, withKernels, type KernelsExports } from '../../../common/kernels';   // 【追加 0.9391】【変更 0.10943】takeF64・withKernels
+import { f64Bytes, kernelsText, openKernels, takeF64, takeResult, withKernels, type KernelsExports } from '../../../common/kernels';   // 【追加 0.9391】【変更 0.10943】takeF64・withKernels
 
 type P2 = [number, number];
 interface Box { x0: number; y0: number; x1: number; y1: number }
@@ -315,6 +315,16 @@ const Read = {
     const TIN_MAX = LANDXML_TIN_EDGE_POINTS;
     // 【変更 0.506】点が多いときは辺の線だけを省く。0.503 までは面そのものを描かず、20 MB より小さい文書 (流し読みに回らない) で 30 万点を超えると面が消えた
     const drawTin = tinPts > 0 && tinPts <= TIN_MAX, hasTin = tinPts > 0;
+    // 【追加 0.11972】点の id を番号にする (同じ id は後の点。無い点は点の数より大きい番号)。辺の線・頂点を作るのは rust/kernels の view_calc.rs
+    //   (lx_tin_svg・lx_tin_idx・lx_gl。0.11971 までの TypeScript は tests/unit/ref/view-11972/view.ts)
+    const faceIdx = surfPts.map((ps, si) => {
+      const ids = new Map<string, number>();
+      ps.forEach((q, i) => ids.set(q.id, i));
+      const f = new Uint32Array(faces[si].length * 3);
+      let more = ps.length;
+      faces[si].forEach((t, i) => { for (let e = 0; e < 3; e++) { let v = ids.get(t[e]); if (v === undefined) ids.set(t[e], v = more++); f[i * 3 + e] = v; } });
+      return f;
+    });
     if (tinPts > TIN_MAX) notes.push('面の点が多い (' + tinPts.toLocaleString('ja-JP') + ' 点) ので、面の三角形の辺は描いていません');
     // 範囲と原点 (大きな座標でも描きがずれないよう、原点を引いて描く)
     let box: Box | null = null;
@@ -325,28 +335,17 @@ const Read = {
     const org: P2 = box ? [box.x0, box.y0] : [0, 0];
     let tin = '';
     if (drawTin) {
-      const seen = new Set<string>();
-      const parts: string[] = [];
+      let edges = 0;
       surfPts.forEach((ps, si) => {
-        const idx = new Map<string, P2>();
-        for (const q of ps) idx.set(q.id, q.p);
-        for (const f of faces[si]) {
-          for (let e = 0; e < 3; e++) {
-            const a = f[e], b = f[(e + 1) % 3];
-            const key = si + ':' + (a < b ? a + '/' + b : b + '/' + a);
-            if (seen.has(key)) continue;
-            seen.add(key);
-            const pa = idx.get(a), pb = idx.get(b);
-            if (!pa || !pb) continue;
-            // 【変更 0.796】小数 4 桁 (0.1 mm) にする。0.762 までは 2 桁 (1 cm) で、4 mm の辺が潰れた (0.680 のレビューの LandXML の面の精度)
-            parts.push('M' + (pa[0] - org[0]).toFixed(4) + ' ' + (-(pa[1] - org[1])).toFixed(4) + 'L' + (pb[0] - org[0]).toFixed(4) + ' ' + (-(pb[1] - org[1])).toFixed(4));
-            if (parts.length >= LANDXML_TIN_EDGES) break;
-          }
-          if (parts.length >= LANDXML_TIN_EDGES) break;
-        }
+        withKernels((k, put) => {
+          const p = put(f64Bytes(ps.flatMap(q => q.p))), f = put(new Uint8Array(faceIdx[si].buffer));
+          // 【変更 0.796】小数 4 桁 (0.1 mm) にする。0.762 までは 2 桁 (1 cm) で、4 mm の辺が潰れた (0.680 のレビューの LandXML の面の精度)
+          edges = k.lx_tin_svg(p.ptr, ps.length, f.ptr, faceIdx[si].length / 3, org[0], org[1], edges, LANDXML_TIN_EDGES) >>> 0;
+          tin += kernelsText(k)(0, k.text_len() >>> 0);
+          k.text_free();
+        });
       });
-      if (parts.length >= LANDXML_TIN_EDGES) notes.push('三角形が多いので、辺は先頭の 12 万本だけ描いています');
-      tin = parts.join('');
+      if (edges >= LANDXML_TIN_EDGES) notes.push('三角形が多いので、辺は先頭の 12 万本だけ描いています');
     }
     // 小さな面は、ここで WebGL 用の頂点・三角形にもする (大きな面は流し読みで作る)。高さは最低を 0 にする
     const gl: GlTin[] = [];
@@ -359,15 +358,14 @@ const Read = {
       glZ = [0, Math.max(zmax - zmin, 1e-6)];
       surfPts.forEach((ps, si) => {
         if (ps.length < 3 || !faces[si].length) return;
-        const index = new Map<string, number>();
-        const pos = new Float32Array(ps.length * 3);
-        ps.forEach((q, i) => { index.set(q.id, i); pos[i * 3] = q.p[0] - org[0]; pos[i * 3 + 1] = -(q.p[1] - org[1]); pos[i * 3 + 2] = q.z === q.z ? q.z - zmin : 0; });
-        const idx: number[] = [];
-        for (const f of faces[si]) {
-          const a = index.get(f[0]), b = index.get(f[1]), c = index.get(f[2]);
-          if (a !== undefined && b !== undefined && c !== undefined) idx.push(a, b, c);
-        }
-        if (idx.length) gl.push({ pos, idx: Uint32Array.from(idx), zmin: 0, zmax: glZ[1], nPts: ps.length, nTri: idx.length / 3 });
+        const g = withKernels((k, put) => {
+          const f = put(new Uint8Array(faceIdx[si].buffer)), p = put(f64Bytes(ps.flatMap(q => [q.p[0], q.p[1], q.z]))), b = put(f64Bytes([Infinity, -Infinity]));
+          k.lx_tin_idx(f.ptr, faceIdx[si].length / 3, ps.length);
+          const idx = new Uint32Array(takeResult(k).buffer as ArrayBuffer);
+          k.lx_gl(p.ptr, ps.length * 3, 0, org[0], org[1], zmin, b.ptr);
+          return { idx, pos: new Float32Array(k.memory.buffer, p.ptr, ps.length * 3).slice() };
+        });
+        if (g.idx.length) gl.push({ pos: g.pos, idx: g.idx, zmin: 0, zmax: glZ[1], nPts: ps.length, nTri: g.idx.length / 3 });
       });
     } else {          // 面が無いときの高さの基準は、座標点と縦断の計画の最低
       // 【修正 0.506】Math.min(...配列) は要素が十数万を超えると呼び出しの上限を超えて止まる
@@ -525,6 +523,16 @@ class Chunks<T extends Float64Array | Uint32Array> {
     }
     this.n += v.length;
   }
+  /** 【追加 0.11972】塊ごとに (その塊の並び, 全体の中の位置) で f を呼ぶ */
+  each(f: (part: T, at: number) => void) {
+    for (let k = 0, at = 0; k < this.list.length; at += this.size, k++) f(this.list[k].subarray(0, Math.min(this.size, this.n - at)) as T, at);
+  }
+  /** 【追加 0.11972】全部を 1 つの並びに */
+  all(): T {
+    const out = this.make(this.n);
+    this.each((part, at) => out.set(part, at));
+    return out;
+  }
   get(i: number): number { return this.list[Math.floor(i / this.size)][i % this.size]; }   // i 番目の数
 }
 // 【変更 0.9391】番号の表 (ids) は部品の中に持つ (0.8521 までは Map)
@@ -533,6 +541,7 @@ interface RawTin { pts: Chunks<Float64Array>; faces: Chunks<Uint32Array>; n: num
 // 【変更 0.9391】点・面の切り出し (0.897 の words・elemAt・nextElem・wordInt。0.482〜0.8521) は rust/kernels/src/landxml.rs に移した
 // (作者「LandXML の処理を Rust/WebAssembly に」)。0.8521 までの TS は tests/unit/ref/landxml-scan-ts.ts に凍結し、同じ点と面になることを確かめている
 const enc = new TextEncoder();
+const LX_GL_STEP = 1 << 19;   // 【追加 0.11972】頂点にするとき部品に 1 度に渡す数の個数 (4 MB)
 /** 【追加 0.9391】面の中の片を UTF-8 にして部品の受け皿に置き、そのバイト数を返す */
 function putPart(k: KernelsExports, part: string): number {
   const cap = part.length * 3;   // UTF-16 の 1 単位は UTF-8 で 3 バイトまで
@@ -674,18 +683,23 @@ const Large = {
   // 原点 org を引いた Float32 の頂点 (東, -北, 高さ-最低) と三角形の番号にする
   toGl(t: RawTin, org: P2, zmin: number): GlTin | null {
     if (t.n < 3 || t.faces.n < 3) return null;
+    // 【変更 0.11972】計算は rust/kernels の view_calc.rs の lx_gl (0.11971 までの TypeScript は tests/unit/ref/view-11972/view.ts)
     const pos = new Float32Array(t.n * 3);
-    let lo = Infinity, hi = -Infinity;
-    for (let i = 0; i < t.n; i++) {
-      const raw = t.pts.get(i * 3 + 2), z = raw === raw ? raw - zmin : 0;
-      pos[i * 3] = t.pts.get(i * 3) - org[0];
-      pos[i * 3 + 1] = -(t.pts.get(i * 3 + 1) - org[1]);
-      pos[i * 3 + 2] = z;
-      if (z < lo) lo = z;
-      if (z > hi) hi = z;
-    }
-    const idx = new Uint32Array(t.faces.n);
-    for (let i = 0; i < idx.length; i++) idx[i] = t.faces.get(i);
+    const [lo, hi] = withKernels((k, put) => {
+      const b = put(f64Bytes([Infinity, -Infinity]));
+      const len = Math.min(pos.length, LX_GL_STEP) * 8, p = k.alloc8(len) >>> 0;
+      t.pts.each((part, at) => {
+        for (let i = 0; i < part.length; i += LX_GL_STEP) {
+          const s = part.subarray(i, i + LX_GL_STEP);
+          new Float64Array(k.memory.buffer, p, s.length).set(s);
+          k.lx_gl(p, s.length, at + i, org[0], org[1], zmin, b.ptr);
+          pos.set(new Float32Array(k.memory.buffer, p, s.length), at + i);
+        }
+      });
+      k.free8(p, len);
+      return new Float64Array(k.memory.buffer, b.ptr, 2).slice();
+    });
+    const idx = t.faces.all();
     return { pos, idx, zmin: lo, zmax: hi, nPts: t.n, nTri: idx.length / 3 };
   }
 };
@@ -703,11 +717,7 @@ export async function readLandXmlSurfaces(file: File, alive: () => boolean = () 
   const out: LandXmlSurface[] = [];
   r.tins.forEach((t, k) => {
     if (t.n < 3 || t.faces.n < 3) return;
-    const pts = new Float64Array(t.n * 3);
-    for (let i = 0; i < pts.length; i++) pts[i] = t.pts.get(i);
-    const tri = new Uint32Array(t.faces.n);
-    for (let i = 0; i < tri.length; i++) tri[i] = t.faces.get(i);
-    out.push({ name: t.name || '面 ' + (k + 1), pts, n: t.n, tri });
+    out.push({ name: t.name || '面 ' + (k + 1), pts: t.pts.all(), n: t.n, tri: t.faces.all() });
   });
   return out;
 }
@@ -1176,22 +1186,19 @@ export const LandXmlDraw = {
       const pf = a.profs.find(p => !p.ground);
       let z: number[] | null = null;
       if (pf?.pts.length) {
-        const pts = pf.pts.toSorted((p, q) => p[0] - q[0]);
-        // 【変更 0.506】測点は増える一方なので、探す位置を前へ進めるだけにする (線の点 × 縦断の点の 2 乗にしない)
-        let k = 1;
-        z = a.plan.map((_, i) => {
-          const sta = a.staStart + a.cum[i];
-          if (sta <= pts[0][0]) return pts[0][1];
-          while (k < pts.length && sta > pts[k][0]) k++;
-          if (k >= pts.length) return pts[pts.length - 1][1];
-          const t = (sta - pts[k - 1][0]) / ((pts[k][0] - pts[k - 1][0]) || 1);
-          return pts[k - 1][1] + (pts[k][1] - pts[k - 1][1]) * t;
+        // 【変更 0.11972】高さを決めるのは rust/kernels の view_calc.rs の lx_plan_z (0.11971 までの TypeScript は tests/unit/ref/view-11972/view.ts)
+        const r = withKernels((k, put) => {
+          const cum = put(f64Bytes(a.cum.slice(0, a.plan.length))), pts = put(f64Bytes(pf.pts.flat()));
+          k.lx_plan_z(cum.ptr, a.plan.length, a.staStart, pts.ptr, pf.pts.length, m.zBase, z0, z1);
+          return takeF64(k);
         });
-        for (const v of z) { z0 = Math.min(z0, v - m.zBase); z1 = Math.max(z1, v - m.zBase); }
+        [z0, z1] = r;
+        z = Array.from(r.subarray(2));
       }
       lines.push({ name: a.name, en: a.plan, z });
     }
-    for (const c of m.cg) if (c.z !== null) { z0 = Math.min(z0, c.z - m.zBase); z1 = Math.max(z1, c.z - m.zBase); }
+    const cgz = m.cg.map(c => c.z).filter(v => v !== null);
+    if (cgz.length) [z0, z1] = withKernels((k, put) => { k.lx_zrange(put(f64Bytes(cgz)).ptr, cgz.length, m.zBase, z0, z1); return takeF64(k); });
     if (!Number.isFinite(z0) || !Number.isFinite(z1)) { z0 = 0; z1 = 1; }
     return {
       org: m.org, zBase: m.zBase, tins: m.gl, zr: m.gl.length ? m.glZ : [z0, z1], box: { w, h, z0, z1 },

@@ -29,20 +29,6 @@ function upload(k: KernelsExports, a: ArrayBufferView): number {
   new Uint8Array(k.memory.buffer, p, b.length).set(b);
   return p;
 }
-/**
- * 【追加 0.1596】order (cellOrder の並び) の i0 〜 i1 − 1 の点を部品に写して run を呼び、結果 (f32) を out の点の番号の所に書く。
- * 部品の中で止まったら (trap) 索引の部品を捨てる (次は写し直す)
- */
-function runChunk(k: KernelsExports, pos: Float32Array, out: Float32Array, i0: number, i1: number, order: Uint32Array | undefined, run: (qp: number, n: number, op: number) => void) {
-  const n = Math.max(0, i1 - i0), q = new Float32Array(n * 3);
-  for (let r = 0; r < n; r++) { const i = (order ? order[i0 + r] : i0 + r) * 3; q[r * 3] = pos[i]; q[r * 3 + 1] = pos[i + 1]; q[r * 3 + 2] = pos[i + 2]; }
-  const qp = upload(k, q), op = k.alloc8(n * 4) >>> 0;
-  try {
-    run(qp, n, op);
-    const res = new Float32Array(k.memory.buffer, op, n);
-    for (let r = 0; r < n; r++) out[order ? order[i0 + r] : i0 + r] = res[r];
-  } finally { k.free8(qp, n * 12); k.free8(op, n * 4); }
-}
 
 
 /** 【追加 0.11251】型付き配列のバイト (部品に置く) */
@@ -141,9 +127,11 @@ export function surfaceDiff(pos: Float32Array, n: number, org: number[], idx: Ti
 /** surfaceDiff の i0 〜 i1 − 1 の点だけ (少しずつ計算して画面を止めないため) */
 /** 【変更 0.1501】order (cellOrder の並び) を渡すと、i0 〜 i1 − 1 は order の位置で、order[q] 番の点を計算する (500 万点で 4.5 → 0.34 秒) */
 export function surfaceDiffRange(pos: Float32Array, org: number[], idx: TinIndex, flip: boolean, out: Float32Array, i0: number, i1: number, order?: Uint32Array) {
-  // 【変更 0.1596】計算は rust/kernels の surface_diff (0.1595 までの TypeScript を写した。結果は同じ。500 万点で 1.09 → 0.58 秒)
-  const k = idx.kernel();
-  try { runChunk(k, pos, out, i0, i1, order, (qp, n, op) => k.surface_diff(qp, n, org[0], org[1], org[2], flip ? 1 : 0, op)); } catch (e) { idx.dropKernel(); throw e; }
+  // 【変更 0.11971】部品の口 (surface_diff・c2c・hg_diff) が無くなったので、1 点ずつ同じ式で (試験のため)
+  for (let q = i0; q < i1; q++) {
+    const i = order ? order[q] : q, x = pos[i * 3] + org[0], y = pos[i * 3 + 1] + org[1], z = flip ? idx.zAt(y, x) : idx.zAt(x, y);
+    out[i] = Number.isFinite(z) ? pos[i * 3 + 2] + org[2] - z : NO_DIFF;
+  }
 }
 /**
  * 面の三角形を点群と同じ「原点からの差」の座標にする (描くため)。flip なら (北, 東) を点群の (x, y) に。
@@ -469,6 +457,9 @@ export function cellOrder(pos: Float32Array, n: number, cell: number, swap = fal
 /** 点ごとの最も近い相手の点との距離 (上が正、i0 〜 i1 − 1)。maxDist より遠い点は NO_DIFF */
 /** 【変更 0.1501】order (cellOrder の並び) を渡すと、i0 〜 i1 − 1 は order の位置で、order[q] 番の点を計算する */
 export function c2cRange(pos: Float32Array, org: number[], ref: NearIndex, maxDist: number, out: Float32Array, i0: number, i1: number, order?: Uint32Array) {
-  const k = ref.kernel();
-  try { runChunk(k, pos, out, i0, i1, order, (qp, n, op) => k.c2c(qp, n, org[0], org[1], org[2], maxDist, op)); } catch (e) { ref.dropKernel(); throw e; }
+  // 【変更 0.11971】部品の口 (surface_diff・c2c・hg_diff) が無くなったので、1 点ずつ同じ式で (試験のため)
+  for (let q = i0; q < i1; q++) {
+    const i = order ? order[q] : q, d = ref.nearest(pos[i * 3] + org[0], pos[i * 3 + 1] + org[1], pos[i * 3 + 2] + org[2], maxDist);
+    out[i] = Number.isFinite(d) ? d : NO_DIFF;
+  }
 }

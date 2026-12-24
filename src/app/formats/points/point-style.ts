@@ -7,6 +7,8 @@
 //   ・陰影 (Eye-Dome Lighting) のシェーダ: 奥行きの差で点の縁を暗くし、形を読みやすくする (Potree・CloudCompare と同じ考え方を自前で書いた)
 // 画面の部品は読まない (formats/points/point-view が使う)。
 // =================================================================================================
+import { takeF64, withKernels } from '../../../common/kernels';   // 【追加 0.11971】
+import { withPts } from './point-kernels';
 
 /** ASPRS の分類の名前 (LAS 1.4 R15 の表 17)。無い番号は「分類 N」 */
 const CLASS_NAMES: Record<number, string> = {
@@ -24,15 +26,18 @@ const CLASS_RGB: Record<number, [number, number, number]> = {
 };
 export const classColor = (k: number): [number, number, number] => CLASS_RGB[k] || [153, 153, 179];   // 分類の番号の色 (決まっていなければ灰)
 
-/** 分類ごとの点の数 (256 個) */
-export function classCounts(cls: Uint8Array | null, n: number): Uint32Array {
-  const c = new Uint32Array(256);
-  if (!cls) { c[0] = n; return c; }
-  for (let i = 0; i < n; i++) c[cls[i]]++;
-  return c;
+/** 分類ごとの点の数 (256 個)。【変更 0.11971】数えは rust/kernels の pd_class_counts (0.11951 までの TypeScript は tests/unit/ref/points-11971/)。
+ *  key は点群の位置の並び (渡すと、分類を置いたままの部品を使い回す) */
+export function classCounts(cls: Uint8Array | null, n: number, key?: ArrayBufferView): Uint32Array {
+  if (!cls) { const c = new Uint32Array(256); c[0] = n; return c; }
+  return withPts(q => {
+    const c = q.hold(cls), out = q.put(new Uint32Array(256));
+    q.k.pd_class_counts(c, n, out);
+    return new Uint32Array(q.k.memory.buffer, out, 256).slice();
+  }, key);
 }
 
-/** 分類の色と表示の入り切りの表 (256 × RGBA)。A が 0 の分類は描かない */
+/** 分類の色と表示の入り切りの表 (256 × RGBA)。A が 0 の分類は描かない (断面図の点の色もこの表で引く。A は見ない) */
 export function classTable(hidden: ReadonlySet<number>): Uint8Array {
   const t = new Uint8Array(256 * 4);
   for (let k = 0; k < 256; k++) {
@@ -46,35 +51,19 @@ export function classTable(hidden: ReadonlySet<number>): Uint8Array {
  * 値の並び (stride ごとに off の位置) の、下から lo・上から hi の割合を除いた範囲。値の範囲 [min, max] を 4096 に分けて数えるので、
  * 返す値は升の幅 (範囲の 1/4096) の粗さ。値が無ければ null
  */
-export function percentileRange(v: ArrayLike<number>, n: number, stride: number, off: number, min: number, max: number, lo: number, hi: number): [number, number] | null {
-  if (!(n > 0) || !(max >= min)) return null;
-  if (max === min) return [min, max];
-  const B = 4096, h = new Uint32Array(B), k = B / (max - min);
-  let cnt = 0;
-  for (let i = 0; i < n; i++) {
-    const x = v[i * stride + off];
-    if (!(x === x)) continue;
-    let b = Math.floor((x - min) * k);
-    if (b < 0) b = 0; else if (b >= B) b = B - 1;
-    h[b]++; cnt++;
-  }
-  if (!cnt) return null;
-  const want = (f: number) => {   // 下から割合 f の点が入る区間を探す
-    const target = cnt * f;
-    let s = 0;
-    for (let b = 0; b < B; b++) { s += h[b]; if (s > target) return b; }
-    return B - 1;
-  };
-  const a = want(lo), b = want(1 - hi);
-  return [min + a / k, min + (b + 1) / k];
+export function percentileRange(v: Float32Array, n: number, stride: number, off: number, min: number, max: number, lo: number, hi: number, key?: ArrayBufferView): [number, number] | null {
+  // 【変更 0.11971】計算は rust/kernels の pd_percentile (断面図の合わせも同じもの。0.11951 までの TypeScript は tests/unit/ref/points-11971/)。key は classCounts と同じ
+  return withPts(q => {
+    if (!q.k.pd_percentile(q.hold(v), v.length, n, stride, off, min, max, lo, hi)) return null;
+    const r = takeF64(q.k);
+    return [r[0], r[1]];
+  }, key);
 }
 
-/** 色の段 (高さ) の色 (0〜1 → RGB 0〜255)。シェーダの ramp と同じ 5 色 */
-const RAMP: [number, number, number][] = [[0.17, 0.25, 0.75], [0.10, 0.70, 0.75], [0.45, 0.85, 0.30], [0.98, 0.85, 0.20], [0.90, 0.20, 0.15]];
-export function rampRgb(t: number): [number, number, number] {   // 0〜1 の値を色の帯の色 [R, G, B] にする
-  const x = Math.max(0, Math.min(1, t)) * 4, i = Math.min(3, Math.floor(x)), f = x - i, a = RAMP[i], b = RAMP[i + 1];
-  return [Math.round((a[0] + (b[0] - a[0]) * f) * 255), Math.round((a[1] + (b[1] - a[1]) * f) * 255), Math.round((a[2] + (b[2] - a[2]) * f) * 255)];
-}
+/** 部品の色 (下から R・G・B の 8 ビットずつ) を [R, G, B] に */
+export const unpackRgb = (c: number): [number, number, number] => [c & 255, c >> 8 & 255, c >> 16 & 255];
+/** 色の段 (高さ) の色 (0〜1 → RGB 0〜255)。シェーダの ramp と同じ 5 色。【変更 0.11971】計算は rust/kernels の pd_ramp (断面図の点の色と同じもの) */
+export const rampRgb = (t: number): [number, number, number] => unpackRgb(withKernels(k => k.pd_ramp(t)));
 
 /** 目盛りに使う切りのよい間隔 (範囲を 4〜8 に分ける) */
 export function niceTick(range: number): number {

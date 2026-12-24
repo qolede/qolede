@@ -3,7 +3,7 @@
 // R2 本文で探すの結果の見出しで、道筋からツリーのファイルを Map で引く。どちらも前の書き方と同じ結果になることを確かめる
 import { describe, expect, test } from 'vitest';
 import { xlsxCells, xlsxSharedStrings } from '../../src/common/office-diff';
-import { decodeXmlEntities } from '../../src/common/fulltext';
+import { decodeXmlEntities } from './ref/text-11973/small';
 import { unescapeX } from '../../src/common/ooxml-escape';
 import { AppState } from '../../src/app/base/app-state';
 import { FullText } from '../../src/app/delivery/fulltext-search';

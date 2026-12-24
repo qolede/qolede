@@ -11,8 +11,7 @@
 //   ・描いた画素は PNG にして、今までの写真の表示に渡す (拡大・印刷・比べるなどはそのまま)。EXIF の向きは PNG に入らないので、ここで回す。
 //   ・どこへも送らない。
 // =================================================================================================
-import { decodeJpeg } from '../../../common/jpeg-decode';
-import type { JpegImage } from '../../../common/jpeg-decode';
+import { decodeJpegRgba } from '../../../common/jpeg-decode';
 import { FormatError } from '../../../common/errors';
 import { ignored } from '../../../common/ignore';
 import { JPEG_FALLBACK_PIXELS, JPEG_SNIFF_BYTES } from '../../../common/limits';
@@ -53,28 +52,6 @@ export const jpegKindLabel = (k: JpegKind) => [k.arithmetic ? '算術符号' : '
 /** ブラウザが描けないかもしれない JPEG (算術符号・可逆・8 ビットでない) */
 export const needsCheck = (k: JpegKind | null) => !!k && (k.arithmetic || k.lossless || k.precision !== 8);
 
-/** 【追加 0.1503】8 ビットでない絵を、表示のために 0〜255 にする */
-export function to8bit(img: JpegImage): Uint8Array {
-  const { data, maxval } = img;
-  if (maxval === 255 && data instanceof Uint8Array) return data;
-  const out = new Uint8Array(data.length), half = maxval >> 1;
-  for (let i = 0; i < data.length; i++) out[i] = Math.floor((data[i] * 255 + half) / maxval);
-  return out;
-}
-
-/** 復号した画素 (1・3・4 成分の 8 ビット) を RGBA にする。4 成分は Adobe の反転 CMYK として 255 − 合わせた値で RGB に */
-export function jpegToRgba(d: Uint8Array, w: number, h: number, comps: number): Uint8ClampedArray {
-  const out = new Uint8ClampedArray(w * h * 4);
-  for (let i = 0, j = 0; i < w * h; i++, j += comps) {
-    let r, g, bl;
-    if (comps === 1) r = g = bl = d[j];
-    else if (comps === 3) { r = d[j]; g = d[j + 1]; bl = d[j + 2]; }
-    else { const k = d[j + 3]; r = (d[j] * k) / 255; g = (d[j + 1] * k) / 255; bl = (d[j + 2] * k) / 255; }
-    out[4 * i] = r; out[4 * i + 1] = g; out[4 * i + 2] = bl; out[4 * i + 3] = 255;
-  }
-  return out;
-}
-
 export const JpegFallback = {
   /** 先頭を読んで作りを見る */
   async kindOf(file: Blob): Promise<JpegKind | null> {
@@ -94,13 +71,11 @@ export const JpegFallback = {
     if (k.width * k.height > JPEG_FALLBACK_PIXELS) throw new FormatError('画像が大きすぎます (' + k.width + '×' + k.height + ')。');
     const data = new Uint8Array(await file.arrayBuffer());
     if (opts.stale && opts.stale()) throw Object.assign(new Error('中止しました'), { name: 'AbortError' });
-    const img = decodeJpeg(data, JPEG_FALLBACK_PIXELS);   // 【変更 0.1503】TypeScript の復号 (読めないときは FormatError)
-    const w = img.width, h = img.height;
-    const rgba = jpegToRgba(to8bit(img), w, h, img.components);
+    const { width: w, height: h, data: rgba } = decodeJpegRgba(data, JPEG_FALLBACK_PIXELS);   // 【変更 0.11971】色の換算も部品 (0.11951 までの to8bit・jpegToRgba は tests/unit/ref/tiff-11971/)。読めないときは FormatError
     // EXIF の向き (PNG には入らないので、ここで回す)
     const o = k.orientation, swap = o >= 5 && o <= 8;
     const src = new OffscreenCanvas(w, h);
-    src.getContext('2d')!.putImageData(new ImageData(rgba as Uint8ClampedArray<ArrayBuffer>, w, h), 0, 0);
+    src.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.length), w, h), 0, 0);
     const c = new OffscreenCanvas(swap ? h : w, swap ? w : h), x = c.getContext('2d')!;
     const T: Record<number, [number, number, number, number, number, number]> = {
       2: [-1, 0, 0, 1, w, 0], 3: [-1, 0, 0, -1, w, h], 4: [1, 0, 0, -1, 0, h],

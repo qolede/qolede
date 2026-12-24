@@ -281,7 +281,7 @@ unsafe fn hg_znear(x: f64, y: f64) -> f64 {
     if k != 0.0 { s / k } else { f64::NAN }
 }
 /// 升の中心の高さを 4 つ使って滑らかに (双一次) 引く。4 つ揃わなければ znear
-unsafe fn hg_zsmooth(x: f64, y: f64) -> f64 {
+pub(crate) unsafe fn hg_zsmooth(x: f64, y: f64) -> f64 {
     let g = &*std::ptr::addr_of!(HG);
     let fx = x / g.cell - g.i0 - 0.5; let fy = y / g.cell - g.j0 - 0.5;
     let i = fx.floor(); let j = fy.floor(); let t = fx - i; let u = fy - j;
@@ -296,16 +296,6 @@ unsafe fn hg_zsmooth(x: f64, y: f64) -> f64 {
 /// 1 点の高さ。mode 0 = 升の平均・1 = 周りも使う・2 = 滑らか
 #[no_mangle]
 pub unsafe extern "C" fn hg_z(x: f64, y: f64, mode: i32) -> f64 { match mode { 0 => hg_zat(x, y), 1 => hg_znear(x, y), _ => hg_zsmooth(x, y) } }
-/// cloudDiffRange: 点ごとに「点の高さ − 相手の升の高さ (滑らか)」。相手の無い点は NO_DIFF (f32)
-#[no_mangle]
-pub unsafe extern "C" fn hg_diff(q: *const f32, n: usize, o0: f64, o1: f64, o2: f64, out: *mut f32) {
-    let q = f32s(q, n * 3);
-    for i in 0..n {
-        let z = hg_zsmooth(q[i * 3] as f64 + o0, q[i * 3 + 1] as f64 + o1);
-        *out.add(i) = if z.is_finite() { (q[i * 3 + 2] as f64 + o2 - z) as f32 } else { 3e38f64 as f32 };
-    }
-}
-
 /// volumeBetween: 点ごとの差を平面の升ごとに平均し、盛土・切土の量。F64 = [cell, 升の数, 面積, 盛土, 切土, 盛土の面積, 切土の面積]
 #[no_mangle]
 pub unsafe extern "C" fn volume_between(pos: *const f32, n: usize, o0: f64, o1: f64, cell: f64, shown: *const u8, diff: *const f32, max_cells: f64) {

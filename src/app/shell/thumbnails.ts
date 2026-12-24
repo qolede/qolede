@@ -24,6 +24,7 @@ import { Jpx } from '../formats/image/jpx';   // 【追加 0.606】   // 【変�
 import { JxlJxr } from '../formats/image/jxl-jxr';   // 【追加 0.736】
 import { ImageEntry } from '../formats/image/image-entry';   // 【追加 0.802】
 import { Gallery } from './gallery';
+import { takeResult, withKernels } from '../../common/kernels';   // 【追加 0.11972】
 import { LandXmlDraw } from '../formats/landxml/landxml-draw';   // 【追加 0.681】LandXML の縮小画像
 import type { FileRec, ThumbTask } from '../base/file-rec';
 import { ThumbExtra } from './thumb-extra';   // 【追加 0.2241】縮小画像の無かった形式
@@ -608,30 +609,13 @@ export const CadEarlyThumb = {
   forget(file: Blob) { CadEarlyThumb._read.delete(file); },   // 覚えた結果を捨てる
   is(file: { name: string }) { return hasEmbeddedThumb(file.name); },   // 縮小画像の入る形式か
   /** 縮小画像を size × size の白い四角の真ん中に、縦横の比を保って置いた画素 (双線形で拡げる・縮める) */
+  // 【変更 0.11972】計算は rust/kernels の view_calc.rs の px_fit (0.11971 までの TypeScript は tests/unit/ref/view-11972/view.ts)
   fit(t: { width: number; height: number; rgba: Uint8ClampedArray }, size: number): ImageData {
-    const out = new ImageData(size, size), d = out.data;
-    d.fill(255);
-    const k = Math.min(size / t.width, size / t.height), w = Math.max(1, Math.round(t.width * k)), h = Math.max(1, Math.round(t.height * k));
-    const ox = (size - w) >> 1, oy = (size - h) >> 1, sw = t.width, sh = t.height, s = t.rgba;
-    // 【変更 0.2181】横の位置・重みは列ごとに 1 回だけ求める (0.2161 までは行ごとに同じ計算をしていた。DynaCAD 538 件の一覧で 0.17 秒)。
-    //   1 画素ごとの式と順は同じなので、出る画素も同じ
-    const X0 = new Int32Array(w), X1 = new Int32Array(w), WX = new Float64Array(w);
-    for (let x = 0; x < w; x++) {
-      const fx = Math.min(sw - 1, Math.max(0, (x + 0.5) / k - 0.5)), x0 = Math.floor(fx);
-      X0[x] = x0 * 4; X1[x] = Math.min(sw - 1, x0 + 1) * 4; WX[x] = fx - x0;
-    }
-    for (let y = 0; y < h; y++) {
-      const fy = Math.min(sh - 1, Math.max(0, (y + 0.5) / k - 0.5)), y0 = Math.floor(fy), y1 = Math.min(sh - 1, y0 + 1), wy = fy - y0;
-      const r0 = y0 * sw * 4, r1 = y1 * sw * 4;
-      let o = ((oy + y) * size + ox) * 4;
-      for (let x = 0; x < w; x++, o += 4) {
-        const wx = WX[x], a = r0 + X0[x], b = r0 + X1[x], c = r1 + X0[x], e = r1 + X1[x];
-        d[o] = (s[a] * (1 - wx) + s[b] * wx) * (1 - wy) + (s[c] * (1 - wx) + s[e] * wx) * wy;
-        d[o + 1] = (s[a + 1] * (1 - wx) + s[b + 1] * wx) * (1 - wy) + (s[c + 1] * (1 - wx) + s[e + 1] * wx) * wy;
-        d[o + 2] = (s[a + 2] * (1 - wx) + s[b + 2] * wx) * (1 - wy) + (s[c + 2] * (1 - wx) + s[e + 2] * wx) * wy;
-      }
-    }
-    return out;
+    const px = withKernels((k, put) => {
+      k.px_fit(put(new Uint8Array(t.rgba.buffer, t.rgba.byteOffset, t.rgba.length)).ptr, t.width, t.height, size);
+      return takeResult(k);
+    });
+    return new ImageData(new Uint8ClampedArray(px.buffer as ArrayBuffer), size, size);
   },
   /** 描けたら true。描く前に、図面からの縮小画像を作り始めていたら (__cadRuns が変わった) 描かない */
   async draw(file: Blob, canvas: ThumbCanvas, size: number, stale?: () => boolean, runs = canvas.__cadRuns || 0): Promise<boolean> {

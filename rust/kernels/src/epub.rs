@@ -18,15 +18,15 @@ const NS_XML: &[u8] = b"http://www.w3.org/XML/1998/namespace";
 const NS_XMLNS: &[u8] = b"http://www.w3.org/2000/xmlns/";
 
 /// 読みの結果を受け取る側
-trait Sink {
+pub(crate) trait Sink {
     /// 要素の始まり。qname は書かれたままの名前、ns は名前空間 (無ければ None)、attrs は (名前, 名前空間, 値)
     fn start(&mut self, qname: &[u8], ns: Option<&[u8]>, attrs: &[(Vec<u8>, Option<Vec<u8>>, Vec<u8>)]);
     fn end(&mut self, qname: &[u8]);   // 要素の終わり
     fn text(&mut self, t: &[u8]);   // 文字
 }
 
-struct Bail;
-type R<T> = Result<T, Bail>;
+pub(crate) struct Bail;
+pub(crate) type R<T> = Result<T, Bail>;
 
 struct Parser<'a> {
     s: &'a [u8],
@@ -358,7 +358,7 @@ impl<'a> Parser<'a> {
 }
 
 /// 整形式の XML を読み、sink に渡す。読まないものは Err
-fn parse(src: &[u8], sink: &mut dyn Sink) -> R<()> {
+pub(crate) fn parse(src: &[u8], sink: &mut dyn Sink) -> R<()> {
     let s = normalize(src)?;
     let mut ps = Parser { s: &s, p: 0, sink, scopes: Vec::new(), marks: Vec::new(), open: Vec::new(), tbuf: Vec::new() };
     if ps.starts(b"<?xml") && ps.s.len() > 5 && is_ws(ps.s[5]) { ps.xml_decl()?; }
