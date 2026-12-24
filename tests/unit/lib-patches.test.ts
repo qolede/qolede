@@ -167,8 +167,7 @@ describe('台帳の外で書き換えない', () => {
       "ifc-reserve.ts from '../../../vendor/ios/ios.schema-ifc4.br.b64.txt?pack'",
       "ifc-reserve.ts from '../../../vendor/ios/ios.schema-ifc4x3_add2.br.b64.txt?pack'",
       "ifc-reserve.ts from '../../../vendor/ios/ios.wasm.br.b64.txt?pack'",
-      "jpx-reduce.ts from '../../../vendor/oj/oj.glue.br.b64.txt?pack'",   // 【追加 0.1123】OpenJPEG (大きな JPEG 2000 を縮めて復号。末尾に export default を足すだけ)
-      "jpx-reduce.ts from '../../../vendor/oj/oj.wasm.br.b64.txt?pack'",
+      "jpx-reduce.ts from '../../../vendor/jpx/jpx.wasm.br.b64.txt?pack'",   // 【追加 0.12071】rust/jpx (rusty_jpx) の wasm (書き換えない)
       "jxl-jxr.ts from '../../../vendor/jxl/jxl.wasm.br.b64.txt?pack'",   // 【追加 0.736】【変更 0.1018】rust/jxl (jxl-oxide) の wasm だけになった
       "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.glue.br.b64.txt?pack'",
       "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.wasm.br.b64.txt?pack'",

@@ -36,8 +36,7 @@ const SOURCES: [string, string][] = [
   ['app/formats/ifc/ifc-geom.ts', 'bundled(webIfcGlueModule(parts.glue))'],   // 【変更 0.3981】本体が展開した文字 (Worker でも動く)
   ['app/formats/ifc/ifc-geom.ts', 'bundled(webIfcGeokernelModule(src))'],   // 【追加 0.1112】予備の形の計算部品 geokernel
   ['app/formats/image/jxl-jxr.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.736】JPEG XR の接続部
-  ['app/formats/image/jpx-reduce.ts', 'bundled(new TextDecoder().decode(g))'],
-  // 【追加 0.1123】OpenJPEG の接続部 (末尾に export default を足しただけ)。【削除 0.10012】Draco の接続部 (rust/draco の wasm だけになった)
+  // 【削除 0.12071】jpx-reduce.ts の OpenJPEG の接続部 (rust/jpx の wasm だけになった)。【削除 0.10012】Draco の接続部 (rust/draco の wasm だけになった)
   // 【削除 0.10771】app/formats/media/ts-remux.ts の @mediabunny/ac3 (FFmpeg の部品に替えた)
   // 【削除 0.10772】app/formats/media/mediabunny.ts (mediabunny を外し、MP4 のまとめは FFmpeg の部品に替えた)
   ['app/formats/office/doc-fallback.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.1085】@file-viewer/doc

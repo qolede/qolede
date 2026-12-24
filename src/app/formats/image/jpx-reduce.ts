@@ -3,44 +3,60 @@
 //
 // JPEG 2000 はウェーブレットの段ごとに、1/2・1/4・1/8… の大きさの画像を持っている。PDFium の復号は常に元の大きさで
 // 復号してから縮めるので、1.2 億画素を超えるもの (オルソ画像など) は断り、6 千万画素を超えるものは重かった。
-// OpenJPEG の「縮めた解像度で復号する」(reduce) を使えば、画面に要る大きさだけを復号できる。
-//   ・部品: OpenJPEG を WASM にした @cornerstonejs/codec-openjpeg 1.3.6 の復号の版 (約 100 KB の gzip)。開いたときに初めて展開する。
+// 「縮めた解像度で復号する」(reduce) ができる復号器を使えば、画面に要る大きさだけを復号できる。
+//   ・【変更 0.12071】部品: rusty_jpx (Apache-2.0、純 Rust) を組んだ rust/jpx。開いたときに初めて展開する。0.14600 までは OpenJPEG を WASM に
+//     した @cornerstonejs/codec-openjpeg 1.3.6 で、成分が 2・4 (透明つき・CMYK) のものは復号に失敗していた。
 //   ・使うのは、縮める必要があり (元が JPX_VIEW_PIXELS を超える、または縮小画像)、ふつうの作り (色の表 pclr・成分の間引き・
 //     段の無いもの以外) のときだけ。ほかは今までどおり PDFium で描く。
 //   ・成分は 1 = 灰色、2 = 灰色 + 透明、3 = RGB (sYCC なら RGB に直す)、4 = RGB + 透明 (CMYK なら素朴に RGB に)。
 //     8 ビットを超えるもの・符号付きは 8 ビットに直す。透明は白地に重ねる (PDFium の描き方と同じ)。
 // =================================================================================================
-import ojGlueGz from '../../../vendor/oj/oj.glue.br.b64.txt?pack';
-import ojWasmGz from '../../../vendor/oj/oj.wasm.br.b64.txt?pack';
-import { bundled, bundledDataUrl, importBundled, startEmscripten } from '../../../common/bundled-code';
-import { FormatError } from '../../../common/errors';
-import { ignored } from '../../../common/ignore';
+import jpxWasm from '../../../vendor/jpx/jpx.wasm.br.b64.txt?pack';
+import { FormatError, UserError } from '../../../common/errors';
 import type { JpxInfo } from './jpx';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 import { takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.10717】
+import { JPX_PIXELS } from '../../../common/limits';
 
-interface OjDecoder {   // OpenJPEG の復号器のうち使う口
-  getEncodedBuffer(n: number): Uint8Array;
-  decodeSubResolution(level: number, layer: number): void;
-  getDecodedBuffer(): Uint8Array;
-  delete(): void;
+interface JpxExports {
+  memory: WebAssembly.Memory;
+  alloc(n: number): number;
+  decode(n: number, level: number, maxSamples: number): number;
+  out_ptr(): number; out_len(): number;
+  width(): number; height(): number; components(): number;
 }
-interface OjMod { J2KDecoder: new () => OjDecoder }   // OpenJPEG の接続部のうち使う口
 
-const unpack = unpackGzipBase64;   // 【変更 0.1562】common/base64 の 1 つを使う (0.1561 まではここに同じ 1 行を持っていた)
-let modPromise: Promise<OjMod> | null = null;
-async function start(): Promise<OjMod> {   // JPEG 2000 の部品 (OpenJPEG) を起こす
-  const [g, bin] = await Promise.all([unpack(await ojGlueGz()), unpack(await ojWasmGz())]);
-  const m = await importBundled(bundledDataUrl(bundled(new TextDecoder().decode(g))));
-  return startEmscripten(m.default as (o: object) => Promise<OjMod>, bin, {   // 【変更 0.1151】起こせないときは失敗にする
-    locateFile: (p: string) => p,
-    print: (s: string) => ignored('部品の知らせ (タイルごとの [INFO]) は出さない', s),
-    printErr: (s: string) => ignored('部品の知らせは出さない (失敗は例外で見る)', s),
-  });
+let modPromise: Promise<WebAssembly.Module> | null = null;
+function jpxModule(): Promise<WebAssembly.Module> {   // JPEG 2000 の部品 (rusty_jpx) を組み立てたもの (1 度だけ。失敗したら次に組み立て直す)
+  if (!modPromise) {
+    modPromise = (async () => WebAssembly.compile(await unpackGzipBase64(await jpxWasm())))();
+    modPromise.catch(() => { modPromise = null; });
+  }
+  return modPromise;
 }
-function mod() { if (!modPromise) { modPromise = start(); modPromise.catch(() => { modPromise = null; }); } return modPromise; }   // JPEG 2000 の部品 (初めてのときだけ起こす。失敗したら次に起こし直す)
 
-/** 段 level で復号したときの大きさ (OpenJPEG と同じく切り上げ。画像の原点は 0 として扱う) */
+const broken = 'JPEG 2000 を読めませんでした (壊れているか、対応していない作りです)。';
+
+/** 【追加 0.12071】コードストリーム cs を段 level で復号する。data は画素ごとに成分を並べた形 (8 ビット以下は 1 バイト、それより上は 2 バイトの LE)。
+ *  部品は 1 枚ごとに起こして捨てる (WebAssembly のメモリーは縮まないので) */
+export async function decodeReduced(cs: Uint8Array, level: number): Promise<{ data: Uint8Array; width: number; height: number; components: number }> {
+  const k = (await WebAssembly.instantiate(await jpxModule(), {})).exports as unknown as JpxExports;
+  let st: number;
+  try {
+    const p = k.alloc(cs.length) >>> 0;
+    if (!p && cs.length) throw new UserError('メモリが足りません');
+    new Uint8Array(k.memory.buffer, p, cs.length).set(cs);
+    st = k.decode(cs.length, level, JPX_PIXELS * 4);
+  } catch (e) {
+    if (e instanceof UserError) throw e;
+    throw new FormatError(broken, { cause: e });   // 部品の中で止まった (trap)。メモリーが取れないときもここに来る
+  }
+  if (st === 3) throw new UserError('画像が大きすぎて表示できません (メモリが足りません)。');
+  if (st !== 0) throw new FormatError(broken);
+  return { data: new Uint8Array(k.memory.buffer, k.out_ptr() >>> 0, k.out_len() >>> 0), width: k.width(), height: k.height(), components: k.components() };
+}
+
+/** 段 level で復号したときの大きさ (復号器と同じく切り上げ。画像の原点は 0 として扱う) */
 export const sizeAt = (w: number, h: number, level: number) => ({ width: Math.ceil(w / 2 ** level), height: Math.ceil(h / 2 ** level) });
 
 /** この JPEG 2000 を縮めた解像度で復号できる作りか */
@@ -64,19 +80,12 @@ export function jpxToRgba(d: Uint8Array, w: number, h: number, comps: number, bi
 }
 
 export const JpxReduce = {
-  /** 段 level で復号して RGBA にする。u8 はファイル全体 (jp2 なら中のコードストリームだけを部品に渡す) */
+  /** 段 level で復号して RGBA にする。u8 はファイル全体 (jp2 なら中のコードストリームだけを部品に渡す)。
+   *  大きさは部品が返したものを使う (画像の原点が 0 でないと sizeAt と 1 画素違うことがある) */
   async decode(u8: Uint8Array, info: JpxInfo, level: number): Promise<{ rgba: Uint8ClampedArray; width: number; height: number }> {
-    const M = await mod();
-    const cs = u8.subarray(info.codestream);
-    const { width, height } = sizeAt(info.width, info.height, level);
-    const dec = new M.J2KDecoder();
-    try {
-      dec.getEncodedBuffer(cs.length).set(cs);
-      try { dec.decodeSubResolution(level, 0); } catch (e) { throw new FormatError('JPEG 2000 を読めませんでした (壊れているか、対応していない作りです)。', { cause: e }); }
-      const d = dec.getDecodedBuffer();
-      const need = width * height * info.components * (info.bits > 8 ? 2 : 1);
-      if (d.length < need) throw new FormatError('JPEG 2000 を読めませんでした (復号した大きさが合いません)。');
-      return { rgba: jpxToRgba(d, width, height, info.components, info.bits, info.signed, info.enumcs), width, height };
-    } finally { dec.delete(); }
+    const { data, width, height, components } = await decodeReduced(u8.subarray(info.codestream), level);
+    if (components !== info.components || data.length !== width * height * components * (info.bits > 8 ? 2 : 1))
+      throw new FormatError('JPEG 2000 を読めませんでした (復号した大きさが合いません)。');
+    return { rgba: jpxToRgba(data, width, height, components, info.bits, info.signed, info.enumcs), width, height };
   },
 };
