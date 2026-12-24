@@ -31,8 +31,8 @@ export interface JtdxFeed { kind: number; value: number; raw?: number[]; wrap?: 
 export interface JtdxRule { style: number; a: number; b: number; dist: number; }
 export interface JtdxRuleKind { up: number; down: number; mid: number; below: number; nextMid: number; nextBelow: number; bUp: number; bDown: number;
   cUp?: string | null; cDown?: string | null; cMid?: string | null; cBelow?: string | null; cNextMid?: string | null; cNextBelow?: string | null; cBUp?: string | null; cBDown?: string | null; }   // 【変更 0.1021】c…: 罫線の色 (#rrggbb、null は自動 = 黒)
-/** 罫線の行が引く線 (格子の単位) */
-export interface JtdxRowLines { verticals: [number, boolean, boolean, number, number, (string | null)?, (string | null)?][]; below: [number, number, number, (string | null)?][]; middle: [number, number, number, (string | null)?][]; }   // 【変更 0.1021】終わりに色
+/** 罫線の行が引く線 (格子の単位)。【追加 0.11961】join: 縦線を次の行まで 1 px 長く引く (古い一太郎の、1 行ずつの罫線の字。行の高さの端数で切れて見えるのを防ぐ) */
+export interface JtdxRowLines { verticals: [number, boolean, boolean, number, number, (string | null)?, (string | null)?][]; below: [number, number, number, (string | null)?][]; middle: [number, number, number, (string | null)?][]; join?: boolean; }   // 【変更 0.1021】終わりに色
 export interface JtdxCell { left: number; right: number; paragraphs: JtdxPara[]; shade?: string | null; align?: string | null; up?: boolean; rows?: number; }   // 【変更 0.1026】up: 上の行のセルの続き (縦の結合)、rows: 結合した物理行の数 (先頭のセルだけ、2 以上)   // 【変更 0.1021】shade: 網掛けの色、align: セルの文字揃え (段落の揃えより先)
 export interface JtdxRow { cells: JtdxCell[]; x0: number; rules: JtdxRule[]; width?: number; feed: JtdxFeed | null; ruled: boolean; lines: JtdxRowLines | null; }
 /** 本文の並びの 1 つ。type が 'paragraph' なら段落 (runs など)、'table' なら表 (width・rows)。【変更 0.383】2 通りの型に分けた */

@@ -19,7 +19,7 @@ const FOREIGN: Foreign[] = [
   { exts: ['vsw'], name: 'Microsoft Visio のワークスペース (開いていた図面と窓の並びの記録。図面そのものは入っていない)', open: '同じフォルダーの図面 (.vsd・.vsdx) を開いてください。' },
   { exts: ['mpd'], name: 'Microsoft Project のデータベース', open: 'Microsoft Project で開いてください。Project で .mpp (2010 以降の形式) か XML で保存し直すと、このビューワでも表示できます。' },
   { exts: ['mpw'], name: 'Microsoft Project のワークスペース (開いていた計画の一覧。計画そのものは入っていない)', open: '同じフォルダーの計画 (.mpp) を開いてください。' },
-  { exts: ['ldb', 'laccdb'], name: 'Microsoft Access のロック ファイル (データベースを開いている人の記録。データは入っていない)', open: 'データは同じ名前の .mdb・.accdb にあります。そちらを開いてください。' },
+  { exts: ['ldb', 'laccdb'], name: 'Microsoft Access のロック ファイル (データベースを開いている人の記録。データは入っていない)', open: 'データは同じ名前の .mdb・.accdb にあります。そちらを開いてください (.ctl が同じフォルダーにあれば、用紙の設定に使います)。' },
   { exts: ['mdw'], name: 'Microsoft Access のワークグループ情報ファイル (利用者とパスワードの記録。データは入っていない)', open: 'データは .mdb にあります。そちらを開いてください。' },
   { exts: ['adp', 'ade'], name: 'Microsoft Access のプロジェクト (SQL Server に繋ぐ画面のファイル。データは入っていない)', open: 'データは SQL Server にあります。Access 2010 以前で開いてください。' },
   { exts: ['accdt'], name: 'Microsoft Access のテンプレート', open: 'Microsoft Access で開き、データベース (.accdb) を作ってから開いてください。' },
