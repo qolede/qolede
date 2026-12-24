@@ -208,6 +208,7 @@ mod file_lists;   // 【追加 0.11946】成果品の目録・左ツリーの並
 mod paper_pick;   // 【追加 0.11946】用紙・図枠の選び方、旧 Word の表の列そろえ
 mod sxf_check;   // 【追加 0.11945】SXF の図面確認 (src/cad-engine/sxf-check.ts から)
 mod file_head;   // 【追加 0.10994】ファイルの属性の欄の頭の読み (src/app/shell/file-info.ts から)
+mod taro_fig;   // 【追加 0.12001】古い一太郎に貼った花子の図
 mod taro_old;   // 【追加 0.11921】一太郎 Ver.4〜6 の文書の本文の文字と用紙
 mod lotus;   // 【追加 0.11921】Lotus 1-2-3 のワークシート
 mod jhd;   // 【追加 0.11981】花子の図面 (.jhd)

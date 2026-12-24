@@ -2,7 +2,7 @@
 // 作者の依頼 (2026-12-24)「この順で始めてください」。作り手から仕様は公開されていない。
 //   出どころ: Namazu 2.0.21 の filter/taro56.pl (GPL v2 以降。本文の位置と制御の並びの長さ) を手がかりに、文書そのものを見て分かったこと。
 // 【変更 0.11961】作者が持っている 400 個近い実物で確かめて書き直した。0.11921 は Ver.4 をどれも読めず、Ver.5・6 は余分な文字が混じり、表の罫線を
-//   捨てていた。文字は大きさ・横倍・縦倍・半角・下線だけを読む (太字・書体・画像はまだ読まない)。
+//   捨てていた。文字は大きさ・横倍・縦倍・半角・下線だけを読む (太字・書体はまだ読まない。貼った花子の図は taro_fig.rs)。
 //
 // ■ 入れ物 (リトルエンディアン)
 //   +0x00 "DOC\0"、+0x12 u16 版の印 (1 = Ver.4、2 = Ver.5、3 = Ver.6)、+0x40 表題 (Shift_JIS、64 バイト)、+0xe2 u16 目録の位置、
@@ -27,7 +27,7 @@
 //   (先頭 "v02.00"・"V03.01"。+0x16 から 高さ・幅 (0.1 mm)、+0x20 から 左・右・上・下の余白、半角の字数、行数、+0x40 表題)
 use std::collections::HashMap;
 use crate::jsutil::{sjis_decode, Json};
-use crate::{bytes, set_result};
+use crate::{bytes, set_result, taro_fig};
 
 const PARAS: usize = 200_000;   // 段落の数の上限 (壊れたファイルで物を作りすぎない)
 const SECTIONS: usize = 64;     // 目録の項目の数の上限
@@ -145,8 +145,17 @@ impl Line { fn any(&self) -> bool { !self.marks.is_empty() || !self.cells.is_emp
 /// 本文を段落と行に組み立てる物。run は見た目の同じ続き (Shift_JIS)、now・next は続きの見た目と次の 1 字の見た目、base は標準の大きさ、
 /// above は上の行の罫線の桁 (大きさの違う字のある欄の幅を合わせるのに使う)
 #[derive(Default)]
-struct Build { out: Vec<Para>, text: Rich, open: bool, run: Vec<u8>, seg: Rich, now: Look, next: Look, base: usize, line: Line, col: f64, from: usize, pb: bool, above: Vec<usize>, odd: bool }
+struct Build { out: Vec<Para>, text: Rich, open: bool, run: Vec<u8>, seg: Rich, now: Look, next: Look, base: usize, line: Line, col: f64, from: usize, pb: bool, above: Vec<usize>, odd: bool,
+    spots: Vec<usize> }   // 【追加 0.12001】spots: 図を置く本文の位置 (小さい順)
 impl Build {
+    /// 【追加 0.12001】本文の位置 i までの図の目印を置く。目印は U+F0000 + 図の順の 1 字 (Shift_JIS からは出てこない字)
+    fn spot(&mut self, i: usize, put: &mut usize) {
+        while self.spots.get(*put).is_some_and(|&s| s <= i) {
+            self.turn();
+            if let Some(c) = char::from_u32(0xF0000 + *put as u32) { self.seg.add(&c.to_string(), self.now); }
+            *put += 1;
+        }
+    }
     fn turn(&mut self) { let t = sjis_decode(&self.run); self.run.clear(); self.seg.add(&t, self.now); }   // 続きを見た目つきで溜める
     fn put(&mut self, s: &[u8], wide: usize) {   // 文字を足す (wide: 半角の桁数)
         let k = std::mem::take(&mut self.next);
@@ -278,6 +287,19 @@ impl Build {
     }
 }
 
+/// 【追加 0.12001】貼った花子の図の控え
+fn old_figures(b: &[u8], ver: usize) -> Vec<taro_fig::Figure> {
+    let (dir, max, base, unit) = (u16_at(b, 0xe2), u16_at(b, 0xe4), u16_at(b, 0xe6), u16_at(b, 0xe8));
+    if dir < 0x100 || base == 0 || unit < 32 { return Vec::new(); }
+    let mut heads = Vec::new();
+    for i in 0..max.min(SECTIONS) {
+        let Some(h) = b.get(dir + i * 64..dir + i * 64 + 64) else { break };
+        if h[..4] == [0xFF; 4] { break; }
+        heads.push(if ver == 3 { u32_at(h, 8) } else { u16_at(h, 8) });
+    }
+    taro_fig::figures(b, base, unit, &block_table(b, ver, base, unit), &heads)
+}
+
 /// Ver.4〜6 の本文の区画を段落に分ける
 fn paragraphs(b: &[u8], ver: usize, depth: usize, out: &mut Build) {
     paragraphs_in(b, ver, depth, out);
@@ -285,9 +307,10 @@ fn paragraphs(b: &[u8], ver: usize, depth: usize, out: &mut Build) {
 }
 /// paragraphs の本体。行の途中の欄にも使うので、終わりで段落を閉じない
 fn paragraphs_in(b: &[u8], ver: usize, depth: usize, out: &mut Build) {
-    let mut i = 0;
+    let (mut i, mut put) = (0, 0);
     let at = |i: usize| b.get(i).copied().unwrap_or(0);
     while i < b.len() && out.out.len() < PARAS {
+        if depth == 0 { out.spot(i, &mut put); }
         let (c, d) = (at(i), at(i + 1));
         let n = out.char(c, d);
         if n > 0 { i += n; continue; }
@@ -527,12 +550,14 @@ fn put_line(j: &mut Json, pb: bool, l: &Line) {
 
 /// 古い一太郎の文書を読む。mode 0 = 「DOC\0」の文書 (Ver.4〜6)、1 = それ以外 (Ver.2・3。読めなければ文字を拾う)。q は Ver.2・3 の用紙の設定 (.ctl。無ければ長さ 0)。
 /// 結果 (JSON): { ver, title, salvaged, page: [幅, 高さ, 左, 右, 上, 下, 半角の字数, 行数, 文字の大きさ (長さは mm、大きさは pt)] か null,
+///   pics: 【追加 0.12001】貼った図 [[置き場所の番号 (本文の目印 U+F0000 + 番号。無ければ -1), 0 左・1 右・2 中央, 枠の幅, 高さ, 図の幅, 高さ (mm), SVG, 図の文字]]、
 ///   paras: [文字 (折り返しは \n。飾りがあれば [[文字, 大きさ pt か 0, 1 半角・2 横倍・32 縦倍, 下線]]) か { b: 改ページの後, t: 同じ } か { b, cells, v, m, u, w } (罫線のある行)] }。
 /// 0 = 読めた、1 = この形ではない、2 = 本文を元に戻せない (Ver.4)
 #[no_mangle]
 pub unsafe extern "C" fn taro_old(p: *const u8, n: usize, q: *const u8, m: usize, mode: u32) -> i32 {
     let b = bytes(p, n);
     let (mut paras, mut page, mut ver, mut name, mut salvaged) = (Vec::new(), None, 0, String::new(), false);
+    let (mut pics, mut spots) = (Vec::new(), Vec::new());
     if mode == 1 {
         if m > 0 { (page, name) = page_ctl(bytes(q, m)); }
         match plain(b) {
@@ -547,7 +572,13 @@ pub unsafe extern "C" fn taro_old(p: *const u8, n: usize, q: *const u8, m: usize
         name = title(&b[0x40..0x80]);
         let secs = sections(b, ver);
         if let Some(s) = secs.iter().find(|s| s.kind == 0) { page = if ver == 1 { page_v4(&s.data) } else { page_v56(&s.data) }; }
-        let mut build = Build { base: page.as_ref().map_or(0, |p| p.size), ..Build::default() };
+        if ver > 1 {   // 【追加 0.12001】貼った花子の図
+            pics = old_figures(b, ver);
+            let of = |kind: usize| secs.iter().find(|s| s.kind == kind).map_or(&[][..], |s| &s.data);
+            if !pics.is_empty() { spots = taro_fig::places(of(21), of(14)); }
+            spots.retain(|p| p.fig < pics.len());
+        }
+        let mut build = Build { spots: spots.iter().map(|p| p.at).collect(), base: page.as_ref().map_or(0, |p| p.size), ..Build::default() };
         let (mut found, mut locked) = (false, false);
         for s in secs.iter().filter(|s| s.kind == 2) {
             if ver == 1 {
@@ -573,7 +604,15 @@ pub unsafe extern "C" fn taro_old(p: *const u8, n: usize, q: *const u8, m: usize
             j.sep().num(p.chars as f64).sep().num(p.lines as f64).sep().num((size / 40.0 * 72.0 / 25.4 * 2.0).round() / 2.0).raw("]");
         }
     }
-    j.k("paras").raw("[");
+    j.k("pics").raw("[");
+    let mut put = |at: f64, side: usize, w: usize, h: usize, f: &taro_fig::Figure| {
+        j.sep().raw("[").num(at).sep().num(side as f64);
+        for v in [w, h, f.w, f.h] { j.sep().num(v as f64 / 40.0); }
+        j.sep().str(&f.svg).sep().str(&f.text).raw("]");
+    };
+    for (i, p) in spots.iter().enumerate() { put(i as f64, p.side, p.w, p.h, &pics[p.fig]); }
+    for (i, f) in pics.iter().enumerate() { if !spots.iter().any(|p| p.fig == i) { put(-1.0, 0, f.w, f.h, f); } }   // 置き場所の分からない図
+    j.raw("]").k("paras").raw("[");
     for p in &paras {
         j.sep();
         match p {

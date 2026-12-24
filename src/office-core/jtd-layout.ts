@@ -10,7 +10,7 @@ const maxOf = (xs: number[], init: number) => { let m = Math.max(init, 1); for (
 export interface JtdModel {
   blocks: JtdBlock[]; boxes: JtdBox[]; images: JtdImage[]; vectors: JtdVector[];
   snapTexts?: { n: number; texts: { s: string; font: string | null }[] }[]; warnings: string[]; stats: any;   // snapTexts は読めなかったシートには無い (0.327)
-  formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; textFrames?: number[]; wrapFrames?: number[]; rightFrames?: number[]; figures?: Map<number, JtdVector>; background?: JtdxBackground | null; footnotes?: { marker: string; blocks: JtdxBlocks }[] } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
+  formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; textFrames?: number[]; wrapFrames?: number[]; rightFrames?: number[]; figures?: Map<number, JtdVector>; oldFigs?: boolean; background?: JtdxBackground | null; footnotes?: { marker: string; blocks: JtdxBlocks }[] } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
 }
 /** 画像の URL の控え (文書を閉じるときに片付ける)。of: 画像 → URL、closed: 閉じた印 */
 export type JtdUrls = string[] & { of?: Map<object, string>; closed?: boolean };
@@ -685,7 +685,11 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     let y1 = Math.max(y, lineTop);
     const y2 = Math.min(y + hh, textBottom);
     if (y2 - y1 < 1 || y1 < textTop - 1) return null;
-    if (wraps.some(o => o.pg === page && o.y1 < y2 && y1 < o.y2)) return null;
+    // 【追加 0.12001】古い一太郎の図は、上の図の下端が 1 行に満たないだけ次の図に掛かることがある。折り返しが元と違うと
+    //   もう 1 行ずれるので、2 行までなら、次の図を上の図のすぐ下に置いて文字をよけさせる
+    const near = fm?.oldFigs ? wraps.find(o => o.pg === page && o.y1 < y1 && o.y2 > y1 && o.y2 - y1 < ps.fontPt * 96 / 72 * 3.5) : undefined;
+    if (near) y1 = near.y2;
+    if (y2 - y1 < 1 || wraps.some(o => o.pg === page && o.y1 < y2 && y1 < o.y2)) return null;
     const cs = getComputedStyle(p), padLeft = parseFloat(cs.paddingLeft) || 0, padRight = parseFloat(cs.paddingRight) || 0;
     let pl = padLeft;
     for (let e: HTMLElement | null = p; e && e !== page.el; e = e.offsetParent as HTMLElement | null) pl += e.offsetLeft;
@@ -703,7 +707,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     else sp.style.cssText = 'float:right;width:' + w.toFixed(1) + 'px;margin-right:' + (pl + pw - (x + w)).toFixed(1) + 'px';
     const gap = box && full && Math.max(segL, segR) < room ? 4 * MM : 0;
     sp.style.height = (Math.min(y2 + gap, textBottom) - y1).toFixed(1) + 'px';
-    sp.style.marginTop = (y1 - lineTop).toFixed(1) + 'px';
+    if (near) sp.style.clear = 'both'; else sp.style.marginTop = (y1 - lineTop).toFixed(1) + 'px';
     a.before(sp);
     if (over()) { sp.remove(); return null; }
     wraps.push({ pg: page, y1, y2, sp });
@@ -892,7 +896,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         img.src = imageUrl(o);
         if (vec && (o as JtdVector).frameId !== undefined) img.dataset.frame = String((o as JtdVector).frameId);   // 【追加 0.1023】図形の枠の番号
         page.el.appendChild(img);
-        if (wrapIt) wrapAround(a, top, parseFloat(img.style.left), parseFloat(img.style.top), w, hh, false);   // 【追加 0.1022】
+        const sp = wrapIt ? wrapAround(a, top, parseFloat(img.style.left), parseFloat(img.style.top), w, hh, false) : null;   // 【追加 0.1022】
+        if (sp?.style.clear) img.style.top = Math.min(wraps[wraps.length - 1].y1, PH - hh) + 'px';   // 【追加 0.12001】上の図のすぐ下へ
       }
     }
   };
@@ -1100,6 +1105,16 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     }
     return b.runs.some(r => r.anchor !== undefined);
   };
+  // 【追加 0.12001】段落に貼った図が、用紙の残りに 1 行ぶんより多く入らないか (古い一太郎の図。入らなければ段落ごと次の用紙へ送る。
+  //   図は用紙の中へ寄せて置くので、送らないと上の文字に重なる)
+  const figureOver = (el: HTMLElement) => page.n > 1 && [...el.querySelectorAll<HTMLElement>('.jtd-anchor')].some(a => {
+    const t = model.anchors[Number(a.dataset.anchor)], g = t && (model.vectors || []).find(v => v.geometry && v.geometry.anchorByte === t.byteStart)?.geometry;
+    if (!g) return false;
+    let top = 0;
+    for (let e = a as HTMLElement | null; e && e !== page.el; e = e.offsetParent as HTMLElement | null) top += e.offsetTop;
+    const h = g.height / 100 * MM;
+    return h <= innerH && top + h > padT + innerH + (ps ? ps.fontPt * 96 / 72 * 1.5 : 0);
+  });
   const fFlow = async (blocks: JtdxBlock[]) => {   // 組版の情報のある本文を順に流し込む
     for (let bi = 0; bi < blocks.length; bi++) {
       const b = blocks[bi];
@@ -1115,6 +1130,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         for (const part of lineParts(b)) {   // 【変更 0.351】LineMark の行ごと
           const el = fParaEl(part);
           place(el);
+          if (fm?.oldFigs && figureOver(el)) { el.remove(); carryPage(); page.body.appendChild(el); page.n++; }   // 【追加 0.12001】
           frameUp(el);
         }
       }
