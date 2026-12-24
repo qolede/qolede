@@ -1,11 +1,13 @@
 import { OfficeError } from './prelude';
 import { JtdX } from './jtdx';
 import type { Cfb } from './cfb';
+import type { JtdVector } from './jtd';
 import { jtdRead, jtdSheets } from './jtd-kernels';   // 【追加 0.10652】(0.10731 jtdRead)
 // 【追加 0.311】型。埋め込みの 1 件 (番号と中身)
 export interface JtdPart { n: number; bytes: Uint8Array; }
 /** 埋め込みの位置の手がかり (EmbeddingInfo・Frame の中身) */
-export interface JtdLink { info: Uint8Array | null; frame: Uint8Array | null; box?: Uint8Array | null; figs?: [number | null, Uint8Array, Uint8Array | null][]; bg?: Uint8Array | null; note?: Uint8Array | null; }   // 【変更 0.1024】bg: /HtmlAdditionalData (ページの背景) (0.1025 note: /Footnote)   // 【変更 0.1020】box: /LayoutBox (文字枠の見た目)
+export interface JtdLink { info: Uint8Array | null; frame: Uint8Array | null; box?: Uint8Array | null; figs?: [number | null, Uint8Array, Uint8Array | null][]; bg?: Uint8Array | null; note?: Uint8Array | null; hana?: Map<number, () => JtdVector | null>; }   // 【変更 0.1024】bg: /HtmlAdditionalData (ページの背景) (0.1025 note: /Footnote)   // 【変更 0.1020】box: /LayoutBox (文字枠の見た目)
+// 【追加 0.12002】hana: 埋め込みの番号ごとに、その中の花子の元データから図を描く関数 (花子の図でなければ null を返す)
 // 【変更 0.1023】figs: /FigureData の FDMVector ごとに [layout_data の番号 (main_data は null), FDMVector, FDMBitmap]
 /** 一太郎のシート 1 枚。root: 根の /DocumentText のシート、dir: シートの格納庫の名前、bytes: その /DocumentText (無ければ null)、
  *  ole: OLE のシート (表示に対応していない)。【変更 0.460】root・ole (0.459 までは 1 枚目が根と決めていた) */
@@ -50,9 +52,18 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
     const em = es[i], im: any = r.embed(em.n, em.bytes);
     if (im) { im.n = em.n; im.placement = null; images.push(im); }
   }
+  // 【追加 0.12002】見た目の控えが無いか、読めない図 (n) を、その中の花子の元データから描く。bad: 「描けない」と数えられている
+  const fromHana = (n: number, bad: boolean) => {
+    const v: any = link?.hana?.get(n)?.();
+    if (!v) return false;
+    v.n = n; v.geometry = null;
+    r.drawn(n, bad); vectors.push(v);
+    return true;
+  };
   for (const i of r.pressOrder) {   // 文字枠・図形 (番号順)
     const pr = ps[i], x = r.press(pr.n, pr.bytes);
-    if (!x) continue;
+    if (!x) { fromHana(pr.n, true); continue; }
+    if ('snap' in x && !x.snap.vector && !x.snap.images?.length && !images.some(im => im.n === pr.n) && fromHana(pr.n, !x.snap.texts?.length)) continue;   // 控えに文字しか無いか、何も無い
     if ('vector' in x) { const v: any = x.vector; v.n = pr.n; v.geometry = null; vectors.push(v); }
     else if ('image' in x) { const im: any = x.image; im.n = pr.n; im.placement = null; images.push(im); }
     else {
@@ -61,6 +72,7 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
       else if (x.snap.texts) snapTexts.push({ n: pr.n, texts: x.snap.texts });
     }
   }
+  for (const n of link?.hana?.keys() || []) if (!ps.some(p => p.n === n) && !images.some(im => im.n === n)) fromHana(n, false);   // 【追加 0.12002】控えの無い図
   // 図形 (/Frame の種類 4 の枠と /FigureData の FDMVector)
   if (link?.figs?.length) {
     const rows = r.figs(link.figs);

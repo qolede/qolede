@@ -14,7 +14,8 @@
 //     行の表の終わりから 46 バイト (使わない行の無いときは 22 バイト) 後ろから字の見た目 (22 バイトずつ: [u16 字数 BE][u32][u16 飾り LE][u16 大きさ LE][RGB と 1 バイト][RGB…][RGB…]。字数の合計が n + 2)、
 //     その後ろに文字 (UTF-16BE、改行で始まり改行 2 つで終わる)、書体 (LOGFONT の形で 1〜2 個)
 //
-//   jhd_doc: 結果は { w, h (mm), x, y (用紙の左上の座標), fonts, pages: [[部品…]…], cut, hid (隠した画層の図形の数) } の JSON。部品は、文字列 = SVG の小片、
+//   jhd_doc: 結果は { w, h (mm), x, y (用紙の左上の座標), fonts, pages: [[部品…]…], area (【追加 0.12002】最初の、図形のある頁の外形。左・上・右・下。無ければ省く),
+//     cut, hid (隠した画層の図形の数) } の JSON。部品は、文字列 = SVG の小片、
 //     { t: 1, … } = 文字の枠、{ p: 番号, … } = 貼り付けた物 (EmbedItems/Embedding 番号) の枠
 use std::fmt::Write;
 use crate::jtd_fig::{figure_rec, json_str, lim_of, lims, Lim, Out, B};
@@ -172,6 +173,7 @@ fn doc(s: &Parts, lim: Lim) -> String {
     let mut out = Out::hanako(&[], lim);
     let mut sheets: Vec<String> = Vec::new();   // 背景 8 枚と頁ごとの、部品の JSON をコンマでつないだもの
     let (mut ri, mut e, mut start, mut cut, mut parts, mut hid, mut size) = (0usize, 0x296i64, 0i64, false, 0usize, 0usize, 0usize);
+    let mut area: Option<[i64; 4]> = None;   // 【追加 0.12002】最初の、図形のある頁の外形 (左・上・右・下)
     let known = ix.len() >= 0x296;
     let last = if known { (BACKS..BACKS + PAGES).rev().find(|&k| bi.be16(0x12 + 6 * k).unwrap_or(0) > 0).unwrap_or(BACKS) } else { BACKS };
     for k in 0..=last {
@@ -180,6 +182,7 @@ fn doc(s: &Parts, lim: Lim) -> String {
         let vis = shown(&page, &pane, k).0;
         let see = |layer: u8| !(1..=16).contains(&layer) || vis >> (layer - 1) & 1 == 1;
         let mut pages = String::new();
+        let first = k >= BACKS && area.is_none();
         let mut n = 0usize;
         let mut put = |s: &str, pages: &mut String| { if n > 0 { pages.push(','); } pages.push_str(s); n += 1; };
         // 図形 1 つ (続く図形は 1 つの小片にまとめる)
@@ -193,6 +196,12 @@ fn doc(s: &Parts, lim: Lim) -> String {
         for i in 0..count {
             let o = e + 22 * i;
             let (Some(at), Some(t)) = (bi.bei(o), ix.get(o as usize + 4)) else { cut = true; break };
+            if first && (*t != 22 || usize::try_from(at).ok().and_then(|a| tx.get(a)).is_some_and(|&l| l != 0xFF && see(l))) {
+                if let (Some(l), Some(r), Some(t), Some(b)) = (bi.bei(o + 6), bi.bei(o + 10), bi.bei(o + 14), bi.bei(o + 18)) {
+                    let a = area.unwrap_or([l, t, r, b]);
+                    area = Some([a[0].min(l), a[1].min(t), a[2].max(r), a[3].max(b)]);
+                }
+            }
             if *t != 22 {
                 match recs.get(ri) { Some(r) if same && r.ty == *t && r.at < stop => { shape(r, &mut out, &mut fonts, &mut pages, &mut hid, &mut put); ri += 1; } _ => same = false }
                 continue;
@@ -231,6 +240,7 @@ fn doc(s: &Parts, lim: Lim) -> String {
         }
         o.push(']');
     }
+    if let Some([l, t, r, b]) = area { let _ = write!(o, "],\"area\":[{l},{t},{r},{b}"); }
     let _ = write!(o, "],\"cut\":{},\"hid\":{hid}}}", cut || out.full() || recs.len() >= lim.figures);
     o
 }

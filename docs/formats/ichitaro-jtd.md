@@ -281,6 +281,12 @@ FE (id u8, len u8, 値 len バイト BE)* FF 00 = 書式を変えて 1 字
 - 描いていない: クリップ (104/105/48) と未解明のレコード。
 - 出典: 作者の解析 (round2〜13・27・28)、ソース (jtd.ts の snapshot32・gciSvg)。
 
+### 14.3.1 花子の元データ (確か)
+
+- 貼った花子の図は、同じ Embedding N の中に FDMIndex・FDMVector・FDMText・DocumentInfo/Page・FigureWindow/Pane など、.jhd と同じ流れを丸ごと持つ (並びは hanako-jhd.md)。図の中に貼った絵は、さらにその中の EmbedItems にある。
+- 座標は花子の用紙の上のまま。FDMIndex の図形ごとの外形をすべて合わせた範囲が、文書の枠に当たる (4 つの図で縦横比の違いは 5 % 以内)。
+- Qolédé は、\x03EmbeddedPress が無いか読めないときだけ、ここから描く (0.12002)。
+
 ### 14.4 画像と本文の結び付け (ほぼ確か)
 
 - EmbeddingInfo と /Frame の寸法が一致し、画像・枠・参照が 1 対 1 のものだけ本文の位置に置く。花子の図 (HANAKO.Document.N) も図形として結ぶ。出典: rjtd (rjtd-model の EmbeddingInfo・Frame)、ソース (jtd.ts の linkAnchors)。

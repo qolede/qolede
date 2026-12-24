@@ -212,6 +212,14 @@ pub unsafe extern "C" fn jtd_read_press(n: f64, data: *const u8, len: usize) -> 
     1
 }
 
+/// 【jtd_read_drawn】【追加 0.12002】埋め込み n を、貼ったソフトの元データ (花子) から描けた。図に数え、was が 1 (jtd_read_press が「描けない」と数えた) なら取り消す
+#[no_mangle]
+pub extern "C" fn jtd_read_drawn(n: f64, was: u32) {
+    let s = sess();
+    s.vectors.push(Some(n));
+    if was == 1 { s.bad = s.bad.saturating_sub(1); }
+}
+
 /// 【jtd_read_figs】図形 (/Frame の種類 4 の枠と /FigureData の FDMVector)。nums・data は jtd_frame_figures と同じ (枠と文字枠は部品が持つので、
 /// FDMVector の数から)。lim は図形の上限 (u32 × 6)。/Frame が無ければ null、あれば [[svg, 枠の番号, x, y, w, h, fixed, 幅, 高さ, 置き方, 目印の位置], …] の JSON。
 /// 置き方 1 = 本文の位置 (本文に目印が 1 つだけある枠)、2 = 文字枠の中 (文字枠の文字に目印のある枠)、0 = どちらでもない (末尾の一覧)

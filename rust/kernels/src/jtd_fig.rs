@@ -240,7 +240,13 @@ pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
     }
     let t = ty & 0xfcff;
     if out.hana && t == 0x6000 {   // 【追加 0.11981】点
-        if let (Some(x), Some(y)) = (b.bei(o + 16), b.bei(o + 20)) { let _ = write!(out.s, "<circle cx=\"{x}\" cy=\"{y}\" r=\"6\" fill=\"{}\"/>", b.bgr(o + 10)); }
+        // 【変更 0.12002】+6 形 (0 小さな点・1 黒丸・5 丸の輪郭)、+8 大きさ (0 = 半径 0.44 mm、1 = 0.75 mm。文書に貼った図の控えと比べて決めた。2 からは推測)。
+        // 0.12001 までは、どれも半径 0.15 mm の点で描いていた
+        if let (Some(x), Some(y)) = (b.bei(o + 16), b.bei(o + 20)) {
+            let r = if n0 >> 8 == 0 { 6 } else { 18 + 12 * b.be16(o + 8).unwrap_or(0).min(7) };
+            let paint = if n0 >> 8 == 5 { "fill=\"none\" stroke-width=\"8\" stroke" } else { "fill" };
+            let _ = write!(out.s, "<circle cx=\"{x}\" cy=\"{y}\" r=\"{r}\" {paint}=\"{}\"/>", b.bgr(o + 10));
+        }
         return;
     }
     let dash = if out.hana {   // 【追加 0.11981】花子の線種。0x80・0x8000 の印があるか長さが余る記録は、終わりの 6 バイトが線の並び
