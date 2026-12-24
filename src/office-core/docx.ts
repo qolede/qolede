@@ -13,7 +13,7 @@ type PropKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 |
 const propCache: WeakMap<Element, unknown>[] = Array.from({ length: 16 }, () => new WeakMap());
 /** 【追加 0.10881】部品が JSON に文字で書いた NaN・無限大を数に戻す (XML の文字に U+0000 は無いので取り違えない) */
 const numReviver = (_k: string, v: unknown) => v === '\u0000NaN' ? NaN : v === '\u0000Infinity' ? Infinity : v === '\u0000-Infinity' ? -Infinity : v;
-function propOf(el: Element, kind: PropKind): unknown {
+function propOf(el: Element, kind: PropKind): unknown {   // 要素 el の kind 番目の読み (Rust の部品が返す JSON) を要素ごとに覚えて返す
   const cache = propCache[kind];
   if (cache.has(el)) return cache.get(el);
   const text = elTree(el).join('');
@@ -82,9 +82,9 @@ export function blocksOf(el: Element, flat = false): Element[] {
   cache.set(el, v);
   return v;
 }
-export function readTblPr(el: Element | null): TblProps | null { return el ? propOf(el, 4) as TblProps : null; }
-export function readTcPr(el: Element | null): TcProps | null { return el ? propOf(el, 5) as TcProps : null; }
-export function readTrPr(el: Element | null): TrProps | null { return el ? propOf(el, 6) as TrProps : null; }
+export function readTblPr(el: Element | null): TblProps | null { return el ? propOf(el, 4) as TblProps : null; }   // 表の設定 (w:tblPr) を読む
+export function readTcPr(el: Element | null): TcProps | null { return el ? propOf(el, 5) as TcProps : null; }   // セルの設定 (w:tcPr) を読む
+export function readTrPr(el: Element | null): TrProps | null { return el ? propOf(el, 6) as TrProps : null; }   // 行の設定 (w:trPr) を読む
 /** 表の見た目の選び (w:tblPr が無ければ既定 04A0) */
 export function tblLookOf(P: TblProps | null): TblLook { return P ? P.look : { ...TBL_LOOK0 }; }
 /** 表の設定を重ねる (前と同じ順: 罫線・余白・寄せ・字下げ・幅・縞の数・組み方) */
@@ -114,30 +114,30 @@ export interface SectProps {
   type: string; titlePg: boolean; vertical: boolean; grid: { type: string; pitch: number } | null;
   hdrs: [string, string | null][]; ftrs: [string, string | null][]; pgStart: number | null;
 }
-export function readSectPr(el: Element): SectProps { return propOf(el, 7) as SectProps; }
+export function readSectPr(el: Element): SectProps { return propOf(el, 7) as SectProps; }   // 節の設定 (w:sectPr) を読む
 /** 【追加 0.10831】ラン (w:r) の中身の並び (読みは rust/kernels/src/docx.rs の run_items)。
  *  【変更 0.11032】頭は RunHead (w:rPr の重ね方の並びと rStyle)。図は d (DrawingML)・v (VML) とランの子孫の番号 [descendants]、
  *  n は脚注・文末脚注の参照 [種類, id]、ruby は RunRuby */
 export type RunHead = ['R', PropOps | null, string | null];
 export type RunRuby = ['ruby', PropOps | null, string | null, string, string];
 export type RunItem = ['f', string | null] | ['i' | 't' | 'x', string] | ['tab' | 'cr' | 'lrpb' | 'nr' | 'pg' | 'sep'] | ['br', boolean] | ['d' | 'v', number] | ['n', 'fn' | 'en', string | null] | RunRuby;
-export function runItems(r: Element): [RunHead, ...RunItem[]] { return propOf(r, 8) as [RunHead, ...RunItem[]]; }
+export function runItems(r: Element): [RunHead, ...RunItem[]] { return propOf(r, 8) as [RunHead, ...RunItem[]]; }   // ラン (w:r) の中身の並びを読む
 /** 【追加 0.10832】図の置き方 (wp:inline・wp:anchor。読みは rust/kernels/src/docx.rs の anchor_json。w・h は px、f は anchor の浮動の置き方) */
 export interface AnchorProps {
   w: number; h: number;
   f?: { rH: string; offH: number | null; alH: string | null; rV: string; offV: number | null; alV: string | null; wrap: string; behind: boolean; dist: { l: number; r: number; t: number; b: number } };
 }
-export function readAnchor(el: Element): AnchorProps { return propOf(el, 9) as AnchorProps; }
+export function readAnchor(el: Element): AnchorProps { return propOf(el, 9) as AnchorProps; }   // 図の置き方 (wp:inline・wp:anchor) を読む
 /** 【追加 0.11034】図 (w:drawing) の読み (rust/kernels/src/docx.rs の drawing_json)。a は置き方 (wp:inline・wp:anchor が無ければ null)、i は inline なら 1、
  *  n は図の中身 (graphicData の最初の子) の図の子孫の番号 [descendants、無ければ -1]、c は種類 (chart・dgm [w:relIds]・o)、r は関係 Id、m は図表の dm の関係 Id */
 export interface DrawingProps { a: AnchorProps | null; i: 0 | 1; n: number; c: 'chart' | 'dgm' | 'o'; r: string | null; m: string | null; }
-export function readDrawing(dr: Element): DrawingProps { return propOf(dr, 12) as DrawingProps; }
+export function readDrawing(dr: Element): DrawingProps { return propOf(dr, 12) as DrawingProps; }   // 図 (w:drawing) を読む
 /** 【追加 0.11035】表 (w:tbl) の読み (rust/kernels/src/docx.rs の tbl_json)。t は表の設定、g は列の幅、r は行の並び (k は w:tr の表の子孫の番号 [descendants]、
  *  p は行の設定、c は [w:tc の番号, セルの設定] の並び。sdt・customXml の中の行・セルもほどいてある) */
 // 【変更 0.11101】行の開始列 b・a・e と、セルの開始列 g・列の数 span・縦に結合した行数 rs・結合で隠れる印 hidden (0/1) も Rust が出す。ge は列の数
 export interface TblRow { k: number; p: TrProps | null; b: number; a: number; e: number; c: [number, TcProps | null, number, number, number, number][]; }
 export interface TblRead { t: TblProps | null; g: number[]; ge: number; r: TblRow[]; }
-export function readTbl(tbl: Element): TblRead { return propOf(tbl, 13) as TblRead; }
+export function readTbl(tbl: Element): TblRead { return propOf(tbl, 13) as TblRead; }   // 表 (w:tbl) 全体 (設定・列の幅・行・セル) を読む
 /** 【追加 0.10881】VML の図形の節 (読みは rust/kernels/src/docx.rs の vml_json。p は親の節の番号 [-1 は上]、k は親の要素の子の番号、
  *  pos はグループの中の位置 px、line は線 [x1, y1, x2, y2, 色, 太さ]、g は描く形 [ellipse, cx, cy, rx, ry] か [rect, x, y, 幅, 高さ, rx]、
  *  img は画像の関係 Id、tbx は文字の枠の余白 [上, 右, 下, 左] と縦書き) */
@@ -149,14 +149,14 @@ export interface VmlNode {
 }
 /** w:pict・w:object の中の上の図形 (k は子の番号、f は浮動の置き方 [null なら文字の中]、n は節の並び [文書の順]) */
 export interface VmlTop { k: number; n: VmlNode[]; f: { rH: string; offH: number | null; alH: string | null; rV: string; offV: number | null; alV: string | null; wrap: string; behind: boolean; dist: { l: number; r: number; t: number; b: number } } | null; }
-export function readVml(el: Element): VmlTop[] { return propOf(el, 10) as VmlTop[]; }
+export function readVml(el: Element): VmlTop[] { return propOf(el, 10) as VmlTop[]; }   // VML の図形の節を読む
 /** 【追加 0.11031】段落 (w:p) の中の並び (読みは rust/kernels/src/docx.rs の para_items。番号は段落の子孫の文書の順 [descendants]。
  *  r はラン、h はハイパーリンク [関係 Id, anchor, 中の数]、f は fldSimple [種類, w:rPr の番号 (-1 は無し), rStyle, 中の数]、b はしおり、m は数式 [番号, 1 なら oMathPara]。
  *  「中の数」は続く並びのうち入れ物の中のものの数。入れ物 (ins・sdt・AlternateContent など) はほどいてある) */
 export type ParaItem = ['r', number] | ['h', string | null, string | null, number] | ['f', string, number, string | null, number] | ['b', string] | ['m', number, 0 | 1];
 /** 【追加 0.11033】並びの頭: 段落スタイル (w:pStyle の val)、w:pPr の重ね方、段落記号の w:rPr の重ね方、w:pPr の w:sectPr の設定 (無ければ null) */
 export type ParaHead = ['P', string | null, PropOps | null, PropOps | null, SectProps | null];
-export function paraItems(p: Element): [ParaHead, ...ParaItem[]] { return propOf(p, 11) as [ParaHead, ...ParaItem[]]; }
+export function paraItems(p: Element): [ParaHead, ...ParaItem[]] { return propOf(p, 11) as [ParaHead, ...ParaItem[]]; }   // 段落 (w:p) の中の並び (ラン・ハイパーリンク・しおりなど) を読む
 /** 子孫の要素を文書の順に (para_items の番号と同じ順。getElementsByTagName('*') と同じだが、呼び出しを重ねずにたどる) */
 export function descendants(p: Element): Element[] {
   const out: Element[] = [];
@@ -628,7 +628,7 @@ export function fieldKind(instr: string | null | undefined) {
   const m = /^\s*([A-Za-z]+)/.exec(instr || '');
   return m ? m[1].toUpperCase() : '';
 }
-export function simpleFlow(host: HTMLElement): WFlow {
+export function simpleFlow(host: HTMLElement): WFlow {   // ページを分けず host に順に足していくだけの流れ
   return { cur: null, append(el) { host.appendChild(el); }, breakPage() {} };
 }
 
