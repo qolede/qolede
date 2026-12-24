@@ -7,8 +7,7 @@ export interface JwwDispOnly { layers: string[]; screenGray: string; printGray: 
 import { parseMtext, mtextParasToPlain, type MtPara, type MtStyle } from './mtext';
 import { estimateMeasure, layoutMtext } from './mtext-layout';   // 【追加 0.3434】
 import { ELLIPSE_PARAM_MAX } from '../common/limits';   // 【追加 0.4461】
-import { openKernels, u16String } from '../common/kernels';   // 【追加 0.11114】
-import type { KernelsExports } from '../common/kernels';
+import { KernelsSlot, u16String } from '../common/kernels';   // 【追加 0.11114】
 
 // =================================================================================================
 // 【新設 0.109】読み飛ばしの記録
@@ -412,10 +411,10 @@ export function cadDecoLines(marked: string, plain: string): CadDecoRange[][] | 
 // 図面の文字の書き方の印 (積み上げ \S、\U+ ・\M+ の文字の番号、%%c・%%d などの特別な字) を表示する字に直す
 // 【変更 0.11114】置き換えは rust/kernels の cad_mtext.rs (cad_text_decode)。\ も %% も無ければ置き換える所が無いので部品を呼ばない
 //   (0.11113 までの正規表現は凍結した tests/unit/ref/cad-text-ts.ts)
-let textK: KernelsExports | null = null;
+const textK = new KernelsSlot();
 export function decodeCadTextCodes(s: string) {
   if (!s || (!s.includes('\\') && !s.includes('%%'))) return s;
-  const kk = (textK ??= openKernels()), n = s.length, nb = Math.max(8, n * 2), p = kk.alloc8(nb) >>> 0;
+  const kk = textK.take(), n = s.length, nb = Math.max(8, n * 2), p = kk.alloc8(nb) >>> 0;
   let out = '';
   try {
     const T = new Uint16Array(kk.memory.buffer, p, n);
@@ -425,7 +424,7 @@ export function decodeCadTextCodes(s: string) {
     out = u16String(new Uint16Array(kk.memory.buffer.slice(rp, rp + (rn & ~1))));
     kk.result_clear();
   } finally { kk.free8(p, nb); }
-  if (kk.memory.buffer.byteLength > 32 << 20) textK = null;
+  textK.give(kk);
   return out;
 }
 // 【追加 0.11121】parseMtext に渡されたとき、同じ置き換えを部品の中で掛ける印 (mtext.ts から model.ts を読むと回り込みになるので印で見分ける)

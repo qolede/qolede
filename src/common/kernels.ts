@@ -1097,6 +1097,17 @@ export function withKernels<T>(f: (k: KernelsExports, put: (b: Uint8Array) => Pl
   }
 }
 
+/**
+ * 【追加 0.12801】続けて使う部品の入れ物 (CAD の計算のように、1 つずつ細かく何度も呼ぶ所)。take で借り、無事に終わったら give で戻す。
+ * 途中で部品が止まる (trap) と give まで来ないので、止まった部品は戻らず次は起こし直す (0.11611 までは止まった部品を使い続けた)。
+ * 膨らんだ部品は戻さない (KEEP_BYTES)
+ */
+export class KernelsSlot {
+  private kept: KernelsExports | null = null;
+  take(): KernelsExports { const k = this.kept ?? openKernels(); this.kept = null; return k; }
+  give(k: KernelsExports) { this.kept = k.memory.buffer.byteLength > KEEP_BYTES ? null : k; }
+}
+
 /** 【追加 0.9381】f64 の置き場 (f64_ptr・f64_len) を JS の配列に写して、部品の側は放す */
 export function takeF64(k: KernelsExports): Float64Array {
   const out = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();

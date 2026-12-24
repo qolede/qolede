@@ -1,7 +1,6 @@
 import { Bounds2D, CadSpline, CadViewport, Point2D } from './model';
-import { kernelsF64, openKernels } from '../common/kernels';
-import type { KernelsExports } from '../common/kernels';
-let fitK: KernelsExports | null = null;   // 【追加 0.11111】通過点のスプラインの部品
+import { kernelsF64, KernelsSlot } from '../common/kernels';
+const fitK = new KernelsSlot();   // 【追加 0.11111】通過点のスプラインの部品
 // =================================================================================================
 // 図形の座標から出力 (SVG・PDF・用紙) の座標への変換。範囲と余白から作るか、ずらしの値と倍率から作る。y() は上下を返す (上が原点)
 export class CoordinateTransform { // mathacad/transform/CoordinateTransform.java
@@ -161,7 +160,7 @@ export class SplineEvaluator { // mathacad/transform/SplineEvaluator.java
   static fromFitPoints(fit: Point2D[], t0: Point2D | null, t1: Point2D | null, closed: boolean, opt?: { z?: number[]; t0z?: number; t1z?: number; param?: number }): { knots: number[]; ctrl: Point2D[] } | null {
     const n = fit.length, z = opt?.z ?? [], nz = z.length, len = 12 + 2 * n + nz;
     const num = (v: unknown) => typeof v === 'number' ? v : NaN;
-    const kk = (fitK ??= openKernels()), nb = Math.max(8, len * 8), dp = kk.alloc8(nb) >>> 0;
+    const kk = fitK.take(), nb = Math.max(8, len * 8), dp = kk.alloc8(nb) >>> 0;
     let F: Float64Array;
     try {
       const D = new Float64Array(kk.memory.buffer, dp, len);
@@ -175,7 +174,7 @@ export class SplineEvaluator { // mathacad/transform/SplineEvaluator.java
       F = kernelsF64(kk).slice();
       kk.f64_free();
     } finally { kk.free8(dp, nb); }
-    if (kk.memory.buffer.byteLength > 32 << 20) fitK = null;
+    fitK.give(kk);
     if (!F[0]) return null;
     const nk = F[1], knots = Array.from(F.subarray(2, 2 + nk)), nc = F[2 + nk], ctrl: Point2D[] = new Array(nc);
     for (let i = 0, j = 3 + nk; i < nc; i++, j += 3) ctrl[i] = F[j] ? fit[F[j] - 1] : new Point2D(F[j + 1], F[j + 2]);

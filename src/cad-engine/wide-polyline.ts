@@ -4,8 +4,7 @@
 // 決まり (幅 0 の頂点は線、先細り、曲がり角の接ぎ) は AutoCAD の見え方と cad-viewer 系の更新履歴の失敗の型を参考にした。コードは写していない。
 // 【変更 0.11261】区間に分ける (円弧を刻む)・左右の端と曲がり角の接ぎの計算は rust/kernels の cad_geom.rs (cad_wide_pl) に移した。
 //   ここは頂点を渡し、返った点から塗り (CadSolid) と線を作るだけ。0.11222 までの写しは tests/unit/ref/wide-polyline-ts.ts
-import { kernelsF64, openKernels } from '../common/kernels';
-import type { KernelsExports } from '../common/kernels';
+import { kernelsF64, KernelsSlot } from '../common/kernels';
 import { CadPolyline, CadSolid, Point2D } from './model';
 import type { CadEntity, EntityProperties } from './model';
 
@@ -18,11 +17,11 @@ export function hasWidth(vs: WideVertex[]): boolean {
   return false;
 }
 
-let K: KernelsExports | null = null;
+const K = new KernelsSlot();
 /** 幅のある折れ線を、塗りの帯 (幅の無い区間は 2 点の折れ線) の並びにする。幅が無ければ null */
 export function expandWidePolyline(vs: WideVertex[], closed: boolean, props: EntityProperties): CadEntity[] | null {
   if (!hasWidth(vs)) return null;
-  const kk = (K ??= openKernels()), n = vs.length, nb = Math.max(8, n * 40), p = kk.alloc8(nb) >>> 0;
+  const kk = K.take(), n = vs.length, nb = Math.max(8, n * 40), p = kk.alloc8(nb) >>> 0;
   let F: Float64Array;
   try {
     const D = new Float64Array(kk.memory.buffer, p, n * 5);
@@ -31,7 +30,7 @@ export function expandWidePolyline(vs: WideVertex[], closed: boolean, props: Ent
     F = kernelsF64(kk).slice();
     kk.f64_free();
   } finally { kk.free8(p, nb); }
-  if (kk.memory.buffer.byteLength > 32 << 20) K = null;
+  K.give(kk);
   if (F[0] !== 1) return null;
   const out: CadEntity[] = [];
   const P = (i: number) => new Point2D(F[i], F[i + 1]);
