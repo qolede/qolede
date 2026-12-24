@@ -188,11 +188,10 @@ fn xps_color(s: Option<&[u16]>) -> Option<[f64; 4]> {
         let sp = |c: u16| js_ws(c) || c == 0x2C;
         let mut g: Vec<&[u16]> = Vec::new();
         for k in 0..4 {
-            let save = i;
-            if k > 0 { let a = i; while i < t.len() && sp(t[i]) { i += 1; } if i == a { i = save; if k == 3 { break; } return None; } }
+            if k > 0 { let a = i; while i < t.len() && sp(t[i]) { i += 1; } if i == a { if k == 3 { break; } return None; } }
             let a = i;
             while i < t.len() && dn(t[i]) { i += 1; }
-            if i == a { i = save; if k == 3 { break; } return None; }
+            if i == a { if k == 3 { break; } return None; }
             g.push(&t[a..i]);
         }
         let gm = |v: &[u16]| { let x = pow(js_number(v), 1.0 / 2.2); let m = if x.is_nan() { f64::NAN } else if x < 1.0 { x } else { 1.0 }; js_round(m * 255.0) };

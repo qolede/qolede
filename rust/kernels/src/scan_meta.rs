@@ -11,7 +11,7 @@ use crate::spec_tables::{ends, eqs, find, starts, upper, w, S};
 use crate::xml::{js_ws, json_str, parse, trim, Child, Doc};
 use std::collections::{HashMap, HashSet};
 
-struct Sess { names: HashSet<S>, skim_safe: bool, skim_chars: usize, seen: HashSet<S>, folders: Vec<(S, S)>, folder_idx: HashSet<S>, clean: S, docs: Vec<Doc>, kept: HashMap<u32, usize>, specs: Vec<Spec>, leaf_lists: HashMap<usize, Vec<usize>>, order: Order, files: Vec<(S, i32, S)>, by_name: HashMap<S, Vec<u32>>, existing: HashSet<S>, near: HashMap<S, i32>, strong: HashSet<S>, dirs: HashMap<S, Vec<(S, u32)>>, ph_seen: HashSet<S> }
+struct Sess { names: HashSet<S>, skim_safe: bool, skim_chars: usize, seen: HashSet<S>, folders: Vec<(S, S)>, folder_idx: HashSet<S>, clean: S, docs: Vec<Doc>, specs: Vec<Spec>, leaf_lists: HashMap<usize, Vec<usize>>, order: Order, files: Vec<(S, i32, S)>, by_name: HashMap<S, Vec<u32>>, existing: HashSet<S>, near: HashMap<S, i32>, strong: HashSet<S>, dirs: HashMap<S, Vec<(S, u32)>>, ph_seen: HashSet<S> }
 struct Spec { key: S, folders: Vec<S>, levels: Vec<Vec<S>> }
 static mut SESS: Option<HashMap<u32, Sess>> = None;
 static mut NEXT: u32 = 1;
@@ -42,7 +42,7 @@ pub unsafe extern "C" fn scan_begin(p: *const u16, n: usize, skim_chars: usize) 
     let skim_safe = !names.iter().any(|k| k.contains(&0x3C) || k.contains(&0x3E));
     let id = NEXT;
     NEXT = NEXT.wrapping_add(1).max(1);
-    sessions().insert(id, Sess { names, skim_safe, skim_chars, seen: HashSet::new(), folders: Vec::new(), folder_idx: HashSet::new(), clean: S::new(), docs: Vec::new(), kept: HashMap::new(), specs: Vec::new(), leaf_lists: HashMap::new(), order: Order::default(), files: Vec::new(), by_name: HashMap::new(), existing: HashSet::new(), near: HashMap::new(), strong: HashSet::new(), dirs: HashMap::new(), ph_seen: HashSet::new() });
+    sessions().insert(id, Sess { names, skim_safe, skim_chars, seen: HashSet::new(), folders: Vec::new(), folder_idx: HashSet::new(), clean: S::new(), docs: Vec::new(), specs: Vec::new(), leaf_lists: HashMap::new(), order: Order::default(), files: Vec::new(), by_name: HashMap::new(), existing: HashSet::new(), near: HashMap::new(), strong: HashSet::new(), dirs: HashMap::new(), ph_seen: HashSet::new() });
     id
 }
 #[no_mangle]

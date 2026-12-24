@@ -573,7 +573,7 @@ fn geom_items<'a>(cx: &mut Ctx<'a>, chain: &[usize], g: &dyn Fn(&str) -> Option<
                 "RelEllipticalArcTo" => to!(ell_arc([x, y], [a * w, b * hh], [xx * w, yy * hh], cc, dd)),
                 "Ellipse" => {
                     let e = ellipse([xx, yy], [a, b], [cc, dd]);
-                    cur = None; start!(e[0]); to!(pts(e[1..].to_vec()));
+                    start!(e[0]); to!(pts(e[1..].to_vec()));
                     let li = subs.len() - 1; subs[li].closed = true; cur = None;
                 }
                 "RelCubBezTo" | "RelQuadBezTo" => {

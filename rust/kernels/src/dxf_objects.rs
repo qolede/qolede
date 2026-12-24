@@ -61,11 +61,6 @@ fn sortents(d: &Doc, s: usize, e: usize, j: &mut Json) {
     j.raw("]");
 }
 
-fn pts_json(j: &mut Json, p: &[(f64, f64)]) {   // 点の並びを JSON の [x, y, …] で足す
-    j.raw("[");
-    for &(x, y) in p { j.sep(); num(j, x); j.raw(","); num(j, y); }
-    j.raw("]");
-}
 /// ブロックの切り抜き (XClip.fromDxf の読み)。持ち主をたどって挿入が決まり 40 が 24 個以上あり、境界が多角形になる SPATIAL_FILTER ごとに
 /// [挿入のハンドル, [ブロックの座標の境界の x, y…], 反転なら 1] (並びは SPATIAL_FILTER の順)。【変更 0.11004】境界の多角形にする所
 /// (xclip.ts の xclipPolygon と内側選び) も cad_geom.rs で。0.11003 までは [ハンドル, 点, 4×3 の行列, 反転の内側か null] を返した
