@@ -125,7 +125,7 @@ export function ooxmlChild(el: XmlNode, name: string): Element | null {   // 子
 //   読みは rust/kernels/src/dml_sp.rs の tree_doc。部品の XML を丸ごと Rust で読むようになるまでの橋 (局所名だけを見る所に使う)
 export function elTree(el: Element | null | undefined, out: string[] = []): string[] {
   if (!el) { out.push('\u0002\u0003'); return out; }
-  const open = (e: Element) => {
+  const open = (e: Element) => {   // 要素の始まりと属性を並びに書く
     out.push('\u0002' + e.localName);
     const a = e.attributes;
     // 【変更 0.10631】名前空間のある属性は 名前空間 U+0005 局所名 (r:embed などの関係 Id を見分ける)
@@ -421,7 +421,7 @@ function rgbOf(hex: string) {   // #RRGGBB を [R, G, B] にする
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 export function toHex(r: number, g: number, b: number) {   // R・G・B (0〜255) を #RRGGBB (大文字) にする
-  const c = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+  const c = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');   // 0 〜 255 を 16 進 2 桁に
   return ('#' + c(r) + c(g) + c(b)).toUpperCase();
 }
 // 【削除 0.10402】rgbToHsl・hslToRgb・clamp01・linearToSrgb・hslMod・lumModOff は DrawingML の色 (dmlColor) だけが使っていた。

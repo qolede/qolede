@@ -34,7 +34,7 @@ export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise
   }
   const gb = new GeomBuilder();
   for (const [kind, v] of r.ev) { if (kind === 0) gb.warn(v as string); else onProgress?.('chunks', (v as number) / r.end); }
-  const N = (a: string[]) => a.map(Number);
+  const N = (a: string[]) => a.map(Number);   // 文字の数の並びを数に
   const mats = new Map<string, Mat>();
   for (const [name, color, opacity, texture, xf] of r.mats) {
     const m: Mat = { name, color: color ? N(color) as [number, number, number] : null, opacity: Number(opacity) };
@@ -45,7 +45,7 @@ export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise
   // 【変更 0.2063】画像の名前のある材質は、貼る画像 (同じフォルダから本体が名前で探す。3DS の名前は 8.3 の大文字が多いが、探すときに大小を問わない)
   const texByName = new Map<string, MeshTexture>();
   const bucketXf = new Map<number, number[]>();
-  const matBucket = (name: string | null): number => {
+  const matBucket = (name: string | null): number => {   // 材質の入れ物の番号 (初めてなら作る)
     if (!name) return gb.bucket('', { name: 'default', color: DEFAULT_GREY, schema: '3DS' });
     const m = mats.get(name);
     let texture: MeshTexture | undefined;
@@ -71,7 +71,7 @@ export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise
       if (xf && !hasUv) gb.warn('テクスチャーの座標 (0x4140) の無い形には、画像を貼れません', 'tds-nouv');
       k.tds_emit_group(g, xf ? 1 : 0, xf ? xf[0] : 1, xf ? xf[1] : 0, xf ? xf[2] : 1, xf ? xf[3] : 0);
       gb.skippedFaces += k.tds_skipped();
-      const f32 = (i: number) => new Float32Array(k.memory.buffer, k.tds_ptr(i) >>> 0, k.tds_len(i) >>> 0).slice();
+      const f32 = (i: number) => new Float32Array(k.memory.buffer, k.tds_ptr(i) >>> 0, k.tds_len(i) >>> 0).slice();   // 部品の結果の並びを写して取り出す
       gb.addMesh(el, bucket, f32(0), f32(1), null, null, xf ? f32(2) : null);
     });
   });

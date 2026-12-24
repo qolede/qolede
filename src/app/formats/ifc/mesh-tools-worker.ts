@@ -60,7 +60,7 @@ self.onmessage = (e: MessageEvent) => {
     if (d.t === 'ray') {
       const planes = d.planes as Float64Array, flags = d.flags as Uint8Array, o = d.o as number[], dir = d.dir as number[];
       const got = withPut([planes, flags], ([pp, pf]) => k!.mc_ray(o[0], o[1], o[2], dir[0], dir[1], dir[2], pp, planes.length / 4, pf, flags.length));
-      const s = (i: number) => k!.mc_stat(i);
+      const s = (i: number) => k!.mc_stat(i);   // 部品の結果の i 番目の値
       post({ t: 'ray', seq: d.seq, hit: got ? { t: s(0), p: [s(1), s(2), s(3)], n: [s(4), s(5), s(6)], ord: s(7) } : null });
     }
   } catch (err) {

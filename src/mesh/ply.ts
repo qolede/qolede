@@ -63,10 +63,10 @@ export async function readPly(bytes: Uint8Array, onProgress?: Progress): Promise
   const desc: number[] = [];
   for (const el of h.elems) {
     const isV = el.name === 'vertex', isF = el.name === 'face';
-    const pi = (names: string[]) => el.props.findIndex(p => names.includes(p.name));
+    const pi = (names: string[]) => el.props.findIndex(p => names.includes(p.name));   // その名前の項目が何番目か
     const ix = pi(['x']), iy = pi(['y']), iz = pi(['z']);
     const ir = pi(['red', 'diffuse_red', 'r']), ig = pi(['green', 'diffuse_green', 'g']), ib = pi(['blue', 'diffuse_blue', 'b']);
-    const colScale = (q: number) => q < 0 ? 0 : isFloat(el.props[q]!.type) ? 1 : el.props[q]!.type.includes('short') || el.props[q]!.type.includes('16') ? 1 / 65535 : 1 / 255;
+    const colScale = (q: number) => q < 0 ? 0 : isFloat(el.props[q]!.type) ? 1 : el.props[q]!.type.includes('short') || el.props[q]!.type.includes('16') ? 1 / 65535 : 1 / 255;   // 色の値を 0 〜 1 にする倍率
     desc.push(isV ? 1 : isF ? 2 : 0, el.n, el.props.length, ix, iy, iz, ir, ig, ib, pi(['vertex_indices', 'vertex_index']), colScale(ir), colScale(ig), colScale(ib));
     for (const p of el.props) desc.push(p.list ? 1 : 0, typeCode(p.list ? p.list[0] : p.type), p.list ? typeCode(p.list[1]) : 0);
   }
@@ -76,7 +76,7 @@ export async function readPly(bytes: Uint8Array, onProgress?: Progress): Promise
   new Float64Array(k.memory.buffer, sp, desc.length).set(desc);
   onProgress?.('faces', 0);
   const r = k.ply_read(dp, bytes.length, h.format === 'ascii' ? 1 : 0, little ? 1 : 0, h.bodyAt, sp, h.elems.length) >>> 0;
-  const state = (i: number) => k.ply_state(i);
+  const state = (i: number) => k.ply_state(i);   // 部品の状態の i 番目の値
   if (r === 3) throw new MeshError('not-format', 'PLY の頂点に x y z がありません');   // 部品がその要素まで読み進んだ所で
   if (r === 1) throw new MeshError('not-format', 'PLY の ' + h.elems[state(1)]!.name + ' のリストの数が正しくありません');
   if (r === 2) {

@@ -121,7 +121,7 @@ export const TreeAuth = {
     await TreeAuth.idle();
     const order: File[] = [];
     const seen = new Set<Blob>();
-    const take = (id: string) => {
+    const take = (id: string) => {   // 検証の対象になる写真なら、待ちの列に入れる
       const i = AppState.fileIdMap.get(id);
       const fd = i === undefined ? null : AppState.files[i];
       if (!fd || fd.type === 'folder' || !fd.file || seen.has(fd.file) || !PhotoAuth.isTarget(fd.name)) return;

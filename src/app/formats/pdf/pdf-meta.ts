@@ -47,7 +47,7 @@ export const NativePdf = {
   watch(token: number) {
     NativePdf.stop();
     let waited = 0, confirmed = false;
-    const check = () => {
+    const check = () => {   // ブラウザーの PDF の表示が出たかを確かめる
       NativePdf.timer = null;
       if (isPreviewStale(token) || PdfDisplay.activeMode !== 'native') return;
       if (document.hidden) { schedule(NativePdf.WAIT_MS); return; }
@@ -70,7 +70,7 @@ export const NativePdf = {
         ? '標準PDFの読み込みが終わりません。別の方式で表示する場合は'
         : '標準PDFの表示状態を確認できません。白画面・ダウンロードになった場合は');
     };
-    const schedule = (ms: number) => {
+    const schedule = (ms: number) => {   // ms 後にもう一度確かめる (隠れている間は待ちに数えない)
       NativePdf.timer = setTimeout(() => { if (!document.hidden) waited += ms; check(); }, ms);
     };
     schedule(NativePdf.WAIT_MS);
@@ -132,9 +132,9 @@ export const PdfMetadata = {
     const token = AppState.previewToken;
     let task: any, worker: any, url: string, page: any;   // task・page は pdf.js と同じ形の窓口のもの
     const operation = PdfAsync.operation(PdfAsync.INFO_MS, 'PDF情報の取得が12秒以内に終わりませんでした。');
-    const cancel = () => operation.cancel(new Error('PDF情報取得を中止しました。'));
+    const cancel = () => operation.cancel(new Error('PDF情報取得を中止しました。'));   // 取り出しを中止する
     PdfMetadata.cancel = cancel;
-    const check = () => {
+    const check = () => {   // 中止されたか、表示が替わっていれば例外にする
       operation.check();
       if (isPreviewStale(token)) throw new Error('表示が切り替わりました。');
     };

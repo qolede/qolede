@@ -36,7 +36,7 @@ export function catalogRows(files: CatalogFile[]): CatalogRow[] {
     r.row.bytes += f.size || 0;
     r.ext.set(e, (r.ext.get(e) || 0) + 1);
   };
-  const mk = (dir: string, depth: 0 | 1) => ({ row: { dir, depth, files: 0, bytes: 0, exts: [] } as CatalogRow, ext: new Map<string, number>() });
+  const mk = (dir: string, depth: 0 | 1) => ({ row: { dir, depth, files: 0, bytes: 0, exts: [] } as CatalogRow, ext: new Map<string, number>() });   // フォルダ 1 つ分の行を作る
   for (const f of files) {
     const seg = String(f.path || '').split('/').filter(Boolean).slice(1);   // 成果品のフォルダの名前を除く
     if (!seg.length) continue;
@@ -52,8 +52,8 @@ export function catalogRows(files: CatalogFile[]): CatalogRow[] {
       add(S, f, e);
     }
   }
-  const sortExt = (m: Map<string, number>): [string, number][] => [...m].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
-  const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  const sortExt = (m: Map<string, number>): [string, number][] => [...m].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));   // 拡張子を多い順 (同じ数なら名前の順) に並べる
+  const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);   // 名前の順の比べ
   const out: CatalogRow[] = [];
   for (const k of [...top.keys()].sort((a, b) => (a === '' ? -1 : b === '' ? 1 : byName(a, b)))) {
     const T = top.get(k)!;

@@ -98,7 +98,7 @@ export function hasEmbeddedThumb(name: string): boolean { return /\.(dcz|pzd|bcz
 
 /** ファイルに入っている縮小画像を、一覧に置ける RGBA で。PNG は decodePng で画素にする (ブラウザでは createImageBitmap)。無ければ null */
 export async function readEmbeddedCadThumb(file: Blob & { name: string }, decodePng: (png: Uint8Array) => Promise<ThumbRgba | null>, head = 1 << 18): Promise<ThumbRgba | null> {
-  const read: ReadRange = async (s, e) => new Uint8Array(await file.slice(s, e).arrayBuffer());
+  const read: ReadRange = async (s, e) => new Uint8Array(await file.slice(s, e).arrayBuffer());   // ファイルの一部を読む
   const ext = (/\.([a-z]+)$/i.exec(file.name)?.[1] || '').toLowerCase();
   if (ext === 'dcz' || ext === 'pzd' || ext === 'bcz') return dczThumbnail(await read(0, Math.min(file.size, head)));
   const raw = ext === 'dwg' ? await readDwgThumb(read, file.size) : ext === 'dxf' ? await readDxfThumb(read, file.size) : null;

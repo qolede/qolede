@@ -468,7 +468,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this._expScale = doc._sxfOrder ? new WeakMap() : null;   // 【追加 0.1064】
     this._fromBlock = new WeakMap();   // 【追加 0.1352】
     this._insertPts = [];   // 【追加 0.1354】
-    const pushEntity = (cache: LayerCache, ent: CadEntity) => {
+    const pushEntity = (cache: LayerCache, ent: CadEntity) => {   // 図形をレイヤごとの並びに入れる
       const ln = ent.properties().layerName;
       if (!cache[ln]) cache[ln] = [];
       cache[ln].push(ent);
@@ -476,7 +476,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     };
     this.expandCut = false;
     const expand = DocumentPostProcessor.expandBudget(() => { this.expandCut = true; });   // 【変更 0.439】展開する図形の数は図面全体で数える
-    const expandAndPush = (cache: LayerCache, ent: CadEntity) => {
+    const expandAndPush = (cache: LayerCache, ent: CadEntity) => {   // ブロックの挿入なら展開した図形を、ほかはそのまま入れる
       if (ent instanceof CadInsert) {
         const block = doc.blocks()[ent.blockName()];
         if (block) {
@@ -722,7 +722,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   layerInfo() {
     if (!this.doc) return [];
     const map = new Map();
-    const add = (cache: LayerCache) => {
+    const add = (cache: LayerCache) => {   // レイヤごとの図形の並びを、1 つの表に足し合わせる
       for (const ln in cache) {
         const l = this.doc.layer(ln);
         let e = map.get(ln);
@@ -976,7 +976,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   /** 【追加 0.2081】描く図形の数 (レイヤごとの並びとビューポートの中の並びの合計) */
   _entityCount() {
     let n = 0;
-    const add = (cache: LayerCache | null | undefined) => { if (cache) for (const ln in cache) n += cache[ln].length; };
+    const add = (cache: LayerCache | null | undefined) => { if (cache) for (const ln in cache) n += cache[ln].length; };   // 図形の数を足す
     add(this._byLayerCache);
     for (const vpc of this._viewportClips || []) add(vpc.layerCache);
     return n;
@@ -992,7 +992,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     if (n >= CAD_FIRST_SLICE_ENTS) return true;
     let w = n * CAD_VERTEX_WEIGHT;
     const lim = CAD_FIRST_SLICE_ENTS * CAD_VERTEX_WEIGHT;
-    const add = (cache: LayerCache | null | undefined) => {
+    const add = (cache: LayerCache | null | undefined) => {   // 頂点の数を足す (上限に届いたら真)
       if (cache) for (const ln in cache) for (const e of cache[ln]) {
         const v = (e as CadPolyline).verticesArr;
         if (v) { w += v.length; if (w >= lim) return true; }
@@ -1526,7 +1526,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       else if (jo.textLast && e instanceof CadText) texts.push(e);
       else rest.push(e);
     }
-    const layerNo = (e: CadEntity) => { const m = /^([0-9A-F])-([0-9A-F])(?:\s|$)/.exec(String(e.properties().layerName || '')); return m ? parseInt(m[1], 16) * 16 + parseInt(m[2], 16) : 256; };
+    const layerNo = (e: CadEntity) => { const m = /^([0-9A-F])-([0-9A-F])(?:\s|$)/.exec(String(e.properties().layerName || '')); return m ? parseInt(m[1], 16) * 16 + parseInt(m[2], 16) : 256; };   // レイヤ名の頭の「グループ-レイヤ」から番号を作る (無ければ 256)
     const o = jo.solidOrder, revLayer = o >= 3 && o <= 5, col = o >= 0 && o <= 5 ? o % 3 : 0;
     const key = solids.map((e, i) => ({ e, i, l: layerNo(e), c: e.properties().penNumber || 0 }));
     key.sort((a, b) => (col === 1 ? a.c - b.c : col === 2 ? b.c - a.c : 0) || (revLayer ? b.l - a.l : a.l - b.l) || a.i - b.i);
@@ -1848,9 +1848,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     let r = parseInt(m[1].slice(0, 2), 16);
     let g = parseInt(m[1].slice(2, 4), 16);
     let b = parseInt(m[1].slice(4, 6), 16);
-    const lum = (v: number[]) => (0.299 * v[0] + 0.587 * v[1] + 0.114 * v[2]) / 255;
-    const toHex = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
-    const out = (r: number, g: number, b: number) => `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+    const lum = (v: number[]) => (0.299 * v[0] + 0.587 * v[1] + 0.114 * v[2]) / 255;   // 色の明るさ (0 〜 1)
+    const toHex = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');   // 0 〜 255 を 16 進 2 桁に
+    const out = (r: number, g: number, b: number) => `#${toHex(r)}${toHex(g)}${toHex(b)}`;   // 3 つの値を #RRGGBB に
     if (theme === 'white') {
       if (r === 255 && g === 255 && b === 255) return '#000000';
       const br = lum([r, g, b]);
@@ -1934,7 +1934,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     let pxPerMm: number | undefined, pxBaseMm: number | undefined;
     try {
       const h = this.doc ? this.doc.header() : null;
-      const get = (k: string) => {
+      const get = (k: string) => {   // ヘッダーの変数を引く (読み取りの作りの違いを吸収する)
         if (!h) return undefined;
         if (typeof h.variable === 'function') return h.variable(k);
         if (h.variables) return h.variables[k];
@@ -1993,9 +1993,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
    *  図形を写さずにブロックを 1 度ずつたどる (覚えは作った関数ごと) */
   static layerWalker(blocks: Record<string, CadBlock>): (e: CadEntity) => string[] {
     const memo = new Map<string, string[]>();
-    const own = (n: string) => Object.prototype.hasOwnProperty.call(blocks, n) ? blocks[n] : undefined;
-    const lay = (e: CadEntity, inh: string) => { const l = String(e.properties()?.layerName ?? ''); return l === '0' && inh && inh !== '0' ? inh : l; };
-    const walk = (list: CadEntity[], inh: string, dimHost: boolean, depth: number, path: Set<string>, sink: (ln: string) => void) => {
+    const own = (n: string) => Object.prototype.hasOwnProperty.call(blocks, n) ? blocks[n] : undefined;   // ブロックを名前で引く (表が元から持つ名前は除く)
+    const lay = (e: CadEntity, inh: string) => { const l = String(e.properties()?.layerName ?? ''); return l === '0' && inh && inh !== '0' ? inh : l; };   // 図形のレイヤ。レイヤ 0 なら挿入した側のレイヤ inh を継ぐ
+    const walk = (list: CadEntity[], inh: string, dimHost: boolean, depth: number, path: Set<string>, sink: (ln: string) => void) => {   // 図形とブロックの中を順にたどり、使われているレイヤを sink に渡す
       for (const e0 of list) {
         if (!(e0 instanceof CadEntity)) continue;   // 【追加 0.4681】用紙のブロックの CadViewport など (写さない。transformInsertEntities と同じ)
         const bn = e0 instanceof CadInsert ? e0.blockName() : (!dimHost && e0 instanceof CadDimension && e0.blockName() && own(e0.blockName()) ? e0.blockName() : null);
@@ -2020,14 +2020,12 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       return out;
     };
   }
-  /** 【追加 0.4641】ビューポートの用紙の枠 (pb) をモデルの座標へ戻した窓 (composeModelEntities の逆。用紙 = (モデル + offset) × scale)。
-   *  線の太さ・点の印・丸めの分として、窓の大きさの 2 % を外へ広げる。写せない値なら null (窓で省かない) */
   /** 【追加 0.4661】図形を写したときの重さ (_heavyFirst と同じ数え方: 図形 1 つ = 1、折れ線の頂点 CAD_VERTEX_WEIGHT 個 = 1)。
    *  ブロックは中身を入れ子までたどって足す (名前ごとに 1 度だけ。自分を参照するブロック・深すぎる入れ子は 0) */
   static drawWeigher(blocks: Record<string, CadBlock>): (e: CadEntity) => number {
     const memo = new Map<string, number>();
-    const own = (n: string) => Object.prototype.hasOwnProperty.call(blocks, n) ? blocks[n] : undefined;
-    const one = (e: CadEntity, depth: number): number => {
+    const own = (n: string) => Object.prototype.hasOwnProperty.call(blocks, n) ? blocks[n] : undefined;   // ブロックを名前で引く (表が元から持つ名前は除く)
+    const one = (e: CadEntity, depth: number): number => {   // 図形 1 つの重さ (ブロックは中身を足す)
       if (!(e instanceof CadInsert)) { const v = (e as CadPolyline).verticesArr; return 1 + (v ? v.length / CAD_VERTEX_WEIGHT : 0); }
       const bn = e.blockName(), blk = own(bn);
       if (!blk) return 1;
@@ -2042,7 +2040,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     };
     return e => one(e, 1);
   }
-  static viewportWindow(pb: Bounds2D | null, xf: CoordinateTransform): Bounds2D | null {   // ビューポートの窓に写るモデルの範囲
+  /** 【追加 0.4641】ビューポートの用紙の枠 (pb) をモデルの座標へ戻した窓 (composeModelEntities の逆。用紙 = (モデル + offset) × scale)。
+   *  線の太さ・点の印・丸めの分として、窓の大きさの 2 % を外へ広げる。写せない値なら null (窓で省かない) */
+  static viewportWindow(pb: Bounds2D | null, xf: CoordinateTransform): Bounds2D | null {
     if (!pb || !(Math.abs(xf.scale) > 0) || !Number.isFinite(xf.scale)) return null;
     const x0 = pb.minX / xf.scale - xf.offsetX, x1 = pb.maxX / xf.scale - xf.offsetX;
     const y0 = pb.minY / xf.scale - xf.offsetY, y1 = pb.maxY / xf.scale - xf.offsetY;
@@ -2063,11 +2063,11 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // own はブロックの名前から定義を引く (名前が Object の持ち物と重なっても誤らない)。lay は図形のレイヤ
     // (レイヤ 0 の図形は挿入したブロックのレイヤを受け継ぐ)。plain は線種が実線か
     const own = (n: string) => Object.prototype.hasOwnProperty.call(blocks, n) ? blocks[n] : undefined;
-    const lay = (e: CadEntity, inh: string) => { const l = String(e.properties()?.layerName ?? ''); return l === '0' && inh && inh !== '0' ? inh : l; };
+    const lay = (e: CadEntity, inh: string) => { const l = String(e.properties()?.layerName ?? ''); return l === '0' && inh && inh !== '0' ? inh : l; };   // 図形のレイヤ。レイヤ 0 なら挿入した側のレイヤ inh を継ぐ
     const plain = (t: string) => { const u = String(t || '').trim().toUpperCase(); return u === '' || u === 'CONTINUOUS'; };
     // 【追加 0.8361】線種の名前ごと・レイヤごとに「実線か」を 1 度だけ求める (ブロックの中の図形も 1 つずつ見るようになったので)
     const ltSolid = new Map<string, boolean>(), layerSolid = new Map<string, boolean>();
-    const solidOf = (e: CadEntity, inh: string) => {
+    const solidOf = (e: CadEntity, inh: string) => {   // 実線だけで描く図形か (レイヤの線種も見る)
       const lt = String(e.properties()?.lineTypeName ?? '');
       let ok = ltSolid.get(lt);
       if (ok === undefined) ltSolid.set(lt, ok = plain(lt));
@@ -2103,7 +2103,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       }
       return null;
     };
-    const blockExt = (name: string, inh: string, depth: number): Bounds2D | null => {
+    const blockExt = (name: string, inh: string, depth: number): Bounds2D | null => {   // ブロックの中身の範囲 (決められなければ null)
       const key = name + '\u0000' + inh;
       if (memo.has(key)) return memo.get(key)!;
       memo.set(key, null);   // 自分を参照するブロックは決められない扱い
@@ -2118,7 +2118,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       memo.set(key, v);
       return v;
     };
-    const insertExt = (ins: CadInsert, inh: string, depth: number): Bounds2D | null => {
+    const insertExt = (ins: CadInsert, inh: string, depth: number): Bounds2D | null => {   // 挿入した図形の範囲 (決められなければ null)
       const blk = own(ins.blockName());
       const ext = blk ? blockExt(ins.blockName(), lay(ins, inh), depth) : null;
       if (!blk || !ext) return null;
@@ -2128,13 +2128,13 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     };
     // 図形 1 つの範囲の覚え。inh が効くのは線・円弧の線種だけなので、それ以外 (ふくらみを見るポリラインなど) を覚える
     const leafMemo = new Map<CadEntity, Bounds2D | null>();
-    const leafM = (e: CadEntity, inh: string) => {
+    const leafM = (e: CadEntity, inh: string) => {   // 図形 1 つの範囲 (求めたものを覚えておく)
       if (e instanceof CadLine || e instanceof CadArc) return leaf(e, inh);
       let b = leafMemo.get(e);
       if (b === undefined) leafMemo.set(e, b = leaf(e, inh));
       return b;
     };
-    const keepIn = (win: Bounds2D) => (e: CadEntity) => {
+    const keepIn = (win: Bounds2D) => (e: CadEntity) => {   // 窓 win に掛かりうる図形かの見分けを作る
       const b = e instanceof CadInsert ? insertExt(e, '0', 1) : leaf(e, '0');
       return !b || (b.maxX >= win.minX && b.minX <= win.maxX && b.maxY >= win.minY && b.minY <= win.maxY);
     };
@@ -2150,7 +2150,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // 置き方 1 つごとに、窓をブロックの座標へ戻した囲み (q) とレイヤ (inh) を 1 度だけ求める。ブロックの中の図形の範囲 (ブロックの座標) が q に
     // 掛からなければ、置いた先でも窓に掛からない。置き方が潰れている (尺度 0) ・数でないときは見分けない (q = null)
     let lastIns: CadInsert | null = null, inh = '', q: Bounds2D | null = null;
-    const prep = (ins: CadInsert, blk: CadBlock) => {
+    const prep = (ins: CadInsert, blk: CadBlock) => {   // 挿入の位置・回転・倍率を、中の図形を見分けられる形にしておく
       lastIns = ins; inh = rg.lay(ins, '0'); q = null;
       const t = ins.rotation() * Math.PI / 180, c = Math.cos(t), sn = Math.sin(t), sx = ins.xScale(), sy = ins.yScale();
       const P = ins.position(), B = blk.basePoint();
@@ -2198,7 +2198,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 【追加 0.706】ハッチングの方式で塗る輪を選ぶ。輪の入れ子の深さ (ほかの輪の中にいくつ入っているか) を 1 度だけ数えて図形に覚える
   static hatchLoopsForStyle(ent: CadHatch & { __styleLoops?: Point2D[][] }, loops: Point2D[][]) {
     if (ent.__styleLoops) return ent.__styleLoops;
-    const inside = (p: Point2D, poly: Point2D[]) => {
+    const inside = (p: Point2D, poly: Point2D[]) => {   // 点が多角形の中にあるか
       let c = false;
       for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
         const a = poly[i], b = poly[j];
@@ -2731,7 +2731,6 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const memo = h ? String((typeof (h as { variable?: unknown }).variable === 'function' ? (h as { variable(n: string): unknown }).variable('$MEMO') : (h as Record<string, unknown>)['$MEMO']) ?? '') : '';
     return jwwEmbedText(ent.txt, { path, saved, now: new Date(), scale: ent.jwwEmbed || 1, memo });
   }
-  /** 【変更 0.1673】1 行の文字を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   /**
    * 【追加 0.2843】1 行の文字の飾り (下線・上線・取り消し線) を引く。今の座標系 (回転・幅の倍率・斜体を掛けた後) で、x・y は fillText に渡した位置、
    * 揃え・基準線は ctx の textAlign・textBaseline のまま。太さは字の大きさの 1/16 (1 画素以上)、色は字と同じ (fillStyle)
@@ -2819,6 +2818,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     return tf && style ? tf[String(style).toUpperCase()] || null : null;
   }
   // 文字 (TEXT・MTEXT・ATTRIB) を描く。書体・幅の比・傾き・揃え・縦書き・下線と上線・JWW の埋め込み文字を扱う
+  /** 【変更 0.1673】1 行の文字を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintText(ent: CadText, effectiveScale: number) {
     const ctx = this.ctx;
     // 【追加 0.3405】JWW の埋め込み文字 (ファイル名・日付・縮尺など)。設定でオンにしたときだけ置き換える (Jw_cad の既定と同じに、既定は書いたまま)。
@@ -2830,7 +2830,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // 【追加 0.1232】JWW の文字の背景 (見出しの m_nMojiBG の一の位)。2 = 字の輪郭を背景色で縁取る、3 = 文字の範囲 (増寸法 pad mm 広げる) を背景色で塗る。
     //   どちらも字の下に背景色を置いてから字を描く (重なった線が字の周りだけ消える)
     const tbg = ent instanceof CadText && this.doc && this.doc._jww && this.doc._jww.textBg;
-    const fillT = (t: string, x: number, y: number) => {
+    const fillT = (t: string, x: number, y: number) => {   // 文字を描く (背景を塗る指定があれば、先に下を塗る)
       if (tbg && t) {
         ctx.save();
         const bgc = CadRenderer.themeBg(this.theme);
@@ -3075,7 +3075,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const minPx = this._minFontPx(4);
     const baseFill = ctx.fillStyle;
     const pa = ent.properties().alpha, alpha = (pa !== undefined && pa >= 0) ? pa : (this._layerAlpha ?? 1);
-    const colorOf = (st: MtStyle) => CadRenderer.mtextColor(st, layerColor, this.theme, alpha, baseFill);
+    const colorOf = (st: MtStyle) => CadRenderer.mtextColor(st, layerColor, this.theme, alpha, baseFill);   // その書式の文字の色
     ctx.save();
     ctx.setLineDash([]);
     ctx.translate(sx, sy);
@@ -3092,7 +3092,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       const col = colorOf(st);
       ctx.fillStyle = col;
       ctx.strokeStyle = col;
-      const font = (k2: number) => `${st.italic ? 'italic ' : ''}${st.bold ? 'bold ' : ''}${fs * k2}px ${face.css}`;
+      const font = (k2: number) => `${st.italic ? 'italic ' : ''}${st.bold ? 'bold ' : ''}${fs * k2}px ${face.css}`;   // canvas に渡す書体の指定
       ctx.save();
       ctx.translate(x, yTop);
       // 【追加 0.4062】TrueType の字 (face.k が 1 でない) は、行の上から字の高さの所をベースラインにして描く (大文字の上の端が行の上に来る)
@@ -3116,7 +3116,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         } else ctx.fillText(it.s, 0, 0);
         const lw = Math.max(1, fs * 0.06);
         const wpx = p.w * k / sxw;
-        const hline = (yy: number) => { ctx.beginPath(); ctx.lineWidth = lw; ctx.moveTo(0, yy); ctx.lineTo(wpx, yy); ctx.stroke(); };
+        const hline = (yy: number) => { ctx.beginPath(); ctx.lineWidth = lw; ctx.moveTo(0, yy); ctx.lineTo(wpx, yy); ctx.stroke(); };   // 文字の幅の横線を引く (下線・上線・取り消し線)
         if (ttfText) {   // 【追加 0.4062】ベースラインからの位置
           if (st.ul) hline(hPx * 0.15);
           if (st.ol) hline(-hPx * 1.15);
@@ -3137,7 +3137,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
           ctx.fillText(it.b, wa + ws, fs * 0.3);
         } else if (it.kind === '/' || it.kind === '^' || it.kind === '') {
           const w = Math.max(wa, wb);
-          const cx = (t: number) => (it.kind === '^' ? 0 : (w - t) / 2);
+          const cx = (t: number) => (it.kind === '^' ? 0 : (w - t) / 2);   // 分数の上下の文字を置く横の位置 (^ は左寄せ、ほかは中央)
           if (it.kind === '') ctx.fillText(it.a + it.b, 0, fs * 0.15);
           else {
             ctx.fillText(it.a, cx(wa), -fs * 0.05);
@@ -3313,7 +3313,6 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       }
     }
   }
-  /** 【変更 0.1673】ハッチングを描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   /** 【追加 0.4164】ハッチングのグラデーションの塗り。輪を向き (ang) の軸で測った範囲に、名前ごとの形で 2 色を置く
    *  (LINEAR = 1→2、CYLINDER = 1→2→1、SPHERICAL = 中心が 2 の円、HEMISPHERICAL = 下の辺の中ほどが 2 の円、CURVED = 下が 2 の曲がった帯。
    *  INV… は 2 色を入れ替える)。shift が 0 でなければ中心を左上へずらす (AutoCAD の「中央」を外したとき)。座標は画面の上で作る */
@@ -3333,7 +3332,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // ずれ (461・GFSHIFT) は 0 = 中央、0 でない = 左上へずらす (BricsCAD の説明では Off・On の 2 つ)。ずらす量は範囲の 4 分の 1 とした
     const on = Number.isFinite(gr.shift) && gr.shift !== 0, sh = on ? 0.25 * (u1 - u0) : 0;
     const um = (u0 + u1) / 2 - sh, vm = (v0 + v1) / 2 + (on ? 0.25 * (v1 - v0) : 0);
-    const dist = (p: number[], q: number[]) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+    const dist = (p: number[], q: number[]) => Math.hypot(p[0] - q[0], p[1] - q[1]);   // 2 点の距離
     let g: CanvasGradient;
     if (kind === 'SPHERICAL' || kind === 'HEMISPHERICAL') {
       const c = kind === 'SPHERICAL' ? W(um, vm) : W(um, v0);
@@ -3357,6 +3356,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     return g;
   }
   // ハッチングを描く。塗り (SOLID) は塗って輪郭、模様は輪郭と中の線。文字の枠の所は抜く
+  /** 【変更 0.1673】ハッチングを描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintHatch(ent: CadHatch) {
     const ctx = this.ctx;
     // mathacad/renderer/svg/SvgRenderer.java の renderHatch()/renderHatchLines() 相当。

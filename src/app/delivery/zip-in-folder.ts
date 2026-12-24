@@ -156,7 +156,7 @@ const ZipInFolder = {
       }, password);
       if (stopped) throw Object.assign(new Error('中止'), { name: 'ArchiveStopped' });
       if (gen !== AppState.datasetGeneration || AppState.fileIdMap.get(fd.id) === undefined) return;   // 別の成果品を開いた
-      const hides = (x: string, path: string) => XmlInTree.hides(x, HIDDEN_EXTENSIONS, path);
+      const hides = (x: string, path: string) => XmlInTree.hides(x, HIDDEN_EXTENSIONS, path);   // ツリーに出さないファイルか
       const c = zipChildren(fd.id, fd.name, base, r.files, hides, AppState.files.length, label);
       if (!c.fileCount) {
         showToast(label + '「' + fd.name + '」の中に開けるファイルがありませんでした' + (r.notes.length ? '。' + r.notes.join('。') : ''), 'warning');
@@ -203,8 +203,8 @@ const ZipInFolder = {
     // 「sub (2)」の下に 5 件あるなどと食い違った (0.963 のレビュー A-5)
     const seen = new Set<TreeDataNode>();
     const add = c.fileCount - 1;
-    const bump = (n: TreeDataNode) => { if (add) n.text = String(n.text).replace(/  \((\d+)\)$/, (_m, k) => '  (' + (Number(k) + add) + ')'); };
-    const walk = (list: TreeDataNode[], up: TreeDataNode[]) => {
+    const bump = (n: TreeDataNode) => { if (add) n.text = String(n.text).replace(/  \((\d+)\)$/, (_m, k) => '  (' + (Number(k) + add) + ')'); };   // 枝の見出しの後ろの件数を、増えた分だけ直す
+    const walk = (list: TreeDataNode[], up: TreeDataNode[]) => {   // 書庫の行をたどって探し、上の枝の件数も直す
       for (const n of list) {
         if (n.id === fd.id && !seen.has(n)) {
           seen.add(n);

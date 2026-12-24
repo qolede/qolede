@@ -383,7 +383,7 @@ async function listArchiveNow(blob: Blob & { name?: string }, kind: Exclude<Arch
 async function sevenzEntries(u8: Uint8Array): Promise<ArchiveList> {
   const items = await sevenzList(u8);
   let all: Promise<Map<number, SevenzOut>> | null = null;
-  const take = () => (all ??= sevenzExtract(u8, ZIP_EXPAND_BYTES, ZIP_DELIVERY_BYTES).then(r => new Map(r.map(o => [o.index, o]))));
+  const take = () => (all ??= sevenzExtract(u8, ZIP_EXPAND_BYTES, ZIP_DELIVERY_BYTES).then(r => new Map(r.map(o => [o.index, o]))));   // 7z を初めて要るときに 1 度だけ全部展開する
   const out: ArchiveList = [];
   for (let i = 0; i < items.length && out.length < ZIP_ENTRIES; i++) {
     const it = items[i];
@@ -463,7 +463,7 @@ async function discEntries(blob: Blob): Promise<ArchiveList> {
 async function rarEntries(u8: Uint8Array): Promise<ArchiveList> {
   const items = await rarList(u8);
   let all: Promise<Map<number, RarOut>> | null = null;
-  const take = () => (all ??= rarExtract(u8, ZIP_EXPAND_BYTES, ZIP_DELIVERY_BYTES).then(r => new Map(r.map(o => [o.index, o]))));
+  const take = () => (all ??= rarExtract(u8, ZIP_EXPAND_BYTES, ZIP_DELIVERY_BYTES).then(r => new Map(r.map(o => [o.index, o]))));   // RAR を初めて要るときに 1 度だけ全部展開する
   const legacy = archiveNameMode(items.filter(it => !it.utf8).map(it => it.raw));
   const out: ArchiveList = [];
   for (let i = 0; i < items.length && out.length < ZIP_ENTRIES; i++) {

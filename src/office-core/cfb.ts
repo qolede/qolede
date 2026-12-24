@@ -95,7 +95,7 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
   // 【追加 0.3143】読んだ流れが目次の大きさに足りないか (ファイルの外を指す鎖・途中で切れたファイル)。黙って短く読むだけだったので、
   // 開いた側が「途中で切れている」と知らせられるように名前を残す (一太郎の見本の Report11.jwc の類、ezpz・rjtd は読めない所で止める)
   let bigGot = 0, bigOutside = false;
-  const dirCut = () => bigOutside;
+  const dirCut = () => bigOutside;   // 目次がファイルの外で切れていたか
   const shortNames = new Set<string>();
   const readBig = (start: number, size?: number) => {
     // 【修正 0.185】ファイルの外を指す鎖はそこで打ち切る (中身の無い 0 を大量に確保しない)
@@ -137,7 +137,7 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
   // ミニストリーム (小さな流れはここにまとめて入っている)
   // 【変更 0.382】初めて要るときに読み、読んだものを返す
   let mini: { fat: { ptr: number; n: number }; stream: Uint8Array } | null = null;
-  const ensureMini = () => {
+  const ensureMini = () => {   // 小さな流れのための表と入れ物を、初めて要るときに読む
     if (!mini) {
       const mf = readBig(miniFatStart);
       const n = Math.floor(mf.length / 4);
@@ -145,12 +145,12 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
     }
     return mini;
   };
-  const readStream = (e: CfbEntry) => {
+  const readStream = (e: CfbEntry) => {   // 流れを読む (記録より短ければ切れたものとして控える)
     const got = readStreamRaw(e);
     if (got.length < e.size || (e.size >= miniCutoff && bigGot < Math.min(e.size, got.length))) shortNames.add(e.name);
     return got;
   };
-  const readStreamRaw = (e: CfbEntry) => {
+  const readStreamRaw = (e: CfbEntry) => {   // 流れの中身を鎖に沿ってつなぐ
     if (e.size < miniCutoff) {
       const { fat: miniFat, stream: miniStream } = ensureMini();
       const { runs } = chain(e.start, miniFat);
@@ -172,7 +172,7 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
   };
   // 根の直下にある名前だけを集める (埋め込みオブジェクトの中の同名の流れと混ぜない)
   const top = new Map<string, CfbEntry>();
-  const walk = (i: number, depth: number): void => {
+  const walk = (i: number, depth: number): void => {   // 左右の枝をたどって名前を集める
     if (i >= ents.length || i === 0xFFFFFFFF || depth > CFB_TREE_DEPTH) return;
     const e = ents[i];
     if (!e || top.has(e.name.toLowerCase())) return;
@@ -184,7 +184,7 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
   // 【追加 0.252】ある置き場所の子 (左右の枝をたどる。輪や深すぎる枝は止める)
   const kidsOf = (start: number) => {
     const out: CfbEntry[] = [], seen = new Set<number>();
-    const go = (i: number, depth: number): void => {
+    const go = (i: number, depth: number): void => {   // 左右の枝をたどって子を集める
       if (i >= ents.length || i === 0xFFFFFFFF || depth > CFB_TREE_DEPTH || seen.has(i)) return;
       seen.add(i);
       const e = ents[i];
@@ -278,10 +278,10 @@ export async function readOoxmlProps(z: { xml(name: string): Promise<Document | 
       const type = (r.getAttribute('Type') || '').replace(/.*\//, ''), t = (r.getAttribute('Target') || '').replaceAll('\\', '/').replace(/^\/+/, '');
       if (t && !parts.has(type)) { let d = t; try { d = decodeURIComponent(t); } catch { d = t; } parts.set(type, d); }
     }
-    const text = (doc: Document, n: string) => { const e = ooxmlAll(doc, n)[0]; return e ? (e.textContent || '').trim() : ''; };
+    const text = (doc: Document, n: string) => { const e = ooxmlAll(doc, n)[0]; return e ? (e.textContent || '').trim() : ''; };   // その名前の要素の文字 (無ければ空)
     const core = await z.xml(parts.get('core-properties') || 'docProps/core.xml');
     if (core) {
-      const g = (n: string) => text(core, n);
+      const g = (n: string) => text(core, n);   // core.xml の項目
       if (g('title')) out.title = g('title');
       if (g('subject')) out.subject = g('subject');
       if (g('creator')) out.creator = g('creator');
@@ -298,7 +298,7 @@ export async function readOoxmlProps(z: { xml(name: string): Promise<Document | 
     }
     const app = await z.xml(parts.get('extended-properties') || 'docProps/app.xml');
     if (app) {
-      const g = (n: string) => text(app, n);
+      const g = (n: string) => text(app, n);   // app.xml の項目
       if (g('Application')) out.application = g('Application') + (g('AppVersion') ? ' ' + g('AppVersion') : '');
       if (g('Pages')) out.pages = Number(g('Pages'));
       if (g('Company')) out.company = g('Company');

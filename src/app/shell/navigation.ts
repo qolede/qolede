@@ -191,7 +191,7 @@ function noteCross(to: number) {   // 移る先が別のフォルダなら、そ
 //   opts.noSettle … 続けて押されても間引かずに開く (NavHold の 'show')
 function navStep(dir: number, opts: { noSettle?: boolean } = {}): Promise<unknown> {
   PhotoAhead.dir = dir;   // 【追加 0.2101】先に展開する隣の向き
-  const go = (i: number) => showPreview(i, opts.noSettle ? { noSettle: true } : {});
+  const go = (i: number) => showPreview(i, opts.noSettle ? { noSettle: true } : {});   // i 番目のファイルを開く
   const sc = NavScope.neighbor(dir);
   if (sc !== undefined) {
     if (sc >= 0) return go(sc);

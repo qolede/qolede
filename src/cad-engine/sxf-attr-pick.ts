@@ -44,7 +44,7 @@ export const SxfAttrPick = {
   collect(doc: CadDocument): SxfAttrGroup[] {
     const out: SxfAttrGroup[] = [], blocks = doc.blocks();
     const byIns = new Map<CadInsert, SxfAttrGroup | null>();
-    const groupOf = (chain: CadInsert[], i: number): SxfAttrGroup | null => {
+    const groupOf = (chain: CadInsert[], i: number): SxfAttrGroup | null => {   // 入れ子の i 段目の部分図から、属性の組を探す (覚えておく)
       if (i >= chain.length) return null;
       const ins = chain[i];
       if (byIns.has(ins)) return byIns.get(ins)!;

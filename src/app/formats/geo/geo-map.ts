@@ -82,14 +82,14 @@ function someCoord(g: unknown, f: (a: GeoPt) => boolean, depth = 0): boolean {  
   if (!g || typeof g !== 'object' || depth > GC_DEPTH) return false;
   const o = g as { type?: unknown; coordinates?: unknown; geometries?: unknown };
   if (o.type === 'GeometryCollection') return Array.isArray(o.geometries) && o.geometries.some(x => someCoord(x, f, depth + 1));
-  const walk = (x: unknown, d: number): boolean => isPt(x) ? f(x) : Array.isArray(x) && d < 4 && x.some(y => walk(y, d + 1));
+  const walk = (x: unknown, d: number): boolean => isPt(x) ? f(x) : Array.isArray(x) && d < 4 && x.some(y => walk(y, d + 1));   // 座標の入れ子をたどり、f が真になる点があるか
   return walk(o.coordinates, 0);
 }
 function mapCoords(g: Geom | null, f: (a: GeoPt) => GeoPt | null, depth = 0): Geom | null {   // 図形の座標を 1 つずつ f に通した写しを返す (f が null を返した座標は落とす)
   if (!g || typeof g !== 'object' || depth > GC_DEPTH) return g;
   const o = g as unknown as { type?: unknown; coordinates?: unknown; geometries?: unknown };
   if (o.type === 'GeometryCollection') return Array.isArray(o.geometries) ? { ...(g as object), geometries: o.geometries.map(x => mapCoords(x as Geom, f, depth + 1)) } as unknown as Geom : g;
-  const walk = (x: unknown, d: number): unknown => {
+  const walk = (x: unknown, d: number): unknown => {   // 座標の入れ子をたどり、点を f で変えた写しを作る
     if (isPt(x)) return f(x);
     if (!Array.isArray(x) || d >= 4) return x;
     return x.map(y => walk(y, d + 1)).filter(y => y !== null);
@@ -217,7 +217,7 @@ function geoConv(text: string, run: (k: KernelsExports, p: number) => void): Con
   if (c.err === 'JSON') JSON.parse(text);   // 部品が JSON として読めなかった: JSON.parse と同じ例外を出す
   if (c.err) throw new FormatError(c.err);
   if (nan) {
-    const fix = (x: unknown): void => { if (Array.isArray(x)) x.forEach((y, i) => { if (y === null) x[i] = NaN; else fix(y); }); };
+    const fix = (x: unknown): void => { if (Array.isArray(x)) x.forEach((y, i) => { if (y === null) x[i] = NaN; else fix(y); }); };   // JSON で null になった数を NaN に戻す
     const geom = (g: { coordinates?: unknown; geometries?: unknown } | null): void => {
       if (!g) return;
       fix(g.coordinates);

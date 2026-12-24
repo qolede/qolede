@@ -41,7 +41,7 @@ export class JsonNum {
   constructor(raw: string) { this.raw = raw;}
   toString() { return this.raw; }   // 書かれたままの数の字
   toJSON() {   // JSON に書かれたままの数で書き出す (できない環境では数に直す)
-    const rawJSON = (JSON as unknown as { rawJSON?: (s: string) => unknown }).rawJSON;
+    const rawJSON = (JSON as unknown as { rawJSON?: (s: string) => unknown }).rawJSON;   // JSON.rawJSON (無いブラウザーでは undefined)
     return typeof rawJSON === 'function' ? rawJSON(this.raw) : Number(this.raw);
   }
 }
@@ -91,8 +91,8 @@ const JSON_SOURCE = (() => {
 export function jsonFixNums(s: string, root: unknown): boolean {
   if (root === null || typeof root !== 'object') return false;
   type Frame = { obj: boolean; c: Record<string, unknown> | unknown[] | undefined; up: Frame | null; pks: number; pke: number; pkesc: boolean; pidx: number; ks: number; ke: number; kesc: boolean; idx: number };
-  const keyAt = (ks: number, ke: number, esc: boolean) => esc ? JSON.parse(s.slice(ks - 1, ke + 1)) as string : s.slice(ks, ke);
-  const resolve = (f: Frame): Record<string, unknown> | unknown[] | undefined => {
+  const keyAt = (ks: number, ke: number, esc: boolean) => esc ? JSON.parse(s.slice(ks - 1, ke + 1)) as string : s.slice(ks, ke);   // キーの文字を取り出す (エスケープがあれば JSON として読む)
+  const resolve = (f: Frame): Record<string, unknown> | unknown[] | undefined => {   // 途中の入れ物を、親から順に作る
     if (f.c !== undefined || !f.up) return f.c;
     const pc = resolve(f.up);
     if (!pc) return undefined;
@@ -164,7 +164,7 @@ export function parseJsonExact(text: string, noDup = false): unknown {
     const v = JSON.parse(text);
     if (jsonFixNums(text, v)) return v;
   }
-  const reviver = (_k: string, v: unknown, ctx?: { source?: string }) =>
+  const reviver = (_k: string, v: unknown, ctx?: { source?: string }) =>   // 数の元の書き方が変わるもの (桁の多い数など) を、元の文字のまま残す
     typeof v === 'number' && ctx && typeof ctx.source === 'string' && String(v) !== ctx.source ? new JsonNum(ctx.source) : v;
   return (JSON.parse as (t: string, r: (k: string, v: unknown, c?: { source?: string }) => unknown) => unknown)(text, reviver);
 }
@@ -328,8 +328,8 @@ export const DataRead = {
     let i = 0;
     // ws は空白を飛ばす。fail は今の位置 i を投げて誤りの場所を知らせる。value は値 1 つを読んで飛ばす
     const ws = () => { while (i < text.length && ' \t\r\n'.includes(text[i])) i++; };
-    const fail = (): never => { throw i; };
-    const value = (): void => {
+    const fail = (): never => { throw i; };   // 今の位置を投げて、誤りの場所を知らせる
+    const value = (): void => {   // 値 1 つを読み進める (合わなければ fail)
       ws();
       const c = text[i];
       if (c === '{' || c === '[') {
@@ -387,7 +387,7 @@ export const DataRead = {
     if (e.kc) return e.kc;
     let out: DataNode[] = [];
     const v = e.v;
-    const link = (c: DataNode) => {
+    const link = (c: DataNode) => {   // 子を親につなぐ
       c.up = e;
       // 【修正 0.900】JSON・NDJSON の値は循環を作れないので、祖先を辿る見張りを飛ばす。0.887 までは子を 1 つ作るたびに根まで辿り、
       // 深さ 10 万の入れ子の JSON (200 KB) で 1 分半固まった (0.877 のレビュー R9)。YAML は今までどおり見張る
@@ -510,7 +510,7 @@ export const DataRead = {
     let depth = 0, i = 0, size = 0, run = 0;   // run: まだ写していない字の始まり
     // put は片を並べに積む (8,192 個たまったら 1 つにつなぐ)。flush はまだ写していない字 (run から to の前まで) を写す
     const put = (t: string) => { parts.push(t); if (parts.length >= 8192) { out.push(parts.join('')); parts = []; } };
-    const flush = (to: number) => { if (to > run) put(src.slice(run, to)); };
+    const flush = (to: number) => { if (to > run) put(src.slice(run, to)); };   // まだ出していない部分を to まで出す
     while (i < n) {
       const c = src.charCodeAt(i);
       if (c === 0x22) {   // " 文字列は閉じの " まで飛ばす (前の \ の数が偶数の " が閉じ)

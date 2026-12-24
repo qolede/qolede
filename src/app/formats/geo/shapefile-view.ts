@@ -249,7 +249,7 @@ function pickGeomOf(st: { byRec: Map<number, CadEntity[]> }): PickGeom {   // �
   let pg = pickGeoms.get(st);
   if (pg) return pg;
   const layers: string[] = [], layerNo = new Map<string, number>();
-  const lay = (name: string) => { let i = layerNo.get(name); if (i === undefined) { layerNo.set(name, i = layers.length); layers.push(name); } return i; };
+  const lay = (name: string) => { let i = layerNo.get(name); if (i === undefined) { layerNo.set(name, i = layers.length); layers.push(name); } return i; };   // レイヤ名に番号を振る (初めてなら足す)
   const g: number[] = [];
   for (const [rec, ents] of st.byRec) {
     const at = g.length;
@@ -326,7 +326,7 @@ export const ShpView = {
     const seq = ++ShpView.seq;
     let h = '';
     h += row('Shapefile', m.typeName + '、図形 ' + m.records.toLocaleString('ja-JP') + ' 件' + (m.nulls ? ' (うち「なし」' + m.nulls.toLocaleString('ja-JP') + ' 件)' : '') + '、頂点 ' + m.points.toLocaleString('ja-JP') + ' 個');
-    const f = (v: number) => Number.isFinite(v) ? (Math.round(v * 1000) / 1000).toLocaleString('ja-JP', { maximumFractionDigits: 3 }) : '?';
+    const f = (v: number) => Number.isFinite(v) ? (Math.round(v * 1000) / 1000).toLocaleString('ja-JP', { maximumFractionDigits: 3 }) : '?';   // 数を小数 3 桁までの文字にする (数でなければ ?)
     if (m.bbox.every(Number.isFinite)) h += row('範囲', 'X ' + f(m.bbox[0]) + ' 〜 ' + f(m.bbox[2]) + '、Y ' + f(m.bbox[1]) + ' 〜 ' + f(m.bbox[3]));
     if (m.zRange?.every(Number.isFinite)) h += row('Z の範囲', f(m.zRange[0]) + ' 〜 ' + f(m.zRange[1]));
     // 【追加 0.969】M (計測値) の範囲。規格の「値なし」(-10^38 より小さい) は「値なし」と書く
@@ -431,8 +431,8 @@ export const ShpView = {
         const len = hb && hb.byteLength === 8 ? hb.getInt32(4, false) * 2 : -1;
         const rb = len >= 4 && len <= 64 * 1048576 ? await st.shp.slice(off, off + 8 + len).arrayBuffer().catch((e: unknown) => { ignored('読めなければ Z・M を出さない', e); return null; }) : null;
         const zm = rb ? ShpReader.recordZM(new DataView(rb), 0) : null;
-        const g = (v: number) => (Math.round(v * 1000) / 1000).toLocaleString('ja-JP', { maximumFractionDigits: 3 });
-        const rg = (r: number[]) => r[0] === r[1] ? g(r[0]) : g(r[0]) + ' 〜 ' + g(r[1]);
+        const g = (v: number) => (Math.round(v * 1000) / 1000).toLocaleString('ja-JP', { maximumFractionDigits: 3 });   // 数を小数 3 桁までの文字にする
+        const rg = (r: number[]) => r[0] === r[1] ? g(r[0]) : g(r[0]) + ' 〜 ' + g(r[1]);   // 範囲の文字 (両端が同じなら 1 つだけ)
         if (zm) {
           if (st.meta.zRange) h += row('Z (高さ)', zm.z ? rg(zm.z) + (zm.n > 1 ? ' (頂点 ' + zm.n.toLocaleString('ja-JP') + ' 個)' : '') : 'なし', 'shp-pick');
           if (st.meta.mRange) h += row('M (計測値)', zm.m ? rg(zm.m) : zm.mNoData ? '値なし' : 'なし (省かれています)', 'shp-pick');
@@ -547,12 +547,12 @@ export const ShpView = {
   /** read3d の結果から Gl3d の場面を作る (DOM に触れない。試験から呼ぶ)。経緯度なら m に直す */
   scene3d(d: { lines: number[][][]; tris: number[][]; pts: number[][] }, geographic: boolean): Scene | null {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    const all = (f: (p: number[]) => void) => { for (const l of d.lines) l.forEach(f); d.tris.forEach(f); d.pts.forEach(f); };
+    const all = (f: (p: number[]) => void) => { for (const l of d.lines) l.forEach(f); d.tris.forEach(f); d.pts.forEach(f); };   // すべての点に f を当てる
     all(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]); });
     if (!(x0 <= x1)) return null;
     const lat = (y0 + y1) / 2 * Math.PI / 180;
     const kx = geographic ? 111320 * Math.cos(lat) : 1, ky = geographic ? 110574 : 1;
-    const E = (p: number[]) => (p[0] - x0) * kx, N = (p: number[]) => (p[1] - y0) * ky;
+    const E = (p: number[]) => (p[0] - x0) * kx, N = (p: number[]) => (p[1] - y0) * ky;   // 左下からの東・北の距離 (経緯度ならおよその m に)
     const lines = d.lines.map((l, i) => ({ name: String(i), en: l.map(p => [E(p), N(p)] as [number, number]), z: l.map(p => p[2]) }));
     const cg = d.pts.map((p, i) => ({ name: String(i), code: '', e: E(p), n: N(p), z: p[2] }));
     const tins: GlTin[] = [];

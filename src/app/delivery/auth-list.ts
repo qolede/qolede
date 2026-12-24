@@ -78,7 +78,7 @@ export const AuthList = {
     const out = new Map<Blob, { seq: number; path: string[] }>();   // File → { seq: 分類の順番, path }
     if (!TreeMode.hasGroups || !TreeMode.trees || !TreeMode.trees.group) return out;
     const gseq = new Map<string, number>();
-    const walk = (nodes: TreeDataNode[], path: string[]) => {
+    const walk = (nodes: TreeDataNode[], path: string[]) => {   // ツリーをたどって、検証するファイルを見出しの道筋つきで集める
       for (const n of nodes) {
         const i = AppState.fileIdMap.get(n.id);
         const rec = i === undefined ? null : AppState.files[i];
@@ -118,8 +118,8 @@ export const AuthList = {
     // 【変更 0.243】分類の並び: 写真区分 (基準に順のあるもの) はツリーと同じ基準の順、それより下の工種・種別・
     // 細別などは、その分類の最初の写真 (ファイル名の順) の順。PHOTO.XML の並びと同じになる (PhotoManager と同じ読み方)
     const coll = new Intl.Collator('ja', { numeric: true });   // 【変更 0.4541】localeCompare に言語と numeric を渡すと呼ぶたびに照合の表を作り直す (同じ並び)
-    const cmpPath = (x: string, y: string) => coll.compare(String(x), String(y));
-    const norm = (v: string) => String(v).replaceAll('および', '及び');
+    const cmpPath = (x: string, y: string) => coll.compare(String(x), String(y));   // パスどうしの並べ比べ
+    const norm = (v: string) => String(v).replaceAll('および', '及び');   // 表記の揺れ (および・及び) をそろえる
     const FIXED = new Set(((GROUP_SPECS.photo.order || {})['写真区分'] || []).map(norm));
     const SEP = '\u0001';
     const firstPath = new Map<string, string>(), firstSeq = new Map<string, number>();
@@ -133,8 +133,8 @@ export const AuthList = {
         if (fs === undefined || t.seq < fs) firstSeq.set(key, t.seq);
       }
     });
-    const seqOf = (k: string) => firstSeq.get(k) ?? 0, pathOf = (k: string) => firstPath.get(k) ?? '';
-    const cmpClass = (a: AuthTarget, b: AuthTarget) => {
+    const seqOf = (k: string) => firstSeq.get(k) ?? 0, pathOf = (k: string) => firstPath.get(k) ?? '';   // 同じまとまりの中で最初に出た順番と、最初のパス
+    const cmpClass = (a: AuthTarget, b: AuthTarget) => {   // 分類の見出しを上の段から順に比べる
       const n = Math.min(a.heads.length, b.heads.length);
       for (let k = 0; k < n; k++) {
         if (a.heads[k] === b.heads[k]) continue;
@@ -167,7 +167,7 @@ export const AuthList = {
     // 0.5 秒を超えるので、4 枚調べるたびに全部を作り直す形になり、5,000 枚では 51 秒で 518 枚しか進まず、画面もほぼ固まった
     AuthList.pending = [];
     let waiting = false;
-    const schedule = () => {
+    const schedule = () => {   // 画面の書き換えを次の描画の後にまとめて 1 回だけ予約する
       if (waiting) return;
       waiting = true;
       requestAnimationFrame(() => setTimeout(() => {
@@ -175,7 +175,7 @@ export const AuthList = {
         if (my === AuthList.running) AuthList.flush();
       }, AUTH_LIST_REFRESH_MS));
     };
-    const runner = async () => {
+    const runner = async () => {   // 検証の担当 1 つ。まだ手の付いていない行を順に取る
       while (my === AuthList.running) {
         const i = next++;
         if (i >= rows.length) return;
@@ -295,7 +295,7 @@ export const AuthList = {
   },
   cells(x: AuthRow, i: number) {   // 行の欄の字
     const st = x.r ? x.r.status : '';
-    const ynd = (v: boolean | null | undefined) => v === true ? '一致' : v === false ? '不一致' : '';
+    const ynd = (v: boolean | null | undefined) => v === true ? '一致' : v === false ? '不一致' : '';   // 真偽を「一致・不一致」の文字にする (分からなければ空)
     return [String(i + 1), x.path.replaceAll('/', '/\u200B'), x.r ? PhotoAuth.LABEL[st] : '…',
       x.r ? ynd(x.r.imgOk) : '', x.r ? ynd(x.r.dateOk) : '', x.r ? (x.r.shotAt || '') : '',
       x.r ? (st === 'partial' ? [[x.r.vendor, x.r.svgSoftware].filter(Boolean).join(' ') || x.r.software, x.r.note].filter(Boolean).join(' ・ ')
@@ -305,7 +305,7 @@ export const AuthList = {
     // 【変更 0.279】= + - @ (とタブ・CR) で始まる値は、Excel が式として動かさないよう頭に ' を付ける
     // (写真タイトル・作成ソフト・パスは成果品を作った側が書ける。コードレビュー_0277 の R2)
     const q = csvCell;   // 【変更 0.1281】common/csv にまとめ、全角の ＝ ＋ － も防ぐ
-    const ynd = (v: boolean | null | undefined) => v === true ? '一致' : v === false ? '不一致' : '';
+    const ynd = (v: boolean | null | undefined) => v === true ? '一致' : v === false ? '不一致' : '';   // 真偽を「一致・不一致」の文字にする (分からなければ空)
     const lines = [['No.', 'ファイル', '分類', '写真タイトル', '信憑性確認・改ざん検知', '画像', '撮影日時の値', '撮影日時', '作成ソフト', '備考'].map(q).join(',')];
     AuthList.rows.forEach((x, i) => {
       const r: Partial<AuthResult> = x.r || {};

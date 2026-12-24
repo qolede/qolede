@@ -177,7 +177,7 @@ export const PhotoAlbum = {
     const o = PhotoAlbum.cover;
     const yr = info.year ? String(info.year).trim() : '';
     const no = info.no ? (yr ? (/^\d+$/.test(yr) ? yr + '年度 ' : yr + ' ') : '') + '第 ' + String(info.no).replace(/^第\s*|\s*号$/g, '') + ' 号' : '';
-    const v = (k: keyof AlbumCover, d: string) => (o[k] !== undefined ? o[k] as string : d);
+    const v = (k: keyof AlbumCover, d: string) => (o[k] !== undefined ? o[k] as string : d);   // 表紙の項目の値 (直していなければ元の値 d)
     return {
       no: v('no', no), name: v('name', info.name || ''), place: v('place', info.place || ''),
       period: v('period', albumPeriod(info.start || '', info.end || '')), orderer: v('orderer', info.orderer || ''), contractor: v('contractor', info.contractor || '')
@@ -201,8 +201,8 @@ export const PhotoAlbum = {
     // 設定の欄の HTML を作る小さな道具 (opt は選び、chk は箱、row は名前と値の 1 行)
     const opt = (name: string, value: unknown, list: string[][]) => '<select data-album="' + name + '">' + list.map(([v, t]) =>
       '<option value="' + v + '"' + (String(value) === String(v) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>';
-    const chk = (name: string, on: boolean, text: string) => '<label><input type="checkbox" data-album="' + name + '"' + (on ? ' checked' : '') + '>' + esc(text) + '</label>';
-    const row = (label: string, h: string) => '<div class="set-row"><div class="set-label">' + label + '</div><div class="set-value">' + h + '</div></div>';
+    const chk = (name: string, on: boolean, text: string) => '<label><input type="checkbox" data-album="' + name + '"' + (on ? ' checked' : '') + '>' + esc(text) + '</label>';   // チェック欄 1 つの HTML
+    const row = (label: string, h: string) => '<div class="set-row"><div class="set-label">' + label + '</div><div class="set-value">' + h + '</div></div>';   // 設定の 1 行 (見出しと中身) の HTML
     const L = PhotoAlbum.layout();
     const here = PhotoAlbum.scope('here');
     let h = '<h2>工事写真台帳</h2><button type="button" class="pop-close" id="pr-x" aria-label="印刷を閉じる" title="閉じる (Esc)">&times;</button>';
@@ -235,7 +235,7 @@ export const PhotoAlbum = {
     }
     const cv = PhotoAlbum.coverValues();
     if (p.albumCover) {
-      const inp = (k: keyof AlbumCover, label: string) => '<label class="pr-album-cv">' + label + ' <input type="text" data-cover="' + k + '" value="' + esc(cv[k]) + '"></label>';
+      const inp = (k: keyof AlbumCover, label: string) => '<label class="pr-album-cv">' + label + ' <input type="text" data-cover="' + k + '" value="' + esc(cv[k]) + '"></label>';   // 表紙の項目の入力欄の HTML
       h += '<details class="pr-album-cover"><summary>表紙の値を直す (印刷だけ。XML は変えません)</summary>' +
         inp('no', '工事番号') + inp('name', '工事名') + inp('place', '工事箇所') + inp('period', '工期') + inp('orderer', '発注者') + inp('contractor', '施工者') + '</details>';
     }
@@ -246,7 +246,7 @@ export const PhotoAlbum = {
       const selK = L.items.findIndex(t => t.idx === PhotoAlbum.editSel);
       const cur = L.items[selK];
       const text = ed.has(cur.idx) ? ed.get(cur.idx)! : albumEditText(PhotoAlbum.linesOf(cur, selK + 1, p.albumDetail, L.refs).lines);
-      const label = (t: AlbumItem, k: number) => 'No.' + (k + 1) + ' ' + String(t.fd.title && t.fd.title !== t.fd.name ? t.fd.title : t.fd.name).slice(0, 40) + (ed.has(t.idx) ? ' (直した)' : '');
+      const label = (t: AlbumItem, k: number) => 'No.' + (k + 1) + ' ' + String(t.fd.title && t.fd.title !== t.fd.name ? t.fd.title : t.fd.name).slice(0, 40) + (ed.has(t.idx) ? ' (直した)' : '');   // 写真の選択肢の文字 (番号・表題・直した印)
       h += '<details class="pr-album-edit"' + (PhotoAlbum.editOpen ? ' open' : '') + '><summary>写真の説明を直す (印刷だけ。XML は変えません)' + (ed.size ? ' — 直した写真 ' + ed.size + ' 枚' : '') + '</summary>' +
         '<label class="pr-album-cv">写真 <select id="pr-album-edit-no">' + L.items.map((t, k) => '<option value="' + t.idx + '"' + (t.idx === cur.idx ? ' selected' : '') + '>' + esc(label(t, k)) + '</option>').join('') + '</select></label>' +
         '<textarea id="pr-album-edit-text" class="pr-album-edit-text" rows="7" spellcheck="false" aria-label="説明 (1 行に 項目: 値)">' + esc(text) + '</textarea>' +
@@ -390,7 +390,7 @@ export const PhotoAlbum = {
     if (det) det.addEventListener('toggle', () => { PhotoAlbum.editOpen = det.open; });
     const edNo = pop.querySelector('#pr-album-edit-no') as HTMLSelectElement | null;
     const edText = pop.querySelector('#pr-album-edit-text') as HTMLTextAreaElement | null;
-    const defaultText = (idx: number) => {
+    const defaultText = (idx: number) => {   // 直す前の、その写真の説明の文
       const L = PhotoAlbum.layout();
       const k = L.items.findIndex(t => t.idx === idx);
       return k < 0 ? '' : albumEditText(PhotoAlbum.linesOf(L.items[k], k + 1, PrintUi.prefs.albumDetail, L.refs).lines);
@@ -582,7 +582,7 @@ export const PhotoAlbum = {
   },
   /** 説明欄を枠に収める: 100% → 92% → 85% と縮め、なお溢れたら末尾を「…(続き)」にして true を返す */
   fit(desc: HTMLElement, lines: AlbumLine[], base: number): boolean {
-    const fill = (limit: number) => {
+    const fill = (limit: number) => {   // 説明の行を limit 文字まで入れる
       desc.textContent = '';
       let left = limit;
       for (const ln of lines) {
@@ -595,7 +595,7 @@ export const PhotoAlbum = {
         desc.appendChild(row);
       }
     };
-    const over = () => desc.scrollHeight > desc.clientHeight + 1;
+    const over = () => desc.scrollHeight > desc.clientHeight + 1;   // 説明が枠からあふれているか
     const total = lines.reduce((t, l) => t + l.v.length, 0);
     fill(total);
     for (const k of [1, 0.92, 0.85]) {
@@ -641,7 +641,7 @@ export const PhotoAlbum = {
       const exif = new Map<number, string>();
       let next = 0, done = 0;
       PhotoAlbum.busyText('写真を準備しています 0 / ' + idxs.length);
-      const worker = async () => {
+      const worker = async () => {   // 写真を用意する担当 1 つ。残りを順に取る
         while (!stale()) {
           const j = next++;
           if (j >= idxs.length) return;
@@ -726,12 +726,12 @@ export const PhotoAlbum = {
           return;
         }
         const pg = PhotoAlbum.page(no, L.total, runL, runR, 'pa-per' + L.per + ' pa-' + L.form.desc, L.paper);
-        const fillDesc = (desc: HTMLElement, s: { i: number }, short: boolean) => {
+        const fillDesc = (desc: HTMLElement, s: { i: number }, short: boolean) => {   // 写真 1 枚分の説明を枠に入れる (short なら短い形)
           const it = L.items[s.i];
           const { lines, edited } = PhotoAlbum.linesOf(it, s.i + 1, p.albumDetail, L.refs, exif.get(s.i));
           descData.set(desc, { lines: short && !edited ? albumShortLines(lines, (L.refs && L.refs.byNo.get(s.i + 1)) || []) : lines, no: s.i + 1 });
         };
-        const photo = (frame: HTMLElement, s: { i: number }) => {
+        const photo = (frame: HTMLElement, s: { i: number }) => {   // 写真を枠に入れる (用意できていなければ代わりの文字)
           const it = L.items[s.i];
           const u = out.get(s.i);
           if (u) { const im = htmlEl('img') as HTMLImageElement; im.src = u; im.alt = ''; frame.appendChild(im); }

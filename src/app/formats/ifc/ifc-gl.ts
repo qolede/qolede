@@ -174,7 +174,7 @@ export function glassPieces(part: Part, data: ArrayBuffer, idx: Uint32Array): Gl
   const f = new Float32Array(data), stride = IFC_VERTEX_BYTES / 4;
   const out: GlassPiece[] = [];
   let cur: GlassPiece | null = null, ord = NaN, sx = 0, sy = 0, sz = 0, cnt = 0;
-  const close = () => { if (cur && cnt) { cur.c = [sx / cnt, sy / cnt, sz / cnt]; out.push(cur); } };
+  const close = () => { if (cur && cnt) { cur.c = [sx / cnt, sy / cnt, sz / cnt]; out.push(cur); } };   // まとまりの中心を決めて並びに入れる
   for (let t = 0; t + 2 < idx.length; t += 3) {
     const o = f[idx[t] * stride + 7];
     if (!cur || o !== ord) { close(); cur = { part, start: t, n: 0, c: [0, 0, 0] }; ord = o; sx = sy = sz = 0; cnt = 0; }
@@ -470,7 +470,7 @@ export class IfcGl extends Gl3d {
     box.className = 'ifc-vis';
     box.setAttribute('role', 'group');
     box.setAttribute('aria-label', '表示する物');
-    const b = (t: string, title: string, fn: () => void) => { const x = document.createElement('button'); x.type = 'button'; x.textContent = t; x.title = title; x.addEventListener('click', fn); box.appendChild(x); return x; };
+    const b = (t: string, title: string, fn: () => void) => { const x = document.createElement('button'); x.type = 'button'; x.textContent = t; x.title = title; x.addEventListener('click', fn); box.appendChild(x); return x; };   // 道具のボタンを 1 つ作る
     const hide = b('隠す', '選んだ物を隠す (木の行の ● を押しても隠せる)', () => this.hideSelected());
     const only = b('選んだ物だけ', '選んだ物だけを出し、ほかを隠す', () => this.showOnlySelected());
     const all = b('全部出す', '隠した物を全部出す', () => this.showAll());
@@ -652,7 +652,6 @@ export class IfcGl extends Gl3d {
     }
     return [];
   }
-  /** 【追加 0.2661】断面の位置 (モデルの座標)。切っていなければ NaN */
   /** 【追加 0.10815】階の一覧を入れる (見る側が、階の物の範囲から床の高さを決めて渡す) */
   setStoreys(list: { name: string; z0: number; z1: number }[]) {
     this.storeys = list.filter(x => Number.isFinite(x.z0) && x.z1 > x.z0);
@@ -704,7 +703,8 @@ export class IfcGl extends Gl3d {
     this.touched = true;
     this.schedule();
   }
-  cutValue(): number {   // 切る位置の値 (切っていなければ NaN)
+  /** 【追加 0.2661】断面の位置 (モデルの座標)。切っていなければ NaN */
+  cutValue(): number {
     const p = this.cutPlane();
     return p ? (this.cut.flip ? -p[3] : p[3]) : NaN;
   }
@@ -816,7 +816,7 @@ export class IfcGl extends Gl3d {
     const pick = document.createElement('select');
     pick.setAttribute('aria-label', '切る階・線形');
     pick.addEventListener('change', () => this.setCut({ pick: Number(pick.value) }));
-    const range = (title: string, v: number) => { const r = document.createElement('input'); r.type = 'range'; r.min = '0'; r.max = '1000'; r.value = String(v); r.title = title; r.setAttribute('aria-label', title); stop(r); return r; };
+    const range = (title: string, v: number) => { const r = document.createElement('input'); r.type = 'range'; r.min = '0'; r.max = '1000'; r.value = String(v); r.title = title; r.setAttribute('aria-label', title); stop(r); return r; };   // つまみ (0 〜 1000) を 1 つ作る
     const at = range('断面の位置', 500);
     const flip = document.createElement('button');
     flip.type = 'button'; flip.textContent = '反転';
@@ -840,7 +840,7 @@ export class IfcGl extends Gl3d {
       bx.push(a, b);
       l.append(a, b);
       boxEl.appendChild(l);
-      const on = () => { const v = [...this.cut.box]; v[k * 2] = Number(a.value) / 1000; v[k * 2 + 1] = Number(b.value) / 1000; this.setCut({ box: v }); };
+      const on = () => { const v = [...this.cut.box]; v[k * 2] = Number(a.value) / 1000; v[k * 2 + 1] = Number(b.value) / 1000; this.setCut({ box: v }); };   // つまみの値で切り抜く箱の両端を変える
       a.addEventListener('input', on); b.addEventListener('input', on);
     });
     const fromSel = document.createElement('button');
@@ -900,7 +900,7 @@ export class IfcGl extends Gl3d {
     e.cap.checked = this.cut.caps;
     e.val.hidden = !on;
     e.flip.setAttribute('aria-pressed', String(this.cut.flip));
-    const fmt = (d: number) => d.toLocaleString('ja-JP', { maximumFractionDigits: 3 });
+    const fmt = (d: number) => d.toLocaleString('ja-JP', { maximumFractionDigits: 3 });   // 長さを小数 3 桁までの文字に
     let t = '';
     if (a >= 0 && a <= 2) {
       const v = this.cutValue();
@@ -942,7 +942,7 @@ export class IfcGl extends Gl3d {
     gl.disable(gl.BLEND);
     gl.depthMask(true);
     gl.useProgram(prog);
-    const u = (n: string) => gl.getUniformLocation(prog, n);
+    const u = (n: string) => gl.getUniformLocation(prog, n);   // シェーダーの uniform の場所
     gl.uniformMatrix4fv(u('uM'), false, m);
     gl.uniform1f(u('uXray'), 0);
     this.setClip(prog);   // 【追加 0.2661】
@@ -953,7 +953,7 @@ export class IfcGl extends Gl3d {
     gl.uniform1i(u('uTex'), 1);
     const uUse = u('uUseTex'), uCut = u('uCut');
     let texOn = false;
-    const texFor = (p: Part, xray: boolean) => {
+    const texFor = (p: Part, xray: boolean) => {   // 部分に貼る画像を選ぶ (透かしの描画では貼らない)
       const tx = !xray && p.tex !== undefined ? this.texs[p.tex] : undefined;
       if (tx) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tx.t); gl.activeTexture(gl.TEXTURE0); gl.uniform1f(uCut, tx.cut ? 1 : 0); }
       if (!!tx !== texOn) { texOn = !!tx; gl.uniform1f(uUse, texOn ? 1 : 0); }
@@ -1011,7 +1011,7 @@ export class IfcGl extends Gl3d {
     if (this.lines.length) {   // 線形は面に隠れても見えるように手前へ
       gl.depthFunc(gl.ALWAYS);
       gl.useProgram(progF);
-      const uf = (n: string) => gl.getUniformLocation(progF, n);
+      const uf = (n: string) => gl.getUniformLocation(progF, n);   // シェーダーの uniform の場所
       gl.uniformMatrix4fv(uf('uM'), false, m);
       gl.uniform1f(uf('uVex'), 1);
       gl.uniform4f(uf('uCol'), 1.0, 0.45, 0.05, 1);

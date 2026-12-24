@@ -46,7 +46,7 @@ export function albumLines(no: number, fields: [string, string][] | null | undef
   const fl = fields || [];
   const f = new Map(fl.map(([k, v]) => [k, String(v == null ? '' : v)] as [string, string]));
   const out: AlbumLine[] = [{ k: 'No.', v: String(no) }];
-  const push = (k: string, v: string) => { if (v) out.push({ k, v }); };
+  const push = (k: string, v: string) => { if (v) out.push({ k, v }); };   // 値のある行だけを足す
   if (opt.detail) push('写真区分', [get(f, '写真-大分類'), get(f, '写真区分')].filter(Boolean).join(' / '));
   const kind = [get(f, '工種'), get(f, '種別'), get(f, '細別')].filter((v, i, a) => v && a.indexOf(v) === i).join(' / ');
   push('工種', kind);
@@ -164,7 +164,7 @@ export function albumFrameBelow(form: AlbumForm, paper: string, withHead: boolea
 }
 /** 短い説明 (下に置く様式): No. と撮影年月日を 1 行に、工種・写真タイトル・撮影箇所。参考図の番号は No. の行の後ろに */
 export function albumShortLines(lines: AlbumLine[], refLabels: string[] = []): AlbumLine[] {
-  const v = (k: string) => (lines.find(l => l.k === k) || { v: '' }).v;
+  const v = (k: string) => (lines.find(l => l.k === k) || { v: '' }).v;   // 行の値を見出しで引く
   const head = [v('No.') ? 'No.' + v('No.') : '', v('撮影年月日'), refLabels.length ? '参考図 ' + refLabels.join('・') : ''].filter(Boolean).join('　');
   const out: AlbumLine[] = [{ k: '', v: head }];
   for (const k of ['工種', '写真タイトル', '撮影箇所']) if (v(k)) out.push({ k, v: v(k) });

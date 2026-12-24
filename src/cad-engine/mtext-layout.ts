@@ -44,8 +44,8 @@ export function layoutMtext(paras: MtPara[], o: MtLayoutOpts): MtLayout {
   const items: MtItem[] = [], d: number[] = [], strs: string[] = [];
   const stIds = new Map<MtStyle, number>();
   let sl = 0;
-  const sid = (st: MtStyle) => { let v = stIds.get(st); if (v === undefined) stIds.set(st, (v = stIds.size)); return v; };
-  const add = (s: string) => { const p = sl; strs.push(s); sl += s.length; return p; };
+  const sid = (st: MtStyle) => { let v = stIds.get(st); if (v === undefined) stIds.set(st, (v = stIds.size)); return v; };   // 書式に番号を振る (同じ書式には同じ番号)
+  const add = (s: string) => { const p = sl; strs.push(s); sl += s.length; return p; };   // 文字を足し、始まりの位置を返す
   const c = o.columns;
   d.push(o.h, o.width, o.spacing, o.hAlign, c ? 1 : 0, c ? c.type : 0, c ? c.count : 0, c ? c.width : 0, c ? c.gutter : 0, c && c.auto ? 1 : 0);
   const hs = c ? c.heights : [];

@@ -76,7 +76,7 @@ export async function readObj(bytes: Uint8Array, onProgress?: Progress, mtlText?
   const at = k.obj_begin(utf8.length) >>> 0;   // 先に場所を作る (メモリーが伸びると前の buffer は使えない)
   new Uint8Array(k.memory.buffer, at, utf8.length).set(utf8);
   const mtlId = new Map<string, number>();   // 材質の名前 → 部品の番号 (貼る画像の -s・-o を渡す)
-  const useMtl = () => {
+  const useMtl = () => {   // 今の材質の番号を部品に伝える
     let id = mtlId.get(mtl);
     if (id === undefined) {
       const X = mats?.get(mtl)?.map?.uvXf ?? null;
@@ -87,7 +87,7 @@ export async function readObj(bytes: Uint8Array, onProgress?: Progress, mtlText?
   };
   useMtl();
   let chunkBuckets: number[] = [];   // 部品の入れ物の順の gb の入れ物の番号
-  const ensureElement = () => {
+  const ensureElement = () => {   // 今の物が無ければ作る (同じ名前なら前の物を使う)
     if (el > 0) return;
     const key = `${objName ?? ''}\u0000${grpName ?? ''}`;
     const ex = elByKey.get(key);
@@ -96,10 +96,10 @@ export async function readObj(bytes: Uint8Array, onProgress?: Progress, mtlText?
     el = gb.element({ name, className: grpName ? 'ObjGroup' : objName ? 'ObjObject' : 'ObjMesh', categoryName: objName ?? 'OBJ', typeName: objName && grpName && objName !== grpName ? objName : null });
     elByKey.set(key, el);
   };
-  const flush = () => {
+  const flush = () => {   // 部品に溜まった形を、材質ごとの入れ物に移す
     const n = k.obj_chunk_count() >>> 0;
     for (let i = 0; i < n; i++) {
-      const f64 = (kind: number) => new Float64Array(k.memory.buffer, k.obj_chunk_ptr(i, kind) >>> 0, k.obj_chunk_len(i, kind) >>> 0);
+      const f64 = (kind: number) => new Float64Array(k.memory.buffer, k.obj_chunk_ptr(i, kind) >>> 0, k.obj_chunk_len(i, kind) >>> 0);   // まとまりの i 番目の数の並び
       const uvOn = !!mats?.get(chunkMtl[i])?.map;
       const idx = new Uint32Array(k.memory.buffer, k.obj_chunk_ptr(i, 2) >>> 0, k.obj_chunk_len(i, 2) >>> 0);
       if (idx.length) gb.addMesh(el, chunkBuckets[i], f64(0), f64(1), idx, Y_UP_TO_Z_UP, uvOn ? f64(3) : null);

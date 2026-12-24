@@ -126,7 +126,7 @@ async function decryptPart(e: OdfCryptEntry, key: Uint8Array, data: Uint8Array):
     // XML Encryption 1.1 の AES-GCM は、データが「初期化ベクトル 12 バイト + 暗号 + 認証の札 16 バイト」(LibreOffice もこの形で書き、
     // manifest の initialisation-vector と同じ値を先頭に置く)。先頭に無い書き手に備えて、manifest の値でデータ全体も試す
     const k = await crypto.subtle.importKey('raw', key as BufferSource, 'AES-GCM', false, ['decrypt']);
-    const tryGcm = async (iv: Uint8Array, ct: Uint8Array) => {
+    const tryGcm = async (iv: Uint8Array, ct: Uint8Array) => {   // AES-GCM で解いてみる (合わなければ null)
       try { return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv as BufferSource, tagLength: 128 }, k, ct as BufferSource)); } catch { return null; }
     };
     if (data.length < 12 + 16) return null;
@@ -177,7 +177,7 @@ export async function odfDecryptZip(buf: ArrayBuffer, info: OdfCryptInfo, passwo
   if (shape) throw new OfficeError('この文書の暗号の設定 (鍵の長さ ' + shape.keySize + ' バイト・初期化ベクトル ' + shape.iv.length + ' バイト) が正しくないため表示できません。ファイルが壊れているおそれがあります。');
   const z = await openZip(buf);
   const list = ZipReader.listEntries(buf);
-  const partOf = async (path: string) => {
+  const partOf = async (path: string) => {   // 書庫の中の部品のバイト
     const ent = list.find(x => x.name.replaceAll('\\', '/').replace(/^\/+/, '') === path);
     if (!ent) return null;
     if (ent.method !== 0) return z.bytes(path);   // 暗号化した部品は縮めずに入れるのが決まり (縮めてあれば広げてから解く)

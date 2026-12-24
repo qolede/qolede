@@ -199,7 +199,7 @@ export const GridView = {
   async show(host: HTMLElement, file: File, kind: GridKind, alive: () => boolean = () => true, back?: () => void): Promise<GridData | null> {
     GridView.dispose();
     const my = ++GridView.gen;
-    const live = () => GridView.gen === my && alive();
+    const live = () => GridView.gen === my && alive();   // この表示がまだ続いているか
     GridView.file = file; GridView.kind = kind; GridView.onBack = back || null;
     host.textContent = '';
     host.classList.add('pv-host');
@@ -252,7 +252,7 @@ export const GridView = {
   build(wrap: HTMLElement, g: GridData) {
     const G = GridView;
     G.g = g;
-    const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, title?: string) => {
+    const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, title?: string) => {   // 要素を作る (中身の文字と title も入れる)
       const e = document.createElement(tag);
       if (text !== undefined) e.textContent = text;
       if (title) e.title = title;
@@ -492,7 +492,7 @@ export const GridView = {
         G.ox += dx / 2; G.oy += dy / 2; G.schedule();
       }
     });
-    const up = (e: PointerEvent) => { down.delete(e.pointerId); pinch = 0; if (e.pointerType !== 'mouse') { const [x, y] = local(e); G.showReadout(x, y); } };
+    const up = (e: PointerEvent) => { down.delete(e.pointerId); pinch = 0; if (e.pointerType !== 'mouse') { const [x, y] = local(e); G.showReadout(x, y); } };   // 指やマウスを離したとき
     c.addEventListener('pointerup', up);
     c.addEventListener('pointercancel', up);
     c.addEventListener('pointerleave', () => { if (!down.size && G.readout) G.readout.hidden = true; });

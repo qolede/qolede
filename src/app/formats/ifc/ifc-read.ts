@@ -111,7 +111,7 @@ export class IfcModel {
   // 読んだ物から、空間の木 (敷地・建物・階…)・型・プロパティ・単位の引き表を作る
   constructor(s: IfcScan) {
     this.ents = s.ents; this.counts = s.counts; this.head = s.head; this.total = s.total; this.over = s.over; this.shapes = s.shapes;
-    const link = (p: unknown, list: unknown) => {
+    const link = (p: unknown, list: unknown) => {   // 親と子の番号をつなぐ
       const pid = refOf(p);
       if (pid === null || !Array.isArray(list)) return;
       for (const x of list) {
@@ -122,7 +122,7 @@ export class IfcModel {
         if (a) a.push(k); else this.kidsOf.set(pid, [k]);
       }
     };
-    const push = (map: Map<number, number[]>, list: unknown, v: unknown) => {
+    const push = (map: Map<number, number[]>, list: unknown, v: unknown) => {   // 関係の対象ごとに、定義の番号を積む
       const r = refOf(v);
       if (r === null || !Array.isArray(list)) return;
       // 【修正 0.875】1 つの関係の中で同じ対象を何度書いても 1 回だけ付ける。0.874 までは書かれた回数だけ積み、対象を N 回・定義を M 回書いた
@@ -240,7 +240,7 @@ export class IfcModel {
     const type = e ? e.type : '';
     const a = this.args(id);
     const base: IfcRow[] = [];
-    const add = (name: string, v: unknown) => { const s = ifcValueText(v); if (s !== '') base.push({ name, value: s }); };
+    const add = (name: string, v: unknown) => { const s = ifcValueText(v); if (s !== '') base.push({ name, value: s }); };   // 基本の属性の行を足す (値が空なら足さない)
     const jp = ifcTypeJp(type);
     base.push({ name: '種類', value: ifcTypeName(type) + (jp ? ' (' + jp + ')' : '') });
     base.push({ name: 'STEP の番号', value: '#' + id });
@@ -267,7 +267,7 @@ export class IfcModel {
     // 付けた回数だけ節を作り、節の数にも上限が無かった (0.848 のレビュー B1)。型からの分と物に付いた分は、今までどおり別に出す
     const defs = new Set<number>(), ownDefs = new Set<number>();
     let rowSum = 0, cut = false;
-    const addDef = (r: number, tail: string) => {
+    const addDef = (r: number, tail: string) => {   // 属性の定義 1 つ分の節を足す (上限に届いたら偽)
       if (cut) return false;
       if (sections.length >= IFC_DETAIL_SECTIONS || rowSum >= IFC_DETAIL_ROWS) {
         cut = true;
@@ -398,7 +398,7 @@ export class IfcModel {
   }
   private materialRowsOf(id: number, rows: IfcRow[], d: number, g: { calls: number; path: Set<number> }) {
     const ty = this.type(id), a = this.args(id);
-    const sub = (list: unknown) => { if (Array.isArray(list)) for (const x of list) { const r = refOf(x); if (r !== null) this.materialRows(r, rows, d + 1, g); } };
+    const sub = (list: unknown) => { if (Array.isArray(list)) for (const x of list) { const r = refOf(x); if (r !== null) this.materialRows(r, rows, d + 1, g); } };   // 材料の並びの中を順に読む
     switch (ty) {
       case 'IFCMATERIAL': rows.push({ name: '材料', value: ifcValueText(a[0]) }); break;
       case 'IFCMATERIALLIST': sub(a[0]); break;
@@ -446,7 +446,7 @@ const tw = new Uint32Array(2), tf = new Float64Array(tw.buffer);
  */
 function tapeArgs(raw: string, t: Uint32Array, at: number): IfcVal[] {
   let i = at;
-  const val = (): IfcVal => {
+  const val = (): IfcVal => {   // 語の並びから値を 1 つ読む
     const w0 = t[i], tag = w0 & 0xFF;
     switch (tag) {
       case 0: i++; return null;
@@ -473,7 +473,7 @@ function tapeArgs(raw: string, t: Uint32Array, at: number): IfcVal[] {
       }
     }
   };
-  const list = (n: number): IfcVal[] => {
+  const list = (n: number): IfcVal[] => {   // n 個の値の並びを読む
     const out: IfcVal[] = [];
     for (let q = 0; q < n; q++) out.push(val());
     return out;
@@ -538,7 +538,7 @@ export class IfcBytesScanner {
     const kl = k.ifc_keep_len() >>> 0;
     const s = kl ? this.ascii.decode(new Uint8Array(buf, k.ifc_keep_ptr() >>> 0, kl)) : '';   // 残す行の引数 (ASCII だけ) をまとめて 1 つの文字に
     const p2 = k.ifc_keep2_ptr() >>> 0;
-    const piece = (a: number, b: number) => this.piece.decode(new Uint8Array(buf, p2 + a, b - a));
+    const piece = (a: number, b: number) => this.piece.decode(new Uint8Array(buf, p2 + a, b - a));   // 元の文字の a 〜 b を取り出す
     const sc = this.sc, ents = sc.ents, names = this.names, w = this.w, f = this.f;
     let tp: Uint32Array | undefined;   // 関係の行の引数を読んだもの (1 回の feed の分。初めて要るときに見る)
     for (let i = 0; i < n;) {

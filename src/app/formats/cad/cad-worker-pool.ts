@@ -103,7 +103,7 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
   let aborted = false, abortNow: (() => void) | null = null;
   // myCancel はこの解析を取り消す (同じ枠で次の解析が始まったときにも呼ばれる)。release は終わったら枠から自分を外す
   const myCancel = () => { aborted = true; if (abortNow) abortNow(); };
-  const release = () => { if (slot && cadParseSlots.get(slot) === myCancel) cadParseSlots.delete(slot); };
+  const release = () => { if (slot && cadParseSlots.get(slot) === myCancel) cadParseSlots.delete(slot); };   // 自分が使っていた枠を空ける (ほかが使っていれば触らない)
   if (slot) { cancelCadParse(slot); cadParseSlots.set(slot, myCancel); }
   // メインスレッドで安全にバイナリ化してからWorkerへ送る
   let buffer;
@@ -385,15 +385,15 @@ export function rehydrateCadDocument(plain: any) {   // plain: Worker から届�
   const blocks: Record<string, CadBlock> = Object.create(null);   // 【変更 0.857】上の layers と同じ
   if (plain._blocks) {
     for (const [name, b] of Object.entries(plain._blocks)) {
-      const blockEntities = ((b as any).entitiesArr || []).map(one).filter((e: CadEntity | null) => e != null);
+      const blockEntities = ((b as any).entitiesArr || []).map(one).filter((e: CadEntity | null) => e != null);   // ブロックの中の図形を元の型に戻す
       const basePt = (b as any).basePt ? new Point2D((b as any).basePt.x, (b as any).basePt.y) : new Point2D(0, 0);
       blocks[name] = new CadBlock((b as any)._name, basePt, blockEntities);
     }
   }
   // 用紙レイアウト・ビューポートを実クラスへ復元
   const paperLayouts = (plain._paperLayouts || []).map((pl: any) => {
-    const plEntities = (pl.entitiesArr || []).map(one).filter((e: CadEntity | null) => e != null);
-    const viewports = (pl.viewportsArr || []).map((vp: any) => {
+    const plEntities = (pl.entitiesArr || []).map(one).filter((e: CadEntity | null) => e != null);   // 用紙の図形を元の型に戻す
+    const viewports = (pl.viewportsArr || []).map((vp: any) => {   // ビューポートを元の型に戻す
       const v = new CadViewport(
         vp.id,
         new Point2D(vp.paperCenterPt.x, vp.paperCenterPt.y),

@@ -71,7 +71,7 @@ export function exifRawOf(seg: Uint8Array): { dto: Uint8Array | null; sub: Uint8
       k.result_clear();
       const dv = new DataView(r.buffer);
       let o = 0;
-      const next = () => {
+      const next = () => {   // 次の文字を取り出す (長さが負なら null)
         const n = dv.getInt32(o, true);
         o += 4;
         if (n < 0) return null;

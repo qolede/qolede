@@ -173,8 +173,8 @@ export class SvgPrintContext {
     if (!ccw) { sweep = a1 - a0; if (sweep >= TAU) sweep = TAU; else { sweep %= TAU; if (sweep < 0) sweep += TAU; } }
     else { sweep = a0 - a1; if (sweep >= TAU) sweep = TAU; else { sweep %= TAU; if (sweep < 0) sweep += TAU; } sweep = -sweep; }
     const cr = Math.cos(rot || 0), sr = Math.sin(rot || 0);
-    const P = (t: number) => { const c = Math.cos(t), s = Math.sin(t); return [x + rx * c * cr - ry * s * sr, y + rx * c * sr + ry * s * cr]; };
-    const D = (t: number) => { const c = Math.cos(t), s = Math.sin(t); return [-rx * s * cr - ry * c * sr, -rx * s * sr + ry * c * cr]; };
+    const P = (t: number) => { const c = Math.cos(t), s = Math.sin(t); return [x + rx * c * cr - ry * s * sr, y + rx * c * sr + ry * s * cr]; };   // 楕円の弧の角度 t の点
+    const D = (t: number) => { const c = Math.cos(t), s = Math.sin(t); return [-rx * s * cr - ry * c * sr, -rx * s * sr + ry * c * cr]; };   // 楕円の弧の角度 t の向き
     const p0 = P(a0);
     if (this._has) this.lineTo(p0[0], p0[1]); else this.moveTo(p0[0], p0[1]);
     if (sweep === 0) return;
@@ -632,7 +632,7 @@ const PrintUi_ = {
     const pop = PrintUi.pop;
     if (pop.hidden) PrintUi.backFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     const esc = SvgPrintContext.esc;
-    const opt = (name: string, value: unknown, list: string[][]) => '<select data-pref="' + name + '">' + list.map(([v, t]) =>
+    const opt = (name: string, value: unknown, list: string[][]) => '<select data-pref="' + name + '">' + list.map(([v, t]) =>   // 選ぶ欄の HTML
       '<option value="' + v + '"' + (String(value) === String(v) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>';
     const papers = Object.keys(PrintUi.PAPERS).map(k => [k, k + ' (' + PrintUi.PAPERS[k][0] + '×' + PrintUi.PAPERS[k][1] + ')']);
     const row = (label: string, html: string) => '<div class="set-row"><div class="set-label">' + label + '</div><div class="set-value">' + html + '</div></div>';
@@ -1326,7 +1326,7 @@ const PrintUi_ = {
     // ---- 表題の欄 ----
     const head = htmlEl('div', 'pr-rec-head');
     head.appendChild(htmlEl('h1', '', title));
-    const line = (pairs: string[][]) => {
+    const line = (pairs: string[][]) => {   // 見出しと値の組を 1 行に並べる
       const p = htmlEl('p', 'pr-rec-line');
       pairs.filter(x => x[1]).forEach(([k, v]) => {
         const s = htmlEl('span', 'pr-rec-item');
@@ -1433,7 +1433,7 @@ const PrintUi_ = {
       '@bottom-center { content: counter(page) " / " counter(pages); font-size: 8pt; ' + mfont + '} } ' +
       '@page :first { @top-right { content: ""; } }');   // 【変更 0.243】none だと Edge の見出し (日付・題名) が表紙に入る
     const STAT = ['ok', 'ng', 'ng-img', 'ng-date', 'partial', 'none', 'error'];
-    const count = (rows: AuthRow[]) => {
+    const count = (rows: AuthRow[]) => {   // 検証の結果ごとの数を数える
       const c: Record<string, number> = {};
       STAT.forEach(k => { c[k] = 0; });
       c.wait = 0;   // 【修正 0.506】まだ調べていない写真は「読めません」に数えない (ブラウザーのメニューからの印刷は、調べ終わる前にも来る)
@@ -1447,7 +1447,7 @@ const PrintUi_ = {
     const cover = htmlEl('section', 'pr-auth-cover');
     cover.appendChild(htmlEl('h1', '', 'デジタル工事写真　信憑性確認・改ざん検知結果'));
     const it = htmlEl('table', 'pr-auth-info');
-    const addInfo = (k: string, v: string) => { if (!v) return; const tr = htmlEl('tr'); tr.appendChild(htmlEl('th', '', k)); tr.appendChild(htmlEl('td', '', v)); it.appendChild(tr); };
+    const addInfo = (k: string, v: string) => { if (!v) return; const tr = htmlEl('tr'); tr.appendChild(htmlEl('th', '', k)); tr.appendChild(htmlEl('td', '', v)); it.appendChild(tr); };   // 項目名と値の行を表に足す (値が空なら足さない)
     addInfo('出力日時', stamp);
     addInfo(info.nameLabel || '工事名称', info.name);
     addInfo('発注者', info.orderer);
@@ -1457,7 +1457,7 @@ const PrintUi_ = {
     cover.appendChild(it);
     cover.appendChild(htmlEl('h2', '', 'チェック結果'));
     const ct = htmlEl('table', 'pr-auth-count');
-    const line = (tb: HTMLElement, label: string, n: number, desc: string, cls?: string) => {
+    const line = (tb: HTMLElement, label: string, n: number, desc: string, cls?: string) => {   // 結果の種類・数・説明の行を表に足す
       const tr = htmlEl('tr', cls || '');
       tr.appendChild(htmlEl('th', '', label));
       tr.appendChild(htmlEl('td', 'c-n', String(n)));
@@ -1477,7 +1477,7 @@ const PrintUi_ = {
     if (c.error) line(ct, '読めません', c.error, 'ファイルが壊れているなどで読めない');
     cover.appendChild(ct);
     if (refs.length || others.length) {
-      const brief = (rows: AuthRow[]) => {
+      const brief = (rows: AuthRow[]) => {   // 結果の数を短い 1 行にまとめる
         const k: any = count(rows);
         return [['OK', k.ok], ['NG', k.ng + k['ng-img'] + k['ng-date']], ['一部未照合', k.partial], ['対象外', k.none], ['読めません', k.error]]
           .filter(p => p[1]).map(p => p[0] + ' ' + p[1]).join('・');

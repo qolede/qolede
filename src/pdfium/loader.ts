@@ -112,7 +112,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
   function pdfKey(buf: ArrayBuffer) {   // 部分の目印 (大きさと、先頭・末尾 64 KB の FNV-1a)
     const u8 = new Uint8Array(buf);
     let h = 0x811c9dc5;
-    const mix = (a: number, b: number) => { for (let i = a; i < b; i++) { h ^= u8[i]; h = Math.imul(h, 0x01000193) >>> 0; } };
+    const mix = (a: number, b: number) => { for (let i = a; i < b; i++) { h ^= u8[i]; h = Math.imul(h, 0x01000193) >>> 0; } };   // a 〜 b のバイトをハッシュ (FNV-1a) に混ぜる
     mix(0, Math.min(u8.length, 65536));
     mix(Math.max(65536, u8.length - 65536), u8.length);
     return u8.length + ':' + h.toString(16);

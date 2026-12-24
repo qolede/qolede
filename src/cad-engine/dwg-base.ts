@@ -662,7 +662,7 @@ export class BaseDwgParser {
         // 【変更 0.10961】読みは rust/kernels の dwg_tbl.rs の dwg_xrec。まず 1 つ目だけを読み、印 (DWGPROPS COOKIE) のときだけ全部を読む
         // (ほかの XRECORD は 1 つ目で見切る)。途中で止まったときは、読めた所までを使う
         const r = oi.reader, K = this._kernOf(r);
-        const take = (max: number) => {
+        const take = (max: number) => {   // 拡張レコードの値を max 個まで取り出す
           const { has, F, n, st, b } = K.xrec(r, uni, max);
           got.length = 0;
           for (let i = 0; i < n; i++) {
@@ -1034,7 +1034,7 @@ export class BaseDwgParser {
   _entityTail(o: DwgEntityHead, ent0: CadEntity | CadViewport | EntityProperties, pend: DwgPending | null, hr: DwgPos, layerName: string, lineTypeName: string): CadEntity | CadEntity[] | null {
     const selfH = o.selfH;
     const ent = ent0 as CadEntity | CadViewport;   // 【追加 0.1561】図形として使う所 (属性だけが来るのは _pend を置いたときで、下で別に扱う)
-    const finish = (e: CadEntity | CadViewport) => DwgHelpers.setEntityProps(e, selfH, layerName, o.col, lineTypeName, o.lw, o.rgb, o.ltScale, o.tr);
+    const finish = (e: CadEntity | CadViewport) => DwgHelpers.setEntityProps(e, selfH, layerName, o.col, lineTypeName, o.lw, o.rgb, o.ltScale, o.tr);   // 図形に共通の属性を入れる
     if ((o.type >= 20 && o.type <= 26) || o.type === 1003 || o.type === 1013) {   // 【変更 0.4142】折り曲げ半径寸法 (1013) も。【変更 0.973】弧の長さの寸法 (1003) も同じ並び (DIMSTYLE・ブロック)
       const d = ent0 as CadDimension, hs = this._hseq(hr, 2, selfH);
       hs.next();   // DIMSTYLE
@@ -1099,7 +1099,7 @@ export class BaseDwgParser {
       // 【追加 0.953】幅のある古い形の 2D ポリライン (PLINE の矢印・太い枠)。DXF の POLYLINE (0.616) と同じく、頂点の幅が無ければ既定の幅を
       // 使い、帯の形にする。0.952 までは DWG では幅を読み捨て、細い線になった (0.952 のレビュー G-10)
       if (pend.kind === 'poly2d') {
-        const fin = (x: number | undefined) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : 0);
+        const fin = (x: number | undefined) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : 0);   // 正の数でなければ 0
         const dsw = fin(pend.dsw), dew = fin(pend.dew), shown2 = recs.filter(v => (v.flags & 16) === 0);
         if (dsw > 0 || dew > 0 || shown2.some(v => fin(v.sw) > 0 || fin(v.ew) > 0)) {
           const wv: WideVertex[] = shown2.map(v => { const own = fin(v.sw) > 0 || fin(v.ew) > 0; return { x: v.x, y: v.y, bulge: v.b, sw: own ? fin(v.sw) : dsw, ew: own ? fin(v.ew) : dew }; });
@@ -1247,7 +1247,7 @@ export class BaseDwgParser {
   _readVertices(hr: DwgPos, selfH: bigint, owned: number) {
     const recs: { x: number; y: number; b: number; flags: number; idx: number[]; sw: number; ew: number }[] = [];
     const list = this._ownedHandles(hr, selfH, owned);
-    const one = (h: bigint) => {
+    const one = (h: bigint) => {   // 頂点を 1 つ読んで並びに足す
       const v = this._readVertex(h);
       if (v) recs.push(v);
     };
@@ -1342,7 +1342,7 @@ export class BaseDwgParser {
         const nl = R[12], F = kernelsF64(this._kernOf(r).k).slice(0, (v >= 32 ? 10 : 5) * nl);
         const name = DwgKernel.text(R, 5, b, r);
         const flags = R[8];   // 【変更 0.11113】DXF の並びに直すのは dwg_tbl.rs
-        const cmc = (index: number, rgbN: number, rawN: number) => { const rgb = Number.isNaN(rgbN) ? null : rgbN, raw = Number.isNaN(rawN) ? 0 : rawN, kind = raw >>> 24;
+        const cmc = (index: number, rgbN: number, rawN: number) => { const rgb = Number.isNaN(rgbN) ? null : rgbN, raw = Number.isNaN(rawN) ? 0 : rawN, kind = raw >>> 24;   // 色の 3 つの値を、色の指定の形にする
           const byBlock = v >= 18 ? kind === 0xC1 : index === 0, byLayer = v >= 18 ? kind === 0xC0 : index === 256;
           const color = rgb !== null ? new CadColor(CadColor.RGB, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255) : !byBlock && !byLayer && index > 0 && index < 256 ? CadColor.byIndex(index) : null;
           return { color, byBlock };
@@ -1926,7 +1926,7 @@ export class BaseDwgParser {
   }
   _entFace3d(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】3DFACE。見える辺を線で描く
     const R = this._kernOf(o.r).body(28, o.r, this.ver);
-    const p = (i: number) => [R[2 + 3 * i], R[3 + 3 * i], R[4 + 3 * i]];
+    const p = (i: number) => [R[2 + 3 * i], R[3 + 3 * i], R[4 + 3 * i]];   // 並びの i 番目の 3 次元の点
     return DwgHelpers.faceEdges([p(0), p(1), p(2), p(3)], R[14], entityP0());
   }
   // 【変更 0.10662】LEADER の読みは dwg_ent.rs (LibreDWG の dwg.spec の並び。不明 B・注記の種類 BS・線の種類 BS・点の数 BL・点 3BD…・
@@ -2012,8 +2012,8 @@ export class BaseDwgParser {
     const R = K.bodyS(1004, r, v >= 21 ? (o.sr || null) : null, v);
     const F = kernelsF64(K.k);
     type P3 = [number, number, number];
-    const p3 = (A: ArrayLike<number>, i: number): P3 => [A[i], A[i + 1], A[i + 2]];
-    const color = (i: number) => v < 18 ? { index: R[i], rgb: null } : { index: R[i], rgb: Number.isNaN(R[i + 1]) ? null : R[i + 1], raw: R[i + 2] };
+    const p3 = (A: ArrayLike<number>, i: number): P3 => [A[i], A[i + 1], A[i + 2]];   // 並びの i からの 3 次元の点
+    const color = (i: number) => v < 18 ? { index: R[i], rgb: null } : { index: R[i], rgb: Number.isNaN(R[i + 1]) ? null : R[i + 1], raw: R[i + 2] };   // 色の指定を版に合わせて取り出す
     const roots: DwgMLeader['roots'] = [];
     let at = 1;
     for (let i = 0, nr = F[0]; i < nr; i++) {
@@ -2103,8 +2103,8 @@ export class BaseDwgParser {
   _entArcText(o: DwgEntityHead): DwgEntityBody {   // 【変更 0.10801】読みは dwg_ent.rs (arc_text)。ここは読んだ数と文字から作るだけ
     const r = o.r, v = this.ver, K = this._kernOf(r);
     const R = K.bodyS(1014, r, v >= 21 ? (o.sr || null) : null, v), b = K.takeBytes();
-    const T = (i: number) => DwgKernel.text(R, 10 + 3 * i, b, r);
-    const num = (s: string) => { const x = parseFloat(s); return Number.isFinite(x) ? x : NaN; };
+    const T = (i: number) => DwgKernel.text(R, 10 + 3 * i, b, r);   // i 番目の文字
+    const num = (s: string) => { const x = parseFloat(s); return Number.isFinite(x) ? x : NaN; };   // 文字を数に (読めなければ NaN)
     const height = num(T(0)), wf = num(T(1)), charSp = num(T(2));
     const style = T(3), text = T(6);   // 4・5 は書体と大きな書体 (使わない)
     const offArc = num(T(7)), offRight = num(T(8)), offLeft = num(T(9));

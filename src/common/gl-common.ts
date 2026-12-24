@@ -13,7 +13,7 @@ const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];   // 
 
 // WebGL のシェーダを作ってつなぐ (失敗したら理由の文字で投げる)
 export const compileGlProgram = (gl: WebGL2RenderingContext, vs: string, fs: string) => {
-  const sh = (type: number, src: string) => {
+  const sh = (type: number, src: string) => {   // シェーダーを 1 つ作って組み立てる
     const s = gl.createShader(type);
     if (!s) throw new Error('シェーダを作れません');
     gl.shaderSource(s, src);

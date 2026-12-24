@@ -128,7 +128,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
         }
         if (odf === 'odc') {   // 【追加 0.854】グラフ
           const content = await z.xml('content.xml');
-          const opt = (n: string) => z.xml(n).catch((e: unknown) => { ignored('odc の ' + n + ' は無くても描ける', e); return null; });
+          const opt = (n: string) => z.xml(n).catch((e: unknown) => { ignored('odc の ' + n + ' は無くても描ける', e); return null; });   // 無くてもよい部品を読む
           const c = content ? readOdfChart(content, await opt('styles.xml')) : null;
           if (!c) throw new OfficeError('OpenDocument のグラフとして読めませんでした。');
           return chartDoc('odc', c, readOdfMeta(await opt('meta.xml')), urls, destroy);
@@ -231,7 +231,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
           }
           return out;
         };
-        const partsOf = (...base: string[]) => {
+        const partsOf = (...base: string[]) => {   // 埋め込みの物とその見た目の流れを集める
           const embeds = [], presses = [];
           for (const nm of cfb.sub(...base, 'EmbedItems')) {
             const m = /^Embedding (\d+)$/.exec(nm);
@@ -327,7 +327,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
       // 【追加 0.900】1 つの XML の OpenDocument は ZIP の検査値が無いので、コピーの途中で切れたものも読めた所までが出る。0.887 までは知らせずに
       // 途中までを表示した (200 行の表が 120 行で終わっていても分からない)。切れていたら、開いた文書に知らせの文 (note) を付ける (0.877 のレビュー R6)
       const notes: string[] = [];
-      const noted = <T extends object>(d: T): T => notes.length ? Object.assign(d, { note: notes[0] }) : d;
+      const noted = <T extends object>(d: T): T => notes.length ? Object.assign(d, { note: notes[0] }) : d;   // 知らせがあれば結果に添える
       if (flatOdfKind(head8) === 'odt') return noted(odtDoc('fodt', await readFlatOdt(decodeXmlBytes(new Uint8Array(buf)), urls, notes), urls, destroy));
       if (flatOdfKind(head8) === 'odm') return noted(odtDoc('fodm', await readFlatOdt(decodeXmlBytes(new Uint8Array(buf)), urls, notes), urls, destroy));   // 【追加 0.856】
       const fk = flatOdfKind(head8);
@@ -520,7 +520,7 @@ export function textTable(text: string, opts?: { delimiter?: string | null; name
   //   いちどに作り、30 万行の CSV で本体が 1 回 1.3〜1.7 秒止まった (その間は進み具合も押した操作も通らなかった)。中身は同じ
   // 【変更 0.9973】数に見えるか・欄の中の改行と行の数・列の幅 (先頭 2,000 行) は Rust が決めた (csv_parse の見分け)
   let c = 0;
-  const one = (n: number, ri: number) => {
+  const one = (n: number, ri: number) => {   // 行 1 つ分のセルを作る
     const map = new Map<number, XlCell>();
     let lines = 1;
     for (let ci = 0; ci < n; ci++, c += 4) {
@@ -535,7 +535,7 @@ export function textTable(text: string, opts?: { delimiter?: string | null; name
     sh.rows.set(ri + 1, { ht: lines > 1 ? lines * 13.5 : null, hidden: false, s: null, cells: map });
   };
   let built: Promise<XlSheet> | null = null;
-  const build = async () => {
+  const build = async () => {   // 行を順に作る (長ければ途中で画面へ譲る)
     let since = performance.now();
     for (let ri = 0; ri < rowLens.length; ri++) {
       one(rowLens[ri], ri);

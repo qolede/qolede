@@ -101,7 +101,7 @@ export const ZipOpen = {
     input.type = 'file';
     input.accept = INPUT_ACCEPT;
     let settled = false;   // 選ばれたか、取り消されたか (鍵を外すのは 1 回だけ)
-    const release = () => { if (!settled) { settled = true; unlockFolderBtn(); } };
+    const release = () => { if (!settled) { settled = true; unlockFolderBtn(); } };   // 開くボタンを使えるように戻す (1 度だけ)
     input.addEventListener('cancel', release);
     window.addEventListener('focus', function onBack() {
       window.removeEventListener('focus', onBack);

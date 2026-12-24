@@ -38,7 +38,7 @@ function slideView(n: number, W: number, H: number, drawSvg: (k: number) => Prom
   return {
     async render(box: HTMLElement, opt?: { stale?: () => boolean }) {   // スライドを描く
       const slides: { sec: HTMLElement; img: HTMLImageElement; done: boolean }[] = [];
-      const fail = (k: number, e: unknown) => {
+      const fail = (k: number, e: unknown) => {   // 描けなかったスライドを知らせの文に替える
         ignored('描けないスライドは知らせの文だけにする', e);
         const s = slides[k];
         s.img.remove();
@@ -47,7 +47,7 @@ function slideView(n: number, W: number, H: number, drawSvg: (k: number) => Prom
         q.textContent = 'スライド ' + (k + 1) + ' を描けませんでした。';
         s.sec.appendChild(q);
       };
-      const draw = (k: number) => {
+      const draw = (k: number) => {   // スライド 1 枚を描く (1 度だけ)
         const s = slides[k];
         if (!alive || !s || s.done) return;
         s.done = true;
@@ -77,7 +77,7 @@ function slideView(n: number, W: number, H: number, drawSvg: (k: number) => Prom
       for (const s of slides) io.observe(s.sec);
       draw(0);
       let next = 0;
-      const rest = () => {
+      const rest = () => {   // 手の空いたときに、残りのスライドを順に描く
         timer = null;
         if (!alive || (opt?.stale && opt.stale())) return;
         while (next < slides.length && slides[next].done) next++;

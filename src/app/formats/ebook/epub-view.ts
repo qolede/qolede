@@ -283,7 +283,7 @@ const EpubView_ = {
     // html・body の class・lang・dir・style を入れ物に写す
     const htmlEl = doc.documentElement;
     const bodyEl = elementsNamed(doc, 'body')[0] || null;
-    const copyAttrs = (from: Element | null, to: HTMLElement) => {
+    const copyAttrs = (from: Element | null, to: HTMLElement) => {   // 元の要素の class などを、表示する要素に写す
       if (!from) return;
       const cls = from.getAttribute('class');
       if (cls) to.className += ' ' + cls.replace(/[^\w\s-]/g, ' ');

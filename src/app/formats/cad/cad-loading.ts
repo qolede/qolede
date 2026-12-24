@@ -24,7 +24,7 @@ export const CadLoading = {
     let busy: BusyHandle | null = null, ended = false;
     let state: { f: number | null; detail: string } = what === '図面' ? { f: 0, detail: 'ファイルを読んでいます' } : { f: null, detail: '' };
     const host = pageEl('view-unsupported');
-    const apply = () => { if (busy) busy.set(state.f, state.detail ? '(' + state.detail + (state.f !== null ? ' ' + Math.round(state.f * 100) + '%' : '') + ')' : ''); };
+    const apply = () => { if (busy) busy.set(state.f, state.detail ? '(' + state.detail + (state.f !== null ? ' ' + Math.round(state.f * 100) + '%' : '') + ')' : ''); };   // 今の状態を待ちの表示に映す
     const timer = setTimeout(() => {
       if (ended) return;
       pageEl('unsupported-main').textContent = '';

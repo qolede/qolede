@@ -50,10 +50,10 @@ function propsWith(base: EntityProperties, aci: number | undefined): EntityPrope
  *   (0.11053 までの式は凍結した tests/unit/ref/dxf-ts/dim-build.ts)
  */
 export function buildDimension(g: DimGeom, vars: DimStyleVars, props: EntityProperties, blockExists: (name: string) => boolean): CadEntity[] {
-  const xy = (q: Point2D | null | undefined) => (q ? [q.x, q.y] : [NaN, NaN]);
-  const has = (v: number | undefined) => (v === undefined ? 0 : 1);
+  const xy = (q: Point2D | null | undefined) => (q ? [q.x, q.y] : [NaN, NaN]);   // 点を [x, y] に (無ければ NaN)
+  const has = (v: number | undefined) => (v === undefined ? 0 : 1);   // 値があるかを 1・0 に
   const strs = [g.text, vars.post, vars.blk, vars.blk1, vars.blk2];
-  const blk = (i: 0 | 1) => { const n = (vars.sah ? (i === 0 ? vars.blk1 : vars.blk2) : vars.blk) || ''; return n && blockExists(n) ? 1 : 0; };
+  const blk = (i: 0 | 1) => { const n = (vars.sah ? (i === 0 ? vars.blk1 : vars.blk2) : vars.blk) || ''; return n && blockExists(n) ? 1 : 0; };   // 矢印のブロックが図面にあるかを 1・0 に
   const d = [g.type, ...xy(g.p10), ...xy(g.p11), ...xy(g.p13), ...xy(g.p14), ...xy(g.p15), ...xy(g.p16), g.rot50, g.rot53, g.meas,
     vars.txt, vars.scale, vars.gap, vars.asz, has(vars.exo), vars.exo ?? NaN, has(vars.exe), vars.exe ?? NaN, vars.dle, vars.tsz, vars.lfac, vars.rnd,
     vars.dec, vars.adec, vars.zin, vars.azin, vars.dsep, vars.sah, vars.se1, vars.se2, vars.sd1, vars.sd2, vars.tad, blk(0), blk(1),
@@ -78,7 +78,7 @@ export function buildDimension(g: DimGeom, vars: DimStyleVars, props: EntityProp
   const pd = propsWith(props, vars.clrd), pe = propsWith(props, vars.clre), pt = propsWith(props, vars.clrt);
   // 点は [id, x, y]。同じ id は同じ物 (1〜6 は g の点、前の TypeScript と同じく図形どうしで分け合う)
   const ids = new Map<number, Point2D>([[1, g.p10], [2, g.p11!], [3, g.p13!], [4, g.p14!], [5, g.p15!], [6, g.p16!]]);
-  const P = (i: number) => { let q = ids.get(F[i]); if (!q) ids.set(F[i], q = new Point2D(F[i + 1], F[i + 2])); return q; };
+  const P = (i: number) => { let q = ids.get(F[i]); if (!q) ids.set(F[i], q = new Point2D(F[i + 1], F[i + 2])); return q; };   // 位置の番号に対応する点 (同じ番号なら同じ物)
   const out: CadEntity[] = [];
   for (let i = 0; i < F.length;) {
     switch (F[i]) {

@@ -62,7 +62,7 @@ const revive = (_k: string, v: unknown) => typeof v === 'string' && v.charCodeAt
 // OpenDocument のプレゼンテーション (odp) を読む: 部品がスタイル・マスター・ページごとの図形・文字・表を読み、ここで画像を取り出す
 export async function readOdp(src: OdpSrc): Promise<OdpModel> {
   const raw = withKernels((k, put) => {
-    const part = (t: string | null) => t ? { ptr: put(utf16Bytes(t)).ptr, len: t.length } : { ptr: 0, len: 0 };
+    const part = (t: string | null) => t ? { ptr: put(utf16Bytes(t)).ptr, len: t.length } : { ptr: 0, len: 0 };   // 文字を UTF-16 で部品のメモリーに置く (無ければ 0)
     const c = part(src.content), s = part(src.styles), m = part(src.meta);
     const lim = put(new Uint8Array(new Float64Array([ODP_SHAPES, ODT_DEPTH]).buffer));
     const rc = k.odp_read(c.ptr, c.len, s.ptr, s.len, m.ptr, m.len, src.flat ? 1 : 0, lim.ptr);
@@ -312,7 +312,7 @@ export async function renderOdp(model: OdpModel, host: HTMLElement, stale?: () =
 export async function readOdpZip(z: OfficeZip, urls: OfficeUrls): Promise<OdpModel> {
   const content = await z.text('content.xml');
   if (content === null) throw new OfficeError('OpenDocument のプレゼンテーションとして読めませんでした (content.xml がありません)。');
-  const optional = (n: string) => z.text(n).catch((e: unknown) => { ignored('odp の ' + n + ' は無くてもスライドを出せる', e); return null; });
+  const optional = (n: string) => z.text(n).catch((e: unknown) => { ignored('odp の ' + n + ' は無くてもスライドを出せる', e); return null; });   // 無くてもよい部品を読む
   const styles = await optional('styles.xml');
   const meta = await optional('meta.xml');
   return readOdp({ content, styles, meta, flat: false, media: makeMedia(z, urls), urls, z });

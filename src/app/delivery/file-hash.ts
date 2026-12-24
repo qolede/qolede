@@ -143,7 +143,7 @@ export const FileHash = {
     copy.textContent = 'コピー';
     copy.title = 'SHA-256 の値をクリップボードへ写す';
     copy.addEventListener('click', () => {
-      const ok = () => { copy.textContent = '写しました'; setTimeout(() => { copy.textContent = 'コピー'; }, 1500); };
+      const ok = () => { copy.textContent = '写しました'; setTimeout(() => { copy.textContent = 'コピー'; }, 1500); };   // 写せたことをボタンの文字で 1.5 秒だけ知らせる
       if (navigator.clipboard?.writeText) navigator.clipboard.writeText(hex).then(ok, () => FileHash.select(code));
       else FileHash.select(code);
     });

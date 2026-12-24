@@ -107,12 +107,11 @@ export function xlsxSheets(workbook: string, rels: string, base = 'xl/workbook.x
   }
   return out;
 }
+/** 【追加 0.3481】数値のセルを表示の文字にする口 (書式の番号 s → 文字。null なら保存した値のまま)。表示形式は office-core/numfmt なので、呼ぶ側 (app) が渡す */
+export type XlsxCellFormat = (v: number, s: number) => string | null;
 /** シートの XML のセルの値 (番地 → 文字)。空のセルは入れない。
  * 【変更 0.1151】番地 (c の r・row の r) は省いてよい決まり (ECMA-376 の 18.3.1.4・18.3.1.73) なので、省いたものは前の行・前のセルの次とする。
  * 0.1150 までは r の無いセルを飛ばし、本文で探す・成果品の比べ合わせでその文字を拾わなかった */
-/** 【追加 0.3481】数値のセルを表示の文字にする口 (書式の番号 s → 文字。null なら保存した値のまま)。表示形式は office-core/numfmt なので、呼ぶ側 (app) が渡す */
-export type XlsxCellFormat = (v: number, s: number) => string | null;
-// シートの XML からセルの番地 → 表示の文字の表を作る (共有文字列を引き、数は書式を当てる)
 export function xlsxCells(xml: string, shared: string[], fmt?: XlsxCellFormat | null): Map<string, string> {
   const out = new Map<string, string>();
   // 列の番号 (1 始まり) を A・B…Z・AA の名前に

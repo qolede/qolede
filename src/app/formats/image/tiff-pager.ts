@@ -32,7 +32,7 @@ export const TiffPager = {
   // TIFF の 1 ページを読んで出す (読み途中に次を頼まれたら、前の結果は捨てる)
   async load(fileData: FileRec, pageIndex: number, viewImageEl: HTMLImageElement, token = AppState.previewToken) {
     const request = ++TiffPager.request;
-    const stale = () => isPreviewStale(token) || request !== TiffPager.request;
+    const stale = () => isPreviewStale(token) || request !== TiffPager.request;   // 表示がもう別のものに替わったか
     TiffPager.busy = true;
     TiffPager.loading = pageIndex;   // 【追加 0.463】
     TiffPager.fileData = fileData;

@@ -35,7 +35,7 @@ function qolSegments(doc: CadDocument, ents: CadEntity[], max = 400000, reach = 
   const extra: ThumbSeg[] = [];
   const blocks = doc.blocks() as Record<string, CadBlock>, ps = new PieceSet(max);
   const expand = DocumentPostProcessor.expandBudget();
-  const blockEnts = (name: string) => blocks[name]?.entities() || null;
+  const blockEnts = (name: string) => blocks[name]?.entities() || null;   // ブロックの中の図形 (無ければ null)
   for (const e of ents) {
     let list: CadEntity[] = [e];
     if (e instanceof CadInsert && blocks[e.blockName()]) { try { list = expand(e, blocks[e.blockName()], blocks); } catch { list = []; } }
@@ -97,7 +97,7 @@ function viewportSegs(layout: PaperLayout, model: ThumbSeg[]): ThumbSeg[] {
     if (!(vp.modelH > 0 && vp.paperH > 0 && vp.paperW > 0)) continue;
     const k = vp.paperH / vp.modelH, pc = vp.paperCenterPt, mc = vp.modelCenterPt;
     const x0 = pc.x - vp.paperW / 2, x1 = pc.x + vp.paperW / 2, y0 = pc.y - vp.paperH / 2, y1 = pc.y + vp.paperH / 2;
-    const inside = (x: number, y: number) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+    const inside = (x: number, y: number) => x >= x0 && x <= x1 && y >= y0 && y <= y1;   // 点が窓の中か
     for (const [ax, ay, bx, by] of model) {
       const X0 = pc.x + (ax - mc.x) * k, Y0 = pc.y + (ay - mc.y) * k, X1 = pc.x + (bx - mc.x) * k, Y1 = pc.y + (by - mc.y) * k;
       if (inside(X0, Y0) || inside(X1, Y1)) out.push([X0, Y0, X1, Y1]);
@@ -141,7 +141,7 @@ export function compareWithThumb(thumb: { width: number; height: number; rgba: A
   let best: ThumbCompare = { view: '', f: 0, recall: 0, precision: 0, mask, raster: new Uint8Array(W * H), tried, view3d };
   let mn = 0;
   for (let i = 0; i < thin.length; i++) mn += thin[i];
-  const score = (S: ThumbSeg[], win: Bounds2D) => {
+  const score = (S: ThumbSeg[], win: Bounds2D) => {   // 線を窓で描いて、保存された縮小画像との重なり具合を測る
     const r = rasterize(clipSegs(S, win), W, H, win), rd = dilate(r, W, H);
     let rn = 0, rIn = 0, mIn = 0;
     for (let i = 0; i < mask.length; i++) {
@@ -210,7 +210,7 @@ export function dxfActiveView(u8: Uint8Array): CadActiveView | null {
     }
   }
   let rec: Record<number, string | number> | null = null;
-  const done = (r: Record<number, string | number> | null): CadActiveView | null => {
+  const done = (r: Record<number, string | number> | null): CadActiveView | null => {   // *ACTIVE の表示の記録なら、窓の値にする
     if (!r || !/^\*active$/i.test(String(r[2] || ''))) return null;
     const cx = Number(r[12]), cy = Number(r[22]), h = Number(r[40]), a = Number(r[41]);
     const dir: [number, number, number] = [Number(r[16] ?? 0), Number(r[26] ?? 0), Number(r[36] ?? 1)];

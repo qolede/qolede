@@ -107,8 +107,8 @@ interface RawBook {
 interface BookSrc { wb: string; part: string; rels: string | null; relsName: string; theme: [string, string | null] | null; sst: [string, string | null] | null; styles: [string, string | null] | null }
 function readBook(src: BookSrc): RawBook {   // ブックの XML (workbook・関係・テーマ・共有文字列・書式) を部品 (xlsx_book) で読む。壊れていればその部品の名前を出して失敗にする
   return withKernels((k, put) => {
-    const at = (t: string | null | undefined) => t ? put(utf16Bytes(t)).ptr : 0;
-    const len = (t: string | null | undefined) => t ? t.length : 0;
+    const at = (t: string | null | undefined) => t ? put(utf16Bytes(t)).ptr : 0;   // 文字を UTF-16 で部品のメモリーに置く (無ければ 0)
+    const len = (t: string | null | undefined) => t ? t.length : 0;   // 文字の長さ (無ければ 0)
     const th = src.theme?.[1], ss = src.sst?.[1], sy = src.styles?.[1];
     const has = (th != null ? 1 : 0) | (ss != null ? 2 : 0) | (sy != null ? 4 : 0) | (src.rels !== null ? 8 : 0);
     const rc = k.xlsx_book(at(src.wb), len(src.wb), at(src.rels), len(src.rels), at(src.part), len(src.part), at(th), len(th), at(ss), len(ss), at(sy), len(sy), has);
@@ -137,7 +137,7 @@ export async function readXlsx(z: OfficeZip, info: { urls: OfficeUrls }): Promis
   // 関係が壊れていれば、部品は出さずにブックの読みに任せる (workbook.xml が壊れていればそちらを知らせる。0.9913 までと同じ順)
   let wbRels = new Map<string, OfficeRel>();
   if (rels !== null) { try { wbRels = relsFromText(rels, wbPart, relsName); } catch (e) { if (!(e instanceof OfficeError)) throw e; } }
-  const part = async (type: string): Promise<[string, string | null] | null> => {
+  const part = async (type: string): Promise<[string, string | null] | null> => {   // 関係の種類から部品の場所と中身を読む
     const r = relOfType(wbRels, type);
     return r ? [r.target, await z.text(r.target)] : null;
   };
@@ -213,7 +213,7 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
   };
   let drawing: string | null = null;
   withKernels((k, put) => {
-    const at = (t: string | null) => t ? put(utf16Bytes(t)).ptr : 0;
+    const at = (t: string | null) => t ? put(utf16Bytes(t)).ptr : 0;   // 文字を UTF-16 で部品のメモリーに置く (無ければ 0)
     const lim = put(new Uint8Array(new Float64Array([XLSX_SHEET_PIECE_CHARS, SHEET_COLS, SHEET_ROWS, SHEET_LINKS]).buffer));
     const rc = k.xlsx_sheet(at(text), text.length, big ? 1 : 0, at(rels), rels ? rels.length : 0, rels === null ? 0 : 1, at(part), part.length, at(ctx), ctx.length, lim.ptr);
     if (rc === -1) throw new OfficeError(part + ' を読めませんでした (XML として壊れています)。');

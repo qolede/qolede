@@ -176,7 +176,7 @@ class DgnV8Reader extends DgnReplay {
     this.cache = new Map();   // 属性はモデルごとに作り直す (0.9420 までのモデルごとの読み手と同じ)
   }
   extra(op: number, dead: boolean) {   // V8 だけの記録を読む
-    const n = () => this.n();
+    const n = () => this.n();   // 並びの次の数
     switch (op) {
       case DGN_OP.TAG: {
         const type = n(), raw = this.bytes(), len = n(), num = n(), px = n(), py = n(), h = n(), rot = n(), wf = n(), ha = n(), va = n(), hasAt = n(), p = this.raw4();
@@ -204,7 +204,7 @@ class DgnV8Reader extends DgnReplay {
         const props = this.props(...pq);
         const { upper, lower } = dimTexts(runsRaw, tailRaw);
         const top = upper ?? (lower === null ? fmtDimValue(meas) : '');
-        const put = (str: string, off: number) => {
+        const put = (str: string, off: number) => {   // 文字を 1 行、上の向きに off だけずらして置く
           const t = str.trim();
           if (!t) return;
           const p = new Point2D(cx + up[0] * off, cy + up[1] * off);
@@ -251,8 +251,8 @@ class DgnV8Reader extends DgnReplay {
     }
   }
   extraSkip(op: number) {   // V8 だけの記録を読み飛ばす
-    const n = () => this.t[this.i++];
-    const by = () => { this.i += 2; };
+    const n = () => this.t[this.i++];   // 並びの次の数
+    const by = () => { this.i += 2; };   // 文字の場所の組 (2 つ) を読み飛ばす
     switch (op) {
       case DGN_OP.TAG: this.i += 1 + 2 + 10 + 4; return;
       case DGN_OP.DIMTEXT: { this.i += 9; for (let k = n(); k > 0; k--) by(); for (let k = n(); k > 0; k--) by(); this.i += 4; return; }

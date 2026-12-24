@@ -21,7 +21,7 @@ let partsPromise: Promise<IfcGeomParts> | null = null;
 export function ifcGeomParts(): Promise<IfcGeomParts> {
   if (!partsPromise) {
     partsPromise = (async () => {
-      const gk = (async () => {
+      const gk = (async () => {   // 予備の形の計算部品を読む (読めなければ無しで進める)
         try { return new TextDecoder().decode(await unpackGzipBase64(await geokernelGz())); } catch (e) { console.warn('IFC の予備の形の計算部品 (geokernel) を読めませんでした:', e); return null; }
       })();
       const [g, wasm, geokernel] = await Promise.all([unpackGzipBase64(await glueGz()), unpackGzipBase64(await wasmGz()), gk]);
@@ -51,7 +51,7 @@ let workerBroken = false;
 export async function readIfcGeometryOffMain(file: Blob, ids: number[], hasAlignment: boolean, sink: IfcGeomSink): Promise<IfcGeomResult | null> {
   const parts = await ifcGeomParts();
   if (!sink.alive()) return null;
-  const onMain = async () => readIfcGeometryWith(parts, new Uint8Array(await file.arrayBuffer()), ids, hasAlignment, sink);
+  const onMain = async () => readIfcGeometryWith(parts, new Uint8Array(await file.arrayBuffer()), ids, hasAlignment, sink);   // Worker を使わず、この場で形を読む
   let w: Worker;
   try {
     if (workerBroken || typeof Worker === 'undefined') return await onMain();
@@ -63,9 +63,9 @@ export async function readIfcGeometryOffMain(file: Blob, ids: number[], hasAlign
   }
   const got = await new Promise<{ res: IfcGeomResult | null } | { fallback: true }>((resolve, reject) => {
     let started = false;
-    const end = (f: () => void) => { clearInterval(timer); w.terminate(); f(); };
+    const end = (f: () => void) => { clearInterval(timer); w.terminate(); f(); };   // 見張りと Worker を止めてから f を呼ぶ
     const timer = setInterval(() => { if (!sink.alive()) end(() => resolve({ res: null })); }, 200);
-    const take = (elems: IfcElem[]) => { for (const e of elems) sink.element(e); };
+    const take = (elems: IfcElem[]) => { for (const e of elems) sink.element(e); };   // 届いた物を受け取り側に渡す
     w.onmessage = (ev: MessageEvent) => {
       const d = ev.data as IfcGeomMsg;
       if (!sink.alive()) { end(() => resolve({ res: null })); return; }

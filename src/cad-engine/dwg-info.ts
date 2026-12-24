@@ -53,7 +53,7 @@ function run(u8: Uint8Array, ver: number, kind: number, dec: TextDecoder | null)
 export function readDwgSummaryInfo(u8: Uint8Array, ver: number, dec: TextDecoder | null, out: DwgFileInfo = {}): DwgFileInfo {
   const { F, S } = run(u8, ver, 0, dec);
   let at = 0;
-  const take = (n: number) => { const s = S.slice(at, at + n); at += n; return s; };
+  const take = (n: number) => { const s = S.slice(at, at + n); at += n; return s; };   // 文字の並びから n 文字を取り出して進む
   const keys = ['title', 'subject', 'author', 'keywords', 'comments', 'lastSavedBy', 'revision', 'hyperlinkBase'] as const;
   keys.forEach((k, i) => { if (F[i] >= 0) out[k] = take(F[i]); });
   if (!Number.isNaN(F[8])) out.editDays = F[8];
