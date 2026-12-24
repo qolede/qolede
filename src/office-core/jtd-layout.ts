@@ -1089,6 +1089,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     if (!page.cols) { if (page.n || page.ci) { newPage(); keep = []; } return; }
     for (let k = 0; k < (b.pageBreaks || 1); k++) if (k || page.n) { nextColumn(); keep = []; }
   };
+  // 【変更 0.12061】組まないのは、目印のすぐ後ろに改行が無く、次の行の書式かセルの記録が続く段落だけにする (目印は次の行の中にある)。後ろが改行なら、
+  //   一太郎も 1 行ぶん空けている (研修アンケート・検査依頼。0.11901 では後ろの行が 1 行ぶん上へずれた)。組まない段落に付いた改ページは、ここで行う (0.12002 までは消えていた)
   // 【変更 0.11044】表の前に限らず、目印だけで物が見つからない段落は組まない (表と表のあいだの段落も、一太郎は 1 つぶんしか空けない。
   //   電話連絡用紙 2012 年の様式で、2 つ目の表が 6.5 mm 下だったのが 0.2 mm 以内に合う)
   // 【追加 0.11043】表の直前の、目印だけの段落 (字が無く、目印の物が見つからない) は組まない。一太郎の PDF で、こうした段落の後ろの表は
@@ -1105,6 +1107,14 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     }
     return b.runs.some(r => r.anchor !== undefined);
   };
+  // 【追加 0.12061】目印だけの段落が、自分の行を持たないか (JtdToken の joined)。本文から読めないときは、表のすぐ前か後ろなら持たないとみなす
+  const noOwnLine = (blocks: JtdxBlock[], b: JtdxBlock, bi: number) => {
+    if (b.type === 'table') return false;
+    let last: number | undefined;   // 段落の最後の目印の番号
+    for (const r of b.runs) if (r.anchor !== undefined) last = r.anchor;
+    const joined = last === undefined ? undefined : model.anchors[last]?.joined;
+    return joined ?? (blocks[bi + 1]?.type === 'table' || blocks[bi - 1]?.type === 'table');
+  };
   // 【追加 0.12001】段落に貼った図が、用紙の残りに 1 行ぶんより多く入らないか (古い一太郎の図。入らなければ段落ごと次の用紙へ送る。
   //   図は用紙の中へ寄せて置くので、送らないと上の文字に重なる)
   const figureOver = (el: HTMLElement) => page.n > 1 && [...el.querySelectorAll<HTMLElement>('.jtd-anchor')].some(a => {
@@ -1119,7 +1129,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     for (let bi = 0; bi < blocks.length; bi++) {
       const b = blocks[bi];
       if (stale && stale()) return false;
-      if (emptyAnchorPara(b)) continue;
+      if (emptyAnchorPara(b) && noOwnLine(blocks, b, bi)) { breakBefore(b); continue; }
       if (b.type === 'table') {
         // 【追加 0.280】表の直前の明示改ページ (コードレビュー_0279 の Codex R3。段落と同じ条件)
         breakBefore(b);   // 【変更 0.393】段組なら次の段へ

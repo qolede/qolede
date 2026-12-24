@@ -22,6 +22,7 @@ import { emfSvgK, pressSvgK, wmfSvgK } from '../common/metafile-kernels';   // �
 export interface JtdToken {
   kind: 'text' | 'inline' | 'skipped' | 'ctrl' | 'cell' | 'imageAnchor';
   text?: string; selector?: number; code?: number; frameRef?: number; byteStart?: number;
+  joined?: boolean;   // 【追加 0.12061】図・枠の目印のすぐ後ろに改行が無く、次の行の書式かセルの記録が続く (目印は次の行の中にある)。分からなければ無い
 }
 /** 段落の中の 1 つ (文字、またはルビ付きの文字) */
 interface JtdItem { text?: string; base?: string; rt?: string; }

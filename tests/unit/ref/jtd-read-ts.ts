@@ -1,5 +1,6 @@
 // 【追加 0.10652】0.10651 までの TypeScript の src/office-core/jtd-read.ts を凍結したもの (wasm-kernels-10652.test.ts が rust/kernels (jtd_sheets.rs) に移した新しい版と比べる)。import の置き場だけ直した
 // 【変更 0.10731】readJtd も wasm-kernels-10731.test.ts が rust/kernels (jtd_read.rs) に移した新しい版と比べる。src から消した textOf・blank・linkAnchors は凍結 (jtd-ts.ts) のものを使う
+import { anchorJoined } from '../../../src/office-core/jtd-read';
 import { OfficeError } from '../../../src/office-core/prelude';
 import { Jtd as CurJtd } from '../../../src/office-core/jtd';
 import { Jtd as OldJtd } from './jtd-ts';
@@ -158,7 +159,9 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
     vectors: vectors.length,   // 【追加 0.255】文字枠・図形
     unsupported
   };
-  return { blocks, boxes, images, vectors, snapTexts, warnings, stats, formatted, anchors: tokens.filter(t => t.kind === 'imageAnchor') };   // 【変更 0.260】formatted・anchors (画像の参照の並び) (0.268 snapTexts)
+  const anchors = tokens.filter(t => t.kind === 'imageAnchor');
+  if (bytes && !isFragments) for (const t of anchors) { const j = anchorJoined(bytes, t.byteStart); if (j !== null) t.joined = j; }   // 【変更 0.12061】今の readJtd に足した印 (Rust ではなく TypeScript で付ける) を、ここでも付ける
+  return { blocks, boxes, images, vectors, snapTexts, warnings, stats, formatted, anchors };   // 【変更 0.260】formatted・anchors (画像の参照の並び) (0.268 snapTexts)
 }
 // 【追加 0.253】一太郎の「シート」(一太郎文書ファイル解析フォルダの jtd.js の readSheets を移した)。
 // 1 枚目は根の /DocumentText、2 枚目からは /ObjectSheets/DocSheet/DOCS_nnnn/DocumentText。
