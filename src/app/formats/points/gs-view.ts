@@ -110,8 +110,7 @@ async function loadGlb(file: File, alive: () => boolean, progress: (f: number, s
   const attrs = prims[0].attributes ?? {};
   const names = ['POSITION', 'KHR_gaussian_splatting:ROTATION', 'KHR_gaussian_splatting:SCALE', 'KHR_gaussian_splatting:OPACITY', 'KHR_gaussian_splatting:SH_DEGREE_0_COEF_0'];
   const ncomp: Record<string, number> = { SCALAR: 1, VEC3: 3, VEC4: 4 };
-  const desc = new Uint32Array(30);
-  names.forEach((n, i) => {
+  const ncompOf = (n: string, into: Uint32Array, slot: number) => {
     const ai = attrs[n];
     const a = ai === undefined ? undefined : j.accessors?.[ai];
     if (!a) throw new FormatError('GLB に ' + n + ' がありません');
@@ -120,8 +119,19 @@ async function loadGlb(file: File, alive: () => boolean, progress: (f: number, s
     if (!v || (v.buffer ?? 0) !== 0 || (j.buffers?.[0]?.uri)) throw new FormatError('GLB の BIN の塊の外にあるデータには対応していません');
     const nc = ncomp[a.type ?? ''] ?? 0;
     const cs = ({ 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 } as Record<number, number>)[a.componentType ?? 0] ?? 0;
-    desc.set([(v.byteOffset ?? 0) + (a.byteOffset ?? 0), v.byteStride || nc * cs, a.count ?? 0, a.componentType ?? 0, a.normalized ? 1 : 0, nc], i * 6);
-  });
+    into.set([(v.byteOffset ?? 0) + (a.byteOffset ?? 0), v.byteStride || nc * cs, a.count ?? 0, a.componentType ?? 0, a.normalized ? 1 : 0, nc], slot * 6);
+  };
+  const desc = new Uint32Array(30);
+  names.forEach((n, i) => ncompOf(n, desc, i));
+  // 【追加 0.11701】高次の SH: 次数ごとに SH_DEGREE_l_COEF_0〜(2l) が全部あるものだけ (仕様: 次数は途中までの定義にしない)。1 次 3 個・2 次 5 個・3 次 7 個
+  const shNames: string[] = [];
+  for (const [l, m] of [[1, 3], [2, 5], [3, 7]] as const) {
+    const part = Array.from({ length: m }, (_, c) => 'KHR_gaussian_splatting:SH_DEGREE_' + l + '_COEF_' + c);
+    if (!part.every(n => attrs[n] !== undefined)) break;
+    shNames.push(...part);
+  }
+  const sdesc = new Uint32Array(Math.max(6, shNames.length * 6));
+  shNames.forEach((n, i) => ncompOf(n, sdesc, i));
   const count = desc[2];
   progress(0.1, 'GLB の BIN を読んでいます');
   const bin = new Uint8Array(await file.slice(head.binAt, head.binAt + head.binLen).arrayBuffer());
@@ -130,9 +140,11 @@ async function loadGlb(file: File, alive: () => boolean, progress: (f: number, s
   new Uint8Array(k.memory.buffer, bp, bin.length).set(bin);
   const dp = k.alloc8(120) >>> 0;
   new Uint32Array(k.memory.buffer, dp, 30).set(desc);
+  const sp = k.alloc8(sdesc.byteLength) >>> 0;
+  new Uint32Array(k.memory.buffer, sp, sdesc.length).set(sdesc);
   progress(0.6, 'ガウスに変換しています');
-  const r = k.gs_glb_build(bp, bin.length, dp, MAX_SPLATS);
-  k.free8(bp, Math.max(1, bin.length)); k.free8(dp, 120);
+  const r = k.gs_glb_build(bp, bin.length, dp, MAX_SPLATS, sp, shNames.length);
+  k.free8(bp, Math.max(1, bin.length)); k.free8(dp, 120); k.free8(sp, sdesc.byteLength);
   if (r !== 0) throw new FormatError(r === 1 ? 'GLB の属性の型・成分の数が KHR_gaussian_splatting の決まりと合いません' : r === 2 ? 'GLB のアクセサーが BIN の塊に収まりません' : 'GLB の属性の個数がそろっていません');
   return finish(k, count, false, false);
 }
