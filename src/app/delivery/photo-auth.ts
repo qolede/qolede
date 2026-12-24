@@ -174,7 +174,7 @@ export const PhotoAuth = {
   // OK と出た。見るのは <image> と祖先 (ルートまで) の属性と、祖先の要素の種類。実物の SVG を誤って落とさないように、値が効くときだけ当てる:
   //   display は none、visibility は hidden・collapse、opacity は 1 未満、filter・mask・clip-path は none 以外、width・height は 0。
   //   style 属性は、中にこれらの指定があるときだけ同じように見る。transform だけでは落とさない (実物が位置合わせに使い得るため)。
-  // <style> 要素の CSS は読まない (あるときは svgStyle の注記を出す)。
+  // <style> 要素の CSS は読まない (あるときは、CSS の指定を調べていないという注記を出す)。
   svgUnseen(im: Element): string {
     const SVG = 'http://www.w3.org/2000/svg';
     const bad = (k: string, v: string) => {   // 文字を見えなくする・動かすなど、許さない書式の値か

@@ -15,7 +15,7 @@ static mut F32C: Vec<f32> = Vec::new();
 static mut U32: Vec<u32> = Vec::new();
 static mut ST: [f64; 16] = [0.0; 16];
 #[allow(static_mut_refs)]
-fn u8o() -> &'static mut Vec<u8> { unsafe { &mut U8 } }
+fn u8o() -> &'static mut Vec<u8> { unsafe { &mut U8 } }   // バイトの出力の置き場
 /// 文字の書き出し: U8 の場所を String として借りる (数の文字は jsutil の 1 か所)
 fn text_begin() -> String { let mut s = unsafe { String::from_utf8_unchecked(std::mem::take(u8o())) }; s.clear(); s }
 fn text_end(s: String) -> usize { let n = s.len(); *u8o() = s.into_bytes(); n }   // 文字列 s を結果のバイト列に入れ、その長さを返す
@@ -241,7 +241,7 @@ pub unsafe extern "C" fn pv_asc(z: *const f32, nx: usize, ny: usize, cell: f64, 
 
 /// Math.min・Math.max (NaN があれば NaN)
 fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a < b || (a == b && a.is_sign_negative()) { a } else { b } }
-fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a > b || (a == b && b.is_sign_negative()) { a } else { b } }
+fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a > b || (a == b && b.is_sign_negative()) { a } else { b } }   // JS の Math.max と同じ (NaN があれば NaN、0 は -0 より大きい)
 /// JS の配列の読み (小数・負・外は undefined → NaN)
 #[inline]
 fn at(a: &[f64], j: f64) -> f64 { if j >= 0.0 && j < a.len() as f64 && j.fract() == 0.0 { a[j as usize] } else { f64::NAN } }

@@ -96,7 +96,7 @@ fn node_str(n: &Node, out: &mut Vec<S>) {
         Node::L(l) => for (i, c) in l.iter().enumerate() { if i > 0 { out.push(vec![0x2c]); } node_str(c, out); },
     }
 }
-fn segs_of(n: Option<&Node>) -> Vec<S> { let mut v = Vec::new(); if let Some(n) = n { node_str(n, &mut v); } v }
+fn segs_of(n: Option<&Node>) -> Vec<S> { let mut v = Vec::new(); if let Some(n) = n { node_str(n, &mut v); } v }   // 括弧の中の文字を並びに (無ければ空)
 /// 切れ端をつなぐ
 fn known(segs: &[S]) -> R<Vec<u16>> { Ok(segs.concat()) }
 /// Number(節)。無い (undefined) なら NaN
@@ -112,7 +112,7 @@ fn node_is(n: Option<&Node>, s: &str) -> R<bool> {
 }
 fn ascii_lower(u: &[u16]) -> Vec<u16> { u.iter().map(|&c| if (0x41..=0x5a).contains(&c) { c + 32 } else { c }).collect() }   // ASCII の大文字を小文字にする
 fn eq_ascii(u: &[u16], s: &str) -> bool { u.len() == s.len() && u.iter().zip(s.bytes()).all(|(&a, b)| a == b as u16) }   // UTF-16 の列 u が ASCII の文字列 s と等しいか
-fn contains(u: &[u16], s: &str) -> bool { let n: Vec<u16> = s.bytes().map(|b| b as u16).collect(); u.windows(n.len()).any(|w| w == &n[..]) }
+fn contains(u: &[u16], s: &str) -> bool { let n: Vec<u16> = s.bytes().map(|b| b as u16).collect(); u.windows(n.len()).any(|w| w == &n[..]) }   // u の中に s があるか
 /// flatNums: 入れ子の配列の文字を順に数にし、空でなく有限のものだけ
 fn flat_nums(nodes: &[Node], out: &mut Vec<f64>) -> R<()> {
     for n in nodes {
@@ -213,7 +213,7 @@ impl W {
     }
 
     // ---- 書式と形の出力 ----
-    fn set(&mut self, f: impl FnOnce(&mut Style)) { let mut s = self.styles[self.st]; f(&mut s); self.styles.push(s); self.sent.push(u32::MAX); self.st = self.styles.len() - 1; }
+    fn set(&mut self, f: impl FnOnce(&mut Style)) { let mut s = self.styles[self.st]; f(&mut s); self.styles.push(s); self.sent.push(u32::MAX); self.st = self.styles.len() - 1; }   // 今の様式を写して f で変え、新しい様式にする
     fn set_color_index(&mut self, i: f64) {   // 色の番号を設定し、色の表にあればその色にする
         self.color_index = i;
         if i * 4.0 + 3.0 < self.colors.len() as f64 { let c = color_of(&js_slice(&self.colors, i * 4.0, i * 4.0 + 4.0)); self.set(|s| s.color = c); }
@@ -441,7 +441,7 @@ impl W {
     }
 
     // ---- 圧縮の展開 (cad-engine/inflate.ts の expandZlib・expandLz と同じ) ----
-    fn expand_zlib(&self, start: i64) -> R<(Vec<u8>, i64)> {
+    fn expand_zlib(&self, start: i64) -> R<(Vec<u8>, i64)> {   // 位置 start からの zlib の圧縮を展開し、中身と次の位置を返す
         if start + 2 > self.len() { return er(E_BROKEN); }
         let g = |i: i64| self.at(i).unwrap_or(0) as u32;
         let (h, flg) = (g(start), g(start + 1));

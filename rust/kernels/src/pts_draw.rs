@@ -3,7 +3,7 @@
 // point-style.ts の percentileRange・classCounts・rampRgb、point-compare.ts の diffRgb、point-view.ts の pointColor (0.11951 まで) をそのまま写した。
 // 移す前の TypeScript は tests/unit/ref/points-11971/ に凍結し、試験 wasm-kernels-11971 が比べる。
 // 目盛り・線・文字・地図の部品 (Leaflet) と、分類の色の表は TypeScript (表は呼ぶときに渡す)。
-// 点の並びは JS が置いたもの (point-kernels.ts の hold・slot) を読む。結果の画素は pd_ptr・pd_len、位置などは pv_* と別の置き場 (F64 は OUT_F64)。
+// 点の並びは JS が置いたもの (point-kernels.ts の hold・slot) を読む。結果の画素は pd_ptr、位置などは pv_* と別の置き場 (F64 は OUT_F64)。
 
 use crate::jsnum::js_round;
 use crate::plane::{plane_out1, plane_to_ll};
@@ -144,7 +144,7 @@ pub unsafe extern "C" fn pf_pick(t: *const f32, z: *const f32, n: usize, w: f64,
 struct Paint<'a> { mode: u32, lo: f64, span: f64, tol: f64, oz: f64, u: &'a [u8], f: &'a [f32], tbl: &'a [u8] }
 impl Paint<'_> {
     #[inline]
-    fn color(&self, i: usize, z: f32) -> u32 {
+    fn color(&self, i: usize, z: f32) -> u32 {   // 点 i の色 (mode の 0 = 点の色、2 = 反射強度、3 = 分類、4 = 比べた差、ほか = 高さ)
         match self.mode {
             0 => { let c = &self.u[i * 3..i * 3 + 3]; u32::from_le_bytes([c[0], c[1], c[2], 255]) }
             2 => {
@@ -201,7 +201,7 @@ pub unsafe extern "C" fn pm_ptr(k: u32) -> usize { match k { 0 => MX.as_ptr() as
 #[allow(static_mut_refs)]
 pub unsafe extern "C" fn pm_len() -> usize { IDX.len() }   // 地図に描く点の数
 #[no_mangle]
-pub unsafe extern "C" fn pm_free() { MX = Vec::new(); MY = Vec::new(); IDX = Vec::new(); PX = Vec::new(); }
+pub unsafe extern "C" fn pm_free() { MX = Vec::new(); MY = Vec::new(); IDX = Vec::new(); PX = Vec::new(); }   // 地図に描く点の置き場を放す
 
 /// 点を cap 点までに間引き、メルカトル図法の位置にする。範囲の格子 (1 マス cell m まで、1 辺 17〜gmax 点) だけを正確に変換し、あいだは補間する。
 /// 0 = できた (F64 = 緯度の下・上、経度の下・上)・1 = 緯度経度に直せない・2 = 日本の外

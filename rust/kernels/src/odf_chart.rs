@@ -22,7 +22,7 @@ type Row = Rc<Vec<Cell>>;
 struct Grid { g: Vec<Row>, desc: BTreeMap<Vec<u16>, (usize, usize)> }
 
 // ---- 木 (局所名・属性は odf-xml.ts と同じ) ----
-fn strip(q: &[u16]) -> &[u16] { match q.iter().position(|&c| c == 0x3A) { Some(k) => &q[k + 1..], None => q } }
+fn strip(q: &[u16]) -> &[u16] { match q.iter().position(|&c| c == 0x3A) { Some(k) => &q[k + 1..], None => q } }   // 名前から接頭辞を除く
 fn lname(d: &Doc, e: usize) -> &[u16] { strip(&d.els[e].local) }   // 要素 e の局所名 (接頭辞を除く)
 fn ch(d: &Doc, e: Option<usize>, name: &str) -> Vec<usize> {   // 要素 e の子のうち名前 name のもの
     let Some(e) = e else { return Vec::new() };
@@ -76,7 +76,7 @@ fn hex6(s: Option<&[u16]>) -> Option<String> {
 }
 
 // ---- 範囲 ----
-fn is_ws(c: u16) -> bool { crate::xml::js_ws(c) }
+fn is_ws(c: u16) -> bool { crate::xml::js_ws(c) }   // JS の空白文字か
 /// /^(?:'[^']*'|[^\s'])+/ の最初の一致 (無ければ空)
 fn first_range(s: &[u16]) -> Vec<u16> {
     let t = trim(s);
@@ -162,7 +162,7 @@ fn cells_of(gi: &Grid, s: Option<&[u16]>) -> Option<Vec<Cell>> {   // 格子 gi 
 }
 
 // ---- 控えの表 ----
-fn read_grid(d: &Doc, t: Option<usize>) -> Grid {
+fn read_grid(d: &Doc, t: Option<usize>) -> Grid {   // グラフの控えの表をセルの並びに (表が無ければ空)
     let mut gi = Grid { g: Vec::new(), desc: BTreeMap::new() };
     let Some(t) = t else { return gi };
     rows(d, t, 0, &mut gi);

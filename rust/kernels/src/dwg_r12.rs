@@ -37,7 +37,7 @@ const L_LTSCALE: u16 = 46; const L_TEXTSIZE: u16 = 47; const L_EXTMIN: u16 = 41;
 const L_LIMMIN: u16 = 43; const L_LIMMAX: u16 = 44;
 const L_OPEN: u16 = 57; const L_CLOSE: u16 = 58;
 
-/// 値の種類 (JS の dwg-r12.ts の codesFromKernel と同じ番号)
+/// 値の種類 (JS の dwg-r12.ts の fromKernel と同じ番号)
 const T_NUM: u8 = 0;   // x = 数 (JS の String(x))
 const T_STR: u8 = 1;   // x = 文字のバイトの位置、y = 長さ (JS の str)
 const T_STR_DIM: u8 = 2;   // T_STR のうち、空白だけなら空 (寸法の文字)

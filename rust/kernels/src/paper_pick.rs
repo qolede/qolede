@@ -9,7 +9,7 @@ use crate::office_diff::Rd;
 use crate::spec_tables::{upper, w};
 use crate::OUT_F64;
 
-/// 広がり bw × bh に一番近い A 判。OUT_F64 に [幅, 高さ] (横長なら横、縦長なら縦)
+/// 広がり bw × bh に一番近い A 判 (用紙から長い辺 40・短い辺 20 mm の余白を引いた大きさと比べる)。OUT_F64 に [幅, 高さ] (横長なら横、縦長なら縦)
 #[no_mangle]
 pub extern "C" fn paper_size_of(bw: f64, bh: f64) {
     let (l, s) = (js_max(bw, bh), crate::acis::js_min(bw, bh));
@@ -20,7 +20,7 @@ pub extern "C" fn paper_size_of(bw: f64, bh: f64) {
     }
     unsafe { OUT_F64 = if bw >= bh { vec![p.0, p.1] } else { vec![p.1, p.0] }; }
 }
-/// 用紙全体のビューポート (AutoCAD が用紙空間に自動で作り、用紙をそのまま映す) か。モデルの側の中心・高さが用紙の側とほぼ同じ (大きさの ratio 倍まで)。
+/// 用紙全体のビューポート (AutoCAD が用紙空間に自動で作り、用紙をそのまま映す) か。モデルの側の中心・高さが用紙の側とほぼ同じ (大きさの ratio 倍まで。ratio が 0.2 以上のときは、少なくとも 1 まで)。
 /// m はモデルの側の中心 x, y・高さ、p は用紙の側の中心 x, y・幅・高さ。戻り値の印: 1 = 用紙全体、2 = 用紙の中心がちょうど 0,0 で高さが同じ (読めていない)
 #[no_mangle]
 pub extern "C" fn viewport_is_sheet(mx: f64, my: f64, mh: f64, px: f64, py: f64, pw: f64, ph: f64, ratio: f64) -> i32 {

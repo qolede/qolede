@@ -45,7 +45,7 @@ fn lower_is(s: &[u16], w: &str) -> bool {
         l == b as u16
     })
 }
-fn is(s: &[u16], w: &str) -> bool { s.len() == w.len() && s.iter().zip(w.bytes()).all(|(&c, b)| c == b as u16) }
+fn is(s: &[u16], w: &str) -> bool { s.len() == w.len() && s.iter().zip(w.bytes()).all(|(&c, b)| c == b as u16) }   // s が w と同じか
 /// /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i
 fn num_like(s: &[u16]) -> bool {
     let d = |c: u16| (48..=57).contains(&c);

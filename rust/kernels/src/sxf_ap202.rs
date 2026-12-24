@@ -4,7 +4,7 @@
 // 切り分け (sxf_text の mode 3) が読んだインスタンスをここに蓄え (JS の Map と同じく、同じ番号は後のもので上書きし並びは最初の所)、
 // 指される側が先に来る順に並べ直し (referencedFirst)、点・置き方・色・線種・線の様式・線・円・楕円・折れ線・複合曲線・切った曲線・記号・
 // 文字の置き場などの表を作る。JS には、図形を作るのに要る表と、JS が回す種類のインスタンス (STYLED_ITEM・レイヤ・表題など) だけを渡す。
-// ほかのインスタンスは JS が番号で引いたときにだけ作る (sxf_inst_find・sxf_inst_emit)。
+// ほかのインスタンスは JS が番号で引いたときにだけ作る (sxf_inst_get)。
 //
 // 文字の値 (色の名前・線種の名前・文字など) は作らず、そのインスタンスの番号 (handle) を渡して JS が前と同じ式で作る。
 // 値で分かれる所 (線種の名前が空か、文字が空か、クロソイドの向きの名前など) だけ、ここで文字を戻して (p21DecodeStepString の写し) 見る。
@@ -152,12 +152,12 @@ pub extern "C" fn sxf_store_clear() { unsafe { *std::ptr::addr_of_mut!(S) = None
 pub extern "C" fn sxf_store_failed() -> u32 { s().failed as u32 }
 
 // ---- インスタンスを読む小物 ----
-fn pb(p: Par) -> &'static [u8] {
+fn pb(p: Par) -> &'static [u8] {   // 引数のバイト (作り直した文字は OWN、ほかは元の文字から)
     let st = s();
     if p.a & 0x8000_0000 != 0 { &st.own[(p.a & 0x7fff_ffff) as usize..p.b as usize] } else { &tx::t()[p.a as usize..p.b as usize] }
 }
 fn pars(i: &Inst) -> &'static [Par] { &s().pars[i.p0 as usize..(i.p0 + i.np) as usize] }   // インスタンス i の引数の並び
-fn kind(i: &Inst) -> K { s().kinds[i.name as usize] }
+fn kind(i: &Inst) -> K { s().kinds[i.name as usize] }   // 実体の種類
 /// rawInstances.get(番号)
 fn get(id: f64) -> Option<Inst> { let st = s(); st.map.get(&key(id)).map(|&sl| st.insts[st.order[sl as usize] as usize]) }
 
@@ -229,12 +229,12 @@ fn pref(b: &[u8]) -> f64 { match tx::parse_ref(b) { Some(v) => v, None => { fail
 fn prefs(b: &[u8]) -> Vec<f64> { match tx::ref_list(b) { Some(v) => v, None => { fail(); Vec::new() } } }
 /// String(引数).trim().toUpperCase() === 大文字の名前 (ASCII のほかの文字は大文字にしても名前の字にならない)
 fn upper_is(b: &[u8], name: &[u8]) -> bool { let (x, y) = tx::trim(b, 0, b.len()); b[x..y].eq_ignore_ascii_case(name) }
-fn trim_is(b: &[u8], name: &[u8]) -> bool { let (x, y) = tx::trim(b, 0, b.len()); &b[x..y] == name }
+fn trim_is(b: &[u8], name: &[u8]) -> bool { let (x, y) = tx::trim(b, 0, b.len()); &b[x..y] == name }   // 前後の空白を除いて name と同じか
 /// s.includes(name) (ASCII の大小を区別しない)
 fn icontains(b: &[u8], name: &[u8]) -> bool { b.len() >= name.len() && b.windows(name.len()).any(|w| w.eq_ignore_ascii_case(name)) }
 
 // ---- 文字を戻す (p21StripQuotes + p21DecodeStepString の iso の写し。UTF-16 の単位で) ----
-fn to_u16(b: &[u8]) -> Vec<u16> { String::from_utf8_lossy(b).encode_utf16().collect() }
+fn to_u16(b: &[u8]) -> Vec<u16> { String::from_utf8_lossy(b).encode_utf16().collect() }   // UTF-8 を UTF-16 に
 use crate::p21_text::{decode16, is_ws16, strip_quotes16, trim16};
 /// P21Reader.unquote (p21Unquote(s, true))
 fn unquote(b: &[u8]) -> Vec<u16> { decode16(strip_quotes16(&to_u16(b)), true, false) }
@@ -387,7 +387,7 @@ impl Tables {
     }
     fn pt(&self, id: f64) -> Option<u32> { self.points.get(id).copied() }   // 点の表から番号 id を引く
     fn ax(&self, id: f64) -> Option<u32> { self.axes.get(id).copied() }   // 軸の表から番号 id を引く
-    fn ad(&self, id: f64) -> Option<(u32, f64)> { self.axis_details.get(id).copied() }
+    fn ad(&self, id: f64) -> Option<(u32, f64)> { self.axis_details.get(id).copied() }   // 軸の詳しい表 (点の位置, 角度) から番号 id を引く
     /// axisDetails.get(id)?.angleDeg || 0
     fn ang0(&self, id: f64) -> f64 { match self.ad(id) { Some((_, a)) if a != 0.0 && !a.is_nan() => a, _ => 0.0 } }
 }
@@ -501,7 +501,7 @@ fn referenced_first() {   // 実体が、自分より後ろの番号を指して
 }
 
 // ---- 1 回目の読み (_ap202Basics) ----
-fn basics() {
+fn basics() {   // 1 回目: 点・向き・色など、ほかから引かれる基本の実体を表に入れる
     let t = tb();
     let st = s();
     for &ix in &st.order {
@@ -631,7 +631,7 @@ fn ellipse_arc(t: &mut Tables, c: u32, deg: f64, a: f64, b: f64, sa: f64, ea: f6
 }
 
 // ---- 2 回目の読み (_ap202StylesAndCurves) ----
-fn styles_and_curves() {
+fn styles_and_curves() {   // 2 回目: 表示の様式と曲線を表に入れる
     let t = tb();
     let st = s();
     for &ix in &st.order {
@@ -766,7 +766,7 @@ fn styles_and_curves() {
 }
 
 // ---- 3 回目の読み (_ap202Placed) ----
-fn placed() {
+fn placed() {   // 3 回目: 置いた図形 (様式と形の組) を図形の並びにする
     let t = tb();
     let st = s();
     for &ix in &st.order {
@@ -999,12 +999,12 @@ pub extern "C" fn sxf_inst_get(id: f64) -> usize {
     match st.map.get(&key(id)) { Some(&sl) => { put_inst(st.order[sl as usize]); rec().len() } None => 0 }
 }
 #[no_mangle]
-pub extern "C" fn sxf_rec_ptr() -> *const u32 { rec().as_ptr() }
+pub extern "C" fn sxf_rec_ptr() -> *const u32 { rec().as_ptr() }   // 記録の位置
 /// OWN の文字 (UTF-8)
 #[no_mangle]
 pub extern "C" fn sxf_own_ptr() -> *const u8 { s().own.as_ptr() }
 #[no_mangle]
-pub extern "C" fn sxf_own_len() -> usize { s().own.len() }
+pub extern "C" fn sxf_own_len() -> usize { s().own.len() }   // OWN の文字の長さ
 /// points.get(番号) の点の表の位置 (無ければ -1)
 #[no_mangle]
 pub extern "C" fn sxf_point_of(id: f64) -> i32 { tb().points.get(id).map(|&k| k as i32).unwrap_or(-1) }

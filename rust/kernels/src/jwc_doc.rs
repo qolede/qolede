@@ -38,7 +38,7 @@ fn jwk_bad(at: usize, why: &str) -> Fail { ("UserError", format!("対応して�
 
 /// 記録の線種のバイトを描く線種の番号にする (jwcStyle: 1〜9・11〜19 はそのまま、ほかは下位 4 ビットで 0 は実線)
 fn jwc_style(b: u32) -> u32 { if (1..=9).contains(&b) || (11..=19).contains(&b) { b } else if b & 0x0F != 0 { b & 0x0F } else { 1 } }
-fn m360(v: f64) -> f64 { ((v % 360.0) + 360.0) % 360.0 }
+fn m360(v: f64) -> f64 { ((v % 360.0) + 360.0) % 360.0 }   // 角度を 0 以上 360 未満に
 /// arcShape: 扁平率が 1 を超えるなら 90° 回した枠で長い軸を半径に。円弧は傾きを始まりに足して傾き 0 に
 fn arc_shape(cx: f64, cy: f64, r: f64, fl: f64, start: f64, end: f64, tilt: f64, full: bool, st: &Stroke, px: &dyn Fn(f64) -> f64, py: &dyn Fn(f64) -> f64, k: f64) -> Shape {
     let (mut rad, mut flatness, mut start, mut end, mut tilt) = (r, fl, start, end, tilt);

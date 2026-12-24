@@ -227,7 +227,7 @@ pub unsafe extern "C" fn f64_ptr() -> *const f64 { (*std::ptr::addr_of!(OUT_F64)
 #[no_mangle]
 pub unsafe extern "C" fn f64_len() -> usize { (*std::ptr::addr_of!(OUT_F64)).len() }   // 数の出力の個数
 #[no_mangle]
-pub unsafe extern "C" fn f64_free() { OUT_F64 = Vec::new(); }
+pub unsafe extern "C" fn f64_free() { OUT_F64 = Vec::new(); }   // 数の並びの置き場を放す
 /// 【追加 0.9431】文の結果の置き場 (UTF-16)。知らせ・値の文字を Rust で作って JS に渡す (JS は text_ptr・text_len から kernelsText で読む)。
 /// 呼ぶたびに空にするのは呼ぶ側 (text_clear)。text_push は足した所の (位置, 長さ) を返す
 pub(crate) static mut OUT_TEXT: Vec<u16> = Vec::new();
@@ -263,7 +263,7 @@ pub unsafe extern "C" fn text_ptr() -> *const u16 { (*std::ptr::addr_of!(OUT_TEX
 #[no_mangle]
 pub unsafe extern "C" fn text_len() -> usize { (*std::ptr::addr_of!(OUT_TEXT)).len() }   // 文字の出力の長さ (UTF-16 の単位)
 #[no_mangle]
-pub unsafe extern "C" fn text_free() { OUT_TEXT = Vec::new(); }
+pub unsafe extern "C" fn text_free() { OUT_TEXT = Vec::new(); }   // 文字の置き場を放す
 /// 【追加 0.9431】整数を 3 桁ごとに「,」で区切る (JS の toLocaleString('ja-JP') と同じ)
 pub(crate) fn group3(n: u64) -> String {
     let s = n.to_string();

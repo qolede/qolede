@@ -3,7 +3,7 @@
 // JS の文字列は UTF-16 なので、数える所 (切り詰め・%XX の読み) は JS と同じ結果になるようにした。
 
 // ---- mdurl.encode (exclude ";/?:@&=+$,-_.!~*'()#"、keepEscaped) ----
-fn encode(s: &str) -> String {
+fn encode(s: &str) -> String {   // URL に使えない字を %XX にする (既にある %XX は残す)
     const KEEP: &[u8] = b";/?:@&=+$,-_.!~*'()#";
     let b = s.as_bytes();
     let mut out = String::with_capacity(s.len());
@@ -36,7 +36,7 @@ fn push_hex(out: &mut String, c: u8) {   // 1 バイトを %XX で足す
 }
 
 // ---- mdurl.decode (exclude ";/?:@&=+$,#%") ----
-fn decode(s: &str) -> String {
+fn decode(s: &str) -> String {   // %XX を文字に戻す (区切りの字の %XX は残す)
     const EXCL: &[u8] = b";/?:@&=+$,#%";
     let b = s.as_bytes();
     let mut out = String::with_capacity(s.len());
@@ -104,7 +104,7 @@ fn decode(s: &str) -> String {
 #[derive(Default)]
 struct Url { protocol: Option<String>, slashes: bool, auth: Option<String>, port: Option<String>, hostname: Option<String>, hash: Option<String>, search: Option<String>, pathname: Option<String> }
 
-fn js_trim(s: &str) -> &str {
+fn js_trim(s: &str) -> &str {   // JS の trim と同じく前後の空白を除く
     // String.prototype.trim (空白と改行。Unicode の空白も)
     s.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
 }
@@ -238,7 +238,7 @@ pub fn validate_link(url: &str) -> bool {
     let t = js_trim(url);
     ok_url(t) || starts_ci(t, "data:image/") || rel(t)
 }
-fn starts_ci(s: &str, p: &str) -> bool { s.len() >= p.len() && s.as_bytes()[..p.len()].eq_ignore_ascii_case(p.as_bytes()) }
+fn starts_ci(s: &str, p: &str) -> bool { s.len() >= p.len() && s.as_bytes()[..p.len()].eq_ignore_ascii_case(p.as_bytes()) }   // 大小の字を問わず p で始まるか
 /// MdRender.OK_URL /^(https?:|mailto:)/i
 pub fn ok_url(s: &str) -> bool { starts_ci(s, "http:") || starts_ci(s, "https:") || starts_ci(s, "mailto:") }
 /// MdRender.REL /^(?![a-z][a-z0-9+.-]*:)(?!\/\/)(?!#)[^\s<>"']+$/i

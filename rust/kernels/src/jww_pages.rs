@@ -14,7 +14,7 @@ fn safe_int(v: f64) -> bool { v.is_finite() && v.fract() == 0.0 && v.abs() <= 90
 struct Page { f: [f64; 4], two: bool, ents: Vec<usize> }
 struct In<'a> { v: &'a [f64], n: usize }
 impl<'a> In<'a> {
-    fn b(&self, i: usize, k: usize) -> f64 { self.v[i * 9 + k] }
+    fn b(&self, i: usize, k: usize) -> f64 { self.v[i * 9 + k] }   // 図形 i の記録の k 番目の数
     /// 線なら (始点 x, y, 終点 x, y)
     fn line(&self, i: usize) -> Option<(f64, f64, f64, f64)> { if self.v[i * 9 + 4] != 0.0 { Some((self.b(i, 5), self.b(i, 6), self.b(i, 7), self.b(i, 8))) } else { None } }
 }

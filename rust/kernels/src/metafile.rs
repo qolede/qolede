@@ -31,7 +31,7 @@ fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }   // JS の Math.cos
 #[derive(Clone, Copy)]
 struct Limits { font_height: f64, poly_items: f64, poly_points: f64, draw_side: f64, image_pixels: f64, emf_wrap: f64, wmf_wrap: f64, dib_bytes: f64, wmf_extent: f64, wmf_records: f64, svg_parts: f64, emf_records_jtd: f64 }
 static mut LIMITS: Limits = Limits { font_height: 0.0, poly_items: 0.0, poly_points: 0.0, draw_side: 0.0, image_pixels: 0.0, emf_wrap: 0.0, wmf_wrap: 0.0, dib_bytes: 0.0, wmf_extent: 0.0, wmf_records: 0.0, svg_parts: 0.0, emf_records_jtd: 0.0 };
-fn lim() -> Limits { unsafe { *std::ptr::addr_of!(LIMITS) } }
+fn lim() -> Limits { unsafe { *std::ptr::addr_of!(LIMITS) } }   // 今の上限
 /// 【追加 0.10731】一太郎の図の EMF の命令の数の上限 (jtd_read.rs が埋め込みの EMF の絵に使う)
 pub(crate) fn emf_records_jtd() -> f64 { lim().emf_records_jtd }
 
@@ -699,7 +699,7 @@ pub unsafe extern "C" fn meta_emf(data: *const u8, len: usize, start: f64, lengt
 #[no_mangle]
 pub unsafe extern "C" fn meta_wmf(data: *const u8, len: usize) -> u32 { finish(wmf(bytes(data, len))) }   // WMF を読んで SVG にする
 #[no_mangle]
-pub unsafe extern "C" fn meta_press(data: *const u8, len: usize) -> u32 { finish(press(bytes(data, len))) }
+pub unsafe extern "C" fn meta_press(data: *const u8, len: usize) -> u32 { finish(press(bytes(data, len))) }   // 一太郎の貼った図の入れ物を読んで SVG にする
 /// 結果: [emf の長さ u32 (0xFFFFFFFF = 無し)][emf][wmf (外したとき)]。返り値 1 = wmf を作り直した、0 = 元のまま
 #[no_mangle]
 pub unsafe extern "C" fn wmfc_split(data: *const u8, len: usize) -> u32 {

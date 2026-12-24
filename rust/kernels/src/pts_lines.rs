@@ -17,7 +17,7 @@ const PLY: u32 = 2;   // ほかは PCD (3)
 /// 1 行を空白で区切った欄 (WsFields と同じ: num(i) は Number(line.trim().split(/\s+/)[i])、count は split の並びの長さ)
 struct Fields { at: Vec<(usize, usize)> }
 impl Fields {
-    fn set(&mut self, s: &[u8]) {
+    fn set(&mut self, s: &[u8]) {   // 行を空白で区切り、各欄の始まりと終わりを控える
         self.at.clear();
         let mut i = 0;
         while i < s.len() {
@@ -102,7 +102,7 @@ pub unsafe extern "C" fn pl_begin(mode: u32, d: *const f64, n: usize) {
 }
 
 impl Lines {
-    fn line(&mut self, s: &[u8]) {
+    fn line(&mut self, s: &[u8]) {   // 1 行を形式ごとの読みに渡す
         match self.mode { OBJ => self.obj(s), PTX => self.ptx(s), PLY => self.ply(s), _ => self.pcd(s) }
     }
     /// OBJ・PTX の間引き: k が 1 なら全部、2 以上なら番号が k で割り切れるものだけ (番号は k が 2 以上のときだけ進める)
@@ -113,7 +113,7 @@ impl Lines {
         self.row += 1.0;
         i % self.k != 0.0
     }
-    fn see_color(&mut self, c: [f64; 3]) { for v in c { if v > self.col_max { self.col_max = v; } } }
+    fn see_color(&mut self, c: [f64; 3]) { for v in c { if v > self.col_max { self.col_max = v; } } }   // 色の最大を控える
     /// OBJ: 頂点 (v x y z [r g b]) だけを点に。面 (f) は数えるだけ
     fn obj(&mut self, s: &[u8]) {
         if head_is(s, b'f') { self.faces += 1.0; return; }

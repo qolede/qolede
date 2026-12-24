@@ -41,7 +41,7 @@ pub unsafe extern "C" fn tiff_reverse(data: *const u8, len: usize) -> u32 {
 }
 
 // ---- ThunderScan (4 ビット)・NeXT (2 ビット) ----------------------------------------------------
-fn thunder(u8s: &[u8], w: usize, h: usize) -> Vec<u8> {
+fn thunder(u8s: &[u8], w: usize, h: usize) -> Vec<u8> {   // ThunderScan の圧縮を 4 ビットの画素 (w × h) に展開する
     let row_bytes = w.div_ceil(2);
     let mut out = vec![0u8; row_bytes * h];
     let mut p = 0usize;
@@ -111,7 +111,7 @@ fn next2(u8s: &[u8], w: usize, h: usize) -> Vec<u8> {   // NeXT 方式の圧縮 
 
 // ---- 値の読み取り ----------------------------------------------------------------------------------
 #[inline]
-fn bit_at(b: &[u8], bit: u64) -> u64 { let i = (bit >> 3) as usize; if i < b.len() { ((b[i] >> (7 - (bit & 7))) & 1) as u64 } else { 0 } }
+fn bit_at(b: &[u8], bit: u64) -> u64 { let i = (bit >> 3) as usize; if i < b.len() { ((b[i] >> (7 - (bit & 7))) & 1) as u64 } else { 0 } }   // bit 番目のビット (上の桁から。範囲の外は 0)
 fn read_bits(b: &[u8], mut bit: u64, n: u32) -> u64 { let mut v = 0u64; for _ in 0..n { v = v * 2 + bit_at(b, bit); bit += 1; } v }   // ビット位置 bit から n ビットを数として読む
 fn write_bits(b: &mut [u8], mut bit: u64, n: u32, v: u64) {   // ビット位置 bit に n ビットの数 v を書く
     for k in (0..n).rev() {
@@ -189,7 +189,7 @@ fn sample_at(b: &[u8], bps: u32, le: bool, i: u64) -> f64 {
 }
 
 // ---- 差分 -----------------------------------------------------------------------------------------
-fn float_predictor(b: &[u8], width: usize, spp: usize, bps: u32, lsb: bool) -> Vec<u8> {
+fn float_predictor(b: &[u8], width: usize, spp: usize, bps: u32, lsb: bool) -> Vec<u8> {   // 小数の差分 (Predictor 3) を戻す (1 行ごとに、バイトの位ごとの並びを足して元の数の並びに)
     let nb = (bps / 8) as usize;
     let wc = width * spp;
     let row = wc * nb;

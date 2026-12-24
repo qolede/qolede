@@ -15,7 +15,7 @@ export class FlatBuf {
     nd.set(this.d.subarray(0, this.n));
     this.d = nd;
   }
-  push(...v: number[]) { this.room(v.length); for (const x of v) this.d[this.n++] = x; }
+  push(...v: number[]) { this.room(v.length); for (const x of v) this.d[this.n++] = x; }   // 数を続けて足す
   /** 点の列 (x, y) */
   points(pts: ArrayLike<{ x: number; y: number }>) {
     this.room(pts.length * 2);
@@ -26,7 +26,7 @@ export class FlatBuf {
     this.room(vs.length * 3);
     for (let i = 0; i < vs.length; i++) { const v = vs[i], p = v.point; this.d[this.n++] = p.x; this.d[this.n++] = p.y; this.d[this.n++] = v.bulge; }
   }
-  bytes() { return new Uint8Array(this.d.buffer, 0, this.n * 8); }
+  bytes() { return new Uint8Array(this.d.buffer, 0, this.n * 8); }   // 溜めた並びをバイトで見る (写さない)
   /** 溜めた並びを部品に置いて f を呼び、空にする (大きな図面を少しずつ渡すとき)。空なら何もしない */
   send(k: KernelsExports, f: (ptr: number, n: number) => void) {
     if (!this.n) return;
@@ -36,7 +36,7 @@ export class FlatBuf {
     k.free8(p, len);
     this.n = 0;
   }
-  clear() { this.n = 0; if (this.d.length > 1 << 20) this.d = new Float64Array(1024); }
+  clear() { this.n = 0; if (this.d.length > 1 << 20) this.d = new Float64Array(1024); }   // 空にする (大きく伸びた置き場は縮める)
 }
 /** 並びを部品に置いて f を呼ぶ */
 export function withFlat<T>(b: FlatBuf, f: (k: KernelsExports, ptr: number, n: number) => T): T {

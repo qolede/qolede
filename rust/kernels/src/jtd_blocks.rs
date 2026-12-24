@@ -20,7 +20,7 @@ pub(crate) enum Block { Para(Vec<Item>), Page, Table(Vec<Vec<Vec<Block>>>), Anch
 fn space(c: u16) -> bool {
     matches!(c, 9..=13 | 0x1c..=0x20 | 0x1680 | 0x2000..=0x2006 | 0x2008..=0x200a | 0x2028 | 0x2029 | 0x205f | 0x3000)
 }
-pub(crate) fn blank(s: &[u16]) -> bool { s.iter().all(|&c| space(c)) }
+pub(crate) fn blank(s: &[u16]) -> bool { s.iter().all(|&c| space(c)) }   // 空白の字だけか
 /// 本文の後ろに付く書式領域のかけら: /^[\sЀҐ︔​]*$/ (JS の \s と Ѐ・Ґ・︔・ゼロ幅の空白)
 fn junk(s: &[u16]) -> bool {
     s.iter().all(|&c| matches!(c, 9..=13 | 0x20 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff | 0x400 | 0x490 | 0xfe14 | 0x200b))

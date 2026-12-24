@@ -15,7 +15,7 @@ use md5::Digest as _;
 // ---- MD5・SHA-1 ----
 // 【変更 0.9952】OSS の md-5・sha1 crate (RustCrypto、MIT / Apache-2.0) に換えた。0.9821〜0.9951 の自前の計算は消した。
 pub(crate) fn md5(msg: &[u8]) -> [u8; 16] { md5::Md5::digest(msg).into() }
-pub(crate) fn sha1(msg: &[u8]) -> [u8; 20] { sha1::Sha1::digest(msg).into() }
+pub(crate) fn sha1(msg: &[u8]) -> [u8; 20] { sha1::Sha1::digest(msg).into() }   // SHA-1 の要約
 // ---- RC4 ----
 // 【0.9952】RC4 は自前のまま。OSS の rc4 crate は鍵の長さを型で決める (組み立てのとき) 作りで、文書ごとに長さが変わる鍵 (5〜16 バイトなど) に
 // 合わない。計算は 20 行ほど。
@@ -43,7 +43,7 @@ impl Rc4 {
 #[no_mangle]
 pub unsafe extern "C" fn md5_digest(p: *const u8, n: usize) { set_result(md5(bytes(p, n)).to_vec()); }   // MD5 の値を結果に入れる
 #[no_mangle]
-pub unsafe extern "C" fn sha1_digest(p: *const u8, n: usize) { set_result(sha1(bytes(p, n)).to_vec()); }
+pub unsafe extern "C" fn sha1_digest(p: *const u8, n: usize) { set_result(sha1(bytes(p, n)).to_vec()); }   // SHA-1 の要約 20 バイトを RESULT に
 /// RC4 の鍵の流れを drop バイト進めてから data に重ねる (その場で書き換える)
 #[no_mangle]
 pub unsafe extern "C" fn rc4_apply(key: *const u8, klen: usize, data: *mut u8, len: usize, drop: usize) {

@@ -100,7 +100,7 @@ impl Em<'_> {
     }
     fn s(&mut self, t: String) -> f64 { self.strs.push(t); (self.strs.len() - 1) as f64 }   // 文字を表に入れて番号を返す
     fn group(&self, r: usize) -> u64 { group_of(&self.st.grp, r) }   // 行 r が属するグループの番号
-    fn count(&mut self, c: C) { self.out.extend_from_slice(&[COUNT, c as u32 as f64]); }
+    fn count(&mut self, c: C) { self.out.extend_from_slice(&[COUNT, c as u32 as f64]); }   // 種類 c の数を 1 つ数える命令を出す
     /// push: 図形の数の上限まで足す
     fn push(&mut self, op: &[f64]) { self.budget -= 1; if self.budget >= 0 { self.out.extend_from_slice(op); } }
     fn line(&mut self, a: P, b: P) { self.push(&[LINE, a.x, a.y, b.x, b.y]); }   // 線を出力に足す

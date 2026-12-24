@@ -36,7 +36,7 @@ struct Doc<'a> { colors: Vec<(f64, T<'a>)>, fonts: Vec<(f64, T<'a>)>, theme: Opt
 struct In<'a> { n: &'a [f64], p: usize, s: &'a [u16] }
 impl<'a> In<'a> {
     fn f(&mut self) -> f64 { let v = self.n.get(self.p).copied().unwrap_or(0.0); self.p += 1; v }   // 次の数を 1 つ読む (足りなければ 0)
-    fn u(&mut self) -> usize { let v = self.f(); if v >= 0.0 && v.is_finite() { v as usize } else { 0 } }
+    fn u(&mut self) -> usize { let v = self.f(); if v >= 0.0 && v.is_finite() { v as usize } else { 0 } }   // 次の数を番号として読む (負・有限でない数は 0)
     /// 文字 [位置, 長さ] (位置は文字の並びの中)
     fn s(&mut self) -> T<'a> { let o = self.u(); let l = self.u(); let e = o.saturating_add(l).min(self.s.len()); &self.s[o.min(e)..e] }
     fn os(&mut self) -> Option<T<'a>> { if self.n.get(self.p).is_some_and(|&v| v < 0.0) { self.p += 2; None } else { Some(self.s()) } }   // 文字を読む (位置が負なら「無し」で 2 語飛ばして None)
@@ -93,17 +93,17 @@ fn read_doc<'a>(n: &'a [f64], s: &'a [u16]) -> Doc<'a> {   // JS が詰めた数
 }
 
 // ---- JS の値の決まり ----
-fn get<'a>(c: &[(T<'a>, T<'a>)], k: &[u16]) -> Option<T<'a>> { c.iter().find(|(x, _)| *x == k).map(|(_, v)| *v) }
+fn get<'a>(c: &[(T<'a>, T<'a>)], k: &[u16]) -> Option<T<'a>> { c.iter().find(|(x, _)| *x == k).map(|(_, v)| *v) }   // セルの並びから名前 k の値
 /// get の名前を &str で (u16 に直さずに比べる)
 fn gets<'a>(c: &[(T<'a>, T<'a>)], k: &str) -> Option<T<'a>> { c.iter().find(|(x, _)| eq(x, k)).map(|(_, v)| *v) }
 fn get_sec<'b, 'a>(c: &'b [(T<'a>, Sec<'a>)], k: &[u16]) -> Option<&'b Sec<'a>> { c.iter().find(|(x, _)| *x == k).map(|(_, v)| v) }   // 節の並び c から名前 k のものを探す
 fn get_row<'b, 'a>(c: &'b [(T<'a>, Row<'a>)], k: &[u16]) -> Option<&'b Row<'a>> { c.iter().find(|(x, _)| *x == k).map(|(_, v)| v) }   // 行の並び c から名前 k のものを探す
 fn u(s: &str) -> S { s.encode_utf16().collect() }   // &str を UTF-16 の列にする
-fn cat(a: &[u16], b: &str) -> S { let mut v = a.to_vec(); v.extend(b.encode_utf16()); v }
+fn cat(a: &[u16], b: &str) -> S { let mut v = a.to_vec(); v.extend(b.encode_utf16()); v }   // 文字をつなぐ
 /// num (null・空は d、Number が有限でなければ d)
 fn num(v: Option<&[u16]>, d: f64) -> f64 { match v { None => d, Some(x) if x.is_empty() => d, Some(x) => { let n = js_number(x); if n.is_finite() { n } else { d } } } }
 fn js_max(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a > b { a } else if b > a { b } else if a == 0.0 && b == 0.0 { if a.is_sign_negative() && b.is_sign_negative() { -0.0 } else { 0.0 } } else { a } }   // JS の Math.max (NaN は NaN、+0 は -0 より大きい)
-fn js_min(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a < b { a } else if b < a { b } else if a == 0.0 && b == 0.0 { if a.is_sign_negative() || b.is_sign_negative() { -0.0 } else { 0.0 } } else { a } }
+fn js_min(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a < b { a } else if b < a { b } else if a == 0.0 && b == 0.0 { if a.is_sign_negative() || b.is_sign_negative() { -0.0 } else { 0.0 } } else { a } }   // JS の Math.min と同じ (NaN があれば NaN、-0 は 0 より小さい)
 /// ToInt32
 fn to_i32(v: f64) -> i32 {
     if !v.is_finite() { return 0; }
@@ -175,7 +175,7 @@ fn dash_of(p: f64, w: f64, o: &mut String) -> bool {
 }
 
 // ---- テーマ (theme.ts の themeColor・themeStyle・adjust) ----
-fn theme_color<'a>(t: &Theme<'a>, idx: f64, variation: f64) -> Option<T<'a>> {
+fn theme_color<'a>(t: &Theme<'a>, idx: f64, variation: f64) -> Option<T<'a>> {   // テーマの色の番号を色に (100 からは、選んだ変化形の色)
     if idx >= 0.0 && idx < 100.0 { return arr(&t.colors, idx).copied().flatten(); }
     let v = arr(&t.variations, variation).or_else(|| t.variations.first());
     let Some(v) = v else { return t.colors.get(2).copied().flatten() };
@@ -196,7 +196,7 @@ fn adjust(hex: &[u16], tint: f64, shade: f64) -> S {   // 色 hex (#RRGGBB) に�
     for c in ch { let s = if c.is_nan() { "NaN".to_string() } else { format!("{:x}", c as i64) }; let s = if s.len() < 2 { format!("{:0>2}", s) } else { s }; o.extend(upper_ascii(&u(&s))); }
     o
 }
-fn js_round(x: f64) -> f64 { if !x.is_finite() { return x; } let f = x.floor(); let r = if x - f >= 0.5 { f + 1.0 } else { f }; if r == 0.0 && (x < 0.0 || (x == 0.0 && x.is_sign_negative())) { -0.0 } else { r } }
+fn js_round(x: f64) -> f64 { if !x.is_finite() { return x; } let f = x.floor(); let r = if x - f >= 0.5 { f + 1.0 } else { f }; if r == 0.0 && (x < 0.0 || (x == 0.0 && x.is_sign_negative())) { -0.0 } else { r } }   // JS の Math.round と同じ (-0 も)
 /// parseInt(s, 16) の整数 (int32 の & に使う。読めなければ NaN → 0)
 fn parse_int16(s: &[u16]) -> i64 {
     let t = trim(s);
@@ -233,7 +233,7 @@ fn style_kind(c: &str) -> Option<Kind> {   // セルの名前から、書式の�
     if starts_any(c, &["Txt", "VerticalAlign", "LeftMargin", "RightMargin", "TopMargin", "BottomMargin", "TextBkgnd", "TextDirection", "DefaultTabStop"]) { return Some(Kind::Text); }
     None
 }
-fn sec_style_kind(n: &[u16]) -> Option<Kind> { if eq(n, "Character") || eq(n, "Paragraph") || eq(n, "Tabs") { Some(Kind::Text) } else { None } }
+fn sec_style_kind(n: &[u16]) -> Option<Kind> { if eq(n, "Character") || eq(n, "Paragraph") || eq(n, "Tabs") { Some(Kind::Text) } else { None } }   // 区画の名前が文字の書式の区画なら Text
 /// rowCell (区画 1 つに行がいくつもの形と、区画が行ごとの形)
 fn row_cell<'a>(secs: &[(T<'a>, Sec<'a>)], n: &[u16], ix: &[u16], row: Option<&[u16]>, name: &str) -> Option<T<'a>> {
     if let Some(one) = get_sec(secs, &cat(n, ":")) {
@@ -335,7 +335,7 @@ fn sec_cell<'a>(secs: &[Option<&Sec<'a>>], n: &str) -> Option<T<'a>> { secs.iter
 fn row_c<'a>(rs: &[Option<&Row<'a>>], n: &str) -> Option<T<'a>> { rs.iter().flatten().find_map(|r| gets(&r.cells, n)) }   // 行の並びからセル n の値を探す
 
 // ---- 行列と形 ----
-fn mul(m1: &M, m2: &M) -> M {
+fn mul(m1: &M, m2: &M) -> M {   // 2 つの行列を掛ける
     [
         m2[0] * m1[0] + m2[2] * m1[1], m2[1] * m1[0] + m2[3] * m1[1],
         m2[0] * m1[2] + m2[2] * m1[3], m2[1] * m1[2] + m2[3] * m1[3],
@@ -759,7 +759,7 @@ fn text_items<'a>(cx: &mut Ctx<'a>, chain: &[usize], g: &dyn Fn(&str) -> Option<
 }
 
 /// ページ 1 枚を描く物にする。doc = packDoc の数の並び (nd 個) と文字 (ns 字、UTF-16)。page はページの番号、max は描く物の上限。
-/// OUT_F64 = [幅 px, 高さ px, 打ち切り 0/1, 物の数, 物…] (model.ts の unpackItems)。RESULT = 文字 (UTF-16LE)
+/// OUT_F64 = [幅 px, 高さ px, 打ち切り 0/1, 物の数, 物…] (model.ts の layoutPage が DrawPage に戻す)。RESULT = 文字 (UTF-16LE)
 #[no_mangle]
 pub unsafe extern "C" fn vsd_layout(nd_p: *const f64, nd: usize, s_p: *const u16, ns: usize, page: usize, max: f64) {
     let n = if nd == 0 { &[][..] } else { std::slice::from_raw_parts(nd_p, nd) };

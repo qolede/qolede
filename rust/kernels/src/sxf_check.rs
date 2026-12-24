@@ -35,7 +35,7 @@ fn note(level: i32, item: &str, text: T) {
     let b = crate::text_push_u16(&text.0).1 as i32;
     unsafe { (*std::ptr::addr_of_mut!(crate::OUT_I32)).extend([level, a, b]); }
 }
-/// n 個までを「、」でつなぐ
+/// o の後に、並び v を sep で区切ってつなぐ
 fn join(mut o: T, v: impl Iterator<Item = T>, sep: &str) -> T { for (i, x) in v.enumerate() { if i > 0 { o = o.s(sep); } o = o.u(&x.0); } o }
 /// A 列の大きさか (許容差つき)
 fn a_size(w: f64, h: f64) -> Option<&'static str> { JIS_A.iter().find(|j| (js_min(w, h) - j.1).abs() <= j.3 && (js_max(w, h) - j.2).abs() <= j.3).map(|j| j.0) }
@@ -51,7 +51,7 @@ fn excluded(s: &[u16]) -> bool {
 }
 /// 輪郭線を探すレイヤか: 図面オブジェクトが TTL (要件書 5-2 (7)(8))
 fn is_ttl(s: &[u16]) -> bool { let f = |r: &[u16]| r.len() >= 3 && eq_i(&r[..3], "TTL") && dash_rest(&r[3..]); f(s) || strip_owner(s).is_some_and(f) }
-/// 文字の番号と UTF-16 の長さを順に
+/// 文字の番号 (符号位置) を順に
 fn points(s: &[u16]) -> impl Iterator<Item = u32> + '_ { char::decode_utf16(s.iter().copied()).map(|r| r.map_or_else(|e| e.unpaired_surrogate() as u32, |c| c as u32)) }
 fn half_kana(c: u32) -> bool { (0xFF61..=0xFF9F).contains(&c) }   // 半角カナか
 /// 半角に換算した長さ (全角 1 字 = 半角 2 字。半角カナは 1)

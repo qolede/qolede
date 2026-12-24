@@ -19,7 +19,7 @@ fn sa(d: &Doc, e: Option<usize>, name: &str) -> Option<S> {
     if let Some(v) = d.attr_ns(e, &u(SS), &u(name)) { if !v.is_empty() { return Some(v.to_vec()); } }
     d.attr(e, &u(&format!("ss:{}", name))).or_else(|| d.attr(e, &u(name))).map(|v| v.to_vec())
 }
-fn on(v: Option<&S>) -> bool { v.is_some_and(|v| eq(v, "1") || eq(v, "true") || eq(v, "True")) }
+fn on(v: Option<&S>) -> bool { v.is_some_and(|v| eq(v, "1") || eq(v, "true") || eq(v, "True")) }   // 1 か true か True か
 /// prelude.ts の ooxmlNum (空・無ければ d、有限の数でなければ d)
 pub(crate) fn num(v: Option<&[u16]>, d: f64) -> f64 { match v { None => d, Some(v) if v.is_empty() => d, Some(v) => { let n = js_number(v); if n.is_finite() { n } else { d } } } }
 /// prelude.ts の hex6
@@ -180,7 +180,7 @@ fn xf_json(s: &mut String, x: &Xf) {   // セルの書式を JSON で足す
 }
 
 // ---- 値 ----
-pub(crate) fn days_from_civil(y: f64, m: f64, d: f64) -> f64 {
+pub(crate) fn days_from_civil(y: f64, m: f64, d: f64) -> f64 {   // 年月日 (月は 0 始まり、はみ出してもよい) を 1970-01-01 からの日数に
     // ECMAScript の MakeDay (月は 0 始まり、はみ出した月は年へ)
     let ym = y + (m / 12.0).floor();
     let mn = m.rem_euclid(12.0);

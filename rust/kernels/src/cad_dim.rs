@@ -34,7 +34,7 @@ fn ok(a: P) -> bool { a.x.is_finite() && a.y.is_finite() }   // 座標が有限�
 /// 寸法スタイルの値 (DimStyleVars。無いものは NaN か None)
 struct Vars { lfac: f64, rnd: f64, dec: f64, adec: f64, zin: f64, azin: f64, dsep: f64, post: Vec<u16> }
 
-fn find(s: &[u16], pat: &[u16]) -> Option<usize> { if pat.is_empty() { return Some(0); } s.windows(pat.len()).position(|w| w == pat) }
+fn find(s: &[u16], pat: &[u16]) -> Option<usize> { if pat.is_empty() { return Some(0); } s.windows(pat.len()).position(|w| w == pat) }   // 並び pat が最初に現れる位置 (空なら 0)
 /// s.split(pat).join(rep) (pat は空でない)
 fn split_join(s: &[u16], pat: &[u16], rep: &[u16]) -> Vec<u16> {
     let mut o = Vec::with_capacity(s.len());
@@ -44,7 +44,7 @@ fn split_join(s: &[u16], pat: &[u16], rep: &[u16]) -> Vec<u16> {
     }
     o
 }
-fn u16s(s: &str) -> Vec<u16> { s.encode_utf16().collect() }
+fn u16s(s: &str) -> Vec<u16> { s.encode_utf16().collect() }   // 文字列を UTF-16 の列に
 /// Math.round
 fn js_round(x: f64) -> f64 { if !x.is_finite() { return x; } let r = x.floor(); let v = if x - r >= 0.5 { r + 1.0 } else { r }; if v == 0.0 && x < 0.0 { -0.0 } else { v } }
 
@@ -83,7 +83,7 @@ fn format_value(v: f64, vars: &Vars, angular: bool) -> Vec<u16> {
     }
     u
 }
-fn trim_zeros(s: &mut String) { while s.ends_with('0') { s.pop(); } }
+fn trim_zeros(s: &mut String) { while s.ends_with('0') { s.pop(); } }   // 終わりの 0 を除く
 /// 上書きの文字と値から描く字 (dimDisplayText)。空白 1 つは字なし
 fn display_text(text: &[u16], value: Vec<u16>) -> Vec<u16> {
     if text == [b' ' as u16] { return Vec::new(); }
@@ -91,7 +91,7 @@ fn display_text(text: &[u16], value: Vec<u16>) -> Vec<u16> {
     if text.is_empty() || text == lt.as_slice() { return value; }
     if find(text, &lt).is_some() { split_join(text, &lt, &value) } else { text.to_vec() }
 }
-fn is_alpha(c: u16) -> bool { (c >= b'A' as u16 && c <= b'Z' as u16) || (c >= b'a' as u16 && c <= b'z' as u16) }
+fn is_alpha(c: u16) -> bool { (c >= b'A' as u16 && c <= b'Z' as u16) || (c >= b'a' as u16 && c <= b'z' as u16) }   // 英字か
 /// 字の幅のおおよそ (全角は高さ、半角は高さの 0.6。書式の \…; ・{}・%%字 は 1 字と数える) (textWidth)
 fn text_width(s: &[u16], h: f64) -> f64 {
     let (bs, semi, pct) = (b'\\' as u16, b';' as u16, b'%' as u16);

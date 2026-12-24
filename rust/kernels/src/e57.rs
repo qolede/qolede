@@ -59,7 +59,7 @@ fn ns(v: f64) -> String { if v == 0.0 && v.is_sign_negative() { "-0".into() } el
 fn kid(d: &Doc, e: usize, n: &str) -> Option<usize> {
     d.els[e].kids.iter().find_map(|c| match c { xml::Child::E(k) if eq(&d.els[*k].local, n) => Some(*k), _ => None })
 }
-fn kids(d: &Doc, e: usize) -> Vec<usize> { d.els[e].kids.iter().filter_map(|c| match c { xml::Child::E(k) => Some(*k), _ => None }).collect() }
+fn kids(d: &Doc, e: usize) -> Vec<usize> { d.els[e].kids.iter().filter_map(|c| match c { xml::Child::E(k) => Some(*k), _ => None }).collect() }   // 直下の子の要素の番号の並び
 /// attrNum: 属性が無いか空なら既定、ほかは Number(値)
 fn attr_num(d: &Doc, e: usize, k: &str, def: f64) -> f64 {
     match d.attr(e, &xml::u(k)) { None => def, Some(v) if v.is_empty() => def, Some(v) => xml::js_number(v) }

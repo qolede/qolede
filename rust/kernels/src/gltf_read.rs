@@ -121,12 +121,12 @@ impl Js {
             V::F => V::U,
         })
     }
-    pub(crate) fn g(&self, v: &V, k: &str) -> R<V> { self.get(v, &u(k)) }
+    pub(crate) fn g(&self, v: &V, k: &str) -> R<V> { self.get(v, &u(k)) }   // a.k (名前は ASCII の文字)
     /// a?.k
     fn go(&self, v: &V, k: &str) -> V { if nullish(v) { V::U } else { self.g(v, k).unwrap_or(V::U) } }
     /// a[b] (b は JS の値。ToPropertyKey)
     fn at(&self, v: &V, b: &V) -> R<V> { let k = self.key_str(b); self.get(v, &k) }
-    fn key_str(&self, v: &V) -> Vec<u16> { self.to_s(v) }
+    fn key_str(&self, v: &V) -> Vec<u16> { self.to_s(v) }   // 値をキーの文字に (ToPropertyKey)
     /// ToString (String(v)・`${v}`)
     fn to_s(&self, v: &V) -> Vec<u16> { let mut o = Vec::new(); self.push_s(&mut o, v, 0); o }
     fn push_s(&self, o: &mut Vec<u16>, v: &V, depth: u32) {   // 値 v を JSON.stringify に近い形で文字列 o に足す (depth は入れ子の深さ)
@@ -172,7 +172,7 @@ impl Js {
     }
     /// a > n (n は数)
     fn gt(&self, v: &V, n: f64) -> bool { self.to_n(v) > n }
-    fn lt(&self, v: &V, n: f64) -> bool { self.to_n(v) < n }
+    fn lt(&self, v: &V, n: f64) -> bool { self.to_n(v) < n }   // v < n (v は数にして比べる)
     /// JSON に書く (JSON.parse で同じ値に戻る。-0 は -0。±Infinity は {"\u0000n": ±1} にして JS の raw() が戻す)
     fn raw(&self, o: &mut String, v: &V, depth: u32) {
         match v {
@@ -196,7 +196,7 @@ impl Js {
     }
 
     // ---- JSON.parse ----
-    pub(crate) fn parse(&mut self, t: &[u16]) -> Option<V> {
+    pub(crate) fn parse(&mut self, t: &[u16]) -> Option<V> {   // JSON の文字を値にする (入れ子は積み重ねで読む。正しくなければ None)
         enum Fr { A(Vec<V>), O(Vec<S>, Vec<V>, Option<FxMap<S, usize>>, S) }
         let n = t.len();
         let c = |i: usize| -> u32 { if i < n { t[i] as u32 } else { 0x110000 } };
@@ -381,7 +381,7 @@ fn from_quat(x: f64, y: f64, z: f64, w: f64) -> M4 {   // 四元数 (x,y,z,w) �
     m[8] = 2.0 * (x * z + y * w); m[9] = 2.0 * (y * z - x * w); m[10] = 1.0 - 2.0 * (x * x + y * y);
     m
 }
-fn y_up() -> M4 { let mut m = [0.0; 16]; m[0] = 1.0; m[6] = 1.0; m[9] = -1.0; m[15] = 1.0; m }
+fn y_up() -> M4 { let mut m = [0.0; 16]; m[0] = 1.0; m[6] = 1.0; m[9] = -1.0; m[15] = 1.0; m }   // y が上の座標を z が上の座標にする行列
 /// NCOMP[鍵]
 fn ncomp(k: &[u16]) -> Option<f64> {
     [("SCALAR", 1.0), ("VEC2", 2.0), ("VEC3", 3.0), ("VEC4", 4.0), ("MAT2", 4.0), ("MAT3", 9.0), ("MAT4", 16.0)].iter().find(|(s, _)| eq_s(k, s)).map(|x| x.1)
@@ -531,7 +531,7 @@ impl St {
         self.cache.insert(ck, id);
         Ok(id)
     }
-    fn arr_len(&self, id: usize) -> usize { match &self.store[id] { Arr::W(_, w) => w.len(), Arr::D(d) => d.len(), Arr::B(b) => b.len() } }
+    fn arr_len(&self, id: usize) -> usize { match &self.store[id] { Arr::W(_, w) => w.len(), Arr::D(d) => d.len(), Arr::B(b) => b.len() } }   // 型付き配列 id の要素の数
     /// 型付き配列の要素 (外は undefined → NaN)
     fn elem(&self, id: usize, i: usize) -> f64 {
         match &self.store[id] { Arr::W(0, w) => w.get(i).map_or(f64::NAN, |&x| f32::from_bits(x) as f64), Arr::W(_, w) => w.get(i).map_or(f64::NAN, |&x| x as f64), _ => f64::NAN }
@@ -539,7 +539,7 @@ impl St {
     fn words(&self, id: usize) -> &[u32] { match &self.store[id] { Arr::W(_, w) => w, _ => &[] } }   // 番号 id の配列が整数列ならその中身、それ以外は空
 
     // ---- 材質と画像
-    fn tex_name(&self, ti: &V) -> R<Option<V>> {
+    fn tex_name(&self, ti: &V) -> R<Option<V>> {   // テクスチャーの指定から画像の名前を求める (無ければ None)
         if !truthy(ti) { return Ok(None); }
         let t = self.js.at(&self.textures, &self.js.g(ti, "index")?)?;
         if !truthy(&t) { return Ok(None); }
@@ -730,7 +730,7 @@ impl St {
     fn progress(&mut self, v: f64) { self.op(); self.ops.push_str("[\"p\","); fnum(&mut self.ops, v); self.ops.push(']'); }   // 進み具合 ["p", v] を手順に足す
 
     // ---- 形
-    fn draw_mesh(&mut self, mi: &V, world: &M4, el: u32) -> R<()> {
+    fn draw_mesh(&mut self, mi: &V, world: &M4, el: u32) -> R<()> {   // メッシュ mi の形 (primitive) を行列 world で置いて描く要素 el に足す
         let mesh = self.js.at(&self.meshes, mi)?;
         if !truthy(&mesh) { return Ok(()); }
         let mname = or(self.js.g(&mesh, "name")?, V::S(T::n().s("mesh ").v(&self.js.to_s(mi)).0.into()));
@@ -941,7 +941,7 @@ fn ends_with_ci(s: &[u16], t: &str) -> bool {   // s の末尾が t か (ASCII �
 }
 
 // ------------------------------------------------------------------ 口
-unsafe fn sl<'a>(p: *const u8, n: usize) -> &'a [u8] { if p.is_null() || n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }
+unsafe fn sl<'a>(p: *const u8, n: usize) -> &'a [u8] { if p.is_null() || n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // JS が置いたバイトの並び (無ければ空)
 
 #[no_mangle]
 pub unsafe extern "C" fn gltf_sniff(p: *const u8, n: usize, total: f64) -> u32 {   // 先頭のバイトで glTF かを見分ける。先頭が glTF の印 (全体 12 バイト以上) なら GLB で 1、{ で始まり "asset" と "version" の鍵が両方あれば JSON で 1、ほかは 0
@@ -1200,7 +1200,7 @@ pub unsafe extern "C" fn gltf_draco_next() -> i32 {   // Draco 圧縮の形を 1
 #[no_mangle]
 pub unsafe extern "C" fn gltf_draco_ptr() -> usize { st().job.as_ref().and_then(|j| j.src.as_ref()).map_or(0, |v| v.p as usize) }   // 復号待ちの Draco の元データの先頭の位置
 #[no_mangle]
-pub unsafe extern "C" fn gltf_draco_len() -> usize { st().job.as_ref().and_then(|j| j.src.as_ref()).map_or(0, |v| v.n) }
+pub unsafe extern "C" fn gltf_draco_len() -> usize { st().job.as_ref().and_then(|j| j.src.as_ref()).map_or(0, |v| v.n) }   // 復号待ちの Draco の元データの長さ
 /// 先の手順 (gltf_draco_next が知らせだけを出して終わったとき) を JSON で
 #[no_mangle]
 pub unsafe extern "C" fn gltf_ops() { let s = st(); let o = s.take_ops(); crate::set_result(o.into_bytes()); }

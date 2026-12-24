@@ -40,7 +40,7 @@ pub extern "C" fn indices_ptr() -> *const u32 { unsafe { (*core::ptr::addr_of!(I
 #[no_mangle]
 pub extern "C" fn num_faces() -> u32 { mesh().map_or(0, |m| m.num_faces() as u32) }   // 面の数
 #[no_mangle]
-pub extern "C" fn num_points() -> u32 { mesh().map_or(0, |m| m.num_points() as u32) }
+pub extern "C" fn num_points() -> u32 { mesh().map_or(0, |m| m.num_points() as u32) }   // 復号した形の点の数 (無ければ 0)
 /// 直前の attr の属性に正規化の印があったか (1 / 0)
 #[no_mangle]
 pub extern "C" fn normalized() -> i32 { unsafe { NORM } }

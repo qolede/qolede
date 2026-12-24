@@ -131,7 +131,7 @@ fn parse_int(s: &[u16]) -> f64 {
     if neg { -v } else { v }
 }
 fn is_digit(c: u16) -> bool { (48..=57).contains(&c) }   // ASCII の数字か
-fn is_alpha(c: u16) -> bool { (65..=90).contains(&c) || (97..=122).contains(&c) }
+fn is_alpha(c: u16) -> bool { (65..=90).contains(&c) || (97..=122).contains(&c) }   // 英字か
 /// /^-\d+$/
 fn is_neg_int(w: &[u16]) -> bool { w.len() >= 2 && w[0] == b'-' as u16 && w[1..].iter().all(|&c| is_digit(c)) }
 /// /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/

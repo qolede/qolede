@@ -66,7 +66,7 @@ function tiffMainLimit() {   // TIFF の復号に使ってよいメモリーの�
 // 【変更 0.289】TIFF の復号の Worker は、Vite が組み立てたもの (qolede/src/tiff/worker.js) を
 // window.QdTiffWorker として受け取って起こす。0.288 までの getTiffWorkerUrl() は、
 // script#tiff-decoder-core と checkTiffMemory() の文字をつないで Blob の URL を作っていた。
-// globalTiffWorkerUrl はもう作らない (後始末の側の参照のため、変数だけ残す)。
+// globalTiffWorkerUrl はもう作らない (0.299 で変数も消した)。
 // -------------------------------------------------------------------------------------------------
 // TIFF を PNG の Blob URL にデコードする。
 // 戻り値: { url, pageCount, pageIndex, width, height }

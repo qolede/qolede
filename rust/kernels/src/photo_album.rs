@@ -104,7 +104,7 @@ pub unsafe extern "C" fn album_plan(ids: *const u32, n: usize, per: f64, cls: i3
     OUT_F64 = out;
 }
 
-fn paper_body(w: f64, h: f64) -> (f64, f64) { (w - 15.0 - 10.0, h - 0.6 - 14.0 - 12.0) }
+fn paper_body(w: f64, h: f64) -> (f64, f64) { (w - 15.0 - 10.0, h - 0.6 - 14.0 - 12.0) }   // 用紙から、左右 25・上下 26.6 mm の余白と見出しの分を引いた中身の大きさ
 /// 写真の右に説明を置く様式の枠 (albumFrameRight)。F64 = [w, h, desc, colW]
 #[no_mangle]
 pub extern "C" fn album_frame_right(cols: f64, rows: f64, pw: f64, ph: f64, heads: f64) {

@@ -116,7 +116,7 @@ export const StepView = {
     // 道具の欄にボタンを作る
     const btn = (t: string, fn: () => void) => { const b = htmlEl('button', '', t) as HTMLButtonElement; b.type = 'button'; b.addEventListener('click', fn); bar.appendChild(b); return b; };
     btn('概要', () => StepView.select(null));
-    btn('全体を見る', () => { if (StepView.gl) { StepView.gl.touched = false; StepView.gl.refit(); } });
+    btn('全体を見る', () => { if (StepView.gl) { StepView.gl.touched = false; StepView.gl.refit(); } });   // 視点を最初に戻し、全体が入るようにする
     btn('選んだ部品へ寄る', () => StepView.focusSel());
     const back = StepView.back;
     if (back) btn('点群に戻る', back).title = '点群の 3D に戻る (点・色・測定・断面など)';   // 【追加 0.6073】

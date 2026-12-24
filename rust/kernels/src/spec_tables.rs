@@ -17,7 +17,7 @@ pub(crate) fn find(h: &[u16], n: &[u16], from: usize) -> Option<usize> {   // h 
 }
 pub(crate) fn contains(h: &[u16], n: &[u16]) -> bool { find(h, n, 0).is_some() }   // h の中に n があるか
 pub(crate) fn ends(h: &[u16], n: &str) -> bool { let n = w(n); h.len() >= n.len() && h[h.len() - n.len()..] == n[..] }   // h の末尾が n か
-pub(crate) fn starts(h: &[u16], n: &str) -> bool { let n = w(n); h.len() >= n.len() && h[..n.len()] == n[..] }
+pub(crate) fn starts(h: &[u16], n: &str) -> bool { let n = w(n); h.len() >= n.len() && h[..n.len()] == n[..] }   // h が n で始まるか
 /// toUpperCase (字が対になっていないサロゲートは変えない)
 pub(crate) fn upper(v: &[u16]) -> S {
     if v.iter().all(|&c| c < 0x80) { return v.iter().map(|&c| if (0x61..=0x7A).contains(&c) { c - 32 } else { c }).collect(); }
@@ -27,12 +27,12 @@ pub(crate) fn upper(v: &[u16]) -> S {
     }
     out
 }
-pub(crate) fn trim(v: &[u16]) -> &[u16] { crate::xml::trim(v) }
+pub(crate) fn trim(v: &[u16]) -> &[u16] { crate::xml::trim(v) }   // 前後の空白を除く (JS の trim)
 /// 行の終わり (正規表現の . が越えない字)
 pub(crate) fn line_end(c: u16) -> bool { matches!(c, 0x0A | 0x0D | 0x2028 | 0x2029) }
 fn digit(c: u16) -> bool { (0x30..=0x39).contains(&c) }   // ASCII の数字か
 fn upper_az(c: u16) -> bool { (0x41..=0x5A).contains(&c) }   // ASCII の大文字か
-fn an(c: u16) -> bool { digit(c) || upper_az(c) }
+fn an(c: u16) -> bool { digit(c) || upper_az(c) }   // 数字か英大文字か
 /// 字の数 (Array.from(s).length。サロゲートの対は 1 字)
 pub(crate) fn cp_len(v: &[u16]) -> usize { char::decode_utf16(v.iter().copied()).count() }
 /// 全角の数字を半角に
@@ -235,7 +235,7 @@ pub(crate) const SOIL_TEST_RENAMED: &[(&str, &str)] = &[("B2564", "パルス透�
 pub(crate) fn soil_row(code: &[u16]) -> Option<&'static (&'static str, &'static str, &'static str, &'static str)> {   // 土質試験の符号から表の行を引く
     SOIL_TEST_CODES.iter().find(|r| eqs(code, r.0))
 }
-pub(crate) fn soil_renamed(code: &[u16]) -> Option<&'static str> { SOIL_TEST_RENAMED.iter().find(|r| eqs(code, r.0)).map(|r| r.1) }
+pub(crate) fn soil_renamed(code: &[u16]) -> Option<&'static str> { SOIL_TEST_RENAMED.iter().find(|r| eqs(code, r.0)).map(|r| r.1) }   // 土質試験の古い記号に当たる新しい記号
 /// 試験コードの試験名称。表に無ければ ''
 pub(crate) fn soil_test_name(code: &[u16]) -> &'static str { soil_row(&upper(trim(code))).map_or("", |r| r.1) }
 /// 規格・基準の番号から年を除いたもの (例 'JGS 0561-2020' → 'JGS0561')。比べるときに使う。/(JIS\s*A|JGS)\s*(\d{4})/i の最初の合う所
@@ -268,7 +268,7 @@ pub(crate) fn soil_std_key(v: &[u16]) -> S {
 pub(crate) struct CadName { pub new: bool, pub number: S, pub life: S, pub seq: S, pub kind: S, pub rev: S, pub user: S, pub ext: S }
 const CAD_NAME_MAX: usize = 64;
 const CAD_USER_MAX: usize = 52;
-fn life(c: u16) -> bool { matches!(c, 0x53 | 0x44 | 0x43 | 0x4D) }
+fn life(c: u16) -> bool { matches!(c, 0x53 | 0x44 | 0x43 | 0x4D) }   // ライフサイクルの字 (S・D・C・M) か
 /// ファイル名 (フォルダを除く) を読む。形に合わなければ None
 pub(crate) fn cad_name(file: &[u16]) -> Option<CadName> {
     let dot = file.iter().rposition(|&c| c == 0x2E)?;
@@ -394,7 +394,7 @@ const CAD_LIFE: &[(&str, &str)] = &[
     ("C", "施工"),
     ("M", "維持管理"),
 ];
-fn look(t: &[(&'static str, &'static str)], k: &[u16]) -> Option<&'static str> { t.iter().find(|r| eqs(k, r.0)).map(|r| r.1) }
+fn look(t: &[(&'static str, &'static str)], k: &[u16]) -> Option<&'static str> { t.iter().find(|r| eqs(k, r.0)).map(|r| r.1) }   // 表から記号 k の名前を引く
 /// 図面種類の名前。地質 (BORING の下) は地質の表を先に引く。無ければ ''
 pub(crate) fn cad_kind_name(kind: &[u16], geology: bool) -> &'static str {
     (if geology { look(GEO_KINDS, kind) } else { None }).or_else(|| look(CAD_KINDS, kind)).or_else(|| if geology { None } else { look(GEO_KINDS, kind) }).unwrap_or("")
@@ -447,7 +447,7 @@ fn jis_has(c: u32) -> bool {   // JIS X 0208 にある文字か
     });
     t[(c >> 6) as usize] >> (c & 63) & 1 == 1
 }
-fn izon(c: u16) -> bool { matches!(c, 0x2460..=0x24FF | 0x2160..=0x217F | 0x3220..=0x325F | 0x3280..=0x33FF) }
+fn izon(c: u16) -> bool { matches!(c, 0x2460..=0x24FF | 0x2160..=0x217F | 0x3220..=0x325F | 0x3280..=0x33FF) }   // 囲み文字・ローマ数字・単位などの記号の字か
 /// 機種依存文字 (JIS X 0208 に無い字) の最初の 1 字。無ければ空
 pub(crate) fn machine_dep(v: &[u16]) -> S {
     if let Some(&c) = v.iter().find(|&&c| izon(c)) { return vec![c]; }

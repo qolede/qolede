@@ -18,7 +18,7 @@ fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else i
 fn jround(x: f64) -> f64 { if !x.is_finite() { return x; } let r = x.floor(); if x - r >= 0.5 { r + 1.0 } else { r } }   // JS の Math.round
 fn f(n: f64) -> String { js_num_str(jround(n * 100.0) / 100.0) }   // 数を小数第 2 位で丸めて JS と同じ文字にする
 fn u16len(s: &str) -> f64 { s.encode_utf16().count() as f64 }   // UTF-16 での文字の長さ
-fn esc(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }
+fn esc(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }   // SVG に書く文字の & < > " を逃がす
 /// Math.max(...a) (空は -Infinity)
 fn max_of(a: impl Iterator<Item = f64>) -> f64 { let mut m = f64::NEG_INFINITY; for v in a { m = jmax(m, v); } m }
 fn group3(s: &str) -> String {   // 3 桁ごとに , で区切る

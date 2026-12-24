@@ -26,7 +26,7 @@ pub(crate) type R<T> = Result<T, Throw>;
 fn le16(b: &[u8], p: usize) -> u32 { u16::from_le_bytes([b[p], b[p + 1]]) as u32 }   // 位置 p の 16 ビット (リトルエンディアン)
 fn le32(b: &[u8], p: usize) -> u32 { u32::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) }   // 位置 p の 32 ビット (リトルエンディアン)
 fn be16(b: &[u8], p: usize) -> u32 { u16::from_be_bytes([b[p], b[p + 1]]) as u32 }   // 位置 p の 16 ビット (ビッグエンディアン)
-fn be32(b: &[u8], p: usize) -> u32 { u32::from_be_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) }
+fn be32(b: &[u8], p: usize) -> u32 { u32::from_be_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) }   // 位置 p の 32 ビットの数 (上位が先)
 /// DataView の読み (範囲の外は例外)
 struct V<'a>(&'a [u8]);
 impl V<'_> {
@@ -35,12 +35,12 @@ impl V<'_> {
     fn u32(&self, p: u64) -> R<u32> { let o = self.ok(p, 4)?; Ok(le32(self.0, o)) }   // 位置 p の符号なし 32 ビット
     fn i32(&self, p: u64) -> R<i64> { Ok(self.u32(p)? as i32 as i64) }   // 位置 p の符号つき 32 ビット
 }
-fn matchs(b: &[u8], p: usize, s: &[u8]) -> bool { p + s.len() <= b.len() && &b[p..p + s.len()] == s }
+fn matchs(b: &[u8], p: usize, s: &[u8]) -> bool { p + s.len() <= b.len() && &b[p..p + s.len()] == s }   // 位置 p に並び s があるか
 /// JS の Math.max (どちらかが NaN なら NaN)
 fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) } }
 /// JS の空白 (trim が落とす字。UTF-16 の単位で)
 fn ws(c: u16) -> bool { matches!(c, 9..=13 | 0x20 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff) }
-fn has_text(s: &[u16]) -> bool { s.iter().any(|&c| !ws(c)) }
+fn has_text(s: &[u16]) -> bool { s.iter().any(|&c| !ws(c)) }   // 空白でない字があるか
 /// [...s].length (サロゲートの組は 1 字)
 fn code_points(s: &[u16]) -> usize {
     let mut n = 0;
@@ -55,7 +55,7 @@ struct U(Vec<u16>);
 impl U {
     fn s(&mut self, t: &str) { self.0.extend(t.encode_utf16()); }   // 文字列を UTF-16 で足す
     fn n(&mut self, x: f64) { let mut t = String::new(); js_num_push(&mut t, x); self.s(&t); }   // 数を JS と同じ書き方で足す
-    fn fx(&mut self, x: f64) { let t = js_to_fixed(x, 2); self.s(&t); }
+    fn fx(&mut self, x: f64) { let t = js_to_fixed(x, 2); self.s(&t); }   // 数を小数 2 桁で足す
     /// 文書の文字を SVG の文字として (& < > " ' を書き換える)
     fn esc(&mut self, t: &[u16]) {
         for &c in t {
@@ -315,7 +315,7 @@ pub(crate) fn snapshot32(b: &[u8], pix: f64, max_records: f64) -> Option<Snap> {
 struct FontObj { font: Option<Vec<u16>>, size: Option<i64>, angle: f64 }
 fn hex(c: u32) -> String { format!("#{:02x}{:02x}{:02x}", c & 255, (c >> 8) & 255, (c >> 16) & 255) }   // 色 (0x00BBGGRR) を #rrggbb にする
 fn pen_hex(c: u32) -> String { if c & 0xffffff == 0xffffff { "#000000".to_string() } else { hex(c) } }   // ペンの色を #rrggbb にする (白は黒にする)
-fn ok(n: f64) -> bool { n.is_finite() && n.abs() < 1e6 }
+fn ok(n: f64) -> bool { n.is_finite() && n.abs() < 1e6 }   // 座標として使える数か (有限で 100 万未満)
 /// +(x).toFixed(2)
 fn r2(x: f64) -> f64 { js_to_fixed(x, 2).parse::<f64>().unwrap_or(f64::NAN) }
 struct Gci { w: u32, h: u32, svg: U, texts: Vec<Vec<u16>> }

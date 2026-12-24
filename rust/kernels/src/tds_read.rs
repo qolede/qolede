@@ -8,7 +8,7 @@
 //     {err: 文} か {range: 1, ev, end} (ファイルの外を読む = 前の RangeError。ev はそれまでの進み具合) か {ev: [[0, 知らせ] か [1, 位置] (進み具合)…], end, version, meshVersion, masterScale (文字), lights, cameras,
 //      mats: [[名前, 色 [r, g, b] (文字) か null, 不透明度 (文字), 画像の名前 か null, 画像の拡大・移動 [su, ou, sv, ov] (文字) か null]…] (出た順。同じ名前は後が勝つ),
 //      objs: [[名前, 形があるか, 親の名前 か null, 鏡に映すか, 組の数 (形があるとき。組 = [材質の名前 か null (残り)]…)]…]}
-//   tds_use(物の番号) → 物を tds.rs の芯に置く。tds_group(番号) → 組の材質の名前は JSON で返したもの。tds_emit_group(番号, want, x0..x3) で三角形に
+//   tds_use(物の番号) → 物を tds.rs の芯に置く。組の材質の名前は tds_read の JSON にある。tds_emit_group(番号, want, x0..x3) で三角形に
 use crate::{bytes, set_result};
 use crate::xml;
 use crate::jsutil::js_num_str;
@@ -28,7 +28,7 @@ fn json_s(s: &mut String, t: &str) { xml::json_str(s, &xml::u(t)); }   // 文字
 
 /// Math.max・Math.min (NaN があれば NaN)
 fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) } }
-fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else { a.min(b) } }
+fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else { a.min(b) } }   // JS の Math.min と同じ (NaN があれば NaN)
 /// b はファイルの頭 (16 バイト以上あれば足りる)、total はファイル全体の長さ
 fn sniff(b: &[u8], total: usize) -> bool {
     if total < 16 || b.len() < 16 || u16le(b, 0) != 0x4d4d { return false; }
@@ -49,7 +49,7 @@ impl Rd<'_> {
     /// 【修正 0.11931】len はファイルの終わりの 10 バイト先まで。壊れた長さ (0xFFFFFFF0 など) をそのまま返すと、呼ぶ側の o + len が 32 ビットで
     /// あふれて位置が後ろへ戻り、同じ塊を回り続けた。lim はファイルの長さ以下なので「範囲を越える」の見分けも、版の塊の「10 バイト以上」の見分けも変わらない
     fn head(&self, o: usize) -> (u16, usize) { (u16le(self.b, o), (u32le(self.b, o + 2) as usize).min(self.b.len() - o + 10)) }
-    fn warn(&mut self, m: &str) { self.ev.push((0, m.into(), 0.0)); }
+    fn warn(&mut self, m: &str) { self.ev.push((0, m.into(), 0.0)); }   // 注意書きを 1 つ足す
     /// 0 で終わる文字 (Latin-1) と次の位置
     fn cstr(&self, o: usize, lim: usize) -> (Vec<u16>, usize) {
         let mut e = o;

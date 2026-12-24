@@ -15,7 +15,7 @@ const ICC_TAG: u32 = 34675;
 /// タグ → 値の並び (JS の TiffTags のうち、数だけのもの)
 struct Tags(Vec<(u32, Vec<f64>)>);
 impl Tags {
-    fn get(&self, t: u32) -> Option<&Vec<f64>> { self.0.iter().find(|x| x.0 == t).map(|x| &x.1) }
+    fn get(&self, t: u32) -> Option<&Vec<f64>> { self.0.iter().find(|x| x.0 == t).map(|x| &x.1) }   // 番号 t のタグの値
     /// JS の first(tags, tag, dflt): 値があれば最初の 1 つ
     fn first(&self, t: u32, d: f64) -> f64 { match self.get(t) { Some(v) if !v.is_empty() => v[0], _ => d } }
     fn len(&self, t: u32) -> usize { self.get(t).map_or(0, |v| v.len()) }   // タグ t の値の個数

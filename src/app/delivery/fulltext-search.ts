@@ -315,7 +315,7 @@ export const FullText = {
     pageEl('fts-close').addEventListener('click', () => FullText.close());
     pageEl('fts-go').addEventListener('click', () => void FullText.run());
     pageEl('fts-zip').addEventListener('click', () => void FullText.saveZip());   // 【追加 0.3471】
-    pageEl('fts-q').addEventListener('keydown', e => { if ((e as KeyboardEvent).key === 'Enter' && !imeBusy(e as KeyboardEvent)) { e.preventDefault(); if (!FullText.running) void FullText.run(); } });
+    pageEl('fts-q').addEventListener('keydown', e => { if ((e as KeyboardEvent).key === 'Enter' && !imeBusy(e as KeyboardEvent)) { e.preventDefault(); if (!FullText.running) void FullText.run(); } });   // Enter で探し始める
     FullText.el.addEventListener('click', e => { if (e.target === FullText.el) FullText.close(); });
     initModal(FullText.el, () => FullText.isOpen(), () => FullText.close());   // 【追加 0.1245】<dialog>
   }

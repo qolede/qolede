@@ -22,13 +22,13 @@ export type CadGeoCs =
 
 /** 図面の座標 → [緯度, 経度] の関数。【追加 0.11944】p は部品 (cad_flat.rs の cad_geo_lines_begin) に渡す直し方 [やり方, 系, r0, r1, 北 x, y, 縮尺, 基準 x, y, 0] */
 export type GeoConv = ((x: number, y: number) => [number, number] | null) & { p: number[] };
-const geoConv = (f: (x: number, y: number) => [number, number] | null, p: number[]): GeoConv => Object.assign(f, { p });
+const geoConv = (f: (x: number, y: number) => [number, number] | null, p: number[]): GeoConv => Object.assign(f, { p });   // 直し方の関数に、部品へ渡す数 (p) を付ける
 /** 直さずそのまま (x, y) を返す */
 export const GEO_AS_IS = geoConv((x, y) => [x, y], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 /** 図面の座標 → [緯度, 経度]。重ねられなければ why */
 export type CadGeoXf = { ok: true; label: string; approx: boolean; conv: GeoConv } | { ok: false; label: string; why: string };
 
-/** 【追加 0.10716】部品の答え [種類, 系, ラベルの位置, 長さ, 訳の位置, 長さ] を CadGeoCs に */
+/** 【追加 0.10716】部品の答えの種類の番号 → CadGeoCs の kind。答えは [種類, 系, ラベルの位置, 長さ, 訳の位置, 長さ] */
 const CS_KIND = ['plane', 'geo', 'no', 'other'] as const;
 
 // 【変更 0.10716】座標系の見分け (WKT・CS-MAP の XML・名前)・GeoRSS の地点・接平面・図面の点 → 緯度経度の計算は
@@ -89,7 +89,7 @@ export const CadGeo = {
     const b = new FlatBuf();
     return withKernels((k, put) => {
       let full = false, cut = false;   // full = 部品が上限で切った、cut = 展開を省いた
-      const send = () => { if (full) b.n = 0; else b.send(k, (p, n) => { full = k.cad_geo_lines_add(p, n) === 1; }); };
+      const send = () => { if (full) b.n = 0; else b.send(k, (p, n) => { full = k.cad_geo_lines_add(p, n) === 1; }); };   // 溜めた図形を部品に渡す (上限で切れた後は捨てる)
       const one = (e: CadEntity) => {   // 図形 1 つを、地図に重ねる線・点に直す
         if (hidden(e)) return;
         const ln = e.properties()?.layerName || '0';

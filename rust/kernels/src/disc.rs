@@ -17,7 +17,7 @@ const SECTOR: f64 = 2048.0;
 const MAX_DEPTH: u32 = 64;
 
 fn le16(b: &[u8], o: usize) -> u32 { b[o] as u32 | ((b[o + 1] as u32) << 8) }   // 位置 o の 16 ビット (リトルエンディアン)
-fn le32(b: &[u8], o: usize) -> u32 { b[o] as u32 | ((b[o + 1] as u32) << 8) | ((b[o + 2] as u32) << 16) | ((b[o + 3] as u32) << 24) }
+fn le32(b: &[u8], o: usize) -> u32 { b[o] as u32 | ((b[o + 1] as u32) << 8) | ((b[o + 2] as u32) << 16) | ((b[o + 3] as u32) << 24) }   // 位置 o の 32 ビットの数 (下位が先)
 /// 範囲の外のバイトは 0 (JS の undefined を | で数にしたのと同じ)
 fn at0(b: &[u8], o: usize) -> u32 { if o < b.len() { b[o] as u32 } else { 0 } }
 fn le16z(b: &[u8], o: usize) -> u32 { at0(b, o) | (at0(b, o + 1) << 8) }   // 位置 o の 16 ビット (範囲外は 0 として読む)
@@ -93,7 +93,7 @@ fn cat(parts: &[&str]) -> String { parts.concat() }
 struct Fail { class: u8, read: u32, msg: String }   // class: 0 = FormatError、1 = UserError。read は JS の読みの失敗の番号 (0 は無し)
 enum E { Need, Fail(Fail) }
 type R<T> = Result<T, E>;
-fn fmt_err(msg: String) -> E { E::Fail(Fail { class: 0, read: 0, msg }) }
+fn fmt_err(msg: String) -> E { E::Fail(Fail { class: 0, read: 0, msg }) }   // 形式の誤り (FormatError) を作る
 /// 読みの失敗 (Fail) だけを受け止める。足りない読み (Need) はそのまま上へ
 macro_rules! caught { ($e:expr) => { match $e { Ok(v) => Ok(v), Err(E::Need) => return Err(E::Need), Err(E::Fail(f)) => Err(f) } } }
 

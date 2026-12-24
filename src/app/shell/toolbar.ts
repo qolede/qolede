@@ -53,7 +53,7 @@ export function initToolbar() {
   const ts = document.getElementById('sb-toolbar-size') as HTMLSelectElement;
   if (ts) ts.addEventListener('change', () => ToolbarSize.apply(Number(ts.value)));
 
-  pageEl('attr-toggle-btn').addEventListener('click', function() {
+  pageEl('attr-toggle-btn').addEventListener('click', function() {   // 属性の欄を出す・隠す
     this.classList.toggle('active');
     pageEl('overlay-attr').classList.toggle('show');
   });
