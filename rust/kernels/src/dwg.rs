@@ -20,7 +20,7 @@ impl<'a> Rd<'a> {
         Ok(run + op as usize + 3)
     }
     #[inline]
-    fn zeros_run(&mut self) -> Result<(usize, usize), ()> { let mut run = 0usize; loop { let op = self.next()?; if op != 0 { return Ok((run, op as usize)); } run += 0xFF; } }
+    fn zeros_run(&mut self) -> Result<(usize, usize), ()> { let mut run = 0usize; loop { let op = self.next()?; if op != 0 { return Ok((run, op as usize)); } run += 0xFF; } }   // 0 の続きを数え (0 は 1 つ 255)、(その和, 0 でない最初のバイト) を返す
 }
 
 /// R2004 以降の LZ77。warn に写す元が先頭より前を指した回数を数える (TS は 1 回ごとに ParseWarn.skip)。Err = 途中で終わっている
@@ -228,7 +228,7 @@ pub(crate) fn r2007(src: &[u8], dst_size: usize) -> Vec<u8> {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn dwg_r2007(data: *const u8, len: usize, dst_size: usize) -> u32 {
+pub unsafe extern "C" fn dwg_r2007(data: *const u8, len: usize, dst_size: usize) -> u32 {   // R2007 の圧縮を解き、結果に入れる
     set_result(r2007(bytes(data, len), dst_size));
     0
 }

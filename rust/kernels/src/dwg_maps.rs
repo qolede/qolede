@@ -3,7 +3,7 @@
 //   readPageMap・readR2004DataSections の表の読み・assemblePages の見分けを写した (写しは tests/unit/ref/dwg-maps-ts.ts)。
 //   展開 (dwg_lz77) とページのつなぎ (バイトの写し) は JS が呼ぶ。
 
-fn i32_at(u: &[u8], p: usize) -> i32 { i32::from_le_bytes(u[p..p + 4].try_into().unwrap()) }
+fn i32_at(u: &[u8], p: usize) -> i32 { i32::from_le_bytes(u[p..p + 4].try_into().unwrap()) }   // 位置 p の符号つき 32 ビット整数 (リトルエンディアン)
 fn u64_at(u: &[u8], p: usize) -> f64 { u64::from_le_bytes(u[p..p + 8].try_into().unwrap()) as f64 }   // Number(BigInt) と同じく近い方に丸める
 
 /// ページの表。(番号 RL・大きさ RL) を並べ、番号が 0 以下 (空き) なら 16 バイト続く。位置は 0x100 から大きさを足していく。
@@ -72,7 +72,7 @@ pub(crate) fn sec_map(u: &[u8]) -> (i32, Vec<Sec>) {
     (st, out)
 }
 
-fn safe_int(v: f64) -> bool { v.is_finite() && v.trunc() == v && v.abs() <= 9007199254740991.0 }
+fn safe_int(v: f64) -> bool { v.is_finite() && v.trunc() == v && v.abs() <= 9007199254740991.0 }   // JS で正確に表せる整数か
 
 /// ページを区画に並べるときの置き方。p = (始まりの位置, 展開後の長さ) × n、size = 区画の大きさ、max = DWG_SECTION_BYTES。
 /// 位置が後ろへ進み (重ならず)、全体が max 以下で、書かれていない (0 の) 所が中身の 15 倍と 1 MiB の大きい方を越えなければ、位置に置いて

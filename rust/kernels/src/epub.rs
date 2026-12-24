@@ -21,8 +21,8 @@ const NS_XMLNS: &[u8] = b"http://www.w3.org/2000/xmlns/";
 trait Sink {
     /// 要素の始まり。qname は書かれたままの名前、ns は名前空間 (無ければ None)、attrs は (名前, 名前空間, 値)
     fn start(&mut self, qname: &[u8], ns: Option<&[u8]>, attrs: &[(Vec<u8>, Option<Vec<u8>>, Vec<u8>)]);
-    fn end(&mut self, qname: &[u8]);
-    fn text(&mut self, t: &[u8]);
+    fn end(&mut self, qname: &[u8]);   // 要素の終わり
+    fn text(&mut self, t: &[u8]);   // 文字
 }
 
 struct Bail;

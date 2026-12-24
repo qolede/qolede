@@ -147,7 +147,7 @@ fn json_str(out: &mut Vec<u16>, t: &[u16]) {   // UTF-16 の文字列を JSON �
     }
     out.push(0x22);
 }
-fn glyphs_json(glyphs: &[Glyph], print: &dyn Fn(u32) -> String, screen: &dyn Fn(u32) -> Option<String>) -> Vec<u16> {
+fn glyphs_json(glyphs: &[Glyph], print: &dyn Fn(u32) -> String, screen: &dyn Fn(u32) -> Option<String>) -> Vec<u16> {   // 字の並びを JSON にする (print・screen は色の番号から印刷・画面の色を引く)
     let mut o: Vec<u16> = Vec::new();
     let raw = |o: &mut Vec<u16>, s: &str| o.extend(s.encode_utf16());
     raw(&mut o, "[");

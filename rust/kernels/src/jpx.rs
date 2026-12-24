@@ -14,7 +14,7 @@ const SIG_JP2: [u8; 12] = [0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50, 0x20, 0x20, 0x0D,
 const SIG_J2K: [u8; 4] = [0xFF, 0x4F, 0xFF, 0x51];
 fn typ(b: &[u8], o: f64, t: &[u8; 4]) -> bool { (0..4).all(|i| at(b, o + 4.0 + i as f64) == t[i] as u32) }   // 位置 o の箱の種類が t か
 
-fn parse(u: &[u8]) -> Option<[f64; 11]> {
+fn parse(u: &[u8]) -> Option<[f64; 11]> {   // JPEG 2000 の箱とコードストリームの見出し (SIZ など) を読む (読めなければ None)
     let n = u.len() as f64;
     let j2k = if sig(u, &SIG_JP2) { false } else if sig(u, &SIG_J2K) { true } else { return None };
     let (mut atp, mut palette, mut enumcs) = (-1.0f64, false, 0.0f64);

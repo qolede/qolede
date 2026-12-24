@@ -63,8 +63,8 @@ fn kid_num(d: &Doc, e: Option<usize>, n: &str) -> f64 {
 }
 /// 数を文字で (Infinity・NaN・-0 も Number で戻せる)
 fn put(o: &mut String, v: f64) { xml::json_str(o, &xml::u(&ns(v))); }
-fn safe_int(v: f64) -> bool { v.is_finite() && v.trunc() == v && v.abs() <= 9007199254740991.0 }
-fn err(kind: u8, msg: &str) {
+fn safe_int(v: f64) -> bool { v.is_finite() && v.trunc() == v && v.abs() <= 9007199254740991.0 }   // JS で正確に表せる整数か
+fn err(kind: u8, msg: &str) {   // 誤りの知らせ {"err": [種類, 文]} を結果に入れる
     let mut s = String::from("{\"err\":[");
     xml::json_num(&mut s, kind as f64);
     s.push(',');

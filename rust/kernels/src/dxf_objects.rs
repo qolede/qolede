@@ -25,9 +25,9 @@ fn hex(d: &Doc, i: usize) -> String {
 /// 入れた順を覚える表 (JS の Map。同じ鍵に入れ直しても順は最初のまま)
 struct OMap<V> { keys: Vec<String>, m: HashMap<String, V> }
 impl<V> OMap<V> {
-    fn new() -> Self { OMap { keys: Vec::new(), m: HashMap::new() } }
-    fn set(&mut self, k: String, v: V) { if !self.m.contains_key(&k) { self.keys.push(k.clone()); } self.m.insert(k, v); }
-    fn get(&self, k: &str) -> Option<&V> { self.m.get(k) }
+    fn new() -> Self { OMap { keys: Vec::new(), m: HashMap::new() } }   // 空の表
+    fn set(&mut self, k: String, v: V) { if !self.m.contains_key(&k) { self.keys.push(k.clone()); } self.m.insert(k, v); }   // k の値を v にする (初めての k は並びの後ろへ)
+    fn get(&self, k: &str) -> Option<&V> { self.m.get(k) }   // k の値 (無ければ None)
 }
 
 /// 描く順の表 (SortEnts.fromDxf)。[[持ち主, [[図形, 並べ替え], …]], …] (どれも大文字の 16 進。図形の重なりは後の値)
@@ -61,7 +61,7 @@ fn sortents(d: &Doc, s: usize, e: usize, j: &mut Json) {
     j.raw("]");
 }
 
-fn pts_json(j: &mut Json, p: &[(f64, f64)]) {
+fn pts_json(j: &mut Json, p: &[(f64, f64)]) {   // 点の並びを JSON の [x, y, …] で足す
     j.raw("[");
     for &(x, y) in p { j.sep(); num(j, x); j.raw(","); num(j, y); }
     j.raw("]");

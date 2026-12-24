@@ -27,8 +27,8 @@ pub(crate) fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }   // JS
 pub(crate) fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }   // JS の Math.sin
 pub(crate) fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }   // JS の Math.cos
 pub(crate) fn hypot2(a: f64, b: f64) -> f64 { unsafe { js_hypot2(a, b) } }   // JS の Math.hypot (2 引数)
-pub(crate) fn hypot3(a: f64, b: f64, c: f64) -> f64 { unsafe { js_hypot3(a, b, c) } }
-pub(crate) fn acos(x: f64) -> f64 { unsafe { js_acos(x) } }   // 【追加 0.11541】JS の Math.acos   // JS の Math.hypot (結果を JS と同じにするため JS 側を呼ぶ)
+pub(crate) fn hypot3(a: f64, b: f64, c: f64) -> f64 { unsafe { js_hypot3(a, b, c) } }   // JS の Math.hypot (3 引数)
+pub(crate) fn acos(x: f64) -> f64 { unsafe { js_acos(x) } }   // 【追加 0.11541】JS の Math.acos
 /// JS の Math.max (どれかが NaN なら NaN、+0 は -0 より大きい)
 pub(crate) fn js_max(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() { return f64::NAN; }

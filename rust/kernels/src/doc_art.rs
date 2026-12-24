@@ -194,7 +194,7 @@ fn recs(d: &[u8], mut s: usize, e: usize) -> Vec<Rec> {
     }
     v
 }
-fn first_rec(d: &[u8], s: usize, e: usize) -> Option<Rec> {
+fn first_rec(d: &[u8], s: usize, e: usize) -> Option<Rec> {   // s から始まる記録 1 つの見出し (8 バイト取れなければ None)
     if s + 8 > e { return None; }
     let vi = u16le(d, s);
     let len = u32le(d, s + 4) as usize;

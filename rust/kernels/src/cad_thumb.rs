@@ -72,7 +72,7 @@ pub unsafe extern "C" fn cad_png_ok(data: *const u8, len: usize) -> u32 { is_png
 
 /// JS の String.prototype.trim が外す文字 (TextDecoder('latin1') = windows-1252 で 1 バイトが 1 文字になるもののうち)
 fn ws(c: u8) -> bool { matches!(c, 0x09..=0x0D | 0x20 | 0xA0) }
-fn trim(mut s: &[u8]) -> &[u8] {
+fn trim(mut s: &[u8]) -> &[u8] {   // 前後の空白を外す
     while let [f, r @ ..] = s { if ws(*f) { s = r } else { break } }
     while let [r @ .., l] = s { if ws(*l) { s = r } else { break } }
     s

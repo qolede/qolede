@@ -56,7 +56,7 @@ fn paper_size(code: f64) -> Option<(f64, f64, &'static str)> {
         _ => None,
     }
 }
-fn paper_large(code: f64) -> Option<(f64, f64, &'static str)> {
+fn paper_large(code: f64) -> Option<(f64, f64, &'static str)> {   // 大きな用紙の番号 (12〜14) の幅・高さ mm と名前
     match code as i64 { 12 => Some((10000.0, 7071.0, "10m")), 13 => Some((50000.0, 35355.0, "50m")), 14 => Some((100000.0, 70711.0, "100m")), _ => None }
 }
 
@@ -84,7 +84,7 @@ struct Head {
 struct Cur<'a> { v: &'a [f64], at: usize }
 impl<'a> Cur<'a> {
     fn next(&mut self) -> f64 { let x = self.v[self.at]; self.at += 1; x }   // 次の数を 1 つ取り出す
-    fn stroke(&mut self) -> Stroke { let style = self.next() as u32; let color = self.next() as u32; let g = self.next() as u32; let l = self.next() as u32; self.next(); Stroke { style, color, g, l } }
+    fn stroke(&mut self) -> Stroke { let style = self.next() as u32; let color = self.next() as u32; let g = self.next() as u32; let l = self.next() as u32; self.next(); Stroke { style, color, g, l } }   // 線の属性 (線種・色・グループ・レイヤ) を取り出す (続く 1 つは読み捨てる)
 }
 /// JWC: jwc.rs の並び (readKernel と readRecords) を読む
 fn jwc_records(u8: &[u8], pool_max: f64, records_max: f64, text_bytes: u32) -> Result<(Head, Vec<Rec>), Fail> {

@@ -24,7 +24,7 @@ const STRL: u32 = u32::from_le_bytes(*b"strl");
 const STRH: u32 = u32::from_le_bytes(*b"strh");
 const STRF: u32 = u32::from_le_bytes(*b"strf");
 
-fn walk(b: &[u8], s: u64, e: u64, cur: Option<&mut Stream>, out: &mut Vec<Stream>) {
+fn walk(b: &[u8], s: u64, e: u64, cur: Option<&mut Stream>, out: &mut Vec<Stream>) {   // s から e までのチャンクをたどり、流れ (strl) ごとの見出し (strh・strf) を out に集める。cur は今読んでいる流れ
     let mut cur = cur;
     let mut p = s;
     while p + 8 <= e {
@@ -117,7 +117,7 @@ pub unsafe extern "C" fn avi_idx1_rel(data: *const u8, len: usize, n: u32, rel: 
     let base = if r.len() == 4 && ix.len() >= 4 && r == &ix[..4] { movi_pos } else { 0.0 };
     idx1_list(ix, n, base, count, max)
 }
-unsafe fn idx1_list(ix: &[u8], n: u32, base: f64, count: f64, max: f64) -> u32 {
+unsafe fn idx1_list(ix: &[u8], n: u32, base: f64, count: f64, max: f64) -> u32 {   // 索引 idx1 から流れ n の (中身の位置, 大きさ) を並べる。戻り値は 0、数が max を超えたら 2
     let mut out = std::mem::take(&mut *std::ptr::addr_of_mut!(OUT_F64));
     out.clear();
     let mut k = count;

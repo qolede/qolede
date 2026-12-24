@@ -27,7 +27,7 @@ fn clamp8(v: f64) -> u8 {
     let d = v - f;
     (if d > 0.5 || (d == 0.5 && (f as u32) & 1 == 1) { f + 1.0 } else { f }) as u8
 }
-fn f32_at(p: *const u8, i: usize) -> f64 { unsafe { f32::from_le_bytes(std::ptr::read_unaligned(p.add(i * 4) as *const [u8; 4])) as f64 } }
+fn f32_at(p: *const u8, i: usize) -> f64 { unsafe { f32::from_le_bytes(std::ptr::read_unaligned(p.add(i * 4) as *const [u8; 4])) as f64 } }   // i 番目の 32 ビット浮動小数
 
 struct Geo { ca: f64, sa: f64, ce: f64, se: f64, l: [f64; 3], size: f64, lo0: f64, lo1: f64, hi0: f64, hi1: f64, any: bool,
     s: usize, k: f64, ox: f64, oy: f64, span: f64, zb: Vec<f32>, rgba: Vec<u8>, drew: u64 }
@@ -52,7 +52,7 @@ impl Geo {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn gt_begin(size: f64) {
+pub unsafe extern "C" fn gt_begin(size: f64) {   // 縮小画像 (1 辺 size) の描き始め: 見る向きと光の向きを決め、範囲を空にする
     let (az, el) = (std::f64::consts::PI / 4.0, std::f64::consts::PI / 6.0);
     let v = [-0.45, 0.75, -0.5];
     let n = js_hypot3(v[0], v[1], v[2]);

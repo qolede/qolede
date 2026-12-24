@@ -277,7 +277,7 @@ impl<'a> Cx<'a> {
         }
         self.para(pc, el, lv.as_ref(), label)
     }
-    fn block(&mut self, pc: &mut PC, el: usize, list: Option<(Option<String>, f64)>, depth: usize) -> R<()> {
+    fn block(&mut self, pc: &mut PC, el: usize, list: Option<(Option<String>, f64)>, depth: usize) -> R<()> {   // 段落・見出し・箇条書きを順に読む (list は箇条書きの様式と段の深さ)
         if depth > self.lim.depth { return Ok(()); }
         let d = self.d;
         let k = lname(d, el);
@@ -299,7 +299,7 @@ impl<'a> Cx<'a> {
         }
         Ok(())
     }
-    fn para(&mut self, pc: &mut PC, p: usize, lv: Option<&ListLevel>, label: Option<S>) -> R<()> {
+    fn para(&mut self, pc: &mut PC, p: usize, lv: Option<&ListLevel>, label: Option<S>) -> R<()> {   // 段落 1 つを読む (lv は箇条書きの段の設定、label は行頭の文字)
         let d = self.d;
         let ps = self.para_style(oas(d, Some(p), "style-name").as_deref());
         let mut r0 = pc.base.clone();

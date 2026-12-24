@@ -62,7 +62,7 @@ fn dos_fields(v: u32) -> (u8, [f64; 6]) {
     (1, [y as f64, mo as f64, da as f64, (t >> 11) as f64, ((t >> 5) & 63) as f64, ((t & 31) * 2) as f64])
 }
 
-fn lzh_head_at(a: &[u8], p: usize, l3: f64) -> Result<LzhHead, Bad> {
+fn lzh_head_at(a: &[u8], p: usize, l3: f64) -> Result<LzhHead, Bad> {   // 位置 p の LZH の見出し 1 つを読む (壊れていれば Bad)
     if p + 22 > a.len() { return Err(Bad); }
     let level = a[p + 20];
     let method = [a[p + 2], a[p + 3], a[p + 4], a[p + 5], a[p + 6]];

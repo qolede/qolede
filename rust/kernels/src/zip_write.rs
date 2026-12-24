@@ -17,7 +17,7 @@ pub(crate) fn to_u32(v: f64) -> u32 {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn zip_dos(y: f64, mo: f64, d: f64, h: f64, mi: f64, s: f64) -> u32 {
+pub unsafe extern "C" fn zip_dos(y: f64, mo: f64, d: f64, h: f64, mi: f64, s: f64) -> u32 {   // 日時を DOS の形 (下 16 ビットが時刻、上 16 ビットが日付) にする (1980〜2107 年の外は 0)
     if !(y >= 1980.0 && y <= 2107.0) { return 0; }
     let (y, mo, d, h, mi, s) = (y as i32, mo as i32, d as i32, h as i32, mi as i32, s as i32);
     let tm = ((h << 11) | (mi << 5) | (s >> 1)) as u32 & 0xFFFF;

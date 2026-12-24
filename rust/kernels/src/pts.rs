@@ -61,7 +61,7 @@ fn js_round(v: f64) -> f64 {
 fn fin(v: f64) -> bool { v.is_finite() }   // 有限の数か
 
 impl Sampler {
-    fn rand(&mut self) -> f64 {
+    fn rand(&mut self) -> f64 {   // 0 以上 1 未満の乱数 (xorshift。種が同じなら同じ並び)
         let mut x = self.rng;
         x ^= x << 13; x ^= x >> 17; x ^= x << 5;
         self.rng = x;

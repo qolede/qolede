@@ -125,7 +125,7 @@ impl Row { fn live(&self) -> bool { self.flag & 0x80 == 0 && self.nl > 0 } }
 struct Warns { list: Vec<(String, String)>, extra: u64 }
 const WARN_KEEP: usize = 1000;
 impl Warns {
-    fn push(&mut self, at: &str, msg: String) { if self.list.len() < WARN_KEEP { self.list.push((at.into(), msg)); } else { self.extra += 1; } }
+    fn push(&mut self, at: &str, msg: String) { if self.list.len() < WARN_KEEP { self.list.push((at.into(), msg)); } else { self.extra += 1; } }   // 読み取りの知らせを足す (WARN_KEEP 件まで控え、後は数だけ)
 }
 
 struct Ctx<'a> {
@@ -158,10 +158,10 @@ impl<'a> Ctx<'a> {
     fn push_rec(&mut self, codes: &[C]) -> Rec { let s = self.ar.len(); self.ar.extend_from_slice(codes); Rec { s, e: self.ar.len() } }
     /// out にためた群コードを置き場に入れ、出す順に足す
     fn flush(&mut self, out: &mut Vec<C>) { if !out.is_empty() { let r = self.push_rec(out); self.order.push(r); out.clear(); } }
-    fn skip_kind(&mut self, k: String) {
+    fn skip_kind(&mut self, k: String) {   // 読み飛ばした図形の種類 k を数える
         if let Some(e) = self.skipped.iter_mut().find(|e| e.0 == k) { e.1 += 1; } else { self.skipped.push((k, 1)); }
     }
-    fn finish_kinds(&mut self) {
+    fn finish_kinds(&mut self) {   // 読み飛ばした図形を、種類ごとの知らせにまとめる
         for (k, c) in std::mem::take(&mut self.skipped) { self.warns.push("DwgR12Reader", format!("{} を {} 個読み飛ばした", k, c)); }
     }
 
@@ -396,7 +396,7 @@ impl<'a> Ctx<'a> {
         for p in std::mem::take(&mut self.seen_list) { self.seen[p >> 6] = 0; }   // 印を消す (次の walk のため)
         out
     }
-    fn walk_in(&mut self, mut s: usize, mut off: u64, until_endblk: bool) -> Vec<Rec> {
+    fn walk_in(&mut self, mut s: usize, mut off: u64, until_endblk: bool) -> Vec<Rec> {   // walk の中身 (節 s の off から)
         let d = self.d;
         let mut out: Vec<Rec> = Vec::new();
         loop {
@@ -466,7 +466,7 @@ impl<'a> Ctx<'a> {
         self.tmp = buf;
         out
     }
-    fn entity_body(&mut self, name: u16, at: usize, size: usize, rec: &mut Vec<C>) -> Res<bool> {
+    fn entity_body(&mut self, name: u16, at: usize, size: usize, rec: &mut Vec<C>) -> Res<bool> {   // entity の中身 (群コードを rec に足す。図形にしないときは false)
         let d = self.d;
         let mut e = Ent {
             b: B { d, pos: at + 8, end: at + size - self.crc },

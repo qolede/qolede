@@ -15,7 +15,7 @@ fn crc_table() -> [u32; 256] {   // CRC-32 の表 (鍵の更新に使う)
 struct Zc { k: [u32; 3], t: [u32; 256] }   // ZipCrypto の状態: 鍵 3 つと CRC-32 の表
 impl Zc {
     #[inline]
-    fn crc(&self, c: u32, b: u32) -> u32 { self.t[((c ^ b) & 0xff) as usize] ^ (c >> 8) }
+    fn crc(&self, c: u32, b: u32) -> u32 { self.t[((c ^ b) & 0xff) as usize] ^ (c >> 8) }   // CRC-32 を 1 バイト進める
     #[inline]
     fn update(&mut self, b: u32) {   // 1 バイト (解いた後の値) で鍵を進める
         self.k[0] = self.crc(self.k[0], b);
@@ -48,7 +48,7 @@ pub unsafe extern "C" fn zipcrypto_decrypt(data: *const u8, len: usize, pw: *con
 
 struct Aes { sbox: [u8; 256], t: [[u32; 256]; 4], w: Vec<u32> }   // AES の暗号化だけ (CTR なので復号は使わない)。sbox = S 箱、t = 1 回分をまとめた T 表 4 つ、w = 回ごとの鍵
 impl Aes {
-    fn new(key: &[u8]) -> Aes {
+    fn new(key: &[u8]) -> Aes {   // 鍵から AES の鍵の列を作る
         let (mut pow, mut log) = ([0u8; 256], [0u8; 256]);   // GF(2^8) の累乗と対数の表 (生成元 3) から S 箱を作る: 逆数を取り、アフィン変換をして 0x63 を足す
         let mut x: u32 = 1;
         for i in 0..255 { pow[i] = x as u8; log[x as usize] = i as u8; x ^= (x << 1) ^ (if x & 0x80 != 0 { 0x11b } else { 0 }); x &= 0xff; }

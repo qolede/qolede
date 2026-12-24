@@ -280,7 +280,7 @@ pub(crate) fn link_match<'a>(ls: &'a [Link], objs: &[(u32, Option<f64>)], anchor
     }
     out
 }
-fn w_place(j: &mut J, place: &[(u32, usize, &Link, u32)]) {
+fn w_place(j: &mut J, place: &[(u32, usize, &Link, u32)]) {   // 図の置き場所の並びを JSON で足す
     for (k, (vec, i, l, byte)) in place.iter().enumerate() {
         if k > 0 { j.s(","); }
         j.s("[");

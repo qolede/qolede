@@ -46,8 +46,8 @@ fn decompress(src: &[u8], dst: f64, max: f64) -> Result<Vec<u8>, E> {
 fn unpack(pe: &[u8], c: f64, u: f64, max: f64) -> Result<Vec<u8>, E> {
     if c < u { let (s, t) = sub(pe.len(), 0.0, Some(c)); decompress(&pe[s..t], u, max) } else { let (s, t) = sub(pe.len(), 0.0, Some(u)); Ok(pe[s..t].to_vec()) }
 }
-unsafe fn file<'a>(p: *const u8, n: usize) -> &'a [u8] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }
-fn done(r: Result<Vec<u8>, E>) -> i32 { match r { Ok(v) => { crate::set_result(v); 0 } Err(e) => e as i32 } }
+unsafe fn file<'a>(p: *const u8, n: usize) -> &'a [u8] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // ポインタ p から n バイト (0 なら空)
+fn done(r: Result<Vec<u8>, E>) -> i32 { match r { Ok(v) => { crate::set_result(v); 0 } Err(e) => e as i32 } }   // 答えを RESULT に置いて 0、失敗なら誤りの番号
 
 /// ファイルの頭 (0x80 から 0x3D8 バイトを RS(3, 239) で戻し、圧縮後の長さが正なら 272 バイトに展開) の値。
 /// OUT_F64 = dwg_r2007_fh と同じ ([状態 (0 読めた・1 足りない = DataView の RangeError), 値 × 8])。返すのは 0 か E
