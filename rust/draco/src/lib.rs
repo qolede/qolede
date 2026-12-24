@@ -1,4 +1,4 @@
-// 【追加 0.10012】glTF の Draco 圧縮 (KHR_draco_mesh_compression) の塊を戻す所。draco-core 2.6 (Apache-2.0、Draco 1.5.9 を純 Rust に写したもの)。
+// 【追加 0.10012】glTF の Draco 圧縮 (KHR_draco_mesh_compression) の塊を戻す所。draco-core 2.7 (Apache-2.0、Draco 1.5.9 を純 Rust に写したもの)。
 // 0.10011 までは draco3dgltf 1.5.9 (C++ を Emscripten で WASM にしたもの) を three.js の DRACOLoader と同じ呼び方で使っていた。
 // 呼ぶ所は src/mesh/draco.ts。接続は C 風の関数とバイト列の受け渡しだけ (wasm-bindgen は使わない)。
 //   alloc(n) で塊の置き場を取り、JS が書き込んでから decode(n, max_points) を呼ぶ。

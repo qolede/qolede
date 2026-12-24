@@ -25,7 +25,7 @@ const MODULES = [
   { name: 'md', pack: 'md/md.wasm.br.b64.txt' },   // 【追加 0.10001】Markdown の整形 (comrak 1.4.0 を rust/patches/comrak で手直し)。formats/text/md-render.ts が ?pack で読む
   { name: 'xdw', pack: 'xdw/xdw.wasm.br.b64.txt' },   // 【追加 0.2662】DocuWorks の文書 (ezpzfile-xdw の ezpzxdw-core、MIT)。formats/xdw/xdw-read.ts が ?pack で読む (0.1810 までは ?raw)
   { name: 'mpeg2', pack: 'mpeg2/mpeg2.wasm.br.b64.txt' },   // 【追加 0.3461】MPEG-2 の動画 (libmpeg2・pl_mpeg の音、C を clang で組む)。formats/media/mpeg2.ts が ?pack で読む
-  // 【追加 0.4842】RAR 書庫 (libarchive 3.8.11 の RAR・RAR5 の読み取り、BSD-2-Clause)。Rust を使わず、C を wasi-sdk の clang で組む (下の buildC)。
+  // 【追加 0.4842】RAR 書庫 (libarchive 3.8.12 の RAR・RAR5 の読み取り、BSD-2-Clause)。Rust を使わず、C を wasi-sdk の clang で組む (下の buildC)。
   // common/rar.ts が ?pack で読む
   { name: 'rar', pack: 'rar/rar.wasm.br.b64.txt', c: true },
   // 【追加 0.10771】FFmpeg 9.1 (LGPL-2.1 以降) の一部 (MPEG-TS・MP4 などの分け方、AC-3 などの音の復号、MP4 へのまとめ)。C を wasi-sdk の clang で組む。

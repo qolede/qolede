@@ -1,7 +1,7 @@
 RAR 書庫の展開部品 (rust/rar → src/vendor/rar/rar.wasm.gz.b64.txt) に入っているものの使用許諾 (Qolédé 0.4842 から)。
 Rust は使わず、C を wasi-sdk 30 の clang で WebAssembly (wasm32-wasip1 の reactor) にする (tools/wasm-build.mjs の buildC、npm run wasm -- --only rar)。
 
-・libarchive 3.8.11 (https://github.com/libarchive/libarchive、配布の tar.gz の SHA-256 900fe9fc7237c2b04f090f3c3648de8fe597525771f5035016537ce2d667d12b)
+・libarchive 3.8.12 (https://github.com/libarchive/libarchive、配布の tar.gz の SHA-256 6f7a14d9988277aa115ef9b6c83a4aaae8e0ff0aa5861ed1e743dbd81f4d7454)
   の RAR・RAR5 の読み取りに要る 19 本の .c とその .h (c/libarchive、書き換えていない) と、CMake が作った config.h (c/config.h)。
   BSD-2-Clause (全文は LICENSE-libarchive.txt)。BLAKE2 (archive_blake2*) は CC0 1.0・OpenSSL・Apache 2.0 から CC0 1.0 を選ぶ。
   PPMd (archive_ppmd7.c) は Igor Pavlov・Dmitry Shkarin のパブリックドメイン。
