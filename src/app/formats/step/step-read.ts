@@ -23,7 +23,7 @@ export type StepFormat = 'step' | 'iges' | 'brep' | MeshFileFormat;
 export const MESH_EXTS: Record<string, MeshFileFormat> = { gltf: 'gltf', glb: 'glb', obj: 'obj', stl: 'stl', fbx: 'fbx', '3ds': '3ds' };
 export const STEP_EXTS: Record<string, StepFormat> = { stp: 'step', step: 'step', igs: 'iges', iges: 'iges', brep: 'brep', brp: 'brep', ...MESH_EXTS };
 export const STEP_FORMAT_NAME: Record<StepFormat, string> = { step: 'STEP', iges: 'IGES', brep: 'BREP', gltf: 'glTF', glb: 'glTF (GLB)', obj: 'OBJ', stl: 'STL', fbx: 'FBX', '3ds': '3DS', ply: 'PLY' };
-export function isMeshFormat(f: StepFormat | null): f is MeshFileFormat { return !!f && (Object.hasOwn(MESH_EXTS, f) || f === 'ply'); }
+export function isMeshFormat(f: StepFormat | null): f is MeshFileFormat { return !!f && (Object.hasOwn(MESH_EXTS, f) || f === 'ply'); }   // 3D メッシュの形式か (PLY を含む)
 /** 【追加 0.1168】中身が 2 進の 3D メッシュか (「文字」で見ても読めない)。STL は先頭が solid でも 2 進のことがあるので、頭の 1 KB に制御文字があるかで見る */
 export function isBinaryMesh(f: StepFormat | null, head: Uint8Array): boolean {
   if (f === 'glb' || f === 'fbx' || f === '3ds') return true;
@@ -111,7 +111,7 @@ export async function readStepHeadOf(file: Blob): Promise<StepHead | null> {
 }
 
 let wasmPromise: Promise<Uint8Array> | null = null;
-function wasmBytes() {
+function wasmBytes() {   // STEP などを読む部品の WebAssembly を解いたもの (1 度だけ解いて使い回す)
   if (!wasmPromise) {
     wasmPromise = (async () => {
       return unpackGzipBase64(await wasmGz());   // 【変更 0.1562】common/base64 の 1 つを使う
@@ -143,7 +143,7 @@ export async function readBlobAlive(file: { size: number; stream(): ReadableStre
 /** 【追加 0.1735】Worker からの結果を受け取れなかった (構造化複製を戻せなかった。大きな形でメモリーが足りないときなど) ときの知らせ。
  *  0.1734 までは onmessageerror を受けず、Promise が決まらないまま「読み込み中」で止まり、Worker も止めずに残った (CAD・TIFF の Worker は受けていた) */
 export const MSG_ERROR = 'Worker からの結果を受け取れませんでした (メモリーが足りないかもしれません)';
-export async function readStepGeometry(file: Blob, format: StepFormat, alive: () => boolean): Promise<StepGeom | null> {
+export async function readStepGeometry(file: Blob, format: StepFormat, alive: () => boolean): Promise<StepGeom | null> {   // STEP・IGES・BREP を Worker で読んで形を返す (表示が替わってやめたら null)
   // 【追加 0.769】読み始める前にも、表示が替わっていないか見る (替わっていれば、ファイル全体を読まない)。部品の展開は次の表示でも使うので待つ
   // (0.758 のレビューの STEP 中断後読込継続)
   const d = await runStepWorker(file, format, alive);
@@ -188,7 +188,7 @@ export async function readMeshGeometry(file: Blob, alive: () => boolean, extras?
   const d = await runMeshWorker(file, alive, extras, 0, format);
   return d && d.geom ? { geom: d.geom, notes: d.notes || [], info: d.info || {} } : null;
 }
-async function runMeshWorker(file: Blob, alive: () => boolean, extras?: MeshExtras | null, thumb?: number, hint?: StepFormat | null) {
+async function runMeshWorker(file: Blob, alive: () => boolean, extras?: MeshExtras | null, thumb?: number, hint?: StepFormat | null) {   // 3D メッシュの Worker を動かす (thumb を渡すと、縮小画像も Worker の中で描く)
   if (!alive()) return null;
   const buf = await readBlobAlive(file, alive);
   if (!buf || !alive()) return null;

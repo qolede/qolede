@@ -437,7 +437,7 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
 // 見張るのはタイル (.gallery-item) の枠。中の img・canvas は、画面の外では配置を省かれる (content-visibility) ことがあるため。
 // TIFF・JPEG XL・JPEG 2000 など、縮めた絵を作って入れる img は対象にしない (持っているのは小さな絵で、作り直しが高い)
 const thumbTileOf = (el: Element) => el.closest('.gallery-item') || el;
-function releasableThumbIn(tile: Element): ThumbImg | ThumbCanvas | null {
+function releasableThumbIn(tile: Element): ThumbImg | ThumbCanvas | null {   // タイルの中の縮小画像 (img か canvas)。見張りの相手が縮小画像そのものなら、それを返す
   return tile.querySelector<ThumbImg | ThumbCanvas>('.gallery-thumb img, .gallery-thumb canvas')
     || (tile instanceof HTMLImageElement || tile instanceof HTMLCanvasElement ? tile as ThumbImg | ThumbCanvas : null);
 }
@@ -451,7 +451,7 @@ const thumbReleaseObserver = new IntersectionObserver((entries, observer) => {
   root: document.getElementById('view-folder'),
   rootMargin: THUMB_RELEASE_MARGIN_PX + 'px'
 });
-function watchThumbRelease(el: Element) {
+function watchThumbRelease(el: Element) {   // 縮小画像が表示範囲から離れたら放すよう、そのタイルを見張る
   thumbReleaseObserver.observe(thumbTileOf(el));
 }
 /** タイルの縮小画像を放して、見張り (thumbObserver) に戻す。放したら true。まだ何も入っていない・対象でないものは false */
@@ -477,12 +477,11 @@ export function releaseThumb(el: ThumbImg | ThumbCanvas): boolean {
   requeueThumbLater(el);
   return true;
 }
-// 次に見えたときに縮小画像を作り直すよう、見張りに戻す (見張りは 1 回目の知らせを出し直すよう、外してから付ける)
 // 【追加 0.1772】縮小画像の canvas の中身が消えた (GPU のやり直しなどで、ブラウザーが canvas を作り直した) ときに、見張りに戻して作り直す。
 //   0.1761 までは消えたまま白いタイルが残った (作者の知らせ、一覧が一瞬白くなり、それまでの縮小画像が消えた)。消えた数はコンソールに出す
 const lossWatched = new WeakSet<Element>();
 let thumbLosses = 0;
-function watchThumbLoss(el: ThumbCanvas) {
+function watchThumbLoss(el: ThumbCanvas) {   // canvas の中身が消えたときに気付けるようにする (同じ canvas には 1 度だけ付ける)
   if (lossWatched.has(el)) return;
   lossWatched.add(el);
   el.addEventListener('contextlost', () => { thumbLosses++; console.warn('縮小画像の canvas の中身が消えました (' + thumbLosses + ' 回目)。作り直します'); });
@@ -491,6 +490,7 @@ function watchThumbLoss(el: ThumbCanvas) {
     if (el.isConnected && !AppState.thumbQueue.some(t => t.canvas === el)) requeueThumbLater(el);
   });
 }
+// 次に見えたときに縮小画像を作り直すよう、見張りに戻す (見張りは 1 回目の知らせを出し直すよう、外してから付ける)
 function requeueThumbLater(el: ThumbImg | ThumbCanvas) {
   const index = el.__fileIndex;
   if (index === undefined) return;

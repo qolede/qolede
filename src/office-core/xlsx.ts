@@ -87,7 +87,7 @@ export interface XlWorkbook {
 export interface XlRichText { text: string; runs?: XlRun[]; }
 /** 書式の表 (readXlsxStyles の結果。indexed はブックの色番号表) */
 export interface XlStyles { xfs: XlXf[]; defaultFont: { name: string; sz: number }; indexed: (string | null)[] | null; }
-export function colName(c: number) {
+export function colName(c: number) {   // 列の番号 (1 から) を列の名前 (A・B・…・AA) にする
   let s = '';
   while (c > 0) { const m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = Math.floor((c - 1) / 26); }
   return s;
@@ -105,7 +105,7 @@ interface RawBook {
   sst: [string, [string, number | null][]?][];
 }
 interface BookSrc { wb: string; part: string; rels: string | null; relsName: string; theme: [string, string | null] | null; sst: [string, string | null] | null; styles: [string, string | null] | null }
-function readBook(src: BookSrc): RawBook {
+function readBook(src: BookSrc): RawBook {   // ブックの XML (workbook・関係・テーマ・共有文字列・書式) を部品 (xlsx_book) で読む。壊れていればその部品の名前を出して失敗にする
   return withKernels((k, put) => {
     const at = (t: string | null | undefined) => t ? put(utf16Bytes(t)).ptr : 0;
     const len = (t: string | null | undefined) => t ? t.length : 0;
@@ -184,7 +184,7 @@ export function countValueCells(u8: Uint8Array): number {
 export function readXlsxStyles(text: string | null, theme: string | null = null): XlStyles {
   return stylesOf(readBook({ wb: '<workbook/>', part: 'xl/workbook.xml', rels: null, relsName: '', theme: theme === null ? null : ['theme', theme], sst: null, styles: text === null ? null : ['styles', text] }));
 }
-export function defaultXf(): XlXf {
+export function defaultXf(): XlXf {   // 書式の指定が無いセルの書式 (表示形式は General)
   return { font: null, fill: null, border: null, align: null, fmt: 'General' };
 }
 
@@ -271,7 +271,7 @@ export function sheetDrawingOf(text: string, part: string): XlDrawing[] {
     return JSON.parse(new TextDecoder().decode(takeResult(k))) as XlDrawing[];
   });
 }
-async function readSheetDrawing(z: OfficeZip, part: string, theme: OfficeTheme, media: OfficeMedia, date1904 = false): Promise<XlDrawing[]> {
+async function readSheetDrawing(z: OfficeZip, part: string, theme: OfficeTheme, media: OfficeMedia, date1904 = false): Promise<XlDrawing[]> {   // シートの描画の部品 (drawing) を読み、図形の一覧にする (部品が無ければ空)
   const text = await z.text(part);
   if (text === null) return [];
   const list = sheetDrawingOf(text, part);

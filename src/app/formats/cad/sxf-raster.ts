@@ -29,7 +29,7 @@ function holdPx() {
   const s = Math.max(window.screen ? Math.max(window.screen.width, window.screen.height) : 0, 1024) * (window.devicePixelRatio || 1) * 2;
   return Math.min(SXF_RASTER_HOLD_PX, Math.ceil(s));
 }
-function fitCanvas(src: CanvasImageSource, w: number, h: number, px: number) {
+function fitCanvas(src: CanvasImageSource, w: number, h: number, px: number) {   // 絵を縦横とも px 以内に縮めて canvas に描く (大きくはしない)
   const k = Math.min(1, px / w, px / h);
   const cv = document.createElement('canvas');
   cv.width = Math.max(1, Math.round(w * k));

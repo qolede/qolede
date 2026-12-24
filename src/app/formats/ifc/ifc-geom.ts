@@ -47,7 +47,7 @@ const G = globalThis as unknown as { __morphBool?: MorphBool; __morphBoolStats?:
 export interface IfcGeomParts { glue: string; wasm: Uint8Array<ArrayBuffer>; geokernel: string | null }
 type Loaded = { factory: (o: object) => Promise<WebIfcMod>; bin: Uint8Array; morph: MorphBool | null };
 const loaded = new WeakMap<IfcGeomParts, Promise<Loaded>>();
-async function loadGeokernel(src: string | null): Promise<MorphBool | null> {
+async function loadGeokernel(src: string | null): Promise<MorphBool | null> {   // 予備の計算部品 geokernel の関数を読み込む (読めなければ null)
   if (src === null) return null;
   try {
     const gk = (await importBundled(bundledDataUrl(bundled(webIfcGeokernelModule(src))))).default as { webifcBool?: MorphBool };
@@ -58,7 +58,7 @@ async function loadGeokernel(src: string | null): Promise<MorphBool | null> {
     return null;
   }
 }
-function loadParts(parts: IfcGeomParts) {
+function loadParts(parts: IfcGeomParts) {   // web-ifc の部品を読み込む (同じ parts なら使い回し、失敗したら忘れる)
   let p = loaded.get(parts);
   if (!p) {
     p = (async () => {
@@ -72,7 +72,7 @@ function loadParts(parts: IfcGeomParts) {
 }
 /** 予備の形の計算部品を使うか (試験で使わないときと比べる)。既定は使う */
 let useReserve = true;
-export function setIfcBooleanReserve(on: boolean) { useReserve = on; }
+export function setIfcBooleanReserve(on: boolean) { useReserve = on; }   // 予備の形の計算部品を使うかを替える
 /** 【追加 0.3981】予備を使うか (Worker へ同じ設定を渡す) */
 export function ifcBooleanReserve() { return useReserve; }
 /** wasm を起こす (試験からも呼ぶ) */

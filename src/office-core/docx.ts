@@ -575,7 +575,7 @@ export class DocxDoc {
     if (line && rule === 'atLeast') return Math.max(line / TWIPS_PER_PT, gridLh(1));
     const m = (line || 240) / 240;
     return gridLh(m);
-    function gridLh(mult: number) {
+    function gridLh(mult: number) {   // 文書グリッドに合わせた行の高さ (グリッドが無ければ自然な高さ) の mult 倍
       const g = sect && sect.grid;
       if (g?.pitch && P.snap !== false && (g.type === 'lines' || g.type === 'linesAndChars' || g.type === 'snapToChars')) {
         const need = Math.max(1, Math.ceil(szPt * 1.25 / g.pitch - 0.01));

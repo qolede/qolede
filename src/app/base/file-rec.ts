@@ -29,9 +29,9 @@ export function fileOf(fd: FileRec): ScanFile {
 // 【追加 0.1040】管理ファイルに書かれているのに成果品に無いファイルの行の材料 (中身は無い。ツリー・一覧に「ファイルなし」で出すためだけ)。
 // FileRec にするときは file を null にし、type を 'missing' にする (delivery/folder-scan)
 const MISSING = Symbol('missing');
-export function missingScanFile(name: string, customPath: string): ScanFile {
+export function missingScanFile(name: string, customPath: string): ScanFile {   // 見つからなかったファイルの代わりの記録 (大きさ 0・印つき) を作る
   return { name, customPath, size: 0, lastModified: 0, [MISSING]: true } as unknown as ScanFile;
 }
-export function isMissingScanFile(f: unknown): boolean {
+export function isMissingScanFile(f: unknown): boolean {   // missingScanFile で作った記録か
   return !!f && typeof f === 'object' && (f as Record<symbol, unknown>)[MISSING] === true;
 }

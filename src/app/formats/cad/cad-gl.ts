@@ -186,7 +186,7 @@ let glDead = false;
 let glGen = 0;
 const GLS = new WeakMap<Cache, GlScene | null>();
 
-function compile(gl: WebGL2RenderingContext): WebGLProgram | null {
+function compile(gl: WebGL2RenderingContext): WebGLProgram | null {   // 描画のプログラム (シェーダー) を組む (組めなければ null)
   try { return compileGlProgram(gl, VS, FS); }   // 【変更 0.10814】src/common/gl-common.ts の共通の関数で組む
   catch (e) { console.debug('GPU の描き方を作れない', e); return null; }
 }
@@ -213,7 +213,7 @@ function glCtx() {
 
 // 【変更 0.10814】色の文字の読み rgba は src/common/gl-common.ts に移した
 
-function tex2d(gl: WebGL2RenderingContext, t: WebGLTexture, ifmt: number, w: number, h: number, fmt: number, type: number, data: ArrayBufferView) {
+function tex2d(gl: WebGL2RenderingContext, t: WebGLTexture, ifmt: number, w: number, h: number, fmt: number, type: number, data: ArrayBufferView) {   // 数の表を 2 次元のテクスチャに入れる (補間なし)
   gl.bindTexture(gl.TEXTURE_2D, t);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, w, h, 0, fmt, type, data);

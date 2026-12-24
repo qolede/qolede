@@ -84,7 +84,7 @@ function takeZ(k: KernelsExports, n: number): Float32Array {
 }
 const dec = new TextDecoder();
 const strOf = (k: KernelsExports, i: number) => dec.decode(new Uint8Array(k.memory.buffer, k.grid_str_ptr(i) >>> 0, k.grid_str_len(i)));
-function checkSize(nx: number, ny: number) {
+function checkSize(nx: number, ny: number) {   // 格子の列・行の数が 1 以上の整数で、升の数が上限以内か確かめる (だめなら失敗にする)
   // 【修正 0.9701】列・行の数は整数だけ (0.9692 までは「2.5」も通り、値の置き場の大きさが整数にならず例外 (RangeError) になるか、升に入らない値が出た)
   if (!(nx >= 1 && ny >= 1) || !Number.isSafeInteger(nx) || !Number.isSafeInteger(ny)) throw new FormatError('格子の大きさ (列・行の数) を読めません');
   if (nx * ny > GRID_CELLS) throw new FormatError('格子が大きすぎます (' + nx.toLocaleString('ja-JP') + ' 列 × ' + ny.toLocaleString('ja-JP') + ' 行。' + GRID_CELLS.toLocaleString('ja-JP') + ' 升まで)');
@@ -211,7 +211,7 @@ function jpgisOf(k: KernelsExports, code: number, o: (i: number) => number): Gri
   const zmin = o(18), zmax = o(19), valid = o(20);
   return { nx, ny, z: takeZ(k, nCell), aff, crs, zmin, zmax, valid, format: rectified ? 'JPGIS (GML) の格子 (RectifiedGridCoverage)' : 'JPGIS (GML) の格子 (GridCoverage)', notes, meta };
 }
-function ascOf(k: KernelsExports, code: number, o: (i: number) => number): GridData {
+function ascOf(k: KernelsExports, code: number, o: (i: number) => number): GridData {   // ESRI ASCII グリッドの読みの答え (code は失敗の番号、o は数の並び) から格子を作る
   if (code === 1) throw new FormatError('ESRI ASCII グリッドの見出し (ncols・nrows・cellsize) を読めません');
   if (code === 2) checkSize(o(0), o(1));
   if (code === 3) throw new FormatError('ESRI ASCII グリッドの左下の座標 (xllcorner・yllcorner) を読めません');

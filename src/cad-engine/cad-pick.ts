@@ -240,7 +240,7 @@ const ENTITY_KIND: [new (...a: any[]) => CadEntity, string][] = [
   [CadSolid, '塗りつぶし (SOLID)'], [CadPoint, '点'], [CadText, '文字'], [CadMtext, '複数行の文字'], [CadDimension, '寸法'],
   [CadHatch, 'ハッチング'], [CadWipeout, '背景で隠す図形 (WIPEOUT)'], [CadXline, '限りの無い線'], [CadInsert, 'ブロックの挿入']
 ];
-function entityKind(e: CadEntity): string {
+function entityKind(e: CadEntity): string {   // 図形の種類の名前 (表に無ければ「図形」)
   for (const [C, n] of ENTITY_KIND) if (e instanceof C) return n;
   return '図形';
 }
@@ -259,7 +259,7 @@ function lineTypeText(name: string, layer: CadLayer | null): string {
   if (u === 'CONTINUOUS') return n + ' (実線)';
   return n;
 }
-function weightText(w: number, layer: CadLayer | null): string {
+function weightText(w: number, layer: CadLayer | null): string {   // 線幅を画面に出す文字にする (ByLayer・ByBlock・既定・mm)
   if (w === EntityProperties.LW_BY_LAYER || !Number.isFinite(w)) return '画層の線幅 (ByLayer)' + (layer && layer.lineWeightMm >= 0 ? ' = ' + layer.lineWeightMm.toFixed(2) + ' mm' : '');
   if (w === EntityProperties.LW_BY_BLOCK) return 'ブロックの線幅 (ByBlock)';
   if (w === EntityProperties.LW_DEFAULT || w < 0) return '既定の線幅';

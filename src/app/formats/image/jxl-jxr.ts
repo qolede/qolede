@@ -163,7 +163,7 @@ interface JxrMod {
 }
 let jxlPromise: Promise<JxlMod> | null = null;
 let jxrPromise: Promise<JxrMod> | null = null;
-async function startJxl(): Promise<JxlMod> {
+async function startJxl(): Promise<JxlMod> {   // JPEG XL の部品 (WebAssembly) を起こす
   const instance = await WebAssembly.instantiate(await jxlCompiled());
   return instance.exports as unknown as JxlMod;
 }
@@ -173,13 +173,13 @@ export function jxlCompiled() {   // 【変更 0.8521】TIFF の JPEG XL 圧縮 
   if (!jxlModPromise) { jxlModPromise = (async () => WebAssembly.compile(await unpack(await jxlWasmGz())))(); jxlModPromise.catch(() => { jxlModPromise = null; }); }
   return jxlModPromise;
 }
-async function startJxr(): Promise<JxrMod> {
+async function startJxr(): Promise<JxrMod> {   // JPEG XR の部品 (Emscripten の JS と WebAssembly) を起こす
   const [g, bin] = await Promise.all([unpack(await jxrGlueGz()), unpack(await jxrWasmGz())]);
   const m = await importBundled(bundledDataUrl(bundled(new TextDecoder().decode(g))));
   return startEmscripten(m.default as (o: object) => Promise<JxrMod>, bin, moduleOpts);   // 【変更 0.1151】起こせないときは失敗にする
 }
-function jxlMod() { if (!jxlPromise) { jxlPromise = startJxl(); jxlPromise.catch(() => { jxlPromise = null; }); } return jxlPromise; }
-function jxrMod() { if (!jxrPromise) { jxrPromise = startJxr(); jxrPromise.catch(() => { jxrPromise = null; }); } return jxrPromise; }
+function jxlMod() { if (!jxlPromise) { jxlPromise = startJxl(); jxlPromise.catch(() => { jxlPromise = null; }); } return jxlPromise; }   // JPEG XL の部品 (初めてのときだけ起こす。失敗したら次に起こし直す)
+function jxrMod() { if (!jxrPromise) { jxrPromise = startJxr(); jxrPromise.catch(() => { jxrPromise = null; }); } return jxrPromise; }   // JPEG XR の部品 (初めてのときだけ起こす。失敗したら次に起こし直す)
 
 // ---- JPEG XR の画素の形式から 8 ビットの RGBA へ ----
 // info は jxr_decode の 16 語 (src/vendor/jxr の元の build/wrapper/jxrwasm.c の注釈のとおり)
@@ -234,7 +234,7 @@ export async function decodeJxlJxr(file: Blob, opts?: { maxPixels?: number }): P
   const u8 = new Uint8Array(await file.arrayBuffer());
   return head.kind === 'jxl' ? decodeJxl(u8) : decodeJxr(u8);
 }
-async function decodeJxl(u8: Uint8Array): Promise<JxImage> {
+async function decodeJxl(u8: Uint8Array): Promise<JxImage> {   // JPEG XL を復号する (Worker があれば Worker で、無ければこの場で)
   // 【変更 0.2161】画面 (window.QdJxlWorker のあるとき) では Worker で復号する。単体試験 (Node) と Worker を起こせないときは今までどおり本体で
   const W = typeof window !== 'undefined' ? window.QdJxlWorker : undefined;
   if (W) return JxlWorkerRun.decode(W, u8);

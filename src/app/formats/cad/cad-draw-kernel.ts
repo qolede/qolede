@@ -64,7 +64,7 @@ export interface CadDrawScene { gen: number; id: number; ents: CadEntity[]; laye
 interface Seg { ln: string; ents: CadEntity[]; own?: string[] }
 interface SegSet { own: unknown; n: number; segs: Seg[]; uniq: string[]; seq: boolean }
 const SEGS = new WeakMap<object, SegSet>();
-function segsOf(r: any, cache: Cache): SegSet {
+function segsOf(r: any, cache: Cache): SegSet {   // 場面を区間に分ける (描く順の指定が無ければレイヤごと、あれば同じレイヤ・同じ持ち主の続きごと。順のある方は覚えておく)
   const seq: CadEntity[] | undefined = r._seqOf ? r._seqOf.get(cache) : undefined;
   if (!seq) {
     const uniq = Object.keys(cache);
@@ -96,7 +96,7 @@ export function segVisible(r: any, sc: CadDrawScene, layers: any[]): boolean[] {
 /** 描画で使う部品 (図面をまたいで 1 つ。止まったら起こし直し、場面は作り直す) */
 let K: KernelsExports | null = null;
 let gen = 0;
-export function kern(): KernelsExports {
+export function kern(): KernelsExports {   // 描画に使う部品 (初めてのとき起こし、世代 gen を進める)
   if (!K) { K = openKernels(); gen++; }
   return K;
 }
@@ -307,7 +307,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
 
 const DIFF_IDS = new WeakMap<object, number>();
 let diffSeq = 0;
-function diffId(d: object): number { let n = DIFF_IDS.get(d); if (n === undefined) { n = ++diffSeq; DIFF_IDS.set(d, n); } return n; }
+function diffId(d: object): number { let n = DIFF_IDS.get(d); if (n === undefined) { n = ++diffSeq; DIFF_IDS.set(d, n); } return n; }   // 物ごとに決まった番号を振る (同じ物には同じ番号)
 
 /** 図形ごとの色 (renderEntity と同じ決め方。テーマ・Jw_cad の色の設定・レイヤの色と不透明度で変わる) */
 function colorsFor(r: any, sc: CadDrawScene) {
@@ -430,7 +430,7 @@ function mtextByKernel(lay: MtLayout): boolean {
   return true;
 }
 
-export function canDraw(_r: any, _cache: Cache): boolean {
+export function canDraw(_r: any, _cache: Cache): boolean {   // 部品で描けるか (部品の描画を切っていない・WebAssembly が使える)
   if (!CadDrawKernel.enabled || typeof WebAssembly !== 'object') return false;
   // 【変更 0.10791】印刷 (SVG に書く) も命令の束で描く (作者の順 ②)。0.10744 までは JS で描いた
   return true;

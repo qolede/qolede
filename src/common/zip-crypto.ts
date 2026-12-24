@@ -24,7 +24,7 @@ export function zipCryptoDecrypt(data: Uint8Array, pw: Uint8Array, check: number
   if (data.length < 12) throw new FormatError('暗号化された ZIP の中身が短すぎます。');
   return zcRun(data, pw, check);
 }
-function zcRun(data: Uint8Array, pw: Uint8Array, check: number[]): Uint8Array | null {
+function zcRun(data: Uint8Array, pw: Uint8Array, check: number[]): Uint8Array | null {   // ZipCrypto を部品で解く (頭の確かめの値がどれとも合わなければ null)
   const c0 = check[0] ?? -1, c1 = check.length > 1 ? check[1] : -1;
   if (check.length > 2) {   // 候補が 3 つ以上なら 2 つずつ試す (今の呼び手は 1 つか 2 つ)
     for (let i = 0; i < check.length; i += 2) { const r = zcRun(data, pw, check.slice(i, i + 2)); if (r) return r; }
@@ -56,7 +56,7 @@ export function winzipAesCtr(key: Uint8Array, data: Uint8Array): Uint8Array {
 export interface AesInfo { version: number; strength: number; method: number }
 // 【削除 0.9962】aesInfoOf (拡張フィールドの並びから AES の印 0x9901・'AE' を探して読む) は rust/kernels の zip_toc.rs (aes_info) に移した
 const SALT = [0, 8, 12, 16], KEY = [0, 16, 24, 32];
-async function aesKeys(pw: Uint8Array, salt: Uint8Array, keyLen: number) {
+async function aesKeys(pw: Uint8Array, salt: Uint8Array, keyLen: number) {   // 合言葉と塩から、AES の鍵・改ざんを見る鍵・合言葉の確かめの値を作る (PBKDF2、SHA-1、1,000 回)
   const subtle = globalThis.crypto?.subtle;
   if (!subtle) throw new UserError('この環境では AES で暗号化された ZIP を解けません (WebCrypto が使えません)。');
   const base = await subtle.importKey('raw', pw as BufferSource, 'PBKDF2', false, ['deriveBits']);

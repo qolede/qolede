@@ -82,10 +82,10 @@ function thinMask(m: Uint8Array, W: number, H: number): Uint8Array {
   return o;
 }
 
-function finite(b: Bounds2D | null | undefined): b is Bounds2D {
+function finite(b: Bounds2D | null | undefined): b is Bounds2D {   // 範囲が有限の数で、幅と高さがあるか
   return !!b && [b.minX, b.minY, b.maxX, b.maxY].every(Number.isFinite) && b.maxX > b.minX && b.maxY > b.minY;
 }
-function pad(b: Bounds2D, k: number) {
+function pad(b: Bounds2D, k: number) {   // 範囲を幅・高さの k 倍だけ (両側に半分ずつ) 広げる
   const dx = b.width() * k / 2, dy = b.height() * k / 2;
   return new Bounds2D(b.minX - dx, b.minY - dy, b.maxX + dx, b.maxY + dy);
 }

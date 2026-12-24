@@ -35,7 +35,7 @@ interface Mpeg2Mod {
   a_open(): number; a_close(): void; a_push(p: number, n: number): number; a_end(): void; a_decode(): number; a_samplerate(): number; a_samples(): number;
 }
 let modPromise: Promise<Mpeg2Mod> | null = null;
-function mpeg2Mod(): Promise<Mpeg2Mod> {
+function mpeg2Mod(): Promise<Mpeg2Mod> {   // MPEG-2 の部品 (初めてのときだけ起こす。失敗したら次に起こし直す)
   if (!modPromise) {
     modPromise = (async () => (await WebAssembly.instantiate(await unpackGzipBase64(await mpeg2WasmGz()))).instance.exports as unknown as Mpeg2Mod)();
     modPromise.catch(() => { modPromise = null; });
@@ -65,7 +65,7 @@ interface SeqInfo { w: number; h: number; stride: number; cw: number; ch: number
 const CHUNK = 1 << 20;
 // 部品は 1 つで、復号の途中の状態を部品の中に持つので、同時に 2 本を作り直さない (formats/media/mpeg1 と同じ)
 let queue: Promise<unknown> = Promise.resolve();
-function serial<T>(f: () => Promise<T>): Promise<T> {
+function serial<T>(f: () => Promise<T>): Promise<T> {   // f を前の作り直しが済んでから動かす (1 件ずつ)
   const p = queue.then(f, f);
   queue = p.catch(e => ignored('前の作り直しの失敗は、次の順番に持ち越さない (失敗は呼んだ側が受ける)', e));
   return p;

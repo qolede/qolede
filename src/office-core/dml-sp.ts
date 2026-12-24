@@ -20,7 +20,7 @@ export type DmlSpFill = { color: string; alpha: number; grad?: { pos: number; c:
 
 // テーマは色の名前と色を U+0001 で、線の太さを , で、書体 4 つ (null は U+0003) を U+0001 で区切り、間を U+0002 にして渡す (同じテーマは 1 度だけ作る)
 const themeText = new WeakMap<OfficeTheme, string>();
-function themeOf(th: OfficeTheme | null | undefined): string {
+function themeOf(th: OfficeTheme | null | undefined): string {   // テーマの色・線の太さ・書体を、部品に渡す文字にする (テーマごとに覚えておく)
   if (!th) return '';
   let t = themeText.get(th);
   if (t === undefined) {
@@ -49,7 +49,7 @@ export type DmlNode =
   | { k: 'pic'; box: DmlNodeBox; xf: DmlXfrm | null; line: DmlLine | null; blip: DmlBlip }
   | { k: 'grp'; box: DmlNodeBox; xf: DmlXfrm | null; fill: DmlSpFill; kids: (DmlNode | null)[] }
   | { k: 'frame'; box: DmlNodeBox; chart?: string | null; diagram?: string | null };
-function nodeCall(text: string, theme: OfficeTheme | null | undefined, box: DmlNodeBox, flags: number): unknown {
+function nodeCall(text: string, theme: OfficeTheme | null | undefined, box: DmlNodeBox, flags: number): unknown {   // 図 1 つの XML の文字を部品 (dml_node) で読む
   const th = themeOf(theme);
   return withKernels((k, put) => {
     const t = put(utf16Bytes(text)), h = put(utf16Bytes(th));

@@ -73,7 +73,7 @@ async function readShapes(root: Element | null, ctx: ReadCtx): Promise<VShape[]>
   for (const row of r.s) out.push(await make(row));
   return out;
 }
-function indexShapes(shapes: VShape[], m: Map<number, VShape>) {
+function indexShapes(shapes: VShape[], m: Map<number, VShape>) {   // 図形を (中の図形も) 番号で引ける表に入れる (同じ番号は先のものを残す)
   for (const s of shapes) { if (s.id >= 0 && !m.has(s.id)) m.set(s.id, s); indexShapes(s.children, m); }
 }
 

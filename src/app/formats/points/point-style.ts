@@ -71,7 +71,7 @@ export function percentileRange(v: ArrayLike<number>, n: number, stride: number,
 
 /** 色の段 (高さ) の色 (0〜1 → RGB 0〜255)。シェーダの ramp と同じ 5 色 */
 const RAMP: [number, number, number][] = [[0.17, 0.25, 0.75], [0.10, 0.70, 0.75], [0.45, 0.85, 0.30], [0.98, 0.85, 0.20], [0.90, 0.20, 0.15]];
-export function rampRgb(t: number): [number, number, number] {
+export function rampRgb(t: number): [number, number, number] {   // 0〜1 の値を色の帯の色 [R, G, B] にする
   const x = Math.max(0, Math.min(1, t)) * 4, i = Math.min(3, Math.floor(x)), f = x - i, a = RAMP[i], b = RAMP[i + 1];
   return [Math.round((a[0] + (b[0] - a[0]) * f) * 255), Math.round((a[1] + (b[1] - a[1]) * f) * 255), Math.round((a[2] + (b[2] - a[2]) * f) * 255)];
 }

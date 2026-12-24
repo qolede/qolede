@@ -32,7 +32,7 @@ import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡�
 //   続けて送ると 8 本が同時に動いた。表示用の解析は枠 'preview' で 1 本だけにし、次の解析を
 //   始めるときと、表示を切り替えたとき (showPreview・resetAppState) に前の Worker を止める。
 export const cadParseSlots = new Map<string, () => void>();   // 枠の名前 → 取り消す関数
-export function cancelCadParse(slot: string) {
+export function cancelCadParse(slot: string) {   // slot で読んでいる途中の図面があれば、読むのをやめる
   const c = cadParseSlots.get(slot);
   if (c) c();
 }

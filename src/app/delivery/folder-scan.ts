@@ -146,7 +146,7 @@ export function byTreeOrder(a: { customOrder: number; label?: string; undeclared
   }
   return a.customOrder - b.customOrder;
 }
-export function skipFolder(path: string, e: unknown) {
+export function skipFolder(path: string, e: unknown) {   // 読めなかったフォルダを控えて先へ進む
   console.warn('読めないフォルダを飛ばしました:', path, e);
   ScanProgress.failed.push(path);
 }
@@ -229,14 +229,14 @@ export function setStartStill(on: boolean) {
   if (ss) ss.classList.toggle('qd-still', !!on);
 }
 
-export function lockFolderBtn() {
+export function lockFolderBtn() {   // フォルダを選ぶボタンを押せなくし、起動画面の動きを止める
   setStartStill(true);   // 【追加 0.221】押した直後に止める
   folderPicking = true;
   folderBtn.disabled = true;
   folderBtn.classList.add('is-busy');
 }
 
-export function unlockFolderBtn() {
+export function unlockFolderBtn() {   // フォルダを選ぶボタンと起動画面の動きを元に戻す
   LoadCancel.end();   // 【追加 0.960】
   setStartStill(false);   // 【追加 0.221】取り消し・失敗・0 件で起動画面に戻ったら動きも戻す
   folderPicking = false;

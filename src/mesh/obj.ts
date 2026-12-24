@@ -37,7 +37,7 @@ interface MtlMat { color: [number, number, number]; opacity?: number; map?: MtlT
 //   計算の部品 (rust/kernels の mesh_tex.rs の obj_mtl_read) に移した。0.10981 までの TypeScript は tests/unit/ref/mesh-10982/mtl.ts。
 //   ここは部品の結果 (JSON) から材質と貼る画像の物を作るだけ (名前と clamp が同じ画像は同じ物を使い回す)
 type MtlRow = [string, [number, number, number] | null, number | null, number, number, number, number, number];
-export function parseMtl(text: string): Map<string, MtlMat> {
+export function parseMtl(text: string): Map<string, MtlMat> {   // OBJ の材質 (.mtl) の文字を読む
   const r = withKernels((k, put) => {
     const u = new Uint16Array(text.length);
     for (let i = 0; i < text.length; i++) u[i] = text.charCodeAt(i);

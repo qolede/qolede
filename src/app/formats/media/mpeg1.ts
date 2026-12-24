@@ -29,7 +29,7 @@ interface Mpeg1Mod {
   audio(): number; samples_time(): number; samples_ptr(): number;
 }
 let modPromise: Promise<Mpeg1Mod> | null = null;
-function mpeg1Mod(): Promise<Mpeg1Mod> {
+function mpeg1Mod(): Promise<Mpeg1Mod> {   // MPEG-1 の部品 (初めてのときだけ起こす。失敗したら次に起こし直す)
   if (!modPromise) {
     modPromise = (async () => (await WebAssembly.instantiate(await unpackGzipBase64(await mpeg1WasmGz()))).instance.exports as unknown as Mpeg1Mod)();
     modPromise.catch(() => { modPromise = null; });
@@ -48,7 +48,7 @@ const CHUNK = 1 << 20;
 // 0.1713 は .mpg から別の .mpg へすぐ移ると、後の作り直しの open() が前のものの状態を捨て、前のものは中止に気付くまでの間に後のものの
 // 音を読み、最後の close() で後のものの状態を放した (後の動画が「1 枚も復号できません」か途中で切れた。27 回目のレビューの R1)
 let queue: Promise<unknown> = Promise.resolve();
-function serial<T>(f: () => Promise<T>): Promise<T> {
+function serial<T>(f: () => Promise<T>): Promise<T> {   // f を前の作り直しが済んでから動かす (1 件ずつ)
   const p = queue.then(f, f);
   queue = p.catch(e => ignored('前の作り直しの失敗は、次の順番に持ち越さない (失敗は呼んだ側が受ける)', e));
   return p;

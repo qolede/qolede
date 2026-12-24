@@ -78,7 +78,7 @@ export function normText(text: string): string {
   }
   return s;
 }
-export function normQuery(q: string): string { return String(q || '').normalize('NFKC').toLowerCase().replace(/\s+/g, ''); }
+export function normQuery(q: string): string { return String(q || '').normalize('NFKC').toLowerCase().replace(/\s+/g, ''); }   // 探す文字をそろえる (NFKC・小文字・空白なし)
 
 /** 【追加 0.4881】findAll が一度に比べる形にする元の文字の数 */
 const FIND_CHUNK = 1 << 16;

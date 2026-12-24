@@ -50,7 +50,7 @@ const DASHES: Record<string, number[]> = {
   dot: [1, 3], dash: [4, 3], lgDash: [8, 3], dashDot: [4, 3, 1, 3], lgDashDot: [8, 3, 1, 3], lgDashDotDot: [8, 3, 1, 3, 1, 3],
   sysDot: [1, 1], sysDash: [3, 1], sysDashDot: [3, 1, 1, 1], sysDashDotDot: [3, 1, 1, 1, 1, 1]
 };
-export function dashArray(d: string | null, w: number, cust?: number[] | null) {
+export function dashArray(d: string | null, w: number, cust?: number[] | null) {   // 破線の種類 d (または並び cust) を、線の幅 w に合わせた stroke-dasharray にする (実線は null)
   const k = cust && cust.length ? cust : d ? DASHES[d] : null;
   return k ? k.map(x => f(x * w)).join(' ') : null;
 }

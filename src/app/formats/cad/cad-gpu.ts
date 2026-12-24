@@ -193,7 +193,7 @@ function start() {
 
 interface GpuHandle { inst: Gpu; col: Gpu; colSize: number; dash: Gpu; bind: Gpu | null; count: number }
 
-function buf(size: number, usage: number, data?: ArrayBufferView): Gpu {
+function buf(size: number, usage: number, data?: ArrayBufferView): Gpu {   // GPU のバッファーを作り、data があれば書き込む (大きさは 4 の倍数・16 バイト以上)
   const d = D!.device;
   const b = d.createBuffer({ size: Math.max(16, (size + 3) & ~3), usage: usage | GPUBufferUsage_.COPY_DST });
   if (data) d.queue.writeBuffer(b, 0, data.buffer, data.byteOffset, data.byteLength & ~3);

@@ -39,7 +39,7 @@ function str(op: number, s: string, data?: Uint8Array, a = 0, b = 0, c = 0): str
     return r;
   });
 }
-function bin(op: number, s: string, data?: Uint8Array, a = 0): Uint8Array {
+function bin(op: number, s: string, data?: Uint8Array, a = 0): Uint8Array {   // 部品の mime_str を呼び、バイト列の答えを受け取る
   return withKernels((k, put) => {
     const d = data ? put(data) : { ptr: 0, len: 0 };
     const t = put(u16Of(s));

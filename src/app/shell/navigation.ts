@@ -158,7 +158,7 @@ export const NavScope = {
 // 【追加 0.461】「ファイルだけ」で別のフォルダへ入るときに、その名前を覚える (TouchUi.updateFilePos が出す)
 // 【追加 0.462】送りの端の知らせ。押しっぱなしで同じ知らせが続かないよう、1.5 秒に 1 回だけ出す
 let lastEndToast = 0;
-function endToast(msg: string) {
+function endToast(msg: string) {   // 先頭・末尾に着いたことを知らせる (1.5 秒以内に続けては出さない)
   const now = Date.now();
   if (now - lastEndToast < 1500) return;
   lastEndToast = now;
@@ -175,7 +175,7 @@ function noteGroupCross(to: number) {
   NavScope.cross = (di !== undefined && AppState.files[di] ? AppState.files[di].name : '') || (n && n.text) || '';
   NavScope.crossUntil = Date.now() + 1500;
 }
-function noteCross(to: number) {
+function noteCross(to: number) {   // 移る先が別のフォルダなら、その名前をしばらく (1.5 秒) 出すよう控える
   if (NavScope.mode !== 'files' || !TreeMode.parentIds) return;
   const a = AppState.files[AppState.currentIndex], b = AppState.files[to];
   if (!a || !b || a.type === 'folder') return;
@@ -220,7 +220,7 @@ export function peekNeighborIndex(dir: number): number {
 PhotoAhead.neighbor = peekNeighborIndex;
 // 前・次のファイルへ送る
 export function navPrev(opts: { noSettle?: boolean } = {}) { return navStep(-1, opts); }
-export function navNext(opts: { noSettle?: boolean } = {}) { return navStep(1, opts); }
+export function navNext(opts: { noSettle?: boolean } = {}) { return navStep(1, opts); }   // 次のファイルへ移る
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.464】← → ・Space を押しっぱなしにしたときの送り方 (作者の依頼)。⚙ で選ぶ。
 //   'skip' (既定) … 止まったところだけ表示 (速い)。途中は選択と位置だけを動かし、0.4 秒ごとに写真を 1 枚見せる (0.461・0.463)

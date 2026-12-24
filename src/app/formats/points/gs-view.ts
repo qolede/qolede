@@ -140,7 +140,7 @@ async function loadGlb(file: File, alive: () => boolean, progress: (f: number, s
 
 interface LodNode { children?: LodNode[]; lods?: Record<string, { file?: number; offset?: number; count?: number }> }
 interface LodMeta { version?: number; lodLevels: number; counts?: number[]; filenames: string[]; tree: LodNode }
-async function readLodMeta(file: File): Promise<unknown> { try { return JSON.parse(await file.text()); } catch { return null; } }
+async function readLodMeta(file: File): Promise<unknown> { try { return JSON.parse(await file.text()); } catch { return null; } }   // 段階つきのデータの説明 (JSON) を読む (読めなければ null)
 /** 【追加 0.11371】lod-meta.json (splat-transform の段階つき SOG の目録: 段階の数・各段階の SOG の組の名前・空間の木) か */
 function isLodMeta(m: unknown): m is LodMeta {
   const o = m as Partial<LodMeta> | null;

@@ -127,7 +127,7 @@ function trapped<T>(f: () => T): T {
   try { return f(); }
   catch (e) { modP = null; openedBy = null; throw e; }
 }
-function outText(m: PptMod): string {
+function outText(m: PptMod): string {   // 部品の出力を文字にする
   return new TextDecoder().decode(new Uint8Array(m.memory.buffer, m.out_ptr() >>> 0, m.out_len() >>> 0));
 }
 /** 日付の欄の形 0〜12 ([MS-PPT] 2.13.? DateTimeMCAtom の format) を日本の書き方で */

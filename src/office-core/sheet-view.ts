@@ -18,12 +18,12 @@ import { Dml } from './dml';
 // ・図 (画像・図形) は、列と行の位置から重ね合わせる。
 // -------------------------------------------------------------------------------------------------
 let sheetSeq = 0;
-export function maxDigitWidth(name: string | null | undefined, sz: number | null | undefined) {
+export function maxDigitWidth(name: string | null | undefined, sz: number | null | undefined) {   // 標準の書体の数字 1 字の幅 px の見積り (列の幅の元)
   const n = name || '';
   const r = /Calibri/i.test(n) ? 0.477 : (/Arial|Helvetica|Tahoma|Verdana|Segoe/i.test(n) ? 0.53 : 0.55);
   return Math.max(5, Math.round(ptToPx(sz || 11) * r));
 }
-function defaultRowPt(name: string | null | undefined, sz: number) {
+function defaultRowPt(name: string | null | undefined, sz: number) {   // 標準の書体と大きさから決めた行の高さ (pt、0.25 刻み)
   const n = name || '';
   if (/游|Yu /i.test(n)) return Math.round(sz * 1.7045 * 4) / 4;
   if (/Calibri/i.test(n)) return Math.round(sz * 1.3636 * 4) / 4;
@@ -56,7 +56,7 @@ function picBox(m: OfficeMediaRef, box: { x: number; y: number; w: number; h: nu
   }
   return wrap;
 }
-function borderCss(b: XlBorderSide) {
+function borderCss(b: XlBorderSide) {   // 罫線 1 本の CSS
   const s = BORDER_CSS[b.style] || BORDER_CSS.thin;
   return s[0] + 'px ' + s[1] + ' ' + (b.color || '#000000');
 }

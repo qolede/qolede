@@ -78,14 +78,14 @@ type GeoPt = number[];
 const isPt = (x: unknown): x is GeoPt => Array.isArray(x) && x.length >= 2 && typeof x[0] === 'number' && typeof x[1] === 'number';
 // 【追加 0.5611】図形の集まり (GeometryCollection・KML の MultiGeometry) の入れ子をたどる深さ。someCoord・mapCoords の 32 と同じ
 const GC_DEPTH = 32;
-function someCoord(g: unknown, f: (a: GeoPt) => boolean, depth = 0): boolean {
+function someCoord(g: unknown, f: (a: GeoPt) => boolean, depth = 0): boolean {   // 図形の座標のうち、f が真になるものが 1 つでもあるか
   if (!g || typeof g !== 'object' || depth > GC_DEPTH) return false;
   const o = g as { type?: unknown; coordinates?: unknown; geometries?: unknown };
   if (o.type === 'GeometryCollection') return Array.isArray(o.geometries) && o.geometries.some(x => someCoord(x, f, depth + 1));
   const walk = (x: unknown, d: number): boolean => isPt(x) ? f(x) : Array.isArray(x) && d < 4 && x.some(y => walk(y, d + 1));
   return walk(o.coordinates, 0);
 }
-function mapCoords(g: Geom | null, f: (a: GeoPt) => GeoPt | null, depth = 0): Geom | null {
+function mapCoords(g: Geom | null, f: (a: GeoPt) => GeoPt | null, depth = 0): Geom | null {   // 図形の座標を 1 つずつ f に通した写しを返す (f が null を返した座標は落とす)
   if (!g || typeof g !== 'object' || depth > GC_DEPTH) return g;
   const o = g as unknown as { type?: unknown; coordinates?: unknown; geometries?: unknown };
   if (o.type === 'GeometryCollection') return Array.isArray(o.geometries) ? { ...(g as object), geometries: o.geometries.map(x => mapCoords(x as Geom, f, depth + 1)) } as unknown as Geom : g;
@@ -186,10 +186,10 @@ export function baseButtons(pick: (k: keyof typeof TILES) => void): HTMLButtonEl
     return b;
   });
 }
-export function leafletCredit(map: L.Map) {
+export function leafletCredit(map: L.Map) {   // 地図の左下に Leaflet の名前とリンクを出す
   L.control.attribution({ position: 'bottomleft', prefix: '<a href="https://leafletjs.com" target="_blank" rel="noopener noreferrer">Leaflet</a>' }).addTo(map);
 }
-export function ensureLeafletCss() {
+export function ensureLeafletCss() {   // Leaflet の CSS をページに 1 度だけ入れる
   if (!document.getElementById('qd-leaflet-css')) {
     const st = document.createElement('style');
     st.id = 'qd-leaflet-css';

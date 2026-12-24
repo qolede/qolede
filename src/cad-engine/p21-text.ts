@@ -132,7 +132,7 @@ export function p21ParamList(s: string, sxfQuoting = false): string[] {
   if (current.trim() !== '') result.push(current.trim());
   return result;
 }
-export function p21RefList(s: string): number[] {
+export function p21RefList(s: string): number[] {   // 「(#1,#2,…)」を番号の並びにする
   s = s.trim();
   if (s.startsWith("(")) s = s.slice(1, -1);
   return s.split(",").map(p => parseInt(p.trim().replace(/^#/, ''))).filter(p => !Number.isNaN(p));
@@ -143,7 +143,7 @@ export function p21RefList(s: string): number[] {
 // 末尾まで読み直して、100 KB で 0.6 秒、1 MB で約 60 秒かかった。同じ形を、先頭から 16 個までの「#」の位置だけで試す
 // (1 回の試しは末尾から最後の「)」まで戻るだけなので、長さに比例する)。返す値は前の exec と同じ形
 const SXF_FEATURE_AT = /#\s*(\d+)\s*=\s*(\w+)\s*\((.*)\)/sy;
-export function sxfFeatureMatch(s: string): RegExpExecArray | null {
+export function sxfFeatureMatch(s: string): RegExpExecArray | null {   // 文字の中から SXF のフィーチャの始まりを探す (# を 16 個まで見る)
   for (let at = s.indexOf('#'), n = 0; at >= 0 && n < 16; at = s.indexOf('#', at + 1), n++) {
     SXF_FEATURE_AT.lastIndex = at;
     const m = SXF_FEATURE_AT.exec(s);
@@ -273,7 +273,7 @@ export function sxfCut(text: string, mode: 3, h: SxfCutHandlers): { k: KernelsEx
  * 部品は放さずに返す (sxf_feat_convert で図面の並びにしてから sxf_feat_free・sxf_cut_free で放す。sxf-sfc.ts の sxfFeatDoc)
  */
 export function sxfCut(text: string, mode: 6 | 7, h: SxfCutHandlers): { k: KernelsExports; names: string[] };
-export function sxfCut(text: string, mode: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7, h: SxfCutHandlers): { k: KernelsExports; names: string[] } | void {
+export function sxfCut(text: string, mode: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7, h: SxfCutHandlers): { k: KernelsExports; names: string[] } | void {   // SXF の文字を部品に置いて切り分け、見つけたものを h に渡す (mode の意味は上の説明)
   const k = openKernels();   // 文字ごと置くので専用の部品 (使い終われば捨てる)
   if (mode === 3) k.sxf_store_clear();
   // UTF-8 にして置く (ほとんど ASCII なので文字の数 + 少しで取り、入りきらなければ広げて続ける)
