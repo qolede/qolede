@@ -152,6 +152,6 @@ export function metaScan(names: string[], skimChars: number) {
       (JSON.parse(new TextDecoder().decode(takeResult(k))) as [string, string][]).forEach(([key, jpName], i) => { out[key] = { order: i + 1, jpName }; });
       return out;
     },
-    end() { k.scan_end(id); },
+    end() { k.scan_end(id); },   // 部品の中の物を放す
   };
 }

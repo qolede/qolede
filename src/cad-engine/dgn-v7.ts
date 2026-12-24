@@ -189,24 +189,24 @@ export abstract class DgnReplay {
   abstract extra(op: number, dead: boolean): void;
   /** 区切りの始まりと終わり (V7 の共有セルの上限・V8 のモデル) */
   onBegin(_f: DgnFrame): void { /* 継いだ側 */ }
-  onEnd(_f: DgnFrame): void { /* 継いだ側 */ }
-  onFail(_f: DgnFrame): void { /* 継いだ側 */ }
+  onEnd(_f: DgnFrame): void { /* 継いだ側 */ }   // 組の終わりに呼ぶ
+  onFail(_f: DgnFrame): void { /* 継いだ側 */ }   // 組を読めなかったときに呼ぶ
 
-  n() { return this.t[this.i++]; }
-  bytes(): Uint8Array { const o = this.n(), l = this.n(); return l < 0 ? new Uint8Array(0) : this.pool.subarray(o, o + l); }
-  pts(): Xy[] { const n = this.n(), out: Xy[] = new Array(n); for (let k = 0; k < n; k++) out[k] = [this.t[this.i + 2 * k], this.t[this.i + 2 * k + 1]]; this.i += 2 * n; return out; }
-  skipPts() { const n = this.n(); this.i += 2 * n; }
-  p4(): EntityProperties | null { const a = this.n(), b = this.n(), c = this.n(), d = this.n(); return this.dead() ? null : this.props(a, b, c, d); }
+  n() { return this.t[this.i++]; }   // 次の数を 1 つ取り出す
+  bytes(): Uint8Array { const o = this.n(), l = this.n(); return l < 0 ? new Uint8Array(0) : this.pool.subarray(o, o + l); }   // 次のバイト列を取り出す (長さが負なら空)
+  pts(): Xy[] { const n = this.n(), out: Xy[] = new Array(n); for (let k = 0; k < n; k++) out[k] = [this.t[this.i + 2 * k], this.t[this.i + 2 * k + 1]]; this.i += 2 * n; return out; }   // 次の点の並びを取り出す
+  skipPts() { const n = this.n(); this.i += 2 * n; }   // 点の並びを読み飛ばす
+  p4(): EntityProperties | null { const a = this.n(), b = this.n(), c = this.n(), d = this.n(); return this.dead() ? null : this.props(a, b, c, d); }   // 次の 4 つの数から属性を作る (捨てる組の中なら null)
   /** 4 つの数を読むだけ (属性は後で求める) */
   raw4(): [number, number, number, number] { return [this.n(), this.n(), this.n(), this.n()]; }
-  geom(): CadEllipseGeom { const c: Xy = [this.n(), this.n()]; return { c, ux: this.n(), uy: this.n(), vx: this.n(), vy: this.n(), start: this.n(), sweep: this.n() }; }
-  dead() { const f = this.frames[this.frames.length - 1]; return !!f && f.dead; }
-  poly(pts: Xy[], closed: boolean, props: EntityProperties) {
+  geom(): CadEllipseGeom { const c: Xy = [this.n(), this.n()]; return { c, ux: this.n(), uy: this.n(), vx: this.n(), vy: this.n(), start: this.n(), sweep: this.n() }; }   // 次の数からだ円の形を取り出す
+  dead() { const f = this.frames[this.frames.length - 1]; return !!f && f.dead; }   // 今の組を捨てているか
+  poly(pts: Xy[], closed: boolean, props: EntityProperties) {   // 点の並びを折れ線にして足す (2 点以上のとき)
     const c = pts.filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]));
     if (c.length >= 2) this.out.push(new CadPolyline(c.map(p => new CadPolyline.Vertex(new Point2D(p[0], p[1]))), closed, props));
   }
 
-  run(t: Float64Array, pool: Uint8Array) {
+  run(t: Float64Array, pool: Uint8Array) {   // 部品の読んだ記録 t をたどり、図形を作る
     this.t = t; this.pool = pool; this.i = 0;
     let h7: { p: [number, number, number, number]; loop: Point2D[] } | null = null;
     while (this.i < t.length) {
@@ -310,7 +310,7 @@ export class DgnV7Reader extends DgnReplay {
   propsCache = new Map<number, EntityProperties>();
   info: number[] = [];
 
-  static parse(buffer: ArrayBuffer) { return new DgnV7Reader().read(new Uint8Array(buffer)); }
+  static parse(buffer: ArrayBuffer) { return new DgnV7Reader().read(new Uint8Array(buffer)); }   // DGN V7 を読んで図面にする
 
   // 部品に記録を読ませ、手順を図形にし、最後に図面 (CadDocument) にして返す
   read(b: Uint8Array) {
@@ -345,9 +345,9 @@ export class DgnV7Reader extends DgnReplay {
     return doc;
   }
 
-  static levelName(lv: number) { return 'Lv' + String(lv).padStart(2, '0'); }
+  static levelName(lv: number) { return 'Lv' + String(lv).padStart(2, '0'); }   // レイヤの名前 (Lv と 2 桁の番号)
 
-  props(level: number, color: number, style: number, weight: number) {
+  props(level: number, color: number, style: number, weight: number) {   // レイヤ・色・線種・太さから属性を作る (同じ組み合わせは使い回す)
     const key = (level << 16) | (color << 8) | (weight << 3) | style;
     let p = this.propsCache.get(key);
     if (!p) {
@@ -358,12 +358,12 @@ export class DgnV7Reader extends DgnReplay {
     }
     return p;
   }
-  decode(raw: Uint8Array) { return DgnV7Reader.decodeText(raw); }
-  textDeg(rot: number) { return rot; }
+  decode(raw: Uint8Array) { return DgnV7Reader.decodeText(raw); }   // 文字のバイト列を字にする
+  textDeg(rot: number) { return rot; }   // 文字の角度 (V7 は度のまま)
   frameLabel(_kind: number, a: number, b: number) { return 'DGN 型 ' + a + ' (' + b + ')'; }
   // 【追加 0.760】共有セルの配置を数えきれないほど並べた細工で、図形が際限なく増えた (DGN V8 は CAD_EXPAND_DOC_ENTITIES で止めている)。V7 も同じ上限にする
   override onBegin(f: { kind: number; dead: boolean }) { if (f.kind === 2 && !(this.out.length <= CAD_EXPAND_DOC_ENTITIES)) f.dead = true; }
-  extra(op: number, dead: boolean) {
+  extra(op: number, dead: boolean) {   // V7 だけの記録 (色の表など) を読む
     if (op === DGN_OP.COLORS) {
       const c: Xy3[] = new Array(256);
       for (let k = 0; k < 256; k++) c[k] = [this.t[this.i + 3 * k], this.t[this.i + 3 * k + 1], this.t[this.i + 3 * k + 2]];
@@ -372,7 +372,7 @@ export class DgnV7Reader extends DgnReplay {
     } else if (op === DGN_OP.INFO7) { this.info = [this.n(), this.n(), this.n(), this.n(), this.n()]; }
     else throw new Error('DGN V7 の手順が分かりません: ' + op);
   }
-  extraSkip(op: number) { this.i += op === DGN_OP.COLORS ? 768 : op === DGN_OP.INFO7 ? 5 : 0; }
+  extraSkip(op: number) { this.i += op === DGN_OP.COLORS ? 768 : op === DGN_OP.INFO7 ? 5 : 0; }   // V7 だけの記録を読み飛ばす
 
   /** 文字。ff fd で始まれば 16 ビット (UTF-16LE)、ほかは日本語の DGN の習慣で cp932 */
   static decodeText(raw: Uint8Array) {

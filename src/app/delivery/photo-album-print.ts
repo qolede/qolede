@@ -35,7 +35,7 @@ interface AlbumRefs { refs: AlbumRef[]; byNo: Map<number, string[]>; idx: Map<st
 
 // esc は HTML に入れる文字の & < > " ' を置き換える。field は XML の欄 tag の値 (空白だけなら次を探し、無ければ '')
 const esc = (s: unknown) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
-const field = (fd: FileRec, tag: string) => { for (const [k, v] of fd.fields || []) if (k === tag && String(v || '').trim()) return String(v).trim(); return ''; };
+const field = (fd: FileRec, tag: string) => { for (const [k, v] of fd.fields || []) if (k === tag && String(v || '').trim()) return String(v).trim(); return ''; };   // 管理ファイルの項目 tag の値 (無ければ空)
 
 export const PhotoAlbum = {
   active: false,      // 印刷パネルが台帳の設定を出している
@@ -59,7 +59,7 @@ export const PhotoAlbum = {
   all(): AlbumItem[] {
     return AuthList.targets().filter(t => t.sec < 2).map(t => ({ idx: t.idx, fd: t.fd, path: t.path, heads: t.heads, date: field(t.fd, '撮影年月日') }));
   },
-  hasTargets() { return AuthList.hasTargets() && AppState.files.some(fd => !!fd && fd.type !== 'folder' && !!fd.file && AuthList.PHOTO_RE.test(String(fd.file.customPath || fd.name)) && !AuthList.REF_RE.test(String(fd.file.customPath || fd.name))); },
+  hasTargets() { return AuthList.hasTargets() && AppState.files.some(fd => !!fd && fd.type !== 'folder' && !!fd.file && AuthList.PHOTO_RE.test(String(fd.file.customPath || fd.name)) && !AuthList.REF_RE.test(String(fd.file.customPath || fd.name))); },   // 写真台帳にできる写真があるか
   /** 【追加 0.3472】選んだ写真 (成果品が変わっていたら読み直す) */
   pickSet(): Set<string> {
     if (PhotoAlbum.picksFiles !== AppState.files) {
@@ -72,7 +72,7 @@ export const PhotoAlbum = {
     }
     return PhotoAlbum.picks;
   },
-  savePicks() {
+  savePicks() {   // 選んだ写真を保存する
     if (!PhotoAlbum.pickKey) return;
     try {
       if (PhotoAlbum.picks.size) localStorage.setItem(PhotoAlbum.pickKey, JSON.stringify(Array.from(PhotoAlbum.picks)));
@@ -101,7 +101,7 @@ export const PhotoAlbum = {
     }
     return { kind: 'all', label: '全部の写真', items: all };
   },
-  sorted(items: AlbumItem[], sort: string) {
+  sorted(items: AlbumItem[], sort: string) {   // 写真を選んだ順 (分類・撮影日など) に並べる
     if (sort === 'class') return items;
     const cmp = new Intl.Collator('ja', { numeric: true }).compare;   // 【変更 0.4541】localeCompare に言語と numeric を渡すと呼ぶたびに照合の表を作り直す (同じ並び)
     // 撮影日を年月日の数 (YYYYMMDD) にする。日付が読めない写真は最後
@@ -171,7 +171,7 @@ export const PhotoAlbum = {
     }
     return { lines, edited: false };
   },
-  coverValues(): AlbumCover {
+  coverValues(): AlbumCover {   // 表紙の値 (工事名など。書き換えたものを先に)
     const info = (AppState as any).projectInfo || {};
     if (PhotoAlbum.coverFiles !== AppState.files) { PhotoAlbum.coverFiles = AppState.files; PhotoAlbum.cover = {}; }
     const o = PhotoAlbum.cover;
@@ -191,7 +191,7 @@ export const PhotoAlbum = {
     return '<div class="pr-album-entry"><button type="button" class="pr-btn" id="pr-album">工事写真台帳…</button>' +
       '<span class="set-note">写真を表紙付きの台帳 (A4・A3) にして印刷します</span></div>';   // 【変更 0.3443】A3 も
   },
-  bindEntry(pop: HTMLElement) {
+  bindEntry(pop: HTMLElement) {   // 印刷の欄の「写真台帳」ボタンを用意する
     const b = pop.querySelector('#pr-album');
     if (b) b.addEventListener('click', () => { PhotoAlbum.active = true; PhotoAlbum.checks = []; PhotoAlbum.part = 0; PrintUi.open(); });
   },
@@ -276,7 +276,7 @@ export const PhotoAlbum = {
     const parts = [p.albumCover ? '表紙 1' : '', '写真 ' + photoPages, L.refPages ? '巻末の参考図 ' + L.refPages : ''].filter(Boolean);
     return '対象: ' + L.sc.label + ' / 写真 ' + n + ' 枚 / ' + ALBUM_PAPERS[L.paper as keyof typeof ALBUM_PAPERS].label + '・' + L.per + ' 枚ずつ / ' + (parts.length > 1 ? parts.join('+') + ' = 計 ' : '計 ') + L.total + ' ページ';
   },
-  pickLabel(): string {
+  pickLabel(): string {   // 「選んだ写真だけ」の字 (枚数つき)
     const ps = PhotoAlbum.pickSet();
     return '選んだ写真だけ (' + PhotoAlbum.all().filter(t => ps.has(t.path)).length + ' 枚)';
   },
@@ -334,7 +334,7 @@ export const PhotoAlbum = {
     const go = pop.querySelector('#pr-go') as HTMLButtonElement | null;
     if (go) go.disabled = !L.items.length;
   },
-  syncGroups(pop: HTMLElement) {
+  syncGroups(pop: HTMLElement) {   // 分類ごとの印を、選んだ写真に合わせる
     const groups = albumGroups(PhotoAlbum.all()), ps = PhotoAlbum.picks;
     pop.querySelectorAll<HTMLInputElement>('input[data-pick-group]').forEach(x => {
       const g = groups[+(x.dataset.pickGroup || 0)];
@@ -410,7 +410,7 @@ export const PhotoAlbum = {
     const back = pop.querySelector('#pr-album-back');
     if (back) back.addEventListener('click', () => { PhotoAlbum.stop(); PhotoAlbum.active = false; PrintUi.open(); });
   },
-  otherImages() {
+  otherImages() {   // 写真のフォルダーの、JPEG でない画像の数
     let n = 0;
     for (const fd of AppState.files) {
       if (!fd || fd.type === 'folder' || !fd.file) continue;
@@ -419,7 +419,7 @@ export const PhotoAlbum = {
     }
     return n;
   },
-  busyText(t: string) {
+  busyText(t: string) {   // 作っている途中の知らせを出す・消す
     const b = PrintUi.pop && PrintUi.pop.querySelector('#pr-album-busy') as HTMLElement | null;
     if (!b) return;
     b.hidden = !t;
@@ -522,7 +522,7 @@ export const PhotoAlbum = {
     pg.appendChild(htmlEl('div', 'pa-foot', no + ' / ' + total));
     return pg;
   },
-  coverPage(pg: HTMLElement, cv: AlbumCover, count: string) {
+  coverPage(pg: HTMLElement, cv: AlbumCover, count: string) {   // 表紙のページを作る
     const box = htmlEl('div', 'pa-cover');
     box.appendChild(htmlEl('h1', '', '工事写真台帳'));
     const tb = htmlEl('table', 'pa-cover-tbl');
@@ -557,7 +557,7 @@ export const PhotoAlbum = {
     box.appendChild(tb);
     pg.appendChild(box);
   },
-  refPath(r: AlbumRef, fi: number) {
+  refPath(r: AlbumRef, fi: number) {   // 参考図の道筋 (成果品に無ければその旨)
     const fd = fi >= 0 ? AppState.files[fi] : null;
     return fd ? String((fd.file && fd.file.customPath) || fd.name).replace(/^[^/]*\//, '') : r.name + ' (成果品にありません)';
   },

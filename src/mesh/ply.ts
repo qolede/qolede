@@ -18,7 +18,7 @@ const TYPES: Record<string, [number, string]> = {
   int: [4, 'getInt32'], int32: [4, 'getInt32'], uint: [4, 'getUint32'], uint32: [4, 'getUint32'],
   float: [4, 'getFloat32'], float32: [4, 'getFloat32'], double: [8, 'getFloat64'], float64: [8, 'getFloat64'],
 };
-const isFloat = (t: string) => t === 'float' || t === 'float32' || t === 'double' || t === 'float64';
+const isFloat = (t: string) => t === 'float' || t === 'float32' || t === 'double' || t === 'float64';   // 小数の型か
 
 /** 見出しを読む。PLY でなければ null */
 export function plyHeader(bytes: Uint8Array): { format: string; elems: PlyElem[]; bodyAt: number } | null {
@@ -46,7 +46,7 @@ export function sniffPly(bytes: Uint8Array): boolean { return plyHeader(bytes) !
 
 // 【追加 0.9801】部品に渡す型の番号 (1 i8・2 u8・3 i16・4 u16・5 i32・6 u32・7 f32・8 f64、知らない型は 0)
 const TYPE_CODE: Record<string, number> = { getInt8: 1, getUint8: 2, getInt16: 3, getUint16: 4, getInt32: 5, getUint32: 6, getFloat32: 7, getFloat64: 8 };
-const typeCode = (t: string) => (Object.hasOwn(TYPES, t) ? TYPE_CODE[TYPES[t]![1]] ?? 0 : 0);
+const typeCode = (t: string) => (Object.hasOwn(TYPES, t) ? TYPE_CODE[TYPES[t]![1]] ?? 0 : 0);   // 型の番号 (知らない型は 0)
 
 // PLY を読んで MeshResult にする。見出しから要素と欄の役目の表を作り、本体の読みは部品 (rust/kernels の ply.rs) に任せる
 export async function readPly(bytes: Uint8Array, onProgress?: Progress): Promise<MeshResult> {

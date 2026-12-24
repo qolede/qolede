@@ -13,7 +13,7 @@ import { keepOwnKeys } from '../../common/html';   // 【追加 0.2281】Enter�
 export const FormatSummary = {
   gen: 0,
   counts: { mis: 0, fail: 0, done: 0, total: 0 },
-  idle() {
+  idle() {   // 手の空くのを待つ (0.2 秒まで)
     return new Promise<void>((res) => {
       if ((window as Partial<Window>).requestIdleCallback) requestIdleCallback(() => res(), { timeout: 200 });
       else setTimeout(res, 0);
@@ -55,7 +55,7 @@ export const FormatSummary = {
     }
     FormatSummary.update();
   },
-  update() {
+  update() {   // 形式の集計のボタンを書き直す
     const b = document.getElementById('sb-formats');
     if (!b) return;
     const c = FormatSummary.counts;
@@ -67,13 +67,13 @@ export const FormatSummary = {
     b.title = '全ファイルの先頭だけを軽く調べ、拡張子と中身が違うもの・形式を判定できないものを数えたもの。' +
       '押すと、そのファイルの一覧を開きます';
   },
-  init(open: () => void) {
+  init(open: () => void) {   // 形式の集計のボタンを用意する
     const b = document.getElementById('sb-formats');
     if (!b) return;
     b.addEventListener('click', open);
     keepOwnKeys(b);
   },
-  reset() {
+  reset() {   // 別の成果品を開くとき、集計を消す
     FormatSummary.gen++;
     FormatSummary.counts = { mis: 0, fail: 0, done: 0, total: 0 };
     FormatSummary.update();

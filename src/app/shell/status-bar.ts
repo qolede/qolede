@@ -77,12 +77,12 @@ export const StatusBar = {
     mp4: '動画 (MP4)', m4v: '動画 (M4V)', mov: '動画 (MOV)', webm: '動画 (WebM)', ogv: '動画 (Ogg)', mkv: '動画 (MKV)', '3gp': '動画 (3GP)', avi: '動画 (AVI)', wmv: '動画 (WMV)', asf: '動画 (ASF)', mpg: '動画 (MPEG)', mpeg: '動画 (MPEG)', mts: '動画 (AVCHD)', m2ts: '動画 (AVCHD)',   // 【追加 0.525】
     wav: '音声 (WAVE)', wave: '音声 (WAVE)', mp3: '音声 (MP3)', m4a: '音声 (AAC・m4a)', aac: '音声 (AAC)', flac: '音声 (FLAC)', ogg: '音声 (Ogg)', oga: '音声 (Ogg)', opus: '音声 (Opus)', weba: '音声 (WebM)'   // 【追加 0.740】
   } as Record<string, string>,
-  update() {
+  update() {   // 下の状態表示を今のファイルに合わせる
     const f = AppState.files[AppState.currentIndex];
     StatusBar._count(f);
     StatusBar._detail(f);
   },
-  _label(id: string) {
+  _label(id: string) {   // ツリーの行の字 (無ければ null)
     const n = TreeView.nodeAt ? TreeView.nodeAt(id) : null;
     return n?.text ? n.text : null;
   },

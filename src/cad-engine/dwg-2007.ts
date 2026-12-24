@@ -65,7 +65,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   //   移した (並べ替えと展開の芯は 0.6341 から dwg.rs)。0.11401 までの写しは tests/unit/ref/dwg-2007-pages-ts.ts
   /** 【追加 0.11411】ファイルを 1 回だけ置いた部品 (ファイルの頭・システムのページ・データの区画の読みに使い、読み終えたら放す) */
   declare r7: { k: KernelsExports; ptr: number; len: number } | null;
-  r7k() {
+  r7k() {   // R2007 のファイルを載せた部品 (初めて使うときに起こす)
     if (!this.r7) {
       const k = openKernels(), len = this.data.length, ptr = k.alloc8(len) >>> 0;
       new Uint8Array(k.memory.buffer, ptr, len).set(this.data);

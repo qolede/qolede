@@ -31,7 +31,7 @@ export class LoopPath {
     this.fallback = fallback;
     this.path = typeof Path2D === 'function' ? new Path2D() : null;
   }
-  moveTo(x: number, y: number) {
+  moveTo(x: number, y: number) {   // (x, y) から新しい線を始める
     if (!this.path) { this.fallback?.moveTo(x, y); return; }
     this.flush();
     this.sub = new Path2D();
@@ -39,15 +39,15 @@ export class LoopPath {
     this.sx = x; this.sy = y;
     this.closed = false;
   }
-  lineTo(x: number, y: number) {
+  lineTo(x: number, y: number) {   // (x, y) まで直線を引く
     if (!this.path) { this.fallback?.lineTo(x, y); return; }
     this.open().lineTo(x, y);
   }
-  bezierCurveTo(x1: number, y1: number, x2: number, y2: number, x: number, y: number) {
+  bezierCurveTo(x1: number, y1: number, x2: number, y2: number, x: number, y: number) {   // 3 次の曲線を引く
     if (!this.path) { this.fallback?.bezierCurveTo(x1, y1, x2, y2, x, y); return; }
     this.open().bezierCurveTo(x1, y1, x2, y2, x, y);
   }
-  closePath() {
+  closePath() {   // 線を閉じる
     if (!this.path) { this.fallback?.closePath(); return; }
     if (!this.sub) return;   // 何も無い所の closePath は何もしない (canvas と同じ)
     this.sub.closePath();
@@ -76,7 +76,7 @@ export class LoopPath {
     if (this.closed) { s.moveTo(this.sx, this.sy); this.closed = false; }
     return s;
   }
-  private flush() {
+  private flush() {   // 作りかけの線を道筋にまとめる
     if (this.sub && this.path) this.path.addPath(this.sub);
     this.sub = null;
   }

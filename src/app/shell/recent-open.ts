@@ -33,8 +33,8 @@ export function recentDay(time: number): string {
 export const RecentOpen = {
   pending: null as any,     // これから組み立てる成果品の扱い口 (無ければ null)
   opener: null as null | ((e: RecentEntry) => Promise<void>),   // 行を押したときの開き方 (shell/start が入れる)
-  supported(): boolean { return recentSupported(); },
-  enabled(): boolean { return RecentOpen.supported() && RecentPref.current; },
+  supported(): boolean { return recentSupported(); },   // 最近開いたフォルダーを覚えられるブラウザーか
+  enabled(): boolean { return RecentOpen.supported() && RecentPref.current; },   // 覚える設定になっているか
   /** 組み立てを始める直前に呼ぶ。扱い口が無い経路 (古い作りの選択・試験の入口) は null を渡す */
   expect(handle: any) {
     // 【変更 0.939】ここで例外が出ても、後に続く組み立て (startBuild) を止めない (R-04)
@@ -49,7 +49,7 @@ export const RecentOpen = {
     try { await RecentStore.add(h, String(pi.name || '')); } catch (e) { console.warn('履歴を残せませんでした', e); }
     void RecentOpen.render();
   },
-  async clear() {
+  async clear() {   // 覚えたものをすべて消す
     await RecentStore.clear();
     void RecentOpen.render();
   },
@@ -149,7 +149,7 @@ export const RecentOpen = {
     li.append(open, x);
     return li;
   },
-  init() {
+  init() {   // 最近開いたものの欄を用意する
     RecentPref.init();
     RecentPref.onOff = () => { void RecentOpen.clear(); };
     const box = document.getElementById('qd-recent');

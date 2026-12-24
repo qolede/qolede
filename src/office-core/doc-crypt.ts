@@ -83,7 +83,7 @@ export function decryptDocCfb(cfb: Cfb, wd: Uint8Array, password: string | undef
   const plainData = data ? rc4Blocks(data, keyFor, 0) : null;
   return {
     ...cfb,
-    stream(n: string) {
+    stream(n: string) {   // 流れ n (解いたものがあればそれ)
       const k = n.toLowerCase();
       if (k === 'worddocument') return plainWd;
       if (k === tname.toLowerCase()) return plainTable;

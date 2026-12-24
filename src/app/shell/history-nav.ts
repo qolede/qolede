@@ -139,7 +139,7 @@ function turnTarget(): HTMLElement | null {
   return shown('view-text') || shown('view-md') || shown('view-office');
 }
 export const ViewCmd = {
-  fit(mode: string) {
+  fit(mode: string) {   // 今の表示を枠に合わせる
     if (geoMap()) { GeoOverlay.fit(true); return; }
     if (PdfPane.session) { PdfPane.fit(mode); return; }
     const kind = currentViewKind();
@@ -150,7 +150,7 @@ export const ViewCmd = {
     else if (kind === 'points') (GridView.host ? GridView : PointView).fit();        // 【追加 0.503】
     else if (kind === 'ebook') EpubView.fit();   // 【追加 0.1140】文字の大きさを元に
   },
-  zoom(factor: number) {
+  zoom(factor: number) {   // 今の表示を factor 倍に拡大する
     const gm = geoMap();
     if (gm) { if (factor > 1) gm.zoomIn(); else if (factor < 1) gm.zoomOut(); return; }
     if (PdfPane.session) { PdfPane.zoom(factor); return; }

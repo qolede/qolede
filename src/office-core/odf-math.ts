@@ -103,7 +103,7 @@ export async function embeddedImage(obj: Element, z: OfficeZip | null, w: number
 export function mathDoc(format: string, m: MNode, info: DocProps, destroy: () => void) {
   return {
     kind: 'word', format, info, pages: 0, stats: { formulas: 1 }, destroy,
-    async render(host: HTMLElement) {
+    async render(host: HTMLElement) {   // 数式のページを描く
       const pg = htmlEl('section', 'ofd-page');
       pg.style.cssText = 'padding:40px 48px;box-sizing:border-box;width:794px;min-height:200px;background:#fff;font-size:24px;color:#000';
       const root = mathDom(m.tag === 'math' ? m : { tag: 'math', attrs: [], kids: [m] });

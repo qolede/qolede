@@ -560,7 +560,7 @@ export class DocxDoc {
     if (/^major/.test(t)) return /EastAsia/.test(t) ? f.majorEa : f.majorLatin;
     return /EastAsia/.test(t) ? f.minorEa : f.minorLatin;
   }
-  fontsOf(R: WRPr) {
+  fontsOf(R: WRPr) {   // 文字の [欧文, 和文] の書体
     const a = (R.fAT ? this.themeFont(R.fAT) : null) || R.fA || R.fH || (R.fHT ? this.themeFont(R.fHT) : null);
     const e = (R.fET ? this.themeFont(R.fET) : null) || R.fE;
     return [a, e];

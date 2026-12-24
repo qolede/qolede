@@ -41,7 +41,7 @@ const Runner = {
   seq: 0,
   waits: new Map<number, (m: Msg) => void>(),
   idle: 0 as ReturnType<typeof setTimeout> | 0,
-  stop() {
+  stop() {   // Worker を止める
     const w = Runner.worker;
     Runner.worker = null;
     if (w) w.terminate();
@@ -50,7 +50,7 @@ const Runner = {
     Runner.waits.clear();
     for (const [id, f] of ws) f({ id, type: 'error', kind: 'abort', message: '中止しました' });
   },
-  start(): Worker | null {
+  start(): Worker | null {   // Worker を起こす (使えなければ null)
     if (Runner.worker || Runner.broken) return Runner.worker;
     try {
       if (typeof Worker === 'undefined') throw new Error('Worker が無い');
@@ -72,7 +72,7 @@ const Runner = {
   },
 };
 
-const abortError = () => { const x = new Error('中止しました'); x.name = 'AbortError'; return x; };
+const abortError = () => { const x = new Error('中止しました'); x.name = 'AbortError'; return x; };   // 中止の誤りを作る
 
 /** Worker に頼んで答えを待つ。Worker を起こせなければ null。onProgress が false を返したら Worker ごと止める (中止で返る) */
 async function ask(w: Worker, payload: Record<string, unknown>, onProgress?: (f: number) => boolean): Promise<Msg> {

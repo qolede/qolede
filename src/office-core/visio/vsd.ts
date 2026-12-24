@@ -26,8 +26,8 @@ interface Raw {
   pages: [number, string, boolean, number | null, Cells, Secs, number[]][];
   notes: string[]; cut: boolean;
 }
-const cellsOf = (c: Cells) => new Map(c);
-const secsOf = (s: Secs) => new Map(s.map(([k, n, ix, cells, rows]): [string, VSection] =>
+const cellsOf = (c: Cells) => new Map(c);   // セルの組を表にする
+const secsOf = (s: Secs) => new Map(s.map(([k, n, ix, cells, rows]): [string, VSection] =>   // 節の並びを表にする
   [k, { n, ix, del: false, cells: cellsOf(cells), rows: new Map(rows.map(([rk, t, rc]): [string, VRow] => [rk, { t, del: false, cells: cellsOf(rc) }])) }]));
 
 /** VisioDocument ストリームを読む */

@@ -16,13 +16,13 @@ export class DiffArgs {
   private pool: string[] = [];
   private poolLen = 0;
   readonly shape: number[] = [];
-  num(v: number): this { this.shape.push(v); return this; }
-  str(v: string | null): this {
+  num(v: number): this { this.shape.push(v); return this; }   // 数を足す
+  str(v: string | null): this {   // 文字を足す (null なら -1)
     if (v === null) { this.shape.push(-1); return this; }
     this.pool.push(v); this.poolLen += v.length; this.shape.push(v.length);
     return this;
   }
-  list(a: string[]): this { this.num(a.length); for (const x of a) this.str(x); return this; }
+  list(a: string[]): this { this.num(a.length); for (const x of a) this.str(x); return this; }   // 文字の並びを、数を先に付けて足す
   /** 部品の fn を呼び、返った (位置, 長さ) の並びと文を read に渡す */
   call<T>(fn: (k: KernelsExports, pool: number, poolLen: number, shape: number, shapeLen: number) => number | void, read: (r: number | void, f: Float64Array, text: (p: number, n: number) => string) => T): T {
     const u = new Uint16Array(this.poolLen);

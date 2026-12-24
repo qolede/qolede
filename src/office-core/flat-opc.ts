@@ -31,7 +31,7 @@ export function flatOpcKind(head: string): 'docx' | 'pptx' | 'xlsx' | null {
 /** 取り出した部品 (名前は先頭の / を外したもの) */
 export interface FlatPart { name: string; type: string; data: Uint8Array }
 
-const attrOf = (tag: string, name: string) => {
+const attrOf = (tag: string, name: string) => {   // タグの字から属性の値を取り出す
   const m = new RegExp('\\s(?:[\\w.-]+:)?' + name + '="([^"]*)"').exec(tag);
   return m ? m[1].replaceAll('&quot;', '"').replaceAll('&apos;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&') : '';
 };

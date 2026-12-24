@@ -32,14 +32,14 @@ export interface RarOut { index: number; data: Uint8Array; why: number }
 const EBADF = 8;
 function wasiStubs(get: () => WebAssembly.Memory) {   // 部品に渡す WASI の関数の代わり (get は部品のメモリーを返す)
   return {
-    environ_sizes_get(cnt: number, size: number) { const d = new DataView(get().buffer); d.setUint32(cnt, 0, true); d.setUint32(size, 0, true); return 0; },
-    environ_get() { return 0; },
-    fd_close() { return EBADF; },
-    fd_prestat_get() { return EBADF; },
-    fd_prestat_dir_name() { return EBADF; },
-    fd_seek() { return EBADF; },
-    fd_write() { return EBADF; },
-    proc_exit(code: number) { throw new Error('RAR の部品が止まりました (' + code + ')'); },
+    environ_sizes_get(cnt: number, size: number) { const d = new DataView(get().buffer); d.setUint32(cnt, 0, true); d.setUint32(size, 0, true); return 0; },   // 環境変数は無い (0 個)
+    environ_get() { return 0; },   // 環境変数は無い
+    fd_close() { return EBADF; },   // ファイルは使わせない
+    fd_prestat_get() { return EBADF; },   // ファイルは使わせない
+    fd_prestat_dir_name() { return EBADF; },   // ファイルは使わせない
+    fd_seek() { return EBADF; },   // ファイルは使わせない
+    fd_write() { return EBADF; },   // ファイルは使わせない
+    proc_exit(code: number) { throw new Error('RAR の部品が止まりました (' + code + ')'); },   // 部品が終わろうとしたら誤りにする
   };
 }
 
@@ -73,7 +73,7 @@ function serial<T>(f: () => Promise<T>): Promise<T> {   // f を前の頼みご�
   queue = p.catch(e => ignored('前の書庫の失敗は、次の順番に持ち越さない (失敗は呼んだ側が受ける)', e));
   return p;
 }
-const errText = (m: RarMod) => {
+const errText = (m: RarMod) => {   // 部品の誤りの文 (120 字まで)
   const p = m.err_ptr() >>> 0;
   return new TextDecoder().decode(new Uint8Array(m.memory.buffer).slice(p, p + m.err_len())).slice(0, 120);
 };
@@ -89,7 +89,7 @@ async function load(m: RarMod, u8: Uint8Array): Promise<void> {   // 書庫の�
     throw new FormatError('RAR 書庫として読めませんでした (壊れているか、対応していない作りです' + (why ? '。' + why : '') + ')。');
   }
 }
-const trapped = (e: any): never => {
+const trapped = (e: any): never => {   // 部品の中で止まったときの誤りに直して投げる
   if (e instanceof UserError || e instanceof FormatError) throw e;
   modPromise = null;   // 部品の中で止まった。次は起こし直す
   throw new FormatError('RAR 書庫を展開できません (' + errorDetail(e, 120) + ')。');
@@ -104,7 +104,7 @@ export function isRar(h: Uint8Array): boolean {
   return false;
 }
 
-const hexBytes = (s: string) => { const u = new Uint8Array(s.length >> 1); for (let i = 0; i < u.length; i++) u[i] = parseInt(s.slice(i * 2, i * 2 + 2), 16); return u; };
+const hexBytes = (s: string) => { const u = new Uint8Array(s.length >> 1); for (let i = 0; i < u.length; i++) u[i] = parseInt(s.slice(i * 2, i * 2 + 2), 16); return u; };   // 16 進の字をバイト列にする
 
 /** 目次を読む */
 export function rarList(u8: Uint8Array): Promise<RarItem[]> {

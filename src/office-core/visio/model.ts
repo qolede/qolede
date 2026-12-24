@@ -97,7 +97,7 @@ class StrBuf { u = new Uint16Array(1 << 15); m = 0; }
 class NumBuf {
   f = new Float64Array(1 << 12); n = 0; sb: StrBuf;
   constructor(sb: StrBuf) { this.sb = sb; }
-  num(x: number) {
+  num(x: number) {   // 数を 1 つ書く (足りなければ広げる)
     if (this.n === this.f.length) { const g = new Float64Array(this.f.length * 2); g.set(this.f); this.f = g; }
     this.f[this.n++] = x;
   }
@@ -110,13 +110,13 @@ class NumBuf {
     sb.m = m + L;
     this.num(m); this.num(L);
   }
-  ostr(t: string | null | undefined) { if (typeof t === 'string') this.str(t); else { this.num(-1); this.num(0); } }
-  opt(v: number | null | undefined) { if (v === null || v === undefined) this.num(0); else { this.num(1); this.num(v); } }
+  ostr(t: string | null | undefined) { if (typeof t === 'string') this.str(t); else { this.num(-1); this.num(0); } }   // 文字を書く (無ければ -1 と 0)
+  opt(v: number | null | undefined) { if (v === null || v === undefined) this.num(0); else { this.num(1); this.num(v); } }   // 無いこともある数を書く (先に有無の 1・0)
   /** セルの数は後から書く (引く名前だけ詰める) */
   private cnt = 0;
-  cells(c: Map<string, string>) { const at = this.n; this.num(0); this.cnt = 0; c.forEach(this.cell); this.f[at] = this.cnt; }
+  cells(c: Map<string, string>) { const at = this.n; this.num(0); this.cnt = 0; c.forEach(this.cell); this.f[at] = this.cnt; }   // セルの組を、数を先に付けて書く
   private cell = (v: string, k: string) => { if (USED_CELLS.has(k)) { this.str(k); this.str(v); this.cnt++; } };
-  secs(m: Map<string, VSection>) { const at = this.n; this.num(0); let n = 0; for (const [k, x] of m) if (usedSec(k, x)) { this.sec(x, k); n++; } this.f[at] = n; }
+  secs(m: Map<string, VSection>) { const at = this.n; this.num(0); let n = 0; for (const [k, x] of m) if (usedSec(k, x)) { this.sec(x, k); n++; } this.f[at] = n; }   // 使う節だけを、数を先に付けて書く
   private sec = (x: VSection, k: string) => {
     this.str(k); this.str(x.n); this.str(x.ix); this.num(x.del ? 1 : 0); this.cells(x.cells);
     this.num(x.rows.size);

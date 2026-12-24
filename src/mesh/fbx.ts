@@ -19,7 +19,7 @@ export function sniffFbx(bytes: Uint8Array): boolean {   // 中身が FBX か (�
 
 type Op = ['e', string, string, string | null, string] | ['w', string, string | null] | ['t', number, string | null, number, [number, number] | null]
   | ['b', string, 0] | ['b', string, 1, string, string[], string | null, string | null, number | null, string] | ['m', string, number, number, number];
-const json = <T>(k: KernelsExports): T => JSON.parse(new TextDecoder().decode(takeResult(k))) as T;
+const json = <T>(k: KernelsExports): T => JSON.parse(new TextDecoder().decode(takeResult(k))) as T;   // 部品の答えの JSON
 
 // ------------------------------------------------------------------ 読み手
 export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise<MeshResult> {

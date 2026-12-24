@@ -57,7 +57,7 @@ export const DeliveryCompare = {
   openedByPointer: false,   // 【追加 0.1048】マウス・指で開いたか (閉じたときにボタンへ戻すかを決める)
   NOTE: '今開いている成果品 (こちら) と、選んだフォルダ (相手) を比べた結果です。訂正前と訂正後の成果品を比べて、何を直したかを確かめるときなどに使います。' +
     '道筋は、両方の INDEX_C.XML などのある根から下で比べます。中身の違う管理ファイルは、項目の違いも並べます (同じ名前の項目は、前から何番目かで組にします)。相手のフォルダは読むだけです。',
-  init() {
+  init() {   // 比べ合わせのボタンを用意する
     const b = document.getElementById('tb-compare');
     if (b) b.addEventListener('click', (e) => { DeliveryCompare.openedByPointer = e.detail > 0; void DeliveryCompare.pick(); });
   },
@@ -215,7 +215,7 @@ export const DeliveryCompare = {
     DeliveryCompare.el = el;
     return el;
   },
-  show(otherName: string) {
+  show(otherName: string) {   // 比べ合わせの欄を開く
     const el = DeliveryCompare.el || DeliveryCompare.build();
     DeliveryCompare.otherName = otherName;
     DeliveryCompare.rows = [];
@@ -237,7 +237,7 @@ export const DeliveryCompare = {
     if (b?.isConnected && !(byPointer && DeliveryCompare.openedByPointer)) b.focus();
     else if (b && document.activeElement && DeliveryCompare.el && DeliveryCompare.el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
   },
-  status(text: string) { const s = document.getElementById('compare-summary'); if (s) s.textContent = text; },
+  status(text: string) { const s = document.getElementById('compare-summary'); if (s) s.textContent = text; },   // まとめの字を書き直す
   ROWS_MAX: 2000,
   // 比べ合わせの表を書き直す (上限 ROWS_MAX 行まで)
   render() {
@@ -267,17 +267,17 @@ export const DeliveryCompare = {
     });
     if (rows.length > DeliveryCompare.ROWS_MAX) { const td = tb.insertRow().insertCell(); td.colSpan = 4; td.textContent = 'ほかに ' + (rows.length - DeliveryCompare.ROWS_MAX) + ' 件あります (CSV にはすべて出ます)'; }
   },
-  csvText(): string {
+  csvText(): string {   // 違いの一覧を CSV の字にする
     const q = csvCell;   // 【変更 0.1281】common/csv にまとめ、全角の ＝ ＋ － も防ぐ
     const lines = [['No.', '違い', 'ファイル', '相手のファイル', '詳しく'].map(q).join(',')];
     DeliveryCompare.rows.forEach((r, i) => lines.push([i + 1, r.kind, r.kind === '相手だけ' ? '' : r.path, r.other, r.detail.join(' / ')].map(q).join(',')));
     return '﻿' + lines.join('\r\n') + '\r\n';
   },
-  csv() {
+  csv() {   // 違いの一覧を CSV で保存する
     const blob = new Blob([DeliveryCompare.csvText()], { type: 'text/csv' });
     downloadBlob(blob, '納品の比べ合わせ.csv');   // 【変更 0.1249】共通の downloadBlob に
   },
-  reset() { DeliveryCompare.hide(); DeliveryCompare.rows = []; }
+  reset() { DeliveryCompare.hide(); DeliveryCompare.rows = []; }   // 別の成果品を開くとき、比べた結果を消す
 };
 
 // ---- 【追加 0.1046】PDF・Word・Excel の中身の違い (#9) ---------------------------------------------------

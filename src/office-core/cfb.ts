@@ -220,7 +220,7 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
       }
       return e && e.type === 2 ? readStream(e) : null;
     },
-    stream(n: string) {
+    stream(n: string) {   // 根の下の流れ n の中身 (無ければ null)
       const e = top.get(n.toLowerCase());
       return e && e.type === 2 ? readStream(e) : null;
     },

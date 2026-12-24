@@ -192,7 +192,7 @@ export class SplineEvaluator { // mathacad/transform/SplineEvaluator.java
   // De Boor の方法
   static _dx = new Float64Array(16);
   static _dy = new Float64Array(16);
-  static deBoor(degree: number, knots: number[], controlPoints: Point2D[], t: number) {
+  static deBoor(degree: number, knots: number[], controlPoints: Point2D[], t: number) {   // B スプラインの t の点 (de Boor の方法)
     const n = controlPoints.length;
     let k = degree;
     // 【性能改善 0.185】区間は二分探索で探す (0.184 は先頭から順に見ていた)。

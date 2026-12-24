@@ -32,13 +32,13 @@ export function decodeTga(b: Uint8Array): { width: number; height: number; data:
     return { width: wh >>> 16, height: wh & 0xffff, data: new Uint8ClampedArray(px.buffer, px.byteOffset, px.length) };
   });
 }
-const isTga = (t: MeshTexture) => /\.(tga|tpic|icb|vda|vst)$/i.test(t.name || '') || /x-tga|x-targa/i.test(t.mime || '');
+const isTga = (t: MeshTexture) => /\.(tga|tpic|icb|vda|vst)$/i.test(t.name || '') || /x-tga|x-targa/i.test(t.mime || '');   // TGA の画像か
 
 /** 貼る画像を受け取る側 (IfcGl の setTexture・maxTextureSize) */
 export interface TextureSink { setTexture(i: number, src: TexImageSource, wrap: [number, number], cut: boolean): void; readonly maxTextureSize: number }
 export interface TextureReport { shown: number; missing: string[]; unreadable: string[]; tooMany: number; tooBig: string[]; shrunk: number }
 
-const label = (t: MeshTexture, i: number) => t.name || (t.mime ? '埋め込みの画像 ' + (i + 1) + ' (' + t.mime + ')' : '埋め込みの画像 ' + (i + 1));
+const label = (t: MeshTexture, i: number) => t.name || (t.mime ? '埋め込みの画像 ' + (i + 1) + ' (' + t.mime + ')' : '埋め込みの画像 ' + (i + 1));   // 画像の呼び名
 
 /** 縮める倍率 (1 以下): 一辺の上限と、残りの画素の枠に収める */
 export function textureScale(w: number, h: number, side: number, budget: number): number {

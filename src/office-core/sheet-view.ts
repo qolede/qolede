@@ -168,7 +168,7 @@ export class SheetView {
     if (r > this.frozenR && y !== undefined) this.scroller.scrollTop = Math.max(0, (y - fy) * z);
     if (c > this.frozenC && x !== undefined) this.scroller.scrollLeft = Math.max(0, (x - fx) * z);
   }
-  destroy() {
+  destroy() {   // 表の表示を片付ける
     this.dead = true;
     this.scroller.removeEventListener('scroll', this._onScroll);
     if (this._ro) { this._ro.disconnect(); this._ro = null; }
@@ -392,7 +392,7 @@ export class SheetView {
     this._window();
     await this._placeDrawings();
   }
-  _schedule() {
+  _schedule() {   // 次のコマで 1 度だけ描く
     if (this.dead || this.busy || this.printing) return;
     this.busy = true;
     requestAnimationFrame(() => { this.busy = false; if (!this.dead && !this.printing) this._window(); });
@@ -502,7 +502,7 @@ export class SheetView {
   _aboveH(f: number, a: number) {
     return a > f ? this.rowTop[this.vr[a]] - (f > 0 ? this.rowTop[this.vr[f - 1]] + this.rowPx(this.vr[f - 1]) : this.hdrH) : 0;
   }
-  _flushRules() {
+  _flushRules() {   // たまったスタイルの規則を書き込む
     if (this.rules.length) {
       this.styleEl.textContent += this.rules.join('\n') + '\n';
       this.rules = [];
@@ -617,7 +617,7 @@ export class SheetView {
     for (const b of this.bigMerges) if (r >= b.r0 && r <= b.rl && c >= b.c0 && c <= b.cl && (r !== b.r0 || c !== b.c0)) return true;
     return false;
   }
-  _cell(r: number, c: number) {
+  _cell(r: number, c: number) {   // (r, c) のセル (無ければ undefined)
     const row = this.sh.rows.get(r);
     return row ? row.cells.get(c) : undefined;
   }
@@ -630,10 +630,10 @@ export class SheetView {
     const ci = this.colInfo.get(c);
     return ci?.s ? ci.s : 0;
   }
-  _xf(r: number, c: number) {
+  _xf(r: number, c: number) {   // (r, c) の書式
     return this.wb.xfs[this._xfIndex(r, c)] || this.wb.xfs[0];
   }
-  _empty(r: number, c: number) {
+  _empty(r: number, c: number) {   // (r, c) が空か
     const cell = this._cell(r, c);
     return !cell || cell.v === null || cell.v === '';
   }

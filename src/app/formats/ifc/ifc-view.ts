@@ -218,7 +218,7 @@ export const IfcView = {
       box.appendChild(more);
     }
   },
-  kidsOf(id: number) {
+  kidsOf(id: number) {   // 部材 id の子の番号
     const m = IfcView.model;
     if (!m) return [];
     return id === LOOSE ? m.loose : m.kids(id);
@@ -247,7 +247,7 @@ export const IfcView = {
     if (c) setEye(n, c[0], c[1]);
     return n;
   },
-  setOpen(id: number, open: boolean) {
+  setOpen(id: number, open: boolean) {   // 部材の行を開く・閉じる
     treeSetOpen(IfcView.rows, id, open, box => IfcView.fill(box, IfcView.kidsOf(id), 0));
   },
   /**
@@ -310,10 +310,10 @@ export const IfcView = {
       if (e) eyeState(e, x[0], x[1]);
     }
   },
-  closeAll() {
+  closeAll() {   // 開いた行をすべて閉じる
     for (const [id, n] of IfcView.rows) if (n.getAttribute('aria-expanded') === 'true') IfcView.setOpen(id, false);
   },
-  onClick(ev: Event) {
+  onClick(ev: Event) {   // 木の行を押したとき
     const t = ev.target as HTMLElement;
     const h = t.closest && t.closest('.ifc-h');
     if (!h) return;
@@ -417,7 +417,7 @@ export const IfcView = {
     }
     return out;
   },
-  lightUp(id: number | null) {
+  lightUp(id: number | null) {   // 3D で部材 id (の下の形) を光らせる
     if (IfcView.gl) IfcView.gl.setSelected(id === null ? [] : IfcView.ordsUnder(id));
   },
   /** 【追加 0.10815】階 (IfcBuildingStorey) ごとの床の高さ (3D の座標)。床は、階の物の下端で一番多い高さ (壁・柱は床から立つ)。
@@ -461,7 +461,7 @@ export const IfcView = {
     }
     return b[3] >= b[0] ? b : null;
   },
-  focusSel() {
+  focusSel() {   // 選んだ部材へ寄る
     const gl = IfcView.gl, b = IfcView.selBox();
     if (!gl || !b) return;
     gl.focus(b);
@@ -701,17 +701,17 @@ export const IfcView = {
     if (IfcView.count) IfcView.count.textContent = (IfcView.hit + 1) + ' / ' + n;
     IfcView.select(IfcView.hits[IfcView.hit]);
   },
-  zoomBy(f: number) {
+  zoomBy(f: number) {   // 文字の大きさを変える (9〜32)
     const s = Math.round(IfcView.fontSize * f);
     IfcView.fontSize = Math.max(9, Math.min(32, s === IfcView.fontSize ? s + (f > 1 ? 1 : -1) : s));
     if (IfcView.wrap) IfcView.wrap.style.fontSize = IfcView.fontSize + 'px';
   },
-  fit() {
+  fit() {   // 全体を見る向きと文字の大きさを元に戻す
     if (IfcView.gl) { IfcView.gl.touched = false; IfcView.gl.refit(); }
     IfcView.fontSize = 13;
     if (IfcView.wrap) IfcView.wrap.style.fontSize = '13px';
   },
-  dispose() {
+  dispose() {   // IFC の表示を片付ける
     IfcView.seq++;
     if (IfcView.gl) { IfcView.gl.dispose(); IfcView.gl = null; }
     IfcView.glInfo = null; IfcView.elems = []; IfcView.ordOf = new Map(); IfcView.noShape = new Set(); IfcView.file = null; IfcView.note = null;

@@ -75,7 +75,7 @@ function rootTagOf(text: string, name: string): { pre: string; tag: string; end:
   if (!m) return null;
   return { pre: m[1] || '', tag: m[0], end: m.index + m[0].length };
 }
-const attr = (tag: string, name: string) => {
+const attr = (tag: string, name: string) => {   // タグの字から属性の値を取り出す (無ければ null)
   const m = new RegExp('\\s(?:[A-Za-z_][\\w.-]*:)?' + name + '\\s*=\\s*(["\'])([^"\']*)\\1').exec(tag);
   return m ? m[2] : null;
 };

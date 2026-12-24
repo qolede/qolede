@@ -6,7 +6,7 @@ type Raw = {
   loadPlugin(kind: string, id: string): Promise<void>;
   parse: { openBytes(b: Uint8Array, name: string, readonly: boolean): unknown };
   geom: {
-    createSettings(): { setBool(k: string, v: boolean): void };
+    createSettings(): { setBool(k: string, v: boolean): void };   // 形を作る設定
     createIteratorWithIncludeExcludeId(kernel: string, s: unknown, f: unknown, ids: number[], include: boolean, threads: number): IosIterator;
   };
 };

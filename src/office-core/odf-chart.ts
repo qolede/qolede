@@ -112,7 +112,7 @@ export function chartDoc(format: string, c: OdfChart, info: DocProps, urls: Offi
   const w = c.w || 640, h = c.h || 400;
   return {
     kind: 'word', format, info, pages: 0, stats: { charts: 1, series: c.series.length, categories: c.categories.length }, destroy,
-    async render(host: HTMLElement) {
+    async render(host: HTMLElement) {   // グラフのページを描く
       const pg = h_('section', 'ofd-page');
       pg.style.cssText = 'position:relative;overflow:hidden;padding:0;box-sizing:border-box;width:' + w + 'px;height:' + h + 'px;min-height:' + h + 'px;background:#fff';
       const m = chartImage(c, w, h, urls);

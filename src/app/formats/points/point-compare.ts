@@ -78,7 +78,7 @@ export class TinIndex {
   }
   /** 【追加 0.1596】この索引を写した計算の芯 (面との差を計算するとき初めて作る) */
   private k: KernelsExports | null = null;
-  kernel(): KernelsExports {
+  kernel(): KernelsExports {   // 計算の芯 (初めて使うときに索引を写す)
     if (!this.k) {
       const k = openKernels();
       k.tin_init(upload(k, this.pts), upload(k, this.tri), upload(k, this.start), upload(k, this.items), this.nx, this.ny, this.x0, this.y0, this.cell);
@@ -243,7 +243,7 @@ export class HeightGrid {
   }
   /** 【追加 0.11252】この升の表を写した計算の芯 (高さを引くとき初めて作る) */
   private k: KernelsExports | null = null;
-  kernel(): KernelsExports {
+  kernel(): KernelsExports {   // 計算の芯 (初めて使うときに格子を写す)
     if (!this.k) {
       const k = openKernels();
       k.hg_init(upload(k, this.sum), upload(k, this.cnt), this.nx, this.ny, this.i0, this.j0, this.cell);
@@ -251,8 +251,8 @@ export class HeightGrid {
     }
     return this.k;
   }
-  dropKernel() { this.k = null; }
-  private z(x: number, y: number, mode: number): number {
+  dropKernel() { this.k = null; }   // 部品の中で止まったときに捨てる
+  private z(x: number, y: number, mode: number): number {   // (x, y) の面の高さ
     const k = this.kernel();
     try { return k.hg_z(x, y, mode); } catch (e) { this.dropKernel(); throw e; }
   }
@@ -343,7 +343,7 @@ export class NearIndex {
   empty: Uint8Array = new Uint8Array(0);
   /** 【追加 0.1596】この索引を写した計算の芯 (C2C を計算するとき初めて作る) */
   private k: KernelsExports | null = null;
-  kernel(): KernelsExports {
+  kernel(): KernelsExports {   // 計算の芯 (初めて使うときに点群を写す)
     if (!this.k) {
       const k = openKernels(), o = this.org;
       k.near_init(upload(k, this.start), upload(k, this.xyz), upload(k, this.empty), this.nx, this.ny, this.i0, this.j0, this.cell, o[0], o[1], o[2]);

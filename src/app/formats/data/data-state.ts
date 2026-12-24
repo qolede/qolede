@@ -21,8 +21,8 @@ export const DataTreeState = {
   timer: 0,
   root: null as DataNode | null,   // 【追加 0.407】上の段を子に持つ見えない根 (上の段も CHUNK 件ずつ出すため)
   ents: new WeakMap<HTMLElement, DataNode>(),
-  entOf(el: HTMLElement) { return DataTreeState.ents.get(el) || null; },
-  note(t: string) {
+  entOf(el: HTMLElement) { return DataTreeState.ents.get(el) || null; },   // 要素に当たる木の行 (無ければ null)
+  note(t: string) {   // 数の欄に字を出す
     const c = DataTreeState.host && DataTreeState.host.querySelector('.dt-count');
     if (c) c.textContent = t;
   },

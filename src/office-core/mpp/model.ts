@@ -91,9 +91,9 @@ export function fromMpp(p: MppProject, extras: Map<number, TaskExtra>): PDoc {
 
 // ---- MSPDI (Project の XML) --------------------------------------------------------------------
 const kid = (el: Element, name: string) => { for (const c of el.children) if (c.localName === name) return c; return null; };
-const kids = (el: Element | null, name: string) => (el ? [...el.children].filter(c => c.localName === name) : []);
-const txt = (el: Element, name: string) => kid(el, name)?.textContent?.trim() ?? '';
-const int = (el: Element, name: string, d = 0) => { const v = parseInt(txt(el, name), 10); return Number.isFinite(v) ? v : d; };
+const kids = (el: Element | null, name: string) => (el ? [...el.children].filter(c => c.localName === name) : []);   // 直下の子のうち name のもの
+const txt = (el: Element, name: string) => kid(el, name)?.textContent?.trim() ?? '';   // 子 name の文字
+const int = (el: Element, name: string, d = 0) => { const v = parseInt(txt(el, name), 10); return Number.isFinite(v) ? v : d; };   // 子 name の整数 (読めなければ d)
 /** 2026-12-12T08:00:00 (時差なし) → UTC の Date に同じ時刻 */
 function xmlDate(s: string): Date | null {
   const m = /^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d):(\d\d)(?::(\d\d))?)?/.exec(s);

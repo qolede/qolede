@@ -34,7 +34,7 @@ export const ParseWarn = {
   shapes: 0,   // 【追加 0.4144】形 (SHAPE) の数。形のファイル (.shx) が図面の外なので、位置に四角の印だけを描いた
   truncated: false,   // 【追加 0.3433】ファイルが途中で切れていた (読めた所までを図面にした)
   kinds: {} as Record<string, number>,   // 【追加 0.4163】描き方を知らず、代理図形も無かった図形の種類と数 (DXF)
-  reset() { ParseWarn.count = 0; ParseWarn.samples = []; ParseWarn.solids = 0; ParseWarn.proxies = 0; ParseWarn.shapes = 0; ParseWarn.xrefs = []; ParseWarn.truncated = false; ParseWarn.kinds = {}; },
+  reset() { ParseWarn.count = 0; ParseWarn.samples = []; ParseWarn.solids = 0; ParseWarn.proxies = 0; ParseWarn.shapes = 0; ParseWarn.xrefs = []; ParseWarn.truncated = false; ParseWarn.kinds = {}; },   // 数えた知らせをすべて消す (ファイルを読み始めるとき)
   /** 外部参照のブロックを控える (同じものは 1 つ、20 個まで) */
   xref(name: string, file: string) {
     const base = (file || '').split(/[\\/]/).pop() || '';   // 作った PC のフォルダーは役に立たないので、ファイル名だけ
@@ -59,7 +59,7 @@ export const ParseWarn = {
   },
   /** 【追加 0.9631】ファイルが途中で切れていて、読めた所までを図面にしたと知らせる (状態の欄に「途中で切れている」。0.9621 までは DCZ・DGN・SHP・DWF で知らせの文だけだった) */
   cut(where: string, err: unknown) { ParseWarn.truncated = true; ParseWarn.skip(where, err); },
-  snapshot() { return { count: ParseWarn.count, samples: ParseWarn.samples.slice(), solids: ParseWarn.solids, proxies: ParseWarn.proxies, shapes: ParseWarn.shapes, xrefs: ParseWarn.xrefs.slice(), truncated: ParseWarn.truncated, kinds: { ...ParseWarn.kinds } }; }
+  snapshot() { return { count: ParseWarn.count, samples: ParseWarn.samples.slice(), solids: ParseWarn.solids, proxies: ParseWarn.proxies, shapes: ParseWarn.shapes, xrefs: ParseWarn.xrefs.slice(), truncated: ParseWarn.truncated, kinds: { ...ParseWarn.kinds } }; }   // 今の知らせの写しを返す
 };
 // 【追加 0.1772】読み取りの進み具合 (0〜1)。Worker が sink に本体へ送る口を入れる (cad-engine/worker)。読み取り部は区切りのよい所で
 //   report を呼ぶ (今は DynaCAD の本体を戻す所と図形にする所)。呼ばない形式は「進み具合は分からない」(待ちの帯は行き来する) のまま。
@@ -67,7 +67,7 @@ export const ParseWarn = {
 export const ParseProgress = {
   sink: null as ((f: number) => void) | null,
   last: 0,
-  report(f: number) {
+  report(f: number) {   // 読み込みの進み f (0〜1) を知らせる (0.1 秒に 1 回まで)
     if (!ParseProgress.sink) return;
     const now = Date.now();
     if (now - ParseProgress.last < 100 && f < 1) return;
@@ -85,10 +85,10 @@ export class Point2D { // mathacad/model/Point2D.java
     this.x = x;
     this.y = y;
   }
-  translate(dx: number, dy: number) {
+  translate(dx: number, dy: number) {   // (dx, dy) だけ動かした点を返す
     return new Point2D(this.x + dx, this.y + dy);
   }
-  distanceTo(other: Point2D) {
+  distanceTo(other: Point2D) {   // other までの距離
     return Math.sqrt((other.x - this.x) ** 2 + (other.y - this.y) ** 2);
   }
 }
@@ -106,10 +106,10 @@ export class Bounds2D { // mathacad/model/Bounds2D.java
     this.maxX = maxX;
     this.maxY = maxY;
   }
-  width() {
+  width() {   // 幅
     return this.maxX - this.minX;
   }
-  height() {
+  height() {   // 高さ
     return this.maxY - this.minY;
   }
   // 2 つの範囲を両方含む範囲を返す (自分は変えない)
@@ -248,7 +248,7 @@ export class CadColor { // mathacad/model/property/CadColor.java
     const c = AciColorTable.rgb(aci);
     return new CadColor(aci, c[0], c[1], c[2]);
   }
-  static byLayer() { return CadColor.byIndex(CadColor.BY_LAYER); }
+  static byLayer() { return CadColor.byIndex(CadColor.BY_LAYER); }   // レイヤの色に従う印 (ByLayer) の色
   static byBlock() { return CadColor.byIndex(CadColor.BY_BLOCK); }
   // #rgb・#rrggbb の文字から色を作る。読めなければ黒。aciIndex は既定で -1 (色番号に対応しない RGB の色)
   // 【変更 0.9521】読んだ文字ごとの 0xRRGGBB (読めなければ -1) を覚えて、同じ色の文字を図形ごとに読み直さない
@@ -278,9 +278,9 @@ export class CadColor { // mathacad/model/property/CadColor.java
     }
     return CadColor.byLayer();
   }
-  isByLayer() { return this.aciIndex === CadColor.BY_LAYER; }
-  isByBlock() { return this.aciIndex === CadColor.BY_BLOCK; }
-  toHex() {
+  isByLayer() { return this.aciIndex === CadColor.BY_LAYER; }   // レイヤの色に従うか
+  isByBlock() { return this.aciIndex === CadColor.BY_BLOCK; }   // ブロックの色に従うか
+  toHex() {   // #rrggbb の字にする
     const h = (v: number) => HEX2[Math.max(0, Math.min(255, v | 0))];   // 【変更 0.2161】表を引く (描き直しのたびに図形ごとに呼ばれる)
     return '#' + h(this.r) + h(this.g) + h(this.b);
   }
@@ -321,13 +321,13 @@ export class CadBlock { // mathacad/model/CadBlock.java
     this.basePt = basePoint;
     this.entitiesArr = entities || [];
   }
-  name() {
+  name() {   // ブロックの名前
     return this._name;
   }
-  basePoint() {
+  basePoint() {   // 基点
     return this.basePt;
   }
-  entities() {
+  entities() {   // 中の図形
     return this.entitiesArr;
   }
 }
@@ -437,10 +437,10 @@ export class CadHeader { // mathacad/model/CadHeader.java
   constructor(variables: Record<string, any>) {
     this.variables = variables || {};
   }
-  variable(name: string) {
+  variable(name: string) {   // HEADER の変数 (無ければ undefined)
     return this.variables[name];
   }
-  static empty() {
+  static empty() {   // 変数の無いヘッダー
     return new CadHeader({});
   }
 }
@@ -479,31 +479,31 @@ export class CadViewport { // mathacad/model/CadViewport.java
     this.modelCenterPt = modelCenter;
     this.modelH = modelHeight;
   }
-  paperCenter() {
+  paperCenter() {   // 用紙の上での窓の中心
     return this.paperCenterPt;
   }
-  paperWidth() {
+  paperWidth() {   // 用紙の上での窓の幅
     return this.paperW;
   }
-  paperHeight() {
+  paperHeight() {   // 用紙の上での窓の高さ
     return this.paperH;
   }
-  modelCenter() {
+  modelCenter() {   // 窓に写すモデルの中心
     return this.modelCenterPt;
   }
-  modelHeight() {
+  modelHeight() {   // 窓に写すモデルの高さ
     return this.modelH;
   }
-  modelWidth() {
+  modelWidth() {   // 窓に写すモデルの幅 (窓の縦横の比から)
     return this.paperH === 0 ? 0 : this.modelH * (this.paperW / this.paperH);
   }
-  paperBounds() {
+  paperBounds() {   // 用紙の上での窓の範囲
     return new Bounds2D(this.paperCenterPt.x - this.paperW / 2,
       this.paperCenterPt.y - this.paperH / 2,
       this.paperCenterPt.x + this.paperW / 2,
       this.paperCenterPt.y + this.paperH / 2);
   }
-  modelBounds() {
+  modelBounds() {   // 窓に写すモデルの範囲
     const mw = this.modelWidth();
     return new Bounds2D(this.modelCenterPt.x - mw / 2,
       this.modelCenterPt.y - this.modelH / 2,
@@ -588,31 +588,31 @@ export class PaperLayout { // mathacad/model/PaperLayout.java
       y0 = -(m[1] || 0) * u;
     return new Bounds2D(x0, y0, x0 + w * u, y0 + h * u);
   }
-  entities() {
+  entities() {   // レイアウトの図形
     return this.entitiesArr;
   }
-  name() {
+  name() {   // レイアウトの名前
     return this.layoutName;
   }
-  frameBounds() {
+  frameBounds() {   // 図面枠の範囲
     return this.frameBds;
   }
-  drawingArea() {
+  drawingArea() {   // 作図の範囲
     return this.drawingAreaBds;
   }
-  viewports() {
+  viewports() {   // ビューポートの並び
     return this.viewportsArr;
   }
-  hasViewports() {
+  hasViewports() {   // ビューポートがあるか
     return this.viewportsArr.length > 0;
   }
-  hasPaperSize() {
+  hasPaperSize() {   // 用紙の大きさが分かっているか
     return this.paperW > 0 && this.paperH > 0;
   }
-  effectiveWidthMm() {
+  effectiveWidthMm() {   // 回して刷る向きを入れた用紙の幅 mm
     return (this.plotRot === 1 || this.plotRot === 3) ? this.paperH : this.paperW;
   }
-  effectiveHeightMm() {
+  effectiveHeightMm() {   // 回して刷る向きを入れた用紙の高さ mm
     return (this.plotRot === 1 || this.plotRot === 3) ? this.paperW : this.paperH;
   }
 }
@@ -659,11 +659,11 @@ export class EntityProperties { // mathacad/model/entity/EntityProperties.java
     if (t === 1) return -1;
     return undefined;
   }
-  static defaults() {
+  static defaults() {   // 既定の属性 (レイヤ 0、色と線の太さは ByLayer)
     return new EntityProperties("0", "0", CadColor.byLayer(), "", EntityProperties.LW_BY_LAYER);
   }
-  isColorByLayer() { return this.color.isByLayer(); }
-  isColorByBlock() { return this.color.isByBlock(); }
+  isColorByLayer() { return this.color.isByLayer(); }   // 色がレイヤに従うか
+  isColorByBlock() { return this.color.isByBlock(); }   // 色がブロックに従うか
   static of (...args: any[]) {   // (handle, layer, color, lineType, lineWeight) か (layer, color, lineType, lineWeight)
     if (args.length === 5) {
       // (ハンドル, レイヤ名, 色, 線種名, 線の太さ mm)
@@ -682,10 +682,10 @@ export class CadEntity { // mathacad/model/entity/CadEntity.java
   constructor(props: EntityProperties) {
     this._props = props;
   }
-  properties() {
+  properties() {   // 属性 (レイヤ・色・線種・太さ)
     return this._props;
   }
-  bounds() {
+  bounds() {   // 図形の範囲 (形を持つ図形が上書きする)
     return new Bounds2D(0, 0, 0, 0);
   }
 }
@@ -700,13 +700,13 @@ export class CadLine extends CadEntity { // mathacad/model/entity/CadLine.java
     this.startPt = start;
     this.endPt = end;
   }
-  start() {
+  start() {   // 始点
     return this.startPt;
   }
-  end() {
+  end() {   // 終点
     return this.endPt;
   }
-  override bounds() {
+  override bounds() {   // 範囲 (両端を囲む箱)
     return new Bounds2D(
       Math.min(this.startPt.x, this.endPt.x),
       Math.min(this.startPt.y, this.endPt.y),
@@ -726,13 +726,13 @@ export class CadCircle extends CadEntity { // mathacad/model/entity/CadCircle.ja
     this.centerPt = center;
     this.r = radius;
   }
-  center() {
+  center() {   // 中心
     return this.centerPt;
   }
-  radius() {
+  radius() {   // 半径
     return this.r;
   }
-  override bounds() {
+  override bounds() {   // 範囲 (円を囲む箱)
     return new Bounds2D(
       this.centerPt.x - this.r,
       this.centerPt.y - this.r,
@@ -758,25 +758,25 @@ export class CadArc extends CadEntity { // mathacad/model/entity/CadArc.java
     this.ea = endAngle;
     this.isCw = isClockwise;
   }
-  center() {
+  center() {   // 中心
     return this.centerPt;
   }
-  radius() {
+  radius() {   // 半径
     return this.r;
   }
-  startAngle() {
+  startAngle() {   // 始まりの角度 (度)
     return this.sa;
   }
-  endAngle() {
+  endAngle() {   // 終わりの角度 (度)
     return this.ea;
   }
-  startPoint() {
+  startPoint() {   // 始点
     return new Point2D(
       this.centerPt.x + this.r * Math.cos(this.sa * Math.PI / 180),
       this.centerPt.y + this.r * Math.sin(this.sa * Math.PI / 180)
     );
   }
-  endPoint() {
+  endPoint() {   // 終点
     return new Point2D(
       this.centerPt.x + this.r * Math.cos(this.ea * Math.PI / 180),
       this.centerPt.y + this.r * Math.sin(this.ea * Math.PI / 180)
@@ -818,7 +818,7 @@ export class CadPolyline extends CadEntity { // mathacad/model/entity/CadPolylin
       this.point = point;
       this.bulge = bulge;
     }
-    hasBulge() {
+    hasBulge() {   // ふくらみ (円弧) のある頂点か
       return Math.abs(this.bulge) > 1e-10;
     }
   };
@@ -827,13 +827,13 @@ export class CadPolyline extends CadEntity { // mathacad/model/entity/CadPolylin
     this.verticesArr = vertices;
     this.closedFlag = closed;
   }
-  vertices() {
+  vertices() {   // 頂点の並び
     return this.verticesArr;
   }
-  closed() {
+  closed() {   // 閉じているか
     return this.closedFlag;
   }
-  override bounds() {
+  override bounds() {   // 範囲 (頂点を囲む箱)
     return Bounds2D.ofPoints(this.verticesArr.map(v => v.point || (v as unknown as Point2D)));   // 頂点ではなく点そのものが入っていることもある 【変更 0.1693】ofPoints
   }
 }
@@ -857,7 +857,7 @@ export class CadSolid extends CadEntity { // mathacad/model/entity/CadSolid.java
     this.p3 = p3;
     this.p4 = p4 || p3;
   }
-  override bounds() {
+  override bounds() {   // 範囲 (4 点を囲む箱)
     let minX = Math.min(this.p1.x, this.p2.x, this.p3.x, this.p4.x);
     let minY = Math.min(this.p1.y, this.p2.y, this.p3.y, this.p4.y);
     let maxX = Math.max(this.p1.x, this.p2.x, this.p3.x, this.p4.x);
@@ -874,10 +874,10 @@ export class CadPoint extends CadEntity { // mathacad/model/entity/CadPoint.java
     super(props);
     this.pos = pos;
   }
-  position() {
+  position() {   // 位置
     return this.pos;
   }
-  override bounds() {
+  override bounds() {   // 範囲 (その点だけ)
     return new Bounds2D(this.pos.x, this.pos.y, this.pos.x, this.pos.y);
   }
 }
@@ -895,7 +895,7 @@ export class CadXline extends CadEntity {
     this.dir = dir;
     this.ray = ray;
   }
-  override bounds() {
+  override bounds() {   // 範囲 (基点だけ)
     return new Bounds2D(this.base.x, this.base.y, this.base.x, this.base.y);
   }
 }
@@ -910,7 +910,7 @@ export class CadWipeout extends CadEntity {
     this.boundary = boundary;
     this.frame = frame;
   }
-  override bounds() {
+  override bounds() {   // 範囲 (境界の点を囲む箱)
     if (!this.boundary.length) return new Bounds2D(0, 0, 0, 0);
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const p of this.boundary) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
@@ -940,10 +940,10 @@ export class CadInsert extends CadEntity { // mathacad/model/entity/CadInsert.ja
     this.sy = Number.isFinite(scaleY) ? scaleY : 1;
     this.rot = Number.isFinite(rotation) ? rotation : 0;
   }
-  blockName() {
+  blockName() {   // 挿入するブロックの名前
     return this._blockName;
   }
-  position() {
+  position() {   // 挿入点
     return this.pos;
   }
   // mathacad/model/entity/CadInsert.java: insertionPoint() のエイリアス。
@@ -952,13 +952,13 @@ export class CadInsert extends CadEntity { // mathacad/model/entity/CadInsert.ja
   insertionPoint() {
     return this.pos;
   }
-  xScale() {
+  xScale() {   // X の尺度
     return this.sx;
   }
-  yScale() {
+  yScale() {   // Y の尺度
     return this.sy;
   }
-  rotation() {
+  rotation() {   // 回転 (度)
     return this.rot;
   }
   override bounds() {
@@ -995,19 +995,19 @@ export class CadEllipse extends CadEntity { // mathacad/model/entity/CadEllipse.
     this.sp = startParam;
     this.ep = endParam;
   }
-  center() {
+  center() {   // 中心
     return this.centerPt;
   }
-  majorAxisEndpoint() {
+  majorAxisEndpoint() {   // 長軸の端 (中心からの差)
     return this.majorEnd;
   }
-  minorRatio() {
+  minorRatio() {   // 短軸と長軸の比
     return this.ratioVal;
   }
-  startParam() {
+  startParam() {   // 始まりの媒介変数 (ラジアン)
     return this.sp;
   }
-  endParam() {
+  endParam() {   // 終わりの媒介変数 (ラジアン)
     return this.ep;
   }
   override bounds() {
@@ -1048,25 +1048,25 @@ export class CadSpline extends CadEntity { // mathacad/model/entity/CadSpline.ja
     this.cpts = controlPoints || [];
     this.fitPts = fitPoints || [];
   }
-  degree() {
+  degree() {   // 次数
     return this.deg;
   }
-  flags() {
+  flags() {   // 印 (1 閉じ・2 周期)
     return this.flagsVal;
   }
-  controlPoints() {
+  controlPoints() {   // 制御点
     return this.cpts;
   }
-  knots() {
+  knots() {   // ノットの並び
     return this.knotsArr;
   }
-  fitPoints() {
+  fitPoints() {   // 通過点
     return this.fitPts;
   }
-  isClosed() {
+  isClosed() {   // 閉じているか
     return (this.flagsVal & 1) !== 0;
   }
-  isPeriodic() {
+  isPeriodic() {   // 周期のスプラインか
     return (this.flagsVal & 2) !== 0;
   }
   override bounds() {
@@ -1127,40 +1127,40 @@ export class CadDimension extends CadEntity { // mathacad/model/entity/CadDimens
     this.txtH = (typeof textHeight === 'number' && Number.isFinite(textHeight) && textHeight > 0) ? textHeight : NaN;
     this.txtRot = (typeof textRotDeg === 'number' && Number.isFinite(textRotDeg)) ? textRotDeg : NaN;
   }
-  textHeight() {
+  textHeight() {   // 文字の高さ
     return this.txtH;
   }
-  textRotation() {
+  textRotation() {   // 文字の回転 (度)
     return this.txtRot;
   }
-  blockName() {
+  blockName() {   // 寸法の形を入れたブロックの名前
     return this.blkName;
   }
-  definitionPoint() {
+  definitionPoint() {   // 定義点
     return this.defPt;
   }
-  textMidpoint() {
+  textMidpoint() {   // 文字の中央の位置
     return this.txtPos;
   }
-  featurePoint1() {
+  featurePoint1() {   // 測る 1 つ目の点
     return this.fp1;
   }
-  featurePoint2() {
+  featurePoint2() {   // 測る 2 つ目の点
     return this.fp2;
   }
-  dimensionType() {
+  dimensionType() {   // 寸法の種類
     return this.dimType;
   }
-  dimensionText() {
+  dimensionText() {   // 書き換えた寸法の文字 (無ければ空)
     return this.txt;
   }
-  actualMeasurement() {
+  actualMeasurement() {   // 測った値
     return this.meas;
   }
-  dimRotation() {
+  dimRotation() {   // 寸法線の角度 (度)
     return this.ang;
   }
-  override bounds() {
+  override bounds() {   // 範囲 (定義点・文字・測る点を囲む箱)
     return Bounds2D.ofPoints([this.defPt, this.txtPos, this.fp1, this.fp2].filter((p): p is Point2D => !!p));   // 【変更 0.1693】
   }
 }
@@ -1220,22 +1220,22 @@ export class CadHatch extends CadEntity { // mathacad/model/entity/CadHatch.java
     this.ang = angle;
     this.scl = scale;
   }
-  boundaries() {
+  boundaries() {   // 境界の並び
     return this.boundariesArr;
   }
-  hatchType() {
+  hatchType() {   // ハッチングの種類
     return this.hType;
   }
-  patternName() {
+  patternName() {   // 模様の名前
     return this.pattern;
   }
-  angle() {
+  angle() {   // 模様の角度 (度)
     return this.ang;
   }
-  spacing() {
+  spacing() {   // 模様の尺度
     return this.scl;
   }
-  override bounds() {
+  override bounds() {   // 範囲 (境界の点を囲む箱)
     return Bounds2D.ofPoints(this.boundariesArr.flat());   // 【変更 0.1693】
   }
 }
@@ -1282,7 +1282,7 @@ export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
     this.ap = attachmentPoint;
     this.style = styleName;
   }
-  position() {
+  position() {   // 位置
     return this.pos;
   }
   // mathacad/model/entity/CadMtext.java: insertionPoint() のエイリアス。
@@ -1291,22 +1291,22 @@ export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
   insertionPoint() {
     return this.pos;
   }
-  height() {
+  height() {   // 文字の高さ
     return this.h;
   }
-  text() {
+  text() {   // 文字の中身 (書式の印を含む)
     return this.txt;
   }
-  rotation() {
+  rotation() {   // 回転 (度)
     return this.rot;
   }
-  referenceWidth() {
+  referenceWidth() {   // 折り返す幅
     return this.refW;
   }
-  attachmentPoint() {
+  attachmentPoint() {   // 文字の置き方 (1〜9)
     return this.ap;
   }
-  styleName() {
+  styleName() {   // 文字スタイルの名前
     return this.style;
   }
   lineSpacing() {
@@ -1416,37 +1416,37 @@ export class CadText extends CadEntity {
     this.alignPt = alignPoint;
     this.isVert = isVert;
   }
-  effectivePosition() {
+  effectivePosition() {   // 字を置く位置 (揃えがあれば揃えの点)
     return (this.ha !== 0 || this.va !== 0) && this.alignPt ? this.alignPt : this.pos;
   }
-  position() {
+  position() {   // 挿入点
     return this.pos;
   }
-  alignmentPoint() {
+  alignmentPoint() {   // 揃えの点 (無ければ null)
     return this.alignPt;
   }
-  height() {
+  height() {   // 文字の高さ
     return this.h;
   }
-  text() {
+  text() {   // 文字の中身
     return this.txt;
   }
-  rotation() {
+  rotation() {   // 回転 (度)
     return this.rot;
   }
-  widthFactor() {
+  widthFactor() {   // 字の幅の係数
     return this.wf;
   }
-  hAlign() {
+  hAlign() {   // 横の揃え
     return this.ha;
   }
-  vAlign() {
+  vAlign() {   // 縦の揃え
     return this.va;
   }
-  styleName() {
+  styleName() {   // 文字スタイルの名前
     return this.style;
   }
-  verticalStyle() {
+  verticalStyle() {   // 縦書きのスタイルか
     return this.isVert;
   }
   /**

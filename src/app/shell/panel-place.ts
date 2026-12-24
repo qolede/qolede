@@ -18,7 +18,7 @@ import { ignored } from '../../common/ignore';
 export type Place = 'tl' | 'tc' | 'tr' | 'bl' | 'bc' | 'br';
 export const PLACES: Place[] = ['tl', 'tc', 'tr', 'bl', 'bc', 'br'];
 const PLACE_LABEL: Record<Place, string> = { tl: '左上', tc: '上の中央', tr: '右上', bl: '左下', bc: '下の中央', br: '右下' };
-const isPlace = (v: unknown): v is Place => typeof v === 'string' && (PLACES as string[]).includes(v);
+const isPlace = (v: unknown): v is Place => typeof v === 'string' && (PLACES as string[]).includes(v);   // 置き場の名前か
 
 // 指・マウスの位置 (x, y。入れ物の左上から) と入れ物の大きさから、吸い付く置き場を決める。
 // 横は 3 等分 (左・中央・右)、縦は 2 等分 (上・下)。【変更 0.927】部品の真ん中ではなく、放した所で決める
@@ -107,7 +107,7 @@ export const PanelPlace = {
   },
   afterLayout: [] as (() => void)[],
 
-  get(name: string): Place {
+  get(name: string): Place {   // 欄 name の置き場 (決めていなければ既定)
     const p = PanelPlace.places.get(name);
     if (p) return p;
     const d = PanelPlace.defs.get(name);
@@ -117,7 +117,7 @@ export const PanelPlace = {
     PanelPlace.places.set(name, place);
     return place;
   },
-  set(name: string, place: Place, save = true) {
+  set(name: string, place: Place, save = true) {   // 欄 name の置き場を替える
     PanelPlace.places.set(name, place);
     if (save) {
       try {
@@ -185,7 +185,7 @@ export const PanelPlace = {
       if (g) PanelPlace.labelGrip(g, name);
     }
   },
-  labelGrip(g: HTMLElement, name: string) {
+  labelGrip(g: HTMLElement, name: string) {   // つまみの説明を今の置き場に合わせる
     const d = PanelPlace.defs.get(name);
     if (!d) return;
     const p = PanelPlace.get(name);
@@ -194,7 +194,7 @@ export const PanelPlace = {
     const a = d.label + 'を動かす (今は' + PLACE_LABEL[p] + '。矢印キーで移動)';
     if (g.getAttribute('aria-label') !== a) g.setAttribute('aria-label', a);
   },
-  ensureGrip(name: string, el: HTMLElement) {
+  ensureGrip(name: string, el: HTMLElement) {   // 欄につまみを付ける (大きさを変えられる欄には大きさのつまみも)
     const d = PanelPlace.defs.get(name);
     if (!d) return;
     if (d.size) PanelPlace.ensureSizer(name, el);
@@ -410,7 +410,7 @@ export const PanelPlace = {
     } catch (e) { ignored('保存できない環境でも今の閲覧では効く', e); }
     PanelPlace.applySize(name);
   },
-  applySize(name: string, el?: HTMLElement | null) {
+  applySize(name: string, el?: HTMLElement | null) {   // 覚えた大きさを欄に当てる
     const d = PanelPlace.defs.get(name);
     const target = el || (d ? d.el() : null);
     if (!target) return;
@@ -429,7 +429,7 @@ export const PanelPlace = {
     return { width: r.width - n(cs.borderLeftWidth) - n(cs.borderRightWidth) - n(cs.paddingLeft) - n(cs.paddingRight),
       height: r.height - n(cs.borderTopWidth) - n(cs.borderBottomWidth) - n(cs.paddingTop) - n(cs.paddingBottom) };
   },
-    ensureSizer(name: string, el: HTMLElement) {
+    ensureSizer(name: string, el: HTMLElement) {   // 大きさのつまみを付ける (1 度だけ)
     if (el.querySelector(':scope > .pp-size')) return;
     const d = PanelPlace.defs.get(name);
     if (!d || !d.size) return;
@@ -512,10 +512,10 @@ export const PanelPlace = {
   // 【追加 0.928】操作盤を畳む。可変の操作 (拡大縮小・回転など) を隠し、つまみ・畳むボタン・ファイルの送りだけを残す (1 段)。
   // 200% に拡大した 1280×800 などで、2 段の操作盤が写真に重なる所を減らす (0.877 のレビューの K14)。edeliv-dock-folded に保存する
   FOLD_KEY: 'edeliv-dock-folded',
-  folded(): boolean {
+  folded(): boolean {   // 操作盤を畳んでいるか
     try { return localStorage.getItem(PanelPlace.FOLD_KEY) === '1'; } catch (e) { ignored('保存した設定を読めなければ広げたまま', e); return false; }
   },
-  setFolded(on: boolean) {
+  setFolded(on: boolean) {   // 操作盤を畳む・広げる (覚える)
     try { if (on) localStorage.setItem(PanelPlace.FOLD_KEY, '1'); else localStorage.removeItem(PanelPlace.FOLD_KEY); } catch (e) { ignored('保存できない環境でも今の閲覧では効く', e); }
     PanelPlace.applyFold();
   },
@@ -537,7 +537,7 @@ export const PanelPlace = {
     PanelPlace.layout();
   },
   onFold: [] as ((on: boolean) => void)[],
-  initFold() {
+  initFold() {   // 操作盤を畳むボタンを用意する
     const dock = document.getElementById('view-dock');
     const handle = document.getElementById('dock-handle');
     if (!dock || !handle || document.getElementById('dock-fold')) return;

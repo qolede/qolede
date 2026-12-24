@@ -104,7 +104,7 @@ export const RefStrip = {
         !(e.target as HTMLElement).closest('.rs-menu') && !(e.target as HTMLElement).closest('.rs-more')) RefStrip.closeMenu(false);
     }, true);
   },
-  get expanded(): boolean {
+  get expanded(): boolean {   // 参考図の帯が広がっているか
     return RefStrip.visible && !RefStrip.collapsed;
   },
   // 成果品を読み直すときに全部捨てる。畳んだ/開いたの設定だけは残す。
@@ -232,7 +232,7 @@ export const RefStrip = {
     RefStrip.mark(index);
     return RefStrip.expanded;
   },
-  apply() {
+  apply() {   // 帯の開閉を画面に当てる
     const pane = document.getElementById('content-pane');
     const strip = RefStrip.el;
     if (!strip) return;
@@ -241,7 +241,7 @@ export const RefStrip = {
     strip.classList.toggle('is-collapsed', RefStrip.visible && RefStrip.collapsed);
     if (pane) pane.classList.toggle('has-strip', RefStrip.expanded);
   },
-  setCollapsed(v: boolean) {
+  setCollapsed(v: boolean) {   // 帯を畳む・広げる (覚える)
     RefStrip.collapsed = !!v;
     try { localStorage.setItem(RefStrip.KEY, RefStrip.collapsed ? '1' : '0'); } catch {}
     RefStrip.closeMenu(false);
@@ -371,7 +371,7 @@ export const RefStrip = {
     };
     return b;
   },
-  pickCard(card: RefCard) {
+  pickCard(card: RefCard) {   // 帯のカードを選んだとき
     RefStrip.closeMenu(false);
     if (card.index < 0) {
       // 押す前から灰色で分かるようにしてあるが、押されたら理由と XML の綴りを出す。
@@ -439,7 +439,7 @@ export const RefStrip = {
     if (next) next.disabled = at >= list.length - 1;
     if (RefStrip.photosEl) RefStrip.photosEl.setAttribute('aria-label', name + ' の写真');
   },
-  toggleMenu() {
+  toggleMenu() {   // 帯のメニューを開く・閉じる
     if (RefStrip.menuEl && !RefStrip.menuEl.hidden) RefStrip.closeMenu(true);
     else RefStrip.openMenu();
   },
@@ -500,7 +500,7 @@ export const RefStrip = {
       if (focusBack) more.focus();
     }
   },
-  buildPhotos() {
+  buildPhotos() {   // 写真の縮小画像を並べる
     RefStrip.disconnectObs();
     const p = RefStrip.photosEl;
     if (!p) return;
@@ -530,7 +530,7 @@ export const RefStrip = {
     };
     return b;
   },
-  thumbNode(f: FileRec | null, i: number) {
+  thumbNode(f: FileRec | null, i: number) {   // 縮小画像 1 枚の要素を作る
     if (f && f.type === 'image') {
       const img = document.createElement('img');
       img.dataset.i = String(i);
@@ -625,7 +625,7 @@ export const RefStrip = {
     }, { root: p, rootMargin: '0px 200px' });
     p.querySelectorAll<HTMLImageElement>('img[data-i]').forEach(el => obs.observe(el));
   },
-  disconnectObs() {
+  disconnectObs() {   // 見えたかの見張りをやめる
     if (RefStrip.obs) {
       RefStrip.obs.disconnect();
       RefStrip.obs = null;

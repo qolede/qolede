@@ -50,16 +50,16 @@ export const SvgLayers = {
   layers: [] as SvgLayer[],     // { el: [要素], name, kind, visible, count, origStyle: [..] }
   seq: 0,
   img: null as HTMLImageElement | null,
-  active() {
+  active() {   // SVG のレイヤの欄を使えるか (2 つ以上あるとき)
     return !!SvgLayers.doc && SvgLayers.layers.length >= 2 && currentViewKind() === 'image';
   },
-  dispose() {
+  dispose() {   // SVG のレイヤを捨てる
     ++SvgLayers.seq;
     SvgLayers.doc = null;
     SvgLayers.layers = [];
     SvgLayers.img = null;
   },
-  isSvgFile(fileData: FileRec) {
+  isSvgFile(fileData: FileRec) {   // SVG のファイルか
     const ext = fileExt(fileData.name);
     return ext === 'svg' || ext === 'svgz';   // 【変更 0.250】svgz (load は gzip を展開して読む)
   },
@@ -72,7 +72,7 @@ export const SvgLayers = {
     if (/photo|picture|pict|shashin|写真|背景|background|\bbg\b|image|img/.test(t)) return '写真';
     return '';
   },
-  _isHidden(el: Element) {
+  _isHidden(el: Element) {   // 要素が初めから隠されているか
     if (el.getAttribute('display') === 'none' || el.getAttribute('visibility') === 'hidden') return true;
     const st = el.getAttribute('style') || '';
     return /(^|;)\s*display\s*:\s*none/i.test(st) || /(^|;)\s*visibility\s*:\s*hidden/i.test(st);
@@ -282,7 +282,7 @@ export const SvgLayers = {
       }
     });
   },
-  render() {
+  render() {   // レイヤの表示を当てて画像を作り直す
     if (!SvgLayers.doc || !SvgLayers.img) return;
     for (const L of SvgLayers.layers) SvgLayers._apply(L);
     const s = new XMLSerializer().serializeToString(SvgLayers.doc);
@@ -296,17 +296,17 @@ export const SvgLayers = {
   infos() {
     return SvgLayers.layers.map(L => ({ key: L.key, name: L.name, visible: L.visible, count: null as number | null, hex: null as string | null, tip: null as string | null }));
   },
-  setVisible(key: string, on: boolean) {
+  setVisible(key: string, on: boolean) {   // レイヤを出す・隠す
     const L = SvgLayers.layers.find(x => x.key === key);
     if (!L) return;
     L.visible = !!on;
     SvgLayers.render();
   },
-  setAll(on: boolean, onlyKey?: string) {
+  setAll(on: boolean, onlyKey?: string) {   // すべてのレイヤを出す・隠す (onlyKey があればそれだけ出す)
     for (const L of SvgLayers.layers) L.visible = (onlyKey !== undefined) ? (L.key === onlyKey) : !!on;
     SvgLayers.render();
   },
-  invert() {
+  invert() {   // レイヤの表示を逆にする
     for (const L of SvgLayers.layers) L.visible = !L.visible;
     SvgLayers.render();
   }

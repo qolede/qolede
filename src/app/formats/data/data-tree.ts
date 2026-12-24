@@ -34,26 +34,26 @@ export const DataTree = {
   note: DataTreeState.note,
   // 状態は DataTreeState に持つ。試験と外の部品は今までどおりここから読める
   get cur() { return DataTreeState.cur; },
-  set cur(v) { DataTreeState.cur = v; },
-  get host() { return DataTreeState.host; },
-  set host(v) { DataTreeState.host = v; },
-  get body() { return DataTreeState.body; },
-  set body(v) { DataTreeState.body = v; },
-  get sel() { return DataTreeState.sel; },
-  set sel(v) { DataTreeState.sel = v; },
-  get q() { return DataTreeState.q; },
-  set q(v) { DataTreeState.q = v; },
-  get hits() { return DataTreeState.hits; },
-  set hits(v) { DataTreeState.hits = v; },
-  get hitAt() { return DataTreeState.hitAt; },
-  set hitAt(v) { DataTreeState.hitAt = v; },
-  get hitCut() { return DataTreeState.hitCut; },
-  set hitCut(v) { DataTreeState.hitCut = v; },
-  get timer() { return DataTreeState.timer; },
-  set timer(v) { DataTreeState.timer = v; },
-  get root() { return DataTreeState.root; },
-  set root(v) { DataTreeState.root = v; },
-  get ents() { return DataTreeState.ents; },
-  set ents(v) { DataTreeState.ents = v; },
+  set cur(v) { DataTreeState.cur = v; },   // 今のデータを替える
+  get host() { return DataTreeState.host; },   // 木を置く所
+  set host(v) { DataTreeState.host = v; },   // 木を置く所を替える
+  get body() { return DataTreeState.body; },   // 行を並べる所
+  set body(v) { DataTreeState.body = v; },   // 行を並べる所を替える
+  get sel() { return DataTreeState.sel; },   // 選んでいる行
+  set sel(v) { DataTreeState.sel = v; },   // 選んでいる行を替える
+  get q() { return DataTreeState.q; },   // 探す字
+  set q(v) { DataTreeState.q = v; },   // 探す字を替える
+  get hits() { return DataTreeState.hits; },   // 見つかった所
+  set hits(v) { DataTreeState.hits = v; },   // 見つかった所を替える
+  get hitAt() { return DataTreeState.hitAt; },   // 見つかった所の何番目を見ているか
+  set hitAt(v) { DataTreeState.hitAt = v; },   // 見ている番目を替える
+  get hitCut() { return DataTreeState.hitCut; },   // 見つかった所を上限で打ち切ったか
+  set hitCut(v) { DataTreeState.hitCut = v; },   // 打ち切りの印を替える
+  get timer() { return DataTreeState.timer; },   // 探し始めを遅らせる時計
+  set timer(v) { DataTreeState.timer = v; },   // 時計を替える
+  get root() { return DataTreeState.root; },   // 木の根
+  set root(v) { DataTreeState.root = v; },   // 木の根を替える
+  get ents() { return DataTreeState.ents; },   // XML の実体の表
+  set ents(v) { DataTreeState.ents = v; },   // 実体の表を替える
   LIMIT: { json: DATA_TREE_JSON_BYTES, ndjson: DATA_TREE_JSON_BYTES, xml: DATA_TREE_BYTES, yaml: DATA_TREE_YAML_BYTES } as Record<DataFormat, number>,
 };

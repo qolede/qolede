@@ -35,13 +35,13 @@ export const CadLoading = {
       apply();
     }, SHOW_AFTER_MS);
     return {
-      progress(stage, f) {
+      progress(stage, f) {   // 読み込みの進みを出す
         if (stage === 'read') state = { f: (f ?? 0) * READ_SHARE, detail: 'ファイルを読んでいます' };
         else if (stage === 'parse') state = { f: f === null ? null : READ_SHARE + (1 - READ_SHARE) * f, detail: '図形を読み取っています' };
         else state = { f: null, detail: '読み取った図形を受け取っています' };
         apply();
       },
-      done() {
+      done() {   // 読み込みの終わり (1 度だけ)
         if (ended) return;
         ended = true;
         clearTimeout(timer);

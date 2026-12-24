@@ -15,7 +15,7 @@ export const DataRows = {
     s.textContent = t.length > DATA_TREE_VALUE_CHARS ? clipText(t, DATA_TREE_VALUE_CHARS, ' …(全 ' + t.length.toLocaleString('ja-JP') + ' 文字)') : t;   // 【変更 0.1971】common/text-clip
     return s;
   },
-  valueSpans(v: unknown): HTMLElement[] {
+  valueSpans(v: unknown): HTMLElement[] {   // 値の字の要素 (種類ごとに色を分ける)
     const S = DataRows.span;
     if (v === null || v === undefined) return [S('dt-lit', 'null')];
     if (typeof v === 'string') return [S('dt-str', '"' + v + '"')];
@@ -94,7 +94,7 @@ export const DataRows = {
     if (DataTreeState.q) DataRows.markHead(h);
     return n;
   },
-  kidsBox(e: DataNode) {
+  kidsBox(e: DataNode) {   // 行の子を入れる箱 (無ければ作る)
     const n = e.el;
     if (!n) return null;
     let box = n.querySelector(':scope > .dt-k') as HTMLElement | null;
@@ -126,7 +126,7 @@ export const DataRows = {
       box.appendChild(b);
     }
   },
-  moreOf(b: HTMLElement) {
+  moreOf(b: HTMLElement) {   // 「続き」を押したとき、次の分の行を足す
     const box = b.parentElement;
     const n = box && box.parentElement;
     const e = n && DataTreeState.entOf(n);

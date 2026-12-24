@@ -150,7 +150,7 @@ export class ProfileView {
     if (!keep) this.fit(); else this.schedule();
     this.showInfo();
   }
-  fit() {
+  fit() {   // 断面図の全体が入る大きさに合わせる
     const b = this.band, W = this.cv.clientWidth || 1, H = this.cv.clientHeight || 1;
     let lo = Infinity, hi = -Infinity;
     if (b) for (let k = 0; k < b.n; k++) { const z = b.z[k]; if (z < lo) lo = z; if (z > hi) hi = z; }
@@ -163,11 +163,11 @@ export class ProfileView {
     this.cx = tr / 2; this.cz = (lo + hi) / 2;
     this.schedule();
   }
-  toScreen(t: number, z: number): [number, number] {
+  toScreen(t: number, z: number): [number, number] {   // 断面の (距離, 高さ) を画面の位置にする
     const W = this.cv.clientWidth, H = this.cv.clientHeight;
     return [(W + 30) / 2 + (t - this.cx) * this.k, (H - 4) / 2 - (z - this.cz) * this.k * this.vex];
   }
-  toWorld(x: number, y: number): [number, number] {
+  toWorld(x: number, y: number): [number, number] {   // 画面の位置を断面の (距離, 高さ) にする
     const W = this.cv.clientWidth, H = this.cv.clientHeight;
     return [this.cx + (x - (W + 30) / 2) / this.k, this.cz - (y - (H - 4) / 2) / (this.k * this.vex)];
   }
@@ -190,7 +190,7 @@ export class ProfileView {
     this.showInfo();
     this.schedule();
   }
-  showInfo() {
+  showInfo() {   // 断面図の説明を書き直す
     const b = this.band, U = ' ' + this.o.unit, oz = this.o.org[2];
     let s = '帯の点 ' + (b ? b.n.toLocaleString('ja-JP') : 0) + ' 点 ・ 線の長さ ' + fmtPointLen(this.L) + U;
     if (this.picks.length === 1) s += ' ・ 測る: 2 点目をクリック (距離 ' + fmtPointLen(this.picks[0][0]) + U + '、高さ ' + fmtPointLen(this.picks[0][1] + oz) + U + ')';
@@ -200,7 +200,7 @@ export class ProfileView {
     } else s += ' ・ 点をクリックすると測れます';
     this.info.textContent = s;
   }
-  schedule() {
+  schedule() {   // 次のコマで 1 度だけ描く
     if (this.raf) return;
     this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); });
   }
@@ -286,14 +286,14 @@ export class ProfileView {
     c.fillText(title, 58, 3);
     c.fillText('(' + this.o.unit + ')', 4, 3);
   }
-  savePng() {
+  savePng() {   // 断面図を PNG で保存する
     this.draw();
     this.cv.toBlob(blob => {
       if (!blob) return;
       downloadBlob(blob, '断面図.png');   // 【変更 0.1249】共通の downloadBlob に
     }, 'image/png');
   }
-  dispose() {
+  dispose() {   // 描画と見張りをやめる
     if (this.raf) cancelAnimationFrame(this.raf);
     this.ro.disconnect();
     this.box.remove();

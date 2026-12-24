@@ -4,5 +4,5 @@
 import { MdbEncryptedError } from './jet';   // 【変更 0.9824】jet.ts から
 
 export class XMLParser {
-  parse(): never { throw new MdbEncryptedError(); }
+  parse(): never { throw new MdbEncryptedError(); }   // 暗号の説明を読む所に来たら断る
 }
