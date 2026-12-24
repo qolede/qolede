@@ -9,6 +9,7 @@ import { JSD_CELLS, LOTUS_CELLS } from '../common/limits';
 import { OfficeError } from './prelude';
 import type { Cfb } from './cfb';
 import type { JtdModel } from './jtd-layout';
+import type { JtdVector } from './jtd';
 import type { JtdxBlock, JtdxCharStyle, JtdxPageSetup, JtdxPara, JtdxRow, JtdxRowLines, JtdxRun, JtdxTable } from './jtdx';
 import type { XlAlign, XlBorder, XlBorderSide, XlCell, XlFont, XlRow, XlRun, XlSheet, XlWorkbook } from './xlsx';
 
@@ -18,7 +19,7 @@ const TABLE_ROWS = 60;   // 1 つの表にまとめる行の数の上限 (列の
 type RawText = string | [string, number, number, number][];
 /** 罫線のある行 (b: 改ページの後、cells: [左, 右, 文字]、v・m: 縦線・横線、u: 行の下の横線、w: 幅。位置は jtd-layout の格子) */
 interface RawLine { b: number; t?: undefined; cells: [number, number, RawText][]; v: JtdxRowLines['verticals']; m: JtdxRowLines['middle']; u: JtdxRowLines['below']; w: number; }
-interface RawTaro { ver: number; title: string; salvaged: boolean; page: number[] | null; paras: (RawText | { b: number; t: RawText } | RawLine)[]; }
+interface RawTaro { ver: number; title: string; salvaged: boolean; page: number[] | null; pics: [number, number, number, number, number, number, string, string][]; paras: (RawText | { b: number; t: RawText } | RawLine)[]; }
 interface RawLotus {
   ja: boolean; cut: boolean; xfs: [string, number, number[] | 0, number, number][]; fonts: [string, number, number, number][];
   sheets: { name: string; defw: number; cols: [number, number][]; hidden: number[]; heights: [number, number][]; cells: [number, number, number, number | string | null | false][] }[];
@@ -61,10 +62,25 @@ export function readOldTaro(bytes: Uint8Array, name = '', ctl: Uint8Array | null
     paperMm: [p[0], p[1]], marginsMm: [p[4], p[5], p[2], p[3]], charsPerLine: Math.max(1, Math.round(p[6] / 2)), linesPerPage: p[7], fontPt: p[8],
     columns: 1, colGapMm: 0, vertical: false, headers: [], pageStart: 1
   } : null;
+  // 【追加 0.12001】貼った花子の図。本文の目印 (U+F0000 + 番号) のある行の上端から、左・右・中央に置く。左右の図は文字をよけさせる。
+  // 目印の無い図 (置き場所の表に無いもの) は、jtd-layout が本文の後ろに並べる
+  const vectors: JtdVector[] = [], anchors: JtdModel['anchors'] = [], right: number[] = [], wrap: number[] = [];
+  const found = new Set((JSON.stringify(r.paras).match(PIN) || []).map(pinOf));
+  for (const [at, side, w, h, fw, fh, svg, text] of r.pics) {
+    const v: JtdVector = { format: 'hanako', width: fw * 96 / 25.4, height: fh * 96 / 25.4, svg, texts: text ? [text] : [], unsupportedRecords: [], approximate: false };
+    const room = p ? p[0] - p[2] - p[3] : w;
+    if (at >= 0 && found.has(at)) {
+      v.geometry = { x: side === 2 ? Math.max(0, room - w) * 50 : 0, y: 0, width: w * 100, height: h * 100, anchorByte: at };   // 0.01 mm
+      anchors.push({ byteStart: at, frameRef: at } as JtdModel['anchors'][number]);
+      if (side === 1) right.push(at);
+      if (side !== 2) wrap.push(at);
+    }
+    vectors.push(v);
+  }
   const chars = plain.reduce((n, t) => n + t.replace(/\s/g, '').length, 0);
   const model: JtdModel = {
-    blocks: plain.map(text => ({ items: text ? [{ text }] : [] })) as JtdModel['blocks'], boxes: [], images: [], vectors: [], anchors: [], warnings: [],
-    formatted: { blocks: Object.assign(blocks, { lineMark: true }), page, fonts: new Map() },   // 用紙が読めなければ page は null (jtd-layout の既定の用紙)
+    blocks: plain.map(text => ({ items: text ? [{ text }] : [] })) as JtdModel['blocks'], boxes: [], images: [], vectors, anchors, warnings: [],
+    formatted: { blocks: Object.assign(blocks, { lineMark: true }), page, fonts: new Map(), rightFrames: right, wrapFrames: wrap, oldFigs: true },   // 用紙が読めなければ page は null (jtd-layout の既定の用紙)
     stats: { chars, ruby: 0, tables: 0, pageBreaks: 0, boxes: 0, images: 0, unsupported: 0 }
   };
   return { model, title: r.title, salvaged: r.salvaged };
@@ -82,12 +98,15 @@ function para(t: RawText, pageBreakBefore = false, chars = Infinity): JtdxPara {
     if (line) style.underline = 1;
     return text.split('\n').flatMap((s, i): JtdxRun[] => {
       const run: JtdxRun = { text: s, style, ruby: null, inline: false };
-      return [...(i && !free ? [{ ...run, text: '', lineBreak: true }] : []), ...(s ? [run] : [])];
+      const parts = s.split(/([\u{F0000}-\u{F0FFF}])/u).filter(Boolean).map(q => PIN_ONE.test(q) ? { ...run, text: '', anchor: pinOf(q) } : { ...run, text: q });   // 【変更 0.12001】図の目印
+      return [...(i && !free ? [{ ...run, text: '', lineBreak: true }] : []), ...parts];
     });
   });
   return { type: 'paragraph', align: 'left', indent: null, feed: null, pageBreakBefore, runs, ...(free ? { free } : {}) };
 }
-const textOf = (t: RawText) => typeof t === 'string' ? t : t.map(x => x[0]).join('');   // 見た目を除いた文字
+const PIN = /[\u{F0000}-\u{F0FFF}]/gu, PIN_ONE = /^[\u{F0000}-\u{F0FFF}]$/u;   // 【追加 0.12001】図の目印 (taro_old.rs が本文に入れる)
+const pinOf = (s: string) => (s.codePointAt(0) || 0) - 0xF0000;
+const textOf = (t: RawText) => (typeof t === 'string' ? t : t.map(x => x[0]).join('')).replace(PIN, '');   // 見た目を除いた文字
 
 /** Lotus 1-2-3 のファイルか (先頭の記録の長さと版だけを見る) */
 export function isLotus(b: Uint8Array): boolean {
