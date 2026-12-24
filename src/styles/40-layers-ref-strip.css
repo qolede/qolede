@@ -11,10 +11,10 @@
         max-height: 78vh;
         display: flex;
         flex-direction: column;
-        background: rgba(20, 24, 28, 0.92);
+        background: rgb(20 24 28 / 0.92);
         color: #fff;
         border-radius: 8px;
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+        box-shadow: 0 10px 30px rgb(0 0 0 / 0.55);
         opacity: 0;
         transform: translateX(20px);
         pointer-events: none;
@@ -43,7 +43,7 @@
         align-items: center;
         gap: 6px;
         padding: 10px 12px 8px;
-        border-bottom: 1px solid rgba(255, 255, 255, .18);
+        border-bottom: 1px solid rgb(255 255 255 / .18);
         font-size: 13px;
         font-weight: bold;
       }
@@ -61,29 +61,29 @@
         font: inherit;
         font-size: 12px;
         padding: 2px 8px;
-        border: 1px solid rgba(255, 255, 255, .25);
+        border: 1px solid rgb(255 255 255 / .25);
         border-radius: 4px;
         background: transparent;
         color: inherit;
         cursor: pointer;
         font-weight: normal;
       }
-      .lp-tab[aria-pressed="true"] { background: rgba(104, 170, 255, .35); border-color: #68aaff; font-weight: bold; }
+      .lp-tab[aria-pressed="true"] { background: rgb(104 170 255 / .35); border-color: #68aaff; font-weight: bold; }
 
       .lp-actions {
         display: flex;
         gap: 5px;
         padding: 8px 12px;
-        border-bottom: 1px solid rgba(255, 255, 255, .12);
+        border-bottom: 1px solid rgb(255 255 255 / .12);
       }
 
       .lp-actions button {
         flex: 1;
         font-size: 11px;
         padding: 4px 0;
-        border: 1px solid rgba(255, 255, 255, .25);
+        border: 1px solid rgb(255 255 255 / .25);
         border-radius: 4px;
-        background: rgba(255, 255, 255, .08);
+        background: rgb(255 255 255 / .08);
         color: #fff;
         cursor: pointer;
       }
@@ -109,7 +109,7 @@
       }
 
       .lp-item:hover {
-        background: rgba(255, 255, 255, .10);
+        background: rgb(255 255 255 / .10);
       }
 
       /* 【追加 0.1061】PDF のしおり (レイヤの欄を使い回す)。1 行が 1 つのボタン。今のページの章に印 */
@@ -125,7 +125,7 @@
       .po-item .lp-name { flex: 1; min-width: 0; }
       .po-item:disabled { cursor: default; opacity: .55; }
       .po-item:focus-visible { outline: 2px solid #8ab4ff; outline-offset: -2px; }
-      .po-item.po-here { background: rgba(110, 168, 255, .28); }
+      .po-item.po-here { background: rgb(110 168 255 / .28); }
 
       /* 【追加 0.786】チェックボックス・色・名前・数を包む label (「単独」のボタンはその外) */
       .lp-label {
@@ -147,7 +147,7 @@
         width: 12px;
         height: 12px;
         border-radius: 2px;
-        border: 1px solid rgba(255, 255, 255, .5);
+        border: 1px solid rgb(255 255 255 / .5);
         flex-shrink: 0;
       }
 
@@ -172,7 +172,7 @@
 
       .lp-solo {
         font-size: 10px;
-        border: 1px solid rgba(255, 255, 255, .3);
+        border: 1px solid rgb(255 255 255 / .3);
         border-radius: 3px;
         padding: 0 4px;
         color: #cfe3ec;
@@ -197,7 +197,7 @@
       #custom-tooltip {
         position: absolute;
         display: block;   /* 【変更 0.3755】出し入れは hidden 属性 (0.3754 までは既定を none にして style で block にしていた) */
-        background: rgba(0, 0, 0, 0.90);
+        background: rgb(0 0 0 / 0.90);
         border-radius: 6px;
         color: #fff;
         padding: 8px 12px;
@@ -245,11 +245,11 @@
       }
 
       .floating-ref-btn {
-        /* 【修正 0.903】白い字とのコントラストを 4.5:1 以上にする (0.877 のレビューの K12)。0.902 までの rgba(25, 118, 210, 0.85) は、
+        /* 【修正 0.903】白い字とのコントラストを 4.5:1 以上にする (0.877 のレビューの K12)。0.902 までの rgb(25 118 210 / 0.85) は、
            白い写真の上で 3.6 だった。同じ青の少し濃い色 (押したときの色) を 9 割の濃さで敷く (白の上で 4.7) */
-        background: rgba(21, 101, 192, 0.9);
+        background: rgb(21 101 192 / 0.9);
         color: white;
-        border: 1px solid rgba(255, 255, 255, 0.3);
+        border: 1px solid rgb(255 255 255 / 0.3);
         padding: 10px 16px;
         border-radius: 8px;
         cursor: pointer;
@@ -257,14 +257,14 @@
         font-weight: bold;
         backdrop-filter: blur(4px);
         transition: all 0.2s ease;
-        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+        box-shadow: 0 4px 10px rgb(0 0 0 / 0.5);
         display: flex;
         align-items: center;
         gap: 8px;
       }
 
       .floating-ref-btn:hover {
-        background: rgba(21, 101, 192, 1);
+        background: rgb(21 101 192 / 1);
         transform: translateY(-2px);
       }
 
@@ -275,27 +275,27 @@
            青灰 📷 この図の写真 (N件)  (参考図 → その図を参照している写真の一覧)
          セレクタを 2 つ重ねてあるので、上の .floating-ref-btn:hover より強い。 */
       .floating-ref-btn.is-back {
-        background: rgba(46, 125, 50, 0.96);   /* 【修正 0.903】0.88 → 0.96 (白い写真の上で 4.1 → 4.7。K12) */
+        background: rgb(46 125 50 / 0.96);   /* 【修正 0.903】0.88 → 0.96 (白い写真の上で 4.1 → 4.7。K12) */
       }
 
       .floating-ref-btn.is-back:hover {
-        background: rgba(27, 94, 32, 1);
+        background: rgb(27 94 32 / 1);
       }
 
       /* 【追加 0.152】同梱されていない参考図のボタン。 */
       .floating-ref-btn.is-missing {
-        background: rgba(97, 97, 97, 0.88);
+        background: rgb(97 97 97 / 0.88);
       }
 
       .floating-ref-btn.is-missing:hover {
-        background: rgba(117, 117, 117, 1);
+        background: rgb(117 117 117 / 1);
       }
 
       .ref-missing-note {
         margin-inline-start: 6px;
         padding: 1px 6px;
         border-radius: 4px;
-        background: rgba(255, 255, 255, 0.22);
+        background: rgb(255 255 255 / 0.22);
         font-size: 12px;
         font-weight: normal;
       }
@@ -338,9 +338,9 @@
 
         &.expanded {
           height: var(--rs-h);
-          background: rgba(0, 0, 0, 0.62);
+          background: rgb(0 0 0 / 0.62);
           backdrop-filter: blur(3px);
-          box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+          box-shadow: 0 2px 10px rgb(0 0 0 / 0.35);
         }
 
         .rs-body {
@@ -388,8 +388,8 @@
           align-items: center;
           gap: 2px;
           padding: 0 4px;
-          border-inline-start: 1px solid rgba(255, 255, 255, 0.3);
-          border-inline-end: 1px solid rgba(255, 255, 255, 0.3);
+          border-inline-start: 1px solid rgb(255 255 255 / 0.3);
+          border-inline-end: 1px solid rgb(255 255 255 / 0.3);
         }
 
         .rs-nav button {
@@ -397,7 +397,7 @@
           border: 0;
           height: 32px;
           border-radius: 5px;
-          background: rgba(255, 255, 255, 0.14);
+          background: rgb(255 255 255 / 0.14);
           color: #fff;
           font: inherit;
           font-size: 12px;
@@ -415,7 +415,7 @@
 
         .rs-nav-pos {
           font-size: 12px;
-          color: rgba(255, 255, 255, 0.9);
+          color: rgb(255 255 255 / 0.9);
           text-align: center;
           white-space: nowrap;
           overflow: hidden;
@@ -438,7 +438,7 @@
 
         .rs-tile:hover,
       .rs-tile:focus-visible {
-          background: rgba(255, 255, 255, 0.16);
+          background: rgb(255 255 255 / 0.16);
         }
 
         /* 参考図の札。写真より少し細くする。 */
@@ -456,7 +456,7 @@
         }
 
         .rs-tile.is-missing .rs-thumb {
-          background: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.06) 0 6px, rgba(255, 255, 255, 0.12) 6px 12px);
+          background: repeating-linear-gradient(45deg, rgb(255 255 255 / 0.06) 0 6px, rgb(255 255 255 / 0.12) 6px 12px);
         }
 
         .rs-miss {
@@ -476,7 +476,7 @@
           font-size: 10px;
           padding: 0 3px;
           border-radius: 3px;
-          background: rgba(0, 0, 0, 0.6);
+          background: rgb(0 0 0 / 0.6);
         }
 
         /* 札が多いときのまとめ。押すと一覧を出す。 */
@@ -486,7 +486,7 @@
           width: 64px;
           height: 68px;
           border-radius: 6px;
-          background: rgba(255, 255, 255, 0.14);
+          background: rgb(255 255 255 / 0.14);
           color: #fff;
           font: inherit;
           font-size: 11px;
@@ -529,8 +529,8 @@
           overflow-y: auto;
           padding: 4px;
           border-radius: 8px;
-          background: rgba(32, 32, 32, 0.96);
-          box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+          background: rgb(32 32 32 / 0.96);
+          box-shadow: 0 4px 16px rgb(0 0 0 / 0.45);
         }
 
         .rs-menu[hidden] {
@@ -557,7 +557,7 @@
 
         .rs-menu-item:hover,
       .rs-menu-item:focus-visible {
-          background: rgba(255, 255, 255, 0.16);
+          background: rgb(255 255 255 / 0.16);
         }
 
         .rs-menu-item.is-base {
@@ -565,7 +565,7 @@
         }
 
         .rs-menu-item.is-missing {
-          color: rgba(255, 255, 255, 0.65);
+          color: rgb(255 255 255 / 0.65);
         }
 
         .rs-mi-title {
@@ -600,7 +600,7 @@
       }
 
       /* 狭い画面では送りを詰める (指の画面は押しやすさを優先して詰めない)。 */
-      @media (max-width: 600px) and (pointer: fine) {
+      @media (width <= 600px) and (pointer: fine) {
         #ref-strip .rs-nav { width: 116px; }
         #ref-strip .rs-nav-pos { font-size: 11px; }
       }
@@ -613,7 +613,7 @@
           display: flex;
           align-items: center;
           justify-content: center;
-          background: rgba(255, 255, 255, 0.1);
+          background: rgb(255 255 255 / 0.1);
           border-radius: 4px;
           overflow: hidden;
         }
@@ -648,13 +648,13 @@
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
-          color: rgba(255, 255, 255, 0.85);
+          color: rgb(255 255 255 / 0.85);
           text-align: center;
         }
 
         /* いま見ているもの。 */
         .rs-tile.is-current {
-          background: rgba(25, 118, 210, 0.9);
+          background: rgb(25 118 210 / 0.9);
         }
 
         .rs-tile.is-current .rs-cap {
@@ -690,7 +690,7 @@
           width: 28px;
           height: 24px;
           border-radius: 5px;
-          background: rgba(255, 255, 255, 0.14);
+          background: rgb(255 255 255 / 0.14);
         }
 
         .rs-toggle:hover {
@@ -712,12 +712,12 @@
           transform: translateX(-50%);
           padding: 3px 12px;
           border-radius: 0 0 10px 10px;
-          background: rgba(0, 0, 0, 0.62);
+          background: rgb(0 0 0 / 0.62);
           backdrop-filter: blur(3px);
         }
 
         .rs-open:hover {
-          background: rgba(25, 118, 210, 0.9);
+          background: rgb(25 118 210 / 0.9);
         }
       }
 
@@ -727,7 +727,7 @@
         inset-inline-start: 0;
         width: 100%;
         height: 100%;
-        background: rgba(0, 0, 0, 0.85);
+        background: rgb(0 0 0 / 0.85);
         /* 【削除 0.3758】z-index: 10000 (popover・<dialog> で最前面 (top layer) に出るので効かない) */
         display: none;
         justify-content: center;
@@ -740,7 +740,7 @@
         color: #333;
         border-radius: 12px;
         width: 90%;
-        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+        box-shadow: 0 20px 50px rgb(0 0 0 / 0.5);
         position: relative;
       }
 
@@ -762,13 +762,13 @@
 
       /* 【追加 0.197】信憑性確認・改ざん検知の一覧 */
       #overlay-auth {
-        position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6);   /* 【削除 0.3758】z-index: 10001 (<dialog> で最前面に出るので効かない) */
+        position: fixed; inset: 0; background: rgb(0 0 0 / 0.6);   /* 【削除 0.3758】z-index: 10001 (<dialog> で最前面に出るので効かない) */
         display: none; justify-content: center; align-items: center;
       }
       .auth-card {
         background: #fff; color: #333; padding: 20px 24px; border-radius: 12px; position: relative;
         width: min(1100px, calc(100vw - 32px)); max-height: calc(100dvh - 48px);
-        display: flex; flex-direction: column; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+        display: flex; flex-direction: column; box-shadow: 0 20px 50px rgb(0 0 0 / 0.5);
       }
       .auth-card h2 { margin: 0 0 6px; color: #1976d2; font-size: 18px; }
       .auth-note { margin: 0 0 8px; font-size: 12px; color: #555; }
@@ -811,7 +811,7 @@
 
       /* 【追加 0.861】読み取り結果の一覧 (信憑性確認の一覧と同じ型) */
       #overlay-readlog {
-        position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6);   /* 【削除 0.3758】z-index: 10001 (<dialog> で最前面に出るので効かない) */
+        position: fixed; inset: 0; background: rgb(0 0 0 / 0.6);   /* 【削除 0.3758】z-index: 10001 (<dialog> で最前面に出るので効かない) */
         display: flex; justify-content: center; align-items: center;
       }
       #overlay-readlog[hidden] { display: none; }
@@ -834,7 +834,7 @@
       #readlog-csv[hidden] { display: none; }
       /* 【追加 0.993】納品の比べ合わせ (読み取り結果の一覧と同じ型) */
       #overlay-compare {
-        position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6);   /* 【削除 0.3758】z-index: 10001 (<dialog> で最前面に出るので効かない) */
+        position: fixed; inset: 0; background: rgb(0 0 0 / 0.6);   /* 【削除 0.3758】z-index: 10001 (<dialog> で最前面に出るので効かない) */
         display: flex; justify-content: center; align-items: center;
       }
       #overlay-compare[hidden], #compare-csv[hidden] { display: none; }
@@ -844,7 +844,7 @@
       /* 【追加 0.1063】検査の印とひとこと。今のファイルに付ける欄 (右下に浮かべる。裏の表示はそのまま使える) と、一覧 */
       #inspect-pop {
         position: fixed; inset-inline-end: 16px; bottom: 96px; z-index: 9000;   /* 下の操作盤 (dock) に重ねない */ width: min(420px, calc(100vw - 32px));
-        background: #fff; color: #222; border: 1px solid #b8c2cf; border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+        background: #fff; color: #222; border: 1px solid #b8c2cf; border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / .35);
         padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 13px;
       }
       #inspect-pop[hidden], #overlay-inspect[hidden] { display: none; }
@@ -863,7 +863,7 @@
       .ip-foot #ip-count { margin-inline-end: auto; }
       .ip-foot .tb-btn { color: #333; }
       #overlay-inspect {
-        position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6);   /* 【削除 0.3758】z-index: 10001 (<dialog> で最前面に出るので効かない) */
+        position: fixed; inset: 0; background: rgb(0 0 0 / 0.6);   /* 【削除 0.3758】z-index: 10001 (<dialog> で最前面に出るので効かない) */
         display: flex; justify-content: center; align-items: center;
       }
       .inspect-table td:nth-child(3), .inspect-table td:nth-child(5) { white-space: nowrap; }
@@ -876,7 +876,7 @@
       /* 【追加 0.1064】図面で測る・図面の中の文字を探す (formats/cad/cad-tools)。図面の左上に浮かべる */
       #cad-tools {
         position: absolute; inset-inline-start: 8px; top: 8px; z-index: 30; max-width: calc(100% - 16px); box-sizing: border-box;
-        background: rgba(255, 255, 255, .96); color: #222; border: 1px solid #b8c2cf; border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, .3);
+        background: rgb(255 255 255 / .96); color: #222; border: 1px solid #b8c2cf; border-radius: 8px; box-shadow: 0 6px 18px rgb(0 0 0 / .3);
         padding: 6px 30px 6px 10px; display: flex; flex-direction: column; gap: 5px; font-size: 13px;
       }
       #cad-tools[hidden] { display: none; }
@@ -904,7 +904,7 @@
       #side-pin { flex: 0 0 45%; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--view-bg, #fff); border-inline-end: 3px solid var(--c-chrome, #c9d1db); }
       #side-pin[hidden] { display: none; }
       /* 【追加 0.3345】図面の新旧の重ね比べの帯 (formats/cad/cad-diff-view)。図面の左下 */
-      #cad-diff-bar { position: absolute; inset-inline: 0; margin-inline: auto; width: fit-content; top: 12px; z-index: 6; max-width: min(620px, calc(100% - 24px)); display: flex; gap: 10px; align-items: flex-end; padding: 6px 10px; font-size: 12px; line-height: 1.6; background: var(--c-chrome, #eef1f5); color: var(--c-text, #222); border: 1px solid var(--c-gray-half); border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+      #cad-diff-bar { position: absolute; inset-inline: 0; margin-inline: auto; width: fit-content; top: 12px; z-index: 6; max-width: min(620px, calc(100% - 24px)); display: flex; gap: 10px; align-items: flex-end; padding: 6px 10px; font-size: 12px; line-height: 1.6; background: var(--c-chrome, #eef1f5); color: var(--c-text, #222); border: 1px solid var(--c-gray-half); border-radius: 6px; box-shadow: 0 2px 8px rgb(0 0 0 / .25); }
       #cad-diff-bar[hidden] { display: none; }
       #cad-diff-bar .cdf-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
       #cad-diff-bar .cdf-acts { display: flex; gap: 6px; flex: none; }
@@ -927,7 +927,7 @@
       .pp-pane img { position: absolute; inset-inline-start: 0; top: 0; transform-origin: 0 0; user-select: none; max-width: none; }
       #photo-tone {
         position: absolute; inset-inline-end: 12px; bottom: 96px; z-index: 60; background: #fff; color: #222; border: 1px solid #b8c2cf; border-radius: 8px;
-        box-shadow: 0 6px 18px rgba(0, 0, 0, .3); padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; min-width: 300px;
+        box-shadow: 0 6px 18px rgb(0 0 0 / .3); padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; min-width: 300px;
         label { display: grid; grid-template-columns: 6.5em 1fr 3.5em; align-items: center; gap: 6px; }
         output { text-align: right; font-variant-numeric: tabular-nums; }
       }
@@ -938,7 +938,7 @@
       @media print { img#view-image, #photo-pair img { filter: none !important; } }
 
       /* 【追加 0.1069】本文で探す */
-      #overlay-fts { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); display: flex; justify-content: center; align-items: center; }   /* 【削除 0.3758】z-index: 10001 (<dialog> で最前面に出るので効かない) */
+      #overlay-fts { position: fixed; inset: 0; background: rgb(0 0 0 / 0.6); display: flex; justify-content: center; align-items: center; }   /* 【削除 0.3758】z-index: 10001 (<dialog> で最前面に出るので効かない) */
       #overlay-fts[hidden] { display: none; }
       .fts-card { height: calc(100dvh - 48px); }
       .fts-bar { flex-wrap: wrap; gap: 6px; }
@@ -957,7 +957,7 @@
       .fts-more { font-size: 12px; color: #666; padding: 2px 18px; }
 
       /* 【追加 0.1066】成果品の地図 */
-      #overlay-dmap { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); display: flex; justify-content: center; align-items: center; }   /* 【削除 0.3758】z-index: 10001 (<dialog> で最前面に出るので効かない) */
+      #overlay-dmap { position: fixed; inset: 0; background: rgb(0 0 0 / 0.6); display: flex; justify-content: center; align-items: center; }   /* 【削除 0.3758】z-index: 10001 (<dialog> で最前面に出るので効かない) */
       #overlay-dmap[hidden] { display: none; }
       .dmap-card { height: calc(100dvh - 48px); }
       #dmap-map { flex: 1; min-height: 200px; border: 1px solid #ccc; }

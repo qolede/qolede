@@ -17,7 +17,7 @@
         --c-text: #dde3e7;
         --c-sub: #98a5ae;
         --c-input: #15181b;
-        --c-float: rgba(30, 33, 36, .94);
+        --c-float: rgb(30 33 36 / .94);
         --c-link: #8cc4ff;
         --c-accent: #1b72d6;   /* 【修正 0.903】#1f7ae0 (白い字で 4.3) → #1b72d6 (4.75)。押した状態のボタンの字 (0.877 のレビューの K12) */
         --c-accent-line: #4a9cf0;
@@ -37,9 +37,9 @@
         --tree-sel-line: #99c9ee;
         --tree-twisty: #607d8b;
         --tree-twisty-hi: #1565c0;
-        --tree-twisty-bg: rgba(21,101,192,0.14);
-        --tree-guide: rgba(0, 0, 0, 0.12);      /* 【追加 0.390】ツリーの縦の線 */
-        --tree-guide-on: rgba(0, 0, 0, 0.4);
+        --tree-twisty-bg: rgb(21 101 192 / 0.14);
+        --tree-guide: rgb(0 0 0 / 0.12);      /* 【追加 0.390】ツリーの縦の線 */
+        --tree-guide-on: rgb(0 0 0 / 0.4);
         --c-chrome: #eceff1;
         --c-btn: #ffffff;
         --c-btn-hover: #e3f2fd;
@@ -47,7 +47,7 @@
         --c-text: #37474f;
         --c-sub: #546e7a;   /* 【修正 0.903】#607d8b (操作欄の地の上で 3.8) → #546e7a (4.7)。「7列」などの控えめな字 (K12) */
         --c-input: #ffffff;
-        --c-float: rgba(236, 239, 241, .95);
+        --c-float: rgb(236 239 241 / .95);
         --c-link: #1565c0;
         --c-accent: #1976d2;
         --c-accent-line: #1565c0;
@@ -102,7 +102,7 @@
         border: 1px solid var(--c-line);
         border-radius: 10px;
         color: var(--c-text);
-        box-shadow: 0 4px 16px rgba(0, 0, 0, .35);
+        box-shadow: 0 4px 16px rgb(0 0 0 / .35);
         backdrop-filter: blur(6px);
       }
       /* 区切りは「見えている前のまとまり」との間にだけ引く (隠れたまとまりの後ろに線が残っていた) */
@@ -136,10 +136,10 @@
       body[data-theme="white"] #text-note { color: #8a5a00; }   /* 【追加 0.390】白い操作欄の上で読めるように (黄色は薄すぎた) */
       #text-mode button[aria-pressed="true"] { background: var(--c-accent); border-color: var(--c-accent-line); color: #fff; }
       /* 属性パネル: 浮かぶ部品と同じ角と縁 */
-      #overlay-attr { background: rgba(26, 29, 32, .92); border: 1px solid #3a4046; border-radius: 10px; }
+      #overlay-attr { background: rgb(26 29 32 / .92); border: 1px solid #3a4046; border-radius: 10px; }
       /* 表示面の端の大きな ◀ ▶ (操作盤の ◀ ▶ と同じ働き): ふだんは隠し、マウスを寄せたときだけ出す。
          一覧と指の画面では出さない (サムネイルや表に重なっていた) */
-      .nav-arrow { opacity: 0; background: rgba(128, 128, 128, .16); }
+      .nav-arrow { opacity: 0; background: rgb(128 128 128 / .16); }
       .nav-arrow:hover, .nav-arrow:focus-visible { opacity: .9; }
       body.view-gallery .hit-zone { display: none; }
       @media (pointer: coarse) { } }
@@ -325,16 +325,16 @@
       /* 色の札。暗い配色が今まで (既定)、明るい配色はシステムがライトのとき (下の @media) */
       #start-screen {
         --qd-ink: #0f0e17;
-        --qd-veil: rgba(15, 14, 23, 0.78);
+        --qd-veil: rgb(15 14 23 / 0.78);
         --qd-ink-deep: #08070c;
-        --qd-line: rgba(255, 255, 255, 0.14);
-        --qd-card: rgba(25, 24, 35, 0.9);
-        --qd-mute: rgba(255, 255, 255, 0.72);
+        --qd-line: rgb(255 255 255 / 0.14);
+        --qd-card: rgb(25 24 35 / 0.9);
+        --qd-mute: rgb(255 255 255 / 0.72);
         --qd-text: #fff;
-        --qd-text-line: rgba(255, 255, 255, 0.45);
-        --qd-text-edge: rgba(255, 255, 255, 0.8);
-        --qd-soft-line: rgba(255, 255, 255, 0.4);
-        --qd-soft-bg: rgba(255, 255, 255, 0.06);
+        --qd-text-line: rgb(255 255 255 / 0.45);
+        --qd-text-edge: rgb(255 255 255 / 0.8);
+        --qd-soft-line: rgb(255 255 255 / 0.4);
+        --qd-soft-bg: rgb(255 255 255 / 0.06);
         --qd-veil-rgb: 15, 14, 23;
         --qd-emoji-filter: brightness(0) invert(1);
         color: var(--qd-text);
@@ -351,16 +351,16 @@
       @media (prefers-color-scheme: light) {
         #start-screen {
           --qd-ink: #f5f6fa;
-          --qd-veil: rgba(245, 246, 250, 0.82);
+          --qd-veil: rgb(245 246 250 / 0.82);
           --qd-ink-deep: #e9ebf2;
-          --qd-line: rgba(15, 14, 23, 0.14);
-          --qd-card: rgba(255, 255, 255, 0.94);
-          --qd-mute: rgba(15, 14, 23, 0.74);
+          --qd-line: rgb(15 14 23 / 0.14);
+          --qd-card: rgb(255 255 255 / 0.94);
+          --qd-mute: rgb(15 14 23 / 0.74);
           --qd-text: #15141c;
-          --qd-text-line: rgba(15, 14, 23, 0.3);
-          --qd-text-edge: rgba(15, 14, 23, 0.7);
-          --qd-soft-line: rgba(15, 14, 23, 0.3);
-          --qd-soft-bg: rgba(15, 14, 23, 0.04);
+          --qd-text-line: rgb(15 14 23 / 0.3);
+          --qd-text-edge: rgb(15 14 23 / 0.7);
+          --qd-soft-line: rgb(15 14 23 / 0.3);
+          --qd-soft-bg: rgb(15 14 23 / 0.04);
           --qd-veil-rgb: 245, 246, 250;
           --qd-emoji-filter: brightness(0);
           color-scheme: light;
@@ -368,7 +368,7 @@
       }
       /* 狭い画面の案内 (上の案内が消える 760px 以下だけ) */
       #start-screen .qd-jump { display: none; }
-      @media (max-width: 760px) {
+      @media (width <= 760px) {
         #start-screen .qd-jump { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; margin: 14px 0 0; }
         #start-screen .qd-jump a {
           display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px;
@@ -394,8 +394,8 @@
            【変更 0.1851】その説明が 0.1841 から A5 の前に中身の無い注釈として離れて残っていたので、ここへ移した) */
         .qd-formats { grid-template-columns: repeat(3, 1fr); }
       }
-      @media (max-width: 1000px) { #start-screen .qd-formats { grid-template-columns: repeat(2, 1fr); } }
-      @media (max-width: 560px) { #start-screen .qd-formats { grid-template-columns: 1fr; } }
+      @media (width <= 1000px) { #start-screen .qd-formats { grid-template-columns: repeat(2, 1fr); } }
+      @media (width <= 560px) { #start-screen .qd-formats { grid-template-columns: 1fr; } }
       #start-screen {
         .qd-card .qd-ext {
           margin: -4px 0 10px; color: var(--qd-text); font-family: Consolas, "MS Gothic", ui-monospace, monospace;
@@ -441,7 +441,7 @@
         .qd-oss th:nth-child(2), .qd-oss td:nth-child(2) { width: 24%; }
         .qd-oss th:nth-child(3), .qd-oss td:nth-child(3) { width: 30%; }
       }
-      @media (max-width: 560px) { #start-screen .qd-oss th, #start-screen .qd-oss td { padding: 6px 8px; } }
+      @media (width <= 560px) { #start-screen .qd-oss th, #start-screen .qd-oss td { padding: 6px 8px; } }
       @media (prefers-reduced-motion: reduce) { #start-screen .qd-fold > summary::before { transition: none; } }
       @media (forced-colors: active) { #start-screen .qd-fold { border-color: CanvasText; } }
       /* =============================================================================================
@@ -450,7 +450,7 @@
       /* A1 説明文を少し大きくし、上の「これで、見る。」との間を空ける。A6 行の長さをそろえて折り返す */
       #start-screen .qd-lead { margin-top: 14px; font-size: clamp(15px, 1.25vw, 18px); letter-spacing: 0.02em; text-wrap: balance; }
       /* A2 狭い画面でも英字の見出しを 1 行に収める */
-      @media (max-width: 560px) { #start-screen .qd-kicker { max-width: none; letter-spacing: 0.14em; } }
+      @media (width <= 560px) { #start-screen .qd-kicker { max-width: none; letter-spacing: 0.14em; } }
       /* A3 新しいタブで開くリンクは細い点線、マウスを載せると実線 (「開く」ボタンを主役にする) */
       #start-screen {
         a[target="_blank"] {
@@ -469,10 +469,10 @@
         overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
       }
       /* 【追加 0.1843】特徴の 6 枚: PC は 3 枚 + 3 枚、タブレットは 2 枚ずつ 3 段 (auto-fit のままだと PC で 4 枚 + 2 枚になる) */
-      @media (min-width: 1001px) { #start-screen .qd-features { grid-template-columns: repeat(3, 1fr); } }
-      @media (min-width: 561px) and (max-width: 1000px) { #start-screen .qd-features { grid-template-columns: repeat(2, 1fr); } }
+      @media (width >= 1001px) { #start-screen .qd-features { grid-template-columns: repeat(3, 1fr); } }
+      @media (561px <= width <= 1000px) { #start-screen .qd-features { grid-template-columns: repeat(2, 1fr); } }
       /* 【追加 0.1851】狭い画面 (560 px 以下) は対応形式と同じ 1 列。0.1843〜0.1845 は auto-fit のままで、541〜560 px の幅では特徴だけ細い 2 列になった (32 回目のレビュー R3) */
-      @media (max-width: 560px) { #start-screen .qd-features { grid-template-columns: 1fr; } }
+      @media (width <= 560px) { #start-screen .qd-features { grid-template-columns: 1fr; } }
       /* A5 ドラッグ中の案内: 配色に合わせ、ほぼ不透明にして、いちばん上に重ねる */
       #start-screen.qd-drop::after {
         content: "📁\A ここで離すと、このフォルダを開く";
@@ -492,7 +492,7 @@
       .help-first span { font-size: 12.5px; line-height: 1.5; }
       /* 【追加 0.463】前の写真を残して次を読んでいる間の札 (表示の上の真ん中) */
       #qd-loading-badge { position: absolute; top: calc(10px + var(--strip-off, 0px)); inset-inline-start: 50%; transform: translateX(-50%); z-index: 58;
-        background: rgba(0, 0, 0, 0.72); color: #fff; padding: 4px 12px; border-radius: 6px; font-size: 13px; pointer-events: none;
+        background: rgb(0 0 0 / 0.72); color: #fff; padding: 4px 12px; border-radius: 6px; font-size: 13px; pointer-events: none;
         max-width: calc(100% - 40px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #qd-loading-badge[hidden] { display: none; }
       /* 【追加 0.463】ページの番号の欄 (PDF・TIFF) */
@@ -515,7 +515,7 @@
       @layer qd-polish {       body.vm-draw #view-office, body.vm-draw #view-text, body.vm-draw #view-md { cursor: grab; }
       body.qd-grabbing, body.qd-grabbing * { cursor: grabbing !important; user-select: none; }
       #qd-mode-note { position: absolute; top: calc(10px + var(--strip-off, 0px)); inset-inline-start: 50%; transform: translateX(-50%); z-index: 59;
-        background: rgba(0, 0, 0, 0.78); color: #fff; padding: 5px 14px; border-radius: 6px; font-size: 13px; pointer-events: none; white-space: nowrap; }
+        background: rgb(0 0 0 / 0.78); color: #fff; padding: 5px 14px; border-radius: 6px; font-size: 13px; pointer-events: none; white-space: nowrap; }
       #qd-mode-note[hidden] { display: none; }
       /* 【追加 0.549】画面の文字の大きさ (UiText)。器の幅は変えず、中身に zoom を掛ける。印刷には効かせない */
       @media screen {
@@ -534,7 +534,7 @@
       .qd-busy { margin: 24px auto; max-width: 420px; padding: 12px 16px; border: 1px solid var(--c-line, #ccc); border-radius: 8px;
         background: var(--c-chrome, #fff); color: var(--c-text, #333); font-size: 14px; }
       .qd-busy-what { margin-bottom: 8px; }
-      .qd-busy-bar { height: 6px; border-radius: 3px; background: rgba(127, 127, 127, 0.25); overflow: hidden; position: relative; }
+      .qd-busy-bar { height: 6px; border-radius: 3px; background: rgb(127 127 127 / 0.25); overflow: hidden; position: relative; }
       .qd-busy-bar i { display: block; height: 100%; width: 0; background: var(--c-accent, #1976d2); transition: width 0.2s; }
       .qd-busy-indef i { width: 30% !important; position: absolute; animation: qd-busy-slide 1.2s ease-in-out infinite; }
       @keyframes qd-busy-slide { 0% { left: -30%; } 100% { left: 100%; } }
@@ -562,7 +562,7 @@
         .lp-solo { min-height: 28px; min-width: 40px; }
       }
       /* K14: 高さの小さい画面 (200% に拡大した 1280×800 など) では、参考図のボタンを横に並べ、写真に重なる高さを減らす */
-      @media (max-height: 480px) {
+      @media (height <= 480px) {
         #floating-ref-container { flex-direction: row; flex-wrap: wrap-reverse; justify-content: flex-end; max-width: calc(100% - 36px); gap: 6px; }
         .floating-ref-btn { padding: 6px 10px; font-size: 13px; }
       }
@@ -576,7 +576,7 @@
       .pp-grip { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
         width: 24px; height: 28px; padding: 0; margin: 0; border: 1px solid transparent; border-radius: 4px;
         background: transparent; color: inherit; opacity: .75; cursor: grab; touch-action: none; }
-      .pp-grip:hover { opacity: 1; background: rgba(128, 128, 128, .22); }
+      .pp-grip:hover { opacity: 1; background: rgb(128 128 128 / .22); }
       .pp-grip:focus-visible { opacity: 1; outline: 2px solid #68aaff; outline-offset: 1px; }
       .pp-grip:active, .pp-dragging .pp-grip { cursor: grabbing; }
       @media (pointer: coarse) { .pp-grip { width: 44px; height: 44px; } }
@@ -590,8 +590,8 @@
       .pp-veil { position: absolute; inset: 0; z-index: 65; cursor: grabbing; }
       /* 見本の大きさは部品の大きさ。ただし 6 つが重ならないよう、幅は 3 分の 1、高さは 2 分の 1 まで */
       .pp-slot { position: absolute; box-sizing: border-box; max-width: calc(33.3% - 16px); max-height: calc(50% - 18px - var(--strip-off, 0px) / 2);
-        border: 2px dashed rgba(104, 170, 255, .75); border-radius: 8px; background: rgba(104, 170, 255, .08); }
-      .pp-slot.is-near { border-style: solid; border-color: #68aaff; background: rgba(104, 170, 255, .28); }
+        border: 2px dashed rgb(104 170 255 / .75); border-radius: 8px; background: rgb(104 170 255 / .08); }
+      .pp-slot.is-near { border-style: solid; border-color: #68aaff; background: rgb(104 170 255 / .28); }
       .pp-slot[data-place^="t"] { top: calc(12px + var(--strip-off, 0px)); }
       .pp-slot[data-place^="b"] { bottom: 12px; }
       .pp-slot[data-place$="l"] { inset-inline-start: 12px; }
@@ -689,11 +689,11 @@
       @media print { .pp-size, #dock-handle { display: none !important; } }
 
       /* 【変更 0.934】レイヤ・属性・3D 点群の操作を、操作盤 (浮かぶ部品) と同じ色にする (作者の依頼「同じ色で揃えましょう」)。
-         0.933 までこの 3 つは背景色の設定によらず暗い色 (レイヤ・属性は本体 rgba(26, 29, 32, .92)・見出しの帯 #263238) で、
+         0.933 までこの 3 つは背景色の設定によらず暗い色 (レイヤ・属性は本体 rgb(26 29 32 / .92)・見出しの帯 #263238) で、
          背景色が白のとき、白っぽい操作盤・ページ送り・文字の切替 (--c-float) の中で黒かった。背景色の設定 (白・黒・システム) に従う。
          マウスを載せたときの吹き出し (#custom-tooltip) は今までどおり暗い色 */
       #overlay-layers { background: var(--c-float); color: var(--c-text); border: 1px solid var(--c-line); border-radius: 10px; overflow: hidden;
-        box-shadow: 0 4px 16px rgba(0, 0, 0, .35); backdrop-filter: blur(6px);
+        box-shadow: 0 4px 16px rgb(0 0 0 / .35); backdrop-filter: blur(6px);
         .lp-head { background: transparent; color: var(--c-text); border-bottom: 1px solid var(--c-line); }
         .lp-head .lp-count, .lp-num { color: var(--c-sub); }
         .lp-actions { border-bottom: 1px solid var(--c-line); }
@@ -708,7 +708,7 @@
       #overlay-layers .lp-solo { border-color: var(--c-line); color: var(--c-text); background: var(--c-btn); }
       #overlay-layers .lp-solo:hover { background: var(--c-accent); border-color: var(--c-accent); color: #fff; }
       /* 属性 (0.934): 操作盤と同じ地・角・影 */
-      #content-pane > #attr-host { background: var(--c-float); border-radius: 10px; box-shadow: 0 4px 16px rgba(0, 0, 0, .35); backdrop-filter: blur(6px); }
+      #content-pane > #attr-host { background: var(--c-float); border-radius: 10px; box-shadow: 0 4px 16px rgb(0 0 0 / .35); backdrop-filter: blur(6px); }
       #attr-host {
         #overlay-attr { background: transparent; color: var(--c-text); }
         .attr-heading { background: transparent; color: var(--c-text); border-bottom: 1px solid var(--c-line); }
@@ -729,13 +729,13 @@
       body[data-theme="white"] #overlay-attr .attr-row.attr-warn { color: #bf360c; }   /* 白い地の上で読めるように (#e65100 は 3.8) */
       body:not([data-theme="white"]) #overlay-attr .attr-hash-res.ng { color: #ff8a80; }   /* 暗い地の上で読めるように */
       /* 3D 点群の操作・情報・説明 (0.934): 点群の画面の地 (--view-panel) も背景色の設定に従うので、操作盤と同じ色で読める */
-      .pv-tools, .pv-info, .pv-hint { background: var(--c-float); color: var(--c-text); border: 1px solid var(--c-line); box-shadow: 0 4px 16px rgba(0, 0, 0, .25); }
+      .pv-tools, .pv-info, .pv-hint { background: var(--c-float); color: var(--c-text); border: 1px solid var(--c-line); box-shadow: 0 4px 16px rgb(0 0 0 / .25); }
       .pv-tools { border-radius: 10px; }
       .pv-tools select, .pv-tools button:not([aria-pressed="true"]) { color: var(--c-text); background: var(--c-btn); border: 1px solid var(--c-line); border-radius: 4px; }
       .pv-tools button:not([aria-pressed="true"]):hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
       .pv-tools button[aria-pressed="true"] { border: 1px solid var(--c-accent-line); border-radius: 4px; }
       /* 【追加 0.1071】点群の色・分類の欄・凡例も操作盤と同じ色 */
-      .pv-panel, .pv-legend, .pv-results, .pv-prof { background: var(--c-float); color: var(--c-text); border: 1px solid var(--c-line); box-shadow: 0 4px 16px rgba(0, 0, 0, .25); }
+      .pv-panel, .pv-legend, .pv-results, .pv-prof { background: var(--c-float); color: var(--c-text); border: 1px solid var(--c-line); box-shadow: 0 4px 16px rgb(0 0 0 / .25); }
       .pv-panel button, .pv-panel select, .pv-panel input[type="number"], .pv-results button, .pv-prof-bar button, .pv-prof-bar select { color: var(--c-text); background: var(--c-btn); border: 1px solid var(--c-line); border-radius: 4px; }
       .pv-panel button:hover, .pv-results button:hover, .pv-prof-bar button:hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
       .pv-panel button[aria-pressed="true"] { background: #2464a5; color: #fff; border-color: var(--c-accent-line); }
@@ -752,7 +752,7 @@
       .tb-btn:focus-visible, #view-dock button:focus-visible, #view-dock select:focus-visible {
         outline: 3px solid var(--c-focus);
         outline-offset: 2px;
-        box-shadow: 0 0 0 5px rgba(0, 0, 0, .35);
+        box-shadow: 0 0 0 5px rgb(0 0 0 / .35);
       }
       #view-md a.md-rel { cursor: pointer; }
       /* 【追加 0.979】ヘルプの見出しと、ファイルの種類ごとの説明 (畳める) */
@@ -776,7 +776,7 @@
       #dock-tools-btn { display: none; }
       #view-dock.dock-phone #dock-tools-btn { display: inline-flex; }
       #view-dock.dock-phone:not(.dock-tools-open) > #dock-tools { display: none; }
-      @media (max-width: 560px) { .gallery-name { font-size: 12px; line-height: 1.3; } }
+      @media (width <= 560px) { .gallery-name { font-size: 12px; line-height: 1.3; } }
       #view-dock {
         &.dock-phone #dock-file { grid-template-columns: auto minmax(0, 1fr) auto auto; }
         &.dock-phone:not(.dock-tools-open) > #dock-handle, &.dock-phone:not(.dock-tools-open) > #dock-file { grid-row: 1; }
@@ -790,7 +790,7 @@
 
       /* 【追加 0.1118】暗号化した ZIP の合言葉を聞く画面 (delivery/zip-password) */
       .qd-pw-dialog { border: 1px solid var(--c-line, #ccc); border-radius: 8px; padding: 16px 20px; max-width: 440px; background: var(--c-float, #fff); color: var(--c-text, #222); }
-      .qd-pw-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
+      .qd-pw-dialog::backdrop { background: rgb(0 0 0 / 0.35); }
       .qd-pw-title { font-weight: bold; margin-bottom: 8px; }
       .qd-pw-dialog p { margin: 0 0 10px; line-height: 1.5; }
       .qd-pw-dialog input { width: 100%; box-sizing: border-box; padding: 6px 8px; font-size: 1em; }
