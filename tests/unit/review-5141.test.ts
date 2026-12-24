@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 // 【追加 0.5141】誤り・安定のレビュー 10 巡目 1 回目 (97 回目): JSON の誤りの知らせ (S1・S2)、深い入れ子の名前の重なり (S3)、「形状を読む」の置き場 (S4)
 import { describe, expect, test } from 'vitest';
-import { DataRead, jsonDupKeys } from '../../src/app/formats/data/data-read';
+import { DataRead, jsonScan } from '../../src/app/formats/data/data-read';
 import { addGeomLoadButton } from '../../src/app/formats/ifc/ifc-view';
+const jsonDupKeys = (s: string) => jsonScan(s).dup;   // 【変更 0.11946】数えるのは部品 (json_check.rs)
 
 const msgOf = (s: string) => { try { DataRead.parse(s, 'json'); return ''; } catch (e) { return (e as Error).message; } };
 

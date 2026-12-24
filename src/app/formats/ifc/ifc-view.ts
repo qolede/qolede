@@ -8,6 +8,7 @@
 import { FormatError, failText } from '../../../common/errors';   // 【追加 0.846】
 import { IFC_GEOM_AUTO_BYTES, IFC_GEOM_FILE_BYTES, IFC_SEARCH_HITS, IFC_TREE_PAGE } from '../../../common/limits';
 import { IfcModel, type IfcRow, ifcTypeJp, ifcTypeName, readIfc, ifcValueText } from './ifc-read';
+import { f64Bytes, takeF64, withKernels } from '../../../common/kernels';   // 【追加 0.11943】
 import { addReserveElems, type IfcElem, type IfcGeomResult, mainBox } from './ifc-geom';
 import { readIfcGeometryOffMain } from './ifc-geom-run';   // 【追加 0.3981】
 import { retryWithIfcOpenShell } from './ifc-reserve';
@@ -433,21 +434,17 @@ export const IfcView = {
       if (m.type(id) === 'IFCBUILDINGSTOREY') { ids.push(id); continue; }   // 階の中の階は見ない
       for (const k of m.kids(id)) st.push(k);
     }
-    const out: { name: string; z0: number; z1: number; top: number }[] = [];
+    // 【変更 0.11943】床の高さを決める計算は rust/kernels の ifc_geom.rs (iv_storeys)。ここは階ごとに物の下と上を集めて渡す
+    const f: number[] = [];
     for (const id of ids) {
-      const boxes = IfcView.ordsUnder(id).map(o => IfcView.elems[o]?.box).filter(b => !!b) as number[][];
-      if (!boxes.length) continue;
-      let lo = Infinity, hi = -Infinity;
-      for (const b of boxes) { lo = Math.min(lo, b[2]); hi = Math.max(hi, b[5]); }
-      const q = Math.max(1e-6, (hi - lo) * 1e-3), cnt = new Map<number, number>();
-      for (const b of boxes) { const k = Math.round(b[2] / q); cnt.set(k, (cnt.get(k) ?? 0) + 1); }
-      let best = 0, bk = 0;
-      for (const [k, c] of cnt) if (c > best || c === best && k < bk) { best = c; bk = k; }
-      out.push({ name: m.label(id), z0: bk * q, z1: hi, top: hi });
+      const boxes = IfcView.ordsUnder(id).map(o => IfcView.elems[o]?.box).filter(b => !!b);
+      f.push(boxes.length);
+      for (const b of boxes) f.push(b[2], b[5]);
     }
-    out.sort((a, b) => a.z0 - b.z0);
-    for (let i = 0; i + 1 < out.length; i++) if (out[i + 1].z0 > out[i].z0) out[i].z1 = out[i + 1].z0;
-    return out.map(x => ({ name: x.name, z0: x.z0, z1: x.z1 }));
+    const o = withKernels((k, put) => { k.iv_storeys(put(f64Bytes(f)).ptr, f.length); return takeF64(k); });
+    const out: { name: string; z0: number; z1: number }[] = [];
+    for (let i = 0; i < o.length; i += 3) out.push({ name: m.label(ids[o[i]]), z0: o[i + 1], z1: o[i + 2] });
+    return out;
   },
   /** 【追加 0.10812】選んだ物 (配下の形のある物) の範囲。無ければ null (0.10811 までは focusSel の中) */
   selBox(): number[] | null {

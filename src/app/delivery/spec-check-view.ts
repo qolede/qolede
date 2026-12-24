@@ -68,10 +68,9 @@ export const SpecCheck = {
     if (!alive()) return;
     let res;
     // 【変更 0.2141】区切って進め、SPEC_SLICE_MS ごとに手を離す (44 回目のレビュー、速さ)。0.2140 までは 1 つのタスクで全部を見て、
-    //   写真 3 万枚の成果品では開いた直後に画面が 3〜4 秒止まった。解析した管理ファイルは写真の確かめ (photoPlan) でも使う (docs)
-    const docs = new Map<SpecXml, Document>();
+    //   写真 3 万枚の成果品では開いた直後に画面が 3〜4 秒止まった。
     try {
-      const it = specCheckSteps({ files, xmls, dtds, knownFolders: SPEC_FOLDER_NAMES, unread, docs });
+      const it = specCheckSteps({ files, xmls, dtds, knownFolders: SPEC_FOLDER_NAMES, unread });
       for (let t0 = performance.now(); ; t0 = performance.now()) {
         let r = it.next();
         while (!r.done && performance.now() - t0 < SPEC_SLICE_MS) r = it.next();
@@ -86,8 +85,7 @@ export const SpecCheck = {
     await yieldToMain();
     if (!alive()) return;
     let plan: SpecPhoto[] = [];
-    try { plan = photoPlan(files, xmls, docs); } catch (e) { ignored('写真の確かめの段取りが失敗しても、管理ファイルの指摘は出す', e); }
-    docs.clear();
+    try { plan = photoPlan(files, xmls); } catch (e) { ignored('写真の確かめの段取りが失敗しても、管理ファイルの指摘は出す', e); }
     // 【追加 0.1044】PDF (#21) の簡易整合確認。ファイルを読むので、管理ファイルの簡易整合確認の後に続けて行う (写真の #6 は 0.1062 から checkPhotos)
     try { res.findings.push(...await SpecCheck.contentChecks(recs, alive)); }
     catch (e) { ignored('中身の簡易整合確認が失敗しても、管理ファイルの簡易整合確認は出す', e); }

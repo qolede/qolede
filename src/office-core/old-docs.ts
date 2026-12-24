@@ -45,9 +45,7 @@ export function readOldTaro(bytes: Uint8Array, name = ''): { model: JtdModel; ti
 
 /** Lotus 1-2-3 のファイルか (先頭の記録の長さと版だけを見る) */
 export function isLotus(b: Uint8Array): boolean {
-  if (b.length < 8 || b[0] || b[1] || b[3]) return false;
-  const v = b[4] | (b[5] << 8);
-  return b[2] === 2 ? v >= 0x0404 && v <= 0x0407 : b[2] === 26 && v >= 0x1000 && v <= 0x1005;
+  return withKernels((k, put) => { const d = put(b.subarray(0, 8)); return k.lotus_is(d.ptr, d.len) === 1; });   // 【変更 0.11946】判定は lotus.rs に 1 つ
 }
 /** Lotus 1-2-3 のワークシートを読む。式は計算し直さず、保存されている結果を出す */
 export function readLotus(bytes: Uint8Array): { wb: XlWorkbook; cut: boolean } {

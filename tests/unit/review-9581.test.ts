@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { jsonDupKeys } from '../../src/app/formats/data/data-read';
+import { jsonScan } from '../../src/app/formats/data/data-read';
+const jsonDupKeys = (s: string) => jsonScan(s).dup;   // 【変更 0.11946】数えるのは部品 (json_check.rs)
 
 // 0.9581: jsonDupKeys のキーの覚えを 8 個までは配列にした。Set だけの数え方と同じ結果になるか。
 function rnd(seed: number) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32); }

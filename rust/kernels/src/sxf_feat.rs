@@ -89,71 +89,13 @@ pub(crate) fn store(flags: u32, id: &Id, name: u32, ps: &[P], buf: &[u8], own: &
 }
 
 // ---- 文字 (UTF-16) ----
-pub(crate) type U16s = Vec<u16>;
+pub(crate) use crate::p21_text::{decode16, U16s};
+use crate::p21_text::{index16, is_ws16, starts16, strip_quotes16, trim16};
 pub(crate) fn u16s(s: &str) -> U16s { s.encode_utf16().collect() }   // &str を UTF-16 の並びにする
-fn is_ws16(c: u16) -> bool { matches!(c, 9..=13 | 32 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff) }   // JS の空白文字 (trim が除くもの) か
-fn trim16(s: &[u16]) -> &[u16] {   // UTF-16 の列の前後の空白を除く (JS の trim)
-    let (mut a, mut b) = (0, s.len());
-    while a < b && is_ws16(s[a]) { a += 1; }
-    while b > a && is_ws16(s[b - 1]) { b -= 1; }
-    &s[a..b]
-}
-/// p21StripQuotes
-fn strip_quotes16(s: &[u16]) -> &[u16] { let t = trim16(s); if t.len() >= 2 && t[0] == 39 && t[t.len() - 1] == 39 { &t[1..t.len() - 1] } else { t } }
-fn starts16(s: &[u16], i: usize, p: &[u8]) -> bool { i <= s.len() && s.len() - i >= p.len() && s[i..i + p.len()].iter().zip(p).all(|(a, b)| *a == *b as u16) }   // s の位置 i から ASCII の p で始まるか
-fn index16(s: &[u16], from: usize, p: &[u8]) -> Option<usize> { (from..s.len()).find(|&i| starts16(s, i, p)) }   // 位置 from 以降で p が最初に現れる位置
-fn hex_of(s: &[u16]) -> Option<u32> { let mut v = 0u32; for &c in s { v = v * 16 + char::from_u32(c as u32)?.to_digit(16)?; } Some(v) }
-/// p21DecodeStepString(s, false, bs)
-pub(crate) fn decode16(s0: &[u16], bs: bool) -> U16s {
-    if s0.is_empty() || (!s0.contains(&92) && !s0.windows(2).any(|w| w == [39, 39])) { return s0.to_vec(); }
-    let mut s: U16s = s0.to_vec();
-    let mut sb: U16s = Vec::with_capacity(s.len());
-    let mut i = 0;
-    while i < s.len() {
-        if i == 0 && starts16(&s, 0, b"\\'") && s.len() >= 4 && s[s.len() - 2] == 92 && s[s.len() - 1] == 39 { s = s[2..s.len() - 2].to_vec(); continue; }
-        if bs && starts16(&s, i, b"\\\\") { sb.push(92); i += 2; continue; }
-        if starts16(&s, i, b"\\X2\\") {
-            let end = match index16(&s, i + 4, b"\\X0\\") { None => { sb.extend_from_slice(&s[i..]); break; } Some(e) => e };
-            let hex = &s[i + 4..end];
-            let mut j = 0;
-            while j + 3 < hex.len() {
-                let hx = &hex[j..j + 4];
-                match hex_of(hx) { Some(v) => sb.push(v as u16), None => sb.extend_from_slice(hx) }
-                j += 4;
-            }
-            i = end + 4;
-        } else if starts16(&s, i, b"\\X4\\") {
-            let end = match index16(&s, i + 4, b"\\X0\\") { None => { sb.extend_from_slice(&s[i..]); break; } Some(e) => e };
-            let hex = &s[i + 4..end];
-            let mut j = 0;
-            while j + 7 < hex.len() {
-                let hx = &hex[j..j + 8];
-                match hex_of(hx) {
-                    Some(cp) if cp <= 0x10FFFF => {
-                        if cp >= 0x10000 { let c = cp - 0x10000; sb.push(0xD800 + (c >> 10) as u16); sb.push(0xDC00 + (c & 0x3ff) as u16); } else { sb.push(cp as u16); }
-                    }
-                    _ => sb.extend_from_slice(hx),
-                }
-                j += 8;
-            }
-            i = end + 4;
-        } else if starts16(&s, i, b"\\X\\") && i + 5 <= s.len() && hex_of(&s[i + 3..i + 5]).is_some() {
-            sb.push(hex_of(&s[i + 3..i + 5]).unwrap() as u16);
-            i += 5;
-        } else if s[i] == 39 && i + 1 < s.len() && s[i + 1] == 39 {
-            sb.push(39);
-            i += 2;
-        } else {
-            sb.push(s[i]);
-            i += 1;
-        }
-    }
-    sb
-}
 /// SxfFeatureParser.unquote (p21Unquote(s, false, true))
-fn unquote(s: &[u16]) -> U16s { decode16(strip_quotes16(s), true) }
+fn unquote(s: &[u16]) -> U16s { decode16(strip_quotes16(s), false, true) }
 /// sxf-hatch の q: p21Unquote(s.trim()).trim()
-fn hq(s: &[u16]) -> U16s { trim16(&decode16(strip_quotes16(trim16(s)), false)).to_vec() }
+fn hq(s: &[u16]) -> U16s { trim16(&decode16(strip_quotes16(trim16(s)), false, false)).to_vec() }
 fn to_string16(s: &[u16]) -> String { String::from_utf16_lossy(s) }
 /// parseInt(s) (16 進も)
 fn pint(s: &[u16]) -> f64 { if s.iter().all(|&c| c < 0x80) { parse_int(&s.iter().map(|&c| c as u8 as char).collect::<String>()) } else { parse_int(&to_string16(s)) } }
@@ -252,7 +194,7 @@ pub(crate) fn font_pattern(i: usize) -> &'static [f64] {
         _ => &[],
     }
 }
-const LINE_WIDTHS: [f64; 9] = [0.13, 0.18, 0.25, 0.35, 0.50, 0.70, 1.00, 1.40, 2.00];
+pub(crate) const LINE_WIDTHS: [f64; 9] = [0.13, 0.18, 0.25, 0.35, 0.50, 0.70, 1.00, 1.40, 2.00];
 const COLORS: [&str; 16] = ["#000000", "#ff0000", "#00ff00", "#0000ff", "#ffff00", "#ff00ff", "#00ffff", "#ffffff", "#c00080", "#c08040", "#ff8000", "#80c080", "#0080ff", "#8040ff", "#c0c0c0", "#808080"];
 const KNOWN: [&str; 35] = ["angular_dim_feature", "arc_feature", "balloon_feature", "circle_feature", "clothoid_feature", "composite_curve_org_feature",
     "curve_dim_feature", "diameter_dim_feature", "drawing_attribute_feature", "drawing_sheet_feature", "ellipse_arc_feature", "ellipse_feature",

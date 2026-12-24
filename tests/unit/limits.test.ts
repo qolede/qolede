@@ -89,7 +89,6 @@ const ALLOW: [string, string | null, string][] = [
   ['app/formats/media/mp4-writer.ts', 'this.outN / 48000) * 1e6', '秒からマイクロ秒への換算 (0.10772)'],
   ['app/formats/media/mpeg2.ts', 'Math.round(ac3Time * 1e6)', '秒からマイクロ秒への換算 (0.10772)'],
   ['app/formats/media/mpeg2.ts', 'Math.round(aacTime * 1e6)', '秒からマイクロ秒への換算 (0.10772)'],
-  ['common/num-text.ts', 'const P10 = [1e0', '10 のべき (double で正確な 10^22 まで) の表。上限ではない'],   // 【追加 0.986】
   ['app/shell/thumbnails.ts', 'HEAD: 24 * 1024', '先頭だけ読む長さ'],
   ['app/formats/text/text-view.ts', 't.length >= 65536', '先頭だけ読んだかの目印'],
   ['app/formats/text/text-view.ts', 'head: () => 16384', '点の並びかを見る先頭の長さ (形式の見分けの表。0.851)'],
@@ -108,7 +107,6 @@ const ALLOW: [string, string | null, string][] = [
   ['app/formats/image/jpx.ts', 'JPX_PIXELS / 1e8', '文言の単位 (億画素。0.688 で百万画素から)'],
   // 【削除 0.9791】mesh/common.ts の const q = 1e6 / size (頂点を重ねる格子の細かさ) は featureEdges ごと rust/kernels の mesh.rs に移した
   ['app/formats/cad/cad-renderer.ts', 'total / pitch > 20000', 'ランダム線を波にする点の数の目安 (超えたら直線のまま描く。読み込みの上限ではない。0.1233)'],
-  ['common/photo-check.ts', 'PIXELS_LOW = 950_000', '写真管理基準の画素数の目安 (100万〜300万画素程度。読み込みの上限ではない。0.1062)'],
   ['cad-engine/thumb-compare.ts', 'max = 400000', '開発用の縮小画像との見比べで線分にする数の目安と、無限の線を描く長さの既定 (読み込みの上限ではない。0.4402)'],
 ];
 

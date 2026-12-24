@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.5101】速さのレビュー 10 巡目 1 回目 (95 回目): JSON の字下げ (R1) と重なった名前の数え (R2) を、0.5081 までの書き方と同じ結果か比べる
 import { describe, expect, test } from 'vitest';
-import { DataRead, jsonDupKeys } from '../../src/app/formats/data/data-read';
+import { DataRead, jsonScan } from '../../src/app/formats/data/data-read';
+const jsonDupKeys = (s: string) => jsonScan(s).dup;   // 【変更 0.11946】数えるのは部品 (json_check.rs)
 
 // 0.5081 までの書き方 (比べる基準。字下げの上限は 4 倍 + 1 MB)
 function oldReindent(src: string): string | null {

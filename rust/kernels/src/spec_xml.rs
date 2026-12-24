@@ -23,7 +23,7 @@ static mut NEXT: u32 = 1;
 fn sessions() -> &'static mut HashMap<u32, Sess> { unsafe { SESS.get_or_insert_with(HashMap::new) } }   // 読み取り中の作業 (Sess) の表を返す
 
 /// 長さ (u32、0xFFFFFFFF は null) を前に付けて並べた UTF-16 の字を切り出す
-fn unpack(b: &[u16]) -> Vec<Option<&[u16]>> {
+pub(crate) fn unpack(b: &[u16]) -> Vec<Option<&[u16]>> {
     let mut out = Vec::new();
     let mut i = 0;
     while i + 2 <= b.len() {
@@ -169,7 +169,7 @@ fn prolog_end(t: &[u16]) -> usize {   // XML の宣言などの終わり (本体
 }
 fn word(c: u16) -> bool { (0x30..=0x39).contains(&c) || (0x41..=0x5A).contains(&c) || (0x61..=0x7A).contains(&c) || c == 0x5F }
 /// DOMParser に渡していた形: 前置きは改行だけ残し、既定の名前空間 (\bxmlns="…") を外す
-fn bare(t: &[u16]) -> S {
+pub(crate) fn bare(t: &[u16]) -> S {
     let end = prolog_end(t);
     let mut b: S = t[..end].iter().copied().filter(|&c| c == 0x0A).collect();
     let key = w("xmlns=\"");

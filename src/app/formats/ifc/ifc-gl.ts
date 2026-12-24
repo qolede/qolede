@@ -24,6 +24,7 @@ import { Gl3d, type Scene } from '../landxml/landxml-gl';
 import { compileGlProgram, mat4LookAt, mat4MulF32, mat4Ortho, mat4Perspective } from '../../../common/gl-common';   // 【変更 0.10814】
 import { IFC_VERTEX_BYTES, type IfcBatch } from './ifc-geom';
 import { IFC_GLASS_SORT_PIECES, MESH_EDGE_SEGS } from '../../../common/limits';   // 【追加 0.787】【変更 0.10813】縁の線の上限
+import { f64Bytes, takeF64, withKernels } from '../../../common/kernels';   // 【追加 0.11943】断面の面の計算 (ifc_geom.rs)
 import { GlLines, MAX_CLIPS, setClipUniforms } from './gl-lines';   // 【追加 0.10812】
 import { MeshTools, type CutResult } from './mesh-tools';   // 【追加 0.10812】
 
@@ -601,56 +602,22 @@ export class IfcGl extends Gl3d {
   }
   /** 【追加 0.10812】範囲の角を向き n に当てた最小と最大 */
   private spanOn(n: number[]): [number, number] {
-    const b = this.bounds;
-    let lo = Infinity, hi = -Infinity;
-    for (let c = 0; c < 8; c++) {
-      const v = (c & 1 ? b[3] : b[0]) * n[0] + (c & 2 ? b[4] : b[1]) * n[1] + (c & 4 ? b[5] : b[2]) * n[2];
-      lo = Math.min(lo, v); hi = Math.max(hi, v);
-    }
-    return [lo, hi];
+    // 【変更 0.11943】計算は rust/kernels の ifc_geom.rs (iv_span)
+    return withKernels((k, put) => { k.iv_span(put(f64Bytes([...this.bounds, ...n])).ptr); const o = takeF64(k); return [o[0], o[1]]; });
   }
   /** 【追加 0.10812】切る面の並び (1 つ 4 つの数 nx ny nz d、残す側は n·x <= d)。切っていなければ空 */
   clipPlanes(): number[][] {
-    const a = this.cut.axis, b = this.bounds;
-    if (!(b[3] >= b[0])) return [];
-    const at = Math.min(1, Math.max(0, this.cut.at));
-    if (a >= 0 && a <= 2) {
-      const v = b[a] + (b[a + 3] - b[a]) * at;
-      const n = [0, 0, 0, v];
-      n[a] = 1;
-      return [this.cut.flip ? [-n[0], -n[1], -n[2], -v] : n];
-    }
-    if (a === 3) {
-      const f = this.cut.face;
-      if (!f) return [];
-      const [lo, hi] = this.spanOn(f.n);
-      const v = lo + (hi - lo) * at;
-      return [this.cut.flip ? [-f.n[0], -f.n[1], -f.n[2], -v] : [f.n[0], f.n[1], f.n[2], v]];
-    }
-    if (a === 5) {   // 【追加 0.10815】測点: 線の先の側を残す (線の向き t、残す側は t·x >= t·P)
-      const st = this.station();
-      if (!st) return [];
-      const [p, t] = st;
-      const v = -(t[0] * p[0] + t[1] * p[1]);
-      return [this.cut.flip ? [t[0], t[1], 0, -v] : [-t[0], -t[1], 0, v]];
-    }
-    if (a === 6) {   // 【追加 0.10815】階: 床から高さの at の所より上と、床より 15 % 下より下を省く
-      const sy = this.storeys[this.cut.pick];
-      if (!sy) return [];
-      const h = sy.z1 - sy.z0;
-      return [[0, 0, 1, sy.z0 + h * at], [0, 0, -1, -(sy.z0 - h * 0.15)]];
-    }
-    if (a === 4) {
-      const x = this.cut.box, out: number[][] = [];
-      for (let k = 0; k < 3; k++) {
-        const lo = b[k] + (b[k + 3] - b[k]) * Math.min(x[k * 2], x[k * 2 + 1]), hi = b[k] + (b[k + 3] - b[k]) * Math.max(x[k * 2], x[k * 2 + 1]);
-        const n = [0, 0, 0];
-        if (lo > b[k]) { n[k] = -1; out.push([...n, -lo]); }
-        if (hi < b[k + 3]) { const m = [0, 0, 0]; m[k] = 1; out.push([...m, hi]); }
-      }
+    // 【変更 0.11943】計算は rust/kernels の ifc_geom.rs (iv_clip)
+    const c = this.cut, a = c.axis, f = a === 3 ? c.face : null, sy = a === 6 ? this.storeys[c.pick] : null;
+    if (!(a >= 0)) return [];
+    return withKernels((k, put) => {
+      const v = put(f64Bytes([...this.bounds, c.at, c.flip ? 1 : 0, ...(f ? f.n.slice(0, 3) : [0, 0, 0]), ...c.box, sy ? sy.z0 : 0, sy ? sy.z1 : 0]));
+      const d = a === 5 ? this.aligns[c.pick] : null, p = d ? put(new Uint8Array(d.buffer, d.byteOffset, d.byteLength)) : null;
+      k.iv_clip(a, v.ptr, f || sy ? 1 : 0, p ? p.ptr : 0, d ? d.length : 0);
+      const o = takeF64(k), out: number[][] = [];
+      for (let i = 0; i < o.length; i += 4) out.push([o[i], o[i + 1], o[i + 2], o[i + 3]]);
       return out;
-    }
-    return [];
+    });
   }
   /** 【追加 0.10815】階の一覧を入れる (見る側が、階の物の範囲から床の高さを決めて渡す) */
   setStoreys(list: { name: string; z0: number; z1: number }[]) {
@@ -658,27 +625,13 @@ export class IfcGl extends Gl3d {
     if (this.cut.axis === 6 && !this.storeys[this.cut.pick]) this.setCut({ axis: -1 });
     this.syncCutPanel();
   }
-  /** 【追加 0.10815】線形の水平の長さ (点ごとの累計) */
-  private alignLen(d: Float32Array): Float64Array {
-    const n = d.length / 3, c = new Float64Array(n);
-    for (let i = 1; i < n; i++) c[i] = c[i - 1] + Math.hypot(d[i * 3] - d[i * 3 - 3], d[i * 3 + 1] - d[i * 3 - 2]);
-    return c;
-  }
   /** 【追加 0.10815】測点 (選んだ線形の at の割合の長さ) の点・水平の向き・始点からの長さ・全長 */
   station(): [number[], number[], number, number] | null {
+    // 【変更 0.11943】計算は rust/kernels の ifc_geom.rs (iv_station)
     const d = this.aligns[this.cut.pick];
     if (!d) return null;
-    const c = this.alignLen(d), n = c.length, L = c[n - 1];
-    if (!(L > 0)) return null;
-    const s = L * Math.min(1, Math.max(0, this.cut.at));
-    let i = 1;
-    while (i < n - 1 && (c[i] < s || c[i] === c[i - 1])) i++;
-    while (i > 1 && c[i] === c[i - 1]) i--;   // 長さ 0 の区間は飛ばす
-    const k = c[i] > c[i - 1] ? (s - c[i - 1]) / (c[i] - c[i - 1]) : 0;
-    const a = i - 1;
-    const p = [d[a * 3] + (d[i * 3] - d[a * 3]) * k, d[a * 3 + 1] + (d[i * 3 + 1] - d[a * 3 + 1]) * k, d[a * 3 + 2] + (d[i * 3 + 2] - d[a * 3 + 2]) * k];
-    const tx = d[i * 3] - d[a * 3], ty = d[i * 3 + 1] - d[a * 3 + 1], tl = Math.hypot(tx, ty) || 1;
-    return [p, [tx / tl, ty / tl], s, L];
+    const o = withKernels((k, put) => { k.iv_station(put(new Uint8Array(d.buffer, d.byteOffset, d.byteLength)).ptr, d.length, this.cut.at); return takeF64(k); });
+    return o.length ? [[o[0], o[1], o[2]], [o[3], o[4]], o[5], o[6]] : null;
   }
   /** 【追加 0.10815】階・測点で切ったときの見方 (階は上から、測点は線の向きに、正射影で) */
   private cutView(first: boolean) {

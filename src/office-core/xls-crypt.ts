@@ -14,7 +14,7 @@
 // 進む (暗号化されていない所も鍵の流れを使ったものとして数える)。1,024 バイトごとに鍵を作り直す。
 // -------------------------------------------------------------------------------------------------
 
-import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.9821】計算は rust/kernels/src/office_crypt.rs
+import { takeResult, utf16Bytes, withKernels } from '../common/kernels';   // 【追加 0.9821】計算は rust/kernels/src/office_crypt.rs
 
 /** 既定のパスワード ([MS-OFFCRYPTO] にある、Excel が書き込みの保護などで使う値) */
 export const XLS_DEFAULT_PASSWORD = 'VelvetSweatshop';
@@ -85,60 +85,10 @@ export function cryptoApiKey(password: string, salt: Uint8Array, keyBits: number
 }
 
 // ---- XOR (難読化。[MS-OFFCRYPTO] 2.3.7) ----
-const XOR_PAD = [0xBB, 0xFF, 0xFF, 0xBA, 0xFF, 0xFF, 0xB9, 0x80, 0x00, 0xBE, 0x0F, 0x00, 0xBF, 0x0F, 0x00];
-const XOR_INITIAL = [0xE1F0, 0x1D0F, 0xCC9C, 0x84C0, 0x110C, 0x0E10, 0xF1CE, 0x313E, 0x1872, 0xE139, 0xD40F, 0x84F9, 0x280C, 0xA96A, 0x4EC3];
-const XOR_MATRIX = [
-  0xAEFC, 0x4DD9, 0x9BB2, 0x2745, 0x4E8A, 0x9D14, 0x2A09, 0x7B61, 0xF6C2, 0xFDA5, 0xEB6B, 0xC6F7, 0x9DCF, 0x2BBF, 0x4563, 0x8AC6,
-  0x05AD, 0x0B5A, 0x16B4, 0x2D68, 0x5AD0, 0x0375, 0x06EA, 0x0DD4, 0x1BA8, 0x3750, 0x6EA0, 0xDD40, 0xD849, 0xA0B3, 0x5147, 0xA28E,
-  0x553D, 0xAA7A, 0x44D5, 0x6F45, 0xDE8A, 0xAD35, 0x4A4B, 0x9496, 0x390D, 0x721A, 0xEB23, 0xC667, 0x9CEF, 0x29FF, 0x53FE, 0xA7FC,
-  0x5FD9, 0x47D3, 0x8FA6, 0x0F6D, 0x1EDA, 0x3DB4, 0x7B68, 0xF6D0, 0xB861, 0x60E3, 0xC1C6, 0x93AD, 0x377B, 0x6EF6, 0xDDEC, 0x45A0,
-  0x8B40, 0x06A1, 0x0D42, 0x1A84, 0x3508, 0x6A10, 0xAA51, 0x4483, 0x8906, 0x022D, 0x045A, 0x08B4, 0x1168, 0x76B4, 0xED68, 0xCAF1,
-  0x85C3, 0x1BA7, 0x374E, 0x6E9C, 0x3730, 0x6E60, 0xDCC0, 0xA9A1, 0x4363, 0x86C6, 0x1DAD, 0x3331, 0x6662, 0xCCC4, 0x89A9, 0x0373,
-  0x06E6, 0x0DCC, 0x1021, 0x2042, 0x4084, 0x8108, 0x1231, 0x2462, 0x48C4];
-
-/** パスワードの確かめの値 ([MS-OFFCRYPTO] 2.3.7.1) */
-export function xorVerifier(password: string) {
-  const bytes = [password.length, ...Array.from(password, c => c.charCodeAt(0) & 255)].reverse();
-  let v = 0;
-  for (const b of bytes) v = ((((v & 0x4000) ? 1 : 0) ^ ((v * 2) & 0x7FFF)) ^ b);
-  return (v ^ 0xCE4B) & 0xFFFF;
-}
-
-// 8 ビットの値を右へ r ビット回す
-const ror8 = (n: number, r: number) => ((n >>> r) | (n << (8 - r))) & 255;   // (XOR の並びを作る所で使う。解く所は rust/kernels の xls_xor)
-
-/** 16 バイトの難読化の並び ([MS-OFFCRYPTO] 2.3.7.2・2.3.7.4 Method 1) */
-function xorArray(password: string): number[] {
-  const pw = Array.from(password, c => c.charCodeAt(0) & 255);
-  let key = XOR_INITIAL[pw.length - 1];
-  let el = 0x68;
-  for (let k = pw.length - 1; k >= 0; k--) {
-    let ch = pw[k];
-    for (let i = 0; i < 7; i++) {
-      if (ch & 0x40) key = (key ^ XOR_MATRIX[el]) & 0xFFFF;
-      ch = (ch << 1) & 255;
-      el--;
-    }
-  }
-  const hi = key >> 8, lo = key & 255;
-  const out = new Array<number>(16).fill(0);
-  let idx = pw.length;
-  if (idx % 2 === 1) {
-    out[idx] = ror8(XOR_PAD[0] ^ hi, 1);
-    idx--;
-    out[idx] = ror8(pw[pw.length - 1] ^ lo, 1);
-  }
-  while (idx > 0) {
-    idx--; out[idx] = ror8(pw[idx] ^ hi, 1);
-    idx--; out[idx] = ror8(pw[idx] ^ lo, 1);
-  }
-  idx = 15;
-  let pad = 15 - pw.length;
-  while (pad > 0) {
-    out[idx] = ror8(XOR_PAD[pad] ^ hi, 1); idx--; pad--;
-    out[idx] = ror8(XOR_PAD[pad] ^ lo, 1); idx--; pad--;
-  }
-  return out;
+/** 【変更 0.11946】パスワードの確かめの値と、16 バイトの難読化の並び (Method 1)。計算は rust/kernels の office_crypt.rs の xls_xor_key
+ *  (0.11945 までの TypeScript は tests/unit/ref/small-11946/xls-crypt.ts)。値が want と違えば null */
+function xorKey(password: string, want: number): Uint8Array | null {
+  return withKernels((k, put) => k.xls_xor_key(put(utf16Bytes(password)).ptr, password.length) === want ? takeResult(k) : null);
 }
 
 // 暗号化されないレコード ([MS-XLS] 2.2.10): BOF・FILEPASS・USREXCL・FILELOCK・INTERFACEHDR・RRDINFO・RRDHEAD
@@ -168,17 +118,15 @@ export function decryptXlsWorkbook(wb: Uint8Array, password = XLS_DEFAULT_PASSWO
   if (d.length < 2) return null;
   const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
   const kind = dv.getUint16(0, true);
-  let keyFor: KeyFor | null = null, xor: number[] | null = null;
+  let keyFor: KeyFor | null = null, xor: Uint8Array | null = null;
   if (d.length === 4) {
     // 【追加 0.3521】Excel 5.0 / 95 (BIFF5) の FILEPASS は XOR 難読化だけで、方式の欄が無く鍵 (2)・確かめの値 (2) の 4 バイト
     // ([MS-XLS] 2.4.117 の注、LibreOffice の XclImpDecryptHelper::ReadXorObfuscation と同じ)。0.3520 までは BIFF5 の暗号化をすべて断っていた
     if (password.length < 1 || password.length > 15) return null;
-    if (xorVerifier(password) !== dv.getUint16(2, true)) return null;
-    xor = xorArray(password);
+    if (!(xor = xorKey(password, dv.getUint16(2, true)))) return null;
   } else if (kind === 0) {                              // XOR 難読化
     if (d.length < 6 || password.length < 1 || password.length > 15) return null;
-    if (xorVerifier(password) !== dv.getUint16(4, true)) return null;
-    xor = xorArray(password);
+    if (!(xor = xorKey(password, dv.getUint16(4, true)))) return null;
   } else if (kind === 1 && d.length >= 6) {
     const major = dv.getUint16(2, true), minor = dv.getUint16(4, true);
     if (major === 1 && minor === 1) {                   // RC4
@@ -228,7 +176,7 @@ export function decryptXlsWorkbook(wb: Uint8Array, password = XLS_DEFAULT_PASSWO
   else if (xor) {
     // XOR: 解く所のひと続きごとに、並びの位置を (続きの終わりの位置) % 16 から始める (BOUNDSHEET8 の残りは + 4)
     withKernels((k, put) => {
-      const w = put(wb), m = put(mark), o = put(out), x = put(Uint8Array.from(xor!));
+      const w = put(wb), m = put(mark), o = put(out), x = put(xor!);
       k.xls_xor(w.ptr, m.ptr, o.ptr, wb.length, x.ptr);
       out.set(new Uint8Array(k.memory.buffer, o.ptr, o.len));
     });
