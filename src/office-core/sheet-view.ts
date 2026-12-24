@@ -80,6 +80,17 @@ function textWidthPx(txt: string, font: string): number | null {
 export const SHEET_LINK_EVENT = 'oc-sheet-link';
 
 /** 【追加 0.874】昇順の並び a の中で、v 以上の最初の要素の添字 (無ければ a.length) */
+/** 行 r を含む範囲 (並びで最初のもの) を返す。範囲が重ならないときは二分探索する (範囲も行も多いと、行ごとに頭から探すと遅い) */
+export function rowRunFinder<T extends { r1: number; r2: number }>(runs: T[]): (r: number) => T | undefined {
+  const sorted = [...runs].sort((a, b) => a.r1 - b.r1);
+  if (sorted.some((u, i) => i > 0 && u.r1 <= sorted[i - 1]!.r2)) return r => runs.find(u => r >= u.r1 && r <= u.r2);
+  return r => {
+    let l = 0, h = sorted.length;
+    while (l < h) { const m = (l + h) >> 1; if (sorted[m]!.r1 <= r) l = m + 1; else h = m; }
+    const u = sorted[l - 1];
+    return u && r <= u.r2 ? u : undefined;
+  };
+}
 function lowerIdx(a: number[], v: number): number {
   let lo = 0, hi = a.length;
   while (lo < hi) { const mid = (lo + hi) >> 1; if (a[mid] < v) lo = mid + 1; else hi = mid; }
@@ -197,10 +208,10 @@ export class SheetView {
       if (ci && ci.width !== null && ci.width !== undefined) return Math.round(ci.width * this.mdw);
       return defColPx;
     };
-    const runs = sh.rowRuns || [];
+    const runAt = rowRunFinder(sh.rowRuns || []);
     this.rowPx = (r) => {
       // 【追加 0.818】rows に無い行は、続いた行の高さ・非表示を見る (ods の 1,025 行目からの繰り返し)
-      const ri = sh.rows.get(r) || runs.find(u => r >= u.r1 && r <= u.r2);
+      const ri = sh.rows.get(r) || runAt(r);
       if (ri?.hidden) return 0;
       if (sh.zeroHeight && !ri?.ht) return 0;
       if (ri && ri.ht !== null && ri.ht !== undefined) return Math.round(ptToPx(ri.ht));
