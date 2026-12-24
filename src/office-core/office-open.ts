@@ -1,4 +1,4 @@
-import { CSV_BUILD_SLICE_MS, CSV_CELLS, JTD_FRAMES, OFFICE_FILE_MAX_BYTES, OFFICE_MEDIA_TOTAL_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から【変更 0.857】
+import { DOCX_LIB_MAIN_BYTES, DOCX_LIB_PARA_FREE, CSV_BUILD_SLICE_MS, CSV_CELLS, JTD_FRAMES, OFFICE_FILE_MAX_BYTES, OFFICE_MEDIA_TOTAL_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から【変更 0.857】
 import { ignored } from '../common/ignore';
 import { yieldToMain } from '../common/yield-main';   // 【追加 0.9561】
 import { takeF64, withKernels } from '../common/kernels';   // 【追加 0.9973】CSV の区切り・セルの見分け (csv.rs)
@@ -46,13 +46,28 @@ const FILE_LIMIT = OFFICE_FILE_MAX_BYTES;   // 【変更 0.2871】ここは読�
 import { isMdb, readMdb } from './mdb/mdb';   // 【追加 0.3501】Access
 import { openVsd, openVsdx } from './visio/index';   // 【追加 0.3502】Visio
 import { openMpp, openMspdi, oldProjectVersion } from './mpp/index';   // 【追加 0.3504】MS Project
+// 【追加 0.13805】本文の XML の段落の重さ (DOCX_LIB_PARA_FREE を超えた字の数の 2 乗の合計)。表示用ライブラリは 1 つの段落が長いと
+//   行の組み直しに急に時間がかかる (6,000 字で約 3 秒、1.4 万字で約 15 秒、4 万字で約 3 分)。その間は画面が止まり、待つのを打ち切ることも
+//   できないので、渡す前に数える。中の段落 (図形の中の文字など) があると区切りが細かくなるだけで、目安としては足りる。odt は段落の中の文字すべてを数える
+export function paragraphLoad(xml: string | null, odt: boolean): number {
+  if (!xml) return 0;
+  let load = 0;
+  for (const p of xml.split(odt ? /<\/text:[ph]>/ : '</w:p>')) {
+    if (p.length <= DOCX_LIB_PARA_FREE) continue;
+    let n = 0;
+    if (odt) { const at = p.search(/<text:[ph][\s/>]/); if (at >= 0) n = p.slice(at).replace(/<[^>]*>/g, '').length; }
+    else for (const m of p.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)/g)) n += m[1]!.length;
+    if (n > DOCX_LIB_PARA_FREE) load += (n - DOCX_LIB_PARA_FREE) ** 2;
+  }
+  return load;
+}
 // 中身の種類だけを見る (新しい形式 = ZIP なら、中の本体の場所から Excel / Word /
 // PowerPoint を見分け、文書のプロパティも読む)。外部ライブラリに渡す前に使う。
 //   返り値: { zip: true, kind: 'xlsx' | 'docx' | 'pptx' | null, info, sheets } / { zip: false }
 export async function sniffOfficeFile(buf: ArrayBuffer) {
   const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
   if (!(head[0] === 0x50 && head[1] === 0x4B)) return { zip: false };
-  const out: { zip: boolean; kind: string | null; info: DocProps; sheets: { name: string; state: string; kind: string }[] | null; mainSize: number; odf?: string; odfContent?: number; firstSheetValues?: number } = { zip: true, kind: null, info: {}, sheets: null, mainSize: 0 };   // 【変更 0.394】mainSize: 本文の部品の大きさ。【変更 0.614】odf: OpenDocument の種類 (ods・odt・odp …)
+  const out: { zip: boolean; kind: string | null; info: DocProps; sheets: { name: string; state: string; kind: string }[] | null; mainSize: number; paraLoad?: number; odf?: string; odfContent?: number; firstSheetValues?: number } = { zip: true, kind: null, info: {}, sheets: null, mainSize: 0 };   // 【変更 0.394】mainSize: 本文の部品の大きさ。【変更 0.614】odf: OpenDocument の種類 (ods・odt・odp …)
   try {
     const z = await openZip(buf);
     // 【追加 0.614】OpenDocument (ods など)。kind は null のまま (表示用ライブラリには渡さず、内蔵の読み取りで開く)
@@ -61,6 +76,7 @@ export async function sniffOfficeFile(buf: ArrayBuffer) {
       out.odf = odf;
       out.odfContent = z.size('content.xml');   // 【追加 0.5321】本文の XML を展開した大きさ (縮小画像を内蔵の読み取りで作るかを決める)
       if (odf === 'odt') out.mainSize = z.size('content.xml');   // 【追加 0.1115】odt も表示用ライブラリで描くので、大きな本文は docx と同じく初めから内蔵の読み取りに
+      if (odf === 'odt' && out.mainSize <= DOCX_LIB_MAIN_BYTES) out.paraLoad = paragraphLoad(await z.text('content.xml'), true);   // 【追加 0.13805】
       try { out.info = readOdfMeta(await z.xml('meta.xml')); } catch { out.info = {}; }
       return out;
     }
@@ -73,7 +89,9 @@ export async function sniffOfficeFile(buf: ArrayBuffer) {
       if (wb) out.sheets = ooxmlAll(wb, 'sheet').map(s => ({ name: ooxmlAttr(s, 'name') || '', state: ooxmlAttr(s, 'state') || 'visible', kind: 'sheet' }));
       // 【追加 0.5181】最初に出すシートの値のあるセルの数 (大きなシートだけ数える。表示用ライブラリの上限を超えるか)
       if (wb) { try { out.firstSheetValues = await xlsxFirstSheetValues(z, main || 'xl/workbook.xml', wb); } catch (e) { ignored('数えられなければライブラリに任せる', e); } }
-    } else if (/^word\//.test(main) || (!main && z.has('word/document.xml'))) { out.kind = 'docx'; out.mainSize = z.size(main || 'word/document.xml'); }
+    } else if (/^word\//.test(main) || (!main && z.has('word/document.xml'))) { out.kind = 'docx'; out.mainSize = z.size(main || 'word/document.xml');
+      // 【追加 0.13805】長い段落がどれほどあるか (本文が大きすぎるものは、大きさだけで内蔵の表示になるので読まない)
+      if (out.mainSize <= DOCX_LIB_MAIN_BYTES) out.paraLoad = paragraphLoad(await z.text(main || 'word/document.xml'), false); }
     else if (/^ppt\//.test(main) || (!main && z.has('ppt/presentation.xml'))) out.kind = 'pptx';
   } catch { /* 種類が分からなければ内蔵の読み取りに任せる */ }
   return out;
