@@ -72,7 +72,7 @@ const mutate = (s) => {
   return s;
 };
 
-const browser = await chromium.launch(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER, headless: true } : { channel: 'msedge', headless: true });
+const browser = await chromium.launch({ ...(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER } : { channel: 'msedge' }), headless: true, args: ['--enable-features=WebAssemblyUnlimitedSyncCompilation'] });   // 【修正】計算の部品が 8 MB を超え、この指定が無いと画面の側で同期に起こせない
 let ng = 0;
 try {
   const page = await browser.newPage();
@@ -81,7 +81,7 @@ try {
   await page.addScriptTag({ content: code });
   await page.evaluate(b => window.provide(b), kb64);
   const cases = seeds.slice();
-  for (let i = 0; i < N; i++) cases.push(mutate(seeds[rnd(seeds.length)]));
+  for (let i = 0; i < N; i++) cases.push(mutate(seeds[rnd(seeds.length)]).toWellFormed());   // 【修正】対になっていないサロゲートはファイルを読んだ文字には現れない
   const counts = { ok: 0, bail: 0 };
   for (let i = 0; i < cases.length; i += 500) {
     const res = await page.evaluate(list => list.map(s => window.cmpOne(s)), cases.slice(i, i + 500));

@@ -67,7 +67,9 @@ w.cmpBook = async (b64: string): Promise<string> => {
       const b = await B.open(file);
       const pkg = { ...b.pkg, items: Array.from(b.pkg.items.entries()), byPath: Array.from(b.pkg.byPath.entries()) };
       const cover = await b.cover();
-      return JSON.stringify({ pkg, toc: b.toc, notes: b.notes, ob: Array.from(b.obfuscated), texts: await b.texts(1e7), cover: cover ? [cover.type, cover.size] : null });
+      // 【修正】キーを並べ替えて比べる (今の読みは pkg のキーの順が違うだけで、前は中身が同じでも違いに数えた)
+      const sorted = (_: string, v: unknown) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => x < y ? -1 : 1)) : v;
+      return JSON.stringify({ pkg, toc: b.toc, notes: b.notes, ob: Array.from(b.obfuscated), texts: await b.texts(1e7), cover: cover ? [cover.type, cover.size] : null }, sorted);
     } catch (e) { return 'ERR ' + (e as Error).constructor.name + ' ' + (e as Error).message; }
   };
   const a = await run(RefBook), b = await run(EpubBook);
