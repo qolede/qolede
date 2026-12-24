@@ -31,6 +31,7 @@ import { readDoc, renderDoc } from './doc';
 import { readJtd, readJtdSheets } from './jtd-read';
 import { jtdDoc } from './jtd-layout';
 import { unwrapJtdc } from './jtd-lh5';
+import { isHanako, openHanako } from './jhd';   // 【追加 0.11981】花子の図面
 import { isLotus, readLotus, readOldTaro } from './old-docs';   // 【追加 0.11921】古い一太郎・Lotus 1-2-3
 import { readRtf } from './rtf';
 import type { OfficeUrls } from './prelude';
@@ -210,6 +211,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
       // 【追加 0.3504】MS Project の計画 (.mpp・.mpt)。根の「   114」(2010 以降) を読み、古い版は版の名前を添えて断る
       const has = (n: string) => cfb.has(n);
       if (has('   114') || oldProjectVersion(has)) return openMpp(cfb, props, destroy);   // 【変更 0.9825】器を渡す
+      if (isHanako(cfb)) return openHanako(cfb, props, urls, destroy);   // 【追加 0.11981】花子の図面 (.jhd)
       if (cfb.has('VisioDocument')) return openVsd(cfb.stream('VisioDocument'), cfb.stream('\u0005SummaryInformation'), 'vsd', props, urls, destroy);
       if (cfb.has('PowerPoint Document')) throw new OfficeError('PowerPoint 97-2003 形式 (.ppt) のファイルには対応していません。');
       // 【追加 0.247】一太郎文書 (本文は DocumentText)

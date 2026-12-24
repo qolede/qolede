@@ -210,6 +210,7 @@ mod sxf_check;   // 【追加 0.11945】SXF の図面確認 (src/cad-engine/sxf-
 mod file_head;   // 【追加 0.10994】ファイルの属性の欄の頭の読み (src/app/shell/file-info.ts から)
 mod taro_old;   // 【追加 0.11921】一太郎 Ver.4〜6 の文書の本文の文字と用紙
 mod lotus;   // 【追加 0.11921】Lotus 1-2-3 のワークシート
+mod jhd;   // 【追加 0.11981】花子の図面 (.jhd)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate.rs の展開が置き、consumed() で読む)

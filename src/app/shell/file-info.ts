@@ -378,7 +378,7 @@ export const FileInfo = {
       const c = OfficeView.infoCache.get(file);
       const fmtName: Record<string, string> = { xlsx: 'Excel ブック (Office Open XML)', xls: 'Excel 97-2003 ブック (BIFF8)',
         docx: 'Word 文書 (Office Open XML)', doc: 'Word 97-2003 文書', pptx: 'PowerPoint プレゼンテーション (Office Open XML)', ppt: 'PowerPoint 97-2003 プレゼンテーション',
-        jtd: '一太郎文書', 'taro-old': '一太郎文書 (Ver.6 以前)', lotus: 'Lotus 1-2-3 ワークシート', rtf: 'リッチテキスト形式 (RTF)',
+        jtd: '一太郎文書', jhd: '花子の図面', 'taro-old': '一太郎文書 (Ver.6 以前)', lotus: 'Lotus 1-2-3 ワークシート', rtf: 'リッチテキスト形式 (RTF)',
         ods: 'OpenDocument 表計算ドキュメント (ODS)', fods: 'OpenDocument 表計算ドキュメント (フラット XML、FODS)',
         odt: 'OpenDocument テキストドキュメント (ODT)', fodt: 'OpenDocument テキストドキュメント (フラット XML、FODT)',
         odp: 'OpenDocument プレゼンテーション (ODP)', fodp: 'OpenDocument プレゼンテーション (フラット XML、FODP)',
@@ -423,6 +423,7 @@ export const FileInfo = {
         if (c.format === 'jtd') html += FileInfo.row('表示の範囲', '本文の文字・ルビ・改ページ・表と、用紙・余白・行数、文字の書体・大きさ・太字・下線・色、段落の揃え・字下げ・行送り、表の罫線と線の種類 (読み取れた文書のみ)、埋め込まれた画像 (JPEG・PNG・GIF) と文字枠・図形 (位置の分かるものは用紙の上に重ねる)、枠の中の文字 (セルの結合・文字の回り込み・縦書き・ヘッダー・脚注・原本のページ割りは再現しない。原本の改行位置は、確かめられた横書きの文書だけ再現)');   // 【変更 0.389】改行位置 (0.351 から)   // 【追加 0.247】(0.249 で表と枠、0.260 で書式、0.261 で書体・行送り・罫線)
         // 【追加 0.11921】
         if (c.format === 'taro-old') html += FileInfo.row('表示の範囲', '本文の文字と、読み取れたときは用紙・余白・字数・行数だけ。書体・太字・罫線・表・画像・ルビ・改ページは出さない');
+        if (c.format === 'jhd') html += FileInfo.row('表示の範囲', '頁ごとの図形 (直線・円弧・楕円・多角形・曲線。線の太さ・色・線種、塗り)・文字・貼った画像。影・半透明・文字の飾りは出さない。花子で隠してある画層も出さない' + ('hidden' in c && c.hidden ? ' (隠れている図形 ' + c.hidden + ' 個)' : ''));   // 【追加 0.11981】
         if (c.format === 'lotus') html += FileInfo.row('表示の範囲', 'セルの値・列の幅・揃え・数と日付の表示形式。式は計算し直さず、保存された結果を出す。グラフ・罫線・塗り・書体は出さない');
         if (c.format === 'rtf') html += FileInfo.row('表示の範囲', '本文の文字と書式 (書体・大きさ・太字・斜体・下線・取り消し線・色・上付き・下付き)、段落の揃え・字下げ・行間、改ページ、用紙・余白・段数・行送り、表 (罫線・塗り・結合)、図 (PNG・JPEG・BMP・EMF・WMF。EMF・WMF は近似)、図形 (四角・楕円・線と矢印・かっこ・自由な形・テキストボックスの文字。用紙の上に重ねる)、脚注 (末尾にまとめる) (ヘッダー・フッター・文字の回り込み・自動の箇条書きの番号は再現しない)');   // 【追加 0.405】(0.417 図形)
         if (c.format === 'vsdx' || c.format === 'vsd') html += FileInfo.row('表示の範囲', c.visio?.thumbOnly ? 'Visio が保存のときに作った縮小画像 (見本の絵) だけ' :

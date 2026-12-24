@@ -136,6 +136,9 @@ export const JTD_FIGURE_SVG_CHARS = 8000000;         // 図形 1 つの SVG の�
 export const JTD_FIGURE_DEPTH = 16;                  // 図形の組の入れ子の深さ
 export const JTD_FIGURE_SIDE = 4000000;              // 図形の外形の幅・高さ (1/40 mm。100 m)
 export const JTD_TEXTURE_PIXELS = 4000000;           // 図形のテクスチャ (FDMBitmap) の画素数
+// 【追加 0.11981】花子の図面 (.jhd)
+export const JHD_FIGURES = 200000;                   // 図面 1 つから読む図形の数 (組は 1 つと数える)。文字の枠の数も同じ
+export const JHD_CMDS = 5000000;                     // 図面 1 つの描画の点・命令の数
 // 【追加 0.964】一太郎の段落の頭のレコードで、章番号・箇条の印 (0xA3・0x50) を探す長さ (単位)。長い頭のレコードを 0x1F のたびに全部見直さない (0.963 のレビュー F-13)
 export const PARA_HEAD_SCAN = 1024;
 export const METAFILE_EMF_WRAP_BYTES = mb(4);       // METAFILE に包んだ EMF の大きさ
