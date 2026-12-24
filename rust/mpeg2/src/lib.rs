@@ -49,9 +49,9 @@ pub unsafe extern "C" fn free(p: *mut u8, n: usize) { drop(Vec::from_raw_parts(p
 // subarray の決まり)。out は out_len バイト (JS の img と同じく、前のコマの値を残す所がある)。どれも壊れた入力でしか起きない。
 fn mem_len() -> f64 { (core::arch::wasm32::memory_size::<0>() as f64) * 65536.0 }
 #[inline]
-fn js_round(x: f64) -> f64 { if !x.is_finite() { return x; } let r = x.floor(); if x - r >= 0.5 { r + 1.0 } else { r } }
+fn js_round(x: f64) -> f64 { if !x.is_finite() { return x; } let r = x.floor(); if x - r >= 0.5 { r + 1.0 } else { r } }   // Math.round と同じ丸め
 #[inline]
-fn js_max(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a > b { a } else { b } }
+fn js_max(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a > b { a } else { b } }   // Math.max と同じ (NaN があれば NaN)
 #[inline]
 fn js_min(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a < b { a } else { b } }
 /// メモリーの i バイト目 (外・小数なら None = JS の undefined)
@@ -82,7 +82,7 @@ unsafe fn set_sub(out: *mut u8, out_len: f64, at: f64, s: f64, e: f64, ml: f64) 
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn v_i420(y: f64, cb: f64, cr: f64, stride: f64, sh: f64, cw_in: f64, ch_in: f64, coded_h: f64,
+pub unsafe extern "C" fn v_i420(y: f64, cb: f64, cr: f64, stride: f64, sh: f64, cw_in: f64, ch_in: f64, coded_h: f64,   // コマを I420 の並びにして out に書く
                                 w: f64, h: f64, interlaced: u32, out: *mut u8, out_len: usize) {
     let ml = mem_len();
     let ol = out_len as f64;

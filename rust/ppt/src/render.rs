@@ -34,7 +34,7 @@ pub struct Ctx<'a> {
 #[derive(Clone, Default)]
 struct Hf { flags: u16, fmt: i16, date: String, header: String, footer: String }
 
-fn hf_read(s: &[u8], r: &Rec) -> Hf {
+fn hf_read(s: &[u8], r: &Rec) -> Hf {   // ヘッダー・フッターの設定を読む
     let mut h = Hf::default();
     for k in kids(s, r) {
         match k.typ {
@@ -49,7 +49,7 @@ fn hf_read(s: &[u8], r: &Rec) -> Hf {
     }
     h
 }
-fn merge_pf(b: &mut Pf, o: &Pf) {
+fn merge_pf(b: &mut Pf, o: &Pf) {   // 段落の書式を重ねる (o にある値が勝つ)
     if let Some(v) = o.bullet_flags {
         let m = o.mask & 0xF;
         let old = b.bullet_flags.unwrap_or(0);
@@ -59,7 +59,7 @@ fn merge_pf(b: &mut Pf, o: &Pf) {
     take!(bullet_char, bullet_font, bullet_size, bullet_color, align, line_spacing, space_before, space_after, left_margin, indent, tab_size, font_align, wrap, dir);
     if !o.tabs.is_empty() { b.tabs = o.tabs.clone(); }
 }
-fn merge_cf(b: &mut Cf, o: &Cf) {
+fn merge_cf(b: &mut Cf, o: &Cf) {   // 文字の書式を重ねる (o にある値が勝つ)
     if let Some(v) = o.style {
         let m = (o.mask & 0xFFFF) as u16;
         let old = b.style.unwrap_or(0);
@@ -68,7 +68,7 @@ fn merge_cf(b: &mut Cf, o: &Cf) {
     macro_rules! take { ($($f:ident),*) => { $( if o.$f.is_some() { b.$f = o.$f.clone(); } )* } }
     take!(font, ea_font, ansi_font, sym_font, size, color, pos);
 }
-fn styles_of(s: &[u8], r: &Rec) -> Vec<(u16, Lv)> {
+fn styles_of(s: &[u8], r: &Rec) -> Vec<(u16, Lv)> {   // マスターの文字のスタイルを種類ごとに集める
     let mut out = Vec::new();
     for t in kids(s, r).filter(|k| k.typ == text::RT_TX_MASTER_STYLE) {
         let lv = text::master_style(s, &t);
@@ -78,16 +78,16 @@ fn styles_of(s: &[u8], r: &Rec) -> Vec<(u16, Lv)> {
     }
     out
 }
-fn esc(o: &mut String, s: &str) {
+fn esc(o: &mut String, s: &str) {   // XML の特別な字を置き換え、使えない字を除いて足す
     for c in s.chars() {
         match c { '&' => o.push_str("&amp;"), '<' => o.push_str("&lt;"), '>' => o.push_str("&gt;"), '"' => o.push_str("&quot;"),
             c if (c as u32) < 0x20 || c == '\u{FFFE}' || c == '\u{FFFF}' => {}, c => o.push(c) }
     }
 }
-fn hex(o: &mut String, rgb: u32) { let _ = write!(o, "#{:02x}{:02x}{:02x}", rgb & 0xFF, (rgb >> 8) & 0xFF, (rgb >> 16) & 0xFF); }
+fn hex(o: &mut String, rgb: u32) { let _ = write!(o, "#{:02x}{:02x}{:02x}", rgb & 0xFF, (rgb >> 8) & 0xFF, (rgb >> 16) & 0xFF); }   // 色 (下の桁が赤) を #rrggbb で足す
 
 impl<'a> Ctx<'a> {
-    fn p(&self, ps: &[Prop], id: u16) -> Option<u32> { art::prop(ps, id).map(|p| p.val) }
+    fn p(&self, ps: &[Prop], id: u16) -> Option<u32> { art::prop(ps, id).map(|p| p.val) }   // 番号の性質の値
     fn pi(&self, ps: &[Prop], id: u16) -> Option<i32> { self.p(ps, id).map(|v| v as i32) }
     /// 真偽の組の性質 (下 16 ビットが値、上 16 ビットが使う印) の bit。無ければ dflt
     fn flag(&self, ps: &[Prop], id: u16, bit: u32, dflt: bool) -> bool {
@@ -109,7 +109,7 @@ impl<'a> Ctx<'a> {
         }
         v & 0xFFFFFF
     }
-    fn text_color(&self, c: &Color) -> u32 {
+    fn text_color(&self, c: &Color) -> u32 {   // 文字の色の指定を RGB に (配色の番号なら引く)
         if c.idx == 0xFE { c.r as u32 | (c.g as u32) << 8 | (c.b as u32) << 16 } else if c.idx < 8 { self.scheme[c.idx as usize] & 0xFFFFFF } else { c.r as u32 | (c.g as u32) << 8 | (c.b as u32) << 16 }
     }
     fn id(&mut self) -> usize { self.ids += 1; self.ids }
@@ -187,7 +187,7 @@ pub fn svg(d: &Doc, sr: &SlideRef, kind: u8, num: usize, today: &[String]) -> St
     // ヘッダーとフッター: スライドのもの、無ければ文書のもの (instance 3)
     let hf = sr.rec.and_then(|r| kid(s, &r, slide::RT_HEADERS_FOOTERS)).or_else(|| d.doc.and_then(|dr| kids(s, &dr).find(|k| k.typ == slide::RT_HEADERS_FOOTERS && k.inst == 3))).map(|r| hf_read(s, &r));
     let mut mprops = Vec::new();
-    fn walk_props(n: &Node, out: &mut Vec<(u32, Vec<Prop>)>) { if n.art.spid != 0 { out.push((n.art.spid, n.art.props.clone())); } for k in &n.kids { walk_props(k, out); } }
+    fn walk_props(n: &Node, out: &mut Vec<(u32, Vec<Prop>)>) { if n.art.spid != 0 { out.push((n.art.spid, n.art.props.clone())); } for k in &n.kids { walk_props(k, out); } }   // 図形の番号と性質を、木をたどって集める
     for m in &d.masters { if let Some(t) = slide::tree(d, m).0 { walk_props(&t, &mut mprops); } }
     let mut c = Ctx { d, scheme, fonts, base_pf, base_cf, env, styles, hf, num, today, mprops, o: String::new(), ids: 0 };
     let (w, h) = (d.w as f64, d.h as f64);
@@ -222,11 +222,11 @@ pub fn svg(d: &Doc, sr: &SlideRef, kind: u8, num: usize, today: &[String]) -> St
     c.o.push_str("</svg>");
     c.o
 }
-fn collect_ph(n: &Node, v: &mut Vec<u8>) { if let Some(p) = n.ph { v.push(p.1); } for k in &n.kids { collect_ph(k, v); } }
+fn collect_ph(n: &Node, v: &mut Vec<u8>) { if let Some(p) = n.ph { v.push(p.1); } for k in &n.kids { collect_ph(k, v); } }   // 置き場所 (プレースホルダー) の種類を集める
 
 /// 子の座標をスライドの座標に直す写し (グループの座標の範囲 → グループの箱)
 type Map = Option<([f64; 4], Bx)>;
-fn map_rect(m: &Map, r: [i32; 4]) -> Bx {
+fn map_rect(m: &Map, r: [i32; 4]) -> Bx {   // 四角をスライドの座標に写す
     let (l, t, rr, b) = (r[0] as f64, r[1] as f64, r[2] as f64, r[3] as f64);
     match m {
         Some((g, o)) => {
@@ -451,7 +451,7 @@ fn word_art(c: &mut Ctx, ps: &[Prop], bx: Bx, flip: &str) {
         c.o.push_str("</text>");
     }
 }
-fn array_vals(c: &Ctx, ps: &[Prop], id: u16) -> Vec<i32> {
+fn array_vals(c: &Ctx, ps: &[Prop], id: u16) -> Vec<i32> {   // 並びの性質の値を取り出す
     let s = &c.d.s;
     let Some(p) = art::prop(ps, id) else { return vec![] };
     let Some((a, e)) = p.data else { return vec![] };
@@ -472,7 +472,7 @@ fn array_vals(c: &Ctx, ps: &[Prop], id: u16) -> Vec<i32> {
     }
     out
 }
-fn array_pts(c: &Ctx, ps: &[Prop], id: u16) -> Vec<(f64, f64)> {
+fn array_pts(c: &Ctx, ps: &[Prop], id: u16) -> Vec<(f64, f64)> {   // 並びの性質を点の並びに
     array_vals(c, ps, id).chunks_exact(2).map(|p| (p[0] as f64, p[1] as f64)).collect()
 }
 /// 塗りの属性 (fill="…" と透明)。塗らないなら None
@@ -739,13 +739,13 @@ fn text_box(c: &mut Ctx, n: &Node, b: &Body, bx: Bx) {
 }
 /// 【追加 0.10755】自動の番号の形 ([MS-PPT] の番号の形 0〜0x1D) で n を書く
 fn auto_number(sch: u16, n: u32) -> String {
-    fn alpha(n: u32, up: bool) -> String {
+    fn alpha(n: u32, up: bool) -> String {   // 番号を a・b…z・aa の形に
         let mut v = Vec::new();
         let mut k = n.max(1);
         while k > 0 { k -= 1; v.push((if up { b'A' } else { b'a' } + (k % 26) as u8) as char); k /= 26; }
         v.iter().rev().collect()
     }
-    fn roman(mut n: u32, up: bool) -> String {
+    fn roman(mut n: u32, up: bool) -> String {   // 番号をローマ数字に
         if n == 0 || n > 3999 { return n.to_string(); }
         let t = [(1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"), (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")];
         let mut o = String::new();
@@ -793,7 +793,7 @@ fn symbol_font(font: &str) -> bool {
     let lf = font.to_ascii_lowercase();
     lf == "symbol" || lf.starts_with("wingdings") || lf.starts_with("monotype sorts") || lf.starts_with("zapf")
 }
-fn map_symbol(s: &str, font: &str) -> String {
+fn map_symbol(s: &str, font: &str) -> String {   // 記号の書体の字を、同じ見た目の Unicode に
     let lf = font.to_ascii_lowercase();
     let wing = lf.starts_with("wingdings");
     let sym = lf == "symbol";
@@ -815,7 +815,7 @@ fn map_symbol(s: &str, font: &str) -> String {
         char::from_u32(m).unwrap_or('\u{2022}')
     }).collect()
 }
-fn span(c: &mut Ctx, cf: &Cf, t: &[u16], at: usize, b: &Body) {
+fn span(c: &mut Ctx, cf: &Cf, t: &[u16], at: usize, b: &Body) {   // 同じ書式の文字のまとまりを書く
     let st = cf.style.unwrap_or(0);
     let sz = cf.size.unwrap_or(18).max(1) as f64 * 8.0;
     let col = cf.color.map(|cc| c.text_color(&cc)).unwrap_or(c.scheme[1] & 0xFFFFFF);

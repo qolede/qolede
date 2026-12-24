@@ -9,20 +9,20 @@ use super::*;
 use crate::sxf_feat::{self as sf, Ctx, Ent, Lim, Prop, U16s};
 
 type R<T> = Result<T, String>;
-fn und(k: &str) -> String { format!("Cannot read properties of undefined (reading '{}')", k) }
-fn us(s: &str) -> U16s { s.encode_utf16().collect() }
-fn fin(v: f64) -> bool { v.is_finite() }
+fn und(k: &str) -> String { format!("Cannot read properties of undefined (reading '{}')", k) }   // JS で undefined の中を読んだときと同じ誤りの文
+fn us(s: &str) -> U16s { s.encode_utf16().collect() }   // UTF-16 に
+fn fin(v: f64) -> bool { v.is_finite() }   // 有限の数か
 fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a > b { a } else if a < b { b } else if a.is_sign_positive() { a } else { b } }
 /// Math.round
 fn jround(x: f64) -> f64 { if !x.is_finite() { return x; } let r = x.floor(); if x - r >= 0.5 { r + 1.0 } else { r } }
-fn name_of(i: &Inst) -> &'static [u8] { &tx::names()[i.name as usize] }
+fn name_of(i: &Inst) -> &'static [u8] { &tx::names()[i.name as usize] }   // インスタンスの名前
 fn has_styled(n: &[u8]) -> bool { n.windows(11).any(|w| w == b"STYLED_ITEM") }
 /// 引数 k の文字 (無ければ None = undefined)
 fn par(i: &Inst, k: usize) -> Option<&'static [u8]> { pars(i).get(k).map(|&p| pb(p)) }
 /// P21Reader.unquote(引数) (undefined なら例外)
 fn unq(i: &Inst, k: usize) -> R<U16s> { par(i, k).map(unquote).ok_or_else(|| und("trim")) }
-fn trim_u(s: &[u16]) -> U16s { trim16(s).to_vec() }
-fn starts_u(s: &[u16], p: &str) -> bool { let p: Vec<u16> = p.encode_utf16().collect(); s.len() >= p.len() && s[..p.len()] == p[..] }
+fn trim_u(s: &[u16]) -> U16s { trim16(s).to_vec() }   // 前後の空白を除いた写し
+fn starts_u(s: &[u16], p: &str) -> bool { let p: Vec<u16> = p.encode_utf16().collect(); s.len() >= p.len() && s[..p.len()] == p[..] }   // p で始まるか
 fn lossy(s: &[u16]) -> String { String::from_utf16_lossy(s) }
 /// /'((?:[^']|'')*)'/ の最初の一致の中身 (バイト)
 fn first_quoted(b: &[u8]) -> Option<&[u8]> {
@@ -104,7 +104,7 @@ struct D<'a> {
 enum Got { No, One(u32), Many(Vec<u32>), Fill(Vec<u32>) }
 
 impl<'a> D<'a> {
-    fn pt(&mut self, i: u32) -> u32 {
+    fn pt(&mut self, i: u32) -> u32 {   // 番号の点を写し、写した先の番号を返す (覚えておく)
         if let Some(&k) = self.pmemo.get(&i) { return k; }
         let p = tb().pts[i as usize];
         let k = self.c.pt(p.x, p.y);
@@ -410,7 +410,7 @@ pub extern "C" fn sxf_ap202_doc(tile_max: f64, tile_segs: f64) -> u32 {
     }
 }
 
-fn run(d: &mut D) -> R<Vec<f64>> {
+fn run(d: &mut D) -> R<Vec<f64>> {   // 図面を組み立てて、数の並びにする
     if s().failed { return Err(und("trim")); }
     decode(d)?;
     let t = tb();
@@ -786,13 +786,13 @@ fn strip_sxf_prefix(s: &[u16]) -> U16s {
     }
     s.to_vec()
 }
-fn ent_prop(e: &Ent) -> u32 {
+fn ent_prop(e: &Ent) -> u32 {   // 図形の属性の番号
     match e {
         Ent::Line { p, .. } | Ent::Poly { p, .. } | Ent::PolyLoop { p, .. } | Ent::Circle { p, .. } | Ent::Arc { p, .. } | Ent::Ellipse { p, .. } | Ent::Text { p, .. }
         | Ent::Spline { p, .. } | Ent::SplineLoop { p, .. } | Ent::Insert { p, .. } | Ent::Hatch { p, .. } | Ent::Wipeout { p, .. } | Ent::Solid { p, .. } | Ent::Point { p, .. } => *p,
     }
 }
-fn set_prop(e: &mut Ent, np: u32) {
+fn set_prop(e: &mut Ent, np: u32) {   // 図形の属性の番号を替える
     match e {
         Ent::Line { p, .. } | Ent::Poly { p, .. } | Ent::PolyLoop { p, .. } | Ent::Circle { p, .. } | Ent::Arc { p, .. } | Ent::Ellipse { p, .. } | Ent::Text { p, .. }
         | Ent::Spline { p, .. } | Ent::SplineLoop { p, .. } | Ent::Insert { p, .. } | Ent::Hatch { p, .. } | Ent::Wipeout { p, .. } | Ent::Solid { p, .. } | Ent::Point { p, .. } => *p = np,

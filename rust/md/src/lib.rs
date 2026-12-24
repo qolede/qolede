@@ -13,7 +13,7 @@ static mut IN: Vec<u8> = Vec::new();
 static mut OUT: Vec<u8> = Vec::new();
 
 #[no_mangle]
-pub extern "C" fn alloc(n: usize) -> *mut u8 {
+pub extern "C" fn alloc(n: usize) -> *mut u8 {   // n バイトの入力の置き場を返す (取れなければ null)
     let v = unsafe { &mut *core::ptr::addr_of_mut!(IN) };
     *v = Vec::new();
     if v.try_reserve_exact(n).is_err() { return core::ptr::null_mut(); }
@@ -22,7 +22,7 @@ pub extern "C" fn alloc(n: usize) -> *mut u8 {
 }
 
 #[no_mangle]
-pub extern "C" fn render(n: usize, seq: u32) -> u32 {
+pub extern "C" fn render(n: usize, seq: u32) -> u32 {   // 置いた Markdown を HTML にする
     let input = unsafe { &*core::ptr::addr_of!(IN) };
     let text = String::from_utf8_lossy(&input[..n.min(input.len())]);
     let html = to_html(&text, seq);
@@ -33,11 +33,11 @@ pub extern "C" fn render(n: usize, seq: u32) -> u32 {
 }
 
 #[no_mangle]
-pub extern "C" fn out_ptr() -> *const u8 { unsafe { (*core::ptr::addr_of!(OUT)).as_ptr() } }
+pub extern "C" fn out_ptr() -> *const u8 { unsafe { (*core::ptr::addr_of!(OUT)).as_ptr() } }   // 結果の HTML の場所
 #[no_mangle]
-pub extern "C" fn out_len() -> usize { unsafe { (*core::ptr::addr_of!(OUT)).len() } }
+pub extern "C" fn out_len() -> usize { unsafe { (*core::ptr::addr_of!(OUT)).len() } }   // 結果の HTML のバイト数
 
-fn js_blank_end(s: &str) -> bool { s.chars().all(url::js_space) }
+fn js_blank_end(s: &str) -> bool { s.chars().all(url::js_space) }   // 残りが空白だけか (JS の \s と同じ字)
 
 /// Markdown を HTML にする (先頭の --- で囲んだ設定は、コードの塊として出す)
 pub fn to_html(text: &str, seq: u32) -> String {

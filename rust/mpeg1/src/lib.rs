@@ -15,21 +15,21 @@ struct Samples { time: f64, count: u32, interleaved: [f32; 1152 * 2] }   // pl_m
 enum Plm {}   // pl_mpeg の plm_t・plm_buffer_t (中身は C の側だけが見る)
 enum Buf {}
 extern "C" {   // pl_mpeg の関数 (c/plm.c で組んだもの)
-    fn plm_buffer_create_with_capacity(capacity: usize) -> *mut Buf;
-    fn plm_buffer_write(b: *mut Buf, bytes: *const u8, len: usize) -> usize;
-    fn plm_buffer_signal_end(b: *mut Buf);
-    fn plm_create_with_buffer(b: *mut Buf, destroy_when_done: i32) -> *mut Plm;
-    fn plm_destroy(p: *mut Plm);
-    fn plm_has_headers(p: *mut Plm) -> i32;
-    fn plm_get_width(p: *mut Plm) -> i32;
-    fn plm_get_height(p: *mut Plm) -> i32;
-    fn plm_get_framerate(p: *mut Plm) -> f64;
-    fn plm_get_samplerate(p: *mut Plm) -> i32;
-    fn plm_get_num_video_streams(p: *mut Plm) -> i32;
-    fn plm_get_num_audio_streams(p: *mut Plm) -> i32;
-    fn plm_decode_video(p: *mut Plm) -> *mut Frame;
-    fn plm_decode_audio(p: *mut Plm) -> *mut Samples;
-    fn plm_has_ended(p: *mut Plm) -> i32;
+    fn plm_buffer_create_with_capacity(capacity: usize) -> *mut Buf;   // 入力の溜め場を作る
+    fn plm_buffer_write(b: *mut Buf, bytes: *const u8, len: usize) -> usize;   // 入力を足す
+    fn plm_buffer_signal_end(b: *mut Buf);   // 入力の終わりを知らせる
+    fn plm_create_with_buffer(b: *mut Buf, destroy_when_done: i32) -> *mut Plm;   // 溜め場から読む復号の物を作る
+    fn plm_destroy(p: *mut Plm);   // 復号の物を捨てる
+    fn plm_has_headers(p: *mut Plm) -> i32;   // 見出しが読めたか
+    fn plm_get_width(p: *mut Plm) -> i32;   // 画面の幅
+    fn plm_get_height(p: *mut Plm) -> i32;   // 画面の高さ
+    fn plm_get_framerate(p: *mut Plm) -> f64;   // 1 秒のコマ数
+    fn plm_get_samplerate(p: *mut Plm) -> i32;   // 音の標本化の周波数
+    fn plm_get_num_video_streams(p: *mut Plm) -> i32;   // 映像の流れの数
+    fn plm_get_num_audio_streams(p: *mut Plm) -> i32;   // 音の流れの数
+    fn plm_decode_video(p: *mut Plm) -> *mut Frame;   // 映像を 1 コマ復号する
+    fn plm_decode_audio(p: *mut Plm) -> *mut Samples;   // 音を 1 区切り復号する
+    fn plm_has_ended(p: *mut Plm) -> i32;   // 終わりまで来たか
 }
 
 // ---- pl_mpeg のメモリー (C の malloc・realloc・free の代わり)。大きさを頭の 8 バイトに持つ ----
@@ -127,9 +127,9 @@ pub unsafe extern "C" fn frame_time() -> f64 { (*FRAME).time }   // 今のコマ
 #[no_mangle]
 pub unsafe extern "C" fn plane_ptr(k: i32) -> *const u8 { let f = &*FRAME; match k { 0 => f.y.data, 1 => f.cb.data, _ => f.cr.data } }
 #[no_mangle]
-pub unsafe extern "C" fn plane_width(k: i32) -> u32 { let f = &*FRAME; match k { 0 => f.y.width, 1 => f.cb.width, _ => f.cr.width } }
+pub unsafe extern "C" fn plane_width(k: i32) -> u32 { let f = &*FRAME; match k { 0 => f.y.width, 1 => f.cb.width, _ => f.cr.width } }   // 面 k (0 明るさ・1 Cb・2 Cr) の幅
 #[no_mangle]
-pub unsafe extern "C" fn plane_height(k: i32) -> u32 { let f = &*FRAME; match k { 0 => f.y.height, 1 => f.cb.height, _ => f.cr.height } }
+pub unsafe extern "C" fn plane_height(k: i32) -> u32 { let f = &*FRAME; match k { 0 => f.y.height, 1 => f.cb.height, _ => f.cr.height } }   // 面 k (0 明るさ・1 Cb・2 Cr) の高さ
 
 /// 音を 1 区切り (1152 標本) 復号する。1 = できた (samples_ptr に左右交互の f32 が 2304 個)、0 = できない
 #[no_mangle]
@@ -141,4 +141,4 @@ pub unsafe extern "C" fn audio() -> i32 {
 #[no_mangle]
 pub unsafe extern "C" fn samples_time() -> f64 { (*SAMPLES).time }   // 今の音の区切りの時刻 (秒)
 #[no_mangle]
-pub unsafe extern "C" fn samples_ptr() -> *const f32 { (*SAMPLES).interleaved.as_ptr() }
+pub unsafe extern "C" fn samples_ptr() -> *const f32 { (*SAMPLES).interleaved.as_ptr() }   // 復号した音の場所
