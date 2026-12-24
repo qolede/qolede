@@ -346,13 +346,16 @@ pub unsafe extern "C" fn gs_project(view: *const f32, fx: f32, fy: f32, vw: f32,
     g.proj.clear();
     let every = every.max(1);
     let n = g.idx.len();
+    let kk = g.kk;
+    let sh_on = kk > 0 && g.sh.len() >= g.out.len() / 16 * 3 * kk;
+    let lut = if sh_on { sh_lut() } else { [0f32; 256] };
+    let eye: [f32; 3] = std::array::from_fn(|a| -(m[a * 4] * m[12] + m[a * 4 + 1] * m[13] + m[a * 4 + 2] * m[14]));   // 目の位置 = -Wᵀ t
     let mut k = 0;
     while k < n {
         let i = g.idx[k] as usize;
         k += every;
         let o = &g.out[i * 16..i * 16 + 16];
         let (px, py, pz) = (o[0], o[1], o[2]);
-        let rgb = if g.cols.len() >= (i + 1) * 4 { [g.cols[i * 4] as f32 / 255.0, g.cols[i * 4 + 1] as f32 / 255.0, g.cols[i * 4 + 2] as f32 / 255.0] } else { [o[4], o[5], o[6]] };
         let cx = m[0] * px + m[4] * py + m[8] * pz + m[12];
         let cy = m[1] * px + m[5] * py + m[9] * pz + m[13];
         let cz = m[2] * px + m[6] * py + m[10] * pz + m[14];
@@ -361,6 +364,8 @@ pub unsafe extern "C" fn gs_project(view: *const f32, fx: f32, fy: f32, vw: f32,
         let sx = fx * cx / tz;
         let sy = fy * cy / tz;
         if sx.abs() > vw * 0.5 * 1.3 || sy.abs() > vh * 0.5 * 1.3 { continue; }
+        // 【変更 0.12021】高次があれば、今の目の位置から見た色をその場で作る (0.12011 までは止まってから作った色の表を引いた)
+        let rgb = if sh_on { sh_color(o, &g.sh[i * 3 * kk..(i + 1) * 3 * kk], kk, &lut, eye) } else { [o[4], o[5], o[6]] };
         // J W Σ Wᵀ Jᵀ (W は view の左上の 3×3)
         let w = [[m[0], m[4], m[8]], [m[1], m[5], m[9]], [m[2], m[6], m[10]]];
         let cov = [[o[7], o[8], o[9]], [o[8], o[10], o[11]], [o[9], o[11], o[12]]];
@@ -398,6 +403,36 @@ fn dequant_sh(b: u8) -> f32 { (b as i32 - 128) as f32 * (2.0 / 127.0) }   // 量
 #[no_mangle]
 pub extern "C" fn gs_sh_degree() -> usize { match st().kk { 3 => 1, 8 => 2, 15 => 3, _ => 0 } }
 
+/// 【0.12021】量子化した係数 (0〜255) を元の値にする表
+fn sh_lut() -> [f32; 256] { std::array::from_fn(|i| dequant_sh(i as u8)) }
+/// 【0.12021】1 つのガウス (o = 位置・不透明度・0 次の色、sh = チャンネルごとに kk 個の係数) を目の位置 e から見た色 (0〜1)。
+/// 同じ式が WebGL2 のシェーダーと WGSL (gs-render.ts の SH_SUM) にもある。直すときは両方直す
+fn sh_color(o: &[f32], sh: &[u8], kk: usize, lut: &[f32; 256], e: [f32; 3]) -> [f32; 3] {
+    let (mut x, mut y, mut z) = (o[0] - e[0], o[1] - e[1], o[2] - e[2]);
+    let l = (x * x + y * y + z * z).sqrt();
+    if l > 1e-12 { x /= l; y /= l; z /= l; }
+    let (xx, yy, zz, xy, yz, xz) = (x * x, y * y, z * z, x * y, y * z, x * z);
+    let mut bs = [0f32; 15];
+    bs[0] = -0.488_602_5 * y; bs[1] = 0.488_602_5 * z; bs[2] = -0.488_602_5 * x;
+    if kk >= 8 {
+        bs[3] = 1.092_548_4 * xy; bs[4] = -1.092_548_4 * yz; bs[5] = 0.315_391_6 * (2.0 * zz - xx - yy);
+        bs[6] = -1.092_548_4 * xz; bs[7] = 0.546_274_2 * (xx - yy);
+    }
+    if kk >= 15 {
+        bs[8] = -0.590_043_6 * y * (3.0 * xx - yy); bs[9] = 2.890_611_4 * xy * z; bs[10] = -0.457_045_8 * y * (4.0 * zz - xx - yy);
+        bs[11] = 0.373_176_3 * z * (2.0 * zz - 3.0 * xx - 3.0 * yy); bs[12] = -0.457_045_8 * x * (4.0 * zz - xx - yy);
+        bs[13] = 1.445_305_7 * z * (xx - yy); bs[14] = -0.590_043_6 * x * (xx - 3.0 * yy);
+    }
+    std::array::from_fn(|c| {
+        let mut v = o[4 + c];
+        for j in 0..kk { v += lut[sh[c * kk + j] as usize] * bs[j]; }
+        v.clamp(0.0, 1.0)
+    })
+}
+/// 【0.12021】量子化した高次の係数の並び (1 つのガウスに 3 × 係数の数 バイト)。GPU の描き手が載せて、色を GPU で作る
+#[no_mangle]
+pub extern "C" fn gs_sh_ptr() -> *const u8 { st().sh.as_ptr() }
+
 /// 目の位置 (ex ey ez) から見た向きの色を、全ガウスについて作る (0 次の色 + 高次の和、0〜1 に丸める)。返り: 点の数 (高次が無いときは 0)
 #[no_mangle]
 pub extern "C" fn gs_colors(ex: f32, ey: f32, ez: f32) -> usize {
@@ -405,33 +440,12 @@ pub extern "C" fn gs_colors(ex: f32, ey: f32, ez: f32) -> usize {
     let kk = g.kk;
     let n = g.out.len() / 16;
     if kk == 0 || g.sh.len() < n * 3 * kk { return 0; }
-    let mut lut = [0f32; 256];
-    for (i, l) in lut.iter_mut().enumerate() { *l = dequant_sh(i as u8); }
+    let lut = sh_lut();
     g.cols.clear();
     g.cols.resize(n * 4, 255);
     for i in 0..n {
-        let o = &g.out[i * 16..i * 16 + 7];
-        let (mut x, mut y, mut z) = (o[0] - ex, o[1] - ey, o[2] - ez);
-        let l = (x * x + y * y + z * z).sqrt();
-        if l > 1e-12 { x /= l; y /= l; z /= l; }
-        let (xx, yy, zz, xy, yz, xz) = (x * x, y * y, z * z, x * y, y * z, x * z);
-        let mut bs = [0f32; 15];
-        bs[0] = -0.488_602_5 * y; bs[1] = 0.488_602_5 * z; bs[2] = -0.488_602_5 * x;
-        if kk >= 8 {
-            bs[3] = 1.092_548_4 * xy; bs[4] = -1.092_548_4 * yz; bs[5] = 0.315_391_6 * (2.0 * zz - xx - yy);
-            bs[6] = -1.092_548_4 * xz; bs[7] = 0.546_274_2 * (xx - yy);
-        }
-        if kk >= 15 {
-            bs[8] = -0.590_043_6 * y * (3.0 * xx - yy); bs[9] = 2.890_611_4 * xy * z; bs[10] = -0.457_045_8 * y * (4.0 * zz - xx - yy);
-            bs[11] = 0.373_176_3 * z * (2.0 * zz - 3.0 * xx - 3.0 * yy); bs[12] = -0.457_045_8 * x * (4.0 * zz - xx - yy);
-            bs[13] = 1.445_305_7 * z * (xx - yy); bs[14] = -0.590_043_6 * x * (xx - 3.0 * yy);
-        }
-        let sh = &g.sh[i * 3 * kk..(i + 1) * 3 * kk];
-        for c in 0..3 {
-            let mut v = o[4 + c];
-            for j in 0..kk { v += lut[sh[c * kk + j] as usize] * bs[j]; }
-            g.cols[i * 4 + c] = (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
-        }
+        let v = sh_color(&g.out[i * 16..i * 16 + 7], &g.sh[i * 3 * kk..(i + 1) * 3 * kk], kk, &lut, [ex, ey, ez]);
+        for c in 0..3 { g.cols[i * 4 + c] = (v[c] * 255.0 + 0.5) as u8; }
     }
     n
 }
