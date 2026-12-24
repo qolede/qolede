@@ -1,6 +1,7 @@
 // 【追加 0.8371】速さのレビュー 16 巡目の 7 回目の試験。
 //   R1 SplineEvaluator.deBoor の途中の点を使い回す数の並びに置く (標本ごとに配列を作らない)。結果は前の作り方と同じ
 import { describe, expect, test } from 'vitest';
+import { SplineEvaluator as OldSpline } from './ref/cad-13004/transform';   // 【変更 0.13004】1 点ずつの式は凍結した控えのもの
 import { CadColor, CadSpline, EntityProperties, Point2D, SplineEvaluator } from '../../src/cad-engine/index';
 
 // 0.8361 までの作り方 (比べる相手)
@@ -36,7 +37,7 @@ describe('R1 deBoor', () => {
       for (let i = 0; i < n + degree + 1; i++) { if (rnd() < 0.7) v += rnd(); knots.push(v); }
       for (let i = 0; i < 20; i++) {
         const t = knots[degree] + (knots[n] - knots[degree]) * rnd();
-        const a = SplineEvaluator.deBoor(degree, knots, cp, t), b = deBoorOld(degree, knots, cp, t);
+        const a = OldSpline.deBoor(degree, knots, cp, t), b = deBoorOld(degree, knots, cp, t);
         expect(Object.is(a.x, b.x) && Object.is(a.y, b.y)).toBe(true);
       }
     }

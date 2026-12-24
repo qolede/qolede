@@ -10,7 +10,7 @@
 // 座標は、最初に取った点を原点にして Float32 で持つ (平面直角座標の 6〜7 桁の値をそのまま Float32 にすると崩れるため)。
 // 読んだ中身は DOM に触れない (単体試験は Node の上で動かす)。
 // =================================================================================================
-import { chunkedRead, readerContext, streamBytes, streamText } from '../../../../src/common/reader-context';   // 【追加 0.568】
+import { chunkedRead, readerContext, streamBytes } from '../../../../src/common/reader-context'; import { streamText } from '../stream-text-13002-ts';   // 【追加 0.568】
 import type { ReaderContext } from '../../../../src/common/reader-context';
 import { FormatError, UserError } from '../../../../src/common/errors';   // 【追加 0.563】
 import { COPC_HIERARCHY_PAGES, COPC_NODES, E57_IMAGE_BYTES, E57_XML_BYTES, LAS_BLOCK_BYTES, LAS_COLOR_PROBE_POINTS, LAS_EVLR_CS_BYTES, LAS_EVLR_SCAN, LAS_HEAD_BYTES, LAZ_FILE_BYTES, LAZ_TABLE_BYTES, PCD_COMPRESSED_BYTES, PCD_LZF_RATIO, PCD_UNPACKED_BYTES, POINT_CLOUD_POINTS, POINT_REC_BATCH_BYTES } from '../../../../src/common/limits';   // 【変更 0.522】上限は台帳から

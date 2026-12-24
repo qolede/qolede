@@ -9,7 +9,7 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { DwgReader, DxfReader } from '../../src/cad-engine/index';
 import { CadBlock, CadInsert, CadLayer, CadLine, CadColor, CadDocument, EntityProperties, Point2D } from '../../src/cad-engine/model';
-import { CadGeo } from '../../src/app/formats/geo/cad-geo';
+import { CadGeo, GEO_AS_IS } from '../../src/app/formats/geo/cad-geo';
 import { PlaneCoords } from '../../src/app/formats/geo/plane-coords';
 /** 【追加 0.10860】OBJECTS などの読み (dxf_objects.rs) を、節 sec の群コードだけの図面で受け取る */
 const objectsOf = (codes: { code: number; value: string }[], sec = 'OBJECTS') => (DxfReader.splitCodes([{ code: 0, value: 'SECTION' }, { code: 2, value: sec }, ...codes, { code: 0, value: 'ENDSEC' }, { code: 0, value: 'EOF' }]) as any).objects;
@@ -130,11 +130,10 @@ describe('図面の線を集める', () => {
     const layers: Record<string, CadLayer> = { '0': new CadLayer('0', CadColor.byIndex(7)), OFF: new CadLayer('OFF', CadColor.byIndex(1), false) };
     const ents = [new CadLine(new Point2D(0, 0), new Point2D(0, 1), P('0')), new CadLine(new Point2D(0, 0), new Point2D(5, 5), P('OFF')), new CadInsert('B', new Point2D(10, 0), 2, 2, 0, P('A'))];
     const doc = new CadDocument({}, layers, { B: blk }, ents, [], {});
-    const conv = (x: number, y: number): [number, number] => [y, x];
-    const r = CadGeo.lines(doc, conv, 1000);
+    const r = CadGeo.lines(doc, GEO_AS_IS, 1000);
     expect(r.points).toBe(4);
-    expect([...r.byLayer.values()].flat()).toEqual([[[0, 0], [1, 0]], [[0, 10], [0, 12]]]);
-    expect(CadGeo.lines(doc, conv, 3).cut).toBe(true);
+    expect([...r.byLayer.values()].flat()).toEqual([[[0, 0], [0, 1]], [[10, 0], [12, 0]]]);
+    expect(CadGeo.lines(doc, GEO_AS_IS, 3).cut).toBe(true);
   });
 });
 

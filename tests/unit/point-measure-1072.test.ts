@@ -1,6 +1,13 @@
 // 【追加 0.1072】点群の測定の計算 (formats/points/point-measure) の試験
 import { describe, expect, test } from 'vitest';
-import { angleAt, area3D, areaXY, distance, measureCsv, measureValues, pathLength } from '../../src/app/formats/points/point-measure';
+import { measure, measureCsv, measureValues } from '../../src/app/formats/points/point-measure';
+
+// 【変更 0.13006】計算は部品 (point_measure.rs)。数のままの値を受け取る
+const distance = (a: number[], b: number[]) => { const [slope, horiz, dz, g] = measure('dist', [a, b]).nums; return { slope, horiz, dz, grade: Number.isNaN(g) ? null : g }; };
+const angleAt = (a: number[], b: number[], c: number[]) => { const [deg3, degH] = measure('angle', [a, b, c]).nums; return { deg3, degH }; };
+const areaXY = (p: number[][]) => measure('area', p).nums[0];
+const area3D = (p: number[][]) => measure('area', p).nums[1];
+const pathLength = (p: number[][], closed = false) => { const n = measure(closed ? 'area' : 'line', p).nums; return closed ? { len3: n[2], lenH: n[3] } : { len3: n[0], lenH: n[1] }; };
 
 describe('距離・角度', () => {
   test('斜距離・水平・高低差・勾配', () => {

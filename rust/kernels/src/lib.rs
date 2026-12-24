@@ -190,6 +190,18 @@ mod dwg_r2007;   // 【追加 0.11411】DWG R2007 のファイルの頭・シス
 mod dwg_r2004;   // 【追加 0.11461】DWG R2004 形式の区画をページから組み立てる (src/cad-engine/dwg-helpers.ts の readR2004DataSections から)
 mod pts_e57;   // 【追加 0.13001】E57 の点の組 (パケット) を点にして間引きに足す (src/app/formats/points/point-read.ts の E57Stream と readE57 の emit から)
 mod pts_lines;   // 【追加 0.13002】文字の PLY・PCD・OBJ・PTX の点の行を読んで間引きに足す (point-read.ts の plyLine・pcdLine・readObj・readPtx から)
+mod ifc_geom;
+mod cad_flat;   // 【追加 0.13004】図形の並びから計算する小さな処理 (スプライン・線の形・地図の線・図枠・新旧の比べ)
+mod p21_text;   // 【追加 0.13005】P21・SFC の値の文字の読み方 (符号・引用符・引数の並び)
+mod json_check;   // 【追加 0.13006】JSON の確かめと字下げ (src/app/formats/data/data-read.ts から)
+mod xlsx_text;   // 【追加 0.13006】検索・比べ合わせ用の xlsx の読み (src/common/office-diff.ts から)
+mod point_measure;   // 【追加 0.13006】点群の測定の計算
+mod ojpeg;   // 【追加 0.13006】旧方式の JPEG の TIFF の見出し作り
+mod sniff;   // 【追加 0.13006】ファイルの中身から形式を見分ける所
+mod photo_check;   // 【追加 0.13006】写真の確かめ
+mod file_lists;   // 【追加 0.13006】成果品の目録・左ツリーの並べ替え
+mod paper_pick;   // 【追加 0.13006】用紙・図枠の選び方、旧 Word の表の列そろえ
+mod sxf_check;   // 【追加 0.13005】SXF の図面確認 (src/cad-engine/sxf-check.ts から)
 mod file_head;   // 【追加 0.10994】ファイルの属性の欄の頭の読み (src/app/shell/file-info.ts から)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)

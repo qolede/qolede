@@ -47,8 +47,8 @@ describe('0.8201 用紙のビューポート', () => {
   });
   test('DWG: 2 つ目からのビューポートは 1:1 で用紙の中心の近くを見ていても用紙全体とみなさない', () => {
     const v = new CadViewport(0, new Point2D(110, 80), 200, 140, new Point2D(100, 50), 140);
-    expect(DwgHelpers.isOverallPageViewport(v)).toBe(true);   // 最初の 1 つに使う大まかな見分け
-    expect(DwgHelpers.isOverallPageViewport(v, 0.001)).toBe(false);
+    expect(DwgHelpers.sheetViewport(v, 0.2) & 1).toBe(1);   // 最初の 1 つに使う大まかな見分け
+    expect(DwgHelpers.sheetViewport(v, 0.001)).toBe(0);
   });
   for (const b of ['l2-vp-order-2018', 'tc-sheets-2018', 'annovis-2018', 'annovis-2013']) {
     test.skipIf(!has(b + '.dwg', b + '.dxf'))(`${b}: DWG と DXF のビューポートの数が同じ`, async () => {

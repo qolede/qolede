@@ -2,7 +2,7 @@
 // rust/kernels/src/ifc.rs (formats/ifc/ifc-read.ts の IfcBytesScanner・parseIfcArgs) と同じ結果になるかを tests/unit/wasm-kernels-9441.test.ts と
 // tests/regress/ifc-wasm-compare.mjs で比べる。中身は 0.8521 のまま (import の道だけ直した。IfcModel は src のものを使う)
 import { IFC_ENTITIES, IFC_TYPE_COUNTS } from '../../../src/common/limits';
-import { p21DecodeStepString } from '../../../src/cad-engine/p21-text';
+import { p21DecodeStepString } from './cad-13004/p21-text';
 import type { IfcVal } from '../../../src/app/formats/ifc/ifc-read';
 
 // 形状と見た目の行。数えるだけで持たない (属性の表示には要らず、大きなファイルでは大半がこれ)

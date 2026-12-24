@@ -15,42 +15,59 @@ import { CadArc, CadCircle, CadColor, CadDimension, CadEllipse, CadEntity, CadHa
 import type { CadLayer } from './model';
 import { fmtArea, fmtLen, plainMtext, textFrame } from './cad-measure';
 import { SplineEvaluator } from './transform';
+import { FlatBuf, flatF64 } from './cad-flat';   // 【追加 0.13004】
 import { openKernels, withKernels, kernelsF64, type KernelsExports } from '../common/kernels';
 import { clipText } from '../common/text-clip';   // 【追加 0.1971】
 
-const TAU = Math.PI * 2;
 export const PIECE_STRIDE = 8;
 export const PIECE_SEG = 0, PIECE_ARC = 1;
 const PIECE_PICK_ONLY = 1;
 const PIECE_AREA = 2;   // 【追加 0.1352】文字の枠の対角線。格子の索引で枠の中を引くためだけの形 (近さは枠の中かどうかで決め、光らせない)
 
-/** 形の列 (線分と円弧)。ents[i] は i 番目の形の元の図形 */
+/** 形の列 (線分と円弧)。ents[i] は i 番目の形の元の図形。
+ *  【変更 0.13004】図形から形を作る計算は rust/kernels の cad_flat.rs (cad_pieces)。ここは図形の数の記録を溜め、読むとき (n・d・ents・truncated) か多く溜まったときにまとめて渡す */
 export class PieceSet {
-  d: Float64Array = new Float64Array(PIECE_STRIDE * 1024);
-  ents: CadEntity[] = [];
-  n = 0;
-  truncated = false;
+  private _d: Float64Array = new Float64Array(PIECE_STRIDE * 1024);
+  private _ents: CadEntity[] = [];
+  private _n = 0;
+  private _cut = false;
+  private raw = new FlatBuf();
+  private src: CadEntity[] = [];   // 溜めた記録の図形
+  private most = 0;                // 溜めた記録がすべて形になったときの形の数 (多めの見積もり。上限に届かないうちは部品に渡さない)
   readonly max: number;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
   constructor(max: number) { this.max = max;}
-  // 形 1 つ (kind と数 a〜ee、近さの倍率 f、印 flag) を並びに足す。上限を超えたら truncated を立てて捨て、数でない値を含む形は捨てる
-  private push(e: CadEntity, kind: number, a: number, b: number, c: number, dd: number, ee: number, f: number, flag: number) {
-    if (this.n >= this.max) { this.truncated = true; return; }
-    if (!(Number.isFinite(a) && Number.isFinite(b) && Number.isFinite(c) && Number.isFinite(dd) && Number.isFinite(ee))) return;
-    if ((this.n + 1) * PIECE_STRIDE > this.d.length) { const nd = new Float64Array(this.d.length * 2); nd.set(this.d); this.d = nd; }
-    const o = this.n * PIECE_STRIDE, d = this.d;
-    d[o] = kind; d[o + 1] = a; d[o + 2] = b; d[o + 3] = c; d[o + 4] = dd; d[o + 5] = ee; d[o + 6] = f; d[o + 7] = flag;
-    this.ents.push(e);
-    this.n++;
+  get n() { this.flush(); return this._n; }
+  get d() { this.flush(); return this._d; }
+  get ents() { this.flush(); return this._ents; }
+  /** 上限を超えて捨てた形があるか */
+  get truncated() { if (this.most > this.max) this.flush(); return this._cut; }
+  /** 図形 e の記録を始める (op は cad_flat.rs の種類)。most は作る形の数の見積もり */
+  rec(op: number, e: CadEntity | null, f: number, most: number): FlatBuf {
+    if (this.raw.n > 1 << 18 && this.open === 0) this.flush();
+    if (e) { this.raw.push(op, this.src.length, f); this.src.push(e); } else this.raw.push(op);
+    this.most += most;
+    return this.raw;
   }
-  seg(e: CadEntity, ax: number, ay: number, bx: number, by: number, f: number, flag = 0) { this.push(e, PIECE_SEG, ax, ay, bx, by, 0, f, flag); }
-  arc(e: CadEntity, cx: number, cy: number, r: number, a0: number, sw: number, f: number, flag = 0) {
-    if (!(r > 0)) return;
-    this.push(e, PIECE_ARC, cx, cy, r, a0, Math.max(-TAU, Math.min(TAU, sw)), f, flag);
+  open = 0;   // 寸法のブロックの中身を書いている途中 (途中では部品に渡さない)
+  private flush() {
+    if (!this.raw.n) return;
+    const o = flatF64(this.raw, (k, p, n) => k.cad_pieces(p, n, this._n, this.max)), m = o[1];
+    if (o[0]) this._cut = true;
+    if ((this._n + m) * PIECE_STRIDE > this._d.length) { const nd = new Float64Array(Math.max(this._d.length * 2, (this._n + m) * PIECE_STRIDE)); nd.set(this._d.subarray(0, this._n * PIECE_STRIDE)); this._d = nd; }
+    this._d.set(o.subarray(2 + m), this._n * PIECE_STRIDE);
+    for (let i = 0; i < m; i++) this._ents.push(this.src[o[2 + i]]);
+    this._n += m;
+    this.most = this._n;
+    this.raw.clear();
+    this.src = [];
   }
+  seg(e: CadEntity, ax: number, ay: number, bx: number, by: number, f: number, flag = 0) { this.rec(0, e, f, 1).push(flag, 0, 2, ax, ay, bx, by); }
+  arc(e: CadEntity, cx: number, cy: number, r: number, a0: number, sw: number, f: number, flag = 0) { this.rec(8, e, f, 1).push(flag, cx, cy, r, a0, sw); }
   /** 点の列を線分にする */
   path(e: CadEntity, pts: { x: number; y: number }[], closed: boolean, f: number, flag = 0) {
-    for (let i = 1; i < pts.length; i++) this.seg(e, pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y, f, flag);
-    if (closed && pts.length > 2) this.seg(e, pts[pts.length - 1].x, pts[pts.length - 1].y, pts[0].x, pts[0].y, f, flag);
+    const b = this.rec(0, e, f, pts.length);
+    b.push(flag, closed ? 1 : 0, pts.length);
+    b.points(pts);
   }
   kind(i: number) { return this.d[i * PIECE_STRIDE]; }
   flag(i: number) { return this.d[i * PIECE_STRIDE + 7]; }
@@ -73,26 +90,19 @@ export function addEntityPieces(ps: PieceSet, e: CadEntity, f: number, blockEnts
     const a = e.start(), b = e.end();
     ps.seg(e, a.x, a.y, b.x, b.y, f);
   } else if (e instanceof CadPolyline) {
-    const vs = e.vertices(), n = vs.length;
-    const last = e.closed() ? n : n - 1;
-    for (let i = 0; i < last; i++) {
-      const v = vs[i], w = vs[(i + 1) % n];
-      const p = v.point || (v as unknown as Point2D), q = w.point || (w as unknown as Point2D);
-      const bulge = v.bulge || 0;
-      if (Math.abs(bulge) > 1e-10) addBulge(ps, e, p, q, bulge, f);
-      else ps.seg(e, p.x, p.y, q.x, q.y, f);
-    }
+    const vs = e.vertices(), b = ps.rec(1, e, f, vs.length);
+    b.push(e.closed() ? 1 : 0, vs.length);
+    b.room(vs.length * 3);
+    for (const v of vs) { const p = v.point || (v as unknown as Point2D); b.d[b.n++] = p.x; b.d[b.n++] = p.y; b.d[b.n++] = v.bulge || 0; }
   } else if (e instanceof CadCircle) {
     const c = e.center();
-    ps.arc(e, c.x, c.y, e.radius(), 0, TAU, f);
+    ps.rec(2, e, f, 1).push(c.x, c.y, e.radius());
   } else if (e instanceof CadArc) {
-    const c = e.center(), a0 = e.startAngle() * Math.PI / 180, a1 = e.endAngle() * Math.PI / 180;
-    let sw = e.isCw ? a0 - a1 : a1 - a0;
-    sw = ((sw % TAU) + TAU) % TAU;
-    if (sw < 1e-12) sw = TAU;
-    ps.arc(e, c.x, c.y, e.radius(), a0, e.isCw ? -sw : sw, f);
+    const c = e.center();
+    ps.rec(3, e, f, 1).push(c.x, c.y, e.radius(), e.startAngle(), e.endAngle(), e.isCw ? 1 : 0);
   } else if (e instanceof CadEllipse) {
-    ps.path(e, ellipsePoints(e), false, f);
+    const c = e.center(), m = e.majorAxisEndpoint();
+    ps.rec(4, e, f, 130).push(c.x, c.y, m.x, m.y, e.minorRatio(), e.startParam(), e.endParam());
   } else if (e instanceof CadSpline) {
     let pts: Point2D[] = [];
     try { pts = SplineEvaluator.evaluate(e); } catch { pts = []; }
@@ -105,48 +115,18 @@ export function addEntityPieces(ps: PieceSet, e: CadEntity, f: number, blockEnts
     for (const loop of e.boundaries()) ps.path(e, loop, true, f, PIECE_PICK_ONLY);
   } else if (e instanceof CadText || e instanceof CadMtext) {
     const box = textBox(e);
-    if (box) {
-      ps.path(e, box, true, f, PIECE_PICK_ONLY);
-      ps.seg(e, box[0].x, box[0].y, box[2].x, box[2].y, f, PIECE_AREA);
-      ps.seg(e, box[1].x, box[1].y, box[3].x, box[3].y, f, PIECE_AREA);
-    }
+    if (box) ps.rec(5, e, f, 6).points(box);   // 枠の 4 辺と 2 本の対角線
   } else if (e instanceof CadDimension) {
     const be = blockEnts ? blockEnts(e.blockName()) : null;
-    if (be) {
-      const tmp = new PieceSet(4096);
-      for (const x of be) if (!(x instanceof CadInsert) && !(x instanceof CadDimension)) addEntityPieces(tmp, x, f);
-      for (let i = 0; i < tmp.n; i++) {
-        const o = i * PIECE_STRIDE, d = tmp.d;
-        if (d[o] === PIECE_SEG) ps.seg(e, d[o + 1], d[o + 2], d[o + 3], d[o + 4], f, PIECE_PICK_ONLY);
-        else ps.arc(e, d[o + 1], d[o + 2], d[o + 3], d[o + 4], d[o + 5], f, PIECE_PICK_ONLY);
-      }
+    if (be) {   // ブロックの中の形を、押して調べるだけの寸法の形にする (部品が印を付け直す)
+      ps.rec(6, null, 0, 0);
+      ps.open++;
+      try { for (const x of be) if (!(x instanceof CadInsert) && !(x instanceof CadDimension)) addEntityPieces(ps, x, f); } finally { ps.open--; ps.rec(7, e, f, 0); }
     } else {
       const pts = [e.fp1, e.defPt, e.fp2].filter((p): p is Point2D => !!p);
       ps.path(e, pts, false, f, PIECE_PICK_ONLY);
     }
   }
-}
-// 折れ線の 2 頂点 p → q のふくらみ (bulge = tan(中心角 / 4)) の円弧を、中心・半径・始めの角・開きの角にして足す
-function addBulge(ps: PieceSet, e: CadEntity, p: { x: number; y: number }, q: { x: number; y: number }, bulge: number, f: number) {
-  const dx = q.x - p.x, dy = q.y - p.y, c = Math.hypot(dx, dy);
-  if (c < 1e-12) return;
-  const th = 4 * Math.atan(bulge), r = c / (2 * Math.abs(Math.sin(th / 2)));
-  const s = (1 - bulge * bulge) / (4 * bulge);   // 弦の中点から中心へ (弦の左向きの法線 × 弦長 × s)
-  const cx = p.x + dx / 2 - dy * s, cy = p.y + dy / 2 + dx * s;
-  ps.arc(e, cx, cy, r, Math.atan2(p.y - cy, p.x - cx), th, f);
-}
-/** 楕円を点の列に (中心・長軸の端 (中心からの向き)・比・媒介変数の始まりと終わり。反時計回り) */
-function ellipsePoints(e: CadEllipse): { x: number; y: number }[] {
-  const c = e.center(), m = e.majorAxisEndpoint(), k = e.minorRatio();
-  let s = e.startParam(), t = e.endParam();
-  if (!(t > s)) t += TAU;
-  if (t - s > TAU) t = s + TAU;
-  const n = Math.max(8, Math.ceil((t - s) / TAU * 128)), out: { x: number; y: number }[] = [];
-  for (let i = 0; i <= n; i++) {
-    const a = s + (t - s) * i / n, cs = Math.cos(a), sn = Math.sin(a);
-    out.push({ x: c.x + m.x * cs - m.y * k * sn, y: c.y + m.y * cs + m.x * k * sn });
-  }
-  return out;
 }
 /** 文字の枠 (押して調べるため)。【変更 0.1371】cad-measure の textFrame (揃え・縦書き・字の幅を見る) */
 function textBox(e: CadText | CadMtext): { x: number; y: number }[] | null {
@@ -301,7 +281,7 @@ export function describeEntity(e: CadEntity, o: { layer: CadLayer | null; block:
     out.push('頂点 ' + e.vertices().length + ' ・ 長さ ' + L(m.len) + (m.area !== null ? ' ・ 面積 ' + fmtArea(m.area * o.f * o.f) : ''));
   } else if (e instanceof CadCircle) {
     const r = e.radius();
-    out.push('半径 ' + L(r) + ' ・ 直径 ' + L(r * 2) + ' ・ 周 ' + L(TAU * r));
+    out.push('半径 ' + L(r) + ' ・ 直径 ' + L(r * 2) + ' ・ 周 ' + L(Math.PI * 2 * r));
   } else if (e instanceof CadArc) {
     let sw = e.isCw ? e.startAngle() - e.endAngle() : e.endAngle() - e.startAngle();
     sw = ((sw % 360) + 360) % 360 || 360;

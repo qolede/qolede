@@ -7,7 +7,7 @@ import { Dwg2004Parser } from '../../src/cad-engine/dwg-2004';
 import { SxfZipReader } from '../../src/cad-engine/sxf-zip';
 import { SfcReader } from '../../src/cad-engine/sxf-sfc';
 import { decodeCadTextCodes } from '../../src/cad-engine/model';
-import { sxfFeatureMatch } from '../../src/cad-engine/p21-text';
+import { sxfFeatureMatch } from './ref/cad-13004/p21-text';
 import { ZipReader } from '../../src/common/zip';
 import { crc32 } from '../../src/common/crc32';
 import { ZipDelivery } from '../../src/common/zip-delivery';

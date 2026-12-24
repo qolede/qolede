@@ -273,10 +273,11 @@ fn group3(s: &str) -> String {
     out
 }
 /// (x).toLocaleString('ja-JP', { minimumFractionDigits: minf, maximumFractionDigits: maxf })
-fn ja_fmt(x: f64, minf: usize, maxf: usize) -> String {
+pub(crate) fn ja_fmt(x: f64, minf: usize, maxf: usize) -> String {
     if x.is_nan() { return "NaN".into(); }
     if x.is_infinite() { return if x < 0.0 { "-∞".into() } else { "∞".into() }; }
-    let t = format!("{}", x.abs());
+    // 【修正 0.13006】1e11 以上は {} の最後の桁が JS の桁と違うことがある (…584.25 を JS は …584.2、{} は …584.3) ので、JS と同じ桁の js_num_str で
+    let t = if (1e11..1e21).contains(&x.abs()) { crate::jsutil::js_num_str(x.abs()) } else { format!("{}", x.abs()) };
     let (ip, fp) = t.split_once('.').unwrap_or((&t, ""));
     let mut digits: Vec<u8> = ip.bytes().chain(fp.bytes().take(maxf)).collect();
     let mut ilen = ip.len();

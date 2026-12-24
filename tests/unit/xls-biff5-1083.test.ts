@@ -9,7 +9,8 @@ import type { Cfb } from '../../src/office-core/cfb';
 import { readXls } from '../../src/office-core/xls';
 import { XL_INDEXED } from '../../src/office-core/prelude';
 import { codepageLabel } from '../../src/office-core/ansi-codepage';
-import { decryptXlsWorkbook, xorVerifier, XLS_DEFAULT_PASSWORD } from '../../src/office-core/xls-crypt';
+import { decryptXlsWorkbook, XLS_DEFAULT_PASSWORD } from '../../src/office-core/xls-crypt';
+import { xorVerifier } from './ref/small-13006/xls-crypt';
 
 const FX = path.resolve(__dirname, '../fixtures/poi-old');
 const has = fs.existsSync(path.join(FX, 'testEXCEL_95.xls'));

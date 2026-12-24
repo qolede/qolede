@@ -3,6 +3,7 @@ import { YamlError, yamlLoadAll } from './yaml-kernels';   // 【変更 0.9931�
 import { FormatError } from '../../../common/errors';   // 【追加 0.846】
 import { xmlErrorText, xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】
 import { JSON_PRETTY_EXTRA_BYTES, JSON_PRETTY_GROWTH } from '../../../common/limits';   // 【追加 0.769】
+import { kernelsTextExact, openKernels, takeF64, takeResult, utf16Bytes, withKernels, type KernelsExports } from '../../../common/kernels';   // 【追加 0.13006】
 import { LandXml } from '../landxml/landxml-summary';
 
 /** 木の 1 つの行 (JSON・YAML の値か、XML の節) */
@@ -45,109 +46,66 @@ export class JsonNum {
     return typeof rawJSON === 'function' ? rawJSON(this.raw) : Number(this.raw);
   }
 }
-// 下の桁が変わりうる長さの数があるときだけ字面を取る (数字が 16 個以上並ぶもの。間の小数点 1 つは数えない。安全な整数の上限 9007199254740991 が 16 桁。
-// ほかは今までどおり速い JSON.parse だけ)。字面を取る道 (reviver) は、20 MB の GeoJSON で JSON.parse の約 7 倍 (0.2 秒 → 1.4 秒) かかる。
-// 【変更 0.785】3 桁の指数 (1e400・1e-400 など) も字面を取る。0.762 までは数字が 16 文字に満たないと調べず、1e400 を Infinity (書き出すと null)、
-// 1e-400 を 0 にした (0.680 のレビューの JSON の短い指数の精度)
-// 【変更 0.826】0.825 までは小数点も 1 文字に数えたので、15 桁の数 (139.123456789012 のような、倍精度でそのまま戻る座標) だけの GeoJSON でも遅い道に入った
-const LONG_NUM = /\d(?:\.?\d){15}|\d[eE][+-]?\d{3}/;
-// 【追加 0.5821】文字の外にある数がどれも、JavaScript の数に直して書き戻すと字面と同じになるか (なれば JsonNum は 1 つもできないので JSON.parse だけでよい)。
-//   数字が 15 個以下で、指数も先頭の 0 も小数の終わりの 0 も無い数は必ず同じに戻る (15 桁までの 10 進は倍精度で区別でき、最短の書き方がそれ自身になる) ので、
-//   そうでない数だけ Number と String で確かめる。1 つでも違えば false (その時点で止める)。JSON として正しくない文字でも構わない (後の JSON.parse が知らせる)
-export function jsonNumsRoundTrip(s: string): boolean {
-  const L = s.length;
-  for (let i = 0; i < L; i++) {
-    const c = s.charCodeAt(i);
-    if (c === 34) {   // " 文字の中は飛ばす
-      i++;
-      while (i < L) { const d = s.charCodeAt(i); if (d === 92) i += 2; else if (d === 34) break; else i++; }
-      continue;
-    }
-    if (c === 45 || (c >= 48 && c <= 57)) {   // - 0〜9
-      let j = c === 45 ? i + 1 : i, nd = 0, odd = s.charCodeAt(j) === 48, dot = false, last = 0;
-      for (; j < L; j++) {
-        const d = s.charCodeAt(j);
-        if (d >= 48 && d <= 57) nd++;
-        else if (d === 46) dot = true;
-        else if (d === 101 || d === 69 || d === 43 || d === 45) odd = true;   // e E + -
-        else break;
-        last = d;
-      }
-      if (odd || nd > 15 || (dot && last === 48)) { const t = s.slice(i, j); if (String(Number(t)) !== t) return false; }
-      i = j - 1;
-    }
-  }
-  return true;
+// 【変更 0.13006】文字をなめる所 (桁が変わりうる数があるか・字面どおりに戻らない数の場所・同じ名前のキー・誤りの場所・字下げ) は rust/kernels の
+//   json_check.rs。0.13005 までの TypeScript (LONG_NUM・jsonNumsRoundTrip・jsonFixNums・jsonDupKeys) は tests/unit/ref/small-13006/data-read.ts、
+//   同じ結果かは wasm-kernels-13006 が比べる。値を作るのは今までどおりブラウザーの JSON.parse
+const KERNEL_TEXT = 4 << 20;   // これより長い文字は、使い回しでない部品 (openKernels) に置く
+const encoder = new TextEncoder();
+/** 文字を UTF-8 で部品に置いて f を呼ぶ */
+function withText<T>(s: string, f: (k: KernelsExports, p: number, n: number) => T): T {
+  if (s.length < KERNEL_TEXT) return withKernels((k, put) => { const d = put(encoder.encode(s)); return f(k, d.ptr, d.len); });
+  const k = openKernels(), max = s.length * 3;   // 大きな文字は写しを作らず部品のメモリーに直に書く。部品は使い終わったら捨てる
+  let b: Uint8Array | null = max > 256 << 20 ? encoder.encode(s) : null;
+  const cap = b ? b.length : max, p = k.alloc8(cap) >>> 0, dst = new Uint8Array(k.memory.buffer, p, cap);
+  let n = cap;
+  if (b) { dst.set(b); b = null; } else n = encoder.encodeInto(s, dst).written;
+  return f(k, p, n);
+}
+/** JSON の文字を 1 回なめた結果 */
+export interface JsonScan {
+  dup: { n: number; first: string } | null;   // 同じ名前のキーの数と、最初のものの道筋 (JSON.parse は後の値だけを残す)
+  long: boolean;                              // 下の桁が変わりうる数がある (数字が 16 個以上並ぶ・指数が 3 桁以上)
+  bad: boolean;                               // JavaScript の数にして書き戻すと字面と違う数がある (long のときだけ調べる)
+  top: boolean;                               // その数が入れ物の外 (一番上の値) にある
+  recs: Float64Array; text: (p: number, n: number) => string;   // 字面どおりに戻らない数の場所 (同じ名前のキーがあれば空)
+}
+export function jsonScan(text: string): JsonScan {
+  return withText(text, (k, p, n) => {
+    const r = k.json_scan(p, n);
+    const t = kernelsTextExact(k), o = takeF64(k);
+    k.text_free();
+    return { dup: o[0] ? { n: o[0], first: t(o[1], o[2]) } : null, long: !!(r & 1), bad: !!(r & 2), top: !!(r & 4), recs: o.subarray(3), text: t };
+  });
 }
 /** 【追加 0.9571】JSON.parse の reviver が字面 (ctx.source) を渡すか (渡さないブラウザーでは JsonNum を作らない。今までどおり) */
 const JSON_SOURCE = (() => {
   try { let ok = false; (JSON.parse as (t: string, r: (k: string, v: unknown, c?: { source?: string }) => unknown) => unknown)('1.0', (_k, v, c) => { if (c?.source === '1.0') ok = true; return v; }); return ok; } catch { return false; }
 })();
 /**
- * 【追加 0.9571】JSON.parse した値 root の中の、字面どおりに戻らない数 (String(Number(字面)) が字面と違う) を、文書の順にたどって JsonNum に置き換える。
- * 同じ名前のキーが無い文書なら、文書の中の値の順と root の中の値は 1 対 1 (配列は番号、オブジェクトはキー)。入れ物は置き換えが要るときだけ上からたどって引く。
+ * 【追加 0.9571】JSON.parse した値 root の中の、字面どおりに戻らない数を、文書の順にたどって JsonNum に置き換える (場所は jsonScan が見つけたもの)。
+ * 同じ名前のキーが無い文書なら、文書の中の値の順と root の中の値は 1 対 1 (配列は番号、オブジェクトはキー)。
  * 一番上が数のとき・引いた値が字面の数と合わないとき (同じ名前のキーがあったなど) は false (呼んだ側が reviver で読み直す)
  */
-export function jsonFixNums(s: string, root: unknown): boolean {
-  if (root === null || typeof root !== 'object') return false;
-  type Frame = { obj: boolean; c: Record<string, unknown> | unknown[] | undefined; up: Frame | null; pks: number; pke: number; pkesc: boolean; pidx: number; ks: number; ke: number; kesc: boolean; idx: number };
-  const keyAt = (ks: number, ke: number, esc: boolean) => esc ? JSON.parse(s.slice(ks - 1, ke + 1)) as string : s.slice(ks, ke);
-  const resolve = (f: Frame): Record<string, unknown> | unknown[] | undefined => {
-    if (f.c !== undefined || !f.up) return f.c;
-    const pc = resolve(f.up);
-    if (!pc) return undefined;
-    const v = f.up.obj ? (Object.hasOwn(pc, keyAt(f.pks, f.pke, f.pkesc)) ? (pc as Record<string, unknown>)[keyAt(f.pks, f.pke, f.pkesc)] : undefined) : (pc as unknown[])[f.pidx];
-    f.c = v !== null && typeof v === 'object' && Array.isArray(v) === !f.obj ? v as Record<string, unknown> | unknown[] : undefined;
-    return f.c;
+export function jsonFixNums(sc: JsonScan, root: unknown): boolean {
+  if (root === null || typeof root !== 'object' || sc.top || sc.dup) return false;
+  type Box = Record<string, unknown> | unknown[];
+  const boxes: (Box | undefined)[] = [undefined, root as Box];   // 部品の付けた入れ物の番号 → 値
+  const at = (b: Box | undefined, r: Float64Array, i: number): { b: Box; k: string | number; v: unknown } | null => {
+    if (!b) return null;
+    const k = r[i + 2] < 0 ? r[i + 3] : sc.text(r[i + 2], r[i + 3]);
+    return Array.isArray(b) !== (typeof k === 'number') || !Object.hasOwn(b, k) ? null : { b, k, v: (b as Record<string, unknown>)[k] };
   };
-  let top: Frame | null = null, expectKey = false, depth = 0;
-  const L = s.length;
-  for (let i = 0; i < L; i++) {
-    const c = s.charCodeAt(i);
-    if (c === 34) {   // "
-      let j = i + 1, esc = false;
-      while (j < L) { const d = s.charCodeAt(j); if (d === 92) { esc = true; j += 2; } else if (d === 34) break; else j++; }
-      if (top && top.obj && expectKey) { top.ks = i + 1; top.ke = j; top.kesc = esc; expectKey = false; }
-      i = j;
-      continue;
-    }
-    if (c === 123 || c === 91) {   // { [
-      const f: Frame = { obj: c === 123, c: undefined, up: top, pks: top ? top.ks : 0, pke: top ? top.ke : 0, pkesc: top ? top.kesc : false, pidx: top ? top.idx : 0, ks: 0, ke: 0, kesc: false, idx: 0 };
-      if (!top) { if (depth) return false; f.c = root as Record<string, unknown> | unknown[]; if (Array.isArray(root) === f.obj) return false; }
-      top = f; depth++; expectKey = f.obj;
-      continue;
-    }
-    if (c === 125 || c === 93) { top = top ? top.up : null; expectKey = false; continue; }
-    if (c === 44) { if (top) { if (top.obj) expectKey = true; else top.idx++; } continue; }
-    if (c === 45 || (c >= 48 && c <= 57)) {   // - 0〜9 (jsonNumsRoundTrip と同じ見分け)
-      let j = c === 45 ? i + 1 : i, nd = 0, odd = s.charCodeAt(j) === 48, dot = false, last = 0;
-      for (; j < L; j++) {
-        const d = s.charCodeAt(j);
-        if (d >= 48 && d <= 57) nd++;
-        else if (d === 46) dot = true;
-        else if (d === 101 || d === 69 || d === 43 || d === 45) odd = true;
-        else break;
-        last = d;
-      }
-      if (odd || nd > 15 || (dot && last === 48)) {
-        const t = s.slice(i, j), n = Number(t);
-        if (String(n) !== t) {
-          if (!top) return false;
-          const box = resolve(top);
-          if (!box) return false;
-          if (top.obj) {
-            const k = keyAt(top.ks, top.ke, top.kesc);
-            const cur = Object.hasOwn(box, k) ? (box as Record<string, unknown>)[k] : undefined;
-            if (typeof cur !== 'number' || !Object.is(cur, n)) return false;
-            Object.defineProperty(box, k, { value: new JsonNum(t), writable: true, enumerable: true, configurable: true });   // __proto__ という名前も自分のキーのまま
-          } else {
-            const arr = box as unknown[];
-            if (typeof arr[top.idx] !== 'number' || !Object.is(arr[top.idx], n)) return false;
-            arr[top.idx] = new JsonNum(t);
-          }
-        }
-      }
-      i = j - 1;
+  const r = sc.recs;
+  for (let i = 0; i < r.length; i += 6) {
+    const h = at(boxes[r[i + 1]], r, i);
+    if (!h) return false;
+    if (r[i] === 0) {   // 入れ物
+      if (h.v === null || typeof h.v !== 'object' || Array.isArray(h.v) === !!r[i + 5]) return false;
+      boxes[r[i + 4]] = h.v as Box;
+    } else {
+      const t = sc.text(r[i + 4], r[i + 5]);
+      if (typeof h.v !== 'number' || !Object.is(h.v, Number(t))) return false;
+      Object.defineProperty(h.b, h.k, { value: new JsonNum(t), writable: true, enumerable: true, configurable: true });   // __proto__ という名前も自分のキーのまま
     }
   }
   return true;
@@ -158,11 +116,13 @@ export function jsonFixNums(s: string, root: unknown): boolean {
 // 【変更 0.9571】noDup (同じ名前のキーが文書のどこにも無いと分かっている) なら、JSON.parse の後に、字面どおりに戻らない数だけを文書の順に
 //   たどって JsonNum に置き換える (jsonFixNums)。0.9561 までは reviver ですべての値を通し、Python が書いた 18 MB の JSON で JSON.parse の
 //   7 倍 (0.9 秒) かかった。結果は reviver と同じ。同じ名前のキーがある文書・一番上が数の文書・字面を取れないブラウザーは今までどおり
-export function parseJsonExact(text: string, noDup = false): unknown {
-  if (!LONG_NUM.test(text) || jsonNumsRoundTrip(text)) return JSON.parse(text);
-  if (noDup && JSON_SOURCE) {
+// 【変更 0.13006】scan: 先に調べた結果 (jsonScan。無ければここで調べる)。同じ名前のキーが無いかはその結果から分かる
+export function parseJsonExact(text: string, scan?: JsonScan): unknown {
+  const sc = scan ?? jsonScan(text);
+  if (!sc.bad) return JSON.parse(text);
+  if (!sc.dup && JSON_SOURCE) {
     const v = JSON.parse(text);
-    if (jsonFixNums(text, v)) return v;
+    if (jsonFixNums(sc, v)) return v;
   }
   const reviver = (_k: string, v: unknown, ctx?: { source?: string }) =>
     typeof v === 'number' && ctx && typeof ctx.source === 'string' && String(v) !== ctx.source ? new JsonNum(ctx.source) : v;
@@ -172,57 +132,6 @@ export function parseJsonExact(text: string, noDup = false): unknown {
 // 9007199254740993 を 9007199254740992 と出した (0.701 のレビューの YAML の大きい整数)。
 // 【変更 0.9931】決めるのは rust/kernels の yaml.rs (字面を返す)。0.9925 までは js-yaml の Core Schema の整数の読みを包んでいた
 const yamlBig = (raw: string) => new JsonNum(raw);
-// 【追加 0.785】JSON の同じ名前のキー (JSON.parse は後の値だけを残す) を数える。最初のものの道筋も返す (0.701 のレビューの JSON の重複キー)
-export function jsonDupKeys(src: string): { n: number; first: string } | null {
-  // 【変更 0.5101】入れ物の道筋 (a.b[3].c) は、重なった名前が初めて見つかったときにだけ組み立てる (上の入れ物とその時の名前・番号を覚えておく)。
-  //   名前は \ を含むときだけ JSON.parse で読む。0.5081 までは入れ物ごとに道筋の文字を作り、名前ごとに JSON.parse したので、
-  //   19 MB の JSON (30 万の入れ物) で 0.19 秒かかった。結果は同じ (試験 review-5101)
-  type Frame = { keys: string[] | Set<string> | null; key: string | null; idx: number; up: Frame | null; upKey: string | null; upIdx: number };
-  // 【修正 0.5141】上へたどるのは繰り返しで (0.5101 は自分を呼び直したので、10 万段の入れ子の奥で名前が重なると積みが溢れた)
-  const pathOf = (f: Frame): string => {
-    const chain: Frame[] = [];
-    for (let g: Frame | null = f; g?.up; g = g.up) chain.push(g);
-    let pp = '';
-    for (let k = chain.length - 1; k >= 0; k--) { const g = chain[k], up = g.up as Frame; pp = up.keys ? (pp ? pp + '.' : '') + (g.upKey ?? '') : pp + '[' + g.upIdx + ']'; }
-    return pp;
-  };
-  const stack: Frame[] = [];
-  let n = 0, first = '';
-  let i = 0, expectKey = false;
-  const L = src.length;
-  while (i < L) {
-    const c = src.charCodeAt(i);
-    if (c === 34) {   // "
-      let j = i + 1, esc = false;
-      while (j < L && src.charCodeAt(j) !== 34) { if (src.charCodeAt(j) === 92) { esc = true; j += 2; } else j++; }
-      const top = stack[stack.length - 1];
-      if (top?.keys && expectKey) {
-        let k: string;
-        if (!esc) k = src.slice(i + 1, j);
-        else try { k = JSON.parse(src.slice(i, j + 1)); } catch { k = src.slice(i + 1, j); }
-        // 【変更 0.9581】キーが 8 個までは並びで探し、それを超えたら Set にする (小さなオブジェクトごとに Set を作らない)
-        const ks = top.keys;
-        let seen: boolean;
-        // 【変更 0.9581】キーが 8 個までの入れ物は名前を配列で覚え、9 個目で Set に替える (多くの入れ物はキーが数個で、Set を作る手間が大きかった。
-        //   18 MB の JSON で 112〜136 → 89〜108 ms。結果は同じ、試験 review-9581)
-        if (Array.isArray(ks)) { seen = ks.includes(k); if (!seen) { if (ks.length < 8) ks.push(k); else top.keys = new Set([...ks, k]); } }
-        else { seen = ks.has(k); if (!seen) ks.add(k); }
-        if (seen) { n++; if (!first) { const tp = pathOf(top); first = (tp ? tp + '.' : '') + k; } }
-        top.key = k;
-        expectKey = false;
-      }
-      i = j + 1; continue;
-    }
-    if (c === 123 || c === 91) {   // { [
-      const top = stack[stack.length - 1] ?? null;
-      stack.push({ keys: c === 123 ? [] : null, key: null, idx: 0, up: top, upKey: top ? top.key : null, upIdx: top ? top.idx : 0 });
-      expectKey = c === 123;
-    } else if (c === 125 || c === 93) { stack.pop(); expectKey = false; }
-    else if (c === 44) { const top = stack[stack.length - 1]; if (top) { if (top.keys) expectKey = true; else top.idx++; } }
-    i++;
-  }
-  return n ? { n, first } : null;
-}
 // 中を開ける入れ物 (オブジェクト・配列) か。XML の要素 (Node) と、桁を保った数 (JsonNum) は値として扱う
 export const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !(v instanceof Node) && !(v instanceof JsonNum);
 const IDENT = /^[A-Za-z_$À-￿][\w$À-￿-]*$/;
@@ -293,8 +202,9 @@ export const DataRead = {
     let dup: { n: number; first: string } | null = null;
     if (fmt === 'json') {
       let v: unknown;
-      dup = jsonDupKeys(text);   // 【追加 0.785】【変更 0.9571】先に数え、無ければ速い道で読む (parseJsonExact の noDup)
-      try { v = parseJsonExact(text, !dup); } catch (e) { throw new FormatError(DataRead.jsonError(text, e as Error), { cause: e }); }   // 【変更 0.649】D04
+      const sc = jsonScan(text);   // 【追加 0.785】【変更 0.9571】先に同じ名前のキーを数え、無ければ速い道で読む
+      dup = sc.dup;
+      try { v = parseJsonExact(text, sc); } catch (e) { throw new FormatError(DataRead.jsonError(text, e as Error), { cause: e }); }   // 【変更 0.649】D04
       root = { k: null, v, p: '', d: -1, tree: true };
     } else if (fmt === 'ndjson') {
       const rows: DataNode[] = [];
@@ -323,58 +233,14 @@ export const DataRead = {
     if (isObj(root.v) && Object.keys(root.v).length) return { fmt, xml: false, top: DataRead.kids(root), dup };
     return { fmt, xml: false, top: [{ k: null, v: root.v, p: '', d: 0, tree: root.tree }], dup };
   },
-  // JSON の誤りの場所 (行・桁) を探す。JSON.parse の知らせには場所が無いことがあるため、自前で頭から辿る
+  // JSON の誤りの場所 (行・桁) を探す。JSON.parse の知らせには場所が無いことがあるため、頭から辿る (【変更 0.13006】rust の json_check.rs の json_error)
   jsonError(text: string, e: Error) {
-    let i = 0;
-    // ws は空白を飛ばす。fail は今の位置 i を投げて誤りの場所を知らせる。value は値 1 つを読んで飛ばす
-    const ws = () => { while (i < text.length && ' \t\r\n'.includes(text[i])) i++; };
-    const fail = (): never => { throw i; };
-    const value = (): void => {
-      ws();
-      const c = text[i];
-      if (c === '{' || c === '[') {
-        const close = c === '{' ? '}' : ']';
-        i++; ws();
-        if (text[i] === close) { i++; return; }
-        for (;;) {
-          if (c === '{') { ws(); if (text[i] !== '"') fail(); value(); ws(); if (text[i] !== ':') fail(); i++; }
-          value(); ws();
-          if (text[i] === ',') { i++; ws(); if (text[i] === close) fail(); continue; }
-          if (text[i] === close) { i++; return; }
-          fail();
-        }
-      }
-      if (c === '"') {
-        // 【修正 0.5141】\ の後ろの字も確かめる (" \ / b f n r t と u + 16 進 4 桁だけ)。0.5121 までは何でも通したので、\q・\u42 などの
-        //   崩れでは場所を見つけられず、JSON.parse の英語の知らせ (Bad escaped character in JSON at position 630) がそのまま出た
-        for (i++; i < text.length && text[i] !== '"'; i++) {
-          if (text[i] === '\\') {
-            i++;
-            const n = text[i];
-            if (n === 'u') { if (!/^[0-9a-fA-F]{4}$/.test(text.slice(i + 1, i + 5))) fail(); i += 4; }
-            else if (n === undefined || !'"\\/bfnrt'.includes(n)) fail();
-          } else if (text[i] < ' ') fail();
-        }
-        if (i >= text.length) fail();
-        i++;
-        return;
-      }
-      const m = /^(true|false|null|-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?)/.exec(text.slice(i, i + 400));
-      if (!m) fail();
-      else i += m[0].length;
-    };
-    // 【修正 0.5141】辿る途中で積みが溢れた (何万段もの入れ子) ときは、JSON.parse の知らせの位置 (position N) から行と桁を出す。
-    //   0.5121 までは英語の知らせのまま出た
-    const posOf = (): number | null => { const m = /position (\d+)/.exec(e.message); return m ? Math.min(text.length, Number(m[1])) : null; };
-    try { value(); ws(); if (i < text.length) fail(); } catch (at0) {
-      const at = typeof at0 === 'number' ? at0 : posOf();
-      if (at === null) return e.message;
-      const before = text.slice(0, at);
-      const line = before.split('\n').length, col = at - before.lastIndexOf('\n');
-      const ch = at < text.length ? '「' + text[at] + '」' : 'ファイルの終わり';
-      return line + ' 行 ' + col + ' 桁: ' + ch + ' を読めません';
-    }
-    return e.message;
+    const b = utf16Bytes(text), k = openKernels(), p = k.alloc8(b.length) >>> 0;
+    new Uint8Array(k.memory.buffer, p, b.length).set(b);
+    k.json_error(p, text.length);
+    const [at, line, col] = takeF64(k);
+    if (at === undefined) return e.message;
+    return line + ' 行 ' + col + ' 桁: ' + (at < text.length ? '「' + text[at] + '」' : 'ファイルの終わり') + ' を読めません';
   },
   xmlEnt(n: Node, base: string, d: number, name: string | null): DataNode {
     return { k: null, v: n, p: name ? (base ? base + '/' : '') + name : base, d };
@@ -495,63 +361,7 @@ export const DataRead = {
   },
   /** 正しい JSON (JSON.parse を通ったもの) を 2 字下げにする。文字列・数・true などの字面は変えない。空の {} [] はそのまま */
   reindentJson(src: string): string | null {
-    // 【変更 0.5101】字を 1 つずつ写さず、区切り (改行・字下げ・「: 」) を入れる所までの字をまとめて写す (src.slice)。
-    //   0.5081 までは 1 字ごとに src[i] (1 字の文字列) を作り、名前・値・記号を 1 つずつ並べに積んだので、1 行の 100 MB の GeoJSON で
-    //   字下げだけに Chrome で 2.2 秒 (片付け (GC) を合わせ 8 秒近く) 止まった。字下げの文字は深さごとに 1 度だけ作る。結果は同じ (試験 review-5101)
-    const n = src.length;
-    const budget = n * JSON_PRETTY_GROWTH + JSON_PRETTY_EXTRA_BYTES;
-    const pads: string[] = ['\n'];
-    // pad は深さ d の改行と字下げ (深さごとに 1 度だけ作る)。isWs は JSON の空白 (空白・タブ・LF・CR) か
-    const pad = (d: number) => { while (pads.length <= d) pads.push('\n' + '  '.repeat(pads.length)); return pads[d]; };
-    const isWs = (c: number) => c === 0x20 || c === 9 || c === 10 || c === 13;
-    // 【変更 0.5121】並べた片は 8,192 個ごとにつないで 1 つの文字にする (最後に何百万個の片を 1 度に join しない)。100 MB で 1.4 → 0.8 秒ほど
-    const out: string[] = [];
-    let parts: string[] = [];
-    let depth = 0, i = 0, size = 0, run = 0;   // run: まだ写していない字の始まり
-    // put は片を並べに積む (8,192 個たまったら 1 つにつなぐ)。flush はまだ写していない字 (run から to の前まで) を写す
-    const put = (t: string) => { parts.push(t); if (parts.length >= 8192) { out.push(parts.join('')); parts = []; } };
-    const flush = (to: number) => { if (to > run) put(src.slice(run, to)); };
-    while (i < n) {
-      const c = src.charCodeAt(i);
-      if (c === 0x22) {   // " 文字列は閉じの " まで飛ばす (前の \ の数が偶数の " が閉じ)
-        let j = i + 1;
-        for (;;) {
-          const q = src.indexOf('"', j);
-          if (q < 0) { j = n; break; }
-          let b = q - 1, bs = 0;
-          while (src.charCodeAt(b) === 0x5c) { b--; bs++; }
-          if (bs % 2 === 0) { j = q; break; }
-          j = q + 1;
-        }
-        i = j + 1;
-      } else if (isWs(c)) {   // 空白は写さない
-        flush(i);
-        i++;
-        while (i < n && isWs(src.charCodeAt(i))) i++;
-        run = i;
-      } else if (c === 0x7b || c === 0x5b) {   // { [ 。空の {} [] はそのまま
-        let k = i + 1;
-        while (k < n && isWs(src.charCodeAt(k))) k++;
-        if (src.charCodeAt(k) === c + 2) { flush(i + 1); put(src[k]); i = run = k + 1; continue; }
-        depth++;
-        flush(i + 1); put(pad(depth)); size += 1 + depth * 2;
-        i = run = i + 1;
-        if (size > budget) return null;
-      } else if (c === 0x7d || c === 0x5d) {   // } ]
-        depth--;
-        flush(i); put(pad(Math.max(0, depth))); size += 1 + depth * 2;
-        run = i; i++;
-      } else if (c === 0x2c) {   // ,
-        flush(i + 1); put(pad(depth)); size += 1 + depth * 2;
-        i = run = i + 1;
-        if (size > budget) return null;
-      } else if (c === 0x3a) {   // :
-        flush(i + 1); put(' ');
-        i = run = i + 1;
-      } else i++;
-    }
-    flush(n);
-    out.push(parts.join(''));
-    return out.join('');
+    // 【変更 0.13006】並べ直しは rust の json_check.rs の json_reindent
+    return withText(src, (k, p, n) => k.json_reindent(p, n, src.length * JSON_PRETTY_GROWTH + JSON_PRETTY_EXTRA_BYTES) ? new TextDecoder('utf-8', { ignoreBOM: true }).decode(takeResult(k)) : null);
   },
 };

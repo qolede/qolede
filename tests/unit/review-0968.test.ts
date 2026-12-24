@@ -6,6 +6,7 @@
 //   F-2 表示形式: 0 ?/? は整数部が 0 でも「0」を出す
 // 参照の値は、DXF の参照の部品 (ezdxf 1.4.5 の fit_points_to_cad_cv。CAD と同じ作り方とされるもの) が出した制御点を書き写した。
 import { describe, expect, test } from 'vitest';
+import { SplineEvaluator as OldSpline } from './ref/cad-13004/transform';   // 【変更 0.13004】1 点ずつの式は凍結した控えのもの
 import { CadSpline, DxfReader, Point2D, SplineEvaluator } from '../../src/cad-engine/index';
 import { NumFmt } from '../../src/office-core/numfmt';
 
@@ -55,7 +56,7 @@ describe('C-1 通過点だけのスプライン', () => {
     for (const q of FIT) expect(distTo(pts, q)).toBeLessThan(0.02);   // 通過点の近くを通る (折れ線にした分の差だけ)
     // 通過点の媒介変数 (ノットの中の値) での曲線の点は、通過点そのもの
     [0, ...REF_KNOTS.slice(4, 7), 1 - 1e-12].forEach((t, i) => {
-      const q = SplineEvaluator.deBoor(3, sp.knots(), sp.controlPoints(), t);
+      const q = OldSpline.deBoor(3, sp.knots(), sp.controlPoints(), t);
       expect(q.x).toBeCloseTo(FIT[i].x, 6); expect(q.y).toBeCloseTo(FIT[i].y, 6);
     });
     // 通過点の間の直線の中点からは離れる (直線でつないでいない)。(0,0)-(2,5) の中点 (1, 2.5) と曲線の距離

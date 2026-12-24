@@ -14,6 +14,7 @@
 //   TS は部品を呼ぶだけ。0.10991 までの TS は tests/unit/ref/chalk-10992/chalkboard.ts。直し: 要素名が constructor など Object の持ち物の名前でも普通の名前に
 // =================================================================================================
 
+import { DiffArgs } from './office-diff';   // 【追加 0.13006】
 import { takeResult, utf16Bytes, withKernels } from './kernels';   // 【追加 0.10992】
 /** PHOTO.XML と見比べる項目 (黒板と管理ファイルの両方に値があるときだけ比べる) */
 export const BOARD_COMPARE = ['写真-大分類', '写真区分', '工種', '種別', '細別', '撮影箇所', '写真タイトル'];
@@ -75,13 +76,10 @@ export function measureText(m: BoardMeasure): string {
   return s;
 }
 
-const norm = (s: string) => String(s || '').normalize('NFKC').replace(/\s+/g, '');
 /** 黒板と管理ファイル (PHOTO.XML) の項目の食い違い。両方に値があって違うものだけ */
 export function boardDiffs(terms: Record<string, string>, xml: (name: string) => string): { name: string; board: string; xml: string }[] {
-  const out: { name: string; board: string; xml: string }[] = [];
-  for (const n of BOARD_COMPARE) {
-    const a = terms[n] || '', b = xml(n) || '';
-    if (a.trim() && b.trim() && norm(a) !== norm(b)) out.push({ name: n, board: a.trim(), xml: b.trim() });
-  }
-  return out;
+  const g = new DiffArgs();   // 【変更 0.13006】比べは rust/kernels の photo_check.rs の board_diffs (写真の確かめと同じ 1 か所)
+  for (const n of BOARD_COMPARE) g.str(terms[n] || '');
+  for (const n of BOARD_COMPARE) g.str(xml(n) || '');
+  return g.json<[number, string, string][]>((k, ...v) => k.board_diffs(...v)).map(([i, board, x]) => ({ name: BOARD_COMPARE[i], board, xml: x }));
 }

@@ -1,0 +1,763 @@
+// 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
+import { AciColorTable, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEllipse, CadEntity, CadHatch, CadLine, CadInsert, CadLayer, CadPolyline, CadSolid, CadText, CadViewport, EntityProperties, PaperLayout, Point2D } from '../../../../src/cad-engine/model';
+import { DocumentPostProcessor } from '../../../../src/cad-engine/post-process';
+import { cadMesh, cadOcs, ellipseParams, ocsMatrix } from '../../../../src/cad-engine/cad-geom';   // 【追加 0.11481】押し出しの向き (OCS) の計算【追加 0.11511】cadMesh
+import type { Bounds2D, SxfRaster } from '../../../../src/cad-engine/model';
+import type { DwgHandleRef, DwgLayoutInfo } from '../../../../src/cad-engine/dwg-base';
+import { DwgKernel } from '../../../../src/cad-engine/dwg-kernel';   // 【追加 0.10954】ヘッダーの変数の読み
+import { ParseWarn } from '../../../../src/cad-engine/model';   // 【追加 0.1212】
+import type { DwgMLeader } from '../../../../src/cad-engine/dwg-annot';   // 【追加 0.973】
+import { annotRawColor } from '../../../../src/cad-engine/annot';   // 【追加 0.973】
+import { FormatError, UserError } from '../../../../src/common/errors';   // 【追加 0.970】
+import { DWG_SECTION_BYTES } from '../../../../src/common/limits';   // 【追加 0.970】
+import { kernelsF64, takeResult, withKernels } from '../../../../src/common/kernels';   // 【追加 0.6991】【変更 0.10051】takeResult【変更 0.11281】kernelsF64・u16String
+
+// =================================================================================================
+/** 【追加 0.1212】DWG のヘッダーの変数のうち、描くときに使うもの (読めなかったものは無い) */
+export interface DwgHeaderVars {
+  ltScale: number; textSize: number; lunits: number;
+  attMode?: number; pdMode?: number; pdSize?: number;
+  tdCreate?: number; tdUpdate?: number; tdUtc?: boolean;   // 作った日時・更新した日時 (ユリウス日 = 日 + 1 日の割合)。R2000 からは世界時 (DXF の $TDUCREATE)、R13・R14 は作った PC の時刻
+  extMin?: number[]; extMax?: number[];
+  dimScale?: number; dimAsz?: number; dimTxt?: number; dimGap?: number;
+  insUnits?: number; lwDisplay?: boolean;
+  tdInDwg?: number;   // 【追加 0.4612】編集時間 (日。DXF の $TDINDWG)
+  hyperlinkBase?: string;   // 【追加 0.4612】ハイパーリンクの基準 (R2000 まで。R2004 からは図面のプロパティにある)
+}
+// DWG の版ごとの読み取りが共有する小道具 (名前・文字コード・色・押し出しの向きの直しなど) の集まり
+export class DwgHelpers {
+  // -------------------------------------------------------------------------------------------------
+  // 【機能追加】DWG形式の既知の仕様として、無名ブロック("*U"等のアスタリスク
+  // 始まりの名前)は複数の異なるブロック間で生の名前が重複しうる。
+  // readBlockHeaderName()とparseBlocks()の両方で同じロジックを使うことで、
+  // CadInsert.blockName()とblocks{}辞書のキーが必ず一致するようにする。
+  static uniquifyAnonymousBlockName(rawName: string, handle: bigint) {
+    // 【v0.91 修正】*Model_Space / *Paper_Space / *Paper_Space0 … は
+    // DWG の予約名で、ファイル内に必ず 1 つずつしか存在しない。これらまで
+    // ハンドル接尾辞を付けてしまうと、名前で直接引く箇所
+    // (blocks["*Paper_Space"] や bName === "*Paper_Space" の判定)が
+    // 一致しなくなる。予約名は一意化の対象から外す。
+    // 【補足 0.131】この「予約名は一意化しない」判断は「予約名はファイル内に
+    // 1 つずつしか存在しない」という前提に立っているが、これは誤りである。
+    // レイアウト (シート) が複数ある DWG では *Paper_Space という
+    // BLOCK_HEADER がその数だけ存在しうる (実測: pumping_station に 2 つ)。
+    // その結果 blocks{} で後勝ちの上書きが起き、2 枚目以降のシートが消える。
+    // 直すには用紙空間まわりの解析全体に手を入れる必要があり、0.131 では
+    // 見送った。【0.133 で対応】名前ではなく blocks{} へ入れる直前に
+    // キーを一意化する (uniqueBlockKey) 方式にしたので、ここは従来どおり
+    // 予約名をそのまま返してよい。
+    if (rawName && /^\*(Model_Space|Paper_Space)\d*$/i.test(rawName)) return rawName;
+    if (rawName && rawName.startsWith('*')) {
+      return rawName + '_h' + handle.toString(16);
+    }
+    return rawName;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.133】blocks{} へ入れるときのキーを決める。
+  //
+  // DWG はオブジェクトをハンドルで識別するので、BLOCK_HEADER の名前は
+  // 重複してよい。シートが複数ある図面では *Paper_Space という名前の
+  // BLOCK_HEADER が複数存在し (実測: pumping_station に 2 つ)、名前を
+  // そのままキーにすると後勝ちで上書きされ、2 枚目以降のシートが消えていた。
+  //
+  // 一意化の対象は用紙空間だけに絞る。ふつうのブロックは CadInsert が
+  // 名前で引くので、勝手に別名にすると参照が切れる (用紙空間は INSERT の
+  // 対象にならないので、この心配がない)。接尾辞は '#' + 連番。DXF 側の
+  // *Paper_Space0 のような数字だけの接尾辞にすると、実在する別の
+  // BLOCK_HEADER 名と衝突しうるので使わない。
+  static uniqueBlockKey(blocks: Record<string, CadBlock>, name: string) {
+    if (!Object.hasOwn(blocks, name)) return name;
+    if (!/^\*paper_space/i.test(name)) return name; // 従来どおり上書き
+    for (let i = 2; i < 4096; i++) {
+      const k = name + '#' + i;
+      if (!Object.hasOwn(blocks, k)) return k;
+    }
+    return name;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.133】BLOCK_CONTROL のハンドル列の末尾にある *PAPER_SPACE を
+  // 解析対象の一覧へ足す。
+  //
+  // ODA の仕様では、BLOCK_CONTROL のハンドル列は entry を numEntries 個
+  // 並べたあとに *MODEL_SPACE と *PAPER_SPACE の 2 つが続く。この末尾の 2 つは
+  // entry 側には含まれない (実測: pumping_station は BLOCK_HEADER 41 個に対し
+  // entry が 39 個)。0.132 まで entry ぶんしか読んでいなかったため、
+  // 「現在のレイアウト」の用紙空間ブロックを一度も解析していなかった。
+  //
+  // *MODEL_SPACE のほうは parseModelSpaceEntities() が別途読むので足さない
+  // (足しても parseBlocks() 側の *Model_Space 除外で落ちるだけ)。
+  // 念のため entry 側に同じハンドルがあれば二重には足さない。
+  static appendPaperSpaceHandle(hdrs: bigint[], psH: bigint) {
+    if (!psH) return;
+    for (const h of hdrs)
+      if (h === psH) return;
+    hdrs.push(psH);
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【機能追加】mathacad Dwg2004Parser.isOverallPageViewport() の移植。
+  // AutoCADが用紙空間に自動生成する「概要ページビューポート」(モデル空間の
+  // 特定範囲ではなく、用紙全体をそのまま映すだけの特殊な最初のビューポート)を
+  // 検出する。このビューポートはmodelCenter/modelHeightがpaperCenter/
+  // paperHeightとほぼ一致するという特徴的なパターンを持つ(単位系の違いを
+  // 吸収するため、用紙サイズの20%を閾値とする相対判定を使う)。
+  static isOverallPageViewport(vp: CadViewport, ratio = 0.2) {
+    const dx = Math.abs(vp.modelCenter().x - vp.paperCenter().x);
+    const dy = Math.abs(vp.modelCenter().y - vp.paperCenter().y);
+    const dh = Math.abs(vp.modelHeight() - vp.paperHeight());
+    const threshold = ratio < 0.2 ? Math.max(vp.paperWidth(), vp.paperHeight()) * ratio : Math.max(1.0, Math.max(vp.paperWidth(), vp.paperHeight()) * ratio);
+    return dx < threshold && dy < threshold && dh < threshold;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【削除 0.11361】generateMagicSequence (R2004 形式の隠した頭の乱数の並び。dwg_maps.rs の dwg_r2004_head)
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.209】DXF の $DWGCODEPAGE (ANSI_932 のような Windows のコードページ) から文字コードの名前へ
+  // 【変更 0.10051】決め方は rust/kernels (dxf_enc.rs の dxf_charset。DXF の文字コードの決め方と同じ 1 か所)。0.10041 まではここに表があった
+  static dxfCharset(v: string | number | null | undefined): string {
+    const s = String(v || '');
+    return withKernels((k, put) => { const d = put(new TextEncoder().encode(s)); k.dxf_charset_name(d.ptr, d.len); return new TextDecoder().decode(takeResult(k)); });
+  }
+  static getCharset(cp: string | number) {
+    // 【変更 0.970】番号の表を足した (ANSI_936・949・950・1253〜1258・874、ISO 8859、DOS の各ページ)。仕様書 3.2.5 は「0x13 の RS が
+    // コードページ」とだけ書き、番号の意味は AutoCAD の DWGCODEPAGE の並び (0 未定・1 ASCII・2〜10 ISO 8859-1〜9・11〜21 DOS・
+    // 22 DOS932・23 Mac・24 BIG5・25 KSC5601・26 JOHAB・27 DOS866・28〜36 ANSI 1250〜1257・37 ANSI 874・38 ANSI 932・39 ANSI 936・
+    // 40 ANSI 949・41 ANSI 950・42 ANSI 1361・43 UTF-16 (ANSI 1200)・44 ANSI 1258)。0.969 までは 9 つだけで、残りは 1252 として読んだ
+    // (中国語の簡体字 ANSI_936 の図面の文字が化けた)。43 は R2007 より前の T の文字には使われないので UTF-8 のまま。
+    // 11〜21 (DOS 437・850 など) はブラウザーの TextDecoder が読めない (例外になる) ので 1252 として読む
+    const m: Record<string, string> = {
+      1: 'windows-1252', 2: 'iso-8859-1', 3: 'iso-8859-2', 4: 'iso-8859-3', 5: 'iso-8859-4', 6: 'iso-8859-5', 7: 'iso-8859-6',
+      8: 'iso-8859-7', 9: 'iso-8859-8', 10: 'iso-8859-9', 22: 'shift_jis', 23: 'macintosh', 24: 'big5', 25: 'euc-kr',
+      26: 'euc-kr', 27: 'ibm866', 28: 'windows-1250', 29: 'windows-1251', 30: 'windows-1252', 31: 'gb2312', 32: 'windows-1253',
+      33: 'windows-1254', 34: 'windows-1255', 35: 'windows-1256', 36: 'windows-1257', 37: 'windows-874', 38: 'shift_jis', 39: 'gbk',
+      40: 'euc-kr', 41: 'big5', 42: 'euc-kr', 43: 'utf-8', 44: 'windows-1258'
+    };
+    return m[cp] || 'windows-1252';
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【削除 0.11281】extractString (区画の表の名前。dwg_maps.rs で読む)
+  // 【削除 0.11331】objectSize (0.9851 から rust/kernels の dwg_bits.rs の object_size だけを使う)・stringStreamRange (クラスの表は dwg_tbl.rs の str_range)
+  // -------------------------------------------------------------------------------------------------
+  static findSentinel(data: Uint8Array, sentinel: Uint8Array) {
+    for (let i = 0; i <= data.length - sentinel.length; i++) {
+      let match = true;
+      for (let j = 0; j < sentinel.length; j++) {
+        if (data[i + j] !== sentinel[j]) {
+          match = false;
+          break;
+        }
+      }
+      if (match) return i;
+    }
+    return -1;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【変更 0.131】ハンドルは BigInt で扱う (readHandle のコメント参照)。
+  // base には 0n や既存のハンドル(BigInt)が渡る。数値が混ざると BigInt との
+  // 演算で TypeError になるので、ここで受け口を BigInt に揃えておく。
+  // 【削除 0.10962】readEed・decodeEed。拡張データの読みと中身の読みは計算の部品 (rust/kernels の dwg_obj.rs の read_eed・eed_decode) に移した
+  static resolveHandle(ref: DwgHandleRef, base: bigint | number) {
+    const b = (typeof base === 'bigint') ? base : BigInt(base || 0);
+    switch (ref.code) {
+      case 2:
+      case 3:
+      case 4:
+      case 5:
+        return ref.offset;
+      case 6:
+        return b + 1n;
+      case 8:
+        return b - 1n;
+      case 0xA:
+        return b + ref.offset;
+      case 0xC:
+        return b - ref.offset;
+      default:
+        return ref.offset;
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【v0.90】256 色テーブルは AciColorTable へ移動した(呼び出しごとの再生成をやめた)。
+  static dwgColor(index: number) { // mathacad/model/property/AciColorTable.java
+    return AciColorTable.hex(index);
+  }
+  // -------------------------------------------------------------------------------------------------
+  static dwgLineWeightToMm(lw: number) {
+    const m: Record<number, number> = {
+      0: 0,
+      1: 0.05,
+      2: 0.09,
+      3: 0.13,
+      4: 0.15,
+      5: 0.18,
+      6: 0.2,
+      7: 0.25,
+      8: 0.3,
+      9: 0.35,
+      10: 0.4,
+      11: 0.5,
+      12: 0.53,
+      13: 0.6,
+      14: 0.7,
+      15: 0.8,
+      16: 0.9,
+      17: 1.0,
+      18: 1.06,
+      19: 1.2,
+      20: 1.4,
+      21: 1.58,
+      22: 2.0,
+      23: 2.11
+    };
+    // 【修正 v0.90】DWG/DXF の線幅コードには 29=ByLayer / 30=ByBlock / 31=既定
+    // という特別値があり、未定義(-1)も含めて全て 0.25mm に潰していた。
+    // これらは EntityProperties の LW_BY_LAYER(-1) / LW_BY_BLOCK(-2) /
+    // LW_DEFAULT(-3) として返し、レイヤーの線幅にフォールバックできるようにする。
+    if (lw === 29 || lw === -1) return EntityProperties.LW_BY_LAYER;
+    if (lw === 30 || lw === -2) return EntityProperties.LW_BY_BLOCK;
+    if (lw === 31 || lw === -3) return EntityProperties.LW_DEFAULT;
+    // 【修正 0.580】24〜28 は表に無い。0.579 は 0.25 mm にしていたが、見本では同じ図形の DXF が ByLayer (building.dwg は線の 8 割が 28)
+    if (lw < 0 || (lw >= 24 && lw <= 28)) return EntityProperties.LW_BY_LAYER;
+    return m[lw] !== undefined ? m[lw] : 0.25;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【0.319】ビューポート (CadViewport) も図形と同じ列に入れて返す (用紙空間のブロックの中身。finishDocument で振り分ける)
+  static setEntityProps(entity: CadEntity | CadViewport, handle: bigint, layerName: string, colorIndex: number, lineTypeName: string, lineweight: number, rgb: number | null = null, ltScale = 1, transp: number | null = null) {
+    const lwMm = this.dwgLineWeightToMm(lineweight);
+    // 【v0.90】DWG も ACI 番号のまま保持する (256=ByLayer / 0=ByBlock)
+    // 【追加 0.580】実 RGB を持つ図形はその色で描く
+    const color = rgb !== null ? new CadColor(CadColor.RGB, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255) : CadColor.byIndex(colorIndex);
+    const props = EntityProperties.of(handle.toString(16), layerName, color, lineTypeName, lwMm);
+    // 【追加 0.970】図形の線種の尺度 (DXF の 48 と同じく 1 でないときだけ持つ)
+    if (Number.isFinite(ltScale) && ltScale > 0 && ltScale !== 1) props.ltScale = ltScale;
+    const a = EntityProperties.alphaOf(transp);   // 【追加 0.1182】透明度 (R2004 以降の色の 0x2000)
+    if (a !== undefined && a !== 1) props.alpha = a;
+    (entity as CadEntity)._props = props;
+    return entity as CadEntity;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.580】押し出しが (0,0,-1) の図形は、その座標系の X が図面の X と逆を向く。鏡に映した部品に多い。
+  // 0.579 までは押し出しを読み捨てていて、鏡に映した円・円弧・折れ線・ブロックが反対側に描かれた。斜めの押し出しは今までどおり無視する
+  // 【追加 0.953】法線が下向き (0, 0, -1) のだ円弧のパラメーター。だ円の中心と長軸は WCS だが、パラメーターは法線のまわりを反時計回りに
+  // 進むので、上から見ると時計回りになる。始まりと終わりを入れ替えて符号を返す (0.952 のレビュー G-9)
+  // 【変更 0.11481】計算は rust/kernels の cad_geom.rs (ellipse_params)。押し出しの向き (OCS) の計算 (ocsMatrix・ocsApply・applyOcs・flipOcs・
+  //   0.11441 までの flipText・hatchPatLinear) も cad_geom.rs の cad_ocs で、ここは図形の値を渡して答えを図形に戻すだけ。
+  //   0.11441 までの写しは tests/unit/ref/ocs-ts.ts
+  static ellipseParams(sp: number, ep: number, nz: number): [number, number] { return ellipseParams(sp, ep, nz); }
+  // 任意軸のアルゴリズム。OCS の (x, y) を WCS の XY へ写す線形の部分 (a b; c d) (【変更 0.8202】DxfReader (0.971) から移した)
+  static ocsMatrix(nx: number, ny: number, nz: number) { return ocsMatrix(nx, ny, nz); }
+  // 【追加 0.971】OCS の図形に (a b; c d) と平行移動 (tx, ty) を掛ける。文字・ブロックは向きと尺度を近似で合わせる (せん断は持たない)
+  static ocsApply(e: CadEntity, a: number, b: number, c: number, d: number, tx: number, ty: number): CadEntity { return DwgHelpers.ocsRun(e, 1, [a, b, c, d, tx, ty]); }
+  // 【追加 0.8202】DWG の図形の押し出し (OCS) を WCS の XY に写す。上向きはそのまま、真下向きは左右の裏返し、傾いたものは任意軸の
+  //   アルゴリズムの行列を掛ける (DXF の flipByCodes と同じ。円・円弧は楕円になる)。elev は OCS の Z (高さ)。戻り値を使う
+  static applyOcs(e: CadEntity, ex: number[] | null | undefined, elev = 0): CadEntity {
+    if (!ex || ex.length < 3) return e;
+    return DwgHelpers.ocsRun(e, 0, [ex[0], ex[1], ex[2], elev, 0, 0]);
+  }
+  // 押し出しの向きが (0, 0, -1) の図形 (裏から見て描いた図形) を、左右を返して表から見た形にする
+  static flipOcs(e: CadEntity, ex: number[] | null | undefined) {
+    if (!ex) return;
+    DwgHelpers.ocsRun(e, 2, [ex[0], ex[1], ex[2], 0, 0, 0]);
+  }
+  /** 【追加 0.11481】cad_ocs を呼んで図形に戻す (op 0 = applyOcs・1 = ocsApply・2 = flipOcs・3 = DXF の flipByCodes【追加 0.11531】)。裏返しは図形を直し、線形で写した円・円弧・折れ線は新しい図形 */
+  static ocsRun(e: CadEntity, op: number, p: number[]): CadEntity {
+    const P = (x: number, y: number) => new Point2D(x, y);
+    const props = e._props;
+    let F: Float64Array;
+    if (e instanceof CadArc) F = cadOcs(1, op, p, [e.centerPt.x, e.centerPt.y, e.r, e.sa, e.ea, e.isCw ? 1 : 0]);
+    else if (e instanceof CadCircle) F = cadOcs(2, op, p, [e.centerPt.x, e.centerPt.y, e.r]);
+    else if (e instanceof CadPolyline) F = cadOcs(3, op, p, [e.closedFlag ? 1 : 0, ...e.verticesArr.flatMap(v => [v.point.x, v.point.y, v.bulge])]);
+    else if (e instanceof CadSolid) F = cadOcs(4, op, p, [e.p1.x, e.p1.y, e.p2.x, e.p2.y, e.p3.x, e.p3.y, e.p4.x, e.p4.y]);
+    else if (e instanceof CadInsert) F = cadOcs(5, op, p, [e.pos.x, e.pos.y, e.sx, e.sy, e.rot]);
+    else if (e instanceof CadText) F = cadOcs(6, op, p, [e.pos?.x, e.pos?.y, e.alignPt?.x ?? NaN, e.alignPt?.y ?? NaN, e.rot, e.h, e.wf, e.mirror ?? 0] as number[]);
+    else if (e instanceof CadHatch) {
+      const d: number[] = [e.ang, e.grad ? e.grad.ang : NaN, e.patPaper ? 1 : 0, e.boundariesArr.length];
+      for (const l of e.boundariesArr) { d.push(l.length); for (const q of l) d.push(q.x, q.y); }
+      const pl = e.patLines || [];
+      d.push(pl.length);
+      for (const l of pl) d.push(l.a, l.x, l.y, l.dx, l.dy, l.dash.length, ...l.dash);
+      F = cadOcs(7, op, p, d);
+    } else if (e instanceof CadLine && op !== 2) F = cadOcs(0, op, p, [e.startPt.x, e.startPt.y, e.endPt.x, e.endPt.y]);
+    else return e;
+    const mode = F[0];
+    if (mode === 0) return e;
+    const flip = mode === 1;
+    if (e instanceof CadArc) {
+      if (flip) { e.centerPt = P(F[1], e.centerPt.y); e.sa = F[2]; e.ea = F[3]; return e; }
+      return new CadEllipse(P(F[1], F[2]), P(F[3], F[4]), F[5], F[6], F[7], props);
+    }
+    if (e instanceof CadCircle) {
+      if (flip) { e.centerPt = P(F[1], e.centerPt.y); return e; }
+      return new CadEllipse(P(F[1], F[2]), P(F[3], F[4]), F[5], F[6], F[7], props);
+    }
+    if (e instanceof CadPolyline) {
+      if (flip) { e.verticesArr = e.verticesArr.map((v, i) => new CadPolyline.Vertex(P(F[1 + 2 * i], v.point.y), F[2 + 2 * i])); return e; }
+      const vs: InstanceType<typeof CadPolyline.Vertex>[] = [];
+      for (let i = 2; i + 1 < F.length; i += 2) vs.push(new CadPolyline.Vertex(P(F[i], F[i + 1]), 0));
+      const out = new CadPolyline(vs, e.closedFlag, props);
+      if (e.segDash && !F[1]) out.segDash = true;   // 【追加 0.2841】ふくらみを点に分けたときは写さない
+      return out;
+    }
+    if (e instanceof CadSolid) { e.p1 = P(F[1], F[2]); e.p2 = P(F[3], F[4]); e.p3 = P(F[5], F[6]); e.p4 = P(F[7], F[8]); return e; }
+    if (e instanceof CadInsert) {
+      if (flip) { e.pos = P(F[1], e.pos.y); e.sx = F[2]; e.rot = F[3]; return e; }
+      e.pos = P(F[1], F[2]); e.rot = F[3]; e.sx = F[4]; e.sy = F[5];
+      return e;
+    }
+    if (e instanceof CadText) {
+      const a: any = e;
+      if (flip) {
+        if (a.pos) a.pos = P(F[1], a.pos.y);
+        // 【修正 0.857】位置合わせ点の欄は alignPt (中央・右寄せなどの文字も反転する)
+        if (a.alignPt) a.alignPt = P(F[2], a.alignPt.y);
+        if (typeof a.rot === 'number') a.rot = F[3];
+        // 【追加 0.952】180 度から引いただけでは上下が逆になる。上下の鏡像を足して、左右の鏡像にする
+        a.mirror = F[4] || undefined;
+        return e;
+      }
+      e.pos = P(F[1], F[2]);
+      if (e.alignPt) e.alignPt = P(F[3], F[4]);
+      e.rot = F[5];
+      if (F[6]) { e.h = F[7]; e.wf = F[8]; }
+      if (F[9]) e.mirror = F[10] || undefined;
+      return e;
+    }
+    if (e instanceof CadHatch) {
+      // 【追加 0.977】模様の線の組 (向き・基準点・ずれ・破線) と角度も写す (鏡像の図面の斜線が逆向きにならない)
+      let i = 1;
+      const ang = F[i++], gang = F[i++];
+      if (Number.isFinite(e.ang)) e.ang = ang;
+      if (e.grad) e.grad = { ...e.grad, ang: gang };   // 【追加 0.4164】グラデーションの向き
+      const bs: Point2D[][] = [];
+      for (let nl = F[i++]; nl > 0; nl--) { const l: Point2D[] = []; for (let k = F[i++]; k > 0; k--, i += 2) l.push(P(F[i], F[i + 1])); bs.push(l); }
+      e.boundariesArr = bs;
+      const ls: { a: number; x: number; y: number; dx: number; dy: number; dash: number[] }[] = [];
+      for (let np = F[i++]; np > 0; np--) { const l = { a: F[i], x: F[i + 1], y: F[i + 2], dx: F[i + 3], dy: F[i + 4], dash: Array.from(F.subarray(i + 6, i + 6 + F[i + 5])) }; i += 6 + F[i + 5]; ls.push(l); }
+      if (e.patLines) e.patLines = ls;
+      return e;
+    }
+    if (e instanceof CadLine && !flip) { e.startPt = P(F[1], F[2]); e.endPt = P(F[3], F[4]); }   // 線は裏返さない (0.11441 までと同じ)
+    return e;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.580】3DFACE の見える辺を折れ線にする。inv は隠す辺のビット (1 = 1 本目の辺)
+  // 【変更 0.11511】辺の選びは rust/kernels の cad_geom.rs (cad_mesh の 0)。0.11481 までの写しは tests/unit/ref/mesh-ts.ts
+  static faceEdges(p: number[][], inv: number, props: EntityProperties) {
+    return DwgHelpers.meshLines(cadMesh(0, [inv, p[0][0], p[0][1], p[1][0], p[1][1], p[2][0], p[2][1], p[3][0], p[3][1]]), props)!;
+  }
+  /** 【追加 0.11511】cad_mesh の答え [点の数, (x, y) …, 折れ線の数, (閉じる, 点の数, 点の番号 …) …] を折れ線にする。点は前と同じく
+   *  折れ線どうしで同じ物を使う。-1 は null、-2 は前の TS が無い点を読んで落ちた所 */
+  static meshLines(F: Float64Array, props: EntityProperties): CadPolyline[] | null {
+    if (F[0] === -1) return null;
+    if (F[0] === -2) throw new TypeError("メッシュの頂点の番号が整数ではありません");
+    const pts: Point2D[] = [];
+    let i = 1;
+    for (let n = F[0]; n > 0; n--, i += 2) pts.push(new Point2D(F[i], F[i + 1]));
+    const out: CadPolyline[] = [], V = CadPolyline.Vertex;
+    for (let n = F[i++]; n > 0; n--) {
+      const closed = F[i] === 1, vs: InstanceType<typeof V>[] = [];
+      for (let k = F[i + 1], j = i + 2; k > 0; k--, j++) vs.push(new V(pts[F[j]], 0));
+      i += 2 + F[i + 1];
+      out.push(new CadPolyline(vs, closed, props));
+    }
+    return out;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.580】外部の画像 (IMAGE) は図面の中に本体が無いので、枠とファイル名を描く
+  // 【変更 0.11511】枠・名札の位置と大きさは cad_geom.rs (cad_mesh の 2)。F はその答え (imageEntities から渡す)
+  static imageOutline(ins: number[], u: number[], v: number[], size: number[], name: string, props: EntityProperties, F?: Float64Array): CadEntity[] {
+    F ??= cadMesh(2, [ins[0], ins[1], u[0], u[1], v[0], v[1], size[0], size[1], 0, -1]);
+    const P = (i: number) => new Point2D(F[i], F[i + 1]), V = CadPolyline.Vertex;
+    const out: CadEntity[] = [new CadPolyline([new V(P(0), 0), new V(P(2), 0), new V(P(4), 0), new V(P(6), 0)], true, props)];
+    const base = name ? String(name).split(/[\\/]/).pop() : '';
+    if (base) {
+      const ch = F[8];
+      if (ch > 0) out.push(new CadText(P(10), ch, '[画像] ' + base, F[9], 1, "", 0, 0, P(10), props));
+    }
+    return out;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.4162】外部の画像 (IMAGE) を、SXF・JWW のラスタと同じ経路 (app の formats/cad/sxf-raster) で描けるようにする。
+   *  枠 (左下・左上・右上・右下) と名札に rasterIdx を付け、rasters に足す。描けたら枠と名札は描かれず画像になり、見つからない・読めない
+   *  ときは今までどおり枠と名前 (imageOutline) が残る。clipPx は切り抜きの輪 (画素の座標、DXF の 14・24。画素 (0,0) の中心が原点、y は下向き)。
+   *  四角の切り抜きは画像のその部分を枠に描く (JWW のトリミングと同じ crop)。四角でない切り抜き・画像を隠す印 (show = false) は枠だけ。
+   *  ファイルは図面と同じフォルダー (ZIP の中も) から名前で探す。相対の道 (.\img\a.jpg) は図面のフォルダーからの下のフォルダーも見る (dir)。
+   *  0.4161 までは枠とファイル名だけだった
+   *  【変更 0.11511】切り抜きの四角・枠の点・crop の計算は cad_geom.rs (cad_mesh の 2)。ファイル名の扱いはここ */
+  static imageEntities(ins: number[], u: number[], v: number[], size: number[], name: string, clipPx: number[][] | null, show: boolean, props: EntityProperties, rasters: SxfRaster[] | null): CadEntity[] {
+    // 【修正 0.4581】四角になるのは 2 点か 4 点だけ (点が十数万の切り抜きで落ちないよう、点は 2・4 個のときだけ渡す)
+    const nc = clipPx ? clipPx.length : -1, want = rasters && show && name ? 1 : 0;
+    const d = [ins[0], ins[1], u[0], u[1], v[0], v[1], size[0], size[1], want, nc];
+    if (want && clipPx && (nc === 2 || nc === 4)) for (const q of clipPx) d.push(q[0], q[1]);
+    const F = cadMesh(2, d);
+    const out = DwgHelpers.imageOutline(ins, u, v, size, name, props, F);
+    if (F[12] !== 1 || !rasters) return out;
+    const pr = EntityProperties.of(props.handle, props.layerName, props.color, props.lineTypeName, props.lineWeightMm);
+    pr.rasterIdx = rasters.length;
+    const V = CadPolyline.Vertex, P = (i: number) => new Point2D(F[i], F[i + 1]);
+    const frame = new CadPolyline([new V(P(13), 0), new V(P(15), 0), new V(P(17), 0), new V(P(19), 0)], true, pr);
+    const raw = name.replaceAll('\\', '/');
+    const file = raw.split('/').pop() || null;
+    // 相対の道なら、図面のフォルダーから下のフォルダー (「./」「../」は除き、上へは辿らない)
+    const rel = !/^([a-zA-Z]:|\/)/.test(raw) && raw.includes('/') ? raw.split('/').slice(0, -1).filter(x => x && x !== '.').join('/') : '';
+    const r: SxfRaster = { figId: '', name, file };
+    if (rel && !rel.split('/').includes('..')) r.dir = rel + '/';
+    if (F[21] === 1) r.crop = { left: F[22], bottom: F[23], width: F[24], aspect: F[25] };
+    rasters.push(r);
+    // 枠の代わりに描けるよう、外の枠も名札も同じ番号にする (描けたら描かない)
+    const lab = out.slice(1).map(e => { const q = e.properties(); const c = EntityProperties.of(q.handle, q.layerName, q.color, q.lineTypeName, q.lineWeightMm); c.rasterIdx = pr.rasterIdx; e._props = c; return e; });
+    return [frame, ...lab];
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.580】3D メッシュを面や格子の輪郭に展開する (0.106 で DxfReader に足したものをここへ移し、DWG も使う)。
+  // メッシュでなければ null を返す。
+  //   polyFlags bit 6 (64) … ポリフェイスメッシュ (負の番号の辺は見えない【変更 0.971】)
+  //   polyFlags bit 4 (16) … M×N の多角形メッシュ (71=M, 72=N。70 の 1・32 で閉じる【変更 0.971】)
+  // 【変更 0.11511】面・格子の線の組み立ては cad_geom.rs (cad_mesh の 1)。0.11481 までの写しは tests/unit/ref/mesh-ts.ts
+  static buildMeshEntities(vrecs: { x: number; y: number; b: number; flags: number; idx: number[] }[], polyFlags: number, polyM: number, polyN: number, props: EntityProperties) {
+    if (!vrecs || vrecs.length === 0) return null;
+    const d = [polyFlags, polyM, polyN, vrecs.length];
+    for (const v of vrecs) { d.push(v.x, v.y, v.flags, v.idx.length); for (const i of v.idx) d.push(i); }
+    return DwgHelpers.meshLines(cadMesh(1, d), props);
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.1149】R2004 形式 (R2004・R2010 以降) のページの表 (仕様書 4.4)。(ページの番号 RL・大きさ RL) を並べ、番号が負 (空き) なら
+  // 16 バイト続く。ページの位置は 0x100 から大きさを足していく。0.1148 までは大きさが負・0 でも足し、位置が負になったページを
+  // subarray が「ファイルの終わりから数えた位置」として読んで、黙って別の所を展開した (LibreDWG 0.15 の GHSA-c8cq = 確かめていない
+  // ページの表の位置で範囲の外を読んだのと同じ型)。大きさが 0 以下、またはファイルの終わりを越えたところで表を打ち切る
+  // (ページの数もファイルの大きさまでになる)
+  // 【変更 0.11281】読みは rust/kernels の dwg_maps.rs (dwg_page_map) に移した。0.11271 までの写しは tests/unit/ref/dwg-maps-ts.ts
+  static readPageMap(mapData: Uint8Array, fileLength: number): { id: number; addr: number; size: number }[] {
+    const F = withKernels((k, put) => { const d = put(mapData); k.dwg_page_map(d.ptr, d.len, fileLength); const f = kernelsF64(k).slice(); k.f64_free(); return f; });
+    const pages: { id: number; addr: number; size: number }[] = [];
+    for (let i = 0; i + 2 < F.length; i += 3) pages.push({ id: F[i], addr: F[i + 1], size: F[i + 2] });
+    return pages;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // -------------------------------------------------------------------------------------------------
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.970】パスワードで保護 (暗号化) された DWG を開けないことを知らせる文。仕様書 4.1 の Security flags (0x18) の 1 と、
+  // 区画の表 (4.5・5) の Encrypted = 1。0.969 までは見ずに暗号のまま展開し、壊れた図面か「図形がありません」になった
+  static encryptedError() {
+    return new UserError("この DWG はパスワードで保護 (暗号化) されているため開けません。作成したソフトでパスワードを外して保存し直してからご覧ください。");
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.970】R2004 形式 (AC1018・AC1024 以降) の区画の表 (仕様書 4.5) から、names の区画を組み立てる。
+  // 0.969 までは R2004・R2010 の読み取りが同じ処理を別々に持ち、ページを並んだ順につないでいた。仕様書では
+  //   ・中身が 0 だけのページはファイルに書かれない。ページの「始まりの位置」(8 バイト) が前のページの終わりより後ろなら、その間は 0
+  //   ・区画の大きさ (先頭の 8 バイト) が論理の大きさで、最後のページの後ろの詰め物は中身ではない
+  //   ・Encrypted = 1 の区画はパスワードで暗号化されている
+  // と決まっている。0 のページを飛ばしたファイルでは、そこから後ろのオブジェクトの位置がずれて図形が落ちていた
+  // 【変更 0.11281】区画の表の読み (区画ごとの大きさ・ページの数・圧縮・暗号・名前とページの並び) は rust/kernels の dwg_maps.rs (dwg_sec_map) に
+  //   移した。ここはページを開いて展開 (dwg_lz77) するだけ。0.11271 までの写しは tests/unit/ref/dwg-maps-ts.ts
+  // 【変更 0.11461】区画の表の読み・ページを開いて展開する所・図形の区画の壊れたページを 0 で埋める所・大きさの上限・ページを置く所
+  //   (0.11411 までの assemblePages) は rust/kernels の dwg_r2004.rs (dwg_r2004_secs) に移した。ここは起きた順に知らせを出し、区画を
+  //   受け取るだけ。pages はページの表 (同じ番号は後ろが勝つ)。0.11411 までの写しは tests/unit/ref/dwg-r2004-secs-ts.ts
+  static readR2004DataSections(data: Uint8Array, mapData: Uint8Array, pages: readonly { id: number; addr: number }[], names: string[]) {
+    const P = new Float64Array(pages.length * 2);
+    pages.forEach((p, i) => { P[2 * i] = p.id; P[2 * i + 1] = p.addr; });
+    const joined = names.map(n => n + '\0').join(''), W = new Uint16Array(joined.length);   // 名前ごとに NUL で終える
+    for (let i = 0; i < joined.length; i++) W[i] = joined.charCodeAt(i);
+    const { st, F, R } = withKernels((k, put) => {
+      const d = put(data), m = put(mapData), pp = put(new Uint8Array(P.buffer)), w = put(new Uint8Array(W.buffer));
+      const st = k.dwg_r2004_secs(d.ptr, d.len, m.ptr, m.len, pp.ptr, pages.length, w.ptr, W.length, DWG_SECTION_BYTES);
+      const F = kernelsF64(k).slice();
+      k.f64_free();
+      return { st, F, R: takeResult(k) };
+    });
+    const out = new Map<string, Uint8Array<ArrayBuffer>>();
+    for (let i = 0, at = 0; i + 2 < F.length; i += 3) {
+      if (F[i] === 0) { out.set(names[F[i + 1]], R.slice(at, at + F[i + 2])); at += F[i + 2]; }
+      else if (F[i] === 1) for (let j = 0; j < F[i + 1]; j++) ParseWarn.skip("DwgDecompressor.decompress", new FormatError("DWG の圧縮の写す元が展開済みより前を指しています"));
+      // 【追加 0.9591】図形の入った区画 (AcDbObjects) の 1 ページが壊れていて展開できないときは、そのページを 0 にして続ける
+      else ParseWarn.skip('DWG の図形の区画のページ (' + F[i + 1] + ' バイト目から)', DwgHelpers.r2004Error(F[i + 2]));
+    }
+    if (st) throw DwgHelpers.r2004Error(st);
+    return out;
+  }
+  /** 【追加 0.11461】dwg_r2004_secs の誤り */
+  static r2004Error(st: number): Error {
+    switch (st) {
+      case 2: return new RangeError('Offset is outside the bounds of the DataView');
+      case 3: return DwgHelpers.encryptedError();
+      case 4: return new FormatError("DWG のデータのページが見つかりません");   // 【変更 0.1301】0.1282 までは英語
+      case 5: return new FormatError('DWG の展開後の大きさの記録が正しくありません');   // 【追加 0.760】
+      case 6: return new FormatError("DWG の圧縮データが途中で終わっています");
+      case 7: return new FormatError("DWG の区画が大きすぎます");   // 【変更 0.1301】0.1282 までは英語
+      default: return new FormatError("DWG の区画の表が正しくありません");
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.970】ヘッダーの変数 (仕様書 9 章、AcDb:Header・R2000 までは区画 0) のうち、線種の尺度 ($LTSCALE) までを読む。
+  // 0.969 までは区画を見つけるだけで中身を読まず、全体の線種の尺度を 1 として描いた (DXF は 0.952 から $LTSCALE を掛けている)。
+  // 並び: (R2013 から BLL) BD×4 (最初は 412148564080.0・続く 3 つは 1.0)、TV×4 (R2007 からは文字の流れにあり本体には無い)、BL×2、
+  // (R13・R14 BS)、(R2004 より前 H)、B の並び (版で増減)、BS の並び、(R2004 から BL×3)、BS×19、BD LTSCALE、BD TEXTSIZE。
+  // 始まりは見張りの 16 バイトの後の RL (大きさ)。R2010・R2013 の保守版 4 以上と R2018 からはもう 1 つ RL がある。
+  // R2007 からは本体の長さ (ビット) の RL が続く (仕様書は R2007 だけと書くが、見本では R2010〜R2018 にもある)。BLL の長さは
+  // 3 ビット (仕様書は 3B と書くが、見本では 3 ビット)。仕様書の書き方も残して組み合わせを順に試し、先頭の決まった値
+  // (412148564080.0 と 1.0) が読めたものを採る。読めなければ null (線種の尺度は 1 のまま)
+  // 【変更 0.10954】読み (印を探す所・読み方を順に試す所・LTSCALE より後ろの続きも) は rust/kernels の dwg_tbl.rs の dwg_header。
+  // ここは値を受け取って形にするだけ (後ろの読みが途中で止まったときは、そこまでの値を使い、止まった知らせを出す)
+  static readHeaderVars(data: Uint8Array | null, ver: number, maint: number, decoder: TextDecoder | null): DwgHeaderVars | null {
+    if (!data) return null;
+    const K = new DwgKernel(data);
+    K.k.dwg_header(ver, maint);
+    const R = K.R(), b = K.takeBytes();
+    if (R[8] !== 1) return null;
+    const out: DwgHeaderVars = { ltScale: R[9], textSize: R[10], lunits: R[11], attMode: R[12], pdMode: R[13] };
+    const has = (i: number) => !Number.isNaN(R[i]);
+    if (has(14)) out.pdSize = R[14];
+    if (R[17] === 1) {
+      if (has(15)) out.tdCreate = R[15];
+      if (has(16)) out.tdUpdate = R[16];
+      out.tdUtc = ver >= 15;   // 見本の DXF と比べて確かめた (R2000 からは $TDUCREATE と同じ値、R14 は $TDCREATE)
+    }
+    if (has(18)) out.tdInDwg = R[18];   // 【追加 0.4612】編集時間
+    if (has(19)) { out.extMin = [R[19], R[20]]; out.extMax = [R[21], R[22]]; }
+    if (has(23)) Object.assign(out, { dimScale: R[23], dimAsz: R[24], dimTxt: R[25], dimGap: R[26] });
+    if (R[27] === 1) { const hb = DwgKernel.text(R, 27, b, { textDecoder: decoder }).trim(); if (hb) out.hyperlinkBase = hb; }   // 【変更 0.4612】残す
+    if (has(30)) { out.insUnits = R[30]; out.lwDisplay = R[31] === 1; }
+    if (R[32]) ParseWarn.skip('DwgHelpers.readHeaderVars', DwgKernel.error(R[32]));
+    return out;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.1212】ヘッダーの変数を DXF と同じ名前の表にする ($ACADVER は入れない。線の太さの表示 ($LWDISPLAY) は【変更 0.2844】描く側が DWG でも従う) */
+  static headerRecord(hv: DwgHeaderVars | null | undefined): Record<string, string> {
+    const h: Record<string, string> = {};
+    if (!hv) return h;
+    // 数として使える値だけを見出しの変数 (k) に入れる
+    const put = (k: string, v: number | undefined) => { if (v !== undefined && Number.isFinite(v)) h[k] = String(v); };
+    put('$LTSCALE', hv.ltScale); put('$TEXTSIZE', hv.textSize); put('$LUNITS', hv.lunits);
+    put('$ATTMODE', hv.attMode); put('$PDMODE', hv.pdMode); put('$PDSIZE', hv.pdSize);
+    put('$DIMSCALE', hv.dimScale); put('$DIMASZ', hv.dimAsz); put('$DIMTXT', hv.dimTxt); put('$DIMGAP', hv.dimGap);
+    put('$INSUNITS', hv.insUnits);
+    put(hv.tdUtc ? '$TDUCREATE' : '$TDCREATE', hv.tdCreate); put(hv.tdUtc ? '$TDUUPDATE' : '$TDUPDATE', hv.tdUpdate);
+    if (hv.lwDisplay !== undefined) h['$LWDISPLAY'] = hv.lwDisplay ? '1' : '0';
+    put('$TDINDWG', hv.tdInDwg);   // 【追加 0.4612】
+    if (hv.hyperlinkBase) h['$HYPERLINKBASE'] = hv.hyperlinkBase;
+    return h;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.970】全体の線種の尺度を線種の表に掛ける (DXF の 0.952 と同じ扱い)
+  static applyLtScale(lineTypes: Record<string, number[]>, ltScale: number | null | undefined) {
+    if (!(ltScale !== null && ltScale !== undefined && Number.isFinite(ltScale) && ltScale > 0 && ltScale !== 1)) return lineTypes;
+    for (const k of Object.keys(lineTypes)) lineTypes[k] = lineTypes[k].map(d => d * ltScale);
+    return lineTypes;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.973】MULTILEADER の読み取りの結果を、DXF (0.971) と共通の組み立て (buildMLeader) の形にする。
+  // 線ごとの点 (矢印の先から) の後ろに根の接続点を足し、折れ (dogleg) は接続点から向きへ長さだけの線。引出線の種類 0 は線を描かない
+  static mleaderSpec(m: DwgMLeader, blockName: string | null) {
+    const P = (a: number[]) => new Point2D(a[0], a[1]);
+    const leaders: { pts: Point2D[]; arrow: boolean }[] = [];
+    if (m.leaderType !== 0) {
+      for (const root of m.roots) {
+        for (const ln of root.lines) {
+          const pts = ln.map(P);
+          if (root.conn) pts.push(P(root.conn));
+          if (pts.length >= 2) leaders.push({ pts, arrow: true });
+        }
+        // 【変更 0.977】文脈の値 (折れの長さ・矢印の大きさ・文字の高さ) は尺度を掛けた後の値。尺度を掛けるのは様式の既定値だけ (DXF と同じ)
+        const len = root.doglegLen;
+        if (m.dogleg && root.conn && root.dir && len > 0) {
+          const c = root.conn, d = root.dir;
+          leaders.push({ pts: [P(c), new Point2D(c[0] + d[0] * len, c[1] + d[1] * len)], arrow: false });
+        }
+      }
+    }
+    const t = m.text;
+    const align = t && t.align >= 0 && t.align <= 2 ? t.align : 0;
+    const cc = (c: { raw?: number } | null | undefined) => (c && c.raw !== undefined ? annotRawColor(c.raw) : null);
+    return {
+      leaders,
+      arrowSize: m.arrowSize > 0 ? m.arrowSize : m.styleArrowSize * (m.scale > 0 ? m.scale : 1),
+      arrowBlock: null,
+      spline: m.leaderType === 2,
+      lineColor: cc(m.leaderColor),
+      text: t ? { ins: P(t.loc), height: m.textHeight, content: t.content, width: t.width, attachment: 1 + align, rotation: t.rot * 180 / Math.PI, color: cc(t.color) } : null,
+      block: m.block && blockName ? { name: blockName, ins: P(m.block.loc), sx: m.block.scale[0] || 1, sy: m.block.scale[1] || 1, rot: m.block.rot * 180 / Math.PI } : null,
+    };
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * 【変更 0.6991】AcDb:Handles を読んで objMap を埋める。可変長の差分を積み上げる所は rust/kernels (WebAssembly) の dwg_handles で、
+   * ハンドル (BigInt) を作って表に入れるのはここ。【変更 0.11262】部品が使えないときの TypeScript の版 (parseHandlesSectionTs) は消した
+   * (予備を本体に残さない)。写しは tests/unit/ref/dwg-handles-ts.ts
+   */
+  static parseHandlesSection(data: Uint8Array, objMap: Map<bigint, number>) {
+    try {
+      withKernels((k, put) => {
+        const d = put(data);
+        k.dwg_handles(d.ptr, d.len);
+        const v = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0);   // 写さずに読む
+        for (let j = 0; j < v.length; j += 3) {
+          const lo = v[j], hi = v[j + 1];
+          objMap.set(hi === 0 ? BigInt(lo) : (BigInt(hi) << 48n) | BigInt(lo), v[j + 2]);
+        }
+        k.f64_free();
+      });
+    } catch (e) {
+      ParseWarn.skip('DwgHelpers.parseHandlesSection', e);
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
+  static finishDocument(entities: CadEntity[], blocks: Record<string, CadBlock>, layoutInfos: Map<string, DwgLayoutInfo>, layers: Record<string, CadLayer>, lineTypes: Record<string, number[]> = {}, hv: DwgHeaderVars | null = null) {
+    // 【追加 0.4681】モデルの図形の並びに図形でないもの (持ち主の壊れた VIEWPORT など。CadViewport は CadEntity でない) を入れない (R1)。
+    //   0.4661 までは、壊れた DWG で用紙のビューポートがモデルの図形として並び、描く所 (properties()) で止まって図面がまるごと出なかった
+    if (entities.some(e => !(e instanceof CadEntity))) entities = entities.filter(e => e instanceof CadEntity);
+    DocumentPostProcessor.fillDimensionBlockText(entities, blocks);
+    const referenced = DocumentPostProcessor.collectReferencedBlockNames(entities);
+    const expanded = [...entities];
+    DocumentPostProcessor.expandOrphanedDimensionBlocks(expanded, blocks, referenced);
+    DocumentPostProcessor.deduplicateDimensionTexts(expanded, entities.length);   // 【修正 0.872】展開して足した文字だけが対象 (0.848 のレビュー C3)
+    const paperLayouts = [];
+    // 用紙サイズの推測 (Java側の inferPaperSize と同等のロジック)
+    const inferPaperSize = (frameBounds: Bounds2D | null) => {
+      if (!frameBounds) return [0, 0, 0];
+      const boundsW = frameBounds.width();
+      const boundsH = frameBounds.height();
+      const paperSizes = [
+        [1189, 841],
+        [841, 594],
+        [594, 420],
+        [420, 297],
+        [297, 210]
+      ];
+      const w = Math.max(boundsW, boundsH);
+      const h = Math.min(boundsW, boundsH);
+      let bestScore = Infinity;
+      let bestPaperW = 420,
+        bestPaperH = 297;
+      for (const size of paperSizes) {
+        const printableW = size[0] - 40;
+        const printableH = size[1] - 20;
+        const score = Math.abs(printableW - w) + Math.abs(printableH - h);
+        if (score < bestScore) {
+          bestScore = score;
+          bestPaperW = size[0];
+          bestPaperH = size[1];
+        }
+      }
+      if (boundsW >= boundsH) {
+        return [bestPaperW, bestPaperH, 0];
+      } else {
+        return [bestPaperH, bestPaperW, 0];
+      }
+    };
+    const entries = [];
+    // blocks に格納されている *Paper_Space 系のブロックからペーパースペースを構築
+    for (const [bName, blk] of Object.entries(blocks) as [string, any][]) {
+      if (!bName.toUpperCase().startsWith("*PAPER_SPACE")) continue;
+      const psEnts = [];
+      const viewports = [];
+      let sawVp = false;
+      // エンティティとビューポートを振り分け
+      for (const e of blk.entities()) {
+        if (e instanceof CadViewport) {
+          // 【重大バグ修正】AutoCADが用紙空間に自動生成する「概要ページ
+          // ビューポート」(モデル空間ではなく用紙全体をそのまま映す特殊な
+          // 最初のビューポート)を除外する。以前はこれを通常のビューポートと
+          // 区別せず全て含めていたため、実データ(3D_Gas_station.dwg・
+          // Airport.dwg)で、この概要ビューポートのmodelCenter/modelHeightが
+          // 用紙側の値とほぼ完全に一致する(本来のモデル空間座標を表して
+          // いない)にも関わらずモデル空間全体をこの誤った基準で合成し、
+          // 「1点から放射状に広がる」視覚的破損を引き起こしていた。
+          // Java版のisOverallPageViewport()と同じ判定基準を移植する。
+          //
+          // 【重大バグ修正】さらに実データ(Little_Square.dwg)で、
+          // paperCenterが正確に(0,0)という明らかに異常な値になっている
+          // ビューポートを発見した。これは上記の「概要ページビューポート」
+          // とは異なるパターン(modelCenterとは全く一致しない)だが、
+          // paperHeight自体はmodelHeightと完全一致しており、用紙側の
+          // 位置情報が正しく読み取れていない(未初期化のままゼロになって
+          // いる)ことを示唆する。このようなビューポートも同様に除外しないと、
+          // モデル空間全体を用紙原点付近に誤って合成し、他の正当な
+          // ビューポートと重なって深刻な視覚的破損を引き起こす。
+          const hasZeroPaperCenter = e.paperCenter().x === 0 && e.paperCenter().y === 0 &&
+            Math.abs(e.paperHeight() - e.modelHeight()) < 0.001;
+          // 【変更 0.8201】用紙全体のビューポートは各レイアウトの最初のビューポート (AutoCAD が先に書く)。大まかな見分け (2 割の差まで) は
+          // 最初の 1 つにだけ使い、2 つ目からは用紙とモデルがほぼ同じ (千分の 1 まで) ときだけ除く。0.8200 までは全部に 2 割の見分けを使い、
+          // 用紙の中心の近くを 1:1 で見るビューポート (omd-test-drawings の annovis など) を用紙全体と取り違えて描かなかった
+          const first = !sawVp;
+          sawVp = true;
+          const overall = first ? DwgHelpers.isOverallPageViewport(e) : DwgHelpers.isOverallPageViewport(e, 0.001);
+          if (!overall && !hasZeroPaperCenter) {
+            viewports.push(e);
+          }
+        } else {
+          psEnts.push(e);
+        }
+      }
+      if (psEnts.length === 0 && viewports.length === 0) continue;
+      DocumentPostProcessor.viewportClips(viewports, psEnts);   // 【追加 0.1179】多角形のビューポート
+      let frameBounds = null;
+      for (const e of psEnts) {
+        const b = e.bounds();
+        frameBounds = frameBounds ? frameBounds.expand(b) : b;
+      }
+      for (const v of viewports) {
+        const b = v.paperBounds();
+        frameBounds = frameBounds ? frameBounds.expand(b) : b;
+      }
+      if (!frameBounds) continue;
+      let paperW, paperH, plotRotation, tabOrder;
+      // 【変更 0.134】並び順とシート名を LAYOUT から取る。
+      // LAYOUT が見つからなかったブロックは、これまでどおり見つけた順で
+      // 後ろに並べる (10 万を足して、タブ順を持つものより必ず後にする)。
+      const li = layoutInfos ? layoutInfos.get(bName) : null;
+      tabOrder = li ? li.tab : (100000 + entries.length);
+      // 【変更 0.135】用紙の実寸と回転を LAYOUT の実測値から取る。
+      // 0.134 まではここで inferPaperSize() が「外接矩形に一番近い A 判」を
+      // 当て推量していた。実データでは外れることが多く、たとえば
+      // landscape_plan.dwg は 24×36inch (914.4×609.6mm) の図面なのに
+      // A4 (297×210) と推測していた。LAYOUT が無いブロック
+      // (タイトルブロック推定のフォールバックなど) は従来どおり推測を使う。
+      let plotInfo = null;
+      if (li && li.paperW > 0 && li.paperH > 0) {
+        paperW = li.paperW;
+        paperH = li.paperH;
+        plotRotation = li.plotRot || 0;
+        plotInfo = { units: li.units, margins: li.margins };
+      } else {
+        const inferred = inferPaperSize(frameBounds);
+        paperW = inferred[0];
+        paperH = inferred[1];
+        plotRotation = inferred[2];
+      }
+      entries.push({
+        tab: tabOrder,
+        seq: entries.length, // タブ順が同じときに順番がぶれないように
+        lay: new PaperLayout(psEnts, frameBounds, frameBounds, viewports,
+          paperW, paperH, plotRotation, li ? li.name : "", plotInfo)
+      });
+    }
+    // タブ順序でソートして追加
+    entries.sort((a, b) => (a.tab - b.tab) || (a.seq - b.seq));
+    for (const e of entries) {
+      paperLayouts.push(e.lay);
+    }
+    if (paperLayouts.length === 0) {
+      const fallback = DocumentPostProcessor.detectPaperLayout(blocks, referenced, new Set());
+      if (fallback) paperLayouts.push(fallback);
+    }
+    // 【v0.91 重大バグ修正】ここで常に {"0": defaultLayer()} を渡していたため、
+    // DWG のレイヤー情報(色・線種・線幅・表示状態)が全て捨てられていた。
+    // パーサーが解析したレイヤー表があればそれを使う。
+    const layerTable = (layers && Object.keys(layers).length) ? layers : {
+      "0": CadLayer.defaultLayer()
+    };
+    // LAYER テーブルに載っていないレイヤー名をエンティティが参照している
+    // 場合(壊れたファイル・外部参照など)も、レイヤー表示/非表示 UI が
+    // 取りこぼさないよう既定値で登録しておく。
+    const regLayer = (e: CadEntity) => {
+      const ln = e?._props ? e._props.layerName : null;
+      if (ln && !layerTable[ln]) {
+        layerTable[ln] = new CadLayer(ln, CadColor.byIndex(7), true, true, "", -1.0);
+      }
+    };
+    for (const e of expanded) regLayer(e);
+    for (const pl of paperLayouts) {
+      for (const e of pl.entities()) regLayer(e);
+    }
+    // 【変更 0.580】線種の表を渡す (0.579 は空で、DWG の破線がすべて実線になっていた)
+    return new CadDocument(DwgHelpers.headerRecord(hv), layerTable, blocks, expanded, paperLayouts, lineTypes);   // 【変更 0.1212】0.1211 までは空のヘッダー
+  }
+}

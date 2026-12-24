@@ -2,7 +2,7 @@ import { DOC_TABLE_CELLS, METAFILE_WMF_WRAP_BYTES } from '../common/limits';
 import { OfficeError, TABLE_CELLS_MSG, fontStack, imagePlaceholder, mediaFromBytes, toHex } from './prelude';
 import { htmlEl } from '../common/html';
 import { ignored } from '../common/ignore';   // 【追加 0.3528】   // 【変更 0.1674】0.1673 までは office-core/prelude
-import { openKernels, takeResult, withKernels, type KernelsExports, type Placed } from '../common/kernels';   // 【追加 0.9826】本文の並びと書式の表は rust/kernels/src/doc.rs (0.9828 書式の指定は doc_sprm.rs)
+import { f64Bytes, openKernels, takeF64, takeResult, withKernels, type KernelsExports, type Placed } from '../common/kernels';   // 【追加 0.9826】本文の並びと書式の表は rust/kernels/src/doc.rs (0.9828 書式の指定は doc_sprm.rs)
 import { UTF16 } from './xls';
 import { TWIPS_PER_PT, twPx } from './units';
 import { drawShape } from './rtf-shape';
@@ -1177,34 +1177,20 @@ export function alignGrid(blocks: DocModel['blocks']) {
     while (e + 1 < blocks.length && blocks[e + 1].row) e++;
     const rows = blocks.slice(s, e + 1);
     s = e;
-    const edges: number[] = [];
+    // 【変更 0.13006】境目の集め方・分け方は rust/kernels の paper_pick.rs の table_align (境目が 200 を超えるばらばらな表は、そろえない)
+    const g = rows.flatMap(({ tap: t }) => t?.cells ? [t.cells.length, t.left || 0, ...t.cells.map(c => c.w)] : [-1]);
+    const o = withKernels((k, put) => { k.table_align(put(f64Bytes(g)).ptr, g.length); return takeF64(k); });
+    if (!o.length) continue;
+    let at = 0;
     for (const r of rows) {
-      const t = r.tap;
-      if (!t || !t.cells) continue;
-      let x = t.left || 0;
-      for (const c of t.cells) { x += c.w; edges.push(x); }
-    }
-    edges.sort((a, b) => a - b);
-    const grid: number[] = [];
-    for (const x of edges) if (!grid.length || x - grid[grid.length - 1] > 20) grid.push(x);
-    if (grid.length > 200) continue;   // 境目がばらばらな表は、そろえない
-    for (const r of rows) {
-      const t = r.tap;
-      if (!t || !t.cells) continue;
+      const n = o[at++], t = r.tap;
+      if (n < 0 || !t?.cells) continue;
       const cells: DocTapCell[] = [], paras: DocPara[][] = [];
-      let x = t.left || 0;
-      t.cells.forEach((c, i) => {
-        const x1 = x + c.w;
-        const cut = grid.filter(g => g > x + 20 && g < x1 - 20);
-        if (!cut.length) { cells.push(c); paras.push((r.cells || [])[i] || []); x = x1; return; }
-        let a = x;
-        [...cut, x1].forEach((b, k) => {
-          cells.push({ ...c, w: b - a, first: k === 0 && !c.merged, merged: k === 0 ? c.merged : true });
-          paras.push(k === 0 ? (r.cells || [])[i] || [] : []);
-          a = b;
-        });
-        x = x1;
-      });
+      for (let q = 0; q < n; q++, at += 3) {
+        const i = o[at], k = o[at + 1], c = t.cells[i];
+        cells.push(k < 0 ? c : { ...c, w: o[at + 2], first: k === 0 && !c.merged, merged: k === 0 ? c.merged : true });
+        paras.push(k <= 0 ? (r.cells || [])[i] || [] : []);
+      }
       t.cells = cells;
       r.cells = paras;
     }

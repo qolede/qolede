@@ -6,9 +6,9 @@ import { SxfHatchParser } from './sxf-hatch';
 import { SXF_CURVE_MEMBERS } from '../../../../src/common/limits';   // 【追加 0.858】
 import { SxfConstants } from './sxf-constants';   // 【変更 0.446】0.445 まではこのファイルの中にあった
 import { SxfAnnot, sxfFixedProps } from './sxf-annot';   // 【追加 0.974】
-import { SxfCheck } from '../../../../src/cad-engine/sxf-check';   // 【追加 0.974】
-import type { SxfDimFact } from '../../../../src/cad-engine/sxf-check';   // 【追加 0.7902】
-import { p21DecodeStepString, p21StripQuotes, p21Unquote, sxfCut, sxfEndMissing, SxfFeat } from '../../../../src/cad-engine/p21-text';   // 【追加 0.475】【変更 0.948】sxfFeatureMatch (0.6951 から sxfCut)【変更 0.1671】p21ParamList・p21StripQuotes・p21Unquote
+import { SxfCheck } from '../sxf-10972/sxf-check';   // 【追加 0.974】
+import type { SxfDimFact } from '../sxf-10972/sxf-check';   // 【追加 0.7902】
+import { p21DecodeStepString, p21StripQuotes, p21Unquote } from '../cad-13004/p21-text'; import { sxfCut, sxfEndMissing, SxfFeat } from '../../../../src/cad-engine/p21-text';   // 【追加 0.475】【変更 0.948】sxfFeatureMatch (0.6951 から sxfCut)【変更 0.1671】p21ParamList・p21StripQuotes・p21Unquote
 import type { SxfAttrName, SxfRaster } from '../../../../src/cad-engine/model';   // 【追加 0.575】
 import type { SxfLookup } from './sxf-hatch';
 import type { SxfArgs } from '../../../../src/cad-engine/p21-text';

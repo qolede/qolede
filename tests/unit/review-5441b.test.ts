@@ -1,6 +1,6 @@
 // 0.5441 速さのレビュー 13 巡目 3 回目: P21 の文の終わり (引用符の外の ;) を indexOf で探す p21StatementEnd が、1 字ずつ ' で内外を切り替える前の書き方と同じ位置を返すか
 import { describe, expect, test } from 'vitest';
-import { p21StatementEnd } from '../../src/cad-engine/p21-text';
+import { p21StatementEnd } from './ref/cad-13004/p21-text';
 
 /** 0.5431 までの書き方 (sxf-p21.ts の parseAp202Instances) */
 function oldEnd(s: string, from: number): number {

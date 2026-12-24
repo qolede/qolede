@@ -22,6 +22,7 @@
 //     アルファは、ブラウザは透明のまま (背景の色が透ける)、自前の JPEG 2000 は白地に重ねる。
 // 単体試験 (tests/unit/native-img.test.ts) は Node の上で動かすので、DOM は関数の中でだけ使う。
 // =================================================================================================
+import { withKernels } from '../../../common/kernels';   // 【追加 0.13006】
 import { blobUrl } from '../../../common/dispose';
 import { NATIVE_IMG_PIXELS, NATIVE_IMG_PROBE_MS, NATIVE_SNIFF_BYTES, TIFF_PANE_COLOR_MIN_PIXELS, TIFF_PANE_STRIPS, TIFF_PIXELS } from '../../../common/limits';
 import { ignored } from '../../../common/ignore';
@@ -44,31 +45,9 @@ export const HAS_SELF: Record<NativeFmt, boolean> = { jxl: true, heic: false, av
 const COLOR_TOLERANCE = 48;   // 見本の色との差 (各成分)。非可逆の見本と色の管理の違いを見込む
 
 // ---- 中身の先頭から形式を見分ける ----
-const ascii = (h: Uint8Array, at: number, n: number) => String.fromCharCode(...Array.from(h.subarray(at, at + n)));
-const HEIC_BRANDS = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'hevm', 'hevs', 'mif1', 'msf1', 'mif2', 'avci', 'avcs']);
-/** 先頭 (64 バイトほど) から形式を見分ける。対象外 (JPEG・PNG など) は null */
+/** 先頭 (64 バイトほど) から形式を見分ける。対象外 (JPEG・PNG など) は null。【変更 0.13006】rust/kernels の sniff.rs の sniff_native */
 export function sniffNativeFmt(h: Uint8Array): NativeFmt | null {
-  if (h.length < 4) return null;
-  if (h[0] === 0xFF && h[1] === 0x0A) return 'jxl';
-  if (h.length >= 12 && h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0x0C) {
-    const t = ascii(h, 4, 4);
-    if (t === 'JXL ') return 'jxl';
-    if (t === 'jP  ') return 'jp2';
-  }
-  if (h[0] === 0xFF && h[1] === 0x4F && h[2] === 0xFF && h[3] === 0x51) return 'jp2';
-  if (h[0] === 0x49 && h[1] === 0x49 && h[2] === 0xBC && (h[3] === 0x01 || h[3] === 0x00)) return 'jxr';
-  if ((h[0] === 0x49 && h[1] === 0x49 && (h[2] === 0x2A || h[2] === 0x2B) && h[3] === 0) ||
-      (h[0] === 0x4D && h[1] === 0x4D && h[2] === 0 && (h[3] === 0x2A || h[3] === 0x2B))) return 'tiff';
-  if (h.length >= 12 && ascii(h, 4, 4) === 'ftyp') {
-    // 主の銘柄と、続く互換の銘柄を見る (mif1 は AVIF のこともあるので、avif・avis があれば AVIF)
-    const size = ((h[0] << 24) | (h[1] << 16) | (h[2] << 8) | h[3]) >>> 0;
-    const end = Math.min(h.length, size >= 16 ? size : 16);
-    const brands = [ascii(h, 8, 4)];
-    for (let p = 16; p + 4 <= end; p += 4) brands.push(ascii(h, p, 4));
-    if (brands.some(b => b === 'avif' || b === 'avis')) return 'avif';
-    if (brands.some(b => HEIC_BRANDS.has(b))) return 'heic';
-  }
-  return null;
+  return NATIVE_FMTS[withKernels((k, put) => { const d = put(h); return k.sniff_native(d.ptr, d.len); }) - 1] ?? null;
 }
 /** 拡張子から見当をつける (中身で分からないとき) */
 export function nativeFmtOfName(name: string | null | undefined): NativeFmt | null {

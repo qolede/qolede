@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { specCheck, specCheckSteps, specDoc } from '../../src/common/spec-check';
+import { specCheck, specCheckSteps } from '../../src/common/spec-check';
 import type { SpecXml } from '../../src/common/spec-check';
 import { photoPlan, photoSpecFindings } from '../../src/common/photo-check';
 import type { SpecPhoto } from '../../src/common/photo-check';
@@ -36,21 +36,18 @@ describe('簡易整合確認を区切って進める (specCheckSteps)', () => {
     expect(yields).toBeGreaterThan(1);   // 管理ファイルごと (【変更 0.11011】管理ファイルの中は spec_xml.rs で一度に見るので、要素 2 万個ごとの区切りは無くした)
     expect(r.value).toEqual(specCheck(inp));
   });
-  test('簡易整合確認と写真の段取りに同じ控え (docs) を渡すと、PHOTO.XML を 1 回だけ読む', () => {
+  // 【変更 0.13006】写真の段取りも部品 (photo_check.rs) が読むので、解析の控え (docs) は無くした。DOMParser は壊れた XML の理由を出すときだけ
+  test('写真の段取りは PHOTO.XML を DOMParser で読まない', () => {
     const inp = delivery(20);
     const spy = vi.spyOn(DOMParser.prototype, 'parseFromString');
-    const docs = new Map<SpecXml, Document>();
-    specCheck({ ...inp, docs });
-    const plan = photoPlan(inp.files, inp.xmls, docs);
-    expect(plan).toHaveLength(20);
-    expect(spy.mock.calls.filter(c => String(c[0]).includes('<photodata'))).toHaveLength(1);
-    expect(plan).toEqual(photoPlan(inp.files, inp.xmls));   // 控えなしでも同じ
-    expect(specDoc(inp.xmls[1], docs)).toBe(docs.get(inp.xmls[1]));
+    specCheck(inp);
+    expect(photoPlan(inp.files, inp.xmls)).toHaveLength(20);
+    expect(spy.mock.calls.filter(c => String(c[0]).includes('<photodata'))).toHaveLength(0);
   });
-  test('画面の側は区切って回し、写真の段取りの後で控えを放す', () => {
+  test('画面の側は区切って回し、写真の段取りをする', () => {
     const s = src('app/delivery/spec-check-view.ts');
-    expect(s).toMatch(/specCheckSteps\(\{[^}]*docs \}\)/);
-    expect(s).toMatch(/photoPlan\(files, xmls, docs\)[^]*?docs\.clear\(\)/);
+    expect(s).toMatch(/specCheckSteps\(\{[^}]*unread \}\)/);
+    expect(s).toMatch(/photoPlan\(files, xmls\)/);
     expect(s).not.toMatch(/\bspecCheck\(\{/);
   });
 });
