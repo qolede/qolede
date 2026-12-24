@@ -214,7 +214,7 @@ export function sxfCut(text: string, mode: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7, h: Sxf
 /** 【追加 0.9601】SXF (SFC・P21) が後ろで切れているか: DATA の部があるのに、終わりの印 END-ISO-10303-21; が末尾 (空白・注釈を除く 4 KiB) に無い。
  *  0.9591 までは、途中で切れた SFC・P21 を知らせなしに読めた所まで表示した (CAD の DXF は 0.3433 から「途中で切れている」と出す) */
 export function sxfEndMissing(text: string): boolean {
-  if (text.indexOf('DATA;') < 0) return false;
+  if (!text.includes('DATA;')) return false;
   const tail = text.slice(Math.max(0, text.length - 4096));
   return !/END-ISO-10303-21\s*;/i.test(tail);
 }

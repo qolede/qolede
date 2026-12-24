@@ -8,7 +8,7 @@ export function propsGen(seed: number): { xml: string; kinds: string[] } {
   const num = () => pick(['0', '-0', '12', '-240', '1.5', 'x', '', ' 7 ', '1e3', 'Infinity', '0x10', '360', '-0.5', '8.9', '9', '100']);
   const color = () => pick(['FF0000', 'ff00aa', 'auto', '', '#123456', '80FF0000', 'zz', ' 00FF00 ', '12345']);
   const bool = () => pick(['0', '1', 'true', 'false', 'off', 'on', 'none', '', 'x']);
-  const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const esc = (v: string) => v.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
   const at = (pairs: [string, () => string][], p = 0.6) => pairs.filter(() => r() < p).map(([k, f]) => ' ' + (r() < 0.9 ? 'w:' : '') + k + '="' + esc(f()) + '"').join('');
   const el = (n: string, a: string, kids = '') => '<w:' + n + a + (kids ? '>' + kids + '</w:' + n + '>' : '/>');
   const border = (n: string) => el(n, at([['val', () => pick(['single', 'double', 'nil', 'none', '', 'dotted', 'thick', 'dashSmallGap'])], ['sz', num], ['color', color], ['space', num]], 0.7));

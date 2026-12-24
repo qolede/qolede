@@ -20,7 +20,7 @@ const QUALITY: Record<QualityLevel, number> = { 'high': 0.75, 'very-high': 1 };
 const bitrateFactor = (q: QualityLevel) => 0.3 * Math.exp(2.5538 * QUALITY[q]);   // 品質からビットレートの係数を求める
 /** 映像のビットレート (mediabunny の computeVideoBitrate と同じ式: 1080p で 3 Mbps を基に、画素の数の 0.95 乗と方式の効率で増減) */
 export function videoBitrate(codec: VideoCodecKind, w: number, h: number, q: QualityLevel): number {
-  const base = 3_000_000 * Math.pow(w * h / (1920 * 1080), 0.95);
+  const base = 3_000_000 * (w * h / (1920 * 1080)) ** 0.95;
   return Math.ceil(base * (codec === 'avc' ? 1 : 0.6) * bitrateFactor(q) / 1000) * 1000;
 }
 /** 音のビットレート (mediabunny と同じ。AAC は 96k・128k・160k・192k から近いもの、Opus は 2ch で 64k が基) */

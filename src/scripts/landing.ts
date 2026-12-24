@@ -10,7 +10,7 @@
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // 【変更 0.454】<title> を「Qolédé 0.NNN」にした。npm run bump がここと一緒に書き換える。
       // =================================================================================================
-      const APP_VERSION = '0.12091';
+      const APP_VERSION = '0.12092';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-12-25';
       (() => {
@@ -147,7 +147,7 @@
         // 落とした物は drop の処理の中でしか取り出せないので、ここで取り出して window.QdEarlyFolder.drop に置き、
         // 本体が動き出したときに読む (src/app/shell/start.ts の dropOf・openDropped・takeEarlyClicks。形も dropOf と同じ)。
         // 本体が動き出した後は何もしない (本体の受け手が動く)
-        const hasFiles = (e: DragEvent) => !!e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0;
+        const hasFiles = (e: DragEvent) => !!e.dataTransfer && e.dataTransfer.types.includes('Files');
         window.addEventListener('dragover', (e) => {
           if (early.ready || !hasFiles(e)) return;
           e.preventDefault();   // 落とせる場所にする (しないとブラウザーがファイルを開いてしまう)
@@ -157,8 +157,8 @@
           if (early.ready || !hasFiles(e)) return;
           e.preventDefault();
           if (early.drop || early.pick || !e.dataTransfer) return;
-          const items = Array.prototype.filter.call(e.dataTransfer.items || [], (it) => it.kind === 'file');
-          const it = items.length === 1 ? items[0] : null;
+          const items = Array.from(e.dataTransfer.items).filter(it => it.kind === 'file');
+          const it: (DataTransferItem & { getAsFileSystemHandle?: () => Promise<unknown> }) | null | undefined = items.length === 1 ? items[0] : null;
           early.drop = {
             count: items.length,
             entry: it && it.webkitGetAsEntry ? it.webkitGetAsEntry() : null,

@@ -17,7 +17,7 @@ const rnd = (n: number) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 
 const pick = <T>(a: readonly T[]): T => a[rnd(a.length)];
 
 const WS = ['', '', '', ' ', '\n  ', '\u00a0', '\t', '\u3000'];
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
 const FILES = ['P0001.JPG', 'p0002.jpg', 'DRAW001.P21', 'MEET.PDF', 'ORG001.DOCX', 'a b.txt', 'データ.csv', 'PHOTO.XML', 'INDEX_C.XML', 'X.SAF'];
 const DIRS = ['PHOTO', 'photo', 'PIC', 'DRAWINGF', 'MEET', 'OTHRS', 'ORG001', 'OTHRS/ORG001', 'PHOTO/PIC', './PHOTO/', '/PHOTO', '///PIC/', './/PHOTO', 'Sub\\Dir', 'constructor', '__proto__', 'toString', 'ICON', 'ﾌｫﾙﾀﾞ', '', 'A.B'];
 const TAGS = ['工事写真フォルダ名', '写真フォルダ名', '図面フォルダ名', 'その他フォルダ名', 'オリジナルファイルフォルダ名', 'ディレクトリ名', 'DIR_NAME', 'dir_name', 'フォルダ', 'サブフォルダ名'];

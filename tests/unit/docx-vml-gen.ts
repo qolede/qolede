@@ -9,7 +9,7 @@ export function vmlGen(seed: number, browser = false): string {
   const r = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
   const ri = (n: number) => Math.floor(r() * n);
   const pick = <T>(a: T[]): T => a[ri(a.length)];
-  const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const esc = (v: string) => v.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
   const len = () => pick(['10pt', '1in', '2.5cm', '30mm', '12px', '2em', '1pc', '15', ' 7.5 PT', '-3pt', '.5in', '1.2.3pt', 'x', '', '0', '-0pt', '1e3pt', '100 ', '5Pt', '3 ex', '99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999pt']);
   const color = () => pick(['#f00', '#00FF00', '#ABCDEF', 'red', 'Black', 'windowText', 'windowtext', 'navy [3]', 'teal\tx', '#12', 'zz', '', '#ff000080', 'blacK', ' white', 'fuchsia']);
   const style = () => Array.from({ length: ri(9) }, () => {

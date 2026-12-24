@@ -55,7 +55,7 @@ export function dropInfiniteLines(ents: CadEntity[], bb: Float64Array = dgnBoxes
   // 図形 i が長さ limit を超える線か
   const isLong = (i: number, limit: number) => ents[i] instanceof CadLine && size[i] > limit;
   let top = -Infinity, finite = 0;
-  for (const v of size) if (isFinite(v)) { finite++; if (v > top) top = v; }
+  for (const v of size) if (Number.isFinite(v)) { finite++; if (v > top) top = v; }
   if (finite < 2 || !(top > DGN_INFINITE_LINE)) return { ents, bb };
   let lim = DGN_INFINITE_LINE;
   let restN = 0;

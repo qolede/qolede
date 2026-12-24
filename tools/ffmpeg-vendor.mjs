@@ -15,7 +15,7 @@ const all = walk(buildDir).filter(f => !f.includes(path.sep + 'src' + path.sep))
 const objs = all.filter(f => f.endsWith('.o')).map(f => path.relative(buildDir, f).split(path.sep).join('/')).sort();
 const deps = new Set();
 for (const d of all.filter(f => f.endsWith('.d'))) {
-  for (const w of fs.readFileSync(d, 'utf8').replace(/\\\n/g, ' ').split(/\s+/)) if (w && !w.endsWith(':')) deps.add(w);
+  for (const w of fs.readFileSync(d, 'utf8').replaceAll('\\\n', ' ').split(/\s+/)) if (w && !w.endsWith(':')) deps.add(w);
 }
 // glue.c が使う見出しも足す (make の .d には無い)
 for (const h of ['libavformat/avformat.h', 'libavcodec/avcodec.h', 'libavutil/channel_layout.h', 'libavutil/mem.h', 'libswresample/swresample.h']) deps.add('src/' + h);
@@ -35,7 +35,7 @@ for (const w of [...deps].sort()) {
 for (const w of gen) {
   let t = fs.readFileSync(path.join(buildDir, w), 'utf8');
   if (w === 'config.h') {
-    t = t.replace(/^#define FFMPEG_CONFIGURATION .*$/m, '#define FFMPEG_CONFIGURATION "' + fs.readFileSync(path.join(root, 'rust', 'ffmpeg', 'configure-args.txt'), 'utf8').trim().replace(/"/g, '\\"') + '"');
+    t = t.replace(/^#define FFMPEG_CONFIGURATION .*$/m, '#define FFMPEG_CONFIGURATION "' + fs.readFileSync(path.join(root, 'rust', 'ffmpeg', 'configure-args.txt'), 'utf8').trim().replaceAll('"', '\\"') + '"');
     if (/\/(home|Users|tmp)\//.test(t)) { console.error('config.h に置き場のパスが残っています'); process.exit(1); }
   }
   fs.mkdirSync(path.dirname(path.join(out, w)), { recursive: true });
