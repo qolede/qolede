@@ -237,7 +237,7 @@ describe('Lotus 1-2-3', () => {
 test('形式の見分けと、表示しない形式の案内', () => {
   expect(FormatId.sniff(taro(3), 'jbw')).toEqual({ key: 'taro-old' });
   expect(FormatId.sniff(wk1(), 'wj2')).toEqual({ key: 'lotus' });
-  expect(foreignFormatMessage('図面.JHD')).toMatch(/花子/);
+  expect(foreignFormatMessage('図面.JBH')).toMatch(/花子/);   // 【変更 0.11981】.jhd は表示するようになった
   expect(foreignFormatMessage('表.jsd')).toMatch(/三四郎/);
   expect(foreignFormatMessage('a.atr')).toMatch(/\.jxw/);
 });

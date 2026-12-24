@@ -196,7 +196,7 @@ export function ooxmlText(el: Element | null | undefined) { return el ? el.textC
 // 【変更 0.3481】_x000D_ のような逃がし表記を戻す unescapeX は common/ooxml-escape へ移した (本文で探す・比べ合わせと共通)
 
 // 【変更 0.1674】htmlEl (要素を作り、class と文字を入れる) は common/html に移した (画面の側にも同じ小道具の写しが 15 あった)
-const SVG_NS = 'http://www.w3.org/2000/svg';
+export const SVG_NS = 'http://www.w3.org/2000/svg';
 export function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs?: Record<string, string | number | null | undefined>): SVGElementTagNameMap[K] {   // SVG の要素を作り、値のある属性だけ付ける
   const e = document.createElementNS(SVG_NS, tag);
   if (attrs) for (const k in attrs) if (attrs[k] !== null && attrs[k] !== undefined) e.setAttribute(k, attrs[k] as string);   // 数は setAttribute が文字にする

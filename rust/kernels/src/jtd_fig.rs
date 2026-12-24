@@ -25,14 +25,14 @@ const HAIR: i64 = 6;   // 一番細い線 (1/40 mm)
 
 /// 上限 (src/common/limits.ts の JTD_FIGURES・JTD_FIGURE_CMDS・JTD_FIGURE_DEPTH・JTD_FIGURE_SIDE・JTD_FIGURE_SVG_CHARS・JTD_TEXTURE_PIXELS)
 #[derive(Clone, Copy)]
-pub(crate) struct Lim { figures: usize, cmds: i64, depth: i64, side: i64, chars: usize, pixels: i64 }
+pub(crate) struct Lim { pub(crate) figures: usize, cmds: i64, pub(crate) depth: i64, side: i64, pub(crate) chars: usize, pixels: i64 }
 
-struct B<'a>(&'a [u8]);
+pub(crate) struct B<'a>(pub(crate) &'a [u8]);
 impl B<'_> {
     fn ok(&self, o: i64, n: i64) -> bool { o >= 0 && o + n <= self.0.len() as i64 }   // 位置 o から n バイト読めるか
-    fn be16(&self, o: i64) -> Option<i64> { if self.ok(o, 2) { let p = o as usize; Some(((self.0[p] as i64) << 8) | self.0[p + 1] as i64) } else { None } }   // 位置 o の符号なし 16 ビット (ビッグエンディアン)
-    fn le16(&self, o: i64) -> Option<i64> { if self.ok(o, 2) { let p = o as usize; Some(self.0[p] as i64 | ((self.0[p + 1] as i64) << 8)) } else { None } }   // 位置 o の符号なし 16 ビット (リトルエンディアン)
-    fn bei(&self, o: i64) -> Option<i64> { if self.ok(o, 4) { let p = o as usize; Some(i32::from_be_bytes([self.0[p], self.0[p + 1], self.0[p + 2], self.0[p + 3]]) as i64) } else { None } }   // 位置 o の符号つき 32 ビット (ビッグエンディアン)
+    pub(crate) fn be16(&self, o: i64) -> Option<i64> { if self.ok(o, 2) { let p = o as usize; Some(((self.0[p] as i64) << 8) | self.0[p + 1] as i64) } else { None } }   // 位置 o の符号なし 16 ビット (ビッグエンディアン)
+    pub(crate) fn le16(&self, o: i64) -> Option<i64> { if self.ok(o, 2) { let p = o as usize; Some(self.0[p] as i64 | ((self.0[p + 1] as i64) << 8)) } else { None } }   // 位置 o の符号なし 16 ビット (リトルエンディアン)
+    pub(crate) fn bei(&self, o: i64) -> Option<i64> { if self.ok(o, 4) { let p = o as usize; Some(i32::from_be_bytes([self.0[p], self.0[p + 1], self.0[p + 2], self.0[p + 3]]) as i64) } else { None } }   // 位置 o の符号つき 32 ビット (ビッグエンディアン)
     fn lei(&self, o: i64) -> Option<i64> { if self.ok(o, 4) { let p = o as usize; Some(i32::from_le_bytes([self.0[p], self.0[p + 1], self.0[p + 2], self.0[p + 3]]) as i64) } else { None } }   // 位置 o の符号つき 32 ビット (リトルエンディアン)
     fn at(&self, o: i64) -> i64 { if o >= 0 && (o as usize) < self.0.len() { self.0[o as usize] as i64 } else { 0 } }
     /// 00 BB GG RR の色。読めなければ黒
@@ -43,8 +43,11 @@ impl B<'_> {
 }
 fn clamp(v: i64, lo: i64, hi: i64) -> i64 { hi.min(lo.max(v)) }   // v を lo〜hi に収める
 
-struct Out<'a> { s: String, cmds: i64, ids: i64, bm: &'a [u8], lim: Lim }
-impl Out<'_> { fn full(&self) -> bool { self.cmds > self.lim.cmds || self.s.len() > self.lim.chars } }
+/// hana: 【追加 0.11981】花子の図面 (.jhd) として描く (線種・円弧・傾いた楕円・点も描く。一太郎の図形の結果は変えない)
+pub(crate) struct Out<'a> { pub(crate) s: String, pub(crate) cmds: i64, pub(crate) ids: i64, bm: &'a [u8], pub(crate) lim: Lim, hana: bool }
+impl<'a> Out<'a> {
+    pub(crate) fn hanako(bm: &'a [u8], lim: Lim) -> Out<'a> { Out { s: String::new(), cmds: 0, ids: 0, bm, lim, hana: true } }   // 花子の図面 1 枚ぶんの出力
+    pub(crate) fn full(&self) -> bool { self.cmds > self.lim.cmds || self.s.len() > self.lim.chars } }
 
 /// テクスチャの絵 (24 ビット、RGB の順) を BMP にする。figure.rs は PNG にするが、Qolédé には PNG を書く部品が無いので BMP で埋め込む
 fn texture_bmp(p: &[u8], pixels: i64) -> Option<(i64, i64, Vec<u8>)> {
@@ -78,6 +81,44 @@ fn texture_bmp(p: &[u8], pixels: i64) -> Option<(i64, i64, Vec<u8>)> {
     Some((w, h, out))
 }
 
+/// 【追加 0.11981】花子の楕円・円弧。q は輪郭の種類の語。半径の後に [始まりの角][終わりの角][楕円の傾き] (u16 BE、1/64 度。画面で時計回り)
+fn hana_arc(b: &B, q: i64, cx: i64, cy: i64, rx: i64, ry: i64) -> String {
+    let deg = |o: i64| b.be16(q + o).unwrap_or(0) as f64 / 64.0;
+    let (s, mut e, rot) = (deg(26), deg(28), deg(30));
+    if e <= s { e += 360.0; }
+    let (rs, rc) = rot.to_radians().sin_cos();
+    let pt = |a: f64| {   // 角 a の点 (傾きを入れる)
+        let (y, x) = a.to_radians().sin_cos();
+        let (x, y) = (x * rx as f64, y * ry as f64);
+        (js_to_fixed(cx as f64 + x * rc - y * rs, 1), js_to_fixed(cy as f64 + x * rs + y * rc, 1))
+    };
+    let full = e - s >= 359.99;
+    let (p0, p1, p2) = (pt(s), pt((s + e) / 2.0), pt(e));
+    let mut d = format!("M{} {}A{rx} {ry} {rot} 0 1 {} {}A{rx} {ry} {rot} 0 1 {} {}", p0.0, p0.1, p1.0, p1.1, if full { &p0.0 } else { &p2.0 }, if full { &p0.1 } else { &p2.1 });
+    if full { d.push('Z'); }
+    d
+}
+/// 【追加 0.11981】花子の線種。f は印の語、end は記録の終わり、lw は線の太さ。None は線を引かない。Some は stroke-dasharray の属性 (実線は空)
+/// 印の 0x0F00: 0 実線・1 破線・2 点線・3 一点鎖線・4 二点鎖線。0x8000: 記録の終わりの 6 バイトが [ビットの数][ビットの並び (上から)][0] (並びが 0 なら線なし)
+fn hana_dash(b: &B, f: i64, end: i64, lw: i64, extra: bool) -> Option<String> {
+    let seq: Vec<i64> = if f & 0x8000 != 0 {
+        if !extra { return None; }
+        let (n, m) = (b.be16(end - 6)?, b.be16(end - 4)?);
+        if m == 0 || n == 0 { return None; }
+        let n = n.min(16);
+        let mut v: Vec<(bool, i64)> = Vec::new();
+        for i in 0..n { let on = m >> (15 - i) & 1 != 0; match v.last_mut() { Some(l) if l.0 == on => l.1 += 12, _ => v.push((on, 12)) } }
+        if v.len() < 2 { return Some(String::new()); }
+        if !v[0].0 { v.rotate_left(1); }
+        if v.len() % 2 != 0 { v.push((false, 0)); }   // 並びの終わりと始めがどちらも線なら、つながって見えるようにする
+        v.iter().map(|x| x.1).collect()
+    } else {
+        match f >> 8 & 15 { 1 => vec![72, 36], 2 => vec![20, 20], 3 => vec![120, 28, 20, 28], 4 => vec![120, 24, 20, 24, 20, 24], _ => return Some(String::new()) }
+    };
+    let k = 1.0f64.max(lw as f64 / 16.0);
+    Some(format!(" stroke-dasharray=\"{}\"", seq.iter().map(|&x| js_to_fixed(x as f64 * k, 0)).collect::<Vec<_>>().join(" ")))
+}
+
 /// q (輪郭の種類の語) からの輪郭を SVG の path にする。[塗る形, 線を引く形 (引かない辺があるとき)]
 fn outline(b: &B, q: i64, end: i64, out: &mut Out) -> Option<(String, Option<String>)> {
     let (t0, l) = (b.le16(q)?, b.be16(q + 2)?);
@@ -86,6 +127,7 @@ fn outline(b: &B, q: i64, end: i64, out: &mut Out) -> Option<(String, Option<Str
     if t == 0x6004 {
         let (cx, cy, rx, ry) = (b.bei(q + 14)?, b.bei(q + 18)?, b.be16(q + 22)?, b.be16(q + 24)?);
         out.cmds += 4;
+        if out.hana { return Some((hana_arc(b, q, cx, cy, rx, ry), None)); }
         return Some((format!("M{} {}a{} {} 0 1 0 {} 0a{} {} 0 1 0 {} 0Z", cx - rx, cy, rx, ry, 2 * rx, rx, ry, -2 * rx), None));
     }
     if t != 0x6006 && t != 0x6009 { return None; }
@@ -119,7 +161,7 @@ fn outline(b: &B, q: i64, end: i64, out: &mut Out) -> Option<(String, Option<Str
 }
 
 /// 一太郎の図の記録 1 つ (線・四角・円・折れ線・組など) を SVG の部品にして out に足す。組は子の記録を深さの上限まで読む
-fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
+pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
     if depth > out.lim.depth || out.full() { return; }
     // 読んだ記録も描画の数に数える (0.3411。組の子が同じ記録を何度も指すと固まるため)
     out.cmds += 1;
@@ -184,31 +226,44 @@ fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
             let w1 = b.be16(r0 + 8);
             let lw = HAIR.max(match w1 { Some(w) if w > 0 && w <= 400 => w, _ => lw0 });
             let Some(ol) = outline(b, r0 + 2, end, out) else { continue };
+            // 【追加 0.11981】花子の線種
+            let (line, dash) = if out.hana {
+                let (f, rl) = (f.unwrap_or(0), b.be16(r0 + 4).unwrap_or(0));
+                match hana_dash(b, f, r0 + rl, lw, r0 + rl <= end && rl >= 16) { Some(d) if pat != 256 => (b.bgr(r0 + 10), d), _ => ("none".to_string(), String::new()) }
+            } else { (line, String::new()) };
             match ol.1 {
-                None => { let _ = write!(out.s, "<path d=\"{}\" fill=\"{fill}\" stroke=\"{line}\" stroke-width=\"{lw}\" stroke-linejoin=\"round\" fill-rule=\"evenodd\"/>", ol.0); }
-                Some(e) => { let _ = write!(out.s, "<path d=\"{}\" fill=\"{fill}\" fill-rule=\"evenodd\"/><path d=\"{e}\" fill=\"none\" stroke=\"{line}\" stroke-width=\"{lw}\" stroke-linejoin=\"round\"/>", ol.0); }
+                None => { let _ = write!(out.s, "<path d=\"{}\" fill=\"{fill}\" stroke=\"{line}\" stroke-width=\"{lw}\" stroke-linejoin=\"round\" fill-rule=\"evenodd\"{dash}/>", ol.0); }
+                Some(e) => { let _ = write!(out.s, "<path d=\"{}\" fill=\"{fill}\" fill-rule=\"evenodd\"/><path d=\"{e}\" fill=\"none\" stroke=\"{line}\" stroke-width=\"{lw}\" stroke-linejoin=\"round\"{dash}/>", ol.0); }
             }
         }
         return;
     }
     let t = ty & 0xfcff;
+    if out.hana && t == 0x6000 {   // 【追加 0.11981】点
+        if let (Some(x), Some(y)) = (b.bei(o + 16), b.bei(o + 20)) { let _ = write!(out.s, "<circle cx=\"{x}\" cy=\"{y}\" r=\"6\" fill=\"{}\"/>", b.bgr(o + 10)); }
+        return;
+    }
+    let dash = if out.hana {   // 【追加 0.11981】花子の線種。0x80・0x8000 の印があるか長さが余る記録は、終わりの 6 バイトが線の並び
+        let extra = match t { 0x6001 => ln >= 38, _ => ln >= 24 };
+        match hana_dash(b, n0, end, b.be16(o + 8).unwrap_or(8), extra) { Some(d) => d, None => return }
+    } else { String::new() };
     if t == 0x6004 || t == 0x6006 || t == 0x6009 {
-        if no_line { return; }
+        if no_line && !out.hana { return; }
         if let Some(ol) = outline(b, o + 2, end, out) {
             let d = ol.1.unwrap_or(ol.0);
-            let _ = write!(out.s, "<path d=\"{d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\" stroke-linejoin=\"round\"/>", b.bgr(o + 10), clamp(b.be16(o + 8).unwrap_or(8), HAIR, 400));
+            let _ = write!(out.s, "<path d=\"{d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\" stroke-linejoin=\"round\"{dash}/>", b.bgr(o + 10), clamp(b.be16(o + 8).unwrap_or(8), HAIR, 400));
         }
         return;
     }
     if t == 0x6001 || t == 0x6005 {
-        if no_line { return; }
+        if no_line && !out.hana { return; }
         let k = if t == 0x6001 { 2 } else { clamp(b.bei(o + 14).unwrap_or(0), 0, 100000) };
         let at = if t == 0x6001 { o + 16 } else { o + 18 };
         if k < 2 || at + 8 * k > end { return; }
         out.cmds += k;
         let mut d = String::new();
         for i in 0..k { let _ = write!(d, "{}{} {}", if i > 0 { "L" } else { "M" }, b.bei(at + 8 * i).unwrap_or(0), b.bei(at + 4 + 8 * i).unwrap_or(0)); }
-        let _ = write!(out.s, "<path d=\"{d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>", b.bgr(o + 10), clamp(b.be16(o + 8).unwrap_or(8), HAIR, 400));
+        let _ = write!(out.s, "<path d=\"{d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\" stroke-linecap=\"{}\" stroke-linejoin=\"round\"{dash}/>", b.bgr(o + 10), clamp(b.be16(o + 8).unwrap_or(8), HAIR, 400), if dash.is_empty() { "round" } else { "butt" });
     }
 }
 
@@ -281,7 +336,7 @@ fn figures(data: &[u8], bm: &[u8], lim: Lim) -> Vec<Fig> {
         if ln < 8 || o + ln > b.len() { break; }
         if let Some(bx) = figure_box(&b, o) {
             let ty = b.le16(o + 2).unwrap_or(0) & 0xfcff;
-            let mut out = Out { s: String::new(), cmds: 0, ids: 0, bm, lim };
+            let mut out = Out { s: String::new(), cmds: 0, ids: 0, bm, lim, hana: false };
             figure_rec(&b, o, 0, &mut out);
             if let Some(m) = make(&bx, &out.s, &lim) {
                 let alt = match prev {
@@ -298,7 +353,7 @@ fn figures(data: &[u8], bm: &[u8], lim: Lim) -> Vec<Fig> {
 }
 
 /// JSON の文字列 (ASCII の SVG と数だけ)
-fn json_str(o: &mut String, s: &str) {
+pub(crate) fn json_str(o: &mut String, s: &str) {
     o.push('"');
     for c in s.chars() { match c { '"' => o.push_str("\\\""), '\\' => o.push_str("\\\\"), c if (c as u32) < 0x20 => { let _ = write!(o, "\\u{:04x}", c as u32); } c => o.push(c) } }
     o.push('"');

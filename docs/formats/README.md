@@ -12,6 +12,7 @@ Qolédé を作る中で分かったファイル形式の中身を、形式の�
 | ファイル | 形式 | 仕様書 |
 |---|---|---|
 | [ichitaro-jtd.md](ichitaro-jtd.md) | 一太郎 (.jtd・.jtt・.jtdc・.jttc、古い .jfw・.jbw・.jaw・.jsw・.jxw) | 無し |
+| [hanako-jhd.md](hanako-jhd.md) | 花子 9 以降の図面 (.jhd) | 無し |
 | [jw-cad.md](jw-cad.md) | Jw_cad (.jww・.jwc・.jws・.jwk) | JWW は Jw_cad の作り手の説明 (jwdatafmt) だけ、ほかは無し |
 | [dynacad-dcz.md](dynacad-dcz.md) | DynaCAD (.dcz・.bcz・.pzd) | 無し |
 | [dwg.md](dwg.md) | AutoCAD DWG (.dwg) | ODA の資料 (作り手のものではない) |
