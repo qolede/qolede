@@ -26,8 +26,8 @@ fn byte(b: &[u8], o: f64) -> Option<f64> { if o >= 0.0 && o < b.len() as f64 { S
 
 /// 【追加 0.9830】Word 6.0 / 95 の書体の表 (全体の大きさ 2 バイトの後に、長さ 1 バイト・文字セット (4 バイト目)・名前 (6 バイト目から NUL まで))。
 /// 出力: OUT_F64 = [書体の数, (文字セット, 名前の位置, 長さ) …]、名前のバイトは RESULT。戻り値: 0、-1 = 表の頭がファイルの外
-#[no_mangle]
-pub unsafe extern "C" fn doc_ffn6(ptr: *const u8, len: usize, fc: f64, lcb: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn doc_ffn6(ptr: *const u8, len: usize, fc: f64, lcb: f64) -> i32 { unsafe {
     let wd = bytes(ptr, len);
     let Ok(total) = u16_at(wd, fc) else { return -1 };
     let end = (len as f64).min(fc + lcb.min(if total != 0.0 { total } else { lcb }));
@@ -45,10 +45,10 @@ pub unsafe extern "C" fn doc_ffn6(ptr: *const u8, len: usize, fc: f64, lcb: f64)
         out[0] += 1.0;
         q += l;
     }
-    *std::ptr::addr_of_mut!(crate::OUT_F64) = out;
+    *(&raw mut crate::OUT_F64) = out;
     set_result(blob);
     0
-}
+}}
 
 /// 書式の指定の並び (Word 97) の中の書体の番号 (欧文 0x4A4F・その他 0x4A51) を、名前のある書体で後のものが勝つように選ぶ
 /// (doc_sprm.rs の読み方と同じ。並びの終わりは表の長さで抑える)
@@ -81,9 +81,9 @@ fn lvl_font(b: &[u8], s: f64, e: f64, named: &[bool]) -> f64 {
 ///   書体 (名前の位置, 長さ)、スタイル (あるか, sti, stk, base, 名前の位置, 長さ, 段落の書式の始め・終わり, 文字の書式の始め・終わり (無ければ NaN))、
 ///   箇条書き (lsid, 段の数, 段 × (始めの番号, 番号の書式, 後ろの文字, 番号の文字の位置, 長さ, 書体の番号 (無ければ -1), 段落の書式の始め・終わり))、
 ///   LFO の lsid。位置と長さは RESULT のバイト。戻り値: 0、-1 = 表の外を読もうとした (TypeScript では DataView の RangeError)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn doc_tables(ptr: *const u8, len: usize, mode: u32, ff_fc: f64, ff_lcb: f64, st_fc: f64, st_lcb: f64,
-    pl_fc: f64, pl_lcb: f64, pf_fc: f64, pf_lcb: f64) -> i32 {
+    pl_fc: f64, pl_lcb: f64, pf_fc: f64, pf_lcb: f64) -> i32 { unsafe {
     let t = bytes(ptr, len);
     let w6 = mode & 1 != 0;
     let mut blob: Vec<u8> = Vec::new();
@@ -170,7 +170,7 @@ pub unsafe extern "C" fn doc_tables(ptr: *const u8, len: usize, mode: u32, ff_fc
                     }
                     let (mut pap, mut chp) = ((f64::NAN, f64::NAN), (f64::NAN, f64::NAN));
                     if stk == 1 { if let Some(u) = upx.first() { pap = (u.0 + 2.0, u.1); } if let Some(u) = upx.get(1) { chp = *u; } }
-                    else if stk == 2 { if let Some(u) = upx.first() { chp = *u; } }
+                    else if stk == 2 && let Some(u) = upx.first() { chp = *u; }
                     Ok([1.0, sti as f64, stk as f64, base as f64, off as f64, nlen, pap.0, pap.1, chp.0, chp.1])
                 })();
                 match one {
@@ -244,10 +244,10 @@ pub unsafe extern "C" fn doc_tables(ptr: *const u8, len: usize, mode: u32, ff_fc
         Ok(out)
     })();
     match r {
-        Ok(out) => { *std::ptr::addr_of_mut!(crate::OUT_F64) = out; set_result(blob); 0 }
+        Ok(out) => { *(&raw mut crate::OUT_F64) = out; set_result(blob); 0 }
         Err(_) => -1,
     }
-}
+}}
 
 /// 【追加 0.9832】文字位置の表 (PLC) と注釈の表: セクション (PlcfSed の文字位置と SEPX の位置)・脚注の文字 (PlcfFtnTxt)・
 /// ヘッダーとフッター (Plcfhdd)・コメント (PlcfandRef と ATRD、PlcfandTxt、作者の名前の並び GrpXstAtnOwners)。
@@ -260,8 +260,8 @@ pub unsafe extern "C" fn doc_tables(ptr: *const u8, len: usize, mode: u32, ff_fc
 ///   コメントの数, (本文の文字位置, 頭文字の位置, 長さ, 作者の番号, 文字の始め, 終わり (無ければ NaN)) …]。
 ///   名前と頭文字は RESULT に (Word 97 は TextDecoder の utf-16le と同じにした 16 ビットの単位、Word 6.0 / 95 はバイト)。
 /// 戻り値: 0、-1 = セクションの表の外を読もうとした (TypeScript では DataView の RangeError で、文書を開けない)
-#[no_mangle]
-pub unsafe extern "C" fn doc_plcs(ptr: *const u8, len: usize, w6: u32, prm: *const f64, nprm: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn doc_plcs(ptr: *const u8, len: usize, w6: u32, prm: *const f64, nprm: usize) -> i32 { unsafe {
     let t = bytes(ptr, len);
     let p = std::slice::from_raw_parts(prm, nprm);
     let w6 = w6 != 0;
@@ -347,7 +347,7 @@ pub unsafe extern "C" fn doc_plcs(ptr: *const u8, len: usize, w6: u32, prm: *con
                     let cp = u32_at(t, rfc + i * 4.0)?;
                     let o = rfc + (n + 1.0) * 4.0 + i * atrd;
                     let ini = if w6 {
-                        let m = byte(t, o).map(|v| v.min(9.0)).unwrap_or(f64::NAN);
+                        let m = byte(t, o).map_or(f64::NAN, |v| v.min(9.0));
                         take(&mut blob, o + 1.0, o + 1.0 + m)
                     } else {
                         let m = u16_at(t, o)?.min(9.0);
@@ -372,7 +372,7 @@ pub unsafe extern "C" fn doc_plcs(ptr: *const u8, len: usize, w6: u32, prm: *con
             Err(_) => out.extend_from_slice(&[2.0, 0.0, 0.0]),
         }
     } else { out.extend_from_slice(&[0.0, 0.0, 0.0]); }
-    *std::ptr::addr_of_mut!(crate::OUT_F64) = out;
+    *(&raw mut crate::OUT_F64) = out;
     set_result(blob);
     0
-}
+}}

@@ -10,8 +10,8 @@ static mut T: Option<Tds> = None;
 fn st() -> &'static mut Tds { unsafe { T.as_mut().expect("tds_obj が先") } }   // 読み込んだ 3DS の置き場 (tds_obj が先に呼ばれていること)
 
 /// 物を 1 つ置く (頂点 nv 個の xyz・面 nf 個の a b c 印・スムージンググループ (無ければ 0))。面の法線と頂点 → 面の隣り合いを作る
-#[no_mangle]
-pub unsafe extern "C" fn tds_obj(v: *const f32, nv: usize, f: *const u16, nf: usize, sg: *const u32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tds_obj(v: *const f32, nv: usize, f: *const u16, nf: usize, sg: *const u32) { unsafe {
     let v = if nv == 0 { Vec::new() } else { std::slice::from_raw_parts(v, nv * 3).to_vec() };
     let f = if nf == 0 { Vec::new() } else { std::slice::from_raw_parts(f, nf * 4).to_vec() };
     let sg = if sg.is_null() { None } else { Some(if nf == 0 { Vec::new() } else { std::slice::from_raw_parts(sg, nf).to_vec() }) };
@@ -37,12 +37,12 @@ pub unsafe extern "C" fn tds_obj(v: *const f32, nv: usize, f: *const u16, nf: us
         for k in 0..nf { for j in 0..3 { let x = f[k * 4 + j] as usize; if x < nv { adj[fill[x] as usize] = k as u32; fill[x] += 1; } } }
     }
     T = Some(Tds { v, f, sg, nv, nf, fnrm, adj_start, adj, pos: Vec::new(), nrm: Vec::new(), uv: Vec::new(), skipped: 0.0 });
-}
+}}
 
 /// 面の並び list (n 個) を三角形にする (JS の emit)。uv が要るとき (want) は tex (頂点ごとの u v、無ければ 0) と xf (拡大・移動)。
 /// 結果は tds_ptr・tds_len (0 位置・1 法線・2 uv)、飛ばした面の数は tds_skipped
-#[no_mangle]
-pub unsafe extern "C" fn tds_emit(list: *const u32, n: usize, want: u32, tex: *const f32, ntex: usize, x0: f64, x1: f64, x2: f64, x3: f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tds_emit(list: *const u32, n: usize, want: u32, tex: *const f32, ntex: usize, x0: f64, x1: f64, x2: f64, x3: f64) { unsafe {
     let s = st();
     let list = if n == 0 { &[][..] } else { std::slice::from_raw_parts(list, n) };
     let tex = if tex.is_null() || ntex == 0 { None } else { Some(std::slice::from_raw_parts(tex, ntex)) };
@@ -57,15 +57,14 @@ pub unsafe extern "C" fn tds_emit(list: *const u32, n: usize, want: u32, tex: *c
             let v = f4[k] as usize;
             s.pos.extend_from_slice(&s.v[v * 3..v * 3 + 3]);
             let (mut nx, mut ny, mut nz) = (s.fnrm[fi * 3] as f64, s.fnrm[fi * 3 + 1] as f64, s.fnrm[fi * 3 + 2] as f64);
-            if let Some(sg) = &s.sg {
-                if sg[fi] != 0 {
+            if let Some(sg) = &s.sg
+                && sg[fi] != 0 {
                     nx = 0.0; ny = 0.0; nz = 0.0;
                     for q in s.adj_start[v]..s.adj_start[v + 1] {
                         let g = s.adj[q as usize] as usize;
                         if g == fi || (sg[g] & sg[fi]) != 0 { nx += s.fnrm[g * 3] as f64; ny += s.fnrm[g * 3 + 1] as f64; nz += s.fnrm[g * 3 + 2] as f64; }
                     }
                 }
-            }
             s.nrm.push(nx as f32); s.nrm.push(ny as f32); s.nrm.push(nz as f32);
             if want != 0 {
                 let (u, w) = match tex { Some(t) if v * 2 + 1 < t.len() => {
@@ -76,12 +75,12 @@ pub unsafe extern "C" fn tds_emit(list: *const u32, n: usize, want: u32, tex: *c
             }
         }
     }
-}
-#[no_mangle]
+}}
+#[unsafe(no_mangle)]
 pub extern "C" fn tds_ptr(k: u32) -> usize { let s = st(); match k { 0 => s.pos.as_ptr() as usize, 1 => s.nrm.as_ptr() as usize, _ => s.uv.as_ptr() as usize } }   // 種類 k (位置・法線・UV) の並びの先頭の位置
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn tds_len(k: u32) -> usize { let s = st(); match k { 0 => s.pos.len(), 1 => s.nrm.len(), _ => s.uv.len() } }   // 種類 k (位置・法線・UV) の並びの長さ
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn tds_skipped() -> f64 { st().skipped }   // 読み飛ばした数
-#[no_mangle]
-pub unsafe extern "C" fn tds_free() { T = None; }   // 読み込んだ 3DS を捨てる
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tds_free() { unsafe { T = None; }}   // 読み込んだ 3DS を捨てる

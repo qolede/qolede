@@ -22,8 +22,8 @@ fn decompress(c: &[u8], dec: f64, max: f64, warns: &mut usize) -> Result<Vec<u8>
 /// want = 欲しい区画の名前 (UTF-16、名前ごとに NUL で終える)、max = DWG_SECTION_BYTES。
 /// OUT_F64 = 起きた順の記録 (種類, a, b) の並び: 0 = 区画ができた (want の何番目, 長さ。中身は RESULT に続けて置く)、
 /// 1 = 写す元が先頭より前を指した (回数)、2 = 図形の区画の壊れたページを 0 で埋めた (始まりの位置, 誤り 5 か 6)。返すのは 0 か誤り
-#[no_mangle]
-pub unsafe extern "C" fn dwg_r2004_secs(p: *const u8, n: usize, mp: *const u8, mn: usize, pg: *const f64, npg: usize, want: *const u16, nw: usize, max: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dwg_r2004_secs(p: *const u8, n: usize, mp: *const u8, mn: usize, pg: *const f64, npg: usize, want: *const u16, nw: usize, max: f64) -> i32 { unsafe {
     let f = crate::bytes(p, n);
     let m = crate::bytes(mp, mn);
     let pages = if npg == 0 { &[][..] } else { std::slice::from_raw_parts(pg, npg * 2) };
@@ -31,7 +31,7 @@ pub unsafe extern "C" fn dwg_r2004_secs(p: *const u8, n: usize, mp: *const u8, m
     let mut names: Vec<&[u16]> = want.split(|&c| c == 0).collect();
     names.pop();   // 名前ごとに NUL で終える (最後の NUL の後ろの空は名前でない)
     const OBJECTS: &[u8] = b"AcDb:AcDbObjects";
-    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let o = &mut *(&raw mut crate::OUT_F64);
     o.clear();
     let mut res: Vec<u8> = Vec::new();
     let (st, secs) = sec_map(m);
@@ -46,7 +46,7 @@ pub unsafe extern "C" fn dwg_r2004_secs(p: *const u8, n: usize, mp: *const u8, m
             let mut total = 0.0f64;
             for q in &s.pages {
                 let (id, d_size, start) = (q[0], q[1], q[2]);
-                let Some(addr) = pages.chunks_exact(2).rev().find(|e| e[0] == id).map(|e| e[1]) else { return Err(E_PAGE) };
+                let Some(addr) = pages.as_chunks::<2>().0.iter().rev().find(|e| e[0] == id).map(|e| e[1]) else { return Err(E_PAGE) };
                 if used.contains(&id) { continue; }
                 used.push(id);
                 let (a, b) = sub(f.len(), addr + 32.0, Some(addr + 32.0 + d_size.max(0.0)));
@@ -86,4 +86,4 @@ pub unsafe extern "C" fn dwg_r2004_secs(p: *const u8, n: usize, mp: *const u8, m
     })();
     crate::set_result(res);
     match r { Ok(()) => 0, Err(e) => e }
-}
+}}

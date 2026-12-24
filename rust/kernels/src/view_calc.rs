@@ -19,30 +19,30 @@ use std::collections::HashSet;
 use std::f64::consts::PI;
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_tan(x: f64) -> f64;   // JS の Math.tan を呼ぶ
     fn js_log(x: f64) -> f64;   // JS の Math.log を呼ぶ
     fn js_hypot3(a: f64, b: f64, c: f64) -> f64;   // JS の Math.hypot (3 引数)
 }
 const INF: f64 = f64::INFINITY;
 const NAN: f64 = f64::NAN;
-unsafe fn sl<'a, T>(p: *const T, n: usize) -> &'a [T] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // JS が置いた並び
-unsafe fn slm<'a, T>(p: *mut T, n: usize) -> &'a mut [T] { if n == 0 { &mut [] } else { std::slice::from_raw_parts_mut(p, n) } }   // JS が置いた並び (書き直す)
+unsafe fn sl<'a, T>(p: *const T, n: usize) -> &'a [T] { unsafe { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }}   // JS が置いた並び
+unsafe fn slm<'a, T>(p: *mut T, n: usize) -> &'a mut [T] { unsafe { if n == 0 { &mut [] } else { std::slice::from_raw_parts_mut(p, n) } }}   // JS が置いた並び (書き直す)
 fn out(v: Vec<f64>) { unsafe { crate::OUT_F64 = v; } }   // 数の出力
 fn or1(v: f64) -> f64 { if v == 0.0 || v.is_nan() { 1.0 } else { v } }   // JS の v || 1
 
 // ---- 画素 ----
 /// RGBA の明るさから透明度を作る (黒い図形 → 不透明、白い地 → 透明)。その場で書き直す
-#[no_mangle]
-pub unsafe extern "C" fn px_mask(p: *mut u8, n: usize) {
-    for q in slm(p, n).chunks_exact_mut(4) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn px_mask(p: *mut u8, n: usize) { unsafe {
+    for q in slm(p, n).as_chunks_mut::<4>().0 {
         let a = 255.0 - js_round((q[0] as f64 * 299.0 + q[1] as f64 * 587.0 + q[2] as f64 * 114.0) / 1000.0);
         q[0] = 0; q[1] = 0; q[2] = 0; q[3] = a as u8;
     }
-}
+}}
 /// 画像 s (sw × sh の RGBA) を size × size の白い四角の真ん中に、縦横の比を保って置いた画素 (双線形) を RESULT に
-#[no_mangle]
-pub unsafe extern "C" fn px_fit(s: *const u8, sw: usize, sh: usize, size: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn px_fit(s: *const u8, sw: usize, sh: usize, size: usize) { unsafe {
     let s = sl(s, sw * sh * 4);
     let mut d = vec![255u8; size * size * 4];
     let (szf, swf, shf) = (size as f64, sw as f64, sh as f64);
@@ -69,14 +69,14 @@ pub unsafe extern "C" fn px_fit(s: *const u8, sw: usize, sh: usize, size: usize)
         }
     }
     crate::set_result(d);
-}
+}}
 
 // ---- LandXML ----
 /// 点の並び (東, 北, 高さ の f64。全体の at 番目の数から n 個) を、原点を引いた f32 の (東, -北, 高さ-最低) に、同じ置き場の頭から書く。
 /// bx = [最低, 最高] を広げる
-#[no_mangle]
-pub unsafe extern "C" fn lx_gl(p: *mut f64, n: usize, at: usize, ox: f64, oy: f64, zmin: f64, bx: *mut f64) {
-    let (dst, bx) = (p as *mut f32, slm(bx, 2));
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lx_gl(p: *mut f64, n: usize, at: usize, ox: f64, oy: f64, zmin: f64, bx: *mut f64) { unsafe {
+    let (dst, bx) = (p.cast::<f32>(), slm(bx, 2));
     for i in 0..n {
         let v = p.add(i).read();
         let r = match (at + i) % 3 {
@@ -91,15 +91,15 @@ pub unsafe extern "C" fn lx_gl(p: *mut f64, n: usize, at: usize, ox: f64, oy: f6
         };
         dst.add(i).write(r as f32);   // 読む所 (8 バイト) は書く所 (4 バイト) より後ろにあるので、先の数を壊さない
     }
-}
+}}
 /// 小さな面の三角形の辺を SVG の線に (同じ辺は 1 度だけ)。pts は点ごとに (東, 北)、f は三角形の角 3 つずつの番号 (番号 n 以上は無い点)。
 /// count は前の面までに書いた辺の数、max を超えたら打ち切り。文は OUT_TEXT に、書いた後の辺の数を返す
-#[no_mangle]
-pub unsafe extern "C" fn lx_tin_svg(pts: *const f64, n: usize, f: *const u32, nf: usize, ox: f64, oy: f64, mut count: usize, max: usize) -> usize {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lx_tin_svg(pts: *const f64, n: usize, f: *const u32, nf: usize, ox: f64, oy: f64, mut count: usize, max: usize) -> usize { unsafe {
     let (pts, f) = (sl(pts, n * 2), sl(f, nf * 3));
     let mut seen: HashSet<(u32, u32)> = HashSet::new();
     let mut s = String::new();
-    'faces: for t in f.chunks_exact(3) {
+    'faces: for t in f.as_chunks::<3>().0 {
         for e in 0..3 {
             let (a, b) = (t[e], t[(e + 1) % 3]);
             if !seen.insert((a.min(b), a.max(b))) { continue; }
@@ -118,19 +118,19 @@ pub unsafe extern "C" fn lx_tin_svg(pts: *const f64, n: usize, f: *const u32, nf
     crate::text_clear();
     crate::text_push(&s);
     count
-}
+}}
 /// 角 3 つとも在る三角形だけを RESULT に (u32)
-#[no_mangle]
-pub unsafe extern "C" fn lx_tin_idx(f: *const u32, nf: usize, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lx_tin_idx(f: *const u32, nf: usize, n: usize) { unsafe {
     let mut o = Vec::with_capacity(nf * 12);
-    for t in sl(f, nf * 3).chunks_exact(3) {
+    for t in sl(f, nf * 3).as_chunks::<3>().0 {
         if t.iter().all(|&i| (i as usize) < n) { for i in t { o.extend_from_slice(&i.to_le_bytes()); } }
     }
     crate::set_result(o);
-}
+}}
 /// 線形の点 (始点からの長さ cum) の計画の高さを縦断の折れ線 (測点, 高さ の np 組) から。F64 = [最低, 最高 (z0・z1 から広げる、基準 zbase を引いた値), 高さ…]
-#[no_mangle]
-pub unsafe extern "C" fn lx_plan_z(cum: *const f64, n: usize, sta: f64, prof: *const f64, np: usize, zbase: f64, mut z0: f64, mut z1: f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lx_plan_z(cum: *const f64, n: usize, sta: f64, prof: *const f64, np: usize, zbase: f64, mut z0: f64, mut z1: f64) { unsafe {
     let (cum, prof) = (sl(cum, n), sl(prof, np * 2));
     let mut ix: Vec<usize> = (0..np).collect();
     js_sort_by(&mut ix, |a, b| prof[a * 2] - prof[b * 2]);
@@ -151,13 +151,13 @@ pub unsafe extern "C" fn lx_plan_z(cum: *const f64, n: usize, sta: f64, prof: *c
     }
     o[0] = z0; o[1] = z1;
     out(o);
-}
+}}
 /// 高さの並びで範囲を広げる。F64 = [最低, 最高] (基準 zbase を引いた値)
-#[no_mangle]
-pub unsafe extern "C" fn lx_zrange(p: *const f64, n: usize, zbase: f64, mut z0: f64, mut z1: f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lx_zrange(p: *const f64, n: usize, zbase: f64, mut z0: f64, mut z1: f64) { unsafe {
     for &z in sl(p, n) { z0 = js_min(z0, z - zbase); z1 = js_max(z1, z - zbase); }
     out(vec![z0, z1]);
-}
+}}
 
 const R_MERC: f64 = 6378137.0;
 fn merc_x(lon: f64) -> f64 { R_MERC * lon * PI / 180.0 }   // 経度をメルカトル図法の x (m) に
@@ -167,8 +167,8 @@ fn to_ll(zone: f64, n: f64, e: f64) -> (f64, f64) { let lat = plane_to_ll(zone, 
 struct Grid { gx: Vec<[f64; 2]>, nx: usize, ny: usize, org: [f64; 2], size: [f64; 2], m0: [f64; 2] }
 static mut GRID: Option<Grid> = None;
 /// 範囲 (原点 ox, oy・幅 w・高さ h) の格子を作る。1 マスは cell まで、1 辺 17〜max 点。F64 = [真ん中の x, y (メルカトル), 真ん中の緯度の sec]
-#[no_mangle]
-pub unsafe extern "C" fn lx_map_begin(zone: f64, ox: f64, oy: f64, w: f64, h: f64, cell: f64, max: f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lx_map_begin(zone: f64, ox: f64, oy: f64, w: f64, h: f64, cell: f64, max: f64) { unsafe {
     let gn = |len: f64| js_min(max, js_max(17.0, (len / cell).ceil() + 1.0));
     let (nx, ny) = (gn(w), gn(h));
     let mut gx = Vec::with_capacity((nx * ny) as usize);
@@ -182,14 +182,14 @@ pub unsafe extern "C" fn lx_map_begin(zone: f64, ox: f64, oy: f64, w: f64, h: f6
     let m0 = [merc_x(lon), merc_y(lat)];
     out(vec![m0[0], m0[1], 1.0 / cos(lat * PI / 180.0)]);
     GRID = Some(Grid { gx, nx: nx as usize, ny: ny as usize, org: [ox, oy], size: [w, h], m0 });
-}
+}}
 /// 面の頂点 (原点を引いた f32 の 東, -北, 高さ) n 個を、地図の位置 (格子から補間、真ん中を引く) にその場で書き直す
-#[no_mangle]
+#[unsafe(no_mangle)]
 #[allow(static_mut_refs)]
-pub unsafe extern "C" fn lx_map_pos(p: *mut f32, n: usize) {
+pub unsafe extern "C" fn lx_map_pos(p: *mut f32, n: usize) { unsafe {
     let Some(g) = GRID.as_ref() else { return };
     let (nx, ny) = (g.nx as f64, g.ny as f64);
-    for q in slm(p, n * 3).chunks_exact_mut(3) {
+    for q in slm(p, n * 3).as_chunks_mut::<3>().0 {
         let (e, no) = (q[0] as f64 + g.org[0], g.org[1] - q[1] as f64);
         let u = js_min(nx - 1.000001, js_max(0.0, (e - g.org[0]) / or1(g.size[0]) * (nx - 1.0)));
         let v = js_min(ny - 1.000001, js_max(0.0, (no - g.org[1]) / or1(g.size[1]) * (ny - 1.0)));
@@ -203,16 +203,16 @@ pub unsafe extern "C" fn lx_map_pos(p: *mut f32, n: usize) {
         q[0] = (r[0] - g.m0[0]) as f32;
         q[1] = (r[1] - g.m0[1]) as f32;
     }
-}
+}}
 
 // ---- Shapefile の 3D ----
 /// 点 (x, y, z) の並び: 線の点 nl 個・三角形の角 nt 個・点 np 個。F64 = [x0, y0, z0, z1, 幅, 高さ, 線と点の (東, 北) …]、RESULT = 三角形の頂点 (f32)。
 /// 範囲が決まらなければ 0 を返す
-#[no_mangle]
-pub unsafe extern "C" fn shp_scene(p: *const f64, nl: usize, nt: usize, np: usize, geographic: i32) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn shp_scene(p: *const f64, nl: usize, nt: usize, np: usize, geographic: i32) -> i32 { unsafe {
     let p = sl(p, (nl + nt + np) * 3);
     let (mut lo, mut hi) = ([INF; 3], [-INF; 3]);
-    for q in p.chunks_exact(3) { for k in 0..3 { lo[k] = js_min(lo[k], q[k]); hi[k] = js_max(hi[k], q[k]); } }
+    for q in p.as_chunks::<3>().0 { for k in 0..3 { lo[k] = js_min(lo[k], q[k]); hi[k] = js_max(hi[k], q[k]); } }
     if !(lo[0] <= hi[0]) { return 0; }
     let (kx, ky) = if geographic != 0 { (111320.0 * cos((lo[1] + hi[1]) / 2.0 * PI / 180.0), 110574.0) } else { (1.0, 1.0) };
     let en = |q: &[f64]| ((q[0] - lo[0]) * kx, (q[1] - lo[1]) * ky);   // 左下からの東・北の距離 (経緯度ならおよその m に)
@@ -221,13 +221,13 @@ pub unsafe extern "C" fn shp_scene(p: *const f64, nl: usize, nt: usize, np: usiz
     for q in p[..a].chunks_exact(3).chain(p[b..].chunks_exact(3)) { let (e, n) = en(q); o.push(e); o.push(n); }
     out(o);
     let mut r = Vec::with_capacity(nt * 12);
-    for q in p[a..b].chunks_exact(3) {
+    for q in p[a..b].as_chunks::<3>().0 {
         let (e, n) = en(q);
         for v in [e, -n, q[2] - lo[2]] { r.extend_from_slice(&(v as f32).to_le_bytes()); }
     }
     crate::set_result(r);
     1
-}
+}}
 
 // ---- IfcOpenShell の形 ----
 /// 高さが z のファイルの座標を、web-ifc の寄せ方 (列の順の 4×4 の c) で Qolédé の座標に
@@ -237,14 +237,14 @@ fn place(c: &[f64], x: f64, y: f64, z: f64) -> [f64; 3] {
     [r(0), -r(2), r(1)]
 }
 /// 点 1 つを置く (F64 に 3 つ)
-#[no_mangle]
-pub unsafe extern "C" fn ios_place(c: *const f64, x: f64, y: f64, z: f64) { out(place(sl(c, 16), x, y, z).to_vec()); }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ios_place(c: *const f64, x: f64, y: f64, z: f64) { unsafe { out(place(sl(c, 16), x, y, z).to_vec()); }}
 /// 物 1 つ。v は頂点 (x, y, z) nv 個、f は三角形の角の番号 nt 組、mi は三角形ごとの材料の番号 (無ければ -1)、mats は材料ごとに [r, g, b, 透明さ, 色があるか]。
 /// F64 = [不透明の頂点の数, 透明の頂点の数]、RESULT = 不透明・透明の順に 位置 (f32×3)・法線 (f32×3)・色 (4 バイト) の並び
-#[no_mangle]
-pub unsafe extern "C" fn ios_elem(v: *const f64, nv: usize, f: *const u32, nt: usize, mi: *const i32, mats: *const f64, nm: usize, c: *const f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ios_elem(v: *const f64, nv: usize, f: *const u32, nt: usize, mi: *const i32, mats: *const f64, nm: usize, c: *const f64) { unsafe {
     let (v, f, mi, mats, c) = (sl(v, nv * 3), sl(f, nt * 3), sl(mi, nt), sl(mats, nm * 5), sl(c, 16));
-    let placed: Vec<[f64; 3]> = v.chunks_exact(3).map(|p| place(c, p[0], p[1], p[2])).collect();
+    let placed: Vec<[f64; 3]> = v.as_chunks::<3>().0.iter().map(|p| place(c, p[0], p[1], p[2])).collect();
     let mat = |t: usize| if mi[t] >= 0 { mats.get(mi[t] as usize * 5..mi[t] as usize * 5 + 5) } else { None };
     let mut res = Vec::new();
     let mut counts = vec![0.0; 2];
@@ -273,20 +273,20 @@ pub unsafe extern "C" fn ios_elem(v: *const f64, nv: usize, f: *const u32, nt: u
     }
     out(counts);
     crate::set_result(res);
-}
+}}
 
 // ---- 平面直角座標 → 経緯度 ----
 fn in_japan(lat: f64, lon: f64) -> bool { lat.is_finite() && lon.is_finite() && (20.0..=46.0).contains(&lat) && (122.0..=154.0).contains(&lon) }   // 日本の範囲に入るか
 /// 座標 (東, 北。swap なら 北, 東) n 組を (経度, 緯度) に。日本の外は NaN。外の数を返す
-#[no_mangle]
-pub unsafe extern "C" fn geo_ll_many(zone: f64, swap: i32, p: *mut f64, n: usize) -> usize {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn geo_ll_many(zone: f64, swap: i32, p: *mut f64, n: usize) -> usize { unsafe {
     let mut outside = 0;
-    for q in slm(p, n * 2).chunks_exact_mut(2) {
+    for q in slm(p, n * 2).as_chunks_mut::<2>().0 {
         let (lat, lon) = if swap != 0 { to_ll(zone, q[0], q[1]) } else { to_ll(zone, q[1], q[0]) };
         if in_japan(lat, lon) { q[0] = lon; q[1] = lat; } else { q[0] = NAN; q[1] = NAN; outside += 1; }
     }
     outside
-}
+}}
 
 // ---- DM (数値地形図データ) ----
 // 図形の並び (JS の flatEnts): 図形ごとに [番号 k, 画層の番号, 種類, 面か, 閉じているか, 数 n, 数…]
@@ -301,8 +301,8 @@ fn ents(d: &[f64], mut f: impl FnMut(Ent)) {   // 図形を順に f へ
     }
 }
 /// 地図に重ねる形。F64 = [日本の外の点の数, 図形ごとに 番号 k・形 (1 点・2 線・3 面)・点の数 n・(経度, 緯度) n 組 …] (描けない図形は出さない)。zone が 0 なら全部外
-#[no_mangle]
-pub unsafe extern "C" fn dm_shapes(p: *const f64, len: usize, zone: f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dm_shapes(p: *const f64, len: usize, zone: f64) { unsafe {
     let mut o = vec![0.0];
     let mut outside = 0.0;
     ents(sl(p, len), |e| {
@@ -316,7 +316,7 @@ pub unsafe extern "C" fn dm_shapes(p: *const f64, len: usize, zone: f64) {
         match e.kind {
             0 => { add(e.d[0], e.d[1]); add(e.d[2], e.d[3]); if !ok { return; } }
             1 => {
-                for q in e.d.chunks_exact(2) { add(q[0], q[1]); }
+                for q in e.d.as_chunks::<2>().0 { add(q[0], q[1]); }
                 if v.len() < 2 { return; }
                 if e.closed { if v.len() >= 3 && e.area { form = 3.0; } let a = v[0]; v.push(a); }
             }
@@ -336,10 +336,10 @@ pub unsafe extern "C" fn dm_shapes(p: *const f64, len: usize, zone: f64) {
     });
     o[0] = outside;
     out(o);
-}
+}}
 /// 押した所 (wx, wy) の要素の番号。線・点・円・文字は tol 以内で最も近いもの、無ければ点を含む面 (いちばん小さいもの)、無ければ -1。vis は画層ごとに出ているか
-#[no_mangle]
-pub unsafe extern "C" fn dm_pick(p: *const f64, len: usize, vis: *const u8, nl: usize, wx: f64, wy: f64, tol: f64) -> f64 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dm_pick(p: *const f64, len: usize, vis: *const u8, nl: usize, wx: f64, wy: f64, tol: f64) -> f64 { unsafe {
     let vis = sl(vis, nl);
     let (mut best, mut best_d, mut in_best, mut in_area) = (-1.0, tol, -1.0, INF);
     ents(sl(p, len), |e| {
@@ -368,7 +368,7 @@ pub unsafe extern "C" fn dm_pick(p: *const f64, len: usize, vis: *const u8, nl: 
         if d <= best_d { best_d = d; best = e.k; }
     });
     if best >= 0.0 { best } else { in_best }
-}
+}}
 
 // ---- SXF の属性 ----
 /// 点と図形の離れ (線分・折れ線は線から、閉じた折れ線は中なら 0、ほかは箱から)
@@ -397,8 +397,8 @@ fn sxf_dist(e: &Ent, x: f64, y: f64) -> f64 {
 }
 /// 押した点から tol までの図形を持つグループのうち、いちばん近いもの (同じ近さなら小さいグループ) の番号。無ければ -1。
 /// boxes はグループごとの箱 (minX, minY, maxX, maxY)、図形の番号 k はグループの番号 (グループの順に並べる)
-#[no_mangle]
-pub unsafe extern "C" fn sxf_pick(p: *const f64, len: usize, boxes: *const f64, ng: usize, x: f64, y: f64, tol: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sxf_pick(p: *const f64, len: usize, boxes: *const f64, ng: usize, x: f64, y: f64, tol: f64) -> i32 { unsafe {
     let boxes = sl(boxes, ng * 4);
     let (mut best, mut bd, mut ba) = (-1, INF, INF);
     ents(sl(p, len), |e| {
@@ -411,4 +411,4 @@ pub unsafe extern "C" fn sxf_pick(p: *const f64, len: usize, boxes: *const f64, 
         if d < bd - 1e-9 || ((d - bd).abs() <= 1e-9 && area < ba) { best = g as i32; bd = d; ba = area; }
     });
     best
-}
+}}

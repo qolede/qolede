@@ -96,7 +96,7 @@ fn dash(a: &[u8]) -> String {
             }
             if v.len() < 2 { return String::new(); }
             if !v[0].0 { v.rotate_left(1); }
-            if v.len() % 2 != 0 { v.push((false, 0)); }
+            if !v.len().is_multiple_of(2) { v.push((false, 0)); }
             v.iter().map(|x| x.1).collect()
         }
         _ => return String::new()

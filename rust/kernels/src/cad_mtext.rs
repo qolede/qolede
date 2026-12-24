@@ -104,11 +104,11 @@ fn percents(s: &[u16]) -> Vec<u16> {
 pub(crate) fn decode_text(s: &[u16]) -> Vec<u16> { percents(&mbcs(&unicode(&stacks(s)))) }   // 図面の文字の書き方の印 (重ね文字・\U+・MBCS・%%) を普通の文字にする
 
 /// 【追加 0.11114】図面の文字の書き方の印を直す (decodeCadTextCodes)。ptr は UTF-16 で n 字。答えは RESULT に UTF-16 (LE)
-#[no_mangle]
-pub unsafe extern "C" fn cad_text_decode(ptr: *const u16, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_text_decode(ptr: *const u16, n: usize) { unsafe {
     let s = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
     crate::set_result(decode_text(s).iter().flat_map(|c| c.to_le_bytes()).collect());
-}
+}}
 
 // ---- MTEXT の書式の読み (mtext.ts の parseMtext) ----
 //   答えは OUT_F64 の記録と RESULT の字 (UTF-16)。書式の物 (MtStyle) は番号で、0 は呼ぶ側が作った始まりの書式。新しい書式は
@@ -297,20 +297,18 @@ fn parse_mtext(s: &[u16], init: &[f64], height: f64, mode: u32, o: &mut Vec<f64>
                     let r = num(&mut i, true);
                     match rel_or_abs(st.trk, r, &|v| v) { Some(v) => set_style!(&[(2.0, v)], None, |x: &mut St| x.trk = v), None => set_style!(&[], None, |_x: &mut St| {}) }
                 }
-                b'Q' => { if let Some((v, _)) = num(&mut i, false) { if v.is_finite() { set_style!(&[(3.0, v)], None, |_x: &mut St| {}); } } }
+                b'Q' => { if let Some((v, _)) = num(&mut i, false) && v.is_finite() { set_style!(&[(3.0, v)], None, |_x: &mut St| {}); } }
                 b'C' => {
-                    if let Some((v, _)) = num(&mut i, false) {
-                        if v.is_finite() && v >= 0.0 && v < 257.0 { set_style!(&[(4.0, v.trunc()), (5.0, f64::NAN)], None, |_x: &mut St| {}); }
-                    }
+                    if let Some((v, _)) = num(&mut i, false)
+                        && v.is_finite() && v >= 0.0 && v < 257.0 { set_style!(&[(4.0, v.trunc()), (5.0, f64::NAN)], None, |_x: &mut St| {}); }
                 }
                 b'c' => {
-                    if let Some((v, _)) = num(&mut i, false) {
-                        if v.is_finite() {
+                    if let Some((v, _)) = num(&mut i, false)
+                        && v.is_finite() {
                             let w = crate::dxf_tables::to_i32(v.trunc()) & 0xffffff;
                             let rgb = ((w & 0xff) << 16) | (w & 0xff00) | ((w >> 16) & 0xff);
                             set_style!(&[(5.0, rgb as f64), (4.0, f64::NAN)], None, |_x: &mut St| {});
                         }
-                    }
                 }
                 b'A' => { num(&mut i, false); }
                 b'f' | b'F' => {
@@ -377,21 +375,21 @@ fn parse_mtext(s: &[u16], init: &[f64], height: f64, mode: u32, o: &mut Vec<f64>
 
 /// 【追加 0.11121】MTEXT の書式の読み (parseMtext)。ptr は UTF-16 で n 字。init は始まりの書式 [h, wf, trk, ul, ol, st] (数でない値は NaN)、
 /// height は MTEXT の文字の高さ (40)、mode は字の置き換え (頭の説明)。記録は OUT_F64、字は RESULT
-#[no_mangle]
-pub unsafe extern "C" fn cad_mtext_parse(ptr: *const u16, n: usize, h: f64, wf: f64, trk: f64, deco: u32, height: f64, mode: u32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_mtext_parse(ptr: *const u16, n: usize, h: f64, wf: f64, trk: f64, deco: u32, height: f64, mode: u32) { unsafe {
     let s = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
-    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let o = &mut *(&raw mut crate::OUT_F64);
     o.clear();
     let init = [h, wf, trk, (deco & 1) as f64, (deco >> 1 & 1) as f64, (deco >> 2 & 1) as f64];
     let t = parse_mtext(s, &init, height, mode, o);
     crate::set_result(t.iter().flat_map(|c| c.to_le_bytes()).collect());
-}
+}}
 
 // ================================================================================================
 // 【追加 0.11141】MTEXT の組み版 (mtext-layout.ts の layoutMtext の計算)。字の幅は既定の見積もり (estimateMeasure と同じ) か、
 //   JS の測り方 (canvas の measureText) を js_mt_measure で呼ぶ。0.11121 までの TypeScript は tests/unit/ref/mtext-layout-ts.ts
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_mt_measure(item: u32, kind: u32, s0: u32, s1: u32, h_abs: f64) -> f64;   // JS で字の幅を測る (要素 item の文字 s0〜s1、高さ h_abs)
 }
 use crate::acis::js_max;
@@ -643,15 +641,13 @@ fn layout(d: &[f64], s: &[u16], native: bool) -> (Vec<f64>, Vec<u16>) {
             for (k, u) in ln.units.iter().enumerate() {
                 if u.kind == U_TAB { continue; }
                 let x = col_x(col_idx) + ln.x0 + u.x + shift + gap_add * k as f64;
-                if u.kind == U_TEXT || u.kind == U_SPACE {
-                    if let Some(prev) = placed.last_mut() {
-                        if prev.text.is_some() && lay.items[prev.it].stid == lay.items[u.it].stid && prev.y == base && (prev.x + prev.w - x).abs() < 1e-6 * h {
+                if (u.kind == U_TEXT || u.kind == U_SPACE)
+                    && let Some(prev) = placed.last_mut()
+                        && prev.text.is_some() && lay.items[prev.it].stid == lay.items[u.it].stid && prev.y == base && (prev.x + prev.w - x).abs() < 1e-6 * h {
                             prev.text.as_mut().unwrap().extend_from_slice(&s[u.s0..u.s1]);
                             prev.w += u.w;
                             continue;
                         }
-                    }
-                }
                 if u.kind == U_SPACE { continue; }
                 placed.push(Placed { x, y: base, w: u.w, it: u.it, text: if u.kind == U_TEXT { Some(s[u.s0..u.s1].to_vec()) } else { None } });
             }
@@ -672,8 +668,8 @@ fn layout(d: &[f64], s: &[u16], native: bool) -> (Vec<f64>, Vec<u16>) {
     (o, txt)
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn cad_mtext_layout(dp: *const f64, dn: usize, sp: *const u16, sn: usize, native: u32) {   // MTEXT の配置を計算して結果を OUT_F64 に出す
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_mtext_layout(dp: *const f64, dn: usize, sp: *const u16, sn: usize, native: u32) { unsafe {   // MTEXT の配置を計算して結果を OUT_F64 に出す
     let d = if dn == 0 { &[][..] } else { std::slice::from_raw_parts(dp, dn) };
     let s = if sn == 0 { &[][..] } else { std::slice::from_raw_parts(sp, sn) };
     let (o, t) = layout(d, s, native != 0);
@@ -681,4 +677,4 @@ pub unsafe extern "C" fn cad_mtext_layout(dp: *const f64, dn: usize, sp: *const 
     let mut b = Vec::with_capacity(t.len() * 2);
     for c in t { b.extend_from_slice(&c.to_le_bytes()); }
     crate::set_result(b);
-}
+}}

@@ -20,13 +20,13 @@ static mut ERR: Vec<u8> = Vec::new();
 static mut DOC: Option<Document> = None;
 static mut LAST: Option<Display> = None;
 
-fn out() -> &'static mut Vec<u8> { unsafe { &mut *core::ptr::addr_of_mut!(OUT) } }   // 置き場を読む・書くための近道 (呼ぶのは 1 つずつなので static で足りる)
-fn doc() -> &'static mut Option<Document> { unsafe { &mut *core::ptr::addr_of_mut!(DOC) } }   // 開いている文書
-fn last() -> &'static mut Option<Display> { unsafe { &mut *core::ptr::addr_of_mut!(LAST) } }   // 直前に読んだページの表示
+fn out() -> &'static mut Vec<u8> { unsafe { &mut *(&raw mut OUT) } }   // 置き場を読む・書くための近道 (呼ぶのは 1 つずつなので static で足りる)
+fn doc() -> &'static mut Option<Document> { unsafe { &mut *(&raw mut DOC) } }   // 開いている文書
+fn last() -> &'static mut Option<Display> { unsafe { &mut *(&raw mut LAST) } }   // 直前に読んだページの表示
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn alloc(n: usize) -> *mut u8 {   // n バイトの置き場を返す (前の文書のバイト列は放す)。0 は取れなかったとき
-    let d = unsafe { &mut *core::ptr::addr_of_mut!(DATA) };
+    let d = unsafe { &mut *(&raw mut DATA) };
     *d = Vec::new();
     if d.try_reserve_exact(n).is_err() { return core::ptr::null_mut(); }
     d.resize(n, 0);
@@ -34,7 +34,7 @@ pub extern "C" fn alloc(n: usize) -> *mut u8 {   // n バイトの置き場を�
 }
 
 fn fail(e: &Error) -> i32 {   // 失敗の理由を ERR に置き (300 バイトまで)、戻り値の番号にする
-    let msg = unsafe { &mut *core::ptr::addr_of_mut!(ERR) };
+    let msg = unsafe { &mut *(&raw mut ERR) };
     *msg = e.to_string().into_bytes();
     msg.truncate(300);
     match e {
@@ -45,10 +45,10 @@ fn fail(e: &Error) -> i32 {   // 失敗の理由を ERR に置き (300 バイト
     }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn open(n: usize) -> i32 {   // 文書を開いて概要を JSON にする。バイト列は文書に渡す (DATA は空になる)
     close();
-    let d = unsafe { &mut *core::ptr::addr_of_mut!(DATA) };
+    let d = unsafe { &mut *(&raw mut DATA) };
     let n = n.min(d.len());
     d.truncate(n);
     let bytes = core::mem::take(d);
@@ -68,7 +68,7 @@ pub extern "C" fn open(n: usize) -> i32 {   // 文書を開いて概要を JSON 
     0
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn render(page: usize) -> i32 {   // ページ page (0 から) を描き、絵を JSON にする。描いた結果は image のために残す
     *last() = None;
     let Some(dc) = doc().as_ref() else { return 1 };
@@ -82,7 +82,7 @@ pub extern "C" fn render(page: usize) -> i32 {   // ページ page (0 から) �
     }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn image(k: usize) -> i32 {   // 直前に描いたページの k 番の画像のバイト列
     let Some(d) = last().as_ref() else { return 1 };
     let Some(im) = d.images.get(k) else { return 1 };
@@ -90,7 +90,7 @@ pub extern "C" fn image(k: usize) -> i32 {   // 直前に描いたページの k
     0
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn text(page: usize) -> i32 {   // ページ page の文字 (描いてから取り出す)
     let Some(dc) = doc().as_ref() else { return 1 };
     match dc.render(page) {
@@ -99,16 +99,16 @@ pub extern "C" fn text(page: usize) -> i32 {   // ページ page の文字 (描�
     }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn out_ptr() -> *const u8 { out().as_ptr() }   // 結果のバイト列の位置
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn out_len() -> usize { out().len() }   // 結果のバイト数
-#[no_mangle]
-pub extern "C" fn err_ptr() -> *const u8 { unsafe { (*core::ptr::addr_of!(ERR)).as_ptr() } }   // 失敗の理由の位置
-#[no_mangle]
-pub extern "C" fn err_len() -> usize { unsafe { (*core::ptr::addr_of!(ERR)).len() } }   // 失敗の理由のバイト数
+#[unsafe(no_mangle)]
+pub extern "C" fn err_ptr() -> *const u8 { unsafe { (*(&raw const ERR)).as_ptr() } }   // 失敗の理由の位置
+#[unsafe(no_mangle)]
+pub extern "C" fn err_len() -> usize { unsafe { (*(&raw const ERR)).len() } }   // 失敗の理由のバイト数
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn close() {   // 文書と結果を放す (open の前にも呼ぶ)
     *doc() = None;
     *last() = None;
@@ -117,7 +117,7 @@ pub extern "C" fn close() {   // 文書と結果を放す (open の前にも呼�
 
 fn n(v: f32) -> String {   // 数を JSON の短い形にする (小数 1 桁、.0 は除く。有限でなければ 0)
     if v.is_finite() {
-        let s = format!("{:.1}", v);
+        let s = format!("{v:.1}");
         s.strip_suffix(".0").map(|x| x.to_string()).unwrap_or(s)
     } else {
         "0".into()

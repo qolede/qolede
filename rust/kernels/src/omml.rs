@@ -208,8 +208,8 @@ impl Ctx<'_> {
 
 /// 数式 1 つ (para = 0: tp は m:oMath の elTree) か、m:oMathPara の中の式すべて (para = 1) を MathML の木にして JSON の並びで返す (RESULT)。
 /// display は m:oMathPara の中なら 1。und_int・und_nary は大型演算子の上下の既定 (積分・ほか) が undOvr か
-#[no_mangle]
-pub unsafe extern "C" fn omml_math(tp: *const u16, tn: usize, para: u32, display: u32, und_int: u32, und_nary: u32) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn omml_math(tp: *const u16, tn: usize, para: u32, display: u32, und_int: u32, und_nary: u32) -> i32 { unsafe {
     let (d, tops) = tree_doc(slice(tp, tn));
     let Some(Some(top)) = tops.first().copied() else { return -1 };
     let cx = Ctx { d: &d, und_int: und_int != 0, und_nary: und_nary != 0 };
@@ -223,4 +223,4 @@ pub unsafe extern "C" fn omml_math(tp: *const u16, tn: usize, para: u32, display
     s.push(']');
     set_result(s.into_bytes());
     0
-}
+}}

@@ -34,11 +34,11 @@ static REV: [u8; 256] = {   // FillOrder 2 (下位のビットが先) のため�
 };
 
 /// FillOrder 2 のデータのビットを逆順にした写しを返す (Deflate は JS が展開するので、その前に呼ぶ)
-#[no_mangle]
-pub unsafe extern "C" fn tiff_reverse(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_reverse(data: *const u8, len: usize) -> u32 { unsafe {
     set_result(bytes(data, len).iter().map(|&b| REV[b as usize]).collect());
     0
-}
+}}
 
 // ---- ThunderScan (4 ビット)・NeXT (2 ビット) ----------------------------------------------------
 fn thunder(u8s: &[u8], w: usize, h: usize) -> Vec<u8> {
@@ -299,8 +299,8 @@ fn rect(gx0: usize, gy0: usize, bw: usize, bh: usize, width: usize, height: usiz
 /// 結果: 値 (nx × ny × cpp 個。flags の 2 (浮動小数点をそのまま) なら f32、ほかは u8) の後に、flags の 4 (パレット) なら色の番号 (u16、nx × ny 個)。
 /// CCITT は 1 欄 (cpp = 1) で、白 0・黒 255 (パレットの番号は 0・1)。flags の 32 (面順次の YCbCr の Cb・Cr) は展開したデータをそのまま返す。
 /// w は広げる値の欄ごとの (下, 上, 下 < 上 か) の 3 つずつ。返すのは 0
-#[no_mangle]
-pub unsafe extern "C" fn tiff_block(data: *const u8, len: usize, p: *const f64, w: *const f64, nw: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_block(data: *const u8, len: usize, p: *const f64, w: *const f64, nw: usize) -> u32 { unsafe {
     let p = std::slice::from_raw_parts(p, P_YCC + 13);
     let wp = if nw > 0 { std::slice::from_raw_parts(w, nw) } else { &[] };
     let raw0 = bytes(data, len);
@@ -490,12 +490,12 @@ pub unsafe extern "C" fn tiff_block(data: *const u8, len: usize, p: *const f64, 
     for v in idx { out.extend_from_slice(&v.to_le_bytes()); }
     set_result(out);
     0
-}
+}}
 
 // ---- ページの後の処理 (画素の範囲ごとに呼ばれる) ---------------------------------------------------
 /// 浮動小数点の値の最小・最大 (NaN・無限大・NoData を除く)。結果は f64 の 2 つ (見つからなければ +∞, −∞)
-#[no_mangle]
-pub unsafe extern "C" fn tiff_float_range(data: *const f32, n: usize, nodata: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_float_range(data: *const f32, n: usize, nodata: f64) -> u32 { unsafe {
     let s = if n == 0 { &[][..] } else { std::slice::from_raw_parts(data, n) };
     let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
     for &f in s { let v = f as f64; if !v.is_nan() && v.is_finite() && v != nodata { if v < lo { lo = v; } if v > hi { hi = v; } } }
@@ -503,10 +503,10 @@ pub unsafe extern "C" fn tiff_float_range(data: *const f32, n: usize, nodata: f6
     o.extend_from_slice(&lo.to_le_bytes()); o.extend_from_slice(&hi.to_le_bytes());
     set_result(o);
     0
-}
+}}
 /// 浮動小数点の値を最小・最大で 0〜255 にする (floatToSamples の後半)
-#[no_mangle]
-pub unsafe extern "C" fn tiff_float_map(data: *const f32, n: usize, nodata: f64, fmin: f64, fspan: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_float_map(data: *const f32, n: usize, nodata: f64, fmin: f64, fspan: f64) -> u32 { unsafe {
     let s = if n == 0 { &[][..] } else { std::slice::from_raw_parts(data, n) };
     let out: Vec<u8> = s.iter().map(|&f| {
         let v = f as f64;
@@ -516,12 +516,12 @@ pub unsafe extern "C" fn tiff_float_map(data: *const f32, n: usize, nodata: f64,
     }).collect();
     set_result(out);
     0
-}
+}}
 /// パレット: 色の番号 (u16) を色の表 pal (ColorMap。R・G・B の順に m ÷ 3 個ずつ、16 ビットの値) で引く。pa は透明度の欄 (無ければ負)。
 /// 番号が表の外なら最後の色、表の長さが 3 の倍数でなく位置が整数にならないとき (前の JS では undefined) は 0
 /// 【変更 0.11971】番号ごとの表 (R・G・B 各 65536 個) もここで作る (0.11951 までは JS の paletteToRgba)
-#[no_mangle]
-pub unsafe extern "C" fn tiff_palette(idx: *const u16, samples: *const u8, n: usize, spp: usize, pa: i32, pal: *const f64, m: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_palette(idx: *const u16, samples: *const u8, n: usize, spp: usize, pa: i32, pal: *const f64, m: usize) -> u32 { unsafe {
     let ix = if n == 0 { &[][..] } else { std::slice::from_raw_parts(idx, n) };
     let s = bytes(samples, n * spp);
     let pal = if m == 0 { &[][..] } else { std::slice::from_raw_parts(pal, m) };
@@ -540,11 +540,11 @@ pub unsafe extern "C" fn tiff_palette(idx: *const u16, samples: *const u8, n: us
     }
     set_result(out);
     0
-}
+}}
 /// インク (CMYK など)。inks は版の数、ca は透明度の欄 (無ければ負)。dr (m 個) は DotRange (0% と 100% の網点に当たる値の組。無ければ 0 と 2^bps − 1)
 /// 【変更 0.11971】欄ごとの標本 (0〜255) → インクの量の表もここで作る (0.11951 までは JS の inkToRgba)
-#[no_mangle]
-pub unsafe extern "C" fn tiff_ink(samples: *const u8, n: usize, spp: usize, inks: f64, ca: i32, dr: *const f64, m: usize, bps: i32) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_ink(samples: *const u8, n: usize, spp: usize, inks: f64, ca: i32, dr: *const f64, m: usize, bps: i32) -> u32 { unsafe {
     let s = bytes(samples, n * spp);
     let dr = if m == 0 { &[][..] } else { std::slice::from_raw_parts(dr, m) };
     let full = 2f64.powi(bps) - 1.0;   // DotRange はファイルの値の幅。ここの標本は 0〜255 にそろえてあるので、同じ割合にする
@@ -576,10 +576,10 @@ pub unsafe extern "C" fn tiff_ink(samples: *const u8, n: usize, spp: usize, inks
     }
     set_result(out);
     0
-}
+}}
 /// CIELab (icc = 0)・ICCLab (icc = 1) を sRGB にする。alpha = 1 なら 4 番目の標本を透明度に
-#[no_mangle]
-pub unsafe extern "C" fn tiff_lab(samples: *const u8, n: usize, spp: usize, icc: u32, alpha: u32) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_lab(samples: *const u8, n: usize, spp: usize, icc: u32, alpha: u32) -> u32 { unsafe {
     let s = bytes(samples, n * spp);
     let mut out = vec![0u8; n * 4];
     for i in 0..n {
@@ -595,7 +595,7 @@ pub unsafe extern "C" fn tiff_lab(samples: *const u8, n: usize, spp: usize, icc:
     }
     set_result(out);
     0
-}
+}}
 fn lab_to_rgb(l: f64, a: f64, b: f64) -> [u8; 3] {   // CIE L*a*b* を sRGB の 3 バイトにする
     let fy = (l + 16.0) / 116.0;
     let fx = fy + a / 500.0;
@@ -615,8 +615,8 @@ fn lab_to_rgb(l: f64, a: f64, b: f64) -> [u8; 3] {   // CIE L*a*b* を sRGB の 
 }
 /// 面順次の YCbCr: 行 rows 本の標本 (Y が 1 欄目) に、間引いた Cb・Cr (この行に当たる面の行、cw 個ずつ) を合わせて RGB にする。
 /// y0 は 1 行目の番号 (面の行を引くため)、c0 は cb・cr の 1 行目の面の行の番号。結果は書き換えた標本
-#[no_mangle]
-pub unsafe extern "C" fn tiff_ycc_merge(samples: *const u8, w: usize, rows: usize, spp: usize, cb: *const u8, cr: *const u8, clen: usize, cw: usize, y0: usize, c0: usize, prm: *const f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_ycc_merge(samples: *const u8, w: usize, rows: usize, spp: usize, cb: *const u8, cr: *const u8, clen: usize, cw: usize, y0: usize, c0: usize, prm: *const f64) -> u32 { unsafe {
     let mut s = bytes(samples, w * rows * spp).to_vec();
     let (cbs, crs) = (bytes(cb, clen), bytes(cr, clen));
     let p = std::slice::from_raw_parts(prm, 15);
@@ -633,10 +633,10 @@ pub unsafe extern "C" fn tiff_ycc_merge(samples: *const u8, w: usize, rows: usiz
     }
     set_result(s);
     0
-}
+}}
 /// 向き (Orientation 2〜8): 元の絵の行 y0〜y0+rows (幅 w、高さ h の絵) を、行き先の長方形 (orient_rect) の並びにして返す
-#[no_mangle]
-pub unsafe extern "C" fn tiff_orient(src: *const u32, w: usize, h: usize, y0: usize, rows: usize, o: u32) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_orient(src: *const u32, w: usize, h: usize, y0: usize, rows: usize, o: u32) -> u32 { unsafe {
     let s = if w * rows == 0 { &[][..] } else { std::slice::from_raw_parts(src, w * rows) };
     let (x0r, rw, y0r, _rh) = orient_rect(w, h, y0, rows, o);
     let mut out = vec![0u32; w * rows];
@@ -654,7 +654,7 @@ pub unsafe extern "C" fn tiff_orient(src: *const u32, w: usize, h: usize, y0: us
     for v in out { b.extend_from_slice(&v.to_le_bytes()); }
     set_result(b);
     0
-}
+}}
 /// 元の行 y0〜y0+rows が行き先で占める長方形 (左, 幅, 上, 高さ)
 fn orient_rect(w: usize, h: usize, y0: usize, rows: usize, o: u32) -> (usize, usize, usize, usize) {
     match o {
@@ -663,29 +663,29 @@ fn orient_rect(w: usize, h: usize, y0: usize, rows: usize, o: u32) -> (usize, us
     }
 }
 /// ThunderScan (4 ビット) を展開する (試験の入口。ページの復号では tiff_block が呼ぶ)
-#[no_mangle]
-pub unsafe extern "C" fn tiff_thunder(data: *const u8, len: usize, w: usize, h: usize) -> u32 { set_result(thunder(bytes(data, len), w, h)); 0 }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_thunder(data: *const u8, len: usize, w: usize, h: usize) -> u32 { unsafe { set_result(thunder(bytes(data, len), w, h)); 0 }}
 /// NeXT (2 ビット) を展開する (試験の入口)
-#[no_mangle]
-pub unsafe extern "C" fn tiff_next(data: *const u8, len: usize, w: usize, h: usize) -> u32 { set_result(next2(bytes(data, len), w, h)); 0 }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_next(data: *const u8, len: usize, w: usize, h: usize) -> u32 { unsafe { set_result(next2(bytes(data, len), w, h)); 0 }}
 
 /// 【追加 0.10974】JPEG 圧縮の YCbCr (圧縮 6 の色を変えずに読んだブロック) の RGBA を RGB にする (透明度は 255)。
 /// 0.10973 までは tiff-decoder.ts の yccConverter (係数は yccParams の 13 個、prm)。結果は書き換えた RGBA
-#[no_mangle]
-pub unsafe extern "C" fn tiff_ycc_rgba(data: *const u8, len: usize, prm: *const f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_ycc_rgba(data: *const u8, len: usize, prm: *const f64) -> u32 { unsafe {
     let mut s = bytes(data, len).to_vec();
     let ycc = Ycc::from(std::slice::from_raw_parts(prm, 13));
-    for px in s.chunks_exact_mut(4) {
+    for px in s.as_chunks_mut::<4>().0 {
         let c = ycc.rgb(px[0] as f64, px[1] as f64, px[2] as f64);
         px[0] = c[0]; px[1] = c[1]; px[2] = c[2]; px[3] = 255;
     }
     set_result(s);
     0
-}
+}}
 /// 【追加 0.10974】面順次の JPEG 圧縮の YCbCr の 1 行: Y (w 個)・その行の Cb・Cr (cw 個)・透明度 (has_a なら w 個) から RGBA の行。
 /// alen は透明度の行の長さ (面の外は 0)。small なら Cb・Cr は横 sub 個ごとに 1 つ (0.10973 までは tiff-decoder.ts の面を合わせる繰り返しの yccConverter)
-#[no_mangle]
-pub unsafe extern "C" fn tiff_ycc_row(y: *const u8, cb: *const u8, cr: *const u8, a: *const u8, alen: usize, w: usize, cw: usize, sub: f64, small: u32, has_a: u32, prm: *const f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_ycc_row(y: *const u8, cb: *const u8, cr: *const u8, a: *const u8, alen: usize, w: usize, cw: usize, sub: f64, small: u32, has_a: u32, prm: *const f64) -> u32 { unsafe {
     let (ys, cbs, crs) = (bytes(y, w), bytes(cb, cw), bytes(cr, cw));
     let al = if has_a != 0 { bytes(a, alen) } else { &[] };   // 面の外 (透明度の面が間引いた大きさのとき) は undefined → 0
     let ycc = Ycc::from(std::slice::from_raw_parts(prm, 13));
@@ -693,21 +693,21 @@ pub unsafe extern "C" fn tiff_ycc_row(y: *const u8, cb: *const u8, cr: *const u8
     for x in 0..w {
         // (x / sub) | 0 (JS の ToInt32)。面の外 (負・長さの外) は undefined と同じく NaN
         let ci = if small != 0 { let q = x as f64 / sub; if q.is_finite() { q.trunc().rem_euclid(4294967296.0) as u64 as u32 as i32 as i64 } else { 0 } } else { x as i64 };
-        let at = |s: &[u8]| if ci >= 0 { s.get(ci as usize).map(|&v| v as f64).unwrap_or(f64::NAN) } else { f64::NAN };
+        let at = |s: &[u8]| if ci >= 0 { s.get(ci as usize).map_or(f64::NAN, |&v| v as f64) } else { f64::NAN };
         let c = ycc.rgb(ys[x] as f64, at(cbs), at(crs));
         o[x * 4] = c[0]; o[x * 4 + 1] = c[1]; o[x * 4 + 2] = c[2];
         o[x * 4 + 3] = if has_a != 0 { al.get(x).copied().unwrap_or(0) } else { 255 };
     }
     set_result(o);
     0
-}
+}}
 
 // ---- 【追加 0.11971】JPEG・WebP・JPEG XL のブロックを合わせる所と、面ごとに読んだ標本を合わせる所 (tiff-decoder.ts の decodeJpegBlocks・placeBlock、0.11951 まで) ----
 
 /// ブロックの絵 (pw × ph 画素の RGBA) を返す絵の (x0, y0) に置くときの、返す絵 (w × h を red 画素ごとに 1 画素拾ったもの) に入る画素。
 /// bytes = 4 なら RGBA、1 なら赤の値だけ。F64 = [返す絵での左, 上, 幅, 高さ]、result = その長方形の値
-#[no_mangle]
-pub unsafe extern "C" fn tiff_pick(px: *const u8, pw: usize, ph: usize, x0: usize, y0: usize, w: usize, h: usize, red: usize, nb: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_pick(px: *const u8, pw: usize, ph: usize, x0: usize, y0: usize, w: usize, h: usize, red: usize, nb: usize) -> u32 { unsafe {
     let s = bytes(px, pw * ph * 4);
     let (ox, oy) = (x0.div_ceil(red), y0.div_ceil(red));
     let (nx, ny) = ((x0 + pw).min(w).div_ceil(red).saturating_sub(ox), (y0 + ph).min(h).div_ceil(red).saturating_sub(oy));
@@ -719,10 +719,10 @@ pub unsafe extern "C" fn tiff_pick(px: *const u8, pw: usize, ph: usize, x0: usiz
     crate::OUT_F64 = vec![ox as f64, oy as f64, nx as f64, ny as f64];
     set_result(out);
     0
-}
+}}
 /// 面ごとの値 (n 個ずつ、1 個 size バイト) を画素ごとの並びにする。p は面の位置の並び (spp 個。0 の面は 0 で埋める)
-#[no_mangle]
-pub unsafe extern "C" fn tiff_interleave(p: *const u32, spp: usize, n: usize, size: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_interleave(p: *const u32, spp: usize, n: usize, size: usize) -> u32 { unsafe {
     let p = std::slice::from_raw_parts(p, spp);
     let mut out = vec![0u8; n * spp * size];
     for (c, &a) in p.iter().enumerate() {
@@ -733,22 +733,22 @@ pub unsafe extern "C" fn tiff_interleave(p: *const u32, spp: usize, n: usize, si
     }
     set_result(out);
     0
-}
+}}
 /// 面ごとの色 (灰色なら g・b に r と同じ位置) と透明度 (無ければ 0 = 255) を RGBA にする。n 画素
-#[no_mangle]
-pub unsafe extern "C" fn tiff_planes_rgba(r: *const u8, g: *const u8, b: *const u8, a: *const u8, n: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_planes_rgba(r: *const u8, g: *const u8, b: *const u8, a: *const u8, n: usize) -> u32 { unsafe {
     let (r, g, b) = (bytes(r, n), bytes(g, n), bytes(b, n));
     let a = if a.is_null() { None } else { Some(bytes(a, n)) };
     let mut out = Vec::with_capacity(n * 4);
     for i in 0..n { out.extend_from_slice(&[r[i], g[i], b[i], a.map_or(255, |a| a[i])]); }
     set_result(out);
     0
-}
+}}
 /// RGBA (n 画素) の色を白黒反転する (WhiteIsZero)
-#[no_mangle]
-pub unsafe extern "C" fn tiff_invert(px: *const u8, n: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tiff_invert(px: *const u8, n: usize) -> u32 { unsafe {
     let mut out = bytes(px, n * 4).to_vec();
-    for q in out.chunks_exact_mut(4) { q[0] = 255 - q[0]; q[1] = 255 - q[1]; q[2] = 255 - q[2]; }
+    for q in out.as_chunks_mut::<4>().0 { q[0] = 255 - q[0]; q[1] = 255 - q[1]; q[2] = 255 - q[2]; }
     set_result(out);
     0
-}
+}}

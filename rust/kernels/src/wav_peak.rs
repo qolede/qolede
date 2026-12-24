@@ -10,8 +10,8 @@ fn u32le(b: &[u8], o: usize) -> Option<f64> { if o + 4 <= b.len() { Some(u32::fr
 
 /// 見出し (ファイルの頭 64 KB) から PCM・浮動小数の WAV の形を読む。0 = 読めた (F64 = [fmt, 声の数, 標本の速さ, 1 つ分の幅 align, ビット, 1 標本のバイト数,
 /// データの始まり, 長さ, 1 列で読む組の数 per, 組の数 frames])、1 = 読めない形 (JS は null)。fsize はファイルの大きさ。cols は列の数
-#[no_mangle]
-pub unsafe extern "C" fn wav_info(head: *const u8, n: usize, fsize: f64, cols: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wav_info(head: *const u8, n: usize, fsize: f64, cols: f64) -> i32 { unsafe {
     let h = bytes(head, n);
     if h.len() < 12 || &h[0..4] != b"RIFF" || &h[8..12] != b"WAVE" { return 1; }
     let (mut fmt, mut ch, mut rate, mut bits, mut align, mut data_at, mut data_len) = (0f64, 0f64, 0f64, 0f64, 0f64, -1f64, 0f64);
@@ -35,11 +35,11 @@ pub unsafe extern "C" fn wav_info(head: *const u8, n: usize, fsize: f64, cols: f
     let per = (1f64).max(((frames / cols).floor()).min(2048.0));
     OUT_F64 = vec![fmt, ch, rate, align, bits, by, data_at, data_len, per, frames];
     0
-}
+}}
 
 /// 区切り 1 つ (組ごとに align バイト、先頭の標本から by バイトを見る) の最小・最大。F64 = [最小, 最大] (0 から始める)
-#[no_mangle]
-pub unsafe extern "C" fn wav_peak(d: *const u8, n: usize, align: usize, by: usize, fmt: i32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wav_peak(d: *const u8, n: usize, align: usize, by: usize, fmt: i32) { unsafe {
     let d = bytes(d, n);
     let (mut mn, mut mx) = (0f64, 0f64);
     let mut o = 0usize;
@@ -54,22 +54,22 @@ pub unsafe extern "C" fn wav_peak(d: *const u8, n: usize, align: usize, by: usiz
         o += align;
     }
     OUT_F64 = vec![mn, mx];
-}
+}}
 
 /// ADPCM を展開した 16 ビットの標本 (s、n 個) の最小・最大 (channels おきに見る)。F64 = [最小, 最大]
-#[no_mangle]
-pub unsafe extern "C" fn wav_peak_i16(s: *const i16, n: usize, channels: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wav_peak_i16(s: *const i16, n: usize, channels: usize) { unsafe {
     let s: &[i16] = if n == 0 { &[] } else { std::slice::from_raw_parts(s, n) };
     let (mut mn, mut mx) = (0f64, 0f64);
     let mut i = 0usize;
     while i < s.len() { let v = s[i] as f64 / 32768.0; if v < mn { mn = v; } if v > mx { mx = v; } if channels == 0 { break; } i += channels; }
     OUT_F64 = vec![mn, mx];
-}
+}}
 
 /// 【追加 0.11972】展開した音 (MP3 など、f32 の n 個) を cols 列に分け、列ごとの最小・最大 (0 から始める。列の中は 4,096 か所ほどを飛ばして見る)。
 /// 長い音をまるごと写さずに済むよう、c0〜c1 列の分だけを見る (p は c0 列の始まりから len 個)。RESULT = その列の最小・最大 (f32)
-#[no_mangle]
-pub unsafe extern "C" fn wav_cols(p: *const f32, len: usize, n: usize, cols: usize, c0: usize, c1: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wav_cols(p: *const f32, len: usize, n: usize, cols: usize, c0: usize, c1: usize) { unsafe {
     let s: &[f32] = if len == 0 { &[] } else { std::slice::from_raw_parts(p, len) };
     let (mut lo, mut hi) = (Vec::with_capacity((c1 - c0) * 8), Vec::with_capacity((c1 - c0) * 4));
     let (nf, cf) = (n as f64, cols as f64);
@@ -83,10 +83,10 @@ pub unsafe extern "C" fn wav_cols(p: *const f32, len: usize, n: usize, cols: usi
     }
     lo.extend(hi);
     crate::set_result(lo);
-}
+}}
 /// 【追加 0.11972】波形 (最小 cols 個・最大 cols 個の f32) を描く幅の n 列に減らす。F64 = [いちばん大きい所に合わせる倍率 (8 倍まで), 最小 n 個, 最大 n 個]
-#[no_mangle]
-pub unsafe extern "C" fn wav_draw(p: *const f32, cols: usize, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wav_draw(p: *const f32, cols: usize, n: usize) { unsafe {
     let s: &[f32] = if cols == 0 { &[] } else { std::slice::from_raw_parts(p, cols * 2) };
     let (lo, hi) = s.split_at(cols);
     let mut o = vec![0.0; n * 2 + 1];
@@ -101,4 +101,4 @@ pub unsafe extern "C" fn wav_draw(p: *const f32, cols: usize, n: usize) {
     }
     o[0] = if peak > 0.0 { (1.0 / peak).min(8.0) } else { 1.0 };
     OUT_F64 = o;
-}
+}}

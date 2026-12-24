@@ -111,7 +111,7 @@ fn rich_text(d: &Doc, el: Option<usize>, lim: &Lim) -> Result<S, Bad> {
     }
     let c: Vec<S> = cache_of(d, tx, lim)?.vals.into_iter().flatten().collect();
     if !c.is_empty() { return Ok(trim(&join(&c, " ")).to_vec()); }
-    Ok(kid(d, tx, "v").map(|v| trim(&d.text(v)).to_vec()).unwrap_or_default())
+    Ok(kid(d, tx, "v").map_or_default(|v| trim(&d.text(v)).to_vec()))
 }
 /// spColor (塗りか線の色)
 fn sp_color(d: &Doc, sp: Option<usize>, th: Option<&Theme>, line_first: bool) -> Option<S> {
@@ -142,7 +142,7 @@ fn read_chart(d: &Doc, th: Option<&Theme>, lim: &Lim, s: &mut String) -> Result<
     let first = groups[0];
     let kind = kind_of(&d.els[first].local).unwrap();
     let bar_group = groups.iter().copied().find(|&g| starts(&d.els[g].local, "bar"));
-    let grouping: S = val(d, Some(bar_group.unwrap_or(first)), "grouping").map(|v| v.to_vec()).unwrap_or_default();
+    let grouping: S = val(d, Some(bar_group.unwrap_or(first)), "grouping").map_or_default(|v| v.to_vec());
     let horizontal = bar_group.is_some() && is(val(d, bar_group, "barDir"), "bar");
     let val_axes = kids(d, plot, Some("valAx"));
     let first_val: Option<S> = val_axes.first().and_then(|&a| val(d, Some(a), "axId")).map(|v| v.to_vec());
@@ -153,7 +153,7 @@ fn read_chart(d: &Doc, th: Option<&Theme>, lim: &Lim, s: &mut String) -> Result<
             if ["scatter", "bubble", "pie", "doughnut", "ofPie"].iter().any(|p| starts(n, p)) { continue; }
             let ids: Vec<Option<&[u16]>> = kids(d, Some(g), Some("axId")).into_iter().map(|a| oa(d, Some(a), "val")).collect();
             let v_ax = val_axes.iter().copied().find(|&a| { let x = val(d, Some(a), "axId"); ids.contains(&x) });
-            if let Some(v) = v_ax { if val(d, Some(v), "axId") != first_val.as_deref() && !flag(d, Some(v), "delete", false) { secondary.push(g); } }
+            if let Some(v) = v_ax && val(d, Some(v), "axId") != first_val.as_deref() && !flag(d, Some(v), "delete", false) { secondary.push(g); }
         }
     }
     let mut series: Vec<Ser> = Vec::new();
@@ -227,7 +227,7 @@ fn read_chart(d: &Doc, th: Option<&Theme>, lim: &Lim, s: &mut String) -> Result<
     let y_ax = axes.iter().copied().find(|&a| eq(&d.els[a].local, "valAx") && !is_x(a));
     let ax_title = |a: Option<usize>| -> Result<S, Bad> { if a.is_some() && kid(d, a, "title").is_some() && !flag(d, a, "delete", false) { rich_text(d, kid(d, a, "title"), lim) } else { Ok(Vec::new()) } };
     let y2_ax = if !secondary.is_empty() { val_axes.iter().copied().find(|&a| val(d, Some(a), "axId") != first_val.as_deref() && !flag(d, Some(a), "delete", false)) } else { None };
-    let blanks: S = val(d, chart, "dispBlanksAs").filter(|v| !v.is_empty()).map(|v| v.to_vec()).unwrap_or_else(|| u("gap"));
+    let blanks: S = val(d, chart, "dispBlanksAs").filter(|v| !v.is_empty()).map_or_else(|| u("gap"), |v| v.to_vec());
     let pie = kind == "circle" || kind == "ring";
     if !pie && kind != "scatter" && is(val(d, kid(d, x_ax, "scaling"), "orientation"), "maxMin") {
         categories.reverse();
@@ -237,7 +237,7 @@ fn read_chart(d: &Doc, th: Option<&Theme>, lim: &Lim, s: &mut String) -> Result<
     let yv = |n: &str| -> f64 { if ysc.is_some() && kid(d, ysc, n).is_some() { val(d, ysc, n).map_or(0.0, js_number) } else { f64::NAN } };
     let (y_min, y_max) = (yv("min"), yv("max"));
     let leg = kid(d, chart, "legend");
-    let lp: S = val(d, leg, "legendPos").filter(|v| !v.is_empty()).map(|v| v.to_vec()).unwrap_or_else(|| u("r"));
+    let lp: S = val(d, leg, "legendPos").filter(|v| !v.is_empty()).map_or_else(|| u("r"), |v| v.to_vec());
     // 書き出し
     s.push_str("{\"kind\":\""); s.push_str(kind);
     s.push_str("\",\"horizontal\":"); s.push_str(if horizontal { "true" } else { "false" });
@@ -287,9 +287,8 @@ fn read_chart(d: &Doc, th: Option<&Theme>, lim: &Lim, s: &mut String) -> Result<
 fn label(d: Option<&Doc>, s: &mut String) {
     let (mut k, mut t) = ("グラフ", Vec::new());
     if let Some(d) = d {
-        if let Some(pa) = all(d, "plotArea").first() {
-            if let Some(ty) = kids(d, Some(*pa), None).into_iter().find(|&x| ends(&d.els[x].local, "Chart")) { k = NAME.iter().find(|n| eq(&d.els[ty].local, n.0)).map_or("グラフ", |n| n.1); }
-        }
+        if let Some(pa) = all(d, "plotArea").first()
+            && let Some(ty) = kids(d, Some(*pa), None).into_iter().find(|&x| ends(&d.els[x].local, "Chart")) { k = NAME.iter().find(|n| eq(&d.els[ty].local, n.0)).map_or("グラフ", |n| n.1); }
         if let Some(te) = all(d, "title").first() { let mut ts = Vec::new(); for x in all_in(d, *te, "t") { ts.extend(d.text(x)); } t = ts; }
     }
     s.push_str("\"kind\":\""); s.push_str(k); s.push_str("\",\"title\":"); json_str(s, &t);
@@ -299,8 +298,8 @@ fn all_in(d: &Doc, el: usize, name: &str) -> Vec<usize> { let mut o = Vec::new()
 
 /// グラフの部品の文字を読む。theme は JS のテーマの色 (名前と色を U+0001 で区切る)、has_theme = 0 ならテーマなし。
 /// 結果は JSON {"chart": OdfChart | null, "bad": 例外になる所があったか, "kind", "title"}。部品が根から壊れていれば chart は null、kind・title は既定
-#[no_mangle]
-pub unsafe extern "C" fn dml_chart(tp: *const u16, tn: usize, hp: *const u16, hn: usize, has_theme: u32, values: f64, series: u32, points: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dml_chart(tp: *const u16, tn: usize, hp: *const u16, hn: usize, has_theme: u32, values: f64, series: u32, points: f64) -> i32 { unsafe {
     let d = parse(slice(tp, tn));
     let th = if has_theme != 0 { Some(theme_from_pairs(slice(hp, hn))) } else { None };
     let lim = Lim { values, series: series as usize, points };
@@ -314,11 +313,11 @@ pub unsafe extern "C" fn dml_chart(tp: *const u16, tn: usize, hp: *const u16, hn
     s.push('}');
     set_result(s.into_bytes());
     0
-}
+}}
 /// グラフシートの関係 Id: mode 0 = シートの部品 (根の子の drawing の r:id)、1 = 描画の部品 (グラフの名前空間の chart の r:id。chartPartOfDrawing)。
 /// 見つからなければ結果は空、根から壊れていれば -1
-#[no_mangle]
-pub unsafe extern "C" fn ooxml_chart_ref(tp: *const u16, tn: usize, mode: u32) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ooxml_chart_ref(tp: *const u16, tn: usize, mode: u32) -> i32 { unsafe {
     let d = parse(slice(tp, tn));
     let Some(root) = root_ok(&d) else { return -1 };
     let el = if mode == 0 { kid(&d, Some(root), "drawing") } else {
@@ -329,4 +328,4 @@ pub unsafe extern "C" fn ooxml_chart_ref(tp: *const u16, tn: usize, mode: u32) -
     if let Some(id) = rel_id(&d, el, "id") { s.push_str(&String::from_utf16_lossy(id)); }
     set_result(s.into_bytes());
     0
-}
+}}

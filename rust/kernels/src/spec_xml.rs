@@ -36,13 +36,13 @@ pub(crate) fn unpack(b: &[u16]) -> Vec<Option<&[u16]>> {
     }
     out
 }
-unsafe fn u16s<'a>(p: *const u16, n: usize) -> &'a [u16] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // JS から渡された (位置, 個数) を UTF-16 の列として見る
+unsafe fn u16s<'a>(p: *const u16, n: usize) -> &'a [u16] { unsafe { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }}   // JS から渡された (位置, 個数) を UTF-16 の列として見る
 use spec_names::{base_of, dir_of};
 fn slashes(v: &[u16]) -> S { v.iter().map(|&c| if c == 0x5C { 0x2F } else { c }).collect() }   // \ を / にする
 
 /// 成果品のファイル (格納パス) と DTD (格納パスの大文字, 中身) を渡して番号をもらう
-#[no_mangle]
-pub unsafe extern "C" fn spec_begin(fp: *const u16, fl: usize, dp: *const u16, dl: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn spec_begin(fp: *const u16, fl: usize, dp: *const u16, dl: usize) -> u32 { unsafe {
     let mut by_base: HashMap<S, Vec<S>> = HashMap::new();
     let mut files_up = HashSet::new();
     let files: Vec<S> = unpack(u16s(fp, fl)).into_iter().map(|f| f.unwrap_or(&[]).to_vec()).collect();
@@ -58,13 +58,13 @@ pub unsafe extern "C" fn spec_begin(fp: *const u16, fl: usize, dp: *const u16, d
     let roots = spec_names::roots(&files);
     sessions().insert(id, Sess { by_base, files_up, dtds, dtd_cache: HashMap::new(), split: false, files, roots, known: HashSet::new(), facts: Facts::default(), walk: Walk::default() });
     id
-}
-#[no_mangle]
+}}
+#[unsafe(no_mangle)]
 pub extern "C" fn spec_end(id: u32) { sessions().remove(&id); }
 /// 【追加 0.11012】始まり: known = 要領のフォルダ名 (大文字)、unread = [path, why]…。RESULT に {"roots":根の数,"f":[指摘…]}
 ///   (管理ファイルの名前の打ち間違いは根が無くても出す。読まなかった管理ファイルは根があるときだけ)
-#[no_mangle]
-pub unsafe extern "C" fn spec_head(id: u32, kp: *const u16, kl: usize, up: *const u16, ul: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn spec_head(id: u32, kp: *const u16, kl: usize, up: *const u16, ul: usize) -> i32 { unsafe {
     let Some(sess) = sessions().get_mut(&id) else { return -1 };
     sess.known = unpack(u16s(kp, kl)).into_iter().flatten().map(|s| s.to_vec()).collect();
     let mut o = format!("{{\"roots\":{},\"f\":[", sess.roots.len());
@@ -82,10 +82,10 @@ pub unsafe extern "C" fn spec_head(id: u32, kp: *const u16, kl: usize, up: *cons
     o.push_str("]}");
     set_result(o.into_bytes());
     0
-}
+}}
 /// 【追加 0.11012】管理ファイルを見た後: ファイルの名前・置き場所・フォルダの中身を、ファイル 5,000 個ごとに区切って見る。
 /// RESULT に指摘の並び。返り 1 = 済み、0 = まだ (JS は 1 度 yield して呼び直す)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn spec_walk(id: u32) -> i32 {
     let Some(sess) = sessions().get_mut(&id) else { return -1 };
     let mut o = String::from("[");
@@ -96,8 +96,8 @@ pub extern "C" fn spec_walk(id: u32) -> i32 {
     done as i32
 }
 /// INDEX_*.XML の字から、分けて納めた成果品 (<メディア総枚数> が 2 以上) かを覚える (/<メディア総枚数>\s*(\d+)\s*</ の最初の合う所)
-#[no_mangle]
-pub unsafe extern "C" fn spec_index(id: u32, p: *const u16, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn spec_index(id: u32, p: *const u16, n: usize) { unsafe {
     let t = u16s(p, n);
     let key = w("<メディア総枚数>");
     let mut from = 0;
@@ -111,10 +111,10 @@ pub unsafe extern "C" fn spec_index(id: u32, p: *const u16, n: usize) {
         let num = js_number(&t[ds..j]);
         while j < t.len() && crate::xml::js_ws(t[j]) { j += 1; }
         if t.get(j) != Some(&0x3C) { continue; }
-        if num > 1.0 { if let Some(s) = sessions().get_mut(&id) { s.split = true; } }
+        if num > 1.0 && let Some(s) = sessions().get_mut(&id) { s.split = true; }
         return;
     }
-}
+}}
 
 /// 指摘を種類ごとに溜める (種類の並びは最初に出た順。並べるのは MAX_PER_KIND 件まで、残りは数だけ)
 struct Notes { kinds: Vec<(&'static str, Vec<S>, usize)> }
@@ -162,7 +162,7 @@ fn prolog_end(t: &[u16]) -> usize {   // XML の宣言などの終わり (本体
             let gt = find(t, &w(">"), i + 9);
             let sq = find(t, &w("["), i + 9);
             let mut e = gt;
-            if let Some(sq) = sq { if gt.is_none_or(|g| sq < g) { e = find(t, &w("]"), sq + 1).and_then(|c| find(t, &w(">"), c + 1)); } }
+            if let Some(sq) = sq && gt.is_none_or(|g| sq < g) { e = find(t, &w("]"), sq + 1).and_then(|c| find(t, &w(">"), c + 1)); }
             match e { Some(e) => i = e + 1, None => return i }
         } else { return i; }
     }
@@ -175,9 +175,8 @@ pub(crate) fn bare(t: &[u16]) -> S {
     let key = w("xmlns=\"");
     let mut i = end;
     while i < t.len() {
-        if t[i] == 0x78 && starts(&t[i..], "xmlns=\"") && (i == 0 || !word(t[i - 1])) {
-            if let Some(q) = t[i + key.len()..].iter().position(|&c| c == 0x22) { i += key.len() + q + 1; continue; }
-        }
+        if t[i] == 0x78 && starts(&t[i..], "xmlns=\"") && (i == 0 || !word(t[i - 1]))
+            && let Some(q) = t[i + key.len()..].iter().position(|&c| c == 0x22) { i += key.len() + q + 1; continue; }
         b.push(t[i]);
         i += 1;
     }
@@ -281,8 +280,8 @@ fn rx_end(name: &[u16], alts: &[&str]) -> bool { alts.iter().any(|a| ends(name, 
 /// 管理ファイル 1 つを見る。buf = [path, text, encoding|null, bom|null] (長さを前に付けて)。RESULT に JSON:
 ///   {"skip":1} (根の下でない) / {"data":1} (LandXML) / {"broken":1, notes} / {"index":{spec,ver}?, notes}
 ///   【変更 0.11012】書かれたファイル・フォルダ・LandXML だったもの・要領の版は会に溜める (0.11011 は JS に返した)。notes は [path, level, msg, fix?]
-#[no_mangle]
-pub unsafe extern "C" fn spec_xml(id: u32, p: *const u16, n: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn spec_xml(id: u32, p: *const u16, n: usize) -> i32 { unsafe {
     let a = unpack(u16s(p, n));
     let (Some(Some(path)), Some(Some(text))) = (a.first(), a.get(1)) else { return -1 };
     let enc_in = a.get(2).copied().flatten();
@@ -362,7 +361,7 @@ pub unsafe extern "C" fn spec_xml(id: u32, p: *const u16, n: usize) -> i32 {
         let mut info = w("適用要領基準 ");
         if spec.is_empty() { info.extend(w("(書かれていません)")); } else { info.extend_from_slice(&spec); }
         if !ver.is_empty() { info.extend(w("・DTD_version ")); info.extend_from_slice(&ver); }
-        if let Some(l) = ed_label { info.extend(w(&format!(" ({} のフォルダ構成でも見ています)", l))); }
+        if let Some(l) = ed_label { info.extend(w(&format!(" ({l} のフォルダ構成でも見ています)"))); }
         head.push(("info", info));
     }
     let folder_up = upper(dir_of(path));
@@ -419,7 +418,7 @@ pub unsafe extern "C" fn spec_xml(id: u32, p: *const u16, n: usize) -> i32 {
             match soil_row(&code) {
                 None => notes.note("warn:soilcode", msg!("<試験コード> 「", v.clone(), "」 が、地質・土質調査成果電子納品要領 R8.2 の試験コードの表にありません")),
                 Some(row) => {
-                    let sib = |t: &str| -> S { d.els[el].parent.and_then(|p| kid(&d, p, t)).map(|k| ttext(&d, k)).unwrap_or_default() };
+                    let sib = |t: &str| -> S { d.els[el].parent.and_then(|p| kid(&d, p, t)).map_or_default(|k| ttext(&d, k)) };
                     for (t, want) in [("規格番号", row.2), ("基準番号", row.3)] {
                         let got = sib(t);
                         if got.is_empty() || want.is_empty() { continue; }
@@ -447,15 +446,14 @@ pub unsafe extern "C" fn spec_xml(id: u32, p: *const u16, n: usize) -> i32 {
         let mut in_related = false;
         let mut q = d.els[el].parent;
         while let Some(x) = q { if d.els[x].local == kanren { in_related = true; break; } q = d.els[x].parent; }
-        if eqs(name, "シリアル番号") && !in_related {
-            if let Some(par) = d.els[el].parent {
+        if eqs(name, "シリアル番号") && !in_related
+            && let Some(par) = d.els[el].parent {
                 let nn = js_number(&v);
                 if nn.is_finite() && nn.trunc() == nn {
                     let pk = &d.els[par].local;
                     match serials.iter_mut().find(|s| s.0 == *pk) { Some(s) => s.1.push(nn), None => serials.push((pk.clone(), vec![nn])) }
                 }
             }
-        }
         if eqs(name, "メディア番号") { media = js_number(&v); }
         if eqs(name, "メディア総枚数") { media_all = js_number(&v); }
         if rx_end(name, &["フォルダ名", "フォルダ名称"]) {
@@ -482,7 +480,7 @@ pub unsafe extern "C" fn spec_xml(id: u32, p: *const u16, n: usize) -> i32 {
         let key = |x: f64| (x + 0.0).to_bits();
         let mut seen: HashSet<u64> = HashSet::new();
         let mut dup: Vec<f64> = Vec::new();
-        for &x in list { if !seen.insert(key(x)) && !dup.iter().any(|&y| y == x) { dup.push(x); } }
+        for &x in list { if !seen.insert(key(x)) && !dup.contains(&x) { dup.push(x); } }
         if !dup.is_empty() { notes.note("warn:serial", msg!("<", pk.clone(), "> のシリアル番号が重なっています (", dup.iter().take(5).map(|&x| num(x)).collect::<Vec<_>>().join("・"), ")")); }
         let (mut max, mut min) = (0f64, f64::INFINITY);
         for &x in list { if x > max { max = x; } if x < min { min = x; } }
@@ -508,7 +506,7 @@ pub unsafe extern "C" fn spec_xml(id: u32, p: *const u16, n: usize) -> i32 {
     out.push('}');
     set_result(out.into_bytes());
     0
-}
+}}
 
 // ---- INDEX_C・INDEX_D の中身どうしの整合 (国の要領の管理項目で、版に依らず言えることだけ) ----
 const JP_LON: [f64; 2] = [122.0, 154.0];
@@ -555,7 +553,7 @@ fn index_values(d: &Doc, root: usize, order: &[usize], notes: &mut Notes) {   //
     }
     // 境界座標: 西側境界座標経度 などを子に持つ要素ごとに
     for &el in order {
-        let kid_t = |name: &str| kid(d, el, name).map(|k| ttext(d, k)).unwrap_or_default();
+        let kid_t = |name: &str| kid(d, el, name).map_or_default(|k| ttext(d, k));
         let (we, ea, so, no) = (kid_t("西側境界座標経度"), kid_t("東側境界座標経度"), kid_t("南側境界座標緯度"), kid_t("北側境界座標緯度"));
         if we.is_empty() && ea.is_empty() && so.is_empty() && no.is_empty() { continue; }
         let mut deg: [Option<f64>; 4] = [None; 4];
@@ -571,8 +569,8 @@ fn index_values(d: &Doc, root: usize, order: &[usize], notes: &mut Notes) {   //
                 notes.note("warn:coord", msg!("<", name, "> 「", val.clone(), "」 (", num(dd), " 度) が日本のおおよその範囲 (", if lat { "北緯" } else { "東経" }, " ", num(lo), "〜", num(hi), " 度) の外です"));
             }
         }
-        if let (Some(a), Some(b)) = (deg[0], deg[1]) { if a > b { notes.note("error:coord", msg!("西側境界座標経度 (", we.clone(), ") が東側境界座標経度 (", ea.clone(), ") より東になっています")); } }
-        if let (Some(a), Some(b)) = (deg[2], deg[3]) { if a > b { notes.note("error:coord", msg!("南側境界座標緯度 (", so.clone(), ") が北側境界座標緯度 (", no.clone(), ") より北になっています")); } }
+        if let (Some(a), Some(b)) = (deg[0], deg[1]) && a > b { notes.note("error:coord", msg!("西側境界座標経度 (", we.clone(), ") が東側境界座標経度 (", ea.clone(), ") より東になっています")); }
+        if let (Some(a), Some(b)) = (deg[2], deg[3]) && a > b { notes.note("error:coord", msg!("南側境界座標緯度 (", so.clone(), ") が北側境界座標緯度 (", no.clone(), ") より北になっています")); }
     }
 }
 /// /^(.+?市)(.+区)$/ (いちばん短い「…市」と、残りの「…区」)
@@ -583,8 +581,8 @@ fn ward(c: &[u16]) -> Option<(S, S)> {
 
 /// 表を引く小道具 (JS の薄い入口。op: 1 parseDtd・2 validDate・3 fiscalYear・4 machineDependentChar・5 lgName・6 cadName・7 cadNameIssues・
 /// 8 cadKindName (頭の 1 字が "1" なら地質)・9 cadNameLabel (同じ)・10 soilTestName・11 soilStdKey)。RESULT に JSON
-#[no_mangle]
-pub unsafe extern "C" fn spec_probe(op: u32, p: *const u16, n: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn spec_probe(op: u32, p: *const u16, n: usize) -> i32 { unsafe {
     let t = u16s(p, n);
     let mut o = String::new();
     let geo = || (t.first() == Some(&0x31), &t[1.min(t.len())..]);
@@ -628,11 +626,11 @@ pub unsafe extern "C" fn spec_probe(op: u32, p: *const u16, n: usize) -> i32 {
     }
     set_result(o.into_bytes());
     0
-}
+}}
 /// 【追加 0.11012】字の並び (unpack の形) を渡して引く。1 根 (files) → [根…]、2 管理ファイルの名前の打ち間違い (files) → [[path, msg]…]、
 /// 3 要領の版 [dt, spec] → 版の JSON か null、4 版の食い違い [dt, spec, ver] → 字
-#[no_mangle]
-pub unsafe extern "C" fn spec_list(op: u32, p: *const u16, n: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn spec_list(op: u32, p: *const u16, n: usize) -> i32 { unsafe {
     let a: Vec<S> = unpack(u16s(p, n)).into_iter().map(|x| x.unwrap_or(&[]).to_vec()).collect();
     let g = |i: usize| a.get(i).map_or(&[][..], |v| &v[..]);
     let mut o = String::new();
@@ -649,4 +647,4 @@ pub unsafe extern "C" fn spec_list(op: u32, p: *const u16, n: usize) -> i32 {
     }
     set_result(o.into_bytes());
     0
-}
+}}

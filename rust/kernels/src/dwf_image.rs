@@ -117,8 +117,8 @@ fn set_photometric(t: &[u8], photometric: u32, limit: f64) -> Result<Vec<u8>, Er
 ///   0 = 中身をそのまま使う、1 = 作ったバイト列 (RESULT)、2 = 作ったバイト列と点を描く色 (f64 の置き場に r, g, b)
 ///   -1 PNG の頭が無い、-2 JPEG の頭が無い、-3 画素が無い、-4 画素の数と中身が合わない ([要るバイト数, 中身のバイト数])、
 ///   -5 色表が無い、-6 色表の外の色 ([値])、-7 大きすぎる、-8 TIFF の IFD が無い、-9 TIFF が短すぎる (DataView の外)、-10 描けない形
-#[no_mangle]
-pub unsafe extern "C" fn dwf_image(kind: u32, cols: f64, rows: f64, map: *const f64, map_len: usize, data: *const u8, len: usize, limit: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dwf_image(kind: u32, cols: f64, rows: f64, map: *const f64, map_len: usize, data: *const u8, len: usize, limit: f64) -> i32 { unsafe {
     let d = bytes(data, len);
     let map: &[f64] = if map_len == 0 { &[] } else { std::slice::from_raw_parts(map, map_len) };
     if d.len() >= 8 && d[..8] == PNG_SIG { return 0; }
@@ -166,5 +166,5 @@ pub unsafe extern "C" fn dwf_image(kind: u32, cols: f64, rows: f64, map: *const 
         _ => return -10,
     };
     match res { Ok(v) => { set_result(v); 1 } Err(e) => err_code(e) }
-}
+}}
 fn err_code(e: Err) -> i32 { match e { Err::Big => -7, Err::Ifd => -8, Err::DataView => -9 } }   // 誤りの種類を JS へ返す番号にする

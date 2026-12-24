@@ -71,9 +71,8 @@ impl Sampler {
     #[inline]
     pub(crate) fn add(&mut self, x: f64, y: f64, z: f64, r: f64, g: f64, b: f64, i: f64, c: f64) {
         if !(fin(x) && fin(y) && fin(z)) { return; }
-        if let Some(o) = self.org {
-            if !(fin(((x - o[0]) as f32) as f64) && fin(((y - o[1]) as f32) as f64) && fin(((z - o[2]) as f32) as f64)) { return; }
-        }
+        if let Some(o) = self.org
+            && !(fin(((x - o[0]) as f32) as f64) && fin(((y - o[1]) as f32) as f64) && fin(((z - o[2]) as f32) as f64)) { return; }
         if x < self.min[0] { self.min[0] = x; }
         if x > self.max[0] { self.max[0] = x; }
         if y < self.min[1] { self.min[1] = y; }
@@ -114,7 +113,7 @@ impl Sampler {
 }
 
 /// 間引きを始める (前のものは捨てる)。alloc は JS の Sampler と同じ見積もりの点の数 (受け皿の大きさ。結果には効かない)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn pts_new(cap: f64, alloc: f64, with_col: u32, with_inten: u32, with_cls: u32) {
     let a = if alloc.is_finite() && alloc > 0.0 { alloc.min(1.0e8) as usize } else { 16 };
     unsafe {
@@ -133,12 +132,12 @@ pub extern "C" fn pts_new(cap: f64, alloc: f64, with_col: u32, with_inten: u32, 
 }
 
 /// JS が並べた点 (1 点 8 つの f64: x y z r g b 強度 分類) を順に足す (文字の点群・E57 など、JS が値を作る形式)
-#[no_mangle]
-pub unsafe extern "C" fn pts_add(p: *const f64, count: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pts_add(p: *const f64, count: usize) { unsafe {
     let v = if count == 0 { &[][..] } else { std::slice::from_raw_parts(p, count * 8) };
     let sm = s();
-    for q in v.chunks_exact(8) { sm.add(q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7]); }
-}
+    for q in v.as_chunks::<8>().0 { sm.add(q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7]); }
+}}
 
 // 記録の欄の型 (desc の型の番号)
 const T_NONE: u32 = 0;
@@ -184,10 +183,10 @@ fn rd(b: &[u8], at: usize, t: u32, le: bool) -> Option<f64> {
 ///   [38] 除外の印 (withheld) を見る位置 (記録の頭から。負なら見ない)、[39] その印のビット
 ///   [40] 記録の数、[41] 最初の記録の通しの番号、[42] 間引きの間隔 k (通しの番号が k で割り切れる記録だけを読む)
 /// 戻り: 0 = できた、-1 = 範囲の外を読んだ (JS の DataView の RangeError と同じ所で止まる)
-#[no_mangle]
-pub unsafe extern "C" fn pts_records(data: *const u8, len: usize, desc: *const f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pts_records(data: *const u8, len: usize, desc: *const f64) -> i32 { unsafe {
     // data が 0 なら、pts_lzf が結果の置き場に残した展開の結果を読む (1 GB までの PCD を JS へ写して戻さないため)
-    let b: &[u8] = if data.is_null() { &*std::ptr::addr_of!(crate::RESULT) } else { bytes(data, len) };
+    let b: &[u8] = if data.is_null() { &*(&raw const crate::RESULT) } else { bytes(data, len) };
     let d = std::slice::from_raw_parts(desc, 43);
     let le = d[0] != 0.0;
     let mut ft = [0u32; 8];
@@ -298,10 +297,10 @@ pub unsafe extern "C" fn pts_records(data: *const u8, len: usize, desc: *const f
         j += step;
     }
     0
-}
+}}
 
 /// 状態の値: 0 取った数、1〜3 範囲の最小、4〜6 最大、7 除外の印を確かめた数、8 除外の印の付いた数、9〜11 finish の原点
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn pts_state(i: u32) -> f64 {
     let sm = s();
     match i {
@@ -315,7 +314,7 @@ pub extern "C" fn pts_state(i: u32) -> f64 {
     }
 }
 /// 範囲を置き換える (useHeaderRange が見出しの範囲を採るとき)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn pts_set_range(a0: f64, a1: f64, a2: f64, b0: f64, b1: f64, b2: f64) {
     let sm = s();
     sm.min = [a0, a1, a2];
@@ -323,7 +322,7 @@ pub extern "C" fn pts_set_range(a0: f64, a1: f64, a2: f64, b0: f64, b1: f64, b2:
 }
 
 /// JS の Sampler.finish の数の所: 原点を範囲の中心へ寄せ、強度を 0〜1 にそろえる。点が無ければ 0、あれば 1 (pts_ptr・pts_len で読む)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn pts_finish() -> u32 {
     let sm = s();
     let n = sm.n;
@@ -333,7 +332,7 @@ pub extern "C" fn pts_finish() -> u32 {
     let org = [js_round(mid[0]), js_round(mid[1]), js_round(mid[2])];
     let d = [o0[0] - org[0], o0[1] - org[1], o0[2] - org[2]];
     sm.pos.truncate(n * 3);
-    for p in sm.pos.chunks_exact_mut(3) {
+    for p in sm.pos.as_chunks_mut::<3>().0 {
         p[0] = (p[0] as f64 + d[0]) as f32; p[1] = (p[1] as f64 + d[1]) as f32; p[2] = (p[2] as f64 + d[2]) as f32;
     }
     let mut flags = 0;
@@ -354,7 +353,7 @@ pub extern "C" fn pts_finish() -> u32 {
     1
 }
 /// finish の後の並び: 0 位置 (f32 × 3n)、1 色 (u8 × 3n)、2 強度 (f32 × n)、3 分類 (u8 × n)。無いものは 0
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn pts_ptr(kind: u32) -> usize {
     let sm = s();
     match kind {
@@ -367,8 +366,8 @@ pub extern "C" fn pts_ptr(kind: u32) -> usize {
 }
 
 /// PCD の LZF の展開 (lzfDecompress と同じ。大きさの確かめは JS)。できれば 0 (結果は result_ptr)、壊れていれば 1
-#[no_mangle]
-pub unsafe extern "C" fn pts_lzf(src: *const u8, len: usize, out_len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pts_lzf(src: *const u8, len: usize, out_len: usize) -> u32 { unsafe {
     let s = bytes(src, len);
     let mut out = vec![0u8; out_len];
     let (mut i, mut o) = (0usize, 0usize);
@@ -392,4 +391,4 @@ pub unsafe extern "C" fn pts_lzf(src: *const u8, len: usize, out_len: usize) -> 
     if o != out_len { return 1; }
     crate::set_result(out);
     0
-}
+}}

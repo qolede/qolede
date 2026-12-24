@@ -8,7 +8,7 @@
 use std::vec::Vec;
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_atan2(y: f64, x: f64) -> f64;   // JS の Math.atan2 を呼ぶ (wasm の外の部品)
     fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
     fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
@@ -166,24 +166,24 @@ static mut MEMO_VER: u64 = 0;
 static mut RUNS: Vec<Option<Run>> = Vec::new();
 static mut OUT: Vec<f64> = Vec::new();
 
-fn scenes() -> &'static mut Vec<Option<Scene>> { unsafe { &mut *std::ptr::addr_of_mut!(SCENES) } }   // 読み込んだ場面 (Scene) の表 (SCENES) を返す
-fn memos() -> &'static mut Vec<Vec<DashMemo>> { unsafe { &mut *std::ptr::addr_of_mut!(MEMO) } }   // 線種の覚え (DashMemo) の表 (MEMO) を返す
-fn runs() -> &'static mut Vec<Option<Run>> { unsafe { &mut *std::ptr::addr_of_mut!(RUNS) } }   // 描画の実行状態 (Run) の表 (RUNS) を返す
-fn out() -> &'static mut Vec<f64> { unsafe { &mut *std::ptr::addr_of_mut!(OUT) } }   // 描画命令の出力の数の並び (OUT) を返す
+fn scenes() -> &'static mut Vec<Option<Scene>> { unsafe { &mut *(&raw mut SCENES) } }   // 読み込んだ場面 (Scene) の表 (SCENES) を返す
+fn memos() -> &'static mut Vec<Vec<DashMemo>> { unsafe { &mut *(&raw mut MEMO) } }   // 線種の覚え (DashMemo) の表 (MEMO) を返す
+fn runs() -> &'static mut Vec<Option<Run>> { unsafe { &mut *(&raw mut RUNS) } }   // 描画の実行状態 (Run) の表 (RUNS) を返す
+fn out() -> &'static mut Vec<f64> { unsafe { &mut *(&raw mut OUT) } }   // 描画命令の出力の数の並び (OUT) を返す
 
 /// 【追加 0.11172】区間ごとのレイヤ名の番号を置く (描く順の指定のある図面)
-#[no_mangle]
-pub unsafe extern "C" fn cad_draw_seg_names(id: usize, p: *const u32, n: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_draw_seg_names(id: usize, p: *const u32, n: usize) -> i32 { unsafe {
     match scenes().get_mut(id).and_then(|s| s.as_mut()) {
         Some(s) => { s.seg_ln = if n == 0 { Vec::new() } else { std::slice::from_raw_parts(p, n).to_vec() }; 0 }
         None => -1,
     }
-}
+}}
 
 /// 場面を置く。data は図形の並び (n 個)、layer_end はレイヤごとの終わり (nl 個)、dash は模様の並び ([長さ, 値…] を nd 個)。
 /// 返すのは場面の番号
-#[no_mangle]
-pub unsafe extern "C" fn cad_draw_scene(data: *const f64, len: usize, n: usize, layer_end: *const u32, nl: usize, dash: *const f64, dlen: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_draw_scene(data: *const f64, len: usize, n: usize, layer_end: *const u32, nl: usize, dash: *const f64, dlen: usize) -> i32 { unsafe {
     let d = if len == 0 { Vec::new() } else { std::slice::from_raw_parts(data, len).to_vec() };
     let le = if nl == 0 { Vec::new() } else { std::slice::from_raw_parts(layer_end, nl).to_vec() };
     let ds = if dlen == 0 { &[][..] } else { std::slice::from_raw_parts(dash, dlen) };
@@ -223,17 +223,17 @@ pub unsafe extern "C" fn cad_draw_scene(data: *const f64, len: usize, n: usize, 
     while ms.len() <= id { ms.push(Vec::new()); }
     ms[id] = (0..nd).map(|_| DashMemo { scale: 0.0, lts: 0.0, arr: Vec::new(), valid: false, ver: 0 }).collect();
     id as i32
-}
+}}
 /// 図形ごとの色の番号 (n 個) を置き直す (表示の色・テーマが変わったとき)
-#[no_mangle]
-pub unsafe extern "C" fn cad_draw_colors(id: usize, colors: *const i32, n: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_draw_colors(id: usize, colors: *const i32, n: usize) -> i32 { unsafe {
     match scenes().get_mut(id).and_then(|s| s.as_mut()) {
         Some(s) if s.colors.len() == n => { s.colors.copy_from_slice(std::slice::from_raw_parts(colors, n)); 0 }
         _ => 1,
     }
-}
+}}
 /// 場面を捨てる
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn cad_draw_free(id: usize) {
     if let Some(s) = scenes().get_mut(id) { *s = None; }
     if let Some(m) = memos().get_mut(id) { m.clear(); }
@@ -241,9 +241,9 @@ pub extern "C" fn cad_draw_free(id: usize) {
 
 /// 1 コマを描き始める。p は [倍率, ずらし x, ずらし y, 用紙合成の倍率, 縮小画像か, 線幅の画素/mm (0 は使わない), 基準の線幅,
 /// 線幅を出すか, 線幅の上限, 線幅の換算, 間引いてよいか, 画面の範囲があるか, 範囲 4, 【追加 0.10791】決めた線の太さ (mm、0 は使わない), 【追加 0.10841】仮の画面の中心の図面の x・y, 仮の画面の対角線, 【追加 0.10842】文字の最小の大きさ]、vis はレイヤごとの表示 (1 = 描く)。返すのは手順の番号
-#[no_mangle]
-pub unsafe extern "C" fn cad_draw_begin(id: usize, p: *const f64, vis: *const u8, nv: usize) -> i32 {
-    let ok = scenes().get(id).map(|s| s.is_some()).unwrap_or(false);
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_draw_begin(id: usize, p: *const f64, vis: *const u8, nv: usize) -> i32 { unsafe {
+    let ok = scenes().get(id).is_some_and(|s| s.is_some());
     if !ok { return -1; }
     let p = std::slice::from_raw_parts(p, 21);
     let r = Run {
@@ -258,20 +258,20 @@ pub unsafe extern "C" fn cad_draw_begin(id: usize, p: *const f64, vis: *const u8
     let h = match rs.iter().position(|s| s.is_none()) { Some(i) => i, None => { rs.push(None); rs.len() - 1 } };
     rs[h] = Some(r);
     h as i32
-}
+}}
 /// 手順を捨てる
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn cad_draw_end(h: usize) { if let Some(r) = runs().get_mut(h) { *r = None; } }
 /// 最後に描いた図形のレイヤの番号 (-1 は無し)
-#[no_mangle]
-pub extern "C" fn cad_draw_last_layer(h: usize) -> i32 { runs().get(h).and_then(|r| r.as_ref()).map(|r| r.last_layer as i32).unwrap_or(-1) }
-#[no_mangle]
+#[unsafe(no_mangle)]
+pub extern "C" fn cad_draw_last_layer(h: usize) -> i32 { runs().get(h).and_then(|r| r.as_ref()).map_or(-1, |r| r.last_layer as i32) }
+#[unsafe(no_mangle)]
 pub extern "C" fn cad_draw_out_ptr() -> *const f64 { out().as_ptr() }   // 出力の数の並びの先頭の位置
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn cad_draw_out_len() -> usize { out().len() }   // 出力の数の並びの長さ
 
 /// 続きを最大 budget 個の図形ぶん命令にする。返すのは 0 = 続きあり、1 = 終わり、-1 = 手順が無い
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn cad_draw_step(h: usize, budget: usize) -> i32 {
     let o = out();
     o.clear();
@@ -288,7 +288,7 @@ pub extern "C" fn cad_draw_step(h: usize, budget: usize) -> i32 {
         }
         if !r.layer_started {
             // レイヤが変わるたびに破線の続きを切る (描く順の指定のある図面では、同じレイヤの区間が続くときは切らない)
-            let ln = s.seg_ln.get(r.layer).map(|&v| v as i64).unwrap_or(r.layer as i64);
+            let ln = s.seg_ln.get(r.layer).map_or(r.layer as i64, |&v| v as i64);
             if ln != r.last_ln { r.last_pt = None; r.last_lt = -1.0; r.phase = 0.0; }
             r.last_ln = ln;
             r.layer_started = true;
@@ -307,9 +307,8 @@ pub extern "C" fn cad_draw_step(h: usize, budget: usize) -> i32 {
         }
         let flags = e[1] as u32;
         if flags & F_GAP != 0 { r.last_pt = None; r.last_lt = -1.0; }
-        if let Some(c) = r.cull {
-            if e[4] < c[0] || e[2] > c[2] || e[5] < c[1] || e[3] > c[3] { r.last_pt = None; r.last_lt = -1.0; continue; }
-        }
+        if let Some(c) = r.cull
+            && (e[4] < c[0] || e[2] > c[2] || e[5] < c[1] || e[3] > c[3]) { r.last_pt = None; r.last_lt = -1.0; continue; }
         r.last_layer = r.layer as i64;
         let k = e[0] as u32;
         if k == K_SKIP { continue; }

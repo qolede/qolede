@@ -296,7 +296,7 @@ pub(crate) fn walk(files: &[S], roots: &[S], known: &HashSet<S>, f: &Facts, st: 
     let msgs = |v: &[&str]| -> S { v.iter().flat_map(|s| s.encode_utf16()).collect() };
     while st.pos < files.len() {
         let seen = st.pos + 1;
-        if seen % STEP_FILES == 0 && !st.resumed { st.resumed = true; return false; }
+        if seen.is_multiple_of(STEP_FILES) && !st.resumed { st.resumed = true; return false; }
         st.resumed = false;
         let p = &files[st.pos];
         st.pos += 1;
@@ -313,9 +313,9 @@ pub(crate) fn walk(files: &[S], roots: &[S], known: &HashSet<S>, f: &Facts, st: 
             if st.per_folder[i].3 <= MAX_PER_KIND { finding(o, first, p, level, &m); }
         };
         // パスの長さ (根のフォルダ名から)
-        let root_name = root.split(|&c| c == 0x2F).filter(|s| !s.is_empty()).last().unwrap_or(&[]);
+        let root_name = root.split(|&c| c == 0x2F).filter(|s| !s.is_empty()).next_back().unwrap_or(&[]);
         let plen = root_name.len() + 1 + rel.len();
-        if plen > 255 { add_file(o, first, st, "error", "path", w(&format!("パスが 255 文字を超えています ({} 文字)", plen))); }
+        if plen > 255 { add_file(o, first, st, "error", "path", w(&format!("パスが 255 文字を超えています ({plen} 文字)"))); }
         // フォルダ名 (1 つのフォルダは 1 回だけ)
         let mut acc = root.clone();
         for i in 0..segs.len() - 1 {

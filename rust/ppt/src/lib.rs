@@ -22,15 +22,15 @@ static mut DOC: Option<doc::Doc> = None;
 static mut TODAY: Vec<String> = Vec::new();
 
 #[allow(static_mut_refs)]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn alloc(n: usize) -> *mut u8 {   // n バイトの入力の置き場を返す
     unsafe { BUF = vec![0u8; n]; BUF.as_mut_ptr() }
 }
 #[allow(static_mut_refs)]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn out_ptr() -> *const u8 { unsafe { OUT.as_ptr() } }   // 結果の場所
 #[allow(static_mut_refs)]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn out_len() -> usize { unsafe { OUT.len() } }   // 結果のバイト数
 
 fn esc(o: &mut String, s: &str) {   // JSON の文字として足す
@@ -42,7 +42,7 @@ fn esc(o: &mut String, s: &str) {   // JSON の文字として足す
 }
 
 #[allow(static_mut_refs)]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ppt_open(len: usize, pw_len: i32) -> i32 {   // 置いたファイルを開く (pw_len が負ならパスワード無し)
     let (file, pw) = unsafe {
         let n = len.min(BUF.len());
@@ -81,7 +81,7 @@ pub extern "C" fn ppt_open(len: usize, pw_len: i32) -> i32 {   // 置いたフ�
 
 /// 【追加 0.10752】開いた文書のスライド (kind 0) かマスター (kind 1) の i 番目の図形と本文 (JSON)。無ければ 0
 #[allow(static_mut_refs)]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ppt_slide(kind: i32, i: usize) -> i32 {
     let o = unsafe {
         let Some(d) = DOC.as_ref() else { OUT.clear(); return 0 };
@@ -94,7 +94,7 @@ pub extern "C" fn ppt_slide(kind: i32, i: usize) -> i32 {
 }
 /// 【追加 0.10752】開いた文書の書体の一覧と文字の書式 (JSON)
 #[allow(static_mut_refs)]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ppt_info() -> i32 {
     let o = unsafe { let Some(d) = DOC.as_ref() else { OUT.clear(); return 0 }; slide::info_json(d) };
     unsafe { OUT = o.into_bytes(); }
@@ -102,7 +102,7 @@ pub extern "C" fn ppt_info() -> i32 {
 }
 /// 【追加 0.10753】図の番号 (1 から、図形の性質 pib) の中身を OUT に置き、種類 (1 PNG・2 JPEG・3 BMP・4 TIFF・5 EMF・6 WMF・7 PICT) を返す。無ければ 0
 #[allow(static_mut_refs)]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ppt_blip(pib: usize) -> i32 {
     let (k, v) = unsafe {
         let Some(d) = DOC.as_ref() else { OUT.clear(); return 0 };
@@ -117,13 +117,13 @@ pub extern "C" fn ppt_blip(pib: usize) -> i32 {
 }
 /// 【追加 0.10754】今日の日付の文字 (日付の形 0〜12 の順に改行で区切ったもの。BUF の先頭 len バイト) を置く。日付の欄に使う
 #[allow(static_mut_refs)]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ppt_today(len: usize) {
     unsafe { let n = len.min(BUF.len()); TODAY = String::from_utf8_lossy(&BUF[..n]).split('\n').map(|x| x.to_string()).collect(); }
 }
 /// 【追加 0.10754】開いた文書のスライド (kind 0) かマスター (kind 1) の i 番目を SVG にする。無ければ 0
 #[allow(static_mut_refs)]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ppt_svg(kind: i32, i: usize) -> i32 {
     let o = unsafe {
         let Some(d) = DOC.as_ref() else { OUT.clear(); return 0 };
@@ -135,13 +135,13 @@ pub extern "C" fn ppt_svg(kind: i32, i: usize) -> i32 {
     1
 }
 /// 【追加 0.10754】最後に ppt_blip で読んだ EMF・WMF・PICT の幅・高さ (EMU。無ければ 0)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ppt_blip_w() -> u32 { unsafe { art::LAST_EXT.0 } }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ppt_blip_h() -> u32 { unsafe { art::LAST_EXT.1 } }
 /// 【追加 0.10755】最後に ppt_blip で読んだ PICT (種類 7) を SVG にして OUT に置く。描けなければ 0 (OUT は空)
 #[allow(static_mut_refs)]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ppt_pict() -> i32 {
     unsafe {
         match pict::to_svg(&OUT) { Some(s) => { OUT = s.into_bytes(); 1 } None => { OUT.clear(); 0 } }
@@ -149,7 +149,7 @@ pub extern "C" fn ppt_pict() -> i32 {
 }
 /// 【追加 0.10755】試験用: BUF の先頭 len バイトの PICT を SVG にして OUT に置く。描けなければ 0
 #[allow(static_mut_refs)]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ppt_pict_buf(len: usize) -> i32 {
     unsafe {
         let n = len.min(BUF.len());

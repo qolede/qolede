@@ -93,7 +93,7 @@ fn utf8_decode(b: &[u8]) -> Vec<u16> {
 }
 /// TextDecoder('utf-16le') (対の無いサロゲートは U+FFFD、頭の BOM は除く)
 fn utf16_decode(b: &[u8]) -> Vec<u16> {
-    let units = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]]));
+    let units = b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes([c[0], c[1]]));
     let mut out: Vec<u16> = Vec::with_capacity(b.len() / 2);
     for r in char::decode_utf16(units) {
         let c = r.unwrap_or('\u{FFFD}');
@@ -375,7 +375,7 @@ struct Doc<'a> {
     mfc_at: FxMap<u32, Vec<u8>>,     // クラスの番号 → 名前 (MfcClassTracker)
     in_block: bool,                  // 部分図の中の図形を読んでいる (設定の文字を除くのは図形の一覧だけ)
 }
-fn hex_up(n: u32) -> String { format!("{:X}", n) }   // 大文字の 16 進にする
+fn hex_up(n: u32) -> String { format!("{n:X}") }   // 大文字の 16 進にする
 fn push_str_u16(out: &mut Vec<u16>, s: &str) { out.extend(s.encode_utf16()); }   // 文字列を UTF-16 にして足す
 
 /// evenSpread: 末尾を「・」で埋めた文字なら「・」を除いた字数 (UTF-16)。残りが空・空白 (半角・全角) だけなら None
@@ -414,7 +414,7 @@ impl<'a> Doc<'a> {
     }
     /// layerKey: 図形のレイヤの名前 (見出しの名前が無ければ 16 進の番号)。layerGroupOf に覚える
     fn layer_key(&mut self, g: u32, l: u32) -> u32 {
-        let k = if g < 16 && l < 16 && !self.layer_keys.get((g * 16 + l) as usize).map(|x| x.is_empty()).unwrap_or(true) {
+        let k = if g < 16 && l < 16 && !self.layer_keys.get((g * 16 + l) as usize).map_or(true, |x| x.is_empty()) {
             self.layer_keys[(g * 16 + l) as usize].clone()
         } else {
             let mut v = Vec::new();
@@ -443,12 +443,12 @@ impl<'a> Doc<'a> {
         if big & 0x8000_0000 != 0 {
             let pid = big & 0x7FFF_FFFF;
             if pid == 0 { return Ok(None); }
-            let name = match self.mfc_at.get(&pid) { Some(n) if !n.is_empty() => n.clone(), _ => return Err(E::Fmt(format!("JWW: 覚えていないクラスの番号 {}", pid))) };
+            let name = match self.mfc_at.get(&pid) { Some(n) if !n.is_empty() => n.clone(), _ => return Err(E::Fmt(format!("JWW: 覚えていないクラスの番号 {pid}"))) };
             self.mfc_count += 1;
             return Ok(Some(name));
         }
         if big == 0 { return Ok(None); }
-        Err(E::Fmt(format!("JWW: 既に読んだオブジェクトへの参照 {} (Jw_cad は書かない)", big)))
+        Err(E::Fmt(format!("JWW: 既に読んだオブジェクトへの参照 {big} (Jw_cad は書かない)")))
     }
     /// readCDataBase。属性の表の番号と (線種の BYTE, 線色の番号)
     fn base(&mut self, version: i32, is_text: bool) -> R<(u32, u32, u32)> {
@@ -463,7 +463,7 @@ impl<'a> Doc<'a> {
         let mut lw = PEN_MM.get(pen as usize).copied().unwrap_or(0.18);
         if let Some(h) = &self.hdr {
             let hp = if color_num >= 100 { h.pen_ext_mm.as_ref().and_then(|v| v.get((color_num - 100) as usize)).copied() } else { h.pen_mm.as_ref().and_then(|v| v.get(color_num as usize)).copied() };
-            if let Some(hp) = hp { if hp > 0.0 { lw = hp; } }
+            if let Some(hp) = hp && hp > 0.0 { lw = hp; }
             if !is_text && width > 0 && h.screen.is_some() && h.width100 { lw = width as f64 / if h.width_div != 0.0 { h.width_div } else { 100.0 }; }
         }
         let lt = self.line_type_name(line_style);
@@ -475,8 +475,8 @@ impl<'a> Doc<'a> {
                 _ => if (1..=16).contains(&pen) { SXF_COLORS[pen as usize - 1].to_string() } else { "#000000".to_string() },
             }
         } else {
-            let mut c = PRINT_COLORS.get(pen as usize).map(|s| s.to_string()).unwrap_or_else(|| "#000000".into());
-            if let Some((true, _, _, pc)) = self.hdr.as_ref().and_then(|h| h.print.as_ref()) { if (1..=8).contains(&pen) && !pc[pen as usize].is_empty() { c = pc[pen as usize].clone(); } }
+            let mut c = PRINT_COLORS.get(pen as usize).map_or_else(|| "#000000".into(), |s| s.to_string());
+            if let Some((true, _, _, pc)) = self.hdr.as_ref().and_then(|h| h.print.as_ref()) && (1..=8).contains(&pen) && !pc[pen as usize].is_empty() { c = pc[pen as usize].clone(); }
             let sc = self.hdr.as_ref().and_then(|h| h.screen.as_ref());
             screen = match sc { Some(s) => s.get(pen as usize).cloned(), None => SCREEN_COLORS.get(pen as usize).map(|s| s.to_string()) };
             c
@@ -500,7 +500,7 @@ impl<'a> Doc<'a> {
     fn line_type_name(&self, n: u32) -> String {
         let base = match n { 2 => "JWW_DOT1", 3 => "JWW_DOT2", 4 => "JWW_DOT3", 5 => "JWW_CHAIN1", 6 => "JWW_CHAIN2", 7 => "JWW_CHAIN3", 8 => "JWW_CHAIN4", 9 => "JWW_AUX", 16 => "JWW_W6", 17 => "JWW_W7", 18 => "JWW_W8", 19 => "JWW_W9", _ => "" };
         if !base.is_empty() { return base.into(); }
-        if (30..=62).contains(&n) { if let Some(h) = &self.hdr { if h.line_types.contains_key(&n) { return format!("JWW_SXF{}", n - 30); } } }
+        if (30..=62).contains(&n) && let Some(h) = &self.hdr && h.line_types.contains_key(&n) { return format!("JWW_SXF{}", n - 30); }
         String::new()
     }
     fn sen(&mut self, v: i32) -> R<[f64; 5]> {   // 共通の部分 (番号 p) と 4 つの数を読んで [p, a, b, c, d] にする
@@ -573,10 +573,10 @@ impl<'a> Doc<'a> {
         let x = self.r.f64()?; let y = self.r.f64()?;
         let kariten = self.r.i32()?;
         let mut pmm = 0.0;
-        if let Some(h) = &self.hdr { if let Some(pm) = &h.point_mm {
+        if let Some(h) = &self.hdr && let Some(pm) = &h.point_mm {
             let mm = if pen >= 100 { h.point_ext_mm.as_ref().and_then(|v| v.get((pen - 100) as usize)).copied() } else { pm.get(pen as usize).copied() };
-            if let Some(mm) = mm { if mm > 0.0 { pmm = mm; } }
-        } }
+            if let Some(mm) = mm && mm > 0.0 { pmm = mm; }
+        }
         if style == 100 {
             let code = self.r.i32()?;
             let rad = self.r.f64()?;
@@ -644,7 +644,7 @@ impl<'a> Doc<'a> {
     /// penPalette: 線色 0〜9 の印刷向けの色 (カラー印刷ならプリンタ出力色) と画面の色 (見出しの画面の色)
     fn palette(&self) -> (Vec<String>, Vec<String>) {
         let mut print: Vec<String> = PRINT_COLORS.iter().map(|s| s.to_string()).collect();
-        if let Some((true, _, _, pc)) = self.hdr.as_ref().and_then(|h| h.print.as_ref()) { for n in 1..=8 { if pc.get(n).map(|c| !c.is_empty()).unwrap_or(false) { print[n] = pc[n].clone(); } } }
+        if let Some((true, _, _, pc)) = self.hdr.as_ref().and_then(|h| h.print.as_ref()) { for n in 1..=8 { if pc.get(n).is_some_and(|c| !c.is_empty()) { print[n] = pc[n].clone(); } } }
         let screen = match self.hdr.as_ref().and_then(|h| h.screen.as_ref()) { Some(s) => s.clone(), None => SCREEN_COLORS.iter().map(|s| s.to_string()).collect() };
         (print, screen)
     }
@@ -752,9 +752,8 @@ impl<'a> Doc<'a> {
         self.ops.push(OP_MAIN_END);
         let blocks_done = self.blocks(version);
         let mut images = Vec::new();
-        if version >= 700 && list_done && blocks_done && with_images {
-            if let Err(e) = self.images(&mut images) { warn(&mut self.warns, "JwwReader.readImageList", &e, false); }
-        }
+        if version >= 700 && list_done && blocks_done && with_images
+            && let Err(e) = self.images(&mut images) { warn(&mut self.warns, "JwwReader.readImageList", &e, false); }
         images
     }
     fn blocks(&mut self, version: i32) -> bool {   // ブロックの表を読む (読めたか)
@@ -791,7 +790,7 @@ impl<'a> Doc<'a> {
     fn images(&mut self, out: &mut Vec<(Vec<u16>, usize, usize)>) -> R<()> {   // 画像の並びを読んで out に足す
         if self.r.remaining() < 4 { return Ok(()); }
         let n = self.r.i32()? as u32;
-        if n > IMAGE_ENTRIES { return Err(E::Fmt(format!("JWW: 同梱画像の個数がありえません: {}", n))); }
+        if n > IMAGE_ENTRIES { return Err(E::Fmt(format!("JWW: 同梱画像の個数がありえません: {n}"))); }
         for _ in 0..n {
             let name = self.r.cstring(false)?;
             let size = self.r.i32()? as u32 as i64;
@@ -807,14 +806,14 @@ impl<'a> Doc<'a> {
 fn layer_keys(layer_names: &[Vec<u16>], group_names: &[Vec<u16>]) -> Vec<Vec<u16>> {
     let mut out: Vec<Vec<u16>> = Vec::with_capacity(256);
     let mut seen: FxMap<Vec<u16>, ()> = FxMap::default();
-    let trim = |u: Option<&Vec<u16>>| -> String { u.map(|x| js_trim(&String::from_utf16_lossy(x)).to_string()).unwrap_or_default() };
+    let trim = |u: Option<&Vec<u16>>| -> String { u.map_or_default(|x| js_trim(&String::from_utf16_lossy(x)).to_string()) };
     for g in 0..16u32 {
         for l in 0..16u32 {
             let ln = trim(layer_names.get((g * 16 + l) as usize));
             let gn = trim(group_names.get(g as usize));
             let mut k = format!("{}-{}", hex_up(g), hex_up(l));
             if !ln.is_empty() { k.push(' '); k.push_str(&ln); }
-            if !gn.is_empty() { let _ = write!(k, " ({})", gn); }
+            if !gn.is_empty() { let _ = write!(k, " ({gn})"); }
             let mut u: Vec<u16> = k.encode_utf16().collect();
             if seen.contains_key(&u) { push_str_u16(&mut u, &format!(" #{}", g * 16 + l)); }
             seen.insert(u.clone(), ());
@@ -845,7 +844,7 @@ fn pass_jws(b: &[u8], utf8: bool) -> Pass<'_> {
         if b.len() < 452 { return Err(E::Fmt("JWS: 見出し (452 バイト) の途中で終わっています".into())); }
         d.r.pos = 200;
         let hv = d.r.i32()?;
-        if ![351, 420, 600, 700].contains(&hv) { return Err(E::User(format!("この版の JWS (図形登録のファイル) は読めません: {}", hv))); }
+        if ![351, 420, 600, 700].contains(&hv) { return Err(E::User(format!("この版の JWS (図形登録のファイル) は読めません: {hv}"))); }
         let ox = d.r.f64()?; let oy = d.r.f64()?;
         let mut scales = [0f64; 16];
         for s in scales.iter_mut() { *s = d.r.f64()?; }
@@ -948,7 +947,7 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
         if hdr_end > 0 && hdr_end + 2 <= len && (entity_start < 0 || entity_start >= hdr_end + 2) {
             d.r.pos = hdr_end;
             let n = d.r.count()?;
-            let class_next = |r: &Rd| r.remaining() >= 2 && r.peek_u16(r.pos).map(|w| w == 0xFFFF).unwrap_or(false);
+            let class_next = |r: &Rd| r.remaining() >= 2 && r.peek_u16(r.pos).is_ok_and(|w| w == 0xFFFF);
             if n > 0 && class_next(&d.r) { entity_count = n as i64; }
             else if n == 0 && d.r.remaining() >= 2 {
                 let at = d.r.pos;
@@ -1017,8 +1016,8 @@ fn jww_first_class_of(b: &[u8]) -> i64 {
 
 /// JWW・JWS を読む (JwwReader.parse)。まず CP932 で読み、文字列がどれも UTF-8 らしければ UTF-8 で読み直す。
 /// 結果は RESULT (JSON)・OUT_F64 (図形の並び)・OUT_TEXT (文字列)
-#[no_mangle]
-pub unsafe extern "C" fn jww_read(p: *const u8, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jww_read(p: *const u8, n: usize) { unsafe {
     let b = bytes(p, n);
     let is_jws = b.len() >= 8 && &b[..8] == b"JwsData.";
     let run = |utf8: bool| { crate::text_clear(); if is_jws { pass_jws(b, utf8) } else { pass_jww(b, utf8) } };
@@ -1050,7 +1049,7 @@ pub unsafe extern "C" fn jww_read(p: *const u8, n: usize) {
     j.raw("]}");
     crate::set_result(j.s.into_bytes());
     crate::OUT_F64 = std::mem::take(&mut pass.d.ops);
-}
+}}
 
 // =================================================================================================
 // 【追加 0.9942】DOS 版 Jw_cad (JWC・JWK、jwc_doc.rs) の図形を JWW と同じ図形の並び (OP_*)・属性の表・レイヤの名前にする道具。
@@ -1069,7 +1068,7 @@ impl JwcOut {
         let layer = self.d.layer_key(g, l);
         if self.gl.len() <= layer as usize { self.gl.resize(layer as usize + 1, (0, 0)); }
         self.gl[layer as usize] = (g, l);
-        let print = PRINT_COLORS.get(color as usize).map(|s| s.to_string()).unwrap_or_else(|| "#000000".into());
+        let print = PRINT_COLORS.get(color as usize).map_or_else(|| "#000000".into(), |s| s.to_string());
         let lt = if with_type { self.d.line_type_name(style) } else { String::new() };
         let lw = PEN_MM.get(color as usize).copied().unwrap_or(0.18);
         let screen = SCREEN_COLORS.get(color as usize).map(|s| s.to_string()).filter(|s| *s != print);
@@ -1088,7 +1087,7 @@ impl JwcOut {
     pub(crate) fn text(&mut self, p: u32, x: f64, y: f64, h: f64, rot: f64, line: &[u16], size_x: f64, spacing: f64, end: f64, special: bool) {
         let (tp, tl) = crate::text_push_u16(line);
         let mut sets: Vec<f64> = Vec::new();
-        let print = |k: u32| PRINT_COLORS.get(k as usize).map(|s| s.to_string()).unwrap_or_else(|| "#000000".into());
+        let print = |k: u32| PRINT_COLORS.get(k as usize).map_or_else(|| "#000000".into(), |s| s.to_string());
         let screen = |k: u32| SCREEN_COLORS.get(k as usize).map(|s| s.to_string());
         let mut push = |u: &[u16]| crate::text_push_u16(u);
         let n = crate::jww_text::shape(&mut sets, line, size_x, h, spacing, end, rot, false, special, &print, &screen, &mut push);
@@ -1120,8 +1119,8 @@ fn lt_base(n: u32) -> &'static str {
     match n { 2 => "JWW_DOT1", 3 => "JWW_DOT2", 4 => "JWW_DOT3", 5 => "JWW_CHAIN1", 6 => "JWW_CHAIN2", 7 => "JWW_CHAIN3", 8 => "JWW_CHAIN4", 9 => "JWW_AUX",
         16 => "JWW_W6", 17 => "JWW_W7", 18 => "JWW_W8", 19 => "JWW_W9", _ => "" }
 }
-#[no_mangle]
-pub unsafe extern "C" fn jww_line_types(p: *const f64, n: usize) {   // JS から受け取った数の並びで線種の表 (JWW_DOT1 など既定つき) を作る
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jww_line_types(p: *const f64, n: usize) { unsafe {   // JS から受け取った数の並びで線種の表 (JWW_DOT1 など既定つき) を作る
     let g: &[f64] = if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) };
     let mut t: Vec<(String, Vec<f64>)> = vec![
         ("JWW_DOT1".into(), vec![1.0, -0.7]), ("JWW_DOT2".into(), vec![2.0, -1.0]), ("JWW_DOT3".into(), vec![4.0, -1.5]),
@@ -1149,4 +1148,4 @@ pub unsafe extern "C" fn jww_line_types(p: *const f64, n: usize) {   // JS か�
     for (name, v) in &t { j.key(name).raw("["); for x in v { j.sep().num(*x); } j.raw("]"); }
     j.raw("}");
     crate::set_result(j.s.into_bytes());
-}
+}}

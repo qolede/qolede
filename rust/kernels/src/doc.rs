@@ -149,9 +149,9 @@ fn fkp(wd: &[u8], tbl: &[u8], fc: u32, lcb: u32, w6: bool, is_pap: bool) -> R<Ve
 }
 
 /// 本文の並びと書式の表を読む (引数の位置と長さはファイルの FIB の値。tbl_len が 0 なら表は WordDocument の中 = Word 6.0 / 95)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn doc_layout(wd_ptr: *const u8, wd_len: usize, tbl_ptr: *const u8, tbl_len: usize, mode: u32, clx_fc: u32, clx_lcb: u32,
-    fc_min: u32, fc_mac: u32, chp_fc: u32, chp_lcb: u32, pap_fc: u32, pap_lcb: u32) -> i32 {
+    fc_min: u32, fc_mac: u32, chp_fc: u32, chp_lcb: u32, pap_fc: u32, pap_lcb: u32) -> i32 { unsafe {
     let wd = bytes(wd_ptr, wd_len);
     let tbl = if mode & W6 != 0 { wd } else { bytes(tbl_ptr, tbl_len) };
     let w6 = mode & W6 != 0;
@@ -180,8 +180,8 @@ pub unsafe extern "C" fn doc_layout(wd_ptr: *const u8, wd_len: usize, tbl_ptr: *
     out.extend_from_slice(&[ps.len() as f64, chp.len() as f64, pap.len() as f64]);
     for p in &ps { out.extend_from_slice(&[p.cs, p.ce, p.fc, p.comp as u8 as f64]); }
     for r in chp.iter().chain(pap.iter()) { out.extend_from_slice(&[r.f0, r.f1, r.s, r.e, r.istd]); }
-    *std::ptr::addr_of_mut!(crate::OUT_F64) = out;
+    *(&raw mut crate::OUT_F64) = out;
     set_result(text.iter().flat_map(|c| c.to_le_bytes()).collect());
-    if mode & KEEP != 0 { *std::ptr::addr_of_mut!(DOC_TEXT) = text; }
+    if mode & KEEP != 0 { DOC_TEXT = text; }
     0
-}
+}}

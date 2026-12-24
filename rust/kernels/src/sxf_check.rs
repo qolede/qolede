@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use unicode_normalization::UnicodeNormalization;
 
 #[link(wasm_import_module = "env")]
-extern "C" { fn js_pow(x: f64, y: f64) -> f64; }   // JS の Math.pow を呼ぶ
+unsafe extern "C" { fn js_pow(x: f64, y: f64) -> f64; }   // JS の Math.pow を呼ぶ
 
 const ERROR: i32 = 0;
 const WARN: i32 = 1;
@@ -28,12 +28,12 @@ impl T {
 }
 fn t(s: &str) -> T { T::default().s(s) }   // 字で始まる文を作り始める
 /// 知らせを空にする
-fn clear() { crate::text_clear(); unsafe { (*std::ptr::addr_of_mut!(crate::OUT_I32)).clear(); } }
+fn clear() { crate::text_clear(); unsafe { (*(&raw mut crate::OUT_I32)).clear(); } }
 /// 知らせを 1 つ足す
 fn note(level: i32, item: &str, text: T) {
     let a = crate::text_push(item).1 as i32;
     let b = crate::text_push_u16(&text.0).1 as i32;
-    unsafe { (*std::ptr::addr_of_mut!(crate::OUT_I32)).extend([level, a, b]); }
+    unsafe { (*(&raw mut crate::OUT_I32)).extend([level, a, b]); }
 }
 /// n 個までを「、」でつなぐ
 fn join(mut o: T, v: impl Iterator<Item = T>, sep: &str) -> T { for (i, x) in v.enumerate() { if i > 0 { o = o.s(sep); } o = o.u(&x.0); } o }
@@ -80,8 +80,8 @@ fn layer_problem(name: &[u16]) -> Option<T> {
 
 /// 読み取りで分かる確認 (表 2 の 1・5・6・9・11・12・14・15・16)。d は [用紙があるか, 幅, 高さ, ユーザ定義色の数, JIS に無い文字の数, 縦書きの横書きの数,
 /// レイヤの数, 線種の数, 線幅の数, 版の字の長さ, レイヤ名の長さ…, 線種名の長さ…, 線幅…]、p は字 (レイヤ名・線種名・版) を続けたもの
-#[no_mangle]
-pub unsafe extern "C" fn sxf_at_parse(p: *const u16, pn: usize, d: *const f64, dn: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sxf_at_parse(p: *const u16, pn: usize, d: *const f64, dn: usize) { unsafe {
     clear();
     let (mut txt, d) = (units(p, pn), std::slice::from_raw_parts(d, dn));
     let (w, h) = (d[1], d[2]);
@@ -121,7 +121,7 @@ pub unsafe extern "C" fn sxf_at_parse(p: *const u16, pn: usize, d: *const f64, d
     if some(d[4]) { note(WARN, "文字コード", t("JIS X 0208 に無い文字を含む文字列が ").n(d[4]).s(" 個あります")); }
     if some(d[5]) { note(WARN, "文字配置", t("縦書きフォント (@ で始まる名前) で横書きの文字が ").n(d[5]).s(" 個あります")); }
     if !version.is_empty() { note(if eq_i(version, "3.0") || eq_i(version, "3.1") { INFO } else { WARN }, "SXF の版", t("Ver.").u(version)); }
-}
+}}
 
 /// 寸法の数字: 前に R・φ・□ が付いてもよい数 (3 桁の区切りの , を許す)。返すのは値と小数の桁数
 fn dim_num(s: &str) -> Option<(f64, usize)> {
@@ -137,13 +137,13 @@ fn dim_num(s: &str) -> Option<(f64, usize)> {
 }
 /// 【追加 0.7902】長さ寸法の数字と、図形の上で測った長さが合うか。合うとみなすのは、数字 × (1・1000・10・0.001) と測った長さの差が、数字の最後の桁の
 /// 1 つ分 (× 倍率) までのもの。数字で読めない寸法は比べない。d は [測った長さ, 字の長さ] × n、p は字を続けたもの
-#[no_mangle]
-pub unsafe extern "C" fn sxf_dim_note(p: *const u16, pn: usize, d: *const f64, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sxf_dim_note(p: *const u16, pn: usize, d: *const f64, n: usize) { unsafe {
     clear();
     let (mut txt, d) = (units(p, pn), if n == 0 { &[] } else { std::slice::from_raw_parts(d, n * 2) });
     let (mut checked, mut n_bad) = (0usize, 0usize);
     let mut bad: Vec<T> = Vec::new();
-    for q in d.chunks_exact(2) {
+    for q in d.as_chunks::<2>().0 {
         let (len, (s, rest)) = (q[0], txt.split_at(q[1] as usize));
         txt = rest;
         let norm: String = String::from_utf16_lossy(s).nfkc().filter(|&c| !js_ws(c)).collect();
@@ -160,7 +160,7 @@ pub unsafe extern "C" fn sxf_dim_note(p: *const u16, pn: usize, d: *const f64, n
     let more = n_bad > bad.len();
     let o = t("長さ寸法 ").g(checked).s(" 個のうち ").g(n_bad).s(" 個は、数字と図形の上の長さ (補助線の間) が合いません。例: ");
     note(INFO, "寸法の値", join(o, bad.into_iter(), "、").s(if more { " ほか" } else { "" }).s("。縮尺どおりに描いていない図 (ノンスケール) では合わないことがあります"));
-}
+}}
 
 /// 1 か所の $$ATRU$$番号$$名前$$色$$R_G_B を読む (名前と 3 つの色)
 fn atru(s: &[u16]) -> Option<(&[u16], [f64; 3])> {
@@ -182,8 +182,8 @@ fn atru(s: &[u16]) -> Option<(&[u16], [f64; 3])> {
 }
 /// 【追加 0.2544】属性付加機構の背景色を知らせる。p は $$ATRU$$ で始まる所を \0 でつないだもの、seen はここまでに形の合った数 (64 まで)。
 /// 返すのは合った数 (知らせを置いたら -1)
-#[no_mangle]
-pub unsafe extern "C" fn sxf_background(p: *const u16, pn: usize, seen: i32) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sxf_background(p: *const u16, pn: usize, seen: i32) -> i32 { unsafe {
     clear();
     let mut n = seen;
     for s in units(p, pn).split(|&c| c == 0) {
@@ -196,7 +196,7 @@ pub unsafe extern "C" fn sxf_background(p: *const u16, pn: usize, seen: i32) -> 
         return -1;
     }
     n
-}
+}}
 
 // ---- 用紙に並べた後で分かる確認 ----
 #[derive(Clone, Copy)]
@@ -204,7 +204,7 @@ struct Side { horiz: bool, at: f64, lt: usize, w: f64 }   // 用紙の縁に沿�
 #[derive(Default)]
 struct Sheet { w: f64, h: f64, words: Vec<(Vec<u16>, bool, bool)>, outside: usize, small: usize, big: usize, short: usize, dup: usize, seen: HashSet<Vec<u64>>, ttl: bool, sides: Vec<Side> }   // words = (字, 対象外のレイヤか, TTL か)
 static mut SHEET: Option<Sheet> = None;
-fn sheet() -> &'static mut Sheet { unsafe { (*std::ptr::addr_of_mut!(SHEET)).as_mut().unwrap() } }   // 今の確認 (sxf_sheet_begin の後)
+fn sheet() -> &'static mut Sheet { unsafe { (*(&raw mut SHEET)).as_mut().unwrap() } }   // 今の確認 (sxf_sheet_begin の後)
 fn key(v: f64) -> u64 { let r = v + 0.0; if r.is_nan() { u64::MAX } else { r.to_bits() } }   // 比べるための数 (-0 は 0、NaN は 1 つに)
 fn r6(v: f64) -> u64 { key(js_round(v * 1e4) / 1e4) }   // 座標を小数 4 桁で丸める (同じ形の見比べ用)
 impl Sheet {
@@ -252,15 +252,15 @@ impl Sheet {
     }
 }
 /// 始める (用紙の幅と高さ、mm)
-#[no_mangle]
-pub unsafe extern "C" fn sxf_sheet_begin(w: f64, h: f64) { SHEET = Some(Sheet { w, h, ..Default::default() }); }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sxf_sheet_begin(w: f64, h: f64) { unsafe { SHEET = Some(Sheet { w, h, ..Default::default() }); }}
 /// レイヤ・線種の名前を足す (番号は足した順に 0 から)
-#[no_mangle]
-pub unsafe extern "C" fn sxf_sheet_word(p: *const u16, n: usize) { let s = units(p, n); sheet().words.push((s.to_vec(), excluded(s), is_ttl(s))); }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sxf_sheet_word(p: *const u16, n: usize) { unsafe { let s = units(p, n); sheet().words.push((s.to_vec(), excluded(s), is_ttl(s))); }}
 /// 図形の記録を足す: [種類, レイヤ, 印 (1 = 色がある・2 = 線幅がある), r, g, b, 線種, 線幅, 範囲 4 つ (無ければ NaN)] の後に、
 /// 0 そのほか []・1 文字 [高さ]・2 線 [x, y, x, y]・3 円弧 [中心, 半径, 始め, 終わり, 時計回り]・4 円 [中心, 半径]・5 折れ線 [閉じ, n, x, y…]
-#[no_mangle]
-pub unsafe extern "C" fn sxf_sheet_add(p: *const f64, len: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sxf_sheet_add(p: *const f64, len: usize) { unsafe {
     let d = if len == 0 { &[] } else { std::slice::from_raw_parts(p, len) };
     let g = sheet();
     let mut i = 0;
@@ -311,15 +311,15 @@ pub unsafe extern "C" fn sxf_sheet_add(p: *const f64, len: usize) {
         k.extend([q[1].to_bits(), q[2].to_bits(), key(q[3]), key(q[4]), key(q[5]), q[6].to_bits(), key(q[7])]);
         if !g.seen.insert(k) { g.dup += 1; }
     }
-}
+}}
 /// 終わり (表 2 の 2・3・4・13 と 7・8)
-#[no_mangle]
-pub unsafe extern "C" fn sxf_sheet_end() {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sxf_sheet_end() { unsafe {
     clear();
-    let Some(g) = (*std::ptr::addr_of_mut!(SHEET)).take() else { return };
+    let Some(g) = (*(&raw mut SHEET)).take() else { return };
     if g.outside > 0 { note(WARN, "用紙外図形", t("用紙の外にはみ出す図形が ").g(g.outside).s(" 個あります")); }
     if g.dup > 0 { note(WARN, "重複図形", t("同じ位置・同じ属性の図形が ").g(g.dup).s(" 個あります")); }
     if g.short > 0 { note(INFO, "ショートベクトル", t("長さ 0.01 mm 未満の線分を含む図形が ").g(g.short).s(" 個あります")); }
     if g.small + g.big > 0 { note(WARN, "文字の大きさ", t("0.6〜20 mm の範囲外の文字が ").g(g.small + g.big).s(" 個あります (小さい ").n(g.small as f64).s("・大きい ").n(g.big as f64).s(")")); }
     g.outline();
-}
+}}

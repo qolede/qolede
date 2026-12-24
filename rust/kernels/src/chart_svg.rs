@@ -23,7 +23,7 @@ fn esc(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace
 fn max_of(a: impl Iterator<Item = f64>) -> f64 { let mut m = f64::NEG_INFINITY; for v in a { m = jmax(m, v); } m }
 fn group3(s: &str) -> String {   // 3 桁ごとに , で区切る
     let mut out = String::new();
-    for (i, c) in s.chars().enumerate() { if i > 0 && (s.len() - i) % 3 == 0 { out.push(','); } out.push(c); }
+    for (i, c) in s.chars().enumerate() { if i > 0 && (s.len() - i).is_multiple_of(3) { out.push(','); } out.push(c); }
     out
 }
 
@@ -91,19 +91,19 @@ fn label_text(lb: i32, v: Option<f64>, pct: Option<f64>, cat: &str, ser: &str) -
     let mut out: Vec<String> = Vec::new();
     if lb & 8 != 0 && !ser.is_empty() { out.push(ser.to_string()); }
     if lb & 4 != 0 && !cat.is_empty() { out.push(cat.to_string()); }
-    if lb & 1 != 0 { if let Some(v) = v { out.push(fmt_num(v, false)); } }
-    if lb & 2 != 0 { if let Some(p) = pct { if p.is_finite() { out.push(format!("{}%", js_num_str(jround(p)))); } } }
+    if lb & 1 != 0 && let Some(v) = v { out.push(fmt_num(v, false)); }
+    if lb & 2 != 0 && let Some(p) = pct && p.is_finite() { out.push(format!("{}%", js_num_str(jround(p)))); }
     out.join(", ")
 }
 
 /// nums・strs はファイル先頭の説明どおり。結果の SVG (UTF-8) は RESULT に置く
-#[no_mangle]
-pub unsafe extern "C" fn chart_svg(nums: *const f64, nn: usize, strs: *const u8, ns: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn chart_svg(nums: *const f64, nn: usize, strs: *const u8, ns: usize) { unsafe {
     let nums: &[f64] = if nn == 0 { &[] } else { std::slice::from_raw_parts(nums, nn) };
     let strs: &[u8] = if ns == 0 { &[] } else { std::slice::from_raw_parts(strs, ns) };
     let svg = build(nums, strs);
     set_result(svg.into_bytes());
-}
+}}
 
 fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb からグラフの SVG を組み立てる
     let all = String::from_utf8_lossy(sb).into_owned();
@@ -205,15 +205,15 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
             } else {
                 format!("M{} {} L{} A{} {} 0 {} 1 {} Z", f(cx), f(cy), p(a, r), f(r), f(r), large, p(a + da, r))
             };
-            s.parts.push_str(&format!("<path d=\"{}\" fill=\"{}\" stroke=\"#fff\" stroke-width=\"1\"/>", d, color));
+            s.parts.push_str(&format!("<path d=\"{d}\" fill=\"{color}\" stroke=\"#fff\" stroke-width=\"1\"/>"));
             a += da;
         }
-        if let Some(s0) = sers.first() {
-            if s0.labels >= 0 {
+        if let Some(s0) = sers.first()
+            && s0.labels >= 0 {
                 let mut a2 = -std::f64::consts::PI / 2.0;
                 for (i, &v) in vals.iter().enumerate() {
                     let da = v / sum * pi2;
-                    let cat = cats.get(i).map(|x| x.as_str()).unwrap_or("");
+                    let cat = cats.get(i).map_or("", |x| x.as_str());
                     let t = label_text(s0.labels, Some(v), Some(v / sum * 100.0), cat, &s0.name);
                     let m = a2 + da / 2.0;
                     let rr = if r0 != 0.0 { (r + r0) / 2.0 } else { r * 0.7 };
@@ -223,7 +223,6 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
                     a2 += da;
                 }
             }
-        }
         return wrap(&s.parts);
     }
     // 軸のある形
@@ -267,7 +266,7 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
         if sec.iter().any(|x| { x.kind == "bar" || x.kind == "area" }) || blanks == 2 { a = jmin(a, 0.0); b = jmax(b, 0.0); }
         y2 = Some(nice_scale(a, b));
     }
-    if !vmin.is_finite() { if let Some(y) = &y2 { vmin = y.lo; vmax = y.hi; } }
+    if !vmin.is_finite() && let Some(y) = &y2 { vmin = y.lo; vmax = y.hi; }
     let fix_lo = if y_min.is_finite() { Some(y_min) } else { None };
     let fix_hi = if y_max.is_finite() { Some(y_max) } else { None };
     let mut ys = nice_scale(fix_lo.unwrap_or(vmin), fix_hi.unwrap_or(vmax));
@@ -276,7 +275,7 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
         else if lo < ys.hi { ys.lo = lo; }
         else if hi > ys.lo { ys.hi = hi; }
     } else if let Some(lo) = fix_lo { if lo < ys.hi { ys.lo = lo; } }
-    else if let Some(hi) = fix_hi { if hi > ys.lo { ys.hi = hi; } }
+    else if let Some(hi) = fix_hi && hi > ys.lo { ys.hi = hi; }
     { let (lo, hi) = (ys.lo, ys.hi); ys.ticks.retain(|&t| t >= lo - 1e-9 && t <= hi + 1e-9); }
     let mut xs = Scale { lo: 0.0, hi: 1.0, ticks: vec![0.0, 1.0] };
     if scatter {
@@ -399,7 +398,7 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
                     let (p0, p1) = (vy_of(x, a0), vy_of(x, a0 + v));
                     let off = if stacked && !x.axis2 { -bw / 2.0 } else if horizontal { slot * 0.35 - (bi + 1.0) * bw } else { -slot * 0.35 + bi * bw };
                     if x.labels >= 0 {
-                        let t = label_text(x.labels, Some(raw), pct_of(x, i, raw), cats.get(i).map(|c| c.as_str()).unwrap_or(""), &x.name);
+                        let t = label_text(x.labels, Some(raw), pct_of(x, i, raw), cats.get(i).map_or("", |c| c.as_str()), &x.name);
                         if horizontal { label(jmax(p0, p1) + 3.0, cpos(i) + off + bw / 2.0 + 3.5, &t, "start"); }
                         else { label(cpos(i) + off + bw / 2.0, jmin(p0, p1) - 3.0, &t, "middle"); }
                     }
@@ -438,7 +437,7 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
             let pt = if horizontal { (vv, cpos(i)) } else { (cpos(i), vv) };
             pts.push(pt);
             runs.last_mut().unwrap().push(pt);
-            if x.labels >= 0 { label(pt.0, pt.1 - 6.0, &label_text(x.labels, Some(raw), pct_of(x, i, raw), cats.get(i).map(|c| c.as_str()).unwrap_or(""), &x.name), "middle"); }
+            if x.labels >= 0 { label(pt.0, pt.1 - 6.0, &label_text(x.labels, Some(raw), pct_of(x, i, raw), cats.get(i).map_or("", |c| c.as_str()), &x.name), "middle"); }
             i += stepu;
         }
         if pts.is_empty() { continue; }

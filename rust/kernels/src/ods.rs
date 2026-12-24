@@ -139,7 +139,7 @@ fn date_serial(s: Option<&str>) -> Option<f64> {
                     let (c, ss) = digits_at(&w, b + 1, 2);
                     if !ss.is_empty() {
                         let mut t = ss;
-                        if w.get(c) == Some(&'.') { let (e, fs) = digits_at(&w, c + 1, usize::MAX); let _ = e; if !fs.is_empty() { t = format!("{}.{}", t, fs); } }
+                        if w.get(c) == Some(&'.') { let (e, fs) = digits_at(&w, c + 1, usize::MAX); let _ = e; if !fs.is_empty() { t = format!("{t}.{fs}"); } }
                         sec = t.parse::<f64>().unwrap();
                     }
                 }
@@ -171,7 +171,7 @@ fn time_fraction(s: Option<&str>) -> Option<f64> {
         let (a, ip) = digits_at(&w, *i, usize::MAX);
         if ip.is_empty() { return 0.0; }
         let mut t = ip; let mut e = a;
-        if w.get(a) == Some(&'.') { let (b, fp) = digits_at(&w, a + 1, usize::MAX); if !fp.is_empty() { t = format!("{}.{}", t, fp); e = b; } }
+        if w.get(a) == Some(&'.') { let (b, fp) = digits_at(&w, a + 1, usize::MAX); if !fp.is_empty() { t = format!("{t}.{fp}"); e = b; } }
         if w.get(e) == Some(&letter) { *i = e + 1; t.parse::<f64>().unwrap() } else { 0.0 }
     };
     let dd = part(&mut i, 'D');
@@ -229,7 +229,7 @@ fn data_style_code(d: &Doc, sty: usize) -> Option<String> {   // ODF のデー�
                 let space_dec = attr(e, "decimal-replacement").as_deref() == Some(" ");
                 let mut ip = rep("?", blank) + &rep("0", jmax(0.0, jmin(min_int, 30.0) - blank));
                 if ip.is_empty() { ip = "#".into(); }
-                if group { ip = if min_int <= 0.0 { "#,###".into() } else if min_int == 1.0 { "#,##0".into() } else { format!("#,{}", ip) }; }
+                if group { ip = if min_int <= 0.0 { "#,###".into() } else if min_int == 1.0 { "#,##0".into() } else { format!("#,{ip}") }; }
                 let mut fp = String::new();
                 if dec > 0.0 { fp = format!(".{}{}", rep("0", jmin(dec, min_dec)), rep(if space_dec { "?" } else { "#" }, jmax(0.0, dec - min_dec))); }
                 let factor = nums(attr(e, "display-factor").as_deref(), 1.0);
@@ -318,7 +318,7 @@ fn data_style_code(d: &Doc, sty: usize) -> Option<String> {   // ODF のデー�
     }
     if kind == "text-style" && !out.contains('@') { out.push('@'); }
     if out.is_empty() { return if kind == "number-style" { Some("General".into()) } else { None }; }
-    if gengou { out = format!("[$-411]{}", out); }
+    if gengou { out = format!("[$-411]{out}"); }
     Some(out)
 }
 /// "value() >= 0" を (比べ方, 数) に
@@ -368,10 +368,10 @@ fn format_code(d: &Doc, name: &str, data: &HashMap<String, usize>, depth: u32) -
         let (Some((op, n)), Some(target)) = (cond, target) else { return Some(main) };
         let code = format_code(d, &target, data, depth + 1)?;
         if maps.len() == 1 && n == "0" && (op == ">=" || op == ">") {
-            return if op == ">=" && quoted_sign(&main) { Some(format!("{};{}", code, main)) } else { None };
+            return if op == ">=" && quoted_sign(&main) { Some(format!("{code};{main}")) } else { None };
         }
         if op == "!=" { return Some(main); }
-        parts.push(format!("[{}{}]{}", op, n, code));
+        parts.push(format!("[{op}{n}]{code}"));
     }
     Some(format!("{};{}", parts.join(";"), main))
 }
@@ -488,7 +488,7 @@ fn border(s: Option<&str>) -> Option<Bd> {
     let (mut w, mut style, mut color) = (0.75, "solid".to_string(), "#000000".to_string());
     for x in t.split(|c: char| (c as u32) < 0x10000 && js_ws(c as u32 as u16)).filter(|x| !x.is_empty()) {
         let px = len_px(Some(x));
-        if let Some(px) = px { if x.chars().any(|c| c.is_ascii_digit()) { w = px_to_pt(px); continue; } }
+        if let Some(px) = px && x.chars().any(|c| c.is_ascii_digit()) { w = px_to_pt(px); continue; }
         if x.starts_with('#') { if let Some(h) = hex6(Some(&u16s(x))) { color = st(&h); } continue; }
         let l = x.to_ascii_lowercase();
         if ["solid", "double", "dotted", "dashed", "dash-dot", "dash-dot-dot", "groove", "ridge", "inset", "outset", "fine-dashed", "wave"].contains(&l.as_str()) && x.is_ascii() { style = l; }
@@ -617,7 +617,7 @@ fn formula_text(f: &str) -> String {
                     x.to_string()
                 } _ => String::new() };
                 let tail = match k { Some(k) => &p[k + 1..], None => p };
-                if sheet.is_empty() { tail.to_string() } else { format!("{}!{}", sheet, tail) }
+                if sheet.is_empty() { tail.to_string() } else { format!("{sheet}!{tail}") }
             }).collect();
             t.push_str(&conv.join(":"));
             rest = &rest[a + 1 + b + 1..];
@@ -708,14 +708,14 @@ fn cell_text(d: &Doc, cell: usize, set: &Set, fonts: &mut Vec<Font>) -> CellText
                             } None => None };
                             if sn.as_ref().is_some_and(|n| hidden.contains(n)) { continue; }
                             if sf.is_some() { styled = true; }
-                            if depth + 1 <= 20 { stack.push((x, 0, sf.or(f), depth + 1)); }
+                            if depth < 20 { stack.push((x, 0, sf.or(f), depth + 1)); }
                         }
                         "a" => {
                             if link.is_none() { link = safe_url(oas(d, Some(x), "href").as_deref()); }
-                            if depth + 1 <= 20 { stack.push((x, 0, f, depth + 1)); }
+                            if depth < 20 { stack.push((x, 0, f, depth + 1)); }
                         }
                         "annotation" | "note" | "bookmark" | "bookmark-start" | "bookmark-end" | "soft-page-break" => {}
-                        _ => if depth + 1 <= 20 { stack.push((x, 0, f, depth + 1)); },
+                        _ => if depth < 20 { stack.push((x, 0, f, depth + 1)); },
                     }
                 }
             }
@@ -1073,27 +1073,26 @@ pub(crate) fn kind_of_mime(mt: &str) -> Option<String> {   // OpenDocument の M
     let rest = t.strip_prefix("application/vnd.oasis.opendocument.")?;
     let n: String = rest.chars().take_while(|c| c.is_ascii_lowercase()).collect();
     if n.is_empty() { return None; }
-    let n = if rest[n.len()..].starts_with("-master") { format!("{}-master", n) } else { n };
+    let n = if rest[n.len()..].starts_with("-master") { format!("{n}-master") } else { n };
     Some(match n.as_str() { "spreadsheet" => "ods", "text" => "odt", "presentation" => "odp", "graphics" => "odg", "formula" => "odf", "chart" => "odc", "image" => "odi", "text-master" => "odm", "database" => "odb", _ => "odf" }.into())
 }
 
-pub(crate) unsafe fn slice<'a>(p: *const u16, n: usize) -> &'a [u16] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // JS から渡された (位置, 個数) を UTF-16 の列として見る
+pub(crate) unsafe fn slice<'a>(p: *const u16, n: usize) -> &'a [u16] { unsafe { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }}   // JS から渡された (位置, 個数) を UTF-16 の列として見る
 
 /// OpenDocument の表計算を読む。flat = 1 なら content が 1 つの XML (fods) で、styles・settings・meta も同じ文書から読む。
 /// styles・settings・meta は長さ 0 なら無い。lim = [行・列・セル・リンクの上限, 並べる繰り返しの上限]。
 /// 戻り値 0 = 読めた、-1 = content を XML として読めない、-2 = シートの本体が無い、-3 = シートが無い、-4 = fods の根が office:document でない、
 /// -6 = fods が表計算でない (RESULT に種類)。OUT_F64 = [content が途中で壊れていたか, ブック JSON の位置, 長さ, シート数, (位置, 長さ) …]
-#[no_mangle]
-pub unsafe extern "C" fn ods_read(cp: *const u16, cn: usize, sp: *const u16, sn: usize, gp: *const u16, gn: usize, mp: *const u16, mn: usize, flat: u32, lim: *const f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ods_read(cp: *const u16, cn: usize, sp: *const u16, sn: usize, gp: *const u16, gn: usize, mp: *const u16, mn: usize, flat: u32, lim: *const f64) -> i32 { unsafe {
     let l = std::slice::from_raw_parts(lim, 5);
     let lim = Lim { rows: l[0], cols: l[1], cells: l[2], links: l[3], repeat: l[4] };
     let c = parse(slice(cp, cn));
     let Some(croot) = c.root.filter(|&r| !bad_root(&c, r)) else { return -1 };
     if flat == 1 {
         if !eq(&c.els[croot].local, "document") { return -4; }
-        if let Some(k) = oas(&c, Some(croot), "mimetype").and_then(|m| kind_of_mime(&m)) {
-            if k != "ods" { set_result(k.into_bytes()); return -6; }
-        }
+        if let Some(k) = oas(&c, Some(croot), "mimetype").and_then(|m| kind_of_mime(&m))
+            && k != "ods" { set_result(k.into_bytes()); return -6; }
     }
     let opt = |p: *const u16, n: usize| -> Option<Doc> { if n == 0 { None } else { let d = parse(slice(p, n)); if d.root.is_some_and(|r| !bad_root(&d, r)) { Some(d) } else { None } } };
     let sdoc = if flat == 1 { None } else { opt(sp, sn) };
@@ -1103,7 +1102,7 @@ pub unsafe extern "C" fn ods_read(cp: *const u16, cn: usize, sp: *const u16, sn:
     // 名前の付いた書式は styles.xml、自動の書式は content (fods は同じ要素で全部)。要素の番号が 1 つの Doc で引けるよう、
     // styles.xml の要素を content の後ろに足す (content の番号は変わらない。styles の根は親の無い別の木のまま)
     let mut c = c;
-    if let Some(sd) = sdoc { if let Some(sr) = append_doc(&mut c, sd) { collect_styles(&c, &mut set, sr); } }
+    if let Some(sd) = sdoc && let Some(sr) = append_doc(&mut c, sd) { collect_styles(&c, &mut set, sr); }
     let d: &Doc = &c;
     let croot2 = croot;
     collect_styles(d, &mut set, croot2);
@@ -1155,10 +1154,10 @@ pub unsafe extern "C" fn ods_read(cp: *const u16, cn: usize, sp: *const u16, sn:
         blob.extend_from_slice(b.as_bytes());
         if k == 0 { out.push(bodies.len() as f64); }
     }
-    *std::ptr::addr_of_mut!(crate::OUT_F64) = out;
+    *(&raw mut crate::OUT_F64) = out;
     set_result(blob);
     0
-}
+}}
 /// prelude.ts の parseXml が失敗とする根 (根の無い文書はブラウザーでは html・parsererror の根になる)
 pub(crate) fn bad_root(d: &Doc, r: usize) -> bool { eq(&d.els[r].local, "html") || eq(&d.els[r].local, "parsererror") }
 pub(crate) static EMPTY_DOC: Doc = Doc { els: Vec::new(), root: None, broken: false, nss: Vec::new() };
@@ -1209,8 +1208,8 @@ fn needs_own(d: &Doc, sty: usize) -> bool {
 /// styles.xml と content.xml の本文の前の部分から、直す表示形式の名前 → 内蔵の読み取りの書式記号を作る。
 /// 長さ 0 か読めない部品は見ない。RESULT は JSON [[名前, 書式記号], …]。戻り値は組の数。
 /// all = 1 なら (試験用) すべての表示形式の [名前, 書式記号か null] を返す
-#[no_mangle]
-pub unsafe extern "C" fn odf_numfmt_fixes(sp: *const u16, sn: usize, hp: *const u16, hn: usize, all: u32) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn odf_numfmt_fixes(sp: *const u16, sn: usize, hp: *const u16, hn: usize, all: u32) -> i32 { unsafe {
     let mut d = Doc { els: Vec::new(), root: None, broken: false, nss: Vec::new() };
     let mut roots = Vec::new();
     for (p, n) in [(sp, sn), (hp, hn)] {
@@ -1260,4 +1259,4 @@ pub unsafe extern "C" fn odf_numfmt_fixes(sp: *const u16, sn: usize, hp: *const 
     s.push(']');
     set_result(s.into_bytes());
     out.len() as i32
-}
+}}

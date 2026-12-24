@@ -9,7 +9,7 @@ static mut OUT: Vec<u32> = Vec::new();
 #[allow(static_mut_refs)]
 fn out() -> &'static mut Vec<u32> { unsafe { &mut OUT } }   // 出力の数の並びの置き場
 
-unsafe fn bytes<'a>(p: *const u8, n: usize) -> &'a [u8] { if p.is_null() || n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // ポインタ p から n バイト (null か 0 なら空)
+unsafe fn bytes<'a>(p: *const u8, n: usize) -> &'a [u8] { unsafe { if p.is_null() || n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }}   // ポインタ p から n バイト (null か 0 なら空)
 
 /// 成分の型 (5120 Int8・5121 Uint8・5122 Int16・5123 Uint16・5125 Uint32・5126 Float32) の値 (DataView の little endian の get)
 #[inline]
@@ -34,8 +34,8 @@ fn store(v: f64, as_index: bool) -> u32 { if as_index { to_u32(v) } else { (v as
 fn normed(v: f64, n: f64) -> f64 { let q = v / n; if q.is_nan() { q } else if q < -1.0 { -1.0 } else { q } }
 
 /// accessor を読む。src は bufferView の中の base から読む所 (JS が範囲を確かめてある)。has_view = 0 なら 0 で埋めるだけ
-#[no_mangle]
-pub unsafe extern "C" fn gltf_acc(src: *const u8, srclen: usize, st: usize, count: usize, nc: usize, ct: u32, norm: u32, as_index: u32, has_view: u32) -> usize {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gltf_acc(src: *const u8, srclen: usize, st: usize, count: usize, nc: usize, ct: u32, norm: u32, as_index: u32, has_view: u32) -> usize { unsafe {
     let d = bytes(src, srclen);
     let o = out();
     o.clear();
@@ -56,11 +56,11 @@ pub unsafe extern "C" fn gltf_acc(src: *const u8, srclen: usize, st: usize, coun
         }
     }
     o.len()
-}
+}}
 
 /// 疎な値を OUT に重ねる (n 個。番号の型 ict、値の型 ct)。範囲は JS が確かめてある
-#[no_mangle]
-pub unsafe extern "C" fn gltf_sparse(ip: *const u8, ilen: usize, ict: u32, vp: *const u8, vlen: usize, n: usize, count: usize, nc: usize, ct: u32, norm: u32, as_index: u32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gltf_sparse(ip: *const u8, ilen: usize, ict: u32, vp: *const u8, vlen: usize, n: usize, count: usize, nc: usize, ct: u32, norm: u32, as_index: u32) { unsafe {
     let (id, vd) = (bytes(ip, ilen), bytes(vp, vlen));
     let o = out();
     let (isz, sz, nn, ai) = (size(ict), size(ct), norm_of(ct), as_index != 0);
@@ -75,11 +75,11 @@ pub unsafe extern "C" fn gltf_sparse(ip: *const u8, ilen: usize, ict: u32, vp: *
             if at >= 0.0 && at < len && at.fract() == 0.0 { o[at as usize] = store(v, ai); }
         }
     }
-}
+}}
 
 /// 帯 (mode 5) と扇 (mode 6) を三角形の番号に。seq は番号 (u32) の並び
-#[no_mangle]
-pub unsafe extern "C" fn gltf_tri(seq: *const u32, n: usize, mode: u32) -> usize {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gltf_tri(seq: *const u32, n: usize, mode: u32) -> usize { unsafe {
     let s: &[u32] = if seq.is_null() || n == 0 { &[] } else { std::slice::from_raw_parts(seq, n) };
     let o = out();
     o.clear();
@@ -91,14 +91,14 @@ pub unsafe extern "C" fn gltf_tri(seq: *const u32, n: usize, mode: u32) -> usize
         else { o.extend_from_slice(&[s[0], s[i + 1], s[i + 2]]); }
     }
     o.len()
-}
+}}
 
 /// 線 (mode 1 線分・2 輪・3 折れ線) の端の座標を f64 で (P[外] は undefined → NaN)
-#[no_mangle]
-pub unsafe extern "C" fn gltf_lines(p: *const f32, np: usize, seq: *const u32, n: usize, mode: u32) -> usize {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gltf_lines(p: *const f32, np: usize, seq: *const u32, n: usize, mode: u32) -> usize { unsafe {
     let pp: &[f32] = if p.is_null() || np == 0 { &[] } else { std::slice::from_raw_parts(p, np) };
     let s: &[u32] = if seq.is_null() || n == 0 { &[] } else { std::slice::from_raw_parts(seq, n) };
-    let o = unsafe { &mut *std::ptr::addr_of_mut!(LINES) };
+    let o = &mut *(&raw mut LINES);
     o.clear();
     let mut put = |x: f64| o.push(x);
     let g = |j: u64| -> f64 { if (j as usize) < pp.len() && j < usize::MAX as u64 { pp[j as usize] as f64 } else { f64::NAN } };
@@ -106,15 +106,15 @@ pub unsafe extern "C" fn gltf_lines(p: *const f32, np: usize, seq: *const u32, n
     if mode == 1 { let mut i = 0; while i + 1 < n { push(s[i], s[i + 1]); i += 2; } }
     else { for i in 0..n.saturating_sub(1) { push(s[i], s[i + 1]); } if mode == 2 && n > 2 { push(s[n - 1], s[0]); } }
     o.len()
-}
+}}
 static mut LINES: Vec<f64> = Vec::new();
 /// gltf_lines の結果 (f64)
-#[no_mangle]
-pub unsafe extern "C" fn gltf_lines_ptr() -> usize { (*std::ptr::addr_of!(LINES)).as_ptr() as usize }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gltf_lines_ptr() -> usize { unsafe { (*(&raw const LINES)).as_ptr() as usize }}
 
 /// テクスチャーの座標の変換 (KHR_texture_transform の 2×3)。T の nv 個 → OUT (f32)
-#[no_mangle]
-pub unsafe extern "C" fn gltf_uvxf(t: *const f32, nv: usize, x0: f64, x1: f64, x2: f64, x3: f64, x4: f64, x5: f64) -> usize {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gltf_uvxf(t: *const f32, nv: usize, x0: f64, x1: f64, x2: f64, x3: f64, x4: f64, x5: f64) -> usize { unsafe {
     let tt: &[f32] = if t.is_null() || nv == 0 { &[] } else { std::slice::from_raw_parts(t, nv * 2) };
     let o = out();
     o.clear();
@@ -125,12 +125,12 @@ pub unsafe extern "C" fn gltf_uvxf(t: *const f32, nv: usize, x0: f64, x1: f64, x
         o.push(((x3 * u0 + x4 * v0 + x5) as f32).to_bits());
     }
     o.len()
-}
+}}
 
 static mut SUM: [f64; 3] = [0.0; 3];
 /// 頂点の色の和 (r・g・b を順に足す。C[外] は NaN)。gltf_sum(k) で読む
-#[no_mangle]
-pub unsafe extern "C" fn gltf_csum(c: *const f32, len: usize, nc: usize) -> f64 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gltf_csum(c: *const f32, len: usize, nc: usize) -> f64 { unsafe {
     let cc: &[f32] = if c.is_null() || len == 0 { &[] } else { std::slice::from_raw_parts(c, len) };
     let g = |j: usize| -> f64 { if j < cc.len() { cc[j] as f64 } else { f64::NAN } };
     let n = len as f64 / nc as f64;   // JS の C.length / nc (割り切れなければ小数。i < n まで回す)
@@ -139,15 +139,15 @@ pub unsafe extern "C" fn gltf_csum(c: *const f32, len: usize, nc: usize) -> f64 
     while (i as f64) < n { r += g(i * nc); gg += g(i * nc + 1); b += g(i * nc + 2); i += 1; }
     SUM = [r, gg, b];
     n
-}
-#[no_mangle]
-pub unsafe extern "C" fn gltf_sum(k: usize) -> f64 { SUM[k.min(2)] }   // 集計値 k 番目
+}}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gltf_sum(k: usize) -> f64 { unsafe { SUM[k.min(2)] }}   // 集計値 k 番目
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn gltf_out_ptr() -> usize { out().as_ptr() as usize }   // 出力の先頭の位置
-#[no_mangle]
-pub unsafe extern "C" fn gltf_free() { OUT = Vec::new(); LINES = Vec::new(); }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gltf_free() { unsafe { OUT = Vec::new(); LINES = Vec::new(); }}
 /// 【追加 0.10981】OUT を取り出す (gltf_read.rs が accessor・帯と扇・画像の座標の結果を受け取る)
 pub(crate) fn take_out() -> Vec<u32> { std::mem::take(out()) }
 /// 【追加 0.10981】LINES を取り出す
-pub(crate) fn take_lines() -> Vec<f64> { unsafe { std::mem::take(&mut *std::ptr::addr_of_mut!(LINES)) } }
+pub(crate) fn take_lines() -> Vec<f64> { unsafe { std::mem::take(&mut *(&raw mut LINES)) } }

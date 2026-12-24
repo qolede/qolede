@@ -8,12 +8,12 @@ pub(crate) fn geodetic_name(code: &[u16]) -> String {
     let c = String::from_utf16_lossy(trim(code));
     if c.is_empty() { return String::new(); }
     let two = [("00", "日本測地系 (旧)"), ("01", "世界測地系 (JGD2000)"), ("02", "世界測地系 (JGD2011)"), ("03", "世界測地系 (JGD2024)")];
-    if let Some((_, n)) = two.iter().find(|(k, _)| *k == c) { return format!("{} [{}]", n, c); }
+    if let Some((_, n)) = two.iter().find(|(k, _)| *k == c) { return format!("{n} [{c}]"); }
     match c.as_str() {
         "0" => "日本測地系 (旧) [0]".into(),
         "1" => "世界測地系 [1]".into(),
         "2" => "世界測地系 (JGD2011) [2]".into(),
         "3" => "世界測地系 (JGD2024) [3]".into(),
-        _ => format!("コード {} (要領の表にありません)", c),
+        _ => format!("コード {c} (要領の表にありません)"),
     }
 }

@@ -53,7 +53,7 @@ fn key_of(v: &Val) -> Result<String, &'static str> {
 
 // ---- Core Schema の字の値 (js-yaml の int_core・float_core・null_core・bool_core) ----
 fn is_dec(s: &[u8]) -> bool { !s.is_empty() && s.iter().all(u8::is_ascii_digit) }
-fn radix_digits(s: &[u8], r: u32) -> bool { !s.is_empty() && s.iter().all(|&c| (c as char).to_digit(r).is_some()) }
+fn radix_digits(s: &[u8], r: u32) -> bool { !s.is_empty() && s.iter().all(|&c| (c as char).is_digit(r)) }
 /// parseInt(字, 基数) (字は基数の数字だけ。2・8・16 は jsnum の 0x などの読みと同じ丸め)
 fn parse_radix(d: &[u8], r: u32) -> f64 {
     if r == 10 { return crate::jsnum::js_parse_int(d); }
@@ -170,9 +170,9 @@ impl B {
     }
     /// 入れ物の始め。対応表の値の番なら鍵を先に出す
     fn open(&mut self, map: bool, anchor: usize) -> bool {
-        if self.frames.len() + 1 >= MAX_DEPTH { self.fail(format!("nesting exceeded maxDepth ({})", MAX_DEPTH)); return false; }
-        if let Some(f) = self.frames.last_mut() {
-            if f.map {
+        if self.frames.len() + 1 >= MAX_DEPTH { self.fail(format!("nesting exceeded maxDepth ({MAX_DEPTH})")); return false; }
+        if let Some(f) = self.frames.last_mut()
+            && f.map {
                 match &f.key {
                     None => { /* 鍵が入れ物: 中身は作るが鍵にはできない (閉じたときに止める) */ }
                     Some(Err(_)) => { /* 鍵にできない鍵: 値の入れ物を閉じたときに知らせる (値の中の誤りが先) */ }
@@ -183,7 +183,6 @@ impl B {
                     }
                 }
             }
-        }
         let id = if anchor > 0 { let id = self.next_id; self.next_id += 1; self.anchors.insert(anchor, Val::Coll(id)); id } else { -1 };
         self.out.push(if map { 7.0 } else { 6.0 });
         self.out.push(id as f64);
@@ -195,15 +194,14 @@ impl B {
         self.out.push(8.0);
         if f.map && f.key.is_some() { self.fail("incomplete mapping pair in event stream".into()); }
         // 入れ物は値として出し終えている。親が対応表で鍵の番なら (入れ物が鍵) 止める
-        if let Some(p) = self.frames.last_mut() {
-            if p.map {
+        if let Some(p) = self.frames.last_mut()
+            && p.map {
                 match p.key.take() {
                     None => { p.key = Some(Err("object-based map does not support complex keys")); p.key_at = f.key_at; }
                     Some(Err(e)) => { let at = p.key_at; self.fail_at(e.to_string(), at); }
                     Some(Ok(_)) => {}   // 値の番だった (鍵は open で出した)
                 }
             }
-        }
         let _ = f.id;
     }
     fn scalar(&mut self, v: &str, style: ScalarStyle, anchor: usize, tag: Option<&Tag>) {
@@ -211,7 +209,7 @@ impl B {
         // 対応表の鍵の字も数えない (js-yaml は鍵を節として読まない)
         let empty = v.is_empty() && style == ScalarStyle::Plain && tag.is_none() && anchor == 0;
         let is_key = self.frames.last().is_some_and(|f| f.map && f.key.is_none());
-        if !empty && !is_key && self.frames.len() + 1 >= MAX_DEPTH { self.fail(format!("nesting exceeded maxDepth ({})", MAX_DEPTH)); return; }
+        if !empty && !is_key && self.frames.len() + 1 >= MAX_DEPTH { self.fail(format!("nesting exceeded maxDepth ({MAX_DEPTH})")); return; }
         let val = match tag.map(tag_name) {
             Some(Some(name)) => match self.explicit(v, &name, anchor) { Some(x) => x, None => return },
             Some(None) => Val::Str(v.to_string()),
@@ -223,8 +221,8 @@ impl B {
     }
     /// 明示のタグの字 (js-yaml の constructScalar)。読めなければ知らせて None
     fn explicit(&mut self, v: &str, name: &str, anchor: usize) -> Option<Val> {
-        let bad = |b: &mut B| { b.fail(format!("cannot resolve a node with !<{}> explicit tag", name)); None };
-        let Some(kind) = name.strip_prefix(CORE) else { self.fail(format!("unknown scalar tag !<{}>", name)); return None; };
+        let bad = |b: &mut B| { b.fail(format!("cannot resolve a node with !<{name}> explicit tag")); None };
+        let Some(kind) = name.strip_prefix(CORE) else { self.fail(format!("unknown scalar tag !<{name}>")); return None; };
         match kind {
             "str" => Some(Val::Str(v.to_string())),
             "null" => if null_core(v) { Some(Val::Null) } else { bad(self) },
@@ -237,14 +235,14 @@ impl B {
                 if self.open(kind == "map", anchor) { self.close(); }
                 Some(Val::Coll(-1))
             }
-            _ => { self.fail(format!("unknown scalar tag !<{}>", name)); None }
+            _ => { self.fail(format!("unknown scalar tag !<{name}>")); None }
         }
     }
 }
 
 /// YAML の文字 (UTF-8) を読む。0 = 読めた、1 = 読めない (知らせは OUT_TEXT、行・桁は OUT_F64)
-#[no_mangle]
-pub unsafe extern "C" fn yaml_read(p: *const u8, n: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yaml_read(p: *const u8, n: usize) -> u32 { unsafe {
     text_clear();
     OUT_F64 = Vec::new();
     let src = match std::str::from_utf8(crate::bytes(p, n)) { Ok(s) => s, Err(_) => { text_push("UTF-8 ではありません"); OUT_F64 = vec![0.0, 0.0]; return 1; } };
@@ -269,16 +267,14 @@ pub unsafe extern "C" fn yaml_read(p: *const u8, n: usize) -> u32 {
             Event::SequenceStart(anchor, ref tag) | Event::MappingStart(anchor, ref tag) => {
                 let map = matches!(e, Event::MappingStart(..));
                 let want = if map { "map" } else { "seq" };
-                if let Some(t) = tag.as_deref() {
-                    if let Some(name) = tag_name(t) {
-                        if name != format!("{}{}", CORE, want) { b.fail(format!("unknown {} tag !<{}>", if map { "mapping" } else { "sequence" }, name)); }
-                    }
-                }
+                if let Some(t) = tag.as_deref()
+                    && let Some(name) = tag_name(t)
+                        && name != format!("{CORE}{want}") { b.fail(format!("unknown {} tag !<{}>", if map { "mapping" } else { "sequence" }, name)); }
                 if b.err.is_none() { b.open(map, anchor); }
             }
             Event::SequenceEnd | Event::MappingEnd => b.close(),
             Event::Alias(id) => {
-                if b.frames.len() + 1 >= MAX_DEPTH { b.fail(format!("nesting exceeded maxDepth ({})", MAX_DEPTH)); continue; }
+                if b.frames.len() + 1 >= MAX_DEPTH { b.fail(format!("nesting exceeded maxDepth ({MAX_DEPTH})")); continue; }
                 match b.anchors.get(&id).cloned() {
                     Some(v) => b.add(v),
                     None => b.fail("unidentified alias".into()),
@@ -291,4 +287,4 @@ pub unsafe extern "C" fn yaml_read(p: *const u8, n: usize) -> u32 {
     if let Some(m) = b.err { text_clear(); text_push(&m); OUT_F64 = vec![b.err_at.0, b.err_at.1]; return 1; }
     OUT_F64 = b.out;
     0
-}
+}}

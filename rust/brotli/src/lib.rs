@@ -17,19 +17,19 @@ const WRONG_CRC: i32 = 4;   // 広げた中身の CRC-32 が頭に書いた値�
 static mut IN: Vec<u8> = Vec::new();
 static mut OUT: Vec<u8> = Vec::new();
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn alloc(n: usize) -> *mut u8 {   // n バイトの入力の置き場を返す。0 は取れなかったとき
-    let v = unsafe { &mut *core::ptr::addr_of_mut!(IN) };
+    let v = unsafe { &mut *(&raw mut IN) };
     *v = Vec::new();
     if v.try_reserve_exact(n).is_err() { return core::ptr::null_mut(); }
     v.resize(n, 0);
     v.as_mut_ptr()
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn decode(n: usize, size: usize, crc: u32) -> i32 {   // 入力の先頭 n バイトを広げ、ちょうど size バイトで CRC-32 が crc なら OK
-    let input = unsafe { &*core::ptr::addr_of!(IN) };
-    let out = unsafe { &mut *core::ptr::addr_of_mut!(OUT) };
+    let input = unsafe { &*(&raw const IN) };
+    let out = unsafe { &mut *(&raw mut OUT) };
     *out = Vec::new();
     // 1 バイト多く取って広げる。書いた大きさより長く広がったら、それも誤りとして見分けられる
     if out.try_reserve_exact(size + 1).is_err() { return NO_MEMORY; }
@@ -42,13 +42,13 @@ pub extern "C" fn decode(n: usize, size: usize, crc: u32) -> i32 {   // 入力�
     }
 }
 
-#[no_mangle]
-pub extern "C" fn out_ptr() -> *const u8 { unsafe { (*core::ptr::addr_of!(OUT)).as_ptr() } }   // 広げた結果の場所
+#[unsafe(no_mangle)]
+pub extern "C" fn out_ptr() -> *const u8 { unsafe { (*(&raw const OUT)).as_ptr() } }   // 広げた結果の場所
 
 // CRC-32 (gzip・ZIP と同じ多項式 0xEDB88320)。表は初めの呼び出しで作る
 fn crc32(data: &[u8]) -> u32 {
     static mut TABLE: [u32; 256] = [0; 256];
-    let t = unsafe { &mut *core::ptr::addr_of_mut!(TABLE) };
+    let t = unsafe { &mut *(&raw mut TABLE) };
     if t[1] == 0 {
         for i in 0..256u32 {
             let mut c = i;

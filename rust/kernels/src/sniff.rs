@@ -118,22 +118,22 @@ fn format_of(b: &[u8], ext: &str, names: Option<&[&str]>, exts: u32, stage: i32)
         return k("zip");
     }
     // 前に余分なバイトのある PDF (先頭 1024 バイトの中に %PDF-) は、拡張子が pdf のときだけ PDF とする
-    if ext == "pdf" { if let Some(p) = clip(b, 0, 1024).windows(5).position(|w| w == b"%PDF-") { if p > 0 { return pdf(b, p); } } }
+    if ext == "pdf" && let Some(p) = clip(b, 0, 1024).windows(5).position(|w| w == b"%PDF-") && p > 0 { return pdf(b, p); }
     String::new()
 }
 /// ext・names は UTF-8 (names の長さが -1 なら目次なし)
-#[no_mangle]
-pub unsafe extern "C" fn sniff_format(p: *const u8, n: usize, ep: *const u8, en: usize, np: *const u8, nn: i32, exts: u32, stage: i32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sniff_format(p: *const u8, n: usize, ep: *const u8, en: usize, np: *const u8, nn: i32, exts: u32, stage: i32) { unsafe {
     let ext = String::from_utf8_lossy(bytes(ep, en));
     let all = if nn >= 0 { String::from_utf8_lossy(bytes(np, nn as usize)) } else { "".into() };
     let v: Vec<&str> = all.split('\0').collect();
     set_result(format_of(bytes(p, n), &ext, if nn >= 0 { Some(&v) } else { None }, exts, stage).into_bytes());
-}
+}}
 
 const HEIC: [&[u8; 4]; 13] = [b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"hevm", b"hevs", b"mif1", b"msf1", b"mif2", b"avci", b"avcs"];
 /// 0 = 対象外、1 JPEG XL・2 HEIC・3 AVIF・4 TIFF・5 JPEG XR・6 JPEG 2000 (native-img.ts の NATIVE_FMTS の順 + 1)
-#[no_mangle]
-pub unsafe extern "C" fn sniff_native(p: *const u8, n: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sniff_native(p: *const u8, n: usize) -> i32 { unsafe {
     let b = bytes(p, n);
     if n < 4 { return 0; }
     if has(b, 0, &[0xFF, 0x0A]) { return 1; }
@@ -152,10 +152,10 @@ pub unsafe extern "C" fn sniff_native(p: *const u8, n: usize) -> i32 {
         if v.iter().any(|x| HEIC.iter().any(|h| *x == &h[..])) { return 2; }
     }
     0
-}
+}}
 /// 0 = 分からない、1 png・2 jpeg・3 gif・4 bmp・5 webp・6 tiff・7 emf・8 wmf・9 svg
-#[no_mangle]
-pub unsafe extern "C" fn sniff_image(p: *const u8, n: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sniff_image(p: *const u8, n: usize) -> i32 { unsafe {
     let b = bytes(p, n);
     if n < 8 { return 0; }
     if has(b, 0, b"\x89PNG") { return 1; }
@@ -169,4 +169,4 @@ pub unsafe extern "C" fn sniff_image(p: *const u8, n: usize) -> i32 {
     let h: Vec<char> = String::from_utf8_lossy(clip(b, 0, 512)).chars().collect();
     if h.windows(5).any(|w| w[0] == '<' && w[1].eq_ignore_ascii_case(&'s') && w[2].eq_ignore_ascii_case(&'v') && w[3].eq_ignore_ascii_case(&'g') && (w[4] == '>' || js_ws(w[4]))) { return 9; }
     0
-}
+}}

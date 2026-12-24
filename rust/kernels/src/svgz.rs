@@ -96,23 +96,23 @@ fn skim<T: Src>(s: &T, min: usize, out: &mut Vec<i32>) -> usize {   // 属性 �
 
 /// svg_skim: p から n (utf16 なら単位の数、でなければバイト)。min は値の字数の下限 (SVG_SKIM_VALUE_CHARS)。
 /// 返り値は空にする値の数。OUT_I32 = 値ごとに [頭, 終わり, 1 なら「data:,」に・0 なら空に] (JS の文字列の UTF-16 の位置)
-#[no_mangle]
-pub unsafe extern "C" fn svg_skim(p: *const u8, n: usize, utf16: u32, min: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn svg_skim(p: *const u8, n: usize, utf16: u32, min: usize) -> i32 { unsafe {
     let mut out: Vec<i32> = Vec::new();
-    let c = if utf16 != 0 { skim(&U16(core::slice::from_raw_parts(p as *const u16, n)), min, &mut out) } else { skim(&U8(bytes(p, n)), min, &mut out) };
+    let c = if utf16 != 0 { skim(&U16(core::slice::from_raw_parts(p.cast::<u16>(), n)), min, &mut out) } else { skim(&U8(bytes(p, n)), min, &mut out) };
     OUT_I32 = out;
     c as i32
-}
+}}
 
 /// looksSvg: 先頭のバイト (JS が 64 KB までにして渡す) が SVG の文書らしいか (1・0)
-#[no_mangle]
-pub unsafe extern "C" fn svg_looks(p: *const u8, n: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn svg_looks(p: *const u8, n: usize) -> i32 { unsafe {
     let b = bytes(p, n);
     let label: &str = if b.len() >= 2 && b[0] == 0xFF && b[1] == 0xFE { "utf-16le" } else if b.len() >= 2 && b[0] == 0xFE && b[1] == 0xFF { "utf-16be" } else { "utf-8" };
     let l: Vec<u16> = label.encode_utf16().collect();
     let t = match td(b, &l, false) { Some(t) => t, None => return 0 };
     looks(&t) as i32
-}
+}}
 fn looks(t: &[u16]) -> bool {   // 文字列のどこかに <svg 要素の始まり (<svg の次が空白・>・: など) があるか (大文字小文字は問わない)
     let at = |i: usize| -> u16 { t.get(i).copied().unwrap_or(0xFFFF) };
     let lc = |c: u16| -> u16 { if (0x41..=0x5A).contains(&c) { c + 0x20 } else { c } };

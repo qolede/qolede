@@ -178,8 +178,8 @@ fn assign_leftovers(d: &In, lays: &mut [Page]) {
 }
 
 /// createPageLayouts。v は図形ごとに 9 つ (上の説明)、n は図形の数
-#[no_mangle]
-pub unsafe extern "C" fn jww_pages(v: *const f64, n: usize, paper_w: f64, paper_h: f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jww_pages(v: *const f64, n: usize, paper_w: f64, paper_h: f64) { unsafe {
     let s = if n == 0 { &[][..] } else { std::slice::from_raw_parts(v, n * 9) };
     let d = In { v: s, n };
     let (mut min_x, mut max_x, mut min_y, mut max_y) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
@@ -208,4 +208,4 @@ pub unsafe extern "C" fn jww_pages(v: *const f64, n: usize, paper_w: f64, paper_
         out.extend(l.ents.iter().map(|&x| x as f64));
     }
     crate::OUT_F64 = out;
-}
+}}

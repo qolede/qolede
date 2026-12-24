@@ -19,32 +19,32 @@ static mut INP: Vec<u8> = Vec::new();       // JS が文字の切れ端を置く
 static mut OUT: [f64; 32] = [0.0; 32];      // 数の結果 (grid_out で読む)
 static mut K: usize = 0;                    // 読んだ値の数
 
-fn z() -> &'static mut Vec<f32> { unsafe { &mut *std::ptr::addr_of_mut!(Z) } }   // 格子の高さの置き場 (Z) を返す
-fn inp() -> &'static mut Vec<u8> { unsafe { &mut *std::ptr::addr_of_mut!(INP) } }   // 読み込み中の入力の置き場 (INP) を返す
-fn out() -> &'static mut [f64; 32] { unsafe { &mut *std::ptr::addr_of_mut!(OUT) } }   // JS へ返す数の置き場 (OUT、32 個) を返す
+fn z() -> &'static mut Vec<f32> { unsafe { &mut *(&raw mut Z) } }   // 格子の高さの置き場 (Z) を返す
+fn inp() -> &'static mut Vec<u8> { unsafe { &mut *(&raw mut INP) } }   // 読み込み中の入力の置き場 (INP) を返す
+fn out() -> &'static mut [f64; 32] { unsafe { &mut *(&raw mut OUT) } }   // JS へ返す数の置き場 (OUT、32 個) を返す
 
 /// n 升の格子を値なし (NaN) で用意する
-#[no_mangle]
-pub unsafe extern "C" fn grid_z_new(n: usize) -> *mut f32 { *z() = vec![f32::NAN; n]; K = 0; z().as_mut_ptr() }
-#[no_mangle]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn grid_z_new(n: usize) -> *mut f32 { unsafe { *z() = vec![f32::NAN; n]; K = 0; z().as_mut_ptr() }}
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn grid_z_ptr() -> *mut f32 { z().as_mut_ptr() }   // 高さの置き場の先頭の位置
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn grid_z_len() -> usize { z().len() }   // 高さの置き場の個数
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn grid_z_free() { *z() = Vec::new(); *inp() = Vec::new(); }
 /// len バイトの受け皿 (JS が切れ端を書く)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn grid_in(len: usize) -> *mut u8 { let v = inp(); if v.len() < len { v.resize(len, 0); } v.as_mut_ptr() }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn grid_out(i: usize) -> f64 { out()[i.min(31)] }   // JS へ返す数の i 番目 (31 を超えたら最後)
 
 /// 値の範囲と数 (TS の stats と同じ。32 ビットに収まらず無限大になった値は値なしにする)。OUT[0..3] = zmin, zmax, valid
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn grid_stats() {
     let (mut lo, mut hi, mut n) = (f64::INFINITY, f64::NEG_INFINITY, 0usize);
     for v in z().iter_mut() {
         if v.is_infinite() { *v = f32::NAN; continue; }
-        if *v == *v { n += 1; let d = *v as f64; if d < lo { lo = d; } if d > hi { hi = d; } }
+        if !v.is_nan() { n += 1; let d = *v as f64; if d < lo { lo = d; } if d > hi { hi = d; } }
     }
     let o = out();
     if n > 0 { o[0] = lo; o[1] = hi; o[2] = n as f64; } else { o[0] = f64::NAN; o[1] = f64::NAN; o[2] = 0.0; }
@@ -150,7 +150,7 @@ fn asc_feed(s: &[u8], nod: f32) {
 // -------------------------------------------------------------------------------------------------
 struct Tup { start_k: f64, n_cell: f64, n1: f64, n2: f64, inner_x: bool, s1p: bool, s2p: bool, nx: f64, cs: Vec<u8>, ts: Vec<u32>, extra: usize, labels: Vec<(Vec<u8>, usize, bool)> }   // labels: 種別の字・数・値なしの種別か
 static mut TUP: Option<Tup> = None;
-fn tup() -> &'static mut Tup { unsafe { (*std::ptr::addr_of_mut!(TUP)).as_mut().unwrap() } }   // 読み込んだ格子の組 (Tup) を返す
+fn tup() -> &'static mut Tup { unsafe { (*(&raw mut TUP)).as_mut().unwrap() } }   // 読み込んだ格子の組 (Tup) を返す
 
 /// 並べ方などを決める。cs・ts は UTF-8 の字。数は TS と同じく f64 で計算する
 #[allow(clippy::too_many_arguments)]
@@ -181,7 +181,7 @@ fn nodata_label(l: &[u8]) -> bool {
     find(&low, b"nodata").is_some() || find(&low, b"missing").is_some()
 }
 /// 組を読む
-unsafe fn tuples_feed(s: &[u8]) {
+unsafe fn tuples_feed(s: &[u8]) { unsafe {
     let len = s.len();
     let t = tup();
     let zz = z();
@@ -233,13 +233,13 @@ unsafe fn tuples_feed(s: &[u8]) {
         let at = j * t.nx + i;
         if at >= 0.0 && at < t.n_cell && at == at.floor() { zz[at as usize] = v as f32; }
     }
-}
+}}
 /// 種別の字は grid_label_ptr・grid_label_len、数は grid_label_count (種別の数は grid_parse の OUT)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn grid_label_ptr(i: usize) -> *const u8 { tup().labels[i].0.as_ptr() }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn grid_label_len(i: usize) -> usize { tup().labels[i].0.len() }   // 種別 i の字の長さ
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn grid_label_count(i: usize) -> f64 { tup().labels[i].1 as f64 }   // 種別 i の数
 
 // -------------------------------------------------------------------------------------------------
@@ -249,13 +249,13 @@ pub unsafe extern "C" fn grid_label_count(i: usize) -> f64 { tup().labels[i].1 a
 // -------------------------------------------------------------------------------------------------
 static mut STRS: Vec<Vec<u8>> = Vec::new();   // 結果の字 (JPGIS: 0 srsName・1 並べ方・2 種類・3 メッシュ番号。ASCII グリッド: 見出しの名前)
 static mut HEADV: Vec<f64> = Vec::new();      // ASCII グリッドの見出しの値
-fn strs() -> &'static mut Vec<Vec<u8>> { unsafe { &mut *std::ptr::addr_of_mut!(STRS) } }   // JS へ渡す文字の置き場 (STRS) を返す
-#[no_mangle]
+fn strs() -> &'static mut Vec<Vec<u8>> { unsafe { &mut *(&raw mut STRS) } }   // JS へ渡す文字の置き場 (STRS) を返す
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn grid_str_ptr(i: usize) -> *const u8 { strs()[i].as_ptr() }   // 文字 i の先頭の位置
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn grid_str_len(i: usize) -> usize { strs()[i].len() }   // 文字 i の長さ
-#[no_mangle]
-pub unsafe extern "C" fn grid_head_val(i: usize) -> f64 { (&*std::ptr::addr_of!(HEADV))[i] }   // 見出しの値 i
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn grid_head_val(i: usize) -> f64 { unsafe { (&*(&raw const HEADV))[i] }}   // 見出しの値 i
 
 fn is_wdm(c: u8) -> bool { c.is_ascii_alphanumeric() || c == b'_' || c == b'.' || c == b'-' }   // [\w.-]
 /// i バイト目が JS の空白なら、その字の終わり
@@ -275,7 +275,7 @@ fn tag_at<T>(s: &[u8], i: usize, names: &[&[u8]], follow: &dyn Fn(usize) -> Opti
     while j < s.len() && is_wdm(s[j]) { j += 1; }
     let st = if j > i && j < s.len() && s[j] == b':' { j + 1 } else { i };
     for (k, n) in names.iter().enumerate() {
-        if s.len() >= st + n.len() && &s[st..st + n.len()] == *n { if let Some(r) = follow(st + n.len()) { return Some((k, r)); } }
+        if s.len() >= st + n.len() && &s[st..st + n.len()] == *n && let Some(r) = follow(st + n.len()) { return Some((k, r)); }
     }
     None
 }
@@ -305,7 +305,7 @@ fn inner(s: &[u8], name: &[u8], from: usize) -> Option<In> {
     let close = |e: usize| -> Option<usize> { let k = skip_ws(s, e); if k < s.len() && s[k] == b'>' { Some(k + 1) } else { None } };
     let mut i = gt + 1;
     while let Some(lt) = find_from(s, b'<', i) {
-        if lt + 1 < s.len() && s[lt + 1] == b'/' { if let Some((_, end)) = tag_at(s, lt + 2, &[name], &close) { return Some(In { a0: at0, a1: at1, b0: gt + 1, b1: lt, end }); } }
+        if lt + 1 < s.len() && s[lt + 1] == b'/' && let Some((_, end)) = tag_at(s, lt + 2, &[name], &close) { return Some(In { a0: at0, a1: at1, b0: gt + 1, b1: lt, end }); }
         i = lt + 1;
     }
     None
@@ -391,9 +391,8 @@ fn srs_any(s: &[u8]) -> Vec<u8> {
         let k = skip_ws(s, p + 7);
         if k < s.len() && s[k] == b'=' {
             let k = skip_ws(s, k + 1);
-            if k < s.len() && (s[k] == b'"' || s[k] == b'\'') {
-                if let Some(q) = s[k + 1..].iter().position(|&c| c == b'"' || c == b'\'') { if q > 0 { return s[k + 1..k + 1 + q].to_vec(); } }
-            }
+            if k < s.len() && (s[k] == b'"' || s[k] == b'\'')
+                && let Some(q) = s[k + 1..].iter().position(|&c| c == b'"' || c == b'\'') && q > 0 { return s[k + 1..k + 1 + q].to_vec(); }
         }
         i = p + 1;
     }
@@ -419,7 +418,7 @@ fn set_stats() -> [f64; 3] { unsafe { grid_stats(); } let o = out(); [o[0], o[1]
 /// JPGIS (GML) の格子。戻り値 0 = 読めた、ほかは TS の FormatError の種類 (grid-read.ts の JPGIS_ERR)。
 /// OUT: 0 nx・1 ny・2 RectifiedGrid か・3 覆いの数・4 始まりの番号 startK・5,6 startPoint・7 列ごと (y が内側) か・8,9 原点の 1・2 番目の数・
 /// 10..16 aff (a b c d e f)・16 値の数・17 余り・18 zmin・19 zmax・20 値のある升・21 種類があるか・22 メッシュ番号があるか・23 種別の数
-unsafe fn jpgis(s: &[u8], max_cells: f64) -> i32 {
+unsafe fn jpgis(s: &[u8], max_cells: f64) -> i32 { unsafe {
     let o = out();
     *strs() = vec![Vec::new(), Vec::new(), Vec::new(), Vec::new()];
     let Some((ga, gk, _)) = find_tag(s, 0, &[b"Grid", b"RectifiedGrid"], &|e| ws_or_gt(s, e)) else { return 1 };
@@ -467,7 +466,7 @@ unsafe fn jpgis(s: &[u8], max_cells: f64) -> i32 {
         let rb = &s[rg.b0..rg.b1];
         let Some(og) = inner(rb, b"origin", 0) else { return 7 };
         let ob = &rb[og.b0..og.b1];
-        if srs.is_empty() { if let Some(pt) = inner(ob, b"Point", 0) { srs = attr_of(&ob[pt.a0..pt.a1], b"srsName").to_vec(); } }
+        if srs.is_empty() && let Some(pt) = inner(ob, b"Point", 0) { srs = attr_of(&ob[pt.a0..pt.a1], b"srsName").to_vec(); }
         p0 = nums_plain(ob);
         let mut at = 0;
         while let Some(v) = inner(rb, b"offsetVector", at) {
@@ -523,7 +522,7 @@ unsafe fn jpgis(s: &[u8], max_cells: f64) -> i32 {
     o[21] = ty.is_some() as i32 as f64; o[22] = me.is_some() as i32 as f64; o[23] = t.labels.len() as f64;
     strs()[2] = ty.unwrap_or_default(); strs()[3] = me.unwrap_or_default();
     0
-}
+}}
 
 /// ESRI ASCII グリッドの見出しの 1 行 (前後の空白を除いたもの): /^([A-Za-z_]+)\s+([-+0-9.eE]+|[-+]?(?:nan|inf(?:inity)?))$/i
 fn asc_head_line(l: &[u8]) -> Option<(&[u8], f64)> {
@@ -544,7 +543,7 @@ fn asc_head_line(l: &[u8]) -> Option<(&[u8], f64)> {
 }
 /// ESRI ASCII グリッド。戻り値 0 = 読めた、1 = 見出しを読めない、2 = 格子の大きさ (OUT 0・1)、3 = 左下の座標を読めない。
 /// OUT: 0 nx・1 ny・2 dx・3 dy・4 x0・5 y0・6 値の数・7 zmin・8 zmax・9 値のある升・10 見出しの数 (名前は grid_str、値は grid_head_val)
-unsafe fn asc(s: &[u8], max_cells: f64) -> i32 {
+unsafe fn asc(s: &[u8], max_cells: f64) -> i32 { unsafe {
     let (mut keys, mut vals): (Vec<Vec<u8>>, Vec<f64>) = (Vec::new(), Vec::new());
     let mut p = 0;
     loop {
@@ -559,7 +558,7 @@ unsafe fn asc(s: &[u8], max_cells: f64) -> i32 {
     let get = |n: &[u8]| keys.iter().position(|x| x == n).map(|i| vals[i]);
     let nan = f64::NAN;
     let (nx, ny, cs) = (get(b"ncols").unwrap_or(nan), get(b"nrows").unwrap_or(nan), get(b"cellsize").unwrap_or(nan));
-    let or_cs = |v: Option<f64>| match v { Some(v) if v != 0.0 && v == v => v, _ => cs };   // head.dx || cs
+    let or_cs = |v: Option<f64>| match v { Some(v) if v != 0.0 && !v.is_nan() => v, _ => cs };   // head.dx || cs
     let (dx, dy) = (or_cs(get(b"dx")), or_cs(get(b"dy")));
     let o = out();
     o[0] = nx; o[1] = ny; o[10] = keys.len() as f64;
@@ -579,17 +578,17 @@ unsafe fn asc(s: &[u8], max_cells: f64) -> i32 {
     let o = out();
     o[0] = nx; o[1] = ny; o[2] = dx; o[3] = dy; o[4] = x0; o[5] = y0; o[6] = K as f64; o[7] = st[0]; o[8] = st[1]; o[9] = st[2]; o[10] = keys.len() as f64;
     0
-}
+}}
 /// 受け皿の len バイト (UTF-8) を読む。kind 0 = JPGIS、1 = ESRI ASCII グリッド。頭の BOM を boms 個まで除く (TextDecoder と TS の parse の分)。
 /// max_cells は升の数の上限 (limits.ts の GRID_CELLS)。値は grid_z_ptr (row 0 が北)
-#[no_mangle]
-pub unsafe extern "C" fn grid_parse(len: usize, kind: i32, boms: i32, max_cells: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn grid_parse(len: usize, kind: i32, boms: i32, max_cells: f64) -> i32 { unsafe {
     let mut s: &[u8] = &inp()[..len];
     for _ in 0..boms { if s.starts_with(&[0xEF, 0xBB, 0xBF]) { s = &s[3..]; } }
     if kind == 0 { jpgis(s, max_cells) } else { asc(s, max_cells) }
-}
+}}
 /// 受け皿の len バイトが正しい UTF-8 か (正しくなければ JS は TextDecoder で文字にしてから置き直す)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn grid_utf8(len: usize) -> i32 { std::str::from_utf8(&inp()[..len]).is_ok() as i32 }
 
 // -------------------------------------------------------------------------------------------------
@@ -597,14 +596,14 @@ pub unsafe extern "C" fn grid_utf8(len: usize) -> i32 { std::str::from_utf8(&inp
 // -------------------------------------------------------------------------------------------------
 struct Xyz { buf: Vec<u8>, pos: usize, xs: Vec<f64>, ys: Vec<f64>, zs: Vec<f32>, lines: f64, skipped: f64, idcol: i32, limit: usize, first: bool, kept: usize }
 static mut XYZ: Option<Xyz> = None;
-fn xyz() -> &'static mut Xyz { unsafe { (*std::ptr::addr_of_mut!(XYZ)).as_mut().unwrap() } }   // 読み込み中の XYZ の状態 (Xyz) を返す
+fn xyz() -> &'static mut Xyz { unsafe { (*(&raw mut XYZ)).as_mut().unwrap() } }   // 読み込み中の XYZ の状態 (Xyz) を返す
 
-#[no_mangle]
-pub unsafe extern "C" fn grid_xyz_begin(limit: usize) {   // XYZ の読み取りを始める (limit は読む点数の上限)
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn grid_xyz_begin(limit: usize) { unsafe {   // XYZ の読み取りを始める (limit は読む点数の上限)
     XYZ = Some(Xyz { buf: Vec::new(), pos: 0, xs: Vec::new(), ys: Vec::new(), zs: Vec::new(), lines: 0.0, skipped: 0.0, idcol: -1, limit, first: true, kept: 0 });
-}
+}}
 /// 受け皿の len バイトを溜めた文字の後ろに足す。skip_bom: 最初の塊の頭の BOM (EF BB BF) を除くか (TextDecoder と同じ)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn grid_xyz_feed(len: usize, skip_bom: i32) {
     let x = xyz();
     if x.pos > 0 { x.buf.drain(..x.pos); x.pos = 0; }
@@ -705,7 +704,7 @@ fn xyz_line(x: &mut Xyz, l: &[u8]) {
     }
 }
 /// 溜めた文字の行を読む。last: 最後の塊 (改行の無い最後の行も読む)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn grid_xyz_scan(last: i32) {
     let x = xyz();
     let buf = std::mem::take(&mut x.buf);
@@ -720,7 +719,7 @@ pub unsafe extern "C" fn grid_xyz_scan(last: i32) {
     x.buf = buf;
     x.pos = pos;
 }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn grid_xyz_idcol() -> i32 { xyz().idcol }
 /// 【追加 0.9702】JPGIS の格子か: /<(?:[\w.-]+:)?(?:GridCoverage|RectifiedGridCoverage|gridDomain|RectifiedGrid)[\s>]/
 fn sniff_jpgis(s: &[u8]) -> bool { find_tag(s, 0, &[b"GridCoverage", b"RectifiedGridCoverage", b"gridDomain", b"RectifiedGrid"], &|e| ws_or_gt(s, e)).is_some() }
@@ -738,7 +737,7 @@ fn sniff_asc(s: &[u8]) -> bool {
 }
 /// ファイルの頭 (受け皿の len バイト) を見る。mode 2・3 は上の 2 つ。mode 0: X・Y・Z の並びが等間隔の格子に乗っているか (TS の looksGridXyz)。
 /// mode 1: 頭の点が X・Y の両方の向きに並んでいるか (xyzTwoAxes)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn grid_xyz_sniff(len: usize, mode: i32) -> i32 {
     let s = &inp()[..len];
     if mode == 2 { return sniff_jpgis(s) as i32; }
@@ -770,7 +769,7 @@ pub unsafe extern "C" fn grid_xyz_sniff(len: usize, mode: i32) -> i32 {
         let (ax, ay) = (dx.abs() < 1e-9, dy.abs() < 1e-9);
         if ax == ay { continue; }
         let d = if ax { dy.abs() } else { dx.abs() };
-        let k = (ax, if d == d && d.is_finite() { prec6(d).to_bits() } else { d.to_bits() });
+        let k = (ax, if !d.is_nan() && d.is_finite() { prec6(d).to_bits() } else { d.to_bits() });
         match steps.iter_mut().find(|e| e.0 == k.0 && e.1 == k.1) { Some(e) => e.2 += 1, None => steps.push((k.0, k.1, 1)) }
         same += 1;
     }
@@ -778,7 +777,7 @@ pub unsafe extern "C" fn grid_xyz_sniff(len: usize, mode: i32) -> i32 {
     (n > 0 && same as f64 >= n as f64 * 0.8 && top as f64 >= same as f64 * 0.8) as i32
 }
 /// 0 = 点の数、1 = 行の数、2 = 飛ばした行の数
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn grid_xyz_count(i: i32) -> f64 { let x = xyz(); match i { 0 => x.xs.len().max(x.kept) as f64, 1 => x.lines, _ => x.skipped } }
 
 // ---- Number(d.toPrecision(6)) を正確に (小さな多倍長の整数で比べる。浮動小数の書き出しは部品を 27 KB 大きくするので使わない) ----
@@ -789,7 +788,7 @@ impl Big {
     fn shl(&mut self, n: u32) {   // n ビット左へずらす
         let (w, b) = ((n / 32) as usize, n % 32);
         if b > 0 { let mut c = 0u32; for x in self.0.iter_mut() { let t = (*x << b) | c; c = *x >> (32 - b); *x = t; } if c > 0 { self.0.push(c); } }
-        if w > 0 { self.0.splice(0..0, std::iter::repeat(0).take(w)); }
+        if w > 0 { self.0.splice(0..0, std::iter::repeat_n(0, w)); }
     }
     fn mul_pow10(&mut self, e: u32) { for _ in 0..e / 9 { self.mul_small(1_000_000_000); } let mut r = 1u32; for _ in 0..e % 9 { r *= 10; } self.mul_small(r); }   // 10 の e 乗をかける
     fn cmp(&self, o: &Big) -> std::cmp::Ordering {   // 大きさを比べる
@@ -842,7 +841,7 @@ fn step(a: &[f64]) -> [f64; 3] {
     [u[0], u[n - 1], best]
 }
 /// 升の幅を決める。OUT[0..6] = X の lo・hi・d、Y の lo・hi・d (swap なら X と Y を入れ替えた後)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn grid_xyz_steps(swap: i32) {
     let x = xyz();
     let (xa, ya) = if swap != 0 { (&x.ys, &x.xs) } else { (&x.xs, &x.ys) };
@@ -853,7 +852,7 @@ pub unsafe extern "C" fn grid_xyz_steps(swap: i32) {
 /// Math.round
 fn js_round(v: f64) -> f64 { let f = v.floor(); if v - f >= 0.5 { f + 1.0 } else { f } }
 /// 格子にする。OUT[0..3] = 乗らない点・同じ升の点・値なしの印の点。値は grid_z_ptr
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn grid_xyz_fill(nx: usize, ny: usize, swap: i32, sxlo: f64, sxd: f64, syhi: f64, syd: f64) -> *mut f32 {
     let x = xyz();
     *z() = vec![f32::NAN; nx * ny];
@@ -868,7 +867,7 @@ pub unsafe extern "C" fn grid_xyz_fill(nx: usize, ny: usize, swap: i32, sxlo: f6
         let at = j * nx as f64 + i;
         if !(at >= 0.0 && at < zz.len() as f64 && at == at.floor()) { dup += 1; continue; }   // 届かない位置 (TS は書けずに、同じ升と数えた)
         let at = at as usize;
-        if zz[at] == zz[at] { dup += 1; }
+        if !zz[at].is_nan() { dup += 1; }
         let v = x.zs[k];
         if v == XYZ_NODATA || v < -1e38 { nod += 1; zz[at] = f32::NAN; continue; }
         zz[at] = v;
@@ -897,7 +896,7 @@ fn ramp(mut t: f64) -> [f64; 3] {   // 0〜1 の値 t を色の段 (STOPS) の�
     [l[1], l[2], l[3]]
 }
 /// 色の帯の t (0〜1) の色。OUT[0..3] = 赤・緑・青 (丸める前。凡例の帯に使う)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn grid_ramp(t: f64) { let c = ramp(t); out()[..3].copy_from_slice(&c); }
 /// Uint8ClampedArray に入れるときの丸め (ToUint8Clamp: ちょうど半分は偶数へ)
 fn clamp8(x: f64) -> u8 {
@@ -908,16 +907,16 @@ fn clamp8(x: f64) -> u8 {
     if f + 0.5 < x { fi + 1 } else if x < f + 0.5 { fi } else { fi + (fi & 1) }
 }
 /// Math.max(0, k) (k が NaN なら NaN)
-fn js_max0(k: f64) -> f64 { if k != k { k } else if k > 0.0 { k } else { 0.0 } }
+fn js_max0(k: f64) -> f64 { if k.is_nan() { k } else if k > 0.0 { k } else { 0.0 } }
 
 static mut RGBA: Vec<u8> = Vec::new();   // 段彩の画像の置き場 (同じ格子を描き直すとき器を使い回す)
 /// 段彩の画像 (RGBA、w × h) の先頭の位置を返す
-#[no_mangle]
-pub unsafe extern "C" fn grid_shade(zp: *const f32, nx: usize, ny: usize, lo: f64, hi: f64, shade: i32, contour: f64, s: usize, mx: f64, my: f64) -> *const u8 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn grid_shade(zp: *const f32, nx: usize, ny: usize, lo: f64, hi: f64, shade: i32, contour: f64, s: usize, mx: f64, my: f64) -> *const u8 { unsafe {
     let zz = std::slice::from_raw_parts(zp, nx * ny);
     let w = nx.div_ceil(s);
     let h = ny.div_ceil(s);
-    let rgba = &mut *std::ptr::addr_of_mut!(RGBA);
+    let rgba = &mut *(&raw mut RGBA);
     rgba.clear();
     rgba.resize(w * h * 4, 0);
     // 間引いた格子 (s 個に 1 つ) の行を 3 本 (上・今・下) と、等高線の段 (値 ÷ 間隔の切り捨て) を今と下の 2 本だけ持って進む
@@ -933,7 +932,7 @@ pub unsafe extern "C" fn grid_shade(zp: *const f32, nx: usize, ny: usize, lo: f6
     up.copy_from_slice(&cur);
     if ct { band_of(&cur, &mut bc); band_of(&dn, &mut bd); }
     let span0 = hi - lo;
-    let span = if span0 == 0.0 || span0 != span0 { 1.0 } else { span0 };
+    let span = if span0 == 0.0 || span0.is_nan() { 1.0 } else { span0 };
     let ex = 2.0 * mx * s as f64;
     let ey = 2.0 * my * s as f64;
     let r2 = std::f64::consts::FRAC_1_SQRT_2;
@@ -943,14 +942,14 @@ pub unsafe extern "C" fn grid_shade(zp: *const f32, nx: usize, ny: usize, lo: f6
         for u in 0..w {
             let c = cur[u];
             let p = (v * w + u) * 4;
-            if c != c { continue; }
+            if c.is_nan() { continue; }
             let [mut r, mut gg, mut b] = ramp((c - lo) / span);
             if shade != 0 {
                 let mut zl = cur[u.saturating_sub(1)];
                 let mut zr = cur[(w - 1).min(u + 1)];
                 let mut zu = up[u];
                 let mut zd = dn[u];
-                if zl != zl { zl = c; } if zr != zr { zr = c; } if zu != zu { zu = c; } if zd != zd { zd = c; }
+                if zl.is_nan() { zl = c; } if zr.is_nan() { zr = c; } if zu.is_nan() { zu = c; } if zd.is_nan() { zd = c; }
                 let nxv = -(zr - zl) / ex;
                 let nyv = (zd - zu) / ey;
                 let k = (nxv * lx + nyv * ly + lz) / (nxv * nxv + nyv * nyv + 1.0).sqrt();
@@ -959,8 +958,8 @@ pub unsafe extern "C" fn grid_shade(zp: *const f32, nx: usize, ny: usize, lo: f6
             }
             if ct {
                 let band = bc[u];
-                let right = u + 1 < w && cur[u + 1] == cur[u + 1] && bc[u + 1] != band;
-                let down = !last_row && dn[u] == dn[u] && bd[u] != band;
+                let right = u + 1 < w && !(cur[u + 1]).is_nan() && bc[u + 1] != band;
+                let down = !last_row && !dn[u].is_nan() && bd[u] != band;
                 if right || down { r *= 0.45; gg *= 0.4; b *= 0.35; }
             }
             rgba[p] = clamp8(r); rgba[p + 1] = clamp8(gg); rgba[p + 2] = clamp8(b); rgba[p + 3] = 255;
@@ -974,18 +973,18 @@ pub unsafe extern "C" fn grid_shade(zp: *const f32, nx: usize, ny: usize, lo: f6
         }
     }
     rgba.as_ptr()
-}
+}}
 
 static mut MPOS: Vec<f32> = Vec::new();
 static mut MIDX: Vec<u32> = Vec::new();
 /// 3D の網。頂点 (東 m, 北へ m, 高さ - zb) は grid_mesh_pos、三角形は grid_mesh_idx (数は戻り値 × 3)
-#[no_mangle]
-pub unsafe extern "C" fn grid_mesh(zp: *const f32, nx: usize, ny: usize, s: usize, mx: f64, my: f64, zb: f64) -> usize {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn grid_mesh(zp: *const f32, nx: usize, ny: usize, s: usize, mx: f64, my: f64, zb: f64) -> usize { unsafe {
     let zz = std::slice::from_raw_parts(zp, nx * ny);
     let w = nx.div_ceil(s);
     let h = ny.div_ceil(s);
     let val = |u: usize, v: usize| -> f64 { zz[(ny - 1).min(v * s) * nx + (nx - 1).min(u * s)] as f64 };
-    let pos = &mut *std::ptr::addr_of_mut!(MPOS);   // 器は使い回す
+    let pos = &mut *(&raw mut MPOS);   // 器は使い回す
     pos.clear();
     pos.resize(w * h * 3, 0.0);
     for v in 0..h { for u in 0..w {
@@ -993,10 +992,10 @@ pub unsafe extern "C" fn grid_mesh(zp: *const f32, nx: usize, ny: usize, s: usiz
         let c = val(u, v);
         pos[p] = (((u * s) as f64 + 0.5) * mx) as f32;
         pos[p + 1] = (((v * s) as f64 + 0.5) * my) as f32;
-        pos[p + 2] = if c == c { (c - zb) as f32 } else { 0.0 };
+        pos[p + 2] = if !c.is_nan() { (c - zb) as f32 } else { 0.0 };
     } }
-    let ok = |u: usize, v: usize| { let c = val(u, v); c == c };
-    let idx = &mut *std::ptr::addr_of_mut!(MIDX);
+    let ok = |u: usize, v: usize| { let c = val(u, v); !c.is_nan() };
+    let idx = &mut *(&raw mut MIDX);
     idx.clear();
     idx.reserve(w.saturating_sub(1) * h.saturating_sub(1) * 6);
     for v in 0..h.saturating_sub(1) { for u in 0..w.saturating_sub(1) {
@@ -1008,10 +1007,10 @@ pub unsafe extern "C" fn grid_mesh(zp: *const f32, nx: usize, ny: usize, s: usiz
         if ob && od && oc { idx.extend_from_slice(&[b, d, c]); }
     } }
     idx.len() / 3
-}
-#[no_mangle]
-pub unsafe extern "C" fn grid_mesh_pos() -> *const f32 { (*std::ptr::addr_of!(MPOS)).as_ptr() }   // 面の頂点の位置の先頭
-#[no_mangle]
-pub unsafe extern "C" fn grid_mesh_idx() -> *const u32 { (*std::ptr::addr_of!(MIDX)).as_ptr() }   // 面の頂点の番号の先頭
-#[no_mangle]
-pub unsafe extern "C" fn grid_mesh_free() { MPOS = Vec::new(); MIDX = Vec::new(); }   // 面の置き場を空にする
+}}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn grid_mesh_pos() -> *const f32 { unsafe { (*(&raw const MPOS)).as_ptr() }}   // 面の頂点の位置の先頭
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn grid_mesh_idx() -> *const u32 { unsafe { (*(&raw const MIDX)).as_ptr() }}   // 面の頂点の番号の先頭
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn grid_mesh_free() { unsafe { MPOS = Vec::new(); MIDX = Vec::new(); }}   // 面の置き場を空にする

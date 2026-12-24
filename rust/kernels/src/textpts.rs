@@ -55,7 +55,7 @@ pub(crate) fn fast_decimal(b: &[u8], st: usize, en: usize) -> f64 {   // 15 桁�
 /// JS の Number(文字) と同じ値。ここに来るのは数字・符号・小数点・e・(区切りがあるときは欄の中の) 空白だけの欄
 pub(crate) fn number_at(b: &[u8], st: usize, en: usize) -> f64 {
     let v = fast_decimal(b, st, en);
-    if v == v { return v; }
+    if !v.is_nan() { return v; }
     js_number(&b[st..en])
 }
 /// Number(s) (s は上のバイトだけ)。前後の空白は除く。空なら 0。Rust の正しく丸める読み (f64::from_str) は、JS が受け取る形
@@ -81,7 +81,7 @@ fn js_number(s: &[u8]) -> f64 {
         if i == e0 { return f64::NAN; }
     }
     if i != t.len() { return f64::NAN; }
-    match std::str::from_utf8(t).ok().and_then(|x| x.parse::<f64>().ok()) { Some(v) => v, None => f64::NAN }
+    std::str::from_utf8(t).ok().and_then(|x| x.parse::<f64>().ok()).unwrap_or(f64::NAN)
 }
 
 /// textFields と同じ。欄の数 (読めない行は 0)
@@ -218,17 +218,17 @@ impl Rows {
 /// k: 間引き (k 行に 1 行)。cs: 色に掛ける数。wide: 色が 16 ビットなら 1
 /// # Safety
 /// cols は 8 個の i32
-#[no_mangle]
-pub unsafe extern "C" fn tp_begin(nl: u32, delim: i32, cols: *const i32, skip: f64, k: f64, cs: f64, wide: u32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tp_begin(nl: u32, delim: i32, cols: *const i32, skip: f64, k: f64, cs: f64, wide: u32) { unsafe {
     let mut c = [0i32; 8];
     c.copy_from_slice(std::slice::from_raw_parts(cols, 8));
     ROWS = Some(Rows { nl: nl as u8, delim, cols: c, skip, line_no: 0.0, k, bad: 0.0, cs, wide: wide != 0, c16: 0.0, carry: Vec::new(), first: true, fs: [0; 64], fe: [0; 64], slow: Slow::default() });
-}
+}}
 /// 続きのバイトを受けて、そろった行を読む。last なら残りも 1 行として読む (改行の無い最後の行。途中で切れた UTF-8 の文字は捨て、空白だけなら読まない)
 /// # Safety
 /// b は n バイト
-#[no_mangle]
-pub unsafe extern "C" fn tp_feed(b: *const u8, n: usize, last: u32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tp_feed(b: *const u8, n: usize, last: u32) { unsafe {
     #[allow(static_mut_refs)]
     let Some(r) = ROWS.as_mut() else { return };
     let mut b = crate::bytes(b, n);
@@ -244,9 +244,9 @@ pub unsafe extern "C" fn tp_feed(b: *const u8, n: usize, last: u32) {
         c.truncate(c.len() - cut_tail(&c));
         if !trim(&c).is_empty() { r.line(&c); }
     }
-}
+}}
 /// 0 = 読んだ点の行の数 (間引く前)、1 = 数として読めず飛ばした行の数、2 = 色の最大
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn tp_state(i: u32) -> f64 {
     #[allow(static_mut_refs)]
     let Some(r) = (unsafe { ROWS.as_ref() }) else { return 0.0 };

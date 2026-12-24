@@ -6,7 +6,7 @@ use std::vec::Vec;
 use crate::{OUT_F64, OUT_I32};
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_atan2(y: f64, x: f64) -> f64;   // JS の Math.atan2 を呼ぶ (wasm の外の部品)
     fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
     fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
@@ -28,7 +28,7 @@ fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else {
 fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) } }   // JS の Math.max (NaN は NaN)
 
 /// 点 (px, py) と線分 a–b の離れ
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn seg_dist(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
     let (dx, dy) = (bx - ax, by - ay);
     let l2 = dx * dx + dy * dy;
@@ -37,7 +37,7 @@ pub extern "C" fn seg_dist(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64)
     hypot(px - ax - t * dx, py - ay - t * dy)
 }
 /// 角 a が a0 から sw (正は反時計回り) 回る範囲に入るか
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn in_sweep(a: f64, a0: f64, sw: f64, eps: f64) -> i32 {
     if sw.abs() >= TAU - eps { return 1; }
     let s = if sw >= 0.0 { a0 } else { a0 + sw };
@@ -110,8 +110,8 @@ fn dist(d: &[f64], i: usize, x: f64, y: f64) -> f64 {   // 点 (x, y) から図�
 }
 
 /// 2 つの形の交点 (試験・道具用)。OUT_F64 = x, y の並び。数を返す
-#[no_mangle]
-pub unsafe extern "C" fn pieces_isect2(a: *const f64, b: *const f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pieces_isect2(a: *const f64, b: *const f64) -> i32 { unsafe {
     let mut d = std::slice::from_raw_parts(a, STRIDE).to_vec();
     d.extend_from_slice(std::slice::from_raw_parts(b, STRIDE));
     let mut out = Vec::new();
@@ -119,13 +119,13 @@ pub unsafe extern "C" fn pieces_isect2(a: *const f64, b: *const f64) -> i32 {
     let c = (out.len() / 2) as i32;
     OUT_F64 = out;
     c
-}
+}}
 
 static mut PIECES: Vec<f64> = Vec::new();
 
 /// 形の並び (n 個) を部品に置き、外接矩形の格子の索引 (box_grid.rs の mode 1、升 1 つに 8・2048・64) を作る
-#[no_mangle]
-pub unsafe extern "C" fn pieces_grid(p: *const f64, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pieces_grid(p: *const f64, n: usize) { unsafe {
     let d: Vec<f64> = if n == 0 { Vec::new() } else { std::slice::from_raw_parts(p, n * STRIDE).to_vec() };
     let mut bb = vec![0f64; n * 4];
     for i in 0..n {
@@ -140,10 +140,10 @@ pub unsafe extern "C" fn pieces_grid(p: *const f64, n: usize) {
     }
     PIECES = d;
     crate::box_grid::build(bb, n, 8.0, 2048.0, 64.0, 1);
-}
+}}
 /// (x, y) から r までにある形 (近い順、同じ近さは索引を回った順)
-unsafe fn near(x: f64, y: f64, r: f64) -> Vec<(f64, i32)> {
-    let d = &*std::ptr::addr_of!(PIECES);
+unsafe fn near(x: f64, y: f64, r: f64) -> Vec<(f64, i32)> { unsafe {
+    let d = &*(&raw const PIECES);
     let mut found: Vec<(f64, i32)> = Vec::new();
     for i in crate::box_grid::query(x - r, y - r, x + r, y + r).unwrap_or_default() {
         let dd = dist(d, i as usize, x, y);
@@ -151,21 +151,21 @@ unsafe fn near(x: f64, y: f64, r: f64) -> Vec<(f64, i32)> {
     }
     found.sort_by(|a, b| (a.0 - b.0).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal));
     found
-}
+}}
 /// (x, y) から r までにある形の番号 (近い順、多くて max 個) を OUT_I32 に。数を返す
-#[no_mangle]
-pub unsafe extern "C" fn pieces_near(x: f64, y: f64, r: f64, max: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pieces_near(x: f64, y: f64, r: f64, max: f64) -> i32 { unsafe {
     let mut f = near(x, y, r);
     if max >= 0.0 && (f.len() as f64) > max { f.truncate(max as usize); }
     let out: Vec<i32> = f.into_iter().map(|a| a.1).collect();
     let c = out.len() as i32;
     OUT_I32 = out;
     c
-}
+}}
 /// (x, y) から r までにある交点のうち、いちばん近いもの。押して調べるだけの形は使わない。あれば 1 で OUT_F64 = [x, y, 倍率, 離れ]
-#[no_mangle]
-pub unsafe extern "C" fn pieces_cross(x: f64, y: f64, r: f64, max: f64) -> i32 {
-    let d = &*std::ptr::addr_of!(PIECES);
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pieces_cross(x: f64, y: f64, r: f64, max: f64) -> i32 { unsafe {
+    let d = &*(&raw const PIECES);
     let mut f = near(x, y, r);
     let m2 = max * 2.0;
     if m2 >= 0.0 && (f.len() as f64) > m2 { f.truncate(m2 as usize); }
@@ -180,17 +180,17 @@ pub unsafe extern "C" fn pieces_cross(x: f64, y: f64, r: f64, max: f64) -> i32 {
             let mut k = 0;
             while k + 1 < out.len() {
                 let dd = hypot(out[k] - x, out[k + 1] - y);
-                if dd <= r && best.map_or(true, |bb| dd < bb[3]) { best = Some([out[k], out[k + 1], d[nr[a] * STRIDE + 6], dd]); }
+                if dd <= r && best.is_none_or(|bb| dd < bb[3]) { best = Some([out[k], out[k + 1], d[nr[a] * STRIDE + 6], dd]); }
                 k += 2;
             }
         }
     }
     match best { Some(b) => { OUT_F64 = b.to_vec(); 1 } None => 0 }
-}
+}}
 /// 押して調べるときの候補。索引で (x, y) の r の矩形にかかる形を回った順に、OUT_F64 = (番号, 離れ (文字の枠の対角線は Infinity), 印) の並び。数を返す
-#[no_mangle]
-pub unsafe extern "C" fn pieces_pick(x: f64, y: f64, r: f64) -> i32 {
-    let d = &*std::ptr::addr_of!(PIECES);
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pieces_pick(x: f64, y: f64, r: f64) -> i32 { unsafe {
+    let d = &*(&raw const PIECES);
     let mut out: Vec<f64> = Vec::new();
     for i in crate::box_grid::query(x - r, y - r, x + r, y + r).unwrap_or_default() {
         let fl = d[i as usize * STRIDE + 7];
@@ -201,10 +201,10 @@ pub unsafe extern "C" fn pieces_pick(x: f64, y: f64, r: f64) -> i32 {
     let c = (out.len() / 3) as i32;
     OUT_F64 = out;
     c
-}
+}}
 /// 点 (x, y) が多角形 (x, y の並び) の中か (偶奇の決まり)
-#[no_mangle]
-pub unsafe extern "C" fn poly_in(x: f64, y: f64, p: *const f64, n: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn poly_in(x: f64, y: f64, p: *const f64, n: usize) -> i32 { unsafe {
     let pts = if n == 0 { &[][..] } else { std::slice::from_raw_parts(p, n * 2) };
     let mut inside = false;
     let mut j = n.wrapping_sub(1);
@@ -214,10 +214,10 @@ pub unsafe extern "C" fn poly_in(x: f64, y: f64, p: *const f64, n: usize) -> i32
         j = i;
     }
     inside as i32
-}
+}}
 /// 折れ線の長さと閉じたときの面積 (ふくらみの円弧と弓形も)。p は頂点ごとに x, y, bulge。OUT_F64 = [長さ, 面積, 面積があるか (1・0)]
-#[no_mangle]
-pub unsafe extern "C" fn poly_measure(p: *const f64, n: usize, closed: i32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn poly_measure(p: *const f64, n: usize, closed: i32) { unsafe {
     let v = if n == 0 { &[][..] } else { std::slice::from_raw_parts(p, n * 3) };
     let closed = closed != 0;
     let (mut len, mut a2) = (0f64, 0f64);
@@ -238,6 +238,6 @@ pub unsafe extern "C" fn poly_measure(p: *const f64, n: usize, closed: i32) {
     let has_bulge = (0..n).any(|i| v[i * 3 + 2].abs() > 1e-10);
     let has = closed && (n >= 3 || (n == 2 && has_bulge));
     OUT_F64 = vec![len, if has { a2.abs() / 2.0 } else { 0.0 }, has as i32 as f64];
-}
+}}
 /// JS の Math.sign
 fn js_sign(v: f64) -> f64 { if v.is_nan() { v } else if v > 0.0 { 1.0 } else if v < 0.0 { -1.0 } else { v } }

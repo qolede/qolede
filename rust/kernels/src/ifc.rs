@@ -70,15 +70,15 @@ struct State {
 }
 
 #[inline]
-fn st() -> &'static mut State { unsafe { (*std::ptr::addr_of_mut!(ST)).as_mut().unwrap() } }   // IFC の読み取り状態 (State) を返す
+fn st() -> &'static mut State { unsafe { (*(&raw mut ST)).as_mut().unwrap() } }   // IFC の読み取り状態 (State) を返す
 #[inline]
-fn out() -> &'static mut Vec<u32> { unsafe { &mut *std::ptr::addr_of_mut!(OUT) } }   // JS へ返す数の列 (OUT) を返す
+fn out() -> &'static mut Vec<u32> { unsafe { &mut *(&raw mut OUT) } }   // JS へ返す数の列 (OUT) を返す
 #[inline]
-fn keep() -> &'static mut Vec<u8> { unsafe { &mut *std::ptr::addr_of_mut!(KEEP) } }   // JS へ渡す文字の置き場その 1 (KEEP) を返す
+fn keep() -> &'static mut Vec<u8> { unsafe { &mut *(&raw mut KEEP) } }   // JS へ渡す文字の置き場その 1 (KEEP) を返す
 #[inline]
-fn keep2() -> &'static mut Vec<u8> { unsafe { &mut *std::ptr::addr_of_mut!(KEEP2) } }   // JS へ渡す文字の置き場その 2 (KEEP2) を返す
+fn keep2() -> &'static mut Vec<u8> { unsafe { &mut *(&raw mut KEEP2) } }   // JS へ渡す文字の置き場その 2 (KEEP2) を返す
 #[inline]
-fn tape() -> &'static mut Vec<u32> { unsafe { &mut *std::ptr::addr_of_mut!(TAPE) } }   // 字句の記録 (TAPE) を返す
+fn tape() -> &'static mut Vec<u32> { unsafe { &mut *(&raw mut TAPE) } }   // 字句の記録 (TAPE) を返す
 
 // 形状と見た目の行。数えるだけで持たない (ifc-read.ts の DROP と同じ)
 const DROP: &str = "IFCCARTESIANPOINT IFCDIRECTION IFCVECTOR IFCAXIS1PLACEMENT IFCAXIS2PLACEMENT2D IFCAXIS2PLACEMENT3D IFCLOCALPLACEMENT IFCGRIDPLACEMENT \
@@ -95,10 +95,10 @@ IFCPRESENTATIONLAYERASSIGNMENT IFCPRESENTATIONLAYERWITHSTYLE IFCGEOMETRICREPRESE
 IFCRELSPACEBOUNDARY IFCRELSPACEBOUNDARY1STLEVEL IFCRELSPACEBOUNDARY2NDLEVEL IFCRELCONNECTSELEMENTS IFCRELCONNECTSPATHELEMENTS IFCRELCONNECTSPORTS IFCRELCONNECTSPORTTOELEMENT IFCCONNECTIONSURFACEGEOMETRY IFCCONNECTIONCURVEGEOMETRY";
 
 /// 読み始める。bom = UTF-8 (先頭の BOM を外す)、type_limit = 種類の数の上限 (IFC_TYPE_COUNTS)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ifc_begin(bom: u32, type_limit: usize) {
     unsafe {
-        *std::ptr::addr_of_mut!(ST) = Some(State {
+        ST = Some(State {
             carry: Vec::new(), prev: 0, in_str: false, in_note: false, bom: bom != 0, pre: Vec::new(), full: false, total: 0.0, type_limit,
             word_of: FxMap::default(), name_of: FxMap::default(), flags: Vec::new(), slot: Vec::new(), order: Vec::new(), count: Vec::new(), other_slot: 0,
         });
@@ -109,10 +109,10 @@ pub extern "C" fn ifc_begin(bom: u32, type_limit: usize) {
     *tape() = Vec::new();
 }
 /// len バイトの受け皿 (JS がファイルの片を書く)。前の中身は残さない
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ifc_buf(len: usize) -> *mut u8 {
     unsafe {
-        let v = &mut *std::ptr::addr_of_mut!(IN);
+        let v = &mut *(&raw mut IN);
         v.clear();
         v.reserve(len.max(1));
         v.set_len(len);
@@ -120,14 +120,14 @@ pub extern "C" fn ifc_buf(len: usize) -> *mut u8 {
     }
 }
 /// 受け皿の len バイトを読む
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ifc_feed(len: usize) {
     out().clear();
     keep().clear();
     keep2().clear();
     tape().clear();
     let s = st();
-    let input = unsafe { &(&*std::ptr::addr_of!(IN))[..len] };
+    let input = unsafe { &(&*(&raw const IN))[..len] };
     if s.bom {
         // 先頭の 3 バイトがそろうまで貯める
         s.pre.extend_from_slice(input);
@@ -141,7 +141,7 @@ pub extern "C" fn ifc_feed(len: usize) {
     }
 }
 /// 読み終える (3 バイトに満たないファイルの残りを読む)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ifc_finish() {
     out().clear();
     keep().clear();
@@ -156,15 +156,15 @@ pub extern "C" fn ifc_finish() {
     }
 }
 /// 持てる行の数に達した (この後の残す行は 5 の記録だけにする)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ifc_full() { st().full = true; }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ifc_total() -> f64 { st().total }
 /// 種類ごとの数を CNT に並べ、語の数を返す
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ifc_counts() -> usize {
     let s = st();
-    let c = unsafe { &mut *std::ptr::addr_of_mut!(CNT) };
+    let c = unsafe { &mut *(&raw mut CNT) };
     c.clear();
     for (i, &k) in s.order.iter().enumerate() {
         let b = s.count[i].to_bits();
@@ -174,32 +174,32 @@ pub extern "C" fn ifc_counts() -> usize {
     }
     c.len()
 }
-#[no_mangle]
-pub extern "C" fn ifc_counts_ptr() -> *const u32 { unsafe { (*std::ptr::addr_of!(CNT)).as_ptr() } }   // 個数の表の先頭の位置
-#[no_mangle]
+#[unsafe(no_mangle)]
+pub extern "C" fn ifc_counts_ptr() -> *const u32 { unsafe { (*(&raw const CNT)).as_ptr() } }   // 個数の表の先頭の位置
+#[unsafe(no_mangle)]
 pub extern "C" fn ifc_out_ptr() -> *const u32 { out().as_ptr() }   // 出力の数の列の先頭の位置
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ifc_out_len() -> usize { out().len() }   // 出力の数の列の長さ
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ifc_keep_ptr() -> *const u8 { keep().as_ptr() }   // 文字の置き場その 1 の先頭の位置
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ifc_keep_len() -> usize { keep().len() }   // 文字の置き場その 1 の長さ
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ifc_keep2_ptr() -> *const u8 { keep2().as_ptr() }   // 文字の置き場その 2 の先頭の位置
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ifc_keep2_len() -> usize { keep2().len() }   // 文字の置き場その 2 の長さ
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ifc_tape_ptr() -> *const u32 { tape().as_ptr() }   // 字句の記録の先頭の位置
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ifc_tape_len() -> usize { tape().len() }
 /// 受け皿と表を放す
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ifc_free() {
     unsafe {
-        *std::ptr::addr_of_mut!(ST) = None;
-        *std::ptr::addr_of_mut!(IN) = Vec::new();
-        *std::ptr::addr_of_mut!(CNT) = Vec::new();
-        *std::ptr::addr_of_mut!(TAPE) = Vec::new();
+        ST = None;
+        IN = Vec::new();
+        CNT = Vec::new();
+        TAPE = Vec::new();
     }
     *out() = Vec::new();
     *keep() = Vec::new();
@@ -406,7 +406,7 @@ fn stmt(st: &mut State, s: &[u8], a0: usize, b: usize) {
         o.push(ty); o.push(p); o.push(k2.len() as u32);
         return;
     }
-    let raw = if par + 1 <= r { &s[par + 1..r] } else { &s[0..0] };
+    let raw = if par < r { &s[par + 1..r] } else { &s[0..0] };
     if raw.iter().all(|&c| c < 0x80) {
         let kb = keep();
         let p = kb.len() as u32;
@@ -552,10 +552,10 @@ impl Args<'_> {
 
 static mut ARGS_IN: Vec<u8> = Vec::new();
 /// JS の文字 1 つ (UTF-8) を置く受け皿 (ifc_args の入力)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ifc_args_buf(len: usize) -> *mut u8 {
     unsafe {
-        let v = &mut *std::ptr::addr_of_mut!(ARGS_IN);
+        let v = &mut *(&raw mut ARGS_IN);
         v.clear();
         v.reserve(len.max(1));
         v.set_len(len);
@@ -563,9 +563,9 @@ pub extern "C" fn ifc_args_buf(len: usize) -> *mut u8 {
     }
 }
 /// 受け皿の len バイトを引数として読み、値の並びを TAPE に置く (ifc_tape_ptr・ifc_tape_len で読む)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ifc_args(len: usize) {
-    let raw = unsafe { &(&*std::ptr::addr_of!(ARGS_IN))[..len] };
+    let raw = unsafe { &(&*(&raw const ARGS_IN))[..len] };
     let tp = tape();
     tp.clear();
     args_tape(raw, tp);

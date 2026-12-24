@@ -13,7 +13,7 @@ use crate::jsnum::{js_number, ws_len, ws_len_back};
 use crate::OUT_F64;
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_atan2(y: f64, x: f64) -> f64;   // JS の Math.atan2 を呼ぶ (wasm の外の部品)
     fn js_sin(x: f64) -> f64;   // JS の Math.sin を呼ぶ (wasm の外の部品)
     fn js_cos(x: f64) -> f64;   // JS の Math.cos を呼ぶ (wasm の外の部品)
@@ -193,8 +193,8 @@ fn coord_geom(rd: &mut Rd) -> Vec<P2> {
 }
 
 /// 平面線形の点と測点の距離。mode 0 = 図 (Read.model)、1 = 縮小画像 (Thumb.collect)。abs = LANDXML_COORD_ABS
-#[no_mangle]
-pub unsafe extern "C" fn lx_plan(p: *const u8, n: usize, mode: u32, abs: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lx_plan(p: *const u8, n: usize, mode: u32, abs: f64) -> u32 { unsafe {
     let src = std::slice::from_raw_parts(p, n);
     let mut rd = Rd { f: src.split(|&c| c == 0).collect(), i: 0, abs, a: Vec::new() };
     let length = rd.next();
@@ -227,13 +227,13 @@ pub unsafe extern "C" fn lx_plan(p: *const u8, n: usize, mode: u32, abs: f64) ->
     out.push(total);
     OUT_F64 = out;
     0
-}
+}}
 
 /// clothoidPoints だけ (試験と、緩和曲線 1 つを見るとき)。入力は spiType, radiusStart, radiusEnd, length, rot, Property A の value を NUL で区切った字。
 /// 点は OUT_F64 に (東, 北) の並び。クロソイドにできなければ 1
-#[no_mangle]
+#[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
-pub unsafe extern "C" fn lx_clothoid(p: *const u8, n: usize, sx: f64, sy: f64, px: f64, py: f64, ex: f64, ey: f64) -> u32 {
+pub unsafe extern "C" fn lx_clothoid(p: *const u8, n: usize, sx: f64, sy: f64, px: f64, py: f64, ex: f64, ey: f64) -> u32 { unsafe {
     let src = std::slice::from_raw_parts(p, n);
     let f: Vec<&[u8]> = src.split(|&c| c == 0).collect();
     let g = |i: usize| f.get(i).copied().unwrap_or(&[]);
@@ -241,4 +241,4 @@ pub unsafe extern "C" fn lx_clothoid(p: *const u8, n: usize, sx: f64, sy: f64, p
         Some(pts) => { OUT_F64 = pts.iter().flat_map(|q| [q[0], q[1]]).collect(); 0 }
         None => { OUT_F64 = Vec::new(); 1 }
     }
-}
+}}

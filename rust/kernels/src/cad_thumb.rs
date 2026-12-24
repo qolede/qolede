@@ -22,19 +22,19 @@ fn u32le(b: &[u8], p: usize) -> u32 { u32::from_le_bytes([b[p], b[p + 1], b[p + 
 fn u32be(b: &[u8], p: usize) -> u32 { u32::from_be_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) }   // 位置 p の 32 ビット整数 (ビッグエンディアン)
 
 /// DWG の先頭 (17 バイト以上) から、画像の置き場の位置。R13 より前・DWG でなければ -1
-#[no_mangle]
-pub unsafe extern "C" fn cad_dwg_addr(data: *const u8, len: usize) -> f64 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_dwg_addr(data: *const u8, len: usize) -> f64 { unsafe {
     let h = crate::bytes(data, len);
     if h.len() < 17 { return -1.0; }
     // /^AC10\d\d$/ で、'AC1012' 以上 (文字の比べ)
     if &h[0..4] != b"AC10" || !h[4].is_ascii_digit() || !h[5].is_ascii_digit() || (h[4], h[5]) < (b'1', b'2') { return -1.0; }
     let a = u32le(h, 13);
     if a >= 17 { a as f64 } else { -1.0 }
-}
+}}
 
 /// 置き場の並び (dir) から、使う画像。種類 (2 = BMP、6 = PNG) を返し、開始と大きさを f64 の置き場に。無ければ 0
-#[no_mangle]
-pub unsafe extern "C" fn cad_dwg_pick(data: *const u8, len: usize, file_size: f64) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_dwg_pick(data: *const u8, len: usize, file_size: f64) -> u32 { unsafe {
     let d = crate::bytes(data, len);
     if d.len() < 21 || SENTINEL.iter().enumerate().any(|(i, &b)| d[i] != b) { return 0; }
     let n = d[20] as usize;
@@ -56,7 +56,7 @@ pub unsafe extern "C" fn cad_dwg_pick(data: *const u8, len: usize, file_size: f6
             code as u32
         }
     }
-}
+}}
 
 fn is_png(b: &[u8]) -> bool {   // PNG の頭 (署名と IHDR) として正しいか
     if b.len() <= 24 || b[0] != 0x89 || b[1] != 0x50 || b[2] != 0x4E || b[3] != 0x47 { return false; }
@@ -67,8 +67,8 @@ fn is_png(b: &[u8]) -> bool {   // PNG の頭 (署名と IHDR) として正し�
 }
 
 /// PNG で、幅・高さが 1〜4096 のものなら 1
-#[no_mangle]
-pub unsafe extern "C" fn cad_png_ok(data: *const u8, len: usize) -> u32 { is_png(crate::bytes(data, len)) as u32 }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_png_ok(data: *const u8, len: usize) -> u32 { unsafe { is_png(crate::bytes(data, len)) as u32 }}
 
 /// JS の String.prototype.trim が外す文字 (TextDecoder('latin1') = windows-1252 で 1 バイトが 1 文字になるもののうち)
 fn ws(c: u8) -> bool { matches!(c, 0x09..=0x0D | 0x20 | 0xA0) }
@@ -85,11 +85,9 @@ fn dxf_tail(tail: &[u8], binary: bool) -> Option<Vec<u8>> {   // DXF の末尾�
     let mut at: Option<usize> = None;
     let mut i = tail.len() - KEY.len();
     loop {   // 後ろから探す (節は終わりの方にある)
-        if &tail[i..i + KEY.len()] == KEY {
-            if let Some(&after) = tail.get(i + KEY.len()) {
-                if if binary { after == 0 } else { after == 0x0D || after == 0x0A } { at = Some(i + KEY.len()); break; }
-            }
-        }
+        if &tail[i..i + KEY.len()] == KEY
+            && let Some(&after) = tail.get(i + KEY.len())
+                && if binary { after == 0 } else { after == 0x0D || after == 0x0A } { at = Some(i + KEY.len()); break; }
         if i == 0 { break; }
         i -= 1;
     }
@@ -137,7 +135,7 @@ fn dxf_tail(tail: &[u8], binary: bool) -> Option<Vec<u8>> {   // DXF の末尾�
                 if hex.len() > 2 * THUMB_MAX_BYTES { return None; }
             }
         }
-        if hex.is_empty() || hex.len() % 2 != 0 || hex.iter().any(|c| !c.is_ascii_hexdigit()) { return None; }
+        if hex.is_empty() || !hex.len().is_multiple_of(2) || hex.iter().any(|c| !c.is_ascii_hexdigit()) { return None; }
         out = hex.chunks(2).map(|c| hexv(c[0]) << 4 | hexv(c[1])).collect();
     }
     if out.len() < 40 { return None; }
@@ -145,15 +143,15 @@ fn dxf_tail(tail: &[u8], binary: bool) -> Option<Vec<u8>> {   // DXF の末尾�
 }
 
 /// DXF の最後の方 (tail) から THUMBNAILIMAGE の節の中身。中身は result に置く。0 = 無い、1 = DIB、2 = PNG
-#[no_mangle]
-pub unsafe extern "C" fn cad_dxf_tail(data: *const u8, len: usize, binary: u32) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_dxf_tail(data: *const u8, len: usize, binary: u32) -> u32 { unsafe {
     let Some(mut out) = dxf_tail(crate::bytes(data, len), binary != 0) else { return 0 };
     if is_png(&out) { crate::set_result(out); return 2; }
     if out[0] == 0x89 && out[1] == 0x50 { return 0; }   // 大きすぎる・頭の壊れた PNG (DIB として読まない)
     if out[0] == 0x42 && out[1] == 0x4D { out.drain(0..14); }   // BMP の頭 (BM) があれば外す
     crate::set_result(out);
     1
-}
+}}
 
 #[derive(Clone, Copy)]
 struct Mask { m: u32, s: u32, max: u64 }
@@ -173,8 +171,8 @@ fn ch(v: u32, k: Mask) -> u8 {
 
 /// DIB を RGBA に。RGBA は result、幅・高さは f64 の置き場。1 = できた、0 = 読めない、-1 = 前の TypeScript が RangeError で止まった所
 /// (BI_BITFIELDS の色の印が中身の外にある)
-#[no_mangle]
-pub unsafe extern "C" fn cad_dib(data: *const u8, len: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_dib(data: *const u8, len: usize) -> i32 { unsafe {
     let b = crate::bytes(data, len);
     if b.len() < 40 { return 0; }
     let hs = u32le(b, 0) as usize;
@@ -222,7 +220,7 @@ pub unsafe extern "C" fn cad_dib(data: *const u8, len: usize) -> i32 {
     crate::OUT_F64 = vec![w as f64, h as f64];
     crate::set_result(rgba);
     1
-}
+}}
 
 /// 地の色 (いちばん多い色。同じ数なら先に出た色) と、その色だけか。色の数えは開番地の表 (JS の Map と同じ順で選ぶ)
 fn background(d: &[u8], n: usize) -> (u32, bool) {
@@ -260,8 +258,8 @@ fn background(d: &[u8], n: usize) -> (u32, bool) {
 
 /// 一覧の白い地に合わせる (RGBA をその場で書き換える)。地が暗いときは地を白に、白に近い線 (色 7 など) を黒・濃い灰色に
 /// (色の付いた線はそのまま)。1 = 使う、0 = 1 色だけ (何も描かれていない)
-#[no_mangle]
-pub unsafe extern "C" fn cad_for_list(data: *mut u8, n: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_for_list(data: *mut u8, n: usize) -> u32 { unsafe {
     if n == 0 { return 0; }
     let d = std::slice::from_raw_parts_mut(data, n * 4);
     let (bg, only) = background(d, n);
@@ -277,4 +275,4 @@ pub unsafe extern "C" fn cad_for_list(data: *mut u8, n: usize) -> u32 {
         if mn >= 160 && mx - mn <= 40 { let v = (255 - mx) as u8; d[o] = v; d[o + 1] = v; d[o + 2] = v; }
     }
     1
-}
+}}

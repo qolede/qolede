@@ -11,7 +11,7 @@ use crate::jsnum::js_round;
 use crate::pts::to_i32;
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+unsafe extern "C" {
     fn js_hypot2(a: f64, b: f64) -> f64;   // JS の Math.hypot (2 引数)
     fn js_hypot3(a: f64, b: f64, c: f64) -> f64;   // JS の Math.hypot (3 引数)
 }
@@ -26,7 +26,7 @@ struct Out { data: Vec<u8>, idx: Vec<u32>, nv: usize }
 struct Part { alpha: usize, v0: usize, nv: usize, i0: usize, ni: usize }
 struct St { lim: usize, out: [Out; 2], v: Vec<u8>, i: Vec<u32>, parts: Vec<Part>, bx: [f64; 6], inv: Vec<f32>, ini: Vec<u32> }
 static mut ST: Option<St> = None;
-unsafe fn st() -> &'static mut St { (*std::ptr::addr_of_mut!(ST)).as_mut().unwrap() }   // 今の溜め場 (ig_begin の後)
+unsafe fn st() -> &'static mut St { unsafe { (*(&raw mut ST)).as_mut().unwrap() }}   // 今の溜め場 (ig_begin の後)
 fn no_box() -> [f64; 6] { [INF, INF, INF, -INF, -INF, -INF] }   // まだ何も入っていない範囲
 fn grow(b: &mut [f64; 6], p: [f64; 3]) {   // 範囲 b を点 p が入るように広げる (NaN は広げない)
     for k in 0..3 { if p[k] < b[k] { b[k] = p[k]; } if p[k] > b[k + 3] { b[k + 3] = p[k]; } }
@@ -46,29 +46,29 @@ fn normal_matrix(t: &[f64]) -> [f64; 9] {
 }
 
 /// 始める。lim は 1 つの束の頂点の数の上限
-#[no_mangle]
-pub unsafe extern "C" fn ig_begin(lim: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ig_begin(lim: usize) { unsafe {
     let o = || Out { data: Vec::new(), idx: Vec::new(), nv: 0 };
     ST = Some(St { lim, out: [o(), o()], v: Vec::new(), i: Vec::new(), parts: Vec::new(), bx: no_box(), inv: Vec::new(), ini: Vec::new() });
-}
+}}
 /// 終わり (溜め場を放す)
-#[no_mangle]
-pub unsafe extern "C" fn ig_free() { ST = None; }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ig_free() { unsafe { ST = None; }}
 /// 物 1 つを始める (前の物の部分が残っていれば捨てる)
-#[no_mangle]
-pub unsafe extern "C" fn ig_elem() { let s = st(); s.v.clear(); s.i.clear(); s.parts.clear(); s.bx = no_box(); }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ig_elem() { unsafe { let s = st(); s.v.clear(); s.i.clear(); s.parts.clear(); s.bx = no_box(); }}
 /// web-ifc の頂点 (位置 3・法線 3 の f32) nf 個と番号 ni 個の置き場を用意し、頂点の置き場の位置を返す (番号は ig_in_idx)
-#[no_mangle]
-pub unsafe extern "C" fn ig_in(nf: usize, ni: usize) -> *mut f32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ig_in(nf: usize, ni: usize) -> *mut f32 { unsafe {
     let s = st();
     s.inv.resize(nf, 0.0); s.ini.resize(ni, 0);
     s.inv.as_mut_ptr()
-}
-#[no_mangle]
-pub unsafe extern "C" fn ig_in_idx() -> *mut u32 { st().ini.as_mut_ptr() }   // 番号の置き場の位置
+}}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ig_in_idx() -> *mut u32 { unsafe { st().ini.as_mut_ptr() }}   // 番号の置き場の位置
 /// 置き場の部分 1 つを物に足す。m は 20 個の数: 置き方の行列 16 (列の順)・色 4 (0〜1)
-#[no_mangle]
-pub unsafe extern "C" fn ig_part(ord: f64, m: *const f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ig_part(ord: f64, m: *const f64) { unsafe {
     let s = st();
     let t = std::slice::from_raw_parts(m, 20);
     let n = normal_matrix(t);
@@ -76,7 +76,7 @@ pub unsafe extern "C" fn ig_part(ord: f64, m: *const f64) {
     let ordb = (ord as f32).to_le_bytes();
     let (v0, i0, nv) = (s.v.len(), s.i.len(), s.inv.len() / 6);
     s.v.resize(v0 + nv * VB, 0);
-    for (q, o) in s.inv.chunks_exact(6).zip(s.v[v0..].chunks_exact_mut(VB)) {
+    for (q, o) in s.inv.as_chunks::<6>().0.iter().zip(s.v[v0..].chunks_exact_mut(VB)) {
         let (x, y, z, nx, ny, nz) = (q[0] as f64, q[1] as f64, q[2] as f64, q[3] as f64, q[4] as f64, q[5] as f64);
         let p = [t[0] * x + t[4] * y + t[8] * z + t[12], -(t[2] * x + t[6] * y + t[10] * z + t[14]), t[1] * x + t[5] * y + t[9] * z + t[13]];
         let r = [n[0] * nx + n[3] * ny + n[6] * nz, -(n[2] * nx + n[5] * ny + n[8] * nz), n[1] * nx + n[4] * ny + n[7] * nz];
@@ -90,17 +90,17 @@ pub unsafe extern "C" fn ig_part(ord: f64, m: *const f64) {
     }
     s.i.extend_from_slice(&s.ini);
     s.parts.push(Part { alpha: (t[19] < 0.999) as usize, v0, nv, i0, ni: s.ini.len() });
-}
+}}
 /// 【0.1128】IfcOpenShell で取り直した部分 1 つ (高さが z の座標・三角形ごとに分けた頂点 nv 個、色は頂点ごとに 4 バイト) を物に足す
-#[no_mangle]
-pub unsafe extern "C" fn ig_reserve(ord: f64, pos: *const f32, nrm: *const f32, rgba: *const u8, nv: usize, alpha: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ig_reserve(ord: f64, pos: *const f32, nrm: *const f32, rgba: *const u8, nv: usize, alpha: usize) { unsafe {
     let s = st();
     let (v0, i0) = (s.v.len(), s.i.len());
     if nv > 0 {
         let (p, n, c) = (std::slice::from_raw_parts(pos, nv * 3), std::slice::from_raw_parts(nrm, nv * 3), std::slice::from_raw_parts(rgba, nv * 4));
         let ordb = (ord as f32).to_le_bytes();
         s.v.resize(v0 + nv * VB, 0);
-        for (v, o) in s.v[v0..].chunks_exact_mut(VB).enumerate() {
+        for (v, o) in s.v[v0..].as_chunks_mut::<VB>().0.iter_mut().enumerate() {
             for k in 0..3 {
                 o[k * 4..k * 4 + 4].copy_from_slice(&p[v * 3 + k].to_le_bytes());
                 o[12 + k * 4..16 + k * 4].copy_from_slice(&n[v * 3 + k].to_le_bytes());
@@ -112,21 +112,21 @@ pub unsafe extern "C" fn ig_reserve(ord: f64, pos: *const f32, nrm: *const f32, 
         s.i.extend(0..nv as u32);
     }
     s.parts.push(Part { alpha: (alpha != 0) as usize, v0, nv, i0, ni: nv });
-}
+}}
 /// 物の部分の数
-#[no_mangle]
-pub unsafe extern "C" fn ig_parts() -> usize { st().parts.len() }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ig_parts() -> usize { unsafe { st().parts.len() }}
 /// p 番目の部分を入れる前に、先に渡しておく束 (0 不透明・1 半透明)。無ければ -1
-#[no_mangle]
-pub unsafe extern "C" fn ig_full(p: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ig_full(p: usize) -> i32 { unsafe {
     let s = st();
     let q = &s.parts[p];
     let n = s.out[q.alpha].nv;
     if n > 0 && n + q.nv > s.lim { q.alpha as i32 } else { -1 }
-}
+}}
 /// p 番目の部分を束に移す
-#[no_mangle]
-pub unsafe extern "C" fn ig_commit(p: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ig_commit(p: usize) { unsafe {
     let s = st();
     let q = &s.parts[p];
     let o = &mut s.out[q.alpha];
@@ -134,26 +134,26 @@ pub unsafe extern "C" fn ig_commit(p: usize) {
     let base = o.nv as u32;
     o.idx.extend(s.i[q.i0..q.i0 + q.ni].iter().map(|&i| base.wrapping_add(i)));
     o.nv += q.nv;
-}
+}}
 /// 物の範囲 (6 つの数) の位置
-#[no_mangle]
-pub unsafe extern "C" fn ig_box() -> *const f64 { st().bx.as_ptr() }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ig_box() -> *const f64 { unsafe { st().bx.as_ptr() }}
 /// 束 a (0 不透明・1 半透明) の k: 0 頂点の数・1 頂点の位置・2 番号の数・3 番号の位置
-#[no_mangle]
-pub unsafe extern "C" fn ig_out(a: usize, k: u32) -> usize {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ig_out(a: usize, k: u32) -> usize { unsafe {
     let o = &st().out[a];
     match k { 0 => o.nv, 1 => o.data.as_ptr() as usize, 2 => o.idx.len(), _ => o.idx.as_ptr() as usize }
-}
+}}
 /// 受け取った束を空にする (置き場は残す)
-#[no_mangle]
-pub unsafe extern "C" fn ig_clear(a: usize) { let o = &mut st().out[a]; o.data.clear(); o.idx.clear(); o.nv = 0; }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ig_clear(a: usize) { unsafe { let o = &mut st().out[a]; o.data.clear(); o.idx.clear(); o.nv = 0; }}
 
 /// 線形の点 n 個 (web-ifc の座標 x, y, z の f64) に線形自身の置き場所 w (高さが z、列の順に 16 個) を掛け、高さが z の f32 にして同じ所の頭から書く。
 /// c は原点へ寄せた分 (x, y, z)。いったん寄せる前の z の座標に戻して掛ける
-#[no_mangle]
-pub unsafe extern "C" fn ig_align(p: *mut f64, n: usize, c: *const f64, w: *const f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ig_align(p: *mut f64, n: usize, c: *const f64, w: *const f64) { unsafe {
     let (c, w) = (std::slice::from_raw_parts(c, 3), std::slice::from_raw_parts(w, 16));
-    let out = p as *mut f32;
+    let out = p.cast::<f32>();
     for i in 0..n {
         let (px, py, pz) = (*p.add(i * 3), *p.add(i * 3 + 1), *p.add(i * 3 + 2));
         let (x, y, z) = (px - c[0], -(pz - c[2]), py - c[1]);
@@ -162,12 +162,12 @@ pub unsafe extern "C" fn ig_align(p: *mut f64, n: usize, c: *const f64, w: *cons
         *out.add(i * 3 + 1) = (q[1] - c[2]) as f32;
         *out.add(i * 3 + 2) = (q[2] + c[1]) as f32;
     }
-}
+}}
 
 /// 最初に見せる範囲 (mainBox)。e は物ごとに 7 つ (範囲 6・三角形の数)。三角形の 95 % を占める物の範囲が全体の 3 分の 1 より小さいときだけ、
 /// その範囲を OUT_F64 に入れて 1 を返す。それ以外は 0 (全体を見せる)
-#[no_mangle]
-pub unsafe extern "C" fn ig_main_box(e: *const f64, n: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ig_main_box(e: *const f64, n: usize) -> u32 { unsafe {
     if n < 3 { return 0; }
     let e = std::slice::from_raw_parts(e, n * 7);
     let el = |i: usize| &e[i * 7..i * 7 + 7];
@@ -195,7 +195,7 @@ pub unsafe extern "C" fn ig_main_box(e: *const f64, n: usize) -> u32 {
     if !(size(&bx) * 3.0 < size(&all)) { return 0; }
     crate::OUT_F64 = bx.to_vec();
     1
-}
+}}
 
 /// 範囲 b の角を向き n に当てた最小と最大 (spanOn)
 fn span(b: &[f64], n: &[f64]) -> (f64, f64) {
@@ -226,24 +226,24 @@ fn station(d: &[f32], at: f64) -> Option<[f64; 7]> {
     let tl = if h == 0.0 || h.is_nan() { 1.0 } else { h };
     Some([p(0), p(1), p(2), tx / tl, ty / tl, s, l])
 }
-unsafe fn f32s<'a>(p: *const f32, n: usize) -> &'a [f32] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // JS が置いた f32 の並び (無ければ空)
+unsafe fn f32s<'a>(p: *const f32, n: usize) -> &'a [f32] { unsafe { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }}   // JS が置いた f32 の並び (無ければ空)
 /// 測点を OUT_F64 に (7 つ)。長さが無ければ空
-#[no_mangle]
-pub unsafe extern "C" fn iv_station(d: *const f32, n: usize, at: f64) { crate::OUT_F64 = station(f32s(d, n), at).map_or(Vec::new(), |v| v.to_vec()); }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn iv_station(d: *const f32, n: usize, at: f64) { unsafe { crate::OUT_F64 = station(f32s(d, n), at).map_or(Vec::new(), |v| v.to_vec()); }}
 /// 範囲 b (6 つ) を向き n (3 つ) に当てた最小と最大を OUT_F64 に
-#[no_mangle]
-pub unsafe extern "C" fn iv_span(b: *const f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn iv_span(b: *const f64) { unsafe {
     let b = std::slice::from_raw_parts(b, 9);
     let (lo, hi) = span(b, &b[6..9]);
     crate::OUT_F64 = vec![lo, hi];
-}
+}}
 /// 切る面の並び (clipPlanes。1 つ 4 つの数 nx ny nz d、残す側は n·x <= d) を OUT_F64 に。切っていなければ空。
 /// a は 切り方 (0 X・1 Y・2 高さ・3 押した面・4 箱・5 測点・6 階)、v は 範囲 6・位置の割合・逆にするか・向き 3 (3 のとき)・箱の割合 6・床と次の床の高さ (6 のとき)、
 /// has は 3・6 の材料があるか、d は 5 のときの線形
-#[no_mangle]
-pub unsafe extern "C" fn iv_clip(a: i32, v: *const f64, has: u32, d: *const f32, nd: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn iv_clip(a: i32, v: *const f64, has: u32, d: *const f32, nd: usize) { unsafe {
     let v = std::slice::from_raw_parts(v, 19);
-    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let o = &mut *(&raw mut crate::OUT_F64);
     o.clear();
     let b = &v[..6];
     if !(b[3] >= b[0]) { return; }
@@ -279,10 +279,10 @@ pub unsafe extern "C" fn iv_clip(a: i32, v: *const f64, has: u32, d: *const f32,
         }
         _ => {}
     }
-}
+}}
 /// 階の床の高さ (storeyLevels)。v は階ごとに 物の数・物ごとの (下, 上)。OUT_F64 に 階の番号・床・次の階の床 (無ければ物の一番上) を床の低い順に。物の無い階は出さない
-#[no_mangle]
-pub unsafe extern "C" fn iv_storeys(v: *const f64, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn iv_storeys(v: *const f64, n: usize) { unsafe {
     let v: &[f64] = if n == 0 { &[] } else { std::slice::from_raw_parts(v, n) };
     let mut out: Vec<(f64, f64, f64)> = Vec::new();
     let (mut i, mut no) = (0, 0.0);
@@ -293,11 +293,11 @@ pub unsafe extern "C" fn iv_storeys(v: *const f64, n: usize) {
         no += 1.0;
         if c == 0 { continue; }
         let (mut lo, mut hi) = (INF, -INF);
-        for b in bs.chunks_exact(2) { lo = js_min(lo, b[0]); hi = js_max(hi, b[1]); }
+        for b in bs.as_chunks::<2>().0 { lo = js_min(lo, b[0]); hi = js_max(hi, b[1]); }
         let q = js_max(1e-6, (hi - lo) * 1e-3);
         // 床は、物の下の高さを q 刻みにして一番多い所 (同じ数なら低い方)
         let mut cnt: std::collections::HashMap<u64, u32> = std::collections::HashMap::new();
-        for b in bs.chunks_exact(2) { let k = js_round(b[0] / q) + 0.0; *cnt.entry(if k.is_nan() { f64::NAN.to_bits() } else { k.to_bits() }).or_insert(0) += 1; }
+        for b in bs.as_chunks::<2>().0 { let k = js_round(b[0] / q) + 0.0; *cnt.entry(if k.is_nan() { f64::NAN.to_bits() } else { k.to_bits() }).or_insert(0) += 1; }
         let (mut best, mut bk) = (0, 0.0);
         for (k, c) in cnt { let k = f64::from_bits(k); if c > best || (c == best && k < bk) { best = c; bk = k; } }
         out.push((no - 1.0, bk * q, hi));
@@ -305,4 +305,4 @@ pub unsafe extern "C" fn iv_storeys(v: *const f64, n: usize) {
     crate::jsutil::js_sort_by(&mut out, |a, b| a.1 - b.1);
     for i in 0..out.len().saturating_sub(1) { if out[i + 1].1 > out[i].1 { out[i].2 = out[i + 1].1; } }
     crate::OUT_F64 = out.iter().flat_map(|x| [x.0, x.1, x.2]).collect();
-}
+}}

@@ -204,10 +204,9 @@ fn osta_name(b: &[u8]) -> Vec<u16> {
 }
 /// 版 (;数字) と末尾の . を外す (JS の replace(/;\d*$/, '').replace(/\.$/, '') と、バイト列の stripVersionBytes は同じ決まり)
 fn strip_version<T: Copy + Into<u32>>(v: &mut Vec<T>) {
-    if let Some(semi) = v.iter().rposition(|&c| c.into() == 0x3B) {
-        if v[semi + 1..].iter().all(|&c| (0x30..=0x39).contains(&c.into())) { v.truncate(semi); }
-    }
-    if v.last().map(|&c| c.into() == 0x2E).unwrap_or(false) { v.pop(); }
+    if let Some(semi) = v.iter().rposition(|&c| c.into() == 0x3B)
+        && v[semi + 1..].iter().all(|&c| (0x30..=0x39).contains(&c.into())) { v.truncate(semi); }
+    if v.last().is_some_and(|&c| c.into() == 0x2E) { v.pop(); }
 }
 /// UTF-16 を UTF-8 に (TextEncoder。代用対はもう正しい)
 fn utf8(u: &[u16]) -> Vec<u8> { String::from_utf16_lossy(u).into_bytes() }
@@ -325,12 +324,11 @@ impl Udf {
         let Some(m) = self.map(part) else { return Err(fmt_err(cat(&["UDF のパーティションの参照番号 ", &jsnum(part), " がありません。"]))) };
         match m {
             Map::Phys { start, spare, packet } => {
-                if let Some(sp) = spare {
-                    if *packet != 0.0 && !packet.is_nan() {
+                if let Some(sp) = spare
+                    && *packet != 0.0 && !packet.is_nan() {
                         let pk = lbn - (lbn % packet);
                         if let Some(&(_, to)) = sp.iter().find(|x| x.0 == nkey(pk)) { return Ok(to + (lbn - pk)); }
                     }
-                }
                 Ok(start + lbn)
             }
             Map::Virt { base, vat } => {
@@ -484,8 +482,8 @@ fn find_vat(io: &mut Io, u: &Udf, size: f64, base: usize, dir_max: f64) -> R<Vec
         let t = tag_ok(&b, 0);
         if t == Some(261) || t == Some(266) {
             let start_lbn = s - u.block(base as f64, 0.0)?;   // 物理パーティションの中の番号
-            if start_lbn >= 0.0 {
-                if let Ok(icb) = caught!(read_icb(io, u, base as f64, start_lbn)) {
+            if start_lbn >= 0.0
+                && let Ok(icb) = caught!(read_icb(io, u, base as f64, start_lbn)) {
                     let data = icb_data(io, u, &icb, dir_max)?;
                     if icb.file_type == 248.0 {   // UDF 2.00 以降: 頭の長さ (2 バイト) の後に 4 バイトずつ
                         let hl = le16z(&data, 0) as usize;
@@ -499,7 +497,6 @@ fn find_vat(io: &mut Io, u: &Udf, size: f64, base: usize, dir_max: f64) -> R<Vec
                         return Ok((0..n4).map(|i| le32(&data, 4 * i)).collect());
                     }
                 }
-            }
         }
         s -= 1.0;
     }
@@ -681,7 +678,7 @@ impl Walker {
                 // Joliet: 補助ボリューム記述子 (種類 2) のエスケープ列が %/@・%/C・%/E (UCS-2 のレベル 1〜3)
                 else if d[0] == 2 && d[88] == 0x25 && d[89] == 0x2F && (d[90] == 0x40 || d[90] == 0x43 || d[90] == 0x45) && joliet.is_none() { joliet = Some(d.to_vec()); }
             } else if id == b"NSR02" || id == b"NSR03" { nsr = true; }
-            else if id != b"BEA01" && id != b"TEA01" && id != b"BOOT2" && id != b"CDW02" { if pvd.is_some() || nsr { break; } }
+            else if id != b"BEA01" && id != b"TEA01" && id != b"BOOT2" && id != b"CDW02" && (pvd.is_some() || nsr) { break; }
             i += 1;
         }
         if pvd.is_none() && !nsr { return Err(fmt_err("CD・DVD・BD のイメージ (ISO 9660・UDF) ではありません。".into())); }
@@ -882,8 +879,8 @@ impl Walker {
         i = j;
         let mut item = Item::new(path, false, size, rec.date);
         let inf = info.as_ref();
-        if inf.map(|x| x.link).unwrap_or(false) { item.bad = 1; }
-        else if inf.map(|x| x.zisofs).unwrap_or(false) { item.bad = 2; }
+        if inf.is_some_and(|x| x.link) { item.bad = 1; }
+        else if inf.is_some_and(|x| x.zisofs) { item.bad = 2; }
         else { item.ext = 1; item.extents = extents.into_iter().filter(|e| e.len > 0.0).collect(); }
         self.items.push(item);
         self.iframes.last_mut().unwrap().i = i + 1;
@@ -902,21 +899,21 @@ impl Walker {
 }
 
 /// 目次を読み始める (部品は discList ごとに起こしたもの)。limit は件数の上限、dir_max はフォルダの目次・VAT を読む大きさの上限、susp_max は CE の大きさの上限
-#[no_mangle]
-pub unsafe extern "C" fn disc_open(size: f64, chunk: f64, keep: u32, limit: f64, dir_max: f64, susp_max: u32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn disc_open(size: f64, chunk: f64, keep: u32, limit: f64, dir_max: f64, susp_max: u32) { unsafe {
     WALKER = Some(Box::new(Walker {
         io: Io::new(size, chunk, keep as usize), size, limit, dir_max, susp_max, phase: Phase::Head,
         pvd: None, joliet: None, nsr: false, udf_err: None, kind: 0, items: Vec::new(), omitted: 0.0, broken: 0.0, warns: Vec::new(),
         udf: None, uframes: Vec::new(), useen: HashSet::new(), iso: None, iframes: Vec::new(), iseen: HashSet::new(),
     }));
-}
+}}
 
 /// 読めるところまで読む。返す値: 0 = 読み終えた (disc_items で受け取る)、1 = f64 の置き場の [位置, 長さ] を読んで disc_feed (読めなければ disc_feed_fail) で渡す、
 /// 2 = 読めない (f64 の置き場に [0 = FormatError・1 = UserError, JS の読みの失敗の番号 (0 は無し)]、RESULT に知らせの文)
-#[no_mangle]
-pub unsafe extern "C" fn disc_step() -> u32 {
-    let w = (*std::ptr::addr_of_mut!(WALKER)).as_mut().unwrap();
-    let out = &mut *std::ptr::addr_of_mut!(OUT_F64);
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn disc_step() -> u32 { unsafe {
+    let w = (*(&raw mut WALKER)).as_mut().unwrap();
+    let out = &mut *(&raw mut OUT_F64);
     out.clear();
     while w.phase != Phase::Done {
         match w.step() {
@@ -927,21 +924,21 @@ pub unsafe extern "C" fn disc_step() -> u32 {
     }
     if let Some(e) = w.udf_err.take() { w.warns.push(cat(&["UDF として読めなかったので ISO 9660 として読みました: ", &e.msg])); }
     0
-}
+}}
 /// 読んだもの (disc_step が 1 で求めた所) を渡す
-#[no_mangle]
-pub unsafe extern "C" fn disc_feed(data: *const u8, len: usize) { (*std::ptr::addr_of_mut!(WALKER)).as_mut().unwrap().io.feed(bytes(data, len)); }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn disc_feed(data: *const u8, len: usize) { unsafe { (*(&raw mut WALKER)).as_mut().unwrap().io.feed(bytes(data, len)); }}
 /// 求めた所が読めなかった (id は JS が覚えた失敗の番号、1 から)
-#[no_mangle]
-pub unsafe extern "C" fn disc_feed_fail(id: u32) { (*std::ptr::addr_of_mut!(WALKER)).as_mut().unwrap().io.feed_fail(id); }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn disc_feed_fail(id: u32) { unsafe { (*(&raw mut WALKER)).as_mut().unwrap().io.feed_fail(id); }}
 
 /// 目次を渡す。f64 の置き場: [種類 (0 udf・1 joliet・2 rockridge・3 iso9660), 省いた数, 壊れた数, 件数, 知らせの数] の後に 1 件ずつ
 /// [名前の種類 (0 バイト列・1 UTF-16), 名前の位置, 長さ, フォルダか, 大きさ, 日時 (NaN は無し), 壊れの印, その数, 埋め込みの位置 (-1 は無し), 長さ,
 ///  extents の鍵 (0 無し・1 あり・2 undefined), 範囲の数, 範囲ごとに (位置, 長さ, 0 で埋めるか)]。知らせは長さ (バイト) を並べる。
 /// 名前・埋め込み・知らせの文 (UTF-8) は RESULT に続けて置く
-#[no_mangle]
-pub unsafe extern "C" fn disc_items() {
-    let w = (*std::ptr::addr_of_mut!(WALKER)).take().unwrap();
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn disc_items() { unsafe {
+    let w = (*(&raw mut WALKER)).take().unwrap();
     let mut f: Vec<f64> = vec![w.kind as f64, w.omitted, w.broken, w.items.len() as f64, w.warns.len() as f64];
     let mut b: Vec<u8> = Vec::new();
     for it in &w.items {
@@ -955,11 +952,11 @@ pub unsafe extern "C" fn disc_items() {
     for s in &w.warns { f.push(s.len() as f64); b.extend_from_slice(s.as_bytes()); }
     OUT_F64 = f;
     set_result(b);
-}
+}}
 
 /// 見出しから、ISO 9660 か UDF のイメージかを見る (先頭 64 KB 以降の区画 16〜)
-#[no_mangle]
-pub unsafe extern "C" fn disc_is_head(data: *const u8, len: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn disc_is_head(data: *const u8, len: usize) -> u32 { unsafe {
     let h = bytes(data, len);
     let mut s = 16usize;
     while s < 32 && (s + 1) * 2048 <= h.len() {
@@ -968,4 +965,4 @@ pub unsafe extern "C" fn disc_is_head(data: *const u8, len: usize) -> u32 {
         s += 1;
     }
     0
-}
+}}

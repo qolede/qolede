@@ -47,7 +47,7 @@ fn first_high(u: &[u8], from: usize) -> usize {
     let t = &u[from..];
     // 8 バイトずつ見る (ASCII だけの大きなファイルで速い)
     let mut i = 0;
-    for c in t.chunks_exact(32) {
+    for c in t.as_chunks::<32>().0 {
         let w = |k: usize| u64::from_le_bytes(c[k..k + 8].try_into().unwrap());
         if (w(0) | w(8) | w(16) | w(24)) & 0x8080_8080_8080_8080 != 0 { break; }
         i += 32;
@@ -281,7 +281,7 @@ static mut SJIS_8E: Vec<u16> = Vec::new();
 /// Shift_JIS の 0x8E 0xA1〜0xDF の漢字 63 字 (並べて二分探索)
 fn sjis8e() -> &'static [u16] {
     unsafe {
-        let v = &mut *std::ptr::addr_of_mut!(SJIS_8E);
+        let v = &mut *(&raw mut SJIS_8E);
         if v.is_empty() {
             let mut b = Vec::new();
             for t in 0xA1..=0xDFu8 { b.push(0x8E); b.push(t); }
@@ -313,7 +313,7 @@ fn count_dec(b: &[u8], label: &[u16], sjis: bool) -> Cnt {
         let c = cp as u16;
         wide += 1; if c == 0xFFFD { bad += 1; }
         if (0x3041..=0x30FF).contains(&c) || (0x4E00..=0x9FFF).contains(&c) { ja += if k8e.binary_search(&c).is_ok() { -1 } else { 1 }; }
-        else if (0xFF61..=0xFF9F).contains(&c) { if sjis { ja -= 1; } }
+        else if (0xFF61..=0xFF9F).contains(&c) && sjis { ja -= 1; }
         if (0x3041..=0x30FF).contains(&c) { kana = true; }
         if (0xFF61..=0xFF9F).contains(&c) { half += 1; } else { other = true; }
     }
@@ -351,7 +351,7 @@ fn head_guess(u: &[u8]) -> Option<Guess> {
 /// 見る範囲 s (ファイルの off から。後ろにまだあれば cut) で推し量る
 fn finish(w: &[u8], cut: bool) -> Guess {
     let mut s = w;
-    if cut { if let Some(n) = rpos(s, 0x0A) { if n > 0 { s = &s[..n + 1]; } } }
+    if cut && let Some(n) = rpos(s, 0x0A) && n > 0 { s = &s[..n + 1]; }
     let raw = s;
     let t8 = &s[..s.len() - utf8_tail_drop(s)];
     let s8 = if t8.len() < s.len() && first_high(t8, 0) >= t8.len() { s } else { t8 };
@@ -372,7 +372,7 @@ fn finish(w: &[u8], cut: bool) -> Guess {
     }
     let (ubad, uwide) = utf8_stats(s8);
     if ubad == 0 { return g("utf-8", "推定"); }
-    if ubad * 100 < uwide - ubad { return g("utf-8", &format!("推定 (UTF-8 として読めない所が {} か所)", ubad)); }
+    if ubad * 100 < uwide - ubad { return g("utf-8", &format!("推定 (UTF-8 として読めない所が {ubad} か所)")); }
     if let Some(e) = utf16_plausible(s8) { return g(e, "推定 (BOM 無し、字の並び)"); }
     let dec = |enc: &str, sjis: bool| -> Cnt {
         let label = self::s(enc);
@@ -380,7 +380,7 @@ fn finish(w: &[u8], cut: bool) -> Guess {
         let parts: Vec<&[u8]> = if cut { vec![raw, &raw[..raw.len().saturating_sub(1)]] } else { vec![raw] };
         for t in parts {
             let c = count_dec(t, &label, sjis);
-            if best.map_or(true, |b| c.bad < b.bad) { best = Some(c); }
+            if best.is_none_or(|b| c.bad < b.bad) { best = Some(c); }
             if c.bad == 0 { break; }
         }
         best.unwrap()
@@ -415,10 +415,10 @@ static mut DET: Det = Det { phase: 0, last_nl: -1.0, a: None };
 /// detectTextEncoding。step 0 は JS がファイルの先頭 min(total, sniff) を置いて呼ぶ。返り値 0 は答え (OUT_TEXT に名前と理由、
 /// OUT_F64 = [名前の長さ, 理由の長さ, ASCII だけか])、1 は次に置く所 (OUT_F64 = [位置, 長さ]。JS はその切れ端を置いて step 1 で呼び直す)。
 /// 先頭が ASCII だけで後ろがあれば、後ろを sniff ずつ見て最初の ASCII でないバイトの行から sniff を頼む (0.2501 の E4)
-#[no_mangle]
-pub unsafe extern "C" fn te_detect(p: *const u8, n: usize, off: f64, total: f64, sniff: f64, step: u32) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn te_detect(p: *const u8, n: usize, off: f64, total: f64, sniff: f64, step: u32) -> u32 { unsafe {
     let b = bytes(p, n);
-    let st = &mut *std::ptr::addr_of_mut!(DET);
+    let st = &mut *(&raw mut DET);
     if step == 0 {
         st.phase = 0; st.last_nl = -1.0; st.a = None;
         if let Some(r) = head_guess(b) { return put_guess(r); }
@@ -448,7 +448,7 @@ pub unsafe extern "C" fn te_detect(p: *const u8, n: usize, off: f64, total: f64,
     }
     st.phase = 0;
     put_guess(finish(b, (b.len() as f64) < total - off))
-}
+}}
 
 // ---- 短い文字列 ----
 fn ascii_letter(c: u16) -> bool { matches!(c, 0x41..=0x5A | 0x61..=0x7A) }
@@ -474,7 +474,7 @@ pub(crate) fn sjis_strict(b: &[u8]) -> Option<S> {
 pub(crate) fn short_text(b: &[u8]) -> Option<S> {
     if b.iter().all(|&c| c < 0x80) { return Some(b.iter().map(|&c| c as u16).collect()); }
     let u = utf8_fatal(b);
-    if let Some(t) = &u { if !utf8_looks_sjis_kana(t) { return u; } }
+    if let Some(t) = &u && !utf8_looks_sjis_kana(t) { return u; }
     if let Some(t) = sjis_strict(b) { return Some(t); }
     u
 }
@@ -527,10 +527,10 @@ fn out_str(t: Option<&str>) -> i32 { out(t.map(s)) }   // &str 版の out
 ///   5 decodeShortText 6 sjisStrict 7 sjisLooksJapanese (0・1) 8 xmlDeclEncoding 9 xmlDeclRawEncoding 10 encodingLabel
 ///   11 encodingDisplayName 12 utf8LooksLikeSjisKana (0・1) 13 jisEscapes (0・1・2) 14 firstHigh (最初の 0x80 以上の位置)
 ///   15 cp437 (ZIP の名前の既定の文字コード) 16 nameText (書庫の名前 1 つ: decodeShortText、読めなければ Shift_JIS)
-#[no_mangle]
-pub unsafe extern "C" fn te_op(op: u32, p: *const u8, n: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn te_op(op: u32, p: *const u8, n: usize) -> i32 { unsafe {
     if (8..=12).contains(&op) {
-        let u: &[u16] = if n == 0 { &[] } else { std::slice::from_raw_parts(p as *const u16, n) };
+        let u: &[u16] = if n == 0 { &[] } else { std::slice::from_raw_parts(p.cast::<u16>(), n) };
         return match op {
             8 => out(xml_decl(u).map(|x| x.to_vec())),
             9 => out(xml_decl_raw(u).map(|x| x.to_vec())),
@@ -555,7 +555,7 @@ pub unsafe extern "C" fn te_op(op: u32, p: *const u8, n: usize) -> i32 {
         16 => out(Some(name_text(b))),
         _ => -1,
     }
-}
+}}
 
 // ---- 【追加 0.9972】書庫の中の名前 (ZIP の _nameAll、LZH・tar・ISO・RAR の archiveNameMode) ----
 /// TextDecoder('utf-8').decode (置換文字は Encoding Standard と同じ所に。先頭の BOM は落とす)
@@ -586,7 +586,7 @@ fn sjis_many(names: &[&[u8]], fatal: bool) -> Option<Vec<S>> {
 }
 /// どの名前も sjisStrict で読めるか (まとめて 1 回で読む。私用領域の字は名前の区切りにまたがらない)
 fn sjis_strict_all(names: &[&[u8]]) -> bool {
-    sjis_many(names, true).map_or(false, |v| v.iter().all(|t| !t.iter().any(|&c| (0xE000..=0xF8FF).contains(&c))))
+    sjis_many(names, true).is_some_and(|v| v.iter().all(|t| !t.iter().any(|&c| (0xE000..=0xF8FF).contains(&c))))
 }
 /// nameText: ASCII だけならそのまま、decodeShortText、読めなければ Shift_JIS
 fn name_text(b: &[u8]) -> S {
@@ -595,8 +595,8 @@ fn name_text(b: &[u8]) -> S {
 /// 名前をまとめて文字にする。data は名前をつないだもの、meta は名前ごとに [長さ, 旗] (旗は ZIP だけ: 1 UTF-8 の印、2 Unicode Path あり)。
 /// mode 0 は LZH・tar・ISO・RAR (archiveNameMode)、1 は ZIP (_nameAll。Unicode Path のある名前は空にする。JS がそれを使う)。
 /// 名前は OUT_TEXT につなぎ、OUT_F64 に名前ごとの長さ
-#[no_mangle]
-pub unsafe extern "C" fn te_names(mode: u32, data: *const u8, n: usize, meta: *const f64, count: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn te_names(mode: u32, data: *const u8, n: usize, meta: *const f64, count: usize) -> u32 { unsafe {
     let d = bytes(data, n);
     let m: &[f64] = if count == 0 { &[] } else { std::slice::from_raw_parts(meta, count * 2) };
     let mut names: Vec<&[u8]> = Vec::with_capacity(count);
@@ -643,4 +643,4 @@ pub unsafe extern "C" fn te_names(mode: u32, data: *const u8, n: usize, meta: *c
     for t in &out { text_push_u16(t); lens.push(t.len() as f64); }
     OUT_F64 = lens;
     0
-}
+}}

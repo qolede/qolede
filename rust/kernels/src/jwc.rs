@@ -17,9 +17,9 @@ const SCALES_AT: usize = 1797;   // 見出しの中の位置: SCALES_AT = グル
 const PRESETS_AT: usize = 1709;
 
 pub(crate) type R<T> = Result<T, (u8, String)>;   // 失敗は (状態の値 1 か 2, 知らせの文)
-fn unsupported(at: usize, field: &str, why: &str) -> (u8, String) { (1, format!("対応していない作りの JWC です ({}、{} バイト目: {})", field, at, why)) }   // 知らせの文を作る: unsupported = 対応していない作り、invalid = 壊れている、eof = 途中で終わっている
-fn invalid(at: usize, field: &str, why: &str) -> (u8, String) { (2, format!("JWC の記録が壊れています ({}、{} バイト目: {})", field, at, why)) }   // 記録が壊れているときの誤り (種類 2 と知らせの文)
-fn eof(at: usize, field: &str) -> (u8, String) { (2, format!("JWC が途中で終わっています ({}、{} バイト目)", field, at)) }   // 途中で終わっているときの誤り (種類 2 と知らせの文)
+fn unsupported(at: usize, field: &str, why: &str) -> (u8, String) { (1, format!("対応していない作りの JWC です ({field}、{at} バイト目: {why})")) }   // 知らせの文を作る: unsupported = 対応していない作り、invalid = 壊れている、eof = 途中で終わっている
+fn invalid(at: usize, field: &str, why: &str) -> (u8, String) { (2, format!("JWC の記録が壊れています ({field}、{at} バイト目: {why})")) }   // 記録が壊れているときの誤り (種類 2 と知らせの文)
+fn eof(at: usize, field: &str) -> (u8, String) { (2, format!("JWC が途中で終わっています ({field}、{at} バイト目)")) }   // 途中で終わっているときの誤り (種類 2 と知らせの文)
 
 struct B<'a> { u8: &'a [u8] }   // バイトの読み手。足りなければ「途中で終わっている」、数は有限でなければ壊れとする (field はどの欄かを知らせに出す名前)
 impl<'a> B<'a> {
@@ -160,7 +160,7 @@ pub(crate) fn read_header(u8: &[u8], text_pool_max: usize, records_max: usize, t
         match u8[pool_at + cursor..pool_at + search_end].iter().position(|&x| x == 0) {
             Some(n) => cursor += n + 1,
             None => {
-                if search_end - cursor > text_bytes { return Err(unsupported(pool_at + cursor, "text.content", &format!("文字が {} バイトを超える", text_bytes))); }
+                if search_end - cursor > text_bytes { return Err(unsupported(pool_at + cursor, "text.content", &format!("文字が {text_bytes} バイトを超える"))); }
                 return Err(invalid(pool_at + cursor, "text.content", "文字列の置き場の中に終わりの NUL が無い"));
             }
         }
@@ -218,11 +218,11 @@ fn skip_bad_color(b: &B, at: usize, out: &mut Vec<f64>) -> R<bool> {
 pub(crate) fn read_records(u8: &[u8], h: &Header, text_bytes: usize, out: &mut Vec<f64>) -> R<()> {   // 図形の記録を読み、種類の番号 (1 = 線、2 = 円弧、3 = 文字、4 = 点) のあとに種類ごとの値を足す
     let b = B { u8 };
     let _ = (h.u16_scales, h.header_size, h.paper, h.extent, h.write, h.names_at);
-    let color = |v: u32, at: usize| -> R<()> { if !(1..=9).contains(&v) { Err(unsupported(at, "entity.pen_color", &format!("知らない線色の番号 {}", v))) } else { Ok(()) } };   // 線色は 1〜9 だけ
+    let color = |v: u32, at: usize| -> R<()> { if !(1..=9).contains(&v) { Err(unsupported(at, "entity.pen_color", &format!("知らない線色の番号 {v}"))) } else { Ok(()) } };   // 線色は 1〜9 だけ
     let stroke = |at: usize, out: &mut Vec<f64>| -> R<()> {   // 線の属性 6 バイト: 線種・線色・グループ << 4 | レイヤ・(空き)・フラグ 2 バイト
         b.need(at, 6, "entity.attributes")?;
         let style = u8[at];
-        if (style & 0x0F) > 9 && !(11..=15).contains(&style) { return Err(unsupported(at, "entity.pen_style", &format!("知らない線種 {}", style))); }
+        if (style & 0x0F) > 9 && !(11..=15).contains(&style) { return Err(unsupported(at, "entity.pen_style", &format!("知らない線種 {style}"))); }
         color(u8[at + 1] as u32, at + 1)?;
         let flags = b.u16(at + 4, "entity.flags")?;
         out.extend_from_slice(&[style as f64, u8[at + 1] as f64, (u8[at + 2] >> 4) as f64, (u8[at + 2] & 15) as f64, flags as f64]);
@@ -283,8 +283,8 @@ pub(crate) fn read_records(u8: &[u8], h: &Header, text_bytes: usize, out: &mut V
 }
 
 /// stage 0 = 見出しだけ、1 = 見出しと記録。上限 (文字列の置き場・図形の数・文字 1 つのバイト数) は TypeScript の limits.ts から
-#[no_mangle]
-pub unsafe extern "C" fn jwc_read(data: *const u8, len: usize, stage: u32, pool_max: f64, records_max: f64, text_bytes: u32) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn jwc_read(data: *const u8, len: usize, stage: u32, pool_max: f64, records_max: f64, text_bytes: u32) -> i32 { unsafe {
     let u8 = bytes(data, len);
     let mut out: Vec<f64> = Vec::new();
     let r = read_header(u8, pool_max as usize, records_max as usize, text_bytes as usize, &mut out)
@@ -298,4 +298,4 @@ pub unsafe extern "C" fn jwc_read(data: *const u8, len: usize, stage: u32, pool_
         }
         Err((code, msg)) => { set_result(msg.into_bytes()); code as i32 }
     }
-}
+}}

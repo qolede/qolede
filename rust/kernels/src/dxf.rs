@@ -7,10 +7,10 @@ use crate::{bytes, CONSUMED};
 /// 結果は f64 の置き場 (f64_ptr・f64_len) に置く。1 組は f64 が 4 つ: 群コード、種類 (0 = 文字 [位置, 長さ]、1 = 数 [値]、2 = 64 ビット整数 [位置]、3 = 値なし (長さつきのバイト列を飛ばした)、
 /// 4 = 16 進にするバイト列 [位置, 長さ])、a、b。最後に f64 を 2 つ足す: 直前の群コード、代理図形の 310 が続いているか (続きを呼ぶときに渡す)。
 /// max_pairs 組まで読んだら止める (止めた位置は CONSUMED)。戻り値は 1 = ファイルの終わりか途中で切れた所まで読んだ、0 = 続きがある
-#[no_mangle]
-pub unsafe extern "C" fn dxf_binary(data: *const u8, len: usize, start: usize, one_byte: u32, max_pairs: usize, prev_code: i32, gfx_run: u32) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dxf_binary(data: *const u8, len: usize, start: usize, one_byte: u32, max_pairs: usize, prev_code: i32, gfx_run: u32) -> u32 { unsafe {
     let s = bytes(data, len);
-    let out = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);   // 器は続きの呼び出しで使い回す
+    let out = &mut *(&raw mut crate::OUT_F64);   // 器は続きの呼び出しで使い回す
     out.clear();
     out.reserve(max_pairs.min(1 << 20).min(len.saturating_sub(start) / 2 + 1) * 4 + 2);   // 1 組は少なくとも 2 バイト (1 バイトの群コードと空の文字の終わり)
     let (mut off, mut prev, mut gfx, mut pairs, mut done) = (start, prev_code, gfx_run != 0, 0usize, true);
@@ -77,4 +77,4 @@ pub unsafe extern "C" fn dxf_binary(data: *const u8, len: usize, start: usize, o
     out.extend_from_slice(&[prev as f64, if gfx { 1.0 } else { 0.0 }]);
     CONSUMED = off;
     if done { 1 } else { 0 }
-}
+}}

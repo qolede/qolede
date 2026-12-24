@@ -86,9 +86,9 @@ impl Conv<'_> {
     /// getAttributeNS(W03, name) || getAttribute('w:' + name) || ''
     fn w_attr(&self, e: usize, name: &str) -> String {
         let el = &self.d.els[e];
-        if let Some(a) = el.attrs.iter().find(|a| a.ns.is_some() && a.ns == self.w03 && eq(&a.local, name)) { if !a.value.is_empty() { return st(&a.value); } }
-        let q = u(&format!("w:{}", name));
-        el.attrs.iter().find(|a| a.qname == q).map(|a| st(&a.value)).unwrap_or_default()
+        if let Some(a) = el.attrs.iter().find(|a| a.ns.is_some() && a.ns == self.w03 && eq(&a.local, name)) && !a.value.is_empty() { return st(&a.value); }
+        let q = u(&format!("w:{name}"));
+        el.attrs.iter().find(|a| a.qname == q).map_or_default(|a| st(&a.value))
     }
     /// 要素の名前 (Word 2003 の名前空間は w (2006 の名前空間) に読み替える)
     fn name_of(&mut self, c: usize, e: usize) -> String {
@@ -101,8 +101,8 @@ impl Conv<'_> {
         };
         let ln = st(&el.local);
         if p.is_empty() { return ln; }
-        let ln = if p == "w" { EL_NAME.iter().find(|x| x.0 == ln).map(|x| x.1.to_string()).unwrap_or_else(|| camel(&ln)) } else { ln };
-        format!("{}:{}", p, ln)
+        let ln = if p == "w" { EL_NAME.iter().find(|x| x.0 == ln).map_or_else(|| camel(&ln), |x| x.1.to_string()) } else { ln };
+        format!("{p}:{ln}")
     }
     /// 要素の属性を docx の書き方で (w: の属性は名前を直す。名前空間の宣言は捨てて、部品の根でまとめて書く)
     fn attrs_of(&mut self, c: usize, e: usize, skip_src: bool) -> String {
@@ -116,9 +116,9 @@ impl Conv<'_> {
             let pre = match a.qname.iter().position(|&x| x == 0x3A) { Some(k) => st(&a.qname[..k]), None => String::new() };
             let nm = if uri == W03 || uri == W06 {
                 self.ctxs[c].set_ns("w", W06);
-                format!("w:{}", AT_NAME.iter().find(|x| x.0 == ln).map(|x| x.1.to_string()).unwrap_or_else(|| camel(&ln)))
+                format!("w:{}", AT_NAME.iter().find(|x| x.0 == ln).map_or_else(|| camel(&ln), |x| x.1.to_string()))
             } else if uri == WX || uri == AML { continue; }
-            else if !pre.is_empty() && !uri.is_empty() { self.ctxs[c].set_ns(&pre, &uri); format!("{}:{}", pre, ln) }
+            else if !pre.is_empty() && !uri.is_empty() { self.ctxs[c].set_ns(&pre, &uri); format!("{pre}:{ln}") }
             else { ln };
             s.push(' '); s.push_str(&nm); s.push_str("=\""); esc_into(&mut s, &st(&a.value)); s.push('"');
         }
@@ -187,7 +187,7 @@ impl Conv<'_> {
                         let id = format!("rIdL{}", self.rid);
                         self.ctxs[c].rels.push(format!("<Relationship Id=\"{}\" Type=\"{}hyperlink\" Target=\"{}\" TargetMode=\"External\"/>", id, REL, esc(&dest)));
                         self.ctxs[c].set_ns("r", R);
-                        return Ok((Fr::Hlink { open: Some(format!("<w:hyperlink r:id=\"{}\">", id)) }, c));
+                        return Ok((Fr::Hlink { open: Some(format!("<w:hyperlink r:id=\"{id}\">")) }, c));
                     }
                     return Ok((Fr::Hlink { open: if bm.is_empty() { None } else { Some(format!("<w:hyperlink w:anchor=\"{}\">", esc(&bm))) } }, c));
                 }
@@ -203,23 +203,23 @@ impl Conv<'_> {
                     self.ctxs[c].set_ns("w", W06);
                     let v = js_number(&u(&self.w_attr(e, "val")));
                     let k = if v.fract() == 0.0 && v >= 0.0 && v < NFC.len() as f64 { NFC[v as usize] } else { "decimal" };
-                    return Err(format!("<w:numFmt w:val=\"{}\"/>", k));
+                    return Err(format!("<w:numFmt w:val=\"{k}\"/>"));
                 }
                 "sectPr" => return Ok((Fr::SectPr { refs: String::new() }, c)),
                 _ => {}
             }
         }
         if ns.is_some() && ns == self.vml && ln == "imagedata" {
-            let src = self.d.attr(e, &u("src")).map(|x| x.to_vec()).unwrap_or_default();
+            let src = self.d.attr(e, &u("src")).map_or_default(|x| x.to_vec());
             let mut rid = String::new();
             if let Some(&(_, pi)) = self.bin.iter().find(|x| x.0 == src) {
-                rid = self.ctxs[c].media.iter().find(|x| x.0 == src).map(|x| x.1.clone()).unwrap_or_default();
+                rid = self.ctxs[c].media.iter().find(|x| x.0 == src).map_or_default(|x| x.1.clone());
                 if rid.is_empty() {
                     self.rid += 1;
                     rid = format!("rIdM{}", self.rid);
                     self.ctxs[c].media.push((src.clone(), rid.clone()));
                     let target = self.out[pi].name.strip_prefix("word/").unwrap_or(&self.out[pi].name).to_string();
-                    self.ctxs[c].rels.push(format!("<Relationship Id=\"{}\" Type=\"{}image\" Target=\"{}\"/>", rid, REL, target));
+                    self.ctxs[c].rels.push(format!("<Relationship Id=\"{rid}\" Type=\"{REL}image\" Target=\"{target}\"/>"));
                 }
                 self.ctxs[c].set_ns("r", R);
             }
@@ -234,13 +234,13 @@ impl Conv<'_> {
     fn leave(&mut self, c: usize, e: usize, fr: Fr, body: String) -> String {
         match fr {
             Fr::Pass => body,
-            Fr::Hlink { open } => match open { Some(o) => format!("{}{}</w:hyperlink>", o, body), None => body },
+            Fr::Hlink { open } => match open { Some(o) => format!("{o}{body}</w:hyperlink>"), None => body },
             Fr::Note { ln, id } => {
                 // 本文の中の脚注 → 別の部品へ移し、ここには参照を置く
                 let list = if ln == "footnote" { &mut self.foot } else { &mut self.end };
-                list.push(format!("<w:{0} w:id=\"{1}\">{2}</w:{0}>", ln, id, body));
+                list.push(format!("<w:{ln} w:id=\"{id}\">{body}</w:{ln}>"));
                 self.ctxs[c].set_ns("w", W06);
-                format!("<w:{}Reference w:id=\"{}\"/>", ln, id)
+                format!("<w:{ln}Reference w:id=\"{id}\"/>")
             }
             Fr::Hdr { ln, parent } => {
                 // c はヘッダー・フッターの文脈 (並びの一番上)、parent は親の文脈
@@ -249,20 +249,20 @@ impl Conv<'_> {
                 let file = format!("{}{}.xml", kind, self.hdr_n);
                 let mut sub = self.ctxs.pop().unwrap();
                 sub.set_ns("w", W06);
-                self.out.push(part_of(&format!("word/{}", file), &format!("{}{}+xml", CT, kind), &format!("w:{}", ln), &body, &sub, ""));
-                if !sub.rels.is_empty() { self.out.push(rels_part(&format!("word/_rels/{}.rels", file), &sub.rels)); }
+                self.out.push(part_of(&format!("word/{file}"), &format!("{CT}{kind}+xml"), &format!("w:{ln}"), &body, &sub, ""));
+                if !sub.rels.is_empty() { self.out.push(rels_part(&format!("word/_rels/{file}.rels"), &sub.rels)); }
                 self.rid += 1;
                 let id = format!("rIdH{}", self.rid);
                 let ty = esc(&{ let t = self.w_attr(e, "type"); if t.is_empty() { "odd".to_string() } else { t } });
-                self.ctxs[parent].rels.push(format!("<Relationship Id=\"{}\" Type=\"{}{}\" Target=\"{}\"/>", id, REL, kind, file));
+                self.ctxs[parent].rels.push(format!("<Relationship Id=\"{id}\" Type=\"{REL}{kind}\" Target=\"{file}\"/>"));
                 self.ctxs[parent].set_ns("r", R);
-                format!("<w:{}Reference w:type=\"{}\" r:id=\"{}\"/>", kind, ty, id)
+                format!("<w:{kind}Reference w:type=\"{ty}\" r:id=\"{id}\"/>")
             }
-            Fr::SectPr { refs } => { let at = self.attrs_of(c, e, false); format!("<w:sectPr{}>{}{}</w:sectPr>", at, refs, body) }
+            Fr::SectPr { refs } => { let at = self.attrs_of(c, e, false); format!("<w:sectPr{at}>{refs}{body}</w:sectPr>") }
             Fr::Image { name, rid } => {
                 let at = self.attrs_of(c, e, true);
-                let r = if rid.is_empty() { String::new() } else { format!(" r:id=\"{}\"", rid) };
-                if body.is_empty() { format!("<{}{}{}/>", name, at, r) } else { format!("<{0}{1}{2}>{3}</{0}>", name, at, r, body) }
+                let r = if rid.is_empty() { String::new() } else { format!(" r:id=\"{rid}\"") };
+                if body.is_empty() { format!("<{name}{at}{r}/>") } else { format!("<{name}{at}{r}>{body}</{name}>") }
             }
             Fr::Generic { name, t_or_instr, plt } => {
                 let mut at = self.attrs_of(c, e, false);
@@ -272,11 +272,11 @@ impl Conv<'_> {
                     let mut from = 0;
                     while let Some(k) = at[from..].find("w:val=\"") {
                         let p = from + k + 7;
-                        if let Some(ch) = at[p..].chars().next() { if ch.is_ascii_alphanumeric() || ch == '_' { let l = ch.to_ascii_lowercase(); at.replace_range(p..p + 1, &l.to_string()); break; } }
+                        if let Some(ch) = at[p..].chars().next() && (ch.is_ascii_alphanumeric() || ch == '_') { let l = ch.to_ascii_lowercase(); at.replace_range(p..p + 1, &l.to_string()); break; }
                         from = p;
                     }
                 }
-                if body.is_empty() { format!("<{}{}/>", name, at) } else { format!("<{0}{1}>{2}</{0}>", name, at, body) }
+                if body.is_empty() { format!("<{name}{at}/>") } else { format!("<{name}{at}>{body}</{name}>") }
             }
         }
     }
@@ -313,8 +313,8 @@ fn desc_ns(d: &Doc, root: usize, ns: Option<usize>, ln: &str, first: bool) -> Ve
 /// Word 2003 の XML 文書 (UTF-16 の ptr・len 単位) を docx の部品にする。
 /// 戻り値 0 = 読めた、-1 = XML として読めない、-2 = 根が w:wordDocument でない。
 /// OUT_F64 = [部品の数, (種類 0 = 文字 / 1 = base64, 名前の位置, 長さ, 型の位置, 長さ, 中身の位置, 長さ) …]、文字は RESULT (UTF-8)
-#[no_mangle]
-pub unsafe extern "C" fn wordml_parts(ptr: *const u16, len: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wordml_parts(ptr: *const u16, len: usize) -> i32 { unsafe {
     let s = if len == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, len) };
     let d = parse(s);
     let Some(root) = d.root else { return -1 };
@@ -344,7 +344,7 @@ pub unsafe extern "C" fn wordml_parts(ptr: *const u16, len: usize) -> i32 {
         let mut s = match df { Some(df) => format!("<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts{}/></w:rPr></w:rPrDefault></w:docDefaults>", cv.attrs_of(c, df, false)), None => String::new() };
         for x in d.kids(Some(stl), None) { if cv.is_w(x, "style") { s.push_str(&cv.conv(c, x)); } }
         let ctx = cv.ctxs.pop().unwrap();
-        parts.push(part_of("word/styles.xml", &format!("{}styles+xml", CT), "w:styles", &s, &ctx, ""));
+        parts.push(part_of("word/styles.xml", &format!("{CT}styles+xml"), "w:styles", &s, &ctx, ""));
     }
     // 箇条書き (w:lists → numbering.xml)。abstractNum を先に、num を後に並べる
     let ls = kids_w(Some(root), "lists").first().copied();
@@ -355,7 +355,7 @@ pub unsafe extern "C" fn wordml_parts(ptr: *const u16, len: usize) -> i32 {
         for x in kids_w(Some(ls), "listDef") { s.push_str(&cv.conv(c, x)); }
         for x in kids_w(Some(ls), "list") { s.push_str(&cv.conv(c, x)); }
         let ctx = cv.ctxs.pop().unwrap();
-        parts.push(part_of("word/numbering.xml", &format!("{}numbering+xml", CT), "w:numbering", &s, &ctx, ""));
+        parts.push(part_of("word/numbering.xml", &format!("{CT}numbering+xml"), "w:numbering", &s, &ctx, ""));
     }
     // 本文
     let body = kids_w(Some(root), "body").first().copied();
@@ -369,13 +369,13 @@ pub unsafe extern "C" fn wordml_parts(ptr: *const u16, len: usize) -> i32 {
         if list.is_empty() { continue; }
         let mut c = Ctx::with_w();
         for (p, u) in &dc.ns { c.set_ns(p, u); }
-        let sep = format!("<w:{0} w:type=\"separator\" w:id=\"-1\"><w:p><w:r><w:separator/></w:r></w:p></w:{0}><w:{0} w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:{0}>", k);
-        parts.push(part_of(&format!("word/{}s.xml", k), &format!("{}{}s+xml", CT, k), &format!("w:{}s", k), &(sep + &list.concat()), &c, ""));
-        dc.rels.push(format!("<Relationship Id=\"rIdN{0}\" Type=\"{1}{0}s\" Target=\"{0}s.xml\"/>", k, REL));
+        let sep = format!("<w:{k} w:type=\"separator\" w:id=\"-1\"><w:p><w:r><w:separator/></w:r></w:p></w:{k}><w:{k} w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:{k}>");
+        parts.push(part_of(&format!("word/{k}s.xml"), &format!("{CT}{k}s+xml"), &format!("w:{k}s"), &(sep + &list.concat()), &c, ""));
+        dc.rels.push(format!("<Relationship Id=\"rIdN{k}\" Type=\"{REL}{k}s\" Target=\"{k}s.xml\"/>"));
     }
-    if sty.is_some() { dc.rels.push(format!("<Relationship Id=\"rIdStyles\" Type=\"{}styles\" Target=\"styles.xml\"/>", REL)); }
-    if ls.is_some() { dc.rels.push(format!("<Relationship Id=\"rIdNumbering\" Type=\"{}numbering\" Target=\"numbering.xml\"/>", REL)); }
-    parts.insert(0, part_of("word/document.xml", &format!("{}document.main+xml", CT), "w:document", &body_xml, &dc, ""));
+    if sty.is_some() { dc.rels.push(format!("<Relationship Id=\"rIdStyles\" Type=\"{REL}styles\" Target=\"styles.xml\"/>")); }
+    if ls.is_some() { dc.rels.push(format!("<Relationship Id=\"rIdNumbering\" Type=\"{REL}numbering\" Target=\"numbering.xml\"/>")); }
+    parts.insert(0, part_of("word/document.xml", &format!("{CT}document.main+xml"), "w:document", &body_xml, &dc, ""));
     parts.push(rels_part("word/_rels/document.xml.rels", &dc.rels));
     // 文書のプロパティ
     let o = nid(O);
@@ -384,7 +384,7 @@ pub unsafe extern "C" fn wordml_parts(ptr: *const u16, len: usize) -> i32 {
         let Some(dp) = dp else { return String::new() };
         match desc_ns(&d, dp, o, n, true).first() { Some(&x) => { let t = d.text(x); if t.is_empty() { String::new() } else { esc(&st(trim(&t))) } } None => String::new() }
     };
-    let mut core = format!("{}<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">", XML_HEAD);
+    let mut core = format!("{XML_HEAD}<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">");
     for (n, open, close) in [("Title", "<dc:title>", "</dc:title>"), ("Subject", "<dc:subject>", "</dc:subject>"), ("Author", "<dc:creator>", "</dc:creator>"),
         ("LastAuthor", "<cp:lastModifiedBy>", "</cp:lastModifiedBy>"), ("Created", "<dcterms:created xsi:type=\"dcterms:W3CDTF\">", "</dcterms:created>"),
         ("LastSaved", "<dcterms:modified xsi:type=\"dcterms:W3CDTF\">", "</dcterms:modified>")] {
@@ -393,7 +393,7 @@ pub unsafe extern "C" fn wordml_parts(ptr: *const u16, len: usize) -> i32 {
     }
     core.push_str("</cp:coreProperties>");
     parts.push(Part { name: "docProps/core.xml".into(), ty: "application/vnd.openxmlformats-package.core-properties+xml".into(), kind: 0, data: core });
-    parts.push(rels_part("_rels/.rels", &[format!("<Relationship Id=\"rId1\" Type=\"{}officeDocument\" Target=\"word/document.xml\"/>", REL),
+    parts.push(rels_part("_rels/.rels", &[format!("<Relationship Id=\"rId1\" Type=\"{REL}officeDocument\" Target=\"word/document.xml\"/>"),
         "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/>".into()]));
     parts.append(&mut cv.out);
     // 書き出し
@@ -403,9 +403,9 @@ pub unsafe extern "C" fn wordml_parts(ptr: *const u16, len: usize) -> i32 {
         v.push(p.kind as f64);
         for t in [&p.name, &p.ty, &p.data] { v.push(blob.len() as f64); v.push(t.len() as f64); blob.extend_from_slice(t.as_bytes()); }
     }
-    *std::ptr::addr_of_mut!(crate::OUT_F64) = v;
+    *(&raw mut crate::OUT_F64) = v;
     set_result(blob);
     0
-}
+}}
 fn cv_w03(d: &Doc) -> Option<usize> { d.nss.iter().position(|n| eq(n, W03)) }   // WordprocessingML 2003 の名前空間の番号
 fn cv_is_w(d: &Doc, w03: Option<usize>, e: usize, ln: &str) -> bool { w03.is_some() && d.els[e].ns == w03 && eq(&d.els[e].local, ln) }   // 要素 e が WordprocessingML 2003 の名前 ln か

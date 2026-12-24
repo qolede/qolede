@@ -35,7 +35,7 @@ impl Fields {
     fn num(&self, s: &[u8], i: usize) -> f64 {
         let Some(&(a, b)) = self.at.get(i) else { return if self.at.is_empty() && i == 0 { 0.0 } else { f64::NAN } };
         let v = fast_decimal(s, a, b);
-        if v == v { v } else { js_number(&s[a..b]) }
+        if !v.is_nan() { v } else { js_number(&s[a..b]) }
     }
 }
 pub(crate) fn trim(s: &[u8]) -> &[u8] {   // String.prototype.trim
@@ -76,8 +76,8 @@ static mut L: Option<Lines> = None;
 /// PCD は [k, 1 行の値の数, 欄 (x y z 色 強度), 色が float なら 1]
 /// # Safety
 /// d は n 個の f64
-#[no_mangle]
-pub unsafe extern "C" fn pl_begin(mode: u32, d: *const f64, n: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pl_begin(mode: u32, d: *const f64, n: usize) { unsafe {
     let d = std::slice::from_raw_parts(d, n);
     let mut l = Lines {
         mode, k: d[0], f: Fields { at: Vec::new() }, rest: Vec::new(), fresh: true, lines: 0.0, row: 0.0, bad: 0.0, faces: 0.0, col_max: 0.0, csc: 1.0,
@@ -99,7 +99,7 @@ pub unsafe extern "C" fn pl_begin(mode: u32, d: *const f64, n: usize) {
         }
     }
     L = Some(l);
-}
+}}
 
 impl Lines {
     fn line(&mut self, s: &[u8]) {
@@ -207,8 +207,8 @@ const BOM: [u8; 3] = [0xEF, 0xBB, 0xBF];
 /// 戻り: 1 = もう読まなくてよい (PLY の頂点の数に達した)
 /// # Safety
 /// b は n バイト
-#[no_mangle]
-pub unsafe extern "C" fn pl_feed(b: *const u8, n: usize, last: u32) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pl_feed(b: *const u8, n: usize, last: u32) -> u32 { unsafe {
     #[allow(static_mut_refs)]
     let Some(l) = L.as_mut() else { return 1 };
     let mut b = crate::bytes(b, n);
@@ -242,10 +242,10 @@ pub unsafe extern "C" fn pl_feed(b: *const u8, n: usize, last: u32) -> u32 {
         if !trim(&r).is_empty() { l.line(&r); }
     }
     l.done() as u32
-}
+}}
 /// 0 = 行の数 (最後の改行の無い行は含めない)、1 = 点の行の数 (OBJ・PTX は間引いたときだけ)、2 = 飛ばした行の数、3 = OBJ の面の数、4 = 色の最大、
 /// 5 = PTX の走査の数、6 = 走査の残りの点の数、7 = PTX の見出しの何行目か
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn pl_state(i: u32) -> f64 {
     #[allow(static_mut_refs)]
     let Some(l) = (unsafe { L.as_ref() }) else { return 0.0 };
@@ -254,8 +254,8 @@ pub extern "C" fn pl_state(i: u32) -> f64 {
 /// OBJ の先頭の見本 (64 KB) の頂点の色の最大 (数でない色があれば NaN)。0〜1 の小数か 0〜255 かを見分ける
 /// # Safety
 /// b は n バイト
-#[no_mangle]
-pub unsafe extern "C" fn pl_obj_color_max(b: *const u8, n: usize) -> f64 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pl_obj_color_max(b: *const u8, n: usize) -> f64 { unsafe {
     let b = crate::bytes(b, n);
     let b = b.strip_prefix(&BOM).unwrap_or(b);
     let mut mx = 0.0;
@@ -266,4 +266,4 @@ pub unsafe extern "C" fn pl_obj_color_max(b: *const u8, n: usize) -> f64 {
         if f.count() >= 7 { for q in 4..7 { mx = crate::pts_e57::js_max(mx, f.num(s, q)); } }
     }
     mx
-}
+}}

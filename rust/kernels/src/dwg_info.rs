@@ -95,11 +95,11 @@ fn trim(s: &[u16]) -> Vec<u16> { let mut i = 0; let mut j = s.len(); while i < j
 /// 字は RESULT に UTF-16 LE で続けて置き、OUT_F64 に長さ (無いものは -1) と数を置く。
 ///   kind 0: [字 8 つの長さ, 編集時間, 作成, 更新 (無ければ NaN), カスタムの数 c (無ければ 0), (名前の長さ, 値の長さ) × c]
 ///   kind 1: [アプリの名前の長さ, 版の長さ]
-#[no_mangle]
-pub unsafe extern "C" fn dwg_info(ptr: *const u8, n: usize, ver: i32, kind: u32, lp: *const u16, ln: usize, max_chars: u32, max_props: u32) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dwg_info(ptr: *const u8, n: usize, ver: i32, kind: u32, lp: *const u16, ln: usize, max_chars: u32, max_props: u32) { unsafe {
     let u = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ptr, n) };
     let label = if ln == 0 { &[][..] } else { std::slice::from_raw_parts(lp, ln) };
-    let o = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    let o = &mut *(&raw mut crate::OUT_F64);
     o.clear();
     let mut res: Vec<u16> = Vec::new();
     let mc = max_chars as usize;
@@ -151,10 +151,10 @@ pub unsafe extern "C" fn dwg_info(ptr: *const u8, n: usize, ver: i32, kind: u32,
             Some(())
         })();
         let app = attr(&product, "name", 80).map(|m| trim(&m));
-        if version.is_empty() { if let Some(bv) = attr(&product, "build_version", 60) { version = bv; } }
+        if version.is_empty() && let Some(bv) = attr(&product, "build_version", 60) { version = bv; }
         let ok = !version.is_empty() && version.len() <= 60 && version.iter().all(|&c| c > 0x1F && c != b'<' as u16 && c != b'>' as u16);
         match app { Some(a) => { o.push(a.len() as f64); res.extend_from_slice(&a); } None => o.push(-1.0) }
         if ok { let v = trim(&version); o.push(v.len() as f64); res.extend_from_slice(&v); } else { o.push(-1.0); }
     }
     crate::set_result(res.iter().flat_map(|c| c.to_le_bytes()).collect());
-}
+}}

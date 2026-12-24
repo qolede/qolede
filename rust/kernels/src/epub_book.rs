@@ -101,12 +101,12 @@ fn resolve(base: &[u16], rel: &[u16]) -> Option<(S, S)> {
     }
     if parts.is_empty() { None } else { Some((parts.join(&0x2F), frag)) }
 }
-#[no_mangle]
-pub unsafe extern "C" fn epub_path(b: *const u16, bn: usize, r: *const u16, rn: usize) {   // resolve の結果 (JSON の {path, frag} か null)
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epub_path(b: *const u16, bn: usize, r: *const u16, rn: usize) { unsafe {   // resolve の結果 (JSON の {path, frag} か null)
     let mut o = String::from("null");
     if let Some((p, f)) = resolve(units(b, bn), units(r, rn)) { o = String::from("{\"path\":"); json_str(&mut o, &p); o.push_str(",\"frag\":"); json_str(&mut o, &f); o.push('}'); }
     set_result(o.into_bytes());
-}
+}}
 
 // ---- 組み立て ----------------------------------------------------------------------------------------------
 struct Out(String);
@@ -130,7 +130,7 @@ fn encryption(d: &Doc, o: &mut Out) {
         let alg = d.named(Some(ed), "EncryptionMethod").next().map_or(&[][..], |m| d.get(m, "Algorithm"));
         if !FONT_OBFUSCATION.iter().any(|f| eqs(alg, f)) { drm = true; continue; }
         let uri = d.named(Some(ed), "CipherReference").next().map_or(&[][..], |m| d.get(m, "URI"));
-        if let Some((p, _)) = resolve(&[], uri) { if seen.insert(p.clone()) { v.push(p); } }
+        if let Some((p, _)) = resolve(&[], uri) && seen.insert(p.clone()) { v.push(p); }
     }
     o.0.push('{'); o.b("drm", drm); o.list("obfuscated", &v); o.0.push('}');
 }
@@ -253,16 +253,16 @@ fn build(d: &Doc, kind: u32, base: &[u16], max: usize, depth: usize) {
     set_result(o.0.into_bytes());
 }
 /// XML の文字 (UTF-8) から組み立てる。0 = できた (RESULT に JSON)、3 = 読まない形
-#[no_mangle]
-pub unsafe extern "C" fn epub_part(p: *const u8, n: usize, b: *const u16, bn: usize, kind: u32, max: usize, depth: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epub_part(p: *const u8, n: usize, b: *const u16, bn: usize, kind: u32, max: usize, depth: usize) -> u32 { unsafe {
     let mut t = Tree(Doc::default());
     if parse(crate::bytes(p, n), &mut t).is_err() { set_result(Vec::new()); return 3; }
     build(&t.0, kind, units(b, bn), max, depth);
     0
-}
+}}
 /// DOMParser が読んだ木から組み立てる。形: [種類, 起点, 項目の上限, 深さの上限, 節…]。節は 1 = 要素の始まり (名前, 属性の数, (名前, 接頭辞の無い名前, 名前空間 (無ければ null), 値)…)、2 = 文字、0 = 要素の終わり、-1 = おしまい
-#[no_mangle]
-pub unsafe extern "C" fn epub_flat(pool: *const u16, pn: usize, shape: *const f64, sn: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epub_flat(pool: *const u16, pn: usize, shape: *const f64, sn: usize) { unsafe {
     let mut r = Rd { shape: if sn == 0 { &[] } else { std::slice::from_raw_parts(shape, sn) }, pool: units(pool, pn), i: 0, at: 0 };
     let (kind, base, max, depth) = (r.num() as u32, r.s(), r.cnt(), r.cnt());
     let mut d = Doc::default();
@@ -279,4 +279,4 @@ pub unsafe extern "C" fn epub_flat(pool: *const u16, pn: usize, shape: *const f6
         }
     }
     build(&d, kind, base, max, depth);
-}
+}}

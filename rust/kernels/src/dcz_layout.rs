@@ -291,7 +291,7 @@ pub(crate) static mut STATE: Option<State> = None;
 ///   {layers:[[名前, ペン, 線種, 表示]…], defs:[[基点 x, y, [[種類, 行, 行数, viaInsert]…]]…], byNo:[…]|null, flags:[記録ごとの印 (1 部品の中身・2 部分図・4 viaInsert)…],
 ///    sub:部分図の数, drawn:描くまとまりの数, reached:[…], owner:[[まとまり, 行]…], members:[[まとまり, [記録の位置…]]…], img:[[番号, 名前]…]}
 /// 版 7 の部分図を見る所で表の外を読んだら 1 (JS が RangeError を投げる)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn dcz_layout(v7: u32, part_file: u32, layers: u32) -> u32 {
     let (d, tab) = body_and_tables();
     let rs = Rows { d, n: d.len() / ROW };
@@ -367,7 +367,7 @@ pub extern "C" fn dcz_layout(v7: u32, part_file: u32, layers: u32) -> u32 {
                 if g < 1 || g > ng || has || (!seed && reached_set.contains(&g)) { continue; }
                 if seed { reached_set.insert(g); reached.push(g); } else { into.insert(g); }
                 if owner_set.insert(g) { owner.push((g, from)); }
-                if !hatch.contains(&g) { if let Some(ms) = members.get(&g) { for &i in ms { refer(&recs[i], &mut stack, &mut hatch); } } }
+                if !hatch.contains(&g) && let Some(ms) = members.get(&g) { for &i in ms { refer(&recs[i], &mut stack, &mut hatch); } }
             }
         }
     }

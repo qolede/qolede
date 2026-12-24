@@ -39,7 +39,7 @@ type R<T> = Result<T, String>;
 fn u16_at(b: &[u8], o: usize) -> u16 { u16::from_le_bytes([b[o], b[o + 1]]) }   // 位置 o の 16 ビット (リトルエンディアン)
 fn u32_at(b: &[u8], o: usize) -> u32 { u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) }   // 位置 o の 32 ビット (リトルエンディアン)
 fn need(b: &[u8], o: usize, n: usize) -> R<()> {   // 位置 o から n バイト読めるか確かめる (足りなければエラー)
-    if o.checked_add(n).map_or(true, |e| e > b.len()) { Err("Offset is outside the bounds of the DataView".into()) } else { Ok(()) }
+    if o.checked_add(n).is_none_or(|e| e > b.len()) { Err("Offset is outside the bounds of the DataView".into()) } else { Ok(()) }
 }
 /// JS の subarray(begin, end) (0 以上の位置。長さで抑え、終わりが前なら空)
 fn sub(b: &[u8], begin: u64, end: u64) -> &[u8] {
@@ -188,7 +188,7 @@ impl<'a> Klass<'a> {
         let size = u32_at(self.vdata, off) as u64;
         Ok(Some(sub(self.vdata, off as u64 + 4, off as u64 + 4 + size)))
     }
-    fn text(&self, uid: u32, f: u16) -> R<Vec<u16>> { Ok(self.var(uid, f)?.map(unicode).unwrap_or_default()) }   // 番号 uid の項目 f の文字 (無ければ空)
+    fn text(&self, uid: u32, f: u16) -> R<Vec<u16>> { Ok(self.var(uid, f)?.map_or_default(unicode)) }   // 番号 uid の項目 f の文字 (無ければ空)
 }
 
 /// 日時 (1983-12-31 からの日と 1/10 分)。日が 0・1・65535 は無し
@@ -291,7 +291,7 @@ fn read(input: &[u8], out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()> {   // �
     // 先行の関係 (TBkndCons)。間隔は 2010 の形式なら 16 バイト目、Microsoft 365 なら 14 バイト目
     let mut rel: Vec<f64> = Vec::new();
     let rfm = parse_field_map(props.get(&PROPS_RELATION_FIELD_MAP));
-    let is2010 = rfm.fixed.get(&9).map_or(false, |f| f.0 == 0);
+    let is2010 = rfm.fixed.get(&9).is_some_and(|f| f.0 == 0);
     if let (Some(meta), Some(data)) = (st[S_CONS], st[S_CONS + 1]) {
         let items = parse_fixed_meta(meta, 10)?;
         for (s, l) in split_fixed(meta, &items, data)? {
@@ -306,7 +306,7 @@ fn read(input: &[u8], out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()> {   // �
     }
 
     // 表題 (無ければ「Project」) と始まり (Props に無ければ作業の最も早い開始)
-    let mut title = props.get(&PROPS_TITLE).map(|t| unicode(t)).unwrap_or_default();
+    let mut title = props.get(&PROPS_TITLE).map_or_default(|t| unicode(t));
     if title.is_empty() { title = "Project".encode_utf16().collect(); }
     let start = match props.get(&PROPS_PROJECT_START_DATE) {
         Some(raw) => { need(raw, 0, 4)?; timestamp(raw, 0) }
@@ -322,16 +322,16 @@ fn read(input: &[u8], out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()> {   // �
 }
 
 /// 計画を読む。戻り値 0 = 読めた (OUT_F64 と RESULT の文字)、-1 = 読めない (知らせは RESULT)
-#[no_mangle]
-pub unsafe extern "C" fn mpp_read(ptr: *const u8, len: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mpp_read(ptr: *const u8, len: usize) -> i32 { unsafe {
     let mut out = Vec::new();
     let mut strs = Vec::new();
     match read(bytes(ptr, len), &mut out, &mut strs) {
         Ok(()) => {
-            *std::ptr::addr_of_mut!(crate::OUT_F64) = out;
+            *(&raw mut crate::OUT_F64) = out;
             set_result(strs.iter().flat_map(|c| c.to_le_bytes()).collect());
             0
         }
         Err(e) => { set_result(e.into_bytes()); -1 }
     }
-}
+}}

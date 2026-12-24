@@ -102,7 +102,7 @@ pub(crate) fn ppr_ops(s: &mut String, d: &Doc, el: usize) {
             if let Some(v) = g("afterLines") { o.num("spAL", num_or(Some(v), 0.0)); }
             if let Some(v) = g("line") {
                 o.num("line", num_or(Some(v), 240.0));
-                let r = truthy(g("lineRule")).map(|x| x.to_vec()).unwrap_or_else(|| u("auto"));
+                let r = truthy(g("lineRule")).map_or_else(|| u("auto"), |x| x.to_vec());
                 o.str("lineRule", Some(&r));
             }
             if let Some(v) = g("beforeAutospacing") { o.bool("autoB", eq(v, "1") || eq(v, "true")); }
@@ -169,7 +169,7 @@ pub(crate) fn rpr_ops(s: &mut String, d: &Doc, el: usize) {
             o.str("fitId", g("id"));
         } else if eq(ln, "eastAsianLayout") {
             o.bool("eaVert", xsd_on(g("vert")));
-            if xsd_on(g("combine")) { let b = truthy(g("combineBrackets")).map(|x| x.to_vec()).unwrap_or_else(|| u("none")); o.str("eaCombine", Some(&b)); } else { o.null("eaCombine"); }
+            if xsd_on(g("combine")) { let b = truthy(g("combineBrackets")).map_or_else(|| u("none"), |x| x.to_vec()); o.str("eaCombine", Some(&b)); } else { o.null("eaCombine"); }
         }
         else if eq(ln, "b") { o.bool("b", on_off(d, c)); }
         else if eq(ln, "i") { o.bool("i", on_off(d, c)); }
@@ -524,7 +524,7 @@ pub(crate) fn anchor_json(s: &mut String, d: &Doc, el: usize) {
         let pos_v = kid(d, Some(el), "positionV");
         let sp = if attr(d, el, "simplePos").is_some_and(|v| eq(v, "1")) { kid(d, Some(el), "simplePos") } else { None };
         let off = |s: &mut String, p: Option<usize>| match kid(d, p, "posOffset") { Some(o) => json_num(s, num_or(Some(&d.text(o)), 0.0) / EMU_PX), None => s.push_str("null") };
-        let al = |s: &mut String, p: Option<usize>| { let t = kid(d, p, "align").map(|a| d.text(a)).unwrap_or_default(); let t = trim16(&t); if t.is_empty() { s.push_str("null") } else { json_str(s, t) } };
+        let al = |s: &mut String, p: Option<usize>| { let t = kid(d, p, "align").map_or_default(|a| d.text(a)); let t = trim16(&t); if t.is_empty() { s.push_str("null") } else { json_str(s, t) } };
         s.push_str(",\"f\":{\"rH\":");
         match sp { Some(_) => s.push_str("\"page\""), None => json_str(s, truthy(oa(d, pos_h, "relativeFrom")).unwrap_or(&u("column"))) }
         s.push_str(",\"offH\":"); match sp { Some(p) => json_num(s, num_or(attr(d, p, "x"), 0.0) / EMU_PX), None => off(s, pos_h) }
@@ -743,7 +743,7 @@ fn vml_node(s: &mut String, d: &Doc, e: usize, st: &mut VStyle, parent: i64, k: 
     if let Some((l, t)) = pos { s.push_str(",\"pos\":["); jnum(s, l); s.push(','); jnum(s, t); s.push(']'); }
     if eq(ln, "line") {
         let pair = |n: &str| -> (f64, f64) {
-            let v = truthy(attr(d, e, n)).map(|x| x.to_vec()).unwrap_or_else(|| u("0,0"));
+            let v = truthy(attr(d, e, n)).map_or_else(|| u("0,0"), |x| x.to_vec());
             let mut it = v.split(|&c| c == 0x2C);
             let a = it.next().map(|x| x.to_vec());
             let b = it.next().map(|x| x.to_vec());
@@ -763,7 +763,7 @@ fn vml_node(s: &mut String, d: &Doc, e: usize, st: &mut VStyle, parent: i64, k: 
     s.push_str(",\"h\":"); jnum(s, h);
     if let Some(r) = st.t("rotation") { s.push_str(",\"rot\":"); jnum(s, crate::ods::parse_float(&String::from_utf16_lossy(r))); }
     if eq(ln, "group") {
-        let nums = |n: &str, dflt: &str| -> Vec<f64> { let v = truthy(attr(d, e, n)).map(|x| x.to_vec()).unwrap_or_else(|| u(dflt)); v.split(|&c| c == 0x2C).map(|x| crate::xml::js_number(x)).collect() };
+        let nums = |n: &str, dflt: &str| -> Vec<f64> { let v = truthy(attr(d, e, n)).map_or_else(|| u(dflt), |x| x.to_vec()); v.split(|&c| c == 0x2C).map(crate::xml::js_number).collect() };
         let cs = nums("coordsize", "1000,1000");
         let co = nums("coordorigin", "0,0");
         let at = |v: &Vec<f64>, i: usize| v.get(i).copied();
@@ -827,7 +827,7 @@ fn vml_node(s: &mut String, d: &Doc, e: usize, st: &mut VStyle, parent: i64, k: 
             }
         }
         if let Some(tb) = tbx {
-            let ins = truthy(attr(d, tb, "inset")).map(|x| x.to_vec()).unwrap_or_else(|| u("7.2pt,3.6pt,7.2pt,3.6pt"));
+            let ins = truthy(attr(d, tb, "inset")).map_or_else(|| u("7.2pt,3.6pt,7.2pt,3.6pt"), |x| x.to_vec());
             let parts: Vec<&[u16]> = ins.split(|&c| c == 0x2C).collect();
             let iv = |i: usize, dflt: &str| { let dv = u(dflt); let v = parts.get(i).copied().filter(|x| !x.is_empty()).unwrap_or(&dv); vml_len(Some(v)).or_else(|| vml_len(Some(&dv))) };
             s.push_str(",\"tbx\":["); jopt(s, iv(1, "3.6pt")); s.push(','); jopt(s, iv(2, "7.2pt")); s.push(','); jopt(s, iv(3, "3.6pt")); s.push(','); jopt(s, iv(0, "7.2pt"));
@@ -876,7 +876,7 @@ pub(crate) fn vml_json(s: &mut String, d: &Doc, c: usize) {
             s.push_str(",\"alV\":"); opt_str(s, alv);
             s.push_str(",\"wrap\":");
             s.push_str(match wt { Some(t) if eq(t, "topAndBottom") => "\"topBottom\"", Some(t) if eq(t, "square") || eq(t, "tight") || eq(t, "through") => "\"square\"", _ => "\"none\"" });
-            let z = st.get("z-index").map(|v| crate::xml::js_number(v)).unwrap_or(f64::NAN);
+            let z = st.get("z-index").map_or(f64::NAN, crate::xml::js_number);
             s.push_str(",\"behind\":"); s.push_str(if z < 0.0 { "true" } else { "false" });
             s.push_str(",\"dist\":{\"l\":0,\"r\":0,\"t\":0,\"b\":0}}");
         } else { s.push_str("null"); }
@@ -940,22 +940,22 @@ fn blocks_json(s: &mut String, d: &Doc, e: usize, flat: bool, off: usize) {
 
 /// 書式の要素 1 つを読む。tp・tn は elTree の字、kind: 0 = 段落の書式 (ops)、1 = 文字の書式 (ops)、2 = 罫線、3 = 網掛けの色 (文字か null)、
 /// 【追加 0.10784】4 = 表の設定 w:tblPr、5 = セルの設定 w:tcPr、6 = 行の設定 w:trPr、7 = セクションの設定 w:sectPr、【追加 0.10831】8 = ランの中身 w:r、【追加 0.10832】9 = 図の置き方 wp:inline・wp:anchor
-#[no_mangle]
-pub unsafe extern "C" fn docx_prop(tp: *const u16, tn: usize, kind: u32) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn docx_prop(tp: *const u16, tn: usize, kind: u32) -> i32 { unsafe {
     let (d, tops) = tree_doc(slice(tp, tn));
     let Some(Some(e)) = tops.first().copied() else { return -1 };
     let mut s = String::new();
     prop_json(&mut s, &d, e, kind);
     set_result(s.into_bytes());
     0
-}
+}}
 
 /// 【追加 0.11031】11 = 段落 w:p の中の並び (para_items)、【追加 0.11034】12 = 図 w:drawing (drawing_json)、【追加 0.11035】13 = 表 w:tbl (tbl_json)
 /// 【追加 0.10781】部品 1 つの書式の要素をまとめて読む (要素ごとに部品を呼ぶと遅いので)。tp・tn は部品の XML の文字。
 /// 結果は {"n": 要素の数, "e": [[要素の番号 (文書の順), 種類, 読んだもの]…]}。種類は docx_prop と同じ (w:pPr・w:rPr・w:shd と、
 /// pBdr・tblBorders・tcBorders の子の罫線)。JS は DOM の要素を同じ順にたどって当てる (数が違えば当てずに 1 つずつ読む)
-#[no_mangle]
-pub unsafe extern "C" fn docx_props(tp: *const u16, tn: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn docx_props(tp: *const u16, tn: usize) -> i32 { unsafe {
     let d = crate::xml::parse(slice(tp, tn));
     // 根から文書の順 (DOM の順) にたどる
     let mut order = Vec::new();
@@ -989,7 +989,7 @@ pub unsafe extern "C" fn docx_props(tp: *const u16, tn: usize) -> i32 {
     s.push_str("]}");
     set_result(s.into_bytes());
     0
-}
+}}
 
 // ---- 【追加 0.10782】番号の書式と記号の書体の文字 (docx.ts の fmtListNum・kanjiNum・roman・letters・mapSymbol から移した。
 //      0.10781 までの TypeScript は tests/unit/ref/docx-numfmt-ts.ts。.doc の箇条書きでも使う) ----
@@ -1014,7 +1014,7 @@ fn char_at(t: &str, i: f64) -> Option<u16> {
     let v: Vec<u16> = t.encode_utf16().collect();
     if i >= 0.0 && i.fract() == 0.0 && i < v.len() as f64 { Some(v[i as usize]) } else { None }
 }
-fn or_empty(c: Option<u16>) -> S { c.map(|c| vec![c]).unwrap_or_default() }
+fn or_empty(c: Option<u16>) -> S { c.map_or_default(|c| vec![c]) }
 /// 数字を別の字に (String(n).replace(/\d/g, …))
 fn map_digits(n: f64, f: impl Fn(u16) -> S) -> S {
     let mut o = Vec::new();
@@ -1110,13 +1110,13 @@ pub(crate) fn map_symbol(font: &[u16], code: f64) -> S {
     if code >= 61440.0 && code <= 61695.0 { u("•") } else { vec![from_char_code(code)] }
 }
 /// kind 0: fmtListNum(n, 文字)、1: mapSymbol(文字 [書体], n)、2: roman(n)。結果は UTF-16 の字 (JS が文字にする)
-#[no_mangle]
-pub unsafe extern "C" fn docx_numfmt(kind: u32, n: f64, tp: *const u16, tn: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn docx_numfmt(kind: u32, n: f64, tp: *const u16, tn: usize) -> i32 { unsafe {
     let t = slice(tp, tn);
     let r = match kind { 0 => fmt_list_num(n, t), 1 => map_symbol(t, n), _ => roman(n) };
     set_result(r.iter().flat_map(|c| c.to_le_bytes()).collect());
     0
-}
+}}
 
 // ---- 【追加 0.10783】スタイル (styles.xml) と番号の定義 (numbering.xml) の読み (docx.ts の parseStyles・chain・parseNumbering・readLvl・
 //      ilvlOf から移した。0.10782 までの TypeScript は tests/unit/ref/docx-defs-ts.ts) ----
@@ -1129,9 +1129,9 @@ fn lvl_json(s: &mut String, d: &Doc, l: usize) {   // 番号付けの 1 つの�
     let c = |n: &str| kid(d, Some(l), n);
     let a = |n: &str| c(n).and_then(|e| attr(d, e, "val"));
     s.push_str("{\"start\":"); json_num(s, num_or(a("start"), 1.0));
-    s.push_str(",\"fmt\":"); json_str(s, &truthy(a("numFmt")).map(|x| x.to_vec()).unwrap_or_else(|| u("decimal")));
+    s.push_str(",\"fmt\":"); json_str(s, &truthy(a("numFmt")).map_or_else(|| u("decimal"), |x| x.to_vec()));
     s.push_str(",\"text\":"); json_str(s, if c("lvlText").is_some() { a("lvlText").unwrap_or(&[]) } else { &[] });
-    s.push_str(",\"suff\":"); json_str(s, &truthy(a("suff")).map(|x| x.to_vec()).unwrap_or_else(|| u("tab")));
+    s.push_str(",\"suff\":"); json_str(s, &truthy(a("suff")).map_or_else(|| u("tab"), |x| x.to_vec()));
     s.push_str(",\"restart\":"); match c("lvlRestart") { Some(_) => match onum(a("lvlRestart")) { Some(v) => json_num(s, v), None => s.push_str("null") }, None => s.push_str("null") }
     s.push_str(",\"isLgl\":"); s.push_str(if c("isLgl").is_some_and(|e| on_off(d, e)) { "true" } else { "false" });
     s.push_str(",\"jc\":"); opt_str(s, a("lvlJc"));
@@ -1143,8 +1143,8 @@ fn lvl_json(s: &mut String, d: &Doc, l: usize) {   // 番号付けの 1 つの�
 /// {"dd": docDefaults があるか, "defR", "defP": 重ね方の並びか null, "styles": [[styleId, type, basedOn, name, 番号 (style の子の何番目か), pPr, rPr,
 ///   [[tblStylePr の type, 何番目か, pPr, rPr]…]]…] (styleId の無いものも入れない), "chains": {styleId: [styles の番号…] (継承の元から)}, "defPara", "defTable",
 ///   "abs": [[abstractNumId, numStyleLink, [[階層, 段]…]]…], "nums": [[numId, abstractNumId, [[階層, startOverride, 段か null]…]]…]}
-#[no_mangle]
-pub unsafe extern "C" fn docx_defs(sp: *const u16, sn: usize, has_s: u32, np: *const u16, nn: usize, has_n: u32) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn docx_defs(sp: *const u16, sn: usize, has_s: u32, np: *const u16, nn: usize, has_n: u32) -> i32 { unsafe {
     let mut s = String::from("{");
     if has_s != 0 {
         let d = crate::xml::parse(slice(sp, sn));
@@ -1252,7 +1252,7 @@ pub unsafe extern "C" fn docx_defs(sp: *const u16, sn: usize, has_s: u32, np: *c
     s.push_str("],\"nums\":"); s.push_str(&nums); s.push('}');
     set_result(s.into_bytes());
     0
-}
+}}
 
 // ---- 【追加 0.11131】表のセルの条件付き書式の当たり (page-flow.ts の renderTable が行・列の番号から調べていた所。
 //      0.11101 までの TypeScript は tests/unit/ref/docx-conds-ts.ts) ----
@@ -1260,8 +1260,8 @@ pub unsafe extern "C" fn docx_defs(sp: *const u16, sn: usize, has_s: u32, np: *c
 /// 印の bit: 0 band1Vert・1 band2Vert・2 band1Horz・3 band2Horz・4 firstCol・5 lastCol・6 firstRow・7 lastRow・8 nwCell・9 neCell・10 swCell・11 seCell
 /// (小さい bit から順に重ねる。wholeTable は常に先頭)、12 表の上端の行・13 下端に届く・14 左端の列・15 右端に届く (罫線の外側か内側かを選ぶ)。
 /// look の bit: 1 firstRow・2 lastRow・4 firstCol・8 lastCol・16 noH・32 noV
-#[no_mangle]
-pub unsafe extern "C" fn docx_tbl_conds(p: *const f64, n: usize, look: u32, row_band: f64, col_band: f64, g_end: f64, n_rows: f64) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn docx_tbl_conds(p: *const f64, n: usize, look: u32, row_band: f64, col_band: f64, g_end: f64, n_rows: f64) -> i32 { unsafe {
     let a = if n == 0 { &[][..] } else { std::slice::from_raw_parts(p, n * 4) };
     let (fr, lr, fc, lc, no_h, no_v) = (look & 1 != 0, look & 2 != 0, look & 4 != 0, look & 8 != 0, look & 16 != 0, look & 32 != 0);
     let mut out: Vec<u8> = Vec::with_capacity(n * 2);
@@ -1293,4 +1293,4 @@ pub unsafe extern "C" fn docx_tbl_conds(p: *const f64, n: usize, look: u32, row_
     }
     set_result(out);
     0
-}
+}}

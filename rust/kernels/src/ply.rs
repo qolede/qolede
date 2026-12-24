@@ -65,8 +65,8 @@ fn qz(x: f64) -> f64 {
 /// 本体を読む。desc: 要素ごとに [種類 (0 ほか・1 vertex・2 face), 数, 欄の数, ix, iy, iz, ir, ig, ib, iIdx, 色の倍率 r g b] の 13 個と、
 /// 欄ごとに [リストか, 型 (リストは数の型), リストの中の型] の 3 個。返り: 0 読めた、1 リストの数が正しくない (ply_state(1) が要素)、
 /// 2 知らない型 (ply_state(1) 要素・(2) 欄・(3) 0 型・1 数の型・2 中の型)、3 頂点の要素に x y z が無い
-#[no_mangle]
-pub unsafe extern "C" fn ply_read(data: *const u8, len: usize, ascii: u32, little: u32, body_at: usize, desc: *const f64, nel: usize) -> u32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ply_read(data: *const u8, len: usize, ascii: u32, little: u32, body_at: usize, desc: *const f64, nel: usize) -> u32 { unsafe {
     P = Some(Ply { groups: Vec::new(), faces: 0.0, bad: 0.0, nv: 0.0, has_v: false, trunc: -1, err: [-1; 3] });
     let s = st();
     let d = crate::bytes(data, len);
@@ -162,21 +162,21 @@ pub unsafe extern "C" fn ply_read(data: *const u8, len: usize, ascii: u32, littl
         if rd.over { break; }
     }
     0
-}
+}}
 /// 0 面の数・1 誤りの要素・2 誤りの欄・3 誤りの種類・4 切れた要素 (無ければ -1)・5 番号の正しくない面・6 頂点の数・7 頂点の要素があったか・8 色の組の数
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ply_state(k: u32) -> f64 {
     let s = st();
     match k { 0 => s.faces, 1 => s.err[0] as f64, 2 => s.err[1] as f64, 3 => s.err[2] as f64, 4 => s.trunc as f64, 5 => s.bad, 6 => s.nv, 7 => s.has_v as u32 as f64, _ => s.groups.len() as f64 }
 }
 /// 色の組 g の色 (k = 0〜2)、k = 3 は色があれば 1
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ply_group_col(g: usize, k: u32) -> f64 {
     match st().groups[g].col { Some(c) if k < 3 => c[k as usize], Some(_) => 1.0, None => 0.0 }
 }
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ply_group_ptr(g: usize) -> usize { st().groups[g].pos.as_ptr() as usize }   // グループ g の位置の並びの先頭の位置
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ply_group_len(g: usize) -> usize { st().groups[g].pos.len() }   // グループ g の位置の並びの長さ
-#[no_mangle]
-pub unsafe extern "C" fn ply_free() { P = None; }   // 読み込んだ PLY を捨てる
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ply_free() { unsafe { P = None; }}   // 読み込んだ PLY を捨てる

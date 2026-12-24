@@ -225,8 +225,8 @@ fn push_opt_num(s: &mut String, v: Option<f64>) { match v { Some(x) => json_num_
 fn push_nums(s: &mut String, v: &[Option<f64>]) { s.push('['); for (i, x) in v.iter().enumerate() { if i > 0 { s.push(','); } push_opt_num(s, *x); } s.push(']'); }   // 数 (無いものは null) の並びを JSON の配列で足す
 
 /// content・styles の根の elTree (styles は無ければ長さ 0) → OdfChart の JSON か null (RESULT)
-#[no_mangle]
-pub unsafe extern "C" fn odf_chart_read(cp: *const u16, cn: usize, sp: *const u16, sn: usize) -> i32 {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn odf_chart_read(cp: *const u16, cn: usize, sp: *const u16, sn: usize) -> i32 { unsafe {
     let (cd, ctops) = tree_doc(slice(cp, cn));
     let croot = ctops.first().copied().flatten();
     let (sd, sroot) = if sn > 0 { let (d, t) = tree_doc(slice(sp, sn)); let r = t.first().copied().flatten(); (Some(d), r) } else { (None, None) };
@@ -241,7 +241,7 @@ pub unsafe extern "C" fn odf_chart_read(cp: *const u16, cn: usize, sp: *const u1
     let mut props: Props = BTreeMap::new();
     if let Some(sd) = &sd { add_props(sd, sroot, &mut props); }
     add_props(d, Some(croot), &mut props);
-    let kind: Vec<u16> = strip_chart(&oattr(d, Some(chart), "class").filter(|c| !c.is_empty()).map(|c| c.to_vec()).unwrap_or_else(|| u("chart:bar"))).to_vec();
+    let kind: Vec<u16> = strip_chart(&oattr(d, Some(chart), "class").filter(|c| !c.is_empty()).map_or_else(|| u("chart:bar"), |c| c.to_vec())).to_vec();
     let plot = ch1(d, Some(chart), "plot-area");
     let pp = st(d, &props, plot);
     let tables = ch(d, Some(chart), "table");
@@ -275,7 +275,7 @@ pub unsafe extern "C" fn odf_chart_read(cp: *const u16, cn: usize, sp: *const u1
     if series.is_empty() || series.iter().all(|s| s.values.is_empty()) {
         series.clear();
         points = 0;
-        let head: Vec<Cell> = g.first().map(|r| (**r).clone()).unwrap_or_default();
+        let head: Vec<Cell> = g.first().map_or_default(|r| (**r).clone());
         series_all = head.len().saturating_sub(1);
         let mut c = 1;
         while c < head.len() && !(series.len() >= CHART_SERIES || points >= CHART_POINTS) {
@@ -317,7 +317,7 @@ pub unsafe extern "C" fn odf_chart_read(cp: *const u16, cn: usize, sp: *const u1
         o.push_str(",\""); o.push_str(k); o.push_str("\":"); json_str(&mut o, &v);
     }
     o.push_str(",\"legend\":");
-    match leg { None => o.push_str("null"), Some(l) => { let p = oattr(d, Some(l), "legend-position").filter(|v| !v.is_empty()).map(|v| v.to_vec()).unwrap_or_else(|| u("end")); json_str(&mut o, &p); } }
+    match leg { None => o.push_str("null"), Some(l) => { let p = oattr(d, Some(l), "legend-position").filter(|v| !v.is_empty()).map_or_else(|| u("end"), |v| v.to_vec()); json_str(&mut o, &p); } }
     o.push_str(",\"categories\":[");
     for (i, c) in categories.iter().enumerate() { if i > 0 { o.push(','); } json_str(&mut o, c); }
     o.push_str("],\"series\":[");
@@ -345,4 +345,4 @@ pub unsafe extern "C" fn odf_chart_read(cp: *const u16, cn: usize, sp: *const u1
     o.push('}');
     set_result(o.into_bytes());
     0
-}
+}}

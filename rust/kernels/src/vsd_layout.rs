@@ -133,7 +133,7 @@ fn color_of(v: Option<&[u16]>, colors: &[(f64, T)], d: Option<S>) -> Option<S> {
     }
     if is_digits(s) {
         let i = js_number(s);
-        if let Some((_, c)) = colors.iter().find(|(k, _)| *k == i) { if !c.is_empty() { return Some(c.to_vec()); } }
+        if let Some((_, c)) = colors.iter().find(|(k, _)| *k == i) && !c.is_empty() { return Some(c.to_vec()); }
         if i.fract() == 0.0 && i >= 0.0 && i < 24.0 { return Some(u(DEFAULT_COLORS[i as usize])); }
         return d;
     }
@@ -193,7 +193,7 @@ fn adjust(hex: &[u16], tint: f64, shade: f64) -> S {   // 色 hex (#RRGGBB) に�
         js_max(0.0, js_min(255.0, js_round(x)))
     });
     let mut o = u("#");
-    for c in ch { let s = if c.is_nan() { "NaN".to_string() } else { format!("{:x}", c as i64) }; let s = if s.len() < 2 { format!("{:0>2}", s) } else { s }; o.extend(upper_ascii(&u(&s))); }
+    for c in ch { let s = if c.is_nan() { "NaN".to_string() } else { format!("{:x}", c as i64) }; let s = if s.len() < 2 { format!("{s:0>2}") } else { s }; o.extend(upper_ascii(&u(&s))); }
     o
 }
 fn js_round(x: f64) -> f64 { if !x.is_finite() { return x; } let f = x.floor(); let r = if x - f >= 0.5 { f + 1.0 } else { f }; if r == 0.0 && (x < 0.0 || (x == 0.0 && x.is_sign_negative())) { -0.0 } else { r } }
@@ -236,11 +236,10 @@ fn style_kind(c: &str) -> Option<Kind> {   // セルの名前から、書式の�
 fn sec_style_kind(n: &[u16]) -> Option<Kind> { if eq(n, "Character") || eq(n, "Paragraph") || eq(n, "Tabs") { Some(Kind::Text) } else { None } }
 /// rowCell (区画 1 つに行がいくつもの形と、区画が行ごとの形)
 fn row_cell<'a>(secs: &[(T<'a>, Sec<'a>)], n: &[u16], ix: &[u16], row: Option<&[u16]>, name: &str) -> Option<T<'a>> {
-    if let Some(one) = get_sec(secs, &cat(n, ":")) {
-        if let Some(r) = get_row(&one.rows, row.unwrap_or(ix)) { if !r.del { if let Some(v) = gets(&r.cells, name) { return Some(v); } } }
-    }
+    if let Some(one) = get_sec(secs, &cat(n, ":"))
+        && let Some(r) = get_row(&one.rows, row.unwrap_or(ix)) && !r.del && let Some(v) = gets(&r.cells, name) { return Some(v); }
     let mut k = cat(n, ":"); k.extend_from_slice(ix);
-    if let Some(sec) = get_sec(secs, &k) { if !sec.del { if let Some(v) = gets(&sec.cells, name) { return Some(v); } } }
+    if let Some(sec) = get_sec(secs, &k) && !sec.del && let Some(v) = gets(&sec.cells, name) { return Some(v); }
     None
 }
 struct Res<'a> { d: &'a Doc<'a> }
@@ -307,9 +306,8 @@ impl<'a> Res<'a> {
         for ix in keys {
             let key = { let mut k = u("Geometry:"); k.extend_from_slice(ix); k };
             let secs: Vec<Option<&'a Sec<'a>>> = chain.iter().map(|&s| get_sec(&self.d.shapes[s].secs, &key)).collect();
-            if secs.iter().any(|x| x.is_some_and(|x| x.del)) {
-                if let Some(first) = secs.iter().find_map(|x| *x) { if first.del { continue; } }
-            }
+            if secs.iter().any(|x| x.is_some_and(|x| x.del))
+                && let Some(first) = secs.iter().find_map(|x| *x) && first.del { continue; }
             let mut rkeys: Vec<T<'a>> = Vec::new();
             for sx in secs.iter().flatten() { for (k, _) in &sx.rows { if !rkeys.contains(k) { rkeys.push(k); } } }
             rkeys.sort_by(|a, b| num_cmp(a, b));
@@ -344,7 +342,7 @@ fn mul(m1: &M, m2: &M) -> M {
 }
 fn apply(m: &M, x: f64, y: f64) -> Pt { [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]] }   // 変換 m (2x3) を点 (x, y) にかける
 fn xform_of<'a>(g: &dyn Fn(&str) -> Option<T<'a>>) -> M {   // 形の位置・大きさ・回転・反転のセル (PinX・Width・LocPinX・Angle・FlipX など) から、形の座標を親の座標へ移す 2×3 の行列を作る
-    let n = |k: &str, d: f64| num(g(k).as_deref(), d);
+    let n = |k: &str, d: f64| num(g(k), d);
     let w = n("Width", 0.0); let h = n("Height", 0.0);
     let px = n("PinX", 0.0); let py = n("PinY", 0.0);
     let lx = n("LocPinX", w / 2.0); let ly = n("LocPinY", h / 2.0);
@@ -486,21 +484,20 @@ fn shape_items(cx: &mut Ctx, s: usize, parent: &M, master_of: Option<f64>, depth
     if cx.items as f64 >= cx.max { cx.cut = true; return; }
     let d = cx.d;
     let sh = &d.shapes[s];
-    if eq(&sh.ty, "Guide") { return; }
+    if eq(sh.ty, "Guide") { return; }
     let chain = cx.res.chain_of(s, master_of);
     let res = Res { d };
     let g = |n: &str| res.cell(&chain, n);
-    if let Some(lm) = g("LayerMember").filter(|x| !x.is_empty()) {
-        if !cx.hidden.is_empty() {
+    if let Some(lm) = g("LayerMember").filter(|x| !x.is_empty())
+        && !cx.hidden.is_empty() {
             let ls: Vec<&[u16]> = lm.split(|&c| c == 0x3B || c == 0x2C).map(trim).filter(|x| !x.is_empty()).collect();
             if !ls.is_empty() && ls.iter().all(|l| cx.hidden.iter().any(|h| h.as_slice() == *l)) { return; }
         }
-    }
     let m = mul(&xform_of(&g), parent);
     let mo = sh.master.or(master_of);
     let fg = chain.iter().find_map(|&c| d.shapes[c].foreign);
     if let Some(fg) = fg {
-        let n = |k: &str, dd: f64| num(g(k).as_deref(), dd);
+        let n = |k: &str, dd: f64| num(g(k), dd);
         let w = n("ImgWidth", n("Width", 0.0)); let h = n("ImgHeight", n("Height", 0.0));
         let ox = n("ImgOffsetX", 0.0); let oy = n("ImgOffsetY", 0.0);
         let to_page = mul(&mul(&[1.0, 0.0, 0.0, -1.0, ox, oy + h], &m), &[cx.scale * PX, 0.0, 0.0, -cx.scale * PX, 0.0, cx.h * PX]);
@@ -511,7 +508,7 @@ fn shape_items(cx: &mut Ctx, s: usize, parent: &M, master_of: Option<f64>, depth
     }
     geom_items(cx, &chain, &g, &m);
     let own = !sh.kids.is_empty();
-    let kids: Vec<usize> = if own { sh.kids.clone() } else { chain.iter().find(|&&c| c != s && !d.shapes[c].kids.is_empty()).map(|&c| d.shapes[c].kids.clone()).unwrap_or_default() };
+    let kids: Vec<usize> = if own { sh.kids.clone() } else { chain.iter().find(|&&c| c != s && !d.shapes[c].kids.is_empty()).map_or_default(|&c| d.shapes[c].kids.clone()) };
     for c in kids { shape_items(cx, c, &m, if own { mo } else { None }, depth + 1); }
     text_items(cx, &chain, &g, &m);
 }
@@ -520,32 +517,32 @@ struct Sub { pts: Vec<Pt>, closed: bool }
 fn geom_items<'a>(cx: &mut Ctx<'a>, chain: &[usize], g: &dyn Fn(&str) -> Option<T<'a>>, m: &M) {   // 形の幾何 (線・面) を描く物にする。線の太さ・模様・色・塗りはセルとテーマの様式から決める
     let geoms = cx.res.geometry(chain);
     if geoms.is_empty() { return; }
-    let n = |k: &str, dd: f64| num(g(k).as_deref(), dd);
+    let n = |k: &str, dd: f64| num(g(k), dd);
     let w = n("Width", 0.0); let hh = n("Height", 0.0);
     let d = cx.d;
     let themed = |line: bool| -> (Option<S>, Option<f64>) {
         let Some(t) = &d.theme else { return (None, None) };
         let q = if line { "QuickStyleLine" } else { "QuickStyleFill" };
-        let base = theme_color(t, n(&format!("{}Color", q), 100.0), cx.var_color);
-        theme_style(t, line, n(&format!("{}Matrix", q), 100.0), base, cx.var_style)
+        let base = theme_color(t, n(&format!("{q}Color"), 100.0), cx.var_color);
+        theme_style(t, line, n(&format!("{q}Matrix"), 100.0), base, cx.var_style)
     };
     let lw_raw = g("LineWeight");
     let lw_theme = if lw_raw.as_ref().is_some_and(|x| eq(x, "Themed")) { themed(true).1 } else { None };
-    let line_w = js_max(0.0, match lw_theme { Some(x) => x / 914400.0, None => num(lw_raw.as_deref(), 0.01) }) * PX;
+    let line_w = js_max(0.0, match lw_theme { Some(x) => x / 914400.0, None => num(lw_raw, 0.01) }) * PX;
     let pattern = n("LinePattern", 1.0);
     let lc_raw = g("LineColor");
-    let line_color = if lc_raw.as_ref().is_some_and(|x| eq(x, "Themed")) { Some(themed(true).0.filter(|x| !x.is_empty()).unwrap_or_else(|| u("#000000"))) } else { color_of(lc_raw.as_deref(), &d.colors, Some(u("#000000"))) };
+    let line_color = if lc_raw.as_ref().is_some_and(|x| eq(x, "Themed")) { Some(themed(true).0.filter(|x| !x.is_empty()).unwrap_or_else(|| u("#000000"))) } else { color_of(lc_raw, &d.colors, Some(u("#000000"))) };
     let fill_pattern = n("FillPattern", 1.0);
     let fc_raw = g("FillForegnd");
-    let fill_color = if fc_raw.as_ref().is_some_and(|x| eq(x, "Themed")) { Some(themed(false).0.filter(|x| !x.is_empty()).unwrap_or_else(|| u("#FFFFFF"))) } else { color_of(fc_raw.as_deref(), &d.colors, Some(u("#FFFFFF"))) };
+    let fill_color = if fc_raw.as_ref().is_some_and(|x| eq(x, "Themed")) { Some(themed(false).0.filter(|x| !x.is_empty()).unwrap_or_else(|| u("#FFFFFF"))) } else { color_of(fc_raw, &d.colors, Some(u("#FFFFFF"))) };
     let fill_trans = n("FillForegndTrans", 0.0); let line_trans = n("LineColorTrans", 0.0);
     let mut first_open: Option<Vec<Pt>> = None;
     let (mut fill_d, mut line_d) = (String::new(), String::new());
     let (mut has_fill, mut has_line) = (false, false);
     for (secs, rows) in &geoms {
-        if num(sec_cell(secs, "NoShow").map(|x| &x[..]), 0.0) != 0.0 { continue; }
-        let no_fill = num(sec_cell(secs, "NoFill").map(|x| &x[..]), 0.0) != 0.0;
-        let no_line = num(sec_cell(secs, "NoLine").map(|x| &x[..]), 0.0) != 0.0;
+        if num(sec_cell(secs, "NoShow").map(|x| x), 0.0) != 0.0 { continue; }
+        let no_fill = num(sec_cell(secs, "NoFill").map(|x| x), 0.0) != 0.0;
+        let no_line = num(sec_cell(secs, "NoLine").map(|x| x), 0.0) != 0.0;
         let mut subs: Vec<Sub> = Vec::new();
         let mut cur: Option<usize> = None;
         let (mut x, mut y) = (0.0f64, 0.0f64);
@@ -559,7 +556,7 @@ fn geom_items<'a>(cx: &mut Ctx<'a>, chain: &[usize], g: &dyn Fn(&str) -> Option<
             if let Some(l) = l { x = l[0]; y = l[1]; }
         }} }
         for (t, rs) in rows {
-            let c = |k: &str| row_c(rs, k).map(|x| &x[..]);
+            let c = |k: &str| row_c(rs, k).map(|x| x);
             let (xx, yy) = (num(c("X"), 0.0), num(c("Y"), 0.0));
             let (a, b, cc, dd) = (num(c("A"), 0.0), num(c("B"), 0.0), num(c("C"), 0.0), num(c("D"), 0.0));
             let tn = String::from_utf16_lossy(t);
@@ -680,7 +677,7 @@ fn split_lines(t: &[u16]) -> Vec<S> {
 fn text_items<'a>(cx: &mut Ctx<'a>, chain: &[usize], g: &dyn Fn(&str) -> Option<T<'a>>, m: &M) {   // 形の文字を描く物にする。差し込みの項目 (U+FFFC) は項目の文字に置き換えてから、段落・文字の書式で並べる
     let d = cx.d;
     let Some(runs0) = chain.iter().find_map(|&c| d.shapes[c].text.as_ref().filter(|t| !t.is_empty())) else { return };
-    let n = |k: &str, dd: f64| num(g(k).as_deref(), dd);
+    let n = |k: &str, dd: f64| num(g(k), dd);
     if n("HideText", 0.0) != 0.0 { return; }
     let fields = chain.iter().find_map(|&c| d.shapes[c].fields.as_ref().filter(|f| !f.is_empty()));
     let mut runs: Vec<(S, T<'a>, T<'a>)> = runs0.iter().map(|&(t, cp, pp)| (t.to_vec(), cp, pp)).collect();
@@ -718,16 +715,16 @@ fn text_items<'a>(cx: &mut Ctx<'a>, chain: &[usize], g: &dyn Fn(&str) -> Option<
     }
     let char_of = |cp: &[u16]| {
         let c = |k: &str| res.row_cell(chain, &u("Character"), cp, Some(cp), k);
-        let st = num(c("Style").as_deref(), 0.0);
+        let st = num(c("Style"), 0.0);
         let font = c("Font");
         let font_name: Option<S> = match font { None => None, Some(f) => if is_digits(f) { let i = js_number(f); d.fonts.iter().find(|(k, _)| *k == i).map(|(_, v)| v.to_vec()).filter(|v| !v.is_empty()) } else { Some(f.to_vec()) } };
-        let size = js_max(1.0, num(c("Size").as_deref(), 1.0 / 6.0) * PX);
-        let color = color_of(c("Color").as_deref(), &d.colors, Some(u("#000000"))).filter(|x| !x.is_empty()).unwrap_or_else(|| u("#000000"));
+        let size = js_max(1.0, num(c("Size"), 1.0 / 6.0) * PX);
+        let color = color_of(c("Color"), &d.colors, Some(u("#000000"))).filter(|x| !x.is_empty()).unwrap_or_else(|| u("#000000"));
         let si = to_i32(st);
         let font = font_name.filter(|f| !f.is_empty() && !eq(f, "Themed"));
         (size, color, si & 1 != 0, si & 2 != 0, si & 4 != 0, font)
     };
-    let para_align = |pp: &[u16]| num(res.row_cell(chain, &u("Paragraph"), pp, Some(pp), "HorzAlign").map(|x| &x[..]), 1.0);
+    let para_align = |pp: &[u16]| num(res.row_cell(chain, &u("Paragraph"), pp, Some(pp), "HorzAlign").map(|x| x), 1.0);
     // 段落: (揃え, [(文字, 書式)])
     let mut paras: Vec<(f64, Vec<(S, (f64, S, bool, bool, bool, Option<S>))>)> = Vec::new();
     let mut have_p = false;
@@ -760,14 +757,14 @@ fn text_items<'a>(cx: &mut Ctx<'a>, chain: &[usize], g: &dyn Fn(&str) -> Option<
 
 /// ページ 1 枚を描く物にする。doc = packDoc の数の並び (nd 個) と文字 (ns 字、UTF-16)。page はページの番号、max は描く物の上限。
 /// OUT_F64 = [幅 px, 高さ px, 打ち切り 0/1, 物の数, 物…] (model.ts の unpackItems)。RESULT = 文字 (UTF-16LE)
-#[no_mangle]
-pub unsafe extern "C" fn vsd_layout(nd_p: *const f64, nd: usize, s_p: *const u16, ns: usize, page: usize, max: f64) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vsd_layout(nd_p: *const f64, nd: usize, s_p: *const u16, ns: usize, page: usize, max: f64) { unsafe {
     let n = if nd == 0 { &[][..] } else { std::slice::from_raw_parts(nd_p, nd) };
     let s = if ns == 0 { &[][..] } else { std::slice::from_raw_parts(s_p, ns) };
     let d = read_doc(n, s);
     let mut out = Out { f: vec![0.0, 0.0, 0.0, 0.0], s: Vec::new() };
     if let Some(pg) = d.pages.get(page) {
-        let pc = |k: &str| get(&pg.cells, &u(k)).map(|x| &x[..]);
+        let pc = |k: &str| get(&pg.cells, &u(k)).map(|x| x);
         let page_scale = num(pc("PageScale"), 1.0);
         let ds = num(pc("DrawingScale"), 1.0); let draw_scale = if ds == 0.0 { 1.0 } else { ds };
         let sc = (page_scale / draw_scale).abs(); let scale = if sc == 0.0 || sc.is_nan() { 1.0 } else { sc };
@@ -801,4 +798,4 @@ pub unsafe extern "C" fn vsd_layout(nd_p: *const f64, nd: usize, s_p: *const u16
     let mut b = Vec::with_capacity(out.s.len() * 2);
     for c in out.s { b.extend_from_slice(&c.to_le_bytes()); }
     crate::set_result(b);
-}
+}}

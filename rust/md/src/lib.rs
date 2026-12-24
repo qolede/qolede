@@ -12,30 +12,30 @@ mod url;
 static mut IN: Vec<u8> = Vec::new();
 static mut OUT: Vec<u8> = Vec::new();
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn alloc(n: usize) -> *mut u8 {   // n バイトの入力の置き場を返す (取れなければ null)
-    let v = unsafe { &mut *core::ptr::addr_of_mut!(IN) };
+    let v = unsafe { &mut *(&raw mut IN) };
     *v = Vec::new();
     if v.try_reserve_exact(n).is_err() { return core::ptr::null_mut(); }
     v.resize(n, 0);
     v.as_mut_ptr()
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn render(n: usize, seq: u32) -> u32 {   // 置いた Markdown を HTML にする
-    let input = unsafe { &*core::ptr::addr_of!(IN) };
+    let input = unsafe { &*(&raw const IN) };
     let text = String::from_utf8_lossy(&input[..n.min(input.len())]);
     let html = to_html(&text, seq);
-    let out = unsafe { &mut *core::ptr::addr_of_mut!(OUT) };
+    let out = unsafe { &mut *(&raw mut OUT) };
     *out = html.into_bytes();
-    unsafe { *core::ptr::addr_of_mut!(IN) = Vec::new(); }
+    unsafe { IN = Vec::new(); }
     0
 }
 
-#[no_mangle]
-pub extern "C" fn out_ptr() -> *const u8 { unsafe { (*core::ptr::addr_of!(OUT)).as_ptr() } }   // 結果の HTML の場所
-#[no_mangle]
-pub extern "C" fn out_len() -> usize { unsafe { (*core::ptr::addr_of!(OUT)).len() } }   // 結果の HTML のバイト数
+#[unsafe(no_mangle)]
+pub extern "C" fn out_ptr() -> *const u8 { unsafe { (*(&raw const OUT)).as_ptr() } }   // 結果の HTML の場所
+#[unsafe(no_mangle)]
+pub extern "C" fn out_len() -> usize { unsafe { (*(&raw const OUT)).len() } }   // 結果の HTML のバイト数
 
 fn js_blank_end(s: &str) -> bool { s.chars().all(url::js_space) }   // 残りが空白だけか (JS の \s と同じ字)
 
@@ -46,7 +46,7 @@ pub fn to_html(text: &str, seq: u32) -> String {
     let mut body: &str = &src;
     let mut head = String::new();
     let lines: Vec<&str> = src.splitn(83, '\n').take(82).collect();
-    if lines.first().map_or(false, |l| l.starts_with("---") && js_blank_end(&l[3..])) {
+    if lines.first().is_some_and(|l| l.starts_with("---") && js_blank_end(&l[3..])) {
         let is_end = |l: &str| (l.starts_with("---") && js_blank_end(&l[3..])) || (l.starts_with("...") && js_blank_end(&l[3..]));
         if let Some(k) = (1..lines.len().min(80)).find(|&i| is_end(lines[i])) {
             head.push_str("<pre class=\"md-code md-front\"><code>");
@@ -59,6 +59,6 @@ pub fn to_html(text: &str, seq: u32) -> String {
             body = if ok { &src[p..] } else { "" };
         }
     }
-    let doc = format!("qdmd{}", seq);
+    let doc = format!("qdmd{seq}");
     head + &render::render_body(body, &doc)
 }

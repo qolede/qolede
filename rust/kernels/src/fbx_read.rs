@@ -173,13 +173,13 @@ fn sniff(head: &[u8], total: usize) -> bool {   // FBX かを見分ける。バ�
 }
 /// # Safety
 /// head は len バイト
-#[no_mangle]
-pub unsafe extern "C" fn fbx_sniff(head: *const u8, len: usize, total: usize) -> u32 { sniff(crate::bytes(head, len), total) as u32 }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn fbx_sniff(head: *const u8, len: usize, total: usize) -> u32 { unsafe { sniff(crate::bytes(head, len), total) as u32 }}
 
 // ------------------------------------------------------------------ 2 進の読み
 struct Bin<'a> { b: &'a [u8], big: bool, hdr: usize, nodes: &'a mut Vec<Node>, guard: u32, warns: Vec<Vec<u16>> }
 impl Bin<'_> {
-    fn need(&self, p: usize, n: usize) -> Result<(), Er> { if p.checked_add(n).map_or(true, |e| e > self.b.len()) { Err(Er::Range) } else { Ok(()) } }   // 位置 p から n バイト読めるか確かめる (足りなければ範囲外のエラー)
+    fn need(&self, p: usize, n: usize) -> Result<(), Er> { if p.checked_add(n).is_none_or(|e| e > self.b.len()) { Err(Er::Range) } else { Ok(()) } }   // 位置 p から n バイト読めるか確かめる (足りなければ範囲外のエラー)
     fn u32(&self, p: usize) -> Result<u32, Er> { self.need(p, 4)?; Ok(u32::from_le_bytes(self.b[p..p + 4].try_into().unwrap())) }   // 位置 p の 32 ビット整数 (リトルエンディアン)
     fn rd(&self, o: usize) -> f64 {   // 節の記録の長さ・個数などの値を読む (big なら 64 ビット、そうでなければ 32 ビット)
         if self.big { u64::from_le_bytes(self.b[o..o + 8].try_into().unwrap()) as f64 } else { u32::from_le_bytes(self.b[o..o + 4].try_into().unwrap()) as f64 }
@@ -191,7 +191,7 @@ impl Bin<'_> {
         let (end, np, pl) = (self.rd(o), self.rd(o + if self.big { 8 } else { 4 }), self.rd(o + if self.big { 16 } else { 8 }));
         let nl = b[o + hdr - 1] as usize;
         if end == 0.0 { return Ok((None, o + hdr)); }
-        if end > lim as f64 || end < (o + hdr) as f64 { return Err(er("corrupt", &format!("位置 {} の節が親の範囲を越えています", o))); }
+        if end > lim as f64 || end < (o + hdr) as f64 { return Err(er("corrupt", &format!("位置 {o} の節が親の範囲を越えています"))); }
         let end = end as usize;
         let name = lat(&b[(o + hdr).min(b.len())..(o + hdr + nl).min(b.len())]);
         let mut p = o + hdr + nl;
@@ -322,7 +322,7 @@ fn parse_ascii(t: &[u16], nodes: &mut Vec<Node>) {   // ASCII の FBX を字句�
             if digits.len() >= 16 && digits.iter().all(|&c| (48..=57).contains(&c)) {
                 let z = digits.iter().position(|&c| c != 48).unwrap_or(digits.len());
                 let d: String = digits[z..].iter().map(|&c| c as u8 as char).collect();
-                nodes[k].props.push(PV::Big(if d.is_empty() { "0".into() } else if neg { format!("-{}", d) } else { d }));
+                nodes[k].props.push(PV::Big(if d.is_empty() { "0".into() } else if neg { format!("-{d}") } else { d }));
             } else { nodes[k].props.push(PV::Num(num)); }
         } else { nodes[k].props.push(PV::Str(tok.to_vec())); }
     }
@@ -345,7 +345,7 @@ fn ascii_version(t: &[u16]) -> Option<f64> {
 // ------------------------------------------------------------------ base64 (atob と同じ決まり)
 pub(crate) fn atob(s: &[u16]) -> Option<Vec<u8>> {
     let mut s: Vec<u16> = s.iter().copied().filter(|&c| !matches!(c, 9 | 10 | 12 | 13 | 32)).collect();
-    if s.len() % 4 == 0 {
+    if s.len().is_multiple_of(4) {
         if s.ends_with(&[61, 61]) { s.truncate(s.len() - 2); } else if s.ends_with(&[61]) { s.truncate(s.len() - 1); }
     }
     if s.len() % 4 == 1 { return None; }
@@ -408,7 +408,7 @@ impl St {
             if let Some(p) = self.kid(nd, sec) {
                 for &k in &self.nodes[p as usize].kids {
                     let q = &self.nodes[k as usize];
-                    if eqs(&q.name, item) { if let Some(PV::Str(key)) = q.props.first() { m.insert(key.clone(), (k, skip.min(q.props.len()) as u32)); } }
+                    if eqs(&q.name, item) && let Some(PV::Str(key)) = q.props.first() { m.insert(key.clone(), (k, skip.min(q.props.len()) as u32)); }
                 }
             }
         }
@@ -501,7 +501,7 @@ impl St {
         let raw: &[u8] = if enc == 1 {
             owned = crate::inflate::zlib_stream(src, count as usize * size).ok_or_else(|| er("corrupt", "圧縮した配列を展開できませんでした (壊れています)"))?;
             &owned
-        } else if enc != 0 { return Err(er("corrupt", &format!("配列の符号の種類 {} を知りません", enc))); } else { src };
+        } else if enc != 0 { return Err(er("corrupt", &format!("配列の符号の種類 {enc} を知りません"))); } else { src };
         let cnt = (count as usize).min(raw.len() / size);
         let mut out = Vec::with_capacity(cnt);
         for k in 0..cnt {
@@ -562,7 +562,7 @@ impl St {
             bytes = self.video_content(vn);
             if bytes.is_some() || vname.as_ref().is_some_and(|s| !s.is_empty()) { break; }
         }
-        if bytes.is_none() { if let Some(vn) = vname.as_ref().filter(|s| !s.is_empty()) { let k = base_name(vn); bytes = self.embedded_by_name().get(&k).cloned(); } }
+        if bytes.is_none() && let Some(vn) = vname.as_ref().filter(|s| !s.is_empty()) { let k = base_name(vn); bytes = self.embedded_by_name().get(&k).cloned(); }
         let name = self.str_(Some(tnode), "RelativeFilename").or_else(|| self.str_(Some(tnode), "FileName")).or(vname);
         let p = self.props(Some(tnode), self.templates.get(&xml::u("Texture")));
         let (wu, wv) = (self.num(&p, "WrapModeU", 0.0), self.num(&p, "WrapModeV", 0.0));
@@ -580,7 +580,7 @@ impl St {
         if let Some(m) = mt { tr = [m[0], m[1], 0.0]; }
         let idx = self.texs.len();
         ops.sep();
-        ops.0.push_str(&format!("[\"t\",{},", idx));
+        ops.0.push_str(&format!("[\"t\",{idx},"));
         match name.as_ref().filter(|s| !s.is_empty()) { Some(s) => ops.s(s), None => ops.0.push_str("null") }
         ops.0.push_str(if bytes.is_some() { ",1," } else { ",0," });
         if wu != 0.0 || wv != 0.0 { ops.0.push_str(&format!("[{},{}]", if wu != 0.0 { 33071 } else { 10497 }, if wv != 0.0 { 33071 } else { 10497 })); } else { ops.0.push_str("null"); }
@@ -591,7 +591,7 @@ impl St {
     }
     /// bucketFor: 入れ物の鍵と貼る画像
     fn bucket_for(&mut self, mid: Option<&[u16]>, ops: &mut Ops) -> (Vec<u16>, Option<usize>) {
-        let key = mid.map(|m| m.to_vec()).unwrap_or_default();
+        let key = mid.map_or_default(|m| m.to_vec());
         if let Some(c) = self.bucket_cache.get(&key) { return c.clone(); }
         let oi = mid.filter(|m| !m.is_empty()).and_then(|m| self.obj_ix.get(m).copied());
         let r = match oi {
@@ -606,7 +606,7 @@ impl St {
                 let (mut tname, mut tex) = (None, None);
                 for (cid, prop) in self.children.get(&oid).cloned().unwrap_or_default() {
                     let Some(&ti) = self.obj_ix.get(&cid) else { continue };
-                    if eqs(&self.objs[ti].cls, "Texture") && prop.as_ref().map_or(true, |p| has_ci(p, "diffuse") || has_ci(p, "base") || has_ci(p, "tex_color_map")) {
+                    if eqs(&self.objs[ti].cls, "Texture") && prop.as_ref().is_none_or(|p| has_ci(p, "diffuse") || has_ci(p, "base") || has_ci(p, "tex_color_map")) {
                         let tn = self.objs[ti].node;
                         tname = Some(self.str_(Some(tn), "RelativeFilename").or_else(|| self.str_(Some(tn), "FileName")).unwrap_or_else(|| self.objs[ti].name.clone()));
                         tex = self.texture_of(ti, ops);
@@ -754,7 +754,7 @@ fn split_name(s: &[u16], binary: bool) -> Vec<u16> {   // 名前から種類の�
 }
 
 fn err_json(kind: &str, code: &str, msg: &[u16], parsed: bool) -> String {   // エラーを JSON の文字列にする
-    let mut o = format!("{{\"e\":[\"{}\",\"{}\",", kind, code);
+    let mut o = format!("{{\"e\":[\"{kind}\",\"{code}\",");
     xml::json_str(&mut o, msg);
     o.push_str(&format!("],\"parsed\":{}}}", parsed as u32));
     o
@@ -806,9 +806,8 @@ fn open(data: &'static [u8], ptr: *const u8) -> String {   // FBX を開く入�
     s.version = version;
     let root = Some(0u32);
     let hdr = s.kid(root, "FBXHeaderExtension");
-    if let Some(PV::Num(e)) = s.kid(hdr, "EncryptionType").and_then(|k| s.nodes[k as usize].props.first()) {
-        if *e != 0.0 { return err_json("m", "encrypted", &xml::u("FBX のファイルが暗号化されています"), true); }
-    }
+    if let Some(PV::Num(e)) = s.kid(hdr, "EncryptionType").and_then(|k| s.nodes[k as usize].props.first())
+        && *e != 0.0 { return err_json("m", "encrypted", &xml::u("FBX のファイルが暗号化されています"), true); }
     if version < 6000.0 && version != 0.0 { return err_json("m", "unsupported-version", &xml::u(&format!("FBX の版 {} は読めません", js_num_str(version))), true); }
     s.legacy = version < 7000.0;
     if s.legacy { warns.push(xml::u(&format!("FBX {} (2011 年より前の作り) は、読めた所まで描いています", js_to_fixed(version / 1000.0, 1)))); }
@@ -885,18 +884,18 @@ impl St {
 
 /// # Safety
 /// data は len バイトで、fbx_close まで動かさない
-#[no_mangle]
-pub unsafe extern "C" fn fbx_open(data: *const u8, len: usize) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn fbx_open(data: *const u8, len: usize) { unsafe {
     S = None;
     let b: &'static [u8] = crate::bytes(data, len);
     let o = open(b, data);
     crate::set_result(o.into_bytes());
-}
-#[no_mangle]
+}}
+#[unsafe(no_mangle)]
 pub extern "C" fn fbx_model(i: usize) { let o = st().model(i); crate::set_result(o.into_bytes()); }   // i 番目のモデルを描く物の並び (JSON) を結果に出す
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn fbx_tex(i: usize) { let t = &st().texs[i]; crate::set_result(t.bytes.clone().unwrap_or_default()); }   // i 番目の画像の中身を結果に出す (無ければ空)
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn fbx_end() {   // 読みの最後に、描かなかったもの (形の変化・線・NURBS・隠した形など) の件数を知らせの文にまとめる
     let s = st();
     let c = &s.c;
@@ -930,5 +929,5 @@ pub extern "C" fn fbx_end() {   // 読みの最後に、描かなかったもの
     o.push_str(&format!(",{},{},{},{},{},{}]}}", s.models.len(), js_num_str(c.mesh_models), js_num_str(c.polys), js_num_str(c.ngons), mats, js_num_str(c.non_mesh)));
     crate::set_result(o.into_bytes());
 }
-#[no_mangle]
-pub unsafe extern "C" fn fbx_close() { S = None; }   // 作業状態を捨てる
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn fbx_close() { unsafe { S = None; }}   // 作業状態を捨てる
