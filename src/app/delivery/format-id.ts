@@ -51,7 +51,7 @@ const KINDS: Record<string, { label: string; ext: string; exts: string[]; cont?:
   'ole-office': { label: 'Office 97-2003 (OLE 複合ファイル)', ext: 'doc', exts: ['doc', 'dot', 'xls', 'xlt', 'ppt', 'pps', 'pot', 'msg', 'vsd', 'vss', 'vst', 'mpp', 'mpt'], cont: true },   // 【変更 0.3502】Visio 2003〜2010 も
   ole: { label: 'OLE 複合ファイル', ext: '', exts: [], cont: true },   // 【追加 0.873】DGN V8 など、Office の旧形式でない OLE
   jtd: { label: '一太郎文書', ext: 'jtd', exts: ['jtd', 'jtt', 'jtdc', 'jttc', 'jfw', 'jvw'] },   // 【変更 0.11921】一太郎 7
-  'taro-old': { label: '一太郎文書 (Ver.4〜6)', ext: 'jbw', exts: ['jsw', 'jaw', 'jtw', 'jbw', 'juw', 'jxw', 'jtd', 'jtt'] },   // 【追加 0.11921】古い形のまま名前だけ .jtd のものもある
+  'taro-old': { label: '一太郎文書 (Ver.2〜6)', ext: 'jbw', exts: ['jsw', 'jaw', 'jtw', 'jbw', 'juw', 'jxw', 'jtd', 'jtt'] },   // 【追加 0.11921】古い形のまま名前だけ .jtd のものもある
   lotus: { label: 'Lotus 1-2-3 ワークシート', ext: 'wk4', exts: ['wk1', 'wks', 'wj2', 'wk3', 'wj3', 'wk4', 'wj4', '123'] },   // 【追加 0.11921】
   // 【変更 0.873】ISO-10303-21 で始まるものは見出しで分ける。0.872 までは全部を「SXF P21」とし、SFC に食い違いの警告を出した (A1)
   sfc: { label: 'SXF SFC (フィーチャコメント形式)', ext: 'sfc', exts: ['sfc', 'sxf'], soft: true, fam: 'step' },
