@@ -12,8 +12,8 @@ import { localTime } from './date-text';   // 【追加 0.1951】
 // ここは保存と並べ替えだけ。画面は src/app/shell/recent-open.ts。
 // =================================================================================================
 
-type RecentKind = 'directory' | 'file';
-export interface RecentEntry {
+type RecentKind = 'directory' | 'file';   // 最近開いたものの種類 (フォルダ・ZIP)
+export interface RecentEntry {   // 最近開いたもの 1 つ
   id: string;              // 足した時刻と乱数から作る (並べ替えには使わない)
   kind: RecentKind;        // フォルダ (directory) か ZIP (file)
   name: string;            // フォルダ名・ZIP の名前

@@ -17,8 +17,8 @@ const KEEP: u32 = 64;   // 【追加 0.9836】本文の文字を DOC_TEXT に残
 pub(crate) static mut DOC_TEXT: Vec<u16> = Vec::new();
 // 【変更 0.9835】0.9831〜0.9834 の 16 (書式の表の書式の指定も指図にして返す)・32 はやめた (書式を当てるのは doc_fmt.rs)
 
-struct Oob;
-type R<T> = Result<T, Oob>;
+struct Oob;   // 範囲の外を読んだ印
+type R<T> = Result<T, Oob>;   // 読みの結果 (だめなら誤り Oob)
 fn u16_at(b: &[u8], o: f64) -> R<u16> {   // 位置 o の 16 ビット整数 (範囲外は Oob)
     if !(o >= 0.0) || o + 2.0 > b.len() as f64 { return Err(Oob); }
     let o = o as usize;
@@ -64,8 +64,8 @@ pub(crate) fn push_utf16(out: &mut Vec<u16>, b: &[u8]) {   // 【変更 0.9827�
     if b.len() & 1 == 1 { out.push(0xFFFD); }
 }
 
-struct Piece { cs: f64, ce: f64, fc: f64, comp: bool }
-struct Run { f0: f64, f1: f64, s: f64, e: f64, istd: f64 }
+struct Piece { cs: f64, ce: f64, fc: f64, comp: bool }   // 文字の区切り 1 つ (文字の位置の範囲・ファイルの中の位置・1 字 1 バイトに縮めてあるか)
+struct Run { f0: f64, f1: f64, s: f64, e: f64, istd: f64 }   // 書式の同じ範囲 (ファイルの中の位置 f0〜f1・書式の指定の範囲 s〜e・スタイルの番号)
 
 fn pieces(wd: &[u8], tbl: &[u8], clx_fc: u32, clx_lcb: u32, mode: u32, fc_min: u32, fc_mac: u32) -> R<Vec<Piece>> {   // 文字の置き場の表 (CLX の中の piece table) を読む。Word 6・95 の単純な形は 1 つの続きにする
     let w6 = mode & W6 != 0;

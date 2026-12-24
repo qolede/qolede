@@ -48,7 +48,7 @@ fn read_ruler(d: &[u8], r: &Rec) -> Ruler {   // 字下げとタブの位置を�
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Color { pub r: u8, pub g: u8, pub b: u8, pub idx: u8 }
 #[derive(Clone, Default, Debug)]
-pub struct Pf {
+pub struct Pf {   // 段落の書式 (指定のある欄だけ Some)
     pub mask: u32,
     pub bullet_flags: Option<u16>, pub bullet_char: Option<u16>, pub bullet_font: Option<u16>, pub bullet_size: Option<i16>,
     pub bullet_color: Option<Color>, pub align: Option<u16>, pub line_spacing: Option<i16>, pub space_before: Option<i16>,
@@ -56,14 +56,14 @@ pub struct Pf {
     pub tabs: Vec<(i16, u16)>, pub font_align: Option<u16>, pub wrap: Option<u16>, pub dir: Option<u16>,
 }
 #[derive(Clone, Default, Debug)]
-pub struct Cf {
+pub struct Cf {   // 文字の書式 (指定のある欄だけ Some)
     pub mask: u32,
     pub style: Option<u16>, pub font: Option<u16>, pub ea_font: Option<u16>, pub ansi_font: Option<u16>, pub sym_font: Option<u16>,
     pub size: Option<i16>, pub color: Option<Color>, pub pos: Option<i16>,
     /// 【追加 0.10755】pp10runid (StyleTextProp9Atom の何番目の書式か)
     pub pp10: Option<u8>,
 }
-pub struct Rd<'a> { pub d: &'a [u8], pub p: usize, pub end: usize, pub bad: bool }
+pub struct Rd<'a> { pub d: &'a [u8], pub p: usize, pub end: usize, pub bad: bool }   // 範囲の中を順に読む読み手 (足りなければ bad を立てる)
 impl<'a> Rd<'a> {
     fn u16(&mut self) -> u16 { if self.p + 2 > self.end { self.bad = true; self.p = self.end; return 0; } let v = u16le(self.d, self.p) as u16; self.p += 2; v }   // 次の 2 バイト (足りなければ印を付けて 0)
     fn u32(&mut self) -> u32 { if self.p + 4 > self.end { self.bad = true; self.p = self.end; return 0; } let v = u32le(self.d, self.p); self.p += 4; v }   // 次の 4 バイト (足りなければ印を付けて 0)
@@ -146,7 +146,7 @@ pub struct Field { pub pos: u32, pub kind: u8, pub fmt: u8 }
 #[derive(Clone, Debug)]
 pub struct Link { pub a: u32, pub b: u32, pub id: u32, pub action: u8, pub jump: u8 }
 #[derive(Clone, Default, Debug)]
-pub struct Body {
+pub struct Body {   // 文字の枠 1 つ (種類・文字・段落と文字の書式の範囲・欄など)
     pub typ: u32,
     pub text: Vec<u16>,
     pub paras: Vec<(u32, u16, Pf)>,

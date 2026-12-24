@@ -24,7 +24,7 @@ export class KernelGrid {
   }
 }
 
-export class BoxGrid {
+export class BoxGrid {   // 外接矩形を升に入れて、近くのものを早く引く表 (中身は部品)
   private g: KernelGrid;
   readonly n: number;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
   /** bb は n 個の外接矩形 (minX, minY, maxX, maxY)。perCell は升 1 つに入れる数のめやす */

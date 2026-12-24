@@ -1,5 +1,5 @@
 // 【追加 0.9962】ZIP 書庫の目次の読み (作者の依頼「残りの小さな処理を Rust/WASM に移す」の 2、2026-12-19)。0.9961 までは
-// TypeScript (src/common/zip.ts の ZipReader._findEocd・_findZip64Locator・listEntries・listEntriesOfBlob の終端の読み・_readCentral・
+// TypeScript (src/common/zip.ts の前の ZipReader._findEocd・_findZip64Locator・listEntries・listEntriesOfBlob の終端の読み・_readCentral・
 // _salvageLocal・_zip64Extra・_unicodePath・_mtime と zip-crypto.ts の aesInfoOf) で読んでいた。読み方 (壊れた・細工した書庫での
 // 振る舞い、件数の上限・足りない件数の数え方も) はそのまま写した:
 //   zip_list     : 全体が手元にある書庫の終端レコード (と ZIP64 の記録) から目次を読む (listEntries)

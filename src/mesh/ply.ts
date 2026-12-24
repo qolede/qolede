@@ -9,8 +9,8 @@
 import { GeomBuilder, MeshError, latin1, DEFAULT_GREY, type MeshResult, type Progress } from './common';
 import { openKernels } from '../common/kernels';   // 【追加 0.9801】
 
-type PlyProp = { name: string; type: string; list?: [string, string] };
-type PlyElem = { name: string; n: number; props: PlyProp[] };
+type PlyProp = { name: string; type: string; list?: [string, string] };   // PLY の項目 1 つ
+type PlyElem = { name: string; n: number; props: PlyProp[] };   // PLY の要素 1 つ
 
 const TYPES: Record<string, [number, string]> = {
   char: [1, 'getInt8'], int8: [1, 'getInt8'], uchar: [1, 'getUint8'], uint8: [1, 'getUint8'],

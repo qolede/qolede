@@ -8,7 +8,7 @@
 use crate::acis::hypot3;
 
 #[derive(Clone, Copy)]
-struct Q { x: f64, y: f64, id: f64 }
+struct Q { x: f64, y: f64, id: f64 }   // 点 (id は JS の点の番号)
 
 pub(crate) fn fit(d: &[f64], o: &mut Vec<f64>) -> Option<()> {   // 通過点からスプラインの制御点とノットを求める (求まらなければ None。並びは頭の説明)
     let n_in = d[0] as usize;

@@ -7,8 +7,8 @@ use crate::set_result;
 use crate::xml::{trim, u};
 use crate::omml::cp_at;
 
-struct N { tag: Vec<u16>, attrs: Vec<(Vec<u16>, Vec<u16>)>, kids: Vec<C> }
-enum C { E(N), T(Vec<u16>) }
+struct N { tag: Vec<u16>, attrs: Vec<(Vec<u16>, Vec<u16>)>, kids: Vec<C> }   // 要素 1 つ (名前・属性・子)
+enum C { E(N), T(Vec<u16>) }   // 子 (E 要素・T 文字)
 
 /// 並べた字を木に戻す (終わりまで読めなければ None)
 fn parse(t: &[u16]) -> Option<N> {

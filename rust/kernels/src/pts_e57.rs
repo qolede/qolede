@@ -57,7 +57,7 @@ fn real(b: &[u8]) -> f64 {   // 4 バイトなら単精度、8 バイトなら�
     if b.len() == 4 { f32::from_le_bytes([b[0], b[1], b[2], b[3]]) as f64 } else { let mut a = [0u8; 8]; a.copy_from_slice(b); f64::from_le_bytes(a) }
 }
 
-struct Scan {
+struct Scan {   // 今読んでいる走査 1 つ
     st: Vec<Stream>,
     ix: [Option<usize>; 8],          // x y z 赤 緑 青 強度 無効の印 の項目の番号
     cart: bool,
@@ -69,7 +69,7 @@ struct Scan {
     emitted: f64,                    // 点にした数 (間引いて捨てた分も)
     buf: Vec<u8>,                    // まだ切り分けていないバイト
 }
-struct State { sc: Option<Scan>, k: f64, idx: f64, invalid: f64, bad: f64 }
+struct State { sc: Option<Scan>, k: f64, idx: f64, invalid: f64, bad: f64 }   // 点を読む状態 (走査・間引きの間隔・何番目の点か・無効な点と壊れた点の数)
 static mut P: State = State { sc: None, k: 1.0, idx: 0.0, invalid: 0.0, bad: 0.0 };
 #[allow(static_mut_refs)]
 fn p() -> &'static mut State { unsafe { &mut P } }   // 読みの状態 (部品 1 つに 1 つ)

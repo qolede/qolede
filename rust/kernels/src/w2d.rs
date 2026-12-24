@@ -22,12 +22,12 @@ const E_EXT_LEN: u32 = 11; const E_IMG_MAP: u32 = 12; const E_OP: u32 = 13; cons
 
 /// 誤り (番号と、知らない命令の番号)
 struct Er { code: u32, op: u32 }
-type R<T> = Result<T, Er>;
+type R<T> = Result<T, Er>;   // 読みの結果 (だめなら誤り Er)
 fn er<T>(code: u32) -> R<T> { Err(Er { code, op: 0 }) }   // エラー符号 code だけのエラーを返す
 
 /// 文字 (JS の文字列と同じ UTF-16 の符号)
 type S = Vec<u16>;
-enum Node { S(S), L(Vec<Node>) }
+enum Node { S(S), L(Vec<Node>) }   // 拡張 ASCII の入れ子 (S 語・L ( ) の中の並び)
 
 /// decodeBytes: decodeShortText (ASCII だけなら 1 バイト 1 字)、読めなければ Shift_JIS。【変更 0.9971】0.9970 までは JS の decodeShortText を呼んだ (js_text_decode)
 fn dec_bytes(raw: Vec<u8>) -> S {
@@ -141,13 +141,13 @@ enum Layer { Sid(usize), Num(f64) }
 type Color = Option<([f64; 4], usize)>;
 fn color_of(v: &[f64]) -> Color { let mut c = [0.0; 4]; c[..v.len()].copy_from_slice(v); Some((c, v.len())) }   // 数 v (0〜4 個) から色を作る
 #[derive(Clone, Copy)]
-struct Style { color: Color, layer: Layer, weight: f64, pattern: u8, font_h: f64, font_rot: f64, font_width: f64 }
+struct Style { color: Color, layer: Layer, weight: f64, pattern: u8, font_h: f64, font_rot: f64, font_width: f64 }   // 図形の見え方 (色・レイヤ・線の太さと模様・文字の高さと回転と幅)
 
 /// 形の種類の番号 (JS の W2dOutReader と同じ)
 const K_LINE: f64 = 10.0; const K_POLY: f64 = 11.0; const K_TRI: f64 = 12.0; const K_MARK: f64 = 13.0; const K_BEZ: f64 = 14.0;
 const K_FILL: f64 = 15.0; const K_ELL: f64 = 16.0; const K_TEXT: f64 = 17.0; const K_IMAGE: f64 = 18.0; const K_STYLE: f64 = 1.0;
 
-struct W {
+struct W {   // W2D を読む作業の状態 (残りのバイト・展開の辞書・今の色と位置と見え方・出力)
     b: Vec<u8>, p: i64,
     zdict: Vec<u8>, lzhist: Vec<u8>, limit: u64, nest_max: u32, depth_max: u32,
     out: Vec<f64>, pool: Vec<u8>, strs: Vec<Vec<u16>>,

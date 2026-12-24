@@ -66,7 +66,7 @@ const PdfFactsRunner = {
   },
 };
 
-export interface PdfFacts extends ScanFacts {}
+export interface PdfFacts extends ScanFacts {}   // PDF を走査して分かったこと (画面の側で使う名前)
 
 export const PdfFacts = {
   cache: new WeakMap<Blob, PdfFacts | null>(),

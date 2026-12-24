@@ -10,7 +10,7 @@ import { AppState } from '../base/app-state';
 import type { FileRec } from '../base/file-rec';
 import { clipText } from '../../common/text-clip';   // 【追加 0.1971】
 
-interface InspectNode { id: string; hasKids: boolean; isFolder: boolean; isGroup: boolean; parent: number; inspIssue?: number; }
+interface InspectNode { id: string; hasKids: boolean; isFolder: boolean; isGroup: boolean; parent: number; inspIssue?: number; }   // 検査の印の数を数えるときの、ツリーの 1 行
 
 export const InspectStore = {
   key: '',

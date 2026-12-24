@@ -274,7 +274,7 @@ export function sxfFeatDoc(text: string, kind: 0 | 1, headerVars: Record<string,
  */
 // 【追加 0.575】実装規約 1-9 (2) の既定義色の青
 export function markRasterBlue(props: EntityProperties) { if (!props.rasterColor) props.rasterColor = props.color; props.color = CadColor.of('#0000FF'); }
-export class SxfFeatureParser {
+export class SxfFeatureParser {   // SFC と P21 の読みで共通に使う所 (図形の読みは部品)
   // 【削除 0.10971】KNOWN_FEATURES・ARC_SEGMENTS・ANNOTATIONS・fontNames・facts・convert・_sfcDefs・_sfcFeatures・_sfcCurves・_sfcBlocks・_sfcAssemble・
   //   sheetSize・textOf・parseAnnotation・geometricOf・resolveLayerCode・curvePoints・samePt・joinCurves・append*Vertices は部品 (rust/kernels/src/sxf_feat.rs) に
   //   移した (0.10815 の写しは tests/unit/ref/sxf-10971/sxf-sfc.ts)。残るのは P21 の AP202 の形 (sxf-p21.ts) も使うもの

@@ -16,8 +16,8 @@ const NS_OPS: &str = "http://www.idpf.org/2007/ops";
 // 書体の難読化 (暗号でない)。これだけなら開ける
 const FONT_OBFUSCATION: [&str; 2] = ["http://www.idpf.org/2008/embedding", "http://ns.adobe.com/pdf/enc#RC"];
 
-struct Attr { name: S, local: S, ns: Option<S>, value: S }
-enum Kid { E(usize), T(S) }
+struct Attr { name: S, local: S, ns: Option<S>, value: S }   // 属性 1 つ (接頭辞つきの名前・接頭辞の無い名前・名前空間・値)
+enum Kid { E(usize), T(S) }   // 要素の子 (E 要素の番号・T 文字)
 #[derive(Default)]
 struct El { local: S, attrs: Vec<Attr>, kids: Vec<Kid> }
 /// 要素の木。要素は文書の順に並ぶ (0 が根)。end は子孫の終わり
@@ -109,7 +109,7 @@ pub unsafe extern "C" fn epub_path(b: *const u16, bn: usize, r: *const u16, rn: 
 }
 
 // ---- 組み立て ----------------------------------------------------------------------------------------------
-struct Out(String);
+struct Out(String);   // JSON の文字を溜める所
 impl Out {
     fn sep(&mut self) { if !self.0.ends_with(['[', '{', ':']) { self.0.push(','); } }   // 並びの 2 つ目からは前に , を置く
     fn s(&mut self, k: &str, v: &[u16]) { self.key(k); json_str(&mut self.0, v); }   // 名前つきの文字
@@ -201,7 +201,7 @@ fn package(d: &Doc, opf: &[u16], o: &mut Out) {   // 目録 (OPF)。package が�
     o.s("navPath", &path(find(&|i| has(&i.props, "nav")))); o.s("ncxPath", &path(ncx)); o.s("coverPath", &path(cover));
     o.0.push('}');
 }
-struct Toc<'a> { d: &'a Doc, base: &'a [u16], n: usize, max: usize, depth: usize, o: &'a mut Out }
+struct Toc<'a> { d: &'a Doc, base: &'a [u16], n: usize, max: usize, depth: usize, o: &'a mut Out }   // 目次を JSON に書く作業の状態 (元の場所・項目の数と上限・深さの上限)
 impl Toc<'_> {
     fn add(&mut self, label: &[u16], r: Option<(S, S)>, depth: usize) {   // 目次の項目を足す
         if label.is_empty() { return; }

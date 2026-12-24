@@ -31,7 +31,7 @@ export function sniffObj(bytes: Uint8Array): boolean {
 
 /** 【追加 0.2062】材質の貼る画像 (map_Kd)。uvXf は OBJ の向き (v が下から) の座標に掛ける [su, ou, sv, ov] (-s・-o) */
 interface MtlTex { tex: MeshTexture; uvXf: number[] }
-interface MtlMat { color: [number, number, number]; opacity?: number; map?: MtlTex }
+interface MtlMat { color: [number, number, number]; opacity?: number; map?: MtlTex }   // .mtl の材質 1 つ
 
 // 【変更 0.10982】材質のファイル (.mtl) の読み (parseMtl・parseMapArgs: newmtl ごとの色 Kd・不透明度 d / Tr・貼る画像 map_Kd の -s・-o・-clamp) は
 //   計算の部品 (rust/kernels の mesh_tex.rs の obj_mtl_read) に移した。0.10981 までの TypeScript は tests/unit/ref/mesh-10982/mtl.ts。

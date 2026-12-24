@@ -14,7 +14,7 @@ import { niceTick } from './point-style';
 import { fmtPointLen } from './point-measure';
 import { htmlEl } from '../../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 
-export interface Band {
+export interface Band {   // 断面の帯に入った点
   n: number;
   t: Float32Array;        // A からの距離 (線に沿って、水平)
   z: Float32Array;        // 高さ (原点からの差)
@@ -60,7 +60,7 @@ export interface ProfilePaint {
   table: Uint8Array;                                 // 分類の色 (256 × RGBA)
 }
 
-export interface ProfileOpts {
+export interface ProfileOpts {   // 断面の図の材料
   unit: string;
   org: number[];
   pos: Float32Array;                                 // 点群の位置の並び (計算の部品を使い回す鍵)

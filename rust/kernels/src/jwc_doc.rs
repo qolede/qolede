@@ -12,8 +12,8 @@ use crate::jsutil::{js_num_str, js_trim, latin1, sjis_decode, Json};
 use crate::jww::JwcOut;
 use std::f64::consts::PI;
 
-struct Stroke { style: u32, color: u32, g: u32, l: u32 }
-enum Rec {
+struct Stroke { style: u32, color: u32, g: u32, l: u32 }   // 線の見え方 (線種・線色・グループ・レイヤ)
+enum Rec {   // JWC・JWK の記録 1 つ (座標はファイルの値のまま)
     Temp,
     Line { x1: f64, y1: f64, x2: f64, y2: f64, st: Stroke },
     Arc { cx: f64, cy: f64, r: f64, fl: f64, start: f64, end: f64, tilt: f64, full: bool, st: Stroke },
@@ -48,7 +48,7 @@ fn arc_shape(cx: f64, cy: f64, r: f64, fl: f64, start: f64, end: f64, tilt: f64,
     Shape::Arc { g: st.g, l: st.l, color: st.color, style: jwc_style(st.style), cx: px(cx), cy: py(cy), r: rad * k, fl: flatness, start: s, sweep: if full { 360.0 } else { m360(end - start) }, tilt: t, full }
 }
 
-/// 用紙の大きさ (JwwReader.paperSize: 0〜4 = A0〜A4、8〜11 = 2A〜5A) と 12〜14 (10m・50m・100m、用紙に並べない)
+/// 用紙の大きさ (前の TS の JwwReader.paperSize: 0〜4 = A0〜A4、8〜11 = 2A〜5A) と 12〜14 (10m・50m・100m、用紙に並べない)
 fn paper_size(code: f64) -> Option<(f64, f64, &'static str)> {
     match code as i64 {
         0 => Some((1189.0, 841.0, "A0")), 1 => Some((841.0, 594.0, "A1")), 2 => Some((594.0, 420.0, "A2")), 3 => Some((420.0, 297.0, "A3")), 4 => Some((297.0, 210.0, "A4")),
@@ -81,7 +81,7 @@ struct Head {
     scales: Vec<f64>, gnames: Vec<Vec<u16>>, lnames: Vec<Vec<u16>>, presets: Vec<[f64; 4]>,
 }
 
-struct Cur<'a> { v: &'a [f64], at: usize }
+struct Cur<'a> { v: &'a [f64], at: usize }   // 数の並びを先頭から読む読み手
 impl<'a> Cur<'a> {
     fn next(&mut self) -> f64 { let x = self.v[self.at]; self.at += 1; x }   // 次の数を 1 つ取り出す
     fn stroke(&mut self) -> Stroke { let style = self.next() as u32; let color = self.next() as u32; let g = self.next() as u32; let l = self.next() as u32; self.next(); Stroke { style, color, g, l } }   // 線の属性 (線種・色・グループ・レイヤ) を取り出す (続く 1 つは読み捨てる)
@@ -186,7 +186,7 @@ fn jwc_normalize(h: &Head, recs: &[Rec], warns: &mut Vec<(String, String)>) -> R
 /// JWK の文字種 1〜10 の既定 (色, 幅, 高さ, 字間。0.1 mm)
 const JWK_PRESETS: [[f64; 4]; 11] = [[0.0, 0.0, 0.0, 0.0], [1.0, 20.0, 20.0, 0.0], [1.0, 25.0, 25.0, 0.0], [2.0, 30.0, 30.0, 5.0], [2.0, 40.0, 40.0, 5.0], [3.0, 50.0, 50.0, 5.0],
     [3.0, 60.0, 60.0, 5.0], [4.0, 70.0, 70.0, 10.0], [4.0, 80.0, 80.0, 10.0], [5.0, 90.0, 90.0, 10.0], [5.0, 100.0, 100.0, 10.0]];
-struct JwkInfo { name: Vec<u16>, note: Vec<u16>, scale: f64, trailing: usize }
+struct JwkInfo { name: Vec<u16>, note: Vec<u16>, scale: f64, trailing: usize }   // JWK の見出し (図形の名前・説明・尺度・後ろに余ったバイト数)
 
 /// JWK: 見出しと記録 (readHeader・readRecords)。壊れた記録は飛ばして warns に
 fn jwk_records(u8: &[u8], pool_max: f64, records_max: f64, text_bytes: u32, warns: &mut Vec<(String, String)>) -> Result<(JwkInfo, Vec<Rec>), Fail> {

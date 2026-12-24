@@ -37,13 +37,13 @@ export interface ZipEntry { name: string; method: number; cSize: number; uSize: 
 // 【移動 0.9972】cp437 (CP437 の表) は common/text-encoding (rust/kernels の text_encoding.rs) に移した
 /** 【追加 0.650】目次の一覧。omitted は、件数の上限 (ZIP_ENTRIES) を超えて読まなかった件数 (0.640 までは黙って捨てていた。X03) */
 // 【追加 0.704】broken は、目次が途中で壊れていて (識別子が違う・途中で切れている) 読めなかった件数 (終端の件数との差)
-// 【追加 0.8441】cut は、終端レコードが無い (後ろが欠けた) 書庫を頭からたどって拾った一覧であること (ZipReader._salvageLocal)
+// 【追加 0.8441】cut は、終端レコードが無い (後ろが欠けた) 書庫を頭からたどって拾った一覧であること (ZipReader.salvageEntries)
 export type ZipEntryList = ZipEntry[] & { omitted?: number; broken?: number; cut?: boolean };
 /** 【追加 0.2101】extractOfBlobWindow が持つ、書庫の読んだ範囲 (start から buf の長さ分) */
 export interface ZipWindow { start: number; buf: ArrayBuffer | null }
 // 【追加 0.650】CRC-32。全体を取り出したときに中身が壊れていないかを確かめる (X01)。【変更 0.1514】計算は common/crc32
 
-export class ZipReader {
+export class ZipReader {   // ZIP の読み手
   // -------------------------------------------------------------------------------------------------
   // 中央ディレクトリを読んで、書庫に入っているファイルの一覧を返す。
   // (ローカルヘッダを頭から舐めるやり方は、データ記述子付きの書庫で

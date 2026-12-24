@@ -35,7 +35,7 @@ const isTga = (t: MeshTexture) => /\.(tga|tpic|icb|vda|vst)$/i.test(t.name || ''
 
 /** 貼る画像を受け取る側 (IfcGl の setTexture・maxTextureSize) */
 export interface TextureSink { setTexture(i: number, src: TexImageSource, wrap: [number, number], cut: boolean): void; readonly maxTextureSize: number }
-export interface TextureReport { shown: number; missing: string[]; unreadable: string[]; tooMany: number; tooBig: string[]; shrunk: number }
+export interface TextureReport { shown: number; missing: string[]; unreadable: string[]; tooMany: number; tooBig: string[]; shrunk: number }   // 貼る画像の数え (貼れた・無い・読めない・多すぎた・大きすぎた)
 
 const label = (t: MeshTexture, i: number) => t.name || (t.mime ? '埋め込みの画像 ' + (i + 1) + ' (' + t.mime + ')' : '埋め込みの画像 ' + (i + 1));   // 画像の呼び名
 

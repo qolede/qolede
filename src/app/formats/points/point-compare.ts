@@ -183,7 +183,7 @@ export function diffStatsCsv(st: DiffStats, unit: string, title: string, vol?: V
   return '項目,値\r\n' + rows.map(r => q(r[0]) + ',' + q(r[1])).join('\r\n') + '\r\n';
 }
 
-export interface DiffStats {
+export interface DiffStats {   // 面との差の集計
   n: number;             // 比べた点 (面の上)
   outside: number;       // 面の外の点
   mean: number; sd: number; min: number; max: number;
@@ -283,7 +283,7 @@ export function cloudDiffRange(pos: Float32Array, org: number[], ref: HeightGrid
   run.step(i0, i1); run.finish();
 }
 
-export interface Volume {
+export interface Volume {   // 2 時期の差の土量
   cell: number;       // 使った升の大きさ (多すぎて大きくしたときは選んだものより大きい)
   cells: number;      // 比べた升の数
   area: number;       // その面積

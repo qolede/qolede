@@ -17,7 +17,7 @@ use std::collections::HashSet;
 use std::f64::consts::PI;
 use std::vec::Vec;
 
-type Mat = [f64; 12];
+type Mat = [f64; 12];   // 3×4 の変換の行列
 const IDENT: Mat = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
 fn mul(a: &Mat, b: &[f64]) -> Mat {   // 3x4 の変換 a に b を掛ける
     let mut o = [0.0; 12];
@@ -28,7 +28,7 @@ fn mul(a: &Mat, b: &[f64]) -> Mat {   // 3x4 の変換 a に b を掛ける
     }
     o
 }
-type V = [f64; 3];
+type V = [f64; 3];   // 3 次元の点か向き
 fn xp(m: &Mat, p: V) -> V { [m[0] * p[0] + m[1] * p[1] + m[2] * p[2] + m[3], m[4] * p[0] + m[5] * p[1] + m[6] * p[2] + m[7], m[8] * p[0] + m[9] * p[1] + m[10] * p[2] + m[11]] }   // 変換 m を点 p にかける (移動を含む)
 fn xv(m: &Mat, v: V) -> V { [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[4] * v[0] + m[5] * v[1] + m[6] * v[2], m[8] * v[0] + m[9] * v[1] + m[10] * v[2]] }   // 変換 m を向き v にかける (移動を含まない)
 fn cross(a: V, b: V) -> V { [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] }   // 3 次元ベクトルの外積
@@ -109,7 +109,7 @@ impl<'a> Bits<'a> {
     }
 }
 
-struct G { o: Vec<f64>, m: Mat, stack: Vec<Mat>, fill: bool }
+struct G { o: Vec<f64>, m: Mat, stack: Vec<Mat>, fill: bool }   // 代理図形を読む作業 (出力・今の変換とその積み重ね・塗るか)
 impl G {
     fn pt(&self, q: V) -> (f64, f64) { let t = xp(&self.m, q); (t[0], t[1]) }   // 3 次元の点 q を変換して画面の (x, y) にする
     fn push_xy(&mut self, pts: &[[f64; 2]], closed: bool) {   // 2 次元の折れ線を出力に足す (有限でない点は除く。2 点未満なら足さない)

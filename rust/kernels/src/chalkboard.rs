@@ -168,7 +168,7 @@ const LABELS: [(&str, &str); 15] = [
 ];
 fn eqs(a: &[u16], b: &str) -> bool { let b = u(b); a == &b[..] }   // UTF-16 の列が文字列と等しいか
 
-struct Measure { cls: Vec<u16>, name: Vec<u16>, design: Vec<u16>, measured: Vec<u16>, unit: Vec<u16> }
+struct Measure { cls: Vec<u16>, name: Vec<u16>, design: Vec<u16>, measured: Vec<u16>, unit: Vec<u16> }   // 小黒板の計測値 1 つ (分類・名前・設計値・実測値・単位)
 pub(crate) struct Board { items: Vec<(Vec<u16>, Vec<u16>)>, pub terms: Vec<(Vec<u16>, Vec<u16>)>, measures: Vec<Measure>, vendor: Vec<(Vec<u16>, Vec<u16>)>, vendor_name: Vec<u16> }
 fn empty_board() -> Board { Board { items: Vec::new(), terms: Vec::new(), measures: Vec::new(), vendor: Vec::new(), vendor_name: Vec::new() } }   // 空の黒板 (Board) を作る
 

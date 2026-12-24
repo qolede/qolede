@@ -29,7 +29,7 @@ const fontCss = (r: DrawText['paras'][number]['runs'][number]) =>   // 文字の
 
 /** 段落を枠の幅で行に分ける (行 = 続きの並び) */
 function wrapPara(p: DrawText['paras'][number], width: number) {
-  type Piece = { text: string; r: DrawText['paras'][number]['runs'][number]; w: number };
+  type Piece = { text: string; r: DrawText['paras'][number]['runs'][number]; w: number };   // 同じ書式の文字の切れ端 (w は幅)
   const lines: { pieces: Piece[]; w: number; h: number }[] = [];
   let line: Piece[] = [], lw = 0, lh = 0;
   const push = () => { lines.push({ pieces: line, w: lw, h: lh || (p.runs[0]?.size ?? 12) }); line = []; lw = 0; lh = 0; };   // 今の行を閉じる

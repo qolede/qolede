@@ -26,12 +26,12 @@ import type { DocChp } from './word-model';
 import { yieldToMain } from '../common/yield-main';   // 【追加 0.3756】K9
 
 // ---- 模型 ---------------------------------------------------------------------------------------
-type Fill = { kind: 'none' } | { kind: 'solid'; color: string } | { kind: 'gradient'; from: string; to: string; angle: number } | { kind: 'image'; href: string };
-interface Stroke { color: string; width: number; dash: boolean; }
+type Fill = { kind: 'none' } | { kind: 'solid'; color: string } | { kind: 'gradient'; from: string; to: string; angle: number } | { kind: 'image'; href: string };   // 塗り
+interface Stroke { color: string; width: number; dash: boolean; }   // 線
 /** 段落 1 つ (文字の区切り・揃え・字下げ・前の間隔) */
 interface OdpRun { text: string; R: DocChp; }
-interface OdpPara { runs: OdpRun[]; jc: number; indL: number; indF: number; spB: number; spA: number; line: number | null; }
-interface OdpShape {
+interface OdpPara { runs: OdpRun[]; jc: number; indL: number; indF: number; spB: number; spA: number; line: number | null; }   // 段落 1 つ
+interface OdpShape {   // 図形 1 つ
   kind: 'box' | 'ellipse' | 'roundrect' | 'triangle' | 'diamond' | 'line' | 'poly' | 'path' | 'image' | 'table' | 'object' | 'group';
   x: number; y: number; w: number; h: number; rot: number;   // px と 度 (時計回り)
   fill: Fill; stroke: Stroke | null;
@@ -41,7 +41,7 @@ interface OdpShape {
 }
 /** 表のセル 1 つ。【追加 0.874】cs・rs は結合の列の数・行の数 (結合でなければ 1) */
 interface OdpCell { paras: OdpPara[]; cs: number; rs: number; }
-interface OdpSlide { name: string; bg: Fill; shapes: OdpShape[]; }
+interface OdpSlide { name: string; bg: Fill; shapes: OdpShape[]; }   // スライド 1 枚
 export interface OdpModel { w: number; h: number; slides: OdpSlide[]; stats: Record<string, number>; info: DocProps; cut?: boolean; }   // 【追加 0.874】cut: 図形の数の上限で打ち切った
 
 // ---- 読む ---------------------------------------------------------------------------------------
@@ -51,9 +51,9 @@ export interface OdpModel { w: number; h: number; slides: OdpSlide[]; stats: Rec
 interface OdpSrc { content: string; styles: string | null; meta: string | null; flat: boolean; media: OfficeMedia | null; urls: OfficeUrls; z?: OfficeZip | null; notes?: string[]; }
 /** 部品が返す、取り出しの済んでいない枠 (draw:object の範囲 [始め, 終わり, 名前空間の宣言, 0 = content・1 = styles] と、draw:image ごとの [参照, base64, 要素の番号]) */
 interface RawFrame { obj: [number, number | null, string, number] | null; imgs: [string | null, string | null, number][]; }
-type RawShape = Omit<OdpShape, 'paras' | 'children' | 'rows'> & { paras: [string, number][][] | RawPara[]; children?: number[]; rows?: { paras: RawPara[]; cs: number; rs: number }[][]; _f?: RawFrame; };
-type RawPara = Omit<OdpPara, 'runs'> & { runs: [string, number][] };
-interface RawOdp {
+type RawShape = Omit<OdpShape, 'paras' | 'children' | 'rows'> & { paras: [string, number][][] | RawPara[]; children?: number[]; rows?: { paras: RawPara[]; cs: number; rs: number }[][]; _f?: RawFrame; };   // 部品の返す図形 (中の図形は番号で指す)
+type RawPara = Omit<OdpPara, 'runs'> & { runs: [string, number][] };   // 部品の返す段落 (文字と書式の番号の組)
+interface RawOdp {   // 部品の返す全体
   broken: boolean; kind?: string; err?: { count?: number; len?: number }; w: number; h: number; cut: boolean; shapes: number; chps: DocChp[];
   list: RawShape[]; slides: { name: string; bg: Fill; shapes: number[] }[]; meta: Record<string, string>;
 }

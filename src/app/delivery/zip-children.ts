@@ -15,7 +15,7 @@ import type { SortMeta } from '../shell/tree-sort';
 /** 目次に名前を並べる数 (それより多いときは件数だけ) */
 export const ZIP_LIST_ROWS = 200;
 
-export interface ZipChildren {
+export interface ZipChildren {   // ZIP を開いてツリーに足す中身
   recs: FileRec[];                 // 足すファイル・フォルダの記録 (並びは木の行きがけ順)
   nodes: TreeDataNode[];           // ZIP の行の子になる木
   metas: [string, SortMeta][];     // ファイルの並べ替えの材料

@@ -71,8 +71,8 @@ pub(crate) fn unescape_x(t: &[u16]) -> S {
 const PROTO: [&str; 12] = ["constructor", "__proto__", "toString", "toLocaleString", "valueOf", "hasOwnProperty", "isPrototypeOf",
     "propertyIsEnumerable", "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__"];
 
-struct Side { style: S, color: S }
-struct Border { l: Option<Side>, r: Option<Side>, t: Option<Side>, b: Option<Side>, up: Option<Side>, down: Option<Side> }
+struct Side { style: S, color: S }   // 罫線 1 辺 (線の形と色)
+struct Border { l: Option<Side>, r: Option<Side>, t: Option<Side>, b: Option<Side>, up: Option<Side>, down: Option<Side> }   // セルの罫線 (左・右・上・下・右上がり・右下がり)
 
 /// 共有文字列などの文字 (si・is)。書式付きなら区切りに分ける (font は fonts の番号)
 fn rich_json(s: &mut String, d: &Doc, si: usize, th: &Theme, ix: Option<&Vec<Option<S>>>, fonts: &mut String, nf: &mut usize) {
@@ -422,7 +422,7 @@ const K_ERR: f64 = 4.0;   // a・b = 文字 (a = -1 は null)
 const K_DATE: f64 = 5.0;  // a・b = 文字 (a = -1 は null。日付は JS の Date.parse で読む)
 const K_NULLS: f64 = 6.0; // 文字の種類で値なし (<is> の無い inlineStr)
 
-struct Rows<'a> { th: &'a Theme, ix: Option<&'a Vec<Option<S>>>, r_auto: f64, out: Vec<f64>, fonts: String, nf: usize }
+struct Rows<'a> { th: &'a Theme, ix: Option<&'a Vec<Option<S>>>, r_auto: f64, out: Vec<f64>, fonts: String, nf: usize }   // 行とセルを数の並びにする作業 (テーマ・色の表・行の高さの既定・書体の並び)
 impl Rows<'_> {
     fn text(&self, t: &[u16]) -> (f64, f64) { crate::text_push_u16(t) }   // 文字を文字の置き場へ入れて (位置, 長さ) を返す
     fn read(&mut self, d: &Doc, data: Option<usize>) {   // シートデータ data の行を読む

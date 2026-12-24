@@ -10,7 +10,7 @@ use crate::{bytes, set_result, text_clear, text_push_u16, OUT_F64};
 const MIME_DEPTH: u32 = 20;
 const MIME_PARTS: u32 = 2000;
 
-type S = Vec<u16>;
+type S = Vec<u16>;   // UTF-16 の文字
 fn s(a: &str) -> S { a.encode_utf16().collect() }   // &str を UTF-16 の列にする
 
 /// new TextDecoder(label, { fatal }).decode。作れない・壊れていたら None (【変更 0.10041】encoding_rs、textdec.rs。0.10031 までは JS の TextDecoder を呼んだ)
@@ -366,7 +366,7 @@ fn split_multipart(u: &[u8], from: usize, to: usize, boundary: &[u16]) -> Vec<(u
     out
 }
 
-struct Part {
+struct Part {   // メールの部分 1 つ (親・見出し・種類・ファイル名・中身の範囲)
     parent: f64, headers: Vec<(S, Vec<S>)>, ty: S, params: Params, disp: S, filename: S, cid: S, loc: S,
     body: (usize, usize, usize),   // (置き場 0 = 元のバイト・k = 戻した中身の k 番, 始まり, 長さ)
 }

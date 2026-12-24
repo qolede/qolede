@@ -20,9 +20,9 @@ impl<V> OMap<V> {
     }
     fn len(&self) -> usize { self.keys.len() }   // 項目の数
 }
-struct Row { t: S, del: bool, cells: OMap<S> }
-struct Sec { n: S, ix: S, del: bool, cells: OMap<S>, rows: OMap<Row> }
-struct Sheet { cells: OMap<S>, secs: OMap<Sec> }
+struct Row { t: S, del: bool, cells: OMap<S> }   // 節の行 1 つ (型・消されたか・セル)
+struct Sec { n: S, ix: S, del: bool, cells: OMap<S>, rows: OMap<Row> }   // 節 1 つ (名前・番号・消されたか・セル・行)
+struct Sheet { cells: OMap<S>, secs: OMap<Sec> }   // セルと節の組 (図形・ページ・スタイルに共通)
 
 /// intOrNull (null・空は null、Number が整数でなければ null)
 fn int_or_null(v: Option<&[u16]>) -> Option<f64> {

@@ -16,10 +16,10 @@ import { takeResult, withKernels } from '../../common/kernels';
 import { readTheme } from './theme';
 import type { VDoc, VMaster, VPage, VRow, VSection, VShape, VStyle } from './model';
 
-type Cells = [string, string][];
-type Secs = [string, string, string, 0 | 1, Cells, [string, string, 0 | 1, Cells][]][];
-type Foreign = [string | null, [number, number] | -1 | null, string | null];
-type ShapeRow = [number, string, number | null, number | null, number | null, number | null, number | null, Cells, Secs,
+type Cells = [string, string][];   // セルの名前と値の組の並び
+type Secs = [string, string, string, 0 | 1, Cells, [string, string, 0 | 1, Cells][]][];   // 部品の返す節の並び
+type Foreign = [string | null, [number, number] | -1 | null, string | null];   // 貼った画像・OLE の情報
+type ShapeRow = [number, string, number | null, number | null, number | null, number | null, number | null, Cells, Secs,   // 部品の返す図形 1 つ
   [string, string, string][] | null, ShapeRow[], Foreign | null];
 
 const cellsOf = (c: Cells) => new Map(c);   // セルの組を表にする
@@ -41,7 +41,7 @@ function part<T>(root: Element | null | undefined, kind: number, count = 0, limi
   });
 }
 
-interface ReadCtx { z: OfficeZip; rels: Map<string, { target: string }>; count: { n: number }; notes: string[]; }
+interface ReadCtx { z: OfficeZip; rels: Map<string, { target: string }>; count: { n: number }; notes: string[]; }   // 読む間に持ち回るもの (書庫・関係・図形の数・知らせ)
 /** 図形の部品 (マスター・ページの中身) を読む。数が VISIO_SHAPES を超えたら止める */
 async function readShapes(root: Element | null, ctx: ReadCtx): Promise<VShape[]> {
   const [r, bytes] = part<{ n: number; s: ShapeRow[] }>(root, 2, ctx.count.n, VISIO_SHAPES);
@@ -77,7 +77,7 @@ function indexShapes(shapes: VShape[], m: Map<number, VShape>) {   // 図形を 
   for (const s of shapes) { if (s.id >= 0 && !m.has(s.id)) m.set(s.id, s); indexShapes(s.children, m); }
 }
 
-export interface VsdxResult { doc: VDoc; notes: string[]; cut: boolean; }
+export interface VsdxResult { doc: VDoc; notes: string[]; cut: boolean; }   // .vsdx を読んだ結果
 /** ZIP の中の Visio の図面を読む */
 export async function readVsdx(z: OfficeZip): Promise<VsdxResult> {
   const notes: string[] = [];

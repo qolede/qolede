@@ -6,13 +6,13 @@ import type { OfficeTheme } from './prelude';
 import type { GeomPart } from './dml-geom';
 import { takeResult, utf16Bytes, withKernels } from '../common/kernels';
 
-export type DmlColor = { color: string; alpha: number };
+export type DmlColor = { color: string; alpha: number };   // 色と濃さ
 /** 位置・大きさ・回転 (EMU。ch* はグループの子の座標の空間) */
 export interface DmlXfrm {
   x: number; y: number; cx: number; cy: number; chx: number | null; chy: number | null; chcx: number | null; chcy: number | null;
   rot: number; flipH: boolean; flipV: boolean;
 }
-export interface DmlLineEnd { type: string; w: string; len: string; }
+export interface DmlLineEnd { type: string; w: string; len: string; }   // 線の端の矢印
 /** custDash: 自前の破線 (線の幅に対する長さ・間の組)、cap: 線の端 (SVG の stroke-linecap) */
 export interface DmlLine { color: string; alpha: number; width: number; dash: string | null; head: DmlLineEnd | null; tail: DmlLineEnd | null; custDash?: number[]; cap?: string; }
 /** 塗り: 色 (単色・グラデーション grad)・画像 (blip)、'grp' はグループの塗り */
@@ -35,7 +35,7 @@ function themeOf(th: OfficeTheme | null | undefined): string {   // テーマの
 //   renderShape の文字の枠の読みは tests/unit/ref/dml-text-ts.ts)。CSS の値まで部品が決め、dml.ts は要素を作るだけ
 /** 文字の一続き (br は改行。sz は pt で、null なら既定の大きさ、base は上付き・下付き、lat・ea は書体 [null なら既定]) */
 export type DmlRun = { br: true } | { br?: undefined; t: string; sz: number | null; b?: true; i?: true; deco?: string; base?: 'super' | 'sub'; color: string; lat: string | null; ea: string | null };
-export interface DmlPara { align?: string; marL?: number; ind?: number; runs: DmlRun[]; }
+export interface DmlPara { align?: string; marL?: number; ind?: number; runs: DmlRun[]; }   // 図形の文字の段落 1 つ
 /** has: 文字があるか、pad: 内側の余白 [上, 右, 下, 左] (px)、justify: 縦の寄せ (CSS)、writing: 縦書き (v180 は 180 度回す)、paras: 段落 */
 export interface DmlText { has: boolean; pad: [number, number, number, number]; justify: string; writing: 'v' | 'v180' | null; nowrap: boolean; paras?: DmlPara[]; }
 // 【追加 0.10631】画像の塗り (blipFill) の読みは rust/kernels/src/dml_sp.rs の dml_blip (0.10622 までの dml.ts の fillImage の読みは tests/unit/ref/dml-blip-ts.ts)

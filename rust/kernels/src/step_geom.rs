@@ -10,8 +10,8 @@ use std::collections::HashMap;
 
 const DEFAULT_RGB: [f64; 3] = [0.72, 0.74, 0.78];
 
-struct Batch { data: Vec<u8>, nv: usize, idx: Vec<u32>, uv: Option<Vec<f32>>, tex: f64 }
-struct Acc { data: Vec<u8>, uv: Vec<f32>, idx: Vec<u32>, nv: usize, tex: f64 }
+struct Batch { data: Vec<u8>, nv: usize, idx: Vec<u32>, uv: Option<Vec<f32>>, tex: f64 }   // 描く頂点のまとまり 1 つ (頂点・番号・貼り付けの座標・画像の番号)
+struct Acc { data: Vec<u8>, uv: Vec<f32>, idx: Vec<u32>, nv: usize, tex: f64 }   // 頂点の溜め場 (いっぱいになったら Batch にして出す)
 impl Acc {
     fn new(tex: f64) -> Acc { Acc { data: Vec::new(), uv: Vec::new(), idx: Vec::new(), nv: 0, tex } }   // 空の頂点の溜め場を作る (tex は貼る画像の番号、-1 は無し)
     fn flush(&mut self, out: &mut Vec<Batch>) {   // 溜めた頂点を 1 つのまとまり (Batch) にして out に出す (空なら何もしない)
@@ -22,8 +22,8 @@ impl Acc {
         self.nv = 0;
     }
 }
-struct Part { ord: f64, tris: f64, bx: [f64; 6], col: Option<[f64; 3]>, faces: f64 }
-struct St { lim_v: usize, lim_t: f64, main: Acc, tex: Vec<(u64, Acc)>, batches: Vec<Batch>, parts: Vec<Part>, tris: f64, bks: Vec<Bk>, els: Vec<f64> }
+struct Part { ord: f64, tris: f64, bx: [f64; 6], col: Option<[f64; 3]>, faces: f64 }   // 部品 1 つ (元の番号・三角形の数・範囲・色・面の数)
+struct St { lim_v: usize, lim_t: f64, main: Acc, tex: Vec<(u64, Acc)>, batches: Vec<Batch>, parts: Vec<Part>, tris: f64, bks: Vec<Bk>, els: Vec<f64> }   // 形を集める作業の状態 (上限・溜め場・部品)
 static mut ST: Option<St> = None;
 
 /// Map の鍵 (SameValueZero: -0 と 0、NaN どうしは同じ)

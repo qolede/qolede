@@ -19,7 +19,7 @@ import { AudioTrackEncoder, Mp4Writer, pickAudioEncoder, pickVideoEncoder, Video
 import { isMpegPs, mpegVideoKind } from './mpeg-kind';
 import type { RemuxResult } from './ts-remux';
 
-interface Mpeg1Mod {
+interface Mpeg1Mod {   // MPEG-1 の部品の口
   memory: WebAssembly.Memory;
   alloc(n: number): number; free(p: number, n: number): void;
   open(cap: number): number; push(p: number, n: number): number; end(): void; close(): void;

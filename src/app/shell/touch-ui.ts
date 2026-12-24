@@ -1374,7 +1374,7 @@ const TouchUi_ = {
     // 【追加 0.982】ツールバーを 13 個から 8 個ほどに減らす (UIUX改良案 10)。どの画面でも、別の成果品を開く・ルート・上へ・
     //   履歴を進む・名前で検索・全画面は「…」へ移す (働き・キーはそのまま。上へ・ルートはパンくずと「一覧へ」、進むは Alt+→ と
     //   マウスの進むボタン、名前で検索は / キーと左の欄の検索欄でもできる)
-    // 【変更 0.996】名前で検索のほかは、窓の幅に収まらないときだけ移す (TouchUi.foldToolbar。initPhase2 の fit が呼ぶ)
+    // 【変更 0.996】名前で検索のほかは、窓の幅に収まらないときだけ移す (initPhase2 の fit が TouchUi.FOLDED から順に移す)
     TouchUi.FOLDED_ALWAYS.forEach(id => { const el = document.getElementById(id); if (el) el.classList.add('tb-folded'); });
     TouchUi.markFoldedGroups();
     // 「その他」の窓を閉じる

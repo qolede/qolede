@@ -28,7 +28,7 @@ const u8Of = (dv: DataView) => new Uint8Array(dv.buffer as ArrayBuffer, dv.byteO
 /** 【追加 0.9431】shp_parse の結果の並びの始まり (その前は見出しの欄。shp.rs の HEAD と同じ) */
 const HEAD = 29;
 
-export interface ShpMeta {
+export interface ShpMeta {   // Shapefile の情報
   shapeType: number;      // ヘッダーの図形の種類
   typeName: string;       // 日本語の名前
   records: number;        // 記録の数 (なしの図形も数える)

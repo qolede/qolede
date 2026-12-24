@@ -19,7 +19,7 @@ import type { DocProps } from './cfb';
 import type { OfficeMediaRef, OfficeUrls, OfficeZip } from './prelude';
 import { odfAttr, odfChild } from './odf-xml';
 
-export interface ChartSeries {
+export interface ChartSeries {   // グラフの系列 1 つ
   name: string; values: (number | null)[]; xs: (number | null)[] | null; color: string | null; kind: string | null; pointColors?: (string | null)[];
   marks?: boolean; line?: boolean;   // 【追加 0.854】系列ごとの点の印・線の有無 (LibreOffice は系列の書式の chart:symbol-type・draw:stroke に書く)。無ければグラフ全体の設定
   stack?: boolean;   // 【追加 0.964】false なら積み上げに入れない (積み上げの棒と、積み上げない折れ線の組み合わせ。無ければグラフ全体の設定)
@@ -27,7 +27,7 @@ export interface ChartSeries {
   labels?: { val?: boolean; pct?: boolean; cat?: boolean; ser?: boolean } | null;
   axis2?: boolean;   // 【追加 0.3486】第 2 軸 (右の値の軸) の系列
 }
-export interface OdfChart {
+export interface OdfChart {   // グラフ 1 つ
   kind: string;                 // bar・line・area・circle・ring・scatter (chart: を外したもの)
   horizontal: boolean; stacked: boolean; percent: boolean; lines: boolean; symbols: boolean;
   title: string; subtitle: string; xTitle: string; yTitle: string;

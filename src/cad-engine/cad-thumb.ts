@@ -12,7 +12,7 @@
 import { dczThumbnail } from './dcz-thumb';
 import { kernelsF64, takeResult, withKernels } from '../common/kernels';
 
-export interface ThumbRgba { width: number; height: number; rgba: Uint8ClampedArray<ArrayBuffer> }
+export interface ThumbRgba { width: number; height: number; rgba: Uint8ClampedArray<ArrayBuffer> }   // 縮小画像の画素
 /** 取り出した画像。PNG はこのファイルでは画素にしない (ブラウザで画素にする。decodePng を渡す) */
 export type CadThumbRaw = { kind: 'dib'; bytes: Uint8Array } | { kind: 'png'; bytes: Uint8Array };
 

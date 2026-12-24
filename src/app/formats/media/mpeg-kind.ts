@@ -24,8 +24,8 @@ export function mpegVideoKind(h: Uint8Array): 'mpeg1' | 'mpeg2' | null {
 export function tsPacketSize(h: Uint8Array): 188 | 192 | 0 {
   return withKernels((k, put) => { const d = put(h); return k.ts_packet_size(d.ptr, d.len); }) as 188 | 192 | 0;
 }
-export type TsAudioKind = 'mpa' | 'ac3' | 'aac';
-export interface TsStreams { videoPid: number; videoType: number; audioPid: number; audioKind: TsAudioKind | null }
+export type TsAudioKind = 'mpa' | 'ac3' | 'aac';   // TS の音の種類
+export interface TsStreams { videoPid: number; videoType: number; audioPid: number; audioKind: TsAudioKind | null }   // TS の中の映像と音の番号と種類
 /** 音の種類の番号 (rust/kernels の demux.rs と同じ) */
 const TS_AUDIO: Record<number, TsAudioKind> = { 1: 'mpa', 2: 'ac3', 4: 'aac' };
 /**

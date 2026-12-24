@@ -23,7 +23,7 @@ export function sniffGltf(bytes: Uint8Array): boolean {   // 中身が glTF・GL
 
 type Raw = unknown;   // JSON の値そのまま (名前など)
 type Num = number | string;   // 有限でない数は "NaN" などの文字
-type Op = ['w', string, string | null]
+type Op = ['w', string, string | null]   // 部品の返す手順 1 つ (頭の文字が種類)
   | ['t', number, number, Raw, Raw, number, number, Raw, number, number, Raw]
   | ['s', number, Raw, Num[], string, number, Raw, number, number, Num, number, Num, number, number]
   | ['e', Raw, string, Raw, Raw, string | null]
@@ -43,7 +43,7 @@ const jv = (v: Raw): Raw => {
 const MODES = ['ATTRIBUTES', 'TRIANGLES', 'INDICES'];
 const json = <T>(k: KernelsExports): T => JSON.parse(new TextDecoder().decode(takeResult(k))) as T;   // 部品の答えの JSON
 const corrupt = () => new MeshError('corrupt', 'glTF の JSON の作りが読めません (思っていたのと違う種類の値があります)');   // glTF の作りが読めないときの誤り
-type Err = { e?: ['m', string, string] | ['t'] };
+type Err = { e?: ['m', string, string] | ['t'] };   // 部品の返す誤り
 const fail = (r: Err): never => { const e = r.e!; throw e[0] === 't' ? corrupt() : new MeshError(e[1] as never, e[2]); };   // 部品の誤りを投げる
 
 /** 【変更 0.1168】externals: 別のファイルのデータ (.bin)。uri (decodeURIComponent した名前) → 中身。Qolede が同じフォルダから探して渡す */

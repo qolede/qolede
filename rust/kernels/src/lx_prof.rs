@@ -17,7 +17,7 @@
 use crate::lx_align::{nums, number};
 use crate::OUT_F64;
 
-type P2 = [f64; 2];
+type P2 = [f64; 2];   // 平面の点
 fn fin(v: f64) -> bool { v.is_finite() }   // 有限の数か
 /// JS の Math.min・Math.max (NaN を通す)
 fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a < b || (a == b && a.is_sign_negative()) { a } else { b } }
@@ -27,7 +27,7 @@ fn num0(s: &[u8]) -> f64 { let v = number(s); if v == 0.0 || v.is_nan() { 0.0 } 
 /// (x) || 1 (0・-0・NaN は 1)
 fn or1(v: f64) -> f64 { if v == 0.0 || v.is_nan() { 1.0 } else { v } }
 
-struct Rd<'a> { f: Vec<&'a [u8]>, i: usize, abs: f64, a: Vec<f64> }
+struct Rd<'a> { f: Vec<&'a [u8]>, i: usize, abs: f64, a: Vec<f64> }   // 区切った欄を順に読む読み手 (abs は座標の大きさの上限、a は作業用の置き場)
 impl<'a> Rd<'a> {
     fn next(&mut self) -> &'a [u8] { let v = self.f.get(self.i).copied().unwrap_or(&[]); self.i += 1; v }   // 次の欄 (無ければ空) を取り出す
     fn count(&mut self) -> usize { let v = number(self.next()); if v > 0.0 && v.is_finite() { v as usize } else { 0 } }   // 次の欄を個数として読む (正の有限の数でなければ 0)
@@ -35,11 +35,11 @@ impl<'a> Rd<'a> {
     fn nums(&mut self, s: &[u8]) -> Vec<f64> { let mut a = std::mem::take(&mut self.a); nums(s, &mut a); let r = a.clone(); self.a = a; r }   // 文字の中の数を並びにする (作業用の置き場を使い回す)
 }
 
-struct Prof { src: f64, ground: bool, pts: Vec<P2> }
+struct Prof { src: f64, ground: bool, pts: Vec<P2> }   // 縦断 1 本 (元の番号・地盤か・点)
 
 /// Read.profile (Profile 1 つ分)。src は縦断の元の番号 (渡した順)
 fn profile(rd: &mut Rd, src: &mut f64, out: &mut Vec<Prof>) {
-    struct V { kind: u8, sta: f64, z: f64, len_in: f64, len_out: f64 }
+    struct V { kind: u8, sta: f64, z: f64, len_in: f64, len_out: f64 }   // 縦断の変化点 1 つ (種類・測点・高さ・前後の縦断曲線の長さ)
     for _ in 0..rd.count() {
         let mut vs: Vec<V> = Vec::new();
         for _ in 0..rd.count() {

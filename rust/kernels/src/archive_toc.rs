@@ -7,7 +7,7 @@
 //   tar_head     : tar の 512 バイトの見出し (確かめの値・大きさ・種類・日時・名前と前半の長さ・次の位置)
 //   tar_pax      : pax の拡張見出しの path の値の位置
 //   gz_name      : gzip の頭の元の名前の位置
-//   gz_members   : メンバーが 2 つ以上の gzip をメンバーごとに展開してつなぐ (inflate64.rs の展開と crc32.rs を使う)
+//   gz_members   : メンバーが 2 つ以上の gzip をメンバーごとに展開してつなぐ (inflate.rs の展開と crc32.rs を使う)
 // 名前を文字にする所 (書庫ごとの文字コードの見分け)・DOS の日時を Date にする所・パスをつなぐ所は JS。
 // 前の TypeScript は tests/unit/ref/archive-toc-ts.ts に凍結し、tests/unit/wasm-kernels-9963.test.ts が壊した書庫で同じ結果かを比べる。
 use std::vec::Vec;
@@ -17,7 +17,7 @@ use std::vec::Vec;
 /// 名前の位置・長さ (無ければ -1)・フォルダーの位置・長さ (無ければ -1)。名前とフォルダーのバイトは結果の置き場 (RESULT) に並べる
 pub const LREC: usize = 23;
 
-struct Bad;
+struct Bad;   // 範囲の外を読んだ・形が合わないときの誤り
 
 fn u16le(a: &[u8], i: usize) -> Result<u32, Bad> { if i + 2 > a.len() { return Err(Bad); } Ok(u16::from_le_bytes([a[i], a[i + 1]]) as u32) }   // 位置 i の 16 ビット整数 (リトルエンディアン、範囲外は Bad)
 fn u32le(a: &[u8], i: usize) -> Result<u32, Bad> { if i + 4 > a.len() { return Err(Bad); } Ok(u32::from_le_bytes([a[i], a[i + 1], a[i + 2], a[i + 3]])) }   // 位置 i の 32 ビット整数 (リトルエンディアン、範囲外は Bad)
@@ -35,7 +35,7 @@ fn find_start(a: &[u8]) -> i64 {
     0
 }
 
-struct LzhHead { method: [u8; 5], packed: i64, size: u32, crc: i64, mt: (u8, [f64; 6]), data: usize, name: Option<(usize, usize)>, dir: Option<(usize, usize)> }
+struct LzhHead { method: [u8; 5], packed: i64, size: u32, crc: i64, mt: (u8, [f64; 6]), data: usize, name: Option<(usize, usize)>, dir: Option<(usize, usize)> }   // LZH の見出し 1 つ (圧縮の方式・圧縮後と元の大きさ・CRC・日時・中身の位置・名前とフォルダ名の範囲)
 
 /// 拡張ヘッダー (レベル 1・2・3): [種類 1][中身][次の大きさ w]。大きさは種類と次の大きさを含む。返すのは全体の大きさ
 fn exts(a: &[u8], mut at: usize, first: u32, limit: usize, w: usize, name: &mut Option<(usize, usize)>, dir: &mut Option<(usize, usize)>) -> Result<i64, Bad> {

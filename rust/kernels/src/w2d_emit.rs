@@ -42,7 +42,7 @@ fn bez(p: &[f64]) -> Vec<f64> {   // ベジェ曲線の制御点の並びから�
     out
 }
 
-struct Walk<'a> { g: &'a [f64], i: usize }
+struct Walk<'a> { g: &'a [f64], i: usize }   // 図形の並びを先頭から読む読み手
 impl Walk<'_> {
     fn f(&mut self) -> f64 { let v = self.g.get(self.i).copied().unwrap_or(f64::NAN); self.i += 1; v }   // 次の数を 1 つ読む (足りなければ NaN)
     fn take(&mut self, n: usize) -> &[f64] { let a = self.i.min(self.g.len()); let b = (self.i + n).min(self.g.len()); self.i += n; &self.g[a..b] }   // 次の n 個の数を取り出す

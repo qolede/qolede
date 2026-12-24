@@ -1,7 +1,7 @@
 // 【追加 0.1168】3D メッシュの読み取り結果の型。ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File) の src/rvt/types.ts から、メッシュの読み取りが使う所だけを写した。コメントを日本語に (0.6171)。
 export type BBox3 = { min: [number, number, number]; max: [number, number, number] };
 
-export interface GeomBucket {
+export interface GeomBucket {   // 同じ材質の三角形のまとまり
   category: number | null;
   categoryName: string | null;
   color: [number, number, number];          // 0〜1。材質の色が読めればその色、無ければ分類の既定の色
@@ -22,7 +22,7 @@ export interface GeomBucket {
  */
 export interface MeshTexture { name?: string; bytes?: Uint8Array; mime?: string; wrap?: [number, number]; cut?: boolean }
 
-export interface GeomElement {
+export interface GeomElement {   // 物 1 つの名前と分類
   id: number;
   category: number | null;
   categoryName: string | null;
@@ -35,10 +35,10 @@ export interface GeomElement {
   bbox: BBox3 | null;
 }
 
-type AppearanceKind =
+type AppearanceKind =   // 見た目の種類
   | 'generic' | 'masonry' | 'concrete' | 'wood' | 'ceramic' | 'stone' | 'metal' | 'glass'
   | 'plastic' | 'paint' | 'water' | 'fabric' | 'site' | 'mirror';
-interface RvtAppearance {
+interface RvtAppearance {   // 材質の見た目
   kind: AppearanceKind;
   schema: string | null;                    // 資産の書式か資産の id (例 'MasonryCMUSchema'・'PrismOpaqueSchema'・'Masonry-002')
   assetName: string | null;                 // 資産の表示名 (例 'Non-Uniform Running - Burgundy')
@@ -59,7 +59,7 @@ interface RvtSurfacePattern {
   color: [number, number, number];
   grids: Array<{ angle: number; origin: [number, number]; shift: number; spacing: number; dashes: number[] }>;
 }
-export interface RvtMaterial {
+export interface RvtMaterial {   // 材質 1 つ
   id: number;                               // MaterialElem の id
   name: string;
   materialClass: string | null;             // 例 'Masonry'・'Wood'・'Unassigned'
@@ -69,7 +69,7 @@ export interface RvtMaterial {
   surfacePattern?: RvtSurfacePattern;       // モデルの模様だけ
 }
 
-export interface RvtGeometry {
+export interface RvtGeometry {   // 3D の形の全体
   units: 'm';
   up: 'z';
   bbox: BBox3;

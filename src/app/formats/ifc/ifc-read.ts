@@ -17,7 +17,7 @@ import { p21DecodeStepString } from '../../../cad-engine/p21-text';
 import { DiffArgs } from '../../../common/office-diff';   // 【追加 0.11973】
 import { f64Bytes, type KernelsExports, openKernels, setIfcEnt, takeJson, utf16Bytes, withKernels } from '../../../common/kernels';   // 【追加 0.9441】
 
-export type IfcVal = string | number | boolean | null | { ref: number } | { en: string } | { ty: string; v: IfcVal } | IfcVal[];
+export type IfcVal = string | number | boolean | null | { ref: number } | { en: string } | { ty: string; v: IfcVal } | IfcVal[];   // IFC の引数の値 (ref は参照、en は列挙、ty は型つきの値)
 
 const NO_MESH = /^IFC(REL|PROPERTY|OPENINGELEMENT|OPENINGSTANDARDCASE|VOIDINGFEATURE|SPACE$)/;   // 【追加 0.590】
 
@@ -76,8 +76,8 @@ export function ifcTypeJp(type: string) { const t = TYPE_NAME[type]; return t ? 
 
 // 【変更 0.11973】単位の表 (SI 接頭辞・測定値と数量の型の既定の単位) と空間の種類は rust/kernels の ifc_detail.rs
 export interface IfcRow { name: string; value: string; unit?: string; note?: string }
-export interface IfcSection { title: string; rows: IfcRow[] }
-export interface IfcDetail { id: number; type: string; title: string; base: IfcRow[]; sections: IfcSection[] }
+export interface IfcSection { title: string; rows: IfcRow[] }   // 属性の見出し 1 つと、その行
+export interface IfcDetail { id: number; type: string; title: string; base: IfcRow[]; sections: IfcSection[] }   // 物 1 つの属性
 
 /** 読み終えた IFC の階層と属性 */
 export class IfcModel {

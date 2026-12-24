@@ -27,7 +27,7 @@ const HAIR: i64 = 6;   // 一番細い線 (1/40 mm)
 #[derive(Clone, Copy)]
 pub(crate) struct Lim { pub(crate) figures: usize, cmds: i64, pub(crate) depth: i64, side: i64, pub(crate) chars: usize, pixels: i64 }
 
-pub(crate) struct B<'a>(pub(crate) &'a [u8]);
+pub(crate) struct B<'a>(pub(crate) &'a [u8]);   // 位置を指して読む読み手 (範囲の外の扱いは中の関数が決める)
 impl B<'_> {
     fn ok(&self, o: i64, n: i64) -> bool { o >= 0 && o + n <= self.0.len() as i64 }   // 位置 o から n バイト読めるか
     pub(crate) fn be16(&self, o: i64) -> Option<i64> { if self.ok(o, 2) { let p = o as usize; Some(((self.0[p] as i64) << 8) | self.0[p + 1] as i64) } else { None } }   // 位置 o の符号なし 16 ビット (ビッグエンディアン)
@@ -273,7 +273,7 @@ pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
     }
 }
 
-type BoxR = [i64; 4];
+type BoxR = [i64; 4];   // 四角の範囲
 /// 図の記録の外枠 (左・上・右・下) を、記録の種類ごとの位置から読む。読めなければ None
 fn figure_box(b: &B, o: i64) -> Option<BoxR> {
     let ty = b.le16(o + 2)?;

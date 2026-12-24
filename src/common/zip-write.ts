@@ -13,7 +13,7 @@ import { takeResult, withKernels } from './kernels';
 export const ZIP_WRITE_MAX_ENTRIES = 0xFFFF;
 export const ZIP_WRITE_MAX_BYTES = 0xFFFFFFFF - 0x1000000;   // 見出しと中央の一覧の分 (16 MB) を残す
 
-export interface ZipWriteEntry {
+export interface ZipWriteEntry {   // 書庫に入れるファイル 1 つ
   name: string;
   data: Uint8Array | Blob;
   crc: number;

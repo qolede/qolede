@@ -16,8 +16,8 @@ import { withKernels } from '../../../common/kernels';
 const utf8 = new TextDecoder('utf-8', { ignoreBOM: true });   // 【変更 0.9761】ignoreBOM: 本文の文字が U+FEFF で始まるとき消さない (0.9753 までは消えて DOM の道と違った)
 const enc = new TextEncoder();
 
-type Node = XmlEl | string;
-interface XmlAttr { name: string; localName: string; namespaceURI: string | null; value: string }
+type Node = XmlEl | string;   // 要素か文字
+interface XmlAttr { name: string; localName: string; namespaceURI: string | null; value: string }   // 属性 1 つ
 const localOf = (q: string) => { const i = q.indexOf(':'); return i < 0 ? q : q.slice(i + 1); };   // 名前から接頭辞を除く
 
 /** 部品で読んだ要素 (DOM の Element のうち、EPUB の目録・目次を読むのに使う所だけ) */

@@ -10,7 +10,7 @@ fn u32le(b: &[u8], o: u64) -> u32 { at(b, o) | (at(b, o + 1) << 8) | (at(b, o + 
 fn u16le(b: &[u8], o: u64) -> u32 { at(b, o) | (at(b, o + 1) << 8) }   // 位置 o の 16 ビット整数 (リトルエンディアン)
 
 #[derive(Default, Clone)]
-struct Stream {
+struct Stream {   // 流れ 1 本の見出し (strh・strf) の値
     has_strh: bool,
     ty: u32, handler: u32, scale: u32, rate: u32,
     vid: bool, width: f64, height: f64, comp: u32,

@@ -17,9 +17,9 @@ const CHART_SERIES: usize = 256;
 const CHART_POINTS: usize = 200000;
 
 #[derive(Clone)]
-enum Cell { N, F(f64), S(Vec<u16>) }
-type Row = Rc<Vec<Cell>>;
-struct Grid { g: Vec<Row>, desc: BTreeMap<Vec<u16>, (usize, usize)> }
+enum Cell { N, F(f64), S(Vec<u16>) }   // グラフの元の表のセル (N 無し・F 数・S 文字)
+type Row = Rc<Vec<Cell>>;   // 表の 1 行 (繰り返しの行は同じ物を指す)
+struct Grid { g: Vec<Row>, desc: BTreeMap<Vec<u16>, (usize, usize)> }   // グラフの元の表 (行と、名前の付いた範囲の位置)
 
 // ---- 木 (局所名・属性は odf-xml.ts と同じ) ----
 fn strip(q: &[u16]) -> &[u16] { match q.iter().position(|&c| c == 0x3A) { Some(k) => &q[k + 1..], None => q } }   // 名前から接頭辞を除く
@@ -44,7 +44,7 @@ fn num(v: Option<&[u16]>, def: Option<f64>) -> Option<f64> {
 fn clamp_rep(v: Option<&[u16]>) -> f64 { num(v, Some(1.0)).unwrap().min(1000.0).max(1.0) }   // くり返しの数を 1〜1000 にする (既定 1)
 
 // ---- 書式の名前 → 性質 ----
-type Props = BTreeMap<Vec<u16>, Vec<(Vec<u16>, Vec<u16>)>>;
+type Props = BTreeMap<Vec<u16>, Vec<(Vec<u16>, Vec<u16>)>>;   // スタイルの名前 → 性質 (名前, 値) の並び
 fn add_props(d: &Doc, root: Option<usize>, props: &mut Props) {   // automatic-styles・styles の style の属性を名前ごとに集めて props に入れる
     for sec in all(d, root) {
         let l = lname(d, sec);
@@ -217,7 +217,7 @@ fn text_of(d: &Doc, e: Option<usize>) -> Vec<u16> {   // 要素 e の文字を�
 }
 fn strip_chart(v: &[u16]) -> &[u16] { if v.len() >= 6 && eq(&v[..6], "chart:") { &v[6..] } else { v } }   // 先頭の chart: を除く
 
-struct Ser { name: Vec<u16>, values: Vec<Option<f64>>, xs: Option<Vec<Option<f64>>>, color: Option<String>, kind: Option<Vec<u16>>, marks: Option<bool>, line: Option<bool> }
+struct Ser { name: Vec<u16>, values: Vec<Option<f64>>, xs: Option<Vec<Option<f64>>>, color: Option<String>, kind: Option<Vec<u16>>, marks: Option<bool>, line: Option<bool> }   // 系列 1 つ (名前・値・横の値・色・種類・印と線を出すか)
 
 fn col(g: &[Row], c: usize) -> Vec<Cell> { g.iter().skip(1).map(|r| r.get(c).cloned().unwrap_or(Cell::N)).collect() }   // 行の並び g の c 列目 (見出しの行を除く)
 

@@ -14,7 +14,7 @@ use crate::xml::{eq, json_num, json_str, parse, trim, Child, Doc};
 use crate::xmlss::{clean_font, hex6, jmax, jmin};
 use std::collections::HashMap;
 
-pub(crate) type S = Vec<u16>;
+pub(crate) type S = Vec<u16>;   // UTF-16 の文字
 const OUTLINE: &str = "\u{0}outline";
 
 pub(crate) fn us(s: &str) -> S { s.encode_utf16().collect() }   // 文字列を UTF-16 の列にする
@@ -30,7 +30,7 @@ pub(crate) fn or0(v: Option<f64>) -> f64 { match v { Some(x) if x != 0.0 && !x.i
 
 /// RangeError (0.9911 までの JS が投げたもの)
 pub(crate) enum Er { Count(f64), Len(f64) }
-pub(crate) type R<T> = Result<T, Er>;
+pub(crate) type R<T> = Result<T, Er>;   // 読みの結果 (だめなら誤り Er)
 
 // ---- 番号の配列 (JS の配列。小数の添え字は配列の要素でない性質として持つ) ----
 #[derive(Clone, Default)]
@@ -55,7 +55,7 @@ impl Arr {
 
 // ---- スタイル ----
 #[derive(Default)]
-pub(crate) struct St {
+pub(crate) struct St {   // スタイルの表 (種類ごとの名前 → 要素・既定・箇条書き・用紙・書体)
     pub(crate) by_family: HashMap<String, HashMap<String, usize>>, pub(crate) defaults: HashMap<String, usize>, pub(crate) lists: HashMap<String, usize>,
     pub(crate) layouts: HashMap<String, usize>, pub(crate) masters: HashMap<String, usize>, pub(crate) fonts: HashMap<String, String>, pub(crate) first_master: Option<String>,
 }
@@ -367,17 +367,17 @@ fn sect_of(d: &Doc, st: &St, master: Option<&str>) -> Sect {   // マスター�
 // ---- 本文 ----
 #[derive(Clone)]
 struct Brc { w: f64, ty: f64, color: Option<S> }   // w = 0 は罫線なし
-struct Cell { w: f64, merged: bool, first: bool, vmerge: bool, vrestart: bool, valign: f64, vertical: bool, btlr: Option<bool>, brc: Option<[Brc; 4]>, shd: Option<S> }
-enum Item { Text(S, usize), Br, Note(usize, usize), Img(usize) }
-struct Para { pap: Pap, items: Vec<Item> }
-enum Block { P(usize, f64), Row(Vec<Vec<usize>>, f64, Vec<Cell>, f64) }
-struct Frame { w: f64, h: f64, obj: Option<usize>, ole: bool, imgs: Vec<(Option<String>, Option<S>)> }
-struct Lim { blocks: f64, span: f64, depth: usize, cols: f64, row_repeat: f64, cells: f64, nest_text: usize }
+struct Cell { w: f64, merged: bool, first: bool, vmerge: bool, vrestart: bool, valign: f64, vertical: bool, btlr: Option<bool>, brc: Option<[Brc; 4]>, shd: Option<S> }   // 表のセル 1 つ (幅・横と縦の結合・縦の揃え・縦書き・罫線・塗り)
+enum Item { Text(S, usize), Br, Note(usize, usize), Img(usize) }   // 段落の中の 1 つ (Text 文字と書式の番号・Br 改行・Note 注・Img 図)
+struct Para { pap: Pap, items: Vec<Item> }   // 段落 1 つ (書式と中の並び)
+enum Block { P(usize, f64), Row(Vec<Vec<usize>>, f64, Vec<Cell>, f64) }   // 本文のかたまり (P 段落と表の深さ・Row 表の行)
+struct Frame { w: f64, h: f64, obj: Option<usize>, ole: bool, imgs: Vec<(Option<String>, Option<S>)> }   // 図の枠 1 つ (大きさ・中の文書・画像の候補)
+struct Lim { blocks: f64, span: f64, depth: usize, cols: f64, row_repeat: f64, cells: f64, nest_text: usize }   // 段落・列・行の繰り返し・セル・入れ子の上限
 #[derive(Clone)]
-struct ListCtx { style: Option<String>, level: f64, cont: bool }
-struct PS { r: usize, pap: Pap, master: Option<String>, list: Option<String> }
+struct ListCtx { style: Option<String>, level: f64, cont: bool }   // 今の箇条書き (スタイル・段・番号を続けるか)
+struct PS { r: usize, pap: Pap, master: Option<String>, list: Option<String> }   // 段落のスタイルを重ねた結果 (文字の書式・段落の書式・ページと箇条書きのスタイル)
 
-struct Ctx<'a> {
+struct Ctx<'a> {   // 本文を読む作業の状態
     d: &'a Doc, st: St, lim: Lim,
     chps: Vec<Chp>, paras: Vec<Para>, blocks: Vec<Block>, sects: Vec<Sect>, notes: Vec<S>, txbx: Vec<S>, frames: Vec<Frame>,
     para_count: f64, chars: f64, rows: f64, tables: f64, sub_docs: f64, cell_work: f64, nest_chars: usize,

@@ -75,12 +75,12 @@ fn nice_scale(mut min: f64, mut max: f64) -> Scale {   // 最小〜最大を、�
     Scale { lo, hi, ticks: out }
 }
 
-struct Ser { vals: Vec<f64>, xs: Option<Vec<f64>>, marks: u8, line: u8, stack: u8, axis2: bool, labels: i32, name: String, color: String, kind: String }
+struct Ser { vals: Vec<f64>, xs: Option<Vec<f64>>, marks: u8, line: u8, stack: u8, axis2: bool, labels: i32, name: String, color: String, kind: String }   // 系列 1 つ (値・横の値・印と線と積み上げの指定・第 2 軸か・値の札・名前・色・種類)
 impl Ser {
     fn v(&self, i: usize) -> Option<f64> { match self.vals.get(i) { Some(x) if !x.is_nan() => Some(*x), _ => None } }   // i 番目の値 (無い・NaN は None)
 }
 
-struct Svg { parts: String }
+struct Svg { parts: String }   // SVG の文字を溜める所
 impl Svg {
     fn text(&mut self, x: f64, y: f64, s: &str, size: i32, anchor: &str, extra: &str) {   // 文字の要素を足す
         self.parts.push_str(&format!("<text x=\"{}\" y=\"{}\" font-size=\"{}\" text-anchor=\"{}\" {}>{}</text>", f(x), f(y), size, anchor, extra, esc(s)));

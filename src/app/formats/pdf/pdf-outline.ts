@@ -10,8 +10,8 @@
 import { html } from '../../../common/html';
 import type { SafeHtml } from '../../../common/html';
 
-export interface PdfOutlineItem { title: string; page: number; items: PdfOutlineItem[] }
-export interface PdfOutlineState { token: number; items: PdfOutlineItem[]; truncated: boolean; count: number; index(): number; go(i: number): unknown }
+export interface PdfOutlineItem { title: string; page: number; items: PdfOutlineItem[] }   // しおり 1 つ
+export interface PdfOutlineState { token: number; items: PdfOutlineItem[]; truncated: boolean; count: number; index(): number; go(i: number): unknown }   // 今の PDF のしおりの状態
 
 export const PdfOutline = {
   /** 今出している PDF のしおり。無い・まだ読んでいない・PDF でないときは null */

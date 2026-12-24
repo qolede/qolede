@@ -18,8 +18,8 @@ import type { DocProps } from '../../../office-core/cfb';
 import docGz from '../../../vendor/docjs/docjs.mjs.br.b64.txt?pack';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 
-interface DocJsRender { html: string; css: string; layoutPages?: { width: number; height: number; html: string }[]; warnings: unknown[] }
-interface DocJs {
+interface DocJsRender { html: string; css: string; layoutPages?: { width: number; height: number; html: string }[]; warnings: unknown[] }   // 予備の部品が返す HTML
+interface DocJs {   // 予備の部品のうち使う口
   parseMsDoc(b: ArrayBuffer, o?: object): { meta?: { counts?: { paragraphs?: number } } };   // 古い Word を読む
   renderMsDoc(p: unknown, o?: object): DocJsRender;
 }

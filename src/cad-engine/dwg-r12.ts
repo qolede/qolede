@@ -27,7 +27,7 @@ import { DxfReader } from './dxf';
 import type { DxfCode } from './dxf';
 import { ParseWarn } from './model';
 
-interface Row { name: string; flag: number; deleted: boolean }
+interface Row { name: string; flag: number; deleted: boolean }   // 表 (画層など) の記録 1 つ
 /** 部品が返す表の並び (rust/kernels/src/dwg_r12.rs の TABLES と同じ順) */
 const TABLE_NAMES = ['BLOCK', 'LAYER', 'STYLE', 'LTYPE', 'VIEW', 'APPID'];
 /** 【追加 0.1167】版の文字 → 形の世代 (1 = AutoCAD 1.x、2 = 2.x、3 = 2.6、4 = R9、6 = R10・R11 試作、9 = R11/R12)。ezpzfile-cad の old.ts と同じ分け方 */

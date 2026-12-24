@@ -8,7 +8,7 @@ use crate::set_result;
 use crate::xml::{eq, json_num, json_str, parse, u, Child, Doc};
 use crate::xmlss::{hex6, jmax, jmin, num};
 
-pub(crate) type S = Vec<u16>;
+pub(crate) type S = Vec<u16>;   // UTF-16 の文字
 
 // ---- XML の小道具 (名前空間は見ず、局所名で見る。prelude.ts の ooxml* と同じ) ----
 /// ooxmlAttr (局所名の同じ最初の属性)
@@ -58,7 +58,7 @@ pub(crate) unsafe fn slice<'a>(p: *const u16, n: usize) -> &'a [u16] { if n == 0
 pub(crate) fn index(i: f64, len: usize) -> Option<usize> { if i >= 0.0 && i.fract() == 0.0 && i < len as f64 { Some(i as usize) } else { None } }
 
 // ---- 部品の関係 (rels) ----
-pub(crate) struct Rel { pub id: S, pub ty: S, pub target: S, pub ext: bool }
+pub(crate) struct Rel { pub id: S, pub ty: S, pub target: S, pub ext: bool }   // 部品の関係 1 つ (番号・種類・行き先・外のファイルか)
 
 /// JS の decodeURIComponent (壊れた % の並び・UTF-8 でない並びは None = URIError)
 pub(crate) fn decode_uri(s: &[u16]) -> Option<S> {
@@ -144,7 +144,7 @@ pub unsafe extern "C" fn ooxml_rels(tp: *const u16, tn: usize, pp: *const u16, p
 }
 
 // ---- テーマ ----
-pub(crate) struct Theme { pub colors: Vec<(S, S)>, pub fonts: [Option<S>; 4], pub line_w: Vec<f64> }
+pub(crate) struct Theme { pub colors: Vec<(S, S)>, pub fonts: [Option<S>; 4], pub line_w: Vec<f64> }   // テーマ (色の名前と値・書体 4 つ・線の太さ)
 impl Theme {
     pub(crate) fn color(&self, k: &str) -> Option<&S> { self.colors.iter().find(|c| eq(&c.0, k)).map(|c| &c.1) }   // テーマの色の表から名前 k の色を引く
 }

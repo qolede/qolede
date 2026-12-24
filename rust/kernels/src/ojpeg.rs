@@ -37,7 +37,7 @@ pub unsafe extern "C" fn ojpeg_head(p: *const u8, n: usize, a: *const f64, an: u
         Err(m) => { set_result(m.as_bytes().to_vec()); 2 }
     }
 }
-type Whole = (usize, usize);
+type Whole = (usize, usize);   // 絵の全体が 1 つの JPEG のときの (始まり, 終わり)
 fn head(u: &[u8], a: &[f64]) -> Result<Result<Vec<u8>, Whole>, &'static str> {   // 古い形式の JPEG のタグから見出しを作る。絵全体が 1 つの JPEG なら、その始まりと終わりを返す
     let n = u.len();
     let (off, len, ri, photo, spp, sub) = (a[0], a[1], a[2], a[3], a[4], [a[5], a[6]]);

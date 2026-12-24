@@ -1,5 +1,5 @@
 // 【追加 0.6952】SXF の P21 (AP202 の形) の番号の解決 (処理全般の WASM 化 5 の第 2 段)。0.6951 までは TypeScript (sxf-p21.ts の
-// P21Ap202Parser.referencedFirst・_ap202Basics・_ap202StylesAndCurves・_ap202Placed・tileOf など) で、中身をそのまま写した。
+// 前の TS の P21Ap202Parser.referencedFirst・_ap202Basics・_ap202StylesAndCurves・_ap202Placed・tileOf など) で、中身をそのまま写した。
 //
 // 切り分け (sxf_text の mode 3) が読んだインスタンスをここに蓄え (JS の Map と同じく、同じ番号は後のもので上書きし並びは最初の所)、
 // 指される側が先に来る順に並べ直し (referencedFirst)、点・置き方・色・線種・線の様式・線・円・楕円・折れ線・複合曲線・切った曲線・記号・
@@ -27,14 +27,14 @@ fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }   // JS の Math.cos
 const PI: f64 = std::f64::consts::PI;
 
 #[derive(Default)]
-struct Fx(u64);
+struct Fx(u64);   // 番号を表で引くためのハッシュの計算
 impl Hasher for Fx {
     /// 番号の f64 は下のビットが 0 ばかりなので、混ぜてから返す (splitmix64 の仕上げ。混ぜないと同じ置き場に集まり遅くなる)
     fn finish(&self) -> u64 { let mut x = self.0; x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9); x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb); x ^ (x >> 31) }
     fn write(&mut self, b: &[u8]) { for &x in b { self.0 = (self.0.rotate_left(5) ^ x as u64).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95); } }   // バイト列を混ぜて値にする (FxHash 風)
     fn write_u64(&mut self, v: u64) { self.0 = (self.0.rotate_left(5) ^ v).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95); }   // 64 ビット整数を混ぜて値にする (FxHash 風)
 }
-type FxMap<V> = HashMap<u64, V, BuildHasherDefault<Fx>>;
+type FxMap<V> = HashMap<u64, V, BuildHasherDefault<Fx>>;   // ハッシュの速い表 (HashMap)
 /// Map の鍵 (SameValueZero: -0 と 0、NaN どうしは同じ)
 #[inline]
 fn key(v: f64) -> u64 { if v == 0.0 { 0 } else if v.is_nan() { 0x7ff8_0000_0000_0000 } else { v.to_bits() } }
@@ -79,7 +79,7 @@ fn js_keeps(n: &[u8]) -> bool {
         | b"CONTRACT" | b"CONTRACT_TYPE" | b"DRAUGHTING_DRAWING_REVISION" | b"CALENDAR_DATE" | b"DRAUGHTING_ORGANIZATION_ASSIGNMENT")
 }
 
-struct Store {
+struct Store {   // P21 のインスタンスの蓄え (引数・戻した文字・番号の表・並び)
     insts: Vec<Inst>,
     pars: Vec<Par>,
     own: Vec<u8>,
@@ -308,14 +308,14 @@ struct Pt { id: f64, x: f64, y: f64 }
 /// 点: 表の点 (同じ物) か、新しく作る点
 #[derive(Clone, Copy)]
 enum PtRef { Shared(u32), New(f64, f64) }
-struct Ell { c: u32, deg: f64, a: f64, b: f64, rev: bool, cx: f64, cy: f64, mx: f64, my: f64, ratio: f64, sp: f64, ep: f64 }
-enum Tc { Seg(PtRef, PtRef), Ell(u32), Spl(Vec<u32>), Clo([f64; 7]), Circ([f64; 5], bool) }
+struct Ell { c: u32, deg: f64, a: f64, b: f64, rev: bool, cx: f64, cy: f64, mx: f64, my: f64, ratio: f64, sp: f64, ep: f64 }   // 楕円か円の弧 1 つ (中心の点・傾き・半径・向き・長軸の端・比・始まりと終わりの角)
+enum Tc { Seg(PtRef, PtRef), Ell(u32), Spl(Vec<u32>), Clo([f64; 7]), Circ([f64; 5], bool) }   // 切った曲線・複合曲線の区間 (Seg 線分・Ell 楕円弧・Spl スプライン・Clo クロソイド・Circ 円弧)
 #[derive(Clone, Copy)]
 struct Cs { color: f64, font: f64, width: f64 }   // 色・線種は handle (NaN = 既定)
-struct HLine { cs: i64, x: f64, y: f64, gap: f64, ang: f64 }
-struct Tile { name: f64, ox: f64, oy: f64, v1: f64, a1: f64, v2: f64, a2: f64, sx: f64, sy: f64, ang: f64, color: f64, occ: f64 }
-enum Fo { Predef(f64), Tile(Option<u32>) }
-enum Sa { Cs(u32), Fill(f64), Hatch(u32), Other(u32), Sym(f64) }
+struct HLine { cs: i64, x: f64, y: f64, gap: f64, ang: f64 }   // ハッチングの線 1 本 (線の様式・基準の点・間隔・角度)
+struct Tile { name: f64, ox: f64, oy: f64, v1: f64, a1: f64, v2: f64, a2: f64, sx: f64, sy: f64, ang: f64, color: f64, occ: f64 }   // ハッチングの敷き詰める模様 1 つ (名前・原点・繰り返しの 2 つのベクトル・尺度・角度・色)
+enum Fo { Predef(f64), Tile(Option<u32>) }   // 塗りの模様 (Predef 既定義・Tile 敷き詰め)
+enum Sa { Cs(u32), Fill(f64), Hatch(u32), Other(u32), Sym(f64) }   // 様式の割り当て (Cs 線の様式・Fill 塗り・Hatch ハッチング・Other ほか・Sym 記号の色)
 
 /// 番号 → 値の表 (JS の Map と同じく、並びは最初に入れた所)
 struct Tab<V> { map: FxMap<u32>, ids: Vec<f64>, vals: Vec<V> }
@@ -326,7 +326,7 @@ impl<V> Tab<V> {
     fn has(&self, id: f64) -> bool { self.map.contains_key(&key(id)) }   // 番号 id の値があるか
 }
 
-struct Tables {
+struct Tables {   // 番号から引く表 (点・軸・色・線種・線幅・様式など)
     pts: Vec<Pt>,
     points: Tab<u32>,
     axes: Tab<u32>,
@@ -392,7 +392,7 @@ impl Tables {
     fn ang0(&self, id: f64) -> f64 { match self.ad(id) { Some((_, a)) if a != 0.0 && !a.is_nan() => a, _ => 0.0 } }
 }
 
-// ---- 指される側が先に来る順に並べ直す (P21Ap202Parser.referencedFirst) ----
+// ---- 指される側が先に来る順に並べ直す (前の TS の P21Ap202Parser.referencedFirst) ----
 /// 引数の中の #数字 (文字の値 '…' の中は除く)
 fn refs_of(i: &Inst, out: &mut Vec<f64>) {
     for &p in pars(i) {

@@ -48,7 +48,7 @@ interface ArchiveEntry {
   part?: () => Blob;     // 【追加 0.4841】中身が書庫のファイルの一続きの範囲 (無圧縮の tar) なら、その範囲。取り出しで読まず、写さずに File にする
   range?: [number, number];   // 【追加 0.4941】part が書庫の 1 つの範囲そのものなら、その [位置, 長さ] (小さなものはまとめて読んで写す。ARCHIVE_COPY_BYTES)
 }
-export type ArchiveList = ArchiveEntry[] & { omitted?: number; broken?: number };
+export type ArchiveList = ArchiveEntry[] & { omitted?: number; broken?: number };   // 書庫の一覧 (omitted は省いた数、broken は壊れていた数)
 
 /** 拡張子から書庫の種類を決める。書庫でないものは null (【変更 0.4842】RAR も開く 【変更 0.4843】CD・DVD・BD のイメージ .iso・.udf も) */
 export function archiveKind(name: string): ArchiveKind | null {
@@ -95,7 +95,7 @@ async function readAll(blob: Blob, what: string): Promise<Uint8Array> {   // 書
 //   rust/kernels (archive_toc.rs の lzh_find・lzh_head・lzh_list)。0.9962 までの lzhHead・LZH_METHODS は tests/unit/ref/archive-toc-ts.ts
 /** 1 件の f64 の数 (archive_toc.rs の LREC) */
 const LREC = 23;
-type LzhHead = { method: string; kind: number; np: number; pbit: number; packed: number; size: number; crc: number; mtime: number | undefined; data: number; nb: Uint8Array | null; db: Uint8Array | null };
+type LzhHead = { method: string; kind: number; np: number; pbit: number; packed: number; size: number; crc: number; mtime: number | undefined; data: number; nb: Uint8Array | null; db: Uint8Array | null };   // LZH の 1 件の頭
 /** 部品が返した 1 件 (f の r から) を頭にする。names は名前・フォルダーのバイトの置き場 */
 function lzhHeadOf(f: Float64Array, r: number, names: Uint8Array): LzhHead {
   const mk = f[r + 11];

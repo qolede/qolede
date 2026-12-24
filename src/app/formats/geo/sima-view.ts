@@ -20,7 +20,7 @@ const f3 = (v: number) => v.toLocaleString('ja-JP', { minimumFractionDigits: 3, 
 /** 現場名の、読めない制御文字を除く */
 const clean = (s: string) => s.replace(/[\u0000-\u001f\u007f]/g, '').trim();
 
-interface SimaState {
+interface SimaState {   // 開いている SIMA の表示の状態
   fileData: FileRec;
   meta: SimaMeta;
   sel: string;        // 選んでいる図形 ('P3'・'D0' など。'' = なし)

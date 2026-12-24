@@ -29,12 +29,12 @@ import { xmlErrorText, xmlParserError } from '../../../common/xml-error';   // �
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 import { f64Bytes, kernelsText, openKernels, takeF64, takeResult, withKernels, type KernelsExports } from '../../../common/kernels';   // 【追加 0.9391】【変更 0.10943】takeF64・withKernels
 
-type P2 = [number, number];
-interface Box { x0: number; y0: number; x1: number; y1: number }
-interface Surf { name: string; side: string; design: boolean; pts: P2[] }
-interface Sect { sta: number; name: string; surfs: Surf[] }
-interface Prof { name: string; pts: P2[]; ground: boolean }
-interface Align { name: string; staStart: number; plan: P2[]; cum: number[]; total: number; profs: Prof[]; sects: Sect[]; eqs: StaEq[] }
+type P2 = [number, number];   // 点 (東, 北) か (測点, 高さ) など 2 つの数の組
+interface Box { x0: number; y0: number; x1: number; y1: number }   // 四角の範囲
+interface Surf { name: string; side: string; design: boolean; pts: P2[] }   // 横断の面 1 つ
+interface Sect { sta: number; name: string; surfs: Surf[] }   // 横断 1 つ
+interface Prof { name: string; pts: P2[]; ground: boolean }   // 縦断 1 本
+interface Align { name: string; staStart: number; plan: P2[]; cum: number[]; total: number; profs: Prof[]; sects: Sect[]; eqs: StaEq[] }   // 線形 1 本 (平面の点・縦断・横断・測点の読み替え)
 /** 【追加 0.3392】測点の付け替え (StaEquation)。internal は続いた内部の測点 (線形の始まりの測点 + 線形に沿った距離)、back・ahead はそこでの前後の表示の測点 */
 interface StaEq { internal: number; back: number; ahead: number }
 /**
@@ -49,14 +49,14 @@ export function displaySta(eqs: StaEq[], s: number): number {
 }
 /** 【追加 0.3392】線形の StaEquation を読む (内部の測点の順。値の足りないものは使わない)。【変更 0.10944】読みは rust/kernels の lx_prof.rs */
 export function readStaEquations(al: Element): StaEq[] { return restOf(al, 0).eqs; }
-interface Cg { name: string; code: string; p: P2; z: number | null }
-interface Model {
+interface Cg { name: string; code: string; p: P2; z: number | null }   // 座標点 1 つ
+interface Model {   // LandXML を描く材料
   aligns: Align[]; cg: Cg[]; tin: string; tinFaces: number; tinPts: number;
   org: P2; planBox: Box | null; notes: string[];
   gl: GlTin[]; glZ: [number, number]; sum: [string, string][] | null;   // 【追加 0.482】大きなファイルの面 (WebGL で描く)・概要
   cs: CsInfo; zBase: number;   // 【追加 0.484】座標系 (地図に重ねる)・面や線の高さの基準 (最低の高さ)
 }
-type Tab = 'plan' | 'd3' | 'map' | 'prof' | 'sect';
+type Tab = 'plan' | 'd3' | 'map' | 'prof' | 'sect';   // 見せ方の区分 (平面・3D・地図・縦断・横断)
 
 const NS = 'http://www.w3.org/2000/svg';
 const K_MIN = 1e-9, K_MAX = 1e7;   // 拡大率の範囲 (1 m あたりの画素)。【追加 0.506】上の限りは、目盛りの間隔が座標の桁に埋もれないように
@@ -384,7 +384,7 @@ const Read = {
 };
 
 // ---- 画面 (拡大縮小・移動) ----
-class Stage {
+class Stage {   // 動かせる SVG の描き場 1 つ (位置と倍率)
   svg: SVGSVGElement;
   root: SVGGElement;
   axes: SVGGElement;

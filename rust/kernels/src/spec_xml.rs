@@ -15,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 
 use spec_names::MAX_PER_KIND;
 
-struct Sess { by_base: HashMap<S, Vec<S>>, files_up: HashSet<S>, dtds: HashMap<S, S>, dtd_cache: HashMap<S, HashMap<S, DtdElem>>, split: bool,
+struct Sess { by_base: HashMap<S, Vec<S>>, files_up: HashSet<S>, dtds: HashMap<S, S>, dtd_cache: HashMap<S, HashMap<S, DtdElem>>, split: bool,   // 確かめ 1 回分の状態 (ファイルの名前・DTD・見つかったこと)
     files: Vec<S>, roots: Vec<S>, known: HashSet<S>, facts: Facts, walk: Walk }
 static mut SESS: Option<HashMap<u32, Sess>> = None;
 static mut NEXT: u32 = 1;
@@ -140,7 +140,7 @@ impl Notes {
 }
 /// 字をつないで指摘の文にする
 macro_rules! msg { ($($e:expr),* $(,)?) => {{ let mut m: S = Vec::new(); $( Part::put(&$e, &mut m); )* m }} }
-trait Part { fn put(&self, m: &mut S); }
+trait Part { fn put(&self, m: &mut S); }   // 指摘の文に足せるもの (文字列・数など)
 impl Part for &str { fn put(&self, m: &mut S) { m.extend(self.encode_utf16()); } }
 impl Part for String { fn put(&self, m: &mut S) { m.extend(self.encode_utf16()); } }
 impl Part for S { fn put(&self, m: &mut S) { m.extend_from_slice(self); } }

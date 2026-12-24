@@ -26,7 +26,7 @@ const K_AC3: i32 = 2;
 const K_LPCM: i32 = 3;
 const K_AAC: i32 = 4;
 
-struct Demux<'a> {
+struct Demux<'a> {   // MPEG の束を分ける作業 (JS と共有する状態と、見つけた中身の並び)
     st: &'a mut [i32],
     out: Vec<f64>,
 }

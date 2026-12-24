@@ -43,28 +43,28 @@ export function cellNumberText(v: number, numFmtId: number, custom: Map<number, 
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.320】ブックの模型の型 (.xlsx・.xls・CSV のどれを読んでもこの形にそろえる。SheetView が描く)
 export interface XlFont { name: string | null; nameEa?: string | null; sz: number | null; b: boolean; i: boolean; u: string | null; strike: boolean; color: string | null; va: string | null; }
-export interface XlBorderSide { style: string; color: string; }
+export interface XlBorderSide { style: string; color: string; }   // 罫線の 1 辺
 /** 【変更 0.3483】up: 左下から右上への斜線、down: 左上から右下への斜線 (無ければ省く。OOXML を OSS と比べた結果_20261212 の I5) */
 export interface XlBorder { l: XlBorderSide | null; r: XlBorderSide | null; t: XlBorderSide | null; b: XlBorderSide | null; up?: XlBorderSide | null; down?: XlBorderSide | null; }
-export interface XlAlign { h: string | null; v: string | null; wrap: boolean; indent: number; rot: number; shrink: boolean; }
+export interface XlAlign { h: string | null; v: string | null; wrap: boolean; indent: number; rot: number; shrink: boolean; }   // セルの文字の配置
 /** セルの書式 (fill は塗りの色) */
 export interface XlXf { font: XlFont | null; fill: string | null; border: XlBorder | null; align: XlAlign | null; fmt: string; }
 /** 書式付き文字の 1 区切り */
 export interface XlRun { text: string; font: XlFont | null; fontEl?: Element | null; }
 /** セル。t: s 文字 / n 数 / b 真偽 / e エラー。s は wb.xfs の番号 */
 export interface XlCell { v: string | number | boolean | null; t: string; s: number; rich: XlRun[] | null; f?: string; }   // 【変更 0.614】f: 数式の文字 (ods。セルの上に置くと出る)
-export interface XlRow { ht: number | null; hidden: boolean; s: number | null; cells: Map<number, XlCell>; }
-export interface XlCol { min: number; max: number; width: number | null; hidden: boolean; s: number; }
+export interface XlRow { ht: number | null; hidden: boolean; s: number | null; cells: Map<number, XlCell>; }   // 行 1 つ
+export interface XlCol { min: number; max: number; width: number | null; hidden: boolean; s: number; }   // 列の設定 1 つ (min〜max の列)
 /** 範囲 (1 始まりの行・列) */
 export interface XlRange { r1: number; c1: number; r2: number; c2: number; }
-interface XlAnchorPos { c: number; cOff: number; r: number; rOff: number; }
+interface XlAnchorPos { c: number; cOff: number; r: number; rOff: number; }   // 図を留める位置 (列・行と、そこからのずれ)
 /** シートの図 (位置はセルの番地 + EMU のずれ。tree は描く図の要素の木の字 [prelude.ts の elTree と同じ形]、ctx は Dml.renderTree に渡すもの) */
 export interface XlDrawing {
   kind: string; from: XlAnchorPos | null; to: XlAnchorPos | null;
   ext: { cx: number; cy: number } | null; pos: { x: number; y: number } | null; tree?: string; ctx?: DmlCtx;   // 【変更 0.10672】0.10671 までは node (要素)
   pic?: OfficeMediaRef;   // 【追加 0.614】画像そのもの (ods の draw:image)。あれば Dml を通さずに箱いっぱいに置く
 }
-export interface XlSheet {
+export interface XlSheet {   // シート 1 枚
   rows: Map<number, XlRow>; cols: XlCol[]; merges: XlRange[]; links: Map<string, string>; drawings: XlDrawing[];
   freeze: { rows: number; cols: number } | null; showGrid: boolean; showZeros: boolean;
   defRowHt: number | null; defColW: number | null; baseColW: number; zeroHeight: boolean;
@@ -76,7 +76,7 @@ export interface XlSheet {
   rowRuns?: { r1: number; r2: number; ht: number | null; hidden: boolean }[];
 }
 export interface XlSheetEntry { name: string; state: string; kind: string; load: (() => Promise<XlSheet>) | null; chart?: (() => Promise<OdfChart | null>) | null; }   // 【変更 0.961】chart: グラフシートのグラフ
-export interface XlWorkbook {
+export interface XlWorkbook {   // ブックの全体
   format: string; date1904: boolean; sheets: XlSheetEntry[]; active: number; xfs: XlXf[];
   /** 【追加 0.1081】既定のパスワードで暗号化を解いて読んだ (xls) */
   decrypted?: boolean;
@@ -100,12 +100,12 @@ export function colName(c: number) {   // 列の番号 (1 から) を列の名�
 // tests/unit/ref/xlsx-ts.ts。部品の文字を先にまとめて出すので、壊れた XML と大きすぎる・暗号化された部品が重なったときに先に出る知らせだけが
 // 0.9913 までと違うことがある (どちらも OfficeError)
 type RawXf = [number | null, string | null, number | null, XlAlign | null, string | number] | null;
-interface RawBook {
+interface RawBook {   // 部品の返すブック
   date1904: boolean; active: number; sheets: [string, string, string, string | null][]; theme: OfficeTheme;
   fonts: XlFont[]; indexed: (string | null)[] | null; defaultFont: { name: string; sz: number }; borders: XlBorder[]; xfs: RawXf[];
   sst: [string, [string, number | null][]?][];
 }
-interface BookSrc { wb: string; part: string; rels: string | null; relsName: string; theme: [string, string | null] | null; sst: [string, string | null] | null; styles: [string, string | null] | null }
+interface BookSrc { wb: string; part: string; rels: string | null; relsName: string; theme: [string, string | null] | null; sst: [string, string | null] | null; styles: [string, string | null] | null }   // 部品に渡すブックの XML
 function readBook(src: BookSrc): RawBook {   // ブックの XML (workbook・関係・テーマ・共有文字列・書式) を部品 (xlsx_book) で読む。壊れていればその部品の名前を出して失敗にする
   return withKernels((k, put) => {
     const at = (t: string | null | undefined) => t ? put(utf16Bytes(t)).ptr : 0;   // 文字を UTF-16 で部品のメモリーに置く (無ければ 0)

@@ -16,13 +16,13 @@ export class MdbEncryptedError extends Error {
   constructor() { super('パスワードで保護 (暗号化) された Access データベースです。'); this.name = 'MdbEncryptedError'; }
 }
 
-export type JetValue = boolean | number | bigint | string | Date | Uint8Array | JetAttachment[] | null;
-export interface JetAttachment { name: string; type: string; data: Uint8Array; url?: string; timestamp?: Date; flags?: number }
-export interface JetColumn {
+export type JetValue = boolean | number | bigint | string | Date | Uint8Array | JetAttachment[] | null;   // 欄の値
+export interface JetAttachment { name: string; type: string; data: Uint8Array; url?: string; timestamp?: Date; flags?: number }   // 添付ファイル 1 つ
+export interface JetColumn {   // 列の定義
   name: string; type: string; size: number; fixedLength: boolean; nullable: boolean; autoLong: boolean; autoUUID: boolean;
   precision?: number; scale?: number;
 }
-interface ColumnDef extends JetColumn { code: number; index: number; variableIndex: number; fixedIndex: number; complex?: { typeId: number; tableDefinitionPage: number } }
+interface ColumnDef extends JetColumn { code: number; index: number; variableIndex: number; fixedIndex: number; complex?: { typeId: number; tableDefinitionPage: number } }   // 列の定義に、記録の中の置き場を足したもの
 
 const TYPES: Record<number, string> = {
   0x01: 'boolean', 0x02: 'byte', 0x03: 'integer', 0x04: 'long', 0x05: 'currency', 0x06: 'float', 0x07: 'double', 0x08: 'datetime',

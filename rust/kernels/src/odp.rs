@@ -118,9 +118,9 @@ fn translate_of(u: &[u16]) -> Option<(S, S)> {
 }
 fn s16(x: &[u16]) -> String { String::from_utf16_lossy(x) }   // UTF-16 の列を文字列にする
 
-struct Place { x: f64, y: f64, w: f64, h: f64, rot: f64 }
-struct Lim { shapes: f64, depth: usize }
-struct Cx<'a> {
+struct Place { x: f64, y: f64, w: f64, h: f64, rot: f64 }   // 図形の置き場 (位置・大きさ・回転)
+struct Lim { shapes: f64, depth: usize }   // 図形の数と入れ子の深さの上限
+struct Cx<'a> {   // スライドを読む作業の状態
     d: &'a Doc, st: St, off: usize, sroot: Option<usize>, croot: usize, lim: Lim,
     gradients: HashMap<String, usize>, g_cache: HashMap<String, Props>, text_cache: HashMap<String, Rec>,
     chps: Vec<Chp>, list: Vec<String>, shape_count: f64, cut: bool, masters: HashMap<usize, Vec<usize>>,

@@ -50,7 +50,7 @@ fn head_is(s: &[u8], c: u8) -> bool {
     i + 1 < s.len() && s[i] == c && (s[i + 1] == 32 || s[i + 1] == 9)
 }
 
-struct Lines {
+struct Lines {   // 点群の文字を行ごとに読む作業の状態
     mode: u32,
     k: f64,               // 間引きの間隔
     f: Fields,

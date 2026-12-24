@@ -104,7 +104,7 @@ fn clamp01(v: f64) -> f64 { if v > 1.0 { 1.0 } else if v > 0.0 { v } else { 0.0 
 /// 数を JSON に (-0 は -0 のまま。JSON.parse('-0') は -0)
 fn num(s: &mut String, v: f64) { if v == 0.0 && v.is_sign_negative() { s.push_str("-0"); } else { crate::xml::json_num(s, v); } }
 
-struct Mat { color: Option<[f64; 3]>, opacity: Option<f64>, map: Option<(usize, [f64; 4])> }
+struct Mat { color: Option<[f64; 3]>, opacity: Option<f64>, map: Option<(usize, [f64; 4])> }   // 材質 1 つ (色・不透明度・貼る画像の番号と拡大・移動)
 
 /// 材質のファイル (.mtl) の newmtl ごとの色 (Kd) と不透明度 (d、無ければ 1 - Tr) と貼る画像 (map_Kd)。text は UTF-16 の文字
 #[no_mangle]

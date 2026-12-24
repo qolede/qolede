@@ -91,15 +91,15 @@ fn cat(parts: &[&str]) -> String { parts.concat() }
 
 #[derive(Clone)]
 struct Fail { class: u8, read: u32, msg: String }   // class: 0 = FormatError、1 = UserError。read は JS の読みの失敗の番号 (0 は無し)
-enum E { Need, Fail(Fail) }
-type R<T> = Result<T, E>;
+enum E { Need, Fail(Fail) }   // 読みの結果の誤り (Need はまだ読んでいない所がある、Fail は本当の誤り)
+type R<T> = Result<T, E>;   // 読みの結果 (だめなら誤り E)
 fn fmt_err(msg: String) -> E { E::Fail(Fail { class: 0, read: 0, msg }) }   // 形式の誤り (FormatError) を作る
 /// 読みの失敗 (Fail) だけを受け止める。足りない読み (Need) はそのまま上へ
 macro_rules! caught { ($e:expr) => { match $e { Ok(v) => Ok(v), Err(E::Need) => return Err(E::Need), Err(E::Fail(f)) => Err(f) } } }
 
 const RANGE: &str = "イメージの範囲の外を指しています (壊れているか、途中で切れています)。";
 
-struct Io {
+struct Io {   // イメージを塊ごとに読む所 (JS に読んでもらった塊を覚える)
     size: f64, chunk: f64, keep: usize,
     chunks: HashMap<u64, (Vec<u8>, u64)>,   // 塊の番号 → 中身・最後に使った時
     clock: u64,
@@ -215,11 +215,11 @@ fn utf8(u: &[u16]) -> Vec<u8> { String::from_utf16_lossy(u).into_bytes() }
 // ---- 目次の 1 件 ------------------------------------------------------------------------------------------
 
 #[derive(Clone)]
-enum Name { Str(Vec<u16>), Raw(Vec<u8>) }
+enum Name { Str(Vec<u16>), Raw(Vec<u8>) }   // 名前 (Str は字にしたもの、Raw は文字コードを JS で見分けるバイト列)
 #[derive(Clone, Copy)]
-struct Ext { off: f64, len: f64, zero: bool }
+struct Ext { off: f64, len: f64, zero: bool }   // 中身の置き場 1 つ (位置・長さ・記録していない = 0 で埋める所か)
 #[derive(Clone)]
-struct Item {
+struct Item {   // 目次の 1 件 (名前・フォルダか・大きさ・日時・中身の置き場)
     name: Name, dir: bool, size: f64, mtime: f64,
     ext: u8,                    // 0 = extents の鍵なし、1 = あり、2 = 鍵はあるが undefined
     extents: Vec<Ext>,
@@ -295,7 +295,7 @@ fn rr_info(io: &mut Io, su: &[u8], max_ce: u32) -> R<RrInfo> {
 }
 
 struct IsoCtx { mode: u8, rr: bool, su_skip: usize }   // mode: 0 = rockridge、1 = joliet、2 = iso9660
-struct IFrame { lba: f64, size: f64, data_off: f64, prefix: Name, depth: u32, open: Option<(Vec<u8>, Vec<IsoRec>)>, i: usize }
+struct IFrame { lba: f64, size: f64, data_off: f64, prefix: Name, depth: u32, open: Option<(Vec<u8>, Vec<IsoRec>)>, i: usize }   // ISO 9660 で今たどっているフォルダ (位置・大きさ・中身の位置・上の名前・深さ・読んだ中身と次の番号)
 
 /// 根のレコード (34 バイト) は長さの欄に依らず読む (lba, 大きさ, 中身の位置)
 fn root_of(vd: &[u8]) -> Option<(f64, f64, f64)> {
@@ -307,11 +307,11 @@ fn root_of(vd: &[u8]) -> Option<(f64, f64, f64)> {
 // ---- UDF -------------------------------------------------------------------------------------------------
 
 #[derive(Clone, Copy)]
-struct Ad { part: f64, lbn: f64, len: f64, ty: u32 }
+struct Ad { part: f64, lbn: f64, len: f64, ty: u32 }   // UDF の割り付け記述子 1 つ (区画・塊の番号・長さ・種類)
 #[derive(Clone)]
-struct Icb { file_type: f64, size: f64, mtime: f64, ads: Vec<Ad>, inline: Option<Vec<u8>> }
+struct Icb { file_type: f64, size: f64, mtime: f64, ads: Vec<Ad>, inline: Option<Vec<u8>> }   // UDF のファイルの記録 (種類・大きさ・日時・中身の割り付け・記録の中に直に入った中身)
 #[derive(Clone)]
-enum Map { Phys { start: f64, spare: Option<Vec<(u64, f64)>>, packet: f64 }, Virt { base: usize, vat: Option<Vec<u32>> }, Meta { base: usize, ext: Vec<(f64, f64, f64)> } }
+enum Map { Phys { start: f64, spare: Option<Vec<(u64, f64)>>, packet: f64 }, Virt { base: usize, vat: Option<Vec<u32>> }, Meta { base: usize, ext: Vec<(f64, f64, f64)> } }   // UDF の区画の引き方 (Phys そのまま・Virt 読み替えの表を通す・Meta メタデータの区画)
 #[derive(Clone)]
 struct Udf { bs: f64, maps: Vec<Map> }
 /// 数の鍵 (JS の Map と同じく -0 と 0 は同じ)
@@ -645,13 +645,13 @@ fn udf_setup(io: &mut Io, size: f64, dir_max: f64) -> R<(Udf, f64, f64)> {
     let (rp, rl) = (le16(&fsd, 408) as f64, le32(&fsd, 404) as f64);
     Ok((u, rp, rl))
 }
-struct UFrame { part: f64, lbn: f64, prefix: Vec<u16>, depth: u32, open: Option<Vec<(f64, f64, Vec<u16>)>>, i: usize }
+struct UFrame { part: f64, lbn: f64, prefix: Vec<u16>, depth: u32, open: Option<Vec<(f64, f64, Vec<u16>)>>, i: usize }   // UDF で今たどっているフォルダ (区画・塊の番号・上の名前・深さ・読んだ中身と次の番号)
 
 // ---- 全体 -------------------------------------------------------------------------------------------------
 
 #[derive(PartialEq)]
-enum Phase { Head, Udf, UdfWalk, IsoSetup, IsoWalk, Done }
-struct Walker {
+enum Phase { Head, Udf, UdfWalk, IsoSetup, IsoWalk, Done }   // 目次を読む段階
+struct Walker {   // 目次を少しずつ読む作業の状態
     io: Io, size: f64, limit: f64, dir_max: f64, susp_max: u32,
     phase: Phase,
     pvd: Option<Vec<u8>>, joliet: Option<Vec<u8>>, nsr: bool,

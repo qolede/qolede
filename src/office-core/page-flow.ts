@@ -961,7 +961,7 @@ Object.assign(DocxDoc.prototype, docxFlow);
 // 【追加 0.353】型。上で足したもの (docxFlow) と、描くときに覚えておく値
 type DocxFlowMethods = typeof docxFlow;
 declare module './docx' {
-  interface DocxDoc extends DocxFlowMethods {
+  interface DocxDoc extends DocxFlowMethods {   // 描く間に覚えておく値
     tabItems: { span: HTMLElement; P: WPPr }[];
     noteCount: { fn: number; en: number };
     endList: WNoteRef[];

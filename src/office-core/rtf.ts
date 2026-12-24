@@ -47,7 +47,7 @@ function latin1(u8: Uint8Array, a: number, b: number) {
   for (let q = a; q < b; q += 4096) t += String.fromCharCode.apply(null, u8.subarray(q, Math.min(b, q + 4096)) as unknown as number[]);
   return t;
 }
-type RtfImgSrc = { type: string; picw: number; pich: number; goalW: number; goalH: number; sx: number; sy: number; cl: number; ct: number; cr: number; cb: number; data: Uint8Array };
+type RtfImgSrc = { type: string; picw: number; pich: number; goalW: number; goalH: number; sx: number; sy: number; cl: number; ct: number; cr: number; cb: number; data: Uint8Array };   // RTF の画像 1 つ (大きさ・倍率・切り取り・中身)
 
 // RTF を読み、Word と同じ形の文書 (DocModel) にする
 export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: DocProps; stats: Record<string, number> } {

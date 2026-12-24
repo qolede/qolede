@@ -214,7 +214,7 @@ fn read(d: &Doc, root: usize, sys: Option<Vec<u16>>, depth_max: f64) -> Option<S
         if !cc0.is_empty() { parts.push(cc0); } else if !cc.is_empty() && cc != "00" { parts.push(format!("稠度 {}", cc)); }
         if parts.is_empty() { None } else { Some(parts.join("\n")) }
     });
-    struct Spt { depth: f64, hits: f64, pen: f64, plot: f64, label: String }
+    struct Spt { depth: f64, hits: f64, pen: f64, plot: f64, label: String }   // 標準貫入試験 1 回 (深さ・打撃回数・貫入量・図に打つ値・表示の字)
     let mut spt: Vec<Spt> = Vec::new();
     for e in kids(d, c, Some("標準貫入試験")) {
         let (depth, hits, pen) = (num(&txt(d, Some(e), "標準貫入試験_開始深度")), num(&txt(d, Some(e), "標準貫入試験_合計打撃回数")), num(&txt(d, Some(e), "標準貫入試験_合計貫入量")));
@@ -224,7 +224,7 @@ fn read(d: &Doc, root: usize, sys: Option<Vec<u16>>, depth_max: f64) -> Option<S
         let label = if p < 300.0 { format!("{}/{}", js_num_str(hits), js_num_str(js_round(p) / 10.0)) } else { js_num_str(hits) };
         spt.push(Spt { depth, hits, pen: p, plot, label });
     }
-    struct Sample { top: f64, bottom: f64, no: String }
+    struct Sample { top: f64, bottom: f64, no: String }   // 試料 1 つ (上端と下端の深さ・番号)
     let mut samples: Vec<Sample> = Vec::new();
     for sn in ["試料採取", "採取試料"] {
         if !samples.is_empty() { break; }
@@ -233,7 +233,7 @@ fn read(d: &Doc, root: usize, sys: Option<Vec<u16>>, depth_max: f64) -> Option<S
             if let (Some(top), Some(bottom)) = (top, bottom) { samples.push(Sample { top, bottom, no: txt(d, Some(e), &format!("{}_試料番号", sn)) }); }
         }
     }
-    struct Water { date: String, depth: Option<f64>, memo: String }
+    struct Water { date: String, depth: Option<f64>, memo: String }   // 孔内水位 1 つ (測定日・深さ・備考)
     let water: Vec<Water> = kids(d, c, Some("孔内水位")).into_iter().map(|e| {
         let v = num(&txt(d, Some(e), "孔内水位_孔内水位"));
         Water { date: ymd(d, Some(e), "孔内水位_測定"), depth: v.filter(|&x| in_depth(x)), memo: txt(d, Some(e), "孔内水位_水位種別備考") }

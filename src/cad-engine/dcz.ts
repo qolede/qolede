@@ -53,7 +53,7 @@ const DCZ_SIZE_BACK: Record<string, number> = { '7': 152, '9': 152, '12': 152, '
 const DEFAULT_PENS: number[][] = [[0, 0, 0], [255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [255, 0, 255], [0, 255, 255], [255, 255, 255],
   [192, 0, 128], [192, 128, 64], [255, 128, 0], [128, 192, 128], [0, 128, 255], [128, 64, 255], [192, 192, 192], [128, 128, 128]];
 
-export interface DczMeta {
+export interface DczMeta {   // DynaCAD の図面の情報
   version: string;     // 「DynaCAD16」の 16
   title: string;       // 図面の題名
   start: number;       // 本体の始まり (ファイルの位置)

@@ -54,7 +54,7 @@ pub(crate) fn dxf_charset(v: &str) -> &'static str {
     "windows-1252"
 }
 
-/// DxfReader.findCodePage: $DWGCODEPAGE (英字の大小は問わない) の前が「空白* 改行 空白* 9 空白* (改行か頭)」、後ろが
+/// 前の TS の DxfReader.findCodePage: $DWGCODEPAGE (英字の大小は問わない) の前が「空白* 改行 空白* 9 空白* (改行か頭)」、後ろが
 /// 「空白* 改行 空白* 3 空白* 改行」なら、その次の行 (改行の手前まで)。空白は JS の \s から改行を除いたもの
 fn find_code_page(t: &str) -> Option<&str> {
     let b = t.as_bytes();

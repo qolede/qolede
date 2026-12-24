@@ -244,7 +244,7 @@ pub unsafe extern "C" fn hg_build(pos: *const f32, n: usize, o0: f64, o1: f64, o
     set_result(out);
 }
 
-struct Hg { sum: *const f64, cnt: *const u32, i0: f64, j0: f64, nx: f64, ny: f64, cell: f64 }
+struct Hg { sum: *const f64, cnt: *const u32, i0: f64, j0: f64, nx: f64, ny: f64, cell: f64 }   // 高さの格子 (升ごとの高さの和と点の数・原点・升の数と大きさ)
 static mut HG: Hg = Hg { sum: std::ptr::null(), cnt: std::ptr::null(), i0: 0.0, j0: 0.0, nx: 0.0, ny: 0.0, cell: 1.0 };
 
 /// 升の表 (HeightGrid の sum・cnt) を受け取る (ポインターはこの部品のメモリーの中)

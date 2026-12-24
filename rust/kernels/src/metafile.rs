@@ -29,7 +29,7 @@ fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }   // JS の Math.cos
 // 上限 (src/common/limits.ts の台帳の値。meta_limits で受け取る)
 // ---------------------------------------------------------------------------------------------
 #[derive(Clone, Copy)]
-struct Limits { font_height: f64, poly_items: f64, poly_points: f64, draw_side: f64, image_pixels: f64, emf_wrap: f64, wmf_wrap: f64, dib_bytes: f64, wmf_extent: f64, wmf_records: f64, svg_parts: f64, emf_records_jtd: f64 }
+struct Limits { font_height: f64, poly_items: f64, poly_points: f64, draw_side: f64, image_pixels: f64, emf_wrap: f64, wmf_wrap: f64, dib_bytes: f64, wmf_extent: f64, wmf_records: f64, svg_parts: f64, emf_records_jtd: f64 }   // 読み方の上限の値 (JS の limits.ts から受け取る)
 static mut LIMITS: Limits = Limits { font_height: 0.0, poly_items: 0.0, poly_points: 0.0, draw_side: 0.0, image_pixels: 0.0, emf_wrap: 0.0, wmf_wrap: 0.0, dib_bytes: 0.0, wmf_extent: 0.0, wmf_records: 0.0, svg_parts: 0.0, emf_records_jtd: 0.0 };
 fn lim() -> Limits { unsafe { *std::ptr::addr_of!(LIMITS) } }   // 今の上限
 /// 【追加 0.10731】一太郎の図の EMF の命令の数の上限 (jtd_read.rs が埋め込みの EMF の絵に使う)
@@ -45,7 +45,7 @@ pub unsafe extern "C" fn meta_limits(a: f64, b: f64, c: f64, d: f64, e: f64, f: 
 
 /// 前の TypeScript で例外 (DataView の範囲の外の読み) になった所
 pub(crate) struct Throw;
-pub(crate) type R<T> = Result<T, Throw>;
+pub(crate) type R<T> = Result<T, Throw>;   // 読みの結果 (だめなら誤り Throw)
 
 // ---------------------------------------------------------------------------------------------
 // 数の文字 (JS の Number.prototype.toString と同じ形) と Math.round
@@ -94,7 +94,7 @@ fn hex2(v: u32) -> String { format!("{:02x}", v & 255) }   // 下位 8 ビット
 // ---------------------------------------------------------------------------------------------
 // 読み (範囲の外は前の TypeScript の DataView と同じく例外)
 // ---------------------------------------------------------------------------------------------
-struct V<'a> { b: &'a [u8], base: usize, len: usize }
+struct V<'a> { b: &'a [u8], base: usize, len: usize }   // 範囲を決めて読む読み手 (範囲の外は例外)
 impl V<'_> {
     fn at(&self, p: i64, n: usize) -> R<usize> { if p < 0 || p as usize + n > self.len { Err(Throw) } else { Ok(self.base + p as usize) } }   // 位置 p から n バイト読めるか確かめて実際の位置を返す (範囲外は失敗)
     fn u16(&self, p: i64) -> R<u32> { let o = self.at(p, 2)?; Ok(u16::from_le_bytes([self.b[o], self.b[o + 1]]) as u32) }   // 位置 p の符号なし 16 ビット (リトルエンディアン)
@@ -130,11 +130,11 @@ impl Out {
 // EMF (jtd.ts の emfSvg)
 // ---------------------------------------------------------------------------------------------
 #[derive(Clone)]
-struct EFont { name: String, height: i64, weight: i64, italic: bool }
+struct EFont { name: String, height: i64, weight: i64, italic: bool }   // EMF の書体 (名前・高さ・太さ・斜体)
 #[derive(Clone)]
-enum EObj { Brush(String), Pen(String, i64), Font(EFont) }
+enum EObj { Brush(String), Pen(String, i64), Font(EFont) }   // EMF の描く道具 (Brush 塗り・Pen 線と太さ・Font 書体)
 #[derive(Clone)]
-struct EState { matrix: [f64; 6], brush: String, pen: String, pen_width: i64, font: Option<EFont>, text_color: String, align: u32, fill_rule: &'static str, arc_cw: bool }
+struct EState { matrix: [f64; 6], brush: String, pen: String, pen_width: i64, font: Option<EFont>, text_color: String, align: u32, fill_rule: &'static str, arc_cw: bool }   // EMF の描く状態 (変換・塗り・線・書体・文字の色と揃え・塗り方・弧の向き)
 
 fn emf_color(n: u32) -> String { format!("#{}{}{}", hex2(n), hex2(n >> 8), hex2(n >> 16)) }   // EMF の色 (0x00BBGGRR) を #rrggbb にする
 
@@ -342,13 +342,13 @@ pub(crate) fn emf(b: &[u8], start: i64, length: i64, max_records: f64, more: boo
 // WMF (jtd.ts の wmfSvg)
 // ---------------------------------------------------------------------------------------------
 #[derive(Clone)]
-struct WPen { c: String, w: i64, s: u32 }
+struct WPen { c: String, w: i64, s: u32 }   // WMF の線 (色・太さ・形)
 #[derive(Clone)]
-struct WBrush { c: String, s: u32 }
+struct WBrush { c: String, s: u32 }   // WMF の塗り (色・形)
 #[derive(Clone)]
-struct WFont { h: i64, esc: i64, w: i64, it: bool, cs: u8, name: String }
+struct WFont { h: i64, esc: i64, w: i64, it: bool, cs: u8, name: String }   // WMF の書体 (高さ・傾き・太さ・斜体・文字コード・名前)
 #[derive(Clone)]
-enum WObj { Pen(WPen), Brush(WBrush), Font(WFont), Other }
+enum WObj { Pen(WPen), Brush(WBrush), Font(WFont), Other }   // WMF の描く道具
 #[derive(Clone)]
 struct WState { org: [i64; 2], ext: Option<[i64; 2]>, vorg: [i64; 2], vext: Option<[i64; 2]>, pen: WPen, brush: WBrush, font: Option<WFont>, align: u32, text: String, fill: &'static str, pos: [i64; 2] }
 struct Img { at: usize, len: usize, hdr: [u8; 14], w: i64, h: i64, up: bool }   // at・len: DIB の範囲 (BMP の頭 hdr を付けて base64 にする)

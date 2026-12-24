@@ -15,7 +15,7 @@ import { kernelsTextExact, takeF64, takeResult, withKernels } from './kernels';
 export const MIME_DEPTH = 20;
 export const MIME_PARTS = 2000;
 
-export interface MimePart {
+export interface MimePart {   // メールの部分 1 つ
   headers: Map<string, string[]>;   // 名前 (小文字) → 生の値 (折り返しをつないだもの。latin1 の文字)
   type: string;                     // text/plain など (小文字)。無ければ text/plain (multipart/digest の中は message/rfc822)
   params: Map<string, string>;      // Content-Type の引数 (名前は小文字、値は戻したもの)

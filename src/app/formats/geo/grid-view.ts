@@ -46,7 +46,7 @@ export function niceStep(range: number): number {
   const raw = range / 25, p = 10 ** Math.floor(Math.log10(raw)), m = raw / p;
   return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p;
 }
-export interface ShadeOpts { lo: number; hi: number; shade: boolean; contour: number; stride: number }
+export interface ShadeOpts { lo: number; hi: number; shade: boolean; contour: number; stride: number }   // 段彩の描き方 (高さの範囲・陰影・等高線の間隔・間引き)
 /** 座標 (x 東, y 北) の升の値 (外・値なしは null。回転の無い格子) */
 export function gridSample(g: GridData, x: number, y: number): number | null {
   const u = Math.floor((x - g.aff.c) / g.aff.a), v = Math.floor((y - g.aff.f) / g.aff.e);
@@ -105,7 +105,7 @@ export function gridMesh(g: GridData, stride: number): { tin: GlTin; w: number; 
 // -------------------------------------------------------------------------------------------------
 // 読み込み (ファイルごとに覚える。地図の重ね描きと同じものを使う)
 // -------------------------------------------------------------------------------------------------
-interface GridCacheEntry { p: Promise<GridData>; alive: () => boolean; done: boolean }
+interface GridCacheEntry { p: Promise<GridData>; alive: () => boolean; done: boolean }   // 読んだ格子の控え (alive が偽になったら使わない)
 const cache = new WeakMap<Blob, Map<string, GridCacheEntry>>();
 /** 文字のグリッドを流し読みする (X・Y・Z) */
 async function readXyz(file: Blob, swap: boolean, alive: () => boolean, progress?: (f: number) => void): Promise<GridData> {

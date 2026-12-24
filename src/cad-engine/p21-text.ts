@@ -42,7 +42,7 @@ export interface SxfCutHandlers {
    */
   feat?(f: SxfFeat, comment: boolean): void;
 }
-/** 【追加 0.6951】複合インスタンスの中身 (P21Ap202Parser._ap202Complex が読むもの)。repeat は繰り返しのベクトルの 2 つの参照 ('#n')、styled は STYLED_ITEM の引数 */
+/** 【追加 0.6951】複合インスタンスの中身 (部品の sxf_text.rs の complex が読む)。repeat は繰り返しのベクトルの 2 つの参照 ('#n')、styled は STYLED_ITEM の引数 */
 export interface SxfComplex {
   types: string[]; calloutRefs: number[]; mappedItem: [number, number] | null; textStyle: number; textSpacing: number; textSlant: number; termOf: number;
   repeat: [string, string] | null; styled: string[] | null;
@@ -114,8 +114,8 @@ export class SxfFeat implements SxfArgs {
 export const sxfCutTuning = { step: 1 << 16 };
 /**
  * 【追加 0.6951】SXF の文字 text を、インスタンス・フィーチャ (番号・型の名前・引数の並び) に切り分ける (処理全般の WASM 化 5 の第 1 段)。
- * mode: 0 = P21 の AP202 の形 (P21Ap202Parser.parseAp202Instances の DATA 節)、1 = P21 のフィーチャの形 (P21Reader.parseInstances の
- * DATA 節)、2 = SFC (SfcReader.extractFeatures の 'DATA;' から)。0.6950 までの TypeScript の読み (tests/unit/ref/sxf-cut-ts.ts) を
+ * mode: 0 = P21 の AP202 の形 (DATA 節)、1 = P21 のフィーチャの形 (その
+ * DATA 節)、2 = SFC ('DATA;' から)。0.6950 までの TypeScript の読み (tests/unit/ref/sxf-cut-ts.ts) を
  * rust/kernels/src/sxf_text.rs にそのまま写した。引数の文字は text の部分 (substring) か、書き換えた文字 (注釈を除いた・'' を ' にした・
  * 空白を詰めた) で、前の版と同じ文字になる。【追加 0.9691】【変更 0.9692】4 = SFC、5 = P21 のフィーチャの形で、引数の数も部品が読んで
  * h.feat に渡す (SFC の第 2 段)

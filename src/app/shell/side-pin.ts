@@ -26,7 +26,7 @@ export function pinSize(w: number, h: number, max: number): { width: number; hei
   return { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)), scale };
 }
 
-interface View { s: number; x: number; y: number }
+interface View { s: number; x: number; y: number }   // 写真の見え方 (倍率と位置)
 
 export const SidePin = {
   el: null as HTMLElement | null,

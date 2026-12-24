@@ -10,7 +10,7 @@
 import brotliWasmGz from '../vendor/brotli/brotli.wasm.gz.b64.txt?pack';
 import { setBrotliDecoder, unpackGzipBase64 } from './base64';
 
-interface BrotliMod {
+interface BrotliMod {   // Brotli の部品の口
   memory: WebAssembly.Memory;
   alloc(n: number): number;
   decode(n: number, size: number, crc: number): number;

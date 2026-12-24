@@ -309,7 +309,7 @@ fn m_japan(t: &[u16]) -> Option<&[u16]> {
     }
     None
 }
-/// CadGeo.zoneFromXmlParams: XML の投影の数値が平面直角座標系のどの系の原点か。無ければ 0
+/// 前の TS の CadGeo.zoneFromXmlParams: XML の投影の数値が平面直角座標系のどの系の原点か。無ければ 0
 fn zone_from_xml_params(body: &[u16]) -> f64 {
     let om = tag(body, "OperationMethodId");
     let tm = (0..om.len()).any(|p| u_ci(om, p, "transverse") && u_ci(om, u_skip(om, p + 10), "mercator"));
@@ -350,7 +350,7 @@ fn zone_from_xml_params(body: &[u16]) -> f64 {
 /// 見分けた座標系: 種類 (0 平面直角・1 経緯度・2 重ねない・3 ほか)、系、ラベル、重ねない訳
 type Cs = (u32, f64, Vec<u16>, Vec<u16>);
 fn cs_no(label: Vec<u16>) -> Cs { (2, 0.0, label, u16s(TOKYO_WHY)) }   // 地図に重ねない座標系 (旧日本測地系) の答え
-/// CadGeo.csXml
+/// 前の TS の CadGeo.csXml
 fn cs_xml(x: &[u16]) -> Cs {
     let pm = cs_block(x);
     let geographic = pm.map_or(false, |p| p.0);

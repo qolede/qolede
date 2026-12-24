@@ -5,7 +5,7 @@
 const HEAD: f64 = 48.0;
 /// 誤り (JS は RangeError にする)。1 範囲の外・2 値が大きすぎる・3 段が無い (段の番号は OUT_F64 の 0 番)
 enum E { Out, Big, NoSeg(f64) }
-struct Rd<'a> { u: &'a [u8] }
+struct Rd<'a> { u: &'a [u8] }   // 位置を指して読む読み手 (範囲の外は E::Out)
 impl<'a> Rd<'a> {
     fn chk(&self, p: f64, n: f64) -> Result<usize, E> { if p >= 0.0 && n >= 0.0 && p + n <= self.u.len() as f64 { Ok(p as usize) } else { Err(E::Out) } }   // 位置 p から n バイトが範囲の中か確かめる (外なら Out)
     fn u32(&self, p: f64) -> Result<f64, E> { let q = self.chk(p, 4.0)?; Ok(u32::from_le_bytes(self.u[q..q + 4].try_into().unwrap()) as f64) }   // 位置 p の 32 ビット整数

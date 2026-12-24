@@ -10,8 +10,8 @@ import { ParseWarn } from './model';
 import { withKernels } from '../common/kernels';
 import { w2dDefaultColors, w2dLzHistory, w2dZlibDictionary } from './w2d-dict';   // 部品に渡す既定の色表と展開の辞書
 
-export interface W2dStyle { color: number[] | null; layer: string; weight: number; pattern: string; fontH: number; fontRot: number; fontWidth: number; }
-export type W2dShape =
+export interface W2dStyle { color: number[] | null; layer: string; weight: number; pattern: string; fontH: number; fontRot: number; fontWidth: number; }   // 図形の描き方 (色・レイヤ・線・書体)
+export type W2dShape =   // W2D の図形 1 つ
   | { k: 'line'; p: number[]; s: W2dStyle }       // p は x, y の並び
   // 【追加 0.9541】同じ書式で続く線をまとめたもの。p は線ごとの x1, y1, x2, y2 の並び (4 つずつ)
   | { k: 'lines'; p: number[]; s: W2dStyle }
@@ -71,7 +71,7 @@ export function decodeW2d(input: Uint8Array): W2dResult {
   return result;
 }
 
-interface W2dKernelOut { result: W2dResult; error: { e: Error; start: number; header: boolean } | null }
+interface W2dKernelOut { result: W2dResult; error: { e: Error; start: number; header: boolean } | null }   // 部品で読んだ結果 (途中で止まったときは error も)
 /** 【追加 0.9451】w2d.rs の並び (区切りごと) を形にする。書式と文字の表は区切りをまたいで持つ */
 class W2dOutReader {
   styles: W2dStyle[] = [];

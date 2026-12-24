@@ -20,16 +20,16 @@ import { canvasRenderer, makeGsRenderer } from './gs-render';
 import type { GsCam, GsKind, GsRenderer } from './gs-render';
 
 const UP_LABEL = { yDown: 'Y が下 (COLMAP・既定)', zUp: 'Z が上', yUp: 'Y が上' } as const;
-type Up = keyof typeof UP_LABEL;
+type Up = keyof typeof UP_LABEL;   // 上の向きの選び方
 const UP_VEC: Record<Up, [number, number, number]> = { yDown: [0, -1, 0], zUp: [0, 0, 1], yUp: [0, 1, 0] };
 const KIND_LABEL: Record<GsKind, string> = { webgpu: 'WebGPU', webgl2: 'WebGL2', canvas: 'canvas (GPU を使わない。間引いて描く)' };
 
-type V3 = [number, number, number];
+type V3 = [number, number, number];   // 3 次元の点
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];   // 外積
 const norm = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };   // 長さを 1 にしたベクトル (長さ 0 はそのまま)
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];   // 内積
 
-interface Loaded { k: KernelsExports; n: number; shown: number; total: number; step: number; center: V3; radius: number; splat: boolean; compressed: boolean; note?: string; lods?: Array<{ i: number; n: number }>; lodAt?: number }
+interface Loaded { k: KernelsExports; n: number; shown: number; total: number; step: number; center: V3; radius: number; splat: boolean; compressed: boolean; note?: string; lods?: Array<{ i: number; n: number }>; lodAt?: number }   // 読み込んだガウスの点
 
 /** 3DGS として開けるか。.splat は拡張子、PLY は見出しの欄 (3DGS の欄が全部ある 2 進の PLY) で見分ける */
 async function sniff(file: File): Promise<boolean> {
@@ -97,9 +97,9 @@ async function loadGlb(file: File, alive: () => boolean, progress: (f: number, s
   const k = openKernels();
   const head = await glbHead(file);
   if (!head || !head.gs) throw new FormatError('KHR_gaussian_splatting を使う GLB ではありません');
-  type Acc = { bufferView?: number; byteOffset?: number; componentType?: number; normalized?: boolean; count?: number; type?: string; sparse?: unknown };
-  type View = { buffer?: number; byteOffset?: number; byteStride?: number };
-  type Prim = { attributes?: Record<string, number>; extensions?: Record<string, unknown> };
+  type Acc = { bufferView?: number; byteOffset?: number; componentType?: number; normalized?: boolean; count?: number; type?: string; sparse?: unknown };   // glTF の accessor のうち使う欄
+  type View = { buffer?: number; byteOffset?: number; byteStride?: number };   // glTF の bufferView のうち使う欄
+  type Prim = { attributes?: Record<string, number>; extensions?: Record<string, unknown> };   // glTF の primitive のうち使う欄
   const j = head.json as { meshes?: { primitives?: Prim[] }[]; accessors?: Acc[]; bufferViews?: View[]; buffers?: { uri?: string }[] };
   const prims = (j.meshes ?? []).flatMap(m => m.primitives ?? []).filter(p => p.extensions && Object.hasOwn(p.extensions, 'KHR_gaussian_splatting'));
   if (prims.length !== 1) throw new FormatError('GLB に Gaussian Splatting の primitive が ' + prims.length + ' 個あります (1 個だけ読めます)');
@@ -150,8 +150,8 @@ async function loadGlb(file: File, alive: () => boolean, progress: (f: number, s
 }
 
 
-interface LodNode { children?: LodNode[]; lods?: Record<string, { file?: number; offset?: number; count?: number }> }
-interface LodMeta { version?: number; lodLevels: number; counts?: number[]; filenames: string[]; tree: LodNode }
+interface LodNode { children?: LodNode[]; lods?: Record<string, { file?: number; offset?: number; count?: number }> }   // 細かさの段の木の節
+interface LodMeta { version?: number; lodLevels: number; counts?: number[]; filenames: string[]; tree: LodNode }   // 細かさの段の目録 (lod-meta.json)
 async function readLodMeta(file: File): Promise<unknown> { try { return JSON.parse(await file.text()); } catch { return null; } }   // 段階つきのデータの説明 (JSON) を読む (読めなければ null)
 /** 【追加 0.11371】lod-meta.json (splat-transform の段階つき SOG の目録: 段階の数・各段階の SOG の組の名前・空間の木) か */
 function isLodMeta(m: unknown): m is LodMeta {
@@ -245,7 +245,7 @@ async function loadSogFolder(_file: File, alive: () => boolean, progress: (f: nu
 
 // SOG (meta.json と各画像) の組を take で順に取り出して 3DGS の点の並びにする。進み具合を progress に知らせる
 async function loadSogFiles(take: (name: string) => Promise<Uint8Array>, alive: () => boolean, progress: (f: number, s: string) => void, k: KernelsExports = openKernels()): Promise<Loaded> {
-  type Meta = { version?: number; count?: number; means?: { mins?: number[]; maxs?: number[]; files?: string[]; shape?: number[] }; scales?: { codebook?: number[]; mins?: number[]; maxs?: number[]; files?: string[] }; quats?: { files?: string[] }; sh0?: { codebook?: number[]; mins?: number[]; maxs?: number[]; files?: string[] }; shN?: { count?: number; bands?: number; codebook?: number[]; mins?: number; maxs?: number; files?: string[] } };
+  type Meta = { version?: number; count?: number; means?: { mins?: number[]; maxs?: number[]; files?: string[]; shape?: number[] }; scales?: { codebook?: number[]; mins?: number[]; maxs?: number[]; files?: string[] }; quats?: { files?: string[] }; sh0?: { codebook?: number[]; mins?: number[]; maxs?: number[]; files?: string[] }; shN?: { count?: number; bands?: number; codebook?: number[]; mins?: number; maxs?: number; files?: string[] } };   // SOG の目録 (meta.json)
   let meta: Meta;
   try { meta = JSON.parse(new TextDecoder().decode(await take('meta.json'))) as Meta; } catch (e) { if (e instanceof FormatError) throw e; throw new FormatError('SOG の meta.json を読めません'); }
   // 【追加 0.11303】version が無いものは version 1 (codebook が無く、チャンネルごとの mins〜maxs の線形。個数は means.shape[0])

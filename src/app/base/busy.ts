@@ -5,7 +5,7 @@
 const CANCEL_AFTER_MS = 3000;
 const ELAPSED_AFTER_MS = 2000;
 
-export interface BusyHandle {
+export interface BusyHandle {   // 待ち表示 1 つを動かす取っ手
   el: HTMLElement;
   /** fraction: 0〜1 (分からなければ null)。detail: 何件目など */
   set(fraction: number | null, detail?: string): void;

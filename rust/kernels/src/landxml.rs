@@ -17,14 +17,14 @@ use crate::textpts::fast_decimal;
 static mut BUF: Vec<u8> = Vec::new();   // JS が片を置く受け皿
 static mut OUT_P: Vec<f64> = Vec::new();   // 読んだ点 (東, 北, 高さ) の並び
 static mut OUT_F: Vec<u32> = Vec::new();   // 読んだ三角形 (点の番号 3 つ) の並び
-struct Tin { n: u32, skipped: u32, f_seen: u32, ids: Option<HashMap<Vec<u16>, u32, BuildHasherDefault<Fnv>>> }
+struct Tin { n: u32, skipped: u32, f_seen: u32, ids: Option<HashMap<Vec<u16>, u32, BuildHasherDefault<Fnv>>> }   // 今読んでいる地形の面 (点の数・読み飛ばした面・見た面・点の番号の表)
 static mut TIN: Tin = Tin { n: 0, skipped: 0, f_seen: 0, ids: None };
 /// 範囲 (東の最小・北の最小・東の最大・北の最大・高さの最小・高さの最大) と、範囲が 1 点でもあるか。流し読み全体で 1 つ
 static mut RANGE: [f64; 7] = [0.0, 0.0, 0.0, 0.0, f64::INFINITY, f64::NEG_INFINITY, 0.0];
 static mut COORD_ABS: f64 = 1e8;   // LANDXML_COORD_ABS (lx_begin で受け取る)
 
 #[derive(Default)]
-struct Fnv(u64);
+struct Fnv(u64);   // 点の番号を表で引くためのハッシュの計算
 impl Hasher for Fnv {
     fn finish(&self) -> u64 { let mut x = self.0; x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9); x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb); x ^ (x >> 31) }   // 混ぜた値を仕上げて返す
     fn write(&mut self, b: &[u8]) { let mut h = if self.0 == 0 { 0xcbf2_9ce4_8422_2325 } else { self.0 }; for &x in b { h = (h ^ x as u64).wrapping_mul(0x100_0000_01b3); } self.0 = h; }   // バイト列を混ぜて値にする (FNV 風)

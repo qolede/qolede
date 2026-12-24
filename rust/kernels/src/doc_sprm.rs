@@ -306,7 +306,7 @@ pub unsafe extern "C" fn doc_tap(prm: *const f64, nprm: usize, data: *const u8, 
             match i16v(ts + 1.0 + i as f64 * 2.0) { Some(v) => x.push(v), None => return -1 }
         }
     }
-    struct Cell { f: [f64; 7], brc: Option<[Brc; 4]>, shd: (f64, f64) }
+    struct Cell { f: [f64; 7], brc: Option<[Brc; 4]>, shd: (f64, f64) }   // 表の行のセル 1 つ (結合などの値 7 つ・罫線 4 本・塗り)
     let mut cells: Vec<Cell> = Vec::new();
     if let Some(n) = n {
         let tc_base = ts + 1.0 + (n + 1.0) * 2.0;

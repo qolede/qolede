@@ -11,7 +11,7 @@ use crate::cs_name::{nfkc, utf16_str};
 use crate::gltf_read::{nullish, to_int32, truthy, Js, V};
 use crate::xml::{self, eq, js_number, js_ws, trim, Doc};
 
-type P = [f64; 2];
+type P = [f64; 2];   // 点 (経度・緯度か、平面の座標)
 const GC_DEPTH: usize = 32;
 const GX_NS: &str = "http://www.google.com/kml/ext/2.2";
 const GML32: &str = "http://www.opengis.net/gml/3.2";
@@ -145,7 +145,7 @@ pub unsafe extern "C" fn geo_srs_kind(t: *const u16, n: usize) {
 }
 
 // ---- 書き出し -----------------------------------------------------------------------------------
-struct W { o: String, nan: bool }
+struct W { o: String, nan: bool }   // JSON を書く道具 (nan は数でない座標があったか)
 impl W {
     fn num(&mut self, x: f64) {   // 数を JSON に足す (NaN は null で印を付け、無限大は 1e999)
         if x.is_nan() { self.o.push_str("null"); self.nan = true; }
@@ -198,7 +198,7 @@ fn bad_xml() {   // XML として読めないときのエラーを出す
 }
 
 // ---- XML の木 (DOM の localName・children・getElementsByTagName('*') に当たるもの) ------------------
-struct X<'a> { d: &'a Doc, order: Vec<usize>, pos: Vec<usize>, end: Vec<usize> }
+struct X<'a> { d: &'a Doc, order: Vec<usize>, pos: Vec<usize>, end: Vec<usize> }   // XML の要素を文書の順に並べた索引 (要素ごとの始まりと終わり)
 impl<'a> X<'a> {
     fn new(d: &'a Doc) -> X<'a> {   // XML の要素を文書の順 (前順) に並べ、各要素の開始位置と終わりの位置を求めて X を作る
         let n = d.els.len();
@@ -302,7 +302,7 @@ pub unsafe extern "C" fn geo_overlay_corners(n: f64, s: f64, e: f64, w: f64, rot
     let c = overlay_corners(n, s, e, w, rot);
     crate::OUT_F64 = c.iter().flat_map(|p| p.iter().copied()).collect();
 }
-struct Kml<'a, 'b> { x: &'b X<'a>, tracks: usize, deep: usize }
+struct Kml<'a, 'b> { x: &'b X<'a>, tracks: usize, deep: usize }   // KML の図形を読む作業 (gx:Track と深すぎた入れ子の数を数える)
 impl Kml<'_, '_> {
     fn geom(&mut self, g: usize, depth: usize) -> Option<G> {   // KML の図形の要素 g を G にする (Point・LineString・Polygon・MultiGeometry・gx:Track など)。入れ子が GC_DEPTH を超えたら数えて None
         if depth > GC_DEPTH { self.deep += 1; return None; }
@@ -462,7 +462,7 @@ pub unsafe extern "C" fn geo_kml(t: *const u16, n: usize) {   // KML を読ん�
 
 // ---- GML ----------------------------------------------------------------------------------------
 const GEOMS: [&str; 11] = ["Point", "LineString", "Curve", "Polygon", "Surface", "LinearRing", "MultiPoint", "MultiCurve", "MultiSurface", "MultiLineString", "MultiPolygon"];
-struct Gml<'a, 'b> {
+struct Gml<'a, 'b> {   // GML の図形を読む作業 (座標系・座標の順・知らせに出す数)
     x: &'b X<'a>, zone: f64, swap: bool,
     zones: Vec<f64>, need: bool, tokyo: bool, outside: usize, saw_plane: bool, uneven: usize,
     unknown: Vec<Vec<u16>>, memo: Vec<(Vec<u16>, bool)>,

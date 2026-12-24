@@ -22,7 +22,7 @@ fs.mkdirSync(OUT, { recursive: true });
 let commit = '';
 try { commit = execFileSync('git', ['-C', ROOT, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { /* git が無い */ }
 const own = new Set(FILES.map(f => f.replace(/\.ts$/, '')));
-const rel = (spec) => {
+const rel = (spec) => {   // 写した先から見た import の場所 (npm の部品と、写したものどうしはそのまま)
   if (!spec.startsWith('.')) return spec;   // npm の部品
   const target = path.resolve(SRC, spec);
   if (path.dirname(target) === SRC && own.has(path.basename(target))) return spec;   // 写したものどうし

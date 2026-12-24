@@ -4,7 +4,7 @@
 // TS の配列の外を読むと undefined になり、ビット演算では 0、足し算では NaN になる (R2007 の写す元の位置)。その振る舞いも写した。
 use crate::{bytes, set_result, CONSUMED};
 
-struct Rd<'a> { s: &'a [u8], i: usize }
+struct Rd<'a> { s: &'a [u8], i: usize }   // 圧縮したバイト列を先頭から読む読み手
 impl<'a> Rd<'a> {
     #[inline]
     fn next(&mut self) -> Result<u8, ()> { if self.i >= self.s.len() { return Err(()); } let b = self.s[self.i]; self.i += 1; Ok(b) }   // 次の 1 バイト (終わりなら Err)

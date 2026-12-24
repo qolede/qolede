@@ -15,12 +15,12 @@
 //   描く物 (DrawItem) を作るだけ。0.10987 までの TypeScript は tests/unit/ref/visio-10988/ (model.ts・theme.ts)。
 // =================================================================================================
 
-export interface VRow { t: string; del: boolean; cells: Map<string, string>; }
+export interface VRow { t: string; del: boolean; cells: Map<string, string>; }   // 節の行 1 つ
 /** 区画 1 つ。行は IX (無ければ N) で引く */
 export interface VSection { n: string; ix: string; del: boolean; cells: Map<string, string>; rows: Map<string, VRow>; }
 /** 文字の 1 続き (cp: Character の行、pp: Paragraph の行) */
 export interface VTextRun { text: string; cp: string; pp: string; }
-export interface VShape {
+export interface VShape {   // 図形 1 つ
   id: number; type: string; master: number | null; masterShape: number | null;
   lineStyle: number | null; fillStyle: number | null; textStyle: number | null;
   cells: Map<string, string>;
@@ -34,16 +34,16 @@ export interface VShape {
   /** 【追加 0.3503】.vsd: 差し込み (フィールド) の値。文字の U+FFFC に順に入れる */
   fields?: string[];
 }
-export interface VMaster { id: number; name: string; shapes: VShape[]; byId: Map<number, VShape>; }
-export interface VStyle { id: number; lineStyle: number | null; fillStyle: number | null; textStyle: number | null; cells: Map<string, string>; sections: Map<string, VSection>; }
-export interface VPage {
+export interface VMaster { id: number; name: string; shapes: VShape[]; byId: Map<number, VShape>; }   // マスター 1 つ
+export interface VStyle { id: number; lineStyle: number | null; fillStyle: number | null; textStyle: number | null; cells: Map<string, string>; sections: Map<string, VSection>; }   // スタイル 1 つ
+export interface VPage {   // ページ 1 つ
   id: number; name: string; background: boolean; backPage: number | null;
   cells: Map<string, string>; sections: Map<string, VSection>; shapes: VShape[];
 }
 import type { VTheme } from './theme';
 import { takeF64, takeResult, withKernels } from '../../common/kernels';
 
-export interface VDoc {
+export interface VDoc {   // Visio の図面の全体
   pages: VPage[]; masters: Map<number, VMaster>; styles: Map<number, VStyle>;
   /** 色の番号 (0〜) の表。無ければ既定の 24 色 */
   colors: string[];
@@ -54,25 +54,25 @@ export interface VDoc {
 }
 
 // ---- 描く物 (ページの座標、px、Y は下向き) ------------------------------------------------------
-export interface DrawPath {
+export interface DrawPath {   // 描く道 1 つ
   kind: 'path'; d: string; fill: string | null; fillOpacity: number;
   stroke: string | null; strokeOpacity: number; width: number; dash: string | null;
   arrows: { x: number; y: number; ang: number; size: number }[];
 }
-export interface DrawText {
+export interface DrawText {   // 描く文字 1 つ
   kind: 'text'; x: number; y: number; w: number; h: number; angle: number;
   paras: { align: number; runs: { text: string; size: number; color: string; bold: boolean; italic: boolean; underline: boolean; font: string | null }[] }[];
   valign: number; margin: [number, number, number, number];   // 左・右・上・下
 }
-export interface DrawImage { kind: 'image'; bytes: Uint8Array; imgKind: string; m: Matrix2D; w: number; h: number; }
-export type DrawItem = DrawPath | DrawText | DrawImage;
-export interface DrawPage { name: string; w: number; h: number; items: DrawItem[]; cut: boolean; }
+export interface DrawImage { kind: 'image'; bytes: Uint8Array; imgKind: string; m: Matrix2D; w: number; h: number; }   // 描く画像 1 つ
+export type DrawItem = DrawPath | DrawText | DrawImage;   // 描くもの 1 つ
+export interface DrawPage { name: string; w: number; h: number; items: DrawItem[]; cut: boolean; }   // 描くページ 1 枚
 
-export type Matrix2D = [number, number, number, number, number, number];
-export interface LayoutOpts { maxItems: number; }
+export type Matrix2D = [number, number, number, number, number, number];   // 平面の変換 [a, b, c, d, e, f]
+export interface LayoutOpts { maxItems: number; }   // 並べ方の指定
 
 // ---- 図面を数の並びに詰める (vsd_layout.rs の read_doc と同じ順) ----------------------------------------
-interface Packed { nums: Float64Array; strs: Uint16Array; page: number; images: { bytes: Uint8Array; kind: string }[] }
+interface Packed { nums: Float64Array; strs: Uint16Array; page: number; images: { bytes: Uint8Array; kind: string }[] }   // 部品に渡す形にまとめたページ
 /** 詰めた物 (図面ごと・ページごと。描き直しで使い回す) */
 const packed = new WeakMap<VDoc, Map<VPage, Packed>>();
 /**

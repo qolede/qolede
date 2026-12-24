@@ -4,8 +4,8 @@
 //   内部のエラー (バグ) は今までどおり Error のまま。
 // ほかの分野を import しない。Worker をまたぐとクラスは消えるので、またぐ所では kind ('user'・'format') を一緒に渡す (0.846)。
 import { clipText } from './text-clip';   // 【追加 0.1971】
-export class UserError extends Error {}
-export class FormatError extends Error {}
+export class UserError extends Error {}   // 利用者向けの失敗
+export class FormatError extends Error {}   // 形式の誤り
 
 // 【追加 0.846】画面に出す失敗の文を、3 つの種類で揃える (リファクタリングの R8 の第 3 段)。
 //   user      理由の文をそのまま出す (利用者向けに書いてある)。「できません」を含まない短い理由には、何を何できないかを頭に付ける

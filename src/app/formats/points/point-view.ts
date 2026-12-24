@@ -41,7 +41,7 @@ import { EDL_FS, EDL_VS, classCounts, className, classColor, classTable, drawLeg
 import { GsView } from './gs-view';   // 【追加 0.11081】3D Gaussian Splatting
 import { htmlButton, htmlEl } from '../../../common/html';   // 【変更 0.1733】htmlButton 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 
-type Mode = 'rgb' | 'height' | 'inten' | 'class' | 'diff';
+type Mode = 'rgb' | 'height' | 'inten' | 'class' | 'diff';   // 点の色の付け方
 const MODE_LABEL: Record<Mode, string> = { rgb: '色 (RGB)', height: '高さ', inten: '強度', class: '分類', diff: '差 (比べた相手)' };   // 【変更 0.1074】差
 
 const VS = `#version 300 es

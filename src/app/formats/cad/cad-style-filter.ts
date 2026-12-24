@@ -11,9 +11,9 @@
 import { CadColor } from '../../../cad-engine/index';
 import type { CadEntity, CadDocument } from '../../../cad-engine/index';
 
-export type StyleKind = 'color' | 'ltype';
-export interface StyleInfo { key: string; name: string; count: number; visible: boolean; hex?: string }
-type LayerCache = Record<string, CadEntity[]>;
+export type StyleKind = 'color' | 'ltype';   // 絞り込みの種類 (色・線種)
+export interface StyleInfo { key: string; name: string; count: number; visible: boolean; hex?: string }   // 色か線種 1 つ (使っている図形の数と、見せているか)
+type LayerCache = Record<string, CadEntity[]>;   // レイヤ → 図形の並び
 
 const ACI_NAME: Record<number, string> = { 1: '赤', 2: '黄', 3: '緑', 4: '水色', 5: '青', 6: '紫', 7: '白/黒' };
 const SOLID = ['', 'continuous', 'byblock', 'bylayer'];

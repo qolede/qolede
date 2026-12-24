@@ -9,7 +9,7 @@ use std::vec::Vec;
 use crate::{bytes, text_clear, text_push, text_push_u16, OUT_F64};
 use crate::mime::{js_space, lower, td, trim};
 
-type S = Vec<u16>;
+type S = Vec<u16>;   // UTF-16 の文字
 fn s(a: &str) -> S { a.encode_utf16().collect() }   // &str を UTF-16 の列にする
 
 /// TextDecoder が label を知っていれば、その本当の名前 (encoding)。【変更 0.10041】encoding_rs (textdec.rs)

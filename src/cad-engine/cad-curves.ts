@@ -4,7 +4,7 @@
 import { takeF64, withKernels, f64Bytes } from '../common/kernels';
 import { CadArc, CadCircle, CadEllipse, CadEntity, CadPolyline, EntityProperties, Point2D } from './model';
 
-type Xy = [number, number];
+type Xy = [number, number];   // 点 [x, y]
 const TAU = Math.PI * 2;
 
 /** 【変更 0.592】型 11 の曲線。頂点の最初の 2 個と最後の 2 個は端の向きを決める控え。残りの点を通る滑らかな線にする (カトマル・ロムで近似) */

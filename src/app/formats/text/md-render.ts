@@ -23,7 +23,7 @@ import mdWasmPack from '../../../vendor/md/md.wasm.br.b64.txt?pack';
 import { unpackGzipBase64 } from '../../../common/base64';
 import { MD_WASM_KEEP_BYTES } from '../../../common/limits';   // 部品のメモリーは縮まないので、これより大きくなったら部品ごと放す (次は起こし直す)
 
-interface MdMod {
+interface MdMod {   // Markdown の部品の口
   memory: WebAssembly.Memory;
   alloc(n: number): number;
   render(n: number, seq: number): number;

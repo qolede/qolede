@@ -26,7 +26,7 @@ import { storedZip } from './flat-opc';
 import { OfficeError, openZip } from './prelude';
 import { takeResult, u16String, utf16Bytes, withKernels } from '../common/kernels';   // 【追加 0.10993】
 
-export interface OdfCryptEntry {
+export interface OdfCryptEntry {   // 暗号化したファイル 1 つの解き方
   path: string;                 // ZIP の中の名前 (manifest:full-path)
   size: number;                 // 解いて広げた大きさ (manifest:size)
   checksumType: string; checksum: Uint8Array | null;
@@ -35,7 +35,7 @@ export interface OdfCryptEntry {
   argon2: { iterations: number; memoryKiB: number; lanes: number } | null;
   startKey: string; startKeySize: number;
 }
-export interface OdfCryptInfo { entries: OdfCryptEntry[]; whole: boolean; }
+export interface OdfCryptInfo { entries: OdfCryptEntry[]; whole: boolean; }   // 暗号化の情報の全体
 
 const AES_CBC = 'http://www.w3.org/2001/04/xmlenc#aes256-cbc';
 const AES_GCM = 'http://www.w3.org/2009/xmlenc11#aes256-gcm';
@@ -69,7 +69,7 @@ export async function odfEncryptionOf(buf: ArrayBuffer): Promise<OdfCryptInfo | 
  *  【変更 0.10993】読みは計算の部品 (rust/kernels の odf_manifest.rs の odf_manifest。XML は xml.rs、base64 も部品)。0.10992 までの TS は
  *  tests/unit/ref/odf-10993/odf-crypt.ts */
 export function parseOdfManifest(text: string): OdfCryptInfo | null {
-  type J = { err?: 1; entries: (Omit<OdfCryptEntry, 'checksum' | 'iv' | 'salt'> & { checksum: number[] | null; iv: number[]; salt: number[] })[]; whole: boolean } | null;
+  type J = { err?: 1; entries: (Omit<OdfCryptEntry, 'checksum' | 'iv' | 'salt'> & { checksum: number[] | null; iv: number[]; salt: number[] })[]; whole: boolean } | null;   // 部品の返す形 (バイト列は数の並び)
   const j = withKernels((k, put) => { k.odf_manifest(put(utf16Bytes(text)).ptr, text.length); return JSON.parse(new TextDecoder().decode(takeResult(k))) as J; });
   if (j?.err) throw new OfficeError('META-INF/manifest.xml を読めませんでした (XML として壊れています)。');
   if (!j) return null;

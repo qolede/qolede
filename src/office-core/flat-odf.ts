@@ -35,7 +35,7 @@ function standInBody(text: string, from: string, pre: string): string {
   return text.replace(new RegExp('<(/?)' + p + 'drawing(?=[\\s/>])', 'g'), '<$1' + pre + 'presentation');
 }
 
-export interface OdfStandIn { kind: string; from: string; zip: Uint8Array; }
+export interface OdfStandIn { kind: string; from: string; zip: Uint8Array; }   // 別の種類の形に組み直した ODF
 /** 【追加 0.3382】ZIP の odg・odm を、odp・odt の形の ZIP (圧縮しない) に組み直す。違う種類・読めないときは null */
 export async function odfStandInZip(buf: ArrayBuffer, from: string): Promise<OdfStandIn | null> {
   const to = STAND_IN[from];

@@ -24,7 +24,7 @@ fn rgb(c: u32) -> String { let mut s = String::with_capacity(7); s.push('#'); he
 fn jsround(x: f64) -> f64 { if !x.is_finite() { return x; } let f = x.floor(); if x - f >= 0.5 { f + 1.0 } else { f } }
 
 // ---- JSON を書く道具
-pub(crate) struct J(pub(crate) Vec<u8>);
+pub(crate) struct J(pub(crate) Vec<u8>);   // JSON の文字を溜める所
 impl J {
     pub(crate) fn s(&mut self, t: &str) { self.0.extend_from_slice(t.as_bytes()); }   // 文字列をそのまま足す
     pub(crate) fn num(&mut self, v: f64) { if v.is_nan() { self.s("null"); return; } let mut t = String::new(); js_num_push(&mut t, v); self.s(&t); }   // 数を JS の JSON と同じ書き方で足す (NaN は null)
@@ -50,7 +50,7 @@ impl J {
 }
 
 // ---- 2. 文字の書式 (書式の同じ範囲と、字の位置からその字の書式を引く所)
-struct Styles { spans: Vec<(u64, u64, u32)>, states: Vec<Vec<(u32, u32)>> }
+struct Styles { spans: Vec<(u64, u64, u32)>, states: Vec<Vec<(u32, u32)>> }   // 文字の書式の表 (範囲ごとの書式の番号と、番号ごとの書式の値)
 impl Styles {
     fn new() -> Self { Styles { spans: Vec::new(), states: Vec::new() } }   // 空の書式表を作る
     fn add(&mut self, b: &[u8], unit_count: u64, offset: u64) {   // 書式の範囲の表 (バイト列 b) を読んで足す (offset は字の位置のずれ)
@@ -125,34 +125,34 @@ fn cell_shade(m: Option<&Vec<(u32, u32)>>) -> Option<String> {
 
 // ---- 3. 本文の分解の物 (jtdx.ts の型と同じ)
 #[derive(Clone)]
-struct Run { text: Vec<u16>, style: Look, ruby: Option<Vec<u16>>, inline: bool, anchor: Option<u32>, line_break: bool, fit: Option<u32>, note: bool, tcy: bool, leader: Option<u32> }
+struct Run { text: Vec<u16>, style: Look, ruby: Option<Vec<u16>>, inline: bool, anchor: Option<u32>, line_break: bool, fit: Option<u32>, note: bool, tcy: bool, leader: Option<u32> }   // 書式の同じ文字の並び 1 つ (ふりがな・図の目印・改行・均等割り付け・注・縦中横・タブの点線も)
 impl Run {
     fn plain(text: Vec<u16>, style: Look, inline: bool) -> Self { Run { text, style, ruby: None, inline, anchor: None, line_break: false, fit: None, note: false, tcy: false, leader: None } }   // 書式 style の字の並び text だけの Run を作る (ほかの指定は無し)
 }
 #[derive(Clone)]
-struct Indent { mm: bool, l: i32, r: i32, fl: i32, fr: i32 }
+struct Indent { mm: bool, l: i32, r: i32, fl: i32, fr: i32 }   // 段落の字下げ (mm か字の数か・左右・1 行目の左右)
 #[derive(Clone)]
-struct Feed { kind: u32, value: u32, raw: Option<Vec<u16>>, wrap: Option<Option<(u32, u32)>> }
+struct Feed { kind: u32, value: u32, raw: Option<Vec<u16>>, wrap: Option<Option<(u32, u32)>> }   // 行送りの指定 (種類・値・元の並び)
 #[derive(Clone)]
 struct Para { align: &'static str, indent: Option<Indent>, feed: Option<Feed>, pbb: bool, runs: Vec<Run>, free: bool, boxed: Option<bool>, rule: Option<Option<usize>>, page_breaks: Option<u32> }
 fn new_para() -> Para { Para { align: "left", indent: None, feed: None, pbb: false, runs: Vec::new(), free: false, boxed: None, rule: None, page_breaks: None } }   // 既定の段落 (左そろえ・字下げなし) を作る
-struct Rule { style: u32, a: u32, b: u32, dist: u32 }
+struct Rule { style: u32, a: u32, b: u32, dist: u32 }   // 罫線 1 本 (線の形・始まりと終わりの位置・行からの距離)
 #[derive(Clone, Copy, Default)]
-struct Kind { up: u32, down: u32, mid: u32, below: u32, next_mid: u32, next_below: u32, b_up: u32, b_down: u32 }
+struct Kind { up: u32, down: u32, mid: u32, below: u32, next_mid: u32, next_below: u32, b_up: u32, b_down: u32 }   // 表の字 1 つの、上・下・中・下側などの罫線の種類の番号
 #[derive(Clone, Default)]
-struct KindC { up: Option<String>, down: Option<String>, mid: Option<String>, below: Option<String>, next_mid: Option<String>, next_below: Option<String>, b_up: Option<String>, b_down: Option<String> }
-struct Lines { verticals: Vec<(i64, bool, bool, u32, u32, Option<String>, Option<String>)>, below: Vec<(i64, i64, u32, Option<String>)>, middle: Vec<(i64, i64, u32, Option<String>)> }
-struct Cell { left: u32, right: u32, paragraphs: Vec<usize>, shade: Option<String>, align: Option<&'static str>, up: bool, rows: Option<u32> }
-struct Row { cells: Vec<Cell>, x0: u32, rules: Vec<Rule>, width: Option<u32>, feed: Option<Feed>, ruled: bool, lines: Option<Lines> }
-struct Table { width: f64, rows: Vec<usize>, pbb: bool, page_breaks: Option<u32> }
+struct KindC { up: Option<String>, down: Option<String>, mid: Option<String>, below: Option<String>, next_mid: Option<String>, next_below: Option<String>, b_up: Option<String>, b_down: Option<String> }   // Kind と同じ所の罫線の色 (None は黒)
+struct Lines { verticals: Vec<(i64, bool, bool, u32, u32, Option<String>, Option<String>)>, below: Vec<(i64, i64, u32, Option<String>)>, middle: Vec<(i64, i64, u32, Option<String>)> }   // 表の罫線を線でまとめたもの (縦・下・中)
+struct Cell { left: u32, right: u32, paragraphs: Vec<usize>, shade: Option<String>, align: Option<&'static str>, up: bool, rows: Option<u32> }   // 表のセル 1 つ (左右の位置・段落・塗り・揃え・上のセルの続きか・またぐ行の数)
+struct Row { cells: Vec<Cell>, x0: u32, rules: Vec<Rule>, width: Option<u32>, feed: Option<Feed>, ruled: bool, lines: Option<Lines> }   // 表の行 1 つ (セル・左端・罫線・幅・行送り)
+struct Table { width: f64, rows: Vec<usize>, pbb: bool, page_breaks: Option<u32> }   // 表 1 つ (幅・行・前で改ページするか)
 #[derive(Clone, Copy)]
-enum Blk { P(usize), T(usize) }
+enum Blk { P(usize), T(usize) }   // 本文の並びの 1 つ (P 段落の番号・T 表の番号)
 
 /// 字の書式を引く所 (footnotes は本文の途中から組み立てるので、位置をずらして引く)
 struct At<'a> { st: &'a Styles, off: i64 }
 impl<'a> At<'a> { fn at(&self, u: i64) -> Option<&'a Vec<(u32, u32)>> { self.st.at(u + self.off) } }
 
-struct LineMark { starts: Vec<i64>, end: i64 }
+struct LineMark { starts: Vec<i64>, end: i64 }   // 行の始まりの位置と、本文の終わり
 
 /// buildBlocks の結果
 struct Graph { paras: Vec<Para>, rows: Vec<Row>, tables: Vec<Table>, blocks: Vec<Blk>, tab_mm: Option<f64>, line_mark: bool, cols: Option<u32> }

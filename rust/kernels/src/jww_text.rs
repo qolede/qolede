@@ -45,8 +45,8 @@ fn full(c: &[u16]) -> bool {
 }
 
 #[derive(Clone, PartialEq)]
-enum Sv { T, Pen(u32) }
-struct Glyph { t: Vec<u16>, w: f64, adv: bool, s: f64, y: f64, st: Option<Vec<(&'static str, Sv)>> }
+enum Sv { T, Pen(u32) }   // 文字飾りの値 (T は付ける・Pen は線色の番号)
+struct Glyph { t: Vec<u16>, w: f64, adv: bool, s: f64, y: f64, st: Option<Vec<(&'static str, Sv)>> }   // 置く字 1 つ (文字・幅・次へ進むか・大きさの倍率・上下のずれ・飾り)
 
 const SMALL: f64 = 0.5;     // 上付き・下付き・中付き
 const OVERLAY: f64 = 0.6;   // ^o ^w

@@ -15,11 +15,11 @@ import { openKernels, takeF64 } from '../../../common/kernels';   // 【追加 0
 import { WheelZoomDir } from '../../base/view-prefs';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 
-export interface GlTin { pos: Float32Array; idx: Uint32Array; zmin: number; zmax: number; nPts: number; nTri: number }
-type P2 = [number, number];
+export interface GlTin { pos: Float32Array; idx: Uint32Array; zmin: number; zmax: number; nPts: number; nTri: number }   // 3D で描く地形の面 1 つ
+type P2 = [number, number];   // 点 (東, 北)
 /** 平面の線 (線形)。z は点ごとの高さ (縦断の計画から。無ければ null) */
 export interface SceneLine { name: string; en: P2[]; z: number[] | null }
-interface SceneCg { name: string; code: string; e: number; n: number; z: number | null }
+interface SceneCg { name: string; code: string; e: number; n: number; z: number | null }   // 3D に出す座標点 1 つ
 /** 3D と地図の重ね描きに渡すもの。tins の頂点は (東 - org[0], -(北 - org[1]), 高さ - zBase) */
 export interface Scene {
   org: P2; zBase: number; tins: GlTin[]; zr: [number, number];

@@ -2011,7 +2011,7 @@ export class BaseDwgParser {
     const r = o.r, v = this.ver, K = this._kernOf(r);
     const R = K.bodyS(1004, r, v >= 21 ? (o.sr || null) : null, v);
     const F = kernelsF64(K.k);
-    type P3 = [number, number, number];
+    type P3 = [number, number, number];   // 点 [x, y, z]
     const p3 = (A: ArrayLike<number>, i: number): P3 => [A[i], A[i + 1], A[i + 2]];   // 並びの i からの 3 次元の点
     const color = (i: number) => v < 18 ? { index: R[i], rgb: null } : { index: R[i], rgb: Number.isNaN(R[i + 1]) ? null : R[i + 1], raw: R[i + 2] };   // 色の指定を版に合わせて取り出す
     const roots: DwgMLeader['roots'] = [];

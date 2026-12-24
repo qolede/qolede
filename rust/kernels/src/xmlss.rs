@@ -10,7 +10,7 @@ use std::collections::HashMap;
 const SS: &str = "urn:schemas-microsoft-com:office:spreadsheet";
 const HTML40: &str = "http://www.w3.org/TR/REC-html40";
 
-type S = Vec<u16>;
+type S = Vec<u16>;   // UTF-16 の文字
 fn t(s: &[u16]) -> String { String::from_utf16_lossy(s) }   // UTF-16 の列を文字列にする
 
 /// ss: の属性 (名前空間の付かない同じ名前も見る)
@@ -358,9 +358,9 @@ fn push_run(out: &mut Rich, s: &[u16], f: usize) {   // 書式 f の文字を足
     match out.runs.last_mut() { Some(l) if l.1 == f => l.0.extend_from_slice(s), _ => out.runs.push((s.to_vec(), f)) }
 }
 
-struct Lim { rows: f64, cols: f64, cells: f64, links: f64, repeat: f64 }
+struct Lim { rows: f64, cols: f64, cells: f64, links: f64, repeat: f64 }   // 行・列・セル・リンク・繰り返しの数の上限
 
-struct Book<'a> {
+struct Book<'a> {   // シートを読む作業の状態 (スタイルの要素・重ねた性質・書式の表)
     d: &'a Doc, style_els: HashMap<S, usize>, merged: HashMap<S, Props>, xfs: Vec<Xf>, xf_idx: HashMap<S, usize>, base: (S, f64),
 }
 impl Book<'_> {

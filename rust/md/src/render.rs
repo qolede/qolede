@@ -37,7 +37,7 @@ pub fn esc(out: &mut String, s: &str) {   // HTML の特別な字を置き換え
     }
 }
 
-struct R<'s> {
+struct R<'s> {   // HTML を書く作業の状態
     out: String,
     src: &'s str,
     lines: Vec<usize>,   // 行の始まりのバイト位置
@@ -84,7 +84,7 @@ fn number_notes<'a>(root: N<'a>) -> Fnum {   // 脚注に参照の順の番号�
     f
 }
 
-type N<'a> = &'a AstNode<'a>;
+type N<'a> = &'a AstNode<'a>;   // comrak の木の節
 
 impl<'s> R<'s> {
     fn off(&self, line: usize, col: usize) -> usize {   // 行と桁を、文のバイトの位置にする

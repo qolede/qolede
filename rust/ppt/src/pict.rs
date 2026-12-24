@@ -10,7 +10,7 @@ const MAX_PIXELS: usize = 16 << 20;
 const MAX_OUT: usize = 64 << 20;
 const MAX_OPS: usize = 200_000;
 
-struct R<'a> { b: &'a [u8], p: usize }
+struct R<'a> { b: &'a [u8], p: usize }   // PICT のバイト列の読み手
 impl<'a> R<'a> {
     fn need(&self, n: usize) -> Option<()> { if self.p.checked_add(n)? <= self.b.len() { Some(()) } else { None } }   // あと n バイトあるか
     fn skip(&mut self, n: usize) -> Option<()> { self.need(n)?; self.p += n; Some(()) }   // n バイト飛ばす
@@ -129,9 +129,9 @@ fn unpack_bits(src: &[u8], want: usize, size: usize) -> Vec<u8> {
     o
 }
 
-struct Pm { row: usize, bounds: [i32; 4], depth: u32, pack: u32, cmp: u32, pal: Vec<u32>, pixmap: bool }
+struct Pm { row: usize, bounds: [i32; 4], depth: u32, pack: u32, cmp: u32, pal: Vec<u32>, pixmap: bool }   // 画像の頭 (1 行のバイト数・範囲・深さ・詰め方・色の表・PixMap か)
 
-struct St {
+struct St {   // PICT を描く状態 (色・ペン・位置・書体・模様・切り抜き・書いた SVG)
     fg: u32, bg: u32, pen: (i32, i32), mode: u32, oval: (i32, i32), loc: (i32, i32), tloc: (i32, i32),
     origin: (i32, i32), font: String, size: u32, face: u32,
     pen_pat: Option<[u8; 8]>, fill_pat: Option<[u8; 8]>, bk_pat: Option<[u8; 8]>, fill_col: Option<u32>,

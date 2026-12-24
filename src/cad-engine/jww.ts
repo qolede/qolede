@@ -26,7 +26,7 @@ interface JwwHdrJson {
   d25mm?: boolean;
   lineTypes: Record<number, number[]>;
 }
-interface JwwJson {
+interface JwwJson {   // 部品の返す形 (err は読めなかったとき)
   err?: [string, string];
   utf8: boolean;
   warns: Array<[string, string, boolean]>;
