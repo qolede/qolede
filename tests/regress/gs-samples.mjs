@@ -150,33 +150,40 @@ export function spzV4Bytes(g, frac = 12) {
 export function spzBytes(g, version = 3) { return new Uint8Array(zlib.gzipSync(Buffer.from(spzRawBytes(g, version)))); }
 
 /** KHR_gaussian_splatting の GLB の部品: BIN (位置 float・回転 snorm16・大きさ float・不透明度 unorm8 (4 バイトに揃える)・SH0 float) と表 (部品の gs_glb_build に渡す 30 個)。座標は LUF (PLY の RDF から x・y を反転) */
-export function glbParts(g) {
+const GLB_SH_FLIP = [-1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1];   // LUF → RDF (x・y 反転) での、係数ごとの符号 (1 次 y z x、2 次 xy yz z² xz x²-y²、3 次の順)
+/** 【0.11541】sh: 点ごとの 45 個 (PLY の並び: チャンネルごとに 15 個。3DGS の座標の値) があれば、SH_DEGREE_1〜3 の属性 (VEC3 float、LUF の座標の値) も付ける */
+export function glbParts(g, sh = null) {
   const n = g.length;
-  const pos = Buffer.alloc(n * 12), rot = Buffer.alloc(n * 8), sca = Buffer.alloc(n * 12), opa = Buffer.alloc(Math.ceil(n / 4) * 4), sh = Buffer.alloc(n * 12);
+  const pos = Buffer.alloc(n * 12), rot = Buffer.alloc(n * 8), sca = Buffer.alloc(n * 12), opa = Buffer.alloc(Math.ceil(n / 4) * 4), sh0 = Buffer.alloc(n * 12);
   g.forEach((s, i) => {
     [-s.p[0], -s.p[1], s.p[2]].forEach((v, a) => pos.writeFloatLE(v, i * 12 + a * 4));
     const l = Math.hypot(...s.q); const [w, x, y, z] = s.q.map(v => v / l);
     [-x, -y, z, w].forEach((v, a) => rot.writeInt16LE(Math.round(v * 32767), i * 8 + a * 2));
     s.sc.forEach((v, a) => sca.writeFloatLE(v, i * 12 + a * 4));
     opa[i] = Math.round(s.op * 255);
-    s.col.forEach((c, a) => sh.writeFloatLE((c - 0.5) / SH0, i * 12 + a * 4));
+    s.col.forEach((c, a) => sh0.writeFloatLE((c - 0.5) / SH0, i * 12 + a * 4));
   });
-  const parts = [pos, rot, sca, opa, sh];
+  const extra = [];   // 高次の SH: 係数ごとに VEC3 (float) の並び
+  if (sh) for (let j = 0; j < 15; j++) { const e = Buffer.alloc(n * 12); g.forEach((_, i) => { for (let c = 0; c < 3; c++) e.writeFloatLE(sh[i][c * 15 + j] * GLB_SH_FLIP[j], i * 12 + c * 4); }); extra.push(e); }
+  const parts = [pos, rot, sca, opa, sh0, ...extra];
   const bin = Buffer.concat(parts);
   const offs = []; let o = 0; for (const p of parts) { offs.push(o); o += p.length; }
   // at, stride, count, ctype, normalized, ncomp
   const desc = [[offs[0], 12, n, 5126, 0, 3], [offs[1], 8, n, 5122, 1, 4], [offs[2], 12, n, 5126, 0, 3], [offs[3], 1, n, 5121, 1, 1], [offs[4], 12, n, 5126, 0, 3]];
-  return { bin: new Uint8Array(bin), desc: new Uint32Array(desc.flat()), parts, offs, n };
+  const sdesc = extra.map((_, j) => [offs[5 + j], 12, n, 5126, 0, 3]);
+  return { bin: new Uint8Array(bin), desc: new Uint32Array(desc.flat()), sdesc: new Uint32Array(sdesc.flat()), parts, offs, n, nsh: extra.length };
 }
 /** 同じものを GLB に (JSON の塊 + BIN の塊) */
-export function glbBytes(g) {
-  const { bin, desc, parts, n } = glbParts(g);
+export function glbBytes(g, sh = null) {
+  const { bin, desc, sdesc, parts, n } = glbParts(g, sh);
   const names = ['POSITION', 'KHR_gaussian_splatting:ROTATION', 'KHR_gaussian_splatting:SCALE', 'KHR_gaussian_splatting:OPACITY', 'KHR_gaussian_splatting:SH_DEGREE_0_COEF_0'];
   const types = ['VEC3', 'VEC4', 'VEC3', 'SCALAR', 'VEC3'];
+  if (sh) for (const [l, m] of [[1, 3], [2, 5], [3, 7]]) for (let c = 0; c < m; c++) { names.push('KHR_gaussian_splatting:SH_DEGREE_' + l + '_COEF_' + c); types.push('VEC3'); }
+  const dall = sh ? [...desc, ...sdesc] : desc;
   const json = {
     asset: { version: '2.0' }, extensionsUsed: ['KHR_gaussian_splatting'], scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], buffers: [{ byteLength: bin.length }],
-    bufferViews: parts.map((p, i) => ({ buffer: 0, byteOffset: desc[i * 6], byteLength: p.length })),
-    accessors: names.map((_, i) => ({ bufferView: i, componentType: desc[i * 6 + 3], normalized: desc[i * 6 + 4] === 1, count: n, type: types[i] })),
+    bufferViews: parts.map((p, i) => ({ buffer: 0, byteOffset: dall[i * 6], byteLength: p.length })),
+    accessors: names.map((_, i) => ({ bufferView: i, componentType: dall[i * 6 + 3], normalized: dall[i * 6 + 4] === 1, count: n, type: types[i] })),
     meshes: [{ primitives: [{ mode: 0, attributes: Object.fromEntries(names.map((nm, i) => [nm, i])), extensions: { KHR_gaussian_splatting: { kernel: 'ellipse', colorSpace: 'srgb_rec709_display' } } }] }],
   };
   let js = Buffer.from(JSON.stringify(json)); js = Buffer.concat([js, Buffer.alloc((4 - js.length % 4) % 4, 0x20)]);
@@ -251,5 +258,5 @@ export function ksplatBytes(g, level = 1, sh = null) {
 
 export function makeSamples() {
   const g = sceneGaussians();
-  return { 'scene.ply': plyBytes(g), 'scene-sh.ply': plyShBytes(g), 'scene.splat': splatBytes(g), 'scene.compressed.ply': compressedPlyBytes(g), 'scene-sh.compressed.ply': compressedPlyBytes(g, g.map((_, i) => Array.from({ length: 45 }, (_, k) => Math.sin(i * 0.37 + k * 1.7) * 0.5))), 'scene.spz': spzBytes(g), 'scene4.spz': spzV4Bytes(g), 'scene.glb': glbBytes(g), 'scene.ksplat': ksplatBytes(g) };
+  return { 'scene.ply': plyBytes(g), 'scene-sh.ply': plyShBytes(g), 'scene.splat': splatBytes(g), 'scene.compressed.ply': compressedPlyBytes(g), 'scene-sh.compressed.ply': compressedPlyBytes(g, g.map((_, i) => Array.from({ length: 45 }, (_, k) => Math.sin(i * 0.37 + k * 1.7) * 0.5))), 'scene.spz': spzBytes(g), 'scene4.spz': spzV4Bytes(g), 'scene.glb': glbBytes(g), 'scene-sh.glb': glbBytes(g, g.map((_, i) => Array.from({ length: 45 }, (_, k) => Math.sin(i * 0.37 + k * 1.7) * 0.5))), 'scene.ksplat': ksplatBytes(g) };
 }
