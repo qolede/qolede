@@ -10,7 +10,7 @@
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // 【変更 0.454】<title> を「Qolédé 0.NNN」にした。npm run bump がここと一緒に書き換える。
       // =================================================================================================
-      const APP_VERSION = '0.11651';
+      const APP_VERSION = '0.11661';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-12-24';
       (() => {
@@ -125,7 +125,7 @@
         const status = document.getElementById('loading-status');
         const early: NonNullable<Window['QdEarlyFolder']> = { ready: false, pick: null, folderAt: 0, zipAt: 0, recent: null, drop: null };
         window.QdEarlyFolder = early;
-        const wait = () => { if (!early.ready && status) status.textContent = '準備をしています…'; };
+        const wait = () => { if (!early.ready && status) status.textContent = '準備をしています…'; };   // 本体の用意ができるまでの知らせを出す
         if (main) main.addEventListener('click', () => {
           if (early.ready || early.pick || main.disabled) return;
           if (typeof window.showDirectoryPicker !== 'function') { early.folderAt = performance.now(); wait(); return; }

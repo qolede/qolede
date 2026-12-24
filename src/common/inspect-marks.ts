@@ -64,7 +64,7 @@ export function parseInspectCsv(text: string): InspectMark[] | null {
   const rows = parseCsvRows(text);
   if (!rows.length) return null;
   const head = rows[0].map(h => h.trim());
-  const col = (name: string) => head.indexOf(name);
+  const col = (name: string) => head.indexOf(name);   // その見出しが何列目か
   const cp = col('ファイル'), cs = col('印'), cn = col('ひとこと'), ca = col('更新日時');
   if (cp < 0 || cs < 0) return null;
   const un = csvUnguard;   // 【変更 0.1281】全角の ＝ ＋ － の前の ' も外す

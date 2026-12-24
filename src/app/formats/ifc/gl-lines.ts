@@ -79,7 +79,7 @@ export class GlLines {
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, vb);
     gl.bufferData(gl.ARRAY_BUFFER, d.subarray(0, n * 10), gl.STATIC_DRAW);
-    const at = (loc: number, size: number, off: number) => { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 40, off); gl.vertexAttribDivisor(loc, 1); };
+    const at = (loc: number, size: number, off: number) => { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 40, off); gl.vertexAttribDivisor(loc, 1); };   // 線ごとの値を頂点の属性に結び付ける
     at(0, 3, 0); at(1, 1, 12); at(2, 1, 16); at(3, 3, 20);
     gl.bindVertexArray(null);
     const s = { vao, vb, n };
@@ -98,7 +98,7 @@ export class GlLines {
     if (!sets.length) return;
     const gl = this.gl, p = this.prog;
     gl.useProgram(p);
-    const u = (n: string) => gl.getUniformLocation(p, n);
+    const u = (n: string) => gl.getUniformLocation(p, n);   // シェーダーの uniform の場所
     gl.uniformMatrix4fv(u('uM'), false, m);
     gl.uniform2f(u('uRes'), res[0], res[1]);
     gl.uniform1f(u('uW'), w);

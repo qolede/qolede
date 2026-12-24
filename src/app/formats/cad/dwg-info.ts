@@ -35,7 +35,7 @@ export const DwgInfo = {
   rows(doc: CadDocument): string {
     const info = doc._dwgInfo;
     const h: any = doc.header();
-    const get = (k: string) => (h && typeof h.variable === 'function' ? h.variable(k) : h && (h.variables || h)[k]);
+    const get = (k: string) => (h && typeof h.variable === 'function' ? h.variable(k) : h && (h.variables || h)[k]);   // ヘッダーの変数を引く
     let out = '';
     if (info) {
       // 版の文字にアプリの名前が入っているときは重ねない (ODA の「Teigha®」と「Teigha(R) 4.3.2.0」)

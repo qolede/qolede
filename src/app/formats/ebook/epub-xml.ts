@@ -69,7 +69,7 @@ export class XmlEl {
   /** '*' だけ: 子孫の要素を文書の順に (自分は入れない。DOM と同じ) */
   getElementsByTagName(name: string): XmlEl[] {
     const out: XmlEl[] = [];
-    const walk = (e: XmlEl) => { for (const c of e.kids) if (typeof c !== 'string') { if (name === '*' || c.nodeName === name) out.push(c); walk(c); } };
+    const walk = (e: XmlEl) => { for (const c of e.kids) if (typeof c !== 'string') { if (name === '*' || c.nodeName === name) out.push(c); walk(c); } };   // 子孫をたどって、名前の合う要素を集める
     walk(this);
     return out;
   }

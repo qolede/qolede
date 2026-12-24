@@ -220,7 +220,7 @@ export const InspectPanel = {
     const box = htmlEl('div', 'pr-auth');
     box.appendChild(htmlEl('h1', '', '検査の印の一覧' + (InspectPanel.issueOnly ? ' (指摘ありだけ)' : '')));
     const it = htmlEl('table', 'pr-auth-info');
-    const add = (k: string, v: string) => { if (!v) return; const tr = htmlEl('tr'); tr.appendChild(htmlEl('th', '', k)); tr.appendChild(htmlEl('td', '', v)); it.appendChild(tr); };
+    const add = (k: string, v: string) => { if (!v) return; const tr = htmlEl('tr'); tr.appendChild(htmlEl('th', '', k)); tr.appendChild(htmlEl('td', '', v)); it.appendChild(tr); };   // 項目名と値の行を表に足す (値が空なら足さない)
     const c = InspectStore.counts();
     add('出力日時', InspectPanel.stamp(Date.now()));
     add(info.nameLabel || '工事名称', info.name);

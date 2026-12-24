@@ -58,7 +58,7 @@ function entitiesOf(b: Built, ins: readonly Point2D[], props: EntityProperties, 
   const { F, S } = b;
   const ids = new Map<number, Point2D>();
   ins.forEach((q, i) => ids.set(i + 1, q));
-  const P = (i: number) => { let q = ids.get(F[i]); if (!q) ids.set(F[i], q = new Point2D(F[i + 1], F[i + 2])); return q; };
+  const P = (i: number) => { let q = ids.get(F[i]); if (!q) ids.set(F[i], q = new Point2D(F[i + 1], F[i + 2])); return q; };   // 位置の番号に対応する点 (同じ番号なら同じ物)
   const out: CadEntity[] = [];
   for (let i = 0; i < F.length;) {
     switch (F[i]) {
@@ -178,7 +178,7 @@ export function mtextBackground(mt: CadMtext, flags: number, scale: number, fill
   const { F } = call(10, d, txt);
   if (!F[0]) return null;
   const nb = F[1];
-  const box = (i: number, m: number) => { const q = 2 + i * 16 + m * 8; return [0, 1, 2, 3].map(j => new Point2D(F[q + 2 * j], F[q + 2 * j + 1])); };
+  const box = (i: number, m: number) => { const q = 2 + i * 16 + m * 8; return [0, 1, 2, 3].map(j => new Point2D(F[q + 2 * j], F[q + 2 * j + 1])); };   // i 番目の範囲の四角の 4 つの角 (m は 0 が背景・1 が枠)
   const out: CadEntity[] = [];
   if (flags & 3) {
     for (let i = 0; i < nb; i++) {

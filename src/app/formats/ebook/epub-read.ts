@@ -88,7 +88,7 @@ export function resolvePath(base: string, rel: string): { path: string; frag: st
   const q = r.indexOf('?');
   if (q >= 0) r = r.slice(0, q);
   try { frag = decodeURIComponent(frag); } catch { /* 壊れた %xx はそのまま */ }
-  const dec = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
+  const dec = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };   // %xx を文字に戻す (壊れていればそのまま)
   if (!r) return { path: base, frag };   // "#id" だけ: 同じファイルの中
   const parts = r.startsWith('/') ? [] : base.split('/').slice(0, -1);
   for (const seg of r.replaceAll('\\', '/').split('/')) {
@@ -131,8 +131,8 @@ function parseOpf(doc: XDocument, opfPath: string): EpubPackage {
   const pkg = elementsNamed(doc, 'package')[0];
   if (!pkg) throw new FormatError('EPUB の目録 (OPF) に package がありません。');
   const md = elementsNamed(doc, 'metadata')[0] || pkg;
-  const dc = (n: string) => elementsNamed(md, n).map(text).filter(Boolean);
-  const metaProp = (prop: string) => text(elementsNamed(md, 'meta').find(m => (m.getAttribute('property') || '') === prop && !m.getAttribute('refines')));
+  const dc = (n: string) => elementsNamed(md, n).map(text).filter(Boolean);   // 書誌の項目 (dc:…) の値を集める
+  const metaProp = (prop: string) => text(elementsNamed(md, 'meta').find(m => (m.getAttribute('property') || '') === prop && !m.getAttribute('refines')));   // meta の property で書いた値を引く
   const metaName = (name: string) => { const m = elementsNamed(md, 'meta').find(x => (x.getAttribute('name') || '') === name); return m ? (m.getAttribute('content') || '') : ''; };
   // 表題: 主題 (title-type main) があればそれ、無ければ最初の dc:title
   const titles = elementsNamed(md, 'title');
@@ -187,7 +187,7 @@ function parseNav(doc: XDocument, navPath: string): EpubTocEntry[] {
   const nav = navs.find(n => /(^|\s)toc(\s|$)/.test(attrNs(n, NS_OPS, 'type'))) || navs[0];
   const out: EpubTocEntry[] = [];
   if (!nav) return out;
-  const walk = (ol: XElement, depth: number) => {
+  const walk = (ol: XElement, depth: number) => {   // EPUB 3 の目次 (ol の入れ子) をたどる
     if (depth > EPUB_TOC_DEPTH) return;
     for (const li of kids(ol, 'li')) {
       if (out.length >= EPUB_TOC_ENTRIES) return;
@@ -208,7 +208,7 @@ function parseNcx(doc: XDocument, ncxPath: string): EpubTocEntry[] {
   const out: EpubTocEntry[] = [];
   const map = elementsNamed(doc, 'navMap')[0];
   if (!map) return out;
-  const walk = (el: XElement, depth: number) => {
+  const walk = (el: XElement, depth: number) => {   // EPUB 2 の目次 (navPoint の入れ子) をたどる
     if (depth > EPUB_TOC_DEPTH) return;
     for (const np of kids(el, 'navPoint')) {
       if (out.length >= EPUB_TOC_ENTRIES) return;

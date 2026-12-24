@@ -36,7 +36,7 @@ const typeOfPath = (p: string) => TYPES[((/\.([a-z0-9]+)$/i.exec(p) || [])[1] ||
 
 /** 成果品の中のファイルを道筋で引く (大文字・小文字の違いは許す。Windows で作った成果品の参照のため) */
 export function findDeliveryFile(path: string): { id: string; file: File } | null {
-  const pick = (i: number | undefined) => {
+  const pick = (i: number | undefined) => {   // 番号のファイルを、番号と中身の組にする (無ければ null)
     const f = i !== undefined && i >= 0 ? AppState.files[i] : null;
     return f && f.file ? { id: String(f.id), file: f.file as File } : null;
   };
@@ -52,7 +52,7 @@ export function unframe(text: string): string {
   const items: string[] = [];
   const re = /<frame\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi;
   let m: RegExpExecArray | null;
-  const attr = (s: string, n: string) => {
+  const attr = (s: string, n: string) => {   // タグの属性の値を取り出す (文字の参照も戻す)
     const r = new RegExp('\\b' + n + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s>]+))', 'i').exec(s);
     const v = r ? (r[1] ?? r[2] ?? r[3] ?? '') : '';
     return v.replace(/&(amp|quot|apos|#39|lt|gt);/g, (_m, k: string) => ({ amp: '&', quot: '"', apos: "'", '#39': "'", lt: '<', gt: '>' } as Record<string, string>)[k]);

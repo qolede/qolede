@@ -16,12 +16,12 @@ import { DwgHelpers } from './dwg-helpers';
  *  F は OUT_F64 の並び。中身は dwg_ent.rs の hatch の説明) と文字から境界の点・模様・グラデーションを作るだけ */
 export function buildDwgHatch(R: ArrayLike<number>, F: ArrayLike<number>, name: string, gradName: string, ver: number, props: EntityProperties): CadHatch | null {
   let at = 0;
-  const color = (): CadColor | null => {
+  const color = (): CadColor | null => {   // 並びから色を 1 つ取り出す
     const k = F[at], a = F[at + 1];
     at += 2;
     return k === 2 ? new CadColor(CadColor.RGB, (a >> 16) & 255, (a >> 8) & 255, a & 255) : k === 1 ? CadColor.byIndex(a) : null;
   };
-  const pt = () => { const q = new Point2D(F[at], F[at + 1]); at += 2; return q; };
+  const pt = () => { const q = new Point2D(F[at], F[at + 1]); at += 2; return q; };   // 並びから点を 1 つ取り出す
   let grad: CadHatchGradient | null = null;
   if (ver >= 18) {   // 【変更 0.4164】グラデーションを読んで使う (0.4163 までは読み飛ばした)
     const on = F[at], ang = F[at + 1], shift = F[at + 2], one = F[at + 3] !== 0, tint = F[at + 4], nc = F[at + 5];

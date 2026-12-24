@@ -144,9 +144,9 @@ export function clothoidPoints(spiral: Element, s: P2, pi: P2, e: P2): P2[] | nu
  */
 function planOf(al: Element, mode: 0 | 1): { plan: P2[]; cum: number[]; total: number; usedPi: boolean } {
   const cg = kid(al, 'CoordGeom');
-  const t = (e: Element | null) => (e ? e.textContent ?? '' : '');
+  const t = (e: Element | null) => (e ? e.textContent ?? '' : '');   // 要素の中の文字 (無ければ空)
   const parts: string[] = [al.getAttribute('length') ?? '', cg ? '1' : '0'];
-  const walk = (parent: Element) => {
+  const walk = (parent: Element) => {   // 線形の要素 (直線・円・緩和曲線) を順に、部品へ渡す並びにする
     for (const c of Array.from(parent.children)) {
       switch (c.localName) {
         case 'Line': parts.push('L', t(kid(c, 'Start')), t(kid(c, 'End'))); break;
@@ -160,7 +160,7 @@ function planOf(al: Element, mode: 0 | 1): { plan: P2[]; cum: number[]; total: n
   };
   if (cg) walk(cg);
   return withKernels((k, put) => {
-    const call = (q: string[]) => { const d = put(new TextEncoder().encode(q.join('\0'))); return k.lx_plan(d.ptr, d.len, mode, LANDXML_COORD_ABS); };
+    const call = (q: string[]) => { const d = put(new TextEncoder().encode(q.join('\0'))); return k.lx_plan(d.ptr, d.len, mode, LANDXML_COORD_ABS); };   // 線形の要素の並びを部品に渡して計算する
     if (call(parts) === 1) {
       const pis = all(al, 'AlignPI').map(api => t(kid(api, 'PI')));
       call(parts.concat('P', String(pis.length), pis));
@@ -180,8 +180,8 @@ function planOf(al: Element, mode: 0 | 1): { plan: P2[]; cum: number[]; total: n
 function restOf(al: Element, mode: 0): { staStart: number; eqs: StaEq[]; profs: Prof[]; sects: Sect[] };
 function restOf(al: Element, mode: 1): { staStart: number; sects: ThumbAlign['sects'] };
 function restOf(al: Element, mode: 0 | 1) {
-  const t = (e: Element) => e.textContent ?? '';
-  const a = (e: Element, n: string) => e.getAttribute(n) ?? '';
+  const t = (e: Element) => e.textContent ?? '';   // 要素の中の文字
+  const a = (e: Element, n: string) => e.getAttribute(n) ?? '';   // 属性の値 (無ければ空)
   const q: string[] = [a(al, 'staStart')];
   const pNames: [string, boolean][] = [];
   if (mode === 0) {
@@ -230,7 +230,7 @@ function restOf(al: Element, mode: 0 | 1) {
     k.lx_prof(d.ptr, d.len, mode, LANDXML_COORD_ABS);
     const f = takeF64(k);
     let i = 0;
-    const pts = (n: number) => { const o: P2[] = []; for (let j = 0; j < n; j++, i += 2) o.push([f[i], f[i + 1]]); return o; };
+    const pts = (n: number) => { const o: P2[] = []; for (let j = 0; j < n; j++, i += 2) o.push([f[i], f[i + 1]]); return o; };   // 部品の結果から n 個の点を取り出す
     const staStart = f[i++];
     if (mode === 1) {
       const sects: ThumbAlign['sects'] = [];
@@ -449,7 +449,7 @@ class Stage {
         this.lastPinch = d;
       }
     });
-    const up = (ev: PointerEvent) => {
+    const up = (ev: PointerEvent) => {   // 指やマウスを離したとき
       this.down.delete(ev.pointerId);
       this.lastPinch = 0;
       if (!this.down.size) svg.classList.remove('ld-drag');
@@ -566,13 +566,13 @@ const Large = {
     // 【変更 0.9391】点・三角形は部品 (rust/kernels の landxml.rs) が読む。番号の表と範囲を部品に持つので、流し読み 1 回ごとに部品を起こす
     const k = openKernels();
     k.lx_begin(LANDXML_COORD_ABS);
-    const mk = (): RawTin => { k.lx_tin_begin(); return { pts: new Chunks(n => new Float64Array(n), 1 << 21), faces: new Chunks(n => new Uint32Array(n), 1 << 21), n: 0, skipped: 0 }; };
-    const takePoints = (t: RawTin, part0: string) => {
+    const mk = (): RawTin => { k.lx_tin_begin(); return { pts: new Chunks(n => new Float64Array(n), 1 << 21), faces: new Chunks(n => new Uint32Array(n), 1 << 21), n: 0, skipped: 0 }; };   // 読みかけの三角網の入れ物を作る
+    const takePoints = (t: RawTin, part0: string) => {   // 点の並びを部品で読んで足す
       const added = k.lx_points(putPart(k, noComment(part0)));
       if (added) t.pts.pushAll(new Float64Array(k.memory.buffer, k.lx_out_p() >>> 0, added * 3));
       t.n = k.lx_n();
     };
-    const takeFaces = (t: RawTin, part0: string) => {
+    const takeFaces = (t: RawTin, part0: string) => {   // 面の並びを部品で読んで足す
       const added = k.lx_faces(putPart(k, noComment(part0)));
       if (added) t.faces.pushAll(new Uint32Array(k.memory.buffer, k.lx_out_f() >>> 0, added * 3));
       t.skipped = k.lx_skipped();
@@ -582,7 +582,7 @@ const Large = {
     // 接頭辞つきの Pnts で面として見つからないもの) では、ファイルとほぼ同じ長さの文字列をそのまま DOMParser に渡してタブが落ちた。
     // 約 5 億文字を超えると rest += が RangeError になり、英語の理由が出た (0.802 のレビューの B2)。超えたら読むのをやめて案内する
     let over = '';
-    const addRest = (s: string) => {
+    const addRest = (s: string) => {   // 点・面のほかの部分を溜める (大きすぎればやめる)
       if (over) return;
       if (rest.length + s.length > LANDXML_LARGE_REST_CHARS) { over = '面 (Pnts・Faces) 以外の部分が大きすぎます (' + mbText(LANDXML_LARGE_REST_CHARS) + ' まで)。'; rest = ''; return; }
       rest += s;
@@ -743,7 +743,7 @@ const Thumb = {
     let faceBudget = LANDXML_THUMB_FACES;
     // 【追加 0.9501】流し読み (Large.scan) で読んだ面。点は (東, 北, 高さ) の並び、三角形は点の番号。下の DOM から読むときと同じ規則で描く
     if (tins) for (const t of tins) {
-      const pt = (i: number): P2 => [t.pts.get(i * 3), t.pts.get(i * 3 + 1)];
+      const pt = (i: number): P2 => [t.pts.get(i * 3), t.pts.get(i * 3 + 1)];   // 三角網の点の平面の座標
       const nF = t.nF ?? 0;
       if (nF && nF <= faceBudget) {
         faceBudget -= nF;
@@ -1066,7 +1066,7 @@ export const LandXmlDraw = {
     bar.className = 'gm-bar ld-bar';
     bar.setAttribute('role', 'toolbar');
     bar.setAttribute('aria-label', 'LandXML の図の操作');
-    const btn = (label: string, title: string, fn: () => void, on?: boolean, off?: boolean) => {
+    const btn = (label: string, title: string, fn: () => void, on?: boolean, off?: boolean) => {   // 道具のボタンを 1 つ作る
       const b = document.createElement('button');
       b.type = 'button'; b.textContent = label; b.title = title;
       if (on !== undefined) b.setAttribute('aria-pressed', String(on));
@@ -1079,7 +1079,7 @@ export const LandXmlDraw = {
     for (const [t, label, title] of tabs) {
       bar.appendChild(btn(label, av[t] ? title : title + ' はこの文書にありません', () => { LandXmlDraw.tab = t; LandXmlDraw.build(); }, LandXmlDraw.tab === t, !av[t]));
     }
-    const sel = (opts: [string, string][], cur: string, on: (v: string) => void, label: string) => {
+    const sel = (opts: [string, string][], cur: string, on: (v: string) => void, label: string) => {   // 選ぶ欄を 1 つ作る
       const s = document.createElement('select');
       s.setAttribute('aria-label', label);
       s.title = label;
@@ -1124,7 +1124,7 @@ export const LandXmlDraw = {
       if (LandXmlDraw.sectAt >= ss.length) LandXmlDraw.sectAt = 0;
       // 【変更 0.506】測点を送っても、拡大した位置を保つ (同じ位置で見比べるため。0.503 までは送るたびに全体へ戻った)
       const keep = () => { const s = LandXmlDraw.stage; LandXmlDraw.keepView = s ? { cx: s.cx, cy: s.cy, k: s.k } : null; };
-      const go = (d: number) => { keep(); LandXmlDraw.sectAt = (LandXmlDraw.sectAt + d + ss.length) % ss.length; LandXmlDraw.build(); };
+      const go = (d: number) => { keep(); LandXmlDraw.sectAt = (LandXmlDraw.sectAt + d + ss.length) % ss.length; LandXmlDraw.build(); };   // 横断図を d 枚分進める (端まで行ったら反対の端へ)
       bar.appendChild(btn('◀', '前の測点', () => go(-1)));
       bar.appendChild(sel(ss.slice(0, 5000).map((s, i) => [String(i), (s.name || '測点') + ' (' + staText(al, s.sta, 3) + ')']), String(LandXmlDraw.sectAt), v => { keep(); LandXmlDraw.sectAt = Number(v); LandXmlDraw.build(); }, '測点'));
       bar.appendChild(btn('▶', '次の測点', () => go(1)));
@@ -1267,7 +1267,7 @@ export const LandXmlDraw = {
   // ---- 平面 ----
   drawPlan(m: Model, st: Stage, info: HTMLElement) {
     const [ox, oy] = m.org;
-    const W = (p: P2): P2 => [p[0] - ox, -(p[1] - oy)];
+    const W = (p: P2): P2 => [p[0] - ox, -(p[1] - oy)];   // 測量の座標を、図の座標 (上が正 → 下が正) に
     const g = st.root;
     st.svg.setAttribute('aria-label', '平面図');
     const box: Box | null = m.planBox ? { x0: 0, y0: -(m.planBox.y1 - oy), x1: m.planBox.x1 - ox, y1: 0 } : null;

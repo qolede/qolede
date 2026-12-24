@@ -105,13 +105,13 @@ export const PdfAsync = {
     let remaining = ms, deadline = 0, paused = false, finished = false;
     const { promise: stopped, reject: rejectStop } = Promise.withResolvers<never>();   // 【変更 0.3756】Promise.withResolvers (K8)
     stopped.catch(() => {});
-    const cancel = (error = new Error('表示が切り替わりました。')) => {
+    const cancel = (error = new Error('表示が切り替わりました。')) => {   // 処理を取りやめる (初めの理由だけを残す)
       if (reason) return;
       reason = error;
       clearTimeout(timer);
       rejectStop(error);
     };
-    const arm = () => {
+    const arm = () => {   // 残りの時間で時間切れの見張りを掛ける
       if (reason || finished || paused) return;
       deadline = Date.now() + remaining;
       timer = setTimeout(() => cancel(new Error(message)), remaining);
@@ -140,7 +140,7 @@ export const PdfAsync = {
     // 通常は文書の破棄後にWorkerを閉じる。破棄が停止しても期限で終了する。
     return new Promise<void>((resolve) => {
       let done = false;
-      const finish = () => {
+      const finish = () => {   // 待ちを終える (1 度だけ)
         if (done) return;
         done = true;
         clearTimeout(timer);
@@ -241,7 +241,7 @@ export const PdfPane = {
     v = PdfPane.view = { canvas: c, ctx: c2d, cssW: 0, cssH: 0, dev: null, ro: null, ready: null };
     const { promise: ready, resolve: first } = Promise.withResolvers<void>();   // 【変更 0.3756】Promise.withResolvers (K8)
     v.ready = ready; setTimeout(first, 250);
-    const onSize = (entries: ResizeObserverEntry[]) => {
+    const onSize = (entries: ResizeObserverEntry[]) => {   // 表示の大きさが変わったら、画面の画素に合わせた大きさを覚える
       const e = entries[entries.length - 1];
       const d = e.devicePixelContentBoxSize?.[0];
       const r = c.getBoundingClientRect();
@@ -268,10 +268,10 @@ export const PdfPane = {
   watchDpr() {
     if (PdfPane.dprWatched || !window.matchMedia) return;
     PdfPane.dprWatched = true;
-    const arm = () => {
+    const arm = () => {   // 画面の拡大率が変わるのを見張る
       let mq;
       try { mq = window.matchMedia('(resolution: ' + (window.devicePixelRatio || 1) + 'dppx)'); } catch { return; }
-      const on = () => {
+      const on = () => {   // 拡大率が変わったら見張りを掛け直し、描き直す
         arm();
         const s = PdfPane.session;
         if (!PdfPane.view || !s || !s.pdf || !PdfPane.current(s)) return;
@@ -765,9 +765,9 @@ export const PdfPane = {
     const W = PdfPane.stage.clientWidth, H = PdfPane.stage.clientHeight, M = 16;
     const odd = (s.rot || 0) % 180 !== 0;
     const pw = (odd ? s.base.height : s.base.width) * s.scale, ph = (odd ? s.base.width : s.base.height) * s.scale;
-    const lim = (size: number, view: number) => size + 2 * M <= view ? [0, 0] : [view / 2 - M - size / 2, size / 2 + M - view / 2];
+    const lim = (size: number, view: number) => size + 2 * M <= view ? [0, 0] : [view / 2 - M - size / 2, size / 2 + M - view / 2];   // ずらせる範囲 (ページが収まるなら動かさない)
     const [x0, x1] = lim(pw, W), [y0, y1] = lim(ph, H);
-    const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+    const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));   // v を a 〜 b に収める
     const ty = s.ty - dy, tx = s.tx - dx;
     s.tx = clamp(tx, x0, x1);
     const ny = clamp(ty, y0, y1);

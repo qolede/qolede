@@ -40,7 +40,7 @@ export const MailView = {
     if (!mht) body.appendChild(MailView.headerTable(root));
     // 本文の部分を選ぶ
     const leaves = all.filter(p => !p.children.length && !p.type.startsWith('multipart/'));
-    const isAttach = (p: MimePart) => p.disposition === 'attachment' || (!!p.filename && !/^text\/(plain|html)$/.test(p.type) && p.disposition !== 'inline');
+    const isAttach = (p: MimePart) => p.disposition === 'attachment' || (!!p.filename && !/^text\/(plain|html)$/.test(p.type) && p.disposition !== 'inline');   // 添付として出す部分か
     let main: MimePart | null = null;
     if (mht) {
       const start = (root.params.get('start') || '').replace(/^<|>$/g, '');
@@ -91,7 +91,7 @@ export const MailView = {
     const doc = new DOMParser().parseFromString(partText(main), 'text/html');
     // 同じファイルの中の部分を、Content-Location (ページの場所からの相対も解く) と cid: で引く
     const base = main.location;
-    const abs = (u: string) => { try { return new URL(u, base || undefined).href; } catch { return u; } };
+    const abs = (u: string) => { try { return new URL(u, base || undefined).href; } catch { return u; } };   // 相対の URL を絶対にする
     const byLoc = new Map<string, MimePart>();
     const byCid = new Map<string, MimePart>();
     for (const p of all) {
@@ -100,7 +100,7 @@ export const MailView = {
       if (p.contentId) byCid.set(p.contentId, p);
     }
     const parts: MimePart[] = [];
-    const find = (src: string): MimePart | null => {
+    const find = (src: string): MimePart | null => {   // cid: や Content-Location で指した部分を探す
       const s = src.trim();
       if (/^cid:/i.test(s)) { let id = s.slice(4); try { id = decodeURIComponent(id); } catch { /* そのまま */ } return byCid.get(id) || null; }
       return byLoc.get(s) || byLoc.get(abs(s)) || null;

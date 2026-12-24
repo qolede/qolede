@@ -124,7 +124,7 @@ export function* findAllSteps(text: string, query: string, max = 1000): Generato
 
 /** 見つけた所の前後 ctx 文字を添えた抜き出し。改行・続く空白は 1 つの空白にし、切った側に … を付ける */
 export function snippet(text: string, start: number, len: number, ctx = 24): { before: string; hit: string; after: string } {
-  const flat = (v: string) => v.replace(/\s+/g, ' ');
+  const flat = (v: string) => v.replace(/\s+/g, ' ');   // 続く空白を 1 つにする
   const a = Math.max(0, start - ctx), b = Math.min(text.length, start + len + ctx);
   return {
     before: (a > 0 ? '…' : '') + flat(text.slice(a, start)).replace(/^ /, ''),

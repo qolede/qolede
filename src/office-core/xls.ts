@@ -76,10 +76,10 @@ export function readXls(cfb: Cfb, password?: string): XlWorkbook {   // 【変�
   let active = v[2];
   // 文字 (種類 0 = UTF-16、1 = BIFF5 のコードページのバイト)
   const decs = new Map<number, TextDecoder>();
-  const decOf = (cp: number) => decs.get(cp) || decs.set(cp, codepageDecoder(cp)).get(cp)!;
+  const decOf = (cp: number) => decs.get(cp) || decs.set(cp, codepageDecoder(cp)).get(cp)!;   // コードページの読み方 (覚えておく)
   let i = 10;
-  const str = () => { const kind = v[i], o = v[i + 1], n = v[i + 2], cp = v[i + 3]; i += 4; const b = blob.subarray(o, o + n); return kind === 0 ? UTF16.decode(b) : decOf(cp).decode(b); };
-  const num = () => v[i++];
+  const str = () => { const kind = v[i], o = v[i + 1], n = v[i + 2], cp = v[i + 3]; i += 4; const b = blob.subarray(o, o + n); return kind === 0 ? UTF16.decode(b) : decOf(cp).decode(b); };   // 並びの次の文字
+  const num = () => v[i++];   // 並びの次の数
   const U_NAME = [null, 'single', 'double'] as const, VA_NAME = [null, 'superscript', 'subscript'] as const;
   const fonts: BiffFont[] = [];
   for (let n = v[4]; n > 0; n--) fonts.push({ name: str(), sz: num(), b: num() === 1, i: num() === 1, strike: num() === 1, u: U_NAME[num()], va: VA_NAME[num()], icv: num() });
@@ -101,11 +101,11 @@ export function readXls(cfb: Cfb, password?: string): XlWorkbook {   // 【変�
   const dec5 = b5 ? decOf(v[3]) : null;   // 【変更 0.9833】BIFF5 のシートの文字のコードページ
   // color は色の番号をパレットの色に (64 以上・0x7FFF は自動で null)。fontAt は書体の番号から書体 (番号 4 は欠番なので 1 つ詰める)
   const color = (icv: number) => (icv >= 64 || icv === 0x7FFF) ? null : (palette[icv] || null);
-  const fontAt = (i: number) => fonts[i >= 4 ? i - 1 : i] || fonts[0] || null;
+  const fontAt = (i: number) => fonts[i >= 4 ? i - 1 : i] || fonts[0] || null;   // 番号の書体 (BIFF は 4 番が欠番)
   const fontObjs = fonts.map(f => ({ name: f.name, sz: f.sz, b: f.b, i: f.i, strike: f.strike, u: f.u, va: f.va, color: color(f.icv) }));
-  const fontObjAt = (i: number): XlFont => fontObjs[i >= 4 ? i - 1 : i] || fontObjs[0] || null;
+  const fontObjAt = (i: number): XlFont => fontObjs[i >= 4 ? i - 1 : i] || fontObjs[0] || null;   // 番号の書体の表示用の物 (BIFF は 4 番が欠番)
   const xfs = xfNums.map(([font, ifmt, h, vv, wrap, indent, rot, shrink, ls, lc, rs, rc, ts, tc, bs, bc, fls, foreI, backI]): XlXf => {
-    const side = (dg: number, icv: number): XlBorderSide | null => (dg && BIFF_BORDER[dg]) ? { style: BIFF_BORDER[dg], color: color(icv) || '#000000' } : null;
+    const side = (dg: number, icv: number): XlBorderSide | null => (dg && BIFF_BORDER[dg]) ? { style: BIFF_BORDER[dg], color: color(icv) || '#000000' } : null;   // 罫線の線種と色 (無ければ null)
     const fore = color(foreI), back = color(backI);
     let fill = null;
     if (fls === 1) fill = fore || null;
@@ -139,16 +139,16 @@ function readXlsSheet(u8: Uint8Array, pos: number, sst: BiffSst[], fontObjAt: (i
     rows: new Map(), cols: [], merges: [], links: new Map(), drawings: [], freeze: null,
     showGrid: true, showZeros: true, defRowHt: null, defColW: null, baseColW: 8, zeroHeight: false
   };
-  const rowOf = (r: number): XlRow => {
+  const rowOf = (r: number): XlRow => {   // 行を引く (無ければ作る)
     let x = sh.rows.get(r);
     if (!x) { x = { ht: null, hidden: false, s: null, cells: new Map() }; sh.rows.set(r, x); }
     return x;
   };
-  const put = (r: number, c: number, v: XlCell['v'], t: string, s: number, rich?: XlRun[] | null) => {
+  const put = (r: number, c: number, v: XlCell['v'], t: string, s: number, rich?: XlRun[] | null) => {   // セルを入れる
     if (c > SHEET_COLS) return;
     rowOf(r + 1).cells.set(c + 1, { v, t, s, rich: rich || null });
   };
-  const richOf = (e: BiffSst | undefined) => {
+  const richOf = (e: BiffSst | undefined) => {   // 文字の途中で変わる書式の並び
     if (!e || !e.fr || !e.fr.length) return null;
     const runs: XlRun[] = [];
     const fr = e.fr;

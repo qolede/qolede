@@ -50,7 +50,7 @@ export function packBoring(m: BoringModel, ppm: number): { nums: number[]; strs:
   const g: number[] = [ppm, m.total, m.elev === null ? 0 : 1, m.elev ?? 0, m.cosA ?? 1], s: string[] = [];
   g.push(m.layers.length);
   for (const l of m.layers) { g.push(l.top, l.bottom); s.push(l.sym, l.kind, l.text); }
-  const bands = (bs: BoringBand[]) => { g.push(bs.length); for (const b of bs) { g.push(b.top, b.bottom); s.push(b.text); } };
+  const bands = (bs: BoringBand[]) => { g.push(bs.length); for (const b of bs) { g.push(b.top, b.bottom); s.push(b.text); } };   // 深さの帯の並びを、数と文字に分けて積む
   bands(m.colors); bands(m.notes); bands(m.dens);
   g.push(m.spt.length);
   for (const p of m.spt) { g.push(p.depth, p.plot); s.push(p.label); }

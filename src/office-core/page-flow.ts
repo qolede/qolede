@@ -328,7 +328,7 @@ const docxFlow = {
   async renderInline(p: Element, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr) {
     const ops = paraItems(p);
     let els: Element[] | null = null;
-    const el = (i: number) => (els ??= descendants(p))[i];
+    const el = (i: number) => (els ??= descendants(p))[i];   // 段落の中の i 番目の要素 (並びは初めて要るときに作る)
     await this.inlineOps(ops, 1, ops.length, el, pb, ctx, R0);   // 【変更 0.11033】頭 (段落の書式) は飛ばす
   },
   async inlineOps(ops: (ParaHead | ParaItem)[], from: number, to: number, el: (i: number) => Element, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr) {   // 段落の中身 [from, to) を順に要素にする
@@ -409,7 +409,7 @@ const docxFlow = {
     const R = applyProps(this.runBase(R0, rs), ops);
     const fld = ctx.fld;
     let els: Element[] | null = null;
-    const el = (i: number) => (els ??= descendants(r))[i];
+    const el = (i: number) => (els ??= descendants(r))[i];   // 文字の続きの中の i 番目の要素
     for (let ii = 1; ii < items.length; ii++) {
       const it = items[ii] as RunItem;
       const n = it[0];
@@ -597,7 +597,7 @@ const docxFlow = {
     // 【変更 0.11035】行・セルの並び (sdt・customXml の中をほどく)・列の幅・設定は rust/kernels/src/docx.rs の tbl_json (0.11034 までは tests/unit/ref/docx-tbl-ts.ts)
     const tr0 = readTbl(tbl);
     let tels: Element[] | null = null;
-    const tel = (i: number) => (tels ??= descendants(tbl))[i];
+    const tel = (i: number) => (tels ??= descendants(tbl))[i];   // 表の中の i 番目の要素
     const tblP = tr0.t;
     const sid = tblP?.sid || this.defTableStyle;
     const T = this.styleT(sid) || { tblPr: [] as TblProps[], tcPr: [] as TcProps[], pPr: {}, rPr: {}, cond: new Map() };
@@ -667,7 +667,7 @@ const docxFlow = {
         const cs: TcState = { tb: {}, shd: null, va: null, dirV: null, mar: { ...tp.mar } };
         for (const e of tcPrs) tcPrInto(cs, e);
         const { tb, shd, va, dirV, mar } = cs;
-        const edge = (name: string, outer: string, inner: string, isOuter: boolean) => {
+        const edge = (name: string, outer: string, inner: string, isOuter: boolean) => {   // セルの辺の罫線。自分の指定が無ければ表の外枠か内側の線
           const b = tb[name] || (isOuter ? cb[outer] : cb[inner]);
           return b ? wBorderCss(b) : 'none';
         };

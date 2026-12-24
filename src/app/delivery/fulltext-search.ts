@@ -67,7 +67,7 @@ export const FullText = {
   /** 探すファイル (成果品の全ファイルのうち、本文を読める種類) */
   targets(): { path: string; file: File; kind: Kind }[] {
     const scope = (pageEl('fts-scope') as HTMLSelectElement).value;
-    const want = (k: Kind) => (pageEl('fts-k-' + k) as HTMLInputElement).checked;
+    const want = (k: Kind) => (pageEl('fts-k-' + k) as HTMLInputElement).checked;   // その種類の欄にチェックが入っているか
     const cur = AppState.files[AppState.currentIndex];
     const curPath = cur?.file ? String(cur.file.customPath || cur.name) : '';
     const out: { path: string; file: File; kind: Kind }[] = [];
@@ -94,14 +94,14 @@ export const FullText = {
     const all = FullText.targets();
     const files = all.slice(0, FULLTEXT_FILES);
     let done = 0, nFiles = 0, nHits = 0, unread = 0, shown = 0;
-    const tell = () => { sum.textContent = (FullText.running ? '探しています… ' + done + ' / ' + files.length + ' ファイル ・ ' : '') + '見つかった所 ' + nHits + ' (' + nFiles + ' ファイル)' + (unread ? ' ・ 読めなかったファイル ' + unread : '') + (all.length > files.length ? ' ・ 多いので ' + files.length + ' ファイルまで' : ''); };
+    const tell = () => { sum.textContent = (FullText.running ? '探しています… ' + done + ' / ' + files.length + ' ファイル ・ ' : '') + '見つかった所 ' + nHits + ' (' + nFiles + ' ファイル)' + (unread ? ' ・ 読めなかったファイル ' + unread : '') + (all.length > files.length ? ' ・ 多いので ' + files.length + ' ファイルまで' : ''); };   // 探した数・見つかった数を画面に出す
     tell();
     if (!files.length) { FullText.running = false; FullText.syncBtn(); sum.textContent = (pageEl('fts-scope') as HTMLSelectElement).value === 'here' ? '今のファイルは本文を探せる種類ではありません (PDF・Word・Excel・PowerPoint・文字・EPUB)' : '本文を探せるファイルがありません'; return; }
     let last = performance.now();
     // 【追加 0.5041】小さな文字のファイルは FULLTEXT_READ_AHEAD 件先まで読み始めておく (92 回目のレビュー R1)。0.5021 までは 1 件読み終えてから
     //   次を読み、読む待ち (1 件 1 ミリ秒ほど) が数だけ積み重なった (小さな文字のファイル 5,000 件で 6.7 秒)。覚えている本文は読まない
     const ahead = new Map<number, Promise<ArrayBuffer>>();
-    const readAhead = (from: number) => {
+    const readAhead = (from: number) => {   // 次の数個の文書を先に読み始めておく (覚えのあるものは除く)
       for (let k = from; k < Math.min(files.length, from + FULLTEXT_READ_AHEAD); k++) {
         const t = files[k];
         if (ahead.has(k) || t.kind !== 'text' || FullText.cache.has(t.path) || !(t.file.size <= FULLTEXT_READ_AHEAD_BYTES)) continue;
@@ -162,7 +162,7 @@ export const FullText = {
     // 【変更 0.5041】表題は道筋の表から引く (R2)。0.5021 までは見つかったファイルごとに全ファイルを先頭から探した (5,000 件 × 2 万件)
     const titles = new Map<string, string>();
     for (const f of AppState.files) if (f?.file) { const k = String(f.file.customPath || f.name); if (!titles.has(k)) titles.set(k, f.title ? String(f.title) : ''); }
-    const title = (path: string) => titles.get(path) ?? '';
+    const title = (path: string) => titles.get(path) ?? '';   // パスに対応する見出し (無ければ空)
     const rows: { path: string; place: string; text: string; title: string }[] = [];
     for (const f of found) {
       const tt = title(f.path);

@@ -17,7 +17,7 @@ export function segments(ents: CadEntity[]): ThumbSeg[] {
 /** 【変更 0.6941】segments の中身。線分を 4 つずつの数の並びにする (部品に渡すのに組を作らない。0.6940 までは組の並び) */
 function segFlat(ents: CadEntity[]): number[] {
   const out: number[] = [];
-  const arc = (cx: number, cy: number, r: number, a0: number, sw: number) => {
+  const arc = (cx: number, cy: number, r: number, a0: number, sw: number) => {   // 円弧を短い線に分けて出す
     const n = Math.max(2, Math.ceil(Math.abs(sw) / (Math.PI / 6)));   // 【修正 0.1791】30° ずつ (sw はラジアン)。0.1781 は sw を度と見て 30 で割り、円をいつも 2 分割 (直径を往復する線) にしていた
     let px = cx + r * Math.cos(a0), py = cy + r * Math.sin(a0);
     for (let k = 1; k <= n; k++) {

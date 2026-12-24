@@ -169,7 +169,7 @@ export function buildClassTreeData(nativeTreeData: TreeDataNode[]): TreeDataNode
     // 並び順: 基準に定義がある階層はその順、無ければ日本語ロケール順
     // 【変更 0.227】「及び」と「および」の表記の揺れは同じものとして照らし合わせる (コードレビュー_0226 の N1)
     const normOrder = (v: string) => String(v).replaceAll('および', '及び');
-    const sortKeys = (keys: string[], levelName: string) => {
+    const sortKeys = (keys: string[], levelName: string) => {   // 同じ段の見出しを並べる (決まった順があればその順)
       const fixed = spec.order[levelName] ? spec.order[levelName].map(normOrder) : null;
       return keys.sort((a, b) => {
         if (fixed) {
@@ -208,7 +208,7 @@ export function buildClassTreeData(nativeTreeData: TreeDataNode[]): TreeDataNode
         const kids = emit(b, gid, depth + 1);
         // 件数はこのグループ配下のファイル総数
         let n = 0;
-        const countFiles = (x: Bucket): void => { n += x.files.length; x.children.forEach(countFiles); };
+        const countFiles = (x: Bucket): void => { n += x.files.length; x.children.forEach(countFiles); };   // その枝の下にあるファイルの数を足し上げる
         countFiles(b);
         const memberIds = kids.map(c => c.id);
         const name = parts.map(p => p.value).join(' › ');   // 【変更 0.1041】まとめた段は「›」でつなぐ

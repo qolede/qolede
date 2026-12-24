@@ -85,7 +85,7 @@ export function fromMpp(p: MppProject, extras: Map<number, TaskExtra>): PDoc {
     };
   });
   const links = (p.relations || []).map(r => ({ from: r.predUid, to: r.succUid, type: r.type || 'FS', lag: r.lagDays || 0 })) as PLink[];
-  const resources = (p.resources || []).map((r, i) => ({ id: i + 1, name: r.name, initials: r.initials || '', maxUnits: r.maxUnits ?? null }));
+  const resources = (p.resources || []).map((r, i) => ({ id: i + 1, name: r.name, initials: r.initials || '', maxUnits: r.maxUnits ?? null }));   // 資源の一覧 (番号は並びの順)
   return finish(tasks, links, notes, p.title || '', p.start || null, resources);
 }
 

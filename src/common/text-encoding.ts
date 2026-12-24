@@ -28,7 +28,7 @@ function withTe<T>(f: (k: KernelsExports, put: (b: Uint8Array) => number) => T):
   const k = idle ?? openKernels();
   idle = null;
   const placed: [number, number][] = [];
-  const put = (b: Uint8Array): number => {
+  const put = (b: Uint8Array): number => {   // バイト列を部品のメモリーに置く
     const p = k.alloc8(b.length) >>> 0;
     new Uint8Array(k.memory.buffer, p, b.length).set(b);
     placed.push([p, b.length]);

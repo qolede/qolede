@@ -164,7 +164,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const doc = new CadDocument(header, layers, blocks, entities, paperLayouts, JwwReader.jwwLineTypes(hdr.lineTypes));
     // 【追加 0.1033】属性の欄に出す、用紙とレイヤグループ (名前・縮尺。図形のあるグループだけ)
     const used = new Set<number>();
-    const mark = (list: CadEntity[]) => { for (const e of list) { const g = layerGroupOf.get(e._props.layerName); if (g !== undefined) used.add(g); } };
+    const mark = (list: CadEntity[]) => { for (const e of list) { const g = layerGroupOf.get(e._props.layerName); if (g !== undefined) used.add(g); } };   // 図形のあるレイヤグループに印を付ける
     mark(doc.entities());
     for (const pl of paperLayouts) mark(pl.entitiesArr);
     // 【追加 0.3405】埋め込み文字の %SS に使う、文字のあるレイヤグループの縮尺
@@ -293,7 +293,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    */
   static buildList(ctx: JwwCtx, i: number, out: CadEntity[], d25: Jww25dLabel[] | null) {
     const o = ctx.ops;
-    const P = (k: number) => new Point2D(o[k], o[k + 1]);
+    const P = (k: number) => new Point2D(o[k], o[k + 1]);   // 並びの k からの点
     while (i < o.length) {
       const op = o[i];
       if (op === OP.LINE) {
@@ -354,7 +354,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         p.rasterColor = p.color;   // SXF のラスタと同じ青 (sxf-sfc の markRasterBlue)
         p.color = CadColor.of('#0000FF');
         delete p.jwwScreenColor;
-        const V = (k: number) => new CadPolyline.Vertex(P(k));
+        const V = (k: number) => new CadPolyline.Vertex(P(k));   // 並びの k からの頂点
         out.push(new CadPolyline([V(i + 7), V(i + 9), V(i + 11), V(i + 13)], true, p));
         const r0: SxfRaster = { figId: '', name: ctx.str(o[i + 16], o[i + 17]), file: o[i + 18] < 0 ? null : ctx.str(o[i + 18], o[i + 19]) };
         if (!Number.isNaN(o[i + 23])) r0.crop = { left: o[i + 23], bottom: o[i + 24], width: o[i + 25], aspect: o[i + 26] };   // 【追加 0.3404】トリミング
@@ -387,7 +387,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const parts: string[] = [];
     const prm: number[] = [];
     let at = 0;
-    const add = (t: string) => { parts.push(t); prm.push(at, t.length); at += t.length; };
+    const add = (t: string) => { parts.push(t); prm.push(at, t.length); at += t.length; };   // 文字を足し、位置と長さを控える
     for (const e of entities) {
       if (!(e instanceof CadText) || hidden.has(e._props.layerName)) continue;
       add(e._props.layerName);

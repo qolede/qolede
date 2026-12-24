@@ -56,10 +56,6 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
 //   curvePoints・joinCurves・append*Vertices と SxfHatchParser.parseHatchEntities・extractBoundaries は tests/unit/ref/sxf-10971/ に凍結し、
 //   tests/unit/wasm-kernels-10971.test.ts で同じ図面になることを確かめる。ここは部品の並びのとおりに点・属性・図形・レイヤ・ブロックを作るだけ
 //   (同じ点・属性・輪の配列を前と同じ所で共有する)。部分図の配置・孤立ブロック・寸法の後始末・図面確認の文は今までどおり
-/**
- * 【追加 0.10972】部品 (rust/kernels の sxf_feat.rs の Ctx::put_ents・finish) が書いた文字・点・輪・属性・図形を物にする (SFC・P21 のフィーチャと AP202 が使う。
- * 0.10971 は sxfFeatDoc の中)。at は図形の後ろの位置
- */
 /** 用紙に固定する記号の属性 (実線・置き場所つき)。【変更 0.10973】0.10972 までは sxf-annot.ts (矢印・点マーカの形は部品の sxf_feat.rs) */
 export function sxfFixedProps(p: EntityProperties, x: number, y: number): EntityProperties {
   const np = EntityProperties.of(p.handle || '', p.layerName, p.color, 'CONTINUOUS', p.lineWeightMm);
@@ -68,18 +64,22 @@ export function sxfFixedProps(p: EntityProperties, x: number, y: number): Entity
   return np;
 }
 /** 部品の結果の並びから物を作る。base を渡すと属性 0 をその物にする (【追加 0.10973】Jw_cad の点の矢印・点マーカー、sxf_mark) */
+/**
+ * 【追加 0.10972】部品 (rust/kernels の sxf_feat.rs の Ctx::put_ents・finish) が書いた文字・点・輪・属性・図形を物にする (SFC・P21 のフィーチャと AP202 が使う。
+ * 0.10971 は sxfFeatDoc の中)。at は図形の後ろの位置
+ */
 export function sxfFeatOut(o: Float64Array, pool: Uint8Array, base?: EntityProperties) {
   // 文字の表 (並びの頭に終わりの位置) と中身 (UTF-16。対になっていないサロゲートもそのまま)
   const u16 = new Uint16Array(pool.buffer, pool.byteOffset, pool.byteLength >> 1);
   let i = 0;
-  const n = () => o[i++];
+  const n = () => o[i++];   // 並びの次の数
   const strs: string[] = [];
   for (let c = n(), a = 0; c > 0; c--) { const e = o[i++]; strs.push(u16String(u16.subarray(a, e))); a = e; }
   const pts: Point2D[] = [];
   for (let c = n(); c > 0; c--) { pts.push(new Point2D(o[i], o[i + 1])); i += 2; }
   const loops: Point2D[][] = [];
   for (let c = n(); c > 0; c--) { const m = n(), l: Point2D[] = []; for (let q = 0; q < m; q++) l.push(pts[o[i++]]); loops.push(l); }
-  const S = (v: number) => strs[v];
+  const S = (v: number) => strs[v];   // 番号の文字
   const props: EntityProperties[] = [];
   for (let c = n(); c > 0; c--) {
     if (o[i] === 0) {
@@ -101,7 +101,7 @@ export function sxfFeatOut(o: Float64Array, pool: Uint8Array, base?: EntityPrope
     }
     if (base && props.length === 1) props[0] = base;
   }
-  const V = (id: number) => new CadPolyline.Vertex(pts[id]);
+  const V = (id: number) => new CadPolyline.Vertex(pts[id]);   // 番号の点の頂点
   const ents: CadEntity[] = [];
   let lastLoops: Point2D[][] = [];
   for (let c = n(); c > 0; c--) {

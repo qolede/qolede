@@ -140,13 +140,13 @@
           audio: (g) => g === 'audio',   // 【追加 0.1841】
           video: (g) => g === 'video'   // 【追加 0.1841】
         };
-        const el = (tag: string, cls?: string, text?: string) => {
+        const el = (tag: string, cls?: string, text?: string) => {   // 要素を作る
           const e = document.createElement(tag);
           if (cls) e.className = cls;
           if (text !== undefined) e.textContent = text;
           return e;
         };
-        const build = (d: HTMLDetailsElement) => {
+        const build = (d: HTMLDetailsElement) => {   // 開いた欄に形式の一覧を入れる (1 度だけ)
           if (d.dataset.qdBuilt) return;
           const pick = PICK[d.dataset.qdCat || ''];
           if (!pick) return;
@@ -181,7 +181,7 @@
           }
           d.appendChild(box);
         };
-        const all = () => Array.from(document.querySelectorAll<HTMLDetailsElement>('#start-screen details.qd-fmt-more[data-qd-cat]'));
+        const all = () => Array.from(document.querySelectorAll<HTMLDetailsElement>('#start-screen details.qd-fmt-more[data-qd-cat]'));   // 起動画面の形式の欄すべて
         for (const d of all()) d.addEventListener('toggle', () => { if (d.open) build(d); });
         window.addEventListener('beforeprint', () => { all().forEach(build); });
       })();

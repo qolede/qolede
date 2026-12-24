@@ -40,16 +40,16 @@ export const AudioView = {
       // 【変更 0.3754】見張りは 1 つの AbortController の signal で付け、abort() 1 回で外す (新しい書き方の 2 回目の K3)。
       // 見出し (loadedmetadata) は 1 度だけ受ける (once)
       const watch = new AbortController();
-      const detach = () => {
+      const detach = () => {   // 見張りを外す
         watch.abort();
         if (AudioView.detach === detach) AudioView.detach = null;
       };
-      const finish = () => {
+      const finish = () => {   // 待ちを終える
         clearTimeout(timer);
         detach();
         resolve();
       };
-      const refuse = () => {
+      const refuse = () => {   // 再生できないときの後始末 (再生の欄を隠して知らせを出す)
         box.style.display = 'none';
         el.removeAttribute('src');
         el.load();
@@ -67,12 +67,12 @@ export const AudioView = {
         // 「再生できません」ではなく、読めないことを出す (0.877 のレビューの R4)。要素のエラーからは理由が分からないので、頭を読んで確かめる
         void goneErrorOf(file).then(gone => { if (gone && gen === AudioView.gen && isLive()) showUnsupported(failText('この音声', gone, '再生'), true); });
       };
-      const GEN = () => AudioView.gen;
+      const GEN = () => AudioView.gen;   // 今の音声の世代
       let waited = false;
       // 【変更 0.952】見出しを読めた後も、次の音声・後片付けまでエラーを見張る (動画の 0.786 と同じ)。0.951 までは見出しが届いた時点で
       // エラーの見張りも外し、中身の壊れた MP3・WAV が途中で黙って止まった
       let refused = false;
-      const onMeta = () => {
+      const onMeta = () => {   // 見出し (長さなど) が読めたとき
         if (gen === AudioView.gen && isLive()) AudioView.info = { duration: el.duration };
         // 【追加 0.825】待ち (WAIT_MS) が先に終わった後に見出しが届いたら、状態欄を描き直す。0.824 までは、遅いドライブの長い録音などで
         // 長さが状態欄に出ず、そのファイルを選び直すまで出なかった
@@ -81,7 +81,7 @@ export const AudioView = {
         clearTimeout(timer);
         resolve();
       };
-      const onError = () => {
+      const onError = () => {   // 読めなかったとき
         if (!refused && gen === AudioView.gen && isLive()) { refused = true; refuse(); }
         finish();
       };

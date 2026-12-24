@@ -70,7 +70,7 @@ function pageSvg(doc: PDoc, from: number, to: number, sc: ReturnType<typeof gant
   });
   // 日付の目盛り (上の段: 年月、下の段: 日 / 週 / 月)
   const gx = TABLE_W + 1;
-  const xOf = (t: number) => gx + (t - sc.t0) / DAY * sc.perDay;
+  const xOf = (t: number) => gx + (t - sc.t0) / DAY * sc.perDay;   // 日時を工程表の横の位置に
   const end = sc.t0 + sc.days * DAY;
   const top = new Date(sc.t0);
   // 【変更 0.8451】上の段の区切りは、40 px 以上空くよう kMon か月ごと (1 か月が狭ければ四半期・半年・年・10 年…)。0.8441 までは期間によらず毎月

@@ -139,7 +139,7 @@ export const SpecCheck = {
   //   大きすぎる PDF (SPEC_PDF_BYTES) と、数の上限 (SPEC_PDF_FILES) を超えた分は開かず、まとめて 1 件の「知らせ」にする。
   //   別の成果品を開いたら (alive が偽) やめる。描画の Worker は表示と共用なので、1 本ずつ開いて閉じる
   async checkPdfs(pdfs: { file: File; path: string }[], per: Map<string, SpecFinding[]>, ids: Map<string, string>, alive: () => boolean) {
-    const add = (p: string, list: SpecFinding[]) => {
+    const add = (p: string, list: SpecFinding[]) => {   // 見つかった指摘を、ファイルのパスごとにまとめる
       if (!list.length) return;
       let a = per.get(p);
       if (!a) per.set(p, a = []);
@@ -230,7 +230,7 @@ export const SpecCheck = {
   async contentChecks(recs: { file: File; path: string }[], alive: () => boolean): Promise<SpecFinding[]> {
     const out: SpecFinding[] = [];
     let n = 0;
-    const tick = async () => { if (++n % 20 === 0) await yieldToMain(); return alive(); };
+    const tick = async () => { if (++n % 20 === 0) await yieldToMain(); return alive(); };   // 20 件ごとに画面へ処理を譲り、まだ続けてよいかを返す
     const pdfs: PdfFact[] = [];
     for (const r of recs.filter(r => /\.PDF$/i.test(r.path)).slice(0, SpecCheck.PDF_MAX)) {
       if (!await tick()) return out;

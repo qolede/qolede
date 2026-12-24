@@ -9,9 +9,9 @@ import type { IfcGeomJob, IfcGeomMsg } from './ifc-geom-run';
 
 self.onmessage = async (e: MessageEvent) => {
   const job = e.data as IfcGeomJob;
-  const post = (m: IfcGeomMsg, t: Transferable[] = []) => (self as unknown as Worker).postMessage(m, t);
+  const post = (m: IfcGeomMsg, t: Transferable[] = []) => (self as unknown as Worker).postMessage(m, t);   // 画面の側へ送る
   let elems: IfcElem[] = [], started = false;
-  const take = () => { const x = elems; elems = []; return x; };
+  const take = () => { const x = elems; elems = []; return x; };   // 溜めた物を取り出して空にする
   try {
     setIfcBooleanReserve(job.reserve);
     const bytes = new Uint8Array(await job.file.arrayBuffer());

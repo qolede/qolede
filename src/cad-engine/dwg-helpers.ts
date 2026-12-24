@@ -259,7 +259,7 @@ export class DwgHelpers {
   }
   /** 【追加 0.11481】cad_ocs を呼んで図形に戻す (op 0 = applyOcs・1 = ocsApply・2 = flipOcs・3 = DXF の flipByCodes【追加 0.11531】)。裏返しは図形を直し、線形で写した円・円弧・折れ線は新しい図形 */
   static ocsRun(e: CadEntity, op: number, p: number[]): CadEntity {
-    const P = (x: number, y: number) => new Point2D(x, y);
+    const P = (x: number, y: number) => new Point2D(x, y);   // 点を作る
     const props = e._props;
     let F: Float64Array;
     if (e instanceof CadArc) F = cadOcs(1, op, p, [e.centerPt.x, e.centerPt.y, e.r, e.sa, e.ea, e.isCw ? 1 : 0]);
@@ -365,7 +365,7 @@ export class DwgHelpers {
   // 【変更 0.11511】枠・名札の位置と大きさは cad_geom.rs (cad_mesh の 2)。F はその答え (imageEntities から渡す)
   static imageOutline(ins: number[], u: number[], v: number[], size: number[], name: string, props: EntityProperties, F?: Float64Array): CadEntity[] {
     F ??= cadMesh(2, [ins[0], ins[1], u[0], u[1], v[0], v[1], size[0], size[1], 0, -1]);
-    const P = (i: number) => new Point2D(F[i], F[i + 1]), V = CadPolyline.Vertex;
+    const P = (i: number) => new Point2D(F[i], F[i + 1]), V = CadPolyline.Vertex;   // 並びの i からの点
     const out: CadEntity[] = [new CadPolyline([new V(P(0), 0), new V(P(2), 0), new V(P(4), 0), new V(P(6), 0)], true, props)];
     const base = name ? String(name).split(/[\\/]/).pop() : '';
     if (base) {
@@ -503,7 +503,7 @@ export class DwgHelpers {
     const R = K.R(), b = K.takeBytes();
     if (R[8] !== 1) return null;
     const out: DwgHeaderVars = { ltScale: R[9], textSize: R[10], lunits: R[11], attMode: R[12], pdMode: R[13] };
-    const has = (i: number) => !Number.isNaN(R[i]);
+    const has = (i: number) => !Number.isNaN(R[i]);   // 値が入っているか
     if (has(14)) out.pdSize = R[14];
     if (R[17] === 1) {
       if (has(15)) out.tdCreate = R[15];
@@ -546,7 +546,7 @@ export class DwgHelpers {
   // 【追加 0.973】MULTILEADER の読み取りの結果を、DXF (0.971) と共通の組み立て (buildMLeader) の形にする。
   // 線ごとの点 (矢印の先から) の後ろに根の接続点を足し、折れ (dogleg) は接続点から向きへ長さだけの線。引出線の種類 0 は線を描かない
   static mleaderSpec(m: DwgMLeader, blockName: string | null) {
-    const P = (a: number[]) => new Point2D(a[0], a[1]);
+    const P = (a: number[]) => new Point2D(a[0], a[1]);   // [x, y] を点に
     const leaders: { pts: Point2D[]; arrow: boolean }[] = [];
     if (m.leaderType !== 0) {
       for (const root of m.roots) {
@@ -565,7 +565,7 @@ export class DwgHelpers {
     }
     const t = m.text;
     const align = t && t.align >= 0 && t.align <= 2 ? t.align : 0;
-    const cc = (c: { raw?: number } | null | undefined) => (c && c.raw !== undefined ? annotRawColor(c.raw) : null);
+    const cc = (c: { raw?: number } | null | undefined) => (c && c.raw !== undefined ? annotRawColor(c.raw) : null);   // 色の指定を番号か RGB の値に (無ければ null)
     return {
       leaders,
       arrowSize: m.arrowSize > 0 ? m.arrowSize : m.styleArrowSize * (m.scale > 0 ? m.scale : 1),

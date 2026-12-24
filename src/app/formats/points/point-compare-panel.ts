@@ -197,7 +197,7 @@ export class ComparePanel {
     if (c.kind === 'points') return this.loadCloud(c.f);
     const f = c.f;
     const my = ++this.gen;
-    const alive = () => my === this.gen;
+    const alive = () => my === this.gen;   // この比べ合わせがまだ続いているか
     this.k = -1;
     this.surfSel.hidden = true;
     this.status.textContent = f.name + ' を読んでいます';
@@ -232,7 +232,7 @@ export class ComparePanel {
     const s = this.surfaces[k];
     if (!s) return;
     const my = ++this.gen;
-    const alive = () => my === this.gen;
+    const alive = () => my === this.gen;   // この比べ合わせがまだ続いているか
     this.k = k;
     const ps = this.host.ps;
     const name = this.title + ' ・ ' + s.name;
@@ -286,7 +286,7 @@ export class ComparePanel {
   // 比べる相手の点群を読む (読み途中に替えたら前のものは捨てる)
   async loadCloud(f: File) {
     const my = ++this.gen;
-    const alive = () => my === this.gen;
+    const alive = () => my === this.gen;   // この比べ合わせがまだ続いているか
     this.k = -1; this.surfSel.hidden = true; this.surfaces = []; this.idx = null;
     if (this.methodSel) this.methodSel.hidden = false;
     this.host.mesh(null);
@@ -365,8 +365,8 @@ export class ComparePanel {
     // 【変更 0.1142】最も近い点との距離では土量を出さない (高さの差でないため)
     const vol = this.ref && this.method === 'c2c' ? null : volumeBetween(ps.pos, ps.n, ps.org, this.cell || 1, shown, d);
     this.vol = vol;
-    const sg = (v: number) => { const r = Math.round(v * 1000) / 1000; return (r > 0 ? '+' : r < 0 ? '−' : '') + fmtPointLen(Math.abs(r), 3); };
-    const pc = (a: number, b: number) => b ? (Math.round(a / b * 1000) / 10).toLocaleString('ja-JP') + ' %' : '—';
+    const sg = (v: number) => { const r = Math.round(v * 1000) / 1000; return (r > 0 ? '+' : r < 0 ? '−' : '') + fmtPointLen(Math.abs(r), 3); };   // 差を符号つきの長さの文字に
+    const pc = (a: number, b: number) => b ? (Math.round(a / b * 1000) / 10).toLocaleString('ja-JP') + ' %' : '—';   // 割合を % の文字に
     const lines = [
       '比べた点 ' + st.n.toLocaleString('ja-JP') + (st.outside ? ' ・ ' + (this.ref ? '相手の無い点 ' : '面の外 ') + st.outside.toLocaleString('ja-JP') : ''),
       st.n ? '平均 ' + sg(st.mean) + U + ' ・ 標準偏差 ' + fmtPointLen(st.sd, 3) + U : '面の上の点がありません',
@@ -375,7 +375,7 @@ export class ComparePanel {
     ];
     if (st.cells?.n) lines.push('升 ' + st.cells.size + ' m の平均: ' + st.cells.n.toLocaleString('ja-JP') + ' 升 ・ 規格値の内 ' + pc(st.cells.within, st.cells.n) + ' ・ ' + sg(st.cells.min) + ' 〜 ' + sg(st.cells.max) + U);
     if (vol?.cells) {
-      const m3 = (v: number) => v.toLocaleString('ja-JP', { maximumFractionDigits: v < 100 ? 2 : 1 }) + ' m³';
+      const m3 = (v: number) => v.toLocaleString('ja-JP', { maximumFractionDigits: v < 100 ? 2 : 1 }) + ' m³';   // 体積を m³ の文字に
       lines.push('土量 (升 ' + vol.cell + ' m、' + vol.area.toLocaleString('ja-JP', { maximumFractionDigits: 1 }) + ' m²): 盛土 ' + m3(vol.fill) + ' ・ 切土 ' + m3(vol.cut) + ' ・ 差し引き ' + (vol.fill - vol.cut >= 0 ? '+' : '−') + m3(Math.abs(vol.fill - vol.cut)));
     }
     for (const l of lines) if (l) { const e = document.createElement('div'); e.textContent = l; this.statsEl.appendChild(e); }
@@ -401,7 +401,7 @@ export class ComparePanel {
     }
     const ink = getComputedStyle(this.el).color || '#ccc';
     c.strokeStyle = ink; c.fillStyle = ink; c.lineWidth = 1; c.font = '10px sans-serif'; c.textBaseline = 'top';
-    const xOf = (v: number) => 4 + (v - st.hist.lo) / (st.hist.hi - st.hist.lo) * (W - 8);
+    const xOf = (v: number) => 4 + (v - st.hist.lo) / (st.hist.hi - st.hist.lo) * (W - 8);   // 値をヒストグラムの横の位置に
     for (const [v, t] of [[-st.tol, '−' + Math.round(st.tol * 1000)], [0, '0'], [st.tol, '+' + Math.round(st.tol * 1000)]] as [number, string][]) {
       const x = Math.round(xOf(v)) + 0.5;
       c.beginPath(); c.moveTo(x, top); c.lineTo(x, bot + 2); c.stroke();

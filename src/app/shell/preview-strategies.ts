@@ -692,7 +692,7 @@ const TiffPane = {
     ImageHold.endHold();
     viewImageEl.style.display = 'none';
     viewImageEl.removeAttribute('src');
-    const fallback = (i: number) => {
+    const fallback = (i: number) => {   // 内蔵の読み取りで TIFF を開く
       if (isPreviewStale(token)) return;
       void TiffPager.load(fileData, i, viewImageEl, token);
     };

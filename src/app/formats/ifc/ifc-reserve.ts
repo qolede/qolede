@@ -66,7 +66,7 @@ export async function retryWithIfcOpenShell(bytes: Uint8Array, ids: number[], co
   let got = 0;
   return await new Promise<IosRetry | null>((resolve, reject) => {
     const timer = setInterval(() => { if (!alive()) { clearInterval(timer); w.terminate(); resolve(null); } }, 200);
-    const end = (f: () => void) => { clearInterval(timer); w.terminate(); f(); };
+    const end = (f: () => void) => { clearInterval(timer); w.terminate(); f(); };   // 見張りと Worker を止めてから f を呼ぶ
     w.onmessage = (e: MessageEvent) => {
       const d = e.data as { kind: string; elem?: IosElem; error?: string };
       if (!alive()) { end(() => resolve(null)); return; }

@@ -396,16 +396,16 @@ export function glDraw(r: any, cache: Cache, compositionScale: number): boolean 
     bg[0] / 255, bg[1] / 255, bg[2] / 255]);
   // 【追加 0.10744】GPU が描く途中で例外を出したら、その描き方をやめて偽を返す (呼んだ側が canvas で描き直す)
   let gpuErr = false;
-  const gpu = (f: () => void) => { try { f(); } catch (e) { gpuErr = true; throw e; } };
+  const gpu = (f: () => void) => { try { f(); } catch (e) { gpuErr = true; throw e; } };   // GPU の処理を呼ぶ (失敗したら GPU の誤りとして印を付けて投げ直す)
   try {
     gpu(() => be.begin(g!.h, W, H, u, vis));
     const cv = be.canvas();
     // 区切りごとに GPU で描いて重ね、描く順を守る図形を描く。ほかの JS の図形は最後にまとめて描く
     const late: { ent: number; layer: number }[] = [];
-    const layerOfEnt = (i: number) => { let s = 0; for (let l = 0; l < sc!.layerCounts.length; l++) { s += sc!.layerCounts[l]; if (i < s) return l; } return sc!.layerCounts.length - 1; };
+    const layerOfEnt = (i: number) => { let s = 0; for (let l = 0; l < sc!.layerCounts.length; l++) { s += sc!.layerCounts[l]; if (i < s) return l; } return sc!.layerCounts.length - 1; };   // 通し番号の図形が、どのレイヤのものか
     const cull = r._cullRect;
     const R = r.constructor;
-    const drawJs = (ei: number, li: number) => {
+    const drawJs = (ei: number, li: number) => {   // GPU で描けない図形 1 つを JS で描く
       const layer = layers[li];
       if (!segVis[li]) return;
       const ent: CadEntity = sc!.ents[ei];
@@ -417,7 +417,7 @@ export function glDraw(r: any, cache: Cache, compositionScale: number): boolean 
       r._layerAlpha = layer.alpha;
       r.renderEntity(ent, layer.color, compositionScale);
     };
-    const flush = (from: number, to: number) => {
+    const flush = (from: number, to: number) => {   // 命令の from 〜 to を GPU で描いて、画面に重ねる
       if (to <= from) return;
       gpu(() => be.draw(g!.h, from, to));
       ctx.save();

@@ -133,8 +133,8 @@ export function packDoc(doc: VDoc, page: VPage): Packed {   // export は試験 
   const sb = new StrBuf();
   const head = new NumBuf(sb), tail = new NumBuf(sb), body = new NumBuf(sb);
   const shapeIx = new Map<VShape, number>(), order: VShape[] = [];
-  const idx = (sh: VShape) => { let i = shapeIx.get(sh); if (i === undefined) { i = order.length; order.push(sh); shapeIx.set(sh, i); } return i; };
-  const idxs = (w: NumBuf, a: VShape[]) => { w.num(a.length); for (const x of a) w.num(idx(x)); };
+  const idx = (sh: VShape) => { let i = shapeIx.get(sh); if (i === undefined) { i = order.length; order.push(sh); shapeIx.set(sh, i); } return i; };   // 図形の番号 (初めてなら並びに足す)
+  const idxs = (w: NumBuf, a: VShape[]) => { w.num(a.length); for (const x of a) w.num(idx(x)); };   // 図形の番号の並びを書く
   const images: Packed['images'] = [];
   let w = head;
   // 色の表は [番号, 色] の組 (forEach は空きを飛ばす)。数は先頭に
@@ -173,7 +173,7 @@ export function packDoc(doc: VDoc, page: VPage): Packed {   // export は試験 
   // ステンシルの使わない図形は詰めない。引く値は変わらない)
   const usedM = new Map<number, Map<number, VShape>>();   // マスター → 引かれた ID と図形
   const firstOf = new Set<number>();                       // 図形 1 つのマスターとして引かれた
-  const baseOf = (sh: VShape, mo: number | null): VShape | null => {
+  const baseOf = (sh: VShape, mo: number | null): VShape | null => {   // 図形が引き継ぐマスターの図形 (無ければ null)
     const mid = sh.master ?? mo;
     if (mid === null) return null;
     const m = doc.masters.get(mid);
@@ -186,7 +186,7 @@ export function packDoc(doc: VDoc, page: VPage): Packed {   // export は試験 
   };
   // 同じ図形を同じ文脈 (祖先のマスター) で、前より浅くないところでもう一度見るときは飛ばす
   const seenV = new Map<VShape, Map<number | null, number>>();
-  const visit = (sh: VShape, mo: number | null, depth: number) => {
+  const visit = (sh: VShape, mo: number | null, depth: number) => {   // 図形と、引き継ぎ元・子をたどって集める
     if (depth > 32) return;
     let ms = seenV.get(sh);
     if (!ms) { ms = new Map(); seenV.set(sh, ms); }
@@ -256,7 +256,7 @@ export function layoutPage(doc: VDoc, page: VPage, opts: LayoutOpts): DrawPage {
   });
   const items: DrawItem[] = [];
   let i = 4;
-  const S = () => { const off = f[i++], len = f[i++]; return off < 0 ? null : str.slice(off, off + len); };
+  const S = () => { const off = f[i++], len = f[i++]; return off < 0 ? null : str.slice(off, off + len); };   // 並びの次の文字 (無ければ null)
   for (let n = f[3]; n > 0; n--) {
     const kind = f[i++];
     if (kind === 1) {

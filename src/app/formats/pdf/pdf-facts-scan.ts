@@ -37,7 +37,7 @@ export function scanPdfFactsBytes(u8: Uint8Array, whole: boolean, check = true):
   });
   if (!r) return null;
   const dv = new DataView(r.buffer, r.byteOffset, r.byteLength);
-  const ch = (b: number) => b ? String.fromCharCode(b) : '';
+  const ch = (b: number) => b ? String.fromCharCode(b) : '';   // 1 バイトを文字に (0 は空)
   const external = ACTIONS.filter((_, i) => r[5] & (1 << i));
   if (r[6] & 1) external.push('JavaScript');   // /JS・名前の木の /JavaScript (/S /JavaScript が無かったとき)
   if (r[6] & 2) external.push('RichMedia');    // /Subtype /RichMedia (/S /RichMedia が無かったとき)

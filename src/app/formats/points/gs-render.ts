@@ -90,7 +90,7 @@ function webgl2Renderer(): GsRenderer | null {
   if (!gl) return null;
   let prog: WebGLProgram;
   try { prog = compileGlProgram(gl, VS, FS); } catch (e) { console.debug('3DGS の WebGL2 のシェーダー', e); return null; }
-  const U = (n: string) => gl.getUniformLocation(prog, n);
+  const U = (n: string) => gl.getUniformLocation(prog, n);   // シェーダーの uniform の場所
   const uTex = U('uTex'), uCol = U('uCol'), uUseCol = U('uUseCol'), uView = U('uView'), uProj = U('uProj'), uViewport = U('uViewport'), uFocal = U('uFocal'), uNear = U('uNear');
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
@@ -260,7 +260,7 @@ async function webgpuRenderer(): Promise<GsRenderer | null> {
   });
   const ub = device.createBuffer({ size: 160, usage: BUF.UNIFORM | BUF.COPY_DST });
   let sb: Gpu | null = null, ob: Gpu | null = null, cb: Gpu | null = null, bind: Gpu | null = null, count = 0, ordered = 0, useCol = false;
-  const mk = (data: ArrayBufferView): Gpu => {
+  const mk = (data: ArrayBufferView): Gpu => {   // データを GPU のバッファーに置く
     const b = device.createBuffer({ size: Math.max(16, (data.byteLength + 3) & ~3), usage: BUF.STORAGE | BUF.COPY_DST });
     device.queue.writeBuffer(b, 0, data.buffer, data.byteOffset, data.byteLength);
     return b;

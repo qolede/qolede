@@ -335,7 +335,7 @@ function drawFixedPage(xml: string, b: Builder, warn: PageWarn, imgs: XpsImageRe
     const f = takeF64(k), r = takeResult(k);
     return [f, u16String(new Uint16Array(r.buffer, r.byteOffset, r.length >> 1))] as const;
   });
-  const text = (i: number) => str.slice(f[i], f[i] + f[i + 1]);
+  const text = (i: number) => str.slice(f[i], f[i] + f[i + 1]);   // i 番目に書いた範囲の文字
   warn.refFigs = f[4];
   if (f[5]) warn.capped = true;
   warn.images += f[6]; warn.glyphsNoText += f[7];
@@ -371,7 +371,7 @@ function drawFixedPage(xml: string, b: Builder, warn: PageWarn, imgs: XpsImageRe
 async function readDwfx(buffer: ArrayBuffer) {
   const ar = new Archive(buffer);
   const names = ar.names();
-  const resolve = (from: string, target: string) => {
+  const resolve = (from: string, target: string) => {   // 部品の中の相対のパスを、書庫の中のパスにする
     if (target.startsWith('/')) return target.slice(1);
     const parts = from.split('/').slice(0, -1);
     for (const seg of target.split('/')) { if (seg === '..') parts.pop(); else if (seg && seg !== '.') parts.push(seg); }

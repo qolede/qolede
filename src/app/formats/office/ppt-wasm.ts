@@ -132,7 +132,7 @@ function outText(m: PptMod): string {   // 部品の出力を文字にする
 }
 /** 日付の欄の形 0〜12 ([MS-PPT] 2.13.? DateTimeMCAtom の format) を日本の書き方で */
 function todayStrings(d: Date): string[] {
-  const p2 = (n: number) => String(n).padStart(2, '0');
+  const p2 = (n: number) => String(n).padStart(2, '0');   // 2 桁にそろえる
   const y = d.getFullYear(), mo = d.getMonth() + 1, da = d.getDate(), h = d.getHours(), mi = d.getMinutes(), se = d.getSeconds();
   const wd = '日月火水木金土'[d.getDay()];
   let era = '';

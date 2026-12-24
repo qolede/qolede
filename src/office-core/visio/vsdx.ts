@@ -46,7 +46,7 @@ interface ReadCtx { z: OfficeZip; rels: Map<string, { target: string }>; count: 
 async function readShapes(root: Element | null, ctx: ReadCtx): Promise<VShape[]> {
   const [r, bytes] = part<{ n: number; s: ShapeRow[] }>(root, 2, ctx.count.n, VISIO_SHAPES);
   ctx.count.n = r.n;
-  const make = async (row: ShapeRow): Promise<VShape> => {
+  const make = async (row: ShapeRow): Promise<VShape> => {   // 部品の行から図形と、その子を作る
     const [id, type, master, masterShape, lineStyle, fillStyle, textStyle, cells, secs, text, kids, fd] = row;
     const s: VShape = {
       id, type, master, masterShape, lineStyle, fillStyle, textStyle, cells: cellsOf(cells), sections: secsOf(secs),

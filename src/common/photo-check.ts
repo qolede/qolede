@@ -145,7 +145,7 @@ export function photoSpecFindings(photos: SpecPhoto[]): SpecFinding[] {
   // picDir は写真の管理ファイルと同じ所の PIC フォルダ。g はそのフォルダごとの組 (無ければ作る)
   const picDir = (p: SpecPhoto) => dirOf(p.xml) + 'PIC/';
   const groups = new Map<string, { noExif: SpecPhoto[]; pix: SpecPhoto[] }>();
-  const g = (p: SpecPhoto) => { const k = picDir(p); let a = groups.get(k); if (!a) groups.set(k, a = { noExif: [], pix: [] }); return a; };
+  const g = (p: SpecPhoto) => { const k = picDir(p); let a = groups.get(k); if (!a) groups.set(k, a = { noExif: [], pix: [] }); return a; };   // 写真のフォルダごとの組 (無ければ作る)
   const badDiv = new Map<string, Map<string, number>>();   // PHOTO.XML → 区分 → 枚数
   for (const p of photos) {
     if (p.construction && p.division && !PHOTO_DIVISIONS.includes(p.division)) {
@@ -174,8 +174,8 @@ export function photoSpecFindings(photos: SpecPhoto[]): SpecFinding[] {
     if (p.exifDate === null) g(p).noExif.push(p);
     if (p.w && p.h) { const px = p.w * p.h; if (px < PIXELS_LOW || px > PIXELS_HIGH) g(p).pix.push(p); }
   }
-  const eg = (list: SpecPhoto[], f: (p: SpecPhoto) => string) => list.slice(0, 3).map(f).join('・') + (list.length > 3 ? ' ほか' : '');
-  const mp = (p: SpecPhoto) => Math.round((p.w || 0) * (p.h || 0) / 10000) + '万画素';
+  const eg = (list: SpecPhoto[], f: (p: SpecPhoto) => string) => list.slice(0, 3).map(f).join('・') + (list.length > 3 ? ' ほか' : '');   // 例を 3 つまで挙げる
+  const mp = (p: SpecPhoto) => Math.round((p.w || 0) * (p.h || 0) / 10000) + '万画素';   // 写真の画素数を「万画素」の文字に
   for (const [dir, a] of groups) {
     if (a.noExif.length) out.push({ path: dir, level: 'info', msg: 'Exif の撮影日時が無い写真が ' + a.noExif.length + ' 枚あります (' + eg(a.noExif, p => baseOf(p.path || p.name)) + ')。撮影年月日を写真と照らし合わせられません' });
     if (a.pix.length) out.push({ path: dir, level: 'warn', msg: '画素数が目安 (100万〜300万画素程度) を外れる写真が ' + a.pix.length + ' 枚あります (' + eg(a.pix, p => baseOf(p.path || p.name) + ' ' + p.w + '×' + p.h + ' = ' + mp(p)) + ')',

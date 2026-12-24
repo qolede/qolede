@@ -78,7 +78,7 @@ ZipReader.onCrcZero = (name: string) => showToast(ZipReader.crcZeroText(name), '
 // ・同じ文言を連発しないよう、直前と同じメッセージは 5 秒間抑制する。
 (function installGlobalErrorHandlers() {
   let lastMsg = '', lastAt = 0;
-  const notify = (kind: string, msg: string) => {
+  const notify = (kind: string, msg: string) => {   // 知らせを出す (同じ文は 5 秒に 1 度)
     const now = Date.now();
     if (msg === lastMsg && now - lastAt < 5000) return;
     lastMsg = msg; lastAt = now;
@@ -341,7 +341,7 @@ folderBtn.addEventListener('click', async () => {
     // ファイルの多いフォルダでは、選ぶ画面が閉じてから change が届くまでに 800ms を超えることがあり、0.938 まではその間に鍵が外れて、
     // ほかの読み込みを始められた。その間にほかの読み込みが始まっていれば、こちらは捨てる
     let settled = false;
-    const release = () => { if (!settled) { settled = true; unlockFolderBtn(); } };
+    const release = () => { if (!settled) { settled = true; unlockFolderBtn(); } };   // 開くボタンを使えるように戻す (1 度だけ)
     input.addEventListener('cancel', release);
     window.addEventListener('focus', function onBack() {
       window.removeEventListener('focus', onBack);
@@ -475,10 +475,10 @@ function openDropped(d: Dropped) {
 (function initFolderDrop() {
   const ss = document.getElementById('start-screen');
   if (!ss) return;
-  const active = () => ss.style.display !== 'none' && !folderPicking;
-  const hasFiles = (e: DragEvent) => !!(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files'));
+  const active = () => ss.style.display !== 'none' && !folderPicking;   // 起動画面が出ていて、フォルダを選んでいる途中でないか
+  const hasFiles = (e: DragEvent) => !!(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files'));   // 引いているものがファイルか
   let depth = 0;
-  const clear = () => { depth = 0; ss.classList.remove('qd-drop'); };
+  const clear = () => { depth = 0; ss.classList.remove('qd-drop'); };   // 引いている印を消す
   ss.addEventListener('dragenter', (e) => {
     if (!active() || !hasFiles(e)) return;
     e.preventDefault();
@@ -621,7 +621,7 @@ const KEY_SCROLL_FIND_DEPTH = 3;      // 送れる箱を探す深さ
 const KEY_SCROLL_FIND_NODES = 64;     // 1 段で見る部品の数
 /** いま表示している、縦に送れる表示領域 (文字・Markdown・Word・表・一覧)。無ければ null */
 function scrollableView(): HTMLElement | null {
-  const canScroll = (c: HTMLElement) => c.scrollHeight > c.clientHeight + 1 && /^(auto|scroll)$/.test(getComputedStyle(c).overflowY);
+  const canScroll = (c: HTMLElement) => c.scrollHeight > c.clientHeight + 1 && /^(auto|scroll)$/.test(getComputedStyle(c).overflowY);   // 縦に巻ける要素か
   for (const id of ['view-text', 'view-md', 'view-office', 'view-folder']) {
     const el = document.getElementById(id);
     if (!el || !el.getClientRects().length) continue;
@@ -1006,7 +1006,7 @@ document.addEventListener('mouseup', () => {
 // 連続発火するので 200ms デバウンスする。
 (function watchGalleryWidth() {
   let t = 0;
-  const kick = () => {
+  const kick = () => {   // 少し待ってから一覧を並べ直す (続けて来たら最後の 1 回)
     clearTimeout(t);
     t = setTimeout(() => Gallery.reflow(), 200);
   };
@@ -1024,7 +1024,7 @@ document.addEventListener('mouseup', () => {
   // 「ツリーか一覧か」と番号の組で覚える (同じファイルでも、ツリーから一覧へ移ったら位置だけ合わせ直す)
   let lastKey: string | null = null;
   const hide = () => { lastKey = null; tooltip.hidden = true; };   // 【変更 0.3755】hidden で出し入れ (K5)
-  const show = (e: MouseEvent, key: string, fileData: FileRec) => {
+  const show = (e: MouseEvent, key: string, fileData: FileRec) => {   // 吹き出しの中身を入れて出す
     if (lastKey !== key) {
       tooltip.innerHTML = safeSanitize(fileData.tooltip + TreeAuth.tipHtml(fileData));   // 【変更 0.219】
       lastKey = key;
@@ -1096,7 +1096,7 @@ document.addEventListener('mouseup', () => {
 // =================================================================================================
 (function initGrabScroll() {
   let g: { el: HTMLElement; x: number; y: number; l: number; t: number } | null = null;
-  const scroller = (from: HTMLElement | null, stop: HTMLElement) => {
+  const scroller = (from: HTMLElement | null, stop: HTMLElement) => {   // その位置から上へたどって、巻ける要素を探す
     for (let el = from; el && el !== stop.parentElement; el = el.parentElement) {
       const cs = getComputedStyle(el);
       if ((el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) && /(auto|scroll)/.test(cs.overflow + cs.overflowX + cs.overflowY)) return el;

@@ -110,7 +110,7 @@ async function inflate(u8: Uint8Array, limit: number) {
   if (typeof DecompressionStream === 'undefined') {
     throw new UserError('この環境では Deflate 圧縮の TIFF を展開できません。');
   }
-  const tryOne = async (fmt: CompressionFormat) => {
+  const tryOne = async (fmt: CompressionFormat) => {   // 1 つの方式で展開してみる
     const ds = new DecompressionStream(fmt);
     const w = ds.writable.getWriter();
     w.write(u8 as Uint8Array<ArrayBuffer>).catch(() => {}); w.close().catch(() => {});
@@ -334,7 +334,7 @@ async function applyMask(buffer: ArrayBuffer, full: TiffPage, img: TiffPage, r: 
  */
 export function pickOverview(pg: TiffPage, fitPx: number, maxOut: number): TiffPage | null {
   if (!pg.ovr?.length) return null;
-  const same = (a: TiffPage) => [262, 277, 258, 339].every(k => String(pg.tags[k] ?? '') === String(a.tags[k] ?? ''));
+  const same = (a: TiffPage) => [262, 277, 258, 339].every(k => String(pg.tags[k] ?? '') === String(a.tags[k] ?? ''));   // 色の持ち方・成分・ビット数が元のページと同じか
   const cands = pg.ovr.filter(o => o.width > 0 && o.height > 0 && o.width < pg.width && o.height < pg.height && same(o));
   let best: TiffPage | null = null;
   if (fitPx > 0) {
@@ -644,8 +644,8 @@ async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number
   const jPerPlane = jPlanar ? Math.ceil(jOffs.length / spp) : jOffs.length;
   const jSub = photometric === 6 && tags[530] && tags[530].length >= 2 ? tags[530] : (photometric === 6 ? [2, 2] : [1, 1]);
   const jChromaSmall = jPlanar && photometric === 6;   // 面順次の YCbCr は Cb・Cr の面が間引いた大きさ
-  const jPlaneW = (p: number) => p > 0 && jChromaSmall ? Math.ceil(width / jSub[0]) : width;
-  const jPlaneH = (p: number) => p > 0 && jChromaSmall ? Math.ceil(height / jSub[1]) : height;
+  const jPlaneW = (p: number) => p > 0 && jChromaSmall ? Math.ceil(width / jSub[0]) : width;   // 成分 p の幅 (色の成分は間引く)
+  const jPlaneH = (p: number) => p > 0 && jChromaSmall ? Math.ceil(height / jSub[1]) : height;   // 成分 p の高さ (色の成分は間引く)
   const jPlanes: Uint8Array[] = [];
   // 【追加 0.977】面の大きさの合計を確保の前に確かめる (SamplesPerPixel 32 の面順次で数 GB を確保しかけた)
   if (jPlanar && width * height * spp > MAX_DECODE_BYTES) throw new UserError('画像データが大きすぎます (' + width + '×' + height + ' × ' + spp + ' 面)。');
@@ -654,7 +654,7 @@ async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number
   const out = new Uint8Array(outW * outH * 4);
   // 展開する単位: bytes (JPEG・WebP のストリーム)、x0・y0 (面の中の位置)、plane
   const jobs: { bytes: Uint8Array; x0: number; y0: number; plane: number }[] = [];
-  const blockOf = (jb: number) => {
+  const blockOf = (jb: number) => {   // jb 番目の区画のバイト (外なら null)
     let jso = jOffs[jb], jsc = (jCnts.length > jb) ? jCnts[jb] : (u8all.length - jso);
     if (!(jso >= 0) || jso >= u8all.length) return null;
     if (jso + jsc > u8all.length) jsc = u8all.length - jso;
@@ -883,7 +883,7 @@ function kernelJpegRgba(jbytes: Uint8Array, photometric: number, maxPixels: numb
   const n = im.width * im.height, nc = im.components, d = im.data;
   const rgba = new Uint8Array(n * 4);
   const sc = im.maxval > 0 && im.maxval !== 255 ? 255 / im.maxval : 1;
-  const v = (i: number) => { const x = sc === 1 ? d[i] : Math.round(d[i] * sc); return x > 255 ? 255 : x; };
+  const v = (i: number) => { const x = sc === 1 ? d[i] : Math.round(d[i] * sc); return x > 255 ? 255 : x; };   // 標本を 0 〜 255 に
   for (let i = 0, o = 0; i < n; i++, o += 4) {
     if (nc === 1) { rgba[o] = rgba[o + 1] = rgba[o + 2] = v(i); }
     else if (nc === 4 && (im.colorSpace === 'cmyk' || photometric === 5)) {
@@ -1034,10 +1034,10 @@ function inkToRgba(S: SampleSet, rgbaOut: Uint8Array, n: number) {
   const inks = Math.min(spp, t1(tags, 334, spp - extraSamples.length) || spp);
   const dr = tags[336] || [];
   const dfull = 2 ** bps - 1;   // DotRange はファイルの値の幅。ここのサンプルは 0〜255 にそろえてあるので、同じ割合にする
-  const dotLo = (k: number) => (dr.length >= 2 * inks ? dr[2 * k] : dr.length >= 2 ? dr[0] : 0) * 255 / dfull;
-  const dotHi = (k: number) => (dr.length >= 2 * inks ? dr[2 * k + 1] : dr.length >= 2 ? dr[1] : dfull) * 255 / dfull;
+  const dotLo = (k: number) => (dr.length >= 2 * inks ? dr[2 * k] : dr.length >= 2 ? dr[0] : 0) * 255 / dfull;   // インク k の 0 % に当たる値 (0 〜 255)
+  const dotHi = (k: number) => (dr.length >= 2 * inks ? dr[2 * k + 1] : dr.length >= 2 ? dr[1] : dfull) * 255 / dfull;   // インク k の 100 % に当たる値 (0 〜 255)
   const dl = [0, 1, 2, 3].map(dotLo), dh = [0, 1, 2, 3].map(dotHi);
-  const ink = (v: number, k: number) => { const t = dh[k] > dl[k] ? (v - dl[k]) / (dh[k] - dl[k]) * 255 : v; return t < 0 ? 0 : t > 255 ? 255 : t; };
+  const ink = (v: number, k: number) => { const t = dh[k] > dl[k] ? (v - dl[k]) / (dh[k] - dl[k]) * 255 : v; return t < 0 ? 0 : t > 255 ? 255 : t; };   // 標本をインクの量に
   const ca = alphaCol(spp, extraSamples, inks);
   // 【変更 0.869】掛け算の式 (R = (255 - C) × (255 - K) / 255。libtiff の RGBA の読み取りと同じ) にした。0.868 までの足し算の式
   // (R = 255 - min(255, C + K)) は、K の多い所がすぐ真っ黒になり、PDFium の経路 (Acrobat に近い換算) と色が大きく違った。
@@ -1248,7 +1248,7 @@ function ojpegHeader(u8: Uint8Array, tags: TiffTags, photometric: number, spp: n
       dqt.set(u8.subarray(qo, qo + 64), 5);
       parts.push(dqt);
     }
-    const huff = (offs: number[], cls: number) => {
+    const huff = (offs: number[], cls: number) => {   // ハフマン表を JPEG の部分として書き出す
       for (let h = 0; h < offs.length && h < 4; h++) {
         const ho = offs[h];
         if (ho + 16 > u8.length) throw new FormatError('旧方式の JPEG のハフマン表がファイルの外を指しています。');
@@ -1315,8 +1315,8 @@ function ojpegHeader(u8: Uint8Array, tags: TiffTags, photometric: number, spp: n
   if (sof && sof.length >= 10) {
     for (let g = 0; g < sof[9] && 12 + g * 3 < sof.length; g++) { hMax = Math.max(hMax, sof[11 + g * 3] >> 4); vMax = Math.max(vMax, sof[11 + g * 3] & 15); }
   } else if (photometric === 6) { hMax = sub[0]; vMax = sub[1]; }
-  const mcusPerStrip = (w: number, rows: number) => rows % (8 * vMax) === 0 ? Math.ceil(w / (8 * hMax)) * (rows / (8 * vMax)) : 0;
-  const setRestart = (n: number) => { parts.push(new Uint8Array([0xFF, 0xDD, 0x00, 0x04, (n >> 8) & 255, n & 255])); };
+  const mcusPerStrip = (w: number, rows: number) => rows % (8 * vMax) === 0 ? Math.ceil(w / (8 * hMax)) * (rows / (8 * vMax)) : 0;   // 帯 1 つの MCU の数 (割り切れなければ 0)
+  const setRestart = (n: number) => { parts.push(new Uint8Array([0xFF, 0xDD, 0x00, 0x04, (n >> 8) & 255, n & 255])); };   // 区切り (DRI) の間隔を書く
   return { whole: null as Uint8Array | null, build: build, restart: restart, mcusPerStrip: mcusPerStrip, setRestart: setRestart };
 }
 

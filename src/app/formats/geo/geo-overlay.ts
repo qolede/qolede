@@ -326,7 +326,7 @@ export const GeoOverlay = {
   async collect(subject: FileRec): Promise<GeoItem[]> {
     const dir = dirOf(subject);
     const out: GeoItem[] = [];
-    const mk = (rec: FileRec, kind: GeoItem['kind'], world: FileRec | null): GeoItem =>
+    const mk = (rec: FileRec, kind: GeoItem['kind'], world: FileRec | null): GeoItem =>   // 重ねる物 1 件の記録を作る
       ({ rec, kind, world, prj: ShpView.findSibling(rec, 'prj'), tiff: null, on: false, layer: null, bounds: null, state: '', warn: false, url: null, crs: null });
     let scanned = 0;
     for (const r of AppState.files) {
@@ -733,7 +733,7 @@ export const GeoOverlay = {
     const base = meta ? shpBaseType(meta.shapeType) : 3;
     const byRec = new Map<number, { pts: [number, number][]; lines: [number, number][][]; rings: [number, number][][] }>();
     let outside = 0;
-    const conv = (x: number, y: number): [number, number] | null => { const p = toLatLng(crs, zone, x, y); if (!p) { outside++; return null; } return [p[1], p[0]]; };
+    const conv = (x: number, y: number): [number, number] | null => { const p = toLatLng(crs, zone, x, y); if (!p) { outside++; return null; } return [p[1], p[0]]; };   // 地物の座標を経緯度に直す (直せない点は数えておく)
     for (const e of doc.entities()) {
       const k = Number(e.properties().handle);
       let g = byRec.get(k);
@@ -806,12 +806,12 @@ export const GeoOverlay = {
     const ll = m.points.map(p => { const q = toLatLng(crs, zone, p.y, p.x); if (!q) outside++; return q; });
     const color = COLORS[GeoOverlay.items.indexOf(i) % COLORS.length];
     const group = L.featureGroup();
-    const pop = (ev: L.LeafletMouseEvent, rows: [string, string][]) => {
+    const pop = (ev: L.LeafletMouseEvent, rows: [string, string][]) => {   // 押した所に属性の表を出す
       const { t } = popTable(rows);   // 【変更 0.1931】RF2
       L.popup({ maxWidth: 360, maxHeight: 320 }).setLatLng(ev.latlng).setContent(t).openOn(map);
     };
-    const f3 = (v: number) => v.toLocaleString('ja-JP', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
-    const pts = (refs: number[]) => refs.map(k => ll[k]).filter((q): q is [number, number] => !!q).map(q => L.latLng(q[0], q[1]));
+    const f3 = (v: number) => v.toLocaleString('ja-JP', { minimumFractionDigits: 3, maximumFractionDigits: 3 });   // 小数 3 桁の文字にする
+    const pts = (refs: number[]) => refs.map(k => ll[k]).filter((q): q is [number, number] => !!q).map(q => L.latLng(q[0], q[1]));   // 点の番号の並びを、地図の点の並びに
     m.parcels.forEach(pc => {
       const vs = pts(pc.refs);
       if (vs.length < 3) return;

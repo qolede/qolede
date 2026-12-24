@@ -312,7 +312,7 @@ export function sxfCut(text: string, mode: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7, h: Sxf
       if (tag === 2) { h.complex?.(id, o[i + 4], o[i + 5]); i += 6; continue; }
       if (tag === 5) {
         let j = i + 4;
-        const f64 = () => { w[0] = o[j]; w[1] = o[j + 1]; j += 2; return f[0]; };
+        const f64 = () => { w[0] = o[j]; w[1] = o[j + 1]; j += 2; return f[0]; };   // 2 つの 32 ビットから実数を 1 つ取り出す
         const types: string[] = [];
         for (let q = o[j++]; q > 0; q--) types.push(names[o[j++]]);
         const calloutRefs: number[] = [];

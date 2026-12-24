@@ -53,8 +53,8 @@ export const ImageHold = {
     if (!el.getAttribute('src')) return Promise.resolve(true);
     if (el.complete) return Promise.resolve(el.naturalWidth > 0);
     return new Promise(r => {
-      const done = (ok: boolean) => { el.removeEventListener('load', onLoad); el.removeEventListener('error', onErr); r(ok); };
-      const onLoad = () => done(true), onErr = () => done(false);
+      const done = (ok: boolean) => { el.removeEventListener('load', onLoad); el.removeEventListener('error', onErr); r(ok); };   // 見張りを外して結果を返す
+      const onLoad = () => done(true), onErr = () => done(false);   // 読めたとき・読めなかったとき
       el.addEventListener('load', onLoad);
       el.addEventListener('error', onErr);
     });

@@ -26,7 +26,7 @@ interface Read { land?: 1; skim?: string; broken?: 1; root?: string; used?: bool
 /** 1 回目のなめの会。names は成果品の全ファイルの名前 (f.name)、skimChars は XML_META_SKIM_CHARS */
 export function metaScan(names: string[], skimChars: number) {
   const k = openKernels();
-  const call = <T>(f: (put: (b: Uint8Array) => Placed) => T): T => {
+  const call = <T>(f: (put: (b: Uint8Array) => Placed) => T): T => {   // バイト列を部品のメモリーに置いて f を呼び、終わったら置いた所を返す
     const placed: Placed[] = [];
     try {
       return f(b => { const ptr = k.alloc8(b.length) >>> 0; new Uint8Array(k.memory.buffer, ptr, b.length).set(b); const p = { ptr, len: b.length }; placed.push(p); return p; });
@@ -35,7 +35,7 @@ export function metaScan(names: string[], skimChars: number) {
   const id = call(put => { const b = put(packU16(names)); return k.scan_begin(b.ptr, b.len / 2, skimChars); });
   // 【追加 0.11091】分類の定義 (GROUP_SPECS) を部品に渡す (記録から分類を引く所が部品に移ったため。表は file-kinds.ts の 1 か所のまま)
   call(put => { const b = put(packU16(Object.entries(GROUP_SPECS).map(([key, sp]) => key + '\u0002' + sp.folders.join('\u0001') + '\u0002' + sp.levels.map(l => l.tags.join('\u0001')).join('\u0003')))); return k.scan_specs(id, b.ptr, b.len / 2); });
-  const clean = () => { if (k.scan_clean(id) < 0) throw new Error('scan_clean'); return new TextDecoder('utf-16le', { ignoreBOM: true }).decode(takeResult(k)); };
+  const clean = () => { if (k.scan_clean(id) < 0) throw new Error('scan_clean'); return new TextDecoder('utf-16le', { ignoreBOM: true }).decode(takeResult(k)); };   // 部品がそろえた文字を取り出す
   return {
     /** XML 1 つ。xmlRoot を付け、後の走査で使うものには scanIdx・xmlProfile を付ける。読めなければ投げる */
     xml(f: MetaXmlFile, text: string): void {

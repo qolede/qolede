@@ -34,7 +34,7 @@ export function expandWidePolyline(vs: WideVertex[], closed: boolean, props: Ent
   if (kk.memory.buffer.byteLength > 32 << 20) K = null;
   if (F[0] !== 1) return null;
   const out: CadEntity[] = [];
-  const P = (i: number) => new Point2D(F[i], F[i + 1]);
+  const P = (i: number) => new Point2D(F[i], F[i + 1]);   // 並びの i からの点
   for (let i = 1; i < F.length;) {
     if (F[i] === 0) { out.push(new CadPolyline([new CadPolyline.Vertex(P(i + 1)), new CadPolyline.Vertex(P(i + 3))], false, props)); i += 5; }
     else { out.push(new CadSolid(P(i + 1), P(i + 3), P(i + 5), P(i + 7), props)); i += 9; }   // CadSolid は p1,p2,p4,p3 の順に描く (SOLID の頂点順)

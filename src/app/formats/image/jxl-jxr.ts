@@ -72,7 +72,7 @@ async function jxlCodestreamHead(file: Blob): Promise<{ cs: Uint8Array; containe
   const state = new Float64Array(12);
   const parts: Uint8Array[] = [];
   let got = new Uint8Array(0), first = got;
-  const read = async (v: Float64Array) => new Uint8Array(await file.slice(v[0], v[1]).arrayBuffer());
+  const read = async (v: Float64Array) => new Uint8Array(await file.slice(v[0], v[1]).arrayBuffer());   // ファイルの一部を読む (先頭と終わりの位置)
   for (;;) {
     const r = withKernels((k, put) => {
       const s = put(new Uint8Array(state.buffer)), d = put(got);
@@ -267,7 +267,7 @@ export const JxlWorkerRun = {
     const w = JxlWorkerRun.worker;
     const buf = u8.byteOffset === 0 && u8.byteLength === u8.buffer.byteLength ? u8.buffer : u8.slice().buffer;
     return new Promise<JxImage>((resolve, reject) => {
-      const fail = (msg: string) => { JxlWorkerRun.drop(); reject(new FormatError(msg)); };
+      const fail = (msg: string) => { JxlWorkerRun.drop(); reject(new FormatError(msg)); };   // Worker を捨てて、読めなかったことを返す
       w.onmessage = (e: MessageEvent) => {
         w.onmessage = null; w.onerror = null; w.onmessageerror = null;
         const d = e.data as { ok: boolean; kind?: string; message?: string; width: number; height: number; rgba: Uint8ClampedArray; alpha: boolean; gray: boolean };

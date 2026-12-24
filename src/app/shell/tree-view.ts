@@ -79,7 +79,7 @@ const TreeView_ = {
     TreeView.canvasEl = document.getElementById('tree-canvas');
     TreeView.nodes = [];
     TreeView.idIndex = new Map();
-    const walk = (list: TreeDataNode[], depth: number, parentIdx: number) => {
+    const walk = (list: TreeDataNode[], depth: number, parentIdx: number) => {   // 木をたどって、深さと親の番号つきの 1 列にする
       for (const n of list) {
         const idx = TreeView.nodes.length;
         const kids = n.children || [];

@@ -77,7 +77,7 @@ export class CadStyleFilter {
         e.count++;
       }
     }
-    const rank = (k: string) => { const m = /^(?:aci|pen):(\d+)$/.exec(k); return m ? Number(m[1]) : k === 'lt:' ? -1 : Infinity; };
+    const rank = (k: string) => { const m = /^(?:aci|pen):(\d+)$/.exec(k); return m ? Number(m[1]) : k === 'lt:' ? -1 : Infinity; };   // 並べる順。色・ペンは番号の順、線種の指定なしは先頭、ほかは後ろ
     return Array.from(map.values()).sort((a, b) => (rank(a.key) === rank(b.key) ? 0 : rank(a.key) - rank(b.key)) || BY_NAME.compare(a.name, b.name));   // 【変更 0.4541】localeCompare をやめた (同じ並び)
   }
   setVisible(kind: StyleKind, key: string, on: boolean) { if (on) this.hidden[kind].delete(key); else this.hidden[kind].add(key); }   // 1 つを出す・隠す

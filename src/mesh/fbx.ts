@@ -40,7 +40,7 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
   onProgress?.('parsed', 0.3);
   const textures: MeshTexture[] = [];
   const buckets = new Map<string, number>();
-  const view = (gi: number, kind: number) => {
+  const view = (gi: number, kind: number) => {   // 部品の中の頂点などの並びを写して取り出す
     const p = k.fbx_acc_ptr(gi, kind) >>> 0, n = k.fbx_acc_len(gi, kind) >>> 0;
     return kind === 2 ? new Uint32Array(k.memory.buffer, p, n).slice() : new Float64Array(k.memory.buffer, p, n).slice();
   };

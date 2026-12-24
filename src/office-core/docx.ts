@@ -361,7 +361,7 @@ export class DocxDoc {
     if (!doc) throw new OfficeError('文書の本体 (document.xml) が見つかりませんでした。');
     this.doc = doc;
     this.rels = await readRels(z, this.part);
-    const rel = (t: string) => relOfType(this.rels, t);
+    const rel = (t: string) => relOfType(this.rels, t);   // 関係の種類から部品を引く
     const thr = rel('theme');
     this.theme = parseTheme(thr ? await z.text(thr.target) : null, thr?.target);   // 【変更 0.9914】テーマの読みは部品 (ooxml.rs)
     // 【変更 0.10783】スタイルと番号の定義の読みは rust/kernels/src/docx.rs の docx_defs (numbering.xml は DOM にしない)
@@ -382,7 +382,7 @@ export class DocxDoc {
     }
     // 【追加 0.3485】数式の既定 (m:mathPr。積分は intLim、ほかの大型演算子は naryLim。無ければ積分は右肩、ほかは上下 (ECMA-376 22.1.2.48・70)
     const mp = sd ? ooxmlAll(sd, 'mathPr')[0] : null;
-    const lim = (n: string, d: string) => ooxmlAttr(ooxmlChild(mp, n), 'val') || d;
+    const lim = (n: string, d: string) => ooxmlAttr(ooxmlChild(mp, n), 'val') || d;   // 数式の既定の値 (無ければ決まった値)
     this.mathLim = { int: lim('intLim', 'subSup'), nary: lim('naryLim', 'undOvr') };
     this.notes = { fn: new Map(), en: new Map(), fnRels: null, enRels: null };
     for (const [k, type] of [['fn', 'footnotes'], ['en', 'endnotes']] as ['fn' | 'en', string][]) {
@@ -524,7 +524,7 @@ export class DocxDoc {
     if (!cs) { cs = new Array<number | null>(9).fill(null); this.counters.set(absId, cs); }
     const key = numId + ':' + ilvl;
     if (L.ov && L.ov.start !== null && !this.numStarted.has(key)) { cs[ilvl] = null; this.numStarted.add(key); }
-    const startOf = (k: number) => {
+    const startOf = (k: number) => {   // 段 k の始まりの番号
       const o = L.n.ov.get(k);
       if (o && o.start !== null) return o.start;
       const l = o?.lvl || a.lvls.get(k);

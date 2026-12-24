@@ -120,7 +120,7 @@ const geoMap = () => GeoOverlay.isOpen ? GeoOverlay.map : null;
 // 【追加 0.2221】表示の欄ごと回す表示 (base/view-turn) の、今出ている欄。回さない表示 (3D・地図・一覧・音声・未対応) では null。
 // 写真・図面・PDF (PDFium) は描き手が回すので、ここには入れない
 function turnTarget(): HTMLElement | null {
-  const shown = (id: string) => {
+  const shown = (id: string) => {   // 画面に出ている要素なら返す
     const e = document.getElementById(id);
     return e && e.style.display !== 'none' && e.getClientRects().length ? e : null;
   };

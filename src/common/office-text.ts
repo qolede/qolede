@@ -17,7 +17,7 @@ export async function officeParts(blob: Blob, max: number): Promise<{ read: Offi
   const list = await ZipReader.listEntriesOfBlob(blob);
   const byName = new Map<string, (typeof list)[number]>();
   for (const e of list) { const n = e.name.replace(/^\//, ''); if (!byName.has(n)) byName.set(n, e); }   // 同じ名前が 2 つあれば先のもの (0.1870 までと同じ)
-  const read: OfficePartText = async name => {
+  const read: OfficePartText = async name => {   // 書庫の中の部品を文字で読む (暗号化したもの・大きすぎるものは null)
     const e = byName.get(name);
     if (!e || e.encrypted || e.uSize > max) return null;
     return new TextDecoder('utf-8').decode(await ZipReader.extractOfBlob(blob, e, 0, max));
@@ -83,7 +83,7 @@ export async function xlsxBook(read: OfficePartText, fmt?: XlsxNumberText | null
   const wb = await read(main), relsXml = await read(relsPathOf(main));
   if (!wb || !relsXml) return null;
   const rels = await partRels(read, main);
-  const partOf = (type: string, def: string) => rels.find(r => r.type === type)?.target ?? def;
+  const partOf = (type: string, def: string) => rels.find(r => r.type === type)?.target ?? def;   // 関係の種類から部品の場所を引く (無ければ決まった場所)
   const shared = xlsxSharedStrings((await read(partOf('sharedStrings', 'xl/sharedStrings.xml'))) || '');
   let cellFmt: ((v: number, s: number) => string | null) | null = null;
   if (fmt) {
