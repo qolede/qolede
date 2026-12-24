@@ -115,7 +115,7 @@ export function ooxmlChildren(el: XmlNode, name?: string) {
   }
   return out;
 }
-export function ooxmlChild(el: XmlNode, name: string): Element | null {
+export function ooxmlChild(el: XmlNode, name: string): Element | null {   // 子要素のうち名前 name の最初のもの (無ければ null)
   if (!el) return null;
   for (let c = el.firstElementChild; c; c = c.nextElementSibling) if (c.localName === name) return c;
   return null;
@@ -149,11 +149,11 @@ export function elTree(el: Element | null | undefined, out: string[] = []): stri
   out.push('\u0003');
   return out;
 }
-export function ooxmlPath(el: XmlNode, ...names: string[]): Element | null {
+export function ooxmlPath(el: XmlNode, ...names: string[]): Element | null {   // 名前を順にたどって子孫の要素を返す (途中で無ければ null)
   for (const n of names) { el = ooxmlChild(el, n); if (!el) return null; }
   return el as Element;
 }
-export function ooxmlAll(el: XmlNode, name: string): Element[] {
+export function ooxmlAll(el: XmlNode, name: string): Element[] {   // 名前 name の子孫の要素をすべて返す (名前空間は問わない)
   return el ? Array.from(el.getElementsByTagNameNS('*', name)) : [];
 }
 // 【変更 0.3821】属性の無い要素は attributes を作らずに返し、数と要素を 1 回ずつ読む (56 回目のレビュー、速さ)。返す値は今までと同じ
@@ -176,7 +176,7 @@ export function ooxmlRelId(el: Element | null | undefined, name = 'id'): string 
 }
 // 【変更 0.357】既定の値 d を数で渡せば数を返す (渡さなければ、読めないときは null)
 export function ooxmlNum(v: string | number | null | undefined, d: number): number;
-export function ooxmlNum<D extends number | null | undefined = null>(v: string | number | null | undefined, d?: D): number | D;
+export function ooxmlNum<D extends number | null | undefined = null>(v: string | number | null | undefined, d?: D): number | D;   // 文字列を数にする (空や数でないものは d)
 export function ooxmlNum(v: string | number | null | undefined, d: number | null = null): number | null {
   if (v === null || v === undefined || v === '') return d;
   const n = Number(v);
@@ -185,19 +185,19 @@ export function ooxmlNum(v: string | number | null | undefined, d: number | null
 // <w:b/> <w:b w:val="0"/> のような有無の指定
 // 【変更 0.357】要素が無ければ undefined (指定なし)
 export function onOff(el: Element): boolean;
-export function onOff(el: Element | null | undefined): boolean | undefined;
+export function onOff(el: Element | null | undefined): boolean | undefined;   // オン・オフの要素 (w:b など) を真偽にする (要素が無ければ undefined、val が 0・false・off・none なら偽)
 export function onOff(el: Element | null | undefined): boolean | undefined {
   if (!el) return undefined;
   const v = ooxmlAttr(el, 'val');
   return !(v === '0' || v === 'false' || v === 'off' || v === 'none');
 }
-export function ooxmlText(el: Element | null | undefined) { return el ? el.textContent : ''; }
+export function ooxmlText(el: Element | null | undefined) { return el ? el.textContent : ''; }   // 要素の本文 (無ければ空)
 
 // 【変更 0.3481】_x000D_ のような逃がし表記を戻す unescapeX は common/ooxml-escape へ移した (本文で探す・比べ合わせと共通)
 
 // 【変更 0.1674】htmlEl (要素を作り、class と文字を入れる) は common/html に移した (画面の側にも同じ小道具の写しが 15 あった)
 const SVG_NS = 'http://www.w3.org/2000/svg';
-export function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs?: Record<string, string | number | null | undefined>): SVGElementTagNameMap[K] {
+export function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs?: Record<string, string | number | null | undefined>): SVGElementTagNameMap[K] {   // SVG の要素を作り、値のある属性だけ付ける
   const e = document.createElementNS(SVG_NS, tag);
   if (attrs) for (const k in attrs) if (attrs[k] !== null && attrs[k] !== undefined) e.setAttribute(k, attrs[k] as string);   // 数は setAttribute が文字にする
   return e;
@@ -216,7 +216,7 @@ const FONT_ALIAS: Record<string, string> = {
   'HG明朝E': 'HGMinchoE', 'HGｺﾞｼｯｸE': 'HGGothicE', 'HGP創英角ｺﾞｼｯｸUB': 'HGPSoeiKakugothicUB',
   'HG創英角ｺﾞｼｯｸUB': 'HGSoeiKakugothicUB', 'HG正楷書体-PRO': 'HGSeikaishotaiPRO'
 };
-export function cleanFont(n: unknown) {
+export function cleanFont(n: unknown) {   // フォント名から危ない文字を除いて 64 文字までにする (空なら null)
   if (!n) return null;
   const s = String(n).replace(/["'\\;{}<>()]/g, '').trim().slice(0, 64);
   return s || null;
@@ -270,7 +270,7 @@ export async function openZip(buffer: ArrayBuffer): Promise<OfficeZip> {
   };
   return z;
 }
-function normPart(n: string) {
+function normPart(n: string) {   // 部品の名前を / 区切り・先頭の / なし・小文字にそろえる
   return String(n).replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
 }
 // 【変更 0.9914】部品の関係 (rels) の読み (Target を元の部品の場所から見た書庫の中の名前にする所も) は rust/kernels/src/ooxml.rs の ooxml_rels
@@ -297,7 +297,7 @@ export async function readRels(z: OfficeZip, part: string) {
   const t = await z.text(name);
   return t === null ? new Map<string, OfficeRel>() : relsFromText(t, part, name);
 }
-export function relOfType(rels: Map<string, OfficeRel>, type: string) {
+export function relOfType(rels: Map<string, OfficeRel>, type: string) {   // 関係の表から種類 type の最初のものを返す (無ければ null)
   for (const r of rels.values()) if (r.type === type) return r;
   return null;
 }
@@ -416,11 +416,11 @@ export function hex6(s: string | null | undefined) {
   if (/^[0-9A-Fa-f]{8}$/.test(s)) return '#' + s.slice(2).toUpperCase();   // Excel の ARGB
   return null;
 }
-function rgbOf(hex: string) {
+function rgbOf(hex: string) {   // #RRGGBB を [R, G, B] にする
   const n = parseInt(hex.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
-export function toHex(r: number, g: number, b: number) {
+export function toHex(r: number, g: number, b: number) {   // R・G・B (0〜255) を #RRGGBB (大文字) にする
   const c = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
   return ('#' + c(r) + c(g) + c(b)).toUpperCase();
 }

@@ -26,7 +26,7 @@ export interface MeshResult { kind: '3d'; geometry: RvtGeometry; info: Info }
 
 /** 【追加 0.5531】3 つの座標が単精度 (Float32Array) に無限大にならずに入るか (|v| ≦ 3.4028234663852886e38。丸めで最大値になる少し上も入るが、ここでは厳しめに見る) */
 const F32_MAX = 3.4028234663852886e38;
-function f32Fits(p: ArrayLike<number>): boolean { return Math.abs(p[0]) <= F32_MAX && Math.abs(p[1]) <= F32_MAX && Math.abs(p[2]) <= F32_MAX; }
+function f32Fits(p: ArrayLike<number>): boolean { return Math.abs(p[0]) <= F32_MAX && Math.abs(p[1]) <= F32_MAX && Math.abs(p[2]) <= F32_MAX; }   // 3 つの値がすべて f32 で表せる大きさ以内か
 
 // ------------------------------------------------------------------ 伸ばせる型付き配列
 export class GrowF32 {
@@ -69,8 +69,8 @@ class GrowU32 {
 
 // ------------------------------------------------------------------ 4×4 の行列 (列優先、glTF と同じ)
 export type Mat4 = Float64Array;
-export function identity(): Mat4 { const m = new Float64Array(16); m[0] = m[5] = m[10] = m[15] = 1; return m; }
-export function mat4Mul(a: Mat4, b: Mat4): Mat4 {
+export function identity(): Mat4 { const m = new Float64Array(16); m[0] = m[5] = m[10] = m[15] = 1; return m; }   // 4×4 の単位行列
+export function mat4Mul(a: Mat4, b: Mat4): Mat4 {   // 4×4 行列の積 a × b
   const r = new Float64Array(16);
   for (let c = 0; c < 4; c++) for (let rr = 0; rr < 4; rr++) {
     let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + rr] * b[c * 4 + k];
@@ -78,9 +78,9 @@ export function mat4Mul(a: Mat4, b: Mat4): Mat4 {
   }
   return r;
 }
-export function translation(x: number, y: number, z: number): Mat4 { const m = identity(); m[12] = x; m[13] = y; m[14] = z; return m; }
-export function scaling(x: number, y: number, z: number): Mat4 { const m = identity(); m[0] = x; m[5] = y; m[10] = z; return m; }
-export function fromQuat(x: number, y: number, z: number, w: number): Mat4 {
+export function translation(x: number, y: number, z: number): Mat4 { const m = identity(); m[12] = x; m[13] = y; m[14] = z; return m; }   // 平行移動の行列
+export function scaling(x: number, y: number, z: number): Mat4 { const m = identity(); m[0] = x; m[5] = y; m[10] = z; return m; }   // 拡大縮小の行列
+export function fromQuat(x: number, y: number, z: number, w: number): Mat4 {   // 四元数 (x, y, z, w) から回転の行列を作る
   const m = identity();
   m[0] = 1 - 2 * (y * y + z * z); m[1] = 2 * (x * y + z * w); m[2] = 2 * (x * z - y * w);
   m[4] = 2 * (x * y - z * w); m[5] = 1 - 2 * (x * x + z * z); m[6] = 2 * (y * z + x * w);
@@ -89,8 +89,8 @@ export function fromQuat(x: number, y: number, z: number, w: number): Mat4 {
 }
 // x・y・z の軸の回りに deg 度回す行列
 export function rotX(deg: number): Mat4 { const r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r); const m = identity(); m[5] = c; m[6] = s; m[9] = -s; m[10] = c; return m; }
-export function rotY(deg: number): Mat4 { const r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r); const m = identity(); m[0] = c; m[2] = -s; m[8] = s; m[10] = c; return m; }
-export function rotZ(deg: number): Mat4 { const r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r); const m = identity(); m[0] = c; m[1] = s; m[4] = -s; m[5] = c; return m; }
+export function rotY(deg: number): Mat4 { const r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r); const m = identity(); m[0] = c; m[2] = -s; m[8] = s; m[10] = c; return m; }   // Y 軸まわりに deg 度回す行列
+export function rotZ(deg: number): Mat4 { const r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r); const m = identity(); m[0] = c; m[1] = s; m[4] = -s; m[5] = c; return m; }   // Z 軸まわりに deg 度回す行列
 // 4×4 行列の逆行列 (余因子展開。行列式が 0 なら単位行列)
 export function invert(m: Mat4): Mat4 {
   const inv = new Float64Array(16);
@@ -116,7 +116,7 @@ export function invert(m: Mat4): Mat4 {
   for (let i = 0; i < 16; i++) inv[i] *= det;
   return inv;
 }
-function det3(m: Mat4): number {
+function det3(m: Mat4): number {   // 行列の左上 3×3 の行列式
   return m[0] * (m[5] * m[10] - m[9] * m[6]) - m[4] * (m[1] * m[10] - m[9] * m[2]) + m[8] * (m[1] * m[6] - m[5] * m[2]);
 }
 /** Y が上 (glTF・OBJ・FBX の既定) から Z が上へ: (x, y, z) → (x, -z, y) */
@@ -144,7 +144,7 @@ export function latin1(bytes: Uint8Array, start = 0, end = bytes.length): string
   for (let i = start; i < end; i += 8192) s += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, Math.min(end, i + 8192))));
   return s;
 }
-export function utf8(bytes: Uint8Array): string { return new TextDecoder('utf-8', { fatal: false }).decode(bytes); }
+export function utf8(bytes: Uint8Array): string { return new TextDecoder('utf-8', { fatal: false }).decode(bytes); }   // バイト列を UTF-8 の文字列にする (不正なバイトは置き換える)
 /** 文字を読む: UTF-8 として正しければ UTF-8、そうでなければ推し量った文字コード (Shift_JIS・EUC-JP など) */
 // 【変更 0.2501】UTF-8 でなければ common/text-encoding の推し量り (Shift_JIS・EUC-JP ほか) で読む。0.2500 までは Latin-1 で読み、
 // OBJ・STL の Shift_JIS のグループ・材料・solid の名前が化けた (「擁壁」→「•Ç」。同じ OBJ の .mtl は Shift_JIS で読んでいた。E3)
@@ -499,5 +499,5 @@ export function guessUnits(ext: BBox3 | null, hint?: 'mm' | 'm' | 'cm' | 'in' | 
   if (size > mmAbove) return { scale: 0.001, unit: 'mm', why: `一番長い辺が ${fmt(size)} なので mm とみなしました` };
   return { scale: 1, unit: 'm', why: `一番長い辺が ${fmt(size)} なので m とみなしました` };
 }
-function fmt(v: number): string { return v >= 100 ? v.toFixed(0) : v.toPrecision(3); }
+function fmt(v: number): string { return v >= 100 ? v.toFixed(0) : v.toPrecision(3); }   // 数を表示用に整える (100 以上は整数、未満は有効数字 3 桁)
 

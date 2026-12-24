@@ -963,7 +963,7 @@ const pool: KernelsExports[] = [];
 let filling: Promise<void> | null = null;
 /** 置き場の様子 (試験・煙試験が見る)。taken = 渡した数、low = 置き場の残りのいちばん少なかった数、dry = 空のときに求められた数 */
 const poolStats = { taken: 0, low: POOL_SIZE, dry: 0 };
-export function kernelsPoolStats(): { size: number; left: number; taken: number; low: number; dry: number } {
+export function kernelsPoolStats(): { size: number; left: number; taken: number; low: number; dry: number } {   // 部品の置き場の様子 (大きさ・残り・渡した数・最少の残り・空だった回数)
   return { size: POOL_SIZE, left: pool.length, ...poolStats };
 }
 /** 置き場を POOL_SIZE 個まで非同期に起こし足す (起こしている間に呼ばれたら、その終わりを返す) */
@@ -987,7 +987,7 @@ export function fillKernelsPool(): Promise<void> {
  * 非同期で組み立て (WebAssembly.compile)、置き場に部品を起こしておく。2 回目からは同じ約束を返す
  */
 let ready: Promise<void> | null = null;
-export function initKernels(): Promise<void> {
+export function initKernels(): Promise<void> {   // 部品 (kernels の wasm) を起こす (起こし済みなら同じものを返す)
   ready ??= (async () => {
     if (!mod) {
       const el = typeof document !== 'undefined' ? document.getElementById('qd-kernels-pack') : null;
@@ -1013,16 +1013,16 @@ export function setNameHook(f: ((ptr: number, len: number) => number) | null): v
 /** 【追加 0.9838】RTF の書体の名前をデコードする関数 (rtf.ts が rtf_read の間だけ入れる。部品の rtf.rs が js_rtf_font で呼ぶ) */
 export type RtfFontHook = (p: number, n: number, cp: number, cpn: number, semi: number) => number;
 let rtfFont: RtfFontHook | null = null;
-export function setRtfFont(f: RtfFontHook | null) { rtfFont = f; }
+export function setRtfFont(f: RtfFontHook | null) { rtfFont = f; }   // RTF の書体の決め方のフックを入れる (null で外す)
 /** 【追加 0.10981】glTF の meshopt の復号 (gltf.ts が gltf_mats・gltf_draco_next・gltf_walk の間だけ入れる。部品の gltf_read.rs が js_gltf_meshopt で呼ぶ) */
 export type GltfMeshoptHook = (out: number, count: number, stride: number, src: number, len: number, mode: number, fp: number, fl: number) => number;
 let gltfMeshopt: GltfMeshoptHook | null = null;
-export function setGltfMeshopt(f: GltfMeshoptHook | null) { gltfMeshopt = f; }
+export function setGltfMeshopt(f: GltfMeshoptHook | null) { gltfMeshopt = f; }   // glTF の meshopt の復号のフックを入れる (null で外す)
 /** 【追加 0.11141】MTEXT の組み版の字の幅を測る関数 (mtext-layout.ts が cad_mtext_layout の間だけ入れる。部品の cad_mtext.rs が js_mt_measure で呼ぶ) */
 export type MtMeasureHook = (item: number, kind: number, s0: number, s1: number, hAbs: number) => number;
 let mtMeasure: MtMeasureHook | null = null;
-export function setMtMeasure(f: MtMeasureHook | null) { mtMeasure = f; }
-export function getMtMeasure() { return mtMeasure; }
+export function setMtMeasure(f: MtMeasureHook | null) { mtMeasure = f; }   // MTEXT の字の幅を測るフックを入れる (null で外す)
+export function getMtMeasure() { return mtMeasure; }   // 入れてある字の幅を測るフックを返す
 // 部品 (kernels の wasm) に渡す JS の関数 (Math の三角関数・文字の変換・各種フック) の表と、起こした後に部品の出口を結ぶ bind を作る
 function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExports) => void } {
   const env = {
@@ -1060,7 +1060,7 @@ export function openKernels(): KernelsExports {
   bind(k);
   return k;
 }
-function kernels(): KernelsExports {
+function kernels(): KernelsExports {   // 部品の出口の表 (初めて呼ばれたときに起こす)
   inst ??= openKernels();
   return inst;
 }

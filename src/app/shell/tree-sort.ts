@@ -12,7 +12,7 @@ export const FILE_ORDER_LABEL: Record<FileOrderMode, string> = {
   scan: '読み込み順', xml: '管理XMLに書かれた順', serial: '管理番号順', title: '表題（図面名）順', name: '実ファイル名順',
   'date-desc': '日付順（新しい順）', 'date-asc': '日付順（古い順）'
 };
-export function isFileOrderMode(v: unknown): v is FileOrderMode {
+export function isFileOrderMode(v: unknown): v is FileOrderMode {   // 値がファイルの並び順の種類のどれかか
   return typeof v === 'string' && (FILE_ORDER_MODES as string[]).includes(v);
 }
 /** 管理 XML の中の記載の位置 (xml: XML の相対パスの小文字、rec: レコードの出現位置、child: レコードの中のファイルの出現位置) */
@@ -54,7 +54,7 @@ function splitExt(s: string): [string, string] {
   // 【変更 0.952】拡張子は英字で始まる 1〜5 文字だけ。表題の「No.9+15.5」「No.10」の「.5」「.10」を拡張子とみなし、No.9 → No.10 → No.11 → No.9+15.5 と並んだ
   return (i > 0 && /^\.[A-Za-z][A-Za-z0-9]{0,4}$/.test(s.slice(i))) ? [s.slice(0, i), s.slice(i + 1)] : [s, ''];
 }
-export function compareFileName(a: string, b: string) {
+export function compareFileName(a: string, b: string) {   // ファイル名の比べ (拡張子を除いた名前 → 拡張子 → 全体、数字は数として自然に)
   const [ab, ae] = splitExt(a), [bb, be] = splitExt(b);
   return collator.compare(ab, bb) || collator.compare(ae, be) || collator.compare(a, b);
 }
@@ -62,8 +62,8 @@ export function compareFileName(a: string, b: string) {
 export function shownNameOf(n: TreeDataNode): string {
   return String(n.text == null ? '' : n.text).replace(/(\s*(🗺️|🗺|📷\s*\d+))+\s*$/u, '').trim();
 }
-function xmlOk(m: SortMeta | undefined): m is SortMeta & { xml: XmlOrderKey } { return !!(m?.xml && !m.dup); }
-function serialOk(m: SortMeta | undefined) { return !!(m && !m.dup && m.serial != null); }
+function xmlOk(m: SortMeta | undefined): m is SortMeta & { xml: XmlOrderKey } { return !!(m?.xml && !m.dup); }   // 管理 XML の記載の位置があり、重複でないか
+function serialOk(m: SortMeta | undefined) { return !!(m && !m.dup && m.serial != null); }   // 管理番号があり、重複でないか
 /** 日付の並べ替えの値 (本物の時刻のミリ秒)。XML の日付 (写真は同じ日の中を EXIF の時刻で) → ファイルの更新日時。どちらも無ければ null。
  *  【変更 0.939】どちらも同じ本物の時刻の軸で比べる (938-02)。更新日時はそのまま、XML の日付と EXIF の時刻は「この PC の時刻帯での
  *  その日・その時刻」として本物の時刻に直す (localEpochOf)。0.938 は逆に更新日時を時計の読みに直したので、夏時間の終わりで時計が
@@ -110,7 +110,7 @@ export function dateSourceOf(m: SortMeta | undefined): 'xml' | 'mtime' | '' {
   if (!m.dup && m.day != null) return 'xml';
   return dateKeyOf(m) === null ? '' : 'mtime';
 }
-function cmpXml(a: XmlOrderKey, b: XmlOrderKey) {
+function cmpXml(a: XmlOrderKey, b: XmlOrderKey) {   // 管理 XML の記載の位置で比べる (XML の相対パス → レコード → 子の順)
   return a.xml < b.xml ? -1 : a.xml > b.xml ? 1 : (a.rec - b.rec) || (a.child - b.child);
 }
 interface Entry { n: TreeDataNode; i: number; m: SortMeta | undefined; }
@@ -123,7 +123,7 @@ function missLast(ha: boolean, hb: boolean) { return ha === hb ? 0 : ha ? -1 : 1
 function byShownName(a: Entry, b: Entry) {
   return compareFileName(shownNameOf(a.n), shownNameOf(b.n)) || tail(a, b);
 }
-function tail(a: Entry, b: Entry) {
+function tail(a: Entry, b: Entry) {   // 同値のときの最後の比べ (ファイル名 → 元の順 → id)
   return compareFileName(a.m ? a.m.name : '', b.m ? b.m.name : '') || ((a.m ? a.m.scanOrder : a.i) - (b.m ? b.m.scanOrder : b.i)) || (a.n.id < b.n.id ? -1 : a.n.id > b.n.id ? 1 : 0);
 }
 // 同値のときの後続キー。1 本の辞書順 (XML の相対パス → 管理番号 → レコード・子の位置 → 実ファイル名 → 元順 → id) で、欠損は各段で末尾。
