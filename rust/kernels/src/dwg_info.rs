@@ -12,9 +12,9 @@ const VERSION_TEXT_MAX: usize = 256;   // 【0.5241】AppInfo の版の字とし
 
 struct Rd<'a> { u: &'a [u8], p: usize, ver: i32, label: &'a [u16], max_chars: usize }
 impl<'a> Rd<'a> {
-    fn need(&self, n: usize) -> Option<()> { if self.p + n > self.u.len() { None } else { Some(()) } }
-    fn rs(&mut self) -> Option<u32> { self.need(2)?; let v = u16::from_le_bytes([self.u[self.p], self.u[self.p + 1]]) as u32; self.p += 2; Some(v) }
-    fn rl(&mut self) -> Option<u32> { self.need(4)?; let v = u32::from_le_bytes(self.u[self.p..self.p + 4].try_into().unwrap()); self.p += 4; Some(v) }
+    fn need(&self, n: usize) -> Option<()> { if self.p + n > self.u.len() { None } else { Some(()) } }   // あと n バイトあるか (無ければ None)
+    fn rs(&mut self) -> Option<u32> { self.need(2)?; let v = u16::from_le_bytes([self.u[self.p], self.u[self.p + 1]]) as u32; self.p += 2; Some(v) }   // 16 ビット整数を読んで進む
+    fn rl(&mut self) -> Option<u32> { self.need(4)?; let v = u32::from_le_bytes(self.u[self.p..self.p + 4].try_into().unwrap()); self.p += 4; Some(v) }   // 32 ビット整数を読んで進む
     fn skip(&mut self, n: usize) -> Option<()> { self.need(n)?; self.p += n; Some(()) }
     /// 長さ RS の文字。後ろの NUL を外し、制御文字を除き、前後の空白を外す (JS の trim)
     fn t16(&mut self) -> Option<Vec<u16>> {
@@ -28,7 +28,7 @@ impl<'a> Rd<'a> {
             else { crate::textdec::td(b, self.label, false).or_else(|| crate::textdec::decode16(encoding_rs::WINDOWS_1252, b, false))? };
         Some(clean(s))
     }
-    fn time(&mut self) -> Option<f64> { let d = self.rl()? as f64; let ms = self.rl()? as f64; Some(if ms < 864e5 { d + ms / 864e5 } else { f64::NAN }) }
+    fn time(&mut self) -> Option<f64> { let d = self.rl()? as f64; let ms = self.rl()? as f64; Some(if ms < 864e5 { d + ms / 864e5 } else { f64::NAN }) }   // ユリウス日とミリ秒を日数にする (ミリ秒が 1 日以上なら NaN)
 }
 fn ws(c: u16) -> bool { char::from_u32(c as u32).is_some_and(js_ws) }
 /// s.replace(/\0+$/, '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '').trim()
@@ -40,7 +40,7 @@ fn clean(mut s: Vec<u16>) -> Vec<u16> {
     while j > i && ws(s[j - 1]) { j -= 1; }
     s[i..j].to_vec()
 }
-fn word(c: u16) -> bool { c < 128 && ((c as u8).is_ascii_alphanumeric() || c == b'_' as u16) }
+fn word(c: u16) -> bool { c < 128 && ((c as u8).is_ascii_alphanumeric() || c == b'_' as u16) }   // 単語の字か (ASCII の英数字・_)
 fn lower(c: u16) -> u16 { if (b'A' as u16..=b'Z' as u16).contains(&c) { c + 32 } else { c } }
 /// /<ProductInformation\b/i
 fn has_product(t: &[u16]) -> bool {
@@ -89,7 +89,7 @@ fn attr(t: &[u16], key: &str, max: usize) -> Option<Vec<u16>> {
     }
     None
 }
-fn trim(s: &[u16]) -> Vec<u16> { let mut i = 0; let mut j = s.len(); while i < j && ws(s[i]) { i += 1; } while j > i && ws(s[j - 1]) { j -= 1; } s[i..j].to_vec() }
+fn trim(s: &[u16]) -> Vec<u16> { let mut i = 0; let mut j = s.len(); while i < j && ws(s[i]) { i += 1; } while j > i && ws(s[j - 1]) { j -= 1; } s[i..j].to_vec() }   // 前後の空白を外す
 
 /// AcDb:SummaryInfo (kind 0) か AcDb:AppInfo (kind 1) を読む。lp・ln = 図面の文字コードの名前 (UTF-16、TextDecoder の名前。無ければ 0 個)。
 /// 字は RESULT に UTF-16 LE で続けて置き、OUT_F64 に長さ (無いものは -1) と数を置く。

@@ -21,10 +21,10 @@ const END_SQUARE: i32 = 256; const END_INNER: i32 = 512; const END_ROUND: i32 = 
 struct P { x: f64, y: f64, id: f64 }
 struct Ids(f64);
 impl Ids { fn p(&mut self, x: f64, y: f64) -> P { self.0 += 1.0; P { x, y, id: self.0 } } }
-fn put(o: &mut Vec<f64>, q: P) { o.push(q.id); o.push(q.x); o.push(q.y); }
+fn put(o: &mut Vec<f64>, q: P) { o.push(q.id); o.push(q.x); o.push(q.y); }   // 点を (id, x, y) で足す
 struct V<'a> { px: f64, py: f64, dx: f64, dy: f64, mx: f64, my: f64, params: Vec<&'a [f64]> }
 
-fn build(d: &[f64], o: &mut Vec<f64>) {
+fn build(d: &[f64], o: &mut Vec<f64>) {   // 多重線を線・円弧・塗りの記録にする (入力と結果の並びは頭の説明)
     o.push(0.0);
     if d.len() < 5 { return; }
     let n = if d[0] >= 0.0 { d[0] as usize } else { 0 };

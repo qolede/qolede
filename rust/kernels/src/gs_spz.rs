@@ -13,7 +13,7 @@ use std::io::Read;
 
 const MAGIC: u32 = 0x5053_474e;
 
-fn u32le(b: &[u8], at: usize) -> u32 { u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]) }
+fn u32le(b: &[u8], at: usize) -> u32 { u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]) }   // 位置 at の 32 ビット整数 (リトルエンディアン)
 
 /// version 4 (NGSP。32 バイトの見出し + 目次 + 流れごとの ZSTD) を、version 3 と同じ並び (16 バイトの見出し + 位置・不透明度・色・大きさ・回転・SH) に直す。
 /// 返り: Ok = 直した並び、Err = gs_spz_build の返りの数 (1 SPZ ではない・3 切れている・4 点の数・SH の次数・流れの大きさが合わない)

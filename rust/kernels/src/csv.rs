@@ -235,7 +235,7 @@ pub unsafe extern "C" fn csv_parse(p: *const u8, n: usize, skip: u32, delim: i32
     OUT_I32 = cells;
     dc
 }
-fn first_unit(b: &[u8], i: usize) -> u16 {
+fn first_unit(b: &[u8], i: usize) -> u16 {   // 位置 i の字の、UTF-16 での最初の単位
     let (c, _) = decode_at(b, i);
     if c >= 0x10000 { 0xD800 + ((c - 0x10000) >> 10) as u16 } else { c as u16 }
 }

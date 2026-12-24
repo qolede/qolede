@@ -392,7 +392,7 @@ pub unsafe extern "C" fn cad_mtext_parse(ptr: *const u16, n: usize, h: f64, wf: 
 //   JS の測り方 (canvas の measureText) を js_mt_measure で呼ぶ。0.11121 までの TypeScript は tests/unit/ref/mtext-layout-ts.ts
 #[link(wasm_import_module = "env")]
 extern "C" {
-    fn js_mt_measure(item: u32, kind: u32, s0: u32, s1: u32, h_abs: f64) -> f64;
+    fn js_mt_measure(item: u32, kind: u32, s0: u32, s1: u32, h_abs: f64) -> f64;   // JS で字の幅を測る (要素 item の文字 s0〜s1、高さ h_abs)
 }
 use crate::acis::js_max;
 

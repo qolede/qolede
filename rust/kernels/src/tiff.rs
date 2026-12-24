@@ -186,7 +186,7 @@ pub(crate) fn ccitt_rows(d: &[u8], width: i32, height: i32, mode: i32, t4options
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn ccitt(data: *const u8, len: usize, width: i32, height: i32, mode: i32, t4options: i32, byte_align: i32) -> i32 {
+pub unsafe extern "C" fn ccitt(data: *const u8, len: usize, width: i32, height: i32, mode: i32, t4options: i32, byte_align: i32) -> i32 {   // CCITT の圧縮を解き、行ごとの [変わり目の数, 変わり目…] を結果に入れて、行の数を返す
     let (out, rows) = ccitt_rows(bytes(data, len), width, height, mode, t4options, byte_align);
     let mut v: Vec<u8> = Vec::with_capacity(out.len() * 4);
     for x in out { v.extend_from_slice(&x.to_le_bytes()); }

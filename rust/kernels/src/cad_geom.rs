@@ -169,7 +169,7 @@ pub(crate) fn geo_norm(g: &mut [f64; 8]) -> bool {
     true
 }
 
-fn out_f64() -> &'static mut Vec<f64> { unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) } }
+fn out_f64() -> &'static mut Vec<f64> { unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) } }   // 答えの数の置き場 (OUT_F64)
 const PI: f64 = std::f64::consts::PI;
 /// JS の Math.sign (NaN は NaN、±0 はそのまま)
 fn js_sign(x: f64) -> f64 { if x > 0.0 { 1.0 } else if x < 0.0 { -1.0 } else { x } }
@@ -225,7 +225,7 @@ pub(crate) fn text_affine(rot_deg: f64, a: f64, b: f64, c: f64, d: f64) -> [f64;
     [atan2(uy, ux) * 180.0 / PI, hk, if hk > 0.0 { uk / hk } else { 1.0 }, uk]
 }
 #[no_mangle]
-pub extern "C" fn cad_text_affine(rot_deg: f64, a: f64, b: f64, c: f64, d: f64) {
+pub extern "C" fn cad_text_affine(rot_deg: f64, a: f64, b: f64, c: f64, d: f64) {   // text_affine の答えを OUT_F64 に置く
     let o = out_f64();
     o.clear();
     o.extend_from_slice(&text_affine(rot_deg, a, b, c, d));
@@ -248,7 +248,7 @@ pub(crate) fn linear_ellipse(ux: f64, uy: f64, vx: f64, vy: f64, sp: f64, ep: f6
     [px, py, ratio, a0, a1]
 }
 #[no_mangle]
-pub extern "C" fn cad_linear_ellipse(ux: f64, uy: f64, vx: f64, vy: f64, sp: f64, ep: f64, a: f64, b: f64, c: f64, d: f64) {
+pub extern "C" fn cad_linear_ellipse(ux: f64, uy: f64, vx: f64, vy: f64, sp: f64, ep: f64, a: f64, b: f64, c: f64, d: f64) {   // linear_ellipse の答えを OUT_F64 に置く
     let o = out_f64();
     o.clear();
     o.extend_from_slice(&linear_ellipse(ux, uy, vx, vy, sp, ep, a, b, c, d));
@@ -265,12 +265,12 @@ impl Place {
         let non_uni = ((sx.abs() - sy.abs()).abs()) > 1e-9 * js_max(sx.abs(), sy.abs());
         Place { bpx: p[0], bpy: p[1], tsx: sx, tsy: sy, ipx: p[4], ipy: p[5], rot: p[6], cos: c, sin: s, non_uni, la: c * sx, lb: -s * sy, lc: s * sx, ld: c * sy }
     }
-    fn tp(&self, x: f64, y: f64, o: &mut Vec<f64>) {
+    fn tp(&self, x: f64, y: f64, o: &mut Vec<f64>) {   // 点を挿入の置き方 (基点・尺度・回転・位置) で写して o に足す
         let (dx, dy) = ((x - self.bpx) * self.tsx, (y - self.bpy) * self.tsy);
         o.push(dx * self.cos - dy * self.sin + self.ipx);
         o.push(dx * self.sin + dy * self.cos + self.ipy);
     }
-    fn lin_ellipse(&self, ux: f64, uy: f64, vx: f64, vy: f64, sp: f64, ep: f64) -> [f64; 5] { linear_ellipse(ux, uy, vx, vy, sp, ep, self.la, self.lb, self.lc, self.ld) }
+    fn lin_ellipse(&self, ux: f64, uy: f64, vx: f64, vy: f64, sp: f64, ep: f64) -> [f64; 5] { linear_ellipse(ux, uy, vx, vy, sp, ep, self.la, self.lb, self.lc, self.ld) }   // 挿入の線形の変換を掛けただ円
 }
 /// 【追加 0.11052】ブロックの展開で図形 1 つの形を置く先へ (0.11051 までの transformInsertEntities の emit の中の式)。
 /// 入力 ptr は [置き方 7 数, 図形の数…]、結果は OUT_F64。種類と並び:
@@ -593,7 +593,7 @@ pub(crate) fn ocs_matrix(nx: f64, ny: f64, nz: f64) -> [f64; 4] {
     [ax, bx, ay, by]
 }
 #[no_mangle]
-pub extern "C" fn cad_ocs_matrix(nx: f64, ny: f64, nz: f64) {
+pub extern "C" fn cad_ocs_matrix(nx: f64, ny: f64, nz: f64) {   // ocs_matrix の答えを OUT_F64 に置く
     let o = out_f64();
     o.clear();
     o.extend_from_slice(&ocs_matrix(nx, ny, nz));
@@ -613,7 +613,7 @@ pub(crate) fn ellipse_params(sp: f64, ep: f64, nz: f64) -> [f64; 2] {
     [a, b]
 }
 #[no_mangle]
-pub extern "C" fn cad_ellipse_params(sp: f64, ep: f64, nz: f64) {
+pub extern "C" fn cad_ellipse_params(sp: f64, ep: f64, nz: f64) {   // ellipse_params の答えを OUT_F64 に置く
     let o = out_f64();
     o.clear();
     o.extend_from_slice(&ellipse_params(sp, ep, nz));
@@ -622,7 +622,7 @@ pub extern "C" fn cad_ellipse_params(sp: f64, ep: f64, nz: f64) {
 /// 写し方: 左右の裏返し (x → −x) か、線形の変換 (a b; c d) と平行移動 (tx, ty)
 enum OcsMap { Flip, Lin([f64; 6]) }
 impl OcsMap {
-    fn tp(&self, x: f64, y: f64, o: &mut Vec<f64>) {
+    fn tp(&self, x: f64, y: f64, o: &mut Vec<f64>) {   // 点を写して o に足す
         match self {
             OcsMap::Flip => { o.push(-x); o.push(y); }
             OcsMap::Lin(m) => { o.push(m[0] * x + m[1] * y + m[4]); o.push(m[2] * x + m[3] * y + m[5]); }

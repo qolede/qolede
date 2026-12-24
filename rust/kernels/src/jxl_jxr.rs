@@ -9,7 +9,7 @@ extern "C" { fn js_pow(x: f64, y: f64) -> f64; }
 // ---- JPEG XL のコードストリームの SizeHeader ----
 struct Bits<'a> { b: &'a [u8], p: usize }
 impl Bits<'_> {
-    fn u(&mut self, n: u32) -> Option<f64> {
+    fn u(&mut self, n: u32) -> Option<f64> {   // n ビットを下の位から読む (足りなければ None)
         let mut v = 0.0;
         for i in 0..n {
             let byte = *self.b.get(self.p >> 3)?;
@@ -18,7 +18,7 @@ impl Bits<'_> {
         }
         Some(v)
     }
-    fn u32(&mut self, d: &[(f64, u32); 4]) -> Option<f64> { let (o, n) = d[self.u(2)? as usize]; Some(o + self.u(n)?) }
+    fn u32(&mut self, d: &[(f64, u32); 4]) -> Option<f64> { let (o, n) = d[self.u(2)? as usize]; Some(o + self.u(n)?) }   // 2 ビットで表 d の (足す数, ビット数) を選び、その値を読む
 }
 const JXL_DIM: [(f64, u32); 4] = [(1.0, 9), (1.0, 13), (1.0, 18), (1.0, 30)];
 const JXL_RATIO: [(f64, f64); 7] = [(1.0, 1.0), (12.0, 10.0), (4.0, 3.0), (3.0, 2.0), (16.0, 9.0), (5.0, 4.0), (2.0, 1.0)];

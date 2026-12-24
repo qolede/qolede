@@ -530,7 +530,7 @@ impl<'a> Ctx<'a> {
         }
         Ok(Para { pap, items })
     }
-    fn count_only(&mut self, key: &str, level: f64, start: f64) -> R<Arr> {
+    fn count_only(&mut self, key: &str, level: f64, start: f64) -> R<Arr> {   // 番号 key の水準 level を 1 つ進め、下の水準を消した数の並びを返す
         let mut c = self.counters.get(key).cloned().unwrap_or_default();
         let v = c.get(level - 1.0).unwrap_or(start - 1.0) + 1.0;
         c.set(level - 1.0, v);

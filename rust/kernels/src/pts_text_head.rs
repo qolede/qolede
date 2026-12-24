@@ -60,7 +60,7 @@ fn end_header(t: &[u8]) -> Option<(usize, usize)> {
 }
 struct Prop { name: Option<String>, ty: Option<String>, list: Option<Option<String>> }
 struct Elem { name: Option<String>, n: f64, props: Vec<Prop> }
-fn ply_elems(txt: &str) -> (Option<String>, Vec<Elem>) {
+fn ply_elems(txt: &str) -> (Option<String>, Vec<Elem>) {   // PLY の見出しから、書き方 (format) と要素・項目の並びを読む
     let mut fmt: Option<String> = Some("ascii".into());
     let mut els: Vec<Elem> = Vec::new();
     for l in lines(txt) {

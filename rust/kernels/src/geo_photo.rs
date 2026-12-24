@@ -117,7 +117,7 @@ enum Val { Nums(Vec<f64>), Str(Vec<u8>) }
 struct Chunks<'a> { list: Vec<(f64, f64, &'a [u8])>, next: std::cell::Cell<usize> }
 enum Get<'a> { Have(&'a [u8]), Need(f64, f64), Bad }
 impl<'a> Chunks<'a> {
-    fn parse(b: &'a [u8]) -> Option<Chunks<'a>> {
+    fn parse(b: &'a [u8]) -> Option<Chunks<'a>> {   // JS の渡した切れ端の並び ((位置, 長さ, バイト数, 中身) の続き) を分ける (足りなければ None)
         let mut list = Vec::new();
         let mut i = 0;
         while i < b.len() {

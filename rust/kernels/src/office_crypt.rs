@@ -21,7 +21,7 @@ pub(crate) fn sha1(msg: &[u8]) -> [u8; 20] { sha1::Sha1::digest(msg).into() }
 // 合わない。計算は 20 行ほど。
 pub(crate) struct Rc4 { s: [u8; 256], i: u8, j: u8 }
 impl Rc4 {
-    pub(crate) fn new(key: &[u8]) -> Rc4 {
+    pub(crate) fn new(key: &[u8]) -> Rc4 {   // 鍵から RC4 の初めの並びを作る
         let mut s = [0u8; 256];
         for i in 0..256 { s[i] = i as u8; }
         let mut j: u8 = 0;
@@ -41,7 +41,7 @@ impl Rc4 {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn md5_digest(p: *const u8, n: usize) { set_result(md5(bytes(p, n)).to_vec()); }
+pub unsafe extern "C" fn md5_digest(p: *const u8, n: usize) { set_result(md5(bytes(p, n)).to_vec()); }   // MD5 の値を結果に入れる
 #[no_mangle]
 pub unsafe extern "C" fn sha1_digest(p: *const u8, n: usize) { set_result(sha1(bytes(p, n)).to_vec()); }
 /// RC4 の鍵の流れを drop バイト進めてから data に重ねる (その場で書き換える)

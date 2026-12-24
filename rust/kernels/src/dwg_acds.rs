@@ -7,12 +7,12 @@ const HEAD: f64 = 48.0;
 enum E { Out, Big, NoSeg(f64) }
 struct Rd<'a> { u: &'a [u8] }
 impl<'a> Rd<'a> {
-    fn chk(&self, p: f64, n: f64) -> Result<usize, E> { if p >= 0.0 && n >= 0.0 && p + n <= self.u.len() as f64 { Ok(p as usize) } else { Err(E::Out) } }
-    fn u32(&self, p: f64) -> Result<f64, E> { let q = self.chk(p, 4.0)?; Ok(u32::from_le_bytes(self.u[q..q + 4].try_into().unwrap()) as f64) }
-    fn raw64(&self, p: f64) -> Result<u64, E> { let q = self.chk(p, 8.0)?; Ok(u64::from_le_bytes(self.u[q..q + 8].try_into().unwrap())) }
-    fn u64(&self, p: f64) -> Result<f64, E> { let v = self.raw64(p)?; if v > 9007199254740991 { Err(E::Big) } else { Ok(v as f64) } }
+    fn chk(&self, p: f64, n: f64) -> Result<usize, E> { if p >= 0.0 && n >= 0.0 && p + n <= self.u.len() as f64 { Ok(p as usize) } else { Err(E::Out) } }   // 位置 p から n バイトが範囲の中か確かめる (外なら Out)
+    fn u32(&self, p: f64) -> Result<f64, E> { let q = self.chk(p, 4.0)?; Ok(u32::from_le_bytes(self.u[q..q + 4].try_into().unwrap()) as f64) }   // 位置 p の 32 ビット整数
+    fn raw64(&self, p: f64) -> Result<u64, E> { let q = self.chk(p, 8.0)?; Ok(u64::from_le_bytes(self.u[q..q + 8].try_into().unwrap())) }   // 位置 p の 64 ビット整数
+    fn u64(&self, p: f64) -> Result<f64, E> { let v = self.raw64(p)?; if v > 9007199254740991 { Err(E::Big) } else { Ok(v as f64) } }   // 位置 p の 64 ビット整数を数で (JS で正確に表せない大きさなら Big)
 }
-fn is_sab(d: &[u8]) -> bool { d.starts_with(b"ACIS BinaryFile") || d.starts_with(b"ASM BinaryFile") }
+fn is_sab(d: &[u8]) -> bool { d.starts_with(b"ACIS BinaryFile") || d.starts_with(b"ASM BinaryFile") }   // ACIS の 2 進の形 (SAB) の始まりか
 
 /// 区画の中身 (ptr, n) から (ハンドル → SAB) を出す。max = CAD_ACIS_BYTES。返すのは 0 読めた (読めない段・記録は飛ばした)、1〜3 は頭の読みの誤り (E の順)。
 /// OUT_F64 = (ハンドルの下 32 ビット, 上 32 ビット, 種類, a, b) を JS の Map に入れる順に。種類 0 = 区画の a から b バイト、1 = RESULT の a から b バイト
@@ -27,7 +27,7 @@ pub unsafe extern "C" fn dwg_acds(ptr: *const u8, n: usize, max: f64) -> i32 {
     crate::set_result(res);
     st
 }
-fn acds(r: Rd, max: f64, o: &mut Vec<f64>, res: &mut Vec<u8>) -> Result<(), E> {
+fn acds(r: Rd, max: f64, o: &mut Vec<f64>, res: &mut Vec<u8>) -> Result<(), E> {   // dwg_acds の中身 (答えを o と res に置く)
     if r.u.len() < 56 { return Ok(()); }
     let (seg_idx, seg_count, data_seg) = (r.u32(24.0)?, r.u32(32.0)?, r.u32(40.0)?);
     r.chk(seg_idx + HEAD, seg_count * 12.0)?;

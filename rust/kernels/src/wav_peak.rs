@@ -4,9 +4,9 @@
 use crate::{bytes, OUT_F64};
 
 #[inline]
-fn u16le(b: &[u8], o: usize) -> Option<f64> { if o + 2 <= b.len() { Some(u16::from_le_bytes([b[o], b[o + 1]]) as f64) } else { None } }
+fn u16le(b: &[u8], o: usize) -> Option<f64> { if o + 2 <= b.len() { Some(u16::from_le_bytes([b[o], b[o + 1]]) as f64) } else { None } }   // 位置 o の 16 ビット整数 (リトルエンディアン、範囲外は None)
 #[inline]
-fn u32le(b: &[u8], o: usize) -> Option<f64> { if o + 4 <= b.len() { Some(u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) as f64) } else { None } }
+fn u32le(b: &[u8], o: usize) -> Option<f64> { if o + 4 <= b.len() { Some(u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) as f64) } else { None } }   // 位置 o の 32 ビット整数 (リトルエンディアン、範囲外は None)
 
 /// 見出し (ファイルの頭 64 KB) から PCM・浮動小数の WAV の形を読む。0 = 読めた (F64 = [fmt, 声の数, 標本の速さ, 1 つ分の幅 align, ビット, 1 標本のバイト数,
 /// データの始まり, 長さ, 1 列で読む組の数 per, 組の数 frames])、1 = 読めない形 (JS は null)。fsize はファイルの大きさ。cols は列の数

@@ -101,7 +101,7 @@ pub extern "C" fn fbx_acc_ptr(g: usize, kind: u32) -> usize {
     match kind { 0 => a.pos.as_ptr() as usize, 1 => a.nrm.as_ptr() as usize, 2 => a.idx.as_ptr() as usize, _ => a.uv.as_ptr() as usize }
 }
 #[no_mangle]
-pub extern "C" fn fbx_acc_len(g: usize, kind: u32) -> usize {
+pub extern "C" fn fbx_acc_len(g: usize, kind: u32) -> usize {   // 形 g の並びの長さ (種類 0 位置・1 法線・2 番号・ほか UV)
     let a = &st().acc[g];
     match kind { 0 => a.pos.len(), 1 => a.nrm.len(), 2 => a.idx.len(), _ => a.uv.len() }
 }
