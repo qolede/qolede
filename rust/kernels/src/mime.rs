@@ -30,7 +30,7 @@ pub(crate) fn trim(u: &[u16]) -> &[u16] {   // 前後の空白を除く
 }
 /// JS の toLowerCase (latin1 は表で。ほかは Rust の小文字化 (Final_Sigma も同じ))
 pub(crate) fn lower(u: &[u16]) -> S {
-    if u.iter().all(|&c| c < 0x100) {
+    if u.iter().all(|&c| c < 0x100 || crate::spec_tables::caseless(c)) {   // 【変更 0.14751】かな・漢字の名前や値も表を引かずに
         return u.iter().map(|&c| if (0x41..=0x5a).contains(&c) || ((0xc0..=0xde).contains(&c) && c != 0xd7) { c + 0x20 } else { c }).collect();
     }
     match String::from_utf16(u) {

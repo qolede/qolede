@@ -7,7 +7,7 @@
 // (JS はフォルダを開くごとに起こした部品 (openKernels) で呼ぶ)。
 use crate::mime::lower;
 use crate::set_result;
-use crate::spec_tables::{ends, eqs, find, starts, upper, w, S};
+use crate::spec_tables::{ends, eqs, find, has_str, starts, upper, w, S};
 use crate::xml::{js_ws, json_str, parse, trim, Child, Doc};
 use std::collections::{HashMap, HashSet};
 
@@ -158,7 +158,7 @@ fn skim_unused(t: &[u16], names: &HashSet<S>) -> Option<S> {
     }
     Some(match name.iter().position(|&c| c == 0x3A) { Some(k) => name[k + 1..].to_vec(), None => name.to_vec() })
 }
-fn contains(t: &[u16], s: &str) -> bool { find(t, &w(s), 0).is_some() }   // t の中に文字列 s があるか
+fn contains(t: &[u16], s: &str) -> bool { has_str(t, s) }   // t の中に文字列 s があるか
 fn segs(path: &[u16]) -> Vec<&[u16]> { path.split(|&c| c == 0x2F).filter(|s| !s.is_empty()).collect() }   // パスを / で区切った空でない部分の並び
 fn join(v: &[&[u16]]) -> S { let mut o = S::new(); for (i, s) in v.iter().enumerate() { if i > 0 { o.push(0x2F); } o.extend_from_slice(s); } o }   // 部分の並びを / でつなぐ
 fn is_index(name: &[u16]) -> bool { ci_at(name, 0, "INDEX_") }   // INDEX_ で始まる名前か (大小の字を問わない)
