@@ -56,15 +56,16 @@ describe('標準の字間と 1 行の長さ', () => {
     expect(view([0x1f, ...be32(372), ...tail])?.fontPt).toBe(10.5);
     expect(view([0x1f, ...be32(380), ...tail])?.fontPt).toBe(10.77);
   });
-  test('1 行の長さは字数 × 字送り (11 pt・40 字・字間 31/1024 で 159.9 mm)', async () => {
-    const page = { paperMm: [210, 297], marginsMm: [25, 25, 25, 30], charsPerLine: 40, linesPerPage: 40, fontPt: 11, columns: 1, colGapMm: 0, vertical: false, pageNumber: null, charPitch: 31 / 1024 };
+  // 【変更 0.12141】0.12111 は字数 × 字送りから決めていた (右の余白の標準を 30 mm と読んでいたため)。いまは用紙と余白から決める
+  test('1 行の長さは用紙から左右の余白を引いた幅 (25・25 mm で 160 mm)', async () => {
+    const page = { paperMm: [210, 297], marginsMm: [25, 20, 25, 25], charsPerLine: 40, linesPerPage: 40, fontPt: 11, columns: 1, colGapMm: 0, vertical: false, pageNumber: null, charPitch: 31 / 1024 };
     const model: any = { formatted: { page, blocks: Object.assign([{ type: 'paragraph', runs: [{ text: '本文' }] }], { tabMm: null }), fonts: new Map() }, blocks: [], boxes: [], images: [], vectors: [], anchors: [], warnings: [], stats: {} };
     const host = document.createElement('div');
     document.body.appendChild(host);
     await renderJtd(model, host, null, null, '');
     const pg = host.querySelector<HTMLElement>('.jtd-page');
-    const [, r, , l] = (pg?.style.padding ?? '').split(' ').map(parseFloat);
-    expect((parseFloat(pg?.style.width ?? '') - l - r) * 25.4 / 96).toBeCloseTo(159.9, 0);
+    const [, r, , l = r] = (pg?.style.padding ?? '').split(' ').map(parseFloat);
+    expect((parseFloat(pg?.style.width ?? '') - l - r) * 25.4 / 96).toBeCloseTo(160, 0);
     expect(parseFloat(pg?.style.getPropertyValue('--jtd-ls') ?? '')).toBeCloseTo(0.029, 2);
     host.remove();
   });

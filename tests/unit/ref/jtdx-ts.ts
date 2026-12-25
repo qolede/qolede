@@ -39,7 +39,7 @@ export interface JtdxRow { cells: JtdxCell[]; x0: number; rules: JtdxRule[]; wid
 /** 本文の並びの 1 つ。type が 'paragraph' なら段落 (runs など)、'table' なら表 (width・rows)。【変更 0.383】2 通りの型に分けた */
 // 【変更 0.393】pageBreaks: 前にある改ページ (000C) の数 (続けて 2 つ以上あるときだけ)。段組の文書では 1 つで 1 段送る
 interface JtdxBlockBase { align?: string; indent?: JtdxIndent | null; feed?: JtdxFeed | null; pageBreakBefore?: boolean; pageBreaks?: number; boxed?: boolean; rule?: JtdxRow | null; }
-export interface JtdxPara extends JtdxBlockBase { type: 'paragraph'; runs: JtdxRun[]; free?: boolean; pst?: number; }   // 【変更 0.393】free: LineMark の行が届かない段落 (Qolédé が折り返す)
+export interface JtdxPara extends JtdxBlockBase { type: 'paragraph'; runs: JtdxRun[]; free?: boolean; pst?: number; wrap?: boolean; }   // 【変更 0.393】free: LineMark の行が届かない段落 (Qolédé が折り返す)
 export interface JtdxTable extends JtdxBlockBase { type: 'table'; width: number; rows: JtdxRow[]; }
 export type JtdxBlock = JtdxPara | JtdxTable;
 /** buildBlocks の結果 (tabMm: タブの間隔 mm) */
@@ -605,7 +605,7 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
     if (row) {
       p.indent = p.feed = null;   // 行ヘッダはその行 (表の行) のもの
       const cell = row.cells[row.cells.length - 1];
-      if (cell) { cell.paragraphs.push(p); return; }
+      if (cell) { if (!force) p.wrap = true; cell.paragraphs.push(p); return; }   // 【追加 0.12141】wrap
     }
     if (table) closeTable();
     p.pageBreakBefore = pageBreak > 0;
@@ -796,8 +796,8 @@ function pageSetup(b: Uint8Array | null): JtdxPageSetup | null {
     }
     return { f, next: i };
   };
-  const s: { paper: number[]; margins: number[]; halfChars: number; lines: number; font: number; vertical: boolean; defaultFont?: number; pitch?: number; byCount?: boolean; colGap?: number; colGap3?: number; pageStart?: number; columns?: number } =
-    { paper: [21000, 29700], margins: [3000, 3000, 3000, 3000], halfChars: 80, lines: 40, font: 370, vertical: false };
+  const s: { paper: number[]; margins: number[]; halfChars: number; lines: number; font: number; vertical: boolean; defaultFont?: number; pitch?: number; byCount?: boolean; justify?: number; colGap?: number; colGap3?: number; pageStart?: number; columns?: number } =
+    { paper: [21000, 29700], margins: [3000, 3000, 3000, 2500], halfChars: 80, lines: 40, font: 370, vertical: false };
   const headers: JtdxHeader[] = [], headerAlign = new Map<number, number>();   // 【追加 0.1019】
   for (const [tag, p] of recs) {
     if (tag === 0x1001) {
@@ -831,6 +831,7 @@ function pageSetup(b: Uint8Array | null): JtdxPageSetup | null {
       s.byCount = p.length > 0 && (p[0] & 0x81) === 0x81;   // 【追加 0.12111】
       const g = group(p, 0, [1, 2, 1, 0, 1, 0, 1, 2]);
       if (g && g.f[7] > 0) s.halfChars = g.f[7];
+      if (g) s.justify = g.next + 1 < p.length && (p[g.next] & 0x7f) === 0x40 && p[g.next + 1] === 0 ? 0 : g.f[6] === 1 ? 1 : 2;   // 【追加 0.12141】
     } else if (tag === 0x100d) {
       // 【変更 0.261】行数はビット 1 の u16。ビット 5 の後ろに可変長の一覧が続く文書がある (復命書 2 件: 22 00 38 08 …) ので、
       // ビット 0・1 だけを読む (jtd_ezpz.js の 0.260 の後の修正)。0.260 は読めずに既定の 40 行にしていた
@@ -845,7 +846,7 @@ function pageSetup(b: Uint8Array | null): JtdxPageSetup | null {
       //   ＭＳ Ｐ明朝・HG創英角ﾎﾟｯﾌﾟ体 など 39) は、書体を指していない字がすべてその書体で印刷されていた (ｼｽﾃﾑ明朝 は ＭＳ 明朝 で印刷)
       if (p[0] & 2) { const v = be16(p, p[0] & 1 ? 5 : 1); if (v !== null) s.defaultFont = v; }
       // 【追加 0.12111】標準の字間
-      const k = 3 + [4, 2, 2, 2, 2].reduce((a, n, i) => a + (p[0] & (1 << i) ? n : 0), 0), pv = k < p.length && !(p[0] & 0xe0) && p[k] & 2 ? be16(p, k + 1 + (p[k] & 1)) : null;
+      const k = 3 + [4, 2, 2, 2, 2].reduce((a, n, i) => a + (p[0] & (1 << i) ? n : 0), 0) + (p[0] >> 5 & 1) + (p[0] >> 6 & 1) + (p[0] >> 7), pv = k < p.length && p[k] & 2 ? be16(p, k + 1 + (p[k] & 1)) : null;
       const sv = pv === null ? null : pv > 32767 ? pv - 65536 : pv;
       s.pitch = sv !== null && Math.abs(sv) <= 1024 ? sv : undefined;
     } else if ((tag & 0xf0ff) === 0x3006 && (tag >> 8 & 15) >= 1 && (tag >> 8 & 15) <= 9 && p.length >= 3 && p[0] === 3) {
@@ -897,7 +898,8 @@ function pageSetup(b: Uint8Array | null): JtdxPageSetup | null {
     vertical: s.vertical,
     headers: headers.sort((a, b) => a.place - b.place), pageStart,   // 【変更 0.1019】0.267〜0.1018 は pageNumber
     ...(s.defaultFont !== undefined ? { defaultFont: s.defaultFont } : {}),   // 【追加 0.7372】
-    ...(s.pitch !== undefined && !s.byCount ? { charPitch: s.pitch / 1024 } : {})   // 【追加 0.12111】
+    ...(s.pitch !== undefined && !s.byCount ? { charPitch: s.pitch / 1024 } : {}),   // 【追加 0.12111】
+    ...(s.justify !== undefined && s.justify < 2 ? { justify: s.justify } : {})   // 【追加 0.12141】
   };
 }
 // 【変更 0.1019】/Header → 柱の中身。本文と同じブロック格納庫で、サブの番号 k − 1 が場所 k の柱 (ezpzfile-jtd 0.5.11)。

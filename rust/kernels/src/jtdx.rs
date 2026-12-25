@@ -134,8 +134,8 @@ struct Indent { mm: bool, l: i32, r: i32, fl: i32, fr: i32 }   // 段落の字�
 #[derive(Clone)]
 struct Feed { kind: u32, value: u32, raw: Option<Vec<u16>>, wrap: Option<Option<(u32, u32)>> }   // 行送りの指定 (種類・値・元の並び)
 #[derive(Clone)]
-struct Para { align: &'static str, indent: Option<Indent>, feed: Option<Feed>, pbb: bool, runs: Vec<Run>, free: bool, boxed: Option<bool>, rule: Option<Option<usize>>, page_breaks: Option<u32>, pst: Option<u32> }   // 段落 1 つ (pst は段落スタイルの番号)
-fn new_para() -> Para { Para { align: "left", indent: None, feed: None, pbb: false, runs: Vec::new(), free: false, boxed: None, rule: None, page_breaks: None, pst: None } }   // 既定の段落 (左そろえ・字下げなし) を作る
+struct Para { align: &'static str, indent: Option<Indent>, feed: Option<Feed>, pbb: bool, runs: Vec<Run>, free: bool, boxed: Option<bool>, rule: Option<Option<usize>>, page_breaks: Option<u32>, pst: Option<u32>, wrap: bool }   // 段落 1 つ (pst は段落スタイルの番号、wrap は次の行へ続くセルの行)
+fn new_para() -> Para { Para { align: "left", indent: None, feed: None, pbb: false, runs: Vec::new(), free: false, boxed: None, rule: None, page_breaks: None, pst: None, wrap: false } }   // 既定の段落 (左そろえ・字下げなし) を作る
 struct Rule { style: u32, a: u32, b: u32, dist: u32 }   // 罫線 1 本 (線の形・始まりと終わりの位置・行からの距離)
 #[derive(Clone, Copy, Default)]
 struct Kind { up: u32, down: u32, mid: u32, below: u32, next_mid: u32, next_below: u32, b_up: u32, b_down: u32 }   // 表の字 1 つの、上・下・中・下側などの罫線の種類の番号
@@ -383,6 +383,7 @@ impl<'a> B<'a> {
         if let Some(r) = self.row {
             p.indent = None; p.feed = None;
             if !self.g.rows[r].cells.is_empty() {
+                p.wrap = !force;   // 【追加 0.12141】改行 (000A) の無いまま終わったセルの行は、次の行へ続く (一太郎が折り返した行)
                 let id = self.add_para(p);
                 self.g.rows[r].cells.last_mut().unwrap().paragraphs.push(id);
                 return;
@@ -580,6 +581,7 @@ fn w_graph(j: &mut J, g: &Graph) {   // Graph (段落 p・行 r・表・ブロ�
         j.s("]");
         if p.free { j.s(",\"free\":true"); }
         if let Some(n) = p.pst { j.s(",\"pst\":"); j.int(n as i64); }
+        if p.wrap { j.s(",\"wrap\":true"); }
         if let Some(bx) = p.boxed { j.s(",\"boxed\":"); j.b(bx); }
         if let Some(r) = p.rule { j.s(",\"rule\":"); j.oint(r.map(|v| v as i64)); }
         // pageBreaks は前の TS で最後に足す鍵 (表から戻した段落では boxed・rule の後)
@@ -702,10 +704,11 @@ pub(crate) fn page_setup(b: &[u8], j: &mut J, hdr: Option<&[u8]>) -> bool {
         Some((f, i))
     };
     let mut paper = [21000u32, 29700];
-    let mut margins = [3000u32; 4];
+    let mut margins = [3000u32, 3000, 3000, 2500];   // 【変更 0.12141】右の余白が省かれた文書は 25 mm (30 mm としていた。PDF の折り返した行の右端が、省かれた文書のどれでも用紙の右から 25 mm だった)
     let (mut half_chars, mut lines, mut font, mut vertical) = (80u32, 40u32, 370u32, false);
     let (mut default_font, mut col_gap, mut col_gap3, mut page_start, mut columns): (Option<u32>, Option<u32>, Option<u32>, Option<i32>, Option<u32>) = (None, None, None, None, None);
     let (mut pitch, mut by_count): (Option<i32>, bool) = (None, false);   // 標準の字間 (1/1024 字) と、字送りを 1 行の字数から決める印
+    let mut justify = 2u8;   // 折り返した行の右端をそろえるか (2 本文とセル、1 本文だけ、0 そろえない)
     let mut headers: Vec<(u32, u32, f64)> = Vec::new();
     let mut header_align: Vec<(u32, u32)> = Vec::new();
     for &(tag, p) in &recs {
@@ -729,7 +732,12 @@ pub(crate) fn page_setup(b: &[u8], j: &mut J, hdr: Option<&[u8]>) -> bool {
             }
         } else if tag == 0x100b {
             by_count = p.first().is_some_and(|m| m & 0x81 == 0x81);
-            if let Some((f, _)) = group(p, 0, [1, 2, 1, 0, 1, 0, 1, 2]) && let Some(v) = f[7] && v > 0 { half_chars = v; }
+            if let Some((f, next)) = group(p, 0, [1, 2, 1, 0, 1, 0, 1, 2]) {
+                if let Some(v) = f[7] && v > 0 { half_chars = v; }
+                // 【追加 0.12141】次の印の 40 の値が 0 の文書は、折り返した行の右端をそろえない (一太郎の PDF で、折り返した行に半角 1 つ以上の余りのある
+                // 45 文書のうち、これの立つ 14 文書はどの行も広がらず、立たない文書は広がった)。初めの印の 40 の値が 1 の文書は、セルの行だけ広がらない
+                justify = match p.get(next) { Some(&m) if m & 0x7f == 0x40 && p.get(next + 1) == Some(&0) => 0, _ => if f[6] == Some(1) { 1 } else { 2 } };
+            }
         } else if tag == 0x100d {
             if !p.is_empty() && p[0] & 2 != 0 && let Some(v) = be16(p, if p[0] & 1 != 0 { 2 } else { 1 }) && v > 0 { lines = v; }
         } else if tag == 0x1006 && !p.is_empty() {
@@ -738,8 +746,9 @@ pub(crate) fn page_setup(b: &[u8], j: &mut J, hdr: Option<&[u8]>) -> bool {
             if p[0] & 2 != 0 && let Some(v) = be16(p, if p[0] & 1 != 0 { 5 } else { 1 }) { default_font = Some(v); }
             // 【追加 0.12111】標準の字間: 大きさ・書体 (印 1) の後ろに 2 バイト、印 2 (1 が 1 バイト、2 が字間 BE16 符号つき 1/1024 字)。
             // 一太郎の PDF の字送り (334 件) と 0.04 mm 以内で合うのは 314 件 (本文の幅 ÷ 1 行の字数では 245 件)
-            let k = 3 + [4usize, 2, 2, 2, 2].iter().enumerate().map(|(i, n)| if p[0] & (1 << i) != 0 { *n } else { 0 }).sum::<usize>();
-            pitch = match p.get(k) { Some(&m) if p[0] & 0xe0 == 0 && m & 2 != 0 => be16(p, k + 1 + (m & 1) as usize).map(|v| s16(v as u16)).filter(|v| v.abs() <= 1024), _ => None };
+            // 【変更 0.12141】印 1 の 20・40・80 は、それぞれ 1 バイトを足す
+            let k = 3 + (p[0] >> 5).count_ones() as usize + [4usize, 2, 2, 2, 2].iter().enumerate().map(|(i, n)| if p[0] & (1 << i) != 0 { *n } else { 0 }).sum::<usize>();
+            pitch = match p.get(k) { Some(&m) if m & 2 != 0 => be16(p, k + 1 + (m & 1) as usize).map(|v| s16(v as u16)).filter(|v| v.abs() <= 1024), _ => None };
         } else if (tag & 0xf0ff) == 0x3006 && (1..=9).contains(&(tag >> 8 & 15)) && p.len() >= 3 && p[0] == 3 {
             let k = tag >> 8 & 15;
             let m = p[2];
@@ -797,6 +806,7 @@ pub(crate) fn page_setup(b: &[u8], j: &mut J, hdr: Option<&[u8]>) -> bool {
     j.s("],\"pageStart\":"); j.int(ps);
     if let Some(v) = default_font { j.s(",\"defaultFont\":"); j.int(v as i64); }
     if let Some(v) = pitch && !by_count { j.s(",\"charPitch\":"); j.num(v as f64 / 1024.0); }
+    if justify < 2 { j.s(",\"justify\":"); j.int(justify as i64); }
     j.s("}");
     true
 }
