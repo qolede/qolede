@@ -140,6 +140,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | [Namazu](http://www.namazu.org/) 2.0.21 の filter/taro56.pl | GPL-2.0+ | 一太郎 Ver.5・6 の本文の位置と制御の並びの長さ | 決まりを移して自前で書いた (0.11921、`rust/kernels/src/taro_old.rs`)。同じ配布物の試験用の文書を見て Ver.4 の形も確かめた (見本は同梱していない) |
 | [libwps](https://libwps.sourceforge.net/) 0.4.14 | MPL-2.0・LGPL-2.1+ | Lotus 1-2-3 (WK1・WK3・WK4・123) の記録の並び | 形式の説明として読み、自前で書いた (0.11921、`rust/kernels/src/lotus.rs`。コードは同梱していない) |
 | [MPXJ](https://github.com/joniles/mpxj) 15.0.0 (Jon Iles) | LGPL-2.1+ | MS Project の .mpp の版ごと (2000〜2003・2007・2010 以降) の並び、消した記録・空の行・手動の作業・合言葉の印の見分け | 読み方を参考にして自前で書き、試験データで答え合わせをした (0.16701、`rust/kernels/src/mpp.rs`。コードと見本は同梱していない) |
+| [msg-extractor](https://github.com/TeamMsgExtractor/msg-extractor) | GPL-3.0 | Outlook の .msg の署名つきメール (smime.p7m) の扱い | 情報だけ使って自前で書いた (0.16702、`rust/kernels/src/msg.rs`・`mime.rs`。コードと見本は同梱していない) |
 | [ezdgn](https://github.com/monozukuri-ai/ezdgn) | MIT | MicroStation DGN の形式の決まり | 文書とソースで確かめて自前で書いた (コードは同梱していない) |
 | [ezdwf](https://github.com/monozukuri-ai/ezdwf) | MIT | DWF・DWFx の形式の決まり | ソースで確かめて自前で書いた (コードは同梱していない) |
 | [ezsxf](https://github.com/monozukuri-ai/ezsxf) | MIT | SXF の表題欄の属性・注記の項目の並び | 文書とソースで確かめて自前で書いた (コードは転載していない) |
