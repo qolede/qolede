@@ -847,6 +847,7 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
     let mut paper = [21000u32, 29700];
     let mut margins = [3200u32, 3000, 3000, 2500];   // 【変更 0.12201】上の余白が省かれた文書は 32 mm (30 mm としていた。PDF の字の位置と、(297 − 32 − 下) ÷ 行数 = /PageMark の行送り の両方が合う)   // 【変更 0.12141】右の余白が省かれた文書は 25 mm (30 mm としていた。PDF の折り返した行の右端が、省かれた文書のどれでも用紙の右から 25 mm だった)
     let (mut half_chars, mut lines, mut font, mut vertical) = (80u32, 40u32, 370u32, false);
+    let (mut west_font, mut digit_font): (Option<u32>, Option<u32>) = (None, None);   // 【追加 0.14732】英字と数字の書体
     let (mut default_font, mut col_gap, mut col_gap3, mut page_start, mut columns): (Option<u32>, Option<u32>, Option<u32>, Option<i32>, Option<u32>) = (None, None, None, None, None);
     let (mut pitch, mut by_count, mut step): (Option<i32>, bool, bool) = (None, false, false);   // 標準の字間 (1/1024 字) と、字送りを 1 行の字数から決める印
     let mut justify = 2u8;   // 折り返した行の右端をそろえるか (2 本文とセル、1 本文だけ、0 そろえない)
@@ -884,6 +885,8 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
             if let Some((f, k)) = group(p, 2, [4, 2, 2, 2, 2, 1, 1, 2]) {
                 if let Some(v) = f[0] && v > 0 { font = v; }
                 if let Some(v) = f[1] { default_font = Some(v); }
+                if let Some(v) = f[3] { west_font = Some(v); }
+                if let Some(v) = f[4] { digit_font = Some(v); }
                 if p.get(k) == Some(&0x3f) { pitch = be16(p, k + 2).map(|v| s16(v as u16)).filter(|v| v.abs() <= 1024); }
             }
         } else if tag == 0x100b || tag == 0x400a {
@@ -901,6 +904,10 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
             // 【変更 0.12111】大きさの無い 1006 の標準の字は 10 pt (353)。字数 × 字送りが本文の幅と合い、PDF の字も 10 pt だった (370 としていた)
             if p[0] & 1 == 0 { font = 353; } else if let Some(v) = be32(p, 1) && v > 0 { font = v; }
             if p[0] & 2 != 0 && let Some(v) = be16(p, if p[0] & 1 != 0 { 5 } else { 1 }) { default_font = Some(v); }
+            // 【追加 0.14732】印 8 が英字、印 10 が数字の書体の番号 (fffe = 漢字の書体と同じ、fffd = 英字の書体と同じ)
+            let at = |bits: usize| 1 + [4usize, 2, 2, 2].iter().take(bits).enumerate().map(|(i, n)| if p[0] & (1 << i) != 0 { *n } else { 0 }).sum::<usize>();
+            if p[0] & 8 != 0 && let Some(v) = be16(p, at(3)) { west_font = Some(v); }
+            if p[0] & 16 != 0 && let Some(v) = be16(p, at(4)) { digit_font = Some(v); }
             // 【追加 0.12111】標準の字間: 大きさ・書体 (印 1) の後ろに 2 バイト、印 2 (1 が 1 バイト、2 が字間 BE16 符号つき 1/1024 字)。
             // 一太郎の PDF の字送り (334 件) と 0.04 mm 以内で合うのは 314 件 (本文の幅 ÷ 1 行の字数では 245 件)
             // 【変更 0.12141】印 1 の 20・40・80 は、それぞれ 1 バイトを足す
@@ -962,6 +969,10 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
     }
     j.s("],\"pageStart\":"); j.int(ps);
     if let Some(v) = default_font { j.s(",\"defaultFont\":"); j.int(v as i64); }
+    // 【追加 0.14732】数字の書体が無いか fffd なら英字の書体。漢字の書体と同じものは出さない
+    for (key, v) in [(",\"westFont\":", west_font), (",\"digitFont\":", if digit_font.is_none_or(|v| v == 0xfffd) { west_font } else { digit_font })] {
+        if let Some(v) = v && v < 0xff00 && Some(v) != default_font { j.s(key); j.int(v as i64); }
+    }
     // 【追加 0.12211】字数で決める字送りは、40 の値が 1 の文書では字間を 5% 刻みに切り捨てる (0.98% → 0%、5.4% → 5%、15.2% → 15%。一太郎の PDF と区別できる 51 件のうち 50 件で合った)
     let size = font_pt * 25.4 / 72.0;
     let line = if vertical { h - t - bo } else { (w - l - r - gap * (cols as f64 - 1.0)) / cols as f64 };

@@ -687,6 +687,9 @@
       .jtd-page.jtd-fmt .ofd-p { min-height: 0; }   /* 【追加 0.12201】行送り 1/4 などの行は、字の半分より低い */
       .jtd-page.jtd-fmt .ofd-p :where(span, ruby) { letter-spacing: calc(var(--jtd-ls, 0em) + var(--jtd-ax, 0em)); }   /* 【追加 0.282】字間は、その文字の大きさに比例させる (大きさを変えた文字も一太郎と同じ割合で詰める) */
       .jtd-page.jtd-fmt .jtd-h { letter-spacing: calc(var(--jtd-ls, 0em) / 2 + var(--jtd-ah, 0em)); }
+      .jtd-page.jtd-fmt .ofd-p .jtd-w { letter-spacing: 0; text-rendering: geometricPrecision; font-kerning: none; }   /* 【追加 0.14732】欧文の書体の英数字。字間を足さず、漢字との間を 1/4 字あける (後ろは字間の半分も) */
+      .jtd-page.jtd-fmt .jtd-wb { margin-inline-start: 0.25em; }
+      .jtd-page.jtd-fmt .jtd-wa { margin-inline-end: calc(0.25em + var(--jtd-ls, 0em) / 2); }
       .jtd-page.jtd-fmt { text-spacing-trim: space-all; }   /* 【追加 0.1203】Chrome の約物の詰めは書体しだいなので切り、詰めは .jtd-yk で自前で */
       .jtd-page.jtd-fmt .ofd-p .jtd-yk { letter-spacing: calc(var(--jtd-ls, 0em) + var(--jtd-ax, 0em) - 0.5em); }   /* 【追加 0.1203】約物の連続の前の字を半角の幅に */
       .jtd-page.jtd-fmt .ofd-p { line-height: var(--jtd-lh, 1.8); overflow-wrap: anywhere; tab-size: var(--jtd-tab, 4); white-space: break-spaces; }   /* 【変更 0.262】タブの間隔 (0.282 行末からはみ出した空白は次の行へ送る。一太郎と同じ) */

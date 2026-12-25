@@ -37,6 +37,7 @@ function oldLine(el: HTMLElement, kind: number) {
   if (shape) el.style.textDecorationStyle = shape;
   if (kind === 3 || kind === 6 || kind === 15) el.style.textDecorationThickness = '3px';
 }
+const GAPS = /[^\x00-\xff　｡-ﾟ、。，．・：；！？（）［］｛｝「」『』【】〔〕〈〉《》]/;   // 【追加 0.14732】欧文の書体の英数字との間をあける字
 const DOT = 'radial-gradient(circle, #444 0.5px, transparent 0.9px)';   // 【追加 0.12151】網掛けの点 1 つ
 /** 【追加 0.12151】古い一太郎の網掛け。黒い点と斜線の模様を字の後ろに敷く (1 ごくまばらな点・2 まばらな点・3 細かい点・5 左上から右下への斜線。一太郎ビューアの表示に合わせた。ほかの番号は見つかっていない) */
 const OLD_TONES: Record<number, [string, string]> = {
@@ -169,6 +170,13 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     return docFace && !/^ｼｽﾃﾑ/.test(docFace) ? fontStack([docFace]) : '';
   };
   let docFont = docFontOf();
+  // 【追加 0.14732】英数字の欧文の書体。英数字は字ごとの幅で字間を足さずに並べ、隣の漢字・かなとの間を 1/4 字あける (westGaps と CSS の .jtd-w)
+  const isWest = (n: string | undefined): n is string => !!n && /^[ -~]+$/.test(n) && !/^(@|MS |HG|Meiryo|Yu |BIZ |UD )/i.test(n);
+  const westOf = (no: number | undefined) => { const n = no !== undefined && !ps?.vertical ? fontNames.get(no) : undefined; return isWest(n) ? n : ''; };
+  let docWest = westOf(ps?.westFont), docDigit = westOf(ps?.digitFont);
+  const docFaces = () => { const n = ps?.defaultFont !== undefined ? fontNames.get(ps.defaultFont) : undefined; return n && !/^ｼｽﾃﾑ/.test(n) ? [n] : []; };
+  const pen = document.createElement('canvas').getContext?.('2d') ?? null;
+  const westEm = (s: string, font: string) => { if (!pen) return s.length / 2; pen.font = '100px ' + font; return pen.measureText(s).width / 100; };   // 並びの幅 (字の大きさに対する割合)
   // 【追加 0.12111】字の幅の丸めを字間で戻す (横書きだけ。縦の送りは書体の別の値で決まる)。baseFont・basePt: 今組んでいる所の標準の書体と大きさ
   const adv = ps && !vert ? new JtdAdvance(host) : null;
   const baseFontOf = () => docFont || (ps ? getComputedStyle(host).fontFamily : '');
@@ -191,7 +199,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     [paperW, paperH] = paperOf(); [padT, padB, padL, padR] = padsOf();
     innerW = paperW - padL - padR; innerH = paperH - padT - padB; colW = innerW;
     advPx = advPxOf(); spare = spareOf(); textWMm = textWMmOf(); hCharMm = hCharMmOf(); pitchMm = pitchOf(); lineW = lineWOf(); cellPx = cellPxOf();
-    docFont = docFontOf(); baseFont = baseFontOf(); maxH = maxHOf(); tabPitch = tabPitchOf(); tabCols = tabColsOf();
+    docFont = docFontOf(); docWest = westOf(ps?.westFont); docDigit = westOf(ps?.digitFont); baseFont = baseFontOf(); maxH = maxHOf(); tabPitch = tabPitchOf(); tabCols = tabColsOf();
     return true;
   };
   let page: JtdPage = { el: host, body: host, cols: null, ci: 0, h0: 0, n: 0 };
@@ -469,6 +477,21 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       sp.appendChild(one);
     }
   };
+  // 【追加 0.14732】欧文の書体の英数字と、隣の漢字・かな・全角の記号との間を 1/4 字あける (約物・空白・行の端との間と、半角の記号の隣はあけない)
+  const westGaps = (el: HTMLElement) => {
+    let prev = '', last: HTMLElement | null = null;
+    const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+      if (n instanceof HTMLElement) { if (n.tagName === 'BR') { prev = ''; last = null; } continue; }
+      const t = n.textContent || '', par = n.parentElement;
+      if (!t || par?.closest('rt')) continue;
+      if (par?.closest('.jtd-fit, .jtd-sx, .jtd-tcy')) { prev = ''; last = null; continue; }
+      const w = par?.classList.contains('jtd-w') ? par : null;
+      if (w && GAPS.test(prev) && /^[0-9A-Za-z]/.test(t)) w.classList.add('jtd-wb');
+      if (!w && last && GAPS.test(t[0]) && /[0-9A-Za-z]$/.test(last.textContent || '')) last.classList.add('jtd-wa');
+      prev = w ? '' : t.slice(-1); last = w;
+    }
+  };
   // 書式付きの段落 1 つを <p> にする (揃え・字下げ・行の高さ・罫線の印など)
   const cols = (s: string) => { let n = 0; for (const c of s) n += /[ -~｡-ﾟ]/.test(c) ? 1 : 2; return n; };   // 文字の幅を数える (半角 1・全角 2)
   const fParaEl = (p: JtdxPara, full = false) => {   // full: 幅いっぱいに広げる (次の行へ続くセルの行)
@@ -539,7 +562,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     let xMm = tabPitch ? col * tabPitch / 2 : 0;
     const stopMm = tabPitch && fmTabMm > 0 ? fmTabMm / tabCols : (tabPitch || 0) / 2;
     let varied = false;   // 今の字の書体が、字ごとに幅の違うものか
+    let west = '', westD = '', runMm = 0;   // 【追加 0.14732】今の字の英字・数字の書体 (font-family。漢字と同じなら空) と、字の大きさ (mm)
     const plain = (s: string, into: Node) => {
+      let extra = 0;   // 欧文の書体の並びの、半角の桁で数えた幅との差 (mm)
       // 半角の文字 (英数字・記号・半角カナ) は字送りが半分なので、字間も半分にする
       // 【変更 0.282】半角の空白は、一太郎の半角の字送り (文字の大きさの半分 + 字間の半分) の幅にする。書体 (游明朝など) の半角の空白は
       // それより細く、空白でそろえた列 (ある工事の「（ア）工事工程表␣␣…３部」) が行ごとに 98.5〜113.4 mm に散らばっていた。
@@ -557,12 +582,21 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
           // 1 個ずつの箱にする (並び全体を 1 つの箱にすると行末で途中から折り返せず、並びごと次の行へ送られて行が増えた)。
           // 幅は CSS の .jtd-sp (その文字の大きさの半分 + 字間の半分。文字の大きさを変えた段落でも一太郎の半角 1 字と同じ)
           if (j % 2 && tabPitch) { for (const c of y) into.appendChild(htmlEl('span', 'jtd-sp', c)); }
+          else if (west || westD) {   // 半角カナと半角の括弧は漢字の書体のまま
+            for (const z of y.split(west === westD ? /([!-'*-Z\\^-z|~]+)/ : /([!-'*-/:-Z\\^-z|~]+)/)) {
+              if (!z) continue;
+              const w = /^[｡-ﾟ()[\]{}]/.test(z) ? '' : /^\d/.test(z) ? westD : west, e = htmlEl('span', w ? 'jtd-w' : 'jtd-h', z);
+              if (w) { e.style.fontFamily = w; extra += westEm(z, w) * runMm - z.length * (tabPitch || 0) / 2; }
+              into.appendChild(e);
+            }
+            if (j === 0 && i > 1 && (/^\d/.test(y) ? westD : /^[A-Za-z]/.test(y) && west) && GAPS.test(s.split(/([ -~｡-ﾟ]+)/)[i - 1].slice(-1))) extra += runMm / 4;
+          }
           else into.appendChild(htmlEl('span', 'jtd-h', y));
         });
       });
       const n = cols(s);
       col += n;
-      if (tabPitch) xMm += n * tabPitch / 2;
+      if (tabPitch) { xMm += n * tabPitch / 2 + extra; col += extra / (tabPitch / 2); }
     };
     const withTabs = (s: string) => {   // タブを、次のタブの位置までの空きにする
       const f = document.createDocumentFragment();
@@ -616,6 +650,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       if (r.anchor !== undefined) { const a = htmlEl('span', 'jtd-anchor'); a.dataset.anchor = String(r.anchor); dest.appendChild(a); continue; }
       const face = r.style?.font !== undefined ? fontNames.get(r.style.font) : undefined;   // 【追加 0.261】書体
       varied = VARIED.test(face || docFont);
+      const own = isWest(face) && !vert ? face : '';   // 【追加 0.14732】
+      const stack = (n: string) => n ? fontStack([n, ...docFaces()]) : '';
+      west = stack(face ? own : docWest); westD = stack(face ? own : docDigit); runMm = (r.style?.sizePt || basePt || boxPt || ps?.fontPt || 10) * 25.4 / 72;
       let node: Node;
       // 【追加 0.3141】縦中横。2 字までの半角は 1 字の場所に横に並べる (CSS の .jtd-tcy、横書きでは何もしない)。全角の字や 3 字以上は今のまま
       if (r.tcy && /^[ -~]{1,2}$/.test(r.text)) { node = htmlEl('span', 'jtd-tcy', r.text); col += 2; if (tabPitch) xMm += tabPitch; }
@@ -646,7 +683,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       const st: JtdxPara['runs'][number]['style'] = r.style || {};
       if (st.bold || st.italic || st.sizePt || st.color || st.underline || st.emphasis || face || (fm?.oldFigs && st.baseline) || st.old || ownPt) {
         const sp = htmlEl('span');
-        if (face) sp.style.fontFamily = fontStack([face]);
+        if (face) sp.style.fontFamily = fontStack(isWest(face) ? [face, ...docFaces()] : [face]);
         if (st.bold) sp.style.fontWeight = 'bold';
         if (st.italic) sp.style.fontStyle = 'italic';
         if (adv && ps && (face || st.bold || st.sizePt)) adv.use(sp, face ? fontStack([face]) : baseFont, st.sizePt || basePt || boxPt || ps.fontPt, !!st.bold);
@@ -683,7 +720,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       dest.appendChild(node);
     }
     if (!el.textContent) el.appendChild(document.createTextNode('\u200b'));
-    else if (ps) trimMarks(el);
+    else if (ps) { trimMarks(el); if (el.querySelector('.jtd-w')) westGaps(el); }
     return el;
   };
   // 【追加 0.1025】脚注 1 つの段落 (頭に番号)
