@@ -133,6 +133,14 @@ export function parseJsonExact(text: string, scan?: JsonScan): unknown {
 // 【変更 0.9931】決めるのは rust/kernels の yaml.rs (字面を返す)。0.9925 までは js-yaml の Core Schema の整数の読みを包んでいた
 const yamlBig = (raw: string) => new JsonNum(raw);
 // 中を開ける入れ物 (オブジェクト・配列) か。XML の要素 (Node) と、桁を保った数 (JsonNum) は値として扱う
+// 【追加 0.16351】要素の属性を (名前, 値) の並びで返す。el.attributes を順に読むと、ブラウザーは属性ごとに Attr の物を作り、
+// 作るたびに作った物を端から探すので、属性が数万個ある要素で数の 2 乗の時間がかかった (5 万個で約 12 秒、画面が固まる)。
+// 名前の並び (getAttributeNames) から値を引くと約 1/5 になる。名前 (接頭辞つき) と値は el.attributes と同じ
+export function attrPairs(el: Element): [string, string][] {
+  const out: [string, string][] = [];
+  for (const n of el.getAttributeNames()) out.push([n, el.getAttribute(n) ?? '']);
+  return out;
+}
 export const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !(v instanceof Node) && !(v instanceof JsonNum);
 const IDENT = /^[A-Za-z_$À-￿][\w$À-￿-]*$/;
 const NON_BLANK = /\S/;   // 【追加 0.2181】空白でない文字がある (trim して空でない、と同じ)

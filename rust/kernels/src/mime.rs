@@ -311,8 +311,16 @@ fn btrim(b: &[u8]) -> &[u8] {   // バイト列の前後の空白を除く
 fn parse_header_block(h: &[u8]) -> Vec<(S, Vec<S>)> {
     let mut out: Vec<(S, Vec<S>)> = Vec::new();
     let mut cur: Option<(S, S)> = None;
-    let put = |out: &mut Vec<(S, Vec<S>)>, cur: &mut Option<(S, S)>| {
-        if let Some((k, v)) = cur.take() { if let Some(e) = out.iter_mut().find(|e| e.0 == k) { e.1.push(v); } else { out.push((k, vec![v])); } }
+    // 【変更 0.16351】同じ名前の見出しは表 (名前 → out の番号) で引く。0.12201 までは out を端から探していて、名前の違う見出しが
+    // 10 万行あるメールで約 19 秒かかり、画面が固まった (行の数の 2 乗)。並ぶ順は前と同じ (初めて出た順)
+    let mut idx: std::collections::HashMap<S, usize> = std::collections::HashMap::new();
+    let mut put = |out: &mut Vec<(S, Vec<S>)>, cur: &mut Option<(S, S)>| {
+        if let Some((k, v)) = cur.take() {
+            match idx.get(&k) {
+                Some(&i) => out[i].1.push(v),
+                None => { idx.insert(k.clone(), out.len()); out.push((k, vec![v])); }
+            }
+        }
     };
     let mut at = 0;
     loop {
