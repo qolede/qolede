@@ -92,7 +92,7 @@ Qolédé での扱い: 本文を読む順 (spine) の章ごとに表示し、下
 
 | 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
 |---|---|---|---|---|
-| epub | EPUB | 電子書籍の形式。XHTML の本文・CSS・画像と、目録（OPF）・目次を ZIP にまとめたもの。文字の大きさに合わせて流し直すリフロー型と、ページの見た目を固定した固定レイアウト型がある。日本語の縦書き・ルビに対応する。 | EPUB 3.3（W3C 勧告 2023）、ISO/IEC 23736。旧版は IDPF の EPUB 2.0.1 | https://ja.wikipedia.org/wiki/EPUB https://www.w3.org/TR/epub-33/ |
+| epub | EPUB | 電子書籍の形式。XHTML の本文・CSS・画像と、目録（OPF）・目次を ZIP にまとめたもの。文字の大きさに合わせて流し直すリフロー型と、ページの見た目を固定した固定レイアウト型がある。日本語の縦書き・ルビ・図（SVG）・数式（MathML）に対応する。 | EPUB 3.3（W3C 勧告 2023）、ISO/IEC 23736。旧版は IDPF の EPUB 2.0.1 | https://ja.wikipedia.org/wiki/EPUB https://www.w3.org/TR/epub-33/ |
 
 ## points（3D点群・3D形状）
 
