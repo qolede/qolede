@@ -1,4 +1,4 @@
-// 【追加 0.12102】ZIP の 1 件を、Deflate 以外の方式で展開する (呼ぶ所は src/common/zip-methods.ts)。
+// 【追加 0.12102】ZIP の 1 件を、Deflate 以外の方式で展開する (呼ぶ所は src/common/sevenz.ts の zipDecode)。
 // 方式 12 = BZip2、14 = LZMA、93 (古い番号 20) = Zstandard、95 = XZ、98 = PPMd。展開器は 7z の部品がもう持っているもの。
 // 入力は alloc で置いた DATA、結果は OUT。大きさと CRC の確かめは JS の側がする
 use std::io::{Cursor, Read};
@@ -21,7 +21,7 @@ fn decode(method: u32, d: &[u8], size: usize, limit: usize, o: &mut Vec<u8>) -> 
     use std::io::{Error, ErrorKind};
     let bad = || Error::from(ErrorKind::InvalidData);
     match method {
-        12 => drain(bzip2::read::BzDecoder::new(d), limit, o),
+        12 => drain(bzip2::read::MultiBzDecoder::new(d), limit, o),   // 【修正 0.12181】流れが続けて並ぶもの (並列に圧縮する道具が作る) も終わりまで
         14 => {
             // 先頭は版 2 バイト、性質の大きさ 2 バイト (5)、性質 1 バイト、辞書の大きさ 4 バイト
             if d.len() < 9 || d[2] != 5 || d[3] != 0 { return Err(bad()); }
@@ -32,7 +32,7 @@ fn decode(method: u32, d: &[u8], size: usize, limit: usize, o: &mut Vec<u8>) -> 
             let left = if size > 0 { size as u64 } else { u64::MAX };
             drain(lzma_rust2::LzmaReader::new_with_props(&d[9..], left, d[4], dict, None).map_err(|_| bad())?, limit, o)
         }
-        20 | 93 => drain(ruzstd::decoding::StreamingDecoder::new(d).map_err(|_| bad())?, limit, o),
+        20 | 93 => zstd(d, limit, o),
         95 => drain(lzma_rust2::XzReader::new(Cursor::new(d), true), limit, o),
         98 => {
             // 先頭の 2 バイト = (次数 - 1) | (作業域の MB - 1) << 4 | 戻し方 << 12。中身は PPMd の版 I
@@ -46,8 +46,24 @@ fn decode(method: u32, d: &[u8], size: usize, limit: usize, o: &mut Vec<u8>) -> 
     }
 }
 
+/// 【追加 0.12181】Zstandard は区切り (frame) がいくつも並ぶことがあり、間に読み飛ばす区切り (0x184D2A50〜5F、長さ 4 バイト) も入る
+/// (RFC 8878 の 3 章。並列に圧縮する道具が作る)。0.12151 までは最初の 1 つだけを読み、残りを「壊れている」にしていた
+fn zstd(mut d: &[u8], limit: usize, o: &mut Vec<u8>) -> std::io::Result<i32> {
+    let bad = || std::io::Error::from(std::io::ErrorKind::InvalidData);
+    loop {
+        if d.len() >= 8 && d[0] & 0xF0 == 0x50 && d[1..4] == [0x2A, 0x4D, 0x18] {
+            let n = u32::from_le_bytes([d[4], d[5], d[6], d[7]]) as usize;
+            d = d[8..].get(n..).ok_or_else(bad)?;
+        } else {
+            let st = drain(ruzstd::decoding::StreamingDecoder::new(&mut d).map_err(|_| bad())?, limit, o)?;
+            if st != 0 { return Ok(st); }
+        }
+        if d.is_empty() { return Ok(0); }
+    }
+}
+
 fn drain(mut r: impl Read, limit: usize, o: &mut Vec<u8>) -> std::io::Result<i32> {
-    let mut buf = vec![0u8; 1 << 16];
+    let mut buf = vec![0u8; limit.clamp(1, 1 << 16)];   // 先頭だけ要るときは、その分だけ読む (後ろが切れていても読める)
     loop {
         let n = r.read(&mut buf)?;
         if n == 0 { return Ok(0); }
