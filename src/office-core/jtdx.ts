@@ -44,7 +44,7 @@ export interface JtdxStyle { n: number; sizePt?: number; font?: number; pitch?: 
 export interface JtdxTable extends JtdxBlockBase { type: 'table'; width: number; rows: JtdxRow[]; }   // 表 1 つ
 export type JtdxBlock = JtdxPara | JtdxTable;   // 本文の並びの 1 つ (段落か表)
 /** buildBlocks の結果 (tabMm: タブの間隔 mm) */
-export type JtdxBlocks = JtdxBlock[] & { tabMm?: number | null; lineMark?: boolean; pageMark?: number; pitches?: [number, number, number?][]; colsMark?: number; pageStyles?: number[] };   // 【追加 0.12211】pageStyles: 用紙ごとのスタイルの番号 (0 は文書の設定)   // 【追加 0.12201】pageMark: /PageMark の用紙の替わり目を付けた (-1 は最後の行まで、0 以上は分かっている替わり目の数)、pitches: 標準の改行幅の行の [字の高さ, 行送り] (1/100 mm、多い順)   // 【変更 0.1201】colsMark: 本文の先頭の 0020 レコードの段数   // 【変更 0.351】lineMark: LineMark の行で改行した
+export type JtdxBlocks = JtdxBlock[] & { tabMm?: number | null; lineMark?: boolean; pageMark?: number; pitches?: [number, number, number?][]; colsMark?: number; pageStyles?: number[]; pageSegs?: number[] };   // 【追加 0.12251】pageSegs: 段組の文書の段の替わり目ごとに、同じ用紙の次の段なら 1、次の用紙なら 0   // 【追加 0.12211】pageStyles: 用紙ごとのスタイルの番号 (0 は文書の設定)   // 【追加 0.12201】pageMark: /PageMark の用紙の替わり目を付けた (-1 は最後の行まで、0 以上は分かっている替わり目の数)、pitches: 標準の改行幅の行の [字の高さ, 行送り] (1/100 mm、多い順)   // 【変更 0.1201】colsMark: 本文の先頭の 0020 レコードの段数   // 【変更 0.351】lineMark: LineMark の行で改行した
 /** 用紙の設定 (pageSetup の結果) */
 export interface JtdxPageSetup {
   paperMm: number[]; marginsMm: number[]; charsPerLine: number; linesPerPage: number; fontPt: number; columns: number; colGapMm: number; vertical: boolean;
@@ -52,6 +52,7 @@ export interface JtdxPageSetup {
   // 【変更 0.1019】0.267〜0.1018 の pageNumber (下の中央のページ番号だけ) を、柱 (ヘッダー・フッター) の一覧 headers と開始ページ番号 pageStart に替えた
   headers: JtdxHeader[]; pageStart: number;
   justify?: number;   // 【追加 0.12141】折り返した行の右端をそろえるか (無ければ本文も表のセルも、1 本文だけ、0 そろえない)
+  lineStep?: number;   // 【追加 0.12251】行送り (1/100 mm) = 字の大きさ + 行間。行間で決めた文書だけにある
   charPitch?: number;   // 【追加 0.12111】標準の字間 (字の幅に対する割合)。字送りを 1 行の字数から決める文書には無い
   defaultFont?: number;   // 【追加 0.7372】文書の既定の書体 (1006 のビット 1 の書体の番号。/Font の番号)。書体を指していない字はこの書体で書く
   westFont?: number; digitFont?: number;   // 【追加 0.12221】英字と数字の書体 (1006 の印 8・10。/Font の番号)。漢字の書体と同じなら無い
@@ -73,7 +74,7 @@ export interface JtdxBackground { color: string | null; pic: { mime: string; dat
 // ---- Rust (jtdx.rs) の JSON を物にする
 /** 組み立ての JSON: p 段落・r 表の行・t 表の並び、b ブロック (段落は番号 × 2、表は番号 × 2 + 1)、tab タブの間隔、lm LineMark、cols 段数の印 */
 interface Graph { p: (Omit<JtdxPara, 'rule'> & { rule?: number | null })[]; r: (Omit<JtdxRow, 'cells'> & { cells: (Omit<JtdxCell, 'paragraphs'> & { paragraphs: number[] })[] })[];
-  t: (Omit<JtdxTable, 'rows' | 'width'> & { rows: number[]; width: number | null })[]; b: number[]; tab: number | null; lm?: boolean; pm?: number; pit?: [number, number, number?][]; cols?: number; pgs?: number[]; }
+  t: (Omit<JtdxTable, 'rows' | 'width'> & { rows: number[]; width: number | null })[]; b: number[]; tab: number | null; lm?: boolean; pm?: number; pit?: [number, number, number?][]; cols?: number; pgs?: number[]; sgs?: number[]; }
 // 段落の rule (罫線の行) と行のセルの paragraphs (段落) は同じ物を指し合うので、番号から物につなぎ直す。表の幅の null は NaN (値の無い 8F の行)
 function blocksOf(g: Graph | null): JtdxBlocks {
   if (!g) return [] as unknown as JtdxBlocks;
@@ -88,6 +89,7 @@ function blocksOf(g: Graph | null): JtdxBlocks {
   if (g.pm !== undefined) out.pageMark = g.pm;
   if (g.pit) out.pitches = g.pit;
   if (g.pgs) out.pageStyles = g.pgs;
+  if (g.sgs) out.pageSegs = g.sgs;
   return out;
 }
 // Jtd.parse にそのまま渡せる一続きの DocumentText。ブロック格納庫として読めないときは元のバイト列を返す
