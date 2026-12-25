@@ -10,18 +10,19 @@ import { OfficeError } from './prelude';
 import type { Cfb } from './cfb';
 import type { JtdModel } from './jtd-layout';
 import type { JtdVector } from './jtd';
-import type { JtdxBlock, JtdxCharStyle, JtdxFeed, JtdxPageSetup, JtdxPara, JtdxRow, JtdxRowLines, JtdxRun, JtdxTable } from './jtdx';
+import type { JtdxBlock, JtdxCharStyle, JtdxFeed, JtdxPageSetup, JtdxPara, JtdxRow, JtdxRun, JtdxTable } from './jtdx';
 import type { XlAlign, XlBorder, XlBorderSide, XlCell, XlFont, XlRow, XlRun, XlSheet, XlWorkbook } from './xlsx';
 
 const utf8 = new TextDecoder('utf-8');
 const TABLE_ROWS = 60;   // 1 つの表にまとめる行の数の上限 (列の境目を全部の行で集めるので、長い表は分けて組む。見た目は変わらない)
-/** 文字。見た目の違う所があれば、続きごとに [文字, 大きさ pt (0 は標準), 1 半角・2 横倍・4 下付き・8 上付き・32 縦倍, 下線の線種 (0 は無し), ゴシック] */
-type RawText = string | [string, number, number, number, number][];
+/** 文字。見た目の違う所があれば、続きごとに [文字, 大きさ pt (0 は標準), 1 半角・2 横倍・4 下付き・8 上付き・32 縦倍, 下線の線種 (0 は無し), ゴシック (, 【追加 0.13209】飾り 1 太字・2 斜体・4 取消線・8 囲み・16 縦書き用の字形, 色, 網掛け)] */
+type RawText = string | RawRun[];
+type RawRun = [string, number, number, number, number, number?, number?, number?];
 /** 【追加 0.12121】行の書式。f: 行送り [種類, 値 (, 折り返しの種類, 値)] (JtdxFeed)、i: 字下げ [1 行目, 2 行目から, 右] (半角の桁)、c: 1 なら中央揃え */
 interface RawForm { f?: number[]; i?: number[]; c?: number; }
 /** 罫線のある行 (b: 改ページの後、cells: [左, 右, 文字]、v・m: 縦線・横線、u: 行の下の横線、w: 幅。位置は jtd-layout の格子) */
-interface RawLine extends RawForm { b: number; t?: undefined; cells: [number, number, RawText][]; v: JtdxRowLines['verticals']; m: JtdxRowLines['middle']; u: JtdxRowLines['below']; w: number; }
-interface RawTaro { ver: number; title: string; salvaged: boolean; page: number[] | null; pics: [number, number, number, number, number, number, string, string][]; rows: boolean; start: number; heads: [number, number, number, string][]; paras: (RawText | ({ b: number; t: RawText } & RawForm) | RawLine)[]; }   // 部品の返す、古い一太郎の文書
+interface RawLine extends RawForm { b: number; t?: undefined; cells: [number, number, RawText][]; v: [number, boolean, boolean, number, number, number?, number?][]; m: [number, number, number, number?][]; u: [number, number, number, number?][]; w: number; }   // 【変更 0.13209】終わりに色の番号
+interface RawTaro { ver: number; title: string; salvaged: boolean; page: number[] | null; pics: [number, number, number, number, number, number, string, string, number][]; rows: boolean; start: number; heads: [number, number, number, string][]; paras: (RawText | ({ b: number; t: RawText } & RawForm) | RawLine)[]; }   // 部品の返す、古い一太郎の文書
 interface RawLotus {   // 部品の返す、Lotus 1-2-3 のブック
   ja: boolean; cut: boolean; xfs: [string, number, number[] | 0, number, number][]; fonts: [string, number, number, number][];
   sheets: { name: string; defw: number; cols: [number, number][]; hidden: number[]; heights: [number, number][]; cells: [number, number, number, number | string | null | false][] }[];
@@ -45,7 +46,10 @@ export function readOldTaro(bytes: Uint8Array, name = '', ctl: Uint8Array | null
     if (typeof x !== 'string' && !Array.isArray(x) && x.t === undefined) {
       const row: JtdxRow = {
         cells: x.cells.map(([left, right, t]) => ({ left, right, paragraphs: [para(t)] })), x0: 0, rules: [], width: x.w, feed: feedOf(x), ruled: false,
-        lines: { verticals: x.v, below: x.u, middle: x.m, join: true }
+        lines: {   // 【変更 0.13209】色の番号を色に
+          verticals: x.v.map(([g, up, down, ku, kd, cu, cd]) => (cu || cd ? [g, up, down, ku, kd, inkOf(cu), inkOf(cd)] : [g, up, down, ku, kd])),
+          below: x.u.map(tinted), middle: x.m.map(tinted), join: true
+        }
       };
       if (!table || x.b || table.rows.length >= TABLE_ROWS) blocks.push(table = { type: 'table', width: 0, rows: [], pageBreakBefore: !!x.b });
       table.rows.push(row);
@@ -62,21 +66,21 @@ export function readOldTaro(bytes: Uint8Array, name = '', ctl: Uint8Array | null
   // 用紙: 幅・高さ・左・右・上・下 (mm)、半角の字数、行数、文字の大きさ (pt)。余白は jtd と同じ 上・下・左・右 の順に並べる
   const page: JtdxPageSetup | null = p ? {
     paperMm: [p[0], p[1]], marginsMm: [p[4], p[5], p[2], p[3]], charsPerLine: Math.max(1, Math.round(p[6] / 2)), linesPerPage: p[7], fontPt: p[8],
-    columns: 1, colGapMm: 0, vertical: false, pageStart: r.start,
+    columns: p.length > 9 ? 2 : 1, colGapMm: p[9] || 0, vertical: false, pageStart: r.start,
     headers: r.heads.map(([place, align, distMm, text]) => ({ place, align, distMm, blocks: [para(text)] }))   // 【追加 0.12121】柱とページ番号
   } : null;
   // 【追加 0.12001】貼った花子の図。本文の目印 (U+F0000 + 番号) のある行の上端から、左・右・中央に置く。左右の図は文字をよけさせる。
   // 目印の無い図 (置き場所の表に無いもの) は、jtd-layout が本文の後ろに並べる
   const vectors: JtdVector[] = [], anchors: JtdModel['anchors'] = [], right: number[] = [], wrap: number[] = [];
   const found = new Set((JSON.stringify(r.paras).match(PIN) || []).map(pinOf));
-  for (const [at, side, w, h, fw, fh, svg, text] of r.pics) {
+  for (const [at, side, w, h, fw, fh, svg, text, x] of r.pics) {
     const v: JtdVector = { format: 'hanako', width: fw * 96 / 25.4, height: fh * 96 / 25.4, svg, texts: text ? [text] : [], unsupportedRecords: [], approximate: false };
     const room = p ? p[0] - p[2] - p[3] : w;
     if (at >= 0 && found.has(at)) {
-      v.geometry = { x: side === 2 ? Math.max(0, room - w) * 50 : 0, y: 0, width: w * 100, height: h * 100, anchorByte: at };   // 0.01 mm
+      v.geometry = { x: side === 2 ? Math.max(0, room - w) * 50 : Math.round(x * 100), y: 0, width: w * 100, height: h * 100, anchorByte: at };   // 0.01 mm
       anchors.push({ byteStart: at, frameRef: at } as JtdModel['anchors'][number]);
       if (side === 1) right.push(at);
-      if (side !== 2) wrap.push(at);
+      if (side < 2) wrap.push(at);   // 【変更 0.13209】3 (Ver.4。x に置く) は、本文が図の場所を空白で空けてある
     }
     vectors.push(v);
   }
@@ -93,7 +97,7 @@ const columnsOf = (s: string) => { let n = 0; for (const c of s) n += /[ -~｡-�
 /** 段落 1 つ。\n は一太郎が折り返した所。1 行の字数 (chars 桁) に入らない行のある段落 (折り返しの印を持たない文書がある) は、印を使わず Qolédé が折り返す */
 function para(t: RawText, pageBreakBefore = false, chars = Infinity, form: RawForm = {}): JtdxPara {
   const free = textOf(t).split('\n').some(x => columnsOf(x.trimEnd()) > chars + 4);   // 4 桁までは行の終わりの句読点のはみ出し
-  const runs = (typeof t === 'string' ? [[t, 0, 0, 0, 0] as const] : t).flatMap(([text, sizePt, flags, line, gothic]) => {   // 見た目つきの文字を、段落の文字の並びに
+  const runs = (typeof t === 'string' ? [[t, 0, 0, 0, 0] as RawRun] : t).flatMap(([text, sizePt, flags, line, gothic, marks = 0, ink = 0, tone = 0]) => {   // 見た目つきの文字を、段落の文字の並びに
     const style: JtdxCharStyle = {};
     if (sizePt) style.sizePt = sizePt;
     if (flags & 3 && !(flags & 12)) style.scaleX = flags & 1 ? 50 : 200;
@@ -101,6 +105,12 @@ function para(t: RawText, pageBreakBefore = false, chars = Infinity, form: RawFo
     if (flags & 12) style.baseline = flags & 8 ? 1 : -1;   // 【追加 0.12121】1/4 の字 (上付き・下付き)。jtd-layout が半分の大きさにする
     if (line) style.underline = line;   // 【変更 0.12121】線種
     if (gothic) style.font = GOTHIC;
+    // 【追加 0.13209】太字・斜体・色と、ほかの一太郎には無い飾り (取消線・囲み・縦書き用の字形・網掛け)
+    if (marks & 1) style.bold = true;
+    if (marks & 2) style.italic = true;
+    const color = inkOf(ink);
+    if (color) style.color = color;
+    if (marks & 28 || tone) style.old = { strike: !!(marks & 4), box: !!(marks & 8), upright: !!(marks & 16), tone };
     return text.split('\n').flatMap((s, i): JtdxRun[] => {
       const run: JtdxRun = { text: s, style, ruby: null, inline: false };
       const parts = s.split(/([\u{F0000}-\u{F0FFF}])/u).filter(Boolean).map(q => PIN_ONE.test(q) ? { ...run, text: '', anchor: pinOf(q) } : { ...run, text: q });   // 【変更 0.12001】図の目印
@@ -110,6 +120,9 @@ function para(t: RawText, pageBreakBefore = false, chars = Infinity, form: RawFo
   const [firstLeft, left, right] = form.i || [0, 0, 0];
   return { type: 'paragraph', align: form.c ? 'center' : 'left', indent: form.i ? { mm: false, left, right, firstLeft, firstRight: right } : null, feed: feedOf(form), pageBreakBefore, runs, ...(free ? { free } : {}) };
 }
+/** 【追加 0.13209】文字と罫線の色 (ビット 1 黄・2 水色・4 赤紫 の重ね合わせ)。0 と 7 は黒。3〜6 は一太郎ビューアの表示で確かめ、1・2 は並びからの推測 */
+const inkOf = (n = 0) => ['', '#ffff00', '#00ffff', '#00ff00', '#ff00ff', '#ff0000', '#0000ff'][n] || null;
+const tinted = ([a, b, kind, ink]: [number, number, number, number?]): [number, number, number, string?] => { const c = inkOf(ink); return c ? [a, b, kind, c] : [a, b, kind]; };   // 横線の色の番号を色に
 const GOTHIC = 1;   // 【追加 0.12121】ゴシックの書体の番号 (formatted.fonts の鍵)
 /** 【追加 0.12121】行送りの指定を jtd-layout の形に */
 function feedOf({ f }: RawForm): JtdxFeed | null {

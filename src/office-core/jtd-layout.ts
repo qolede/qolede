@@ -2,7 +2,7 @@ import { fontStack } from './prelude';
 import { JtdAdvance } from './jtd-advance';   // 【追加 0.12111】
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import type { JtdBlock, JtdBox, JtdImage, JtdToken, JtdVector } from './jtd';
-import type { JtdxBlock, JtdxBlocks, JtdxPara, JtdxTable, JtdxFeed, JtdxIndent, JtdxPageSetup, JtdxRow, JtdxCell, JtdxRun, JtdxTextBox, JtdxBackground } from './jtdx';
+import type { JtdxBlock, JtdxBlocks, JtdxPara, JtdxTable, JtdxFeed, JtdxIndent, JtdxPageSetup, JtdxRow, JtdxCell, JtdxCharStyle, JtdxRun, JtdxTextBox, JtdxBackground } from './jtdx';
 import { clipText } from '../common/text-clip';   // 【追加 0.1971】
 import { yieldToMain } from '../common/yield-main';   // 【追加 0.3756】K9
 // 【追加 0.3541】数の並びの最大 (少なくとも init、さらに 1 以上)。Math.max(...並び) は要素が十数万で例外になるので 1 つずつ比べる
@@ -36,6 +36,27 @@ function oldLine(el: HTMLElement, kind: number) {
   const shape = kind === 7 ? 'double' : kind === 8 || kind === 15 ? 'dotted' : kind >= 12 && kind <= 14 ? 'wavy' : (kind >= 4 && kind <= 6) || (kind >= 9 && kind <= 11) ? 'dashed' : '';
   if (shape) el.style.textDecorationStyle = shape;
   if (kind === 3 || kind === 6 || kind === 15) el.style.textDecorationThickness = '3px';
+}
+const DOT = 'radial-gradient(circle, #444 0.5px, transparent 0.9px)';   // 【追加 0.13209】網掛けの点 1 つ
+/** 【追加 0.13209】古い一太郎の網掛け。黒い点と斜線の模様を字の後ろに敷く (1 ごくまばらな点・2 まばらな点・3 細かい点・5 左上から右下への斜線。一太郎ビューアの表示に合わせた。ほかの番号は見つかっていない) */
+const OLD_TONES: Record<number, [string, string]> = {
+  1: [DOT, '6px 6px'], 2: [DOT, '4px 4px'], 3: [DOT, '2.5px 2.5px'], 5: ['linear-gradient(to top right, transparent 42%, #444 44%, #444 56%, transparent 58%)', '6px 6px']
+};
+const UPRIGHT = /[（）〔〕［］｛｝〈〉《》「」『』【】ー―－‐～…‥｜＝]/;   // 【追加 0.13209】縦書きで向きの変わる字
+/** 【追加 0.13209】古い一太郎の取消線・囲み・縦書き用の字形・網掛けを付ける */
+function oldFace(el: HTMLElement, { strike, box, upright, tone }: NonNullable<JtdxCharStyle['old']>) {
+  if (box) el.style.outline = '1px solid';   // 字の幅を変えない線
+  if (upright) for (const n of [...el.childNodes]) {   // かっこと長い棒を 90 度回す (CSS の "vert" は横書きでは効かない)。タブなどの箱はそのまま
+    if (n.nodeType === 3) n.replaceWith(...[...(n.textContent || '')].map(c => {
+      if (!UPRIGHT.test(c)) return document.createTextNode(c);
+      const q = htmlEl('span');
+      q.textContent = c; q.style.display = 'inline-block'; q.style.transform = 'rotate(90deg)'; q.style.transformOrigin = '0.5em 50%';
+      return q;
+    }));
+  }
+  if (strike) { const s = htmlEl('s'); s.append(...el.childNodes); el.append(s); }
+  const t = OLD_TONES[tone];
+  if (t) { el.style.backgroundImage = t[0]; el.style.backgroundSize = t[1]; el.style.printColorAdjust = 'exact'; }
 }
 export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() => boolean) | null | undefined, urls: JtdUrls | null | undefined, sheetNote: string) {   // 【変更 0.252】urls: 画像の URL (0.253 sheetNote: シートの説明)
   const pages: JtdPage[] = [];
@@ -546,7 +567,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       else node = withTabs(r.text);   // 【変更 0.263】タブと半角の文字
       const st: JtdxPara['runs'][number]['style'] = r.style || {};
       const face = st.font !== undefined ? fontNames.get(st.font) : undefined;   // 【追加 0.261】書体
-      if (st.bold || st.italic || st.sizePt || st.color || st.underline || st.emphasis || face || (fm?.oldFigs && st.baseline)) {
+      if (st.bold || st.italic || st.sizePt || st.color || st.underline || st.emphasis || face || (fm?.oldFigs && st.baseline) || st.old) {
         const sp = htmlEl('span');
         if (face) sp.style.fontFamily = fontStack([face]);
         if (st.bold) sp.style.fontWeight = 'bold';
@@ -564,6 +585,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         if (fm?.oldFigs && st.baseline) { const half = (st.sizePt || basePt || boxPt || (ps ? ps.fontPt : 10)) / 2; sp.style.fontSize = half + 'pt'; adv?.use(sp, face ? fontStack([face]) : baseFont, half, !!st.bold); if (st.baseline > 0) { sp.style.position = 'relative'; sp.style.insetBlockStart = '-0.9em'; } }
         if (st.emphasis) { sp.style.textEmphasis = 'filled dot'; sp.style.textEmphasisPosition = st.emphasis + ' right'; }
         sp.appendChild(node);
+        if (st.old) oldFace(sp, st.old);   // 【追加 0.13209】
         node = sp;
       }
       // 【追加 0.1021】均等割付の幅 (1/120 インチ = 0.6 pt)。字をその幅に広げて並べる (ezpzfile-jtd 0.5.12。CSS の .jtd-fit)。
