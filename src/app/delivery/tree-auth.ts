@@ -90,7 +90,9 @@ export const TreeAuth = {
       const el = document.getElementById('sb-auth');
       if (!el) return;
       const s = TreeAuth.summary();
-      el.hidden = !s.checked;
+      // 【変更 0.16356】同じ値は書かない。hidden は同じ値を書いても「変わった」と見張り (shell/touch-ui の fit) に届き、調べている間は毎コマ、
+      // ツールバーの並べ直し (配置の測り直し) が走った (写真 1 万枚の一覧で止まりの合計 5.5 秒。速さのレビュー 4 巡目 セット 9)
+      if (el.hidden !== !s.checked) el.hidden = !s.checked;
       if (!s.checked) return;
       // 色だけに頼らないよう、記号と「NG」の字を出す (NG は赤地、一部未照合だけなら黄地。ツリーの印と同じ)
       el.classList.toggle('sb-auth-bad', s.ng > 0);
@@ -105,8 +107,9 @@ export const TreeAuth = {
       const t = head + (rest ? ' (調べた ' + s.checked + ' / ' + s.total + ' 枚・残り ' + rest + ' 枚は未確認)' : ' (全 ' + s.total + ' 枚を確認)');
       el.classList.toggle('sb-auth-pending', !s.ng && !s.part && rest > 0);
       if (el.textContent !== t) el.textContent = t;
-      el.title = '開いた写真と、信憑性確認・改ざん検知の一覧で調べた写真だけを数えています (まだ調べていない写真 ' + (s.total - s.checked) +
+      const tip = '開いた写真と、信憑性確認・改ざん検知の一覧で調べた写真だけを数えています (まだ調べていない写真 ' + (s.total - s.checked) +
         ' 枚は数に入りません。J-COMSIA 方式の値が無い対象外の写真は、調べた後は数から外します)。押すと一覧を開き、まだの写真も調べます';
+      if (el.title !== tip) el.title = tip;
     });
   },
   alive(g: number, ds: number) { return g === TreeAuth.gen && ds === AppState.datasetGeneration && TreeAuth.mode === 'auto'; },   // 調べ続けてよいか (別の成果品を開いた・やめたなら false)
