@@ -32,6 +32,9 @@ while (stack.length) {
     // 【追加 0.9931】kernels では、組み立てのときだけ動く proc-macro (thiserror-impl など) とその先は wasm に入らないので数えない
     // 【変更 0.10931】どの部品でも数えない。workspace の中で draco が bytemuck の derive を使うので、jxl・sevenz・xdw の bytemuck にも bytemuck_derive (と syn など) が
     // 依存として付いて見え、作り直すと wasm に入らない crate の許諾が載ってしまった
+    // 【追加 0.15151】uuid (cfb が使う) の wasm-bindgen は js の機能を入れたときだけの依存で、wasm には入らない (cargo tree に出ない) のに
+    // cargo metadata には出るので数えない
+    if (byId.get(id).name === 'uuid' && byId.get(d.pkg).name === 'wasm-bindgen') continue;
     if (byId.get(d.pkg).targets.some(t => t.kind.includes('proc-macro'))) continue;   // 【変更 0.10012】draco (bytemuck_derive) も
     if (!seen.has(d.pkg)) { seen.add(d.pkg); stack.push(d.pkg); }
   }
@@ -182,6 +185,8 @@ if (NAME === 'kernels') {
        (rust/kernels/src/cs_name.rs)。Unicode の表を含む (Unicode License)。0.10714 までは JS の String.prototype.normalize を使っていた。
      ・【追加 0.10812】3D の切り口のふた (閉じた輪を三角形にする) に earcut (https://github.com/georust/earcut、mapbox の earcut の Rust 版) を使う
        (rust/kernels/src/mesh_cut.rs)。
+     ・【追加 0.15151】Outlook のメール (.msg) の器 (複合文書) の読み取りに cfb (https://github.com/mdsteele/rust-cfb)、圧縮した RTF の本文の展開に
+       compressed-rtf (Microsoft、https://github.com/microsoft/compressed-rtf) を使う (rust/kernels/src/msg.rs)。
      ・組み込んだ crate: ${list}
        (kernels.wasm、${Number(bytes).toLocaleString()} バイト、SHA-256 ${sha}。使う crate の版は rust/Cargo.lock)。
        組み立てのときだけ動く proc-macro (thiserror-impl・syn など) は wasm に入らないので除いた。二つ以上から選べる許諾は、GPL-3.0 と両立する MIT を選んだ。

@@ -31,3 +31,6 @@ unicode-normalization = { version = "=0.1.26", default-features = false }
 earcut = "=0.4.12"
 # 【追加 0.11082】SOG (3DGS) の無劣化 WebP の復号 (gs_sog.rs。image-webp、MIT OR Apache-2.0)
 image-webp = { version = "=0.2.5", default-features = false }
+# 【追加 0.15151】Outlook のメール (.msg) の器 (複合文書) と、圧縮した RTF の本文 (msg.rs。どちらも MIT)
+cfb = "=0.10.0"
+compressed-rtf = "=1.0.1"
