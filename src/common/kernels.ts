@@ -134,6 +134,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   jww_line_types(p: number, n: number): void;   // 【追加 0.11258】takeResult = 線種の表の JSON
   cad_snaps(p: number, n: number, max: number): void;   // 【追加 0.11257】takeF64 = [切り詰めたか, 点ごとに x y 種類 f]
   cad_text_frame(a: number, p: number, n: number): void;
+  cad_text_frames(a: number, n: number, p: number, sn: number): void;   // 【追加 0.16353】
   cad_texts(a: number, n: number, p: number, sn: number, max: number): void;
   cad_plain_mtext(p: number, n: number): void;
   cad_find_texts(p: number, sn: number, ys: number, xs: number, n: number, q: number, qn: number): void;

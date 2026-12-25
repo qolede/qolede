@@ -144,6 +144,20 @@ export function textFrame(e: CadText | CadMtext): { x: number; y: number }[] | n
   const r = withKernels((k, put) => { const q = put(new Uint8Array(Float64Array.from(a).buffer)), s = put(new TextEncoder().encode(plain)); k.cad_text_frame(q.ptr, s.ptr, s.len); return takeF64(k); });
   return r[0] ? [0, 1, 2, 3].map(i => ({ x: r[1 + i * 2], y: r[2 + i * 2] })) : null;
 }
+/** 【追加 0.16353】文字の枠をまとめて求める (textFrame を 1 つずつ呼ぶのと同じ値)。文字 10 万個の図面で「測る・探す」を開くとき、
+ *  文字ごとに部品を呼ぶ手間 (約 0.5 秒) が無くなる。区切って渡し、置き場を大きくしすぎない */
+export function textFrames(ents: (CadText | CadMtext)[]): ({ x: number; y: number }[] | null)[] {
+  const out: ({ x: number; y: number }[] | null)[] = [];
+  for (let at = 0; at < ents.length; at += TEXT_FRAMES_CHUNK) {
+    const part = ents.slice(at, at + TEXT_FRAMES_CHUNK), nums = new Float64Array(part.length * 20), strs: string[] = [];
+    part.forEach((e, i) => { const { a, plain } = textRec(e); nums.set(a, i * 20); strs.push(noNul(plain)); });
+    const enc = new TextEncoder().encode(strs.join('\0'));
+    const r = withKernels((k, put) => { const q = put(new Uint8Array(nums.buffer)), s = put(enc); k.cad_text_frames(q.ptr, nums.length, s.ptr, enc.length); return takeF64(k); });
+    for (let i = 0; i < part.length; i++) { const j = i * 9; out.push(r[j] ? [0, 1, 2, 3].map(q => ({ x: r[j + 1 + q * 2], y: r[j + 2 + q * 2] })) : null); }
+  }
+  return out;
+}
+const TEXT_FRAMES_CHUNK = 20000;
 /** MTEXT の書式 (\P・\f…;・{} など) を外した文字 */
 export function plainMtext(s: string): string {
   return withKernels((k, put) => { const q = put(new TextEncoder().encode(String(s))); k.cad_plain_mtext(q.ptr, q.len); return new TextDecoder().decode(takeResult(k)); });

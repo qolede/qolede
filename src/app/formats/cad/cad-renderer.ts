@@ -42,6 +42,17 @@ export function colorFacts(v: unknown): { byLayer: boolean; hex: string } {
   if (obj) COLOR_FACTS.set(obj, { a: obj.aciIndex, r: obj.r, g: obj.g, b: obj.b, ...f });
   return f;
 }
+/** 【追加 0.16353】ブロックを展開した図形が、どのブロックのものか。展開 1 回ごとに「名前と、できた図形の並び」を控え、聞かれたとき
+ *  (図形を押して調べるとき) に並びを順に探す。0.16352 までは図形 1 つごとに WeakMap に入れていて、ブロックを 5 万個置いた図面
+ *  (展開して 500 万個) では、開くときの止まりの約 4 割がその登録だった。先に展開した方を返すのは前と同じ */
+export class BlockRuns {
+  private runs: { name: string; ents: CadEntity[] }[] = [];
+  add(name: string, ents: CadEntity[]) { if (ents.length) this.runs.push({ name, ents }); }
+  get(e: CadEntity): string | undefined {
+    for (const r of this.runs) if (r.ents.includes(e)) return r.name;
+    return undefined;
+  }
+}
 export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 【追加 0.924】拡大縮小できる範囲 (全体に合わせた倍率に対する割合)。zoomAt・前の図面の倍率の引き継ぎ・1:1 で同じものを使う
   static ZOOM_MIN_REL = 0.02;
@@ -83,7 +94,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _byLayerCache: any;
   declare _sxfSeq: CadEntity[] | null;   // 【追加 0.974】SXF: 用紙の図形を定義の順に (実装規約 2-1。_byLayerCache と同じ図形)
   declare _seqOf: WeakMap<LayerCache, CadEntity[]> | null;   // 【追加 0.977】定義の順に描くときの、仕分け先ごとの並び (SXF と、WIPEOUT のある DXF・DWG)
-  declare _fromBlock: WeakMap<CadEntity, string> | null;
+  declare _fromBlock: BlockRuns | null;   // 【変更 0.16353】展開した図形 → ブロックの名前 (図形を押して調べるとき)。0.16352 までは WeakMap
   declare _insertPts: { x: number; y: number }[];   // 【追加 0.1354】展開したブロックの挿入点 (図面で測るときの吸い付く点。用紙・モデルに直に置いたものだけ)   // 【追加 0.1352】ブロックを展開した図形 → 挿入したブロックの名前 (いちばん外側。図面で「調べる」が出す)
   declare _sxfOwners: WeakMap<CadEntity, string[]> | null;   // 【追加 0.974】SXF: 部分図・作図部品の配置のレイヤ (隠すと中身も隠す)
   declare _ownerCount: Map<string, number> | null;   // 【追加 0.977】SXF: 配置のレイヤごとの、展開した中身の数 (レイヤの一覧に出す)
@@ -468,7 +479,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this._sxfOwners = doc._sxfOrder ? new WeakMap() : null;
     this._ownerCount = doc._sxfOrder ? new Map() : null;
     this._expScale = doc._sxfOrder ? new WeakMap() : null;   // 【追加 0.1064】
-    this._fromBlock = new WeakMap();   // 【追加 0.1352】
+    this._fromBlock = new BlockRuns();   // 【追加 0.1352】【変更 0.16353】
     this._insertPts = [];   // 【追加 0.1354】
     const pushEntity = (cache: LayerCache, ent: CadEntity) => {   // 図形をレイヤごとの並びに入れる
       const ln = ent.properties().layerName;
@@ -490,10 +501,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
           if (own && this._ownerCount) this._ownerCount.set(ol, (this._ownerCount.get(ol) || 0) + transformed.length);
           const xs = Math.abs(ent.sx || 1);   // 【追加 0.1064】部分図の倍率 (用紙の mm ÷ 実寸の mm)
           if (cache === this._byLayerCache && this._insertPts.length < CAD_SNAP_POINTS) this._insertPts.push({ x: ent.pos.x, y: ent.pos.y });   // 【追加 0.1354】
+          if (this._fromBlock) this._fromBlock.add(ent.blockName(), transformed);   // 【追加 0.1352】【変更 0.16353】図形ごとでなく、展開 1 回ごとに控える
           for (const t of transformed) {
             if (own) { const a = own.get(t); if (a) a.push(ol); else own.set(t, [ol]); }
             if (this._expScale && xs !== 1 && !this._expScale.has(t)) this._expScale.set(t, xs);
-            if (this._fromBlock && !this._fromBlock.has(t)) this._fromBlock.set(t, ent.blockName());   // 【追加 0.1352】
             pushEntity(cache, t);
           }
           return;
