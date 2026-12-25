@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { FormatId } from '../../src/app/delivery/format-id';
 import { FileTypeConfig, Icons } from '../../src/app/delivery/file-kinds';
 import { foreignFormatMessage } from '../../src/common/foreign-formats';
-import { readHanako } from '../../src/office-core/jhd';
+import { readHanako, textEl } from '../../src/office-core/jhd';
 
 const b16 = (...v: number[]) => v.flatMap(x => [(x >> 8) & 255, x & 255]);
 const b32 = (...v: number[]) => v.flatMap(x => [(x >>> 24) & 255, (x >>> 16) & 255, (x >>> 8) & 255, x & 255]);
@@ -29,21 +29,24 @@ const pasted = (n: number, x: number, y: number, x1: number, y1: number): Item =
   return { type: 13, bytes: b };
 };
 interface Row { x: number; y: number; w: number; h: number; to: number; }
-/** 文字の記録。looks は [字数, 大きさ, R, G, B]。spare は使わない行を 1 つ付ける */
-function text(units: number[], rows: Row[], looks: number[][], o: { layer?: number; kind?: number; turn?: number; spare?: boolean; font?: string } = {}): Item {
+/** 書体の表の 1 つ: [番号][LOGFONT (太さ・文字の組 0x80・名前)]… の 170 バイト (0.12171) */
+const face = (no: number, name: string) => { const b = [...b16(no), ...new Array(16).fill(0), 0, 0, 1, 0x90, 0, 0, 0, 0x80, 0, 0, 0, 0, ...[...name].flatMap(c => b16(c.charCodeAt(0)))]; return [...b, ...new Array(170 - b.length).fill(0)]; };
+/** 文字の記録。looks は [字数, 大きさ, R, G, B, 下線, 字送り]。faces は書体の続き [字数, 番号]、fonts は書体の表 [番号, 名前]。spare は使わない行を 1 つ付ける */
+function text(units: number[], rows: Row[], looks: number[][], o: { layer?: number; kind?: number; turn?: number; spare?: boolean; fonts?: [number, string][]; faces?: [number, number][]; main?: number } = {}): Item {
   const n = units.length - 2, b: number[] = new Array(0x62).fill(0);
   const put = (at: number, v: number[]) => v.forEach((x, i) => { b[at + i] = x; });
   put(0, [o.layer ?? 1, 0, 0x16, 0x60]);
   put(8, b32(O, O, O + 1000, O + 200));
   put(0x22, [...b16(n), o.kind ?? 0x61, 1, ...b16(o.turn ?? 0)]);
+  put(0x28, b16(o.main ?? 0));
   put(0x34, b16(148));
   for (const r of rows) b.push(...b32(1000), ...b16(r.y, 0, r.x, 0, r.h / 2, r.h, 0), ...b32(r.w), ...b16(r.to));
   b.push(...new Array(o.spare === false ? 22 : 46).fill(0));
-  for (const [c, size, r, g, bl] of looks) b.push(...b16(c), 0, 0, 0, 0, 0, 0, size & 255, size >> 8, r, g, bl, 0, ...new Array(8).fill(0));
+  for (const [c, size, r, g, bl, under = 0, gap = 0] of looks) b.push(...b16(c), 0, under, 0, 0, 0, 0, size & 255, size >> 8, ...b16(gap), 0, 0, 0, bl, g, r, 0, 0, 0, 0);
+  for (const [c, f] of o.faces ?? [[n + 2, 0]]) b.push(...b16(c, f), 0, 0);
   while (b.length < 0xC4) b.push(0);
   b.push(...units.flatMap(u => b16(u)));
-  // 書体: LOGFONT (太さ・文字の組 0x80 の後ろに 4 バイト、名前)
-  b.push(0, 0, 1, 0x90, 0, 0, 0, 0x80, 0, 0, 0, 0, ...[...(o.font ?? 'テスト明朝')].flatMap(c => b16(c.charCodeAt(0))), 0, 0);
+  for (const [no, name] of o.fonts ?? [[0, 'テスト明朝']]) b.push(...face(no as number, name as string));
   put(4, b32(b.length));
   return { type: 22, bytes: b };
 }
@@ -109,14 +112,43 @@ describe('花子の図面', () => {
     const r = read([[text(units, [{ x: 10, y: 0, w: 300, h: 148, to: 9 }, { x: 20, y: 160, w: 280, h: 100, to: n + 1 }], [[9, 148, 0, 0, 0], [n + 2 - 9, 100, 255, 0, 1]], { turn: 90 })]]);
     const t = r.pages[0][0] as Exclude<(typeof r.pages)[0][0], string>;
     expect(t).toMatchObject({ t: 1, x: O, y: O, w: 1000, h: 200, r: 90, v: 0 });
-    expect('l' in t && t.l).toEqual([[10, 0, 300, 148, [['AB', 148, 0]]], [20, 160, 280, 100, [['日本', 100, '#ff0001']]]]);
+    expect('l' in t && t.l).toEqual([[10, 0, 300, 148, [['AB', 148, 0, 0]]], [20, 160, 280, 100, [['日本', 100, '#ff0001', 0]]]]);
     expect(r.fonts).toEqual(['テスト明朝']);
     expect(read([[T('縦', { kind: 0x60 })]]).pages[0][0]).toMatchObject({ v: 1 });
+  });
+  test('0.12171 途中で変わる書体・下線。字送りは色にしない', () => {
+    const units = chars('甲乙丙丁戊');
+    const r = read([[text(units, [{ x: 0, y: 0, w: 740, h: 148, to: 7 }], [[3, 148, 0, 0, 0, 7, -205], [5, 148, 255, 0, 0]],
+      { fonts: [[0, '仮明朝'], [2, '仮ゴシック'], [1, 'Times New Roman']], faces: [[2, 0], [2, 2], [1, -3], [3, 1]], main: 2 })]]);
+    const t = r.pages[0][0] as Exclude<(typeof r.pages)[0][0], string>;
+    const at = (name: string) => r.fonts.indexOf(name);
+    expect('l' in t && t.l[0][4]).toEqual([['甲', 148, 0, at('仮明朝'), 7], ['乙', 148, 0, at('仮ゴシック'), 7], ['丙丁', 148, '#ff0000', at('仮ゴシック')], ['戊', 148, '#ff0000', at('Times New Roman')]]);
+    // 書体の続きの合計が合わない記録は、枠の和文の書体。番号が表に無ければ、表の 1 つめ
+    const one = (o: Parameters<typeof T>[1]) => { const q = read([[T('甲', o)]]), b = q.pages[0][0]; return typeof b !== 'string' && 't' in b && q.fonts[b.l[0][4][0][3]]; };
+    expect(one({ faces: [[1, 1]], main: 1, fonts: [[0, '仮明朝'], [1, '仮ゴシック']] })).toBe('仮ゴシック');
+    expect(one({ faces: [[4, 9]], fonts: [[3, '仮明朝']] })).toBe('仮明朝');
+  });
+  test('0.12171 縦組みの下線は、下線の付いた字の右に線を引く。横組みは text-decoration', () => {
+    const box = (v: number) => textEl({ t: 1, x: 100, y: 200, w: 400, h: 600, r: 0, v, l: [[10, 50, 300, 100, [['甲', 100, 0, 0], ['乙丙', 100, '#ff0000', 0, 7]]]] }, ['仮明朝']);
+    // 列は右から 50〜150。字は 210 から 100 ずつで、下線は 2 字めから 3 字めの終わりまで
+    expect(box(1).querySelector('path')!.getAttribute('d')).toBe('M456.0 310.0V510.0M468.0 310.0V510.0');
+    expect(box(1).querySelector('path')!.getAttribute('stroke')).toBe('#ff0000');
+    expect(box(1).outerHTML).not.toContain('underline');
+    expect(box(0).querySelector('path')).toBeNull();
+    expect(box(0).querySelectorAll('tspan')[1]!.getAttribute('style')).toContain('underline double');
+  });
+  test('0.12171 塗りの模様: 1 は塗らない、6・8・9 は斜線、10・13 は縦線と横線、ほかは点', () => {
+    const area = (pat: number) => { const e = arc(0, 0, 100, 0, 0).bytes; return svgOf(read([[{ type: 10, bytes: [1, 0, 0x0A, 0x60, ...b16(46 + e.length, 0), 0, 0, 0, 0, ...l32(pat), 8, 0, 0, 0, ...b32(-100, -100, 100, 100), 0, 0, 0, 255, 0, 255, 255, 255, ...b16(46), ...e] }]])); };
+    expect(area(0)).toContain('fill="#ff0000"');
+    expect(area(1)).toContain('fill="none"');
+    expect(area(1)).not.toContain('<pattern');
+    expect([6, 8, 9, 10, 13].map(area).map(x => /rotate\((-?\d+)\)/.exec(x)?.[1])).toEqual(['45', '45', '-45', '0', '90']);
+    for (const n of [2, 16, 27, 40]) expect(area(n)).toContain('<circle');
   });
   test('字の見た目の表は、使わない行があっても無くても見つかる', () => {
     for (const spare of [true, false]) {
       const r = read([[text(chars('ABCD'), [{ x: 0, y: 0, w: 100, h: 50, to: 3 }, { x: 0, y: 60, w: 100, h: 50, to: 6 }], [[7, 50, 0, 128, 0]], { spare })]]);
-      expect(JSON.stringify(r.pages[0][0])).toContain('[["AB",50,"#008000"]]');
+      expect(JSON.stringify(r.pages[0][0])).toContain('[["AB",50,"#008000",0]]');
     }
   });
   test('頁の分け方と、消した図形・貼り付けた物・重なりの順', () => {

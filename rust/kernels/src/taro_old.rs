@@ -616,7 +616,7 @@ fn page_guess(paras: &[Para]) -> Option<Page> {
 fn title(t: &[u8]) -> String { sjis_decode(&t[..t.iter().position(|&c| c == 0).unwrap_or(t.len())]).trim().to_string() }
 
 // ---- Ver.4 のかき混ぜ
-fn step(x: u16, k: u16) -> u16 { x.rotate_left(1) ^ if x & 0x80 != 0 { k } else { 0 } }   // 鍵の列の次の値
+pub(crate) fn step(x: u16, k: u16) -> u16 { x.rotate_left(1) ^ if x & 0x80 != 0 { k } else { 0 } }   // 鍵の列の次の値
 /// 鍵の列で元に戻す
 pub(crate) fn unmix(b: &[u8], start: u16, k: u16) -> Vec<u8> {
     let mut out = Vec::with_capacity(b.len());
@@ -822,7 +822,10 @@ pub unsafe extern "C" fn taro_old(p: *const u8, n: usize, q: *const u8, m: usize
             if !pics.is_empty() { spots = taro_fig::places(of(21), of(14)); }
             spots.retain(|p| p.fig < pics.len());
         }
-        if ver == 1 && let Some(s) = secs.iter().find(|s| s.fig && s.kind == 4) { pics = taro_fig::figures_v4(&s.data); }   // 【追加 0.12151】
+        if ver == 1 && let Some(s) = secs.iter().find(|s| s.fig && s.kind == 4) {   // 【追加 0.12151】【変更 0.12171】図の中の文字 (種類 2) と、物の目次 (種類 7)
+            let of = |k: usize| secs.iter().find(|s| s.fig && s.kind == k).map_or(&[][..], |s| &s.data);
+            pics = taro_fig::figures_v4(&s.data, of(2), of(7));
+        }
         let mut build = Build { figs: if ver == 1 { pics.len() } else { 0 }, spots: spots.iter().map(|p| p.at).collect(), base: page.as_ref().map_or(0, |p| p.size), gothic: if ver > 1 { gothic_faces(of(0)) } else { Vec::new() }, ..Build::default() };
         let (mut found, mut locked) = (false, false);
         for s in secs.iter().filter(|s| s.kind == 2 && !s.fig) {

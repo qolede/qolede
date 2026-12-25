@@ -7,7 +7,8 @@ const u16 = (v: number) => [v & 255, (v >> 8) & 255], u32 = (v: number) => [...u
 const sized = (x: number[]) => [...u32(x.length + 4), ...x];
 type Deco = [number[], number];   // [飾りの 4 バイト, 本文のバイト数]
 type Sec = [number, number[], number?];   // [種類, 中身, 1 本文・2 図]
-const KEY: Record<number, number> = { 0: 0xF789, 2: 0xC245, 3: 0x8826, 4: 0x004C };
+const KEY: Record<number, number> = { 0: 0xF789, 2: 0xC245, 3: 0x8826, 4: 0x004C, 7: 0xB076 };   // 【変更 0.12171】7: 図の物の目次
+const FIG_TEXT = 0x0F2F;      // 図の中の文字 (種類 2) の区画
 
 /** Ver.4 のかき混ぜ (old-docs-11921 と同じ) */
 function mix(b: number[], s: number, kind: number): number[] {
@@ -25,7 +26,7 @@ function doc(ver: number, secs: Sec[]): Uint8Array {
   secs.forEach(([kind, x, group = 1], i) => {
     b.set([...u16(group), ...u16(kind), ...u32(0), ...u32(i + 1), ...u32(x.length)], dir + i * 64);
     const full = [...x, ...new Array(unit - x.length).fill(0)];
-    b.set(ver === 1 ? mix(full, 0x4126, KEY[kind]) : full, 0x800 + i * unit);
+    b.set(ver === 1 ? mix(full, 0x4126, group === 2 && kind === 2 ? FIG_TEXT : KEY[kind]) : full, 0x800 + i * unit);
   });
   b.fill(255, dir + secs.length * 64, dir + secs.length * 64 + 64);
   b.set([1, secs.length, 0].flatMap(u16), 0x100); b.set(secs.flatMap(() => u16(0xFFFF)), 0x110);
@@ -82,6 +83,16 @@ describe('Ver.4', () => {
     expect(m.vectors![0].geometry).toMatchObject({ width: 5000, height: 2500, anchorByte: 0 });
     expect(m.vectors![0].geometry!.x).toBeCloseTo(6400 / 72 * 2 / 40 * 100, -1);
     expect(blocks.map(p => p.runs.map(r => r.text).join(''))).toEqual(['日          本', '日          本']);
+  });
+  test('0.12171 図の中の文字: 物の目次で図ごとに分け、枠の真ん中に置く', () => {
+    const word = (x: number, codes: number[]) => { const b = new Array(0xA9).fill(0), p = (at: number, ...v: number[]) => v.flatMap(u16).forEach((q, i) => { b[at + i] = q; }), t = [13, ...codes, 13, 13]; p(0, 1, 0x14, 0, x, 100, x + 158, 298, 0xA9 + t.length * 2); p(0x60, 150); p(0xA7, t.length * 2); return [...b, ...t.flatMap(u16)]; };
+    const row = (kind: number, next: number) => [0, kind, 0, 9, 0, 9, next].flatMap(u16);
+    const index = [...u16(0x1234), ...new Array(0x25A).fill(0), ...row(10, 5), ...row(0x14, 9), ...row(6, 7), ...row(0x14, 9), ...row(6, 0), ...row(0x14, 9), ...row(6, 0)];
+    const two = [...figure, ...figure.slice(2)];
+    const { m } = read(v4([...NICHI, ...END], [], [[4, two, 2], [2, [...word(100, [0x824F]), ...word(300, [0x8254, 0x41]), ...word(500, [0x3C])], 2], [7, index, 2]]), 'a.jsw');
+    expect(m.vectors!.map(v => v.texts)).toEqual([['０ ５A'], ['<']]);
+    expect(m.vectors![0].svg).toContain('<text x="179" y="199" font-size="150" fill="#000000" text-anchor="middle" dominant-baseline="central">０</text>');
+    expect(m.vectors![1].svg).toContain('&lt;</text>');
   });
   test('段組: 段の間と、1 行の字数の入る幅のある文書だけ', () => {
     const columns = (f: number[]) => { const p = read(v4([...NICHI, ...END], [], [], f), 'a.jsw').m.formatted!.page!; return [p.columns, p.colGapMm]; };

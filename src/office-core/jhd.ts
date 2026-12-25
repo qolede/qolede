@@ -18,10 +18,10 @@ import { Jtd } from './jtd';
 import type { JtdVector } from './jtd';
 
 type Cfb = ReturnType<typeof readCfb>;   // 複合ファイルを読んだ結果
-/** 1 行: [左からの位置, 上からの位置, 幅 (0 は分からない), 字の高さ, [文字, 大きさ, 色 (0 は黒)][]]。縦組みは、上からの位置・右からの位置 */
-type Line = [number, number, number, number, [string, number, string | 0][]];
-/** 文字の枠 (t)。r: 時計回りの回転 (度)、v: 縦組み、f: 書体の番号 */
-interface TextBox { t: 1; x: number; y: number; w: number; h: number; r: number; v: number; f: number; l: Line[]; }
+/** 1 行: [左からの位置, 上からの位置, 幅 (0 は分からない), 字の高さ, [文字, 大きさ, 色 (0 は黒), 書体の番号, 下線の線種 (無ければ省く)][]]。縦組みは、上からの位置・右からの位置 */
+type Line = [number, number, number, number, [string, number, string | 0, number, number?][]];
+/** 文字の枠 (t)。r: 時計回りの回転 (度)、v: 縦組み */
+export interface TextBox { t: 1; x: number; y: number; w: number; h: number; r: number; v: number; l: Line[]; }
 /** 貼り付けた物の枠 (p: EmbedItems の Embedding の番号) */
 interface Pasted { p: number; x: number; y: number; w: number; h: number; }
 interface RawJhd { w: number; h: number; x: number; y: number; fonts: string[]; pages: (string | TextBox | Pasted)[][]; area?: [number, number, number, number]; cut: boolean; hid: number; }   // 部品の返す図面
@@ -45,18 +45,28 @@ export function readHanako(index: Uint8Array, vector: Uint8Array, text: Part, st
 function starts(at: number, sizes: number[], gap: number): string {
   return sizes.map(n => { const s = at.toFixed(1); at += n + gap; return s; }).join(' ');
 }
-/** 文字の枠を SVG の text にする */
-function textEl(b: TextBox, fonts: string[]): SVGElement {
-  const g = svgEl('g', { 'font-family': fontStack([fonts[b.f] || ''], /明朝/.test(fonts[b.f] || '')), transform: b.r ? 'rotate(' + b.r + ' ' + (b.x + b.w / 2) + ' ' + (b.y + b.h / 2) + ')' : null });
+/** 書体の名前から CSS の font-family */
+const familyOf = (name: string) => fontStack([name], /明朝|Times/.test(name));
+/** 【追加 0.12171】下線の CSS。線種の番号は一太郎と同じとみなす (7 は二重線、2 と 3 は太い線、8 は点線) */
+const underline = (kind: number) => 'text-decoration:underline' + (kind === 7 ? ' double' : kind === 8 ? ' dotted' : kind === 2 || kind === 3 ? ' 12px' : '');
+/** 【追加 0.12171】縦組みの下線 (傍線)。字を 1 つずつ置いた text では、ブラウザーが text-decoration を初めの字にしか引かないので、自分で引く。x は線の位置、y0〜y1 は字の始まりと終わり */
+function sideLine(x: number, y0: number, y1: number, kind: number, color: string): SVGElement {
+  const at = (dx: number) => 'M' + (x + dx).toFixed(1) + ' ' + y0.toFixed(1) + 'V' + y1.toFixed(1);
+  return svgEl('path', { d: kind === 7 ? at(0) + at(12) : at(0), fill: 'none', stroke: color, 'stroke-width': kind === 2 || kind === 3 ? 12 : 5, 'stroke-dasharray': kind === 8 ? '5 8' : null });
+}
+/** 文字の枠を SVG の text にする (試験も使う) */
+export function textEl(b: TextBox, fonts: string[]): SVGElement {
+  const g = svgEl('g', { transform: b.r ? 'rotate(' + b.r + ' ' + (b.x + b.w / 2) + ' ' + (b.y + b.h / 2) + ')' : null });
   for (const [x, y, w, h, runs] of b.l) {
     const chars = runs.flatMap(([s, size]) => [...s].map(c => size * (/[ -~｡-ﾟ]/.test(c) ? 0.5 : 1)));   // 字ごとの、詰めも空けもしないときの幅
     const natural = chars.reduce((n, c) => n + c, 0), fit = w > 0 && chars.length > 1;
     const flat = b.v && fit && w < natural * 0.97 ? w / natural : 1;   // 平たくした字の縦組み (字の高さの割合)
     const top = b.y + x;
+    const step = fit && flat === 1 ? (w - natural) / (chars.length - 1) : 0;   // 縦組みの字の間
     const t = b.v
       // 縦組み: 右の列から左へ、列の真ん中が並びの線。字の始まりを 1 つずつ書く (縦組みの textLength は、ブラウザーでは決めた長さに合わない)
       ? svgEl('text', {
-        x: (b.x + b.w - y - h / 2).toFixed(1), y: flat < 1 ? starts(0, chars, 0) : starts(top, chars, fit ? (w - natural) / (chars.length - 1) : 0), 'xml:space': 'preserve',
+        x: (b.x + b.w - y - h / 2).toFixed(1), y: flat < 1 ? starts(0, chars, 0) : starts(top, chars, step), 'xml:space': 'preserve',
         style: 'writing-mode:vertical-rl', transform: flat < 1 ? 'translate(0 ' + top + ') scale(1 ' + flat.toFixed(3) + ')' : null,
       })
       : svgEl('text', {
@@ -64,10 +74,17 @@ function textEl(b: TextBox, fonts: string[]): SVGElement {
         // 花子が割り付けた幅に合わせる。字の間を空けた行は間だけを広げ、そうでなければ字の幅も合わせる (書体が違うと英字の幅が変わるため)
         textLength: fit ? w : null, lengthAdjust: fit && w < natural * 1.03 ? 'spacingAndGlyphs' : null,
       });
-    for (const [s, size, color] of runs) {
-      const ts = svgEl('tspan', { 'font-size': size, fill: color || null });
+    let done = 0, y1 = top;   // 縦組みで、ここまでに置いた字の数と、次の字の始まり
+    for (const [s, size, color, face, under] of runs) {
+      // 【変更 0.12171】書体は続きごと (0.12151 までは枠に 1 つ)
+      const ts = svgEl('tspan', { 'font-family': familyOf(fonts[face] || ''), 'font-size': size, fill: color || null, style: under && !b.v ? underline(under) : null });
       ts.textContent = s;
       t.appendChild(ts);
+      if (!b.v) continue;
+      const n = [...s].length, y0 = y1;
+      y1 += chars.slice(done, done + n).reduce((a, c) => a + c * flat + step, 0);
+      done += n;
+      if (under) g.appendChild(sideLine(b.x + b.w - y + 6, y0, y1 - step, under, color || '#000000'));
     }
     g.appendChild(t);
   }
@@ -80,7 +97,7 @@ function tailTable(b: Uint8Array): Uint8Array {
   if (c.length > 42) c.fill(0, 19 + c[16], 23 + c[16]);
   return c;
 }
-/** 数式の絵の字は、位置が字の左上 (グラフの絵は字の真ん中)。真ん中として書いた SVG を直す */
+/** 数式の絵の字は、位置が字の左上 (グラフの絵と、古い控え (0.12171) の数式は字の真ん中)。真ん中として書いた SVG を直す */
 const leftTop = (svg: string) => svg.replace(/ y="([-\d.]+)" font-size="([\d.]+)"([^>]*?) text-anchor="\w+"/g, (_, y, size, rest) => ' y="' + (+y + size / 2) + '" font-size="' + size + '"' + rest + ' text-anchor="start"');
 /** 貼り付けた物 (at: その中の流れを取る関数) を絵 [種類, 中身] にする。絵にできなければ null */
 function pictureOf(at: (name: string) => Part): [string, Uint8Array<ArrayBuffer>] | null {
@@ -90,7 +107,7 @@ function pictureOf(at: (name: string) => Part): [string, Uint8Array<ArrayBuffer>
     if (im) return im.svg !== undefined ? ['image/svg+xml', new TextEncoder().encode(im.svg)] : [im.mime || 'image/jpeg', im.data as Uint8Array<ArrayBuffer>];
     if (press) {
       const v = Jtd.parseEmbeddedPress(press) || Jtd.wmfSvg(press) || (Jtd.snapshot32(press) && Jtd.gciSvg(press));
-      if (v) return ['image/svg+xml', new TextEncoder().encode(at('JSEQ3Contents') || at('JSNative000') ? leftTop(v.svg) : v.svg)];
+      if (v) return ['image/svg+xml', new TextEncoder().encode(v.format !== 'snapshot' && (at('JSEQ3Contents') || at('JSNative000')) ? leftTop(v.svg) : v.svg)];
     }
   } catch (e) { ignored('絵にできない物は枠だけを出す', e); }
   return null;

@@ -663,6 +663,15 @@ fn split_wmfc(b: &[u8]) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
 
 pub(crate) fn press(b: &[u8]) -> R<Option<Vector>> {   // 一太郎の貼った図の入れ物 (ENHMETA か WMFC に包んだ METAFILE) を EMF・WMF の図にして返す (分割された WMFC はつなぐ)
     let l = lim();
+    if b.starts_with(b"JSSnapShot") {   // 【追加 0.12171】古い控え。0.12151 までは描けない図と数えていた
+        if b.len() as f64 > l.emf_wrap { return Ok(None); }
+        let Some(f) = crate::taro_fig::snapshot(b) else { return Ok(None) };
+        let (w, h) = (f.w as f64 * 96.0 / 25.4 / 40.0, f.h as f64 * 96.0 / 25.4 / 40.0);   // 1/40 mm から px に
+        let mut j = format!("{{\"format\":\"snapshot\",\"width\":{w},\"height\":{h},\"texts\":[");
+        if !f.text.is_empty() { json_str(&mut j, &f.text); }
+        j.push_str("],\"unsupportedRecords\":[],\"approximate\":true}");
+        return Ok(Some(Vector { json: j, svg: f.svg, w, h }));
+    }
     if b.len() >= 140 && b.len() as f64 <= l.emf_wrap && matchs(b, 0, b"ENHMETA\0") && matchs(b, 72, b" EMF") { return emf(b, 32, b.len() as i64 - 32, l.emf_records_jtd, true); }
     if b.len() < 218 || b.len() as f64 > l.emf_wrap || !matchs(b, 0, b"METAFILE") { return Ok(None); }
     let v = V { b, base: 0, len: b.len() };
@@ -686,7 +695,7 @@ pub unsafe extern "C" fn meta_wants(kind: u32, head: *const u8, head_len: usize,
     let h = bytes(head, head_len); let l = lim();
     let ok = match kind {
         1 => total >= 72.0 && total <= l.wmf_wrap && matchs(h, 0, b"METAFILE"),
-        2 => total >= 140.0 && total <= l.emf_wrap && (matchs(h, 0, b"ENHMETA\0") || (total >= 218.0 && matchs(h, 0, b"METAFILE"))),
+        2 => total >= 140.0 && total <= l.emf_wrap && (matchs(h, 0, b"ENHMETA\0") || (h.starts_with(b"JSSnapShot") && h.get(10..12) != Some(b"32")) || (total >= 218.0 && matchs(h, 0, b"METAFILE"))),
         _ => true,
     };
     ok as u32

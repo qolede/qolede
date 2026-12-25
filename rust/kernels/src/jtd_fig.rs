@@ -212,6 +212,13 @@ pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
             let id = out.ids;
             let _ = write!(out.s, "<defs><linearGradient id=\"g{id}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"{fill0}\"/><stop offset=\"1\" stop-color=\"{line0}\"/></linearGradient></defs>");
             fill = format!("url(#g{id})");
+        } else if out.hana && pat == 1 {   // 【追加 0.12171】模様 1 は塗らない (0.12151 までは点で描いていた)。控えの塗りの番号は「模様 + 16」で、16 べた・17 地の色・24 と 25 斜線
+            fill = "none".to_string();
+        } else if out.hana && matches!(pat, 6 | 8 | 9 | 10 | 13 | 16 | 27) {   // 【追加 0.12171】一太郎ビューアの表示で形の分かった模様
+            out.ids += 1;
+            let id = out.ids;
+            let _ = write!(out.s, "<defs>{}</defs>", crate::taro_fig::tile(pat as usize, &format!("p{id}"), &fill0));
+            fill = format!("url(#p{id})");
         } else if pat != 0 {
             out.ids += 1;
             let id = out.ids;
