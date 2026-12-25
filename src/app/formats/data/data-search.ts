@@ -1,6 +1,6 @@
 // 【変更 0.560】24-data-tree.ts から分けた: 木の中の検索 (中身は同じ)。LandXML の日本語の名前でも探すかは引数の cur で決める。
 import { DataOpen } from './data-open';
-import { DataRead, JsonNum, Xml } from './data-read';
+import { DataRead, JsonNum, Xml, attrPairs } from './data-read';
 import type { DataNode, Parsed } from './data-read';
 import { DataRows } from './data-rows';
 import { DataTreeState } from './data-state';
@@ -15,7 +15,7 @@ export const DataSearch = {
       if (v.nodeType === 1) {
         let s = v.nodeName;
         if (cur?.landxml) s += ' ' + LandXml.hint(v as Element) + ' ' + LandXml.prop((v as Element).getAttribute('label') || '');   // 【追加 0.479】日本語の名前でも探せる
-        for (const a of Array.from((v as Element).attributes)) s += ' ' + a.name + '=' + a.value;
+        for (const [an, av] of attrPairs(v as Element)) s += ' ' + an + '=' + av;   // 【変更 0.12241】
         const t = Xml.leafText(v);
         return t ? s + ' ' + t : s;
       }
@@ -34,14 +34,14 @@ export const DataSearch = {
     const v = e.v;
     if (v instanceof Node) {
       if (v.nodeType !== 1) return DataTreeState.target === 'key' ? '' : all;
-      const el = v as Element, attrs = Array.from(el.attributes);
+      const el = v as Element, attrs = attrPairs(el);   // 【変更 0.12241】
       if (DataTreeState.target === 'key') {
         let s = el.nodeName;
         if (p?.landxml) s += ' ' + LandXml.hint(el);
-        for (const a of attrs) s += ' ' + a.name;
+        for (const a of attrs) s += ' ' + a[0];
         return s;
       }
-      let s = attrs.map(a => a.value).join(' ');
+      let s = attrs.map(a => a[1]).join(' ');
       const t = Xml.leafText(el);
       if (t) s += (s ? ' ' : '') + t;
       return s;

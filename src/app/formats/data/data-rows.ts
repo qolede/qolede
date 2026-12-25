@@ -1,6 +1,6 @@
 // 【変更 0.560】24-data-tree.ts から分けた: 行の見た目と作り方 (中身は同じ)。LandXML の日本語の名前を添えるかは引数の cur で決める。
 import { DATA_TREE_VALUE_CHARS } from '../../../common/limits';
-import { DataRead, JsonNum, Xml, isObj } from './data-read';
+import { DataRead, JsonNum, Xml, attrPairs, isObj } from './data-read';
 import type { DataNode, Parsed } from './data-read';
 import { DataTreeState } from './data-state';
 import { findAll } from '../../../common/fulltext';   // 【追加 0.1321】
@@ -44,7 +44,7 @@ export const DataRows = {
             out.push(S('dt-punc', ' '), S('dt-attr', lb), S('dt-note', jp ? ' ' + jp : ''), S('dt-punc', ' = '), S('dt-str', el.getAttribute('value') || ''));
             break;
           }
-          for (const a of Array.from(el.attributes)) out.push(S('dt-attr', ' ' + a.name + '='), S('dt-str', '"' + a.value + '"'));
+          for (const [an, av] of attrPairs(el)) out.push(S('dt-attr', ' ' + an + '='), S('dt-str', '"' + av + '"'));   // 【変更 0.12241】attrPairs
           const t = Xml.leafText(v);
           if (t === '') out.push(S('dt-punc', ' (空)'));
           else if (t !== null) out.push(S('dt-punc', ' : '), S('dt-str', t));
