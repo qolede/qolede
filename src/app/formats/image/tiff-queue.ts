@@ -237,7 +237,7 @@ async function renderTiffViaPdfium(buffer: ArrayBuffer, pageIndex: number, optio
   // 【変更 0.687】縮小画像では、白黒の CCITT を TIFF_PIXELS (1 億 2000 万画素) より大きくても包む (A0・400〜600 dpi の図面)
   // 【変更 0.766】向き (Orientation) も付ける (自前のデコーダーが 0.766 から付けるので、縮小画像と主表示で揃える)
   // 【変更 0.870】縮小画像では、カラーも PC のメモリーで決めた上限 (tiffColorPaneLimit) まで包む
-  try { w = wrapTiffPage(buffer, pageIndex, px ? { ccittPixels: TIFF_PANE_PIXELS, colorPixels: tiffColorPaneLimit(), orient: true, fitPx: px } : { orient: true }); } catch (e) { devLog('TIFF を PDF に包めない', e); return null; }
+  try { w = wrapTiffPage(buffer, pageIndex, px ? { ccittPixels: TIFF_PANE_PIXELS, colorPixels: tiffColorPaneLimit(), orient: true, fitPx: px } : { orient: true, want: x => tiffPdfiumWanted(x, false) }); } catch (e) { devLog('TIFF を PDF に包めない', e); return null; }
   if (!w || !tiffPdfiumWanted(w, !!px)) return null;
   const huge = w.width * w.height > TIFF_PIXELS;   // 自前では開けない大きさ
   // メモリの判定は自前と同じ。断られるもの (大きすぎる縮小画像など) は、自前の Worker に同じ理由で断らせる。

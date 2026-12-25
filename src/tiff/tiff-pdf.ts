@@ -48,6 +48,9 @@ export interface TiffPdfOpts {   // TIFF を PDF に包むときの指定
   // 【追加 0.7971】縮小画像の一辺。ページに縮小版 (概観。GDAL・COG の overview、SubIFDs) があれば、この大きさを満たす最も小さい縮小版を包む
   // (原寸の全部を PDFium に復号させない)
   fitPx?: number;
+  // 【追加 0.12183】形 (大きさ・圧縮など) を見て、PDF を使うかを決める。偽なら PDF を書かずに返す (pdf は空)。無圧縮の大きな TIFF は PDFium に
+  // 任せないのに、0.12182 までは包むたびに全部を写していた
+  want?: (w: TiffPdf) => boolean;
 }
 
 /** ページの一覧 (自前の listPages と同じもの。BigTIFF も読む)。TIFF でなければ例外 */
@@ -111,37 +114,52 @@ function orientMatrix(o: number, W: number, H: number): number[] | null {
  * 0.9963 までは文字のまま比べ、包むこともあった (前と違うのはここだけ)
  */
 export function wrapTiffPage(buffer: ArrayBuffer, pageIndex: number, opts?: TiffPdfOpts): TiffPdf | null {
-  let pages: TiffPage[], big: boolean;
-  try { ({ pages, big } = tiffPages(buffer)); } catch { return null; }
-  if (!pages.length) return null;
-  const index = Math.max(0, Math.min(pages.length - 1, pageIndex | 0));
-  const full = pages[index];
-  const pg = (opts?.fitPx ? pickOverview(full, opts.fitPx, 0) : null) || full;   // 【追加 0.7971】
-  // 【追加 0.7973】透明のマスク (区切りが同じなら、ブロックごとに /SMask)
-  const mrec = maskFor(full, pg);
-  const d: number[] = [pg.width, pg.height, pg.le ? 1 : 0, opts?.ccittPixels || TIFF_PIXELS, opts?.colorPixels || TIFF_PIXELS, TIFF_PIXELS, TIFF_DECODE_BYTES, TIFF_PDF_BLOCKS,
-    TIFF_ICC_BYTES, opts?.orient ? 1 : 0, 0, mrec ? mrec.height : 0];
-  if (!pushTags(d, pg.tags, PLAN_TAGS)) return null;
-  if (mrec) { const at = d.length; if (pushTags(d, mrec.tags, MASK_TAGS)) d[10] = 1; else d.length = at; }
   const u8 = new Uint8Array(buffer);
-  const r = withKernels((k, put) => {
-    const f = put(u8), q = put(new Uint8Array(new Float64Array(d).buffer));
-    const st = k.tiff_pdf(f.ptr, f.len, q.ptr, d.length);
-    if (st === 0) return null;
-    const m = kernelsF64(k).slice();
-    k.f64_free();
-    if (st === 2) return m[0];
-    return { m, pdf: takeResult(k) };
+  // 【変更 0.12183】ファイルを部品に写すのは 1 回だけ (0.12182 まではページの一覧と包む所で 1 回ずつ)
+  let read = false;   // ページの一覧を読めたか (読めないものは、理由によらず包まない)
+  const wrap = () => withKernels((k, put) => {
+    const f = put(u8);
+    const pages = listPages(buffer, { k, d: f });
+    read = true;
+    if (!pages.length) return null;
+    const index = Math.max(0, Math.min(pages.length - 1, pageIndex | 0));
+    const full = pages[index];
+    const pg = (opts?.fitPx ? pickOverview(full, opts.fitPx, 0) : null) || full;   // 【追加 0.7971】
+    // 【追加 0.7973】透明のマスク (区切りが同じなら、ブロックごとに /SMask)
+    const mrec = maskFor(full, pg);
+    const orient = opts?.orient ? 1 : 0;
+    const d: number[] = [pg.width, pg.height, pg.le ? 1 : 0, opts?.ccittPixels || TIFF_PIXELS, opts?.colorPixels || TIFF_PIXELS, TIFF_PIXELS, TIFF_DECODE_BYTES, TIFF_PDF_BLOCKS,
+      TIFF_ICC_BYTES, orient, 0, mrec ? mrec.height : 0];
+    if (!pushTags(d, pg.tags, PLAN_TAGS)) return null;
+    if (mrec) { const at = d.length; if (pushTags(d, mrec.tags, MASK_TAGS)) d[10] = 1; else d.length = at; }
+    const run = (flags: number): TiffPdf | number | null => {   // 部品に包ませる (flags = 1 向き・2 形だけ)
+      d[9] = flags;
+      const q = put(new Uint8Array(new Float64Array(d).buffer));
+      const st = k.tiff_pdf(f.ptr, f.len, q.ptr, d.length);
+      if (st === 0) return null;
+      const m = kernelsF64(k).slice();
+      k.f64_free();
+      if (st === 2) return m[0];
+      const [width, height, icc, comp, photometric, bps, spp, ccitt, tiled, blocks, blockW, blockH, swap, mask] = m;
+      return {
+        pdf: takeResult(k) as Uint8Array<ArrayBuffer>, width, height, pageCount: pages.length, pageIndex: index, tags: pg.tags,
+        big: u8.length >= 8 && u8[pg.le ? 2 : 3] === 43 && u8[pg.le ? 3 : 2] === 0, icc: !!icc,
+        comp, photometric, bps, spp, ccitt: !!ccitt,
+        tiled: !!tiled, blocks, rowsPerStrip: tiled ? 0 : blockH, blockW, blockH,
+        fullWidth: swap ? full.height : full.width, fullHeight: swap ? full.width : full.height, overview: pg !== full, mask: !!mask,
+      };
+    };
+    // 【追加 0.12183】使う見込みの無い形なら PDF を書かない。JPEG は形を調べる所で中身も写すので、初めから包む
+    if (opts?.want && pg.tags[259]?.[0] !== 7) {
+      const plan = run(orient | 2);
+      if (!plan || typeof plan === 'number' || !opts.want(plan)) return plan;
+    }
+    return run(orient);
   });
-  if (r === null) return null;
+  let r: TiffPdf | number | null;
+  try { r = wrap(); } catch (e) { if (!read) return null; throw e; }
   if (typeof r === 'number') { void new Uint8Array(r); return null; }   // 長さに使えない数で受け皿を作ろうとした (0.9963 までと同じ RangeError を投げる)
-  const [width, height, icc, comp, photometric, bps, spp, ccitt, tiled, blocks, blockW, blockH, swap, mask] = r.m;
-  return {
-    pdf: r.pdf as Uint8Array<ArrayBuffer>, width, height, pageCount: pages.length, pageIndex: index, tags: pg.tags, big, icc: !!icc,
-    comp, photometric, bps, spp, ccitt: !!ccitt,
-    tiled: !!tiled, blocks, rowsPerStrip: tiled ? 0 : blockH, blockW, blockH,
-    fullWidth: swap ? full.height : full.width, fullHeight: swap ? full.width : full.height, overview: pg !== full, mask: !!mask,
-  };
+  return r;
 }
 
 // 縮めて描くときに PDFium に描かせる倍率。PDFium は部分 (ストリップ・タイル) を 1 枚ずつ画面の画素に合わせて置くので、
