@@ -114,6 +114,7 @@ function textRec(e: CadText | CadMtext): { a: number[]; plain: string } {
   if (!isM && e.pos) { const p = t.effectivePosition(); a[16] = p.x; a[17] = p.y; }
   return { a, plain: isM ? m.plainText() : String(e.txt || '') };
 }
+const noNul = (t: string) => t.includes('\0') ? t.replaceAll('\0', ' ') : t;
 /** 文字を集める (MTEXT の書式は外す)。【変更 0.11257】枠と文字の整形は rust/kernels/src/cad_measure.rs の cad_texts */
 export function collectTexts(groups: { ents: Iterable<CadEntity>; hidden?: (e: CadEntity) => boolean }[], max: number): CadTextHit[] {
   const ents: (CadText | CadMtext)[] = [], nums: number[] = [], strs: string[] = [];
@@ -121,7 +122,9 @@ export function collectTexts(groups: { ents: Iterable<CadEntity>; hidden?: (e: C
     if (g.hidden && g.hidden(e)) continue;
     if (e instanceof CadText || e instanceof CadMtext) {
       const { a, plain } = textRec(e);
-      ents.push(e); nums.push(...a); strs.push(String(e.txt || ''), plain);   // 【変更 0.1564】as any を外した
+      // 【変更 0.16352】文字の中の \0 は空白にして渡す (\0 でつないで部品に渡すので、\0 のある文字が 1 つあると後ろの文字が全部 1 つずつずれ、
+      //   探しても当たらなかった)
+      ents.push(e); nums.push(...a); strs.push(noNul(String(e.txt || '')), noNul(plain));   // 【変更 0.1564】as any を外した
     }
   }
   const enc = new TextEncoder().encode(strs.join('\0'));
