@@ -163,8 +163,9 @@ const OfficeView_ = {
       const f = fileOf(fileData), z = zipBuf;
       if (!z || OfficeView.patched.has(f) || errorKind(e) !== 'format' || z.byteLength < 4 || new DataView(z).getUint32(0, true) !== 0x04034b50) return false;
       const r = await OfficeCore.repairBrokenZip(z);
-      if (stale() || !r) return false;
-      OfficeView.patched.set(f, { buf: r.zip.buffer as ArrayBuffer, note: OfficeCore.brokenZipNote(r.dropped) });
+      const lost = r ? null : await OfficeCore.repairSlideRefs(z);   // 【追加 0.15354】行き先の無いスライド
+      if (stale() || !(r || lost)) return false;
+      OfficeView.patched.set(f, r ? { buf: r.zip.buffer as ArrayBuffer, note: OfficeCore.brokenZipNote(r.dropped) } : { buf: lost!.zip.buffer as ArrayBuffer, note: OfficeCore.lostSlideNote(lost!.slides) });
       void OfficeView.load(fileData, token);
       return true;
     };
@@ -781,6 +782,7 @@ export function libFormatError(e: unknown): Error | null {
   if (/missing \[Content_Types\]\.xml|not an OPC package/i.test(m)) return new FormatError('部品の一覧 ([Content_Types].xml) がありません', { cause: e });
   if (/has no main document part/i.test(m)) return new FormatError('本文の部品がありません', { cause: e });
   if (/not a readable ZIP package/i.test(m)) return new FormatError('ZIP の中の部品を読めません (名前や見出しが壊れています)', { cause: e });
+  if (/slide identity does not match/i.test(m)) return new FormatError('スライドの並びにあるスライドの中身が見つかりません', { cause: e });   // 【追加 0.15354】
   if (/header inconsistency detected/i.test(m)) return new FormatError('ZIP の見出しが食い違っています', { cause: e });
   if (/not an Office Open XML document|not an OOXML \(ZIP\) document/i.test(m)) return new FormatError('Office Open XML の文書の作りになっていません', { cause: e });
   return null;
