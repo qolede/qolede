@@ -55,7 +55,7 @@ export function anchorJoined(b: Uint8Array, at: number | undefined): boolean | n
   return w(e) === 0x1c && (w(e + 1) === 0x10 || w(e + 1) === 0x30);
 }
 export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes?: Uint8Array | null, embeds?: JtdPart[], link?: JtdLink | null, presses?: JtdPart[],
-  viewStyles?: Uint8Array | null, fontBytes?: Uint8Array | null, headerBytes?: Uint8Array | null, lineMarkBytes?: Uint8Array | null, layoutStyle?: Uint8Array | null, pageMark?: Uint8Array | null) {   // 【変更 0.14712】pageMark: /PageMark   // 【変更 0.351】lineMarkBytes: /LineMark   // 【変更 0.260】viewStyles: 用紙 (/DocumentViewStyles) (0.261 fontBytes: /Font、0.267 headerBytes: /Header)
+  viewStyles?: Uint8Array | null, fontBytes?: Uint8Array | null, headerBytes?: Uint8Array | null, lineMarkBytes?: Uint8Array | null, layoutStyle?: Uint8Array | null, pageMark?: Uint8Array | null) {   // 【変更 0.12201】pageMark: /PageMark   // 【変更 0.351】lineMarkBytes: /LineMark   // 【変更 0.260】viewStyles: 用紙 (/DocumentViewStyles) (0.261 fontBytes: /Font、0.267 headerBytes: /Header)
     // 【変更 0.254】link: { info, frame } (0.255 presses: 図形 [{ n, bytes }])   // 【変更 0.252】embeds: [{ n, bytes }] (埋め込みの番号と中身)
   const es = embeds || [], ps = presses || [];
   const r = jtdRead({ body: bytes, fragments: isFragments, boxText: boxBytes, info: link?.info, frame: link?.frame, box: link?.box, bg: link?.bg, note: link?.note,

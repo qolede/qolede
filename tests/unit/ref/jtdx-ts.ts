@@ -504,7 +504,7 @@ function lineStarts(b: Uint8Array | null | undefined, bodyUnits: number): { star
   const head = LINEMARK_HEADERS[tag];
   if (head === undefined || b.length < head || (b.length - head) % 4) return null;
   const a = head >= 14 ? be32(b, head - 12) : null;   // A (10 バイトの形式には無い)
-  const done = head === 18 ? (be32(b, 14) ?? 0) + 2 : null;   // 【変更 0.14712】組み終えた最後の行の次まで (rust/kernels/src/jtdx.rs と同じ)
+  const done = head === 18 ? (be32(b, 14) ?? 0) + 2 : null;   // 【変更 0.12201】組み終えた最後の行の次まで (rust/kernels/src/jtdx.rs と同じ)
   const part = (at: number) => {
     starts.push(at - 16);
     if (done !== null && done >= 2 && done < starts.length) starts.length = done;
@@ -541,7 +541,7 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
   // 位置は本文の左端から。文書F で一太郎の PDF と突き合わせ、0x2A の無い行も最初のタブ位置の倍数にそろっていたので、
   // 文書の中で最初に見つかった一覧の 1 つ目の位置を間隔として使う (一太郎文書ファイル解析フォルダの 解析_タブ位置.md)
   let tabMm: number | null = null;
-  let sp: [number, number] = [0, 0], paraSp: [number, number] | null = null;   // 【追加 0.14712】段落の前と後のあき
+  let sp: [number, number] = [0, 0], paraSp: [number, number] | null = null;   // 【追加 0.12201】段落の前と後のあき
   let pst: number | undefined, paraPst: [number | undefined] | null = null;   // 【追加 0.12111】段落スタイルの番号
   const styleAt = (i: number) => charStyle(at(i));
   // 字の並びを、書式ごとの区切りを付けて今の段落に足す (改行・改ページの予約も出す)
@@ -633,7 +633,7 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
       row = null;
     }
   }
-  // 【変更 0.14712】0.477 の「改ページのすぐ後ろの改行は捨てる」をやめ、行の字の大きさ (brPt) と、段組の印だけの段落を捨てる動きを足した (rust/kernels/src/jtdx.rs と同じ)
+  // 【変更 0.12201】0.477 の「改ページのすぐ後ろの改行は捨てる」をやめ、行の字の大きさ (brPt) と、段組の印だけの段落を捨てる動きを足した (rust/kernels/src/jtdx.rs と同じ)
   let sect = false;
   let fit: number | null = null;   // 【追加 0.1021】次の書式の区切りの均等割付の幅
   let prevCtx = false;   // 【追加 0.1025】直前の字句がクラス 0000 のレコード (脚注の番号の前の目印)

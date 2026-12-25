@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// 【追加 0.14712】一太郎文書のページ割り (/PageMark)、途中までの行の記録 (/LineMark)、行の高さ、段落の前後のあき、段組の印だけの段落
+// 【追加 0.12201】一太郎文書のページ割り (/PageMark)、途中までの行の記録 (/LineMark)、行の高さ、段落の前後のあき、段組の印だけの段落
 import { describe, expect, test } from 'vitest';
 import { JtdX } from '../../src/office-core/jtdx';
 import type { JtdxPara } from '../../src/office-core/jtdx';

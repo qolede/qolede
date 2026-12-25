@@ -213,7 +213,7 @@ export function snapOf(r: Uint8Array): { images: JtdImage[]; texts: { s: string;
 /** 【追加 0.10731】jtdRead の流れ (readJtd の引数)。無いものは null・undefined */
 export interface JtdReadInput {
   body: Uint8Array | null; fragments: boolean; boxText?: Uint8Array | null; info?: Uint8Array | null; frame?: Uint8Array | null; box?: Uint8Array | null;
-  bg?: Uint8Array | null; note?: Uint8Array | null; view?: Uint8Array | null; font?: Uint8Array | null; header?: Uint8Array | null; lineMark?: Uint8Array | null; pageMark?: Uint8Array | null;   // 【追加 0.14712】pageMark: 用紙ごとの行の番号
+  bg?: Uint8Array | null; note?: Uint8Array | null; view?: Uint8Array | null; font?: Uint8Array | null; header?: Uint8Array | null; lineMark?: Uint8Array | null; pageMark?: Uint8Array | null;   // 【追加 0.12201】pageMark: 用紙ごとの行の番号
   embeds: number[]; presses: number[];   // 埋め込みと図の番号 (渡した順)
 }
 /** 図 1 つの結果 (jtd_read_press) */

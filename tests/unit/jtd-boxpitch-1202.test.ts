@@ -27,7 +27,7 @@ describe('jtd 文字枠の行送り (0.1202)', () => {
   });
   test('字が行送りより大きければ行送りの整数倍', async () => {
     const host = await render([box(1, 6000, ['一', '二'], { sizePt: 24 })]);   // 8.47 mm × 0.95 > 5.925 → 2 倍
-    expect(host.querySelector<HTMLElement>('.jtd-tbox')!.style.getPropertyValue('--jtd-lh')).toBe('11.84mm');   // 【変更 0.14712】行送りは 1/100 mm で切り捨て (5.925 → 5.92 の 2 倍)
+    expect(host.querySelector<HTMLElement>('.jtd-tbox')!.style.getPropertyValue('--jtd-lh')).toBe('11.84mm');   // 【変更 0.12201】行送りは 1/100 mm で切り捨て (5.925 → 5.92 の 2 倍)
     host.remove();
   });
 });

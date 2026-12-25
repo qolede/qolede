@@ -114,9 +114,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   const hCharMm = !ps ? 0 : ps.charPitch !== undefined ? ps.fontPt * 25.4 / 72 * (1 + ps.charPitch) : Math.max(textWMm / ps.charsPerLine, ps.fontPt * 25.4 / 72);
   // 【追加 0.261】段落ごとの行送り (改行幅) と、表・罫線の字の格子。標準の行送り = (用紙の高さ − 上下の余白) ÷ 行数 (mm)、
   // 1 字 = 本文の幅 ÷ 1 行の字数、格子の 1 単位 = 1 字の 1/4。格子で表が本文の幅より 2 字を超えて広いときは縮める (ezpz の layout.rs)
-  // 【変更 0.14712】一太郎が保存した行送り (/PageMark の、標準の字の大きさの行) があれば、それを使う。行数からの値と違う文書がある
+  // 【変更 0.12201】一太郎が保存した行送り (/PageMark の、標準の字の大きさの行) があれば、それを使う。行数からの値と違う文書がある
   // (12 pt・29 行・247 mm で、8.52 ではなく 8.46 mm。50 行の様式で、9.50 ではなく 4.50 mm)
-  // 【追加 0.14712】一太郎は行送りを 1/100 mm で切り捨てて数える (/PageMark と比べた約 1,800 件のうち、四捨五入に合ったのは 1 件だけ)
+  // 【追加 0.12201】一太郎は行送りを 1/100 mm で切り捨てて数える (/PageMark と比べた約 1,800 件のうち、四捨五入に合ったのは 1 件だけ)
   const down = (mm: number) => (fm?.oldFigs ? mm : Math.floor(mm * 100 + 0.01) / 100);
   const savedPitch = ps && fm?.blocks.pitches?.find(x => Math.abs(x[0] - ps.fontPt * 35.2778) <= 2)?.[1];
   const savedGap = ps && fm?.blocks.pitches?.[0];   // 標準の大きさの行が無ければ、いちばん多い行の行間 + 標準の字の大きさ
@@ -124,11 +124,11 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   const lineW = vert ? textWMm * MM : colW;   // 【追加 0.6902】1 行の長さ (px)。縦書きは本文の高さ
   const cellPx = advPx || (ps ? lineW / ps.charsPerLine : 0);   // 【変更 0.273】段の幅。【変更 0.12141】標準の字間があれば字送りそのもの
   const gridUnit = (units: number) => (units * cellPx / 4 > lineW + cellPx * 2 ? (lineW + cellPx * 2) / units : cellPx / 4);   // 表の格子 1 つの幅 (行からはみ出すなら縮める)
-  // 【追加 0.14712】標準と違う大きさ (pt) の字の行の高さの差 (mm)。一太郎の行の高さは、その行のいちばん大きい字 + 行間
+  // 【追加 0.12201】標準と違う大きさ (pt) の字の行の高さの差 (mm)。一太郎の行の高さは、その行のいちばん大きい字 + 行間
   const extraMm = (pt: number) => (ps && pt > 0 && !fm?.oldFigs ? (pt - ps.fontPt) * 25.4 / 72 : 0);
   const runsPt = (rs: JtdxPara['runs']) => rs.reduce((m, r) => (ps && (r.text || r.anchor !== undefined) ? Math.max(m, (r.style?.sizePt || ps.fontPt) * Math.max(1, (r.style?.scaleY || 100) / 100)) : m), 0);   // 並びのいちばん大きい字 (pt。字が無ければ 0)
   const markPt = (p: JtdxPara) => (p.brPt === undefined || !ps ? 0 : p.brPt || p.look?.sizePt || ps.fontPt);   // 字のある段落の、改行の印の大きさ (pt。最後の行でなければ 0)
-  const feedMm = (f: JtdxFeed | null | undefined, pt = 0) => {   // 行送りの指定を mm に (無ければ null)。【変更 0.14712】2/3 などの割合は、その行の高さ (字の大きさ pt) に掛ける
+  const feedMm = (f: JtdxFeed | null | undefined, pt = 0) => {   // 行送りの指定を mm に (無ければ null)。【変更 0.12201】2/3 などの割合は、その行の高さ (字の大きさ pt) に掛ける
     if (!f || !ps) return null;
     const n = pitchMm + extraMm(pt);
     switch (f.kind) {
@@ -232,11 +232,11 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 【変更 0.275】縦書きの用紙は、本文が左の余白へはみ出したら次の用紙へ送る
   // 【追加 0.12121】一太郎自身のページ割りが分かる文書 (oldRows) は、改ページをその印に任せ、丸めなどの小さなはみ出し (下の余白の半分まで) では送らない。
   // はみ出した分だけ下の余白を縮め、用紙の高さは変えない
-  // 【変更 0.14712】今の一太郎の文書も、ページ割りの記録 (/PageMark) があれば同じにする
+  // 【変更 0.12201】今の一太郎の文書も、ページ割りの記録 (/PageMark) があれば同じにする
   let turned = 0;   // 済んだ用紙の替わり目の数
   const eased = () => {
     const by = page.el.offsetHeight - page.h0;
-    // 【変更 0.14712】/PageMark のある文書は下の余白いっぱいまで許す (行が 1 つ 2 つ先の用紙へこぼれて、ほとんど空の用紙が増えるのを防ぐ)
+    // 【変更 0.12201】/PageMark のある文書は下の余白いっぱいまで許す (行が 1 つ 2 つ先の用紙へこぼれて、ほとんど空の用紙が増えるのを防ぐ)
     const pm = fm?.blocks.pageMark, known = pm !== undefined && (pm < 0 || turned < pm);   // known: この用紙の終わりまで一太郎が割っている
     const lo = known ? 0 : padB / 2;
     if (!(fm?.oldRows || known) || page.cols || by > padB - lo) return false;
@@ -301,7 +301,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     tail.style.textIndent = '0';   // 続きの行は字下げの 1 行目ではない
     return [half(lo, true), tail];
   };
-  // 【追加 0.14712】cut: 横書きでも、折り返しの記録が無い段落は、入る行までをこの用紙に残す (一太郎は段落の途中でも行で用紙を替える)。
+  // 【追加 0.12201】cut: 横書きでも、折り返しの記録が無い段落は、入る行までをこの用紙に残す (一太郎は段落の途中でも行で用紙を替える)。
   // 0.12171 までは段落ごと次の用紙へ送り、保存のとき途中までしか組んでいない文書などで、続きの用紙が 1〜3 行ずつずれた
   const place = (el: HTMLElement, isHeading?: boolean, cut?: boolean) => {   // 要素を今の用紙に置き、はみ出せば次の用紙へ送る
     page.body.appendChild(el);
@@ -439,7 +439,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     if (p.align === 'center' || p.align === 'right') el.style.textAlign = p.align;
     else if (p.align === 'distribute') el.classList.add('jtd-dist');   // 【追加 0.1021】均等割付 (行ヘッダの 0x24 = 3)
     else if (wrapLines.has(p) ? ps?.justify !== 0 : full) { el.style.textAlign = 'justify'; el.style.textAlignLast = 'justify'; }   // 【追加 0.6901】折り返した行は両端揃え。【変更 0.12141】表のセルの、次の行へ続く行も
-    // 【追加 0.14712】一太郎の行の高さは、その行のいちばん大きい字 + 行間。標準より小さい字だけの段落と、改行だけの行 (改行の字の大きさ) も、
+    // 【追加 0.12201】一太郎の行の高さは、その行のいちばん大きい字 + 行間。標準より小さい字だけの段落と、改行だけの行 (改行の字の大きさ) も、
     // 標準との差だけ高さを変える (標準より大きい字のある行は、下の span の行の高さで広げている)。改行幅を決めた段落は決めた幅のまま
     // (倍角の字の行の高さは CSS の .jtd-sy-gap で広げる)
     const linePt = !ps || boxPt || fm?.oldFigs ? 0 : p.runs.length ? Math.max(runsPt(p.runs), markPt(p)) : p.brPt || p.look?.sizePt || 0;
@@ -477,7 +477,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       if (lh === null) { const h = (pitchMm + extraMm(ownPt)).toFixed(2) + 'mm'; el.style.lineHeight = h; el.style.setProperty('--jtd-plh', h); }
       adv?.use(el, baseFont, ownPt, false);
     }
-    if (p.sp && ps) { if (p.sp[0]) el.style.paddingBlockStart = p.sp[0] / 100 + 'mm'; if (p.sp[1]) el.style.paddingBlockEnd = p.sp[1] / 100 + 'mm'; }   // 【追加 0.14712】段落の前と後のあき
+    if (p.sp && ps) { if (p.sp[0]) el.style.paddingBlockStart = p.sp[0] / 100 + 'mm'; if (p.sp[1]) el.style.paddingBlockEnd = p.sp[1] / 100 + 'mm'; }   // 【追加 0.12201】段落の前と後のあき
     // 最後の行から次の段落への送り (後ろの組) は、行の高さとの差を下の余白で足す
     if (p.feed && p.feed.wrap !== undefined && ps && lh !== null) {
       const end = fd !== null ? fd : pitchMm + extraMm(linePt);
@@ -486,7 +486,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     // 【追加 0.261】罫線の枠の中の 1 列の行 (段落に戻した行) の罫線
     if (p.rule?.lines) {
       el.classList.add('jtd-ruled');
-      if (p.rule.lines.join) el.style.insetBlockStart = 'max(0px, (1.15em - var(--jtd-plh, var(--jtd-lh, 1em))) / 2)';   // 【追加 0.14712】古い一太郎は、表の行と同じく行の高さの中央
+      if (p.rule.lines.join) el.style.insetBlockStart = 'max(0px, (1.15em - var(--jtd-plh, var(--jtd-lh, 1em))) / 2)';   // 【追加 0.12201】古い一太郎は、表の行と同じく行の高さの中央
       el._jtdRow = p.rule;
       el._jtdUnit = gridUnit(maxOf(p.rule.cells.map(c => c.right), p.rule.width || 0));   // 【変更 0.3541】Math.max(...) をやめた (0.418 のレビューの O7)
     }
@@ -607,7 +607,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         if (st.italic) sp.style.fontStyle = 'italic';
         if (adv && ps && (face || st.bold || st.sizePt)) adv.use(sp, face ? fontStack([face]) : baseFont, st.sizePt || basePt || boxPt || ps.fontPt, !!st.bold);
         if (st.sizePt) sp.style.fontSize = st.sizePt + 'pt';
-        else if (ownPt && ps) { sp.style.fontSize = ps.fontPt + 'pt'; if (!face && !st.bold) adv?.use(sp, baseFont, ps.fontPt, false); }   // 【追加 0.14712】大きさの指定の無い字は標準の大きさ (段落の字の大きさは、行のいちばん大きい字)
+        else if (ownPt && ps) { sp.style.fontSize = ps.fontPt + 'pt'; if (!face && !st.bold) adv?.use(sp, baseFont, ps.fontPt, false); }   // 【追加 0.12201】大きさの指定の無い字は標準の大きさ (段落の字の大きさは、行のいちばん大きい字)
         // 【追加 0.10862】標準より大きな字の行は、行送りに字の大きさの差を足した高さにする (行間を同じに保つ)。一太郎の PDF で、
         // 行送り 5.60 mm・標準 10.5 pt の文書の 20 pt の行は 8.96 mm、15 pt の行は 7.19 mm (= 行送り + 大きさの差) だった。
         // 0.10861 までは字の大きさ (1em) を上限にしていたので、大きな字の行が一太郎より 1 mm ほど低く、後ろの行が上へずれていた。
@@ -678,12 +678,12 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     // 【変更 0.12111】段落スタイルの行送りで詰めた行のある表の、その行送り (mm、無ければ 0)
     let tight = 0;
     for (const r of t.rows) { const f = r.tight ? feedMm(r.feed) : null; if (f && f < pitchMm) { tight = f; break; } }
-    const turns = new Map<HTMLElement, number>();   // 【追加 0.14712】次の用紙から始まる行
+    const turns = new Map<HTMLElement, number>();   // 【追加 0.12201】次の用紙から始まる行
     const rows = t.rows.map((r, ri) => {
       const tr: JtdRuledEl = htmlEl('tr', r.ruled ? 'ruled' : null);
       if (r.page) turns.set(tr, r.page);
       // 【追加 0.261】行の高さはその行の改行幅 (無ければ標準の行送り) より低くしない。罫線は drawRules で引く
-      const rowPt = fm?.oldFigs ? 0 : Math.max(runsPt(r.cells.flatMap(c => c.paragraphs.flatMap(pp => pp.runs))), r.brPt || ps?.fontPt || 0, ...r.cells.flatMap(c => c.paragraphs.map(pp => (pp.runs.length ? markPt(pp) : pp.brPt || pp.look?.sizePt || ps?.fontPt || 0))));   // 【追加 0.14712】行のいちばん大きい字 (字が無ければ行の終わりの印の大きさ)
+      const rowPt = fm?.oldFigs ? 0 : Math.max(runsPt(r.cells.flatMap(c => c.paragraphs.flatMap(pp => pp.runs))), r.brPt || ps?.fontPt || 0, ...r.cells.flatMap(c => c.paragraphs.map(pp => (pp.runs.length ? markPt(pp) : pp.brPt || pp.look?.sizePt || ps?.fontPt || 0))));   // 【追加 0.12201】行のいちばん大きい字 (字が無ければ行の終わりの印の大きさ)
       const rh = feedMm(r.feed, rowPt);
       let minMm = rh !== null ? rh : pitchMm + extraMm(rowPt);
       if (r.tight && minMm < pitchMm) tr.classList.add('jtd-tight');
@@ -1046,7 +1046,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       o.y2 = Math.max(o.y1, y);
     }
   };
-  // 【追加 0.14712】一太郎のページ割りの記録 (/PageMark) のとおりに、n 枚目の次の用紙へ送る (用紙の頭なら 1 枚目は送らない)
+  // 【追加 0.12201】一太郎のページ割りの記録 (/PageMark) のとおりに、n 枚目の次の用紙へ送る (用紙の頭なら 1 枚目は送らない)
   const turnPage = (n: number | undefined) => {
     turned += n || 0;
     for (let k = 0; k < (n || 0); k++) if (k || page.n || page.ci) { newPage(); keep = []; }
@@ -1058,7 +1058,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     let rows = 0;
     for (const tr of ft.rows) {
       const pg = ft.turns.get(tr);
-      if (pg && (rows || page.n || page.ci)) {   // 【追加 0.14712】一太郎がこの行から次の用紙にしている
+      if (pg && (rows || page.n || page.ci)) {   // 【追加 0.12201】一太郎がこの行から次の用紙にしている
         if (rows) { page.n++; mergeDown(table); } else table.remove();
         turnPage(pg);
         table = ft.make();
@@ -1135,7 +1135,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         if (!L || !u) continue;
         let top = 0, left = 0;
         for (let e: HTMLElement = el; e && e !== pg.el; e = e.offsetParent as HTMLElement) { top += e.offsetTop; left += e.offsetLeft; }
-        if (el.nodeName === 'P' && !vert) top -= parseFloat(getComputedStyle(el).top) || 0;   // 【追加 0.14712】字を行の頭へ寄せた分は、罫線には入れない (CSS)
+        if (el.nodeName === 'P' && !vert) top -= parseFloat(getComputedStyle(el).top) || 0;   // 【追加 0.12201】字を行の頭へ寄せた分は、罫線には入れない (CSS)
         // 【追加 0.6902】縦書きの表の行は、行の上 = 右の辺、行の下 = 左の辺、格子の位置 = 本文の上端からの距離。
         // add2 (格子の位置, 行の向きの位置, 格子の位置, 行の向きの位置) を、横書きはそのまま、縦書きは x と y を入れ替えて引く
         const vb = vert ? el.closest<HTMLElement>('.jtd-vbody') : null;
@@ -1243,7 +1243,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
           const el = fParaEl(part);
           // 【追加 0.12141】行に入る字数を一太郎と同じにする (狭くするのは、右端をそろえない行だけ)
           if (spare && (!part.align || part.align === 'left') && (spare >= -1 || el.style.textAlign !== 'justify')) el.style.marginInlineEnd = -spare + 'px';
-          // 【追加 0.14712】目印だけの段落で、目印のすぐ後ろに次の行の書式が続くもの (物は見つかる) は、行の高さを取らない。目印は次の表の行の中にあり
+          // 【追加 0.12201】目印だけの段落で、目印のすぐ後ろに次の行の書式が続くもの (物は見つかる) は、行の高さを取らない。目印は次の表の行の中にあり
           // (LineMark でも 1 行)、物は用紙の上に別に置く。0.12161 までは 1 行ぶん空けたので、図の並ぶ表が用紙に入りきらなかった
           if ((blocks[bi + 1]?.type === 'table' || part.runs.some(r => r.anchor !== undefined && model.anchors[r.anchor]?.joined)) && anchorsOnly(part) && noOwnLine(blocks, part, bi)) { el.style.height = el.style.minHeight = '0'; el.style.marginBlock = el.style.paddingBlock = '0'; }
           place(el, false, !fm?.oldRows && !wrapLines.has(part) && !part.runs.some(r => r.anchor !== undefined));
