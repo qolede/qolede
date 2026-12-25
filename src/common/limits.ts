@@ -462,6 +462,7 @@ export const MPEG1_PROBE_BYTES = MB / 4;             // 【追加 0.1713】.mpg 
 
 // ---- 一覧の描き直しの間隔 ----
 export const AUTH_LIST_REFRESH_MS = 500;             // 【追加 0.904】信憑性確認の一覧: 調べている間、結果の出た行と件数を書き換える間隔 (前の分が画面に出てから)
+export const TOOLBAR_STATUS_FIT_MS = 400;           // 【追加 0.12246】下の状態表示が変わってから、ツールバーの「…」の中身を合わせ直すまでの間 (ミリ秒。続く変化はまとめる)
 export const READLOG_REFRESH_MS = 300;               // 【追加 0.904】読み取り結果: 記録が続けて変わる間、ボタンの件数を直す間隔
 export const READLOG_OPEN_REFRESH_MS = 1000;         // 【追加 0.904】同じく、一覧を開いている間 (全部の行を作り直すので長めにする)
 export const THUMB_RENDER_MARGIN_PX = 600;            // 【追加 0.904】一覧の縮小画像: 予約を作るのは、タイルが表示範囲 ± これの中にあるときだけ (画素)
