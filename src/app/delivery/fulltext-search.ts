@@ -14,6 +14,7 @@ import { FULLTEXT_CACHE_CHARS, FULLTEXT_FILE_BYTES, FULLTEXT_FILES, FULLTEXT_OFF
 import { docxExtras, docxText, officeParts, pptxSlides, xlsxBook } from '../../common/office-text';   // 【変更 0.1871】書庫を開くのは common/office-text (比べ合わせと共通)
 import { imeBusy, initModal, modalHide, modalShow, pageEl, showToast } from '../base/prelude';
 import { AppState } from '../base/app-state';
+import { ThumbHold } from '../base/thumb-hold';   // 【追加 0.14755】
 import { isMissingScanFile } from '../base/file-rec';
 import { PdfFind } from '../formats/pdf/pdf-find';
 import { PdfPane } from '../formats/pdf/pdf-view';
@@ -57,8 +58,7 @@ export const FullText = {
     FullText.el.hidden = true;
     modalHide(FullText.el);   // 【追加 0.1245】
     FullText.gen++;
-    FullText.running = false;
-    FullText.syncBtn();
+    FullText.setRunning(false);
     const b = FullText.backFocus; FullText.backFocus = null;
     if (b?.isConnected) b.focus();
   },
@@ -80,23 +80,30 @@ export const FullText = {
     }
     return out;
   },
-  // 本文で探す (もう一度押したら止める)。ファイルを順に読んで当たりを一覧に足す
+  /** 【追加 0.14755】探しているかを変える。探す間は一覧の縮小画像づくりを休ませる (同時に走ると検索が何倍も遅くなる) */
+  setRunning(on: boolean) { FullText.running = on; ThumbHold.set(on); FullText.syncBtn(); },
+  // 本文で探す (もう一度押したら止める)
   async run() {
-    if (FullText.running) { FullText.gen++; FullText.running = false; FullText.syncBtn(); return; }
+    if (FullText.running) { FullText.gen++; FullText.setRunning(false); return; }
+    const g = ++FullText.gen;
+    try { await FullText.search(g); }
+    finally { if (g === FullText.gen && FullText.running) FullText.setRunning(false); }   // 思わぬ誤りで抜けても縮小画像を休ませたままにしない
+  },
+  // ファイルを順に読んで当たりを一覧に足す (g: 何回目の検索か。変わっていたら止められた)
+  async search(g: number) {
     const query = (pageEl('fts-q') as HTMLInputElement).value;
     const sum = pageEl('fts-summary'), list = pageEl('fts-list');
     list.textContent = '';
     FullText.pathIndex = null;   // 【追加 0.5471】成果品を開き直していれば作り直す
     FullText.found = []; FullText.foundQuery = query; FullText.syncZip();
     if (!normQuery(query)) { PdfFind.clear(); sum.textContent = '探す文字を入れてください'; return; }
-    const g = ++FullText.gen;
-    FullText.running = true; FullText.syncBtn();
+    FullText.setRunning(true);
     const all = FullText.targets();
     const files = all.slice(0, FULLTEXT_FILES);
     let done = 0, nFiles = 0, nHits = 0, unread = 0, shown = 0;
     const tell = () => { sum.textContent = (FullText.running ? '探しています… ' + done + ' / ' + files.length + ' ファイル ・ ' : '') + '見つかった所 ' + nHits + ' (' + nFiles + ' ファイル)' + (unread ? ' ・ 読めなかったファイル ' + unread : '') + (all.length > files.length ? ' ・ 多いので ' + files.length + ' ファイルまで' : ''); };   // 探した数・見つかった数を画面に出す
     tell();
-    if (!files.length) { FullText.running = false; FullText.syncBtn(); sum.textContent = (pageEl('fts-scope') as HTMLSelectElement).value === 'here' ? '今のファイルは本文を探せる種類ではありません (PDF・Word・Excel・PowerPoint・文字・EPUB)' : '本文を探せるファイルがありません'; return; }
+    if (!files.length) { FullText.setRunning(false); sum.textContent = (pageEl('fts-scope') as HTMLSelectElement).value === 'here' ? '今のファイルは本文を探せる種類ではありません (PDF・Word・Excel・PowerPoint・文字・EPUB)' : '本文を探せるファイルがありません'; return; }
     let last = performance.now();
     // 【追加 0.5041】小さな文字のファイルは FULLTEXT_READ_AHEAD 件先まで読み始めておく (92 回目のレビュー R1)。0.5021 までは 1 件読み終えてから
     //   次を読み、読む待ち (1 件 1 ミリ秒ほど) が数だけ積み重なった (小さな文字のファイル 5,000 件で 6.7 秒)。覚えている本文は読まない
@@ -146,7 +153,7 @@ export const FullText = {
       }
       if (performance.now() - last > 120) { tell(); await yieldToMain(); last = performance.now(); }
     }
-    FullText.running = false; FullText.syncBtn();
+    FullText.setRunning(false);
     tell();
     FullText.syncZip();
     if (!nHits) sum.textContent += ' ・ 見つかりません';
