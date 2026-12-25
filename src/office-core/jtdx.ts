@@ -44,7 +44,7 @@ export interface JtdxStyle { n: number; sizePt?: number; font?: number; pitch?: 
 export interface JtdxTable extends JtdxBlockBase { type: 'table'; width: number; rows: JtdxRow[]; }   // 表 1 つ
 export type JtdxBlock = JtdxPara | JtdxTable;   // 本文の並びの 1 つ (段落か表)
 /** buildBlocks の結果 (tabMm: タブの間隔 mm) */
-export type JtdxBlocks = JtdxBlock[] & { tabMm?: number | null; lineMark?: boolean; pageMark?: number; pitches?: [number, number][]; colsMark?: number };   // 【追加 0.12201】pageMark: /PageMark の用紙の替わり目を付けた (-1 は最後の行まで、0 以上は分かっている替わり目の数)、pitches: 標準の改行幅の行の [字の高さ, 行送り] (1/100 mm、多い順)   // 【変更 0.1201】colsMark: 本文の先頭の 0020 レコードの段数   // 【変更 0.351】lineMark: LineMark の行で改行した
+export type JtdxBlocks = JtdxBlock[] & { tabMm?: number | null; lineMark?: boolean; pageMark?: number; pitches?: [number, number, number?][]; colsMark?: number; pageStyles?: number[] };   // 【追加 0.12211】pageStyles: 用紙ごとのスタイルの番号 (0 は文書の設定)   // 【追加 0.12201】pageMark: /PageMark の用紙の替わり目を付けた (-1 は最後の行まで、0 以上は分かっている替わり目の数)、pitches: 標準の改行幅の行の [字の高さ, 行送り] (1/100 mm、多い順)   // 【変更 0.1201】colsMark: 本文の先頭の 0020 レコードの段数   // 【変更 0.351】lineMark: LineMark の行で改行した
 /** 用紙の設定 (pageSetup の結果) */
 export interface JtdxPageSetup {
   paperMm: number[]; marginsMm: number[]; charsPerLine: number; linesPerPage: number; fontPt: number; columns: number; colGapMm: number; vertical: boolean;
@@ -72,7 +72,7 @@ export interface JtdxBackground { color: string | null; pic: { mime: string; dat
 // ---- Rust (jtdx.rs) の JSON を物にする
 /** 組み立ての JSON: p 段落・r 表の行・t 表の並び、b ブロック (段落は番号 × 2、表は番号 × 2 + 1)、tab タブの間隔、lm LineMark、cols 段数の印 */
 interface Graph { p: (Omit<JtdxPara, 'rule'> & { rule?: number | null })[]; r: (Omit<JtdxRow, 'cells'> & { cells: (Omit<JtdxCell, 'paragraphs'> & { paragraphs: number[] })[] })[];
-  t: (Omit<JtdxTable, 'rows' | 'width'> & { rows: number[]; width: number | null })[]; b: number[]; tab: number | null; lm?: boolean; pm?: number; pit?: [number, number][]; cols?: number; }
+  t: (Omit<JtdxTable, 'rows' | 'width'> & { rows: number[]; width: number | null })[]; b: number[]; tab: number | null; lm?: boolean; pm?: number; pit?: [number, number, number?][]; cols?: number; pgs?: number[]; }
 // 段落の rule (罫線の行) と行のセルの paragraphs (段落) は同じ物を指し合うので、番号から物につなぎ直す。表の幅の null は NaN (値の無い 8F の行)
 function blocksOf(g: Graph | null): JtdxBlocks {
   if (!g) return [] as unknown as JtdxBlocks;
@@ -86,6 +86,7 @@ function blocksOf(g: Graph | null): JtdxBlocks {
   if (g.lm) out.lineMark = true;
   if (g.pm !== undefined) out.pageMark = g.pm;
   if (g.pit) out.pitches = g.pit;
+  if (g.pgs) out.pageStyles = g.pgs;
   return out;
 }
 // Jtd.parse にそのまま渡せる一続きの DocumentText。ブロック格納庫として読めないときは元のバイト列を返す
@@ -98,6 +99,12 @@ function parseBlocks(dt: Uint8Array, lineMark?: Uint8Array | null, pageMark?: Ui
 /** /DocumentViewStyles → 用紙・余白・字数・行数・段組・柱。読めなければ null */
 function pageSetup(b: Uint8Array | null): JtdxPageSetup | null {
   return b ? jtdxJson(2, b) as JtdxPageSetup | null : null;
+}
+/** 【追加 0.12211】/PageLayoutStyle → 用紙のスタイルの表 (番号 → 用紙の設定)。view: /DocumentViewStyles、header: /PageLayoutStyleHeader */
+function pageStyles(view: Uint8Array | null | undefined, b: Uint8Array | null | undefined, header: Uint8Array | null | undefined): Map<number, JtdxPageSetup> {
+  const list = (jtdxJson(10, view, b, header) as [number, JtdxPageSetup][] | null) ?? [];
+  for (const [, s] of list) for (const h of s.headers) if (h.blocks) h.blocks = blocksOf(h.blocks as unknown as Graph);
+  return new Map(list);
 }
 /** /Header → 柱の中身 (サブの番号 → ブロック列) */
 function headerTexts(b: Uint8Array | null | undefined): Map<number, JtdxBlocks> {
@@ -143,4 +150,4 @@ function formattedOf(f: Record<string, unknown> & { blocks: Graph }, bg: Uint8Ar
   if (x.footnotes) x.footnotes = x.footnotes.map(([marker, g]: [string, Graph]) => ({ marker, blocks: blocksOf(g) }));
   return x;
 }
-export const JtdX = { normalize, parseBlocks, pageSetup, fonts, styles, headerTexts, frames, textBoxes, background, footnotes, formattedOf };   // 【変更 0.10731】formattedOf   // 【変更 0.1024】background (0.1025 footnotes、0.1026 mergeCells)   // 【変更 0.267】pageNumberFormat (0.1019 headerTexts に替えた)
+export const JtdX = { normalize, parseBlocks, pageSetup, pageStyles, fonts, styles, headerTexts, frames, textBoxes, background, footnotes, formattedOf };   // 【変更 0.10731】formattedOf   // 【変更 0.1024】background (0.1025 footnotes、0.1026 mergeCells)   // 【変更 0.267】pageNumberFormat (0.1019 headerTexts に替えた)

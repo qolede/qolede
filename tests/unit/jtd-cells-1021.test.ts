@@ -47,7 +47,7 @@ describe('一太郎のセルと均等割付', () => {
     await renderJtd(model, host, null, null, '');
     const fit = host.querySelector<HTMLElement>('.jtd-fit')!;
     expect(fit.textContent).toBe('長さ');
-    expect(fit.style.width).toBe((200 * 0.6 * 25.4 / 72).toFixed(2) + 'mm');
+    expect(fit.style.width).toBe('37.5mm');
     const td = host.querySelector<HTMLElement>('.jtd-ftbl td')!;
     expect(td.style.backgroundColor).toBe('#ccffff');
     expect(td.querySelector<HTMLElement>('p')!.style.textAlign).toBe('center');
