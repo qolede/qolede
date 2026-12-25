@@ -213,7 +213,7 @@ export function snapOf(r: Uint8Array): { images: JtdImage[]; texts: { s: string;
 /** 【追加 0.10731】jtdRead の流れ (readJtd の引数)。無いものは null・undefined */
 export interface JtdReadInput {
   body: Uint8Array | null; fragments: boolean; boxText?: Uint8Array | null; info?: Uint8Array | null; frame?: Uint8Array | null; box?: Uint8Array | null;
-  bg?: Uint8Array | null; note?: Uint8Array | null; view?: Uint8Array | null; font?: Uint8Array | null; header?: Uint8Array | null; lineMark?: Uint8Array | null;
+  bg?: Uint8Array | null; note?: Uint8Array | null; view?: Uint8Array | null; font?: Uint8Array | null; header?: Uint8Array | null; lineMark?: Uint8Array | null; pageMark?: Uint8Array | null;   // 【追加 0.14712】pageMark: 用紙ごとの行の番号
   embeds: number[]; presses: number[];   // 埋め込みと図の番号 (渡した順)
 }
 /** 図 1 つの結果 (jtd_read_press) */
@@ -238,7 +238,7 @@ export function jtdRead(x: JtdReadInput) {   // 一太郎の文書 1 枚の読�
     const ps = ins.map(put);
     try { return f(ps); } finally { for (const p of ps) k.free8(p.ptr, p.len); }
   };
-  const streams = [x.body, x.boxText, x.info, x.frame, x.box, x.bg, x.note, x.view, x.font, x.header, x.lineMark];
+  const streams = [x.body, x.boxText, x.info, x.frame, x.box, x.bg, x.note, x.view, x.font, x.header, x.lineMark, x.pageMark];
   const cfg = [x.fragments ? 1 : 0, PARA_HEAD_SCAN, JTD_LAYOUT_BOXES, JTD_IMAGE_PIXELS, JTD_SNAPSHOT_RECORDS, JTD_DRAW_SIDE, JTD_FRAMES,
     ...streams.map(b => (b ? b.length : -1)), x.embeds.length, ...x.embeds, x.presses.length, ...x.presses];
   let size = 0;

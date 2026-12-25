@@ -125,17 +125,17 @@ fn cell_shade(m: Option<&Vec<(u32, u32)>>) -> Option<String> {
 
 // ---- 3. 本文の分解の物 (jtdx.ts の型と同じ)
 #[derive(Clone)]
-struct Run { text: Vec<u16>, style: Look, ruby: Option<Vec<u16>>, inline: bool, anchor: Option<u32>, line_break: bool, fit: Option<u32>, note: bool, tcy: bool, leader: Option<u32> }   // 書式の同じ文字の並び 1 つ (ふりがな・図の目印・改行・均等割り付け・注・縦中横・タブの点線も)
+struct Run { text: Vec<u16>, style: Look, ruby: Option<Vec<u16>>, inline: bool, anchor: Option<u32>, line_break: bool, fit: Option<u32>, note: bool, tcy: bool, leader: Option<u32>, page: u32 }   // 書式の同じ文字の並び 1 つ (ふりがな・図の目印・改行・均等割り付け・注・縦中横・タブの点線も)
 impl Run {
-    fn plain(text: Vec<u16>, style: Look, inline: bool) -> Self { Run { text, style, ruby: None, inline, anchor: None, line_break: false, fit: None, note: false, tcy: false, leader: None } }   // 書式 style の字の並び text だけの Run を作る (ほかの指定は無し)
+    fn plain(text: Vec<u16>, style: Look, inline: bool) -> Self { Run { text, style, ruby: None, inline, anchor: None, line_break: false, fit: None, note: false, tcy: false, leader: None, page: 0 } }   // 書式 style の字の並び text だけの Run を作る (ほかの指定は無し)
 }
 #[derive(Clone)]
 struct Indent { mm: bool, l: i32, r: i32, fl: i32, fr: i32 }   // 段落の字下げ (mm か字の数か・左右・1 行目の左右)
 #[derive(Clone)]
 struct Feed { kind: u32, value: u32, raw: Option<Vec<u16>>, wrap: Option<Option<(u32, u32)>> }   // 行送りの指定 (種類・値・元の並び)
 #[derive(Clone)]
-struct Para { align: &'static str, indent: Option<Indent>, feed: Option<Feed>, pbb: bool, runs: Vec<Run>, free: bool, boxed: Option<bool>, rule: Option<Option<usize>>, page_breaks: Option<u32>, pst: Option<u32>, wrap: bool }   // 段落 1 つ (pst は段落スタイルの番号、wrap は次の行へ続くセルの行)
-fn new_para() -> Para { Para { align: "left", indent: None, feed: None, pbb: false, runs: Vec::new(), free: false, boxed: None, rule: None, page_breaks: None, pst: None, wrap: false } }   // 既定の段落 (左そろえ・字下げなし) を作る
+struct Para { align: &'static str, indent: Option<Indent>, feed: Option<Feed>, pbb: bool, runs: Vec<Run>, free: bool, boxed: Option<bool>, rule: Option<Option<usize>>, page_breaks: Option<u32>, pst: Option<u32>, wrap: bool, page: u32, br_pt: Option<f64>, sp: (u32, u32) }   // 段落 1 つ (sp は段落の前と後のあき (1/100 mm)、br_pt は改行だけの行の改行の字の大きさ、pst は段落スタイルの番号、wrap は次の行へ続くセルの行)
+fn new_para() -> Para { Para { align: "left", indent: None, feed: None, pbb: false, runs: Vec::new(), free: false, boxed: None, rule: None, page_breaks: None, pst: None, wrap: false, page: 0, br_pt: None, sp: (0, 0) } }   // 既定の段落 (左そろえ・字下げなし) を作る
 struct Rule { style: u32, a: u32, b: u32, dist: u32 }   // 罫線 1 本 (線の形・始まりと終わりの位置・行からの距離)
 #[derive(Clone, Copy, Default)]
 struct Kind { up: u32, down: u32, mid: u32, below: u32, next_mid: u32, next_below: u32, b_up: u32, b_down: u32 }   // 表の字 1 つの、上・下・中・下側などの罫線の種類の番号
@@ -143,7 +143,7 @@ struct Kind { up: u32, down: u32, mid: u32, below: u32, next_mid: u32, next_belo
 struct KindC { up: Option<String>, down: Option<String>, mid: Option<String>, below: Option<String>, next_mid: Option<String>, next_below: Option<String>, b_up: Option<String>, b_down: Option<String> }   // Kind と同じ所の罫線の色 (None は黒)
 struct Lines { verticals: Vec<(i64, bool, bool, u32, u32, Option<String>, Option<String>)>, below: Vec<(i64, i64, u32, Option<String>)>, middle: Vec<(i64, i64, u32, Option<String>)> }   // 表の罫線を線でまとめたもの (縦・下・中)
 struct Cell { left: u32, right: u32, paragraphs: Vec<usize>, shade: Option<String>, align: Option<&'static str>, up: bool, rows: Option<u32> }   // 表のセル 1 つ (左右の位置・段落・塗り・揃え・上のセルの続きか・またぐ行の数)
-struct Row { cells: Vec<Cell>, x0: u32, rules: Vec<Rule>, width: Option<u32>, feed: Option<Feed>, ruled: bool, lines: Option<Lines>, pst: Option<u32> }   // 表の行 1 つ (セル・左端・罫線・幅・行送り)
+struct Row { cells: Vec<Cell>, x0: u32, rules: Vec<Rule>, width: Option<u32>, feed: Option<Feed>, ruled: bool, lines: Option<Lines>, pst: Option<u32>, page: u32, br_pt: Option<f64> }   // 表の行 1 つ (br_pt は行の終わりの印の字の大きさ、セル・左端・罫線・幅・行送り)
 struct Table { width: f64, rows: Vec<usize>, pbb: bool, page_breaks: Option<u32> }   // 表 1 つ (幅・行・前で改ページするか)
 #[derive(Clone, Copy)]
 enum Blk { P(usize), T(usize) }   // 本文の並びの 1 つ (P 段落の番号・T 表の番号)
@@ -152,10 +152,10 @@ enum Blk { P(usize), T(usize) }   // 本文の並びの 1 つ (P 段落の番号
 struct At<'a> { st: &'a Styles, off: i64 }
 impl<'a> At<'a> { fn at(&self, u: i64) -> Option<&'a Vec<(u32, u32)>> { self.st.at(u + self.off) } }
 
-struct LineMark { starts: Vec<i64>, end: i64 }   // 行の始まりの位置と、本文の終わり
+struct LineMark { starts: Vec<i64>, end: i64, pages: Vec<i64>, part: bool }   // 行の始まりの位置と、本文の終わり。【追加 0.14712】pages: 2 枚目からの用紙の、最初の行の始まり (/PageMark)
 
 /// buildBlocks の結果
-struct Graph { paras: Vec<Para>, rows: Vec<Row>, tables: Vec<Table>, blocks: Vec<Blk>, tab_mm: Option<f64>, line_mark: bool, cols: Option<u32> }
+struct Graph { paras: Vec<Para>, rows: Vec<Row>, tables: Vec<Table>, blocks: Vec<Blk>, tab_mm: Option<f64>, line_mark: bool, page_mark: Option<i64>, pitches: Vec<(u32, u32, u32)>, cols: Option<u32> }
 
 const ALIGNS: [&str; 4] = ["left", "center", "right", "distribute"];
 /// 【変更 0.12111】1/100 mm の字の大きさ → pt。0.5 pt 刻みの値の近く (0.06 pt 以内。10.5 pt は 370〜372) はその値、ほかは 0.01 pt まで
@@ -239,6 +239,16 @@ fn line_starts(b: &[u8], body_units: i64) -> Option<LineMark> {
     let head: usize = match tag { 0x0802 => 10, 0x0900..=0x0903 => 14, 0x0905 | 0x0906 | 0x0908 | 0x0909 | 0x090b | 0x090d | 0x090e | 0x0912 | 0x0913 => 18, _ => return None };
     if b.len() < head || !(b.len() - head).is_multiple_of(4) { return None; }
     let a = if head >= 14 { be32(b, head - 12).map(|v| v as i64) } else { None };
+    // 【追加 0.14712】頭 18 バイトの形の u32 (14) = 一太郎が組み終えた最後の行。保存のとき途中までしか組んでいない文書では、その後ろの行は古いまま残り、
+    // 本文と合わない (増分が 0 以下になる)。そのときは、組み終えた次の行の始まりまでを使い、残りは Qolédé が折り返す
+    let done = if head == 18 { be32(b, 14).map(|v| v as usize + 2) } else { None };
+    let part = |mut starts: Vec<i64>, unit: i64| -> Option<LineMark> {
+        starts.push(unit - 16);
+        if let Some(n) = done && n >= 2 && n < starts.len() { starts.truncate(n); } else if a.is_none_or(|a| starts.len() as i64 - 1 > a) { return None; }
+        if starts.len() < 2 { return None; }
+        let end = *starts.last()?;
+        Some(LineMark { starts, end, pages: Vec::new(), part: true })
+    };
     let limit = body_units + 17;
     let mut starts = Vec::new();
     let mut unit: i64 = 16;
@@ -246,13 +256,47 @@ fn line_starts(b: &[u8], body_units: i64) -> Option<LineMark> {
     while at + 4 <= b.len() && unit < limit {
         let mut d = be16(b, at).unwrap_or(0) as i64;
         if d & 0x8000 != 0 { d -= 0x10000; }
-        if unit + d > limit { return None; }
-        if d <= 0 { return if a.is_some() && starts.len() >= 2 && ((at - head) / 4) as i64 <= a.unwrap() { Some(LineMark { starts, end: unit - 16 }) } else { None }; }
+        if unit + d > limit || d <= 0 { return part(starts, unit); }
         starts.push(unit - 16);
         unit += d;
         at += 4;
     }
-    if unit == limit && !starts.is_empty() { Some(LineMark { starts, end: unit - 16 }) } else { None }
+    if unit == limit && !starts.is_empty() { Some(LineMark { starts, end: unit - 16, pages: Vec::new(), part: false }) } else { None }
+}
+
+/// 【追加 0.14712】/PageMark → 用紙ごとの (最初の行, 最後の行)。行の番号は /LineMark の行の順 (0 から)。
+/// 頭の 12 バイトの後、用紙ごとの記録: u32 用紙の番号、u16 1 か 5、u16、u32 最初の行、u32 最後の行、… (後ろの長さは決まっていない)。
+/// 次の記録は、番号が 1 つ大きく、最初の行が前の最後の行の次になる所
+fn page_lines(b: &[u8]) -> Vec<(i64, i64, usize)> {   // 3 つ目は記録の始まり (バイト)
+    let mut out: Vec<(i64, i64, usize)> = Vec::new();
+    let mut at = 12usize;
+    while at + 16 <= b.len() {
+        let w = |k: usize| be32(b, at + k).unwrap_or(0) as i64;
+        let first = out.last().map_or(0, |p| p.1 + 1);
+        if w(0) == out.len() as i64 && w(8) == first && w(12) >= first - 1 && matches!(be16(b, at + 4), Some(1 | 5)) { out.push((w(8), w(12), at)); at += 16; }
+        else if out.is_empty() { break; }
+        else { at += 2; }
+    }
+    out
+}
+
+/// 【追加 0.14712】/PageMark の行の記録 (用紙の最初と最後の行) から、標準の改行幅の行の (字の高さ, 行送り, 数) を数の多い順に返す (1/100 mm)。
+/// 並びは u16 で … 行間 (6)、… 字の高さ (11)、00FF (12。標準の改行幅)、行送り (13) = 字の高さ + 行間。本文の行のある用紙だけを見る
+fn page_pitches(b: &[u8], pages: &[(i64, i64, usize)], lines: i64) -> Vec<(u32, u32, u32)> {
+    let mut out: Vec<(u32, u32, u32)> = Vec::new();
+    for (i, p) in pages.iter().enumerate().take_while(|(_, p)| p.0 < lines) {
+        let end = pages.get(i + 1).map_or(b.len(), |n| n.2).min(p.2 + 84);
+        let mut at = p.2 + 16;
+        while at + 28 <= end {
+            let w = |k: usize| be16(b, at + k * 2).unwrap_or(0) as u32;
+            if w(12) == 0xff && w(11) > 0 && w(13) == w(11) + w(6) {
+                match out.iter_mut().find(|x| x.0 == w(11) && x.1 == w(13)) { Some(x) => x.2 += 1, None => out.push((w(11), w(13), 1)) }
+                at += 28;
+            } else { at += 2; }
+        }
+    }
+    out.sort_by_key(|x| std::cmp::Reverse(x.2));
+    out
 }
 
 /// buildBlocks を写したもの (状態は 1 つの構造体に持つ)
@@ -260,12 +304,16 @@ struct B<'a> {
     at: At<'a>, g: Graph, para: Para,
     align: &'static str, indent: Option<Indent>, feed: Option<Feed>, para_align: Option<&'static str>, para_fmt: Option<(Option<Indent>, Option<Feed>)>,
     table: Option<usize>, row: Option<usize>, page_break: u32,
-    breaks: Option<&'a LineMark>, bi: usize, break_pending: bool, last_unit: i64, pst: Option<u32>, para_pst: Option<Option<u32>>,
+    breaks: Option<&'a LineMark>, bi: usize, pi: usize, turn: u32, sect: bool, break_pending: bool, last_unit: i64, pst: Option<u32>, para_pst: Option<Option<u32>>, sp: (u32, u32), para_sp: Option<(u32, u32)>,
     look_of: Option<(*const Vec<(u32, u32)>, Look)>,   // 直前に見た書式とその見た目 (同じ書式の字が続くので、引き直さない)
 }
 impl<'a> B<'a> {
     fn pass_breaks(&mut self, u: i64) {   // 字の位置 u までの改行の印を通り過ぎ、あれば改行待ちにする
-        if let Some(lm) = self.breaks { while self.bi < lm.starts.len() && lm.starts[self.bi] <= u { self.break_pending = true; self.bi += 1; } }
+        if let Some(lm) = self.breaks { while self.bi < lm.starts.len() && lm.starts[self.bi] <= u {
+            // 【追加 0.14712】ここから次の用紙か (turn は、まだ段落・表の行に付けていない用紙の替わり目の数)
+            while self.pi < lm.pages.len() && lm.pages[self.pi] <= lm.starts[self.bi] { self.turn += 1; self.pi += 1; }
+            self.break_pending = true; self.bi += 1;
+        } }
     }
     fn style_at(&mut self, i: i64) -> Look {   // 字の位置 i の書式を見た目 (Look) にする (直前と同じ書式なら引き直さない)
         let raw = self.at.at(i);
@@ -276,6 +324,15 @@ impl<'a> B<'a> {
         self.look_of = Some((key, l.clone()));
         l
     }
+    fn break_line(&mut self) {   // 改行待ちなら、段落の途中に行の区切りを入れる。用紙の替わり目は区切りか段落の頭に付ける
+        if self.para.runs.is_empty() { self.break_pending = false; self.para.page += std::mem::take(&mut self.turn); return; }   // 行の頭の書式の記録で改行待ちが済んでいても、替わり目は付ける
+        if !self.break_pending { return; }
+        self.break_pending = false;
+        let turn = std::mem::take(&mut self.turn);
+        let mut r = Run::plain(Vec::new(), Look::default(), false);
+        r.line_break = true; r.page = turn;
+        self.para.runs.push(r);
+    }
     fn push_text(&mut self, start: i64, s: &[u16]) {   // 文字列 s (UTF-16、元の位置 start) を段落に足す。代理対は 1 まとまりとして扱い、待たせた改行・区切りの印を先に処理する
         let mut k = 0usize;
         while k < s.len() {
@@ -283,10 +340,7 @@ impl<'a> B<'a> {
             let u = start + k as i64;
             self.pass_breaks(u);
             self.last_unit = u;
-            if self.break_pending {
-                self.break_pending = false;
-                if !self.para.runs.is_empty() { let mut r = Run::plain(Vec::new(), Look::default(), false); r.line_break = true; self.para.runs.push(r); }
-            }
+            self.break_line();
             let st = self.style_at(u);
             let ch = &s[k..k + n];
             match self.para.runs.last_mut() {
@@ -296,7 +350,7 @@ impl<'a> B<'a> {
             k += n;
         }
     }
-    fn reset_line_state(&mut self) { self.align = "left"; self.indent = None; self.feed = None; self.pst = None; }   // 行の揃え・字下げ・送り・段落スタイルを既定に戻す
+    fn reset_line_state(&mut self) { self.align = "left"; self.indent = None; self.feed = None; self.pst = None; self.sp = (0, 0); }   // 行の揃え・字下げ・送り・段落スタイルを既定に戻す
     fn new_table(&mut self) -> usize {   // 新しい表を作って番号を返す (溜めた改ページを引き継ぐ)
         let t = Table { width: 0.0, rows: Vec::new(), pbb: self.page_break > 0, page_breaks: if self.page_break > 1 { Some(self.page_break) } else { None } };
         self.page_break = 0;
@@ -312,17 +366,18 @@ impl<'a> B<'a> {
             let rows = self.g.tables[t].rows.clone();
             for r in rows {
                 let (ruled, rfeed) = (self.g.rows[r].ruled, self.g.rows[r].feed.clone());
+                let mut turn = self.g.rows[r].page;   // 行に付いた用紙の替わり目は、初めの段落へ
                 for ci in 0..self.g.rows[r].cells.len() {
                     let ps = self.g.rows[r].cells[ci].paragraphs.clone();
                     if ps.is_empty() {
                         let mut p = new_para();
-                        p.boxed = Some(ruled); p.feed = rfeed.clone(); p.rule = Some(Some(r));
+                        p.boxed = Some(ruled); p.feed = rfeed.clone(); p.rule = Some(Some(r)); p.page = std::mem::take(&mut turn);
                         let id = self.add_para(p);
                         self.g.blocks.push(Blk::P(id));
                     }
                     for (k, &pid) in ps.iter().enumerate() {
                         let p = &mut self.g.paras[pid];
-                        p.boxed = Some(ruled);
+                        p.boxed = Some(ruled); p.page += std::mem::take(&mut turn);
                         if p.feed.is_none() { p.feed = rfeed.clone(); }
                         p.rule = Some(if k > 0 { None } else { Some(r) });
                         self.g.blocks.push(Blk::P(pid));
@@ -375,13 +430,15 @@ impl<'a> B<'a> {
         self.break_pending = false;
         if !force && self.para.runs.is_empty() { return; }
         let mut p = std::mem::replace(&mut self.para, new_para());
+        if p.runs.is_empty() { p.page += std::mem::take(&mut self.turn); }   // 空の行
         if let Some(lm) = self.breaks && self.last_unit >= lm.end { p.free = true; }
         p.align = self.para_align.take().unwrap_or(self.align);
         let (i, f) = self.para_fmt.take().unwrap_or((self.indent.clone(), self.feed.clone()));
         p.indent = i; p.feed = f;
         p.pst = self.para_pst.take().unwrap_or(self.pst);
+        p.sp = self.para_sp.take().unwrap_or(self.sp);
         if let Some(r) = self.row {
-            p.indent = None; p.feed = None;
+            p.indent = None; p.feed = None; p.sp = (0, 0);
             if !self.g.rows[r].cells.is_empty() {
                 p.wrap = !force;   // 【追加 0.12141】改行 (000A) の無いまま終わったセルの行は、次の行へ続く (一太郎が折り返した行)
                 let id = self.add_para(p);
@@ -405,12 +462,11 @@ impl<'a> B<'a> {
 
 fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎の本文の字句 (7 つ組) を順に読み、段落・表・行・罫線・改ページなどの Graph を組み立てる
     let tokens = tokens_of(units);
-    let mut b = B { at, g: Graph { paras: Vec::new(), rows: Vec::new(), tables: Vec::new(), blocks: Vec::new(), tab_mm: None, line_mark: false, cols: None }, para: new_para(),
+    let mut b = B { at, g: Graph { paras: Vec::new(), rows: Vec::new(), tables: Vec::new(), blocks: Vec::new(), tab_mm: None, line_mark: false, page_mark: None, pitches: Vec::new(), cols: None }, para: new_para(),
         align: "left", indent: None, feed: None, para_align: None, para_fmt: None, table: None, row: None, page_break: 0,
-        breaks: lm, bi: 0, break_pending: false, last_unit: -1, pst: None, para_pst: None, look_of: None };
+        breaks: lm, bi: 0, pi: 0, turn: 0, sect: false, break_pending: false, last_unit: -1, pst: None, para_pst: None, sp: (0, 0), para_sp: None, look_of: None };
     let mut anchors = 0u32;
     let mut tab_mm: Option<f64> = None;
-    let mut after_break = false;
     let mut fit: Option<u32> = None;
     let mut prev_ctx = false;
     let mut tcy_pending = false;
@@ -421,13 +477,12 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
         let payload: &[u16] = if is_rec { &units[t[4] as usize..t[5] as usize] } else { &[] };
         let after_ctx = prev_ctx;
         prev_ctx = is_rec && cls == 0;
-        let was_after_break = after_break;
-        after_break = false;
         if kind != 0 { b.pass_breaks(start); }
         if is_rec && cls == 0x0010 {
             let mut a: &'static str = "left";
             let mut ind: Option<Indent> = None;
             let mut fd: Option<Feed> = None;
+            let mut sp = (0u32, 0u32);   // 【追加 0.14712】段落の前 (0022) と後 (0023) のあき (値は 8000・1/100 mm)
             let mut pst: Option<u32> = None;   // 段落スタイルの番号 (TLV の 0 番。0 は標準)
             let mut row_spec: Option<Option<u32>> = None;   // None = null、Some(None) = undefined (値の無い 8F)
             let mut rr: Option<(u32, Vec<Rule>)> = None;
@@ -441,6 +496,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
                 let va = j + 2;
                 let values = &p[(j + 2).min(p.len())..(j + 2 + n).min(p.len())];
                 if tag == 0x00 { if values.len() == 1 && let Some(&v) = values.first() && v > 0 { pst = Some(v as u32); } }
+                else if (tag == 0x22 || tag == 0x23) && values.first() == Some(&0x8000) && let Some(&v) = values.get(1) && v < 10000 { if tag == 0x22 { sp.0 = v as u32; } else { sp.1 = v as u32; } }
                 else if tag == 0x20 { fd = feed_from(values); }
                 else if tag == 0x26 { ind = indent_from(values); }
                 else if tag == 0x24 { a = ALIGNS.get(values.first().copied().unwrap_or(0) as usize).copied().unwrap_or("other"); }
@@ -452,7 +508,8 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
                 if b.para_align.is_none() { b.para_align = Some(b.align); }
                 if b.para_fmt.is_none() { b.para_fmt = Some((b.indent.clone(), b.feed.clone())); }
                 if b.para_pst.is_none() { b.para_pst = Some(b.pst); }
-                b.align = a; b.indent = ind; b.feed = fd; b.pst = pst;
+                if b.para_sp.is_none() { b.para_sp = Some(b.sp); }
+                b.align = a; b.indent = ind; b.feed = fd; b.pst = pst; b.sp = sp;
                 continue;
             }
             b.flush_para(false);
@@ -463,13 +520,13 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
                 *wv = match spec { Some(v) if !wv.is_nan() => wv.max(v as f64), _ => f64::NAN };
                 let ruled = rules.iter().any(|r| r.style >= 0x10 && r.style & 3 != 0);
                 let lines = row_lines(x0, &rules, kinds.as_ref());
-                b.g.rows.push(Row { cells: Vec::new(), x0, rules, width: spec, feed: fd.clone(), ruled, lines, pst });
+                b.g.rows.push(Row { cells: Vec::new(), x0, rules, width: spec, feed: fd.clone(), ruled, lines, pst, page: std::mem::take(&mut b.turn), br_pt: None });
                 b.row = Some(b.g.rows.len() - 1);
             } else if b.row.is_none() && b.table.is_some() { b.close_table(); }
-            b.align = a; b.indent = ind; b.feed = fd; b.pst = pst;
+            b.align = a; b.indent = ind; b.feed = fd; b.pst = pst; b.sp = sp;
         } else if is_rec && cls == 0x0030 {
             b.flush_para(false);
-            let r = match b.row { Some(r) => r, None => { b.g.rows.push(Row { cells: Vec::new(), x0: 0, rules: Vec::new(), width: None, feed: None, ruled: false, lines: None, pst: None }); let r = b.g.rows.len() - 1; b.row = Some(r); r } };
+            let r = match b.row { Some(r) => r, None => { let page = std::mem::take(&mut b.turn); b.g.rows.push(Row { cells: Vec::new(), x0: 0, rules: Vec::new(), width: None, feed: None, ruled: false, lines: None, pst: None, page, br_pt: None }); let r = b.g.rows.len() - 1; b.row = Some(r); r } };
             let ca = payload.get(3).copied();
             let shade = cell_shade(b.at.at(start));
             b.g.rows[r].cells.push(Cell { left: payload.get(1).copied().unwrap_or(0) as u32, right: payload.get(2).copied().unwrap_or(0) as u32, paragraphs: Vec::new(), shade,
@@ -482,6 +539,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
         } else if is_rec && cls == 0x0020 {
             b.close_row();
             b.close_table();
+            b.sect = b.para.runs.is_empty();
             let q = payload;
             if b.g.blocks.len() < 8 && q.len() > 2 && q[1] == 0 { b.g.cols = Some((q[2] as u32).min(9) + 1); }
         } else if kind == 0 {
@@ -496,10 +554,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
             } else if !(a == 1 && bb == 0) {
                 // 【追加 0.11042】行の頭にある物 (段落番号の「１」など) の前で行が始まるときは、その物の前で行を区切る (段落の頭なら区切らない)。
                 // 0.11041 までは区切りを次の文字まで持ち越したので、物と後ろの文字の間で改行していた (公告の「１」と「業務概要」が別の行)
-                if b.break_pending {
-                    b.break_pending = false;
-                    if !b.para.runs.is_empty() { let mut r = Run::plain(Vec::new(), Look::default(), false); r.line_break = true; b.para.runs.push(r); }
-                }
+                b.break_line();
                 for (jx, part) in text.split(|&c| c == 2).enumerate() {
                     if jx > 0 { let mut r = Run::plain(Vec::new(), Look::default(), true); r.anchor = Some(anchors); anchors += 1; b.para.runs.push(r); }
                     let clean: Vec<u16> = part.iter().copied().filter(|&c| !(c <= 8 || (0x0a..=0x1f).contains(&c))).collect();
@@ -516,18 +571,25 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
             }
         } else if kind == 3 {
             let code = t[2];
-            if code == 0x0a && was_after_break && b.row.is_none() && b.para.runs.is_empty() {
-            } else if code == 0x0a {
-                let has_cell = match b.row { Some(r) => !b.g.rows[r].cells.is_empty(), None => true };
+            if code == 0x0a {   // 【変更 0.14712】改ページのすぐ後ろの改行も 1 行と数える (0.14711 までは捨てていた。/LineMark でも PDF でも 1 行を取る)
+                // 【追加 0.14712】段組の印 (0x0020) だけの段落は、行の高さを取らない (/LineMark の旗 8 の行。PDF で確かめた)
+                let mark = std::mem::take(&mut b.sect) && b.row.is_none() && b.para.runs.is_empty();
+                let has_cell = !mark && match b.row { Some(r) => !b.g.rows[r].cells.is_empty(), None => true };
                 let next_has_header = b.para_align.is_some() || b.para_fmt.is_some();
+                // 【追加 0.14712】改行の印の字の大きさ (字のある段落で、大きさの指定が無ければ 0 = 標準)。行の高さは、改行の印も入れたいちばん大きい字で決まる
+                let pt = b.style_at(t[1] as i64).size_pt;
+                b.para.br_pt = if b.para.runs.is_empty() { pt } else { Some(pt.unwrap_or(0.0)) };
                 b.flush_para(has_cell);
+                if !has_cell { b.para.br_pt = None; }   // 捨てた段落の値を次の段落に残さない
+                if mark { b.para_align = None; b.para_fmt = None; b.para_pst = None; b.para_sp = None; }
                 if b.row.is_none() && !next_has_header { b.reset_line_state(); }
             } else if code == 0x0e {
+                if let Some(r) = b.row { let pt = b.style_at(t[1] as i64).size_pt; b.g.rows[r].br_pt = pt; }   // 【追加 0.14712】
                 b.close_row();
                 b.reset_line_state();
             } else if code == 0x0c {
                 b.flush_para(false);
-                if b.row.is_none() { b.close_table(); b.page_break += 1; after_break = true; }
+                if b.row.is_none() { b.close_table(); b.page_break += 1; }
             } else if code == 0 {
                 b.close_row();
                 b.close_table();
@@ -539,8 +601,11 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
     b.close_table();
     let is_empty = |p: &Para| p.runs.iter().all(|r| r.text.is_empty() && r.anchor.is_none());
     while b.g.blocks.len() > 1 {
-        match *b.g.blocks.last().unwrap() { Blk::P(p) if is_empty(&b.g.paras[p]) => { b.g.blocks.pop(); } _ => break }
+        match *b.g.blocks.last().unwrap() { Blk::P(p) if is_empty(&b.g.paras[p]) && b.g.paras[p].page == 0 => { b.g.blocks.pop(); } _ => break }
     }
+    // 【追加 0.14712】最後の用紙に改行や空白しか無い文書は、一太郎と同じに白い用紙を出す
+    let rest = b.turn + lm.map_or(0, |l| l.pages.len() - b.pi) as u32;
+    if rest > 0 && !b.g.blocks.is_empty() { let id = b.add_para(new_para()); b.g.paras[id].page = rest; b.g.blocks.push(Blk::P(id)); }
     if b.g.blocks.is_empty() { let id = b.add_para(new_para()); b.g.blocks.push(Blk::P(id)); }
     b.g.tab_mm = tab_mm;
     b.g.line_mark = lm.is_some();
@@ -569,6 +634,7 @@ fn w_run(j: &mut J, r: &Run) {   // Run (字の並びとその書式) を JSON �
     if r.note { j.s(",\"note\":true"); }
     if r.tcy { j.s(",\"tcy\":true"); }
     if let Some(l) = r.leader { j.s(",\"leader\":"); j.int(l as i64); }
+    if r.page > 0 { j.s(",\"page\":"); j.int(r.page as i64); }
     j.s("}");
 }
 fn w_graph(j: &mut J, g: &Graph) {   // Graph (段落 p・行 r・表・ブロック) を JSON にする。鍵の順は前の TypeScript と同じ
@@ -582,6 +648,9 @@ fn w_graph(j: &mut J, g: &Graph) {   // Graph (段落 p・行 r・表・ブロ�
         if p.free { j.s(",\"free\":true"); }
         if let Some(n) = p.pst { j.s(",\"pst\":"); j.int(n as i64); }
         if p.wrap { j.s(",\"wrap\":true"); }
+        if p.page > 0 { j.s(",\"page\":"); j.int(p.page as i64); }
+        if p.sp != (0, 0) { j.s(",\"sp\":["); j.int(p.sp.0 as i64); j.s(","); j.int(p.sp.1 as i64); j.s("]"); }
+        if let Some(v) = p.br_pt { j.s(",\"brPt\":"); j.num(v); }
         if let Some(bx) = p.boxed { j.s(",\"boxed\":"); j.b(bx); }
         if let Some(r) = p.rule { j.s(",\"rule\":"); j.oint(r.map(|v| v as i64)); }
         // pageBreaks は前の TS で最後に足す鍵 (表から戻した段落では boxed・rule の後)
@@ -631,6 +700,8 @@ fn w_graph(j: &mut J, g: &Graph) {   // Graph (段落 p・行 r・表・ブロ�
             }
         }
         if let Some(n) = r.pst { j.s(",\"pst\":"); j.int(n as i64); }
+        if r.page > 0 { j.s(",\"page\":"); j.int(r.page as i64); }
+        if let Some(v) = r.br_pt { j.s(",\"brPt\":"); j.num(v); }
         j.s("}");
     }
     j.s("],\"t\":[");
@@ -649,6 +720,12 @@ fn w_graph(j: &mut J, g: &Graph) {   // Graph (段落 p・行 r・表・ブロ�
     }
     j.s("],\"tab\":"); match g.tab_mm { Some(v) => j.num(v), None => j.s("null") }
     if g.line_mark { j.s(",\"lm\":true"); }
+    if let Some(n) = g.page_mark { j.s(",\"pm\":"); j.int(n); }
+    if !g.pitches.is_empty() {
+        j.s(",\"pit\":[");
+        for (i, x) in g.pitches.iter().take(8).enumerate() { if i > 0 { j.s(","); } j.s("["); j.int(x.0 as i64); j.s(","); j.int(x.1 as i64); j.s("]"); }
+        j.s("]");
+    }
     if let Some(c) = g.cols { j.s(",\"cols\":"); j.int(c as i64); }
     j.s("}");
 }
@@ -663,14 +740,22 @@ fn text_sub(data: &[u8]) -> Option<(Vec<u16>, Styles)> {
 }
 
 /// parseBlocks。読めなければ None
-pub(crate) fn parse_blocks(dt: &[u8], line_mark: &[u8], j: &mut J) -> bool {
+pub(crate) fn parse_blocks(dt: &[u8], line_mark: &[u8], page_mark: &[u8], j: &mut J) -> bool {
     let Some(ps) = pieces(dt) else { return false; };
     let mut st = Styles::new();
     let mut units: Vec<u16> = Vec::new();
     let mut off = 0u64;
     for (u, s) in &ps { st.add(s, u.len() as u64, off); off += u.len() as u64; units.extend_from_slice(u); }
-    let lm = line_starts(line_mark, units.len() as i64);
-    let g = build(&units, At { st: &st, off: 0 }, lm.as_ref());
+    let mut lm = line_starts(line_mark, units.len() as i64);
+    let pages = page_lines(page_mark);
+    // 本文の終わり (最後の改行の後ろ) から始まる用紙は数えない (何も無いので、一太郎は出さない)
+    if let Some(l) = &mut lm { l.pages = pages.iter().skip(1).filter_map(|p| l.starts.get(p.0 as usize).copied()).filter(|&s| s < units.len() as i64).collect(); }
+    let mut g = build(&units, At { st: &st, off: 0 }, lm.as_ref());
+    if let Some(l) = &lm {
+        g.pitches = page_pitches(page_mark, &pages, l.starts.len() as i64);
+        // 最後の行までの割りがあれば -1、途中までなら、分かっている用紙の替わり目の数
+        if !pages.is_empty() { g.page_mark = Some(if !l.part && pages.iter().any(|p| p.1 + 1 >= l.starts.len() as i64) { -1 } else { l.pages.len() as i64 }); }
+    }
     w_graph(j, &g);
     true
 }
@@ -704,7 +789,7 @@ pub(crate) fn page_setup(b: &[u8], j: &mut J, hdr: Option<&[u8]>) -> bool {
         Some((f, i))
     };
     let mut paper = [21000u32, 29700];
-    let mut margins = [3000u32, 3000, 3000, 2500];   // 【変更 0.12141】右の余白が省かれた文書は 25 mm (30 mm としていた。PDF の折り返した行の右端が、省かれた文書のどれでも用紙の右から 25 mm だった)
+    let mut margins = [3200u32, 3000, 3000, 2500];   // 【変更 0.14712】上の余白が省かれた文書は 32 mm (30 mm としていた。PDF の字の位置と、(297 − 32 − 下) ÷ 行数 = /PageMark の行送り の両方が合う)   // 【変更 0.12141】右の余白が省かれた文書は 25 mm (30 mm としていた。PDF の折り返した行の右端が、省かれた文書のどれでも用紙の右から 25 mm だった)
     let (mut half_chars, mut lines, mut font, mut vertical) = (80u32, 40u32, 370u32, false);
     let (mut default_font, mut col_gap, mut col_gap3, mut page_start, mut columns): (Option<u32>, Option<u32>, Option<u32>, Option<i32>, Option<u32>) = (None, None, None, None, None);
     let (mut pitch, mut by_count): (Option<i32>, bool) = (None, false);   // 標準の字間 (1/1024 字) と、字送りを 1 行の字数から決める印
@@ -1186,7 +1271,7 @@ fn layout_styles(b: &[u8], j: &mut J) {
     j.s("]");
 }
 
-/// 【jtdx_json】kind: 1 parseBlocks (a = DocumentText、b = LineMark)、2 pageSetup、3 headerTexts、4 frames、5 footnotes、6 background、
+/// 【jtdx_json】kind: 1 parseBlocks (a = DocumentText、b = LineMark、c = PageMark)、2 pageSetup、3 headerTexts、4 frames、5 footnotes、6 background、
 /// 7 textBoxes (a = LayoutBoxText、b = LayoutBox、c = Frame)、8 fonts、9 layout_styles (a = TextLayoutStyle)。結果は JSON (UTF-8)。返り値 0 = null (読めない)、1 = できた
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn jtdx_json(kind: u32, a: *const u8, al: usize, b: *const u8, bl: usize, c: *const u8, cl: usize) -> u32 { unsafe {
@@ -1195,7 +1280,7 @@ pub unsafe extern "C" fn jtdx_json(kind: u32, a: *const u8, al: usize, b: *const
     crate::reserve_heap((al + bl + cl).saturating_mul(12) + (1 << 16));
     let mut j = J(Vec::with_capacity((al + bl + cl).saturating_mul(4) + 256));
     let ok = match kind {
-        1 => parse_blocks(a, b, &mut j),
+        1 => parse_blocks(a, b, c, &mut j),
         2 => page_setup(a, &mut j, None),
         3 => { header_texts(a, &mut j); true }
         4 => { let f = frames_of(a); j.s("["); for (k, x) in f.iter().enumerate() { if k > 0 { j.s(","); } w_frame(&mut j, x); } j.s("]"); true }
