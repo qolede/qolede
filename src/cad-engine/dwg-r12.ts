@@ -96,7 +96,9 @@ export class DwgR12Reader {
         return { codes: this.fromKernel(v, text) };
       } finally { k.f64_free(); }
     });
-    if ('err' in r) throw new RangeError(r.err);
+    // 【変更 0.16352】部品の知らせはどれも中身の誤り (頭が短い・節の位置・記録の終わり越え・知らない図形の種類) なので、種類を format にする。
+    //   0.16351 までは種類の無い RangeError で、壊れた古い DWG に「ビューワの不具合かもしれません」と出た。クラスと文は前のまま
+    if ('err' in r) throw Object.assign(new RangeError(r.err), { kind: 'format' });
     return r.codes;
   }
 
