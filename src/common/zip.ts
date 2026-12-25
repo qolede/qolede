@@ -43,6 +43,8 @@ export type ZipEntryList = ZipEntry[] & { omitted?: number; broken?: number; cut
 export interface ZipWindow { start: number; buf: ArrayBuffer | null }
 // 【追加 0.650】CRC-32。全体を取り出したときに中身が壊れていないかを確かめる (X01)。【変更 0.1514】計算は common/crc32
 
+/** 【追加 0.15152】Deflate・Deflate64 のほかに読める方式の番号と名前 (APPNOTE 4.4.5) */
+export const ZIP_OTHER_METHODS: Readonly<Record<number, string>> = { 12: 'BZip2', 14: 'LZMA', 20: 'Zstandard', 93: 'Zstandard', 95: 'XZ', 98: 'PPMd' };
 export class ZipReader {   // ZIP の読み手
   // -------------------------------------------------------------------------------------------------
   // 中央ディレクトリを読んで、書庫に入っているファイルの一覧を返す。
@@ -191,6 +193,8 @@ export class ZipReader {   // ZIP の読み手
   // 【追加 0.439】maxBytes (バイト数) を渡すと、展開した中身がそれを超えたとき、黙って切らずに例外 (tooLarge) にする。
   // 書庫に書かれた大きさは 0 (不明) と偽れるので、呼び出し側の上限を大きさの記録だけで見ると素通りした
   // (Office の部品の上限 256 MB を、大きさ 0 の部品が通り、512 MB まで展開した)。
+  /** 【追加 0.15152】Deflate 以外の方式の展開の口。st: 0 = できた、1 = 壊れている、2 = cap に届いた (先頭の cap バイト)、3 = メモリーが足りない */
+  static otherDecoder: ((method: number, raw: Uint8Array, size: number, cap: number) => Promise<{ st: number; out: Uint8Array }>) | null = null;
   static async extract(buffer: ArrayBuffer, entry: ZipEntry, want = 0, maxBytes = 0): Promise<Uint8Array> {
     if (entry.encrypted && !entry.password) throw new UserError('暗号化された ZIP 書庫は開けません。');
     const dv = new DataView(buffer);
@@ -255,9 +259,28 @@ export class ZipReader {   // ZIP の読み手
       ZipReader._checkCrc(res9, entry);
       return res9;
     }
+    // 【追加 0.15152】BZip2・LZMA・Zstandard・XZ・PPMd は、7z の部品の展開器を使う (common/sevenz が otherDecoder に入れる。
+    // その部品を持たない Worker (CAD・TIFF) では今までどおり断る)
+    if (Object.hasOwn(ZIP_OTHER_METHODS, method) && ZipReader.otherDecoder) {
+      let limitN = Math.min(entry.uSize > 0 ? entry.uSize : ZIP_UNKNOWN_SIZE_BYTES, ZIP_EXPAND_BYTES);
+      if (maxBytes > 0) limitN = Math.min(limitN, maxBytes + 1);
+      const wholeN = !(want > 0);
+      const { st, out } = await ZipReader.otherDecoder(method, raw, entry.uSize, wholeN ? limitN + 1 : Math.min(want, limitN));
+      if (st === 3) throw new UserError('ZIP 書庫の中身を展開できませんでした。メモリーが足りないかもしれません (' + entry.name + ')。');
+      if (st === 1) throw new FormatError('ZIP 書庫の中身が壊れているか、途中で切れていて展開できません (' + entry.name + ')。');
+      if (!wholeN) return out;
+      if (maxBytes > 0 && out.length > maxBytes) throw ZipReader._tooLarge(entry);
+      if (out.length > limitN) {
+        if (entry.uSize > 0 && entry.uSize <= ZIP_EXPAND_BYTES) throw new FormatError('ZIP 書庫の中身の大きさが記録と合いません (' + entry.name + ')。');
+        throw ZipReader._tooLarge(entry);
+      }
+      if (entry.uSize > 0 && out.length !== entry.uSize) throw new FormatError('ZIP 書庫の中身の大きさが記録と合いません (' + entry.name + ')。');
+      ZipReader._checkCrc(out, entry);
+      return out;
+    }
     if (method !== 8) {
-      throw new UserError('未対応の ZIP 圧縮方式です (method=' + method + ')。' +
-        '対応しているのは 無圧縮・Deflate・Deflate64 です。');   // 【変更 0.1118】Deflate64
+      throw new UserError('未対応の ZIP 圧縮方式です (method=' + method + (Object.hasOwn(ZIP_OTHER_METHODS, method) ? ' ' + ZIP_OTHER_METHODS[method] : '') + ')。' +
+        '対応しているのは 無圧縮・Deflate・Deflate64・BZip2・LZMA・Zstandard・XZ・PPMd です (図面・画像の中の ZIP は 無圧縮・Deflate・Deflate64 だけです)。');   // 【変更 0.15152】
     }
     // 【追加 0.9401】Deflate は rust/kernels の zip_inflate だけで展開する (0.9400 までの DecompressionStream の道は消した。凍結は tests/unit/ref/zip-inflate-ts.ts)
     return ZipReader._inflateKernels(raw, entry, want, maxBytes);

@@ -107,7 +107,9 @@ if (NAME === 'sevenz') {
      ・zesven ${zv.version} (MIT OR Apache-2.0。Andrey Akinshin、https://github.com/AndreyAkinshin/zesven) と、その中の LZMA・LZMA2 (lzma-rust2、Apache-2.0)・
        PPMd (ppmd-rust、MIT-0)・BZip2 (libbz2-rs-sys、bzip2-1.0.6)・Deflate (flate2 + zlib-rs、MIT・Zlib) を、rust/sevenz の接続部と一緒に Rust で
        WebAssembly にしたもの (sevenz.wasm、${Number(bytes).toLocaleString()} バイト、SHA-256 ${sha}。使う crate の版は rust/Cargo.lock)。
-       並列 (rayon)・AES (暗号化)・wasm-bindgen の部分は使っていない。二つ以上から選べる許諾は、GPL-3.0 と両立する MIT などを選んだ。
+       並列 (rayon)・AES (暗号化)・wasm-bindgen の部分は使っていない。
+     ・【追加 0.15152】ZIP の BZip2・LZMA・XZ・PPMd・Zstandard の項目も、この部品で展開する (rust/sevenz/src/zipm.rs。src/common/sevenz.ts)。
+       Zstandard は ruzstd (MIT、https://github.com/KillingSpark/zstd-rs)、ほかは 7z と同じ展開器。二つ以上から選べる許諾は、GPL-3.0 と両立する MIT などを選んだ。
 
      使用許諾の全文 (同じ文のものはまとめた):
 
