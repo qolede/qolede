@@ -51,7 +51,7 @@ const familyOf = (name: string) => fontStack([name], /明朝|Times/.test(name));
 const underline = (kind: number) => 'text-decoration:underline' + (kind === 7 ? ' double' : kind === 8 ? ' dotted' : kind === 2 || kind === 3 ? ' 12px' : '');
 /** 【追加 0.12171】縦組みの下線 (傍線)。字を 1 つずつ置いた text では、ブラウザーが text-decoration を初めの字にしか引かないので、自分で引く。x は線の位置、y0〜y1 は字の始まりと終わり */
 function sideLine(x: number, y0: number, y1: number, kind: number, color: string): SVGElement {
-  const at = (dx: number) => 'M' + (x + dx).toFixed(1) + ' ' + y0.toFixed(1) + 'V' + y1.toFixed(1);
+  const at = (dx: number) => 'M' + (x + dx).toFixed(1) + ' ' + y0.toFixed(1) + 'V' + y1.toFixed(1);   // 線の位置から dx ずらした縦線 1 本の道
   return svgEl('path', { d: kind === 7 ? at(0) + at(12) : at(0), fill: 'none', stroke: color, 'stroke-width': kind === 2 || kind === 3 ? 12 : 5, 'stroke-dasharray': kind === 8 ? '5 8' : null });
 }
 /** 文字の枠を SVG の text にする (試験も使う) */

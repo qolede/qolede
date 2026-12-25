@@ -1,5 +1,5 @@
 // 【追加 0.11401】R2013 以降の DWG の区画 AcDb:AcDsPrototype_1b (データの保管庫) から、立体の形 (ACIS の SAB) を図形のハンドルごとに取り出す読み。
-//   0.11851 までの src/cad-engine/dwg-acds.ts の readAcDsSolids を写した (写しは tests/unit/ref/dwg-acds-ts.ts)。並びの説明は dwg-acds.ts。
+//   0.11393 までの src/cad-engine/dwg-acds.ts の readAcDsSolids を写した (写しは tests/unit/ref/dwg-acds-ts.ts)。並びの説明は dwg-acds.ts。
 //   並びは acad-ts 3.10 (MIT) の DwgPrototype1bReader と、LibreDWG 0.15 (GPL-3.0) の acds の説明で確かめた。コードは写していない。
 
 const HEAD: f64 = 48.0;

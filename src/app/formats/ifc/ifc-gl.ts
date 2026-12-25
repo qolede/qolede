@@ -203,7 +203,7 @@ export class IfcGl extends Gl3d {
   glassOrder: GlassPiece[] = [];
   glassEye = '';
   selTex: WebGLTexture | null = null;
-  /** 物ごとの印 (通し番号の順)。ビット 1 = 選んだ、2 = 隠した (【変更 0.10811】0.11100 までは選んだ物だけ 255) */
+  /** 物ごとの印 (通し番号の順)。ビット 1 = 選んだ、2 = 隠した (【変更 0.10811】0.10802 までは選んだ物だけ 255) */
   selData = new Uint8Array(SEL_W);
   /** 【追加 0.10811】物の数 (通し番号の上限 + 1)。「選んだ物だけ」で残りを隠すのに使う */
   nOrd = 0;

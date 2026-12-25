@@ -527,7 +527,7 @@ const TouchUi_ = {
     //   (信憑性確認の一覧を開いて調べている間、写真 1 万枚で止まりの合計 5.5 秒・2 万枚で 88 秒。速さのレビュー 4 巡目 セット 9)。
     //   ここで見るのは「…」に入れる状態表示の入口の有無だけなので、少し遅れても困らない
     let slow = 0;
-    const scheduleSlow = () => { if (!slow) slow = window.setTimeout(() => { slow = 0; schedule(); }, TOOLBAR_STATUS_FIT_MS); };
+    const scheduleSlow = () => { if (!slow) slow = window.setTimeout(() => { slow = 0; schedule(); }, TOOLBAR_STATUS_FIT_MS); };   // 間を置いて 1 度だけ合わせ直す (待つ間の変化はまとめる)
     if (sb) { const w = new MutationObserver(scheduleSlow); w.observe(sb, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] }); watchers.push(w); }
     window.addEventListener('resize', schedule);
     pageEl('search-reset').addEventListener('click', () => {

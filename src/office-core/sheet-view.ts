@@ -79,7 +79,6 @@ function textWidthPx(txt: string, font: string): number | null {
 /** 【追加 0.3483】ブックの中へのリンクを押したときに出す出来事の名前 (detail はリンクの場所 "シート!A1")。office-view が受けてシートを切り替える */
 export const SHEET_LINK_EVENT = 'oc-sheet-link';
 
-/** 【追加 0.874】昇順の並び a の中で、v 以上の最初の要素の添字 (無ければ a.length) */
 /** 行 r を含む範囲 (並びで最初のもの) を返す。範囲が重ならないときは二分探索する (範囲も行も多いと、行ごとに頭から探すと遅い) */
 export function rowRunFinder<T extends { r1: number; r2: number }>(runs: T[]): (r: number) => T | undefined {
   const sorted = [...runs].sort((a, b) => a.r1 - b.r1);
@@ -91,6 +90,7 @@ export function rowRunFinder<T extends { r1: number; r2: number }>(runs: T[]): (
     return u && r <= u.r2 ? u : undefined;
   };
 }
+/** 【追加 0.874】昇順の並び a の中で、v 以上の最初の要素の添字 (無ければ a.length) */
 function lowerIdx(a: number[], v: number): number {
   let lo = 0, hi = a.length;
   while (lo < hi) { const mid = (lo + hi) >> 1; if (a[mid] < v) lo = mid + 1; else hi = mid; }

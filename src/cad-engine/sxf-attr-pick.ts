@@ -21,7 +21,7 @@ export interface SxfAttrGroup {   // 属性の付いた図形のグループ 1 �
 
 // 【追加 0.11972】グループの図形を部品に渡す並び (rust/kernels の view_calc.rs の Ent。番号はグループの番号)。グループの一覧ごとに 1 度だけ作る
 const flats = new WeakMap<SxfAttrGroup[], { buf: FlatBuf; boxes: number[] }>();
-function flatOf(groups: SxfAttrGroup[]) {
+function flatOf(groups: SxfAttrGroup[]) {   // グループの図形の並びと枠 (作ってあれば前のもの)
   let f = flats.get(groups);
   if (f) return f;
   const buf = new FlatBuf(), boxes: number[] = [];

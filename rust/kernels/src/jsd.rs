@@ -119,7 +119,7 @@ impl Pool {
 }
 
 /// 罫線を 1 本、セルの辺に付ける。横線 (up) は「行の上の境目・始めの列・終わりの列」、縦線は「列の左の境目・始めの行・終わりの行」。
-/// 境目の手前のセルの下 (右) の辺に付ける (手前が無い 0 番だけは、後ろのセルの上 (左))。残りの数 left を超えたら false
+/// 境目の手前のセルの下 (右) の辺に付ける (手前が無い 0 番だけは、後ろのセルの上 (左))。セルの残りの数 left か、広げる回数の残り room が尽きたら false
 fn rule<'a>(d: &[u8], up: bool, cells: &mut HashMap<(usize, usize), Cell<'a>>, left: &mut usize, room: &mut usize) -> bool {
     let (at, a, z) = (u16_at(d, 0), u16_at(d, 2), u16_at(d, 4));
     let (pos, side) = match (at, up) { (0, true) => (0, 2), (0, false) => (0, 0), (_, true) => (at - 1, 3), (_, false) => (at - 1, 1) };

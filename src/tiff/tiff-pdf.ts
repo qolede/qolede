@@ -117,7 +117,7 @@ export function wrapTiffPage(buffer: ArrayBuffer, pageIndex: number, opts?: Tiff
   const u8 = new Uint8Array(buffer);
   // 【変更 0.12183】ファイルを部品に写すのは 1 回だけ (0.12182 まではページの一覧と包む所で 1 回ずつ)
   let read = false;   // ページの一覧を読めたか (読めないものは、理由によらず包まない)
-  const wrap = () => withKernels((k, put) => {
+  const wrap = () => withKernels((k, put) => {   // ファイルを部品に置き、ページを選んで包む (数を返したら、受け皿を作れない長さ)
     const f = put(u8);
     const pages = listPages(buffer, { k, d: f });
     read = true;

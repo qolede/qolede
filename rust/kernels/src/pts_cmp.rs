@@ -1,5 +1,5 @@
 // 【追加 0.11251】点群と面の比べの前処理 (src/app/formats/points/point-compare.ts の TinIndex の升分け・surfaceMesh・diffStats・cellOrder)。
-// 0.12301 までの TypeScript は tests/unit/ref/point-compare-11251-ts.ts に凍結し、wasm-kernels-11251 が同じ結果かを比べる。
+// 0.11242 までの TypeScript は tests/unit/ref/point-compare-11251-ts.ts に凍結し、wasm-kernels-11251 が同じ結果かを比べる。
 // 数の扱いは JS と同じにする: 範囲外の添字は NaN (undefined → NaN)、Math.min・Math.max は NaN を通す、floor の後の clamp は NaN のまま
 // (NaN の升は何も数えない)、f32 の並びは f64 に広げて計算する。計算の順 (足す順・升の順) も TypeScript と同じ。
 use crate::{bytes, set_result, OUT_F64};

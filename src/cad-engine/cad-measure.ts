@@ -114,7 +114,7 @@ function textRec(e: CadText | CadMtext): { a: number[]; plain: string } {
   if (!isM && e.pos) { const p = t.effectivePosition(); a[16] = p.x; a[17] = p.y; }
   return { a, plain: isM ? m.plainText() : String(e.txt || '') };
 }
-const noNul = (t: string) => t.includes('\0') ? t.replaceAll('\0', ' ') : t;
+const noNul = (t: string) => t.includes('\0') ? t.replaceAll('\0', ' ') : t;   // \0 を空白にする (\0 でつないで部品に渡すため)
 /** 文字を集める (MTEXT の書式は外す)。【変更 0.11257】枠と文字の整形は rust/kernels/src/cad_measure.rs の cad_texts */
 export function collectTexts(groups: { ents: Iterable<CadEntity>; hidden?: (e: CadEntity) => boolean }[], max: number): CadTextHit[] {
   const ents: (CadText | CadMtext)[] = [], nums: number[] = [], strs: string[] = [];

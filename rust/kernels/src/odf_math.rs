@@ -1,5 +1,5 @@
 // 【追加 0.11212】OpenDocument の数式 (MathML) を、許した要素と属性だけで作り直す (src/office-core/odf-math.ts の cleanMath から移した。
-// 0.11133 までの TypeScript は tests/unit/ref/odf-math-ts.ts)。入力は math 要素の elTree の字 (dml_sp.rs の tree_doc)、出力は MNode の JSON か null
+// 0.11211 までの TypeScript は tests/unit/ref/odf-math-ts.ts)。入力は math 要素の elTree の字 (dml_sp.rs の tree_doc)、出力は MNode の JSON か null
 use crate::dml_sp::tree_doc;
 use crate::omml::{cp_at, js_space, mo, n, node, write, Node, K};
 use crate::ooxml::slice;
