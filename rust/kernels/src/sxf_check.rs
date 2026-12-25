@@ -164,6 +164,9 @@ pub unsafe extern "C" fn sxf_dim_note(p: *const u16, pn: usize, d: *const f64, n
 
 /// 1 か所の $$ATRU$$番号$$名前$$色$$R_G_B を読む (名前と 3 つの色)
 fn atru(s: &[u16]) -> Option<(&[u16], [f64; 3])> {
+    // 【追加 0.12242】$$ATRU$$ で始まらない切れ端は読まない。呼ぶ側は \0 でつないで渡すので、ファイルの中に \0 があると 8 字に満たない
+    //   切れ端ができ、下の &s[8..] で部品が止まった (壊れた P21・SFC が「ビューワの不具合かもしれません」になった)
+    if !starts16(s, 0, b"$$ATRU$$") { return None; }
     let mut i = 8;   // $$ATRU$$ の後
     let digits = |i: &mut usize, max: usize| { let a = *i; while *i < s.len() && *i - a < max && (48..=57).contains(&s[*i]) { *i += 1; } &s[a..*i] };
     let field = |i: &mut usize, min: usize, max: usize| { let a = *i; while *i < s.len() && !matches!(s[*i], 36 | 39 | 10) { *i += 1; } let q = &s[a..*i]; if q.len() >= min && q.len() <= max && starts16(s, *i, b"$$") { *i += 2; Some(q) } else { None } };
