@@ -682,11 +682,11 @@
       .jtd-page .jtd-imgrow { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; margin: 4pt 0; line-height: 0; }   /* 【追加 0.254】本文の位置の画像 */
       .jtd-page .jtd-img { display: inline-block; max-width: 100%; border: 0.75px solid #ccc; box-sizing: border-box; }
       /* 【追加 0.260】一太郎文書の書式付きの表示 (行送りは用紙の行数から。表は列の位置どおり、画像・図形は Frame の座標の位置に重ねる) */
-      .jtd-page.jtd-fmt { letter-spacing: var(--jtd-ls, 0); }
-      .jtd-page.jtd-fmt .ofd-p :where(span, ruby) { letter-spacing: var(--jtd-ls, 0); }   /* 【追加 0.282】字間は、その文字の大きさに比例させる (大きさを変えた文字も一太郎と同じ割合で詰める) */
-      .jtd-page.jtd-fmt .jtd-h { letter-spacing: calc(var(--jtd-ls, 0em) / 2); }
+      .jtd-page.jtd-fmt, .jtd-page.jtd-fmt .ofd-p { letter-spacing: calc(var(--jtd-ls, 0em) + var(--jtd-ax, 0em)); }   /* 【変更 0.12111】--jtd-ax・--jtd-ah: 字の幅の丸めを戻す分 (全角・半角。jtd-advance.ts) */
+      .jtd-page.jtd-fmt .ofd-p :where(span, ruby) { letter-spacing: calc(var(--jtd-ls, 0em) + var(--jtd-ax, 0em)); }   /* 【追加 0.282】字間は、その文字の大きさに比例させる (大きさを変えた文字も一太郎と同じ割合で詰める) */
+      .jtd-page.jtd-fmt .jtd-h { letter-spacing: calc(var(--jtd-ls, 0em) / 2 + var(--jtd-ah, 0em)); }
       .jtd-page.jtd-fmt { text-spacing-trim: space-all; }   /* 【追加 0.1203】Chrome の約物の詰めは書体しだいなので切り、詰めは .jtd-yk で自前で */
-      .jtd-page.jtd-fmt .ofd-p .jtd-yk { letter-spacing: calc(var(--jtd-ls, 0em) - 0.5em); }   /* 【追加 0.1203】約物の連続の前の字を半角の幅に */
+      .jtd-page.jtd-fmt .ofd-p .jtd-yk { letter-spacing: calc(var(--jtd-ls, 0em) + var(--jtd-ax, 0em) - 0.5em); }   /* 【追加 0.1203】約物の連続の前の字を半角の幅に */
       .jtd-page.jtd-fmt .ofd-p { line-height: var(--jtd-lh, 1.8); overflow-wrap: anywhere; tab-size: var(--jtd-tab, 4); white-space: break-spaces; }   /* 【変更 0.262】タブの間隔 (0.282 行末からはみ出した空白は次の行へ送る。一太郎と同じ) */
       .jtd-page.jtd-fmt .jtd-sp { display: inline-block; white-space: pre; overflow: clip; letter-spacing: 0; line-height: 0; inline-size: calc(0.5em + var(--jtd-ls, 0em) / 2); }   /* 【追加 0.282】半角の空白の並び (幅は一太郎の半角の字送り) */
       .jtd-page.jtd-fmt .ofd-p span { line-height: min(var(--jtd-plh, var(--jtd-lh, 1.8em)), 1em); }   /* 【追加 0.393】書体を変えた文字の行の高さを文字の大きさまでにする。段落と違う書体の文字は、高さは同じでも基準線の位置が違うので、行の高さ (1 行の送り) のままだと行が少し (16 px の字で 0.7 px) 高くなり、40 行で用紙からあふれた (他県調査の復命書が 2 枚 → 3 枚)。一太郎の行は書体を混ぜても 1 行の送りのまま */
@@ -725,7 +725,7 @@
       .jtd-page .jtd-frame.jtd-fvec { z-index: 2; }
       .jtd-page .jtd-tbox { position: absolute; z-index: 1; box-sizing: border-box; overflow: hidden; margin: 0; }   /* 【追加 0.1020】文字枠 */
       .jtd-page .jtd-tbox .ofd-p { margin: 0; }
-      .jtd-page.jtd-fmt .jtd-tbox { letter-spacing: var(--jtd-ls, 0); }   /* 【追加 0.1023】枠の字間は枠の字送りから (用紙の字間を受け継ぐと、ちょうどの幅の名札「ＶＴ」が 2 行に折れた) */
+      .jtd-page.jtd-fmt .jtd-tbox { letter-spacing: calc(var(--jtd-ls, 0em) + var(--jtd-ax, 0em)); }   /* 【追加 0.1023】枠の字間は枠の字送りから (用紙の字間を受け継ぐと、ちょうどの幅の名札「ＶＴ」が 2 行に折れた) */
       .jtd-page .jtd-tbox.jtd-tbox-v { writing-mode: vertical-rl; }
       .jtd-page .jtd-fit { display: inline-block; white-space: nowrap; text-align: justify; text-align-last: justify; letter-spacing: 0; text-indent: 0; max-width: 100%; box-sizing: border-box; }   /* 【追加 0.1021】均等割付の幅 */
       .jtd-page .jtd-tcy { text-combine-upright: all; letter-spacing: 0; }   /* 【追加 0.3141】縦中横 (横書きでは効かない) */

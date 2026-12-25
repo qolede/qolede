@@ -34,11 +34,13 @@ export interface JtdxRuleKind { up: number; down: number; mid: number; below: nu
 /** 罫線の行が引く線 (格子の単位)。【追加 0.11961】join: 縦線を次の行まで 1 px 長く引く (古い一太郎の、1 行ずつの罫線の字。行の高さの端数で切れて見えるのを防ぐ) */
 export interface JtdxRowLines { verticals: [number, boolean, boolean, number, number, (string | null)?, (string | null)?][]; below: [number, number, number, (string | null)?][]; middle: [number, number, number, (string | null)?][]; join?: boolean; }   // 【変更 0.1021】終わりに色
 export interface JtdxCell { left: number; right: number; paragraphs: JtdxPara[]; shade?: string | null; align?: string | null; up?: boolean; rows?: number; }   // 【変更 0.1026】up: 上の行のセルの続き (縦の結合)、rows: 結合した物理行の数 (先頭のセルだけ、2 以上)   // 【変更 0.1021】shade: 網掛けの色、align: セルの文字揃え (段落の揃えより先)
-export interface JtdxRow { cells: JtdxCell[]; x0: number; rules: JtdxRule[]; width?: number; feed: JtdxFeed | null; ruled: boolean; lines: JtdxRowLines | null; }   // 表の行 1 つ
+export interface JtdxRow { cells: JtdxCell[]; x0: number; rules: JtdxRule[]; width?: number; feed: JtdxFeed | null; ruled: boolean; lines: JtdxRowLines | null; pst?: number; tight?: boolean; }   // 表の行 1 つ   // 【追加 0.12111】pst: 段落スタイルの番号、tight: 行送りを段落スタイルから取った
 /** 本文の並びの 1 つ。type が 'paragraph' なら段落 (runs など)、'table' なら表 (width・rows)。【変更 0.383】2 通りの型に分けた */
 // 【変更 0.393】pageBreaks: 前にある改ページ (000C) の数 (続けて 2 つ以上あるときだけ)。段組の文書では 1 つで 1 段送る
 interface JtdxBlockBase { align?: string; indent?: JtdxIndent | null; feed?: JtdxFeed | null; pageBreakBefore?: boolean; pageBreaks?: number; boxed?: boolean; rule?: JtdxRow | null; }
-export interface JtdxPara extends JtdxBlockBase { type: 'paragraph'; runs: JtdxRun[]; free?: boolean; }   // 【変更 0.393】free: LineMark の行が届かない段落 (Qolédé が折り返す)
+export interface JtdxPara extends JtdxBlockBase { type: 'paragraph'; runs: JtdxRun[]; free?: boolean; pst?: number; look?: JtdxStyle; }   // 【変更 0.393】free: LineMark の行が届かない段落 (Qolédé が折り返す)
+/** 【追加 0.12111】段落スタイル 1 つ (/TextLayoutStyle)。pitch: 字の幅に対する字間の割合 (0.15 = 15%) */
+export interface JtdxStyle { n: number; sizePt?: number; font?: number; pitch?: number; align?: string; feed?: JtdxFeed; }
 export interface JtdxTable extends JtdxBlockBase { type: 'table'; width: number; rows: JtdxRow[]; }   // 表 1 つ
 export type JtdxBlock = JtdxPara | JtdxTable;   // 本文の並びの 1 つ (段落か表)
 /** buildBlocks の結果 (tabMm: タブの間隔 mm) */
@@ -49,6 +51,7 @@ export interface JtdxPageSetup {
   colGapRawMm?: number;   // 【追加 0.1201】1002 の 3 つ目のマスクのビット 6 の段の間 (mm。無ければ 0)。縦書きの段組で使う
   // 【変更 0.1019】0.267〜0.1018 の pageNumber (下の中央のページ番号だけ) を、柱 (ヘッダー・フッター) の一覧 headers と開始ページ番号 pageStart に替えた
   headers: JtdxHeader[]; pageStart: number;
+  charPitch?: number;   // 【追加 0.12111】標準の字間 (字の幅に対する割合)。字送りを 1 行の字数から決める文書には無い
   defaultFont?: number;   // 【追加 0.7372】文書の既定の書体 (1006 のビット 1 の書体の番号。/Font の番号)。書体を指していない字はこの書体で書く
 }
 /** 【追加 0.1019】柱 (ヘッダー・フッター) 1 つ。place: 場所 1〜9 (2・3 は上、ほかは下。2 と 3・6 と 7 がそろうと奇数ページと偶数ページ)、
@@ -119,6 +122,10 @@ function textBoxes(text: Uint8Array | null | undefined, style: Uint8Array | null
 function fonts(b: Uint8Array | null | undefined): Map<number, string> {
   return new Map((jtdxJson(8, b) as [number, string][] | null) ?? []);
 }
+/** 【追加 0.12111】/TextLayoutStyle → 段落スタイルの表 (番号 → スタイル) */
+function styles(b: Uint8Array | null | undefined): Map<number, JtdxStyle> {
+  return new Map(((jtdxJson(9, b) as JtdxStyle[] | null) ?? []).map(s => [s.n, s]));
+}
 // 【変更 0.1734】即時関数 (export const JtdX = (() => { … return { … }; })()) をやめ、中の関数をモジュールの直下に置いた
 // 【変更 0.9861】mergeCells (セルの縦の結合) は jtdx.rs の中だけで使うので外した (試験は tests/unit/ref/jtdx-ts.ts の mergeCells で確かめる)
 /** 【追加 0.10731】readJtd の書式付きの本文 (jtd_read.rs が 1 つの JSON にしたもの) の組み立てを物にする。bg: /HtmlAdditionalData (背景の絵を写す元)。
@@ -133,4 +140,4 @@ function formattedOf(f: Record<string, unknown> & { blocks: Graph }, bg: Uint8Ar
   if (x.footnotes) x.footnotes = x.footnotes.map(([marker, g]: [string, Graph]) => ({ marker, blocks: blocksOf(g) }));
   return x;
 }
-export const JtdX = { normalize, parseBlocks, pageSetup, fonts, headerTexts, frames, textBoxes, background, footnotes, formattedOf };   // 【変更 0.10731】formattedOf   // 【変更 0.1024】background (0.1025 footnotes、0.1026 mergeCells)   // 【変更 0.267】pageNumberFormat (0.1019 headerTexts に替えた)
+export const JtdX = { normalize, parseBlocks, pageSetup, fonts, styles, headerTexts, frames, textBoxes, background, footnotes, formattedOf };   // 【変更 0.10731】formattedOf   // 【変更 0.1024】background (0.1025 footnotes、0.1026 mergeCells)   // 【変更 0.267】pageNumberFormat (0.1019 headerTexts に替えた)

@@ -1,5 +1,6 @@
 import { OfficeError } from './prelude';
 import { JtdX } from './jtdx';
+import type { JtdxBlock, JtdxPara, JtdxStyle } from './jtdx';
 import type { Cfb } from './cfb';
 import type { JtdVector } from './jtd';
 import { jtdRead, jtdSheets } from './jtd-kernels';   // 【追加 0.10652】(0.10731 jtdRead)
@@ -19,6 +20,28 @@ export interface JtdSheet { name: string; dir?: string; bytes: Uint8Array | null
 // 注意書き・数えは rust/kernels (jtd_read.rs。jtd-kernels.ts の jtdRead) に移した (作者の方針 2026-12-18「WebAssembly で処理できない処理を除き、
 // なるべく Rust/WebAssembly で。直すときに両方を触らずに済むように」)。それぞれの説明も jtd_read.rs に移した。結果は 0.10652 までと同じ。
 // 0.10652 までの TypeScript は tests/unit/ref/jtd-read-ts.ts に凍結してある。ここは流れを渡し、返った値で物を作るだけ
+// 【追加 0.12111】段落スタイル (/TextLayoutStyle) を、番号 (pst) の付いた段落と表の行に当てる。字の大きさ・書体・行送りは、文書が自分で決めていないときだけ使う。
+//   0.11901〜0.12101 は、番号 1・2 の段落の字を 7 pt と決め打ちし、スタイル 1 か 2 の行送りを文書全体で 1 つだけ使っていた
+export function applyStyles(blocks: JtdxBlock[], styles: Map<number, JtdxStyle>) {
+  if (!styles.size) return;
+  const para = (p: JtdxPara) => {
+    const s = p.pst === undefined ? undefined : styles.get(p.pst);
+    if (!s) return;
+    p.look = s;
+    for (const r of p.runs) {
+      if (s.sizePt !== undefined && r.style.sizePt === undefined) r.style.sizePt = s.sizePt;
+      if (s.font !== undefined && r.style.font === undefined) r.style.font = s.font;
+    }
+  };
+  for (const b of blocks) {
+    if (b.type === 'paragraph') { para(b); if (!b.feed && b.look?.feed) b.feed = b.look.feed; continue; }
+    for (const row of b.rows) {
+      const s = row.pst === undefined ? undefined : styles.get(row.pst);
+      if (s?.feed && !row.feed) { row.feed = s.feed; row.tight = true; }
+      for (const c of row.cells) c.paragraphs.forEach(para);
+    }
+  }
+}
 // 【追加 0.12061】図・枠の目印 (本文の at バイト目から) のすぐ後ろが、改行などでなく次の行の書式の記録 (001C 0010) かセルの記録 (001C 0030) か。形が合わなければ null。
 //   目印は、記録 (001C 0000、長さ、…、001F) と物の印 (001C 0001 0007 …、001D、…、001E、…、001F) が続いた 27 単位。
 //   一太郎の行の記録 (/LineMark) では、すぐ後ろが改行 (000A) の目印は 1 行を取り、記録が続く目印は次の行と同じ 1 行に入っている
@@ -40,24 +63,7 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
   if ('error' in r) throw new OfficeError(r.error);
   const { tokens, blocks, boxes } = r;
   const formatted: any = r.formatted ? JtdX.formattedOf(r.formatted as never, link?.bg) : null;   // 【追加 0.260】書式付きの本文 { blocks, page, … } (読めないときは null)
-  // 【試作】段落スタイル (/TextLayoutStyle) の行送り (mm)。番号 ('1' = 0x31…) → mm。字の大きさが 7 pt の段落の行の高さに使う
-  if (formatted && formatted.page && layoutStyle) {
-    const s = layoutStyle, feeds: Record<number, number> = {};
-    for (let i = 0; i + 40 < s.length; i++) {
-      if (!(s[i] === 0x55 && s[i + 1] === 0x55 && s[i + 2] === 0 && s[i + 3] === 0x61)) continue;
-      const id = s[i + 18] * 256 + s[i + 19] - 0x30;
-      for (let j = i + 22; j + 12 < s.length && !(s[j] === 0x55 && s[j + 1] === 0x55); j++) {
-        if (s[j] === 0x50 && s[j + 1] === 6 && s[j + 2] === 0 && s[j + 3] === 0x0a && s[j + 7] === 8) { feeds[id] = (s[j + 8] * 256 + s[j + 9]) / 100; break; }
-      }
-    }
-    formatted.page.styleFeedMm = feeds;
-  }
-  // 【試作】段落書式の先頭の記録 (1・2) の段落の字は、Rust が 7.001 pt の目印で返す。段落スタイルの記録が読めたときだけ 7 pt にし、読めないときは目印を消す
-  if (formatted) {
-    const sf = formatted.page && formatted.page.styleFeedMm, has = !!sf && (sf[1] > 0 || sf[2] > 0);
-    const fix = (ps: any[]) => { for (const p of ps) for (const r of (p.runs || [])) if (r.style && r.style.sizePt === 7.001) { if (has) r.style.sizePt = 7; else delete r.style.sizePt; } };   // 段落の字の目印 (7.001 pt) を 7 pt にするか、消す
-    for (const b of formatted.blocks || []) { if (b.type === 'table') { for (const row of b.rows) for (const c of row.cells) fix(c.paragraphs); } else fix([b]); }
-  }
+  if (formatted && layoutStyle) applyStyles(formatted.blocks || [], JtdX.styles(layoutStyle));
   const images: any[] = [], vectors: any[] = [];
   const snapTexts: { n: number; texts: any[] }[] = [];   // 【追加 0.268】図 (JSSnapShot32) の中の文字 [{ n, texts }]
   for (const i of r.embedOrder) {   // 埋め込みの画像 (番号順)
