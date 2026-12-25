@@ -18,7 +18,7 @@
 // 吸い付く点と文字は、欄を開いたとき (と図面・シートが変わったとき) に、描くために組んだ図形から 1 回だけ集める (common でなく cad-engine/cad-measure)。
 import { collectSnaps, collectTexts, findTexts, fmtAngle, fmtArea, fmtLen, fmtSigned, nearestSnapIn, snapGrid, polyArea, polyLength, scaleLabel, SNAP_LABEL } from '../../../cad-engine/cad-measure';
 import type { CadTextHit, SnapPt } from '../../../cad-engine/cad-measure';
-import { addEntityPieces, describeEntity, nearestIntersection, pickEntity, PIECE_ARC, PIECE_STRIDE, pieceGrid, PieceSet } from '../../../cad-engine/cad-pick';   // 【追加 0.1351】describeEntity・pickEntity は 0.1352
+import { addEntityPieces, describeEntity, nearestIntersection, pickEntity, PIECE_ARC, PIECE_STRIDE, pieceGrid, PieceSet, withTextBoxes } from '../../../cad-engine/cad-pick';   // 【追加 0.1351】describeEntity・pickEntity は 0.1352
 import type { BoxGrid } from '../../../cad-engine/box-grid';   // 【変更 0.1563】0.1562 までは cad-pick の出し直しから
 import type { PieceGrid } from '../../../cad-engine/cad-pick';   // 【追加 0.10714】
 import type { CadEntity, CadDocument, SxfAttrGroup } from '../../../cad-engine/index';
@@ -235,12 +235,16 @@ export const CadTools = {
     const ps = new PieceSet(CAD_PICK_PIECES);
     const blocks = doc.blocks ? doc.blocks() : {};
     const blockEnts = (name: string) => { const b = name ? blocks[name] : null; return b ? b.entities() : null; };   // ブロックの中の図形 (無ければ null)
+    // 【変更 0.12243】文字の枠は先にまとめて求める (withTextBoxes)。0.12242 までは文字ごとに部品を呼び、文字 10 万個で約 0.5 秒かかった
+    const seen = { *[Symbol.iterator]() { for (const g of groups) for (const e of g.ents) if (!(g.hidden && g.hidden(e))) yield e; } };
     try {
-      for (const g of groups) for (const e of g.ents) {
-        if (ps.truncated) break;
-        if (g.hidden && g.hidden(e)) continue;
-        addEntityPieces(ps, e, g.f(e), blockEnts);
-      }
+      withTextBoxes(seen, () => {
+        for (const g of groups) for (const e of g.ents) {
+          if (ps.truncated) break;
+          if (g.hidden && g.hidden(e)) continue;
+          addEntityPieces(ps, e, g.f(e), blockEnts);
+        }
+      });
     } catch (e) { void e; }
     CadTools.pieces = ps;
     CadTools.pgrid = pieceGrid(ps);
