@@ -35,7 +35,7 @@ const FIT_PITCH = 0.999;
 function oldLine(el: HTMLElement, kind: number) {
   const shape = kind === 7 ? 'double' : kind === 8 || kind === 15 ? 'dotted' : kind >= 12 && kind <= 14 ? 'wavy' : (kind >= 4 && kind <= 6) || (kind >= 9 && kind <= 11) ? 'dashed' : '';
   if (shape) el.style.textDecorationStyle = shape;
-  if (kind === 3 || kind === 6 || kind === 15) el.style.textDecorationThickness = '3px';
+  if (kind === 3 || kind === 6 || kind === 13 || kind === 15) el.style.textDecorationThickness = '3px';   // 【変更 0.12301】13 は太い波線
 }
 const GAPS = /[^\x00-\xff　｡-ﾟ、。，．・：；！？（）［］｛｝「」『』【】〔〕〈〉《》]/;   // 【追加 0.12221】欧文の書体の英数字との間をあける字
 const DOT = 'radial-gradient(circle, #444 0.5px, transparent 0.9px)';   // 【追加 0.12151】網掛けの点 1 つ
