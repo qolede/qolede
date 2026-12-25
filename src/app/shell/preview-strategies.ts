@@ -91,13 +91,26 @@ function wireRecordTable(id: string) {
   });
   box.querySelectorAll<HTMLElement>('.record-table th[data-sort]').forEach(th => {
     th.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); th.click(); } });
+    // 【追加 0.16401】見出しは Tab で 1 か所だけ止まり、← → (Home・End) で隣の列へ移る。0.16400 までは列の数だけ Tab が止まり
+    //   (写真の管理項目は 24 列)、表の先へ進むのに Tab を 24 回押した
+    th.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      const all = [...box.querySelectorAll<HTMLElement>('.record-table th[data-sort]')], at = all.indexOf(th);
+      const to = e.key === 'ArrowRight' ? at + 1 : e.key === 'ArrowLeft' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : -1;
+      const next = (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End') ? all[to] : undefined;
+      if (!next) return;
+      e.preventDefault(); e.stopPropagation();
+      for (const o of all) o.tabIndex = o === next ? 0 : -1;
+      next.focus();
+    });
     th.addEventListener('click', () => {
       recordSortClick(th.dataset.sort || '');
       const wrap = box.querySelector('.record-table-wrap'), x = wrap ? wrap.scrollLeft : 0;
       setHtml(box, buildRecordTableHtml(id));
       const w2 = box.querySelector('.record-table-wrap'); if (w2) w2.scrollLeft = x;
       wireRecordTable(id);
-      (box.querySelector<HTMLElement>('.record-table th[data-sort="' + CSS.escape(th.dataset.sort || '') + '"]'))?.focus();
+      const back = box.querySelector<HTMLElement>('.record-table th[data-sort="' + CSS.escape(th.dataset.sort || '') + '"]');
+      if (back) { box.querySelectorAll<HTMLElement>('.record-table th[data-sort]').forEach(o => { o.tabIndex = o === back ? 0 : -1; }); back.focus(); }   // 【変更 0.16401】Tab の止まる所も押した列に
     });
   });
 }

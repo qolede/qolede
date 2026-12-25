@@ -813,4 +813,25 @@
         #file-tree:focus-within .tree-row.selected { outline: 2px solid CanvasText; outline-offset: -2px; }
         .tb-swatch.active { outline: 3px solid Highlight; outline-offset: 1px; }
       }
+      /* 【追加 0.16401】UI/UX の見直し (採否は UI/UX のレビュー 0.16401)。
+         1. 一覧 (縮小画像・管理項目の表) の下の余白を、重なっている操作盤の高さから作る。40px の決め打ちでは、最後まで巻いても
+            表の最後の行・最後の段の名前が操作盤の下に残った (文字・Markdown・Office は 0.902 から --cover-h)
+         2. 縮小画像の枠に細い線。白い背景で白い紙 (PDF・Word) の縮小画像は、どこまでが 1 枚かが見えなかった (黒い背景の黒い図面も同じ)
+         3. 0 件の分類・属性の符号・押してあるボタンの添え字は、薄くしすぎて読みにくかった (2.8〜3.9:1)。4.5:1 以上に
+         4. 11px に満たない字 (9.5〜10.5px) を 11px に
+         5. マウスで押す所の高さを 24px 以上に (パンくず・閉じる・状態表示の欄など 17〜22px だった) */
+      #view-folder { padding-bottom: max(40px, calc(var(--cover-h, 0px) + 20px)); }
+      .gallery-item:not(.is-missing) .gallery-thumb { outline: 1px solid var(--view-border); outline-offset: -1px; }
+      .gallery-item:not(.is-missing):hover .gallery-thumb { outline-color: transparent; }
+      .tree-row.is-empty-group .tree-label { opacity: 0.68; }
+      .attr-code { opacity: 0.85; }
+      .tb-btn.active .tb-cap, .tb-btn[aria-pressed="true"] .tb-cap, .tb-btn[aria-expanded="true"] .tb-cap { opacity: 1; }
+      .set-keep, .rs-tile .rs-count, .gallery-missing-badge, .rt-missing { font-size: 11px; }
+      .tree-offspec { font-size: 11px; line-height: 14px; }
+      #crumbs .crumb, #crumbs .crumb-cur { padding-block: 3px; }
+      #ip-close, #ct-close { min-width: 28px; min-height: 24px; }
+      #ct-prev, #ct-next, #ct-clear, .ct-modes button, .attr-hash-btn, .set-note-more, .set-sec-fold { min-height: 24px; }
+      .set-note-more { margin-block: -4px; }   /* 行の高さは変えない */
+      .tb-swatch { height: calc(24px * var(--tb-scale)); }
+      #sb-spec, #sb-formats, #sb-readlog, #sb-auth { align-self: stretch; margin-block: -3px; padding-block: 3px; }
       }   /* @layer qd-polish */
