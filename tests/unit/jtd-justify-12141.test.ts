@@ -11,8 +11,8 @@ const view = (...rs: number[][]) => { const b = rs.flat(); return JtdX.pageSetup
 const b100 = (...d: number[]) => view(rec(0x100b, d))?.justify;
 
 describe('用紙の設定', () => {
-  test('右の余白が省かれた文書は 25 mm、ほかの余白は 30 mm', () => {
-    expect(view(rec(0x100b, [2, 0, 1]))?.marginsMm).toEqual([30, 30, 30, 25]);
+  test('右の余白が省かれた文書は 25 mm、上は 32 mm、ほかの余白は 30 mm', () => {
+    expect(view(rec(0x100b, [2, 0, 1]))?.marginsMm).toEqual([32, 30, 30, 25]);
     expect(view(rec(0x1002, [0, 0xb8, ...be16(2000), ...be16(2000), ...be16(2000), ...be16(3000)]))?.marginsMm).toEqual([20, 20, 20, 25]);
   });
   test('100b の次の印が 40・値 0 なら右端をそろえない。初めの印の 40 の値が 1 なら本文だけ', () => {

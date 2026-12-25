@@ -63,8 +63,8 @@ pub unsafe extern "C" fn jtd_read_begin(cfg: *const u8, cl: usize, data: *const 
     let frag = num() != 0.0;
     let (scan, box_limit, pix, recs, side, max_frames) = (num() as u32, num() as u32, num(), num(), num(), num());
     let mut p = 0usize;
-    let mut st: Vec<Option<&[u8]>> = Vec::with_capacity(11);
-    for _ in 0..11 {
+    let mut st: Vec<Option<&[u8]>> = Vec::with_capacity(12);
+    for _ in 0..12 {
         let l = num();
         if l < 0.0 { st.push(None); } else { let l = l as usize; st.push(Some(&d[p.min(d.len())..(p + l).min(d.len())])); p += l; }
     }
@@ -72,7 +72,7 @@ pub unsafe extern "C" fn jtd_read_begin(cfg: *const u8, cl: usize, data: *const 
     let en: Vec<f64> = (0..ne).map(|_| num()).collect();
     let np = num() as usize;
     let pn: Vec<f64> = (0..np).map(|_| num()).collect();
-    let [body, box_text, info, frame, box_style, bg, note, view, font, header, line_mark]: [Option<&[u8]>; 11] = st.try_into().unwrap();
+    let [body, box_text, info, frame, box_style, bg, note, view, font, header, line_mark, page_mark]: [Option<&[u8]>; 12] = st.try_into().unwrap();
     let e: &[u8] = &[];
     let fail = |m: &str| -> u32 { set_result(m.as_bytes().to_vec()); 1 };
     let Some(body) = body.filter(|b| !b.is_empty()) else { return fail("一太郎文書として読めませんでした (本文が見つかりません)。"); };
@@ -100,7 +100,7 @@ pub unsafe extern "C" fn jtd_read_begin(cfg: *const u8, cl: usize, data: *const 
         toks = t; text = s;
         let mut j = J(Vec::new());
         j.s("{\"blocks\":");
-        if parse_blocks(body, line_mark.unwrap_or(e), &mut j) {
+        if parse_blocks(body, line_mark.unwrap_or(e), page_mark.unwrap_or(e), &mut j) {
             j.s(",\"page\":");
             let at = j.0.len();
             // 用紙 (無ければ null)。柱は /Header に中身のあるものだけ
