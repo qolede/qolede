@@ -17,7 +17,7 @@ pub extern "C" fn zip_decode(method: u32, size: usize, limit: usize) -> i32 {
     }
 }
 
-fn decode(method: u32, d: &[u8], size: usize, limit: usize, o: &mut Vec<u8>) -> std::io::Result<i32> {
+fn decode(method: u32, d: &[u8], size: usize, limit: usize, o: &mut Vec<u8>) -> std::io::Result<i32> {   // 方式ごとに展開器を選んで展開する (返り値は zip_decode と同じ 0 か 2)
     use std::io::{Error, ErrorKind};
     let bad = || Error::from(ErrorKind::InvalidData);
     match method {
@@ -62,7 +62,7 @@ fn zstd(mut d: &[u8], limit: usize, o: &mut Vec<u8>) -> std::io::Result<i32> {
     }
 }
 
-fn drain(mut r: impl Read, limit: usize, o: &mut Vec<u8>) -> std::io::Result<i32> {
+fn drain(mut r: impl Read, limit: usize, o: &mut Vec<u8>) -> std::io::Result<i32> {   // 読み手 r から limit バイトまで o に写す。0 = 終わりまで読んだ、2 = limit に届いた
     let mut buf = vec![0u8; limit.clamp(1, 1 << 16)];   // 先頭だけ要るときは、その分だけ読む (後ろが切れていても読める)
     loop {
         let n = r.read(&mut buf)?;

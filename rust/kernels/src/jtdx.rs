@@ -77,7 +77,7 @@ fn get(m: Option<&Vec<(u32, u32)>>, id: u32) -> Option<u32> { m.and_then(|m| m.i
 struct Look { bold: bool, italic: bool, size_pt: Option<f64>, font: Option<u32>, underline: Option<u32>, color: Option<u32>, baseline: Option<i32>, emphasis: Option<bool>, sx: Option<u32>, sy: Option<u32> }
 const ATTR_ON: u32 = 0x8000_0000;
 fn flag_on(flags: u32, shift: u32) -> bool { flags & ATTR_ON != 0 && !((flags >> shift) & 3).is_multiple_of(3) }   // 属性の旗が立っていて、shift の位置の 2 ビットが 0・3 以外か
-fn char_style(raw: Option<&Vec<(u32, u32)>>) -> Look {   // 文字の属性の表 (番号, 値) から Look (太字・斜体・大きさ pt・書体・下線・色・基準線) を作る。属性が有効の印 (ATTR_ON) が無ければ大きさ以降は読まない
+fn char_style(raw: Option<&Vec<(u32, u32)>>) -> Look {   // 文字の属性の表 (番号, 値) から Look (太字・斜体・大きさ pt・書体・下線・色・基準線・圏点・縦横の倍率) を作る。属性が有効の印 (ATTR_ON) が無ければ何も読まない
     let mut s = Look::default();
     let Some(raw) = raw else { return s; };
     let flags = get(Some(raw), 20).unwrap_or(0);
@@ -134,7 +134,7 @@ struct Indent { mm: bool, l: i32, r: i32, fl: i32, fr: i32 }   // 段落の字�
 #[derive(Clone)]
 struct Feed { kind: u32, value: u32, raw: Option<Vec<u16>>, wrap: Option<Option<(u32, u32)>> }   // 行送りの指定 (種類・値・元の並び)
 #[derive(Clone)]
-struct Para { align: &'static str, indent: Option<Indent>, feed: Option<Feed>, pbb: bool, runs: Vec<Run>, free: bool, boxed: Option<bool>, rule: Option<Option<usize>>, page_breaks: Option<u32>, pst: Option<u32>, wrap: bool, page: u32, br_pt: Option<f64>, sp: (u32, u32) }   // 段落 1 つ (sp は段落の前と後のあき (1/100 mm)、br_pt は改行だけの行の改行の字の大きさ、pst は段落スタイルの番号、wrap は次の行へ続くセルの行)
+struct Para { align: &'static str, indent: Option<Indent>, feed: Option<Feed>, pbb: bool, runs: Vec<Run>, free: bool, boxed: Option<bool>, rule: Option<Option<usize>>, page_breaks: Option<u32>, pst: Option<u32>, wrap: bool, page: u32, br_pt: Option<f64>, sp: (u32, u32) }   // 段落 1 つ (sp は段落の前と後のあき (1/100 mm)、br_pt は段落の終わりの改行の印の字の大きさ (字のある段落で指定が無ければ 0)、pst は段落スタイルの番号、wrap は次の行へ続くセルの行)
 fn new_para() -> Para { Para { align: "left", indent: None, feed: None, pbb: false, runs: Vec::new(), free: false, boxed: None, rule: None, page_breaks: None, pst: None, wrap: false, page: 0, br_pt: None, sp: (0, 0) } }   // 既定の段落 (左そろえ・字下げなし) を作る
 struct Rule { style: u32, a: u32, b: u32, dist: u32 }   // 罫線 1 本 (線の形・始まりと終わりの位置・行からの距離)
 #[derive(Clone, Copy, Default)]

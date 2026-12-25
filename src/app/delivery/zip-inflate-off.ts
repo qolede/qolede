@@ -12,7 +12,7 @@ import { ignored } from '../../common/ignore';
 import { kernelsModule } from '../../common/kernels';
 import ZipInflateWorker from './zip-inflate-worker.ts?worker&inline';
 
-type Reply = { id: number; ok: boolean; bytes?: Uint8Array; crcZero?: boolean; kind?: string; message?: string; tooLarge?: boolean; worker?: boolean };
+type Reply = { id: number; ok: boolean; bytes?: Uint8Array; crcZero?: boolean; kind?: string; message?: string; tooLarge?: boolean; worker?: boolean };   // Worker の返事 (worker: 真なら Worker が使えず、本体で展開し直す)
 
 export const ZipInflateOff = {
   worker: null as Worker | null,

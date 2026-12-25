@@ -585,7 +585,7 @@ function detectDelim(line: string): string | RegExp {   // 行の区切りを決
 }
 // 空でない数の字か
 const isNum = (s: string) => s !== '' && Number.isFinite(Number(s));
-async function readText(file: File, name: string, o: PointCtx): Promise<PointSet | null> {
+async function readText(file: File, name: string, o: PointCtx): Promise<PointSet | null> {   // 文字の点群 (XYZ・CSV・TXT など) を読む
   const ext = fileExt(name);
   const sizeHead = await file.slice(0, 1 << 16).arrayBuffer();
   const dec0 = new TextDecoder('utf-8').decode(sizeHead);
@@ -819,7 +819,7 @@ async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
 // 【変更 0.11942】行に分ける・欄を数にする・点を足すのは部品 (rust/kernels の pts_lines.rs)。ここはファイルのバイトを流して渡し、中止と進み具合を見るだけ。
 //   0.11611 までの TypeScript (streamLines・plyLine・pcdLine) は tests/unit/ref/points-11941/point-read.ts
 const LINES = { obj: 0, ptx: 1, ply: 2, pcd: 3 };   // pl_begin の種類
-async function streamPoints(file: File, o: PointCtx, sp: Sampler, skip: number, info: () => string): Promise<boolean> {
+async function streamPoints(file: File, o: PointCtx, sp: Sampler, skip: number, info: () => string): Promise<boolean> {   // ファイルのバイトを部品へ流して点を集める (skip: 先頭から飛ばすバイト数、info: 進み具合に添える文。中止なら false)
   let done = 0;
   const ok = await streamBytes(file, async value => {
     done += value.length;

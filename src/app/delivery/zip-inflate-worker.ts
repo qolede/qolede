@@ -11,7 +11,7 @@ import { provideKernels } from '../../common/kernels';
 
 self.onmessage = (e: MessageEvent) => {
   const { id, raw, entry, want, maxBytes, kernels } = e.data as { id: number; raw: Uint8Array; entry: ZipEntry; want: number; maxBytes: number; kernels?: WebAssembly.Module };
-  const post = (m: unknown, t: Transferable[] = []) => (self as unknown as Worker).postMessage(m, t);
+  const post = (m: unknown, t: Transferable[] = []) => (self as unknown as Worker).postMessage(m, t);   // 本体へ返す (t は手渡す物)
   try {
     if (kernels) provideKernels(kernels);
     let crcZero = false;

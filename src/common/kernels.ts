@@ -612,7 +612,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   jxr_rgba(data: number, len: number, info: number): number;
   // 【追加 0.9969】MIME (mime.rs)。mime_parse は OUT_F64・OUT_TEXT・RESULT、mime_str は op ごとに OUT_TEXT か RESULT
   mime_parse(data: number, len: number): number;
-  msg_to_eml(p: number, n: number): number;   // 【追加 0.12101】Outlook の .msg を .eml に (msg.rs。0 = できた: takeResult、1 = .msg でない、2 = 中身が無い)
+  msg_to_eml(p: number, n: number): number;   // 【追加 0.12101】Outlook の .msg を .eml に (msg.rs。0 = できた: takeResult、1 = 複合文書として読めない、2 = メールの入れ物が無い (ほかの複合文書))
   mime_str(op: number, data: number, len: number, s: number, sn: number, a: number, b: number, c: number): number;
   // 【追加 0.9970】音声の情報 (audio_tags.rs)。audio_feed で読んだ切れ端を積み、audio_run が 0 読めた・1 次を読む・2 分からない
   audio_feed(data: number, len: number): void;
@@ -1089,10 +1089,10 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   docx_prop(tp: number, tn: number, kind: number): number;   // 【追加 0.10781】Word の書式の要素 (0 段落・1 文字・2 罫線・3 網掛け)
   docx_numfmt(kind: number, n: number, tp: number, tn: number): number;   // 【追加 0.10782】番号の書式・記号の書体の文字
   docx_tbl_conds(p: number, n: number, look: number, rowBand: number, colBand: number, gEnd: number, nRows: number): number;   // 【追加 0.11131】表のセルの条件付き書式の当たり
-  omml_math(tp: number, tn: number, para: number, display: number, undInt: number, undNary: number): number;   // 【追加 0.11133】Word の数式を MathML の木に
+  omml_math(tp: number, tn: number, para: number, display: number, undInt: number, undNary: number): number;   // 【追加 0.11211】Word の数式を MathML の木に
   odf_chart_read(cp: number, cn: number, sp: number, sn: number): number;   // 【追加 0.11321】OpenDocument のグラフの読み (0 読めた・-2 RangeError)
-  odf_math_clean(tp: number, tn: number): number;   // 【追加 0.11134】OpenDocument の数式を許した要素・属性だけの木に
-  odf_math_svg(tp: number, tn: number, mode: number, w: number, h: number): number;   // 【追加 0.11135】MathML の木を文字・SVG に
+  odf_math_clean(tp: number, tn: number): number;   // 【追加 0.11212】OpenDocument の数式を許した要素・属性だけの木に
+  odf_math_svg(tp: number, tn: number, mode: number, w: number, h: number): number;   // 【追加 0.11213】MathML の木を文字・SVG に
   docx_defs(sp: number, sn: number, hasS: number, np: number, nn: number, hasN: number): number;   // 【追加 0.10783】スタイルと番号の定義
 }
 

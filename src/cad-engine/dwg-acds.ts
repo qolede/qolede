@@ -11,7 +11,7 @@
 // 型の表 (ASM_Data・AcDbDs::ID などの列の名前) は読まず、中身が SAB で始まるものだけを形とみなす。
 // 並びは acad-ts 3.10 (MIT) の DwgPrototype1bReader と、LibreDWG 0.15 (GPL-3.0) の acds の説明で確かめた。コードは写していない。
 // 【変更 0.11401】読み (頭・段の表・データの表・記録・大きな塊のページ・SAB の見分け・上限) は rust/kernels の dwg_acds.rs (dwg_acds) に移した。
-//   ここは返った位置で中身を切り出して表に入れるだけ。0.11851 までの写しは tests/unit/ref/dwg-acds-ts.ts
+//   ここは返った位置で中身を切り出して表に入れるだけ。0.11393 までの写しは tests/unit/ref/dwg-acds-ts.ts
 import { CAD_ACIS_BYTES } from '../common/limits';
 import { kernelsF64, takeResult, withKernels } from '../common/kernels';
 

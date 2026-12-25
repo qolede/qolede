@@ -133,9 +133,9 @@ function textBox(e: CadText | CadMtext): { x: number; y: number }[] | null {
   const m = boxMemo?.get(e);
   return m !== undefined ? m : textFrame(e);
 }
+let boxMemo: Map<CadEntity, { x: number; y: number }[] | null> | null = null;   // 【追加 0.12243】先にまとめて求めた文字の枠 (withTextBoxes の間だけある)
 /** 【追加 0.12243】ents の中の文字の枠を先にまとめて求めておき、run の間だけ textBox がそれを使う (値は 1 つずつ求めるのと同じ)。
  *  文字の多い図面で、形の列を作る間に文字ごとに部品を呼ばない。寸法のブロックの中の文字などは今までどおり 1 つずつ */
-let boxMemo: Map<CadEntity, { x: number; y: number }[] | null> | null = null;
 export function withTextBoxes<T>(ents: Iterable<CadEntity>, run: () => T): T {
   const ts: (CadText | CadMtext)[] = [];
   for (const e of ents) if (e instanceof CadText || e instanceof CadMtext) ts.push(e);

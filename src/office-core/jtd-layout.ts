@@ -68,16 +68,16 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   const fmTabMm = (fm && fm.blocks && fm.blocks.tabMm) || 0;   // 【追加 0.383】文書のタブ位置の間隔 (mm。無ければ 0)
   let ps: JtdxPageSetup | null = fm ? (fm.page || JTD_PAGE as JtdxPageSetup) : null;   // JTD_PAGE は段組・縦書き・ページ番号を持たない (どれも無しと同じ)
   const MM = 96 / 25.4;
-  const paperOf = () => (ps ? ps.paperMm.map(v => Math.round(v * MM)) : [794, 1123]);
+  const paperOf = () => (ps ? ps.paperMm.map(v => Math.round(v * MM)) : [794, 1123]);   // 用紙の幅と高さ (px。設定が無ければ A4)
   let [paperW, paperH] = paperOf();
-  const padsOf = () => (ps ? ps.marginsMm.map(v => Math.round(v * MM)) : [94, 94, 76, 76]);
+  const padsOf = () => (ps ? ps.marginsMm.map(v => Math.round(v * MM)) : [94, 94, 76, 76]);   // 余白 (上・下・左・右、px)
   let [padT, padB, padL, padR] = padsOf();
   let innerW = paperW - padL - padR;   // 0.259 までの 642px (A4 から左右の余白を引いた幅)
   // 【変更 0.12141】標準の字間のある横書きの文書で、1 行の字数 × 字送りと、用紙と余白から決まる幅との差 (px、1 字より小さいときだけ)。
   // 一太郎は字数で折り返し、折り返した行の右端は用紙と余白の幅にそろえる (0.12111 は、行の長さそのものを字数 × 字送りにしていた)
-  const advPxOf = () => ps && ps.charPitch !== undefined && !ps.vertical && !(ps.columns > 1) ? ps.fontPt / 72 * 96 * (1 + ps.charPitch) : 0;
+  const advPxOf = () => ps && ps.charPitch !== undefined && !ps.vertical && !(ps.columns > 1) ? ps.fontPt / 72 * 96 * (1 + ps.charPitch) : 0;   // 字送り (px。標準の字間が無い・縦書き・段組なら 0)
   let advPx = advPxOf();
-  const spareOf = () => { const d = Math.round(advPx * (ps?.charsPerLine ?? 0)) - innerW; return advPx && Math.abs(d) < advPx ? d : 0; };
+  const spareOf = () => { const d = Math.round(advPx * (ps?.charsPerLine ?? 0)) - innerW; return advPx && Math.abs(d) < advPx ? d : 0; };   // 1 行の字数 × 字送りと本文の幅の差 (px。1 字以上違えば 0)
   let spare = spareOf();
   // 【追加 0.273】段組。本文は段の幅 (colW) で組み、段が埋まったら次の段、最後の段が埋まったら次の用紙へ送る。
   // 1 行の字数・字送り・タブ・表の格子は 1 段の幅で数える (段組の文書の 1 行の字数は 1 段の字数)
@@ -122,7 +122,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 本文の幅より広い文書 (12 pt・37.5 字・幅 155 mm など) でも字を詰めず、字の大きさの字送りで並べて行を右の余白へはみ出させる
   // (公告の PDF で 1 行が 185.7 mm まで)。0.10962 までは字間を負にして詰めていた (14,274 件のうち 1,322 件)
   // 【変更 0.12111】文書に標準の字間があれば、それで決める (字の幅 × (1 + 字間))。一太郎の字送りは本文の幅 ÷ 字数とは限らない (11 pt・40 字・幅 155 mm で 4.00 mm)
-  const hCharMmOf = () => !ps ? 0 : ps.charPitch !== undefined ? ps.fontPt * 25.4 / 72 * (1 + ps.charPitch) : Math.max(textWMm / ps.charsPerLine, ps.fontPt * 25.4 / 72);
+  const hCharMmOf = () => !ps ? 0 : ps.charPitch !== undefined ? ps.fontPt * 25.4 / 72 * (1 + ps.charPitch) : Math.max(textWMm / ps.charsPerLine, ps.fontPt * 25.4 / 72);   // 標準の 1 字の送り (mm)
   let hCharMm = hCharMmOf();
   // 【追加 0.261】段落ごとの行送り (改行幅) と、表・罫線の字の格子。標準の行送り = (用紙の高さ − 上下の余白) ÷ 行数 (mm)、
   // 1 字 = 本文の幅 ÷ 1 行の字数、格子の 1 単位 = 1 字の 1/4。格子で表が本文の幅より 2 字を超えて広いときは縮める (ezpz の layout.rs)
@@ -132,7 +132,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   const down = (mm: number) => (fm?.oldFigs ? mm : Math.floor(mm * 100 + 0.01) / 100);
   // 【変更 0.12211】用紙のスタイルが途中で変わる文書は、今のスタイル (styleNo) の用紙の行だけを見る
   let styleNo = fm?.blocks.pageStyles?.[0] ?? 0;
-  const pitchOf = () => {
+  const pitchOf = () => {   // 標準の行送り (mm)
     if (!ps) return 0;
     const pt = ps.fontPt;
     const own = fm?.blocks.pitches?.filter(x => (x[2] ?? 0) === styleNo);
@@ -171,30 +171,29 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   const fontNames = (fm && fm.fonts) || new Map();   // 【追加 0.261】書体の番号 → 書体名
   // 【追加 0.7372】文書の既定の書体 (1006)。書体を指していない字に効くよう用紙に付ける。ｼｽﾃﾑ明朝 などの一太郎の仮の名前は、
   //   一太郎も ＭＳ 明朝 などで印刷するので付けない (今までどおり明朝)
-  const docFontOf = () => {
+  const docFontOf = () => {   // 文書の既定の書体の font-family (無ければ空)
     const docFace: string | undefined = ps?.defaultFont !== undefined ? fontNames.get(ps.defaultFont) : undefined;
     return docFace && !/^ｼｽﾃﾑ/.test(docFace) ? fontStack([docFace]) : '';
   };
   let docFont = docFontOf();
   // 【追加 0.12221】英数字の欧文の書体。英数字は字ごとの幅で字間を足さずに並べ、隣の漢字・かなとの間を 1/4 字あける (westGaps と CSS の .jtd-w)
   const isWest = (n: string | undefined): n is string => !!n && /^[ -~]+$/.test(n) && !/^(@|MS |HG|Meiryo|Yu |BIZ |UD )/i.test(n);
-  const westOf = (no: number | undefined) => { const n = no !== undefined && !ps?.vertical ? fontNames.get(no) : undefined; return isWest(n) ? n : ''; };
+  const westOf = (no: number | undefined) => { const n = no !== undefined && !ps?.vertical ? fontNames.get(no) : undefined; return isWest(n) ? n : ''; };   // 書体の番号が欧文の書体ならその名前 (縦書き・和文の書体は空)
   let docWest = westOf(ps?.westFont), docDigit = westOf(ps?.digitFont);
-  const docFaces = () => { const n = ps?.defaultFont !== undefined ? fontNames.get(ps.defaultFont) : undefined; return n && !/^ｼｽﾃﾑ/.test(n) ? [n] : []; };
+  const docFaces = () => { const n = ps?.defaultFont !== undefined ? fontNames.get(ps.defaultFont) : undefined; return n && !/^ｼｽﾃﾑ/.test(n) ? [n] : []; };   // 文書の既定の書体の名前 (無いか、一太郎の仮の名前なら空の並び)
   const pen = document.createElement('canvas').getContext?.('2d') ?? null;
   const westEm = (s: string, font: string) => { if (!pen) return s.length / 2; pen.font = '100px ' + font; return pen.measureText(s).width / 100; };   // 並びの幅 (字の大きさに対する割合)
   // 【追加 0.12111】字の幅の丸めを字間で戻す (横書きだけ。縦の送りは書体の別の値で決まる)。baseFont・basePt: 今組んでいる所の標準の書体と大きさ
   const adv = ps && !vert ? new JtdAdvance(host) : null;
-  const baseFontOf = () => docFont || (ps ? getComputedStyle(host).fontFamily : '');
+  const baseFontOf = () => docFont || (ps ? getComputedStyle(host).fontFamily : '');   // 標準の書体 (font-family)
   let baseFont = baseFontOf();
   let boxPt = 0;   // 文字枠の中を組んでいる間の、枠の字の大きさ
-  const maxHOf = () => ps ? Math.max(200, paperH - padT - padB - 175) : JTD_MAX_H;
+  const maxHOf = () => ps ? Math.max(200, paperH - padT - padB - 175) : JTD_MAX_H;   // 画像・図の高さの上限 (px)
   let maxH = maxHOf();
   // 【変更 0.5301】文書の上の注意書き (再現の範囲・改行位置・ページ割り・近似など) はやめ、起動画面の「表示について」にまとめた (作者の決定)。
   // シートの案内と、読み取れなかった物の知らせ (model.warnings) だけを出す
   const noteText = [sheetNote, ...model.warnings].filter(Boolean).join(' ');
   if (noteText) host.appendChild(htmlEl('div', 'oc-note jtd-note', noteText));
-  // 【変更 0.3411】最初の newPage で入れる。それまでの仮の値 (使われない) を入れ、! (非 null 断言) を外した (コードレビュー 0.2905 の N-1)
   // 【追加 0.12211】用紙のスタイル (/PageLayoutStyle) が途中で変わる文書: これから組む用紙のスタイルを no にして、寸法を決め直す。
   // 段組・縦書きの文書では使わない (readJtd が sheets を付けない)
   const useStyle = (no: number | undefined) => {
@@ -208,6 +207,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     docFont = docFontOf(); docWest = westOf(ps?.westFont); docDigit = westOf(ps?.digitFont); baseFont = baseFontOf(); maxH = maxHOf(); tabPitch = tabPitchOf(); tabCols = tabColsOf();
     return true;
   };
+  // 【変更 0.3411】最初の newPage で入れる。それまでの仮の値 (使われない) を入れ、! (非 null 断言) を外した (コードレビュー 0.2905 の N-1)
   let page: JtdPage = { el: host, body: host, cols: null, ci: 0, h0: 0, n: 0 };
   let pageCols = vert ? vCols : stack ? 2 : nCols;   // 【追加 0.273】これから作る用紙の段数 (【変更 0.1201】縦書きの段組も)
   let pageVert = vert;   // 【追加 0.275】これから作る用紙を縦書きにするか
@@ -284,9 +284,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 【追加 0.12121】一太郎自身のページ割りが分かる文書 (oldRows) は、改ページをその印に任せ、丸めなどの小さなはみ出し (下の余白の半分まで) では送らない。
   // はみ出した分だけ下の余白を縮め、用紙の高さは変えない
   // 【変更 0.12201】今の一太郎の文書も、ページ割りの記録 (/PageMark) があれば同じにする
-  let turned = 0;   // 済んだ用紙の替わり目の数
+  let turned = 0;   // 済んだ用紙 (段組の文書は段) の替わり目の数
   const isKnown = () => { const pm = fm?.blocks.pageMark; return pm !== undefined && (pm < 0 || turned < pm); };   // この用紙 (段) の終わりまで一太郎が割っている
-  const eased = () => {
+  const eased = () => {   // はみ出しが小さいので次の用紙へ送らずに済ませられるか (済ませるなら下の余白を縮める)
     const by = page.el.offsetHeight - page.h0;
     // 【変更 0.12201】/PageMark のある文書は下の余白いっぱいまで許す (行が 1 つ 2 つ先の用紙へこぼれて、ほとんど空の用紙が増えるのを防ぐ)
     const known = isKnown();
@@ -457,7 +457,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 文書にタブ位置の一覧 (0x2A) があればその間隔を桁に直し、無ければ 4 字 (8 桁)
   const tabPitchOf = () => ps ? hCharMm * FIT_PITCH : null;   // 【変更 0.11041】字の大きさより狭くしない   // 【変更 0.273】段組のときは 1 段の幅
   let tabPitch = tabPitchOf();
-  const tabColsOf = () => tabPitch && fmTabMm > 0 ? Math.max(1, Math.round(fmTabMm / (tabPitch / 2))) : 8;
+  const tabColsOf = () => tabPitch && fmTabMm > 0 ? Math.max(1, Math.round(fmTabMm / (tabPitch / 2))) : 8;   // タブ位置の間隔 (半角の桁)
   let tabCols = tabColsOf();
   // 【追加 0.351】LineMark の行で改行するか。縦書きの文書では使わない (N_A4TT3_23_28_10.JTD は縦書きの 3 段組で、一太郎の 1 行は
   // 23 字。Qolédé は縦書きの段組を組まないので、23 字で改行すると 1 段に長さの 1/3 しか入らず、3 枚が 7 枚になった)
@@ -502,8 +502,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       prev = w ? '' : t.slice(-1); last = w;
     }
   };
-  // 書式付きの段落 1 つを <p> にする (揃え・字下げ・行の高さ・罫線の印など)
   const cols = (s: string) => { let n = 0; for (const c of s) n += /[ -~｡-ﾟ]/.test(c) ? 1 : 2; return n; };   // 文字の幅を数える (半角 1・全角 2)
+  // 書式付きの段落 1 つを <p> にする (揃え・字下げ・行の高さ・罫線の印など)
   const fParaEl = (p: JtdxPara, full = false) => {   // full: 幅いっぱいに広げる (次の行へ続くセルの行)
     const el: JtdRuledEl = htmlEl('p', 'ofd-p jtd-fp');
     if (p.align === 'center' || p.align === 'right') el.style.textAlign = p.align;
@@ -573,7 +573,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     const stopMm = tabPitch && fmTabMm > 0 ? fmTabMm / tabCols : (tabPitch || 0) / 2;
     let varied = false;   // 今の字の書体が、字ごとに幅の違うものか
     let west = '', westD = '', runMm = 0;   // 【追加 0.12221】今の字の英字・数字の書体 (font-family。漢字と同じなら空) と、字の大きさ (mm)
-    const plain = (s: string, into: Node) => {
+    const plain = (s: string, into: Node) => {   // 文字 s を into に足す。半角の続きは箱に入れ、桁 (col) と位置 (xMm) を進める
       let extra = 0;   // 欧文の書体の並びの、半角の桁で数えた幅との差 (mm)
       // 半角の文字 (英数字・記号・半角カナ) は字送りが半分なので、字間も半分にする
       // 【変更 0.282】半角の空白は、一太郎の半角の字送り (文字の大きさの半分 + 字間の半分) の幅にする。書体 (游明朝など) の半角の空白は
@@ -661,7 +661,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       const face = r.style?.font !== undefined ? fontNames.get(r.style.font) : undefined;   // 【追加 0.261】書体
       varied = VARIED.test(face || docFont);
       const own = isWest(face) && !vert ? face : '';   // 【追加 0.12221】
-      const stack = (n: string) => n ? fontStack([n, ...docFaces()]) : '';
+      const stack = (n: string) => n ? fontStack([n, ...docFaces()]) : '';   // 名前 n の書体を先にした font-family (n が空なら空)
       west = stack(face ? own : docWest); westD = stack(face ? own : docDigit); runMm = (r.style?.sizePt || basePt || boxPt || ps?.fontPt || 10) * 25.4 / 72;
       let node: Node;
       // 【追加 0.3141】縦中横。2 字までの半角は 1 字の場所に横に並べる (CSS の .jtd-tcy、横書きでは何もしない)。全角の字や 3 字以上は今のまま
@@ -796,7 +796,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         // 【追加 0.12141】次の行へ続く行 (wrap) は、セルの幅いっぱいに広げる。広げるのは、余りが半角 1 字で、次の行の同じセル (間に横線の無いもの) に字のある行だけ
         // (一太郎の PDF では、余りが半角 1 字の行は 116 行中 112 行が広がり、半角 2〜6 字の行は 114 行のどれも広がらなかった)
         const stdPt = ps?.fontPt;
-        const wide = (p: JtdxPara) => {
+        const wide = (p: JtdxPara) => {   // セルの行 p を、セルの幅いっぱいに広げるか
           if (!p.wrap || !ps || ps.justify !== undefined || p.look?.pitch !== undefined) return false;
           // 字の大きさが標準でない行と、空白で終わる行 (手で空白を打って行を合わせたもの) は広がらない
           if (p.runs.some(r => r.anchor !== undefined || (r.style?.sizePt && r.style.sizePt !== stdPt)) || /\s$/.test(p.runs.map(r => r.text).join(''))) return false;
@@ -1295,10 +1295,10 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   };
   // 【変更 0.12061】組まないのは、目印のすぐ後ろに改行が無く、次の行の書式かセルの記録が続く段落だけにする (目印は次の行の中にある)。後ろが改行なら、
   //   一太郎も 1 行ぶん空けている (研修アンケート・検査依頼。0.11901 では後ろの行が 1 行ぶん上へずれた)。組まない段落に付いた改ページは、ここで行う (0.12002 までは消えていた)
-  // 【変更 0.11044】表の前に限らず、目印だけで物が見つからない段落は組まない (表と表のあいだの段落も、一太郎は 1 つぶんしか空けない。
+  // 【変更 0.11043】表の前に限らず、目印だけで物が見つからない段落は組まない (表と表のあいだの段落も、一太郎は 1 つぶんしか空けない。
   //   電話連絡用紙 2012 年の様式で、2 つ目の表が 6.5 mm 下だったのが 0.2 mm 以内に合う)
   // 【追加 0.11043】表の直前の、目印だけの段落 (字が無く、目印の物が見つからない) は組まない。一太郎の PDF で、こうした段落の後ろの表は
-  // 前の段落のすぐ下から始まっていた (電話連絡用紙。目印は表自身の位置の印で、段落の行を取らない)。0.11402 までは 1 行ぶん (1.13 行送り) 下から組んでいた
+  // 前の段落のすぐ下から始まっていた (電話連絡用紙。目印は表自身の位置の印で、段落の行を取らない)。0.11042 までは 1 行ぶん (1.13 行送り) 下から組んでいた
   const emptyAnchorPara = (b: JtdxBlock) => {
     if (b.type === 'table' || !b.runs.length) return false;
     for (const r of b.runs) {

@@ -52,6 +52,7 @@ const TEX_W = 4096;
 // 色を作る側 (色の表へ、1 画素 = 1 ガウス)。係数の表は 16 バイト = 1 テクセル (RGBA32UI)
 const SH_VS = `#version 300 es
 void main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }`;
+// 球面調和関数 (deg 次まで) の色を足して、色の表へ書く画素側 (フラグメントシェーダー)
 const shFs = (deg: number) => `#version 300 es
 precision highp float; precision highp int; precision highp usampler2D;
 uniform highp sampler2D uTex;

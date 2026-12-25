@@ -1,9 +1,9 @@
 // 【追加 0.12071】大きな JPEG 2000 を縮めた解像度で復号する所。rusty_jpx (Apache-2.0、純 Rust) を使う。
-// 0.14600 までは OpenJPEG (C) を Emscripten で WASM にした @cornerstonejs/codec-openjpeg。呼ぶ所は src/app/formats/image/jpx-reduce.ts。
+// 0.12061 までは OpenJPEG (C) を Emscripten で WASM にした @cornerstonejs/codec-openjpeg。呼ぶ所は src/app/formats/image/jpx-reduce.ts。
 // 接続は C 風の関数とバイト列の受け渡しだけ (wasm-bindgen は使わない)。
 //   alloc(n) でコードストリームの置き場を取り、JS が書き込んでから decode(n, level, max_samples) を呼ぶ。
 //   結果は out_ptr() から out_len() バイトで、画素ごとに成分を並べた形 (8 ビット以下は 1 バイト、それより上は 2 バイトのリトルエンディアン。
-//   符号付きは 2 の補数)。これは 0.14600 までの部品の getDecodedBuffer と同じ並びで、RGBA にするのは rust/kernels の jpx_rgba。
+//   符号付きは 2 の補数)。これは 0.12061 までの部品の getDecodedBuffer と同じ並びで、RGBA にするのは rust/kernels の jpx_rgba。
 //   大きさと成分の数は width()・height()・components()。
 //   状態の値: 0 = できた、1 = 壊れている・途中で切れている、2 = 対応していない作り、3 = 大きすぎる・メモリーが足りない。
 // 途中で切れたデータ・壊れたデータは、読めた所まで (足りない係数は 0) の絵にする (OpenJPEG の既定と同じ)。
