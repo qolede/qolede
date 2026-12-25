@@ -53,6 +53,7 @@ export interface JtdxPageSetup {
   headers: JtdxHeader[]; pageStart: number;
   justify?: number;   // 【追加 0.12141】折り返した行の右端をそろえるか (無ければ本文も表のセルも、1 本文だけ、0 そろえない)
   lineStep?: number;   // 【追加 0.12251】行送り (1/100 mm) = 字の大きさ + 行間。行間で決めた文書だけにある
+  lineGrid?: boolean;   // 【追加 0.12281】行の高さを標準の行送りの整数倍にする (行取り)
   charPitch?: number;   // 【追加 0.12111】標準の字間 (字の幅に対する割合)。字送りを 1 行の字数から決める文書には無い
   defaultFont?: number;   // 【追加 0.7372】文書の既定の書体 (1006 のビット 1 の書体の番号。/Font の番号)。書体を指していない字はこの書体で書く
   westFont?: number; digitFont?: number;   // 【追加 0.12221】英字と数字の書体 (1006 の印 8・10。/Font の番号)。漢字の書体と同じなら無い
