@@ -159,7 +159,8 @@ export class ZipReader {   // ZIP の読み手
     // 【修正 0.948】先頭の want バイトだけが要るときは、圧縮データも要る分の見積もりまでしか読まない (無圧縮は want バイト、Deflate は
     // want の 8 倍 + 64 KB。Deflate の 1 字はふつう 2 バイトに届かない)。0.946 までは中身の全部を読み、200 MB の SFZ の属性を出すたびに 200 MB を読んだ
     if (want > 0 && !entry.encrypted) {   // 【変更 0.1118】暗号化したものは全体を読む (AES は最後の認証の値まで要る)
-      const head = end - entry.cSize, cRead = Math.min(entry.cSize, entry.method === 0 ? want : want * 8 + 65536);
+      const head = end - entry.cSize, cRead = Math.min(entry.cSize,
+        entry.method === 0 ? want : want * 8 + (entry.method === 8 || entry.method === 9 ? 65536 : 1 << 20));   // 【修正 0.12181】BZip2 は 900 KB、Zstandard は 128 KB の塊が全部そろわないと 1 バイトも出ない
       const part = await blob.slice(entry.lho, head + cRead).arrayBuffer();
       return ZipReader.extract(part, { ...entry, lho: 0, cSize: cRead }, want, maxBytes);
     }
