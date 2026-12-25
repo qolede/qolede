@@ -10,11 +10,12 @@
 //   url( を書庫の中の blob: に替え、替えられないもの・var( などは捨てる。CSP (外へは読みに行かない) はそのまま効く。eval は使わない。
 // ・縦書き: 本の CSS の writing-mode (-epub- 付きも今の名前に直す) が縦なら、送りの箱も縦書きにして右から読み始める。ホイールの縦の回転は横へ送る。
 // ・ルビ・縦中横・圏点はブラウザーの表示に任せる (ruby・text-combine-upright・text-emphasis)。
+// ・図と数式 (0.16705): 本文の SVG は img の中の SVG の画像にして出す (スクリプトは動かない)。MathML はブラウザーの表示に任せる。
 // ・固定レイアウト (rendition:layout pre-paginated) の本文は、viewport の大きさの紙として画面に合わせて縮める (0.1141)。
 // =================================================================================================
 import { failText, errorKind } from '../../../common/errors';
 import { devLog, ignored } from '../../../common/ignore';
-import { EPUB_CHAPTER_BYTES, EPUB_CHAPTER_PARTS, EPUB_CSS_IMPORT_DEPTH, EPUB_FILE_BYTES, EPUB_PART_BYTES } from '../../../common/limits';
+import { EPUB_CHAPTER_BYTES, EPUB_CHAPTER_PARTS, EPUB_CSS_IMPORT_DEPTH, EPUB_FILE_BYTES, EPUB_PART_BYTES, EPUB_VIEWPORT_PX } from '../../../common/limits';
 import { pageEl, safeSanitizeEpub } from '../../base/prelude';
 import { findAll } from '../../../common/fulltext';   // 【追加 0.1141】
 import { fileOf } from '../../base/file-rec';
@@ -24,11 +25,53 @@ import { ReadLog } from '../../base/read-log';
 import { EpubBook, attrNs, elementsNamed, renameEpubProps, resolvePath, scopeSelector, splitImports, viewportOf } from './epub-read';
 import { decodeXmlBytes } from '../../../common/text-encoding';   // 【変更 0.1563】0.1562 までは epub-read が同じものを decodeXml の名前で出し直していた
 import { clipText } from '../../../common/text-clip';   // 【追加 0.1971】
+import { bytesToBase64 } from '../../../common/base64';   // 【追加 0.16705】
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 
 const NS_OPS = 'http://www.idpf.org/2007/ops';
 const NS_XML = 'http://www.w3.org/XML/1998/namespace';
 const NS_XLINK = 'http://www.w3.org/1999/xlink';
+const NS_SVG = 'http://www.w3.org/2000/svg';
+const NS_MATHML = 'http://www.w3.org/1998/Math/MathML';
+
+/** 【追加 0.16705】セレクタの svg を、図を替えた img にも効くようにする (大きさ・余白の指定のため) */
+function svgToImgSelector(sel: string): string {
+  return sel.replace(/(^|[\s>+~,(])svg(?=$|[\s>+~,.:#[)])/gi, '$1:is(svg,img.epub-svg)');
+}
+/** 固定レイアウトの SVG のページの大きさ (viewBox、無ければ width・height) */
+function svgViewport(doc: Document): { w: number; h: number } | null {
+  const svg = elementsNamed(doc, 'svg')[0];
+  if (!svg) return null;
+  const vb = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+  const w = vb.length === 4 ? vb[2] : parseFloat(svg.getAttribute('width') || ''), h = vb.length === 4 ? vb[3] : parseFloat(svg.getAttribute('height') || '');
+  return w > 0 && h > 0 && w < EPUB_VIEWPORT_PX && h < EPUB_VIEWPORT_PX ? { w, h } : null;
+}
+/**
+ * 【追加 0.16705】数式 (MathML) を、ブラウザーが描ける形に写す: 名前空間の接頭辞 (m:math) を外し、注記 (TeX の元の文字など) を除き、
+ * Chrome が描かない mfenced (かっこ) を mrow と mo に直す。リンクは写さない
+ */
+function plainMath(m: Element, d: Document): Element {
+  const make = (name: string, kids: Node[]) => { const e = d.createElementNS(NS_MATHML, name); e.append(...kids); return e; };
+  const mo = (t: string) => { const e = make('mo', [d.createTextNode(t)]); return e; };
+  const copy = (e: Element, depth: number): Element => {
+    const kids: Node[] = [];
+    for (const c of Array.from(e.childNodes)) {
+      if (c.nodeType === 3 || c.nodeType === 4) kids.push(d.createTextNode(c.nodeValue || ''));
+      else if (c.nodeType === 1 && depth < 200 && !/^annotation(-xml)?$/.test((c as Element).localName)) kids.push(copy(c as Element, depth + 1));
+    }
+    if (e.localName === 'mfenced') {
+      const seps = Array.from((e.getAttribute('separators') ?? ',').replace(/\s/g, ''));
+      const parts = kids.filter(k => k.nodeType === 1);
+      const row = parts.flatMap((k, i) => i && seps.length ? [mo(seps[Math.min(i - 1, seps.length - 1)]), k] : [k]);
+      return make('mrow', [mo(e.getAttribute('open') ?? '('), make('mrow', row), mo(e.getAttribute('close') ?? ')')]);
+    }
+    const o = e.namespaceURI === NS_MATHML ? make(e.localName, kids) : d.createElementNS(e.namespaceURI, e.localName);
+    if (e.namespaceURI !== NS_MATHML) o.append(...kids);
+    for (const a of Array.from(e.attributes)) if (!a.prefix && !/^(xmlns|href)$/i.test(a.name)) o.setAttribute(a.name, a.value);
+    return o;
+  };
+  return copy(m, 0);
+}
 
 /** 属性の欄・状態の欄に出す本の概要 (File ごとに控える) */
 interface EpubInfo {
@@ -46,6 +89,8 @@ const BASE_CSS = `
 .epub-body { display: block; box-sizing: border-box; padding: 2em 2.5em; margin: 0 auto; max-inline-size: 46em; overflow-wrap: anywhere; }
 .is-vertical .epub-body { max-inline-size: none; block-size: auto; inline-size: 100%; margin: 0; padding: 2em 2.5em; }
 .epub-body img, .epub-body svg { max-inline-size: 100%; max-block-size: var(--epub-img-max, 90vh); }
+.epub-body :where(img.epub-svg) { object-fit: contain; }
+.epub-body :where(img.epub-svg-wide) { inline-size: 100%; }
 .epub-body a[data-epub-href], .epub-body a[data-epub-out] { cursor: pointer; }
 .epub-fixed-stage { position: relative; margin: 0 auto; overflow: hidden; }
 .epub-fixed-page { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; background: #fff; }
@@ -264,13 +309,19 @@ const EpubView_ = {
     // 【変更 0.3391】HTML のページ (formats/text/html-page の HtmlBook) は、自分の読み方 (parse) と下ごしらえ (prepareBody) を持つ
     const ext = b as EpubBook & { parse?(s: string): Document; prepareBody?(e: Element): void };
     const doc = sp.type === 'image/svg+xml' ? EpubView.svgPage(src) : ext.parse ? ext.parse(src) : EpubBook.parseContent(src);
-    if (sp.fixed) fixed = viewportOf(doc);
+    if (sp.fixed) fixed = viewportOf(doc) || (sp.type === 'image/svg+xml' ? svgViewport(doc) : null);
     // CSS: <link rel="stylesheet"> と <style> を書かれた順に
     const cssList: { text: string; base: string }[] = [];
     const head = elementsNamed(doc, 'head')[0];
     const cssNodes = head ? Array.from(head.getElementsByTagName('*')).filter(e => /^(link|style)$/i.test(e.localName)) : [];
     for (const n of cssNodes) {
-      if (/^style$/i.test(n.localName)) { cssList.push({ text: n.textContent || '', base: path }); continue; }
+      if (/^style$/i.test(n.localName)) {
+        // 【変更 0.16705】style の中の @import も読む (0.16704 までは捨てていた)
+        const si = splitImports(n.textContent || '');
+        for (const u of si.imports) { const r = resolvePath(path, u); if (r) await EpubView.collectCss(b, r.path, cssList, 1); }
+        cssList.push({ text: si.css, base: path });
+        continue;
+      }
       if (!/(^|\s)stylesheet(\s|$)/i.test(n.getAttribute('rel') || '') || /(^|\s)alternate(\s|$)/i.test(n.getAttribute('rel') || '')) continue;
       const r = resolvePath(path, n.getAttribute('href') || '');
       if (r) await EpubView.collectCss(b, r.path, cssList, 0);
@@ -299,7 +350,10 @@ const EpubView_ = {
     copyAttrs(bodyEl, body);
     // 本文を inert な文書に移す (この間に画像は読まれず、スクリプトも動かない)
     const from: Element | null = bodyEl || (sp.type === 'image/svg+xml' ? doc.documentElement : null);
+    const svgs: string[] = [];   // 【追加 0.16705】本文の SVG の図 (画像にした blob: の URL)
     if (from) {
+      await EpubView.svgFigures(from, path, b, cssList.map(c => c.text).join('\n'), !!fixed, svgs, n => (total += n) <= EPUB_CHAPTER_BYTES);
+      urls.push(...svgs);
       EpubView.prepare(from);
       for (const c of Array.from(from.childNodes)) body.appendChild(inert.importNode(c, true));
     }
@@ -316,6 +370,9 @@ const EpubView_ = {
       const raw = im.getAttribute('src') || '';
       im.removeAttribute('src');
       im.removeAttribute('srcset');
+      const fig = svgs[Number(im.getAttribute('data-epub-svg') ?? NaN)];
+      im.removeAttribute('data-epub-svg');
+      if (fig) { im.setAttribute('src', fig); continue; }
       const r = resolvePath(path, raw);
       if (!r) { EpubView.markMissing(im); continue; }
       jobs.push(res(r.path).then(x => { if (x.url) im.setAttribute('src', x.url); else EpubView.markMissing(im); }));
@@ -335,6 +392,62 @@ const EpubView_ = {
     return { node: root, sheets, urls, vertical: false, fixed };
   },
 
+  /**
+   * 【追加 0.16705】本文の中の SVG の図を、SVG の画像 (blob:) を指す img に替える。0.16704 までは消毒で中身ごと消えていた。
+   * SVG の要素は本文の木に入れない。img の中の SVG では、ブラウザーがスクリプトも外の読み込みも行わない。
+   * そのため図が使う本の画像は data: にして中に入れ、章の CSS も中に写す。画像 1 枚を包んだだけの SVG (表紙など) は prepare が img に直す
+   */
+  async svgFigures(from: Element, path: string, b: EpubBook, css: string, fixed: boolean, out: string[], room: (n: number) => boolean) {
+    const DRAWN = /^(path|rect|circle|ellipse|line|polyline|polygon|text|use|foreignObject)$/;
+    for (const svg of elementsNamed(from, 'svg')) {
+      if (!from.contains(svg) || svg.parentElement?.closest('svg')) continue;   // SVG の中の SVG は外側と一緒に
+      const inner = Array.from(svg.getElementsByTagName('*'));
+      const images = inner.filter(e => e.localName === 'image');
+      if (images.length === 1 && !inner.some(e => DRAWN.test(e.localName))) continue;
+      if (out.length >= EPUB_CHAPTER_PARTS || svg.namespaceURI !== NS_SVG) continue;
+      const c = svg.cloneNode(true) as Element;
+      for (const e of Array.from(c.querySelectorAll('script'))) e.remove();
+      for (const im of elementsNamed(c, 'image')) {
+        const href = im.getAttributeNS(NS_XLINK, 'href') || im.getAttribute('href') || '';
+        im.removeAttributeNS(NS_XLINK, 'href');
+        im.removeAttribute('href');
+        const r = resolvePath(path, href);
+        if (/^data:image\//i.test(href)) im.setAttribute('href', href);
+        else if (r && b.has(b.entryName(r.path)) && !b.obfuscated.has(b.entryName(r.path))) {
+          try {
+            const key = b.entryName(r.path), u8 = await b.bytes(key, EPUB_PART_BYTES);
+            if (room(u8.length)) im.setAttribute('href', 'data:' + b.typeOf(key) + ';base64,' + bytesToBase64(u8));
+          } catch (e) { ignored('取り出せない画像は図に入れない', e); }
+        }
+      }
+      if (css) {
+        const st = c.ownerDocument.createElementNS(NS_SVG, 'style');
+        st.textContent = css;
+        c.insertBefore(st, c.firstChild);
+      }
+      // 大きさ: 数・px・% は img に写し、SVG の側には縦横の比 (viewBox) を書いておく
+      const img = from.ownerDocument.createElementNS('http://www.w3.org/1999/xhtml', 'img');
+      const size = (k: 'width' | 'height') => /^\s*([\d.]+)\s*(px|%)?\s*$/.exec(svg.getAttribute(k) || '');
+      const w = size('width'), h = size('height');
+      const vb = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+      if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
+        if (!w || w[2] === '%') c.setAttribute('width', String(vb[2]));
+        if (!h || h[2] === '%') c.setAttribute('height', String(vb[3]));
+      }
+      if (w) img.setAttribute('width', w[1] + (w[2] === '%' ? '%' : ''));
+      if (h && (h[2] !== '%' || fixed)) img.setAttribute('height', h[1] + (h[2] === '%' ? '%' : ''));
+      img.setAttribute('class', 'epub-svg' + (w || svg.getAttribute('width') ? '' : ' epub-svg-wide') + ' ' + (svg.getAttribute('class') || ''));
+      for (const k of ['id', 'style']) { const v = svg.getAttribute(k); if (v) img.setAttribute(k, v); }
+      const title = Array.from(svg.children).find(e => e.localName === 'title');
+      img.setAttribute('alt', svg.getAttribute('aria-label') || title?.textContent?.trim() || '');
+      const text = new XMLSerializer().serializeToString(c);
+      if (!room(text.length)) break;
+      img.setAttribute('data-epub-svg', String(out.length));
+      out.push(URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' })));
+      svg.parentNode?.replaceChild(img, svg);
+    }
+  },
+
   /** 本文の下ごしらえ (消毒の前): SVG の表紙の image を img に、epub:type を data-epub-type に、xml:lang を lang に */
   prepare(from: Element) {
     const d = from.ownerDocument;
@@ -348,6 +461,7 @@ const EpubView_ = {
       img.setAttribute('class', 'epub-svg-image');
       if (svg.parentNode) svg.parentNode.replaceChild(img, svg);
     }
+    for (const m of elementsNamed(from, 'math')) if (m.namespaceURI === NS_MATHML) m.replaceWith(plainMath(m, d));   // 【追加 0.16705】
     const all = [from].concat(Array.from(from.getElementsByTagName('*')));
     for (const e of all) {
       const t = attrNs(e, NS_OPS, 'type');
@@ -358,17 +472,25 @@ const EpubView_ = {
       if (st) e.setAttribute('style', renameEpubProps(st));
     }
   },
-  /** SVG が読む順に入っているとき: 中の image だけを出す (SVG そのものは通さない) */
+  /** SVG が読む順に入っているとき: SVG を本文に 1 つだけ持つページにする (図は svgFigures か prepare が img に直す) */
   svgPage(src: string): Document {
     const x = new DOMParser().parseFromString(src, 'image/svg+xml');
     const out = document.implementation.createHTMLDocument('');
-    const ims = elementsNamed(x, 'image');
-    for (const im of ims) {
-      const img = out.createElement('img');
-      img.setAttribute('src', im.getAttributeNS(NS_XLINK, 'href') || im.getAttribute('href') || '');
-      img.setAttribute('alt', '');
-      out.body.appendChild(img);
+    if (x.documentElement.localName !== 'svg') return out;
+    for (const n of Array.from(x.childNodes)) {   // <?xml-stylesheet href="..."?> は link に
+      const m = n.nodeType === 7 && n.nodeName === 'xml-stylesheet' ? /(?:^|\s)href\s*=\s*["']([^"']+)["']/.exec(n.nodeValue || '') : null;
+      if (!m) continue;
+      const l = out.createElement('link');
+      l.setAttribute('rel', 'stylesheet');
+      l.setAttribute('href', m[1]);
+      out.head.appendChild(l);
     }
+    for (const st of elementsNamed(x, 'style')) {   // SVG の中の style も、@import の先を読めるように章の CSS と同じ所へ
+      const h = out.createElement('style');
+      h.textContent = st.textContent;
+      out.head.appendChild(h);
+    }
+    out.body.appendChild(out.importNode(x.documentElement, true));
     return out;
   },
   markMissing(im: Element) {   // 出せない画像の代わりに、説明の字を置く
@@ -410,7 +532,7 @@ const EpubView_ = {
       try {
         if (typeof CSSImportRule !== 'undefined' && r instanceof CSSImportRule) { del(i); continue; }
         if (r instanceof CSSStyleRule) {
-          const s = scopeSelector(r.selectorText);
+          const s = svgToImgSelector(scopeSelector(r.selectorText));
           if (s !== r.selectorText) r.selectorText = s;
         }
         if (r.style) await EpubView.cleanStyle(r.style, base, res);
