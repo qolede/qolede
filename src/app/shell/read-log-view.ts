@@ -185,6 +185,7 @@ export const ReadLogView = {
   },
   hide() {   // 読み取り結果の欄を閉じる
     if (ReadLogView.el) { ReadLogView.el.hidden = true; modalHide(ReadLogView.el); }   // 【変更 0.1245】
+    document.getElementById('readlog-tbody')?.replaceChildren();   // 【追加 0.12185】開くときに作り直すので、前の行の並びを計算しなくて済むように片付ける
     const b = ReadLogView.backFocus;
     ReadLogView.backFocus = null;
     if (b?.isConnected) b.focus();
