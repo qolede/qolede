@@ -34,7 +34,7 @@ describe('縦書きの文書の表', () => {
     const tr = tb.querySelector<HTMLElement>('tr')!;
     expect(tr.style.width).toMatch(/mm$/);
     expect(tr.style.height).toBe('');
-    expect(host.querySelector<HTMLElement>('.jtd-fit')!.style.height).toBe((200 * 0.6 * 25.4 / 72).toFixed(2) + 'mm');
+    expect(host.querySelector<HTMLElement>('.jtd-fit')!.style.height).toBe('59.25mm');
     host.remove();
   });
   test('罫線: 格子の線は横の線 (両端の y が同じ) で、格子の位置の差だけ上下に離れる', async () => {

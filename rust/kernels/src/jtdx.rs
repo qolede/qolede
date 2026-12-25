@@ -155,7 +155,7 @@ impl<'a> At<'a> { fn at(&self, u: i64) -> Option<&'a Vec<(u32, u32)>> { self.st.
 struct LineMark { starts: Vec<i64>, end: i64, pages: Vec<i64>, part: bool }   // 行の始まりの位置と、本文の終わり。【追加 0.12201】pages: 2 枚目からの用紙の、最初の行の始まり (/PageMark)
 
 /// buildBlocks の結果
-struct Graph { paras: Vec<Para>, rows: Vec<Row>, tables: Vec<Table>, blocks: Vec<Blk>, tab_mm: Option<f64>, line_mark: bool, page_mark: Option<i64>, pitches: Vec<(u32, u32, u32)>, cols: Option<u32> }
+struct Graph { paras: Vec<Para>, rows: Vec<Row>, tables: Vec<Table>, blocks: Vec<Blk>, tab_mm: Option<f64>, line_mark: bool, page_mark: Option<i64>, page_styles: Vec<u8>, pitches: Vec<(u32, u32, u32, u8)>, cols: Option<u32> }
 
 const ALIGNS: [&str; 4] = ["left", "center", "right", "distribute"];
 /// 【変更 0.12111】1/100 mm の字の大きさ → pt。0.5 pt 刻みの値の近く (0.06 pt 以内。10.5 pt は 370〜372) はその値、ほかは 0.01 pt まで
@@ -282,15 +282,16 @@ fn page_lines(b: &[u8]) -> Vec<(i64, i64, usize)> {   // 3 つ目は記録の始
 
 /// 【追加 0.12201】/PageMark の行の記録 (用紙の最初と最後の行) から、標準の改行幅の行の (字の高さ, 行送り, 数) を数の多い順に返す (1/100 mm)。
 /// 並びは u16 で … 行間 (6)、… 字の高さ (11)、00FF (12。標準の改行幅)、行送り (13) = 字の高さ + 行間。本文の行のある用紙だけを見る
-fn page_pitches(b: &[u8], pages: &[(i64, i64, usize)], lines: i64) -> Vec<(u32, u32, u32)> {
-    let mut out: Vec<(u32, u32, u32)> = Vec::new();
+fn page_pitches(b: &[u8], pages: &[(i64, i64, usize)], lines: i64) -> Vec<(u32, u32, u32, u8)> {   // 【変更 0.12211】4 つ目は用紙のスタイルの番号
+    let mut out: Vec<(u32, u32, u32, u8)> = Vec::new();
     for (i, p) in pages.iter().enumerate().take_while(|(_, p)| p.0 < lines) {
         let end = pages.get(i + 1).map_or(b.len(), |n| n.2).min(p.2 + 84);
+        let sty = b.get(p.2 + 6).copied().unwrap_or(0);
         let mut at = p.2 + 16;
         while at + 28 <= end {
             let w = |k: usize| be16(b, at + k * 2).unwrap_or(0) as u32;
             if w(12) == 0xff && w(11) > 0 && w(13) == w(11) + w(6) {
-                match out.iter_mut().find(|x| x.0 == w(11) && x.1 == w(13)) { Some(x) => x.2 += 1, None => out.push((w(11), w(13), 1)) }
+                match out.iter_mut().find(|x| x.0 == w(11) && x.1 == w(13) && x.3 == sty) { Some(x) => x.2 += 1, None => out.push((w(11), w(13), 1, sty)) }
                 at += 28;
             } else { at += 2; }
         }
@@ -462,7 +463,7 @@ impl<'a> B<'a> {
 
 fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎の本文の字句 (7 つ組) を順に読み、段落・表・行・罫線・改ページなどの Graph を組み立てる
     let tokens = tokens_of(units);
-    let mut b = B { at, g: Graph { paras: Vec::new(), rows: Vec::new(), tables: Vec::new(), blocks: Vec::new(), tab_mm: None, line_mark: false, page_mark: None, pitches: Vec::new(), cols: None }, para: new_para(),
+    let mut b = B { at, g: Graph { paras: Vec::new(), rows: Vec::new(), tables: Vec::new(), blocks: Vec::new(), tab_mm: None, line_mark: false, page_mark: None, page_styles: Vec::new(), pitches: Vec::new(), cols: None }, para: new_para(),
         align: "left", indent: None, feed: None, para_align: None, para_fmt: None, table: None, row: None, page_break: 0,
         breaks: lm, bi: 0, pi: 0, turn: 0, sect: false, break_pending: false, last_unit: -1, pst: None, para_pst: None, sp: (0, 0), para_sp: None, look_of: None };
     let mut anchors = 0u32;
@@ -721,9 +722,10 @@ fn w_graph(j: &mut J, g: &Graph) {   // Graph (段落 p・行 r・表・ブロ�
     j.s("],\"tab\":"); match g.tab_mm { Some(v) => j.num(v), None => j.s("null") }
     if g.line_mark { j.s(",\"lm\":true"); }
     if let Some(n) = g.page_mark { j.s(",\"pm\":"); j.int(n); }
+    if !g.page_styles.is_empty() { j.s(",\"pgs\":["); for (i, n) in g.page_styles.iter().enumerate() { if i > 0 { j.s(","); } j.int(*n as i64); } j.s("]"); }   // 【追加 0.12211】
     if !g.pitches.is_empty() {
         j.s(",\"pit\":[");
-        for (i, x) in g.pitches.iter().take(8).enumerate() { if i > 0 { j.s(","); } j.s("["); j.int(x.0 as i64); j.s(","); j.int(x.1 as i64); j.s("]"); }
+        for (i, x) in g.pitches.iter().take(32).enumerate() { if i > 0 { j.s(","); } j.s("["); j.int(x.0 as i64); j.s(","); j.int(x.1 as i64); if x.3 != 0 { j.s(","); j.int(x.3 as i64); } j.s("]"); }
         j.s("]");
     }
     if let Some(c) = g.cols { j.s(",\"cols\":"); j.int(c as i64); }
@@ -753,6 +755,9 @@ pub(crate) fn parse_blocks(dt: &[u8], line_mark: &[u8], page_mark: &[u8], j: &mu
     let mut g = build(&units, At { st: &st, off: 0 }, lm.as_ref());
     if let Some(l) = &lm {
         g.pitches = page_pitches(page_mark, &pages, l.starts.len() as i64);
+        // 【追加 0.12211】用紙ごとのスタイルの番号 (どれも 0 なら付けない)
+        let sty: Vec<u8> = pages.iter().enumerate().filter(|(i, p)| *i == 0 || l.starts.get(p.0 as usize).is_some_and(|&s| s < units.len() as i64)).filter_map(|(_, p)| page_mark.get(p.2 + 6).copied()).collect();
+        if sty.iter().any(|&n| n != 0) { g.page_styles = sty; }
         // 最後の行までの割りがあれば -1、途中までなら、分かっている用紙の替わり目の数
         if !pages.is_empty() { g.page_mark = Some(if !l.part && pages.iter().any(|p| p.1 + 1 >= l.starts.len() as i64) { -1 } else { l.pages.len() as i64 }); }
     }
@@ -763,9 +768,56 @@ pub(crate) fn parse_blocks(dt: &[u8], line_mark: &[u8], page_mark: &[u8], j: &mu
 /// pageSetup
 /// 【変更 0.10731】hdr: /Header の中身。Some なら柱 (headers) のうち /Header に place − 1 番の中身のあるものだけを残し、中身を blocks に書く (readJtd の柱。jtd_read.rs)
 pub(crate) fn page_setup(b: &[u8], j: &mut J, hdr: Option<&[u8]>) -> bool {
-    if b.len() < 10 || b[0] != 0 || b[1] != 1 || b[2] != 0 || b[3] != 2 || b[4] != 0x10 || b[5] != 0 { return false; }
-    let end = (10u64 + be32(b, 6).unwrap_or(0) as u64).min(b.len() as u64) as usize;
+    let recs = view_recs(b);
+    if recs.is_empty() { return false; }
+    setup_of(&recs, j, hdr, 0)
+}
+
+/// 【追加 0.12211】/PageLayoutStyle の用紙のスタイル → [[スタイルの番号, pageSetup と同じ形], …]。view は /DocumentViewStyles (スタイルに無い値の元)、hdr は /PageLayoutStyleHeader。
+/// サブ 1 (名前 → 区画の番号) とサブ 2 (名前 → スタイルの番号) を名前で結び、区画 (サブの番号 = 区画の番号) の記録を、文書の記録の後ろに足して読む
+fn page_styles(view: &[u8], b: &[u8], hdr: &[u8], j: &mut J) {
+    j.s("[");
+    let list = subs(b).unwrap_or_default();
+    let sub = |id: u32| list.iter().find(|x| x.0 == id).map(|x| &x.1[..]);
+    let names = |id: u32, wide: usize| -> Vec<(Vec<u8>, u32)> {   // u16 個数、(u16 字数、名前、番号) × 個数
+        let mut out = Vec::new();
+        let Some(d) = sub(id) else { return out; };
+        let mut o = 2usize;
+        for _ in 0..be16(d, 0).unwrap_or(0).min(256) {
+            let n = be16(d, o).unwrap_or(0) as usize * 2;
+            let (Some(name), Some(v)) = (d.get(o + 2..o + 2 + n), if wide == 4 { be32(d, o + 2 + n) } else { be16(d, o + 2 + n) }) else { break; };
+            out.push((name.to_vec(), v));
+            o += 2 + n + wide;
+        }
+        out
+    };
+    let regions = names(1, 4);
+    let base = view_recs(view);
+    let mut first = true;
+    for (name, no) in names(2, 2) {
+        let Some(region) = regions.iter().find(|x| x.0 == name).map(|x| x.1) else { continue; };
+        let Some(d) = sub(region).filter(|d| be16(d, 0) == Some(0x4444)) else { continue; };
+        let mut recs = base.clone();
+        recs.push((0x4000, &[]));   // ここから後ろがスタイルの記録
+        let mut o = 6 + be16(d, 4).unwrap_or(0) as usize * 2;
+        while let (Some(tag), Some(len)) = (be16(d, o), be16(d, o + 2)) {
+            if tag == 0xffff { break; }
+            recs.push((tag, d.get(o + 4..o + 4 + len as usize).unwrap_or(&[])));
+            o += 4 + len as usize;
+        }
+        let at = j.0.len();
+        if !first { j.s(","); }
+        j.s("["); j.int(no as i64); j.s(",");
+        if setup_of(&recs, j, Some(hdr), region as i64 * 9) { j.s("]"); first = false; } else { j.0.truncate(at); }
+    }
+    j.s("]");
+}
+
+/// /DocumentViewStyles の記録の並び (読めなければ空)
+fn view_recs(b: &[u8]) -> Vec<(u32, &[u8])> {
     let mut recs: Vec<(u32, &[u8])> = Vec::new();
+    if b.len() < 10 || b[0] != 0 || b[1] != 1 || b[2] != 0 || b[3] != 2 || b[4] != 0x10 || b[5] != 0 { return recs; }
+    let end = (10u64 + be32(b, 6).unwrap_or(0) as u64).min(b.len() as u64) as usize;
     let mut i = 10usize;
     while i + 4 <= end {
         let tag = be16(b, i).unwrap_or(0);
@@ -773,7 +825,11 @@ pub(crate) fn page_setup(b: &[u8], j: &mut J, hdr: Option<&[u8]>) -> bool {
         recs.push((tag, &b[(i + 4).min(end)..(i + 4 + len).min(end)]));
         i += 4 + len;
     }
-    if recs.is_empty() { return false; }
+    recs
+}
+
+/// 用紙の記録の並び → pageSetup の JSON。hdr は柱の中身、hdr_at は場所 1 の柱のサブの番号 (文書は 0、スタイルは 区画の番号 × 9)
+fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -> bool {
     // マスク 1 バイト + 立っているビットの値
     let group = |p: &[u8], at: usize, sizes: [u8; 8]| -> Option<([Option<u32>; 8], usize)> {
         if at >= p.len() { return None; }
@@ -792,11 +848,11 @@ pub(crate) fn page_setup(b: &[u8], j: &mut J, hdr: Option<&[u8]>) -> bool {
     let mut margins = [3200u32, 3000, 3000, 2500];   // 【変更 0.12201】上の余白が省かれた文書は 32 mm (30 mm としていた。PDF の字の位置と、(297 − 32 − 下) ÷ 行数 = /PageMark の行送り の両方が合う)   // 【変更 0.12141】右の余白が省かれた文書は 25 mm (30 mm としていた。PDF の折り返した行の右端が、省かれた文書のどれでも用紙の右から 25 mm だった)
     let (mut half_chars, mut lines, mut font, mut vertical) = (80u32, 40u32, 370u32, false);
     let (mut default_font, mut col_gap, mut col_gap3, mut page_start, mut columns): (Option<u32>, Option<u32>, Option<u32>, Option<i32>, Option<u32>) = (None, None, None, None, None);
-    let (mut pitch, mut by_count): (Option<i32>, bool) = (None, false);   // 標準の字間 (1/1024 字) と、字送りを 1 行の字数から決める印
+    let (mut pitch, mut by_count, mut step): (Option<i32>, bool, bool) = (None, false, false);   // 標準の字間 (1/1024 字) と、字送りを 1 行の字数から決める印
     let mut justify = 2u8;   // 折り返した行の右端をそろえるか (2 本文とセル、1 本文だけ、0 そろえない)
     let mut headers: Vec<(u32, u32, f64)> = Vec::new();
     let mut header_align: Vec<(u32, u32)> = Vec::new();
-    for &(tag, p) in &recs {
+    for &(tag, p) in recs {
         if tag == 0x1001 {
             if let Some((f, _)) = group(p, 0, [0, 4, 4, 1, 0, 1, 1, 0]) { if let Some(v) = f[1] { paper[0] = v; } if let Some(v) = f[2] { paper[1] = v; } }
         } else if tag == 0x1002 {
@@ -815,15 +871,31 @@ pub(crate) fn page_setup(b: &[u8], j: &mut J, hdr: Option<&[u8]>) -> bool {
                         if m & 0x40 != 0 && m & 0x20 == 0 && let Some(v) = be16(p, i) { col_gap3 = Some(v); }
                     }
             }
-        } else if tag == 0x100b {
-            by_count = p.first().is_some_and(|m| m & 0x81 == 0x81);
+        } else if tag == 0x4000 {   // 【追加 0.12211】ここから用紙のスタイル。柱と段組は文書のものを引き継がない
+            headers.clear(); header_align.clear(); columns = None; vertical = false;
+        } else if tag == 0x4001 {   // 用紙の大きさ (1001 の後ろのマスクと同じ並び。ビット 0 が 2 バイト。横向きの用紙は幅 297・高さ 210 と入っている)
+            if let Some((f, _)) = group(p, 0, [2, 4, 4, 1, 1, 1, 1, 1]) { if let Some(v) = f[1] { paper[0] = v; } if let Some(v) = f[2] { paper[1] = v; } }
+        } else if tag == 0x4002 {   // 余白・段の間 (1002 の 2 つ目のマスクと同じ並びだが、ビット 2 は 1 バイト)
+            if let Some((f, _)) = group(p, 0, [1, 1, 1, 2, 2, 2, 2, 2]) {
+                for k in 0..4 { if let Some(v) = f[3 + k] { margins[k] = v; } }
+                if let Some(v) = f[7] { col_gap = Some(v); }
+            }
+        } else if tag == 0x4006 {   // 字の大きさ・書体・字間。頭の 2 バイトの後ろは 1006 と同じ大きさ・書体、次の 3F の組の 2 つ目が字間
+            if let Some((f, k)) = group(p, 2, [4, 2, 2, 2, 2, 1, 1, 2]) {
+                if let Some(v) = f[0] && v > 0 { font = v; }
+                if let Some(v) = f[1] { default_font = Some(v); }
+                if p.get(k) == Some(&0x3f) { pitch = be16(p, k + 2).map(|v| s16(v as u16)).filter(|v| v.abs() <= 1024); }
+            }
+        } else if tag == 0x100b || tag == 0x400a {
+            by_count = p.first().is_some_and(|m| m & 1 != 0) && p.get(1) == Some(&1);   // 【変更 0.12211】印は初めの値の 1 だけ (字数が既定の 40 字で省かれた文書にも付く)
             if let Some((f, next)) = group(p, 0, [1, 2, 1, 0, 1, 0, 1, 2]) {
                 if let Some(v) = f[7] && v > 0 { half_chars = v; }
+                step = f[6] == Some(1);
                 // 【追加 0.12141】次の印の 40 の値が 0 の文書は、折り返した行の右端をそろえない (一太郎の PDF で、折り返した行に半角 1 つ以上の余りのある
                 // 45 文書のうち、これの立つ 14 文書はどの行も広がらず、立たない文書は広がった)。初めの印の 40 の値が 1 の文書は、セルの行だけ広がらない
                 justify = match p.get(next) { Some(&m) if m & 0x7f == 0x40 && p.get(next + 1) == Some(&0) => 0, _ => if f[6] == Some(1) { 1 } else { 2 } };
             }
-        } else if tag == 0x100d {
+        } else if tag == 0x100d || tag == 0x4008 {
             if !p.is_empty() && p[0] & 2 != 0 && let Some(v) = be16(p, if p[0] & 1 != 0 { 2 } else { 1 }) && v > 0 { lines = v; }
         } else if tag == 0x1006 && !p.is_empty() {
             // 【変更 0.12111】大きさの無い 1006 の標準の字は 10 pt (353)。字数 × 字送りが本文の幅と合い、PDF の字も 10 pt だった (370 としていた)
@@ -881,7 +953,7 @@ pub(crate) fn page_setup(b: &[u8], j: &mut J, hdr: Option<&[u8]>) -> bool {
     let texts = match hdr { Some(hb) if !headers.is_empty() => Some(header_graphs(hb)), _ => None };
     let mut k = 0usize;
     for hd in headers.iter() {
-        let g = match &texts { Some(t) => match t.iter().find(|x| x.0 as i64 == hd.0 as i64 - 1) { Some(x) => Some(&x.1), None => continue }, None => None };
+        let g = match &texts { Some(t) => match t.iter().find(|x| x.0 as i64 == hdr_at + hd.0 as i64 - 1) { Some(x) => Some(&x.1), None => continue }, None => None };
         if k > 0 { j.s(","); }
         k += 1;
         j.s("{\"place\":"); j.int(hd.0 as i64); j.s(",\"align\":"); j.int(hd.1 as i64); j.s(",\"distMm\":"); j.num(hd.2);
@@ -890,7 +962,12 @@ pub(crate) fn page_setup(b: &[u8], j: &mut J, hdr: Option<&[u8]>) -> bool {
     }
     j.s("],\"pageStart\":"); j.int(ps);
     if let Some(v) = default_font { j.s(",\"defaultFont\":"); j.int(v as i64); }
-    if let Some(v) = pitch && !by_count { j.s(",\"charPitch\":"); j.num(v as f64 / 1024.0); }
+    // 【追加 0.12211】字数で決める字送りは、40 の値が 1 の文書では字間を 5% 刻みに切り捨てる (0.98% → 0%、5.4% → 5%、15.2% → 15%。一太郎の PDF と区別できる 51 件のうち 50 件で合った)
+    let size = font_pt * 25.4 / 72.0;
+    let line = if vertical { h - t - bo } else { (w - l - r - gap * (cols as f64 - 1.0)) / cols as f64 };
+    let over = line / (half_chars as f64 / 2.0).max(4.0) / size - 1.0;
+    let ls = if !by_count { pitch.map(|v| v as f64 / 1024.0) } else if step && over >= 0.0 { Some((over * 20.0 + 1e-6).floor() / 20.0) } else { None };
+    if let Some(v) = ls { j.s(",\"charPitch\":"); j.num(v); }
     if justify < 2 { j.s(",\"justify\":"); j.int(justify as i64); }
     j.s("}");
     true
@@ -909,7 +986,7 @@ fn header_texts(b: &[u8], j: &mut J) {
 fn header_graphs(b: &[u8]) -> Vec<(u32, Graph)> {
     let mut out: Vec<(u32, Graph)> = Vec::new();
     if let Some(list) = subs(b) {
-        for (id, data) in list.iter().take(16) {
+        for (id, data) in list.iter().take(256) {
             if out.iter().any(|x| x.0 == *id) { continue; }
             let Some((units, st)) = text_sub(data) else { continue; };
             let g = build(&units, At { st: &st, off: 0 }, None);
@@ -1272,7 +1349,7 @@ fn layout_styles(b: &[u8], j: &mut J) {
 }
 
 /// 【jtdx_json】kind: 1 parseBlocks (a = DocumentText、b = LineMark、c = PageMark)、2 pageSetup、3 headerTexts、4 frames、5 footnotes、6 background、
-/// 7 textBoxes (a = LayoutBoxText、b = LayoutBox、c = Frame)、8 fonts、9 layout_styles (a = TextLayoutStyle)。結果は JSON (UTF-8)。返り値 0 = null (読めない)、1 = できた
+/// 7 textBoxes (a = LayoutBoxText、b = LayoutBox、c = Frame)、8 fonts、9 layout_styles (a = TextLayoutStyle)、10 page_styles (a = DocumentViewStyles、b = PageLayoutStyle、c = PageLayoutStyleHeader)。結果は JSON (UTF-8)。返り値 0 = null (読めない)、1 = できた
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn jtdx_json(kind: u32, a: *const u8, al: usize, b: *const u8, bl: usize, c: *const u8, cl: usize) -> u32 { unsafe {
     let (a, b, c) = (crate::bytes(a, al), crate::bytes(b, bl), crate::bytes(c, cl));
@@ -1289,6 +1366,7 @@ pub unsafe extern "C" fn jtdx_json(kind: u32, a: *const u8, al: usize, b: *const
         7 => { text_boxes(a, b, c, &mut j, false); true }
         8 => { fonts(a, &mut j); true }
         9 => { layout_styles(a, &mut j); true }
+        10 => { page_styles(a, b, c, &mut j); true }
         _ => false,
     };
     if !ok { return 0; }
