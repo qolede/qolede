@@ -11,6 +11,7 @@ import { OfficeCore } from '../../office-core/index';   // 【追加 0.299】0.2
 import { CadRenderer } from '../formats/cad/cad-renderer';
 import { cadParseSlots, cancelCadParse, parseCadInWorker } from '../formats/cad/cad-worker-pool';   // 【変更 0.1563】0.1562 までは cad-renderer の出し直しから
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from '../base/app-state';
+import { ThumbHold } from '../base/thumb-hold';   // 【追加 0.12161】
 import { fileOf } from '../base/file-rec';
 import { OoxmlLib } from '../formats/office/ooxml-lib';
 import { TextView } from '../formats/text/text-view';
@@ -191,22 +192,23 @@ export const ThumbProgress = {
     ThumbProgress.last = now;
     const total = ThumbProgress.done + wait;
     b.hidden = false;
-    b.title = '一覧の縮小画像を作っています (見えている所の分)。作り終えた数 / 全部の数';
+    b.title = ThumbHold.on ? '本文で探す間は、縮小画像づくりを休みます。探し終えると続きを作ります' : '一覧の縮小画像を作っています (見えている所の分)。作り終えた数 / 全部の数';
     let t = b.querySelector('span'), bar = b.querySelector('.sb-thumbs-bar i') as HTMLElement | null;
     if (!t || !bar) { b.textContent = ''; t = document.createElement('span'); const o = document.createElement('span'); o.className = 'sb-thumbs-bar'; bar = document.createElement('i'); o.appendChild(bar); b.append(t, o); }
-    t.textContent = '縮小画像を作っています ' + ThumbProgress.done.toLocaleString('ja-JP') + ' / ' + total.toLocaleString('ja-JP');
+    t.textContent = (ThumbHold.on ? '縮小画像は検索の後に作ります ' : '縮小画像を作っています ') + ThumbProgress.done.toLocaleString('ja-JP') + ' / ' + total.toLocaleString('ja-JP');
     bar.style.width = Math.round(100 * ThumbProgress.done / total) + '%';
   },
 };
 // 縮小画像の列を 1 つずつ作る (主表示を優先している間は休む)
 export async function processThumbQueue() {
+  if (ThumbHold.on) { ThumbProgress.update(); return; }   // 【追加 0.12161】本文で探す間は休む (終わると呼び直される)
   if (!AppState.isThumbPaused) void ThumbSideLane.pump();   // 【追加 0.2241】休んでいた別の列も
   if (AppState.isThumbProcessing || AppState.isThumbPaused) return;
   if (AppState.thumbQueue.length === 0) return;
   AppState.isThumbProcessing = true;
   const generation = AppState.datasetGeneration;
   try {
-  while (generation === AppState.datasetGeneration && AppState.thumbQueue.length > 0 && !AppState.isThumbPaused) {
+  while (generation === AppState.datasetGeneration && AppState.thumbQueue.length > 0 && !AppState.isThumbPaused && !ThumbHold.on) {
     const task = AppState.thumbQueue.shift();
     if (!task) break;
     // 【修正 0.107】別のフォルダへ移ると一覧の DOM は作り直されるが、
@@ -240,7 +242,7 @@ export async function processThumbQueue() {
   } finally {
     AppState.isThumbProcessing = false;
     ThumbProgress.update(true);   // 【追加 0.1772】待ちが無ければ消す
-    if (AppState.thumbQueue.length && !AppState.isThumbPaused) processThumbQueue();
+    if (AppState.thumbQueue.length && !AppState.isThumbPaused && !ThumbHold.on) processThumbQueue();
     else void CadBigThumb.pump();   // 【追加 0.4721】大きな図面の縮小画像は、ほかを作り終えてから
   }
 }
@@ -310,7 +312,7 @@ export const ThumbSideLane = {
     if (ThumbSideLane.running) return;
     ThumbSideLane.running = true;
     try {
-      while (ThumbSideLane.queue.length && !AppState.isThumbPaused) {   // 主表示を優先している間は休む (processThumbQueue が呼び直す)
+      while (ThumbSideLane.queue.length && !AppState.isThumbPaused && !ThumbHold.on) {   // 主表示を優先している間は休む (processThumbQueue が呼び直す)
         const task = ThumbSideLane.queue.shift()!;
         if (isThumbTaskStale(task)) continue;
         if (!isThumbNear(task.canvas)) { requeueThumbLater(task.canvas); continue; }
@@ -774,7 +776,7 @@ export const CadBigThumb = {
   },
   async _pumpLoop() {   // 列の図面を順に描く
     while (CadBigThumb.queue.length) {
-      if (AppState.isThumbPaused || AppState.isThumbProcessing || AppState.thumbQueue.length || ThumbSideLane.running || ThumbSideLane.queue.length) return;
+      if (AppState.isThumbPaused || ThumbHold.on || AppState.isThumbProcessing || AppState.thumbQueue.length || ThumbSideLane.running || ThumbSideLane.queue.length) return;
       if (cadParseSlots.has('preview')) {   // 右の表示の図面を読んでいる: 少し待って見直す
         if (!CadBigThumb._retry) CadBigThumb._retry = setTimeout(() => { CadBigThumb._retry = 0; void CadBigThumb.pump(); }, 500);
         return;
@@ -1652,3 +1654,9 @@ async function renderPdfThumbnail(url: string, canvas: ThumbCanvas, px: number, 
     }
   }
 }
+// 【追加 0.12161】本文で探し始めたら休み (読みかけの大きな図面は止めて後でやり直す)、終わったら続きを作る
+ThumbHold.listen(on => {
+  if (on) CadBigThumb.yieldToPreview();
+  ThumbProgress.update(true);
+  if (!on) void processThumbQueue();   // 別の列・大きな図面の列もここから動く
+});
