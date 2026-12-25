@@ -1,4 +1,5 @@
 import { devLog, ignored } from '../../common/ignore';   // 【追加 0.562】
+import { TOOLBAR_STATUS_FIT_MS } from '../../common/limits';   // 【追加 0.12246】
 import { anchorPop, coveredByOverlay, escapeHtml, focusFirstShown, focusInside, hidePop, holdNavKeys, initPop, pageEl, showPop } from '../base/prelude';
 import { ViewMode } from '../base/view-mode';   // 【追加 0.514】
 import { clearSavedPrefs, DrawEngine, GalleryTip, ImgSelf, INITIAL_FIT_CHOICES, InitialFit, JwwColor, JwwEmbed, NativePdfBar, RecentPref, ToolbarSize, TreeTip, UiText, type TipPref } from '../base/view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
@@ -521,7 +522,13 @@ const TouchUi_ = {
     //   下の状態表示が変わったら、「…」に入れる状態表示の入口 (切れているときだけ出す) の有無も見直す
     watch(tb, { attributes: true, subtree: true, attributeFilter: ['hidden', 'disabled'] });
     const sb = document.getElementById('statusbar');
-    if (sb) watch(sb, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
+    // 【変更 0.12246】状態表示の変化では、間を置いてまとめて合わせ直す (TOOLBAR_STATUS_FIT_MS)。状態表示の字は、写真の信憑性を裏で調べている間
+    //   毎コマ変わる (「調べた n / m 枚」)。0.12245 まではそのたびに次のコマで fit が走り、配置の測り直しを毎コマ強いた
+    //   (信憑性確認の一覧を開いて調べている間、写真 1 万枚で止まりの合計 5.5 秒・2 万枚で 88 秒。速さのレビュー 4 巡目 セット 9)。
+    //   ここで見るのは「…」に入れる状態表示の入口の有無だけなので、少し遅れても困らない
+    let slow = 0;
+    const scheduleSlow = () => { if (!slow) slow = window.setTimeout(() => { slow = 0; schedule(); }, TOOLBAR_STATUS_FIT_MS); };
+    if (sb) { const w = new MutationObserver(scheduleSlow); w.observe(sb, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] }); watchers.push(w); }
     window.addEventListener('resize', schedule);
     pageEl('search-reset').addEventListener('click', () => {
       TreeView.kindFilter = '';   // 【追加 0.838】形式の絞り込みも外す
