@@ -278,13 +278,14 @@ impl Pdf {
 enum Wrap { Null, Ok, Range(f64) }   // 包んだ結果 (Null 包めない・Ok できた・Range 範囲の外)
 
 /// d (f64 の並び): [幅, 高さ, リトルエンディアンか, CCITT の画素の上限, カラーの画素の上限, TIFF_PIXELS, TIFF_DECODE_BYTES, TIFF_PDF_BLOCKS,
-/// TIFF_ICC_BYTES, 向きを付けるか, マスクがあるか, マスクの高さ, ページのタグ…, (マスクがあれば) マスクのタグ…]
+/// TIFF_ICC_BYTES, 向きを付けるか (1) + 形だけを調べて PDF は書かないか (2。【追加 0.15353】), マスクがあるか, マスクの高さ, ページのタグ…, (マスクがあれば) マスクのタグ…]
 fn wrap(u8: &[u8], d: &[f64], meta: &mut Vec<f64>) -> Wrap {
     if d.len() < 12 { return Wrap::Null; }
     let (w, h, le) = (d[0], d[1], d[2] != 0.0);
     let lim = Lim { ccitt_px: d[3], color_px: d[4], pixels: d[5], decode_bytes: d[6], blocks: d[7] };
     let icc_max = d[8];
-    let orient = d[9] != 0.0;
+    let orient = d[9] as i32 & 1 != 0;
+    let plan_only = d[9] as i32 & 2 != 0;
     let (tags, p) = read_tags(d, 12);
     let mask_tags = if d[10] != 0.0 { Some(read_tags(d, p).0) } else { None };
     let file_len = u8.len() as f64;
@@ -321,6 +322,9 @@ fn wrap(u8: &[u8], d: &[f64], meta: &mut Vec<f64>) -> Wrap {
     let mut content = String::new();
     let mut names = String::new();
     if let Some(m) = o { content.push_str(&format!("q {} cm\n", m.iter().map(|&v| js_num(v)).collect::<Vec<_>>().join(" "))); }
+    let b = |x: bool| if x { 1.0 } else { 0.0 };
+    *meta = vec![out_w, out_h, b(icc.is_some()), pl.comp, pl.photometric, pl.bps, pl.spp, b(ccitt), b(pl.tiled), blocks as f64, pl.bw, pl.bh, b(swap), b(mk.is_some())];
+    if plan_only { crate::set_result(Vec::new()); return Wrap::Ok; }
     let y_of = |i: usize| ((i as f64 / pl.across) as i64 as f64) * pl.bh;   // (i / across) | 0 (blocks は 65536 以下)
     for i in 0..blocks {
         let x0 = (i as f64 % pl.across) * pl.bw;
@@ -332,7 +336,10 @@ fn wrap(u8: &[u8], d: &[f64], meta: &mut Vec<f64>) -> Wrap {
     }
     if o.is_some() { content.push_str("Q\n"); }
 
-    let mut pdf = Pdf { out: Vec::new(), xref: Vec::new() };
+    // 【変更 0.15353】受け皿を初めから中身の大きさで取る。0.15352 までは足りなくなるたびに倍に取り直して写したので、189 MB の TIFF で
+    //   約 0.1 秒余分にかかり、メモリーも最大で約 2 倍使った
+    let body: usize = if jpegs.is_empty() { (0..blocks).map(|i| sub(u8, pl.offsets[i], pl.offsets[i] + pl.counts[i]).len()).sum() } else { jpegs.iter().map(|j| j.0.len()).sum() };
+    let mut pdf = Pdf { out: Vec::with_capacity(body.min(u8.len().saturating_mul(2)) + 4096 + blocks * 400), xref: Vec::new() };
     pdf.push("%PDF-1.7\n%\u{E2}\u{E3}\u{CF}\u{D3}\n".as_bytes());   // JS の TextEncoder と同じ UTF-8
     pdf.obj(1, &[b"<< /Type /Catalog /Pages 2 0 R >>"]);
     pdf.obj(2, &[b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>"]);
@@ -418,8 +425,6 @@ fn wrap(u8: &[u8], d: &[f64], meta: &mut Vec<f64>) -> Wrap {
     for n in 1..size { tbl.push_str(&format!("{:010} 00000 n \n", pdf.xref[n])); }
     pdf.push(tbl.as_bytes());
     pdf.push(format!("trailer\n<< /Size {size} /Root 1 0 R >>\nstartxref\n{xref_at}\n%%EOF\n").as_bytes());
-    let b = |x: bool| if x { 1.0 } else { 0.0 };
-    *meta = vec![out_w, out_h, b(icc.is_some()), pl.comp, pl.photometric, pl.bps, pl.spp, b(ccitt), b(pl.tiled), blocks as f64, pl.bw, pl.bh, b(swap), b(mk.is_some())];
     crate::set_result(pdf.out);
     Wrap::Ok
 }
