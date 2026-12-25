@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // 【追加 0.3504】MS Project の計画 (office-core/mpp) の試験。小さな XML (MSPDI) をその場で組み立てる (見本の計画はリポジトリに入れない)。
-// 見本があれば (QD_MPP_SAMPLES = MPXJ の試験データの置き場)、Project 2010 以降の .mpp をすべて読み、表とガントチャートを描けるかを見る。
+// 見本があれば (QD_MPP_SAMPLES = MPXJ の試験データの置き場)、Project 2000 以降の .mpp をすべて読み、表とガントチャートを描けるかを見る。
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -66,14 +66,14 @@ describe('MS Project の .mpp', () => {
     expect(oldProjectVersion(has(['   19']))).toBe('Project 2000〜2003');
     expect(oldProjectVersion(has(['   1', 'Props']))).toBe('Project 98');
     expect(oldProjectVersion(has(['   114']))).toBe(null);
-    expect(() => openMpp({ has: has(['   112']), at: () => null }, {}, () => {})).toThrow(OfficeError);   // 【変更 0.9825】器を渡す
+    expect(() => openMpp({ has: has(['   1', 'Props']), at: () => null }, {}, () => {})).toThrow(OfficeError);   // 【変更 0.9825】器を渡す【変更 0.16701】断るのは Project 98 だけ
   });
 });
 
 const dir = process.env.QD_MPP_SAMPLES;
 const files = dir && fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => /\.mpp$/i.test(f)).map(f => path.join(dir, f)) : [];
 describe.skipIf(!files.length)('見本の .mpp', () => {
-  test('2010 以降の形式は描き、古い形式は OfficeError で断る', async () => {
+  test('2000 以降の形式は描き、Project 98 の形式は OfficeError で断る', async () => {
     let ok = 0, old = 0;
     for (const f of files) {
       const b = fs.readFileSync(f);
@@ -81,8 +81,9 @@ describe.skipIf(!files.length)('見本の .mpp', () => {
       let cfb;
       try { cfb = readCfb(buf); } catch { continue; }
       const has = (n: string) => cfb.has(n);
-      if (!has('   114')) {
-        if (oldProjectVersion(has)) { expect(() => openMpp(cfb, {}, () => {}), f).toThrow(OfficeError); old++; }
+      const v = oldProjectVersion(has);
+      if (!has('   114') && (!v || v === 'Project 98')) {
+        if (v) { expect(() => openMpp(cfb, {}, () => {}), f).toThrow(OfficeError); old++; }
         continue;
       }
       let doc;
@@ -93,6 +94,6 @@ describe.skipIf(!files.length)('見本の .mpp', () => {
       ok++;
     }
     expect(ok).toBeGreaterThan(0);
-    expect(old).toBeGreaterThan(0);
+    console.log('描いた ' + ok + ' 個、断った Project 98 ' + old + ' 個');
   }, 120000);
 });

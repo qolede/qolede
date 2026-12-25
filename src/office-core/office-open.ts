@@ -239,7 +239,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
         return note ? Object.assign(d, { note }) : d;
       }
       // 【追加 0.3502】Visio 2000〜2010 の図面 (.vsd・.vss・.vst)。0.3503 から図形を描く (版 5 などは縮小画像)
-      // 【追加 0.3504】MS Project の計画 (.mpp・.mpt)。根の「   114」(2010 以降) を読み、古い版は版の名前を添えて断る
+      // 【追加 0.3504】MS Project の計画 (.mpp・.mpt)。【変更 0.16701】2000 以降の形式を読み、Project 98 は版の名前を添えて断る
       const has = (n: string) => cfb.has(n);
       if (has('   114') || oldProjectVersion(has)) return openMpp(cfb, props, destroy);   // 【変更 0.9825】器を渡す
       if (isHanako(cfb)) return openHanako(cfb, props, urls, destroy);   // 【追加 0.11981】花子の図面 (.jhd)
