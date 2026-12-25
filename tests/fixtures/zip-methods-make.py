@@ -19,6 +19,11 @@ def ppmd_zip(d, order=8, mem_mb=16, restore=0):
 
 methods = {'bzip2': (12, bz2.compress(data)), 'lzma': (14, lzma_zip(data)), 'zstd': (93, zstandard.ZstdCompressor(level=9).compress(data)),
            'xz': (95, lzma.compress(data, format=lzma.FORMAT_XZ, preset=6)), 'ppmd': (98, ppmd_zip(data))}
+# 【追加 0.15351】区切り (frame) が 2 つと読み飛ばす区切りのある Zstandard、流れが 2 つの BZip2 (並列に圧縮する道具の形)、乱数の大きな中身 (塊が大きい)
+half = len(data) // 2
+zc = lambda d: zstandard.ZstdCompressor(level=9).compress(d)
+methods['zstd2'] = (93, struct.pack('<II', 0x184D2A50, 4) + b'skip' + zc(data[:half]) + zc(data[half:]))
+methods['bzip22'] = (12, bz2.compress(data[:half]) + bz2.compress(data[half:]))
 lines = ['// 【追加 0.12102】tests/fixtures/zip-methods-make.py が作った ZIP (中身は作りもの)。手で直さない']
 def emit(name, b):
     lines.append("export const %s = '%s';" % (name, base64.b64encode(b).decode()))

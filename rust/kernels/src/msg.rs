@@ -173,6 +173,21 @@ fn multipart(kind: &str, level: &str, parts: Vec<Part>) -> Part {
     Part { head, body }
 }
 
+/// 圧縮 RTF (PR_RTF_COMPRESSED) を RTF にする。頭 16 バイト = 後ろの長さ・戻した長さ・種類・CRC
+/// 【修正 0.15351】crate は、頭が 16 バイトより短いものと、無圧縮で長さが合わないものに panic する (部品ごと止まり、件名や添付も出せない)。
+///   無圧縮はここで切り出し、圧縮したものだけを crate に渡す。後ろに余分なバイトがあるものは、頭に書かれた長さで切ってから渡す
+fn rtf_body(c: &[u8]) -> Option<Vec<u8>> {
+    let at = |i: usize| c.get(i..i + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
+    let (packed, raw, kind) = (at(0)?, at(4)?, at(8)?);
+    let body = c.get(16..)?;
+    if kind == 0x414C_454D { return Some(body[..raw.min(body.len())].to_vec()); }   // "MELA" = 無圧縮
+    if raw > c.len().saturating_mul(16).min(MSG_OUT) { return None; }   // crate は書かれた長さを先に確保する
+    let end = packed.saturating_add(4).min(c.len());
+    if end < 16 { return None; }
+    let rtf = compressed_rtf::decompress_rtf(&c[..end]).ok()?;
+    Some(rtf.chars().map(|c| c as u32 as u8).collect())   // crate は 1 バイトを 1 字にして返す
+}
+
 fn message(cx: &mut Cx, dir: &str, prop_head: usize, depth: u32) -> Vec<u8> {
     let props = Props::read(cx, dir, prop_head);
     let cp = props.int(0x3FFD).or_else(|| props.int(0x3FDE));
@@ -219,10 +234,7 @@ fn message(cx: &mut Cx, dir: &str, prop_head: usize, depth: u32) -> Vec<u8> {
         _ => parts.push(multipart("alternative", &level("a"), bodies)),
     }
     if no_body && let Some(c) = cx.bytes(&format!("{dir}__substg1.0_10090102")) {
-        // 頭の 16 バイトより短いものや、無圧縮の長さが合わないものは crate が panic するので先に断る
-        let fits = c.len() >= 16 && (u32::from_le_bytes([c[4], c[5], c[6], c[7]]) as usize) <= c.len().saturating_mul(16).min(MSG_OUT);
-        if fits && let Ok(rtf) = compressed_rtf::decompress_rtf(&c) {
-            let bytes: Vec<u8> = rtf.chars().map(|c| c as u32 as u8).collect();   // crate は 1 バイトを 1 字にして返す
+        if let Some(bytes) = rtf_body(&c) {
             parts.push(leaf("application/rtf", &format!("Content-Disposition: attachment; filename*=UTF-8''{}\r\n", percent("本文.rtf")), &bytes));
         }
     }

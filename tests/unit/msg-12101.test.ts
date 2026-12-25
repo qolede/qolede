@@ -46,6 +46,24 @@ describe('.msg を .eml に (0.12101)', () => {
     expect(headerText(m, 'subject')).toBe('件名');
     expect(parts(m).some(p => partText(p).includes('件名'))).toBe(true);
   });
+  // 【追加 0.15351】無圧縮の RTF の長さが合わないと部品が止まり、件名も添付も出なかった
+  test('RTF だけの本文: 無圧縮、長さが合わないもの、後ろに余分なもの', () => {
+    const rtf = Buffer.from('{\\rtf1 hello}');
+    const pack = (kind: number, raw: number, body: Buffer, crc = 0) => {
+      const h = Buffer.alloc(16);
+      h.writeUInt32LE(body.length + 12, 0); h.writeUInt32LE(raw, 4); h.writeUInt32LE(kind, 8); h.writeUInt32LE(crc, 12);
+      return Buffer.concat([h, body]);
+    };
+    const open = (c: Buffer) => parts(parse({ [PROPS]: props(32), ...uni('0037', '件名'), ...bin('1009', c) }));
+    const body = (c: Buffer) => { const a = open(c).find(p => p.filename === '本文.rtf'); return a && Buffer.from(a.body).toString('latin1'); };
+    for (const raw of [rtf.length, rtf.length + 5, 0xffffffff]) expect(body(pack(0x414C454D, raw, rtf))).toBe(rtf.toString('latin1'));
+    // [MS-OXRTFCP] 4.1.1 の見本
+    const c = Buffer.from('2d0000002b0000004c5a4675f1c5c7a703000a00726370673132354232' + '0af32068656c090020627705b06c647d0a800fa0', 'hex');
+    expect(body(c)).toBe('{\\rtf1\\ansi\\ansicpg1252\\pard hello world}\r\n');
+    expect(body(Buffer.concat([c, Buffer.alloc(3)]))).toBe('{\\rtf1\\ansi\\ansicpg1252\\pard hello world}\r\n');
+    expect(body(pack(0x75465A4C, 5, rtf))).toBeUndefined();   // CRC が違う。件名などは出る
+    expect(body(Buffer.alloc(10))).toBeUndefined();
+  });
   test('読めないもの', () => {
     expect(() => msgToEml(new TextEncoder().encode('not a compound file'))).toThrow(/形式ではありません/);
     expect(() => msgToEml(new Uint8Array(buildCfb({ WordDocument: Buffer.from('x') })))).toThrow(/中身がありません/);
