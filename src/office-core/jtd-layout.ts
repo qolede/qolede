@@ -108,7 +108,11 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     if (vMark && pitch > sizeMm * 0.8) { vCharMm = colMm / Math.max(4, Math.round(colMm / pitch - 0.01)); vLineH = vColH; }
     else { vCharMm = sizeMm * 1.031; vLineH = Math.min(colMm, Math.min(ps.charsPerLine, Math.max(4, Math.round(colMm / vCharMm))) * vCharMm) * MM; }
   }
-  const nCols = ps && ps.columns > 1 && !vert ? ps.columns : 1;
+  // 【追加 0.12231】上下 2 段 (A3 縦の新旧対照表など)。1002 の段の値 2 は、横書きの文書では左右 3 段ではなく
+  // 上下 2 段だった (一太郎の PDF。見本 2,000 件のうち 5 件で、すべて。/PageMark で 1 枚に 3 段以上あるときだけ左右 3 段にする)
+  const segs = !vert && ps && ps.columns > 1 ? fm?.blocks.pageSegs : undefined;
+  const stack = !vert && ps?.columns === 3 && !segs?.some((v, k) => v && segs[k + 1]);
+  const nCols = ps && ps.columns > 1 && !vert && !stack ? ps.columns : 1;
   const colGapPx = ps && nCols > 1 ? ps.colGapMm * MM : 0;
   let colW = (innerW - colGapPx * (nCols - 1)) / nCols;
   const textWMmOf = () => (!ps ? 0 : vert ? ps.paperMm[1] - ps.marginsMm[0] - ps.marginsMm[1]
@@ -134,7 +138,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     const own = fm?.blocks.pitches?.filter(x => (x[2] ?? 0) === styleNo);
     const saved = own?.find(x => Math.abs(x[0] - pt * 35.2778) <= 2)?.[1];
     const gap = own?.[0];   // 標準の大きさの行が無ければ、いちばん多い行の行間 + 標準の字の大きさ
-    return saved ? saved / 100 : gap ? (gap[1] - gap[0]) / 100 + ps.fontPt * 25.4 / 72 : down((vert ? ps.paperMm[0] - ps.marginsMm[2] - ps.marginsMm[3] : ps.paperMm[1] - ps.marginsMm[0] - ps.marginsMm[1]) / ps.linesPerPage);   // 【変更 0.275】縦書きは横に並ぶ
+    return saved ? saved / 100 : gap ? (gap[1] - gap[0]) / 100 + ps.fontPt * 25.4 / 72
+      : ps.lineStep ? ps.lineStep / 100   // 【追加 0.12231】/PageMark に行送りの無い文書
+      : down((vert ? ps.paperMm[0] - ps.marginsMm[2] - ps.marginsMm[3] : (ps.paperMm[1] - ps.marginsMm[0] - ps.marginsMm[1] - (stack ? ps.colGapMm : 0)) / (stack ? 2 : 1)) / ps.linesPerPage);   // 【変更 0.275】縦書きは横に並ぶ
   };
   let pitchMm = pitchOf();
   const lineWOf = () => vert ? textWMm * MM : colW;   // 【追加 0.6902】1 行の長さ (px)。縦書きは本文の高さ
@@ -144,20 +150,20 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   const gridUnit = (units: number) => (units * cellPx / 4 > lineW + cellPx * 2 ? (lineW + cellPx * 2) / units : cellPx / 4);   // 表の格子 1 つの幅 (行からはみ出すなら縮める)
   // 【追加 0.12201】標準と違う大きさ (pt) の字の行の高さの差 (mm)。一太郎の行の高さは、その行のいちばん大きい字 + 行間
   const extraMm = (pt: number) => (ps && pt > 0 && !fm?.oldFigs ? (pt - ps.fontPt) * 25.4 / 72 : 0);
-  const runsPt = (rs: JtdxPara['runs']) => rs.reduce((m, r) => (ps && (r.text || r.anchor !== undefined) ? Math.max(m, (r.style?.sizePt || ps.fontPt) * Math.max(1, (r.style?.scaleY || 100) / 100)) : m), 0);   // 並びのいちばん大きい字 (pt。字が無ければ 0)
+  const runsPt = (rs: JtdxPara['runs']) => rs.reduce((m, r) => (ps && (r.text || r.anchor !== undefined) ? Math.max(m, (r.style?.sizePt || ps.fontPt) * (r.style?.scaleY || 100) / 100) : m), 0);   // 並びのいちばん大きい字 (pt。字が無ければ 0)
   const markPt = (p: JtdxPara) => (p.brPt === undefined || !ps ? 0 : p.brPt || p.look?.sizePt || ps.fontPt);   // 字のある段落の、改行の印の大きさ (pt。最後の行でなければ 0)
   const feedMm = (f: JtdxFeed | null | undefined, pt = 0) => {   // 行送りの指定を mm に (無ければ null)。【変更 0.12201】2/3 などの割合は、その行の高さ (字の大きさ pt) に掛ける
     if (!f || !ps) return null;
-    const n = pitchMm + extraMm(pt);
+    const n = pitchMm, x = extraMm(pt);   // 【変更 0.12231】割合は標準の行送りだけに掛け、字の大きさの差はそのまま足す (0.12221 までは、差を足してから掛けた)
     switch (f.kind) {
       case 1: return 0;
-      case 2: return down(n / 2);
-      case 3: return down(n / 3);
-      case 4: return down(n / 4);
-      case 5: return down(n * 2 / 3);
-      case 6: return down(n * 3 / 4);
+      case 2: return down(n / 2 + x);
+      case 3: return down(n / 3 + x);
+      case 4: return down(n / 4 + x);
+      case 5: return down(n * 2 / 3 + x);
+      case 6: return down(n * 3 / 4 + x);
       case 8: return f.value > 0 ? f.value / 100 : 0;   // 【変更 0.517】値 0 は標準へ戻さず、種類 1 と同じ送り 0 (一太郎ビューア 2022 の合成対照。自然な例は無い)
-      case 9: return f.value > 0 ? down(n * f.value / 1000) : 0;
+      case 9: return f.value > 0 ? down(n * f.value / 1000 + x) : 0;
       default: return null;
     }
   };
@@ -203,7 +209,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     return true;
   };
   let page: JtdPage = { el: host, body: host, cols: null, ci: 0, h0: 0, n: 0 };
-  let pageCols = vert ? vCols : nCols;   // 【追加 0.273】これから作る用紙の段数 (【変更 0.1201】縦書きの段組も)
+  let pageCols = vert ? vCols : stack ? 2 : nCols;   // 【追加 0.273】これから作る用紙の段数 (【変更 0.1201】縦書きの段組も)
   let pageVert = vert;   // 【追加 0.275】これから作る用紙を縦書きにするか
   // 【追加 0.1024】ページの背景 (/HtmlAdditionalData の色か絵)。用紙いっぱいに、ほかのすべての下に敷く (ezpzfile-jtd 0.5.14 の layout.rs)
   const bg = fm ? fm.background : null;
@@ -254,9 +260,11 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       }
     } else if (pageCols > 1) {
       body.classList.add('jtd-cols');
-      body.style.columnGap = colGapPx.toFixed(1) + 'px';
+      const gap = stack && ps ? ps.colGapMm * MM : colGapPx;
+      body.style.gap = gap.toFixed(1) + 'px';
+      if (stack) body.classList.add('jtd-stack');
       cols = [];
-      for (let k = 0; k < pageCols; k++) { const c = htmlEl('div', 'jtd-col'); c.style.width = colW.toFixed(1) + 'px'; body.appendChild(c); cols.push(c); }
+      for (let k = 0; k < pageCols; k++) { const c = htmlEl('div', 'jtd-col'); c.style.width = colW.toFixed(1) + 'px'; if (stack) c.style.height = ((innerH - gap) / 2).toFixed(1) + 'px'; body.appendChild(c); cols.push(c); }
     }
     host.appendChild(pg);
     page = { el: pg, body: cols ? cols[0] : body, cols, ci: 0, h0: pg.offsetHeight, n: 0, style: styleNo };
@@ -277,16 +285,18 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // はみ出した分だけ下の余白を縮め、用紙の高さは変えない
   // 【変更 0.12201】今の一太郎の文書も、ページ割りの記録 (/PageMark) があれば同じにする
   let turned = 0;   // 済んだ用紙の替わり目の数
+  const isKnown = () => { const pm = fm?.blocks.pageMark; return pm !== undefined && (pm < 0 || turned < pm); };   // この用紙 (段) の終わりまで一太郎が割っている
   const eased = () => {
     const by = page.el.offsetHeight - page.h0;
     // 【変更 0.12201】/PageMark のある文書は下の余白いっぱいまで許す (行が 1 つ 2 つ先の用紙へこぼれて、ほとんど空の用紙が増えるのを防ぐ)
-    const pm = fm?.blocks.pageMark, known = pm !== undefined && (pm < 0 || turned < pm);   // known: この用紙の終わりまで一太郎が割っている
+    const known = isKnown();
     const lo = known ? 0 : padB / 2;
-    if (!(fm?.oldRows || known) || page.cols || by > padB - lo) return false;
+    if (!(fm?.oldRows || known) || (page.cols && !segs) || by > padB - lo) return false;
     page.el.style.paddingBottom = Math.max(lo, (parseFloat(page.el.style.paddingBottom) || padB) - by) + 'px';
     return page.el.offsetHeight <= page.h0 + 1;
   };
-  const over = () => (pageVert && page.body.classList.contains('jtd-vbody') ? page.body.offsetWidth > innerW + 1 : false) || (page.el.offsetHeight > page.h0 + 1 && !eased());
+  const over = () => (pageVert && page.body.classList.contains('jtd-vbody') ? page.body.offsetWidth > innerW + 1 : false) || (page.el.offsetHeight > page.h0 + 1 && !eased())
+    || (stack && !!page.cols && !isKnown() && page.body.scrollHeight > page.body.clientHeight + 1);   // 【追加 0.12231】上下 2 段の段は高さが決まっている
   // 【追加 0.251】次の要素と離さない見出し (枠の見出しなど)。次の要素がはみ出して次の用紙へ送られるとき、
   // 見出しも一緒に送る。0.250 までは見出しだけが用紙の下端に残った (コードレビュー_0250 の R8)
   let keep: HTMLElement[] = [];
@@ -1138,7 +1148,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     for (let k = 0; k < (n || 0); k++) {
       turned++;
       const changed = useStyle(fm?.blocks.pageStyles?.[turned]);   // 【追加 0.12211】
-      if (k || page.n || page.ci) { newPage(); keep = []; }
+      if (segs && page.cols) { if (!segs[turned]) newPage(); else if (page.ci + 1 < page.cols.length) nextColumn(); keep = []; }   // 【追加 0.12231】段の替わり目
+      else if (k || page.n || page.ci) { newPage(); keep = []; }
       else if (changed) { pages.pop()?.el.remove(); newPage(); }   // 改ページで作ったばかりの空の用紙を、次の用紙のスタイルで作り直す
     }
   };
@@ -1278,6 +1289,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 一太郎文書ファイル解析フォルダの analysis_result/z_drive/claude_repro/解析知見.md の 1
   const breakBefore = (b: JtdxBlock) => {
     if (!b.pageBreakBefore) return;
+    if (segs && page.cols && isKnown()) return;   // 【追加 0.12231】段の替わり目は /PageMark で送る
     if (!page.cols) { if (page.n || page.ci) { newPage(); keep = []; } return; }
     for (let k = 0; k < (b.pageBreaks || 1); k++) if (k || page.n) { nextColumn(); keep = []; }
   };
