@@ -392,7 +392,7 @@ export const FileInfo = {
         wordml: 'Word 2003 XML 文書 (WordprocessingML 2003)',
         mdb: 'Access データベース',   // 【追加 0.3501】
         vsdx: 'Visio 図面 (2013 以降)', vsd: 'Visio 図面 (2000〜2010)',
-        mpp: 'MS Project の計画 (2010 以降)', mspdi: 'MS Project の計画 (XML、MSPDI)' };   // 【追加 0.3504】   // 【追加 0.3502】(0.3503 2000 から)   // 【追加 0.1138】   // 【追加 0.856】   // 【追加 0.824】   // 【追加 0.684】   // 【追加 0.614】   // 【追加 0.247】(0.405 RTF)
+        mpp: 'MS Project の計画 (2000 以降)', mspdi: 'MS Project の計画 (XML、MSPDI)' };   // 【追加 0.3504】   // 【追加 0.3502】(0.3503 2000 から)   // 【追加 0.1138】   // 【追加 0.856】   // 【追加 0.824】   // 【追加 0.684】   // 【追加 0.614】   // 【追加 0.247】(0.405 RTF)
       html += FileInfo.row('形式', c ? fmtName[c.format] : (StatusBar.KIND[ext] || ext.toUpperCase()));
       if (c) {
         const inf = c.info || {};

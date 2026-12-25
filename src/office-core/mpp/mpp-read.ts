@@ -1,7 +1,7 @@
 // =================================================================================================
-// 【追加 0.9825】MS Project の計画 (.mpp、Project 2010 以降の MPP14) を読む。読むのは rust/kernels/src/mpp.rs (mppwriter (MIT) の
-// readProject の読み方を写したもの)。ここは OLE の器から流れを取り出して渡し、結果の数と文字から物を組むだけ。
-// 0.9824 までは mppwriter の readProject と extras.ts (tests/unit/ref/mpp-extras-ts.ts に凍結)。
+// 【追加 0.9825】MS Project の計画 (.mpp) を読む。読むのは rust/kernels/src/mpp.rs。ここは OLE の器から流れを取り出して渡し、
+// 結果の数と文字から物を組むだけ。0.9824 までは mppwriter の readProject と extras.ts。
+// 【変更 0.16701】Project 2010 以降 (MPP14) に加えて、2007 (MPP12)・2000〜2003 (MPP9) も読む。
 // =================================================================================================
 import type { Cfb } from '../cfb';
 import { takeResult, withKernels } from '../../common/kernels';
@@ -11,13 +11,16 @@ import type { MppProject, TaskExtra } from './model';
 // rust/kernels/src/mpp.rs の流れの番号と同じ順
 const KLASS = ['FixedMeta', 'FixedData', 'Fixed2Meta', 'Fixed2Data', 'VarMeta', 'Var2Data'];
 const NAMES: string[][] = [['Props'], ...['TBkndTask', 'TBkndRsc', 'TBkndAssn'].flatMap(s => KLASS.map(n => [s, n])), ['TBkndCons', 'FixedMeta'], ['TBkndCons', 'FixedData']];
-const UNITS = ['m', 'h', 'd', 'w', 'mo'];
+const UNITS = ['m', 'h', 'd', 'w', 'mo', 'em', 'eh', 'ed', 'ew', 'emo'];
+/** 中身のフォルダーの名前と形式の番号 (Project 2010 以降・2007・2000〜2003) */
+const VERSIONS: [string, number][] = [['   114', 14], ['   112', 12], ['   19', 9]];
 const LINKS = ['FF', 'FS', 'SF', 'SS'] as const;
 
 /** 作業・リソース・割り当て・関係と、作業の ID・印 (UID → 値)。読めなければ OfficeError */
-export function readMpp(cfb: Pick<Cfb, 'at'>): { project: MppProject; extras: Map<number, TaskExtra> } {
-  const parts = NAMES.map(n => cfb.at('   114', ...n));
-  const head = NAMES.length * 8;
+export function readMpp(cfb: Pick<Cfb, 'at' | 'has'>): { project: MppProject; extras: Map<number, TaskExtra> } {
+  const ver = VERSIONS.find(v => cfb.has(v[0])) || VERSIONS[0];
+  const parts = [...NAMES.map(n => cfb.at(ver[0], ...n)), cfb.at('Props' + ver[1])];   // 最後は根の Props (合言葉の印)
+  const head = parts.length * 8;
   const all = new Uint8Array(head + parts.reduce((s, p) => s + (p ? p.length : 0), 0));
   const dv = new DataView(all.buffer);
   let pos = head;
@@ -28,8 +31,9 @@ export function readMpp(cfb: Pick<Cfb, 'at'>): { project: MppProject; extras: Ma
   });
   return withKernels((k, put) => {
     const s = put(all);
-    const rc = k.mpp_read(s.ptr, s.len);
+    const rc = k.mpp_read(s.ptr, s.len, ver[1]);
     const res = takeResult(k);
+    if (rc === -2) throw new OfficeError('合言葉つきの MS Project の計画 (.mpp) です。Project で合言葉を外して保存し直すと表示できます。');
     if (rc !== 0) throw new OfficeError('MS Project の計画 (.mpp) として読めませんでした (' + new TextDecoder().decode(res) + ')。');
     const strs = new Uint16Array(res.buffer, res.byteOffset, res.length >> 1);
     const v = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
@@ -37,11 +41,12 @@ export function readMpp(cfb: Pick<Cfb, 'at'>): { project: MppProject; extras: Ma
     let i = 0;
     const num = () => v[i++];   // 並びの次の数
     const str = () => { const o = num(), n = num(); let t = ''; for (let j = o; j < o + n; j += 8192) t += String.fromCharCode(...strs.subarray(j, Math.min(o + n, j + 8192))); return t; };   // 並びの次の文字 (位置と長さ)
+    const date = () => { const t = num(); return Number.isNaN(t) ? null : new Date(t); };   // 並びの次の日時 (無ければ null)
     const title = str(), start = num(), nT = num(), nR = num(), nA = num(), nL = num();
     const extras = new Map<number, TaskExtra>();
     const project: MppProject = { title, start: new Date(Number.isNaN(start) ? Date.now() : start), tasks: [], resources: [], assignments: [], relations: [] };
     for (let t = 0; t < nT; t++) {
-      const uid = num(), name = str(), st = new Date(num()), fi = new Date(num()), durationDays = num(), outlineLevel = num(), parentUid = num();
+      const uid = num(), name = str(), st = date(), fi = date(), durationDays = num(), outlineLevel = num(), parentUid = num();
       const durationUnits = UNITS[num()], estimated = num() === 1, percentComplete = num(), manual = num() === 1;
       extras.set(uid, { id: num(), milestone: num() === 1, summary: num() === 1 });
       project.tasks.push({ uid, name, start: st, finish: fi, durationDays, outlineLevel, parentUid, durationUnits, estimated, percentComplete, manual });

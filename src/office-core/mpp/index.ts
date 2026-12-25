@@ -1,7 +1,7 @@
 // =================================================================================================
 // 【追加 0.3504】MS Project の計画を開く。
-// ・.mpp: Project 2010 以降の形式 (MPP14、OLE の中の「   114」) は mpp-read.ts で読む (【変更 0.9825】0.9824 までは mppwriter (MIT))。Project 98〜2007 の形式は読めないので
-//   版の名前を添えて断る (Project で開くか、XML・2010 以降の形式で保存し直してもらう)。
+// ・.mpp: mpp-read.ts で読む (【変更 0.9825】0.9824 までは mppwriter (MIT))。【変更 0.16701】Project 2010 以降に加えて 2000〜2007 の形式も読む。
+//   Project 98 の形式は読めないので、版の名前を添えて断る (Project で開くか、XML・新しい形式で保存し直してもらう)。
 // ・.xml: Project の XML (MSPDI) は model.ts で読む。
 // 文書と同じ kind 'word' (ページを縦に並べる) にして、ガントチャートを描く (render.ts)。
 // =================================================================================================
@@ -35,9 +35,9 @@ export function oldProjectVersion(has: (n: string) => boolean): string | null {
 export function openMpp(cfb: Pick<Cfb, 'has' | 'at'>, props: DocProps, destroy: () => void) {
   const app = { ...props, application: props.application || 'Microsoft Project' };
   const has = (n: string) => cfb.has(n);   // その名前の流れがあるか
-  if (!has('   114')) {
-    const v = oldProjectVersion(has);
-    throw new OfficeError((v ? v + ' の形式の' : '古い形式の') + ' MS Project の計画 (.mpp) です。この形式は読めないため表示できません。Project で開くか、Project 2010 以降の形式か XML 形式で保存し直すと表示できます。');
+  const v = oldProjectVersion(has);
+  if (!has('   114') && (!v || v === 'Project 98')) {
+    throw new OfficeError((v ? v + ' の形式の' : '古い形式の') + ' MS Project の計画 (.mpp) です。この形式は読めないため表示できません。Project で開くか、新しい形式か XML 形式で保存し直すと表示できます。');
   }
   const { project, extras } = readMpp(cfb);
   return projectDoc('mpp', app, fromMpp(project, extras), [], destroy);

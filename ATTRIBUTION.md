@@ -64,7 +64,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | @file-viewer/doc | MIT | [github.com/flyfish-dev/file-viewer](https://github.com/flyfish-dev/file-viewer) | 古い doc の 3 番目の予備の読み取り (0.1085 から) |
 | mdb-reader | MIT | [github.com/andipaetzold/mdb-reader](https://github.com/andipaetzold/mdb-reader) | Access のデータベース (.mdb・.accdb) の読み取り (0.3501 から。展開・暗号・文字コードの部品は自前の物に差し替え) |
 | buffer, base64-js | MIT | [github.com/feross/buffer](https://github.com/feross/buffer)、[github.com/beatgammit/base64-js](https://github.com/beatgammit/base64-js) | mdb-reader が使う Node の Buffer の代わり (0.3501 から) |
-| mppwriter | MIT | [github.com/kevinmcaleer/pymppwriter](https://github.com/kevinmcaleer/pymppwriter) | MS Project の計画 (.mpp、2010 以降の形式) の読み取り (0.3504 から) |
+| mppwriter | MIT | [github.com/kevinmcaleer/pymppwriter](https://github.com/kevinmcaleer/pymppwriter) | MS Project の計画 (.mpp、2010 以降の形式) の読み取り (0.3504 から。0.9825 で読み方を `rust/kernels` に写した) |
 | ieee754 (buffer の中) | BSD-3-Clause | [github.com/feross/ieee754](https://github.com/feross/ieee754) | 浮動小数点の読み書き (0.3501 から) |
 | @silurus/ooxml-opendocument | MIT | [github.com/yukiyokotani/office-open-xml-viewer](https://github.com/yukiyokotani/office-open-xml-viewer) | OpenDocument (odt・ods・odp) の読み取り |
 | MathJax, STIX Two Math (@silurus/ooxml の中) | Apache-2.0 | [github.com/mathjax/MathJax-src](https://github.com/mathjax/MathJax-src) | Office の数式 |
@@ -139,6 +139,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | [OpenJTD corpus](https://github.com/OpenJTD/corpus) | Apache-2.0 | 一太郎 2026 で作ったルビの見本 (rb15) とその PDF | 読みが親文字より長いときの親文字の揃えを確かめた (0.7131、`src/styles/30-viewers.css`。見本は同梱していない) |
 | [Namazu](http://www.namazu.org/) 2.0.21 の filter/taro56.pl | GPL-2.0+ | 一太郎 Ver.5・6 の本文の位置と制御の並びの長さ | 決まりを移して自前で書いた (0.11921、`rust/kernels/src/taro_old.rs`)。同じ配布物の試験用の文書を見て Ver.4 の形も確かめた (見本は同梱していない) |
 | [libwps](https://libwps.sourceforge.net/) 0.4.14 | MPL-2.0・LGPL-2.1+ | Lotus 1-2-3 (WK1・WK3・WK4・123) の記録の並び | 形式の説明として読み、自前で書いた (0.11921、`rust/kernels/src/lotus.rs`。コードは同梱していない) |
+| [MPXJ](https://github.com/joniles/mpxj) 15.0.0 (Jon Iles) | LGPL-2.1+ | MS Project の .mpp の版ごと (2000〜2003・2007・2010 以降) の並び、消した記録・空の行・手動の作業・合言葉の印の見分け | 読み方を参考にして自前で書き、試験データで答え合わせをした (0.16701、`rust/kernels/src/mpp.rs`。コードと見本は同梱していない) |
 | [ezdgn](https://github.com/monozukuri-ai/ezdgn) | MIT | MicroStation DGN の形式の決まり | 文書とソースで確かめて自前で書いた (コードは同梱していない) |
 | [ezdwf](https://github.com/monozukuri-ai/ezdwf) | MIT | DWF・DWFx の形式の決まり | ソースで確かめて自前で書いた (コードは同梱していない) |
 | [ezsxf](https://github.com/monozukuri-ai/ezsxf) | MIT | SXF の表題欄の属性・注記の項目の並び | 文書とソースで確かめて自前で書いた (コードは転載していない) |
