@@ -14,7 +14,7 @@ const open = async (name: string, edit?: (b: Uint8Array) => void) => {
   return { buf, entry };
 };
 
-describe.each(['bzip2', 'lzma', 'zstd', 'xz', 'ppmd'])('ZIP の %s', (name) => {
+describe.each(['bzip2', 'lzma', 'zstd', 'xz', 'ppmd', 'zstd2', 'bzip22'])('ZIP の %s', (name) => {
   test('全体・先頭だけ・上限', async () => {
     const { buf, entry } = await open(name);
     expect(Buffer.from(await ZipReader.extract(buf, entry)).equals(plain)).toBe(true);
@@ -34,4 +34,23 @@ describe.each(['bzip2', 'lzma', 'zstd', 'xz', 'ppmd'])('ZIP の %s', (name) => {
     }
     expect((await ZipReader.extract(good.buf, good.entry)).length).toBe(plain.length);
   }, 120000);
+});
+
+// 【追加 0.15351】塊が大きい方式 (BZip2 は 900 KB、Zstandard は 128 KB) でも、先頭だけを取り出せる (図面の属性の欄が使う)
+test('先頭だけ読むとき、最初の塊がそろうだけの範囲を読む', async () => {
+  let x = 1;
+  const big = new Uint8Array(300000).map(() => (x = (x * 48271) % 2147483647) & 255);
+  // Zstandard の無圧縮の塊 (128 KB まで) を並べる: 印・見出し (1 つの区切り・大きさ 4 バイト)・塊の見出し 3 バイト + 中身
+  const out: number[] = [0x28, 0xB5, 0x2F, 0xFD, 0xA0, ...new Uint8Array(new Uint32Array([big.length]).buffer)];
+  for (let p = 0; p < big.length; p += 131072) {
+    const n = Math.min(131072, big.length - p), h = (p + n === big.length ? 1 : 0) | n << 3;
+    out.push(h & 255, h >> 8 & 255, h >> 16 & 255);
+    for (let i = 0; i < n; i++) out.push(big[p + i]);
+  }
+  const head = new Uint8Array(30);
+  new DataView(head.buffer).setUint32(0, 0x04034b50, true);
+  const blob = new Blob([head, new Uint8Array(out)]);
+  const entry = { name: 'a.sfc', method: 93, cSize: out.length, uSize: big.length, lho: 0, encrypted: false };
+  expect(await ZipReader.extractOfBlob(blob, entry)).toEqual(big);
+  expect(await ZipReader.extractOfBlob(blob, entry, 4096)).toEqual(big.slice(0, 4096));
 });
