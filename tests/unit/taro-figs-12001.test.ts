@@ -1,6 +1,7 @@
 // 【追加 0.12001】古い一太郎 (Ver.5・6) に貼った花子の図の試験。見本は使わず、taro_fig.rs に書いた決まりどおりに作ったバイト列で確かめる
 import { describe, expect, test } from 'vitest';
 import { readOldTaro } from '../../src/office-core/old-docs';
+import { Jtd } from '../../src/office-core/jtd';
 
 const u16 = (...v: number[]) => v.flatMap(x => [x & 255, (x >> 8) & 255]);
 const u32 = (v: number) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
@@ -129,3 +130,41 @@ class DOMParserLike {
     this.ok &&= open.length === 0;
   }
 }
+
+describe('0.12171 今の一太郎・花子に貼った図の、古い控え (JSSnapShot)', () => {
+  const old = (body: number[], head = 0x504, name = 'JSSnapShot') => new Uint8Array([...asc(name), ...new Array(head - name.length).fill(0), ...body]);
+  const flat = (n: number) => op(0x67, [...u16(1, 3, n), ...u32(7), ...u16(...Array.from({ length: n * 2 }, (_, i) => i))]);
+  test('見出しの後ろの命令の並びを、古い一太郎の図の控えと同じに描く', () => {
+    const v = Jtd.parseEmbeddedPress(old(snap(400, 200, [op(0x37, u16(99)), op(0x3E, u16(24, 100, 0x36)), op(0x3E, u16(70, 100, 0x3C)), op(0x3E, u16(120, 100, 0x82A0)), line(1, 2, 3, 4), flat(7), op(0x5A, u16(1, 2, 3, 4, 5, 6, 0))])))!;
+    expect([v.format, Math.round(v.width * 25.4 / 96), Math.round(v.height * 25.4 / 96), v.texts]).toEqual(['snapshot', 10, 5, ['6<あ']]);
+    expect(v.svg).toContain('<text x="24" y="100" font-size="99" fill="#000000" text-anchor="middle" dominant-baseline="central">6</text>');
+    expect(v.svg).toContain('&lt;</text>');
+    expect(v.svg).toContain('d="M1 2L3 4"');
+    expect(v.svg).toContain('d="M0 1C2 3 4 5 6 7C8 9 10 11 12 13Z" fill="#000000"');
+    expect(v.svg).toContain('d="M1 2Q3 4 5 6"');
+  });
+  test('続きの線・塗りつぶしの多角形・塗りの模様', () => {
+    const s = Jtd.parseEmbeddedPress(old(snap(400, 200, [op(0x58, u16(1, 2)), op(0x59, u16(3, 4)), op(0x59, u16(5, 6)), op(0x16, u16(29)), op(0x20, u16(3, 0, 0, 9, 0, 0, 9, 0))])))!.svg;
+    expect(s).toContain('d="M1 2L3 4"');
+    expect(s).toContain('d="M3 4L5 6"');
+    expect(s).toContain('d="M0 0L9 0L0 9Z" fill="url(#e)"');
+    expect(s).toMatch(/<pattern id="e"[^>]*rotate\(90\)/);
+  });
+  test('入れ物の中のブロックをたどる。途中に挟まった表のブロックは読まない', () => {
+    // 1 ブロック 512 バイト。1・2 が並びの前半、3 が次の番号の表の続き、4 が後半
+    const ops = Array.from({ length: 70 }, (_, i) => line(i, 0, 9, 9)), body = snap(400, 200, ops), unit = 0x200, base = 0x800;
+    expect(body.length).toBeGreaterThan(2 * unit);
+    const c = new Uint8Array(base + 5 * unit), put = (at: number, x: number[]) => c.set(x, at), W = (...v: number[]) => v.flatMap(u32);
+    put(0, asc('DOC')); put(0x12, u16(3)); put(0xe2, u16(0x600, 8, base, unit));
+    put(0x100, W(1, 2, 3)); put(0x120, W(2, 4)); put(base + 2 * unit, W(3, 4, 0)); put(base + 2 * unit + 0x20, W(0xFFFFFFFF, 0xFFFFFFFF));
+    put(0x600, [...u16(1, 12), ...u32(0), ...u32(1), ...u32(0), ...u32(body.length)]); c.fill(255, 0x640, 0x680);
+    put(base, body.slice(0, 2 * unit)); put(base + 3 * unit, body.slice(2 * unit));
+    expect(Jtd.parseEmbeddedPress(old([...c], 0x204))!.svg.match(/<path d="M\d+ 0L9 9"/g)).toHaveLength(70);
+  });
+  test('命令の並びが無い・32 の付く形・途中で切れた物', () => {
+    expect(Jtd.parseEmbeddedPress(old(new Array(200).fill(0)))).toBeNull();
+    expect(Jtd.parseEmbeddedPress(old(snap(400, 200, [line(1, 2, 3, 4)]), 0x504, 'JSSnapShot32'))).toBeNull();
+    const good = old(snap(400, 200, [line(1, 2, 3, 4), flat(7), op(0x3E, u16(1, 1, 0x36))]));
+    for (let n = 0; n < good.length; n += 5) Jtd.parseEmbeddedPress(good.slice(0, n));
+  });
+});

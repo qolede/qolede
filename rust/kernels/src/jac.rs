@@ -128,15 +128,36 @@ fn mp_pages(b: &[u8], mut at: usize, end: usize, kind: u8, cut: &mut bool) -> Ha
     m
 }
 
+/// 【追加 0.12171】自作の表示形式 (番号 32 から) の、小数の桁の数。at・end: セルの頁の後ろの頁 (名前など) の範囲。種類 0x1C の頁に
+/// [始めの番号 u16][定義の位置 u16 × 32 (頁の頭からの位置 + 4。0 は無し)] があり、定義は [1][長さ][…]。その中の 0B 整数の桁・0A 小数点・0B 小数の桁 を読む
+fn mp_formats(b: &[u8], mut at: usize, end: usize) -> HashMap<usize, usize> {
+    let mut m = HashMap::new();
+    while at < end.min(b.len()) {
+        let used = u16_at(b, at + 2);
+        if used == 0 { break; }
+        if b.get(at + 1) == Some(&0x1C) {
+            for i in 0..32 {
+                let Some(o) = u16_at(b, at + 6 + 2 * i).checked_sub(4) else { continue };
+                let Some(d) = b.get(at + o..).and_then(|d| d.get(..*d.get(1)? as usize)) else { continue };
+                if let Some(w) = d.windows(5).find(|w| w[0] == 0x0B && w[2] == 0x0A && w[3] == 0x0B) { m.insert(u16_at(b, at + 4) + i, (w[4] & 15) as usize); }
+            }
+        }
+        at += 4 + used;
+    }
+    m
+}
+
 /// セル 1 つの値と見た目: [式の大きさ][表示形式の番号 × 4 と印][値の大きさ][形] の後に、式があれば 4 バイト、その後に値。
 /// 形の上の 2 ビットが値の種類 (0 数、1 文字、2 エラー、3 無し)、その下の 3 ビットがそろえ (1 中央・3 左・4 右。libwps と同じ)
-fn mp_cell(b: &[u8], at: usize) -> Option<(Val<'_>, String, u8)> {
+fn mp_cell<'a>(b: &'a [u8], at: usize, own: &HashMap<usize, usize>) -> Option<(Val<'a>, String, u8)> {
     let h = b.get(at..at + 4)?;
     let v = at + if h[0] != 0 { 8 } else { 4 };
     let v = b.get(v..v + h[2] as usize)?;
     let val = match h[3] >> 6 { 0 if v.len() == 8 => Sheet::num(f64::from_le_bytes(v.try_into().unwrap())), 1 => Val::Text(v), 2 => Val::Err, _ => Val::Blank };
-    // 番号 3 は小数 2 桁 (「DOC」の形の同じ表と合う)。32 からの自作の形は、定義の読み方が分からないので、保存された値のまま出す
-    Some((val, if h[1] >> 2 == 3 { fixed(2) } else { "General".into() }, match h[3] >> 3 & 7 { 1 => 3, 3 => 1, 4 => 2, _ => 0 }))
+    // 番号 3 は小数 2 桁 (「DOC」の形の同じ表と合う)。【変更 0.12171】32 からの自作の形は定義の小数の桁で出す (0.12151 までは保存された値のまま)
+    let no = (h[1] >> 2) as usize;
+    let fmt = match own.get(&no) { Some(&n) => fixed(n), None if no == 3 => fixed(2), None => "General".into() };
+    Some((val, fmt, match h[3] >> 3 & 7 { 1 => 3, 3 => 1, 4 => 2, _ => 0 }))
 }
 
 /// Multiplan の形のシートを読む。0x286 から u32 の位置が並ぶ (行の索引・行の頁・セルの頁・その続き)
@@ -144,6 +165,7 @@ fn mp_sheet(b: &[u8], cap: usize) -> Sheet<'_> {
     let mut sh = Sheet { widths: b.get(0x15C..0x15C + COLS).unwrap_or(&[]), defw: 8, cells: HashMap::new(), left: cap, room: RULED, cut: false };
     let (rows, cells, end) = (u32_at(b, 0x28A), u32_at(b, 0x28E), u32_at(b, 0x292));
     let (rows, cells) = (mp_pages(b, rows, cells, 4, &mut sh.cut), mp_pages(b, cells, end, 8, &mut sh.cut));
+    let own = mp_formats(b, end, b.len());
     let mut heads: Vec<usize> = rows.into_values().collect();
     heads.sort_unstable();
     for p in heads {
@@ -152,7 +174,7 @@ fn mp_sheet(b: &[u8], cap: usize) -> Sheet<'_> {
         while at + 6 <= end {
             let (n, r) = (u16_at(b, at), u16_at(b, at + 2));
             for (c, e) in b[at + 6..end].as_chunks::<5>().0.iter().take(n.min(COLS)).enumerate() {
-                let cell = if u16_at(e, 0) == 0 { None } else { cells.get(&e[2]).and_then(|q| mp_cell(b, (q + u16_at(e, 0)).checked_sub(4)?)) };
+                let cell = if u16_at(e, 0) == 0 { None } else { cells.get(&e[2]).and_then(|q| mp_cell(b, (q + u16_at(e, 0)).checked_sub(4)?, &own)) };
                 let line = [e[4] & 15, e[4] >> 4, e[3] & 15, e[3] >> 4].map(|v| match v { 0 => 0, 1 => 1, _ => 3 });
                 let blank = matches!(cell, None | Some((Val::Blank, ..)));
                 if blank && line == [0; 4] { continue; }

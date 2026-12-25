@@ -17,9 +17,10 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 use crate::jsutil::{js_to_fixed, sjis_decode};
-use crate::taro_old::unmix;
+use crate::taro_old::{sections, step, unmix};
 
 const FIGURES: usize = 500;           // 1 つの文書から読む図の数の上限
+const SNAP_HEAD: usize = 0x4000;      // 【追加 0.12171】古い控えの、命令の並びを探す所の終わり
 const SVG_CHARS: usize = 20_000_000;  // 図の SVG の長さの合計の上限 (画像は base64 で入る)
 
 fn u16_at(b: &[u8], o: usize) -> usize { match b.get(o..o + 2) { Some(s) => u16::from_le_bytes([s[0], s[1]]) as usize, None => 0 } }   // 位置 o の 16 ビット (外なら 0)
@@ -79,9 +80,44 @@ pub(crate) fn figures(b: &[u8], base: usize, unit: usize, next: &HashMap<usize, 
     out
 }
 
-/// 【追加 0.12151】Ver.4 の図の線の区画 (かき混ぜたまま) から、図を出てきた順に読む。形が違えば空
-pub(crate) fn figures_v4(b: &[u8]) -> Vec<Figure> {
+/// 【追加 0.12171】Ver.4 の図の中の文字 1 つ: 枠 [左, 上, 右, 下]、字の大きさ、文字
+struct Word { area: [i64; 4], size: i64, text: String }
+/// 【追加 0.12171】図の中の文字の区画 (種類 2) と物の目次 (種類 7) から、図ごとの文字を読む。目次が読めなければ空。
+/// 文字は [1][0x14][0][左][上][右][下][次の物までの長さ]…、+0x60 字の大きさ、+0xA7 文字のバイト数、+0xA9 から [CR][Shift_JIS u16…][CR CR]
+fn words_v4(b: &[u8], index: &[u8]) -> Vec<Vec<Word>> {
+    if b.len() < 0xB0 || index.len() < 0x260 { return Vec::new(); }
+    let start = u16::from_be_bytes([b[0] ^ 1, b[1]]);   // 頭の 2 バイトは 01 00
+    let d = unmix(b, start, start ^ 0x0F2F);
+    // 目次の鍵: 2 語めから 5 語めは 0 なので、鍵の列がそのまま見える
+    let e = |i: usize| u16::from_be_bytes([index[2 * i], index[2 * i + 1]]);
+    let Some(s) = (0..=u16::MAX).find(|&s| { let mut x = s; (1..5).all(|i| { x = step(x, s ^ 0xB076); x == e(i) }) }) else { return Vec::new() };
+    let t = unmix(index, s, s ^ 0xB076);
+    let (mut out, mut at) = (vec![Vec::new()], 0);
+    for r in t[0x25C..].as_chunks::<14>().0 {   // [0][種類][左][右][上][下][次の位置]
+        match (u16_at(r, 0), u16_at(r, 2)) {
+            (0, 0x0A) => {}
+            (0, 0x06) if u16_at(r, 12) == 0 => { if out.len() >= FIGURES { break; } out.push(Vec::new()); }   // 図の終わり
+            (0, 0x06) => {}
+            (0, 0x14) => {
+                let Some(w) = d.get(at..) else { break };
+                let len = u16_at(w, 14);
+                if u16_at(w, 0) != 1 || u16_at(w, 2) != 0x14 || len < 0xA9 || len > w.len() { break; }
+                let n = u16_at(w, 0xA7).min(len - 0xA9) / 2;
+                let text: Vec<u8> = (0..n).map(|k| u16_at(w, 0xA9 + 2 * k)).filter(|&c| c >= 32).flat_map(|c| if c > 255 { vec![(c >> 8) as u8, c as u8] } else { vec![c as u8] }).collect();
+                let v = |k: usize| u16_at(w, k) as i16 as i64;
+                if let Some(f) = out.last_mut() { f.push(Word { area: [v(6), v(8), v(10), v(12)], size: v(0x60), text: sjis_decode(&text) }); }
+                at += len;
+            }
+            _ => break,
+        }
+    }
+    out
+}
+
+/// 【追加 0.12151】Ver.4 の図の線の区画 (かき混ぜたまま) から、図を出てきた順に読む。形が違えば空。【変更 0.12171】texts・index: 図の中の文字と、物の目次の区画
+pub(crate) fn figures_v4(b: &[u8], texts: &[u8], index: &[u8]) -> Vec<Figure> {
     if b.len() < 16 { return Vec::new(); }
+    let words = words_v4(texts, index);
     let start = u16::from_be_bytes([b[0] ^ 1, b[1]]);   // 元の頭の 2 バイトは 01 00 なので、それを外したものが鍵の列の最初の値
     let d = unmix(b, start, start ^ 0x004C);
     let (n, v) = (d.len() / 2, |i: usize| u16_at(&d, i * 2) as i64);
@@ -98,9 +134,20 @@ pub(crate) fn figures_v4(b: &[u8]) -> Vec<Figure> {
         } else if v(i - 3) == 0x010F && count == 5 {
             let (w, h) = ((0..5).map(|k| v(i + 2 + k * 2)).max().unwrap_or(0) as usize, (0..5).map(|k| v(i + 3 + k * 2)).max().unwrap_or(0) as usize);
             if w > 0 && h > 0 {
-                let svg = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {w} {h}\" fill=\"none\">{body}</svg>", mm(w), mm(h));
+                let mut text = String::new();
+                for q in words.get(out.len()).into_iter().flatten().filter(|q| !q.text.trim().is_empty()) {
+                    let ([l, t, r, b], n) = (q.area, q.text.chars().count());
+                    let size = if (20..=2000).contains(&q.size) { q.size } else { 142 };
+                    // 1 行だけの物を見て決めた: 枠の真ん中に置き、2 字からは枠の幅に合わせる
+                    let fit = if n > 1 && r - l > size { format!(" textLength=\"{}\"", r - l - 16) } else { String::new() };
+                    let _ = write!(body, "<text x=\"{}\" y=\"{}\" font-size=\"{size}\" fill=\"#000000\" text-anchor=\"middle\" dominant-baseline=\"central\"{fit}>{}</text>", (l + r) / 2, (t + b) / 2,
+                        q.text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;"));
+                    if !text.is_empty() { text.push(' '); }
+                    text.push_str(&q.text);
+                }
+                let svg = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {w} {h}\" fill=\"none\" font-family=\"'ＭＳ 明朝','MS Mincho','Hiragino Mincho ProN','Noto Serif CJK JP',serif\">{body}</svg>", mm(w), mm(h));
                 chars += svg.len();
-                out.push(Figure { w, h, svg, text: String::new() });
+                out.push(Figure { w, h, svg, text });
             }
             body.clear();
         }
@@ -140,14 +187,25 @@ fn dash(a: &[u8]) -> String {
     format!(" stroke-dasharray=\"{}\"", seq.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(" "))
 }
 
+/// 【追加 0.12171】今の一太郎・花子の文書に貼った図の、古い控え (\x03EmbeddedPress の先頭が「JSSnapShot」で、32 の付かないもの) を SVG にする。
+/// 0x204 から、古い一太郎 Ver.5・6 の文書と同じ入れ物 (「DOC\0」。目録と、次のブロックの番号の表) が丸ごとあり、目録の区画の 1 つが、
+/// 古い一太郎の図の控えと同じ命令の並び。大きな図では並びの途中に表のブロックが挟まるので、ブロックをたどってつなぐ。無ければ、続いているものとして探す
+pub(crate) fn snapshot(b: &[u8]) -> Option<Figure> {
+    if !b.starts_with(b"JSSnapShot") || b.get(10..12) == Some(b"32") { return None; }
+    let is = |b: &[u8], i: usize| u16_at(b, i) == 4 && u16_at(b, i + 18) == 0x150 && u16_at(b, i + 2) > 0 && u16_at(b, i + 4) > 0 && u16_at(b, i + 20) > 0;
+    if let Some(c) = b.get(0x204..).filter(|c| c.starts_with(b"DOC\0")) && let Some(s) = sections(c, u16_at(c, 0x12)).iter().find(|s| is(&s.data, 0)) { return Some(draw(&s.data, SVG_CHARS)); }
+    let from = (160..b.len().min(SNAP_HEAD)).step_by(2).find(|&i| is(b, i))?;
+    Some(draw(&b[from..], SVG_CHARS))
+}
+
 /// 控えの命令の並びを SVG にする
 fn draw(b: &[u8], room: usize) -> Figure {
     let (w, h) = (u16_at(b, 2), u16_at(b, 4));
     let mut o = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{0}\" height=\"{1}\" viewBox=\"0 0 {w} {h}\" fill=\"none\" stroke-linejoin=\"round\" font-family=\"'ＭＳ 明朝','MS Mincho','Hiragino Mincho ProN','Noto Serif CJK JP',serif\"><defs>\
-<pattern id=\"a\" width=\"40\" height=\"40\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(45)\"><path d=\"M0 0V40\" stroke=\"#000\" stroke-width=\"8\"/></pattern>\
-<pattern id=\"b\" width=\"40\" height=\"40\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(-45)\"><path d=\"M0 0V40\" stroke=\"#000\" stroke-width=\"8\"/></pattern></defs>", mm(w), mm(h));
+{2}</defs>", mm(w), mm(h), TONES.iter().map(|&(t, id)| tile(t - 16, id, "#000")).collect::<String>());
     let mut words = String::new();
     let (mut ink, mut line, mut thick, mut how, mut tone, mut size, mut tate) = ("#000000".to_string(), String::new(), 8usize, 0usize, 16usize, 100usize, false);
+    let mut at = (0, 0);   // 続きの線の、今の点
     let mut i = 32;
     for _ in 0..u16_at(b, 20) {
         let n = u32_at(b, i).saturating_mul(2);
@@ -193,6 +251,34 @@ fn draw(b: &[u8], room: usize) -> Figure {
                 words.push(' ');
                 let _ = write!(o, "<text x=\"{}\" y=\"{}\" font-size=\"{}\" fill=\"{ink}\" text-anchor=\"middle\" dominant-baseline=\"central\"{}>{t}</text>", x.trim_end(), y.trim_end(), size.clamp(1, 4000), if tate { " style=\"font-feature-settings:'vert'\"" } else { "" });
             }
+            // 【追加 0.12171】数式の文字 1 つ [中心][Shift_JIS u16]、ベジェ曲線で囲んだ塗り [1][?][点の数][u32 ?][点…] (√ など)、続きの線 [点 3 つ][0]
+            0x3E if count >= 3 => {
+                let c = u16_at(a, 4);
+                let s = sjis_decode(if c > 255 { vec![(c >> 8) as u8, c as u8] } else { vec![c as u8] }.as_slice());
+                if let Some(ch) = s.chars().next().filter(|&c| c > ' ' && c != '\u{FFFD}') {
+                    let t = match ch { '&' => "&amp;".to_string(), '<' => "&lt;".to_string(), '>' => "&gt;".to_string(), c => c.to_string() };
+                    if words.len() < 4000 { words.push(ch); }
+                    let _ = write!(o, "<text x=\"{}\" y=\"{}\" font-size=\"{}\" fill=\"{ink}\" text-anchor=\"middle\" dominant-baseline=\"central\">{t}</text>", v(0), v(1), size.clamp(1, 4000));
+                }
+            }
+            0x67 if count >= 5 => {
+                let n = u16_at(a, 4).min((count - 5) / 2);
+                if n >= 4 {
+                    let _ = write!(o, "<path d=\"M{} {}", v(5), v(6));
+                    for k in 0..(n - 1) / 3 { let p = 7 + 6 * k; let _ = write!(o, "C{} {} {} {} {} {}", v(p), v(p + 1), v(p + 2), v(p + 3), v(p + 4), v(p + 5)); }
+                    let _ = write!(o, "Z\" fill=\"{}\" fill-rule=\"evenodd\"/>", paint(how, tone, &ink));
+                }
+            }
+            // 続きの直線: 58 が始まりの点、59 が次の点。20 は塗りつぶしの多角形 [点の数][点…] (矢印の先など)
+            0x58 if count >= 2 => at = (v(0), v(1)),
+            0x59 if count >= 2 => { let _ = write!(o, "<path d=\"M{} {}L{} {}\"{}", at.0, at.1, v(0), v(1), pen()); at = (v(0), v(1)); }
+            0x20 if count >= 5 => {
+                let n = u16_at(a, 0).min((count - 1) / 2);
+                o.push_str("<path d=\"");
+                outline(&mut o, &v, 1, n, true);
+                let _ = write!(o, "\" fill=\"{}\"/>", paint(how, tone, &ink));
+            }
+            0x5A if count >= 6 => { let _ = write!(o, "<path d=\"M{} {}Q{} {} {} {}\"{}", v(0), v(1), v(2), v(3), v(4), v(5), pen()); }
             0x5C => image(&mut o, a, room),
             _ => {}   // クリップや文字の置き方など、絵に出ないもの
         }
@@ -207,10 +293,25 @@ fn outline(o: &mut String, v: &dyn Fn(usize) -> i64, from: usize, n: usize, clos
     for k in 0..n { let _ = write!(o, "{}{} {}", if k == 0 { 'M' } else { 'L' }, v(from + 2 * k), v(from + 2 * k + 1)); }
     if close { o.push('Z'); }
 }
-/// 塗り。how の 0x20 は「地の色で消す」。tone は 16 べた、17 白、24・25 斜線、ほかの模様は形が分からないので灰色 (推測)
+/// 【追加 0.12171】塗りの番号と、SVG の模様の名前。形は一太郎ビューアの表示で確かめた (22・24 右上がりの斜線、25 右下がり、26 縦線、29 横線、32 細かい点、43 まばらな点)
+const TONES: [(usize, &str); 7] = [(24, "a"), (25, "b"), (22, "c"), (26, "d"), (29, "e"), (32, "f"), (43, "g")];
+/// 【追加 0.12171】花子の模様の番号 (図の控えの塗りの番号 - 16) を、SVG の pattern にする。知らない番号は空
+pub(crate) fn tile(no: usize, id: &str, ink: &str) -> String {
+    // 線は [間隔, 太さ, 傾き (度)]、点は [間隔, 半径]。間隔は目分量
+    let (step, turn, what) = match no {
+        6 => (24, 45, format!("<path d=\"M0 0V24\" stroke=\"{ink}\" stroke-width=\"12\"/>")),
+        8 | 9 => (40, if no == 8 { 45 } else { -45 }, format!("<path d=\"M0 0V40\" stroke=\"{ink}\" stroke-width=\"8\"/>")),
+        10 | 13 => (28, if no == 10 { 0 } else { 90 }, format!("<path d=\"M14 0V28\" stroke=\"{ink}\" stroke-width=\"6\"/>")),
+        16 => (14, 45, format!("<circle cx=\"7\" cy=\"7\" r=\"4.5\" fill=\"{ink}\"/>")),
+        27 => (40, 45, format!("<circle cx=\"20\" cy=\"20\" r=\"5\" fill=\"{ink}\"/>")),
+        _ => return String::new()
+    };
+    format!("<pattern id=\"{id}\" width=\"{step}\" height=\"{step}\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate({turn})\">{what}</pattern>")
+}
+/// 塗り。how の 0x20 は「地の色で消す」。tone は 16 べた、17 白、TONES の模様、ほかの模様は形が分からないので灰色 (推測)
 fn paint(how: usize, tone: usize, ink: &str) -> String {
     if how & 0x20 != 0 { return "#ffffff".to_string(); }
-    match tone { 16 => ink.to_string(), 17 => "#ffffff".to_string(), 24 => "url(#a)".to_string(), 25 => "url(#b)".to_string(), _ => "#c8c8c8".to_string() }
+    match tone { 16 => ink.to_string(), 17 => "#ffffff".to_string(), _ => TONES.iter().find(|t| t.0 == tone).map_or("#c8c8c8".to_string(), |t| format!("url(#{})", t.1)) }
 }
 /// 円・楕円・円弧 [中心 x, y, 半径 x, y]。角度は 1/64 度で、画面で時計回り
 fn arc(o: &mut String, [x, y, rx, ry]: [i64; 4], from: usize, to: usize, pen: &str) {

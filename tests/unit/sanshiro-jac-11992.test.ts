@@ -39,14 +39,14 @@ const HEAD_AT = 0x110;
 // ---- Multiplan の形 ----
 const page = (no: number, kind: number, body: number[]) => [no, kind, ...w(body.length), ...body];   // 使った大きさは見出しの 4 バイトを含み、頁はそれより 4 バイト長い
 /** cells: [行, 列ごとの [セルの頁の頭からの位置, 頁の番号, 下上, 右左]] */
-function mp(rows: [number, [number, number, number, number][]][], cells: number[], widths: number[] = []): Uint8Array {
+function mp(rows: [number, [number, number, number, number][]][], cells: number[], widths: number[] = [], tail: number[] = []): Uint8Array {
   const r = page(1, 4, [12, 0, ...rows.flatMap(([n, cs]) => [...w(cs.length, n, 365), ...cs.flatMap(([o, p, a, z]) => [...w(o && o + 4), p, a, z])]), 0, 0, 0, 0]);
   const c = page(0, 8, cells);
-  const b = new Uint8Array(0x300 + r.length + c.length);
+  const b = new Uint8Array(0x300 + r.length + c.length + tail.length);
   b.set([0x0C, 0xEF, 0x4D, 0x50]);
   b.fill(0xFF, 0x15C, 0x25C); b.set(widths, 0x15C);
   b.set(d(0x2B2, 0x300, 0x300 + r.length, 0x300 + r.length + c.length), 0x286);
-  b.set([...r, ...c], 0x300);
+  b.set([...r, ...c, ...tail], 0x300);
   return b;
 }
 
@@ -97,6 +97,15 @@ describe('古い三四郎のワークシート (Multiplan の形)', () => {
     expect(at(1, 2)!.t).toBe('e');
     expect([at(1, 3)!.v, xf(1, 3).border!.r!.style]).toEqual([null, 'thin']);
     expect(s.cols.map(c => [c.min, c.width])).toEqual([[1, 4], [3, 12]]);
+  });
+  test('0.12171 自作の表示形式の、小数の桁', async () => {
+    // 番号 32・33 の定義。33 は小数の無い、読めない定義
+    const own = [0, 0x1C, 0, 0, ...w(32, 74, 89), ...new Array(60).fill(0), 1, 15, 9, 9, 9, 1, 0, 0, 0, 8, 0x0B, 1, 0x0A, 0x0B, 1, 3, 9, 9];
+    own.splice(2, 2, ...w(own.length - 4));
+    const cells = [0, 0x80, 8, 0x20, ...f64(17.790000000000006), 0, 0x84, 8, 0x20, ...f64(2.5)];
+    const name = [0, 0x0C, 4, 0, 0, 0, 0, 0];   // 前にある、ほかの種類の頁
+    const { xf } = await read(mp([[0, [[4, 0, 0, 0], [16, 0, 0, 0]]]], cells, [], [...name, ...own]));
+    expect([xf(1, 1).fmt, xf(1, 2).fmt]).toEqual(['0.0', 'General']);
   });
   test('無い頁・外を指す位置のセルは飛ばす', async () => {
     const { at } = await read(mp([[0, [[4, 9, 0, 0], [60000, 0, 0, 0], [4, 0, 0, 0]]]], CELLS));

@@ -11,8 +11,9 @@
 //     最後に見ていた頁の同じ 4 つ ([今][見せる][直せる])、+0x22 から見ていた背景の 3 つ、+0x28 見せる背景のビット。+0x1A 見ていた背景の番号
 //   ■ FDMText の記録: [u8 画層][u8][u16 種類 0x6016 LE][u32 長さ BE][外形 i32 × 4 (左・上・右・下)]…。+0x22 文字の数 n、+0x24 組み方の印、+0x26 回転 (度、時計回り)、
 //     +0x62 から行の表 (24 バイトずつ: [i32 枠の幅][i16 行の上][u16][u16 左からの位置][u16][u16 半角の幅][u16 字の高さ][i16 行の上から字までの空き][u32 行の幅][u16 次の行の始まり])、
-//     行の表の終わりから 46 バイト (使わない行の無いときは 22 バイト) 後ろから字の見た目 (22 バイトずつ: [u16 字数 BE][u32][u16 飾り LE][u16 大きさ LE][RGB と 1 バイト][RGB…][RGB…]。字数の合計が n + 2)、
-//     その後ろに文字 (UTF-16BE、改行で始まり改行 2 つで終わる)、書体 (LOGFONT の形で 1〜2 個)
+//     行の表の終わりから 46 バイト (使わない行の無いときは 22 バイト) 後ろから字の見た目 (22 バイトずつ: [u16 字数 BE][u8][u8 下線の線種][4 バイト][u16 大きさ LE][i16 字送り BE][u16][00 青 緑 赤][00 青 緑 赤]。字数の合計が n + 2)、
+//     【追加 0.12171】続けて書体の続き (6 バイトずつ: [u16 字数][i16 書体の番号][u16 0])、
+//     その後ろに文字 (UTF-16BE、改行で始まり改行 2 つで終わる)、書体の表 (170 バイトずつ: [u16 番号][LOGFONT]…)
 //
 //   jhd_doc: 結果は { w, h (mm), x, y (用紙の左上の座標), fonts, pages: [[部品…]…], area (【追加 0.12002】最初の、図形のある頁の外形。左・上・右・下。無ければ省く),
 //     cut, hid (隠した画層の図形の数) } の JSON。部品は、文字列 = SVG の小片、
@@ -24,6 +25,8 @@ use crate::{bytes, set_result};
 const ORIGIN: i64 = -16384;   // 余白の内側の左上の座標
 const BACKS: i64 = 8;         // 背景の頁の数 (頁の表の前にある)
 const PAGES: i64 = 99;        // 頁の表の大きさ
+const FACE: usize = 170;      // 文字の記録の終わりの書体の表の、1 つの大きさ
+const FACES: usize = 64;      // その表から読む書体の数の上限 (実物は 3 つまで)
 const RUNS: usize = 4096;     // 文字の枠 1 つの、行・見た目の続きの数の上限
 
 fn le32(b: &[u8], o: usize) -> i64 { b.get(o..o + 4).map_or(0, |s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as i64) }   // 位置 o の 32 ビット (リトルエンディアン。外なら 0)
@@ -53,8 +56,16 @@ fn chain(b: &B, len: i64, cap: usize) -> Vec<Rec> {
     v
 }
 
-/// 文字の枠の 1 行: 左からの位置・上からの位置・幅・字の高さ・[文字, 大きさ, 色]
-struct Line { x: i64, y: i64, w: i64, h: i64, runs: Vec<(String, i64, [u8; 3])> }
+/// 字の見た目: 大きさ、色 (赤・緑・青)、書体の番号 (記録の中の番号)、下線の線種 (0 は無し)
+type Look = (i64, [u8; 3], i64, u8);
+/// 文字の枠の 1 行: 左からの位置・上からの位置・幅・字の高さ・[文字, 見た目]
+struct Line { x: i64, y: i64, w: i64, h: i64, runs: Vec<(String, Look)> }
+/// 【追加 0.12171】続きの終わりの並び (ends) から、i 番めの字の入る続きの番号を二分探索で求める
+fn run_at(ends: &[i64], i: i64) -> usize { ends.partition_point(|&e| e <= i) }
+/// 【追加 0.12171】書体の名前の、図面の中の番号 (同じ名前は 1 つにまとめる。多すぎるときは終わりの番号)
+fn font_no(name: String, fonts: &mut Vec<String>) -> usize {
+    fonts.iter().position(|x| *x == name).unwrap_or_else(|| { if fonts.len() < 256 { fonts.push(name); } fonts.len() - 1 })
+}
 /// FDMText の記録 1 つを JSON の部品にする。読めなければ None
 fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
     let b = B(d);
@@ -82,7 +93,9 @@ fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
         for i in 1..=n { if unit(i) == 13 { recs.push((base * 3 / 2 * recs.len() as i64, 0, 0, base, i + 1)); if recs.len() >= RUNS { break; } } }
     }
     // 字の見た目
-    let mut looks: Vec<(i64, i64, [u8; 3])> = Vec::new();   // (字数, 大きさ, 色)
+    // 【変更 0.12171】色は +14 からの 00 青 緑 赤。0.12151 までは +10 の字送り (符号つき、1024 分の 1) を色と取り違えていた。+3 は下線の線種
+    let mut looks: Vec<(i64, i64, [u8; 3], u8)> = Vec::new();   // (字数, 大きさ, 色, 下線)
+    let mut after = 0;   // 見た目の表の終わり
     // 行の表の終わりから 46 バイト後ろか 22 バイト後ろ (使わない行が 1 つ付くかどうかの違い)。行の表が読めなかったときは、合う所を探す
     let starts: Vec<i64> = if table { vec![q + 46, q + 22] } else { (0xA8..p).step_by(24).collect() };
     for from in starts {
@@ -91,24 +104,42 @@ fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
         while q + 22 <= p && sum < n + 2 && looks.len() < RUNS {
             let (c, sz) = (b.be16(q)?, b.le16(q + 8)?);
             if c == 0 || sz == 0 || sz > 9000 { break; }
-            let k = q as usize + 10;
-            looks.push((c, sz, [d[k], d[k + 1], d[k + 2]]));
+            let k = q as usize;
+            looks.push((c, sz, [d[k + 17], d[k + 16], d[k + 15]], d[k + 3]));
             sum += c;
             q += 22;
         }
-        if sum == n + 2 { break; }
+        if sum == n + 2 { after = q; break; }
         looks.clear();
+    }
+    // 【追加 0.12171】書体の続き: 見た目の表のすぐ後ろに [u16 字数][i16 書体の番号][u16 0]。字数の合計は n + 2 で、文字の始まりにちょうど届く
+    let mut faces: Vec<(i64, i64)> = Vec::new();   // (続きの終わり, 書体の番号)
+    if after > 0 {
+        let (mut q, mut sum) = (after, 0);
+        while q + 6 <= p && sum < n + 2 && faces.len() < RUNS {
+            let (c, f) = (b.be16(q)?, short(q + 2)?);
+            if c == 0 { break; }
+            sum += c;
+            faces.push((sum, f));
+            q += 6;
+        }
+        if sum != n + 2 { faces.clear(); }
     }
     // 字の番号 → 見た目。続きの終わり (字数の和) を先に足しておき、二分探索する (字ごとに頭から数え直すと、長い枠で遅い)
     let ends: Vec<i64> = looks.iter().scan(0, |s, l| { *s += l.0; Some(*s) }).collect();
-    let look = |i: i64| -> (i64, [u8; 3]) { looks.get(ends.partition_point(|&e| e <= i)).map_or((0, [0; 3]), |l| (l.1, l.2)) };
+    let turns: Vec<i64> = faces.iter().map(|f| f.0).collect();
+    let main = b.be16(0x28).unwrap_or(0);   // 番号が負の続きは、枠の和文の書体
+    let look = |i: i64| -> Look {
+        let f = faces.get(run_at(&turns, i)).map_or(main, |f| if f.1 < 0 { main } else { f.1 });
+        looks.get(run_at(&ends, i)).map_or((0, [0; 3], f, 0), |l| (l.1, l.2, f, l.3))
+    };
     let mut lines: Vec<Line> = Vec::new();
     let mut i = 1;
     let mut any = false;
     for &(y, x, w, h, to) in &recs {
         let mut ln = Line { x, y, w, h, runs: Vec::new() };
-        let (mut cur, mut key): (Vec<u16>, (i64, [u8; 3])) = (Vec::new(), (0, [0; 3]));
-        let flush = |cur: &mut Vec<u16>, key: (i64, [u8; 3]), ln: &mut Line| if !cur.is_empty() { ln.runs.push((String::from_utf16_lossy(cur), if key.0 > 0 { key.0 } else { h }, key.1)); cur.clear(); };
+        let (mut cur, mut key): (Vec<u16>, Look) = (Vec::new(), (0, [0; 3], 0, 0));
+        let flush = |cur: &mut Vec<u16>, key: Look, ln: &mut Line| if !cur.is_empty() { ln.runs.push((String::from_utf16_lossy(cur), (if key.0 > 0 { key.0 } else { h }, key.1, key.2, key.3))); cur.clear(); };
         while i < to.min(n + 1) {
             let c = unit(i);
             if c == 0x1E || c == 0x1C {   // 制御: 1E か 1C、[語数] … [語数]、同じ印
@@ -128,26 +159,28 @@ fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
         if !ln.runs.is_empty() { lines.push(ln); }
     }
     if !any { return None; }
-    // 書体: 文字の後ろの LOGFONT (太さ・文字の組 0x80・名前) の 1 つめ
+    // 書体: 文字の後ろの表。【変更 0.12171】1 つ 170 バイトで [u16 番号][LOGFONT (名前は +28 から 32 字)]…。0.12151 までは 1 つめの書体だけを枠の全部に使っていた
     let tail = &d[(p + 2 * n + 4) as usize..];
-    let mut face = String::new();
-    if let Some(k) = tail.windows(8).position(|w| w[..2] == [0, 0] && w[4..] == [0, 0, 0, 0x80]) {
-        let u: Vec<u16> = tail.get(k + 12..).unwrap_or(&[]).as_chunks::<2>().0.iter().take(32).map(|c| u16::from_be_bytes(*c)).take_while(|&c| c != 0).collect();
-        face = String::from_utf16_lossy(&u);
+    let mut table: Vec<(i64, usize)> = Vec::new();   // (記録の中の番号, fonts の番号)
+    for r in tail.chunks(FACE).take(FACES) {
+        let Some(k) = r.get(..2) else { break };
+        let u: Vec<u16> = r.get(30..).unwrap_or(&[]).as_chunks::<2>().0.iter().take(32).map(|c| u16::from_be_bytes(*c)).take_while(|&c| c != 0).collect();
+        table.push((u16::from_be_bytes([k[0], k[1]]) as i64, font_no(String::from_utf16_lossy(&u), fonts)));
     }
-    let f = fonts.iter().position(|x| *x == face).unwrap_or_else(|| { if fonts.len() < 256 { fonts.push(face); } fonts.len() - 1 });
+    // 番号の合う書体。無ければ表の 1 つめ
+    let mut face = |k: i64| match table.iter().find(|t| t.0 == k).or(table.first()) { Some(t) => t.1, None => font_no(String::new(), fonts) };
     let (x0, y0, x1, y1) = (b.bei(8)?, b.bei(12)?, b.bei(16)?, b.bei(20)?);
     let kind = d[0x24];
     let mut o = String::new();
-    let _ = write!(o, "{{\"t\":1,\"x\":{x0},\"y\":{y0},\"w\":{},\"h\":{},\"r\":{},\"v\":{},\"f\":{f},\"l\":[", x1 - x0, y1 - y0, b.be16(0x26)? % 360, (kind & 3 == 0 || kind & 4 != 0) as u8);
+    let _ = write!(o, "{{\"t\":1,\"x\":{x0},\"y\":{y0},\"w\":{},\"h\":{},\"r\":{},\"v\":{},\"l\":[", x1 - x0, y1 - y0, b.be16(0x26)? % 360, (kind & 3 == 0 || kind & 4 != 0) as u8);
     for (i, l) in lines.iter().enumerate() {
         if i > 0 { o.push(','); }
         let _ = write!(o, "[{},{},{},{},[", l.x, l.y, l.w, l.h);
-        for (k, (t, sz, c)) in l.runs.iter().enumerate() {
+        for (k, (t, (sz, c, f, line))) in l.runs.iter().enumerate() {
             if k > 0 { o.push(','); }
             o.push('[');
             json_str(&mut o, t);
-            let _ = write!(o, ",{sz},{}]", if *c == [0, 0, 0] { "0".to_string() } else { format!("\"#{:02x}{:02x}{:02x}\"", c[0], c[1], c[2]) });
+            let _ = write!(o, ",{sz},{},{}{}]", if *c == [0, 0, 0] { "0".to_string() } else { format!("\"#{:02x}{:02x}{:02x}\"", c[0], c[1], c[2]) }, face(*f), if *line == 0 { String::new() } else { format!(",{line}") });
         }
         o.push_str("]]");
     }
