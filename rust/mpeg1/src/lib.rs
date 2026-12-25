@@ -36,7 +36,7 @@ unsafe extern "C" {   // pl_mpeg の関数 (c/plm.c で組んだもの)
 const HEAD: usize = 8;
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn qd_malloc(n: usize) -> *mut u8 { unsafe {   // C の malloc の代わり (pl_mpeg が PLM_MALLOC で呼ぶ)。頭の 8 バイトに大きさを置き、その後を返す
-    let l = match Layout::from_size_align(n + HEAD, 8) { Ok(l) => l, Err(_) => return std::ptr::null_mut() };
+    let Ok(l) = Layout::from_size_align(n + HEAD, 8) else { return std::ptr::null_mut(); };
     let p = raw_alloc(l);
     if p.is_null() { return p; }
     *p.cast::<usize>() = n;

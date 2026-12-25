@@ -814,11 +814,10 @@ impl Rd<'_> {
             }
             if c == b'\r' || c == b'\n' { i += 1; continue; }
             group_head = false;
-            if self.st.dest == Dest::Pict && self.pict.is_some() {
+            if self.st.dest == Dest::Pict && let Some(p) = self.pict.as_mut() {
                 // 図の 16 進の並びは、次の \ { } まで続けて読む (16 進でない字は飛ばす)
                 let mut k = i;
                 while k < n && !matches!(u8[k], b'\\' | b'{' | b'}') { k += 1; }
-                let p = self.pict.as_mut().unwrap();
                 for &c1 in &u8[i..k] {
                     let Some(v) = (c1 as char).to_digit(16) else { continue };
                     if p.hi < 0 { p.hi = v as i32; } else { p.bytes.push((p.hi * 16 + v as i32) as u8); p.hi = -1; }

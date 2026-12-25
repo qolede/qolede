@@ -528,7 +528,7 @@ fn fill_attr(c: &mut Ctx, ps: &[Prop], bx: Bx) -> Option<String> {
         }
         1 => {
             // 模様の図が読めなければ前と後ろの色を混ぜて近くする
-            let mix = |a: u32, b: u32| ((a & 0xFF) + (b & 0xFF)) / 2 | ((((a >> 8) & 0xFF) + ((b >> 8) & 0xFF)) / 2) << 8 | ((((a >> 16) & 0xFF) + ((b >> 16) & 0xFF)) / 2) << 16;
+            let mix = |a: u32, b: u32| (((a & 0xFF) + (b & 0xFF)) / 2) | (((((a >> 8) & 0xFF) + ((b >> 8) & 0xFF)) / 2) << 8) | ((((a >> 16) & 0xFF) + ((b >> 16) & 0xFF)) / 2) << 16;
             o.push_str("fill=\""); hex(&mut o, mix(col, back)); o.push('"');
         }
         _ => { o.push_str("fill=\""); hex(&mut o, col); o.push('"'); }

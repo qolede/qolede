@@ -431,7 +431,7 @@ fn mtext_bg(o: &mut Out, d: &[f64], text: &[u16]) {
     let w = if ref_w > 0.0 { ref_w } else { longest as f64 * h * 0.8 };
     let or1 = |v: f64| if v != 0.0 && !v.is_nan() { v } else { 1.0 };
     let hh = h + (n - 1.0) * h * 5.0 / 3.0 * or1(spacing);
-    let ap = if ap0 >= 1.0 && ap0 <= 9.0 { ap0 } else { 1.0 };
+    let ap = if (1.0..=9.0).contains(&ap0) { ap0 } else { 1.0 };
     let (col, row) = ((ap - 1.0) % 3.0, ((ap - 1.0) / 3.0).floor());
     let a = or0(rot) * std::f64::consts::PI / 180.0;
     let (c, s) = (cos(a), sin(a));

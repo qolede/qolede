@@ -839,7 +839,7 @@ fn mesh_lines(d: &[f64], o: &mut Vec<f64>) {
         vs.push((d[i], d[i + 1], to_i32(d[i + 2]), &d[i + 4..i + 4 + k]));
         i += 4 + k;
     }
-    let none = |o: &mut Vec<f64>, v: f64| { o.truncate(0); o.push(v); };
+    let none = |o: &mut Vec<f64>, v: f64| { o.clear(); o.push(v); };
     if vs.is_empty() || (pf & 64 == 0 && pf & 16 == 0) { none(o, -1.0); return; }
     if pf & 64 != 0 {
         let pts: Vec<(f64, f64)> = vs.iter().filter(|v| v.2 & 64 != 0).map(|v| (v.0, v.1)).collect();

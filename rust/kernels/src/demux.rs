@@ -134,7 +134,7 @@ impl Demux<'_> {
             let pid = (((b[p + 1] & 0x1F) as i32) << 8) | b[p + 2] as i32;
             let start = b[p + 1] & 0x40 != 0;
             let end = p + 188;
-            let k = match ts_payload(b, p) { Some(k) => k, None => continue };
+            let Some(k) = ts_payload(b, p) else { continue; };
             if pid == 0 {
                 if start && self.st[S_PMT_PID] < 0 { self.st[S_PMT_PID] = ts_pmt_pid(b, k, end); }
                 continue;
@@ -220,7 +220,7 @@ impl Demux<'_> {
         let is_mpa = (0xC0..=0xDF).contains(&id);
         if !is_video && !is_mpa && id != 0xBD { return; }
         let p = &b[s..e];
-        let (k, pts) = match pes_header(p) { Some(h) => h, None => return };
+        let Some((k, pts)) = pes_header(p) else { return; };
         if k >= p.len() { return; }
         if is_video {
             if self.st[S_VIDEO_ID] < 0 { self.st[S_VIDEO_ID] = id as i32; }

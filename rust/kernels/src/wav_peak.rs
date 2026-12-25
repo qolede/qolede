@@ -29,7 +29,7 @@ pub unsafe extern "C" fn wav_info(head: *const u8, n: usize, fsize: f64, cols: f
         p += adv as usize;
     }
     let by = (((bits as u32) + 7) >> 3) as f64;   // 入れ物のバイト数 (12 ビットは 2 バイト、20 ビットは 3 バイトに左詰め)
-    if data_at < 0.0 || ch == 0.0 || rate == 0.0 || align == 0.0 || !((fmt == 1.0 && by >= 1.0 && by <= 4.0) || (fmt == 3.0 && by == 4.0)) || align < ch * by { return 1; }
+    if data_at < 0.0 || ch == 0.0 || rate == 0.0 || align == 0.0 || !((fmt == 1.0 && (1.0..=4.0).contains(&by)) || (fmt == 3.0 && by == 4.0)) || align < ch * by { return 1; }
     let frames = (data_len / align).floor();
     if !(frames > 0.0) { return 1; }
     let per = (1f64).max(((frames / cols).floor()).min(2048.0));

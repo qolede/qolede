@@ -42,7 +42,7 @@ fn decode(s: &str) -> String {   // %XX を文字に戻す (区切りの字の %
     let mut out = String::with_capacity(s.len());
     let mut i = 0;
     let hex = |k: usize| -> Option<u8> {
-        if k + 2 < b.len() + 0 && b[k] == b'%' && b[k + 1].is_ascii_hexdigit() && b[k + 2].is_ascii_hexdigit() {
+        if k + 2 < b.len() && b[k] == b'%' && b[k + 1].is_ascii_hexdigit() && b[k + 2].is_ascii_hexdigit() {
             Some(u8::from_str_radix(&s[k + 1..k + 3], 16).unwrap())
         } else { None }
     };
@@ -203,7 +203,7 @@ fn format(u: &Url) -> String {   // 部分をつないで URL に戻す
         if h.contains(':') { r.push('['); r.push_str(h); r.push(']'); } else { r.push_str(h); }
     }
     if let Some(p) = &u.port && !p.is_empty() { r.push(':'); r.push_str(p); }
-    for x in [&u.pathname, &u.search, &u.hash] { if let Some(v) = x { r.push_str(v); } }
+    for v in [&u.pathname, &u.search, &u.hash].into_iter().flatten() { r.push_str(v); }
     r
 }
 
@@ -352,5 +352,5 @@ fn to_ascii(h: &str) -> String {   // 日本語などのドメインを xn-- の
     } else { Some(l.to_string()) }).unwrap_or_else(|| h.to_string())
 }
 fn to_unicode(h: &str) -> Option<String> {   // xn-- のドメインを元の字に
-    map_domain(h, &|l: &str| if l.starts_with("xn--") { pdecode(&l[4..].to_ascii_lowercase()) } else { Some(l.to_string()) })
+    map_domain(h, &|l: &str| if let Some(p) = l.strip_prefix("xn--") { pdecode(&p.to_ascii_lowercase()) } else { Some(l.to_string()) })
 }

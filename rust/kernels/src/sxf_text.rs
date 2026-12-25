@@ -280,7 +280,7 @@ fn push_id(flags: u32, id: &Id) {   // 番号 id を出力に足す (小さな�
     let o = out();
     match *id {
         // 0 以上 2^30 未満の整数 (ほとんどの番号) は印の bit1 を立てて u32 で渡す (JS で小さな整数のまま Map の鍵にする。-0 は除く)
-        Id::Num(v) if v >= 0.0 && v < 1073741824.0 && v.fract() == 0.0 && !(v == 0.0 && v.is_sign_negative()) => o.extend_from_slice(&[flags | 2, v as u32, 0]),
+        Id::Num(v) if (0.0..1073741824.0).contains(&v) && v.fract() == 0.0 && !(v == 0.0 && v.is_sign_negative()) => o.extend_from_slice(&[flags | 2, v as u32, 0]),
         Id::Num(v) => { let w = v.to_bits(); o.extend_from_slice(&[flags, w as u32, (w >> 32) as u32]); }
         Id::Text(a, b) => o.extend_from_slice(&[flags | 1, a, b]),
     }
@@ -496,12 +496,12 @@ fn ap202(limit: usize) -> bool {   // P21 (AP202) の実体を続きから読む
             match find2(s, pos + 2, b'*', b'/') { None => return false, Some(e) => { pos = e + 2; continue; } }
         }
         if s[pos] != b'#' { pos += utf8_len(s[pos]); continue; }
-        let eq = match find(s, pos, b'=') { None => return false, Some(e) => e };
+        let Some(eq) = find(s, pos, b'=') else { return false; };
         let (ia, ib) = trim(s, pos + 1, eq);
         let id = parse_id(&s[ia..ib]);
         let ae = skip_space(s, eq + 1);
         if ae < n && s[ae] == b'(' {
-            let cp = match matching_paren(s, ae) { None => return false, Some(c) => c };
+            let Some(cp) = matching_paren(s, ae) else { return false; };
             if !complex(s, &id, ae, cp) {
                 if st().mode == 3 { crate::sxf_ap202::fail(); }
                 // 読みきれない形 (16 進や長い番号の参照など) は JS が読む
@@ -647,8 +647,8 @@ fn sfc(limit: usize) -> bool {   // SFC のフィーチャを続きから読む 
     let mut own: Vec<u8> = Vec::new();
     const SUFFIXES: [&[u8]; 3] = [b"SXF3.1*/", b"SXF3*/", b"SXF*/"];
     loop {
-        let cs = match find_str(s, pos, b"/*SXF") { None => return false, Some(x) => x };
-        let le = match find(s, cs, b'\n') { None => return false, Some(x) => x };
+        let Some(cs) = find_str(s, pos, b"/*SXF") else { return false; };
+        let Some(le) = find(s, cs, b'\n') else { return false; };
         let mut ce: Option<usize> = None;
         let mut scan = le;
         while let Some(ci) = find2(s, scan, b'*', b'/') {
@@ -662,7 +662,7 @@ fn sfc(limit: usize) -> bool {   // SFC のフィーチャを続きから読む 
             if matched.is_some() { ce = matched; break; }
             scan = ci + 2;
         }
-        let ce = match ce { None => return false, Some(x) => x };
+        let Some(ce) = ce else { return false; };
         let (ba, bb) = trim(s, le + 1, ce);
         match feature_match(s, ba, bb) {
             Some((d, nm, pr)) => {
@@ -848,8 +848,8 @@ fn complex(s: &[u8], id: &Id, ae: usize, cp: usize) -> bool {
             && let Some(me) = matching_paren(b, ms) {
                 param_list(s, ms + 1, me, false, &mut ps, &mut own);
                 if ps.len() >= 2 {
-                    let r0 = match parse_ref(p_bytes(&ps[0], s, &own)) { None => return false, Some(v) => v };
-                    let r1 = match parse_ref(p_bytes(&ps[1], s, &own)) { None => return false, Some(v) => v };
+                    let Some(r0) = parse_ref(p_bytes(&ps[0], s, &own)) else { return false; };
+                    let Some(r1) = parse_ref(p_bytes(&ps[1], s, &own)) else { return false; };
                     mapped = Some((r0, r1));
                 }
             }

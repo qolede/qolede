@@ -275,7 +275,7 @@ fn parse_params(raw: &[u16]) -> (S, Params) {
             if *enc {
                 let mut i = 0;
                 while i < v.len() {
-                    if v[i] == 37 && i + 2 < v.len() + 0 && hex_val(v.get(i + 1).copied()) >= 0 && hex_val(v.get(i + 2).copied()) >= 0 {
+                    if v[i] == 37 && i + 2 < v.len() && hex_val(v.get(i + 1).copied()) >= 0 && hex_val(v.get(i + 2).copied()) >= 0 {
                         by.push((hex_val(Some(v[i + 1])) << 4 | hex_val(Some(v[i + 2]))) as u8); i += 3;
                     } else { by.push((v[i] & 0xff) as u8); i += 1; }
                 }
@@ -328,8 +328,7 @@ fn parse_header_block(h: &[u8]) -> Vec<(S, Vec<S>)> {
         let mut end = nl.unwrap_or(h.len());
         if nl.is_some() && end > at && h[end - 1] == 13 { end -= 1; }
         let ln = &h[at..end];
-        if !ln.is_empty() && (ln[0] == 32 || ln[0] == 9) && cur.is_some() {
-            let c = &mut cur.as_mut().unwrap().1;
+        if !ln.is_empty() && (ln[0] == 32 || ln[0] == 9) && let Some((_, c)) = cur.as_mut() {
             c.push(32); c.extend(latin1(btrim(ln)));
         } else {
             put(&mut out, &mut cur);

@@ -37,7 +37,7 @@ pub(crate) fn kid(d: &Doc, e: Option<usize>, n: &str) -> Option<usize> { d.kid(e
 #[inline(never)]
 fn text(d: &Doc, e: usize) -> String { st(&d.text(e)) }   // 要素 e の文字
 #[inline(never)]
-pub(crate) fn numo(v: Option<&[u16]>) -> Option<f64> { match v { None => None, Some(v) if v.is_empty() => None, Some(v) => { let n = crate::xml::js_number(v); if n.is_finite() { Some(n) } else { None } } } }   // 文字を有限の数にする (空や不正なら None)
+pub(crate) fn numo(v: Option<&[u16]>) -> Option<f64> { match v { None => None, Some([]) => None, Some(v) => { let n = crate::xml::js_number(v); if n.is_finite() { Some(n) } else { None } } } }   // 文字を有限の数にする (空や不正なら None)
 #[inline(never)]
 pub(crate) fn nums(v: Option<&str>, d: f64) -> f64 { num(v.map(u16s).as_deref(), d) }   // 文字列を数にする (読めなければ既定値 d)
 
@@ -509,7 +509,7 @@ fn xf_of(set: &Set, p: &Props, code: Option<String>) -> Xf {   // セルの性�
     let has = b.iter().any(|x| x.is_some());
     let ta = rget(&p.para, "text-align").filter(|x| !x.is_empty());
     let fix = rget(c, "text-align-source") != Some("value-type");
-    let h = if ta.is_some() && fix { match ta.unwrap() { "start" | "left" => Some("left"), "end" | "right" => Some("right"), "center" => Some("center"), "justify" => Some("justify"), _ => None } } else { None };
+    let h = if let Some(a) = ta && fix { match a { "start" | "left" => Some("left"), "end" | "right" => Some("right"), "center" => Some("center"), "justify" => Some("justify"), _ => None } } else { None };
     let v = match rget(c, "vertical-align").filter(|x| !x.is_empty()) { Some("top") => Some("top"), Some("middle") => Some("center"), Some("bottom") => Some("bottom"), _ => None };
     let wrap = rget(c, "wrap-option") == Some("wrap");
     let indent_px = len_px(rget(&p.para, "margin-left")).unwrap_or(0.0);

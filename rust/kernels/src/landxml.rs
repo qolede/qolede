@@ -115,8 +115,8 @@ fn elem_at(s: &[u8], at0: usize, name: u8, elm: &mut [usize; 4]) -> i64 {
         if at(s, i) != name as i32 { continue; }
         i += 1;
         if i < len && is_word_c(s[i]) { continue; }
-        let gt = match index_of(s, b'>', i) { Some(g) => g, None => return -1 };
-        let lt = match index_of(s, b'<', gt + 1) { Some(l) => l, None => return -1 };
+        let Some(gt) = index_of(s, b'>', i) else { return -1; };
+        let Some(lt) = index_of(s, b'<', gt + 1) else { return -1; };
         if at(s, lt + 1) != 47 { continue; }
         let mut j = lt + 2;
         j += prefix_len(s, j);
@@ -196,7 +196,7 @@ fn unent(b: &[u8]) -> Vec<u16> {
                 v = (v * if hex { 16 } else { 10 } + d).min(0x1_0000_0000);
                 k += 1;
             }
-            if k > d0 && rest.get(k) == Some(&b';') { hit = Some((k + 2, Some(v as u32).filter(|_| v <= 0x10ffff), &[])); }
+            if k > d0 && rest.get(k) == Some(&b';') { hit = Some((k + 2, (v <= 0x10ffff).then_some(v as u32), &[])); }
         } else {
             for (nm, ch) in [(&b"amp"[..], &b"&"[..]), (b"lt", b"<"), (b"gt", b">"), (b"quot", b"\""), (b"apos", b"'")] {
                 if rest.len() > nm.len() && &rest[..nm.len()] == nm && rest[nm.len()] == b';' { hit = Some((nm.len() + 2, None, ch)); break; }

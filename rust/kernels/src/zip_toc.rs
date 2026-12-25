@@ -209,7 +209,7 @@ pub unsafe extern "C" fn zip_tail(data: *const u8, len: usize, tail_start: f64, 
     let loc = find_zip64_locator(t, eocd);
     if loc < 0 { return 2; }
     let z64 = u64le(t, loc as usize + 8) as f64;
-    if !(z64 <= 9007199254740991.0 && z64 >= 0.0 && z64 + 56.0 <= size) { return 2; }
+    if !((0.0..=9007199254740991.0).contains(&z64) && z64 + 56.0 <= size) { return 2; }
     if z64 >= tail_start { return z64_values(&t[(z64 - tail_start) as usize..][..56]); }
     crate::OUT_F64 = vec![z64];
     3

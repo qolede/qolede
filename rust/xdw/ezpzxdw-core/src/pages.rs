@@ -157,14 +157,14 @@ fn doc_name(rec: &Record) -> String {
             let u: Vec<u16> = a.value.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&u| u != 0).collect();
             String::from_utf16_lossy(&u)
         }
-        None => rec.get(4).map(|a| decode_name(&a.value)).unwrap_or_default(),
+        None => rec.get(4).map_or_default(|a| decode_name(&a.value)),
     }
 }
 
 impl Document {
     /// Is this a binder (.xbd)?
     pub fn is_binder(&self) -> bool {
-        self.records.first().map(|r| r.kind_num() == K_BINDER).unwrap_or(false)
+        self.records.first().is_some_and(|r| r.kind_num() == K_BINDER)
     }
 
     /// Where a new page at position `at` (0 = before the first page,
@@ -307,7 +307,7 @@ impl Document {
         if n < own {
             self.container.trailer.checks.iter().any(|&(i, _)| i == n)
         } else {
-            self.pending.get((n - own) as usize).map(|e| e.picture).unwrap_or(false)
+            self.pending.get((n - own) as usize).is_some_and(|e| e.picture)
         }
     }
 
@@ -368,7 +368,7 @@ impl Document {
             out.push(BinderDoc {
                 record: i,
                 name: doc_name(rec),
-                first_page: first.unwrap_or_else(|| out.last().map(|d: &BinderDoc| d.first_page + d.pages).unwrap_or(0)),
+                first_page: first.unwrap_or_else(|| out.last().map_or(0, |d: &BinderDoc| d.first_page + d.pages)),
                 pages: n,
             });
         }
@@ -377,7 +377,7 @@ impl Document {
 
     /// The binder's own name.
     pub fn binder_name(&self) -> Option<String> {
-        self.is_binder().then(|| self.records[0].get(4).map(|a| decode_name(&a.value)).unwrap_or_default())
+        self.is_binder().then(|| self.records[0].get(4).map_or_default(|a| decode_name(&a.value)))
     }
 
     fn binder_item(&self, k: usize) -> Result<usize> {

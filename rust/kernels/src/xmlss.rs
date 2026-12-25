@@ -21,7 +21,7 @@ fn sa(d: &Doc, e: Option<usize>, name: &str) -> Option<S> {
 }
 fn on(v: Option<&S>) -> bool { v.is_some_and(|v| eq(v, "1") || eq(v, "true") || eq(v, "True")) }   // 1 か true か True か
 /// prelude.ts の ooxmlNum (空・無ければ d、有限の数でなければ d)
-pub(crate) fn num(v: Option<&[u16]>, d: f64) -> f64 { match v { None => d, Some(v) if v.is_empty() => d, Some(v) => { let n = js_number(v); if n.is_finite() { n } else { d } } } }
+pub(crate) fn num(v: Option<&[u16]>, d: f64) -> f64 { match v { None => d, Some([]) => d, Some(v) => { let n = js_number(v); if n.is_finite() { n } else { d } } } }
 /// prelude.ts の hex6
 pub(crate) fn hex6(s: Option<&[u16]>) -> Option<S> {
     let s = trim(s?);

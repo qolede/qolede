@@ -55,7 +55,7 @@ fn format_value(v: f64, vars: &Vars, angular: bool) -> Vec<u16> {
     if !angular && vars.rnd != 0.0 && !vars.rnd.is_nan() && vars.rnd > 0.0 { x = js_round(x / vars.rnd) * vars.rnd; }
     let dec_v = if angular { vars.adec } else { vars.dec };
     let mut s: String;
-    if !(dec_v >= 0.0 && dec_v <= 8.0) {
+    if !(0.0..=8.0).contains(&dec_v) {
         let r = js_round(x);
         if (x - r).abs() < 1e-9 { s = String::new(); js_num_push(&mut s, r); }
         else { s = js_to_fixed(x, 4); trim_zeros(&mut s); if s.ends_with('.') { s.pop(); } }

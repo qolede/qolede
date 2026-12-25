@@ -38,7 +38,7 @@ pub(crate) fn s() -> &'static mut Sampler { unsafe { S.as_mut().expect("pts_new 
 /// JS の ToUint8 (Uint8Array に入れるときの換え方)
 #[inline]
 pub(crate) fn to_u8(v: f64) -> u8 {
-    if v >= 0.0 && v < 256.0 { return v as u8; }   // よくある所は割り算なしで (as は 0 の方へ切る)
+    if (0.0..256.0).contains(&v) { return v as u8; }   // よくある所は割り算なしで (as は 0 の方へ切る)
     if !v.is_finite() { return 0; }
     v.trunc().rem_euclid(256.0) as u8
 }
@@ -206,7 +206,7 @@ pub unsafe extern "C" fn pts_records(data: *const u8, len: usize, desc: *const f
     let k = d[42];
     let sm = s();
     // 読む記録: 通しの番号 (i0 + j) が k で割り切れるもの。k が 1 以上の整数なら最初の 1 つを求めて k ずつ進む (割り算の結果は同じ)
-    let int_k = k.is_finite() && k >= 1.0 && k.fract() == 0.0 && k < 9.0e15 && i0.fract() == 0.0 && i0 >= 0.0 && i0 < 9.0e15;
+    let int_k = k.is_finite() && k >= 1.0 && k.fract() == 0.0 && k < 9.0e15 && i0.fract() == 0.0 && (0.0..9.0e15).contains(&i0);
     let mut j: usize = 0;
     let step: usize;
     if int_k {

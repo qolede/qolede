@@ -263,7 +263,7 @@ pub(crate) fn read_records(u8: &[u8], h: &Header, text_bytes: usize, out: &mut V
         let rel = b.u32(at + 16, "text.string_reference")?.wrapping_sub(h.ref_base) as usize;
         let s_at = h.pool_at + rel;
         let lim = (s_at + (h.pool_len - rel).min(text_bytes + 1)).min(u8.len());
-        let n = match u8[s_at.min(lim)..lim].iter().position(|&x| x == 0) { Some(n) => n, None => return Err(invalid(s_at, "text.content", "終わりの NUL が無い")) };
+        let Some(n) = u8[s_at.min(lim)..lim].iter().position(|&x| x == 0) else { return Err(invalid(s_at, "text.content", "終わりの NUL が無い")); };
         let zero = x1 == x2 && y1 == y2;
         // 【変更 0.6211】長さ 0 の基線に文字があるものも読む (大きさの表を使う文字。作者の見本の 4 つにあり、1 字の文字だった)。0.6171 までは図面全体が読めなかった
         if !zero && n == 0 { return Err(unsupported(s_at, "text.content", "空の文字に基線がある")); }

@@ -877,7 +877,7 @@ pub extern "C" fn dwg_header(ver: i32, maint: i32) -> i32 {
     for i in 8..=32 { o[i] = f64::NAN; }
     o[8] = 0.0; o[17] = 0.0; o[27] = 0.0; o[32] = 0.0;
     const SENT: [u8; 16] = [0xCF, 0x7B, 0x1F, 0x23, 0xFD, 0xDE, 0x38, 0xA9, 0x5F, 0x7C, 0x68, 0xB8, 0x4E, 0x6D, 0x33, 0x5F];
-    let s_pos = match d.windows(16).position(|w| w == SENT) { Some(p) => p, None => { set_result(Vec::new()); return 0; } };
+    let Some(s_pos) = d.windows(16).position(|w| w == SENT) else { set_result(Vec::new()); return 0; };
     let base = s_pos + 16 + 4 + if ((ver == 24 || ver == 27) && maint > 3) || ver >= 32 { 4 } else { 0 };
     let mut tries: Vec<(bool, i32)> = Vec::new();
     for bs in if ver >= 21 { vec![true, false] } else { vec![false] } { for bll in if ver >= 27 { vec![1, 0] } else { vec![0] } { tries.push((bs, bll)); } }
@@ -927,7 +927,7 @@ fn header_head(r: &mut Bits, v: i32, bll: i32) -> R<Option<()>> {   // ヘッダ
     if v >= 18 { r.bl()?; r.bl()?; r.bl()?; }
     for _ in 0..19 { r.bs()?; }
     let lt = r.bd()?; let ts = r.bd()?;
-    if !(lunits >= 1 && lunits <= 6) || !(lt.is_finite() && lt > 0.0) || !(ts.is_finite() && ts >= 0.0) { return Ok(None); }
+    if !(1..=6).contains(&lunits) || !(lt.is_finite() && lt > 0.0) || !(ts.is_finite() && ts >= 0.0) { return Ok(None); }
     let o = rec();
     o[9] = lt; o[10] = ts; o[11] = lunits as f64; o[12] = att as f64; o[13] = pd as f64;
     Ok(Some(()))
@@ -943,12 +943,12 @@ fn header_rest(r: &mut Bits, v: i32, out: &mut Vec<u8>) -> R<()> {   // ヘッ�
     if fin(pd) { o[14] = pd; }
     for _ in 0..13 { r.bd()?; }
     tv!();
-    let time = |r: &mut Bits| -> R<f64> { let d = r.bl()?; let ms = r.bl()?; Ok(if d > 0 && d < 10_000_000 && ms >= 0 && ms < 86_400_000 { d as f64 + ms as f64 / 864e5 } else { f64::NAN }) };
+    let time = |r: &mut Bits| -> R<f64> { let d = r.bl()?; let ms = r.bl()?; Ok(if d > 0 && d < 10_000_000 && (0..86_400_000).contains(&ms) { d as f64 + ms as f64 / 864e5 } else { f64::NAN }) };
     let cre = time(r)?; let upd = time(r)?;
     o[15] = cre; o[16] = upd; o[17] = 1.0;
     if v >= 18 { r.bl()?; r.bl()?; r.bl()?; }
     let (dd, ms) = (r.bl()?, r.bl()?);
-    if dd >= 0 && dd < 10_000_000 && ms >= 0 && ms < 86_400_000 { let x = dd as f64 + ms as f64 / 864e5; if x > 0.0 { o[18] = x; } }
+    if (0..10_000_000).contains(&dd) && (0..86_400_000).contains(&ms) { let x = dd as f64 + ms as f64 / 864e5; if x > 0.0 { o[18] = x; } }
     time(r)?;
     cmc!();
     r.handle()?;
@@ -1005,7 +1005,7 @@ fn header_rest(r: &mut Bits, v: i32, out: &mut Vec<u8>) -> R<()> {   // ヘッ�
     if v >= 27 { h!(); }
     let flags = r.bl()?;
     let iu = r.bs()?;
-    if iu >= 0 && iu <= 24 { o[30] = iu as f64; o[31] = if flags & 0x200 == 0 { 1.0 } else { 0.0 }; }
+    if (0..=24).contains(&iu) { o[30] = iu as f64; o[31] = if flags & 0x200 == 0 { 1.0 } else { 0.0 }; }
     Ok(())
 }
 

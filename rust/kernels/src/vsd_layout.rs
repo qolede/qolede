@@ -101,7 +101,7 @@ fn get_row<'b, 'a>(c: &'b [(T<'a>, Row<'a>)], k: &[u16]) -> Option<&'b Row<'a>> 
 fn u(s: &str) -> S { s.encode_utf16().collect() }   // &str を UTF-16 の列にする
 fn cat(a: &[u16], b: &str) -> S { let mut v = a.to_vec(); v.extend(b.encode_utf16()); v }   // 文字をつなぐ
 /// num (null・空は d、Number が有限でなければ d)
-fn num(v: Option<&[u16]>, d: f64) -> f64 { match v { None => d, Some(x) if x.is_empty() => d, Some(x) => { let n = js_number(x); if n.is_finite() { n } else { d } } } }
+fn num(v: Option<&[u16]>, d: f64) -> f64 { match v { None => d, Some([]) => d, Some(x) => { let n = js_number(x); if n.is_finite() { n } else { d } } } }
 fn js_max(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a > b { a } else if b > a { b } else if a == 0.0 && b == 0.0 { if a.is_sign_negative() && b.is_sign_negative() { -0.0 } else { 0.0 } } else { a } }   // JS の Math.max (NaN は NaN、+0 は -0 より大きい)
 fn js_min(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a < b { a } else if b < a { b } else if a == 0.0 && b == 0.0 { if a.is_sign_negative() || b.is_sign_negative() { -0.0 } else { 0.0 } } else { a } }   // JS の Math.min と同じ (NaN があれば NaN、-0 は 0 より小さい)
 /// ToInt32
@@ -134,7 +134,7 @@ fn color_of(v: Option<&[u16]>, colors: &[(f64, T)], d: Option<S>) -> Option<S> {
     if is_digits(s) {
         let i = js_number(s);
         if let Some((_, c)) = colors.iter().find(|(k, _)| *k == i) && !c.is_empty() { return Some(c.to_vec()); }
-        if i.fract() == 0.0 && i >= 0.0 && i < 24.0 { return Some(u(DEFAULT_COLORS[i as usize])); }
+        if i.fract() == 0.0 && (0.0..24.0).contains(&i) { return Some(u(DEFAULT_COLORS[i as usize])); }
         return d;
     }
     d
@@ -165,10 +165,10 @@ fn dash_of(p: f64, w: f64, o: &mut String) -> bool {
     if p <= 1.0 { return false; }
     let uw = js_max(1.0, w);
     let pats: &[f64] = match p {
-        x if x == 2.0 => &[4.0, 3.0], x if x == 3.0 => &[1.0, 3.0], x if x == 4.0 => &[4.0, 3.0, 1.0, 3.0], x if x == 5.0 => &[4.0, 3.0, 1.0, 3.0, 1.0, 3.0],
-        x if x == 6.0 => &[8.0, 3.0, 4.0, 3.0], x if x == 7.0 => &[10.0, 3.0], x if x == 8.0 => &[10.0, 3.0, 1.0, 3.0], x if x == 9.0 => &[2.0, 2.0],
-        x if x == 10.0 => &[1.0, 2.0], x if x == 11.0 => &[3.0, 2.0, 1.0, 2.0], x if x == 12.0 => &[3.0, 2.0, 1.0, 2.0, 1.0, 2.0], x if x == 13.0 => &[6.0, 2.0, 3.0, 2.0],
-        x if x == 14.0 => &[8.0, 2.0], x if x == 15.0 => &[8.0, 2.0, 1.0, 2.0], x if x == 16.0 => &[12.0, 4.0], _ => &[4.0, 3.0],
+        2.0 => &[4.0, 3.0], 3.0 => &[1.0, 3.0], 4.0 => &[4.0, 3.0, 1.0, 3.0], 5.0 => &[4.0, 3.0, 1.0, 3.0, 1.0, 3.0],
+        6.0 => &[8.0, 3.0, 4.0, 3.0], 7.0 => &[10.0, 3.0], 8.0 => &[10.0, 3.0, 1.0, 3.0], 9.0 => &[2.0, 2.0],
+        10.0 => &[1.0, 2.0], 11.0 => &[3.0, 2.0, 1.0, 2.0], 12.0 => &[3.0, 2.0, 1.0, 2.0, 1.0, 2.0], 13.0 => &[6.0, 2.0, 3.0, 2.0],
+        14.0 => &[8.0, 2.0], 15.0 => &[8.0, 2.0, 1.0, 2.0], 16.0 => &[12.0, 4.0], _ => &[4.0, 3.0],
     };
     for (i, x) in pats.iter().enumerate() { if i > 0 { o.push(' '); } js_to_fixed_push(o, x * uw, 2); }
     true
@@ -176,7 +176,7 @@ fn dash_of(p: f64, w: f64, o: &mut String) -> bool {
 
 // ---- テーマ (theme.ts の themeColor・themeStyle・adjust) ----
 fn theme_color<'a>(t: &Theme<'a>, idx: f64, variation: f64) -> Option<T<'a>> {   // テーマの色の番号を色に (100 からは、選んだ変化形の色)
-    if idx >= 0.0 && idx < 100.0 { return arr(&t.colors, idx).copied().flatten(); }
+    if (0.0..100.0).contains(&idx) { return arr(&t.colors, idx).copied().flatten(); }
     let v = arr(&t.variations, variation).or_else(|| t.variations.first());
     let Some(v) = v else { return t.colors.get(2).copied().flatten() };
     let k = if idx >= 200.0 { idx - 200.0 } else { idx - 100.0 };
@@ -540,9 +540,9 @@ fn geom_items<'a>(cx: &mut Ctx<'a>, chain: &[usize], g: &dyn Fn(&str) -> Option<
     let (mut fill_d, mut line_d) = (String::new(), String::new());
     let (mut has_fill, mut has_line) = (false, false);
     for (secs, rows) in &geoms {
-        if num(sec_cell(secs, "NoShow").map(|x| x), 0.0) != 0.0 { continue; }
-        let no_fill = num(sec_cell(secs, "NoFill").map(|x| x), 0.0) != 0.0;
-        let no_line = num(sec_cell(secs, "NoLine").map(|x| x), 0.0) != 0.0;
+        if num(sec_cell(secs, "NoShow"), 0.0) != 0.0 { continue; }
+        let no_fill = num(sec_cell(secs, "NoFill"), 0.0) != 0.0;
+        let no_line = num(sec_cell(secs, "NoLine"), 0.0) != 0.0;
         let mut subs: Vec<Sub> = Vec::new();
         let mut cur: Option<usize> = None;
         let (mut x, mut y) = (0.0f64, 0.0f64);
@@ -556,7 +556,7 @@ fn geom_items<'a>(cx: &mut Ctx<'a>, chain: &[usize], g: &dyn Fn(&str) -> Option<
             if let Some(l) = l { x = l[0]; y = l[1]; }
         }} }
         for (t, rs) in rows {
-            let c = |k: &str| row_c(rs, k).map(|x| x);
+            let c = |k: &str| row_c(rs, k);
             let (xx, yy) = (num(c("X"), 0.0), num(c("Y"), 0.0));
             let (a, b, cc, dd) = (num(c("A"), 0.0), num(c("B"), 0.0), num(c("C"), 0.0), num(c("D"), 0.0));
             let tn = String::from_utf16_lossy(t);
@@ -724,7 +724,7 @@ fn text_items<'a>(cx: &mut Ctx<'a>, chain: &[usize], g: &dyn Fn(&str) -> Option<
         let font = font_name.filter(|f| !f.is_empty() && !eq(f, "Themed"));
         (size, color, si & 1 != 0, si & 2 != 0, si & 4 != 0, font)
     };
-    let para_align = |pp: &[u16]| num(res.row_cell(chain, &u("Paragraph"), pp, Some(pp), "HorzAlign").map(|x| x), 1.0);
+    let para_align = |pp: &[u16]| num(res.row_cell(chain, &u("Paragraph"), pp, Some(pp), "HorzAlign"), 1.0);
     // 段落: (揃え, [(文字, 書式)])
     let mut paras: Vec<(f64, Vec<(S, (f64, S, bool, bool, bool, Option<S>))>)> = Vec::new();
     let mut have_p = false;
@@ -764,7 +764,7 @@ pub unsafe extern "C" fn vsd_layout(nd_p: *const f64, nd: usize, s_p: *const u16
     let d = read_doc(n, s);
     let mut out = Out { f: vec![0.0, 0.0, 0.0, 0.0], s: Vec::new() };
     if let Some(pg) = d.pages.get(page) {
-        let pc = |k: &str| get(&pg.cells, &u(k)).map(|x| x);
+        let pc = |k: &str| get(&pg.cells, &u(k));
         let page_scale = num(pc("PageScale"), 1.0);
         let ds = num(pc("DrawingScale"), 1.0); let draw_scale = if ds == 0.0 { 1.0 } else { ds };
         let sc = (page_scale / draw_scale).abs(); let scale = if sc == 0.0 || sc.is_nan() { 1.0 } else { sc };

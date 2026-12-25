@@ -139,7 +139,7 @@ pub unsafe extern "C" fn dwf_image(kind: u32, cols: f64, rows: f64, map: *const 
             if !need(px) { return -4; }
             if !int_ok { return -3; }
             let n = map.len() >> 2;
-            if n < 1 || n > 256 { return -5; }
+            if !(1..=256).contains(&n) { return -5; }
             if let Some(&v) = d.iter().find(|&&v| v as usize >= n) { OUT_F64 = vec![v as f64]; return -6; }
             encode_png(cols as u32, rows as u32, 8, 3, Some(&map[..n * 4]), d, cols as usize, limit)
         }

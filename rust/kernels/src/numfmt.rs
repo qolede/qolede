@@ -778,15 +778,15 @@ fn parts(v: f64, d1904: bool) -> Parts {   // Excel のシリアル値 v を年�
     let mut days = v.floor();
     let mut ms = js_round((v - days) * 86400000.0);
     if ms >= 86400000.0 { ms -= 86400000.0; days += 1.0; }
-    let t;
-    if d1904 { t = date_utc(1904.0, 0.0, 1.0) + days * 86400000.0; }
+    
+    let t = if d1904 { date_utc(1904.0, 0.0, 1.0) + days * 86400000.0 }
     else if days == 60.0 { return mk(1900.0, 2.0, 29.0, 3.0, ms, f64::NAN); }
     else if days < 60.0 {
         let t = date_utc(1899.0, 11.0, 31.0) + days * 86400000.0;
         if days == 0.0 { return mk(1900.0, 1.0, 0.0, 6.0, ms, t); }
         let (y, m, d, _) = civil(t);
         return mk(y, m, d, (days + 6.0) % 7.0, ms, t);
-    } else { t = date_utc(1899.0, 11.0, 30.0) + days * 86400000.0; }
+    } else { date_utc(1899.0, 11.0, 30.0) + days * 86400000.0 };
     let (y, m, d, wd) = civil(t);
     mk(y, m, d, wd, ms, t)
 }

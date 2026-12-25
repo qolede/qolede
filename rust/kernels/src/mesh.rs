@@ -36,7 +36,7 @@ fn fits(p: &[f64; 3]) -> bool { p[0].abs() <= F32_MAX && p[1].abs() <= F32_MAX &
 /// JS の ToUint32 (Uint32Array に入れるとき)
 #[inline]
 pub(crate) fn to_u32(v: f64) -> u32 {
-    if v >= 0.0 && v < 4294967296.0 { return v as u32; }   // よくある所は割り算なしで (as は 0 の方へ切る)
+    if (0.0..4294967296.0).contains(&v) { return v as u32; }   // よくある所は割り算なしで (as は 0 の方へ切る)
     if !v.is_finite() { return 0; }
     v.trunc().rem_euclid(4294967296.0) as u64 as u32
 }

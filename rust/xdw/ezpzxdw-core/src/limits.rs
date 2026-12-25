@@ -150,7 +150,7 @@ pub fn current() -> Limits {
 
 /// Has the current scope gone past a limit? Long loops stop early then.
 pub fn over() -> bool {
-    SCOPES.with(|s| s.borrow().last().map(|sc| sc.over.is_some()).unwrap_or(false))
+    SCOPES.with(|s| s.borrow().last().is_some_and(|sc| sc.over.is_some()))
 }
 
 fn with<R>(f: impl FnOnce(&mut Scope) -> R) -> Option<R> {

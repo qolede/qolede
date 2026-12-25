@@ -94,9 +94,9 @@ fn xclip(d: &Doc, s: usize, e: usize, j: &mut Json) {
             if ty == "XRECORD" && !in_grp && v != "}" { in_sect = v == "ACAD_INVERTEDCLIP_ROUNDTRIP"; if in_sect { xrec = Some(Vec::new()); } px = None; }
         }
         else if d.is(i, 330) && !in_grp && own.is_empty() { own = v.to_uppercase(); }
-        if ty == "XRECORD" && in_sect && xrec.is_some() {
+        if ty == "XRECORD" && in_sect && let Some(rec) = xrec.as_mut() {
             if d.is(i, 10) { px = Some(parse_float(v.as_bytes())); }
-            else if d.is(i, 20) && let Some(x) = px { xrec.as_mut().unwrap().push((x, parse_float(v.as_bytes()))); px = None; }
+            else if d.is(i, 20) && let Some(x) = px { rec.push((x, parse_float(v.as_bytes()))); px = None; }
             continue;
         }
         let Some(c) = cur.as_mut() else { continue };

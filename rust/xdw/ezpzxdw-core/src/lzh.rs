@@ -440,7 +440,7 @@ fn write_block(w: &mut BitWriter, toks: &[(u16, u16)]) {
     let psingle = pf.iter().filter(|&&x| x > 0).count() <= 1;
     // run-length coding of the c lengths with the pt alphabet
     let mut tsyms: Vec<(u16, u32, u32)> = Vec::new(); // (symbol, extra, extra bits)
-    let n = if csingle { 0 } else { (0..NC).rev().find(|&i| clen[i] > 0).map(|i| i + 1).unwrap_or(0) };
+    let n = if csingle { 0 } else { (0..NC).rev().find(|&i| clen[i] > 0).map_or(0, |i| i + 1) };
     let mut i = 0;
     while i < n {
         if clen[i] == 0 {
@@ -482,7 +482,7 @@ fn write_block(w: &mut BitWriter, toks: &[(u16, u16)]) {
     // pt table for c lengths
     if csingle || tsingle {
         w.put(0, TBIT);
-        let s = tsyms.first().map(|t| t.0).unwrap_or(0);
+        let s = tsyms.first().map_or(0, |t| t.0);
         w.put(s as u32, TBIT);
     } else {
         write_pt(w, &tlen, TBIT, Some(3));
@@ -534,7 +534,7 @@ fn write_block(w: &mut BitWriter, toks: &[(u16, u16)]) {
 }
 
 fn write_pt(w: &mut BitWriter, lens: &[u8], nbit: u32, special: Option<usize>) {
-    let n = (0..lens.len()).rev().find(|&i| lens[i] > 0).map(|i| i + 1).unwrap_or(0);
+    let n = (0..lens.len()).rev().find(|&i| lens[i] > 0).map_or(0, |i| i + 1);
     let n = match special {
         Some(sp) => n.max(sp),
         None => n,

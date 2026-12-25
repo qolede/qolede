@@ -136,7 +136,7 @@ fn read_wav(r: &mut Rd, size: f64) -> R<Out> {   // WAV のタグ (LIST/INFO な
             if u16le(f, 14) != 0 { tech.push(s(&format!("{} ビット", u16le(f, 14)))); }
         } else if is(&id, "data") {
             data_len = if len == 4294967295.0 { size - body } else { len.min(size - body) };
-        } else if is(&id, "LIST") && len >= 4.0 && len <= TAG_BYTES {
+        } else if is(&id, "LIST") && (4.0..=TAG_BYTES).contains(&len) {
             let b = r.rd(body, len)?;
             if is(&ascii(b, 0, 4), "INFO") {
                 let mut q: u64 = 4;
@@ -146,7 +146,7 @@ fn read_wav(r: &mut Rd, size: f64) -> R<Out> {   // WAV のタグ (LIST/INFO な
                     q += 8 + sl + (sl & 1);
                 }
             }
-        } else if is(&id, "bext") && len >= 338.0 && len <= TAG_BYTES {
+        } else if is(&id, "bext") && (338.0..=TAG_BYTES).contains(&len) {
             let b = r.rd(body, 338.0)?;
             let date: S = ascii(b, 320, 10).into_iter().filter(|&c| c != 0).collect();
             let date = trim(&date).to_vec();

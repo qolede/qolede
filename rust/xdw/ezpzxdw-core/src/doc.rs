@@ -238,7 +238,7 @@ impl Document {
     pub fn defs(&self, record: usize) -> Vec<props::AttrDef> {
         match self.ext_defs.get(&record) {
             Some(v) => v.clone(),
-            None => self.records.get(record).map(|r| r.defs()).unwrap_or_default(),
+            None => self.records.get(record).map_or_default(|r| r.defs()),
         }
     }
 
@@ -264,7 +264,7 @@ impl Document {
                 if r[j].depth == d + 1 && r[j].kind_num() == K_PLACE {
                     let pl = &r[j];
                     let pos = pl.ints(52);
-                    let dim = self.named(j, "childdim").map(|a| props::ints(&a.value)).unwrap_or_default();
+                    let dim = self.named(j, "childdim").map_or_default(|a| props::ints(&a.value));
                     if let Some(k) = (j + 1..r.len()).take_while(|&k| r[k].depth > pl.depth).find(|&k| r[k].depth == pl.depth + 1) {
                         let o = &r[k];
                         let kind = o.kind_num();
@@ -326,7 +326,7 @@ impl Document {
         let Some(r) = self.records.get(record) else { return Vec::new() };
         // 300: how many, as a little-endian number; the first hundred are
         // attributes 301…400, the rest are named "#pd" with their position
-        let n = r.get(300).map(|a| a.value.iter().rev().fold(0u32, |acc, &x| (acc << 8) | x as u32)).unwrap_or(0);
+        let n = r.get(300).map_or(0, |a| a.value.iter().rev().fold(0u32, |acc, &x| (acc << 8) | x as u32));
         let defs = self.defs(record);
         (1..=n)
             .filter_map(|k| {
@@ -452,7 +452,7 @@ impl Document {
     /// Text of every page (from the drawings and text annotations).
     pub fn text(&self) -> Vec<String> {
         (0..self.pages.len())
-            .map(|k| self.render(k).map(|d| d.text()).unwrap_or_default())
+            .map(|k| self.render(k).map_or_default(|d| d.text()))
             .collect()
     }
 }

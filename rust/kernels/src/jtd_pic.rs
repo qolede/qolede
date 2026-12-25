@@ -143,8 +143,8 @@ pub(crate) fn embedded_image(b: &[u8], pix: f64) -> Option<(u32, u32, u32, usize
     if length < 13 || end > b.len() { return None; }
     if length >= 108 && le32(b, start) == 1 && matchs(b, start + 40, b" EMF") { return Some((4, 0, 0, start, length)); }
     let (mut width, mut height): (u32, u32);
-    let kind;
-    if matchs(b, start, &[137, 80, 78, 71, 13, 10, 26, 10]) {
+    
+    let kind = if matchs(b, start, &[137, 80, 78, 71, 13, 10, 26, 10]) {
         width = 0; height = 0;
         let (mut p, mut head, mut pixels, mut ended) = (start + 8, false, false, false);
         while p + 12 <= end {
@@ -164,7 +164,7 @@ pub(crate) fn embedded_image(b: &[u8], pix: f64) -> Option<(u32, u32, u32, usize
             p = next;
         }
         if !ended || !pixels { return None; }
-        kind = 2;
+        2
     } else if matchs(b, start, b"GIF87a") || matchs(b, start, b"GIF89a") {
         width = le16(b, start + 6);
         height = le16(b, start + 8);
@@ -194,8 +194,8 @@ pub(crate) fn embedded_image(b: &[u8], pix: f64) -> Option<(u32, u32, u32, usize
             } else { return None; }
         }
         if !ended || frames == 0 { return None; }
-        kind = 3;
-    } else { return None; }
+        3
+    } else { return None; };
     if width == 0 || height == 0 || width as f64 * height as f64 > pix { return None; }
     Some((kind, width, height, start, end))
 }

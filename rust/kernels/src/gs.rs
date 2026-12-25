@@ -52,7 +52,7 @@ fn type_size(t: &str) -> usize {   // PLY の型名 t のバイト数
 pub unsafe extern "C" fn gs_head(data: *const u8, len: usize) -> u32 { unsafe {
     let d = bytes(data, len.min(1 << 16));
     if !d.starts_with(b"ply") { return 1; }
-    let end = match d.windows(11).position(|w| w == b"end_header\n" || w == b"end_header\r") { Some(p) => p, None => return 4 };
+    let Some(end) = d.windows(11).position(|w| w == b"end_header\n" || w == b"end_header\r") else { return 4; };
     let mut at = end + 10;
     if d.get(at) == Some(&b'\r') { at += 1; }
     if d.get(at) == Some(&b'\n') { at += 1; }

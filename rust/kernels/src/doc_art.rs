@@ -36,7 +36,7 @@ pub(crate) fn zlib(src: &[u8], cap: usize) -> Option<Vec<u8>> {
     if src.len() < 2 { return None; }
     let (cmf, flg) = (src[0] as u32, src[1] as u32);
     if cmf & 0x0F != 8 || cmf >> 4 > 7 || (cmf << 8 | flg) % 31 != 0 || flg & 0x20 != 0 { return None; }
-    let (out, used) = match crate::inflate::run(src, 2, &[], cap) { Ok(v) => v, Err(_) => return None };
+    let Ok((out, used)) = crate::inflate::run(src, 2, &[], cap) else { return None; };
     let tail = 2 + used;
     if tail + 4 != src.len() { return None; }
     let (mut a, mut b) = (1u32, 0u32);
@@ -330,7 +330,7 @@ pub unsafe extern "C" fn doc_shapes(tp: *const u8, tl: usize, wl: usize, spa_fc:
             if lbl == 0 { dg = Some(r); }
             p = r.end;
         }
-        let dg = match dg { Some(r) => r, None => break 'body };
+        let Some(dg) = dg else { break 'body; };
         let spid_of = |sp: Rec| -> f64 {
             for c in recs(tbl, sp.body, sp.end) { if c.ty == 0xF00A && c.body + 4 <= c.end { return u32le(tbl, c.body) as f64; } }
             -1.0
@@ -351,7 +351,7 @@ pub unsafe extern "C" fn doc_shapes(tp: *const u8, tl: usize, wl: usize, spa_fc:
             let cp = u32le(tbl, spa_fc + i * 4);
             let o = spa_fc + (n + 1) * 4 + i * 26;
             let spid = u32le(tbl, o);
-            let sp = match top.iter().find(|(s, _)| *s == spid as f64) { Some(&(_, r)) => r, None => continue };
+            let Some(&(_, sp)) = top.iter().find(|(s, _)| *s == spid as f64) else { continue; };
             let ctx = match ctxs.iter().find(|c| c.0 == spid) {
                 Some(&c) => c,
                 None => {

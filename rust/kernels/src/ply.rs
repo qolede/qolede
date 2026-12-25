@@ -108,7 +108,7 @@ pub unsafe extern "C" fn ply_read(data: *const u8, len: usize, ascii: u32, littl
         while r < n {
             for (q, &(list, t1, t2)) in props.iter().enumerate() {
                 if list {
-                    let cnt = match rd.num(t1) { Ok(x) => x, Err(()) => { s.err = [e as i32, q as i32, 1]; return 2; } };
+                    let Ok(cnt) = rd.num(t1) else { s.err = [e as i32, q as i32, 1]; return 2; };
                     if !(cnt >= 0.0 && cnt < (1 << 20) as f64) { s.err = [e as i32, -1, -1]; return 1; }
                     if q as i32 == i_idx {
                         idx.clear();

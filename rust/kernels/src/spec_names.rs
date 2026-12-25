@@ -313,7 +313,7 @@ pub(crate) fn walk(files: &[S], roots: &[S], known: &HashSet<S>, f: &Facts, st: 
             if st.per_folder[i].3 <= MAX_PER_KIND { finding(o, first, p, level, &m); }
         };
         // パスの長さ (根のフォルダ名から)
-        let root_name = root.split(|&c| c == 0x2F).filter(|s| !s.is_empty()).next_back().unwrap_or(&[]);
+        let root_name = root.split(|&c| c == 0x2F).rfind(|s| !s.is_empty()).unwrap_or(&[]);
         let plen = root_name.len() + 1 + rel.len();
         if plen > 255 { add_file(o, first, st, "error", "path", w(&format!("パスが 255 文字を超えています ({plen} 文字)"))); }
         // フォルダ名 (1 つのフォルダは 1 回だけ)

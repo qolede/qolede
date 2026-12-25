@@ -357,7 +357,7 @@ pub unsafe extern "C" fn vsdx_part(t: *const u16, n: usize, kind: u32, count: f6
                 let ix = int_or_null(oa(&d, Some(c), "IX"));
                 let rgb = truthy(oa(&d, Some(c), "RGB"));
                 if let (Some(ix), Some(rgb)) = (ix, rgb)
-                    && ix >= 0.0 && ix < 4096.0 { if !first { o.push(','); } first = false; o.push('['); jn(&mut o, ix); o.push(','); js(&mut o, rgb); o.push(']'); }
+                    && (0.0..4096.0).contains(&ix) { if !first { o.push(','); } first = false; o.push('['); jn(&mut o, ix); o.push(','); js(&mut o, rgb); o.push(']'); }
             }
             o.push_str("],\"fo\":[");
             first = true;
