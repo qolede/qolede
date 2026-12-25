@@ -175,6 +175,55 @@ fn bcj2_folder(d: &[u8], h: &zesven::format::parser::ArchiveHeader, fi: usize, c
     Some(Ok(v))
 }
 
+/// 【追加 0.16703】Zstandard (方式 04F71101。7-Zip-zstd・NanaZip・PeaZip などが作る) の塊を 1 度だけ展開する。zesven の Zstandard は C の部品が要る
+/// ので使わず、ZIP の Zstandard と同じ ruzstd で読む。後ろに続く実行ファイル向けの変換 (BCJ・ARM など) と Delta も戻す。ほかの方式を挟む塊は None
+fn zstd_folder(d: &[u8], h: &zesven::format::parser::ArchiveHeader, fi: usize, cap: u64) -> Option<Result<Vec<u8>, String>> {
+    use lzma_rust2::filter::{bcj::BcjReader, delta::DeltaReader};
+    const ZSTD: &[u8] = &[0x04, 0xF7, 0x11, 0x01];
+    let folders = &h.unpack_info.as_ref()?.folders;
+    let f = folders.get(fi)?;
+    if f.packed_streams.len() != 1 || !f.coders.iter().any(|c| c.method_id.as_slice() == ZSTD) { return None; }
+    if f.coders.iter().any(|c| c.num_in_streams != 1 || c.num_out_streams != 1) { return None; }
+    let total = f.unpack_sizes.iter().copied().max()?;
+    if total > cap { return None; }
+    let pi = h.pack_info.as_ref()?;
+    let base: usize = folders[..fi].iter().map(|x| x.packed_streams.len()).sum();
+    let mut at = 32u64.checked_add(pi.pack_pos)?;
+    for k in 0..base { at = at.checked_add(*pi.pack_sizes.get(k)?)?; }
+    let end = at.checked_add(*pi.pack_sizes.get(base)?)?;
+    let Some(src) = d.get(at as usize..end as usize) else { return Some(Err("pack stream out of range".into())) };
+    // 詰めた流れを受ける処理から、出口につながる処理へ順にたどる (入口・出口は 1 本ずつなので、処理の番号 = 流れの番号)
+    let mut c = (0..f.coders.len()).find(|&c| f.find_packed_stream_index(c as u64).is_some())?;
+    let mut v: Vec<u8> = Vec::new();
+    for step in 0..f.coders.len() {
+        let cd = &f.coders[c];
+        let size = *f.unpack_sizes.get(c)?;
+        let mut o = Vec::new();
+        let p = cd.properties.as_deref().unwrap_or(&[]);
+        let r = match cd.method_id.as_slice() {
+            ZSTD if step == 0 => zipm::zstd(src, size as usize, &mut o).map(|_| 0),
+            _ if step == 0 => return None,
+            [0x03, 0x03, 0x01, 0x03] | [0x04] => BcjReader::new_x86(&v[..], 0).read_to_end(&mut o),
+            [0x03, 0x03, 0x02, 0x05] | [0x05] => BcjReader::new_ppc(&v[..], 0).read_to_end(&mut o),
+            [0x03, 0x03, 0x04, 0x01] | [0x06] => BcjReader::new_ia64(&v[..], 0).read_to_end(&mut o),
+            [0x03, 0x03, 0x05, 0x01] | [0x07] => BcjReader::new_arm(&v[..], 0).read_to_end(&mut o),
+            [0x03, 0x03, 0x07, 0x01] | [0x08] => BcjReader::new_arm_thumb(&v[..], 0).read_to_end(&mut o),
+            [0x03, 0x03, 0x08, 0x05] | [0x09] => BcjReader::new_sparc(&v[..], 0).read_to_end(&mut o),
+            [0x0A] if p.is_empty() => BcjReader::new_arm64(&v[..], 0).read_to_end(&mut o),
+            [0x0B] if p.is_empty() => BcjReader::new_riscv(&v[..], 0).read_to_end(&mut o),
+            [0x03] => DeltaReader::new(&v[..], p.first().map_or(1, |&b| b as usize + 1)).read_to_end(&mut o),
+            _ => return None,
+        };
+        if let Err(e) = r { return Some(Err(e.to_string())); }
+        if o.len() as u64 != size { return Some(Err("unexpected end of Zstandard block".into())); }
+        v = o;
+        match f.bind_pairs.iter().find(|b| b.out_index == c as u64) { Some(b) => c = b.in_index as usize, None => break }
+        if c >= f.coders.len() { return None; }
+    }
+    if let Some(crc) = f.unpack_crc && crc32fast::hash(&v) != crc { return Some(Err("block CRC mismatch".into())); }
+    Some(Ok(v))
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn extract_all(each_limit: f64, total_limit: f64) -> i32 {   // 中身をすべて取り出す (頭の説明のとおり)。each_limit・total_limit は 1 件と合計のバイト数の上限
     let d = data();
@@ -225,7 +274,7 @@ pub extern "C" fn extract_all(each_limit: f64, total_limit: f64) -> i32 {   // �
     let locator = SolidEntryLocator::from_header(ar.header());
     let mut bad_folders: Vec<usize> = Vec::new();
     let mut ra = match zesven::Archive::open(Cursor::new(&d[..])) { Ok(a) => a, Err(e) => return fail(classify(&e), e.to_string()) };
-    // 【追加 0.5081】BCJ2 の塊を 1 度だけ展開したもの (塊の番号, 中身。None は 1 件ずつに戻す)
+    // 【追加 0.5081】BCJ2 (0.16703 からは Zstandard も) の塊を 1 度だけ展開したもの (塊の番号, 中身。None は 1 件ずつに戻す)
     let mut bcj2: Option<(usize, Option<Vec<u8>>)> = None;
     for i in rest {
         let size = ra.entries()[i].size;
@@ -234,7 +283,8 @@ pub extern "C" fn extract_all(each_limit: f64, total_limit: f64) -> i32 {   // �
         let folder = loc.map(|l| l.folder_index);
         let why = if size as f64 > each_limit { 2 } else if (total + size) as f64 > total_limit { 3 } else if folder.is_some_and(|f| bad_folders.contains(&f)) { 1 } else if let Some(r) = loc.and_then(|l| {
             if bcj2.as_ref().map(|x| x.0) != Some(l.folder_index) {
-                let v = match bcj2_folder(d, ar.header(), l.folder_index, total_limit as u64) {
+                let h = ar.header();
+                let v = match bcj2_folder(d, h, l.folder_index, total_limit as u64).or_else(|| zstd_folder(d, h, l.folder_index, total_limit as u64)) {
                     None => None,
                     Some(Ok(v)) => Some(v),
                     Some(Err(e)) => { let _ = fail(BROKEN, e); bad_folders.push(l.folder_index); Some(Vec::new()) }
