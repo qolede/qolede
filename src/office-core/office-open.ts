@@ -185,7 +185,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
       const d = sheetDoc('jac', wb, {}, destroy);
       return cut ? Object.assign(d, { note: 'ファイルが途中で切れているか、セルが多すぎるため、一部しか表示していません。' }) : d;
     }
-    // 【変更 0.11921】古い一太郎 (Ver.4〜6。先頭が "DOC\0"、128 バイト目に "JXW.JEX") の本文の文字と用紙を読む。0.13200 までは断っていた
+    // 【変更 0.11921】古い一太郎 (Ver.4〜6。先頭が "DOC\0"、128 バイト目に "JXW.JEX") の本文の文字と用紙を読む。0.11916 までは断っていた
     // (0.265 は Ver.2・3 の「JXW」と書いていたが、この印は Ver.4〜6 に付く)。【変更 0.11961】.jxw (Ver.2・3) と、表の罫線も読む。どの形でもないものは、文字の続いている所を拾う
     if ((head[0] === 0x44 && head[1] === 0x4F && head[2] === 0x43 && head[3] === 0) || (OLD_TARO.test(file.name || '') && !(head[0] === 0xD0 && head[1] === 0xCF))) {
       const old = readOldTaro(new Uint8Array(buf), file.name || '', opt?.ctl, opt?.atr);

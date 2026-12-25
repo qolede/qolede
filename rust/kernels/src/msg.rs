@@ -7,7 +7,7 @@
 //  ・本文: 文字の本文 (1000) と HTML (1013) をある分だけ出す。どちらも無く RTF (1009) だけのものは「本文.rtf」を添付にする。
 //  ・添付: 中身 (37010102)。添付されたメール (3701000D) は message/rfc822 にする (入れ子は MSG_DEPTH まで)。
 //    OLE の埋め込み (ほかの 3701000D) は中身を取り出さない。
-//  ・写す量は MSG_OUT まで (超えた添付は名前と「取り出していない」印だけ)。壊れた入力で panic (abort) しないよう、長さは確かめてから読む。
+//  ・読む量の合計は MSG_OUT の半分まで (base64 で 4/3 倍に増えるため)。超えた添付は名前に「(中身を取り出せません)」を付けて空で出す。壊れた入力で panic (abort) しないよう、長さは確かめてから読む。
 use std::io::{Cursor, Read};
 
 use encoding_rs::Encoding;
@@ -18,7 +18,7 @@ const MSG_DEPTH: u32 = 5;
 const MSG_ITEMS: u32 = 2000;               // 宛先・添付の数の上限 (それぞれ)
 const MSG_OUT: usize = 256 * 1024 * 1024;  // 組み直した .eml の上限
 
-type Cfb<'a> = cfb::CompoundFile<Cursor<&'a [u8]>>;
+type Cfb<'a> = cfb::CompoundFile<Cursor<&'a [u8]>>;   // メモリーの上の複合文書
 
 struct Cx<'a> { f: Cfb<'a>, left: usize }  // left はあと写せるバイト数 (壊れた鎖が同じ所を何度も指しても膨らまない)
 
@@ -37,14 +37,14 @@ impl Cx<'_> {
 /// __properties_version1.0 の固定長の値 (番号 → 8 バイト)。head は見出しのバイト数
 struct Props(Vec<(u16, u64)>);
 impl Props {
-    fn read(cx: &mut Cx, dir: &str, head: usize) -> Props {
+    fn read(cx: &mut Cx, dir: &str, head: usize) -> Props {   // 入れ物 dir の固定長の値を全部読む (無ければ空)
         let v = cx.bytes(&format!("{dir}__properties_version1.0")).unwrap_or_default();
         Props(v.get(head..).unwrap_or(&[]).chunks_exact(16).take(4096).map(|e| {
             (u16::from_le_bytes([e[2], e[3]]), u64::from_le_bytes([e[8], e[9], e[10], e[11], e[12], e[13], e[14], e[15]]))
         }).collect())
     }
-    fn get(&self, id: u16) -> Option<u64> { self.0.iter().find(|p| p.0 == id).map(|p| p.1) }
-    fn int(&self, id: u16) -> Option<u32> { self.get(id).map(|v| v as u32) }
+    fn get(&self, id: u16) -> Option<u64> { self.0.iter().find(|p| p.0 == id).map(|p| p.1) }   // 番号 id の値 (8 バイト)
+    fn int(&self, id: u16) -> Option<u32> { self.get(id).map(|v| v as u32) }   // 番号 id の値を 32 ビットの整数で
 }
 
 fn code_page(cp: u32) -> Option<&'static Encoding> {   // Windows のコードページ番号 → encoding_rs
@@ -77,7 +77,7 @@ fn text(cx: &mut Cx, dir: &str, id: u16, cp: Option<u32>) -> Option<String> {   
 }
 
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-fn base64(out: &mut Vec<u8>, data: &[u8], wrap: bool) {
+fn base64(out: &mut Vec<u8>, data: &[u8], wrap: bool) {   // data を base64 にして足す。wrap なら 76 字ごとに改行する
     let mut col = 0;
     for c in data.chunks(3) {
         let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
@@ -96,7 +96,7 @@ fn word(out: &mut Vec<u8>, s: &str) {   // 見出しの値を RFC 2047 の符号
     out.extend_from_slice(b"?=");
 }
 
-fn header(out: &mut Vec<u8>, name: &str, value: &str) {
+fn header(out: &mut Vec<u8>, name: &str, value: &str) {   // 見出しを 1 行足す (値はいつも符号語)
     out.extend_from_slice(name.as_bytes());
     out.extend_from_slice(b": ");
     word(out, value);
@@ -113,7 +113,7 @@ fn token_ok(s: &str) -> bool {   // Content-Type の「種類/種別」として
     matches!((it.next(), it.next(), it.next()), (Some(a), Some(b), None) if ok(a) && ok(b))
 }
 
-/// FILETIME (1601 年からの 100 ns) → "Thu, 25 Dec 2026 01:11:00 +0000"
+/// FILETIME (1601 年からの 100 ns) → "Fri, 25 Dec 2026 01:11:00 +0000"
 fn date(ft: u64) -> Option<String> {
     let secs = (ft / 10_000_000).checked_sub(11_644_473_600)? as i64;
     if secs > 253_402_300_799 { return None; }
@@ -132,7 +132,7 @@ fn date(ft: u64) -> Option<String> {
     Some(format!("{}, {d:02} {} {y} {:02}:{:02}:{:02} +0000", WD[(days % 7) as usize], MO[(m - 1) as usize], t / 3600, t / 60 % 60, t % 60))
 }
 
-fn address(name: Option<String>, mail: Option<String>) -> Option<String> {
+fn address(name: Option<String>, mail: Option<String>) -> Option<String> {   // 名前と住所を「名前 <住所>」の 1 つの文字にする (片方だけならその片方)
     match (name, mail) {
         (Some(n), Some(m)) if m.contains('@') && n != m => Some(format!("{n} <{m}>")),
         (Some(n), _) => Some(n),
@@ -150,7 +150,7 @@ fn children(cx: &mut Cx, dir: &str, prefix: &str) -> Vec<String> {
 
 struct Part { head: Vec<u8>, body: Vec<u8> }   // MIME の部分 (見出しと、符号化した中身)
 
-fn leaf(ctype: &str, extra: &str, data: &[u8]) -> Part {
+fn leaf(ctype: &str, extra: &str, data: &[u8]) -> Part {   // データ 1 つを base64 の部分にする。extra は足す見出し (行ごとに CRLF で終わる)
     let head = format!("Content-Type: {ctype}\r\nContent-Transfer-Encoding: base64\r\n{extra}").into_bytes();
     let mut body = Vec::with_capacity(data.len() / 3 * 4 + data.len() / 57 * 2 + 8);
     base64(&mut body, data, true);
@@ -188,7 +188,7 @@ fn rtf_body(c: &[u8]) -> Option<Vec<u8>> {
     Some(rtf.chars().map(|c| c as u32 as u8).collect())   // crate は 1 バイトを 1 字にして返す
 }
 
-fn message(cx: &mut Cx, dir: &str, prop_head: usize, depth: u32) -> Vec<u8> {
+fn message(cx: &mut Cx, dir: &str, prop_head: usize, depth: u32) -> Vec<u8> {   // 入れ物 dir のメール 1 通を .eml の形にする。prop_head は固定長の値の見出しの大きさ、depth は添付されたメールの入れ子の深さ
     let props = Props::read(cx, dir, prop_head);
     let cp = props.int(0x3FFD).or_else(|| props.int(0x3FDE));
     let mut out = Vec::new();

@@ -522,7 +522,7 @@ fn safe_url(s: &[u16]) -> Option<S> {
     if low.starts_with("http:") || low.starts_with("https:") || low.starts_with("mailto:") { Some(t.to_vec()) } else { None }
 }
 
-/// シート 1 枚を読む。big = 1 なら行の並びを塊に分けて読む (0.9914 までの大きなシートの読み方と同じ結果にする)。rels = シートの関係の XML
+/// シート 1 枚を読む (下の xlsx_sheet8 と xlsx_sheet に共通の説明)。big = 1 なら行の並びを塊に分けて読む (0.9914 までの大きなシートの読み方と同じ結果にする)。rels = シートの関係の XML
 /// (has_rels = 0 なら無い)、part = シートの部品の名前、ctx = テーマの色 12 個 (",") + "\n" + 色番号の表 (",") か "-" (無い)。
 /// lim = [塊の字数, 列の数, 行の数, リンクの数]。戻り値 0 = 結果 (JSON: 表示・列・結合・リンク・図の部品・書体) と OUT_F64 (行とセル)・OUT_TEXT (文字)、
 /// -1 = シートが根から壊れている、-2 = 関係が根から壊れている
@@ -535,7 +535,7 @@ pub unsafe extern "C" fn xlsx_sheet8(bp: *const u8, bn: usize, big: u32, rp: *co
     xlsx_sheet(t.as_ptr(), t.len(), big, rp, rn, has_rels, pp, pn, cp, cn, lim)
 }}
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn xlsx_sheet(tp: *const u16, tn: usize, big: u32, rp: *const u16, rn: usize, has_rels: u32, pp: *const u16, pn: usize, cp: *const u16, cn: usize, lim: *const f64) -> i32 { unsafe {
+pub unsafe extern "C" fn xlsx_sheet(tp: *const u16, tn: usize, big: u32, rp: *const u16, rn: usize, has_rels: u32, pp: *const u16, pn: usize, cp: *const u16, cn: usize, lim: *const f64) -> i32 { unsafe {   // シートの XML を UTF-16 の文字で受けて読む (本体)
     let l = std::slice::from_raw_parts(lim, 4);
     let (piece, max_cols, max_rows, max_links) = (l[0] as usize, l[1], l[2], l[3]);
     let text = slice(tp, tn);

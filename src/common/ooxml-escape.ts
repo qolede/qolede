@@ -3,7 +3,7 @@
 //   (OOXML を OSS と比べた結果_20261212 の E3)。office-core/prelude はここを出し直す
 import { takeJson, utf16Bytes, withKernels } from './kernels';   // 【追加 0.11973】
 
-export function unescapeX(s: string) {
+export function unescapeX(s: string) {   // _xHHHH_ を元の字に戻す
   return !s.includes('_x') ? s : s.replace(/_x([0-9A-Fa-f]{4})_/g, (_m: string, h: string) => String.fromCharCode(parseInt(h, 16)));
 }
 

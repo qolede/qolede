@@ -4,7 +4,7 @@
 // JPEG 2000 はウェーブレットの段ごとに、1/2・1/4・1/8… の大きさの画像を持っている。PDFium の復号は常に元の大きさで
 // 復号してから縮めるので、1.2 億画素を超えるもの (オルソ画像など) は断り、6 千万画素を超えるものは重かった。
 // 「縮めた解像度で復号する」(reduce) ができる復号器を使えば、画面に要る大きさだけを復号できる。
-//   ・【変更 0.12071】部品: rusty_jpx (Apache-2.0、純 Rust) を組んだ rust/jpx。開いたときに初めて展開する。0.14600 までは OpenJPEG を WASM に
+//   ・【変更 0.12071】部品: rusty_jpx (Apache-2.0、純 Rust) を組んだ rust/jpx。開いたときに初めて展開する。0.12061 までは OpenJPEG を WASM に
 //     した @cornerstonejs/codec-openjpeg 1.3.6 で、成分が 2・4 (透明つき・CMYK) のものは復号に失敗していた。
 //   ・使うのは、縮める必要があり (元が JPX_VIEW_PIXELS を超える、または縮小画像)、ふつうの作り (色の表 pclr・成分の間引き・
 //     段の無いもの以外) のときだけ。ほかは今までどおり PDFium で描く。
@@ -18,7 +18,7 @@ import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241
 import { takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.10717】
 import { JPX_PIXELS } from '../../../common/limits';
 
-interface JpxExports {
+interface JpxExports {   // 部品 (rust/jpx) の口
   memory: WebAssembly.Memory;
   alloc(n: number): number;
   decode(n: number, level: number, maxSamples: number): number;

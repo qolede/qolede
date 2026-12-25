@@ -50,7 +50,7 @@ fn order(ns: &[f64]) -> Vec<u32> {
 }
 
 /// 【jtd_read_begin】cfg (f64 の並び): 断片か・PARA_HEAD_SCAN・JTD_LAYOUT_BOXES・JTD_IMAGE_PIXELS・JTD_SNAPSHOT_RECORDS・JTD_DRAW_SIDE・JTD_FRAMES、
-/// 流れ 11 本の長さ (無ければ −1。本文・LayoutBoxText・EmbeddingInfo・Frame・LayoutBox・HtmlAdditionalData・Footnote・DocumentViewStyles・Font・Header・LineMark の順)、
+/// 流れ 12 本の長さ (無ければ −1。本文・LayoutBoxText・EmbeddingInfo・Frame・LayoutBox・HtmlAdditionalData・Footnote・DocumentViewStyles・Font・Header・LineMark・PageMark の順)、
 /// 埋め込みの数と番号、図の数と番号。data: 流れを順に続けたもの。
 /// 返り値 0 = 読めた (結果: [埋め込みの数, 渡す順…][図の数, 渡す順…][字句の長さ, 字句 (jtd_parse と同じ形)][段落の長さ, 段落 (jtd_paragraphs と同じ形)]
 /// [JSON {"formatted", "boxes"}])、1 = 本文が無い (結果は文 UTF-8。JS が OfficeError にする)

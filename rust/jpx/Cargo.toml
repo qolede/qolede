@@ -9,6 +9,6 @@ name = "jpx"
 crate-type = ["cdylib"]
 
 # 【追加 0.12071】大きな JPEG 2000 を縮めた解像度で復号する。rusty_jpx 0.1.3 (Apache-2.0、純 Rust、依存なし。Remade With Rust) を使う。
-# 版は Cargo.lock で固定する。0.14600 までは OpenJPEG (C) を Emscripten で WASM にした @cornerstonejs/codec-openjpeg 1.3.6
+# 版は Cargo.lock で固定する。0.12061 までは OpenJPEG (C) を Emscripten で WASM にした @cornerstonejs/codec-openjpeg 1.3.6
 [dependencies]
 rusty_jpx = "=0.1.3"

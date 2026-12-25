@@ -20,7 +20,7 @@ fn u32_at(b: &[u8], o: usize) -> usize { b.get(o..o + 4).map_or(0, |s| u32::from
 enum Val<'a> { Num(f64), Text(&'a [u8]), Err, Blank }
 /// セルの見た目: 表示形式、そろえ (0 なし・1 左・2 右・3 中央)、罫線 [左, 右, 上, 下] (1 細線・3 太線・4 点線)
 type Look = (String, u8, [u8; 4]);
-/// シート 1 枚。widths: 列の幅 (半角の字数。0 は標準)、defw: 標準の幅、cells: (行, 列) → 値と見た目、left: 読めるセルの残りの数、cut: 全部は読めなかった
+/// シート 1 枚。widths: 列の幅 (半角の字数。0 は標準)、defw: 標準の幅、cells: (行, 列) → 値と見た目、left: 読めるセルの残りの数、room: 罫線をセルに広げられる残りの回数、cut: 全部は読めなかった
 struct Sheet<'a> { widths: &'a [u8], defw: usize, cells: HashMap<(usize, usize), (Val<'a>, Look)>, left: usize, room: usize, cut: bool }
 impl<'a> Sheet<'a> {
     /// (行, 列) のセル。無ければ空のセルを作る。数の上限を超えたら None
