@@ -94,12 +94,18 @@
   // 【追加 0.1140】EPUB の本文の許可の一覧 (formats/ebook/epub-view)。本文は影の木 (shadow DOM) の中に入れるので、本の CSS はアプリの画面に効かない。
   // 画像 (img) は通すが、src は書庫の中を指す相対の参照だけ (表示の側で書庫から取り出した blob: に替える)。リンクは書庫の中・http・https・mailto。
   // style 属性は、ブラウザーに一度読ませて整えた値に url( などが無いときだけ通す (CSS の \75 rl( のような書き方も、整えた後は url( になる)。
-  // ルビ (ruby・rt・rp・rb・rtc) と HTML5 の区分けの要素を足す。SVG・MathML・フォームは通さない (SVG の表紙は表示の側で img にしてから通す)
+  // ルビ (ruby・rt・rp・rb・rtc) と HTML5 の区分けの要素を足す。SVG・フォームは通さない (SVG は表示の側で img にしてから通す)
+  // 【変更 0.16705】数式 (MathML の表示の要素) は通す。リンクになる href・動きを持つ maction・HTML を中に入れる annotation-xml は通さない
   const EPUB_TAGS = new Set(Array.from(ALLOWED_TAGS).filter((t) => t !== 'BUTTON').concat(['SECTION', 'ARTICLE', 'ASIDE', 'NAV', 'HEADER', 'FOOTER',
     'MAIN', 'FIGURE', 'FIGCAPTION', 'IMG', 'RUBY', 'RT', 'RP', 'RB', 'RTC', 'CAPTION', 'COLGROUP', 'COL', 'Q', 'CITE', 'DFN', 'KBD', 'SAMP', 'VAR',
-    'BDI', 'BDO', 'WBR', 'ADDRESS', 'BIG', 'CENTER', 'HGROUP', 'PICTURE']));
+    'BDI', 'BDO', 'WBR', 'ADDRESS', 'BIG', 'CENTER', 'HGROUP', 'PICTURE',
+    'MATH', 'SEMANTICS', 'MI', 'MN', 'MO', 'MS', 'MTEXT', 'MSPACE', 'MROW', 'MFRAC', 'MSQRT', 'MROOT', 'MSTYLE', 'MERROR', 'MPADDED', 'MPHANTOM', 'MENCLOSE',
+    'MSUB', 'MSUP', 'MSUBSUP', 'MUNDER', 'MOVER', 'MUNDEROVER', 'MMULTISCRIPTS', 'MPRESCRIPTS', 'NONE', 'MTABLE', 'MTR', 'MLABELEDTR', 'MTD']));
   const EPUB_ATTR = new Set(Array.from(ALLOWED_ATTR).filter((a) => a !== 'target' && a !== 'rel').concat(['src', 'alt', 'width', 'height', 'style',
-    'span', 'start', 'reversed', 'type', 'value', 'abbr', 'scope', 'headers', 'cite', 'align', 'valign']));
+    'span', 'start', 'reversed', 'type', 'value', 'abbr', 'scope', 'headers', 'cite', 'align', 'valign',
+    'display', 'displaystyle', 'scriptlevel', 'mathvariant', 'mathsize', 'mathcolor', 'mathbackground', 'form', 'fence', 'separator', 'stretchy', 'symmetric',
+    'largeop', 'movablelimits', 'accent', 'accentunder', 'lspace', 'rspace', 'minsize', 'maxsize', 'linethickness', 'depth', 'voffset',
+    'columnspan', 'columnalign', 'rowalign', 'columnspacing', 'rowspacing', 'columnlines', 'rowlines', 'frame', 'notation']));
   let epubMode = false;   // sanitizeEpub の間だけ true
   const EPUB_URL_OK = (name: string, v: string) => {   // EPUB で許す URL か
     v = String(v).replace(/[\u0000-\u0020]/g, '');
