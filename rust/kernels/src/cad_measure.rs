@@ -184,6 +184,20 @@ pub unsafe extern "C" fn cad_text_frame(a: *const f64, p: *const u8, n: usize) {
     OUT_F64 = match frame(a, &s) { Some(b) => { let mut v = vec![1.0]; v.extend_from_slice(&b); v } None => vec![0.0; 9] };
 }}
 
+/// 【追加 0.12243】文字の枠をまとめて (textFrames)。a は文字ごとに 20 個の数 (cad_text_frame と同じ)、p は枠に使う文字を NUL でつないだもの。
+/// F64 = 文字ごとに [枠があるか (1・0), 8 個の座標]。1 つずつ cad_text_frame を呼ぶのと同じ値 (文字の多い図面で「測る・探す」を開くのが速い)
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cad_text_frames(a: *const f64, n: usize, p: *const u8, sn: usize) { unsafe {
+    let a = f64s(a, n);
+    let s = String::from_utf8_lossy(bytes(p, sn)).into_owned();
+    let mut parts = s.split('\0');
+    let mut out = Vec::with_capacity(n / 20 * 9);
+    for k in 0..n / 20 {
+        match frame(&a[k * 20..k * 20 + 20], parts.next().unwrap_or("")) { Some(b) => { out.push(1.0); out.extend_from_slice(&b); } None => out.extend_from_slice(&[0.0; 9]) }
+    }
+    OUT_F64 = out;
+}}
+
 /// MTEXT の書式 (\P・\f…;・{} など) を外した文字 (plainMtext)
 fn plain_mtext(s: &str) -> String {
     let c: Vec<char> = s.chars().collect();

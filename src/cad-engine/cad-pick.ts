@@ -13,7 +13,7 @@
 // =================================================================================================
 import { CadArc, CadCircle, CadColor, CadDimension, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, EntityProperties, Point2D } from './model';
 import type { CadLayer } from './model';
-import { fmtArea, fmtLen, plainMtext, textFrame } from './cad-measure';
+import { fmtArea, fmtLen, plainMtext, textFrame, textFrames } from './cad-measure';
 import { SplineEvaluator } from './transform';
 import { FlatBuf, flatF64 } from './cad-flat';   // 【追加 0.11944】
 import { openKernels, withKernels, kernelsF64, type KernelsExports } from '../common/kernels';
@@ -130,7 +130,20 @@ export function addEntityPieces(ps: PieceSet, e: CadEntity, f: number, blockEnts
 }
 /** 文字の枠 (押して調べるため)。【変更 0.1371】cad-measure の textFrame (揃え・縦書き・字の幅を見る) */
 function textBox(e: CadText | CadMtext): { x: number; y: number }[] | null {
-  return textFrame(e);
+  const m = boxMemo?.get(e);
+  return m !== undefined ? m : textFrame(e);
+}
+/** 【追加 0.12243】ents の中の文字の枠を先にまとめて求めておき、run の間だけ textBox がそれを使う (値は 1 つずつ求めるのと同じ)。
+ *  文字の多い図面で、形の列を作る間に文字ごとに部品を呼ばない。寸法のブロックの中の文字などは今までどおり 1 つずつ */
+let boxMemo: Map<CadEntity, { x: number; y: number }[] | null> | null = null;
+export function withTextBoxes<T>(ents: Iterable<CadEntity>, run: () => T): T {
+  const ts: (CadText | CadMtext)[] = [];
+  for (const e of ents) if (e instanceof CadText || e instanceof CadMtext) ts.push(e);
+  if (ts.length < 2) return run();
+  const boxes = textFrames(ts), memo = new Map<CadEntity, { x: number; y: number }[] | null>();
+  ts.forEach((e, i) => memo.set(e, boxes[i]!));
+  boxMemo = memo;
+  try { return run(); } finally { boxMemo = null; }
 }
 
 // ---- 交点 ----
