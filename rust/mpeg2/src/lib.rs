@@ -6,7 +6,7 @@ use std::alloc::{alloc as raw_alloc, dealloc, realloc as raw_realloc, Layout};
 const HEAD: usize = 8;
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn qd_malloc(n: usize) -> *mut u8 { unsafe {   // C の malloc の代わり (libmpeg2・pl_mpeg が呼ぶ)。頭の 8 バイトに大きさを置き、その後を返す
-    let l = match Layout::from_size_align(n + HEAD, 8) { Ok(l) => l, Err(_) => return std::ptr::null_mut() };
+    let Ok(l) = Layout::from_size_align(n + HEAD, 8) else { return std::ptr::null_mut(); };
     let p = raw_alloc(l);
     if p.is_null() { return p; }
     *p.cast::<usize>() = n;

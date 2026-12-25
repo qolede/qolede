@@ -39,7 +39,7 @@ fn oattr<'a>(d: &'a Doc, e: Option<usize>, name: &str) -> Option<&'a [u16]> {   
 }
 /// ooxmlNum(v, d): 無い・空は既定、数でなければ既定
 fn num(v: Option<&[u16]>, def: Option<f64>) -> Option<f64> {
-    match v { None => def, Some(v) if v.is_empty() => def, Some(v) => { let n = js_number(v); if n.is_finite() { Some(n) } else { def } } }
+    match v { None => def, Some([]) => def, Some(v) => { let n = js_number(v); if n.is_finite() { Some(n) } else { def } } }
 }
 fn clamp_rep(v: Option<&[u16]>) -> f64 { num(v, Some(1.0)).unwrap().min(1000.0).max(1.0) }   // くり返しの数を 1〜1000 にする (既定 1)
 

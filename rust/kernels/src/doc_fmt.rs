@@ -22,12 +22,12 @@ fn hex(r: f64, g: f64, b: f64) -> String {
 }
 fn ico_hex(i: f64) -> V { match ico_rgb(i) { Some(c) => V::S(hex(c[0], c[1], c[2])), None => V::Null } }   // Word の色番号 (ico) を #rrggbb にする (範囲外は null)
 fn ico_rgb(i: f64) -> Option<[f64; 3]> {   // Word の色番号 (0〜16) を RGB にする
-    if i >= 0.0 && i < 17.0 && i.fract() == 0.0 { ICO[i as usize].map(|c| [c[0] as f64, c[1] as f64, c[2] as f64]) } else { None }
+    if (0.0..17.0).contains(&i) && i.fract() == 0.0 { ICO[i as usize].map(|c| [c[0] as f64, c[1] as f64, c[2] as f64]) } else { None }
 }
 /// 前景・背景の色と模様から塗る色 (模様の濃さで混ぜる)。読めない模様なら null
 fn shd_mix(fore: Option<[f64; 3]>, back: Option<[f64; 3]>, ipat: f64) -> V {
     if ipat == 0.0 { return match back { Some(b) => V::S(hex(b[0], b[1], b[2])), None => V::Null }; }
-    if !(ipat >= 0.0 && ipat < 14.0 && ipat.fract() == 0.0) { return V::Null; }
+    if !((0.0..14.0).contains(&ipat) && ipat.fract() == 0.0) { return V::Null; }
     let pct = SHD_PCT[ipat as usize];
     let f = fore.unwrap_or([0.0; 3]);
     let b = back.unwrap_or([255.0; 3]);
@@ -333,7 +333,7 @@ pub unsafe extern "C" fn doc_paras(wp: *const u8, wl: usize, tp: *const u8, tl: 
         let mut cp = cs;
         if pieces.is_empty() && cp < ce {
             // ピースが無い (壊れた) 文書: 書式はスタイルのもの、鍵は 0
-            if !rinfo.contains_key(&r0i.to_bits()) { rinfo.insert(r0i.to_bits(), info(&r0_cache[&r0istd.to_bits()], f)); }
+            rinfo.entry(r0i.to_bits()).or_insert_with(|| info(&r0_cache[&r0istd.to_bits()], f));
             tokens(&mut body, at, text, f, ext6, &rinfo, cp, ce, r0i, 0.0);
             cp = ce;
         }

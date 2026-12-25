@@ -432,7 +432,7 @@ fn att_tail(r: &mut Bits, sr: Option<&mut Bits>, v: i32) -> R<()> {
         if ct > 2 { ct = 0; }
         if ct != 0 {
             let n = r.bl()?;
-            if !(n >= 0 && n <= ML_MAX) { rec()[42] = n as f64; return Err(E_ATT_COLS); }
+            if !(0..=ML_MAX).contains(&n) { rec()[42] = n as f64; return Err(E_ATT_COLS); }
             r.bd()?; r.bd()?;
             let auto = r.bit()?;
             r.bit()?;
@@ -600,7 +600,7 @@ fn mtext(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
             let rev = r.bit()?;
             let o = rec();
             o[30] = count as f64; o[31] = width; o[32] = gutter; o[33] = if auto { 1.0 } else { 0.0 }; o[34] = if rev { 1.0 } else { 0.0 };
-            if !(count >= 0 && count <= 1000) { o[35] = -1.0; return Ok(()); }
+            if !(0..=1000).contains(&count) { o[35] = -1.0; return Ok(()); }
             let f = unsafe { &mut *(&raw mut crate::OUT_F64) };
             f.clear();
             if !auto && ty == 2 { for _ in 0..count { let h = r.bd()?; f.push(h); } }
@@ -688,7 +688,7 @@ fn cmc_rec(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, at: usize) -> R<()> 
 /// MULTILEADER の数の上限 (dwg-annot.ts の MAX と同じ)。越えれば E_ML_COUNT (REC 40 = その数)
 const ML_MAX: i32 = 5000;
 fn ml_count(n: i32) -> R<i32> {   // MULTILEADER の数 n が上限の中か確かめる (外なら数を REC 40 に置いて止める)
-    if !(n >= 0 && n <= ML_MAX) { rec()[40] = n as f64; return Err(E_ML_COUNT); }
+    if !(0..=ML_MAX).contains(&n) { rec()[40] = n as f64; return Err(E_ML_COUNT); }
     Ok(n)
 }
 
@@ -801,7 +801,7 @@ pub(crate) const ITEM_COUNT: i32 = 200_000;
 /// 【追加 0.10722】HATCH の数の確かめ (0.10721 までの dwg-hatch.ts の checkCount)。what は JS の文の表の番号
 /// (0 境界・1 頂点・2 辺・3 結び目・4 制御点・5 フィットポイント・6 グラデーションの色・7 模様の線・8 破線)
 fn hatch_count(n: i32, what: i32) -> R<i32> {
-    if !(n >= 0 && n <= ITEM_COUNT) { let o = rec(); o[40] = n as f64; o[41] = what as f64; return Err(E_HATCH_COUNT); }
+    if !(0..=ITEM_COUNT).contains(&n) { let o = rec(); o[40] = n as f64; o[41] = what as f64; return Err(E_HATCH_COUNT); }
     Ok(n)
 }
 /// HATCH・MPOLYGON の色 (dwg-hatch.ts の readCmc と同じ並び)。out に 種類 (0 無し・1 番号・2 RGB) と値を積む
@@ -1024,7 +1024,7 @@ fn leader(r: &mut Bits, v: i32) -> R<()> {
     let o = rec();
     for i in 2..=12 { o[i] = 0.0; }
     o[2] = ann as f64; o[3] = path as f64; o[4] = 1.0;
-    if !(n >= 0 && n <= ITEM_COUNT) { return Ok(()); }
+    if !(0..=ITEM_COUNT).contains(&n) { return Ok(()); }
     for _ in 0..n {
         let q = r.bd3()?;
         out.push(q[0]); out.push(q[1]);
@@ -1133,7 +1133,7 @@ fn image_frame(r: &mut Bits, v: i32, wipe: bool) -> R<()> {
             out.extend_from_slice(&[a[0], a[1], b[0], a[1], b[0], b[1], a[0], b[1]]);
         } else {
             let n = r.bl()?;
-            if !(n >= 3 && n <= POLY_POINTS) { if wipe { rec()[15] = 1.0; } return Ok(()); }
+            if !(3..=POLY_POINTS).contains(&n) { if wipe { rec()[15] = 1.0; } return Ok(()); }
             for _ in 0..n { let q = r.rd2()?; out.extend_from_slice(&q); }
         }
         Ok(())
@@ -1156,7 +1156,7 @@ fn underlay(r: &mut Bits) -> R<()> {
     let n = r.bl()?;
     let o = rec();
     o[2] = ins[0]; o[3] = ins[1]; o[4] = ins[2]; o[5] = rot; o[6] = sx; o[7] = sy; o[8] = 0.0; o[9] = 0.0;
-    if !(n >= 0 && n <= POLY_POINTS) { o[8] = 1.0; return Ok(()); }
+    if !(0..=POLY_POINTS).contains(&n) { o[8] = 1.0; return Ok(()); }
     for _ in 0..n { let q = r.rd2()?; out.extend_from_slice(&q); }
     rec()[9] = n as f64;
     Ok(())
@@ -1171,13 +1171,13 @@ fn mesh_sub(r: &mut Bits) -> R<()> {
     { let o = rec(); o[2] = 1.0; o[3] = 0.0; o[4] = 0.0; o[5] = 0.0; }
     r.bs()?; r.bit()?; r.bl()?;
     let nv = r.bl()?;
-    if !(nv >= 1 && nv <= POLY_POINTS) { return Ok(()); }
+    if !(1..=POLY_POINTS).contains(&nv) { return Ok(()); }
     for _ in 0..nv { let q = r.bd3()?; out.push(q[0]); out.push(q[1]); }
     let nf = r.bl()?;
-    if !(nf >= 0 && nf <= POLY_POINTS) { return Ok(()); }
+    if !(0..=POLY_POINTS).contains(&nf) { return Ok(()); }
     for _ in 0..nf { let x = r.bl()?; out.push(x as f64); }
     let ne = r.bl()?;
-    if !(ne >= 0 && ne <= POLY_POINTS) { return Ok(()); }
+    if !(0..=POLY_POINTS).contains(&ne) { return Ok(()); }
     for _ in 0..ne { let a = r.bl()?; let b = r.bl()?; out.push(a as f64); out.push(b as f64); }
     let o = rec();
     o[2] = 0.0; o[3] = nv as f64; o[4] = nf as f64; o[5] = ne as f64;

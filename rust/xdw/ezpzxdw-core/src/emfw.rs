@@ -81,7 +81,7 @@ impl Emf {
 
     fn raw(&mut self, t: u32, payload: &[u8]) {
         let mut p = payload.to_vec();
-        while p.len() % 4 != 0 {
+        while !p.len().is_multiple_of(4) {
             p.push(0);
         }
         self.recs.extend_from_slice(&t.to_le_bytes());
@@ -280,7 +280,7 @@ impl Emf {
         let width: i32 = dx.iter().sum();
         let off_string = 8 + 16 + 12 + 40; // record header, bounds, mode/scales, EMRTEXT
         let str_bytes = n * 2;
-        let str_pad = (str_bytes + 3) / 4 * 4;
+        let str_pad = str_bytes.div_ceil(4) * 4;
         let off_dx = off_string + str_pad;
         let mut p = Vec::new();
         for v in [x, y, x + width, y + adv.first().copied().unwrap_or(0)] {

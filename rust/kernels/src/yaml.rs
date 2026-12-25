@@ -245,7 +245,7 @@ impl B {
 pub unsafe extern "C" fn yaml_read(p: *const u8, n: usize) -> u32 { unsafe {
     text_clear();
     OUT_F64 = Vec::new();
-    let src = match std::str::from_utf8(crate::bytes(p, n)) { Ok(s) => s, Err(_) => { text_push("UTF-8 ではありません"); OUT_F64 = vec![0.0, 0.0]; return 1; } };
+    let Ok(src) = std::str::from_utf8(crate::bytes(p, n)) else { text_push("UTF-8 ではありません"); OUT_F64 = vec![0.0, 0.0]; return 1; };
     let mut b = B { out: Vec::new(), frames: Vec::new(), anchors: HashMap::new(), next_id: 0, err: None, err_at: (0.0, 0.0), at: (0.0, 0.0) };
     let mut in_doc = false;
     for ev in Parser::new_from_str(src) {

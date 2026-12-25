@@ -275,7 +275,7 @@ pub unsafe extern "C" fn dwg_handles(data: *const u8, len: usize) -> u32 { unsaf
             }
             if b & 0x40 != 0 { rl = -(rl - ml / 2.0); }
             last_loc += rl;
-            if !(last_loc >= 0.0 && last_loc <= 9007199254740991.0) { break; }
+            if !(0.0..=9007199254740991.0).contains(&last_loc) { break; }
             out.extend_from_slice(&[(last_h & 0xFFFF_FFFF_FFFF) as f64, (last_h >> 48) as f64, last_loc]);
         }
         pos = end + 2;

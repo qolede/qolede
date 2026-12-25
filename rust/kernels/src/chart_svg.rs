@@ -350,7 +350,7 @@ fn build(g: &[f64], sb: &[u8]) -> String {   // 数の並び g と文字 sb か�
             for i in 0..x.vals.len() {
                 if i % stepu != 0 { continue; }
                 let xv = match &x.xs { Some(v) => v.get(i).copied().unwrap_or(f64::NAN), None => (i + 1) as f64 };
-                let v = match x.v(i) { Some(v) => v, None => continue };
+                let Some(v) = x.v(i) else { continue; };
                 if xv.is_nan() { continue; }
                 let (bx, by) = (sx(xv), vy(v));
                 pts.push(format!("{},{}", f(bx), f(by)));

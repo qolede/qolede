@@ -124,13 +124,13 @@ fn packbits_for_pdf(d: &[u8]) -> Option<Vec<u8>> {
 /// 向き (Orientation 1〜8) の変換行列
 fn orient_matrix(o: f64, w: f64, h: f64) -> Option<[f64; 6]> {
     Some(match o {
-        x if x == 2.0 => [-1.0, 0.0, 0.0, 1.0, w, 0.0],
-        x if x == 3.0 => [-1.0, 0.0, 0.0, -1.0, w, h],
-        x if x == 4.0 => [1.0, 0.0, 0.0, -1.0, 0.0, h],
-        x if x == 5.0 => [0.0, -1.0, -1.0, 0.0, h, w],
-        x if x == 6.0 => [0.0, -1.0, 1.0, 0.0, 0.0, w],
-        x if x == 7.0 => [0.0, 1.0, 1.0, 0.0, 0.0, 0.0],
-        x if x == 8.0 => [0.0, 1.0, -1.0, 0.0, h, 0.0],
+        2.0 => [-1.0, 0.0, 0.0, 1.0, w, 0.0],
+        3.0 => [-1.0, 0.0, 0.0, -1.0, w, h],
+        4.0 => [1.0, 0.0, 0.0, -1.0, 0.0, h],
+        5.0 => [0.0, -1.0, -1.0, 0.0, h, w],
+        6.0 => [0.0, -1.0, 1.0, 0.0, 0.0, w],
+        7.0 => [0.0, 1.0, 1.0, 0.0, 0.0, 0.0],
+        8.0 => [0.0, 1.0, -1.0, 0.0, h, 0.0],
         _ => return None,
     })
 }
@@ -289,7 +289,7 @@ fn wrap(u8: &[u8], d: &[f64], meta: &mut Vec<f64>) -> Wrap {
     let (tags, p) = read_tags(d, 12);
     let mask_tags = if d[10] != 0.0 { Some(read_tags(d, p).0) } else { None };
     let file_len = u8.len() as f64;
-    let pl = match plan(&tags, w, h, le, file_len, &lim) { Some(p) => p, None => return Wrap::Null };
+    let Some(pl) = plan(&tags, w, h, le, file_len, &lim) else { return Wrap::Null; };
     let ccitt = pl.comp == 2.0 || pl.comp == 3.0 || pl.comp == 4.0;
     let t4 = to_i32(tags.first(292, 0.0));
     let t6 = to_i32(tags.first(293, 0.0));
@@ -373,7 +373,7 @@ fn wrap(u8: &[u8], d: &[f64], meta: &mut Vec<f64>) -> Wrap {
         } else if pl.comp == 1.0 {
             let need = row_bytes * bh;
             if (raw.len() as f64) < need || (pl.bps == 16.0 && le) {
-                let n = match to_index(need) { Some(n) => n, None => return Wrap::Range(need) };
+                let Some(n) = to_index(need) else { return Wrap::Range(need); };
                 let mut copy = vec![0u8; n];
                 let m = raw.len().min(n);
                 copy[..m].copy_from_slice(&raw[..m]);
@@ -407,7 +407,7 @@ fn wrap(u8: &[u8], d: &[f64], meta: &mut Vec<f64>) -> Wrap {
             else {
                 let need = (pl.bw * mk.bps / 8.0).ceil() * bh;
                 if (raw.len() as f64) < need {
-                    let n = match to_index(need) { Some(n) => n, None => return Wrap::Range(need) };
+                    let Some(n) = to_index(need) else { return Wrap::Range(need); };
                     let mut c = vec![0u8; n];
                     c[..raw.len()].copy_from_slice(raw);
                     owned = Some(c);

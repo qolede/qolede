@@ -88,7 +88,7 @@ pub(crate) fn subs(b: &[u8]) -> Option<Vec<(u32, Vec<u8>)>> {
     for s in 0..sub_count {
         let len = be32(b, o + 8);
         let n = be32(b, o + 12);
-        let (len, n) = match (len, n) { (Some(l), Some(n)) => (l, n), _ => return None };
+        let (Some(len), Some(n)) = (len, n) else { return None; };
         if o + 20 + n * 4 > blen { return None; }
         if len as u128 > n as u128 * block_size as u128 { return None; }
         total += len;
@@ -134,7 +134,7 @@ pub(crate) fn pieces(b: &[u8]) -> Option<Vec<(Vec<u16>, Vec<u8>)>> {
         while k < count {
             let n = be32(head, 12 + k * 8);
             let si = be32(head, 16 + k * 8);
-            let (n, si) = match (n, si) { (Some(n), Some(si)) => (n, si), _ => break };
+            let (Some(n), Some(si)) = (n, si) else { break; };
             if si as usize >= list.len() { break; }
             let d = &list[si as usize].1;
             total += (n * 2).min(d.len() as u64);
@@ -154,7 +154,7 @@ pub unsafe extern "C" fn jtdx_normalize(data: *const u8, len: usize) -> u32 { un
 }}
 /// 【追加 0.10731】jtdx_normalize の本体 (jtd_read.rs も使う)。形が合わなければ None
 pub(crate) fn normalize(b: &[u8]) -> Option<Vec<u8>> {
-    let Some(ps) = pieces(b) else { return None; };
+    let ps = pieces(b)?;
     let n: usize = ps.iter().map(|p| p.0.len()).sum();
     let style: &[u8] = if ps.len() == 1 { &ps[0].1 } else { &[] };
     let mut out = Vec::with_capacity(32 + n * 2 + style.len());

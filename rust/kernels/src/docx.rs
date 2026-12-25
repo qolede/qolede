@@ -35,7 +35,7 @@ fn truthy(v: Option<&[u16]>) -> Option<&[u16]> { v.filter(|v| !v.is_empty()) }
 /// 番号の階層 (w:ilvl) を 0〜8 に
 fn ilvl_of(v: Option<&[u16]>) -> f64 {
     let n = num_or(v, 0.0).trunc();
-    if n >= 0.0 && n <= 8.0 { n } else if n > 8.0 { 8.0 } else { 0.0 }
+    if (0.0..=8.0).contains(&n) { n } else if n > 8.0 { 8.0 } else { 0.0 }
 }
 /// w:shd の塗りの色 (docx.ts の shdFill)
 pub(crate) fn shd_fill(d: &Doc, c: usize) -> Option<S> {
@@ -1074,13 +1074,13 @@ pub(crate) fn fmt_list_num(n: f64, fmt: &[u16]) -> S {
         }
         "decimalFullWidth" | "decimalFullWidth2" => map_digits(n, |d| vec![0xFF10 + d]),
         "decimalEnclosedCircle" | "decimalEnclosedCircleChinese" => {
-            if n >= 1.0 && n <= 20.0 { vec![from_char_code(9312.0 + n - 1.0)] }
-            else if n >= 21.0 && n <= 35.0 { vec![from_char_code(12881.0 + n - 21.0)] }
-            else if n >= 36.0 && n <= 50.0 { vec![from_char_code(12977.0 + n - 36.0)] }
+            if (1.0..=20.0).contains(&n) { vec![from_char_code(9312.0 + n - 1.0)] }
+            else if (21.0..=35.0).contains(&n) { vec![from_char_code(12881.0 + n - 21.0)] }
+            else if (36.0..=50.0).contains(&n) { vec![from_char_code(12977.0 + n - 36.0)] }
             else { num_s(n) }
         }
-        "decimalEnclosedFullstop" => if n >= 1.0 && n <= 20.0 { vec![from_char_code(9352.0 + n - 1.0)] } else { cat(num_s(n), ".") },
-        "decimalEnclosedParen" => if n >= 1.0 && n <= 20.0 { vec![from_char_code(9332.0 + n - 1.0)] } else { cat(cat(u("("), "").into_iter().chain(num_s(n)).collect(), ")") },
+        "decimalEnclosedFullstop" => if (1.0..=20.0).contains(&n) { vec![from_char_code(9352.0 + n - 1.0)] } else { cat(num_s(n), ".") },
+        "decimalEnclosedParen" => if (1.0..=20.0).contains(&n) { vec![from_char_code(9332.0 + n - 1.0)] } else { cat(cat(u("("), "").into_iter().chain(num_s(n)).collect(), ")") },
         "aiueo" => idx(AIUEO_H, 46.0),
         "aiueoFullWidth" => idx(AIUEO, 46.0),
         "iroha" => idx(IROHA_H, 47.0),
@@ -1098,16 +1098,16 @@ pub(crate) fn fmt_list_num(n: f64, fmt: &[u16]) -> S {
 /// 記号の書体 (Wingdings・Symbol) の文字の番号を普通の文字に (docx.ts の mapSymbol)
 pub(crate) fn map_symbol(font: &[u16], code: f64) -> S {
     let fname = String::from_utf16_lossy(font).to_lowercase();
-    let c = if code >= 61440.0 && code <= 61695.0 { code - 61440.0 } else { code };
+    let c = if (61440.0..=61695.0).contains(&code) { code - 61440.0 } else { code };
     let find = |t: &[(u32, &str)]| -> Option<S> { if c >= 0.0 && c.fract() == 0.0 { t.iter().find(|x| x.0 as f64 == c).map(|x| u(x.1)) } else { None } };
     if fname.contains("wingdings") { return find(&SYM_WINGDINGS).unwrap_or_else(|| u("•")); }
     if fname.contains("symbol") {
         if let Some(v) = find(&SYM_SYMBOL) { return v; }
-        if c >= 65.0 && c <= 90.0 { return or_empty(char_at(GREEK, c - 65.0)); }
-        if c >= 97.0 && c <= 122.0 { return lower(or_empty(char_at(GREEK, c - 97.0))); }
-        return if c >= 32.0 && c < 127.0 { vec![from_char_code(c)] } else { u("•") };
+        if (65.0..=90.0).contains(&c) { return or_empty(char_at(GREEK, c - 65.0)); }
+        if (97.0..=122.0).contains(&c) { return lower(or_empty(char_at(GREEK, c - 97.0))); }
+        return if (32.0..127.0).contains(&c) { vec![from_char_code(c)] } else { u("•") };
     }
-    if code >= 61440.0 && code <= 61695.0 { u("•") } else { vec![from_char_code(code)] }
+    if (61440.0..=61695.0).contains(&code) { u("•") } else { vec![from_char_code(code)] }
 }
 /// kind 0: fmtListNum(n, 文字)、1: mapSymbol(文字 [書体], n)、2: roman(n)。結果は UTF-16 の字 (JS が文字にする)
 #[unsafe(no_mangle)]

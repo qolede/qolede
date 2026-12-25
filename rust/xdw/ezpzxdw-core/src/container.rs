@@ -257,8 +257,7 @@ fn parse_trailer(b: &[u8], t: &Tlv) -> Result<Trailer> {
             .collect()
     };
     let checks = tlv::find(&f, 0x8d)
-        .map(le32s)
-        .unwrap_or_default()
+        .map_or_default(le32s)
         .chunks_exact(2)
         .map(|p| (p[0], p[1]))
         .collect();
@@ -266,9 +265,9 @@ fn parse_trailer(b: &[u8], t: &Tlv) -> Result<Trailer> {
         at: t.start,
         tag: t.tag,
         count: tlv::find_uint(&f, b, 0x80).unwrap_or(0) as u32,
-        offsets: tlv::find(&f, 0x81).map(le32s).unwrap_or_default(),
+        offsets: tlv::find(&f, 0x81).map_or_default(le32s),
         checks,
-        unknown82: tlv::find(&f, 0x82).map(|x| x.bytes(b).to_vec()).unwrap_or_default(),
+        unknown82: tlv::find(&f, 0x82).map_or_default(|x| x.bytes(b).to_vec()),
         props_expanded: tlv::find_uint(&f, b, 0x83).unwrap_or(0) as u32,
         props_stored: tlv::find_uint(&f, b, 0x84).unwrap_or(0) as u32,
         check: tlv::find_uint(&f, b, 0x85).unwrap_or(0) as u32,

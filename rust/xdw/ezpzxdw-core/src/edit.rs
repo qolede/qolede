@@ -542,7 +542,7 @@ fn object_record(depth: u8, id: i64, shape: &Shape, w: f64, h: f64) -> Record {
             attrs.push(int_attr(2007, &[if *bold { 1 } else { 0 }]));
             attrs.push(int_attr(2008, &[(pt * 10.0).round() as i64]));
             attrs.push(int_attr(2009, &[emfw::colorref(*color) as i64]));
-            attrs.push(int_attr(2010, &[background.map(|c| emfw::colorref(c) as i64).unwrap_or(65793)]));
+            attrs.push(int_attr(2010, &[background.map_or(65793, |c| emfw::colorref(c) as i64)]));
             attrs.push(int_attr(2011, &[0]));
             attrs.push(int_attr(2012, &[100]));
             attrs.push(int_attr(2013, &[0]));
@@ -1047,7 +1047,7 @@ impl Document {
             let nx = ph - (o.y + o.h);
             let ny = o.x;
             self.records[o.place].set(0x80, 52, props::ints_value(&[nx, ny]));
-            let dim_tag = self.named(o.place, "childdim").map(|a| a.tag).unwrap_or(2001);
+            let dim_tag = self.named(o.place, "childdim").map_or(2001, |a| a.tag);
             self.records[o.place].set(0x80, dim_tag, props::ints_value(&[o.h, o.w]));
             let rec = &mut self.records[o.record];
             let size = rec.ints(5);
@@ -1095,7 +1095,7 @@ impl Document {
         self.pages = self.find_pages();
         // after the target when moving down, before it when moving up
         let at = if to >= self.pages.len() {
-            let last = self.pages.last().map(|p| p.record).unwrap_or(0);
+            let last = self.pages.last().map_or(0, |p| p.record);
             subtree_end(&self.records, last)
         } else if to > from {
             // pages shifted by one: the target is now at to - 1
@@ -1257,7 +1257,7 @@ impl Document {
                 let text = |name: &str| -> String {
                     match self.named(o.record, &format!("{name}(w")) {
                         Some(a) => utf16_str(&a.value),
-                        None => self.named(o.record, name).map(|a| crate::sjis::decode(a.value.split(|&b| b == 0).next().unwrap_or(&[]))).unwrap_or_default(),
+                        None => self.named(o.record, name).map_or_default(|a| crate::sjis::decode(a.value.split(|&b| b == 0).next().unwrap_or(&[]))),
                     }
                 };
                 // a stamp that shows today's date (DATEFLAG 0) is redrawn
@@ -1305,8 +1305,7 @@ impl Document {
         // %smin: the module name (Shift_JIS), e.g. "DocuWorks電子印鑑 (SHA1 …"
         let module = self
             .named(o.record, "%smin")
-            .map(|a| crate::sjis::decode(a.value.split(|&b| b == 0).next().unwrap_or(&a.value)))
-            .unwrap_or_default();
+            .map_or_default(|a| crate::sjis::decode(a.value.split(|&b| b == 0).next().unwrap_or(&a.value)));
         let version = self
             .named(o.record, "%sigver")
             .map(|a| crate::sjis::decode(a.value.split(|&b| b == 0).next().unwrap_or(&a.value)))
@@ -1357,7 +1356,7 @@ fn ole_picture_file(emf: &[u8]) -> Vec<u8> {
 /// A 24-bit bottom-up DIB (BITMAPINFOHEADER + rows) from RGBA pixels
 /// (transparent pixels become white).
 pub fn dib_24(rgba: &[u8], w: u32, h: u32) -> Vec<u8> {
-    let stride = ((w * 3 + 3) / 4 * 4) as usize;
+    let stride = ((w * 3).div_ceil(4) * 4) as usize;
     let mut out = Vec::with_capacity(40 + stride * h as usize);
     for v in [40u32, w, h] {
         out.extend_from_slice(&v.to_le_bytes());

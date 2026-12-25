@@ -261,7 +261,7 @@ fn feed(s: &mut State, chunk: &[u8]) {
             }
         }
         if prev == 0x2F && chunk[i] == 0x2A { in_note = true; prev = 0; i += 1; continue; }
-        let j = match find_feed(chunk, i) { None => { prev = chunk[n - 1]; break; } Some(j) => j };
+        let Some(j) = find_feed(chunk, i) else { prev = chunk[n - 1]; break; };
         let c = chunk[j];
         i = j + 1;
         if c == 0x27 { in_str = true; prev = 0; }
@@ -312,7 +312,7 @@ fn digits_value(d: &[u8]) -> f64 {
 }
 
 fn push_id(o: &mut Vec<u32>, tag: u32, id: f64) {   // 番号 id を出力に足す (0 以上の 31 ビット整数なら tag|0x100 と 1 語、それ以外は tag と 64 ビットの 2 語)
-    if id >= 0.0 && id < 2147483648.0 && id.fract() == 0.0 && !(id == 0.0 && id.is_sign_negative()) {
+    if (0.0..2147483648.0).contains(&id) && id.fract() == 0.0 && !(id == 0.0 && id.is_sign_negative()) {
         o.push(tag | 0x100);
         o.push(id as u32);
     } else {
@@ -373,11 +373,11 @@ fn stmt(st: &mut State, s: &[u8], a0: usize, b: usize) {
         }
         return;
     }
-    let eq = match find(&s[..b], a, b'=') { None => return, Some(e) => e };
+    let Some(eq) = find(&s[..b], a, b'=') else { return; };
     let id = id_of(&s[a + 1..eq]);
     let mut t = eq + 1;
     while t < b && s[t] <= 0x20 { t += 1; }
-    let par = match find(&s[..b], t, b'(') { None => return, Some(p) => p };
+    let Some(par) = find(&s[..b], t, b'(') else { return; };
     if !id.is_finite() { return; }
     let ty = type_of(st, &s[t..par]);
     st.total += 1.0;

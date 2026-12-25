@@ -48,7 +48,7 @@ pub(crate) fn all(d: &Doc, name: &str) -> Vec<usize> {
 pub(crate) fn first(d: &Doc, name: &str) -> Option<usize> { all(d, name).into_iter().next() }
 /// ooxmlNum (無い・空・有限の数でなければ d)
 pub(crate) fn onum(v: Option<&[u16]>) -> Option<f64> {
-    match v { None => None, Some(v) if v.is_empty() => None, Some(v) => { let n = crate::xml::js_number(v); if n.is_finite() { Some(n) } else { None } } }
+    match v { None => None, Some([]) => None, Some(v) => { let n = crate::xml::js_number(v); if n.is_finite() { Some(n) } else { None } } }
 }
 /// 根から壊れている (parseXml が投げるもの: 根が無い・html・parsererror)
 pub(crate) fn root_ok(d: &Doc) -> Option<usize> { d.root.filter(|&r| !eq(&d.els[r].local, "html") && !eq(&d.els[r].local, "parsererror")) }

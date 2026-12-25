@@ -37,7 +37,7 @@ impl J {
             match c {
                 0x22 => self.s("\\\""),
                 0x5c => self.s("\\\\"),
-                0..=0x1f | 0xd800..=0xdfff => { let _ = self.s(&format!("\\u{c:04x}")); }
+                0..=0x1f | 0xd800..=0xdfff => { self.s(&format!("\\u{c:04x}")); }
                 0x20..=0x7f => self.0.push(c as u8),
                 _ => { let ch = char::from_u32(c as u32).unwrap(); let mut buf = [0u8; 4]; self.0.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes()); }
             }
@@ -289,7 +289,7 @@ fn page_pitches(b: &[u8], pages: &[(i64, i64, usize)], lines: i64) -> Vec<(u32, 
         let sty = b.get(p.2 + 6).copied().unwrap_or(0);
         let mut at = p.2 + 16;
         while at + 28 <= end {
-            let w = |k: usize| be16(b, at + k * 2).unwrap_or(0) as u32;
+            let w = |k: usize| be16(b, at + k * 2).unwrap_or(0);
             if w(12) == 0xff && w(11) > 0 && w(13) == w(11) + w(6) {
                 match out.iter_mut().find(|x| x.0 == w(11) && x.1 == w(13) && x.3 == sty) { Some(x) => x.2 += 1, None => out.push((w(11), w(13), 1, sty)) }
                 at += 28;
@@ -1349,7 +1349,7 @@ fn layout_styles(b: &[u8], j: &mut J) {
                 if m & 1 != 0 { if let Some(a) = d.get(k).and_then(|&a| ALIGNS.get(a as usize)) { j.s(",\"align\":\""); j.s(a); j.s("\""); } k += 1; }
                 let mut v = [0u16; 4];
                 if m & 2 != 0 { if let (Some(&t), Some(x)) = (d.get(k), h(k + 1)) { v[0] = t as u16; v[1] = x; } k += 3; }
-                if m & 4 != 0 { if let (Some(&t), Some(x)) = (d.get(k), h(k + 1)) { v[2] = t as u16; v[3] = x; } }
+                if m & 4 != 0 && let (Some(&t), Some(x)) = (d.get(k), h(k + 1)) { v[2] = t as u16; v[3] = x; }
                 if m & 6 != 0 { let f = feed_from(&v); if f.is_some() { j.s(",\"feed\":"); w_feed(j, &f); } }
             }
             p += 4 + len;

@@ -342,7 +342,7 @@ pub unsafe extern "C" fn pv_pick(n: usize, pos: *const f32, ca: i32, cl0: f64, c
 #[inline] fn putf64(o: &mut [u8], at: usize, v: f64) { o[at..at + 8].copy_from_slice(&v.to_le_bytes()); }
 /// ToUint16
 #[inline]
-fn to_u16(v: f64) -> u16 { if v >= 0.0 && v < 65536.0 { v as u16 } else if !v.is_finite() { 0 } else { v.trunc().rem_euclid(65536.0) as u16 } }
+fn to_u16(v: f64) -> u16 { if (0.0..65536.0).contains(&v) { v as u16 } else if !v.is_finite() { 0 } else { v.trunc().rem_euclid(65536.0) as u16 } }
 /// ToInt32
 #[inline]
 fn to_i32(v: f64) -> i32 { if v > -2147483649.0 && v < 2147483648.0 { v as i32 } else if !v.is_finite() { 0 } else { v.trunc().rem_euclid(4294967296.0) as u64 as u32 as i32 } }

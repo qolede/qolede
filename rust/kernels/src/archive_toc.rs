@@ -72,10 +72,10 @@ fn lzh_head_at(a: &[u8], p: usize, l3: f64) -> Result<LzhHead, Bad> {   // 位�
     let size = u32le(a, p + 11)?;
     let crc: i64;
     let mt;
-    let data;
+    
     let mut name: Option<(usize, usize)> = None;
     let mut dir: Option<(usize, usize)> = None;
-    if level == 0 || level == 1 {
+    let data = if level == 0 || level == 1 {
         let hsize = a[p] as usize;
         let nl = a[p + 21] as usize;
         if p + 2 + hsize > a.len() || 22 + nl + 2 > 2 + hsize { return Err(Bad); }
@@ -91,7 +91,7 @@ fn lzh_head_at(a: &[u8], p: usize, l3: f64) -> Result<LzhHead, Bad> {   // 位�
             h_end += ext_total as usize;
             packed -= ext_total;   // レベル 1 の圧縮の大きさは拡張ヘッダーを含む
         }
-        data = h_end;
+        h_end
     } else if level == 2 {
         let total = u16le(a, p)? as usize;
         if total < 26 || p + total > a.len() { return Err(Bad); }
@@ -99,7 +99,7 @@ fn lzh_head_at(a: &[u8], p: usize, l3: f64) -> Result<LzhHead, Bad> {   // 位�
         let t = u32le(a, p + 15)?;
         mt = if t != 0 { (2, [t as f64 * 1000.0, 0.0, 0.0, 0.0, 0.0, 0.0]) } else { (0, [0.0; 6]) };
         exts(a, p + 26, u16le(a, p + 24)?, p + total, 2, &mut name, &mut dir)?;
-        data = p + total;
+        p + total
     } else if level == 3 {
         if u16le(a, p)? != 4 || p + 32 > a.len() { return Err(Bad); }
         let total = u32le(a, p + 24)? as usize;
@@ -108,8 +108,8 @@ fn lzh_head_at(a: &[u8], p: usize, l3: f64) -> Result<LzhHead, Bad> {   // 位�
         let t = u32le(a, p + 15)?;
         mt = if t != 0 { (2, [t as f64 * 1000.0, 0.0, 0.0, 0.0, 0.0, 0.0]) } else { (0, [0.0; 6]) };
         exts(a, p + 32, u32le(a, p + 28)?, p + total, 4, &mut name, &mut dir)?;
-        data = p + total;
-    } else { return Err(Bad); }
+        p + total
+    } else { return Err(Bad); };
     Ok(LzhHead { method, packed, size, crc, mt, data, name, dir })
 }
 
@@ -299,7 +299,7 @@ pub unsafe extern "C" fn gz_members(data: *const u8, len: usize, limit: f64) -> 
         if flg & 2 != 0 { q += 2; }
         if q >= a.len() { return 1; }
         let cap = (limit - total + 1.0).floor().clamp(0.0, 4294967295.0);
-        let (body, consumed) = match crate::inflate::run_cap(&a[q..], cap as usize) { Ok(r) => r, Err(_) => return 1 };
+        let Ok((body, consumed)) = crate::inflate::run_cap(&a[q..], cap as usize) else { return 1; };
         total += body.len() as f64;
         if total > limit { return 2; }
         let t = q + consumed;

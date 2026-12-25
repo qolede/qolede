@@ -33,13 +33,13 @@ use crate::gfx::{Clip, Display, Image, ImageData, Item, Path, Seg, Xf};
 use std::collections::HashMap;
 
 fn i32le(b: &[u8], i: usize) -> i32 {
-    b.get(i..i + 4).map(|x| i32::from_le_bytes([x[0], x[1], x[2], x[3]])).unwrap_or(0)
+    b.get(i..i + 4).map_or(0, |x| i32::from_le_bytes([x[0], x[1], x[2], x[3]]))
 }
 fn u32le(b: &[u8], i: usize) -> u32 {
     i32le(b, i) as u32
 }
 fn i16le(b: &[u8], i: usize) -> i16 {
-    b.get(i..i + 2).map(|x| i16::from_le_bytes([x[0], x[1]])).unwrap_or(0)
+    b.get(i..i + 2).map_or(0, |x| i16::from_le_bytes([x[0], x[1]]))
 }
 fn f32le(b: &[u8], i: usize) -> f32 {
     f32::from_bits(u32le(b, i))
@@ -423,7 +423,7 @@ impl<'a> R<'a> {
 
     /// In a path bracket, figures start at the current position.
     pub(crate) fn path_start(&mut self) {
-        if !matches!(self.path.last(), Some(_)) || matches!(self.path.last(), Some(Seg::Z)) {
+        if !self.path.last().is_some() || matches!(self.path.last(), Some(Seg::Z)) {
             let (a, b) = self.pt(self.dc.cur.0, self.dc.cur.1);
             self.path.push(Seg::M(a, b));
         }
@@ -828,7 +828,7 @@ impl<'a> R<'a> {
                 let cb_bits = u32le(p, 12) as usize;
                 let bmi = rec.get(off_bmi..off_bmi + cb_bmi).unwrap_or(&[]);
                 let bits = rec.get(off_bits..off_bits + cb_bits).unwrap_or(&[]);
-                let bottom_up = dib::info(bmi).map(|i| !i.top_down).unwrap_or(true);
+                let bottom_up = dib::info(bmi).is_none_or(|i| !i.top_down);
                 self.dw_image = self.picture(bmi, bits).map(|i| (i, bottom_up));
             }
             (b'b', 0) => {
@@ -895,7 +895,7 @@ impl<'a> R<'a> {
                 }
             }
             _ => {
-                self.out.skipped.push(format!("DW {:02x}{:02x}", a, b2));
+                self.out.skipped.push(format!("DW {a:02x}{b2:02x}"));
             }
         }
     }
@@ -1273,7 +1273,7 @@ impl<'a> R<'a> {
                 let bits = rec.get(off_bits..off_bits + cb_bits).unwrap_or(&[]);
                 let (cxs, cys) = if t == 77 { (i32le(rec, 100) as i64, i32le(rec, 104) as i64) } else { (dst[2] as i64, dst[3] as i64) };
                 if let Some(img) = self.picture(bmi, bits) {
-                    let bu = dib::info(bmi).map(|i| !i.top_down).unwrap_or(true);
+                    let bu = dib::info(bmi).is_none_or(|i| !i.top_down);
                     self.blit(img, dst, [xs, ys, cxs, cys], rop, bu);
                 }
             }
@@ -1297,7 +1297,7 @@ impl<'a> R<'a> {
                 let bmi = rec.get(off_bmi..off_bmi + cb_bmi).unwrap_or(&[]);
                 let bits = rec.get(off_bits..off_bits + cb_bits).unwrap_or(&[]);
                 if let Some(img) = self.picture(bmi, bits) {
-                    let bu = dib::info(bmi).map(|i| !i.top_down).unwrap_or(true);
+                    let bu = dib::info(bmi).is_none_or(|i| !i.top_down);
                     self.blit(img, [xd, yd, cxd, cyd], [xs, ys, cxs, cys], rop, bu);
                 }
             }
@@ -1313,7 +1313,7 @@ impl<'a> R<'a> {
                 let bmi = rec.get(off_bmi..off_bmi + cb_bmi).unwrap_or(&[]);
                 let bits = rec.get(off_bits..off_bits + cb_bits).unwrap_or(&[]);
                 if let Some(img) = self.picture(bmi, bits) {
-                    let bu = dib::info(bmi).map(|i| !i.top_down).unwrap_or(true);
+                    let bu = dib::info(bmi).is_none_or(|i| !i.top_down);
                     self.blit(img, dst, [xs, ys, cxs, cys], 0xCC0020, bu);
                     if t == 114 {
                         // BLENDFUNCTION: constant opacity in its third byte
@@ -1393,7 +1393,7 @@ pub(crate) fn group_advances(dx: &[f64], per_char: &[usize]) -> Option<Vec<f64>>
     let mut out = Vec::with_capacity(per_char.len());
     let mut k = 0;
     for &n in per_char {
-        out.push(dx.get(k..k + n).map(|v| v.iter().sum()).unwrap_or(0.0));
+        out.push(dx.get(k..k + n).map_or(0.0, |v| v.iter().sum()));
         k += n;
     }
     Some(out)

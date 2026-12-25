@@ -275,7 +275,7 @@ impl<'a> D<'a> {
         let t = tb();
         let mut out: Vec<u32> = Vec::new();
         for &sr in segs {
-            let (r, same) = match t.comp_segs.get(sr) { Some(&v) => v, None => continue };
+            let Some(&(r, same)) = t.comp_segs.get(sr) else { continue; };
             let mut pts: Option<Vec<u32>> = None;
             if let Some(pl) = t.polyline_geoms.get(r) { pts = Some(pl.iter().map(|&i| self.pt(i)).collect()); }
             else if let Some(&tci) = t.tcs.map.get(&key(r)) {
@@ -553,7 +553,7 @@ fn run(d: &mut D) -> R<Vec<f64>> {   // 図面を組み立てて、数の並び�
             if m.callouts.is_empty() { continue; }
             let mut ln = inst_layer.get(*cid).cloned();
             if ln.is_none() { for r in &m.callouts { if let Some(x) = inst_layer.get(*r) { ln = Some(x.clone()); break; } } }
-            let ln = match ln { Some(x) => x, None => continue };
+            let Some(ln) = ln else { continue; };
             if !inst_layer.has(*cid) { inst_layer.set(*cid, ln.clone()); added += 1; }
             for r in &m.callouts { if !inst_layer.has(*r) { inst_layer.set(*r, ln.clone()); added += 1; } }
         }
@@ -588,10 +588,10 @@ fn run(d: &mut D) -> R<Vec<f64>> {   // 図面を組み立てて、数の並び�
     let mut map_seq = 0;
     let pt_xy = |i: u32| { let q = tb().pts[i as usize]; (q.x, q.y) };
     for (cid, m) in metav.iter() {
-        let (m0, tgt) = match m.mapped { Some(v) => v, None => continue };
-        let (origin, rep) = match t.sym_rep_maps.get(m0) { Some(&v) => v, None => continue };
+        let Some((m0, tgt)) = m.mapped else { continue; };
+        let Some(&(origin, rep)) = t.sym_rep_maps.get(m0) else { continue; };
         let items = match t.subfig_reps.get(rep) { Some(v) if !v.is_empty() => v.clone(), _ => continue };
-        let (sx, sy) = match t.sym_scales.get(tgt) { Some(&v) => v, None => continue };
+        let Some(&(sx, sy)) = t.sym_scales.get(tgt) else { continue; };
         if !fin(sx) || !fin(sy) || sx == 0.0 || sy == 0.0 { continue; }
         let tax = t.sym_targets.get(tgt).copied().unwrap_or(-1.0);
         let ta = t.ad(tax);
@@ -626,7 +626,7 @@ fn run(d: &mut D) -> R<Vec<f64>> {   // 図面を組み立てて、数の並び�
         let mut added = 0;
         for (cid, m) in metav.iter() {
             if m.callouts.is_empty() { continue; }
-            let info = match ref_info.get(*cid) { Some(&x) => x, None => continue };
+            let Some(&info) = ref_info.get(*cid) else { continue; };
             for r in &m.callouts { if !ref_info.has(*r) { ref_info.set(*r, info); added += 1; } }
         }
         if added == 0 { break; }
@@ -758,7 +758,7 @@ fn text_colour_of(d: &D, psa_ref: f64) -> Option<U16s> {
 /// textSpacingSlant (字間, 斜体の度)
 fn text_spacing_slant(style_refs: &[f64]) -> (f64, f64) {
     for &pr in style_refs {
-        let psa = match get(pr) { Some(x) => x, None => continue };
+        let Some(psa) = get(pr) else { continue; };
         if name_of(&psa) != b"PRESENTATION_STYLE_ASSIGNMENT" || pars(&psa).is_empty() { continue; }
         for r in prefs(pb(pars(&psa)[0])) {
             if let Some(m) = meta_of(r) && (fin(m.spacing) || fin(m.slant)) { return (m.spacing, m.slant * 180.0 / PI); }

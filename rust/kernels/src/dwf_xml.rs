@@ -518,8 +518,8 @@ pub unsafe extern "C" fn dwfx_page(t: *const u16, n: usize, ref_figs: f64, cap: 
                         let v = mul(&m, &prev.unwrap_or(base));
                         if len == 0 { neg1 = Some(v); } else { canvases[len - 1] = v; }
                     }
-                    else if eq(&parent, "Path.RenderTransform") && path.is_some() { path.as_mut().unwrap().m = Some(m); }
-                    else if eq(&parent, "Glyphs.RenderTransform") && glyph.is_some() { glyph.as_mut().unwrap().m = Some(m); }
+                    else if eq(&parent, "Path.RenderTransform") && let Some(t) = path.as_mut() { t.m = Some(m); }
+                    else if eq(&parent, "Glyphs.RenderTransform") && let Some(t) = glyph.as_mut() { t.m = Some(m); }
                     else if eq(&parent, "PathGeometry.Transform") { geom_m = Some(m); }
                     else if eq(&parent, "ImageBrush.Transform") && brush.is_some() { ibs[brush.unwrap()].m = Some(m); }
                 }

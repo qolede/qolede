@@ -33,7 +33,7 @@ fn unpack(b: &[u16]) -> Vec<&[u16]> {
 }
 fn word(c: u16) -> bool { (0x30..=0x39).contains(&c) || (0x41..=0x5A).contains(&c) || (0x61..=0x7A).contains(&c) || c == 0x5F }   // 英数字か _ か (正規表現の \w)
 /// 大文字・小文字を ASCII だけ同じと見て s で始まるか (JS の u の無い /i)
-fn ci_at(t: &[u16], i: usize, s: &str) -> bool { i + s.len() <= t.len() && t[i..i + s.len()].iter().zip(s.bytes()).all(|(&c, b)| c < 0x80 && (c as u8).to_ascii_lowercase() == b.to_ascii_lowercase()) }
+fn ci_at(t: &[u16], i: usize, s: &str) -> bool { i + s.len() <= t.len() && t[i..i + s.len()].iter().zip(s.bytes()).all(|(&c, b)| c < 0x80 && (c as u8).eq_ignore_ascii_case(&b)) }
 
 /// 成果品のファイルの名前 (f.name) を渡して会を起こす。skim_chars は XML_META_SKIM_CHARS
 #[unsafe(no_mangle)]

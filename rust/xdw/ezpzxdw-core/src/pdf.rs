@@ -22,7 +22,7 @@ fn pt(v: f32) -> f32 {
 }
 
 fn num(v: f32) -> String {
-    let s = format!("{:.2}", v);
+    let s = format!("{v:.2}");
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
@@ -120,7 +120,7 @@ pub fn to_pdf(pages: &[Display], images: &[PageImage], title: &str) -> Vec<u8> {
                 &im.jpeg,
             ))
         });
-        let xobj = img_ref.map(|r| format!("/XObject << /Im0 {r} 0 R >> ")).unwrap_or_default();
+        let xobj = img_ref.map_or_default(|r| format!("/XObject << /Im0 {r} 0 R >> "));
         kids.push(add(
             format!(
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Resources << {xobj}/Font << /F1 3 0 R >> >> /Contents {content_obj} 0 R >>",
