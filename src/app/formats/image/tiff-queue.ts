@@ -8,6 +8,7 @@ import { checkTiffMemory } from '../../../tiff/check-memory';   // 【追加 0.6
 import { kernelsModule } from '../../../common/kernels';   // 【追加 0.1601】
 import { jxlCompiled } from './jxl-jxr';   // 【追加 0.8521】JPEG XL 圧縮の TIFF の部品
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
+import { ThumbHold } from '../../base/thumb-hold';   // 【追加 0.12161】
 import { bigLimitOf } from '../../base/big-limit';   // 【追加 0.2871】
 // -------------------------------------------------------------------------------------------------
 // 【削除 0.299】let globalTiffWorkerUrl (Worker の URL)。0.288・0.289 から作らなくなった。
@@ -86,6 +87,7 @@ const TiffQueue = {
     try {
       while (TiffQueue.pending.length) {
         const primary = TiffQueue.pending.findIndex(t => !t.options.thumbPx);
+        if (primary < 0 && ThumbHold.on) break;   // 【追加 0.12161】本文で探す間は縮小画像を休む (開いた TIFF は待たせない)
         const task = TiffQueue.pending.splice(primary < 0 ? 0 : primary, 1)[0];
         try {
           if (task.options.stale && task.options.stale()) throw Object.assign(new Error('表示が切り替わりました。'), { name: 'AbortError' });
@@ -95,6 +97,7 @@ const TiffQueue = {
     } finally { TiffQueue.busy = false; }
   }
 };
+ThumbHold.listen(on => { if (!on) void TiffQueue.pump(); });   // 【追加 0.12161】
 export function decodeTiffPage(file: Blob, pageIndex = 0, options: TiffDecodeOpts = {}) {   // TIFF の 1 ページの復号を順番待ちに入れ、結果の約束を返す
   return new Promise<TiffPageResult>((resolve, reject) => {
     TiffQueue.pending.push({ file, pageIndex, options, resolve, reject });
