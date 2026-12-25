@@ -2,7 +2,9 @@
 // 作者の依頼 (2026-12-24)「この順で始めてください」。作り手から仕様は公開されていない。
 //   出どころ: Namazu 2.0.21 の filter/taro56.pl (GPL v2 以降。本文の位置と制御の並びの長さ) を手がかりに、文書そのものを見て分かったこと。
 // 【変更 0.11961】作者が持っている 400 個近い実物で確かめて書き直した。0.11921 は Ver.4 をどれも読めず、Ver.5・6 は余分な文字が混じり、表の罫線を
-//   捨てていた。文字は大きさ・横倍・縦倍・半角・下線だけを読む (太字・書体はまだ読まない。貼った花子の図は taro_fig.rs)。
+//   捨てていた。貼った花子の図は taro_fig.rs。
+// 【変更 0.12121】文字と罫線の飾りの並び (罫線の線種・下線)、書体 (明朝・ゴシック)、行ごとの行送り・折り返し・ページの頭、字下げ、中央揃え、
+//   上付き・下付き、柱とページ番号を読む。0.12093 までは 11 xx yy を下線の印と取り違え、既定の書体を指している字に下線を引いていた。
 //
 // ■ 入れ物 (リトルエンディアン)
 //   +0x00 "DOC\0"、+0x12 u16 版の印 (1 = Ver.4、2 = Ver.5、3 = Ver.6)、+0x40 表題 (Shift_JIS、64 バイト)、+0xe2 u16 目録の位置、
@@ -16,8 +18,16 @@
 //   1E 04 [u16 長さ][u16 幅の桁] 均等割付 (中に 1E 80 の見出しと文字)、Ver.4 の 1E 00 [u16 長さ][u16 種類][u16 ?][u16 幅の桁] 欄 (20 バイト目から文字)、
 //   1E xx [u16 長さ] 物の参照・ふりがななど (1E 05 は表の中の欄で、+4 u16 が幅の桁数、30 バイト目から中身)、1C xx xx 外字 1 字、
 //   12 xx xx 次の 1 字の大きさ (後のバイトのビット 7 があれば 11 ビットの大きさ (1/40 mm。上の 3 ビットが後のバイトの下 3 ビット)、無ければ先のバイトのビット 0 半角、1 横倍、5 縦倍。
-//   後のバイトのビット 1 があれば標準の 2/3 の大きさ)、11 xx xx 次の 1 字の飾り (先のバイトのビット 3 が下線。空白だけの所に並ぶので線と分かる。ほかのビットは分からない)、
-//   1D xx (Ver.4) 次の 1 字の飾り (ビット 0 半角、1 横倍、3 下線、5 縦倍)
+//   後のバイトのビット 1 があれば標準の 2/3 の大きさ。【追加 0.12121】先のバイトのビット 4 は 1/4 の字で、後のバイトのビット 0 が 1 なら上付き、0 なら下付き)、
+//   【変更 0.12121】11 xx xx 次の 1 字の書体の番号 (u16。書式の 0x30a1 に、番号ごとの種類 1 明朝・2 ゴシック・3 欧文がある)、
+//   1D xx (Ver.4) 次の 1 字の飾り (ビット 0 半角、1 横倍、2 1/4 の字 (4 が 1 なら上付き)、3 ゴシック、5 縦倍)
+// ■ 【追加 0.12121】飾りの並び: 本文のバイトの続きごとの 4 バイト。罫線の字では [下へ・上へ (ビット 7 は罫線の印)・右へ・左へ伸びる線の線種 (下の 4 ビット。
+//   今の一太郎の線種 1〜15 と同じ)]、文字では 4 バイト目の下の 4 ビットが下線の線種。Ver.5・6 は区画 3 (4 バイトずつ) と区画 15 (続きの長さ u32) で、
+//   どちらも頭の 4 バイトは区画の長さ。Ver.4 は区画 3 に [4 バイト][u16 続きの長さ] で、かき混ぜの K は S ^ 0x8826。Ver.2・3 は .atr に
+//   [左・右・上・下の線種 (文字では 2 バイト目が下線)][u8 続きの長さ]。どれも、長さの合計が本文の長さと一致する
+// ■ 【追加 0.12121】行の表 (Ver.5・6、区画 14): 行ごとのバイト数の後の 18 バイトの +6 が行送り (1/40 mm)、+8 が字の高さ。バイト数のビット 15 の立つ行は前の行と同じ。
+//   印のビット 6 がページの頭。表が無い文書では 1F 00 の種類 4 [u16 段落の中の折り返しの送り][u16 行の終わりの送り] (ビット 15 があれば 1/40 mm、
+//   無ければ 1 = 0、2 = 1/2、3 = 1/3、4 = 1/4、5 = 2/3、6 = 3/4) を使う。1F 00 の種類 5 は字下げ [1 行目][2 行目から] (半角の桁)、6 は右の字下げ、12 は 2 が中央揃え
 //   罫線の xx: 下の 4 ビットが線の出る向き (1 下、2 上、4 右、8 左)、上の 4 ビットは 8 が全角 (半角 2 字分)、2 が半角 1 字分の幅
 // ■ 書式の区画 (Ver.5・6): u32 長さの後に [u16 印][u16 長さ (見出し込み)][中身]。0x3061 が用紙、0x3062 が字数・行数・文字の大きさ。Ver.4 は並びが固定
 // ■ Ver.4 のかき混ぜ: 1 KB ごとに同じ鍵の列 (16 ビットずつ、先のバイトが上位) と XOR してある。鍵の列は
@@ -89,10 +99,71 @@ pub(crate) fn sections(b: &[u8], ver: usize) -> Vec<Section> {
     out
 }
 
+/// 【追加 0.12121】飾り 1 つ: 罫線の線種 (下・上・右・左。0 は無し) と、文字の下線の線種
+#[derive(Clone, Copy, Default)]
+struct Deco { kinds: [u8; 4], line: u8 }
+/// 【追加 0.12121】飾りの並び。(終わりの位置, 飾り) を本文の順に。k は今見ている所
+#[derive(Default)]
+struct Decos { runs: Vec<(usize, Deco)>, k: usize }
+impl Decos {
+    fn add(&mut self, len: usize, d: Deco) { let to = self.end() + len; self.runs.push((to, d)); }   // 続きを 1 つ足す
+    fn end(&self) -> usize { self.runs.last().map_or(0, |r| r.0) }   // 並びの長さの合計
+    fn at(&mut self, i: usize) -> Deco {   // 本文の位置 i の飾り。位置は小さい順に来る (均等割付の測り直しで少し戻るだけ)
+        while self.k > 0 && self.runs[self.k - 1].0 > i { self.k -= 1; }
+        while self.runs.get(self.k).is_some_and(|r| r.0 <= i) { self.k += 1; }
+        self.runs.get(self.k).map_or(Deco::default(), |r| r.1)
+    }
+    /// 長さの合計が本文と合うものだけを使う (合わなければ飾り無し)
+    fn fit(self, len: usize) -> Decos { if self.end() == len { self } else { Decos::default() } }
+}
+/// 【追加 0.12121】Ver.4〜6 の飾りの 4 バイト (下・上・右・左)。2 バイト目のビット 7 が罫線の字の印
+fn deco_of(v: &[u8]) -> Deco {
+    if v[1] & 0x80 != 0 { Deco { kinds: [v[0] & 15, v[1] & 15, v[2] & 15, v[3] & 15], line: 0 } } else { Deco { kinds: [0; 4], line: v[3] & 15 } }
+}
+/// 【追加 0.12121】Ver.5・6 の飾り (区画 3) と続きの長さ (区画 15)
+fn decos_v56(a: &[u8], l: &[u8], len: usize) -> Decos {
+    let n = u32_at(a, 0).min(a.len()).min(u32_at(l, 0)).min(l.len()) / 4;
+    let mut out = Decos::default();
+    for i in 1..n { out.add(u32_at(l, i * 4).min(len), deco_of(&a[i * 4..i * 4 + 4])); }
+    out.fit(len)
+}
+/// 【追加 0.12121】Ver.4 の飾り (区画 3)。最初の飾りは無しのことが多いので、まず頭の 2 バイトを鍵の最初の値とみる。合わなければ本文と同じく 512 通りを試す
+fn decos_v4(b: &[u8], len: usize) -> Decos {
+    if b.len() < 6 { return Decos::default(); }
+    let total = |s: u16| unmix(b, s, s ^ 0x8826).as_chunks::<6>().0.iter().map(|r| u16_at(r, 4)).sum::<usize>();
+    let first = u16::from_be_bytes([b[0], b[1]]);
+    let Some(s) = std::iter::once(first).chain((0..=255u16).flat_map(|h| [h << 8 | 0x26, h << 8 | 0x27])).find(|&s| total(s) == len) else { return Decos::default() };
+    let mut out = Decos::default();
+    for r in unmix(b, s, s ^ 0x8826).as_chunks::<6>().0 { out.add(u16_at(r, 4), deco_of(r)); }
+    out
+}
+/// 【追加 0.12121】Ver.2・3 の飾り (.atr)。本文のファイルの頭から 1A の手前まで
+fn decos_atr(a: &[u8], len: usize) -> Decos {
+    let mut out = Decos::default();
+    for r in a.as_chunks::<5>().0 { out.add(r[4] as usize, Deco { kinds: [r[3] & 15, r[2] & 15, r[1] & 15, r[0] & 15], line: r[1] & 15 }); }
+    if out.end() < len || out.end() > len + 255 { Decos::default() } else { out }
+}
+
+/// 【追加 0.12121】行の表の 1 行: 本文の中の始まりの位置、行送り (1/40 mm)、ページの頭か
+struct Row { at: usize, pitch: usize, top: bool }
+/// 【追加 0.12121】行の表 (Ver.5・6、区画 14)。バイト数の合計が本文と合わなければ使わない
+fn row_table(b: &[u8], len: usize) -> Vec<Row> {
+    let (end, mut i, mut at, mut pitch) = (u32_at(b, 0).min(b.len()), 6, 0, 0);
+    let mut out = Vec::new();
+    while i + 4 <= end {
+        let (n, mark) = (u16_at(b, i), u16_at(b, i + 2));
+        i += 4;
+        if n & 0x8000 == 0 { pitch = u16_at(b, i + 6); i += 18; }
+        out.push(Row { at, pitch, top: mark & 0x40 != 0 });
+        at += n & 0x7FFF;
+    }
+    if at == len { out } else { Vec::new() }
+}
+
 const NEAR: usize = 4096;   // 上の行の罫線にそろえるときに調べる線の数の上限
 
-/// 罫線 1 字: 線の出る向き (1 下、2 上、4 右、8 左)、線の種類 (jtd-layout の線種。1 細線、3 太線、8 点線、9 長い破線)、幅 (半角の桁)
-type Mark = (u8, u8, usize);
+/// 罫線 1 字: 線の出る向き (1 下、2 上、4 右、8 左)、線の種類 (下・上・右・左。jtd-layout の線種。1 細線、3 太線、8 点線、9 長い破線)、幅 (半角の桁)
+type Mark = (u8, [u8; 4], usize);   // 【変更 0.12121】線の種類を向きごとに
 /// PC-98 の 2 バイトの罫線 (Shift_JIS の 86A2〜86ED。並びは Unicode の U+2500〜U+254B と同じ) を罫線の印にする
 fn box_mark(c: u8, d: u8) -> Option<Mark> {
     if c != 0x86 || !(0xA2..=0xED).contains(&d) { return None; }
@@ -103,12 +174,12 @@ fn box_mark(c: u8, d: u8) -> Option<Mark> {
         28..=35 => 7, 36..=43 => 11, 44..=51 => 13, 52..=59 => 14, _ => 15,
     };
     let kind = match i { 1 | 3 | 15 | 19 | 23 | 27 | 35 | 43 | 51 | 59 | 75 => 3, 4 | 6 | 8 | 10 => 8, 5 | 7 | 9 | 11 => 9, _ => 1 };   // 細線と太線の混じった字は細線にする
-    Some((dirs, kind, 2))
+    Some((dirs, [kind; 4], 2))
 }
 
-/// 文字の見た目: 大きさ (1/40 mm。0 は標準)、flags (1 半角、2 横倍、0x20 縦倍)、下線
+/// 文字の見た目: 大きさ (1/40 mm。0 は標準)、flags (1 半角、2 横倍、4 下付き・8 上付きの 1/4 の字、0x20 縦倍)、下線の線種 (0 は無し)、ゴシックか
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
-struct Look { size: usize, flags: u8, line: bool }
+struct Look { size: usize, flags: u8, line: u8, gothic: bool }   // 【変更 0.12121】
 /// 見た目の同じ文字を続けたもの。折り返しは \n
 #[derive(Default)]
 struct Rich(Vec<(String, Look)>);
@@ -117,7 +188,10 @@ impl Rich {
         if t.is_empty() { return; }
         match self.0.last_mut() { Some(l) if l.1 == k => l.0.push_str(t), _ => self.0.push((t.to_string(), k)) }
     }
-    fn blank(&self) -> bool { self.0.iter().all(|x| x.0.trim().is_empty() && !x.1.line) }   // 見えるものが無いか
+    fn blank(&self) -> bool { self.0.iter().all(|x| x.0.trim().is_empty() && x.1.line == 0) }   // 見えるものが無いか
+    fn unbreak(&mut self) {   // 【追加 0.12121】終わりの折り返し 1 つだけを外す (段落を行の境で分けるとき)
+        if let Some(l) = self.0.last_mut() { if l.0.ends_with('\n') { l.0.pop(); } if l.0.is_empty() { self.0.pop(); } }
+    }
     fn chomp(&mut self) {   // 終わりの改行を外す
         while let Some(l) = self.0.last_mut() {
             while l.0.ends_with('\n') { l.0.pop(); }
@@ -125,21 +199,44 @@ impl Rich {
             self.0.pop();
         }
     }
-    fn json(&self, j: &mut Json) {   // 飾りが無ければ文字、あれば [[文字, 大きさ pt, flags, 下線 0/1]]
+    fn json(&self, j: &mut Json) {   // 飾りが無ければ文字、あれば [[文字, 大きさ pt, flags, 下線の線種, ゴシック 0/1]]
         match self.0.as_slice() {
             [] => { j.str(""); }
             [(t, k)] if *k == Look::default() => { j.str(t); }
             v => {
                 j.raw("[");
-                for (t, k) in v { j.sep().raw("[").str(t).sep().num((k.size as f64 / 40.0 * 72.0 / 25.4 * 2.0).round() / 2.0).sep().num(k.flags as f64).sep().num(k.line as u8 as f64).raw("]"); }
+                for (t, k) in v { j.sep().raw("[").str(t).sep().num((k.size as f64 / 40.0 * 72.0 / 25.4 * 2.0).round() / 2.0).sep().num(k.flags as f64).sep().num(k.line as f64).sep().num(k.gothic as u8 as f64).raw("]"); }
                 j.raw("]");
             }
         }
     }
 }
 
-/// 段落 (改ページの後か、文字) か、罫線のある行
-enum Para { Text(bool, Rich), Rule(bool, Line) }
+/// 【追加 0.12121】行の書式。pitch: 行の表の行送り (1/40 mm。0 は無し)、feed: 1F 00 の行送りの指定 [折り返し, 行の終わり]、indent: 字下げ [1 行目, 2 行目から, 右] (半角の桁)、
+/// center: 中央揃え、cont: 前の段落の途中から分けた続き (字下げは 2 行目からのもの)
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+struct Form { pitch: usize, feed: [usize; 2], indent: [u8; 3], center: bool, cont: bool }
+impl Form {
+    /// 行送りを jtd-layout の [種類, 値] に。1/40 mm の値は種類 8 (1/100 mm)
+    fn feed_json(v: usize) -> (f64, f64) { if v & 0x8000 != 0 { (8.0, (v & 0x7FFF) as f64 * 2.5) } else if v < 7 { (v as f64, 0.0) } else { (0.0, 0.0) } }
+    fn json(&self, j: &mut Json) {   // 標準と違うものだけ: f 行送り [種類, 値 (, 折り返しの種類, 値)]、i 字下げ [1 行目, 2 行目から, 右]、c 中央揃え
+        if self.pitch > 0 { j.k("f").raw("[").num(8.0).sep().num(self.pitch as f64 * 2.5).raw("]"); }
+        else if self.feed != [0; 2] {
+            let (a, b) = (Self::feed_json(self.feed[1]), Self::feed_json(self.feed[0]));
+            j.k("f").raw("[");
+            for v in [a.0, a.1, b.0, b.1] { j.sep().num(v); }
+            j.raw("]");
+        }
+        if self.indent != [0; 3] {
+            j.k("i").raw("[");
+            for v in [self.indent[if self.cont { 1 } else { 0 }], self.indent[1], self.indent[2]] { j.sep().num(v as f64); }
+            j.raw("]");
+        }
+        if self.center { j.k("c").num(1.0); }
+    }
+}
+/// 段落 (改ページの後か、文字、書式) か、罫線のある行
+enum Para { Text(bool, Rich, Form), Rule(bool, Line, Form) }
 /// 罫線のある行。位置は半角の桁。marks は (桁, 罫線)、cells は罫線の間の文字 (始まり・終わりの桁)、below は行の下の横線 (始まり・終わり。半角の半分が単位)
 #[derive(Default)]
 struct Line { marks: Vec<(usize, Mark)>, cells: Vec<(usize, usize, Rich)>, below: Vec<(usize, usize)> }
@@ -149,7 +246,10 @@ impl Line { fn any(&self) -> bool { !self.marks.is_empty() || !self.cells.is_emp
 /// above は上の行の、下へ伸びる罫線の桁 (罫線の桁の数え違いを合わせるのに使う)、odd は標準と違う大きさの字が今の欄にあったか
 #[derive(Default)]
 struct Build { out: Vec<Para>, text: Rich, open: bool, run: Vec<u8>, seg: Rich, now: Look, next: Look, base: usize, line: Line, col: f64, from: usize, pb: bool, above: Vec<usize>, odd: bool,
-    spots: Vec<usize> }   // 【追加 0.12001】spots: 図を置く本文の位置 (小さい順)
+    spots: Vec<usize>,   // 【追加 0.12001】spots: 図を置く本文の位置 (小さい順)
+    // 【追加 0.12121】deco・decos: 今の字の飾りと飾りの並び、rows: 行の表と次に見る行、form・first: 今の行と、溜めている段落の書式、gothic: ゴシックの書体の番号、
+    //   split: 溜めている段落は前の段落の続き
+    deco: Deco, decos: Decos, rows: Vec<Row>, row: usize, form: Form, first: Form, gothic: Vec<usize>, split: bool }
 impl Build {
     /// 【追加 0.12001】本文の位置 i までの図の目印を置く。目印は U+F0000 + 図の順の 1 字 (Shift_JIS からは出てこない字)
     fn spot(&mut self, i: usize, put: &mut usize) {
@@ -161,7 +261,8 @@ impl Build {
     }
     fn turn(&mut self) { let t = sjis_decode(&self.run); self.run.clear(); self.seg.add(&t, self.now); }   // 続きを見た目つきで溜める
     fn put(&mut self, s: &[u8], wide: usize) {   // 文字を足す (wide: 半角の桁数)
-        let k = std::mem::take(&mut self.next);
+        let mut k = std::mem::take(&mut self.next);
+        k.line = self.deco.line;
         if k != self.now { self.turn(); self.now = k; }
         self.run.extend_from_slice(s);
         let mut w = wide as f64;
@@ -181,7 +282,7 @@ impl Build {
         let mut t = Rich::default();
         for (i, p) in inner.into_iter().enumerate() {
             if i > 0 { t.add("\n", Look::default()); }
-            match p { Para::Text(_, x) => for (s, k) in x.0 { t.add(&s, k); }, Para::Rule(_, l) => for c in l.cells { for (s, k) in c.2.0 { t.add(&s, k); } } }
+            match p { Para::Text(_, x, _) => for (s, k) in x.0 { t.add(&s, k); }, Para::Rule(_, l, _) => for c in l.cells { for (s, k) in c.2.0 { t.add(&s, k); } } }
         }
         t.chomp();
         let from = self.at();
@@ -189,7 +290,8 @@ impl Build {
         self.from = from + width;
         self.col = self.from as f64;
     }
-    fn mark(&mut self, m: Mark) {   // 罫線 1 字
+    fn mark(&mut self, mut m: Mark) {   // 罫線 1 字
+        for (k, d) in m.1.iter_mut().zip(self.deco.kinds) { if d > 0 { *k = d; } }   // 【追加 0.12121】飾りの並びの線種
         self.cell();
         let mut c = self.at();
         // 標準と違う大きさの字のある欄は、字の幅の端数で罫線の桁が決まらないので、上の行の近い罫線にそろえる
@@ -219,12 +321,36 @@ impl Build {
                     }
                 }
             }
+            match (b[i], v) {   // 【追加 0.12121】行送り・字下げ・中央揃え
+                (4, v) if v.len() >= 4 => self.form.feed = [u16_at(v, 0), u16_at(v, 2)],
+                (5, &[a, z, ..]) => (self.form.indent[0], self.form.indent[1]) = (a, z),
+                (6, &[_, z, ..]) => self.form.indent[2] = z,
+                (12, &[c, ..]) => self.form.center = c == 2,
+                _ => {}
+            }
             i += 2 + b[i + 1] as usize;
         }
     }
+    /// 【追加 0.12121】本文の位置 i が行の表の次の行の頭なら、前の行を閉じ、行送りとページの頭を受け取る
+    fn row(&mut self, i: usize) {
+        while let Some(r) = self.rows.get(self.row).filter(|r| r.at <= i) {
+            let (pitch, top) = (r.pitch, r.top && self.row > 0);
+            if self.rest() { self.end(true); }   // 制御の無い、自動の折り返し
+            if top && !self.pb { self.part(); self.pb = true; }
+            self.form.pitch = pitch;
+            self.row += 1;
+        }
+    }
+    fn part(&mut self) {   // 【追加 0.12121】溜めている段落を行の境で分ける (行送りの違う行・ページの境)
+        if !self.open { return; }
+        self.text.unbreak();
+        self.flush();
+        self.split = true;
+    }
     fn flush(&mut self) {   // 溜めた段落を出す
-        if self.open { let t = std::mem::take(&mut self.text); self.push(|pb| Para::Text(pb, t)); }
+        if self.open { let (t, f) = (std::mem::take(&mut self.text), self.first); self.push(|pb| Para::Text(pb, t, f)); }
         self.open = false;
+        self.split = false;
     }
     fn push(&mut self, f: impl FnOnce(bool) -> Para) { if self.out.len() < PARAS { self.out.push(f(std::mem::take(&mut self.pb))); } }   // 段落を並びに足す (改ページの印は 1 度だけ)
     fn end(&mut self, soft: bool) {   // 行の終わり。soft は折り返し (段落は続く)
@@ -234,13 +360,17 @@ impl Build {
             self.flush();
             let l = std::mem::take(&mut self.line);
             self.above = l.marks.iter().filter(|m| m.1.0 & 1 != 0).map(|m| m.0).collect();
-            self.push(|pb| Para::Rule(pb, l));
+            let f = self.form;
+            self.push(|pb| Para::Rule(pb, l, f));
         } else {
             self.turn();
+            if self.open && self.first != (Form { cont: self.first.cont, ..self.form }) { self.part(); }   // 【追加 0.12121】書式の違う行からは別の段落にする
+            if !self.open { self.first = Form { cont: self.split, ..self.form }; }
             for (t, k) in std::mem::take(&mut self.seg).0 { self.text.add(&t, k); }
             self.open = true;
             if soft { self.text.add("\n", self.now); } else { self.flush(); }
         }
+        if !soft { self.form = Form { pitch: self.form.pitch, ..Form::default() }; }   // 【追加 0.12121】行の書式は段落の終わりまで
         self.col = 0.0;
         self.from = 0;
         self.odd = false;
@@ -277,9 +407,14 @@ impl Build {
     /// 次の 1 字の見た目の印 (12 大きさ・半角など、11 下線、1D は Ver.4) を読み、進めるバイト数を返す。印でなければ 0
     fn look(&mut self, c: u8, d: u8, e: u8) -> usize {
         match c {
-            0x12 => { if e & 0x80 != 0 { self.next.size = (e as usize & 7) << 8 | d as usize; } else if e & 2 != 0 { self.next.size = self.base * 2 / 3; } else { self.next.flags = d & 0x23; } 3 }
-            0x11 => { self.next.line = d & 8 != 0; 3 }
-            0x1D => { self.next.flags = d & 0x23; self.next.line = d & 8 != 0; 2 }
+            0x12 => {
+                if e & 0x80 != 0 { self.next.size = (e as usize & 7) << 8 | d as usize; }
+                else if e & 2 != 0 { self.next.size = self.base * 2 / 3; }
+                else { self.next.flags = d & 0x23 | quarter(d & 0x10 != 0, e & 1 != 0); }   // 【変更 0.12121】1/4 の字
+                3
+            }
+            0x11 => { self.next.gothic = self.gothic.contains(&(d as usize | (e as usize) << 8)); 3 }   // 【変更 0.12121】書体の番号 (0.12093 までは下線と取り違えていた)
+            0x1D => { self.next.flags = d & 0x23 | quarter(d & 4 != 0, d & 0x10 != 0); self.next.gothic = d & 8 != 0; 2 }
             _ => 0,
         }
     }
@@ -289,6 +424,9 @@ impl Build {
         self.put(b"\t", n);
     }
 }
+
+/// 【追加 0.12121】1/4 の字の flags (4 下付き、8 上付き)
+fn quarter(on: bool, up: bool) -> u8 { if !on { 0 } else if up { 8 } else { 4 } }
 
 /// 【追加 0.12001】貼った花子の図の控え
 fn old_figures(b: &[u8], ver: usize) -> Vec<taro_fig::Figure> {
@@ -303,17 +441,18 @@ fn old_figures(b: &[u8], ver: usize) -> Vec<taro_fig::Figure> {
     taro_fig::figures(b, base, unit, &block_table(b, ver, base, unit), &heads)
 }
 
-/// Ver.4〜6 の本文の区画を段落に分ける
-fn paragraphs(b: &[u8], ver: usize, depth: usize, out: &mut Build) {
-    paragraphs_in(b, ver, depth, out);
+/// Ver.4〜6 の本文の区画を段落に分ける。org は b の始まりの、本文の中の位置 (飾りの並びを引くのに使う)
+fn paragraphs(b: &[u8], org: usize, ver: usize, depth: usize, out: &mut Build) {
+    paragraphs_in(b, org, ver, depth, out);
     out.close();
 }
 /// paragraphs の本体。行の途中の欄にも使うので、終わりで段落を閉じない
-fn paragraphs_in(b: &[u8], ver: usize, depth: usize, out: &mut Build) {
+fn paragraphs_in(b: &[u8], org: usize, ver: usize, depth: usize, out: &mut Build) {
     let (mut i, mut put) = (0, 0);
     let at = |i: usize| b.get(i).copied().unwrap_or(0);
     while i < b.len() && out.out.len() < PARAS {
-        if depth == 0 { out.spot(i, &mut put); }
+        if depth == 0 { out.row(i); out.spot(i, &mut put); }
+        out.deco = out.decos.at(org + i);
         let (c, d) = (at(i), at(i + 1));
         let n = out.char(c, d);
         if n > 0 { i += n; continue; }
@@ -323,15 +462,16 @@ fn paragraphs_in(b: &[u8], ver: usize, depth: usize, out: &mut Build) {
                 match d { 0x41 | 0x47 => out.end(false), 0x42 => out.page(), 0x45 | 0x46 | 0x48 => out.end(true), _ => {} }
                 2
             }
-            0xFD => { if d & 15 != 0 { out.mark((d & 15, 1, if d < 0x80 { 1 } else { 2 })); } 2 }
+            0xFD => { if d & 15 != 0 { out.mark((d & 15, [1; 4], if d < 0x80 { 1 } else { 2 })); } 2 }
             0x1F if d == 0 => { out.under(b.get(i + 4..i + len).unwrap_or(&[])); len.max(4) }
             0x1E if d == 1 => len.max(4),
             0x1E if d == 0x80 && at(i + 8) | at(i + 9) | at(i + 10) | at(i + 11) == 0 => len.max(12),   // 物の参照だけのもの
-            0x1E if d == 4 && len > 24 && i + len <= b.len() && spread(&b[i + 12..i + len], u16_at(b, i + 4), out) => len,
+            0x1E if d == 4 && len > 24 && i + len <= b.len() && spread(&b[i + 12..i + len], org + i + 12, u16_at(b, i + 4), out) => len,
             0x1E if matches!(d, 0x80 | 4) => 12,   // 見出しだけ飛ばす (中の文字は本文)
             0x1E if d == 5 && len >= 30 && i + len <= b.len() && depth < BOXES => {   // 表の中の欄。中身の段落の終わりは行の終わりではない
-                let mut inner = Build { base: out.base, ..Build::default() };
-                paragraphs(&b[i + 30..i + len], ver, depth + 1, &mut inner);
+                let mut inner = Build { base: out.base, decos: std::mem::take(&mut out.decos), gothic: std::mem::take(&mut out.gothic), ..Build::default() };
+                paragraphs(&b[i + 30..i + len], org + i + 30, ver, depth + 1, &mut inner);
+                (out.decos, out.gothic) = (std::mem::take(&mut inner.decos), std::mem::take(&mut inner.gothic));
                 out.boxed(u16_at(b, i + 4), inner.finish());
                 len
             }
@@ -340,7 +480,7 @@ fn paragraphs_in(b: &[u8], ver: usize, depth: usize, out: &mut Build) {
             0x1E if d == 0 && len >= 20 && i + len <= b.len() && matches!(u16_at(b, i + 4), 3 | 4 | 11) && depth < BOXES => {
                 let (width, from) = (u16_at(b, i + 8), out.col);
                 let body = (i + 20).max((i + len).saturating_sub(width));
-                paragraphs_in(&b[body..i + len], ver, depth + 1, out);
+                paragraphs_in(&b[body..i + len], org + body, ver, depth + 1, out);
                 while out.col < from + width.min(WIDE_PAD) as f64 { out.char(b' ', 0); }
                 len
             }
@@ -354,8 +494,8 @@ fn paragraphs_in(b: &[u8], ver: usize, depth: usize, out: &mut Build) {
 }
 
 /// 均等割付の欄 (1E 04)。欄の幅 (半角の桁) に合わせて、字の間へ空白を同じように配る。文字だけの欄でなければ何もせず false
-fn spread(b: &[u8], width: usize, out: &mut Build) -> bool {
-    let b = if b.starts_with(&[0x1E, 0x80]) { &b[12..] } else { b };   // 中の見出し
+fn spread(b: &[u8], org: usize, width: usize, out: &mut Build) -> bool {
+    let (b, org) = if b.starts_with(&[0x1E, 0x80]) { (&b[12..], org + 12) } else { (b, org) };   // 中の見出し
     let mut probe = Build { base: out.base, now: out.now, next: out.next, ..Build::default() };
     let (mut ends, mut i) = (Vec::new(), 0);
     let at = |i: usize| b.get(i).copied().unwrap_or(0);
@@ -370,18 +510,19 @@ fn spread(b: &[u8], width: usize, out: &mut Build) -> bool {
     let gaps = (ends.len() - 1).max(1);
     i = 0;
     for (k, &to) in ends.iter().enumerate() {
-        while i < to { i += match out.look(at(i), at(i + 1), at(i + 2)) { 0 => out.char(at(i), at(i + 1)).max(1), n => n }; }
+        while i < to { out.deco = out.decos.at(org + i); i += match out.look(at(i), at(i + 1), at(i + 2)) { 0 => out.char(at(i), at(i + 1)).max(1), n => n }; }
         if k < gaps { for _ in pad * k / gaps..pad * (k + 1) / gaps { out.char(b' ', 0); } }
     }
     true
 }
 
 /// Ver.2・3 (.jxw) の本文 (Shift_JIS の文字と CR LF だけのファイル) を段落に分ける。制御のバイトが多ければ None
-fn plain(b: &[u8]) -> Option<Vec<Para>> {
+fn plain(b: &[u8], atr: &[u8]) -> Option<Vec<Para>> {
     let b = &b[..b.iter().position(|&c| c == 0x1A).unwrap_or(b.len())];   // 1A が終わり
     if b.is_empty() || !b.contains(&b'\n') { return None; }
-    let (mut out, mut i, mut bad) = (Build::default(), 0, 0usize);
+    let (mut out, mut i, mut bad) = (Build { decos: decos_atr(atr, b.len()), ..Build::default() }, 0, 0usize);
     while i < b.len() && out.out.len() < PARAS {
+        out.deco = out.decos.at(i);   // 【追加 0.12121】
         let (c, d) = (b[i], b.get(i + 1).copied().unwrap_or(0));
         let n = out.char(c, d);
         if n > 0 { i += n; continue; }
@@ -408,8 +549,8 @@ fn page_ctl(b: &[u8]) -> (Option<Page>, String) {
 fn page_guess(paras: &[Para]) -> Option<Page> {
     let wide = |t: &Rich| t.0.iter().flat_map(|x| x.0.chars()).map(|c| if (c as u32) < 0x100 || (0xFF61..=0xFF9F).contains(&(c as u32)) { 1 } else { 2 }).sum::<usize>();
     let most = paras.iter().map(|p| match p {
-        Para::Text(_, t) => wide(t),
-        Para::Rule(_, l) => l.marks.iter().map(|m| m.0 + m.1.2).chain(l.cells.iter().map(|c| c.1)).max().unwrap_or(0),
+        Para::Text(_, t, _) => wide(t),
+        Para::Rule(_, l, _) => l.marks.iter().map(|m| m.0 + m.1.2).chain(l.cells.iter().map(|c| c.1)).max().unwrap_or(0),
     }).max().unwrap_or(0).next_multiple_of(2);
     let (chars, on_side) = (most.clamp(80, 200), most > 100);
     let (w, h) = if on_side { (11880, 8400) } else { (8400, 11880) };
@@ -472,14 +613,10 @@ fn sane(p: Page) -> Option<Page> {
 
 /// Ver.5・6 の書式の区画から用紙を読む
 fn page_v56(b: &[u8]) -> Option<Page> {
-    let (mut i, mut paper, mut grid) = (4, None, None);
-    while i + 4 <= b.len() {
-        let (tag, len) = (u16_at(b, i), u16_at(b, i + 2));
-        if len < 4 || i + len > b.len() { break; }
-        let c = &b[i + 4..i + len];
+    let (mut paper, mut grid) = (None, None);
+    for (tag, c) in records(b) {
         if tag == 0x3061 && c.len() >= 16 { paper = Some([4, 6, 8, 10, 12, 14].map(|o| u16_at(c, o))); }
         if tag == 0x3062 && c.len() >= 22 { grid = Some([2, 14, 20].map(|o| u16_at(c, o))); }
-        i += len;
     }
     let (p, g) = (paper?, grid?);
     sane(Page { h: p[0], w: p[1], left: p[2], right: p[3], top: p[4], bottom: p[5], chars: g[0], lines: g[1], size: g[2] })
@@ -527,45 +664,85 @@ fn salvage(b: &[u8]) -> Vec<String> {
 
 /// 罫線のある行を JSON にする: cells [[左, 右, 文字]]、v 縦線 [[位置, 上に出る, 下に出る, 線種, 線種]]、m 横線 [[左, 右, 線種]]、u 行の下の横線 (m と同じ形)、w 行の幅。
 /// 位置は jtd-layout の格子 (全角 1 字の 1/4) で、線は罫線の字の中央を通る
-fn put_line(j: &mut Json, pb: bool, l: &Line) {
+fn put_line(j: &mut Json, pb: bool, l: &Line, f: &Form) {
     j.raw("{").k("b").num(pb as u8 as f64).k("cells").raw("[");
     let mut width = 0;
     for (a, z, t) in &l.cells { width = width.max(z * 2); j.sep().raw("[").num((a * 2) as f64).sep().num((z * 2) as f64).sep(); t.json(j); j.raw("]"); }
     j.raw("]").k("v").raw("[");
     let mut across: Vec<(usize, usize, u8)> = Vec::new();
-    for &(c, (dirs, kind, w)) in &l.marks {
+    for &(c, (dirs, [down, up, right, left], w)) in &l.marks {
         let x = c * 2;   // 字の幅は格子 w × 2 つ分なので、中央は x + w
         width = width.max(x + w * 2);
         if dirs & 3 != 0 {
             j.sep().raw("[").num((x + w) as f64).sep().raw(if dirs & 2 != 0 { "true" } else { "false" }).sep().raw(if dirs & 1 != 0 { "true" } else { "false" });
-            j.sep().num(kind as f64).sep().num(kind as f64).raw("]");
+            j.sep().num(up as f64).sep().num(down as f64).raw("]");
         }
-        let (a, z) = (if dirs & 8 != 0 { x } else { x + w }, if dirs & 4 != 0 { x + w * 2 } else { x + w });
-        if a == z { continue; }
-        match across.last_mut() { Some(p) if p.1 == a && p.2 == kind => p.1 = z, _ => across.push((a, z, kind)) }   // 続く横線は 1 本に
+        for (bit, a, z, kind) in [(8, x, x + w, left), (4, x + w, x + w * 2, right)] {   // 【変更 0.12121】左右で線種が違うことがある
+            if dirs & bit == 0 { continue; }
+            match across.last_mut() { Some(p) if p.1 == a && p.2 == kind => p.1 = z, _ => across.push((a, z, kind)) }   // 続く横線は 1 本に
+        }
     }
     j.raw("]").k("m").raw("[");
     for (a, z, k) in across { j.sep().raw("[").num(a as f64).sep().num(z as f64).sep().num(k as f64).raw("]"); }
     j.raw("]").k("u").raw("[");
     for &(a, z) in &l.below { width = width.max(z); j.sep().raw("[").num(a as f64).sep().num(z as f64).sep().num(1.0).raw("]"); }
-    j.raw("]").k("w").num(width as f64).raw("}");
+    j.raw("]").k("w").num(width as f64);
+    f.json(j);
+    j.raw("}");
 }
 
-/// 古い一太郎の文書を読む。mode 0 = 「DOC\0」の文書 (Ver.4〜6)、1 = それ以外 (Ver.2・3。読めなければ文字を拾う)。q は Ver.2・3 の用紙の設定 (.ctl。無ければ長さ 0)。
+/// 【追加 0.12121】柱: 場所 (jtd-layout の番号。2 上、6 下の文字、8 下のページ番号)、揃え (0 左・1 中央・2 右)、用紙の端からの距離 (1/40 mm)、文字 (「?」がページ番号)
+struct Head { place: u8, align: usize, dist: usize, text: String }
+/// 【追加 0.12121】Ver.5・6 の書式の区画の記録を [印, 中身] で順に返す
+fn records(b: &[u8]) -> Vec<(usize, &[u8])> {
+    let (mut i, mut out) = (4, Vec::new());
+    while i + 4 <= b.len() {
+        let (tag, len) = (u16_at(b, i), u16_at(b, i + 2));
+        if len < 4 || i + len > b.len() { break; }
+        out.push((tag, &b[i + 4..i + len]));
+        i += len;
+    }
+    out
+}
+/// 【追加 0.12121】柱とページ番号、開始のページ番号。
+/// 0x306a ページ番号 (+2 のビット 0 が出す印、+4 から「- ? -」の形の文字)、0x306c (+4 下の端からの距離)、0x3069 (+8 開始の番号)、
+/// 0x3071・0x3073 上・下の柱 (+2 端からの距離、+4 の下の 2 ビットが揃えで 3 は出さない)、0x3072・0x3074 その文字。「％Ｆ」はファイル名、「％Ｄ」「％Ｔ」は印刷した日付と時刻 (出せないので除く)
+fn heads(b: &[u8], file: &str) -> (Vec<Head>, usize) {
+    let r = records(b);
+    let of = |tag: usize| r.iter().find(|x| x.0 == tag).map_or(&[][..], |x| x.1);
+    let mut out = Vec::new();
+    for (place, set, text) in [(2, 0x3071, 0x3072), (6, 0x3073, 0x3074)] {
+        let (align, t) = (u16_at(of(set), 4) & 3, title(of(text).get(2..).unwrap_or(&[])));
+        let t = t.replace("％Ｆ", file).replace("％Ｄ", "").replace("％Ｔ", "");
+        if align < 3 && of(set).len() >= 6 && !t.trim().is_empty() { out.push(Head { place, align, dist: u16_at(of(set), 2), text: t }); }
+    }
+    let form = title(of(0x306a).get(4..).unwrap_or(&[]));
+    if u16_at(of(0x306a), 2) & 1 != 0 && form.contains('?') { out.push(Head { place: 8, align: 1, dist: u16_at(of(0x306c), 4), text: form }); }
+    (out, u16_at(of(0x3069), 8))
+}
+/// 【追加 0.12121】ゴシックの書体の番号。0x30a1 は 2 バイトの後に 64 バイトずつ [?][番号][…]、+8 が種類 (1 明朝、2 ゴシック、3 欧文)
+fn gothic_faces(b: &[u8]) -> Vec<usize> {
+    records(b).iter().filter(|x| x.0 == 0x30a1).flat_map(|x| x.1.get(2..).unwrap_or(&[]).as_chunks::<64>().0).filter(|f| f[8] == 2).map(|f| u16_at(&f[..], 2)).collect()
+}
+
+/// 古い一太郎の文書を読む。mode 0 = 「DOC\0」の文書 (Ver.4〜6)、1 = それ以外 (Ver.2・3。読めなければ文字を拾う)。q は Ver.2・3 の用紙の設定 (.ctl。無ければ長さ 0)、
+/// a は Ver.2・3 の飾り (.atr。同じ)、f はファイル名 (UTF-8。柱の「％Ｆ」に入れる)。
 /// 結果 (JSON): { ver, title, salvaged, page: [幅, 高さ, 左, 右, 上, 下, 半角の字数, 行数, 文字の大きさ (長さは mm、大きさは pt)] か null,
 ///   pics: 【追加 0.12001】貼った図 [[置き場所の番号 (本文の目印 U+F0000 + 番号。無ければ -1), 0 左・1 右・2 中央, 枠の幅, 高さ, 図の幅, 高さ (mm), SVG, 図の文字]]、
-///   paras: [文字 (折り返しは \n。飾りがあれば [[文字, 大きさ pt か 0, 1 半角・2 横倍・32 縦倍, 下線]]) か { b: 改ページの後, t: 同じ } か { b, cells, v, m, u, w } (罫線のある行)] }。
+///   rows: 【追加 0.12121】行の表で行を分けたか、heads: 柱 [[場所, 揃え, 用紙の端からの距離 mm, 文字]]、start: 開始のページ番号、
+///   paras: [文字 (折り返しは \n。飾りがあれば [[文字, 大きさ pt か 0, 1 半角・2 横倍・4 下付き・8 上付き・32 縦倍, 下線の線種, ゴシック]]) か { b: 改ページの後, t: 同じ, f・i・c (Form::json) } か { b, cells, v, m, u, w, f } (罫線のある行)] }。
 /// 0 = 読めた、1 = この形ではない、2 = 本文を元に戻せない (Ver.4)
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn taro_old(p: *const u8, n: usize, q: *const u8, m: usize, mode: u32) -> i32 { unsafe {
+pub unsafe extern "C" fn taro_old(p: *const u8, n: usize, q: *const u8, m: usize, a: *const u8, z: usize, f: *const u8, w: usize, mode: u32) -> i32 { unsafe {
     let b = bytes(p, n);
     let (mut paras, mut page, mut ver, mut name, mut salvaged) = (Vec::new(), None, 0, String::new(), false);
     let (mut pics, mut spots) = (Vec::new(), Vec::new());
+    let (mut top, mut start, mut rows) = (Vec::new(), 1, false);
     if mode == 1 {
         if m > 0 { (page, name) = page_ctl(bytes(q, m)); }
-        match plain(b) {
+        match plain(b, bytes(a, z)) {
             Some(v) => { paras = v; page = page.or_else(|| page_guess(&paras)); }
-            None => { salvaged = true; paras.extend(salvage(b).into_iter().map(|t| Para::Text(false, Rich(vec![(t, Look::default())])))); }
+            None => { salvaged = true; paras.extend(salvage(b).into_iter().map(|t| Para::Text(false, Rich(vec![(t, Look::default())]), Form::default()))); }
         }
         if paras.is_empty() { return 1; }
     } else {
@@ -575,23 +752,35 @@ pub unsafe extern "C" fn taro_old(p: *const u8, n: usize, q: *const u8, m: usize
         name = title(&b[0x40..0x80]);
         let secs = sections(b, ver);
         if let Some(s) = secs.iter().find(|s| s.kind == 0) { page = if ver == 1 { page_v4(&s.data) } else { page_v56(&s.data) }; }
+        let of = |kind: usize| secs.iter().find(|s| s.kind == kind).map_or(&[][..], |s| &s.data);
         if ver > 1 {   // 【追加 0.12001】貼った花子の図
             pics = old_figures(b, ver);
-            let of = |kind: usize| secs.iter().find(|s| s.kind == kind).map_or(&[][..], |s| &s.data);
+            (top, start) = heads(of(0), &String::from_utf8_lossy(bytes(f, w)));   // 【追加 0.12121】柱とページ番号
             if !pics.is_empty() { spots = taro_fig::places(of(21), of(14)); }
             spots.retain(|p| p.fig < pics.len());
         }
-        let mut build = Build { spots: spots.iter().map(|p| p.at).collect(), base: page.as_ref().map_or(0, |p| p.size), ..Build::default() };
+        let mut build = Build { spots: spots.iter().map(|p| p.at).collect(), base: page.as_ref().map_or(0, |p| p.size), gothic: if ver > 1 { gothic_faces(of(0)) } else { Vec::new() }, ..Build::default() };
         let (mut found, mut locked) = (false, false);
         for s in secs.iter().filter(|s| s.kind == 2) {
             if ver == 1 {
-                match unmix_body(&s.data) { Some(t) => { found = true; paragraphs(&t, ver, 0, &mut build); } None => locked = true }
+                match unmix_body(&s.data) { Some(t) => {
+                    if !found { build.decos = decos_v4(of(3), t.len()); }   // 【追加 0.12121】飾りは 1 つ目の本文のもの
+                    found = true;
+                    paragraphs(&t, 0, ver, 0, &mut build);
+                    build.decos = Decos::default();
+                } None => locked = true }
             } else {
-                found = true;
                 let len = u32_at(&s.data, 0).min(s.data.len());
-                if len > 4 { paragraphs(&s.data[4..len], ver, 0, &mut build); }
+                if len > 4 {
+                    if !found { (build.decos, build.rows) = (decos_v56(of(3), of(15), len - 4), row_table(of(14), len - 4)); rows = !build.rows.is_empty(); }   // 【追加 0.12121】
+                    paragraphs(&s.data[4..len], 0, ver, 0, &mut build);
+                    (build.decos, build.rows) = (Decos::default(), Vec::new());
+                }
+                found = true;
             }
         }
+        // 【追加 0.12121】目録に項目が 1 つも無いのは、何も書かずに保存した文書 (中身は空)
+        found |= secs.is_empty() && b.get(u16_at(b, 0xe2)..).is_some_and(|d| d.starts_with(&[0xFF; 4]));
         if !found { return if locked { 2 } else { 1 }; }
         paras = build.finish();
     }
@@ -615,13 +804,16 @@ pub unsafe extern "C" fn taro_old(p: *const u8, n: usize, q: *const u8, m: usize
     };
     for (i, p) in spots.iter().enumerate() { put(i as f64, p.side, p.w, p.h, &pics[p.fig]); }
     for (i, f) in pics.iter().enumerate() { if !spots.iter().any(|p| p.fig == i) { put(-1.0, 0, f.w, f.h, f); } }   // 置き場所の分からない図
+    // 【追加 0.12121】
+    j.raw("]").k("rows").raw(if rows { "true" } else { "false" }).k("start").num(if (1..=9999).contains(&start) { start as f64 } else { 1.0 }).k("heads").raw("[");
+    for h in &top { j.sep().raw("[").num(h.place as f64).sep().num(h.align as f64).sep().num(h.dist as f64 / 40.0).sep().str(&h.text).raw("]"); }
     j.raw("]").k("paras").raw("[");
     for p in &paras {
         j.sep();
         match p {
-            Para::Text(false, t) => t.json(&mut j),
-            Para::Text(true, t) => { j.raw("{").k("b").num(1.0).k("t"); t.json(&mut j); j.raw("}"); }
-            Para::Rule(pb, l) => put_line(&mut j, *pb, l),
+            Para::Text(false, t, f) if *f == Form::default() => t.json(&mut j),
+            Para::Text(pb, t, f) => { j.raw("{").k("b").num(*pb as u8 as f64).k("t"); t.json(&mut j); f.json(&mut j); j.raw("}"); }
+            Para::Rule(pb, l, f) => put_line(&mut j, *pb, l, f),
         }
     }
     j.raw("]}");
