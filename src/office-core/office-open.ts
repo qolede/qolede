@@ -115,7 +115,7 @@ function looksScrambled(b: Uint8Array): boolean {
 export const ODF_LOCKED_MSG = 'この文書は合言葉 (パスワード) で保護 (暗号化) されています。開くには合言葉が要ります。';
 // Office 系のファイルを開く入口。頭の印 (ZIP・CFB・RTF など) と拡張子で形式を見分け、
 // それぞれの読み取りに渡して、表示に使う共通の形 (word・sheet・slides など) で返す
-export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?: { password?: string; ctl?: Uint8Array | null }) {   // 【変更 0.11961】opt.ctl: 一太郎 Ver.2・3 の用紙の設定 (同じ名前の .ctl)。【変更 0.8512】opt.password: 暗号化された .doc・.xls を解くパスワード
+export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?: { password?: string; ctl?: Uint8Array | null; atr?: Uint8Array | null }) {   // 【変更 0.11961】opt.ctl: 一太郎 Ver.2・3 の用紙の設定 (同じ名前の .ctl)。【変更 0.8512】opt.password: 暗号化された .doc・.xls を解くパスワード
   if (file.size > FILE_LIMIT) throw new OfficeError('ファイルが大きすぎるため表示できません (' + mbText(FILE_LIMIT) + ' まで)。');
   if (file.size === 0) throw new OfficeError('ファイルの中身が空です。');
   const buf = buf0 || await file.arrayBuffer();
@@ -188,7 +188,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
     // 【変更 0.11921】古い一太郎 (Ver.4〜6。先頭が "DOC\0"、128 バイト目に "JXW.JEX") の本文の文字と用紙を読む。0.13200 までは断っていた
     // (0.265 は Ver.2・3 の「JXW」と書いていたが、この印は Ver.4〜6 に付く)。【変更 0.11961】.jxw (Ver.2・3) と、表の罫線も読む。どの形でもないものは、文字の続いている所を拾う
     if ((head[0] === 0x44 && head[1] === 0x4F && head[2] === 0x43 && head[3] === 0) || (OLD_TARO.test(file.name || '') && !(head[0] === 0xD0 && head[1] === 0xCF))) {
-      const old = readOldTaro(new Uint8Array(buf), file.name || '', opt?.ctl);
+      const old = readOldTaro(new Uint8Array(buf), file.name || '', opt?.ctl, opt?.atr);
       const d = Object.assign(jtdDoc(old.model, old.title ? { title: old.title } : {}, destroy, urls), { format: 'taro-old' });
       return old.salvaged ? Object.assign(d, { note: '形のまだ分かっていない古い一太郎の文書です。文字として続いている所だけを拾って表示しています (余分な文字や抜けがあることがあります)。' }) : d;
     }

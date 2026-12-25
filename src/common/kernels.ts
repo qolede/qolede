@@ -562,7 +562,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   // 【追加 0.9371】一太郎の本文のブロック格納庫・書式の範囲・字句の区切り (jtd.rs)
   jtdx_normalize(data: number, len: number): number;
   // 【追加 0.9861】一太郎 2004 以降の書式付きの本文を JSON に (jtdx.rs。kind 1 parseBlocks・2 pageSetup・3 headerTexts・4 frames・5 footnotes・6 background・7 textBoxes・8 fonts)
-  taro_old(p: number, n: number, q: number, m: number, mode: number): number;   // 【追加 0.11921】一太郎 Ver.4〜6。【変更 0.11961】q・m: Ver.2・3 の用紙の設定 (.ctl)
+  taro_old(p: number, n: number, q: number, m: number, a: number, z: number, f: number, w: number, mode: number): number;   // 【追加 0.11921】一太郎 Ver.4〜6。【変更 0.11961】q・m: Ver.2・3 の用紙の設定 (.ctl)。【変更 0.13208】a・z: 飾り (.atr)、f・w: ファイル名 (UTF-8)
   lotus_book(p: number, n: number, cap: number): number;   // 【追加 0.11921】Lotus 1-2-3
   jhd_doc(nums: number, data: number, len: number): number;   // 【追加 0.11981】花子の図面 (.jhd) を頁ごとの部品の JSON に (jhd.rs)
   jac_kind(p: number, n: number): number;   // 【追加 0.11992】古い三四郎のワークシートか (0 = いいえ) (jac.rs)
