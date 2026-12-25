@@ -15,6 +15,8 @@ const OK: i32 = 0;
 const BROKEN: i32 = 1;
 const UNSUPPORTED: i32 = 2; // 暗号化した目次 (合言葉が要る) など
 
+mod zipm;   // 【追加 0.15152】ZIP の Deflate 以外の方式の展開
+
 static mut DATA: Vec<u8> = Vec::new();   // 書庫 (JS が alloc の置き場に書いたもの)、結果のバイト列、区切りの並び、失敗の理由 (英文)
 static mut OUT: Vec<u8> = Vec::new();
 static mut IDX: Vec<u32> = Vec::new();
