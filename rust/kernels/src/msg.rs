@@ -1,0 +1,268 @@
+// 【追加 0.12101】Outlook のメール (.msg・.oft) を MIME (.eml) の形に組み直す。表示は .eml と同じ道 (mime.rs → formats/text/mail-view)。
+// 器は複合文書 (CFB) で cfb crate (MIT)、本文の圧縮 RTF は compressed-rtf crate (Microsoft、MIT) で読む。中身の決まりは
+// [MS-OXMSG] (ストリーム名 __substg1.0_<番号 4 桁><型 4 桁>) と [MS-OXPROPS] (番号)。
+//
+//  ・文字: 型 001F は UTF-16LE。型 001E はコードページの文字 (PR_MESSAGE_CODEPAGE・PR_INTERNET_CPID。無ければ UTF-8 として
+//    正しければ UTF-8、でなければ Shift_JIS)。
+//  ・本文: 文字の本文 (1000) と HTML (1013) をある分だけ出す。どちらも無く RTF (1009) だけのものは「本文.rtf」を添付にする。
+//  ・添付: 中身 (37010102)。添付されたメール (3701000D) は message/rfc822 にする (入れ子は MSG_DEPTH まで)。
+//    OLE の埋め込み (ほかの 3701000D) は中身を取り出さない。
+//  ・写す量は MSG_OUT まで (超えた添付は名前と「取り出していない」印だけ)。壊れた入力で panic (abort) しないよう、長さは確かめてから読む。
+use std::io::{Cursor, Read};
+
+use encoding_rs::Encoding;
+
+use crate::set_result;
+
+const MSG_DEPTH: u32 = 5;
+const MSG_ITEMS: u32 = 2000;               // 宛先・添付の数の上限 (それぞれ)
+const MSG_OUT: usize = 256 * 1024 * 1024;  // 組み直した .eml の上限
+
+type Cfb<'a> = cfb::CompoundFile<Cursor<&'a [u8]>>;
+
+struct Cx<'a> { f: Cfb<'a>, left: usize }  // left はあと写せるバイト数 (壊れた鎖が同じ所を何度も指しても膨らまない)
+
+impl Cx<'_> {
+    fn bytes(&mut self, path: &str) -> Option<Vec<u8>> {   // ストリームを丸ごと読む (残りの量を超えるものは読まない)
+        let mut s = self.f.open_stream(path).ok()?;
+        if s.len() > self.left as u64 { return None; }
+        let mut v = Vec::new();
+        v.try_reserve_exact(s.len() as usize).ok()?;
+        s.read_to_end(&mut v).ok()?;
+        self.left = self.left.saturating_sub(v.len());
+        Some(v)
+    }
+}
+
+/// __properties_version1.0 の固定長の値 (番号 → 8 バイト)。head は見出しのバイト数
+struct Props(Vec<(u16, u64)>);
+impl Props {
+    fn read(cx: &mut Cx, dir: &str, head: usize) -> Props {
+        let v = cx.bytes(&format!("{dir}__properties_version1.0")).unwrap_or_default();
+        Props(v.get(head..).unwrap_or(&[]).chunks_exact(16).take(4096).map(|e| {
+            (u16::from_le_bytes([e[2], e[3]]), u64::from_le_bytes([e[8], e[9], e[10], e[11], e[12], e[13], e[14], e[15]]))
+        }).collect())
+    }
+    fn get(&self, id: u16) -> Option<u64> { self.0.iter().find(|p| p.0 == id).map(|p| p.1) }
+    fn int(&self, id: u16) -> Option<u32> { self.get(id).map(|v| v as u32) }
+}
+
+fn code_page(cp: u32) -> Option<&'static Encoding> {   // Windows のコードページ番号 → encoding_rs
+    let label: &str = match cp {
+        932 => "shift_jis", 65001 => "utf-8", 1200 => "utf-16le", 1201 => "utf-16be",
+        50220..=50222 => "iso-2022-jp", 20932 | 51932 => "euc-jp", 936 => "gbk", 54936 => "gb18030",
+        949 | 51949 => "euc-kr", 950 => "big5", 874 => "windows-874", 866 => "ibm866",
+        1250 => "windows-1250", 1251 => "windows-1251", 1252 | 20127 | 28591 => "windows-1252", 1253 => "windows-1253",
+        1254 | 28599 => "windows-1254", 1255 => "windows-1255", 1256 => "windows-1256", 1257 => "windows-1257", 1258 => "windows-1258",
+        28592 => "iso-8859-2", 28595 => "iso-8859-5", 28597 => "iso-8859-7", 28605 => "iso-8859-15",
+        _ => return None,
+    };
+    Encoding::for_label(label.as_bytes())
+}
+
+fn ansi(b: &[u8], cp: Option<u32>) -> String {   // 型 001E の文字
+    if let Some(e) = cp.and_then(code_page) { return e.decode_without_bom_handling(b).0.into_owned(); }
+    match std::str::from_utf8(b) { Ok(s) => s.to_string(), Err(_) => encoding_rs::SHIFT_JIS.decode_without_bom_handling(b).0.into_owned() }
+}
+
+fn text(cx: &mut Cx, dir: &str, id: u16, cp: Option<u32>) -> Option<String> {   // 文字の値 (001F が先、無ければ 001E)
+    let s = if let Some(b) = cx.bytes(&format!("{dir}__substg1.0_{id:04X}001F")) {
+        let u: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        String::from_utf16_lossy(&u)
+    } else {
+        ansi(&cx.bytes(&format!("{dir}__substg1.0_{id:04X}001E"))?, cp)
+    };
+    let s = s.trim_end_matches('\0');
+    if s.is_empty() { None } else { Some(s.to_string()) }
+}
+
+const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+fn base64(out: &mut Vec<u8>, data: &[u8], wrap: bool) {
+    let mut col = 0;
+    for c in data.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        for i in 0..4 {
+            out.push(if i <= c.len() { B64[((n >> (18 - 6 * i)) & 63) as usize] } else { b'=' });
+        }
+        col += 4;
+        if wrap && col >= 76 { out.extend_from_slice(b"\r\n"); col = 0; }
+    }
+    if wrap && col > 0 { out.extend_from_slice(b"\r\n"); }
+}
+
+fn word(out: &mut Vec<u8>, s: &str) {   // 見出しの値を RFC 2047 の符号語にする (改行などは中に入るので見出しを割らない)
+    out.extend_from_slice(b"=?UTF-8?B?");
+    base64(out, s.as_bytes(), false);
+    out.extend_from_slice(b"?=");
+}
+
+fn header(out: &mut Vec<u8>, name: &str, value: &str) {
+    out.extend_from_slice(name.as_bytes());
+    out.extend_from_slice(b": ");
+    word(out, value);
+    out.extend_from_slice(b"\r\n");
+}
+
+fn percent(s: &str) -> String {   // RFC 2231 の name*=UTF-8''… の値
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b'_' { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+fn token_ok(s: &str) -> bool {   // Content-Type の「種類/種別」として書けるか
+    let mut it = s.split('/');
+    let ok = |p: &str| !p.is_empty() && p.bytes().all(|b| b.is_ascii_alphanumeric() || b"+-._".contains(&b));
+    matches!((it.next(), it.next(), it.next()), (Some(a), Some(b), None) if ok(a) && ok(b))
+}
+
+/// FILETIME (1601 年からの 100 ns) → "Thu, 25 Dec 2026 01:11:00 +0000"
+fn date(ft: u64) -> Option<String> {
+    let secs = (ft / 10_000_000).checked_sub(11_644_473_600)? as i64;
+    if secs > 253_402_300_799 { return None; }
+    let (days, t) = (secs / 86400, secs % 86400);
+    let z = days + 719_468;
+    let era = z / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    const WD: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+    const MO: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    Some(format!("{}, {d:02} {} {y} {:02}:{:02}:{:02} +0000", WD[(days % 7) as usize], MO[(m - 1) as usize], t / 3600, t / 60 % 60, t % 60))
+}
+
+fn address(name: Option<String>, mail: Option<String>) -> Option<String> {
+    match (name, mail) {
+        (Some(n), Some(m)) if m.contains('@') && n != m => Some(format!("{n} <{m}>")),
+        (Some(n), _) => Some(n),
+        (None, m) => m,
+    }
+}
+
+/// dir ("/" で終わる) の下の __recip・__attach の入れ物の名前 (番号順)
+fn children(cx: &mut Cx, dir: &str, prefix: &str) -> Vec<String> {
+    let Ok(rd) = cx.f.read_storage(dir) else { return Vec::new() };
+    let mut v: Vec<String> = rd.filter(|e| e.is_storage() && e.name().starts_with(prefix)).map(|e| format!("{dir}{}/", e.name())).take(MSG_ITEMS as usize).collect();
+    v.sort();
+    v
+}
+
+struct Part { head: Vec<u8>, body: Vec<u8> }   // MIME の部分 (見出しと、符号化した中身)
+
+fn leaf(ctype: &str, extra: &str, data: &[u8]) -> Part {
+    let head = format!("Content-Type: {ctype}\r\nContent-Transfer-Encoding: base64\r\n{extra}").into_bytes();
+    let mut body = Vec::with_capacity(data.len() / 3 * 4 + data.len() / 57 * 2 + 8);
+    base64(&mut body, data, true);
+    Part { head, body }
+}
+
+/// 部分を multipart にまとめる。level で境界の字を変える (本文は base64 なので中身とはぶつからない)
+fn multipart(kind: &str, level: &str, parts: Vec<Part>) -> Part {
+    let b = format!("=_qd_{level}");
+    let head = format!("Content-Type: multipart/{kind}; boundary=\"{b}\"\r\n").into_bytes();
+    let mut body = Vec::new();
+    for p in parts {
+        body.extend_from_slice(format!("--{b}\r\n").as_bytes());
+        body.extend_from_slice(&p.head);
+        body.extend_from_slice(b"\r\n");
+        body.extend_from_slice(&p.body);
+        body.extend_from_slice(b"\r\n");
+    }
+    body.extend_from_slice(format!("--{b}--\r\n").as_bytes());
+    Part { head, body }
+}
+
+fn message(cx: &mut Cx, dir: &str, prop_head: usize, depth: u32) -> Vec<u8> {
+    let props = Props::read(cx, dir, prop_head);
+    let cp = props.int(0x3FFD).or_else(|| props.int(0x3FDE));
+    let mut out = Vec::new();
+    if let Some(s) = text(cx, dir, 0x0037, cp) { header(&mut out, "Subject", &s); }
+    let from = address(
+        text(cx, dir, 0x0C1A, cp).or_else(|| text(cx, dir, 0x0042, cp)),
+        text(cx, dir, 0x5D01, cp).or_else(|| text(cx, dir, 0x0C1F, cp)),
+    );
+    if let Some(s) = from { header(&mut out, "From", &s); }
+    // 宛先。__recip の入れ物があれば住所まで出し、無ければ表示用の名前の並び (0E04・0E03)
+    let (mut to, mut cc) = (Vec::new(), Vec::new());
+    for r in children(cx, dir, "__recip_version1.0_") {
+        let p = Props::read(cx, &r, 8);
+        let who = address(text(cx, &r, 0x3001, cp), text(cx, &r, 0x39FE, cp).or_else(|| text(cx, &r, 0x3003, cp)));
+        let Some(who) = who else { continue };
+        match p.int(0x0C15) { Some(2) => cc.push(who), Some(3) => {}, _ => to.push(who) }
+    }
+    for (name, list, id) in [("To", to, 0x0E04u16), ("Cc", cc, 0x0E03)] {
+        let v = if list.is_empty() { text(cx, dir, id, cp) } else { Some(list.join("; ")) };
+        if let Some(s) = v { header(&mut out, name, &s); }
+    }
+    if let Some(d) = props.get(0x0039).or_else(|| props.get(0x0E06)).and_then(date) {
+        out.extend_from_slice(format!("Date: {d}\r\n").as_bytes());
+    }
+    out.extend_from_slice(b"MIME-Version: 1.0\r\n");
+
+    let level = |k: &str| format!("{depth}{k}");
+    let mut bodies = Vec::new();
+    if let Some(s) = text(cx, dir, 0x1000, cp) {
+        bodies.push(leaf("text/plain; charset=utf-8", "", s.as_bytes()));
+    }
+    if let Some(h) = cx.bytes(&format!("{dir}__substg1.0_10130102")) {
+        let cs = props.int(0x3FDE).and_then(code_page).map(|e| e.name()).unwrap_or("utf-8");
+        bodies.push(leaf(&format!("text/html; charset={cs}"), "", &h));
+    } else if let Some(s) = text(cx, dir, 0x1013, cp) {
+        bodies.push(leaf("text/html; charset=utf-8", "", s.as_bytes()));
+    }
+    let mut parts = Vec::new();
+    let no_body = bodies.is_empty();
+    match bodies.len() {
+        0 => {}
+        1 => parts.append(&mut bodies),
+        _ => parts.push(multipart("alternative", &level("a"), bodies)),
+    }
+    if no_body && let Some(c) = cx.bytes(&format!("{dir}__substg1.0_10090102")) {
+        // 頭の 16 バイトより短いものや、無圧縮の長さが合わないものは crate が panic するので先に断る
+        let fits = c.len() >= 16 && (u32::from_le_bytes([c[4], c[5], c[6], c[7]]) as usize) <= c.len().saturating_mul(16).min(MSG_OUT);
+        if fits && let Ok(rtf) = compressed_rtf::decompress_rtf(&c) {
+            let bytes: Vec<u8> = rtf.chars().map(|c| c as u32 as u8).collect();   // crate は 1 バイトを 1 字にして返す
+            parts.push(leaf("application/rtf", &format!("Content-Disposition: attachment; filename*=UTF-8''{}\r\n", percent("本文.rtf")), &bytes));
+        }
+    }
+    for (i, a) in children(cx, dir, "__attach_version1.0_").into_iter().enumerate() {
+        let p = Props::read(cx, &a, 8);
+        let name = text(cx, &a, 0x3707, cp).or_else(|| text(cx, &a, 0x3704, cp)).or_else(|| text(cx, &a, 0x3001, cp));
+        let inner = format!("{a}__substg1.0_3701000D/");
+        if p.int(0x3705) == Some(5) && cx.f.is_storage(&inner) {
+            if depth < MSG_DEPTH {
+                let body = message(cx, &inner, 24, depth + 1);
+                let head = format!("Content-Type: message/rfc822\r\nContent-Disposition: attachment\r\n").into_bytes();
+                parts.push(Part { head, body });
+            }
+            continue;
+        }
+        let name = name.unwrap_or_else(|| format!("添付{}", i + 1));
+        let data = cx.bytes(&format!("{a}__substg1.0_37010102"));
+        let name = if data.is_some() { name } else { format!("{name} (中身を取り出せません)") };
+        let mime = text(cx, &a, 0x370E, cp).filter(|m| token_ok(m)).unwrap_or_else(|| "application/octet-stream".into());
+        let cid = text(cx, &a, 0x3712, cp).map(|c| c.chars().filter(|c| !c.is_control() && *c != '<' && *c != '>').collect::<String>());
+        // 本文の HTML が cid: で引く画像は inline (一覧に出るのは引かれなかったものだけ)
+        let disp = if cid.is_some() && mime.starts_with("image/") { "inline" } else { "attachment" };
+        let mut extra = format!("Content-Disposition: {disp}; filename*=UTF-8''{}\r\n", percent(&name));
+        if let Some(c) = cid { extra.push_str(&format!("Content-ID: <{c}>\r\n")); }
+        parts.push(leaf(&mime, &extra, &data.unwrap_or_default()));
+    }
+    let whole = multipart("mixed", &level("m"), parts);
+    out.extend_from_slice(&whole.head);
+    out.extend_from_slice(b"\r\n");
+    out.extend_from_slice(&whole.body);
+    out
+}
+
+/// .msg を .eml に組み直す (結果は RESULT)。0 = 組み直せた、1 = 複合文書として読めない、2 = メールでない (ほかの複合文書)
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn msg_to_eml(p: *const u8, n: usize) -> i32 { unsafe {
+    let data: &[u8] = if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) };
+    let Ok(f) = cfb::CompoundFile::open(Cursor::new(data)) else { return 1 };
+    if !f.is_stream("/__properties_version1.0") { return 2; }
+    let mut cx = Cx { f, left: MSG_OUT / 2 };
+    set_result(message(&mut cx, "/", 32, 0));
+    0
+}}

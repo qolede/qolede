@@ -1,7 +1,7 @@
 import { isGoneError } from '../../../common/errors';   // 【追加 0.901】
 import { showUnsupported } from '../../shell/unsupported';   // 【追加 0.902】
 import { devLog, ignored } from '../../../common/ignore';   // 【追加 0.562】
-import { CSV_CELLS, GEOJSON_SNIFF_BYTES, HTML_PAGE_CHARS, KMZ_IMAGE_BYTES, MARKDOWN_AUTO_CHARS, MARKDOWN_AUTO_LINES, MARKDOWN_BYTES, TEXT_CHUNK_CHARS, TEXT_FILE_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
+import { CSV_CELLS, GEOJSON_SNIFF_BYTES, HTML_PAGE_CHARS, KMZ_IMAGE_BYTES, MARKDOWN_AUTO_CHARS, MARKDOWN_AUTO_LINES, MARKDOWN_BYTES, MSG_FILE_BYTES, TEXT_CHUNK_CHARS, TEXT_FILE_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { mbText } from '../../../common/size-text';   // 【追加 0.2871】
 import { OfficeCore } from '../../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { escapeHtml, pageEl, safeSanitizeMarkdown, showToast } from '../../base/prelude';
@@ -33,6 +33,7 @@ import { ShpView } from '../geo/shapefile-view';   // 【追加 0.947】.dbf を
 import { GridRead } from '../geo/grid-read';   // 【追加 0.958】グリッドデータ
 import type { GridKind } from '../geo/grid-read';
 import { GridView } from '../geo/grid-view';
+import { msgToEml } from '../../../common/msg';   // 【追加 0.12101】
 import { fileExt } from '../../../common/file-ext';
 import { HTML_EXTS, HtmlPage } from './html-page';   // 【追加 0.3391】HTML をページの形で   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない
@@ -294,13 +295,16 @@ const TextView_ = {
     // 前の KMZ の失敗が次の正しい KMZ を「読めない」扱いにした (コードレビュー_0602 の R5)
     // 【追加 0.947】dBASE の表 (.dbf。Shapefile の属性) は CSV に直して表で見せる (formats/geo/shapefile-view)
     if (ext0 === 'dbf') TextView.cut = false;
+    // 【追加 0.12101】Outlook のメール (.msg) は複合文書なので、全部を読んで .eml に組み直す (common/msg)
+    const isMsg = ext0 === 'msg' || ext0 === 'oft';
+    if (isMsg) TextView.cut = false;
     // 【追加 0.1168】2 進の 3D メッシュは、文字として見ても読めないので頭だけ読む (形は StepView がファイル全体から読む)
     const meshFmt = Object.hasOwn(MESH_EXTS, ext0) ? MESH_EXTS[ext0] : null;
     const meshHead = meshFmt ? new Uint8Array(await f.slice(0, 1024).arrayBuffer()) : null;
     const binMesh = !!meshFmt && !!meshHead && isBinaryMesh(meshFmt, meshHead);
     if (isPreviewStale(token) || seq !== TextView.seq) return;
     if (binMesh) TextView.cut = false;
-    const got = ext0 === 'kmz' ? await TextView.kmzBytes(f) : ext0 === 'dbf' ? await ShpView.dbfAsCsv(fileData, f) : binMesh && meshHead ? { bytes: meshHead, note: '' } : { bytes: new Uint8Array(await (TextView.cut ? f.slice(0, TextView.LIMIT) : f).arrayBuffer()), note: '' };
+    const got = ext0 === 'kmz' ? await TextView.kmzBytes(f) : ext0 === 'dbf' ? await ShpView.dbfAsCsv(fileData, f) : isMsg ? await TextView.msgBytes(f) : binMesh && meshHead ? { bytes: meshHead, note: '' } : { bytes: new Uint8Array(await (TextView.cut ? f.slice(0, TextView.LIMIT) : f).arrayBuffer()), note: '' };
     if (isPreviewStale(token) || seq !== TextView.seq) return;
     const u8 = got.bytes;
     TextView.loadNote = got.note;
@@ -314,7 +318,7 @@ const TextView_ = {
     TextView.guessed = !!opts?.guessed;
     TextView.detected = TextView.detect(u8);
     TextView.enc = 'auto';
-    const ext = ext0 === 'kmz' ? (TextView.loadNote ? 'txt' : 'kml') : ext0 === 'dbf' ? (got.note.startsWith('dBASE') ? 'csv' : 'txt') : ext0;   // 読めなかった KMZ は理由の文字を出す
+    const ext = ext0 === 'kmz' ? (TextView.loadNote ? 'txt' : 'kml') : ext0 === 'dbf' ? (got.note.startsWith('dBASE') ? 'csv' : 'txt') : isMsg ? ('mail' in got ? 'eml' : 'txt') : ext0;   // 読めなかった KMZ は理由の文字を出す
     TextView.isCsv = ['csv', 'tsv', 'tab'].includes(ext);
     TextView.delimiter = ext === 'csv' ? ',' : (ext === 'tsv' || ext === 'tab' ? '\t' : null);
     TextView.isMd = ['md', 'markdown'].includes(ext);   // 【追加 0.183】
@@ -400,6 +404,16 @@ const TextView_ = {
     } catch (e) {
       if (isGoneError(e)) throw e;   // 【修正 0.901】ファイルそのものを読めないときは、外側の案内 (移動・削除・変更されたかもしれません) に任せる (0.877 のレビューの R4)
       return { bytes: new TextEncoder().encode('KMZ を読めませんでした: ' + ((e as Error).message || e)), note: 'KMZ を読めませんでした' };
+    }
+  },
+  // 【追加 0.12101】.msg を .eml にしたバイト列。読めないときは理由の文字 (kmzBytes と同じ)
+  async msgBytes(f: File): Promise<{ bytes: Uint8Array; note: string; mail?: boolean }> {
+    try {
+      if (f.size > MSG_FILE_BYTES) throw new Error('ファイルが大きすぎます (' + mbText(MSG_FILE_BYTES) + ' まで)');
+      return { bytes: msgToEml(new Uint8Array(await f.arrayBuffer())), note: 'Outlook のメール (.msg) を読み替えて表示しています', mail: true };
+    } catch (e) {
+      if (isGoneError(e)) throw e;
+      return { bytes: new TextEncoder().encode('Outlook のメールを読めませんでした: ' + ((e as Error).message || e)), note: 'Outlook のメールを読めませんでした' };
     }
   },
   encoding() { return TextView.enc === 'auto' ? TextView.detected : TextView.enc; },   // 使う文字コード (自動なら見分けたもの)

@@ -447,6 +447,7 @@ export const POINT_HEIGHT_GRID_CELLS = 16_000_000;   // 【追加 0.1075】点�
 export const POINT_RASTER_CELLS = 4_000_000;   // 【追加 0.1077】点群から作る格子 (段彩・ASC) の升の数の上限 (超えるときは升を大きくする)
 export const GEOJSON_SNIFF_BYTES = mb(4);           // 【追加 0.691】.json が GeoJSON かを見るときに読む先頭の大きさ              // 地図に重ねる点の数
 export const OVERLAY_CANVAS_PX = 4096;               // 【追加 0.1116】KML の地図の画像 (GroundOverlay) を回して描き直すときの長い辺の上限 (画素)
+export const MSG_FILE_BYTES = mb(128);             // 【追加 0.12101】Outlook のメール (.msg) を読み替える大きさの上限
 export const KMZ_IMAGE_BYTES = mb(64);              // 【追加 0.1116】KMZ の中の地図の画像 1 枚の上限
 export const JPEG_SNIFF_BYTES = mb(1);              // 【追加 0.1122】JPEG の作り (SOF) を見るために読む先頭 (EXIF・ICC の後ろに SOF が来る)
 export const JPEG_FALLBACK_PIXELS = 10000 * 10000;  // 【追加 0.1122】予備の部品で描く JPEG の画素の上限 (RGBA で 400 MB)
