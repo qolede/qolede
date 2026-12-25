@@ -12,5 +12,10 @@ crate-type = ["cdylib"]
 [dependencies]
 zesven = { version = "=3.2.0", default-features = false, features = ["lzma", "lzma2", "deflate", "bzip2", "ppmd"] }
 # 【追加 0.5081】BCJ2 の塊を 1 度だけ展開するのに使う (どちらも zesven の依存で、版は Cargo.lock のもの。lzma-rust2 は patches の写し)
-lzma-rust2 = { version = "0.15", default-features = false, features = ["std"] }
+# 【変更 0.12102】ZIP の Deflate 以外の方式 (zipm.rs) に XZ も使う
+lzma-rust2 = { version = "0.15", default-features = false, features = ["std", "xz"] }
+# 【追加 0.12102】zipm.rs が直接使う (bzip2・ppmd-rust は zesven の依存と同じ版、ruzstd は kernels と同じ版。新しい crate は ruzstd の使い回しだけ)
+bzip2 = "0.6"
+ppmd-rust = "1.6"
+ruzstd = { version = "=0.9.1", default-features = false, features = ["std"] }
 crc32fast = "1"
