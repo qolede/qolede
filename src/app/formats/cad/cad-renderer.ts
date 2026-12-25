@@ -47,8 +47,8 @@ export function colorFacts(v: unknown): { byLayer: boolean; hex: string } {
  *  (展開して 500 万個) では、開くときの止まりの約 4 割がその登録だった。先に展開した方を返すのは前と同じ */
 export class BlockRuns {
   private runs: { name: string; ents: CadEntity[] }[] = [];
-  add(name: string, ents: CadEntity[]) { if (ents.length) this.runs.push({ name, ents }); }
-  get(e: CadEntity): string | undefined {
+  add(name: string, ents: CadEntity[]) { if (ents.length) this.runs.push({ name, ents }); }   // 展開 1 回分を控える
+  get(e: CadEntity): string | undefined {   // 図形 e のブロックの名前 (ブロックのものでなければ undefined)
     for (const r of this.runs) if (r.ents.includes(e)) return r.name;
     return undefined;
   }
@@ -94,8 +94,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _byLayerCache: any;
   declare _sxfSeq: CadEntity[] | null;   // 【追加 0.974】SXF: 用紙の図形を定義の順に (実装規約 2-1。_byLayerCache と同じ図形)
   declare _seqOf: WeakMap<LayerCache, CadEntity[]> | null;   // 【追加 0.977】定義の順に描くときの、仕分け先ごとの並び (SXF と、WIPEOUT のある DXF・DWG)
-  declare _fromBlock: BlockRuns | null;   // 【変更 0.12243】展開した図形 → ブロックの名前 (図形を押して調べるとき)。0.12242 までは WeakMap
-  declare _insertPts: { x: number; y: number }[];   // 【追加 0.1354】展開したブロックの挿入点 (図面で測るときの吸い付く点。用紙・モデルに直に置いたものだけ)   // 【追加 0.1352】ブロックを展開した図形 → 挿入したブロックの名前 (いちばん外側。図面で「調べる」が出す)
+  declare _fromBlock: BlockRuns | null;   // 【追加 0.1352】【変更 0.12243】展開した図形 → 挿入したブロックの名前 (いちばん外側。図面で「調べる」が出す)。0.12242 までは WeakMap
+  declare _insertPts: { x: number; y: number }[];   // 【追加 0.1354】展開したブロックの挿入点 (図面で測るときの吸い付く点。用紙・モデルに直に置いたものだけ)
   declare _sxfOwners: WeakMap<CadEntity, string[]> | null;   // 【追加 0.974】SXF: 部分図・作図部品の配置のレイヤ (隠すと中身も隠す)
   declare _ownerCount: Map<string, number> | null;   // 【追加 0.977】SXF: 配置のレイヤごとの、展開した中身の数 (レイヤの一覧に出す)
   declare _viewportClips: any[] | null;
@@ -1174,7 +1174,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       this.draw();
     }, 0);
   }
-  draw() {
+  draw() {   // 図面を描く (小さな図面はすぐ、重い図面は区切って)
     if (!this.doc || !this.ctx || this._hold) return;
     // 【追加 0.2121】縮小画像を区切って描くときは、手順 (_frameGen) を作るだけ。描くのは finishThumb
     if (this.isThumbnail && this.thumbSliced) { this._thumbGen = this._frameGen(false); return; }

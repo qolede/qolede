@@ -23,7 +23,7 @@ const MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
 /** 許した要素と属性だけで作り直した MathML の木 (DOM に依らない形)。読めなければ null */
 export interface MNode { tag: string; attrs: [string, string][]; kids: (MNode | string)[]; }
 // 【変更 0.11212】MathML を許した要素・属性だけで作り直す所 (mfenced をかっこの mo と mrow に直すことも) は rust/kernels/src/odf_math.rs の odf_math_clean。
-//   ここは math 要素を elTree にして渡し、返った木を受けるだけ。0.11133 までの TypeScript は tests/unit/ref/odf-math-ts.ts
+//   ここは math 要素を elTree にして渡し、返った木を受けるだけ。0.11211 までの TypeScript は tests/unit/ref/odf-math-ts.ts
 export function cleanMath(root: Element): MNode | null {
   const text = elTree(root).join('');
   return withKernels((k, put) => {
@@ -33,7 +33,7 @@ export function cleanMath(root: Element): MNode | null {
   });
 }
 // 【変更 0.11213】MathML の木を文字 (mathString) と SVG (mathSvg。式のおおよその大きさから文字の大きさを決める) にする所は
-//   rust/kernels/src/odf_math_svg.rs の odf_math_svg。ここは木を字に並べて渡し、返った文字を受けるだけ。0.11134 までの TypeScript は tests/unit/ref/odf-math-svg-ts.ts
+//   rust/kernels/src/odf_math_svg.rs の odf_math_svg。ここは木を字に並べて渡し、返った文字を受けるだけ。0.11212 までの TypeScript は tests/unit/ref/odf-math-svg-ts.ts
 /** 木を Rust に渡す字にする (節: U+0002 名 U+0001 (属性名 U+0001 値 U+0001)… U+0004 子… U+0003、文字の子: U+0005 文字 U+0006) */
 function mnodeText(m: MNode, out: string[] = []): string[] {
   out.push('\u0002' + m.tag + '\u0001');

@@ -1,5 +1,5 @@
 // 【追加 0.11213】MathML の木 (MNode) を文字にする (mathString) と、数式の SVG (foreignObject に MathML、mathSvg) を作る
-// (src/office-core/odf-math.ts の mathString・mathExtent・mathSvg から移した。0.11134 までの TypeScript は tests/unit/ref/odf-math-svg-ts.ts)。
+// (src/office-core/odf-math.ts の mathString・mathExtent・mathSvg から移した。0.11212 までの TypeScript は tests/unit/ref/odf-math-svg-ts.ts)。
 // 入力は木を TypeScript が並べた字 (節: U+0002 名 U+0001 (属性名 U+0001 値 U+0001)… U+0004 子… U+0003、文字の子: U+0005 文字 U+0006)。出力は UTF-16 の文字
 use crate::jsutil::{js_num_push, js_to_fixed_push};
 use crate::ooxml::slice;

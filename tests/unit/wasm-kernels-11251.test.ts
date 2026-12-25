@@ -1,5 +1,5 @@
 // 【追加 0.11251】点群と面の比べの前処理 (TIN の升分け・面の描く形・差の集計・点を升の順に) を rust/kernels/src/pts_cmp.rs にした。
-// 0.12301 の TypeScript (tests/unit/ref/point-compare-11251-ts.ts に凍結) と、乱数の面・点 (NaN・無限大・範囲外の番号・小数の長さを含む) で比べる
+// 0.11242 の TypeScript (tests/unit/ref/point-compare-11251-ts.ts に凍結) と、乱数の面・点 (NaN・無限大・範囲外の番号・小数の長さを含む) で比べる
 import { describe, expect, test } from 'vitest';
 import { TinIndex, cellOrder, diffStats, surfaceMesh } from '../../src/app/formats/points/point-compare';
 import { RefTin, cellOrder as refOrder, diffStats as refStats, surfaceMesh as refMesh } from './ref/point-compare-11251-ts';

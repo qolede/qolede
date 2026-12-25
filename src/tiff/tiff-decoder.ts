@@ -163,11 +163,11 @@ function t1(tags: TiffTags, tag: number, dflt: number | null): any {   // 値は
   return (v?.length) ? v[0] : dflt;
 }
 
-/** ページ(IFD)の一覧を返す。SubIFD(縮小版)は除外する。【変更 0.10974】読むのは部品 (tiff_pages) */
 // 【追加 0.12183】同じ buffer のページの一覧は 1 度だけ読む (中身は書き換えない・一覧も書き換えない)。0.12182 までは包む所と JPEG XL を見る所が
 //   それぞれ読み、そのたびにファイル全体を部品へ写した (189 MB で 1 回約 0.1 秒、画面が止まる)
 const listed = new WeakMap<ArrayBuffer, TiffPage[]>();
-/** held = もう部品に置いてある buffer の中身 (withKernels の中から呼ぶとき) */
+/** ページ(IFD)の一覧を返す。SubIFD(縮小版)は除外する。【変更 0.10974】読むのは部品 (tiff_pages)。
+ *  held = もう部品に置いてある buffer の中身 (withKernels の中から呼ぶとき) */
 function listPages(buffer: ArrayBuffer, held?: { k: KernelsExports; d: Placed }): TiffPage[] {
   const known = listed.get(buffer);
   if (known && buffer.byteLength) return known;

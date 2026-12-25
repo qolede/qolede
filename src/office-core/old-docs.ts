@@ -17,7 +17,7 @@ const utf8 = new TextDecoder('utf-8');
 const TABLE_ROWS = 60;   // 1 つの表にまとめる行の数の上限 (列の境目を全部の行で集めるので、長い表は分けて組む。見た目は変わらない)
 /** 文字。見た目の違う所があれば、続きごとに [文字, 大きさ pt (0 は標準), 1 半角・2 横倍・4 下付き・8 上付き・32 縦倍, 下線の線種 (0 は無し), ゴシック (, 【追加 0.12151】飾り 1 太字・2 斜体・4 取消線・8 囲み・16 縦書き用の字形, 色, 網掛け)] */
 type RawText = string | RawRun[];
-type RawRun = [string, number, number, number, number, number?, number?, number?];
+type RawRun = [string, number, number, number, number, number?, number?, number?];   // 見た目の同じ文字の続き (並びは上の RawText の説明)
 /** 【追加 0.12121】行の書式。f: 行送り [種類, 値 (, 折り返しの種類, 値)] (JtdxFeed)、i: 字下げ [1 行目, 2 行目から, 右] (半角の桁)、c: 1 なら中央揃え */
 interface RawForm { f?: number[]; i?: number[]; c?: number; }
 /** 罫線のある行 (b: 改ページの後、cells: [左, 右, 文字]、v・m: 縦線・横線、u: 行の下の横線、w: 幅。位置は jtd-layout の格子) */
@@ -274,7 +274,7 @@ function jsdSheet(s: RawJsd['sheets'][number], fonts: XlFont[], k: number): XlSh
     const last = hid.at(-1);
     if (last && p <= last[1] + 1) last[1] = Math.max(last[1], q); else hid.push([p, q]);
   }
-  const hiddenAll = (a: number, z: number) => { const h = hid[upperBound(hid, a) - 1]; return !!h && z <= h[1]; };
+  const hiddenAll = (a: number, z: number) => { const h = hid[upperBound(hid, a) - 1]; return !!h && z <= h[1]; };   // a〜z 行目がどれも隠した行か
   for (const [a, z, h] of s.heights) if (!hiddenAll(a, z)) apply(a, z, h, false);
   for (const [a, z] of s.hidden) apply(a, z, null, true);
   sheet.rowRuns = runs;

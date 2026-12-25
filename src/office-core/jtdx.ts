@@ -38,7 +38,7 @@ export interface JtdxRow { cells: JtdxCell[]; x0: number; rules: JtdxRule[]; wid
 /** 本文の並びの 1 つ。type が 'paragraph' なら段落 (runs など)、'table' なら表 (width・rows)。【変更 0.383】2 通りの型に分けた */
 // 【変更 0.393】pageBreaks: 前にある改ページ (000C) の数 (続けて 2 つ以上あるときだけ)。段組の文書では 1 つで 1 段送る
 interface JtdxBlockBase { align?: string; indent?: JtdxIndent | null; feed?: JtdxFeed | null; pageBreakBefore?: boolean; pageBreaks?: number; boxed?: boolean; rule?: JtdxRow | null; }
-export interface JtdxPara extends JtdxBlockBase { type: 'paragraph'; runs: JtdxRun[]; free?: boolean; pst?: number; look?: JtdxStyle; wrap?: boolean; page?: number; brPt?: number; sp?: [number, number]; }   // 【追加 0.12201】sp: 段落の前と後のあき (1/100 mm)、brPt: 改行だけの行の、改行の字の大きさ。【変更 0.393】free: LineMark の行が届かない段落 (Qolédé が折り返す)
+export interface JtdxPara extends JtdxBlockBase { type: 'paragraph'; runs: JtdxRun[]; free?: boolean; pst?: number; look?: JtdxStyle; wrap?: boolean; page?: number; brPt?: number; sp?: [number, number]; }   // 【追加 0.12201】sp: 段落の前と後のあき (1/100 mm)、brPt: 段落の終わりの改行の印の字の大きさ (字のある段落で指定が無ければ 0 = 標準)。【変更 0.393】free: LineMark の行が届かない段落 (Qolédé が折り返す)
 /** 【追加 0.12111】段落スタイル 1 つ (/TextLayoutStyle)。pitch: 字の幅に対する字間の割合 (0.15 = 15%) */
 export interface JtdxStyle { n: number; sizePt?: number; font?: number; pitch?: number; align?: string; feed?: JtdxFeed; }
 export interface JtdxTable extends JtdxBlockBase { type: 'table'; width: number; rows: JtdxRow[]; }   // 表 1 つ
@@ -94,7 +94,7 @@ function blocksOf(g: Graph | null): JtdxBlocks {
 }
 // Jtd.parse にそのまま渡せる一続きの DocumentText。ブロック格納庫として読めないときは元のバイト列を返す
 const normalize = jtdxNormalize;
-/** /DocumentText (と /LineMark) → ブロック列。ブロック格納庫として読めなければ null */
+/** /DocumentText (と /LineMark・/PageMark) → ブロック列。ブロック格納庫として読めなければ null */
 function parseBlocks(dt: Uint8Array, lineMark?: Uint8Array | null, pageMark?: Uint8Array | null): JtdxBlocks | null {
   const g = jtdxJson(1, dt, lineMark, pageMark) as Graph | null;
   return g ? blocksOf(g) : null;

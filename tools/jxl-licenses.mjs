@@ -328,7 +328,7 @@ if (NAME === 'jpx') {
   fs.writeFileSync(path.join(root, 'src', 'html', '23-jpx-note.html'), `    <!-- =================================================================================================
      【追加 0.12071】大きな JPEG 2000 を縮めた解像度で復号する部品。その画像を開いたとき (src/app/formats/image/jpx-reduce.ts) に初めて展開する。
      起動時には読まない。作り方は npm run wasm -- --only jpx、使用許諾の文は node tools/jxl-licenses.mjs jpx (このファイルもそれが書く)。
-     0.14600 までは OpenJPEG を Emscripten で WASM にした @cornerstonejs/codec-openjpeg。
+     0.12061 までは OpenJPEG を Emscripten で WASM にした @cornerstonejs/codec-openjpeg。
 
      ・rusty_jpx ${jp.version} (Apache-2.0。https://github.com/Remade-With-Rust/remade_ffmpeg_rs) を、rust/jpx の接続部と一緒に Rust で
        WebAssembly にしたもの (jpx.wasm、${Number(bytes).toLocaleString()} バイト、SHA-256 ${sha}。使う crate の版は rust/Cargo.lock)。

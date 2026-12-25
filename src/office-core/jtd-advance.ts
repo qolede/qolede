@@ -8,7 +8,7 @@ import { htmlEl } from '../common/html';
 
 const N = 40;   // 測る字の数 (1 字の誤差を小さくする)
 
-export class JtdAdvance {
+export class JtdAdvance {   // 組ごとの字間の不足を測って host の変数に置く
   private readonly keys = new Map<string, { font: string; pt: number; bold: boolean }>();
   private readonly host: HTMLElement;
   private scale: string;
@@ -21,7 +21,7 @@ export class JtdAdvance {
     const again = () => { if (host.isConnected) this.refit(); else for (const e of ['resize', 'beforeprint']) window.removeEventListener(e, again); };
     for (const e of ['resize', 'beforeprint']) window.addEventListener(e, again);
   }
-  private now() { return (this.host.style.zoom || '1') + '/' + window.devicePixelRatio; }
+  private now() { return (this.host.style.zoom || '1') + '/' + window.devicePixelRatio; }   // 今の拡大率と画面の細かさ (測り直すかを見る)
   private refit() {   // 測ったときと倍率が違えば、全部の組を測り直す
     const s = this.now();
     if (s === this.scale) return;
@@ -36,7 +36,7 @@ export class JtdAdvance {
     el.style.setProperty('--jtd-ax', `var(--jtd-a${n}, 0em)`);
     el.style.setProperty('--jtd-ah', `var(--jtd-b${n}, 0em)`);
   }
-  private measure(list: [string, { font: string; pt: number; bold: boolean }][]) {
+  private measure(list: [string, { font: string; pt: number; bold: boolean }][]) {   // 組ごとに見えない所へ字を並べて幅を測り、足りない分を host の変数に置く
     const box = htmlEl('div');
     box.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;white-space:nowrap;letter-spacing:0;pointer-events:none';
     const order = [...this.keys.keys()];
@@ -45,7 +45,7 @@ export class JtdAdvance {
       if (k.font) row.style.fontFamily = k.font;
       row.style.fontSize = k.pt + 'pt';
       if (k.bold) row.style.fontWeight = 'bold';
-      const span = (s: string) => { const e = htmlEl('span', '', s.repeat(N)); e.style.display = 'inline-block'; row.appendChild(e); return e; };
+      const span = (s: string) => { const e = htmlEl('span', '', s.repeat(N)); e.style.display = 'inline-block'; row.appendChild(e); return e; };   // 字 s を N 個並べた箱を行に足す
       const em = htmlEl('span');
       em.style.cssText = `display:inline-block;inline-size:${N}em`;
       row.appendChild(em);
@@ -53,7 +53,7 @@ export class JtdAdvance {
       return { n: order.indexOf(id), em, full: span('保'), kana: span('り'), half: span('0'), thin: span('i') };
     });
     this.host.appendChild(box);
-    const w = (e: HTMLElement) => e.getBoundingClientRect().width;
+    const w = (e: HTMLElement) => e.getBoundingClientRect().width;   // 箱の幅 (px)
     const got = rows.map(r => {
       const em = w(r.em), full = w(r.full), half = w(r.half);
       const fixed = em > 0 && Math.abs(full - w(r.kana)) < 0.5 && Math.abs(half - w(r.thin)) < 0.5 && Math.abs(half / em - 0.5) < 0.12;

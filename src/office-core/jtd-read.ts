@@ -14,12 +14,6 @@ export interface JtdLink { info: Uint8Array | null; frame: Uint8Array | null; bo
  *  ole: OLE のシート (表示に対応していない)。【変更 0.460】root・ole (0.459 までは 1 枚目が根と決めていた) */
 export interface JtdSheet { name: string; dir?: string; bytes: Uint8Array | null; root?: boolean; ole?: boolean; app?: string; }   // 【変更 0.477】app: OLE のシートのアプリケーション名
 // 画像・図形・本文の字句の形は Jtd・JtdX (jtd・jtdx) が決めていて、まだ型を書いていないので any のまま受ける
-// 【変更 0.10731】読む順 (断片の文書・本文の格納庫・書式付きの本文・用紙・柱・書体・文字枠・背景・脚注・枠の番号)、枠の文字の空の見分け、
-// 埋め込み (Contents) の画像の見分け、図 (\x03EmbeddedPress) を EMF → WMF → DIB → JSSnapShot32 (GCI の SVG か、画像と文字) の順に試す所、
-// 図形 (/FigureData) を本文の位置・文字枠に置く所、画像・図と本文の目印の結び付け (0.254 linkAnchors)、対応していない埋め込みの数 (0.6521)・
-// 注意書き・数えは rust/kernels (jtd_read.rs。jtd-kernels.ts の jtdRead) に移した (作者の方針 2026-12-18「WebAssembly で処理できない処理を除き、
-// なるべく Rust/WebAssembly で。直すときに両方を触らずに済むように」)。それぞれの説明も jtd_read.rs に移した。結果は 0.10652 までと同じ。
-// 0.10652 までの TypeScript は tests/unit/ref/jtd-read-ts.ts に凍結してある。ここは流れを渡し、返った値で物を作るだけ
 // 【追加 0.12111】段落スタイル (/TextLayoutStyle) を、番号 (pst) の付いた段落と表の行に当てる。字の大きさ・書体・行送りは、文書が自分で決めていないときだけ使う。
 //   0.11901〜0.12101 は、番号 1・2 の段落の字を 7 pt と決め打ちし、スタイル 1 か 2 の行送りを文書全体で 1 つだけ使っていた
 export function applyStyles(blocks: JtdxBlock[], styles: Map<number, JtdxStyle>) {
@@ -54,6 +48,12 @@ export function anchorJoined(b: Uint8Array, at: number | undefined): boolean | n
   const e = skip(k + 13);
   return w(e) === 0x1c && (w(e + 1) === 0x10 || w(e + 1) === 0x30);
 }
+// 【変更 0.10731】読む順 (断片の文書・本文の格納庫・書式付きの本文・用紙・柱・書体・文字枠・背景・脚注・枠の番号)、枠の文字の空の見分け、
+// 埋め込み (Contents) の画像の見分け、図 (\x03EmbeddedPress) を EMF → WMF → DIB → JSSnapShot32 (GCI の SVG か、画像と文字) の順に試す所、
+// 図形 (/FigureData) を本文の位置・文字枠に置く所、画像・図と本文の目印の結び付け (0.254 linkAnchors)、対応していない埋め込みの数 (0.6521)・
+// 注意書き・数えは rust/kernels (jtd_read.rs。jtd-kernels.ts の jtdRead) に移した (作者の方針 2026-12-18「WebAssembly で処理できない処理を除き、
+// なるべく Rust/WebAssembly で。直すときに両方を触らずに済むように」)。それぞれの説明も jtd_read.rs に移した。結果は 0.10652 までと同じ。
+// 0.10652 までの TypeScript は tests/unit/ref/jtd-read-ts.ts に凍結してある。ここは流れを渡し、返った値で物を作るだけ
 export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes?: Uint8Array | null, embeds?: JtdPart[], link?: JtdLink | null, presses?: JtdPart[],
   viewStyles?: Uint8Array | null, fontBytes?: Uint8Array | null, headerBytes?: Uint8Array | null, lineMarkBytes?: Uint8Array | null, layoutStyle?: Uint8Array | null, pageMark?: Uint8Array | null) {   // 【変更 0.12201】pageMark: /PageMark   // 【変更 0.351】lineMarkBytes: /LineMark   // 【変更 0.260】viewStyles: 用紙 (/DocumentViewStyles) (0.261 fontBytes: /Font、0.267 headerBytes: /Header)
     // 【変更 0.254】link: { info, frame } (0.255 presses: 図形 [{ n, bytes }])   // 【変更 0.252】embeds: [{ n, bytes }] (埋め込みの番号と中身)

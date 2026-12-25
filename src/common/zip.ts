@@ -188,14 +188,14 @@ export class ZipReader {   // ZIP の読み手
     return ZipReader.extract(win.buf as ArrayBuffer, { ...entry, lho: entry.lho - win.start }, 0, maxBytes);
   }
   // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.12102】Deflate 以外の方式の展開の口。st: 0 = できた、1 = 壊れている、2 = cap に届いた (先頭の cap バイト)、3 = メモリーが足りない */
+  static otherDecoder: ((method: number, raw: Uint8Array, size: number, cap: number) => Promise<{ st: number; out: Uint8Array }>) | null = null;
   // 【変更 0.212】want (バイト数) を渡すと、先頭のその分だけ展開して止める (コードレビュー_0209 の M3)。
   // 属性パネルは中身の形式を見分けるのに先頭 4 KB しか使わないのに、0.211 までは全体 (最大 1 GB)
   // をメイン側で展開していた。
   // 【追加 0.439】maxBytes (バイト数) を渡すと、展開した中身がそれを超えたとき、黙って切らずに例外 (tooLarge) にする。
   // 書庫に書かれた大きさは 0 (不明) と偽れるので、呼び出し側の上限を大きさの記録だけで見ると素通りした
   // (Office の部品の上限 256 MB を、大きさ 0 の部品が通り、512 MB まで展開した)。
-  /** 【追加 0.12102】Deflate 以外の方式の展開の口。st: 0 = できた、1 = 壊れている、2 = cap に届いた (先頭の cap バイト)、3 = メモリーが足りない */
-  static otherDecoder: ((method: number, raw: Uint8Array, size: number, cap: number) => Promise<{ st: number; out: Uint8Array }>) | null = null;
   static async extract(buffer: ArrayBuffer, entry: ZipEntry, want = 0, maxBytes = 0): Promise<Uint8Array> {
     if (entry.encrypted && !entry.password) throw new UserError('暗号化された ZIP 書庫は開けません。');
     const dv = new DataView(buffer);
