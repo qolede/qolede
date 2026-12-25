@@ -54,7 +54,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
----- moxcms 0.8.2 (BSD-3-Clause OR Apache-2.0。作者: Radzivon Bartoshyk。BSD-3-Clause を選ぶ) / pxfm 0.2.3 (BSD-3-Clause OR Apache-2.0。作者: Radzivon Bartoshyk。BSD-3-Clause を選ぶ) ----
+---- moxcms 0.8.2 (BSD-3-Clause OR Apache-2.0。作者: Radzivon Bartoshyk。BSD-3-Clause を選ぶ) / pxfm 0.2.4 (BSD-3-Clause OR Apache-2.0。作者: Radzivon Bartoshyk。BSD-3-Clause を選ぶ) ----
 
 Copyright (c) Radzivon Bartoshyk. All rights reserved.
 
