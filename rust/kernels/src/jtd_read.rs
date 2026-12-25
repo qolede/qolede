@@ -17,7 +17,7 @@ use crate::jtd_blocks::{layout_boxes, paragraphs, put_blocks, text_of, toks_of, 
 use crate::jtd_fig::{frame_figures, lim_of, lims, Fr};
 use crate::jtd_pic::{embedded_dib, embedded_image, gci_json, links, snap_bytes, snapshot32, Link};
 use crate::jtdx::{background, box_anchors, fonts, footnotes, frames_of, page_setup, parse_blocks, text_boxes, Frame, J};
-use crate::metafile::{emf, emf_records_jtd, press, vector_bytes, wmf};
+use crate::metafile::{cut_snapshot, emf, emf_records_jtd, press, vector_bytes, wmf};
 use crate::{bytes, reserve_heap, set_result};
 
 struct Sess {   // 開いている一太郎の文書 1 つ (上限・字句・本文・枠・画像と図の番号)
@@ -31,6 +31,7 @@ struct Sess {   // 開いている一太郎の文書 1 つ (上限・字句・�
     vectors: Vec<Option<f64>>,           // 図の埋め込みの番号 (図形 (/FigureData) は None)
     snaps: Vec<f64>,                     // 図の中の文字を出した埋め込みの番号
     unread: Vec<f64>,                    // Contents を読めなかった埋め込みの番号
+    cuts: Vec<f64>,                      // 【追加 0.12191】枠の高さで切った古い控えの番号
     bad: u32,                            // 対応していない形か壊れた図の数
 }
 static mut SESS: Option<Sess> = None;
@@ -150,7 +151,7 @@ pub unsafe extern "C" fn jtd_read_begin(cfg: *const u8, cl: usize, data: *const 
     SESS = Some(Sess {
         pix, recs, side, toks, text, blocks, warnings, boxes: nboxes,
         frames: frame.map(frames_of), links: lk, box_anchors: box_text.map_or_default(box_anchors),
-        images: Vec::new(), vectors: Vec::new(), snaps: Vec::new(), unread: Vec::new(), bad: 0,
+        images: Vec::new(), vectors: Vec::new(), snaps: Vec::new(), unread: Vec::new(), cuts: Vec::new(), bad: 0,
     });
     set_result(out);
     0
@@ -188,7 +189,9 @@ pub unsafe extern "C" fn jtd_read_press(n: f64, data: *const u8, len: usize) -> 
     let b = bytes(data, len);
     let mut out: Vec<u8> = Vec::new();
     // 読めない・範囲の外を読む図は次の読み方へ (前の TypeScript の try と同じ)
-    let v = match press(b) { Ok(Some(v)) => Some(v), _ => wmf(b).ok().flatten() };
+    let mut v = match press(b) { Ok(Some(v)) => Some(v), _ => wmf(b).ok().flatten() };
+    // 【追加 0.12191】枠が絵より低い古い控えは、枠の高さで切って置く。結び付けは jtd_read_end
+    if let Some(v) = v.as_mut() && let Some(cut) = s.links.iter().flatten().find(|l| l.index as f64 == n).and_then(|l| l.cut) && cut_snapshot(b, v, cut) { s.cuts.push(n); }
     if let Some(v) = v {
         le(&mut out, 1); out.extend_from_slice(&vector_bytes(v)); s.vectors.push(Some(n));
     } else if let Some((w, h, bmp)) = embedded_dib(b, s.pix) {
@@ -300,7 +303,8 @@ fn w_place(j: &mut J, place: &[(u32, usize, &Link, u32)]) {   // 図の置き場
 /// /EmbeddingInfo と /Frame が読めなければ 0、読めれば [[0 画像・1 図, 何番目, index, frameRef, x, y, width, height, anchorByte], …] の JSON
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn jtd_link_match(info: *const u8, il: usize, frame: *const u8, fl: usize, max_frames: f64, nums: *const u8, nl: usize) -> u32 { unsafe {
-    let Some(ls) = links(bytes(info, il), bytes(frame, fl), max_frames) else { return 0; };
+    let Some(mut ls) = links(bytes(info, il), bytes(frame, fl), max_frames) else { return 0; };
+    ls.retain(|l| l.cut.is_none());   // 【追加 0.12191】
     let nb = bytes(nums, nl);
     let mut at = 0usize;
     let mut num = || -> f64 { let v = if at + 8 <= nb.len() { f64::from_le_bytes(nb[at..at + 8].try_into().unwrap()) } else { 0.0 }; at += 8; v };
@@ -328,6 +332,7 @@ pub unsafe extern "C" fn jtd_read_end() -> u32 { unsafe {
     // 本文の参照位置と結び付ける
     let anchors: Vec<(u32, u32)> = s.toks.iter().filter(|t| t[0] == 5).map(|t| (t[1], t[2])).collect();
     let objs: Vec<(u32, Option<f64>)> = s.images.iter().map(|&n| (0u32, Some(n))).chain(s.vectors.iter().map(|&n| (1u32, n))).collect();
+    if let Some(ls) = s.links.as_mut() { ls.retain(|l| l.cut.is_none() || s.cuts.contains(&(l.index as f64))); }   // 【追加 0.12191】枠が絵より低いものは、切った図だけを結ぶ
     let place = match s.links.as_ref() { Some(ls) if !objs.is_empty() => link_match(ls, &objs, &anchors), _ => Vec::new() };
     let toks = toks_of(&s.toks, &s.text);
     let text = text_of(&s.blocks, &toks);

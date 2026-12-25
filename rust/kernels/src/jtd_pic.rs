@@ -475,7 +475,9 @@ fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {   // GCI の描画命令の列�
 }
 
 // ---- /EmbeddingInfo と /Frame の組 (jtd.ts の linkAnchors のバイトを読む所) ----
-pub(crate) struct Link { pub(crate) index: u32, pub(crate) frame_ref: u32, pub(crate) x: i64, pub(crate) y: i64, pub(crate) width: u32, pub(crate) height: u32, pub(crate) vector: Option<bool> }
+/// 【追加 0.12191】cut: 枠の幅は絵と同じで、高さが絵より小さい枠の、絵の高さに対する割合。寸法の合う枠は None。
+/// 一太郎は絵の上端を枠にそろえ、縮めずに置く (PDF と見比べて確認)。使うのは貼った図の古い控えだけ (jtd_read.rs)
+pub(crate) struct Link { pub(crate) index: u32, pub(crate) frame_ref: u32, pub(crate) x: i64, pub(crate) y: i64, pub(crate) width: u32, pub(crate) height: u32, pub(crate) vector: Option<bool>, pub(crate) cut: Option<f64> }
 pub(crate) fn links(info: &[u8], frame: &[u8], max_frames: f64) -> Option<Vec<Link>> {   // 枠の情報 (info) と枠の記録 (frame、1 件 60 バイト) から、枠どうしのつながり Link の一覧を作る (数が合わなければ None)
     if info.len() < 16 || frame.len() < 16 { return None; }
     let count = le32(info, 0) as u64;
@@ -510,9 +512,11 @@ pub(crate) fn links(info: &[u8], frame: &[u8], max_frames: f64) -> Option<Vec<Li
         if cands.len() == 1 {
             let r = cands[0].0;
             let (width, height) = (be32(frame, r + 34), be32(frame, r + 38));
-            if width > 0 && height > 0 && near(width as f64, le32(info, tail + 4) as f64) && near(height as f64, le32(info, tail + 8) as f64) {
+            let (full, same) = (le32(info, tail + 8) as f64, near(width as f64, le32(info, tail + 4) as f64));   // 絵の高さ、幅が合うか
+            let fits = near(height as f64, full);
+            if width > 0 && height > 0 && same && (fits || (height as f64) < full) {
                 out.push(Link { index, frame_ref: rf, x: be32(frame, r + 26) as i32 as i64, y: be32(frame, r + 30) as i32 as i64, width, height,
-                    vector: if pic { Some(false) } else if n == 0 || hanako { Some(true) } else { None } });
+                    vector: if pic { Some(false) } else if n == 0 || hanako { Some(true) } else { None }, cut: if fits { None } else { Some(height as f64 / full) } });
             }
         }
         p = end;

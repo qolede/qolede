@@ -161,7 +161,7 @@ fn color(a: &[u8]) -> String {
     let n = u16_at(a, 0);
     if n % 8 == 7 || n == 0 { return "#000000".to_string(); }
     let (r, g, b) = (a.get(2).copied().unwrap_or(0), a.get(3).copied().unwrap_or(0), a.get(4).copied().unwrap_or(0));
-    if r as usize == n && g == 0 && b == 0 { return ["#000000", "#0000ff", "#ff0000", "#ff00ff", "#00ff00", "#00ffff", "#ffff00"][n % 8].to_string(); }   // 値が番号のまま
+    if a.len() < 5 || r as usize == n && g == 0 && b == 0 { return ["#000000", "#0000ff", "#ff0000", "#ff00ff", "#00ff00", "#00ffff", "#ffff00"][n % 8].to_string(); }   // 値が番号のまま。【変更 0.12191】番号だけで値の無いものも (0.12171 は黒にしていた)
     format!("#{r:02x}{g:02x}{b:02x}")
 }
 /// 線種を stroke-dasharray に。番号は花子の図面 (.jhd) と同じ 0 実線・1 破線・2 点線・3 一点鎖線・4 二点鎖線 (推測)
@@ -196,6 +196,16 @@ pub(crate) fn snapshot(b: &[u8]) -> Option<Figure> {
     if let Some(c) = b.get(0x204..).filter(|c| c.starts_with(b"DOC\0")) && let Some(s) = sections(c, u16_at(c, 0x12)).iter().find(|s| is(&s.data, 0)) { return Some(draw(&s.data, SVG_CHARS)); }
     let from = (160..b.len().min(SNAP_HEAD)).step_by(2).find(|&i| is(b, i))?;
     Some(draw(&b[from..], SVG_CHARS))
+}
+
+/// 【追加 0.12191】draw の SVG を、上から rate (0〜1) の高さで切る。頭の height と viewBox の高さだけを書き換える。形が違えば None
+pub(crate) fn cut(svg: &str, rate: f64) -> Option<String> {
+    let (a, rest) = svg.split_once(" height=\"")?;
+    let (_, rest) = rest.split_once("\" viewBox=\"0 0 ")?;
+    let (area, rest) = rest.split_once('"')?;
+    let (w, h) = area.split_once(' ')?;
+    let h = (h.parse::<f64>().ok()? * rate).round().max(1.0) as usize;
+    Some(format!("{a} height=\"{}\" viewBox=\"0 0 {w} {h}\"{rest}", mm(h)))
 }
 
 /// 控えの命令の並びを SVG にする
