@@ -683,8 +683,8 @@
       .jtd-page .jtd-img { display: inline-block; max-width: 100%; border: 0.75px solid #ccc; box-sizing: border-box; }
       /* 【追加 0.260】一太郎文書の書式付きの表示 (行送りは用紙の行数から。表は列の位置どおり、画像・図形は Frame の座標の位置に重ねる) */
       .jtd-page.jtd-fmt, .jtd-page.jtd-fmt .ofd-p { letter-spacing: calc(var(--jtd-ls, 0em) + var(--jtd-ax, 0em)); }   /* 【変更 0.12111】--jtd-ax・--jtd-ah: 字の幅の丸めを戻す分 (全角・半角。jtd-advance.ts) */
-      .jtd-page.jtd-fmt rt { margin-block-start: -1em; }   /* 【追加 0.14712】一太郎は、ふりがなのある行も高くしない (行間と前の行の下にふりがなを置く) */
-      .jtd-page.jtd-fmt .ofd-p { min-height: 0; }   /* 【追加 0.14712】行送り 1/4 などの行は、字の半分より低い */
+      .jtd-page.jtd-fmt rt { margin-block-start: -1em; }   /* 【追加 0.12201】一太郎は、ふりがなのある行も高くしない (行間と前の行の下にふりがなを置く) */
+      .jtd-page.jtd-fmt .ofd-p { min-height: 0; }   /* 【追加 0.12201】行送り 1/4 などの行は、字の半分より低い */
       .jtd-page.jtd-fmt .ofd-p :where(span, ruby) { letter-spacing: calc(var(--jtd-ls, 0em) + var(--jtd-ax, 0em)); }   /* 【追加 0.282】字間は、その文字の大きさに比例させる (大きさを変えた文字も一太郎と同じ割合で詰める) */
       .jtd-page.jtd-fmt .jtd-h { letter-spacing: calc(var(--jtd-ls, 0em) / 2 + var(--jtd-ah, 0em)); }
       .jtd-page.jtd-fmt { text-spacing-trim: space-all; }   /* 【追加 0.1203】Chrome の約物の詰めは書体しだいなので切り、詰めは .jtd-yk で自前で */
@@ -692,12 +692,12 @@
       .jtd-page.jtd-fmt .ofd-p { line-height: var(--jtd-lh, 1.8); overflow-wrap: anywhere; tab-size: var(--jtd-tab, 4); white-space: break-spaces; }   /* 【変更 0.262】タブの間隔 (0.282 行末からはみ出した空白は次の行へ送る。一太郎と同じ) */
       .jtd-page.jtd-fmt .jtd-sp { display: inline-block; white-space: pre; overflow: clip; letter-spacing: 0; line-height: 0; inline-size: calc(0.5em + var(--jtd-ls, 0em) / 2); }   /* 【追加 0.282】半角の空白の並び (幅は一太郎の半角の字送り) */
       .jtd-page.jtd-fmt .ofd-p span { line-height: min(var(--jtd-plh, var(--jtd-lh, 1.8em)), 1em); }   /* 【追加 0.393】書体を変えた文字の行の高さを文字の大きさまでにする。段落と違う書体の文字は、高さは同じでも基準線の位置が違うので、行の高さ (1 行の送り) のままだと行が少し (16 px の字で 0.7 px) 高くなり、40 行で用紙からあふれた (他県調査の復命書が 2 枚 → 3 枚)。一太郎の行は書体を混ぜても 1 行の送りのまま */
-      .jtd-page.jtd-fmt .ofd-p.jtd-ln span { line-height: 0.5em; }   /* 【追加 0.14712】行の高さを段落だけで決める (小さい字や書体の違う字の箱が、行の箱から少しはみ出して行を 0.1 mm ほど高くしていた) */
-      .jtd-page.jtd-fmt .ofd-body:not(.jtd-vbody) .ofd-p { position: relative; inset-block-start: calc((1.15em - var(--jtd-plh, var(--jtd-lh, 1em))) / 2); }   /* 【追加 0.10863】一太郎は字を行の頭に置き、行間は字の下にあける (CSS は行間を字の上下に半分ずつ)。一太郎の PDF 110 件のうち、行の位置がそろう文書の多くで字の頭が行の頭から ±0.1 mm だった。段落を行間の半分だけ上へずらす (1.15em は書体の字の枠の高さ)。【変更 0.14712】罫線の枠の中の 1 列の行も寄せる (罫線は、寄せる前の行の位置に引く。drawRules)。1,200 件の見本で、1 mm 以内に組まれた字が 17.6% → 26.1%、上下のずれ (中央) が 0.79 → 0.19 mm */
+      .jtd-page.jtd-fmt .ofd-p.jtd-ln span { line-height: 0.5em; }   /* 【追加 0.12201】行の高さを段落だけで決める (小さい字や書体の違う字の箱が、行の箱から少しはみ出して行を 0.1 mm ほど高くしていた) */
+      .jtd-page.jtd-fmt .ofd-body:not(.jtd-vbody) .ofd-p { position: relative; inset-block-start: calc((1.15em - var(--jtd-plh, var(--jtd-lh, 1em))) / 2); }   /* 【追加 0.10863】一太郎は字を行の頭に置き、行間は字の下にあける (CSS は行間を字の上下に半分ずつ)。一太郎の PDF 110 件のうち、行の位置がそろう文書の多くで字の頭が行の頭から ±0.1 mm だった。段落を行間の半分だけ上へずらす (1.15em は書体の字の枠の高さ)。【変更 0.12201】罫線の枠の中の 1 列の行も寄せる (罫線は、寄せる前の行の位置に引く。drawRules)。1,200 件の見本で、1 mm 以内に組まれた字が 17.6% → 26.1%、上下のずれ (中央) が 0.79 → 0.19 mm */
       .jtd-page.jtd-fmt .ofd-p.jtd-lm { white-space: pre; }   /* 【追加 0.351】LineMark の行で改行する段落は、自分では折り返さない (一太郎が折り返した所の <br> だけで改行する) (0.414 で 0.401 がずらした注釈を戻した) */
       /* 【追加 0.401】横の倍率のある字。箱の幅 = 字の幅 × 倍率 + 字間、字の形は左端を基準に横に縮める (--jtd-sx: 倍率、--jtd-cw: 字の幅 (半角は 0.5 字)) */
       .jtd-page .ofd-p .jtd-sx { display: inline-block; inline-size: calc(var(--jtd-cw, 1) * var(--jtd-sx, 1) * 1em + var(--jtd-ls, 0em) * var(--jtd-cw, 1)); letter-spacing: 0; transform: scale(var(--jtd-sx, 1), var(--jtd-sy, 1)); transform-origin: 0 calc(100% - 0.12em); text-indent: 0; white-space: pre; }   /* 【変更 0.481】縦の倍率 (--jtd-sy)。基準線 (下から約 0.12 字) から伸ばす */
-      .jtd-page .ofd-p .jtd-sy-gap { padding-block-start: calc((var(--jtd-sy, 1) - 1) * 1em + max(0mm, (var(--jtd-plh, var(--jtd-lh, 1em)) - 1em) / 2)); }   /* 【追加 0.14712】行の高さを、字の大きさ × 縦の倍率 + 行間 にする (.jtd-sy-up だけでは行間の半分が足りなかった) */
+      .jtd-page .ofd-p .jtd-sy-gap { padding-block-start: calc((var(--jtd-sy, 1) - 1) * 1em + max(0mm, (var(--jtd-plh, var(--jtd-lh, 1em)) - 1em) / 2)); }   /* 【追加 0.12201】行の高さを、字の大きさ × 縦の倍率 + 行間 にする (.jtd-sy-up だけでは行間の半分が足りなかった) */
       .jtd-page .ofd-p .jtd-sy-up { padding-block-start: calc((var(--jtd-sy, 1) - 1) * 1em); }   /* 【追加 0.481】縦に伸ばした分だけ行を高くする (行送りの指定が無い行) */
       /* 【追加 0.6902】縦書きの倍率のある字。一太郎の縦書きでは横の倍率が行の向き (縦) に、縦の倍率が行と直角 (横) に効く (席次表の名前の
          横倍角は、一太郎の PDF で縦 6.6 mm × 横 3.2 mm)。箱の大きさは上の inline-size・padding-block-start (行の向きで測る) がそのまま使え、
