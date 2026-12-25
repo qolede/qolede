@@ -466,6 +466,7 @@ export const SCAN_OPEN_PARALLEL = 8;                  // 【追加 0.2161】成�
 export const XML_READ_AHEAD = 4;                      // 【追加 0.5021】成果品の読み込み: 管理ファイルを解析している間に先に読んでおく XML の数 (小さな XML 2,000 個で 2.1 → 秒)
 export const XML_READ_AHEAD_BYTES = mb(1);           // 【追加 0.5021】先に読むのはこの大きさまでの XML (大きなものは順番が来てから読む)
 export const FULLTEXT_READ_AHEAD = 8;                 // 【追加 0.5041】本文で探す: 調べている間に先に読んでおく文字のファイルの数 (2 万件の成果品の 5,000 件で 6.7 → 秒)
+export const FULLTEXT_PARSE_AHEAD = 4;                 // 【追加 0.14754】同じく、本文の取り出しを先に始めておく Office の文書の数 (FULLTEXT_READ_AHEAD_BYTES まで)
 export const FULLTEXT_READ_AHEAD_BYTES = mb(1);      // 【追加 0.5041】同じく、先に読むのはこの大きさまでの文字のファイル
 export const CAD_THUMB_AHEAD_BYTES = mb(24);         // 【追加 0.2081】同じく、同時に読み取る図面のファイルの大きさの合計の上限 (先に読むのは、これに収まる分だけ。大きな図面は 1 枚ずつ)
 export const THUMB_RELEASE_MARGIN_PX = 1200;          // 【追加 0.904】一覧の縮小画像: 表示範囲からこれより離れたタイルの画像を放す (画素)
