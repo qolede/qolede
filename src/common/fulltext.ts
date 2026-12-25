@@ -62,23 +62,25 @@ export function normWithMap(text: string): { s: string; map: number[]; end: numb
   const { s } = normRangeMapped(src, 0, src.length, map, end);
   return { s, map, end };
 }
-/** 【追加 0.2101】normWithMap の s だけ (位置の表を作らない) */
+/** 【追加 0.14754】比べる形にしても変わらない字 (後ろに濁点が続かなければ)。続きはまとめて写せる */
+const isSameChar = (c: number) => c < 0x80 ? !(c === 32 || (c >= 9 && c <= 13) || (c >= 65 && c <= 90)) : isPlainCjk(c) || c === 0x3001 || c === 0x3002;
+/** 【追加 0.2101】normWithMap の s だけ (位置の表を作らない)。
+ *  【変更 0.14754】変わらない字は 1 字ずつ足さず、続きをまとめて写す (漢字かな交じりの本文で 2〜3 倍速い。結果は同じ) */
 export function normText(text: string): string {
-  let s = '';
+  let s = '', from = 0;
   const src = String(text || '');
   for (let i = 0; i < src.length; i++) {
     const c = src.charCodeAt(i);
+    if (isSameChar(c) && !isSoundMark(src.charCodeAt(i + 1))) continue;
+    if (from < i) s += src.slice(from, i);
     const len = unitLen(src, i);
     if (len === 1 && c < 0x80) {
-      if (c === 32 || (c >= 9 && c <= 13)) continue;
-      s += c >= 65 && c <= 90 ? String.fromCharCode(c + 32) : src[i];
-      continue;
-    }
-    if (len === 1 && isPlainCjk(c)) { s += src[i]; continue; }   // 【追加 0.4881】
-    s += normChar(len === 1 ? src[i] : src.slice(i, i + len));
-    i += len - 1;
+      if (!(c === 32 || (c >= 9 && c <= 13))) s += c >= 65 && c <= 90 ? String.fromCharCode(c + 32) : src[i];
+    } else if (len === 1 && isPlainCjk(c)) s += src[i];
+    else { s += normChar(len === 1 ? src[i] : src.slice(i, i + len)); i += len - 1; }
+    from = i + 1;
   }
-  return s;
+  return from === 0 ? src : s + src.slice(from);
 }
 export function normQuery(q: string): string { return String(q || '').normalize('NFKC').toLowerCase().replace(/\s+/g, ''); }   // 探す文字をそろえる (NFKC・小文字・空白なし)
 
