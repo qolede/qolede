@@ -173,6 +173,14 @@ fn multipart(kind: &str, level: &str, parts: Vec<Part>) -> Part {
     Part { head, body }
 }
 
+/// 見出しから始まる MIME の部分を、見出しと中身に分ける (Content-Type の見出しと空の行が無ければ None)
+fn mime_entity(d: &[u8]) -> Option<Part> {
+    let at = d.windows(4).take(1 << 16).position(|w| w == b"\r\n\r\n")?;
+    let head = &d[..at + 2];
+    if !head.get(..13)?.eq_ignore_ascii_case(b"content-type:") && !head.windows(15).any(|w| w.eq_ignore_ascii_case(b"\r\ncontent-type:")) { return None; }
+    Some(Part { head: head.to_vec(), body: d[at + 4..].to_vec() })
+}
+
 /// 圧縮 RTF (PR_RTF_COMPRESSED) を RTF にする。頭 16 バイト = 後ろの長さ・戻した長さ・種類・CRC
 /// 【修正 0.12181】crate は、頭が 16 バイトより短いものと、無圧縮で長さが合わないものに panic する (部品ごと止まり、件名や添付も出せない)。
 ///   無圧縮はここで切り出し、圧縮したものだけを crate に渡す。後ろに余分なバイトがあるものは、頭に書かれた長さで切ってから渡す
@@ -254,6 +262,9 @@ fn message(cx: &mut Cx, dir: &str, prop_head: usize, depth: u32) -> Vec<u8> {
         let data = cx.bytes(&format!("{a}__substg1.0_37010102"));
         let name = if data.is_some() { name } else { format!("{name} (中身を取り出せません)") };
         let mime = text(cx, &a, 0x370E, cp).filter(|m| token_ok(m)).unwrap_or_else(|| "application/octet-stream".into());
+        // 【追加 0.16702】署名つきのメール (IPM.Note.SMIME.MultipartSigned) は、本文と添付を丸ごと 1 つの添付 (smime.p7m、中身は
+        //   multipart/signed の MIME) にしまう。ほどいて、中の本文と添付がふつうのメールと同じに出るようにする
+        if mime.starts_with("multipart/") && let Some(part) = data.as_deref().and_then(mime_entity) { parts.push(part); continue; }
         let cid = text(cx, &a, 0x3712, cp).map(|c| c.chars().filter(|c| !c.is_control() && *c != '<' && *c != '>').collect::<String>());
         // 本文の HTML が cid: で引く画像は inline (一覧に出るのは引かれなかったものだけ)
         let disp = if cid.is_some() && mime.starts_with("image/") { "inline" } else { "attachment" };
