@@ -804,6 +804,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const elev = pr ? pr[13] : this.getNum(codes, 38, this.getNum(codes, 30, 0)) || 0;
     // 【変更 0.11531】向きの正規化・裏返し・任意軸のアルゴリズムで写すのは rust/kernels の cad_geom.rs (cad_ocs の 3、DWG と共通)。
     //   0.11521 までの写しは tests/unit/ref/flip-codes-ts.ts
+    // 【追加 0.14752】ほとんどの図形は上向き (0, 0, 1) で、写しても変わらない。部品を呼ばずに返す (呼ぶと図形ごとに値を並べて渡していた)
+    if (nx0 === 0 && ny0 === 0 && nz0 > 0) return e;
     return DwgHelpers.ocsRun(e, 3, [nx0, ny0, nz0, elev, 0, 0]);
   }
   // 【追加 0.971】任意軸のアルゴリズム。N が Z 軸に近い (|Nx| と |Ny| が 1/64 未満) ときは Ax = Wy × N、それ以外は Ax = Wz × N。Ay = N × Ax。
