@@ -179,7 +179,8 @@ impl Rows {
         if self.skip > 0.0 { self.skip -= 1.0; return; }
         if s.is_empty() || s == b"\r" { return; }
         let idx = self.line_no; self.line_no += 1.0;
-        if self.k > 1.0 && idx % self.k != 0.0 { return; }
+        // k (間引き) は 1 以上の整数なので整数の割り算で足りる (f64 の % は wasm では遅い)
+        if self.k > 1.0 && (idx as u64) % (self.k as u64) != 0 { return; }
         let nf = text_fields(s, 0, s.len(), self.delim, &mut self.fs, &mut self.fe);
         if nf == 0 { self.slow(s); return; }
         let (fs, fe) = (&self.fs, &self.fe);
