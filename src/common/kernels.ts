@@ -611,6 +611,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   jxr_rgba(data: number, len: number, info: number): number;
   // 【追加 0.9969】MIME (mime.rs)。mime_parse は OUT_F64・OUT_TEXT・RESULT、mime_str は op ごとに OUT_TEXT か RESULT
   mime_parse(data: number, len: number): number;
+  msg_to_eml(p: number, n: number): number;   // 【追加 0.15151】Outlook の .msg を .eml に (msg.rs。0 = できた: takeResult、1 = .msg でない、2 = 中身が無い)
   mime_str(op: number, data: number, len: number, s: number, sn: number, a: number, b: number, c: number): number;
   // 【追加 0.9970】音声の情報 (audio_tags.rs)。audio_feed で読んだ切れ端を積み、audio_run が 0 読めた・1 次を読む・2 分からない
   audio_feed(data: number, len: number): void;

@@ -214,6 +214,7 @@ mod lotus;   // 【追加 0.11921】Lotus 1-2-3 のワークシート
 mod jhd;   // 【追加 0.11981】花子の図面 (.jhd)
 mod jac;   // 【追加 0.11992】古い三四郎のワークシート (.jac)
 mod jsd;   // 【追加 0.11991】三四郎のブック (.jsd・.jst)
+mod msg;   // 【追加 0.15151】Outlook のメール (.msg) を .eml に組み直す
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate.rs の展開が置き、consumed() で読む)

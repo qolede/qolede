@@ -43,7 +43,7 @@ describe('簡易整合確認 (0.2951)', () => {
 
 describe('表示できない形式の案内 (0.2951)', () => {
   it('Outlook・OneNote・XPS などは形式の名前と開けるソフトを出す', () => {
-    expect(foreignFormatMessage('打合せ.MSG')).toMatch(/Outlook/);
+    expect(foreignFormatMessage('打合せ.MSG')).toBeNull();   // 【変更 0.15151】.msg は表示できる
     expect(foreignFormatMessage('a.one')).toMatch(/OneNote/);
     expect(foreignFormatMessage('a.oxps')).toMatch(/XPS/);
     expect(foreignFormatMessage('工程表.mpp')).toBeNull();   // Project・Visio・Access の表示するものは別に扱う
