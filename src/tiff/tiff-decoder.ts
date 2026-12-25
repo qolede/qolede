@@ -164,13 +164,19 @@ function t1(tags: TiffTags, tag: number, dflt: number | null): any {   // 値は
 }
 
 /** ページ(IFD)の一覧を返す。SubIFD(縮小版)は除外する。【変更 0.10974】読むのは部品 (tiff_pages) */
-function listPages(buffer: ArrayBuffer) {
+// 【追加 0.15353】同じ buffer のページの一覧は 1 度だけ読む (中身は書き換えない・一覧も書き換えない)。0.15352 までは包む所と JPEG XL を見る所が
+//   それぞれ読み、そのたびにファイル全体を部品へ写した (189 MB で 1 回約 0.1 秒、画面が止まる)
+const listed = new WeakMap<ArrayBuffer, TiffPage[]>();
+/** held = もう部品に置いてある buffer の中身 (withKernels の中から呼ぶとき) */
+function listPages(buffer: ArrayBuffer, held?: { k: KernelsExports; d: Placed }): TiffPage[] {
+  const known = listed.get(buffer);
+  if (known && buffer.byteLength) return known;
   const u8 = new Uint8Array(buffer);
-  const r = withKernels((k, put) => {
-    const d = put(u8);
+  const read = (k: KernelsExports, d: Placed) => {   // 部品にページの一覧を読ませて、結果を写して返す
     const st = k.tiff_pages(d.ptr, d.len, TIFF_TAG_VALUE_BUDGET, TIFF_TAG_VALUES, TIFF_IFD_PAGES);
     return st ? st : { o: takeF64(k), pool: takeResult(k) };
-  });
+  };
+  const r = held ? read(held.k, held.d) : withKernels((k, put) => read(k, put(u8)));
   if (r === 1) throw new FormatError('TIFFとして短すぎます。');
   if (r === 2) throw new FormatError('TIFFのバイト順マーク(II/MM)がありません。');
   if (typeof r === 'number') throw new FormatError('TIFFのマジックナンバーが不正です。');
@@ -192,6 +198,7 @@ function listPages(buffer: ArrayBuffer) {
   };
   const pages: TiffPage[] = [];
   for (let n = o[i++]; n > 0; n--) pages.push(page());
+  listed.set(buffer, pages);
   return pages;
 }
 
