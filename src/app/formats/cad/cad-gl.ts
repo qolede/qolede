@@ -338,8 +338,10 @@ export const CadGl = { enabled: true, lastMs: 0, /** 区切りの上限 (描く�
 
 /**
  * 仕分け先を GPU で描く (_renderGen の代わり)。描けたら真。描けない図面・状態なら偽 (呼んだ側が命令の束か JS で描く)
+ * 【変更 0.12182】GPU の絵の上に canvas で描く文字などは、持ち時間を使い切ったら区切る (yield。命令の束・JS の描き方と同じ)。0.12181 までは
+ *   ここだけ区切らず、文字の多い図面を動かすたびに画面が止まった (6.2 万文字で約 0.6 秒)
  */
-export function glDraw(r: any, cache: Cache, compositionScale: number): boolean {
+export function* glDraw(r: any, cache: Cache, compositionScale: number): Generator<void, boolean> {
   CadGl.used = '';
   if (!CadGl.enabled || r.isThumbnail || r._printing || !canDraw(r, cache) || (r.rasterImgs && r.rasterImgs.size)) return false;   // 【追加 0.11191】ラスタ画像のある図面は canvas の束で描く (画像を図形の下・順に重ねるため)   // 【変更 0.10791】印刷は SVG に書くので GPU を使わない
   const ctx: CanvasRenderingContext2D = r.ctx;
@@ -436,7 +438,7 @@ export function glDraw(r: any, cache: Cache, compositionScale: number): boolean 
     }
     flush(from, g.count);
     gpu(() => be.end(g!.h));
-    for (const l of late) drawJs(l.ent, l.layer);
+    for (const l of late) { if (r._sliceDue()) yield; drawJs(l.ent, l.layer); }
   } catch (e) {
     if (!gpuErr) throw e;   // 図形を描く所 (renderEntity) の例外は今までどおり
     if (be.kind === 'webgpu') webgpuFail(e); else { console.debug('WebGL2 をやめて canvas で描く', e); glDead = true; }

@@ -437,52 +437,55 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
         renderer.destroy();
         return;
       }
-      renderer.render(doc);
-      CadBigThumb.fromDoc(fileOf(fileData), doc);   // 【追加 0.4721】50 MB を超える図面は、読んだ図面で一覧の縮小画像を描き替える
-      if (doc._sxfCheck) renderer.sxfRows = (renderer.sxfRows || '') + SxfSaf.checkRows(doc, renderer._sxfSeq);   // 【追加 0.974】図面確認
-      // 【修正 0.904】背景の色が作ったときと違うときだけ直す (0.877 のレビューの P3)。0.902 までは必ず setTheme を呼んだので、render が描いた
-      // すぐ後の次のコマで、同じ絵をもう 1 回全部描いた (30 万図形で 1.0 秒 + 0.8 秒)。色は Renderer を作るときに今の設定を入れてある
-      if (renderer.theme !== ViewTheme.current) renderer.setTheme(ViewTheme.current);
-      // 【追加 0.104】ステータスバーの「要素」数はここで初めて確定する。
-      renderer.fileData = fileData;
-      // 【追加 0.861】読み飛ばした要素・描けない 3D・描ける図形が無いことを、読み取り結果の一覧に残す
-      {
-        const pw = doc && doc.parseWarn, path = String((fileData.file && fileData.file.customPath) || fileData.name);
-        const t: string[] = [];
-        if (pw && pw.truncated) t.push('ファイルが途中で切れている (読めた所までを表示)');   // 【追加 0.3433】
-        if (pw && pw.count > 0) t.push('解析中に ' + pw.count.toLocaleString('ja-JP') + ' 件を読み飛ばした');
-        if (pw && pw.solids > 0) t.push('描けない 3D のソリッド・サーフェス・メッシュが ' + pw.solids.toLocaleString('ja-JP') + ' 個');
-        // 【追加 0.1086】独自の図形 (Civil 3D の AECC_* など) を、図面に入っていた代理図形 (作ったソフトが描いた結果の線と文字) で描いたこと
-        if (pw && pw.proxies > 0) t.push('独自の図形 ' + pw.proxies.toLocaleString('ja-JP') + ' 個を、図面に入っていた代理図形で描いた');
-        // 【追加 0.4144】形 (SHAPE) は形のファイル (.shx) が図面の外なので描けない。位置に四角の印だけを出したことを知らせる
-        if (pw && pw.shapes > 0) t.push('形 (SHAPE) ' + pw.shapes.toLocaleString('ja-JP') + ' 個は形のファイル (.shx) が無いので描けず、位置に四角の印を出した');
-        // 【追加 0.1087】外部参照 (別のファイルの図面を重ねる) は中身がこの図面に無いので描けない。どのファイルかを知らせる
-        if (pw && pw.xrefs && pw.xrefs.length) t.push('外部参照 (別のファイルの図面) ' + pw.xrefs.length + ' 個は描いていない: ' + pw.xrefs.join('、'));
-        // 【追加 0.4163】描き方を知らず代理図形も無かった図形の種類と数 (DXF)
-        if (pw && pw.kinds && Object.keys(pw.kinds).length) t.push('描かなかった図形: ' + Object.entries(pw.kinds as Record<string, number>).map(([k, n]) => k + ' ' + n.toLocaleString('ja-JP') + ' 個').join('、'));
-        if (renderer.drawableCount() === 0) t.push('表示できる図形が無い');
-        ReadLog.put(path, fileData.name, fileData.id, 'cad', t, true);
-      }
-      void SxfRasterView.load(renderer, fileData, doc, () => isPreviewStale(token));   // 【追加 0.576】読めたものから描き足す
-      try { StatusBar.update(); } catch (e) {
-        console.debug('StatusBar 更新に失敗', e);
-      }
-      LayerPanel.refresh();   // 【変更 0.4421】閉じていれば行を作らない (0.4420 までは render)
-      // 【追加 0.132】シートが 2 枚以上あるならページ送りの帯を出す。
-      // TIFF のページ送りと同じ帯・同じ操作 (|◀ ◀ ドロップダウン ▶ ▶| と
-      // PageUp/PageDown) をそのまま使う。
-      if (renderer.sheetCount() > 1) PageBar.attach(CadSheetSource);
-      // 【追加 0.131】解析には成功したのに描くものが 1 つも無い場合、
-      // 0.130 まではキャンバスが背景色のまま何も出ず、利用者からは
-      // 「開いたのに真っ白」としか見えなかった (ステータスバーに
-      // 「図形 0」と小さく出るだけ)。エラーとして扱うのは行き過ぎなので
-      // (中身が空の図面や、3D 主体で 2D 要素を持たない図面は実在する)、
-      // 理由の見当だけ伝える。
-      // 【変更 0.902】4 秒で消えるトーストをやめ、同じ文を図面の上に残す (0.877 のレビューの U9。読み込みの失敗の案内 = 0.901 の R2 と同じ見た目)。
-      // 要素が 1 つも無い (壊れたファイル・空の図面) ときは「3D 主体…」ではなく「図形が 1 つもありません」と出す
-      CadEmpty.sync(renderer);
-      CadTools.attach(renderer);   // 【追加 0.1064】測る・文字を探す
-      CadDiffView.attach(renderer);   // 【追加 0.3345】重ねて比べているときは、この図面と元を比べる
+      // 【変更 0.12182】参照図面のボタン・ページの帯などがそろってから 1 回だけ描く (0.12181 までは render ですぐ描き、覆う高さが変わって次のコマで全部を描き直していた)
+      renderer.drawAfter(() => {
+        renderer.render(doc);
+        CadBigThumb.fromDoc(fileOf(fileData), doc);   // 【追加 0.4721】50 MB を超える図面は、読んだ図面で一覧の縮小画像を描き替える
+        if (doc._sxfCheck) renderer.sxfRows = (renderer.sxfRows || '') + SxfSaf.checkRows(doc, renderer._sxfSeq);   // 【追加 0.974】図面確認
+        // 【修正 0.904】背景の色が作ったときと違うときだけ直す (0.877 のレビューの P3)。0.902 までは必ず setTheme を呼んだので、render が描いた
+        // すぐ後の次のコマで、同じ絵をもう 1 回全部描いた (30 万図形で 1.0 秒 + 0.8 秒)。色は Renderer を作るときに今の設定を入れてある
+        if (renderer.theme !== ViewTheme.current) renderer.setTheme(ViewTheme.current);
+        // 【追加 0.104】ステータスバーの「要素」数はここで初めて確定する。
+        renderer.fileData = fileData;
+        // 【追加 0.861】読み飛ばした要素・描けない 3D・描ける図形が無いことを、読み取り結果の一覧に残す
+        {
+          const pw = doc && doc.parseWarn, path = String((fileData.file && fileData.file.customPath) || fileData.name);
+          const t: string[] = [];
+          if (pw && pw.truncated) t.push('ファイルが途中で切れている (読めた所までを表示)');   // 【追加 0.3433】
+          if (pw && pw.count > 0) t.push('解析中に ' + pw.count.toLocaleString('ja-JP') + ' 件を読み飛ばした');
+          if (pw && pw.solids > 0) t.push('描けない 3D のソリッド・サーフェス・メッシュが ' + pw.solids.toLocaleString('ja-JP') + ' 個');
+          // 【追加 0.1086】独自の図形 (Civil 3D の AECC_* など) を、図面に入っていた代理図形 (作ったソフトが描いた結果の線と文字) で描いたこと
+          if (pw && pw.proxies > 0) t.push('独自の図形 ' + pw.proxies.toLocaleString('ja-JP') + ' 個を、図面に入っていた代理図形で描いた');
+          // 【追加 0.4144】形 (SHAPE) は形のファイル (.shx) が図面の外なので描けない。位置に四角の印だけを出したことを知らせる
+          if (pw && pw.shapes > 0) t.push('形 (SHAPE) ' + pw.shapes.toLocaleString('ja-JP') + ' 個は形のファイル (.shx) が無いので描けず、位置に四角の印を出した');
+          // 【追加 0.1087】外部参照 (別のファイルの図面を重ねる) は中身がこの図面に無いので描けない。どのファイルかを知らせる
+          if (pw && pw.xrefs && pw.xrefs.length) t.push('外部参照 (別のファイルの図面) ' + pw.xrefs.length + ' 個は描いていない: ' + pw.xrefs.join('、'));
+          // 【追加 0.4163】描き方を知らず代理図形も無かった図形の種類と数 (DXF)
+          if (pw && pw.kinds && Object.keys(pw.kinds).length) t.push('描かなかった図形: ' + Object.entries(pw.kinds as Record<string, number>).map(([k, n]) => k + ' ' + n.toLocaleString('ja-JP') + ' 個').join('、'));
+          if (renderer.drawableCount() === 0) t.push('表示できる図形が無い');
+          ReadLog.put(path, fileData.name, fileData.id, 'cad', t, true);
+        }
+        void SxfRasterView.load(renderer, fileData, doc, () => isPreviewStale(token));   // 【追加 0.576】読めたものから描き足す
+        try { StatusBar.update(); } catch (e) {
+          console.debug('StatusBar 更新に失敗', e);
+        }
+        LayerPanel.refresh();   // 【変更 0.4421】閉じていれば行を作らない (0.4420 までは render)
+        // 【追加 0.132】シートが 2 枚以上あるならページ送りの帯を出す。
+        // TIFF のページ送りと同じ帯・同じ操作 (|◀ ◀ ドロップダウン ▶ ▶| と
+        // PageUp/PageDown) をそのまま使う。
+        if (renderer.sheetCount() > 1) PageBar.attach(CadSheetSource);
+        // 【追加 0.131】解析には成功したのに描くものが 1 つも無い場合、
+        // 0.130 まではキャンバスが背景色のまま何も出ず、利用者からは
+        // 「開いたのに真っ白」としか見えなかった (ステータスバーに
+        // 「図形 0」と小さく出るだけ)。エラーとして扱うのは行き過ぎなので
+        // (中身が空の図面や、3D 主体で 2D 要素を持たない図面は実在する)、
+        // 理由の見当だけ伝える。
+        // 【変更 0.902】4 秒で消えるトーストをやめ、同じ文を図面の上に残す (0.877 のレビューの U9。読み込みの失敗の案内 = 0.901 の R2 と同じ見た目)。
+        // 要素が 1 つも無い (壊れたファイル・空の図面) ときは「3D 主体…」ではなく「図形が 1 つもありません」と出す
+        CadEmpty.sync(renderer);
+        CadTools.attach(renderer);   // 【追加 0.1064】測る・文字を探す
+        CadDiffView.attach(renderer);   // 【追加 0.3345】重ねて比べているときは、この図面と元を比べる
+      });
     } catch (e) {
       // 切り替え済みなら、古い図面の失敗で新しい表示を邪魔しない
       if (isPreviewStale(token)) return;

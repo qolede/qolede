@@ -117,6 +117,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _frames: FrameBox[] | null;   // 【追加 0.1170】図枠 (frames())
   declare _framesFor: unknown;
   declare _contentVer: number;      // 【追加 0.1169】中身が変わった数え (_queueDraw のたび)
+  declare _hold: boolean;           // 【追加 0.12182】開いた直後、覆う部品 (操作盤・ページの帯) がそろうまで描くのを待っている (drawAfter)
   declare _lastFullMs: number;      // 【追加 0.1169】最後に 1 回で描いたときにかかった時間 (ms)
   declare _snap: HTMLCanvasElement | null;   // 【追加 0.1169】最後に描き終えた絵 (動かす間にずらして見せる)
   declare _snapKey: string | null;
@@ -182,6 +183,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this._sliceN = 0;               // 【追加 0.1169】
     this._sliceDeadline = Infinity;
     this._lastFullMs = 0;
+    this._hold = false;
     this._snap = null; this._snapKey = null; this._snapPts = null; this._work = null; this._job = null;
     if (!this.isThumbnail) {
       this._onMouseDown = this._onMouseDown.bind(this);
@@ -948,7 +950,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 【追加 0.1169】重ねて描く印 (選んだ地物・測る印) だけが変わったとき。重い図面では、描き終えた絵の上に印だけを描き直す
   _queueOverlay() { this._queueFrame(); }
   _queueFrame() {   // 次のコマで 1 度だけ描く
-    if (this._drawQueued) return;
+    if (this._drawQueued || this._hold) return;
     this._drawQueued = true;
     requestAnimationFrame(() => {
       this._drawQueued = false;
@@ -1146,8 +1148,23 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     if (this.canvas.height !== pxH) this.canvas.height = pxH;
   }
   // -------------------------------------------------------------------------------------------------
+  /**
+   * 【追加 0.12182】f の間は描かず、終わって次のタスクで 1 回だけ描く (preview-strategies が開くときに使う)。0.12181 までは render がすぐ全部を描き、
+   * その後に参照図面のボタン・ページの帯などが出て覆う高さが変わるので、次のコマで全部を描き直していた (ボタンや帯の出る図面はどれも 2 回。
+   * 3.8 万図形で 0.3 秒、6.2 万文字の測量データで約 1.1 秒)。ボタンは showPreview が同じタスクの最後に出すので、次のタスクまで待つ。
+   * 最後の絵は同じ (refitInsets で合わせ直した位置に、同じ手順で描く)
+   */
+  drawAfter(f: () => void) {
+    this._hold = true;
+    try { f(); } catch (e) { this._hold = false; throw e; }
+    setTimeout(() => {
+      if (!this.canvas || !this.doc) return;   // もう別のファイルに移った
+      try { this.refitInsets(); } finally { this._hold = false; }
+      this.draw();
+    }, 0);
+  }
   draw() {
-    if (!this.doc || !this.ctx) return;
+    if (!this.doc || !this.ctx || this._hold) return;
     // 【追加 0.2121】縮小画像を区切って描くときは、手順 (_frameGen) を作るだけ。描くのは finishThumb
     if (this.isThumbnail && this.thumbSliced) { this._thumbGen = this._frameGen(false); return; }
     // 【追加 0.2081】図形のとても多い図面 (CAD_FIRST_SLICE_ENTS 以上。【変更 0.4321】頂点も数える _heavyFirst) は、開いて最初に描く絵から区切って描く (41 回目のレビュー、速さ)。
@@ -1416,7 +1433,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   *_renderGen(layerCache: LayerCache, compositionScale = 1.0): Generator<void, void, void> {
     // 【追加 0.10741】扱える図面は Rust の命令の束で描く (cad-draw-kernel.ts。canvas への命令の並びはこの下の JS と同じ)
     // 【追加 0.10742】WebGL2 が使えれば、線・円・円弧・折れ線・塗りは GPU で描く (cad-gl.ts)
-    if (glDraw(this, layerCache, compositionScale)) return;
+    if (yield* glDraw(this, layerCache, compositionScale)) return;
     if (canDrawByKernel(this, layerCache) && (yield* drawByKernel(this, layerCache, compositionScale))) return;
     const cull = this._cullRect;
     // 【性能改善 0.120】この呼び出しの外(背景・枠線など)で ctx の状態が
