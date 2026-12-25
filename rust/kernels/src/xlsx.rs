@@ -335,7 +335,17 @@ fn xsd_bool(v: Option<&[u16]>, def: bool) -> bool {   // xsd の真偽 (true・1
 fn find(h: &[u16], n: &str, from: usize) -> Option<usize> {   // h の位置 from 以降で n が最初に現れる位置
     let n = u(n);
     if from > h.len() || n.len() > h.len() { return None; }
-    (from..=h.len() - n.len()).find(|&i| h[i..i + n.len()] == n[..])
+    // 【変更 0.12244】先頭の 1 字が合う所だけを比べる (結果は同じ)。0.12243 までは 1 字ずつずらして全部を比べていて、
+    //   20 万行のシート (6,000 万字) を 4 回なめるのに約 0.7 秒かかった
+    let last = h.len() - n.len();
+    let Some(&first) = n.first() else { return Some(from) };
+    let mut i = from;
+    while i <= last {
+        i += h[i..=last].iter().position(|&c| c == first)?;
+        if h[i..i + n.len()] == n[..] { return Some(i); }
+        i += 1;
+    }
+    None
 }
 
 struct Split { shell: S, head: S, tail: S, body: (usize, usize), cuts: Vec<usize> }
@@ -393,9 +403,17 @@ fn split_sheet(t: &[u16], piece: usize) -> Option<Split> {
         from = p + 1;
     };
     let body_end = find(t, "</sheetData>", body_start)?;
-    if find(t, "<sheetData", body_start).is_some() { return None; }
     let body = &t[body_start..body_end];
-    if find(body, "<!", 0).is_some() || find(body, "<?", 0).is_some() { return None; }
+    {   // 【変更 0.12244】行の並びの中の「<!」「<?」「<sheetData」は、「<」を 1 度なめて見る (0.12243 までは 3 回なめた。結果は同じ)
+        let sd = u("sheetData");
+        let mut i = 0;
+        while let Some(k) = body[i..].iter().position(|&c| c == 0x3C) {
+            let p = i + k;
+            if matches!(body.get(p + 1), Some(&0x21) | Some(&0x3F)) || body[p + 1..].starts_with(&sd) { return None; }
+            i = p + 1;
+        }
+        if find(t, "<sheetData", body_end).is_some() { return None; }
+    }
     let mut head = u("<");
     head.extend_from_slice(name); head.extend_from_slice(&w[a0..a1]); head.extend(u("><sheetData>"));
     let mut tail = u("</sheetData></"); tail.extend_from_slice(name); tail.push(0x3E);
@@ -508,6 +526,14 @@ fn safe_url(s: &[u16]) -> Option<S> {
 /// (has_rels = 0 なら無い)、part = シートの部品の名前、ctx = テーマの色 12 個 (",") + "\n" + 色番号の表 (",") か "-" (無い)。
 /// lim = [塊の字数, 列の数, 行の数, リンクの数]。戻り値 0 = 結果 (JSON: 表示・列・結合・リンク・図の部品・書体) と OUT_F64 (行とセル)・OUT_TEXT (文字)、
 /// -1 = シートが根から壊れている、-2 = 関係が根から壊れている
+/// 【追加 0.12244】xlsx_sheet と同じ。シートの XML を UTF-8 のバイトのまま受け取り、ここで文字にする (new TextDecoder('utf-8').decode と同じ字:
+/// 頭の BOM は落とし、壊れた所は U+FFFD)。JS の側で文字にしてから 1 字ずつ UTF-16 に写す手間 (6,000 万字で約 0.9 秒) が無くなる
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn xlsx_sheet8(bp: *const u8, bn: usize, big: u32, rp: *const u16, rn: usize, has_rels: u32, pp: *const u16, pn: usize, cp: *const u16, cn: usize, lim: *const f64) -> i32 { unsafe {
+    let b = if bn == 0 { &[][..] } else { std::slice::from_raw_parts(bp, bn) };
+    let t = crate::textdec::decode16(encoding_rs::UTF_8, b, false).unwrap_or_default();
+    xlsx_sheet(t.as_ptr(), t.len(), big, rp, rn, has_rels, pp, pn, cp, cn, lim)
+}}
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn xlsx_sheet(tp: *const u16, tn: usize, big: u32, rp: *const u16, rn: usize, has_rels: u32, pp: *const u16, pn: usize, cp: *const u16, cn: usize, lim: *const f64) -> i32 { unsafe {
     let l = std::slice::from_raw_parts(lim, 4);
