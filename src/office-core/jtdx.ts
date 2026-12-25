@@ -25,7 +25,7 @@ export type JtdxRawStyle = Map<number, number>;
 /** 文字の書式の見た目 */
 export interface JtdxCharStyle { bold?: boolean; italic?: boolean; sizePt?: number; font?: number; underline?: number; color?: string; baseline?: number; emphasis?: 'over' | 'under'; scaleX?: number; scaleY?: number; old?: { strike: boolean; box: boolean; upright: boolean; tone: number }; }   // 【変更 0.12151】old: 古い一太郎だけの飾り (取消線・囲み・縦書き用の字形・網掛けの模様)   // 【変更 0.401】scaleX・scaleY: 横・縦の倍率 (%)
 /** 段落の中の 1 続き (同じ見た目の文字)。anchor は図・枠の目印の通し番号 */
-export interface JtdxRun { text: string; style: JtdxCharStyle; ruby: string | null; inline: boolean; anchor?: number; lineBreak?: boolean; fit?: number; note?: boolean; tcy?: boolean; leader?: number; }   // 【変更 0.3141】tcy: 縦中横 (縦書きで 2 字までを横に並べて 1 字の場所に)   // 【変更 0.3142】leader: 目次のリーダー (100「…」、101「‥」、1 実線。後ろの字はページ番号で、行の右端へ)   // 【変更 0.1025】note: 脚注の番号 (本文の「*1」など)   // 【変更 0.1021】fit: 均等割付の幅 (1/120 インチ = 0.6 pt)   // 【変更 0.351】lineBreak: LineMark の行の切れ目
+export interface JtdxRun { text: string; style: JtdxCharStyle; ruby: string | null; inline: boolean; anchor?: number; lineBreak?: boolean; fit?: number; note?: boolean; tcy?: boolean; leader?: number; page?: number; }   // 【追加 0.14712】page: ここから次の用紙 (/PageMark。行の区切りに付く。段落・表の行の page も同じで、2 以上なら間に空の用紙がある)   // 【変更 0.3141】tcy: 縦中横 (縦書きで 2 字までを横に並べて 1 字の場所に)   // 【変更 0.3142】leader: 目次のリーダー (100「…」、101「‥」、1 実線。後ろの字はページ番号で、行の右端へ)   // 【変更 0.1025】note: 脚注の番号 (本文の「*1」など)   // 【変更 0.1021】fit: 均等割付の幅 (1/120 インチ = 0.6 pt)   // 【変更 0.351】lineBreak: LineMark の行の切れ目
 export interface JtdxIndent { mm: boolean; left: number; right: number; firstLeft: number; firstRight: number; }   // 段落の字下げ
 export interface JtdxFeed { kind: number; value: number; raw?: number[]; wrap?: { kind: number; value: number } | null; }   // 【変更 0.524】wrap: 前の組 (段落の中の折返しの行送り。null は標準)   // 【変更 0.496】raw: TLV の 4 つの値のすべて (表示に使った組の他の組も追えるように)
 export interface JtdxRule { style: number; a: number; b: number; dist: number; }   // 罫線 1 本
@@ -34,17 +34,17 @@ export interface JtdxRuleKind { up: number; down: number; mid: number; below: nu
 /** 罫線の行が引く線 (格子の単位)。【追加 0.11961】join: 縦線を次の行まで 1 px 長く引く (古い一太郎の、1 行ずつの罫線の字。行の高さの端数で切れて見えるのを防ぐ) */
 export interface JtdxRowLines { verticals: [number, boolean, boolean, number, number, (string | null)?, (string | null)?][]; below: [number, number, number, (string | null)?][]; middle: [number, number, number, (string | null)?][]; join?: boolean; }   // 【変更 0.1021】終わりに色
 export interface JtdxCell { left: number; right: number; paragraphs: JtdxPara[]; shade?: string | null; align?: string | null; up?: boolean; rows?: number; }   // 【変更 0.1026】up: 上の行のセルの続き (縦の結合)、rows: 結合した物理行の数 (先頭のセルだけ、2 以上)   // 【変更 0.1021】shade: 網掛けの色、align: セルの文字揃え (段落の揃えより先)
-export interface JtdxRow { cells: JtdxCell[]; x0: number; rules: JtdxRule[]; width?: number; feed: JtdxFeed | null; ruled: boolean; lines: JtdxRowLines | null; pst?: number; tight?: boolean; }   // 表の行 1 つ   // 【追加 0.12111】pst: 段落スタイルの番号、tight: 行送りを段落スタイルから取った
+export interface JtdxRow { cells: JtdxCell[]; x0: number; rules: JtdxRule[]; width?: number; feed: JtdxFeed | null; ruled: boolean; lines: JtdxRowLines | null; pst?: number; tight?: boolean; page?: number; brPt?: number; }   // 表の行 1 つ (brPt: 行の終わりの印の字の大きさ)   // 【追加 0.12111】pst: 段落スタイルの番号、tight: 行送りを段落スタイルから取った
 /** 本文の並びの 1 つ。type が 'paragraph' なら段落 (runs など)、'table' なら表 (width・rows)。【変更 0.383】2 通りの型に分けた */
 // 【変更 0.393】pageBreaks: 前にある改ページ (000C) の数 (続けて 2 つ以上あるときだけ)。段組の文書では 1 つで 1 段送る
 interface JtdxBlockBase { align?: string; indent?: JtdxIndent | null; feed?: JtdxFeed | null; pageBreakBefore?: boolean; pageBreaks?: number; boxed?: boolean; rule?: JtdxRow | null; }
-export interface JtdxPara extends JtdxBlockBase { type: 'paragraph'; runs: JtdxRun[]; free?: boolean; pst?: number; look?: JtdxStyle; wrap?: boolean; }   // 【変更 0.393】free: LineMark の行が届かない段落 (Qolédé が折り返す)
+export interface JtdxPara extends JtdxBlockBase { type: 'paragraph'; runs: JtdxRun[]; free?: boolean; pst?: number; look?: JtdxStyle; wrap?: boolean; page?: number; brPt?: number; sp?: [number, number]; }   // 【追加 0.14712】sp: 段落の前と後のあき (1/100 mm)、brPt: 改行だけの行の、改行の字の大きさ。【変更 0.393】free: LineMark の行が届かない段落 (Qolédé が折り返す)
 /** 【追加 0.12111】段落スタイル 1 つ (/TextLayoutStyle)。pitch: 字の幅に対する字間の割合 (0.15 = 15%) */
 export interface JtdxStyle { n: number; sizePt?: number; font?: number; pitch?: number; align?: string; feed?: JtdxFeed; }
 export interface JtdxTable extends JtdxBlockBase { type: 'table'; width: number; rows: JtdxRow[]; }   // 表 1 つ
 export type JtdxBlock = JtdxPara | JtdxTable;   // 本文の並びの 1 つ (段落か表)
 /** buildBlocks の結果 (tabMm: タブの間隔 mm) */
-export type JtdxBlocks = JtdxBlock[] & { tabMm?: number | null; lineMark?: boolean; colsMark?: number };   // 【変更 0.1201】colsMark: 本文の先頭の 0020 レコードの段数   // 【変更 0.351】lineMark: LineMark の行で改行した
+export type JtdxBlocks = JtdxBlock[] & { tabMm?: number | null; lineMark?: boolean; pageMark?: number; pitches?: [number, number][]; colsMark?: number };   // 【追加 0.14712】pageMark: /PageMark の用紙の替わり目を付けた (-1 は最後の行まで、0 以上は分かっている替わり目の数)、pitches: 標準の改行幅の行の [字の高さ, 行送り] (1/100 mm、多い順)   // 【変更 0.1201】colsMark: 本文の先頭の 0020 レコードの段数   // 【変更 0.351】lineMark: LineMark の行で改行した
 /** 用紙の設定 (pageSetup の結果) */
 export interface JtdxPageSetup {
   paperMm: number[]; marginsMm: number[]; charsPerLine: number; linesPerPage: number; fontPt: number; columns: number; colGapMm: number; vertical: boolean;
@@ -72,7 +72,7 @@ export interface JtdxBackground { color: string | null; pic: { mime: string; dat
 // ---- Rust (jtdx.rs) の JSON を物にする
 /** 組み立ての JSON: p 段落・r 表の行・t 表の並び、b ブロック (段落は番号 × 2、表は番号 × 2 + 1)、tab タブの間隔、lm LineMark、cols 段数の印 */
 interface Graph { p: (Omit<JtdxPara, 'rule'> & { rule?: number | null })[]; r: (Omit<JtdxRow, 'cells'> & { cells: (Omit<JtdxCell, 'paragraphs'> & { paragraphs: number[] })[] })[];
-  t: (Omit<JtdxTable, 'rows' | 'width'> & { rows: number[]; width: number | null })[]; b: number[]; tab: number | null; lm?: boolean; cols?: number; }
+  t: (Omit<JtdxTable, 'rows' | 'width'> & { rows: number[]; width: number | null })[]; b: number[]; tab: number | null; lm?: boolean; pm?: number; pit?: [number, number][]; cols?: number; }
 // 段落の rule (罫線の行) と行のセルの paragraphs (段落) は同じ物を指し合うので、番号から物につなぎ直す。表の幅の null は NaN (値の無い 8F の行)
 function blocksOf(g: Graph | null): JtdxBlocks {
   if (!g) return [] as unknown as JtdxBlocks;
@@ -84,13 +84,15 @@ function blocksOf(g: Graph | null): JtdxBlocks {
   if (g.cols !== undefined) out.colsMark = g.cols;   // 鍵の順は前の TS のとおり (段数は組み立ての途中で付く)
   out.tabMm = g.tab;
   if (g.lm) out.lineMark = true;
+  if (g.pm !== undefined) out.pageMark = g.pm;
+  if (g.pit) out.pitches = g.pit;
   return out;
 }
 // Jtd.parse にそのまま渡せる一続きの DocumentText。ブロック格納庫として読めないときは元のバイト列を返す
 const normalize = jtdxNormalize;
 /** /DocumentText (と /LineMark) → ブロック列。ブロック格納庫として読めなければ null */
-function parseBlocks(dt: Uint8Array, lineMark?: Uint8Array | null): JtdxBlocks | null {
-  const g = jtdxJson(1, dt, lineMark) as Graph | null;
+function parseBlocks(dt: Uint8Array, lineMark?: Uint8Array | null, pageMark?: Uint8Array | null): JtdxBlocks | null {
+  const g = jtdxJson(1, dt, lineMark, pageMark) as Graph | null;
   return g ? blocksOf(g) : null;
 }
 /** /DocumentViewStyles → 用紙・余白・字数・行数・段組・柱。読めなければ null */

@@ -292,6 +292,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
             embeds, presses, boxes: cfb.at(...base, 'LayoutBoxText'), view: cfb.at(...base, 'DocumentViewStyles'), font: cfb.at(...base, 'Font'),   // 【変更 0.261】font: 書体の表
             header: cfb.at(...base, 'Header'),   // 【追加 0.267】ページ番号の書式
             layoutStyle: cfb.at(...base, 'TextLayoutStyle'),   // 【試作】段落スタイルの行送り
+            pageMark: cfb.at(...base, 'PageMark'),   // 【追加 0.14712】一太郎のページ割り
             lineMark: cfb.at(...base, 'LineMark'),   // 【追加 0.351】一太郎が折り返した行
             link: { hana, info: cfb.at(...base, 'EmbedItems', 'EmbeddingInfo'), frame: cfb.at(...base, 'Frame'), box: cfb.at(...base, 'LayoutBox'), figs: figsOf(...base), bg: cfb.at(...base, 'HtmlAdditionalData'), note: cfb.at(...base, 'Footnote') }   // 【変更 0.1020】box: 文字枠の見た目 (0.1023 figs: 図形、0.1024 bg: ページの背景、0.1025 note: 脚注)
           };
@@ -303,7 +304,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
         let rootErr: unknown = null;
         let root: JtdModel;
         if (rootText) {
-          try { root = readJtd(cfb.stream('DocumentText'), false, rp.boxes, rp.embeds, rp.link, rp.presses, rp.view, rp.font, rp.header, rp.lineMark, rp.layoutStyle); }
+          try { root = readJtd(cfb.stream('DocumentText'), false, rp.boxes, rp.embeds, rp.link, rp.presses, rp.view, rp.font, rp.header, rp.lineMark, rp.layoutStyle, rp.pageMark); }
           catch (e) { rootErr = e; root = { blocks: [], boxes: [], images: [], vectors: [], formatted: null, anchors: [], warnings: ['このシートの本文を読めませんでした (' + ((e as Error)?.message || e) + ')。'], stats: { chars: 0, ruby: 0, tables: 0, pageBreaks: 0, boxes: 0, images: 0, unsupported: 0 } }; }
         } else root = { blocks: [], boxes: [], images: [], vectors: [], formatted: null, anchors: [], warnings: ['このシートには本文がありません (一太郎の文書でも空のシートです)。'], stats: { chars: 0, ruby: 0, tables: 0, pageBreaks: 0, boxes: 0, images: 0, unsupported: 0 } };   // 【変更 0.460】根に本文が無いときは空のシート。【変更 0.254】画像の本文の位置 (0.255 図形、0.260 用紙、0.267 ページ番号の書式)
         // 【追加 0.253】シート。読めないシートは空のシートとして並べる (ほかのシートは見られるように)
@@ -319,7 +320,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
           if (x.ole) return { name: x.name, model: empty('このシートは OLE のシート' + (x.app ? ' (' + x.app + ')' : '') + 'で、表示に対応していません。') };   // 【変更 0.477】アプリケーション名
           if (!x.bytes) return { name: x.name, model: empty('このシートには本文がありません (一太郎の文書でも空のシートです)。') };
           let m: JtdModel;
-          try { const q = partsOf('ObjectSheets', 'DocSheet', x.dir || ''); m = readJtd(x.bytes, false, q.boxes, q.embeds, q.link, q.presses, q.view, q.font || rp.font, q.header || rp.header, q.lineMark, q.layoutStyle); }   // 【変更 0.260】シートの格納庫から
+          try { const q = partsOf('ObjectSheets', 'DocSheet', x.dir || ''); m = readJtd(x.bytes, false, q.boxes, q.embeds, q.link, q.presses, q.view, q.font || rp.font, q.header || rp.header, q.lineMark, q.layoutStyle, q.pageMark); }   // 【変更 0.260】シートの格納庫から
           catch (e) { m = { blocks: [], boxes: [], images: [], vectors: [], formatted: null, anchors: [], warnings: ['このシートの本文を読めませんでした (' + (errMessage(e) || e) + ')。'], stats: { chars: 0, ruby: 0, tables: 0, pageBreaks: 0, boxes: 0, images: 0, unsupported: 0 } }; }
           return { name: x.name, model: m };
         });
