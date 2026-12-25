@@ -661,6 +661,16 @@ fn split_wmfc(b: &[u8]) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
     (emf, Some(wmf))
 }
 
+/// 【追加 0.12191】古い控え (JSSnapShot) の図 v を、上から cut (0〜1) の高さで切る。ほかの図は変えずに false。
+/// SVG の頭の height と viewBox を縮めるだけ (はみ出す所は描かれない)
+pub(crate) fn cut_snapshot(b: &[u8], v: &mut Vector, cut: f64) -> bool {
+    if !b.starts_with(b"JSSnapShot") || b.get(10..12) == Some(b"32") { return false; }
+    let Some(f) = crate::taro_fig::cut(&v.svg, cut) else { return false };
+    let h = v.h * cut;
+    v.json = v.json.replacen(&format!("\"height\":{}", v.h), &format!("\"height\":{h}"), 1);
+    (v.svg, v.h) = (f, h);
+    true
+}
 pub(crate) fn press(b: &[u8]) -> R<Option<Vector>> {   // 一太郎の貼った図の入れ物 (ENHMETA か WMFC に包んだ METAFILE) を EMF・WMF の図にして返す (分割された WMFC はつなぐ)
     let l = lim();
     if b.starts_with(b"JSSnapShot") {   // 【追加 0.12171】古い控え。0.12151 までは描けない図と数えていた
