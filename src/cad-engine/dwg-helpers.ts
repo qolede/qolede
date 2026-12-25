@@ -248,11 +248,12 @@ export class DwgHelpers {
   //   アルゴリズムの行列を掛ける (DXF の flipByCodes と同じ。円・円弧は楕円になる)。elev は OCS の Z (高さ)。戻り値を使う
   static applyOcs(e: CadEntity, ex: number[] | null | undefined, elev = 0): CadEntity {
     if (!ex || ex.length < 3) return e;
+    if (ex[0] === 0 && ex[1] === 0 && ex[2]! > 0 && ex[2]! < Infinity) return e;   // 【追加 0.12132】上向きは変わらない (部品を呼ばない)
     return DwgHelpers.ocsRun(e, 0, [ex[0], ex[1], ex[2], elev, 0, 0]);
   }
   // 押し出しの向きが (0, 0, -1) の図形 (裏から見て描いた図形) を、左右を返して表から見た形にする
   static flipOcs(e: CadEntity, ex: number[] | null | undefined) {
-    if (!ex) return;
+    if (!ex || !(ex[2]! < 0)) return;   // 【変更 0.12132】裏返すのは下向きのときだけ (cad_ocs の 2 と同じ決まり。ほかは部品を呼ばない)
     DwgHelpers.ocsRun(e, 2, [ex[0], ex[1], ex[2], 0, 0, 0]);
   }
   /** 【追加 0.11481】cad_ocs を呼んで図形に戻す (op 0 = applyOcs・1 = ocsApply・2 = flipOcs・3 = DXF の flipByCodes【追加 0.11531】)。裏返しは図形を直し、線形で写した円・円弧・折れ線は新しい図形 */
