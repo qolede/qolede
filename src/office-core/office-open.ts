@@ -294,7 +294,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
             layoutStyle: cfb.at(...base, 'TextLayoutStyle'),   // 【試作】段落スタイルの行送り
             pageMark: cfb.at(...base, 'PageMark'),   // 【追加 0.14712】一太郎のページ割り
             lineMark: cfb.at(...base, 'LineMark'),   // 【追加 0.351】一太郎が折り返した行
-            link: { hana, info: cfb.at(...base, 'EmbedItems', 'EmbeddingInfo'), frame: cfb.at(...base, 'Frame'), box: cfb.at(...base, 'LayoutBox'), figs: figsOf(...base), bg: cfb.at(...base, 'HtmlAdditionalData'), note: cfb.at(...base, 'Footnote') }   // 【変更 0.1020】box: 文字枠の見た目 (0.1023 figs: 図形、0.1024 bg: ページの背景、0.1025 note: 脚注)
+            link: { hana, info: cfb.at(...base, 'EmbedItems', 'EmbeddingInfo'), frame: cfb.at(...base, 'Frame'), box: cfb.at(...base, 'LayoutBox'), figs: figsOf(...base), bg: cfb.at(...base, 'HtmlAdditionalData'), note: cfb.at(...base, 'Footnote'), pageStyle: cfb.at(...base, 'PageLayoutStyle'), pageStyleHeader: cfb.at(...base, 'PageLayoutStyleHeader') }   // 【変更 0.1020】box: 文字枠の見た目 (0.1023 figs: 図形、0.1024 bg: ページの背景、0.1025 note: 脚注)
           };
         };
         const rp = partsOf();
