@@ -16,11 +16,24 @@ pub(crate) fn find(h: &[u16], n: &[u16], from: usize) -> Option<usize> {   // h 
     (from..=h.len() - n.len()).find(|&i| &h[i..i + n.len()] == n)
 }
 pub(crate) fn contains(h: &[u16], n: &[u16]) -> bool { find(h, n, 0).is_some() }   // h の中に n があるか
-pub(crate) fn ends(h: &[u16], n: &str) -> bool { let n = w(n); h.len() >= n.len() && h[h.len() - n.len()..] == n[..] }   // h の末尾が n か
-pub(crate) fn starts(h: &[u16], n: &str) -> bool { let n = w(n); h.len() >= n.len() && h[..n.len()] == n[..] }   // h が n で始まるか
+// 【変更 0.12131】下の 3 つは n を UTF-16 の列 (Vec) にせず、その場で比べる。写真管理ファイルの走査は記録の葉ごとに何十回も呼ぶので、
+//   そのたびに置き場を取っては放す時間が目立っていた
+pub(crate) fn ends(h: &[u16], n: &str) -> bool { let len = n.encode_utf16().count(); h.len() >= len && h[h.len() - len..].iter().copied().eq(n.encode_utf16()) }   // h の末尾が n か
+pub(crate) fn starts(h: &[u16], n: &str) -> bool { let len = n.encode_utf16().count(); h.len() >= len && h[..len].iter().copied().eq(n.encode_utf16()) }   // h が n で始まるか
+/// h の中に文字列 n があるか
+pub(crate) fn has_str(h: &[u16], n: &str) -> bool {
+    let Some(first) = n.encode_utf16().next() else { return true };
+    let len = n.encode_utf16().count();
+    h.len() >= len && h.windows(len).any(|win| win[0] == first && win.iter().copied().eq(n.encode_utf16()))
+}
+/// 大文字・小文字の区別が無いと分かっている字 (ASCII は含まない)。かな・漢字・全角の記号や数字などは、Unicode の対応表を引かずにそのまま写せる。
+/// 【追加 0.12131】この範囲の字がどれも to_uppercase・to_lowercase で変わらないことは tests/unit/review-12131.test.ts が確かめる
+pub(crate) fn caseless(c: u16) -> bool {
+    matches!(c, 0x2000..=0x20FF | 0x2460..=0x24B5 | 0x2E80..=0xA63F | 0xFF00..=0xFF20 | 0xFF3B..=0xFF40 | 0xFF5B..=0xFFEF)
+}
 /// toUpperCase (字が対になっていないサロゲートは変えない)
 pub(crate) fn upper(v: &[u16]) -> S {
-    if v.iter().all(|&c| c < 0x80) { return v.iter().map(|&c| if (0x61..=0x7A).contains(&c) { c - 32 } else { c }).collect(); }
+    if v.iter().all(|&c| c < 0x80 || caseless(c)) { return v.iter().map(|&c| if (0x61..=0x7A).contains(&c) { c - 32 } else { c }).collect(); }   // 【変更 0.12131】かな・漢字の名前も
     let mut out = S::with_capacity(v.len());
     for r in char::decode_utf16(v.iter().copied()) {
         match r { Ok(ch) => for c in ch.to_uppercase() { let mut b = [0u16; 2]; out.extend_from_slice(c.encode_utf16(&mut b)); }, Err(e) => out.push(e.unpaired_surrogate()) }
