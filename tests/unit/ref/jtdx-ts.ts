@@ -35,11 +35,11 @@ export interface JtdxRuleKind { up: number; down: number; mid: number; below: nu
 /** 罫線の行が引く線 (格子の単位) */
 export interface JtdxRowLines { verticals: [number, boolean, boolean, number, number, (string | null)?, (string | null)?][]; below: [number, number, number, (string | null)?][]; middle: [number, number, number, (string | null)?][]; }   // 【変更 0.1021】終わりに色
 export interface JtdxCell { left: number; right: number; paragraphs: JtdxPara[]; shade?: string | null; align?: string | null; up?: boolean; rows?: number; }   // 【変更 0.1026】up: 上の行のセルの続き (縦の結合)、rows: 結合した物理行の数 (先頭のセルだけ、2 以上)   // 【変更 0.1021】shade: 網掛けの色、align: セルの文字揃え (段落の揃えより先)
-export interface JtdxRow { cells: JtdxCell[]; x0: number; rules: JtdxRule[]; width?: number; feed: JtdxFeed | null; ruled: boolean; lines: JtdxRowLines | null; }
+export interface JtdxRow { cells: JtdxCell[]; x0: number; rules: JtdxRule[]; width?: number; feed: JtdxFeed | null; ruled: boolean; lines: JtdxRowLines | null; pst?: number; }
 /** 本文の並びの 1 つ。type が 'paragraph' なら段落 (runs など)、'table' なら表 (width・rows)。【変更 0.383】2 通りの型に分けた */
 // 【変更 0.393】pageBreaks: 前にある改ページ (000C) の数 (続けて 2 つ以上あるときだけ)。段組の文書では 1 つで 1 段送る
 interface JtdxBlockBase { align?: string; indent?: JtdxIndent | null; feed?: JtdxFeed | null; pageBreakBefore?: boolean; pageBreaks?: number; boxed?: boolean; rule?: JtdxRow | null; }
-export interface JtdxPara extends JtdxBlockBase { type: 'paragraph'; runs: JtdxRun[]; free?: boolean; }   // 【変更 0.393】free: LineMark の行が届かない段落 (Qolédé が折り返す)
+export interface JtdxPara extends JtdxBlockBase { type: 'paragraph'; runs: JtdxRun[]; free?: boolean; pst?: number; }   // 【変更 0.393】free: LineMark の行が届かない段落 (Qolédé が折り返す)
 export interface JtdxTable extends JtdxBlockBase { type: 'table'; width: number; rows: JtdxRow[]; }
 export type JtdxBlock = JtdxPara | JtdxTable;
 /** buildBlocks の結果 (tabMm: タブの間隔 mm) */
@@ -261,7 +261,7 @@ function charStyle(raw: JtdxRawStyle | null): JtdxCharStyle {
   if (flagOn(flags, 26)) s.bold = true;
   if (flagOn(flags, 28)) s.italic = true;
   const size = g(2);
-  if (size !== null && size > 0) s.sizePt = Math.round((size / 35.2778) * 2) / 2;
+  if (size !== null && size > 0) s.sizePt = ptOf(size);
   const font = g(3);   // 【追加 0.261】書体の番号 (/Font の項目の番号)
   if (font !== null && font !== 0xffff) s.font = font;
   const ul = g(13);
@@ -535,8 +535,8 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
   // 位置は本文の左端から。文書F で一太郎の PDF と突き合わせ、0x2A の無い行も最初のタブ位置の倍数にそろっていたので、
   // 文書の中で最初に見つかった一覧の 1 つ目の位置を間隔として使う (一太郎文書ファイル解析フォルダの 解析_タブ位置.md)
   let tabMm: number | null = null;
-  let szOver: number | null = null;   // 【追加 0.11901】段落書式の先頭の記録 (1・2) の段落の字の大きさの目印 (7.001 pt)
-  const styleAt = (i: number) => { const l = charStyle(at(i)); if (szOver === null || l.sizePt !== undefined) return l; const o: JtdxCharStyle = {}; if (l.bold) o.bold = l.bold; if (l.italic) o.italic = l.italic; o.sizePt = szOver; return Object.assign(o, l); };   // キーの並びは Rust (bold・italic・sizePt・…) と同じにする
+  let pst: number | undefined, paraPst: [number | undefined] | null = null;   // 【追加 0.12111】段落スタイルの番号
+  const styleAt = (i: number) => charStyle(at(i));
   // 字の並びを、書式ごとの区切りを付けて今の段落に足す (改行・改ページの予約も出す)
   function pushText(start: number, s: string) {
     let k = 0;
@@ -551,7 +551,7 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
       k += ch.length;
     }
   }
-  const resetLineState = () => { align = 'left'; indent = null; feed = null; };
+  const resetLineState = () => { align = 'left'; indent = null; feed = null; pst = undefined; };
   // 【追加 0.280】表を作るときに、その前の明示改ページを表に持たせる (コードレビュー_0279 の Codex R3)。
   // 0.279 までは改ページを表の外の段落に付けるときにしか使わなかったので、表の直前の改ページが表の後の段落へ移っていた
   const newTable = () => {
@@ -599,6 +599,9 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
     paraAlign = null;
     [p.indent, p.feed] = paraFmt || [indent, feed];   // 【変更 0.261】改行幅も
     paraFmt = null;
+    const pn = paraPst ? paraPst[0] : pst;
+    paraPst = null;
+    if (pn !== undefined) p.pst = pn;
     if (row) {
       p.indent = p.feed = null;   // 行ヘッダはその行 (表の行) のもの
       const cell = row.cells[row.cells.length - 1];
@@ -632,16 +635,15 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
     if (t.kind !== 'text') passBreaks(t.start);   // 【追加 0.351】
     if (t.kind === 'record' && t.cls === 0x0010) {
       let a = 'left', ind: JtdxIndent | null = null, fd: JtdxFeed | null = null, rowSpec: number | null = null, rr: ReturnType<typeof parseRules> | null = null, kinds: JtdxRuleKind[] | null = null;
-      let szo: number | null = null;
+      let ps0: number | undefined;
       for (const { tag, at: va, values } of paraTlv(t.payload || new Uint16Array(0))) {
-        if (tag === 0x00 && (values[0] === 1 || values[0] === 2)) szo = 7.001;
+        if (tag === 0x00) { if (values.length === 1 && values[0] > 0) ps0 = values[0]; }
         else if (tag === 0x20) fd = feedFromTlv(values);   // 【追加 0.261】改行幅
         else if (tag === 0x26) ind = indentFromTlv(values);
         else if (tag === 0x24) a = ['left', 'center', 'right', 'distribute'][values[0] || 0] || 'other';   // 【変更 0.1021】3 は均等割付
         else if (tag === 0x8f) { rowSpec = values[0]; rr = parseRules(values); kinds = ruleKinds(at, t.start + 3 + va, values.length); }   // 【変更 0.261】線種も
         else if (tag === 0x2a && tabMm === null && values[0] === 1 && values[1] > 0 && values[3] > 0) tabMm = values[3] / 100;   // 【追加 0.262】タブ位置
       }
-      szOver = szo;
       if (rowSpec === null && !row && para.runs.length) {
         // 行の途中の行ヘッダ: 段落は続き、新しい状態は次の行から
         if (paraAlign === null) paraAlign = align;
@@ -649,6 +651,8 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
         align = a;
         indent = ind;
         feed = fd;
+        if (paraPst === null) paraPst = [pst];
+        pst = ps0;
         continue;
       }
       flushPara(false);
@@ -659,10 +663,12 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
         row = { cells: [], x0: rr.x0, rules: rr.rules, width: rowSpec, feed: fd, ruled: false, lines: null };   // 【変更 0.261】width・feed・lines
         row.ruled = ruled(row);
         row.lines = rowLines(rr.x0, rr.rules, kinds);
+        if (ps0 !== undefined) row.pst = ps0;
       } else if (!row && table) closeTable();
       align = a;
       indent = ind;
       feed = fd;
+      pst = ps0;
     } else if (t.kind === 'record' && t.cls === 0x0030) {
       flushPara(false);
       row = row || { cells: [], x0: 0, rules: [], ruled: false, feed: null, lines: null };
@@ -790,7 +796,7 @@ function pageSetup(b: Uint8Array | null): JtdxPageSetup | null {
     }
     return { f, next: i };
   };
-  const s: { paper: number[]; margins: number[]; halfChars: number; lines: number; font: number; vertical: boolean; defaultFont?: number; colGap?: number; colGap3?: number; pageStart?: number; columns?: number } =
+  const s: { paper: number[]; margins: number[]; halfChars: number; lines: number; font: number; vertical: boolean; defaultFont?: number; pitch?: number; byCount?: boolean; colGap?: number; colGap3?: number; pageStart?: number; columns?: number } =
     { paper: [21000, 29700], margins: [3000, 3000, 3000, 3000], halfChars: 80, lines: 40, font: 370, vertical: false };
   const headers: JtdxHeader[] = [], headerAlign = new Map<number, number>();   // 【追加 0.1019】
   for (const [tag, p] of recs) {
@@ -822,6 +828,7 @@ function pageSetup(b: Uint8Array | null): JtdxPageSetup | null {
         }
       }
     } else if (tag === 0x100b) {
+      s.byCount = p.length > 0 && (p[0] & 0x81) === 0x81;   // 【追加 0.12111】
       const g = group(p, 0, [1, 2, 1, 0, 1, 0, 1, 2]);
       if (g && g.f[7] > 0) s.halfChars = g.f[7];
     } else if (tag === 0x100d) {
@@ -832,11 +839,15 @@ function pageSetup(b: Uint8Array | null): JtdxPageSetup | null {
         if (v !== null && v > 0) s.lines = v;
       }
     } else if (tag === 0x1006 && p.length) {
-      if (p[0] & 1) { const v = be32(p, 1); if (v !== null && v > 0) s.font = v; }
+      if (p[0] & 1) { const v = be32(p, 1); if (v !== null && v > 0) s.font = v; } else s.font = 353;   // 【変更 0.12111】大きさが無ければ 10 pt
       // 【追加 0.7372】ビット 1・2 は u16 の書体の番号 2 つ (ibisOffice の観察。コードは写していない)。1 つ目を文書の既定の書体にする。
       //   作者の手元の見本で、一太郎から印刷した PDF のある 569 文書のうち、既定が ＭＳ 明朝 以外の文書 (HG教科書体・ＭＳ ゴシック・
       //   ＭＳ Ｐ明朝・HG創英角ﾎﾟｯﾌﾟ体 など 39) は、書体を指していない字がすべてその書体で印刷されていた (ｼｽﾃﾑ明朝 は ＭＳ 明朝 で印刷)
       if (p[0] & 2) { const v = be16(p, p[0] & 1 ? 5 : 1); if (v !== null) s.defaultFont = v; }
+      // 【追加 0.12111】標準の字間
+      const k = 3 + [4, 2, 2, 2, 2].reduce((a, n, i) => a + (p[0] & (1 << i) ? n : 0), 0), pv = k < p.length && !(p[0] & 0xe0) && p[k] & 2 ? be16(p, k + 1 + (p[k] & 1)) : null;
+      const sv = pv === null ? null : pv > 32767 ? pv - 65536 : pv;
+      s.pitch = sv !== null && Math.abs(sv) <= 1024 ? sv : undefined;
     } else if ((tag & 0xf0ff) === 0x3006 && (tag >> 8 & 15) >= 1 && (tag >> 8 & 15) <= 9 && p.length >= 3 && p[0] === 3) {
       // 【変更 0.1019】柱 (ヘッダー・フッター) の場所 k (1〜9) の 3k06。03・マスク (中身なし)・マスク: bit0 u8 = 出す (1)、bit1 u8、
       // bit2 が立つものは出さない、bit3 u16 = 用紙の端からの距離 1/100 mm。ezpzfile-jtd 0.5.11 (page.rs) の読み方。0.267〜0.1018 は
@@ -866,7 +877,7 @@ function pageSetup(b: Uint8Array | null): JtdxPageSetup | null {
   const ok = (a: number, z: number, total: number) => a >= 0 && z >= 0 && a + z < total * 0.9;
   if (!ok(t, bo, h)) [t, bo] = [30, 30];
   if (!ok(l, r, w)) [l, r] = [30, 30];
-  const pt = Math.round((s.font / 35.2778) * 2) / 2;
+  const pt = ptOf(s.font);
   // 【追加 0.273】段組。段の幅 = (本文の幅 − 段の間 × (段数 − 1)) ÷ 段数。段の間の記録が無いときは 2 字分 (推測)。
   // 段の幅が 20 mm に満たないときは段組にしない
   const fontPt = pt >= 4 && pt <= 100 ? pt : 10.5;
@@ -885,7 +896,8 @@ function pageSetup(b: Uint8Array | null): JtdxPageSetup | null {
     colGapRawMm: s.colGap3 != null ? Math.min(s.colGap3, 10000) / 100 : 0,
     vertical: s.vertical,
     headers: headers.sort((a, b) => a.place - b.place), pageStart,   // 【変更 0.1019】0.267〜0.1018 は pageNumber
-    ...(s.defaultFont !== undefined ? { defaultFont: s.defaultFont } : {})   // 【追加 0.7372】
+    ...(s.defaultFont !== undefined ? { defaultFont: s.defaultFont } : {}),   // 【追加 0.7372】
+    ...(s.pitch !== undefined && !s.byCount ? { charPitch: s.pitch / 1024 } : {})   // 【追加 0.12111】
   };
 }
 // 【変更 0.1019】/Header → 柱の中身。本文と同じブロック格納庫で、サブの番号 k − 1 が場所 k の柱 (ezpzfile-jtd 0.5.11)。
@@ -1109,7 +1121,7 @@ function textBoxes(text: Uint8Array | null | undefined, style: Uint8Array | null
     }
     const s = styles[i];
     out.push({ layout: id, blocks, pad: s ? s.pad.slice() : [200, 200, 100, 100], vertical: !!s && s.vertical,
-      sizePt: s && s.size !== null ? Math.round(s.size / 100 * 72 / 25.4 * 2) / 2 : null,
+      sizePt: s && s.size !== null ? ptOf(s.size) : null,
       lineGap: s ? s.gap : null, halfChars: s ? s.halfChars : null, textColor: s ? s.textColor : null, border: s ? boxBorder(s) : null, frame: fr[i] || null, anchors });
   });
   return out;
@@ -1139,3 +1151,5 @@ function fonts(b: Uint8Array | null | undefined): Map<number, string> {
 }
 // 【変更 0.1734】即時関数 (export const JtdX = (() => { … return { … }; })()) をやめ、中の関数をモジュールの直下に置いた (中身はそのまま、字下げだけ)
 export const JtdX = { normalize, parseBlocks, pageSetup, fonts, headerTexts, frames, textBoxes, background, footnotes, mergeCells };   // 【変更 0.1024】background (0.1025 footnotes、0.1026 mergeCells)   // 【変更 0.267】pageNumberFormat (0.1019 headerTexts に替えた)
+// 【追加 0.12111】1/100 mm の字の大きさ → pt (jtdx.rs の pt_of)
+function ptOf(v: number) { const pt = v / 35.2778, half = Math.round(pt * 2) / 2; return Math.abs(pt - half) <= 0.06 ? half : Math.round(pt * 100) / 100; }
