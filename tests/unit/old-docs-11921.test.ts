@@ -99,10 +99,10 @@ describe('古い一太郎', () => {
     expect(t.rows.map(cellText)).toEqual([[], ['日'], ['日']]);
     for (const r of t.rows) expect(r.lines.verticals.map(v => (v as number[])[0])).toEqual([2, 10]);
   });
-  test('字の大きさ・横倍・半角・下線・小さい字・外字、折り返し、改ページ', () => {
+  test('字の大きさ・横倍・半角・書体の番号・小さい字・外字、折り返し、改ページ', () => {
     const N = NIPPON.slice(0, 2);
     const [a, b] = blocksOf([0x12, 113, 0x80, ...N, 0x12, 2, 0, ...N, 0x12, 1, 0, ...N, 0x11, 8, 0, ...N, 0x12, 0, 2, ...N, ...N, 0x1C, 1, 2, 0xFE, 0x45, ...TEST, 0xFE, 0x42, ...NIPPON, 0xFE, 0x41]);
-    expect(a.runs.map(r => [r.text, r.lineBreak ? 1 : 0, r.style])).toEqual([['日', 0, { sizePt: 8 }], ['日', 0, { scaleX: 200 }], ['日', 0, { scaleX: 50 }], ['日', 0, { underline: 1 }],
+    expect(a.runs.map(r => [r.text, r.lineBreak ? 1 : 0, r.style])).toEqual([['日', 0, { sizePt: 8 }], ['日', 0, { scaleX: 200 }], ['日', 0, { scaleX: 50 }], ['日', 0, {}],
       ['日', 0, { sizePt: 6.5 }], ['日〓', 0, {}], ['', 1, {}], ['テスト', 0, {}]]);
     expect(a.pageBreakBefore).toBe(false);
     expect([b.pageBreakBefore, b.runs[0].text]).toEqual([true, '日本']);

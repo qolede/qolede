@@ -48,6 +48,7 @@ export const DOCX_LIB_PARA_FREE = 2000;              // 【追加 0.12081】こ�
 export const DOCX_LIB_PARA_LOAD = 36_000_000;        // 【追加 0.12081】表示用ライブラリに任せる docx・odt の段落の重さ (FREE を超えた字の数の 2 乗の合計) の上限。8,000 字の段落 1 つ、5,000 字の段落 4 つで届く
 export const DOCX_THUMB_LIB_MAIN_BYTES = 128 * 1024;  // 【追加 0.5641】縮小画像を表示用ライブラリで作る docx の本文 (word/document.xml を展開した大きさ) の上限。超えると内蔵の読み取りで作る (ライブラリは文書を丸ごと組み版し、本文 1 KB あたり約 5 ms 画面が止まる)
 export const JTDC_EXPANDED_BYTES = mb(256);         // 圧縮した一太郎文書を展開した大きさ
+export const OLD_TARO_ATR = 4 * 1024 * 1024;           // 【追加 0.13208】一太郎 Ver.2・3 の飾りのファイル (.atr) から読むバイト数 (実物は 20 KB まで)
 export const LOTUS_CELLS = 1_000_000;                 // 【追加 0.11921】Lotus 1-2-3 のファイル 1 つから読むセルの数 (リリース 2 のシートの全部は 256 × 8192 = 約 200 万だが、値の入ったものはまず無い)
 export const JSD_CELLS = 1_000_000;                   // 【追加 0.11991】三四郎のブック 1 つから読むセルの数 (罫線だけのセルも数える)
 export const CSV_CELLS = 3000000;                    // CSV・TSV を表にするセルの数
