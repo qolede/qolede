@@ -116,6 +116,7 @@ const TEXT_UNITS = [0x41, 0x3042, 0x20, 0x26, 0x3c, 0x22, 0x27, 0xff76, 0x7e, 0x
 const rec = (type: number, body: number[]) => { while ((body.length + 8) % 4) body.push(0); return [...le32(body.length + 8), ...le32(type), ...body]; };
 const i32 = (v: number) => le32(v | 0);
 const utf16 = (u: number[]) => u.flatMap(le16);
+const NEW_TYPES = new Set([23, 24, 48, 104, 105, 112, 115, 117, 130, 178, 198, 202, 208, 209, 212, 215]);
 function snapRecord(): number[] {
   const t = rnd(24);
   if (t === 0) return rec(155, [...bytes(32), ...utf16(Array.from({ length: rnd(34) }, () => pick([0x4d, 0xff33, 0x660e, 0x3c, 0x1, 0x20]))), 0, 0, ...bytes(rnd(4))]);
@@ -136,7 +137,7 @@ function snapRecord(): number[] {
   if (t === 6) return rec(163, [...bytes(8), ...le32(pick([0xffffff, 0x0000ff, rnd(2 ** 24)])), ...i32(pick([0, 1, 5, 40]))]);
   if (t === 7) return rec(165, [...bytes(8), ...le32(rnd(2 ** 24))]);
   if (t === 8) return rec(113, [...le32(pick([0xffffff, rnd(2 ** 24)]))]);
-  if (t === 9) return rec(117, [...bytes(4), ...i32(rnd(3))]);
+  if (t === 9) return rec(117, [...bytes(4), ...i32(rnd(3) % 2)]);   // 【変更 0.12301】2 (点線) は読むようになり、前の TypeScript と違う
   if (t === 10) return rec(pick([76, 77]), []);
   if (t === 11) return rec(79, [...bytes(4), ...i32(pick([18, 0, 40]))]);
   if (t === 12) { const c = rnd(4); return rec(193, [...le32(c + (rnd(6) ? 0 : 3)), ...bytes(4), ...Array.from({ length: c }, () => [...i32(rnd(3000)), ...i32(rnd(3000))]).flat()]); }
@@ -165,7 +166,8 @@ function snapRecord(): number[] {
     area.splice(44, 4, ...le32(po)); area.splice(48, 4, ...le32(rnd(10) ? px : px + 4));
     return rec(199, [...bytes(16), ...le32(data), ...area]);
   }
-  return rec(rnd(300), bytes(rnd(20)));
+  const type = rnd(300);   // 【変更 0.12301】新しく読む命令は、前の TypeScript と比べない (gci-12301.test.ts)
+  return rec(NEW_TYPES.has(type) ? type + 300 : type, bytes(rnd(20)));
 }
 function snapshot(): Uint8Array {
   const recs: number[][] = Array.from({ length: rnd(25) }, snapRecord);

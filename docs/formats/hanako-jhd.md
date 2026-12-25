@@ -143,4 +143,4 @@ Embedding n の中身は一太郎と同じ読み方です (ichitaro-jtd.md の 1
 
 ## 8. 出していないもの
 
-影、半透明 (AlphaBlend)、文字の飾り (囲み・網掛けなど)、部品の接続 (ConnectorMng)、画面切り替え (AnimationInf)。
+影、半透明 (AlphaBlend。24 バイトずつ [種類][図形の番号][中の番号 (無ければ −1)][0…]。見本 4 図面はどれも値が 0 で、半透明の図形は無い)、文字の飾り (囲み・網掛けなど)、部品の接続 (ConnectorMng)、画面切り替え (AnimationInf)。

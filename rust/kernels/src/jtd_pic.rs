@@ -318,17 +318,52 @@ fn pen_hex(c: u32) -> String { if c & 0xffffff == 0xffffff { "#000000".to_string
 fn ok(n: f64) -> bool { n.is_finite() && n.abs() < 1e6 }   // 座標として使える数か (有限で 100 万未満)
 /// +(x).toFixed(2)
 fn r2(x: f64) -> f64 { js_to_fixed(x, 2).parse::<f64>().unwrap_or(f64::NAN) }
+/// 【追加 0.12301】番号で選ぶ物: ペン (112) の [色, 太さ]、塗り (130) の色、線 202 の太さ (178)
+#[derive(Clone)]
+enum Tool { Pen(String, i64), Brush(String), Bar(i64) }
+/// 【追加 0.12301】線種 (117)。2 破線・3 一点鎖線・4 二点鎖線の線と間の長さは、一太郎の PDF で測った目盛りの数 (unit が 1 目盛り)。1 は見本が無く、0.12251 までの破線のまま。-1 は PDF で切れ目の無い線
+fn dash_of(style: i64, unit: f64) -> Option<String> {
+    let of: &[f64] = match style { 1 => return Some("3 2".to_string()), 2 => &[2.0, 2.0], 3 => &[17.0, 1.0, 1.0, 1.0], 4 => &[15.0, 1.0, 1.0, 1.0, 1.0, 1.0], _ => return None };
+    if !(unit > 0.0 && ok(unit)) { return None; }
+    Some(of.iter().map(|x| js_to_fixed(x * unit, 2)).collect::<Vec<_>>().join(" "))
+}
+/// 【追加 0.12301】白黒 (1 ビット) の画像の記録 199 を BMP にする。q は見出し (大きさ・1 行のバイト数・色の表と画素の位置) の始まり、end は記録の終わり
+fn bmp1(b: &[u8], q: usize, end: usize) -> Option<(usize, usize, Vec<u8>)> {
+    if q + 52 > end || end > b.len() || le32(b, q + 32) != 1 { return None; }
+    let (w, h, stride, po, px) = (le32(b, q + 16) as usize, le32(b, q + 20) as usize, le32(b, q + 24) as usize, le32(b, q + 44) as usize, le32(b, q + 48) as usize);
+    if w == 0 || h == 0 || w > 65535 || h > 65535 || stride < w.div_ceil(8) || po + 8 > px || (q + px) as u64 + stride as u64 * h as u64 > end as u64 { return None; }
+    let row = w.div_ceil(32) * 4;
+    let mut out = Vec::with_capacity(62 + row * h);
+    out.extend_from_slice(b"BM");
+    for x in [(62 + row * h) as u32, 0, 62, 40, w as u32, (h as u32).wrapping_neg(), 1 | 1 << 16, 0, (row * h) as u32, 0, 0, 2, 0] { out.extend_from_slice(&x.to_le_bytes()); }
+    for k in 0..2 { let c = q + po + k * 4; out.extend_from_slice(&[b[c], b[c + 1], b[c + 2], 0]); }
+    for y in 0..h {
+        let s = q + px + y * stride;
+        out.extend_from_slice(&b[s..s + row.min(stride)]);
+        out.resize(62 + row * (y + 1), 0);
+    }
+    Some((w, h, out))
+}
 struct Gci { w: u32, h: u32, svg: U, texts: Vec<Vec<u16>> }
 fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {   // GCI の描画命令の列を読み、ペン・ブラシ・書体・変換の状態を保ちながら図形・文字の並びにする (大きさが 0 か side を超えれば None)
     let v = V(b);
     let (w, h) = (v.u32(72)?, v.u32(76)?);
     if !(w > 0 && h > 0 && w as f64 <= side && h as f64 <= side) { return Ok(None); }
     let (mut ox, mut oy, mut sx, mut sy) = (0f64, 0f64, 1f64, 1f64);
-    let (mut pen_c, mut pen_w, mut dash, mut brush, mut text_c) = ("#000000".to_string(), 1f64, false, "#ffffff".to_string(), "#000000".to_string());
+    let (mut pen_c, mut pen_w, mut dash, mut brush, mut text_c) = ("#000000".to_string(), 1f64, None::<String>, "#ffffff".to_string(), "#000000".to_string());
     let (mut font, mut size, mut angle, mut in_path, mut mark_r): (Option<Vec<u16>>, Option<i64>, f64, bool, i64) = (None, None, 0.0, false, 18);
     let mut objs: Vec<FontObj> = Vec::new();
     let mut fmap: crate::jsutil::FxMap<u32, usize> = Default::default();
     let mut fsel: Option<usize> = None;
+    // 【追加 0.12301】tools: 番号ごとのペン・塗り、bar: 線 202 の太さ、clip: 切り抜きの範囲を作っている間 (104〜105)、path: 今の点から続く線 (208・212・215)
+    let mut tools: crate::jsutil::FxMap<u32, Tool> = Default::default();
+    let (mut bar, mut clip, mut path) = (0i64, false, U::default());
+    // 【追加 0.12301】raw_w: ペンに書いてある太さ、line_w: 115 の太さ (ペンの太さが 0 のとき使う)、keep: 23 で控えた座標の変換、
+    // area・areas・cut: 作っている切り抜きの範囲・番号ごとの範囲・選んだ範囲 (左・上・右・下。画像だけに使う)
+    let (mut raw_w, mut line_w, mut keep_xf) = (0i64, 0i64, Vec::<(f64, f64, f64, f64)>::new());
+    let (mut area, mut cut): (Option<[f64; 4]>, Option<[f64; 4]>) = (None, None);
+    let mut areas: crate::jsutil::FxMap<u32, [f64; 4]> = Default::default();
+    let wide = |raw: i64, line: i64, sx: f64| jmax(0.6, if raw > 0 { raw } else { line } as f64 * sx);
     let name16 = |q: u64, end: u64| -> R<Option<Vec<u16>>> {
         let mut t = Vec::new();
         for i in 0..32u64 { if q + 28 + i * 2 + 2 > end { break; } let c = v.u16(q + 28 + i * 2)? as u16; if c == 0 { break; } t.push(c); }
@@ -342,17 +377,91 @@ fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {   // GCI の描画命令の列�
         let n = v.u32(p)? as u64;
         let t = v.u32(p + 4)?;
         if n == 0 { return Err(Throw); }   // 前の TypeScript は止まらない (JSSnapShot32 として正しいもの (snapshot32 が通ったもの) には無い)
-        let st = |s: &mut U, pen_c: &str, pen_w: f64, dash: bool| { s.s(" stroke=\""); s.s(pen_c); s.s("\" stroke-width=\""); s.fx(pen_w); s.s("\""); if dash { s.s(" stroke-dasharray=\"3 2\""); } };
+        let st = |s: &mut U, pen_c: &str, pen_w: f64, dash: &Option<String>| { s.s(" stroke=\""); s.s(pen_c); s.s("\" stroke-width=\""); s.fx(pen_w); s.s("\""); if let Some(d) = dash { s.s(" stroke-dasharray=\""); s.s(d); s.s("\""); } };
         let xf = |x: f64| r2((x - ox) * sx);
         let yf = |y: f64| r2((y - oy) * sy);
-        if t == 36 && n >= 16 { ox = v.i32(p + 8)? as f64; oy = v.i32(p + 12)? as f64; }
+        // 【追加 0.12301】23〜24 の間 (貼った画像) の倍率と原点は、外の座標に重ねる
+        if t == 23 { keep_xf.push((ox, oy, sx, sy)); }
+        else if t == 24 { if let Some(k) = keep_xf.pop() { (ox, oy, sx, sy) = k; } }
+        else if t == 36 && n >= 16 && !keep_xf.is_empty() { ox += v.i32(p + 8)? as f64; oy += v.i32(p + 12)? as f64; }
+        else if t == 40 && n >= 24 && !keep_xf.is_empty() {
+            let d = [v.i32(p + 8)? as f64, v.i32(p + 12)? as f64, v.i32(p + 16)? as f64, v.i32(p + 20)? as f64];
+            if d.iter().all(|&x| x != 0.0) { sx *= d[0] / d[1]; ox /= d[0] / d[1]; sy *= d[2] / d[3]; oy /= d[2] / d[3]; }
+        }
+        else if t == 36 && n >= 16 { ox = v.i32(p + 8)? as f64; oy = v.i32(p + 12)? as f64; }
         else if t == 40 && n >= 24 && v.i32(p + 12)? != 0 && v.i32(p + 20)? != 0 { sx *= v.i32(p + 8)? as f64 / v.i32(p + 12)? as f64; sy *= v.i32(p + 16)? as f64 / v.i32(p + 20)? as f64; }
-        else if t == 163 && n >= 24 { pen_c = pen_hex(v.u32(p + 16)?); pen_w = jmax(0.6, v.i32(p + 20)? as f64 * sx); }
+        else if t == 163 && n >= 24 { pen_c = pen_hex(v.u32(p + 16)?); raw_w = v.i32(p + 20)? as i64; pen_w = wide(raw_w, line_w, sx); }
+        else if t == 115 && n >= 12 { line_w = v.i32(p + 8)? as i64; pen_w = wide(raw_w, line_w, sx); }   // 【追加 0.12301】線の太さ
         else if t == 165 && n >= 20 { brush = hex(v.u32(p + 16)?); }
         else if t == 113 && n >= 12 { text_c = pen_hex(v.u32(p + 8)?); }
-        else if t == 117 && n >= 16 { dash = v.i32(p + 12)? == 1; }
-        else if t == 76 { in_path = true; }
-        else if t == 77 { in_path = false; }
+        else if t == 117 && n >= 16 {   // 【変更 0.12301】0.12191 までは破線だけで、点線・鎖線を実線にしていた
+            let unit = if n >= 20 { v.i32(p + 16)? as f64 } else { 0.0 };   // 模様の 1 目盛り。線種 -1 は PDF で切れ目の無い線
+            dash = dash_of(v.i32(p + 12)? as i64, unit * (sx.abs() + sy.abs()) / 2.0);
+        }
+        else if t == 76 { in_path = true; path = U::default(); }
+        else if t == 77 {   // 【変更 0.12301】76〜77 の間の線で囲んだ所を塗る (数式の根号・かっこ)
+            if in_path && !path.0.is_empty() { svg.s("<path d=\""); svg.0.append(&mut path.0); svg.s("\" fill=\""); svg.s(&brush); svg.s("\"/>"); parts += 1; }
+            in_path = false;
+        }
+        // 【追加 0.12301】104〜105 は切り抜きの範囲で、描く線ではない。0.12191 までは図のまわりに枠の線が出ていた
+        else if t == 104 { clip = true; area = None; }
+        else if t == 105 { clip = false; if n >= 12 && let Some(a) = area.take() { areas.insert(v.u32(p + 8)?, a); } }
+        else if t == 48 && n >= 12 { cut = areas.get(&v.u32(p + 8)?).copied(); }
+        else if clip && t == 195 {
+            let cnt = if n >= 20 { v.u32(p + 8)? as u64 } else { 0 };
+            for i in 0..cnt {
+                if 28 + i * 8 > n { break; }
+                let (x, y) = (xf(v.i32(p + 20 + i * 8)? as f64), yf(v.i32(p + 24 + i * 8)? as f64));
+                area = Some(match area { None => [x, y, x, y], Some(a) => [a[0].min(x), a[1].min(y), a[2].max(x), a[3].max(y)] });
+            }
+        }
+        else if t == 199 && n >= 92 && v.u32(p + 60)? == 1 {   // 白黒の画像。選んだ範囲の外は切る。ほかの画像は snapshot32 が取り出す
+            let r = [xf(v.i32(p + 8)? as f64), yf(v.i32(p + 12)? as f64), xf(v.i32(p + 16)? as f64), yf(v.i32(p + 20)? as f64)];
+            let c = cut.map_or(r, |c| [r[0].max(c[0]), r[1].max(c[1]), r[2].min(c[2]), r[3].min(c[3])]);
+            if r.iter().chain(&c).all(|&x| ok(x)) && r[2] > r[0] && r[3] > r[1] && c[2] > c[0] && c[3] > c[1]
+                && let Some((_, _, bmp)) = bmp1(b, p as usize + 28, (p + n) as usize) {
+                svg.s("<svg x=\""); svg.n(c[0]); svg.s("\" y=\""); svg.n(c[1]); svg.s("\" width=\""); svg.fx(c[2] - c[0]); svg.s("\" height=\""); svg.fx(c[3] - c[1]);
+                svg.s("\" viewBox=\""); svg.n(c[0]); svg.s(" "); svg.n(c[1]); svg.s(" "); svg.fx(c[2] - c[0]); svg.s(" "); svg.fx(c[3] - c[1]);
+                svg.s("\" overflow=\"hidden\"><image x=\""); svg.n(r[0]); svg.s("\" y=\""); svg.n(r[1]); svg.s("\" width=\""); svg.fx(r[2] - r[0]); svg.s("\" height=\""); svg.fx(r[3] - r[1]);
+                svg.s("\" preserveAspectRatio=\"none\" href=\"data:image/bmp;base64,"); { let mut t = Vec::new(); crate::jtd::encode_into(&mut t, &bmp, &[]); svg.0.extend(t.iter().map(|&c| c as u16)); } svg.s("\"/></svg>"); parts += 1;
+            }
+        }
+        else if t == 112 && n >= 24 { tools.insert(v.u32(p + 12)?, Tool::Pen(pen_hex(v.u32(p + 16)?), v.i32(p + 20)? as i64)); }
+        else if t == 130 && n >= 24 { if v.i32(p + 20)? != -1 { tools.insert(v.u32(p + 12)?, Tool::Brush(hex(v.u32(p + 16)?))); } }
+        else if t == 178 && n >= 28 { let w = if n >= 44 && v.i32(p + 24)? == 20 { v.i32(p + 40)? } else { 0 }; tools.insert(v.u32(p + 12)?, Tool::Bar(w as i64)); }
+        else if (t == 208 || t == 212) && n >= 16 {
+            let (x, y) = (xf(v.i32(p + 8)? as f64), yf(v.i32(p + 12)? as f64));
+            if ok(x) && ok(y) && (t == 208 || !path.0.is_empty()) { path.s(if t == 208 { "M" } else { "L" }); path.n(x); path.s(" "); path.n(y); }
+        }
+        else if (t == 215 && n >= 16) || (t == 198 && n >= 20) {   // ベジェ曲線。215 は今の点から、198 は始めの点も持つ 1 本の線
+            let (cnt, at, head) = (v.u32(p + 8)? as u64, if t == 215 { p + 16 } else { p + 20 }, (t == 198) as u64);
+            if cnt >= 3 + head && (cnt - head).is_multiple_of(3) && at - p + cnt * 8 <= n && (t == 198 || !path.0.is_empty()) {
+                let mut d = U::default();
+                let mut good = true;
+                for i in 0..cnt {
+                    let (x, y) = (xf(v.i32(at + i * 8)? as f64), yf(v.i32(at + 4 + i * 8)? as f64));
+                    good &= ok(x) && ok(y);
+                    d.s(if i == 0 && head == 1 { "M" } else if (i - head).is_multiple_of(3) { "C" } else { " " }); d.n(x); d.s(" "); d.n(y);
+                }
+                if good && t == 215 { path.0.append(&mut d.0); }
+                else if good { svg.s("<path d=\""); svg.0.append(&mut d.0); svg.s("\" fill=\"none\""); st(&mut svg, &pen_c, pen_w, &dash); svg.s("/>"); parts += 1; }
+            }
+        }
+        else if t == 209 && n >= 12 {   // 線の終わり。1 なら閉じる。76〜77 の外ではここで線を描く
+            let close = v.u32(p + 8)? == 1;
+            if close && !path.0.is_empty() { path.s("Z"); }
+            if !in_path && !path.0.is_empty() {
+                svg.s("<path d=\""); svg.0.append(&mut path.0); svg.s("\" fill=\""); svg.s(if close { &brush } else { "none" }); svg.s("\"");
+                st(&mut svg, &pen_c, pen_w, &dash); svg.s("/>"); parts += 1;
+            }
+        }
+        else if t == 202 && n >= 24 {   // 数式の分数の横線。太さは 178
+            let c = [xf(v.i32(p + 8)? as f64), yf(v.i32(p + 12)? as f64), xf(v.i32(p + 16)? as f64), yf(v.i32(p + 20)? as f64)];
+            if c.iter().all(|&x| ok(x)) {
+                svg.s("<line x1=\""); svg.n(c[0]); svg.s("\" y1=\""); svg.n(c[1]); svg.s("\" x2=\""); svg.n(c[2]); svg.s("\" y2=\""); svg.n(c[3]); svg.s("\"");
+                st(&mut svg, "#000000", jmax(0.6, bar as f64 * sx), &None); svg.s("/>"); parts += 1;
+            }
+        }
         else if t == 79 && n >= 16 { mark_r = v.i32(p + 12)?; }
         else if t == 193 && n >= 24 {
             let cnt = v.u32(p + 8)? as u64;
@@ -375,6 +484,12 @@ fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {   // GCI の描画命令の列�
             fmap.insert(key, objs.len() - 1);
         }
         else if t == 96 && n >= 12 {
+            match tools.get(&v.u32(p + 8)?) {   // 【追加 0.12301】
+                Some(Tool::Pen(c, w)) => { pen_c = c.clone(); raw_w = *w; pen_w = wide(raw_w, line_w, sx); }
+                Some(Tool::Brush(c)) => brush = c.clone(),
+                Some(Tool::Bar(w)) => bar = *w,
+                None => {}
+            }
             if let Some(&k) = fmap.get(&v.u32(p + 8)?) {
                 fsel = Some(k);
                 let o = &objs[k];
@@ -382,7 +497,7 @@ fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {   // GCI の描画命令の列�
                 if let Some(s) = o.size { size = Some(s); angle = o.angle; }
             }
         }
-        else if t == 101 && n >= 12 { let key = v.u32(p + 8)?; let o = fmap.remove(&key); if o.is_some() && o == fsel { fsel = None; } }
+        else if t == 101 && n >= 12 { let key = v.u32(p + 8)?; tools.remove(&key); let o = fmap.remove(&key); if o.is_some() && o == fsel { fsel = None; } }
         else if t == 155 && n >= 44 {
             let mut s = Vec::new();
             for i in 0..32u64 { if p + 40 + i * 2 + 2 > p + n { break; } let c = v.u16(p + 40 + i * 2)? as u16; if c == 0 { break; } s.push(c); }
@@ -393,7 +508,7 @@ fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {   // GCI の描画命令の列�
             let c = [xf(v.i32(p + 8)? as f64), yf(v.i32(p + 12)? as f64), xf(v.i32(p + 16)? as f64), yf(v.i32(p + 20)? as f64)];
             if c.iter().all(|&x| ok(x)) {
                 svg.s("<line x1=\""); svg.n(c[0]); svg.s("\" y1=\""); svg.n(c[1]); svg.s("\" x2=\""); svg.n(c[2]); svg.s("\" y2=\""); svg.n(c[3]); svg.s("\"");
-                st(&mut svg, &pen_c, pen_w, dash); svg.s("/>"); parts += 1;
+                st(&mut svg, &pen_c, pen_w, &dash); svg.s("/>"); parts += 1;
             }
         } else if t == 195 && n >= 20 {
             let cnt = v.u32(p + 8)? as u64;
@@ -406,7 +521,7 @@ fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {   // GCI の描画命令の列�
                     svg.s("<polyline points=\"");
                     for (k, q) in pts.iter().enumerate() { if k > 0 { svg.s(" "); } svg.n(q.0); svg.s(","); svg.n(q.1); }
                     svg.s("\" fill=\""); svg.s(if in_path || closed { &brush } else { "none" }); svg.s("\"");
-                    if in_path { svg.s(" stroke=\"none\""); } else { st(&mut svg, &pen_c, pen_w, dash); }
+                    if in_path { svg.s(" stroke=\"none\""); } else { st(&mut svg, &pen_c, pen_w, &dash); }
                     svg.s("/>"); parts += 1;
                 }
             }
@@ -417,7 +532,7 @@ fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {   // GCI の描画命令の列�
             if [cx, cy, rx, ry].iter().all(|&x| ok(x)) && rx > 0.0 && ry > 0.0 {
                 if a1 == 0 && b1 == 0 && a2 == 0 && b2 == 0 {
                     svg.s("<ellipse cx=\""); svg.fx(cx); svg.s("\" cy=\""); svg.fx(cy); svg.s("\" rx=\""); svg.fx(rx); svg.s("\" ry=\""); svg.fx(ry); svg.s("\" fill=\""); svg.s(&brush); svg.s("\"");
-                    st(&mut svg, &pen_c, pen_w, dash); svg.s("/>");
+                    st(&mut svg, &pen_c, pen_w, &dash); svg.s("/>");
                 } else {
                     let s0 = unsafe { js_atan2(b1 as f64, a1 as f64) };
                     let e0 = unsafe { js_atan2(b2 as f64, a2 as f64) };
@@ -425,7 +540,7 @@ fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {   // GCI の描画命令の列�
                     while d <= 0.0 { d += 2.0 * std::f64::consts::PI; }
                     let pt = |s: &mut U, a: f64| { s.fx(cx + rx * unsafe { js_cos(a) }); s.s(","); s.fx(cy + ry * unsafe { js_sin(a) }); };
                     svg.s("<path d=\"M"); pt(&mut svg, s0); svg.s(" A"); svg.fx(rx); svg.s(","); svg.fx(ry); svg.s(if d > std::f64::consts::PI { " 0 1 1 " } else { " 0 0 1 " }); pt(&mut svg, e0);
-                    svg.s("\" fill=\"none\""); st(&mut svg, &pen_c, pen_w, dash); svg.s("/>");
+                    svg.s("\" fill=\"none\""); st(&mut svg, &pen_c, pen_w, &dash); svg.s("/>");
                 }
                 parts += 1;
             }
