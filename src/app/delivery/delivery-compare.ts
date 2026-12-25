@@ -26,14 +26,22 @@ import { DirPicker } from '../shell/dir-picker';   // 【追加 0.1014】
 type CFile = File & { customPath?: string };   // 比べるファイル (customPath は成果品の中の道筋)
 interface CompareRow { kind: '相手だけ' | 'こちらだけ' | '中身が違う'; path: string; other: string; detail: string[]; id: string | null; }   // 比べた結果の 1 行
 
+/** 2 つの並びが同じか。【追加 0.15355】4 バイトずつ比べる (0.15354 までは 1 バイトずつで、比べる時間が約 4 倍かかった) */
+export function sameBuffer(x: ArrayBuffer, y: ArrayBuffer): boolean {
+  if (x.byteLength !== y.byteLength) return false;
+  const n = x.byteLength >> 2, p = new Int32Array(x, 0, n), q = new Int32Array(y, 0, n);
+  for (let i = 0; i < n; i++) if (p[i] !== q[i]) return false;
+  const u = new Uint8Array(x, n * 4), v = new Uint8Array(y, n * 4);   // 4 で割り切れない残り
+  for (let i = 0; i < u.length; i++) if (u[i] !== v[i]) return false;
+  return true;
+}
 /** 2 つのファイルの中身が同じか (大きさが同じものだけを頼む)。塊ごとに読み、違えばそこでやめる */
 async function sameBytes(a: Blob, b: Blob, stopped: () => boolean): Promise<boolean> {
   if (a.size !== b.size) return false;
   for (let at = 0; at < a.size; at += COMPARE_CHUNK_BYTES) {
     if (stopped()) throw Object.assign(new Error('比べるのをやめました'), { name: 'AbortError' });
     const [x, y] = await Promise.all([a.slice(at, at + COMPARE_CHUNK_BYTES).arrayBuffer(), b.slice(at, at + COMPARE_CHUNK_BYTES).arrayBuffer()]);
-    const u = new Uint8Array(x), v = new Uint8Array(y);
-    for (let i = 0; i < u.length; i++) if (u[i] !== v[i]) return false;
+    if (!sameBuffer(x, y)) return false;
   }
   return true;
 }

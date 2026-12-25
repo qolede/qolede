@@ -38,6 +38,10 @@ export const AuthList = {
   hide() {   // 信憑性の一覧を閉じる (調べている途中なら止める)
     if (AuthList.el) { AuthList.el.style.display = 'none'; modalHide(AuthList.el); }   // 【変更 0.1245】<dialog>
     AuthList.running++;
+    // 【追加 0.15355】行は閉じるときに片付ける (開くときに必ず作り直す)。0.15354 までは残していたので、次に開くと、前の行の並びを計算してから
+    // 作り直した行の並びをもう一度計算し、写真が 1 万枚を超えると 1 秒の止まりが 2 回続いた
+    AuthList.trs = [];
+    document.getElementById('auth-tbody')?.replaceChildren();
     // 【追加 0.439】開く前にフォーカスのあった所 (ツリーなど) へ戻す
     const b = AuthList.backFocus;
     AuthList.backFocus = null;

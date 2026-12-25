@@ -1080,7 +1080,7 @@ const PrintUi_ = {
   //   回した画像を作れないときは、元の向きへ黙って戻さず、理由を出して印刷を止める
   //   (外部のコードレビュー_0213 の R2)。
   async prepareImage(cur: PrintCur) {
-    PrintUi.checkNotHolding();   // 【追加 0.604】
+    PrintUi.checkImageReady(cur.fd);   // 【追加 0.604】
     const el = document.getElementById('view-image') as HTMLImageElement;
     const p = PrintUi.prefs;
     const ft = p.footer ? (must(cur.fd, '印刷するファイル').name + (TiffPager.fileData === cur.fd && TiffPager.count > 1 ? '  ' + (TiffPager.index + 1) + ' / ' + TiffPager.count + ' ページ' : '') + '  ' + PrintUi.today()) : '';
@@ -1150,7 +1150,8 @@ const PrintUi_ = {
   prepareImageSync(cur: PrintCur) {
     // 【追加 0.687】窓で描いている TIFF は、待てないので画面の絵を印刷する (きれいに印刷するには右下の印刷パネルから)
     if (PrintUi.tiffPane(cur.fd)) return PrintUi.snapshotCanvas(pageEl('view-pdf'), cur);
-    if (ImageHold.isHolding()) { showToast(PrintUi.HOLD_MSG, 'warn'); return false; }   // 【追加 0.604】
+    const wait = PrintUi.imageWaitNote(cur.fd);
+    if (wait) { showToast(wait, 'warn'); return false; }   // 【追加 0.604】
     const el = document.getElementById('view-image') as HTMLImageElement;
     const p = PrintUi.prefs;
     const ft = p.footer ? (must(cur.fd, '印刷するファイル').name + (TiffPager.fileData === cur.fd && TiffPager.count > 1 ? '  ' + (TiffPager.index + 1) + ' / ' + TiffPager.count + ' ページ' : '') + '  ' + PrintUi.today()) : '';
@@ -1566,8 +1567,18 @@ const PrintUi_ = {
   // 【追加 0.604】写真を切り替えている途中 (前の写真を薄く残して次を読み込んでいる間) は、画像の印刷を始めない。
   // 前の画像と次のファイル名の組み合わせで印刷の準備ができていた (コードレビュー_0602 の R6)。文は画面の札「読み込み中: …」に合わせる
   HOLD_MSG: '読み込み中です (薄く見えているのは前の写真)。表示されてから印刷してください',
-  checkNotHolding() {   // 写真を切り替えている途中は印刷しない (名前が PrintHolding の誤りを投げる)
-    if (ImageHold.isHolding()) { const e = new Error(PrintUi.HOLD_MSG); e.name = 'PrintHolding'; throw e; }
+  // 【追加 0.15355】まだ何も描けていない画像 (展開に時間のかかる TIFF を開いた直後) の案内。0.15354 までは、空の <img> で準備を
+  // 始め、「印刷する画像を読み込めませんでした」と、壊れた画像のように知らせていた
+  NOT_YET_MSG: '画像を読み込み中です。表示されてから印刷してください',
+  /** 今は画像を印刷できない理由 (印刷してよければ空) */
+  imageWaitNote(fd: FileRec | null): string {
+    if (ImageHold.isHolding()) return PrintUi.HOLD_MSG;
+    const drawn = PrintUi.tiffPane(fd) ? !!PdfPane.session?.base : !!ImageHold.el.getAttribute('src');   // 窓で描く TIFF は、最初のページの大きさが決まるまで描けない
+    return drawn ? '' : PrintUi.NOT_YET_MSG;
+  },
+  checkImageReady(fd: FileRec | null) {   // 写真を切り替えている途中・描けていないうちは印刷しない (名前が PrintHolding の誤りを投げる)
+    const note = PrintUi.imageWaitNote(fd);
+    if (note) { const e = new Error(note); e.name = 'PrintHolding'; throw e; }
   },
   // 【追加 0.205】印刷の準備を始めたときと表示中のファイルが違えば中止する
   checkSame(cur: PrintCur) {
@@ -1582,7 +1593,8 @@ const PrintUi_ = {
     if (PrintUi.album?.active && PrintUi.pop && !PrintUi.pop.hidden) { await PrintUi.album.run(); return; }   // 【追加 0.965】
     const cur: any = PrintUi.current();
     if (!['cad', 'image', 'text', 'md', 'office', 'folder', 'ooxml', 'auth', 'inspect'].includes(cur.kind)) { PrintUi.open(); return; }
-    if (cur.kind === 'image' && ImageHold.isHolding()) { showToast(PrintUi.HOLD_MSG, 'warn'); return; }   // 【追加 0.604】R6
+    const wait = cur.kind === 'image' ? PrintUi.imageWaitNote(cur.fd) : '';
+    if (wait) { showToast(wait, 'warn'); return; }   // 【追加 0.604】R6
     PrintUi.busy = true;
     cur.token = AppState.previewToken;   // 【追加 0.207】
     const go = PrintUi.pop.querySelector('#pr-go');
@@ -1600,7 +1612,7 @@ const PrintUi_ = {
       if (ok) PrintUi.checkSame(cur);
     } catch (e) {
       if (errName(e) === 'PrintMoved') { moved = true; showToast('準備中に表示が変わったため、印刷を中止しました', 'warn'); }
-      else if (errName(e) === 'PrintHolding') showToast(PrintUi.HOLD_MSG, 'warn');   // 【追加 0.604】
+      else if (errName(e) === 'PrintHolding') showToast(PrintUi.imageWaitNote(cur.fd) || PrintUi.NOT_YET_MSG, 'warn');   // 【追加 0.604】
       else { console.error(e); showToast(failText('この内容', e, '印刷'), 'error'); }
       ok = false;
     }
