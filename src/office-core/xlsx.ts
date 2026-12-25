@@ -1,6 +1,7 @@
 import { OOXML_LIB_PRECOUNT_BYTES, SHEET_COLS, SHEET_LINKS, SHEET_ROWS, XLSX_SHEET_PIECE_CHARS, XLSX_SHEET_SPLIT_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeError, ooxmlAll, ooxmlAttr, makeMedia, ooxmlNum, readRels, relOfType, relsFromText, relsPathFor, ooxmlRelId } from './prelude';
 import { kernelsText, takeF64, takeResult, utf16Bytes, withKernels } from '../common/kernels';   // 【追加 0.9914】
+import { xmlHeadEncoding } from '../common/text-encoding';   // 【追加 0.12244】
 import { NumFmt } from './numfmt';
 import type { OfficeMedia, OfficeMediaRef, OfficeRel, OfficeTheme, OfficeUrls, OfficeZip } from './prelude';
 import type { DmlCtx } from './dml';
@@ -175,7 +176,9 @@ export async function xlsxFirstSheetValues(z: OfficeZip, wbPart: string, wbDoc: 
 /** 【追加 0.5181】シートの XML (バイト列) の '<v>' と '<is>' の数 (値のあるセルの数) */
 export function countValueCells(u8: Uint8Array): number {
   let n = 0;
-  for (let i = u8.indexOf(0x3C); i >= 0 && i + 3 < u8.length; i = u8.indexOf(0x3C, i + 1)) {
+  // 【変更 0.12244】「<」は続けてなめて探す (結果は同じ)。0.12243 までは「<」ごとに indexOf を呼び直していて、6,000 万バイトのシートで約 0.3 秒かかった
+  for (let i = 0, e = u8.length - 3; i < e; i++) {
+    if (u8[i] !== 0x3C) continue;
     const a = u8[i + 1], b = u8[i + 2];
     if ((a === 0x76 && b === 0x3E) || (a === 0x69 && b === 0x73 && u8[i + 3] === 0x3E)) n++;
   }
@@ -203,8 +206,13 @@ const THEME_KEYS = ['lt1', 'dk1', 'lt2', 'dk2', 'accent1', 'accent2', 'accent3',
 // シート 1 枚 (part) を読んで XlSheet にする。行・セル・列・結合・リンク・図・枠固定を読み、大きなシートは分けて読む
 export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[], theme: OfficeTheme, styles: XlStyles, media: OfficeMedia, date1904: boolean): Promise<XlSheet> {
   const big = z.size(part) > XLSX_SHEET_SPLIT_BYTES;
-  const text = await z.text(part);
-  if (text === null) throw new OfficeError('シートの中身が見つかりませんでした。');
+  // 【変更 0.12244】UTF-8 のシート (ふつうはこれ) はバイトのまま部品に渡し、部品が文字にする (xlsx_sheet8)。0.12243 までは z.text で文字にしてから
+  //   1 字ずつ UTF-16 に写していて、20 万行のシートで約 0.9 秒かかった。UTF-16 など別の文字コードの宣言・BOM のあるシートは今までどおり
+  //   (バイトを返さない書庫の口 = 試験用の代わりの物 では、今までどおり文字で読む)
+  const bytes = await z.bytes(part);
+  const enc = bytes ? xmlHeadEncoding(bytes) : null;
+  const text = !bytes ? await z.text(part) : enc === null || enc === 'utf-8' ? null : new TextDecoder(enc).decode(bytes);
+  if (!bytes && text === null) throw new OfficeError('シートの中身が見つかりませんでした。');
   const relsName = relsPathFor(part);
   const rels = await z.text(relsName);
   const ctx = THEME_KEYS.map(k => theme.colors[k] ?? '').join(',') + '\n' + (styles.indexed ? styles.indexed.map(c => c ?? '').join(',') : '-');
@@ -216,7 +224,8 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
   withKernels((k, put) => {
     const at = (t: string | null) => t ? put(utf16Bytes(t)).ptr : 0;   // 文字を UTF-16 で部品のメモリーに置く (無ければ 0)
     const lim = put(new Uint8Array(new Float64Array([XLSX_SHEET_PIECE_CHARS, SHEET_COLS, SHEET_ROWS, SHEET_LINKS]).buffer));
-    const rc = k.xlsx_sheet(at(text), text.length, big ? 1 : 0, at(rels), rels ? rels.length : 0, rels === null ? 0 : 1, at(part), part.length, at(ctx), ctx.length, lim.ptr);
+    const rest = [big ? 1 : 0, at(rels), rels ? rels.length : 0, rels === null ? 0 : 1, at(part), part.length, at(ctx), ctx.length, lim.ptr] as const;
+    const rc = text === null ? k.xlsx_sheet8(put(bytes!).ptr, bytes!.length, ...rest) : k.xlsx_sheet(at(text), text.length, ...rest);
     if (rc === -1) throw new OfficeError(part + ' を読めませんでした (XML として壊れています)。');
     if (rc === -2) throw new OfficeError(relsName + ' を読めませんでした (XML として壊れています)。');
     const raw = JSON.parse(new TextDecoder().decode(takeResult(k))) as RawSheet;
