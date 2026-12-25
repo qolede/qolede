@@ -1048,8 +1048,11 @@ dependencies = [
 name = "sevenz"
 version = "0.0.0"
 dependencies = [
+ "bzip2",
  "crc32fast",
  "lzma-rust2",
+ "ppmd-rust",
+ "ruzstd",
  "zesven",
 ]
 

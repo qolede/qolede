@@ -5,7 +5,7 @@ import { XdwPage, XdwPager } from '../formats/xdw/xdw-view';   // 【追加 0.26
 import { xdwInfo } from '../formats/xdw/xdw-read';   // 【追加 0.2662】
 import { devLog } from '../../common/ignore';   // 【追加 0.562】
 import { MDB_TABLE_CELLS } from '../../common/limits';   // 【追加 0.3501】
-import { ZipReader } from '../../common/zip';   // 【追加 0.704】
+import { ZIP_OTHER_METHODS, ZipReader } from '../../common/zip';   // 【追加 0.704】【変更 0.12102】
 import { bomEncoding, detectTextEncoding, encodingDisplayName, trimUtf8Tail, xmlDeclRawEncoding } from '../../common/text-encoding';   // 【追加 0.850】【変更 0.2501】推し量りの本体も
 import { SxfZipReader } from '../../cad-engine/index';   // 【変更 0.10994】SxfFeatureParser (HEADER の文字の戻し) は部品の中に
 import { escapeHtml, safeSanitize } from '../base/prelude';
@@ -191,7 +191,7 @@ export const FileInfo = {
             html += FileInfo.row('圧縮前のファイル名', target.name);
             html += FileInfo.row('圧縮前のサイズ', FileInfo.fmt(target.uSize));
             html += FileInfo.row('圧縮方式', target.method === 0 ? '無圧縮' :
-              (target.method === 8 ? 'Deflate' : 'method=' + target.method));
+              (target.method === 8 ? 'Deflate' : target.method === 9 ? 'Deflate64' : ZIP_OTHER_METHODS[target.method] || 'method=' + target.method));
             // 【変更 0.212】先頭 4 KB だけ展開する (コードレビュー_0209 の M3)
             const raw = await ZipReader.extractOfBlob(file, target, 4096);
             sxfBytes = raw.subarray(0, Math.min(raw.length, 4096));

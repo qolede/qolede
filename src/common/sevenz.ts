@@ -12,6 +12,7 @@ import { ARCHIVE_WASM_KEEP_BYTES } from './limits';   // 【追加 0.4981】
 import sevenzWasmGz from '../vendor/sevenz/sevenz.wasm.br.b64.txt?pack';
 import { unpackGzipBase64 } from './base64';   // 【追加 0.1241】
 import { crc32 } from './crc32';   // 【追加 0.5621】
+import { ZipReader } from './zip';   // 【追加 0.12102】
 
 interface SevenzMod {   // 7z の部品の口
   memory: WebAssembly.Memory;
@@ -21,6 +22,7 @@ interface SevenzMod {   // 7z の部品の口
   out_ptr(): number; out_len(): number; idx_ptr(): number; idx_len(): number;
   err_ptr(): number; err_len(): number;
   close(): void;
+  zip_decode(method: number, size: number, limit: number): number;   // 【追加 0.12102】ZIP の Deflate 以外の方式 (zipm.rs)
 }
 /** 目次の 1 件 (open の JSON の 1 行) */
 export interface SevenzItem { name: string; size: number; dir: boolean; encrypted: boolean; mtime?: number }
@@ -110,6 +112,28 @@ export function sevenzExtract(u8: Uint8Array, each: number, total: number): Prom
     } catch (e) { return trapped(e); }
   });
 }
+
+/** 【追加 0.12102】ZIP の 1 件を BZip2・LZMA・Zstandard・XZ・PPMd で展開する (ZipReader.otherDecoder) */
+function zipDecode(method: number, raw: Uint8Array, size: number, cap: number): Promise<{ st: number; out: Uint8Array }> {
+  return serial(async () => {
+    const m = await sevenzMod();
+    try {
+      const p = m.alloc(raw.length) >>> 0;
+      if (!p) return { st: 3, out: new Uint8Array(0) };
+      new Uint8Array(m.memory.buffer).set(raw, p);
+      const st = m.zip_decode(method, size, cap);
+      const op = m.out_ptr() >>> 0;
+      const out = new Uint8Array(m.memory.buffer).slice(op, op + m.out_len());
+      m.close();
+      return { st, out };
+    } catch (e) {
+      modPromise = null; held = null;   // 部品の中で止まった (メモリー不足など)。次は起こし直す
+      ignored('ZIP の展開が部品の中で止まった', e);
+      return { st: 3, out: new Uint8Array(0) };
+    }
+  });
+}
+ZipReader.otherDecoder = zipDecode;
 
 // ---- 【追加 0.5621】目次だけの小さな書庫 ----
 // 7z の目次 (Header) は書庫の末尾にある。7-Zip の既定では目次そのものも LZMA で詰めてあり (EncodedHeader)、その詰めたものは
