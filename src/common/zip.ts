@@ -1,5 +1,5 @@
 import { FormatError, UserError } from './errors';   // 【追加 0.563】
-import { ZIP_CENTRAL_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_FIRST_ALLOC_BYTES, ZIP_READ_WINDOW_BYTES, ZIP_UNKNOWN_SIZE_BYTES } from './limits';   // 【変更 0.516】上限は台帳から
+import { ZIP_CENTRAL_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_OFF_MAIN_BYTES, ZIP_OFF_MAIN_PACKED, ZIP_FIRST_ALLOC_BYTES, ZIP_READ_WINDOW_BYTES, ZIP_UNKNOWN_SIZE_BYTES } from './limits';   // 【変更 0.516】上限は台帳から
 import { aesCheck, aesDecrypt, passwordBytes, zipCryptoCheck, zipCryptoDecrypt } from './zip-crypto';   // 【追加 0.1118】
 import { archiveNames } from './text-encoding';   // 【追加 0.2501】【変更 0.9972】名前の文字コードは text_encoding.rs
 import type { AesInfo } from './zip-crypto';
@@ -284,8 +284,16 @@ export class ZipReader {   // ZIP の読み手
         '対応しているのは 無圧縮・Deflate・Deflate64・BZip2・LZMA・Zstandard・XZ・PPMd です (図面・画像の中の ZIP は 無圧縮・Deflate・Deflate64 だけです)。');   // 【変更 0.12102】
     }
     // 【追加 0.9401】Deflate は rust/kernels の zip_inflate だけで展開する (0.9400 までの DecompressionStream の道は消した。凍結は tests/unit/ref/zip-inflate-ts.ts)
+    // 【追加 0.16355】大きな中身は、本体の外 (bigInflater。app/delivery/zip-inflate-off が入れる) で展開する。展開は途中で手を離せず、
+    // 133 MB の中身 1 件で画面が 0.84 秒、上限の 1 GB では数秒止まった (速さのレビュー 4 巡目 セット 8)。入れていない所 (Worker・試験) は今までどおり
+    if (ZipReader.bigInflater && (raw.length >= ZIP_OFF_MAIN_PACKED || entry.uSize >= ZIP_OFF_MAIN_BYTES)) {
+      const r = await ZipReader.bigInflater(raw, entry, want, maxBytes);
+      if (r) return r;
+    }
     return ZipReader._inflateKernels(raw, entry, want, maxBytes);
   }
+  /** 【追加 0.16355】大きな Deflate の中身を本体の外で展開する口。結果・誤りは _inflateKernels と同じ。null = 外では展開できなかった (この場で展開する) */
+  static bigInflater: ((raw: Uint8Array, entry: ZipEntry, want: number, maxBytes: number) => Promise<Uint8Array | null>) | null = null;
   /**
    * 【追加 0.9401】Deflate を rust/kernels の zip_inflate (【変更 0.9951】zlib-rs。壊れの見分けは zlib と同じ) で展開する。
    * 上限・大きさの記録・CRC の確かめと誤りの文は 0.9400 までの DecompressionStream の道 (凍結 tests/unit/ref/zip-inflate-ts.ts) と同じ。
