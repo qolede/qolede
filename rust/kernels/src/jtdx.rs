@@ -155,7 +155,7 @@ impl<'a> At<'a> { fn at(&self, u: i64) -> Option<&'a Vec<(u32, u32)>> { self.st.
 struct LineMark { starts: Vec<i64>, end: i64, pages: Vec<i64>, part: bool }   // 行の始まりの位置と、本文の終わり。【追加 0.12201】pages: 2 枚目からの用紙の、最初の行の始まり (/PageMark)
 
 /// buildBlocks の結果
-struct Graph { paras: Vec<Para>, rows: Vec<Row>, tables: Vec<Table>, blocks: Vec<Blk>, tab_mm: Option<f64>, line_mark: bool, page_mark: Option<i64>, page_styles: Vec<u8>, pitches: Vec<(u32, u32, u32, u8)>, cols: Option<u32> }
+struct Graph { paras: Vec<Para>, rows: Vec<Row>, tables: Vec<Table>, blocks: Vec<Blk>, tab_mm: Option<f64>, line_mark: bool, page_mark: Option<i64>, page_styles: Vec<u8>, page_segs: Vec<u8>, pitches: Vec<(u32, u32, u32, u8)>, cols: Option<u32> }
 
 const ALIGNS: [&str; 4] = ["left", "center", "right", "distribute"];
 /// 【変更 0.12111】1/100 mm の字の大きさ → pt。0.5 pt 刻みの値の近く (0.06 pt 以内。10.5 pt は 370〜372) はその値、ほかは 0.01 pt まで
@@ -267,13 +267,16 @@ fn line_starts(b: &[u8], body_units: i64) -> Option<LineMark> {
 /// 【追加 0.12201】/PageMark → 用紙ごとの (最初の行, 最後の行)。行の番号は /LineMark の行の順 (0 から)。
 /// 頭の 12 バイトの後、用紙ごとの記録: u32 用紙の番号、u16 1 か 5、u16、u32 最初の行、u32 最後の行、… (後ろの長さは決まっていない)。
 /// 次の記録は、番号が 1 つ大きく、最初の行が前の最後の行の次になる所
+/// 【追加 0.12231】段組の文書は、段ごとに 1 つの記録になる。2 段目からは番号が前と同じで、u16 が 3 (7)
 fn page_lines(b: &[u8]) -> Vec<(i64, i64, usize)> {   // 3 つ目は記録の始まり (バイト)
     let mut out: Vec<(i64, i64, usize)> = Vec::new();
     let mut at = 12usize;
+    let mut sheet = -1i64;   // 今の用紙の番号
     while at + 16 <= b.len() {
         let w = |k: usize| be32(b, at + k).unwrap_or(0) as i64;
         let first = out.last().map_or(0, |p| p.1 + 1);
-        if w(0) == out.len() as i64 && w(8) == first && w(12) >= first - 1 && matches!(be16(b, at + 4), Some(1 | 5)) { out.push((w(8), w(12), at)); at += 16; }
+        let next = match be16(b, at + 4) { Some(1 | 5) => sheet + 1, Some(3 | 7) if sheet >= 0 => sheet, _ => -1 };
+        if w(0) == next && w(8) == first && w(12) >= first - 1 { out.push((w(8), w(12), at)); sheet = next; at += 16; }
         else if out.is_empty() { break; }
         else { at += 2; }
     }
@@ -463,7 +466,7 @@ impl<'a> B<'a> {
 
 fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎の本文の字句 (7 つ組) を順に読み、段落・表・行・罫線・改ページなどの Graph を組み立てる
     let tokens = tokens_of(units);
-    let mut b = B { at, g: Graph { paras: Vec::new(), rows: Vec::new(), tables: Vec::new(), blocks: Vec::new(), tab_mm: None, line_mark: false, page_mark: None, page_styles: Vec::new(), pitches: Vec::new(), cols: None }, para: new_para(),
+    let mut b = B { at, g: Graph { paras: Vec::new(), rows: Vec::new(), tables: Vec::new(), blocks: Vec::new(), tab_mm: None, line_mark: false, page_mark: None, page_styles: Vec::new(), page_segs: Vec::new(), pitches: Vec::new(), cols: None }, para: new_para(),
         align: "left", indent: None, feed: None, para_align: None, para_fmt: None, table: None, row: None, page_break: 0,
         breaks: lm, bi: 0, pi: 0, turn: 0, sect: false, break_pending: false, last_unit: -1, pst: None, para_pst: None, sp: (0, 0), para_sp: None, look_of: None };
     let mut anchors = 0u32;
@@ -723,6 +726,7 @@ fn w_graph(j: &mut J, g: &Graph) {   // Graph (段落 p・行 r・表・ブロ�
     if g.line_mark { j.s(",\"lm\":true"); }
     if let Some(n) = g.page_mark { j.s(",\"pm\":"); j.int(n); }
     if !g.page_styles.is_empty() { j.s(",\"pgs\":["); for (i, n) in g.page_styles.iter().enumerate() { if i > 0 { j.s(","); } j.int(*n as i64); } j.s("]"); }   // 【追加 0.12211】
+    if !g.page_segs.is_empty() { j.s(",\"sgs\":["); for (i, n) in g.page_segs.iter().enumerate() { if i > 0 { j.s(","); } j.int(*n as i64); } j.s("]"); }   // 【追加 0.12231】
     if !g.pitches.is_empty() {
         j.s(",\"pit\":[");
         for (i, x) in g.pitches.iter().take(32).enumerate() { if i > 0 { j.s(","); } j.s("["); j.int(x.0 as i64); j.s(","); j.int(x.1 as i64); if x.3 != 0 { j.s(","); j.int(x.3 as i64); } j.s("]"); }
@@ -749,7 +753,10 @@ pub(crate) fn parse_blocks(dt: &[u8], line_mark: &[u8], page_mark: &[u8], j: &mu
     let mut off = 0u64;
     for (u, s) in &ps { st.add(s, u.len() as u64, off); off += u.len() as u64; units.extend_from_slice(u); }
     let mut lm = line_starts(line_mark, units.len() as i64);
-    let pages = page_lines(page_mark);
+    let mut pages = page_lines(page_mark);
+    // 【追加 0.12231】最後の記録が 2 段目の 1 行だけで、/LineMark の行がその後も続くものは、一太郎がそこまでしか組んでいない。その替わり目は使わない
+    // (改段の無い所で段が替わっていた。用紙の替わり目のほうは、1 行だけでも一太郎の PDF と合っていた)
+    if pages.len() > 1 && let Some(l) = &lm && let Some(p) = pages.last() && p.0 == p.1 && p.1 + 1 < l.starts.len() as i64 && page_mark.get(p.2 + 5).is_some_and(|v| v & 2 != 0) { pages.pop(); }
     // 本文の終わり (最後の改行の後ろ) から始まる用紙は数えない (何も無いので、一太郎は出さない)
     if let Some(l) = &mut lm { l.pages = pages.iter().skip(1).filter_map(|p| l.starts.get(p.0 as usize).copied()).filter(|&s| s < units.len() as i64).collect(); }
     let mut g = build(&units, At { st: &st, off: 0 }, lm.as_ref());
@@ -758,6 +765,9 @@ pub(crate) fn parse_blocks(dt: &[u8], line_mark: &[u8], page_mark: &[u8], j: &mu
         // 【追加 0.12211】用紙ごとのスタイルの番号 (どれも 0 なら付けない)
         let sty: Vec<u8> = pages.iter().enumerate().filter(|(i, p)| *i == 0 || l.starts.get(p.0 as usize).is_some_and(|&s| s < units.len() as i64)).filter_map(|(_, p)| page_mark.get(p.2 + 6).copied()).collect();
         if sty.iter().any(|&n| n != 0) { g.page_styles = sty; }
+        // 【追加 0.12231】同じ用紙の次の段か (1)、次の用紙か (0)。どれも 0 なら付けない
+        let segs: Vec<u8> = pages.iter().enumerate().filter(|(i, p)| *i == 0 || l.starts.get(p.0 as usize).is_some_and(|&s| s < units.len() as i64)).filter_map(|(_, p)| page_mark.get(p.2 + 5).map(|v| v >> 1 & 1)).collect();
+        if segs.contains(&1) { g.page_segs = segs; }
         // 最後の行までの割りがあれば -1、途中までなら、分かっている用紙の替わり目の数
         if !pages.is_empty() { g.page_mark = Some(if !l.part && pages.iter().any(|p| p.1 + 1 >= l.starts.len() as i64) { -1 } else { l.pages.len() as i64 }); }
     }
@@ -850,6 +860,7 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
     let (mut west_font, mut digit_font): (Option<u32>, Option<u32>) = (None, None);   // 【追加 0.12221】英字と数字の書体
     let (mut default_font, mut col_gap, mut col_gap3, mut page_start, mut columns): (Option<u32>, Option<u32>, Option<u32>, Option<i32>, Option<u32>) = (None, None, None, None, None);
     let (mut pitch, mut by_count, mut step): (Option<i32>, bool, bool) = (None, false, false);   // 標準の字間 (1/1024 字) と、字送りを 1 行の字数から決める印
+    let mut line_gap: Option<u32> = None;   // 【追加 0.12231】行間 (1/100 mm)
     let mut justify = 2u8;   // 折り返した行の右端をそろえるか (2 本文とセル、1 本文だけ、0 そろえない)
     let mut headers: Vec<(u32, u32, f64)> = Vec::new();
     let mut header_align: Vec<(u32, u32)> = Vec::new();
@@ -894,6 +905,7 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
             if let Some((f, next)) = group(p, 0, [1, 2, 1, 0, 1, 0, 1, 2]) {
                 if let Some(v) = f[7] && v > 0 { half_chars = v; }
                 step = f[6] == Some(1);
+                line_gap = if by_count { f[1] } else { None };   // 【追加 0.12231】初めの値が 1 なら、次の値は行間
                 // 【追加 0.12141】次の印の 40 の値が 0 の文書は、折り返した行の右端をそろえない (一太郎の PDF で、折り返した行に半角 1 つ以上の余りのある
                 // 45 文書のうち、これの立つ 14 文書はどの行も広がらず、立たない文書は広がった)。初めの印の 40 の値が 1 の文書は、セルの行だけ広がらない
                 justify = match p.get(next) { Some(&m) if m & 0x7f == 0x40 && p.get(next + 1) == Some(&0) => 0, _ => if f[6] == Some(1) { 1 } else { 2 } };
@@ -979,6 +991,7 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
     let over = line / (half_chars as f64 / 2.0).max(4.0) / size - 1.0;
     let ls = if !by_count { pitch.map(|v| v as f64 / 1024.0) } else if step && over >= 0.0 { Some((over * 20.0 + 1e-6).floor() / 20.0) } else { None };
     if let Some(v) = ls { j.s(",\"charPitch\":"); j.num(v); }
+    if let Some(v) = line_gap && v < 10000 { j.s(",\"lineStep\":"); j.int((font + v) as i64); }
     if justify < 2 { j.s(",\"justify\":"); j.int(justify as i64); }
     j.s("}");
     true
