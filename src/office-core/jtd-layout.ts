@@ -11,7 +11,7 @@ const maxOf = (xs: number[], init: number) => { let m = Math.max(init, 1); for (
 export interface JtdModel {
   blocks: JtdBlock[]; boxes: JtdBox[]; images: JtdImage[]; vectors: JtdVector[];
   snapTexts?: { n: number; texts: { s: string; font: string | null }[] }[]; warnings: string[]; stats: any;   // snapTexts は読めなかったシートには無い (0.327)
-  formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; textFrames?: number[]; wrapFrames?: number[]; rightFrames?: number[]; figures?: Map<number, JtdVector>; oldFigs?: boolean; background?: JtdxBackground | null; footnotes?: { marker: string; blocks: JtdxBlocks }[] } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
+  formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; textFrames?: number[]; wrapFrames?: number[]; rightFrames?: number[]; figures?: Map<number, JtdVector>; oldRows?: boolean; oldFigs?: boolean; background?: JtdxBackground | null; footnotes?: { marker: string; blocks: JtdxBlocks }[] } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
 }
 /** 画像の URL の控え (文書を閉じるときに片付ける)。of: 画像 → URL、closed: 閉じた印 */
 export type JtdUrls = string[] & { of?: Map<object, string>; closed?: boolean };
@@ -31,6 +31,12 @@ const JTD_PAGE = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLin
 // 【追加 0.6901】字送りを詰める割合。0.6550 までは 1% 詰めていた (端数の丸めで、1 行の字数ちょうどの行が折り返さないため) が、一太郎ビューアの
 // PDF と 40 文書で比べると、Qolédé の字送りが 31 文書で狭く (中央値 1.4%)、行の終わりで 1〜5 mm ずれていた。丸めの分だけ (0.1%) 詰める
 const FIT_PITCH = 0.999;
+/** 【追加 0.12121】古い一太郎の下線の線種 (罫線と同じ番号) を CSS の線の形に。4〜6・9〜11 破線、7 二重線、8・15 点線、12〜14 波線、3・6・15 は太く */
+function oldLine(el: HTMLElement, kind: number) {
+  const shape = kind === 7 ? 'double' : kind === 8 || kind === 15 ? 'dotted' : kind >= 12 && kind <= 14 ? 'wavy' : (kind >= 4 && kind <= 6) || (kind >= 9 && kind <= 11) ? 'dashed' : '';
+  if (shape) el.style.textDecorationStyle = shape;
+  if (kind === 3 || kind === 6 || kind === 15) el.style.textDecorationThickness = '3px';
+}
 export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() => boolean) | null | undefined, urls: JtdUrls | null | undefined, sheetNote: string) {   // 【変更 0.252】urls: 画像の URL (0.253 sheetNote: シートの説明)
   const pages: JtdPage[] = [];
   // 【追加 0.260】書式付きで読めた文書 (model.formatted) は、用紙・余白・文字の大きさ・行数を文書の設定に合わせ、
@@ -193,7 +199,15 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 【変更 0.275】縦書きの文書も、後ろにまとめるものは横書きの用紙に置く
   const toSingle = () => { if (pageCols > 1 || pageVert) { const was = page.cols || pageVert; pageCols = 1; pageVert = false; if (was) newPage(); } };
   // 【変更 0.275】縦書きの用紙は、本文が左の余白へはみ出したら次の用紙へ送る
-  const over = () => (pageVert && page.body.classList.contains('jtd-vbody') ? page.body.offsetWidth > innerW + 1 : false) || page.el.offsetHeight > page.h0 + 1;
+  // 【追加 0.12121】一太郎自身のページ割りが分かる文書 (oldRows) は、改ページをその印に任せ、丸めなどの小さなはみ出し (下の余白の半分まで) では送らない。
+  // はみ出した分だけ下の余白を縮め、用紙の高さは変えない
+  const eased = () => {
+    const by = page.el.offsetHeight - page.h0;
+    if (!fm?.oldRows || page.cols || by > padB / 2) return false;
+    page.el.style.paddingBottom = Math.max(padB / 2, (parseFloat(page.el.style.paddingBottom) || padB) - by) + 'px';
+    return page.el.offsetHeight <= page.h0 + 1;
+  };
+  const over = () => (pageVert && page.body.classList.contains('jtd-vbody') ? page.body.offsetWidth > innerW + 1 : false) || (page.el.offsetHeight > page.h0 + 1 && !eased());
   // 【追加 0.251】次の要素と離さない見出し (枠の見出しなど)。次の要素がはみ出して次の用紙へ送られるとき、
   // 見出しも一緒に送る。0.250 までは見出しだけが用紙の下端に残った (コードレビュー_0250 の R8)
   let keep: HTMLElement[] = [];
@@ -532,7 +546,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       else node = withTabs(r.text);   // 【変更 0.263】タブと半角の文字
       const st: JtdxPara['runs'][number]['style'] = r.style || {};
       const face = st.font !== undefined ? fontNames.get(st.font) : undefined;   // 【追加 0.261】書体
-      if (st.bold || st.italic || st.sizePt || st.color || st.underline || st.emphasis || face) {
+      if (st.bold || st.italic || st.sizePt || st.color || st.underline || st.emphasis || face || (fm?.oldFigs && st.baseline)) {
         const sp = htmlEl('span');
         if (face) sp.style.fontFamily = fontStack([face]);
         if (st.bold) sp.style.fontWeight = 'bold';
@@ -545,7 +559,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         // 改行幅を決めた段落 (表の行の改行幅を受けたセルの段落も) は、大きな字があっても決めた幅のまま (年次計画の表で確かめた)
         if (st.sizePt && ps && lh === null && st.sizePt > ps.fontPt + 0.01) sp.style.lineHeight = 'calc(var(--jtd-plh, var(--jtd-lh)) + ' + ((st.sizePt - ps.fontPt) * 25.4 / 72).toFixed(2) + 'mm)';
         if (st.color) sp.style.color = st.color;
-        if (st.underline) { sp.style.textDecoration = 'underline'; if (st.underline === 2) sp.style.textDecorationThickness = '2px'; sp.classList.add('jtd-ul'); }   // 【変更 0.414】jtd-ul: 横の倍率の箱 (.jtd-sx) にも下線を引く (CSS)
+        if (st.underline) { sp.style.textDecoration = 'underline'; if (st.underline === 2) sp.style.textDecorationThickness = '2px'; sp.classList.add('jtd-ul'); if (fm?.oldFigs) oldLine(sp, st.underline); }   // 【変更 0.414】jtd-ul: 横の倍率の箱 (.jtd-sx) にも下線を引く (CSS)
+        // 【追加 0.12121】古い一太郎の 1/4 の字: 半分の大きさにして、上付きは字の上半分へ上げる (行の高さは変えない)
+        if (fm?.oldFigs && st.baseline) { const half = (st.sizePt || basePt || boxPt || (ps ? ps.fontPt : 10)) / 2; sp.style.fontSize = half + 'pt'; adv?.use(sp, face ? fontStack([face]) : baseFont, half, !!st.bold); if (st.baseline > 0) { sp.style.position = 'relative'; sp.style.insetBlockStart = '-0.9em'; } }
         if (st.emphasis) { sp.style.textEmphasis = 'filled dot'; sp.style.textEmphasisPosition = st.emphasis + ' right'; }
         sp.appendChild(node);
         node = sp;
@@ -625,7 +641,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         // 【変更 0.1021】セルの文字揃えがあれば段落の揃えより先 (ezpzfile-jtd 0.5.12 の own。学校便りの予定表は日付が下、曜日が中央)
         for (const p of c.paragraphs) td.appendChild(fParaEl({ ...p, ...(p.feed ? {} : { feed: r.feed }), ...(c.align ? { align: c.align } : {}) }));   // 【変更 0.261】行の改行幅
         // 【追加 0.11961】古い一太郎の罫線のある行は、字を行の高さの中央に置く (行の境の横線が、上下の字のちょうど間を通る)
-        if (r.lines?.join) for (const e of td.children) (e as HTMLElement).style.insetBlockStart = '0';
+        // 【変更 0.12121】行送り 1/2 などの、字より低い行では、字の頭を行の頭にそろえる (一太郎は字を行の頭に置き、足りない分は下へはみ出す)
+        if (r.lines?.join) for (const e of td.children) (e as HTMLElement).style.insetBlockStart = 'max(0px, (1.15em - var(--jtd-plh, var(--jtd-lh, 1em))) / 2)';
         if (c.shade) td.style.backgroundColor = c.shade;   // 【追加 0.1021】網掛け (文字と罫線の下)
         tr.appendChild(td);
         at = a + span;
