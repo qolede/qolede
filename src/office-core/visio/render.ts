@@ -96,11 +96,38 @@ function metafileUrl(bytes: Uint8Array, kind: string, w: number, h: number, urls
   urls.push(u);
   return u;
 }
+let paintSeq = 0;   // 塗りの定義の id の続き番号 (1 つの画面に図面が並んでも重ならない)
+/** 【追加 0.16704】グラデーション・模様の定義を足し、fill に書く値を返す (形は vsd_layout.rs の paint_of の注釈) */
+function paintDef(svg: SVGSVGElement, paint: string, color: string, opacity: number): string {
+  const [head, ...rest] = paint.split('|');
+  const [tag, ...v] = head.split(' ');
+  const id = 'vsd-paint-' + (++paintSeq);
+  let el: SVGElement;
+  if (tag === 'H') {
+    const lines = +v[0], n = +v[1], [bg, bo] = rest[0].split(' ');
+    el = svgEl('pattern', { id, patternUnits: 'userSpaceOnUse', width: n, height: n });
+    el.appendChild(svgEl('rect', { width: n, height: n, fill: bg, 'fill-opacity': bo }));
+    const h = n / 2;
+    // 斜めの線は、隣の升にはみ出す角も描いて継ぎ目を無くす
+    const d = (lines & 1 ? `M0 ${h}H${n}` : '') + (lines & 2 ? `M${h} 0V${n}` : '')
+      + (lines & 4 ? `M-1 1L1 -1M0 ${n}L${n} 0M${n - 1} ${n + 1}L${n + 1} ${n - 1}` : '') + (lines & 8 ? `M-1 ${n - 1}L1 ${n + 1}M0 0L${n} ${n}M${n - 1} -1L${n + 1} 1` : '');
+    if (d) el.appendChild(svgEl('path', { d, fill: 'none', stroke: color, 'stroke-width': 0.75, 'stroke-opacity': opacity }));
+    if (lines & 16) for (const p of [n / 4, n * 3 / 4]) el.appendChild(svgEl('rect', { x: p - 0.6, y: p - 0.6, width: 1.2, height: 1.2, fill: color, 'fill-opacity': opacity }));
+  } else {
+    el = tag === 'R'
+      ? svgEl('radialGradient', { id, gradientUnits: 'userSpaceOnUse', cx: 0, cy: 0, r: 1, gradientTransform: 'matrix(' + v.join(' ') + ')' })
+      : svgEl('linearGradient', { id, gradientUnits: 'userSpaceOnUse', x1: v[0], y1: v[1], x2: v[2], y2: v[3] });
+    for (const s of rest) { const [offset, c, op] = s.split(' '); el.appendChild(svgEl('stop', { offset, 'stop-color': c, 'stop-opacity': op })); }
+  }
+  svg.appendChild(el);
+  return 'url(#' + id + ')';
+}
 // 描く部品 1 つ (path・画像・文字) を SVG に足す
 function drawItem(svg: SVGSVGElement, it: DrawItem, urls: OfficeUrls) {
   if (it.kind === 'path') {
+    const paint = it.fill && it.paint ? paintDef(svg, it.paint, it.fill, it.fillOpacity) : null;
     const p = svgEl('path', {
-      d: it.d, fill: it.fill || 'none', 'fill-opacity': it.fill && it.fillOpacity < 1 ? it.fillOpacity.toFixed(3) : null, 'fill-rule': 'evenodd',
+      d: it.d, fill: paint || it.fill || 'none', 'fill-opacity': !paint && it.fill && it.fillOpacity < 1 ? it.fillOpacity.toFixed(3) : null, 'fill-rule': 'evenodd',
       stroke: it.stroke || 'none', 'stroke-width': it.stroke ? it.width.toFixed(2) : null, 'stroke-opacity': it.stroke && it.strokeOpacity < 1 ? it.strokeOpacity.toFixed(3) : null,
       'stroke-dasharray': it.dash, 'stroke-linejoin': 'round', 'stroke-linecap': it.dash ? 'butt' : 'round',
     });

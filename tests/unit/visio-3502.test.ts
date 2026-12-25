@@ -98,6 +98,29 @@ describe('Visio の図面 (.vsdx)', () => {
     expect(Math.round(Math.max(...xs) - Math.min(...xs))).toBe(96);
     expect(Math.round(Math.max(...ys) - Math.min(...ys))).toBe(192);
   });
+  test('【追加 0.16704】グラデーションと模様の塗り', async () => {
+    const box = (id: number, cells: string, more = '') => "<Shape ID='" + id + "'>" + cell('PinX', 1) + cell('PinY', 1) + cell('Width', 2) + cell('Height', 1) + cell('FillForegnd', '#FF0000') + cells + more + rect + '</Shape>';
+    const stops = "<Section N='FillGradient'><Row IX='1'>" + cell('GradientStopColor', '#0000ff') + cell('GradientStopColorTrans', 0.5) + cell('GradientStopPosition', 1) + "</Row><Row IX='0'>" + cell('GradientStopColor', '#ff0000') + cell('GradientStopPosition', 0) + '</Row></Section>';
+    const paints = async (...s: string[]) => (await layout(vsdx(s.join('')))).items.filter(i => i.kind === 'path' && i.fill).map(i => (i as DrawPath).paint);
+    // 箱は左 0・右 192・上 144・下 240 px
+    expect(await paints(
+      box(1, cell('FillGradientEnabled', 1) + cell('FillGradientAngle', 0), stops),
+      box(2, cell('FillGradientEnabled', 1), stops),
+      box(3, cell('FillGradientEnabled', 1) + cell('FillGradientDir', 3), stops),
+      box(4, cell('FillGradientEnabled', 0), stops),
+      box(5, cell('FillPattern', 25) + cell('FillBkgnd', '#00FF00')),
+      box(6, cell('FillPattern', 29) + cell('FillBkgnd', '#00FF00') + cell('FillBkgndTrans', 1)),
+      box(7, cell('FillPattern', 5)),
+    )).toEqual([
+      'L 0.000 192.000 192.000 192.000|0.0000 #FF0000 1.000|1.0000 #0000FF 0.500',   // 左から右へ
+      'L 96.000 144.000 96.000 240.000|0.0000 #FF0000 1.000|1.0000 #0000FF 0.500',   // 90 度 = 上から下へ
+      'R 135.765 0.000 0.000 67.882 96.000 192.000|0.0000 #FF0000 1.000|1.0000 #0000FF 0.500',   // まん中から角へ
+      null,
+      'L 0.000 192.000 192.000 192.000|0.0000 #FF0000 1.000|1.0000 #00FF00 1.000',
+      'L 96.000 144.000 96.000 240.000|0.0000 #00FF00 0.000|0.5000 #FF0000 1.000|1.0000 #00FF00 0.000',
+      'H 8 9.6|#FFFFFF 1',
+    ]);
+  });
   test('円弧 (ArcTo の弓)・楕円・NURBS・折れ線を点にする', async () => {
     const g = (rows: string) => "<Shape ID='1'>" + cell('PinX', 2) + cell('PinY', 1.5) + cell('Width', 2) + cell('Height', 2) + cell('LocPinX', 1) + cell('LocPinY', 1) +
       "<Section N='Geometry' IX='0'>" + cell('NoFill', 1) + rows + '</Section></Shape>';

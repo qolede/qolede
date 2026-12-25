@@ -48,7 +48,7 @@ function fp(v: unknown): string {
     if (x instanceof Uint8Array) return 'B' + x.length + ':' + x[0];
     if (typeof x === 'number') return Object.is(x, -0) ? '-0' : Number.isFinite(x) ? x : String(x);
     if (Array.isArray(x)) return x.map(walk);
-    if (x && typeof x === 'object') { const o: Record<string, unknown> = {}; for (const [k, y] of Object.entries(x)) o[k] = walk(y); return o; }
+    if (x && typeof x === 'object') { const o: Record<string, unknown> = {}; for (const [k, y] of Object.entries(x)) if (k !== 'paint') o[k] = walk(y);   /* 【変更 0.16704】1 色でない塗りは前の版に無い */ return o; }
     return x;
   };
   return JSON.stringify(walk(v));
