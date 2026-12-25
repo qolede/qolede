@@ -9,9 +9,15 @@
 // ■ 図の置き場所: 目録の種類 21。u32 長さの後に 26 バイトずつ [行の番号][枠の番号][1 = 図][図の番号][0 左・1 右・2 中央][高さ][幅]…
 //   行の番号は、種類 14 の表 (1 行ごとのバイト数) で本文の位置に直す: u32 長さ・u16 行数の後に [u16 バイト数][u16 印]。バイト数のビット 15 が
 //   無い行 (段落の終わり) の後ろには 18 バイトの記録がある。見本 268 文書のすべてで、バイト数の合計が本文の長さと一致した
+// ■ 【追加 0.13209】Ver.4 (.jsw) の図 (作者の依頼 2026-12-25「古い一太郎文書のファイル形式も、解析してください。」。実物は 1 文書・2 図だけ):
+//   目録の +0 u16 が 2 の項目 (本文は 1) が図の区画。種類 4 が描く線で、本文と同じかき混ぜ (K は S ^ 0x004C、頭の 2 バイトは 01 00) がある。
+//   戻すと u16 の並びで、[0 0x0701][点の数][点…] が線。前の語が [0xFF 6] なら塗りつぶしの多角形、[1 6] なら線だけ。
+//   [0x010F 6 1 0x0700 5][用紙の枠の 5 点] が図 1 つの終わりで、枠の右下が図の大きさ (1/40 mm)。種類 7 は物の目次、種類 2 は文字らしいが読めていない。
+//   置き場所は本文の 1E 00 の欄 (種類 3)。taro_old.rs の paragraphs_in
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 use crate::jsutil::{js_to_fixed, sjis_decode};
+use crate::taro_old::unmix;
 
 const FIGURES: usize = 500;           // 1 つの文書から読む図の数の上限
 const SVG_CHARS: usize = 20_000_000;  // 図の SVG の長さの合計の上限 (画像は base64 で入る)
@@ -21,8 +27,8 @@ fn u32_at(b: &[u8], o: usize) -> usize { match b.get(o..o + 4) { Some(s) => u32:
 
 /// 図 1 つ。長さは 1/40 mm
 pub(crate) struct Figure { pub(crate) w: usize, pub(crate) h: usize, pub(crate) svg: String, pub(crate) text: String }
-/// 図の置き場所。at は本文の区画の中の位置 (長さの u32 を除く)、fig は図の番号、side は 0 左・1 右・2 中央
-pub(crate) struct Place { pub(crate) at: usize, pub(crate) fig: usize, pub(crate) side: usize, pub(crate) w: usize, pub(crate) h: usize }
+/// 図の置き場所。at は本文の区画の中の位置 (長さの u32 を除く)、fig は図の番号、side は 0 左・1 右・2 中央・3 左端から x (Ver.4)
+pub(crate) struct Place { pub(crate) at: usize, pub(crate) fig: usize, pub(crate) side: usize, pub(crate) w: usize, pub(crate) h: usize, pub(crate) x: usize }   // 【変更 0.13209】x
 
 /// 図の置き場所の表 (種類 21) と行の表 (種類 14) から、図ごとの本文の位置を出す。位置の順に並べる
 pub(crate) fn places(frames: &[u8], lines: &[u8]) -> Vec<Place> {
@@ -39,7 +45,7 @@ pub(crate) fn places(frames: &[u8], lines: &[u8]) -> Vec<Place> {
     for r in frames.get(4..room).unwrap_or(&[]).as_chunks::<26>().0.iter().take(FIGURES) {
         let v = |k: usize| u16_at(r, k * 2);
         if v(2) != 1 || v(5) == 0 || v(6) == 0 { continue; }   // 図でない枠 (罫線・文字の枠など)
-        if let Some(&at) = start.get(v(0)) { out.push(Place { at, fig: v(3), side: v(4), w: v(6), h: v(5) }); }
+        if let Some(&at) = start.get(v(0)) { out.push(Place { at, fig: v(3), side: v(4), w: v(6), h: v(5), x: 0 }); }
     }
     out.sort_by_key(|p| p.at);
     out
@@ -69,6 +75,36 @@ pub(crate) fn figures(b: &[u8], base: usize, unit: usize, next: &HashMap<usize, 
         chars += f.svg.len();
         out.push(f);
         if out.len() >= FIGURES || chars >= SVG_CHARS { break; }
+    }
+    out
+}
+
+/// 【追加 0.13209】Ver.4 の図の線の区画 (かき混ぜたまま) から、図を出てきた順に読む。形が違えば空
+pub(crate) fn figures_v4(b: &[u8]) -> Vec<Figure> {
+    if b.len() < 16 { return Vec::new(); }
+    let start = u16::from_be_bytes([b[0] ^ 1, b[1]]);   // 元の頭の 2 バイトは 01 00 なので、それを外したものが鍵の列の最初の値
+    let d = unmix(b, start, start ^ 0x004C);
+    let (n, v) = (d.len() / 2, |i: usize| u16_at(&d, i * 2) as i64);
+    let (mut out, mut body, mut chars, mut i) = (Vec::new(), String::new(), 0, 3);
+    while i + 2 < n && out.len() < FIGURES && chars + body.len() < SVG_CHARS {
+        let (kind, count) = (v(i), v(i + 1) as usize);
+        let end = i + 2 + count * 2;
+        if !matches!(kind, 0x0700 | 0x0701) || v(i - 2) != 6 || count < 2 || end > n { i += 1; continue; }
+        if kind == 0x0701 {
+            let solid = v(i - 3) == 0xFF;
+            body.push_str("<path d=\"");
+            outline(&mut body, &v, i + 2, count, solid);
+            body.push_str(if solid { "\" fill=\"#000000\"/>" } else { "\" stroke=\"#000000\" stroke-width=\"4\"/>" });
+        } else if v(i - 3) == 0x010F && count == 5 {
+            let (w, h) = ((0..5).map(|k| v(i + 2 + k * 2)).max().unwrap_or(0) as usize, (0..5).map(|k| v(i + 3 + k * 2)).max().unwrap_or(0) as usize);
+            if w > 0 && h > 0 {
+                let svg = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {w} {h}\" fill=\"none\">{body}</svg>", mm(w), mm(h));
+                chars += svg.len();
+                out.push(Figure { w, h, svg, text: String::new() });
+            }
+            body.clear();
+        }
+        i = end;
     }
     out
 }
