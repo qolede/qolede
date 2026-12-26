@@ -218,6 +218,23 @@ fn sheet_like(d: &In, p: &Page, w: f64, h: f64) -> bool {
     }
     c >= SHEET_MIN && x1 - x0 >= w * 0.5 && y1 - y0 >= h * 0.5
 }
+/// 何枚かに分けたとき、Jw_cad の用紙 (原点が中心の 1 枚) に見える図形があるのに、どの用紙の枠にも入っていなければ、原点の用紙を先頭に足す。
+/// 「入っていない」は、中心が原点の用紙の中にある見える図形のうち、SHEET_MIN 個以上かつ 2 割以上がどの枠の中にも無いこと
+fn add_origin(d: &In, lays: &mut Vec<Page>, w: f64, h: f64) {
+    if lays.is_empty() { return; }
+    let (hx, hy) = (w / 2.0, h / 2.0);
+    let (mut all, mut lost) = (0usize, 0usize);
+    for i in 0..d.n {
+        if !d.vis(i) { continue; }
+        let (cx, cy) = ((d.b(i, 0) + d.b(i, 2)) / 2.0, (d.b(i, 1) + d.b(i, 3)) / 2.0);
+        if !(cx.abs() <= hx && cy.abs() <= hy) { continue; }
+        all += 1;
+        if !lays.iter().any(|p| cx >= p.f[0] && cx <= p.f[2] && cy >= p.f[1] && cy <= p.f[3]) { lost += 1; }
+    }
+    if lost < SHEET_MIN || lost * 5 < all { return; }
+    let ents = (0..d.n).filter(|&n| d.b(n, 2) >= -hx && d.b(n, 0) <= hx && d.b(n, 3) >= -hy && d.b(n, 1) <= hy).collect();
+    lays.insert(0, Page { f: [-hx, -hy, hx, hy], two: true, ents });
+}
 const SHEET_MIN: usize = 20;   // 用紙らしいまとまりとみなす図形の数
 const CELL_MIN: usize = 5;   // 決まった升目で、中心が升目に入る見える図形がこれより少ない升目は用紙にしない (長い線が横切るだけの升目)
 /// 原点の用紙の外に、用紙の枠らしい形 (用紙の幅の 0.6〜1.5 倍の横線の両端に、高さの 0.6〜1.5 倍の縦線が付くもの) があるか
@@ -276,7 +293,7 @@ pub unsafe extern "C" fn jww_pages(v: *const f64, n: usize, paper_w: f64, paper_
             Some(sep) => pages_from_separators(&d, paper_w, paper_h, &sep),
             None => pages_fixed_grid(&d, paper_w, paper_h, min_x, max_x, min_y, max_y),
         };
-        if origin == 1 && !lays.iter().any(|p| sheet_like(&d, p, paper_w, paper_h)) { one() } else { assign_leftovers(&d, &mut lays); lays }
+        if origin == 1 && !lays.iter().any(|p| sheet_like(&d, p, paper_w, paper_h)) { one() } else { add_origin(&d, &mut lays, paper_w, paper_h); assign_leftovers(&d, &mut lays); lays }
     };
     let mut out: Vec<f64> = vec![lays.len() as f64];
     for l in &lays {
