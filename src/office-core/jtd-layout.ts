@@ -903,6 +903,16 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   };
   const placedBoxes: { tb: JtdxTextBox; el: HTMLElement; pg: JtdPage; r: number[]; sp?: HTMLElement | null; figs: [object, HTMLElement][] }[] = [];   // 置いた文字枠と用紙の上の位置 (mm)
   // 【追加 0.1023】図形を用紙に置く。x0・y0・w・hh は用紙の上の px。用紙より大きいものは縦横比を保って収め、左右・上下も用紙の中に寄せる (frameUp と同じ)
+  // 【追加 0.13213】回して貼った写真 (向きは画像の後ろの記録)。w・hh は置く枠の px。90・270 度は、縦横を入れ替えた大きさの絵を枠のまん中で回す。
+  // 位置 (left・top) は枠のままにする。JPEG の EXIF の向きは使わない (記録の角度に含まれていて、使うと 2 重に回る。PDF と 38 個で照合)
+  const turnImage = (img: HTMLElement, o: { turn?: number }, w: number, hh: number) => {
+    const t = o.turn || 0, deg = t & 0xffff;
+    if (!deg) return;
+    const side = deg !== 180;
+    if (side) { img.style.width = hh + 'px'; img.style.height = w + 'px'; }
+    img.style.imageOrientation = 'none';
+    img.style.transform = (side ? 'translate(' + (w - hh) / 2 + 'px, ' + (hh - w) / 2 + 'px) ' : '') + (t & 0x10000 ? 'scaleY(-1) ' : '') + 'rotate(' + deg + 'deg)';
+  };
   const putFigure = (v: JtdVector, x0: number, y0: number, w: number, hh: number) => {
     if (![w, hh, x0, y0].every(Number.isFinite)) return null;
     const PW = page.el.offsetWidth, PH = page.el.offsetHeight;
@@ -915,6 +925,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     img.style.height = hh + 'px';
     img.style.left = (PW > 0 ? Math.max(0, Math.min(x0, PW - w)) : x0) + 'px';
     img.style.top = Math.max(0, PH > 0 ? Math.min(y0, PH - hh) : y0) + 'px';
+    turnImage(img, v as { turn?: number }, w, hh);
     img.src = imageUrl(v);
     if (v.frameId !== undefined) img.dataset.frame = String(v.frameId);
     page.el.appendChild(img);
@@ -940,6 +951,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       const a = spans.get(k);
       let ox = bx, oy = by;
       if (g.fixed) ox = oy = 0;
+      else if ((g as { corner?: boolean }).corner) { /* 【追加 0.13213】絵は、文字枠の外側の左上の角から */ }
       else if (a) { ox = tl; oy = 0; for (let e: HTMLElement | null = a; e && e !== page.el; e = e.offsetParent as HTMLElement) oy += e.offsetTop; }
       if (v) {
         const img = putFigure(v, ox + g.x / 100 * MM, oy + g.y / 100 * MM, g.w / 100 * MM, g.h / 100 * MM);
@@ -1081,6 +1093,14 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         img.style.height = hh + 'px';
         img.style.left = (PW > 0 ? Math.max(0, Math.min(x0, PW - w)) : x0) + 'px';
         img.style.top = Math.max(0, Math.min(y0, PH - hh)) + 'px';
+        if (!vec) turnImage(img, o as JtdImage, w, hh);
+        // 【追加 0.13213】切り抜いた写真: 全体を左・上へずらして置き、枠の形で切る (一太郎の PDF と 11 個で照合)
+        if (g.crop && k === 1) {
+          const [fw, fh, cl, ct] = (g.crop as number[]).map(q => q / 100 * MM);
+          img.style.width = fw + 'px'; img.style.height = fh + 'px';
+          img.style.transform = 'translate(' + -cl + 'px, ' + -ct + 'px)';   // 位置 (left・top) は枠のまま。回り込みは枠で測る
+          img.style.clipPath = 'inset(' + ct + 'px ' + Math.max(0, fw - cl - w) + 'px ' + Math.max(0, fh - ct - hh) + 'px ' + cl + 'px)';
+        }
         // 【追加 0.1205】画像 (図形でないもの) を 1.5 倍より大きく広げるときは、点をぼかさない (ezpzfile-jtd 0.5.11。一太郎ビューアは
         // 小さなカットの GIF などを広げても点のまま見せる)。縮めるとき・図形はなめらかなまま
         if (!vec) img.addEventListener('load', () => { if (img.naturalWidth > 0 && img.naturalWidth * 1.5 <= w) img.classList.add('jtd-px'); }, { once: true });
