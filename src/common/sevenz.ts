@@ -5,14 +5,12 @@
 // 暗号化 (AES-256) した書庫は開かない (合言葉の入力は ZIP だけ)。目次まで暗号化したものは目次も読めない。
 // 書庫は丸ごと読む (上限 ARCHIVE_READ_BYTES)。ソリッド書庫は塊を前から順に 1 度だけ展開するので、中身は extract でまとめて取り出す。
 // 部品の中で止まったら (panic・メモリー不足の trap) 次は起こし直す。画面に触らない。
+// 【変更 0.17401】部品の文字 (HTML の埋め込み) を持つ所は common/sevenz-pack に分けた。本体の外の Worker (app/delivery/archive-worker) からも使う
 // =================================================================================================
 import { errorDetail, FormatError, UserError } from './errors';   // 【変更 0.1971】errorDetail
 import { ignored } from './ignore';
 import { ARCHIVE_WASM_KEEP_BYTES } from './limits';   // 【追加 0.4981】
-import sevenzWasmGz from '../vendor/sevenz/sevenz.wasm.br.b64.txt?pack';
-import { unpackGzipBase64 } from './base64';   // 【追加 0.1241】
 import { crc32 } from './crc32';   // 【追加 0.5621】
-import { ZipReader } from './zip';   // 【追加 0.12102】
 
 interface SevenzMod {   // 7z の部品の口
   memory: WebAssembly.Memory;
@@ -29,7 +27,6 @@ export interface SevenzItem { name: string; size: number; dir: boolean; encrypte
 /* 取り出した 1 件。why: 0 = 取れた、1 = 壊れている・未対応、2 = 1 件の上限を超えた、3 = 合計の上限を超えた */
 export interface SevenzOut { index: number; data: Uint8Array; why: number }
 
-const unpack = unpackGzipBase64;   // 【変更 0.1562】common/base64 の 1 つを使う (0.1561 まではここに同じ 1 行を持っていた)
 let modPromise: Promise<SevenzMod> | null = null;
 // 【追加 0.4981】部品のメモリー (WebAssembly.Memory) は縮まないので、大きな書庫の後は部品ごと放す (次は起こし直す)。0.4980 までは
 // 一度大きな書庫を開くと、書庫と取り出した中身の分 (数百 MB〜数 GB) をページを閉じるまで抱えた (誤り・安定性のレビュー 8 巡目 1 回目の S3)
@@ -37,9 +34,12 @@ let held: SevenzMod | null = null;
 function releaseIfBig() {   // 部品のメモリーが大きくなっていたら、部品を手放す (次に使うとき起こし直す)
   if (held && held.memory.buffer.byteLength > ARCHIVE_WASM_KEEP_BYTES) { held = null; modPromise = null; }
 }
+// 【追加 0.17401】組み立て済みの部品の出どころ。本体では common/sevenz-pack (HTML の埋め込み) が、本体の外の Worker では渡されたものが入る
+let source: () => Promise<WebAssembly.Module> = () => Promise.reject(new Error('7z の部品がありません。'));
+export const setSevenzSource = (f: () => Promise<WebAssembly.Module>): void => { source = f; };
 function sevenzMod(): Promise<SevenzMod> {   // 7z の部品 (初めてのときだけ起こす。失敗したら次に起こし直す)
   if (!modPromise) {
-    modPromise = (async () => (held = (await WebAssembly.instantiate(await unpack(await sevenzWasmGz()))).instance.exports as unknown as SevenzMod))();
+    modPromise = (async () => (held = (await WebAssembly.instantiate(await source())).exports as unknown as SevenzMod))();
     modPromise.catch(() => { modPromise = null; });
   }
   return modPromise;
@@ -114,7 +114,7 @@ export function sevenzExtract(u8: Uint8Array, each: number, total: number): Prom
 }
 
 /* 【追加 0.12102】ZIP の 1 件を BZip2・LZMA・Zstandard・XZ・PPMd で展開する (ZipReader.otherDecoder) */
-function zipDecode(method: number, raw: Uint8Array, size: number, cap: number): Promise<{ st: number; out: Uint8Array }> {
+export function sevenzZipDecode(method: number, raw: Uint8Array, size: number, cap: number): Promise<{ st: number; out: Uint8Array }> {
   return serial(async () => {
     const m = await sevenzMod();
     try {
@@ -133,7 +133,6 @@ function zipDecode(method: number, raw: Uint8Array, size: number, cap: number): 
     }
   });
 }
-ZipReader.otherDecoder = zipDecode;
 
 // ---- 【追加 0.5621】目次だけの小さな書庫 ----
 // 7z の目次 (Header) は書庫の末尾にある。7-Zip の既定では目次そのものも LZMA で詰めてあり (EncodedHeader)、その詰めたものは

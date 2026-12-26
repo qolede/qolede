@@ -66,7 +66,8 @@ pub(crate) fn ellipse_path(l: f64, t: f64, r: f64, b: f64) -> Path {   // 楕円
 }
 
 /// 画像。中身はブラウザーがそのまま読める形 (PNG・JPEG・GIF・BMP・SVG)
-pub(crate) struct Img { pub w: f64, pub h: f64, pub mime: &'static str, pub data: Vec<u8> }
+#[derive(Default)]
+pub(crate) struct Img { pub w: f64, pub h: f64, pub mime: &'static str, pub data: Vec<u8>, pub def: std::cell::Cell<Option<usize>> }   // def: 【追加 0.17401】作った定義の番号 (同じ物を何度も描くとき、base64 と指紋を作り直さない)
 
 /// 線の引き方 (幅・破線は装置の座標)
 #[derive(Clone, Debug)]
@@ -264,10 +265,13 @@ impl Canvas {
     }
     /// 画像の定義を作って番号を返す (同じ画像は 1 度だけ)
     pub fn image_def(&mut self, img: &Img) -> usize {
+        if let Some(i) = img.def.get() { return i; }
         let mut t = Vec::with_capacity(img.data.len() * 4 / 3 + 8);
         encode_into(&mut t, &img.data, b"");
         t.extend_from_slice(b"\"/>");
-        self.def(2, &format!("<image id=\"{{id}}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" href=\"data:{};base64,", img.w, img.h, img.mime), &t)
+        let i = self.def(2, &format!("<image id=\"{{id}}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" href=\"data:{};base64,", img.w, img.h, img.mime), &t);
+        img.def.set(Some(i));
+        i
     }
     /// 画像の [sx, sy, sw, sh] の所を、変換 m (画像の画素 [切り出した所の左上が原点] → 装置の座標) で描く
     #[allow(clippy::too_many_arguments)]
@@ -421,7 +425,7 @@ pub(crate) fn f32at(b: &[u8], o: usize) -> f64 { let v = f32::from_bits(u32at(b,
 /// RGBA の画素を PNG の画像にする
 pub(crate) fn png(w: usize, h: usize, rgba: &[u8]) -> Option<Img> {
     let data = crate::dwf_image::encode_png(w as u32, h as u32, 8, 6, None, rgba, w * 4, 2e9).ok()?;
-    Some(Img { w: w as f64, h: h as f64, mime: "image/png", data })
+    Some(Img { w: w as f64, h: h as f64, mime: "image/png", data, ..Img::default() })
 }
 /// 圧縮した画像のバイトから種類と大きさ
 pub(crate) fn sniff(b: &[u8]) -> Option<(&'static str, f64, f64)> {
@@ -462,7 +466,7 @@ pub(crate) fn dib_rgba(bmi: &[u8], bits: &[u8], pal: bool, alpha: Alpha, max: f6
     let up = h > 0.0; let h = h.abs();
     if !(w >= 1.0 && h >= 1.0 && w * h <= max && w <= 65535.0 && h <= 65535.0) { return None; }
     let (w, h) = (w as usize, h as usize);
-    if comp == 4 || comp == 5 { let (mime, iw, ih) = sniff(bits)?; return Some((w, h, Err(Img { w: iw, h: ih, mime, data: bits.to_vec() }), false)); }
+    if comp == 4 || comp == 5 { let (mime, iw, ih) = sniff(bits)?; return Some((w, h, Err(Img { w: iw, h: ih, mime, data: bits.to_vec(), ..Img::default() }), false)); }
     let mut mk = if bpp == 16 { [0x7c00, 0x3e0, 0x1f, 0] } else { [0xff0000, 0xff00, 0xff, 0] };
     let mut tab = hs;
     if (comp == 3 || comp == 6) && !core { mk = [u32at(bmi, 40), u32at(bmi, 44), u32at(bmi, 48), if hs >= 56 { u32at(bmi, 52) } else { 0 }]; if hs == 40 { tab += if comp == 6 { 16 } else { 12 }; } }

@@ -7,6 +7,7 @@ import { describe, expect, test } from 'vitest';
 import { P21Reader } from '../../src/cad-engine/index';
 // 【変更 0.10972】AP202 の読みは Rust (sxf_ap202/doc.rs) に移した。前の書き方の関数は凍結した控えで確かめる
 import { P21Ap202Parser } from './ref/sxf-10972/sxf-p21';
+import '../../src/common/sevenz-pack';
 import { sevenzExtract } from '../../src/common/sevenz';
 
 const ROOT = path.resolve(__dirname, '../..');

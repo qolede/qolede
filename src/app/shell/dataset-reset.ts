@@ -1,6 +1,7 @@
 import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
 import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
 import { djvuForget } from '../formats/djvu/djvu-read';   // 【追加 0.12341】
+import { DjvuOff } from '../formats/djvu/djvu-off';   // 【追加 0.17401】
 import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.1140】
 import { pageEl } from '../base/prelude';
 import { cancelCadParse } from '../formats/cad/cad-worker-pool';   // 【変更 0.1563】0.1562 までは cad-renderer の出し直しから
@@ -37,6 +38,7 @@ import { SvgParse } from '../formats/image/svgz';   // 【追加 0.3421】
 // =================================================================================================
 export function resetAppState() {
   void djvuForget();   // 【追加 0.12341】開いていた DjVu の文書を手放す
+  DjvuOff.stop();   // 【追加 0.17401】外の Worker の分も
   NativePdf.stop();
   if (PdfMetadata.cancel) PdfMetadata.cancel();
   PdfPane.dispose();

@@ -274,6 +274,7 @@ fn heading(w: &str) -> Option<usize> {
 struct Toc { label: String, sec: usize, id: String, depth: usize }
 #[derive(Default)]
 struct Book {
+    depth: usize,   // 【追加 0.17401】注記・ルビの入れ子の深さ (line が数える)
     sections: Vec<String>, cur: String, chars: usize, blocks: Vec<(Kind, String)>, toc: Vec<Toc>, heads: usize, images: Vec<String>,
     head_now: Option<(usize, String)>,   // ここから大見出し… の途中 (深さと集めた字)
 }
@@ -441,6 +442,14 @@ impl Book {
 
     /// 1 行を字とタグの並びにする。plain_only は注記の中の「X」を読むとき (字だけが要る)
     fn line(&mut self, src: &str, plain_only: bool) -> Vec<Tok> {
+        // 【追加 0.17401】注記の中の注記が 64 段を超えたら、字のまま出す (何千段も重なった壊れた文書で部品が止まり、本が開けなかった)
+        if self.depth >= 64 { return src.chars().map(ch).collect(); }
+        self.depth += 1;
+        let t = self.line_in(src, plain_only);
+        self.depth -= 1;
+        t
+    }
+    fn line_in(&mut self, src: &str, plain_only: bool) -> Vec<Tok> {   // line の中身
         let s: Vec<char> = src.chars().collect();
         let mut t: Vec<Tok> = Vec::with_capacity(s.len());
         let mut open: Vec<(String, usize)> = Vec::new();
