@@ -1,7 +1,13 @@
 // 0.9511 の用紙の割り付け (JwwReader.createPageLayouts とその下) をそのまま写したもの。0.9521 の範囲の使い回しと比べる試験用
+import { dropThin, originSheet } from './jww-pages-17421';   // 【追加 0.17421】
 import { Bounds2D, CadEntity, CadLine, PaperLayout } from '../../../src/cad-engine/model';
 export class JwwReader {
   static createPageLayouts(entities: CadEntity[], paperW: number, paperH: number) {
+    // 【変更 0.17421】用紙の割り付けの新しい決まり (jww-pages-17421.ts)
+    if (originSheet(entities, paperW, paperH)) {
+      const f = new Bounds2D(-paperW / 2, -paperH / 2, paperW / 2, paperH / 2);
+      return [new PaperLayout(entities, f, f, [], paperW, paperH, 0)];
+    }
     let minX = Infinity,
       maxX = -Infinity,
       minY = Infinity,
@@ -22,7 +28,7 @@ export class JwwReader {
     }
     const sep = JwwReader.detectPageSeparators(entities, paperW);
     const lays = sep ? JwwReader.createPagesFromSeparators(entities, paperW, paperH, sep)
-      : JwwReader.createPagesWithFixedGrid(entities, paperW, paperH, minX, maxX, minY, maxY);
+      : dropThin(JwwReader.createPagesWithFixedGrid(entities, paperW, paperH, minX, maxX, minY, maxY), () => true);
     return JwwReader.assignLeftovers(entities, lays);
   }
   // -------------------------------------------------------------------------------------------------
