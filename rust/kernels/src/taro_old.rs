@@ -104,7 +104,7 @@ pub(crate) fn sections(b: &[u8], ver: usize) -> Vec<Section> {
 /// 【追加 0.12121】飾り 1 つ: 罫線の線種 (下・上・右・左。0 は無し) と、文字の下線の線種。
 /// 【追加 0.12151】colors: 罫線の色 (同じ順)、face: 文字の飾り、spread: 均等割付、below: 行の下の横線の桁にあたるときの右・左の [線種, 色]
 #[derive(Clone, Copy, Default)]
-struct Deco { kinds: [u8; 4], line: u8, colors: [u8; 4], face: Face, spread: bool, below: [(u8, u8); 2] }
+struct Deco { kinds: [u8; 4], line: u8, colors: [u8; 4], face: Face, spread: bool, below: [(u8, u8); 2], up: bool }   // 【追加 0.13214】up: 上付き (Ver.2・3 の .atr)
 /// 【追加 0.12151】文字の飾り。marks: 1 太字・2 斜体・4 取消線・8 囲み・16 縦書き用の字形、ink: 色 (0 と 7 は黒)、tone: 網掛けの模様 (0 は無し)
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 struct Face { marks: u8, ink: u8, tone: u8 }
@@ -163,7 +163,7 @@ fn decos_v4(b: &[u8], len: usize) -> Decos {
 /// 【追加 0.12121】Ver.2・3 の飾り (.atr)。本文のファイルの頭から 1A の手前まで
 fn decos_atr(a: &[u8], len: usize) -> Decos {
     let mut out = Decos::default();
-    for r in a.as_chunks::<5>().0 { out.add(r[4] as usize, Deco { kinds: [r[3] & 15, r[2] & 15, r[1] & 15, r[0] & 15], line: r[1] & 15, ..Deco::default() }); }
+    for r in a.as_chunks::<5>().0 { out.add(r[4] as usize, Deco { kinds: [r[3] & 15, r[2] & 15, r[1] & 15, r[0] & 15], line: r[1] & 15, up: r[0] & 2 != 0, ..Deco::default() }); }   // 【変更 0.13214】1 バイト目の 0x02 は上付き (同じ文書の Ver.4・5 版と 8 字で一致)
     if out.end() < len || out.end() > len + 255 { Decos::default() } else { out }
 }
 
@@ -301,6 +301,7 @@ impl Build {
     fn put(&mut self, s: &[u8], wide: usize) {   // 文字を足す (wide: 半角の桁数)
         let mut k = std::mem::take(&mut self.next);
         (k.line, k.face) = (self.deco.line, self.deco.face);
+        if self.deco.up { k.flags |= 8; }   // 【追加 0.13214】.atr の上付き
         if k != self.now { self.turn(); self.now = k; }
         self.run.extend_from_slice(s);
         let mut w = wide as f64;
@@ -538,6 +539,9 @@ fn paragraphs_in(b: &[u8], org: usize, ver: usize, depth: usize, out: &mut Build
                 out.blanks(from, width);
                 len
             }
+            // 【追加 0.13214】Ver.6 の空白の欄: [1E 00][長さ 12][空白の桁数 u16][6 バイト]。0.12431 までは 20 バイト飛ばして、後ろの字が 8 バイト欠けていた
+            // (見本の 1 文書・23 か所。Ver.4 の 1E 00 は 1,789 個とも長さ 20 以上、Ver.5 には無い)
+            0x1E if d == 0 && ver == 3 && len == 12 => { out.blanks(out.col, u16_at(b, i + 4)); 12 }
             0x1E if d == 0 => 20,
             0x1C => { out.put(&[0x81, 0xAC], 2); 3 }   // 外字は 〓 (Shift_JIS の 81AC)
             0x11 | 0x12 | 0x1D => out.look(c, d, at(i + 2)),

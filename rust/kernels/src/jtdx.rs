@@ -1033,7 +1033,7 @@ fn header_graphs(b: &[u8]) -> Vec<(u32, Graph)> {
 
 /// frames
 pub(crate) struct Frame { pub(crate) id: u32, pub(crate) kind: u32, pub(crate) item: u32, pub(crate) x: i32, pub(crate) y: i32, pub(crate) w: u32, pub(crate) h: u32, pub(crate) fixed: bool, pub(crate) on_text: bool, pub(crate) wrap: u32, pub(crate) h_align: u32,
-    pub(crate) inline: bool, pub(crate) from_body: bool, pub(crate) over: bool }   // 【追加 0.12421】inline: 字のように行に並ぶ (語 6 = 0)、from_body: 用紙に固定した枠を本文の左上から測る (語 7 = 0)、over: 文字がよけない (語 21 = 1)
+    pub(crate) inline: bool, pub(crate) from_body: bool, pub(crate) over: bool , pub(crate) behind: bool }   // 【追加 0.12421】inline: 字のように行に並ぶ (語 6 = 0)、from_body: 用紙に固定した枠を本文の左上から測る (語 7 = 0)、over: 文字がよけない (語 21 = 1)
 pub(crate) fn frames_of(b: &[u8]) -> Vec<Frame> {   // 枠の記録 (0x0102) の並びを読んで Frame の一覧にする (4096 まで)。先頭が文書全体の枠で、ほかがすべてその中に収まるなら、全体の枠を外して座標を差し引く
     let mut out: Vec<Frame> = Vec::new();
     let mut o = 8usize;
@@ -1045,7 +1045,7 @@ pub(crate) fn frames_of(b: &[u8]) -> Vec<Frame> {   // 枠の記録 (0x0102) の
             let w = |i: usize| be16(b, o + 4 + i * 2).unwrap_or(0);
             out.push(Frame { id: w(1), kind: w(2), item: w(4), x: be32(b, o + 26).unwrap_or(0) as i32, y: be32(b, o + 30).unwrap_or(0) as i32, w: be32(b, o + 34).unwrap_or(0), h: be32(b, o + 38).unwrap_or(0),
                 fixed: w(6) == 2, on_text: w(5) == 1, wrap: if o + 4 + 52 <= b.len() { w(25) } else { 0 }, h_align: w(9),
-                inline: w(6) == 0, from_body: w(6) == 2 && w(7) == 0, over: o + 4 + 44 <= b.len() && w(21) == 1 });
+                inline: w(6) == 0, from_body: w(6) == 2 && w(7) == 0, over: o + 4 + 44 <= b.len() && w(21) == 1, behind: w(5) == 1 });
         }
         o += 4 + l;
     }

@@ -11,7 +11,7 @@ const maxOf = (xs: number[], init: number) => { let m = Math.max(init, 1); for (
 export interface JtdModel {
   blocks: JtdBlock[]; boxes: JtdBox[]; images: JtdImage[]; vectors: JtdVector[];
   snapTexts?: { n: number; texts: { s: string; font: string | null }[] }[]; warnings: string[]; stats: any;   // snapTexts は読めなかったシートには無い (0.327)
-  formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; sheets?: Map<number, JtdxPageSetup>; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; textFrames?: number[]; wrapFrames?: number[]; rightFrames?: number[]; overFrames?: number[]; centerFrames?: number[]; bodyFrames?: number[]; fitFrames?: number[]; inlineFrames?: [number, number, number][]; figures?: Map<number, JtdVector>; oldRows?: boolean; oldFigs?: boolean; background?: JtdxBackground | null; footnotes?: { marker: string; blocks: JtdxBlocks }[] } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
+  formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; sheets?: Map<number, JtdxPageSetup>; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; textFrames?: number[]; wrapFrames?: number[]; rightFrames?: number[]; overFrames?: number[]; centerFrames?: number[]; bodyFrames?: number[]; fitFrames?: number[]; frameOrder?: [number, number, number?][]; inlineFrames?: [number, number, number][]; figures?: Map<number, JtdVector>; oldRows?: boolean; oldFigs?: boolean; background?: JtdxBackground | null; footnotes?: { marker: string; blocks: JtdxBlocks }[] } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
 }
 /* 画像の URL の控え (文書を閉じるときに片付ける)。of: 画像 → URL、closed: 閉じた印 */
 export type JtdUrls = string[] & { of?: Map<object, string>; closed?: boolean };
@@ -885,6 +885,14 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   const centerFrames = new Set<number>((fm && fm.centerFrames) || []);
   const bodyFrames = new Set<number>((fm && fm.bodyFrames) || []);
   const fitFrames = new Set<number>((fm && fm.fitFrames) || []);
+  // 【追加 0.13214】枠の重なりの順 (/Frame の語 4。大きい枠が上)。語 5 が 1 の枠は、本文の字の後ろに置く (その中の順も語 4)。
+  // 0.12421 までは「図は画像・文字枠の上」と決めていて、写真の上に置いた矢印が、後から足した写真の下に隠れることがあった。
+  // 字の後ろの枠は 0 より小さい z-index (用紙の背景の絵 .jtd-bg よりは上)、ほかは CSS の 1・2 より大きい z-index。順の分からない枠は前のまま
+  const frameOrder = new Map<number, [number, number]>(((fm && fm.frameOrder) || []).map(([id, z, behind]) => [id, [z, behind || 0]]));
+  const STACK = 40000;   // 語 4 (-32768〜32767) をずらす量
+  const stackAt = (el: HTMLElement, id: number | undefined) => { const z = id === undefined ? undefined : frameOrder.get(id); if (z) el.style.zIndex = String(z[0] + (z[1] ? -STACK : STACK)); };
+  // 文字枠の中の絵・文字枠は、外の文字枠より上 (塗りのある文字枠に隠れないように)
+  const liftOver = (outer: HTMLElement, figs: [object, HTMLElement][]) => { const z = Number(outer.style.zIndex); if (outer.style.zIndex) for (const [, e] of figs) if (!e.style.zIndex || Number(e.style.zIndex) <= z) e.style.zIndex = String(z + 1); return figs; };
   const bands: { pg: JtdPage; y1: number; y2: number }[] = [];   // 【追加 0.12421】行の入らない所 (用紙の上端から px)
   const topOf = (el: HTMLElement) => { let y = 0; for (let e: HTMLElement | null = el; e && e !== page.el; e = e.offsetParent as HTMLElement | null) y += e.offsetTop; return y; };
   const bandAt = (y: number, h: number) => bands.find(o => o.pg === page && y < o.y2 - 1 && y + h > o.y1 + 1);
@@ -976,6 +984,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     turnImage(img, v as { turn?: number }, w, hh);
     img.src = imageUrl(v);
     if (v.frameId !== undefined) img.dataset.frame = String(v.frameId);
+    stackAt(img, v.frameId);
     page.el.appendChild(img);
     framed.add(v);
     return img;
@@ -1139,9 +1148,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         const fx = f ? leftX(f.x / 100 * MM, f.w / 100 * MM) : 0, fy = f ? topY(f.y / 100 * MM) : 0;
         const el = f ? textBoxEl(tb, fx - f.x / 100 * MM, fy - f.y / 100 * MM) : null;
         if (!el || !f) continue;
-        framed.add(tb); page.el.appendChild(el);
+        framed.add(tb); stackAt(el, f.id); page.el.appendChild(el);
         placedBoxes.push({ tb, el, pg: page, r: [fx / MM, fy / MM, f.w / 100, f.h / 100],
-          sp: avoids(f.w / 100 * MM) ? wrapAround(a, top, fx, fy, f.w / 100 * MM, f.h / 100 * MM, true) : null, figs: boxFigures(tb, el) });
+          sp: avoids(f.w / 100 * MM) ? wrapAround(a, top, fx, fy, f.w / 100 * MM, f.h / 100 * MM, true) : null, figs: liftOver(el, boxFigures(tb, el)) });
       }
       // 【変更 0.280】用紙より大きい枠は縦横比を保って用紙に収め、左右も用紙の中に寄せる (コードレビュー_0279 の Codex R4)。
       // 大きさや位置が数として読めない枠は置かず、framed に入れないので、末尾の一覧に残る。
@@ -1175,6 +1184,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         if (!vec) img.addEventListener('load', () => { if (img.naturalWidth > 0 && img.naturalWidth * 1.5 <= w) img.classList.add('jtd-px'); }, { once: true });
         img.src = imageUrl(o);
         if (vec && (o as JtdVector).frameId !== undefined) img.dataset.frame = String((o as JtdVector).frameId);   // 【追加 0.1023】図形の枠の番号
+        stackAt(img, t.frameRef);
         page.el.appendChild(img);
         const sp = avoids(w, parseFloat(img.style.left)) ? wrapAround(a, top, parseFloat(img.style.left), parseFloat(img.style.top), w, hh, false) : null;   // 【追加 0.1022】
         if (sp?.style.clear) img.style.top = Math.min(wraps[wraps.length - 1].y1, PH - hh) + 'px';   // 【追加 0.12001】上の図のすぐ下へ
