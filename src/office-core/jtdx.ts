@@ -26,7 +26,7 @@ export type JtdxRawStyle = Map<number, number>;
 export interface JtdxCharStyle { bold?: boolean; italic?: boolean; sizePt?: number; font?: number; underline?: number; color?: string; baseline?: number; emphasis?: 'over' | 'under'; scaleX?: number; scaleY?: number; old?: { strike: boolean; box: boolean; upright: boolean; tone: number }; }   // 【変更 0.12151】old: 古い一太郎だけの飾り (取消線・囲み・縦書き用の字形・網掛けの模様)   // 【変更 0.401】scaleX・scaleY: 横・縦の倍率 (%)
 /* 段落の中の 1 続き (同じ見た目の文字)。anchor は図・枠の目印の通し番号 */
 export interface JtdxRun { text: string; style: JtdxCharStyle; ruby: string | null; inline: boolean; anchor?: number; lineBreak?: boolean; fit?: number; note?: boolean; tcy?: boolean; leader?: number; page?: number; sq?: number; }   // 【追加 0.12421】sq: 行に入れるために詰める幅 (字の大きさに対する割合。負なら前を詰める)   // 【追加 0.12201】page: ここから次の用紙 (/PageMark。行の区切りに付く。段落・表の行の page も同じで、2 以上なら間に空の用紙がある)   // 【変更 0.3141】tcy: 縦中横 (縦書きで 2 字までを横に並べて 1 字の場所に)   // 【変更 0.3142】leader: 目次のリーダー (100「…」、101「‥」、1 実線。後ろの字はページ番号で、行の右端へ)   // 【変更 0.1025】note: 脚注の番号 (本文の「*1」など)   // 【変更 0.1021】fit: 均等割付の幅 (1/120 インチ = 0.6 pt)   // 【変更 0.351】lineBreak: LineMark の行の切れ目
-export interface JtdxIndent { mm: boolean; left: number; right: number; firstLeft: number; firstRight: number; }   // 段落の字下げ
+export interface JtdxIndent { mm: boolean; left: number; right: number; firstLeft: number; firstRight: number; emPt?: number; }   // 段落の字下げ
 export interface JtdxFeed { kind: number; value: number; raw?: number[]; wrap?: { kind: number; value: number } | null; }   // 【変更 0.524】wrap: 前の組 (段落の中の折返しの行送り。null は標準)   // 【変更 0.496】raw: TLV の 4 つの値のすべて (表示に使った組の他の組も追えるように)
 export interface JtdxRule { style: number; a: number; b: number; dist: number; }   // 罫線 1 本
 export interface JtdxRuleKind { up: number; down: number; mid: number; below: number; nextMid: number; nextBelow: number; bUp: number; bDown: number;   // 段落の罫線の種類
@@ -40,7 +40,7 @@ export interface JtdxRow { cells: JtdxCell[]; x0: number; rules: JtdxRule[]; wid
 interface JtdxBlockBase { align?: string; indent?: JtdxIndent | null; feed?: JtdxFeed | null; pageBreakBefore?: boolean; pageBreaks?: number; boxed?: boolean; rule?: JtdxRow | null; }
 export interface JtdxPara extends JtdxBlockBase { type: 'paragraph'; runs: JtdxRun[]; free?: boolean; pst?: number; look?: JtdxStyle; wrap?: boolean; page?: number; brPt?: number; sp?: [number, number]; }   // 【追加 0.12201】sp: 段落の前と後のあき (1/100 mm)、brPt: 段落の終わりの改行の印の字の大きさ (字のある段落で指定が無ければ 0 = 標準)。【変更 0.393】free: LineMark の行が届かない段落 (Qolédé が折り返す)
 /* 【追加 0.12111】段落スタイル 1 つ (/TextLayoutStyle)。pitch: 字の幅に対する字間の割合 (0.15 = 15%) */
-export interface JtdxStyle { n: number; sizePt?: number; font?: number; pitch?: number; align?: string; feed?: JtdxFeed; }
+export interface JtdxStyle { n: number; sizePt?: number; font?: number; pitch?: number; align?: string; feed?: JtdxFeed; indent?: JtdxIndent; hAlign?: string; }   // 【追加 0.17261】indent・hAlign (字下げの記録の中の揃え)
 export interface JtdxTable extends JtdxBlockBase { type: 'table'; width: number; rows: JtdxRow[]; }   // 表 1 つ
 export type JtdxBlock = JtdxPara | JtdxTable;   // 本文の並びの 1 つ (段落か表)
 /* buildBlocks の結果 (tabMm: タブの間隔 mm) */

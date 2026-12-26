@@ -369,7 +369,7 @@ const s16 = (v: number) => (v & 0x8000 ? v - 0x10000 : v);
 function indentFromTlv(v: number[]): JtdxIndent | null {
   if (v.length < 5) return null;
   const i = { mm: v[0] === 1, left: s16(v[1]), right: s16(v[2]), firstLeft: s16(v[3]), firstRight: s16(v[4]) };
-  return i.left || i.right || i.firstLeft || i.firstRight ? i : null;
+  return i;   // 【変更 0.17261】全部 0 でも返す (jtdx.rs と同じ)
 }
 // 罫線 TLV 0x8F: [幅, 0, x0] のあと 4 語 (style, a, b, dist)、最後だけ 2 語 (style, dist) のことがある
 function parseRules(v: number[]) {
@@ -648,6 +648,7 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
       const sp0: [number, number] = [0, 0];
       for (const { tag, at: va, values } of paraTlv(t.payload || new Uint16Array(0))) {
         if (tag === 0x00) { if (values.length === 1 && values[0] > 0) ps0 = values[0]; }
+        else if (tag === 0x50) { if (ps0 === undefined && values.length === 2 && values[1] >= 0xff00) ps0 = values[1]; }   // 【追加 0.17261】段階つきの段落のスタイル (jtdx.rs と同じ)
         else if ((tag === 0x22 || tag === 0x23) && values[0] === 0x8000 && values.length > 1 && values[1] < 10000) sp0[tag - 0x22] = values[1];
         else if (tag === 0x20) fd = feedFromTlv(values);   // 【追加 0.261】改行幅
         else if (tag === 0x26) ind = indentFromTlv(values);
