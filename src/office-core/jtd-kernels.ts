@@ -221,7 +221,7 @@ export type JtdPressResult = { vector: JtdVector } | { image: JtdImage } | { sna
 /* 図形 1 つ (jtd_read_figs): [svg, 枠の番号, x, y, w, h, fixed, 幅, 高さ, 置き方 (1 本文の位置・2 文字枠の中・0 末尾の一覧), 目印の位置] */
 export type JtdFigRow = [string, number, number, number, number, number, boolean, number, number, number, number];
 /* 段取りの終わり (jtd_read_end) */
-export interface JtdReadEnd { place: [number, number, number, number, number, number, number, number, number][]; warnings: string[]; stats: Record<string, number>; anchors: number[] }
+export interface JtdReadEnd { boxed: number[][]; place: number[][]; warnings: string[]; stats: Record<string, number>; anchors: number[] }
 
 /*
  * 【追加 0.10731】一太郎の文書 1 枚の読みの段取りを rust/kernels (jtd_read.rs) で行う。部品は 1 枚ごとに借りる (読みの途中の状態を部品の中に置く。終わったら小さいものは次に使い回す)。
@@ -265,9 +265,10 @@ export function jtdRead(x: JtdReadInput) {   // 一太郎の文書 1 枚の読�
       const t = words(q, 1)[0];
       if (t === 2) { const v = new DataView(q.buffer, q.byteOffset); return { width: v.getFloat64(4, true), height: v.getFloat64(12, true), mime: 'image/svg+xml', data: new Uint8Array(0), svg: utf8.decode(q.subarray(20)) }; }
       if (t !== 1) return null;
-      const [, kind, width, height, start, end] = words(q, 6);
-      if (kind === 1) return { width, height, data: b.slice(start, end), mime: 'image/jpeg' };
-      return { width, height, mime: kind === 2 ? 'image/png' : 'image/gif', data: b.slice(start, end) };
+      const [, kind, width, height, start, end, turn] = words(q, 7);
+      const im: JtdImage = kind === 1 ? { width, height, data: b.slice(start, end), mime: 'image/jpeg' } : { width, height, mime: kind === 2 ? 'image/png' : kind === 5 ? 'image/bmp' : 'image/gif', data: b.slice(start, end) };
+      if (turn) im.turn = turn;   // 【追加 0.13213】向き (右回りの角度 + 上下の裏返しなら 0x10000)
+      return im;
     },
     /* 図 (\x03EmbeddedPress) */
     press(n: number, b: Uint8Array): JtdPressResult {
