@@ -3,12 +3,12 @@
 
      ・JPEG XL: 【変更 0.1018】jxl-oxide 0.12.6 (MIT OR Apache-2.0。Wonwoo Choi、https://github.com/tirr-c/jxl-oxide) と、ICC の色の変換の
        moxcms (BSD-3-Clause OR Apache-2.0。Radzivon Bartoshyk、https://github.com/awxkee/moxcms) を、rust/jxl の接続部と一緒に Rust で WebAssembly にしたもの
-       (jxl.wasm、1,454,491 バイト、SHA-256 dd3eea7548d3b34e02fc19f277efc2f6eb838b4ebeec89788affe175956637ce。作り方は npm run wasm -- --only jxl、使う crate の版は rust/Cargo.lock)。
+       (jxl.wasm、1,454,501 バイト、SHA-256 215600e16cfb19aac84a9313bf5abc23d7ad2aea8da9ef0074523cb6ecf040c1。作り方は npm run wasm -- --only jxl、使う crate の版は rust/Cargo.lock)。
        0.1017 までは @jsquash/jxl 1.3.0 (中身は 2022-01 の libjxl) だった。
      ・JPEG XR: @kreijstal/jxrlib-wasm 1.1.0-build.1 (BSD-2-Clause。https://www.npmjs.com/package/@kreijstal/jxrlib-wasm)。
        Microsoft の jxrlib 1.1 (https://github.com/4creators/jxrlib のコミット f7521879862b9085318e814c6157490dd9dbbdb4) の復号の部分を Emscripten で WASM にしたもの
        (jxrlib.wasm、158,910 バイト、SHA-256 a33065212fc704a1f362eff2b8edf5cad87456074ffc75a3e21f84fd9b0fe953、と接続の JS の jxrlib.mjs。作り方は包みの build/build.sh)。
-       書き換えずに gzip + base64 にして src/vendor/jxr に置く。
+       書き換えずに Brotli + base64 にして src/vendor/jxr に置く。
      使用許諾は次のとおり。JPEG XL の部品が使う crate は、二つ以上から選べるものは GPL-3.0 と両立する MIT か BSD-3-Clause を選んだ。
 
  ==== JPEG XL (rust/jxl) が使う crate (rust/jxl/LICENSES.txt) ====
@@ -66,7 +66,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
----- moxcms 0.8.2 (BSD-3-Clause OR Apache-2.0。作者: Radzivon Bartoshyk。BSD-3-Clause を選ぶ) / pxfm 0.2.2 (BSD-3-Clause OR Apache-2.0。作者: Radzivon Bartoshyk。BSD-3-Clause を選ぶ) ----
+---- moxcms 0.8.2 (BSD-3-Clause OR Apache-2.0。作者: Radzivon Bartoshyk。BSD-3-Clause を選ぶ) / pxfm 0.2.4 (BSD-3-Clause OR Apache-2.0。作者: Radzivon Bartoshyk。BSD-3-Clause を選ぶ) ----
 
 Copyright (c) Radzivon Bartoshyk. All rights reserved.
 

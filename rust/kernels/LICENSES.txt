@@ -192,7 +192,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
----- cfb 0.10.0 (MIT。作者: Matthew D. Steele) ----
+---- cfb 0.12.0 (MIT。作者: Matthew D. Steele) ----
 
 MIT License
 
@@ -489,7 +489,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
----- earcut 0.4.12 (MIT OR Apache-2.0。作者: Taku Fukada。MIT を選ぶ) ----
+---- earcut 0.4.13 (MIT OR Apache-2.0。作者: Taku Fukada。MIT を選ぶ) ----
 
 Copyright (c) 2026 The GeoRust Project Developers
 
