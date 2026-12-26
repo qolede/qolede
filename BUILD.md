@@ -320,6 +320,8 @@ npx vitest run -u        # 読み取りを直して結果が変わったとき�
   - 残す表示 (写した・もとにした OSS の著作権の行など) は `/*! … */` で書く。型の宣言や import の前に置くと一緒に消えるので、関数や定数のすぐ上に置く。
   - シェーダーなど、文字列の中に書いた説明は残る。文字列の外 (その文の上) に書く。
   - `src/scripts/` (起動画面) は Vite を通らないので、`tools/assemble.mjs` の `dropComments` が説明を除く (`/*! … */` は残す)。
+  - 【追加 0.17002】`src/styles/*.css` と `src/html/` の説明も、組み立てるときに `tools/assemble.mjs` が除く。残す表示は、CSS は `/*! … */`、HTML は `<!--! … -->` で書く。
+    使用許諾の注釈のファイル (`src/html/` の 18・23・26・28・30) は丸ごと残す。
   - 例外: `src/common/lib-patches.mjs` の型の注釈 (`@param` など) は型検査に使うので `/** … */` のまま。`src/pdfium/worker-glue.ts` は埋め込みとの照合があるので触らない。
 - ES モジュールの入口は、HTML の断片の中の `<script type="module" src="/src/entry/…">` (0.288 から `cad-main.js`)。Vite が束ねて、その場所にインラインで入れる。
 - `check:vite` (src/ をつないだものと Vite の出力のバイト比較) は、モジュールが入った 0.288 からは「違う」になる。確かめは回帰試験で行う。

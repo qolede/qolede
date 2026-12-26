@@ -66,18 +66,44 @@ export function stripTs(code, file = 'script.ts') {
 export function dropComments(js, file = 'script.js') {
   const { comments, errors } = parseSync(file, js);
   if (errors.length) throw new Error(file + ': 読めません (' + errors[0].message + ')');
-  let r = '', at = 0;
-  for (const c of comments) {
-    if (c.value.startsWith('!')) continue;
-    let a = c.start, b = c.end;
-    while (a > at && (js[a - 1] === ' ' || js[a - 1] === '\t')) a--;
-    const head = a === 0 || js[a - 1] === '\n', tail = b >= js.length || js[b] === '\n';
-    if (head && tail) b = Math.min(js.length, b + 1);   // 説明だけの行
-    else if (!tail) a = c.start;   // 後ろにコードが続く
-    r += js.slice(at, a); at = b;
-  }
-  return r + js.slice(at);
+  return cut(js, comments.filter(c => !c.value.startsWith('!')).map(c => [c.start, c.end]));
 }
+// 文字列から [始め, 終わり] の並びを除く。説明だけの行は行ごと、行の終わりの説明は前の空白ごと消す
+function cut(s, ranges) {
+  let r = '', at = 0;
+  for (const [from, to] of ranges) {
+    let a = from, b = to;
+    while (a > at && (s[a - 1] === ' ' || s[a - 1] === '\t')) a--;
+    const head = a === 0 || s[a - 1] === '\n', tail = b >= s.length || s[b] === '\n';
+    if (head && tail) b = Math.min(s.length, b + 1);   // 説明だけの行
+    else if (!tail) a = from;   // 後ろに中身が続く
+    r += s.slice(at, a); at = b;
+  }
+  return r + s.slice(at);
+}
+// 【追加 0.17002】CSS の説明を除く (/*! */ は残す)。文字列と url( ) の中は見ない
+export function dropCssComments(css, file = 'style.css') {
+  const ranges = [];
+  for (const m of css.matchAll(/"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|url\([^)"']*\)|\/\*[\s\S]*?\*\//g)) {
+    if (!m[0].startsWith('/*') || m[0].startsWith('/*!')) continue;
+    const end = m.index + m[0].length;
+    if (/[\w-]/.test(css[m.index - 1] ?? '') && /[\w-]/.test(css[end] ?? '')) throw new Error(file + ': 説明を除くと前後の語がつながります (' + m[0].slice(0, 40) + ')');
+    ranges.push([m.index, end]);
+  }
+  return cut(css, ranges);
+}
+// 【追加 0.17002】HTML の説明を除く。残すもの: <!--! … -->、冒頭の 4 行 (@@QD_HEADER@@)、モジュールを入れる印 (qd-main-module。Vite が置き換える)。
+//   使用許諾の注釈のファイル (LICENSE_NOTES) は丸ごと残すので、ここを通さない。<script> の中は見ない
+export function dropHtmlComments(html) {
+  const ranges = [];
+  for (const m of html.matchAll(/<script\b[^>]*>[\s\S]*?<\/script>|<!--[\s\S]*?-->/g)) {
+    if (/^<script|^<!--!|^<!--qd-main-module-->|@@QD_HEADER@@/.test(m[0])) continue;
+    ranges.push([m.index, m.index + m[0].length]);
+  }
+  return cut(html, ranges);
+}
+// 使用許諾・著作権の表示とソースの入手先を書いた注釈のファイル
+const LICENSE_NOTES = /^html\/(18|23|26|28|30)-/;
 // src/manifest.json の順に src/ のファイルをつないで HTML を作る。scripts/ の .ts は型の注記を除き、
 // 冒頭の注釈 (00-head-changelog.html の @@QD_HEADER@@) は版・著作権・使用許諾・ソースの置き場の 4 行にする
 export function assemble() {
@@ -87,8 +113,10 @@ export function assemble() {
   return Buffer.concat(files.map(f => {
     const b = fs.readFileSync(path.join(srcDir, f));
     if (f.startsWith('scripts/') && f.endsWith('.ts')) return Buffer.from(dropComments(stripTs(b.toString('utf8'), f), f.replace(/\.ts$/, '.js')), 'utf8');   // 【追加 0.3757】K12 【変更 0.17002】dropComments
-    if (f !== 'html/00-head-changelog.html') return b;
-    const s = b.toString('utf8');
+    if (f.endsWith('.css')) return Buffer.from(dropCssComments(b.toString('utf8'), f), 'utf8');   // 【追加 0.17002】
+    if (!f.endsWith('.html') || LICENSE_NOTES.test(f)) return b;
+    const s = dropHtmlComments(b.toString('utf8'));   // 【変更 0.17002】説明を除く
+    if (f !== 'html/00-head-changelog.html') return Buffer.from(s, 'utf8');
     const at = s.indexOf('@@QD_HEADER@@\n');
     if (at < 0) throw new Error('00-head-changelog.html に @@QD_HEADER@@ が無い');
     return Buffer.concat([Buffer.from(s.slice(0, at), 'utf8'), header(), Buffer.from(s.slice(at + '@@QD_HEADER@@\n'.length), 'utf8')]);
