@@ -135,7 +135,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   if (typeof window.resetImageTransform === 'function') window.resetImageTransform();
   (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';
   if (fileData.type !== 'unsupported' && fileData.type !== 'folder' && fileData.type !== 'text' && fileData.type !== 'cad' &&
-    fileData.type !== 'points' && fileData.type !== 'office' && fileData.type !== 'archive' && fileData.type !== 'ebook' && fileData.file) {   // 【変更 0.1140】EPUB も   // 【変更 0.954】書庫も URL は要らない   // 【変更 0.178】office も URL は要らない
+    fileData.type !== 'points' && fileData.type !== 'office' && fileData.type !== 'archive' && fileData.type !== 'ebook' && fileData.type !== 'dvi' && fileData.file) {   // 【変更 0.12371】DVI は組み直した PDF の URL を後で入れる   // 【変更 0.1140】EPUB も   // 【変更 0.954】書庫も URL は要らない   // 【変更 0.178】office も URL は要らない
     // 【変更 0.2101】隣の写真として先に展開してあれば、その URL を使う (shell/photo-ahead)
     AppState.previewUrl = PhotoAhead.take(fileData) || createTrackedObjectURL(PdfDisplay.isPdf(fileData) ? PdfDisplay.pdfBlob(fileData.file) : Svgz.typed(fileData.file, fileData.name));   // 【変更 0.542】PDF は種類を固定する 【変更 0.901】SVG も (S2)
   }

@@ -6,6 +6,7 @@
       // =================================================================================================
       // ==== データ (tools/format-catalog.mjs が作る。ここは直接直さない) ====
       const QD_FORMATS = [{"id":"doc","name":"文書","note":"PDF は WEBブラウザの PDF 表示 (標準PDF) か、同梱の部品 (PDFium) で表示する。","rows":[{"ext":["pdf"],"name":"PDF（Portable Document Format）","desc":"Adobe が開発したページ記述文書形式。フォントや画像を埋め込み、どの環境でも同じ見た目で表示・印刷できるため、電子納品の成果文書の中心形式。","spec":"ISO 32000-1/-2。長期保存用は PDF/A（ISO 19005）","url":"https://ja.wikipedia.org/wiki/Portable_Document_Format https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf https://www.iso.org/standard/75839.html https://www.iso.org/standard/57229.html https://pdfium.googlesource.com/pdfium/ https://github.com/embedpdf/embed-pdf-viewer"}]},
+ {"id":"dvi","name":"TeX の DVI","note":"PDF に組み直し、同梱の部品 (PDFium) で表示する。欧文と数式の字体は同梱のもの、日本語はパソコンの書体を使う。","rows":[{"ext":["dvi"],"name":"DVI（DeVice Independent）","desc":"組版ソフト TeX・LaTeX の出力の形式。字の番号と位置だけが入り、字の形は入っていない。日本語の pTeX・upTeX（縦組みも）の出力も読む。PostScript で描いた図（TikZ・PSTricks など）と、XeTeX の途中の出力（XDV）は表示できない。","spec":"TeX の作者 Donald E. Knuth・David R. Fuchs の公開仕様（DVItype の文書）","url":"https://ja.wikipedia.org/wiki/DVI_(ファイルフォーマット) https://ctan.org/pkg/dvitype https://www.tug.org/TUGboat/tb03-2/tb06software.pdf https://ctan.org/pkg/amsfonts"}]},
  {"id":"image","name":"画像","note":"画像として表示。TIFF・JPEG 2000・JPEG XL・JPEG XR は同梱の部品でも表示できる。JBIG・JBIG2 も自前で復号して TIFF と同じように表示する (JBIG2 は複数ページも。色の付いたものは対象外)。DocuWorks と DjVu の文書は同梱の部品で 1 ページずつ絵にして表示する。HEIC・HEIF は WEBブラウザに任せるので、Safari など対応するものでだけ表示 (Edge・Chrome では表示できない)。","rows":[{"ext":["tif","tiff"],"name":"TIFF（Tagged Image File Format）","desc":"タグで画像の性質を記述する汎用ラスター形式。無圧縮から可逆・非可逆圧縮まで対応し、スキャン図面や写真の保存に広く使われる。","spec":"TIFF 6.0 仕様、JIS X 9205（派生の TIFF/IT は ISO 12639）","url":"https://ja.wikipedia.org/wiki/Tagged_Image_File_Format https://www.itu.int/itudoc/itu-t/com16/tiff-fx/docs/tiff6.pdf https://www.loc.gov/preservation/digital/formats/fdd/fdd000022.shtml https://libtiff.gitlab.io/libtiff/ https://libtiff.gitlab.io/libtiff/specification/bigtiff.html"},
   {"ext":["jpg","jpeg","jpe","jfif","jif","pjpeg","pjp"],"name":"JPEG","desc":"写真向けの非可逆圧縮の画像形式。ファイルの形は JFIF、デジタルカメラの写真は撮影情報を持つ Exif の形が多い。","spec":"ISO/IEC 10918-1 = ITU-T T.81 = JIS X 4301。ファイル形式は ISO/IEC 10918-5 = ITU-T T.871（JFIF）","url":"https://ja.wikipedia.org/wiki/JPEG https://www.w3.org/Graphics/JPEG/itu-t81.pdf https://www.itu.int/rec/T-REC-T.81 https://www.itu.int/rec/T-REC-T.871 https://github.com/libjpeg-turbo/libjpeg-turbo"},
   {"ext":["webp"],"name":"WebP","desc":"Google が開発した画像形式。非可逆・可逆圧縮と透過・アニメーションに対応し、JPEG/PNG より小さいファイルサイズを狙う。","spec":"RFC 9649（IETF）","url":"https://ja.wikipedia.org/wiki/WebP https://www.rfc-editor.org/rfc/rfc9649"},
@@ -85,6 +86,8 @@
   {"ext":["msg","oft"],"name":"Outlook のメール（MSG）","desc":"Microsoft Outlook でメール 1 通（.oft はひな形）を保存したファイル。Qolédé では .eml の形に読み替えて、件名・差出人・宛先・日付・本文と添付ファイルを表示する。","spec":"[MS-OXMSG]・[MS-CFB] (Microsoft の公開仕様)","url":"https://learn.microsoft.com/en-us/openspecs/exchange_server_protocols/ms-oxmsg/"},
   {"ext":["mht","mhtml"],"name":"Web ページ（MHTML）","desc":"Web ページを画像ごと 1 つのファイルに保存したもの (ブラウザーの「名前を付けて保存」の「Web ページ、単一ファイル」)。","spec":"RFC 2557","url":"https://ja.wikipedia.org/wiki/MHTML https://www.rfc-editor.org/rfc/rfc2557"},
   {"ext":["html","htm","xhtml","xht"],"name":"HTML（Web ページ）","desc":"Web ページの記述言語。古い成果品の報告書・閲覧用の目次のページなどに使われる。Qolédé では「ページ」でスクリプトを動かさずに表示し（成果品の中の画像・CSS だけを使い、外へは読みに行かない）、「文字」でソースを見る。フレームのページは中のページへのリンクの一覧にする。","spec":"WHATWG HTML Living Standard","url":"https://html.spec.whatwg.org/"},
+  {"ext":["tex","ltx","latex"],"name":"LaTeX 文書","desc":"組版ソフト TeX・LaTeX の元の文書。文字の中に章・数式・図・表の命令を書く。Qolédé では「ページ」で読みやすい形に直して表示する（組んだ紙とは改行・改ページ・図の位置が違う）。\\input のファイルと画像は同じ成果品の中から読む。","spec":"LaTeX Project の公開文書（LaTeX2e）","url":"https://ja.wikipedia.org/wiki/LaTeX https://www.latex-project.org/help/documentation/ https://github.com/tmke8/math-core"},
+  {"ext":["mml","mathml"],"name":"MathML","desc":"数式を XML で書く形式。Web ページや Word などとの受け渡しに使われる。Qolédé では数式の形で表示する（意味だけを書いた Content MathML は文字だけ）。","spec":"W3C 勧告 MathML 3.0 = ISO/IEC 40314、MathML Core","url":"https://ja.wikipedia.org/wiki/Mathematical_Markup_Language https://www.w3.org/TR/MathML3/ https://www.w3.org/TR/mathml-core/"},
   {"ext":["json"],"name":"JSON（JavaScript Object Notation）","desc":"名前と値の組と配列でデータを表すテキスト形式。Web API や設定ファイルの標準的なデータ交換形式。","spec":"RFC 8259、ECMA-404、ISO/IEC 21778","url":"https://en.wikipedia.org/wiki/JSON https://www.rfc-editor.org/rfc/rfc8259 https://ecma-international.org/publications-and-standards/standards/ecma-404/"},
   {"ext":["yaml","yml"],"name":"YAML","desc":"インデントで構造を表す、人間に読みやすいデータ記述形式。設定ファイルによく使われる。","spec":"YAML 1.2 仕様","url":"https://ja.wikipedia.org/wiki/YAML https://yaml.org/spec/1.2.2/ https://github.com/saphyr-rs/saphyr"},
   {"ext":["prj"],"name":"PRJ（座標系定義ファイル）","desc":"シェープファイル等に付随し、座標系・投影法を WKT（Well-Known Text）で記述したテキストファイル。","spec":"ESRI の WKT 表記（シェープファイル付随ファイル）","url":"https://en.wikipedia.org/wiki/Well-known_text_representation_of_coordinate_reference_systems https://www.ogc.org/standards/wkt-crs/"},
@@ -142,13 +145,14 @@
       (() => {
         // 【変更 0.12351】起動画面の 9 つの欄と、一覧の群 (FileTypeConfig と同じ分け方) の対応。
         // 群ごとに出す欄を決め、群と欄が合わない拡張子だけ MOVED で移す。ここに無い新しい拡張子は、群の欄にそのまま出る
-        const HOME: Record<string, string> = { image: 'photo', cad: 'cad', points: 'model', doc: 'doc', office: 'doc', ebook: 'doc', text: 'text', video: 'media', audio: 'media', archive: 'archive' };
+        const HOME: Record<string, string> = { image: 'photo', cad: 'cad', points: 'model', doc: 'doc', office: 'doc', ebook: 'doc', dvi: 'doc', text: 'text', video: 'media', audio: 'media', archive: 'archive' };
         // [欄, 欄の中の小見出し, 移す拡張子 (行の 1 つ目の拡張子)]
         const MOVED: [string, string, string[]][] = [
           ['cad', 'CAD図面の属性', ['saf']],
           ['model', '3次元モデル', ['ifc', 'stp', 'igs', 'brep', 'gltf', 'obj', 'stl', 'fbx', '3ds']],
           ['geo', '地図・測量', ['shp', 'sim', 'dm', 'geojson', 'topojson', 'kml', 'kmz', 'gml', 'asc', 'tfw', 'prj', 'cpg']],
           ['doc', 'DocuWorks・DjVu', ['xdw', 'djvu']],
+          ['doc', 'LaTeX・MathML', ['tex', 'mml']],
           ['sheet', '表計算・データベース', ['xlsx', 'xls', 'ods', 'jsd', 'jac', 'wk1', 'mdb', 'csv', 'tsv', 'dbf']]
         ];
         const movedTo = new Map(MOVED.flatMap(([card, , exts]) => exts.map((e): [string, string] => [e, card])));

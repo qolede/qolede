@@ -1,6 +1,7 @@
 import { ignored } from '../../common/ignore';
 import { XdwPage } from '../formats/xdw/xdw-view';   // 【追加 0.2662】
-import { DJVU_THUMB_FILE_BYTES, XDW_THUMB_FILE_BYTES } from '../../common/limits';   // 【追加 0.2662】【変更 0.12341】DJVU
+import { dviPdfOf } from '../formats/tex/dvi-view';   // 【追加 0.12371】
+import { DJVU_THUMB_FILE_BYTES, DVI_THUMB_FILE_BYTES, XDW_THUMB_FILE_BYTES } from '../../common/limits';   // 【追加 0.2662】【変更 0.12341】DJVU
 import { DjvuPage } from '../formats/djvu/djvu-view';   // 【追加 0.12341】
 import { blobUrl } from '../../common/dispose';
 import { hasEmbeddedThumb, readEmbeddedCadThumb, type ThumbRgba } from '../../cad-engine/cad-thumb';   // 【変更 0.4401】DWG・DXF も (0.1761〜0.4400 は DynaCAD の dczThumbnail だけ)
@@ -277,6 +278,10 @@ async function runThumbTask(task: ThumbTask) {
       }
     } else if (task.fileData.type === 'text') {     // 【追加 0.183】
       await TextThumb.render(task.fileData, task.canvas, px, stale);
+    } else if (task.fileData.type === 'dvi') {   // 【追加 0.12371】DVI は PDF にして 1 ページ目 (画像は入れない)
+      const f = fileOf(task.fileData), r = f.size > DVI_THUMB_FILE_BYTES ? null : await dviPdfOf(f, null, stale).catch(e => { ignored('読めない DVI は絵の印に', e); return null; });
+      const url = r && createTrackedObjectURL(r.blob);
+      if (url) { try { await renderPdfThumbnail(url, task.canvas, px, stale); } finally { revokePreviewUrl(url); } } else if (!stale()) thumbIcon(task.canvas, { svg: 'doc' });
     } else if (task.fileData.type === 'ebook') {   // 【追加 0.1141】EPUB の表紙
       await renderEpubThumbnail(task.fileData, task.canvas, px, stale);
     } else if (task.fileData.type === 'video' && task.url) {   // 【追加 0.525】
@@ -371,7 +376,7 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
       if (index === undefined) return;
       const fileData = AppState.files[index];
       if (!fileData || !fileData.file) return;
-      const url = (fileData.type === 'office' || fileData.type === 'text' || fileData.type === 'ebook' || ThumbExtra.kindOf(fileData)) ? null :   // 【変更 0.2241】点群・音声・書庫も URL を使わない
+      const url = (fileData.type === 'office' || fileData.type === 'text' || fileData.type === 'ebook' || fileData.type === 'dvi' || ThumbExtra.kindOf(fileData)) ? null :   // 【変更 0.2241】点群・音声・書庫も URL を使わない
         createTrackedObjectURL(Svgz.typed(fileData.file, fileData.name));   // 【変更 0.181・0.183】【変更 0.901】SVG は種類を付ける (S2)
       if (el.tagName.toLowerCase() === 'img') {
         const ext = fileExt(fileData.name);

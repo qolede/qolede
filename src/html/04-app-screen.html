@@ -322,6 +322,13 @@
         <details class="help-kind" name="help-kind" data-help-kind="text"><summary>テキスト</summary>
           <p>文字コード操作欄で文字コード・折り返しを切り替え。+ − 0 で文字の大きさ。CSV は表 / 文字を切り替え</p>
         </details>
+        <!-- 【追加 0.12371】 -->
+        <details class="help-kind" name="help-kind" data-help-kind="tex"><summary>TeX / LaTeX / DVI / MathML</summary>
+          <p>DVI は PDF に組み直し、組んだ紙と同じ形で出す (操作は PDF と同じ)。欧文と数式の字体は同梱のもの、日本語はパソコンの書体を使う。
+          LaTeX の文書 (.tex) は「ページ」で読みやすい形、「文字」で元の文字。改行・改ページ・図の位置は、組んだ紙とは違う。
+          \input で読むファイルと図 (PNG・JPEG など) は同じ成果品の中から探す。EPS・PDF の図と、TikZ・PSTricks などの命令で描いた図は出せない。
+          MathML (.mml) は数式の形で出す。</p>
+        </details>
         <details class="help-kind" name="help-kind" data-help-kind="xml"><summary>JSON / YAML / XML</summary>
           <p>「整形」で木の形、「文字」で元の文字。枝を押して開閉、「すべて開く / すべて閉じる」、検索欄で名前と値を探す (Enter で次、Shift + Enter で前)。行を選ぶと道筋が出て、道筋や値をコピーできる。読み取れないファイルは理由を添えて文字のまま出す。XML の外部の DTD・XSL は読みに行かない。管理ファイル (INDEX_C.XML・PHOTO.XML など) をツリーに出すかは ⚙ の「XML のファイル」(既定は出さない)。LandXML など管理ファイルでない XML はいつも出す</p>
         </details>
@@ -409,7 +416,7 @@
       <div class="auth-card fts-card">
         <button type="button" class="readlog-close" id="fts-close" aria-label="閉じる" title="閉じる (Esc)">&times;</button>
         <h2>本文で探す</h2>
-        <p class="auth-note">成果品の PDF・Word・Excel・PowerPoint・文字・EPUB・DjVu のファイルの中の文字を探します (全角・半角、大文字・小文字、空白・改行の違いは見ません)。古い形式 (doc・xls・ppt・一太郎)・CAD・画像の中の文字は探しません。本文はどこへも送りません。</p>
+        <p class="auth-note">成果品の PDF・DVI・Word・Excel・PowerPoint・文字・EPUB・DjVu のファイルの中の文字を探します (全角・半角、大文字・小文字、空白・改行の違いは見ません)。古い形式 (doc・xls・ppt・一太郎)・CAD・画像の中の文字は探しません。本文はどこへも送りません。</p>
         <div class="auth-bar fts-bar">
           <input type="search" id="fts-q" placeholder="探す文字" aria-label="探す文字" maxlength="200">
           <button class="tb-btn" id="fts-go">探す</button>

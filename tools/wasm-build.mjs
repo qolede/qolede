@@ -42,6 +42,7 @@ const MODULES = [
   { name: 'ppt', pack: 'ppt/ppt.wasm.br.b64.txt' },   // 【追加 0.10751】PowerPoint 97-2003 (.ppt) の予備の読み取り (自前、[MS-PPT] ほかの公開仕様から)。formats/office/ppt-wasm.ts が ?pack で読む
   // 【追加 0.12071】大きな JPEG 2000 を縮めた解像度で復号する (rusty_jpx)。formats/image/jpx-reduce.ts が ?pack で読む
   { name: 'jpx', pack: 'jpx/jpx.wasm.br.b64.txt' },
+  { name: 'tex', pack: 'tex/tex.wasm.br.b64.txt' },   // 【追加 0.12371】DVI を PDF に、LaTeX を HTML と MathML に (自前 + math-core)。formats/tex/tex-wasm.ts が ?pack で読む
   { name: 'kernels', pack: 'kernels/kernels.wasm.b64.txt', raw: true },
 ];
 const check = process.argv.includes('--check');

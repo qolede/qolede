@@ -201,6 +201,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | formats/media/mpeg-kind・formats/media/mpeg1 | MPEG のプログラムストリームと MPEG-1・MPEG-2 の見分け、MPEG-1 (.mpg) を pl_mpeg (WebAssembly) で読んで MP4 に作り直す所。0.1713 から |
 | formats/media/mpeg-ps・formats/media/mpeg2 | MPEG のプログラムストリームを映像と音 (MP2・AC-3・LPCM) に分ける所、MPEG-2 (.mpg・.vob・.m2v) を libmpeg2 (WebAssembly) で読んで MP4 に作り直す所。0.3461 から。0.3931 から映像が MPEG-2 の MPEG-TS (.mts・.m2ts。音は MP2・AC-3・AAC) と頭が切れたプログラムストリームも (TS の番組の表は mpeg-kind)。【変更 0.9381】分ける所は rust/kernels の demux.rs (mpeg-ps は持ち越しと sink への受け渡し) |
 | formats/image/jpeg-fallback・formats/image/jpx-reduce | ブラウザが描けない JPEG の予備 (libjpeg-turbo の復号を写した jpeg-decode。0.1503 から TypeScript、0.1599 から rust/kernels の Rust) と、大きな JPEG 2000 を縮めて復号する所 (【変更 0.12071】rust/jpx の rusty_jpx。0.14600 までは OpenJPEG)。0.1122・0.1123 から |
+| formats/tex/tex-wasm・dvi-view・tex-page・tex-files | 【追加 0.12371】TeX の表示。変換は `rust/tex` (DVI を PDF に、LaTeX の文書を HTML と MathML に)。tex-wasm は部品の窓口、dvi-view は DVI を PDF にして PDFium の画面に渡す所、tex-page は LaTeX と MathML のファイルを HTML のページにする所、tex-files は \\input と画像を成果品の中から探す所。字体は `src/vendor/texfonts` (AMSFonts の .pfb から `node tools/tex-fonts.mjs <pfb のフォルダ>` で作り直せる) |
 | formats/image/photo-pair | 写真を 2 枚並べて比べる・明るさとコントラスト (PhotoPair)。0.1065 から |
 | shell/side-pin | 今の表示 (図面・PDF・写真) を左に残し、書類と図面を並べて見る (SidePin)。0.3344 から |
 | formats/pdf/pdf-attach | PDF に添付されたファイルの一覧と取り出し (PdfAttach)。0.3341 から |

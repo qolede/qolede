@@ -1,0 +1,13 @@
+[package]
+name = "tex"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+# 【追加 0.12371】DVI を PDF に組み直す (自前、fonts.rs・dvi.rs) と、LaTeX の文書を HTML にする (latex.rs)。
+# 数式は math-core (MIT) で MathML にする。版は Cargo.lock で固定する。
+[dependencies]
+math-core = { version = "=0.9.1", default-features = false }

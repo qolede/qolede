@@ -10,7 +10,7 @@ import { root } from './assemble.mjs';
 
 // 【追加 0.1193】部品の名前を渡せる (node tools/jxl-licenses.mjs sevenz で rust/sevenz/LICENSES.txt)。既定は jxl
 const NAME = process.argv[2] || 'jxl';
-const WHAT = { jxl: 'JPEG XL の復号', sevenz: '7z 書庫の展開', xdw: 'DocuWorks の文書の読み取り', brotli: '同梱の部品を Brotli から広げる所', kernels: '計算の芯', md: 'Markdown の整形', laszip: 'LAZ の点の記録の展開', draco: 'glTF の Draco 圧縮の復号', ppt: 'PowerPoint 97-2003 (.ppt) の予備の読み取り', jpx: '大きな JPEG 2000 を縮めた解像度で復号する所' }[NAME];   // 【変更 0.2662】xdw 【変更 0.9711】brotli 【変更 0.9931】kernels 【変更 0.10001】md 【変更 0.10011】laszip 【変更 0.10012】draco 【変更 0.10751】ppt
+const WHAT = { jxl: 'JPEG XL の復号', sevenz: '7z 書庫の展開', xdw: 'DocuWorks の文書の読み取り', brotli: '同梱の部品を Brotli から広げる所', kernels: '計算の芯', md: 'Markdown の整形', tex: 'TeX・DVI の表示', laszip: 'LAZ の点の記録の展開', draco: 'glTF の Draco 圧縮の復号', ppt: 'PowerPoint 97-2003 (.ppt) の予備の読み取り', jpx: '大きな JPEG 2000 を縮めた解像度で復号する所' }[NAME];   // 【変更 0.2662】xdw 【変更 0.9711】brotli 【変更 0.9931】kernels 【変更 0.10001】md 【変更 0.10011】laszip 【変更 0.10012】draco 【変更 0.10751】ppt
 if (!WHAT) { console.error('部品の名前が違います: ' + NAME); process.exit(1); }
 
 // rust/ で cargo を走らせて出力を返す (失敗したら止まる)
@@ -40,7 +40,7 @@ while (stack.length) {
   }
 }
 const pkgs = [...seen].map(id => byId.get(id)).sort((a, b) => a.name.localeCompare(b.name));
-const FILES = ['LICENSE-MIT', 'LICENSE-MIT.txt', 'LICENSE-MIT.md', 'LICENSE-MIT-0.md', 'LICENSE', 'LICENSE.md', 'LICENSE.txt', 'COPYING'];   // 【変更 0.1193】ppmd-rust は MIT-0 【変更 0.10001】comrak は COPYING
+const FILES = ['LICENSE-MIT', 'LICENSE-MIT.txt', 'LICENSE-MIT.md', 'LICENSE-MIT-0.md', 'LICENSE_MIT', 'LICENSE', 'LICENSE.md', 'LICENSE.txt', 'COPYING'];   // 【変更 0.1193】ppmd-rust は MIT-0 【変更 0.10001】comrak は COPYING
 const groups = new Map();
 for (const p of pkgs) {
   let dir = path.dirname(p.manifest_path);
@@ -51,7 +51,7 @@ for (const p of pkgs) {
   const text = fs.readFileSync(f, 'utf8').replaceAll('\r\n', '\n').trim() + '\n';
   const lic = p.license || '';
   const multi = / OR |\//.test(lic);
-  const chosen = /MIT-0/.test(path.basename(f)) ? 'MIT-0' : /^LICENSE-MIT/.test(path.basename(f)) || !/BSD/.test(lic) ? 'MIT' : 'BSD-3-Clause';
+  const chosen = /MIT-0/.test(path.basename(f)) ? 'MIT-0' : /^LICENSE[-_]MIT/.test(path.basename(f)) || !/BSD/.test(lic) ? 'MIT' : 'BSD-3-Clause';
   const authors = (p.authors || []).map(a => a.replace(/\s*<[^>]*>/, '')).join(', ');
   // 【追加 0.5001】rust/patches に写して直した crate (rust/Cargo.toml の [patch.crates-io]) は、直したことを書く (Apache-2.0 の 4 条 b)
   const patched = p.source == null && /[\\/]patches[\\/]/.test(p.manifest_path) ? '。rust/patches/' + p.name + ' で直したもの (README_qolede.txt)' : '';
@@ -338,4 +338,32 @@ if (NAME === 'jpx') {
 ${body}    ================================================================================================= -->
 `);
   console.log('src/html/23-jpx-note.html を書きました');
+}
+// 【追加 0.12371】TeX・DVI の部品も注釈 (src/html/23-tex-note.html) をここで書く。字体 (AMSFonts) の許諾の文も同じ注釈に入れる
+if (NAME === 'tex') {
+  const rec = fs.readFileSync(path.join(root, 'docs', 'wasm.txt'), 'utf8').split('\n').find(l => l.startsWith('tex '));
+  if (!rec) { console.error('docs/wasm.txt に tex の行がありません (npm run wasm -- --only tex を先に)'); process.exit(1); }
+  const [, bytes, , sha] = rec.split(' ');
+  const mc = pkgs.find(p => p.name === 'math-core');
+  const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
+  const body = safe(out.slice(3).join('\n').trim()) + '\n';
+  const ofl = safe(fs.readFileSync(path.join(root, 'rust', 'tex', 'OFL.txt'), 'utf8').replaceAll('\r\n', '\n').trim()) + '\n';
+  fs.writeFileSync(path.join(root, 'src', 'html', '23-tex-note.html'), `    <!--! =================================================================================================
+     【追加 0.12371】TeX・LaTeX の文書と DVI の表示部品。そのファイルを開いたとき (src/app/formats/tex/tex-wasm.ts) に初めて展開する。起動時には読まない。
+     作り方は npm run wasm -- --only tex、使用許諾の文は node tools/jxl-licenses.mjs tex (このファイルもそれが書く)。
+
+     ・DVI を PDF に組み直す所と LaTeX の文書を HTML にする所は自前 (rust/tex)。数式を MathML にする所は math-core ${mc.version}
+       (MIT。Hiromu Sugiura、Thomas MK、https://github.com/tmke8/math-core)。Rust で WebAssembly にしたもの
+       (tex.wasm、${Number(bytes).toLocaleString()} バイト、SHA-256 ${sha}。使う crate の版は rust/Cargo.lock)。
+     ・DVI の欧文と数式の字体は AMSFonts 3.04 の Computer Modern など 62 書体 (Type 1。SIL Open Font License 1.1。American Mathematical Society、
+       https://ctan.org/pkg/amsfonts)。DVI を開いたときだけ展開する。字の形は変えていない (tools/tex-fonts.mjs がまとめた)。
+
+     使用許諾の全文 (同じ文のものはまとめた):
+
+${body}
+---- AMSFonts の字体 (SIL Open Font License 1.1) ----
+
+${ofl}    ================================================================================================= -->
+`);
+  console.log('src/html/23-tex-note.html を書きました');
 }
