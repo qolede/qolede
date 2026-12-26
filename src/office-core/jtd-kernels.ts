@@ -267,7 +267,7 @@ export function jtdRead(x: JtdReadInput) {   // 一太郎の文書 1 枚の読�
       if (t !== 1) return null;
       const [, kind, width, height, start, end] = words(q, 6);
       if (kind === 1) return { width, height, data: b.slice(start, end), mime: 'image/jpeg' };
-      return { width, height, mime: kind === 2 ? 'image/png' : 'image/gif', data: b.slice(start, end) };
+      return { width, height, mime: kind === 2 ? 'image/png' : kind === 5 ? 'image/bmp' : 'image/gif', data: b.slice(start, end) };
     },
     /** 図 (\x03EmbeddedPress) */
     press(n: number, b: Uint8Array): JtdPressResult {
