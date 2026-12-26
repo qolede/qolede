@@ -15,7 +15,11 @@
         white-space: nowrap;
         border-bottom: 1px solid #c3ccd2;
       }
-      body:has(#toolbar.ready) #crumbs { display: flex; }
+      /* 【変更 0.17402】0.12421 までは body:has(#toolbar.ready) #crumbs。body に :has() を掛けると、Chrome は画面のどこに要素を足しても
+         文書全体をたどって調べ直す (要素 9,000 個で、1 つ足すたびに約 1 ms)。足しては高さを測る一太郎の文書は、用紙の数の 2 乗で遅くなった
+         (50 枚で 2.4 秒、300 枚で 40 秒)。#crumbs は #toolbar の後ろの兄弟なので、兄弟の指定で同じになる (強さも同じ 2・1・1)。
+         body・html に :has() を書かないことは、試験 review-17402 が見張る */
+      body #toolbar.ready ~ #crumbs { display: flex; }
       #crumbs {
         .crumb {
           border: none;

@@ -241,7 +241,7 @@ fn line_starts(b: &[u8], body_units: i64) -> Option<LineMark> {
     let a = if head >= 14 { be32(b, head - 12).map(|v| v as i64) } else { None };
     // 【追加 0.12201】頭 18 バイトの形の u32 (14) = 一太郎が組み終えた最後の行。保存のとき途中までしか組んでいない文書では、その後ろの行は古いまま残り、
     // 本文と合わない (増分が 0 以下になる)。そのときは、組み終えた次の行の始まりまでを使い、残りは Qolédé が折り返す
-    let done = if head == 18 { be32(b, 14).map(|v| v as usize + 2) } else { None };
+    let done = if head == 18 { be32(b, 14).map(|v| (v as usize).saturating_add(2)) } else { None };
     let part = |mut starts: Vec<i64>, unit: i64| -> Option<LineMark> {
         starts.push(unit - 16);
         if let Some(n) = done && n >= 2 && n < starts.len() { starts.truncate(n); } else if a.is_none_or(|a| starts.len() as i64 - 1 > a) { return None; }
