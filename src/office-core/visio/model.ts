@@ -58,6 +58,8 @@ export interface DrawPath {   // 描く道 1 つ
   kind: 'path'; d: string; fill: string | null; fillOpacity: number;
   stroke: string | null; strokeOpacity: number; width: number; dash: string | null;
   arrows: { x: number; y: number; ang: number; size: number }[];
+  /* 【追加 0.12324】1 色でない塗り (グラデーション・模様)。形は vsd_layout.rs の paint_of の注釈 */
+  paint: string | null;
 }
 export interface DrawText {   // 描く文字 1 つ
   kind: 'text'; x: number; y: number; w: number; h: number; angle: number;
@@ -81,7 +83,8 @@ const packed = new WeakMap<VDoc, Map<VPage, Packed>>();
  */
 const USED_CELLS = new Set([
   'Width', 'Height', 'PinX', 'PinY', 'LocPinX', 'LocPinY', 'Angle', 'FlipX', 'FlipY', 'LayerMember', 'ImgWidth', 'ImgHeight', 'ImgOffsetX', 'ImgOffsetY',
-  'LineWeight', 'LinePattern', 'LineColor', 'LineColorTrans', 'FillPattern', 'FillForegnd', 'FillForegndTrans',
+  'LineWeight', 'LinePattern', 'LineColor', 'LineColorTrans', 'FillPattern', 'FillForegnd', 'FillForegndTrans', 'FillBkgnd', 'FillBkgndTrans',
+  'FillGradientEnabled', 'FillGradientDir', 'FillGradientAngle', 'GradientStopColor', 'GradientStopColorTrans', 'GradientStopPosition',
   'BeginArrow', 'EndArrow', 'BeginArrowSize', 'EndArrowSize',
   'QuickStyleLineColor', 'QuickStyleLineMatrix', 'QuickStyleFillColor', 'QuickStyleFillMatrix',
   'HideText', 'TxtWidth', 'TxtHeight', 'TxtPinX', 'TxtPinY', 'TxtLocPinX', 'TxtLocPinY', 'TxtAngle',
@@ -90,7 +93,7 @@ const USED_CELLS = new Set([
   'NoFill', 'NoLine', 'NoShow', 'X', 'Y', 'A', 'B', 'C', 'D', 'E', 'Size', 'Color', 'Style', 'Font', 'HorzAlign', 'Visible',
 ]);
 /* 引く区画 (鍵の頭か区画の名前) */
-const usedSec = (k: string, x: VSection) => x.n === 'Geometry' || k.startsWith('Geometry:') || k.startsWith('Character:') || k.startsWith('Paragraph:') || k.startsWith('Layer:');
+const usedSec = (k: string, x: VSection) => x.n === 'Geometry' || x.n === 'FillGradient' || k.startsWith('Geometry:') || k.startsWith('Character:') || k.startsWith('Paragraph:') || k.startsWith('Layer:');
 /* 文字をつなぐ置き場 (UTF-16) */
 class StrBuf { u = new Uint16Array(1 << 15); m = 0; }
 /* 数の並びの書き手 (Float64Array に直に書く。配列の push と Map の分割代入より 3 倍ほど速い) */
@@ -263,7 +266,7 @@ export function layoutPage(doc: VDoc, page: VPage, opts: LayoutOpts): DrawPage {
       const d = S()!, fill = S(), fillOpacity = f[i++], stroke = S(), strokeOpacity = f[i++], width = f[i++], dash = S();
       const arrows: DrawPath['arrows'] = [];
       for (let k = f[i++]; k > 0; k--) { arrows.push({ x: f[i], y: f[i + 1], ang: f[i + 2], size: f[i + 3] }); i += 4; }
-      items.push({ kind: 'path', d, fill, fillOpacity, stroke, strokeOpacity, width, dash, arrows });
+      items.push({ kind: 'path', d, fill, fillOpacity, stroke, strokeOpacity, width, dash, arrows, paint: S() });
     } else if (kind === 2) {
       const x = f[i++], y = f[i++], w = f[i++], h = f[i++], angle = f[i++];
       const paras: DrawText['paras'] = [];

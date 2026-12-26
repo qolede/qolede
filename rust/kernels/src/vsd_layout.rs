@@ -638,8 +638,10 @@ fn geom_items<'a>(cx: &mut Ctx<'a>, chain: &[usize], g: &dyn Fn(&str) -> Option<
     let fill = if fill_pattern > 0.0 && fill_color.as_ref().is_some_and(|x| !x.is_empty()) && has_fill { fill_color.clone() } else { None };
     let stroke = if pattern > 0.0 && line_color.as_ref().is_some_and(|x| !x.is_empty()) && has_line { line_color.clone() } else { None };
     if let Some(f) = &fill {
+        let paint = paint_of(cx, chain, g, f, m, w, hh);
         let o = &mut cx.o;
         o.f.push(1.0); o.astr(&fill_d); o.str(f); o.f.push(1.0 - fill_trans); o.ostr(None); o.f.push(1.0); o.f.push(0.0); o.ostr(None); o.f.push(0.0);
+        match &paint { Some(p) => o.astr(p), None => o.ostr(None) }
         cx.items += 1;
     }
     if let Some(st) = &stroke {
@@ -657,8 +659,82 @@ fn geom_items<'a>(cx: &mut Ctx<'a>, chain: &[usize], g: &dyn Fn(&str) -> Option<
         o.f.push(1.0); o.astr(&line_d); o.ostr(None); o.f.push(1.0); o.str(st); o.f.push(1.0 - line_trans); o.f.push(js_max(0.5, line_w));
         if has_dash { o.astr(&dash); } else { o.ostr(None); }
         o.f.push(arrows.len() as f64); for a in arrows { o.f.extend_from_slice(&a); }
+        o.ostr(None);
         cx.items += 1;
     }
+}
+
+// ---- 1 色でない塗り (【追加 0.12324】グラデーションと模様) ----
+/// 塗りの描き方を文字にしたもの。1 色なら None。
+///   "L x1 y1 x2 y2|位置 色 濃さ|…"      まっすぐなグラデーション (ページの座標の 2 点)
+///   "R a b c d e f|位置 色 濃さ|…"      丸いグラデーション (半径 1 の円をページに写す行列)
+///   "H 線の向き 間隔|地の色 濃さ"       模様 (線の向きは 1 横・2 縦・4 右上がり・8 右下がり・16 点 の和。線の色は塗りの色)
+/// 番号と向きの対応・FillGradientDir の中心は libvisio (MPL-2.0) の VSDContentCollector.cpp を参考にした
+fn paint_of<'a>(cx: &Ctx<'a>, chain: &[usize], g: &dyn Fn(&str) -> Option<T<'a>>, fg: &[u16], m: &M, w: f64, h: f64) -> Option<String> {
+    let n = |k: &str, dd: f64| num(g(k), dd);
+    let pat = n("FillPattern", 1.0);
+    let colors = &cx.d.colors;
+    let clamp = |x: f64| js_max(0.0, js_min(1.0, x));
+    let mut stops: Vec<(f64, S, f64)> = Vec::new();
+    let (mut dir, mut ang) = (0.0, PI / 2.0);
+    if n("FillGradientEnabled", 0.0) != 0.0 {   // Visio 2013 から: 色の段を行で持つ (自分 → マスターの順に引く)
+        let secs: Vec<&Sec> = chain.iter().filter_map(|&s| cx.d.shapes[s].secs.iter().map(|x| &x.1).find(|x| eq(x.n, "FillGradient"))).collect();
+        let mut keys: Vec<T> = Vec::new();
+        for sx in &secs { for (k, _) in &sx.rows { if !keys.contains(k) { keys.push(k); } } }
+        keys.sort_by(|a, b| num_cmp(a, b));
+        for k in keys {
+            let rs: Vec<Option<&Row>> = secs.iter().map(|sx| get_row(&sx.rows, k)).collect();
+            if rs.iter().flatten().next().is_some_and(|r| r.del) { continue; }
+            let Some(c) = color_of(row_c(&rs, "GradientStopColor"), colors, None) else { continue };
+            stops.push((num(row_c(&rs, "GradientStopPosition"), f64::NAN), c, 1.0 - clamp(num(row_c(&rs, "GradientStopColorTrans"), 0.0))));
+        }
+        let l = stops.len();
+        for (i, s) in stops.iter_mut().enumerate() { if s.0.is_nan() { s.0 = if l > 1 { i as f64 / (l - 1) as f64 } else { 0.0 }; } s.0 = clamp(s.0); }
+        stops.sort_by(|a, b| a.0.total_cmp(&b.0));
+        dir = n("FillGradientDir", 0.0); ang = n("FillGradientAngle", PI / 2.0);
+    }
+    let mut center: Option<Pt> = None;   // 丸いグラデーションの中心 (箱の左上を 0,0、右下を 1,1 とする)
+    if stops.len() >= 2 {
+        if dir >= 1.0 && dir <= 13.0 {
+            center = Some(match dir as u32 { 1 | 8 => [1.0, 1.0], 2 | 9 => [0.0, 1.0], 4 => [0.5, 1.0], 5 => [0.5, 0.0], 6 | 11 => [1.0, 0.0], 7 | 12 => [0.0, 0.0], _ => [0.5, 0.5] });
+        }
+    } else {
+        if !(2.0..=40.0).contains(&pat) || pat.fract() != 0.0 { return None; }
+        let bg = color_of(g("FillBkgnd"), colors, None).unwrap_or_else(|| u("#FFFFFF"));
+        let (fo, bo) = (1.0 - clamp(n("FillForegndTrans", 0.0)), 1.0 - clamp(n("FillBkgndTrans", 0.0)));
+        if pat <= 24.0 {
+            let (lines, step) = match pat as u32 {
+                2 => (4, 9.6), 3 => (3, 9.6), 4 => (12, 9.6), 5 => (8, 9.6), 6 => (1, 9.6), 7 => (2, 9.6),
+                13 | 19 => (1, 4.8), 14 | 20 => (2, 4.8), 15 | 21 => (8, 4.8), 16 | 22 => (4, 4.8), 23 => (3, 4.8),
+                _ => (16, 4.8),
+            };
+            return Some(format!("H {lines} {step}|{} {bo}", String::from_utf16_lossy(&bg)));
+        }
+        let f = (0.0, fg.to_vec(), fo); let b = (1.0, bg, bo);
+        stops = if pat == 26.0 || pat == 29.0 { vec![(0.0, b.1.clone(), bo), (0.5, f.1, fo), b] } else { vec![f, b] };   // 26・29 はまん中が塗りの色
+        // 25〜34 は塗りの色の側からの向き (右を 0、下を 90 度とする)
+        let deg = match pat as u32 { 25 | 26 => 0.0, 27 => 180.0, 28 | 29 => 90.0, 30 => 270.0, 31 => 45.0, 32 => 135.0, 33 => 315.0, 34 => 225.0, _ => 0.0 };
+        ang = deg * PI / 180.0;
+        center = match pat as u32 { 36 => Some([0.0, 0.0]), 37 => Some([1.0, 0.0]), 38 => Some([0.0, 1.0]), 39 => Some([1.0, 1.0]), 35 | 40 => Some([0.5, 0.5]), _ => None };
+    }
+    let mut out = String::new();
+    let mut put = |tag: &str, v: &[f64]| { out.push_str(tag); for &x in v { out.push(' '); js_to_fixed_push(&mut out, x, 3); } };
+    match center {
+        Some([x, y]) => {   // いちばん遠い角まで届く半径
+            let r = hypot2(js_max(x, 1.0 - x), js_max(y, 1.0 - y));
+            let o = to_px(cx, m, [x * w, (1.0 - y) * h]);
+            let ex = to_px(cx, m, [(x + r) * w, (1.0 - y) * h]); let ey = to_px(cx, m, [x * w, (1.0 - y - r) * h]);
+            put("R", &[ex[0] - o[0], ex[1] - o[1], ey[0] - o[0], ey[1] - o[1], o[0], o[1]]);
+        }
+        None => {   // 向き ang (右から時計回り)。箱の角がちょうど両端になる長さ
+            let (c, s) = (cos(ang), sin(ang));
+            let l = ((w * c).abs() + (h * s).abs()) / 2.0;
+            let a = to_px(cx, m, [w / 2.0 - c * l, h / 2.0 + s * l]); let b = to_px(cx, m, [w / 2.0 + c * l, h / 2.0 - s * l]);
+            put("L", &[a[0], a[1], b[0], b[1]]);
+        }
+    }
+    for (p, c, op) in &stops { out.push('|'); js_to_fixed_push(&mut out, *p, 4); out.push(' '); out.push_str(&String::from_utf16_lossy(c)); out.push(' '); js_to_fixed_push(&mut out, *op, 3); }
+    Some(out)
 }
 
 /// r.text.replace(/\r\n?/g, '\n').replace(/[\u2028\u2029]/g, '\n').split('\n')
