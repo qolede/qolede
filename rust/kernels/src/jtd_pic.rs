@@ -91,7 +91,8 @@ fn json_num(o: &mut Vec<u8>, x: f64) { let mut t = String::new(); js_num_push(&m
 // ---- 埋め込みの画像 (jtd.ts の pictureStart・embeddedJpeg・embeddedImage・embeddedDib) ----
 /// 画像の中身の始まり。合わなければ None
 fn picture_starts(b: &[u8]) -> Vec<usize> {
-    if b.len() < 42 || b[0] < 4 || b[0] > 9 || b[1] != 0 || b[2] != 1 || b[3] != 0 { return Vec::new(); }
+    // 【変更 0.13214】先頭のバイトは 4〜10 (0.12421 までは 9 まで。10 で始まる GIF が見本に 1 個)
+    if b.len() < 42 || b[0] < 4 || b[0] > 10 || b[1] != 0 || b[2] != 1 || b[3] != 0 { return Vec::new(); }
     let a = 17 + b[16] as usize;
     let n = if b.len() >= a + 6 { le32(b, a + 2) } else { 0 };
     // 【変更 0.12381】0.12301 までは a + 25 + 24n (n = a + 2 の値) だけを見ていて、n が 2 の JPEG・PNG・GIF (見本の 855 個) を読めなかった。
