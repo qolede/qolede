@@ -115,10 +115,16 @@ fn parse_image(t: &[u16]) -> Option<Img> {
     if !(t.len() >= 4 && t[..4] == [0x5E, 0x40, 0x42, 0x4D]) { return None; }
     let parts = split_seps(&t[4..], |c| c == 0x2C);
     if parts.len() < 3 { return None; }
+    // 【修正 0.12451】ファイルの名前の中の「,」: 数の並びが始まる所 (そこから後ろが全部、数か空) の前までを名前にする。0.12421 までは名前の後ろ半分を幅と
+    //   読もうとして、画像も枠も出なかった。そういう所が無ければ今までどおり最初の「,」で分ける
+    let is_num = |x: &[u16]| { let x = trim(x); x.is_empty() || number(x).is_finite() };
+    let k = (1..parts.len() - 1).find(|&k| !trim(parts[k]).is_empty() && parts[k..].iter().all(|x| is_num(x))).unwrap_or(1);
+    let path = parts[..k].join(&0x2C);
+    let parts = &parts[k - 1..];
     let (p1, p2) = (trim(parts[1]), trim(parts[2]));
     let (width, height) = (number(p1), number(p2));
-    if parts[0].is_empty() || p1.is_empty() || p2.is_empty() || !width.is_finite() || !height.is_finite() || width == 0.0 || height == 0.0 { return None; }
-    Some(Img { path: parts[0].to_vec(), width, height, extra: parts[3..].iter().map(|x| trim(x).to_vec()).collect() })
+    if path.is_empty() || p1.is_empty() || p2.is_empty() || !width.is_finite() || !height.is_finite() || width == 0.0 || height == 0.0 { return None; }
+    Some(Img { path, width, height, extra: parts[3..].iter().map(|x| trim(x).to_vec()).collect() })
 }
 /// jwwImageTrim: (左, 下, 幅, 縦横比)。トリミングしていなければ None
 fn image_trim(r: &Img) -> Option<[f64; 4]> {
