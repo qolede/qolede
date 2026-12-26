@@ -6,12 +6,11 @@
 //   ・方式: RAR 2.9/3.x/4.x の LZSS・PPMd・フィルター (E8・デルタ・RGB・音)、RAR5 の LZ とフィルター。ソリッド書庫も読む。
 //   ・暗号化した中身は取り出せない (合言葉は聞かない)。目次まで暗号化したものは目次も読めない。分割書庫 (.part1.rar …) は 1 つずつしか読めない。
 // 書庫は丸ごと読む (上限 ARCHIVE_READ_BYTES)。中身は extract でまとめて取り出す。部品の中で止まったら次は起こし直す。画面に触らない。
+// 【変更 0.12461】部品の文字 (HTML の埋め込み) を持つ所は common/rar-pack に分けた。本体の外の Worker (app/delivery/archive-worker) からも使う
 // =================================================================================================
 import { errorDetail, FormatError, UserError } from './errors';
 import { ignored } from './ignore';
 import { ARCHIVE_WASM_KEEP_BYTES } from './limits';   // 【追加 0.4981】
-import rarWasmGz from '../vendor/rar/rar.wasm.br.b64.txt?pack';
-import { unpackGzipBase64 } from './base64';
 
 interface RarMod {   // RAR の部品の口
   memory: WebAssembly.Memory;
@@ -50,12 +49,15 @@ let held: RarMod | null = null;
 function releaseIfBig() {   // 部品のメモリーが大きくなっていたら、部品を手放す (次に使うとき起こし直す)
   if (held && held.memory.buffer.byteLength > ARCHIVE_WASM_KEEP_BYTES) { held = null; modPromise = null; }
 }
+// 【追加 0.12461】組み立て済みの部品の出どころ。本体では common/rar-pack (HTML の埋め込み) が、本体の外の Worker では渡されたものが入る
+let source: () => Promise<WebAssembly.Module> = () => Promise.reject(new Error('RAR の部品がありません。'));
+export const setRarSource = (f: () => Promise<WebAssembly.Module>): void => { source = f; };
 // RAR を展開する WebAssembly を一度だけ起こす
 function rarMod(): Promise<RarMod> {
   if (!modPromise) {
     modPromise = (async () => {
       let mem: WebAssembly.Memory | null = null;
-      const { instance } = await WebAssembly.instantiate(await unpackGzipBase64(await rarWasmGz()), { wasi_snapshot_preview1: wasiStubs(() => mem as WebAssembly.Memory) });
+      const instance = await WebAssembly.instantiate(await source(), { wasi_snapshot_preview1: wasiStubs(() => mem as WebAssembly.Memory) });
       const m = instance.exports as unknown as RarMod;
       mem = m.memory;
       held = m;

@@ -21,13 +21,15 @@
 import { archiveNames, archiveNameText } from './text-encoding';   // 【追加 0.2501】書庫の名前の文字コード (P7)【変更 0.9972】決め方は text_encoding.rs
 import { FormatError, UserError } from './errors';
 import { ignored } from './ignore';
-import { ARCHIVE_COPY_BYTES, ARCHIVE_COPY_CHUNK, ARCHIVE_COPY_TOTAL, ARCHIVE_HEAD_BYTES, ARCHIVE_READ_BYTES, ARCHIVE_YIELD_MS, LZH_L3_HEADER_BYTES, ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from './limits';
+import { ARCHIVE_COPY_BYTES, ARCHIVE_COPY_CHUNK, ARCHIVE_COPY_TOTAL, ARCHIVE_HEAD_BYTES, ARCHIVE_OFF_MAIN_BYTES, ARCHIVE_READ_BYTES, ARCHIVE_YIELD_MS, LZH_L3_HEADER_BYTES, ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from './limits';
 import { ZipDelivery, cleanEntryPath, stripWrapper, zipRootName } from './zip-delivery';
 import type { ZipFile, ZipOpened } from './zip-delivery';
 import { crc16, lh1Decode, lh5Decode } from './lh5';
+import './sevenz-pack';   // 【追加 0.12461】部品を渡す
 import { sevenzExtract, sevenzHeadOnly, sevenzList } from './sevenz';   // 【追加 0.1193】 【変更 0.5621】sevenzHeadOnly
 import { kernelsF64, takeResult, withKernels } from './kernels';   // 【追加 0.9963】LZH・tar・gz の目次は rust/kernels (archive_toc.rs)
 import type { SevenzOut } from './sevenz';
+import './rar-pack';   // 【追加 0.12461】部品を渡す
 import { rarExtract, rarList } from './rar';   // 【追加 0.4842】
 import type { RarOut } from './rar';
 import { discList, discReader } from './disc-image';   // 【追加 0.4843】 【変更 0.4941】discReader (小さな読みを塊でまとめる) を tar の目次にも
@@ -379,11 +381,21 @@ async function listArchiveNow(blob: Blob & { name?: string }, kind: Exclude<Arch
   return out;
 }
 
+/* 【追加 0.12461】7z・RAR の中身をまとめて取り出す所。大きな書庫は本体の外で展開する (ArchiveOffHook に app/delivery/archive-off が入る)。
+ *  0.12421 までは本体で展開し、45 MB の 7z で約 0.7 秒 (書庫の大きさに比例)、画面が固まった。外で展開できなければ (null) 今までどおりここで展開する */
+export type ArchiveOut = SevenzOut | RarOut;
+export const ArchiveOffHook: { extract: ((kind: '7z' | 'rar', u8: Uint8Array, each: number, total: number) => Promise<ArchiveOut[] | null>) | null } = { extract: null };
+async function extractAll(kind: '7z' | 'rar', u8: Uint8Array): Promise<Map<number, ArchiveOut>> {
+  const off = ArchiveOffHook.extract && u8.length >= ARCHIVE_OFF_MAIN_BYTES ? await ArchiveOffHook.extract(kind, u8, ZIP_EXPAND_BYTES, ZIP_DELIVERY_BYTES) : null;
+  const r = off ?? await (kind === '7z' ? sevenzExtract : rarExtract)(u8, ZIP_EXPAND_BYTES, ZIP_DELIVERY_BYTES);
+  return new Map(r.map(o => [o.index, o]));
+}
+
 /* 【追加 0.1193】7z の目次。中身は初めて data() を呼んだときに全部まとめて取り出す (ソリッド書庫の塊を 1 度だけ展開するため) */
 async function sevenzEntries(u8: Uint8Array): Promise<ArchiveList> {
   const items = await sevenzList(u8);
-  let all: Promise<Map<number, SevenzOut>> | null = null;
-  const take = () => (all ??= sevenzExtract(u8, ZIP_EXPAND_BYTES, ZIP_DELIVERY_BYTES).then(r => new Map(r.map(o => [o.index, o]))));   // 7z を初めて要るときに 1 度だけ全部展開する
+  let all: Promise<Map<number, ArchiveOut>> | null = null;
+  const take = () => (all ??= extractAll('7z', u8));   // 7z を初めて要るときに 1 度だけ全部展開する
   const out: ArchiveList = [];
   for (let i = 0; i < items.length && out.length < ZIP_ENTRIES; i++) {
     const it = items[i];
@@ -462,8 +474,8 @@ async function discEntries(blob: Blob): Promise<ArchiveList> {
  *  名前は UTF-8 に直せたもの (RAR5・RAR 4 の Unicode の名前) はそのまま、直せないもの (古い RAR の Shift_JIS など) は書庫ごとに文字コードを決める */
 async function rarEntries(u8: Uint8Array): Promise<ArchiveList> {
   const items = await rarList(u8);
-  let all: Promise<Map<number, RarOut>> | null = null;
-  const take = () => (all ??= rarExtract(u8, ZIP_EXPAND_BYTES, ZIP_DELIVERY_BYTES).then(r => new Map(r.map(o => [o.index, o]))));   // RAR を初めて要るときに 1 度だけ全部展開する
+  let all: Promise<Map<number, ArchiveOut>> | null = null;
+  const take = () => (all ??= extractAll('rar', u8));   // RAR を初めて要るときに 1 度だけ全部展開する
   const legacy = archiveNameMode(items.filter(it => !it.utf8).map(it => it.raw));
   const out: ArchiveList = [];
   for (let i = 0; i < items.length && out.length < ZIP_ENTRIES; i++) {

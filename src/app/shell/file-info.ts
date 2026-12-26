@@ -5,7 +5,6 @@ import { errMessage, failText } from '../../common/errors';   // 【追加 0.375
 import { XdwPage, XdwPager } from '../formats/xdw/xdw-view';   // 【追加 0.2662】
 import { xdwInfo } from '../formats/xdw/xdw-read';   // 【追加 0.2662】
 import { DjvuPage, DjvuPager } from '../formats/djvu/djvu-view';   // 【追加 0.12341】
-import { djvuInfo } from '../formats/djvu/djvu-read';   // 【追加 0.12341】
 import { devLog } from '../../common/ignore';   // 【追加 0.562】
 import { MDB_TABLE_CELLS } from '../../common/limits';   // 【追加 0.3501】
 import { ZIP_OTHER_METHODS, ZipReader } from '../../common/zip';   // 【追加 0.704】【変更 0.12102】
@@ -276,7 +275,7 @@ export const FileInfo = {
       }
     } else if (DjvuPage.isName(fileData.name)) {   // 【追加 0.12341】DjVu の文書
       try {
-        const pages = await djvuInfo(file);
+        const pages = await DjvuPage.info(file);
         const mine = DjvuPager.fileData === fileData, at = mine ? DjvuPager.index : 0, pg = pages[at];
         const of = pages.length > 1 ? ' (' + (at + 1) + ' ページ目)' : '';
         const mm = (v: number) => (v / pg.dpi * 25.4).toLocaleString('ja-JP', { maximumFractionDigits: 0 });   // 画素を mm の文字に

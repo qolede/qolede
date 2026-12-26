@@ -26,6 +26,8 @@ const ALLOW: [string, string, string][] = [
   ['app/formats/ifc/mesh-tools.ts', "worker.ts?worker&inline'", 'Vite が組み立てる 3D の切り口・押した面の Worker (kernels の mesh_cut)。同上。0.10812 から'],
   ['app/formats/pdf/pdf-facts.ts', "worker.ts?worker&inline'", 'Vite が組み立てる PDF の簡易な確かめの Worker (ファイルを読んで文字を探す)。同上。0.3771 から'],
   ['app/delivery/zip-inflate-off.ts', "worker.ts?worker&inline'", 'Vite が組み立てる ZIP の大きな中身の展開の Worker (kernels の inflate)。同上。0.12245 から'],
+  ['app/delivery/archive-off.ts', "worker.ts?worker&inline'", 'Vite が組み立てる 7z・RAR の展開の Worker (sevenz・rar)。同上。0.12461 から'],
+  ['app/formats/djvu/djvu-off.ts', "worker.ts?worker&inline'", 'Vite が組み立てる DjVu のページを絵にする Worker (kernels の djvu)。同上。0.12461 から'],
   ['entry/probe.ts', 'new Worker(', '下調べの部品。QD_PROBE=1 のときだけ組み込む (配る HTML には入らない)'],
   ['common/lib-patches.mjs', "'import(self.QdOoxmlUrl('", '埋め込みの部品の import の文字を書き換える台帳 (R2)。動かすのは OoxmlLib'],
   ['common/lib-patches.mjs', "id: 'ooxml-dynamic-import'", '台帳の宣言の文字'],

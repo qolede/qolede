@@ -186,6 +186,7 @@ export const ARCHIVE_COPY_BYTES = 262144;             // 写す 1 件の大き�
 export const ARCHIVE_COPY_TOTAL = mb(256);           // 写す合計の上限
 export const ARCHIVE_COPY_CHUNK = mb(1);             // 写すために書庫をまとめて読む塊の大きさ
 export const ARCHIVE_YIELD_MS = 50;                  // 【追加 0.4961】書庫を成果品として開くとき、画面へ手を離す間隔 (ミリ秒)
+export const ARCHIVE_OFF_MAIN_BYTES = mb(1);         // 【追加 0.12461】これ以上の 7z・RAR は、本体の外 (Worker) で展開する
 export const ARCHIVE_WASM_KEEP_BYTES = mb(64);       // 【追加 0.4981】7z・RAR の部品のメモリーがこれより大きくなったら、使い終えたときに部品ごと放す
 export const MD_WASM_KEEP_BYTES = mb(64);            // 【追加 0.10001】Markdown の整形部品 (rust/md) のメモリーがこれより大きくなったら、使い終えたときに部品ごと放す
 export const ZIP_PATH_DEPTH = 128;                   // 【追加 0.704】納品 ZIP で開くパスの階層の数 (ツリーを作る再帰の深さ。Windows のパスの長さ 260 文字では 130 階層に届かない)

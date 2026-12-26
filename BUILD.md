@@ -183,6 +183,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | formats/pdf/pdf-facts-scan | PDF の簡易な確かめの、ファイルを読んで文字を探す所 (画面の部品を使わない。本体と Worker の両方から)。0.3781 から (0.9461 から文字探しは rust/kernels の pdf_facts) |
 | formats/pdf/pdf-facts-worker | PDF の簡易な確かめを本体の外で行う Worker。0.3781 から (0.9461 から本体が組み立てた計算の部品を受け取る) |
 | delivery/zip-inflate-off・delivery/zip-inflate-worker | ZIP の大きな Deflate の中身 (展開後 32 MB 以上) を本体の外の Worker で展開する。0.12245 から |
+| delivery/archive-off・delivery/archive-worker | 大きな 7z・RAR (1 MB 以上) の中身を本体の外の Worker でまとめて取り出す。0.12461 から |
 | formats/points/point-read・point-view・point-map | 3D 点群の読み取り (LAS・LAZ・XYZ・PLY・PCD)、WebGL2 の表示、国土地理院の地図への重ね。0.503・0.521 から |
 | formats/step/step-read・formats/step/step-view | STEP・IGES・BREP の読み取りの本体側 (形にするのは src/occt/worker.ts の occt-import-js) と、3D・部品の木 (StepView)。0.756 から。0.1168 から 3D メッシュ (glTF・OBJ・STL・FBX・3DS。読み取りは src/mesh、ezpzfile-cad の写し) も。0.6073 から面のある PLY も (src/mesh/ply は自前。拡張子の振り分けは点群のままで、点群の画面の「面 (3D)」から開き「点群に戻る」で戻る。煙試験は `tests/regress/ply-mesh-smoke.mjs`) |
 | formats/step/mesh-side | 3D メッシュの関係ファイル (OBJ の .mtl・glTF の .bin) を同じフォルダから探して読む。0.1168 から。0.2062 から貼る画像も名前で探す (meshTextureFile) |
@@ -220,6 +221,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | formats/text/legacy-style・base/delivery-file | 古い HTML の見た目の属性を CSS に直す所 (html-page から分けた)、成果品の中のファイルを相対の名前で探す所。0.12391 から |
 | formats/xdw/xdw-read・formats/xdw/xdw-paint・formats/xdw/xdw-view | DocuWorks の文書・バインダーの読み取り (rust/xdw の wasm、EZPZ File XDW の ezpzxdw-core)、ページの絵を canvas に描く所 (EZPZ File XDW のエディタから写した)、1 ページずつ絵にして画像と同じく出すページ送り (XdwPager)。0.2662 から |
 | formats/djvu/djvu-read・formats/djvu/djvu-view | DjVu の文書を 1 ページずつ絵にして画像と同じく出すページ送り (DjvuPager) と、部品とのやりとり。読み取り・復号は rust/kernels の djvu.rs (器・ページの重ね合わせ・文字の層)・djvu_codec.rs (ZP 符号・BZZ・JB2・IW44)。0.12341 から |
+| formats/djvu/djvu-off・formats/djvu/djvu-worker | DjVu のページの絵を本体の外の Worker で作る。できないときは djvu-view が本体で描く。0.12461 から |
 | formats/pdf/pdf-outline・formats/pdf/pdf-find | PDF のしおり (目次) と、本文で探したときに見つけた文字の印。0.1061・0.1069 から |
 
 `src/manifest.json` は、つなぐ順番。ファイルを足すときはここにも足す。

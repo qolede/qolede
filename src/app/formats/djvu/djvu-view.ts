@@ -10,11 +10,17 @@ import { fileOf } from '../../base/file-rec';
 import type { FileRec } from '../../base/file-rec';
 import { djvuInfo, djvuPage, isDjvuName } from './djvu-read';
 import type { DjvuPageInfo } from './djvu-read';
+import { DjvuOff } from './djvu-off';   // 【追加 0.12461】
 
 export const DjvuPage = {
   isName: isDjvuName,
+  /* ページの一覧 (【追加 0.12461】本体の外で読む。できなければ本体で) */
+  info: async (file: Blob): Promise<DjvuPageInfo[]> => await DjvuOff.info(file) ?? djvuInfo(file),
   /* page 番 (0 から) のページを PNG にする。stale が真を返したら途中で止める (null) */
   async toBlob(file: Blob, o: { page?: number; maxSide?: number; stale?: () => boolean } = {}): Promise<{ blob: Blob; pages: DjvuPageInfo[]; w: number; h: number } | null> {
+    const off = await DjvuOff.png(file, o.page || 0, o.maxSide || 0, o.stale);   // 【追加 0.12461】本体の外で描く (できなければ、下で前と同じく本体で描く)
+    if (off === 'stale' || o.stale?.()) return null;
+    if (off) return off;
     const { pages, image } = await djvuPage(file, o.page || 0, o.maxSide);
     if (o.stale?.()) return null;
     const cv = document.createElement('canvas');
@@ -57,7 +63,7 @@ export const DjvuPager = {
     try {
       const file = fileOf(fileData);
       if (!DjvuPager.pages) {
-        const pages = await djvuInfo(file);
+        const pages = await DjvuPage.info(file);
         if (stale()) return false;
         DjvuPager.pages = pages; DjvuPager.count = pages.length;
       }

@@ -2,6 +2,7 @@
 // S1 壊れた 7z で、展開 (lzma-rust2 の LZMA2) が 0 バイトのまま同じ所を回り続け、ページが固まった。
 //    rust/patches/lzma-rust2 の直しで「壊れている」(why = 1) になって返る
 import { describe, expect, it } from 'vitest';
+import '../../src/common/sevenz-pack';
 import { sevenzExtract, sevenzList } from '../../src/common/sevenz';
 
 // 試験用の小さな 7z (LZMA2 + ARM の前処理、3 件) の圧縮した中身の 3 バイトを壊したもの (壊し試験で見つけた)
