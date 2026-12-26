@@ -1,8 +1,8 @@
 // 【追加 0.17421】JWW の表示の直しの試験 (図面はどれもここで組み立てる)。
-//   部分図の 64 ビットの時刻、SXF 対応線種の使っていない欄、図形の無い版 4.20・6.00、名前に「,」のある画像
+//   部分図の 64 ビットの時刻、SXF 対応線種の使っていない欄、図形の無い版 4.20・6.00、名前に「,」のある画像、用紙の割り付け (原点の用紙。0.17422)
 import { describe, expect, test } from 'vitest';
 import { JwwReader } from '../../src/cad-engine/jww';
-import { ParseWarn } from '../../src/cad-engine/model';
+import { CadLine, CadPoint, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/model';
 import { ascii, base, buf, cs, d, dw, fullHeader, header, line, newClass, text, w } from './jww-make';
 
 const ents = (doc: any) => doc._paperLayouts?.length ? doc._paperLayouts.flatMap((p: any) => p.entitiesArr) : doc._entities;
@@ -54,5 +54,62 @@ describe('画像の名前の中の「,」 (0.17421)', () => {
     expect(await img('^@BMa,b.bmp,30,40,0,0,1,0')).toContain('a,b.bmp');
     expect(await img('^@BMa,1,b.bmp,30,40')).toContain('a,1,b.bmp');
     expect(await img('^@BMa,b.bmp')).toBeNull();
+  });
+});
+
+describe('用紙の割り付け (0.17422)', () => {
+  const pr = (layer = '0') => EntityProperties.of(layer, '#000000', '', 0.25);
+  const ln = (x1: number, y1: number, x2: number, y2: number, layer?: string) => new CadLine(new Point2D(x1, y1), new Point2D(x2, y2), pr(layer));
+  const pt = (x: number, y: number, layer?: string) => new CadPoint(new Point2D(x, y), pr(layer));
+  const pts = (n: number, x: number, y: number) => Array.from({ length: n }, (_, i) => pt(x + (i % 10) * 5, y + Math.floor(i / 10) * 5));
+  const grid = (n: number, x: number, y: number) => Array.from({ length: n }, (_, i) => pt(x + (i % 60) * 4, y + Math.floor(i / 60) * 4));
+  const frame = (cx: number, cy: number) => [ln(cx - 200, cy - 140, cx + 200, cy - 140), ln(cx + 200, cy - 140, cx + 200, cy + 140), ln(cx + 200, cy + 140, cx - 200, cy + 140), ln(cx - 200, cy + 140, cx - 200, cy - 140)];
+  const box = (l: any) => [l.frameBds.minX, l.frameBds.minY, l.frameBds.maxX, l.frameBds.maxY];
+  const A3 = [-210, -148.5, 210, 148.5];
+  test('用紙に収まる図面は、図形が片寄っていても原点を中心にした 1 枚', () => {
+    const lays = JwwReader.createPageLayouts([ln(-190, -130, -100, -60)], 420, 297);
+    expect(lays.map(box)).toEqual([A3]);
+  });
+  test('用紙の外に下書きの図形があっても 1 枚のまま (図形は捨てない)', () => {
+    const es = [...frame(0, 0), ...pts(100, -100, -50), ln(300, 0, 340, 0), pt(-900, 700)];
+    const lays = JwwReader.createPageLayouts(es, 420, 297);
+    expect(lays.map(box)).toEqual([A3]);
+    expect(lays[0].entitiesArr.length).toBe(es.length);
+  });
+  test('外に別の用紙の枠があれば、用紙を分ける', () => {
+    const lays = JwwReader.createPageLayouts([...frame(0, 0), ...pts(200, -100, -50), ...frame(430, 0), ...pts(20, 400, 0)], 420, 297);
+    expect(lays.length).toBe(2);
+  });
+  // 0.7431 で直した「用紙が縦横に並ぶ図面」が、図形の数が偏っていても、枠の線が無くても、今までどおり用紙ごとに分かれること
+  test('用紙が縦横に並ぶ図面は、原点の用紙に図形が集まっていても用紙ごとに分ける', () => {
+    for (const [cols, rows] of [[2, 1], [1, 2], [2, 2], [4, 6]]) for (const few of [1, 5, 40]) {
+      const es: any[] = [];
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) es.push(...frame(c * 430, -r * 310), ...grid(r + c ? few : 3000, c * 430 - 120, -r * 310 - 100));
+      const lays = JwwReader.createPageLayouts(es, 420, 297);
+      expect(lays.length, `${cols} 列 ${rows} 段 ${few} 個`).toBe(cols * rows);
+      expect(new Set(lays.flatMap(l => l.entitiesArr)).size).toBe(es.length);
+    }
+  });
+  test('枠の線が無くても、外の図形が用紙の半分以上に広がっていれば 1 枚にまとめない', () => {
+    const wide = (n: number) => Array.from({ length: n }, (_, i) => pt(330 + (i % 6) * 50, -110 + Math.floor(i / 6) * 60));
+    const at = (n: number) => JwwReader.createPageLayouts([...grid(3000, -120, -100), ...wide(n)], 420, 297);
+    expect(at(24).length).toBeGreaterThan(1);
+    expect(at(19).map(box)).toEqual([A3]);   // 20 個に届かない
+    expect(JwwReader.createPageLayouts([...grid(3000, -120, -100), ...pts(60, 330, 0)], 420, 297).map(box)).toEqual([A3]);   // 1 か所に固まった下書き
+  });
+  test('隠したレイヤの図形では分けない', () => {
+    const es = [...pts(10, 0, 0), ...frame(430, 0).map(e => { e._props.layerName = 'H'; return e; }), ...Array.from({ length: 30 }, (_, i) => pt(400 + i, 0, 'H'))];
+    expect(JwwReader.createPageLayouts(es, 420, 297, new Set(['H'])).map(box)).toEqual([A3]);
+    expect(JwwReader.createPageLayouts(es, 420, 297).length).toBeGreaterThan(0);
+  });
+  test('決まった升目で、長い線が横切るだけの升目は用紙にしない', () => {
+    const es = [...pts(60, -200, 0), ...pts(60, 700, 0), ln(-200, -140, 1500, 140), ln(-200, 140, 1500, -140)];
+    const lays = JwwReader.createPageLayouts(es, 420, 297);
+    expect(new Set(lays.flatMap(l => l.entitiesArr)).size).toBe(es.length);
+    for (const l of lays) expect(l.entitiesArr.filter(e => e instanceof CadPoint).length).toBeGreaterThan(4);
+  });
+  test('原点から離れた図面 (ほかの CAD の書き出し) は、今までどおり図形の真ん中に用紙を置く', () => {
+    const lays = JwwReader.createPageLayouts([ln(1000, 1000, 1400, 1280)], 420, 297);
+    expect(lays.map(box)).toEqual([[990, 991.5, 1410, 1288.5]]);
   });
 });
