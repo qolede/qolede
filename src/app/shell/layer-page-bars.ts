@@ -1,3 +1,4 @@
+import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.17112】
 import { devLog } from '../../common/ignore';   // 【追加 0.562】
 import { html, setHtml } from '../../common/html';   // 【追加 0.547】
 import { focusFirstShown, focusInside, imeBusy, pageEl, safeCssColor } from '../base/prelude';
@@ -285,7 +286,7 @@ export function currentViewKind() {
   if (f.type === 'cad') return !window.currentCadRenderer && TextView.active ? 'text' : 'cad';
   if (f.type === 'image') return 'image';
   if (f.type === 'doc') return 'doc';
-  if (f.type === 'text') return 'text';
+  if (f.type === 'text') return EpubView.showsText(f.file) ? 'ebook' : 'text';   // 【変更 0.17112】青空文庫のテキストを本の形で
   if (f.type === 'office') return 'office';   // 【追加 0.178】
   if (f.type === 'points') return 'points';   // 【追加 0.503】
   if (f.type === 'video') return 'video';     // 【追加 0.525】

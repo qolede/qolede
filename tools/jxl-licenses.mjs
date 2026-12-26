@@ -189,6 +189,9 @@ if (NAME === 'kernels') {
        (rust/kernels/src/mesh_cut.rs)。
      ・【追加 0.12101】Outlook のメール (.msg) の器 (複合文書) の読み取りに cfb (https://github.com/mdsteele/rust-cfb)、圧縮した RTF の本文の展開に
        compressed-rtf (Microsoft、https://github.com/microsoft/compressed-rtf) を使う (rust/kernels/src/msg.rs)。
+     ・【追加 0.17113】crate ではないが、青空文庫の外字の説明 (「木＋○」など) を字にする漢字の部品の表 (rust/kernels/src/ids.bin) は、
+       CJKVI Database の ids.txt (Copyright (c) 2014-2017 CJKVI Database、CHISE IDS Database をもとにしたもの、GPL-2.0 以降、https://github.com/cjkvi/cjkvi-ids)
+       から使う範囲の字を tools/ids-pack.mjs で詰めたもの。Qolédé は GPL-3.0 で配る。
      ・組み込んだ crate: ${list}
        (kernels.wasm、${Number(bytes).toLocaleString()} バイト、SHA-256 ${sha}。使う crate の版は rust/Cargo.lock)。
        組み立てのときだけ動く proc-macro (thiserror-impl・syn など) は wasm に入らないので除いた。二つ以上から選べる許諾は、GPL-3.0 と両立する MIT を選んだ。
