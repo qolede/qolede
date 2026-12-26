@@ -245,7 +245,7 @@ fn assign_parts(rs: &Rows, recs: &mut [Rec], defs: &mut [Def], defs_end: usize, 
         while q + 1 < n && k < defs.len() {
             let qu = q as usize;
             let (m, tot) = (rs.u(qu, 4) as i64, rs.u(qu, 8) as i64);
-            if rs.u(qu, 0) != 0 || m < 2 || m > 64 || tot < 1 || q + m + tot > n { q += 1; continue; }
+            if rs.u(qu, 0) != 0 || !(2..=64).contains(&m) || tot < 1 || q + m + tot > n { q += 1; continue; }
             let exact = sp[k].is_some() && q > blk[k] && q < blk[k] + 8 && q + m + tot == blk[k] + sp[k].unwrap() && rs.u(qu, 12) == 0;
             let rt = rs.run_table(q as u64, m as u64, tot as u32).unwrap_or(false);
             if !rt || (m > 2 && !exact && !(defs[k].prefixed && rs.u(qu - 1, 0) == 0 && rs.u(qu - 1, 4) == 1 && rs.u(qu - 1, 8) & 0xff != 0 && rs.u(qu, 12) == 0)) { q += 1; continue; }

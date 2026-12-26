@@ -35,7 +35,7 @@ pub(crate) type R<T> = Result<T, Er>;   // 読みの結果 (だめなら誤り E
 // ---- 番号の配列 (JS の配列。小数の添え字は配列の要素でない性質として持つ) ----
 #[derive(Clone, Default)]
 struct Arr { idx: Vec<Option<f64>>, extra: Vec<(f64, f64)> }
-fn is_index(k: f64) -> bool { k >= 0.0 && k < 4294967295.0 && k.fract() == 0.0 }   // JS の配列の添え字として正しい (0 以上の整数で 2^32-1 未満) か
+fn is_index(k: f64) -> bool { (0.0..4294967295.0).contains(&k) && k.fract() == 0.0 }   // JS の配列の添え字として正しい (0 以上の整数で 2^32-1 未満) か
 impl Arr {
     fn get(&self, k: f64) -> Option<f64> {   // 添え字 k の値 (小数などの添え字は別の表から)
         if is_index(k) { self.idx.get(k as usize).copied().flatten() } else { self.extra.iter().find(|e| e.0 == k).map(|e| e.1) }
@@ -45,7 +45,7 @@ impl Arr {
         else if let Some(e) = self.extra.iter_mut().find(|e| e.0 == k) { e.1 = v; } else { self.extra.push((k, v)); }
     }
     fn set_len(&mut self, l: f64) -> R<()> {   // 配列の長さを l にする (不正な長さは RangeError)
-        if !(l >= 0.0 && l < 4294967296.0 && l.fract() == 0.0) { return Err(Er::Len(l)); }
+        if !((0.0..4294967296.0).contains(&l) && l.fract() == 0.0) { return Err(Er::Len(l)); }
         self.idx.resize(l as usize, None);
         Ok(())
     }
@@ -243,7 +243,7 @@ fn jsn(n: f64) -> S { us(&js_num_str(n)) }   // 数を JS の String(数) と同
 /// String(x).replace(/\d/g, c => d[+c])
 fn digitwise(x: f64, d: &str) -> S { let dd: Vec<char> = d.chars().collect(); js_num_str(x).chars().map(|c| if let Some(v) = c.to_digit(10) { dd[v as usize] } else { c }).collect::<String>().encode_utf16().collect() }
 fn zh_number(n: f64, digits: &str, mult: &str, man: &str, lead10: bool) -> S {   // 漢数字・大字などの位取りの数 (1 以上 1 億未満の整数) を digits・mult・man の字で作る (範囲外は普通の数の文字)
-    if !(n >= 1.0 && n < 1e8) || n != n.floor() { return jsn(n); }
+    if !(1.0..1e8).contains(&n) || n != n.floor() { return jsn(n); }
     let dg: Vec<char> = digits.chars().collect(); let ml: Vec<char> = mult.chars().collect();
     let under = |x: f64, lead: bool| -> String {
         let mut out = String::new(); let mut zero = false;
@@ -278,10 +278,10 @@ pub(crate) fn odf_number(n: f64, fmt: &[u16]) -> Option<S> {
         Some(x.to_vec())
     })();
     let alpha = |up: bool| -> S { let mut s: Vec<u16> = Vec::new(); let mut x = n; while x > 0.0 { let r = (x - 1.0) % 26.0; s.insert(0, fcc((if up { 65.0 } else { 97.0 }) + r)); x = ((x - 1.0) / 26.0).floor(); } s };
-    let roman = || -> S { if !(n >= 1.0 && n <= 3999.0) { return jsn(n); } let mut s = String::new(); let mut x = n; for (v, r) in ROMAN { while x >= v { s.push_str(r); x -= v; } } us(&s) };
+    let roman = || -> S { if !(1.0..=3999.0).contains(&n) { return jsn(n); } let mut s = String::new(); let mut x = n; for (v, r) in ROMAN { while x >= v { s.push_str(r); x -= v; } } us(&s) };
     let cyc = |t: &str| -> Option<S> { let a: Vec<char> = t.chars().collect(); if n >= 1.0 { let k = (n - 1.0) % a.len() as f64; if k.fract() == 0.0 { Some(us(&a[k as usize].to_string())) } else { None } } else { Some(jsn(n)) } };
     let upto = |t: &str| -> Option<S> { let a: Vec<char> = t.chars().collect(); if n >= 1.0 && n <= a.len() as f64 { if n.fract() == 0.0 { Some(us(&a[n as usize - 1].to_string())) } else { None } } else { Some(jsn(n)) } };
-    let circled = || -> S { if n >= 1.0 && n <= 20.0 { vec![fcc(0x2460 as f64 + n - 1.0)] } else if n >= 21.0 && n <= 35.0 { vec![fcc(0x3251 as f64 + n - 21.0)] } else if n >= 36.0 && n <= 50.0 { vec![fcc(0x32B1 as f64 + n - 36.0)] } else { jsn(n) } };
+    let circled = || -> S { if (1.0..=20.0).contains(&n) { vec![fcc(0x2460 as f64 + n - 1.0)] } else if (21.0..=35.0).contains(&n) { vec![fcc(0x3251 as f64 + n - 21.0)] } else if (36.0..=50.0).contains(&n) { vec![fcc(0x32B1 as f64 + n - 36.0)] } else { jsn(n) } };
     // 文字の添え字 (UTF-16 の単位。外れや小数は undefined → String(n))
     let at = |t: &str| -> S { let u = us(t); let k = (n - 1.0) % u.len() as f64; if k >= 0.0 && k.fract() == 0.0 && (k as usize) < u.len() { vec![u[k as usize]] } else { jsn(n) } };
     if let Some(m1) = m {
@@ -292,7 +292,7 @@ pub(crate) fn odf_number(n: f64, fmt: &[u16]) -> Option<S> {
             "壹" => Some(zh_number(n, "零壹贰叁肆伍陆柒捌玖", "拾佰仟", "万", false)),
             "壹, 貳" => Some(zh_number(n, "零壹貳參肆伍陸柒捌玖", "拾佰仟", "萬", false)),
             "壱" => {
-                if !(n >= 1.0 && n < 1e8) || n != n.floor() { return Some(jsn(n)); }
+                if !(1.0..1e8).contains(&n) || n != n.floor() { return Some(jsn(n)); }
                 let dd = "零壱弐参四伍六七八九"; let hi = (n / 10000.0).floor(); let lo = n % 10000.0;
                 let mut s = Vec::new();
                 if hi != 0.0 { s.extend(digitwise(hi, dd)); s.extend(us("萬")); }

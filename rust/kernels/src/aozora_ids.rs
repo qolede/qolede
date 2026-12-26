@@ -45,7 +45,7 @@ fn key(own: &HashMap<char, Vec<Ids>>, x: &Ids, o: &mut String, inside: char, dep
 fn table() -> &'static Table {
     static T0: OnceLock<Table> = OnceLock::new();
     T0.get_or_init(|| {
-        let raw = crate::inflate::run_cap(include_bytes!("ids.bin"), 8 << 20).map(|x| x.0).unwrap_or_default();
+        let raw = crate::inflate::run_cap(include_bytes!("ids.bin"), 8 << 20).map_or_default(|x| x.0);
         let txt = String::from_utf8(raw).unwrap_or_default();
         let mut own: HashMap<char, Vec<Ids>> = HashMap::new();
         for (n, l) in RANGES.iter().flat_map(|r| r.0..=r.1).zip(txt.split('\n')) {

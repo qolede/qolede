@@ -39,7 +39,7 @@ struct Props(Vec<(u16, u64)>);
 impl Props {
     fn read(cx: &mut Cx, dir: &str, head: usize) -> Props {   // 入れ物 dir の固定長の値を全部読む (無ければ空)
         let v = cx.bytes(&format!("{dir}__properties_version1.0")).unwrap_or_default();
-        Props(v.get(head..).unwrap_or(&[]).chunks_exact(16).take(4096).map(|e| {
+        Props(v.get(head..).unwrap_or(&[]).as_chunks::<16>().0.iter().take(4096).map(|e| {
             (u16::from_le_bytes([e[2], e[3]]), u64::from_le_bytes([e[8], e[9], e[10], e[11], e[12], e[13], e[14], e[15]]))
         }).collect())
     }
@@ -67,7 +67,7 @@ fn ansi(b: &[u8], cp: Option<u32>) -> String {   // 型 001E の文字
 
 fn text(cx: &mut Cx, dir: &str, id: u16, cp: Option<u32>) -> Option<String> {   // 文字の値 (001F が先、無ければ 001E)
     let s = if let Some(b) = cx.bytes(&format!("{dir}__substg1.0_{id:04X}001F")) {
-        let u: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        let u: Vec<u16> = b.as_chunks::<2>().0.iter().map(|&c| u16::from_le_bytes(c)).collect();
         String::from_utf16_lossy(&u)
     } else {
         ansi(&cx.bytes(&format!("{dir}__substg1.0_{id:04X}001E"))?, cp)
@@ -229,7 +229,7 @@ fn message(cx: &mut Cx, dir: &str, prop_head: usize, depth: u32) -> Vec<u8> {   
         bodies.push(leaf("text/plain; charset=utf-8", "", s.as_bytes()));
     }
     if let Some(h) = cx.bytes(&format!("{dir}__substg1.0_10130102")) {
-        let cs = props.int(0x3FDE).and_then(code_page).map(|e| e.name()).unwrap_or("utf-8");
+        let cs = props.int(0x3FDE).and_then(code_page).map_or("utf-8", |e| e.name());
         bodies.push(leaf(&format!("text/html; charset={cs}"), "", &h));
     } else if let Some(s) = text(cx, dir, 0x1013, cp) {
         bodies.push(leaf("text/html; charset=utf-8", "", s.as_bytes()));
@@ -241,11 +241,10 @@ fn message(cx: &mut Cx, dir: &str, prop_head: usize, depth: u32) -> Vec<u8> {   
         1 => parts.append(&mut bodies),
         _ => parts.push(multipart("alternative", &level("a"), bodies)),
     }
-    if no_body && let Some(c) = cx.bytes(&format!("{dir}__substg1.0_10090102")) {
-        if let Some(bytes) = rtf_body(&c) {
+    if no_body && let Some(c) = cx.bytes(&format!("{dir}__substg1.0_10090102"))
+        && let Some(bytes) = rtf_body(&c) {
             parts.push(leaf("application/rtf", &format!("Content-Disposition: attachment; filename*=UTF-8''{}\r\n", percent("本文.rtf")), &bytes));
         }
-    }
     for (i, a) in children(cx, dir, "__attach_version1.0_").into_iter().enumerate() {
         let p = Props::read(cx, &a, 8);
         let name = text(cx, &a, 0x3707, cp).or_else(|| text(cx, &a, 0x3704, cp)).or_else(|| text(cx, &a, 0x3001, cp));
@@ -253,7 +252,7 @@ fn message(cx: &mut Cx, dir: &str, prop_head: usize, depth: u32) -> Vec<u8> {   
         if p.int(0x3705) == Some(5) && cx.f.is_storage(&inner) {
             if depth < MSG_DEPTH {
                 let body = message(cx, &inner, 24, depth + 1);
-                let head = format!("Content-Type: message/rfc822\r\nContent-Disposition: attachment\r\n").into_bytes();
+                let head = "Content-Type: message/rfc822\r\nContent-Disposition: attachment\r\n".to_string().into_bytes();
                 parts.push(Part { head, body });
             }
             continue;

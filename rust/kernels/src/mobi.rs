@@ -146,7 +146,7 @@ fn index(r: &Recs, at: usize) -> Option<(Vec<Entry>, HashMap<u32, Vec<u8>>)> {
     let tx = cut(h, hl, h.len());
     if !tx.starts_with(b"TAGX") { return None; }
     let (tl, nctl) = (be32(tx, 4) as usize, be32(tx, 8) as usize);
-    let table: Vec<[u8; 4]> = cut(tx, 12, tl).chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]).collect();
+    let table: Vec<[u8; 4]> = cut(tx, 12, tl).as_chunks::<4>().0.to_vec();
     let mut cncx = HashMap::new();
     for i in 0..ncncx.min(r.len()) {
         let b = r.get(at + nrec + 1 + i);
@@ -502,7 +502,7 @@ fn kf8(h: &Head, r: &Recs, raw: &[u8], o: &mut Out, res: &mut Res) -> bool {
     let mut flows: Vec<&[u8]> = if fd.starts_with(b"FDST") { (0..(be32(fd, 8) as usize).min(fd.len() / 8)).map(|i| cut(raw, be32(fd, 12 + i * 8) as usize, be32(fd, 16 + i * 8) as usize)).collect() } else { Vec::new() };
     if flows.is_empty() { flows.push(raw); }
     let (Some((sk, _)), fr) = (index(r, h.skel as usize), index(r, h.frag as usize)) else { return false };
-    let fr = fr.map(|x| x.0).unwrap_or_default();
+    let fr = fr.map_or_default(|x| x.0);
     let mut k = Kf8 { flows, flow_names: HashMap::new(), frags: Vec::new(), secs: Vec::new(), ids: HashMap::new() };
     let text = k.flows[0];
     let mut next = 0;

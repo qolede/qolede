@@ -191,7 +191,7 @@ impl<'s> R<'s> {
                 for row in n.children() {
                     let is_head = matches!(row.data().value, NodeValue::TableRow(ref r) if r.header);
                     if is_head && head { self.out.push_str("<thead>\n"); }
-                    if !is_head && !body_open { if !head { } body_open = true; self.out.push_str("<tbody>\n"); }
+                    if !is_head && !body_open {  body_open = true; self.out.push_str("<tbody>\n"); }
                     self.out.push_str("<tr>\n");
                     for (i, cell) in row.children().enumerate() {
                         let tag = if is_head { "th" } else { "td" };

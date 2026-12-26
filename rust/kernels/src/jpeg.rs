@@ -250,7 +250,7 @@ fn decode(d: &[u8], max_pixels: f64) -> R<Out> {   // JPEG 全体を読む: 印�
                 0xE0 => { if len >= 14 && &d[seg..seg + 5] == b"JFIF\0" { jfif = true; } }
                 0xEE => { if len >= 14 && &d[seg..seg + 5] == b"Adobe" { adobe = d[seg + 11] as i32; } }
                 0xDA => {   // SOS: 走査の見出しを確かめ、走査を読む。終わった位置から次の印を探す
-                    let f = match frame.as_mut() { Some(f) => f, None => return bad("SOF の前に走査があります") };
+                    let Some(f) = frame.as_mut() else { return bad("SOF の前に走査があります"); };
                     // 【修正 0.1611】長さが 2 (中身なし) の走査の見出しで、ファイルの終わりの外を読んで止まっていた
                     if len < 3 { return bad("走査の見出しが壊れています"); }
                     let ns = d[seg] as usize;
@@ -258,7 +258,7 @@ fn decode(d: &[u8], max_pixels: f64) -> R<Out> {   // JPEG 全体を読む: 印�
                     let mut sc: Vec<usize> = Vec::new();
                     for i in 0..ns {
                         let id = d[seg + 1 + 2 * i]; let t = d[seg + 2 + 2 * i];
-                        let ci = match (0..f.comps.len()).find(|&x| f.comps[x].id == id && !sc.contains(&x)) { Some(x) => x, None => return bad("走査の成分が見つかりません") };
+                        let Some(ci) = (0..f.comps.len()).find(|&x| f.comps[x].id == id && !sc.contains(&x)) else { return bad("走査の成分が見つかりません"); };
                         f.comps[ci].dc_tbl = (t >> 4) as usize; f.comps[ci].ac_tbl = (t & 15) as usize;
                         if f.comps[ci].dc_tbl > 3 || f.comps[ci].ac_tbl > 3 { return bad("走査の表の番号が壊れています"); }
                         sc.push(ci);
@@ -332,7 +332,7 @@ fn decode(d: &[u8], max_pixels: f64) -> R<Out> {   // JPEG 全体を読む: 印�
             }
         }
     }
-    let mut f = match frame { Some(f) => f, None => return bad("SOF がありません") };
+    let Some(mut f) = frame else { return bad("SOF がありません"); };
     if scans == 0 { return bad("走査がありません"); }
     if !f.lossless && !streamed {   // 流し読みでなければ、全部の走査を読んだ後でまとめて逆 DCT する
         let prec = f.prec;

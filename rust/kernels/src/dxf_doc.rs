@@ -548,10 +548,10 @@ fn mleader(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
         if in_ctx && c == 304 && v == b"LEADER_LINE{" { lines.push(Vec::new()); line = Some(lines.len() - 1); if let Some(n) = cur { nodes[n].lines.push(lines.len() - 1); } depth = 2; continue; }
         if in_ctx && c == 305 { line = None; depth = 1; continue; }
         if in_ctx {
-            if depth == 2 && line.is_some() {
-                if c == 10 { x = num(); } else if c == 20 { let y = num(); lines[line.unwrap()].push((x, y)); }
-            } else if depth == 1 && cur.is_some() {
-                let n = &mut nodes[cur.unwrap()];
+            if depth == 2 && let Some(l) = line {
+                if c == 10 { x = num(); } else if c == 20 { let y = num(); lines[l].push((x, y)); }
+            } else if depth == 1 && let Some(k) = cur {
+                let n = &mut nodes[k];
                 match c { 10 | 11 => x = num(), 20 => n.last = Some((x, num())), 21 => n.dog = Some((x, num())), 40 => n.dog_len = num(), _ => {} }
             } else if depth == 0 {
                 match c {

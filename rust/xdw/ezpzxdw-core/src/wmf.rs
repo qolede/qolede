@@ -7,13 +7,13 @@ use crate::emf::{rgb, Brush, Font, Obj, Pen, Pictures, R};
 use crate::gfx::{Display, Path, Xf};
 
 fn u16le(b: &[u8], i: usize) -> u16 {
-    b.get(i..i + 2).map(|x| u16::from_le_bytes([x[0], x[1]])).unwrap_or(0)
+    b.get(i..i + 2).map_or(0, |x| u16::from_le_bytes([x[0], x[1]]))
 }
 fn i16le(b: &[u8], i: usize) -> i16 {
     u16le(b, i) as i16
 }
 fn u32le(b: &[u8], i: usize) -> u32 {
-    b.get(i..i + 4).map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]])).unwrap_or(0)
+    b.get(i..i + 4).map_or(0, |x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]))
 }
 
 pub fn is_wmf(b: &[u8]) -> bool {
@@ -66,7 +66,7 @@ pub fn render(b: &[u8], dst: [f64; 4], pics: Pictures, out: &mut Display) {
     let base_clip = vec![Path::rect(dst[0] as f32, dst[1] as f32, (dst[0] + dst[2]) as f32, (dst[1] + dst[3]) as f32)];
     // logical units: anisotropic, viewport = the destination box
     let dev = Xf([1.0, 0.0, 0.0, 1.0, dst[0], dst[1]]);
-    let ext = win.map(|w| w.1).unwrap_or([dst[2], dst[3]]);
+    let ext = win.map_or([dst[2], dst[3]], |w| w.1);
     let px = (dst[2] / ext[0].abs().max(1.0)).abs().max(1e-3);
     let mut r = R::new(out, pics, dev, px, (1.0, 1.0), base_clip);
     r.dc.map_mode = 8;

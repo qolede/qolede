@@ -331,7 +331,7 @@ pub fn kanji_metric(k: &Kanji, c: u32) -> (f64, f64) {
         Metric::Full => (k.em, 0.0),
         Metric::Jis | Metric::Up => {
             let h = k.em / 2.0;
-            if open { (h, h) } else if close { (h, 0.0) } else if matches!(j, 0x2126 | 0x2127 | 0x2128) { (h, h / 2.0) }
+            if open { (h, h) } else if close { (h, 0.0) } else if matches!(j, 0x2126..=0x2128) { (h, h / 2.0) }
             else if k.unicode && (0xFF61..=0xFF9F).contains(&c) { (h, 0.0) }
             else if k.unicode && matches!(c, 0xAB | 0x3018 | 0x3016 | 0x301A | 0x301D | 0xFF5F) { (h, h) }
             else if k.unicode && matches!(c, 0xBB | 0x3019 | 0x3017 | 0x301B | 0x301E | 0x301F | 0xFF60) { (h, 0.0) }
@@ -348,7 +348,7 @@ pub fn kanji_metric(k: &Kanji, c: u32) -> (f64, f64) {
             0x2147 | 0x2124 | 0x2125 | 0x212B | 0x212C => (0.353665, 0.0),
             0x2126 | 0x2127 | 0x2128 | 0x212A | 0x212D | 0x212E | 0x213E | 0x2142 | 0x2143 => (0.353665, 0.3043),
             0x2129 | 0x212F | 0x2130 | 0x2133 | 0x2135 | 0x2178 => (0.504013, 0.2291),
-            0x216B | 0x216C | 0x216D => (0.504013, 0.0),
+            0x216B..=0x216D => (0.504013, 0.0),
             _ if close => (0.504013, 0.0),
             0x2136 | 0x2137 | 0x2139 | 0x2168 | 0x2169 | 0x216A | 0x2170 | 0x2171 | 0x2172 => (0.747434, 0.1074),
             _ if small => (0.747434, 0.1074),

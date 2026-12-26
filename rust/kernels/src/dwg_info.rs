@@ -110,7 +110,7 @@ pub unsafe extern "C" fn dwg_info(ptr: *const u8, n: usize, ver: i32, kind: u32,
         let _ = (|| -> Option<()> {
             for l in lens.iter_mut() { let s = r.t16()?; if !s.is_empty() { *l = s.len() as f64; res.extend_from_slice(&s); } }
             let (edit, cre, upd) = (r.time()?, r.time()?, r.time()?);
-            if edit >= 0.0 && edit < 1e6 { tail[0] = edit; }
+            if (0.0..1e6).contains(&edit) { tail[0] = edit; }
             // 日付が 0 (書かれていない) のときは出さない。ユリウス日の 2,000,000 は西暦前なので、それより後だけ
             if cre > 2e6 && cre < 3e6 { tail[1] = cre; }
             if upd > 2e6 && upd < 3e6 { tail[2] = upd; }

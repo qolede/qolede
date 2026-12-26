@@ -165,16 +165,16 @@ pub(crate) fn ccitt_rows(d: &[u8], width: i32, height: i32, mode: i32, t4options
     for _ in 0..height.max(0) {
         if br.eof() { break; }
         let mut ch: Vec<i64> = Vec::new();
-        let ok;
-        if mode == 2 { br.align(); ok = decode_1d(&mut br, width, &mut ch, &wt, &bt); }   // MH は行ごとにバイトの境目から始まる。G3 は行の前の EOL を飛ばし、2 次元の印 (T4Options の 1 ビット目) があれば 1 ビットで 1 次元・2 次元を見分ける
+        
+        let ok = if mode == 2 { br.align(); decode_1d(&mut br, width, &mut ch, &wt, &bt) }   // MH は行ごとにバイトの境目から始まる。G3 は行の前の EOL を飛ばし、2 次元の印 (T4Options の 1 ビット目) があれば 1 ビットで 1 次元・2 次元を見分ける
         else if mode == 3 {
             skip_eol(&mut br);
             let row2d = if g3_2d { br.read(1) == 0 } else { false };
-            ok = if row2d { decode_2d(&mut br, width, &rf, &mut ch, &wt, &bt) } else { decode_1d(&mut br, width, &mut ch, &wt, &bt) };
+            if row2d { decode_2d(&mut br, width, &rf, &mut ch, &wt, &bt) } else { decode_1d(&mut br, width, &mut ch, &wt, &bt) }
         } else {
             if byte_align != 0 { br.align(); }
-            ok = decode_2d(&mut br, width, &rf, &mut ch, &wt, &bt);
-        }
+            decode_2d(&mut br, width, &rf, &mut ch, &wt, &bt)
+        };
         if !ok && ch.is_empty() { break; }   // 1 つも読めない行で止める (途中まで読めた行は返す)
         out.push(ch.len() as i32);
         for &c in &ch { out.push(c as i32); }
@@ -244,14 +244,14 @@ pub(crate) fn lzw_vec(u8s: &[u8], expected: usize, compat: i32, guard: u32) -> V
         };
         if code == 257 { break; }
         if code == 256 { dict_len = 258; bit_len = 9; prev = -1; continue; }
-        let entry;   // 辞書にある符号はそのまま、まだ無い符号 (= 次に足す項目) は「前の項目 + 前の項目の最初の文字」
-        if code < dict_len { entry = code; }
+           // 辞書にある符号はそのまま、まだ無い符号 (= 次に足す項目) は「前の項目 + 前の項目の最初の文字」
+        let entry = if code < dict_len { code }
         else if prev >= 0 {
             if dict_len >= 4096 { break; }
             let p = prev as usize;
             prefix[dict_len] = prev; suffix[dict_len] = first[p]; first[dict_len] = first[p]; length[dict_len] = length[p] + 1;
-            entry = dict_len;
-        } else { break; }
+            dict_len
+        } else { break; };
         let l = length[entry] as usize;
         let mut k = entry as i32; let mut a = o as i64 + l as i64 - 1;   // 項目を後ろの文字からたどり、出力の o からの位置に書く (expected を越える分は捨てる)
         while k >= 0 { if (a as usize) < expected && a >= 0 { out[a as usize] = suffix[k as usize]; } k = prefix[k as usize]; a -= 1; }

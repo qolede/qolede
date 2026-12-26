@@ -137,7 +137,7 @@ fn js_str_to_number(s: &str) -> f64 {
             let mut big: u128 = 0;
             let mut exact = true;
             for &c in &b[2..] {
-                let d = match (c as char).to_digit(radix) { Some(d) => d, None => return f64::NAN };
+                let Some(d) = (c as char).to_digit(radix) else { return f64::NAN; };
                 if exact { match big.checked_mul(radix as u128).and_then(|x| x.checked_add(d as u128)) { Some(x) => big = x, None => { exact = false; v = big as f64; } } }
                 if !exact { v = v * radix as f64 + d as f64; }
             }

@@ -203,7 +203,7 @@ fn plain(s: &[char]) -> String {   // \text の中: 書体の命令とかっこ�
     let (mut o, mut i) = (String::new(), 0);
     while i < s.len() {
         match s[i] {
-            '\\' => { let e = name_end(s, i + 1); if e == i + 1 { if let Some(c) = s.get(i + 1) { if "%&#_$".contains(*c) { o.push('\\'); o.push(*c); } else if *c == '{' || *c == '}' { } else { o.push(' '); } } i += 2; } else { i = e; if matches!(text(&s[..e]).rsplit('\\').next(), Some("quad" | "qquad")) { o.push_str("\u{2003}"); } while s.get(i) == Some(&' ') { i += 1; } } }
+            '\\' => { let e = name_end(s, i + 1); if e == i + 1 { if let Some(c) = s.get(i + 1) { if "%&#_$".contains(*c) { o.push('\\'); o.push(*c); } else if *c == '{' || *c == '}' { } else { o.push(' '); } } i += 2; } else { i = e; if matches!(text(&s[..e]).rsplit('\\').next(), Some("quad" | "qquad")) { o.push('\u{2003}'); } while s.get(i) == Some(&' ') { i += 1; } } }
             '{' | '}' => i += 1,
             '~' => { o.push('\u{a0}'); i += 1; }
             c => { o.push(c); i += 1; }

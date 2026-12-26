@@ -35,7 +35,7 @@ fn parse_ymd(s: &str) -> Option<(i64, i64, i64)> {
         if t.get(4).is_some_and(|c| "-/:.年".contains(*c)) {
             let i = sp(5);
             'm: for ml in [2usize, 1] {
-                let mo = match num(&t, i, ml) { Some(v) => v, None => continue };
+                let Some(mo) = num(&t, i, ml) else { continue; };
                 let j = i + ml;
                 if !t.get(j).is_some_and(|c| "-/:.月".contains(*c)) { continue; }
                 let k = sp(j + 1);
@@ -47,7 +47,7 @@ fn parse_ymd(s: &str) -> Option<(i64, i64, i64)> {
             && let (Some(mo), Some(d)) = (num(&t, 4, 2), num(&t, 6, 2)) && dg(t.get(8)).is_none() { got = Some((y, mo, d)); }
     }
     let (y, mo, d) = got?;
-    if y < 100 || mo < 1 || mo > 12 || d < 1 || d > dim(y, mo) { return None; }
+    if y < 100 || !(1..=12).contains(&mo) || d < 1 || d > dim(y, mo) { return None; }
     Some((y, mo, d))
 }
 fn date_str(s: &str) -> String {   // 日付の文字を表示用に整える (読めなければそのまま)

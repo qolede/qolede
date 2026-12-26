@@ -398,7 +398,7 @@ pub(crate) fn wmf(b: &[u8]) -> R<Option<Vector>> {   // 一太郎などが包ん
         if o + 40 > lim_ { return Ok(None); }
         let hs = v.u32(o)? as i64; let w = v.i32(o + 4)?; let hh = v.i32(o + 8)?; let bits = v.u16(o + 14)? as i64; let comp = v.u32(o + 16)? as i64; let size_image = v.u32(o + 20)? as i64; let used = v.u32(o + 32)? as i64;
         let h = hh.abs();
-        if hs < 40 || hs > 124 || w <= 0 || h == 0 || (w as f64) * (h as f64) > l.image_pixels || ![1, 4, 8, 16, 24, 32].contains(&bits) || comp > 3 { return Ok(None); }
+        if !(40..=124).contains(&hs) || w <= 0 || h == 0 || (w as f64) * (h as f64) > l.image_pixels || ![1, 4, 8, 16, 24, 32].contains(&bits) || comp > 3 { return Ok(None); }
         let colors = if bits <= 8 { if used != 0 && used <= 1 << bits { used } else { 1 << bits } } else { 0 };
         let head = hs + if comp == 3 && hs == 40 { 12 } else { 0 } + colors * 4;
         let len = if comp == 1 || comp == 2 { size_image } else { ((w as f64 * bits as f64) / 32.0).ceil() as i64 * 4 * h };
@@ -572,7 +572,7 @@ fn wpts(v: &V, st: &WState, vref: &Option<[i64; 2]>, p: i64, n: i64, xx: &dyn Fn
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn blit(parts: &mut Out, b: &[u8], st: &WState, vref: &Option<[i64; 2]>, im: Option<Img>, x: i64, y: i64, w: i64, h: i64, src: [i64; 4], bottom: bool,   // DIB の画像を転送の命令どおりに SVG の <image> にする。元の切り出し src があれば切り出し、BMP の data: URL で埋め込む
         xx: &dyn Fn(&WState, &Option<[i64; 2]>, i64) -> f64, yy: &dyn Fn(&WState, &Option<[i64; 2]>, i64) -> f64) {
-    let im = match im { Some(i) => i, None => return };
+    let Some(im) = im else { return; };
     if st.ext.is_none() { return; }
     let (x0, y0, x1, y1) = (xx(st, vref, x), yy(st, vref, y), xx(st, vref, x + w), yy(st, vref, y + h));
     let bx = format!("x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\"", f2(x0.min(x1)), f2(y0.min(y1)), f2((x1 - x0).abs()), f2((y1 - y0).abs()));

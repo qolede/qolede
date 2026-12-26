@@ -1048,7 +1048,7 @@ pub unsafe extern "C" fn gltf_open(p: *const u8, n: usize) -> u32 { unsafe {   /
         for (i, b) in s.js.items(&bufs)?.iter().enumerate() {
             let uri = s.js.g(b, "uri")?;
             if is_u(&uri) {
-                if glb && i == 0 && bin.is_some() { let (bp, bn) = bin.unwrap(); s.buffers.push(Some(Buf::Raw(bp, bn))); s.buf_why.push(vec![]); }
+                if glb && i == 0 && let Some((bp, bn)) = bin { s.buffers.push(Some(Buf::Raw(bp, bn))); s.buf_why.push(vec![]); }
                 else {
                     let ex = s.js.g(b, "extensions")?;
                     let fb = truthy(&s.js.go(&s.js.go(&ex, "EXT_meshopt_compression"), "fallback")) || truthy(&s.js.go(&s.js.go(&ex, "KHR_meshopt_compression"), "fallback"));
@@ -1176,7 +1176,7 @@ pub unsafe extern "C" fn gltf_draco_next() -> i32 {   // Draco 圧縮の形を 1
                 let ids = or(s.js.go(&dx, "attributes"), V::E);
                 let mut list: Vec<f64> = Vec::new();
                 for (_, x) in s.js.entries(&ids) {
-                    if let V::D(d) = x && d >= 0.0 && d <= 4294967295.0 && !list.contains(&d) { list.push(d); }
+                    if let V::D(d) = x && (0.0..=4294967295.0).contains(&d) && !list.contains(&d) { list.push(d); }
                 }
                 let mut o = String::from("{\"w\":");
                 o.push_str(&s.take_ops());
@@ -1239,8 +1239,8 @@ pub unsafe extern "C" fn gltf_draco_end() -> u32 {   // JS が復号した Draco
             if !truthy(&a) || nc != Some(comps) { return Ok(Err(T::n().s("属性 ").v(&name).s(" の accessor が Draco の中身と合いません").0)); }
             let ctv = s.js.g(&a, "componentType")?;
             let ct = comp(&s.js.key_str(&ctv));
-            if truthy(&s.js.g(&a, "normalized")?) && !num_is(&ctv, 5126.0) && ct.is_some() && !job.got[gi].as_ref().unwrap().2 {
-                let k = 1.0 / ct.unwrap().2;
+            if truthy(&s.js.g(&a, "normalized")?) && !num_is(&ctv, 5126.0) && let Some(t) = ct && !job.got[gi].as_ref().unwrap().2 {
+                let k = 1.0 / t.2;
                 for x in job.got[gi].as_mut().unwrap().0.iter_mut() { *x = js_max(-1.0, *x as f64 * k) as f32; }
             }
             puts.push((ai, gi));

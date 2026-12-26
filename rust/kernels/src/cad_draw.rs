@@ -275,8 +275,8 @@ pub extern "C" fn cad_draw_out_len() -> usize { out().len() }   // 出力の数�
 pub extern "C" fn cad_draw_step(h: usize, budget: usize) -> i32 {
     let o = out();
     o.clear();
-    let r = match runs().get_mut(h).and_then(|r| r.as_mut()) { Some(r) => r, None => return -1 };
-    let s = match scenes().get(r.scene).and_then(|s| s.as_ref()) { Some(s) => s, None => return -1 };
+    let Some(r) = runs().get_mut(h).and_then(|r| r.as_mut()) else { return -1; };
+    let Some(s) = scenes().get(r.scene).and_then(|s| s.as_ref()) else { return -1; };
     let memo = &mut memos()[r.scene];
     let mut used = 0usize;
     while !r.done && used < budget {
@@ -1020,7 +1020,7 @@ fn paint_poly(r: &mut Run, g: &[f64], has_dash: bool, o: &mut Vec<f64>) {
     let (mut hx, mut hy) = (0.0, 0.0);
     for i in 0..n {
         let next = if i + 1 < n { Some(i + 1) } else if closed { Some(0) } else { None };
-        let j = match next { Some(j) => j, None => break };
+        let Some(j) = next else { break; };
         if restart && i > 0 { let q = to_screen(r, px(i), py(i)); o.push(O_MOVE); o.push(q.0); o.push(q.1); }
         let b = pb(i);
         if b.abs() > 1e-10 {

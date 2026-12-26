@@ -14,7 +14,7 @@ const MAX_MEMORY_KIB: u32 = 1 << 20;
 
 /// Argon2id の本体。値が範囲の外なら None
 fn argon2id_core(pw: &[u8], salt: &[u8], secret: &[u8], ad: &[u8], t: u32, m_kib: u32, lanes: u32, tag_len: u32) -> Option<Vec<u8>> {
-    if lanes < 1 || lanes > 0xff_ffff || t < 1 || tag_len < 4 || m_kib < 8 * lanes || m_kib > MAX_MEMORY_KIB { return None; }
+    if !(1..=0xff_ffff).contains(&lanes) || t < 1 || tag_len < 4 || m_kib < 8 * lanes || m_kib > MAX_MEMORY_KIB { return None; }
     let params = ParamsBuilder::new().m_cost(m_kib).t_cost(t).p_cost(lanes).output_len(tag_len as usize)
         .data(AssociatedData::new(ad).ok()?).build().ok()?;
     let blocks = params.block_count();

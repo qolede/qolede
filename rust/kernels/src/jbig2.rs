@@ -347,7 +347,7 @@ fn text(t: &Text, c: &mut Coder, gr: &mut [u8], syms: &[Rc<Bmp>], bud: &Budget) 
             let before = if t.transposed { bottom } else { right };   // 角が進む向きの終わり側なら、置く前に進める
             if before { s += along; }
             let (cx, cy) = if t.transposed { (cur_t, s) } else { (s, cur_t) };
-            bud.spend(sw * sh >> 3)?;
+            bud.spend((sw * sh) >> 3)?;
             out.put(sym, if right { cx - sw + 1 } else { cx }, if bottom { cy - sh + 1 } else { cy }, t.op);
             if !before { s += along; }
             done += 1;
@@ -637,7 +637,7 @@ impl Doc {
             let (x, y) = pos(m, n);
             out.put(&pats[(gray[m as usize * nw + n as usize] as usize).min(pats.len() - 1)], x, y, f >> 4 & 7);
         } }
-        self.bud.spend(gw * gh * pw * ph >> 3)?;
+        self.bud.spend((gw * gh * pw * ph) >> 3)?;
         Ok((info, out))
     }
 

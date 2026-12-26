@@ -79,7 +79,7 @@ fn arc0(k: &K, phi0: f64) -> f64 {
 }
 /// 系 (1〜19 の整数) の原点。ほかの値は None (TypeScript では ORIGIN[zone - 1] が undefined で TypeError)
 fn origin(k: &K, zone: f64) -> Option<[f64; 2]> {
-    if zone >= 1.0 && zone <= 19.0 && zone.trunc() == zone { Some(k.origin[zone as usize - 1]) } else { None }
+    if (1.0..=19.0).contains(&zone) && zone.trunc() == zone { Some(k.origin[zone as usize - 1]) } else { None }
 }
 
 /// 【追加 0.9721】系ごとの原点の [緯度, 経度] (度)。.prj の投影の数値から系を決める (shp_view.rs)
@@ -121,7 +121,7 @@ pub extern "C" fn plane_out1() -> f64 { unsafe { OUT[1] } }
 #[unsafe(no_mangle)]
 pub extern "C" fn plane_to_ll(zone: f64, x: f64, y: f64) -> f64 {
     let k = k();
-    let o = match origin(k, zone) { Some(o) => o, None => { unsafe { OUT = [f64::NAN; 2]; } return f64::NAN; } };
+    let Some(o) = origin(k, zone) else { unsafe { OUT = [f64::NAN; 2]; } return f64::NAN; };
     let phi0 = o[0] * k.rad;
     let lam0 = o[1] * k.rad;
     let xi = (x / M0 + arc0(k, phi0)) / k.a_bar;
@@ -143,7 +143,7 @@ pub extern "C" fn plane_to_ll(zone: f64, x: f64, y: f64) -> f64 {
 #[unsafe(no_mangle)]
 pub extern "C" fn plane_from_ll(zone: f64, lat: f64, lon: f64) -> f64 {
     let k = k();
-    let o = match origin(k, zone) { Some(o) => o, None => { unsafe { OUT = [f64::NAN; 2]; } return f64::NAN; } };
+    let Some(o) = origin(k, zone) else { unsafe { OUT = [f64::NAN; 2]; } return f64::NAN; };
     let (phi0, lam0, phi, lam) = (o[0] * k.rad, o[1] * k.rad, lat * k.rad, lon * k.rad);
     let n = k.n;
     let q = 2.0 * n.sqrt() / (1.0 + n);

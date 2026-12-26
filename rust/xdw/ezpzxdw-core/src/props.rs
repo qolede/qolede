@@ -95,13 +95,13 @@ impl Record {
     }
     /// The numbers stored in attribute `tag`.
     pub fn ints(&self, tag: u32) -> Vec<i64> {
-        self.get(tag).map(|a| ints(&a.value)).unwrap_or_default()
+        self.get(tag).map_or_default(|a| ints(&a.value))
     }
     pub fn int(&self, tag: u32) -> Option<i64> {
         self.ints(tag).first().copied()
     }
     pub fn named_ints(&self, name: &str) -> Vec<i64> {
-        self.named(name).map(|a| ints(&a.value)).unwrap_or_default()
+        self.named(name).map_or_default(|a| ints(&a.value))
     }
     pub fn set(&mut self, class: u8, tag: u32, value: Vec<u8>) {
         match self.get_mut(tag) {

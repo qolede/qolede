@@ -335,7 +335,7 @@
         --qd-text-edge: rgb(255 255 255 / 0.8);
         --qd-soft-line: rgb(255 255 255 / 0.4);
         --qd-soft-bg: rgb(255 255 255 / 0.06);
-        --qd-veil-rgb: 15, 14, 23;
+        --qd-veil-rgb: 15 14 23;
         --qd-emoji-filter: brightness(0) invert(1);
         color: var(--qd-text);
         .qd-btn, .qd-card .qd-fmt, kbd, .qd-footer a, .qd-footer-brand, .qd-legal h2 { color: var(--qd-text); }
@@ -346,7 +346,7 @@
         .qd-num { -webkit-text-stroke-color: var(--qd-text); }
         .qd-step-no { -webkit-text-stroke-color: var(--qd-text-edge); }
         .qd-icon, kbd { border-color: var(--qd-soft-line); background: var(--qd-soft-bg); }
-        .qd-clear { background: radial-gradient(ellipse 48% 44% at 50% 52%, rgba(var(--qd-veil-rgb), 0.72), rgba(var(--qd-veil-rgb), 0)); }
+        .qd-clear { background: radial-gradient(ellipse 48% 44% at 50% 52%, rgb(var(--qd-veil-rgb) / 0.72), rgb(var(--qd-veil-rgb) / 0)); }
       }
       @media (prefers-color-scheme: light) {
         #start-screen {
@@ -361,7 +361,7 @@
           --qd-text-edge: rgb(15 14 23 / 0.7);
           --qd-soft-line: rgb(15 14 23 / 0.3);
           --qd-soft-bg: rgb(15 14 23 / 0.04);
-          --qd-veil-rgb: 245, 246, 250;
+          --qd-veil-rgb: 245 246 250;
           --qd-emoji-filter: brightness(0);
           color-scheme: light;
         }
@@ -479,7 +479,7 @@
       #start-screen.qd-drop::after {
         content: "📁\A ここで離すと、このフォルダを開く";
         z-index: 1000; white-space: pre; text-align: center; line-height: 1.8;
-        border-color: var(--qd-text-edge); background: rgba(var(--qd-veil-rgb), 0.96); color: var(--qd-text);
+        border-color: var(--qd-text-edge); background: rgb(var(--qd-veil-rgb) / 0.96); color: var(--qd-text);
       }
           /* 【追加 0.461】参考図のボタン (写真に戻る・参考図) は操作盤の上に積む。0.460 までは右下 18px に置き、操作盤 (z-index 56) の
          上に重なって、ファイル送りの ▶ と位置の表示を覆っていた (操作性の改善案_0418 の 1-G)。ページ送り・文字の帯があればその上。
