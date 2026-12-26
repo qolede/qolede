@@ -27,6 +27,7 @@ Qolédé を作る中で分かったファイル形式の中身を、形式の�
 | [tiff.md](tiff.md) | TIFF・GeoTIFF (.tif・.tiff) | 有り |
 | [shapefile-dbf.md](shapefile-dbf.md) | Shapefile と dBASE の表 (.shp・.shx・.dbf・.prj・.cpg・.dbt・.fpt) | 有り |
 | [legacy-office.md](legacy-office.md) | Word 6.0 / 95 の .doc、Excel 5.0 / 95 の .xls (BIFF5) | 一部のみ |
+| [ms-project.md](ms-project.md) | MS Project の計画 (.mpp・.mpt) | 無し (XML は有り) |
 | [archives.md](archives.md) | 書庫とディスクのイメージ (.zip・.lzh・.tar・.gz・.7z・.rar・.iso・.udf) | 有り (LZH を除く) |
 | [dm.md](dm.md) | 数値地形図データ (DM・拡張 DM、.dm・.dmi) | 有り |
 | [sima.md](sima.md) | SIMA (測量データ共通フォーマット、.sim・.sima) | 有り (Qolédé は見本から読み解いた) |

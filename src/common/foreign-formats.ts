@@ -16,7 +16,7 @@ const FOREIGN: Foreign[] = [
   { exts: ['vdx', 'vsx', 'vtx'], name: 'Microsoft Visio 2003〜2010 の XML 図面', open: 'Microsoft Visio で開いてください。Visio で .vsdx (2013 以降の形式) か .vsd で保存し直すと、このビューワでも表示できます。' },
   { exts: ['vdw'], name: 'Microsoft Visio の Web 図面', open: 'Microsoft Visio で開いてください。.vsdx で保存し直すと、このビューワでも表示できます。' },
   { exts: ['vsw'], name: 'Microsoft Visio のワークスペース (開いていた図面と窓の並びの記録。図面そのものは入っていない)', open: '同じフォルダーの図面 (.vsd・.vsdx) を開いてください。' },
-  { exts: ['mpd'], name: 'Microsoft Project のデータベース', open: 'Microsoft Project で開いてください。Project で .mpp (2010 以降の形式) か XML で保存し直すと、このビューワでも表示できます。' },
+  { exts: ['mpd'], name: 'Microsoft Project のデータベース', open: 'Microsoft Project で開いてください。Project で .mpp か XML で保存し直すと、このビューワでも表示できます。' },
   { exts: ['mpw'], name: 'Microsoft Project のワークスペース (開いていた計画の一覧。計画そのものは入っていない)', open: '同じフォルダーの計画 (.mpp) を開いてください。' },
   { exts: ['ldb', 'laccdb'], name: 'Microsoft Access のロック ファイル (データベースを開いている人の記録。データは入っていない)', open: 'データは同じ名前の .mdb・.accdb にあります。そちらを開いてください。' },
   { exts: ['mdw'], name: 'Microsoft Access のワークグループ情報ファイル (利用者とパスワードの記録。データは入っていない)', open: 'データは .mdb にあります。そちらを開いてください。' },
