@@ -214,6 +214,9 @@ mod lotus;   // 【追加 0.11921】Lotus 1-2-3 のワークシート
 mod jhd;   // 【追加 0.11981】花子の図面 (.jhd)
 mod jac;   // 【追加 0.11992】古い三四郎のワークシート (.jac)
 mod jsd;   // 【追加 0.11991】三四郎のブック (.jsd・.jst)
+mod mobi;   // 【追加 0.17113】Mobipocket・Kindle の本 (.mobi・.prc・.azw・.azw3)
+mod aozora;   // 【追加 0.17112】青空文庫の書式のテキスト (ルビ・注記・外字) を章ごとの HTML に
+mod aozora_ids;   // 【追加 0.17113】番号の無い漢字の外字を部品の表で字に
 mod msg;   // 【追加 0.12101】Outlook のメール (.msg) を .eml に組み直す
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
