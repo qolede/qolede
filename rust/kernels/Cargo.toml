@@ -28,9 +28,9 @@ crc32fast = { version = "=1.5.6", default-features = false }
 # 【追加 0.10715】Unicode の正規化 (NFKC。JS の String.prototype.normalize と同じ決まり。cs_name.rs の座標系の名前の見分け)
 unicode-normalization = { version = "=0.1.26", default-features = false }
 # 【追加 0.10812】多角形を三角形に割る (mesh_cut.rs の断面のふた。mapbox/earcut の Rust 版、MIT OR Apache-2.0)
-earcut = "=0.4.12"
+earcut = "=0.4.13"
 # 【追加 0.11082】SOG (3DGS) の無劣化 WebP の復号 (gs_sog.rs。image-webp、MIT OR Apache-2.0)
 image-webp = { version = "=0.2.5", default-features = false }
 # 【追加 0.12101】Outlook のメール (.msg) の器 (複合文書) と、圧縮した RTF の本文 (msg.rs。どちらも MIT)
-cfb = "=0.10.0"
+cfb = "=0.12.0"
 compressed-rtf = "=1.0.1"
