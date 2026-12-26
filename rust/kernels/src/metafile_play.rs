@@ -662,6 +662,10 @@ pub(crate) fn play(b: &[u8], caps: Caps, depth: u32) -> Option<Drawn> { if depth
 /// 単体の EMF・WMF を SVG に。返り値 0 = EMF・WMF でない・描く物が無い、1 = できた。結果は [SVG][JSON][JSON の長さ u32] (metafile.rs と同じ形)
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn meta_play(p: *const u8, n: usize, records: f64, parts: f64, pixels: f64, out: f64) -> u32 { unsafe {
+    // 【追加 0.12463】中の画像の画素数の上限は、ファイルの大きさからも決める (1 バイトにつき 256 画素、少なくとも 400 万画素)。見出しだけ大きい
+    // 壊れた画像の入った 2 KB の EMF が、上限いっぱいの絵になり、PNG と SVG に直す間にメモリーを 1.3 GB 使った。
+    // 白黒の画像でも 1 バイトに 8 画素なので、正しいファイルの絵は変わらない
+    let pixels = pixels.min((n as f64 * 256.0).max(4e6));
     let Some(d) = play(bytes(p, n), Caps { records, parts, pixels, bytes: out }, 0) else { return 0 };
     let mut j = crate::jsutil::Json::new();
     j.raw("{").k("kind").str(d.kind).k("width").num(d.w).k("height").num(d.h).k("desc").str(&d.desc).k("records").num(d.records as f64).k("parts").num(d.parts as f64)

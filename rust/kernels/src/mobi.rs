@@ -19,8 +19,8 @@ use std::collections::{BTreeMap, HashMap};
 const TEXT_MAX: usize = 256 << 20;   // ほどいた本文の大きさの上限
 const NONE: u32 = 0xFFFF_FFFF;       // 「無い」の印
 
-fn be32(b: &[u8], p: usize) -> u32 { b.get(p..p + 4).map_or(0, |x| u32::from_be_bytes([x[0], x[1], x[2], x[3]])) }   // 外なら 0
-fn be16(b: &[u8], p: usize) -> usize { b.get(p..p + 2).map_or(0, |x| (x[0] as usize) << 8 | x[1] as usize) }
+fn be32(b: &[u8], p: usize) -> u32 { p.checked_add(4).and_then(|e| b.get(p..e)).map_or(0, |x| u32::from_be_bytes([x[0], x[1], x[2], x[3]])) }   // 外なら 0
+fn be16(b: &[u8], p: usize) -> usize { p.checked_add(2).and_then(|e| b.get(p..e)).map_or(0, |x| (x[0] as usize) << 8 | x[1] as usize) }
 fn cut(b: &[u8], a: usize, e: usize) -> &[u8] { let e = e.min(b.len()); if a >= e { &[] } else { &b[a..e] } }   // 外にはみ出さない切り出し
 fn js(s: &str) -> String { let mut o = String::new(); json_str(&mut o, &s.encode_utf16().collect::<Vec<u16>>()); o }
 fn find(h: &[u8], n: &[u8], from: usize) -> Option<usize> { h.get(from..)?.windows(n.len()).position(|w| w.eq_ignore_ascii_case(n)).map(|i| i + from) }   // 大文字・小文字を見ずに探す
@@ -32,7 +32,9 @@ impl<'a> Recs<'a> {
         let le = |p: usize| b.get(p..p + 4).map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]) as usize);
         let n = le(0)?;
         if n > 1 << 20 { return None; }
-        let off = (0..=n).map(|i| le(4 + i * 4)).collect::<Option<Vec<_>>>()?;
+        let mut off = (0..=n).map(|i| le(4 + i * 4)).collect::<Option<Vec<_>>>()?;
+        // 【追加 0.12463】位置は前から後ろへ並ぶ決まり。前へ戻る位置は前の記録の位置に合わせ、記録どうしを重ねない (重なると、ほどいた本文が記録の数だけ膨らむ)
+        for i in 1..off.len() { if off[i] < off[i - 1] { off[i] = off[i - 1]; } }
         Some(Recs { off, data: &b[4 + (n + 1) * 4..] })
     }
     fn len(&self) -> usize { self.off.len() - 1 }
@@ -62,7 +64,9 @@ fn palmdoc(b: &[u8], o: &mut Vec<u8>) {
     }
 }
 /// HUFF/CDIC の圧縮の表
-struct Huff { fast: Vec<u32>, min: [u64; 33], max: [u64; 33], dict: Vec<(Vec<u8>, bool)> }
+const WORD_MAX: usize = 64 << 10;    // 【追加 0.12463】辞書の語 1 つをほどいた大きさの上限 (しまってある長さは 32 KB まで。実物は数十バイト)
+const DICT_MAX: usize = 32 << 20;    // 【追加 0.12463】ほどいて覚えておく辞書の語の合計の上限
+struct Huff { fast: Vec<u32>, min: [u64; 33], max: [u64; 33], dict: Vec<(Vec<u8>, bool)>, grown: usize }
 impl Huff {
     fn new(r: &Recs, at: usize, n: usize) -> Option<Huff> {
         let h = r.get(at);
@@ -77,20 +81,23 @@ impl Huff {
             if !c.starts_with(b"CDIC") { return None; }
             let (hl, total, bits) = (be32(c, 4) as usize, be32(c, 8) as usize, be32(c, 12).min(20));
             let b = cut(c, hl, c.len());
-            for k in 0..(1usize << bits).min(total.saturating_sub(dict.len())) {
+            for k in 0..(1usize << bits).min(total.saturating_sub(dict.len())).min(b.len() / 2) {   // 【変更 0.12463】語の数は、位置の表に入る数まで (壊れた数で、何億もの空の語を作らない)
                 let p = be16(b, k * 2);
                 let l = be16(b, p);
                 dict.push((cut(b, p + 2, p + 2 + (l & 0x7FFF)).to_vec(), l & 0x8000 != 0));
             }
         }
-        Some(Huff { fast, min, max, dict })
+        Some(Huff { fast, min, max, dict, grown: 0 })
     }
-    /// 1 つの記録をほどく。辞書の語も圧縮されていることがあり、初めて使うときにほどいて覚える
+    /// 1 つの記録をほどく。辞書の語も圧縮されていることがあり、初めて使うときにほどいて覚える。
+    /// 【変更 0.12463】語は WORD_MAX まで、覚える語の合計は DICT_MAX まで。これまでは語も 1 MB までほどいて覚え、語どうしが指し合う壊れた辞書
+    /// (3.6 KB のファイル) でメモリーを 1.3 GB 使った
     fn unpack(&mut self, b: &[u8], depth: u32) -> Vec<u8> {
         let mut o = Vec::new();
         let total = b.len() * 8;
         let mut at = 0;
-        while at < total && o.len() < 1 << 20 {
+        let cap = if depth == 0 { 1 << 20 } else { WORD_MAX };
+        while at < total && o.len() < cap {
             let mut w = 0u64;
             for k in 0..5 { w = w << 8 | b.get(at / 8 + k).copied().unwrap_or(0) as u64; }
             let bits = (w >> (8 - at % 8)) & 0xFFFF_FFFF;
@@ -107,10 +114,12 @@ impl Huff {
             let Some(code) = top.checked_sub(bits >> (32 - l)) else { break };
             let Some(e) = self.dict.get_mut(code as usize) else { break };
             if !e.1 {
-                if depth > 32 { break; }
+                if depth > 32 || self.grown > DICT_MAX { break; }
                 e.1 = true;   // 自分を指す壊れた語で止まらないように、先に印を付ける
                 let raw = std::mem::take(&mut e.0);
-                let v = self.unpack(&raw, depth + 1);
+                let mut v = self.unpack(&raw, depth + 1);
+                v.truncate(WORD_MAX);
+                self.grown += v.len();
                 self.dict[code as usize].0 = v;
             }
             o.extend_from_slice(&self.dict[code as usize].0);
@@ -199,7 +208,7 @@ fn head(b: &[u8]) -> Head {
     h.mobi = true;
     let hl = be32(b, 20) as usize;
     // 見出しの長さの外にある欄は、無いものとする
-    let f = |p: usize, d: u32| if p + 4 <= hl + 16 { be32(b, p) } else { d };
+    let f = |p: usize, d: u32| if p + 4 <= hl.saturating_add(16) { be32(b, p) } else { d };
     h.cp = be32(b, 28); h.version = be32(b, 36);
     let (to, tl) = (f(84, 0) as usize, f(88, 0) as usize);
     h.title = cut(b, to, to.saturating_add(tl)).to_vec();
@@ -207,14 +216,15 @@ fn head(b: &[u8]) -> Head {
     h.trail = f(240, 0) & 0xFFFF; h.ncx = f(244, NONE);
     if h.version >= 8 { h.fdst = f(192, NONE); h.frag = f(248, NONE); h.skel = f(252, NONE); }
     if f(128, 0) & 0x40 != 0 {
-        let x = cut(b, hl + 16, b.len());
+        let x = cut(b, hl.saturating_add(16), b.len());
         if x.starts_with(b"EXTH") {
             let mut p = 12;
             for _ in 0..be32(x, 8).min(10000) {
+                if p >= x.len() { break; }
                 let (t, l) = (be32(x, p), be32(x, p + 4) as usize);
                 if l < 8 { break; }
-                h.exth.entry(t).or_default().push(cut(x, p + 8, p + l).to_vec());
-                p += l;
+                h.exth.entry(t).or_default().push(cut(x, p + 8, p.saturating_add(l)).to_vec());
+                p = p.saturating_add(l);
             }
         }
     }
@@ -271,7 +281,7 @@ fn font(b: &[u8]) -> Option<Vec<u8>> {
     let (size, flags, start, kl, ks) = (be32(b, 4) as usize, be32(b, 8), be32(b, 12) as usize, be32(b, 16) as usize, be32(b, 20) as usize);
     let mut d = cut(b, start, b.len()).to_vec();
     if flags & 2 != 0 {
-        let key = cut(b, ks, ks + kl);
+        let key = cut(b, ks, ks.saturating_add(kl));
         if key.is_empty() { return None; }
         for (i, x) in d.iter_mut().take(1040).enumerate() { *x ^= key[i % key.len()]; }
     }
@@ -283,7 +293,7 @@ struct Res<'a> { r: &'a Recs<'a>, base: usize, names: HashMap<u32, Option<String
 impl Res<'_> {
     fn path(&mut self, o: &mut Out, n: u32) -> Option<String> {
         if let Some(x) = self.names.get(&n) { return x.clone(); }
-        let rec = self.base + (n as usize).checked_sub(1)?;
+        let rec = self.base.checked_add((n as usize).checked_sub(1)?)?;
         let b = self.r.get(rec);
         let p = if let Some((ext, kind)) = image_kind(b) {
             let p = format!("img{n}.{ext}");
@@ -371,7 +381,10 @@ fn mobi6(h: &Head, r: &Recs, raw: &[u8], o: &mut Out, res: &mut Res) {
         let Some(e) = raw[i..].iter().position(|&c| c == b'>').map(|k| i + k) else { break };
         let t = &raw[i + 1..e];
         p = i + 1;
-        if t.len() < 12 || !t[0].is_ascii_alphabetic() || t.contains(&b'<') { continue; }
+        // 【変更 0.12463】「>」の前に別の「<」があるときは、最後の「<」まで飛ぶ (間の「<」はどれもタグにならない)。これまでは「<」を 1 つずつ進め、
+        // そのたびに遠くの「>」まで探したので、「<」ばかりが並ぶ壊れた本文 (3 MB) で 30 秒あまり止まった。見つかるタグは同じ
+        if let Some(j) = t.iter().rposition(|&c| c == b'<') { p = i + 1 + j; continue; }
+        if t.len() < 12 || !t[0].is_ascii_alphabetic() { continue; }
         p = e + 1;
         if let Some(n) = find(t, b"filepos", 0).and_then(|_| attr(t, b"filepos")).and_then(num) { if (n as usize) < raw.len() { want.insert(n as usize, String::new()); } tags.push((i, e)); }
         else if find(t, b"recindex", 0).is_some() { tags.push((i, e)); }
@@ -508,19 +521,19 @@ fn kf8(h: &Head, r: &Recs, raw: &[u8], o: &mut Out, res: &mut Res) -> bool {
     let mut next = 0;
     for (si, s) in sk.iter().enumerate() {
         let (n, off, len) = (s.tag(1, 0).unwrap_or(0) as usize, s.tag(6, 0).unwrap_or(0) as usize, s.tag(6, 1).unwrap_or(0) as usize);
-        let mut b = cut(text, off, off + len).to_vec();
-        let mut at = off + len;   // 断片は骨組みのすぐ後ろに順に並ぶ
+        let mut b = cut(text, off, off.saturating_add(len)).to_vec();
+        let mut at = off.saturating_add(len);   // 断片は骨組みのすぐ後ろに順に並ぶ
         let first = k.frags.len();
         for e in fr.iter().skip(next).take(n) {
             let l = e.tag(6, 1).unwrap_or(0) as usize;
             let ins = std::str::from_utf8(&e.name).ok().and_then(|x| x.trim_end_matches('\0').parse::<usize>().ok()).unwrap_or(off).saturating_sub(off).min(b.len());
-            let part = cut(text, at, at + l);
+            let part = cut(text, at, at.saturating_add(l));
             for x in &mut k.frags[first..] { if x.1 >= ins { x.1 += part.len(); } }   // 前に入れた断片より前に入るとき
             b.splice(ins..ins, part.iter().copied());
             k.frags.push((si, ins));
-            at += l;
+            at = at.saturating_add(l);
         }
-        next += n;
+        next = next.saturating_add(n);
         k.secs.push(b);
     }
     // 行き先を集める (本文の中のリンクと目次)

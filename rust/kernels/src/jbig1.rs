@@ -131,7 +131,7 @@ fn split(d: &[u8], base: usize) -> Result<(Bie, usize), &'static str> {
         while let Some(n) = next_mark(d, q) { if d[q] == 0xFF && d[q + 1] == 5 { h.yd = h.yd.min(be32(d, q + 2)); break; } q = n; }
     }
     let layers = (h.d - h.dl + 1) as usize;
-    let count = |yd: u32| (yd as u64).div_ceil((h.l0 as u64) << h.d) as usize * h.planes * layers;
+    let count = |yd: u32| ((yd as u64).div_ceil((h.l0 as u64) << h.d) as usize).saturating_mul(h.planes).saturating_mul(layers);
     let total = if h.yd == u32::MAX { usize::MAX } else { count(h.yd) };
     let mut sdes: Vec<Sde> = Vec::new();
     let mut at = Vec::new();
