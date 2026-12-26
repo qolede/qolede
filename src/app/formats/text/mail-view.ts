@@ -28,7 +28,7 @@ export const MailView = {
     MailView.urls.push(u);
     return u;
   },
-  /** bytes を読んで整形した要素を作る。notes に知らせを足す */
+  /* bytes を読んで整形した要素を作る。notes に知らせを足す */
   render(bytes: Uint8Array, mht: boolean, notes: string[]): HTMLElement {
     MailView.dispose();
     const root = parseMime(bytes);

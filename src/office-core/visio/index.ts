@@ -15,7 +15,7 @@ import { readVsd } from './vsd';
 import { renderVisio } from './render';
 
 export interface VisioInfo { pages: number; masters: number; thumbOnly: boolean; }   // Visio の図面のあらまし
-/** 見本の絵 (EMF・WMF・PNG など) を 1 枚のページとして描く物 */
+/* 見本の絵 (EMF・WMF・PNG など) を 1 枚のページとして描く物 */
 function thumbPage(bytes: Uint8Array, kind: string, name: string): DrawPage {
   // 大きさは画像に任せる (EMF・WMF は描くときに読む)。仮に A4 横の幅で置く
   const w = 1000, h = 700;
@@ -32,7 +32,7 @@ function visioDoc(format: string, info: DocProps, vinfo: VisioInfo, names: strin
     }
   };
 }
-/** 縮小画像の大きさを見て、ページの大きさを合わせる (EMF の枠・PNG の大きさ) */
+/* 縮小画像の大きさを見て、ページの大きさを合わせる (EMF の枠・PNG の大きさ) */
 function fitThumb(p: DrawPage, bytes: Uint8Array, kind: string): DrawPage {
   try {
     let w = 0, h = 0;
@@ -56,7 +56,7 @@ function fitThumb(p: DrawPage, bytes: Uint8Array, kind: string): DrawPage {
 }
 const THUMB_NOTE = 'Visio が保存のときに作った縮小画像 (見本の絵) を表示しています。図面そのものではないため、細かい所は見えないことがあります。';
 
-/** ZIP の Visio の図面 */
+/* ZIP の Visio の図面 */
 export async function openVsdx(z: OfficeZip, format: string, props: DocProps, urls: OfficeUrls, destroy: () => void) {
   let doc: VDoc | null = null;
   let notes: string[] = [];
@@ -87,7 +87,7 @@ export async function openVsdx(z: OfficeZip, format: string, props: DocProps, ur
   throw new OfficeError('Visio の図面として読めませんでした' + (err ? ' (' + String((err as Error)?.message || err) + ')' : '') + '。');
 }
 
-/** 文書の概要 (SummaryInformation) の縮小画像 (PIDSI_THUMBNAIL = 17、VT_CF) を取り出す */
+/* 文書の概要 (SummaryInformation) の縮小画像 (PIDSI_THUMBNAIL = 17、VT_CF) を取り出す */
 export function summaryThumbnail(bytes: Uint8Array | null): { bytes: Uint8Array; kind: string } | null {
   if (!bytes || bytes.length < 48) return null;
   try {
@@ -129,7 +129,7 @@ export function summaryThumbnail(bytes: Uint8Array | null): { bytes: Uint8Array;
   return null;
 }
 
-/** 【追加 0.3503】OLE の複合文書の Visio の図面 (.vsd・.vss・.vst)。版 6・11 は図形を描き、読めない・版 5 は縮小画像 */
+/* 【追加 0.3503】OLE の複合文書の Visio の図面 (.vsd・.vss・.vst)。版 6・11 は図形を描き、読めない・版 5 は縮小画像 */
 export function openVsd(main: Uint8Array | null, summary: Uint8Array | null, format: string, props: DocProps, urls: OfficeUrls, destroy: () => void) {
   let why = '';
   if (main && main.length > 0x1a) {
@@ -154,7 +154,7 @@ export function openVsd(main: Uint8Array | null, summary: Uint8Array | null, for
   return openVsdThumb(summary, format, props, urls, destroy, why);
 }
 
-/** OLE の複合文書の Visio の図面 (.vsd など) の縮小画像 */
+/* OLE の複合文書の Visio の図面 (.vsd など) の縮小画像 */
 export function openVsdThumb(summary: Uint8Array | null, format: string, props: DocProps, urls: OfficeUrls, destroy: () => void, why: string) {
   const t = summaryThumbnail(summary);
   const app = { ...props, application: props.application || 'Microsoft Visio' };

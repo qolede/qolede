@@ -11,12 +11,12 @@ import { promptPassword } from '../shell/password-prompt';   // 【変更 0.7551
 
 const TRIES = 3;
 
-/** 暗号化した中身のうち、確かめに使える 1 件 (対応している暗号のもの)。無ければ null */
+/* 暗号化した中身のうち、確かめに使える 1 件 (対応している暗号のもの)。無ければ null */
 export function encryptedProbe(entries: ZipEntry[]): ZipEntry | null {
   return entries.find(e => e.encrypted && !/[\\/]$/.test(e.name) && (e.method !== 99 || !!e.aes)) || null;
 }
 
-/**
+/*
  * 暗号化した中身があれば合言葉を聞き、合うものを返す。暗号化した中身が無い・やめた・3 回とも違ったときは null
  * (null でも展開は続ける。暗号化した中身だけ開かない)
  */

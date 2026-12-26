@@ -23,7 +23,7 @@ export interface ChartSeries {   // グラフの系列 1 つ
   name: string; values: (number | null)[]; xs: (number | null)[] | null; color: string | null; kind: string | null; pointColors?: (string | null)[];
   marks?: boolean; line?: boolean;   // 【追加 0.854】系列ごとの点の印・線の有無 (LibreOffice は系列の書式の chart:symbol-type・draw:stroke に書く)。無ければグラフ全体の設定
   stack?: boolean;   // 【追加 0.964】false なら積み上げに入れない (積み上げの棒と、積み上げない折れ線の組み合わせ。無ければグラフ全体の設定)
-  /** 【追加 0.3486】データラベル (値・割合・項目名・系列名)。無ければ出さない */
+  /* 【追加 0.3486】データラベル (値・割合・項目名・系列名)。無ければ出さない */
   labels?: { val?: boolean; pct?: boolean; cat?: boolean; ser?: boolean } | null;
   axis2?: boolean;   // 【追加 0.3486】第 2 軸 (右の値の軸) の系列
 }
@@ -41,7 +41,7 @@ export interface OdfChart {   // グラフ 1 つ
 }
 
 // ---- 読む ---------------------------------------------------------------------------------------
-/** 【変更 0.11321】読みは rust/kernels/src/odf_chart.rs の odf_chart_read (控えの表・範囲の番地・系列・書式の名前引き)。ここは根の要素を elTree にして渡し、
+/* 【変更 0.11321】読みは rust/kernels/src/odf_chart.rs の odf_chart_read (控えの表・範囲の番地・系列・書式の名前引き)。ここは根の要素を elTree にして渡し、
  *  返った JSON を受けるだけ。0.11213 までの TypeScript は tests/unit/ref/odf-chart-11254-ts.ts。
  *  office:chart の文書 (単独のファイルの content.xml、または埋め込みの Object N/content.xml) を読む */
 export function readOdfChart(content: Document | Element, styles: Document | Element | null): OdfChart | null {
@@ -58,7 +58,7 @@ export function readOdfChart(content: Document | Element, styles: Document | Ele
 }
 
 // ---- 描く (SVG の文字列) --------------------------------------------------------------------------
-/** 【変更 0.11254】グラフを SVG の文字列にする所は rust/kernels/src/chart_svg.rs。ここでは模型を数の並びと文字の並びに写して渡すだけ。
+/* 【変更 0.11254】グラフを SVG の文字列にする所は rust/kernels/src/chart_svg.rs。ここでは模型を数の並びと文字の並びに写して渡すだけ。
  *  数の並び: [w, h, c.w, c.h, 横・積み上げ・割合・線・印, seriesAll, yMin, yMax, 凡例の符号, 空のセルの符号, 項目の数, 系列の数, 円の点の色の数,
  *   系列ごとに (値の数, xs の有無, xs の数, marks, line, stack, axis2, labels, 値…, xs…)]。文字の並び (NUL でつなぐ): 種類・題名・副題・x 題名・y 題名・y2 題名・項目…・
  *  系列ごとに (名前・色・種類)・円の点の色…。null は NaN・空の文字、真偽の 3 値は 0 (無い)・1 (真)・2 (偽) */
@@ -81,14 +81,14 @@ function packChart(c: OdfChart, w: number, h: number): { nums: Float64Array; str
   for (const p of pcs) strs.push(p || '');
   return { nums: Float64Array.from(nums), strs: new TextEncoder().encode(strs.join('\0')) };
 }
-/** グラフを SVG の文字列にする。w・h は描く大きさ (px) */
+/* グラフを SVG の文字列にする。w・h は描く大きさ (px) */
 export function chartSvg(c: OdfChart, w: number, h: number): string {
   const { nums, strs } = packChart(c, w, h);
   return new TextDecoder().decode(withKernels((k, put) => { const a = put(new Uint8Array(nums.buffer)), b = put(strs); k.chart_svg(a.ptr, nums.length, b.ptr, strs.length); return takeResult(k); }));
 }
 
 // ---- 埋め込みのグラフ -----------------------------------------------------------------------------
-/** draw:object (xlink:href="./Object 1"、またはフラット XML の中の office:document) のグラフを読む。グラフでなければ null */
+/* draw:object (xlink:href="./Object 1"、またはフラット XML の中の office:document) のグラフを読む。グラフでなければ null */
 export async function embeddedChart(obj: Element, z: OfficeZip | null): Promise<OdfChart | null> {
   const inline = odfChild(obj, 'document');
   if (inline) return readOdfChart(inline, inline);
@@ -101,13 +101,13 @@ export async function embeddedChart(obj: Element, z: OfficeZip | null): Promise<
     return readOdfChart(content, styles);
   } catch (e) { ignored('読めない埋め込みの部品は代わりの枠にする', e); return null; }
 }
-/** グラフを SVG の画像 (Blob URL) にする。文書を閉じた後は URL を作らない */
+/* グラフを SVG の画像 (Blob URL) にする。文書を閉じた後は URL を作らない */
 export function chartImage(c: OdfChart, w: number, h: number, urls: OfficeUrls): OfficeMediaRef {
   return mediaFromBytes(new TextEncoder().encode(chartSvg(c, w, h)), urls, null);
 }
 
 // ---- 単独のグラフのファイル (.odc・.otc・.fodc) ---------------------------------------------------
-/** グラフ 1 枚を、用紙 1 枚の文書として出す (文書と同じ表示に乗る) */
+/* グラフ 1 枚を、用紙 1 枚の文書として出す (文書と同じ表示に乗る) */
 export function chartDoc(format: string, c: OdfChart, info: DocProps, urls: OfficeUrls, destroy: () => void) {
   const w = c.w || 640, h = c.h || 400;
   return {

@@ -13,7 +13,7 @@ import { formatDuration } from './video-view';
 import { readWavHead, wavCodecName } from './wav-adpcm';   // 【追加 0.3111】
 import type { ScanFile } from '../../base/file-rec';
 
-/** 再生できたときの長さ */
+/* 再生できたときの長さ */
 export interface AudioInfo { duration: number; }
 
 const WAIT_MS = 20000;   // この間に見出しを読めなくても、再生の操作は残す

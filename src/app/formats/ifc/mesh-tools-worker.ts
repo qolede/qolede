@@ -12,7 +12,7 @@ import { MESH_CUT_TRIS } from '../../../common/limits';
 let k: KernelsExports | null = null;
 let full = false;
 const post = (m: unknown, tr: Transferable[] = []) => (self as unknown as Worker).postMessage(m, tr);   // 本体へ知らせる
-/** 数の並びを部品のメモリーに置いて f を呼び、置いた所を放す */
+/* 数の並びを部品のメモリーに置いて f を呼び、置いた所を放す */
 function withPut<T>(bufs: (ArrayBufferView | null)[], f: (ptrs: number[]) => T): T {
   const kk = k as KernelsExports, ptrs: number[] = [], lens: number[] = [];
   for (const b of bufs) {

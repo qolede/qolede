@@ -25,11 +25,11 @@ in vec3 vC;
 out vec4 o;
 void main() { o = vec4(vC, 1.0); }`;
 
-/** 平行投影 (列を先にした 4×4) */
+/* 平行投影 (列を先にした 4×4) */
 const mat4Ortho = (hw: number, hh: number, n: number, f: number) =>
   new Float32Array([1 / hw, 0, 0, 0, 0, 1 / hh, 0, 0, 0, 0, -2 / (f - n), 0, 0, 0, -(f + n) / (f - n), 1]);
 
-/** 2.5D の線を色つきの LINES で描く 3D */
+/* 2.5D の線を色つきの LINES で描く 3D */
 export class Jww25dGl extends Gl3d {
   progL: WebGLProgram | null = null;
   bufs: { vao: WebGLVertexArrayObject | null; vb: WebGLBuffer | null; cb: WebGLBuffer | null; n: number; name: string }[] = [];
@@ -72,9 +72,9 @@ export class Jww25dGl extends Gl3d {
     this.home();
   }
   override get ok() { return super.ok && !!this.progL; }   // 描く用意ができているか (線を描く部品も)
-  /** Jw_cad のアイソメ図と同じ向き (南西から、真上から 35.26°) */
+  /* Jw_cad のアイソメ図と同じ向き (南西から、真上から 35.26°) */
   iso() { this.yaw = -Math.PI / 4; this.pitch = Math.atan(1 / Math.SQRT2); this.schedule(); }
-  /** 全体が入る大きさで、南西の斜め上から */
+  /* 全体が入る大きさで、南西の斜め上から */
   home() { this.fit(); this.dist = this.radius * 1.9; this.iso(); }
   protected override bgColor() { return [1, 1, 1]; }   // Jw_cad と同じ白 (線の色は印刷向けの色で、黒が多い)
   override draw() {   // 2.5D の形を描く
@@ -108,12 +108,12 @@ export class Jww25dGl extends Gl3d {
   }
 }
 
-/** 数を「1,234」に */
+/* 数を「1,234」に */
 const n = (v: number) => v.toLocaleString('ja-JP');
 
 export const Jww25dView = {
   st: null as null | { d: Jww25d; open: boolean; gl: Jww25dGl | null; hidden: [HTMLElement, string][]; key: ((e: KeyboardEvent) => void) | null },
-  /** 図面を開いたとき (shell/preview-strategies)。2.5D の線があればボタンを出す */
+  /* 図面を開いたとき (shell/preview-strategies)。2.5D の線があればボタンを出す */
   offer(doc: CadDocument | null) {
     Jww25dView.dispose();
     const d = doc?._jww?.d25;
@@ -198,7 +198,7 @@ export const Jww25dView = {
     if (r && typeof r._queueDraw === 'function') { try { r.resize?.(); } catch { /* 大きさの合わせ直しは無くてもよい */ } r._queueDraw(); }
     Jww25dView.sync();
   },
-  /** 別のファイルを開くとき (shell/show-preview の先頭)。立体を閉じてボタンを隠す */
+  /* 別のファイルを開くとき (shell/show-preview の先頭)。立体を閉じてボタンを隠す */
   dispose() {
     const st = Jww25dView.st;
     if (st) {

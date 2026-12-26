@@ -24,7 +24,7 @@ export function safeCssColor(v: unknown, fallback: string) { return typeof v ===
 // =================================================================================================
 // 【追加 0.384】ページにある部品を id で引く。無いときは、どの部品が無いかを出す
 // (0.383 までは document.getElementById(…)! で「必ずある」として使い、無ければ分かりにくい例外になっていた)
-/**
+/*
  * 【追加 0.769】キーボードでフォーカスした (Tab で来た)、Space・Enter で押せる部品か。そうなら全体のキー操作 (Space の送りなど) に使わず、
  * 部品に任せる。マウスで押したボタンに残るフォーカスは :focus-visible にならないので、押した後の Space の送りは今までどおり
  */
@@ -59,7 +59,7 @@ export function coveredByOverlay(): boolean {
 }
 // =================================================================================================
 // 【追加 0.903】キーとフォーカスの共通の道具 (0.877 のレビューの K1〜K9)
-/**
+/*
  * 文字を打ち込む欄か (文字の入力欄・複数行の欄・選択欄・編集できる領域)。ここにフォーカスがあるあいだは、全体のキー操作 (← → の送りなど) を
  * 止める。チェックボックス・ラジオボタン・ボタン・つまみは打ち込む欄ではないので、含めない (0.902 までは INPUT を全部止め、
  * チェックボックスを押した後は ← → も H も効かなかった = K6)
@@ -71,10 +71,10 @@ export function isTypingTarget(t: EventTarget | null): boolean {
   if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return true;
   return el.tagName === 'INPUT' && !/^(checkbox|radio|range|button|submit|reset|image|file|color)$/i.test((el as HTMLInputElement).type || '');
 }
-/** 【追加 0.1153】日本語入力の変換中のキーか (確定の Enter・取り消しの Esc は変換に任せる。0.694 の data-show・0.786 のツリーの検索欄と同じ見分け)。
+/* 【追加 0.1153】日本語入力の変換中のキーか (確定の Enter・取り消しの Esc は変換に任せる。0.694 の data-show・0.786 のツリーの検索欄と同じ見分け)。
  *  0.1152 までは本文で探す・図面の文字を探す・IFC で探す・ページの番号の欄がこれを見ず、変換を確定する Enter で未確定の文字のまま探した (0.1153 のレビューの R2) */
 export function imeBusy(e: KeyboardEvent): boolean { return e.isComposing || e.keyCode === 229; }
-/** チェックボックス・ラジオボタン・つまみなどが自分で使うキーか (Space・Enter、ラジオとつまみの矢印など)。真なら全体のキー操作に使わない */
+/* チェックボックス・ラジオボタン・つまみなどが自分で使うキーか (Space・Enter、ラジオとつまみの矢印など)。真なら全体のキー操作に使わない */
 export function choiceOwnsKey(t: EventTarget | null, key: string): boolean {
   const el = t as HTMLInputElement | null;
   if (!el || el.tagName !== 'INPUT' || isTypingTarget(el)) return false;
@@ -84,19 +84,19 @@ export function choiceOwnsKey(t: EventTarget | null, key: string): boolean {
   if (type === 'range') return ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(key);
   return false;
 }
-/** ファイルの送り・上へ・ページ送りなど、全体のキー操作が使うキー (パネルを開いているあいだ、裏へ渡さないキー) */
+/* ファイルの送り・上へ・ページ送りなど、全体のキー操作が使うキー (パネルを開いているあいだ、裏へ渡さないキー) */
 export const NAV_KEYS = ['ArrowLeft', 'ArrowRight', ' ', 'Backspace', 'Home', 'End', 'PageUp', 'PageDown'];
-/** パネルの中で押した送りのキーを、全体のキー操作 (裏のビューワ) へ渡さない */
+/* パネルの中で押した送りのキーを、全体のキー操作 (裏のビューワ) へ渡さない */
 export function holdNavKeys(pop: HTMLElement) {
   pop.addEventListener('keydown', e => {
     if (!e.ctrlKey && !e.altKey && !e.metaKey && NAV_KEYS.includes(e.key)) e.stopPropagation();
   });
 }
-/** いま画面に出ているか (隠した部品・幅の無い部品・visibility: hidden の部品は偽) */
+/* いま画面に出ているか (隠した部品・幅の無い部品・visibility: hidden の部品は偽) */
 export function isShown(el: HTMLElement | null): el is HTMLElement {
   return !!el && !el.hidden && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
 }
-/** 並べた id のうち、最初に画面に出ている部品へフォーカスを移す (パネルを閉じたとき、開いたボタンへ戻すのに使う)。移せたら真 */
+/* 並べた id のうち、最初に画面に出ている部品へフォーカスを移す (パネルを閉じたとき、開いたボタンへ戻すのに使う)。移せたら真 */
 export function focusFirstShown(...ids: string[]): boolean {
   for (const id of ids) {
     const el = document.getElementById(id);
@@ -104,12 +104,12 @@ export function focusFirstShown(...ids: string[]): boolean {
   }
   return false;
 }
-/** フォーカスが box の中にあるか */
+/* フォーカスが box の中にあるか */
 export function focusInside(box: HTMLElement | null): boolean {
   const a = document.activeElement;
   return !!box && !!a && a !== document.body && box.contains(a);
 }
-/**
+/*
  * 全面の窓の中で Tab を回す (最後の部品の次は最初へ、最初で Shift+Tab は最後へ)。フォーカスが窓の外にあれば最初の部品へ入れる。
  * 0.902 まではヘルプ・読み取り結果の一覧の最後から Tab で裏の本体へ出て、フォーカスの印が幕に隠れた (K2・K3)
  */
@@ -179,7 +179,7 @@ export function initPop(pop: HTMLElement, btn: HTMLElement, onClosed: () => void
     if ((e as ToggleEvent).newState === 'closed' && !pop.hidden) onClosed();
   });
 }
-/** 欄を出す (hidden を外して最前面に)。出ているときは何もしない */
+/* 欄を出す (hidden を外して最前面に)。出ているときは何もしない */
 export function showPop(pop: HTMLElement, btn: HTMLElement | null) {
   pop.hidden = false;
   if (!pop.matches(':popover-open')) {
@@ -187,7 +187,7 @@ export function showPop(pop: HTMLElement, btn: HTMLElement | null) {
     catch (e) { ignored('文書から外れているときなど。hidden を外したので、最前面でないだけで出る', e); }
   }
 }
-/** 欄を閉じる。フォーカスが欄の中にあれば、ブラウザが開く前の所へ戻す (欄ごとの処理がその後で好きな所へ移してよい) */
+/* 欄を閉じる。フォーカスが欄の中にあれば、ブラウザが開く前の所へ戻す (欄ごとの処理がその後で好きな所へ移してよい) */
 export function hidePop(pop: HTMLElement) {
   pop.hidden = true;
   if (pop.matches(':popover-open')) pop.hidePopover();
@@ -212,19 +212,19 @@ export function modalHide(el: HTMLElement) {   // 窓を閉じる (閉じたと�
   el.close();
   if (before && el.contains(before) && document.activeElement !== before && document.activeElement instanceof HTMLElement) document.activeElement.blur();
 }
-/** isOpen: 窓の見た目が開いているか。close: 窓の閉じる処理 (見た目を閉じ、modalHide を呼ぶ) */
+/* isOpen: 窓の見た目が開いているか。close: 窓の閉じる処理 (見た目を閉じ、modalHide を呼ぶ) */
 export function initModal(el: HTMLElement, isOpen: () => boolean, close: () => void) {
   el.classList.add('qd-modal');
   el.addEventListener('cancel', e => e.preventDefault());
   el.addEventListener('close', () => { if (isOpen()) close(); });
 }
-/** 【追加 0.1261】一覧を開いている選択欄 (0.1251 の appearance: base-select) の中のキーか。一覧を開くとフォーカスは行 (option) に移る */
+/* 【追加 0.1261】一覧を開いている選択欄 (0.1251 の appearance: base-select) の中のキーか。一覧を開くとフォーカスは行 (option) に移る */
 function inOpenPicker(t: EventTarget | null): boolean {
   const sel = t instanceof Element ? t.closest('select') : null;
   if (!sel) return false;
   try { return sel.matches(':open'); } catch { return false; }   // :open を知らないブラウザは一覧をページの外に出すので、キーも来ない
 }
-/** 【追加 0.1261】開いている全面の窓 (<dialog> の showModal) のうち一番上のもの。フォーカスのある窓、無ければ後のもの */
+/* 【追加 0.1261】開いている全面の窓 (<dialog> の showModal) のうち一番上のもの。フォーカスのある窓、無ければ後のもの */
 function topModal(): HTMLDialogElement | null {
   const open = Array.from(document.querySelectorAll('dialog')).filter(d => d.matches(':modal'));
   return open.find(d => d.contains(document.activeElement)) ?? open[open.length - 1] ?? null;

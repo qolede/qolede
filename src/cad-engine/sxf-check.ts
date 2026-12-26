@@ -9,13 +9,13 @@ import { FlatBuf } from './cad-flat';
 import { type KernelsExports, f64Bytes, kernelsTextExact, takeI32, utf16Bytes, withKernels } from '../common/kernels';
 
 export interface SxfCheckNote { level: 'error' | 'warn' | 'info'; item: string; text: string }   // 表示確認の結果 1 件
-/** 読み取りのときに分かること (sxf-sfc.ts の sxfFeatDoc と sxf-p21.ts が集める) */
+/* 読み取りのときに分かること (sxf-sfc.ts の sxfFeatDoc と sxf-p21.ts が集める) */
 export interface SxfParseFacts {
   sheetSeen: boolean; sheetType: number; orient: number; sheetW: number; sheetH: number;
   layers: string[]; userColors: number; userFonts: string[]; userWidths: number[]; usedWidths: number[];
   vertHoriz: number; nonJis: number; version: string;
 }
-/** 【追加 0.7902】長さ寸法 1 つ: 測る 2 点の寸法線の向きの間隔 (部分図の中の座標) と、書かれた数字 */
+/* 【追加 0.7902】長さ寸法 1 つ: 測る 2 点の寸法線の向きの間隔 (部分図の中の座標) と、書かれた数字 */
 export interface SxfDimFact { len: number; text: string }
 
 const LEVELS = ['error', 'warn', 'info'] as const;
@@ -32,7 +32,7 @@ function notes(k: KernelsExports): SxfCheckNote[] {
 }
 
 export const SxfCheck = {
-  /**
+  /*
    * 【追加 0.7902】長さ寸法の数字と、図形の上で測った長さが合うか (document-svg の SXF_FIDELITY.md にある考え。図面確認の欄に「参考」で出す)。
    *   数字で読めない寸法 (「L」「2@1500=3000」など) は比べない。縮尺どおりに描いていない図 (ノンスケール) は合わないので、誤りとは限らない
    */
@@ -45,7 +45,7 @@ export const SxfCheck = {
       return notes(k)[0] ?? null;
     });
   },
-  /**
+  /*
    * 【追加 0.2544】属性付加機構の背景色 (作図グループの名前 $$ATRU$$番号$$背景色$$色$$R_G_B。作図した CAD の画面の地の色) を、図面確認の欄に知らせる。
    *   Qolédé は図面の背景を設定 (白・黒) で決め、色は背景に合わせて見やすくするので、描き方には使わない (bdf は暗い地のときの地の色に使う)。
    *   text はファイルの中身 (P21 の名前は \X2\…\X0\ のまま)。無ければ null
@@ -60,7 +60,7 @@ export const SxfCheck = {
     }
     return null;
   },
-  /** 読み取りで分かる確認 (表 2 の 1・5・6・9・11・12・14・15・16) */
+  /* 読み取りで分かる確認 (表 2 の 1・5・6・9・11・12・14・15・16) */
   atParse(f: SxfParseFacts): SxfCheckNote[] {
     const v = f.version || '';
     return withKernels((k, put) => {
@@ -71,7 +71,7 @@ export const SxfCheck = {
       return notes(k);
     });
   },
-  /**
+  /*
    * 用紙に並べた後で分かる確認 (表 2 の 2・3・4・7・8・13)。ents は用紙の座標 (mm) の図形
    *  用紙外図形: 用紙の外にはみ出す図形 / 重複図形: 同じ形・同じ属性の線・円・円弧 / ショートベクトル: 長さ 0.01 mm 未満の線分 / 文字の大きさ: 0.6〜20 mm / 輪郭線・余白
    */

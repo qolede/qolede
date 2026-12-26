@@ -9,10 +9,10 @@ import type { XlsxSheetText } from './office-diff';
 import { takeJson, utf16Bytes, withKernels } from './kernels';   // 【追加 0.11973】
 import { pptxSlideNames, pptxSlideText, xmlParagraphs } from './fulltext';
 
-/** 書庫の中の部品 (名前) の文字 (UTF-8)。無い・暗号化・展開後が max バイトを超えるときは null */
+/* 書庫の中の部品 (名前) の文字 (UTF-8)。無い・暗号化・展開後が max バイトを超えるときは null */
 export type OfficePartText = (name: string) => Promise<string | null>;
 
-/** 書庫の目録を読み、部品の文字を読む口を返す。names は書庫の中の名前 (先頭の / は除く) */
+/* 書庫の目録を読み、部品の文字を読む口を返す。names は書庫の中の名前 (先頭の / は除く) */
 export async function officeParts(blob: Blob, max: number): Promise<{ read: OfficePartText; names: string[] }> {
   const list = await ZipReader.listEntriesOfBlob(blob);
   const byName = new Map<string, (typeof list)[number]>();
@@ -27,10 +27,10 @@ export async function officeParts(blob: Blob, max: number): Promise<{ read: Offi
 
 // ---- 【追加 0.3481】部品のつながり (_rels) を読む。0.2480 までは word/document.xml・xl/sharedStrings.xml などの決まった名前だけを読み、
 //   別の名前で保存した文書 (決まりでは名前は自由。Open XML SDK・LibreOffice の一部) の文字を拾わなかった (OOXML を OSS と比べた結果_20261212) ----
-/** 部品 part の _rels の道筋 (word/document.xml → word/_rels/document.xml.rels) */
+/* 部品 part の _rels の道筋 (word/document.xml → word/_rels/document.xml.rels) */
 export const relsPathOf = (part: string) => { const k = part.lastIndexOf('/'); return part.slice(0, k + 1) + '_rels/' + part.slice(k + 1) + '.rels'; };
 export interface OfficePartRel { id: string; type: string; target: string; }   // Office の部品どうしの関係 1 つ
-/** 部品のつながり。type は種類の URI の最後の部分 (header・comments など)。外へのつながりは除く */
+/* 部品のつながり。type は種類の URI の最後の部分 (header・comments など)。外へのつながりは除く */
 export async function partRels(read: OfficePartText, part: string): Promise<OfficePartRel[]> {
   const xml = await read(part === '' ? '_rels/.rels' : relsPathOf(part));
   if (!xml) return [];
@@ -40,20 +40,20 @@ export async function partRels(read: OfficePartText, part: string): Promise<Offi
   for (let i = 0; i + 2 < v.length; i += 3) out.push({ id: v[i]!, type: v[i + 1]!, target: v[i + 2]! });
   return out;
 }
-/** 【追加 0.11973】要素に印の属性があるか。0 = ブックの日付が 1904 年から、1 = 非表示のスライド */
+/* 【追加 0.11973】要素に印の属性があるか。0 = ブックの日付が 1904 年から、1 = 非表示のスライド */
 const xmlFlag = (xml: string, kind: 0 | 1) => withKernels((k, put) => k.ooxml_flag(put(utf16Bytes(xml)).ptr, xml.length, kind) === 1);
-/** 書庫の本体の部品 (_rels/.rels の officeDocument)。無ければ fallback */
+/* 書庫の本体の部品 (_rels/.rels の officeDocument)。無ければ fallback */
 async function mainPart(read: OfficePartText, fallback: string): Promise<string> {
   const r = (await partRels(read, '')).find(x => x.type === 'officeDocument');
   return r ? r.target : fallback;
 }
 
-/** Word (docx) の段落。本文の部品が無ければ null。【変更 0.3481】本文の部品は _rels/.rels から探す */
+/* Word (docx) の段落。本文の部品が無ければ null。【変更 0.3481】本文の部品は _rels/.rels から探す */
 export async function docxText(read: OfficePartText): Promise<string[] | null> {
   const x = await read(await mainPart(read, 'word/document.xml'));
   return x === null ? null : docxParagraphs(x);
 }
-/** 【追加 0.3481】Word の本文の外の文字 (ヘッダー・フッター・脚注・文末脚注・コメント)。本文で探す・比べ合わせで拾う (I2)。
+/* 【追加 0.3481】Word の本文の外の文字 (ヘッダー・フッター・脚注・文末脚注・コメント)。本文で探す・比べ合わせで拾う (I2)。
  *  0.2480 までは本文だけで、ヘッダーの工事名・脚注の出典などは見つからなかった */
 export async function docxExtras(read: OfficePartText): Promise<{ label: string; paras: string[] }[]> {
   const rels = await partRels(read, await mainPart(read, 'word/document.xml'));
@@ -73,9 +73,9 @@ export async function docxExtras(read: OfficePartText): Promise<{ label: string;
   return out;
 }
 
-/** 【追加 0.3481】数値を表示形式 (番号 numFmtId・自前の表示形式 custom) どおりの文字にする口。表示形式の処理は office-core/numfmt なので、呼ぶ側 (app) が渡す (I3) */
+/* 【追加 0.3481】数値を表示形式 (番号 numFmtId・自前の表示形式 custom) どおりの文字にする口。表示形式の処理は office-core/numfmt なので、呼ぶ側 (app) が渡す (I3) */
 export type XlsxNumberText = (v: number, numFmtId: number, custom: Map<number, string>, date1904: boolean) => string | null;
-/** Excel (xlsx) のシートごとのセルの値。ブックの部品が無ければ null。
+/* Excel (xlsx) のシートごとのセルの値。ブックの部品が無ければ null。
  *  【変更 0.3481】部品は _rels から探す。fmt があれば数値を表示形式どおりの文字に (日付・桁区切り・%)。
  *  extra にシートの図形 (文字の箱) とコメントの文字 (I2) */
 export async function xlsxBook(read: OfficePartText, fmt?: XlsxNumberText | null): Promise<XlsxSheetText[] | null> {
@@ -105,7 +105,7 @@ export async function xlsxBook(read: OfficePartText, fmt?: XlsxNumberText | null
   return out;
 }
 
-/** PowerPoint (pptx) のスライドごとの文字。
+/* PowerPoint (pptx) のスライドごとの文字。
  *  【変更 0.3481】スライドの順は presentation.xml の並び (p:sldIdLst) にし、非表示のスライド (show="0") に印を付ける。
  *  0.2480 までは部品の名前の番号の順で、並べ替えたスライドの番号が表示と違った (E1)。並びが読めないときは名前の番号の順 */
 export async function pptxSlides(read: OfficePartText, names: string[]): Promise<{ text: string; hidden: boolean }[]> {
@@ -125,7 +125,7 @@ export async function pptxSlides(read: OfficePartText, names: string[]): Promise
   }
   return out;
 }
-/** PowerPoint (pptx) のスライドごとの文字 (スライドの並びの順) */
+/* PowerPoint (pptx) のスライドごとの文字 (スライドの並びの順) */
 export async function pptxText(read: OfficePartText, names: string[]): Promise<string[]> {
   return (await pptxSlides(read, names)).map(s => s.text);
 }

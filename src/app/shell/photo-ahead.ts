@@ -14,24 +14,24 @@ import { PHOTO_AHEAD_BYTES, PHOTO_AHEAD_WAIT_MS } from '../../common/limits';
 import { AppState } from '../base/app-state';
 import type { FileRec } from '../base/file-rec';
 
-/** ブラウザーがそのまま出せる写真の拡張子 (自前の道・SVG・TIFF は先に展開しない) */
+/* ブラウザーがそのまま出せる写真の拡張子 (自前の道・SVG・TIFF は先に展開しない) */
 const AHEAD_EXT = /\.(jpe?g|jpe|jfif|png|gif|webp|bmp)$/i;
 
 interface Ahead { fd: FileRec; file: File; url: string; img: HTMLImageElement }   // 先に読んだ写真 1 枚
 
 export const PhotoAhead = {
-  /** 最後に送った向き (navigation の navStep が入れる。1: 次・-1: 前) */
+  /* 最後に送った向き (navigation の navStep が入れる。1: 次・-1: 前) */
   dir: 1,
-  /** 隣の添字を、送りの範囲どおりに (何も動かさずに) 求める。navigation が入れる。無ければ -1 */
+  /* 隣の添字を、送りの範囲どおりに (何も動かさずに) 求める。navigation が入れる。無ければ -1 */
   neighbor: ((_dir: number) => -1) as (dir: number) => number,
   entry: null as Ahead | null,
-  /** 受け取った (今出している) 写真の Image。展開した絵を出し終えるまで手放さない */
+  /* 受け取った (今出している) 写真の Image。展開した絵を出し終えるまで手放さない */
   held: null as HTMLImageElement | null,
   timer: 0 as ReturnType<typeof setTimeout> | 0,
   eligible(fd: FileRec | undefined): fd is FileRec & { file: File } {   // 先読みしてよい写真か
     return !!fd && fd.type === 'image' && !!fd.file && AHEAD_EXT.test(fd.name || '') && fd.file.size > 0 && fd.file.size <= PHOTO_AHEAD_BYTES;
   },
-  /** 写真を出し終えたときに呼ぶ (token はその表示の世代番号)。少し待ってまだその写真なら、隣を先に展開する */
+  /* 写真を出し終えたときに呼ぶ (token はその表示の世代番号)。少し待ってまだその写真なら、隣を先に展開する */
   schedule(token: number) {
     clearTimeout(PhotoAhead.timer);
     PhotoAhead.timer = setTimeout(() => {
@@ -51,7 +51,7 @@ export const PhotoAhead = {
       img.decode().catch(() => { /* 描けない写真は、開いたときに今までどおり理由を出す */ });
     }, PHOTO_AHEAD_WAIT_MS);
   },
-  /** fd を出すときに呼ぶ。先に展開してあればその URL を渡し (以後は AppState.activeUrls で解放する)、無ければ null */
+  /* fd を出すときに呼ぶ。先に展開してあればその URL を渡し (以後は AppState.activeUrls で解放する)、無ければ null */
   take(fd: FileRec): string | null {
     clearTimeout(PhotoAhead.timer);
     PhotoAhead.timer = 0;
@@ -62,7 +62,7 @@ export const PhotoAhead = {
     PhotoAhead.held = e.img;
     return e.url;
   },
-  /** 先に展開したものを手放す (成果品の読み直し・写真でないものを出したとき) */
+  /* 先に展開したものを手放す (成果品の読み直し・写真でないものを出したとき) */
   drop() {
     clearTimeout(PhotoAhead.timer);
     PhotoAhead.timer = 0;
@@ -70,6 +70,6 @@ export const PhotoAhead = {
     PhotoAhead.entry = null;
     if (e) { e.img.src = ''; URL.revokeObjectURL(e.url); }
   },
-  /** 受け取った Image を手放す (次の表示に移ったとき) */
+  /* 受け取った Image を手放す (次の表示に移ったとき) */
   release() { PhotoAhead.held = null; }
 };

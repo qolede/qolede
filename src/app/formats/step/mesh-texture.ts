@@ -3,8 +3,8 @@
 //   ・中身はファイルの中 (GLB の bufferView・data: の URI) か、同じフォルダの画像 (OBJ の map_Kd・glTF の外の uri)。
 //     同じフォルダの画像は名前で探す (formats/step/mesh-side の meshTextureFile。インターネットや PC の別の場所からは読まない)。
 //   ・画像の復号はブラウザ (createImageBitmap) に任せる。PNG・JPEG・WebP・GIF・BMP・AVIF。DDS・KTX2 (Basis) は読めない。
-//     【追加 0.2063】ブラウザが読めない TGA (3ds Max などの 3DS・FBX・OBJ がよく使う) は自前で読む (decodeTga。three.js の TGALoader (MIT) の
-//     読み方を Truevision の TGA 2.0 の決まりと照らして書いたもの)。
+/*! 【追加 0.2063】ブラウザが読めない TGA (3ds Max などの 3DS・FBX・OBJ がよく使う) は自前で読む (decodeTga。three.js の TGALoader (MIT) の
+ *  読み方を Truevision の TGA 2.0 の決まりと照らして書いたもの)。 */
 //     画像の向き (EXIF の回転) は使わない (three.js の読み取りも同じ。テクスチャーの座標は画素の並びのままで決まっているため)。
 //   ・大きさ: 1 つのファイルは MESH_TEXTURE_BYTES まで、数は MESH_TEXTURES まで。一辺は MESH_TEXTURE_SIDE と GPU の上限の小さい方まで縮め、
 //     画素の合計が MESH_TEXTURE_PIXELS を超えるときはさらに縮める (写真測量の OBJ は 8192 画素の画像を何枚も持つことがある)。
@@ -13,11 +13,11 @@ import type { MeshTexture } from '../../../mesh/types';
 import { MESH_TEXTURE_BYTES, MESH_TEXTURE_PIXELS, MESH_TEXTURE_SIDE, MESH_TEXTURES } from '../../../common/limits';
 import { takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.10982】
 
-/** 【追加 0.2281】TGA の見出しの幅 × 高さ (画素数)。見出しが短ければ 0 */
+/* 【追加 0.2281】TGA の見出しの幅 × 高さ (画素数)。見出しが短ければ 0 */
 export function tgaPixels(b: Uint8Array): number {
   return withKernels((k, put) => { const d = put(b.subarray(0, 18)); return k.tga_pixels(d.ptr, d.len); });
 }
-/**
+/*
  * 【追加 0.2063】TGA (Truevision TGA) を RGBA の画素にする。型 1・2・3 (色の表・フルカラー・白黒) と RLE の 9・10・11、
  * 画素の深さ 8・15・16・24・32、原点 (左下が既定。記述子の bit 4 が右から、bit 5 が上から)。読めなければ null
  * 【変更 0.10982】読みは計算の部品 (rust/kernels の mesh_tex.rs の tga_pixels・tga_decode) に移した。0.10981 までの TypeScript は tests/unit/ref/mesh-10982/tga.ts
@@ -33,13 +33,13 @@ export function decodeTga(b: Uint8Array): { width: number; height: number; data:
 }
 const isTga = (t: MeshTexture) => /\.(tga|tpic|icb|vda|vst)$/i.test(t.name || '') || /x-tga|x-targa/i.test(t.mime || '');   // TGA の画像か
 
-/** 貼る画像を受け取る側 (IfcGl の setTexture・maxTextureSize) */
+/* 貼る画像を受け取る側 (IfcGl の setTexture・maxTextureSize) */
 export interface TextureSink { setTexture(i: number, src: TexImageSource, wrap: [number, number], cut: boolean): void; readonly maxTextureSize: number }
 export interface TextureReport { shown: number; missing: string[]; unreadable: string[]; tooMany: number; tooBig: string[]; shrunk: number }   // 貼る画像の数え (貼れた・無い・読めない・多すぎた・大きすぎた)
 
 const label = (t: MeshTexture, i: number) => t.name || (t.mime ? '埋め込みの画像 ' + (i + 1) + ' (' + t.mime + ')' : '埋め込みの画像 ' + (i + 1));   // 画像の呼び名
 
-/** 縮める倍率 (1 以下): 一辺の上限と、残りの画素の枠に収める */
+/* 縮める倍率 (1 以下): 一辺の上限と、残りの画素の枠に収める */
 export function textureScale(w: number, h: number, side: number, budget: number): number {
   if (!(w > 0 && h > 0)) return 0;
   let k = Math.min(1, side / Math.max(w, h));
@@ -47,7 +47,7 @@ export function textureScale(w: number, h: number, side: number, budget: number)
   return k;
 }
 
-/** 画像を読んで渡す。ok が偽になったら途中でやめる。返すのは知らせの材料 */
+/* 画像を読んで渡す。ok が偽になったら途中でやめる。返すのは知らせの材料 */
 export async function loadMeshTextures(list: MeshTexture[], sink: TextureSink, find: ((name: string) => Blob | null) | null, ok: () => boolean): Promise<TextureReport> {
   const rep: TextureReport = { shown: 0, missing: [], unreadable: [], tooMany: Math.max(0, list.length - MESH_TEXTURES), tooBig: [], shrunk: 0 };
   const side = Math.min(MESH_TEXTURE_SIDE, sink.maxTextureSize || MESH_TEXTURE_SIDE);
@@ -96,7 +96,7 @@ export async function loadMeshTextures(list: MeshTexture[], sink: TextureSink, f
   return rep;
 }
 
-/** 知らせの文 (帯に出す) */
+/* 知らせの文 (帯に出す) */
 export function textureNotes(r: TextureReport): string[] {
   const out: string[] = [];
   const names = (a: string[]) => a.slice(0, 3).join('、') + (a.length > 3 ? ' ほか ' + (a.length - 3).toLocaleString('ja-JP') + ' 枚' : '');   // 画像の名前を 3 つまで並べ、残りは枚数にする

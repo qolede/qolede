@@ -1,7 +1,7 @@
 // 【追加 0.854】OpenDocument の XML の小道具 (局所名で見る・長さ)。0.614〜0.824 は 20-ods.ts にあり、ods・odt・odp・グラフで分け合う。
 // グラフ (odf-chart) が ods を読むと ods → odf-chart → ods の回り込みになるので、ほかの分野を読まないここに移した (ods が同じ名前で出し直す)。
 // ---- XML の小道具 (局所名で見る) -----------------------------------------------------------------
-/** 属性の値 (局所名で引く。接頭辞の付いた localName を返す DOM にも合わせる) */
+/* 属性の値 (局所名で引く。接頭辞の付いた localName を返す DOM にも合わせる) */
 export function odfAttr(el: Element | null | undefined, name: string): string | null {
   if (!el || !el.attributes) return null;
   const a = el.attributes;
@@ -34,7 +34,7 @@ export function odfPath(el: Element | Document | null | undefined, ...names: str
   for (const n of names) { e = odfChild(e, n); if (!e) return null; }
   return (e as Element) || null;
 }
-/** 子孫を深さ優先でたどって、名前の合うものを集める (getElementsByTagNameNS を使わない) */
+/* 子孫を深さ優先でたどって、名前の合うものを集める (getElementsByTagNameNS を使わない) */
 export function odfDescendants(el: Element | null | undefined, name: string, out: Element[] = []): Element[] {
   if (!el) return out;
   for (let c = el.firstElementChild; c; c = c.nextElementSibling) {
@@ -45,7 +45,7 @@ export function odfDescendants(el: Element | null | undefined, name: string, out
 }
 
 // ---- 長さ ----------------------------------------------------------------------------------------
-/** ODF の長さ (in・cm・mm・pt・pc・px) → px (96 dpi)。読めなければ null */
+/* ODF の長さ (in・cm・mm・pt・pc・px) → px (96 dpi)。読めなければ null */
 export function odfLenPx(s: string | null | undefined): number | null {
   if (!s) return null;
   const m = /^\s*(-?[\d.]+(?:[eE][-+]?\d+)?)\s*(in|cm|mm|pt|pc|px)?\s*$/.exec(s);

@@ -1,6 +1,6 @@
 // 【追加 0.585】MicroStation の DGN V7 (ISFF) を読み、図形のモデル (model) に直す。
-// 形式の決まりは ezdgn (https://github.com/monozukuri-ai/ezdgn、MIT、(c) 2026 neka-nat) の Rust のソースと文書で確かめた。
-// コードは写さず、ここで書き直した。3D はすべて XY へ投影して読む。
+/*! DGN V7 の形式の決まりは ezdgn (https://github.com/monozukuri-ai/ezdgn、MIT、(c) 2026 neka-nat) の Rust のソースと文書で確かめた。
+ *  コードは写さず、ここで書き直した。3D はすべて XY へ投影して読む。 */
 //   ・座標は 32 ビットの中端 (16 ビットの語を入れ替えた並び)、実数は VAX の D 浮動小数。
 //   ・セルの部品・複合の部品は、見出しの後ろに設計座標 (展開済み) で並ぶ。だから見出しは読み飛ばし、部品を普通の図形として描く。
 //   ・共有セル (型 34 の定義・型 35 の配置) だけは部品が原点からの相対なので、配置ごとに変換して描く。
@@ -36,7 +36,7 @@ const LINE_TYPES: Record<string, number[]> = {
 };
 
 export function dgnReadI32(b: Uint8Array, o: number) { return (b[o + 2] | (b[o + 3] << 8) | (b[o] << 16) | (b[o + 1] << 24)) | 0; }   // 位置 o の 32 ビット整数 (DGN V7 の並び: 上の 16 ビットが先、それぞれの中は下のバイトが先)
-/** VAX D 浮動小数を IEEE に直す */
+/* VAX D 浮動小数を IEEE に直す */
 export function dgnReadVax(b: Uint8Array, o: number) {
   const hi0 = (b[o + 2] | (b[o + 3] << 8) | (b[o] << 16) | (b[o + 1] << 24)) >>> 0;
   const lo0 = (b[o + 6] | (b[o + 7] << 8) | (b[o + 4] << 16) | (b[o + 5] << 24)) >>> 0;
@@ -48,7 +48,7 @@ export function dgnReadVax(b: Uint8Array, o: number) {
   return sign * (1 + frac / 36028797018963968) * 2 ** (exp - 129);
 }
 
-/**
+/*
  * 【追加 0.596、変更 0.599】太さの段階 0〜31 を mm にする (印刷はこの mm)。段階の幅はファイルに無く MicroStation 側の設定なので、一定の割合で増やす。
  * 画面は段階 0 が 1 画素、1 段で 0.25 画素ずつ太くする (拡大しても変わらない)。mm の 1 段 0.09 が画面の 0.25 画素に当たる。
  */
@@ -63,7 +63,7 @@ export const dgnDefaultColors = () => DEFAULT_COLORS;
 
 // 楕円・円弧の図形 (CadEllipseGeom・cadEllipsePoints・cadEllipseEntity) は 0.1010 で cad-engine/cad-curves.ts へ移した
 
-/**
+/*
  * 【追加 0.593】CadArc の範囲は円全体で数える。半径の大きな短い円弧があると、全体を出したときに図面が小さくなる (実物 06944)。
  * 円弧の本当の広がりで図面の範囲を求め、そこからはみ出す円弧だけ折線に直す。
  * 【注 0.1362】CadArc.bounds が円弧の通る範囲だけになったので、今はほとんど折線にならない (残しておく)。
@@ -96,7 +96,7 @@ export function tightenDgnArcs(ents: CadEntity[], bb: Float64Array = dgnBoxes(en
   });
 }
 
-/** 【追加 0.9531】図形ごとの範囲 [minX, minY, maxX, maxY] を並べたもの (図形の順) */
+/* 【追加 0.9531】図形ごとの範囲 [minX, minY, maxX, maxY] を並べたもの (図形の順) */
 export function dgnBoxes(ents: CadEntity[]) {
   const bb = new Float64Array(ents.length * 4);
   for (let i = 0; i < ents.length; i++) {
@@ -106,7 +106,7 @@ export function dgnBoxes(ents: CadEntity[]) {
   return bb;
 }
 
-/** 【追加 0.9531】dgnBoxes の範囲を合わせたもの。CadDocument.bounds と同じ決まり (数でない範囲は除き、何も無ければ 0,0 の点)。keep で図形を選ぶ */
+/* 【追加 0.9531】dgnBoxes の範囲を合わせたもの。CadDocument.bounds と同じ決まり (数でない範囲は除き、何も無ければ 0,0 の点)。keep で図形を選ぶ */
 export function dgnBoxesUnion(bb: Float64Array, keep: (i: number) => boolean = () => true) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, any = false;
   for (let i = 0; i * 4 < bb.length; i++) {
@@ -119,7 +119,7 @@ export function dgnBoxesUnion(bb: Float64Array, keep: (i: number) => boolean = (
 }
 
 // ---- 【追加 0.9421】部品 (rust/kernels の dgn.rs) が返す手順を図形にする所 (V7・V8 で共用) -------------------------------
-/** 手順の番号 (dgn.rs の BEGIN など)。引数の並びは dgn.rs の定義の注釈のとおり。P4 は属性の 4 つの数 (V7: 段・色・線種・太さ、V8: レベルの番号・色・線種・太さ) */
+/* 手順の番号 (dgn.rs の BEGIN など)。引数の並びは dgn.rs の定義の注釈のとおり。P4 は属性の 4 つの数 (V7: 段・色・線種・太さ、V8: レベルの番号・色・線種・太さ) */
 export const DGN_OP = {
   BEGIN: 1, END: 2, FAIL: 3, NOTE: 4, PROPS: 10, LINE: 11, POINT: 12, POLY: 13, CURVE: 14, ELLIPSE: 15, HATCH: 16, FILL: 17, HOLE: 18,
   H7B: 19, H7P: 20, H7E: 21, H7END: 22, TEXT: 23, TAG: 24, DIMTEXT: 25, COLORS: 26, LEVEL: 27, MODEL_OK: 28, INFO7: 29, INFO8: 30, MODEL: 31
@@ -127,7 +127,7 @@ export const DGN_OP = {
 // 知らせ・例外の文 (0.9420 までの TypeScript の文のまま)
 const CFB_MSG = ['短すぎる', 'セクタの大きさ', 'DIFAT が輪になっている', 'DIFAT', '鎖が壊れている', '流れの大きさがファイルより大きい', '流れが途中で切れている',
   '流れが足りない', '小さな流れの大きさがルートの流れより大きい', '小さな流れが切れている'];
-/** 番号から文と例外の種類を返す。data は名前などのバイト列、num は位置などの数 */
+/* 番号から文と例外の種類を返す。data は名前などのバイト列、num は位置などの数 */
 export function dgnMessage(code: number, data: Uint8Array, num: number): { msg: string; cls: 'format' | 'user' | 'range' } {
   if (code >= 20 && code < 30) return { msg: 'DGN V8 の複合文書が読めません: ' + CFB_MSG[code - 20], cls: 'format' };
   switch (code) {
@@ -155,12 +155,12 @@ export function dgnMessage(code: number, data: Uint8Array, num: number): { msg: 
     default: return { msg: 'DGN の読み取りの部品の不明な知らせ ' + code, cls: 'format' };
   }
 }
-/** 全体が読めないときの例外 (0.9420 までと同じ種類) */
+/* 全体が読めないときの例外 (0.9420 までと同じ種類) */
 export function dgnError(code: number): Error {
   const m = dgnMessage(code, new Uint8Array(0), 0);
   return m.cls === 'user' ? new UserError(m.msg) : m.cls === 'range' ? new RangeError(m.msg) : new FormatError(m.msg);
 }
-/** UTF-16LE のバイト列 (部品が TextDecoder と同じに直したもの) を文字にする。BOM は外さない */
+/* UTF-16LE のバイト列 (部品が TextDecoder と同じに直したもの) を文字にする。BOM は外さない */
 export function dgnUnits(b: Uint8Array): string {
   let s = '';
   for (let i = 0; i + 1 < b.length; i += 2048) s += String.fromCharCode(...new Uint16Array(b.slice(i, Math.min(b.length, i + 2048)).buffer));
@@ -168,7 +168,7 @@ export function dgnUnits(b: Uint8Array): string {
 }
 
 interface DgnFrame { kind: number; label: string; dead: boolean; }   // 手順の区切り (BEGIN〜END) 1 つ (dead は途中で止まった印)
-/**
+/*
  * 手順の並びを頭から行う。区切り (BEGIN〜END) は 0.9420 までの try〜catch に当たり、部品の中で止まった (FAIL) か、ここで例外が出たら、
  * 区切りの名前で知らせて、その区切りの残りを飛ばす。V7・V8 の違い (属性・文字・モデル) は継いだ側が持つ
  */
@@ -181,13 +181,13 @@ export abstract class DgnReplay {
   fillTarget: CadHatch | null = null;
   abstract props(a: number, b: number, c: number, d: number): EntityProperties;
   abstract decode(raw: Uint8Array): string;
-  /** 文字の角度 (部品の数) を度に */
+  /* 文字の角度 (部品の数) を度に */
   abstract textDeg(rot: number): number;
-  /** 区切りの名前。kind 5・6 は名前のバイト列 (UTF-16) を持つ */
+  /* 区切りの名前。kind 5・6 は名前のバイト列 (UTF-16) を持つ */
   abstract frameLabel(kind: number, a: number, b: number, name: Uint8Array | null): string;
-  /** V8 だけの手順 (TAG・DIMTEXT・LEVEL・MODEL・MODEL_OK・INFO8) と V7 の COLORS・INFO7。引数を読んで行う (dead なら読むだけ) */
+  /* V8 だけの手順 (TAG・DIMTEXT・LEVEL・MODEL・MODEL_OK・INFO8) と V7 の COLORS・INFO7。引数を読んで行う (dead なら読むだけ) */
   abstract extra(op: number, dead: boolean): void;
-  /** 区切りの始まりと終わり (V7 の共有セルの上限・V8 のモデル) */
+  /* 区切りの始まりと終わり (V7 の共有セルの上限・V8 のモデル) */
   onBegin(_f: DgnFrame): void { /* 継いだ側 */ }
   onEnd(_f: DgnFrame): void { /* 継いだ側 */ }   // 組の終わりに呼ぶ
   onFail(_f: DgnFrame): void { /* 継いだ側 */ }   // 組を読めなかったときに呼ぶ
@@ -197,7 +197,7 @@ export abstract class DgnReplay {
   pts(): Xy[] { const n = this.n(), out: Xy[] = new Array(n); for (let k = 0; k < n; k++) out[k] = [this.t[this.i + 2 * k], this.t[this.i + 2 * k + 1]]; this.i += 2 * n; return out; }   // 次の点の並びを取り出す
   skipPts() { const n = this.n(); this.i += 2 * n; }   // 点の並びを読み飛ばす
   p4(): EntityProperties | null { const a = this.n(), b = this.n(), c = this.n(), d = this.n(); return this.dead() ? null : this.props(a, b, c, d); }   // 次の 4 つの数から属性を作る (捨てる組の中なら null)
-  /** 4 つの数を読むだけ (属性は後で求める) */
+  /* 4 つの数を読むだけ (属性は後で求める) */
   raw4(): [number, number, number, number] { return [this.n(), this.n(), this.n(), this.n()]; }
   geom(): CadEllipseGeom { const c: Xy = [this.n(), this.n()]; return { c, ux: this.n(), uy: this.n(), vx: this.n(), vy: this.n(), start: this.n(), sweep: this.n() }; }   // 次の数からだ円の形を取り出す
   dead() { const f = this.frames[this.frames.length - 1]; return !!f && f.dead; }   // 今の組を捨てているか
@@ -281,7 +281,7 @@ export abstract class DgnReplay {
       }
     }
   }
-  /** 例外の後、その手順の引数を読み飛ばす (どこまで読んだか分からないので、頭から数え直す) */
+  /* 例外の後、その手順の引数を読み飛ばす (どこまで読んだか分からないので、頭から数え直す) */
   skipOp(op: number, at: number) {
     this.i = at;
     const t = this.t;
@@ -374,7 +374,7 @@ export class DgnV7Reader extends DgnReplay {
   }
   extraSkip(op: number) { this.i += op === DGN_OP.COLORS ? 768 : op === DGN_OP.INFO7 ? 5 : 0; }   // V7 だけの記録を読み飛ばす
 
-  /** 文字。ff fd で始まれば 16 ビット (UTF-16LE)、ほかは日本語の DGN の習慣で cp932 */
+  /* 文字。ff fd で始まれば 16 ビット (UTF-16LE)、ほかは日本語の DGN の習慣で cp932 */
   static decodeText(raw: Uint8Array) {
     if (raw.length >= 2 && raw[0] === 0xff && raw[1] === 0xfd) return new TextDecoder('utf-16le').decode(raw.subarray(2)).replace(/\0+$/, '');
     return new TextDecoder('shift_jis').decode(raw).replace(/\0+$/, '');

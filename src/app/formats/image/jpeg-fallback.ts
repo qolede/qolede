@@ -17,10 +17,10 @@ import { ignored } from '../../../common/ignore';
 import { JPEG_FALLBACK_PIXELS, JPEG_SNIFF_BYTES } from '../../../common/limits';
 import { exifOrientOf } from '../../../common/exif-kernels';   // 【追加 0.9471】
 
-/** 先頭の印から分かる JPEG の作り */
+/* 先頭の印から分かる JPEG の作り */
 export interface JpegKind { sof: number; precision: number; components: number; width: number; height: number; arithmetic: boolean; lossless: boolean; orientation: number }
 
-/** JPEG の先頭を SOF までたどる。JPEG でなければ null */
+/* JPEG の先頭を SOF までたどる。JPEG でなければ null */
 export function jpegKindOf(b: Uint8Array): JpegKind | null {
   if (b.length < 4 || b[0] !== 0xFF || b[1] !== 0xD8) return null;
   let p = 2, orientation = 1;
@@ -47,17 +47,17 @@ export function jpegKindOf(b: Uint8Array): JpegKind | null {
 // 【変更 0.9471】Exif の向きは計算の芯 (rust/kernels の exif.rs の exif_orient、common/exif-kernels)。0.9350 までは TypeScript
 // (控えは tests/unit/ref/exif-ts.ts の exifOrientTs)
 const exifOrientation = exifOrientOf;
-/** 読み取り結果に残す作りの名前 */
+/* 読み取り結果に残す作りの名前 */
 export const jpegKindLabel = (k: JpegKind) => [k.arithmetic ? '算術符号' : '', k.lossless ? '可逆' : '', k.precision !== 8 ? k.precision + ' ビット' : ''].filter(Boolean).join('・') || 'SOF' + k.sof;
-/** ブラウザが描けないかもしれない JPEG (算術符号・可逆・8 ビットでない) */
+/* ブラウザが描けないかもしれない JPEG (算術符号・可逆・8 ビットでない) */
 export const needsCheck = (k: JpegKind | null) => !!k && (k.arithmetic || k.lossless || k.precision !== 8);
 
 export const JpegFallback = {
-  /** 先頭を読んで作りを見る */
+  /* 先頭を読んで作りを見る */
   async kindOf(file: Blob): Promise<JpegKind | null> {
     return jpegKindOf(new Uint8Array(await file.slice(0, JPEG_SNIFF_BYTES).arrayBuffer()));
   },
-  /**
+  /*
    * ブラウザが描けるか (候補だけ試す)。
    * 【変更 0.3941】8 ビットでない JPEG は試さずに予備で描く。Chrome 158 は 2〜7 ビットの可逆 JPEG (3 成分) を「読めた」と返すが、
    * 値を 255 に広げずに 0〜3 などのまま描くので、ほとんど黒い絵になっていた (12・16 ビットは断るので、どのみち予備で描いていた)
@@ -66,7 +66,7 @@ export const JpegFallback = {
     if (k && k.precision !== 8) return false;
     try { const bm = await createImageBitmap(file); const ok = bm.width > 0; bm.close(); return ok; } catch (e) { ignored('ブラウザが描けない JPEG', e); return false; }
   },
-  /** 予備の復号で描いて PNG にする */
+  /* 予備の復号で描いて PNG にする */
   async toPng(file: Blob, k: JpegKind, opts: { stale?: () => boolean } = {}): Promise<Blob> {
     if (k.width * k.height > JPEG_FALLBACK_PIXELS) throw new FormatError('画像が大きすぎます (' + k.width + '×' + k.height + ')。');
     const data = new Uint8Array(await file.arrayBuffer());

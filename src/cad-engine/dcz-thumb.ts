@@ -3,7 +3,7 @@
 //   手元の見本 189 個すべてで見つかった (幅 192 画素ほど)。DczReader を読まずに使えるよう、ほかに何も読まない小さなファイルにした
 //   (【変更 0.6941】探す所と RGBA にする所は rust/kernels。common/kernels だけを読む)
 import { takeResult, withKernels } from '../common/kernels';
-/** 【追加 0.1781】先頭近くの縮小画像 (8 ビットの DIB) の位置。BITMAPINFOHEADER 40 バイト・色の表 nCol 色・画素 (行は 4 バイトに揃える) の並び。
+/* 【追加 0.1781】先頭近くの縮小画像 (8 ビットの DIB) の位置。BITMAPINFOHEADER 40 バイト・色の表 nCol 色・画素 (行は 4 バイトに揃える) の並び。
  *  end は DIB の直後 (用紙の大きさの記録が続く)。見つからなければ null */
 // 【変更 0.6941】探すのは rust/kernels (dcz_doc.rs の dcz_dib。0.6940 までの TypeScript をそのまま写した)
 function findDib(u8: Uint8Array): { at: number; w: number; h0: number; nCol: number; pix: number; stride: number; end: number } | null {
@@ -18,7 +18,7 @@ function findDib(u8: Uint8Array): { at: number; w: number; h0: number; nCol: num
   return r ? { at: r[0], w: r[1], h0: r[2] | 0, nCol: r[3], pix: r[4], stride: r[5], end: r[6] } : null;
 }
 
-/** 先頭近くの縮小画像 (8 ビットの DIB。BITMAPINFOHEADER 40 バイト・色の表・下から上の行) を RGBA にする。
+/* 先頭近くの縮小画像 (8 ビットの DIB。BITMAPINFOHEADER 40 バイト・色の表・下から上の行) を RGBA にする。
  *  大きな図面 (50 MB 超) の一覧の縮小画像に使う (本体を読まずに済む)。見つからなければ null */
 export function dczThumbnail(u8: Uint8Array): { width: number; height: number; rgba: Uint8ClampedArray<ArrayBuffer> } | null {
   // 【変更 0.1781】DIB を探す所を findDib に分けた (用紙の大きさの記録が DIB の直後にあるので dczPaper も使う)
@@ -35,7 +35,7 @@ export function dczThumbnail(u8: Uint8Array): { width: number; height: number; r
   return { width: w, height: h, rgba };
 }
 
-/** 【追加 0.1781】用紙の大きさ (mm)。縮小画像の DIB の直後の u32 の下位 16 ビットが用紙 (0〜4 = A0〜A4、5 = A5、14 = 自由で
+/* 【追加 0.1781】用紙の大きさ (mm)。縮小画像の DIB の直後の u32 の下位 16 ビットが用紙 (0〜4 = A0〜A4、5 = A5、14 = 自由で
  *  幅・高さの double 2 つが続く)、上位 16 ビットが 1 なら縦置き。DynaCAD の縮小画像はこの用紙の範囲を描いたもの。
  *  クラウドの見本 72 個では 0〜4・14 だけが出た (縦置きは 2 個)。分からなければ null */
 const PAPER_MM: [number, number][] = [[1189, 841], [841, 594], [594, 420], [420, 297], [297, 210], [210, 148]];

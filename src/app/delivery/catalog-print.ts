@@ -16,7 +16,7 @@ import { htmlEl } from '../../common/html';   // 【変更 0.1674】要素を作
 import { localStamp } from '../../common/date-text';   // 【追加 0.1951】日時の文字 (37 回目のレビュー RF1)
 
 const CatalogPrint = {
-  /** 目録に載せるファイル。管理ファイルはツリー (AppState.files) に出ないことがあるので、読み込みで集めた全ファイル (SpecCheck.scanned) を数える。
+  /* 目録に載せるファイル。管理ファイルはツリー (AppState.files) に出ないことがあるので、読み込みで集めた全ファイル (SpecCheck.scanned) を数える。
    *  管理ファイルにあって成果品に無いファイル (ツリーだけにある印の行) は入らない。
    *  開いたフォルダの中に成果品のフォルダがある (INDEX_C.XML が 1 段以上下にある) ときは、そのフォルダを基準にする
    *  (path の頭はいつも成果品のフォルダの名前。基準の外のファイルは「(成果品のフォルダの外)」にまとめる)。root はその道筋 */
@@ -38,7 +38,7 @@ const CatalogPrint = {
     const b = pop.querySelector('#pr-catalog');
     if (b) b.addEventListener('click', () => void PrintUi.printWith(() => CatalogPrint.prepare()));
   },
-  /** 紙面を PrintUi.root に入れる */
+  /* 紙面を PrintUi.root に入れる */
   prepare(): boolean {
     const { list: files, root } = CatalogPrint.files();
     if (!files.length) return false;
@@ -93,7 +93,7 @@ const CatalogPrint = {
     PrintUi.markTarget(PrintUi.root);
     return true;
   },
-  /** 全体情報 (成果品のいちばん上の記録) の項目の値 */
+  /* 全体情報 (成果品のいちばん上の記録) の項目の値 */
   field(tag: string): string {
     const root = AppState.files.find(f => f && f.id === 'root');
     for (const it of (root?.attrs) || []) if (it.tag === tag && String(it.value || '').trim()) return String(it.value).trim();

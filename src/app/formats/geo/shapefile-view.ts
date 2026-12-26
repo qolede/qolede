@@ -34,12 +34,12 @@ const row = (tag: string, val: string, cls = '') => '<div class="attr-row' + (cl
 //   直すのが Rust の 1 か所で済むように)。ここに残すのはブラウザーにしか分からない所 (TextDecoder がその名前を知っているか・
 //   Shift_JIS として正しく読めるか) と、中身から推し量る sniffTextEncoding (ほかの形式と共通) を呼ぶ所だけ。
 //   0.9720 までの TypeScript は tests/unit/ref/shp-view-ts.ts に凍結し、wasm-kernels-9721-shp-view.test.ts が前と同じかを比べる
-/** TextDecoder の知る名前ならその正式な名前、知らなければ null */
+/* TextDecoder の知る名前ならその正式な名前、知らなければ null */
 const decoderName = (n: string) => { try { return new TextDecoder(n).encoding; } catch { return null; } };
-/** 部品の文の置き場の全部 */
+/* 部品の文の置き場の全部 */
 const allText = (k: KernelsExports) => kernelsText(k)(0, k.text_len() >>> 0);
 export const ShpEncoding = {
-  /** .cpg の中身 (UTF-8・SJIS・932・CP932・ANSI 932 など) を TextDecoder の名前にする。分からなければ null */
+  /* .cpg の中身 (UTF-8・SJIS・932・CP932・ANSI 932 など) を TextDecoder の名前にする。分からなければ null */
   fromCpg(text: string): string | null {
     const c = withKernels((k, put) => { const t = put(utf16Bytes(String(text || ''))); const r = k.shp_cpg(t.ptr, t.len / 2) ? allText(k) : null; k.text_free(); return r; });
     return c === null ? null : decoderName(c);
@@ -47,7 +47,7 @@ export const ShpEncoding = {
   label(enc: string): string {   // 文字コードの表示の名前
     return withKernels((k, put) => { const t = put(utf16Bytes(enc)); k.shp_enc_label(t.ptr, t.len / 2); const r = allText(k); k.text_free(); return r; });
   },
-  /** 決めた文字コードと、その理由 */
+  /* 決めた文字コードと、その理由 */
   resolve(cpgText: string | null, ldid: number, sample: Uint8Array): { enc: string; why: string } {
     const cpg = cpgText !== null ? 1 : 0;
     const cpgEnc = cpgText !== null ? ShpEncoding.fromCpg(cpgText) || '' : '';
@@ -85,24 +85,24 @@ interface DbfField { raw: Uint8Array; name: string; type: string; len: number; d
 // 【変更 0.1714】nulls: VFP の _NullFlags の行の中の場所と長さ (無ければ null)
 export interface DbfHead { version: number; records: number; headerLen: number; recordLen: number; ldid: number; fields: DbfField[]; updated: string;
   vfp: boolean; hidden: number; memo: boolean; nulls: { off: number; len: number } | null }
-/** 【追加 0.1711】メモのファイル (.dbt・.fpt) と表の版。【変更 0.9431】中身の読み方は dbf.rs (0.9430 までは番号から中身を返す関数) */
+/* 【追加 0.1711】メモのファイル (.dbt・.fpt) と表の版。【変更 0.9431】中身の読み方は dbf.rs (0.9430 までは番号から中身を返す関数) */
 export interface DbfMemo { bytes: Uint8Array; kind: 'fpt' | 'dbt'; version: number }
-/** 【追加 0.9431】表にするとき 1 度に部品から受け取る数 (i32。1 行は 1 + 3 × 項目の数) */
+/* 【追加 0.9431】表にするとき 1 度に部品から受け取る数 (i32。1 行は 1 + 3 × 項目の数) */
 const DBF_ROWS_I32 = 1 << 20;
-/** 【追加 0.9431】dbf_head の結果の並びの、項目の欄の始まりと 1 項目の数 (dbf.rs の HEAD と同じ) */
+/* 【追加 0.9431】dbf_head の結果の並びの、項目の欄の始まりと 1 項目の数 (dbf.rs の HEAD と同じ) */
 const DBF_HEAD = 16, DBF_FIELD = 10;
-/** 【追加 0.9431】部品に渡す項目の並び (項目ごとに i32 が 5 つ: 型の番号・行の中の場所・長さ・値なしのビット・長さのビット)。Dbf.head が作る */
+/* 【追加 0.9431】部品に渡す項目の並び (項目ごとに i32 が 5 つ: 型の番号・行の中の場所・長さ・値なしのビット・長さのビット)。Dbf.head が作る */
 const dbfDesc = new WeakMap<DbfHead, Uint8Array>();
 function descOf(h: DbfHead): Uint8Array {   // Dbf.head が覚えた項目の定義を引く
   const d = dbfDesc.get(h);
   if (!d) throw new Error('Dbf.head で読んだヘッダーではありません');
   return d;
 }
-/** 【追加 0.5181】ASCII と同じ字になる文字コードか (Shift_JIS・UTF-8・EUC-JP・1 バイトの文字コードなど)。UTF-16・ISO-2022-JP (ESC で字が変わる) は違う */
+/* 【追加 0.5181】ASCII と同じ字になる文字コードか (Shift_JIS・UTF-8・EUC-JP・1 バイトの文字コードなど)。UTF-16・ISO-2022-JP (ESC で字が変わる) は違う */
 const ASCII_SAME = (enc: string) => !/^(utf-16|iso-2022-jp|replacement)/i.test(enc);
-/** 1 バイト 1 文字 (値は 254 バイトまで) */
+/* 1 バイト 1 文字 (値は 254 バイトまで) */
 const latin1 = (u8: Uint8Array) => u8.length <= 4096 ? String.fromCharCode.apply(null, u8 as unknown as number[]) : Array.from(u8, c => String.fromCharCode(c)).join('');
-/**
+/*
  * 【追加 0.9431】行の値を部品 (dbf_rows) で読み、行ごとに each(削除の印, 値の並び) を呼ぶ。data は表 (または 1 行) のバイトで、
  * start から count 行。値の種類 (dbf.rs の K_*): 0 空・1 1 バイト 1 文字・2 文字コードで読み後ろの NUL・空白を除く・3 それと前後の空白も・
  * 4 部品が作った文・5 メモのファイルを文字コードで読み後ろの NUL・0x1A を除く
@@ -140,7 +140,7 @@ function dbfRows(h: DbfHead, data: Uint8Array, start: number, count: number, dec
   });
 }
 export const Dbf = {
-  /** ヘッダーを読む (head は先頭から headerLen バイト以上)。項目名は decodeNames で文字にする。【変更 0.9431】dbf.rs の dbf_head */
+  /* ヘッダーを読む (head は先頭から headerLen バイト以上)。項目名は decodeNames で文字にする。【変更 0.9431】dbf.rs の dbf_head */
   head(head: Uint8Array): DbfHead {
     const r = withKernels((k, put) => {
       const d = put(head);
@@ -165,7 +165,7 @@ export const Dbf = {
     if (r instanceof Error) throw r;
     return r;
   },
-  /**
+  /*
    * 【追加 0.1714】文字コードを推し量る見本から、文字の項目 (C・V) でない所を除く (整数・実数・日時などの 2 進の値で UTF-8 の表を
    * Shift_JIS と推し量らないように)。文字の項目が 1 つも無い・全部が文字の項目なら、そのまま返す。【変更 0.9431】dbf.rs の dbf_text_bytes
    */
@@ -178,18 +178,18 @@ export const Dbf = {
   decodeNames(h: DbfHead, dec: TextDecoder) {   // 項目の名前を文字にする
     for (const f of h.fields) f.name = dec.decode(f.raw).trim() || '(名前なし)';
   },
-  /** 1 行 (削除の印を含む recordLen バイト) を [項目名, 値] の並びにする */
+  /* 1 行 (削除の印を含む recordLen バイト) を [項目名, 値] の並びにする */
   // 【変更 0.1711】memo: メモのファイル (Dbf.memoReader)。あればメモの項目に中身を出す (無ければ今までどおり番号)
   values(h: DbfHead, rec: Uint8Array, dec: TextDecoder, memo?: DbfMemo | null): { deleted: boolean; vals: string[] } {
     let r = { deleted: false, vals: [] as string[] };
     dbfRows(h, rec, 0, 1, dec, memo, (deleted, vals) => { r = { deleted, vals }; });
     return r;
   },
-  /** 【追加 0.1711】メモのファイル (.dbt・.fpt) を表の版と組にする (読み方は dbf.rs の memo_at) */
+  /* 【追加 0.1711】メモのファイル (.dbt・.fpt) を表の版と組にする (読み方は dbf.rs の memo_at) */
   memoReader(bytes: Uint8Array, kind: 'fpt' | 'dbt', version: number): DbfMemo {
     return { bytes, kind, version };
   },
-  /** 表全体を CSV (UTF-8 の文字) にする。削除の印の付いた行は除く。【変更 0.1711】memo: メモのファイル */
+  /* 表全体を CSV (UTF-8 の文字) にする。削除の印の付いた行は除く。【変更 0.1711】memo: メモのファイル */
   // 【変更 0.9431】表は部品に 1 度だけ置き、DBF_ROWS_I32 ずつ行の値を読んでもらう
   toCsv(u8: Uint8Array, enc: string, memo?: DbfMemo | null): { csv: string; head: DbfHead; deleted: number; rows: number } {
     const h = Dbf.head(u8);
@@ -209,7 +209,7 @@ export const Dbf = {
 // 【変更 0.9721】WKT の読み (名前・測地系・EPSG の番号・平面直角座標系の系・投影の数値) とラベルの文は rust/kernels (shp_view.rs) に移した。
 //   系の原点と EPSG の番号の表は plane.rs。0.9720 までの TypeScript は tests/unit/ref/shp-view-ts.ts
 export const Prj = {
-  /** WKT から、人が読める座標系の名前を作る。分からないときは WKT の名前のまま */
+  /* WKT から、人が読める座標系の名前を作る。分からないときは WKT の名前のまま */
   describe(wkt: string): { label: string; name: string; geographic: boolean; zone: number } {
     return withKernels((k, put) => {
       const t = put(utf16Bytes(String(wkt || '')));
@@ -221,14 +221,14 @@ export const Prj = {
       return r;
     });
   },
-  /** 【追加 0.972】WKT の投影の数値から平面直角座標系の系 (1〜19) を決める。合わなければ 0。WKT 1 (PARAMETER) と WKT 2 の名前を読む */
+  /* 【追加 0.972】WKT の投影の数値から平面直角座標系の系 (1〜19) を決める。合わなければ 0。WKT 1 (PARAMETER) と WKT 2 の名前を読む */
   zoneFromParams(wkt: string): number {
     return withKernels((k, put) => { const t = put(utf16Bytes(wkt)); return k.prj_zone_from_params(t.ptr, t.len / 2); });
   }
 };
 
 // -------------------------------------------------------------------------------------------------
-/** 【追加 0.969】閉じた輪 pts (始点を繰り返さない) の、点 (x, y) の周りの巻き数 (反時計回り +1・時計回り -1)。
+/* 【追加 0.969】閉じた輪 pts (始点を繰り返さない) の、点 (x, y) の周りの巻き数 (反時計回り +1・時計回り -1)。
  *  Shapefile の面は輪の向きで内側が決まるので、輪ぜんぶの巻き数の和が 0 でなければ内側 (規格の「右手側が内側」と同じ)。
  *  【変更 0.9721】数えるのは rust/kernels (shp_view.rs の winding) */
 export function windingOf(pts: { x: number; y: number }[], x: number, y: number): number {
@@ -239,7 +239,7 @@ export function windingOf(pts: { x: number; y: number }[], x: number, y: number)
   return withKernels((k, put) => k.shp_winding(put(new Uint8Array(xy.buffer)).ptr, n, x, y));
 }
 
-/**
+/*
  * 【追加 0.9721】地物の選び方 (rust/kernels の shp_pick) のために、記録ごとの図形を数の並びにして部品に置いたもの。最初に押したときに作り、
  * 同じ図面のあいだは使い回す (部品は図面ごとに別に起こし、図面を閉じれば一緒に捨てられる)。並びの形は shp_view.rs の shp_pick の説明
  */
@@ -301,7 +301,7 @@ export const ShpView = {
     const u8 = new Uint8Array(await r.file.slice(0, max).arrayBuffer());
     return new TextDecoder(sniffTextEncoding(u8)).decode(u8);
   },
-  /** .dbf のヘッダーと文字コードを決める。dbfFile が無ければ null */
+  /* .dbf のヘッダーと文字コードを決める。dbfFile が無ければ null */
   async openDbf(dbfFile: Blob, cpgText: string | null) {
     let u8 = new Uint8Array(await dbfFile.slice(0, SHP_SIDE_HEAD_BYTES).arrayBuffer());
     let h = Dbf.head(u8);
@@ -317,7 +317,7 @@ export const ShpView = {
     Dbf.decodeNames(h, dec);
     return { head: h, dec, enc: r.enc, why: r.why };
   },
-  /** 図面を開いたときに呼ぶ。属性の欄の HTML (エスケープ済み) を返し、図形を押せるようにする */
+  /* 図面を開いたときに呼ぶ。属性の欄の HTML (エスケープ済み) を返し、図形を押せるようにする */
   // 【変更 0.1153】alive が偽 (.prj・.cpg・.dbf を読む間に別のファイルへ移った) なら、図面に付けず「3D」も出さない (0.1153 のレビューの R1)。
   //   0.1152 までは移った後でも offer3d が「3D」のボタンを出し、移った先 (写真・PDF など) に前の Shapefile の 3D が開けた
   async prepare(fileData: FileRec, doc: CadDocument, renderer: any, alive: () => boolean = () => true): Promise<string> {
@@ -397,7 +397,7 @@ export const ShpView = {
     ShpView.installed = true;
     installTapPick(canvas, r => !!r.shpState, (r, sx, sy) => { void ShpView.pickAt(r, sx, sy); });   // 【変更 0.1733】押したことを拾うのは geo-pick に
   },
-  /** 画面の点 (キャンバスの左上から CSS 画素) で地物を選ぶ */
+  /* 画面の点 (キャンバスの左上から CSS 画素) で地物を選ぶ */
   async pickAt(r: any, sx: number, sy: number) {
     const st: ShpState = r.shpState;
     const [vx, vy] = r._toVirtual(sx, sy);
@@ -407,7 +407,7 @@ export const ShpView = {
     r._queueOverlay ? r._queueOverlay() : r._queueDraw();   // 【変更 0.1169】選んだ印だけ描き直す
     await ShpView.showRow(r, st, k);
   },
-  /** 世界座標の点 (wx, wy) にある記録の番号。線・点は tol 以内で最も近いもの、無ければ点を含む面 (いちばん小さいもの)。無ければ -1 */
+  /* 世界座標の点 (wx, wy) にある記録の番号。線・点は tol 以内で最も近いもの、無ければ点を含む面 (いちばん小さいもの)。無ければ -1 */
   // 【変更 0.9721】近さ・巻き数・面積で選ぶ所は rust/kernels (shp_view.rs の shp_pick)。ここは図形を数の並びにして置き、表示している画層を渡すだけ
   pick(st: Pick<ShpState, 'byRec' | 'base'>, wx: number, wy: number, tol: number, visible: (layer: string) => boolean = () => true): number {
     const pg = pickGeomOf(st);
@@ -415,7 +415,7 @@ export const ShpView = {
     pg.layers.forEach((l, i) => { vis[i] = visible(l) ? 1 : 0; });
     return pg.k.shp_pick(pg.g.ptr, pg.gn, pg.vis.ptr, pg.vis.len, wx, wy, tol, st.base);
   },
-  /** 選んだ記録の .dbf の行を属性の欄に出す */
+  /* 選んだ記録の .dbf の行を属性の欄に出す */
   async showRow(r: any, st: ShpState, k: number) {
     let h = '';
     if (k < 0) h = row('地物の属性', 'この位置に地物はありません', 'shp-pick');
@@ -495,7 +495,7 @@ export const ShpView = {
     vs.forEach((v, i) => { const p = r.toScreen(v.point.x, v.point.y); if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
     if (e.closed()) ctx.closePath();
   },
-  /** 【追加 0.1711】同じフォルダの同じ名前のメモのファイル (.fpt・.dbt) を読む。無ければ番号のまま出す旨の注記 */
+  /* 【追加 0.1711】同じフォルダの同じ名前のメモのファイル (.fpt・.dbt) を読む。無ければ番号のまま出す旨の注記 */
   async memoOf(fileData: FileRec, h: DbfHead): Promise<{ memo: DbfMemo | null; note: string }> {
     const r = ShpView.findSibling(fileData, 'fpt') || ShpView.findSibling(fileData, 'dbt');
     if (!r?.file) return { memo: null, note: '。メモの項目の中身は、メモのファイル (.dbt・.fpt) が同じフォルダに無いので番号だけを出しています' };
@@ -504,7 +504,7 @@ export const ShpView = {
     const u8 = new Uint8Array(await (cut ? r.file.slice(0, DBF_MEMO_BYTES) : r.file).arrayBuffer());
     return { memo: Dbf.memoReader(u8, kind, h.version), note: '。メモの項目は ' + r.name + ' から読みました' + (cut ? ' (先頭の ' + mbText(DBF_MEMO_BYTES) + ' まで)' : '') };
   },
-  /** .dbf を単独で開いたとき: 同じフォルダの .cpg を見て、CSV (UTF-8) に直す (【変更 0.1714】0.1711 で上の memoOf の注釈と入れ違っていた) */
+  /* .dbf を単独で開いたとき: 同じフォルダの .cpg を見て、CSV (UTF-8) に直す (【変更 0.1714】0.1711 で上の memoOf の注釈と入れ違っていた) */
   async dbfAsCsv(fileData: FileRec, f: Blob): Promise<{ bytes: Uint8Array; note: string }> {
     try {
       const cpg = await ShpView.text(ShpView.findSibling(fileData, 'cpg'), 256);
@@ -527,7 +527,7 @@ export const ShpView = {
   //   線・面の輪は線、マルチパッチの三角形の帯・扇は面、点は点で描く (LandXML・グリッドと同じ Gl3d)。
   //   経緯度のときは、東西・南北を範囲の真ん中の緯度で m に直す。高さの倍率を選べる。Esc・「閉じる」・もう一度「3D」で元の図に戻る。
   s3: null as null | { st: ShpState; open: boolean; gl: Gl3d | null; hidden: [HTMLElement, string][]; key: ((e: KeyboardEvent) => void) | null; gen?: number },
-  /** 【追加 0.977】3D を開く前に地図 (formats/geo/geo-overlay) を閉じる。地図の側が入れる (互いに隠した表示を覚え合って、閉じたあと両方が出ていた) */
+  /* 【追加 0.977】3D を開く前に地図 (formats/geo/geo-overlay) を閉じる。地図の側が入れる (互いに隠した表示を覚え合って、閉じたあと両方が出ていた) */
   beforeOpen3d: null as null | (() => void),
   offer3d(_r: any, st: ShpState) {   // 3D にできる図形の用意をする
     ShpView.dispose3d();
@@ -544,7 +544,7 @@ export const ShpView = {
     b.title = s3?.open ? '3D を閉じて元の図に戻る (Esc)' : 'Z (高さ) を持つ Shapefile を立体で見る';
   },
   toggle3d() { const s3 = ShpView.s3; if (!s3) return; if (s3.open) ShpView.close3d(); else void ShpView.open3d(); },   // 3D の表示を開く・閉じる
-  /** read3d の結果から Gl3d の場面を作る (DOM に触れない。試験から呼ぶ)。経緯度なら m に直す */
+  /* read3d の結果から Gl3d の場面を作る (DOM に触れない。試験から呼ぶ)。経緯度なら m に直す */
   scene3d(d: { lines: number[][][]; tris: number[][]; pts: number[][] }, geographic: boolean): Scene | null {
     // 【変更 0.11972】範囲・位置の計算は rust/kernels の view_calc.rs の shp_scene (0.11971 までの TypeScript は tests/unit/ref/view-11972/view.ts)
     const nl = d.lines.reduce((s, l) => s + l.length, 0), nt = d.tris.length - d.tris.length % 3, np = d.pts.length;
@@ -636,7 +636,7 @@ export const ShpView = {
     if (r && typeof r._queueDraw === 'function') { try { r.resize?.(); } catch { /* 大きさの合わせ直しは無くてもよい */ } r._queueDraw(); }
     ShpView.sync3dButton();
   },
-  /** 別のファイルを開くとき (shell/show-preview の先頭・shell/preview-strategies)。3D を閉じてボタンを隠す (前のファイルの表示は呼ぶ側が隠す) */
+  /* 別のファイルを開くとき (shell/show-preview の先頭・shell/preview-strategies)。3D を閉じてボタンを隠す (前のファイルの表示は呼ぶ側が隠す) */
   dispose3d() {
     const s3 = ShpView.s3;
     if (s3) {

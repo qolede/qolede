@@ -23,7 +23,7 @@ const dms7 = (v: string): number | null => {   // 7 桁の度分秒 (DDDMMSS) �
 };
 const nameOf = (e: Element) => e.localName || e.nodeName;   // 要素の名前 (名前空間の接頭辞なし)
 
-/** 管理ファイルの XML の文字から境界座標の枠。label は工事名称・業務名称 */
+/* 管理ファイルの XML の文字から境界座標の枠。label は工事名称・業務名称 */
 export function boxesFromIndex(text: string): GeoBox[] {
   const clean = bareXml(text, false);   // 【変更 0.1911】common/xml-prolog (RF1)
   const doc = new DOMParser().parseFromString(clean, 'text/xml');
@@ -43,7 +43,7 @@ export function boxesFromIndex(text: string): GeoBox[] {
   return out;
 }
 
-/** Exif の GPS (「N 35.123456°」「E 139.5°」) を緯度・経度に。無ければ null */
+/* Exif の GPS (「N 35.123456°」「E 139.5°」) を緯度・経度に。無ければ null */
 export function gpsOf(exif: Record<string, any> | null | undefined): { lat: number; lon: number; datum: string } | null {
   if (!exif) return null;
   const num = (v: unknown, neg: string) => {   // 緯度・経度の文字を数にする (neg の方位なら負)
@@ -58,7 +58,7 @@ export function gpsOf(exif: Record<string, any> | null | undefined): { lat: numb
 }
 
 const BOX_MARGIN_DEG = 0.0005;
-/** 点が枠のどれかに入るか (枠が無ければ null) */
+/* 点が枠のどれかに入るか (枠が無ければ null) */
 export function insideAny(boxes: GeoBox[], lat: number, lon: number): boolean | null {
   if (!boxes.length) return null;
   const m = BOX_MARGIN_DEG;

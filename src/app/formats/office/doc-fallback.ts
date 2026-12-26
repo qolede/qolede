@@ -31,15 +31,15 @@ async function startDocJs(): Promise<DocJs> {   // .doc の予備の読み取り
 }
 function docJs() { if (!modPromise) { modPromise = startDocJs(); modPromise.catch(() => { modPromise = null; }); } return modPromise; }   // .doc の予備の読み取り (初めてのときだけ読み込む。失敗したら次に読み直す)
 
-/** iframe の中の CSP。外への読み込みをすべて止め、画像・書体は data: だけ、CSS は中に書いたものだけ */
+/* iframe の中の CSP。外への読み込みをすべて止め、画像・書体は data: だけ、CSS は中に書いたものだけ */
 export const DOC_FRAME_CSP = "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'";
-/** 部品の HTML と CSS を、iframe の srcdoc に入れる 1 つの文書にする */
+/* 部品の HTML と CSS を、iframe の srcdoc に入れる 1 つの文書にする */
 export function docFrameDocument(html: string, css: string): string {
   const style = (css || '').replace(/<\/style/gi, '<\\/style');
   return '<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + DOC_FRAME_CSP + '">' +
     '<style>html,body{margin:0;background:#fff;color:#000;font-family:"Yu Mincho","游明朝","MS Mincho",serif}' + style + '</style></head><body>' + html + '</body></html>';
 }
-/** 部品の例外を、利用者に見せる文にする */
+/* 部品の例外を、利用者に見せる文にする */
 export function docErrorText(e: unknown): string {
   const m = String((e as { message?: string } | null)?.message || '');
   if (/encrypt/i.test(m)) return 'パスワードで保護 (暗号化) されているため表示できません。';
@@ -47,7 +47,7 @@ export function docErrorText(e: unknown): string {
 }
 
 export const DocFallback = {
-  /** .doc を読み、内蔵の読み取りの文書と同じ形 (kind 'word'・render・destroy) で返す */
+  /* .doc を読み、内蔵の読み取りの文書と同じ形 (kind 'word'・render・destroy) で返す */
   async open(buf: ArrayBuffer, info: DocProps | null) {
     const m = await docJs();
     let r: DocJsRender;

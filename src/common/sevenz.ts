@@ -24,9 +24,9 @@ interface SevenzMod {   // 7z の部品の口
   close(): void;
   zip_decode(method: number, size: number, limit: number): number;   // 【追加 0.12102】ZIP の Deflate 以外の方式 (zipm.rs)
 }
-/** 目次の 1 件 (open の JSON の 1 行) */
+/* 目次の 1 件 (open の JSON の 1 行) */
 export interface SevenzItem { name: string; size: number; dir: boolean; encrypted: boolean; mtime?: number }
-/** 取り出した 1 件。why: 0 = 取れた、1 = 壊れている・未対応、2 = 1 件の上限を超えた、3 = 合計の上限を超えた */
+/* 取り出した 1 件。why: 0 = 取れた、1 = 壊れている・未対応、2 = 1 件の上限を超えた、3 = 合計の上限を超えた */
 export interface SevenzOut { index: number; data: Uint8Array; why: number }
 
 const unpack = unpackGzipBase64;   // 【変更 0.1562】common/base64 の 1 つを使う (0.1561 まではここに同じ 1 行を持っていた)
@@ -73,10 +73,10 @@ const trapped = (e: any): never => {   // 部品の中で止まったときの�
   throw new FormatError('7z 書庫を展開できません (' + errorDetail(e, 120) + ')。');
 };
 
-/** 書庫の頭が 7z か ('7z' BC AF 27 1C) */
+/* 書庫の頭が 7z か ('7z' BC AF 27 1C) */
 export const isSevenz = (h: Uint8Array) => h.length >= 6 && h[0] === 0x37 && h[1] === 0x7A && h[2] === 0xBC && h[3] === 0xAF && h[4] === 0x27 && h[5] === 0x1C;
 
-/** 目次を読む */
+/* 目次を読む */
 export function sevenzList(u8: Uint8Array): Promise<SevenzItem[]> {
   return serial(async () => {
     if (!isSevenz(u8)) throw new FormatError('7z 書庫として読めませんでした (頭が違います)。');
@@ -91,7 +91,7 @@ export function sevenzList(u8: Uint8Array): Promise<SevenzItem[]> {
   });
 }
 
-/** 中身を前から順にすべて取り出す (フォルダは除く)。each・total は 1 件・合計のバイト数の上限 */
+/* 中身を前から順にすべて取り出す (フォルダは除く)。each・total は 1 件・合計のバイト数の上限 */
 export function sevenzExtract(u8: Uint8Array, each: number, total: number): Promise<SevenzOut[]> {
   return serial(async () => {
     const m = await sevenzMod();
@@ -113,7 +113,7 @@ export function sevenzExtract(u8: Uint8Array, each: number, total: number): Prom
   });
 }
 
-/** 【追加 0.12102】ZIP の 1 件を BZip2・LZMA・Zstandard・XZ・PPMd で展開する (ZipReader.otherDecoder) */
+/* 【追加 0.12102】ZIP の 1 件を BZip2・LZMA・Zstandard・XZ・PPMd で展開する (ZipReader.otherDecoder) */
 function zipDecode(method: number, raw: Uint8Array, size: number, cap: number): Promise<{ st: number; out: Uint8Array }> {
   return serial(async () => {
     const m = await sevenzMod();
@@ -140,7 +140,7 @@ ZipReader.otherDecoder = zipDecode;
 // 目次のすぐ前に置かれる。縮小画像で中身の名前を出すのに書庫を丸ごと読むと大きな書庫で重いので、[頭 32 バイト][詰めた目次][目次] だけの
 // 小さな書庫を組み立てて部品に渡す (中身の詰めたデータは含めない。目次の名前・大きさ・フォルダの印は読めるが、取り出しはできない)。
 // 0.5620 までは 16 MB (ARCHIVE_THUMB_BYTES) を超える 7z は縮小画像をアイコンにしていた (作者の依頼 2026-12-17)。
-/** 7z の数 (先頭のバイトの上の 1 の数だけ後ろにバイトが続く)。[値, 次の位置] */
+/* 7z の数 (先頭のバイトの上の 1 の数だけ後ろにバイトが続く)。[値, 次の位置] */
 function szNumber(a: Uint8Array, p: number): [number, number] {
   if (p >= a.length) throw new FormatError('7z の目次が途中で切れています。');
   const first = a[p++];
@@ -154,7 +154,7 @@ function szNumber(a: Uint8Array, p: number): [number, number] {
 }
 // リトルエンディアンの 8 バイトの数 (2^53 までは正しい)
 const le64 = (dv: DataView, at: number) => dv.getUint32(at, true) + dv.getUint32(at + 4, true) * 2 ** 32;
-/** 目次だけの小さな書庫を組み立てる。目次の場所が読めないとき・大きすぎるときは null (呼ぶ側は丸ごと読むかアイコンにする) */
+/* 目次だけの小さな書庫を組み立てる。目次の場所が読めないとき・大きすぎるときは null (呼ぶ側は丸ごと読むかアイコンにする) */
 export async function sevenzHeadOnly(blob: Blob, limit: number): Promise<Uint8Array | null> {
   if (blob.size < 32) return null;
   const sh = new Uint8Array(await blob.slice(0, 32).arrayBuffer());

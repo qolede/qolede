@@ -25,15 +25,15 @@ export interface CompareHost {   // 比べる欄が、点群の表示から受�
   ps: PointSet;
   file: File | null;   // 【追加 0.1075】今の点群のファイル (相手の候補から除く)
   unit: string;
-  /** 描いている点か (隠した分類など)。全部なら null */
+  /* 描いている点か (隠した分類など)。全部なら null */
   shown(): ((i: number) => boolean) | null;
-  /** 【追加 0.1075】隠した分類 (相手の点群にも当てる) */
+  /* 【追加 0.1075】隠した分類 (相手の点群にも当てる) */
   hidden(): ReadonlySet<number>;
-  /** 差を点に渡す (null は比べるのをやめる) */
+  /* 差を点に渡す (null は比べるのをやめる) */
   apply(diff: Float32Array | null): void;
-  /** 規格値・見せ方が変わった */
+  /* 規格値・見せ方が変わった */
   changed(): void;
-  /** 面を描く (null は消す) */
+  /* 面を描く (null は消す) */
   mesh(m: { v: Float32Array; i: Uint32Array } | null): void;
   close(): void;
 }
@@ -144,7 +144,7 @@ export class ComparePanel {
     void this.findCands();
   }
 
-  /** 成果品の中の LandXML と、ほかの点群を探して選択欄に並べる。LandXML が 1 つだけならそれを読む */
+  /* 成果品の中の LandXML と、ほかの点群を探して選択欄に並べる。LandXML が 1 つだけならそれを読む */
   private async findCands() {
     const my = this.gen;
     const xmls: File[] = [], clouds: File[] = [];
@@ -192,7 +192,7 @@ export class ComparePanel {
     this.src.value = cur;
   }
 
-  /** 相手を読む (LandXML は面を選ぶ、点群は升の高さを作る) */
+  /* 相手を読む (LandXML は面を選ぶ、点群は升の高さを作る) */
   async load(c: { f: File; kind: 'landxml' | 'points' }) {
     if (c.kind === 'points') return this.loadCloud(c.f);
     const f = c.f;
@@ -227,7 +227,7 @@ export class ComparePanel {
     this.surfSel.value = String(k0);
     await this.useSurface(k0);
   }
-  /** 選んだ面との差を計算する */
+  /* 選んだ面との差を計算する */
   async useSurface(k: number) {
     const s = this.surfaces[k];
     if (!s) return;
@@ -269,12 +269,12 @@ export class ComparePanel {
     const s = this.surfaces[this.k];
     this.host.mesh(this.drawMesh && s && this.idx ? surfaceMesh(s.pts, s.tri, this.host.ps.org, this.flip) : null);
   }
-  /** 原点からの差の (x, y) での面の高さ (原点からの差)。面の外・比べていなければ NaN */
+  /* 原点からの差の (x, y) での面の高さ (原点からの差)。面の外・比べていなければ NaN */
   zAt(x: number, y: number): number {
     const o = this.host.ps.org;
     return this.zWorld(x + o[0], y + o[1]) - o[2];
   }
-  /** 世界座標の (x, y) での相手の高さ (面か、相手の点群の升の平均) */
+  /* 世界座標の (x, y) での相手の高さ (面か、相手の点群の升の平均) */
   zWorld(X: number, Y: number): number {
     if (this.refGrid) return this.refGrid.zSmooth(X, Y);
     const idx = this.idx;
@@ -305,7 +305,7 @@ export class ComparePanel {
     this.title = f.name;
     await this.useCloud();
   }
-  /** 相手の点群を升に分け (隠した分類は除く)、点ごとの高さの差を計算する */
+  /* 相手の点群を升に分け (隠した分類は除く)、点ごとの高さの差を計算する */
   async useCloud() {
     const ref = this.ref;
     if (!ref) return;
@@ -351,7 +351,7 @@ export class ComparePanel {
     this.refresh();
   }
 
-  /** 集計とヒストグラムを描き直す (規格値・升・見せる分類が変わったとき) */
+  /* 集計とヒストグラムを描き直す (規格値・升・見せる分類が変わったとき) */
   refresh() {
     const d = this.diff, ps = this.host.ps, U = ' ' + this.host.unit;
     this.statsEl.textContent = '';

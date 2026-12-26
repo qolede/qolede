@@ -21,16 +21,16 @@ import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3756�
 import { LoopPath } from '../../../common/loop-path';   // 【追加 0.4441】
 import { canDraw as canDrawByKernel, drawGen as drawByKernel } from './cad-draw-kernel';   // 【追加 0.10741】
 import { glDraw } from './cad-gl';   // 【追加 0.10742】
-/** 【追加 0.4541】実線のポリラインで、前に引いた点から縦横ともこれ未満 (canvas の画素) しか動かない頂点は引かない (_paintPolyline) */
+/* 【追加 0.4541】実線のポリラインで、前に引いた点から縦横ともこれ未満 (canvas の画素) しか動かない頂点は引かない (_paintPolyline) */
 const POLY_SKIP_PX = 0.4;
-/** 【追加 0.4541】レイヤの一覧を名前で並べる比べ方。localeCompare に言語と numeric を渡すと、呼ぶたびに照合の表を作り直して 15 倍ほど遅い */
+/* 【追加 0.4541】レイヤの一覧を名前で並べる比べ方。localeCompare に言語と numeric を渡すと、呼ぶたびに照合の表を作り直して 15 倍ほど遅い */
 const LAYER_ORDER = new Intl.Collator('ja', { numeric: true });
 // 【追加 0.342】型。レイヤ名 → そのレイヤの図形 (描く前に仕分けたもの)
 export type LayerCache = Record<string, CadEntity[]>;
 // =================================================================================================
-/** 【追加 0.5501】色の物 (CadColor・構造化複製の後の素の物) ごとの覚え。値 (aciIndex・r・g・b) が変わっていれば使わない */
+/* 【追加 0.5501】色の物 (CadColor・構造化複製の後の素の物) ごとの覚え。値 (aciIndex・r・g・b) が変わっていれば使わない */
 const COLOR_FACTS = new WeakMap<object, { a: unknown; r: unknown; g: unknown; b: unknown; byLayer: boolean; hex: string }>();
-/** 【追加 0.5501】CadColor.of(v) の isByLayer() と toHex() (物の色は覚えて使う) */
+/* 【追加 0.5501】CadColor.of(v) の isByLayer() と toHex() (物の色は覚えて使う) */
 export function colorFacts(v: unknown): { byLayer: boolean; hex: string } {
   const obj = v !== null && typeof v === 'object' ? v as { aciIndex?: unknown; r?: unknown; g?: unknown; b?: unknown } : null;
   if (obj) {
@@ -42,7 +42,7 @@ export function colorFacts(v: unknown): { byLayer: boolean; hex: string } {
   if (obj) COLOR_FACTS.set(obj, { a: obj.aciIndex, r: obj.r, g: obj.g, b: obj.b, ...f });
   return f;
 }
-/** 【追加 0.12243】ブロックを展開した図形が、どのブロックのものか。展開 1 回ごとに「名前と、できた図形の並び」を控え、聞かれたとき
+/* 【追加 0.12243】ブロックを展開した図形が、どのブロックのものか。展開 1 回ごとに「名前と、できた図形の並び」を控え、聞かれたとき
  *  (図形を押して調べるとき) に並びを順に探す。0.12242 までは図形 1 つごとに WeakMap に入れていて、ブロックを 5 万個置いた図面
  *  (展開して 500 万個) では、開くときの止まりの約 4 割がその登録だった。先に展開した方を返すのは前と同じ */
 export class BlockRuns {
@@ -679,7 +679,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // (architectural_example-imperial.dwg) では、窓の中に入るのが
   // 「幅も高さも 0 の CadDimension」14 個だけで、画面には何も出ないのに
   // 「重なるものがある」と数えてしまい、この逃がしが働かなかった。
-  /** 【追加 0.1182】色 (#rrggbb・#rgb) に不透明度を付ける。1 以上・読めない色はそのまま */
+  /* 【追加 0.1182】色 (#rrggbb・#rgb) に不透明度を付ける。1 以上・読めない色はそのまま */
   static withAlpha(c: string, a: number) {
     if (!(a >= 0 && a < 1)) return c;
     let h = /^#([0-9a-f]{6})$/i.exec(c)?.[1];
@@ -688,7 +688,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const n = parseInt(h, 16);
     return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + (Math.round(a * 1000) / 1000) + ')';
   }
-  /** 【追加 0.1179】ビューポートの窓で切る (多角形のビューポートは境界の多角形、ほかは四角)。画面と印刷で同じものを使う */
+  /* 【追加 0.1179】ビューポートの窓で切る (多角形のビューポートは境界の多角形、ほかは四角)。画面と印刷で同じものを使う */
   static clipViewport(ctx: { beginPath(): void; moveTo(x: number, y: number): void; lineTo(x: number, y: number): void; closePath(): void; rect(x: number, y: number, w: number, h: number): void; clip(): void }, r: { toScreen(x: number, y: number): number[] }, vpc: { rect: { minX: number; minY: number; maxX: number; maxY: number }; poly?: Point2D[] | null }) {
     ctx.beginPath();
     if (vpc.poly && vpc.poly.length >= 3) {
@@ -720,7 +720,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     return false;
   }
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.977】図面 (モデル・ブロック・用紙) に WIPEOUT があるか */
+  /* 【追加 0.977】図面 (モデル・ブロック・用紙) に WIPEOUT があるか */
   static hasWipeout(doc: CadDocument) {
     // 図形の並びに WIPEOUT が 1 つでもあるか
     const has = (list: CadEntity[] | undefined | null) => !!list && list.some(e => e instanceof CadWipeout);
@@ -731,7 +731,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     return false;
   }
   // -------------------------------------------------------------------------------------------------
-  /** レイヤーパネル用: 実際に図形を持つレイヤーの一覧と件数 */
+  /* レイヤーパネル用: 実際に図形を持つレイヤーの一覧と件数 */
   layerInfo() {
     if (!this.doc) return [];
     const map = new Map();
@@ -986,7 +986,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const f = (x: number, y: number) => { const u = x * this.view.scale + this.view.tx, v = -y * this.view.scale + this.view.ty; return [m[0] * u + m[2] * v + m[4], m[1] * u + m[3] * v + m[5]]; };
     return [f(0, 0), f(1, 0), f(0, 1)];
   }
-  /** 【追加 0.2081】描く図形の数 (レイヤごとの並びとビューポートの中の並びの合計) */
+  /* 【追加 0.2081】描く図形の数 (レイヤごとの並びとビューポートの中の並びの合計) */
   _entityCount() {
     let n = 0;
     const add = (cache: LayerCache | null | undefined) => { if (cache) for (const ln in cache) n += cache[ln].length; };   // 図形の数を足す
@@ -994,7 +994,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     for (const vpc of this._viewportClips || []) add(vpc.layerCache);
     return n;
   }
-  /** 【追加 0.4321】最初の絵を区切って描くほど重いか。図形の数 + 折れ線の頂点の数 ÷ CAD_VERTEX_WEIGHT が CAD_FIRST_SLICE_ENTS 以上なら重い。
+  /* 【追加 0.4321】最初の絵を区切って描くほど重いか。図形の数 + 折れ線の頂点の数 ÷ CAD_VERTEX_WEIGHT が CAD_FIRST_SLICE_ENTS 以上なら重い。
    *  0.4171 までは図形の数 (10 万) だけで決め、頂点の多い折れ線の図面 (DM の 1 万図形・48 万頂点) や数万図形の図面は最初の 1 回を
    *  止めずに描き、0.1〜0.5 秒画面が止まった。重いと分かったらそこで数えるのをやめる */
   _heavyFirst() {
@@ -1089,7 +1089,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     };
     requestAnimationFrame(step);
   }
-  /** 【追加 0.2121】縮小画像を 1 回 CAD_SLICE_MS ずつ描き、間に setTimeout 0 で本体を空ける (一覧の縮小画像で画面を止めない)。
+  /* 【追加 0.2121】縮小画像を 1 回 CAD_SLICE_MS ずつ描き、間に setTimeout 0 で本体を空ける (一覧の縮小画像で画面を止めない)。
    *  0.2120 までは 1 枚を止めずに描き、PC の Edge で 3D の DWG の 1 枚に 1.1〜1.9 秒、画面が止まった (43 回目のレビュー)。
    *  手順は主表示の区切って描く絵 (0.1169) と同じ _frameGen で、描き終えた絵は 1 回で描いたものと画素まで同じ。
    *  alive が偽になったら (一覧が作り直された・同じタイルをまた描き始めた) やめて false を返す */
@@ -1159,7 +1159,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     if (this.canvas.height !== pxH) this.canvas.height = pxH;
   }
   // -------------------------------------------------------------------------------------------------
-  /**
+  /*
    * 【追加 0.12182】f の間は描かず、終わって次のタスクで 1 回だけ描く (preview-strategies が開くときに使う)。0.12181 までは render がすぐ全部を描き、
    * その後に参照図面のボタン・ページの帯などが出て覆う高さが変わるので、次のコマで全部を描き直していた (ボタンや帯の出る図面はどれも 2 回。
    * 3.8 万図形で 0.3 秒、6.2 万文字の測量データで約 1.1 秒)。ボタンは showPreview が同じタスクの最後に出すので、次のタスクまで待つ。
@@ -1540,7 +1540,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
   }
   // -------------------------------------------------------------------------------------------------
-  /**
+  /*
    * 【追加 0.1231】JWW の描く順 (JwwExchange・jwdatafmt.txt の「BitMap・ソリッドを最初に描画」と文字の描画状態)。
    * first 1: 画像 → ソリッド → ほか、first 2: ソリッド → ほか (画像はほかと同じ所)。ソリッドの中の順は solidOrder (十位) で、
    * 0 レイヤ順・3 レイヤ逆順、それに +1 で色順・+2 で色逆順 (色が先、同じ色はレイヤ順)、6 (印刷の設定順) と分からない値はレイヤ順。
@@ -1792,7 +1792,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 【追加 0.758】図形の描く色。JWW の図形は、設定で jw_cad の画面の色 (jwwMode 'screen') を選んだときだけ jwwScreenColor で描く。
   // ソリッドの任意色 (色番号 10 の RGB) は図面が指定した塗りの色なので、背景に合わせた補正をかけない
   // (補正すると白抜きのソリッドが白い地で黒い四角になる。0.701 のレビュー「JWW ソリッド色反転」)
-  /**
+  /*
    * 【追加 0.3402】JWW・JWC の図形を描くか・何色で描くか。false = 描かない、文字列 = その色で描く、true = いつもどおり。
    *   ・補助線種 (線種 9 の線・円・円弧) は Jw_cad が印刷しない線なので、Jw_cad の画面の色 (screen) のときだけ描く
    *     (作者の決定 2026-12-12。既定の描き方は印刷に寄せた見え方。仮点と同じ考え方)。0.3401 までは点線で描き、印刷にも出していた。
@@ -1813,7 +1813,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     return d.gray ? d.printGray : true;
   }
   static _dispOnlySets = new WeakMap<object, Set<string>>();
-  /** 【追加 0.3403】JWW・JWC の文字の、字の枠の下の端からベースラインまで (字の高さに対する比。MS ゴシックの descent 0.141) */
+  /* 【追加 0.3403】JWW・JWC の文字の、字の枠の下の端からベースラインまで (字の高さに対する比。MS ゴシックの descent 0.141) */
   static JWW_CELL_DESCENT = 0.14;
   static entityColor(pr: EntityProperties, layerColor: CadColor | null | undefined, theme: string, jwwMode: string) {   // 図形の線の色 (JWW の色の設定・レイヤの色・背景を見る)
     const jwwScreen = !!pr.jwwScreenColor && jwwMode === 'screen';
@@ -1906,7 +1906,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // mathacad/renderer/svg/SvgRenderer.java の resolveStrokeWidth() 相当。
   // エンティティ自身の線幅がBY_LAYER/DEFAULTの場合はレイヤーの線幅にフォールバックする
   // (以前はこのフォールバックが無く、該当する全エンティティが一律デフォルト線幅になっていた)。
-  /**
+  /*
    * 【追加 0.601】用紙座標 1 単位の mm。用紙の単位がインチのシートは 25.4、ほかは 1。
    * DWG は $INSUNITS を持たないので、0.600 まではインチの用紙でも mm とみなし、用紙空間の図形 (寸法など) の線が 25 倍の太さで上限に張り付いていた。
    */
@@ -2016,7 +2016,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // xf は CoordinateTransform のインスタンス。Y反転はキャンバスのtoScreen()側で
   // 別途行うため、ここではoffsetX/offsetY/scaleフィールドを直接使い(x()/y()は使わない)、
   // 反転なしの用紙座標への単純平行移動+スケールとして適用する。
-  /** 【追加 0.4641】図形を composeModelEntities で展開したときに出るレイヤを、最初に出る順に返す関数を作る (展開した図形のレイヤ。
+  /* 【追加 0.4641】図形を composeModelEntities で展開したときに出るレイヤを、最初に出る順に返す関数を作る (展開した図形のレイヤ。
    *  ブロックの中のレイヤ 0 は置いた側のレイヤ (resolveByBlock と同じ)、寸法の *D ブロックは挿入と同じく中身)。
    *  図形を写さずにブロックを 1 度ずつたどる (覚えは作った関数ごと) */
   static layerWalker(blocks: Record<string, CadBlock>): (e: CadEntity) => string[] {
@@ -2048,7 +2048,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       return out;
     };
   }
-  /** 【追加 0.4661】図形を写したときの重さ (_heavyFirst と同じ数え方: 図形 1 つ = 1、折れ線の頂点 CAD_VERTEX_WEIGHT 個 = 1)。
+  /* 【追加 0.4661】図形を写したときの重さ (_heavyFirst と同じ数え方: 図形 1 つ = 1、折れ線の頂点 CAD_VERTEX_WEIGHT 個 = 1)。
    *  ブロックは中身を入れ子までたどって足す (名前ごとに 1 度だけ。自分を参照するブロック・深すぎる入れ子は 0) */
   static drawWeigher(blocks: Record<string, CadBlock>): (e: CadEntity) => number {
     const memo = new Map<string, number>();
@@ -2068,7 +2068,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     };
     return e => one(e, 1);
   }
-  /** 【追加 0.4641】ビューポートの用紙の枠 (pb) をモデルの座標へ戻した窓 (composeModelEntities の逆。用紙 = (モデル + offset) × scale)。
+  /* 【追加 0.4641】ビューポートの用紙の枠 (pb) をモデルの座標へ戻した窓 (composeModelEntities の逆。用紙 = (モデル + offset) × scale)。
    *  線の太さ・点の印・丸めの分として、窓の大きさの 2 % を外へ広げる。写せない値なら null (窓で省かない) */
   static viewportWindow(pb: Bounds2D | null, xf: CoordinateTransform): Bounds2D | null {
     if (!pb || !(Math.abs(xf.scale) > 0) || !Number.isFinite(xf.scale)) return null;
@@ -2078,14 +2078,14 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const mx = Math.abs(x1 - x0) * 0.02, my = Math.abs(y1 - y0) * 0.02;
     return new Bounds2D(Math.min(x0, x1) - mx, Math.min(y0, y1) - my, Math.max(x0, x1) + mx, Math.max(y0, y1) + my);
   }
-  /** 【追加 0.4641】ビューポートの窓 win に掛かりうる図形か (R1)。範囲を確かに決められる図形だけを省き、決められないもの
+  /* 【追加 0.4641】ビューポートの窓 win に掛かりうる図形か (R1)。範囲を確かに決められる図形だけを省き、決められないもの
    *  (寸法・無限の線・点・ふくらみの大きいポリライン・フィット点だけのスプライン・中身の分からないブロックなど) はいつも残す。
    *  ブロックの範囲は入れ子をたどって 1 度だけ求める (覚えは呼ぶたびに作る) */
   static viewportKeep(win: Bounds2D | null, blocks: Record<string, CadBlock>, layerLt: (ln: string) => string = () => ''): (e: CadEntity) => boolean {
     if (!win) return () => true;
     return CadRenderer.viewportRanges(blocks, layerLt).keepIn(win);
   }
-  /** 【追加 0.8361】viewportKeep の中身 (図形 1 つ・ブロックの範囲の求め方) を、ブロックの中の図形を見分ける所 (viewportPlacedCull) と分け合う */
+  /* 【追加 0.8361】viewportKeep の中身 (図形 1 つ・ブロックの範囲の求め方) を、ブロックの中の図形を見分ける所 (viewportPlacedCull) と分け合う */
   static viewportRanges(blocks: Record<string, CadBlock>, layerLt: (ln: string) => string = () => '') {
     const memo = new Map<string, Bounds2D | null>();   // null = 範囲を決められない (省かない)
     // own はブロックの名前から定義を引く (名前が Object の持ち物と重なっても誤らない)。lay は図形のレイヤ
@@ -2168,7 +2168,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     };
     return { keepIn, leaf: leafM, insertExt, lay };
   }
-  /** 【追加 0.8361】用紙のビューポートで、モデルの図形を用紙へ写す (composeModelEntities) ときに、ブロックの中の図形も窓 (用紙の座標の pw) の外なら
+  /* 【追加 0.8361】用紙のビューポートで、モデルの図形を用紙へ写す (composeModelEntities) ときに、ブロックの中の図形も窓 (用紙の座標の pw) の外なら
    *  写さない見分け (DocumentPostProcessor.placedCull)。0.8351 までは窓の外を省くのはモデルの図形 (いちばん上の並び) だけで、図面全体を 1 つの
    *  ブロックにして置いた DWG・DXF (home floor plan: モデルの図形 13 個・展開して 11 万図形) は、窓の小さいビューポートでも 11 万図形を写した。
    *  省いた所には、いちばん上の並びと同じく印の点 (gapProps) を置き、次の同じレイヤの図形で破線の続きを切る。続けて省いたものは 1 つの印にまとめる。
@@ -2282,13 +2282,13 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
     ctx.setLineDash([]);
   }
-  /** 【追加 0.4661】ハッチングの線を引く範囲: 囲み b と、画面の近く (_cullRect、図面が画面に収まるときは無い) の重なり。重ならなければ null */
+  /* 【追加 0.4661】ハッチングの線を引く範囲: 囲み b と、画面の近く (_cullRect、図面が画面に収まるときは無い) の重なり。重ならなければ null */
   _hatchSpanRect(b: Bounds2D): { minX: number; minY: number; maxX: number; maxY: number } | null {
     const cr = this._cullRect;
     const r = cr ? { minX: Math.max(b.minX, cr.minX), minY: Math.max(b.minY, cr.minY), maxX: Math.min(b.maxX, cr.maxX), maxY: Math.min(b.maxY, cr.maxY) } : b;
     return r.minX <= r.maxX && r.minY <= r.maxY ? r : null;
   }
-  /** 【追加 0.4661】矩形 R の 4 隅を、点 (px,py) からの向き (vx,vy) へ写した値の [最小, 最大] */
+  /* 【追加 0.4661】矩形 R の 4 隅を、点 (px,py) からの向き (vx,vy) へ写した値の [最小, 最大] */
   static projRange(R: { minX: number; minY: number; maxX: number; maxY: number }, px: number, py: number, vx: number, vy: number): [number, number] {
     const a = (R.minX - px) * vx, c = (R.maxX - px) * vx, d = (R.minY - py) * vy, e = (R.maxY - py) * vy;
     return [Math.min(a, c) + Math.min(d, e), Math.max(a, c) + Math.max(d, e)];
@@ -2298,7 +2298,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const blk = new CadBlock('*VIEWTWIST', c, doc.entities());
     return DocumentPostProcessor.transformInsertEntities(new CadInsert('*VIEWTWIST', c, 1, 1, deg, EntityProperties.of('0', '0', CadColor.byLayer(), '', EntityProperties.LW_BY_LAYER)), blk, doc.blocks(), 0);
   }
-  /** 【追加 0.1233】JWW のランダム線の設定 (線種 11〜15 の線・円・円弧で、見出しに形があるときだけ) */
+  /* 【追加 0.1233】JWW のランダム線の設定 (線種 11〜15 の線・円・円弧で、見出しに形があるときだけ) */
   _jwwRandom(ent: CadEntity): { pattern: number; wide: number; pitch: number } | null {
     const rl = this.doc && this.doc._jww && this.doc._jww.randomLines;
     if (!rl || !(ent instanceof CadLine || ent instanceof CadArc || ent instanceof CadCircle)) return null;
@@ -2307,7 +2307,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const v = rl[a - 11];
     return v && v.wide > 0 ? v : null;
   }
-  /**
+  /*
    * 【追加 0.1233】画面の折れ線を、ピッチ (画素) ごとに横へ振幅 (画素) だけずらした波線にする。上下は形 (32 ビット) の順に 1 が上・0 が下。
    * Jw_cad の波の形そのものは公開されていないので近い形。点が多すぎる (とても長い線を大きく拡大した) ときは元のまま
    */
@@ -2361,7 +2361,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   //
   // 座標変換は toScreen() が持つので、ここでは「色・線幅・線種」を
   // 決めてから種類ごとの描画に振り分ける、という役割分担にしている。
-  /** 【追加 0.3436】画面 (印刷の描き先でも) を十分に覆う四角 (x, y, 幅, 高さ)。反転の切り抜き・文字の枠を空ける塗りに使う */
+  /* 【追加 0.3436】画面 (印刷の描き先でも) を十分に覆う四角 (x, y, 幅, 高さ)。反転の切り抜き・文字の枠を空ける塗りに使う */
   _coverRect(): [number, number, number, number] {
     const c = this.canvas as HTMLCanvasElement | null | undefined;
     const w = Math.max(c?.width || 0, c?.clientWidth || 0, 1), h = Math.max(c?.height || 0, c?.clientHeight || 0, 1);
@@ -2544,7 +2544,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     else if (ent instanceof CadInsert) this._paintMissingInsert(ent);
   }
   // -------------------------------------------------------------------------------------------------
-  /** 【変更 0.1673】JWW のランダム線 1〜5 (線種 11〜15) の線・円・円弧を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  /* 【変更 0.1673】JWW のランダム線 1〜5 (線種 11〜15) の線・円・円弧を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintJwwRandom(ent: CadEntity, rl: NonNullable<ReturnType<CadRenderer['_jwwRandom']>>) {
     const ctx = this.ctx;
     const pts: number[][] = [];
@@ -2574,7 +2574,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this._dashLastPoint = null;
     this._dashLastLineType = null;
   }
-  /** 【変更 0.1673】線を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  /* 【変更 0.1673】線を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintLine(ent: CadLine, dashSegEnd: Point2D | null, dashSegLenPx: number, ltName: string | undefined) {
     const ctx = this.ctx;
     const a = this.toScreen(ent.start().x, ent.start().y);
@@ -2589,7 +2589,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       this._dashLastLineType = ltName;
     }
   }
-  /** 【変更 0.1673】円を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  /* 【変更 0.1673】円を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintCircle(ent: CadCircle) {
     const ctx = this.ctx;
     const c = this.toScreen(ent.center().x, ent.center().y);
@@ -2601,7 +2601,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this._dashLastPoint = null;
     this._dashLastLineType = null;
   }
-  /** 【変更 0.1673】円弧を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  /* 【変更 0.1673】円弧を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintArc(ent: CadArc, dashSegEnd: Point2D | null, dashSegLenPx: number, ltName: string | undefined) {
     const ctx = this.ctx;
     // 【修正箇所3】Y軸反転アルゴリズムの堅牢化 (局所的な AffineTransform の活用)
@@ -2629,7 +2629,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     //              ctx.arc(c[0], c[1], r, sa, ea, canvasCcw);
     //              ctx.stroke();
   }
-  /** 【変更 0.1673】ポリライン (ふくらみのある頂点は円弧)を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  /* 【変更 0.1673】ポリライン (ふくらみのある頂点は円弧)を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintPolyline(ent: CadPolyline) {
     const ctx = this.ctx;
     // 【修正箇所2】ポリラインの Bulge (ふくらみ成分) の描画対応
@@ -2689,7 +2689,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     if (ent.closed() && !restart) ctx.closePath();   // 【変更 0.2841】始め直すときは閉じる辺も上で 1 本の小道として引いた
     ctx.stroke();
   }
-  /** 【変更 0.1673】SOLID (塗った 3・4 角形)を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  /* 【変更 0.1673】SOLID (塗った 3・4 角形)を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintSolid(ent: CadSolid) {
     const ctx = this.ctx;
     // DXF/SXFのSOLID頂点順序は p1,p2,p4,p3 (連番ではない)。mathacad/model/entity/CadSolid.java
@@ -2706,7 +2706,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     ctx.closePath();
     ctx.fill();
   }
-  /** 【変更 0.1673】XLINE・RAYを描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  /* 【変更 0.1673】XLINE・RAYを描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintXline(ent: CadXline) {
     const ctx = this.ctx;
     // 【追加 0.971】XLINE・RAY。画面の外まで伸ばして引く
@@ -2724,7 +2724,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     ctx.lineTo(b[0], b[1]);
     ctx.stroke();
   }
-  /** 【変更 0.1673】WIPEOUTを描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  /* 【変更 0.1673】WIPEOUTを描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintWipeout(ent: CadWipeout) {
     const ctx = this.ctx;
     // 【追加 0.971】WIPEOUT。背景の色で塗って下の図形を隠し、枠を出す指定なら図形の色で枠を引く
@@ -2738,7 +2738,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     ctx.restore();
     if (ent.frame) ctx.stroke();
   }
-  /** 【変更 0.1673】点を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  /* 【変更 0.1673】点を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintPoint(ent: CadPoint, effectiveScale: number) {
     const ctx = this.ctx;
     const p = this.toScreen(ent.pos.x, ent.pos.y);
@@ -2750,7 +2750,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     ctx.arc(p[0], p[1], r, 0, Math.PI * 2); // PDFRendererに合わせて点を小さく
     ctx.fill();
   }
-  /** 【追加 0.3405】埋め込み文字を置き換えた文字 (置き換えないなら null)。ファイルの場所・保存日時は表示中のファイル、メモは見出しの $MEMO */
+  /* 【追加 0.3405】埋め込み文字を置き換えた文字 (置き換えないなら null)。ファイルの場所・保存日時は表示中のファイル、メモは見出しの $MEMO */
   _jwwEmbed(ent: CadText): string | null {
     const f = this.fileData && this.fileData.file;
     const path = String((f && f.customPath) || (this.fileData && this.fileData.name) || '');
@@ -2759,7 +2759,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const memo = h ? String((typeof (h as { variable?: unknown }).variable === 'function' ? (h as { variable(n: string): unknown }).variable('$MEMO') : (h as Record<string, unknown>)['$MEMO']) ?? '') : '';
     return jwwEmbedText(ent.txt, { path, saved, now: new Date(), scale: ent.jwwEmbed || 1, memo });
   }
-  /**
+  /*
    * 【追加 0.2843】1 行の文字の飾り (下線・上線・取り消し線) を引く。今の座標系 (回転・幅の倍率・斜体を掛けた後) で、x・y は fillText に渡した位置、
    * 揃え・基準線は ctx の textAlign・textBaseline のまま。太さは字の大きさの 1/16 (1 画素以上)、色は字と同じ (fillStyle)
    */
@@ -2788,7 +2788,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     ctx.stroke();
     ctx.restore();
   }
-  /** 【追加 0.4062】字の書体と、文字の高さから字の大きさ (px) への倍率。TrueType の書体 (DXF・DWG の文字スタイルの Arial など) は
+  /* 【追加 0.4062】字の書体と、文字の高さから字の大きさ (px) への倍率。TrueType の書体 (DXF・DWG の文字スタイルの Arial など) は
    *  その書体で、大文字の高さが文字の高さになる大きさ (AutoCAD と同じ) にする。書体が無い・SHX・日本語の書体は今までどおり MS ゴシックで、
    *  字の枠 (em) の高さを文字の高さにする (倍率 1) */
   static cadFace(family: string | null | undefined): { css: string; k: number } {
@@ -2814,7 +2814,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     return { css, k };
   }
   static DEFAULT_FACE = { css: "'MS Gothic', sans-serif", k: 1 };
-  /**
+  /*
    * 【追加 0.4101】JWW・JWC の文字の書体 (図面の書体名)。大きさは字の枠 (em) なので k は 1。ＭＳ ゴシック・名前が無いものは今までどおり。
    * 0.4062 までは書体名を見ずに、どの文字も ＭＳ ゴシックで描いていた (ＭＳ 明朝の文字も)。無い PC では、明朝は serif、ほかは ＭＳ ゴシックになる
    */
@@ -2834,19 +2834,19 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     return face;
   }
   static _jwwFaces = new Map<string, { css: string; k: number }>();
-  /** 【追加 0.4062】よく使う TrueType の書体の大文字の高さ (em に対する比。各書体の OS/2 の sCapHeight ÷ unitsPerEm) */
+  /* 【追加 0.4062】よく使う TrueType の書体の大文字の高さ (em に対する比。各書体の OS/2 の sCapHeight ÷ unitsPerEm) */
   static CAP_HEIGHT: Record<string, number> = {
     'Arial': 0.716, 'Arial Narrow': 0.716, 'Arial Black': 0.716, 'Times New Roman': 0.662, 'Courier New': 0.571, 'Verdana': 0.727, 'Tahoma': 0.727,
     'Calibri': 0.644, 'Cambria': 0.667, 'Segoe UI': 0.700, 'Georgia': 0.692, 'Trebuchet MS': 0.715, 'Century Gothic': 0.718, 'Consolas': 0.638,
   };
   static _faceK = new Map<string, number>();
-  /** 【追加 0.4062】文字スタイルの名前から TrueType の書体名 (図面の _textFonts。DXF・DWG だけが持つ) */
+  /* 【追加 0.4062】文字スタイルの名前から TrueType の書体名 (図面の _textFonts。DXF・DWG だけが持つ) */
   _styleFamily(style: string | null | undefined): string | null {
     const tf = this.doc && this.doc._textFonts;
     return tf && style ? tf[String(style).toUpperCase()] || null : null;
   }
   // 文字 (TEXT・MTEXT・ATTRIB) を描く。書体・幅の比・傾き・揃え・縦書き・下線と上線・JWW の埋め込み文字を扱う
-  /** 【変更 0.1673】1 行の文字を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  /* 【変更 0.1673】1 行の文字を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintText(ent: CadText, effectiveScale: number) {
     const ctx = this.ctx;
     // 【追加 0.3405】JWW の埋め込み文字 (ファイル名・日付・縮尺など)。設定でオンにしたときだけ置き換える (Jw_cad の既定と同じに、既定は書いたまま)。
@@ -3087,7 +3087,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
     ctx.restore();
   }
-  /** 【変更 0.1673】複数行の文字を描く。0.1672 までは renderEntity の中にあった
+  /* 【変更 0.1673】複数行の文字を描く。0.1672 までは renderEntity の中にあった
    *  【変更 0.3434】組み版 (cad-mtext の layoutMtext) どおりに、折り返し・段組み・段落の揃え・タブ・字ごとの書式 (高さ・幅・斜体・字間・色・
    *  太字・斜体・下線・上線・取り消し線)・積み上げを描く。0.3433 までは書式を外した字を改行だけで同じ大きさで描いた (dxf-oss-1212 の I1〜I6) */
   _paintMtext(ent: CadMtext, layerColor?: CadColor) {
@@ -3180,7 +3180,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     ctx.fillStyle = baseFill;
     ctx.strokeStyle = baseFill;
   }
-  /** 【変更 0.10843】MTEXT の字ごとの色 (命令の束 cad-draw-kernel.ts と同じ決め方にするため _paintMtext の中から出した)。色の無い字は base (図形の色) */
+  /* 【変更 0.10843】MTEXT の字ごとの色 (命令の束 cad-draw-kernel.ts と同じ決め方にするため _paintMtext の中から出した)。色の無い字は base (図形の色) */
   static mtextColor(st: Pick<MtStyle, 'rgb' | 'aci'>, layerColor: CadColor | undefined | null, theme: string, alpha: number, base: string | CanvasGradient | CanvasPattern) {
     let c: CadColor | null = null;
     if (st.rgb !== null) c = new CadColor(CadColor.RGB, (st.rgb >> 16) & 255, (st.rgb >> 8) & 255, st.rgb & 255);
@@ -3188,7 +3188,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     else if (st.aci === 256 && layerColor) c = CadColor.of(layerColor);
     return c ? CadRenderer.withAlpha(CadRenderer.resolveDisplayColor(c.toHex(), theme), alpha) : base;
   }
-  /** 【追加 0.3434】MTEXT の組み版 (文字・高さ・幅などが変わらない限り作り直さない) */
+  /* 【追加 0.3434】MTEXT の組み版 (文字・高さ・幅などが変わらない限り作り直さない) */
   static _mtLayouts = new WeakMap<CadMtext, { key: string; lay: MtLayout }>();
   static _mtMeasure: CanvasRenderingContext2D | null = null;
   static mtextLayout(ent: CadMtext, family: string | null = null): MtLayout {
@@ -3205,7 +3205,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     CadRenderer._mtLayouts.set(ent, { key, lay });
     return lay;
   }
-  /** 字の幅 (図面の単位)。100 px の字で測って高さに合わせる。canvas の無い所 (試験) は半角 0.6・全角 1 の見積もり */
+  /* 字の幅 (図面の単位)。100 px の字で測って高さに合わせる。canvas の無い所 (試験) は半角 0.6・全角 1 の見積もり */
   static mtextMeasure(s: string, st: MtStyle, hAbs: number) {
     let m = CadRenderer._mtMeasure;
     if (!m) {
@@ -3226,7 +3226,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     for (const ch of s) w += CadRenderer.isFullWidthChar(ch) ? 1 : 0.6;
     return w;
   }
-  /** 【変更 0.1673】楕円・楕円弧を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  /* 【変更 0.1673】楕円・楕円弧を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintEllipse(ent: CadEllipse) {
     const ctx = this.ctx;
     // 【重大修正】majorAxisEndpointは中心からの相対ベクトルであり(mathacadの
@@ -3245,7 +3245,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     ctx.ellipse(c[0], c[1], majorLen, minorLen, -rotation, -ent.startParam(), -ent.endParam(), true);
     ctx.stroke();
   }
-  /** 【変更 0.1673】スプラインを描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  /* 【変更 0.1673】スプラインを描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintSpline(ent: CadSpline) {
     const ctx = this.ctx;
     // 制御点を直接結ぶのではなく、B-Spline曲線を評価して描画する
@@ -3262,7 +3262,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     if (ent.isClosed()) ctx.closePath();
     ctx.stroke();
   }
-  /** 【変更 0.1673】寸法を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  /* 【変更 0.1673】寸法を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintDimension(ent: CadDimension, compositionScale: number, layerColor: CadColor) {
     const ctx = this.ctx;
     // SvgRenderer/PdfRendererと同様に、匿名ブロック(*D)を展開して描画
@@ -3341,7 +3341,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       }
     }
   }
-  /** 【追加 0.4164】ハッチングのグラデーションの塗り。輪を向き (ang) の軸で測った範囲に、名前ごとの形で 2 色を置く
+  /* 【追加 0.4164】ハッチングのグラデーションの塗り。輪を向き (ang) の軸で測った範囲に、名前ごとの形で 2 色を置く
    *  (LINEAR = 1→2、CYLINDER = 1→2→1、SPHERICAL = 中心が 2 の円、HEMISPHERICAL = 下の辺の中ほどが 2 の円、CURVED = 下が 2 の曲がった帯。
    *  INV… は 2 色を入れ替える)。shift が 0 でなければ中心を左上へずらす (AutoCAD の「中央」を外したとき)。座標は画面の上で作る */
   _hatchGradient(gr: NonNullable<CadHatch['grad']>, loops: Point2D[][]): CanvasGradient | null {
@@ -3384,7 +3384,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     return g;
   }
   // ハッチングを描く。塗り (SOLID) は塗って輪郭、模様は輪郭と中の線。文字の枠の所は抜く
-  /** 【変更 0.1673】ハッチングを描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  /* 【変更 0.1673】ハッチングを描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintHatch(ent: CadHatch) {
     const ctx = this.ctx;
     // mathacad/renderer/svg/SvgRenderer.java の renderHatch()/renderHatchLines() 相当。
@@ -3489,7 +3489,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       if (tbLoops.length) ctx.restore();
     }
   }
-  /** 【変更 0.1673】定義の見つからないブロックの挿入を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  /* 【変更 0.1673】定義の見つからないブロックの挿入を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintMissingInsert(ent: CadInsert) {
     const ctx = this.ctx;
     // 注意: 正常なブロックは render() 内で展開・キャッシュ済みのためここには到達しません。

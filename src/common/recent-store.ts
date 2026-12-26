@@ -27,7 +27,7 @@ export const RECENT_MAX = 5;
 const DB_NAME = 'edeliv-recent';
 const STORE = 'entries';
 
-/** このブラウザーで履歴を持てるか (扱い口を残して、あとで許可を求められるか) */
+/* このブラウザーで履歴を持てるか (扱い口を残して、あとで許可を求められるか) */
 export function recentSupported(w: any = globalThis): boolean {
   try {
     return typeof w.showDirectoryPicker === 'function' && !!w.indexedDB &&
@@ -35,7 +35,7 @@ export function recentSupported(w: any = globalThis): boolean {
   } catch { return false; }
 }
 
-/** 新しく開いたものを先頭に置いた並びを返す。同じもの (same が真) は前のものを除く。RECENT_MAX 件まで */
+/* 新しく開いたものを先頭に置いた並びを返す。同じもの (same が真) は前のものを除く。RECENT_MAX 件まで */
 export async function mergeRecent(list: RecentEntry[], e: RecentEntry, same: (a: RecentEntry, b: RecentEntry) => Promise<boolean>): Promise<RecentEntry[]> {
   const rest: RecentEntry[] = [];
   for (const x of list) {
@@ -46,13 +46,13 @@ export async function mergeRecent(list: RecentEntry[], e: RecentEntry, same: (a:
   return [e, ...rest].slice(0, RECENT_MAX);
 }
 
-/** 同じフォルダ・ファイルか。isSameEntry が使えればそれで、無ければ種類と名前で */
+/* 同じフォルダ・ファイルか。isSameEntry が使えればそれで、無ければ種類と名前で */
 export async function sameEntry(a: RecentEntry, b: RecentEntry): Promise<boolean> {
   if (a.handle && b.handle && typeof a.handle.isSameEntry === 'function') return !!(await a.handle.isSameEntry(b.handle));
   return a.kind === b.kind && a.name === b.name;
 }
 
-/** 開いた日時の短い書き方: 今日 15:30 / 昨日 15:30 / 11/20 09:12 / 2025/11/20 */
+/* 開いた日時の短い書き方: 今日 15:30 / 昨日 15:30 / 11/20 09:12 / 2025/11/20 */
 export function recentWhen(time: number, now: number = Date.now()): string {
   const d = new Date(time), n = new Date(now);
   const hm = localTime(d);   // 【変更 0.1951】common/date-text の 1 つを使う
@@ -101,20 +101,20 @@ function serial<T>(f: () => Promise<T>): Promise<T> {   // f を前の書き換�
   chain = p.catch(e => ignored('失敗はその呼び出しに返す。次の書き換えは続ける', e));
   return p;
 }
-/** 保存先にある行を全部 (5 件で切らずに) 返す */
+/* 保存先にある行を全部 (5 件で切らずに) 返す */
 async function allRows(): Promise<RecentEntry[]> {
   return ((await tx<RecentEntry[]>('readonly', s => s.getAll())) || []).filter(e => !!e);
 }
 
 export const RecentStore = {
-  /** 新しい順に返す。読めなければ空 */
+  /* 新しい順に返す。読めなければ空 */
   async list(): Promise<RecentEntry[]> {
     try {
       const all = (await tx<RecentEntry[]>('readonly', s => s.getAll())) || [];
       return all.filter(e => e?.handle).sort((a, b) => b.time - a.time).slice(0, RECENT_MAX);
     } catch { return []; }
   },
-  /** 開けたものを先頭に足す (同じものは置き換え、RECENT_MAX 件を超えた古いものは消す) */
+  /* 開けたものを先頭に足す (同じものは置き換え、RECENT_MAX 件を超えた古いものは消す) */
   // 【修正 0.938】順番に行い (serial)、見えていない 6 件目以降の行も数えて消す (936-02)
   async add(handle: any, title: string, now = Date.now()): Promise<void> {
     if (!handle || (handle.kind !== 'directory' && handle.kind !== 'file')) return;
@@ -138,7 +138,7 @@ export const RecentStore = {
     }));
   },
   async remove(id: string): Promise<void> { await serial(() => tx('readwrite', s => { s.delete(id); })); },   // 覚えたもの 1 つを消す
-  /** 全部消す (「履歴を消す」・⚙ でオフにしたとき・「すべて初期値に戻す」) */
+  /* 全部消す (「履歴を消す」・⚙ でオフにしたとき・「すべて初期値に戻す」) */
   async clear(): Promise<void> {
     try { await serial(() => tx('readwrite', s => { s.clear(); })); } catch { /* 開けない保存先には消すものも無い */ }
   }

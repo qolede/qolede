@@ -25,10 +25,10 @@ export interface PsSink {   // 分けた映像と音の受け取り手
 }
 
 const DETECT_BYTES = 192 * 3 + 4;   // 形を決めるのに要る頭の長さ
-/** 【追加 0.9381】音の種類の番号 (rust/kernels の demux.rs と同じ。0 はまだ無い) */
+/* 【追加 0.9381】音の種類の番号 (rust/kernels の demux.rs と同じ。0 はまだ無い) */
 const KIND_OF: (PsAudioKind | null)[] = [null, 'mpa', 'ac3', 'lpcm', 'aac'];
 const codeOf = (k: PsAudioKind | null) => k ? KIND_OF.indexOf(k) : 0;   // 音の種類の番号 (無ければ 0)
-/** DVD の LPCM の見出しの 1 バイト (副番号から 5 バイト目) から、ビット数・標本の速さ・音の数 */
+/* DVD の LPCM の見出しの 1 バイト (副番号から 5 バイト目) から、ビット数・標本の速さ・音の数 */
 const lpcmOf = (x: number): PsLpcm => ({ bits: [16, 20, 24, 0][x >> 6], rate: [48000, 96000, 44100, 32000][(x >> 4) & 3], channels: (x & 7) + 1 });
 // MPEG-PS・MPEG-TS・生の映像 (.m2v) を少しずつ受け、映像と音声 (MPEG 音声・AC-3・LPCM・AAC) の中身に分ける
 export class PsDemuxer {
@@ -37,12 +37,12 @@ export class PsDemuxer {
   videoId = -1;
   audioId = -1;   // C0〜DF はそのまま、私用ストリーム 1 は 0x100 + 副番号、MPEG-TS は 0x200 + PID
   audioKind: PsAudioKind | null = null;
-  /** 読み飛ばした (壊れている・知らない) バイトの数 */
+  /* 読み飛ばした (壊れている・知らない) バイトの数 */
   skipped = 0;
   private sink: PsSink;
   constructor(sink: PsSink) { this.sink = sink; }
 
-  /** MPEG-TS の区切りの長さ (188・192)。プログラムストリームなら 0 */
+  /* MPEG-TS の区切りの長さ (188・192)。プログラムストリームなら 0 */
   private ts = 0;
   private pmtPid = -1;
   private tsVideo = -1;
@@ -67,7 +67,7 @@ export class PsDemuxer {
     this.raw = b.length >= 4 && b[0] === 0 && b[1] === 0 && b[2] === 1 && b[3] === 0xB3;
     this.ts = this.raw ? 0 : tsPacketSize(b);
   }
-  /** 残りを読み切る (最後の区切りが短く切れていても、ある所まで渡す) */
+  /* 残りを読み切る (最後の区切りが短く切れていても、ある所まで渡す) */
   end(): void {
     if (this.raw === null && this.rest.length) {
       const b = this.rest;
@@ -83,7 +83,7 @@ export class PsDemuxer {
     this.rest = new Uint8Array(0);
   }
 
-  /**
+  /*
    * 【変更 0.9381】b を読めるところまで読み (MPEG-TS は区切りごと、プログラムストリームは PES ごと)、映像と音を sink に渡して、使ったバイト数を返す。
    * 読むのは rust/kernels の ps_parse (0.9380 までの parse・parseTs・packet を写したもの)。部品は中身の位置と長さを返し、sink には b の subarray を渡す (写さない)。
    * 状態 (選んだ映像・音、PMT の PID など) は呼ぶたびに渡して書き戻す (部品が作り直されても続けられるように)
@@ -113,9 +113,9 @@ export class PsDemuxer {
 
 // ---- AC-3 (1 区切り 1536 標本)・AAC の ADTS (1 区切り 1024 標本) の区切り ----
 export interface Ac3Frame { bytes: Uint8Array; rate: number; channels: number }   // AC-3 のコマ 1 つ
-/** ADTS の区切り 1 つ。bytes は見出しを除いた中身、config は MP4 に書く AudioSpecificConfig (2 バイト) */
+/* ADTS の区切り 1 つ。bytes は見出しを除いた中身、config は MP4 に書く AudioSpecificConfig (2 バイト) */
 export interface AacFrame { bytes: Uint8Array; rate: number; channels: number; config: Uint8Array }
-/**
+/*
  * 【変更 0.9381】AC-3 (kind 0)・ADTS (kind 1) の流れを、途中で切れた所を次まで残しながら区切りに分ける。見出しを読んで切るのは rust/kernels の audio_frames
  * (0.9380 までの ac3Header・adtsHeader と Ac3Framer・AdtsFramer の push を写したもの)。部品は 5 個ずつ (中身の位置・長さ・速さ・音の数・AudioSpecificConfig) を返す
  */
@@ -136,7 +136,7 @@ class Framer {
     return { b, f: r.f };
   }
 }
-/** AC-3 の基本ストリームを区切りに分ける (途中で切れた所は次まで残す) */
+/* AC-3 の基本ストリームを区切りに分ける (途中で切れた所は次まで残す) */
 export class Ac3Framer extends Framer {
   constructor() { super(0); }
   // AC-3 の流れを枠 (同期の印 0x0B77 から) に切る
@@ -146,7 +146,7 @@ export class Ac3Framer extends Framer {
     return out;
   }
 }
-/** ADTS の AAC を区切りに分ける (途中で切れた所は次まで残す) */
+/* ADTS の AAC を区切りに分ける (途中で切れた所は次まで残す) */
 export class AdtsFramer extends Framer {
   constructor() { super(1); }
   // AAC (ADTS) の流れを枠に切る
@@ -159,7 +159,7 @@ export class AdtsFramer extends Framer {
   }
 }
 
-/** DVD の LPCM (大きい方が先の 16 ビット、左右交互。20・24 ビットは 2 標本ごとにまとめた形) を左右 2 つの f32 に。channels が 3 以上なら前の 2 つだけ。
+/* DVD の LPCM (大きい方が先の 16 ビット、左右交互。20・24 ビットは 2 標本ごとにまとめた形) を左右 2 つの f32 に。channels が 3 以上なら前の 2 つだけ。
  *  【変更 0.9381】rust/kernels の lpcm_f32 (0.9380 までの TypeScript を写したもの) */
 export function lpcmToF32(b: Uint8Array, f: PsLpcm): Float32Array {
   if (f.bits !== 16 && f.bits !== 20 && f.bits !== 24) return new Float32Array(0);

@@ -32,7 +32,7 @@ const FOREIGN: Foreign[] = [
 const BY_EXT = new Map<string, Foreign>();
 for (const f of FOREIGN) for (const e of f.exts) BY_EXT.set(e, f);
 
-/** 名前から分かる形式なら、案内の文 (形式の名前と開けるソフト)。分からなければ null */
+/* 名前から分かる形式なら、案内の文 (形式の名前と開けるソフト)。分からなければ null */
 export function foreignFormatMessage(fileName: string): string | null {
   const f = fileName.includes('.') ? BY_EXT.get(fileExt(fileName)) : undefined;
   return f ? '「' + fileName + '」は ' + f.name + ' です。電子成果品ビューワでは表示できません。' + f.open : null;

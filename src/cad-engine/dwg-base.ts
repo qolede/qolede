@@ -29,14 +29,14 @@ import { acisWireframe, parseAcis, parseSab } from './acis';   // 【追加 0.10
 import { minsertPoints } from './cad-geom';   // 【追加 0.11521】MINSERT の挿入点 (DXF と共通)
 // 【追加 0.319】型。ハンドルの参照 (readHandle の結果)
 export interface DwgHandleRef { code: number; offset: bigint; }
-/** オブジェクトを読むリーダーと、型・大きさ (getObjectReaderAndType の結果) */
+/* オブジェクトを読むリーダーと、型・大きさ (getObjectReaderAndType の結果) */
 // 【削除 0.9851】DwgObjCtx (R2007・R2010 の createObjCtx が返したもの)。オブジェクトを開く読みは計算の部品 (dwg_obj.rs) に移した
 export interface DwgObjInfo {
   reader: DwgPos; type: number; dsAlreadyConsumed: boolean; selfHandleAndEedConsumed: boolean;
   stringReader: DwgPos | null; handleReader: DwgPos | null; start: number; ds: number; selfH?: bigint;
   eed?: { code: number; value: string }[] | null;   // 【追加 0.8205】
 }
-/** 【追加 0.580】図形の共通の見出しを読んだ結果 (版の違いは _openEntity の中で吸収する) */
+/* 【追加 0.580】図形の共通の見出しを読んだ結果 (版の違いは _openEntity の中で吸収する) */
 export interface DwgEntityHead {
   info: DwgObjInfo; r: DwgPos; sr: DwgPos | null; type: number; selfH: bigint;
   mode: number; reac: number; xDicMissing: boolean; col: number; rgb: number | null; hasBook: boolean;
@@ -47,7 +47,7 @@ export interface DwgEntityHead {
   owner?: bigint;     // 【追加 0.973】所有者 (種類 0 のとき。ブロックの中の図形)
   gfx?: Uint8Array | null;   // 【追加 0.1086】代理図形 (proxy graphics) のバイト列。描けない独自の図形はこれで描く
 }
-/** 【追加 0.580】図形の本体を読むときに、ハンドル部で要るものを控える */
+/* 【追加 0.580】図形の本体を読むときに、ハンドル部で要るものを控える */
 interface DwgPending {
   kind: 'insert' | 'minsert' | 'poly2d' | 'poly3d' | 'pface' | 'mesh' | 'image' | 'wide' | 'tolerance' | 'mleader' | 'mpolygon' | 'viewport' | 'leader' | 'mtextbg' | 'underlay' | 'mline';
   fill?: CadColor | null;   // 【追加 0.1171】MPOLYGON の塗りの色 (null なら図形の色)
@@ -68,22 +68,22 @@ interface DwgPending {
   segDash?: boolean;   // 【追加 0.2841】2D ポリラインに線種の生成 (PLINEGEN) が無い
   ex?: number[]; ez?: number; uPx?: number[]; vPx?: number[]; size?: number[]; ins?: number[];
 }
-/** 【追加 0.580】クラス番号 (500 以降) の図形のうち、読むものの内部の番号 */
+/* 【追加 0.580】クラス番号 (500 以降) の図形のうち、読むものの内部の番号 */
 // 【追加 0.973】ARC_DIMENSION 1003・MULTILEADER 1004・ACAD_TABLE 1005 (固定の番号の無いクラスの図形)
 // 【追加 0.1171】MPOLYGON 1006 (AutoCAD Map などの多角形。0.1170 までは描かなかった)
 // 【追加 0.1214】MESH 1011・HELIX 1012
 // 【追加 0.1225】PDFUNDERLAY 1007・DWFUNDERLAY 1008・DGNUNDERLAY 1009 (下敷き)
 const CLASS_TYPE: Record<string, number> = { LWPOLYLINE: 77, LWPLINE: 77, HATCH: 78, LAYOUT: 82, IMAGE: 1001, WIPEOUT: 1002, ARC_DIMENSION: 1003, MULTILEADER: 1004, ACAD_TABLE: 1005, MPOLYGON: 1006, PDFUNDERLAY: 1007, DWFUNDERLAY: 1008, DGNUNDERLAY: 1009, MESH: 1011, HELIX: 1012, LARGE_RADIAL_DIMENSION: 1013, ARCALIGNEDTEXT: 1014, POSITIONMARKER: 1015 };   // 【追加 0.4146】1015 地理位置の印   // 【追加 0.4143】1014 円弧に沿う文字   // 【追加 0.4142】1013 折り曲げ半径寸法
-/** LAYOUT から読んだシートの名前・タブ順・用紙 */
+/* LAYOUT から読んだシートの名前・タブ順・用紙 */
 export interface DwgLayoutInfo { name: string; tab: number; paperW: number; paperH: number; plotRot: number; units: number; margins: number[]; }
 // =================================================================================================
 // ====== DWG の版に共通の処理 ======
 // =================================================================================================
-/** 【追加 0.1634】図形の本体の読み手 (BaseDwgParser._ent…) の戻り値。_pend を置いたときは属性 (EntityProperties) */
+/* 【追加 0.1634】図形の本体の読み手 (BaseDwgParser._ent…) の戻り値。_pend を置いたときは属性 (EntityProperties) */
 type DwgEntityBody = CadEntity | CadViewport | CadEntity[] | EntityProperties | null;
-/** 【追加 0.1634】仮の属性 (層・色・線種・太さは後で _entityTail が付け直す)。0.1633 までは parseEntityBody の中の P0 */
+/* 【追加 0.1634】仮の属性 (層・色・線種・太さは後で _entityTail が付け直す)。0.1633 までは parseEntityBody の中の P0 */
 const entityP0 = () => EntityProperties.of("0", "#000", "CONTINUOUS", 0.25);
-/** 【追加 0.3771】図形の中の SAT (版 1) の隠し方を戻す表 (0x21〜0x7E は 0x9F から引く、タブは空白、ほかはそのまま) */
+/* 【追加 0.3771】図形の中の SAT (版 1) の隠し方を戻す表 (0x21〜0x7E は 0x9F から引く、タブは空白、ほかはそのまま) */
 
 // DWG の版ごとの読み取りが共有する元: オブジェクトの位置の表から図形・画層・ブロック・スタイルなどのオブジェクトを読み、図形のモデル (model) にする
 export class BaseDwgParser {
@@ -118,7 +118,7 @@ export class BaseDwgParser {
   declare xrecordHandles: bigint[];   // 【追加 0.4612】XRECORD (型 79)。図面のプロパティ (DWGPROPS COOKIE) を探す
   declare vportHandles: bigint[];   // 【追加 0.4402】ビューポートの表 (VPORT、型 65) の項目
   declare blockCtrl: bigint;
-  /** 【追加 0.1512】読み飛ばしの記録に出す名前 (Dwg2004Parser など)。R2004・R2007・R2010 で共通にした parseBlocks・parseModelSpaceEntities が使う */
+  /* 【追加 0.1512】読み飛ばしの記録に出す名前 (Dwg2004Parser など)。R2004・R2007・R2010 で共通にした parseBlocks・parseModelSpaceEntities が使う */
   declare parserName: string;
   // 【削除 0.1633】psBlockHandles (用紙空間ブロックのハンドル)。控えるだけで読む所が無かった (finishDocument の使わない引数だった)。用紙空間は psBlockKeyByHandle で見る
   declare psBlockKeyByHandle: Map<bigint, string>;   // 用紙空間ブロックの「ハンドル → blocks{} のキー」
@@ -129,17 +129,17 @@ export class BaseDwgParser {
   declare textDecoder: TextDecoder | null;   // 【追加 0.580】文字コードの解読器 (オブジェクトごとに作らない)
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.1561】版ごとの読み手が持つもの。0.1560 までは宣言が無く、(this as any) で呼んでいた
-  /** ファイルの頭と区画を読み、objectMap などを埋める (Dwg2000Parser・Dwg2004Parser・Dwg2007Parser・Dwg2010Parser) */
+  /* ファイルの頭と区画を読み、objectMap などを埋める (Dwg2000Parser・Dwg2004Parser・Dwg2007Parser・Dwg2010Parser) */
   readFileHeader(): void { throw new Error((this.parserName || 'BaseDwgParser') + ' は readFileHeader を持っていません'); }
   // 【削除 0.9851】createObjReader (R13〜R2000・R2004)・createObjCtx (R2007・R2010)。版ごとの開き方は計算の部品 (dwg_obj.rs の obj_open) が読む
-  /** 【追加 0.9851】オブジェクトの読みの部品 (パーサー 1 つに 1 つ、オブジェクトの区画を置いたもの) */
+  /* 【追加 0.9851】オブジェクトの読みの部品 (パーサー 1 つに 1 つ、オブジェクトの区画を置いたもの) */
   _dwgK: DwgKernel | null = null;
   _kern(): DwgKernel {   // オブジェクトの区画を読む部品 (区画が替われば作り直す)
     const d = this.objectsData;
     if (!this._dwgK || this._dwgK.data !== d) this._dwgK = new DwgKernel(d);
     return this._dwgK;
   }
-  /** 【追加 0.9873】読み手 r のデータを置いた部品 (ふつうはオブジェクトの区画の部品。別のバイト列の読み手なら、それを置いた部品を 1 つ控えて使い回す) */
+  /* 【追加 0.9873】読み手 r のデータを置いた部品 (ふつうはオブジェクトの区画の部品。別のバイト列の読み手なら、それを置いた部品を 1 つ控えて使い回す) */
   _dwgKx: DwgKernel | null = null;
   _kernOf(r: { data: Uint8Array }): DwgKernel {   // 【変更 0.10953】データだけを見る (クラスの表はバイト列を渡す)
     const K = this._dwgK;
@@ -205,7 +205,7 @@ export class BaseDwgParser {
     // R2010 からは start・ds を持たない (undefined のまま。0.1560 までと同じ)
     return { reader, type, dsAlreadyConsumed: true, selfHandleAndEedConsumed: true, stringReader, handleReader, start: undefined as unknown as number, ds: undefined as unknown as number, selfH, eed };
   }
-  /** 【追加 0.9851】位置の値が正しくないときの文 (0.9811 までの createObjReader・createObjCtx と同じ) */
+  /* 【追加 0.9851】位置の値が正しくないときの文 (0.9811 までの createObjReader・createObjCtx と同じ) */
   static BAD_OFFSET = ["createObjReader: 無効なoffset(", "createObjCtx: 無効なoffset(", "createObjCtx: 無効なbyteOffset("];
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】クラス番号の図形を、固定の番号と同じ読み方に寄せる。R2000 までの LWPOLYLINE・HATCH はクラス番号で書かれる
@@ -225,7 +225,7 @@ export class BaseDwgParser {
     return { numReactors: R[3], xDicMissing: R[4] !== 0 };
   }
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.1223】色見本の色 (DBCOLOR、LibreDWG の dwg.spec の DBCOLOR = CMC 1 つ) の RGB。CMC は R2004 から BS 索引・BL RGB の順。
+  /* 【追加 0.1223】色見本の色 (DBCOLOR、LibreDWG の dwg.spec の DBCOLOR = CMC 1 つ) の RGB。CMC は R2004 から BS 索引・BL RGB の順。
    * RGB の印 (上の 8 ビットが 0xC2) が無い・読めないときは null。同じハンドルは 1 度だけ読む */
   declare _dbColors: Map<bigint, number | null> | undefined;
   _dbColorRgb(h: bigint): number | null {   // DBCOLOR のハンドルの RGB (無ければ null。覚える)
@@ -410,9 +410,9 @@ export class BaseDwgParser {
   // 処理だった (同じ直しを 3 か所に入れてきた)。版の違いは getObjectReaderAndType・_objHead・handleSectionReader で吸収する。
   // 読む順と、壊れたときに止まる所は 0.1511 と同じ (見本 661 個の DWG で読み取りの結果が同じことを確かめた)。R2000 までは Dwg2000Parser が持つ
   // (【変更 0.1671】_openBlockControl は R2000 の readControlEntries も使う)
-  /** BLOCK_CONTROL を開き、ハンドル部の親・反応・外部辞書を読み終えた所のリーダーと、ブロックの数を返す */
+  /* BLOCK_CONTROL を開き、ハンドル部の親・反応・外部辞書を読み終えた所のリーダーと、ブロックの数を返す */
   _openBlockControl() { return this._openControl(this.blockCtrl); }
-  /** 【追加 0.10904】表の管理のオブジェクト (LAYER_CONTROL・BLOCK_CONTROL など) を開き、件数と、ハンドルの並び (親・反応・外部辞書の後) を
+  /* 【追加 0.10904】表の管理のオブジェクト (LAYER_CONTROL・BLOCK_CONTROL など) を開き、件数と、ハンドルの並び (親・反応・外部辞書の後) を
    *  前から 1 つずつ返す next を返す。読みは rust/kernels の dwg_tbl.rs (dwg_tbl の 2008) で、件数 + 2 個までを先に読む。
    *  読めなかった所の next は、その所で止まった知らせを投げる (0.10903 までの readHandle と同じ) */
   _openControl(ctrl: bigint): { nEnt: number; next(): bigint } {
@@ -431,7 +431,7 @@ export class BaseDwgParser {
     };
   }
 
-  /** ブロックの見出しを読み、名前・基点・持っている図形のハンドルを返す。ブロックの見出しでない・*Model_Space は null。
+  /* ブロックの見出しを読み、名前・基点・持っている図形のハンドルを返す。ブロックの見出しでない・*Model_Space は null。
    *  model は *MODEL_SPACE を読むとき (種類と名前を確かめない。外部参照でも図形の数を読む。0.1511 までと同じ) */
   _readBlockHeader(h: bigint, model: boolean): { rawBName: string; basePt: number[]; oHdrs: bigint[] } | null {
     const info = this.getObjectReaderAndType(this.objectMap.get(h));
@@ -454,7 +454,7 @@ export class BaseDwgParser {
     for (let i = 0; i < oCnt; i++) oHdrs.push(DwgHelpers.resolveHandle(DwgKernel.ref(F, 5 * i)!, h));
     return { rawBName, basePt, oHdrs };
   }
-  /** 図形のハンドルを読んで ents に足す。同じハンドルは 2 度読まず、図形の数が上限 (room 個まで) を超えたら止める。
+  /* 図形のハンドルを読んで ents に足す。同じハンドルは 2 度読まず、図形の数が上限 (room 個まで) を超えたら止める。
    *  【追加 0.760】同じハンドルを何度も並べた細工 (所有ハンドル列) で、同じ図形を読み直して図形が際限なく増えた (0.802 のレビューの C4) */
   _collectOwned(ents: CadEntity[], oHdrs: bigint[], room: number) {
     const seenEh = new Set<bigint>();
@@ -464,7 +464,7 @@ export class BaseDwgParser {
       BaseDwgParser.collectEntity(ents, this.parseEntity(eh));
     }
   }
-  /** R2004 から: ブロックの定義を読む。用紙空間のブロックは psBlockKeyByHandle に控える */
+  /* R2004 から: ブロックの定義を読む。用紙空間のブロックは psBlockKeyByHandle に控える */
   parseBlocks() {
     const blocks: Record<string, CadBlock> = {};
     if (!this.blockCtrl) return blocks;
@@ -502,7 +502,7 @@ export class BaseDwgParser {
     } catch (e) { ParseWarn.skip(this.parserName + ".parseBlocks", e); }
     return blocks;
   }
-  /**
+  /*
    * 【追加 0.8481】モデル空間の図形が 1 つも読めなかったとき (モデル空間のブロックの記録・図形の鎖が壊れている)、オブジェクトの表のすべてを見て、
    * 描ける種類で「モデル空間の図形」の印 (共通の頭の entmode = 2) の付いたものを拾う。0.8471 までは、壊れたページ 1 つ・壊れた記録 1 つで
    * モデル空間への道が切れると、図形が残っていても「表示できる図形がありません」だった (DWG の 20〜40 バイトを壊して確かめた)。
@@ -523,7 +523,7 @@ export class BaseDwgParser {
     if (ents.length) ParseWarn.skip((this.parserName || 'BaseDwgParser') + '.parseModelSpaceEntities', new FormatError('モデル空間の図形の一覧が壊れているため、オブジェクトの表から図形を ' + ents.length + ' 個拾って描きました (描く順は元と違うことがあります)'));
     return ents;
   }
-  /** R2004 から: モデル空間の図形を読む */
+  /* R2004 から: モデル空間の図形を読む */
   parseModelSpaceEntities() {
     const ents: CadEntity[] = [];
     if (!this.blockCtrl) return ents;
@@ -640,7 +640,7 @@ export class BaseDwgParser {
     return doc;
   }
   // -------------------------------------------------------------------------------------------------
-  /**
+  /*!
    * 【追加 0.4612】XRECORD「DWGPROPS COOKIE」(R14〜R2000 の図面のプロパティ。DXF と同じ 2〜9・300〜309・40〜42) を読み、info に無い値だけ足す。
    * 並びは LibreDWG (GPLv3 以降、Copyright (C) Free Software Foundation, Inc.) の dwg.spec の XRECORD と dwg_decode_xdata:
    * 共通の見出しの後に 中身のバイト数 BL、そのあと 番号 RS と値の繰り返し。文字は R2004 まで 長さ RS・文字コード RC・バイト列、
@@ -684,7 +684,7 @@ export class BaseDwgParser {
       return;
     }
   }
-  /** 【追加 0.4612】DWGPROPS COOKIE の番号と値を info に入れる (info に有る値はそのまま) */
+  /* 【追加 0.4612】DWGPROPS COOKIE の番号と値を info に入れる (info に有る値はそのまま) */
   static applyDwgProps(items: [number, string | number][], info: DwgFileInfo) {
     const keys: Record<number, keyof DwgFileInfo> = { 2: 'title', 3: 'subject', 4: 'author', 6: 'comments', 7: 'keywords', 8: 'lastSavedBy', 9: 'revision' };
     const rec = info as Record<string, unknown>;
@@ -705,8 +705,8 @@ export class BaseDwgParser {
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.1213】文字スタイル (STYLE、型 53) の名前と縦書きの印。DXF は 0.971 から 70 の 4 で縦書きにしている。
-  // 並びは LibreDWG の dwg.spec (GPLv3+、Copyright (C) Free Software Foundation, Inc.) の STYLE と COMMON_TABLE_FLAGS:
-  // 名前、R2004 までは 64 の印 B・外部参照の番号 BS・外部参照に依る B (R2007 からは BS だけ)、そのあと 形 B・縦書き B
+  /*! 並びは LibreDWG の dwg.spec (GPLv3+、Copyright (C) Free Software Foundation, Inc.) の STYLE と COMMON_TABLE_FLAGS:
+   *  名前、R2004 までは 64 の印 B・外部参照の番号 BS・外部参照に依る B (R2007 からは BS だけ)、そのあと 形 B・縦書き B */
   resolveTextStyle(handle: bigint) {
     const none: { name: string; vertical: boolean; wf?: number; obl?: number } = { name: "", vertical: false };
     if (!handle || !this.objectMap.has(handle)) return none;
@@ -996,7 +996,7 @@ export class BaseDwgParser {
     ParseWarn.skip('BaseDwgParser.walkChain', new Error('図形の鎖が途中で切れた。後ろから ' + tail.length + ' 個たどって読んだ'));
     for (let i = tail.length - 1; i >= 0; i--) visit(tail[i]);
   }
-  /** 【追加 0.5661】図形の「前」の参照だけを読む (図形は作らない)。読めなければ 0 */
+  /* 【追加 0.5661】図形の「前」の参照だけを読む (図形は作らない)。読めなければ 0 */
   _prevOf(h: bigint): bigint {
     try {
       this._prev = 0n;
@@ -1005,7 +1005,7 @@ export class BaseDwgParser {
     } catch { return 0n; }
   }
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.10951】ハンドルの区画の続きから n 個のハンドルを先に読み (rust/kernels の dwg_tbl.rs の dwg_hseq)、前から 1 つずつ返す next を返す。
+  /* 【追加 0.10951】ハンドルの区画の続きから n 個のハンドルを先に読み (rust/kernels の dwg_tbl.rs の dwg_hseq)、前から 1 つずつ返す next を返す。
    *  読めなかった所の next は、その所で止まった知らせを投げる (0.10921 までの hr.readHandle と同じ) */
   _hseq(hr: DwgPos, n: number, selfH: bigint): { next(): bigint } {
     const { F, got, st } = this._kernOf(hr).hseq(hr, n);
@@ -1322,7 +1322,7 @@ export class BaseDwgParser {
     return out;
   }
   // 【追加 0.1225】下敷きの定義 (PDFDEFINITION など) のファイル名。並びは名前の後に ファイル名 T・シート名 T
-  /** 【追加 0.4161】多重線スタイル (MLINESTYLE、型 73)。ODA の仕様書・LibreDWG の dwg.spec の並び: 名前 T・説明 T・印 BS・塗りの色 CMC・
+  /* 【追加 0.4161】多重線スタイル (MLINESTYLE、型 73)。ODA の仕様書・LibreDWG の dwg.spec の並び: 名前 T・説明 T・印 BS・塗りの色 CMC・
    *  始め・終わりの角度 BD・線の数 RC、線ごとに 離れ BD・色 CMC・線種 (R2018 からハンドル部、それより前は線種の番号 BS)。
    *  印は DXF の並び (【変更 0.11113】入れ替えは dwg_tbl.rs)。同じハンドルは 1 度だけ読む */
   declare _mlineStyles: Map<bigint, MlineStyle | null> | undefined;
@@ -1416,7 +1416,7 @@ export class BaseDwgParser {
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】オブジェクトの型を 1 回だけ見て、後で要るハンドルを控える。
   // 0.579 は制御オブジェクトを探す走査と LAYOUT を探す走査で、オブジェクトの全件を 2 回開いていた
-  /** 【追加 0.1185】オブジェクトの持ち主 (ハンドル部の先頭)。読めなければ 0 */
+  /* 【追加 0.1185】オブジェクトの持ち主 (ハンドル部の先頭)。読めなければ 0 */
   _ownerOf(h: bigint): bigint {
     try {
       if (!h || !this.objectMap.has(h)) return 0n;
@@ -1427,7 +1427,7 @@ export class BaseDwgParser {
       return DwgHelpers.resolveHandle(DwgKernel.ref(R, 14)!, h);
     } catch { return 0n; }
   }
-  /** 【追加 0.1185】ブロックの切り抜き (SPATIAL_FILTER) を読み、挿入に境界を付ける (acad-ts の _readSpatialFilter と同じ並び) */
+  /* 【追加 0.1185】ブロックの切り抜き (SPATIAL_FILTER) を読み、挿入に境界を付ける (acad-ts の _readSpatialFilter と同じ並び) */
   applyXclips(modelEnts: CadEntity[], blocks: Record<string, { entities(): CadEntity[] }>): number {
     const clips = new Map<string, Point2D[]>();
     for (const h of this.xclipHandles || []) {
@@ -1446,7 +1446,7 @@ export class BaseDwgParser {
     }
     return XClip.attach([modelEnts, ...Object.values(blocks).map(b => b.entities())], clips);
   }
-  /** 【追加 0.1341】WIPEOUT の枠の表示を、図面の WIPEOUTVARIABLES (BS 70、仕様書 20.4.81。DXF の 70 と同じ) に揃える。
+  /* 【追加 0.1341】WIPEOUT の枠の表示を、図面の WIPEOUTVARIABLES (BS 70、仕様書 20.4.81。DXF の 70 と同じ) に揃える。
    *  0.1340 までは図形の表示の旗 (2) で決めていたが、AutoCAD は図形にいつも 7 を書くので、WIPEOUTFRAME を 0 にした図面でも DWG だけ
    *  枠が出た (DXF は 0.971 から WIPEOUTVARIABLES を読む。0.976 の DWG-3 の見直し。19 回目のレビュー)。無い・読めなければ今までどおり */
   applyWipeoutFrame(modelEnts: CadEntity[], blocks: Record<string, { entities(): CadEntity[] }>): void {
@@ -1462,7 +1462,7 @@ export class BaseDwgParser {
     } catch (e) { ParseWarn.skip('BaseDwgParser.wipeoutVars', e); return; }
     for (const list of [modelEnts, ...Object.values(blocks).map(b => b.entities())]) for (const e of list) if (e instanceof CadWipeout) e.frame = frame;
   }
-  /** 【追加 0.1184】描く順の表 (SORTENTSTABLE) を読み、モデル空間・用紙空間・ブロックの図形を並べ替える。並べ替えたら true */
+  /* 【追加 0.1184】描く順の表 (SORTENTSTABLE) を読み、モデル空間・用紙空間・ブロックの図形を並べ替える。並べ替えたら true */
   applySortents(modelEnts: CadEntity[], blocks: Record<string, { entities(): CadEntity[] }>): boolean {
     let changed = false;
     for (const h of this.sortHandles || []) {
@@ -1487,7 +1487,7 @@ export class BaseDwgParser {
     }
     return changed;
   }
-  /** 【追加 0.4402】保存したときのモデルの画面 (ビューポートの表の *ACTIVE の中心と高さ・幅)。縮小画像 (保存したアプリが描いた絵) は
+  /* 【追加 0.4402】保存したときのモデルの画面 (ビューポートの表の *ACTIVE の中心と高さ・幅)。縮小画像 (保存したアプリが描いた絵) は
    *  この範囲を描いたもの。見比べる道具 (thumb-compare) が使う。並び: 名前・64 のビット・[R2004 まで xref の BS]・依存のビット、
    *  高さ BD・幅 BD・中心 2RD・目標点 3BD・視点の向き 3BD (ODA の仕様書 5.4.1 の VPORT、LibreDWG の dwg.spec)。無い・読めなければ null */
   activeView(): CadActiveView | null {
@@ -1507,7 +1507,7 @@ export class BaseDwgParser {
     }
     return null;
   }
-  /** 【追加 0.1183】地理的位置 (GEODATA) を読んで図面に付ける。無い・読めなければ付けない */
+  /* 【追加 0.1183】地理的位置 (GEODATA) を読んで図面に付ける。無い・読めなければ付けない */
   attachGeoData<T extends { _geo?: CadGeoData; _drawOrder?: boolean }>(doc: T, drawOrder = false): T {
     if (drawOrder) doc._drawOrder = true;   // 【追加 0.1184】
     if (this._rasters?.length) (doc as { _sxfRasters?: SxfRaster[] })._sxfRasters = this._rasters;   // 【追加 0.4162】画像の本体 (SXF・JWW のラスタと同じ経路)
@@ -2082,8 +2082,8 @@ export class BaseDwgParser {
     return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
   }
   _entMesh(o: DwgEntityHead): DwgEntityBody {
-    // 【追加 0.1214】MESH (細分割メッシュ)。LibreDWG (GPLv3+、Copyright (C) Free Software Foundation, Inc.) の dwg2.spec の並び:
-    // 版 BS・水密 B・細分割の頂点数 BL、頂点数 BL と頂点 3BD、面の並びの長さ BL と並び BL、辺の数 BL と両端 BL×2。DXF (0.971) と同じく線で描く。
+    /*! 【追加 0.1214】MESH (細分割メッシュ)。LibreDWG (GPLv3+、Copyright (C) Free Software Foundation, Inc.) の dwg2.spec の並び:
+     *  版 BS・水密 B・細分割の頂点数 BL、頂点数 BL と頂点 3BD、面の並びの長さ BL と並び BL、辺の数 BL と両端 BL×2。DXF (0.971) と同じく線で描く。 */
     // 【変更 0.10762】読みは dwg_ent.rs (mesh_sub)。ここは読んだ数から線を作るだけ
     const K = this._kernOf(o.r), R = K.body(1011, o.r, this.ver);
     if (R[2] !== 0) return null;
@@ -2094,7 +2094,7 @@ export class BaseDwgParser {
     const edges: number[] = Array.from(F.subarray(2 * nv + nf, 2 * nv + nf + 2 * ne));
     return buildMesh(pts, faces, edges, entityP0());
   }
-  /**
+  /*
    * 【追加 0.4143】円弧に沿う文字 (ARCALIGNEDTEXT、Express Tools の ARCTEXT)。0.4142 までは代理図形が頼りで、代理図形の無い図面では
    * 何も出なかった (DXF は 0.1224 から描く)。並びは LibreDWG (GPL-3.0) の dwg2.spec: 高さ・幅の倍率・字間 (数を文字で)・スタイル・書体・
    * 大きな書体・文字・円弧からの離れ・右と左の空き (数を文字で)・中心 3BD・半径 BD・始めと終わりの角度 BD (弧度)・押し出し 3BD・円弧の色 BL・
@@ -2117,7 +2117,7 @@ export class BaseDwgParser {
     }, entityP0());
     return t.length ? t : null;
   }
-  /** 【追加 0.4144】形 (SHAPE、仕様書 20.4.32): 挿入点 3BD・大きさ BD・向き BD (弧度)・幅 BD・斜め BD・厚さ BD・形の番号 BS・押し出し 3BD。
+  /* 【追加 0.4144】形 (SHAPE、仕様書 20.4.32): 挿入点 3BD・大きさ BD・向き BD (弧度)・幅 BD・斜め BD・厚さ BD・形の番号 BS・押し出し 3BD。
    * 形の絵は図面の外の .shx にあるので、四角の印だけを描き、数を読み取りの記録に出す。0.4143 までは何も出さず、数も出さなかった */
   _entShape(o: DwgEntityHead): DwgEntityBody {   // 【変更 0.10762】読みは dwg_ent.rs (shape)
     const R = this._kernOf(o.r).body(33, o.r, this.ver);
@@ -2125,7 +2125,7 @@ export class BaseDwgParser {
     if (out) ParseWarn.shapes++;
     return out;
   }
-  /**
+  /*
    * 【追加 0.4146】地理位置の印 (GEOPOSITIONMARKER、R2014 から。クラスの DXF 名は POSITIONMARKER)。0.4145 までは何も出さなかった。
    * 並びは LibreDWG (GPL-3.0) の dwg2.spec: 版 BL・位置 3BD・半径 BD・メモ T・引出しの隙間 BD・文字を見せる B・揃え RC・枠の文字 B
    * (立てば埋め込みの MTEXT。R2018 の複数行の属性と同じ欄)。LibreDWG でも見本で確かめていない (debugging の扱い) ので、値が壊れていれば
@@ -2152,13 +2152,13 @@ export class BaseDwgParser {
     }
     return out;
   }
-  /**
+  /*
    * 【追加 0.4145】R13・R14 の OLE (OLEFRAME, 型 43)。並びは 印 BS・(R2000 から 空間 BS)・データの長さ BL・データ (LibreDWG の dwg.spec)。
    * データの中は仕様書に書かれていないので、OLE2FRAME と同じ頭 (RS・左上・右上・右下・左下の 3RD) とみなし、4 つの角が軸に沿った
    * 長方形をなすときだけ枠を描く (違う形のデータなら何も出さない)。0.4144 までは何も出さなかった。見本が無く、実物では確かめていない
    */
   _entOleFrameR13(o: DwgEntityHead): DwgEntityBody { return this._entOleFrame(o); }   // 【変更 0.10763】読みと長方形の確かめは dwg_ent.rs (ole)
-  /** 【追加 0.1214】OLE2FRAME。中身 (OLE) は描けないので、DXF (0.971) と同じく枠と名前。【変更 0.10763】読みは dwg_ent.rs (ole) */
+  /* 【追加 0.1214】OLE2FRAME。中身 (OLE) は描けないので、DXF (0.971) と同じく枠と名前。【変更 0.10763】読みは dwg_ent.rs (ole) */
   _entOleFrame(o: DwgEntityHead): DwgEntityBody {
     const R = this._kernOf(o.r).body(o.type, o.r, this.ver);
     return R[2] ? buildOleFrame(new Point2D(R[3], R[4]), new Point2D(R[5], R[6]), "OLE", entityP0()) : null;

@@ -10,7 +10,7 @@ import { clipText } from './text-clip';   // 【追加 0.1971】
 
 let errNs: string | null | undefined;
 
-/** ブラウザーが parsererror を入れる名前空間 (わざと壊した XML を読んで調べる。分からなければ null = 名前だけで見る) */
+/* ブラウザーが parsererror を入れる名前空間 (わざと壊した XML を読んで調べる。分からなければ null = 名前だけで見る) */
 export function xmlErrorNs(): string | null {
   if (errNs === undefined) {
     try { const pe = new DOMParser().parseFromString('<', 'application/xml').getElementsByTagName('parsererror')[0]; errNs = pe ? pe.namespaceURI : null; }
@@ -19,7 +19,7 @@ export function xmlErrorNs(): string | null {
   return errNs ?? null;
 }
 
-/** ブラウザーが入れた parsererror の要素 (無ければ null)。Chromium は壊れた所までの木を残して parsererror を足す */
+/* ブラウザーが入れた parsererror の要素 (無ければ null)。Chromium は壊れた所までの木を残して parsererror を足す */
 export function xmlParserError(doc: Document | null | undefined): Element | null {
   if (!doc) return null;
   const ns = xmlErrorNs();
@@ -27,7 +27,7 @@ export function xmlParserError(doc: Document | null | undefined): Element | null
   return null;
 }
 
-/** XML として壊れているか (parsererror があるか、根の要素が無いか) */
+/* XML として壊れているか (parsererror があるか、根の要素が無いか) */
 export function xmlBroken(doc: Document | null | undefined): boolean {
   return !doc || !doc.documentElement || !!xmlParserError(doc);
 }
@@ -48,13 +48,13 @@ const XML_REASON_JA: [RegExp, string][] = [
   [/^Unexpected token|^not well-formed|^attributes construct error|^StartTag: invalid element name|^error parsing attribute name/i, '書き方の誤りです (その位置に置けない字があります)'],   // 【追加 0.9671】
   [/^Entity too big|^Detected an entity reference loop|^Maximum entity amplification/i, '実体の展開が大きすぎます'],
 ];
-/** 理由 (英語) に日本語を添える。知らない理由はそのまま */
+/* 理由 (英語) に日本語を添える。知らない理由はそのまま */
 export function xmlReasonJa(reason: string): string {
   for (const [re, ja] of XML_REASON_JA) if (re.test(reason)) return ja + ' (' + reason + ')';
   return reason;
 }
 
-/** 誤りの理由の文。「3 行 13 桁: Entity too big」の形 (行・桁が取れなければ理由だけ)。max で長さを切る (サロゲートの片割れは残さない) */
+/* 誤りの理由の文。「3 行 13 桁: Entity too big」の形 (行・桁が取れなければ理由だけ)。max で長さを切る (サロゲートの片割れは残さない) */
 export function xmlErrorText(pe: Element | null, max = 200): string {
   if (!pe) return '';
   // Chromium: <h3>…</h3><div>error on line L at column C: 理由</div><h3>…</h3>。Firefox は本文が直に入り <sourcetext> が付く
@@ -70,5 +70,5 @@ export function xmlErrorText(pe: Element | null, max = 200): string {
   return clipText(out, max);   // 【変更 0.1971】common/text-clip (同じ働きの写しだった)
 }
 
-/** 試験用: 名前空間の見分けを決め打ちにする (undefined で調べ直す) */
+/* 試験用: 名前空間の見分けを決め打ちにする (undefined で調べ直す) */
 export function setXmlErrorNsForTest(ns: string | null | undefined) { errNs = ns; }

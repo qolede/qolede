@@ -13,7 +13,7 @@ import { DWG_SECTION_BYTES } from '../common/limits';   // 【追加 0.970】
 import { kernelsF64, takeF64, takeResult, withKernels } from '../common/kernels';   // 【追加 0.6991】【変更 0.10051】takeResult【変更 0.11281】kernelsF64・u16String
 
 // =================================================================================================
-/** 【追加 0.1212】DWG のヘッダーの変数のうち、描くときに使うもの (読めなかったものは無い) */
+/* 【追加 0.1212】DWG のヘッダーの変数のうち、描くときに使うもの (読めなかったものは無い) */
 export interface DwgHeaderVars {
   ltScale: number; textSize: number; lunits: number;
   attMode?: number; pdMode?: number; pdSize?: number;
@@ -256,7 +256,7 @@ export class DwgHelpers {
     if (!ex || !(ex[2]! < 0)) return;   // 【変更 0.12132】裏返すのは下向きのときだけ (cad_ocs の 2 と同じ決まり。ほかは部品を呼ばない)
     DwgHelpers.ocsRun(e, 2, [ex[0], ex[1], ex[2], 0, 0, 0]);
   }
-  /** 【追加 0.11481】cad_ocs を呼んで図形に戻す (op 0 = applyOcs・1 = ocsApply・2 = flipOcs・3 = DXF の flipByCodes【追加 0.11531】)。裏返しは図形を直し、線形で写した円・円弧・折れ線は新しい図形 */
+  /* 【追加 0.11481】cad_ocs を呼んで図形に戻す (op 0 = applyOcs・1 = ocsApply・2 = flipOcs・3 = DXF の flipByCodes【追加 0.11531】)。裏返しは図形を直し、線形で写した円・円弧・折れ線は新しい図形 */
   static ocsRun(e: CadEntity, op: number, p: number[]): CadEntity {
     const P = (x: number, y: number) => new Point2D(x, y);   // 点を作る
     const props = e._props;
@@ -342,7 +342,7 @@ export class DwgHelpers {
   static faceEdges(p: number[][], inv: number, props: EntityProperties) {
     return DwgHelpers.meshLines(cadMesh(0, [inv, p[0][0], p[0][1], p[1][0], p[1][1], p[2][0], p[2][1], p[3][0], p[3][1]]), props)!;
   }
-  /** 【追加 0.11511】cad_mesh の答え [点の数, (x, y) …, 折れ線の数, (閉じる, 点の数, 点の番号 …) …] を折れ線にする。点は前と同じく
+  /* 【追加 0.11511】cad_mesh の答え [点の数, (x, y) …, 折れ線の数, (閉じる, 点の数, 点の番号 …) …] を折れ線にする。点は前と同じく
    *  折れ線どうしで同じ物を使う。-1 は null、-2 は前の TS が無い点を読んで落ちた所 */
   static meshLines(F: Float64Array, props: EntityProperties): CadPolyline[] | null {
     if (F[0] === -1) return null;
@@ -374,7 +374,7 @@ export class DwgHelpers {
     return out;
   }
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.4162】外部の画像 (IMAGE) を、SXF・JWW のラスタと同じ経路 (app の formats/cad/sxf-raster) で描けるようにする。
+  /* 【追加 0.4162】外部の画像 (IMAGE) を、SXF・JWW のラスタと同じ経路 (app の formats/cad/sxf-raster) で描けるようにする。
    *  枠 (左下・左上・右上・右下) と名札に rasterIdx を付け、rasters に足す。描けたら枠と名札は描かれず画像になり、見つからない・読めない
    *  ときは今までどおり枠と名前 (imageOutline) が残る。clipPx は切り抜きの輪 (画素の座標、DXF の 14・24。画素 (0,0) の中心が原点、y は下向き)。
    *  四角の切り抜きは画像のその部分を枠に描く (JWW のトリミングと同じ crop)。四角でない切り抜き・画像を隠す印 (show = false) は枠だけ。
@@ -472,7 +472,7 @@ export class DwgHelpers {
     if (st) throw DwgHelpers.r2004Error(st);
     return out;
   }
-  /** 【追加 0.11461】dwg_r2004_secs の誤り */
+  /* 【追加 0.11461】dwg_r2004_secs の誤り */
   static r2004Error(st: number): Error {
     switch (st) {
       case 2: return new RangeError('Offset is outside the bounds of the DataView');
@@ -518,7 +518,7 @@ export class DwgHelpers {
     return out;
   }
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.1212】ヘッダーの変数を DXF と同じ名前の表にする ($ACADVER は入れない。線の太さの表示 ($LWDISPLAY) は【変更 0.2844】描く側が DWG でも従う) */
+  /* 【追加 0.1212】ヘッダーの変数を DXF と同じ名前の表にする ($ACADVER は入れない。線の太さの表示 ($LWDISPLAY) は【変更 0.2844】描く側が DWG でも従う) */
   static headerRecord(hv: DwgHeaderVars | null | undefined): Record<string, string> {
     const h: Record<string, string> = {};
     if (!hv) return h;
@@ -576,7 +576,7 @@ export class DwgHelpers {
     };
   }
   // -------------------------------------------------------------------------------------------------
-  /**
+  /*
    * 【変更 0.6991】AcDb:Handles を読んで objMap を埋める。可変長の差分を積み上げる所は rust/kernels (WebAssembly) の dwg_handles で、
    * ハンドル (BigInt) を作って表に入れるのはここ。【変更 0.11262】部品が使えないときの TypeScript の版 (parseHandlesSectionTs) は消した
    * (予備を本体に残さない)。写しは tests/unit/ref/dwg-handles-ts.ts

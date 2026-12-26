@@ -8,13 +8,13 @@ import type { SxfDimFact } from './sxf-check';   // 【追加 0.7902】
 import { p21DecodeStepString, p21StripQuotes, p21Unquote, sxfCut, sxfEndMissing } from './p21-text';   // 【追加 0.475】【変更 0.948】sxfFeatureMatch (0.6951 から sxfCut)【変更 0.1671】p21ParamList・p21StripQuotes・p21Unquote
 import { takeF64, takeResult, u16String } from '../common/kernels';   // 【追加 0.10971】
 import type { SxfAttrName, SxfRaster } from './model';   // 【追加 0.575】
-/** 【追加 0.9601】SXF が後ろで切れていれば、読めた所までを表示していると知らせる (ParseWarn.truncated。状態の欄に「途中で切れている」) */
+/* 【追加 0.9601】SXF が後ろで切れていれば、読めた所までを表示していると知らせる (ParseWarn.truncated。状態の欄に「途中で切れている」) */
 export function sxfNoteCut(text: string) {
   if (!sxfEndMissing(text)) return;
   ParseWarn.truncated = true;
   ParseWarn.skip('SXF', 'ファイルの終わりの印 (END-ISO-10303-21;) がありません (途中で切れている。読めた所までを表示)');
 }
-/** 【追加 0.974】形を描けない既定義シンボルの名前の文字の高さ (実装規約 1-10: 任意。できるだけ小さく) */
+/* 【追加 0.974】形を描けない既定義シンボルの名前の文字の高さ (実装規約 1-10: 任意。できるだけ小さく) */
 const SXF_SYMBOL_TEXT_MM = 1;
 // =================================================================================================
 export class SfcReader { // mathacad/reader/sfc/SfcReader.java
@@ -56,15 +56,15 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
 //   curvePoints・joinCurves・append*Vertices と SxfHatchParser.parseHatchEntities・extractBoundaries は tests/unit/ref/sxf-10971/ に凍結し、
 //   tests/unit/wasm-kernels-10971.test.ts で同じ図面になることを確かめる。ここは部品の並びのとおりに点・属性・図形・レイヤ・ブロックを作るだけ
 //   (同じ点・属性・輪の配列を前と同じ所で共有する)。部分図の配置・孤立ブロック・寸法の後始末・図面確認の文は今までどおり
-/** 用紙に固定する記号の属性 (実線・置き場所つき)。【変更 0.10973】0.10972 までは sxf-annot.ts (矢印・点マーカの形は部品の sxf_feat.rs) */
+/* 用紙に固定する記号の属性 (実線・置き場所つき)。【変更 0.10973】0.10972 までは sxf-annot.ts (矢印・点マーカの形は部品の sxf_feat.rs) */
 export function sxfFixedProps(p: EntityProperties, x: number, y: number): EntityProperties {
   const np = EntityProperties.of(p.handle || '', p.layerName, p.color, 'CONTINUOUS', p.lineWeightMm);
   np.sxfColorCode = p.sxfColorCode;
   np.fixAt = new Point2D(x, y);
   return np;
 }
-/** 部品の結果の並びから物を作る。base を渡すと属性 0 をその物にする (【追加 0.10973】Jw_cad の点の矢印・点マーカー、sxf_mark) */
-/**
+/* 部品の結果の並びから物を作る。base を渡すと属性 0 をその物にする (【追加 0.10973】Jw_cad の点の矢印・点マーカー、sxf_mark) */
+/*
  * 【追加 0.10972】部品 (rust/kernels の sxf_feat.rs の Ctx::put_ents・finish) が書いた文字・点・輪・属性・図形を物にする (SFC・P21 のフィーチャと AP202 が使う。
  * 0.10971 は sxfFeatDoc の中)。at は図形の後ろの位置
  */
@@ -167,7 +167,7 @@ export function sxfFeatOut(o: Float64Array, pool: Uint8Array, base?: EntityPrope
   }
   return { S, ents, at: i };
 }
-/** 部品で切り分けて組み立てる。kind 0 = SFC (text は 'DATA;' から)、1 = P21 のフィーチャの形 (text は 'DATA;' の後ろ) */
+/* 部品で切り分けて組み立てる。kind 0 = SFC (text は 'DATA;' から)、1 = P21 のフィーチャの形 (text は 'DATA;' の後ろ) */
 export function sxfFeatDoc(text: string, kind: 0 | 1, headerVars: Record<string, any> | undefined, version: string) {
   const { k } = sxfCut(text, kind === 0 ? 6 : 7, {
     inst: () => { /* mode 6・7 は部品に蓄える */ },
@@ -266,7 +266,7 @@ export function sxfFeatDoc(text: string, kind: 0 | 1, headerVars: Record<string,
   return sxfDoc;
 }
 // =================================================================================================
-/**
+/*
  * SFC と P21 の読み取りが共に使う SXF のフィーチャの解析。
  * <p>
  * 読み取った SXF のフィーチャのインスタンスを CadEntity にする。
@@ -359,7 +359,7 @@ export class SxfFeatureParser {   // SFC と P21 の読みで共通に使う所 
     }
     return new CadSpline(3, 0, knots, ctrlPts, [], props);
   }
-  /** 【追加 0.4171】同じ曲線を折れ線の点に (P21 の複合曲線・塗りの外形のため)。区間ごとに 16 に分ける */
+  /* 【追加 0.4171】同じ曲線を折れ線の点に (P21 の複合曲線・塗りの外形のため)。区間ごとに 16 に分ける */
   static bezierPoints(c: Point2D[]): Point2D[] {
     const m = (c.length - 1) / 3;
     if (c.length < 4 || !Number.isInteger(m)) return c.slice();
@@ -387,13 +387,13 @@ export class SxfFeatureParser {   // SFC と P21 の読みで共通に使う所 
   // -------------------------------------------------------------------------------------------------
   // 【削除 0.9692】parseInt・parseDouble (引数の文字の数読み) は部品 (rust/kernels/src/sxf_sfc.rs) に移した (SxfArgs の I・D)
   // -------------------------------------------------------------------------------------------------
-  /**
+  /*
    * 引用符を外し、STEP のエスケープを戻す。
    * 文字の中身に使う (数の引数には使わない)。
    */
   static unquote(s: string) { return p21Unquote(s, false, true); }   // 【変更 0.1671】p21-text の p21Unquote (iso なし)【変更 0.2321】\\ を \ に戻す (bs)
   // -------------------------------------------------------------------------------------------------
-  /**
+  /*
    * STEP (ISO 10303-21) の文字列のエスケープを戻す:
    * - \X2\XXXX\X0\ → UTF-16 の 16 進 (4 桁で 1 単位)
    * - \X\XX → ISO 8859-1 の 1 バイト

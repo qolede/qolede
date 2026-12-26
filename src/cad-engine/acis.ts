@@ -14,13 +14,13 @@ import { CAD_ACIS_BYTES, CAD_ACIS_EDGES, CAD_ACIS_RECORDS, CAD_ACIS_SPLINE_CTRL,
 import { withKernels } from '../common/kernels';
 import { CadArc, CadCircle, CadEntity, CadLine, CadPolyline, EntityProperties, Point2D } from './model';
 
-/**
+/*
  * 【変更 0.9481】読んだ ACIS。記録そのものは部品の中で使い終わり、上から見た辺の数の並び (prims) だけを持つ。
  * version は頭の版、count は記録の数、binary は SAB か。wireErr は辺を作る途中で 0.9480 までの TypeScript が例外で止まった所 (acisWireframe が投げる)
  */
 export interface AcisDoc { version: number; count: number; binary: boolean; prims: Float64Array; wireErr?: Error }
 
-/** SAT の隠した文字を戻す (DXF の 1・3、DWG の版 1 の塊) */
+/* SAT の隠した文字を戻す (DXF の 1・3、DWG の版 1 の塊) */
 export function acisReveal(s: string) {
   let o = '';
   for (let i = 0; i < s.length; i++) {
@@ -32,13 +32,13 @@ export function acisReveal(s: string) {
 
 const ascii = (u: Uint8Array, a: number, n: number) => { let s = ''; for (let i = 0; i < n && a + i < u.length; i++) s += String.fromCharCode(u[a + i]); return s; };   // 位置 a から n バイトを字にする
 
-/** バイト列が SAB (バイナリ) か */
+/* バイト列が SAB (バイナリ) か */
 export function isSab(u: Uint8Array) {
   const h = ascii(u, 0, 15);
   return h === 'ACIS BinaryFile' || h.startsWith('ASM BinaryFile');
 }
 
-/** SAT・SAB を読む。読めなければ null */
+/* SAT・SAB を読む。読めなければ null */
 export function parseAcis(u: Uint8Array | string): AcisDoc | null {
   if (typeof u !== 'string') {
     if (u.length > CAD_ACIS_BYTES) throw new RangeError('ACIS が大きすぎる (' + u.length + ' バイト)');
@@ -48,17 +48,17 @@ export function parseAcis(u: Uint8Array | string): AcisDoc | null {
   return parseSat(u);
 }
 
-/** SAT (文字) を読む。文字は UTF-16 のまま部品に置く (DXF の文字は日本語を含むことがあり、@ の長さも UTF-16 の字の数) */
+/* SAT (文字) を読む。文字は UTF-16 のまま部品に置く (DXF の文字は日本語を含むことがあり、@ の長さも UTF-16 の字の数) */
 export function parseSat(text: string): AcisDoc | null {
   const w = new Uint16Array(text.length);
   for (let i = 0; i < text.length; i++) w[i] = text.charCodeAt(i);
   return run(new Uint8Array(w.buffer), 0, text.length);
 }
 
-/** SAB (バイナリ) を読む */
+/* SAB (バイナリ) を読む */
 export function parseSab(u: Uint8Array): AcisDoc | null { return run(u, 2); }
 
-/** 部品で読む。mode: 0 = UTF-16 の SAT (n は字の数)、1 = バイトの SAT、2 = SAB */
+/* 部品で読む。mode: 0 = UTF-16 の SAT (n は字の数)、1 = バイトの SAT、2 = SAB */
 function run(bytes: Uint8Array, mode: number, n = bytes.length): AcisDoc | null {
   return withKernels((k, put) => {
     const d = put(bytes);
@@ -77,7 +77,7 @@ function run(bytes: Uint8Array, mode: number, n = bytes.length): AcisDoc | null 
   });
 }
 
-/** ACIS の辺を上から見た図形にする。props は元の図形 (色・画層) のもの。辺の無い立体 (球など) は空の配列 */
+/* ACIS の辺を上から見た図形にする。props は元の図形 (色・画層) のもの。辺の無い立体 (球など) は空の配列 */
 export function acisWireframe(doc: AcisDoc, props: EntityProperties): CadEntity[] {
   if (doc.wireErr) throw doc.wireErr;
   const f = doc.prims, out: CadEntity[] = [];

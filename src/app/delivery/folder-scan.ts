@@ -28,7 +28,7 @@ import { yieldToMain } from '../../common/yield-main';   // 【追加 0.5021】
 import { errMessage } from '../../common/errors';   // 【追加 0.5061】
 // 【追加 0.339】型。フォルダ・ファイルの並びを作るときの行 (parent が親の id。'#' は根の上)
 interface JsTreeNode { id: string; parent: string; text: string; label?: string; icon: string; state?: { opened: boolean }; customOrder: number; missing?: boolean; undeclared?: boolean; }
-/** 管理 XML から拾ったファイル 1 つの情報 */
+/* 管理 XML から拾ったファイル 1 つの情報 */
 interface FileMeta {
   html: string; treeExtra: string; hasRef: boolean; refFiles: string[];
   group: { key: string; values: string[] } | null; fields: [string, string][] | null; title: string;
@@ -93,7 +93,7 @@ export const LoadCancel = {
     loadingStatus.insertAdjacentElement('afterend', b);
     return (LoadCancel.btn = b);
   },
-  /** 読み込みの始まり。もう始まっていれば何もしない (スキャン → 組み立てと続くため) */
+  /* 読み込みの始まり。もう始まっていれば何もしない (スキャン → 組み立てと続くため) */
   begin() {
     if (LoadCancel.active) return;
     LoadCancel.active = true;
@@ -104,22 +104,22 @@ export const LoadCancel = {
     if (LoadCancel.timer) clearTimeout(LoadCancel.timer);
     LoadCancel.timer = setTimeout(() => { if (LoadCancel.active && !LoadCancel.requested) b.hidden = false; }, LOAD_CANCEL_AFTER_MS);
   },
-  /** 中止を頼む (次の check で止まる) */
+  /* 中止を頼む (次の check で止まる) */
   request() {
     if (!LoadCancel.active) return;
     LoadCancel.requested = true;
     if (LoadCancel.btn) { LoadCancel.btn.disabled = true; LoadCancel.btn.textContent = '中止しています…'; }
   },
-  /** 止める所で呼ぶ。中止を頼まれていれば LoadCancelled を投げる */
+  /* 止める所で呼ぶ。中止を頼まれていれば LoadCancelled を投げる */
   check() { if (LoadCancel.active && LoadCancel.requested) throw new LoadCancelled(); },
-  /** 読み込みの終わり (うまくいっても、失敗しても、止めても) */
+  /* 読み込みの終わり (うまくいっても、失敗しても、止めても) */
   end() {
     LoadCancel.active = false;
     LoadCancel.requested = false;
     if (LoadCancel.timer) { clearTimeout(LoadCancel.timer); LoadCancel.timer = 0; }
     if (LoadCancel.btn) { LoadCancel.btn.hidden = true; LoadCancel.btn.disabled = false; LoadCancel.btn.textContent = '中止'; }
   },
-  /** 中止の例外なら、案内を出して起動画面を戻し、true を返す (呼ぶ側はそこで終える) */
+  /* 中止の例外なら、案内を出して起動画面を戻し、true を返す (呼ぶ側はそこで終える) */
   handled(e: unknown): boolean {
     if (!(e instanceof LoadCancelled)) return false;
     loadingStatus.innerText = '読み込みを中止しました。もう一度フォルダ (か ZIP) を選べます。';
@@ -137,7 +137,7 @@ document.addEventListener('keydown', e => {
 // (0.877 のレビューの R1)。0.900 までは例外が一番上まで抜け、読めたファイルも全部捨てて「フォルダへのアクセスに失敗しました。」と
 // だけ出た。飛ばしたフォルダは ScanProgress.failed に「…/」の形で入れ、件数と読み取り結果の一覧で知らせる。途中まで読めた分は残す。
 // 一番上のフォルダ (top) そのものが読めないときだけ、今までどおり呼んだ側へ投げる。
-/** 【追加 0.5061】ツリーの同じ親の子の並び (93 回目のレビュー S1)。customOrder の順 (XML のフォルダ → XML に無いフォルダ → ファイル)。
+/* 【追加 0.5061】ツリーの同じ親の子の並び (93 回目のレビュー S1)。customOrder の順 (XML のフォルダ → XML に無いフォルダ → ファイル)。
  *  XML に無いフォルダどうしは名前 (エクスプローラーと同じ比べ方) で並べる */
 export function byTreeOrder(a: { customOrder: number; label?: string; undeclared?: boolean }, b: { customOrder: number; label?: string; undeclared?: boolean }) {
   if (a.undeclared && b.undeclared) {
@@ -151,7 +151,7 @@ export function skipFolder(path: string, e: unknown) {   // 読めなかった�
   console.warn('読めないフォルダを飛ばしました:', path, e);
   ScanProgress.failed.push(path);
 }
-/**
+/*
  * 【追加 0.2161】ファイルを開く (getFile・FileSystemFileEntry.file) のを、順を保ったまま SCAN_OPEN_PARALLEL 件まで同時に待つ。
  * 0.2141 までは 1 件ずつ待っていた。PC の OneDrive のフォルダで 1,247 件を開くのが 1 件ずつ 0.26〜0.31 秒、8 件ずつ 0.07 秒 (45 回目のレビュー)。
  * 並びは今までどおり (フォルダの中の順。下位のフォルダの中身はそのフォルダの位置) で、読めないファイルの数え方・知らせも同じ
@@ -167,7 +167,7 @@ class OpenQueue {
     this.pending.push({ name, p });
     return this.drain(SCAN_OPEN_PARALLEL - 1);
   }
-  /** 古い方から受け取って並べる (待ちが keep 件以下になるまで) */
+  /* 古い方から受け取って並べる (待ちが keep 件以下になるまで) */
   async drain(keep = 0) {
     while (this.pending.length > keep) {
       const { name, p } = this.pending.shift()!;
@@ -179,7 +179,7 @@ class OpenQueue {
       ScanProgress.show(false);
     }
   }
-  /** 【追加 0.2181】中止したとき: 同時に開き始めた残りが終わるのを待つ (結果は並べない)。0.2161 は中止の案内を出した後にも、
+  /* 【追加 0.2181】中止したとき: 同時に開き始めた残りが終わるのを待つ (結果は並べない)。0.2161 は中止の案内を出した後にも、
    *  開き始めていた (最大 SCAN_OPEN_PARALLEL - 1 件の) ファイルを読み終えていた (煙試験 cancel-smoke の「止めた後は読まない」が
    *  ときどき落ちた)。1 件ずつ開いていた 0.2141 までと同じく、中止の案内は開きかけの分が終わってから出る */
   async settle() {
@@ -347,14 +347,14 @@ const SCAN_SLICE_MS = 100;   // 【追加 0.2141】管理ファイルの葉を�
 export const XML_META_MAX = XML_META_BYTES;   // 【追加 0.280】管理ファイルとして読む XML の大きさの上限
 export const MGMT_XML_MAX = MGMT_XML_BYTES;   // 【追加 0.967】名前が管理ファイルの形 (isManagementXml) の XML の上限
 const LANDXML_HEAD = /<(?:[\w.-]+:)?LandXML[\s>/]/;   // 【追加 0.4001】先頭 4 KB にこの形があれば LandXML (headIsLandXml と同じ)
-/** 【追加 0.967】先頭が LandXML か (名前が管理ファイルの形でも、大きな LandXML は管理ファイルとして読まない) */
+/* 【追加 0.967】先頭が LandXML か (名前が管理ファイルの形でも、大きな LandXML は管理ファイルとして読まない) */
 async function headIsLandXml(f: Blob): Promise<boolean> {
   try {
     const head = new TextDecoder('latin1').decode(new Uint8Array(await f.slice(0, 4096).arrayBuffer()));
     return LANDXML_HEAD.test(head);
   } catch { return false; }
 }
-/** 【追加 0.967】管理ファイルとして読むには大きすぎるか。名前が管理ファイルの形 (INDEX_C.XML・PHOTO/PHOTO.XML・フォルダと同じ名前の XML など) のものは
+/* 【追加 0.967】管理ファイルとして読むには大きすぎるか。名前が管理ファイルの形 (INDEX_C.XML・PHOTO/PHOTO.XML・フォルダと同じ名前の XML など) のものは
  *  MGMT_XML_MAX (64 MB) まで、ほかは XML_META_MAX (16 MB) まで読む。先頭が LandXML のもの (大きな 3 次元設計データ) は名前によらず 16 MB まで。
  *  0.966 までは 16 MB で切り、写真が 2 万枚ほどを超える PHOTO.XML (3 万枚で約 22 MB) を管理ファイルとして読まず、写真の表題・分類・属性が全部出なかった
  *  (3 万枚の PHOTO.XML の DOM は Chromium で約 2.4 秒) */
@@ -363,7 +363,7 @@ export async function metaXmlTooLarge(f: ScanFile): Promise<boolean> {
   if (!isManagementXml(String(f.customPath || f.name)) || f.size > MGMT_XML_MAX) return true;
   return headIsLandXml(f);
 }
-/** 【追加 0.5021】ファイルの大きさを先に読む (91 回目のレビュー R2)。フォルダの <input> で選んだ File (Firefox・Safari、選ぶ画面が止められた Edge・Chrome) は、
+/* 【追加 0.5021】ファイルの大きさを先に読む (91 回目のレビュー R2)。フォルダの <input> で選んだ File (Firefox・Safari、選ぶ画面が止められた Edge・Chrome) は、
  *  Chromium で大きさを初めて読むたびにファイルを 1 つずつ調べる (2 万 3 千件で 3.9 秒)。0.5001 までは管理ファイルの大きさの確かめと合計の大きさの所で
  *  まとめて調べ、その間の 6 秒ほどは画面も「中止」も止まった。ここで SCAN_SLICE_MS ごとに手を離して進み具合を出す。
  *  選ぶ画面 (getFile) ・ドラッグ＆ドロップ・書庫から来た File は大きさを持っているので、すぐ終わる */
@@ -379,7 +379,7 @@ export async function touchFileSizes(files: { size: number }[], onSlice?: (done:
     }
   }
 }
-/** 【追加 0.5061】管理ファイルとして読めなかった XML (組み立ての最後に読み取り結果へ載せる。S2) */
+/* 【追加 0.5061】管理ファイルとして読めなかった XML (組み立ての最後に読み取り結果へ載せる。S2) */
 let xmlFailedLog: { path: string; name: string; why: string }[] = [];
 // 渡されたファイルから、ツリー・管理ファイルの記録・名前の引き表・参照を組み立てる
 export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {

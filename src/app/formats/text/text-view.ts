@@ -50,7 +50,7 @@ import { HTML_EXTS, HtmlPage } from './html-page';   // 【追加 0.3391】HTML 
 // ・拡張子からは種類が分からないファイルも、中身が文字なら文字として表示する。
 // ・とても大きなファイルは先頭の 256 MB (TEXT_FILE_BYTES) だけを表示する (【変更 0.2871】0.2870 までは 50 MB)。
 // =================================================================================================
-/**
+/*
  * 【追加 0.769】行の数。CRLF を 1 つ、CR だけ・LF だけもそれぞれ 1 つの改行と数える。最後の改行の後ろは数えない。
  * 0.766 までは LF だけを数え、CR だけで改行した文字 (古い Mac の形式) を 1 行と出した (0.701 のレビューの CR 改行行数)
  */
@@ -97,7 +97,7 @@ export const TEXT_SNIFFS: readonly TextSniff[] = [
   // 【追加 0.958】グリッドデータ (JPGIS の格子・ESRI ASCII グリッド・格子に並んだ X Y Z) は「段彩・3D」で
   { key: 'gridKind', exts: ['xml', 'gml', 'asc', 'csv', 'tsv', 'tab', 'txt', 'dat'], head: ext => ext === 'xml' || ext === 'gml' ? 65536 : 16384, skip: s => s.isLx || s.isBed || !!s.soilKind, test: (t, ext) => GridRead.sniff(ext, t) },
 ];
-/** 表 (TEXT_SNIFFS) の順に中身を見る。treeFmt は DataTree.formatOf(ext) */
+/* 表 (TEXT_SNIFFS) の順に中身を見る。treeFmt は DataTree.formatOf(ext) */
 export function sniffText(ext: string, u8: Uint8Array, treeFmt: unknown): TextSniffed {
   const s: TextSniffed = { isGeo: false, isLx: false, isBed: false, soilKind: null, isPts: false, gridKind: null };
   const heads = new Map<number, string>();
@@ -240,7 +240,7 @@ const TextView_ = {
     TextView.detectWhy = g.why;
     return g.enc;
   },
-  /** 【追加 0.2501】最後の detect がそう見た理由 */
+  /* 【追加 0.2501】最後の detect がそう見た理由 */
   detectWhy: '',
   // 中身が文字かどうか (拡張子の分からないファイル用。先頭 64 KB で見る)
   looksText(u8: Uint8Array) {

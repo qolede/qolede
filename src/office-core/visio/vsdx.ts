@@ -26,7 +26,7 @@ const cellsOf = (c: Cells) => new Map(c);   // セルの組を表にする
 const secsOf = (s: Secs) => new Map(s.map(([k, n, ix, del, cells, rows]): [string, VSection] =>   // 節の並びを表にする
   [k, { n, ix, del: del === 1, cells: cellsOf(cells), rows: new Map(rows.map(([rk, t, rd, rc]): [string, VRow] => [rk, { t, del: rd === 1, cells: cellsOf(rc) }])) }]));
 
-/** XML の部品 (DOM) を部品に渡して読む */
+/* XML の部品 (DOM) を部品に渡して読む */
 function part<T>(root: Element | null | undefined, kind: number, count = 0, limit = 0): [T, Uint8Array] {
   const t = elTree(root ?? null).join('');
   return withKernels((k, put) => {
@@ -42,7 +42,7 @@ function part<T>(root: Element | null | undefined, kind: number, count = 0, limi
 }
 
 interface ReadCtx { z: OfficeZip; rels: Map<string, { target: string }>; count: { n: number }; notes: string[]; }   // 読む間に持ち回るもの (書庫・関係・図形の数・知らせ)
-/** 図形の部品 (マスター・ページの中身) を読む。数が VISIO_SHAPES を超えたら止める */
+/* 図形の部品 (マスター・ページの中身) を読む。数が VISIO_SHAPES を超えたら止める */
 async function readShapes(root: Element | null, ctx: ReadCtx): Promise<VShape[]> {
   const [r, bytes] = part<{ n: number; s: ShapeRow[] }>(root, 2, ctx.count.n, VISIO_SHAPES);
   ctx.count.n = r.n;
@@ -78,7 +78,7 @@ function indexShapes(shapes: VShape[], m: Map<number, VShape>) {   // 図形を 
 }
 
 export interface VsdxResult { doc: VDoc; notes: string[]; cut: boolean; }   // .vsdx を読んだ結果
-/** ZIP の中の Visio の図面を読む */
+/* ZIP の中の Visio の図面を読む */
 export async function readVsdx(z: OfficeZip): Promise<VsdxResult> {
   const notes: string[] = [];
   const top = await readRels(z, '');

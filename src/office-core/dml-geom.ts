@@ -5,12 +5,12 @@
 //   0.9991 までの TypeScript は tests/unit/ref/dml-geom-ts.ts・preset-shapes-ts.ts・dml-shape-geom-ts.ts
 import { takeResult, utf16Bytes, withKernels } from '../common/kernels';
 
-/** 経路 1 本 (fill: norm・none・lighten・lightenLess・darken・darkenLess、stroke: 線を引くか、evenodd: 穴の塗り方) */
+/* 経路 1 本 (fill: norm・none・lighten・lightenLess・darken・darkenLess、stroke: 線を引くか、evenodd: 穴の塗り方) */
 export interface GeomPart { d: string; fill: string; stroke: boolean; evenodd?: boolean; }
 
 // 【変更 0.10671】図形の prstGeom・custGeom の要素を形の記述にするのは rust/kernels/src/dml_geom.rs の geom_text (図の読み dml_node の中)。
 //   0.10631 までの geomText・shapeParts は tests/unit/ref/dml-geom-text-ts.ts。ここに残すのは形の記述から経路を作る入口と名前の一覧 (試験用)
-/** 形の記述 (記録は U+0002、欄は U+0001、U+0003 だけの欄は null) を経路にする */
+/* 形の記述 (記録は U+0002、欄は U+0001、U+0003 だけの欄は null) を経路にする */
 export function geomParts(text: string, w: number, h: number): GeomPart[] {
   return withKernels((k, put) => {
     const t = put(utf16Bytes(text));
@@ -18,7 +18,7 @@ export function geomParts(text: string, w: number, h: number): GeomPart[] {
     return JSON.parse(new TextDecoder().decode(takeResult(k))) as GeomPart[];
   });
 }
-/** 既定図形の名前の一覧 (試験用) */
+/* 既定図形の名前の一覧 (試験用) */
 export function presetNames(): string[] {
   return withKernels(k => { k.dml_geom_names(); return new TextDecoder().decode(takeResult(k)).split('\n'); });
 }

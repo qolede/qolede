@@ -18,12 +18,12 @@ import { kernelsF64, kernelsTextExact, utf16Bytes, withKernels } from '../../../
 export function zoneOfEpsg(e: number): { zone: number; tokyo: boolean } | null {
   return withKernels(k => { const z = k.plane_zone_of_epsg(e); return Number.isNaN(z) ? null : { zone: z, tokyo: k.plane_out1() === 1 }; });
 }
-/** 【追加 0.1107】経緯度の座標系の EPSG 番号 (JGD2024 (6668)・JGD2000・WGS 84・ETRS89 など と、JGD2024 + 標高の複合 6697) */
+/* 【追加 0.1107】経緯度の座標系の EPSG 番号 (JGD2024 (6668)・JGD2000・WGS 84・ETRS89 など と、JGD2024 + 標高の複合 6697) */
 export const GEOGRAPHIC_EPSG = [4326, 4612, 6668, 4019, 6667, 4258, 6697];
 // 【変更 0.9411】変換の式 (楕円体・級数の係数・系の原点) は rust/kernels の plane.rs に移した (0.9401 までの TypeScript は
 //   tests/unit/ref/plane-coords-ts.ts)。三角関数は JS の Math を部品が呼ぶので、値は前と 1 ビットも同じ。式を直すときは plane.rs だけを直す
 let origins: [number, number][] | null = null;
-/** 系が 1〜19 の整数でなければ、前と同じく TypeError (ORIGIN[zone - 1] が undefined) */
+/* 系が 1〜19 の整数でなければ、前と同じく TypeError (ORIGIN[zone - 1] が undefined) */
 export function checkZone(zone: number) {
   if (!(zone >= 1 && zone <= 19 && Math.trunc(zone) === zone)) throw new TypeError("Cannot read properties of undefined (reading '0')");
 }
@@ -31,22 +31,22 @@ export function checkZone(zone: number) {
 export interface CsInfo { zone: number | null; datum: 'jgd' | 'tokyo' | 'unknown'; text: string }   // 座標系の見分けの結果 (系の番号・測地系・説明)
 
 export const PlaneCoords = {
-  /** 系ごとの原点の [緯度, 経度] (度)。部品の表から作る */
+  /* 系ごとの原点の [緯度, 経度] (度)。部品の表から作る */
   get ORIGIN(): [number, number][] {
     origins ??= Array.from({ length: 19 }, (_, i) => withKernels(k => [k.plane_origin(i + 1, 0), k.plane_origin(i + 1, 1)] as [number, number]));
     return origins;
   },
-  /** 平面直角 (x = X 北、y = Y 東、m) → [緯度, 経度] (度) */
+  /* 平面直角 (x = X 北、y = Y 東、m) → [緯度, 経度] (度) */
   toLatLon(zone: number, x: number, y: number): [number, number] {
     checkZone(zone);
     return withKernels(k => { const lat = k.plane_to_ll(zone, x, y); return [lat, k.plane_out1()]; });
   },
-  /** 緯度経度 (度) → 平面直角 [X 北, Y 東] (m) */
+  /* 緯度経度 (度) → 平面直角 [X 北, Y 東] (m) */
   fromLatLon(zone: number, lat: number, lon: number): [number, number] {
     checkZone(zone);
     return withKernels(k => { const x = k.plane_from_ll(zone, lat, lon); return [x, k.plane_out1()]; });
   },
-  /** 【変更 0.10715】見分けは Rust (rust/kernels/src/cs_name.rs の plane_info。名前の NFKC・正規表現の写し・EPSG の表)。
+  /* 【変更 0.10715】見分けは Rust (rust/kernels/src/cs_name.rs の plane_info。名前の NFKC・正規表現の写し・EPSG の表)。
    *  0.10714 までの TypeScript は tests/unit/ref/plane-coords-info-ts.ts */
   info(attrs: { name?: string | null; desc?: string | null; horizontalDatum?: string | null; horizontalCoordinateSystemName?: string | null; epsgCode?: string | null }): CsInfo {
     const vals = [attrs.name, attrs.desc, attrs.horizontalDatum, attrs.horizontalCoordinateSystemName, attrs.epsgCode].map(v => (v ? String(v) : null));

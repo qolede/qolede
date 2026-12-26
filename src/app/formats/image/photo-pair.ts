@@ -46,7 +46,7 @@ export const PhotoPair = {
     const fd = AppState.files[AppState.currentIndex];
     return fd ? (fd.title ? fd.title + ' (' + fd.name + ')' : fd.name) : '';
   },
-  /** 今の表示 (#view-image) を写し取って左に残す。大きすぎる写真は長い辺を PHOTO_PAIR_PX に縮める */
+  /* 今の表示 (#view-image) を写し取って左に残す。大きすぎる写真は長い辺を PHOTO_PAIR_PX に縮める */
   pin(): boolean {
     const v = PhotoPair.mainImg();
     if (!v || !(v.naturalWidth > 0)) return false;
@@ -68,7 +68,7 @@ export const PhotoPair = {
     pageEl('pp-left-name').title = PhotoPair.nameOfCurrent();
     return true;
   },
-  /** 右に今の写真を出す (写真を送って #view-image が読み終えたとき) */
+  /* 右に今の写真を出す (写真を送って #view-image が読み終えたとき) */
   syncRight() {
     if (!PhotoPair.isOpen()) return;
     const v = PhotoPair.mainImg();
@@ -98,7 +98,7 @@ export const PhotoPair = {
     const st = PhotoPair.st[k];
     PhotoPair.imgOf(k).style.transform = 'translate(' + st.x + 'px,' + st.y + 'px) scale(' + st.s + ')';
   },
-  /** 片方の表示 (写真の大きさに対する割合) をもう片方に写す。大きさの違う写真でも同じ所が同じ位置に来る */
+  /* 片方の表示 (写真の大きさに対する割合) をもう片方に写す。大きさの違う写真でも同じ所が同じ位置に来る */
   copyView(from: 'L' | 'R', to: 'L' | 'R') {
     const a = PhotoPair.st[from], b = PhotoPair.st[to], img = PhotoPair.imgOf(to);
     if (!(a.w > 0) || !(img.naturalWidth > 0)) { PhotoPair.fit(to); return; }
@@ -165,7 +165,7 @@ export const PhotoPair = {
     (pageEl('pt-contrast') as HTMLInputElement).value = '100';
     PhotoPair.applyTone();
   },
-  /** 成果品を閉じたとき */
+  /* 成果品を閉じたとき */
   reset() {
     PhotoPair.close();
     if (PhotoPair.tone) PhotoPair.tone.hidden = true;

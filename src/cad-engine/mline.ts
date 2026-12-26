@@ -14,11 +14,11 @@ import { CadArc, CadColor, CadEntity, CadHatch, CadLine, CadPolyline, EntityProp
 
 const K = new KernelsSlot();
 
-/** スタイルの 1 本の線。color が null なら ByLayer、byBlock なら多重線の色。ltype は線種の名前 ('BYLAYER'・'BYBLOCK' も) */
+/* スタイルの 1 本の線。color が null なら ByLayer、byBlock なら多重線の色。ltype は線種の名前 ('BYLAYER'・'BYBLOCK' も) */
 export interface MlineElement { offset: number; color: CadColor | null; byBlock: boolean; ltype: string }
-/** 多重線スタイル。flags は DXF の 70 の並び (DWG は読む側で並べ替える) */
+/* 多重線スタイル。flags は DXF の 70 の並び (DWG は読む側で並べ替える) */
 export interface MlineStyle { name: string; flags: number; fill: CadColor | null; fillByBlock: boolean; elements: MlineElement[] }
-/** 頂点 (図面の座標)。params は要素ごとの線の値 (DXF の 41 の並び) */
+/* 頂点 (図面の座標)。params は要素ごとの線の値 (DXF の 41 の並び) */
 export interface MlineVertex { pos: Point2D; dir: Point2D; miter: Point2D; params: number[][] }
 
 export const MLINE_FILL = 1, MLINE_MITERS = 2, MLINE_START_SQUARE = 16, MLINE_START_INNER = 32, MLINE_START_ROUND = 64,
@@ -30,7 +30,7 @@ function propsWith(p: EntityProperties, color: CadColor, ltype: string) {   // �
   if (p.alpha !== undefined) q.alpha = p.alpha;
   return q;
 }
-/** 要素 k の線の属性 */
+/* 要素 k の線の属性 */
 function elementProps(p: EntityProperties, el: MlineElement | undefined) {
   if (!el) return p;
   const color = el.byBlock ? p.color : el.color || CadColor.byLayer();
@@ -38,7 +38,7 @@ function elementProps(p: EntityProperties, el: MlineElement | undefined) {
   return propsWith(p, color, lt);
 }
 
-/**
+/*
  * 多重線を線・円弧・塗りにする。style が無ければ (読めないスタイル) 図形の色の実線だけ。flags71 は多重線の 71。
  * 【変更 0.11055】点・切れ目・留め継ぎ・端の閉じの計算は rust/kernels の cad_mline.rs。ここは並びを渡し、答えの記録から図形を作るだけ
  *   (0.11054 までの式は凍結した tests/unit/ref/mline-ts.ts)

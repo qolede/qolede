@@ -9,7 +9,7 @@ import { hasPdfMark, pageSizeBytes, readPdfFacts, scanPdfFacts, stringBytes, typ
 import PdfFactsWorker from './pdf-facts-worker.ts?worker&inline';   // 【追加 0.3781】
 import { kernelsModule } from '../../../common/kernels';   // 【追加 0.9461】
 
-/** 【追加 0.3781】PDF の事実を Worker で調べる。Worker は使うときに起こし、30 秒使わなければ止める */
+/* 【追加 0.3781】PDF の事実を Worker で調べる。Worker は使うときに起こし、30 秒使わなければ止める */
 const PdfFactsRunner = {
   worker: null as Worker | null,
   broken: false,
@@ -21,7 +21,7 @@ const PdfFactsRunner = {
     PdfFactsRunner.worker = null;
     if (w) w.terminate();
   },
-  /** Worker を起こす。起こせなければ null (本体で読む) */
+  /* Worker を起こす。起こせなければ null (本体で読む) */
   start(): Worker | null {
     if (PdfFactsRunner.worker || PdfFactsRunner.broken) return PdfFactsRunner.worker;
     try {

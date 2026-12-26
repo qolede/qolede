@@ -29,7 +29,7 @@ export class SxfConstants { // mathacad/reader/sxf/SxfConstants.java
     ["dashed triplicate-dotted", "SXF_DASHED_TRIPLICATE_DOTTED", [6, -1.5, 0.25, -1.5, 0.25, -1.5, 0.25, -1.5]],
     ["double-dashed triplicate-dotted", "SXF_DOUBLE_DASHED_TRIPLICATE_DOTTED", [6, -1.5, 6, -1.5, 0.25, -1.5, 0.25, -1.5, 0.25, -1.5]]
   ];
-  /** SXF の線種の名前 (P21 の DRAUGHTING_PRE_DEFINED_CURVE_FONT の名前) → 図面の線種の名前。知らない名前は実線 */
+  /* SXF の線種の名前 (P21 の DRAUGHTING_PRE_DEFINED_CURVE_FONT の名前) → 図面の線種の名前。知らない名前は実線 */
   static lineTypeBySxfName(sxfName: string) {
     const l = (sxfName || "").trim().toLowerCase();
     const f = SxfConstants.SXF_FONTS.find(v => v[0] === l);
@@ -40,7 +40,7 @@ export class SxfConstants { // mathacad/reader/sxf/SxfConstants.java
   static userFonts: Record<number, { name: string; pattern: number[] }> = {};
   static userWidths: Record<number, number> = {};
   static resetUserTables() { SxfConstants.userFonts = {}; SxfConstants.userWidths = {}; }   // ファイルが決めた文字フォントと線幅の表を消す
-  /** ユーザ定義線種の線と空きの長さ (線・空き・線・空き… の並び。mm) を線種の形にする。使えない並びは null */
+  /* ユーザ定義線種の線と空きの長さ (線・空き・線・空き… の並び。mm) を線種の形にする。使えない並びは null */
   static userFontPattern(pitches: number[]): number[] | null {
     if (pitches.length < 2 || pitches.length > 8 || pitches.length % 2 !== 0 || pitches.some(v => !(v > 0) || !Number.isFinite(v))) return null;
     return pitches.map((v, i) => i % 2 === 0 ? v : -v);

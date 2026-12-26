@@ -17,11 +17,11 @@ export interface ZipWriteEntry {   // 書庫に入れるファイル 1 つ
   name: string;
   data: Uint8Array | Blob;
   crc: number;
-  /** 更新日時 (ミリ秒)。無ければ 0 (1980 年より前と同じ扱いで、日時の欄は 0) */
+  /* 更新日時 (ミリ秒)。無ければ 0 (1980 年より前と同じ扱いで、日時の欄は 0) */
   mtime?: number;
 }
 
-/** 日時を DOS の形 (時刻・日付の 16 ビットずつ) に。1980〜2107 年の外は 0。【変更 0.10711】地方時にするのは Date、詰めるのは Rust の zip_dos */
+/* 日時を DOS の形 (時刻・日付の 16 ビットずつ) に。1980〜2107 年の外は 0。【変更 0.10711】地方時にするのは Date、詰めるのは Rust の zip_dos */
 export function dosDateTime(ms: number | undefined): [number, number] {
   if (!ms) return [0, 0];
   const d = new Date(ms);
@@ -29,12 +29,12 @@ export function dosDateTime(ms: number | undefined): [number, number] {
   return [v & 0xFFFF, v >>> 16];
 }
 
-/** 件数と大きさが ZIP64 なしで書けるか */
+/* 件数と大きさが ZIP64 なしで書けるか */
 export function zipFits(count: number, bytes: number): boolean {
   return count <= ZIP_WRITE_MAX_ENTRIES && bytes <= ZIP_WRITE_MAX_BYTES;
 }
 
-/** ZIP の部品 (ローカルの見出し・中身・…・中央の一覧と終わりの記録) を並べる。【変更 0.10711】見出しと一覧は Rust の zip_heads が組み、
+/* ZIP の部品 (ローカルの見出し・中身・…・中央の一覧と終わりの記録) を並べる。【変更 0.10711】見出しと一覧は Rust の zip_heads が組み、
  *  ここは見出しの間に中身を挟むだけ (0.10601 までは中央の一覧を項目ごとの部品にしていた。つないだバイトは同じ) */
 export function zipParts(entries: ZipWriteEntry[]): (Uint8Array | Blob)[] {
   const enc = new TextEncoder();
@@ -60,7 +60,7 @@ export function zipParts(entries: ZipWriteEntry[]): (Uint8Array | Blob)[] {
   return out;
 }
 
-/** 中身がすべて手元にあるときの ZIP (バイト列) */
+/* 中身がすべて手元にあるときの ZIP (バイト列) */
 export function zipStored(files: { name: string; data: Uint8Array; mtime?: number }[]): Uint8Array {
   const parts = zipParts(files.map(f => ({ name: f.name, data: f.data, crc: crc32(f.data), mtime: f.mtime }))) as Uint8Array[];
   const out = new Uint8Array(parts.reduce((s, p) => s + p.length, 0));
@@ -69,7 +69,7 @@ export function zipStored(files: { name: string; data: Uint8Array; mtime?: numbe
   return out;
 }
 
-/** Blob の CRC-32 を少しずつ読んで計算する (common/reader-context の streamBytes)。onBytes で読んだ量を知らせる。stop() が真になったら null */
+/* Blob の CRC-32 を少しずつ読んで計算する (common/reader-context の streamBytes)。onBytes で読んだ量を知らせる。stop() が真になったら null */
 export async function zipCrcOf(b: Blob, onBytes?: (n: number) => void, stop?: () => boolean): Promise<number | null> {
   let c = 0;
   const ok = await streamBytes(b, v => { c = crc32Next(c, v); if (onBytes) onBytes(v.length); }, { after: () => !(stop && stop()) });

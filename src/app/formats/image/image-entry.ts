@@ -21,10 +21,10 @@ import { HAS_SELF, NATIVE_FMT_LABEL, NativeImg, nativeFmtOfName, type ImgPlan, t
 // TIFF のタグの最初の値 (無ければ dflt)
 const first = (tags: Record<number, any[]>, tag: number, dflt: number) => { const v = tags[tag]; return v?.length ? v[0] : dflt; };
 
-/** ブラウザに任せた TIFF の諸元 (属性の欄の「圧縮方式」など。自前の道では TiffPager.info に入る) */
+/* ブラウザに任せた TIFF の諸元 (属性の欄の「圧縮方式」など。自前の道では TiffPager.info に入る) */
 export const browserTiffInfo = new WeakMap<Blob, { width: number; height: number; info: any }>();
 
-/** 振り分けに使う画素数と、TIFF の 1 ページ目の諸元を読む */
+/* 振り分けに使う画素数と、TIFF の 1 ページ目の諸元を読む */
 export async function measureImage(fmt: NativeFmt, file: Blob): Promise<{ pixels?: number; tiff?: TiffBrief | null }> {
   if (fmt === 'tiff') {
     if (file.size > bigLimitOf('tiff', file)) return { tiff: null };   // 自前の道が「大きすぎる」と理由を出す
@@ -50,14 +50,14 @@ export async function measureImage(fmt: NativeFmt, file: Blob): Promise<{ pixels
 }
 
 export const ImageEntry = {
-  /** 縮小画像・関連の帯で入口を通す画像か (自前の道がある形式の拡張子。HEIC・AVIF は今までどおり元のファイルを入れる) */
+  /* 縮小画像・関連の帯で入口を通す画像か (自前の道がある形式の拡張子。HEIC・AVIF は今までどおり元のファイルを入れる) */
   handles(name: string | null | undefined): boolean { const f = nativeFmtOfName(name); return !!f && HAS_SELF[f]; },
-  /** どちらの道で出すか */
+  /* どちらの道で出すか */
   plan(file: Blob, name: string): Promise<ImgPlan> { return NativeImg.plan(file, name, measureImage); },
-  /** 主表示で使った道を覚える (属性の欄の「表示」) */
+  /* 主表示で使った道を覚える (属性の欄の「表示」) */
   noteShown(file: Blob, route: ImgRoute) { NativeImg.shown.set(file, route); },
   shownRoute(file: Blob): ImgRoute | undefined { return NativeImg.shown.get(file); },   // 画像を出した経路 (まだなら undefined)
-  /**
+  /*
    * 主表示をブラウザの道で出す。url (元のファイルの Blob URL) を見えない Image で展開し、できたら el に入れて true。
    * 展開できなければ、このファイルを覚えて false (呼んだ側が自前の道で出す)。stale になったら何もせず true。
    */
@@ -74,7 +74,7 @@ export const ImageEntry = {
     NativeImg.shown.set(file, 'browser');
     return true;
   },
-  /** HEIC・AVIF (自前の道が無い) をブラウザが出せないときの説明 */
+  /* HEIC・AVIF (自前の道が無い) をブラウザが出せないときの説明 */
   async cannotShow(url: string, fmt: NativeFmt): Promise<string | null> {   // 【変更 0.1633】使っていなかった第 1 引数 (file) を外した
     if (HAS_SELF[fmt]) return null;
     if (await NativeImg.decodes(url)) return null;
@@ -82,7 +82,7 @@ export const ImageEntry = {
     return 'このブラウザは ' + NATIVE_FMT_LABEL[fmt] + ' を表示できません' + (r && !r.ok ? ' (判定: 非対応)' : '') +
       '。Safari (Mac・iPhone・iPad) で開くか、JPEG などに変換してから開いてください。';
   },
-  /**
+  /*
    * 縮小画像・関連の帯の <img> に出す。ブラウザの道なら元のファイル、自前の道なら selfThumb() を呼ぶ。
    * ブラウザで出せなかったら (onerror) このファイルを覚えて selfThumb() で出し直す。
    * urlOf・revoke は呼ぶ側の Blob URL の作り方 (createTrackedObjectURL・revokePreviewUrl)。

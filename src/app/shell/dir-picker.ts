@@ -8,21 +8,21 @@
 let blocked = false;
 
 export const DirPicker = {
-  /** showDirectoryPicker を使ってよいか (在って、止められていない) */
+  /* showDirectoryPicker を使ってよいか (在って、止められていない) */
   usable(): boolean {
     return !blocked && typeof window.showDirectoryPicker === 'function';   // 【変更 0.1564】as any を外した
   },
-  /** showDirectoryPicker の失敗が「止められている」ものか。そうなら覚えて true を返す */
+  /* showDirectoryPicker の失敗が「止められている」ものか。そうなら覚えて true を返す */
   noteError(err: unknown): boolean {
     const name = err && typeof err === 'object' ? (err as { name?: unknown }).name : undefined;
     if (name !== 'SecurityError' && name !== 'NotAllowedError') return false;
     blocked = true;
     return true;
   },
-  /** 止められていたときに出す文 (起動画面の「電子成果品フォルダを開く」と、ツールバーの「比べる」で使う) */
+  /* 止められていたときに出す文 (起動画面の「電子成果品フォルダを開く」と、ツールバーの「比べる」で使う) */
   BLOCKED_MSG: 'このパソコンの設定で、フォルダを選ぶ画面が使えませんでした。もう一度押すと、別の方法で選べます。',
-  /** 起動画面で足す文 */
+  /* 起動画面で足す文 */
   DROP_HINT: 'フォルダをこの画面にドラッグ＆ドロップしても開けます。',
-  /** 試験用: 覚えたことを忘れる */
+  /* 試験用: 覚えたことを忘れる */
   resetForTest(): void { blocked = false; },
 };

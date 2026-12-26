@@ -16,25 +16,25 @@ interface WSect {
   type: string; titlePg: boolean; vertical: boolean; grid: { type: string; pitch: number } | null;
   headers: Record<string, string | null>; footers: Record<string, string | null>; pgStart: number | null;
 }
-/** 脚注・文末脚注の参照 */
+/* 脚注・文末脚注の参照 */
 interface WNoteRef { kind: 'fn' | 'en'; id: string | null; n: number; }
-/** 用紙 1 枚 (flow は中身を足す先。段組みなら段の入れ物) */
+/* 用紙 1 枚 (flow は中身を足す先。段組みなら段の入れ物) */
 interface WPage { el: HTMLElement; body: HTMLElement; flow: HTMLElement; sect: WSect; fresh: boolean; notes: WNoteRef[]; firstOfSect: boolean; num?: number; }
-/** 読んでいる途中のフィールド (instr は命令の文字、phase は instr → result) */
+/* 読んでいる途中のフィールド (instr は命令の文字、phase は instr → result) */
 interface WField { instr: string; phase: string; R: WRPr; skip?: boolean; pushed?: WParaBuilder; }
 // 【追加 0.948】フィールドの山の中の「隠す」もの (指示の途中 'instr' か、値を差し替えた skip) の数を、山 (配列) に持つ。
 // 0.946 までは字のたびに山の全部を見ており、閉じない begin・separate の組を並べた文書で、組の数の 2 乗の時間がかかった
 // (10 万組で 16 秒、本文の描画が止まる。.doc は 0.900 で直した 0.877 のレビューの R7 の docx の側)
 type WFieldStack = WField[] & { hidden?: number };
 const fldHidden = (fld: WField[], d: number) => { (fld as WFieldStack).hidden = ((fld as WFieldStack).hidden || 0) + d; };   // フィールドの隠す数を d だけ増やす
-/** 組んでいる段落 (stack はリンクなどの入れ子、cur はいま足す先) */
+/* 組んでいる段落 (stack はリンクなどの入れ子、cur はいま足す先) */
 interface WParaBuilder {
   p: HTMLElement; stack: HTMLElement[]; P: WPPr; geo: { indL: number }; hasContent: boolean;
   lastSpan: HTMLElement | null; lastCss: string | null; split: boolean; readonly cur: HTMLElement;
   fitBox?: { id: string | null; el: HTMLElement } | null;   // 【追加 0.3485】幅を合わせる文字の箱 (w:fitText の同じ組の文字を入れる)
   push(e: HTMLElement): void; pop(): void; add(node: Node, content?: boolean): void; splitPage?: () => Promise<void>;
 }
-/** 描くときの手がかり (本文・表のセル・脚注・ヘッダーで作り直して渡す) */
+/* 描くときの手がかり (本文・表のセル・脚注・ヘッダーで作り直して渡す) */
 interface WRenderCtx {
   rels: Map<string, OfficeRel>; sect: WSect; allowBreaks: boolean; lrpb?: boolean; fld: WField[]; flow: WFlow;
   pageEl: () => HTMLElement; stale?: () => boolean; prev: { el: HTMLElement; sid: string | null; ctxSp: boolean } | null;
@@ -44,12 +44,12 @@ interface WRenderCtx {
   tblDepth?: number;  // 【追加 0.5381】表の中の表の深さ (WORD_NEST_DEPTH まで描く)
   deepCut?: boolean;  // 【追加 0.5381】省いた知らせを出した (表のセルごとに 1 度)
 }
-/** 浮動する図の置き方 (rH・rV は基準、off は基準からのずれ px、al は寄せ方) */
+/* 浮動する図の置き方 (rH・rV は基準、off は基準からのずれ px、al は寄せ方) */
 interface WFloatSpec {
   rH: string; offH: number | null; alH: string | null; rV: string; offV: number | null; alV: string | null;
   wrap: string; behind: boolean; dist: { l: number; r: number; t: number; b: number };
 }
-/** タブ位置を後で合わせる段落 1 つ分 */
+/* タブ位置を後で合わせる段落 1 つ分 */
 interface WTabGroup { P: WPPr; tabs: HTMLElement[]; stops?: { pos: number; val: string | null; leader: string | null }[]; }
 // 用紙の並び。改ページ・セクション区切りで次の用紙を作る。
 class PageFlow {
@@ -471,7 +471,7 @@ const docxFlow = {
     }
     pb.hasContent = true;
   },
-  /** 【追加 0.3485】東アジアの組み方の文字 (OOXML を OSS と比べた結果_20261212 の I6。0.3484 までは普通の文字として並べた)。
+  /* 【追加 0.3485】東アジアの組み方の文字 (OOXML を OSS と比べた結果_20261212 の I6。0.3484 までは普通の文字として並べた)。
    *  割注 (eastAsianLayout の combine): 文字を 2 行に分けて 1 行の高さに入れ、かっこで囲む。
    *  縦中横 (vert): 縦書きの中で横に並べる (text-combine-upright。横書きの段落では変えない)。
    *  文字の幅を合わせる (fitText): 同じ組 (id) の文字を指定の幅の箱に入れ、両端にそろえる */

@@ -19,10 +19,10 @@
 import { kernelsF64, kernelsTextExact, openKernels, withKernels } from '../../../common/kernels';
 import type { KernelsExports } from '../../../common/kernels';
 
-/** 読んだ結果。rows は [項目, 値] の並び (ファイルの情報にそのまま出す) */
+/* 読んだ結果。rows は [項目, 値] の並び (ファイルの情報にそのまま出す) */
 export interface AudioTagInfo { codec: string; rows: [string, string][] }
 
-/** MPEG 音声の区切りの見出しを探して読む (from から) */
+/* MPEG 音声の区切りの見出しを探して読む (from から) */
 export function mpaHeader(b: Uint8Array, from: number): { ver: string; layer: number; kbps: number; rate: number; mono: boolean } | null {
   return withKernels((k, put) => {
     const d = put(b);
@@ -32,7 +32,7 @@ export function mpaHeader(b: Uint8Array, from: number): { ver: string; layer: nu
   });
 }
 
-/** 部品の受け皿にバイトを置く (長さ 0 は置かない) */
+/* 部品の受け皿にバイトを置く (長さ 0 は置かない) */
 function place(k: KernelsExports, b: Uint8Array): number {
   if (!b.length) return 0;
   const p = k.alloc8(b.length) >>> 0;
@@ -40,11 +40,11 @@ function place(k: KernelsExports, b: Uint8Array): number {
   return p;
 }
 
-/** 空いている自分だけの部品 (読みが重なれば新しく起こす) */
+/* 空いている自分だけの部品 (読みが重なれば新しく起こす) */
 let idle: KernelsExports | null = null;
 
 export const AudioTags = {
-  /** 音声のファイルを読む。分からない形・読めなければ null */
+  /* 音声のファイルを読む。分からない形・読めなければ null */
   async read(file: Blob, name: string): Promise<AudioTagInfo | null> {
     const size = file.size;
     const read = async (off: number, len: number) => off >= size || len <= 0 ? new Uint8Array(0) : new Uint8Array(await file.slice(off, Math.min(size, off + len)).arrayBuffer());   // ファイルの一部を読む (外なら空)

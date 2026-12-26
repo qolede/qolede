@@ -36,9 +36,9 @@ import { takeF64, takeResult, withKernels } from '../../common/kernels';   // �
 import { adpcmBlock, isAdpcmHead, readWavHead } from '../formats/media/wav-adpcm';   // 【追加 0.3111】
 import type { WavHead } from '../formats/media/wav-adpcm';
 
-/** 一覧の縮小画像の canvas (thumbnails の ThumbCanvas と同じ形。回り込みの import を作らないよう、ここにも書く) */
+/* 一覧の縮小画像の canvas (thumbnails の ThumbCanvas と同じ形。回り込みの import を作らないよう、ここにも書く) */
 type ThumbCanvas = HTMLCanvasElement & { __renderedPx?: number };
-/** 文字の縮小画像の描き手 (thumbnails の TextThumb を渡してもらう。回り込みの import を作らないため) */
+/* 文字の縮小画像の描き手 (thumbnails の TextThumb を渡してもらう。回り込みの import を作らないため) */
 export interface TextPainter {
   HEAD: number; SANS: string;
   drawTable(ctx: CanvasRenderingContext2D, text: string, cut: boolean, delim: string, UW: number, UH: number): void;
@@ -47,13 +47,13 @@ let TextThumb: TextPainter;
 
 export type ExtraKind = 'geom' | 'points' | 'audio' | 'archive' | 'dbf' | 'geo' | 'grid';   // 後から縮小画像を作る種類
 
-/** 画素を canvas に入れる (canvas の大きさも合わせる) */
+/* 画素を canvas に入れる (canvas の大きさも合わせる) */
 function putPixels(canvas: ThumbCanvas, px: ThumbPixels) {
   canvas.width = px.w;
   canvas.height = px.h;
   must(canvas.getContext('2d'), '描画の canvas').putImageData(new ImageData(px.rgba as unknown as Uint8ClampedArray<ArrayBuffer>, px.w, px.h), 0, 0);
 }
-/** 白い紙 (w × h) を用意して ctx を返す (【変更 0.2261】square と paper が分け合う) */
+/* 白い紙 (w × h) を用意して ctx を返す (【変更 0.2261】square と paper が分け合う) */
 function blank(canvas: ThumbCanvas, w: number, h: number): CanvasRenderingContext2D {
   canvas.width = w;
   canvas.height = h;
@@ -63,11 +63,11 @@ function blank(canvas: ThumbCanvas, w: number, h: number): CanvasRenderingContex
   ctx.fillRect(0, 0, w, h);
   return ctx;
 }
-/** 白い紙 (size × size) を用意して ctx を返す */
+/* 白い紙 (size × size) を用意して ctx を返す */
 function square(canvas: ThumbCanvas, size: number): CanvasRenderingContext2D {
   return blank(canvas, size, size);
 }
-/** 文字の縮小画像と同じ紙 (横長 320 × 240 の単位) に描く。zoom で字を大きく (単位を小さく) する */
+/* 文字の縮小画像と同じ紙 (横長 320 × 240 の単位) に描く。zoom で字を大きく (単位を小さく) する */
 function paper(canvas: ThumbCanvas, size: number, zoom: number, draw: (ctx: CanvasRenderingContext2D, UW: number, UH: number) => void) {
   const UW = 320 / zoom, UH = 240 / zoom;
   const k = size / Math.max(UW, UH);
@@ -76,7 +76,7 @@ function paper(canvas: ThumbCanvas, size: number, zoom: number, draw: (ctx: Canv
   draw(ctx, UW, UH);
 }
 
-/**
+/*
  * 【追加 0.2261】.xml・.gml が GML かもしれないか (頭 GML_SNIFF_BYTES だけを読む)。頭に GML の印 (GeoMap.looksGml) が無ければ false。
  * 頭のバイト数は、文字の先頭 65536 字 (geo が全体を読んでから見る範囲。UTF-8 でも 1 字 4 バイトまで) を必ず含む大きさ。
  * Shift_JIS・EUC-JP も ASCII の所 (タグ・名前空間) はそのままなので UTF-8 として見てよい。UTF-16 (BOM か NUL のあるもの) は分からないので true
@@ -88,7 +88,7 @@ export async function mayBeGml(file: Blob): Promise<boolean> {
 }
 
 export const ThumbExtra = {
-  /** この縮小画像の受け持ちか (拡張子と種類で。中身は見ない) */
+  /* この縮小画像の受け持ちか (拡張子と種類で。中身は見ない) */
   kindOf(fd: FileRec): ExtraKind | null {
     const ext = fileExt(fd.name);
     if (fd.type === 'points') return 'points';
@@ -101,7 +101,7 @@ export const ThumbExtra = {
     if (ext === 'asc' || ext === 'xml' || ext === 'gml') return 'grid';   // xml・gml は JPGIS の格子か GML の図形かを中身で (どちらでもなければ文字の縮小画像)
     return null;
   },
-  /** 別の列で作るもの (読み取りが重い・待ちが長い) */
+  /* 別の列で作るもの (読み取りが重い・待ちが長い) */
   heavy(fd: FileRec): boolean {
     const k = ThumbExtra.kindOf(fd);
     if (k === 'geom') return true;
@@ -109,7 +109,7 @@ export const ThumbExtra = {
     if (k === 'audio') return !/^wave?$/.test(fileExt(fd.name));
     return false;
   },
-  /** 縮小画像を描く (text は文字・表の描き手)。描けたら true (canvas.__renderedPx も付ける)。受け持ちでない・描けなければ false (投げない) */
+  /* 縮小画像を描く (text は文字・表の描き手)。描けたら true (canvas.__renderedPx も付ける)。受け持ちでない・描けなければ false (投げない) */
   async render(fd: FileRec, canvas: ThumbCanvas, px: number, stale: () => boolean, text: TextPainter): Promise<boolean> {
     TextThumb = text;
     const kind = ThumbExtra.kindOf(fd);
@@ -308,7 +308,7 @@ export const ThumbExtra = {
 // ---- 音声の波形 ----
 interface Wave { lo: Float32Array; hi: Float32Array; seconds: number }   // 音声の波形 (区間ごとの最小と最大)
 const waves = new WeakMap<Blob, Wave>();
-/** WAV (PCM の 8〜32 ビット (8 の倍数でないものは入れ物の大きさで) と 32 ビットの浮動小数) の波形を、全体を読まずに cols か所から拾う。読めない形なら null */
+/* WAV (PCM の 8〜32 ビット (8 の倍数でないものは入れ物の大きさで) と 32 ビットの浮動小数) の波形を、全体を読まずに cols か所から拾う。読めない形なら null */
 export async function wavPeaks(file: File, cols: number): Promise<Wave | null> {
   const head = new Uint8Array(await file.slice(0, 65536).arrayBuffer());
   // 【変更 0.11253】見出しの読みと列ごとの高低は rust/kernels の wav_info・wav_peak (0.11252 までの TypeScript は tests/unit/ref/thumb-extra-11253-ts.ts)。
@@ -350,7 +350,7 @@ async function adpcmPeaks(file: File, h: WavHead, cols: number): Promise<Wave | 
   // 長さは 1 塊の標本の数 × 塊の数 (最後の塊は短いことがあるが、波形の長さの表示には足りる)
   return { lo, hi, seconds: samples * blocks / h.rate };
 }
-/** 【追加 0.11972】展開した音を cols 列の高低に (rust/kernels の wav_peak.rs の wav_cols。0.11971 までの TypeScript は tests/unit/ref/view-11972/view.ts) */
+/* 【追加 0.11972】展開した音を cols 列の高低に (rust/kernels の wav_peak.rs の wav_cols。0.11971 までの TypeScript は tests/unit/ref/view-11972/view.ts) */
 export function wavCols(ch: Float32Array, cols: number): { lo: Float32Array; hi: Float32Array } {
   const n = ch.length, lo = new Float32Array(cols), hi = new Float32Array(cols), at = (c: number) => Math.floor(c * n / cols);
   const step = Math.max(1, Math.floor(cols * (1 << 19) / Math.max(1, n)));   // 長い音は 2 MB ほどずつ渡す (部品のメモリーを膨らませない)
@@ -361,7 +361,7 @@ export function wavCols(ch: Float32Array, cols: number): { lo: Float32Array; hi:
   }
   return { lo, hi };
 }
-/** 【追加 0.11972】波形を n 列に減らし、いちばん大きい所に合わせる倍率 g も返す (同じ wav_peak.rs の wav_draw) */
+/* 【追加 0.11972】波形を n 列に減らし、いちばん大きい所に合わせる倍率 g も返す (同じ wav_peak.rs の wav_draw) */
 export function waveColumns(w: { lo: Float32Array; hi: Float32Array }, n: number): { lo: Float64Array; hi: Float64Array; g: number } {
   const cols = w.lo.length, b = new Float32Array(cols * 2);
   b.set(w.lo); b.set(w.hi, cols);
@@ -395,7 +395,7 @@ function drawWave(ctx: CanvasRenderingContext2D, size: number, w0: Wave) {
 
 // ---- 地図の図形 ----
 type Pos = number[];   // 座標 1 つ (経度, 緯度)
-/** GeoJSON の図形 (経度・緯度) を描く。緯度の cos で東西を縮める。何も描けなければ false */
+/* GeoJSON の図形 (経度・緯度) を描く。緯度の cos で東西を縮める。何も描けなければ false */
 export function drawFeatures(ctx: CanvasRenderingContext2D, size: number, feats: { geometry: unknown }[]): boolean {
   const polys: Pos[][][] = [], lines: Pos[][] = [], pts: Pos[] = [];
   // 【変更 0.5611】図形の集まり (GeometryCollection) の入れ子は 32 段まで (地図の表示 geo-map の GC_DEPTH と同じ)。0.5601 までは限りなく

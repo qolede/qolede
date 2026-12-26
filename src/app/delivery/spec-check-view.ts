@@ -202,7 +202,7 @@ export const SpecCheck = {
     SpecCheck.write(per, ids);
     SpecCheck.update();
   },
-  /** 【追加 0.1061】PDF 1 本の、パスワード・セキュリティ・しおり・ページ数。開けない (壊れているなど) ときは null (読み取り結果の方で知らせる) */
+  /* 【追加 0.1061】PDF 1 本の、パスワード・セキュリティ・しおり・ページ数。開けない (壊れているなど) ときは null (読み取り結果の方で知らせる) */
   async readPdf(file: File): Promise<SpecPdfInfo | null> {
     let task: any = null;
     try {

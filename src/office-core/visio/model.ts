@@ -16,9 +16,9 @@
 // =================================================================================================
 
 export interface VRow { t: string; del: boolean; cells: Map<string, string>; }   // 節の行 1 つ
-/** 区画 1 つ。行は IX (無ければ N) で引く */
+/* 区画 1 つ。行は IX (無ければ N) で引く */
 export interface VSection { n: string; ix: string; del: boolean; cells: Map<string, string>; rows: Map<string, VRow>; }
-/** 文字の 1 続き (cp: Character の行、pp: Paragraph の行) */
+/* 文字の 1 続き (cp: Character の行、pp: Paragraph の行) */
 export interface VTextRun { text: string; cp: string; pp: string; }
 export interface VShape {   // 図形 1 つ
   id: number; type: string; master: number | null; masterShape: number | null;
@@ -27,11 +27,11 @@ export interface VShape {   // 図形 1 つ
   sections: Map<string, VSection>;   // キーは n + ':' + ix
   text: VTextRun[] | null;
   children: VShape[];
-  /** 貼った画像 (Foreign)。bytes は中身、kind は png・jpeg・emf・wmf・bmp など */
+  /* 貼った画像 (Foreign)。bytes は中身、kind は png・jpeg・emf・wmf・bmp など */
   foreign: { bytes: Uint8Array; kind: string } | null;
-  /** 【追加 0.3503】.vsd: 自分の形の一覧を持てば、マスターの形は使わない (行ごとに継承しない) */
+  /* 【追加 0.3503】.vsd: 自分の形の一覧を持てば、マスターの形は使わない (行ごとに継承しない) */
   geomOwn?: boolean;
-  /** 【追加 0.3503】.vsd: 差し込み (フィールド) の値。文字の U+FFFC に順に入れる */
+  /* 【追加 0.3503】.vsd: 差し込み (フィールド) の値。文字の U+FFFC に順に入れる */
   fields?: string[];
 }
 export interface VMaster { id: number; name: string; shapes: VShape[]; byId: Map<number, VShape>; }   // マスター 1 つ
@@ -45,11 +45,11 @@ import { takeF64, takeResult, withKernels } from '../../common/kernels';
 
 export interface VDoc {   // Visio の図面の全体
   pages: VPage[]; masters: Map<number, VMaster>; styles: Map<number, VStyle>;
-  /** 色の番号 (0〜) の表。無ければ既定の 24 色 */
+  /* 色の番号 (0〜) の表。無ければ既定の 24 色 */
   colors: string[];
-  /** 書体の番号 → 名前 (.vsd・古い .vdx) */
+  /* 書体の番号 → 名前 (.vsd・古い .vdx) */
   fonts: Map<number, string>;
-  /** テーマ (.vsdx の visio/theme。値が Themed のときに引く) */
+  /* テーマ (.vsdx の visio/theme。値が Themed のときに引く) */
   theme: VTheme | null;
 }
 
@@ -73,9 +73,9 @@ export interface LayoutOpts { maxItems: number; }   // 並べ方の指定
 
 // ---- 図面を数の並びに詰める (vsd_layout.rs の read_doc と同じ順) ----------------------------------------
 interface Packed { nums: Float64Array; strs: Uint16Array; page: number; images: { bytes: Uint8Array; kind: string }[] }   // 部品に渡す形にまとめたページ
-/** 詰めた物 (図面ごと・ページごと。描き直しで使い回す) */
+/* 詰めた物 (図面ごと・ページごと。描き直しで使い回す) */
 const packed = new WeakMap<VDoc, Map<VPage, Packed>>();
-/**
+/*
  * vsd_layout.rs が引くセルの名前 (図形・スタイル・ページ・区画・行)。ほかのセル (User・Prop・Connection など) は描く物を変えないので詰めない。
  * vsd_layout.rs でセルの名前を足したら、ここにも足す (wasm-kernels-10988 の乱数が知らない名前も混ぜて確かめる)
  */
@@ -89,11 +89,11 @@ const USED_CELLS = new Set([
   'PageScale', 'DrawingScale', 'PageWidth', 'PageHeight', 'VariationColorIndex', 'VariationStyleIndex',
   'NoFill', 'NoLine', 'NoShow', 'X', 'Y', 'A', 'B', 'C', 'D', 'E', 'Size', 'Color', 'Style', 'Font', 'HorzAlign', 'Visible',
 ]);
-/** 引く区画 (鍵の頭か区画の名前) */
+/* 引く区画 (鍵の頭か区画の名前) */
 const usedSec = (k: string, x: VSection) => x.n === 'Geometry' || k.startsWith('Geometry:') || k.startsWith('Character:') || k.startsWith('Paragraph:') || k.startsWith('Layer:');
-/** 文字をつなぐ置き場 (UTF-16) */
+/* 文字をつなぐ置き場 (UTF-16) */
 class StrBuf { u = new Uint16Array(1 << 15); m = 0; }
-/** 数の並びの書き手 (Float64Array に直に書く。配列の push と Map の分割代入より 3 倍ほど速い) */
+/* 数の並びの書き手 (Float64Array に直に書く。配列の push と Map の分割代入より 3 倍ほど速い) */
 class NumBuf {
   f = new Float64Array(1 << 12); n = 0; sb: StrBuf;
   constructor(sb: StrBuf) { this.sb = sb; }
@@ -101,7 +101,7 @@ class NumBuf {
     if (this.n === this.f.length) { const g = new Float64Array(this.f.length * 2); g.set(this.f); this.f = g; }
     this.f[this.n++] = x;
   }
-  /** 文字は [位置, 長さ] */
+  /* 文字は [位置, 長さ] */
   str(t: string) {
     const sb = this.sb, L = t.length;
     if (sb.m + L > sb.u.length) { const g = new Uint16Array(Math.max(sb.u.length * 2, sb.m + L)); g.set(sb.u.subarray(0, sb.m)); sb.u = g; }
@@ -112,7 +112,7 @@ class NumBuf {
   }
   ostr(t: string | null | undefined) { if (typeof t === 'string') this.str(t); else { this.num(-1); this.num(0); } }   // 文字を書く (無ければ -1 と 0)
   opt(v: number | null | undefined) { if (v === null || v === undefined) this.num(0); else { this.num(1); this.num(v); } }   // 無いこともある数を書く (先に有無の 1・0)
-  /** セルの数は後から書く (引く名前だけ詰める) */
+  /* セルの数は後から書く (引く名前だけ詰める) */
   private cnt = 0;
   cells(c: Map<string, string>) { const at = this.n; this.num(0); this.cnt = 0; c.forEach(this.cell); this.f[at] = this.cnt; }   // セルの組を、数を先に付けて書く
   private cell = (v: string, k: string) => { if (USED_CELLS.has(k)) { this.str(k); this.str(v); this.cnt++; } };
@@ -124,7 +124,7 @@ class NumBuf {
   };
   private row = (r: VRow, k: string) => { this.str(k); this.str(r.t); this.num(r.del ? 1 : 0); this.cells(r.cells); };
 }
-/**
+/*
  * 図面を数の並び (文字は [位置, 長さ]) にする。図形は 1 つの表に並べ、同じ物は同じ番号で指す。
  * 図形を詰めるのは、描くページとその背景のページ (vsd_layout と同じ辿り方) と、そこから辿れるマスターだけ (ほかのページは図形の数 0)。
  */
@@ -233,14 +233,14 @@ export function packDoc(doc: VDoc, page: VPage): Packed {   // export は試験 
   nums.set(tail.f.subarray(0, tail.n), head.n + 1 + body.n);
   return { nums, strs: sb.u.subarray(0, sb.m), page: allPages.indexOf(page), images };
 }
-/** UTF-16 の並びを文字列に (対にならない代用の字もそのまま) */
+/* UTF-16 の並びを文字列に (対にならない代用の字もそのまま) */
 function u16str(u: Uint16Array): string {
   let out = '';
   for (let i = 0; i < u.length; i += 8192) out += String.fromCharCode.apply(null, u.subarray(i, i + 8192) as unknown as number[]);
   return out;
 }
 
-/** ページ 1 枚を描く物にする (背景のページがあれば先に) */
+/* ページ 1 枚を描く物にする (背景のページがあれば先に) */
 export function layoutPage(doc: VDoc, page: VPage, opts: LayoutOpts): DrawPage {
   let byPage = packed.get(doc);
   if (!byPage) { byPage = new Map(); packed.set(doc, byPage); }

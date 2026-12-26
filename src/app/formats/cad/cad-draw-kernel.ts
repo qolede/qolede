@@ -44,23 +44,23 @@ const O_LW = 1, O_COLOR = 2, O_DASH = 3, O_DOFF = 4, O_BEGIN = 5, O_MOVE = 6, O_
   O_TBCLIP = 45, O_GRADFILL = 46;   // 【追加 0.11021】setLineDash (save の中なので模様の控えは変えない)
 const ALIGNS: CanvasTextAlign[] = ['left', 'center', 'right'];
 const BASES: CanvasTextBaseline[] = ['alphabetic', 'bottom', 'middle', 'top'];
-/** 1 回に命令にする図形の数 (この数ごとに描く時間の持ち時間を見る) */
+/* 1 回に命令にする図形の数 (この数ごとに描く時間の持ち時間を見る) */
 const STEP_ENTS = 256;
 
 export type Cache = Record<string, CadEntity[]>;   // レイヤ → 図形の並び
 export interface CadDrawScene { gen: number; id: number; ents: CadEntity[]; layers: string[]; layerCounts: number[]; dashes: number[][]; shapeKey: string; colorKey: string; colors: string[];   // 部品に渡した図面 1 枚 (部品の中の番号と、番号で引く色・文字・レイヤの表)
-  /** 【追加 0.10842】文字 (plainText) と書体 (CSS) の表 */
+  /* 【追加 0.10842】文字 (plainText) と書体 (CSS) の表 */
   texts: string[]; faces: string[];
-  /** 【追加 0.10843】MTEXT の字の色の書式 (rgb・aci、無ければ null) */
+  /* 【追加 0.10843】MTEXT の字の色の書式 (rgb・aci、無ければ null) */
   mtCols: [number | null, number | null][];
-  /** 【追加 0.11061】文字の飾りの線 (下線・上線・取り消し線) の範囲 (行ごと) */
+  /* 【追加 0.11061】文字の飾りの線 (下線・上線・取り消し線) の範囲 (行ごと) */
   decos: unknown[][];
-  /** 【追加 0.11172】区間 (同じレイヤ・同じ配置の持ち主が続く図形の並び) ごとの SXF の持ち主 (配置のレイヤ)。無ければ undefined */
+  /* 【追加 0.11172】区間 (同じレイヤ・同じ配置の持ち主が続く図形の並び) ごとの SXF の持ち主 (配置のレイヤ)。無ければ undefined */
   owners: (string[] | undefined)[];
-  /** 【追加 0.11172】重ならないレイヤ名 (色の表の印に使う) */
+  /* 【追加 0.11172】重ならないレイヤ名 (色の表の印に使う) */
   uniq: string[] }
 
-/** 【追加 0.11172】場面の区間。仕分け先のレイヤごと、描く順の指定のある図面 (SXF・WIPEOUT のある DXF/DWG) は定義の順に同じレイヤが続く所ごと */
+/* 【追加 0.11172】場面の区間。仕分け先のレイヤごと、描く順の指定のある図面 (SXF・WIPEOUT のある DXF/DWG) は定義の順に同じレイヤが続く所ごと */
 interface Seg { ln: string; ents: CadEntity[]; own?: string[] }
 interface SegSet { own: unknown; n: number; segs: Seg[]; uniq: string[]; seq: boolean }   // 区間に分けた結果の控え (own と n が同じ間は使い回す)
 const SEGS = new WeakMap<object, SegSet>();
@@ -84,7 +84,7 @@ function segsOf(r: any, cache: Cache): SegSet {   // 場面を区間に分ける
   SEGS.set(seq, set);
   return set;
 }
-/** 【追加 0.11172】区間ごとに見えるか (レイヤが見えて印刷できる。SXF の持ち主のレイヤも同じ) */
+/* 【追加 0.11172】区間ごとに見えるか (レイヤが見えて印刷できる。SXF の持ち主のレイヤも同じ) */
 export function segVisible(r: any, sc: CadDrawScene, layers: any[]): boolean[] {
   return layers.map((l, i) => {
     if (!l.visible || !l.plottable) return false;
@@ -93,27 +93,27 @@ export function segVisible(r: any, sc: CadDrawScene, layers: any[]): boolean[] {
   });
 }
 
-/** 描画で使う部品 (図面をまたいで 1 つ。止まったら起こし直し、場面は作り直す) */
+/* 描画で使う部品 (図面をまたいで 1 つ。止まったら起こし直し、場面は作り直す) */
 let K: KernelsExports | null = null;
 let gen = 0;
 export function kern(): KernelsExports {   // 描画に使う部品 (初めてのとき起こし、世代 gen を進める)
   if (!K) { K = openKernels(); gen++; }
   return K;
 }
-/** 部品を起こし直した回数 (場面の番号が変わる) */
+/* 部品を起こし直した回数 (場面の番号が変わる) */
 export function kernGen(): number { return gen; }
-/** 部品の中で止まったら捨てる (次に起こし直す) */
+/* 部品の中で止まったら捨てる (次に起こし直す) */
 export function broken(e: unknown) {
   if (e instanceof WebAssembly.RuntimeError || e instanceof RangeError) K = null;
 }
 // 仕分け先が要らなくなったら場面を放す
 const reg = typeof FinalizationRegistry === 'function' ? new FinalizationRegistry<{ gen: number; id: number }>(s => { if (K && s.gen === gen) { try { K.cad_draw_free(s.id); } catch (e) { broken(e); } } }) : null;
 
-/** 仕分け先 → 場面 (場面を置けない仕分け先は null) */
+/* 仕分け先 → 場面 (場面を置けない仕分け先は null) */
 const SCENES = new WeakMap<Cache, CadDrawScene | null>();
 const SCENES_KEY = new WeakMap<Cache, string>();
 
-/** 数を部品に置く */
+/* 数を部品に置く */
 export function kernPut(k: KernelsExports, a: Float64Array | Int32Array | Uint32Array | Uint8Array): number {
   const n = a.byteLength;
   const p = k.alloc8(Math.max(8, n)) >>> 0;
@@ -121,7 +121,7 @@ export function kernPut(k: KernelsExports, a: Float64Array | Int32Array | Uint32
   return p;
 }
 
-/** 場面を作って置く。切り抜きのある図形があれば null (この仕分け先は JS で描く) */
+/* 場面を作って置く。切り抜きのある図形があれば null (この仕分け先は JS で描く) */
 function build(r: any, cache: Cache): CadDrawScene | null {
   const R = r.constructor;
   const ents: CadEntity[] = [], layers: string[] = [], layerEnd: number[] = [];
@@ -309,7 +309,7 @@ const DIFF_IDS = new WeakMap<object, number>();
 let diffSeq = 0;
 function diffId(d: object): number { let n = DIFF_IDS.get(d); if (n === undefined) { n = ++diffSeq; DIFF_IDS.set(d, n); } return n; }   // 物ごとに決まった番号を振る (同じ物には同じ番号)
 
-/** 図形ごとの色 (renderEntity と同じ決め方。テーマ・Jw_cad の色の設定・レイヤの色と不透明度で変わる) */
+/* 図形ごとの色 (renderEntity と同じ決め方。テーマ・Jw_cad の色の設定・レイヤの色と不透明度で変わる) */
 function colorsFor(r: any, sc: CadDrawScene) {
   const R = r.constructor;
   const diff = r._diff && r.diffRef ? r._diff : null;   // 【追加 0.11191】重ね比べの差の色
@@ -343,7 +343,7 @@ function colorsFor(r: any, sc: CadDrawScene) {
   sc.colorKey = key;
 }
 
-/** 場面を作り直す印 (図形の数と、線の太さ・線種を決めるレイヤの値) */
+/* 場面を作り直す印 (図形の数と、線の太さ・線種を決めるレイヤの値) */
 function shapeKey(r: any, cache: Cache, set: SegSet): string {
   let key = (r.styleFilter && r.styleFilter.active() ? 'F' + [...r.styleFilter.hidden.color].sort().join(',') + ';' + [...r.styleFilter.hidden.ltype].sort().join(',') + '@' : '') + (r.doc && r.doc._jww ? JwwColor.current + (r._printing ? 'p' : '') + (JwwEmbed.current ? 'e' : '') + '@' : '');   // 【追加 0.11173】Jw_cad は見え方 (補助線種・表示のみレイヤ) が色の設定と印刷で変わる
   if (set.seq) {
@@ -356,7 +356,7 @@ function shapeKey(r: any, cache: Cache, set: SegSet): string {
   return key;
 }
 
-/** 仕分け先の場面 (無ければ作る)。使えなければ null */
+/* 仕分け先の場面 (無ければ作る)。使えなければ null */
 export function sceneFor(r: any, cache: Cache): CadDrawScene | null {
   kern();
   const sk = shapeKey(r, cache, segsOf(r, cache));
@@ -375,7 +375,7 @@ export function sceneFor(r: any, cache: Cache): CadDrawScene | null {
   return sc;
 }
 
-/**
+/*
  * 【追加 0.10842】1 行の文字を命令の束で描けるか。字の幅を測る所 (両端揃え・フィット・下線などの飾り) と、JWW・JWC の文字
  * (升目・特殊文字・埋め込み文字・背景) は今までどおり JS の _paintText で描く
  */
@@ -387,7 +387,7 @@ function textByKernel(e: CadText): boolean {
   return true;
 }
 
-/**
+/*
  * 【追加 0.10844】寸法の *D ブロックの子 (入れ子の INSERT は展開する。_paintDimension と同じ)。ブロックの無い寸法 (測った点から描く)、
  * 子に寸法や切り抜きのあるものは null (今までどおり JS の _paintDimension で描く)
  */
@@ -407,19 +407,19 @@ function dimKids(r: any, ent: CadEntity): CadEntity[] | null {
   return out;
 }
 
-/**
+/*
  * 【追加 0.10845】ハッチングを命令の束で描けるか。0.11171 からはすべて描ける (それまでは、文字の枠を切り抜くもの・グラデーション・
  * 模様の線の組が 2 つ以上か破線のあるものを JS の _paintHatch で描いた)
  */
 function hatchByKernel(_e: CadHatch): boolean {
   return true;   // 【変更 0.11171】文字の枠の切り抜き・グラデーションも束 (O_TBCLIP・O_GRADFILL)。【変更 0.11021】模様の線の組が 2 つ以上か破線のあるもの (drawHatchPatLines) も束で描く
 }
-/** 【追加 0.11021】模様の線の組で引くハッチングか (_paintHatch と同じ見分け) */
+/* 【追加 0.11021】模様の線の組で引くハッチングか (_paintHatch と同じ見分け) */
 function patHatch(e: CadHatch): boolean {
   return !!e.patLines && (e.patLines.length > 1 || e.patLines.some(l => l.dash.length > 0));
 }
 
-/** 【追加 0.10843】複数行の文字を命令の束で描けるか。字を測って置く積み上げ (分数・公差) と字間のある字は今までどおり JS の _paintMtext */
+/* 【追加 0.10843】複数行の文字を命令の束で描けるか。字を測って置く積み上げ (分数・公差) と字間のある字は今までどおり JS の _paintMtext */
 function mtextByKernel(lay: MtLayout): boolean {
   for (const p of lay.items) {
     const it = p.it;
@@ -429,14 +429,14 @@ function mtextByKernel(lay: MtLayout): boolean {
   return true;
 }
 
-/** この仕分け先を命令の束で描けるか (この段で扱わない図面・状態なら偽) */
+/* この仕分け先を命令の束で描けるか (この段で扱わない図面・状態なら偽) */
 export function canDraw(_r: any, _cache: Cache): boolean {
   if (!CadDrawKernel.enabled || typeof WebAssembly !== 'object') return false;
   // 【変更 0.10791】印刷 (SVG に書く) も命令の束で描く (作者の順 ②)。0.10744 までは JS で描いた
   return true;
 }
 
-/**
+/*
  * 仕分け先を命令の束で描く (_renderGen の代わり)。区切って描くとき (_sliceDeadline が有限) は STEP_ENTS 個ごとに持ち時間を見て止まる。
  * 場面を置けなかったら false を返す (呼んだ側が JS で描く)
  */
@@ -494,7 +494,7 @@ export function* drawGen(r: any, cache: Cache, compositionScale: number): Genera
   return true;
 }
 
-/** 命令を canvas に流す。線の太さ・模様・色は renderEntity と同じく、控え (_lastLineWidth・_lastDashKey・_lastColor) と違うときだけ設定する */
+/* 命令を canvas に流す。線の太さ・模様・色は renderEntity と同じく、控え (_lastLineWidth・_lastDashKey・_lastColor) と違うときだけ設定する */
 function replay(r: any, ctx: CanvasRenderingContext2D, o: Float64Array, sc: CadDrawScene, layers: any[], compositionScale: number, bg: string) {
   const n = o.length;
   let i = 0;
@@ -611,5 +611,5 @@ function replay(r: any, ctx: CanvasRenderingContext2D, o: Float64Array, sc: CadD
   }
 }
 
-/** 【追加 0.10741】命令の束で描くかの切り替え (試験で前の描き方と比べるため) */
+/* 【追加 0.10741】命令の束で描くかの切り替え (試験で前の描き方と比べるため) */
 export const CadDrawKernel = { enabled: true };

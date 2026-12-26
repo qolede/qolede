@@ -19,7 +19,7 @@ import { unpackRgb } from './point-style';   // 【追加 0.11971】
 import { openKernels, takeF64, takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.1596】(【変更 0.11251】withKernels・takeF64・takeResult)
 import type { KernelsExports } from '../../../common/kernels';
 
-/**
+/*
  * 【追加 0.1596】索引の並びを、索引ごとに起こした計算の芯 (rust/kernels) のメモリーに写す。部品は索引と一緒に捨てる
  * (JS のごみ集めでメモリーも放される)。返すのは置いた場所
  */
@@ -29,11 +29,11 @@ function upload(k: KernelsExports, a: ArrayBufferView): number {
   new Uint8Array(k.memory.buffer, p, b.length).set(b);
   return p;
 }
-/** 比べる相手 (面・升の高さ・点群の索引) */
+/* 比べる相手 (面・升の高さ・点群の索引) */
 interface DiffRef { kernel(): KernelsExports; dropKernel(): void }
-/** 差の計算の種類 (rust/kernels の cmp_step の kind) */
+/* 差の計算の種類 (rust/kernels の cmp_step の kind) */
 const DIFF_SURFACE = 0, DIFF_SURFACE_FLIP = 1, DIFF_NEAREST = 2, DIFF_GRID = 3;
-/**
+/*
  * 【追加 0.11971】点ごとの差の計算 1 回分。点の位置・回す順・結果を相手の索引の部品に置き、少しずつ進め (step)、終わりに結果を写す (finish)。
  * order (cellOrder の並び) を渡すと、step の i0 〜 i1 − 1 は order の位置になる。部品の中で止まったら (trap) 索引の部品を捨てる (次は写し直す)
  */
@@ -55,35 +55,35 @@ export class DiffRun {
     if (!this.k || i1 <= i0) return;
     try { this.k.cmp_step(this.kind, i0, i1); } catch (e) { this.k = null; this.ref.dropKernel(); throw e; }
   }
-  /** 置いた並びを放す (途中でやめるとき) */
+  /* 置いた並びを放す (途中でやめるとき) */
   close() { const k = this.k; if (k) for (const [p, n] of this.held) k.free8(p, n); this.k = null; }
-  /** 結果を out に写して放す */
+  /* 結果を out に写して放す */
   finish() { if (this.k) this.out.set(new Float32Array(this.k.memory.buffer, this.op, this.out.length)); this.close(); }
 }
-/** 面との差・相手の升の高さとの差・最も近い点との距離の計算を始める */
+/* 面との差・相手の升の高さとの差・最も近い点との距離の計算を始める */
 export const surfaceDiffRun = (pos: Float32Array, org: number[], idx: TinIndex, flip: boolean, out: Float32Array, order?: Uint32Array) => new DiffRun(idx, flip ? DIFF_SURFACE_FLIP : DIFF_SURFACE, pos, org, out, order);
 export const cloudDiffRun = (pos: Float32Array, org: number[], ref: HeightGrid, out: Float32Array) => new DiffRun(ref, DIFF_GRID, pos, org, out);   // 点と升の高さとの差の計算を始める
 export const c2cRun = (pos: Float32Array, org: number[], ref: NearIndex, maxDist: number, out: Float32Array, order?: Uint32Array) => new DiffRun(ref, DIFF_NEAREST, pos, org, out, order, maxDist);   // 最も近い点との距離の計算を始める (maxDist まで)
 
-/** 【追加 0.11251】型付き配列のバイト (部品に置く) */
+/* 【追加 0.11251】型付き配列のバイト (部品に置く) */
 const rawBytes = (a: ArrayBufferView) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
-/** 【追加 0.11251】部品の結果 (RESULT) の off バイト目から n 個の u32 を、整列した配列に写す */
+/* 【追加 0.11251】部品の結果 (RESULT) の off バイト目から n 個の u32 を、整列した配列に写す */
 const u32At = (b: Uint8Array, off: number, n: number) => new Uint32Array(b.buffer.slice(b.byteOffset + off, b.byteOffset + off + n * 4));
-/** 【追加 0.11252】見せる印の関数を、点ごとに 1 度だけ呼んで 1 バイトの並びにする */
+/* 【追加 0.11252】見せる印の関数を、点ごとに 1 度だけ呼んで 1 バイトの並びにする */
 const maskOf = (shown: (i: number) => boolean, n: number) => { const m = new Uint8Array(n); for (let i = 0; i < n; i++) m[i] = shown(i) ? 1 : 0; return m; };
-/** 【追加 0.11251】a が n 個に足りなければ NaN で埋めた配列にする (JS の範囲外の読み = undefined → NaN と同じにするため) */
+/* 【追加 0.11251】a が n 個に足りなければ NaN で埋めた配列にする (JS の範囲外の読み = undefined → NaN と同じにするため) */
 const padF32 = (a: Float32Array, n: number) => { if (a.length >= n) return a; const o = new Float32Array(n).fill(NaN); o.set(a); return o; };
 
-/** 面の外・比べられない点の差 (シェーダにも渡す。NaN を避けるための大きな数) */
+/* 面の外・比べられない点の差 (シェーダにも渡す。NaN を避けるための大きな数) */
 export const NO_DIFF = 3e38;
-/** 比べられない点か (Float32 に入れると 3e38 は少し変わるので、シェーダと同じく 1e37 より大きいかで見る) */
+/* 比べられない点か (Float32 に入れると 3e38 は少し変わるので、シェーダと同じく 1e37 より大きいかで見る) */
 export const isNoDiff = (d: number) => d > 1e37;
 
-/** 三角形の面を平面の升に分けて持つ (升ごとに、升に掛かる三角形の番号) */
+/* 三角形の面を平面の升に分けて持つ (升ごとに、升に掛かる三角形の番号) */
 export class TinIndex {
   x0: number; y0: number; cell: number; nx: number; ny: number;
   start: Uint32Array; items: Uint32Array;
-  /** pts は (x, y, z) の 3 つ組、tri は三角形の点の番号の 3 つ組。x・y はこの面の座標 (呼ぶ側で東・北を入れ替えてよい) */
+  /* pts は (x, y, z) の 3 つ組、tri は三角形の点の番号の 3 つ組。x・y はこの面の座標 (呼ぶ側で東・北を入れ替えてよい) */
   pts: Float64Array;
   tri: Uint32Array;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
   constructor(pts: Float64Array, tri: Uint32Array, maxCells = POINT_TIN_INDEX_CELLS) { this.pts = pts; this.tri = tri;
@@ -98,7 +98,7 @@ export class TinIndex {
     this.start = u32At(b, 0, h[5]);
     this.items = u32At(b, h[5] * 4, h[6]);
   }
-  /** 【追加 0.1596】この索引を写した計算の芯 (面との差を計算するとき初めて作る) */
+  /* 【追加 0.1596】この索引を写した計算の芯 (面との差を計算するとき初めて作る) */
   private k: KernelsExports | null = null;
   kernel(): KernelsExports {   // 計算の芯 (初めて使うときに索引を写す)
     if (!this.k) {
@@ -108,16 +108,16 @@ export class TinIndex {
     }
     return this.k;
   }
-  /** 【追加 0.1596】部品の中で止まったときに捨てる */
+  /* 【追加 0.1596】部品の中で止まったときに捨てる */
   dropKernel() { this.k = null; }
-  /**
+  /*
    * (x, y) の面の高さ。面の外 (どの三角形にも入らない・高さの無い点の三角形) は NaN。
    * 【変更 0.11971】計算は rust/kernels の tin_z (面との差と同じもの。0.11951 までの TypeScript は tests/unit/ref/points-11971/)
    */
   zAt(x: number, y: number): number { return this.kernel().tin_z(x, y); }
 }
 
-/**
+/*
  * 点群の x・y が、面の (東, 北) と同じ向きか、入れ替わっている (測量の X=北・Y=東) かを、点の一部が面に入る数で決める。
  * hits は面に入った点の数 (どちらも 0 なら重ならない)
  */
@@ -133,7 +133,7 @@ export function detectFlip(pos: Float32Array, n: number, org: number[], idx: Tin
   return b > a ? { flip: true, hits: b, tried } : { flip: false, hits: a, tried };
 }
 
-/** 点ごとの「点の高さ − 面の高さ」。面の外は NO_DIFF。flip なら点の x を北、y を東として面を引く */
+/* 点ごとの「点の高さ − 面の高さ」。面の外は NO_DIFF。flip なら点の x を北、y を東として面を引く */
 export function surfaceDiff(pos: Float32Array, n: number, org: number[], idx: TinIndex, flip: boolean, alive?: () => boolean): Float32Array | null {
   const out = new Float32Array(n), run = surfaceDiffRun(pos, org, idx, flip, out, cellOrder(pos, n, idx.cell, flip));   // 【変更 0.1501】升の順に回す
   for (let i = 0; i < n; i += 1 << 20) {
@@ -143,13 +143,13 @@ export function surfaceDiff(pos: Float32Array, n: number, org: number[], idx: Ti
   run.finish();
   return out;
 }
-/** surfaceDiff の i0 〜 i1 − 1 の点だけ (少しずつ計算して画面を止めないため) */
-/** 【変更 0.1501】order (cellOrder の並び) を渡すと、i0 〜 i1 − 1 は order の位置で、order[q] 番の点を計算する (500 万点で 4.5 → 0.34 秒) */
+/* surfaceDiff の i0 〜 i1 − 1 の点だけ (少しずつ計算して画面を止めないため) */
+/* 【変更 0.1501】order (cellOrder の並び) を渡すと、i0 〜 i1 − 1 は order の位置で、order[q] 番の点を計算する (500 万点で 4.5 → 0.34 秒) */
 export function surfaceDiffRange(pos: Float32Array, org: number[], idx: TinIndex, flip: boolean, out: Float32Array, i0: number, i1: number, order?: Uint32Array) {
   const run = surfaceDiffRun(pos, org, idx, flip, out, order);
   run.step(i0, i1); run.finish();
 }
-/**
+/*
  * 面の三角形を点群と同じ「原点からの差」の座標にする (描くため)。flip なら (北, 東) を点群の (x, y) に。
  * 高さの無い点を使う三角形は除く。返り値は点 (x, y, z) と三角形の番号
  */
@@ -163,7 +163,7 @@ export function surfaceMesh(pts: Float64Array, tri: Uint32Array, org: number[], 
     return { v: new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + nv * 4)), i: u32At(b, nv * 4, m) };
   });
 }
-/** 差の集計を CSV に (項目, 値)。単位は m など */
+/* 差の集計を CSV に (項目, 値)。単位は m など */
 export function diffStatsCsv(st: DiffStats, unit: string, title: string, vol?: Volume | null): string {
   // 小数 4 桁まで (数でなければ空)
   const f = (v: number) => Number.isFinite(v) ? String(Math.round(v * 10000) / 10000) : '';
@@ -193,7 +193,7 @@ export interface DiffStats {   // 面との差の集計
   hist: { lo: number; hi: number; bins: Uint32Array };   // −2 × 規格値 〜 +2 × 規格値 を 40 に分けた数 (外は端に)
 }
 
-/**
+/*
  * 差の集計。tol は規格値 (± の幅)。cell > 0 なら、平面の cell × cell の升ごとに差を平均し、その平均で数える
  * (flip は升を切るときの向き。どちらでも升の数は同じ)
  */
@@ -213,16 +213,16 @@ export function diffStats(diff: Float32Array, n: number, tol: number, cell = 0, 
   return { n: r[0], outside: r[1], mean: r[2], sd: r[3], min: r[4], max: r[5], within: r[6], tol, cells, hist: { lo: -2 * tol, hi: 2 * tol, bins } };
 }
 
-/** 差の色 (−規格値 → 青、0 → 緑、+規格値 → 赤。規格値の外は、下が紺・上が赤紫)。シェーダの dcol と同じ */
+/* 差の色 (−規格値 → 青、0 → 緑、+規格値 → 赤。規格値の外は、下が紺・上が赤紫)。シェーダの dcol と同じ */
 export const diffRgb = (d: number, tol: number): [number, number, number] => unpackRgb(withKernels(k => k.pd_diff_rgb(d, tol)));   // 【変更 0.11971】rust/kernels (断面図の点の色と同じもの)
 
 // ---- 【追加 0.1075】点群どうしの差と土量 ----
 
-/** 点群を平面の升 (世界座標で cell の倍数に合わせる) に分け、升ごとの高さの平均を持つ */
+/* 点群を平面の升 (世界座標で cell の倍数に合わせる) に分け、升ごとの高さの平均を持つ */
 export class HeightGrid {
   i0 = 0; j0 = 0; nx = 0; ny = 0;
   sum: Float64Array; cnt: Uint32Array;
-  /** cell は升の大きさ。升が多すぎるときは大きくする (cell を見て確かめる) */
+  /* cell は升の大きさ。升が多すぎるときは大きくする (cell を見て確かめる) */
   cell: number;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
   constructor(pos: Float32Array, n: number, org: number[], cell: number, shown?: ((i: number) => boolean) | null, maxCells = POINT_HEIGHT_GRID_CELLS) { this.cell = cell;
     // 【変更 0.11252】升分け (範囲・升の大きさ・升ごとの和と数) は rust/kernels の hg_build (0.11251 までの TypeScript は tests/unit/ref/point-compare-11252-ts.ts)。
@@ -238,7 +238,7 @@ export class HeightGrid {
     this.sum = new Float64Array(b.buffer.slice(b.byteOffset, b.byteOffset + nc * 8));
     this.cnt = u32At(b, nc * 8, nc);
   }
-  /** 【追加 0.11252】この升の表を写した計算の芯 (高さを引くとき初めて作る) */
+  /* 【追加 0.11252】この升の表を写した計算の芯 (高さを引くとき初めて作る) */
   private k: KernelsExports | null = null;
   kernel(): KernelsExports {   // 計算の芯 (初めて使うときに格子を写す)
     if (!this.k) {
@@ -253,22 +253,22 @@ export class HeightGrid {
     const k = this.kernel();
     try { return k.hg_z(x, y, mode); } catch (e) { this.dropKernel(); throw e; }
   }
-  /** 世界座標 (x, y) の升の番号 (外は −1) */
+  /* 世界座標 (x, y) の升の番号 (外は −1) */
   index(x: number, y: number): number {
     const i = Math.floor(x / this.cell) - this.i0, j = Math.floor(y / this.cell) - this.j0;
     return i < 0 || j < 0 || i >= this.nx || j >= this.ny ? -1 : j * this.nx + i;
   }
-  /** 升の高さの平均 (点が無ければ NaN)。【変更 0.11252】引く計算は rust/kernels の hg_z (zNear・zSmooth も) */
+  /* 升の高さの平均 (点が無ければ NaN)。【変更 0.11252】引く計算は rust/kernels の hg_z (zNear・zSmooth も) */
   zAt(x: number, y: number): number { return this.z(x, y, 0); }
-  /** 升に点が無ければ、周りの 8 升の平均 (小さな穴を埋める) */
+  /* 升に点が無ければ、周りの 8 升の平均 (小さな穴を埋める) */
   zNear(x: number, y: number): number { return this.z(x, y, 1); }
-  /** 升の中心の高さを 4 つ使って滑らかに (双一次) 引く。4 つ揃わなければ zNear */
+  /* 升の中心の高さを 4 つ使って滑らかに (双一次) 引く。4 つ揃わなければ zNear */
   zSmooth(x: number, y: number): number { return this.z(x, y, 2); }
-  /** 点の入った升の数 */
+  /* 点の入った升の数 */
   filled(): number { let k = 0; for (let c = 0; c < this.cnt.length; c++) if (this.cnt[c]) k++; return k; }
 }
 
-/** 点の間隔の目安 (広がりの面積 ÷ 点の数 の平方根) から、相手の点群の升の大きさ (0.1〜5 m) */
+/* 点の間隔の目安 (広がりの面積 ÷ 点の数 の平方根) から、相手の点群の升の大きさ (0.1〜5 m) */
 export function autoCell(min: number[], max: number[], n: number): number {
   const a = Math.max(1e-6, (max[0] - min[0]) * (max[1] - min[1]));
   const s = 2 * Math.sqrt(a / Math.max(1, n));
@@ -277,7 +277,7 @@ export function autoCell(min: number[], max: number[], n: number): number {
   return 5;
 }
 
-/** 点ごとの「点の高さ − 相手の升の高さ (升の中心から双一次で引く)」(i0 〜 i1 − 1)。相手の点の無い所は NO_DIFF */
+/* 点ごとの「点の高さ − 相手の升の高さ (升の中心から双一次で引く)」(i0 〜 i1 − 1)。相手の点の無い所は NO_DIFF */
 export function cloudDiffRange(pos: Float32Array, org: number[], ref: HeightGrid, out: Float32Array, i0: number, i1: number) {
   const run = cloudDiffRun(pos, org, ref, out);
   run.step(i0, i1); run.finish();
@@ -291,7 +291,7 @@ export interface Volume {   // 2 時期の差の土量
   cut: number;        // 切土 (低い分) の体積
   fillArea: number; cutArea: number;
 }
-/**
+/*
  * 土量: 点ごとの差 (diff。今の点の高さ − その位置の相手の高さ) を平面の升 (世界座標で cell の倍数に合わせる) ごとに平均し、
  * 升の面積を掛けて足す。升の中心でなく点の位置で相手を引くので、斜面でも点の位置の偏りで量がずれない。
  * 差の無い点 (相手の外) だけの升は数えない。升が多すぎるときは升を大きくする
@@ -309,7 +309,7 @@ export function volumeBetween(pos: Float32Array, n: number, org: number[], cell:
 
 // ---- 【追加 0.1142】最も近い点との距離 (C2C、3D) ----
 
-/** 点群を平面の升に分けて持つ (升ごとの点の番号)。最も近い点を、近い升から順に探す */
+/* 点群を平面の升に分けて持つ (升ごとの点の番号)。最も近い点を、近い升から順に探す */
 export class NearIndex {
   i0 = 0; j0 = 0; nx = 0; ny = 0;
   start: Uint32Array; items: Uint32Array;
@@ -333,11 +333,11 @@ export class NearIndex {
     this.xyz = new Float32Array(b.buffer.slice(b.byteOffset + o, b.byteOffset + o + m * 12));
     this.empty = new Uint8Array(b.buffer.slice(b.byteOffset + o + m * 12, b.byteOffset + o + m * 12 + nc));
   }
-  /** 【追加 0.1501】升の順に並べた点の座標 (原点からの差) */
+  /* 【追加 0.1501】升の順に並べた点の座標 (原点からの差) */
   xyz: Float32Array = new Float32Array(0);
-  /** 【追加 0.1501】升ごとの、点のある一番近い升までの距離 (升の数、縦横斜めの大きい方。255 で頭打ち) */
+  /* 【追加 0.1501】升ごとの、点のある一番近い升までの距離 (升の数、縦横斜めの大きい方。255 で頭打ち) */
   empty: Uint8Array = new Uint8Array(0);
-  /** 【追加 0.1596】この索引を写した計算の芯 (C2C を計算するとき初めて作る) */
+  /* 【追加 0.1596】この索引を写した計算の芯 (C2C を計算するとき初めて作る) */
   private k: KernelsExports | null = null;
   kernel(): KernelsExports {   // 計算の芯 (初めて使うときに点群を写す)
     if (!this.k) {
@@ -347,9 +347,9 @@ export class NearIndex {
     }
     return this.k;
   }
-  /** 【追加 0.1596】部品の中で止まったときに捨てる */
+  /* 【追加 0.1596】部品の中で止まったときに捨てる */
   dropKernel() { this.k = null; }
-  /**
+  /*
    * 世界座標 (X, Y, Z) の点ごとに最も近い点との距離。上 (Z が近い点より高い) を正にする。maxDist より遠ければ NaN。
    * 近い升の輪から順に見て、見つけた距離より輪が遠くなったら止める
    * 【変更 0.1501】結果は 0.1500 と 1 ビットも違わないまま、(1) 点のある升まで空の輪を飛ばし、(2) 今の最短より確かに遠い升を飛ばし、
@@ -362,7 +362,7 @@ export class NearIndex {
   }
 }
 
-/**
+/*
  * 【追加 0.1501】升ごとの、点のある一番近い升までの距離 (升の数。縦横斜めの大きい方 = チェビシェフ距離。255 で頭打ち)。
  * start は升ごとの点の始まり (升の数 + 1)。前と後ろから 1 回ずつなぞる
  */
@@ -375,7 +375,7 @@ export function emptyDistance(start: Uint32Array, nx: number, ny: number): Uint8
   });
 }
 
-/**
+/*
  * 【追加 0.1501】点を平面の升 (cell) の順に回すための点の番号の並び。近い点を続けて計算すると、相手 (升の索引・面) の
  * 同じ所を続けて読むのでキャッシュに乗る (面との差で 13 倍、C2C で 3〜6 倍速くなった)。結果は回す順によらない。
  * swap なら点の y を東・x を北として升を決める (面の向きに合わせる)。升が多すぎれば大きくする
@@ -389,8 +389,8 @@ export function cellOrder(pos: Float32Array, n: number, cell: number, swap = fal
   });
 }
 
-/** 点ごとの最も近い相手の点との距離 (上が正、i0 〜 i1 − 1)。maxDist より遠い点は NO_DIFF */
-/** 【変更 0.1501】order (cellOrder の並び) を渡すと、i0 〜 i1 − 1 は order の位置で、order[q] 番の点を計算する */
+/* 点ごとの最も近い相手の点との距離 (上が正、i0 〜 i1 − 1)。maxDist より遠い点は NO_DIFF */
+/* 【変更 0.1501】order (cellOrder の並び) を渡すと、i0 〜 i1 − 1 は order の位置で、order[q] 番の点を計算する */
 export function c2cRange(pos: Float32Array, org: number[], ref: NearIndex, maxDist: number, out: Float32Array, i0: number, i1: number, order?: Uint32Array) {
   const run = c2cRun(pos, org, ref, maxDist, out, order);
   run.step(i0, i1); run.finish();

@@ -6,7 +6,7 @@ import { DataTreeState } from './data-state';
 import { DATA_TREE_OPEN_DEPTH } from '../../../common/limits';
 
 export const DataOpen = {
-  /** 枝を開く・閉じる。DATA_TREE_OPEN_DEPTH 段より深い枝は開かず、偽を返す (【変更 0.4901】) */
+  /* 枝を開く・閉じる。DATA_TREE_OPEN_DEPTH 段より深い枝は開かず、偽を返す (【変更 0.4901】) */
   setOpen(e: DataNode, open: boolean): boolean {
     const n = e.el;
     if (!n || !DataRead.isBranch(e)) return false;

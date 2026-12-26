@@ -17,10 +17,10 @@ import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が
 
 export interface GlTin { pos: Float32Array; idx: Uint32Array; zmin: number; zmax: number; nPts: number; nTri: number }   // 3D で描く地形の面 1 つ
 type P2 = [number, number];   // 点 (東, 北)
-/** 平面の線 (線形)。z は点ごとの高さ (縦断の計画から。無ければ null) */
+/* 平面の線 (線形)。z は点ごとの高さ (縦断の計画から。無ければ null) */
 export interface SceneLine { name: string; en: P2[]; z: number[] | null }
 interface SceneCg { name: string; code: string; e: number; n: number; z: number | null }   // 3D に出す座標点 1 つ
-/** 3D と地図の重ね描きに渡すもの。tins の頂点は (東 - org[0], -(北 - org[1]), 高さ - zBase) */
+/* 3D と地図の重ね描きに渡すもの。tins の頂点は (東 - org[0], -(北 - org[1]), 高さ - zBase) */
 export interface Scene {
   org: P2; zBase: number; tins: GlTin[]; zr: [number, number];
   box: { w: number; h: number; z0: number; z1: number; x0?: number; y0?: number };   // 範囲の大きさ (東西・南北・高さ。org・zBase を引いた後)。x0・y0 は範囲の始まり (省くと 0。0.590 の IFC だけが使う)
@@ -70,7 +70,7 @@ void main() {
   o = vec4(c * uA, uA);
 }`;
 
-/** 三角形の面を平面に塗る。sy は頂点の y の向き (-1: 北が下向きの座標、+1: 北が上向きの座標) */
+/* 三角形の面を平面に塗る。sy は頂点の y の向き (-1: 北が下向きの座標、+1: 北が上向きの座標) */
 export class TinGl {
   gl: WebGL2RenderingContext | null;
   prog: WebGLProgram | null = null;
@@ -286,9 +286,9 @@ export class Gl3d {
     this.schedule();
   }
   zoomBy(f: number) { this.dist = Math.min(this.radius * 30, Math.max(this.radius * 0.02, this.dist / f)); this.schedule(); }   // f 倍に近づく (近さと遠さに限りがある)
-  /** 【追加 0.10814】ホイールの拡大縮小 (x・y はカーソルの CSS の画素)。ここでは真ん中に向けて。IfcGl はカーソルの所へ寄る */
+  /* 【追加 0.10814】ホイールの拡大縮小 (x・y はカーソルの CSS の画素)。ここでは真ん中に向けて。IfcGl はカーソルの所へ寄る */
   zoomAt(f: number, _x: number, _y: number) { this.zoomBy(f); }
-  /** 【追加 0.10814】ドラッグで回す (向きの角の増し分)。IfcGl は押した所を中心に回す */
+  /* 【追加 0.10814】ドラッグで回す (向きの角の増し分)。IfcGl は押した所を中心に回す */
   orbit(dYaw: number, dPitch: number) { this.yaw += dYaw; this.pitch = Math.min(1.5, Math.max(0.05, this.pitch + dPitch)); this.schedule(); }
   eye(): Vec3 {   // 目の位置
     const cp = Math.cos(this.pitch);
@@ -402,7 +402,7 @@ const mercX = (lon: number) => R_MERC * lon * Math.PI / 180;
 const mercY = (lat: number) => R_MERC * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));   // 緯度からメルカトル図法の y (m)
 const MAP_POS_STEP = 3 << 18;   // 【追加 0.11972】面の頂点を部品に 1 度に渡す数の個数
 
-/** 面の頂点を地図の座標 (メルカトル、範囲の真ん中 m0 を引く) に直す。secLat は真ん中の緯度の sec (地図の上の長さの伸び)
+/* 面の頂点を地図の座標 (メルカトル、範囲の真ん中 m0 を引く) に直す。secLat は真ん中の緯度の sec (地図の上の長さの伸び)
  *  範囲の格子だけ正確に変換し、あいだは補間する (数百万の点でも速く、数 km の範囲で誤差は 1 mm より小さい)
  *  【変更 0.814】格子の点の数を縦と横で別に、範囲の長さに合わせる (1 マスは 1 km まで、1 辺 17〜257 点)。0.766 までは 17×17 で、
  *  細長い広い範囲では補間で数 m ずれた (0.720 のレビューの点群・LandXML 地図補間精度)。真ん中は格子の点の代わりに直接変換する

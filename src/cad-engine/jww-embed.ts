@@ -15,17 +15,17 @@
 //   1 つの文字に埋め込み文字が 2 つ以上あれば、Jw_cad と同じに置き換えない。作図時間 (%T) は図面に値が無いので置き換えない (書いたまま)。
 // =================================================================================================
 
-/** 置き換えに使う値 */
+/* 置き換えに使う値 */
 export interface JwwEmbedInfo {
-  /** 図面のファイルの場所 (フォルダを / か \ で区切ったもの。名前だけでもよい) */
+  /* 図面のファイルの場所 (フォルダを / か \ で区切ったもの。名前だけでもよい) */
   path: string;
-  /** ファイルの保存日時 (分からなければ null。保存日時の記号は置き換えない) */
+  /* ファイルの保存日時 (分からなければ null。保存日時の記号は置き換えない) */
   saved: Date | null;
-  /** 今の日時 */
+  /* 今の日時 */
   now: Date;
-  /** 文字のあるレイヤグループの縮尺の分母 (1/100 なら 100。倍尺 10/1 なら 0.1) */
+  /* 文字のあるレイヤグループの縮尺の分母 (1/100 なら 100。倍尺 10/1 なら 0.1) */
   scale: number;
-  /** ファイルのメモ (見出しの $MEMO。無ければ空) */
+  /* ファイルのメモ (見出しの $MEMO。無ければ空) */
   memo?: string;
 }
 
@@ -38,7 +38,7 @@ const TOKEN = new RegExp('&F[1-9]?|&f(?!s)|%f[1-9a-f]?|\\$[fF]|%SS|%ss|%SP|%sp|%
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const WEEK = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const WEEK_JA = ['日', '月', '火', '水', '木', '金', '土'];
-/** 元号 (始まりの日の新しい順) */
+/* 元号 (始まりの日の新しい順) */
 const ERAS: Array<[string, number, number, number]> = [['令和', 2019, 5, 1], ['平成', 1989, 1, 8], ['昭和', 1926, 12, 25], ['大正', 1912, 7, 30], ['明治', 1868, 1, 25]];
 
 export function jwwEra(d: Date): { name: string; year: number } | null {   // 日付の元号の名前と年 (表より前の日付は null)
@@ -48,7 +48,7 @@ export function jwwEra(d: Date): { name: string; year: number } | null {   // �
   return null;
 }
 
-/** CP932 のバイト数で n バイトまで (全角の字の途中では切らない) */
+/* CP932 のバイト数で n バイトまで (全角の字の途中では切らない) */
 function cutBytes(s: string, n: number) {
   let out = '', b = 0;
   for (const ch of Array.from(s)) {
@@ -121,7 +121,7 @@ function scaleToken(tok: string, scale: number): string {
   return big ? num(1 / scale) : num(scale);
 }
 
-/** 埋め込み文字を置き換えた文字。置き換えるものが無い (記号が無い・2 つ以上ある・値が無い) なら null */
+/* 埋め込み文字を置き換えた文字。置き換えるものが無い (記号が無い・2 つ以上ある・値が無い) なら null */
 export function jwwEmbedText(text: string, info: JwwEmbedInfo): string | null {
   TOKEN.lastIndex = 0;
   const toks = Array.from(text.matchAll(TOKEN));

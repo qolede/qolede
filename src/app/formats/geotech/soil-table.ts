@@ -18,12 +18,12 @@ export type SoilKind = 'list' | 'sheet';   // 土質試験の XML の区分 (一
 interface SoilColumn { group: string; key: string; label: string; unit: string }   // 一覧表の列 1 つ
 export interface SoilList { head: [string, string][]; cols: SoilColumn[]; rows: string[][]; notes: string[] }   // 土質試験結果の一覧表
 export interface SheetBlock { title: string; kv: [string, string][]; table?: { cols: string[]; rows: string[][] }; blocks: SheetBlock[] }   // データシートのまとまり 1 つ (項目・表・中のまとまり)
-/** 【追加 0.10945】rust/kernels の soil_read が返す形 (一覧表は ver = 様式の版 (分からなければ 0)、データシートは graphs = 表にしないグラフの数) */
+/* 【追加 0.10945】rust/kernels の soil_read が返す形 (一覧表は ver = 様式の版 (分からなければ 0)、データシートは graphs = 表にしないグラフの数) */
 export type SoilRead =
   | ({ kind: 'list'; ver: number; comments: string[] } & SoilList)
   | { kind: 'sheet'; name: string; head: [string, string][] | null; block: SheetBlock | null; graphs: number; comments: string[] };
 
-/** 【追加 0.10945】土質試験の XML の文字を読む。XML として読めない (壊れている・根が無い) ときは null */
+/* 【追加 0.10945】土質試験の XML の文字を読む。XML として読めない (壊れている・根が無い) ときは null */
 export function readSoil(text: string): SoilRead | null {
   return withKernels((k, put) => {
     const u16 = new Uint16Array(text.length);
@@ -38,7 +38,7 @@ export const SoilTable = {
   host: null as HTMLElement | null,
   wrap: null as HTMLElement | null,
   fontSize: 13,
-  /** 先頭の文字から種類を見分ける (DOCTYPE の DTD の名前か、根の要素) */
+  /* 先頭の文字から種類を見分ける (DOCTYPE の DTD の名前か、根の要素) */
   kindOf(head: string): SoilKind | null {
     if (/<!DOCTYPE\s+SOILTESTLIST\b|<SOILTESTLIST\b/.test(head)) return 'list';
     if (/SYSTEM\s+["'][AB]\d{4}_\d{2}\.DTD["']/i.test(head)) return 'sheet';

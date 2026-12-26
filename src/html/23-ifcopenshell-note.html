@@ -3,7 +3,7 @@
      https://github.com/IfcOpenShell/IfcOpenShell の src/ts/ifcopenshell-wasm、コミット ae1200db8d22395b3c4a20ebd16030746fc35ce9)。
      IfcOpenShell (C++) を Emscripten で WebAssembly にしたもの。web-ifc で形が取れなかった物だけを、IFC を開いた後に Worker で取り直す
      (src/app/formats/ifc/ifc-reserve.ts → src/ios/worker.ts)。起動時には読まない。作り方は tools/ios-pack.mjs。
-     同梱した部品 (どれも書き換えずに gzip + base64 にして src/vendor/ios に置く):
+     同梱した部品 (どれも書き換えずに Brotli + base64 にして src/vendor/ios に置く):
        wasm/ifcopenshell_wasm.mjs (5,897,023 バイト、SHA-256 b93f268e29e24646af0d5ca0bbb5e29b788b109ca8d042e9a9aea27e3c181803)
        wasm/ifcopenshell_api.mjs (328,343 バイト、SHA-256 f6909a928bb8053ae2de9a76b7f32e924e97cf5f7be031325da6985441981436)
        wasm/ifcopenshell_wasm.wasm (3,501,218 バイト、SHA-256 b62aad6034fae1aca1c6a03ac300b0b5e261a67a97a70c00d7e39e18d4fbf398)

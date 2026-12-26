@@ -10,20 +10,20 @@ import { escapeHtml } from '../../base/prelude';
 
 const row = (tag: string, val: string) => '<div class="attr-row"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';   // 属性の行の HTML
 
-/** $INSUNITS の名前 (DXF Reference の表) */
+/* $INSUNITS の名前 (DXF Reference の表) */
 const UNITS = ['単位なし', 'インチ', 'フィート', 'マイル', 'ミリメートル', 'センチメートル', 'メートル', 'キロメートル', 'マイクロインチ', 'ミル',
   'ヤード', 'オングストローム', 'ナノメートル', 'ミクロン', 'デシメートル', 'デカメートル', 'ヘクトメートル', 'ギガメートル', '天文単位', '光年', 'パーセク',
   '米国測量フィート', '米国測量インチ', '米国測量ヤード', '米国測量マイル'];
 
 const pad = (n: number) => String(n).padStart(2, '0');   // 2 桁の数の字
-/** ユリウス日を「年-月-日 時:分」に。local = その PC の時刻のまま (SummaryInfo・R14 までのヘッダー)、そうでなければ世界時をこの PC の時刻に直す */
+/* ユリウス日を「年-月-日 時:分」に。local = その PC の時刻のまま (SummaryInfo・R14 までのヘッダー)、そうでなければ世界時をこの PC の時刻に直す */
 export function julianText(jd: number, local: boolean): string {
   if (!(jd > 2e6 && jd < 3e6)) return '';
   const d = new Date(Math.round((jd - 2440587.5) * 864e5));
   if (local) return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + ' ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes());
   return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
 }
-/** 編集時間 (日) を「時間・分」に */
+/* 編集時間 (日) を「時間・分」に */
 export function editText(days: number): string {
   const min = Math.round(days * 1440);
   if (!(min >= 0)) return '';

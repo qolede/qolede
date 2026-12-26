@@ -8,7 +8,7 @@
 type B64Ctor = { fromBase64?: (s: string) => Uint8Array<ArrayBuffer> };   // ブラウザーの Uint8Array.fromBase64 (無ければ undefined)
 type B64Proto = { toBase64?: () => string };   // ブラウザーの toBase64 (無ければ undefined)
 
-/** base64 の文字列をバイト列にする (空白は読み飛ばす) */
+/* base64 の文字列をバイト列にする (空白は読み飛ばす) */
 export function base64ToBytes(s: string): Uint8Array<ArrayBuffer> {
   const clean = s.replace(/\s+/g, '');
   const native = (Uint8Array as unknown as B64Ctor).fromBase64;
@@ -19,7 +19,7 @@ export function base64ToBytes(s: string): Uint8Array<ArrayBuffer> {
   return u8;
 }
 
-/** バイト列を base64 の文字列にする */
+/* バイト列を base64 の文字列にする */
 export function bytesToBase64(b: Uint8Array): string {
   const native = (b as unknown as B64Proto).toBase64;
   if (native) return native.call(b);
@@ -28,16 +28,16 @@ export function bytesToBase64(b: Uint8Array): string {
   return btoa(out);
 }
 
-/** 【追加 0.9711】Brotli の部品の頭 ("QDBR"・広げた後の大きさ・広げた後の CRC-32。数は 4 バイト LE で、頭は 12 バイト)。tools/pack-codec.mjs が付ける */
+/* 【追加 0.9711】Brotli の部品の頭 ("QDBR"・広げた後の大きさ・広げた後の CRC-32。数は 4 バイト LE で、頭は 12 バイト)。tools/pack-codec.mjs が付ける */
 export const BROTLI_PACK_MAGIC = [0x51, 0x44, 0x42, 0x52];
-/** 【追加 0.9711】Brotli を広げる関数 (入力は頭を外した Brotli、size・crc は広げた後の大きさと CRC-32)。本体の画面だけが src/common/brotli.ts で渡す */
+/* 【追加 0.9711】Brotli を広げる関数 (入力は頭を外した Brotli、size・crc は広げた後の大きさと CRC-32)。本体の画面だけが src/common/brotli.ts で渡す */
 type BrotliDecoder = (br: Uint8Array<ArrayBuffer>, size: number, crc: number) => Promise<Uint8Array<ArrayBuffer>>;
 let brotliDecoder: BrotliDecoder | null = null;
-/** 【追加 0.9711】Brotli を広げる関数を渡す (src/common/brotli.ts が読み込まれたときに呼ぶ)。
+/* 【追加 0.9711】Brotli を広げる関数を渡す (src/common/brotli.ts が読み込まれたときに呼ぶ)。
  * ここから直に import しないのは、Worker (occt・3D メッシュ) もこのファイルを使い、Worker には部品を置く HTML が無いため */
 export function setBrotliDecoder(f: BrotliDecoder): void { brotliDecoder = f; }
 
-/**
+/*
  * 【追加 0.1562】同梱部品の束 (src/vendor/packs など) を解いてバイト列にする。
  * 0.1561 までは 15 か所 (PDFium・ooxml・OCCT・web-ifc・laz-perf・JPEG XL・Draco・7z など) が同じ 1 行をそれぞれ書いていた。
  * 【変更 0.9711】名前は 0.1562 からのままだが、中身は gzip か Brotli を頭で見分ける。

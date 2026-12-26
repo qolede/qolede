@@ -20,7 +20,7 @@ type Node = XmlEl | string;   // 要素か文字
 interface XmlAttr { name: string; localName: string; namespaceURI: string | null; value: string }   // 属性 1 つ
 const localOf = (q: string) => { const i = q.indexOf(':'); return i < 0 ? q : q.slice(i + 1); };   // 名前から接頭辞を除く
 
-/** 部品で読んだ要素 (DOM の Element のうち、EPUB の目録・目次を読むのに使う所だけ) */
+/* 部品で読んだ要素 (DOM の Element のうち、EPUB の目録・目次を読むのに使う所だけ) */
 export class XmlEl {
   readonly nodeName: string;
   readonly localName: string;
@@ -45,9 +45,9 @@ export class XmlEl {
       this.kids.push(typeof c === 'string' ? c : new XmlEl(c as unknown[]));
     }
   }
-  /** 子の要素 (文字は除く) */
+  /* 子の要素 (文字は除く) */
   get children(): XmlEl[] { return this._children ??= this.kids.filter((c): c is XmlEl => typeof c !== 'string'); }
-  /** 子孫の文字をつないだもの (注釈・処理命令は入っていない) */
+  /* 子孫の文字をつないだもの (注釈・処理命令は入っていない) */
   get textContent(): string {
     if (this._text === null) {
       let s = '';
@@ -56,7 +56,7 @@ export class XmlEl {
     }
     return this._text;
   }
-  /** 書かれたままの名前で引く (XML の文書なので大文字・小文字を区別する) */
+  /* 書かれたままの名前で引く (XML の文書なので大文字・小文字を区別する) */
   getAttribute(name: string): string | null {
     for (const a of this.attributes) if (a.name === name) return a.value;
     return null;
@@ -66,7 +66,7 @@ export class XmlEl {
     for (const a of this.attributes) if (a.namespaceURI === n && a.localName === local) return a.value;
     return null;
   }
-  /** '*' だけ: 子孫の要素を文書の順に (自分は入れない。DOM と同じ) */
+  /* '*' だけ: 子孫の要素を文書の順に (自分は入れない。DOM と同じ) */
   getElementsByTagName(name: string): XmlEl[] {
     const out: XmlEl[] = [];
     const walk = (e: XmlEl) => { for (const c of e.kids) if (typeof c !== 'string') { if (name === '*' || c.nodeName === name) out.push(c); walk(c); } };   // 子孫をたどって、名前の合う要素を集める
@@ -74,7 +74,7 @@ export class XmlEl {
     return out;
   }
 }
-/** 部品で読んだ文書。getElementsByTagName('*') は根の要素も入れる (DOM の Document と同じ) */
+/* 部品で読んだ文書。getElementsByTagName('*') は根の要素も入れる (DOM の Document と同じ) */
 export class XmlDoc {
   readonly documentElement: XmlEl;
   constructor(root: XmlEl) { this.documentElement = root; }
@@ -84,7 +84,7 @@ export class XmlDoc {
   }
 }
 
-/** UTF-8 にして部品に渡し、状態と結果の文字を返す。部品が使えない・止まったときは null */
+/* UTF-8 にして部品に渡し、状態と結果の文字を返す。部品が使えない・止まったときは null */
 function call(fn: 'epub_tree' | 'epub_text', src: string): { st: number; out: string } | null {
   try {
     return withKernels((k, put) => {
@@ -100,14 +100,14 @@ function call(fn: 'epub_tree' | 'epub_text', src: string): { st: number; out: st
   }
 }
 
-/** XML を部品で読む。読まないもの (DOMParser と違うかもしれない形) は null (呼んだ側は DOMParser で読む) */
+/* XML を部品で読む。読まないもの (DOMParser と違うかもしれない形) は null (呼んだ側は DOMParser で読む) */
 export function kernelXmlTree(src: string): XmlDoc | null {
   const r = call('epub_tree', src);
   if (!r || r.st !== 0) return null;
   return new XmlDoc(new XmlEl(JSON.parse(r.out) as unknown[]));
 }
 
-/**
+/*
  * 本文で探す用の章の文字 (空白を詰める前)。body の中の文字を、rt・rp・script・style を除き、p・br・div・li の終わりに改行を足してつなぐ。
  * body が無ければ ''、部品が読まないものは null (呼んだ側は DOM で読む)
  */

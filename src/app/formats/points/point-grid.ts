@@ -19,7 +19,7 @@ export const GRID_STAT_LABEL: Record<GridStat, string> = { mean: '平均', min: 
 // 【変更 0.1513】EPSG から系の番号を出す zoneOfEpsg は geo/plane-coords のものを使う。0.1512 まではここにも別の zoneOfEpsg があり、
 // JGD2011・JGD2000 だけを見て、JGD2024 の複合の座標系 (0.1107 で plane-coords に足した) と旧日本測地系の番号を知らなかった
 
-/**
+/*
  * 点群を格子にする。use の印が 0 でない点だけ (null は全部)。swap なら点の x を北・y を東として扱う (測量の X=北・Y=東)。
  * 升が多すぎるときは升を 2 倍ずつ大きくする (使った大きさは aff.a)
  */
@@ -41,7 +41,7 @@ export function cloudToGrid(ps: PointSet, cell: number, stat: GridStat, use: Uin
   };
 }
 
-/** 格子を ESRI ASCII グリッドに (値なしは −9999)。UTF-8 のバイトで返す (Blob にそのまま渡す) */
+/* 格子を ESRI ASCII グリッドに (値なしは −9999)。UTF-8 のバイトで返す (Blob にそのまま渡す) */
 export function gridAsc(g: GridData): BlobPart[] {
   return [withPts((q) => { q.k.pv_asc(q.put(g.z), g.nx, g.ny, g.aff.a, g.aff.c, g.aff.f); return q.u8(); })];
 }

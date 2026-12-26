@@ -14,7 +14,7 @@ import { CadArc, CadColor, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, Ca
 
 const K = new KernelsSlot();
 
-/** 寸法スタイルの値 (DXF の DIMSTYLE と拡張データの上書きから)。長さは DIMSCALE を掛ける前 */
+/* 寸法スタイルの値 (DXF の DIMSTYLE と拡張データの上書きから)。長さは DIMSCALE を掛ける前 */
 export interface DimStyleVars {
   txt: number; scale: number; gap: number; asz: number; ldrBlk: string | null;
   exo?: number; exe?: number; dle?: number; tsz?: number; lfac?: number; rnd?: number;
@@ -22,7 +22,7 @@ export interface DimStyleVars {
   sah?: number; blk?: string | null; blk1?: string | null; blk2?: string | null;
   clrd?: number; clre?: number; clrt?: number; se1?: number; se2?: number; sd1?: number; sd2?: number; tad?: number;
 }
-/** DIMENSION の点と値 (図面の座標) */
+/* DIMENSION の点と値 (図面の座標) */
 export interface DimGeom {
   type: number;   // 70 (下の 3 ビットが種類、64 は縦座標の X)
   p10: Point2D; p11: Point2D | null; p13: Point2D | null; p14: Point2D | null; p15: Point2D | null; p16: Point2D | null;
@@ -31,7 +31,7 @@ export interface DimGeom {
   meas: number;    // 42 (無ければ NaN)
   text: string;    // 1 (無ければ '')
 }
-/** 色の変数 (ACI) を図形の属性に。0 (ByBlock) と 256 (ByLayer) と無しは寸法の色のまま */
+/* 色の変数 (ACI) を図形の属性に。0 (ByBlock) と 256 (ByLayer) と無しは寸法の色のまま */
 function propsWith(base: EntityProperties, aci: number | undefined): EntityProperties {
   const p = new EntityProperties(base.handle, base.layerName, base.color, base.lineTypeName, base.lineWeightMm);
   if (base.alpha !== undefined) p.alpha = base.alpha;
@@ -39,7 +39,7 @@ function propsWith(base: EntityProperties, aci: number | undefined): EntityPrope
   return p;
 }
 
-/**
+/*
  * 寸法を線・矢印・文字の図形の並びにする (図面の座標)。blockExists は矢印のブロックがあるか (あれば挿入にする)。
  * 【変更 0.11054】組み立ての計算 (点・矢印・値の書き方・字の幅) は rust/kernels の cad_dim.rs。ここは並びを渡し、答えの記録から図形を作るだけ
  *   (0.11053 までの式は凍結した tests/unit/ref/dxf-ts/dim-build.ts)

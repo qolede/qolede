@@ -64,7 +64,7 @@ export const FullText = {
   },
   toggle() { if (FullText.isOpen()) FullText.close(); else FullText.open(); },   // 本文で探す欄を開く・閉じる
   syncBtn() { const b = pageEl('fts-go') as HTMLButtonElement; b.textContent = FullText.running ? '中止' : '探す'; },   // ボタンの字を「探す」「中止」に合わせる
-  /** 探すファイル (成果品の全ファイルのうち、本文を読める種類) */
+  /* 探すファイル (成果品の全ファイルのうち、本文を読める種類) */
   targets(): { path: string; file: File; kind: Kind }[] {
     const scope = (pageEl('fts-scope') as HTMLSelectElement).value;
     const want = (k: Kind) => (pageEl('fts-k-' + k) as HTMLInputElement).checked;   // その種類の欄にチェックが入っているか
@@ -80,7 +80,7 @@ export const FullText = {
     }
     return out;
   },
-  /** 【追加 0.12161】探しているかを変える。探す間は一覧の縮小画像づくりを休ませる (同時に走ると検索が何倍も遅くなる) */
+  /* 【追加 0.12161】探しているかを変える。探す間は一覧の縮小画像づくりを休ませる (同時に走ると検索が何倍も遅くなる) */
   setRunning(on: boolean) { FullText.running = on; ThumbHold.set(on); FullText.syncBtn(); },
   // 本文で探す (もう一度押したら止める)
   async run() {
@@ -159,7 +159,7 @@ export const FullText = {
     if (!nHits) sum.textContent += ' ・ 見つかりません';
     if (nFiles > shown) list.appendChild(Object.assign(document.createElement('div'), { className: 'fts-more', textContent: 'ほか ' + (nFiles - shown) + ' ファイル (多いので出していません。言葉を足して絞ってください)' }));
   },
-  /** 【追加 0.3471】「当たったファイルを ZIP に」は、探し終えて見つかったファイルがあるときだけ */
+  /* 【追加 0.3471】「当たったファイルを ZIP に」は、探し終えて見つかったファイルがあるときだけ */
   syncZip() {
     const z = document.getElementById('fts-zip') as HTMLButtonElement | null;
     if (!z) return;
@@ -167,7 +167,7 @@ export const FullText = {
     z.disabled = ExtractFiles.running;
     if (!z.hidden) z.textContent = '当たった ' + FullText.found.length + ' ファイルを ZIP に';
   },
-  /** 【追加 0.3471】見つかったファイルを、フォルダの形のまま ZIP に抜き出す。結果の一覧 (CSV) も入れる */
+  /* 【追加 0.3471】見つかったファイルを、フォルダの形のまま ZIP に抜き出す。結果の一覧 (CSV) も入れる */
   async saveZip() {
     const found = FullText.found.slice(), query = FullText.foundQuery;
     if (!found.length) return;
@@ -191,7 +191,7 @@ export const FullText = {
       });
     } finally { FullText.syncZip(); }
   },
-  /** 1 つのファイルの本文 (覚えていればそれ) */
+  /* 1 つのファイルの本文 (覚えていればそれ) */
   // 【変更 0.5041】pre: 先に読み始めたバイト列 (文字のファイルだけ。R1)
   async read(t: { path: string; file: File; kind: Kind }, pre?: Promise<ArrayBuffer>, early?: Promise<Part[] | null>): Promise<Part[] | null> {
     if (FullText.cache.has(t.path)) return FullText.cache.get(t.path)!;
@@ -200,7 +200,7 @@ export const FullText = {
     if (FullText.chars + n <= FULLTEXT_CACHE_CHARS) { FullText.cache.set(t.path, parts); FullText.chars += n; }
     return parts;
   },
-  /** 【追加 0.12134】本文を取り出す (覚えない)。読めなければ null (例外にしない) */
+  /* 【追加 0.12134】本文を取り出す (覚えない)。読めなければ null (例外にしない) */
   async parse(t: { file: File; kind: Kind }, pre?: Promise<ArrayBuffer>): Promise<Part[] | null> {
     if (!(t.file.size <= FULLTEXT_FILE_BYTES)) return null;
     try { return t.kind === 'pdf' ? await FullText.readPdf(t.file) : t.kind === 'office' ? await FullText.readOffice(t.file) : t.kind === 'epub' ? await FullText.readEpub(t.file) : [{ label: '', page: -1, text: pre ? decodeMetaXmlBytes(new Uint8Array(await pre)) : await detectEncodingAndReadText(t.file) }]; }
@@ -221,7 +221,7 @@ export const FullText = {
       return out;
     } finally { try { if (doc) await doc.destroy(); else await task.destroy(); } catch (e) { ignored('閉じ損ねても続ける', e); } }
   },
-  /** 【追加 0.1141】EPUB の章ごとの本文。見出しは目次の名前 (無ければ「n 章目」) */
+  /* 【追加 0.1141】EPUB の章ごとの本文。見出しは目次の名前 (無ければ「n 章目」) */
   async readEpub(file: File): Promise<Part[] | null> {
     const b = await EpubBook.open(file);
     const out: Part[] = [];
@@ -247,7 +247,7 @@ export const FullText = {
     }
     return (await pptxSlides(read, names)).map((s, i) => ({ label: 'スライド ' + (i + 1) + (s.hidden ? ' (非表示)' : ''), page: -1, text: s.text }));
   },
-  /** 【追加 0.5471】道筋 → ツリーのファイル。1 回探すごとに 1 度だけ作る (0.5461 までは結果のファイルごとに全ファイルを find でなめ、
+  /* 【追加 0.5471】道筋 → ツリーのファイル。1 回探すごとに 1 度だけ作る (0.5461 までは結果のファイルごとに全ファイルを find でなめ、
    *  2 万 3 千件の成果品で 300 件の結果を出すと 0.1 秒余り)。同じ道筋が 2 つあるときは前の方 (find と同じ) */
   pathIndex: null as Map<string, (typeof AppState.files)[number]> | null,
   fileByPath(path: string) {   // 道筋から成果品のファイルを引く
@@ -262,7 +262,7 @@ export const FullText = {
     }
     return m.get(path);
   },
-  /** 1 つのファイルの結果 (見出しと、見つけた所 5 件まで) */
+  /* 1 つのファイルの結果 (見出しと、見つけた所 5 件まで) */
   rowsOf(t: { path: string; kind: Kind }, hits: Hit[], query: string): HTMLElement {
     const box = document.createElement('div');
     box.className = 'fts-file';
@@ -286,7 +286,7 @@ export const FullText = {
     if (hits.length > 5) { const more = document.createElement('div'); more.className = 'fts-more'; more.textContent = 'ほか ' + (hits.length - 5) + ' 件'; box.appendChild(more); }
     return box;
   },
-  /** 結果を押したとき: そのファイルを開き、PDF はそのページへ送って印を付ける */
+  /* 結果を押したとき: そのファイルを開き、PDF はそのページへ送って印を付ける */
   async go(path: string, h: Hit, query: string) {
     const idx = AppState.files.findIndex(f => f?.file && String(f.file.customPath || f.name) === path);
     if (idx < 0) { showToast('このファイルはツリーにありません (管理ファイルなど)', 'warning'); return; }

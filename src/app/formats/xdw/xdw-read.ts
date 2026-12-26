@@ -23,25 +23,25 @@ interface XdwMod {   // DocuWorks の部品の口
   err_ptr(): number; err_len(): number;
   close(): void;
 }
-/** バインダーの中の 1 文書 (first_page は 0 から) */
+/* バインダーの中の 1 文書 (first_page は 0 から) */
 export interface XdwBinderDoc { name: string; first_page: number; pages: number }
-/** 原本 (DocuWorks の「原本添付」で文書に付けた元のファイル) */
+/* 原本 (DocuWorks の「原本添付」で文書に付けた元のファイル) */
 export interface XdwOriginal { name: string; size: number; time?: number }
-/** 文書の概要。ページの大きさは 1/100 mm */
+/* 文書の概要。ページの大きさは 1/100 mm */
 export interface XdwInfo {
   pages: [number, number][];
   binder: { name: string; docs: XdwBinderDoc[] } | null;
   originals: XdwOriginal[];
   signed: boolean;
 }
-/** ページの絵 (rust/xdw の display_json と同じ形)。items の各行は ["f" 塗り | "s" 線 | "t" 文字 | "i" 画像, ...] */
+/* ページの絵 (rust/xdw の display_json と同じ形)。items の各行は ["f" 塗り | "s" 線 | "t" 文字 | "i" 画像, ...] */
 export interface XdwDisplay {
   w: number; h: number; hidden: number;
   clips: number[][][];
   images: { w: number; h: number; k: 'jpeg' | 'rgba' }[];
   items: any[][];
 }
-/** 描いたページと、その画像のバイト列 (JPEG か RGBA の画素) */
+/* 描いたページと、その画像のバイト列 (JPEG か RGBA の画素) */
 export interface XdwPageData { d: XdwDisplay; images: Uint8Array[] }
 
 let modPromise: Promise<XdwMod> | null = null;
@@ -78,9 +78,9 @@ const trapped = (e: unknown): never => {   // 部品の中で止まったとき�
   throw new FormatError('DocuWorks の文書を読めません (' + errorDetail(e, 120) + ')。');
 };
 
-/** 先頭が DocuWorks の印か (0x60 の要素の中に 0x82 の世代 (7 か 10)) */
+/* 先頭が DocuWorks の印か (0x60 の要素の中に 0x82 の世代 (7 か 10)) */
 export const isXdwHead = (h: Uint8Array) => h.length >= 4 && h[0] === 0x60 && (h[2] === 0x82 || (h[1] === 0x81 && h[3] === 0x82));
-/** 拡張子が DocuWorks か */
+/* 拡張子が DocuWorks か */
 export const isXdwName = (name: string) => /\.(xdw|xbd)$/i.test(name);
 
 // DocuWorks の文書を WebAssembly で開く (同じファイルは開いたものを使い回す)
@@ -106,7 +106,7 @@ async function ensureOpen(m: XdwMod, file: Blob): Promise<XdwInfo> {
   return info;
 }
 
-/** 文書の概要 (ページの数・大きさ、バインダーの文書、原本) */
+/* 文書の概要 (ページの数・大きさ、バインダーの文書、原本) */
 export function xdwInfo(file: Blob): Promise<XdwInfo> {
   return serial(async () => {
     const m = await xdwMod();
@@ -114,7 +114,7 @@ export function xdwInfo(file: Blob): Promise<XdwInfo> {
   });
 }
 
-/** page 番 (0 から) のページの絵と画像 */
+/* page 番 (0 から) のページの絵と画像 */
 export function xdwPage(file: Blob, page: number): Promise<{ info: XdwInfo; page: XdwPageData }> {
   return serial(async () => {
     const m = await xdwMod();
@@ -131,7 +131,7 @@ export function xdwPage(file: Blob, page: number): Promise<{ info: XdwInfo; page
   });
 }
 
-/** page 番のページの文字 (隠れた文字は除く。本文で探す・属性で使う) */
+/* page 番のページの文字 (隠れた文字は除く。本文で探す・属性で使う) */
 export function xdwText(file: Blob, page: number): Promise<string> {
   return serial(async () => {
     const m = await xdwMod();
@@ -144,7 +144,7 @@ export function xdwText(file: Blob, page: number): Promise<string> {
   });
 }
 
-/** 部品に持たせている文書を手放す (別の種類のファイルへ移ったとき。メモリーを返す) */
+/* 部品に持たせている文書を手放す (別の種類のファイルへ移ったとき。メモリーを返す) */
 export function xdwForget(): Promise<void> {
   if (!openFile) return Promise.resolve();
   return serial(async () => {

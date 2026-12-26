@@ -119,7 +119,7 @@ export const Svgz = {
 //   信憑性確認 (PhotoAuth.checkSvg) は読むだけ。レイヤの欄はレイヤが 2 つ以上か外の画像を埋め込むときだけ写して書き換える
 export const SvgParse = {
   last: null as { file: Blob; text: string; doc: Document } | null,
-  /** 読むだけの文書を返す (書き換えない。書き換えるときは cloneNode で写してから) */
+  /* 読むだけの文書を返す (書き換えない。書き換えるときは cloneNode で写してから) */
   parse(file: Blob | null, text: string): Document {
     const l = SvgParse.last;
     if (file && l && l.file === file && l.text === text) return l.doc;
@@ -127,7 +127,7 @@ export const SvgParse = {
     if (file) SvgParse.last = { file, text, doc };
     return doc;
   },
-  /** 【追加 0.8331】下見の文書: 長い値を空にした文字 (skimText) を解析したもの。要素の並び・名前空間・短い属性 (id など)・XML として読めるかは
+  /* 【追加 0.8331】下見の文書: 長い値を空にした文字 (skimText) を解析したもの。要素の並び・名前空間・短い属性 (id など)・XML として読めるかは
    *  本当の文書と同じ (長い値の中身だけが違う)。短くするものが無ければ本当の文書。レイヤの欄と信憑性確認は、まずこれで足りるかを見る */
   lastSkim: null as { file: Blob; text: string; doc: Document } | null,
   skim(file: Blob | null, text: string): Document {   // 下見の文書を作る (直前のものは使い回す)
@@ -140,7 +140,7 @@ export const SvgParse = {
     if (file) SvgParse.lastSkim = { file, text, doc };
     return doc;
   },
-  /** 【追加 0.8331】下見の文書の文字: 長い (SVG_SKIM_VALUE_CHARS 字以上の) 引用の中身を空にする。短くするものが無ければ null。
+  /* 【追加 0.8331】下見の文書の文字: 長い (SVG_SKIM_VALUE_CHARS 字以上の) 引用の中身を空にする。短くするものが無ければ null。
    *  ・中身に < > & " ' と XML で使えない字 (制御文字・U+FFFE・U+FFFF・サロゲート) のどれかがあるものは触らない。属性の値・文字・注釈の中に
    *    留まり、要素の境・実体の参照をまたがず、XML として読めるかも変わらない (引用符は残すので、消した前後の字がつながらない)。
    *  ・名前空間の宣言 (xmlns…) は残す (要素の名前空間が変わるため)。href は data: なら「data:,」に、ほかは残す (外の画像の見分けのため) */

@@ -62,7 +62,7 @@ export const StepView = {
   fontSize: 13,
   seq: 0,
   back: null as (() => void) | null,   // 【追加 0.6073】
-  /** 【追加 0.11202】Gaussian Splatting の GLB を開く口 (点群の画面 PointView が起動のときに置く。step-view が point-view を読むと輪になるため) */
+  /* 【追加 0.11202】Gaussian Splatting の GLB を開く口 (点群の画面 PointView が起動のときに置く。step-view が point-view を読むと輪になるため) */
   openGaussian: null as ((host: HTMLElement, file: File, alive: () => boolean) => void) | null,
   // STEP・IGES など (OCCT で形状にするもの) を開いて木と 3D を出す
   async show(host: HTMLElement, file: Blob, format: StepFormat, alive: () => boolean, note: (m: string[]) => void, extras?: () => Promise<MeshExtras | null>, textureFile?: (name: string) => Blob | null, back?: () => void) {
@@ -278,7 +278,7 @@ export const StepView = {
     StepView.eyeOf(id, n);   // 【追加 0.10811】
     return n;
   },
-  /** 【追加 0.10811】行の目の印 (配下の形のある部品のうち隠した数) */
+  /* 【追加 0.10811】行の目の印 (配下の形のある部品のうち隠した数) */
   eyeOf(id: number, row: HTMLElement) {
     const gl = StepView.gl, g = StepView.geom;
     if (!gl || !g) return;
@@ -323,7 +323,7 @@ export const StepView = {
     const nx = vis[ev.key === 'ArrowDown' ? i + 1 : Math.max(0, i - 1)];
     if (nx) StepView.select(Number(nx.dataset.id));
   },
-  /** 部品 (ord) の行。木を開いて作る */
+  /* 部品 (ord) の行。木を開いて作る */
   rowOfMesh(ord: number): number | null {
     const g = StepView.geom;
     if (!g) return null;

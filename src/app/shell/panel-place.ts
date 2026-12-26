@@ -419,7 +419,7 @@ export const PanelPlace = {
     if (s && s.h != null) target.style.setProperty('--pp-h', s.h + 'px'); else target.style.removeProperty('--pp-h');
     PanelPlace.layout();
   },
-  /** 【追加 0.938】width・height に書く値の基準での大きさ (box-sizing が content-box なら枠線と内側の余白を除く) */
+  /* 【追加 0.938】width・height に書く値の基準での大きさ (box-sizing が content-box なら枠線と内側の余白を除く) */
   innerSize(el: HTMLElement): { width: number; height: number } {
     const r = el.getBoundingClientRect();
     let cs: CSSStyleDeclaration | null = null;

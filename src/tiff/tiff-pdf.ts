@@ -22,7 +22,7 @@ import { kernelsF64, takeResult, withKernels } from '../common/kernels';   // �
 // 0.606 の JPEG 2000 (formats/image/jpx の wrapPdf) とは別に置いた (0.606 が先に載ったら、PDF の書き出しを寄せる)。
 // =================================================================================================
 
-/** 包んだ結果 */
+/* 包んだ結果 */
 export interface TiffPdf {
   pdf: Uint8Array<ArrayBuffer>;
   width: number; height: number;          // 画像の大きさ (orient のときは向きを付けた後)
@@ -53,7 +53,7 @@ export interface TiffPdfOpts {   // TIFF を PDF に包むときの指定
   want?: (w: TiffPdf) => boolean;
 }
 
-/** ページの一覧 (自前の listPages と同じもの。BigTIFF も読む)。TIFF でなければ例外 */
+/* ページの一覧 (自前の listPages と同じもの。BigTIFF も読む)。TIFF でなければ例外 */
 // 【変更 0.870】BigTIFF の 64 ビットの IFD の読み取りは、自前のデコーダー (tiff-decoder の listPages) に移して共通にした
 export function tiffPages(buffer: ArrayBuffer): { pages: TiffPage[]; big: boolean } {
   const dv = new DataView(buffer);
@@ -65,11 +65,11 @@ export function tiffPages(buffer: ArrayBuffer): { pages: TiffPage[]; big: boolea
 // ---- 【変更 0.9964】部品 (rust/kernels の tiff_pdf.rs) との受け渡し ----------------------------------------
 // 包めるかを決める所 (0.9963 までの plan・maskPlan)・埋め込みの ICC (iccOf)・JPEG の表と大きさ・PackBits の 0x80 を抜く所・向きの行列・
 // PDF の組み立ては tiff_pdf.rs。ここはタグを数の並びにして渡し、結果を TiffPdf にするだけ。0.9963 までの TypeScript は tests/unit/ref/tiff-pdf-ts.ts
-/** 包む所が見るタグ (ページ) */
+/* 包む所が見るタグ (ページ) */
 const PLAN_TAGS = [258, 259, 262, 266, 273, 274, 277, 278, 279, 284, 292, 293, 317, 320, 322, 323, 324, 325, 332, 334, 336, 338, 339, 340, 341, 347, 532, ICC_TAG];
-/** 包む所が見るタグ (マスク) */
+/* 包む所が見るタグ (マスク) */
 const MASK_TAGS = [258, 259, 266, 273, 277, 278, 279, 284, 317, 322, 323, 324, 325];
-/** タグを [数, (タグ, 個数, 値…)…] にして out に足す。数でない値 (ASCII で書いたもの) があれば false */
+/* タグを [数, (タグ, 個数, 値…)…] にして out に足す。数でない値 (ASCII で書いたもの) があれば false */
 function pushTags(out: number[], tags: TiffTags, which: number[]): boolean {
   const at = out.length;
   out.push(0);
@@ -84,7 +84,7 @@ function pushTags(out: number[], tags: TiffTags, which: number[]): boolean {
   return true;
 }
 
-/** 埋め込みの ICC (RGB・CMYK で、印と色空間が版の数と合うもの)。使えなければ null */
+/* 埋め込みの ICC (RGB・CMYK で、印と色空間が版の数と合うもの)。使えなければ null */
 export function iccOf(u8: Uint8Array, tags: TiffTags, spp: number): Uint8Array | null {
   const d = [spp, TIFF_ICC_BYTES];
   if (!pushTags(d, tags, [ICC_TAG])) return null;
@@ -107,7 +107,7 @@ function orientMatrix(o: number, W: number, H: number): number[] | null {
   return withKernels(k => { if (!k.tiff_pdf_orient(o, W, H)) return null; const m = [...kernelsF64(k)]; k.f64_free(); return m; });
 }
 
-/**
+/*
  * pageIndex ページ目を 1 ページの PDF に包む。包めないときは null (呼ぶ側は自前のデコーダーに落とす)。
  * TIFF として読めない (先頭の印が無いなど) ときも null。
  * 【変更 0.9964】数のタグを文字 (ASCII) で書いた壊れた TIFF は包まない (自前のデコーダーに任せる)。マスクのタグがそうならマスクを付けない。

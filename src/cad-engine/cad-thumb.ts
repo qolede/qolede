@@ -13,16 +13,16 @@ import { dczThumbnail } from './dcz-thumb';
 import { kernelsF64, takeResult, withKernels } from '../common/kernels';
 
 export interface ThumbRgba { width: number; height: number; rgba: Uint8ClampedArray<ArrayBuffer> }   // 縮小画像の画素
-/** 取り出した画像。PNG はこのファイルでは画素にしない (ブラウザで画素にする。decodePng を渡す) */
+/* 取り出した画像。PNG はこのファイルでは画素にしない (ブラウザで画素にする。decodePng を渡す) */
 export type CadThumbRaw = { kind: 'dib'; bytes: Uint8Array } | { kind: 'png'; bytes: Uint8Array };
 
-/** DWG の先頭 (17 バイト以上) から、画像の置き場の位置。R13 より前・DWG でなければ null */
+/* DWG の先頭 (17 バイト以上) から、画像の置き場の位置。R13 より前・DWG でなければ null */
 export function dwgThumbAddress(head: Uint8Array): number | null {
   const a = withKernels((k, put) => { const p = put(head); return k.cad_dwg_addr(p.ptr, p.len); });
   return a < 0 ? null : a;
 }
 
-/** 置き場 (位置 addr から読んだ dir) の並びから、使う画像の範囲。PNG を先に、次に BMP (WMF は使わない)。無ければ null */
+/* 置き場 (位置 addr から読んだ dir) の並びから、使う画像の範囲。PNG を先に、次に BMP (WMF は使わない)。無ければ null */
 export function dwgThumbPick(dir: Uint8Array, fileSize: number): { code: 2 | 6; start: number; size: number } | null {
   return withKernels((k, put) => {
     const p = put(dir), code = k.cad_dwg_pick(p.ptr, p.len, fileSize);
@@ -33,10 +33,10 @@ export function dwgThumbPick(dir: Uint8Array, fileSize: number): { code: 2 | 6; 
   });
 }
 
-/** 読み取りの口 (Blob の slice など)。start から end の手前まで */
+/* 読み取りの口 (Blob の slice など)。start から end の手前まで */
 export type ReadRange = (start: number, end: number) => Promise<Uint8Array>;
 
-/** DWG から画像を取り出す (読むのは先頭の 17 バイト・置き場の並び・画像の 3 か所だけ) */
+/* DWG から画像を取り出す (読むのは先頭の 17 バイト・置き場の並び・画像の 3 か所だけ) */
 export async function readDwgThumb(read: ReadRange, fileSize: number): Promise<CadThumbRaw | null> {
   const addr = dwgThumbAddress(await read(0, 17));
   if (addr == null || addr + 21 > fileSize) return null;
@@ -47,10 +47,10 @@ export async function readDwgThumb(read: ReadRange, fileSize: number): Promise<C
   return { kind: 'dib', bytes };
 }
 
-/** 2 進の DXF の印 */
+/* 2 進の DXF の印 */
 const BIN_DXF = 'AutoCAD Binary DXF\r\n\x1a\0';
 
-/** DXF の最後の方 (tail) から THUMBNAILIMAGE の節の中身。文字の DXF と 2 進の DXF (R13 以降、群コード 2 バイト) を読む。無ければ null */
+/* DXF の最後の方 (tail) から THUMBNAILIMAGE の節の中身。文字の DXF と 2 進の DXF (R13 以降、群コード 2 バイト) を読む。無ければ null */
 export function dxfThumbFromTail(tail: Uint8Array, binary: boolean): CadThumbRaw | null {
   return withKernels((k, put) => {
     const p = put(tail), kind = k.cad_dxf_tail(p.ptr, p.len, binary ? 1 : 0);
@@ -58,10 +58,10 @@ export function dxfThumbFromTail(tail: Uint8Array, binary: boolean): CadThumbRaw
   });
 }
 
-/** DXF の最後の方を読む大きさ (画像 1 MB = 16 進で 2 MB と行の区切りまで入る) */
+/* DXF の最後の方を読む大きさ (画像 1 MB = 16 進で 2 MB と行の区切りまで入る) */
 export const DXF_THUMB_TAIL = 4 << 20;
 
-/** DXF から画像を取り出す (読むのは先頭の 22 バイトと最後の DXF_THUMB_TAIL まで) */
+/* DXF から画像を取り出す (読むのは先頭の 22 バイトと最後の DXF_THUMB_TAIL まで) */
 export async function readDxfThumb(read: ReadRange, fileSize: number): Promise<CadThumbRaw | null> {
   const head = await read(0, Math.min(fileSize, 22));
   const binary = String.fromCharCode(...head) === BIN_DXF;
@@ -69,7 +69,7 @@ export async function readDxfThumb(read: ReadRange, fileSize: number): Promise<C
   return dxfThumbFromTail(tail, binary);
 }
 
-/** DIB (BITMAPINFOHEADER 以降、ファイルの頭なし) を上から下の RGBA に。1・4・8・24・32 ビットの無圧縮と、32 ビットの BI_BITFIELDS だけ。読めなければ null */
+/* DIB (BITMAPINFOHEADER 以降、ファイルの頭なし) を上から下の RGBA に。1・4・8・24・32 ビットの無圧縮と、32 ビットの BI_BITFIELDS だけ。読めなければ null */
 export function dibToRgba(b: Uint8Array): ThumbRgba | null {
   return withKernels((k, put) => {
     const p = put(b), r = k.cad_dib(p.ptr, p.len);
@@ -82,7 +82,7 @@ export function dibToRgba(b: Uint8Array): ThumbRgba | null {
   });
 }
 
-/** 一覧の白い地に合わせる。地が暗い (AutoCAD 2013 以降の濃い灰色・黒) ときは地を白に、白に近い線を黒にする (色の付いた線はそのまま)。
+/* 一覧の白い地に合わせる。地が暗い (AutoCAD 2013 以降の濃い灰色・黒) ときは地を白に、白に近い線を黒にする (色の付いた線はそのまま)。
  *  t の画素をその場で書き換えて t を返す。1 色だけの画像 (何も描かれていない) は null */
 export function cadThumbForList(t: ThumbRgba): ThumbRgba | null {
   return withKernels((k, put) => {
@@ -93,10 +93,10 @@ export function cadThumbForList(t: ThumbRgba): ThumbRgba | null {
   });
 }
 
-/** 縮小画像を持ちうる図面か */
+/* 縮小画像を持ちうる図面か */
 export function hasEmbeddedThumb(name: string): boolean { return /\.(dcz|pzd|bcz|dwg|dxf)$/i.test(name); }
 
-/** ファイルに入っている縮小画像を、一覧に置ける RGBA で。PNG は decodePng で画素にする (ブラウザでは createImageBitmap)。無ければ null */
+/* ファイルに入っている縮小画像を、一覧に置ける RGBA で。PNG は decodePng で画素にする (ブラウザでは createImageBitmap)。無ければ null */
 export async function readEmbeddedCadThumb(file: Blob & { name: string }, decodePng: (png: Uint8Array) => Promise<ThumbRgba | null>, head = 1 << 18): Promise<ThumbRgba | null> {
   const read: ReadRange = async (s, e) => new Uint8Array(await file.slice(s, e).arrayBuffer());   // ファイルの一部を読む
   const ext = (/\.([a-z]+)$/i.exec(file.name)?.[1] || '').toLowerCase();

@@ -1,6 +1,6 @@
 import type { JwwGlyph } from './jww-special';   // 【追加 0.3401】
 import type { Jww25d } from './jww-25d';   // 【追加 0.4303】
-/** 【追加 0.3402】JWW・JWC の表示のみレイヤ (layers) と、その描き方の設定。screenGray = 画面のグレー、printGray = プリンタ出力のグレー、
+/* 【追加 0.3402】JWW・JWC の表示のみレイヤ (layers) と、その描き方の設定。screenGray = 画面のグレー、printGray = プリンタ出力のグレー、
  *  gray = 印刷でグレーにする、noPrint = 印刷に出さない (Jw_cad の見出しの印刷の設定) */
 export interface JwwDispOnly { layers: string[]; screenGray: string; printGray: string; gray: boolean; noPrint: boolean }
 // 【追加 0.3431】MTEXT の書式の読み取り
@@ -34,13 +34,13 @@ export const ParseWarn = {
   truncated: false,   // 【追加 0.3433】ファイルが途中で切れていた (読めた所までを図面にした)
   kinds: {} as Record<string, number>,   // 【追加 0.4163】描き方を知らず、代理図形も無かった図形の種類と数 (DXF)
   reset() { ParseWarn.count = 0; ParseWarn.samples = []; ParseWarn.solids = 0; ParseWarn.proxies = 0; ParseWarn.shapes = 0; ParseWarn.xrefs = []; ParseWarn.truncated = false; ParseWarn.kinds = {}; },   // 数えた知らせをすべて消す (ファイルを読み始めるとき)
-  /** 外部参照のブロックを控える (同じものは 1 つ、20 個まで) */
+  /* 外部参照のブロックを控える (同じものは 1 つ、20 個まで) */
   xref(name: string, file: string) {
     const base = (file || '').split(/[\\/]/).pop() || '';   // 作った PC のフォルダーは役に立たないので、ファイル名だけ
     const s = (name || '?') + (base && base !== name ? ' (' + base + ')' : '');
     if (ParseWarn.xrefs.length < 20 && !ParseWarn.xrefs.includes(s)) ParseWarn.xrefs.push(s);
   },
-  /** 【追加 0.4163】描かなかった図形の種類を数える (種類は 40 まで) */
+  /* 【追加 0.4163】描かなかった図形の種類を数える (種類は 40 まで) */
   kind(type: string) {
     if (Object.hasOwn(ParseWarn.kinds, type)) ParseWarn.kinds[type]++;
     else if (Object.keys(ParseWarn.kinds).length < 40) ParseWarn.kinds[type] = 1;
@@ -56,7 +56,7 @@ export const ParseWarn = {
       ParseWarn.samples.push(where + ': ' + msg);
     }
   },
-  /** 【追加 0.9631】ファイルが途中で切れていて、読めた所までを図面にしたと知らせる (状態の欄に「途中で切れている」。0.9621 までは DCZ・DGN・SHP・DWF で知らせの文だけだった) */
+  /* 【追加 0.9631】ファイルが途中で切れていて、読めた所までを図面にしたと知らせる (状態の欄に「途中で切れている」。0.9621 までは DCZ・DGN・SHP・DWF で知らせの文だけだった) */
   cut(where: string, err: unknown) { ParseWarn.truncated = true; ParseWarn.skip(where, err); },
   snapshot() { return { count: ParseWarn.count, samples: ParseWarn.samples.slice(), solids: ParseWarn.solids, proxies: ParseWarn.proxies, shapes: ParseWarn.shapes, xrefs: ParseWarn.xrefs.slice(), truncated: ParseWarn.truncated, kinds: { ...ParseWarn.kinds } }; }   // 今の知らせの写しを返す
 };
@@ -120,7 +120,7 @@ export class Bounds2D { // mathacad/model/Bounds2D.java
       Math.max(this.maxY, b.maxY)
     );
   }
-  /** 【追加 0.1693】点の並びを囲む範囲 (点が無ければ minX = Infinity・maxX = -Infinity の範囲)。0.1692 までは折れ線・スプライン・寸法・
+  /* 【追加 0.1693】点の並びを囲む範囲 (点が無ければ minX = Infinity・maxX = -Infinity の範囲)。0.1692 までは折れ線・スプライン・寸法・
    *  ハッチングの bounds() と SXF のタイルの塗りに同じ 8 行の写しがあった (5 回目のリファクタリング) */
   static ofPoints(points: Iterable<Point2D>) {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -143,7 +143,7 @@ export class Bounds2D { // mathacad/model/Bounds2D.java
   }
 }
 // =================================================================================================
-/**
+/*
  * AutoCAD Color Index (ACI) 標準 256 色パレット。
  * mathacad/model/property/AciColorTable.java 相当。
  * 0 = BYBLOCK / 256 = BYLAYER。
@@ -211,10 +211,10 @@ export class AciColorTable { // mathacad/model/property/AciColorTable.java
   }
 }
 // =================================================================================================
-/** 【追加 0.2161】0〜255 の 2 桁の 16 進 (CadColor.toHex) */
+/* 【追加 0.2161】0〜255 の 2 桁の 16 進 (CadColor.toHex) */
 const HEX2: string[] = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
 const HEX_RGB = new Map<string, number>();   // 【追加 0.9521】CadColor.fromHex の読んだ文字の覚え
-/**
+/*
  * mathacad/model/property/CadColor.java 相当。
  *
  * 【v0.90 の重要な変更】0.89 までは色を単なる hex 文字列で保持しており、
@@ -266,7 +266,7 @@ export class CadColor { // mathacad/model/property/CadColor.java
     if (v < 0) return new CadColor(aciIndex, 0, 0, 0);
     return new CadColor(aciIndex, v >>> 16, (v >>> 8) & 255, v & 255);
   }
-  /** 数値(ACI) / hex 文字列 / CadColor / 構造化複製後のプレーンオブジェクト を受け付ける */
+  /* 数値(ACI) / hex 文字列 / CadColor / 構造化複製後のプレーンオブジェクト を受け付ける */
   static of(v: CadColor | number | string | { r: number; g: number; b: number; aciIndex?: number } | null | undefined) {   // 最後の形は Worker から戻った (プロトタイプの無い) 色
     if (v instanceof CadColor) return v;
     if (v === undefined || v === null) return CadColor.byLayer();
@@ -359,7 +359,7 @@ export function mtextUnescape(s: string) {   // 印を \・{・} の字に戻す
 //   (日本の図面の「%%u平面図」のような図の名前の下線が出なかった。acadrust の ed333b9 が描くようにしたのを見て取り入れた。コードは写していない)
 const DECO0 = 0xFDD8;
 const DECO_RE = /[\uFDD8-\uFDDF]/g;
-/** 飾りの符号を含むか (含まなければ印を作らない) */
+/* 飾りの符号を含むか (含まなければ印を作らない) */
 export function hasCadDeco(s: string) { return !!s && /%%[uUoOkK]|\\[LlOoKk]/.test(s); }
 // %%u・%%o・%%k (切り替え) と \L・\O・\K (入・切) を「この後の飾りの状態」の印に替える。{ } の中で変えた飾りは閉じ括弧で元に戻す
 export function markCadDeco(s: string): string {
@@ -383,9 +383,9 @@ export function markCadDeco(s: string): string {
   }
   return out;
 }
-/** 飾りの範囲 (行の中の文字の位置 s から e の前まで。bits は 1 = 下線、2 = 上線、4 = 取り消し線) */
+/* 飾りの範囲 (行の中の文字の位置 s から e の前まで。bits は 1 = 下線、2 = 上線、4 = 取り消し線) */
 export interface CadDecoRange { bits: number; s: number; e: number }
-/** 印の付いた文字を行に分け、行ごとの飾りの範囲にする。印を外した文字が plain と違えば (書式の外し方で前後の空白が変わったなど) 飾らない */
+/* 印の付いた文字を行に分け、行ごとの飾りの範囲にする。印を外した文字が plain と違えば (書式の外し方で前後の空白が変わったなど) 飾らない */
 export function cadDecoLines(marked: string, plain: string): CadDecoRange[][] | null {
   if (!marked || marked.replace(DECO_RE, '') !== plain) return null;
   let st = 0, any = false;
@@ -444,9 +444,9 @@ export class CadHeader { // mathacad/model/CadHeader.java
   }
 }
 // =================================================================================================
-/** 【追加 0.706】ハッチの模様の線の組 1 つ: 角度 (度)・基準点・次の線へのずれ・破線の並び (正は線、負は空き、0 は点。図形の単位) */
+/* 【追加 0.706】ハッチの模様の線の組 1 つ: 角度 (度)・基準点・次の線へのずれ・破線の並び (正は線、負は空き、0 は点。図形の単位) */
 export interface HatchPatLine { a: number; x: number; y: number; dx: number; dy: number; dash: number[] }
-/**
+/*
  * 用紙空間の VIEWPORT (ビューポート) の図形。
  * 用紙の決まった位置・倍率で、モデル空間をのぞく「窓」を決める。
  *
@@ -511,7 +511,7 @@ export class CadViewport { // mathacad/model/CadViewport.java
   }
 }
 // =================================================================================================
-/**
+/*
  * 図枠の図形とビューポートの定義を持つ、用紙空間のレイアウト 1 つ。
  * モデル空間の中身を、図枠や注記とともに用紙に置いたビューポートからのぞいて描く
  * (組み合わせて描く) ときに使う。
@@ -649,7 +649,7 @@ export class EntityProperties { // mathacad/model/entity/EntityProperties.java
     this.lineTypeName = lineTypeName;
     this.lineWeightMm = lineWeightMm;
   }
-  /** 【追加 0.1182】透明度の値 (DXF の 440・1071、DWG の色の BL。上の 8 ビットが種類: 0 = ByLayer、1 = ByBlock、2 = 下の 8 ビットが不透明度 0〜255)
+  /* 【追加 0.1182】透明度の値 (DXF の 440・1071、DWG の色の BL。上の 8 ビットが種類: 0 = ByLayer、1 = ByBlock、2 = 下の 8 ビットが不透明度 0〜255)
    * を alpha (0〜1、ByBlock は -1、ByLayer は undefined) にする */
   static alphaOf(raw: number | null | undefined): number | undefined {
     if (raw === null || raw === undefined || !Number.isFinite(raw)) return undefined;
@@ -781,7 +781,7 @@ export class CadArc extends CadEntity { // mathacad/model/entity/CadArc.java
       this.centerPt.y + this.r * Math.sin(this.ea * Math.PI / 180)
     );
   }
-  /** 【変更 0.1362】円弧の通る範囲だけ (両端と、途中で通る 0°・90°・180°・270° の点)。
+  /* 【変更 0.1362】円弧の通る範囲だけ (両端と、途中で通る 0°・90°・180°・270° の点)。
    *  0.1361 までは円全体 (中心 ± 半径) で、半径 8,400 の短い円弧 1 本で全体表示が 10 倍以上に広がった (DynaCAD の施工要領図)。
    *  開きの角度が 0 か 360° 以上なら円全体 */
   override bounds() {
@@ -837,7 +837,7 @@ export class CadPolyline extends CadEntity { // mathacad/model/entity/CadPolylin
   }
 }
 // =================================================================================================
-/**
+/*
  * DXF の SOLID: 塗った 2 次元の三角形か四角形。
  * p1〜p4 が角 (三角形は p4 が p3 と同じ)。
  * DXF の SOLID の角の順は p1, p2, p4, p3 (並びのとおりではない) に注意。
@@ -881,7 +881,7 @@ export class CadPoint extends CadEntity { // mathacad/model/entity/CadPoint.java
   }
 }
 // =================================================================================================
-/** 【追加 0.971】限りの無い線 (DXF・DWG の XLINE) と半直線 (RAY)。base を通り dir の向き (長さは問わない)。
+/* 【追加 0.971】限りの無い線 (DXF・DWG の XLINE) と半直線 (RAY)。base を通り dir の向き (長さは問わない)。
  * ray が true なら base から dir の向きだけ。描くときに画面の端まで伸ばす。bounds() は base の 1 点 (全体表示を広げない) */
 // 無限の構築線 (ray なら基点から片側だけの放射線)。描くときに画面の端まで伸ばす
 export class CadXline extends CadEntity {
@@ -899,7 +899,7 @@ export class CadXline extends CadEntity {
   }
 }
 // =================================================================================================
-/** 【追加 0.971】背景で隠す図形 (DXF・DWG の WIPEOUT、MTEXT の背景のマスク)。boundary は閉じた多角形の点 (WCS)。
+/* 【追加 0.971】背景で隠す図形 (DXF・DWG の WIPEOUT、MTEXT の背景のマスク)。boundary は閉じた多角形の点 (WCS)。
  * 描くときは背景の色で塗り、frame が true なら図形の色で枠を引く */
 export class CadWipeout extends CadEntity {
   declare boundary: Point2D[];
@@ -1076,7 +1076,7 @@ export class CadSpline extends CadEntity { // mathacad/model/entity/CadSpline.ja
   }
 }
 // =================================================================================================
-/**
+/*
  * DXF の DIMENSION (寸法)。
  * 寸法は名前の無いブロック (群コード 2、ふつうは *D##) を参照し、
  * そのブロックが見た目 (線・矢印・文字) を持つ。
@@ -1164,11 +1164,11 @@ export class CadDimension extends CadEntity { // mathacad/model/entity/CadDimens
   }
 }
 // =================================================================================================
-/** 【追加 0.4164】ハッチングのグラデーション。name は DXF の 470 (LINEAR・CYLINDER・SPHERICAL・HEMISPHERICAL・CURVED と INV…)、
+/* 【追加 0.4164】ハッチングのグラデーション。name は DXF の 470 (LINEAR・CYLINDER・SPHERICAL・HEMISPHERICAL・CURVED と INV…)、
  *  ang は向き (度)、shift は DXF の 461 (0 = 中央、0 でなければ左上へずらす。AutoCAD の GFSHIFT)、c1・c2 は 2 色 (#rrggbb。1 色のときの 2 色目は
  *  白か黒を混ぜた色)。Worker を通るので素の値だけ */
 export interface CadHatchGradient { name: string; ang: number; shift: number; c1: string; c2: string }
-/** 【追加 0.4164】DXF・DWG の読んだ値からグラデーションを作る。1 色 (one) は 2 色目を色合い (tint、0 = 黒・0.5 = そのまま・1 = 白) で作る */
+/* 【追加 0.4164】DXF・DWG の読んだ値からグラデーションを作る。1 色 (one) は 2 色目を色合い (tint、0 = 黒・0.5 = そのまま・1 = 白) で作る */
 export function hatchGradient(name: string, angRad: number, shift: number, one: boolean, tint: number, colors: CadColor[]): CadHatchGradient | null {
   if (!colors.length) return null;
   const c1 = colors[0];
@@ -1181,7 +1181,7 @@ export function hatchGradient(name: string, angRad: number, shift: number, one: 
   return { name: (name || 'LINEAR').trim().toUpperCase(), ang: Number.isFinite(angRad) ? angRad * 180 / Math.PI : 0, shift: Number.isFinite(shift) ? shift : 0, c1: c1.toHex(), c2: c2.toHex() };
 }
 // ハッチング (境界の閉じた輪の並び・塗りの種類・模様の名前・角度・尺度)
-/**
+/*
  * 1 つ以上の境界の輪で囲んだ、ハッチング・塗りの範囲。
  * <p>
  * 扱えるもの:
@@ -1247,7 +1247,7 @@ function mtextPlain(txt: string, h: number) {
 const mtextParaCache = new WeakMap<object, { key: string; paras: MtPara[] }>();
 const mtextLineCache = new WeakMap<object, { key: string; n: number }>();   // 【追加 0.3434】範囲に使う折り返しの行の数
 // 複数行の文字 (MTEXT)。txt は書式の符号を含んだまま持ち、書式を外した字・折り返しの行は覚えておいて使い回す
-/**
+/*
  * DXF の MTEXT: 複数行の文字。
  * 群コード: 10・20 = 挿入点、40 = 高さ、1・3 = 文字の中身、
  * 50 = 回転、71 = 揃えの位置、44 = 行の間隔の係数。
@@ -1334,7 +1334,7 @@ export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
       .map(([x, y0]) => { const y = this.back ? -y0 : y0; return new Point2D(this.pos.x + x * c - y * sn, this.pos.y + x * sn + y * c); });
     return Bounds2D.ofPoints(pts);
   }
-  /**
+  /*
    * MTEXT の書式の印を外して、ただの文字にする。
    * AutoCAD の MTEXT の書式の印:
    * \P = 段落の区切り、\f...; = TrueType の書体、\F...; = SHX の書体、
@@ -1353,7 +1353,7 @@ export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
     // 【変更 0.2843】marked のときは飾り (\L・\O・\K・%%u など) を印にして残す (decoLines が使う)
     return mtextPlain(marked ? markCadDeco(this.txt) : this.txt, this.h);
   }
-  /** 【追加 0.3431】書式を段落と字の並びに分けたもの (描く側が使う。文字が変わらない限り作り直さない) */
+  /* 【追加 0.3431】書式を段落と字の並びに分けたもの (描く側が使う。文字が変わらない限り作り直さない) */
   paragraphs(base?: Partial<MtStyle>): MtPara[] {
     const key = this.txt + '\u0000' + this.h + '\u0000' + (base ? JSON.stringify(base) : '');
     const c = mtextParaCache.get(this);
@@ -1362,7 +1362,7 @@ export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
     mtextParaCache.set(this, { key, paras });
     return paras;
   }
-  /** 【追加 0.2843】行ごとの飾り (下線・上線・取り消し線) の範囲。飾りが無ければ null */
+  /* 【追加 0.2843】行ごとの飾り (下線・上線・取り消し線) の範囲。飾りが無ければ null */
   decoLines(): CadDecoRange[][] | null {
     return hasCadDeco(this.txt) ? cadDecoLines(this.plainText(true), this.plainText()) : null;
   }
@@ -1448,7 +1448,7 @@ export class CadText extends CadEntity {
   verticalStyle() {   // 縦書きのスタイルか
     return this.isVert;
   }
-  /**
+  /*
    * 【機能追加】実データ(Airport.dwg)で、本来プレーンテキストのはずの
    * CadTextに"{\fArial|b1|i0|c0|p34;...}"のようなMTEXT形式の書式コードが
    * 埋め込まれているケースを確認した。CadMtext.plainText()と同じロジックで
@@ -1464,7 +1464,7 @@ export class CadText extends CadEntity {
     if (this.literal) return decodeCadTextCodes(this.txt.replace(/[\r\n]+$/, ''));
     return mtextPlain(marked ? markCadDeco(this.txt) : this.txt, this.h);   // 【変更 0.3431】CadMtext と同じ parseMtext で (0.2843 の marked も)
   }
-  /** 【追加 0.2843】行ごとの飾り (下線・上線・取り消し線) の範囲。飾りが無い・SXF や JWW の文字 (literal) は null */
+  /* 【追加 0.2843】行ごとの飾り (下線・上線・取り消し線) の範囲。飾りが無い・SXF や JWW の文字 (literal) は null */
   decoLines(): CadDecoRange[][] | null {
     return !this.literal && hasCadDeco(this.txt) ? cadDecoLines(this.plainText(true), this.plainText()) : null;
   }
@@ -1488,23 +1488,23 @@ export interface SxfRaster {
   // 【追加 0.3404】JWW の画像のトリミング (^@BM の 4〜6 番目の値)。left・bottom・width は画像の幅に対する割合、aspect は置く範囲の高さ ÷ 幅
   crop?: { left: number; bottom: number; width: number; aspect: number };
 }
-/** 【追加 0.578】SXF の図面表題 (表題欄の値)。[項目名, 値] の並び。空の値は入れない */
+/* 【追加 0.578】SXF の図面表題 (表題欄の値)。[項目名, 値] の並び。空の値は入れない */
 export type SxfTitle = Array<[string, string]>;
 // 【追加 0.579】属性付加機構の添付名を分けたもの。無い欄は空文字
 export interface SxfAttrName { kind: 'ATRF' | 'ATRU' | 'ATRS'; figId: string; name: string; attr: string; value: string; type: string; unit: string; saf: string; }
-/** 【追加 0.857】名前で引く表 (レイヤー・ブロック) から、その表が自分で持つ項目だけを返す。
+/* 【追加 0.857】名前で引く表 (レイヤー・ブロック) から、その表が自分で持つ項目だけを返す。
  * 表は素のオブジェクトなので、constructor・toString・__proto__ のような名前を引くと Object.prototype の値が返り、
  * 「ブロックがある」と見なして block.entities() で TypeError になっていた (0.802 のレビューの A5) */
 export function ownEntry<T>(table: Record<string, T> | null | undefined, name: string): T | undefined {
   return table && Object.hasOwn(table, name) ? table[name] : undefined;
 }
-/** 【追加 0.4402】保存したときのモデルの画面 (中心・幅・高さ、図面の座標) */
-export interface CadActiveView { cx: number; cy: number; width: number; height: number; /** 視点の向き (真上から見ると 0,0,1) */ dir?: [number, number, number] }
-/** 【追加 0.1183】図面の地理的位置 (GEODATA)。DXF の OBJECTS・DWG のオブジェクトから読んだ値をそのまま持つ (座標系の解釈は本体の geo-overlay)。
+/* 【追加 0.4402】保存したときのモデルの画面 (中心・幅・高さ、図面の座標) */
+export interface CadActiveView { cx: number; cy: number; width: number; height: number; /* 視点の向き (真上から見ると 0,0,1) */ dir?: [number, number, number] }
+/* 【追加 0.1183】図面の地理的位置 (GEODATA)。DXF の OBJECTS・DWG のオブジェクトから読んだ値をそのまま持つ (座標系の解釈は本体の geo-overlay)。
  *  type: 0 不明・1 現場の格子・2 投影の格子 (平面直角など)・3 経緯度。design は図面の座標、ref は座標系での位置 (経緯度なら x = 経度・y = 緯度)。
  *  hScale は図面の 1 単位の m、north は図面の上での北の向き (単位ベクトル)。cs は座標系の定義 (CS-MAP の XML か名前)、rss は GeoRSS の地点 */
 export interface CadGeoData { ver: number; type: number; design: [number, number]; ref: [number, number]; hScale: number; hUnits: number; north: [number, number]; cs: string; rss: string }
-/** 【追加 0.4321】CadDocument.effectiveBounds の覚え (図面ごと) */
+/* 【追加 0.4321】CadDocument.effectiveBounds の覚え (図面ごと) */
 const EFF_BOUNDS = new WeakMap<object, { key: string; blocks: unknown; ents: unknown; b: Bounds2D }>();
 // 読み取った図面 1 つ: 図形・画層・ブロック・用紙空間のレイアウト・線種と、形式ごとの追加の情報 (_ で始まる値)
 export class CadDocument { // mathacad/model/CadDocument.java
@@ -1530,7 +1530,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
   declare _drawOrder?: boolean;   // 【追加 0.1184】描く順 (SORTENTSTABLE) で並べ替えた。画層ごとでなく図形の列の順に描く
   declare _header: CadHeader | Record<string, any>;   // 読み取り部は素のオブジェクト (変数の表) を渡す。本体が Worker から受け取るときに CadHeader にする
   declare _layers: Record<string, CadLayer>;
-  /** 【追加 0.1362】全体の範囲に表示しないレイヤの図形を入れない (DynaCAD。表示しないレイヤの線が用紙の外まで伸びていて、全体表示が片寄った) */
+  /* 【追加 0.1362】全体の範囲に表示しないレイヤの図形を入れない (DynaCAD。表示しないレイヤの線が用紙の外まで伸びていて、全体表示が片寄った) */
   declare _boundsSkipHidden?: boolean;
   declare _blocks: Record<string, CadBlock>;
   declare _entities: CadEntity[];
@@ -1562,7 +1562,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
     return ownEntry(this._layers, name) || CadLayer.defaultLayer();
   }
   // -------------------------------------------------------------------------------------------------
-  /**
+  /*
    * 【v0.90】レイヤーの表示/非表示 UI のために追加。
    * layer() は未登録のレイヤー名に対して毎回 defaultLayer() を新規生成して返すため、
    * その戻り値に visible=false を書いても次の描画では元に戻ってしまう。
@@ -1640,7 +1640,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
     return result || new Bounds2D(0, 0, 0, 0);
   }
   // -------------------------------------------------------------------------------------------------
-  /**
+  /*
    * INSERT のブロックの中身を解いて広げた範囲を返す。極端な倍率の INSERT で範囲が 10 倍を超えて広がり、
    * 図面が豆粒のように小さく見えるときは、その INSERT を範囲に入れない
    */

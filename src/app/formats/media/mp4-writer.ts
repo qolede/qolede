@@ -12,18 +12,18 @@ import { ignored } from '../../../common/ignore';
 import { ffmpegModule } from './ffmpeg';
 import { ffInstance, PosSink, type FfInstance } from './ffmpeg-remux';
 
-/** 映像の方式 (VideoEncoder の名前の頭) */
+/* 映像の方式 (VideoEncoder の名前の頭) */
 export type VideoCodecKind = 'avc' | 'vp9';
-/** 画質。mediabunny の Quality と同じ値 (0.75・1) */
+/* 画質。mediabunny の Quality と同じ値 (0.75・1) */
 export type QualityLevel = 'high' | 'very-high';
 const QUALITY: Record<QualityLevel, number> = { 'high': 0.75, 'very-high': 1 };
 const bitrateFactor = (q: QualityLevel) => 0.3 * Math.exp(2.5538 * QUALITY[q]);   // 品質からビットレートの係数を求める
-/** 映像のビットレート (mediabunny の computeVideoBitrate と同じ式: 1080p で 3 Mbps を基に、画素の数の 0.95 乗と方式の効率で増減) */
+/* 映像のビットレート (mediabunny の computeVideoBitrate と同じ式: 1080p で 3 Mbps を基に、画素の数の 0.95 乗と方式の効率で増減) */
 export function videoBitrate(codec: VideoCodecKind, w: number, h: number, q: QualityLevel): number {
   const base = 3_000_000 * (w * h / (1920 * 1080)) ** 0.95;
   return Math.ceil(base * (codec === 'avc' ? 1 : 0.6) * bitrateFactor(q) / 1000) * 1000;
 }
-/** 音のビットレート (mediabunny と同じ。AAC は 96k・128k・160k・192k から近いもの、Opus は 2ch で 64k が基) */
+/* 音のビットレート (mediabunny と同じ。AAC は 96k・128k・160k・192k から近いもの、Opus は 2ch で 64k が基) */
 export function audioBitrate(codec: 'aac' | 'opus', ch: number, q: QualityLevel): number {
   if (codec === 'aac') {
     const r = 128000 * bitrateFactor(q);
@@ -36,7 +36,7 @@ const VIDEO_CANDIDATES: [VideoCodecKind, string][] = [
   ['avc', 'avc1.640033'], ['avc', 'avc1.4d0033'], ['avc', 'avc1.42e033'], ['avc', 'avc1.640028'], ['avc', 'avc1.42e01f'],
   ['vp9', 'vp09.00.51.08'], ['vp9', 'vp09.00.41.08'], ['vp9', 'vp09.00.31.08'],
 ];
-/** このブラウザーが符号化できる映像の設定 (H.264、無ければ VP9)。できなければ null */
+/* このブラウザーが符号化できる映像の設定 (H.264、無ければ VP9)。できなければ null */
 export async function pickVideoEncoder(width: number, height: number, fps: number, q: QualityLevel): Promise<{ kind: VideoCodecKind; config: VideoEncoderConfig } | null> {
   if (typeof VideoEncoder === 'undefined') return null;
   for (const [kind, codec] of VIDEO_CANDIDATES) {
@@ -45,7 +45,7 @@ export async function pickVideoEncoder(width: number, height: number, fps: numbe
   }
   return null;
 }
-/** このブラウザーが符号化できる音の設定 (48 kHz、AAC、無ければ Opus)。できなければ null */
+/* このブラウザーが符号化できる音の設定 (48 kHz、AAC、無ければ Opus)。できなければ null */
 export async function pickAudioEncoder(ch: number, q: QualityLevel): Promise<{ kind: 'aac' | 'opus'; config: AudioEncoderConfig } | null> {
   if (typeof AudioEncoder === 'undefined') return null;
   for (const kind of ['aac', 'opus'] as const) {
@@ -59,7 +59,7 @@ const toBytes = (b: AllowSharedBufferSource) => b instanceof ArrayBuffer ? new U
 const CODEC_ID = { avc: 0, vp9: 1, aac: 2, opus: 3, ac3: 4 } as const;
 interface Track { codec: keyof typeof CODEC_ID; w: number; h: number; rate: number; ch: number; sar: [number, number]; desc: Uint8Array | null; ready: boolean }   // MP4 に書く流れ 1 本
 
-/** MP4 にまとめる所。流れを足し (addVideo・addAudio)、区切りを渡し (packet)、finish で Blob を受け取る。使い終えたら close */
+/* MP4 にまとめる所。流れを足し (addVideo・addAudio)、区切りを渡し (packet)、finish で Blob を受け取る。使い終えたら close */
 export class Mp4Writer {
   private tracks: Track[] = [];
   private pending: [number, Uint8Array, number, number, boolean][] = [];
@@ -74,15 +74,15 @@ export class Mp4Writer {
     if (ff.x.qd_mux_open() < 0) throw new Error(ff.why());
     return new Mp4Writer(ff, sink);
   }
-  /** 映像の流れ。H.264 は最初の区切りに付いてくる頭 (avcC) を setDescription で渡すまで書き始めない。sar は画素の縦横比 */
+  /* 映像の流れ。H.264 は最初の区切りに付いてくる頭 (avcC) を setDescription で渡すまで書き始めない。sar は画素の縦横比 */
   addVideo(codec: VideoCodecKind, w: number, h: number, sar: [number, number] = [1, 1]): number {
     return this.tracks.push({ codec, w, h, rate: 0, ch: 0, sar, desc: null, ready: codec !== 'avc' }) - 1;
   }
-  /** 音の流れ。頭がまだ無ければ null を渡し、後で setDescription (符号化するもの) か setAudioFormat (写すもの) */
+  /* 音の流れ。頭がまだ無ければ null を渡し、後で setDescription (符号化するもの) か setAudioFormat (写すもの) */
   addAudio(codec: 'aac' | 'opus' | 'ac3', rate: number, ch: number, desc: Uint8Array | null): number {
     return this.tracks.push({ codec, w: 0, h: 0, rate, ch, sar: [1, 1], desc, ready: !!desc }) - 1;
   }
-  /** 写すだけの音の形 (最初の区切りで分かる標本の速さ・音の数・頭)。これで書き始められる */
+  /* 写すだけの音の形 (最初の区切りで分かる標本の速さ・音の数・頭)。これで書き始められる */
   setAudioFormat(t: number, rate: number, ch: number, desc: Uint8Array | null) {
     const k = this.tracks[t];
     if (k.ready) return;
@@ -121,12 +121,12 @@ export class Mp4Writer {
     if (st < 0) return;
     if (this.ff.withBytes(d, (p, n) => this.ff.x.qd_mux_packet(st, p, n, ts, ts, dur, key ? 1 : 0)) < 0) this.fail();
   }
-  /** 区切りを書く (時刻はマイクロ秒)。頭がそろうまでは溜める */
+  /* 区切りを書く (時刻はマイクロ秒)。頭がそろうまでは溜める */
   packet(t: number, d: Uint8Array, ts: number, dur: number, key: boolean) {
     if (!this.started) { this.pending.push([t, d.slice(), ts, dur, key]); return; }
     this.write(t, d, ts, dur, key);
   }
-  /** 書き終えて MP4 の Blob を返す */
+  /* 書き終えて MP4 の Blob を返す */
   finish(): Blob {
     this.tryStart(true);
     if (this.ff.x.qd_mux_finish() < 0) this.fail();
@@ -135,14 +135,14 @@ export class Mp4Writer {
   close() {   // 部品の中の物を閉じる
     try { this.ff.x.qd_mux_close(); this.ff.x.qd_swr_close(); } catch (e) { ignored('部品の中で止まった後は放すだけ', e); }
   }
-  /** 音の変換 (48 kHz の f32 の交互へ)。部品は同じものを使う */
+  /* 音の変換 (48 kHz の f32 の交互へ)。部品は同じものを使う */
   get ffi(): FfInstance { return this.ff; }
 }
 
-/** 大きさ・時刻つきのコマ (I420 のバイト列か、描ける絵) */
+/* 大きさ・時刻つきのコマ (I420 のバイト列か、描ける絵) */
 export type FrameIn = { i420: Uint8Array; w: number; h: number; colorSpace?: VideoColorSpaceInit } | { image: CanvasImageSource & { width: number; height: number } };
 
-/** 映像を VideoEncoder で符号化して Mp4Writer に渡す */
+/* 映像を VideoEncoder で符号化して Mp4Writer に渡す */
 export class VideoTrackEncoder {
   private enc: VideoEncoder;
   private track: number;
@@ -170,7 +170,7 @@ export class VideoTrackEncoder {
     this.enc.configure(config);
   }
   private check() { if (this.err) throw this.err; }   // 符号化の誤りがあれば投げる
-  /** コマを 1 枚足す (時刻・長さは秒)。大きさが違えば黒い縁で収める */
+  /* コマを 1 枚足す (時刻・長さは秒)。大きさが違えば黒い縁で収める */
   async add(f: FrameIn, ts: number, dur: number) {
     this.check();
     const timestamp = Math.round(ts * 1e6), duration = Math.round(dur * 1e6);
@@ -206,7 +206,7 @@ export class VideoTrackEncoder {
   dispose() { try { if (this.enc.state !== 'closed') this.enc.close(); } catch (e) { ignored('閉じられないときは放すだけ', e); } }   // 符号化を放す
 }
 
-/** 音を 48 kHz にしてから AudioEncoder で符号化し、Mp4Writer に渡す。入れるのは 1ch か 2ch の交互の s16・f32 */
+/* 音を 48 kHz にしてから AudioEncoder で符号化し、Mp4Writer に渡す。入れるのは 1ch か 2ch の交互の s16・f32 */
 export class AudioTrackEncoder {
   private enc: AudioEncoder;
   private track: number;
@@ -238,7 +238,7 @@ export class AudioTrackEncoder {
     this.enc.configure(config);
   }
   private check() { if (this.err) throw this.err; }   // 符号化の誤りがあれば投げる
-  /** 変換の残りを出して符号化する */
+  /* 変換の残りを出して符号化する */
   private drain() {
     if (this.inFmt < 0) return;
     const x = this.mp4.ffi.x;
@@ -253,7 +253,7 @@ export class AudioTrackEncoder {
     this.outN += n;
     try { this.enc.encode(ad); } finally { ad.close(); }
   }
-  /** 交互の標本を足す。ts は最初の標本の時刻 (秒)。0.1 秒より大きく途切れていれば、そこから時刻を合わせ直す */
+  /* 交互の標本を足す。ts は最初の標本の時刻 (秒)。0.1 秒より大きく途切れていれば、そこから時刻を合わせ直す */
   async add(data: Int16Array | Float32Array, ch: number, rate: number, ts: number) {
     this.check();
     const fmt = data instanceof Float32Array ? 1 : 0, frames = Math.floor(data.length / ch);

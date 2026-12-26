@@ -1,7 +1,7 @@
 // =================================================================================================
 // 【追加 0.2662】DocuWorks のページの絵 (formats/xdw/xdw-read の XdwDisplay) を canvas に描く。
-// 描き方は EZPZ File XDW のエディタ (web/editor/app.js の path2d・fontFor・loadImages・paint、MIT、コミット dfd9896) を
-// TypeScript に写したもの。大きさの単位は 1/100 mm で、原点は左上、y は下向き。
+/*! DocuWorks のページの描き方は EZPZ File XDW のエディタ (web/editor/app.js の path2d・fontFor・loadImages・paint、MIT、コミット dfd9896) を
+ *  TypeScript に写したもの。大きさの単位は 1/100 mm で、原点は左上、y は下向き。 */
 // 文字は書体を埋め込まない文書が多いので、文書に書かれた書体名 → 明朝・ゴシックの代わりの順に探す。
 // =================================================================================================
 import type { XdwDisplay, XdwPageData } from './xdw-read';
@@ -13,7 +13,7 @@ const SANS = '"MS Gothic","MS PGothic","Hiragino Kaku Gothic ProN","Hiragino San
 const SERIF = '"MS Mincho","MS PMincho","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP",serif';
 const hex = (n: number) => '#' + ((n >>> 0) & 0xffffff).toString(16).padStart(6, '0');   // 色の番号を #rrggbb にする
 
-/** 道の数の並び (0 x y = 移る、1 x y = 線、2 x1 y1 x2 y2 x y = 曲線、3 = 閉じる) を Path2D に */
+/* 道の数の並び (0 x y = 移る、1 x y = 線、2 x1 y1 x2 y2 x y = 曲線、3 = 閉じる) を Path2D に */
 // 【変更 0.4441】閉じる輪の多い道 (文字を輪郭にした図など) は LoopPath で足す (Path2D の closePath は Chrome では輪の数の二乗で遅い)
 export function xdwPath(a: number[]): Path2D {
   const p = new LoopPath();
@@ -27,14 +27,14 @@ export function xdwPath(a: number[]): Path2D {
   return p.done()!;
 }
 
-/** 文字の書体 (CSS の font) */
+/* 文字の書体 (CSS の font) */
 export function xdwFont(face: string, weight: number, italic: boolean, size: number): string {
   const stack = /明朝|Mincho|Serif|Times|Century/i.test(face) ? SERIF : SANS;
   const f = face ? '"' + face.replaceAll('"', '') + '",' : '';
   return (italic ? 'italic ' : '') + (weight >= 600 ? 700 : 400) + ' ' + size + 'px ' + f + stack;
 }
 
-/** ページの画像を描ける形に (読めない画像は null。そのページの他の物は描く) */
+/* ページの画像を描ける形に (読めない画像は null。そのページの他の物は描く) */
 export async function xdwBitmaps(pg: XdwPageData): Promise<(ImageBitmap | null)[]> {
   const out: (ImageBitmap | null)[] = [];
   for (let k = 0; k < pg.d.images.length; k++) {
@@ -65,7 +65,7 @@ const TURN = new Set(Array.from('「」『』（）【】〔〕［］｛｝〈�
 // 全角の字か (半角のカタカナは除く)
 const isFull = (c: string) => (c.codePointAt(0) as number) >= 0x2e80 && !(c >= '｡' && c <= 'ﾟ');
 
-/** ページの絵 d を ctx に描く。k は 1/100 mm あたりの画素 */
+/* ページの絵 d を ctx に描く。k は 1/100 mm あたりの画素 */
 export function xdwPaint(ctx: CanvasRenderingContext2D, d: XdwDisplay, imgs: (ImageBitmap | null)[], k: number) {
   ctx.setTransform(k, 0, 0, k, 0, 0);
   ctx.fillStyle = '#fff';

@@ -6,19 +6,19 @@
 import { Reopen } from './unsupported';
 
 export const GlNote = {
-  /** 何をすればよいかの案内 (ヘルプの「困ったとき」と同じ中身) */
+  /* 何をすればよいかの案内 (ヘルプの「困ったとき」と同じ中身) */
   HELP: 'ブラウザの設定でグラフィック アクセラレーション (ハードウェア アクセラレーション) が切られているか、' +
     'リモート接続・仮想デスクトップでグラフィックスの部品が使えないことがあります。ヘルプ (?) の「困ったとき」も見てください。',
-  /** 主な表示の場所に出す文。what は「点群」「3D」「形状」など。err は部品の作り損ねの理由 */
+  /* 主な表示の場所に出す文。what は「点群」「3D」「形状」など。err は部品の作り損ねの理由 */
   unavailable(what: string, err = ''): string {
     return 'この環境では WebGL2 (画面の描画部品) が使えないため、' + what + 'を描けません' + (err ? ' (' + err + ')' : '') + '。' + GlNote.HELP;
   },
-  /** 情報の行などに添える短い文 */
+  /* 情報の行などに添える短い文 */
   short(what: string): string {
     return 'この環境では WebGL2 (画面の描画部品) が使えないため、' + what + 'を描けません (ヘルプの「困ったとき」)';
   },
   LOST: '画面の描画部品 (WebGL2) が止まったため、絵が消えました。「読み直す」で描き直します。',
-  /** canvas の描画部品が止まったら、絵の上に知らせと「読み直す」を出す。止まった後に戻せるよう preventDefault する */
+  /* canvas の描画部品が止まったら、絵の上に知らせと「読み直す」を出す。止まった後に戻せるよう preventDefault する */
   watch(canvas: HTMLCanvasElement): void {
     canvas.addEventListener('webglcontextlost', e => {
       e.preventDefault();

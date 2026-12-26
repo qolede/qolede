@@ -44,9 +44,9 @@ import { takeResult, withKernels } from '../../../common/kernels';   // 【追�
 export interface Affine { a: number; b: number; c: number; d: number; e: number; f: number }
 export const affineAt = (t: Affine, u: number, v: number): [number, number] => [t.a * u + t.b * v + t.c, t.d * u + t.e * v + t.f];   // アフィン変換で (u, v) を写す
 
-/** ワールドファイル (6 行: A・D・B・E・C・F。C・F は左上の画素の中心)。読めなければ null */
+/* ワールドファイル (6 行: A・D・B・E・C・F。C・F は左上の画素の中心)。読めなければ null */
 export const WorldFile = {
-  /** 画像の拡張子から、ワールドファイルの拡張子の候補 (tif → tfw・tifw・tiffw、jpg → jgw・jpgw、どれも wld も) */
+  /* 画像の拡張子から、ワールドファイルの拡張子の候補 (tif → tfw・tifw・tiffw、jpg → jgw・jpgw、どれも wld も) */
   exts(imgExt: string): string[] {
     const e = imgExt.toLowerCase();
     const out = [e[0] + e[e.length - 1] + 'w', e + 'w'];
@@ -57,7 +57,7 @@ export const WorldFile = {
     out.push('wld');
     return Array.from(new Set(out));
   },
-  /** 【変更 0.9411】読むのは rust/kernels の geo_world_file (0.9401 までの TypeScript は tests/unit/ref/geo-overlay-ts.ts) */
+  /* 【変更 0.9411】読むのは rust/kernels の geo_world_file (0.9401 までの TypeScript は tests/unit/ref/geo-overlay-ts.ts) */
   parse(text: string): Affine | null {
     return withKernels((k, put) => {
       const b = put(new TextEncoder().encode(String(text || '')));
@@ -77,12 +77,12 @@ export const GeoTiff = {
   async read(blob: Blob): Promise<GeoTiffInfo | null> {   // GeoTIFF の位置の情報を読む (無ければ null)
     return (await GeoTiff.scan(blob))?.info ?? null;
   },
-  /** 先頭のページの画素の幅・高さ (タグ 256・257)。読めなければ null */
+  /* 先頭のページの画素の幅・高さ (タグ 256・257)。読めなければ null */
   async size(blob: Blob): Promise<[number, number] | null> {
     const r = await GeoTiff.scan(blob);
     return r && r.w > 0 && r.h > 0 ? [r.w, r.h] : null;
   },
-  /** 先頭の IFD を読む。TIFF でなければ null。部品は渡した切れ端だけを読み、足りなければ次に読む位置と長さを返すので、
+  /* 先頭の IFD を読む。TIFF でなければ null。部品は渡した切れ端だけを読み、足りなければ次に読む位置と長さを返すので、
    *  読んで足して呼び直す (切れ端は読んだ順に使われ、呼ぶたびに 1 つ増えるので、いつか読み終わる。読む切れ端と順は 0.9401 と同じ)。
    *  0.9401 までの TypeScript が DataView の範囲の外を読んで RangeError になった壊れ方は、同じく RangeError にする */
   async scan(blob: Blob): Promise<{ w: number; h: number; info: GeoTiffInfo | null } | null> {
@@ -116,7 +116,7 @@ export const GeoTiff = {
 };
 
 // 【追加 0.9411】部品との受け渡し
-/** f64 × 6 (a・b・c・d・e・f) をアフィンに */
+/* f64 × 6 (a・b・c・d・e・f) をアフィンに */
 const affineOf = (dv: DataView, at: number): Affine =>
   ({ a: dv.getFloat64(at, true), b: dv.getFloat64(at + 8, true), c: dv.getFloat64(at + 16, true), d: dv.getFloat64(at + 24, true), e: dv.getFloat64(at + 32, true), f: dv.getFloat64(at + 40, true) });
 function concatBytes(parts: Uint8Array[]): Uint8Array {   // バイト列をつなげる
@@ -154,14 +154,14 @@ export const GeoCrs = {
     if (d.geographic) return { kind: 'geo', label: d.label };
     return { kind: 'no', label: d.label, why: '平面直角座標系・経緯度でない座標系 (' + d.label + ') は重ねられません' };
   },
-  /** 座標系の手がかりが無いとき、値の大きさで見る (日本の経緯度に入れば経緯度、ほかは系の分からない平面直角) */
+  /* 座標系の手がかりが無いとき、値の大きさで見る (日本の経緯度に入れば経緯度、ほかは系の分からない平面直角) */
   guess(xs: number[], ys: number[]): Crs {
     const inJapan = xs.every(x => x >= 122 && x <= 154) && ys.every(y => y >= 20 && y <= 46);
     return inJapan ? { kind: 'geo', label: '経緯度 (値の大きさから推定)' } : { kind: 'plane', zone: null, label: '座標系の定義なし' };
   }
 };
 
-/** 【追加 0.969】Leaflet の面の「押した所が内側か」を巻き数で決める (Leaflet は偶奇で決めるので、塗り (nonzero) と合わせる)。
+/* 【追加 0.969】Leaflet の面の「押した所が内側か」を巻き数で決める (Leaflet は偶奇で決めるので、塗り (nonzero) と合わせる)。
  *  _parts は画面の画素の輪 (切り抜き後)。縁の近くは今までどおり線として拾う */
 function shpNonzeroHit(ly: L.Polygon) {
   const any = ly as any;
@@ -173,7 +173,7 @@ function shpNonzeroHit(ly: L.Polygon) {
   };
 }
 
-/** 座標 (x 東, y 北) を [緯度, 経度] にする。平面直角は zone が要る */
+/* 座標 (x 東, y 北) を [緯度, 経度] にする。平面直角は zone が要る */
 export function toLatLng(crs: Crs, zone: number | null, x: number, y: number): [number, number] | null {
   if (crs.kind === 'geo') return [y, x];
   if (crs.kind !== 'plane' || !zone) return null;
@@ -248,7 +248,7 @@ async function readText(r: FileRec | null, max = SHP_SIDE_HEAD_BYTES): Promise<s
 }
 
 export const GeoOverlay = {
-  /** 操作盤の表示を合わせ直す (shell/touch-ui が入れる。読み合いを避けるため) */
+  /* 操作盤の表示を合わせ直す (shell/touch-ui が入れる。読み合いを避けるため) */
   onChange: null as (() => void) | null,
   offered: false,
   subject: null as FileRec | null,   // 地図を開く元 (写真・.shp。ワールドファイルを開いているときはその写真)
@@ -270,7 +270,7 @@ export const GeoOverlay = {
     return null;
   },
   worldOf(r: FileRec) { return GeoOverlay.sibling(r, WorldFile.exts(extOf(r.name))); },   // 画像の横にあるワールドファイル
-  /** ワールドファイルから、同じ名前の画像を探す */
+  /* ワールドファイルから、同じ名前の画像を探す */
   imageOfWorld(r: FileRec): FileRec | null {
     const dir = dirOf(r), base = baseOf(r.name).toLowerCase();
     for (const e of PHOTO_EXT) {
@@ -281,7 +281,7 @@ export const GeoOverlay = {
     }
     return null;
   },
-  /** このファイルから地図を開けるか (GeoTIFF のタグは読んで確かめる) */
+  /* このファイルから地図を開けるか (GeoTIFF のタグは読んで確かめる) */
   async subjectOf(r: FileRec): Promise<FileRec | null> {
     if (!r.file) return null;
     const e = extOf(r.name);
@@ -303,7 +303,7 @@ export const GeoOverlay = {
     if (e === 'tif' || e === 'tiff') { try { return (await GeoTiff.read(r.file)) ? r : null; } catch { return null; } }
     return null;
   },
-  /** ファイルを開いた後に呼ぶ (shell/show-preview)。地図を開けるなら操作盤に「地図」を出す */
+  /* ファイルを開いた後に呼ぶ (shell/show-preview)。地図を開けるなら操作盤に「地図」を出す */
   offer(r: FileRec, stale: () => boolean) {
     const seq = ++GeoOverlay.seq;
     void (async () => {   // 【変更 0.1247】.then を await に (J7)
@@ -322,7 +322,7 @@ export const GeoOverlay = {
     b.setAttribute('aria-pressed', String(GeoOverlay.isOpen));
     b.title = GeoOverlay.isOpen ? '地図を閉じて元の表示に戻る (G・Esc)' : '写真地図・シェープファイル・SIMA・DM・グリッドデータ・地理的位置の付いた図面を国土地理院の地図に重ねる (G)';
   },
-  /** 同じフォルダの写真地図と .shp を集める (GeoTIFF のタグは GEO_OVERLAY_TIFF_SCAN 件まで読む) */
+  /* 同じフォルダの写真地図と .shp を集める (GeoTIFF のタグは GEO_OVERLAY_TIFF_SCAN 件まで読む) */
   async collect(subject: FileRec): Promise<GeoItem[]> {
     const dir = dirOf(subject);
     const out: GeoItem[] = [];
@@ -403,7 +403,7 @@ export const GeoOverlay = {
     GeoOverlay.syncButton();
     if (GeoOverlay.onChange) GeoOverlay.onChange();
   },
-  /** 別のファイルを開くとき (shell/show-preview の先頭) */
+  /* 別のファイルを開くとき (shell/show-preview の先頭) */
   dispose() {
     GeoOverlay.seq++;
     GeoOverlay.tearDown();
@@ -488,7 +488,7 @@ export const GeoOverlay = {
     }
     if (GeoOverlay.bar) GeoOverlay.bar.querySelectorAll('[data-base]').forEach(b => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.base === k)));
   },
-  /** 一覧を作り直し、チェックの入ったものを描く (redo: 系を選び直したので描き直す) */
+  /* 一覧を作り直し、チェックの入ったものを描く (redo: 系を選び直したので描き直す) */
   // 【変更 0.964】描くのは 1 つずつ。描いている間に呼ばれたら、終わってからもう一度回す (pending)。0.963 は描いている途中にチェックを
   // 外すと同じものを 2 回描き、外せない写真と解放しない URL が残った (0.963 のレビュー G-3)。描けなかったもの (系が分からない・
   // 日本の外) は、系の選び方 (zoneKey) が変わるまで読み直さない (G-9)。ほかのファイルの .prj で系が決まったら、系の分からなかった
@@ -536,7 +536,7 @@ export const GeoOverlay = {
     if (!GeoOverlay.fitted) GeoOverlay.fit(false);
     GeoOverlay.renderInfo();
   },
-  /** 描けなかった・描くのをやめたものの縮小画像の URL を解放する */
+  /* 描けなかった・描くのをやめたものの縮小画像の URL を解放する */
   release(i: GeoItem) {
     if (i.url && !i.layer) { revokePreviewUrl(i.url); i.url = null; }
   },
@@ -585,7 +585,7 @@ export const GeoOverlay = {
     });
     if (!GeoOverlay.items.length) { const p = document.createElement('div'); p.className = 'go-state'; p.textContent = '重ねられるものが見つかりません'; list.appendChild(p); }
   },
-  /** 系の選び欄。決まった系 (.prj・GeoTIFF) が 1 つならそれを「自動」の中身として見せる */
+  /* 系の選び欄。決まった系 (.prj・GeoTIFF) が 1 つならそれを「自動」の中身として見せる */
   autoZone(): number | null {
     const zs = new Set<number>();
     for (const i of GeoOverlay.items) if (i.crs && i.crs.kind === 'plane' && i.crs.zone) zs.add(i.crs.zone);
@@ -639,7 +639,7 @@ export const GeoOverlay = {
     // (欄の説明のとおり)。0.963 は欄で選ぶと、.prj のある図も選んだ系で置き直した (0.963 のレビュー G-5)
     return crs.zone || GeoOverlay.zone || GeoOverlay.autoZone();
   },
-  /** 描けないときの理由を状態にして false を返す */
+  /* 描けないときの理由を状態にして false を返す */
   check(i: GeoItem, crs: Crs): boolean {
     i.crs = crs;
     if (crs.kind === 'no') { i.state = crs.why; i.warn = true; return false; }
@@ -790,7 +790,7 @@ export const GeoOverlay = {
     }
     return p;
   },
-  /** SIMA の座標点・画地・路線を描く。座標系は書かれていないので、平面直角の系を選んだものとして置く */
+  /* SIMA の座標点・画地・路線を描く。座標系は書かれていないので、平面直角の系を選んだものとして置く */
   async drawSima(i: GeoItem) {
     const map = GeoOverlay.map;
     const file = i.rec.file;
@@ -849,7 +849,7 @@ export const GeoOverlay = {
     if (!p) { p = f.slice(0, 2048).arrayBuffer().then(b => looksLikeDm(new Uint8Array(b)), () => false); GeoOverlay.dmSeen.set(f, p); }
     return p;
   },
-  /** DM の要素 (面・線・円・点・方向) と図郭の枠を描く。注記は描かない (地図の上では読みにくく、数も多い) */
+  /* DM の要素 (面・線・円・点・方向) と図郭の枠を描く。注記は描かない (地図の上では読みにくく、数も多い) */
   async drawDm(i: GeoItem) {
     const map = GeoOverlay.map;
     const file = i.rec.file;
@@ -901,7 +901,7 @@ export const GeoOverlay = {
       texts ? '注記 ' + texts.toLocaleString('ja-JP') + ' 件は描きません' : ''].filter(Boolean).join('、');
     i.warn = !!(outside || skipped);
   },
-  /** 【追加 0.1183】地理的位置 (GEODATA) の付いた図面のモデル空間の線を重ねる。座標系は図面の中の定義から (系の選び欄は使わない)。
+  /* 【追加 0.1183】地理的位置 (GEODATA) の付いた図面のモデル空間の線を重ねる。座標系は図面の中の定義から (系の選び欄は使わない)。
    *  押すと画層の名前を出す */
   drawCad(i: GeoItem) {
     const map = GeoOverlay.map, doc = GeoOverlay.cadDoc;
@@ -930,7 +930,7 @@ export const GeoOverlay = {
       r.outside ? '範囲の外の点 ' + r.outside.toLocaleString('ja-JP') + ' 個は省きました' : ''].filter(Boolean).join('、');
     i.warn = !!(xf.approx || r.cut || r.outside);
   },
-  /**
+  /*
    * 【追加 0.7901】SXF の測地座標系の部分図の中身を重ねる。系は上の欄で選んだもの、無ければ管理ファイルの境界座標の枠に入る系 (1 つに決まるとき)、
    * 無ければほかの重ねるものの系。押すとレイヤの名前を出す
    */
@@ -972,7 +972,7 @@ export const GeoOverlay = {
       r.outside ? '範囲の外の点 ' + r.outside.toLocaleString('ja-JP') + ' 個は省きました' : ''].filter(Boolean).join('、');
     i.warn = !!(r.cut || r.outside);
   },
-  /** 【追加 0.958】グリッドデータを段彩の画像にして重ねる。押すとその升の高さ */
+  /* 【追加 0.958】グリッドデータを段彩の画像にして重ねる。押すとその升の高さ */
   async drawGrid(i: GeoItem) {
     const map = GeoOverlay.map;
     const file = i.rec.file;
@@ -1027,7 +1027,7 @@ export const GeoOverlay = {
     i.state = '高さ ' + g.zmin.toFixed(1) + '〜' + g.zmax.toFixed(1) + ' m';
     i.warn = false;
   },
-  /** 地物の .dbf の行を吹き出しに出す */
+  /* 地物の .dbf の行を吹き出しに出す */
   dbfCache: new WeakMap<Blob, Promise<Awaited<ReturnType<typeof ShpView.openDbf>> | null>>(),
   // 押した地物の .dbf の行 (属性) を吹き出しの表に入れる
   async fillRow(i: GeoItem, k: number, box: HTMLElement) {

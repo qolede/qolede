@@ -51,7 +51,7 @@ const ZipInFolder = {
   // 【追加 0.964】展開している書庫と、その待ちの表示・中止。目次を出し直したとき (ほかのファイルを見て戻ったときなど) に、待ちの表示を
   // 付け直す。0.963 は戻ると待ちの表示と「中止」が消え、押しても何も起きないボタンが出た (0.963 のレビュー A-4)
   running: null as { fd: FileRec; label: string; cancel: () => void; busy: ReturnType<typeof Busy.show> | null } | null,
-  /** ツリーで選んだ ZIP の目次を出す。ZIP でなければ false (ほかの表示に回す) */
+  /* ツリーで選んだ ZIP の目次を出す。ZIP でなければ false (ほかの表示に回す) */
   async show(fd: FileRec, token: number): Promise<boolean> {
     const kind = fd.file ? archiveKind(fd.name) : null;
     if (!fd.file || !kind) return false;
@@ -125,7 +125,7 @@ const ZipInFolder = {
     if (run && run.fd === fd) { if (run.busy) run.busy.done(); run.busy = Busy.show(host, run.label + '「' + fd.name + '」を展開しています', { cancel: run.cancel, cancelText: '展開をやめます (ツリーには何も足しません)' }); }
     return true;
   },
-  /** ZIP の中身を取り出し、ZIP の行の下に広げる */
+  /* ZIP の中身を取り出し、ZIP の行の下に広げる */
   async expand(fd: FileRec) {
     if (ZipInFolder.busy || !fd.file) return;
     const zip = fd.file;
@@ -180,7 +180,7 @@ const ZipInFolder = {
       for (const b of document.querySelectorAll<HTMLButtonElement>('.qd-zip-in-bar button')) { b.disabled = b.dataset.off === '1'; if (!b.disabled && /ほかの書庫/.test(b.title)) b.title = '中のファイルを取り出して、この ZIP の行の下に並べます。ほかのファイルと同じように開けます'; }
     }
   },
-  /** 作った記録と行を、今の成果品に足す (ZIP の行はフォルダの行になる) */
+  /* 作った記録と行を、今の成果品に足す (ZIP の行はフォルダの行になる) */
   apply(fd: FileRec, c: ZipChildren, label = 'ZIP') {
     const zipName = fd.name;
     fd.type = 'folder';

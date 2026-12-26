@@ -1,4 +1,4 @@
-// 【追加 0.1168】ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File、https://github.com/ezpzfile/ezpzfile-cad) の src/cad/mesh/index.ts を写した。
+/*! 【追加 0.1168】ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File、https://github.com/ezpzfile/ezpzfile-cad) の src/cad/mesh/index.ts を写した。 */
 // Qolede で変えた所: 知らせ・誤りの文を日本語に、import の .ts を外した。コメントを日本語に (0.6171)。【変更 0.1168】の印の所 (OBJ の材質のファイル・glTF の別のファイル)。
 // メッシュの形式の入口: バイトで形式を見分けて、それぞれの読み取りへ回す。
 export { readGltf, sniffGltf } from './gltf';
@@ -18,7 +18,7 @@ import { MeshError, type MeshResult, type Progress } from './common';
 
 export type MeshFormat = 'gltf' | 'fbx' | '3ds' | 'stl' | 'obj' | 'ply';   // 【変更 0.6073】ply
 
-/** バイトから形式を見分ける (順番が大事: 先にバイナリの印を見て、ゆるい OBJ の見分けは最後) */
+/* バイトから形式を見分ける (順番が大事: 先にバイナリの印を見て、ゆるい OBJ の見分けは最後) */
 export function sniffMesh(bytes: Uint8Array): MeshFormat | null {
   if (sniffGltf(bytes)) return 'gltf';
   if (sniffFbx(bytes)) return 'fbx';
@@ -29,7 +29,7 @@ export function sniffMesh(bytes: Uint8Array): MeshFormat | null {
   return null;
 }
 
-/** 【変更 0.1168】extra: OBJ の材質のファイルの中身 (mtl)、glTF の別のファイルのデータ (externals) */
+/* 【変更 0.1168】extra: OBJ の材質のファイルの中身 (mtl)、glTF の別のファイルのデータ (externals) */
 // 【変更 0.8461】hint: 拡張子から決めた形式。中身で見分けられず hint が stl なら、バイナリの STL として読む (readStl が三角形の数と大きさの食い違いを
 //   知らせ、ある分だけ読む)。0.8451 までは、途中で切れたバイナリの STL (見出しの三角形の数がファイルの大きさと合わない) は「見分けられません」で、
 //   readStl の切れたものを読む道に届かなかった

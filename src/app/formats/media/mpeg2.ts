@@ -30,7 +30,7 @@ interface Mpeg2Mod {   // MPEG-2 の部品の口
   v_width(): number; v_height(): number; v_picture_width(): number; v_picture_height(): number;
   v_chroma_width(): number; v_chroma_height(): number; v_pixel_width(): number; v_pixel_height(): number;
   v_frame_period(): number; v_seq_flags(): number; v_matrix(): number; v_fields(): number; v_pic_flags(): number; v_plane(k: number): number;
-  /** 【追加 0.9965】1 コマを I420 にして out に並べる (rust/mpeg2/src/lib.rs) */
+  /* 【追加 0.9965】1 コマを I420 にして out に並べる (rust/mpeg2/src/lib.rs) */
   v_i420(y: number, cb: number, cr: number, stride: number, sh: number, cw: number, ch: number, codedH: number, w: number, h: number, interlaced: number, out: number, outLen: number): void;
   a_open(): number; a_close(): void; a_push(p: number, n: number): number; a_end(): void; a_decode(): number; a_samplerate(): number; a_samples(): number;
 }
@@ -43,9 +43,9 @@ function mpeg2Mod(): Promise<Mpeg2Mod> {   // MPEG-2 の部品 (初めてのと�
   return modPromise;
 }
 
-/** 生の映像 (.m2v。頭が系列の見出し 00 00 01 B3) か */
+/* 生の映像 (.m2v。頭が系列の見出し 00 00 01 B3) か */
 const isRawVideo = (h: Uint8Array) => h.length >= 4 && h[0] === 0 && h[1] === 0 && h[2] === 1 && h[3] === 0xB3;
-/**
+/*
  * ファイルの頭を読み、MPEG-2 の映像のプログラムストリーム (または生の映像) か。
  * 【変更 0.3931】映像が MPEG-1・MPEG-2 の MPEG-TS (HDV・テレビの録画の .m2ts・.mts など) と、頭が切れたプログラムストリーム
  * (頭の 256 KB の中に包みの見出しがあるもの) も。0.3921 までは mediabunny に任せて「映像はなし」・「入れ物は MP3」と出していた
@@ -59,7 +59,7 @@ export async function isMpeg2File(file: Blob): Promise<boolean> {
 
 const SEQ_FLAG_PROGRESSIVE = 4, PIC_FLAG_PROGRESSIVE = 16;
 const CLOCK_HZ = 27000000;   // MPEG-2 の系統の時計 (frame_period はこの数で数える)
-/** 1 コマの見せ方 (系列の見出しから) */
+/* 1 コマの見せ方 (系列の見出しから) */
 interface SeqInfo { w: number; h: number; stride: number; cw: number; ch: number; codedH: number; fps: number; period: number; parW: number; parH: number; progressive: boolean; matrix: number }
 
 const CHUNK = 1 << 20;
@@ -70,7 +70,7 @@ function serial<T>(f: () => Promise<T>): Promise<T> {   // f を前の作り直�
   queue = p.catch(e => ignored('前の作り直しの失敗は、次の順番に持ち越さない (失敗は呼んだ側が受ける)', e));
   return p;
 }
-/** MPEG-2 の .mpg・.vob・.m2v を MP4 に作り直す。progress は 0〜1。stale が true を返したら途中でやめる (AbortError) */
+/* MPEG-2 の .mpg・.vob・.m2v を MP4 に作り直す。progress は 0〜1。stale が true を返したら途中でやめる (AbortError) */
 export function transcodeMpeg2(file: Blob, opts: { progress?: (f: number) => void; stale?: () => boolean } = {}): Promise<RemuxResult> {
   if (file.size > TS_REMUX_BYTES) return Promise.reject(new FormatError('動画が大きすぎるため、再生できる形に直せません (' + Math.round(TS_REMUX_BYTES / 2 ** 30) + ' GB まで)。'));
   return serial(() => transcodeOne(file, opts));

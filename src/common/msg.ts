@@ -4,7 +4,7 @@ import { takeResult, withKernels } from './kernels';
 import { MSG_FILE_BYTES } from './limits';
 import { mbText } from './size-text';
 
-/** 組み直した .eml を返す。読めないときは、理由を書いた例外 */
+/* 組み直した .eml を返す。読めないときは、理由を書いた例外 */
 export function msgToEml(data: Uint8Array): Uint8Array {
   if (data.length > MSG_FILE_BYTES) throw new Error('ファイルが大きすぎます (' + mbText(MSG_FILE_BYTES) + ' まで)');
   return withKernels((k, put) => {

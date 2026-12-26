@@ -12,13 +12,13 @@ import { failText, goneErrorOf } from '../../../common/errors';   // 【追加 0
 import { codecHint } from './avi';   // 【追加 0.1121】
 import type { ScanFile } from '../../base/file-rec';
 
-/** 再生できたときの映像の大きさと長さ */
+/* 再生できたときの映像の大きさと長さ */
 export interface VideoInfo { width: number; height: number; duration: number; }
 
 const WAIT_MS = 20000;       // 主表示: この間に見出しを読めなくても、再生の操作は残す
 const THUMB_WAIT_MS = 8000;  // 縮小画像: 読めない動画で一覧を止めない
 
-/** 秒を 1:23・1:02:03 の形にする */
+/* 秒を 1:23・1:02:03 の形にする */
 export function formatDuration(sec: number) {
   if (!Number.isFinite(sec) || sec < 0) return '';
   const s = Math.round(sec), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = String(s % 60).padStart(2, '0');

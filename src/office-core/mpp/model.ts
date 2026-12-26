@@ -6,7 +6,7 @@
 // =================================================================================================
 import { MPP_TASKS } from '../../common/limits';
 
-/** 【追加 0.9825】.mpp から読んだ計画 (mppwriter の Project のうち、ここで使う値。形は同じ) */
+/* 【追加 0.9825】.mpp から読んだ計画 (mppwriter の Project のうち、ここで使う値。形は同じ) */
 export interface MppProject {
   title: string; start: Date;
   tasks: { uid: number; name: string; start: Date; finish: Date; durationDays: number; outlineLevel: number; parentUid: number; durationUnits: string; estimated: boolean; percentComplete: number; manual: boolean }[];
@@ -14,7 +14,7 @@ export interface MppProject {
   assignments: { taskUid: number; resourceUid: number; units: number }[];
   relations: { predUid: number; succUid: number; type: 'FF' | 'FS' | 'SF' | 'SS'; lagDays: number }[];
 }
-/** 作業の行の番号 (ID)・マイルストーン・サマリーの印 (【変更 0.9825】extras.ts から移した) */
+/* 作業の行の番号 (ID)・マイルストーン・サマリーの印 (【変更 0.9825】extras.ts から移した) */
 export interface TaskExtra { id: number; milestone: boolean; summary: boolean; }
 
 export interface PTask {   // 作業 1 つ
@@ -29,7 +29,7 @@ const UNIT_JA: Record<string, [number, string]> = {
   m: [1 / 480, '分'], h: [1 / 8, '時間'], d: [1, '日'], w: [5, '週'], mo: [20, 'か月'],
   em: [1 / 1440, '経過分'], eh: [1 / 24, '経過時間'], ed: [1, '経過日'], ew: [7, '経過週'], emo: [30, '経過月'],
 };
-/** 期間 (日数) を、入力の単位で「5 日」「2 週」の形に */
+/* 期間 (日数) を、入力の単位で「5 日」「2 週」の形に */
 export function durationText(days: number, unit: string | undefined, estimated: boolean) {
   const [k, name] = UNIT_JA[unit || 'd'] || UNIT_JA.d;
   const v = Math.round(days / k * 100) / 100;
@@ -38,7 +38,7 @@ export function durationText(days: number, unit: string | undefined, estimated: 
 // ずらしの日数を「+2日」のような字に (0 なら空)
 const lagText = (days: number) => (days ? (days > 0 ? '+' : '') + durationText(days, 'd', false).replace(' ', '') : '');
 
-/** 子の数でサマリーを決め、表の順 (ID の順) に並べる */
+/* 子の数でサマリーを決め、表の順 (ID の順) に並べる */
 function finish(tasks: PTask[], links: PLink[], notes: string[], title: string, pStart: Date | null, resources: PResource[]): PDoc {
   tasks.sort((a, b) => a.id - b.id || a.uid - b.uid);
   if (tasks.length > MPP_TASKS) { notes.push('作業が多いため、' + MPP_TASKS.toLocaleString('ja-JP') + ' 件までを表示しています。'); tasks.length = MPP_TASKS; }
@@ -64,7 +64,7 @@ function finish(tasks: PTask[], links: PLink[], notes: string[], title: string, 
   };
 }
 
-/** .mpp から読んだ計画から */
+/* .mpp から読んだ計画から */
 export function fromMpp(p: MppProject, extras: Map<number, TaskExtra>): PDoc {
   const notes: string[] = [];
   const parents = new Set(p.tasks.map(t => t.parentUid || 0));
@@ -94,7 +94,7 @@ const kid = (el: Element, name: string) => { for (const c of el.children) if (c.
 const kids = (el: Element | null, name: string) => (el ? [...el.children].filter(c => c.localName === name) : []);   // 直下の子のうち name のもの
 const txt = (el: Element, name: string) => kid(el, name)?.textContent?.trim() ?? '';   // 子 name の文字
 const int = (el: Element, name: string, d = 0) => { const v = parseInt(txt(el, name), 10); return Number.isFinite(v) ? v : d; };   // 子 name の整数 (読めなければ d)
-/** 2026-12-12T08:00:00 (時差なし) → UTC の Date に同じ時刻 */
+/* 2026-12-12T08:00:00 (時差なし) → UTC の Date に同じ時刻 */
 function xmlDate(s: string): Date | null {
   const m = /^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d):(\d\d)(?::(\d\d))?)?/.exec(s);
   if (!m) return null;
@@ -103,7 +103,7 @@ function xmlDate(s: string): Date | null {
   d.setUTCFullYear(+m[1], +m[2] - 1, +m[3]);
   return d;
 }
-/** PT8H0M0S → 時間 */
+/* PT8H0M0S → 時間 */
 function isoHours(s: string): number {
   const m = /^-?P(?:(\d+(?:\.\d+)?)Y)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)D)?(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?$/.exec(s);
   if (!m) return 0;
@@ -114,7 +114,7 @@ function isoHours(s: string): number {
 const DUR_FMT: Record<number, string> = { 3: 'm', 4: 'em', 5: 'h', 6: 'eh', 7: 'd', 8: 'ed', 9: 'w', 10: 'ew', 11: 'mo', 12: 'emo' };
 const LINK_T: Record<number, PLink['type']> = { 0: 'FF', 1: 'FS', 2: 'SF', 3: 'SS' };
 
-/** MSPDI の XML 文書から */
+/* MSPDI の XML 文書から */
 export function fromMspdi(doc: Document): PDoc {
   const root = doc.documentElement;
   const notes: string[] = [];

@@ -17,15 +17,15 @@ import type { OfficeUrls } from './prelude';
 // 【変更 0.442】DOC と RTF が分け合う型 (DocModel など) は word-model.ts へ、dibToBmp は dib.ts へ移した
 import type { DocChp, DocPap, DocSect, DocItem, DocPara, DocBrc, DocTapCell, DocTap, DocBlock, DocModel, DocImg } from './word-model';
 import { yieldToMain } from '../common/yield-main';   // 【追加 0.3756】K9
-/** ピース表の 1 つ (文字の位置 cs〜ce がファイルの fc にある。comp は 1 文字 1 バイト) */
+/* ピース表の 1 つ (文字の位置 cs〜ce がファイルの fc にある。comp は 1 文字 1 バイト) */
 interface DocPiece { cs: number; ce: number; fc: number; comp: boolean; }
-/** FKP の 1 区切り (ファイルの位置 f0〜f1 に、書式 s〜e が当たる。istd は段落のスタイル) */
+/* FKP の 1 区切り (ファイルの位置 f0〜f1 に、書式 s〜e が当たる。istd は段落のスタイル) */
 interface DocFkpRun { f0: number; f1: number; s: number; e: number; istd: number; }
-/** スタイル (pap・chp は表の流れの中の書式の位置 [始め, 終わり]) */
+/* スタイル (pap・chp は表の流れの中の書式の位置 [始め, 終わり]) */
 interface DocStyle { sti: number; stk: number; base: number; name: string; pap: number[] | null; chp: number[] | null; }
-/** 取り出した図 (url が無ければ表示できない形式) */
+/* 取り出した図 (url が無ければ表示できない形式) */
 type DocMedia = { url?: string | null; kind: string; meta?: DocMeta };
-/** 【追加 0.3528】OfficeArt の EMF・WMF (中身・幅と高さ 0.01 mm)。描く前に SVG にする。【変更 0.9834】中身は展開済み (rust/kernels/src/doc_art.rs) */
+/* 【追加 0.3528】OfficeArt の EMF・WMF (中身・幅と高さ 0.01 mm)。描く前に SVG にする。【変更 0.9834】中身は展開済み (rust/kernels/src/doc_art.rs) */
 type DocMeta = { data: Uint8Array; wHmm: number; hHmm: number };
 interface DocPage { el: HTMLElement; body: HTMLElement; fresh: boolean; si: number; first: boolean; }   // 【追加 0.3531】si・first: セクションとその先頭のページか
 type DocRenderPara = (para: DocPara, target: () => HTMLElement, allowPage: boolean) => boolean;   // 段落 1 つを描く関数
@@ -45,26 +45,26 @@ const DOC_ICO = [null, '#000000', '#0000FF', '#00FFFF', '#00FF00', '#FF00FF', '#
 
 // 【変更 0.9835】書式の指定 (sprm) を読み、段落・文字・セクションの書式に当てるのは rust/kernels/src/doc_fmt.rs (指定の読みは doc_sprm.rs)。
 // 0.9834 までの SOP・docSprmReader・applyChp・applyPap・rOfStyle・pOfStyle・chain は tests/unit/ref/doc-ts.ts に凍結 (0.9827 の形)。
-/** 【追加 0.9835】readDoc の間だけ使う部品 (WordDocument・表の流れを 1 度だけ置き、続けて何度も読む) */
+/* 【追加 0.9835】readDoc の間だけ使う部品 (WordDocument・表の流れを 1 度だけ置き、続けて何度も読む) */
 interface DocKernels { k: KernelsExports; wd: Placed; tbl: Placed; }
 function placeIn(k: KernelsExports, b: Uint8Array): Placed {   // バイト列を部品のメモリーに置く
   const ptr = k.alloc8(b.length) >>> 0;
   new Uint8Array(k.memory.buffer, ptr, b.length).set(b);
   return { ptr, len: b.length };
 }
-/** OUT_F64 を写して放す */
+/* OUT_F64 を写して放す */
 function f64Out(k: KernelsExports): Float64Array {
   const v = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
   k.f64_free();
   return v;
 }
-/** 【追加 0.1084】バイト列を、1 バイトを 1 文字 (0〜255) にした文字列にする (コードページで読む前の形) */
+/* 【追加 0.1084】バイト列を、1 バイトを 1 文字 (0〜255) にした文字列にする (コードページで読む前の形) */
 export function byteText(u8: Uint8Array): string {
   let s = '';
   for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, Array.from(u8.subarray(i, i + 0x8000)));
   return s;
 }
-/** 【追加 0.1084】1 バイトの文字 (0〜255 の文字コード) を並べた文字列を、コードページで読んだ文字列にする (256 以上の字はそのまま) */
+/* 【追加 0.1084】1 バイトの文字 (0〜255 の文字コード) を並べた文字列を、コードページで読んだ文字列にする (256 以上の字はそのまま) */
 export function decodeByteText(s: string, dec: TextDecoder): string {
   let out = '', buf: number[] = [];
   const flush = () => { if (buf.length) { out += dec.decode(new Uint8Array(buf)); buf = []; } };   // 溜めたバイトを文字にして足す
@@ -314,7 +314,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
   type ParaFmt = { P: DocPap; R0: DocChp; toks: Float64Array; rt: DocChp[] };
   const paraFmt = new Map<number, Map<number, ParaFmt>>();
   let lvlDone = false;
-  /** 段落 (始め, 終わり) の並びの書式をまとめて当てておく (doc_paras。初めの 1 回は箇条書きの段の字下げも) */
+  /* 段落 (始め, 終わり) の並びの書式をまとめて当てておく (doc_paras。初めの 1 回は箇条書きの段の字下げも) */
   const prepare = (ranges: number[]) => {
     const k = dk.k;
     const rp = placeIn(k, new Uint8Array(Float64Array.from(ranges).buffer));
@@ -677,14 +677,14 @@ export function docField(instr: string, R: DocChp, k?: KernelsExports): DocItem[
   }
   return withKernels((k, put) => body(k, put));
 }
-/** UTF-16 LE のバイト列を、そのままの単位の文字列に */
+/* UTF-16 LE のバイト列を、そのままの単位の文字列に */
 function u16Text(b: Uint8Array): string {
   const u = new Uint16Array(b.buffer, b.byteOffset, b.length >> 1);
   let s = '';
   for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192));
   return s;
 }
-/** EQ の欄の命令から出す文字 (EQ でなければ null) */
+/* EQ の欄の命令から出す文字 (EQ でなければ null) */
 export function eqItems(instr: string, R: DocChp): DocItem[] | null {
   const items = docField(instr, R);
   return items && items[0]?.pageNo ? null : items;
@@ -1280,7 +1280,7 @@ function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
   return table;
 }
 
-/** 【追加 0.8513】Word 6.0 / 95 のヘッダーの表 (印の立つ物語の始まりだけ) を、Word 97 の並び (区切り線 6 + セクションごとに 6、最後に 2 つ) に広げる。
+/* 【追加 0.8513】Word 6.0 / 95 のヘッダーの表 (印の立つ物語の始まりだけ) を、Word 97 の並び (区切り線 6 + セクションごとに 6、最後に 2 つ) に広げる。
  * 印の無い所は前の物語の終わり (長さ 0) にする */
 export function expandHdd6(cps: number[], total: number, sepFlags: number, sectFlags: number[]): number[] {
   return withKernels((k, put) => {   // 【変更 0.11973】rust/kernels の text_calc.rs の doc_hdd6

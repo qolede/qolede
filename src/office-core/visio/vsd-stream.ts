@@ -8,7 +8,7 @@ import { takeResult, withKernels } from '../../common/kernels';   // 【追加 0
 
 export interface VsdChunk { type: number; id: number; level: number; data: Uint8Array; trailer: number; list: number; }   // .vsd の記録 1 つ
 
-/**
+/*
  * 縮めたストリームをほどく (4096 バイトの輪の窓、1 バイトの印で 8 つの「そのまま / 写し」)。
  * 【変更 0.9823】rust/kernels の vsd_inflate (0.9822 までの TypeScript は tests/unit/ref/vsd-stream-ts.ts)。上限 (limit と 64 の大きい方) を超えたら RangeError
  */
@@ -20,7 +20,7 @@ export function vsdInflate(src: Uint8Array, limit: number): Uint8Array {
   });
 }
 
-/** チャンクの並びを分ける (版 6・11)。【変更 0.9823】頭を読んで添え物の長さを決めるのは rust/kernels の vsd_chunks */
+/* チャンクの並びを分ける (版 6・11)。【変更 0.9823】頭を読んで添え物の長さを決めるのは rust/kernels の vsd_chunks */
 export function vsdChunks(u8: Uint8Array, version: number, maxChunks: number): VsdChunk[] {
   return withKernels((k, put) => {
     const s = put(u8);
