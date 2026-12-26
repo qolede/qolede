@@ -5,7 +5,7 @@
 // 「注記一覧」)。ここは、青空文庫の書式かどうかの見分け・文字コード・見た目の CSS・同じフォルダーの挿絵の結び付けをする。
 // ふつうのテキストを本にしてしまわないように、書式の印がそろったものだけを本にする (「文字のまま」でいつでも元の字を見られる)。
 // =================================================================================================
-import { AOZORA_IMAGE_PARTS, AOZORA_TEXT_BYTES } from '../../../common/limits';
+import { AOZORA_HEAD_BYTES, AOZORA_IMAGE_PARTS, AOZORA_TEXT_BYTES } from '../../../common/limits';
 import { UserError } from '../../../common/errors';
 import { takeJson, takeResult, withKernels } from '../../../common/kernels';
 import { mbText } from '../../../common/size-text';
@@ -26,11 +26,11 @@ export function looksAozora(t: string): boolean {
 /* ファイルの頭 (と、奥付のある終わり) を見て決める */
 export async function isAozoraFile(file: Blob): Promise<boolean> {
   if (!file.size || file.size > AOZORA_TEXT_BYTES) return false;
-  const u8 = new Uint8Array(await file.slice(0, 65536).arrayBuffer());
+  const u8 = new Uint8Array(await file.slice(0, AOZORA_HEAD_BYTES).arrayBuffer());
   if (u8.includes(0)) return false;
   const enc = detectTextEncoding(u8).enc;
   if (!/^(shift_jis|utf-8|euc-jp)/i.test(enc)) return false;
-  const tail = file.size > 65536 ? new Uint8Array(await file.slice(Math.max(65536, file.size - 4096)).arrayBuffer()) : new Uint8Array(0);
+  const tail = file.size > AOZORA_HEAD_BYTES ? new Uint8Array(await file.slice(Math.max(AOZORA_HEAD_BYTES, file.size - 4096)).arrayBuffer()) : new Uint8Array(0);
   const dec = textDecoder(enc);
   return looksAozora((dec.decode(u8) + '\n' + dec.decode(tail)).replaceAll('\r\n', '\n'));
 }
