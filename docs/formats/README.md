@@ -24,6 +24,7 @@ Qolédé を作る中で分かったファイル形式の中身を、形式の�
 | [dgn.md](dgn.md) | MicroStation DGN V8 (.dgn) | 無し (V7 は公開の資料あり) |
 | [fbx.md](fbx.md) | FBX (.fbx) | 無し |
 | [3ds.md](3ds.md) | 3D Studio (.3ds) | 無し |
+| [mobi-azw3.md](mobi-azw3.md) | Mobipocket・Kindle の電子書籍 (.mobi・.prc・.azw・.azw3) | 無し (公開の解析資料) |
 | [tiff.md](tiff.md) | TIFF・GeoTIFF (.tif・.tiff) | 有り |
 | [shapefile-dbf.md](shapefile-dbf.md) | Shapefile と dBASE の表 (.shp・.shx・.dbf・.prj・.cpg・.dbt・.fpt) | 有り |
 | [legacy-office.md](legacy-office.md) | Word 6.0 / 95 の .doc、Excel 5.0 / 95 の .xls (BIFF5) | 一部のみ |

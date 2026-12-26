@@ -556,6 +556,11 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   // 【追加 0.9031】EPUB の XML の読み (epub.rs。目録・目次の要素の木と、本文で探す章の文字)
   epub_tree(data: number, len: number): number;
   epub_text(data: number, len: number): number;
+  // 【追加 0.17112】青空文庫 (aozora.rs)
+  aozora_book(data: number, len: number): void;
+  aozora_gaiji(data: number, len: number): void;
+  // 【追加 0.17113】Mobipocket・Kindle の本 (mobi.rs)。0 = できた、1 = 開けない (result に理由の語)
+  mobi_book(data: number, len: number): number;
   // 【追加 0.9371】一太郎 (jtd.rs。呼ぶ所は src/office-core/jtd-kernels.ts)。base64 (BMP の頭を付けられる)
   b64(data: number, len: number, bmp: number, head: number): number;
   // 【追加 0.9371】複合文書のセクタの鎖 (cfb.rs。呼ぶ所は src/office-core/cfb.ts)

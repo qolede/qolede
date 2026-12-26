@@ -19,7 +19,7 @@ import { MdRender } from '../formats/text/md-render';   // 【変更 0.443】0.4
 import { decodeTiffToBlobUrl } from '../formats/image/tiff-queue';
 import { Icons } from '../delivery/file-kinds';
 import { drawVideoThumbnail } from '../formats/media/video-view';   // 【追加 0.525】
-import { EpubBook } from '../formats/ebook/epub-read';   // 【追加 0.1141】
+import { openEbook } from '../formats/ebook/ebook-open';   // 【追加 0.1141】
 import { Svgz } from '../formats/image/svgz';
 import { Jpx } from '../formats/image/jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
 import { JxlJxr } from '../formats/image/jxl-jxr';   // 【追加 0.736】
@@ -1566,7 +1566,7 @@ async function renderEpubThumbnail(fileData: FileRec, canvas: ThumbCanvas, px: n
   if (file.size > EPUB_FILE_BYTES) { toIcon(); return; }
   let bmp: ImageBitmap | null = null;
   try {
-    const book = await EpubBook.open(file);
+    const book = await openEbook(file, fileData.name);
     if (stale()) return;
     const cover = await book.cover();
     if (stale()) return;

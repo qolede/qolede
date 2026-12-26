@@ -93,6 +93,9 @@ Qolédé での扱い: 本文を読む順 (spine) の章ごとに表示し、下
 | 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
 |---|---|---|---|---|
 | epub | EPUB | 電子書籍の形式。XHTML の本文・CSS・画像と、目録（OPF）・目次を ZIP にまとめたもの。文字の大きさに合わせて流し直すリフロー型と、ページの見た目を固定した固定レイアウト型がある。日本語の縦書き・ルビに対応する。 | EPUB 3.3（W3C 勧告 2023）、ISO/IEC 23736。旧版は IDPF の EPUB 2.0.1 | https://ja.wikipedia.org/wiki/EPUB https://www.w3.org/TR/epub-33/ |
+| cbz, cbr, cb7, cbt | 漫画の書庫（Comic Book Archive） | ページの画像を並べただけの書庫。CBZ は ZIP、CBR は RAR、CB7 は 7z、CBT は tar。画像を名前の順に 1 ページずつ出す。ComicInfo.xml があれば題名・著者・右開き・栞を読む。 | 決まった仕様書は無い（ComicInfo.xml は ComicRack の形） | https://en.wikipedia.org/wiki/Comic_book_archive |
+| mobi, prc | Mobipocket | Mobipocket Reader と初めの頃の Kindle の電子書籍。本文は古い書き方の HTML。後ろに KF8 を持つものは、そちらを出す。著作権保護（DRM）のかかったものは開けない。 | 非公開（公開の解析資料あり） | https://ja.wikipedia.org/wiki/Mobipocket https://wiki.mobileread.com/wiki/MOBI |
+| azw, azw3 | Kindle の電子書籍（KF8） | Amazon Kindle の電子書籍。AZW3（KF8）は HTML5・CSS で、縦書き・ルビ・固定レイアウトに対応する。購入した本は著作権保護（DRM）がかかっていて開けない。 | 非公開（公開の解析資料あり） | https://ja.wikipedia.org/wiki/Amazon_Kindle https://wiki.mobileread.com/wiki/KF8 |
 
 ## points（3D点群・3D形状）
 
