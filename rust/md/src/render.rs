@@ -22,6 +22,7 @@ pub fn options() -> Options<'static> {   // comrak の設定 (表・取り消し
     o.extension.footnotes = true;
     o.extension.inline_footnotes = true;
     o.extension.cjk_friendly_emphasis = true;
+    o.extension.alerts = true;   // 【追加 0.12331】引用の頭の [!NOTE]・[!TIP]・[!IMPORTANT]・[!WARNING]・[!CAUTION] を注意書きの枠にする
     o.extension.qd_text_html = true;
     o.extension.qd_link_ok = Some(link_ok);
     o.extension.qd_linkify = Some(linkify::inline_at);
@@ -154,6 +155,20 @@ impl<'s> R<'s> {
                 if self.depth < MAX_BLOCK && n.children().any(|c| !silent(c)) { self.out.push_str("<blockquote>\n"); } else { self.out.push_str("<blockquote>"); }
                 self.blocks(n, false);
                 self.open();   // 閉じの前の改行は書かない (閉じは改行を前に置かない)。隠れた段落の印だけ消す
+                self.out.push_str("</blockquote>\n");
+            }
+            NodeValue::Alert(a) => {   // 【追加 0.12331】注意書きの枠。見出しは種類の名前 (文書が見出しを書いていればその字)
+                use comrak::nodes::AlertType;
+                let (cls, name) = match a.alert_type {
+                    AlertType::Note => ("note", "補足"), AlertType::Tip => ("tip", "ヒント"), AlertType::Important => ("important", "重要"),
+                    AlertType::Warning => ("warning", "警告"), AlertType::Caution => ("caution", "注意"), _ => ("note", "補足"),
+                };
+                self.open();
+                self.out.push_str("<blockquote class=\"md-alert md-alert-"); self.out.push_str(cls); self.out.push_str("\">\n<p class=\"md-alert-title\">");
+                match a.title { Some(ref t) if !t.trim().is_empty() => esc(&mut self.out, t.trim()), _ => self.out.push_str(name) }
+                self.out.push_str("</p>\n");
+                self.blocks(n, false);
+                self.open();
                 self.out.push_str("</blockquote>\n");
             }
             NodeValue::List(l) => {
