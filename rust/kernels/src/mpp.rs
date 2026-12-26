@@ -1,16 +1,18 @@
-// 【追加 0.9825】MS Project の計画 (.mpp、Project 2010 以降の MPP14) の作業・リソース・割り当て・先行の関係を読む。
+// 【追加 0.9825】MS Project の計画 (.mpp) の作業・リソース・割り当て・先行の関係を読む。
 // 0.9824 までは mppwriter 0.4.3 (MIT、Kevin McAleer) の readProject と、足りない値を読む extras.ts (TypeScript) だった。
-// 読み方は mppwriter の reader.js・blocks.js と同じ (フィールドの位置はファイル自身の Props の表で引き、印は FixedMeta のビット)。
-// 画面に出さない値 (メモ・WBS・制約・優先度・ベースライン・メール) は読まない。
+// 【変更 0.12321】Project 2000〜2003 (MPP9)・2007 (MPP12) も読む。消した作業・割り当て・関係を除き、行の番号を振り直し、手動の作業の日時・
+// 期間、1 日や 1 か月の長さの設定、経過の期間、合言葉の印を見る。版ごとの違いは MPXJ (LGPL-2.1-or-later、Jon Iles) の MPP9Reader・MPP12Reader・
+// MPP14Reader・FieldMap などを参考にして書いた。MPXJ の試験データ 577 個で、読んだ値を MPXJ と突き合わせてある。形式の説明は docs/formats/ms-project.md。
+// 画面に出さない値 (メモ・WBS・優先度・ベースライン・メール) は読まない。
 //
-// 入力: JS が OLE の器から取り出した流れ (21 本、順は NAMES) を 1 つにつないだもの。頭に 21 × (位置 u32、長さ u32。無い流れは長さ 0xFFFFFFFF)。
+// 入力: JS が OLE の器から取り出した流れ (22 本、順は NAMES と根の Props) を 1 つにつないだもの。頭に 22 × (位置 u32、長さ u32。無い流れは長さ 0xFFFFFFFF)。
 // 出力 (OUT_F64): [表題の位置, 長さ, 始まり (ミリ秒。無ければ NaN), 作業の数, リソースの数, 割り当ての数, 関係の数]、続けて
-//   作業 15 個ずつ (UID, 名前の位置, 長さ, 開始, 終了, 期間 (日), アウトラインの深さ, 親の UID, 単位 (0 分・1 時間・2 日・3 週・4 か月),
+//   作業 15 個ずつ (UID, 名前の位置, 長さ, 開始 (無ければ NaN), 終了, 期間 (日), アウトラインの深さ, 親の UID, 単位 (0 分・1 時間・2 日・3 週・4 か月、5〜9 は同じ順の経過の時間),
 //   推定, 達成率, 手動, ID, マイルストーン, サマリー)、リソース 6 個ずつ (UID, 名前の位置, 長さ, 頭文字の位置, 長さ, 最大の単位)、
 //   割り当て 3 個ずつ (作業の UID, リソースの UID, 単位)、関係 4 個ずつ (先行の UID, 後続の UID, 種類 (0 FF・1 FS・2 SF・3 SS), 間隔 (日))。
 // 文字は RESULT に UTF-16 (リトルエンディアン) で並べ、位置・長さは 16 ビットの数で数える。
-// 読めないとき (mppwriter が例外を投げる所) は知らせを RESULT に UTF-8 で置き、-1 を返す。
-use std::collections::HashMap;
+// 読めないときは知らせを RESULT に UTF-8 で置き、-1 を返す。
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use crate::{bytes, set_result};
 use crate::tiff::js_round;
 
@@ -25,6 +27,45 @@ const PROPS_RELATION_FIELD_MAP: u32 = 131094;
 const PROPS_ASSIGNMENT_FIELD_MAP: u32 = 131095;
 const PROPS_PROJECT_START_DATE: u32 = 37748738;
 const PROPS_TITLE: u32 = 37748744;
+const PROPS_MINUTES_PER_DAY: u32 = 37748765;
+const PROPS_MINUTES_PER_WEEK: u32 = 37748766;
+const PROPS_DAYS_PER_MONTH: u32 = 37753743;
+// 根の Props14・Props12・Props9 の合言葉の項目
+const PROPS_PASSWORD_FLAG: u32 = 893386752;
+const PROPS_PASSWORD_HASH: u32 = 893386756;
+const PROPS_ENCRYPTION_CODE: u32 = 893386759;
+const PASSWORD: &str = "password";   // 読むのに合言葉が要る印 (-2 を返す)
+
+// 作業の項目の番号
+const F_UID: u16 = 86;
+const F_ID: u16 = 23;
+const F_NAME: u16 = 14;
+const F_DURATION: u16 = 29;
+const F_UNITS: u16 = 181;
+const F_LEVEL: u16 = 249;
+const F_PARENT: u16 = 160;
+const F_PCT: u16 = 32;
+const F_START: u16 = 35;
+const F_FINISH: u16 = 36;
+const F_LATE_START: u16 = 39;
+const F_LATE_FINISH: u16 = 40;
+const F_CONSTRAINT: u16 = 17;
+const F_CREATED: u16 = 93;
+const F_MILESTONE: u16 = 24;
+const F_SUMMARY: u16 = 92;
+const F_TASK_START: u16 = 1283;
+const F_TASK_FINISH: u16 = 1284;
+const F_OWN_DURATION: u16 = 1288;
+const F_OWN_UNITS: u16 = 1289;
+// リソースと割り当ての項目の番号
+const R_UID: u16 = 27;
+const R_NAME: u16 = 1;
+const R_INITIALS: u16 = 2;
+const R_MAX: u16 = 4;
+const A_UID: u16 = 0;
+const A_TASK: u16 = 1;
+const A_RSC: u16 = 2;
+const A_UNITS: u16 = 7;
 
 // 流れの番号 (JS の NAMES と同じ順)
 const S_PROPS: usize = 0;
@@ -32,7 +73,8 @@ const S_TASK: usize = 1;   // FixedMeta・FixedData・Fixed2Meta・Fixed2Data・
 const S_RSC: usize = 7;
 const S_ASSN: usize = 13;
 const S_CONS: usize = 19;   // FixedMeta・FixedData
-const N_STREAMS: usize = 21;
+const S_ROOT: usize = 21;   // 根の Props14・Props12・Props9
+const N_STREAMS: usize = 22;
 
 type R<T> = Result<T, String>;   // 読みの結果 (だめなら誤り String)
 
@@ -68,11 +110,23 @@ fn parse_props(d: &[u8]) -> R<HashMap<u32, &[u8]>> {
     Ok(out)
 }
 
-/// フィールドの表: 固定の記録の中の位置 (最初のもの) と、印のビットの番号 (最初のもの)
-struct FieldMap { fixed: HashMap<u16, (usize, u32)>, bit: HashMap<u16, usize> }
-fn parse_field_map(d: Option<&&[u8]>) -> FieldMap {   // 項目の表 (固定の位置と旗の位置) を読む
-    let mut fm = FieldMap { fixed: HashMap::new(), bit: HashMap::new() };
-    let Some(d) = d else { return fm };
+/// フィールドの表: 固定の記録の中の位置 (最初のもの)、可変の値の鍵、印のビットの番号 (最初のもの)、固定の記録の大きさ (塊 0)
+struct FieldMap { fixed: HashMap<u16, (usize, u32)>, var: HashMap<u16, u16>, bit: HashMap<u16, usize>, size: usize }
+/// 表が無い古いファイル (2000〜2007) の決まった位置。(項目, 塊 0 の位置) と (項目, 可変の値の鍵)
+type Defaults = (&'static [(u16, usize)], &'static [(u16, u16)]);
+const TASK_DEF: &[(u16, usize)] = &[(F_UID, 0), (F_ID, 4), (F_LATE_START, 12), (F_PARENT, 36), (F_LEVEL, 40), (F_DURATION, 60), (F_UNITS, 64),
+    (F_CONSTRAINT, 80), (F_START, 88), (F_FINISH, 92), (F_PCT, 122), (F_CREATED, 130), (F_LATE_FINISH, 152)];
+const RSC_DEF: &[(u16, usize)] = &[(R_UID, 0), (R_MAX, 44)];
+const ASN_DEF: &[(u16, usize)] = &[(A_UID, 0), (A_TASK, 4), (A_RSC, 8), (A_UNITS, 54)];
+fn parse_field_map(d: Option<&&[u8]>, ver: u32, def: Defaults) -> FieldMap {   // 項目の表 (固定の位置と旗の位置) を読む
+    let mut fm = FieldMap { fixed: HashMap::new(), var: HashMap::new(), bit: HashMap::new(), size: 0 };
+    let Some(d) = d else {
+        if ver < 14 {
+            fm.fixed.extend(def.0.iter().map(|&(f, o)| (f, (o, 0))));
+            if ver == 9 { fm.var.extend(def.1.iter().copied()); }
+        }
+        return fm;
+    };
     let (mut last, mut block) = (0u16, 0u32);
     let mut i = 0usize;
     let mut idx = 0usize;
@@ -86,6 +140,9 @@ fn parse_field_map(d: Option<&&[u8]>) -> FieldMap {   // 項目の表 (固定の
             if offset < last { block += 1; }
             last = offset;
             fm.fixed.entry(field).or_insert((offset as usize, block));
+            if block == 0 { fm.size = fm.size.max(offset as usize + u16_at(d, i + 22) as usize); }
+        } else if !meta && ver == 9 && d[i + 6] != 0 {   // 2000〜2003 は、可変の値の鍵が項目の番号と別にある
+            fm.var.entry(field).or_insert(d[i + 6] as u16);
         }
         fm.bit.entry(field).or_insert(idx);
         i += 28;
@@ -94,73 +151,69 @@ fn parse_field_map(d: Option<&&[u8]>) -> FieldMap {   // 項目の表 (固定の
     fm
 }
 
-/// FixedMeta の項目 (位置と長さ)。項目の大きさは頭の数から (割り切れなければ既定)
-fn parse_fixed_meta(d: &[u8], default_size: i64) -> R<Vec<(usize, usize)>> {
-    need(d, 8, 4)?;
-    let count = u32_at(d, 8) as i64;
-    let rest = d.len() as i64 - 16;
-    let mut size = default_size;
-    if count != 0 && rest % count == 0 { size = rest / count; }
+/// FixedMeta の項目 (size バイトずつ)
+fn parse_fixed_meta(d: &[u8], size: usize) -> R<Vec<&[u8]>> {
+    need(d, 0, 16)?;
     if u32_at(d, 0) != MAGIC { return Err(format!("bad FixedMeta magic 0x{:x}", u32_at(d, 0))); }
-    let n: i64 = if size == 0 { 0 } else { (rest as f64 / size as f64).floor() as i64 };
-    let mut items = Vec::new();
-    for i in 0..n.max(0) {
-        if size > 0 { items.push(((16 + i * size) as usize, size as usize)); } else { items.push((d.len(), 0)); }
-    }
-    Ok(items)
+    Ok(d[16..].chunks_exact(size).collect())
 }
-/// FixedData を項目の位置 (各項目の 4 バイト目) で区切る
-fn split_fixed(meta: &[u8], items: &[(usize, usize)], data: &[u8]) -> R<Vec<(usize, usize)>> {
-    let off = |it: &(usize, usize)| -> R<u64> { if it.1 < 8 { Err("Offset is outside the bounds of the DataView".into()) } else { Ok(u32_at(meta, it.0 + 4) as u64) } };
-    let mut out = Vec::with_capacity(items.len());
-    for i in 0..items.len() {
-        let a = off(&items[i])?;
-        let b = if i + 1 < items.len() { off(&items[i + 1])? } else { data.len() as u64 };
-        let s = sub(data, a, b);
-        let start = s.as_ptr() as usize - data.as_ptr() as usize;
-        out.push((start, s.len()));
+/// 項目の大きさが版で違う FixedMeta。もう 1 つの組の項目の数に合う大きさ、無ければ頭の数にいちばん近い大きさ
+fn meta_size(d: &[u8], other: usize, sizes: &[usize]) -> R<usize> {
+    need(d, 0, 16)?;
+    let (count, rest) = (u32_at(d, 8) as i64, d.len() - 16);
+    let (mut best, mut dist) = (sizes[0], i64::MIN);
+    for &s in sizes {
+        if !rest.is_multiple_of(s) { continue; }
+        if rest / s == other { return Ok(s); }
+        let t = count * s as i64 - rest as i64;
+        if t <= 0 && t > dist { best = s; dist = t; }
     }
-    Ok(out)
+    Ok(best)
 }
+/// FixedData の記録 1 つ (中身と FixedData の中の位置)。中身が無い記録は空
+#[derive(Clone, Copy, Default)]
+struct Rec<'a> { d: &'a [u8], off: usize }
+/// FixedData を項目の位置 (各項目の 4 バイト目) で区切る。max は 1 つの大きさの上限 (0 なら無し)、min は大きさ 0 のときの大きさ
+fn split_fixed<'a>(metas: &[&[u8]], data: &'a [u8], max: usize, min: usize) -> Vec<Rec<'a>> {
+    let off = |m: &[u8]| u32_at(m, 4) as i32 as i64;
+    let len = data.len() as i64;
+    metas.iter().enumerate().map(|(i, m)| {
+        let a = off(m);
+        if a < 0 || a > len { return Rec::default(); }
+        let mut n = metas.get(i + 1).map_or(len, |x| off(x)) - a;
+        if n == 0 { n = min as i64; }
+        if n < 0 || n > len - a { n = len - a; }
+        if max != 0 { n = n.min(max as i64); }
+        if n == 0 { return Rec::default(); }
+        Rec { d: &data[a as usize..(a + n) as usize], off: a as usize }
+    }).collect()
+}
+/// FixedData を決まった大きさで区切る
+fn split_blocks(data: &[u8], size: usize) -> Vec<Rec<'_>> { data.chunks_exact(size).enumerate().map(|(i, d)| Rec { d, off: i * size }).collect() }
 
 struct Klass<'a> {   // 仕事・資源などの記録の組 1 つ (欄の置き場の表と、固定長・可変長の中身)
     fm: FieldMap,
-    meta: &'a [u8], metas: Vec<(usize, usize)>, data: &'a [u8], recs: Vec<(usize, usize)>,
-    meta2: &'a [u8], metas2: Vec<(usize, usize)>, data2: &'a [u8], recs2: Vec<(usize, usize)>,
-    table: HashMap<(u32, u16), u32>, vdata: &'a [u8],
+    metas: Vec<&'a [u8]>, recs: Vec<Rec<'a>>,
+    metas2: Vec<&'a [u8]>, recs2: Vec<Rec<'a>>,
+    table: HashMap<(u32, u16), u32>, uids: BTreeSet<u32>, vdata: &'a [u8],
 }
 impl<'a> Klass<'a> {
-    fn new(st: &[Option<&'a [u8]>], base: usize, props: &HashMap<u32, &[u8]>, key: u32, meta_size: i64, meta2_size: i64) -> R<Klass<'a>> {   // クラスの定義を読んで項目の表と記録を用意する
-        let mut k = Klass { fm: parse_field_map(props.get(&key)), meta: &[], metas: vec![], data: &[], recs: vec![], meta2: &[], metas2: vec![], data2: &[], recs2: vec![], table: HashMap::new(), vdata: &[] };
-        let (Some(meta), Some(data)) = (st[base], st[base + 1]) else { return Ok(k) };
-        k.metas = parse_fixed_meta(meta, meta_size)?;
-        k.recs = split_fixed(meta, &k.metas, data)?;
-        k.meta = meta; k.data = data;
-        if let (Some(m2), Some(d2)) = (st[base + 2], st[base + 3]) {
-            k.metas2 = parse_fixed_meta(m2, meta2_size)?;
-            k.recs2 = split_fixed(m2, &k.metas2, d2)?;
-            k.meta2 = m2; k.data2 = d2;
+    fn new(fm: FieldMap, vm: Option<&'a [u8]>, vd: Option<&'a [u8]>, ver: u32) -> R<Klass<'a>> {   // 可変の値の目次を読む (固定の記録は呼ぶ側が入れる)
+        let mut k = Klass { fm, metas: vec![], recs: vec![], metas2: vec![], recs2: vec![], table: HashMap::new(), uids: BTreeSet::new(), vdata: &[] };
+        let (Some(vm), Some(vd)) = (vm, vd) else { return Ok(k) };
+        need(vm, 8, 4)?;
+        let step = if ver == 9 { 8 } else { 12 };
+        for e in vm.get(24..).unwrap_or(&[]).chunks_exact(step).take(u32_at(vm, 8) as usize) {
+            let (uid, key, off) = if ver == 9 { (u32_at(e, 0) & 0xFF_FFFF, e[3] as u16, u32_at(e, 4)) } else { (u32_at(e, 0), u16_at(e, 8), u32_at(e, 4)) };
+            k.table.insert((uid, key), off);
+            k.uids.insert(uid);
         }
-        if let (Some(vm), Some(vd)) = (st[base + 4], st[base + 5]) {
-            need(vm, 8, 4)?;
-            let count = u32_at(vm, 8) as usize;
-            let mut pos = 24usize;
-            for _ in 0..count {
-                if vm.len() < pos + 12 { break; }
-                k.table.insert((u32_at(vm, pos), u16_at(vm, pos + 8)), u32_at(vm, pos + 4));
-                pos += 12;
-            }
-            k.vdata = vd;
-        }
+        k.vdata = vd;
         Ok(k)
-    }
-    fn rec(&self, i: usize) -> &[u8] { let (s, l) = self.recs[i]; &self.data[s..s + l] }   // i 番目の記録のバイト列
-    fn src(&self, i: usize, block: u32) -> &[u8] {   // 記録 i の元のバイト列 (block 0 か 1 か)
-        if block == 0 { self.recs.get(i).map_or(&[], |&(s, l)| &self.data[s..s + l]) } else { self.recs2.get(i).map_or(&[], |&(s, l)| &self.data2[s..s + l]) }
     }
     fn at(&self, i: usize, field: u16, size: usize) -> Option<(&[u8], usize)> {   // 記録 i の項目 field の位置 (範囲に収まらなければ None)
         let &(off, block) = self.fm.fixed.get(&field)?;
-        let s = self.src(i, block);
+        let s = (if block == 0 { &self.recs } else { &self.recs2 }).get(i)?.d;
         if off + size > s.len() { None } else { Some((s, off)) }
     }
     fn u32(&self, i: usize, f: u16) -> Option<u32> { self.at(i, f, 4).map(|(s, o)| u32_at(s, o)) }   // 項目 f の 32 ビット整数
@@ -169,20 +222,15 @@ impl<'a> Klass<'a> {
     fn f64(&self, i: usize, f: u16) -> Option<f64> { self.at(i, f, 8).map(|(s, o)| f64::from_le_bytes(s[o..o + 8].try_into().unwrap())) }   // 項目 f の 64 ビット浮動小数
     fn timestamp(&self, i: usize, f: u16) -> Option<f64> { self.at(i, f, 4).and_then(|(s, o)| timestamp(s, o)) }   // 項目 f の日時
     fn flag(&self, i: usize, f: u16) -> bool {   // 項目 f の旗が立っているか
-        let Some(&idx) = self.fm.bit.get(&f) else { return false };
-        if i >= self.metas.len() { return false; }
-        let (ms, ml) = self.metas[i];
-        let meta = &self.meta[ms..ms + ml];
-        let meta2: &[u8] = self.metas2.get(i).map_or(&[], |&(s, l)| &self.meta2[s..s + l]);
-        let nbits0 = (ml as i64 - 8) * 8;
-        let first = (idx as i64) < nbits0;
-        let (buf, j) = if first { (meta, idx as i64) } else { (meta2, idx as i64 - nbits0) };
-        let byte = 8 + (j / 8) as usize;
-        byte < buf.len() && (buf[byte] >> (j % 8)) & 1 == 1
+        let (Some(&idx), Some(&m1)) = (self.fm.bit.get(&f), self.metas.get(i)) else { return false };
+        let bits = (m1.len() - 8) * 8;
+        let (buf, j) = if idx < bits { (m1, idx) } else { (*self.metas2.get(i).unwrap_or(&&[][..]), idx - bits) };
+        buf.get(8 + j / 8).is_some_and(|b| (b >> (j % 8)) & 1 == 1)
     }
-    /// 可変の値 (無ければ None。位置が外なら mppwriter と同じく読めない)
+    /// 可変の値 (無ければ None。位置が外なら読めない)
     fn var(&self, uid: u32, f: u16) -> R<Option<&[u8]>> {
-        let Some(&off) = self.table.get(&(uid, f)) else { return Ok(None) };
+        let key = *self.fm.var.get(&f).unwrap_or(&f);
+        let Some(&off) = self.table.get(&(uid, key)) else { return Ok(None) };
         let off = off as usize;
         need(self.vdata, off, 4)?;
         let size = u32_at(self.vdata, off) as u64;
@@ -212,96 +260,259 @@ fn unicode(b: &[u8]) -> Vec<u16> {
     out
 }
 
-fn read(input: &[u8], out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()> {   // 入力の各ストリームを読んで out と strs に出す
+/// 合言葉の印と、合言葉つきで保存したファイルの流れを戻す XOR の値。読むのに合言葉が要れば Err(PASSWORD)
+fn mask_of(root: Option<&[u8]>, ver: u32) -> R<u8> {
+    let Some(root) = root else { return Ok(0) };
+    let p = parse_props(root)?;
+    let byte = |k: u32| p.get(&k).and_then(|v| v.first()).copied().unwrap_or(0);
+    let flag = byte(PROPS_PASSWORD_FLAG);
+    if flag == 0 { return Ok(0); }
+    let code = byte(PROPS_ENCRYPTION_CODE);
+    let mask = if code == 0 { 0 } else { 0xFF - code };
+    let hash = p.get(&PROPS_PASSWORD_HASH);
+    let locked = flag & 1 != 0 && match ver {
+        // 2000〜2003 は合言葉がファイルの中にあり、空なら Project も尋ねずに開く。2010 以降は印だけで中身が無いことがある
+        9 => hash.is_some_and(|h| h.len() >= 64 && h[60] != mask),
+        12 => true,
+        _ => hash.is_some(),
+    };
+    if locked { Err(PASSWORD.into()) } else { Ok(mask) }
+}
+
+/// 作業の記録を選ぶ (UID → 記録の番号)。消した作業・途中で切れた記録を除き、同じ UID は後ろの記録を優先する (MPXJ の createTaskMap と同じ)
+fn task_map(tk: &Klass, ver: u32, null_size: usize) -> BTreeMap<u32, Option<usize>> {
+    let mut map: BTreeMap<u32, Option<usize>> = BTreeMap::new();
+    for i in (3..tk.recs.len()).rev() {   // 先頭の 3 つは作業ではない
+        let d = tk.recs[i].d;
+        if d.len() < 4 || (ver != 9 && tk.recs2.get(i).is_none_or(|r| r.d.is_empty())) { continue; }
+        let flags = u32_at(tk.metas[i], 0);
+        if flags & 2 != 0 {   // 消した作業 (UID は 16 ビットだけ残る)
+            let e = map.entry(u16_at(d, 0) as u32).or_insert(None);
+            if ver < 14 { *e = None; }
+        } else if d.len() == null_size {
+            map.entry(u32_at(d, 0)).or_insert(Some(i));
+        } else if tk.fm.size == 0 || d.len() * 100 / tk.fm.size > 75 {
+            let Some(uid) = tk.u32(i, F_UID) else { continue };
+            if !map.contains_key(&uid) || (tk.uids.contains(&uid) && flags & 4 == 0) { map.insert(uid, Some(i)); }
+        }
+    }
+    map
+}
+
+struct Task { uid: u32, id: i64, rec: usize, name: Option<Vec<u16>>, start: Option<f64>, finish: Option<f64>, manual: bool }
+
+/// 行の番号 (ID) を振り直す。ファイルの ID は消した作業の分が抜けていることがあり、Project は空の行も数えて続き番号で出す (MPXJ の postProcessTasks と同じ)
+fn renumber(tasks: &mut [Task], nulls: &BTreeMap<i64, u32>) {
+    let first = !tasks.iter().any(|t| t.uid == 0) as i64;
+    let inc = ((nulls.len() as i64 / 1000) + 1) * 2000;
+    let order: BTreeMap<i64, u32> = tasks.iter().map(|t| (t.id, t.uid)).collect();
+    let mut rows: BTreeMap<i64, u32> = order.values().enumerate().map(|(i, &u)| ((i as i64 + first) * inc, u)).collect();
+    let mut used: HashMap<i64, i64> = HashMap::new();
+    for (n, (&id, &uid)) in nulls.iter().enumerate() {
+        let base = (id - n as i64) * inc;
+        let mut at = base;
+        let mut off = used.get(&base).map_or(0, |o| o + 1);
+        while rows.contains_key(&at) {
+            off += 1;
+            if off >= inc { return; }   // 並べられないときはファイルの ID のまま
+            at = base - (inc - off);
+        }
+        used.insert(base, off);
+        rows.insert(at, uid);
+    }
+    let ids: HashMap<u32, i64> = rows.values().enumerate().map(|(i, &u)| (u, i as i64 + first)).collect();
+    for t in tasks { if let Some(&id) = ids.get(&t.uid) { t.id = id; } }
+}
+
+/// 期間 (1/10 分) を、JS の durationText が単位で割って戻せる日数にする。1 日・1 週・1 か月の長さはファイルの設定による。返り: (日数, 単位の番号)
+struct Cal { day: f64, week: f64, month: f64 }
+fn duration(tenths: f64, units: u16, c: &Cal) -> (f64, f64) {
+    let per = |t: f64, k: f64| if t == 0.0 { 0.0 } else { tenths / t * k };
+    match units & 0x1F {
+        3 => (tenths / 4800.0, 0.0),
+        5 => (tenths / 4800.0, 1.0),
+        9 => (per(c.week, 5.0), 3.0),
+        11 => (per(c.month, 20.0), 4.0),
+        4 => (tenths / 14400.0, 5.0),
+        6 => (tenths / 14400.0, 6.0),
+        8 => (tenths / 14400.0, 7.0),
+        10 => (tenths / 14400.0, 8.0),
+        12 => (tenths / 14400.0, 9.0),
+        _ => (per(c.day, 1.0), 2.0),
+    }
+}
+
+fn read(input: &[u8], ver: u32, out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()> {   // 入力の各ストリームを読んで out と strs に出す
     need(input, 0, N_STREAMS * 8)?;
-    let mut st: Vec<Option<&[u8]>> = Vec::with_capacity(N_STREAMS);
+    let mut raw: Vec<Option<&[u8]>> = Vec::with_capacity(N_STREAMS);
     for i in 0..N_STREAMS {
         let (o, l) = (u32_at(input, i * 8) as usize, u32_at(input, i * 8 + 4));
-        if l == 0xFFFF_FFFF { st.push(None); continue; }
+        if l == 0xFFFF_FFFF { raw.push(None); continue; }
         need(input, o, l as usize)?;
-        st.push(Some(&input[o..o + l as usize]));
+        raw.push(Some(&input[o..o + l as usize]));
     }
-    let Some(props) = st[S_PROPS] else { return Err("no    114/Props stream — not an MPP14 project file".into()) };
+    // 合言葉つきで保存したファイル (書き込みの合言葉だけなら見られる) は、一部の流れが 1 つの値との XOR になっている
+    let mask = mask_of(raw[S_ROOT], ver)?;
+    let coded = |i: usize| matches!(i, S_PROPS | 8 | 10 | 14 | 16 | 20) || (i == S_TASK + 1 && ver == 9);
+    let plain: Vec<Option<Vec<u8>>> = raw.iter().enumerate().map(|(i, s)| s.filter(|_| mask != 0 && coded(i)).map(|s| s.iter().map(|b| b ^ mask).collect())).collect();
+    let st: Vec<Option<&[u8]>> = raw.iter().zip(&plain).map(|(r, p)| p.as_deref().or(*r)).collect();
+
+    let Some(props) = st[S_PROPS] else { return Err("no Props stream".into()) };
     let props = parse_props(props)?;
-    let tk = Klass::new(&st, S_TASK, &props, PROPS_TASK_FIELD_MAP, 47, 92)?;
-    let rk = Klass::new(&st, S_RSC, &props, PROPS_RESOURCE_FIELD_MAP, 37, 53)?;
-    let ak = Klass::new(&st, S_ASSN, &props, PROPS_ASSIGNMENT_FIELD_MAP, 34, 53)?;
+    let map = |key: u32, old: u32, def: Defaults| parse_field_map(props.get(&key).or_else(|| props.get(&old).filter(|_| ver < 14)), ver, def);
+    let int = |key: u32| props.get(&key).filter(|v| v.len() >= 2).map_or(0, |v| if v.len() >= 4 { u32_at(v, 0) } else { u16_at(v, 0) as u32 }) as f64;
+
+    let mut tk = Klass::new(map(PROPS_TASK_FIELD_MAP, 50331668, (TASK_DEF, &[(F_NAME, 11)])), st[S_TASK + 4], st[S_TASK + 5], ver)?;
+    if let (Some(m), Some(d)) = (st[S_TASK], st[S_TASK + 1]) {
+        let size = tk.fm.size;
+        tk.metas = parse_fixed_meta(m, 47)?;
+        tk.recs = if ver == 14 { split_fixed(&tk.metas, d, size, 0) } else { split_fixed(&tk.metas, d, 768, size) };
+        if let (Some(m), Some(d), true) = (st[S_TASK + 2], st[S_TASK + 3], ver != 9) {
+            tk.metas2 = parse_fixed_meta(m, if ver == 12 { 86 } else { meta_size(m, tk.recs.len(), &[92, 93, 94, 95, 96])? })?;
+            tk.recs2 = split_fixed(&tk.metas2, d, 0, 0);
+        }
+    }
+    let mut rk = Klass::new(map(PROPS_RESOURCE_FIELD_MAP, 50331669, (RSC_DEF, &[(R_NAME, 1), (R_INITIALS, 3)])), st[S_RSC + 4], st[S_RSC + 5], ver)?;
+    if let (Some(m), Some(d)) = (st[S_RSC], st[S_RSC + 1]) {
+        rk.metas = parse_fixed_meta(m, 37)?;
+        rk.recs = split_fixed(&rk.metas, d, 0, 0);
+        if let (Some(m), Some(d), true) = (st[S_RSC + 2], st[S_RSC + 3], ver != 9) {
+            rk.metas2 = parse_fixed_meta(m, if ver == 12 { 49 } else { meta_size(m, rk.recs.len(), &[50, 51])? })?;
+            rk.recs2 = split_fixed(&rk.metas2, d, 0, 0);
+        }
+    }
+    let mut ak = Klass::new(map(PROPS_ASSIGNMENT_FIELD_MAP, 50331671, (ASN_DEF, &[])), st[S_ASSN + 4], st[S_ASSN + 5], ver)?;
+    if let (Some(m), Some(d)) = (st[S_ASSN], st[S_ASSN + 1]) {
+        ak.metas = parse_fixed_meta(m, 34)?;
+        ak.recs = match ver {
+            14 => split_blocks(d, 110),
+            9 if d.len() / 142 == ak.metas.len() => split_blocks(d, 142),
+            _ => split_fixed(&ak.metas, d, 0, 0),
+        };
+        ak.recs2 = st[S_ASSN + 3].filter(|_| ver != 9).map_or_default(|d| split_blocks(d, 48));
+    }
     let mut put = |s: &[u16], out: &mut Vec<f64>| { out.push(strs.len() as f64); out.push(s.len() as f64); strs.extend_from_slice(s); };
 
-    // 作業。ID・マイルストーン・サマリーは同じ UID の最後の記録のもの (0.9824 までの extras.ts の Map と同じ)
-    let mut extras: HashMap<u32, (f64, bool, bool)> = HashMap::new();
-    for i in 0..tk.recs.len() {
-        if tk.rec(i).len() <= 100 { continue; }
-        let Some(uid) = tk.u32(i, 86).filter(|&u| u != 0) else { continue };
-        extras.insert(uid, (tk.u32(i, 23).unwrap_or(0) as f64, tk.flag(i, 24), tk.flag(i, 92)));
+    let rfm = parse_field_map(props.get(&PROPS_RELATION_FIELD_MAP), ver, (&[], &[]));
+    let old = ver < 14 || rfm.fixed.get(&9).is_some_and(|f| f.0 == 0);   // 2010 までの形式 (2013 以降と少し違う)
+
+    // 作業
+    let null_size = if ver == 9 { 8 } else { 16 };   // 空の行の記録の大きさ
+    let mut tasks: Vec<Task> = Vec::new();
+    let mut nulls: BTreeMap<i64, u32> = BTreeMap::new();   // 空の行 (ID → UID)
+    let mut by_id: HashMap<i64, usize> = HashMap::new();
+    for (uid, rec) in task_map(&tk, ver, null_size) {
+        let Some(i) = rec else { continue };
+        let d = tk.recs[i].d;
+        if d.len() == null_size {
+            nulls.entry(if ver == 9 { u16_at(d, 4) as i64 } else { u32_at(d, 4) as i32 as i64 }).or_insert(uid);
+            continue;
+        }
+        if ver < 14 && uid != 0 && (d.len() < tk.fm.size || (ver == 9 && !tk.uids.contains(&uid))) { continue; }
+        let id = tk.i32(i, F_ID).unwrap_or(0) as i64;
+        if let Some(&old) = by_id.get(&id) {   // 同じ ID が 2 つなら、可変の値があるほうが本物
+            if !tk.uids.contains(&uid) { continue; }
+            if tasks[old].name.is_none() { tasks[old].rec = usize::MAX; }
+        }
+        let name = tk.var(uid, F_NAME)?.map(unicode);
+        let manual = ver == 14 && tk.metas2.get(i).is_some_and(|m| m[8] & if old { 0x08 } else { 0x80 } != 0);   // 項目の表の順と印の位置が合わないので、決まった位置で読む
+        // 2010 以降は「自動の日程」(35・36) と「作業の開始・終了」(1283・1284) が別にあり、手動の作業は後のほう
+        let pick = |auto: u16, own: u16| match tk.timestamp(i, own) { Some(t) if manual || tk.timestamp(i, auto).is_none() => Some(t), _ => tk.timestamp(i, auto) };
+        let (mut start, mut finish) = (pick(F_START, F_TASK_START), pick(F_FINISH, F_TASK_FINISH));
+        let (ls, lf) = (tk.timestamp(i, F_LATE_START), tk.timestamp(i, F_LATE_FINISH));
+        match tk.u16(i, F_CONSTRAINT) {
+            Some(1) => { if start < ls { start = ls; } if finish < lf { finish = lf; } }   // できるだけ遅く
+            Some(5 | 7) if finish.is_some() && finish < start && lf.is_some() => finish = lf,   // 〜までに開始・終了
+            _ => {}
+        }
+        if name.is_none() && (start.is_none() || finish.is_none() || (ver != 12 && tk.timestamp(i, F_CREATED).is_none())) {   // 名前も日時も無ければ空の行
+            nulls.entry(id).or_insert(uid);
+            continue;
+        }
+        by_id.insert(id, tasks.len());
+        tasks.push(Task { uid, id, rec: i, name, start, finish, manual });
     }
-    let mut tasks: Vec<f64> = Vec::new();
+    tasks.retain(|t| t.rec != usize::MAX);
+    renumber(&mut tasks, &nulls);
+
+    let or = |v: f64, d: f64| if v > 0.0 { v } else { d };
+    let day = int(PROPS_MINUTES_PER_DAY) * 10.0;
+    let cal = Cal { day: or(day, TENTHS_PER_DAY), week: or(int(PROPS_MINUTES_PER_WEEK) * 10.0, TENTHS_PER_DAY * 5.0), month: or(day, TENTHS_PER_DAY) * or(int(PROPS_DAYS_PER_MONTH), 20.0) };
+    let mut tbuf: Vec<f64> = Vec::new();
     let mut n_tasks = 0usize;
     let mut min_start = f64::INFINITY;
-    for i in 0..tk.recs.len() {
-        if tk.rec(i).len() <= 100 { continue; }
-        let Some(uid) = tk.u32(i, 86).filter(|&u| u != 0) else { continue };   // UID 0 はプロジェクトのサマリーの行
-        let (Some(start), Some(finish)) = (tk.timestamp(i, 35), tk.timestamp(i, 36)) else { continue };
-        let tenths = tk.i32(i, 29).unwrap_or(0);
-        let units = tk.u16(i, 181).unwrap_or(0);
-        let name = tk.text(uid, 14)?;
-        tasks.push(uid as f64);
-        put(&name, &mut tasks);
-        tasks.push(start);
-        tasks.push(finish);
-        tasks.push(round4(tenths as f64 / TENTHS_PER_DAY));
-        tasks.push(match tk.u16(i, 249) { Some(v) if v != 0 => v as f64, _ => 1.0 });
-        tasks.push(tk.u32(i, 160).unwrap_or(0) as f64);
-        tasks.push(match units & !0x20 { 3 => 0.0, 5 => 1.0, 9 => 3.0, 11 => 4.0, _ => 2.0 });
-        tasks.push(if units & 0x20 != 0 { 1.0 } else { 0.0 });
-        tasks.push(tk.u16(i, 32).unwrap_or(0) as f64);
-        tasks.push(if tk.flag(i, 1408) { 1.0 } else { 0.0 });
-        let ex = extras[&uid];
-        tasks.extend_from_slice(&[ex.0, ex.1 as u8 as f64, ex.2 as u8 as f64]);
-        if start < min_start { min_start = start; }
+    let known: HashSet<u32> = tasks.iter().map(|t| t.uid).filter(|&u| u != 0).collect();
+    for t in tasks.iter().filter(|t| t.uid != 0) {   // UID 0 はプロジェクトのサマリーの行
+        let i = t.rec;
+        // 手動の作業は、自分で入れた期間 (1288・1289) が自動の日程の期間と別にある
+        let own = if t.manual { tk.i32(i, F_OWN_DURATION).zip(tk.u16(i, F_OWN_UNITS)).filter(|d| d.0 >= 0) } else { None };
+        let (tenths, units) = own.unwrap_or_else(|| (tk.i32(i, F_DURATION).unwrap_or(0), tk.u16(i, F_UNITS).unwrap_or(0)));
+        let (days, unit) = duration(tenths as f64, units, &cal);
+        tbuf.push(t.uid as f64);
+        put(t.name.as_deref().unwrap_or(&[]), &mut tbuf);
+        tbuf.push(t.start.unwrap_or(f64::NAN));
+        tbuf.push(t.finish.unwrap_or(f64::NAN));
+        tbuf.push(days);
+        tbuf.push(match tk.u16(i, F_LEVEL) { Some(v) if v != 0 => v as f64, _ => 1.0 });
+        tbuf.push(tk.u32(i, F_PARENT).filter(|p| known.contains(p)).unwrap_or(0) as f64);
+        tbuf.push(unit);
+        let b = |v: bool| v as u8 as f64;
+        let mile = if ver == 14 { tk.flag(i, F_MILESTONE) } else { tk.metas[i][8] & 0x20 != 0 };
+        tbuf.extend_from_slice(&[b(units & 0x20 != 0), tk.u16(i, F_PCT).unwrap_or(0) as f64, b(t.manual), t.id as f64, b(mile), b(ver == 14 && tk.flag(i, F_SUMMARY))]);
+        if let Some(s) = t.start { min_start = min_start.min(s); }
         n_tasks += 1;
     }
 
     // リソース (UID 0 と名前の無いものは出さない)
-    let mut rsc: Vec<f64> = Vec::new();
-    let mut n_rsc = 0usize;
+    let mut rmap: BTreeMap<u32, usize> = BTreeMap::new();
     for i in 0..rk.recs.len() {
-        if rk.rec(i).len() <= 100 { continue; }
-        let Some(uid) = rk.u32(i, 27).filter(|&u| u != 0) else { continue };
-        let name = rk.text(uid, 1)?;
+        let d = rk.recs[i].d;
+        let o = if ver == 14 { rk.fm.fixed.get(&R_UID).map_or(0, |f| f.0) } else { 0 };
+        if d.len() < rk.fm.size.max(o + 2) { continue; }
+        let uid = u16_at(d, o) as u32;
+        if ver == 9 { if u32_at(rk.metas[i], 0) & 2 == 0 { rmap.insert(uid, i); } } else { rmap.entry(uid).or_insert(i); }
+    }
+    let mut rsc: Vec<f64> = Vec::new();
+    let mut names: HashSet<u32> = HashSet::new();
+    for (&uid, &i) in rmap.iter().filter(|(u, _)| **u != 0 && rk.uids.contains(u)) {
+        let name = rk.text(uid, R_NAME)?;
         if name.is_empty() { continue; }
-        let max = rk.f64(i, 4);
-        let ini = rk.text(uid, 2)?;
+        let ini = rk.text(uid, R_INITIALS)?;
         rsc.push(uid as f64);
         put(&name, &mut rsc);
         put(&ini, &mut rsc);
-        rsc.push(round4(max.unwrap_or(PCT_SCALE) / PCT_SCALE));
-        n_rsc += 1;
+        rsc.push(round4(rk.f64(i, R_MAX).unwrap_or(PCT_SCALE) / PCT_SCALE));
+        names.insert(uid);
     }
 
-    // 割り当て
+    // 割り当て。消した物 (FixedMeta の頭が 0 でない) と、可変の値の無い物は出さない
     let mut asn: Vec<f64> = Vec::new();
-    for i in 0..ak.recs.len() {
-        let task = ak.u32(i, 1).unwrap_or(0);
-        let Some(r) = ak.i32(i, 2) else { continue };
-        if task == 0 || r <= 0 { continue; }
-        asn.extend_from_slice(&[task as f64, r as f64, round4(ak.f64(i, 7).unwrap_or(PCT_SCALE) / PCT_SCALE)]);
+    let index = |recs: &[Rec]| { let mut m = HashMap::new(); for (i, r) in recs.iter().enumerate() { m.entry(r.off).or_insert(i); } m };
+    let at = index(&ak.recs);
+    let mut seen: HashSet<(u32, u32)> = HashSet::new();
+    // 2010 以降は、頭の数より後ろに古い記録が残ることがある
+    let count = if ver == 14 { st[S_ASSN].filter(|m| m.len() >= 12).map_or(0, |m| u32_at(m, 8) as usize) } else { usize::MAX };
+    for m in ak.metas.iter().take(count).filter(|m| m[0] == 0) {
+        let Some(&i) = at.get(&(u32_at(m, 4) as usize)) else { continue };
+        let (Some(task), Some(r)) = (ak.u32(i, A_TASK), ak.u32(i, A_RSC)) else { continue };
+        if (ver != 14 && !ak.u32(i, A_UID).is_some_and(|u| ak.uids.contains(&u))) || !known.contains(&task) || !names.contains(&r) || !seen.insert((task, r)) { continue; }
+        asn.extend_from_slice(&[task as f64, r as f64, round4(ak.f64(i, A_UNITS).unwrap_or(PCT_SCALE) / PCT_SCALE)]);
     }
 
-    // 先行の関係 (TBkndCons)。間隔は 2010 の形式なら 16 バイト目、Microsoft 365 なら 14 バイト目
+    // 先行の関係 (TBkndCons)。間隔は 2010 までの形式なら 16 バイト目、2013 以降なら 14 バイト目。消した物は出さない
     let mut rel: Vec<f64> = Vec::new();
-    let rfm = parse_field_map(props.get(&PROPS_RELATION_FIELD_MAP));
-    let is2010 = rfm.fixed.get(&9).is_some_and(|f| f.0 == 0);
     if let (Some(meta), Some(data)) = (st[S_CONS], st[S_CONS + 1]) {
-        let items = parse_fixed_meta(meta, 10)?;
-        for (s, l) in split_fixed(meta, &items, data)? {
-            if l < 20 { continue; }
-            let r = &data[s..s + l];
+        let mut seen: HashSet<(u32, u32)> = HashSet::new();
+        for m in parse_fixed_meta(meta, 10)?.iter().take(u32_at(meta, 8) as usize) {
+            if u16_at(m, 0) != 0 { continue; }
+            let Some(r) = data.get(u32_at(m, 4) as usize..).and_then(|r| r.get(..20)) else { continue };
             let (pred, succ) = (u32_at(r, 4), u32_at(r, 8));
-            if pred == 0 || succ == 0 { continue; }
+            if pred == succ || !known.contains(&pred) || !known.contains(&succ) || !seen.insert((pred, succ)) { continue; }
             let ty = match u16_at(r, 12) { t @ 0..=3 => t as f64, _ => 1.0 };
-            let lag = u32_at(r, if is2010 { 16 } else { 14 }) as i32;
-            rel.extend_from_slice(&[pred as f64, succ as f64, ty, round4(lag as f64 / TENTHS_PER_DAY)]);
+            let (lag, units) = if old { (u32_at(r, 16), u16_at(r, 14)) } else { (u32_at(r, 14), u16_at(r, 18)) };
+            // 間隔は日で出す (割合の間隔 [19・20] は、XML を読む所と同じく出さない)
+            let days = match units & 0x1F { 19 | 20 => 0.0, 4 | 6 | 8 | 10 | 12 => lag as i32 as f64 / 14400.0, _ => lag as i32 as f64 / cal.day };
+            rel.extend_from_slice(&[pred as f64, succ as f64, ty, round4(days)]);
         }
     }
 
@@ -311,27 +522,27 @@ fn read(input: &[u8], out: &mut Vec<f64>, strs: &mut Vec<u16>) -> R<()> {   // �
     let start = match props.get(&PROPS_PROJECT_START_DATE) {
         Some(raw) => { need(raw, 0, 4)?; timestamp(raw, 0) }
         None => None,
-    }.unwrap_or(if n_tasks > 0 { min_start } else { f64::NAN });
+    }.unwrap_or(if min_start.is_finite() { min_start } else { f64::NAN });
     put(&title, out);
-    out.extend_from_slice(&[start, n_tasks as f64, n_rsc as f64, (asn.len() / 3) as f64, (rel.len() / 4) as f64]);
-    out.extend_from_slice(&tasks);
+    out.extend_from_slice(&[start, n_tasks as f64, (rsc.len() / 6) as f64, (asn.len() / 3) as f64, (rel.len() / 4) as f64]);
+    out.extend_from_slice(&tbuf);
     out.extend_from_slice(&rsc);
     out.extend_from_slice(&asn);
     out.extend_from_slice(&rel);
     Ok(())
 }
 
-/// 計画を読む。戻り値 0 = 読めた (OUT_F64 と RESULT の文字)、-1 = 読めない (知らせは RESULT)
+/// 計画を読む。ver は 14 (2010 以降)・12 (2007)・9 (2000〜2003)。戻り値 0 = 読めた (OUT_F64 と RESULT の文字)、-1 = 読めない (知らせは RESULT)、-2 = 合言葉が要る
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mpp_read(ptr: *const u8, len: usize) -> i32 { unsafe {
+pub unsafe extern "C" fn mpp_read(ptr: *const u8, len: usize, ver: u32) -> i32 { unsafe {
     let mut out = Vec::new();
     let mut strs = Vec::new();
-    match read(bytes(ptr, len), &mut out, &mut strs) {
+    match read(bytes(ptr, len), ver, &mut out, &mut strs) {
         Ok(()) => {
             *(&raw mut crate::OUT_F64) = out;
             set_result(strs.iter().flat_map(|c| c.to_le_bytes()).collect());
             0
         }
-        Err(e) => { set_result(e.into_bytes()); -1 }
+        Err(e) => { let rc = if e == PASSWORD { -2 } else { -1 }; set_result(e.into_bytes()); rc }
     }
 }}
