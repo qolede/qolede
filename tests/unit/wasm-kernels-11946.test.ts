@@ -229,6 +229,12 @@ describe('0.11946 形式の見分け (Rust と前の TypeScript)', () => {
     () => 'II\x02\0' + String.fromCharCode(...junk(60)), () => '\x60\x0E\x82\x01' + String.fromCharCode(...junk(60)),
   ];
   const EXT = ['', 'pdf', 'xml', 'jtd', 'jtt', 'jfw', 'jvw', 'jtdc', 'jbw', 'wk4', 'doc', 'xls', 'ppt', 'dgn', 'sfc', 'p21', 'sxf', 'ifc', 'stp', 'shx', 'shp', 'docx', 'docm', 'xlsx', 'xlsm', 'pptx', 'vsdx', 'zip', 'mp3', 'xbd', 'xdw', 'mdb'];
+  // 【追加 0.17221】EMF・WMF は前の TypeScript が知らない形式。前が「分からない」とした中身に限り、頭の印が合っていれば認める
+  const META = (u: Uint8Array) => {
+    const has = (o: number, s: string) => u.length >= o + s.length && [...s].every((c, i) => u[o + i] === c.charCodeAt(0));
+    if (has(0, '\x01\0\0\0') && has(40, ' EMF')) return 'emf';
+    return has(0, '\xD7\xCD\xC6\x9A') || (has(0, '\x01\0\x09\0\0\x03') && has(16, '\0\0')) ? 'wmf' : '';
+  };
   test('すべての口', () => {
     const keys = new Set<string>();
     for (const x of [...XMLS, '\0\0\0\0ftypm\n42', '\0\0\0\0ftyp\n\n4 ']) for (const ext of EXT) {   // 乱数では出にくい種類も必ず通す
@@ -245,11 +251,12 @@ describe('0.11946 形式の見分け (Rust と前の TypeScript)', () => {
       const m = flat([ext, names, u.subarray(0, 300)]);
       const want = RF.sniff(u, ext, names);
       if (want) keys.add(want.key);
-      expect(FormatId.sniff(u, ext, names), m).toEqual(want);
+      const got = FormatId.sniff(u, ext, names);
+      if (!want && META(u)) { expect(got?.key, m).toBe(META(u)); keys.add(META(u)); } else expect(got, m).toEqual(want);
       expect(sniffNativeFmt(u), m).toBe(rNative(u));
       expect(sniffImage(u), m).toBe(rImage(u));
     }
-    for (const k of ['pdf-old', 'pdf-1.7', 'pdf-2.0', 'jpeg', 'png', 'gif', 'tiff', 'jp2', 'webp', 'wav', 'bmp', 'mp3', 'mp4', 'mpeg2', 'jtd', 'ole-office', 'ole', 'ifc', 'sfc', 'p21', 'step', 'shp', 'mdb', 'dcz', 'odt', 'ods', 'odp', 'epub', 'docx', 'xlsx', 'pptx', 'vsdx', 'zip', 'flat-docx', 'taro-old', 'lotus']) expect([k, keys.has(k)]).toEqual([k, true]);
+    for (const k of ['emf', 'wmf', 'pdf-old', 'pdf-1.7', 'pdf-2.0', 'jpeg', 'png', 'gif', 'tiff', 'jp2', 'webp', 'wav', 'bmp', 'mp3', 'mp4', 'mpeg2', 'jtd', 'ole-office', 'ole', 'ifc', 'sfc', 'p21', 'step', 'shp', 'mdb', 'dcz', 'odt', 'ods', 'odp', 'epub', 'docx', 'xlsx', 'pptx', 'vsdx', 'zip', 'flat-docx', 'taro-old', 'lotus']) expect([k, keys.has(k)]).toEqual([k, true]);
   });
 });
 

@@ -5,6 +5,7 @@ import { showTiffThumbnailError } from '../shell/thumbnails';
 import { decodeTiffToBlobUrl } from '../formats/image/tiff-queue';
 import { FileTypeConfig } from './file-kinds';
 import { refIndexOf, refKey, refKeyOfFile, refSourcesOf } from './ref-index';
+import { MetaImg } from '../formats/image/metafile-view';   // 【追加 0.17221】
 import { Svgz } from '../formats/image/svgz';
 import { Jpx } from '../formats/image/jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
 import { JxlJxr } from '../formats/image/jxl-jxr';   // 【追加 0.802】
@@ -587,6 +588,7 @@ export const RefStrip = {
       // 【変更 0.250】SVGZ は展開した SVG を出す
       const p: Promise<Blob> = XdwPage.isName(f.name) ? XdwPage.toBlob(f.file, { maxSide: 480, stale: () => !el.isConnected }).then(r => { if (!r) throw new DOMException('', 'AbortError'); return r.blob; })   // 【追加 0.2662】DocuWorks の 1 ページ目
         : ext === 'svgz' ? Svgz.toSvg(f.file, false)
+        : MetaImg.isName(f.name) ? MetaImg.thumb(f.file, () => !el.isConnected)   // 【追加 0.17221】EMF・WMF
         : Jpx.isName(f.name) ? Jpx.toPng(f.file, { maxSide: 480, remember: false, stale: () => !el.isConnected })   // 【追加 0.606】
         : JxlJxr.isName(f.name) ? JxlJxr.toBlob(f.file, { maxSide: 480, stale: () => !el.isConnected })   // 【追加 0.802】0.801 までは元のファイルを入れ、Edge では壊れた印になった
         : Promise.resolve(Svgz.typed(f.file, f.name));   // 【変更 0.251】覚えない (R2) 【変更 0.901】SVG は種類を付ける (S2)

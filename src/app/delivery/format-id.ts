@@ -43,6 +43,8 @@ const KINDS: Record<string, { label: string; ext: string; exts: string[]; cont?:
   gif: { label: 'GIF', ext: 'gif', exts: ['gif'] },
   tiff: { label: 'TIFF', ext: 'tif', exts: ['tif', 'tiff'], soft: true },
   bmp: { label: 'BMP', ext: 'bmp', exts: ['bmp'] },
+  emf: { label: 'EMF (拡張メタファイル)', ext: 'emf', exts: ['emf', 'emz'] },   // 【追加 0.17221】
+  wmf: { label: 'WMF (Windows メタファイル)', ext: 'wmf', exts: ['wmf', 'wmz'] },   // 【追加 0.17221】
   webp: { label: 'WebP', ext: 'webp', exts: ['webp'] },
   mp3: { label: 'MP3', ext: 'mp3', exts: ['mp3'] },
   wav: { label: 'WAVE', ext: 'wav', exts: ['wav', 'wave'] },
@@ -118,7 +120,7 @@ export const FormatId = {
     return null;
   },
   // 【追加 0.3831】先頭の 1,024 バイトまでで決まり、sniff でそれより前の判定も頭の数バイトしか見ない形式 (detect は頭の 4 KB で済ませる)
-  HEAD_KEYS: new Set(['pdf-old', 'pdf-1.7', 'pdf-2.0', 'xdw', 'jpeg', 'png', 'gif', 'tiff', 'jp2', 'webp', 'wav', 'bmp']),
+  HEAD_KEYS: new Set(['pdf-old', 'pdf-1.7', 'pdf-2.0', 'xdw', 'jpeg', 'png', 'gif', 'tiff', 'jp2', 'webp', 'wav', 'bmp', 'emf', 'wmf']),   // 【変更 0.17221】emf・wmf
   // 【追加 0.867】軽い判定 (light) の覚え。PDF/A の申告を見ていないので、開いたときの判定 (cache) とは分ける
   lightCache: new WeakMap<Blob, FormatResult | null>(),
   // light: 先頭と ZIP の目次だけを見る (PDF/A の申告は探さない)。フォルダの集計 (FormatSummary) が使う

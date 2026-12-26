@@ -20,6 +20,7 @@ import { decodeTiffToBlobUrl } from '../formats/image/tiff-queue';
 import { Icons } from '../delivery/file-kinds';
 import { drawVideoThumbnail } from '../formats/media/video-view';   // 【追加 0.525】
 import { EpubBook } from '../formats/ebook/epub-read';   // 【追加 0.1141】
+import { MetaImg } from '../formats/image/metafile-view';   // 【追加 0.17221】
 import { Svgz } from '../formats/image/svgz';
 import { Jpx } from '../formats/image/jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
 import { JxlJxr } from '../formats/image/jxl-jxr';   // 【追加 0.736】
@@ -384,12 +385,12 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
         } else if (XdwPage.isName(fileData.name)) {   // 【追加 0.2662】DocuWorks は 1 ページ目を描く (selfThumb)
           revokePreviewUrl(url);
           selfThumb(el, fileData, index, showBrokenIcon);
-        } else if (ext === 'svgz') {   // 【追加 0.250】展開した SVG を出す
+        } else if (ext === 'svgz' || MetaImg.isName(fileData.name)) {   // 【追加 0.250】展開した SVG を出す 【変更 0.17221】EMF・WMF も SVG に直して出す
           revokePreviewUrl(url);
           const gen = AppState.galleryGeneration;   // 【追加 0.251】一覧を作り直した後の結果は捨てる (R5)
           const gone = () => !el.isConnected || gen !== AppState.galleryGeneration;   // 【追加 0.257】要らなくなった (N2)
           const svgFile = fileData.file;
-          showThumbBlob(el, () => Svgz.thumb(svgFile, gone), gone, showBrokenIcon);   // 【変更 0.251】1 件ずつ・覚えない (R2・R5) 【変更 0.1693】showThumbBlob
+          showThumbBlob(el, () => (ext === 'svgz' ? Svgz : MetaImg).thumb(svgFile, gone), gone, showBrokenIcon);   // 【変更 0.251】1 件ずつ・覚えない (R2・R5) 【変更 0.1693】showThumbBlob
         } else {
           el.onload = () => revokePreviewUrl(url);
           el.onerror = () => {

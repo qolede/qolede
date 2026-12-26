@@ -25,6 +25,7 @@ Qolédé を作る中で分かったファイル形式の中身を、形式の�
 | [fbx.md](fbx.md) | FBX (.fbx) | 無し |
 | [3ds.md](3ds.md) | 3D Studio (.3ds) | 無し |
 | [tiff.md](tiff.md) | TIFF・GeoTIFF (.tif・.tiff) | 有り |
+| [emf-wmf.md](emf-wmf.md) | Windows のメタファイル (.emf・.wmf・.emz・.wmz、EMF+) | 有り |
 | [shapefile-dbf.md](shapefile-dbf.md) | Shapefile と dBASE の表 (.shp・.shx・.dbf・.prj・.cpg・.dbt・.fpt) | 有り |
 | [legacy-office.md](legacy-office.md) | Word 6.0 / 95 の .doc、Excel 5.0 / 95 の .xls (BIFF5) | 一部のみ |
 | [archives.md](archives.md) | 書庫とディスクのイメージ (.zip・.lzh・.tar・.gz・.7z・.rar・.iso・.udf) | 有り (LZH を除く) |

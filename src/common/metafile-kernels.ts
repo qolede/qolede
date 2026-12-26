@@ -7,7 +7,8 @@
 // 前の TypeScript は tests/unit/ref/jtd-ts.ts・wmfc-ts.ts に凍結し、tests/unit/wasm-kernels-9771.test.ts が同じ結果かを比べる。
 // 画面に触らない。
 // =================================================================================================
-import { EMF_FONT_HEIGHT, EMF_POLY_ITEMS, EMF_POLY_POINTS, EMF_RECORDS_JTD, JTD_DRAW_SIDE, JTD_IMAGE_PIXELS, METAFILE_EMF_WRAP_BYTES, METAFILE_WMF_WRAP_BYTES, WMF_DIB_BYTES, WMF_EXTENT, WMF_RECORDS, WMF_SVG_PARTS } from './limits';
+import { EMF_FONT_HEIGHT, EMF_POLY_ITEMS, EMF_POLY_POINTS, EMF_RECORDS_JTD, JTD_DRAW_SIDE, JTD_IMAGE_PIXELS, METAFILE_EMF_WRAP_BYTES, METAFILE_PLAY_PARTS, METAFILE_PLAY_PIXELS, METAFILE_PLAY_RECORDS,
+  METAFILE_SVG_BYTES, METAFILE_WMF_WRAP_BYTES, WMF_DIB_BYTES, WMF_EXTENT, WMF_RECORDS, WMF_SVG_PARTS } from './limits';
 import { takeResult, withKernels, type KernelsExports } from './kernels';
 
 /* 図を SVG にしたもの (office-core/jtd の MetaVector と同じ形。EMF は byteStart・byteEnd・frame も、WMF は truncated も持つ) */
@@ -64,4 +65,16 @@ export function splitWmfcK(b: Uint8Array): { emf: Uint8Array | null; wmf: Uint8A
   const n = new DataView(r.buffer, r.byteOffset, 4).getUint32(0, true);
   const emf = n === 0xffffffff ? null : r.subarray(4, 4 + n);
   return { emf, wmf: changed ? r.subarray(n === 0xffffffff ? 4 : 4 + n) : b };
+}
+
+/* 【追加 0.17221】単体の EMF・WMF のファイルを SVG にした結果。svg は UTF-8 のバイト (Blob にするだけなので文字にしない) */
+export interface MetaPlayed { svg: Uint8Array; kind: string; width: number; height: number; desc: string; records: number; parts: number; cut: boolean; glyphs: boolean; skipped: number[]; }
+/* 単体の EMF・WMF・EMF+ を SVG にする (rust/kernels/src/metafile_play.rs)。EMF・WMF でない・描く物が無いときは null */
+export function playMetafile(b: Uint8Array): MetaPlayed | null {
+  return withKernels((k, put) => {
+    const d = put(b);
+    if (!k.meta_play(d.ptr, d.len, METAFILE_PLAY_RECORDS, METAFILE_PLAY_PARTS, METAFILE_PLAY_PIXELS, METAFILE_SVG_BYTES)) return null;
+    const r = takeResult(k), n = r.length, jn = new DataView(r.buffer, r.byteOffset + n - 4, 4).getUint32(0, true);
+    return { ...JSON.parse(utf8.decode(r.subarray(n - 4 - jn, n - 4))) as Omit<MetaPlayed, 'svg'>, svg: r.subarray(0, n - 4 - jn) };
+  });
 }
