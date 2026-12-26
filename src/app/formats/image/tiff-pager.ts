@@ -8,6 +8,7 @@ import type { FileRec } from '../../base/file-rec';
 import { isPreviewStale } from '../pdf/pdf-view';
 import { showUnsupported } from '../../shell/unsupported';
 import { decodeTiffPage } from './tiff-queue';
+import { tiffRouteLabel } from '../../../tiff/jbig-file';   // 【追加 0.12361】
 import { ImageView } from '../../shell/gallery';
 import { ImageHold } from '../../shell/image-hold';
 import { PageBar } from '../../shell/layer-page-bars';
@@ -58,7 +59,8 @@ export const TiffPager = {
     } catch (e) {
       if (stale() || errName(e) === 'AbortError') return false;
       console.error('TIFF decode error:', e);
-      showToast(failText('この TIFF 画像', e), 'error');
+      const what = 'この ' + tiffRouteLabel(fileData.name) + ' 画像';   // 【変更 0.12361】JBIG・JBIG2 はその名前で
+      showToast(failText(what, e), 'error');
       // ページ送り失敗時は直前の正常なページを保持する。
       // 【変更 0.461】前のファイルの写真を残しているとき (ImageHold.isHolding) も、残したままにせず案内を出す
       if (viewImageEl.style.display !== 'block' || ImageHold.isHolding()) {
@@ -67,7 +69,7 @@ export const TiffPager = {
         viewImageEl.removeAttribute('src');
         if (AppState.previewUrl) revokePreviewUrl(AppState.previewUrl);
         AppState.previewUrl = null;
-        showUnsupported(failText('この TIFF 画像', e));
+        showUnsupported(failText(what, e));
       }
       return false;
     } finally {

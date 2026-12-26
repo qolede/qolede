@@ -55,6 +55,7 @@ import { EARLY_RECENT_MS, RecentOpen } from './recent-open';   // 【追加 0.92
 import { isGoneError } from '../../common/errors';   // 【追加 0.929】
 import { RecentStore } from '../../common/recent-store';   // 【追加 0.929】
 import { GeoOverlay } from '../formats/geo/geo-overlay';   // 【追加 0.955】
+import { tiffRouteLabel } from '../../tiff/jbig-file';   // 【追加 0.12361】
 import { ViewTurn } from '../base/view-turn';   // 【追加 0.2221】
 import { keepOwnKeys } from '../../common/html';   // 【追加 0.2281】Enter・Space を画面の共通キーに渡さない (48 回目のレビュー RF1)
 // 【追加 0.819】ZIP の記録の CRC が 0 で中身と合わないものは、開くのを続けて札で知らせる (納品 ZIP・Office の部品など、画面の側で開くもの)
@@ -574,7 +575,7 @@ StatusBar.tiffRoute = (f) => {
   if (pane) return pane;
   const r = f.file ? TiffRoute.get(f.file) : undefined;
   if (r === 'pdfium') return { label: 'TIFF (PDFium で全体)', title: 'ページ全体の絵を PDFium で作って出しています' };
-  if (r === 'self') return { label: 'TIFF (自前の復号)', title: 'Qolédé の中の復号で、ページ全体の絵を作って出しています' };
+  if (r === 'self') return { label: tiffRouteLabel(f.name) + ' (自前の復号)', title: 'Qolédé の中の復号で、ページ全体の絵を作って出しています' };
   return null;
 };
 FormatSummary.init(() => ReadLogView.show('format'));

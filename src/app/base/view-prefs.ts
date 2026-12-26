@@ -1,4 +1,5 @@
 import { devLog, ignored } from '../../common/ignore';   // 【追加 0.562】
+import { isTiffRouteName } from '../../tiff/jbig-file';   // 【追加 0.12361】
 // 【追加 0.444】表示の設定: 表示の色 (ViewTheme)・ホイールの向き (WheelZoomDir)・ツールバーの大きさ (ToolbarSize)。
 // 選んだものは localStorage に覚える (キーは今までどおり)。0.443 までは 00-prelude.ts にあった。中身は変えずに移し、
 // 色を変えたときの一覧の描き直しだけを、shell/start が渡す関数 (ViewTheme.onThemeChange) にした。
@@ -403,7 +404,7 @@ export const InitialFit = {
   // 【追加 0.938】写真・画像の欄で描くファイルの、引き継ぎの種類。TIFF は同梱の部品 (PDFium) で描くときと同じ 'tiff' にする (923-04)。
   // どちらの描き方も倍率は「画像の 1 画素あたりの画面の画素」(TIFF を包んだ PDF は 1 画素 = 1 pt) なので、そのまま引き継げる
   imageKind(name: string | null | undefined): string {
-    return /\.tiff?$/i.test(String(name || '')) ? 'tiff' : 'image';
+    return isTiffRouteName(name) ? 'tiff' : 'image';
   },
     // 種類 kind のファイルを開くときの合わせ方。'scale' のときは scale (操作盤の倍率) で開く。keep 以外は選んだものそのまま
   pick(kind: string): { mode: Exclude<InitialFitMode, 'keep' | 'kind'> | 'scale'; scale: number } {

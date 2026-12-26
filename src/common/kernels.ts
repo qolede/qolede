@@ -270,6 +270,8 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   dxf_enc(data: number, len: number): number;   // 【追加 0.10051】DXF の文字コードの決め方 (結果は JSON)
   dxf_code_page(data: number, len: number): number;   // 【追加 0.10051】試験用 ($DWGCODEPAGE の値の行)
   dxf_charset_name(data: number, len: number): number;   // 【追加 0.10051】$DWGCODEPAGE の値 → TextDecoder の名前
+  jbig_kind(p: number, n: number): number;   // 【追加 0.12361】JBIG・JBIG2 の見分け (rust/kernels/src/jbig.rs)
+  jbig_tiff(p: number, n: number): number;   // 【追加 0.12361】単体の JBIG・JBIG2 を TIFF に包む
   tiff_block(data: number, len: number, params: number, wide: number, nWide: number): number;   // 【追加 0.6931】TIFF の 1 ページの復号 (rust/kernels/src/tiff_page.rs)
   tiff_reverse(data: number, len: number): number;
   /* 【追加 0.10975】LAS の見出し (0 = 出来た: takeF64・takeResult、1 = LAS でない、2 = 対応していない点形式: takeF64 = [点形式, 1 点のバイト]) */

@@ -39,6 +39,7 @@ import { PdfFacts } from '../formats/pdf/pdf-facts';   // 【追加 0.843】
 import { CAD_FOLDER, cadNameLabel } from '../../common/cad-name';   // 【追加 0.1190】
 import { bytesText, mbText } from '../../common/size-text';   // 【追加 0.2011】【変更 0.2501】mbText も
 import { TEXT_SNIFF_BYTES } from '../../common/limits';   // 【追加 0.2501】
+import { isTiffRouteName, jbigKind } from '../../tiff/jbig-file';   // 【追加 0.12361】
 import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 import { takeResult, withKernels } from '../../common/kernels';   // 【追加 0.10994】
 // 【追加 0.10994】形式ごとの頭の読み (正規表現・バイトの並び) は rust/kernels の file_head.rs に移した。ここは行と HTML を作るだけ。
@@ -291,11 +292,11 @@ export const FileInfo = {
       } catch (e) {
         html += FileInfo.row('形式', JxlJxr.label(sniffJxlJxr(u8), fileData.name) + ' (' + (errMessage(e) || String(e)) + ')');
       }
-    } else if (ext === 'tif' || ext === 'tiff') {
-      const le = u8[0] === 0x49 && u8[1] === 0x49;
-      html += FileInfo.row('形式', 'TIFF');
+    } else if (isTiffRouteName(fileData.name)) {   // 【変更 0.12361】JBIG・JBIG2 も (TIFF に包んで表示する)
+      const le = u8[0] === 0x49 && u8[1] === 0x49, jb = le ? null : jbigKind(u8);
+      html += FileInfo.row('形式', jb === 'jbig2' ? 'JBIG2 (ITU-T T.88)' : jb === 'jbig' ? 'JBIG (ITU-T T.82)' : 'TIFF');
       html += FileInfo.cadNameRow(fileData, true);   // 【追加 0.1190】図面のフォルダのラスタ
-      html += FileInfo.row('バイト順', le ? 'リトルエンディアン (II)' : 'ビッグエンディアン (MM)');
+      if (!jb) html += FileInfo.row('バイト順', le ? 'リトルエンディアン (II)' : 'ビッグエンディアン (MM)');
       if (TiffPager.fileData === fileData) {
         if (TiffPager.count) html += FileInfo.row('ページ数', TiffPager.count + ' ページ');
         if (TiffPager.size) html += FileInfo.row('画素数', TiffPager.size.w + ' × ' + TiffPager.size.h + ' px');
@@ -495,7 +496,7 @@ export const FileInfo = {
     // JPEG は SOFn マーカー (0xC0〜0xCF、ただし C4/C8/CC を除く) に縦横が入っている。EXIF のサムネイルが大きいこともあるので 512 KB まで見る。
     // 【追加 0.3541】埋め草の FF (区画の前に FF を重ねてよい) は飛ばす
     if (['jpg', 'jpeg', 'jpe', 'jfif'].includes(ext)) return px(3, await FileInfo.head(f, 512 * 1024));
-    if (['tif', 'tiff'].includes(ext) && TiffPager.fileData === fileData && TiffPager.size) {
+    if (isTiffRouteName(fileData.name) && TiffPager.fileData === fileData && TiffPager.size) {
       return { w: TiffPager.size.w, h: TiffPager.size.h };
     }
     return null;

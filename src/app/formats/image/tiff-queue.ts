@@ -4,6 +4,7 @@ import { TIFF_MEMORY_BYTES_PER_GB, TIFF_PANE_COLOR_BYTES_PER_PX, TIFF_PANE_COLOR
 import { devLog } from '../../../common/ignore';   // 【追加 0.685】
 import { pdfRenderScale, wrapTiffPage, type TiffPdf } from '../../../tiff/tiff-pdf';   // 【追加 0.685】TIFF を PDF に包んで PDFium で描く
 import { pageInfo, jxlPagePixels } from '../../../tiff/tiff-decoder';   // 【追加 0.685】諸元は自前のデコーダーと同じもの
+import { jbigToTiff } from '../../../tiff/jbig-file';   // 【追加 0.12361】
 import { checkTiffMemory } from '../../../tiff/check-memory';   // 【追加 0.685】
 import { kernelsModule } from '../../../common/kernels';   // 【追加 0.1601】
 import { jxlCompiled } from './jxl-jxr';   // 【追加 0.8521】JPEG XL 圧縮の TIFF の部品
@@ -116,6 +117,7 @@ async function decodeTiffPageNow(file: Blob, pageIndex: number, options: TiffDec
   } catch (error) {
     throw new Error('ファイルの読み込み中にエラーが発生しました: ' + errMessage(error), { cause: error });
   }
+  buffer = jbigToTiff(buffer, file instanceof File ? file.name : '');   // 【追加 0.12361】単体の JBIG・JBIG2 は TIFF に包んでから読む
   // 【追加 0.685】包めて、PDFium に任せる範囲 (縮小画像・カラーの主表示) なら PDFium で描く。だめなら自前の Worker へ
   const viaPdf = await renderTiffViaPdfium(buffer, pageIndex, options);
   if (!options.thumbPx) TiffRoute.set(file, viaPdf ? 'pdfium' : 'self');   // 【追加 0.866】表示の経路 (状態表示に出す)

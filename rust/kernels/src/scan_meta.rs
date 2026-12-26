@@ -711,8 +711,8 @@ fn own_leaves(d: &Doc, rec: Node, actual: &[u16]) -> Vec<usize> {   // 記録 re
     leaves.into_iter().filter(|&l| !others.iter().any(|&o| within(d, Some(o), l))).collect()
 }
 fn has_any(t: &[u16], tags: &[&str]) -> bool { tags.iter().any(|x| contains(t, x)) }   // t に tags のどれかが含まれるか
-const EXTS: [&str; 41] = ["tif", "tiff", "jpg", "jpeg", "jpe", "jfif", "jif", "pjpeg", "pjp", "webp", "gif", "png", "apng", "svg", "svgz", "bmp", "ico", "cur", "jxl",
-    "heic", "heif", "heifs", "heics", "avci", "avcs", "hif", "avif", "jp2", "j2k", "j2c", "jpx", "jpf", "jpc", "jxr", "hdp", "wdp",
+const EXTS: [&str; 46] = ["tif", "tiff", "jpg", "jpeg", "jpe", "jfif", "jif", "pjpeg", "pjp", "webp", "gif", "png", "apng", "svg", "svgz", "bmp", "ico", "cur", "jxl",
+    "heic", "heif", "heifs", "heics", "avci", "avcs", "hif", "avif", "jp2", "j2k", "j2c", "jpx", "jpf", "jpc", "jxr", "hdp", "wdp", ".jbg", ".jbig", ".bie", ".jb2", ".jbig2",   // 【変更 0.12361】JBIG・JBIG2
     ".pdf", ".sfc", ".sxf", ".p21", ".dxf"];
 const EXTS2: [&str; 7] = [".dwg", ".jww", "jwc", ".jws", ".jwk", ".dgn", ".dwf"];
 fn smart_label(d: &Doc, rec: Node, actual: &[u16]) -> (S, S, S) {   // 記録 rec の中から実際の値 actual を持つ葉を見つけ、その前後の項目の名前から、ふさわしい 3 つの表示用の文字 (見出しなど) を作る

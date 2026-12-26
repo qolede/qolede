@@ -185,6 +185,32 @@ pub(crate) fn ccitt_rows(d: &[u8], width: i32, height: i32, mode: i32, t4options
     (out, rows)
 }
 
+/// 【追加 0.12361】JBIG2 の中の MMR (T.6) を解き、1 画素 1 ビット (1 = 黒、行はバイトに詰める) の絵と、使ったバイトの数を返す。
+/// 終わりの印 (EOFB) があれば飛ばし、バイトの境目まで進める (中間調の面は続けて並ぶので、次の面の位置が要る)
+pub(crate) fn mmr_bitmap(d: &[u8], width: usize, height: usize) -> (Vec<u8>, usize) {
+    let wt = build(&[&WHITE_TERM, &WHITE_MAKEUP, &EXT_MAKEUP]);
+    let bt = build(&[&BLACK_TERM, &BLACK_MAKEUP, &EXT_MAKEUP]);
+    let mut br = Br { d, pos: 0, len: d.len() as i64 * 8 };
+    let bpl = width.div_ceil(8);
+    let mut out = vec![0u8; bpl * height];
+    let mut rf: Vec<i64> = vec![width as i64, width as i64];
+    for y in 0..height {
+        if br.eof() { break; }
+        let mut ch: Vec<i64> = Vec::new();
+        let ok = decode_2d(&mut br, width as i64, &rf, &mut ch, &wt, &bt);
+        if !ok { break; }
+        ch.push(width as i64); ch.push(width as i64);
+        let row = &mut out[y * bpl..(y + 1) * bpl];
+        for run in ch.chunks_exact(2) {   // 偶数番目で黒になり、奇数番目で白に戻る
+            for x in run[0].max(0)..run[1].min(width as i64) { row[(x >> 3) as usize] |= 0x80 >> (x & 7); }
+        }
+        rf = ch;
+    }
+    if br.peek(24) == 0x1001 { br.skip(24); }
+    br.align();
+    (out, ((br.pos >> 3) as usize).min(d.len()))
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ccitt(data: *const u8, len: usize, width: i32, height: i32, mode: i32, t4options: i32, byte_align: i32) -> i32 { unsafe {   // CCITT の圧縮を解き、行ごとの [変わり目の数, 変わり目…] を結果に入れて、行の数を返す
     let (out, rows) = ccitt_rows(bytes(data, len), width, height, mode, t4options, byte_align);

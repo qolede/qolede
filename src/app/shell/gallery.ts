@@ -6,6 +6,7 @@ import { ImageHold } from './image-hold';   // 【追加 0.938】
 import { processThumbQueue, refreshTiffThumbnail } from './thumbnails';
 import { XdwPager } from '../formats/xdw/xdw-view';   // 【追加 0.2662】
 import { DjvuPager } from '../formats/djvu/djvu-view';   // 【追加 0.12341】
+import { isTiffRouteName } from '../../tiff/jbig-file';   // 【追加 0.12361】
 // =================================================================================================
 // 画像(写真・TIFF)の拡大縮小・パン
 // =================================================================================================
@@ -332,7 +333,7 @@ export const Gallery = {
     let queued = 0;
     if (!force) container.querySelectorAll('img').forEach((img: any) => {
       const f = AppState.files[img.__fileIndex];
-      if (!f || !/\.tiff?$/i.test(f.name)) return;
+      if (!f || !isTiffRouteName(f.name)) return;
       const before = img.__requestedPx || img.__renderedPx || 0;
       if (!before || Math.max(px, before) / Math.min(px, before) >= 1.25) refreshTiffThumbnail(img, f, px);
     });

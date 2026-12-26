@@ -12,7 +12,7 @@ Qolédé での扱い: PDF は WEBブラウザの PDF 表示 (標準PDF) か、�
 
 ## image（画像）
 
-Qolédé での扱い: 画像として表示。TIFF・JPEG 2000・JPEG XL・JPEG XR は同梱の部品でも表示できる。DocuWorks と DjVu の文書は同梱の部品で 1 ページずつ絵にして表示する。HEIC・HEIF は WEBブラウザに任せるので、Safari など対応するものでだけ表示 (Edge・Chrome では表示できない)。
+Qolédé での扱い: 画像として表示。TIFF・JPEG 2000・JPEG XL・JPEG XR は同梱の部品でも表示できる。JBIG・JBIG2 も自前で復号して TIFF と同じように表示する (JBIG2 は複数ページも。色の付いたものは対象外)。DocuWorks と DjVu の文書は同梱の部品で 1 ページずつ絵にして表示する。HEIC・HEIF は WEBブラウザに任せるので、Safari など対応するものでだけ表示 (Edge・Chrome では表示できない)。
 
 | 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
 |---|---|---|---|---|
@@ -25,6 +25,8 @@ Qolédé での扱い: 画像として表示。TIFF・JPEG 2000・JPEG XL・JPEG
 | svg, svgz | SVG（Scalable Vector Graphics） | XML で図形を記述するベクター画像形式。拡大しても劣化しない。svgz は SVG を gzip 圧縮したもの。 | W3C 勧告 SVG 1.1（SVG 2 は勧告候補）、JIS X 4197 | https://ja.wikipedia.org/wiki/Scalable_Vector_Graphics https://www.w3.org/TR/SVG11/ https://www.w3.org/TR/SVG2/ |
 | bmp | BMP（Windows bitmap） | Windows の標準ラスター画像形式。基本的に無圧縮でファイルサイズが大きい。 | Microsoft（仕様は限定的に公開） | https://ja.wikipedia.org/wiki/Windows_bitmap https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-storage |
 | ico, cur | ICO / CUR | Windows のアイコン（ico）とマウスカーソル（cur）の形式。中身はほぼ同構造で、複数サイズの画像を格納できる。 | Microsoft（仕様は限定的に公開） | https://ja.wikipedia.org/wiki/ICO_(ファイルフォーマット) https://learn.microsoft.com/en-us/previous-versions/ms997538(v=msdn.10) |
+| jbg, jbig, bie | JBIG | 白黒の画像を、まわりの画素から次の画素を当てながら可逆で圧縮する形式。粗い絵から順に送る段階表示と、灰色の画像 (ビットの面ごと) にも対応する。ファクスやスキャン図面で使われた。 | ISO/IEC 11544、ITU-T T.82（ファクス向けの使い方は T.85） | https://ja.wikipedia.org/wiki/JBIG https://www.itu.int/rec/T-REC-T.82 https://www.itu.int/rec/T-REC-T.85 https://www.cl.cam.ac.uk/~mgk25/jbigkit/ |
+| jb2, jbig2 | JBIG2 | JBIG の後継の白黒画像の圧縮形式。同じ文字の形を 1 度だけ持つので文書のスキャンが小さくなる。複数ページを持てる。PDF の中の白黒画像の圧縮にも使われる。 | ISO/IEC 14492、ITU-T T.88 | https://ja.wikipedia.org/wiki/JBIG2 https://www.itu.int/rec/T-REC-T.88 https://jbig2dec.com/ https://github.com/agl/jbig2enc |
 | jxl | JPEG XL | JPEG の後継を狙う次世代画像形式。可逆・非可逆圧縮、HDR、広色域に対応し、既存 JPEG からの可逆移行も可能。 | ISO/IEC 18181 | https://ja.wikipedia.org/wiki/JPEG_XL https://jpeg.org/jpegxl/ https://www.iso.org/standard/85066.html https://github.com/tirr-c/jxl-oxide |
 | heic, heif, heifs, heics, avci, avcs, hif | HEIF（High Efficiency Image File Format） | 画像を HEVC 等で符号化して格納するコンテナ形式。スマートフォンの写真の保存形式として普及している。heic は HEVC 符号化、avci・avcs は AVC 符号化、hif はデジタルカメラが使う 10 ビットの HEIF の拡張子。 | ISO/IEC 23008-12。符号化は HEVC（ISO/IEC 23008-2 = ITU-T H.265）、AVC（ISO/IEC 14496-10 = ITU-T H.264）など | https://ja.wikipedia.org/wiki/High_Efficiency_Image_File_Format https://www.itu.int/rec/T-REC-H.265 https://www.itu.int/rec/T-REC-H.264 |
 | avif | AVIF（AV1 Image File Format） | 動画符号化 AV1 で静止画を符号化し HEIF コンテナに格納する形式。高圧縮と HDR 対応が特徴。 | AOMedia の AVIF 仕様（コンテナは ISO/IEC 23008-12 ベース） | https://ja.wikipedia.org/wiki/AVIF https://aomediacodec.github.io/av1-avif/ |

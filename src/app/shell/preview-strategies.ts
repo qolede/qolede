@@ -66,6 +66,7 @@ import { SimaView } from '../formats/geo/sima-view';   // 【追加 0.956】
 import { DmView } from '../formats/geo/dm-view';   // 【追加 0.957】
 import { Pdf3d } from '../formats/pdf/pdf-3d';   // 【追加 0.575】
 import { wrapTiffPage } from '../../tiff/tiff-pdf';
+import { isJbigName, isTiffRouteName } from '../../tiff/jbig-file';   // 【追加 0.12361】
 import { tiffColorPaneLimit } from '../formats/image/tiff-queue';   // 【追加 0.870】   // 【追加 0.687】
 import { pageInfo } from '../../tiff/tiff-decoder';   // 【追加 0.687】
 import { TIFF_PANE_BLOCK_PIXELS, TIFF_PANE_COLOR_MIN_PIXELS, TIFF_PANE_COLOR_PIXELS, TIFF_PANE_PIXELS,
@@ -154,7 +155,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     // 【追加 0.3961】ふだんの上限 (100 MB) を超える TIFF は「開く」を押させずに読むので、図面と同じ待ちの表示 (大きさ・動く帯・経過の秒・「中止」) を
     // 図の所に重ねる。読み終わる (表示・失敗・別のファイルへ移る) と外す。「中止」はこの表示を古いものにして (別のファイルへ移ったのと同じ)、「読み直す」を出す
     const size0 = fileData.file ? fileOf(fileData).size : 0;
-    if (/\.tiff?$/i.test(fileData.name) && BigFile.isBig('tiff', size0) && !BigFile.needsAsk('tiff', fileData, size0)) {
+    if (isTiffRouteName(fileData.name) && BigFile.isBig('tiff', size0) && !BigFile.needsAsk('tiff', fileData, size0)) {
       const loading = CadLoading.start(() => {
         if (isPreviewStale(token)) return;
         ++AppState.previewToken;
@@ -202,7 +203,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     const file0 = fileOf(fileData);
     // 【追加 0.2871】100 MB (TIFF_FILE_BYTES) を超える TIFF は、案内と「開く」を出して、押されてから読む (shell/big-file。図面の 0.1761 と同じ作り)。
     // 0.2870 までは「ファイルサイズが大きすぎます」と断っていた。判定 (ImageEntry.plan) もファイル全体を読むので、その前に止める
-    if ((ext === 'tif' || ext === 'tiff') && BigFile.needsAsk('tiff', fileData, file0.size)) { failHeld(''); BigFile.ask('tiff', fileData, file0.size); return; }
+    if (isTiffRouteName(fileData.name) && BigFile.needsAsk('tiff', fileData, file0.size)) { failHeld(''); BigFile.ask('tiff', fileData, file0.size); return; }
     const plan = await ImageEntry.plan(file0, fileData.name);
     if (isPreviewStale(token)) return;
     if (plan.fmt && plan.route === 'browser') {
@@ -246,7 +247,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       await ImageHold.show(AppState.previewUrl || '', () => isPreviewStale(token));
       return;
     }
-    if (ext === 'tif' || ext === 'tiff') {
+    if (isTiffRouteName(fileData.name)) {   // 【変更 0.12361】JBIG・JBIG2 も (復号の前に TIFF に包む。tiff-queue)
       // 【新規 v0.89】マルチページTIFF対応。
       // 設計方針: TIFFは「図面のラスタ版」として使われることが多いため、
       // PDFのような連続スクロール表示にはせず、1ページ=1枚の図面として扱う。
@@ -681,7 +682,7 @@ const TiffPane = {
   /* 窓で描き始めたら true。対象でない・読めないときは false (呼んだ側が今までの作りで出す) */
   async show(fileData: FileRec, pageIndex: number, viewImageEl: HTMLImageElement, token: number,
     keep: { scale: number; fitMode: string | null; tx: number; ty: number; rot: number } | null = null): Promise<boolean> {
-    if (!window.pdfjsLib) return false;
+    if (!window.pdfjsLib || isJbigName(fileData.name)) return false;   // 【変更 0.12361】JBIG・JBIG2 は PDF に包まず、自前で読む
     const file = fileOf(fileData);
     if (file.size > BigFile.limitOf('tiff', file)) return false;   // 【変更 0.2871】「開く」を押したものは TIFF_FILE_MAX_BYTES まで
     const my = ++TiffPane.seq;   // 【追加 0.825】
