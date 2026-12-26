@@ -7,14 +7,14 @@ const ELAPSED_AFTER_MS = 2000;
 
 export interface BusyHandle {   // 待ち表示 1 つを動かす取っ手
   el: HTMLElement;
-  /** fraction: 0〜1 (分からなければ null)。detail: 何件目など */
+  /* fraction: 0〜1 (分からなければ null)。detail: 何件目など */
   set(fraction: number | null, detail?: string): void;
-  /** 終わった (表示を外す) */
+  /* 終わった (表示を外す) */
   done(): void;
 }
 
 export const Busy = {
-  /** host の中に待ちの表示を出す。cancel を渡すと、長くかかったときに「中止」を出す */
+  /* host の中に待ちの表示を出す。cancel を渡すと、長くかかったときに「中止」を出す */
   show(host: HTMLElement, what: string, opts: { cancel?: () => void; cancelText?: string; cancelNow?: boolean } = {}): BusyHandle {   // 【変更 0.3961】cancelNow: 「中止」を初めから出す (長くかかると分かっている大きなファイル)
     const el = document.createElement('div');
     el.className = 'qd-busy';
@@ -77,7 +77,7 @@ export const Busy = {
     };
     return handle;
   },
-  /** 中止したあとに残す一文 */
+  /* 中止したあとに残す一文 */
   // 【修正 0.901】retry (読み直すボタン) を渡せるようにした (0.877 のレビューの R3)。0.900 までは「もう一度開くと読み直します」と出したが、
   // 同じファイルを選び直しても開き直さない作りなので、何も起きなかった。ボタンが無いときは、ほかのファイルへ移って戻る手順を書く
   stopped(host: HTMLElement, what: string, retry?: HTMLButtonElement | null) {

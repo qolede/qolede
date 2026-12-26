@@ -58,7 +58,7 @@ export const CadTools = {
   attrPicked: false,
   _raf: 0,
   available() { return !!CadTools.r && !!CadTools.r.doc; },   // 測る・探す操作が使えるか (図面を開いているか)
-  /** 【追加 0.1047、0.1064 でここへ】管理ファイルの図面縮尺 (「1:500」「1/500」「S=1:500」) から分母。無ければ 0 */
+  /* 【追加 0.1047、0.1064 でここへ】管理ファイルの図面縮尺 (「1:500」「1/500」「S=1:500」) から分母。無ければ 0 */
   scaleOf(fd: FileRec | null | undefined): number {
     const v = fd?.fields ? (fd.fields.find(([t]) => /縮尺/.test(t)) || [])[1] : '';
     const m = /1\s*[:/：／]\s*([\d,]+)/.exec(String(v || ''));
@@ -66,7 +66,7 @@ export const CadTools = {
     return n > 0 && Number.isSafeInteger(n) ? n : 0;
   },
   isSxf(r: CadRenderer | null): r is CadRenderer { return !!(r && r.fileData && /\.(p21|sfc|p2z|sfz)$/i.test(r.fileData.name)); },   // 【変更 0.1564】型を書いた (0.1563 までは any)
-  /** 図面を描き終えたとき (shell/preview-strategies) */
+  /* 図面を描き終えたとき (shell/preview-strategies) */
   attach(r: CadRenderer) {
     CadTools.detach();
     CadTools.r = r;
@@ -137,7 +137,7 @@ export const CadTools = {
     CadTools.syncMarks();
     if (CadTools.frameAt >= 0) { CadTools.frameAt = -1; CadTools.syncFrames(); }
   },
-  /** 表示するファイルが変わったとき・図面を捨てたとき */
+  /* 表示するファイルが変わったとき・図面を捨てたとき */
   detach() {
     const r = CadTools.r;
     if (r) {
@@ -188,7 +188,7 @@ export const CadTools = {
     b.setAttribute('aria-pressed', CadTools.isOpen() ? 'true' : 'false');
     b.classList.toggle('active', CadTools.isOpen());
   },
-  /** 図面の 1 単位の mm (図面の単位。分からなければ用紙の単位) */
+  /* 図面の 1 単位の mm (図面の単位。分からなければ用紙の単位) */
   mmPerUnit(): number {
     const r = CadTools.r;   // 【変更 0.1564】as any を外した
     if (!r) return 1;
@@ -196,7 +196,7 @@ export const CadTools = {
     try { mm = r._lwPolicy().mmPerUnit || 1; } catch { mm = 1; }
     return mm === 1 ? (r._paperMmPerUnit || 1) : mm;
   },
-  /** 【追加 0.1371】レイヤの表示・非表示の並び (変わったら集め直す) */
+  /* 【追加 0.1371】レイヤの表示・非表示の並び (変わったら集め直す) */
   visKey(): string {
     const doc = CadTools.r?.doc;   // 【変更 0.1564】as any を外した
     const ls = doc && doc._layers;
@@ -250,7 +250,7 @@ export const CadTools = {
     CadTools.pgrid = pieceGrid(ps);
     CadTools.texts = collectTexts(groups, MAX_TEXTS);
   },
-  /** 実寸の倍率 (実寸 mm / 図面の 1 単位) と、縮尺の札 */
+  /* 実寸の倍率 (実寸 mm / 図面の 1 単位) と、縮尺の札 */
   factor(): { f: number; label: string } {
     const sel = (document.getElementById('ct-scale') as HTMLSelectElement | null)?.value || 'auto';
     const mm = CadTools.mmPerUnit();
@@ -321,7 +321,7 @@ export const CadTools = {
     });
   },
   setMode(m: Mode) { CadTools.mode = m; CadTools.pts = []; CadTools.attrHit = null; CadTools.attrPicked = false; CadTools.infoHit = null; CadTools.syncModes(); CadTools.renderResult(); CadTools.redraw(); },   // 測り方を替える
-  /** 【追加 0.1100】今の図面の属性のグループ (初めてのときに集める) */
+  /* 【追加 0.1100】今の図面の属性のグループ (初めてのときに集める) */
   groups(): SxfAttrGroup[] {
     const doc = CadTools.r?.doc as CadDocument | undefined;   // 【変更 0.1564】as any を外した
     if (!doc) return [];
@@ -424,7 +424,7 @@ export const CadTools = {
     CadTools.syncHits();
     CadTools.goTo(CadTools.hits[CadTools.hitAt]);
   },
-  /** 文字へ寄せる (文字の高さが画面で 28 画素ほどになるように拡大し、真ん中に置く。今より拡大しているときは倍率を変えない) */
+  /* 文字へ寄せる (文字の高さが画面で 28 画素ほどになるように拡大し、真ん中に置く。今より拡大しているときは倍率を変えない) */
   goTo(t: CadTextHit) {
     const r = CadTools.r;   // 【変更 0.1564】as any を外した
     if (!r) return;

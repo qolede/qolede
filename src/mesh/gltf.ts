@@ -1,4 +1,4 @@
-// 【追加 0.1168】ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File、https://github.com/ezpzfile/ezpzfile-cad) の src/cad/mesh/gltf.ts を写した。
+/*! 【追加 0.1168】ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File、https://github.com/ezpzfile/ezpzfile-cad) の src/cad/mesh/gltf.ts を写した。 */
 // Qolede で変えた所: 知らせ・誤りの文を日本語に、import の .ts を外した。コメントを日本語に (0.6171)。【変更 0.1168】の印の所 (OBJ の材質のファイル・glTF の別のファイル)。
 // glTF 2.0 の読み取り (データ URI を埋めた .gltf の JSON と .glb)。ほかのコードを見ずに、
 // Khronos の glTF 2.0 の仕様書 (https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html) と
@@ -30,7 +30,7 @@ type Op = ['w', string, string | null]   // 部品の返す手順 1 つ (頭の�
   | ['b', string, number, number, Num[], string | null]
   | ['m', number, number, number, number, number, number, number]
   | ['l', number, number] | ['p', Num];
-/** JSON の値そのまま。部品は ±Infinity を {"\u0000n": ±1} で書く */
+/* JSON の値そのまま。部品は ±Infinity を {"\u0000n": ±1} で書く */
 const jv = (v: Raw): Raw => {
   if (Array.isArray(v)) return v.map(jv);
   if (v && typeof v === 'object') {
@@ -46,7 +46,7 @@ const corrupt = () => new MeshError('corrupt', 'glTF の JSON の作りが読め
 type Err = { e?: ['m', string, string] | ['t'] };   // 部品の返す誤り
 const fail = (r: Err): never => { const e = r.e!; throw e[0] === 't' ? corrupt() : new MeshError(e[1] as never, e[2]); };   // 部品の誤りを投げる
 
-/** 【変更 0.1168】externals: 別のファイルのデータ (.bin)。uri (decodeURIComponent した名前) → 中身。Qolede が同じフォルダから探して渡す */
+/* 【変更 0.1168】externals: 別のファイルのデータ (.bin)。uri (decodeURIComponent した名前) → 中身。Qolede が同じフォルダから探して渡す */
 export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externals?: Record<string, Uint8Array> | null): Promise<MeshResult> {
   const t0 = Date.now();
   const k = openKernels();   // glTF を 1 つ読むごとに起こす (ファイルのバイトは読み終わるまで部品の中に置く)

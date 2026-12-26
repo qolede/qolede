@@ -14,7 +14,7 @@ import { CadArc, CadCircle, CadColor, CadHatch, CadLine, CadPolyline, CadText, C
 import type { CadEntity } from './model';
 import { FormatError } from '../common/errors';
 
-/** 項目の型 (仕様書 29 章の番号) */
+/* 項目の型 (仕様書 29 章の番号) */
 export const ProxyGfxType = {
   EXTENTS: 1, CIRCLE: 2, CIRCLE3PT: 3, ARC: 4, ARC3PT: 5, POLYLINE: 6, POLYGON: 7, MESH: 8, SHELL: 9, TEXT: 10, TEXT2: 11,
   XLINE: 12, RAY: 13, COLOR: 14, LAYER: 16, LINETYPE: 18, MARKER: 19, FILL: 20, TRUECOLOR: 22, LNWEIGHT: 23, LTSCALE: 24,
@@ -23,13 +23,13 @@ export const ProxyGfxType = {
 } as const;
 
 export interface ProxyGfxOptions {   // 代理図形の読み方の指定
-  /** 型 10・11 (コードページの文字) を読む解読器。無ければ windows-1252 */
+  /* 型 10・11 (コードページの文字) を読む解読器。無ければ windows-1252 */
   decoder?: TextDecoder | null;
-  /** 型 33 (LWPOLYLINE のビットの並び) を読むときの DWG の版の下 2 桁 (15 = R2000、24 = R2010 …)。DXF は $ACADVER から */
+  /* 型 33 (LWPOLYLINE のビットの並び) を読むときの DWG の版の下 2 桁 (15 = R2000、24 = R2010 …)。DXF は $ACADVER から */
   ver?: number;
 }
 
-/** 代理図形の頭 (全体の大きさ・項目の数) が正しいか。DXF の 92 の後ろの 310 が別の用途 (図形のデータ) のこともあるので先に見る */
+/* 代理図形の頭 (全体の大きさ・項目の数) が正しいか。DXF の 92 の後ろの 310 が別の用途 (図形のデータ) のこともあるので先に見る */
 export function looksLikeProxyGraphics(u: Uint8Array | null | undefined): boolean {
   if (!u || u.length < 8) return false;
   const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
@@ -37,7 +37,7 @@ export function looksLikeProxyGraphics(u: Uint8Array | null | undefined): boolea
   return total >= 8 && total <= u.length && count >= 0 && count <= (total - 8) / 8;
 }
 
-/** 【追加 0.9481】部品 (proxy_gfx.rs) が項目の途中で止まった理由 (0.9480 までの TypeScript の例外と同じ文) */
+/* 【追加 0.9481】部品 (proxy_gfx.rs) が項目の途中で止まった理由 (0.9480 までの TypeScript の例外と同じ文) */
 const REASONS: Record<number, () => Error> = {
   1: () => new RangeError('代理図形が途中で切れている'),
   2: () => new RangeError('点の数がおかしい'),
@@ -51,7 +51,7 @@ const REASONS: Record<number, () => Error> = {
   10: () => new RangeError('LWPOLYLINE の件数が大きすぎる'),
 };
 
-/**
+/*
  * 代理図形を図形にする。base は代理図形を持つ図形の属性 (画層・色・線種・線の太さ)。
  * 描ける項目が 1 つも無ければ null。壊れた項目から後ろは読まない (前までに作った図形は返す)
  */
@@ -130,7 +130,7 @@ export function proxyGraphicsEntities(u: Uint8Array, base: EntityProperties, opt
   return out.length ? out : null;
 }
 
-/** DXF の群 (92 の大きさの後ろの 310 の 16 進の行) から代理図形のバイト列を取り出す。無ければ null */
+/* DXF の群 (92 の大きさの後ろの 310 の 16 進の行) から代理図形のバイト列を取り出す。無ければ null */
 export function proxyBytesFromDxf(codes: { code: number; value: string; bin?: Uint8Array }[]): Uint8Array | null {
   let i = codes.findIndex(c => c.code === 92);
   if (i < 0) return null;

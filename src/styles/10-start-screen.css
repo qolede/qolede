@@ -281,9 +281,8 @@
          回りながら光る (Animated Glowing Gradient Border を元にした)。
            ::before … ぼかした光 (縁の外へにじむ)
            ::after  … 縁 (3px) と、墨色の札
-         どちらも z-index: -1 で、ボタンの中 (isolation: isolate) の字の下に敷く。
-
-         元にしたもの: Animated Glowing Gradient Border by Prasen (@StarKnightt)
+         どちらも z-index: -1 で、ボタンの中 (isolation: isolate) の字の下に敷く。 */
+      /*! 元にしたもの: Animated Glowing Gradient Border by Prasen (@StarKnightt)
            https://codepen.io/StarKnightt/pen/qBvXKwx (2024-01-24 作成)
            MIT License。著作権表示と許諾の文 (CodePen の License 欄の表記のまま):
 
@@ -305,9 +304,8 @@
            AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
            LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
            OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-           SOFTWARE.
-
-         元から変えた点:
+           SOFTWARE. */
+      /* 元から変えた点:
            ・箱 (div 3 つ) でなく、button 1 つと疑似要素 2 つで作る (HTML は変えない)。
            ・色は、元の蛍光色 (緑・黄・水色・桃) でなく、起動画面の 4 色にした。
              最後に最初の色へ戻して、継ぎ目が出ないようにした。

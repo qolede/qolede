@@ -12,7 +12,7 @@ import { base64ToBytes } from '../common/base64';   // 【追加 0.1821】
 import { decodeXmlBytes } from '../common/text-encoding';   // 【変更 0.1563】0.1562 までは prelude の (BOM だけを見る) もの   // 【変更 0.1138】0.1136 は同じ働きの関数をここに持っていた
 import { isSpreadsheetMl } from './xmlss';   // 【追加 0.1137】
 
-/** 先頭の文字 (数 KB) から、フラット XML の Office 文書の種類を見分ける。違えば null */
+/* 先頭の文字 (数 KB) から、フラット XML の Office 文書の種類を見分ける。違えば null */
 export function flatOpcKind(head: string): 'docx' | 'pptx' | 'xlsx' | null {
   const h = head.replace(/^﻿/, '');
   if (!/<(?:[\w.-]+:)?package\b[^>]*xmlns(?::[\w.-]+)?="http:\/\/schemas\.microsoft\.com\/office\/2006\/xmlPackage"/.test(h)) return null;
@@ -28,7 +28,7 @@ export function flatOpcKind(head: string): 'docx' | 'pptx' | 'xlsx' | null {
   return null;
 }
 
-/** 取り出した部品 (名前は先頭の / を外したもの) */
+/* 取り出した部品 (名前は先頭の / を外したもの) */
 export interface FlatPart { name: string; type: string; data: Uint8Array }
 
 const attrOf = (tag: string, name: string) => {   // タグの字から属性の値を取り出す
@@ -38,7 +38,7 @@ const attrOf = (tag: string, name: string) => {   // タグの字から属性の
 // 【変更 0.1821】base64 は common/base64 で解く (0.1820 までは atob の写し。31 回目のレビュー F1)。base64 でない字は今までどおり先に除く
 const b64 = (s: string) => base64ToBytes(s.replace(/[^A-Za-z0-9+/=]/g, ''));
 
-/** フラット XML の文字から部品を取り出す。部品が 1 つも無ければ例外 */
+/* フラット XML の文字から部品を取り出す。部品が 1 つも無ければ例外 */
 export function flatOpcParts(text: string): FlatPart[] {
   const root = /<([\w.-]+:)?package\b/.exec(text);
   if (!root) throw new Error('フラット XML の package がありません');
@@ -71,7 +71,7 @@ export function flatOpcParts(text: string): FlatPart[] {
   return parts;
 }
 
-/** 部品を、圧縮しない ZIP (Office Open XML の包み) にする。[Content_Types].xml は部品の種類から作る */
+/* 部品を、圧縮しない ZIP (Office Open XML の包み) にする。[Content_Types].xml は部品の種類から作る */
 export function partsToZip(parts: FlatPart[]): Uint8Array {
   const enc = new TextEncoder();
   // XML の属性に入れる字の & " < を置き換える
@@ -81,37 +81,37 @@ export function partsToZip(parts: FlatPart[]): Uint8Array {
     parts.filter(p => p.type).map(p => '<Override PartName="/' + esc(p.name) + '" ContentType="' + esc(p.type) + '"/>').join('') + '</Types>';
   return storedZip([{ name: '[Content_Types].xml', data: enc.encode(ct) }, ...parts.filter(p => p.name !== '[Content_Types].xml')]);
 }
-/** 【追加 0.3381】部品を、圧縮しない ZIP にする (並べた順のまま。名前は UTF-8)。0.3380 までは partsToZip の中にあった (1 つの XML の OpenDocument も使う)
+/* 【追加 0.3381】部品を、圧縮しない ZIP にする (並べた順のまま。名前は UTF-8)。0.3380 までは partsToZip の中にあった (1 つの XML の OpenDocument も使う)
  * 【変更 0.3471】ZIP の見出しは common/zip-write の zipStored に 1 つ (バイトは 0.3470 までと同じ) */
 export function storedZip(files: { name: string; data: Uint8Array }[]): Uint8Array {
   return zipStored(files);
 }
 
-/** 先頭のバイト列 (8 KB ほど) から、フラット XML の Office 文書の種類を見分ける (UTF-8・UTF-16) */
+/* 先頭のバイト列 (8 KB ほど) から、フラット XML の Office 文書の種類を見分ける (UTF-8・UTF-16) */
 export function flatOpcKindOf(head: Uint8Array): 'docx' | 'pptx' | 'xlsx' | null {
   return flatOpcKind(decodeXmlBytes(head.subarray(0, 8192 & ~1)));
 }
 
-/** 【追加 0.1138】先頭の文字 (数 KB) が Word 2003 の XML 文書 (<w:wordDocument>) か */
+/* 【追加 0.1138】先頭の文字 (数 KB) が Word 2003 の XML 文書 (<w:wordDocument>) か */
 export function isWordMl2003(head: string): boolean {
   const h = head.replace(/^\uFEFF/, '');
   return /<(?:[\w.-]+:)?wordDocument\b[^>]*xmlns(?::[\w.-]+)?="http:\/\/schemas\.microsoft\.com\/office\/word\/2003\/wordml"/.test(h);
 }
 
-/** 【追加 0.3504】先頭を見て MS Project の XML (MSPDI) か (根が http://schemas.microsoft.com/project の Project) */
+/* 【追加 0.3504】先頭を見て MS Project の XML (MSPDI) か (根が http://schemas.microsoft.com/project の Project) */
 export function isMspdi(head: string): boolean {
   const m = /<(?:[\w.-]+:)?Project\b[^>]*>/.exec(head.replace(/<\?[^]*?\?>|<!--[^]*?-->/g, ''));
   return !!m && /xmlns(?::[\w.-]+)?\s*=\s*["']http:\/\/schemas\.microsoft\.com\/project["']/.test(m[0]);
 }
 
-/** 【追加 0.1137】.xml の Office 文書の種類 (フラット XML は docx・pptx・xlsx、XML スプレッドシート 2003 は xmlss)。違えば null。
+/* 【追加 0.1137】.xml の Office 文書の種類 (フラット XML は docx・pptx・xlsx、XML スプレッドシート 2003 は xmlss)。違えば null。
  * 【変更 0.1138】Word 2003 の XML 文書は wordml */
 export function officeXmlKindOf(head: Uint8Array): 'docx' | 'pptx' | 'xlsx' | 'xmlss' | 'wordml' | 'mspdi' | null {
   const h = decodeXmlBytes(head.subarray(0, 8192 & ~1));
   return flatOpcKind(h) || (isSpreadsheetMl(h) ? 'xmlss' : (isWordMl2003(h) ? 'wordml' : (isMspdi(h) ? 'mspdi' : null)));   // 【変更 0.3504】MS Project の XML (mspdi)
 }
 
-/** フラット XML のバイト列を、docx・pptx・xlsx の ZIP にする (種類が違えば null) */
+/* フラット XML のバイト列を、docx・pptx・xlsx の ZIP にする (種類が違えば null) */
 export function flatOpcToZip(u8: Uint8Array): { kind: 'docx' | 'pptx' | 'xlsx'; zip: Uint8Array } | null {
   const kind = flatOpcKindOf(u8);
   if (!kind) return null;

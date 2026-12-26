@@ -9,14 +9,14 @@ type DwgPoint3 = [number, number, number];   // 点 [x, y, z]
 // 【変更 0.10821】埋め込まれた複数行の文字 (readDwgEmbeddedMtext) と後ろの欄 (skipDwgEmbeddedMtextTail) の読みは rust/kernels の dwg_ent.rs
 // (embedded_mtext・att_tail) に移した
 
-/** MULTILEADER の読み取りの結果 (描くのに使う分だけ) */
+/* MULTILEADER の読み取りの結果 (描くのに使う分だけ) */
 export interface DwgMLeader {
   roots: { conn: DwgPoint3 | null; dir: DwgPoint3 | null; doglegLen: number; lines: DwgPoint3[][] }[];
   lineHandles: number;          // 線ごとのハンドル (R2010 から 線種・矢印の 2 つずつ) の数
   scale: number; textHeight: number; arrowSize: number; landingGap: number;
   text: { content: string; loc: DwgPoint3; dir: DwgPoint3; rot: number; width: number; height: number; spacing: number; color: { index: number; rgb: number | null; raw?: number }; align: number } | null;
   block: { loc: DwgPoint3; scale: DwgPoint3; rot: number; color: { index: number; rgb: number | null; raw?: number } } | null;
-  /** 文字・ブロックの後ろの、図形の欄 */
+  /* 文字・ブロックの後ろの、図形の欄 */
   leaderType: number; leaderColor: { index: number; rgb: number | null; raw?: number }; landing: boolean; dogleg: boolean; landingDist: number; styleArrowSize: number;
 }
 // 【変更 0.10721】MULTILEADER の読み (readDwgMLeader) は rust/kernels の dwg_ent.rs に移した (読み終えた形は上の DwgMLeader)

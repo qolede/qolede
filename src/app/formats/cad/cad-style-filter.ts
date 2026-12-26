@@ -17,10 +17,10 @@ type LayerCache = Record<string, CadEntity[]>;   // レイヤ → 図形の並�
 
 const ACI_NAME: Record<number, string> = { 1: '赤', 2: '黄', 3: '緑', 4: '水色', 5: '青', 6: '紫', 7: '白/黒' };
 const SOLID = ['', 'continuous', 'byblock', 'bylayer'];
-/** 【追加 0.4541】名前の並べ方 (localeCompare に言語と numeric を渡すと呼ぶたびに照合の表を作り直して遅い) */
+/* 【追加 0.4541】名前の並べ方 (localeCompare に言語と numeric を渡すと呼ぶたびに照合の表を作り直して遅い) */
 const BY_NAME = new Intl.Collator('ja', { numeric: true });
 
-/** 図形の色の鍵と、一覧に出す名前・見本の色 (ファイルの色。背景に合わせる前) */
+/* 図形の色の鍵と、一覧に出す名前・見本の色 (ファイルの色。背景に合わせる前) */
 export function colorKeyOf(ent: CadEntity, layerColor: CadColor | null | undefined): { key: string; name: string; hex: string } {
   const pr = ent.properties();
   if (pr.jwwScreenColor && typeof pr.penNumber === 'number') {
@@ -33,7 +33,7 @@ export function colorKeyOf(ent: CadEntity, layerColor: CadColor | null | undefin
   if (n >= 1 && n <= 255) return { key: 'aci:' + n, name: (ACI_NAME[n] ? ACI_NAME[n] + ' ' : '') + '(色番号 ' + n + ')', hex };
   return { key: 'rgb:' + hex, name: hex, hex };
 }
-/** 図形の線種の鍵と名前 (ByLayer はレイヤの線種。実線・ByBlock・名前の無いものは「実線」) */
+/* 図形の線種の鍵と名前 (ByLayer はレイヤの線種。実線・ByBlock・名前の無いものは「実線」) */
 export function ltypeKeyOf(ent: CadEntity, doc: CadDocument): { key: string; name: string } {
   const pr = ent.properties();
   let lt = pr.lineTypeName || '';
@@ -48,20 +48,20 @@ export class CadStyleFilter {
   hidden: Record<StyleKind, Set<string>> = { color: new Set(), ltype: new Set() };
   keys = new WeakMap<CadEntity, [string, string]>();
   constructor(doc: CadDocument) { this.doc = doc; }
-  /** 何か隠しているか (隠していなければ描くときに鍵を引かない) */
+  /* 何か隠しているか (隠していなければ描くときに鍵を引かない) */
   active() { return this.hidden.color.size > 0 || this.hidden.ltype.size > 0; }
   keysOf(ent: CadEntity, layerColor: CadColor | null | undefined): [string, string] {   // 図形の色と線種の鍵 (覚えて使い回す)
     let k = this.keys.get(ent);
     if (!k) { k = [colorKeyOf(ent, layerColor).key, ltypeKeyOf(ent, this.doc).key]; this.keys.set(ent, k); }
     return k;
   }
-  /** 描かない図形か (色か線種のどちらかが隠れている) */
+  /* 描かない図形か (色か線種のどちらかが隠れている) */
   hides(ent: CadEntity, layerColor: CadColor | null | undefined) {
     if (!this.active()) return false;
     const [c, l] = this.keysOf(ent, layerColor);
     return this.hidden.color.has(c) || this.hidden.ltype.has(l);
   }
-  /** 一覧。caches はレイヤごとの図形 (描く対象)。色は名前の順ではなく、色番号・線色の番号の順、線種は実線を先に名前の順 */
+  /* 一覧。caches はレイヤごとの図形 (描く対象)。色は名前の順ではなく、色番号・線色の番号の順、線種は実線を先に名前の順 */
   infos(kind: StyleKind, caches: LayerCache[]): StyleInfo[] {
     const map = new Map<string, StyleInfo>();
     for (const cache of caches) for (const ln in cache) {

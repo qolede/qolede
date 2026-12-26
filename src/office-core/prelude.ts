@@ -17,20 +17,20 @@ export interface OfficeZip {
   has(n: string): boolean; names(): string[]; size(n: string): number;   // 【追加 0.394】size: 展開した大きさ (無ければ 0)
   bytes(n: string): Promise<Uint8Array | null>; text(n: string): Promise<string | null>; xml(n: string): Promise<Document | null>;
 }
-/** 部品の関係 (rels) の 1 つ。type は末尾の語 (worksheet・image など) */
+/* 部品の関係 (rels) の 1 つ。type は末尾の語 (worksheet・image など) */
 export interface OfficeRel { type: string; target: string; external: boolean; }
-/** 取り出した画像 (url が null なら表示できない形式。kind は png・jpeg … emf・wmf・tiff・unknown) */
+/* 取り出した画像 (url が null なら表示できない形式。kind は png・jpeg … emf・wmf・tiff・unknown) */
 export interface OfficeMediaRef { url: string | null; kind: string; }
 export interface OfficeMedia { get(part: string): Promise<OfficeMediaRef | null>; }   // 部品の名前から画像を引く口
-/** 作った Blob URL の控え (文書を閉じるときに片付ける。closed は閉じた印) */
+/* 作った Blob URL の控え (文書を閉じるときに片付ける。closed は閉じた印) */
 export type OfficeUrls = string[] & { closed?: boolean };
-/** テーマ (色・書体・線の太さ) */
+/* テーマ (色・書体・線の太さ) */
 export interface OfficeTheme {
   colors: Record<string, string>;
   fonts: { majorLatin: string | null; majorEa: string | null; minorLatin: string | null; minorEa: string | null };
   lineW: number[];
 }
-/** XML の要素を探す関数が受けるもの */
+/* XML の要素を探す関数が受けるもの */
 type XmlNode = Element | Document | null | undefined;
 
 // =================================================================================================
@@ -52,7 +52,7 @@ const PART_LIMIT = OFFICE_PART_BYTES;
 
 // 利用者にそのまま見せてよい文言を持つ例外
 export class OfficeError extends UserError {}   // 【変更 0.563】利用者向けのエラーの 1 つ
-/**
+/*
  * 【追加 0.8512】パスワード (合言葉) で暗号化された .doc・.xls・.ppt。wrong は、渡したパスワードが合わなかったか。
  * 画面の側 (office-view) はこれを受けて合言葉を聞き、聞いたパスワードを付けて開き直す
  */
@@ -63,7 +63,7 @@ export class OfficePasswordError extends OfficeError {
     this.wrong = wrong;
   }
 }
-/** 【追加 0.900】.doc・RTF の表のセルが DOC_TABLE_CELLS を超えたときの文 (0.877 のレビュー R1・R5) */
+/* 【追加 0.900】.doc・RTF の表のセルが DOC_TABLE_CELLS を超えたときの文 (0.877 のレビュー R1・R5) */
 export const TABLE_CELLS_MSG = '表のセルが多すぎるため表示できません (' + DOC_TABLE_CELLS / 10000 + ' 万個まで)。';
 
 // 【変更 0.1563】XML のバイト列を文字にする decodeXmlBytes は common/text-encoding の 1 つを使う。0.1562 まではここに同じ名前の別の関数があり、
@@ -72,7 +72,7 @@ export const TABLE_CELLS_MSG = '表のセルが多すぎるため表示できま
 // 【変更 0.1931】途中で壊れているか (ブラウザーが入れた parsererror があるか) の見分けは common/xml-error に (36 回目のレビュー RF1)。
 // 0.900〜0.1911 はここに同じ見分け方 (名前空間をわざと壊した XML で調べる) の写しを持っていた
 export const XML_BROKEN_NOTE = 'XML が途中で壊れているため、読めた所までを表示しています。';
-/** 【変更 0.900】notes を渡すと、途中で壊れた XML (読めた所までを使う) のときに知らせの文を足す (0.877 のレビュー R6) */
+/* 【変更 0.900】notes を渡すと、途中で壊れた XML (読めた所までを使う) のときに知らせの文を足す (0.877 のレビュー R6) */
 export function parseXml(text: string, name?: string, notes?: string[]) {
   const doc = new DOMParser().parseFromString(text, 'application/xml');
   const root = doc.documentElement;
@@ -87,7 +87,7 @@ export function parseXml(text: string, name?: string, notes?: string[]) {
 
 // 名前空間の接頭辞はファイルによって違う (w: / ns0: など) ので、要素も属性も
 // 局所名 (localName) で探す。
-/**
+/*
  * 【追加 0.2281】文書のプロパティの日時 (OOXML の docProps/core.xml の dcterms:created・ODF の meta.xml・XML スプレッドシート 2003 の Created など。
  * W3CDTF / ISO 8601) を Date に。日付だけ (2026-12-11) は、その日の PC の時刻の 0 時 (時差の無い時刻つきは PC の時刻なので、それにそろえる)。
  * 無い日 (2 月 30 日・13 月) は読まない (new Date は 3 月 2 日などへ繰り上げる)。読めなければ undefined。
@@ -275,7 +275,7 @@ function normPart(n: string) {   // 部品の名前を / 区切り・先頭の /
 }
 // 【変更 0.9914】部品の関係 (rels) の読み (Target を元の部品の場所から見た書庫の中の名前にする所も) は rust/kernels/src/ooxml.rs の ooxml_rels
 //   (xlsx のブックの読み [xlsx.rs] と同じもの)。0.9913 までの TypeScript は tests/unit/ref/ooxml-prelude-ts.ts
-/** 関係の XML の文字 (text) を読む。part は関係の元の部品、name は知らせに出す名前 (根から壊れていれば OfficeError) */
+/* 関係の XML の文字 (text) を読む。part は関係の元の部品、name は知らせに出す名前 (根から壊れていれば OfficeError) */
 export function relsFromText(text: string, part: string, name: string): Map<string, OfficeRel> {
   const list = withKernels((k, put) => {
     const t = put(utf16Bytes(text)), p = put(utf16Bytes(part));
@@ -286,7 +286,7 @@ export function relsFromText(text: string, part: string, name: string): Map<stri
   for (const [id, type, target, external] of list) m.set(id, { type, target, external });
   return m;
 }
-/** 部品 part の関係の部品の名前 (xl/workbook.xml → xl/_rels/workbook.xml.rels) */
+/* 部品 part の関係の部品の名前 (xl/workbook.xml → xl/_rels/workbook.xml.rels) */
 export function relsPathFor(part: string) {
   const i = part.lastIndexOf('/');
   return part.slice(0, i + 1) + '_rels/' + part.slice(i + 1) + '.rels';
@@ -385,7 +385,7 @@ export function imagePlaceholder(kind: string, wPx?: number, hPx?: number) {
   return d;
 }
 
-/** 【追加 0.3483】表のセルの斜線を背景の線にする (Excel・Word の表で共通)。角から角への線形の色の変わり目は、残りの 2 つの角を通る
+/* 【追加 0.3483】表のセルの斜線を背景の線にする (Excel・Word の表で共通)。角から角への線形の色の変わり目は、残りの 2 つの角を通る
  *  (CSS の決まり) ので、up (左下 → 右上) は「to bottom right」の 50%、down (左上 → 右下) は「to top right」の 50% に線を引く。w は線の太さ (px) */
 export function diagonalLinesCss(up: { w: number; color: string } | null, down: { w: number; color: string } | null): string {
   const line = (dir: string, b: { w: number; color: string }) => {

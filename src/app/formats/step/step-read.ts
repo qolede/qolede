@@ -23,7 +23,7 @@ export const MESH_EXTS: Record<string, MeshFileFormat> = { gltf: 'gltf', glb: 'g
 export const STEP_EXTS: Record<string, StepFormat> = { stp: 'step', step: 'step', igs: 'iges', iges: 'iges', brep: 'brep', brp: 'brep', ...MESH_EXTS };
 export const STEP_FORMAT_NAME: Record<StepFormat, string> = { step: 'STEP', iges: 'IGES', brep: 'BREP', gltf: 'glTF', glb: 'glTF (GLB)', obj: 'OBJ', stl: 'STL', fbx: 'FBX', '3ds': '3DS', ply: 'PLY' };
 export function isMeshFormat(f: StepFormat | null): f is MeshFileFormat { return !!f && (Object.hasOwn(MESH_EXTS, f) || f === 'ply'); }   // 3D メッシュの形式か (PLY を含む)
-/** 【追加 0.1168】中身が 2 進の 3D メッシュか (「文字」で見ても読めない)。STL は先頭が solid でも 2 進のことがあるので、頭の 1 KB に制御文字があるかで見る */
+/* 【追加 0.1168】中身が 2 進の 3D メッシュか (「文字」で見ても読めない)。STL は先頭が solid でも 2 進のことがあるので、頭の 1 KB に制御文字があるかで見る */
 export function isBinaryMesh(f: StepFormat | null, head: Uint8Array): boolean {
   if (f === 'glb' || f === 'fbx' || f === '3ds') return true;
   if (f !== 'stl') return false;
@@ -32,28 +32,28 @@ export function isBinaryMesh(f: StepFormat | null, head: Uint8Array): boolean {
   return false;
 }
 
-/** complete: 見出しの終わり (ENDSEC;) まで読めたか (【追加 0.769】)。tooLong: 上限まで読んでも見出しが終わらなかった (【追加 0.822】) */
+/* complete: 見出しの終わり (ENDSEC;) まで読めたか (【追加 0.769】)。tooLong: 上限まで読んでも見出しが終わらなかった (【追加 0.822】) */
 export interface StepHead { schema: string; name: string[]; desc: string[]; complete?: boolean; tooLong?: boolean }
 
-/**
+/*
  * 【追加 0.769】ISO 10303-21 の文を、文字列 ('…' の '' を含む) と注釈 (/* … *\/) を見分けて ; で区切る。注釈は文から除く。
  * 0.766 までは見出しを正規表現で切り出し、説明の文字列の中の ENDSEC; や、FILE_NAME の文字列の中の ); で見出しが切れ、
  * 注釈の中の偽の HEADER を本物として読んだ (0.758 のレビューの STEP 見出し文字列内 ENDSEC・ファイル名内区切り・コメント内見出し)
  */
 /* 【変更 0.11973】文に区切る所と見出しの読みは rust/kernels の ifc_detail.rs の step_head */
-/** 先頭の文字から HEADER を読む。ISO 10303-21 でなければ null */
+/* 先頭の文字から HEADER を読む。ISO 10303-21 でなければ null */
 export function readStepHead(text: string): StepHead | null {
   return withKernels((k, put) => { k.step_head(put(utf16Bytes(text)).ptr, text.length); return takeJson(k); });
 }
-/** SXF (P21) の図面か */
+/* SXF (P21) の図面か */
 export const isSxfSchema = (schema: string) => /ASSOCIATIVE_DRAUGHTING/i.test(schema);
-/** IFC か (拡張子が違っても中身で) */
+/* IFC か (拡張子が違っても中身で) */
 export const isIfcSchema = (schema: string) => /^\s*IFC/i.test(schema);
-/** 3D の形を持つ STEP の応用 (AP203・AP214・AP242 など) か。.p21 で来たものを 3D に回すのに使う */
+/* 3D の形を持つ STEP の応用 (AP203・AP214・AP242 など) か。.p21 で来たものを 3D に回すのに使う */
 export const isStep3dSchema = (schema: string) =>
   !isSxfSchema(schema) && /CONFIG_CONTROL_DESIGN|AUTOMOTIVE_DESIGN|AP203|AP214|AP242|MANAGED_MODEL_BASED_3D_ENGINEERING|AP209|STRUCTURAL_ANALYSIS_DESIGN|SHIP_STRUCTURES|PLANT_SPATIAL/i.test(schema);
 
-/** ファイルの先頭から見出しを読む。読めなければ null (例外にしない) */
+/* ファイルの先頭から見出しを読む。読めなければ null (例外にしない) */
 export async function readStepHeadOf(file: Blob): Promise<StepHead | null> {
   try {
     const u8 = new Uint8Array(await file.slice(0, STEP_HEAD_BYTES).arrayBuffer());
@@ -87,7 +87,7 @@ function wasmBytes() {   // STEP などを読む部品の WebAssembly を解い�
 
 export class StepReadError extends Error {}   // 3D モデルを読めなかったときの誤り
 
-/**
+/*
  * 【追加 0.822】ファイル全体を片ずつ読む。alive が偽になったら読むのをやめて null を返す。Blob.arrayBuffer() は途中で止められず、
  * 0.821 までは大きなファイルの読み込み中に別のファイルへ移っても、最後まで読んでから捨てた (0.758 のレビューの STEP 中断後読込継続)
  */
@@ -103,17 +103,17 @@ export async function readBlobAlive(file: { size: number; stream(): ReadableStre
   return n === out.length ? out.buffer as ArrayBuffer : out.slice(0, n).buffer as ArrayBuffer;
 }
 
-/** 【追加 0.1735】Worker からの結果を受け取れなかった (構造化複製を戻せなかった。大きな形でメモリーが足りないときなど) ときの知らせ。
+/* 【追加 0.1735】Worker からの結果を受け取れなかった (構造化複製を戻せなかった。大きな形でメモリーが足りないときなど) ときの知らせ。
  *  0.1734 までは onmessageerror を受けず、Promise が決まらないまま「読み込み中」で止まり、Worker も止めずに残った (CAD・TIFF の Worker は受けていた) */
 export const MSG_ERROR = 'Worker からの結果を受け取れませんでした (メモリーが足りないかもしれません)';
-/** 形を読む。alive が偽になったら Worker を止めて null を返す。読めなかったら StepReadError */
+/* 形を読む。alive が偽になったら Worker を止めて null を返す。読めなかったら StepReadError */
 export async function readStepGeometry(file: Blob, format: StepFormat, alive: () => boolean): Promise<StepGeom | null> {
   // 【追加 0.769】読み始める前にも、表示が替わっていないか見る (替わっていれば、ファイル全体を読まない)。部品の展開は次の表示でも使うので待つ
   // (0.758 のレビューの STEP 中断後読込継続)
   const d = await runStepWorker(file, format, alive);
   return d && d.geom ? d.geom : null;
 }
-/** 【追加 0.2241】STEP・IGES・BREP の Worker を動かす (readStepGeometry と縮小画像 readGeomThumb が使う。0.2240 までは readStepGeometry の中) */
+/* 【追加 0.2241】STEP・IGES・BREP の Worker を動かす (readStepGeometry と縮小画像 readGeomThumb が使う。0.2240 までは readStepGeometry の中) */
 async function runStepWorker(file: Blob, format: StepFormat, alive: () => boolean, thumb?: number): Promise<{ geom?: StepGeom; thumb?: ThumbPixels | null } | null> {
   if (!alive()) return null;
   const bin = await wasmBytes();
@@ -123,7 +123,7 @@ async function runStepWorker(file: Blob, format: StepFormat, alive: () => boolea
   const wasm = bin.slice().buffer;
   return runWorker(new StepWorker(), alive, { wasm, buffer: buf, format, thumb, kernels: kernelsModule() }, [wasm, buf]);   // 【修正】kernels = 三角形を表示の束にする step_geom.rs と縮小画像の geom_thumb.rs。0.10983 からは縮小画像のときしか渡さず、3D の表示が読めなかった
 }
-/** 【追加 0.2241】読み取りの Worker に頼んで、答え ({ok: true, …}) を返す。alive が偽になったら Worker を止めて null。読めなかったら StepReadError。
+/* 【追加 0.2241】読み取りの Worker に頼んで、答え ({ok: true, …}) を返す。alive が偽になったら Worker を止めて null。読めなかったら StepReadError。
  *  0.2240 までは STEP と 3D メッシュに同じ 15 行の写しがあった */
 function runWorker<T>(w: Worker, alive: () => boolean, msg: object, transfer: Transferable[]): Promise<T | null> {
   return new Promise<T | null>((resolve, reject) => {
@@ -141,12 +141,12 @@ function runWorker<T>(w: Worker, alive: () => boolean, msg: object, transfer: Tr
   });
 }
 
-/** 【追加 0.1168】3D メッシュの読み取りの結果。notes は読み取りの知らせ (単位の推定・読まなかった部分など) */
+/* 【追加 0.1168】3D メッシュの読み取りの結果。notes は読み取りの知らせ (単位の推定・読まなかった部分など) */
 export interface MeshRead { geom: StepGeom; notes: string[]; info: Record<string, string | number> }
-/** 【追加 0.1168】同じフォルダの関係ファイル。mtl は OBJ の材質 (.mtl の文字)、externals は glTF の外部の .bin・画像 (uri → 中身) */
+/* 【追加 0.1168】同じフォルダの関係ファイル。mtl は OBJ の材質 (.mtl の文字)、externals は glTF の外部の .bin・画像 (uri → 中身) */
 export interface MeshExtras { mtl?: string | null; externals?: Record<string, Uint8Array> | null }
 
-/** 【追加 0.1168】3D メッシュを読む (Worker の中で)。alive が偽になったら Worker を止めて null を返す。読めなかったら StepReadError */
+/* 【追加 0.1168】3D メッシュを読む (Worker の中で)。alive が偽になったら Worker を止めて null を返す。読めなかったら StepReadError */
 // 【変更 0.8461】format: 拡張子から決めた形式 (中身で見分けられないときの手がかり。途中で切れたバイナリの STL)
 export async function readMeshGeometry(file: Blob, alive: () => boolean, extras?: MeshExtras | null, format?: StepFormat | null): Promise<MeshRead | null> {
   const d = await runMeshWorker(file, alive, extras, 0, format);
@@ -160,7 +160,7 @@ async function runMeshWorker(file: Blob, alive: () => boolean, extras?: MeshExtr
     { buffer: buf, mtl: extras?.mtl ?? null, externals: extras?.externals ?? null, thumb, hint: hint ?? null, kernels: kernelsModule() }, [buf]);   // 【変更 0.9791】kernels = 計算の部品 (メッシュの組み立て)
 }
 
-/**
+/*
  * 【追加 0.2241】一覧の縮小画像: STEP・IGES・BREP・3D メッシュを Worker で読み、Worker の中で size × size の画素に描いて受け取る
  * (形は本体へ戻さない。common/geom-thumb)。形が無ければ null、やめたら null、読めなければ StepReadError
  */

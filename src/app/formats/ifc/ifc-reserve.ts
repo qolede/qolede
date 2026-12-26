@@ -29,7 +29,7 @@ const PARTS: Record<string, { schema: () => Promise<string>; mapping: () => Prom
   ifc4x3_add2: { schema: schema4x3Gz, mapping: mapping4x3Gz },
 };
 
-/** FILE_SCHEMA の名前から、同梱の差し込みの部品の名前。合うものが無ければ '' */
+/* FILE_SCHEMA の名前から、同梱の差し込みの部品の名前。合うものが無ければ '' */
 export function iosSchemaOf(fileSchema: string): string {
   const s = fileSchema.toUpperCase().replace(/\s+/g, '');
   if (/^IFC4X3/.test(s)) return 'ifc4x3_add2';
@@ -37,7 +37,7 @@ export function iosSchemaOf(fileSchema: string): string {
   if (/^IFC2X3/.test(s)) return 'ifc2x3';
   return '';
 }
-/** ファイルの頭から FILE_SCHEMA の最初の名前 */
+/* ファイルの頭から FILE_SCHEMA の最初の名前 */
 export function fileSchemaOf(bytes: Uint8Array): string {
   const head = new TextDecoder('latin1').decode(bytes.subarray(0, 65536));
   const m = /FILE_SCHEMA\s*\(\s*\(\s*'([^']*)'/i.exec(head);
@@ -48,12 +48,12 @@ const unpackBytes = async (b64: string) => (await unpackGzipBase64(b64)).buffer;
 const unpackText = async (b64: string) => new TextDecoder().decode(await unpackBytes(b64));   // 同梱の部品の字を展開する
 
 export interface IosRetry {   // IfcOpenShell での取り直しの結果
-  /** 取り直しを試みたか (しなかったときの理由は skipped) */
+  /* 取り直しを試みたか (しなかったときの理由は skipped) */
   skipped: string;
   got: number;
 }
 
-/** 取り直す。elem は物ができるたびに呼ぶ。alive が偽になったら Worker を止めて null */
+/* 取り直す。elem は物ができるたびに呼ぶ。alive が偽になったら Worker を止めて null */
 export async function retryWithIfcOpenShell(bytes: Uint8Array, ids: number[], coord: number[], alive: () => boolean, elem: (e: IosElem) => void): Promise<IosRetry | null> {
   if (!ids.length) return { skipped: 'none', got: 0 };
   if (bytes.byteLength > IFC_RESERVE_FILE_BYTES) return { skipped: 'size', got: 0 };

@@ -19,7 +19,7 @@ import { PdfPane } from '../formats/pdf/pdf-view';
 import { currentViewKind } from './layer-page-bars';
 import { CadRenderer } from '../formats/cad/cad-renderer';
 
-/** PDF のページを描き直す大きさ (長い辺を max 画素に。小さいページは 2 倍まで) */
+/* PDF のページを描き直す大きさ (長い辺を max 画素に。小さいページは 2 倍まで) */
 export function pinSize(w: number, h: number, max: number): { width: number; height: number; scale: number } {
   if (!(w > 0 && h > 0)) return { width: 1, height: 1, scale: 1 };
   const scale = Math.min(max / Math.max(w, h), 8);
@@ -40,7 +40,7 @@ export const SidePin = {
     const fd = AppState.files[AppState.currentIndex];
     return fd ? (fd.title ? fd.title + ' (' + fd.name + ')' : fd.name) : '';
   },
-  /** 今の表示を写し取った canvas。写し取れなければ理由の文 */
+  /* 今の表示を写し取った canvas。写し取れなければ理由の文 */
   async capture(): Promise<HTMLCanvasElement | string> {
     const kind = currentViewKind();
     if (kind === 'cad') {
@@ -113,7 +113,7 @@ export const SidePin = {
     if (b) { b.setAttribute('aria-pressed', String(SidePin.isOpen())); b.classList.toggle('active', SidePin.isOpen()); }
     document.body.classList.toggle('qd-side-pin', SidePin.isOpen());
   },
-  /** 欄を作る (初めて残すとき)。#viewer-column の前 (ツリーと表示の間) に置く */
+  /* 欄を作る (初めて残すとき)。#viewer-column の前 (ツリーと表示の間) に置く */
   ensure(): HTMLElement {
     if (SidePin.el) return SidePin.el;
     const el = document.createElement('aside');
@@ -176,14 +176,14 @@ export const SidePin = {
     img.style.transform = 'translate(' + v.x + 'px,' + v.y + 'px) scale(' + v.s + ')';
     SidePin.fitted = false;
   },
-  /** 成果品を閉じたとき */
+  /* 成果品を閉じたとき */
   reset() { SidePin.close(); },
   init() {   // ボタンの操作を用意する
     document.getElementById('tb-side-pin')?.addEventListener('click', () => SidePin.toggle());
   }
 };
 
-/** 表示の canvas を写す (透けた所は bg で塗る) */
+/* 表示の canvas を写す (透けた所は bg で塗る) */
 function copyCanvas(src: HTMLCanvasElement, bg: string): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = src.width; c.height = src.height;

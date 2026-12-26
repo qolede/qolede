@@ -26,9 +26,9 @@ const STAND_IN: Record<string, { kind: string; mime: string }> = {
   odg: { kind: 'odp', mime: 'application/vnd.oasis.opendocument.presentation' },
   odm: { kind: 'odt', mime: 'application/vnd.oasis.opendocument.text' }
 };
-/** 表示用ライブラリに代わりの種類で渡せる OpenDocument の種類か (odg・odm) */
+/* 表示用ライブラリに代わりの種類で渡せる OpenDocument の種類か (odg・odm) */
 export function odfStandInKind(kind: string | null | undefined): string | null { return kind && STAND_IN[kind] ? STAND_IN[kind].kind : null; }
-/** content.xml (または 1 つの XML の全体) の本文の要素の名前を替える。pre は office の名前空間の接頭辞 (「office:」など) */
+/* content.xml (または 1 つの XML の全体) の本文の要素の名前を替える。pre は office の名前空間の接頭辞 (「office:」など) */
 function standInBody(text: string, from: string, pre: string): string {
   if (from !== 'odg') return text;
   const p = pre.replace(/[.]/g, '\\.');
@@ -36,7 +36,7 @@ function standInBody(text: string, from: string, pre: string): string {
 }
 
 export interface OdfStandIn { kind: string; from: string; zip: Uint8Array; }   // 別の種類の形に組み直した ODF
-/** 【追加 0.3382】ZIP の odg・odm を、odp・odt の形の ZIP (圧縮しない) に組み直す。違う種類・読めないときは null */
+/* 【追加 0.3382】ZIP の odg・odm を、odp・odt の形の ZIP (圧縮しない) に組み直す。違う種類・読めないときは null */
 export async function odfStandInZip(buf: ArrayBuffer, from: string): Promise<OdfStandIn | null> {
   const to = STAND_IN[from];
   if (!to) return null;
@@ -68,7 +68,7 @@ export async function odfStandInZip(buf: ArrayBuffer, from: string): Promise<Odf
   }
 }
 
-/** 根の要素 (office:document) の開きの札。無ければ null */
+/* 根の要素 (office:document) の開きの札。無ければ null */
 function rootTag(text: string): { pre: string; tag: string; end: number } | null { return rootTagOf(text, 'document'); }
 function rootTagOf(text: string, name: string): { pre: string; tag: string; end: number } | null {   // 頭の 64 KB から name の開始タグを探す (接頭辞・タグ・終わりの位置。無ければ null)
   const m = new RegExp('<([A-Za-z_][\\w.-]*:)?' + name + '(?=[\\s>])[^>]*>').exec(text.slice(0, 65536));
@@ -79,7 +79,7 @@ const attr = (tag: string, name: string) => {   // タグの字から属性の�
   const m = new RegExp('\\s(?:[A-Za-z_][\\w.-]*:)?' + name + '\\s*=\\s*(["\'])([^"\']*)\\1').exec(tag);
   return m ? m[2] : null;
 };
-/** 根の直下の要素 (office:body など) を、開きから閉じまで切り出す。無ければ '' */
+/* 根の直下の要素 (office:body など) を、開きから閉じまで切り出す。無ければ '' */
 function section(text: string, from: number, pre: string, name: string): string {
   const open = new RegExp('<' + pre.replace(/[.]/g, '\\.') + name + '(?=[\\s/>])', 'g');
   open.lastIndex = from;
@@ -97,7 +97,7 @@ const MIME_EXT: Record<string, string> = {
   'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'image/x-emf': 'emf', 'image/emf': 'emf',
   'image/x-wmf': 'wmf', 'image/wmf': 'wmf', 'image/bmp': 'bmp', 'image/tiff': 'tif', 'image/webp': 'webp', 'image/x-vclgraphic': 'svm'
 };
-/** バイト列の頭から画像の種類 (拡張子) を見る */
+/* バイト列の頭から画像の種類 (拡張子) を見る */
 function sniffExt(b: Uint8Array): string {
   if (b[0] === 0x89 && b[1] === 0x50) return 'png';
   if (b[0] === 0xFF && b[1] === 0xD8) return 'jpg';
@@ -109,7 +109,7 @@ function sniffExt(b: Uint8Array): string {
   return 'bin';
 }
 
-/** 先頭のバイト列 (1 KB ほど) が 1 つの XML の OpenDocument か */
+/* 先頭のバイト列 (1 KB ほど) が 1 つの XML の OpenDocument か */
 export function looksFlatOdfBytes(head: Uint8Array): boolean {
   const h = decodeXmlBytes(head.subarray(0, head.length & ~1)).replace(/^\uFEFF/, '');
   return /^\s*</.test(h) && looksFlatOdf(h);
@@ -117,7 +117,7 @@ export function looksFlatOdfBytes(head: Uint8Array): boolean {
 
 export interface FlatOdfZip { kind: string; zip: Uint8Array; from?: string; }   // 【変更 0.3382】from: 代わりの種類で組み直した元の種類 (odg・odm)
 
-/** 1 つの XML の OpenDocument のバイト列を ZIP にする。OpenDocument でない・組み直せないときは null */
+/* 1 つの XML の OpenDocument のバイト列を ZIP にする。OpenDocument でない・組み直せないときは null */
 export function flatOdfToZip(u8: Uint8Array): FlatOdfZip | null {
   let text = decodeXmlBytes(u8).replace(/^\uFEFF/, '');
   const root = rootTag(text);
@@ -166,7 +166,7 @@ export function flatOdfToZip(u8: Uint8Array): FlatOdfZip | null {
   }
 }
 
-/** 1 つの office:document の文字から部品 (content.xml など) を作る。根が無ければ null */
+/* 1 つの office:document の文字から部品 (content.xml など) を作る。根が無ければ null */
 function flatOdfToZipParts(text: string, pre0: string, nsAttrs0?: string, xlink0?: string): { mime: string; parts: { name: string; data: Uint8Array; type: string }[] } | null {
   const root = rootTag(text);
   if (!root) return null;

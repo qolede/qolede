@@ -42,7 +42,7 @@ export const InspectPanel = {
     InspectPanel.pop.hidden = true;
     InspectPanel.syncButton();
   },
-  /** 【追加 0.1951】閉じて、欄の中にあったフォーカスをツールバーのボタンに戻す (ボタンが見えないときは戻さない) */
+  /* 【追加 0.1951】閉じて、欄の中にあったフォーカスをツールバーのボタンに戻す (ボタンが見えないときは戻さない) */
   hideToButton() {
     const inside = !!InspectPanel.pop && InspectPanel.pop.contains(document.activeElement);
     InspectPanel.hide();
@@ -57,7 +57,7 @@ export const InspectPanel = {
     const i = AppState.currentIndex;
     return InspectStore.pathOf(i >= 0 ? AppState.files[i] : null);
   },
-  /** 表示しているファイルが変わったとき (shell/start の PreviewHooks.selected) と、印が変わったときに欄を合わせる */
+  /* 表示しているファイルが変わったとき (shell/start の PreviewHooks.selected) と、印が変わったときに欄を合わせる */
   sync() {
     if (!InspectPanel.isOpen()) return;
     const path = InspectPanel.currentPath();
@@ -99,7 +99,7 @@ export const InspectPanel = {
     if ((m ? m.note : '') === v) return;
     InspectPanel.commit(path, m ? m.state : '', v);
   },
-  /** 印が変わった: ツリーの印を描き直し、欄と一覧を合わせる */
+  /* 印が変わった: ツリーの印を描き直し、欄と一覧を合わせる */
   onChanged() {
     InspectStore.recount(TreeView.nodes);
     TreeView.renderWindow(true);
@@ -134,7 +134,7 @@ export const InspectPanel = {
     const fd = i >= 0 ? AppState.files[i] : null;
     return fd?.title ? String(fd.title) : '';
   },
-  /** 一覧の行 (ツリーの並びの順。成果品に無いファイルの印は後ろに) */
+  /* 一覧の行 (ツリーの並びの順。成果品に無いファイルの印は後ろに) */
   rows(all = false): { m: InspectMark; idx: number }[] {
     const order = new Map<string, number>();
     TreeView.nodes.forEach((n, k) => { const fd = InspectStore.fdOf(n.id); const p = InspectStore.pathOf(fd); if (p && !order.has(p)) order.set(p, k); });
@@ -172,7 +172,7 @@ export const InspectPanel = {
     const z = document.getElementById('inspect-zip') as HTMLButtonElement | null;
     if (z) z.disabled = !InspectPanel.rows().some(r => r.idx >= 0) || ExtractFiles.running;
   },
-  /** 【追加 0.3471】一覧に出ているファイル (「指摘ありだけ」で絞っていればそれだけ) を、フォルダの形のまま ZIP に抜き出す。印の CSV も入れる */
+  /* 【追加 0.3471】一覧に出ているファイル (「指摘ありだけ」で絞っていればそれだけ) を、フォルダの形のまま ZIP に抜き出す。印の CSV も入れる */
   async saveZip() {
     const rows = InspectPanel.rows();
     const items = rows.filter(r => r.idx >= 0).map(r => ({ path: r.m.path, file: AppState.files[r.idx]?.file as File | undefined }));

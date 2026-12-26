@@ -40,10 +40,10 @@ export interface OdfCryptInfo { entries: OdfCryptEntry[]; whole: boolean; }   //
 const AES_CBC = 'http://www.w3.org/2001/04/xmlenc#aes256-cbc';
 const AES_GCM = 'http://www.w3.org/2009/xmlenc11#aes256-gcm';
 const BLOWFISH = 'Blowfish CFB';
-/** 解ける暗号か (三重 DES (xmlenc#tripledes-cbc) は WebCrypto に無く、書くソフトも見当たらないので扱わない) */
+/* 解ける暗号か (三重 DES (xmlenc#tripledes-cbc) は WebCrypto に無く、書くソフトも見当たらないので扱わない) */
 const decryptable = (e: OdfCryptEntry) => [AES_CBC, AES_GCM, BLOWFISH].includes(e.algorithm) && (e.kdf === 'PBKDF2' || /argon2id$/i.test(e.kdf));
 
-/** 【追加 0.8411】鍵と初期化ベクトルの長さが暗号の方式に合うか */
+/* 【追加 0.8411】鍵と初期化ベクトルの長さが暗号の方式に合うか */
 const cryptShapeOk = (e: OdfCryptEntry) => {
   const k = e.keySize;
   if (!Number.isInteger(k) || (e.algorithm === BLOWFISH ? k < 1 || k > 56 : k !== 16 && k !== 32)) return false;
@@ -52,7 +52,7 @@ const cryptShapeOk = (e: OdfCryptEntry) => {
 
 const isZip = (u8: Uint8Array) => u8.length >= 4 && u8[0] === 0x50 && u8[1] === 0x4b && u8[2] === 3 && u8[3] === 4;   // ZIP の始まりか
 
-/** ZIP の OpenDocument の manifest に暗号の記録があれば、その中身。無ければ (暗号化していない・OpenDocument でない) null */
+/* ZIP の OpenDocument の manifest に暗号の記録があれば、その中身。無ければ (暗号化していない・OpenDocument でない) null */
 export async function odfEncryptionOf(buf: ArrayBuffer): Promise<OdfCryptInfo | null> {
   if (!isZip(new Uint8Array(buf, 0, Math.min(4, buf.byteLength)))) return null;
   let text: string | null;
@@ -65,7 +65,7 @@ export async function odfEncryptionOf(buf: ArrayBuffer): Promise<OdfCryptInfo | 
   return parseOdfManifest(text);
 }
 
-/** manifest.xml の暗号の記録を読む。暗号化した部品が無ければ null。
+/* manifest.xml の暗号の記録を読む。暗号化した部品が無ければ null。
  *  【変更 0.10993】読みは計算の部品 (rust/kernels の odf_manifest.rs の odf_manifest。XML は xml.rs、base64 も部品)。0.10992 までの TS は
  *  tests/unit/ref/odf-10993/odf-crypt.ts */
 export function parseOdfManifest(text: string): OdfCryptInfo | null {
@@ -79,13 +79,13 @@ export function parseOdfManifest(text: string): OdfCryptInfo | null {
   };
 }
 
-/** 種類を見分ける名前の言い回し (確かめの値・はじめの鍵) */
+/* 種類を見分ける名前の言い回し (確かめの値・はじめの鍵) */
 const isSha256 = (name: string) => /sha256/i.test(name);
 async function digest(name: string, data: Uint8Array): Promise<Uint8Array> {   // 指定の名前のハッシュ (SHA-256 か、そうでなければ SHA-1) を求める
   return new Uint8Array(await crypto.subtle.digest(isSha256(name) ? 'SHA-256' : 'SHA-1', data as BufferSource));
 }
 
-/** はじめの鍵 (合言葉の UTF-8 の SHA-1・SHA-256 を key-size に切る) から、部品の鍵を作る */
+/* はじめの鍵 (合言葉の UTF-8 の SHA-1・SHA-256 を key-size に切る) から、部品の鍵を作る */
 async function deriveKey(e: OdfCryptEntry, password: string, cache: Map<string, Uint8Array>): Promise<Uint8Array> {
   const id = [e.startKey, e.startKeySize, e.kdf, e.iterations, e.keySize, Array.from(e.salt).join(','), JSON.stringify(e.argon2)].join('|');
   const hit = cache.get(id);
@@ -107,7 +107,7 @@ async function deriveKey(e: OdfCryptEntry, password: string, cache: Map<string, 
   return key;
 }
 
-/**
+/*
  * AES-CBC を詰め物の確かめなしで解く (詰め物も含めて返す)。WebCrypto は PKCS#7 の詰め物しか通さないので、最後の暗号ブロックを
  * 初期化ベクトルにして空のデータを暗号化した 1 ブロック (= PKCS#7 の詰め物 16 バイトの暗号) を後ろに足してから解く
  */
@@ -120,7 +120,7 @@ async function aesCbcNoPad(key: Uint8Array, iv: Uint8Array, data: Uint8Array): P
   return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-CBC', iv: iv as BufferSource }, k, ext));
 }
 
-/** 部品 1 つを解く (縮めたまま)。合言葉が違えば null (GCM の認証で分かるとき) */
+/* 部品 1 つを解く (縮めたまま)。合言葉が違えば null (GCM の認証で分かるとき) */
 async function decryptPart(e: OdfCryptEntry, key: Uint8Array, data: Uint8Array): Promise<Uint8Array | null> {
   if (e.algorithm === AES_GCM) {
     // XML Encryption 1.1 の AES-GCM は、データが「初期化ベクトル 12 バイト + 暗号 + 認証の札 16 バイト」(LibreOffice もこの形で書き、
@@ -140,7 +140,7 @@ async function decryptPart(e: OdfCryptEntry, key: Uint8Array, data: Uint8Array):
   return blowfishCfbDecrypt(key, e.iv, data);
 }
 
-/** 解いた中身 (縮めたまま) が確かめの値に合うか。確かめの値が無ければ合うとする (GCM は認証で確かめ済み) */
+/* 解いた中身 (縮めたまま) が確かめの値に合うか。確かめの値が無ければ合うとする (GCM は認証で確かめ済み) */
 async function checksumOk(e: OdfCryptEntry, plain: Uint8Array): Promise<boolean> {
   if (!e.checksum) return true;
   const part = /1k$/i.test(e.checksumType) ? plain.subarray(0, 1024) : plain;
@@ -148,7 +148,7 @@ async function checksumOk(e: OdfCryptEntry, plain: Uint8Array): Promise<boolean>
   return h.length === e.checksum.length && h.every((v, i) => v === e.checksum![i]);
 }
 
-/** 縮めた中身 (Deflate) を広げる。縮めていないもの (広げられず、大きさが記録と同じ) はそのまま */
+/* 縮めた中身 (Deflate) を広げる。縮めていないもの (広げられず、大きさが記録と同じ) はそのまま */
 function inflatePart(e: OdfCryptEntry, plain: Uint8Array): Uint8Array {
   const cap = Math.min(OFFICE_PART_BYTES, e.size > 0 ? e.size : OFFICE_PART_BYTES);
   try {
@@ -161,7 +161,7 @@ function inflatePart(e: OdfCryptEntry, plain: Uint8Array): Uint8Array {
   }
 }
 
-/**
+/*
  * 暗号を解いた OpenDocument の ZIP (圧縮しない) を返す。合言葉が違えば null。
  * 扱えない暗号の形は OfficeError (知らせの文に形の名前を出す)
  */
@@ -230,7 +230,7 @@ export async function odfDecryptZip(buf: ArrayBuffer, info: OdfCryptInfo, passwo
   return storedZip(files);
 }
 
-/** manifest から暗号の記録 (manifest:encryption-data) を外す。外した file-entry の大きさの記録は残す。【変更 0.10993】部品の odf_manifest_strip */
+/* manifest から暗号の記録 (manifest:encryption-data) を外す。外した file-entry の大きさの記録は残す。【変更 0.10993】部品の odf_manifest_strip */
 function stripEncryption(text: string): string {
   return withKernels((k, put) => { k.odf_manifest_strip(put(utf16Bytes(text)).ptr, text.length); const r = takeResult(k); return u16String(new Uint16Array(r.buffer, r.byteOffset, r.byteLength >> 1)); });
 }

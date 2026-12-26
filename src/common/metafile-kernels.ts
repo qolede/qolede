@@ -10,16 +10,16 @@
 import { EMF_FONT_HEIGHT, EMF_POLY_ITEMS, EMF_POLY_POINTS, EMF_RECORDS_JTD, JTD_DRAW_SIDE, JTD_IMAGE_PIXELS, METAFILE_EMF_WRAP_BYTES, METAFILE_WMF_WRAP_BYTES, WMF_DIB_BYTES, WMF_EXTENT, WMF_RECORDS, WMF_SVG_PARTS } from './limits';
 import { takeResult, withKernels, type KernelsExports } from './kernels';
 
-/** 図を SVG にしたもの (office-core/jtd の MetaVector と同じ形。EMF は byteStart・byteEnd・frame も、WMF は truncated も持つ) */
+/* 図を SVG にしたもの (office-core/jtd の MetaVector と同じ形。EMF は byteStart・byteEnd・frame も、WMF は truncated も持つ) */
 export interface MetaVector { format: string; width: number; height: number; svg: string; texts: string[]; unsupportedRecords: (number | string)[];
   approximate: boolean; frame?: number[]; byteStart?: number; byteEnd?: number; truncated?: boolean; }
 
 const utf8 = new TextDecoder();
-/** 【変更 0.10731】部品に上限を渡す (一太郎の読みの部品 (jtd-kernels.ts の jtdRead) も使う) */
+/* 【変更 0.10731】部品に上限を渡す (一太郎の読みの部品 (jtd-kernels.ts の jtdRead) も使う) */
 export const metaLimits = (k: KernelsExports) => k.meta_limits(EMF_FONT_HEIGHT, EMF_POLY_ITEMS, EMF_POLY_POINTS, JTD_DRAW_SIDE, JTD_IMAGE_PIXELS, METAFILE_EMF_WRAP_BYTES,
   METAFILE_WMF_WRAP_BYTES, WMF_DIB_BYTES, WMF_EXTENT, WMF_RECORDS, WMF_SVG_PARTS, EMF_RECORDS_JTD);
 
-/**
+/*
  * 部品の答え (0 = 描けない、1 = 描けた、2 = 0.9371 までの TypeScript では範囲の外の読みで例外になった入力) を図の値にする。
  * wants (1 = WMF、2 = 一太郎の埋め込みの図) なら、中身を写す前に先頭と長さだけで読む見込みを部品に聞く (合わない大きな流れを写さない)。
  * 結果の置き場は [SVG][JSON][JSON の長さ]。SVG は部品のメモリーから直に文字にする (大きな画像の入った図で写しを減らす)
@@ -40,7 +40,7 @@ function vector(run: (k: KernelsExports, ptr: number, len: number) => number, b:
   if (r === 2) throw new RangeError('Offset is outside the bounds of the DataView');   // 0.9371 までと同じ (呼ぶ側の try が受ける)
   return r as MetaVector;
 }
-/** 【変更 0.10731】結果の置き場 [SVG][JSON][JSON の長さ] を図の値にする (一太郎の読みの部品 (jtd-kernels.ts の jtdRead) も使う) */
+/* 【変更 0.10731】結果の置き場 [SVG][JSON][JSON の長さ] を図の値にする (一太郎の読みの部品 (jtd-kernels.ts の jtdRead) も使う) */
 export function metaVectorOf(mem: Uint8Array): MetaVector {
   const n = mem.length, jn = new DataView(mem.buffer, mem.byteOffset + n - 4, 4).getUint32(0, true);
   const head = JSON.parse(utf8.decode(mem.subarray(n - 4 - jn, n - 4))) as Record<string, unknown>, svg = utf8.decode(mem.subarray(0, n - 4 - jn));
@@ -49,16 +49,16 @@ export function metaVectorOf(mem: Uint8Array): MetaVector {
   return out as unknown as MetaVector;
 }
 
-/** EMF そのもの (b の start から length バイト) を SVG にする。maxRecords: 命令の数の上限。more: 一太郎の図形では使わない命令も描く */
+/* EMF そのもの (b の start から length バイト) を SVG にする。maxRecords: 命令の数の上限。more: 一太郎の図形では使わない命令も描く */
 export function emfSvgK(b: Uint8Array, start: number, length: number, maxRecords: number, more: boolean): MetaVector | null {
   return vector((k, p, n) => k.meta_emf(p, n, start, length, maxRecords, more ? 1 : 0), b);
 }
-/** "METAFILE" の包装 (48 バイト) に入った WMF を SVG にする */
+/* "METAFILE" の包装 (48 バイト) に入った WMF を SVG にする */
 export function wmfSvgK(b: Uint8Array): MetaVector | null { return vector((k, p, n) => k.meta_wmf(p, n), b, 1); }
-/** 一太郎の \x03EmbeddedPress (METAFILE > WMF > WMFC > EMF、ENHMETA の包み) を SVG にする */
+/* 一太郎の \x03EmbeddedPress (METAFILE > WMF > WMFC > EMF、ENHMETA の包み) を SVG にする */
 export function pressSvgK(b: Uint8Array): MetaVector | null { return vector((k, p, n) => k.meta_press(p, n), b, 2); }
 
-/** WMF (頭 18 バイト + 命令) から EMF を包んだ注釈 (WMFC) を取り出す。emf は注釈をつないだ EMF、wmf は注釈を外した WMF */
+/* WMF (頭 18 バイト + 命令) から EMF を包んだ注釈 (WMFC) を取り出す。emf は注釈をつないだ EMF、wmf は注釈を外した WMF */
 export function splitWmfcK(b: Uint8Array): { emf: Uint8Array | null; wmf: Uint8Array } {
   const [changed, r] = withKernels((k, put) => { const d = put(b); const c = k.wmfc_split(d.ptr, d.len); return [c, takeResult(k)] as const; });
   const n = new DataView(r.buffer, r.byteOffset, 4).getUint32(0, true);

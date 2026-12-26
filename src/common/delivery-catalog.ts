@@ -10,23 +10,23 @@ import { DiffArgs } from './office-diff';
 
 export interface CatalogFile { path: string; size: number; }   // 数えるファイル 1 つ
 export interface CatalogRow {   // 目録の 1 行 (フォルダごとの数と大きさ)
-  /** 成果品のフォルダからの道筋 (例 'PHOTO'、'PHOTO/PIC')。成果品のフォルダの直下のファイルは '' */
+  /* 成果品のフォルダからの道筋 (例 'PHOTO'、'PHOTO/PIC')。成果品のフォルダの直下のファイルは '' */
   dir: string;
   depth: 0 | 1;
   files: number;
   bytes: number;
-  /** 多い順の拡張子と数 (大文字、拡張子の無いものは '(なし)') */
+  /* 多い順の拡張子と数 (大文字、拡張子の無いものは '(なし)') */
   exts: [string, number][];
 }
 
-/** 拡張子の数を「JPG 120・XML 1」の形に。多い順に max 個まで、残りは「ほか n」 */
+/* 拡張子の数を「JPG 120・XML 1」の形に。多い順に max 個まで、残りは「ほか n」 */
 export function extText(exts: [string, number][], max = 4): string {
   const g = new DiffArgs().num(max).num(exts.length);
   for (const [e, n] of exts) g.str(e).num(n);
   return g.run((k, ...v) => { k.catalog_exts(...v); return new TextDecoder().decode(takeResult(k)); });
 }
 
-/**
+/*
  * ファイルをフォルダごとにまとめる。path は成果品のフォルダの名前から始まる道筋 ('R/PHOTO/PIC/P0000001.JPG')。
  * 戻り値は、一番上のフォルダの行 (depth 0) の後に、その下のフォルダの行 (depth 1) を続けた並び。名前の順。
  * 成果品のフォルダの直下のファイル (INDEX_C.XML など) は、dir '' の行にして先頭に置く。

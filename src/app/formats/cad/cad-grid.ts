@@ -16,7 +16,7 @@ export interface Box4 { minX: number; minY: number; maxX: number; maxY: number }
 export class CadGrid {
   readonly n: number;
   private g: KernelGrid;
-  /** boxes[i] が null なら、その図形はいつも描く */
+  /* boxes[i] が null なら、その図形はいつも描く */
   constructor(boxes: (Box4 | null)[]) {
     const n = this.n = boxes.length;
     const bb = new Float64Array(n * 4);
@@ -27,6 +27,6 @@ export class CadGrid {
     }
     this.g = new KernelGrid(bb, n, CAD_GRID_PER_CELL, CAD_GRID_MAX_SIDE, CAD_GRID_BIG_CELLS, 0);
   }
-  /** 矩形 r にかかる図形の番号 (小さい順)。外接矩形の無い図形はいつも入る。比べる式は 0.1168 までの間引きと同じ */
+  /* 矩形 r にかかる図形の番号 (小さい順)。外接矩形の無い図形はいつも入る。比べる式は 0.1168 までの間引きと同じ */
   query(r: Box4): Int32Array { return this.g.query(r.minX, r.minY, r.maxX, r.maxY); }
 }

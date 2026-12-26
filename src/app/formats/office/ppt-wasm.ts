@@ -38,49 +38,49 @@ interface PptMod {   // ppt の部品の口
   out_ptr(): number;
   out_len(): number;
 }
-/** スライド 1 枚 (id: SlidePersistAtom の slideId、persist: 持続オブジェクトの番号、master: SlideAtom の masterIdRef) */
+/* スライド 1 枚 (id: SlidePersistAtom の slideId、persist: 持続オブジェクトの番号、master: SlideAtom の masterIdRef) */
 export interface PptSlideRef { id: number; persist: number; master: number; pos: number; len: number }
-/** ppt_open の結果。w・h はマスター単位 (576 で 1 インチ、6 で 1 px) */
+/* ppt_open の結果。w・h はマスター単位 (576 で 1 インチ、6 で 1 px) */
 export type PptOpenResult =
   | { ok: 1; w: number; h: number; mode: string; encrypted: 0 | 1; notes: number; masters: PptSlideRef[]; slides: PptSlideRef[]; diag: string[] }
   | { ok: 0; err: 'not_cfb' | 'no_stream' | 'no_slides' | 'password' | 'wrong_password' | 'bad_crypt' };
 
-/** 段落の書式 (TextPFException、[MS-PPT] 2.9.18)。m は印、ほかは有るものだけ (bf 箇条書きの印・bc 文字・bfont 書体・bs 大きさ %・bcol 色・
+/* 段落の書式 (TextPFException、[MS-PPT] 2.9.18)。m は印、ほかは有るものだけ (bf 箇条書きの印・bc 文字・bfont 書体・bs 大きさ %・bcol 色・
  *  al 揃え・ls 行間・sb/sa 前後の間・lm 左の余白・ind 1 行目・tab・fa・wr・dir・tabs [位置, 種類]) */
 export interface PptPf { m: number; bf?: number; bc?: number; bfont?: number; bs?: number; bcol?: PptColor; al?: number; ls?: number; sb?: number; sa?: number; lm?: number; ind?: number; tab?: number; fa?: number; wr?: number; dir?: number; tabs?: [number, number][] }
-/** 文字の書式 (TextCFException、2.9.20)。st 太字などの印・f/ea/ansi/sym 書体の番号・sz 大きさ (pt)・c 色・pos 上付き下付き (%) */
+/* 文字の書式 (TextCFException、2.9.20)。st 太字などの印・f/ea/ansi/sym 書体の番号・sz 大きさ (pt)・c 色・pos 上付き下付き (%) */
 export interface PptCf { m: number; st?: number; f?: number; ea?: number; ansi?: number; sym?: number; sz?: number; c?: PptColor; pos?: number }
-/** 色 [r, g, b, 番号] (番号 0xFE は RGB、0〜7 は配色の番号) */
+/* 色 [r, g, b, 番号] (番号 0xFE は RGB、0〜7 は配色の番号) */
 export type PptColor = [number, number, number, number];
-/** 本文。text の段落の区切りは \r、行の区切りは \v。paras [字数, 段, PF]・runs [字数, CF] は本文 + 1 字ぶん。
+/* 本文。text の段落の区切りは \r、行の区切りは \v。paras [字数, 段, PF]・runs [字数, CF] は本文 + 1 字ぶん。
  *  fields [位置, 種類 (1 番号・2 日付・3 汎用の日付・4 ヘッダー・5 フッター・6 RTF の日付), 日付の形]、links [始め, 終わり, リンクの id, 動き, 飛び先] */
 export interface PptBody {
   type: number; text: string; paras: [number, number, PptPf][]; runs: [number, PptCf][]; fields: [number, number, number][]; links: [number, number, number, number, number][];
   ruler?: { levels?: number; tab?: number; tabs?: [number, number][]; lm?: (number | null)[]; ind?: (number | null)[] };
 }
-/** ヘッダーとフッター (flags: 1 日付・2 今日の日付・4 決めた日付・8 番号・0x10 ヘッダー・0x20 フッター) */
+/* ヘッダーとフッター (flags: 1 日付・2 今日の日付・4 決めた日付・8 番号・0x10 ヘッダー・0x20 フッター) */
 export interface PptHf { fmt?: number; flags?: number; date?: string; header?: string; footer?: string }
-/** 図形 1 つ ([MS-ODRAW])。t 形の番号 (MSOSPT)・fl FSP の印 (1 グループ・2 子・0x40 反転 H・0x80 反転 V・0x400 背景 ほか)・
+/* 図形 1 つ ([MS-ODRAW])。t 形の番号 (MSOSPT)・fl FSP の印 (1 グループ・2 子・0x40 反転 H・0x80 反転 V・0x400 背景 ほか)・
  *  a スライドの上の位置 [左, 上, 右, 下] (マスター単位)・ca グループの中の位置・g グループの座標の範囲・
  *  p 性質 [番号, 値, (図の印 1 | 0)?, (中身: 文字・配列 (数の並び, 1 つの大きさ)・16 進)?]・ph 場所取り [位置, 種類, 大きさ]・body 本文・kids グループの中 */
 export interface PptArt {
   spid: number; t: number; fl: number; a?: number[]; ca?: number[]; g?: number[];
   p?: [number, number, ...unknown[]][]; ph?: [number, number, number]; body?: PptBody; kids?: PptArt[];
 }
-/** スライド・マスター。layout [配置, 場所取り 8 つ]・flags (1 マスターの図形・2 マスターの配色・4 マスターの背景)・scheme 配色 8 色 (0xBBGGRR)・
+/* スライド・マスター。layout [配置, 場所取り 8 つ]・flags (1 マスターの図形・2 マスターの配色・4 マスターの背景)・scheme 配色 8 色 (0xBBGGRR)・
  *  tree 図形の木 (一番上のグループ)・bg 背景の図形 */
 export interface PptSlide { layout?: number[]; flags?: number; scheme?: number[]; hf?: PptHf; tree: PptArt | null; bg?: PptArt }
-/** 書体 [番号, 名前, 文字集合, 印, 並び]・既定の書式 (env: 本文の種類 → 段ごとの [PF, CF])・文書のヘッダーとフッター [種類 (3 スライド・4 ノート), …]・マスターごとの書式 */
+/* 書体 [番号, 名前, 文字集合, 印, 並び]・既定の書式 (env: 本文の種類 → 段ごとの [PF, CF])・文書のヘッダーとフッター [種類 (3 スライド・4 ノート), …]・マスターごとの書式 */
 export interface PptInfo {
   fonts: [number, string, number, number, number][]; env: Record<string, [PptPf, PptCf][]>; hf: [number, PptHf][];
-  /** リンク [id, 先, 場所, 名前] (本文の links の id から引く) */
+  /* リンク [id, 先, 場所, 名前] (本文の links の id から引く) */
   links: [number, string | null, string | null, string | null][];
-  /** 図の一覧 [種類 (btWin32), 大きさ, 埋め込みか] (図形の性質 pib = 260 が 1 から数えた番号) */
+  /* 図の一覧 [種類 (btWin32), 大きさ, 埋め込みか] (図形の性質 pib = 260 が 1 から数えた番号) */
   blips: [number, number, number][];
   masters: { id: number; styles: Record<string, [PptPf, PptCf][]> }[] }
 
 let modP: Promise<PptMod> | null = null;
-/** 部品を用意する (初めの 1 回だけ展開する) */
+/* 部品を用意する (初めの 1 回だけ展開する) */
 export function pptWasm(): Promise<PptMod> {
   if (!modP) {
     modP = (async () => (await WebAssembly.instantiate(await unpackGzipBase64(await pptWasmPack()), {})).instance.exports as unknown as PptMod)();
@@ -88,7 +88,7 @@ export function pptWasm(): Promise<PptMod> {
   }
   return modP;
 }
-/** .ppt を開く (部品の中に文書を残す。次の段で描くときに使う)。password が無ければ既定の合言葉 (読み取り専用の暗号化) で試す */
+/* .ppt を開く (部品の中に文書を残す。次の段で描くときに使う)。password が無ければ既定の合言葉 (読み取り専用の暗号化) で試す */
 export async function pptOpen(buf: ArrayBuffer | Uint8Array, password?: string): Promise<PptOpenResult> {
   const m = await pptWasm();
   openedBy = null;
@@ -102,26 +102,26 @@ export async function pptOpen(buf: ArrayBuffer | Uint8Array, password?: string):
   catch (e) { modP = null; throw e; }   // 部品の中で止まったら、次は起こし直す
   return JSON.parse(outText(m)) as PptOpenResult;
 }
-/** 開いた文書のスライド (kind 0) かマスター (kind 1) の i 番目 (pptOpen の後に呼ぶ)。無ければ null */
+/* 開いた文書のスライド (kind 0) かマスター (kind 1) の i 番目 (pptOpen の後に呼ぶ)。無ければ null */
 export async function pptSlide(kind: 0 | 1, i: number): Promise<PptSlide | null> {
   const m = await pptWasm();
   return trapped(() => m.ppt_slide(kind, i)) ? JSON.parse(outText(m)) as PptSlide : null;
 }
-/** 開いた文書の書体・書式・ヘッダーとフッター (pptOpen の後に呼ぶ)。無ければ null */
+/* 開いた文書の書体・書式・ヘッダーとフッター (pptOpen の後に呼ぶ)。無ければ null */
 export async function pptInfo(): Promise<PptInfo | null> {
   const m = await pptWasm();
   return trapped(() => m.ppt_info()) ? JSON.parse(outText(m)) as PptInfo : null;
 }
-/** 図の種類 (ppt_blip の返り値) */
+/* 図の種類 (ppt_blip の返り値) */
 export const PPT_BLIP_KIND = ['', 'image/png', 'image/jpeg', 'image/bmp', 'image/tiff', 'image/emf', 'image/wmf', 'image/pict'] as const;
-/** 開いた文書の pib 番目 (1 から) の図の中身。無ければ null */
+/* 開いた文書の pib 番目 (1 から) の図の中身。無ければ null */
 export async function pptBlip(pib: number): Promise<{ kind: number; mime: string; bytes: Uint8Array } | null> {
   const m = await pptWasm();
   const k = trapped(() => m.ppt_blip(pib));
   if (!k) return null;
   return { kind: k, mime: PPT_BLIP_KIND[k] || '', bytes: new Uint8Array(m.memory.buffer, m.out_ptr() >>> 0, m.out_len() >>> 0).slice() };
 }
-/** 【追加 0.10911】部品の呼び出し。中で止まったら (壊れた図・スライドで Rust が止まる)、次は起こし直し、文書も開き直す。
+/* 【追加 0.10911】部品の呼び出し。中で止まったら (壊れた図・スライドで Rust が止まる)、次は起こし直し、文書も開き直す。
  *  0.10910 までは開くときだけ起こし直していたので、描く途中で止まると、止まった部品をそのまま使い続けた */
 function trapped<T>(f: () => T): T {
   try { return f(); }
@@ -130,7 +130,7 @@ function trapped<T>(f: () => T): T {
 function outText(m: PptMod): string {   // 部品の出力を文字にする
   return new TextDecoder().decode(new Uint8Array(m.memory.buffer, m.out_ptr() >>> 0, m.out_len() >>> 0));
 }
-/** 日付の欄の形 0〜12 ([MS-PPT] 2.13.? DateTimeMCAtom の format) を日本の書き方で */
+/* 日付の欄の形 0〜12 ([MS-PPT] 2.13.? DateTimeMCAtom の format) を日本の書き方で */
 function todayStrings(d: Date): string[] {
   const p2 = (n: number) => String(n).padStart(2, '0');   // 2 桁にそろえる
   const y = d.getFullYear(), mo = d.getMonth() + 1, da = d.getDate(), h = d.getHours(), mi = d.getMinutes(), se = d.getSeconds();
@@ -145,7 +145,7 @@ function todayStrings(d: Date): string[] {
   ];
 }
 const IMG_MIME: Record<number, string> = { 1: 'image/png', 2: 'image/jpeg', 3: 'image/bmp' };
-/** 図の番号 → data: URL (描けない図は空。<img> の中の SVG からは blob: を読めないので data: にする) */
+/* 図の番号 → data: URL (描けない図は空。<img> の中の SVG からは blob: を読めないので data: にする) */
 async function blipUrl(m: PptMod, pib: number): Promise<string> {
   const k = trapped(() => m.ppt_blip(pib));
   if (!k) return '';
@@ -168,7 +168,7 @@ async function blipUrl(m: PptMod, pib: number): Promise<string> {
   }
   return '';
 }
-/** 開いた文書のスライド (kind 0) かマスター (kind 1) の i 番目を SVG の文字にする (pptOpen の後に呼ぶ)。無ければ null。
+/* 開いた文書のスライド (kind 0) かマスター (kind 1) の i 番目を SVG の文字にする (pptOpen の後に呼ぶ)。無ければ null。
  *  <img> の中身として出す前提 (スクリプトも外への読み込みも動かない) */
 export async function pptSvg(kind: 0 | 1, i: number, now = new Date()): Promise<string | null> {
   const m = await pptWasm();
@@ -182,7 +182,7 @@ export async function pptSvg(kind: 0 | 1, i: number, now = new Date()): Promise<
   for (const [, n] of svg.matchAll(/qd-blip:(\d+)/g)) if (!cache.has(n)) cache.set(n, await blipUrl(m, Number(n)));
   return svg.replace(/qd-blip:(\d+)/g, (_, n: string) => cache.get(n) ?? '');
 }
-/** 【追加 0.10755】試験用: PICT のバイト列 (先頭 512 バイトの頭があってもよい) を SVG に。描けなければ null */
+/* 【追加 0.10755】試験用: PICT のバイト列 (先頭 512 バイトの頭があってもよい) を SVG に。描けなければ null */
 export async function pptPictForTest(b: Uint8Array): Promise<string | null> {
   const m = await pptWasm();
   const p = m.alloc(b.length) >>> 0;
@@ -193,9 +193,9 @@ export async function pptPictForTest(b: Uint8Array): Promise<string | null> {
 // 【追加 0.10757】部品は開いた文書を 1 つだけ持つ。画面が描く途中で別の .ppt が開かれても困らないように、描く前に自分の文書か確かめ、
 // 違えば開き直す (開くのは速い。文書のバイトは呼んだ側の写しを持つ)
 let openedBy: object | null = null;
-/** 開いた .ppt 1 つ (pptDocument の結果) */
+/* 開いた .ppt 1 つ (pptDocument の結果) */
 export interface PptDocument { res: PptOpenResult; svg(i: number, now?: Date): Promise<string | null> }
-/** .ppt を開き、スライドを描く口を返す (別の文書が間に開かれても描ける) */
+/* .ppt を開き、スライドを描く口を返す (別の文書が間に開かれても描ける) */
 export async function pptDocument(buf: ArrayBuffer | Uint8Array, password?: string): Promise<PptDocument> {
   const bytes = (buf instanceof Uint8Array ? buf : new Uint8Array(buf)).slice();
   const res = await pptOpen(bytes, password);

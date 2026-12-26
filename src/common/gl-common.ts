@@ -35,7 +35,7 @@ export const mat4Perspective = (fovy: number, aspect: number, n: number, f: numb
   const t = 1 / Math.tan(fovy / 2);
   return new Float32Array([t / aspect, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]);
 };
-/** 【追加 0.10814】正射影 (縦の半分の幅 hh、横は aspect 倍。近い・遠いは目からの距離で、近いは負でもよい) */
+/* 【追加 0.10814】正射影 (縦の半分の幅 hh、横は aspect 倍。近い・遠いは目からの距離で、近いは負でもよい) */
 export const mat4Ortho = (hh: number, aspect: number, n: number, f: number) => {
   const hw = hh * aspect;
   return new Float32Array([1 / hw, 0, 0, 0, 0, 1 / hh, 0, 0, 0, 0, -2 / (f - n), 0, 0, 0, -(f + n) / (f - n), 1]);
@@ -54,7 +54,7 @@ export const mat4MulF32 = (a: Float32Array, b: Float32Array) => {   // 4×4 の�
   return o;
 };
 
-/** 色の文字 (#rrggbb・rgba(…)・名前) を 0〜255 の 4 つに */
+/* 色の文字 (#rrggbb・rgba(…)・名前) を 0〜255 の 4 つに */
 let parseCtx: CanvasRenderingContext2D | null = null;
 export function rgba(s: string): [number, number, number, number] {   // CSS の色 (#rrggbb・#rgb・rgb()・rgba()) を [R, G, B, A] (0〜255) にする
   let m = /^#([0-9a-f]{6})$/i.exec(s);

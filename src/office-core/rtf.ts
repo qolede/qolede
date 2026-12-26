@@ -41,7 +41,7 @@ export function oemText(cp: string, bytes: ArrayLike<number>) {   // OEM の文�
   for (let i = 0; i < bytes.length; i++) { const b = bytes[i]; out += b < 0x80 ? String.fromCharCode(b) : CP850_HI[b - 0x80]; }
   return out;
 }
-/** バイトを 1 字ずつ (0〜255) の文字に */
+/* バイトを 1 字ずつ (0〜255) の文字に */
 function latin1(u8: Uint8Array, a: number, b: number) {
   let t = '';
   for (let q = a; q < b; q += 4096) t += String.fromCharCode.apply(null, u8.subarray(q, Math.min(b, q + 4096)) as unknown as number[]);

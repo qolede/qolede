@@ -35,9 +35,9 @@ interface Surf { name: string; side: string; design: boolean; pts: P2[] }   // �
 interface Sect { sta: number; name: string; surfs: Surf[] }   // 横断 1 つ
 interface Prof { name: string; pts: P2[]; ground: boolean }   // 縦断 1 本
 interface Align { name: string; staStart: number; plan: P2[]; cum: number[]; total: number; profs: Prof[]; sects: Sect[]; eqs: StaEq[] }   // 線形 1 本 (平面の点・縦断・横断・測点の読み替え)
-/** 【追加 0.3392】測点の付け替え (StaEquation)。internal は続いた内部の測点 (線形の始まりの測点 + 線形に沿った距離)、back・ahead はそこでの前後の表示の測点 */
+/* 【追加 0.3392】測点の付け替え (StaEquation)。internal は続いた内部の測点 (線形の始まりの測点 + 線形に沿った距離)、back・ahead はそこでの前後の表示の測点 */
 interface StaEq { internal: number; back: number; ahead: number }
-/**
+/*
  * 【追加 0.3392】内部の測点を、測点の付け替え (StaEquation) を当てた表示の測点にする。付け替えが無ければそのまま。
  * LandXML 1.2 の StaEquation: staInternal (内部の測点) の所で、表示の測点が staBack から staAhead に変わる。縦断 (PVI)・横断 (CrossSect) の
  * sta は内部の測点 (続いた値) として読む。0.2911 までは付け替えを見ず、付け替えの後ろの目盛り・横断の測点の名前が内部の値のまま出た
@@ -47,7 +47,7 @@ export function displaySta(eqs: StaEq[], s: number): number {
   for (const e of eqs) { if (e.internal <= s + 1e-9) off = e.ahead - e.internal; else break; }
   return s + off;
 }
-/** 【追加 0.3392】線形の StaEquation を読む (内部の測点の順。値の足りないものは使わない)。【変更 0.10944】読みは rust/kernels の lx_prof.rs */
+/* 【追加 0.3392】線形の StaEquation を読む (内部の測点の順。値の足りないものは使わない)。【変更 0.10944】読みは rust/kernels の lx_prof.rs */
 export function readStaEquations(al: Element): StaEq[] { return restOf(al, 0).eqs; }
 interface Cg { name: string; code: string; p: P2; z: number | null }   // 座標点 1 つ
 interface Model {   // LandXML を描く材料
@@ -81,7 +81,7 @@ const all = (el: Element | Document, name: string): Element[] => {   // 子孫�
 };
 const nums = (t: string | null | undefined) => (t || '').trim().split(/[\s,]+/).filter(Boolean).map(Number);   // 空白・カンマで区切った数の並び
 const fin = (n: number) => typeof n === 'number' && Number.isFinite(n);   // 有限の数か
-/**
+/*
  * 【追加 0.8501】座標・高さとして読める値か (有限で、大きさが LANDXML_COORD_ABS まで)。0.8491 までは 9e12 のような壊れた値の点 1 つで
  *   平面の範囲がその点まで伸びて図が白くなり、1e15 の高さ 1 つで面の色分けが 1 色になった。そうした点は読めない点 (NaN) と同じに扱う
  */
@@ -92,7 +92,7 @@ const niceStep = (raw: number) => {
   const e = 10 ** Math.floor(Math.log10(raw)), f = raw / e;
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * e;
 };
-/** 【追加 0.3392】測点の文字。付け替えがあり値が変わるときは内部の測点も添える */
+/* 【追加 0.3392】測点の文字。付け替えがあり値が変わるときは内部の測点も添える */
 const staText = (a: { eqs: StaEq[] }, s: number, d: number) => {
   const v = displaySta(a.eqs, s);
   return Math.abs(v - s) > 1e-9 ? fmt(v, d) + ' m (内部 ' + fmt(s, d) + ' m)' : fmt(s, d) + ' m';
@@ -121,7 +121,7 @@ const grow = (b: Box | null, x: number, y: number): Box => {   // 範囲 b を (
 //   クロソイド以外 (spiType が clothoid 以外の 3 次放物線など) は null を返し、呼び手が 2 次曲線で略す。
 //   長さが無くクロソイドパラメータ A (Feature の Property "A") があれば、L = A² / R で長さを出す (片方の半径が無限のとき)
 // 【変更 0.10943】計算は rust/kernels の lx_align.rs (0.10871 までの TypeScript は tests/unit/ref/landxml-draw-ts.ts)。ここは属性を渡すだけ
-/** 緩和曲線の Property "A" の value (無ければ '') */
+/* 緩和曲線の Property "A" の value (無ければ '') */
 const spiralA = (spiral: Element) => {
   const ap = Array.from(spiral.getElementsByTagName('*')).find(x => x.localName === 'Property' && (x.getAttribute('label') || '').trim() === 'A');
   return ap ? ap.getAttribute('value') ?? '' : '';
@@ -137,7 +137,7 @@ export function clothoidPoints(spiral: Element, s: P2, pi: P2, e: P2): P2[] | nu
     return out;
   });
 }
-/**
+/*
  * 【追加 0.10943】平面線形の点と測点の距離 (rust/kernels の lx_plan)。CoordGeom の Line・Curve・Spiral・IrregularLine (Chain の中も) の文字と属性を
  * NUL で区切って渡す。点が 2 つに足りないときだけ交点 (AlignPI の PI) も渡して呼び直す。mode 0 = 図 (交点で描いたら usedPi、length 属性で距離を合わせる)、
  * 1 = 縮小画像 (交点の折れ線に代えるだけ)
@@ -172,7 +172,7 @@ function planOf(al: Element, mode: 0 | 1): { plan: P2[]; cum: number[]; total: n
   });
 }
 
-/**
+/*
  * 【追加 0.10944】縦断・横断・測点の付け替え (rust/kernels の lx_prof)。JS は Profile・CrossSects・StaEquation の要素の文字と属性を NUL で
  * 区切って渡し、返った数に名前を付けるだけ。mode 0 = 図 (縦断の 2 次曲線・地盤線、横断の面 (fhOffset は計画高から標高に)、付け替え)、
  * 1 = 縮小画像 (横断の測点と左右の端だけ)
@@ -512,7 +512,7 @@ class Chunks<T extends Float64Array | Uint32Array> {
     this.cur[this.at++] = v;
     this.n++;
   }
-  /** 【追加 0.9391】並びをまとめて足す (部品が読んだ点・三角形を写す) */
+  /* 【追加 0.9391】並びをまとめて足す (部品が読んだ点・三角形を写す) */
   pushAll(v: Float64Array | Uint32Array) {
     let i = 0;
     while (i < v.length) {
@@ -523,11 +523,11 @@ class Chunks<T extends Float64Array | Uint32Array> {
     }
     this.n += v.length;
   }
-  /** 【追加 0.11972】塊ごとに (その塊の並び, 全体の中の位置) で f を呼ぶ */
+  /* 【追加 0.11972】塊ごとに (その塊の並び, 全体の中の位置) で f を呼ぶ */
   each(f: (part: T, at: number) => void) {
     for (let k = 0, at = 0; k < this.list.length; at += this.size, k++) f(this.list[k].subarray(0, Math.min(this.size, this.n - at)) as T, at);
   }
-  /** 【追加 0.11972】全部を 1 つの並びに */
+  /* 【追加 0.11972】全部を 1 つの並びに */
   all(): T {
     const out = this.make(this.n);
     this.each((part, at) => out.set(part, at));
@@ -542,7 +542,7 @@ interface RawTin { pts: Chunks<Float64Array>; faces: Chunks<Uint32Array>; n: num
 // (作者「LandXML の処理を Rust/WebAssembly に」)。0.8521 までの TS は tests/unit/ref/landxml-scan-ts.ts に凍結し、同じ点と面になることを確かめている
 const enc = new TextEncoder();
 const LX_GL_STEP = 1 << 19;   // 【追加 0.11972】頂点にするとき部品に 1 度に渡す数の個数 (4 MB)
-/** 【追加 0.9391】面の中の片を UTF-8 にして部品の受け皿に置き、そのバイト数を返す */
+/* 【追加 0.9391】面の中の片を UTF-8 にして部品の受け皿に置き、そのバイト数を返す */
 function putPart(k: KernelsExports, part: string): number {
   const cap = part.length * 3;   // UTF-16 の 1 単位は UTF-8 で 3 バイトまで
   const ptr = k.lx_buf(cap) >>> 0;
@@ -704,9 +704,9 @@ const Large = {
   }
 };
 
-/** 【追加 0.1074】LandXML の面 (TIN)。点は (東, 北, 高さ) の 3 つ組 (高さの無い点は NaN)、三角形は点の番号の 3 つ組 */
+/* 【追加 0.1074】LandXML の面 (TIN)。点は (東, 北, 高さ) の 3 つ組 (高さの無い点は NaN)、三角形は点の番号の 3 つ組 */
 export interface LandXmlSurface { name: string; pts: Float64Array; n: number; tri: Uint32Array }
-/**
+/*
  * 【追加 0.1074】LandXML のファイルから面 (TIN) を全部読む (点群と比べるため。図の表示と同じ流し読み)。
  * 面が無ければ空の配列。大きすぎて読めないときは FormatError ではなく Error を投げる (理由の文つき)
  */
@@ -888,7 +888,7 @@ const Thumb = {
   }
 };
 
-/**
+/*
  * 【追加 0.9681】XML の書き方の誤りがある LandXML は、ブラウザーが残した誤りの所までの木で図を描く (切れた・1 字壊れた LandXML)。
  * 誤りが無ければ ''、誤りの所までを使うなら知らせの文 (doc から誤りの印を取り除く)、根が LandXML でなければ null (描かない)。
  * 0.9671 までは 1 字壊れただけでも「図にできません」で、平面・縦断・横断を何も出せなかった

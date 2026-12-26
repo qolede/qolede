@@ -28,7 +28,7 @@ const BUILTIN: Record<number, string> = {
 };
 let nk: KernelsExports | null = null;
 const ids = new Map<string, number>();
-/** 書式を覚えた部品を借りて f を呼ぶ。部品の中で止まったら捨て、次は起こし直す (覚えた書式も読み直す) */
+/* 書式を覚えた部品を借りて f を呼ぶ。部品の中で止まったら捨て、次は起こし直す (覚えた書式も読み直す) */
 function run<T>(f: (k: KernelsExports) => T): T {
   if (!nk) { nk = openKernels(); ids.clear(); }
   const k = nk;
@@ -37,7 +37,7 @@ function run<T>(f: (k: KernelsExports) => T): T {
     throw e;
   }
 }
-/** 文字列を部品に置いて f(位置, 単位の数) を呼ぶ */
+/* 文字列を部品に置いて f(位置, 単位の数) を呼ぶ */
 function withText<T>(k: KernelsExports, s: string, f: (p: number, n: number) => T): T {
   const b = utf16Bytes(s);
   const p = k.alloc8(b.length) >>> 0;
@@ -49,12 +49,12 @@ function idOf(k: KernelsExports, code: string): number {   // 表示形式の文
   if (id === undefined) { id = withText(k, code, (p, n) => k.numfmt_compile(p, n)); ids.set(code, id); }
   return id;
 }
-/** 部品の答え r = (文の長さ << 7) | 色 の文 (部品の置き場 numfmt_buf から) */
+/* 部品の答え r = (文の長さ << 7) | 色 の文 (部品の置き場 numfmt_buf から) */
 function textOf(k: KernelsExports, r: number): string {
   const u = new Uint16Array(k.memory.buffer, k.numfmt_buf() >>> 0, r >>> 7);
   return u.length < 4096 ? String.fromCharCode.apply(null, u as unknown as number[]) : u16String(u);
 }
-/** 部品の色の番号 (XL_INDEXED の位置 + 1、0 は色なし) */
+/* 部品の色の番号 (XL_INDEXED の位置 + 1、0 は色なし) */
 const colorOf = (r: number) => { const c = r & 127; return c > 0 ? XL_INDEXED[c - 1] ?? null : null; };
 
 function codeFor(id: number, custom: Map<number, string> | null | undefined) {   // 表示形式の番号の文字 (ブックの指定 → 組み込みの表 → General)
@@ -85,7 +85,7 @@ function format(v: unknown, code: string, opts?: { width?: number; date1904?: bo
   });
 }
 export const NumFmt = { format, codeFor, isDateCode, general, BUILTIN };
-/** 【追加 0.11991】書式の無い数 v の文字 text が半角 w 字に入らないとき、小数を丸めて入れる。整数の部分が入らなければ変えない。
+/* 【追加 0.11991】書式の無い数 v の文字 text が半角 w 字に入らないとき、小数を丸めて入れる。整数の部分が入らなければ変えない。
  *  Excel のブックは 11 字までは丸めない (今までどおり)。三四郎のブックは、狭い列に長い小数を置いたものが多く、となりの列に重なる */
 export function fitNumber(v: number, text: string, w: number): string {
   if (text.length <= w || /e/i.test(text)) return text;

@@ -12,7 +12,7 @@ import { DwgHelpers } from './dwg-helpers';
 // 【削除 0.11002】sweepOf・arcEdgePoints・ellipseEdgePoints・bulgePathPoints・splineEdgePoints・appendEdge。ハッチングの境界の辺を点にする所は
 // 計算の部品 (rust/kernels の cad_geom.rs) に移した (DWG は dwg_ent.rs、DXF は dxf_doc.rs が呼ぶ)。0.11001 までの写しは tests/unit/ref/dwg-ts/dwg-hatch.ts
 // 【削除 0.11222】hatchLineSpacing (模様の線の間隔) は dwg_ent.rs の hatch_pattern に移した。前の写しは tests/unit/ref/dwg-hatch-ts.ts
-/** 【変更 0.10722】HATCH の本体の読み (並びは仕様書 20.4.75) は rust/kernels の dwg_ent.rs に移した。ここは部品が返した数 (R は REC、
+/* 【変更 0.10722】HATCH の本体の読み (並びは仕様書 20.4.75) は rust/kernels の dwg_ent.rs に移した。ここは部品が返した数 (R は REC、
  *  F は OUT_F64 の並び。中身は dwg_ent.rs の hatch の説明) と文字から境界の点・模様・グラデーションを作るだけ */
 export function buildDwgHatch(R: ArrayLike<number>, F: ArrayLike<number>, name: string, gradName: string, ver: number, props: EntityProperties): CadHatch | null {
   let at = 0;
@@ -60,7 +60,7 @@ export function buildDwgHatch(R: ArrayLike<number>, F: ArrayLike<number>, name: 
   if (tb.length && tb.length < loops.length) hatch.textBoxes = tb;
   return hatch;
 }
-/** 【追加 0.1171】模様の定義 (角度・尺度・二重の印・線の組)。HATCH と MPOLYGON で共通 */
+/* 【追加 0.1171】模様の定義 (角度・尺度・二重の印・線の組)。HATCH と MPOLYGON で共通 */
 interface DwgPattern { ang: number; sp: number; lines: HatchPatLine[]; }
 // 【変更 0.10722】模様の定義 (角度・尺度・二重の印・線の組と破線の並び) の読みは dwg_ent.rs の hatch_pattern。
 // 【変更 0.11222】間隔・角度 (度) の計算と、線の組を使えるか (数がすべて有限か) の見分けも hatch_pattern。ここは F[at] からの頭 5 つ
@@ -87,7 +87,7 @@ function makeHatch(loops: Point2D[][], solid: boolean, name: string, pat: DwgPat
   if (!isSolid && pat.lines.length) hatch.patLines = pat.lines;
   return DwgHelpers.applyOcs(hatch, extrusion, elev) as CadHatch;   // 【変更 0.8202】傾いた押し出しも (0.8201 までは真下向きだけ)
 }
-/** 【追加 0.1171】MPOLYGON (AutoCAD Map などの多角形) の本体。HATCH に似るが並びが違う (ODA の書く形。LibreCAD の libdxfrw の
+/* 【追加 0.1171】MPOLYGON (AutoCAD Map などの多角形) の本体。HATCH に似るが並びが違う (ODA の書く形。LibreCAD の libdxfrw の
  *  DRW_MPolygon::parseDwg の説明と LibreDWG の dwg.spec の情報による):
  *  版 BS・(R2004 から) グラデーション・高さ BD・押し出し 3BD・模様の名前 T・塗りの印 B (自動調整の印は無い)・境界の数 BL、
  *  境界ごとに 閉じの印 B・ふくらみの印 B・頂点の数 BL・頂点 2RD (とふくらみ BD) (辺の境界・元の図形の数は無い)、
@@ -123,9 +123,9 @@ export function buildDwgMPolygon(R: ArrayLike<number>, F: ArrayLike<number>, nam
   out.extrusion = extrusion;
   return makeHatch(loops, solid, name, pat, 0, props, extrusion);
 }
-/** 【追加 0.1171】MPOLYGON の塗りの色と、輪郭を描くための境界・押し出し */
+/* 【追加 0.1171】MPOLYGON の塗りの色と、輪郭を描くための境界・押し出し */
 export interface MPolygonTail { fill?: CadColor | null; loops?: Point2D[][]; closed?: boolean[]; extrusion?: number[]; }
-/** 【追加 0.1171】MPOLYGON の塗りの後ろに、境界ごとの閉じた輪郭線を足す (DWG・DXF で共通)。輪郭線は図形の色で描く */
+/* 【追加 0.1171】MPOLYGON の塗りの後ろに、境界ごとの閉じた輪郭線を足す (DWG・DXF で共通)。輪郭線は図形の色で描く */
 export function mpolygonParts(hatch: CadHatch, loops: Point2D[][], lineProps: EntityProperties, extrusion?: number[], closed?: boolean[]): CadEntity[] {
   const out: CadEntity[] = [hatch];
   for (let i = 0; i < loops.length; i++) {

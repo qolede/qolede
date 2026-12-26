@@ -8,7 +8,7 @@ import { type ThumbSeg, dilate, rasterize, thumbMask } from './dcz-paper';
 import { DocumentPostProcessor } from './post-process';
 import { PIECE_ARC, PIECE_STRIDE, PieceSet, addEntityPieces } from './cad-pick';
 
-/** 範囲 win (縦横とも 2 倍に広げた枠) で線分を切る。rasterize は画素で 10 万を超える線分を捨てるので、構築線や、範囲の外まで長い線が
+/* 範囲 win (縦横とも 2 倍に広げた枠) で線分を切る。rasterize は画素で 10 万を超える線分を捨てるので、構築線や、範囲の外まで長い線が
  *  拡大した画面で消えないように (Liang–Barsky) */
 function clipSegs(S: ThumbSeg[], win: Bounds2D): ThumbSeg[] {
   const cx = (win.minX + win.maxX) / 2, cy = (win.minY + win.maxY) / 2, hw = win.width() || 1, hh = win.height() || 1;
@@ -29,7 +29,7 @@ function clipSegs(S: ThumbSeg[], win: Bounds2D): ThumbSeg[] {
   return out;
 }
 
-/** 図形を線分に。ブロックの挿入は展開し、線・折れ線 (ふくらみ)・円・円弧・楕円・スプライン・塗りの境界・文字の枠・寸法のブロックを
+/* 図形を線分に。ブロックの挿入は展開し、線・折れ線 (ふくらみ)・円・円弧・楕円・スプライン・塗りの境界・文字の枠・寸法のブロックを
  *  押して調べる所 (cad-pick の addEntityPieces) と同じ形にする。円弧は 10° ずつ。文字の枠の対角線 (押すためだけの形) は入れない */
 function qolSegments(doc: CadDocument, ents: CadEntity[], max = 400000, reach = 1e6): ThumbSeg[] {
   const extra: ThumbSeg[] = [];
@@ -60,18 +60,18 @@ function qolSegments(doc: CadDocument, ents: CadEntity[], max = 400000, reach = 
 }
 
 export interface ThumbCompare {   // 縮小画像と描いた図面を比べた結果
-  /** 選んだ範囲の名前 ('model'・'model+5%'・'layout:名前' など) */
+  /* 選んだ範囲の名前 ('model'・'model+5%'・'layout:名前' など) */
   view: string;
   f: number; recall: number; precision: number;
-  /** 縮小画像の大きさの画素。mask = 縮小画像の線、raster = Qolede の線 */
+  /* 縮小画像の大きさの画素。mask = 縮小画像の線、raster = Qolede の線 */
   mask: Uint8Array; raster: Uint8Array;
-  /** 候補ごとの F 値 */
+  /* 候補ごとの F 値 */
   tried: Record<string, number>;
-  /** 保存したときの画面が真上からでない (3D の視点)。平面で描いた Qolede の線とは合わないので、比べた値は目安にならない */
+  /* 保存したときの画面が真上からでない (3D の視点)。平面で描いた Qolede の線とは合わないので、比べた値は目安にならない */
   view3d: boolean;
 }
 
-/** 線の画素のうち、上下左右のどれかが地のもの (塗りの内側を除く。縮小画像の塗り・画像は Qolede が線で描かないので) */
+/* 線の画素のうち、上下左右のどれかが地のもの (塗りの内側を除く。縮小画像の塗り・画像は Qolede が線で描かないので) */
 function thinMask(m: Uint8Array, W: number, H: number): Uint8Array {
   const o = new Uint8Array(m.length);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -90,7 +90,7 @@ function pad(b: Bounds2D, k: number) {   // 範囲を幅・高さの k 倍だけ
   return new Bounds2D(b.minX - dx, b.minY - dy, b.maxX + dx, b.maxY + dy);
 }
 
-/** ビューポートの中に見えるモデルの線分を用紙の座標に (傾きは無視。ビューポートの四角の外は捨てる) */
+/* ビューポートの中に見えるモデルの線分を用紙の座標に (傾きは無視。ビューポートの四角の外は捨てる) */
 function viewportSegs(layout: PaperLayout, model: ThumbSeg[]): ThumbSeg[] {
   const out: ThumbSeg[] = [];
   for (const vp of layout.viewportsArr || []) {
@@ -116,7 +116,7 @@ function boundsOf(S: ThumbSeg[]): Bounds2D | null {
   return a < c && b < d ? new Bounds2D(a, b, c, d) : null;
 }
 
-/** 縮小画像 thumb と図面 doc を見比べる。範囲の候補ごとに描いて F 値のいちばん高いものを返す */
+/* 縮小画像 thumb と図面 doc を見比べる。範囲の候補ごとに描いて F 値のいちばん高いものを返す */
 export function compareWithThumb(thumb: { width: number; height: number; rgba: ArrayLike<number> }, doc: CadDocument, view?: CadActiveView | null): ThumbCompare {
   const W = thumb.width, H = thumb.height, mask = thumbMask(thumb), md = dilate(mask, W, H), thin = thinMask(mask, W, H);
   let mb: Bounds2D | null = null;
@@ -170,7 +170,7 @@ export function compareWithThumb(thumb: { width: number; height: number; rgba: A
   return best;
 }
 
-/** 2 進の DXF の値の形 (群コードから)。s = 文字 (0 で終わる)、d = double、2 = int16、4 = int32、8 = int64、1 = 1 バイト、b = バイトの塊 */
+/* 2 進の DXF の値の形 (群コードから)。s = 文字 (0 で終わる)、d = double、2 = int16、4 = int32、8 = int64、1 = 1 バイト、b = バイトの塊 */
 function binKind(c: number): 's' | 'd' | 2 | 4 | 8 | 1 | 'b' {
   if (c <= 9 || (c >= 100 && c <= 109) || (c >= 300 && c <= 309) || (c >= 320 && c <= 369) || (c >= 390 && c <= 399) || (c >= 410 && c <= 419) || (c >= 430 && c <= 439) || (c >= 470 && c <= 481) || c === 999 || (c >= 1000 && c <= 1003) || (c >= 1005 && c <= 1009)) return 's';
   if ((c >= 10 && c <= 59) || (c >= 110 && c <= 149) || (c >= 210 && c <= 239) || (c >= 460 && c <= 469) || (c >= 1010 && c <= 1059)) return 'd';
@@ -181,7 +181,7 @@ function binKind(c: number): 's' | 'd' | 2 | 4 | 8 | 1 | 'b' {
   return 'b';   // 310〜319・1004
 }
 
-/** 【追加 0.4402】DXF の表 VPORT の *ACTIVE (12・22 = 中心、40 = 高さ、41 = 幅 / 高さ)。文字と 2 進 (R13 以降) の DXF。無ければ null */
+/* 【追加 0.4402】DXF の表 VPORT の *ACTIVE (12・22 = 中心、40 = 高さ、41 = 幅 / 高さ)。文字と 2 進 (R13 以降) の DXF。無ければ null */
 export function dxfActiveView(u8: Uint8Array): CadActiveView | null {
   const pairs: Array<[number, string | number]> = [];
   const BIN = 'AutoCAD Binary DXF\r\n\x1a\0';

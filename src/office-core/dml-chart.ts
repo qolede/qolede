@@ -20,10 +20,10 @@ import type { OfficeTheme } from './prelude';
 import { NumFmt } from './numfmt';
 import type { OdfChart } from './odf-chart';
 
-/** グラフの部品を読んだもの: chart はグラフ (読めなければ null)、bad は読みで例外になる所があった、kind・title は描けないときの枠に出す種類の呼び名と題名 */
+/* グラフの部品を読んだもの: chart はグラフ (読めなければ null)、bad は読みで例外になる所があった、kind・title は描けないときの枠に出す種類の呼び名と題名 */
 export interface DmlChartRead { chart: OdfChart | null; bad: boolean; kind: string; title: string }
 
-/** c:chartSpace の部品の文字 (text) を読む。theme は系列の既定の色に使う */
+/* c:chartSpace の部品の文字 (text) を読む。theme は系列の既定の色に使う */
 export function dmlChartRead(text: string | null, theme: OfficeTheme | null, date1904 = false): DmlChartRead {
   if (text === null) return { chart: null, bad: false, kind: 'グラフ', title: '' };
   const th = theme ? Object.entries(theme.colors).flat().join('\u0001') : '';
@@ -45,13 +45,13 @@ export function dmlChartRead(text: string | null, theme: OfficeTheme | null, dat
   }
   return { chart: c, bad: !!r.bad, kind: r.kind, title: r.title };
 }
-/** c:chartSpace の部品の文字を OdfChart にする。グラフでなければ null、読みで例外になる所があれば OfficeError */
+/* c:chartSpace の部品の文字を OdfChart にする。グラフでなければ null、読みで例外になる所があれば OfficeError */
 export function readDmlChart(text: string | null, theme: OfficeTheme | null, date1904 = false): OdfChart | null {
   const r = dmlChartRead(text, theme, date1904);
   if (r.bad) throw new OfficeError('グラフを読めませんでした。');
   return r.chart;
 }
-/** グラフシートの関係 Id: mode 0 はシートの部品の drawing、1 は描画の部品の中のグラフ (c:chart)。無ければ null。部品が根から壊れていれば OfficeError */
+/* グラフシートの関係 Id: mode 0 はシートの部品の drawing、1 は描画の部品の中のグラフ (c:chart)。無ければ null。部品が根から壊れていれば OfficeError */
 export function chartRelId(text: string, mode: 0 | 1, name: string): string | null {
   return withKernels((k, put) => {
     const t = put(utf16Bytes(text));

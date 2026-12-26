@@ -960,7 +960,7 @@ const PrintUi_ = {
     if (footerText) PrintUi.footer(pg, footerText);
     return img;
   },
-  /** 【追加 0.786】印刷できなかったことだけを書いた A4 の 1 枚 (ファイル名も写真も載せない) */
+  /* 【追加 0.786】印刷できなかったことだけを書いた A4 の 1 枚 (ファイル名も写真も載せない) */
   failPage() {
     PrintUi.pageStyle('@page { size: 210mm 297mm; margin: 0; }');
     const pg = PrintUi.page(210, 297);
@@ -1286,7 +1286,7 @@ const PrintUi_ = {
       if (doc) { try { doc.destroy(); } catch {} }
     }
   },
-  /** 描いた絵 (ImageBitmap) を白地の PNG にして Blob URL を返す (後片付けで手放す)。canvas はすぐ捨てる。【変更 0.3342】prepareOoxml から切り出した */
+  /* 描いた絵 (ImageBitmap) を白地の PNG にして Blob URL を返す (後片付けで手放す)。canvas はすぐ捨てる。【変更 0.3342】prepareOoxml から切り出した */
   async bitmapUrl(bmp: { width: number; height: number } & CanvasImageSource): Promise<string | null> {
     const cv = document.createElement('canvas');
     cv.width = bmp.width; cv.height = bmp.height;
@@ -1570,7 +1570,7 @@ const PrintUi_ = {
   // 【追加 0.12185】まだ何も描けていない画像 (展開に時間のかかる TIFF を開いた直後) の案内。0.12184 までは、空の <img> で準備を
   // 始め、「印刷する画像を読み込めませんでした」と、壊れた画像のように知らせていた
   NOT_YET_MSG: '画像を読み込み中です。表示されてから印刷してください',
-  /** 今は画像を印刷できない理由 (印刷してよければ空) */
+  /* 今は画像を印刷できない理由 (印刷してよければ空) */
   imageWaitNote(fd: FileRec | null): string {
     if (ImageHold.isHolding()) return PrintUi.HOLD_MSG;
     const drawn = PrintUi.tiffPane(fd) ? !!PdfPane.session?.base : !!ImageHold.el.getAttribute('src');   // 窓で描く TIFF は、最初のページの大きさが決まるまで描けない
@@ -1637,7 +1637,7 @@ const PrintUi_ = {
       setTimeout(() => PrintUi.cleanup(), 0);
     }
   },
-  /** 【追加 0.1067】今の表示と関係のない紙面 (成果品の目録など) を印刷する。prepare は PrintUi.root に紙面を入れて true を返す */
+  /* 【追加 0.1067】今の表示と関係のない紙面 (成果品の目録など) を印刷する。prepare は PrintUi.root に紙面を入れて true を返す */
   async printWith(prepare: () => boolean) {
     if (PrintUi.busy) return;
     PrintUi.busy = true;

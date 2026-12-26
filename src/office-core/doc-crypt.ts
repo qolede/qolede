@@ -18,10 +18,10 @@ import { cryptoApiKey, md5Digest, officeRc4, Rc4Cipher, rc4Key, same, sha1Digest
 import type { KeyFor } from './xls-crypt';
 
 const BLOCK = 512;
-/** WordDocument の頭の暗号化しない所 (FibBase) */
+/* WordDocument の頭の暗号化しない所 (FibBase) */
 const FIB_PLAIN = 68;
 
-/** 表の流れの頭の EncryptionHeader を読み、password が合えば鍵と頭の長さを返す。合わなければ OfficePasswordError */
+/* 表の流れの頭の EncryptionHeader を読み、password が合えば鍵と頭の長さを返す。合わなければ OfficePasswordError */
 export function docKey(table: Uint8Array, password: string): { keyFor: KeyFor; skip: number } {
   if (table.length < 4) throw new OfficeError('Word 文書の暗号化の情報が壊れているため、読めませんでした。');
   const dv = new DataView(table.buffer, table.byteOffset, table.byteLength);
@@ -57,14 +57,14 @@ export function docKey(table: Uint8Array, password: string): { keyFor: KeyFor; s
   throw new OfficeError('この Word 文書の暗号化の方式には対応していません。');
 }
 
-/** 流れ data を 512 バイトごとの鍵の流れで解いた写しを返す。頭の skip バイトはそのまま */
+/* 流れ data を 512 バイトごとの鍵の流れで解いた写しを返す。頭の skip バイトはそのまま */
 export function rc4Blocks(data: Uint8Array, keyFor: KeyFor, skip: number): Uint8Array {
   const out = data.slice();
   officeRc4(out, null, skip, BLOCK, keyFor);   // 【変更 0.9821】rust/kernels の office_rc4 (0.9811 までの TypeScript は tests/unit/ref/office-crypt-ts.ts)
   return out;
 }
 
-/**
+/*
  * 暗号化された .doc の複合文書を、password で解いた流れを返す複合文書にする。password が無ければ・合わなければ
  * OfficePasswordError。解いた WordDocument は fEncrypted の印を消してある (読み取りは暗号化されていない文書と同じに進む)
  */

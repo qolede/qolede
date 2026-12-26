@@ -7,9 +7,9 @@ import { decryptXlsWorkbook, findFilePass } from './xls-crypt';
 import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.9822】シートのセルの値は rust/kernels の xls_sheet (【追加 0.9827】ブックの全体部は xls_book)
 import { codepageDecoder } from './ansi-codepage';   // 【追加 0.1083】BIFF5 の文字
 import type { XlBorderSide, XlCell, XlFont, XlRow, XlRun, XlSheet, XlWorkbook, XlXf } from './xlsx';
-/** FONT レコード (icv は色の番号) */
+/* FONT レコード (icv は色の番号) */
 interface BiffFont { name: string; sz: number; b: boolean; i: boolean; strike: boolean; u: string | null; va: string | null; icv: number; }
-/** 共有文字列 (fr は書式の切り替え [文字の位置, 書体の番号] の並び) */
+/* 共有文字列 (fr は書式の切り替え [文字の位置, 書体の番号] の並び) */
 interface BiffSst { text: string; fr: number[][] | null; }
 // -------------------------------------------------------------------------------------------------
 // Excel 97-2003 ブック (.xls / BIFF8) を読む

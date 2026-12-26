@@ -1,5 +1,5 @@
 // 【追加 0.586】DWF 6 (ZIP の中の W2D)・旧 DWF と裸の W2D・DWFx (OPC と XPS の FixedPage) を読み、図形のモデルに直す。
-// 2D だけ。3D の DWF は案内を出す。決まりは ezdwf (https://github.com/monozukuri-ai/ezdwf、MIT、(c) 2026 neka-nat) で確かめ、コードは写さずに書いた。
+/*! DWF は 2D だけ。3D の DWF は案内を出す。決まりは ezdwf (https://github.com/monozukuri-ai/ezdwf、MIT、(c) 2026 neka-nat) で確かめ、コードは写さずに書いた。 */
 import { FormatError, UserError } from '../common/errors';
 import { CAD_EXPAND_DOC_ENTITIES, DWF_IMAGE_TOTAL_BYTES, W2D_EXPANDED_BYTES } from '../common/limits';   // 【追加 0.825】【変更 0.948】W2D_EXPANDED_BYTES
 import { ZipReader, type ZipEntry } from '../common/zip';
@@ -20,9 +20,9 @@ const isWhite = (c: number[] | null) => !!c && c[0] >= 250 && c[1] >= 250 && c[2
 //   dwf_xml・dwfx_page) に移した。TS は書庫の出し入れと図形作りだけ。0.10988 までの TS (xmlTags・parseXpsData・xpsColor・arcSample・drawFixedPage) は
 //   tests/unit/ref/dwf-10989/dwf.ts
 // 【変更 0.1514】XML は common/text-encoding の decodeXmlBytes で読む (EPUB と共通)
-/** 資源 1 つ: [href, 変換 (16 個の有限の数) か null, W2D の描画の流れか, シートの説明か] */
+/* 資源 1 つ: [href, 変換 (16 個の有限の数) か null, W2D の描画の流れか, シートの説明か] */
 type ResJson = [string, number[] | null, 0 | 1, 0 | 1];
-/** XML を部品で読む (mode 0 manifest・1 シートの説明・2 .fdseq の DocumentReference・3 .fdoc の PageContent)。結果は JSON */
+/* XML を部品で読む (mode 0 manifest・1 シートの説明・2 .fdseq の DocumentReference・3 .fdoc の PageContent)。結果は JSON */
 function dwfXml<T>(bytes: Uint8Array, mode: number): T {
   const s = decodeXmlBytes(bytes);
   return withKernels((k, put) => {
@@ -90,7 +90,7 @@ export class Builder {   // 【変更 0.812】試験から使うので export
 const SHAPE_KIND: Record<string, number> = { line: 1, lines: 2, poly: 3, bez: 4, mark: 5, tri: 6, fill: 7, ell: 8, image: 9, text: 10 };
 interface PackedShapes { g: number[]; styles: W2dStyle[]; styleAt: Map<W2dStyle, number>; head: number }   // 図形を数の並びにまとめたもの (部品に渡す)
 const packed = new WeakMap<W2dShape[], PackedShapes>();
-/** 形の並びを数の並び (rust 側の入力。先頭の 7 つは変換の場所) にする。同じ並びには 1 度だけ作る */
+/* 形の並びを数の並び (rust 側の入力。先頭の 7 つは変換の場所) にする。同じ並びには 1 度だけ作る */
 function packShapes(shapes: W2dShape[]): PackedShapes {
   let r = packed.get(shapes);
   if (r) return r;
@@ -118,7 +118,7 @@ function packShapes(shapes: W2dShape[]): PackedShapes {
 const callKernel = (g: number[], call: (k: Parameters<Parameters<typeof withKernels>[0]>[0], ptr: number, n: number) => void) =>   // 部品を呼ぶ (引数の数の並びを渡す)
   withKernels((k, put) => { const q = put(new Uint8Array(Float64Array.from(g).buffer)); call(k, q.ptr, g.length); return takeF64(k); });
 
-/** W2D の形を、変換 (a b c d e f: x' = a x + c y + e) をかけて図形にする */
+/* W2D の形を、変換 (a b c d e f: x' = a x + c y + e) をかけて図形にする */
 export function shapesToEntities(   // 【変更 0.812】試験から使うので export
   shapes: W2dShape[], m: number[], b: Builder) {
   const pk = packShapes(shapes);
@@ -215,7 +215,7 @@ class Archive {   // DWF の書庫 (名前 → 中身)
     // 【修正 0.948】書庫の中の 1 件は W2D の展開と同じ上限まで (0.946 までは ZIP の 1 GB だけだった)
     return ZipReader.extract(this.buffer, e, 0, W2D_EXPANDED_BYTES);
   }
-  /** 【追加 0.9591】図形の流れ (W2D) は、中身が壊れている・切れているときも頭から展開できた所までを読む (知らせを残す)。
+  /* 【追加 0.9591】図形の流れ (W2D) は、中身が壊れている・切れているときも頭から展開できた所までを読む (知らせを残す)。
    *  W2D の読みは途中で読めない記録があればそこまでの図形を残す。0.9581 までは圧縮の 1 バイトが壊れただけでもシート全体が出なかった */
   async readStream(name: string) {
     const e = this.map.get(name.replaceAll('\\', '/').replace(/^\.?\//, '').toLowerCase());
@@ -325,7 +325,7 @@ async function readPackage(buffer: ArrayBuffer, version: string) {
 // 【追加 0.1091】ページの中の画像 1 つ: ImageSource と、紙の上の範囲の 4 隅 (左下・左上・右上・右下)
 interface XpsImageRef { src: string; corners: number[] }
 interface PageWarn { images: number; glyphsNoText: number; refFigs: number; capped: boolean }   // DWFx のページの知らせの数え
-/** DWFx の 1 ページ (XPS の FixedPage) を部品で描く手順にし、図形にして b に足す。画像は imgs に (中身は書庫から呼ぶ側が読む)。
+/* DWFx の 1 ページ (XPS の FixedPage) を部品で描く手順にし、図形にして b に足す。画像は imgs に (中身は書庫から呼ぶ側が読む)。
  *  手順: 1 塗り [r,g,b,a, 輪の数, (長さ, 点…)…]・2 線 [r,g,b,a, 破線, 太さ, 閉じ, 長さ, 点…]・3 字 [x, y, 高さ, 文字, 角度, 幅係数, r,g,b,a]・
  *  4 画像 [ImageSource, 4 隅]・5 知らせ [0 Path / 1 PathGeometry, 文] (文字は (位置, 長さ)) */
 function drawFixedPage(xml: string, b: Builder, warn: PageWarn, imgs: XpsImageRef[]) {
@@ -424,7 +424,7 @@ async function readDwfx(buffer: ArrayBuffer) {
 
 // ---- 入口 ----------------------------------------------------------------------------------------
 export class DwfReader {   // DWF・DWFx・W2D の読み手
-  /** 先頭のバイトで見分ける。拡張子は当てにしない */
+  /* 先頭のバイトで見分ける。拡張子は当てにしない */
   static kind(u8: Uint8Array): { kind: 'package' | 'legacy' | 'w2d' | 'dwfx' | ''; version: string } {
     const head = String.fromCharCode(...u8.subarray(0, 12));
     const m = /^\((DWF|W2D) V(\d\d)\.(\d\d)\)?/.exec(head);

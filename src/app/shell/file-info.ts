@@ -45,7 +45,7 @@ function fileHead<T>(kind: number, u8: Uint8Array, mode = 0): T {
   return withKernels((k, put) => { k.file_head(kind, put(u8).ptr, u8.length, mode); return JSON.parse(new TextDecoder().decode(takeResult(k))) as T; });
 }
 export const FileInfo = {
-  /** 【変更 0.2011】common/size-text の bytesText を使う (1 GB 以上は GB) */
+  /* 【変更 0.2011】common/size-text の bytesText を使う (1 GB 以上は GB) */
   fmt(bytes: number) { return bytesText(bytes); },
   // 【追加 0.257】一太郎の「シート」と数の行 (0.253・0.249 の行を切り出した)。シートを切り替えたときは
   // replaceJtdRows で、属性の中のこの行だけを差し替える (Claude のコードレビュー_0256 の C2。0.256 は開いたときのまま)

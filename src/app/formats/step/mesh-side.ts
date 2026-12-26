@@ -11,7 +11,7 @@ import { MESH_SIDE_BYTES, MESH_SIDE_HEAD_BYTES } from '../../../common/limits';
 import { sniffTextEncoding } from '../../../common/text-encoding';
 import type { MeshExtras, StepFormat } from './step-read';
 
-/** フォルダの中の相対の名前 rel (a/b.bin など) を、fileData と同じフォルダから探す。無ければ null */
+/* フォルダの中の相対の名前 rel (a/b.bin など) を、fileData と同じフォルダから探す。無ければ null */
 function meshSibling(fileData: FileRec, rel: string): FileRec | null {
   let name = rel.replaceAll('\\', '/');
   try { name = decodeURIComponent(name); } catch { /* % が壊れていればそのまま */ }
@@ -27,7 +27,7 @@ function meshSibling(fileData: FileRec, rel: string): FileRec | null {
   return null;
 }
 
-/**
+/*
  * 【追加 0.2062】貼る画像の名前 (OBJ の map_Kd・glTF の images[].uri) から、同じフォルダのファイルを探す。
  * まず相対の場所として探し、無ければ (絶対の場所・別の PC のフォルダを書いたものも) 名前の最後の部分を同じフォルダの中で探す
  * (three.js の読み取りも、書き出した PC の場所は使えないので名前だけで探すのが普通)。見つからなければ null
@@ -49,7 +49,7 @@ async function textOf(r: FileRec | null, max: number): Promise<string | null> { 
   return new TextDecoder(sniffTextEncoding(u8)).decode(u8);
 }
 
-/** OBJ の文字から mtllib の名前を拾う (空白を含む名前もあるので行の残り全体も候補にする) */
+/* OBJ の文字から mtllib の名前を拾う (空白を含む名前もあるので行の残り全体も候補にする) */
 export function objMtlNames(head: string): string[] {
   const out: string[] = [];
   for (const m of head.matchAll(/^[ \t]*mtllib[ \t]+(.+?)[ \t]*$/gm)) {
@@ -60,7 +60,7 @@ export function objMtlNames(head: string): string[] {
   return out;
 }
 
-/** glTF の JSON から外部のバッファーの uri を拾う (data: は除く) */
+/* glTF の JSON から外部のバッファーの uri を拾う (data: は除く) */
 export function gltfBufferUris(json: string): string[] {
   try {
     const j = JSON.parse(json) as { buffers?: { uri?: unknown }[] };
@@ -68,7 +68,7 @@ export function gltfBufferUris(json: string): string[] {
   } catch { return []; }
 }
 
-/** 形式に合わせて関係ファイルを読む。見つからなければ空 (読み取りの側が「見つからない」と知らせる) */
+/* 形式に合わせて関係ファイルを読む。見つからなければ空 (読み取りの側が「見つからない」と知らせる) */
 export async function meshExtras(fileData: FileRec, format: StepFormat): Promise<MeshExtras | null> {
   const f = fileData.file;
   if (!f) return null;

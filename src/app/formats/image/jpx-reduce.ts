@@ -37,7 +37,7 @@ function jpxModule(): Promise<WebAssembly.Module> {   // JPEG 2000 の部品 (ru
 
 const broken = 'JPEG 2000 を読めませんでした (壊れているか、対応していない作りです)。';
 
-/** 【追加 0.12071】コードストリーム cs を段 level で復号する。data は画素ごとに成分を並べた形 (8 ビット以下は 1 バイト、それより上は 2 バイトの LE)。
+/* 【追加 0.12071】コードストリーム cs を段 level で復号する。data は画素ごとに成分を並べた形 (8 ビット以下は 1 バイト、それより上は 2 バイトの LE)。
  *  部品は 1 枚ごとに起こして捨てる (WebAssembly のメモリーは縮まないので) */
 export async function decodeReduced(cs: Uint8Array, level: number): Promise<{ data: Uint8Array; width: number; height: number; components: number }> {
   const k = (await WebAssembly.instantiate(await jpxModule(), {})).exports as unknown as JpxExports;
@@ -56,19 +56,19 @@ export async function decodeReduced(cs: Uint8Array, level: number): Promise<{ da
   return { data: new Uint8Array(k.memory.buffer, k.out_ptr() >>> 0, k.out_len() >>> 0), width: k.width(), height: k.height(), components: k.components() };
 }
 
-/** 段 level で復号したときの大きさ (復号器と同じく切り上げ。画像の原点は 0 として扱う) */
+/* 段 level で復号したときの大きさ (復号器と同じく切り上げ。画像の原点は 0 として扱う) */
 export const sizeAt = (w: number, h: number, level: number) => ({ width: Math.ceil(w / 2 ** level), height: Math.ceil(h / 2 ** level) });
 
-/** この JPEG 2000 を縮めた解像度で復号できる作りか */
+/* この JPEG 2000 を縮めた解像度で復号できる作りか */
 export const canReduce = (i: JpxInfo) => i.levels > 0 && !i.palette && !i.subsampled && i.components >= 1 && i.components <= 4 && i.bits <= 16;
 
-/** 画素数が target 以下になる最も小さい段 (縮めすぎない)。段が足りなければ一番小さい段 (= levels) */
+/* 画素数が target 以下になる最も小さい段 (縮めすぎない)。段が足りなければ一番小さい段 (= levels) */
 export function pickLevel(i: JpxInfo, target: number): number {
   for (let l = 0; l < i.levels; l++) { const s = sizeAt(i.width, i.height, l); if (s.width * s.height <= target) return l; }
   return i.levels;
 }
 
-/** 復号した画素 (成分を並べた形。8 ビット以下は 1 バイト、それより上は 2 バイトのリトルエンディアン) を RGBA にする。
+/* 復号した画素 (成分を並べた形。8 ビット以下は 1 バイト、それより上は 2 バイトのリトルエンディアン) を RGBA にする。
  *  【変更 0.10717】計算は Rust (rust/kernels/src/jpx.rs の jpx_rgba)。0.10716 までの TypeScript は tests/unit/ref/jpx-ts.ts */
 export function jpxToRgba(d: Uint8Array, w: number, h: number, comps: number, bits: number, signed: boolean, enumcs: number): Uint8ClampedArray {
   return withKernels((k, put) => {
@@ -80,7 +80,7 @@ export function jpxToRgba(d: Uint8Array, w: number, h: number, comps: number, bi
 }
 
 export const JpxReduce = {
-  /** 段 level で復号して RGBA にする。u8 はファイル全体 (jp2 なら中のコードストリームだけを部品に渡す)。
+  /* 段 level で復号して RGBA にする。u8 はファイル全体 (jp2 なら中のコードストリームだけを部品に渡す)。
    *  大きさは部品が返したものを使う (画像の原点が 0 でないと sizeAt と 1 画素違うことがある) */
   async decode(u8: Uint8Array, info: JpxInfo, level: number): Promise<{ rgba: Uint8ClampedArray; width: number; height: number }> {
     const { data, width, height, components } = await decodeReduced(u8.subarray(info.codestream), level);

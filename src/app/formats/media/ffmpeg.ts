@@ -13,7 +13,7 @@ import { ffProbe, ffRemux, FfRemuxError, type FfProbeInfo, type FfRemuxResult, t
 import FfmpegWorker from './ffmpeg-worker.ts?worker&inline';
 
 let modPromise: Promise<WebAssembly.Module> | null = null;
-/** FFmpeg の部品を一度だけ広げて組み立てる */
+/* FFmpeg の部品を一度だけ広げて組み立てる */
 export function ffmpegModule(): Promise<WebAssembly.Module> {
   if (!modPromise) {
     modPromise = (async () => WebAssembly.compile(await unpackGzipBase64(await ffPack())))();
@@ -22,7 +22,7 @@ export function ffmpegModule(): Promise<WebAssembly.Module> {
   return modPromise;
 }
 
-/** video 要素が MP4 の中で再生できる音の形式 (鍵は FFmpeg の方式の名前) */
+/* video 要素が MP4 の中で再生できる音の形式 (鍵は FFmpeg の方式の名前) */
 export function playableInMp4(): Playable {
   const q: Record<string, string> = {
     ac3: 'audio/mp4; codecs="ac-3"', eac3: 'audio/mp4; codecs="ec-3"', aac: 'audio/mp4; codecs="mp4a.40.2"', mp3: 'audio/mp4; codecs="mp4a.6b"', opus: 'audio/mp4; codecs="opus"', flac: 'audio/mp4; codecs="flac"',
@@ -74,7 +74,7 @@ const Runner = {
 
 const abortError = () => { const x = new Error('中止しました'); x.name = 'AbortError'; return x; };   // 中止の誤りを作る
 
-/** Worker に頼んで答えを待つ。Worker を起こせなければ null。onProgress が false を返したら Worker ごと止める (中止で返る) */
+/* Worker に頼んで答えを待つ。Worker を起こせなければ null。onProgress が false を返したら Worker ごと止める (中止で返る) */
 async function ask(w: Worker, payload: Record<string, unknown>, onProgress?: (f: number) => boolean): Promise<Msg> {
   if (Runner.idle) { clearTimeout(Runner.idle); Runner.idle = 0; }
   const id = ++Runner.seq;
@@ -94,7 +94,7 @@ async function ask(w: Worker, payload: Record<string, unknown>, onProgress?: (f:
   return d;
 }
 
-/** MPEG-TS・MP4 を MP4 に詰め替える (formats/media/ts-remux が呼ぶ)。progress は 0〜1。stale が true を返したら中止 (AbortError) */
+/* MPEG-TS・MP4 を MP4 に詰め替える (formats/media/ts-remux が呼ぶ)。progress は 0〜1。stale が true を返したら中止 (AbortError) */
 export async function ffmpegRemux(file: Blob, from: 'ts' | 'mp4', opts: { progress?: (f: number) => void; stale?: () => boolean } = {}): Promise<FfRemuxResult> {
   const mod = await ffmpegModule();
   const playable = playableInMp4();
@@ -124,9 +124,9 @@ export async function ffmpegRemux(file: Blob, from: 'ts' | 'mp4', opts: { progre
   return r;
 }
 
-/** 本体で調べるときに丸ごと読む大きさの上限 (Worker を起こせないとき。超えたら先頭だけ読む) */
+/* 本体で調べるときに丸ごと読む大きさの上限 (Worker を起こせないとき。超えたら先頭だけ読む) */
 const PROBE_WHOLE_BYTES = 64 << 20;
-/** 【追加 0.10772】動画の入れ物と方式の名前 (FFmpeg の名前) を調べる (再生できない動画の案内)。分からなければ null */
+/* 【追加 0.10772】動画の入れ物と方式の名前 (FFmpeg の名前) を調べる (再生できない動画の案内)。分からなければ null */
 export async function ffmpegProbe(file: Blob): Promise<FfProbeInfo | null> {
   const mod = await ffmpegModule();
   const w = Runner.start();

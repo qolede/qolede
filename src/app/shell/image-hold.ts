@@ -35,7 +35,7 @@ export const ImageHold = {
     if (b) b.hidden = true;
   },
   isHolding() { return ImageHold.holding !== 0; },   // 次の写真を読み込んでいる間か
-  /** 【追加 0.8421】直前の show で、見えない Image の展開 (decode) が失敗したか。呼ぶ側 (preview-strategies の imageMain) が <img> でも読めないかを確かめて理由を出す */
+  /* 【追加 0.8421】直前の show で、見えない Image の展開 (decode) が失敗したか。呼ぶ側 (preview-strategies の imageMain) が <img> でも読めないかを確かめて理由を出す */
   decodeFailed: false,
   async show(url: string, stale: () => boolean) {   // 写真を裏で開いてから替える
     const pre = new Image();
@@ -48,7 +48,7 @@ export const ImageHold = {
     ImageHold.endHold();
     return true;
   },
-  /** 【追加 0.8421】<img> が画像を読めたか (読み終わるまで待つ)。読めた・まだ何も入れていないなら true */
+  /* 【追加 0.8421】<img> が画像を読めたか (読み終わるまで待つ)。読めた・まだ何も入れていないなら true */
   loaded(el: HTMLImageElement): Promise<boolean> {
     if (!el.getAttribute('src')) return Promise.resolve(true);
     if (el.complete) return Promise.resolve(el.naturalWidth > 0);

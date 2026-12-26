@@ -272,17 +272,17 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   dxf_charset_name(data: number, len: number): number;   // 【追加 0.10051】$DWGCODEPAGE の値 → TextDecoder の名前
   tiff_block(data: number, len: number, params: number, wide: number, nWide: number): number;   // 【追加 0.6931】TIFF の 1 ページの復号 (rust/kernels/src/tiff_page.rs)
   tiff_reverse(data: number, len: number): number;
-  /** 【追加 0.10975】LAS の見出し (0 = 出来た: takeF64・takeResult、1 = LAS でない、2 = 対応していない点形式: takeF64 = [点形式, 1 点のバイト]) */
+  /* 【追加 0.10975】LAS の見出し (0 = 出来た: takeF64・takeResult、1 = LAS でない、2 = 対応していない点形式: takeF64 = [点形式, 1 点のバイト]) */
   las_head(data: number, len: number, fileSize: number): number;
-  /** 【追加 0.10975】見出しの VLR の座標系 (takeResult、1 バイト = 1 字) */
+  /* 【追加 0.10975】見出しの VLR の座標系 (takeResult、1 バイト = 1 字) */
   las_cs(data: number, len: number): number;
-  /** 【追加 0.10975】EVLR の見出し 60 バイト → takeF64 = [0 飛ばす・1 座標系・-1 やめる, 長さ, id] */
+  /* 【追加 0.10975】EVLR の見出し 60 バイト → takeF64 = [0 飛ばす・1 座標系・-1 やめる, 長さ, id] */
   las_evlr(data: number, len: number, rest: number, csMax: number): number;
-  /** 【追加 0.10975】EVLR の中身の座標系 (takeResult) */
+  /* 【追加 0.10975】EVLR の中身の座標系 (takeResult) */
   las_evlr_cs(data: number, len: number, id: number): number;
-  /** 【追加 0.10975】色の枠 (0 = 8 ビット、8 = 16 ビット、1 = 色なし) */
+  /* 【追加 0.10975】色の枠 (0 = 8 ビット、8 = 16 ビット、1 = 色なし) */
   las_col_scale(data: number, len: number, pdrf: number, recLen: number, probe: number): number;
-  /** 【追加 0.10975】LAS 1.5 の知らせ (takeResult = JSON の文字の並び) */
+  /* 【追加 0.10975】LAS 1.5 の知らせ (takeResult = JSON の文字の並び) */
   las_notes(data: number, len: number): number;
   // 【追加 0.10976】点群の PLY・PCD の見出し (pts_text_head.rs。結果は RESULT の JSON)
   ply_head(data: number, len: number): number;
@@ -303,11 +303,11 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   fbx_tex(i: number): void;
   fbx_end(): void;
   fbx_close(): void;
-  /** 【追加 0.10974】TIFF の IFD とページの一覧 (0 = 出来た: takeF64・takeResult、1 短い・2 バイト順の印が無い・3 マジックナンバー) */
+  /* 【追加 0.10974】TIFF の IFD とページの一覧 (0 = 出来た: takeF64・takeResult、1 短い・2 バイト順の印が無い・3 マジックナンバー) */
   tiff_pages(data: number, len: number, budget: number, values: number, pagesMax: number): number;
-  /** 【追加 0.10974】JPEG 圧縮の YCbCr のブロック (RGBA) を RGB に (takeResult) */
+  /* 【追加 0.10974】JPEG 圧縮の YCbCr のブロック (RGBA) を RGB に (takeResult) */
   tiff_ycc_rgba(data: number, len: number, prm: number): number;
-  /** 【追加 0.10974】面順次の JPEG 圧縮の YCbCr の 1 行を RGBA に (takeResult) */
+  /* 【追加 0.10974】面順次の JPEG 圧縮の YCbCr の 1 行を RGBA に (takeResult) */
   tiff_ycc_row(y: number, cb: number, cr: number, a: number, alen: number, w: number, cw: number, sub: number, small: number, hasA: number, prm: number): number;
   tiff_thunder(data: number, len: number, w: number, h: number): number;
   tiff_next(data: number, len: number, w: number, h: number): number;
@@ -386,9 +386,9 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   sxf_store_clear(): void;
   sxf_store_failed(): number;
   sxf_ap202_finish(): number;
-  /** 【追加 0.10972】AP202 の図形を作る (0 = 出来た: takeF64・takeResult、1 = 例外の文が takeResult) */
+  /* 【追加 0.10972】AP202 の図形を作る (0 = 出来た: takeF64・takeResult、1 = 例外の文が takeResult) */
   sxf_ap202_doc(tileMax: number, tileSegs: number): number;
-  /** 【追加 0.10973】Jw_cad の点の矢印・点マーカー (結果は sxfFeatOut の並び、図形の数を返す) */
+  /* 【追加 0.10973】Jw_cad の点の矢印・点マーカー (結果は sxfFeatOut の並び、図形の数を返す) */
   sxf_mark(code: number, x: number, y: number, ux: number, uy: number, deg: number, scale: number): number;
   sxf_tab_ptr(): number;
   sxf_tab_len(): number;
@@ -495,7 +495,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   lx_out_free(): void;
   lx_n(): number;
   lx_skipped(): number;
-  /** 【追加 0.9501】面の F の要素の数 (見えない三角形も) */
+  /* 【追加 0.9501】面の F の要素の数 (見えない三角形も) */
   lx_f_seen(): number;
   lx_range(i: number): number;
   dwg_r12(data: number, len: number, gen: number, itemMax: number): number;   // 【追加 0.9731】R12 以前の DWG の読み取り (dwg_r12.rs)
@@ -513,13 +513,13 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   dwg_header(ver: number, maint: number): number;   // 【追加 0.10954】ヘッダーの変数
   dwg_xrec(pos: number, end: number, uni: number, max: number): number;   // 【追加 0.10961】XRECORD の群コードと値
   dwg_eed_decode(pos: number, len: number, ver: number): number;   // 【追加 0.10962】拡張データの塊 1 つの中身 (REC 8 = 項目の数、RESULT = 項目)
-  /** 【追加 0.9871】DWG の図形ごとの本体 (dwg_ent.rs)。REC[1] は読み終えた位置、REC[2..] は種類ごとの数 */
+  /* 【追加 0.9871】DWG の図形ごとの本体 (dwg_ent.rs)。REC[1] は読み終えた位置、REC[2..] は種類ごとの数 */
   dwg_ent_body(kind: number, pos: number, end: number, ver: number): number;
-  /** 【追加 0.9924】文字の流れも使う本体 (TEXT・ATTRIB・ATTDEF)。REC[63] は文字の流れの読み終えた位置、文字のバイトは RESULT */
+  /* 【追加 0.9924】文字の流れも使う本体 (TEXT・ATTRIB・ATTDEF)。REC[63] は文字の流れの読み終えた位置、文字のバイトは RESULT */
   dwg_ent_body_s(kind: number, pos: number, end: number, ver: number, spos: number, send: number): number;
-  /** 【追加 0.10891】DWG の表のオブジェクトの共通の見出し (dwg_obj.rs)。REC[1] は読み終えた位置、2 = ds、3 = 反応の数、4 = 外部辞書なし */
+  /* 【追加 0.10891】DWG の表のオブジェクトの共通の見出し (dwg_obj.rs)。REC[1] は読み終えた位置、2 = ds、3 = 反応の数、4 = 外部辞書なし */
   dwg_obj_tbl_head(pos: number, end: number, ver: number, flags: number): number;
-  /** 【追加 0.10892】DWG の表のオブジェクトを 1 回で読む (dwg_tbl.rs)。REC[1] は読み終えた位置、2〜4 は見出し、5〜 は種類ごと。名前などのバイトは RESULT */
+  /* 【追加 0.10892】DWG の表のオブジェクトを 1 回で読む (dwg_tbl.rs)。REC[1] は読み終えた位置、2〜4 は見出し、5〜 は種類ごと。名前などのバイトは RESULT */
   dwg_tbl(kind: number, pos: number, end: number, ver: number, flags: number, spos: number, send: number, hpos: number, hend: number, start: number, ds: number): number;
   // 【追加 0.7551】Argon2id (argon2.rs。合言葉つきの OpenDocument の鍵)
   // 【追加 0.9481】DWG・DXF の ACIS (acis.rs) と代理図形 (proxy_gfx.rs)。結果は f64 の置き場
@@ -860,59 +860,59 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   gltf_walk(): number;
   gltf_end(): number;
   gltf_close(): void;
-  /** 【追加 0.10982】材質のファイル (.mtl) の読み (文字は UTF-16、takeResult = JSON {m, t}) */
+  /* 【追加 0.10982】材質のファイル (.mtl) の読み (文字は UTF-16、takeResult = JSON {m, t}) */
   obj_mtl_read(text: number, len: number): void;
-  /** 【追加 0.10982】TGA の見出しの画素数 */
+  /* 【追加 0.10982】TGA の見出しの画素数 */
   tga_pixels(p: number, n: number): number;
-  /** 【追加 0.10982】TGA を RGBA に (takeResult)。返り値は 幅 << 16 | 高さ、読めなければ 0 */
+  /* 【追加 0.10982】TGA を RGBA に (takeResult)。返り値は 幅 << 16 | 高さ、読めなければ 0 */
   tga_decode(p: number, n: number, limit: number): number;
-  /** 【追加 0.10983】STEP・メッシュの頂点の束 (step_geom.rs): 始め (束の頂点の上限・三角形の上限) */
+  /* 【追加 0.10983】STEP・メッシュの頂点の束 (step_geom.rs): 始め (束の頂点の上限・三角形の上限) */
   sg_begin(limV: number, limT: number): void;
-  /** 【追加 0.10983】部品 1 つ (長さが負なら無い。kinds は並びの種類 2 ビットずつ、faces は面ごとに 8 つ、col は 4 つ)。2 = 三角形の上限 */
+  /* 【追加 0.10983】部品 1 つ (長さが負なら無い。kinds は並びの種類 2 ビットずつ、faces は面ごとに 8 つ、col は 4 つ)。2 = 三角形の上限 */
   sg_mesh(ord: number, pos: number, nPos: number, nor: number, nNor: number, uv: number, nUv: number, ix: number, nIx: number, kinds: number, faces: number, nFaces: number, col: number): number;
-  /** 【追加 0.10983】終わり (takeF64 = 部品と束の並び。束の中身は sg_free まで部品の中) */
+  /* 【追加 0.10983】終わり (takeF64 = 部品と束の並び。束の中身は sg_free まで部品の中) */
   sg_end(): void;
   sg_free(): void;
-  /** 【追加 0.10984】3D メッシュの入れ物 1 つ (位置・法線・uv は Float32Array、番号は Uint32Array、col は [長さ, r, g, b]、ranges は [要素の id, 始まり, 数]…) */
+  /* 【追加 0.10984】3D メッシュの入れ物 1 つ (位置・法線・uv は Float32Array、番号は Uint32Array、col は [長さ, r, g, b]、ranges は [要素の id, 始まり, 数]…) */
   sg_bucket(pos: number, nPos: number, nor: number, nNor: number, uv: number, nUv: number, idx: number, nIdx: number, col: number, texNum: number, tex: number, ranges: number, nRanges: number): void;
-  /** 【追加 0.10984】要素の id の並びで部品を作る (sg_els_out で takeF64 = [部品の数, 打ち切りの残り, 要素の番号…]) */
+  /* 【追加 0.10984】要素の id の並びで部品を作る (sg_els_out で takeF64 = [部品の数, 打ち切りの残り, 要素の番号…]) */
   sg_els(ids: number, n: number): void;
   sg_els_out(): void;
-  /** 【追加 0.10985】Visio (.vsd) の VisioDocument を読む (lims は 7 つの f64 の位置。takeResult = JSON)。vsd_doc_bytes で貼った画像のバイト (takeResult) */
+  /* 【追加 0.10985】Visio (.vsd) の VisioDocument を読む (lims は 7 つの f64 の位置。takeResult = JSON)。vsd_doc_bytes で貼った画像のバイト (takeResult) */
   vsd_doc(p: number, n: number, lims: number): void;
   vsd_doc_bytes(): void;
-  /** 【追加 0.10986】Visio (.vsdx) の XML の部品 1 つを読む (t は elTree の字の UTF-16、n は字数。kind 0 文書・1 マスターの一覧・2 図形・3 ページの一覧)。takeResult = JSON。vsdx_bytes で base64 の画像のバイト */
+  /* 【追加 0.10986】Visio (.vsdx) の XML の部品 1 つを読む (t は elTree の字の UTF-16、n は字数。kind 0 文書・1 マスターの一覧・2 図形・3 ページの一覧)。takeResult = JSON。vsdx_bytes で base64 の画像のバイト */
   vsdx_part(t: number, n: number, kind: number, count: number, limit: number): void;
   vsdx_bytes(): void;
-  /** 【追加 0.10988】Visio のページを描く物に (nd・ns は model.ts の packDoc の数の並びと文字の数。page はページの番号、max は物の上限)。takeF64 = [幅, 高さ, 打ち切り, 物の数, 物…]、takeResult = 文字 (UTF-16LE) */
+  /* 【追加 0.10988】Visio のページを描く物に (nd・ns は model.ts の packDoc の数の並びと文字の数。page はページの番号、max は物の上限)。takeF64 = [幅, 高さ, 打ち切り, 物の数, 物…]、takeResult = 文字 (UTF-16LE) */
   vsd_layout(nd: number, nn: number, s: number, ns: number, page: number, max: number): void;
-  /** 【追加 0.10989】DWF の XML (t は UTF-16、n は字数。mode 0 manifest・1 シートの説明・2 .fdseq・3 .fdoc)。takeResult = JSON */
+  /* 【追加 0.10989】DWF の XML (t は UTF-16、n は字数。mode 0 manifest・1 シートの説明・2 .fdseq・3 .fdoc)。takeResult = JSON */
   dwf_xml(t: number, n: number, mode: number): void;
-  /** 【追加 0.10989】DWFx の 1 ページ (XPS の FixedPage) を描く手順に (refFigs はこれまでの参照の形の数、cap はその上限)。takeF64 = 手順、takeResult = 文字 (UTF-16LE) */
+  /* 【追加 0.10989】DWFx の 1 ページ (XPS の FixedPage) を描く手順に (refFigs はこれまでの参照の形の数、cap はその上限)。takeF64 = 手順、takeResult = 文字 (UTF-16LE) */
   dwfx_page(t: number, n: number, refFigs: number, cap: number): void;
-  /** 【追加 0.10990】地図の座標系の名前 (t は UTF-16、n は字数) の見分け。takeF64 = [平面直角か, 系 (無ければ NaN), 旧日本測地系か, 知っている経緯度か] */
+  /* 【追加 0.10990】地図の座標系の名前 (t は UTF-16、n は字数) の見分け。takeF64 = [平面直角か, 系 (無ければ NaN), 旧日本測地系か, 知っている経緯度か] */
   geo_srs_kind(t: number, n: number): void;
-  /** 【追加 0.10990】KML の LatLonBox の 4 隅。takeF64 = [経度, 緯度] × 4 (左下・右下・右上・左上) */
+  /* 【追加 0.10990】KML の LatLonBox の 4 隅。takeF64 = [経度, 緯度] × 4 (左下・右下・右上・左上) */
   geo_overlay_corners(n: number, s: number, e: number, w: number, rot: number): void;
-  /** 【追加 0.10990】KML・GML・TopoJSON (t は UTF-16、n は字数) を GeoJSON の形に。takeResult = JSON (Conv か {err})、takeF64 = [座標に NaN があるか] */
+  /* 【追加 0.10990】KML・GML・TopoJSON (t は UTF-16、n は字数) を GeoJSON の形に。takeResult = JSON (Conv か {err})、takeF64 = [座標に NaN があるか] */
   geo_kml(t: number, n: number): void;
   geo_gml(t: number, n: number, zone: number, swap: number): void;
   geo_topo(t: number, n: number): void;
-  /** 【追加 0.10991】Jw_cad の 2.5D の立体の線 (ents は図形 13 個ずつ、labs は文字 4 個ずつ、t は文字の中身 (UTF-16)、scales はレイヤの縮尺)。takeF64 = 結果の並び (jww_25d.rs) */
+  /* 【追加 0.10991】Jw_cad の 2.5D の立体の線 (ents は図形 13 個ずつ、labs は文字 4 個ずつ、t は文字の中身 (UTF-16)、scales はレイヤの縮尺)。takeF64 = 結果の並び (jww_25d.rs) */
   jww_25d(ents: number, ne: number, labs: number, nl: number, t: number, nt: number, scales: number, nlay: number, unitMm: number, maxMm: number): void;
-  /** 【追加 0.10991】2.5D の文字 1 つの値。takeF64 = [a, b] (mm) か空 */
+  /* 【追加 0.10991】2.5D の文字 1 つの値。takeF64 = [a, b] (mm) か空 */
   jww_25d_values(t: number, n: number, unitMm: number, maxMm: number): void;
-  /** 【追加 0.10992】電子小黒板の記入内容 (mode 0 JPEG の頭・1 区画の並び [マーカー, 長さ (4 バイト LE), 中身]…)。takeResult = Board の JSON (terms は組の並び) か null */
+  /* 【追加 0.10992】電子小黒板の記入内容 (mode 0 JPEG の頭・1 区画の並び [マーカー, 長さ (4 バイト LE), 中身]…)。takeResult = Board の JSON (terms は組の並び) か null */
   chalk_board(p: number, n: number, mode: number): void;
-  /** 【追加 0.10992】写真の XMP (t は UTF-16) から黒板の項目。takeResult = Board の JSON か null */
+  /* 【追加 0.10992】写真の XMP (t は UTF-16) から黒板の項目。takeResult = Board の JSON か null */
   chalk_xmp(t: number, n: number): void;
-  /** 【追加 0.10992】蔵衛門の独自の記録 (t は UTF-16) の欄。takeResult = [[名前, 値]…] か null */
+  /* 【追加 0.10992】蔵衛門の独自の記録 (t は UTF-16) の欄。takeResult = [[名前, 値]…] か null */
   chalk_vendor(t: number, n: number): void;
-  /** 【追加 0.10993】OpenDocument の META-INF/manifest.xml (t は UTF-16) の暗号の記録。takeResult = JSON ({err:1}・null・{entries, whole}) */
+  /* 【追加 0.10993】OpenDocument の META-INF/manifest.xml (t は UTF-16) の暗号の記録。takeResult = JSON ({err:1}・null・{entries, whole}) */
   odf_manifest(t: number, n: number): void;
-  /** 【追加 0.10993】manifest から encryption-data を外す。takeResult = UTF-16LE の文字 */
+  /* 【追加 0.10993】manifest から encryption-data を外す。takeResult = UTF-16LE の文字 */
   odf_manifest_strip(t: number, n: number): void;
-  /** 【追加 0.10994】ファイルの属性の欄の頭の読み (kind 0 DXF・1 DWG・2 DWF・3 DynaCAD・4 DGN・5 SXF の HEADER・6 Jw_cad・7 PDF・8 画素の大きさ (mode 0 PNG・1 GIF・2 BMP・3 JPEG))。takeResult = JSON */
+  /* 【追加 0.10994】ファイルの属性の欄の頭の読み (kind 0 DXF・1 DWG・2 DWF・3 DynaCAD・4 DGN・5 SXF の HEADER・6 Jw_cad・7 PDF・8 画素の大きさ (mode 0 PNG・1 GIF・2 BMP・3 JPEG))。takeResult = JSON */
   file_head(kind: number, p: number, n: number, mode: number): void;
   gltf_arr_ptr(id: number): number;
   gltf_arr_len(id: number): number;
@@ -928,7 +928,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   mc_add(data: number, nv: number, idx: number, ni: number): number;
   mc_section(planes: number, nPlanes: number, flags: number, nFlags: number, caps: number): number;
   mc_ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, planes: number, nPlanes: number, flags: number, nFlags: number): number;
-  /** 【追加 0.10813】物の縁の線 (折れ目・開いた縁)。渡した束だけを見て線分を mc_ptr(0) に置き、本数を返す */
+  /* 【追加 0.10813】物の縁の線 (折れ目・開いた縁)。渡した束だけを見て線分を mc_ptr(0) に置き、本数を返す */
   mc_edges(data: number, nv: number, idx: number, ni: number, cosMax: number): number;
   pv_ptr(k: number): number;
   pv_len(k: number): number;
@@ -967,31 +967,31 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   mdb_rows(first: number, want: number, nw: number, limit: number): number;
   mdb_strs_ptr(): number;
   mdb_strs_len(): number;
-  /** 【追加 0.9825】MS Project の計画 (rust/kernels/src/mpp.rs) */
+  /* 【追加 0.9825】MS Project の計画 (rust/kernels/src/mpp.rs) */
   mpp_read(ptr: number, len: number): number;
-  /** 【追加 0.9827】Excel 97-2003・5.0/95 のブックの全体部 (rust/kernels/src/xls_book.rs) */
+  /* 【追加 0.9827】Excel 97-2003・5.0/95 のブックの全体部 (rust/kernels/src/xls_book.rs) */
   xls_book(ptr: number, len: number, b5: number): number;
-  /** 【追加 0.9826】Word の本文の並びと書式の表 (rust/kernels/src/doc.rs) */
+  /* 【追加 0.9826】Word の本文の並びと書式の表 (rust/kernels/src/doc.rs) */
   doc_layout(wd: number, wdLen: number, tbl: number, tblLen: number, mode: number, clxFc: number, clxLcb: number, fcMin: number, fcMac: number, chpFc: number, chpLcb: number, papFc: number, papLcb: number): number;
-  /** 【追加 0.9828】Word の書式の指定の並び (ファイルの base からを写したもの) を指図 (種類, a, b, c) の並びにして OUT_F64 へ ([数, 指図…])。rust/kernels/src/doc_sprm.rs */
+  /* 【追加 0.9828】Word の書式の指定の並び (ファイルの base からを写したもの) を指図 (種類, a, b, c) の並びにして OUT_F64 へ ([数, 指図…])。rust/kernels/src/doc_sprm.rs */
   doc_sprm_ops(ptr: number, len: number, mode: number, base: number): number;
-  /** 【追加 0.9829】Word の表の行の書式 (rust/kernels/src/doc_sprm.rs の doc_tap)。prm は f64 の並び */
+  /* 【追加 0.9829】Word の表の行の書式 (rust/kernels/src/doc_sprm.rs の doc_tap)。prm は f64 の並び */
   doc_tap(prm: number, nPrm: number, data: number, len: number): number;
-  /** 【追加 0.9830】Word 6.0 / 95 の書体の表 (rust/kernels/src/doc_tables.rs) */
+  /* 【追加 0.9830】Word 6.0 / 95 の書体の表 (rust/kernels/src/doc_tables.rs) */
   doc_ffn6(ptr: number, len: number, fc: number, lcb: number): number;
-  /** 【追加 0.9830】Word の書体・スタイル・箇条書きの表 (rust/kernels/src/doc_tables.rs) */
+  /* 【追加 0.9830】Word の書体・スタイル・箇条書きの表 (rust/kernels/src/doc_tables.rs) */
   doc_tables(ptr: number, len: number, mode: number, ffFc: number, ffLcb: number, stFc: number, stLcb: number, plFc: number, plLcb: number, pfFc: number, pfLcb: number): number;
-  /** 【追加 0.9832】Word の文字位置の表 (セクション・脚注・ヘッダー・コメント。rust/kernels/src/doc_tables.rs) */
+  /* 【追加 0.9832】Word の文字位置の表 (セクション・脚注・ヘッダー・コメント。rust/kernels/src/doc_tables.rs) */
   doc_plcs(ptr: number, len: number, w6: number, prm: number, nPrm: number): number;
-  /** 【追加 0.9834】Word の図 (rust/kernels/src/doc_art.rs)。doc_pics = 本文の図 (PICF、図ごとの切れ端を続けて置き spans に (始め, 長さ))、doc_art_blip = 浮動する図の BLIP、doc_shapes = 浮動する図形、dib_to_bmp = DIB に BMP の頭 */
+  /* 【追加 0.9834】Word の図 (rust/kernels/src/doc_art.rs)。doc_pics = 本文の図 (PICF、図ごとの切れ端を続けて置き spans に (始め, 長さ))、doc_art_blip = 浮動する図の BLIP、doc_shapes = 浮動する図形、dib_to_bmp = DIB に BMP の頭 */
   doc_pics(ptr: number, len: number, spans: number, n: number, word6: number, cap: number): number;
   doc_art_blip(ptr: number, len: number, cap: number): number;
   doc_shapes(tbl: number, tblLen: number, wdLen: number, spaFc: number, spaLcb: number, dggFc: number, dggLcb: number): number;
   dib_to_bmp(ptr: number, len: number): number;
-  /** 【追加 0.9835】Word の段落・文字の書式を当てる (rust/kernels/src/doc_fmt.rs)。doc_fmt_init で文書の表を置き、doc_paras で段落 (始め, 終わり) n 個 */
+  /* 【追加 0.9835】Word の段落・文字の書式を当てる (rust/kernels/src/doc_fmt.rs)。doc_fmt_init で文書の表を置き、doc_paras で段落 (始め, 終わり) n 個 */
   doc_fmt_init(prm: number, nPrm: number): number;
   doc_paras(wd: number, wdLen: number, tbl: number, tblLen: number, ranges: number, n: number, lvls: number): number;
-  /** 【追加 0.9835】Word のセクションの書式 (rust/kernels/src/doc_fmt.rs) */
+  /* 【追加 0.9835】Word のセクションの書式 (rust/kernels/src/doc_fmt.rs) */
   doc_sects(wd: number, wdLen: number, prm: number, nPrm: number): number;
   doc_field(ptr: number, len: number): number;   // 【追加 0.9837】
   rtf_read(ptr: number, len: number): number;   // 【追加 0.9838】
@@ -999,17 +999,17 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   wordml_parts(ptr: number, len: number): number;   // 【追加 0.9840】
   ods_read(cp: number, cn: number, sp: number, sn: number, gp: number, gn: number, mp: number, mn: number, flat: number, lim: number): number;   // 【追加 0.9911】
   odf_numfmt_fixes(sp: number, sn: number, hp: number, hn: number, all: number): number;   // 【追加 0.9911】
-  /** 【追加 0.9912】OpenDocument の文書 (rust/kernels/src/odt.rs)。結果は JSON */
+  /* 【追加 0.9912】OpenDocument の文書 (rust/kernels/src/odt.rs)。結果は JSON */
   odt_read(cp: number, cn: number, sp: number, sn: number, mp: number, mn: number, flat: number, lim: number): number;
   odp_read(cp: number, cn: number, sp: number, sn: number, mp: number, mn: number, flat: number, lim: number): number;   // 【追加 0.9913】
   odf_numfmt_fixes(sp: number, sn: number, hp: number, hn: number, all: number): number;   // 【追加 0.9911】
-  /** 【追加 0.9914】Office Open XML の部品の関係・テーマ (rust/kernels/src/ooxml.rs)、Excel ブックの全体 (xlsx.rs)。結果は JSON */
+  /* 【追加 0.9914】Office Open XML の部品の関係・テーマ (rust/kernels/src/ooxml.rs)、Excel ブックの全体 (xlsx.rs)。結果は JSON */
   ooxml_rels(tp: number, tn: number, pp: number, pn: number): number;
   ooxml_theme(tp: number, tn: number, has: number): number;
   xlsx_sheet(tp: number, tn: number, big: number, rp: number, rn: number, hasRels: number, pp: number, pn: number, cp: number, cn: number, lim: number): number;   // 【追加 0.9915】
   xlsx_sheet8(tp: number, tn: number, big: number, rp: number, rn: number, hasRels: number, pp: number, pn: number, cp: number, cn: number, lim: number): number;   // 【追加 0.12244】シートを UTF-8 のバイトで渡す
   xlsx_book(wp: number, wn: number, rp: number, rn: number, pp: number, pn: number, tp: number, tn: number, sp: number, sn: number, yp: number, yn: number, has: number): number;
-  /** 【追加 0.9931】YAML の読み (yaml.rs、saphyr-parser)。手順の並びは f64_ptr・f64_len、字は text_ptr・text_len。読めなければ 1 (知らせは字、行・桁は f64) */
+  /* 【追加 0.9931】YAML の読み (yaml.rs、saphyr-parser)。手順の並びは f64_ptr・f64_len、字は text_ptr・text_len。読めなければ 1 (知らせは字、行・桁は f64) */
   yaml_read(ptr: number, len: number): number;
   // 【追加 0.9961】DWG・DXF の埋め込み縮小画像 (cad_thumb.rs。呼ぶ所は cad-engine/cad-thumb.ts)
   cad_dwg_addr(data: number, len: number): number;
@@ -1099,11 +1099,11 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
 let mod: WebAssembly.Module | null = null;
 let inst: KernelsExports | null = null;
 
-/** 【追加 0.1601】組み立て済みの部品 (本体から Worker へ) か wasm のバイト列 (試験) を受け取る。もう持っていれば何もしない */
+/* 【追加 0.1601】組み立て済みの部品 (本体から Worker へ) か wasm のバイト列 (試験) を受け取る。もう持っていれば何もしない */
 export function provideKernels(m: WebAssembly.Module | Uint8Array<ArrayBuffer>): void {
   mod ??= m instanceof WebAssembly.Module ? m : new WebAssembly.Module(m);
 }
-/**
+/*
  * 【追加 0.1601】組み立て済みの部品。Worker へ渡すのにも使う。
  * 【変更 0.11391】本体の画面では起動の最初に initKernels が非同期で組み立てる。0.11381 までは HTML の埋め込みから
  *   ここで同期に組み立てていた (new WebAssembly.Module)。Chromium はメインスレッドで 8 MB を超える wasm を同期に組み立てられない
@@ -1112,7 +1112,7 @@ export function kernelsModule(): WebAssembly.Module {
   if (mod) return mod;
   throw new Error('計算の部品 (qd-kernels-pack) がまだ組み立てられていません。');
 }
-/**
+/*
  * 【追加 0.11391】起こしておいた部品の置き場 (本体の画面だけ)。Chromium はメインスレッドで 8 MB を超える wasm の部品を同期に起こせない
  * (new WebAssembly.Instance が RangeError)。計算の部品は速さ優先で組むと 8 MB を超え、呼ぶ所は同期なので、起動の最初に非同期で
  * POOL_SIZE 個を起こしておき、openKernels は置き場から 1 つ渡して、減った分を裏で非同期に起こし足す。置き場の部品は一度も使っていない
@@ -1121,12 +1121,12 @@ export function kernelsModule(): WebAssembly.Module {
 const POOL_SIZE = 16;
 const pool: KernelsExports[] = [];
 let filling: Promise<void> | null = null;
-/** 置き場の様子 (試験・煙試験が見る)。taken = 渡した数、low = 置き場の残りのいちばん少なかった数、dry = 空のときに求められた数 */
+/* 置き場の様子 (試験・煙試験が見る)。taken = 渡した数、low = 置き場の残りのいちばん少なかった数、dry = 空のときに求められた数 */
 const poolStats = { taken: 0, low: POOL_SIZE, dry: 0 };
 export function kernelsPoolStats(): { size: number; left: number; taken: number; low: number; dry: number } {   // 部品の置き場の様子 (大きさ・残り・渡した数・最少の残り・空だった回数)
   return { size: POOL_SIZE, left: pool.length, ...poolStats };
 }
-/** 置き場を POOL_SIZE 個まで非同期に起こし足す (起こしている間に呼ばれたら、その終わりを返す) */
+/* 置き場を POOL_SIZE 個まで非同期に起こし足す (起こしている間に呼ばれたら、その終わりを返す) */
 export function fillKernelsPool(): Promise<void> {
   if (!mod) return Promise.reject(new Error('計算の部品 (qd-kernels-pack) がまだ組み立てられていません。'));
   const m = mod;
@@ -1142,7 +1142,7 @@ export function fillKernelsPool(): Promise<void> {
   })();
   return filling;
 }
-/**
+/*
  * 【追加 0.11391】本体の画面の起動の最初に 1 回だけ待つ (src/entry/kernels-ready.ts)。HTML の埋め込み (id="qd-kernels-pack") を
  * 非同期で組み立て (WebAssembly.compile)、置き場に部品を起こしておく。2 回目からは同じ約束を返す
  */
@@ -1160,30 +1160,30 @@ export function initKernels(): Promise<void> {   // 部品 (kernels の wasm) �
 }
 // 【追加 0.9421】DGN の読み取り (dgn.rs) は Math.hypot (2 つと 4 つの引数) と、名前を JS の文字にして番号にする所 (setNameHook) も呼ぶ
 let nameHook: ((ptr: number, len: number) => number) | null = null;
-/** 【追加 0.9431】部品が名前のバイト列 (部品のメモリーの ptr・len) を渡してくる所を差し替える。null なら -1 を返す */
+/* 【追加 0.9431】部品が名前のバイト列 (部品のメモリーの ptr・len) を渡してくる所を差し替える。null なら -1 を返す */
 export function setNameHook(f: ((ptr: number, len: number) => number) | null): void { nameHook = f; }
-/** 【追加 0.9838】RTF の書体の名前をデコードする関数 (rtf.ts が rtf_read の間だけ入れる。部品の rtf.rs が js_rtf_font で呼ぶ) */
+/* 【追加 0.9838】RTF の書体の名前をデコードする関数 (rtf.ts が rtf_read の間だけ入れる。部品の rtf.rs が js_rtf_font で呼ぶ) */
 export type RtfFontHook = (p: number, n: number, cp: number, cpn: number, semi: number) => number;
 let rtfFont: RtfFontHook | null = null;
 export function setRtfFont(f: RtfFontHook | null) { rtfFont = f; }   // RTF の書体の決め方のフックを入れる (null で外す)
-/** 【追加 0.10981】glTF の meshopt の復号 (gltf.ts が gltf_mats・gltf_draco_next・gltf_walk の間だけ入れる。部品の gltf_read.rs が js_gltf_meshopt で呼ぶ) */
+/* 【追加 0.10981】glTF の meshopt の復号 (gltf.ts が gltf_mats・gltf_draco_next・gltf_walk の間だけ入れる。部品の gltf_read.rs が js_gltf_meshopt で呼ぶ) */
 export type GltfMeshoptHook = (out: number, count: number, stride: number, src: number, len: number, mode: number, fp: number, fl: number) => number;
 let gltfMeshopt: GltfMeshoptHook | null = null;
 export function setGltfMeshopt(f: GltfMeshoptHook | null) { gltfMeshopt = f; }   // glTF の meshopt の復号のフックを入れる (null で外す)
-/** 【追加 0.11141】MTEXT の組み版の字の幅を測る関数 (mtext-layout.ts が cad_mtext_layout の間だけ入れる。部品の cad_mtext.rs が js_mt_measure で呼ぶ) */
+/* 【追加 0.11141】MTEXT の組み版の字の幅を測る関数 (mtext-layout.ts が cad_mtext_layout の間だけ入れる。部品の cad_mtext.rs が js_mt_measure で呼ぶ) */
 export type MtMeasureHook = (item: number, kind: number, s0: number, s1: number, hAbs: number) => number;
 let mtMeasure: MtMeasureHook | null = null;
 export function setMtMeasure(f: MtMeasureHook | null) { mtMeasure = f; }   // MTEXT の字の幅を測るフックを入れる (null で外す)
 export function getMtMeasure() { return mtMeasure; }   // 入れてある字の幅を測るフックを返す
-/** 【追加 0.11946】名前の並びの i 番目と j 番目を比べる関数 (tree-sort.ts が tree_sort の間だけ入れる。部品の file_lists.rs が js_collate で呼ぶ) */
+/* 【追加 0.11946】名前の並びの i 番目と j 番目を比べる関数 (tree-sort.ts が tree_sort の間だけ入れる。部品の file_lists.rs が js_collate で呼ぶ) */
 let collate: ((i: number, j: number) => number) | null = null;
 export function setCollate(f: ((i: number, j: number) => number) | null) { collate = f; }   // 名前の比べのフックを入れる (null で外す)
-/** 【追加 0.11973】IFC の実体の行を部品に渡す関数 (ifc-read.ts が ifc_detail・ifc_units の間だけ入れる。部品の ifc_detail.rs が js_ifc_ent で呼ぶ) */
+/* 【追加 0.11973】IFC の実体の行を部品に渡す関数 (ifc-read.ts が ifc_detail・ifc_units の間だけ入れる。部品の ifc_detail.rs が js_ifc_ent で呼ぶ) */
 export type IfcEntHook = (id: number) => number;
 let ifcEnt: IfcEntHook | null = null;
 export function setIfcEnt(f: IfcEntHook | null) { ifcEnt = f; }   // 実体の行を渡すフックを入れる (null で外す)
 const JA_ORDER = new Intl.Collator('ja');   // 【追加 0.11973】a.localeCompare(b, 'ja') と同じ比べ
-/**
+/*
  * 【追加 0.6952】部品が呼ぶ JS の関数。SXF の第 2 段の三角関数は JS の Math と 1 ビットも同じ値にするため JS のものを使う。
  * 【変更 0.9451】部品ごとに作る (W2D の文字を読む js_text_decode・js_text_take はその部品のメモリーを読み書きする)。
  *   【変更 0.9971】js_text_decode (W2D の文字を JS の decodeShortText で読む) はやめた (text_encoding.rs の short_text)。
@@ -1214,7 +1214,7 @@ function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExpo
   };
   return { imports: { env }, bind: k => { own = k; } };
 }
-/**
+/*
  * 【追加 0.1596】部品を新しく起こす (メモリーは別。呼んだ側が持ち、要らなくなれば捨てる = JS のごみ集めで放される)
  * 【変更 0.11391】起こしておいた部品があれば、それを渡して置き場を裏で起こし足す (本体の画面。fillKernelsPool)。
  *   無ければ同期に起こす (Worker・試験。本体の画面で置き場が空になったときもここで、Chromium では 8 MB を超えると RangeError)
@@ -1240,10 +1240,10 @@ function kernels(): KernelsExports {   // 部品の出口の表 (初めて呼ば
 // WebAssembly のメモリーは縮まないので、大きな中身を扱って膨らんだ部品は使い終わったら捨てる (次は起こし直す。組み立て済みなので速い)
 const KEEP_BYTES = 32 << 20;
 
-/** 受け皿に置いた入力 (ptr・len) */
+/* 受け皿に置いた入力 (ptr・len) */
 export interface Placed { ptr: number; len: number }
 
-/**
+/*
  * 部品を借りて f を呼ぶ。put(bytes) で入力を受け皿に置ける (f が終われば放す)。
  * 部品の中で止まった (trap) ときは部品を捨て、次は起こし直す。例外はそのまま呼んだ側へ。
  */
@@ -1270,7 +1270,7 @@ export function withKernels<T>(f: (k: KernelsExports, put: (b: Uint8Array) => Pl
   }
 }
 
-/**
+/*
  * 【追加 0.11931】続けて使う部品の入れ物 (CAD の計算のように、1 つずつ細かく何度も呼ぶ所)。take で借り、無事に終わったら give で戻す。
  * 途中で部品が止まる (trap) と give まで来ないので、止まった部品は戻らず次は起こし直す (0.11611 までは止まった部品を使い続けた)。
  * 膨らんだ部品は戻さない (KEEP_BYTES)
@@ -1281,14 +1281,14 @@ export class KernelsSlot {
   give(k: KernelsExports) { this.kept = k.memory.buffer.byteLength > KEEP_BYTES ? null : k; }   // 戻す (膨らんだ部品は取り置かない)
 }
 
-/** 【追加 0.9381】f64 の置き場 (f64_ptr・f64_len) を JS の配列に写して、部品の側は放す */
+/* 【追加 0.9381】f64 の置き場 (f64_ptr・f64_len) を JS の配列に写して、部品の側は放す */
 export function takeF64(k: KernelsExports): Float64Array {
   const out = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
   k.f64_free();
   return out;
 }
 
-/** 結果を JS の配列に写して、部品の側は放す */
+/* 結果を JS の配列に写して、部品の側は放す */
 export function takeResult(k: KernelsExports): Uint8Array {
   const p = k.result_ptr() >>> 0, n = k.result_len() >>> 0;
   const out = new Uint8Array(n);
@@ -1297,38 +1297,38 @@ export function takeResult(k: KernelsExports): Uint8Array {
   return out;
 }
 
-/** 【追加 0.11945】部品の i32 の結果の置き場を写して返し、部品の側を放す */
+/* 【追加 0.11945】部品の i32 の結果の置き場を写して返し、部品の側を放す */
 export function takeI32(k: KernelsExports): Int32Array {
   const out = new Int32Array(k.memory.buffer, k.i32_ptr() >>> 0, k.i32_len() >>> 0).slice();
   k.i32_free();
   return out;
 }
-/** 【追加 0.11943】数の並びを f64 のバイトにする (部品に put で置く) */
+/* 【追加 0.11943】数の並びを f64 のバイトにする (部品に put で置く) */
 export function f64Bytes(v: ArrayLike<number>): Uint8Array { return new Uint8Array(Float64Array.from(v).buffer); }
-/** 【追加 0.9721】JS の文字列を UTF-16 のバイトにする (部品に put で置き、長さは単位の数 = バイト数 / 2) */
+/* 【追加 0.9721】JS の文字列を UTF-16 のバイトにする (部品に put で置き、長さは単位の数 = バイト数 / 2) */
 export function utf16Bytes(s: string): Uint8Array {
   const a = new Uint16Array(s.length);
   for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
   return new Uint8Array(a.buffer);
 }
-/** 【追加 0.11973】結果 (UTF-8 の JSON) を読んで、部品の側は放す */
+/* 【追加 0.11973】結果 (UTF-8 の JSON) を読んで、部品の側は放す */
 export function takeJson<T>(k: KernelsExports): T { return JSON.parse(new TextDecoder().decode(takeResult(k))) as T; }
-/** 【追加 0.9431】部品の f64 の結果の置き場を写さずに読む (この後に部品を呼ぶとメモリーが動きうるので、読み終えるまで呼ばないこと) */
+/* 【追加 0.9431】部品の f64 の結果の置き場を写さずに読む (この後に部品を呼ぶとメモリーが動きうるので、読み終えるまで呼ばないこと) */
 export function kernelsF64(k: KernelsExports): Float64Array {
   return new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0);
 }
-/** 【追加 0.9969】UTF-16 の単位をそのまま文字列に (対になっていないサロゲートも変えない。TextDecoder('utf-16le') は U+FFFD にする) */
+/* 【追加 0.9969】UTF-16 の単位をそのまま文字列に (対になっていないサロゲートも変えない。TextDecoder('utf-16le') は U+FFFD にする) */
 export function u16String(u: Uint16Array): string {
   let s = '';
   for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192));
   return s;
 }
-/** 【追加 0.9969】部品の文の置き場 (UTF-16) を単位のまま文字列にし (u16String)、(位置, 長さ) で切り出す関数を返す */
+/* 【追加 0.9969】部品の文の置き場 (UTF-16) を単位のまま文字列にし (u16String)、(位置, 長さ) で切り出す関数を返す */
 export function kernelsTextExact(k: KernelsExports): (pos: number, len: number) => string {
   const all = u16String(new Uint16Array(k.memory.buffer, k.text_ptr() >>> 0, k.text_len() >>> 0));
   return (pos, len) => all.slice(pos, pos + len);
 }
-/** 【追加 0.9431】部品の文の置き場 (UTF-16) をまとめて文字列にし、(位置, 長さ) で切り出す関数を返す */
+/* 【追加 0.9431】部品の文の置き場 (UTF-16) をまとめて文字列にし、(位置, 長さ) で切り出す関数を返す */
 export function kernelsText(k: KernelsExports): (pos: number, len: number) => string {
   const n = k.text_len() >>> 0;
   // 【修正 0.9972】ignoreBOM: 置き場の先頭の字が U+FEFF だと TextDecoder が落とし、位置が 1 つずつずれていた (0.9431 から)

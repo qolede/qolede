@@ -15,11 +15,11 @@
 import { FormatError, UserError } from './errors';
 import { takeResult, withKernels } from './kernels';   // 【追加 0.1593】
 
-/** 合言葉の文字をバイトにする (UTF-8。7-Zip・WinZip の AES と、今の Info-ZIP はこの形。英数字だけならどの書き手でも同じ) */
+/* 合言葉の文字をバイトにする (UTF-8。7-Zip・WinZip の AES と、今の Info-ZIP はこの形。英数字だけならどの書き手でも同じ) */
 export const passwordBytes = (pw: string) => new TextEncoder().encode(pw);
 
 // ---- ZipCrypto ----
-/** ZipCrypto で解く。check は頭の 12 バイトの最後の値 (CRC の上の 1 バイトか、データ記述子のある書庫では更新時刻の上の 1 バイト) */
+/* ZipCrypto で解く。check は頭の 12 バイトの最後の値 (CRC の上の 1 バイトか、データ記述子のある書庫では更新時刻の上の 1 バイト) */
 export function zipCryptoDecrypt(data: Uint8Array, pw: Uint8Array, check: number[]): Uint8Array | null {
   if (data.length < 12) throw new FormatError('暗号化された ZIP の中身が短すぎます。');
   return zcRun(data, pw, check);
@@ -35,14 +35,14 @@ function zcRun(data: Uint8Array, pw: Uint8Array, check: number[]): Uint8Array | 
     return k.zipcrypto_decrypt(d.ptr, d.len, p.ptr, p.len, c0, c1) === 0 ? takeResult(k) : null;
   });
 }
-/** 合言葉が合うか (頭の 12 バイトだけで見る) */
+/* 合言葉が合うか (頭の 12 バイトだけで見る) */
 export function zipCryptoCheck(head: Uint8Array, pw: Uint8Array, check: number[]) {
   if (head.length < 12) return false;
   return zcRun(head.subarray(0, 12), pw, check) !== null;
 }
 
 // ---- AES の CTR ----
-/** WinZip の AES-CTR (数は 1 から、下の桁が先)。鍵は 16・24・32 バイト。data を書き換えずに解いたものを返す */
+/* WinZip の AES-CTR (数は 1 から、下の桁が先)。鍵は 16・24・32 バイト。data を書き換えずに解いたものを返す */
 export function winzipAesCtr(key: Uint8Array, data: Uint8Array): Uint8Array {
   return withKernels((k, put) => {
     const kk = put(key), d = put(data);
@@ -52,7 +52,7 @@ export function winzipAesCtr(key: Uint8Array, data: Uint8Array): Uint8Array {
 }
 
 // ---- WinZip AES の鍵と確かめ ----
-/** 拡張フィールド 0x9901 の中身。strength 1・2・3 = 鍵 128・192・256 ビット。method は元の圧縮方式 */
+/* 拡張フィールド 0x9901 の中身。strength 1・2・3 = 鍵 128・192・256 ビット。method は元の圧縮方式 */
 export interface AesInfo { version: number; strength: number; method: number }
 // 【削除 0.9962】aesInfoOf (拡張フィールドの並びから AES の印 0x9901・'AE' を探して読む) は rust/kernels の zip_toc.rs (aes_info) に移した
 const SALT = [0, 8, 12, 16], KEY = [0, 16, 24, 32];
@@ -63,14 +63,14 @@ async function aesKeys(pw: Uint8Array, salt: Uint8Array, keyLen: number) {   // 
   const bits = new Uint8Array(await subtle.deriveBits({ name: 'PBKDF2', salt: salt as BufferSource, iterations: 1000, hash: 'SHA-1' }, base, (2 * keyLen + 2) * 8));
   return { enc: bits.subarray(0, keyLen), mac: bits.subarray(keyLen, 2 * keyLen), verify: bits.subarray(2 * keyLen) };
 }
-/** AES の中身 (塩・確かめの値・暗号・認証の値) から、合言葉が合うかだけを見る */
+/* AES の中身 (塩・確かめの値・暗号・認証の値) から、合言葉が合うかだけを見る */
 export async function aesCheck(data: Uint8Array, info: AesInfo, pw: Uint8Array) {
   const sl = SALT[info.strength], kl = KEY[info.strength];
   if (!sl || data.length < sl + 2 + 10) return false;
   const k = await aesKeys(pw, data.subarray(0, sl), kl);
   return k.verify[0] === data[sl] && k.verify[1] === data[sl + 1];
 }
-/** AES の中身を解く。合言葉が違えば null。中身が改変されていれば (HMAC が合わない) 例外 */
+/* AES の中身を解く。合言葉が違えば null。中身が改変されていれば (HMAC が合わない) 例外 */
 export async function aesDecrypt(data: Uint8Array, info: AesInfo, pw: Uint8Array): Promise<Uint8Array | null> {
   const sl = SALT[info.strength], kl = KEY[info.strength];
   if (!sl) throw new FormatError('対応していない AES の鍵の長さです (' + info.strength + ')。');

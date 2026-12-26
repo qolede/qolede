@@ -15,7 +15,7 @@ import type { PointSet } from './point-read';
 
 export type PointColor = 'rgb' | 'height' | 'inten' | 'class';   // 点の色の付け方
 const CLASS_RGB: Record<number, number[]> = { 1: [191, 191, 191], 2: [166, 128, 77], 3: [140, 204, 102], 4: [77, 179, 77], 5: [26, 128, 51], 6: [230, 89, 77], 7: [242, 77, 204], 9: [64, 128, 242], 10: [128, 128, 153], 11: [102, 102, 102], 17: [242, 204, 51] };
-/** 地図の分類の色の表 (256 × RGBA。A は使わない) */
+/* 地図の分類の色の表 (256 × RGBA。A は使わない) */
 const classTable = () => { const t = new Uint8Array(1024); for (let k = 0; k < 256; k++) t.set(CLASS_RGB[k] || [153, 153, 179], k * 4); return t; };
 const MODES: Record<PointColor, number> = { rgb: 0, height: 1, inten: 2, class: 3 };   // 色の付け方の番号 (rust/kernels の pm_color)
 
@@ -30,7 +30,7 @@ export class PointMap {
   rgb: Uint8Array;
   raf = 0;
   size = 2;
-  /** 【追加 0.769】断面 (3D と同じ板)。axis が負なら全部。lo・hi は ps.pos (原点からの相対) の値 */
+  /* 【追加 0.769】断面 (3D と同じ板)。axis が負なら全部。lo・hi は ps.pos (原点からの相対) の値 */
   clip: { axis: number; lo: number; hi: number } | null = null;
   base: keyof typeof TILES = 'std';
   private host: HTMLElement;

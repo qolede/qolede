@@ -75,7 +75,7 @@ class Sampler implements Sink {   // 点を上限まで間引いて溜める受�
     this.descPtr = this.k.alloc8(REC_DESC * 8) >>> 0;
   }
   get step() { return this.stride; }   // 何点おきに取っているか
-  /** 取った点の数 */
+  /* 取った点の数 */
   get n() { this.flush(); return this.k.pts_state(0); }
   // 点を 1 つ足す (数でない座標と、原点からの差が Float32 に収まらない点は捨てる)。範囲も広げる。溜めて部品に渡す
   add(x: number, y: number, z: number, r: number, g: number, b: number, i: number, c: number) {
@@ -89,7 +89,7 @@ class Sampler implements Sink {   // 点を上限まで間引いて溜める受�
     this.k.pts_add(this.bufPtr, this.nb);
     this.nb = 0;
   }
-  /**
+  /*
    * 決まった長さの記録 bytes を部品で読んで足す (desc は recDesc で作り、記録の数・最初の通しの番号・間引きの間隔 k を入れて渡す)。
    * 範囲の外を読めば、0.9780 までの DataView と同じく RangeError
    */
@@ -104,9 +104,9 @@ class Sampler implements Sink {   // 点を上限まで間引いて溜める受�
       if (km.pts_records(p, bytes.length, this.descPtr) < 0) throw new RangeError('Offset is outside the bounds of the DataView');
     } finally { km.free8(p, bytes.length); }
   }
-  /** 【追加 0.9781】LAS の除外の印 (withheld) を確かめた点の数と、印の付いた点の数 (records で数えたもの) */
+  /* 【追加 0.9781】LAS の除外の印 (withheld) を確かめた点の数と、印の付いた点の数 (records で数えたもの) */
   withheld(): [number, number] { return [this.k.pts_state(7), this.k.pts_state(8)]; }
-  /**
+  /*
    * 【追加 0.9781】PCD の LZF を部品の中で展開し (大きさの確かめは lzfCheck)、展開した記録 (nrec 個) を JS へ写さずにそのまま読んで足す
    */
   lzfRecords(src: Uint8Array, outLen: number, desc: Float64Array, nrec: number, k: number) {
@@ -124,7 +124,7 @@ class Sampler implements Sink {   // 点を上限まで間引いて溜める受�
       if (km.pts_records(0, 0, this.descPtr) < 0) throw new RangeError('Offset is outside the bounds of the DataView');
     } finally { km.result_clear(); }
   }
-  /** 【追加 0.11941】部品に数の並びを渡して f を呼ぶ (E57 の走査の始め・文字の点群の行の読みの始め) */
+  /* 【追加 0.11941】部品に数の並びを渡して f を呼ぶ (E57 の走査の始め・文字の点群の行の読みの始め) */
   private nums(v: number[], f: (p: number, n: number) => void) {
     const km = this.k, p = km.alloc8(v.length * 8) >>> 0;
     try { new Float64Array(km.memory.buffer, p, v.length).set(v); f(p, v.length); } finally { km.free8(p, v.length * 8); }
@@ -133,20 +133,20 @@ class Sampler implements Sink {   // 点を上限まで間引いて溜める受�
     const km = this.k, p = km.alloc8(b.length) >>> 0;
     try { new Uint8Array(km.memory.buffer, p, b.length).set(b); return f(p, b.length); } finally { km.free8(p, b.length); }
   }
-  /** 【追加 0.11941】E57 の点の組を部品 (pts_e57.rs) で点にする。scan で走査を始め、feed に続きのバイトを渡す (戻りの意味は pe_feed) */
+  /* 【追加 0.11941】E57 の点の組を部品 (pts_e57.rs) で点にする。scan で走査を始め、feed に続きのバイトを渡す (戻りの意味は pe_feed) */
   e57 = {
     scan: (d: number[]) => this.nums(d, (p, n) => this.k.pe_scan(p, n)),
     feed: (b: Uint8Array) => this.bytes(b, (p, n) => this.k.pe_feed(p, n)),
     constant: (lot: number) => this.k.pe_const(lot),
     state: (i: number) => this.k.pe_state(i),
   };
-  /** 【追加 0.11971】文字の点群 (XYZ・CSV・TXT・PTS) の行を部品 (textpts.rs) で点にする */
+  /* 【追加 0.11971】文字の点群 (XYZ・CSV・TXT・PTS) の行を部品 (textpts.rs) で点にする */
   text = {
     begin: (nl: number, delim: number, cols: number[], skip: number, cs: number, wide: boolean) => this.bytes(new Uint8Array(Int32Array.from(cols).buffer), p => this.k.tp_begin(nl, delim, p, skip, this.stride, cs, wide ? 1 : 0)),
     feed: (b: Uint8Array, last: boolean) => this.bytes(b, (p, n) => this.k.tp_feed(p, n, last ? 1 : 0)),
     state: (i: number) => this.k.tp_state(i),
   };
-  /** 【追加 0.11942】文字の PLY・PCD・OBJ・PTX の行を部品 (pts_lines.rs) で点にする */
+  /* 【追加 0.11942】文字の PLY・PCD・OBJ・PTX の行を部品 (pts_lines.rs) で点にする */
   lines = {
     begin: (mode: number, d: number[]) => this.nums(d, (p, n) => this.k.pl_begin(mode, p, n)),
     feed: (b: Uint8Array, last: boolean) => this.bytes(b, (p, n) => this.k.pl_feed(p, n, last ? 1 : 0)),
@@ -195,7 +195,7 @@ const REC_DESC = 43;
 // 欄の型の番号 (pts.rs と同じ)
 const T: Record<string, number> = { i8: 1, u8: 2, i16: 3, u16: 4, i32: 5, u32: 6, f32: 7, f64: 8 };
 type RecField = [type: number, base: number, stride: number] | null;   // 記録の中の欄 1 つ (型の番号・先頭の位置・記録ごとの間隔。無ければ null)
-/**
+/*
  * 【追加 0.9781】記録の読み方を作る。fields は x y z 赤 緑 青 強度 分類 の順の [型の番号・先頭の位置・記録ごとの間隔] (無い欄は null)
  */
 function recDesc(little: boolean, fields: RecField[], o: { affine?: number[]; color?: number; chan?: number[]; shift?: number; clsMask?: number; whAt?: number; whBit?: number } = {}): Float64Array {
@@ -242,9 +242,9 @@ async function lasEvlrCs(file: File, h: LasHeader): Promise<string> {
 interface LasHeader {   // LAS・LAZ の見出し
   ver: string; hdrSize: number; dataOff: number; nVlr: number; pdrf: number; recLen: number; count: number;
   sc: [number, number, number]; off: [number, number, number]; laszip: boolean; sys: string; vlrs: { user: string; id: number; at: number; len: number }[];
-  /** 【追加 0.1712】除外の印 (withheld) を見るか (LAS 1.1 から。1.0 は分類が 1 バイトまるごと) と、読んだ点・除いた点の数 (写した見出しと分け合う) */
+  /* 【追加 0.1712】除外の印 (withheld) を見るか (LAS 1.1 から。1.0 は分類が 1 バイトまるごと) と、読んだ点・除いた点の数 (写した見出しと分け合う) */
   wh: { on: boolean; seen: number; n: number };
-  /** 【追加 0.10975】laszip の VLR・COPC の VLR の番号 (無ければ -1)、EVLR の位置と数 (LAS 1.4 から) */
+  /* 【追加 0.10975】laszip の VLR・COPC の VLR の番号 (無ければ -1)、EVLR の位置と数 (LAS 1.4 から) */
   lz: number; copc: number; evAt: number; evN: number;
 }
 const POINT_RGB_AT: Record<number, number> = { 2: 20, 3: 28, 5: 28, 7: 30, 8: 30, 10: 30 };
@@ -287,17 +287,17 @@ async function lasHeadOf(file: File): Promise<{ head: ArrayBuffer; h: LasHeader 
 export function lasWithheld(dv: DataView, o: number, pdrf: number): boolean {
   return pdrf < 6 ? (dv.getUint8(o + 15) & 0x80) !== 0 : (dv.getUint8(o + 15) & 0x04) !== 0;
 }
-/** 【追加 0.1712】除いた点の知らせ (読んだ点のうちの数。間引いて読んだときは見積もり) */
+/* 【追加 0.1712】除いた点の知らせ (読んだ点のうちの数。間引いて読んだときは見積もり) */
 export function lasWithheldNote(h: LasHeader, total: number): string[] {
   if (!h.wh.n) return [];
   const est = h.wh.seen > 0 && h.wh.seen < total ? Math.round(h.wh.n / h.wh.seen * total) : h.wh.n;
   return ['除外の印 (withheld) の付いた点' + (h.wh.seen < total ? ' 約 ' : ' ') + est.toLocaleString('ja-JP') + ' 点は、LAS の決まり (処理に含めない点) に従って出していません'];
 }
-/** 【追加 0.1712】読んだ点がすべて除外の印付きだったときは、点が無いのでなく理由を出す */
+/* 【追加 0.1712】読んだ点がすべて除外の印付きだったときは、点が無いのでなく理由を出す */
 function allWithheld(h: LasHeader) {
   if (h.wh.n) throw new FormatError('点がすべて除外の印 (withheld。処理に含めない点) 付きでした (読んだ ' + h.wh.seen.toLocaleString('ja-JP') + ' 点)');
 }
-/**
+/*
  * 【変更 0.9781】LAS の点の記録の読み方 (rust/kernels の pts_records に渡す)。0.9780 までの lasPointRaw と同じ:
  * 除外の印を見て (印のある点は足さない)、x y z は整数 × 倍率 + 足す数、分類は点形式 0〜5 は 15 バイト目の下 5 ビット・6〜10 は 16 バイト目、
  * 色は点形式の決まった位置の 16 ビット × 3 (色の無い点形式は 0)、強度は 12 バイト目の 16 ビット
@@ -310,7 +310,7 @@ function lasDesc(h: LasHeader, shift: number): Float64Array {
     clsMask: h.pdrf < 6 ? 0x1f : 255, whAt: h.wh.on ? 15 : -1, whBit: h.pdrf < 6 ? 0x80 : 0x04,
   });
 }
-/** 【追加 0.9781】LAS の記録 u8 (nrec 個) を 4 MB ずつ部品に渡して足し、除外の印の数を h に写す。i0 は最初の通しの番号、k は間引きの間隔 */
+/* 【追加 0.9781】LAS の記録 u8 (nrec 個) を 4 MB ずつ部品に渡して足し、除外の印の数を h に写す。i0 は最初の通しの番号、k は間引きの間隔 */
 function lasRecords(sp: Sampler, u8: Uint8Array, nrec: number, desc: Float64Array, h: LasHeader, i0: number, k: number) {
   const L = h.recLen, per = Math.max(1, Math.floor(POINT_REC_BATCH_BYTES / L));
   for (let a = 0; a < nrec; a += per) {
@@ -346,7 +346,7 @@ async function readLas(file: File, o: PointCtx): Promise<PointSet | null> {
   return ps;
 }
 
-/**
+/*
  * 【追加 0.2241】一覧の縮小画像: LAS の点を、全体は読まずにファイルの blocks か所から少しずつ (合わせて cap 点ほど) 拾う
  * (readLas は全体を流し読みするので、数 GB の LAS では一覧が待たされる)。点が無ければ null
  */
@@ -376,7 +376,7 @@ export async function sampleLas(file: File, cap: number, blocks: number): Promis
 //   ・波形 (ウェーブフォーム) の欄を持つ点形式 4・5・9・10 も広げる (laz-perf はメモリーの外を読んで止まるので断っていた)。
 //   ・塊の表 (chunk table) があれば、塊を 1 つずつファイルから切り出して広げる (ファイル全体を部品のメモリーに置かない。
 //     0.10010 までは約 1.5 GB までだった)。塊の表の無い LAZ だけは、前と同じくファイル全体を置いて頭から広げる (LAZ_FILE_BYTES まで)。
-/** 【追加 0.10011】見出しの VLR の並びから laszip の VLR (user "laszip encoded"・id 22204) の中身を取り出す */
+/* 【追加 0.10011】見出しの VLR の並びから laszip の VLR (user "laszip encoded"・id 22204) の中身を取り出す */
 function laszipVlr(head: ArrayBuffer, h: LasHeader): Uint8Array {
   const v = h.lz >= 0 ? h.vlrs[h.lz] : undefined;   // 【変更 0.10975】探すのは部品 (user "laszip encoded"・id 22204 の最初のもの)
   if (!v || v.at + v.len > head.byteLength) throw new FormatError('LAZ の圧縮の情報 (laszip の VLR) が見つかりません');
@@ -450,20 +450,20 @@ async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at:
   return ps;
 }
 const LAZ_MAX_BYTES = LAZ_FILE_BYTES;
-/** 【追加 0.900】展開の部品の中で止まった (WebAssembly.RuntimeError: panic・メモリーの外) ときは、形式の誤り (壊れたファイル) に替える。
+/* 【追加 0.900】展開の部品の中で止まった (WebAssembly.RuntimeError: panic・メモリーの外) ときは、形式の誤り (壊れたファイル) に替える。
  *  Error でない値もそう扱う。Error はそのまま通す (0.877 のレビュー R3)。【変更 0.10011】部品は laz-rs (Rust) になった */
 export function lazFail(e: unknown): unknown {
   const wasmTrap = typeof WebAssembly !== 'undefined' && typeof WebAssembly.RuntimeError === 'function' && e instanceof WebAssembly.RuntimeError;
   return e instanceof Error && !wasmTrap ? e : new FormatError('LAZ の圧縮データが壊れているか、途中で切れています');
 }
-/** 【追加 0.10011】塊の表の位置 (点の記録の始まりの 8 バイト。書き手が書き戻せなかったときはファイルの最後の 8 バイト。LASzip と laz-rs の決まり)。無ければ -1 */
+/* 【追加 0.10011】塊の表の位置 (点の記録の始まりの 8 バイト。書き手が書き戻せなかったときはファイルの最後の 8 バイト。LASzip と laz-rs の決まり)。無ければ -1 */
 async function lazTableAt(file: File, dataOff: number): Promise<number> {
   const at = async (a: number) => (a >= 0 && a + 8 <= file.size ? Number(new DataView(await file.slice(a, a + 8).arrayBuffer()).getBigInt64(0, true)) : -1);   // a の位置の 8 バイトの整数 (外なら -1)
   let t = await at(dataOff);
   if (t <= dataOff) t = await at(file.size - 8);
   return t > dataOff && t < file.size ? t : -1;
 }
-/** 【追加 0.10011】塊の表を読み、塊ごとの [始まり, バイト数, 点の数] にする。表が読めない・つじつまが合わなければ null */
+/* 【追加 0.10011】塊の表を読み、塊ごとの [始まり, バイト数, 点の数] にする。表が読めない・つじつまが合わなければ null */
 async function lazChunks(file: File, lz: Laszip, h: LasHeader, tableAt: number): Promise<{ at: number; bytes: number; points: number }[] | null> {
   if (lz.compressor === 1 || tableAt < 0) return null;   // 点ごと (塊なし) の古い LAZ・表の無い LAZ
   let t: LazChunk[];
@@ -561,7 +561,7 @@ const HEAD_NAMES: Record<string, string> = {
   r: 'r', g: 'g', b: 'b', red: 'r', green: 'g', blue: 'b',
   i: 'i', intensity: 'i', i_value: 'i', reflectance: 'i', class: 'c', classification: 'c'
 };
-/** 【追加 0.769】1 行を区切りの文字で分ける。二重引用符で囲んだ欄の中の区切りは分けず、"" は " にする */
+/* 【追加 0.769】1 行を区切りの文字で分ける。二重引用符で囲んだ欄の中の区切りは分けず、"" は " にする */
 export function splitQuoted(l: string, d: string): string[] {
   const out: string[] = [];
   let cur = '', q = false;
@@ -707,7 +707,7 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
     nRead < vn ? ['見出しの頂点の数 ' + vn.toLocaleString('ja-JP') + ' に対し、ファイルには ' + nRead.toLocaleString('ja-JP') + ' 点分しかありません (途中で切れています)'] : []);
 }
 
-/**
+/*
  * 【追加 0.6073】PLY の見出し (頭の 64 KB) から面 (face の要素で、vertex_indices か vertex_index のリストを持つもの) の数。面が無ければ 0。
  * 面のある PLY は、点群の画面に「面 (3D)」を出す (formats/points/point-view。読むのは src/mesh/ply)
  */
@@ -905,12 +905,12 @@ async function e57Read(file: File, a: number, len: number): Promise<Uint8Array> 
   }
   return out.subarray(0, w);
 }
-/** 【追加 0.1426】E57 の写真 (images2D の 1 枚)。at は CRC を除いた並びでの中身の先頭、len はバイト数 */
+/* 【追加 0.1426】E57 の写真 (images2D の 1 枚)。at は CRC を除いた並びでの中身の先頭、len はバイト数 */
 export interface E57Image { name: string; type: 'jpeg' | 'png'; rep: string; w: number; h: number; at: number; len: number }
 const E57_REP_NAMES = ['ピンホール', '全天球', '円筒', '参考の写真'];   // e57.rs の REPS の順 (pinhole・spherical・cylindrical・visualReference の Representation)
 interface E57Field { name: string; kind: 'f32' | 'f64' | 'int'; bits: number; min: number; max: number; scale: number; offset: number; scaled: boolean }   // E57 の点の項目 1 つ
 interface E57Scan { fileOffset: number; count: number; fields: E57Field[]; t: [number, number, number]; q: [number, number, number, number] | null; cl: Record<string, [number, number]> | null }   // E57 の走査 1 つ (点の位置・項目・置き場と向き・色の範囲)
-/**
+/*
  * 【変更 0.10977】E57 の XML の見出し (走査 data3D ごとの点の区画・数・項目・位置と向き・色の範囲と、写真 images2D の一覧) は部品
  * (rust/kernels の e57.rs の e57_xml。XML は xml.rs で読み、DOMParser を使わない) が読む。0.10976 までの e57Doc・e57Scans・e57Images の
  * TypeScript は tests/unit/ref/points-10977/point-read.ts。数は文字で受けて Number で戻す (NaN・-0・Infinity も同じ)
@@ -1025,7 +1025,7 @@ export const PointRead = {
     if (fmt === 'e57') return readE57(file, o);
     return readText(file, file.name, o);
   },
-  /** 【追加 0.1426】E57 の写真の中身 (JPEG・PNG)。大きすぎれば断る */
+  /* 【追加 0.1426】E57 の写真の中身 (JPEG・PNG)。大きすぎれば断る */
   async e57Image(file: Blob, img: E57Image): Promise<Blob> {
     if (img.len > E57_IMAGE_BYTES) throw new UserError('写真が大きすぎます (' + mbText(img.len) + ')');
     const u8 = await e57Read(file as File, img.at, img.len);

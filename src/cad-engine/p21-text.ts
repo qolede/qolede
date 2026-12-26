@@ -6,16 +6,16 @@ export function p21StripQuotes(s: string) {
   if (s.startsWith("'") && s.endsWith("'") && s.length >= 2) return s.slice(1, -1);
   return s;
 }
-/** 引用符を外して符号を戻す。iso = P21 の文字だけの符号 (\\・\S\・\P?\) も、bs = SFC の \\ も戻す (決まりは p21_text.rs) */
+/* 引用符を外して符号を戻す。iso = P21 の文字だけの符号 (\\・\S\・\P?\) も、bs = SFC の \\ も戻す (決まりは p21_text.rs) */
 export function p21Unquote(s: string, iso = false, bs = false) {
   return p21DecodeStepString(p21StripQuotes(s), iso, bs);
 }
-/** STEP (P21) の文字の符号 (\X\・\X2\・\X4\・\S\・'' など) を元の文字に戻す */
+/* STEP (P21) の文字の符号 (\X\・\X2\・\X4\・\S\・'' など) を元の文字に戻す */
 export function p21DecodeStepString(s: string, iso = false, bs = false) {
   if (!s || (!s.includes('\\') && !s.includes("''"))) return s;   // ほとんどの文字は符号が無いので、部品を呼ばずに返す
   return withKernels((k, put) => { const t = put(utf16Bytes(s)); k.p21_decode(t.ptr, s.length, (iso ? 1 : 0) + (bs ? 2 : 0)); const r = kernelsTextExact(k)(0, k.text_len()); k.text_free(); return r; });
 }
-/** 【追加 0.1671】引数の並びを、括弧の深さ 0 の「,」で分ける。sxfQuoting は SXF の \'…\' で囲む文字 */
+/* 【追加 0.1671】引数の並びを、括弧の深さ 0 の「,」で分ける。sxfQuoting は SXF の \'…\' で囲む文字 */
 export function p21ParamList(s: string, sxfQuoting = false): string[] {
   return withKernels((k, put) => {
     const t = put(utf16Bytes(s));
@@ -27,45 +27,45 @@ export function p21ParamList(s: string, sxfQuoting = false): string[] {
   });
 }
 
-/** 【追加 0.6951】sxfCut が見つけたものを受け取る口 */
+/* 【追加 0.6951】sxfCut が見つけたものを受け取る口 */
 export interface SxfCutHandlers {
-  /** インスタンス・フィーチャ 1 つ。comment = P21 のフィーチャの形で、注釈 (/*SXF … SXF*\/) から拾った */
+  /* インスタンス・フィーチャ 1 つ。comment = P21 のフィーチャの形で、注釈 (/*SXF … SXF*\/) から拾った */
   inst(id: number, name: string, params: string[], comment: boolean): void;
-  /** P21 の AP202 の複合インスタンス #id=(…)。open は = の後の ( の位置、close は対の ) の位置 (text の中) */
+  /* P21 の AP202 の複合インスタンス #id=(…)。open は = の後の ( の位置、close は対の ) の位置 (text の中) */
   complex?(id: number, open: number, close: number): void;
-  /** P21 の AP202 の複合インスタンス #id=(…) を部品で読んだもの (complex は部品が読みきれなかったときだけ) */
+  /* P21 の AP202 の複合インスタンス #id=(…) を部品で読んだもの (complex は部品が読みきれなかったときだけ) */
   complexRead?(id: number, c: SxfComplex): void;
-  /** SFC の読めなかったフィーチャ記述 */
+  /* SFC の読めなかったフィーチャ記述 */
   skip?(): void;
-  /**
+  /*
    * 【追加 0.9691】【変更 0.9692】mode 4 (SFC)・5 (P21 のフィーチャの形) で、引数の数も部品が読んだフィーチャ (inst の代わり)。comment は inst と同じ
    */
   feat?(f: SxfFeat, comment: boolean): void;
 }
-/** 【追加 0.6951】複合インスタンスの中身 (部品の sxf_text.rs の complex が読む)。repeat は繰り返しのベクトルの 2 つの参照 ('#n')、styled は STYLED_ITEM の引数 */
+/* 【追加 0.6951】複合インスタンスの中身 (部品の sxf_text.rs の complex が読む)。repeat は繰り返しのベクトルの 2 つの参照 ('#n')、styled は STYLED_ITEM の引数 */
 export interface SxfComplex {
   types: string[]; calloutRefs: number[]; mappedItem: [number, number] | null; textStyle: number; textSpacing: number; textSlant: number; termOf: number;
   repeat: [string, string] | null; styled: string[] | null;
 }
-/**
+/*
  * 【追加 0.9691】【変更 0.9692】フィーチャの引数の読み方。数は部品 (rust/kernels/src/sxf_sfc.rs) が JS の parseInt・parseFloat と同じ決まりで読んだもの。
  * 0.9691 までは SxfFeatureParser.parseInt(引数の文字) などを JS が読んでいた (0.9691 の写しは tests/unit/ref/sxf-sfc-ts.ts)
  */
 export interface SxfArgs {
-  /** 引数の数 */
+  /* 引数の数 */
   readonly n: number;
-  /** parseInt(p21StripQuotes(引数)) */
+  /* parseInt(p21StripQuotes(引数)) */
   I(k: number): number;
-  /** parseFloat(p21StripQuotes(引数)) */
+  /* parseFloat(p21StripQuotes(引数)) */
   D(k: number): number;
-  /** 並びの数 (0.9691 までの SxfFeatureParser.parseDoubleList(引数)) */
+  /* 並びの数 (0.9691 までの SxfFeatureParser.parseDoubleList(引数)) */
   DL(k: number): number[];
-  /** 並びの整数 (0.9691 までの SxfFeatureParser.parseIntList(引数)) */
+  /* 並びの整数 (0.9691 までの SxfFeatureParser.parseIntList(引数)) */
   IL(k: number): number[];
-  /** 引数の文字 (無い番号は undefined) */
+  /* 引数の文字 (無い番号は undefined) */
   S(k: number): string;
 }
-/**
+/*
  * 【追加 0.9692】部品が切り分けて数も読んだフィーチャ (sxfCut の mode 4・5 の記録 8)。引数の文字 (params・S) は使うときに作る。
  * 値は引数ごとに vals[v0 + 3k …] の [I, D, L] (L は並びの位置か -1。sxf_sfc.rs)。番号の外の引数の数を問うと、前と同じく例外にする
  */
@@ -110,9 +110,9 @@ export class SxfFeat implements SxfArgs {
     return Array.from(this.vals.subarray(at + 1, at + 1 + this.vals[at]));
   }
 }
-/** 1 回の切り分けで作る記録の語の数 (受け取るたびに物にして次を呼ぶ)。試験は小さくして区切りをまたぐ所を見る */
+/* 1 回の切り分けで作る記録の語の数 (受け取るたびに物にして次を呼ぶ)。試験は小さくして区切りをまたぐ所を見る */
 export const sxfCutTuning = { step: 1 << 16 };
-/**
+/*
  * 【追加 0.6951】SXF の文字 text を、インスタンス・フィーチャ (番号・型の名前・引数の並び) に切り分ける (処理全般の WASM 化 5 の第 1 段)。
  * mode: 0 = P21 の AP202 の形 (DATA 節)、1 = P21 のフィーチャの形 (その
  * DATA 節)、2 = SFC ('DATA;' から)。0.6950 までの TypeScript の読み (tests/unit/ref/sxf-cut-ts.ts) を
@@ -121,12 +121,12 @@ export const sxfCutTuning = { step: 1 << 16 };
  * h.feat に渡す (SFC の第 2 段)
  */
 export function sxfCut(text: string, mode: 0 | 1 | 2 | 4 | 5, h: SxfCutHandlers): void;
-/**
+/*
  * 【追加 0.6952】mode 3 = AP202 の形を部品に蓄える (第 2 段)。ふつうのインスタンスは h.inst に渡さず部品に置き、複合は complexMeta の印だけ渡す。
  * 部品は放さずに返す (sxf_ap202_finish で表を作り、番号でインスタンスを引く。使い終われば捨てる)。names は型の名前の表
  */
 export function sxfCut(text: string, mode: 3, h: SxfCutHandlers): { k: KernelsExports; names: string[] };
-/**
+/*
  * 【追加 0.10971】mode 6 = SFC、7 = P21 のフィーチャの形を部品に蓄える (rust/kernels/src/sxf_feat.rs)。h.skip のほかは呼ばない。
  * 部品は放さずに返す (sxf_feat_convert で図面の並びにしてから sxf_feat_free・sxf_cut_free で放す。sxf-sfc.ts の sxfFeatDoc)
  */
@@ -211,7 +211,7 @@ export function sxfCut(text: string, mode: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7, h: Sxf
   k.sxf_cut_free();
 }
 
-/** 【追加 0.9601】SXF (SFC・P21) が後ろで切れているか: DATA の部があるのに、終わりの印 END-ISO-10303-21; が末尾 (空白・注釈を除く 4 KiB) に無い。
+/* 【追加 0.9601】SXF (SFC・P21) が後ろで切れているか: DATA の部があるのに、終わりの印 END-ISO-10303-21; が末尾 (空白・注釈を除く 4 KiB) に無い。
  *  0.9591 までは、途中で切れた SFC・P21 を知らせなしに読めた所まで表示した (CAD の DXF は 0.3433 から「途中で切れている」と出す) */
 export function sxfEndMissing(text: string): boolean {
   if (!text.includes('DATA;')) return false;

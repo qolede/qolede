@@ -26,7 +26,7 @@ import { DirPicker } from '../shell/dir-picker';   // 【追加 0.1014】
 type CFile = File & { customPath?: string };   // 比べるファイル (customPath は成果品の中の道筋)
 interface CompareRow { kind: '相手だけ' | 'こちらだけ' | '中身が違う'; path: string; other: string; detail: string[]; id: string | null; }   // 比べた結果の 1 行
 
-/** 2 つの並びが同じか。【追加 0.12185】4 バイトずつ比べる (0.12184 までは 1 バイトずつで、比べる時間が約 4 倍かかった) */
+/* 2 つの並びが同じか。【追加 0.12185】4 バイトずつ比べる (0.12184 までは 1 バイトずつで、比べる時間が約 4 倍かかった) */
 export function sameBuffer(x: ArrayBuffer, y: ArrayBuffer): boolean {
   if (x.byteLength !== y.byteLength) return false;
   const n = x.byteLength >> 2, p = new Int32Array(x, 0, n), q = new Int32Array(y, 0, n);
@@ -35,7 +35,7 @@ export function sameBuffer(x: ArrayBuffer, y: ArrayBuffer): boolean {
   for (let i = 0; i < u.length; i++) if (u[i] !== v[i]) return false;
   return true;
 }
-/** 2 つのファイルの中身が同じか (大きさが同じものだけを頼む)。塊ごとに読み、違えばそこでやめる */
+/* 2 つのファイルの中身が同じか (大きさが同じものだけを頼む)。塊ごとに読み、違えばそこでやめる */
 async function sameBytes(a: Blob, b: Blob, stopped: () => boolean): Promise<boolean> {
   if (a.size !== b.size) return false;
   for (let at = 0; at < a.size; at += COMPARE_CHUNK_BYTES) {
@@ -45,7 +45,7 @@ async function sameBytes(a: Blob, b: Blob, stopped: () => boolean): Promise<bool
   }
   return true;
 }
-/** フォルダの扱い口から、全ファイル (customPath 付き)。読めないフォルダ・ファイルは飛ばす */
+/* フォルダの扱い口から、全ファイル (customPath 付き)。読めないフォルダ・ファイルは飛ばす */
 async function walkDir(dir: any, path: string, out: CFile[], stopped: () => boolean) {   // dir: FileSystemDirectoryHandle
   try {
     for await (const e of dir.values()) {
@@ -69,7 +69,7 @@ export const DeliveryCompare = {
     const b = document.getElementById('tb-compare');
     if (b) b.addEventListener('click', (e) => { DeliveryCompare.openedByPointer = e.detail > 0; void DeliveryCompare.pick(); });
   },
-  /** 相手のフォルダを選ぶ (Edge・Chrome はフォルダの選択、ほかは input の webkitdirectory) */
+  /* 相手のフォルダを選ぶ (Edge・Chrome はフォルダの選択、ほかは input の webkitdirectory) */
   async pick() {
     const mine = SpecCheck.scanned;
     if (!mine.length) { showToast('先に成果品を開いてください', 'info'); return; }

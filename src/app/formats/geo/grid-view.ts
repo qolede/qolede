@@ -29,40 +29,40 @@ import { openKernels, withKernels } from '../../../common/kernels';   // 【追�
 import type { KernelsExports } from '../../../common/kernels';
 
 // ---- 色・陰影 (DOM に触れない。試験から呼ぶ) ----
-/** 色の帯 (低い緑 → 黄 → 茶 → 高い白) の t (0〜1) の色。【変更 0.9701】色の帯は grid.rs の ramp だけに持つ (段彩と凡例で同じ) */
+/* 色の帯 (低い緑 → 黄 → 茶 → 高い白) の t (0〜1) の色。【変更 0.9701】色の帯は grid.rs の ramp だけに持つ (段彩と凡例で同じ) */
 function rampColor(t: number): [number, number, number] {
   return withKernels(k => { k.grid_ramp(t); return [k.grid_out(0), k.grid_out(1), k.grid_out(2)]; });
 }
-/** 升の東西・南北の長さ (m)。経緯度は格子の真ん中の緯度で見積もる */
+/* 升の東西・南北の長さ (m)。経緯度は格子の真ん中の緯度で見積もる */
 export function cellMeters(g: GridData): [number, number] {
   const ax = Math.hypot(g.aff.a, g.aff.d), ay = Math.hypot(g.aff.b, g.aff.e);
   if (g.crs.kind !== 'geo') return [ax, ay];
   const lat = (g.aff.f + g.aff.e * g.ny / 2) * Math.PI / 180;
   return [ax * 111320 * Math.cos(lat), ay * 110574];
 }
-/** 等高線の間隔のきりのよい値 (範囲を 15〜40 ほどに分ける) */
+/* 等高線の間隔のきりのよい値 (範囲を 15〜40 ほどに分ける) */
 export function niceStep(range: number): number {
   if (!(range > 0)) return 1;
   const raw = range / 25, p = 10 ** Math.floor(Math.log10(raw)), m = raw / p;
   return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p;
 }
 export interface ShadeOpts { lo: number; hi: number; shade: boolean; contour: number; stride: number }   // 段彩の描き方 (高さの範囲・陰影・等高線の間隔・間引き)
-/** 座標 (x 東, y 北) の升の値 (外・値なしは null。回転の無い格子) */
+/* 座標 (x 東, y 北) の升の値 (外・値なしは null。回転の無い格子) */
 export function gridSample(g: GridData, x: number, y: number): number | null {
   const u = Math.floor((x - g.aff.c) / g.aff.a), v = Math.floor((y - g.aff.f) / g.aff.e);
   if (!(u >= 0 && v >= 0 && u < g.nx && v < g.ny)) return null;
   const c = g.z[v * g.nx + u];
   return c === c ? c : null;
 }
-/** 【追加 0.9701】間引き (s 升に 1 つ)。1 以上の整数で、格子より大きくしない (大きくしても 1 升だけになり結果は同じ)。数でなければ 1 */
+/* 【追加 0.9701】間引き (s 升に 1 つ)。1 以上の整数で、格子より大きくしない (大きくしても 1 升だけになり結果は同じ)。数でなければ 1 */
 const strideOf = (g: GridData, stride: number) => Math.min(Math.max(1, Math.floor(stride)) || 1, Math.max(g.nx, g.ny, 1));
-/** 【追加 0.9701】格子の形を確かめる (部品は列 × 行の値を読む) */
+/* 【追加 0.9701】格子の形を確かめる (部品は列 × 行の値を読む) */
 function checkGrid(g: GridData) {
   if (!(Number.isSafeInteger(g.nx) && Number.isSafeInteger(g.ny) && g.nx >= 1 && g.ny >= 1 && g.z.length === g.nx * g.ny)) throw new FormatError('格子の大きさ (列・行の数) と値の数が合いません');
 }
 // 格子の値を置いた部品を格子 (z) ごとに覚える (描き直す・3D にするたびに値を写さず、メモリーも増やさない)。z は作った後に変えない
 const zKernels = new WeakMap<Float32Array, { k: KernelsExports; ptr: number }>();
-/** 格子の値を置いた部品で f を呼ぶ。部品の中で止まったら (trap) 覚えたものを捨てる */
+/* 格子の値を置いた部品で f を呼ぶ。部品の中で止まったら (trap) 覚えたものを捨てる */
 function withZ<T>(g: GridData, f: (k: KernelsExports, zp: number) => T): T {
   let c = zKernels.get(g.z);
   if (!c) {
@@ -74,7 +74,7 @@ function withZ<T>(g: GridData, f: (k: KernelsExports, zp: number) => T): T {
   }
   try { return f(c.k, c.ptr); } catch (e) { zKernels.delete(g.z); throw e; }
 }
-/** 段彩の画像 (RGBA)。stride 升に 1 画素。値なしは透明 */
+/* 段彩の画像 (RGBA)。stride 升に 1 画素。値なしは透明 */
 export function gridShade(g: GridData, o: ShadeOpts): { w: number; h: number; rgba: Uint8ClampedArray } {
   checkGrid(g);
   const s = strideOf(g, o.stride);
@@ -85,7 +85,7 @@ export function gridShade(g: GridData, o: ShadeOpts): { w: number; h: number; rg
     return { w, h, rgba: new Uint8ClampedArray(k.memory.buffer, p, w * h * 4).slice() };
   });
 }
-/** 3D の面 (升の中心を頂点に、4 隅の値がそろう升を 2 つの三角形に)。頂点は (東 m, -(北 m), 高さ - 最低) */
+/* 3D の面 (升の中心を頂点に、4 隅の値がそろう升を 2 つの三角形に)。頂点は (東 m, -(北 m), 高さ - 最低) */
 export function gridMesh(g: GridData, stride: number): { tin: GlTin; w: number; h: number } {
   checkGrid(g);
   const s = strideOf(g, stride);
@@ -107,7 +107,7 @@ export function gridMesh(g: GridData, stride: number): { tin: GlTin; w: number; 
 // -------------------------------------------------------------------------------------------------
 interface GridCacheEntry { p: Promise<GridData>; alive: () => boolean; done: boolean }   // 読んだ格子の控え (alive が偽になったら使わない)
 const cache = new WeakMap<Blob, Map<string, GridCacheEntry>>();
-/** 文字のグリッドを流し読みする (X・Y・Z) */
+/* 文字のグリッドを流し読みする (X・Y・Z) */
 async function readXyz(file: Blob, swap: boolean, alive: () => boolean, progress?: (f: number) => void): Promise<GridData> {
   const c = new XyzGrid();
   c.swap = swap;
@@ -126,7 +126,7 @@ async function readXyz(file: Blob, swap: boolean, alive: () => boolean, progress
   if (!g) throw new FormatError(c.why || '点が等間隔の格子に並んでいません');
   return g;
 }
-/** 【追加 0.9702】ファイルのバイト列から読む。文字コードの決め方は detectEncodingAndReadText と同じで、UTF-8 なら文字にせず
+/* 【追加 0.9702】ファイルのバイト列から読む。文字コードの決め方は detectEncodingAndReadText と同じで、UTF-8 なら文字にせず
  *  そのまま部品に渡す (0.9701 までは全体を文字にしてから。文字の分のメモリーが要らない)。ほかの文字コードは文字にしてから */
 export function parseGridBytes(u8: Uint8Array, kind: GridKind): GridData {
   const decoder = metaXmlDecoder(u8);
@@ -156,7 +156,7 @@ export async function readGridFile(file: File, kind: GridKind, opts: { swap?: bo
   }
   return ent.p;
 }
-/** ファイルの頭からグリッドデータの種類を見る (地図の候補探しにも使う) */
+/* ファイルの頭からグリッドデータの種類を見る (地図の候補探しにも使う) */
 export async function sniffGridFile(file: Blob, name: string): Promise<GridKind | null> {
   const ext = (/\.([^.]+)$/.exec(name) || ['', ''])[1].toLowerCase();
   if (!['xml', 'gml', 'asc', 'grd', 'txt', 'csv', 'tsv', 'tab', 'xyz', 'dat'].includes(ext)) return null;
@@ -195,7 +195,7 @@ export const GridView = {
   tools: null as HTMLElement | null,
   onBack: null as (() => void) | null,
 
-  /** host に段彩の図を作って file を読む。back を渡すと「点群」に戻るボタンを出す */
+  /* host に段彩の図を作って file を読む。back を渡すと「点群」に戻るボタンを出す */
   async show(host: HTMLElement, file: File, kind: GridKind, alive: () => boolean = () => true, back?: () => void): Promise<GridData | null> {
     GridView.dispose();
     const my = ++GridView.gen;
@@ -234,7 +234,7 @@ export const GridView = {
     }
   },
 
-  /** 【追加 0.1077】作った格子 (点群から作ったものなど) をそのまま出す。back を渡すと「点群」に戻るボタンを出す */
+  /* 【追加 0.1077】作った格子 (点群から作ったものなど) をそのまま出す。back を渡すと「点群」に戻るボタンを出す */
   showData(host: HTMLElement, g: GridData, back?: () => void) {
     GridView.dispose();
     GridView.gen++;
@@ -325,7 +325,7 @@ export const GridView = {
     if (!g) return 0;
     return GridView.contour < 0 ? niceStep(g.zmax - g.zmin) : GridView.contour;
   },
-  /** 段彩の画像を作り直す (陰影・等高線を変えたとき) */
+  /* 段彩の画像を作り直す (陰影・等高線を変えたとき) */
   paint() {
     const G = GridView, g = G.g;
     if (!g) return;
@@ -449,7 +449,7 @@ export const GridView = {
     cx.imageSmoothingEnabled = G.k * dpr < 2;
     cx.drawImage(im, G.ox, G.oy, im.width * G.k * G.aspect, im.height * G.k);
   },
-  /** 画面の位置 → 升 (列, 行) */
+  /* 画面の位置 → 升 (列, 行) */
   cellAt(x: number, y: number): [number, number] | null {
     const G = GridView, g = G.g;
     if (!g) return null;

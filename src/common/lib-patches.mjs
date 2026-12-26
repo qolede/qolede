@@ -114,9 +114,9 @@ export function webIfcGeokernelModule(src) {
   if (n !== p.expected) throw new Error('geokernel の書き換え先が ' + n + ' か所 (' + p.expected + ' か所のはず)');
   return 'const __qdGk = {};\n' + src.replace(p.find, p.replace);
 }
-/** 【変更 0.1016】runBundledScript が受け取る名前。スクリプトの最後で、取り出したい値をここに置く */
+/* 【変更 0.1016】runBundledScript が受け取る名前。スクリプトの最後で、取り出したい値をここに置く */
 export const BUNDLED_RESULT = 'QdBundledResult';
-/** 【追加 0.1016】occt-import-js 0.0.23 の接続部 (Emscripten の embind) は、JS と C++ の間で呼び合う関数を
+/* 【追加 0.1016】occt-import-js 0.0.23 の接続部 (Emscripten の embind) は、JS と C++ の間で呼び合う関数を
  * 文字で組み立てて new Function で作る所が 2 つある。CSP から 'unsafe-eval' を外したので、同じ動きを
  * 文字を使わない関数 (Emscripten の DYNAMIC_EXECUTION=0 のときと同じ考え方) に置き換える。
  *   invoker: JS から C++ の関数を呼ぶ (craftInvokerFunction)。生成される本文 (createJsInvoker) と同じく、引数を toWireType で
@@ -140,7 +140,7 @@ export const OCCT_NO_EVAL = [
       'var rv=kind===1?new func(...vals):func.call(...vals);' +
       'if(!retType.isVoid)return emval_returnValue(retType,destructorsRef,rv)};' },
 ];
-/** 【追加 0.1128】IfcOpenShell 0.9.0 の接続部 (Emscripten、詰めて書かれた ES モジュール) にも、embind が new Function で関数を
+/* 【追加 0.1128】IfcOpenShell 0.9.0 の接続部 (Emscripten、詰めて書かれた ES モジュール) にも、embind が new Function で関数を
  * 組み立てる所が 2 つある (OCCT_NO_EVAL と同じ役目。変数の名前は詰めた後の 1 字)。CSP に 'unsafe-eval' が無いので、tools/ios-pack.mjs が
  * 同梱の前に文字を使わない関数に置き換える。見つからない・2 つ以上あれば pack を止める (版を上げたときに気付くように)。
  *   invoker: craftInvokerFunction(e 名前, _ 引数の型, t クラス, E 呼び出し口, S 本体, r 非同期) の中。o = this を渡すか、N = 後片付けの積み、

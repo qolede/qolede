@@ -26,7 +26,7 @@ import { clipText } from '../../common/text-clip';   // 【追加 0.1971】
 // =================================================================================================
 // 【追加 0.333】型。ツリーを組む元のノード (delivery/class-tree・delivery/folder-scan が作る)
 export interface TreeDataNode { id: string; text: string; icon?: string; isGroup?: boolean; offSpec?: boolean; missing?: boolean; state?: { collapsed?: boolean }; children?: TreeDataNode[]; }
-/** ツリーの行 1 つ (parent は親の行番号、match は検索に合ったか) */
+/* ツリーの行 1 つ (parent は親の行番号、match は検索に合ったか) */
 export interface TreeNode {
   id: string; text: string; isFolder: boolean; isGroup: boolean; offSpec: boolean; depth: number; parent: number;
   missing?: boolean;   // 【追加 0.1040】管理ファイルにあって成果品に無いファイルの行
@@ -162,7 +162,7 @@ const TreeView_ = {
     if (TreeView.canvasEl) TreeView.canvasEl.style.height = (vis.length * TreeView.rowH) + 'px';
     TreeView._renderedRange = [-1, -1];
   },
-  /** 【追加 0.853】id の行が visible の何番目か (見えなければ -1) */
+  /* 【追加 0.853】id の行が visible の何番目か (見えなければ -1) */
   visIndexOf(id: string | null | undefined) {
     const i = id == null ? undefined : TreeView.idIndex.get(id);
     if (i === undefined) return -1;
@@ -337,9 +337,9 @@ const TreeView_ = {
     TreeView.markGuide();   // 【追加 0.390】
     TreeView._markActive();
   },
-  /** 【追加 0.1971】行の DOM の id (nodes の番号から。行を作り直しても同じ行は同じ id) */
+  /* 【追加 0.1971】行の DOM の id (nodes の番号から。行を作り直しても同じ行は同じ id) */
   rowDomId(i: number) { return 'tv-r' + i; },
-  /** 【追加 0.1971】選んだ行が描かれていれば、木の入れ物の aria-activedescendant をその行に (読み上げソフトが選んだ行を読む) */
+  /* 【追加 0.1971】選んだ行が描かれていれば、木の入れ物の aria-activedescendant をその行に (読み上げソフトが選んだ行を読む) */
   _markActive() {
     const el = TreeView.rootEl;
     if (!el) return;
@@ -453,7 +453,7 @@ const TreeView_ = {
     return TreeView.nodes[n.parent].id;
   },
 
-  /**
+  /*
    * 検索。一致したノードとその祖先だけを表示対象にする。
    * ノード数に対して O(n) の 2 パスで済ませる。
    */
@@ -637,7 +637,7 @@ export function initTrees(treeDataNodes: TreeDataNode[]) {
   pageEl('toolbar').classList.add('ready');
   pageEl('statusbar').classList.add('ready');
 }
-/** 【追加 0.964】initTrees の逆。成果品を表示している所から別の成果品を読み始めるとき (電子成果品として開き直す)、起動画面に戻して
+/* 【追加 0.964】initTrees の逆。成果品を表示している所から別の成果品を読み始めるとき (電子成果品として開き直す)、起動画面に戻して
  *  進み具合・中止 (Esc)・失敗の知らせを見えるようにする。0.963 は起動画面を隠したまま読み、空の画面のまま止められなかった (0.963 のレビュー A-1) */
 export function showStartScreen() {
   pageEl('start-screen').style.display = '';

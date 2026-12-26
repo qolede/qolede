@@ -7,7 +7,7 @@ export const ThumbHold = {
   on: false,
   listeners: [] as Listener[],
   listen(f: Listener) { ThumbHold.listeners.push(f); },   // 休む・再び始めるときに呼ぶもの (縮小画像の列ごとに 1 つ)
-  /** 休ませる (true)・再び始める (false)。続きは、成果品の切り替えの途中で呼ばれても古い列を動かさないよう、今の処理が済んでから始める */
+  /* 休ませる (true)・再び始める (false)。続きは、成果品の切り替えの途中で呼ばれても古い列を動かさないよう、今の処理が済んでから始める */
   set(on: boolean) {
     if (ThumbHold.on === on) return;
     ThumbHold.on = on;

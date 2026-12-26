@@ -15,12 +15,12 @@ import type { XlAlign, XlBorder, XlBorderSide, XlCell, XlFont, XlRow, XlRun, XlS
 
 const utf8 = new TextDecoder('utf-8');
 const TABLE_ROWS = 60;   // 1 つの表にまとめる行の数の上限 (列の境目を全部の行で集めるので、長い表は分けて組む。見た目は変わらない)
-/** 文字。見た目の違う所があれば、続きごとに [文字, 大きさ pt (0 は標準), 1 半角・2 横倍・4 下付き・8 上付き・32 縦倍, 下線の線種 (0 は無し), ゴシック (, 【追加 0.12151】飾り 1 太字・2 斜体・4 取消線・8 囲み・16 縦書き用の字形, 色, 網掛け)] */
+/* 文字。見た目の違う所があれば、続きごとに [文字, 大きさ pt (0 は標準), 1 半角・2 横倍・4 下付き・8 上付き・32 縦倍, 下線の線種 (0 は無し), ゴシック (, 【追加 0.12151】飾り 1 太字・2 斜体・4 取消線・8 囲み・16 縦書き用の字形, 色, 網掛け)] */
 type RawText = string | RawRun[];
 type RawRun = [string, number, number, number, number, number?, number?, number?];   // 見た目の同じ文字の続き (並びは上の RawText の説明)
-/** 【追加 0.12121】行の書式。f: 行送り [種類, 値 (, 折り返しの種類, 値)] (JtdxFeed)、i: 字下げ [1 行目, 2 行目から, 右] (半角の桁)、c: 1 なら中央揃え */
+/* 【追加 0.12121】行の書式。f: 行送り [種類, 値 (, 折り返しの種類, 値)] (JtdxFeed)、i: 字下げ [1 行目, 2 行目から, 右] (半角の桁)、c: 1 なら中央揃え */
 interface RawForm { f?: number[]; i?: number[]; c?: number; }
-/** 罫線のある行 (b: 改ページの後、cells: [左, 右, 文字]、v・m: 縦線・横線、u: 行の下の横線、w: 幅。位置は jtd-layout の格子) */
+/* 罫線のある行 (b: 改ページの後、cells: [左, 右, 文字]、v・m: 縦線・横線、u: 行の下の横線、w: 幅。位置は jtd-layout の格子) */
 interface RawLine extends RawForm { b: number; t?: undefined; cells: [number, number, RawText][]; v: [number, boolean, boolean, number, number, number?, number?][]; m: [number, number, number, number?][]; u: [number, number, number, number?][]; w: number; }   // 【変更 0.12151】終わりに色の番号
 interface RawTaro { ver: number; title: string; salvaged: boolean; page: number[] | null; pics: [number, number, number, number, number, number, string, string, number][]; rows: boolean; start: number; heads: [number, number, number, string][]; paras: (RawText | ({ b: number; t: RawText } & RawForm) | RawLine)[]; }   // 部品の返す、古い一太郎の文書
 interface RawLotus {   // 部品の返す、Lotus 1-2-3 のブック
@@ -28,7 +28,7 @@ interface RawLotus {   // 部品の返す、Lotus 1-2-3 のブック
   sheets: { name: string; defw: number; cols: [number, number][]; hidden: number[]; heights: [number, number][]; cells: [number, number, number, number | string | null | false][] }[];
 }
 
-/** 一太郎 Ver.4〜6 (先頭が「DOC\0」) と Ver.2・3 (.jxw) の文書を読む。ctl は Ver.2・3 の用紙の設定のファイル (同じ名前の .ctl。無ければ、いちばん長い行に合わせた A4)、atr は飾りのファイル (.atr)。
+/* 一太郎 Ver.4〜6 (先頭が「DOC\0」) と Ver.2・3 (.jxw) の文書を読む。ctl は Ver.2・3 の用紙の設定のファイル (同じ名前の .ctl。無ければ、いちばん長い行に合わせた A4)、atr は飾りのファイル (.atr)。
  *  古い拡張子なのにどの形でもなければ、文字として続いている所を拾う (salvaged。順番や余分な文字を確かめられないので、呼ぶ側が知らせを添える) */
 export function readOldTaro(bytes: Uint8Array, name = '', ctl: Uint8Array | null = null, atr: Uint8Array | null = null): { model: JtdModel; title: string; salvaged: boolean } {
   const run = (mode: number) => withKernels((k, put) => {   // 部品で読む (mode 0 = 先頭が「DOC」の文書 (Ver.4〜6)、1 = それ以外 (Ver.2・3))
@@ -94,7 +94,7 @@ export function readOldTaro(bytes: Uint8Array, name = '', ctl: Uint8Array | null
 }
 
 const columnsOf = (s: string) => { let n = 0; for (const c of s) n += /[ -~｡-ﾟ]/.test(c) ? 1 : 2; return n; };   // 文字の幅 (半角の桁)
-/** 段落 1 つ。\n は一太郎が折り返した所。1 行の字数 (chars 桁) に入らない行のある段落 (折り返しの印を持たない文書がある) は、印を使わず Qolédé が折り返す */
+/* 段落 1 つ。\n は一太郎が折り返した所。1 行の字数 (chars 桁) に入らない行のある段落 (折り返しの印を持たない文書がある) は、印を使わず Qolédé が折り返す */
 function para(t: RawText, pageBreakBefore = false, chars = Infinity, form: RawForm = {}): JtdxPara {
   const free = textOf(t).split('\n').some(x => columnsOf(x.trimEnd()) > chars + 4);   // 4 桁までは行の終わりの句読点のはみ出し
   const runs = (typeof t === 'string' ? [[t, 0, 0, 0, 0] as RawRun] : t).flatMap(([text, sizePt, flags, line, gothic, marks = 0, ink = 0, tone = 0]) => {   // 見た目つきの文字を、段落の文字の並びに
@@ -120,11 +120,11 @@ function para(t: RawText, pageBreakBefore = false, chars = Infinity, form: RawFo
   const [firstLeft, left, right] = form.i || [0, 0, 0];
   return { type: 'paragraph', align: form.c ? 'center' : 'left', indent: form.i ? { mm: false, left, right, firstLeft, firstRight: right } : null, feed: feedOf(form), pageBreakBefore, runs, ...(free ? { free } : {}) };
 }
-/** 【追加 0.12151】文字と罫線の色 (ビット 1 黄・2 水色・4 赤紫 の重ね合わせ)。0 と 7 は黒。3〜6 は一太郎ビューアの表示で確かめ、1・2 は並びからの推測 */
+/* 【追加 0.12151】文字と罫線の色 (ビット 1 黄・2 水色・4 赤紫 の重ね合わせ)。0 と 7 は黒。3〜6 は一太郎ビューアの表示で確かめ、1・2 は並びからの推測 */
 const inkOf = (n = 0) => ['', '#ffff00', '#00ffff', '#00ff00', '#ff00ff', '#ff0000', '#0000ff'][n] || null;
 const tinted = ([a, b, kind, ink]: [number, number, number, number?]): [number, number, number, string?] => { const c = inkOf(ink); return c ? [a, b, kind, c] : [a, b, kind]; };   // 横線の色の番号を色に
 const GOTHIC = 1;   // 【追加 0.12121】ゴシックの書体の番号 (formatted.fonts の鍵)
-/** 【追加 0.12121】行送りの指定を jtd-layout の形に */
+/* 【追加 0.12121】行送りの指定を jtd-layout の形に */
 function feedOf({ f }: RawForm): JtdxFeed | null {
   return f ? { kind: f[0], value: f[1], ...(f.length > 2 ? { wrap: f[2] ? { kind: f[2], value: f[3] } : null } : {}) } : null;
 }
@@ -132,11 +132,11 @@ const PIN = /[\u{F0000}-\u{F0FFF}]/gu, PIN_ONE = /^[\u{F0000}-\u{F0FFF}]$/u;   /
 const pinOf = (s: string) => (s.codePointAt(0) || 0) - 0xF0000;   // 目印の文字から図の番号
 const textOf = (t: RawText) => (typeof t === 'string' ? t : t.map(x => x[0]).join('')).replace(PIN, '');   // 見た目を除いた文字
 
-/** Lotus 1-2-3 のファイルか (先頭の記録の長さと版だけを見る) */
+/* Lotus 1-2-3 のファイルか (先頭の記録の長さと版だけを見る) */
 export function isLotus(b: Uint8Array): boolean {
   return withKernels((k, put) => { const d = put(b.subarray(0, 8)); return k.lotus_is(d.ptr, d.len) === 1; });   // 【変更 0.11946】判定は lotus.rs に 1 つ
 }
-/** Lotus 1-2-3 のワークシートを読む。式は計算し直さず、保存されている結果を出す */
+/* Lotus 1-2-3 のワークシートを読む。式は計算し直さず、保存されている結果を出す */
 export function readLotus(bytes: Uint8Array): { wb: XlWorkbook; cut: boolean } {
   const { rc, r } = withKernels((k, put) => {
     const d = put(bytes), rc = k.lotus_book(d.ptr, d.len, LOTUS_CELLS);
@@ -146,11 +146,11 @@ export function readLotus(bytes: Uint8Array): { wb: XlWorkbook; cut: boolean } {
   if (!r) throw new OfficeError('Lotus 1-2-3 のワークシートとして読めませんでした。');
   return bookOf(r, { format: 'lotus', defaultFont: { name: 'ＭＳ ゴシック', sz: 11 } });
 }
-/** 【追加 0.11992】古い三四郎のワークシート (.jac) か */
+/* 【追加 0.11992】古い三四郎のワークシート (.jac) か */
 export function isJac(b: Uint8Array): boolean {
   return withKernels((k, put) => { const d = put(b.subarray(0, 256)); return k.jac_kind(d.ptr, d.len) !== 0; });
 }
-/** 【追加 0.11992】古い三四郎のワークシート (.jac) を読む。読むのは rust/kernels/src/jac.rs (並びの説明は docs/formats/sanshiro-jac.md)。結果の形は Lotus 1-2-3 と同じ */
+/* 【追加 0.11992】古い三四郎のワークシート (.jac) を読む。読むのは rust/kernels/src/jac.rs (並びの説明は docs/formats/sanshiro-jac.md)。結果の形は Lotus 1-2-3 と同じ */
 export function readJac(bytes: Uint8Array): { wb: XlWorkbook; cut: boolean } {
   const r = withKernels((k, put) => {
     const d = put(bytes);
@@ -210,12 +210,12 @@ interface RawJsd {   // 部品の返す、三四郎のブック
 }
 const SHEET_STREAM = /^WorkSheet(\d{1,5})$/;
 
-/** 三四郎のブックか (Book と WorkSheet1 などの流れがあり、Book の先頭が三四郎の記録。Excel 5.0/95 のブックも Book という名前なので、先頭を見て分ける) */
+/* 三四郎のブックか (Book と WorkSheet1 などの流れがあり、Book の先頭が三四郎の記録。Excel 5.0/95 のブックも Book という名前なので、先頭を見て分ける) */
 export function isSanshiro(cfb: Cfb): boolean {
   const b = cfb.stream('Book');
   return !!b && b[0] === 0xFF && b[1] === 0xFF && b[2] === 6 && b[3] === 0 && cfb.sub().some(n => SHEET_STREAM.test(n));
 }
-/** 三四郎のブックを読む。cut: 全部は読めなかった (壊れているか、セルが多すぎる) */
+/* 三四郎のブックを読む。cut: 全部は読めなかった (壊れているか、セルが多すぎる) */
 export function readSanshiro(cfb: Cfb): { wb: XlWorkbook; cut: boolean } {
   const parts: [number, Uint8Array][] = [[0, cfb.stream('Book') || new Uint8Array(0)]];
   for (const n of cfb.sub()) {

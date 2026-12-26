@@ -17,7 +17,7 @@ export interface CadTextHit { text: string; x: number; y: number; h: number; rot
 export const SNAP_LABEL: Record<SnapKind, string> = { end: '端点', mid: '中点', center: '中心', vertex: '頂点', node: '点', cross: '交点', quad: '四分点', ins: '挿入点', base: '文字の基点', dim: '寸法の点' };
 
 const SNAP_KINDS: SnapKind[] = ['end', 'mid', 'center', 'vertex', 'node', 'cross', 'quad', 'ins', 'base', 'dim'];
-/** 吸い付く点を集める。f は図形ごとの実寸の倍率。max を超えたら止める (truncated)。
+/* 吸い付く点を集める。f は図形ごとの実寸の倍率。max を超えたら止める (truncated)。
  *  【変更 0.11257】図形から数を取り出すところだけ TypeScript。点の組み立て (中点・四分点・楕円の軸の端など) は rust/kernels/src/cad_measure.rs の cad_snaps。
  *  数の並び: 図形ごとに [種類, f, …]。種類は 0 = 数えるだけ・1 線・2 折れ線・3 円弧・4 円・5 点・6 楕円・7 スプライン・8 SOLID・9 ハッチング・10 文字・11 寸法 */
 export function collectSnaps(groups: { ents: Iterable<CadEntity>; f: (e: CadEntity) => number; hidden?: (e: CadEntity) => boolean }[], max: number): { pts: SnapPt[]; truncated: boolean } {
@@ -77,13 +77,13 @@ export function collectSnaps(groups: { ents: Iterable<CadEntity>; f: (e: CadEnti
   return { pts, truncated: a[0] === 1 };
 }
 
-/** 【追加 0.1354】吸い付く点の格子の索引。0.1353 までは、マウスを動かすたびに集めた点 (40 万点まで) を全部調べていた */
+/* 【追加 0.1354】吸い付く点の格子の索引。0.1353 までは、マウスを動かすたびに集めた点 (40 万点まで) を全部調べていた */
 export function snapGrid(pts: SnapPt[]): BoxGrid {
   const bb = new Float64Array(pts.length * 4);
   for (let i = 0; i < pts.length; i++) { const o = i * 4; bb[o] = bb[o + 2] = pts[i].x; bb[o + 1] = bb[o + 3] = pts[i].y; }
   return new BoxGrid(bb, pts.length);
 }
-/** 【追加 0.1354】図面の点 (x, y) から r (図面の単位) までの、いちばん近い吸い付く点 (格子の索引で引く) */
+/* 【追加 0.1354】図面の点 (x, y) から r (図面の単位) までの、いちばん近い吸い付く点 (格子の索引で引く) */
 export function nearestSnapIn(pts: SnapPt[], grid: BoxGrid, x: number, y: number, r: number): SnapPt | null {
   let best: SnapPt | null = null, bd = r * r;
   grid.query(x - r, y - r, x + r, y + r, i => {
@@ -92,7 +92,7 @@ export function nearestSnapIn(pts: SnapPt[], grid: BoxGrid, x: number, y: number
   });
   return best;
 }
-/** 画面の点 (sx, sy) にいちばん近い吸い付く点 (画面で r 画素まで)。toScreen は図面の座標 → 画面 */
+/* 画面の点 (sx, sy) にいちばん近い吸い付く点 (画面で r 画素まで)。toScreen は図面の座標 → 画面 */
 export function nearestSnap(pts: SnapPt[], sx: number, sy: number, r: number, toScreen: (x: number, y: number, out: number[]) => number[]): SnapPt | null {
   let best: SnapPt | null = null, bd = r * r;
   const o = [0, 0];
@@ -104,7 +104,7 @@ export function nearestSnap(pts: SnapPt[], sx: number, sy: number, r: number, to
   return best;
 }
 
-/** 文字 1 つの数の並び (20 個。rust/kernels/src/cad_measure.rs の frame の並び) と、枠に使う文字 */
+/* 文字 1 つの数の並び (20 個。rust/kernels/src/cad_measure.rs の frame の並び) と、枠に使う文字 */
 function textRec(e: CadText | CadMtext): { a: number[]; plain: string } {
   const isM = e instanceof CadMtext;
   const t = e as CadText, m = e as CadMtext;
@@ -115,7 +115,7 @@ function textRec(e: CadText | CadMtext): { a: number[]; plain: string } {
   return { a, plain: isM ? m.plainText() : String(e.txt || '') };
 }
 const noNul = (t: string) => t.includes('\0') ? t.replaceAll('\0', ' ') : t;   // \0 を空白にする (\0 でつないで部品に渡すため)
-/** 文字を集める (MTEXT の書式は外す)。【変更 0.11257】枠と文字の整形は rust/kernels/src/cad_measure.rs の cad_texts */
+/* 文字を集める (MTEXT の書式は外す)。【変更 0.11257】枠と文字の整形は rust/kernels/src/cad_measure.rs の cad_texts */
 export function collectTexts(groups: { ents: Iterable<CadEntity>; hidden?: (e: CadEntity) => boolean }[], max: number): CadTextHit[] {
   const ents: (CadText | CadMtext)[] = [], nums: number[] = [], strs: string[] = [];
   for (const g of groups) for (const e of g.ents) {
@@ -136,7 +136,7 @@ export function collectTexts(groups: { ents: Iterable<CadEntity>; hidden?: (e: C
   }
   return out;
 }
-/** 【追加 0.1371】文字の枠の四隅 (図面の座標、左下・右下・右上・左上の順)。描く側 (app の cad-renderer) と同じ基点・揃え・縦書き・
+/* 【追加 0.1371】文字の枠の四隅 (図面の座標、左下・右下・右上・左上の順)。描く側 (app の cad-renderer) と同じ基点・揃え・縦書き・
  *  字数での幅 (全角 = 高さ、半角 = 高さの半分、幅の倍率) で見積もる。【変更 0.11257】組み立ては rust/kernels/src/cad_measure.rs の cad_text_frame。
  *  図面で「調べる」の当たり、文字を探したときの枠と寄せる先に使う */
 export function textFrame(e: CadText | CadMtext): { x: number; y: number }[] | null {
@@ -144,7 +144,7 @@ export function textFrame(e: CadText | CadMtext): { x: number; y: number }[] | n
   const r = withKernels((k, put) => { const q = put(new Uint8Array(Float64Array.from(a).buffer)), s = put(new TextEncoder().encode(plain)); k.cad_text_frame(q.ptr, s.ptr, s.len); return takeF64(k); });
   return r[0] ? [0, 1, 2, 3].map(i => ({ x: r[1 + i * 2], y: r[2 + i * 2] })) : null;
 }
-/** 【追加 0.12243】文字の枠をまとめて求める (textFrame を 1 つずつ呼ぶのと同じ値)。文字 10 万個の図面で「測る・探す」を開くとき、
+/* 【追加 0.12243】文字の枠をまとめて求める (textFrame を 1 つずつ呼ぶのと同じ値)。文字 10 万個の図面で「測る・探す」を開くとき、
  *  文字ごとに部品を呼ぶ手間 (約 0.5 秒) が無くなる。区切って渡し、置き場を大きくしすぎない */
 export function textFrames(ents: (CadText | CadMtext)[]): ({ x: number; y: number }[] | null)[] {
   const out: ({ x: number; y: number }[] | null)[] = [];
@@ -158,11 +158,11 @@ export function textFrames(ents: (CadText | CadMtext)[]): ({ x: number; y: numbe
   return out;
 }
 const TEXT_FRAMES_CHUNK = 20000;
-/** MTEXT の書式 (\P・\f…;・{} など) を外した文字 */
+/* MTEXT の書式 (\P・\f…;・{} など) を外した文字 */
 export function plainMtext(s: string): string {
   return withKernels((k, put) => { const q = put(new TextEncoder().encode(String(s))); k.cad_plain_mtext(q.ptr, q.len); return new TextDecoder().decode(takeResult(k)); });
 }
-/** 探す文字に当たる文字 (全角・半角、大文字・小文字、空白の違いは見ない)。並びは上から下、左から右 */
+/* 探す文字に当たる文字 (全角・半角、大文字・小文字、空白の違いは見ない)。並びは上から下、左から右 */
 export function findTexts(texts: CadTextHit[], q: string): CadTextHit[] {
   const enc = new TextEncoder().encode(texts.map(t => t.text).join('\0')), qe = new TextEncoder().encode(String(q || ''));
   const idx = withKernels((k, put) => {
@@ -172,22 +172,22 @@ export function findTexts(texts: CadTextHit[], q: string): CadTextHit[] {
   return Array.from(idx, i => texts[i]);
 }
 
-/** 折れ線の長さ (図面の単位のまま)。【変更 0.11257】cad_poly */
+/* 折れ線の長さ (図面の単位のまま)。【変更 0.11257】cad_poly */
 function polyBoth(p: { x: number; y: number }[]): Float64Array {
   return withKernels((k, put) => { const q = put(new Uint8Array(Float64Array.from(p.flatMap(v => [v.x, v.y])).buffer)); k.cad_poly(q.ptr, p.length); return takeF64(k); });
 }
 export function polyLength(p: { x: number; y: number }[]): number { return polyBoth(p)[0]; }   // 折れ線の長さ
-/** 多角形の面積 (閉じた形として。図面の単位の 2 乗) */
+/* 多角形の面積 (閉じた形として。図面の単位の 2 乗) */
 export function polyArea(p: { x: number; y: number }[]): number { return p.length < 3 ? 0 : polyBoth(p)[1]; }
 const fmtK = (kind: number, a: number, b = 0): string => withKernels((k) => { k.cad_fmt(kind, a, b); return new TextDecoder().decode(takeResult(k)); });   // 測った値の字を部品で作る
-/** 実寸の長さ (mm) を読みやすく: 1 m 以上は m (小数 3 桁)、それ未満は mm (小数 1 桁) */
+/* 実寸の長さ (mm) を読みやすく: 1 m 以上は m (小数 3 桁)、それ未満は mm (小数 1 桁) */
 export function fmtLen(mm: number): string { return fmtK(0, mm); }
-/** 実寸の面積 (mm²) を読みやすく: 0.01 m² 以上は m² (小数 3 桁)、それ未満は mm²。【変更 0.1233】m² のときは坪を添える (「12.340 m² (3.73 坪)」。1 坪 = 400/121 m²) */
+/* 実寸の面積 (mm²) を読みやすく: 0.01 m² 以上は m² (小数 3 桁)、それ未満は mm²。【変更 0.1233】m² のときは坪を添える (「12.340 m² (3.73 坪)」。1 坪 = 400/121 m²) */
 export function fmtArea(mm2: number): string { return fmtK(1, mm2); }
-/** 縮尺の倍率 f (実寸 mm / 図面の 1 単位) を「1:200」の形に (単位が mm で倍率が整数のときだけ。ほかは空) */
+/* 縮尺の倍率 f (実寸 mm / 図面の 1 単位) を「1:200」の形に (単位が mm で倍率が整数のときだけ。ほかは空) */
 export function scaleLabel(f: number, mmPerUnit: number): string { return fmtK(4, f, mmPerUnit); }
 
-/** 【追加 0.1353】向きのついた長さ (正は「+」を付ける。dxf-viewer の ΔX・ΔY に倣う) */
+/* 【追加 0.1353】向きのついた長さ (正は「+」を付ける。dxf-viewer の ΔX・ΔY に倣う) */
 export function fmtSigned(mm: number): string { return fmtK(2, mm); }
-/** 【追加 0.1353】X 軸から反時計回りの角度 (度、0〜360 未満、小数 3 桁まで) */
+/* 【追加 0.1353】X 軸から反時計回りの角度 (度、0〜360 未満、小数 3 桁まで) */
 export function fmtAngle(dx: number, dy: number): string { return fmtK(3, dx, dy); }

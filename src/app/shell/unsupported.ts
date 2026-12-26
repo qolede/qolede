@@ -10,7 +10,7 @@ import { keepOwnKeys } from '../../common/html';   // 【追加 0.2281】Enter�
 // 中止・一時的な失敗 (他のソフトが掴んでいた・置き場所が一瞬切れた) の後は、ほかのファイルへ移って戻るしか読み直す手立てが無かった
 export const Reopen = {
   run: null as (() => void) | null,
-  /** 「読み直す」のボタンを作る */
+  /* 「読み直す」のボタンを作る */
   button(): HTMLButtonElement {
     const b = document.createElement('button');
     b.type = 'button';

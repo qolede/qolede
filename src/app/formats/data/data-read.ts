@@ -6,7 +6,7 @@ import { JSON_PRETTY_EXTRA_BYTES, JSON_PRETTY_GROWTH } from '../../../common/lim
 import { kernelsTextExact, openKernels, takeF64, takeResult, utf16Bytes, withKernels, type KernelsExports } from '../../../common/kernels';   // 【追加 0.11946】
 import { LandXml } from '../landxml/landxml-summary';
 
-/** 木の 1 つの行 (JSON・YAML の値か、XML の節) */
+/* 木の 1 つの行 (JSON・YAML の値か、XML の節) */
 export interface DataNode {
   k: string | null;        // 名前 (JSON の鍵・配列の番号・NDJSON の行)。XML は null
   v: unknown;              // 値 (XML は Node)
@@ -22,7 +22,7 @@ export interface DataNode {
 }
 export type DataFormat = 'json' | 'yaml' | 'xml' | 'ndjson';   // 木で見せるデータの形式
 export interface Parsed { fmt: DataFormat; top: DataNode[]; xml: boolean; landxml?: [string, string][] | null;   // データを読んだ結果 (top は一番上の節)
-  /** 【追加 0.785】JSON の同じ名前のキーの数と、最初のものの道筋 */
+  /* 【追加 0.785】JSON の同じ名前のキーの数と、最初のものの道筋 */
   dup?: { n: number; first: string } | null; }   // landxml: 【追加 0.479】LandXML の概要
 
 // 拡張子 → 木で見る形式
@@ -51,7 +51,7 @@ export class JsonNum {
 //   同じ結果かは wasm-kernels-11946 が比べる。値を作るのは今までどおりブラウザーの JSON.parse
 const KERNEL_TEXT = 4 << 20;   // これより長い文字は、使い回しでない部品 (openKernels) に置く
 const encoder = new TextEncoder();
-/** 文字を UTF-8 で部品に置いて f を呼ぶ */
+/* 文字を UTF-8 で部品に置いて f を呼ぶ */
 function withText<T>(s: string, f: (k: KernelsExports, p: number, n: number) => T): T {
   if (s.length < KERNEL_TEXT) return withKernels((k, put) => { const d = put(encoder.encode(s)); return f(k, d.ptr, d.len); });
   const k = openKernels(), max = s.length * 3;   // 大きな文字は写しを作らず部品のメモリーに直に書く。部品は使い終わったら捨てる
@@ -61,7 +61,7 @@ function withText<T>(s: string, f: (k: KernelsExports, p: number, n: number) => 
   if (b) { dst.set(b); b = null; } else n = encoder.encodeInto(s, dst).written;
   return f(k, p, n);
 }
-/** JSON の文字を 1 回なめた結果 */
+/* JSON の文字を 1 回なめた結果 */
 export interface JsonScan {
   dup: { n: number; first: string } | null;   // 同じ名前のキーの数と、最初のものの道筋 (JSON.parse は後の値だけを残す)
   long: boolean;                              // 下の桁が変わりうる数がある (数字が 16 個以上並ぶ・指数が 3 桁以上)
@@ -77,11 +77,11 @@ export function jsonScan(text: string): JsonScan {
     return { dup: o[0] ? { n: o[0], first: t(o[1], o[2]) } : null, long: !!(r & 1), bad: !!(r & 2), top: !!(r & 4), recs: o.subarray(3), text: t };
   });
 }
-/** 【追加 0.9571】JSON.parse の reviver が字面 (ctx.source) を渡すか (渡さないブラウザーでは JsonNum を作らない。今までどおり) */
+/* 【追加 0.9571】JSON.parse の reviver が字面 (ctx.source) を渡すか (渡さないブラウザーでは JsonNum を作らない。今までどおり) */
 const JSON_SOURCE = (() => {
   try { let ok = false; (JSON.parse as (t: string, r: (k: string, v: unknown, c?: { source?: string }) => unknown) => unknown)('1.0', (_k, v, c) => { if (c?.source === '1.0') ok = true; return v; }); return ok; } catch { return false; }
 })();
-/**
+/*
  * 【追加 0.9571】JSON.parse した値 root の中の、字面どおりに戻らない数を、文書の順にたどって JsonNum に置き換える (場所は jsonScan が見つけたもの)。
  * 同じ名前のキーが無い文書なら、文書の中の値の順と root の中の値は 1 対 1 (配列は番号、オブジェクトはキー)。
  * 一番上が数のとき・引いた値が字面の数と合わないとき (同じ名前のキーがあったなど) は false (呼んだ側が reviver で読み直す)
@@ -110,7 +110,7 @@ export function jsonFixNums(sc: JsonScan, root: unknown): boolean {
   }
   return true;
 }
-/** JSON.parse。数の字面が JavaScript の数と食い違うものは JsonNum にする。字面を取れないブラウザーでは JSON.parse のまま */
+/* JSON.parse。数の字面が JavaScript の数と食い違うものは JsonNum にする。字面を取れないブラウザーでは JSON.parse のまま */
 // 【変更 0.5821】長い数があっても、どれも字面どおりに戻るなら JSON.parse だけにする (jsonNumsRoundTrip)。0.5661 までは長い数が 1 つでもあると
 //   すべての値に reviver を通したので、JavaScript や Python が書いた座標 (17 桁) だけの 36 MB の GeoJSON で 1.8 秒 (今は 0.7 秒)。結果は同じ
 // 【変更 0.9571】noDup (同じ名前のキーが文書のどこにも無いと分かっている) なら、JSON.parse の後に、字面どおりに戻らない数だけを文書の順に
@@ -367,7 +367,7 @@ export const DataRead = {
     try { JSON.parse(src); } catch { return null; }
     return DataRead.reindentJson(src);
   },
-  /** 正しい JSON (JSON.parse を通ったもの) を 2 字下げにする。文字列・数・true などの字面は変えない。空の {} [] はそのまま */
+  /* 正しい JSON (JSON.parse を通ったもの) を 2 字下げにする。文字列・数・true などの字面は変えない。空の {} [] はそのまま */
   reindentJson(src: string): string | null {
     // 【変更 0.11946】並べ直しは rust の json_check.rs の json_reindent
     return withText(src, (k, p, n) => k.json_reindent(p, n, src.length * JSON_PRETTY_GROWTH + JSON_PRETTY_EXTRA_BYTES) ? new TextDecoder('utf-8', { ignoreBOM: true }).decode(takeResult(k)) : null);

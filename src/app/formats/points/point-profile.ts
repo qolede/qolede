@@ -22,7 +22,7 @@ export interface Band {   // 断面の帯に入った点
   idx: Uint32Array;       // 点の番号
 }
 
-/**
+/*
  * 線 a → b (原点からの差の x, y) に沿った、幅 width (線から左右に width / 2 ずつ) の帯の点を取り出す。
  * 線の両端より外の点は入れない。shown の印が 0 の点 (隠した分類など) は入れない (null は全部)。
  * 【変更 0.9811】計算の部品 (rust/kernels の pts_view.rs の pv_band)。0.9810 までの TypeScript は tests/unit/ref/point-ops-ts.ts
@@ -34,14 +34,14 @@ export function extractBand(pos: Float32Array, n: number, a: number[], b: number
   }, pos);
 }
 
-/** 線 a → b を、左 (a から b を見て左) へ d だけずらす */
+/* 線 a → b を、左 (a から b を見て左) へ d だけずらす */
 export function shiftLine(a: number[], b: number[], d: number): [number[], number[]] {
   const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
   const nx = -dy / L * d, ny = dx / L * d;
   return [[a[0] + nx, a[1] + ny, a[2]], [b[0] + nx, b[1] + ny, b[2]]];
 }
 
-/** 帯の点の CSV (A からの距離・高さ・座標・線からのずれ)。org を足して座標にする。距離の順 (同じ距離は元の順)。
+/* 帯の点の CSV (A からの距離・高さ・座標・線からのずれ)。org を足して座標にする。距離の順 (同じ距離は元の順)。
  *  【変更 0.9811】行は計算の部品 (pts_view.rs の pv_band_csv)。UTF-8 のバイトで返す (Blob にそのまま渡す) */
 export function bandCsv(band: Band, pos: Float32Array, org: number[], unit: string): BlobPart[] {
   const head = 'A からの距離 (' + unit + '),高さ (' + unit + '),x,y,z,線からのずれ (' + unit + '、左が正)\r\n';
@@ -51,7 +51,7 @@ export function bandCsv(band: Band, pos: Float32Array, org: number[], unit: stri
   }, pos)];
 }
 
-/** 点の色の付け方 (rust/kernels の pf_draw が読む)。data は色の並び (点の番号で引く。RGB・強度・分類・差。高さは null) */
+/* 点の色の付け方 (rust/kernels の pf_draw が読む)。data は色の並び (点の番号で引く。RGB・強度・分類・差。高さは null) */
 export interface ProfilePaint {
   mode: 0 | 1 | 2 | 3 | 4;                           // 0 RGB・1 高さ・2 強度・3 分類・4 差
   data: Uint8Array | Float32Array | null;
@@ -73,11 +73,11 @@ export interface ProfileOpts {   // 断面の図の材料
   onClose: () => void;
   saveCsv: () => void;
   width: number;
-  /** 【追加 0.1074】比べている面 (設計面) の高さ (A からの距離 → 原点からの差の高さ。面の外は NaN)。無ければ描かない */
+  /* 【追加 0.1074】比べている面 (設計面) の高さ (A からの距離 → 原点からの差の高さ。面の外は NaN)。無ければ描かない */
   surface?: () => ((t: number) => number) | null;
 }
 
-/** 断面図の欄 (下に出す)。中の図は Canvas 2D で、点は画素に直に書く */
+/* 断面図の欄 (下に出す)。中の図は Canvas 2D で、点は画素に直に書く */
 export class ProfileView {
   box: HTMLElement;
   cv: HTMLCanvasElement;
@@ -155,7 +155,7 @@ export class ProfileView {
     this.ro.observe(cv);
   }
 
-  /** 帯の点と線の長さを渡して描き直す (keep なら今の見方のまま) */
+  /* 帯の点と線の長さを渡して描き直す (keep なら今の見方のまま) */
   setBand(band: Band, L: number, keep = false) {
     this.band = band; this.L = L; this.picks = [];
     if (!keep) this.fit(); else this.schedule();
@@ -205,7 +205,7 @@ export class ProfileView {
     if (this.raf) return;
     this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); });
   }
-  /** 帯の点を描いた画素 (pw × ph 画素、下地は bg) */
+  /* 帯の点を描いた画素 (pw × ph 画素、下地は bg) */
   private pixels(pw: number, ph: number, dpr: number, W: number, H: number, bg: number): ImageData {
     const b = this.band, p = this.o.paint(), r = Math.max(1, Math.round(dpr * 1.5));
     return withPts(q => {

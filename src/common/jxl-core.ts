@@ -7,7 +7,7 @@
 import { errorDetail, FormatError, UserError } from './errors';
 import { JXL_WORK_BYTES } from './limits';
 
-/** rust/jxl/src/lib.rs の関数 (wasm-bindgen は使わない)。【変更 0.1018】 */
+/* rust/jxl/src/lib.rs の関数 (wasm-bindgen は使わない)。【変更 0.1018】 */
 export interface JxlMod {
   memory: WebAssembly.Memory;
   alloc(n: number): number;
@@ -17,7 +17,7 @@ export interface JxlMod {
   out_ptr(): number; out_len(): number; out_width(): number; out_height(): number;
   err_ptr(): number; err_len(): number;
 }
-/** 復号した 8 ビットの RGBA */
+/* 復号した 8 ビットの RGBA */
 export interface JxImage {
   width: number;
   height: number;
@@ -25,7 +25,7 @@ export interface JxImage {
   alpha: boolean;            // 不透明でない画素がある
   gray: boolean;             // R = G = B だけ (BMP を 8 ビットの灰色にできる)
 }
-/** 部品の中で止まった (panic・メモリー不足の trap)。呼んだ側は部品を捨てて、次は起こし直す */
+/* 部品の中で止まった (panic・メモリー不足の trap)。呼んだ側は部品を捨てて、次は起こし直す */
 export class JxlTrap extends FormatError {}
 
 // JPEG XL の WebAssembly で画素を読み、RGBA と大きさを返す (落ちたら JxlTrap)

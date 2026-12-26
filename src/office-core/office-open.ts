@@ -111,7 +111,7 @@ function looksScrambled(b: Uint8Array): boolean {
   for (const c of count) if (c) h -= c / n * Math.log2(c / n);
   return h > 7.9;
 }
-/** 【追加 0.7551】合言葉つきの OpenDocument を、合言葉なしで開こうとしたときの知らせ */
+/* 【追加 0.7551】合言葉つきの OpenDocument を、合言葉なしで開こうとしたときの知らせ */
 export const ODF_LOCKED_MSG = 'この文書は合言葉 (パスワード) で保護 (暗号化) されています。開くには合言葉が要ります。';
 // Office 系のファイルを開く入口。頭の印 (ZIP・CFB・RTF など) と拡張子で形式を見分け、
 // それぞれの読み取りに渡して、表示に使う共通の形 (word・sheet・slides など) で返す
@@ -472,7 +472,7 @@ function odpDoc(format: string, model: OdpModel, destroy: () => void) {
 function odtDoc(format: string, model: OdtDoc, urls: OfficeUrls, destroy: () => void) {   // ODT の文書の型から、画面に描く文書を作る
   return docModelDoc(format, model, model.info, { stats: model.stats }, urls, destroy);   // 【変更 0.1693】
 }
-/** 【追加 0.1693】DOC・RTF・ODT の文書の型 (DocModel) を renderDoc で描く文書。0.1692 までは .doc・RTF・ODT に同じ 8 行の写しがあった
+/* 【追加 0.1693】DOC・RTF・ODT の文書の型 (DocModel) を renderDoc で描く文書。0.1692 までは .doc・RTF・ODT に同じ 8 行の写しがあった
  *  (5 回目のリファクタリング)。extra は数え上げ (stats) など、種類によって足す値 */
 function docModelDoc<I, E extends object>(format: string, model: DocModel, info: I, extra: E, urls: OfficeUrls, destroy: () => void) {
   return {
@@ -508,7 +508,7 @@ function wordDoc(format: string, d: DocxDoc, props: DocProps, destroy: () => voi
 //   0.9972 までの TypeScript は tests/unit/ref/csv-ts.ts に凍結した。文字は TextEncoder.encodeInto で UTF-8 にして渡し、Rust は欄ごとに
 //   この文字列 (UTF-16) の位置を返す。JS はその位置で切り出すだけ (値の文字は元の文字列のまま)
 interface CsvCells {
-  /** 欄ごとに [頭, 引用の中の終わり (引用でなければ -1), 終わり, 見分け (1 数・2 欄の中の改行・4「""」がある、8 ビットから上は行の数)] */
+  /* 欄ごとに [頭, 引用の中の終わり (引用でなければ -1), 終わり, 見分け (1 数・2 欄の中の改行・4「""」がある、8 ビットから上は行の数)] */
   cells: Int32Array;
   rowLens: Float64Array; widths: Float64Array; cut: boolean; unclosed: number; delim: string;
 }
@@ -527,7 +527,7 @@ function csvCells(text: string, delim: string | null, skipBom: boolean, maxCells
     return { cells, widths: f.subarray(4, 4 + nw), rowLens: f.subarray(4 + nw, 4 + nw + f[0]), cut: f[1] === 1, unclosed: f[2], delim: delim ?? String.fromCharCode(dc) };
   });
 }
-/** 欄 c (cells の 4 つ組の頭の番号) の値 */
+/* 欄 c (cells の 4 つ組の頭の番号) の値 */
 function csvValue(text: string, cells: Int32Array, c: number) {
   const s = cells[c], ie = cells[c + 1], e = cells[c + 2];
   if (ie < 0) return text.slice(s, e);

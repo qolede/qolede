@@ -28,16 +28,16 @@ const MARK = 'QDNF:', MARK_END = '';
 const MARKED = /"QDNF:([A-Za-z0-9+/=]*)"/;
 const OURS = /QDNF:|\[DBNum[123]\]|午前\/午後/i;
 
-/** 書式記号を印にする (変換の部品が引用符の文字として渡す形。中に引用符などを持たない base64) */
+/* 書式記号を印にする (変換の部品が引用符の文字として渡す形。中に引用符などを持たない base64) */
 export function odfLibMark(code: string): string { return MARK + bytesToBase64(new TextEncoder().encode(code)) + MARK_END; }
-/** 描き手が受け取った書式記号から、印にした書式記号を取り出す。印でなければ null */
+/* 描き手が受け取った書式記号から、印にした書式記号を取り出す。印でなければ null */
 export function odfLibUnmark(formatCode: string): string | null {
   const m = MARKED.exec(formatCode);
   if (!m) return null;
   try { return new TextDecoder().decode(base64ToBytes(m[1])); } catch { return null; }
 }
 
-/**
+/*
  * 直す表示形式の名前 → 内蔵の読み取りの書式記号 (styles.xml と content.xml の頭の部分から)。条件 (style:map) で直しの要る表示形式を使うものも含める。
  * 【変更 0.9911】表示形式を集めるのと書式記号を作るのは rust/kernels/src/ods.rs の odf_numfmt_fixes (0.9840 までの TypeScript は tests/unit/ref/odf-lib-numfmt-ts.ts)
  */
@@ -50,7 +50,7 @@ export function odfLibNumFmtFixes(stylesXml: string, head: string): Map<string, 
   });
 }
 
-/** 文字の中の表示形式の要素 (名前が fixes にあるもの) の中身を、印の number:text 1 つにする。属性はそのまま */
+/* 文字の中の表示形式の要素 (名前が fixes にあるもの) の中身を、印の number:text 1 つにする。属性はそのまま */
 export function rewriteDataStyles(text: string, fixes: Map<string, string>): string {
   const re = /<([A-Za-z_][\w.-]*:)?(number|currency|percentage|date|time|boolean|text)-style(\s[^>]*?)?(\/?)>/g;
   let out = '', last = 0, m: RegExpExecArray | null;
@@ -77,7 +77,7 @@ function unescapeXml(s: string) {   // XML の 5 つの実体参照 (&lt; など
   return s.replace(/&(lt|gt|quot|apos|amp);/g, (_m, e: string) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' } as Record<string, string>)[e]);
 }
 
-/** content.xml の本文 (office:body) の始まりの位置と、それより前 (自動のスタイル) を根の要素で閉じて読める文字にしたもの */
+/* content.xml の本文 (office:body) の始まりの位置と、それより前 (自動のスタイル) を根の要素で閉じて読める文字にしたもの */
 function contentHead(text: string): { head: string; bodyAt: number } | null {
   const root = /<([A-Za-z_][\w.-]*:)?document-content[\s>]/.exec(text);
   if (!root) return null;
@@ -86,7 +86,7 @@ function contentHead(text: string): { head: string; bodyAt: number } | null {
   return { head: text.slice(0, b.index) + '</' + (root[1] || '') + 'document-content>', bodyAt: b.index };
 }
 
-/**
+/*
  * 表示用ライブラリへ渡す ODS (ZIP) の表示形式を直した ZIP (圧縮しない) を返す。直しが要らない・読めない・大きすぎるときは null
  * (呼ぶ側は元のまま渡す)。content.xml は本文の前の部分だけを読み、置き換えも本文の前だけで行う
  */
@@ -125,7 +125,7 @@ export async function odfLibNumFmtZip(buf: ArrayBuffer): Promise<Uint8Array | nu
   }
 }
 
-/**
+/*
  * 描き手 (@silurus/ooxml の number-format) の書式の計算の入口から呼ばれる (src/common/lib-patches.mjs の ooxml-numfmt-hook)。
  * 印のある書式、[DBNum1]〜[DBNum3]・午前/午後 を持つ書式だけを内蔵の計算で出し、それ以外は undefined (描き手の計算のまま)。
  * divisors: 区画ごとの割る数 (百万単位など)。1 以外があれば、内蔵の計算では区画を選べないので描き手に任せる (印の書式には付かない)

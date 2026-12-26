@@ -31,18 +31,18 @@ export const FileOrder = {
   treeMode: 'folder',                     // いまの表示モード (TreeMode が知らせる。説明の文に使う)
   exifState: 'none' as 'none' | 'reading' | 'done',
   gen: 0,
-  /** 並べ方が変わったときにツリーを組み直す (TreeMode.reorder。delivery/class-tree が入れる) */
+  /* 並べ方が変わったときにツリーを組み直す (TreeMode.reorder。delivery/class-tree が入れる) */
   onChange: null as null | (() => void),
-  /** JPEG の先頭から DateTimeOriginal の文字を読む (信憑性確認と同じ読み取り専用の経路。shell/start が入れる) */
+  /* JPEG の先頭から DateTimeOriginal の文字を読む (信憑性確認と同じ読み取り専用の経路。shell/start が入れる) */
   exifReader: null as null | ((u8: Uint8Array) => string | null),
   EXIF_HEAD: FILE_ORDER_EXIF_HEAD_BYTES,   // 読むのは JPEG の先頭だけ (APP1 は 64 KB まで。上限は台帳から)
 
-  /** 【追加 0.950】成果品を開いたときの並べ方 (作者の決定)。管理ファイルの管理番号 (写真・打合せ簿などのシリアル番号、図面番号) が
+  /* 【追加 0.950】成果品を開いたときの並べ方 (作者の決定)。管理ファイルの管理番号 (写真・打合せ簿などのシリアル番号、図面番号) が
    *  1 件でもあれば管理番号順、無ければ (管理ファイルが無い成果品・普通のフォルダ) 実ファイル名順 */
   initialMode(meta: Map<string, SortMeta>): FileOrderMode {
     return modeAvailable('serial', meta.values()) ? 'serial' : 'name';
   },
-  /** 成果品を読み込んだとき (delivery/folder-scan)。
+  /* 成果品を読み込んだとき (delivery/folder-scan)。
    *  【変更 0.950】初期値の決まり (initialMode) で並べる。0.949 までは前に選んだ並べ方を端末に保存して次の成果品にも当て、
    *  保存が無ければ読み込み順だった。選んだ並べ方は、その成果品を開いている間だけ効く */
   setData(meta: Map<string, SortMeta>) {
@@ -55,7 +55,7 @@ export const FileOrder = {
     if (FileOrder.mode === 'date-desc' || FileOrder.mode === 'date-asc') void FileOrder.ensureExif();
     FileOrder.syncUi();
   },
-  /** 表示の木 (元の木は変えない。並べ方とモードごとに 1 度だけ作る) */
+  /* 表示の木 (元の木は変えない。並べ方とモードごとに 1 度だけ作る) */
   view(treeMode: string, base: TreeDataNode[]): TreeDataNode[] {
     if (FileOrder.mode === 'scan') return base;
     const k = treeMode + ':' + FileOrder.mode;
@@ -67,7 +67,7 @@ export const FileOrder = {
     }
     return v;
   },
-  /** 選択欄で選んだとき */
+  /* 選択欄で選んだとき */
   choose(mode: string) {
     if (!isFileOrderMode(mode)) return;
     if (!modeAvailable(mode, FileOrder.meta.values())) { FileOrder.syncUi(); return; }
@@ -170,7 +170,7 @@ export const FileOrder = {
     const l = document.getElementById('tb-order-live');
     if (l) { l.textContent = ''; setTimeout(() => { l.textContent = text; }, 30); }
   },
-  /** 選択欄・無効の選択肢・選択欄の下の短い説明を、今の状態に合わせる */
+  /* 選択欄・無効の選択肢・選択欄の下の短い説明を、今の状態に合わせる */
   syncUi() {
     const sel = document.getElementById('tb-order') as HTMLSelectElement | null;
     const note = document.getElementById('tb-order-note');

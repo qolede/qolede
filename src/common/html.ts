@@ -4,7 +4,7 @@
 //   setHtml(el, 結果)     結果を innerHTML に入れる。html か raw の結果しか受けないので、組み立てたただの文字列を渡せない
 // ほかの分野を import しない。
 
-/** エスケープ済みの HTML。ただの文字列と型で区別する */
+/* エスケープ済みの HTML。ただの文字列と型で区別する */
 export class SafeHtml {
   readonly value: string;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
   constructor(value: string) { this.value = value;}
@@ -40,7 +40,7 @@ export function htmlButton(label: string, title: string, onClick: () => void): H
 }
 // 【追加 0.1971】設定の行 (.set-row の見出し .set-label と値 .set-value) の選ぶ欄・入力欄に、見出しの字を名前として付ける。印刷の欄・写真台帳の欄は
 //   文字で組み立てるので、選ぶ欄に名前が無く、読み上げソフトは「用紙」「向き」などを読めなかった (<label> で包んだもの・名前のあるものはそのまま)
-/** 【追加 0.2281】ボタン・チェックなど自分で Enter・Space を受ける部品の Enter・Space を、画面の共通のキー (送りなど) に渡さない。
+/* 【追加 0.2281】ボタン・チェックなど自分で Enter・Space を受ける部品の Enter・Space を、画面の共通のキー (送りなど) に渡さない。
  *  0.2261 までは同じ 1 行 (keydown で Enter・Space なら stopPropagation) が状態の欄・ツールバー・起動画面の 7 か所に写してあった (48 回目のレビュー RF1。base/busy は何も読まない決まりなので、そこだけは自分で書く) */
 export function keepOwnKeys(el: EventTarget): void {
   el.addEventListener('keydown', e => { const k = (e as KeyboardEvent).key; if (k === 'Enter' || k === ' ') e.stopPropagation(); });
@@ -67,7 +67,7 @@ export function html(strings: TemplateStringsArray, ...values: HtmlValue[]): Saf
   for (let i = 0; i < values.length; i++) s += piece(values[i]) + strings[i + 1];
   return new SafeHtml(s);
 }
-/** HTML としてそのまま差し込む。中身が安全だと分かっている所だけで使う */
+/* HTML としてそのまま差し込む。中身が安全だと分かっている所だけで使う */
 export function raw(s: string): SafeHtml { return new SafeHtml(s); }
 export function setHtml(el: Element, h: SafeHtml) {   // 要素の中身を SafeHtml にする
   el.innerHTML = h.value;

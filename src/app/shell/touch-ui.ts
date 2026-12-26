@@ -58,7 +58,7 @@ interface GestureAdapter {
   ready(): boolean; fitted(): boolean; canSwipe?(): boolean;
   pan(dx: number, dy: number): void; zoomAt(x: number, y: number, f: number): void; fit(): void;
 }
-/** いまの指の操作 (n: 指の本数。1 本: 始めた位置 sx・sy と前の位置 lx・ly、lock は swipe か pan。2 本: 中心 cx・cy と指の間 d) */
+/* いまの指の操作 (n: 指の本数。1 本: 始めた位置 sx・sy と前の位置 lx・ly、lock は swipe か pan。2 本: 中心 cx・cy と指の間 d) */
 // 【変更 0.385】1 本の指と 2 本の指の 2 通りの型に分けた
 type TouchGesture =
   | { n: 1; sx: number; sy: number; lx: number; ly: number; t0: number; lock: string | null; moved: boolean }
@@ -471,7 +471,7 @@ const TouchUi_ = {
     const tb = pageEl('toolbar');
     const pane = pageEl('content-pane');
     let frame = 0;
-    /** 【追加 0.2121】下の見張り (MutationObserver)。fit が自分で付け外しした hidden の知らせは fit の終わりで捨てる */
+    /* 【追加 0.2121】下の見張り (MutationObserver)。fit が自分で付け外しした hidden の知らせは fit の終わりで捨てる */
     const watchers: MutationObserver[] = [];
     const fit = () => {   // 並びを合わせ、その間に自分が起こした変化は見なかったことにする
       frame = 0;

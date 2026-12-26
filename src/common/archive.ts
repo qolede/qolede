@@ -36,7 +36,7 @@ import { yieldToMain } from './yield-main';   // 【追加 0.4961】
 
 export type ArchiveKind = 'zip' | 'lzh' | 'tar' | 'gz' | 'tgz' | '7z' | 'rar' | 'iso';   // 【変更 0.1193】7z 【変更 0.4842】rar 【変更 0.4843】iso (CD・DVD・BD のイメージ)
 
-/** 書庫の 1 件 (目次)。data は中身を取り出す関数 (呼ぶまで展開しない) */
+/* 書庫の 1 件 (目次)。data は中身を取り出す関数 (呼ぶまで展開しない) */
 interface ArchiveEntry {
   name: string;          // 書庫に書かれたパス (区切りは /)
   uSize: number;         // 展開した大きさ (分からなければ 0)
@@ -50,7 +50,7 @@ interface ArchiveEntry {
 }
 export type ArchiveList = ArchiveEntry[] & { omitted?: number; broken?: number };   // 書庫の一覧 (omitted は省いた数、broken は壊れていた数)
 
-/** 拡張子から書庫の種類を決める。書庫でないものは null (【変更 0.4842】RAR も開く 【変更 0.4843】CD・DVD・BD のイメージ .iso・.udf も) */
+/* 拡張子から書庫の種類を決める。書庫でないものは null (【変更 0.4842】RAR も開く 【変更 0.4843】CD・DVD・BD のイメージ .iso・.udf も) */
 export function archiveKind(name: string): ArchiveKind | null {
   const n = name.toLowerCase();
   if (/\.(zip|ifczip)$/.test(n)) return 'zip';
@@ -64,9 +64,9 @@ export function archiveKind(name: string): ArchiveKind | null {
   return null;
 }
 
-/** 名前のバイト列を文字にする (1 つずつ)。【変更 0.9972】中身は common/text-encoding の archiveNameText (text_encoding.rs) */
+/* 名前のバイト列を文字にする (1 つずつ)。【変更 0.9972】中身は common/text-encoding の archiveNameText (text_encoding.rs) */
 const nameText = archiveNameText;
-/**
+/*
  * 【追加 0.2501】書庫の中の名前の文字コードを、書庫ごとにまとめて決める (P7)。どれも UTF-8 として正しく、Shift_JIS の半角カナの
  * 見間違いらしくないなら UTF-8、どれも Shift_JIS として正しければ Shift_JIS、どちらでもなければ 1 つずつ。
  * 【変更 0.9972】決めて文字にするのは text_encoding.rs (te_names) でまとめて 1 回。渡した名前 (同じ物) はその答えを返し、ほかは 1 つずつ読む。
@@ -79,7 +79,7 @@ function archiveNameMode(names: Uint8Array[]): (b: Uint8Array) => string {
   return b => m.get(b) ?? nameText(b);
 }
 
-/** MS-DOS の日時 (LZH のレベル 0・1) を、その土地の時刻のミリ秒に。【変更 0.9963】欄に分けて月・日を確かめるのは rust/kernels (archive_toc.rs) */
+/* MS-DOS の日時 (LZH のレベル 0・1) を、その土地の時刻のミリ秒に。【変更 0.9963】欄に分けて月・日を確かめるのは rust/kernels (archive_toc.rs) */
 function dosTime(y: number, mo: number, da: number, h: number, mi: number, s: number): number | undefined {
   const ms = new Date(y, mo - 1, da, h, mi, s).getTime();
   return Number.isFinite(ms) ? ms : undefined;
@@ -93,10 +93,10 @@ async function readAll(blob: Blob, what: string): Promise<Uint8Array> {   // 書
 // ---- LZH ----
 // 【変更 0.9963】頭を読む所 (レベル 0〜3・拡張ヘッダー・検査値・名前の 0xFF を / に・自己解凍の頭探し) と方式から展開の形を決める所は
 //   rust/kernels (archive_toc.rs の lzh_find・lzh_head・lzh_list)。0.9962 までの lzhHead・LZH_METHODS は tests/unit/ref/archive-toc-ts.ts
-/** 1 件の f64 の数 (archive_toc.rs の LREC) */
+/* 1 件の f64 の数 (archive_toc.rs の LREC) */
 const LREC = 23;
 type LzhHead = { method: string; kind: number; np: number; pbit: number; packed: number; size: number; crc: number; mtime: number | undefined; data: number; nb: Uint8Array | null; db: Uint8Array | null };   // LZH の 1 件の頭
-/** 部品が返した 1 件 (f の r から) を頭にする。names は名前・フォルダーのバイトの置き場 */
+/* 部品が返した 1 件 (f の r から) を頭にする。names は名前・フォルダーのバイトの置き場 */
 function lzhHeadOf(f: Float64Array, r: number, names: Uint8Array): LzhHead {
   const mk = f[r + 11];
   return {
@@ -108,7 +108,7 @@ function lzhHeadOf(f: Float64Array, r: number, names: Uint8Array): LzhHead {
     db: f[r + 22] >= 0 ? names.subarray(f[r + 21], f[r + 21] + f[r + 22]) : null,
   };
 }
-/** 【追加 0.5621】頭から目次の 1 件を作る (名前は書庫の頭を全部読んだ後に namers で付ける。lzhEntries から分けた) */
+/* 【追加 0.5621】頭から目次の 1 件を作る (名前は書庫の頭を全部読んだ後に namers で付ける。lzhEntries から分けた) */
 function lzhEntry(h: LzhHead, raws: (Uint8Array | null)[], namers: ((text: (b: Uint8Array) => string) => void)[]): ArchiveEntry {
   // 【変更 0.2501】名前は書庫の頭を全部読んでから、書庫ごとに決めた文字コードで読む (下の archiveNameMode。P7)
   const { nb, db } = h;
@@ -123,7 +123,7 @@ function lzhEntry(h: LzhHead, raws: (Uint8Array | null)[], namers: ((text: (b: U
   });
   return e;
 }
-/** LZH の目次。a は書庫の全部 (LZH は中身ごとの頭が並ぶだけで、目次が無い) */
+/* LZH の目次。a は書庫の全部 (LZH は中身ごとの頭が並ぶだけで、目次が無い) */
 export function lzhEntries(a: Uint8Array): ArchiveList {
   const out: ArchiveList = [];
   const raws: (Uint8Array | null)[] = [], namers: ((text: (b: Uint8Array) => string) => void)[] = [];   // 【追加 0.2501】
@@ -160,7 +160,7 @@ export function lzhEntries(a: Uint8Array): ArchiveList {
   if (f[1]) out.broken = f[1];
   return out;
 }
-/** 【追加 0.9963】a の頭から LZH の中身 1 つの頭を読む。壊れていたら null */
+/* 【追加 0.9963】a の頭から LZH の中身 1 つの頭を読む。壊れていたら null */
 function lzhHeadAt0(a: Uint8Array): LzhHead | null {
   return withKernels((k, put) => {
     const d = put(a);
@@ -171,7 +171,7 @@ function lzhHeadAt0(a: Uint8Array): LzhHead | null {
   });
 }
 
-/** 【追加 0.5621】LZH の中身の名前だけを、書庫を丸ごと読まずに集める (縮小画像用)。頭を読んでは詰めた中身を飛ばす。
+/* 【追加 0.5621】LZH の中身の名前だけを、書庫を丸ごと読まずに集める (縮小画像用)。頭を読んでは詰めた中身を飛ばす。
  *  中身は取り出せない (data なし)。0.5620 までは 16 MB (ARCHIVE_THUMB_BYTES) を超える LZH の縮小画像をアイコンにしていた (作者の依頼 2026-12-17) */
 export async function lzhHeads(blob: Blob, stale?: () => boolean): Promise<ArchiveList> {
   const read = discReader(blob), total = blob.size;
@@ -209,9 +209,9 @@ export async function lzhHeads(blob: Blob, stale?: () => boolean): Promise<Archi
 // ---- tar ----
 // 【変更 0.9963】見出しの確かめの値・数 (8 進と base-256)・種類・日時・名前の長さ・次の位置と、pax の path 探しは rust/kernels
 //   (archive_toc.rs の tar_head・tar_pax)。0.9962 までの tarNum は tests/unit/ref/archive-toc-ts.ts
-/** 長い名前 (L) の中身のうち、0 の手前まで (C の文字列) */
+/* 長い名前 (L) の中身のうち、0 の手前まで (C の文字列) */
 const cstr = (b: Uint8Array) => { const z = b.indexOf(0); return z < 0 ? b : b.subarray(0, z); };
-/** tar の目次。read(off, len) は書庫の off から len バイトを返す */
+/* tar の目次。read(off, len) は書庫の off から len バイトを返す */
 async function tarEntries(total: number, read: (off: number, len: number) => Promise<Uint8Array>, sliceOf?: (off: number, len: number) => Blob): Promise<ArchiveList> {
   const out: ArchiveList = [];
   let p = 0, longName: Uint8Array | null = null, paxPath: string | null = null, broken = 0;
@@ -269,14 +269,14 @@ async function tarEntries(total: number, read: (off: number, len: number) => Pro
 }
 
 // ---- gz ----
-/** gzip の頭から元の名前を読む (無ければ null)。【変更 0.9963】頭をたどって名前の位置を探すのは rust/kernels (archive_toc.rs の gz_name) */
+/* gzip の頭から元の名前を読む (無ければ null)。【変更 0.9963】頭をたどって名前の位置を探すのは rust/kernels (archive_toc.rs の gz_name) */
 export function gzName(h: Uint8Array): string | null {
   const r = withKernels((k, put) => { const d = put(h); const v = k.gz_name(d.ptr, d.len); if (v < 0) return null; const n = kernelsF64(k)[0]; k.f64_free(); return [v, n]; });
   if (!r) return null;
   const n = nameText(h.subarray(r[0], r[0] + r[1])).replaceAll('\\', '/');
   return n.split('/').pop() || null;
 }
-/** gzip を展開する (上限つき)。DecompressionStream が無いブラウザーでは開けない */
+/* gzip を展開する (上限つき)。DecompressionStream が無いブラウザーでは開けない */
 export async function gunzip(blob: Blob, limit = ARCHIVE_READ_BYTES): Promise<Uint8Array> {
   if (typeof DecompressionStream !== 'function') throw new UserError('このブラウザーは gzip の展開に対応していないため、開けません。');
   const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
@@ -293,7 +293,7 @@ export async function gunzip(blob: Blob, limit = ARCHIVE_READ_BYTES): Promise<Ui
     return out;
   }
 }
-/** 【追加 0.1301】gzip のメンバーを順に展開してつなぐ (RFC 1952)。メンバーの後ろの 0 の詰め物は読み飛ばす。
+/* 【追加 0.1301】gzip のメンバーを順に展開してつなぐ (RFC 1952)。メンバーの後ろの 0 の詰め物は読み飛ばす。
  *  どこかが壊れている (見出し・CRC・大きさが合わない) ときは null (呼ぶ側が元の失敗を出す)。上限を超えたら UserError
  *  【変更 0.9963】見出しをたどる所・展開・CRC と大きさの確かめは rust/kernels (archive_toc.rs の gz_members) */
 export function gunzipMembers(a: Uint8Array, limit: number): Uint8Array | null {
@@ -301,7 +301,7 @@ export function gunzipMembers(a: Uint8Array, limit: number): Uint8Array | null {
   if (r === 2) throw Object.assign(new UserError('展開した大きさが上限 (' + mbText(limit) + ') を超えるため開けません。'), { tooLarge: true });
   return r === 1 ? null : r as Uint8Array;
 }
-/** 【追加 0.1281】zlib (deflate) を展開する (上限つき)。JWW に同梱した画像 (formats/cad/sxf-raster) が使う。
+/* 【追加 0.1281】zlib (deflate) を展開する (上限つき)。JWW に同梱した画像 (formats/cad/sxf-raster) が使う。
  *  0.1280 までは展開し終えてから大きさを見ていたので、小さな細工した塊が数 GB に膨らむまで止まらなかった (16 回目のレビューの R2) */
 export async function inflateZlib(blob: Blob, limit: number): Promise<Uint8Array> {
   if (typeof DecompressionStream !== 'function') throw new UserError('このブラウザーは zlib の展開に対応していないため、開けません。');
@@ -331,7 +331,7 @@ async function expandLimited(blob: Blob, fmt: 'gzip' | 'deflate', limit: number,
   return out;
 }
 
-/** 書庫の目次を読む (中身は取り出さない。gz・tar.gz だけは展開する) */
+/* 書庫の目次を読む (中身は取り出さない。gz・tar.gz だけは展開する) */
 // 【追加 0.964】tar.gz・LZH は目次を作るのに全体を読む (tar.gz は全部を展開する) ので、最後の 1 つを覚えて、行を選び直したときと
 // 「広げる」で使い回す。0.963 は行を選ぶたびに全体を展開し直した (1 GB まで。0.963 のレビュー A-7)。広げ終えたら、別の成果品を開いたら忘れる
 let lastList: { blob: Blob; kind: string; p: Promise<ArchiveList> } | null = null;
@@ -379,7 +379,7 @@ async function listArchiveNow(blob: Blob & { name?: string }, kind: Exclude<Arch
   return out;
 }
 
-/** 【追加 0.1193】7z の目次。中身は初めて data() を呼んだときに全部まとめて取り出す (ソリッド書庫の塊を 1 度だけ展開するため) */
+/* 【追加 0.1193】7z の目次。中身は初めて data() を呼んだときに全部まとめて取り出す (ソリッド書庫の塊を 1 度だけ展開するため) */
 async function sevenzEntries(u8: Uint8Array): Promise<ArchiveList> {
   const items = await sevenzList(u8);
   let all: Promise<Map<number, SevenzOut>> | null = null;
@@ -403,7 +403,7 @@ async function sevenzEntries(u8: Uint8Array): Promise<ArchiveList> {
   return out;
 }
 
-/** 【追加 0.5621】7z の中身の名前だけを、目次の所だけ読んで集める (縮小画像用、common/sevenz の sevenzHeadOnly)。
+/* 【追加 0.5621】7z の中身の名前だけを、目次の所だけ読んで集める (縮小画像用、common/sevenz の sevenzHeadOnly)。
  *  目次の場所が読めない書庫は、small 以下なら丸ごと読む。それより大きければ null */
 export async function sevenzHeads(blob: Blob, small: number): Promise<{ name: string; dir: boolean }[] | null> {
   const head = await sevenzHeadOnly(blob, ARCHIVE_HEAD_BYTES);
@@ -412,7 +412,7 @@ export async function sevenzHeads(blob: Blob, small: number): Promise<{ name: st
   return items.map(it => { const n = it.name.replaceAll('\\', '/'); return { name: it.dir && !n.endsWith('/') ? n + '/' : n, dir: it.dir }; });
 }
 
-/** 【追加 0.4981】len バイトの 0 の Blob。1 MB の 0 の塊を並べて作る (大きな配列を取らない)。0.4980 までは new Uint8Array(len) で、
+/* 【追加 0.4981】len バイトの 0 の Blob。1 MB の 0 の塊を並べて作る (大きな配列を取らない)。0.4980 までは new Uint8Array(len) で、
  *  記録されていない所 (UDF の割り付けたが書いていない範囲) の大きなファイルや、大きさの壊れたイメージで、数 GB の配列を取ろうとして
  *  タブのメモリーが尽きた (誤り・安定性のレビュー 8 巡目 1 回目の S1。壊したイメージで見つけた) */
 let zeroChunk: Blob | null = null;
@@ -425,7 +425,7 @@ function zeroBlob(len: number): Blob {   // len バイトの 0 の Blob
   return new Blob(parts);
 }
 
-/** 【追加 0.4843】CD・DVD・BD のイメージ (ISO 9660・Joliet・Rock Ridge・UDF) の目次 (common/disc-image)。中身はイメージのその範囲を
+/* 【追加 0.4843】CD・DVD・BD のイメージ (ISO 9660・Joliet・Rock Ridge・UDF) の目次 (common/disc-image)。中身はイメージのその範囲を
  *  そのまま File にする (読まず、写さない。無圧縮の tar と同じ)。名前が Unicode でないもの (ISO 9660 の基本の名前・Rock Ridge) は、
  *  イメージごとに文字コード (UTF-8・Shift_JIS) を決めて読む */
 async function discEntries(blob: Blob): Promise<ArchiveList> {
@@ -458,7 +458,7 @@ async function discEntries(blob: Blob): Promise<ArchiveList> {
   return out;
 }
 
-/** 【追加 0.4842】RAR の目次。中身は初めて data() を呼んだときに全部まとめて取り出す (ソリッド書庫を 1 度だけ展開するため。7z と同じ)。
+/* 【追加 0.4842】RAR の目次。中身は初めて data() を呼んだときに全部まとめて取り出す (ソリッド書庫を 1 度だけ展開するため。7z と同じ)。
  *  名前は UTF-8 に直せたもの (RAR5・RAR 4 の Unicode の名前) はそのまま、直せないもの (古い RAR の Shift_JIS など) は書庫ごとに文字コードを決める */
 async function rarEntries(u8: Uint8Array): Promise<ArchiveList> {
   const items = await rarList(u8);
@@ -483,7 +483,7 @@ async function rarEntries(u8: Uint8Array): Promise<ArchiveList> {
   return out;
 }
 
-/** 書庫の中身を取り出し、customPath を「base/中のパス」にした並びにする (zip-delivery の read と同じ扱い。包みの段は外さない) */
+/* 書庫の中身を取り出し、customPath を「base/中のパス」にした並びにする (zip-delivery の read と同じ扱い。包みの段は外さない) */
 export async function readArchive(blob: Blob & { name?: string }, base: string,
   onProgress: (done: number, total: number, path: string) => void = () => {}, password: string | null = null): Promise<ZipOpened> {   // 【変更 0.1118】password (ZIP だけ)
   const kind = archiveKind(blob.name || '');
@@ -491,7 +491,7 @@ export async function readArchive(blob: Blob & { name?: string }, base: string,
   return readOther(blob, kind, base, onProgress, false);
 }
 
-/**
+/*
  * 【追加 0.4841】成果品として開ける書庫の種類 (起動画面の「圧縮ファイルを開く」・ドラッグ＆ドロップ・履歴)。ZIP・LZH・7z・tar・tar.gz (【変更 0.4842】と RAR、【変更 0.4843】と CD・DVD・BD のイメージ)。
  * .gz は中身が tar のときだけ開ける (tar.gz を .gz と名付けたもの。開くときに確かめる)。ifcZIP は IFC の形の書庫なので成果品にしない。
  * 書庫でないものは null
@@ -500,12 +500,12 @@ export function deliveryKind(name: string): ArchiveKind | null {
   if (/\.ifczip$/i.test(name)) return null;
   return archiveKind(name);
 }
-/** 【追加 0.4841】書庫の種類の呼び名 (画面の知らせに出す) */
+/* 【追加 0.4841】書庫の種類の呼び名 (画面の知らせに出す) */
 export function archiveLabel(k: ArchiveKind | null): string {
   return k === 'lzh' ? 'LZH' : k === 'tar' ? 'tar' : k === 'gz' ? 'gz' : k === 'tgz' ? 'tar.gz' : k === '7z' ? '7z' : k === 'rar' ? 'RAR' : k === 'iso' ? 'ディスクイメージ' : 'ZIP';
 }
 
-/**
+/*
  * 【追加 0.4841】ZIP 以外の書庫 (LZH・7z・tar・tar.gz) を、納品 ZIP (ZipDelivery.read) と同じように成果品として開くための並びにする。
  * 作者の依頼「ZIP 形式に圧縮した成果品を読み込めるように、他の形式で圧縮した場合にも読み込めるように」(2026-12-15)。
  * 0.4821 までは、起動画面で開ける書庫は ZIP だけで、LZH・7z・tar はフォルダの中にあるときに目次を出して広げるだけだった

@@ -29,7 +29,7 @@ function brotliModule(): Promise<WebAssembly.Module> {   // Brotli の部品を�
 // decode の返す値 (rust/brotli/src/lib.rs)
 const WHY: Record<number, string> = { 1: '壊れています', 2: '広げた大きさが合いません', 3: '広げるメモリーが足りません', 4: '中身の照合値 (CRC-32) が合いません' };
 
-/** Brotli (頭を外したもの) を広げる。size・crc は広げた後の大きさと CRC-32。合わなければ失敗にする */
+/* Brotli (頭を外したもの) を広げる。size・crc は広げた後の大きさと CRC-32。合わなければ失敗にする */
 export async function brotliDecode(br: Uint8Array, size: number, crc: number): Promise<Uint8Array<ArrayBuffer>> {
   // 部品は小さい (約 0.2 MB) ので同期で起こす。ほかの部品の起こした回数 (WebAssembly.instantiate) に混ざらないように
   const k = new WebAssembly.Instance(await brotliModule()).exports as unknown as BrotliMod;

@@ -39,7 +39,7 @@ function flatOf(groups: SxfAttrGroup[]) {   // グループの図形の並びと
 }
 
 export const SxfAttrPick = {
-  /** ブロック名 (P21 は '*SXF_MAP n' なので doc._sxfGroupNames で元の名前に戻す。測地の写しは '\0測地' を除く) の属性。ATRS (属性の定義) は除く */
+  /* ブロック名 (P21 は '*SXF_MAP n' なので doc._sxfGroupNames で元の名前に戻す。測地の写しは '\0測地' を除く) の属性。ATRS (属性の定義) は除く */
   attrOf(doc: CadDocument, blockName: string): SxfAttrName | null {
     const base = blockName.split('\u0000')[0];
     const names = doc._sxfGroupNames;
@@ -48,7 +48,7 @@ export const SxfAttrPick = {
     const a = SxfFeatureParser.parseAttrName(nm);
     return a && a.kind !== 'ATRS' ? a : null;
   },
-  /**
+  /*
    * 属性のグループと、その中の図形 (用紙の座標)。いちばん外の配置ごとに展開し (DocumentPostProcessor.transformInsertEntities)、
    * 図形の通った配置 (DocumentPostProcessor.placements) から属性のグループを決める。同じグループを 2 か所に置けば別のグループ。
    * 図形は SXF_CHECK_ENTITIES まで
@@ -91,7 +91,7 @@ export const SxfAttrPick = {
     }
     return out.filter(g => g.box);
   },
-  /** 押した点から tol (図面の単位) までの図形を持つグループのうち、いちばん近いもの (同じ近さなら小さいグループ)。無ければ null */
+  /* 押した点から tol (図面の単位) までの図形を持つグループのうち、いちばん近いもの (同じ近さなら小さいグループ)。無ければ null */
   pick(groups: SxfAttrGroup[], x: number, y: number, tol: number): SxfAttrGroup | null {
     // 【変更 0.11972】計算は rust/kernels の view_calc.rs の sxf_pick (0.11971 までの TypeScript は tests/unit/ref/view-11972/view.ts)。
     //   離れ: 線分・折線は線から、閉じた折線は中なら 0、ほかは外接の箱から

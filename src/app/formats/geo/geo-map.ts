@@ -29,9 +29,9 @@ interface FeatStyle { fill?: boolean; stroke?: boolean; color?: string; fillColo
 interface Feat { type: 'Feature'; properties: Record<string, unknown>; geometry: Geom | null; style?: FeatStyle }   // GeoJSON の地物 1 つ
 // plane: 平面直角座標があったとき。auto は座標系の名前から決めた系 (1 つに決まらなければ null)、need は系を選ばないと描けない図形があること
 interface Conv { features: Feat[]; notes: string[]; plane?: { auto: number | null; need: boolean; outside: number }; overlays?: GroundOverlay[] }
-/** 【追加 0.1116】KML の GroundOverlay (地図に貼る画像)。corners は 左下・右下・右上・左上 の [経度, 緯度] */
+/* 【追加 0.1116】KML の GroundOverlay (地図に貼る画像)。corners は 左下・右下・右上・左上 の [経度, 緯度] */
 export interface GroundOverlay { href: string; corners: Pos[]; opacity: number; name: string; quad: boolean; order: number }
-/** 【追加 0.1116】KMZ の中の画像を取り出す (href は KML に書かれたまま)。読めなければ null */
+/* 【追加 0.1116】KMZ の中の画像を取り出す (href は KML に書かれたまま)。読めなければ null */
 export type OverlayRes = (href: string) => Promise<Blob | null>;
 export interface PlaneOpts { zone?: number | null; swap?: boolean }   // 平面直角座標として読むときの指定 (系の番号・X と Y を入れ替えるか)
 
@@ -53,7 +53,7 @@ export function planeOfSrs(srs: string): { zone: number | null; tokyo: boolean }
   const [plane, zone, tokyo] = srsKind(srs);
   return plane ? { zone: Number.isNaN(zone) ? null : zone, tokyo: tokyo === 1 } : null;
 }
-/** 【追加 0.10990】座標系の名前の見分け (部品の geo_srs_kind): [平面直角か, 系 (NaN は不明), 旧日本測地系か, 知っている経緯度か] */
+/* 【追加 0.10990】座標系の名前の見分け (部品の geo_srs_kind): [平面直角か, 系 (NaN は不明), 旧日本測地系か, 知っている経緯度か] */
 function srsKind(srs: string): Float64Array {
   return withKernels((k, put) => {
     const p = put(utf16Bytes(srs));
@@ -198,7 +198,7 @@ export function ensureLeafletCss() {   // Leaflet の CSS をページに 1 度�
   }
 }
 
-/** 【追加 0.1931】地図の吹き出しの表 (見出し・値の 2 列、文字は textContent で入れる)。add で行を足す。0.1911 までは地図 (GeoMap.popup) と
+/* 【追加 0.1931】地図の吹き出しの表 (見出し・値の 2 列、文字は textContent で入れる)。add で行を足す。0.1911 までは地図 (GeoMap.popup) と
  *  重ね地図 (GeoOverlay の地番・DM・CAD・グリッド・Shapefile の 5 か所) が、同じ表と行の作り方をそれぞれ書いていた (36 回目のレビュー RF2) */
 export function popTable(rows: Iterable<readonly [string, string]> = []) {
   const t = htmlEl('table', 'gm-pop');
@@ -207,7 +207,7 @@ export function popTable(rows: Iterable<readonly [string, string]> = []) {
   for (const [a, b] of rows) add(a, b);
   return { t, add };
 }
-/** 【追加 0.10990】部品で KML・GML・TopoJSON を読み、JSON の結果を Conv にする。座標の NaN は JSON で null と書かれるので、印があれば座標の所だけ NaN に戻す */
+/* 【追加 0.10990】部品で KML・GML・TopoJSON を読み、JSON の結果を Conv にする。座標の NaN は JSON で null と書かれるので、印があれば座標の所だけ NaN に戻す */
 function geoConv(text: string, run: (k: KernelsExports, p: number) => void): Conv {
   const [c, nan] = withKernels((k, put) => {
     const p = put(utf16Bytes(text));

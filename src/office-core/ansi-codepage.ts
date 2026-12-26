@@ -10,15 +10,15 @@ const CP_LABEL: Record<number, string> = {
 // Windows の文字セットの番号 (FONT の charset) から、コードページの番号
 const CHARSET_CP: Record<number, number> = { 0: 1252, 128: 932, 129: 949, 134: 936, 136: 950, 161: 1253, 162: 1254, 163: 1258, 177: 1255, 178: 1256, 186: 1257, 204: 1251, 222: 874, 238: 1250 };
 
-/** コードページの番号の読み方の名前。分からない番号は fallback */
+/* コードページの番号の読み方の名前。分からない番号は fallback */
 export function codepageLabel(cp: number, fallback = 'windows-1252'): string {
   return CP_LABEL[cp] || (cp >= 1250 && cp <= 1258 ? 'windows-' + cp : fallback);
 }
-/** コードページの番号の TextDecoder (ブラウザーが知らない名前なら windows-1252) */
+/* コードページの番号の TextDecoder (ブラウザーが知らない名前なら windows-1252) */
 export function codepageDecoder(cp: number, fallback = 'windows-1252'): TextDecoder {
   try { return new TextDecoder(codepageLabel(cp, fallback)); } catch { return new TextDecoder('windows-1252'); }
 }
-/** 書体の文字セットの番号からコードページの番号 (分からなければ null) */
+/* 書体の文字セットの番号からコードページの番号 (分からなければ null) */
 export function charsetCodepage(charset: number): number | null {
   return CHARSET_CP[charset] ?? null;
 }

@@ -27,7 +27,7 @@ import type { DwgFileInfo } from './dwg-info';   // 【追加 0.4611】DXF の�
 import { minsertPoints } from './cad-geom';   // 【追加 0.11521】列・行に並べる挿入の挿入点
 // 【追加 0.318】型。グループコードと値の組
 export interface DxfCode { code: number; value: string; bin?: Uint8Array; }
-/**
+/*
  * 【追加 0.8311】バイナリ DXF の長さつきのバイト列 (代理図形・ACIS の 310) の組。値の 16 進の文字は読まれたときに作る (value)。
  *   読む所 (parseAcds・proxyBytesFromDxf) は bin のバイトをそのまま使う。0.8310 までは 1 組ごとに 16 進の文字を作り、使う所で
  *   バイトに戻していた。3D Gas station.dxf (14 MB) では 7.8 万組・990 万バイトで、字句の読み 0.2 秒の 4 分の 3 がこの文字づくりだった
@@ -42,11 +42,11 @@ export class DxfBinCode implements DxfCode {
     return h.join('');
   }
 }
-/** 【追加 0.10621】部品が JSON に書いた数 (null は NaN) */
+/* 【追加 0.10621】部品が JSON に書いた数 (null は NaN) */
 const num = (v: number | null) => v === null ? NaN : v;
-/** 【追加 0.10052】部品から組の位置を 1 度に受け取る数 (26 万組 = 8 MB) */
+/* 【追加 0.10052】部品から組の位置を 1 度に受け取る数 (26 万組 = 8 MB) */
 const DXF_DOC_CHUNK = 1 << 18;
-/** 【追加 0.10052】文字列を UTF-8 にしたときのバイト数 (TextEncoder と同じ。対でない代理は U+FFFD の 3 バイト) */
+/* 【追加 0.10052】文字列を UTF-8 にしたときのバイト数 (TextEncoder と同じ。対でない代理は U+FFFD の 3 バイト) */
 function utf8Length(t: string): number {
   let n = 0;
   for (let i = 0; i < t.length; i++) {
@@ -58,34 +58,34 @@ function utf8Length(t: string): number {
   }
   return n;
 }
-/** 【追加 0.6991】バイナリ DXF を部品 (dxf_binary) で 1 度に読む組の数 (結果は 1 組 32 バイト) */
+/* 【追加 0.6991】バイナリ DXF を部品 (dxf_binary) で 1 度に読む組の数 (結果は 1 組 32 バイト) */
 const DXF_BINARY_PAIRS = 1 << 18;
-/** 【追加 0.6991】部品を使うか (試験で切り替える)。last は最後のバイナリ DXF の読みで部品を使ったか ('kernel'・'ts') */
+/* 【追加 0.6991】部品を使うか (試験で切り替える)。last は最後のバイナリ DXF の読みで部品を使ったか ('kernel'・'ts') */
 export const dxfKernelTuning = { kernel: true, last: '' };
-/** 【追加 0.1089】バイトの 16 進 2 桁 (大文字) */
+/* 【追加 0.1089】バイトの 16 進 2 桁 (大文字) */
 const HEX2 = Array.from({ length: 256 }, (_, i) => (i | 0x100).toString(16).slice(1).toUpperCase());
 // 【変更 0.10852】寸法スタイルの群コード → 変数の表 (DIM_VAR_CODES・DIM_CODE_KEY) は rust/kernels の dxf_tables.rs に移した
-/** 【追加 0.3432】寸法のブロックが無いときに組み立てる材料 (読んだ DIMENSION → 点と寸法スタイル)。buildMissingDimBlocks が使って消す */
+/* 【追加 0.3432】寸法のブロックが無いときに組み立てる材料 (読んだ DIMENSION → 点と寸法スタイル)。buildMissingDimBlocks が使って消す */
 const dimBuild = new WeakMap<CadDimension, { geom: DimGeom; vars: DimStyleVars }>();
-/** 【追加 0.10631】図形の組の並び → 部品 (dxf_doc.rs の put_props) が読んだ共通の値 (計画の中の 14 個) */
+/* 【追加 0.10631】図形の組の並び → 部品 (dxf_doc.rs の put_props) が読んだ共通の値 (計画の中の 14 個) */
 const DXF_PROPS_N = 14;
 const propsRec = new WeakMap<DxfCode[], Float64Array>();
-/** 【追加 0.10682】図形の組の並び → 部品 (dxf_doc.rs の put_geom) が読んだ簡単な図形の値 */
+/* 【追加 0.10682】図形の組の並び → 部品 (dxf_doc.rs の put_geom) が読んだ簡単な図形の値 */
 const geomRec = new WeakMap<DxfCode[], Float64Array>();
-/** 【追加 0.5651】数として読めた値 (有限) ならそのまま、NaN・無限大なら既定の値 */
+/* 【追加 0.5651】数として読めた値 (有限) ならそのまま、NaN・無限大なら既定の値 */
 const finiteOr = (v: number, d: number) => Number.isFinite(v) ? v : d;
-/** VERTEX を種別つきで取り出したもの (メッシュの判定用) */
+/* VERTEX を種別つきで取り出したもの (メッシュの判定用) */
 interface DxfVertexRec { x: number; y: number; b: number; flags: number; idx: number[]; sw?: number; ew?: number; }
-/** 【追加 0.971】寸法スタイルの値 (DIMTXT 140・DIMSCALE 40・DIMGAP 147・DIMASZ 41・DIMLDRBLK 341 の矢印のブロックの名前) */
+/* 【追加 0.971】寸法スタイルの値 (DIMTXT 140・DIMSCALE 40・DIMGAP 147・DIMASZ 41・DIMLDRBLK 341 の矢印のブロックの名前) */
 // 【変更 0.3432】寸法のブロックの無い寸法を組み立てるために、延長線・矢印・色・値の書き方の変数も読む (cad-engine/dim-build の DimStyleVars)
 type DxfDimVars = DimStyleVars;
-/** 【追加 0.10051】dxf_enc (rust/kernels/src/dxf_enc.rs) の結果。ask: 1 = Shift_JIS として日本語らしければ、2 = Shift_JIS として置換文字が出なければ shift_jis */
+/* 【追加 0.10051】dxf_enc (rust/kernels/src/dxf_enc.rs) の結果。ask: 1 = Shift_JIS として日本語らしければ、2 = Shift_JIS として置換文字が出なければ shift_jis */
 interface DxfEnc { bin: number; enc: string | null; valid: number; ask: number; }
-/** 【追加 0.10052】部品 (dxf_doc.rs) が作った記録の切り分けの計画 (v) と、その節の始めの組の番号 (base) */
+/* 【追加 0.10052】部品 (dxf_doc.rs) が作った記録の切り分けの計画 (v) と、その節の始めの組の番号 (base) */
 interface DxfPlan { base: number; v: Float64Array }
-/** 【追加 0.10052】節 (名前 → 組) と、ENTITIES・BLOCKS の計画 */
+/* 【追加 0.10052】節 (名前 → 組) と、ENTITIES・BLOCKS の計画 */
 interface DxfSections { sections: Record<string, DxfCode[]>; plans: { ents: DxfPlan | null; blocks: DxfPlan | null }; tables: DxfTablesJson; paper: DxfPaperRead; objects: DxfObjectsRead }
-/** 【追加 0.10860】OBJECTS の残りと ACDSDATA の読み (dxf_objects.rs の dxf_doc_objects・dxf_doc_acds)。数の null は NaN */
+/* 【追加 0.10860】OBJECTS の残りと ACDSDATA の読み (dxf_objects.rs の dxf_doc_objects・dxf_doc_acds)。数の null は NaN */
 interface DxfObjectsRead {
   sort: [string, [string, string][]][];   // 描く順の表: 持ち主, [図形, 並べ替え] (大文字の 16 進)
   xclip: [string, (number | null)[], number][];   // 切り抜き: 挿入, ブロックの座標の境界の x, y…, 反転なら 1 (【変更 0.11004】多角形まで部品で)
@@ -93,9 +93,9 @@ interface DxfObjectsRead {
   info: [number, string | number][];   // 図面のプロパティ: [群コード, 生の文字 (2〜9・300〜309) か正の数 (40〜42)]
   acds: Map<string, Uint8Array> | null;
 }
-/** 【追加 0.10859】用紙空間の組み立ての読み (dxf_doc.rs の dxf_doc_paper)。ビューポートは値と、組の中の番号の文字を引く関数 */
+/* 【追加 0.10859】用紙空間の組み立ての読み (dxf_doc.rs の dxf_doc_paper)。ビューポートは値と、組の中の番号の文字を引く関数 */
 interface DxfPaperRead { vps: { name: string; sub: boolean; g: Float64Array; str: (k: number) => string }[]; sizes: { g: Float64Array; name: string; br: string | null }[] }
-/** 【追加 0.10621】部品 (dxf_tables.rs の dxf_doc_tables) が読んだ HEADER と表。数の null は NaN (parseInt・parseFloat の NaN) */
+/* 【追加 0.10621】部品 (dxf_tables.rs の dxf_doc_tables) が読んだ HEADER と表。数の null は NaN (parseInt・parseFloat の NaN) */
 interface DxfTablesJson {
   header: [string, string][];
   layers: [string, number | null, number | null, number, string, number | null, number, number | null | 'none'][];   // 名前, 62, 420, 290, 6, 370, 凍結, 1071
@@ -112,10 +112,10 @@ interface DxfTablesJson {
   dimVars?: DxfDimVars[];   // 【追加 0.10852】図形の寸法の変数 (計画の記録が番号で指す)
   mlineStyles: [string[], string, number | null, number | null, number | null, [number | null, number | null, number | null, string][]][];   // 引く名前, 名前, 70, 塗りの 62・420, 要素 (49・62・420・6)
 }
-/** OBJECTS の LAYOUT から拾った用紙の大きさ */
+/* OBJECTS の LAYOUT から拾った用紙の大きさ */
 interface DxfPaperSize { tab: number; w: number; h: number; rot: number; name: string; units: number; margins: number[]; bName: string | null; }
 // =================================================================================================
-/**
+/*
  * DXF (テキストとバイナリ) を読んで CadDocument を作る。
  * 文字コードは $DWGCODEPAGE などで決める (Shift_JIS・EUC-JP など。R2007 以降は UTF-8)。
  */
@@ -140,7 +140,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   declare static _underlayFiles: Map<string, string>;   // 【追加 0.971】下敷き (PDF など) の定義のハンドル → ファイル名
   declare static _mlineStyles: Map<string, MlineStyle>;   // 【追加 0.4161】多重線スタイル ('#' + ハンドル・名前 → スタイル)
   declare static _rasters: SxfRaster[] | null;   // 【追加 0.4162】画像 (IMAGE) の本体を探す一覧 (doc._sxfRasters)
-  /** 【追加 0.971】点を WCS で持つ図形 (仕様書の OCS の表: line・point・3dface・3D の折れ線とメッシュ。各図形の表: LEADER・MLINE・SPLINE・ELLIPSE・MTEXT・TOLERANCE)。
+  /* 【追加 0.971】点を WCS で持つ図形 (仕様書の OCS の表: line・point・3dface・3D の折れ線とメッシュ。各図形の表: LEADER・MLINE・SPLINE・ELLIPSE・MTEXT・TOLERANCE)。
    * 3D の折れ線とメッシュは POLYLINE の読み方の中で分けている */
   static WCS_TYPES = new Set(['LINE', 'POINT', '3DFACE', 'LEADER', 'MLINE', 'SPLINE', 'ELLIPSE', 'MTEXT', 'TOLERANCE']);
   // -------------------------------------------------------------------------------------------------
@@ -168,7 +168,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     ParseProgress.report(0.7);
     return this.parseSections(sections);
   }
-  /** 【追加 0.10052】読んだ文字 text を部品 k (dxf_doc.rs) に UTF-8 で置いて字句に分け (0.10051 までの tokenizeText と同じ決まり)、組 [s, e) を
+  /* 【追加 0.10052】読んだ文字 text を部品 k (dxf_doc.rs) に UTF-8 で置いて字句に分け (0.10051 までの tokenizeText と同じ決まり)、組 [s, e) を
    *  DxfCode の並びにする関数を返す。bytes は text と同じ UTF-8 のバイトがあるとき (写す手間を省く) */
   static textDoc(k: KernelsExports, text: string, bytes: Uint8Array | null): (s: number, e: number) => DxfCode[] {
     const n8 = bytes ? bytes.length : utf8Length(text);
@@ -191,9 +191,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     };
   }
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.1088】群コードの列から図面を作る (parse の後半を分けた)。R12 の DWG (dwg-r12.ts) も、読んだ記録を DXF の群コードにしてここへ渡す */
+  /* 【追加 0.1088】群コードの列から図面を作る (parse の後半を分けた)。R12 の DWG (dwg-r12.ts) も、読んだ記録を DXF の群コードにしてここへ渡す */
   static parseCodes(codes: DxfCode[]) { return this.parseSections(this.splitCodes(codes)); }
-  /** 【追加 0.10052】群コードの列を節に分ける。分ける所は rust/kernels の dxf_doc.rs (値を UTF-8 でつないで置き、群コードと値の長さで区切る)。
+  /* 【追加 0.10052】群コードの列を節に分ける。分ける所は rust/kernels の dxf_doc.rs (値を UTF-8 でつないで置き、群コードと値の長さで区切る)。
    *  節は元の組を切り出す (0.10051 までの splitSections と同じ結果) */
   static splitCodes(codes: DxfCode[]) {
     const k = openKernels(), n = codes.length;
@@ -205,13 +205,13 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     k.dxf_doc_codes(mp, n);
     return this.splitDoc(k, (s, e) => codes.slice(s, e));
   }
-  /** 【変更 0.10621】HEADER の変数 (読みは dxf_tables.rs。0.10053 までは parseHeader) */
+  /* 【変更 0.10621】HEADER の変数 (読みは dxf_tables.rs。0.10053 までは parseHeader) */
   static headerOf(t: DxfTablesJson) {
     const vars: Record<string, string> = {};
     for (const [n, v] of t.header) vars[n] = v;
     return new CadHeader(vars);
   }
-  /** 【変更 0.10621】画層 (LAYER の表の読みは dxf_tables.rs。0.10053 までは parseLayers)。【修正 0.209】370 は 1/100 mm。
+  /* 【変更 0.10621】画層 (LAYER の表の読みは dxf_tables.rs。0.10053 までは parseLayers)。【修正 0.209】370 は 1/100 mm。
    *  【追加 0.209】凍結した画層は描かない。【追加 0.698】420 の実 RGB。【追加 0.1182】拡張データ AcCmTransparency の 1071 の透明度 */
   static layersOf(t: DxfTablesJson) {
     const layers: Record<string, CadLayer> = { "0": CadLayer.defaultLayer() };
@@ -224,26 +224,26 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     }
     return layers;
   }
-  /** 【変更 0.10621】線種の要素 (LTYPE の表の読みは dxf_tables.rs。0.10053 までは parseLineTypes) */
+  /* 【変更 0.10621】線種の要素 (LTYPE の表の読みは dxf_tables.rs。0.10053 までは parseLineTypes) */
   static lineTypesOf(t: DxfTablesJson) {
     const ltypes: Record<string, number[]> = {};
     for (const [n, d] of t.ltypes) ltypes[n] = d.map(num);
     return ltypes;
   }
-  /** 【変更 0.10621】BLOCK_RECORD のハンドル (大文字) → ブロックの名前 (読みは dxf_tables.rs。0.10053 までは parseBlockRecordHandles) */
+  /* 【変更 0.10621】BLOCK_RECORD のハンドル (大文字) → ブロックの名前 (読みは dxf_tables.rs。0.10053 までは parseBlockRecordHandles) */
   static blockRecordsOf(t: DxfTablesJson) {
     const m: Record<string, string> = {};
     for (const [h, n] of t.blockRecords) m[h] = n;
     return m;
   }
-  /** 【変更 0.10621】文字スタイルの TrueType の書体名。名前 (大文字) → 書体名 (text-font の ttfFamily)。書体名は拡張データ ACAD の 1000 を先に、
+  /* 【変更 0.10621】文字スタイルの TrueType の書体名。名前 (大文字) → 書体名 (text-font の ttfFamily)。書体名は拡張データ ACAD の 1000 を先に、
    *  無ければ書体のファイル名 (3)。SHX・日本語の書体のスタイルは入れない (STYLE の表の読みは dxf_tables.rs。0.10053 までは parseTextFonts) */
   static textFontsOf(t: DxfTablesJson) {
     const out: Record<string, string> = {};
     for (const [n, , , , file, family] of t.styles) { const f = family ? ttfFamily(family, true) : ttfFamily(file); if (f) out[n.toUpperCase()] = f; }
     return out;
   }
-  /** 【追加 0.10052】部品 (dxf_doc.rs) が分けた節を、名前 → 組の並び にする (0.10051 までの splitSections と同じ順・同じ知らせ)。切り出しは cut */
+  /* 【追加 0.10052】部品 (dxf_doc.rs) が分けた節を、名前 → 組の並び にする (0.10051 までの splitSections と同じ順・同じ知らせ)。切り出しは cut */
   static splitDoc(k: KernelsExports, cut: (s: number, e: number) => DxfCode[]): DxfSections {
     k.dxf_doc_split();
     const r = JSON.parse(new TextDecoder().decode(takeResult(k))) as { sec: number[][]; warn: string[]; trunc: number };
@@ -292,7 +292,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     }
     return { sections, plans, tables, paper, objects };
   }
-  /** 【変更 0.10052】節から図面を作る (0.10051 までの parseCodes の後半) */
+  /* 【変更 0.10052】節から図面を作る (0.10051 までの parseCodes の後半) */
   static parseSections({ sections, plans, tables: tj, paper, objects }: DxfSections) {
     this._imageDefs = new Map(tj.imageDefs);   // 【変更 0.10622】IMAGEDEF の読みは dxf_tables.rs (0.10621 までは parseImageDefs)
     const header = this.headerOf(tj);
@@ -370,7 +370,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     try { const info = this.fileInfoOf(objects, header); if (info) doc._dwgInfo = info; } catch (e) { ParseWarn.skip('DxfReader.fileInfo', e); }
     return doc;
   }
-  /**
+  /*
    * 【追加 0.4611】DXF のファイルの情報 (属性の欄の「表題」「最終保存者」「編集時間」など。DWG の 0.1215 と同じ欄)。
    *   ・図面のプロパティ: OBJECTS の XRECORD で、最初の 1 が "DWGPROPS COOKIE" のもの (AutoCAD の DWGPROPS が書く)。
    *     2 表題・3 件名・4 作成者・6 コメント・7 キーワード・8 最終保存者・9 改訂番号・300〜309 カスタム (「名前=値」)・
@@ -400,7 +400,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   // -------------------------------------------------------------------------------------------------
   // -------------------------------------------------------------------------------------------------
   // -------------------------------------------------------------------------------------------------
-  /**
+  /*
    * 【変更 0.6991】バイナリ DXF を群コードと値の組に分ける。バイトを読む所 (群コードの幅・値の型・長さつきのバイト列・途中で切れた所) は
    * rust/kernels (WebAssembly) の dxf_binary で、値の文字列 (TextDecoder・String・16 進) を作るのはここ。結果は TypeScript の版
    * (tokenizeBinaryTs、0.6990 まで) と同じ。部品が使えなければ TypeScript の版で読む
@@ -418,7 +418,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     dxfKernelTuning.last = 'ts';
     return this.tokenizeBinaryTs(buffer, encoding, headerOnly);
   }
-  /** 【追加 0.6991】tokenizeBinary の部品の版。ファイルは部品に 1 度だけ置き、DXF_BINARY_PAIRS 組ずつ読む (大きなファイルで部品が膨らめば withKernels が捨てる) */
+  /* 【追加 0.6991】tokenizeBinary の部品の版。ファイルは部品に 1 度だけ置き、DXF_BINARY_PAIRS 組ずつ読む (大きなファイルで部品が膨らめば withKernels が捨てる) */
   static tokenizeBinaryKernels(buffer: ArrayBuffer, encoding: string, headerOnly: boolean, pairs = DXF_BINARY_PAIRS): DxfCode[] {   // pairs は試験のため
     const view = new DataView(buffer), u8 = new Uint8Array(buffer);
     const decoder = new TextDecoder(encoding);
@@ -451,7 +451,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     });
   }
   // 【変更 0.598】headerOnly: 最初の節の終わりで止める (文字コードを探すとき)
-  /** 【変更 0.6991】TypeScript の版 (0.6990 までの tokenizeBinary。中身はそのまま) */
+  /* 【変更 0.6991】TypeScript の版 (0.6990 までの tokenizeBinary。中身はそのまま) */
   static tokenizeBinaryTs(buffer: ArrayBuffer, encoding: string, headerOnly = false) {
     const view = new DataView(buffer);
     const decoder = new TextDecoder(encoding);
@@ -537,13 +537,13 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   // -------------------------------------------------------------------------------------------------
   // -------------------------------------------------------------------------------------------------
   // -------------------------------------------------------------------------------------------------
-  /** 【変更 0.10852】図形の寸法の変数 (寸法スタイルと拡張データ ACAD の DSTYLE の上書き)。作るのは部品 (dxf_tables.rs の dim_vars_index) で、
+  /* 【変更 0.10852】図形の寸法の変数 (寸法スタイルと拡張データ ACAD の DSTYLE の上書き)。作るのは部品 (dxf_tables.rs の dim_vars_index) で、
    *  ここは表の番号から写しを返すだけ (0.10851 までは dimVarsOf・setDimVar) */
   static dimVarsAt(i: number): DxfDimVars {
     const v = this._dimVarList?.[i];
     return v ? { ...v } : { txt: 2.5, scale: 1, gap: 0.625, asz: 2.5, ldrBlk: null };
   }
-  /** 【追加 0.3432】寸法のブロックの無い寸法 (名前が無いか、その名前のブロックが無い) に、組み立てた図形のブロック「*QD_DIM番号」を作って
+  /* 【追加 0.3432】寸法のブロックの無い寸法 (名前が無いか、その名前のブロックが無い) に、組み立てた図形のブロック「*QD_DIM番号」を作って
    * 指させる。名前を *D で始めないのは、どこからも指されない *D のブロックを図面に足す expandOrphanedDimensionBlocks に拾わせないため */
   static buildMissingDimBlocks(lists: CadEntity[][], blocks: Record<string, CadBlock>) {
     const has = (n: string) => !!n && Object.hasOwn(blocks, n);   // その名前のブロックがあるか
@@ -564,7 +564,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   // -------------------------------------------------------------------------------------------------
   // -------------------------------------------------------------------------------------------------
-  /** 【変更 0.10052】BLOCKS の節のブロックを作る。見出しと中身の区切り・名前・基点・フラグの読みは rust/kernels の dxf_doc.rs の計画 (dxf_doc_blocks)。
+  /* 【変更 0.10052】BLOCKS の節のブロックを作る。見出しと中身の区切り・名前・基点・フラグの読みは rust/kernels の dxf_doc.rs の計画 (dxf_doc_blocks)。
    *  0.10051 までは組を 1 つずつたどってここで決めていた */
   static parseBlocks(codes: DxfCode[], plan: DxfPlan | null) {
     const blocks: Record<string, CadBlock> = {};
@@ -596,7 +596,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return blocks;
   }
   // -------------------------------------------------------------------------------------------------
-  /**
+  /*
    * 【変更 0.10052】ENTITIES の節 (やブロックの中身) の図形を作る。どの組がどの図形か (0 の組で区切る・102 の群を外す・67 で用紙空間・POLYLINE と
    * VERTEX・SEQEND のまとめ) は rust/kernels の dxf_doc.rs が決めた計画 plan (dxf_doc_ents) で受け取り、ここは組を切り出して図形を作るだけ。
    * 0.10051 までは組を 1 つずつたどってここで決めていた。plan の i から 1 (図形)・2 (POLYLINE) の記録を読み、ほか (ブロックの終わりの 6) で止まる
@@ -714,7 +714,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       next: i
     };
   }
-  /** 【追加 0.10052】計画の「範囲の数, (始め, 終わり)…」(組の番号は部品の並びの番号) を読んで、節の組を切り出してつなぐ。戻り値は組と次の位置 */
+  /* 【追加 0.10052】計画の「範囲の数, (始め, 終わり)…」(組の番号は部品の並びの番号) を読んで、節の組を切り出してつなぐ。戻り値は組と次の位置 */
   static planCodes(codes: DxfCode[], plan: DxfPlan, i: number): [DxfCode[], number] {
     const v = plan.v, b = plan.base, n = v[i++];
     if (n === 1) return [codes.slice(v[i] - b, v[i + 1] - b), i + 2];
@@ -761,7 +761,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (a !== undefined && a !== 1) p.alpha = a;
     return p;
   }
-  /** 【追加 0.10681】部品 (dxf_doc.rs の put_props) が読んだ共通の値から属性を作る。文字は図形の組の位置で引く */
+  /* 【追加 0.10681】部品 (dxf_doc.rs の put_props) が読んだ共通の値から属性を作る。文字は図形の組の位置で引く */
   static propsOf(pr: Float64Array, codes: DxfCode[]) {
     const str = (k: number, d: string) => k >= 0 ? codes[k].value.trim() : d;   // k 番目の組の文字 (k が負なら既定の値 d)
     const c = pr[3], tc = pr[4];
@@ -782,7 +782,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return def;
   }
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.977】寸法の文字 (1)。空白 1 つ (値を出さない) は前後を詰めずに残す (getStr は詰めるので、0.971 の「空白 1 つ」がはたらかなかった) */
+  /* 【追加 0.977】寸法の文字 (1)。空白 1 つ (値を出さない) は前後を詰めずに残す (getStr は詰めるので、0.971 の「空白 1 つ」がはたらかなかった) */
   static dimTextOf(codes: DxfCode[]): string {
     const gc = codes.find(c => c.code === 1);
     if (!gc) return "";
@@ -828,7 +828,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
 
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.971】$PDMODE の下 3 ビット: 0 = 点、1 = 何も出さない、2 = +、3 = ×、4 = 上へ短い線。32 = 円を足す、64 = 四角を足す。
+  /* 【追加 0.971】$PDMODE の下 3 ビット: 0 = 点、1 = 何も出さない、2 = +、3 = ×、4 = 上へ短い線。32 = 円を足す、64 = 四角を足す。
    * $PDSIZE: 正 = 図面の単位の大きさ、0 = 図面の高さの 5%、負 = 図面の高さに対する割合 (%)。図面の高さは点以外の図形の範囲から出す。
    * 寸法のブロック (*D…) の点 (寸法の定義点) と DEFPOINTS の画層の点はそのまま */
   static applyPointDisplay(header: CadHeader, model: CadEntity[], paper: CadEntity[], blocks: Record<string, CadBlock>) {
@@ -875,9 +875,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     }
   }
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.971】IMAGE・WIPEOUT の切り抜きの輪 (14・24、画素の座標。左上が 0,0 で下向き) を WCS の点にする (仕様書の IMAGE・WIPEOUT の 14)。
+  /* 【追加 0.971】IMAGE・WIPEOUT の切り抜きの輪 (14・24、画素の座標。左上が 0,0 で下向き) を WCS の点にする (仕様書の IMAGE・WIPEOUT の 14)。
    * 2 点なら向かい合う角の長方形。無ければ画像の全体 */
-  /** 【変更 0.10851】WIPEOUT。切り抜きの輪 (図面の座標にするのは部品の clip_path: [点の数 (使えなければ 0), (x, y)…]) で背景の色の面を作る。
+  /* 【変更 0.10851】WIPEOUT。切り抜きの輪 (図面の座標にするのは部品の clip_path: [点の数 (使えなければ 0), (x, y)…]) で背景の色の面を作る。
    *  枠は WIPEOUTVARIABLES の 70 に従う */
   static wipeoutOf(g: Float64Array, p: EntityProperties) {
     if (!g[0]) return null;
@@ -885,10 +885,10 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     for (let k = 0, o = 1; k < g[0]; k++, o += 2) pts.push(new Point2D(g[o], g[o + 1]));
     return new CadWipeout(pts, this._wipeoutFrame !== false, p);
   }
-  /** 【追加 0.971】MULTILEADER (仕様書の MLEADER の 4 つの表)。CONTEXT_DATA{ の中の文字 (290・304・12・41・13・43・171)、ブロック (296・341・15・16・46)、
+  /* 【追加 0.971】MULTILEADER (仕様書の MLEADER の 4 つの表)。CONTEXT_DATA{ の中の文字 (290・304・12・41・13・43・171)、ブロック (296・341・15・16・46)、
    * LEADER{ の着地点 (10)・折れの向き (11)・長さ (40)、LEADER_LINE{ の頂点 (10)。CONTEXT_DATA の外の 170 (線の種類)・342 (矢印のブロック)・42 (矢印の大きさ)・
    * 290/291 (着地・折れを使う)・91・92 (線・文字の色) */
-  /** 【変更 0.10854】読みと線の組み立ては部品 (dxf_doc.rs の mleader)。ここはブロックの名前 (BLOCK_RECORD のハンドル) を引き、物を作るだけ */
+  /* 【変更 0.10854】読みと線の組み立ては部品 (dxf_doc.rs の mleader)。ここはブロックの名前 (BLOCK_RECORD のハンドル) を引き、物を作るだけ */
   static mleaderOf(codes: DxfCode[], p: EntityProperties) {
     const g = geomRec.get(codes)!;
     const leaders: MLeaderLine[] = [];
@@ -915,9 +915,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return buildMLeader({ leaders, arrowSize: size, arrowBlock: arrowBlk, spline, lineColor, text,
       block: bName ? { name: bName, ins: new Point2D(g[o + 2], g[o + 3]), sx: g[o + 4], sy: g[o + 5], rot: g[o + 6] } : null }, p);
   }
-  /** 【追加 0.971】MESH (仕様書の MESH: 92 頂点の数・10 頂点、93 面の並びの長さ・90 面の並び、94 辺の数・90 辺の両端の番号)。辺を線で描く。
+  /* 【追加 0.971】MESH (仕様書の MESH: 92 頂点の数・10 頂点、93 面の並びの長さ・90 面の並び、94 辺の数・90 辺の両端の番号)。辺を線で描く。
    * 辺が無ければ面の輪郭を描く */
-  /** 【変更 0.10856】読みは部品 (dxf_doc.rs の mesh): [読めたか, 頂点の数, (x, y)…, 面の数, 値…, 辺の値の数, 値…] */
+  /* 【変更 0.10856】読みは部品 (dxf_doc.rs の mesh): [読めたか, 頂点の数, (x, y)…, 面の数, 値…, 辺の値の数, 値…] */
   static meshOf(codes: DxfCode[], p: EntityProperties) {
     const g = geomRec.get(codes)!;
     if (!g[0]) return null;
@@ -929,9 +929,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return buildMesh(pts, faces, edges, p);   // 【変更 0.1214】DWG と共通
   }
 
-  /** 【追加 0.4144】形 (SHAPE): 10・20 = 挿入点、40 = 大きさ、50 = 向き (度)。形のファイル (.shx) は図面の外なので四角の印だけ。
+  /* 【追加 0.4144】形 (SHAPE): 10・20 = 挿入点、40 = 大きさ、50 = 向き (度)。形のファイル (.shx) は図面の外なので四角の印だけ。
    * 【変更 0.4163】印に形の名前 (2) を添える (DXF のみ) */
-  /** 【変更 0.10851】値は部品 (dxf_doc.rs): [10, 20, 40, 50, 2 の位置, 41 (0 は 1)] */
+  /* 【変更 0.10851】値は部品 (dxf_doc.rs): [10, 20, 40, 50, 2 の位置, 41 (0 は 1)] */
   static shapeOf(g: Float64Array, nm: string, p: EntityProperties): CadEntity[] | null {
     const at = () => new Point2D(g[0], g[1]), h = g[2];   // 点は使う所ごとに別の物 (裏返しで動かす)
     const out = buildShapeMark(at(), h, g[3], p);
@@ -942,7 +942,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     }
     return out;
   }
-  /** 【追加 0.4163】位置の印 (AcDbGeoPositionMarker): 10 位置・40 半径・1 メモ。印は半径の円、文字は埋め込みの MTEXT (101 の後) を描く */
+  /* 【追加 0.4163】位置の印 (AcDbGeoPositionMarker): 10 位置・40 半径・1 メモ。印は半径の円、文字は埋め込みの MTEXT (101 の後) を描く */
   static geoMarkerOf(codes: DxfCode[], g: Float64Array, p: EntityProperties): CadEntity[] | null {
     const out: CadEntity[] = [];
     if (g[2] > 0) out.push(new CadCircle(new Point2D(g[0], g[1]), g[2], p));   // 【変更 0.10851】10・20・40 は部品
@@ -950,7 +950,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (mt) out.push(...(Array.isArray(mt) ? mt : [mt]));
     return out.length ? out : null;
   }
-  /** 【追加 0.4163】断面の図形 (SECTION、AcDbSection)。92 の数の 11 (断面の線の頂点) を線で、93 の数の 12 (奥の線) があればそれと両端を
+  /* 【追加 0.4163】断面の図形 (SECTION、AcDbSection)。92 の数の 11 (断面の線の頂点) を線で、93 の数の 12 (奥の線) があればそれと両端を
    *  つないだ線で描く (DXF Reference の SECTION。点は WCS) */
   static sectionOf(g: Float64Array, p: EntityProperties): CadEntity | CadEntity[] | null {
     // 【変更 0.10851】点の読み (数でない点を除く) は部品 (dxf_doc.rs の section): [A の数, (x, y)…, B の数, (x, y)…]
@@ -964,7 +964,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     }
     return out.length ? out : null;
   }
-  /** 【追加 0.971】下敷き (PDF・DWF・DGN)。中身は別のファイルなので、切り抜きの輪 (11・21、OCS。2 点なら長方形) を
+  /* 【追加 0.971】下敷き (PDF・DWF・DGN)。中身は別のファイルなので、切り抜きの輪 (11・21、OCS。2 点なら長方形) を
    * 挿入点 (10)・尺度 (41・42)・角度 (50) で置いて枠にし、ファイル名を添える。輪が無ければファイル名だけ */
   static underlayOf(type: string, g: Float64Array, h340: string, p: EntityProperties) {
     // 【変更 0.10851】値は部品 (dxf_doc.rs): [10, 20, 41, 42, 50, 340 の位置, 輪の点の数, (x, y)…]
@@ -1000,15 +1000,15 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return e;
   }
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.4163】描き方を知っている (または描かないのが正しい) 図形の種類。ほかは描かなかった種類として知らせる。
+  /* 【追加 0.4163】描き方を知っている (または描かないのが正しい) 図形の種類。ほかは描かなかった種類として知らせる。
    *  LIGHT (照明) は AutoCAD でも印刷しない印、VIEWPORT はモデル空間では描かない、SEQEND・VERTEX・ENDBLK は区切り */
   static KNOWN_TYPES = new Set(['SOLID', 'TRACE', '3DFACE', 'ATTRIB', 'ATTDEF', 'ACAD_TABLE', 'INSERT', 'LEADER', 'MLINE', 'IMAGE', 'XLINE', 'RAY',
     'ARC_DIMENSION', 'LARGE_RADIAL_DIMENSION', 'HELIX', 'WIPEOUT', 'TOLERANCE', 'MULTILEADER', 'MLEADER', 'MESH', 'OLE2FRAME', 'PDFUNDERLAY',
     'DWFUNDERLAY', 'DGNUNDERLAY', 'ARCALIGNEDTEXT', 'LINE', 'CIRCLE', 'ARC', 'POINT', 'TEXT', 'MTEXT', 'LWPOLYLINE', 'ELLIPSE', 'DIMENSION',
     'SPLINE', 'HATCH', 'MPOLYGON', 'SHAPE', 'SECTION', 'GEOPOSITIONMARKER', 'POLYLINE', 'VERTEX', 'SEQEND', 'ENDBLK', 'BLOCK', 'VIEWPORT', 'LIGHT']);
-  /** 【追加 0.1089】形 (ACIS) を持つ図形の名前 */
+  /* 【追加 0.1089】形 (ACIS) を持つ図形の名前 */
   static MODELER_TYPES = /^(3DSOLID|REGION|BODY|SURFACE|[A-Z]+SURFACE)$/;
-  /** 【追加 0.1089】3D のソリッドなどの形を読み、辺を描く。形は 1・3 の SAT (R2010 まで) か、ACDSDATA の SAB (R2013 から、ハンドルで引く)。
+  /* 【追加 0.1089】3D のソリッドなどの形を読み、辺を描く。形は 1・3 の SAT (R2010 まで) か、ACDSDATA の SAB (R2013 から、ハンドルで引く)。
    * 読めない・辺が無い (球など) ときは「描けない 3D」に数える */
   static modelerEntities(codes: DxfCode[]): CadEntity[] | null {
     let src: Uint8Array | string | null = null;
@@ -1030,15 +1030,15 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return out;
   }
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.10860】描く順の表 (読みは dxf_objects.rs。0.10859 までは sortents.ts の SortEnts.fromDxf) */
+  /* 【追加 0.10860】描く順の表 (読みは dxf_objects.rs。0.10859 までは sortents.ts の SortEnts.fromDxf) */
   static sortTablesOf(objects: DxfObjectsRead): SortTable[] {
     return objects.sort.map(([owner, pairs]) => ({ owner, sort: new Map(pairs.map(([e, s]) => [e, BigInt('0x' + s)])) }));
   }
-  /** 【追加 0.10860】ブロックの切り抜き (読みは dxf_objects.rs。0.10859 までは xclip.ts の XClip.fromDxf)。境界の多角形にするのは DWG と同じ xclip.ts */
+  /* 【追加 0.10860】ブロックの切り抜き (読みは dxf_objects.rs。0.10859 までは xclip.ts の XClip.fromDxf)。境界の多角形にするのは DWG と同じ xclip.ts */
   static xclipOf(objects: DxfObjectsRead) {
     return XClip.fromRead(objects.xclip.map(([h, p, inv]) => [h, p.map(num), inv]));
   }
-  /** 【追加 0.10860】地理的位置 (読みは dxf_objects.rs。0.10859 までは geodata.ts の GeoDataReader.fromDxf)。
+  /* 【追加 0.10860】地理的位置 (読みは dxf_objects.rs。0.10859 までは geodata.ts の GeoDataReader.fromDxf)。
    *  【変更 0.11004】値を整える所 (0.11003 までの geodata.ts の GeoDataReader.norm) も DWG と同じ cad_geom.rs で。使えなければ部品が null */
   static geoDataOf(objects: DxfObjectsRead): CadGeoData | null {
     const g = objects.geo;
@@ -1046,11 +1046,11 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return { ver: num(g[0]), type: num(g[1]), design: [num(g[2]), num(g[3])], ref: [num(g[4]), num(g[5])], hScale: num(g[6]), hUnits: num(g[7]), north: [num(g[8]), num(g[9])], cs: String(g[10] || ''), rss: String(g[11] || '') };
   }
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.1221】複数行の属性 (ATTRIB・ATTDEF、R2018 から) の埋め込みの MTEXT を描く。無ければ null。
+  /* 【追加 0.1221】複数行の属性 (ATTRIB・ATTDEF、R2018 から) の埋め込みの MTEXT を描く。無ければ null。
    * 仕様書 (DXF Reference 2018 の ATTRIB・ATTDEF): 100 AcDbAttribute の後、101「Embedded Object」に続けて MTEXT の群コードが並ぶ。
    * 1 (AcDbText の値) は 1 行目だけなので、0.1220 までは 1 行目しか出なかった。DWG は 0.973 から埋め込みの MTEXT を読んでいる。
    * 埋め込みの群は次の 100 (属性の続き) の手前まで。画層・色などは図形の共通の群 (最初の 100 の手前) を使う。文字の型が無ければ属性の 7 */
-  /** 【変更 0.10853】組の並べ方と値の読みは部品 (dxf_doc.rs の emb_mtext)。g の at から [値の数, MTEXT の値…] (0 = 無し)。
+  /* 【変更 0.10853】組の並べ方と値の読みは部品 (dxf_doc.rs の emb_mtext)。g の at から [値の数, MTEXT の値…] (0 = 無し)。
    *   ここは部品と同じ並びの組を作って (画層・色などは前の JS で読む) MTEXT を作るだけ */
   static embeddedMtextOf(codes: DxfCode[], g: Float64Array, at: number): CadEntity | CadEntity[] | null {
     if (!(g[at] > 0)) return null;
@@ -1173,7 +1173,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return null;
   }
   // -------------------------------------------------------------------------------------------------
-  /** 【変更 0.1672】列・行に並べる挿入 (INSERT の 70・71 が 2 つ以上)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
+  /* 【変更 0.1672】列・行に並べる挿入 (INSERT の 70・71 が 2 つ以上)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
   static insertArrayOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
     // 【変更 0.10684】値は部品 (dxf_doc.rs の INSERT): [配列か, 10, 20, 41, 42, 50, 2 の位置, 列の数, 行の数, 44, 45]
     const g = geomRec.get(codes)!;
@@ -1193,7 +1193,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     for (let i = 0; i < F.length; i += 2) out.push(this.flipByCodes(new CadInsert(name, new Point2D(F[i], F[i + 1]), g[3], g[4], g[5], p), codes));
     return out;
   }
-  /** 【変更 0.1672】引出線 (LEADER)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
+  /* 【変更 0.1672】引出線 (LEADER)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
   static leaderOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
     // 【変更 0.10852】値は部品 (dxf_doc.rs): [72, 71, 寸法の変数, 頂点の数, (x, y)…]
     const g = geomRec.get(codes)!;
@@ -1217,7 +1217,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     }
     return line;
   }
-  /** 【変更 0.1672】多重線 (MLINE)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
+  /* 【変更 0.1672】多重線 (MLINE)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
   static mlineOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
     // 【修正 0.760】要素数 (73) は 0〜64 に切る (DWG 側と同じ)。【変更 0.4161】頂点ごとに 11 位置・12 線の向き・13 留め継ぎの向き、要素ごとに
     // 74 の数の 41・75 の数の 42 を読み、多重線スタイル (340 のハンドル、無ければ 2 の名前) どおりに組み立てる (mline.ts)。
@@ -1237,7 +1237,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const out = buildMline(verts, g[0], g[1], st, p);
     return out.length ? out : null;
   }
-  /** 【追加 0.4161】多重線スタイル (MLINESTYLE)。ハンドルは '#' を付けて、名前は大文字で引く。
+  /* 【追加 0.4161】多重線スタイル (MLINESTYLE)。ハンドルは '#' を付けて、名前は大文字で引く。
    *  【変更 0.10622】読みと引く名前の決めは dxf_tables.rs (0.10621 までは parseMlineStyles)。ここは色を作るだけ */
   static mlineStylesOf(t: DxfTablesJson) {
     const m = new Map<string, MlineStyle>();
@@ -1274,7 +1274,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return out;
   }
 
-  /** 【変更 0.1672】属性の定義 (ATTDEF)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
+  /* 【変更 0.1672】属性の定義 (ATTDEF)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
   static attdefOf(codes: DxfCode[]): CadEntity | CadEntity[] | null {
     // ブロックの定義の中では、定数の属性 (70 の 2) だけが挿入した所に出る (値は 1 の既定値)。ブロックの外 (図面に直に置いた属性の定義) は名札 (2) を出す
     // 【変更 0.10684】値は部品 (dxf_doc.rs): [70, 1 の位置, 2 の位置, 101 より前の 1・2 を除いた組の文字の値…]
@@ -1297,7 +1297,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const t0 = this.handleEntity0("ATTRIB", synth);
     return t0;
   }
-  /** 【変更 0.1672】1 行の文字 (TEXT・ATTRIB)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
+  /* 【変更 0.1672】1 行の文字 (TEXT・ATTRIB)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
   static textOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
     // 【変更 0.10684】値の読みは部品 (dxf_doc.rs の text_vals): [10, 20, 40, 50, 41, 72, 73 か 74, 11, 21, 鏡像, 斜体, 70, 1 の位置, 7 の位置]
     const g = geomRec.get(codes)!;
@@ -1312,7 +1312,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (this._verticalStyles?.has(t.style.toUpperCase())) t.isVert = true;
     return t;
   }
-  /** 【変更 0.1672】複数行の文字 (MTEXT)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
+  /* 【変更 0.1672】複数行の文字 (MTEXT)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
   static mtextOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
     // 【変更 0.10853】値の読みは部品 (dxf_doc.rs の mtext_vals): [10, 20, 40, 向き, 41, 71, 7 の位置, 44, 裏から見るか, 90, 421, 63, 45, 3 の数, 3 の位置…, 1 の数, 1 の位置…]。
     //   向きは 101・75 より前の 50 (度として読む) と 11・21 の後に書かれた方 (仕様書の MTEXT の 11「the last one wins」。段組みの 50 は段の高さ、101 の後は埋め込みの物)
@@ -1345,7 +1345,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     }
     return mt;
   }
-  /** 【変更 0.1672】軽量ポリライン (LWPOLYLINE)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
+  /* 【変更 0.1672】軽量ポリライン (LWPOLYLINE)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
   static lwpolylineOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
     // 【変更 0.10683】頂点・ふくらみ・幅 (40・41、全体の 43) と 70 の読みは部品 (dxf_doc.rs の lwpolyline): [閉じる, 模様を始め直す, 頂点の数, (x, y, ふくらみ, 幅, 幅)…]
     const g = geomRec.get(codes)!;
@@ -1364,7 +1364,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (g[1] === 1) lw.segDash = true;   // 【追加 0.2841】線種の生成 (128) が無ければ頂点ごとに模様を始め直す
     return lw;
   }
-  /** 【変更 0.1672】スプライン (SPLINE)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
+  /* 【変更 0.1672】スプライン (SPLINE)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
   static splineOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
     // 【変更 0.10683】値の読みは部品 (dxf_doc.rs の spline): [71, 70, 制御点, 通過点, 節点, 重みを使う, 重み, 12 の接線, 13 の接線]
     const g = geomRec.get(codes)!;
@@ -1384,8 +1384,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (useW) sp.weights = wts;
     return sp;
   }
-  /** 【変更 0.1672】ハッチング (HATCH) と MPOLYGON。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
-  /** 【変更 0.10857】値の読みは部品 (dxf_doc.rs の hatch。並びは hatch の注)。ここは物を作るだけ (【変更 0.11002】境界を点にするのも部品。DWG と共通の cad_geom.rs)。
+  /* 【変更 0.1672】ハッチング (HATCH) と MPOLYGON。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
+  /* 【変更 0.10857】値の読みは部品 (dxf_doc.rs の hatch。並びは hatch の注)。ここは物を作るだけ (【変更 0.11002】境界を点にするのも部品。DWG と共通の cad_geom.rs)。
    *  境界は 91 の後の道で読む (0.580)。道が無ければ前の読み (91 の後の 10・20 を 93 で区切る。0.131: 基準点・シードポイントを拾わない) */
   static hatchOf(type: string, codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
     const isMP = type === "MPOLYGON";
@@ -1464,7 +1464,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     }
     return res;
   }
-  /** 【変更 0.10859】ビューポートを作る。値の読み (R12 の拡張データ MVIEW も) は部品 (dxf_doc.rs の viewport):
+  /* 【変更 0.10859】ビューポートを作る。値の読み (R12 の拡張データ MVIEW も) は部品 (dxf_doc.rs の viewport):
    *  [69, 10, 20, 40, 41, 見る中心 x, y, 17, 27, 45, 51, 68, 90, 340 の位置, 凍結した画層の数, (種類, 位置)…]。str(位置) は組の値。
    *  isSub: 同じ空間の 2 つ目以降 (1 つ目 (番号 1 か 0) は用紙そのものの窓なので作らない) */
   static viewportOf(g: Float64Array, str: (k: number) => string, isSub: boolean) {
@@ -1488,7 +1488,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if ((sf & 0x10000) && clipH && clipH !== '0') vp.clipHandle = clipH;
     return vp;
   }
-  /** 【変更 0.10859】LAYOUT の用紙 (AcDbPlotSettings の 40〜43 余白・44・45 大きさ・72 単位・73 向き、AcDbLayout の 1 名前・71 タブの順・330 ブロック) の読みは
+  /* 【変更 0.10859】LAYOUT の用紙 (AcDbPlotSettings の 40〜43 余白・44・45 大きさ・72 単位・73 向き、AcDbLayout の 1 名前・71 タブの順・330 ブロック) の読みは
    *  部品 (dxf_doc.rs の dxf_doc_paper)。ここは MODEL を除き、ブロックの名前を引いてタブの順に並べるだけ */
   static layoutPaperSizesOf(paper: DxfPaperRead, brMap: Record<string, string>) {
     const sz: DxfPaperSize[] = [];

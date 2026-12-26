@@ -7,7 +7,7 @@
 
 const isSpace = (c: number) => c === 0x20 || c === 0x09 || c === 0x0A || c === 0x0D;   // XML の空白か
 
-/** 前置きの終わり (最初の要素の「<」の位置か、前置きが閉じていなければそこ)。DOCTYPE の内部サブセット [ … ] も飛ばす */
+/* 前置きの終わり (最初の要素の「<」の位置か、前置きが閉じていなければそこ)。DOCTYPE の内部サブセット [ … ] も飛ばす */
 export function xmlPrologEnd(text: string): number {
   let i = text.charCodeAt(0) === 0xFEFF ? 1 : 0;
   for (;;) {
@@ -33,7 +33,7 @@ export function xmlPrologEnd(text: string): number {
   }
 }
 
-/** DOMParser に渡す形: 前置きを外し、dropDefaultNs なら既定の名前空間 (xmlns="…") も外す (要素を名前だけで探すため)。
+/* DOMParser に渡す形: 前置きを外し、dropDefaultNs なら既定の名前空間 (xmlns="…") も外す (要素を名前だけで探すため)。
  *  前置きの改行は残す (簡易整合確認が出す「XML の書き方に誤りがあります (… line 12 …)」の行の番号を、元のファイルと合わせる) */
 export function bareXml(text: string, dropDefaultNs: boolean): string {
   const s = String(text || ''), end = xmlPrologEnd(s);

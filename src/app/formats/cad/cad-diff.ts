@@ -19,7 +19,7 @@ import { takeF64, withKernels } from '../../../common/kernels';
 type LayerCache = Record<string, CadEntity[]>;   // レイヤ → 図形の並び
 export type DiffState = 'same' | 'add' | 'del';   // 図形の違い (同じ・足された・消えた)
 
-/** 図形を比べるための値の並び: 形 (数) と文字。色・線種・レイヤ (_props) と、_ で始まる控えは見ない。物は名前の順に、中まで 4 段 */
+/* 図形を比べるための値の並び: 形 (数) と文字。色・線種・レイヤ (_props) と、_ で始まる控えは見ない。物は名前の順に、中まで 4 段 */
 class Shapes {
   b = new FlatBuf();
   private words = new Map<string, number>();   // 文字・名前の番号
@@ -57,11 +57,11 @@ class Shapes {
 
 export interface DiffResult {   // 2 枚の図面を比べた結果
   state: WeakMap<CadEntity, DiffState>;
-  /** 元にだけある図形 (消えた)。描くときに今の図形の後に重ねる */
+  /* 元にだけある図形 (消えた)。描くときに今の図形の後に重ねる */
   removed: LayerCache;
   same: number; added: number; deleted: number;
 }
-/** 元 (ref) と今 (cur) の図形を比べる。数も合わせる (同じ図形が元に 2 つ・今に 1 つなら、1 つは消えた) */
+/* 元 (ref) と今 (cur) の図形を比べる。数も合わせる (同じ図形が元に 2 つ・今に 1 つなら、1 つは消えた) */
 export function diffEntities(ref: LayerCache[], cur: LayerCache[]): DiffResult {
   const refs: CadEntity[] = [], curs: CadEntity[] = [];
   const refLn = new Map<CadEntity, string>();
@@ -90,7 +90,7 @@ export function diffEntities(ref: LayerCache[], cur: LayerCache[]): DiffResult {
   return { state, removed, same, added, deleted };
 }
 
-/** 差の色 (背景に合わせる)。同じ = 薄い灰色、増えた = 青、消えた = 赤 */
+/* 差の色 (背景に合わせる)。同じ = 薄い灰色、増えた = 青、消えた = 赤 */
 export function diffColor(st: DiffState | undefined, theme: string): string | null {
   const dark = theme !== 'white';
   if (st === 'add') return dark ? '#4aa3ff' : '#1259c3';

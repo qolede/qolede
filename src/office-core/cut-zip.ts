@@ -7,7 +7,7 @@ import { zipStored } from '../common/zip-write';
 import { OFFICE_PART_BYTES } from '../common/limits';
 import { ignored } from '../common/ignore';
 
-/** 組み直した ZIP と、入れた部品の数・入れられなかった部品の数 (拾えた一覧のうち)。後ろが欠けた ZIP でなければ null */
+/* 組み直した ZIP と、入れた部品の数・入れられなかった部品の数 (拾えた一覧のうち)。後ろが欠けた ZIP でなければ null */
 export async function repairCutZip(buf: ArrayBuffer): Promise<{ zip: Uint8Array; kept: number; skipped: number } | null> {
   const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
   if (!(head[0] === 0x50 && head[1] === 0x4B && head[2] === 0x03 && head[3] === 0x04)) return null;
@@ -27,13 +27,13 @@ export async function repairCutZip(buf: ArrayBuffer): Promise<{ zip: Uint8Array;
   if (!files.length) return null;
   return { zip: zipStored(files), kept: files.length, skipped };
 }
-/** 組み直したときの知らせ */
+/* 組み直したときの知らせ */
 export function cutZipNote(kept: number): string {
   return 'ファイルの後ろが欠けています (コピーやダウンロードが途中で切れたなど)。頭から読めた ' + kept.toLocaleString('ja-JP') +
     ' 個の部品だけで表示しているため、図・後ろのページやシートなどが抜けていることがあります。';
 }
 
-/** 【追加 0.8471】中身の部品のうち展開できない (CRC が合わない・圧縮が壊れた) ものを除いて、圧縮しない ZIP に組み直す。
+/* 【追加 0.8471】中身の部品のうち展開できない (CRC が合わない・圧縮が壊れた) ものを除いて、圧縮しない ZIP に組み直す。
  *  壊れた部品が無い・全部壊れている・暗号化した部品がある・全体が大きすぎる (OFFICE_PART_BYTES) ときは null。
  *  0.8461 までは、画像 1 つが壊れただけの docx・pptx・xlsx も「ZIP 書庫の中身の大きさが記録と合いません」で全体が開けなかった */
 export async function repairBrokenZip(buf: ArrayBuffer): Promise<{ zip: Uint8Array; kept: number; dropped: string[] } | null> {
@@ -58,7 +58,7 @@ export async function repairBrokenZip(buf: ArrayBuffer): Promise<{ zip: Uint8Arr
   if (!dropped.length || !files.length) return null;
   return { zip: zipStored(files), kept: files.length, dropped };
 }
-/** 壊れた部品を除いたときの知らせ */
+/* 壊れた部品を除いたときの知らせ */
 export function brokenZipNote(dropped: string[]): string {
   return '文書の中の部品のうち壊れている ' + dropped.length.toLocaleString('ja-JP') + ' 個 (' + dropped.slice(0, 3).join('・') + (dropped.length > 3 ? ' ほか' : '') +
     ') を除いて表示しています。図や一部のページ・シートが抜けていることがあります。';
@@ -66,7 +66,7 @@ export function brokenZipNote(dropped: string[]): string {
 
 const REL_NS = /xmlns:([\w.-]+)\s*=\s*["'](?:http:\/\/schemas\.openxmlformats\.org\/officeDocument\/2006\/relationships|http:\/\/purl\.oclc\.org\/ooxml\/officeDocument\/relationships)["']/;
 const SLIDE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide';
-/** 【追加 0.12184】スライドの並び (presentation.xml の sldId) のうち、行き先の分からないものに仮の行き先 (無い部品) を付けて組み直す。
+/* 【追加 0.12184】スライドの並び (presentation.xml の sldId) のうち、行き先の分からないものに仮の行き先 (無い部品) を付けて組み直す。
  *  表示用ライブラリは、部品の無いスライドならその 1 枚だけを飛ばすが、関連 (presentation.xml.rels) に行き先が無いと全体を断る。0.12183 までは 120 枚のうち
  *  1 枚の行き先が欠けただけで、全部が「ビューワの不具合かもしれません」になった。枚数・番号を変えないよう、並びからは除かない。
  *  直す所が無い・PowerPoint でない・読めないときは null */
@@ -111,7 +111,7 @@ export async function repairSlideRefs(buf: ArrayBuffer): Promise<{ zip: Uint8Arr
     return { zip: zipStored(files), slides };
   } catch (err) { ignored('読めない部品があれば組み直さない (repairBrokenZip が先に見ている)', err); return null; }
 }
-/** スライドの行き先を補ったときの知らせ */
+/* スライドの行き先を補ったときの知らせ */
 export function lostSlideNote(slides: number[]): string {
   return 'スライド ' + slides.slice(0, 5).join('・') + (slides.length > 5 ? ' ほか、合わせて ' + slides.length.toLocaleString('ja-JP') + ' 枚' : '') +
     ' の中身がファイルの中に見つかりません (並びに名前だけがあります)。ほかのスライドを表示しています。';

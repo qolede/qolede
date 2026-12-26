@@ -16,7 +16,7 @@
 // =================================================================================================
 import { kernelsF64, takeResult, withKernels } from '../common/kernels';
 
-/** 自前のデコーダーの諸元 (pageInfo) から、BMP の色の深さを決める。0 は「BMP にしない (PNG のまま)」 */
+/* 自前のデコーダーの諸元 (pageInfo) から、BMP の色の深さを決める。0 は「BMP にしない (PNG のまま)」 */
 export function bmpBitsFor(info: { bitsPerSample?: number; samplesPerPixel?: number; photometric?: string } | null | undefined): 0 | 1 | 8 | 24 {
   if (!info) return 0;
   const spp = info.samplesPerPixel || 1, bps = info.bitsPerSample || 1, ph = info.photometric || '';
@@ -28,9 +28,9 @@ export function bmpBitsFor(info: { bitsPerSample?: number; samplesPerPixel?: num
   return 0;   // 灰色 + アルファ (2 サンプル)・RGBA など
 }
 
-/** RGBA を部品に渡す 1 回の大きさ (行の帯。部品の受け皿を大きくしない) */
+/* RGBA を部品に渡す 1 回の大きさ (行の帯。部品の受け皿を大きくしない) */
 const BAND_BYTES = 4 << 20;
-/** RGBA (w×h×4) を BMP のバイト列にする。行は下から上へ、4 バイト境界にそろえる (BMP の決まり)
+/* RGBA (w×h×4) を BMP のバイト列にする。行は下から上へ、4 バイト境界にそろえる (BMP の決まり)
  *  【変更 0.9964】頭と行の並べ替えは rust/kernels (tiff_pdf.rs の tiff_bmp_head・tiff_bmp_rows)。0.9963 までの TypeScript は tests/unit/ref/bmp-ts.ts。
  *  幅・高さが 0 以上の整数でなければ RangeError (0.9963 までは壊れた BMP を作ることがあった。呼ぶ所はどれも整数) */
 export function rgbaToBmp(rgba: Uint8Array | Uint8ClampedArray, w: number, h: number, bits: 1 | 8 | 24): Uint8Array<ArrayBuffer> {

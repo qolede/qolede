@@ -15,31 +15,49 @@ import { webgpuBackend, webgpuFail } from './cad-gpu';
 import { compileGlProgram, rgba } from '../../../common/gl-common';   // 【追加 0.10814】
 
 const STRIDE = 16;
-/** 線種の模様の値の上限の数 */
+/* 線種の模様の値の上限の数 */
 const MAX_DASH = 16;
-/** 1 つの図面で GPU に送るかけらの上限 (およそ 64 MB) */
+/* 1 つの図面で GPU に送るかけらの上限 (およそ 64 MB) */
 const MAX_INST = 1 << 20;
 
+// 下のシェーダーの説明 (シェーダーの中に書くと 1 つの HTML に残るので、ここに「行 … 説明」で並べる)
+//   layout(location=0) in vec4 aHead;  … 種類・レイヤ・色・模様
+//   layout(location=3) in vec4 aLine;  … 線の太さ (mm)・破線の始まり (図面の長さ)・線種の尺度・端を伸ばす印
+//   uniform vec3 uView;  … 倍率・ずらし x・ずらし y (図面から引いた原点の分を含む)
+//   uniform mat3 uDev;  … 仮の画面 (CSS 画素) → 実際の画素
+//   uniform vec2 uSize;  … 実際の画素の幅・高さ
+//   uniform float uK;  … CSS 画素あたりの実画素
+//   uniform vec4 uLw;  … 画素/mm (0 は使わない)・基準の太さ・線幅を出すか・上限
+//   uniform vec2 uLw2;  … 線幅の換算・表示の倍率 × 用紙合成の倍率
+//   uniform sampler2D uVis;  … レイヤの表示
+//   uniform sampler2D uCol;  … 色の表
+//   out vec2 vEdge;  … 線の中心からの隔たり (実画素)・半分の太さ
+//   out float vAlong;  … 破線の位置 (CSS 画素)
+//   out float vT;  … 線分の始まりからの位置 (実画素)
+//   flat out vec2 vEnds;  … 線分の長さ (実画素)・つなぎ目の印
+//   float lw = aLine.x;  … 線の太さ (renderEntity と同じ式。CSS 画素)
+//   float e0 = 1.0;  … 端の 1 画素を余分に覆い、FS で切る (つなぎ目の頭は線分の中だけ、終わりは丸く、切りっぱなしの端は滑らかに)
+//   float e1 = (ext >= 2.0 ? hw : 0.0) + 1.0;  … つなぎ目の終わりは丸く塗る分だけ伸ばす (曲がりの外の隙間を埋める)
 const VS = `#version 300 es
 precision highp float;
-layout(location=0) in vec4 aHead;   // 種類・レイヤ・色・模様
+layout(location=0) in vec4 aHead;
 layout(location=1) in vec4 aP01;
 layout(location=2) in vec4 aP23;
-layout(location=3) in vec4 aLine;   // 線の太さ (mm)・破線の始まり (図面の長さ)・線種の尺度・端を伸ばす印
-uniform vec3 uView;      // 倍率・ずらし x・ずらし y (図面から引いた原点の分を含む)
-uniform mat3 uDev;       // 仮の画面 (CSS 画素) → 実際の画素
-uniform vec2 uSize;      // 実際の画素の幅・高さ
-uniform float uK;        // CSS 画素あたりの実画素
-uniform vec4 uLw;        // 画素/mm (0 は使わない)・基準の太さ・線幅を出すか・上限
-uniform vec2 uLw2;       // 線幅の換算・表示の倍率 × 用紙合成の倍率
-uniform sampler2D uVis;  // レイヤの表示
-uniform sampler2D uCol;  // 色の表
+layout(location=3) in vec4 aLine;
+uniform vec3 uView;
+uniform mat3 uDev;
+uniform vec2 uSize;
+uniform float uK;
+uniform vec4 uLw;
+uniform vec2 uLw2;
+uniform sampler2D uVis;
+uniform sampler2D uCol;
 uniform vec4 uBg;
 out vec4 vColor;
-out vec2 vEdge;          // 線の中心からの隔たり (実画素)・半分の太さ
-out float vAlong;        // 破線の位置 (CSS 画素)
-out float vT;            // 線分の始まりからの位置 (実画素)
-flat out vec2 vEnds;     // 線分の長さ (実画素)・つなぎ目の印
+out vec2 vEdge;
+out float vAlong;
+out float vT;
+flat out vec2 vEnds;
 flat out float vPat;
 flat out float vLts;
 flat out float vFill;
@@ -63,7 +81,6 @@ void main() {
   }
   vFill = 0.0;
   vColor = texelFetch(uCol, ivec2(int(aHead.z), 0), 0);
-  // 線の太さ (renderEntity と同じ式。CSS 画素)
   float lw = aLine.x;
   float fixedPx = uLw.x > 0.0 ? min(8.0, 1.0 + (lw - uLw.y) * uLw.x) : 0.0;
   float w = fixedPx != 0.0 ? fixedPx : (uLw.z > 0.5 ? min(uLw.w, max(0.6, lw * uLw2.x)) : 1.0);
@@ -74,9 +91,8 @@ void main() {
   vec2 u = len > 0.0 ? d / len : vec2(1.0, 0.0);
   vec2 n = vec2(-u.y, u.x);
   float ext = aLine.w;
-  // 端の 1 画素を余分に覆い、FS で切る (つなぎ目の頭は線分の中だけ、終わりは丸く、切りっぱなしの端は滑らかに)
   float e0 = 1.0;
-  float e1 = (ext >= 2.0 ? hw : 0.0) + 1.0;   // つなぎ目の終わりは丸く塗る分だけ伸ばす (曲がりの外の隙間を埋める)
+  float e1 = (ext >= 2.0 ? hw : 0.0) + 1.0;
   float side = (vid == 1 || vid == 2 || vid == 4) ? 1.0 : -1.0;
   bool atEnd = (vid == 2 || vid == 4 || vid == 5);
   float off = max(hw, 0.5) + 1.0;
@@ -89,6 +105,13 @@ void main() {
   gl_Position = clip(p);
 }`;
 
+// 下のシェーダーの説明 (シェーダーの中に書くと 1 つの HTML に残るので、ここに「行 … 説明」で並べる)
+//   uniform sampler2D uDash;  … 模様ごとに [数, 最大の値, 値…]
+//   cover = hw < 0.5 ? clamp(0.5 + 0.5 - dist, 0.0, 1.0) * (hw * 2.0) : cl…  … 細い線 (1 画素未満) は太さの割合だけ薄く (canvas の滑らかな線と同じ見え方)
+//   bool j0 = mod(vEnds.y, 2.0) >= 1.0, j1 = vEnds.y >= 2.0;  … 端: つなぎ目なら線分の中だけ (隣と重ねて濃くしない)、切りっぱなしの端は半画素で滑らかに
+//   float dd = length(vec2(vT - vEnds.x, vEdge.x));  … つなぎ目の終わりは丸く塗り、曲がりの外の隙間を埋める (次の線分と重なるのは丸の中だけ。色が不透明なら見た目は変わらない)
+//   int m = (nc % 2 == 1) ? nc * 2 : nc;  … 奇数の模様は 2 回つなぐ (canvas の setLineDash と同じ)
+//   float pos = mod(max(vAlong, 0.0), total);  … 画素の幅 (前後 0.5) に入る「線のある所」の割合で覆う (canvas の破線の滑らかな端と同じ見え方)
 const FS = `#version 300 es
 precision highp float;
 in vec4 vColor;
@@ -99,7 +122,7 @@ flat in vec2 vEnds;
 flat in float vPat;
 flat in float vLts;
 flat in float vFill;
-uniform sampler2D uDash;   // 模様ごとに [数, 最大の値, 値…]
+uniform sampler2D uDash;
 uniform vec2 uLw2;
 out vec4 o;
 void main() {
@@ -107,13 +130,10 @@ void main() {
   if (vFill < 0.5) {
     float hw = vEdge.y;
     float dist = abs(vEdge.x);
-    // 細い線 (1 画素未満) は太さの割合だけ薄く (canvas の滑らかな線と同じ見え方)
     cover = hw < 0.5 ? clamp(0.5 + 0.5 - dist, 0.0, 1.0) * (hw * 2.0) : clamp(hw + 0.5 - dist, 0.0, 1.0);
-    // 端: つなぎ目なら線分の中だけ (隣と重ねて濃くしない)、切りっぱなしの端は半画素で滑らかに
     bool j0 = mod(vEnds.y, 2.0) >= 1.0, j1 = vEnds.y >= 2.0;
     if (j0 && vT < 0.0) discard;
     if (j1 && vT >= vEnds.x) {
-      // つなぎ目の終わりは丸く塗り、曲がりの外の隙間を埋める (次の線分と重なるのは丸の中だけ。色が不透明なら見た目は変わらない)
       float dd = length(vec2(vT - vEnds.x, vEdge.x));
       cover = hw < 0.5 ? clamp(1.0 - dd, 0.0, 1.0) * (hw * 2.0) : clamp(hw + 0.5 - dd, 0.0, 1.0);
     }
@@ -125,7 +145,7 @@ void main() {
       float mx = texelFetch(uDash, ivec2(1, row), 0).r * uLw2.y * vLts;
       float k = (mx > 0.0 && mx < 1.0) ? 1.0 / mx : 1.0;
       int nc = int(cnt);
-      int m = (nc % 2 == 1) ? nc * 2 : nc;   // 奇数の模様は 2 回つなぐ (canvas の setLineDash と同じ)
+      int m = (nc % 2 == 1) ? nc * 2 : nc;
       float total = 0.0;
       for (int i = 0; i < 32; i++) {
         if (i >= m) break;
@@ -133,7 +153,6 @@ void main() {
         total += (mx > 0.0 && mx < 1.0) ? v : max(0.3, v);
       }
       if (total > 0.0) {
-        // 画素の幅 (前後 0.5) に入る「線のある所」の割合で覆う (canvas の破線の滑らかな端と同じ見え方)
         float pos = mod(max(vAlong, 0.0), total);
         float lo = pos - 0.5, hi = pos + 0.5, on = 0.0, acc = 0.0;
         for (int i = 0; i < 32; i++) {
@@ -157,19 +176,19 @@ void main() {
   o = vec4(vColor.rgb * a, a);
 }`;
 
-/**
+/*
  * 【追加 0.10743】GPU の描き方 (WebGL2・WebGPU) の共通の口。かけらの並び・色の表・模様の表を場面ごとに置き、
  * 1 コマの値とレイヤの表示を渡して、かけらの範囲 [from, to) を透明な画面の外の canvas に描く
  */
 export interface GpuBackend {
   kind: 'webgl2' | 'webgpu';
-  /** 描き場を作り直した回数 (失われたら変わる。場面は置き直す) */
+  /* 描き場を作り直した回数 (失われたら変わる。場面は置き直す) */
   gen(): number;
   canvas(): HTMLCanvasElement;
   makeScene(inst: Float32Array, dash: Float32Array, dashRows: number): unknown;
   freeScene(h: unknown): void;
   setColors(h: unknown, rgba: Uint8Array, n: number): void;
-  /** 1 コマを始める。u は [倍率, ずらし x, ずらし y, k, a, b, c, d, e, f, 幅, 高さ, 画素/mm, 基準, 出すか, 上限, 換算, 表示の倍率×用紙合成, 背景 r, g, b] */
+  /* 1 コマを始める。u は [倍率, ずらし x, ずらし y, k, a, b, c, d, e, f, 幅, 高さ, 画素/mm, 基準, 出すか, 上限, 換算, 表示の倍率×用紙合成, 背景 r, g, b] */
   begin(h: unknown, W: number, H: number, u: Float32Array, vis: Uint8Array): void;
   draw(h: unknown, from: number, to: number): void;
   end(h: unknown): void;
@@ -191,7 +210,7 @@ function compile(gl: WebGL2RenderingContext): WebGLProgram | null {   // 描画�
   catch (e) { console.debug('GPU の描き方を作れない', e); return null; }
 }
 
-/** GPU の描き場 (1 つを使い回す)。使えなければ null */
+/* GPU の描き場 (1 つを使い回す)。使えなければ null */
 function glCtx() {
   if (GL) return GL;
   if (glDead || typeof document === 'undefined') return null;
@@ -282,7 +301,7 @@ const webgl2: GpuBackend = {
   end() { GL!.gl.bindVertexArray(null); },   // 描き終わり
 };
 
-/** 使う GPU の描き方 (設定「図面の描き方」と、使えるかで決める)。null は canvas */
+/* 使う GPU の描き方 (設定「図面の描き方」と、使えるかで決める)。null は canvas */
 function pickBackend(): GpuBackend | null {
   const want = DrawEngine.current;
   if (want === 'canvas') return null;
@@ -295,7 +314,7 @@ function pickBackend(): GpuBackend | null {
   return glCtx() ? webgl2 : null;
 }
 
-/** 場面を GPU に送る (倍率 lod で円弧を割る) */
+/* 場面を GPU に送る (倍率 lod で円弧を割る) */
 function upload(be: GpuBackend, r: any, sc: CadDrawScene, lod: number): GlScene | null {
   const k = kern();
   const vb = r._viewBounds || r.doc?.effectiveBounds?.();
@@ -333,10 +352,10 @@ function upload(be: GpuBackend, r: any, sc: CadDrawScene, lod: number): GlScene 
   return { be, gen: be.gen(), kgen: kernGen(), sceneId: sc.id, lod, ox, oy, h, count: n, breaks, colKey: '', runs };
 }
 
-/** 【追加 0.10742】GPU で描くかの切り替え (試験・比べるため)。【追加 0.10743】used は最後に描いた GPU の描き方 */
-export const CadGl = { enabled: true, lastMs: 0, /** 区切りの上限 (描く順を守る図形の所で GPU の絵を重ねる回数。超えたら canvas で描く) */ maxRuns: 64, used: '' as '' | 'webgl2' | 'webgpu' };
+/* 【追加 0.10742】GPU で描くかの切り替え (試験・比べるため)。【追加 0.10743】used は最後に描いた GPU の描き方 */
+export const CadGl = { enabled: true, lastMs: 0, /* 区切りの上限 (描く順を守る図形の所で GPU の絵を重ねる回数。超えたら canvas で描く) */ maxRuns: 64, used: '' as '' | 'webgl2' | 'webgpu' };
 
-/**
+/*
  * 仕分け先を GPU で描く (_renderGen の代わり)。描けたら真。描けない図面・状態なら偽 (呼んだ側が命令の束か JS で描く)
  * 【変更 0.12182】GPU の絵の上に canvas で描く文字などは、持ち時間を使い切ったら区切る (yield。命令の束・JS の描き方と同じ)。0.12181 までは
  *   ここだけ区切らず、文字の多い図面を動かすたびに画面が止まった (6.2 万文字で約 0.6 秒)

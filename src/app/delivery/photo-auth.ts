@@ -22,7 +22,7 @@ export interface AuthResult {
   svgNotes?: string[];   // 【追加 0.901】判定は変えずに出す注記 (SVG に style 要素がある・注釈レイヤに画像がある)
   orient?: number;   // 【追加 0.786】Exif の向き (Orientation)。照合の対象外なので、説明にだけ使う
 }
-/** JPEG の APPn 区画 */
+/* JPEG の APPn 区画 */
 interface JpegApp { m: number; seg: Uint8Array; }
 
 // =================================================================================================
@@ -49,7 +49,7 @@ interface JpegApp { m: number; seg: Uint8Array; }
 // J-COMSIA の「ベンダーチェック」(認定ソフトかどうか) は J-COMSIA の名簿が要るので
 // 行わず、写真に書かれたソフト名を出すだけにした。
 // =================================================================================================
-/** 【追加 0.786】Exif の向きの値の説明 (照合の範囲の説明に使う) */
+/* 【追加 0.786】Exif の向きの値の説明 (照合の範囲の説明に使う) */
 const ORIENT_TEXT: Record<number, string> = { 2: '左右反転', 3: '180° 回転', 4: '上下反転', 5: '左右反転して 90° 回転', 6: '90° 回転', 7: '左右反転して 270° 回転', 8: '270° 回転' };
 export const PhotoAuth = {
   MAX_BYTES: PHOTO_AUTH_BYTES,

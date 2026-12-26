@@ -29,14 +29,14 @@ import { jwcDocument } from './jwc';
 const SIGNATURE = 'jw_cad(c)sym';
 
 export const JwkReader = {
-  /** 先頭が "jw_cad(c)sym" か */
+  /* 先頭が "jw_cad(c)sym" か */
   isJwk(u8: Uint8Array) {
     if (u8.length < SIGNATURE.length) return false;
     for (let i = 0; i < SIGNATURE.length; i++) if (u8[i] !== SIGNATURE.charCodeAt(i)) return false;
     return true;
   },
   // -------------------------------------------------------------------------------------------------
-  /** JWK を図面にする (用紙に並べず、図形の基準点を原点に。グループの縮尺は CSV の縮尺)。作りが合わなければ UserError */
+  /* JWK を図面にする (用紙に並べず、図形の基準点を原点に。グループの縮尺は CSV の縮尺)。作りが合わなければ UserError */
   async parse(buffer: ArrayBuffer, _fileName: string | null = null): Promise<CadDocument> {
     const { doc, j } = jwcDocument(buffer, 1);
     const [name, note, scale, trailing] = j.jwk!;

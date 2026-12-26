@@ -17,19 +17,19 @@
 import { FormatError } from './errors';
 import { takeF64, takeResult, withKernels } from './kernels';
 
-/** 復号した絵。data は width × height × components の並び (8 ビット以下は Uint8Array、それより上は Uint16Array) */
+/* 復号した絵。data は width × height × components の並び (8 ビット以下は Uint8Array、それより上は Uint16Array) */
 export interface JpegImage {
   width: number; height: number; components: number; precision: number; maxval: number;
   data: Uint8Array | Uint16Array;
   colorSpace: 'gray' | 'rgb' | 'cmyk';
-  /** 読み取りで気付いたこと (データが足りない など)。絵は出す */
+  /* 読み取りで気付いたこと (データが足りない など)。絵は出す */
   warnings: string[];
 }
 
 const jpegError = (why: Uint8Array) => new FormatError('JPEG を読めませんでした (' + new TextDecoder().decode(why) + ')。');   // 読めない理由 (部品の UTF-8)
 const SPACES = ['gray', 'rgb', 'cmyk'] as const;
 
-/** JPEG を復号する。maxPixels を越える大きさは読まない */
+/* JPEG を復号する。maxPixels を越える大きさは読まない */
 export function decodeJpeg(d: Uint8Array, maxPixels = Infinity): JpegImage {
   const [st, r] = withKernels((k, put) => { const p = put(d); const s = k.jpeg_decode(p.ptr, p.len, maxPixels); return [s, takeResult(k)] as const; });
   if (st !== 0) throw jpegError(r);
@@ -42,7 +42,7 @@ export function decodeJpeg(d: Uint8Array, maxPixels = Infinity): JpegImage {
   return { width: u(0), height: u(1), components: u(2), precision, maxval: u(4), data, colorSpace: SPACES[u(5)] ?? 'gray', warnings: warn };
 }
 
-/**
+/*
  * 【追加 0.11971】JPEG を復号して 8 ビットの RGBA にする (部品の中で色まで換え、画素を往復させない)。8 ビットでない絵は最大値で 0〜255 に縮める。
  * 4 成分は、ふつうは Adobe の反転 CMYK として合わせた値で RGB に。ink なら (TIFF の中の JPEG) 復号の結果が CMYK か cmyk のとき、インクの量のままの CMYK として RGB に
  */

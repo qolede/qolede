@@ -13,7 +13,7 @@ export function safeFormat(v: unknown, fmt: string, o?: { width?: number; date19
     try { return { text: typeof v === 'number' ? NumFmt.general(v, o?.width) : String(v), color: null }; } catch { return { text: String(v), color: null }; }
   }
 }
-/** 【追加 0.3483】ブックの中へのリンクの場所 ("'シート 1'!B3"・"Sheet2!A1:C4"・"Sheet2") を、シートの名前とセル (行・列。無ければ null) にする */
+/* 【追加 0.3483】ブックの中へのリンクの場所 ("'シート 1'!B3"・"Sheet2!A1:C4"・"Sheet2") を、シートの名前とセル (行・列。無ければ null) にする */
 export function sheetLinkTarget(loc: string): { sheet: string | null; r: number; c: number } | null {
   const t = loc.trim();
   if (!t) return null;
@@ -45,21 +45,21 @@ export function cellNumberText(v: number, numFmtId: number, custom: Map<number, 
 // 【追加 0.320】ブックの模型の型 (.xlsx・.xls・CSV のどれを読んでもこの形にそろえる。SheetView が描く)
 export interface XlFont { name: string | null; nameEa?: string | null; sz: number | null; b: boolean; i: boolean; u: string | null; strike: boolean; color: string | null; va: string | null; }
 export interface XlBorderSide { style: string; color: string; }   // 罫線の 1 辺
-/** 【変更 0.3483】up: 左下から右上への斜線、down: 左上から右下への斜線 (無ければ省く。OOXML を OSS と比べた結果_20261212 の I5) */
+/* 【変更 0.3483】up: 左下から右上への斜線、down: 左上から右下への斜線 (無ければ省く。OOXML を OSS と比べた結果_20261212 の I5) */
 export interface XlBorder { l: XlBorderSide | null; r: XlBorderSide | null; t: XlBorderSide | null; b: XlBorderSide | null; up?: XlBorderSide | null; down?: XlBorderSide | null; }
 export interface XlAlign { h: string | null; v: string | null; wrap: boolean; indent: number; rot: number; shrink: boolean; }   // セルの文字の配置
-/** セルの書式 (fill は塗りの色) */
+/* セルの書式 (fill は塗りの色) */
 export interface XlXf { font: XlFont | null; fill: string | null; border: XlBorder | null; align: XlAlign | null; fmt: string; }
-/** 書式付き文字の 1 区切り */
+/* 書式付き文字の 1 区切り */
 export interface XlRun { text: string; font: XlFont | null; fontEl?: Element | null; }
-/** セル。t: s 文字 / n 数 / b 真偽 / e エラー。s は wb.xfs の番号 */
+/* セル。t: s 文字 / n 数 / b 真偽 / e エラー。s は wb.xfs の番号 */
 export interface XlCell { v: string | number | boolean | null; t: string; s: number; rich: XlRun[] | null; f?: string; }   // 【変更 0.614】f: 数式の文字 (ods。セルの上に置くと出る)
 export interface XlRow { ht: number | null; hidden: boolean; s: number | null; cells: Map<number, XlCell>; }   // 行 1 つ
 export interface XlCol { min: number; max: number; width: number | null; hidden: boolean; s: number; }   // 列の設定 1 つ (min〜max の列)
-/** 範囲 (1 始まりの行・列) */
+/* 範囲 (1 始まりの行・列) */
 export interface XlRange { r1: number; c1: number; r2: number; c2: number; }
 interface XlAnchorPos { c: number; cOff: number; r: number; rOff: number; }   // 図を留める位置 (列・行と、そこからのずれ)
-/** シートの図 (位置はセルの番地 + EMU のずれ。tree は描く図の要素の木の字 [prelude.ts の elTree と同じ形]、ctx は Dml.renderTree に渡すもの) */
+/* シートの図 (位置はセルの番地 + EMU のずれ。tree は描く図の要素の木の字 [prelude.ts の elTree と同じ形]、ctx は Dml.renderTree に渡すもの) */
 export interface XlDrawing {
   kind: string; from: XlAnchorPos | null; to: XlAnchorPos | null;
   ext: { cx: number; cy: number } | null; pos: { x: number; y: number } | null; tree?: string; ctx?: DmlCtx;   // 【変更 0.10672】0.10671 までは node (要素)
@@ -69,25 +69,25 @@ export interface XlSheet {   // シート 1 枚
   rows: Map<number, XlRow>; cols: XlCol[]; merges: XlRange[]; links: Map<string, string>; drawings: XlDrawing[];
   freeze: { rows: number; cols: number } | null; showGrid: boolean; showZeros: boolean;
   defRowHt: number | null; defColW: number | null; baseColW: number; zeroHeight: boolean;
-  /** 【追加 0.781】広い範囲のリンク (セルごとに並べない。表が描くときに範囲で引く) */
+  /* 【追加 0.781】広い範囲のリンク (セルごとに並べない。表が描くときに範囲で引く) */
   linkRanges?: { r1: number; c1: number; r2: number; c2: number; url: string }[];
-  /** 【追加 0.3534】セルのメモ (コメント)。鍵は「行,列」(1 始まり) */
+  /* 【追加 0.3534】セルのメモ (コメント)。鍵は「行,列」(1 始まり) */
   notes?: Map<string, { author: string; text: string }>;
-  /** 【追加 0.818】行を 1 行ずつ持たない、高さ・非表示だけの続いた行 (r1〜r2)。rows に無い行に使う (ods の大きな繰り返し) */
+  /* 【追加 0.818】行を 1 行ずつ持たない、高さ・非表示だけの続いた行 (r1〜r2)。rows に無い行に使う (ods の大きな繰り返し) */
   rowRuns?: { r1: number; r2: number; ht: number | null; hidden: boolean }[];
 }
 export interface XlSheetEntry { name: string; state: string; kind: string; load: (() => Promise<XlSheet>) | null; chart?: (() => Promise<OdfChart | null>) | null; }   // 【変更 0.961】chart: グラフシートのグラフ
 export interface XlWorkbook {   // ブックの全体
   format: string; date1904: boolean; sheets: XlSheetEntry[]; active: number; xfs: XlXf[];
-  /** 【追加 0.1081】既定のパスワードで暗号化を解いて読んだ (xls) */
+  /* 【追加 0.1081】既定のパスワードで暗号化を解いて読んだ (xls) */
   decrypted?: boolean;
   fitGeneral?: boolean;   // 【追加 0.11991】書式の無い数を、列の幅に入るまで丸める (三四郎)
   biff5?: boolean;   // 【追加 0.1083】Excel 5.0 / 95 のブック
   defaultFont: { name: string; sz: number }; theme?: OfficeTheme;
 }
-/** 共有文字列 1 つ (書式付きなら runs に分けて持つ) */
+/* 共有文字列 1 つ (書式付きなら runs に分けて持つ) */
 export interface XlRichText { text: string; runs?: XlRun[]; }
-/** 書式の表 (readXlsxStyles の結果。indexed はブックの色番号表) */
+/* 書式の表 (readXlsxStyles の結果。indexed はブックの色番号表) */
 export interface XlStyles { xfs: XlXf[]; defaultFont: { name: string; sz: number }; indexed: (string | null)[] | null; }
 export function colName(c: number) {   // 列の番号 (1 から) を列の名前 (A・B・…・AA) にする
   let s = '';
@@ -119,7 +119,7 @@ function readBook(src: BookSrc): RawBook {   // ブックの XML (workbook・関
     return JSON.parse(new TextDecoder().decode(takeResult(k))) as RawBook;
   });
 }
-/** 部品の返した書式を物にする (書体・罫線は同じ番号のものを同じ物で持つ) */
+/* 部品の返した書式を物にする (書体・罫線は同じ番号のものを同じ物で持つ) */
 function stylesOf(raw: RawBook): XlStyles {
   const xfs = raw.xfs.map((x): XlXf => x ? {
     font: x[0] === null ? null : raw.fonts[x[0]], fill: x[1], border: x[2] === null ? null : raw.borders[x[2]], align: x[3],
@@ -157,7 +157,7 @@ export async function readXlsx(z: OfficeZip, info: { urls: OfficeUrls }): Promis
   return { format: 'xlsx', date1904, sheets, active: raw.active, xfs: styles.xfs, defaultFont: styles.defaultFont, theme };
 }
 
-/**
+/*
  * 【追加 0.5181】開いて最初に出すシート (readXlsx と同じ選び方: activeTab、見えていなければ最初の見えるシート) の、値のあるセル
  * (<v> と <is>) の数。シートの XML が OOXML_LIB_PRECOUNT_BYTES より小さければ数えずに 0。表示用ライブラリの上限を超えるかを、ライブラリに
  * 渡す前に見るため (超える xlsx はライブラリが 80 万セルで 4 秒ほど読んでから断っていた)。値のあるセルの数は、ライブラリが数えるセルの数より
@@ -173,7 +173,7 @@ export async function xlsxFirstSheetValues(z: OfficeZip, wbPart: string, wbDoc: 
   const u8 = await z.bytes(r.target);
   return u8 ? countValueCells(u8) : 0;
 }
-/** 【追加 0.5181】シートの XML (バイト列) の '<v>' と '<is>' の数 (値のあるセルの数) */
+/* 【追加 0.5181】シートの XML (バイト列) の '<v>' と '<is>' の数 (値のあるセルの数) */
 export function countValueCells(u8: Uint8Array): number {
   let n = 0;
   // 【変更 0.12244】「<」は続けてなめて探す (結果は同じ)。0.12243 までは「<」ごとに indexOf を呼び直していて、6,000 万バイトのシートで約 0.3 秒かかった
@@ -273,7 +273,7 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
 // シートの図 (画像・図形・グラフ)。位置はセルの番地 + EMU のずれで持つ。
 // 【変更 0.10672】部品の読みは rust/kernels/src/dml_sp.rs の xlsx_drawing (DOM を作らない)。図は要素の木の字 (tree) で持ち、置く箱が決まってから
 //   Dml.renderTree が部品の dml_node に渡す。0.10671 までの TypeScript は tests/unit/ref/xlsx-drawing-ts.ts
-/** 図の部品の文字を読む (ctx は付けない。根から壊れていれば OfficeError) */
+/* 図の部品の文字を読む (ctx は付けない。根から壊れていれば OfficeError) */
 export function sheetDrawingOf(text: string, part: string): XlDrawing[] {
   return withKernels((k, put) => {
     const t = put(utf16Bytes(text));

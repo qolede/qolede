@@ -3,7 +3,7 @@
 // 数と単位の間の空白 (12MB・12 MB) がそろっていなかった (39 回目のレビュー)。
 const MIB = 1048576;
 
-/** バイト数を「1,024 MB」の形にする (整数に丸める) */
+/* バイト数を「1,024 MB」の形にする (整数に丸める) */
 export function mbText(bytes: number): string {
   return Math.round(bytes / MIB).toLocaleString('ja-JP') + ' MB';
 }
@@ -12,7 +12,7 @@ export function mbText(bytes: number): string {
 // (app/shell/file-info) と成果品の合計の sizeText (app/delivery/file-kinds) が別の所にあった。
 const GIB = 1024 ** 3;
 
-/** 属性の欄・状態表示の「サイズ」: 1023 B・1.5 KB・15.74 MB・2.50 GB。
+/* 属性の欄・状態表示の「サイズ」: 1023 B・1.5 KB・15.74 MB・2.50 GB。
  *  【変更 0.2011】1 GB 以上は GB で (0.2010 までは 2 GB でも「2048.00 MB」。39 回目のレビューで見送っていたもの) */
 export function bytesText(bytes: number): string {
   if (bytes < 1024) return bytes + ' B';
@@ -25,7 +25,7 @@ export function bytesText(bytes: number): string {
   return (bytes / GIB).toFixed(2) + ' GB';
 }
 
-/** 成果品の合計の大きさ (目録の印刷・属性): 1,023 バイト・1.5 KB・4.4 GB (小数 1 桁まで、3 桁ごとに区切る) */
+/* 成果品の合計の大きさ (目録の印刷・属性): 1,023 バイト・1.5 KB・4.4 GB (小数 1 桁まで、3 桁ごとに区切る) */
 export function sizeText(b: number): string {
   // 【変更 0.5541】小数 1 桁に丸めると 1,024 になる大きさは次の単位で (0.5531 までは「1,024 KB」「1,024 MB」と出た)
   const units: [string, number][] = [['KB', 1024], ['MB', MIB], ['GB', GIB]];

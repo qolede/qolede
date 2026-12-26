@@ -28,7 +28,7 @@ export class JtdAdvance {   // 組ごとの字間の不足を測って host の�
     this.scale = s;
     this.measure([...this.keys.entries()]);
   }
-  /** 書体 (font-family)・大きさ・太さを変えた要素 el に、その組の値を使わせる */
+  /* 書体 (font-family)・大きさ・太さを変えた要素 el に、その組の値を使わせる */
   use(el: HTMLElement, font: string, pt: number, bold: boolean) {
     const id = font + '|' + pt + '|' + (bold ? 1 : 0);
     if (!this.keys.has(id)) { const k = { font, pt, bold }; this.keys.set(id, k); this.measure([[id, k]]); }

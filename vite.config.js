@@ -34,7 +34,7 @@ function qoledeAssemble() {
 
 // 【追加 0.380】vite-plugin-singlefile が <head> に入れた 1 つのモジュールを、HTML の qd-main-module の印の所へ移して async にする。
 // モジュールは HTML を読み終えてから動くので、後ろの埋め込み (約 14 MB) を読む間 (この PC で 0.18 秒) 本体が待っていた。
-// 印の所なら、本体の画面の HTML は読み終えていて、埋め込みはまだ読んでいない。
+// 印の所 (【変更 0.12291】印は残さず、モジュールに置き換える) なら、本体の画面の HTML は読み終えていて、埋め込みはまだ読んでいない。
 function moveMainModule() {
   return {
     name: 'qolede-move-main-module',
@@ -45,9 +45,9 @@ function moveMainModule() {
         if (f.type !== 'asset' || !f.fileName.endsWith('.html')) continue;
         let html = String(f.source);
         const m = /<script type="module" crossorigin>([\s\S]*?)<\/script>/.exec(html);
-        const mark = /<!-- 【追加 0\.380】qd-main-module:[\s\S]*?-->/.exec(html);
+        const mark = /<!--qd-main-module-->/.exec(html);
         if (!m || !mark || m.index > mark.index) throw new Error('qolede-move-main-module: モジュールか印が見つからない');
-        html = html.slice(0, mark.index) + mark[0] + '\n    <script type="module" async>' + m[1] + '</script>' + html.slice(mark.index + mark[0].length);
+        html = html.slice(0, mark.index) + '<script type="module" async>' + m[1] + '</script>' + html.slice(mark.index + mark[0].length);
         html = html.slice(0, m.index) + html.slice(m.index + m[0].length);
         f.source = html;
       }

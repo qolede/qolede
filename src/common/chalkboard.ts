@@ -16,7 +16,7 @@
 
 import { DiffArgs } from './office-diff';   // 【追加 0.11946】
 import { takeResult, utf16Bytes, withKernels } from './kernels';   // 【追加 0.10992】
-/** PHOTO.XML と見比べる項目 (黒板と管理ファイルの両方に値があるときだけ比べる) */
+/* PHOTO.XML と見比べる項目 (黒板と管理ファイルの両方に値があるときだけ比べる) */
 export const BOARD_COMPARE = ['写真-大分類', '写真区分', '工種', '種別', '細別', '撮影箇所', '写真タイトル'];
 
 export interface BoardMeasure { cls: string; name: string; design: string; measured: string; unit: string; }   // 測定の項目 1 つ (設計値と実測値)
@@ -29,23 +29,23 @@ export interface Board {   // 電子小黒板の記入内容
 }
 
 type BoardJson = Omit<Board, 'terms'> & { terms: [string, string][] };   // 部品の返す形 (terms は組の並び)
-/** 部品の答え (Board の JSON か null) を Board に。terms は組の並びで来る */
+/* 部品の答え (Board の JSON か null) を Board に。terms は組の並びで来る */
 function boardOf(j: BoardJson | null): Board | null {
   return j ? { ...j, terms: Object.fromEntries(j.terms) } : null;
 }
 const runJson = <T>(f: (k: import('./kernels').KernelsExports, put: (b: Uint8Array) => import('./kernels').Placed) => void): T =>   // 部品を呼び、答えの JSON を物にする
   withKernels((k, put) => { f(k, put); return JSON.parse(new TextDecoder().decode(takeResult(k))) as T; });
 
-/** XMP の文字から黒板の項目を読む。黒板の名前空間が無ければ null */
+/* XMP の文字から黒板の項目を読む。黒板の名前空間が無ければ null */
 export function boardFromXmp(xmp: string): Board | null {
   return boardOf(runJson<BoardJson | null>((k, put) => k.chalk_xmp(put(utf16Bytes(xmp)).ptr, xmp.length)));
 }
-/** 作成ソフト独自の記録 (蔵衛門の APP7 の XML) の黒板の欄。無ければ null */
+/* 作成ソフト独自の記録 (蔵衛門の APP7 の XML) の黒板の欄。無ければ null */
 export function boardVendorRows(xml: string): { name: string; rows: [string, string][] } | null {
   const rows = runJson<[string, string][] | null>((k, put) => k.chalk_vendor(put(utf16Bytes(xml)).ptr, xml.length));
   return rows ? { name: '蔵衛門', rows } : null;
 }
-/** JPEG の APP 区画 ({ m: マーカー, seg: 中身 }) から黒板の項目を読む。黒板の記録が無ければ null */
+/* JPEG の APP 区画 ({ m: マーカー, seg: 中身 }) から黒板の項目を読む。黒板の記録が無ければ null */
 export function boardFromJpegApps(appn: { m: number; seg: Uint8Array }[]): Board | null {
   // [マーカー, 長さ (4 バイト LE), 中身]… に並べて渡す
   const out = new Uint8Array(appn.reduce((n, a) => n + 5 + a.seg.length, 0));
@@ -56,12 +56,12 @@ export function boardFromJpegApps(appn: { m: number; seg: Uint8Array }[]): Board
   }
   return boardOf(runJson<BoardJson | null>((k, put) => { const p = put(out); k.chalk_board(p.ptr, out.length, 1); }));
 }
-/** JPEG の頭 (SOS まで) の APP 区画から黒板の項目を読む。JPEG でないか黒板の記録が無ければ null */
+/* JPEG の頭 (SOS まで) の APP 区画から黒板の項目を読む。JPEG でないか黒板の記録が無ければ null */
 export function boardFromJpeg(u8: Uint8Array): Board | null {
   return boardOf(runJson<BoardJson | null>((k, put) => { const p = put(u8); k.chalk_board(p.ptr, u8.length, 0); }));
 }
 
-/** 施工管理値の 1 行 (例: 間隔 設計 125 mm・実測 124 mm (差 -1 mm)) */
+/* 施工管理値の 1 行 (例: 間隔 設計 125 mm・実測 124 mm (差 -1 mm)) */
 export function measureText(m: BoardMeasure): string {
   const u = m.unit ? ' ' + m.unit : '';
   const parts: string[] = [];
@@ -76,7 +76,7 @@ export function measureText(m: BoardMeasure): string {
   return s;
 }
 
-/** 黒板と管理ファイル (PHOTO.XML) の項目の食い違い。両方に値があって違うものだけ */
+/* 黒板と管理ファイル (PHOTO.XML) の項目の食い違い。両方に値があって違うものだけ */
 export function boardDiffs(terms: Record<string, string>, xml: (name: string) => string): { name: string; board: string; xml: string }[] {
   const g = new DiffArgs();   // 【変更 0.11946】比べは rust/kernels の photo_check.rs の board_diffs (写真の確かめと同じ 1 か所)
   for (const n of BOARD_COMPARE) g.str(terms[n] || '');

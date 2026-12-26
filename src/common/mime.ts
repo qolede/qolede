@@ -28,7 +28,7 @@ export interface MimePart {   // メールの部分 1 つ
 }
 
 const u16Of = (s: string) => { const u = new Uint16Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Uint8Array(u.buffer); };   // 文字列を UTF-16 のバイト列にする
-/** 部品の mime_str を呼ぶ。文字を返す op は文字、バイトを返す op は bytes に */
+/* 部品の mime_str を呼ぶ。文字を返す op は文字、バイトを返す op は bytes に */
 function str(op: number, s: string, data?: Uint8Array, a = 0, b = 0, c = 0): string {
   return withKernels((k, put) => {
     const d = data ? put(data) : { ptr: 0, len: 0 };
@@ -48,22 +48,22 @@ function bin(op: number, s: string, data?: Uint8Array, a = 0): Uint8Array {   //
   });
 }
 
-/** 【追加 0.6071】TextDecoder に渡す名前 (読み替えの無い名前はそのまま)。名前の表は mime.rs の CHARSET_ALIASES・CODE_PAGES */
+/* 【追加 0.6071】TextDecoder に渡す名前 (読み替えの無い名前はそのまま)。名前の表は mime.rs の CHARSET_ALIASES・CODE_PAGES */
 export function charsetLabel(cs: string): string { return str(2, cs); }
-/** 文字コードの名前で文字にする。知らない名前・失敗は推し量りに回す */
+/* 文字コードの名前で文字にする。知らない名前・失敗は推し量りに回す */
 export function decodeCharset(u8: Uint8Array, charset: string): string { return str(3, String(charset || ''), u8); }
-/** 文字コードの書かれていない文字を推し量って文字にする (ISO-2022-JP → UTF-8 → Shift_JIS) */
+/* 文字コードの書かれていない文字を推し量って文字にする (ISO-2022-JP → UTF-8 → Shift_JIS) */
 export function guessDecode(u8: Uint8Array): string { return str(4, '', u8); }
-/** base64 を戻す (空白・不正な字は飛ばす。端の欠けも読めた所まで)。- _ (URL 向けの書き方) も受ける */
+/* base64 を戻す (空白・不正な字は飛ばす。端の欠けも読めた所まで)。- _ (URL 向けの書き方) も受ける */
 export function decodeBase64(s: string): Uint8Array { return bin(7, s); }
-/** バイトの並びのままの base64 を戻す (decodeBase64(latin1(u8)) と同じ) */
+/* バイトの並びのままの base64 を戻す (decodeBase64(latin1(u8)) と同じ) */
 export function decodeBase64Bytes(u8: Uint8Array): Uint8Array { return bin(8, '', u8); }
-/** quoted-printable を戻す。header が true なら _ を空白に (RFC 2047 の Q) */
+/* quoted-printable を戻す。header が true なら _ を空白に (RFC 2047 の Q) */
 export function decodeQP(s: string, header = false): Uint8Array { return bin(6, s, undefined, header ? 1 : 0); }
-/** 見出しの値の =?charset?B/Q?…?= を戻す。並んだ符号語の間の空白は捨てる。符号化していない 8 ビットの字は推し量る */
+/* 見出しの値の =?charset?B/Q?…?= を戻す。並んだ符号語の間の空白は捨てる。符号化していない 8 ビットの字は推し量る */
 export function decodeHeader(raw: string): string { return str(0, raw); }
 
-/** 見出しの値を「値」と引数に分ける (Content-Type・Content-Disposition)。RFC 2231 の name*・name*0*= も */
+/* 見出しの値を「値」と引数に分ける (Content-Type・Content-Disposition)。RFC 2231 の name*・name*0*= も */
 export function parseParams(raw: string): { value: string; params: Map<string, string> } {
   return withKernels((k, put) => {
     const t = put(u16Of(raw));
@@ -76,7 +76,7 @@ export function parseParams(raw: string): { value: string; params: Map<string, s
   });
 }
 
-/** MIME の文書を読む。壊れていても例外を投げない */
+/* MIME の文書を読む。壊れていても例外を投げない */
 export function parseMime(src: Uint8Array): MimePart {
   return withKernels((k, put) => {
     const d = put(src);
@@ -109,16 +109,16 @@ export function parseMime(src: Uint8Array): MimePart {
   });
 }
 
-/** 部分の本文を文字にする (charset の引数、無ければ推し量る)。【変更 0.6071】format=flowed の text/plain は折り返しを戻す */
+/* 部分の本文を文字にする (charset の引数、無ければ推し量る)。【変更 0.6071】format=flowed の text/plain は折り返しを戻す */
 export function partText(p: MimePart): string {
   const cs = p.params.get('charset') || '', fmt = p.params.get('format') || '', dsp = p.params.get('delsp') || '';
   return str(5, cs + p.type + fmt + dsp, p.body, cs.length, p.type.length, fmt.length);
 }
-/** 【追加 0.6071】format=flowed (RFC 3676) の本文の折り返しを戻す (読み方は mime.rs の decode_flowed。postal-mime 4.2.1 の decodeFlowedText と同じ) */
+/* 【追加 0.6071】format=flowed (RFC 3676) の本文の折り返しを戻す (読み方は mime.rs の decode_flowed。postal-mime 4.2.1 の decodeFlowedText と同じ) */
 export function decodeFlowed(str_: string, delSp: boolean): string { return str(9, str_, undefined, delSp ? 1 : 0); }
-/** 木を順にたどる */
+/* 木を順にたどる */
 export function* walkParts(p: MimePart): Generator<MimePart> { yield p; for (const c of p.children) yield* walkParts(c); }
-/**
+/*
  * 【追加 0.8491】木を順にたどるが、包んだメール (message/rfc822) の中には入らない (根がそれなら根の中は読む)。
  * 転送したメールの本文・添付を、外のメールの本文・添付と取り違えないため
  */
@@ -127,5 +127,5 @@ export function* ownParts(p: MimePart, top = true): Generator<MimePart> {
   if (!top && p.type === 'message/rfc822') return;
   for (const c of p.children) yield* ownParts(c, false);
 }
-/** 見出しの値 (1 つめ) を戻した文字で */
+/* 見出しの値 (1 つめ) を戻した文字で */
 export function headerText(p: MimePart, name: string): string { return decodeHeader((p.headers.get(name) || [])[0] || ''); }

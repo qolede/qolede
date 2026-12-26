@@ -18,19 +18,19 @@ import { ffmpegRemux } from './ffmpeg';   // 【追加 0.10771】
 
 export interface RemuxResult { blob: Blob; notes: string[] }   // 作り直した動画と知らせ
 
-/** 詰め替える拡張子 (MPEG-TS の動画) */
+/* 詰め替える拡張子 (MPEG-TS の動画) */
 export const TS_VIDEO_EXT = /^(mts|m2ts)$/i;
 
 // 【削除 0.10772】BlobSink (mediabunny の書き出しを受けて Blob にまとめる所)。FFmpeg の部品の書き出しは formats/media/ffmpeg-remux の PosSink
 
-/**
+/*
  * MPEG-TS の動画を MP4 に詰め替える。progress は 0〜1。stale が true を返したら途中でやめる (AbortError)
  */
 export async function remuxTs(file: Blob, opts: { progress?: (f: number) => void; stale?: () => boolean } = {}): Promise<RemuxResult> {
   if (file.size > TS_REMUX_BYTES) throw new FormatError('動画が大きすぎるため、再生できる形に直せません (' + Math.round(TS_REMUX_BYTES / 2 ** 30) + ' GB まで)。');
   return remuxVia(file, 'ts', opts);
 }
-/**
+/*
  * 【追加 0.3461】映像は再生できる形で、音だけが AC-3 の MP4 (formats/media/mpeg2 が DVD の形の .mpg・.vob から作る途中のもの) の音を、
  * MPEG-TS と同じく AAC (無ければ Opus) に直す。このブラウザーが MP4 の中の AC-3 を再生できるなら、そのまま写す
  */
