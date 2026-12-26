@@ -1323,7 +1323,7 @@ pub(crate) fn fonts(b: &[u8], j: &mut J) {
     j.s("]");
 }
 
-/// 【追加 0.12111】/TextLayoutStyle の段落スタイル → [{"n": 番号, "sizePt", "font", "pitch", "align", "feed", "indent" (0.12431)}, …] (無い値は鍵ごと出さない)。
+/// 【追加 0.12111】/TextLayoutStyle の段落スタイル → [{"n": 番号, "sizePt", "font", "pitch", "align", "feed", "indent" (0.12431), "hAlign", "sp" (0.17271)}, …] (無い値は鍵ごと出さない)。
 /// 頭の 20 バイトの後に 256 バイトずつの区画が並び、最初の区画は空、次からスタイル 1 つずつ (目印 5555、BE16 長さ、BE16 名前の字数 (終わりの 0 も数える)、
 /// 名前、記録の並び)。記録は 50・種類・BE16 長さ・中身。区画の後に、名前と番号の表 (BE16 個数、(BE16 字数、名前、BE16 番号) × 個数) がある。
 /// 本文の行ヘッダの TLV 0 番の値はこの番号。見本の 2,856 個のスタイルで、記録の終わりが長さとちょうど合った。
@@ -1381,7 +1381,17 @@ fn layout_styles(b: &[u8], j: &mut J) {
                 // 02 が 1 行目の左、04・10 が右 (並びは推測)、08 が 2 行目からの左 (どれも BE32)。01 の無いものは、値が 60 を超えれば 1/100 mm と見る
                 let f = d[0];
                 let mut k = 1usize;
-                for (bit, n) in [(4u8, 1usize), (8, 2), (0x10, 1), (0x20, 2), (0x40, 1)] { if f & bit != 0 { k += n; } }
+                // 【追加 0.17271】頭の印の 04・08 = 段落の前の空きの単位と値、10・20 = 後ろの空きの単位と値 (単位 0 = 1/1024 字、1 = 1/100 mm)
+                let mut sp = [0u16; 4];
+                for (i, (bit, n)) in [(4u8, 1usize), (8, 2), (0x10, 1), (0x20, 2), (0x40, 1)].into_iter().enumerate() {
+                    if f & bit == 0 { continue; }
+                    if i < 4 { sp[i] = if n == 1 { d.get(k).copied().unwrap_or(0) as u16 } else { h(k).unwrap_or(0) }; }
+                    k += n;
+                }
+                // 単位の印 (04・10) の無い値は使わない (PDF では空きが付いていない)
+                if f & 4 == 0 { sp[1] = 0; }
+                if f & 0x10 == 0 { sp[3] = 0; }
+                if (sp[1] != 0 || sp[3] != 0) && sp[0] <= 1 && sp[2] <= 1 { j.s(",\"sp\":["); for (i, v) in sp.iter().enumerate() { if i > 0 { j.s(","); } j.int(*v as i64); } j.s("]"); }
                 if let Some(&m) = d.get(k) {
                     k += 1;
                     let unit = if m & 1 != 0 { let u = d.get(k).copied(); k += 1; u } else { None };
@@ -1395,7 +1405,9 @@ fn layout_styles(b: &[u8], j: &mut J) {
                     // 印の 20 = 揃え (0 左・1 中央・2 右。「記」「以上」「日付」のスタイルで PDF と照合)
                     if m & 0x20 != 0 && let Some(a) = d.get(k).and_then(|&a| ALIGNS.get(a as usize)) && *a != "left" { j.s(",\"hAlign\":\""); j.s(a); j.s("\""); }
                     let big = v.iter().any(|x| x.abs() > 60);
-                    let mm = match unit { Some(1) => true, Some(0) => false, Some(_) => { ok = false; false } None => big };
+                    let _ = big;
+                    // 【変更 0.17271】単位の無い字下げは使わない (PDF では字下げが付いていない。0.12431 は値が 60 を超えれば 1/100 mm と見ていた)
+                    let mm = match unit { Some(1) => true, Some(0) => false, _ => { ok = false; false } };
                     let lim = if mm { 30000 } else { 400 };
                     if ok && v.iter().all(|x| x.abs() <= lim) && v.iter().any(|&x| x != 0) {
                         j.s(",\"indent\":"); w_indent(j, &Some(Indent { mm, l: v[2], r: v[3], fl: v[0], fr: v[1] }));

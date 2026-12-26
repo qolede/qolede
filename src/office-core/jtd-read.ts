@@ -16,7 +16,7 @@ export interface JtdSheet { name: string; dir?: string; bytes: Uint8Array | null
 // 画像・図形・本文の字句の形は Jtd・JtdX (jtd・jtdx) が決めていて、まだ型を書いていないので any のまま受ける
 // 【追加 0.12111】段落スタイル (/TextLayoutStyle) を、番号 (pst) の付いた段落と表の行に当てる。字の大きさ・書体・行送りは、文書が自分で決めていないときだけ使う。
 //   0.11901〜0.12101 は、番号 1・2 の段落の字を 7 pt と決め打ちし、スタイル 1 か 2 の行送りを文書全体で 1 つだけ使っていた
-export function applyStyles(blocks: JtdxBlock[], styles: Map<number, JtdxStyle>) {
+export function applyStyles(blocks: JtdxBlock[], styles: Map<number, JtdxStyle>, fontPt = 10.5) {   // 【変更 0.17271】fontPt: 標準の字の大きさ (スタイルの前後の空きを字の数から mm にする)
   if (!styles.size) return;
   const para = (p: JtdxPara) => {
     const s = p.pst === undefined ? undefined : styles.get(p.pst);
@@ -32,6 +32,12 @@ export function applyStyles(blocks: JtdxBlock[], styles: Map<number, JtdxStyle>)
       para(b);
       if (!b.feed && b.look?.feed) b.feed = b.look.feed;
       // 【追加 0.12431】スタイルの字下げ。字の数で持つときの 1 字は、スタイルの字の大きさ (emPt。スタイルが大きさを持たなければ標準の字)
+      // 【追加 0.17271】スタイルの段落の前後の空き。段落が自分の空き (0x22・0x23) を持たないときだけ使う。1/1024 字の 1 字はスタイルの字の大きさ
+      const gap = b.look?.sp;
+      if (gap && !b.sp) {
+        const em = (b.look?.sizePt ?? fontPt) * 2540 / 72, mm = (u: number, v: number) => Math.round(u === 1 ? v : v / 1024 * em);
+        b.sp = [mm(gap[0], gap[1]), mm(gap[2], gap[3])];
+      }
       if (b.align === 'left' && b.look?.hAlign) b.align = b.look.hAlign;   // スタイルの揃え (段落が自分で中央・右にしていないとき)
       if (!b.indent && b.look?.indent) b.indent = b.look.sizePt !== undefined && !b.look.indent.mm ? { ...b.look.indent, emPt: b.look.sizePt } : b.look.indent;
       continue;
@@ -81,7 +87,7 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
       if (one) formatted.page = one;
     }
   }
-  if (formatted && layoutStyle) applyStyles(formatted.blocks || [], JtdX.styles(layoutStyle));
+  if (formatted && layoutStyle) applyStyles(formatted.blocks || [], JtdX.styles(layoutStyle), formatted.page?.fontPt);
   const images: any[] = [], vectors: any[] = [];
   const snapTexts: { n: number; texts: any[] }[] = [];   // 【追加 0.268】図 (JSSnapShot32) の中の文字 [{ n, texts }]
   for (const i of r.embedOrder) {   // 埋め込みの画像 (番号順)
