@@ -28,7 +28,14 @@ export function applyStyles(blocks: JtdxBlock[], styles: Map<number, JtdxStyle>)
     }
   };
   for (const b of blocks) {
-    if (b.type === 'paragraph') { para(b); if (!b.feed && b.look?.feed) b.feed = b.look.feed; continue; }
+    if (b.type === 'paragraph') {
+      para(b);
+      if (!b.feed && b.look?.feed) b.feed = b.look.feed;
+      // 【追加 0.17261】スタイルの字下げ。字の数で持つときの 1 字は、スタイルの字の大きさ (emPt。スタイルが大きさを持たなければ標準の字)
+      if (b.align === 'left' && b.look?.hAlign) b.align = b.look.hAlign;   // スタイルの揃え (段落が自分で中央・右にしていないとき)
+      if (!b.indent && b.look?.indent) b.indent = b.look.sizePt !== undefined && !b.look.indent.mm ? { ...b.look.indent, emPt: b.look.sizePt } : b.look.indent;
+      continue;
+    }
     for (const row of b.rows) {
       const s = row.pst === undefined ? undefined : styles.get(row.pst);
       if (s?.feed && !row.feed) { row.feed = s.feed; row.tight = true; }
