@@ -139,3 +139,26 @@ export function fixed() {
     { name: 'item/p1.xhtml', data: T(page(1, 'i1.png')) }, { name: 'item/p2.xhtml', data: T(page(2, 'i2.png')) },
     { name: 'item/i1.png', data: png(60, 80, [30, 160, 60]) }, { name: 'item/i2.png', data: png(60, 80, [160, 60, 30]) }]);
 }
+
+/** 【追加 0.12325】図と数式の本: 1 は SVG だけのページ (固定)、2 は本文の中の SVG と MathML (危ないものを混ぜる) */
+export function figures() {
+  const cover = `<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/css" href="fig.css"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="100%" height="100%" viewBox="0 0 300 400" onload="window.__epubXss=1">
+<script>document.documentElement.appendChild(document.createElementNS('http://www.w3.org/2000/svg','rect')).setAttribute('width','300')</script>
+<rect class="box" x="0" y="0" width="300" height="200"/><image x="0" y="200" width="150" height="200" xlink:href="red.png"/>
+<image x="150" y="200" width="150" height="200" xlink:href="https://example.invalid/t.png"/></svg>`;
+  const body = xhtml('図と数式', `<p>図 <svg class="fig" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10" onload="window.__epubXss=2" aria-label="青い箱"><script>window.__epubXss=3</script>
+<style>@import url(https://example.invalid/i.css); .b{fill:#0000ff}</style><rect class="b" width="20" height="10"/><a href="https://example.invalid/a"><text y="8">字</text></a></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="5" height="5"><foreignObject width="5" height="5"><iframe xmlns="http://www.w3.org/1999/xhtml" src="https://example.invalid/f"></iframe></foreignObject></svg></p>
+<p id="m">式 <m:math xmlns:m="http://www.w3.org/1998/Math/MathML" display="inline" onclick="window.__epubXss=4"><m:semantics><m:mrow><m:mfrac href="https://example.invalid/m"><m:mi>a</m:mi><m:mn>2</m:mn></m:mfrac>
+<m:mfenced open="[" close=")" separators=";,"><m:mi>x</m:mi><m:mi>y</m:mi><m:mi>z</m:mi></m:mfenced></m:mrow><m:annotation encoding="application/x-tex">TEXSOURCE</m:annotation>
+<m:annotation-xml encoding="text/html"><img xmlns="http://www.w3.org/1999/xhtml" src="https://example.invalid/x.png" onerror="window.__epubXss=5"/></m:annotation-xml></m:semantics></m:math></p>`,
+  '<style>svg.fig { width: 200px; }</style>');
+  const opf = `<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="u"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>図と数式</dc:title><dc:language>ja</dc:language><dc:identifier id="u">g</dc:identifier></metadata>
+<manifest><item id="c" href="cover.svg" media-type="image/svg+xml"/><item id="b" href="b.xhtml" media-type="application/xhtml+xml" properties="svg mathml"/><item id="s" href="fig.css" media-type="text/css"/><item id="r" href="red.png" media-type="image/png"/></manifest>
+<spine><itemref idref="c" properties="rendition:layout-pre-paginated"/><itemref idref="b"/></spine></package>`;
+  return buildZip([mimetype, container('p.opf'), { name: 'p.opf', data: T(opf) }, { name: 'cover.svg', data: T(cover) }, { name: 'b.xhtml', data: T(body) },
+    { name: 'fig.css', data: T('.box { fill: #00ff00; }') }, { name: 'red.png', data: png(15, 20, [255, 0, 0]) }]);
+}
