@@ -5,6 +5,7 @@
 //     スライド (PowerPoint) と前後の文字を出す。押すとそのファイルを開き、PDF はそのページへ送って見つけた所に印を付ける (formats/pdf/pdf-find)。
 //   ・読んだ本文は成果品を開いている間だけ覚え (FULLTEXT_CACHE_CHARS まで)、2 回目からはすぐ探す。どこへも送らない。
 //   ・【追加 0.1141】EPUB (電子書籍) も章ごとに探す (ルビの読みは除く)。押すとその章へ送り、見つけた所に色を付ける (formats/ebook/epub-view の reveal)。
+//   ・【追加 0.17151】DjVu は文字の層 (作ったソフトが入れた文字認識の結果) をページごとに探す。押すとそのページへ送る。層の無いページは数えない。
 //   ・【追加 0.3471】「当たったファイルを ZIP に」で、見つかったファイルを成果品のフォルダの形のまま ZIP にする (検査用の書類。delivery/extract-files)。
 //     結果の一覧 (ファイル・場所・前後の文字) の CSV も入れる。
 //   ・読まないもの: 古い形式 (doc・xls・ppt・一太郎)・CAD・画像の中の文字 (OCR はしない)・パスワードのある PDF・大きすぎるファイル。
@@ -20,6 +21,8 @@ import { PdfFind } from '../formats/pdf/pdf-find';
 import { PdfPane } from '../formats/pdf/pdf-view';
 import { EpubBook } from '../formats/ebook/epub-read';   // 【追加 0.1141】
 import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.1141】
+import { DjvuPager } from '../formats/djvu/djvu-view';   // 【追加 0.17151】
+import { djvuInfo, djvuText } from '../formats/djvu/djvu-read';   // 【追加 0.17151】
 import { showPreview } from '../shell/show-preview';
 import { decodeMetaXmlBytes, detectEncodingAndReadText } from './file-kinds';
 import { cellNumberText } from '../../office-core/xlsx';   // 【追加 0.3481】数値を表示形式どおりの文字で探す
@@ -28,11 +31,11 @@ import { ExtractFiles } from './extract-files';   // 【追加 0.3471】
 import { searchResultCsv } from '../../common/extract-pack';   // 【追加 0.3471】
 import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9
 
-type Kind = 'pdf' | 'office' | 'text' | 'epub';   // 本文の取り出し方の区分
-interface Part { label: string; page: number; text: string; ch?: number; }      // page: PDF のページ (0 始まり)。PDF 以外は -1。ch: EPUB の章 (読む順の番号)
+type Kind = 'pdf' | 'office' | 'text' | 'epub' | 'djvu';   // 本文の取り出し方の区分
+interface Part { label: string; page: number; text: string; ch?: number; }      // page: PDF・DjVu のページ (0 始まり)。ほかは -1。ch: EPUB の章 (読む順の番号)
 interface Hit { part: Part; start: number; len: number; n: number; }   // n: そのページ (部分) の中で何番目か
 // ファイル名から、本文を探せる種類 (PDF・Office・文字) を決める。探せなければ null
-const kindOf = (name: string): Kind | null => /\.pdf$/i.test(name) ? 'pdf' : /\.(docx|docm|xlsx|xlsm|pptx|pptm)$/i.test(name) ? 'office' : /\.(txt|csv|md|log|tsv)$/i.test(name) ? 'text' : /\.epub$/i.test(name) ? 'epub' : null;
+const kindOf = (name: string): Kind | null => /\.pdf$/i.test(name) ? 'pdf' : /\.(docx|docm|xlsx|xlsm|pptx|pptm)$/i.test(name) ? 'office' : /\.(txt|csv|md|log|tsv)$/i.test(name) ? 'text' : /\.epub$/i.test(name) ? 'epub' : /\.(djvu|djv)$/i.test(name) ? 'djvu' : null;
 
 export const FullText = {
   el: null as HTMLElement | null,
@@ -103,7 +106,7 @@ export const FullText = {
     let done = 0, nFiles = 0, nHits = 0, unread = 0, shown = 0;
     const tell = () => { sum.textContent = (FullText.running ? '探しています… ' + done + ' / ' + files.length + ' ファイル ・ ' : '') + '見つかった所 ' + nHits + ' (' + nFiles + ' ファイル)' + (unread ? ' ・ 読めなかったファイル ' + unread : '') + (all.length > files.length ? ' ・ 多いので ' + files.length + ' ファイルまで' : ''); };   // 探した数・見つかった数を画面に出す
     tell();
-    if (!files.length) { FullText.setRunning(false); sum.textContent = (pageEl('fts-scope') as HTMLSelectElement).value === 'here' ? '今のファイルは本文を探せる種類ではありません (PDF・Word・Excel・PowerPoint・文字・EPUB)' : '本文を探せるファイルがありません'; return; }
+    if (!files.length) { FullText.setRunning(false); sum.textContent = (pageEl('fts-scope') as HTMLSelectElement).value === 'here' ? '今のファイルは本文を探せる種類ではありません (PDF・Word・Excel・PowerPoint・文字・EPUB・DjVu)' : '本文を探せるファイルがありません'; return; }
     let last = performance.now();
     // 【追加 0.5041】小さな文字のファイルは FULLTEXT_READ_AHEAD 件先まで読み始めておく (92 回目のレビュー R1)。0.5021 までは 1 件読み終えてから
     //   次を読み、読む待ち (1 件 1 ミリ秒ほど) が数だけ積み重なった (小さな文字のファイル 5,000 件で 6.7 秒)。覚えている本文は読まない
@@ -203,7 +206,7 @@ export const FullText = {
   /* 【追加 0.12134】本文を取り出す (覚えない)。読めなければ null (例外にしない) */
   async parse(t: { file: File; kind: Kind }, pre?: Promise<ArrayBuffer>): Promise<Part[] | null> {
     if (!(t.file.size <= FULLTEXT_FILE_BYTES)) return null;
-    try { return t.kind === 'pdf' ? await FullText.readPdf(t.file) : t.kind === 'office' ? await FullText.readOffice(t.file) : t.kind === 'epub' ? await FullText.readEpub(t.file) : [{ label: '', page: -1, text: pre ? decodeMetaXmlBytes(new Uint8Array(await pre)) : await detectEncodingAndReadText(t.file) }]; }
+    try { return t.kind === 'pdf' ? await FullText.readPdf(t.file) : t.kind === 'office' ? await FullText.readOffice(t.file) : t.kind === 'epub' ? await FullText.readEpub(t.file) : t.kind === 'djvu' ? await FullText.readDjvu(t.file) : [{ label: '', page: -1, text: pre ? decodeMetaXmlBytes(new Uint8Array(await pre)) : await detectEncodingAndReadText(t.file) }]; }
     catch (e) { ignored('読めないファイルは数だけ出す', e); return null; }
   },
   async readPdf(file: File): Promise<Part[] | null> {   // PDF の本文をページごとに読む (読めなければ null)
@@ -229,6 +232,17 @@ export const FullText = {
       const n = b.entryName(b.pkg.spine[c.index].path);
       const t = b.toc.find(x => x.path && b.entryName(x.path) === n);
       out.push({ label: t ? t.label : (c.index + 1) + ' 章目', page: -1, text: c.text, ch: c.index });
+    }
+    return out;
+  },
+  /* 【追加 0.17151】DjVu の文字の層をページごとに読む (文字認識をしていないページは空なので入れない) */
+  async readDjvu(file: File): Promise<Part[] | null> {
+    const pages = await djvuInfo(file), out: Part[] = [];
+    let last = performance.now();
+    for (let i = 0; i < Math.min(pages.length, FULLTEXT_PDF_PAGES); i++) {
+      const text = await djvuText(file, i).catch(e => { ignored('壊れたページは飛ばし、ほかのページを探す', e); return ''; });
+      if (text) out.push({ label: (i + 1) + ' ページ', page: i, text });
+      if (performance.now() - last > 120) { await yieldToMain(); last = performance.now(); }
     }
     return out;
   },
@@ -304,6 +318,14 @@ export const FullText = {
     if (typeof h.part.ch === 'number') {
       for (let i = 0; i < 100 && AppState.currentIndex === idx; i++) {
         if (EpubView.book && EpubView.file === fd.file) { await EpubView.go(h.part.ch); await new Promise(r => requestAnimationFrame(r)); EpubView.reveal(query, h.n); return; }
+        await new Promise(r => setTimeout(r, 100));
+      }
+      return;
+    }
+    // 【追加 0.17151】DjVu はそのページへ送る (1 ページ目を出し終えるのを待つ)
+    if (/\.(djvu|djv)$/i.test(fd.name)) {
+      for (let i = 0; i < 100 && AppState.currentIndex === idx; i++) {
+        if (DjvuPager.fileData === fd && DjvuPager.count && !DjvuPager.busy) { await DjvuPager.go(h.part.page); return; }
         await new Promise(r => setTimeout(r, 100));
       }
       return;

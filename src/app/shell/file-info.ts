@@ -3,6 +3,8 @@
 import { errMessage } from '../../common/errors';   // 【追加 0.3751】
 import { XdwPage, XdwPager } from '../formats/xdw/xdw-view';   // 【追加 0.2662】
 import { xdwInfo } from '../formats/xdw/xdw-read';   // 【追加 0.2662】
+import { DjvuPage, DjvuPager } from '../formats/djvu/djvu-view';   // 【追加 0.17151】
+import { djvuInfo } from '../formats/djvu/djvu-read';   // 【追加 0.17151】
 import { devLog } from '../../common/ignore';   // 【追加 0.562】
 import { MDB_TABLE_CELLS } from '../../common/limits';   // 【追加 0.3501】
 import { ZIP_OTHER_METHODS, ZipReader } from '../../common/zip';   // 【追加 0.704】【変更 0.12102】
@@ -263,6 +265,20 @@ export const FileInfo = {
         if (xi.signed) html += FileInfo.row('署名', 'あり (電子印鑑か電子証明書。確かめるのは DocuWorks で)');
       } catch (e) {
         html += FileInfo.row('形式', 'DocuWorks (' + (e && (e as Error).message ? (e as Error).message : String(e)) + ')');
+      }
+    } else if (DjvuPage.isName(fileData.name)) {   // 【追加 0.17151】DjVu の文書
+      try {
+        const pages = await djvuInfo(file);
+        const mine = DjvuPager.fileData === fileData, at = mine ? DjvuPager.index : 0, pg = pages[at];
+        const of = pages.length > 1 ? ' (' + (at + 1) + ' ページ目)' : '';
+        const mm = (v: number) => (v / pg.dpi * 25.4).toLocaleString('ja-JP', { maximumFractionDigits: 0 });   // 画素を mm の文字に
+        html += FileInfo.row('形式', 'DjVu 文書');
+        html += FileInfo.row('ページ数', pages.length + ' ページ');
+        if (pg) html += FileInfo.row('用紙の大きさ', mm(pg.w) + ' × ' + mm(pg.h) + ' mm' + of);
+        if (pg) html += FileInfo.row('画素数', pg.w + ' × ' + pg.h + ' px (' + pg.dpi + ' dpi)' + of);
+        if (mine && DjvuPager.size && pg && DjvuPager.size.w !== pg.w) html += FileInfo.row('表示の画素数', DjvuPager.size.w + ' × ' + DjvuPager.size.h + ' px');
+      } catch (e) {
+        html += FileInfo.row('形式', 'DjVu (' + (e && (e as Error).message ? (e as Error).message : String(e)) + ')');
       }
     } else if (sniffJxlJxr(u8) || JxlJxr.isName(fileData.name)) {   // 【追加 0.736】中身で見分ける (TIFF より先)
       try {

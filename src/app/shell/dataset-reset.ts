@@ -1,5 +1,6 @@
 import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
 import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
+import { djvuForget } from '../formats/djvu/djvu-read';   // 【追加 0.17151】
 import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.1140】
 import { pageEl } from '../base/prelude';
 import { cancelCadParse } from '../formats/cad/cad-worker-pool';   // 【変更 0.1563】0.1562 までは cad-renderer の出し直しから
@@ -35,6 +36,7 @@ import { SvgParse } from '../formats/image/svgz';   // 【追加 0.3421】
 //   表示を止め、状態を空にする。状態の部品 (base/app-state) が表示の部品を読まなくて済むよう、上の段に出した。
 // =================================================================================================
 export function resetAppState() {
+  void djvuForget();   // 【追加 0.17151】開いていた DjVu の文書を手放す
   NativePdf.stop();
   if (PdfMetadata.cancel) PdfMetadata.cancel();
   PdfPane.dispose();
