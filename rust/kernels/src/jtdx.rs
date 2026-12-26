@@ -74,7 +74,7 @@ fn get(m: Option<&Vec<(u32, u32)>>, id: u32) -> Option<u32> { m.and_then(|m| m.i
 
 /// 文字の書式の見た目 (charStyle)
 #[derive(Clone, PartialEq, Default)]
-struct Look { bold: bool, italic: bool, size_pt: Option<f64>, font: Option<u32>, underline: Option<u32>, color: Option<u32>, baseline: Option<i32>, emphasis: Option<bool>, sx: Option<u32>, sy: Option<u32> }
+struct Look { bold: bool, italic: bool, size_pt: Option<f64>, font: Option<u32>, underline: Option<u32>, color: Option<u32>, baseline: Option<i32>, emphasis: Option<bool>, sx: Option<u32>, sy: Option<u32>, cst: Option<u32> }   // 【追加 0.17281】cst: 文字スタイルの番号 (/TextLayoutStyle)
 const ATTR_ON: u32 = 0x8000_0000;
 fn flag_on(flags: u32, shift: u32) -> bool { flags & ATTR_ON != 0 && !((flags >> shift) & 3).is_multiple_of(3) }   // 属性の旗が立っていて、shift の位置の 2 ビットが 0・3 以外か
 fn char_style(raw: Option<&Vec<(u32, u32)>>) -> Look {   // 文字の属性の表 (番号, 値) から Look (太字・斜体・大きさ pt・書体・下線・色・基準線・圏点・縦横の倍率) を作る。属性が有効の印 (ATTR_ON) が無ければ何も読まない
@@ -94,6 +94,8 @@ fn char_style(raw: Option<&Vec<(u32, u32)>>) -> Look {   // 文字の属性の�
     let (sx, sy) = (g(4), g(5));
     if let Some(v) = sx && v > 0 && v != 100 && v <= 400 { s.sx = Some(v); }
     if let Some(v) = sy && v > 0 && v != 100 && v <= 400 { s.sy = Some(v); }
+    // 【追加 0.17281】id 1 = 文字スタイルの番号 (0xFFFF は無し)。属性が有効の印の無いときの id 1 は別の値なので読まない
+    if let Some(c) = g(1) && c != 0xffff { s.cst = Some(c); }
     s
 }
 fn w_look(j: &mut J, s: &Look) {   // Look を JSON にする (既定の値は鍵ごと出さない)
@@ -110,6 +112,7 @@ fn w_look(j: &mut J, s: &Look) {   // Look を JSON にする (既定の値は�
     if let Some(v) = s.emphasis { key(j, "emphasis"); j.s(if v { "\"over\"" } else { "\"under\"" }); }
     if let Some(v) = s.sx { key(j, "scaleX"); j.int(v as i64); }
     if let Some(v) = s.sy { key(j, "scaleY"); j.int(v as i64); }
+    if let Some(v) = s.cst { key(j, "cst"); j.int(v as i64); }
     j.s("}");
 }
 /// セルの網掛け (cellShade)
