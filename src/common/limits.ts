@@ -150,7 +150,7 @@ export const JHD_FIGURES = 200000;                   // 図面 1 つから読む
 export const JHD_CMDS = 5000000;                     // 図面 1 つの描画の点・命令の数
 // 【追加 0.964】一太郎の段落の頭のレコードで、章番号・箇条の印 (0xA3・0x50) を探す長さ (単位)。長い頭のレコードを 0x1F のたびに全部見直さない (0.963 のレビュー F-13)
 export const PARA_HEAD_SCAN = 1024;
-export const METAFILE_EMF_WRAP_BYTES = mb(4);       // METAFILE に包んだ EMF の大きさ
+export const METAFILE_EMF_WRAP_BYTES = mb(64);      // METAFILE に包んだ EMF の大きさ (【変更 0.12471】4 MB から。写真の入った控えは 4 MB を超える)
 export const METAFILE_WMF_WRAP_BYTES = mb(64);      // METAFILE に包んだ WMF の大きさ
 export const EMF_RECORDS_JTD = 10000;                // 一太郎の EMF のレコードの数
 export const EMF_RECORDS_RTF = 200000;               // RTF の EMF のレコードの数
@@ -315,6 +315,7 @@ export const METAFILE_PLAY_RECORDS = 5000000;       // 【追加 0.12401】単�
 export const METAFILE_PLAY_PARTS = 300000;          // 【追加 0.12401】単体の EMF・WMF から作る SVG の部品の数
 export const METAFILE_PLAY_PIXELS = 100000000;      // 【追加 0.12401】単体の EMF・WMF の中の画像の画素数の合計
 export const METAFILE_SVG_BYTES = mb(256);          // 【追加 0.12401】単体の EMF・WMF から作る SVG の大きさ
+export const JTD_PLAY_SVG_BYTES = mb(48);            // 【追加 0.12471】一太郎・花子に貼った図の控えを、単体の EMF の読みで描いた SVG の大きさ
 export const SVG_LAYERS_BYTES = mb(256);            // レイヤの表示で読む SVG の大きさ
 export const SVG_SKIM_VALUE_CHARS = 64;              // 【追加 0.8331】レイヤの有無を下見するとき、この字数以上の値を空にして解析する
 export const SVG_LINKED_IMAGE_BYTES = mb(64);       // SVG が指す画像 1 つの大きさ

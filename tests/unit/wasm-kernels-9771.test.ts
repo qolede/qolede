@@ -232,6 +232,13 @@ describe('0.9771 WMFC・一太郎の埋め込みの図', () => {
         if (parts === 1 && rnd(6)) raw.splice(66, 4, ...le32((110 + e.length - 66) / 2 | 0));
       }
       const b = new Uint8Array(mutate(raw));
+      // 【変更 0.12471】前の TypeScript が読めなかった・白紙にした・画像の記録を残した図は、単体の EMF の読みで描くので比べない (jtd-press-12471.test.ts)
+      let old: ReturnType<typeof RefJtd.Jtd.parseEmbeddedPress> | undefined;
+      try { old = RefJtd.Jtd.parseEmbeddedPress(b); } catch { old = undefined; }
+      if (!old || old.svg.endsWith('"></svg>') || old.unsupportedRecords.some(t => typeof t === 'number' && (t >= 76 && t <= 81 || t === 114 || t === 116))) {
+        if (old) drawn.parseEmbeddedPress = (drawn.parseEmbeddedPress || 0) + 1;
+        continue;
+      }
       same('parseEmbeddedPress ' + k, () => Jtd.parseEmbeddedPress(b), () => RefJtd.Jtd.parseEmbeddedPress(b));
     }
   });
