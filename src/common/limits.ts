@@ -26,6 +26,7 @@ export const EPUB_TOC_ENTRIES = 5000;                // 目次の項目の数
 export const EPUB_TOC_DEPTH = 32;                    // 目次の入れ子の深さ
 export const COMIC_PAGES = 5000;                     // 【追加 0.17111】漫画の書庫 (CBZ など) で並べるページの数
 export const AOZORA_TEXT_BYTES = mb(16);             // 【追加 0.17112】本の形にする青空文庫のテキストの大きさ (いちばん長い作品で 3 MB ほど)
+export const AOZORA_HEAD_BYTES = 65536;               // 【追加 0.17112】青空文庫の書式かを見分けるのに読む頭の大きさ
 export const AOZORA_IMAGE_PARTS = 5000;              // 【追加 0.17112】青空文庫のテキストの挿絵の数
 export const MOBI_FILE_BYTES = mb(1024);              // 【追加 0.17113】開く Kindle・Mobipocket の本の大きさ
 export const EPUB_VIEWPORT_PX = 100000;              // 固定レイアウトの本文の viewport の幅・高さ (これ以上は無いものとみなす)
