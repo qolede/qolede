@@ -1,6 +1,7 @@
 // 【追加 0.451】下の状態表示 (StatusBar)。0.450 までは 18-nav-status.ts にあった (中身は変えずに移した)。
 // 状態表示のためだけに shell/history-nav (移動・状態の更新) を読んでいた表示の部品は、ここだけを読む。
 import { ignored } from '../../common/ignore';
+import { isTiffRouteName } from '../../tiff/jbig-file';   // 【追加 0.12361】
 import { html, raw, setHtml } from '../../common/html';   // 【追加 0.547】
 import { escapeHtml } from '../base/prelude';
 import { AppState } from '../base/app-state';
@@ -130,7 +131,7 @@ export const StatusBar = {
     try {
       const s = await StatusBar._build(f);
       // 【修正 0.948】TIFF の画素数は絵を読み終えてから分かる。分からないうちの諸元は控えない (0.946 までは控えて、画素数が出ないままだった)
-      if (!(/^tiff?$/i.test((f.name.split('.').pop() || '')) && !s.includes('画素数'))) StatusBar._cache.set(fileOf(f), s);
+      if (!(isTiffRouteName(f.name) && !s.includes('画素数'))) StatusBar._cache.set(fileOf(f), s);
       // 読んでいるあいだに別のファイルへ移っていたら書き換えない。
       if (seq === StatusBar._seq) { el.innerHTML = StatusBar._live(f, s); StatusBar._title(el); }
     } catch (e) { ignored('諸元は作れなければ出さない (0.1246 までの .catch(() => {}) と同じ)', e); }
@@ -159,7 +160,7 @@ export const StatusBar = {
   _live(f: FileRec, base: string) { return StatusBar.warnFirst(StatusBar._liveRaw(f, base)); },
   // 表示中の情報 (表示の経路・ページ・倍率など) を足す
   _liveRaw(f: FileRec, base: string) {
-    const tr = StatusBar.tiffRoute && /\.tiff?$/i.test(f.name) ? StatusBar.tiffRoute(f) : null;
+    const tr = StatusBar.tiffRoute && isTiffRouteName(f.name) ? StatusBar.tiffRoute(f) : null;
     if (tr) base += '<span class="sb-sep">│</span><span class="sb-k sb-route" title="' + escapeHtml(tr.title) + '">表示 ' + escapeHtml(tr.label) + '</span>';
     if (f.type === 'office') return base + OfficeView.statusText(f);
     // 【追加 0.839】PDF の表示の経路 (PDFium か標準PDF か。自動で切り替えたときは理由をツールチップに)

@@ -56,6 +56,7 @@ export const FileTypeConfig = {
       'jp2', 'j2k', 'j2c', 'jpx', 'jpf', 'jpc',   // 【追加 0.606】JPEG 2000 (PDFium で描いて PNG にして出す)
       'xdw', 'xbd',   // 【追加 0.2662】DocuWorks の文書・バインダー (1 ページずつ絵にして画像と同じく出す。formats/xdw)
       'djvu', 'djv',   // 【追加 0.12341】DjVu の文書 (DocuWorks と同じ出し方。formats/djvu)
+      'jbg', 'jbig', 'bie', 'jb2', 'jbig2',   // 【追加 0.12361】JBIG・JBIG2 (TIFF に包んで TIFF と同じ道で出す。src/tiff/jbig-file)
       'jxr', 'hdp', 'wdp'   // 【追加 0.736】JPEG XR (jxl とともに同梱の部品で復号する。formats/image/jxl-jxr)
     ],
     icon: '🖼'

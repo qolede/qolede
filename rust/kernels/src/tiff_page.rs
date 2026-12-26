@@ -8,6 +8,7 @@
 // 受け渡し: ページ全体の絵 (標本) は大きい (500 MB まで) ので部品のメモリーには置かない。ブロック (ストリップ・タイル) ごとに
 // tiff_block を呼び、そのブロックが受け持つ「返す絵の長方形」(間引いた後の画素) の値だけを返す。JS はそれを行ごとに写す。
 use crate::{bytes, set_result};
+use crate::jbig::{self, is_jbig};
 use crate::pts::to_i32;
 use crate::tiff::{ccitt_rows, js_round, lzw_vec, packbits_vec, predictor2_slice, to_u8};
 
@@ -298,7 +299,7 @@ fn rect(gx0: usize, gy0: usize, bw: usize, bh: usize, width: usize, height: usiz
 /// 1 つのブロック (ストリップ・タイル) を展開し、受け持つ長方形の値を返す。
 /// 結果: 値 (nx × ny × cpp 個。flags の 2 (浮動小数点をそのまま) なら f32、ほかは u8) の後に、flags の 4 (パレット) なら色の番号 (u16、nx × ny 個)。
 /// CCITT は 1 欄 (cpp = 1) で、白 0・黒 255 (パレットの番号は 0・1)。flags の 32 (面順次の YCbCr の Cb・Cr) は展開したデータをそのまま返す。
-/// w は広げる値の欄ごとの (下, 上, 下 < 上 か) の 3 つずつ。返すのは 0
+/// w は広げる値の欄ごとの (下, 上, 下 < 上 か) の 3 つずつ。返すのは 0。【変更 0.12361】JBIG・JBIG2 が読めないときだけ 1 (結果は理由の文)
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tiff_block(data: *const u8, len: usize, p: *const f64, w: *const f64, nw: usize) -> u32 { unsafe {
     let p = std::slice::from_raw_parts(p, P_YCC + 13);
@@ -387,6 +388,7 @@ pub unsafe extern "C" fn tiff_block(data: *const u8, len: usize, p: *const f64, 
         32773 => packbits_vec(raw, expected),
         32809 => thunder(raw, bw, bh),
         32766 => next2(raw, bw, bh),
+        c if is_jbig(c) => match jbig::block(c, raw, bw, bh, cpp * bps as usize) { Ok(v) => v, Err(e) => { set_result(e.as_bytes().to_vec()); return 1; } },   // 【追加 0.12361】
         _ => raw.to_vec(),   // 1 (無圧縮) と、JS が展開した Deflate
     };
     if flags & F_CHROMA != 0 { set_result(d); return 0; }

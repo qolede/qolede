@@ -72,6 +72,8 @@ fn format_of(b: &[u8], ext: &str, names: Option<&[&str]>, exts: u32, stage: i32)
         if has(b, 0, b"AT&TFORM") && (has(b, 12, b"DJVU") || has(b, 12, b"DJVM") || has(b, 12, b"PM44") || has(b, 12, b"BM44")) { return k("djvu"); }   // 【追加 0.12341】
         if has(b, 0, b"\x89PNG\r\n\x1a\n") { return k("png"); }
         if has(b, 0, b"GIF87a") || has(b, 0, b"GIF89a") { return k("gif"); }
+        if has(b, 0, &crate::jbig2::FILE_ID) { return k("jbig2"); }   // 【追加 0.12361】
+        if matches!(ext, "jbg" | "jbig" | "bie") && crate::jbig1::bih(b).is_some() { return k("jbig"); }   // 【追加 0.12361】JBIG は先頭に印が無いので、拡張子も見る
         if has(b, 0, b"II*\0") || has(b, 0, b"MM\0*") { return k("tiff"); }
         if has(b, 4, b"jP  \r\n\x87\n") || has(b, 0, &[0xFF, 0x4F, 0xFF, 0x51]) { return k("jp2"); }
         if has(b, 0, b"RIFF") && has(b, 8, b"WEBP") { return k("webp"); }
