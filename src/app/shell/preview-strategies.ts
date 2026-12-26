@@ -17,6 +17,7 @@ import { PdfDisplay, PdfPane, isPreviewStale } from '../formats/pdf/pdf-view';
 import { showPreview } from './show-preview';
 import { NativePdf } from '../formats/pdf/pdf-meta';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { SvgLayers } from '../formats/image/svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
+import { MetaImg } from '../formats/image/metafile-view';   // 【追加 0.17221】
 import { Svgz } from '../formats/image/svgz';
 import { Jpx } from '../formats/image/jpx';   // 【追加 0.606】   // 【変更 0.450】0.449 までは 15-file-info から
 import { JxlJxr } from '../formats/image/jxl-jxr';   // 【追加 0.736】
@@ -272,6 +273,19 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
         try { svg = await Svgz.toSvg(fileOf(fileData)); }
         catch (e) {
           if (!isPreviewStale(token)) failHeld(failText('この SVGZ ファイル', e));
+          return;
+        }
+        if (isPreviewStale(token)) return;
+        const old = AppState.previewUrl;
+        AppState.previewUrl = createTrackedObjectURL(svg);
+        if (old) revokePreviewUrl(old);
+      }
+      // 【追加 0.17221】EMF・WMF は SVG に直して出す
+      if (MetaImg.isName(fileData.name)) {
+        let svg;
+        try { svg = await MetaImg.toSvg(fileOf(fileData)); }
+        catch (e) {
+          if (!isPreviewStale(token)) failHeld(failText('この ' + ext.toUpperCase() + ' ファイル', e));
           return;
         }
         if (isPreviewStale(token)) return;

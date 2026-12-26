@@ -24,6 +24,7 @@ import { PhotoAuth } from '../delivery/photo-auth';   // 【変更 0.450】0.449
 import { FileInfo } from './file-info';   // 【変更 0.450】0.449 までは 15-file-info から
 import { FileHash } from '../delivery/file-hash';   // 【追加 0.841】
 import { SvgLayers } from '../formats/image/svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
+import { MetaImg } from '../formats/image/metafile-view';   // 【追加 0.17221】
 import { Svgz } from '../formats/image/svgz';
 import { PhotoAhead } from './photo-ahead';   // 【追加 0.2101】
 import { LayerPanel, PageBar } from './layer-page-bars';
@@ -120,7 +121,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   // 大きな写真 (10〜20 MB) では 0.2〜0.35 秒のあいだ画面が空になった。TIFF は Worker で展開してから差し替える。
   const viewImageEl = document.getElementById('view-image') as HTMLImageElement;
   const keepImage = fileData.type === 'image' && viewImageEl.style.display === 'block' && !!viewImageEl.getAttribute('src') &&
-    !SvgLayers.isSvgFile(fileData) && !Svgz.isName(fileData.name);
+    !SvgLayers.isSvgFile(fileData) && !Svgz.isName(fileData.name) && !MetaImg.isName(fileData.name);   // 【変更 0.17221】EMF・WMF も
   // 【追加 0.903】写真・図面に名前を付ける (読み上げソフトで「名前の無い画像」にならないように。0.877 のレビューの K13)
   viewImageEl.alt = fileData.name || '';
   const cadCanvas = document.getElementById('view-cad-drawing');
