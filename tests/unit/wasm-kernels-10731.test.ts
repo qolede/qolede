@@ -372,12 +372,14 @@ function sheet() {
 
 const cov: Record<string, number> = {};
 afterAll(() => { if (process.env.COV10731) writeFileSync('/tmp/cov10731.json', JSON.stringify(cov)); });
+/** 【追加 0.13213】花子の図の控え (gci) は、枠の比に合わせるなど前の TypeScript と変えた (gci-13212.test.ts) ので、幅と中身は比べない */
+const plain = (r: any) => ({ ...r, vectors: r.vectors.map((v: any) => v.format === 'gci' ? { ...v, width: 0, svg: '' } : v) });
 describe('0.10731 一太郎の文書 1 枚の読みの段取り (readJtd)', () => {
   test('同じ物を返す', () => {
     for (let k = 0; k < N; k++) {
       const s = sheet();
       const args = [s.b, false, s.box, s.embeds, s.link, s.presses, s.view, null, null, null] as const;
-      same('readJtd ' + k, () => readJtd(...args), () => RefRead.readJtd(...args));
+      same('readJtd ' + k, () => plain(readJtd(...args)), () => plain(RefRead.readJtd(...args)));
       if (process.env.COV10731) {
         try {
           const r = RefRead.readJtd(...args);

@@ -87,7 +87,7 @@ function embeddedImage(b: Uint8Array): JtdImage | null {
     if (!e || e.width <= 0 || e.height <= 0) return null;
     return { width: Math.round(e.width), height: Math.round(e.height), mime: 'image/svg+xml', data: new Uint8Array(0), svg: e.svg };
   }
-  return { width, height, mime: kind === 2 ? 'image/png' : 'image/gif', data: b.slice(start, end) };
+  return { width, height, mime: kind === 2 ? 'image/png' : kind === 5 ? 'image/bmp' : 'image/gif', data: b.slice(start, end) };
 }
 /** 先頭が「DIB\0」の埋め込みのビットマップを BMP にする。形が合わないか大きすぎれば null */
 function embeddedDib(b: Uint8Array): JtdImage | null {

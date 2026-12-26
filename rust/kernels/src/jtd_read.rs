@@ -201,7 +201,8 @@ pub unsafe extern "C" fn jtd_read_press(n: f64, data: *const u8, len: usize) -> 
         let add = !s.images.contains(&n);
         if add { for _ in &sn.images { s.images.push(n); } }
         let sb = snap_bytes(&sn);
-        match gci_json(b, s.side) {
+        let frame = s.links.iter().flatten().find(|l| l.index as f64 == n && l.cut.is_none()).map(|l| (l.width, l.height));   // 【追加 0.13213】
+        match gci_json(b, s.side, frame) {
             Ok(Some(g)) => { le(&mut out, 3); le(&mut out, add as u32); le(&mut out, 1); le(&mut out, sb.len() as u32); out.extend_from_slice(&sb); out.extend_from_slice(&g); s.vectors.push(Some(n)); }
             _ => {
                 let texts = !sn.texts.is_empty();
