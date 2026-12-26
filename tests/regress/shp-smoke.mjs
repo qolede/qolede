@@ -50,18 +50,45 @@ try {
   await page.evaluate(() => { const a = document.getElementById('overlay-attr'); if (!a.classList.contains('show')) document.getElementById('attr-toggle-btn').click(); });
   await page.waitForTimeout(500);
   if (shots) await page.screenshot({ path: path.join(shots, 'shp-1.png') });
-  // 属性の欄などに隠れていない頂点を探す
+  // 属性の欄などに隠れておらず、ほかの地物が近くに無い頂点を探す
+  // 【修正】境を共有する面 (市町村の境など) の頂点を押すと、隣の地物が選ばれても正しい。前は最初の頂点を押して、隣が選ばれると NG にしていた。
+  // 画面を CELL 画素のますに分け、線が通る地物を書き留めて、周りの 3 × 3 ますに 1 つの地物しか無く、ほかの面の中にも入らない頂点を選ぶ。
+  // そういう頂点が無い見本では、これまでどおり最初に見つかった頂点を押す
   const at = await page.evaluate(() => {
-    const r = window.currentCadRenderer, b = r.canvas.getBoundingClientRect();
+    const CELL = 16, MANY = -2;
+    const r = window.currentCadRenderer, b = r.canvas.getBoundingClientRect(), cells = new Map(), shapes = [];
+    const key = (cx, cy) => cx * 100003 + cy;
+    const mark = (x, y, k) => { const c = key(Math.floor(x / CELL), Math.floor(y / CELL)), o = cells.get(c); if (o === undefined) cells.set(c, k); else if (o !== k) cells.set(c, MANY); };
     for (const e of r.doc.entities()) {
-      for (const p of e.vertices ? e.vertices().map(v => v.point) : [e.pos]) {
-        const s = r.toScreen(p.x, p.y), x = b.left + s[0], y = b.top + s[1];
-        if (document.elementFromPoint(x, y) === r.canvas) return { x, y, k: Number(e.properties().handle) };
+      const k = Number(e.properties().handle), pts = (e.vertices ? e.vertices().map(v => v.point) : [e.pos]).map(p => r.toScreen(p.x, p.y));
+      shapes.push({ k, pts });
+      pts.forEach((p, i) => {
+        const q = pts[i + 1] || p, n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / (CELL / 2)));
+        for (let s = 0; s <= n; s++) mark(p[0] + (q[0] - p[0]) * s / n, p[1] + (q[1] - p[1]) * s / n, k);
+      });
+    }
+    const alone = (p, k) => {
+      const cx = Math.floor(p[0] / CELL), cy = Math.floor(p[1] / CELL);
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const o = cells.get(key(cx + dx, cy + dy)); if (o !== undefined && o !== k) return false; }
+      return true;
+    };
+    const inside = (pts, [x, y]) => {
+      let c = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) if ((pts[i][1] > y) !== (pts[j][1] > y) && x < (pts[j][0] - pts[i][0]) * (y - pts[i][1]) / (pts[j][1] - pts[i][1]) + pts[i][0]) c = !c;
+      return c;
+    };
+    let first = null;
+    for (const { k, pts } of shapes) {
+      for (const p of pts) {
+        const x = b.left + p[0], y = b.top + p[1], near = alone(p, k);
+        if ((first && !near) || document.elementFromPoint(x, y) !== r.canvas) continue;
+        first ||= { x, y, k, alone: false };
+        if (near && !shapes.some(s => s.k !== k && inside(s.pts, p))) return { x, y, k, alone: true };
       }
     }
-    return null;
+    return first;
   });
-  check('押せる図形がある', !!at);
+  check('押せる図形がある', !!at, at ? '地物 ' + (at.k + 1) + ' 番' + (at.alone ? '' : ' (近くにほかの地物もある)') : '');
   if (at) {
     await page.mouse.click(at.x, at.y);
     await page.waitForFunction(() => !!document.querySelector('#overlay-attr .shp-pick.attr-header'), null, { timeout: 5000 }).catch(() => {});
