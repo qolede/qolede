@@ -215,6 +215,8 @@ mod jhd;   // 【追加 0.11981】花子の図面 (.jhd)
 mod jac;   // 【追加 0.11992】古い三四郎のワークシート (.jac)
 mod jsd;   // 【追加 0.11991】三四郎のブック (.jsd・.jst)
 mod msg;   // 【追加 0.12101】Outlook のメール (.msg) を .eml に組み直す
+mod djvu;   // 【追加 0.17151】DjVu の文書 (.djvu) の器・ページの重ね合わせ・文字の層
+mod djvu_codec;   // 【追加 0.17151】DjVu の圧縮の復号 (ZP・BZZ・JB2・IW44)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate.rs の展開が置き、consumed() で読む)

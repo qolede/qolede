@@ -5,6 +5,7 @@ import { AppState, createTrackedObjectURL } from '../base/app-state';
 import { ImageHold } from './image-hold';   // 【追加 0.938】
 import { processThumbQueue, refreshTiffThumbnail } from './thumbnails';
 import { XdwPager } from '../formats/xdw/xdw-view';   // 【追加 0.2662】
+import { DjvuPager } from '../formats/djvu/djvu-view';   // 【追加 0.17151】
 // =================================================================================================
 // 画像(写真・TIFF)の拡大縮小・パン
 // =================================================================================================
@@ -367,3 +368,4 @@ export const Gallery = {
 };
 // 【追加 0.2662】DocuWorks のページ送りの後に、拡大の状態を当て直してページに合わせ直す (formats/xdw は shell を読まない)
 XdwPager.refit = () => { ImageView.apply(); ImageView.refit(); };
+DjvuPager.refit = XdwPager.refit;   // 【追加 0.17151】DjVu も同じ
