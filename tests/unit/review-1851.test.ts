@@ -6,19 +6,17 @@ import { BigCad } from '../../src/app/formats/cad/cad-big';
 import { CAD_FILE_BYTES, CAD_FILE_MAX_BYTES } from '../../src/common/limits';
 import type { FileRec } from '../../src/app/base/file-rec';
 
-describe('R1 対応形式の見出し (画面から隠したもの) の中のリンクは Tab で止まらない', () => {
+describe('R1 対応形式の見出しに、見えない所で Tab が止まるリンクが無い', () => {
+  // 【変更 0.12351】見出しを画面に出すようにし (0.1845〜 は隠していた)、中のリンクは無くした
   const html = readFileSync('src/html/02-start-screen.html', 'utf8');
   const ul = html.slice(html.indexOf('<ul class="qd-grid qd-formats">'));
-  const block = ul.slice(0, ul.indexOf('</ul>'));
-  const heads = block.match(/<h3>[\s\S]*?<\/h3>/g) || [];
-  test('見出しは 6 つ、リンクはすべて tabindex="-1"', () => {
-    expect(heads.length).toBe(6);
-    const links = heads.flatMap(h => h.match(/<a\b[^>]*>/g) || []);
-    expect(links.length).toBeGreaterThan(0);
-    for (const a of links) expect(a).toContain('tabindex="-1"');
+  const heads = ul.slice(0, ul.indexOf('</ul>')).match(/<h3>[\s\S]*?<\/h3>/g) || [];
+  test('見出しは 9 つで、リンクを含まない', () => {
+    expect(heads.length).toBe(9);
+    for (const h of heads) expect(h).not.toContain('<a');
   });
-  test('見出しを隠す指定は今もある (隠すのをやめたら tabindex も外す)', () => {
-    expect(readFileSync('src/styles/70-polish.css', 'utf8')).toMatch(/#start-screen \.qd-formats h3 \{\s*position: absolute; width: 1px; height: 1px;/);
+  test('見出しを隠す指定は無い', () => {
+    expect(readFileSync('src/styles/70-polish.css', 'utf8')).not.toMatch(/\.qd-formats h3 \{\s*position: absolute/);
   });
 });
 
