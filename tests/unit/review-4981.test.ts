@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import zlib from 'node:zlib';
 import { listArchive, readDeliveryArchive } from '../../src/common/archive';
 import { discList } from '../../src/common/disc-image';
+import '../../src/common/rar-pack';
 import { rarExtract, rarList } from '../../src/common/rar';
 import { ARCHIVE_WASM_KEEP_BYTES } from '../../src/common/limits';
 // @ts-ignore 試験の見本 (.mjs)

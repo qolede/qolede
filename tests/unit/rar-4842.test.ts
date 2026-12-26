@@ -3,6 +3,7 @@
 // 書庫の見本は libarchive 3.8.11 の試験の書庫 (BSD-2-Clause) と、tests/fixtures/rar-make.mjs で作る無圧縮の RAR 4
 import { describe, expect, it } from 'vitest';
 import { archiveKind, archiveLabel, deliveryKind, listArchive, readDeliveryArchive } from '../../src/common/archive';
+import '../../src/common/rar-pack';
 import { isRar } from '../../src/common/rar';
 import { zipRootName } from '../../src/common/zip-delivery';
 import { zipSummary } from '../../src/app/delivery/zip-children';

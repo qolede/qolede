@@ -1,6 +1,26 @@
 // 【追加 0.12371】LaTeX の数式を MathML にする。読み取りは math-core 0.9.1 (MIT)。文書の側の命令・math-core が知らない書き方は、渡す前に直す
 use math_core::{LatexToMathML, MathCoreConfig, MathDisplay, TaggingStrategy};
 
+/// 【追加 0.12461】入れ子が深すぎる式か。math-core は入れ子ごとに自分を呼ぶので、800 段ほどで部品ごと止まり、文書が開けなかった。
+/// 括弧・\left・\begin が 150 段か、命令だけの並び (\hat\hat\hat… と 1 つずつ中に入るもの) が 300 個を超えたら真
+fn too_deep(s: &str) -> bool {
+    let (mut depth, mut run) = (0i32, 0); let mut it = s.char_indices().peekable();
+    while let Some((i, c)) = it.next() {
+        match c {
+            '{' => { depth += 1; run = 0; } '}' => { depth -= 1; run = 0; }
+            '\\' => {
+                let n = s[i + 1..].bytes().take_while(u8::is_ascii_alphabetic).count();
+                match &s[i + 1..i + 1 + n] { "left" | "begin" => depth += 1, "right" | "end" => depth -= 1, _ => {} }
+                run += 1;
+                for _ in 0..n.max(1) { it.next(); }
+            }
+            c if c.is_whitespace() => {}
+            _ => run = 0,
+        }
+        if depth > 150 || run > 300 { return true; }
+    }
+    false
+}
 pub struct Math { conv: LatexToMathML }
 
 // 位置 i の { から、対の } の次まで。{ でなければ 1 字か 1 つの命令
@@ -103,6 +123,18 @@ fn unit(s: &[char]) -> String {   // siunitx の単位の名前
     o + "}"
 }
 
+/// siunitx の数。1.5e-3 は 1.5 \times 10^{-3} に。その形でなければふつうの数式として読む
+/// 【修正 0.12461】0.12421 までは e をすべて「\times 10^」に替えたので、指数の 2 字目からが落ち (10^-3 の指数が「-」だけ)、\times などの命令の中の e まで替えた。\num は e のまま出た
+fn sci(a: &[char], depth: usize) -> String {
+    let t: String = a.iter().filter(|c| !c.is_whitespace()).collect();
+    if let Some(k) = t.find(['e', 'E', 'd', 'D']) {
+        let (m, x) = (&t[..k], &t[k + 1..]); let d = x.trim_start_matches(['+', '-']);
+        if m.chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | ',' | '+' | '-')) && x.len() - d.len() < 2 && !d.is_empty() && d.bytes().all(|c| c.is_ascii_digit()) {
+            return format!("{m}{}10^{{{}}}", if m.bytes().any(|c| c.is_ascii_digit()) { "\\times " } else { "" }, x.trim_start_matches('+'));
+        }
+    }
+    tidy(a, depth + 1)
+}
 // math-core に渡す前の直し
 pub fn tidy(s: &[char], depth: usize) -> String {
     let (mut o, mut i) = (String::new(), 0);
@@ -152,9 +184,9 @@ pub fn tidy(s: &[char], depth: usize) -> String {
             }
             "centering" | "small" | "normalsize" | "footnotesize" | "large" | "Large" | "scriptsize" | "tiny" | "LARGE" | "huge" | "Huge" | "protect" | "nonumber" | "notag" | "noindent" | "displaybreak" | "allowdisplaybreaks" | "nobreak"
             | "break" | "leavevmode" | "relax" | "hfill" | "hfil" | "par" | "bgroup" | "egroup" | "strut" | "xstrut" | "unskip" | "ignorespaces" | "null" | "allowbreak" | "limitsalign" => o.push(' '),
-            "SI" | "qty" => { let a0 = opt_end(s, e); let (a, z) = arg(a0); let (b, y) = arg(opt_end(s, z)); o.push_str(&format!("{}\\,{}", tidy(a, depth + 1).replace('e', "\\times 10^"), unit(b))); i = y; }
+            "SI" | "qty" => { let a0 = opt_end(s, e); let (a, z) = arg(a0); let (b, y) = arg(opt_end(s, z)); o.push_str(&format!("{}\\,{}", sci(a, depth), unit(b))); i = y; }
             "si" | "unit" => { let (a, z) = arg(opt_end(s, e)); o.push_str(&unit(a)); i = z; }
-            "num" | "ang" => { let (a, z) = arg(opt_end(s, e)); o.push_str(&text(a)); if n == "ang" { o.push('°'); } i = z; }
+            "num" | "ang" => { let (a, z) = arg(opt_end(s, e)); if n == "ang" { o.push_str(&text(a)); o.push('°'); } else { o.push_str(&sci(a, depth)); } i = z; }
             "ce" => { let (a, z) = arg(e); o.push_str(&chem(a)); i = z; }
             "substack" => { let (a, z) = arg(e); o.push_str(&format!("\\begin{{smallmatrix}}{}\\end{{smallmatrix}}", tidy(a, depth + 1))); i = z; }
             "intertext" | "shortintertext" => { let (a, z) = arg(e); o.push_str(&format!("\\text{{{}}}\\\\", plain(a))); i = z; }
@@ -219,6 +251,7 @@ impl Math {
     }
     // 直した数式を MathML に。読めなければ None
     pub fn convert(&self, s: &str, block: bool) -> Option<String> {
+        if too_deep(s) { return None; }
         self.conv.convert_with_local_state(s.trim(), if block { MathDisplay::Block } else { MathDisplay::Inline }).ok().map(|r| r.mathml)
     }
 }

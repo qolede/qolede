@@ -21,6 +21,7 @@ export * from './shell/archive-view';   // 【追加 0.1011】書庫の目次の
 export * from './formats/cad/cad-empty';   // 【追加 0.1011】図形の無い図面の案内 (0.1010 までは shell/unsupported)
 export * from './delivery/ref-strip';
 export * from './delivery/zip-inflate-off';   // 【追加 0.12245】ZIP の大きな中身を本体の外で展開する (ZipReader.bigInflater に入れる)
+export * from './delivery/archive-off';   // 【追加 0.12461】7z・RAR を本体の外で展開する (ArchiveOffHook)
 export * from './shell/show-preview';   // 【追加 0.410】
 export * from './delivery/folder-scan';
 export * from './delivery/class-tree';

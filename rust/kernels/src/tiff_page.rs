@@ -451,6 +451,10 @@ pub unsafe extern "C" fn tiff_block(data: *const u8, len: usize, p: *const f64, 
     let mut vf: Vec<f32> = if raw_out { vec![0f32; n_out] } else { Vec::new() };
     let mut idx = vec![0u16; if pidx_on { nx * ny } else { 0 }];
     let fast8 = odd.is_none() && !wide && bps == 8 && !raw_out && !pidx_on;
+    // 【追加 0.12461】1・2・4 ビットは 1 バイト分の値の表で、16 ビットは上位のバイトの写しで、行ごとに置く (1 画素ずつ小数を通すより速い。結果は sample_at と同じ)
+    let quick = odd.is_none() && !wide && !raw_out && !pidx_on && red == 1 && matches!(bps, 1 | 2 | 4 | 16);
+    let per = if bps < 8 { 8 / bps as usize } else { 1 };
+    let table: Vec<[u8; 8]> = if quick && bps < 8 { let m = (1u32 << bps) - 1; (0..256u32).map(|b| std::array::from_fn(|i| if i < per { ((b >> (8 - bps * (i as u32 + 1)) & m) * 255 / m) as u8 } else { 0 })).collect() } else { vec![] };
     for y2 in 0..bh {
         let gy = gy0 + y2;
         if gy >= height { break; }
@@ -462,6 +466,14 @@ pub unsafe extern "C" fn tiff_block(data: *const u8, len: usize, p: *const f64, 
             let s = row_start as usize;
             let e = d.len().min(s + cnt);
             if s < e { v8[ly * cnt..ly * cnt + (e - s)].copy_from_slice(&d[s..e]); }
+            continue;
+        }
+        if quick {
+            let cnt = nx * cpp;
+            let line = d.get(y2 * row_bytes as usize..).unwrap_or(&[]);
+            let out = &mut v8[ly * cnt..(ly + 1) * cnt];
+            if bps == 16 { for (o, b) in out.iter_mut().zip(line.iter().skip(le as usize).step_by(2)) { *o = *b; } }
+            else { for (o, &b) in out.chunks_mut(per).zip(line) { let n = o.len(); o.copy_from_slice(&table[b as usize][..n]); } }
             continue;
         }
         if fast8 {   // 間引くとき: 残す画素の cpp バイトずつ

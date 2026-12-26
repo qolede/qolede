@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.12323】7z の中の Zstandard (方式 04F71101)。前に BCJ・Delta が付いた形も。書庫はその場で組み立てる
 import { describe, expect, test } from 'vitest';
+import '../../src/common/sevenz-pack';
 import { sevenzList } from '../../src/common/sevenz';
 import { readArchive } from '../../src/common/archive';
 

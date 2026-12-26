@@ -352,7 +352,7 @@ fn dash_of(style: i64, unit: f64) -> Option<String> {
 fn bmp1(b: &[u8], q: usize, end: usize) -> Option<(usize, usize, Vec<u8>)> {
     if q + 52 > end || end > b.len() || le32(b, q + 32) != 1 { return None; }
     let (w, h, stride, po, px) = (le32(b, q + 16) as usize, le32(b, q + 20) as usize, le32(b, q + 24) as usize, le32(b, q + 44) as usize, le32(b, q + 48) as usize);
-    if w == 0 || h == 0 || w > 65535 || h > 65535 || stride < w.div_ceil(8) || po + 8 > px || (q + px) as u64 + stride as u64 * h as u64 > end as u64 { return None; }
+    if w == 0 || h == 0 || w > 65535 || h > 65535 || stride < w.div_ceil(8) || px > end - q || po > px || po + 8 > px || (q + px) as u64 + stride as u64 * h as u64 > end as u64 { return None; }
     let row = w.div_ceil(32) * 4;
     let mut out = Vec::with_capacity(62 + row * h);
     out.extend_from_slice(b"BM");
@@ -541,7 +541,7 @@ fn gci(b: &[u8], side: f64, stretch: f64) -> R<Option<Gci>> {   // GCI の描画
         } else if t == 195 && n >= 20 {
             let cnt = v.u32(p + 8)? as u64;
             if cnt >= 2 && 20 + cnt * 8 <= n {
-                let mut pts = Vec::with_capacity(cnt as usize);
+                let mut pts = Vec::with_capacity(cnt.min(b.len() as u64 / 8) as usize);
                 for i in 0..cnt { pts.push((xf(v.i32(p + 20 + i * 8)? as f64), yf(v.i32(p + 24 + i * 8)? as f64))); }
                 if pts.iter().all(|q| ok(q.0) && ok(q.1)) {
                     svg.s("<polyline points=\"");
@@ -593,7 +593,7 @@ fn gci(b: &[u8], side: f64, stretch: f64) -> R<Option<Gci>> {   // GCI の描画
                     if !one && has_adv && s.len() == cps {
                         let rx = v.i32(p + 8)? as f64;
                         let mut left = if matches!(align, Some(0 | 24)) { rx } else { rx - adv[0] / 2.0 };
-                        let mut cxs = Vec::with_capacity(cnt as usize);
+                        let mut cxs = Vec::with_capacity(cnt.min(b.len() as u64 / 8) as usize);
                         for a in &adv { cxs.push(xf(if matches!(align, Some(0 | 24)) { left } else { left + a / 2.0 })); left += a; }
                         let l: Vec<f64> = keep.iter().map(|&i| cxs[i]).collect();
                         if l.iter().all(|&q| ok(q)) { xs = Some(l); }
