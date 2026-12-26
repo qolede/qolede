@@ -151,7 +151,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       paperH = paper ? paper.h : 0;
     let paperLayouts: PaperLayout[] = [];
     if (paperW > 0 && paperH > 0 && entities.length > 0) {
-      paperLayouts = JwwReader.createPageLayouts(entities, paperW, paperH);
+      paperLayouts = JwwReader.createPageLayouts(entities, paperW, paperH, hidden);   // 【変更 0.17421】用紙の分け方は見えるレイヤの図形で決める
       // 【修正 0.475】用紙が 1 枚もできなかったときは、図形をモデル空間に残す。0.474 までは用紙 0 枚・図形 0 件になり、
       // 何も描かれなかった (中身が用紙の 1.1 倍を超え、仕切り線が無く、どの升目も用紙の 1 割に届かないとき)
       if (paperLayouts.length) entities = []; // 図形はすべて用紙に振り分けた
@@ -515,10 +515,11 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   // -------------------------------------------------------------------------------------------------
   // ---- 用紙のレイアウトを作る ----
   /*
-   * 縦の仕切り線を見つけて用紙の境目を決め、用紙のレイアウトを作る。
+   * 【追加 0.17421】見える図形が原点を中心にした用紙に収まる (8 割以上が入り、外に別の枠が無いときも) なら、Jw_cad と同じ位置の 1 枚。
+   * そうでなければ、縦の仕切り線を見つけて用紙の境目を決め、用紙のレイアウトを作る。
    * 仕切り線が無ければ決まった升目に分ける。
    */
-  static createPageLayouts(entities: CadEntity[], paperW: number, paperH: number) {
+  static createPageLayouts(entities: CadEntity[], paperW: number, paperH: number, hidden?: Set<string>) {
     // 【変更 0.9943】並べ方 (1 枚に収まるか・縦横の仕切り線・決まった升目・はみ出した図形の振り分け) は部品 (jww_pages.rs) が決める。
     //   図形の範囲 (bounds) と線の端だけを渡し、用紙の枠と図形の番号を受け取る。0.9942 までの TypeScript は tests/unit/ref/jww-9851-ts.ts
     const bb = JwwReader.boxes(entities);
@@ -528,6 +529,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       v.set(bb.subarray(i * 4, i * 4 + 4), i * 9);
       const e = entities[i];
       if (e instanceof CadLine) { v[i * 9 + 4] = 1; v[i * 9 + 5] = e.startPt.x; v[i * 9 + 6] = e.startPt.y; v[i * 9 + 7] = e.endPt.x; v[i * 9 + 8] = e.endPt.y; }
+      if (hidden?.has(e._props.layerName)) v[i * 9 + 4] += 2;   // 【追加 0.17421】隠したレイヤの図形
     }
     const o = withKernels((k, put) => {
       const d = put(new Uint8Array(v.buffer));

@@ -1,5 +1,6 @@
 // 【追加 0.9901】0.9851 の TypeScript の JWW の読み取りを凍結したもの (wasm-kernels-9901.test.ts が新しい版と比べる)。import の置き場と、
 // 部品のテープを使わない (前の TypeScript だけで読む)・Shift_JIS をブラウザと同じ表 (sjis-whatwg) で読む所のほかはそのまま。
+import { dropThin, originSheet } from './jww-pages-17421';   // 【追加 0.17421】
 import { jwwSpecialLayout } from './jww-special-ts';   // 【追加 0.3401】
 import { jwwHasEmbed, jwwImageTrim } from './jww-image-ts';   // 【追加 0.3405】埋め込み文字・【追加 0.3404】画像のトリミング (【変更 0.10021】凍結した控え)
 import { FormatError, UserError } from '../../../src/common/errors';   // 【追加 0.567】
@@ -499,7 +500,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       paperH = paper ? paper.h : 0;
     let paperLayouts: PaperLayout[] = [];
     if (paperW > 0 && paperH > 0 && entities.length > 0) {
-      paperLayouts = JwwReader.createPageLayouts(entities, paperW, paperH);
+      paperLayouts = JwwReader.createPageLayouts(entities, paperW, paperH, hidden);
       // 【修正 0.475】用紙が 1 枚もできなかったときは、図形をモデル空間に残す。0.474 までは用紙 0 枚・図形 0 件になり、
       // 何も描かれなかった (中身が用紙の 1.1 倍を超え、仕切り線が無く、どの升目も用紙の 1 割に届かないとき)
       if (paperLayouts.length) entities = []; // 図形はすべて用紙に振り分けた
@@ -636,6 +637,10 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     if (!text.startsWith('^@BM')) return null;
     const parts = text.slice(4).split(',');
     if (parts.length < 3) return null;
+    // 【変更 0.17421】名前の中の「,」
+    const num = (x: string) => x.trim() === '' || Number.isFinite(Number(x.trim()));
+    const at = parts.findIndex((x, k) => k >= 1 && k < parts.length - 1 && x.trim() !== '' && parts.slice(k).every(num));
+    if (at > 1) parts.splice(0, at, parts.slice(0, at).join(','));
     const path = parts[0], width = Number(parts[1].trim()), height = Number(parts[2].trim());
     if (!path || parts[1].trim() === '' || parts[2].trim() === '' || !Number.isFinite(width) || !Number.isFinite(height) || width === 0 || height === 0) return null;   // 大きさ 0 は描けない
     return { path, width, height, extra: parts.slice(3).map(x => x.trim()) };
@@ -1047,7 +1052,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
           const name = r.readCString(true), segs = r.readDword();
           const len: number[] = [];
           for (let i = 0; i < 10; i++) len.push(r.readDouble());
-          if (segs > 10 || len.some(v => !Number.isFinite(v) || v < 0)) throw new FormatError('JWW: SXF 対応線種の定義が読めません');
+          if (segs > 10 || len.some(v => !Number.isFinite(v) || v < 0)) { sxf.push({ name, mm: [] }); continue; }   // 【変更 0.17421】その欄だけ形なしに
           sxf.push({ name, mm: len.slice(0, segs) });
         }
         info.penExtMm = extW.map(toMm);
@@ -1056,7 +1061,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
           if (seg.length >= 2 && seg.some(v => v > 0)) info.lineTypes[30 + n] = seg.map((v, i) => (i % 2 ? -v : v));
           if (x.name) info.lineTypeNames[30 + n] = x.name;
         });
-        if (ver >= 700) {
+        {   // 【変更 0.17421】版 4.20 から
           skip(10 * 28 + 32 + 16 + 4 + 48);            // 文字の大きさの既定 10 種、文字の位置の整理など
           info.end = r.position();
         }
@@ -1518,7 +1523,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         JwwReader.readCDataBase(reader, version);
         const bNum = reader.readDword();
         reader.readDword();   // 参照されているか
-        reader.readDword();   // 作った時刻 (CTime)
+        if (reader.readDword() === 0x8000000A) { reader.readDword(); reader.readDword(); }   // 作った時刻 (CTime)。【変更 0.17421】64 ビットの時刻
         const bName = reader.readCString(),
           nCnt = JwwReader.readCount(reader);
         const bEnts: CadEntity[] = [];
@@ -1638,7 +1643,14 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    * 縦の仕切り線を見つけて用紙の境目を決め、用紙のレイアウトを作る。
    * 仕切り線が無ければ決まった升目に分ける。
    */
-  static createPageLayouts(entities: CadEntity[], paperW: number, paperH: number) {
+  static createPageLayouts(entities: CadEntity[], paperW: number, paperH: number, hidden?: Set<string>) {
+    // 【変更 0.17421】用紙の割り付けの新しい決まり (jww-pages-17421.ts)。隠したレイヤの図形は分け方を決めるのに使わない
+    const some = entities.some(e => !hidden?.has(e._props.layerName));
+    const vis = entities.filter(e => !some || !hidden?.has(e._props.layerName)), shown = entities.filter(e => !hidden?.has(e._props.layerName));
+    if (originSheet(shown, paperW, paperH)) {
+      const f = new Bounds2D(-paperW / 2, -paperH / 2, paperW / 2, paperH / 2);
+      return [new PaperLayout(entities, f, f, [], paperW, paperH, 0)];
+    }
     // 【変更 0.9521】図形の範囲は 1 度だけ求めて並びに持ち、用紙ごとの振り分けで使い回す。0.9511 までは升目・仕切りごとに
     //   図形の bounds() を作り直し、決まった升目 (最大 400) では 図形の数 × 升目の数 だけ範囲を作っていた
     const bb = JwwReader.boxes(entities);
@@ -1647,6 +1659,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       minY = Infinity,
       maxY = -Infinity;
     for (let k = 0; k < bb.length; k += 4) {
+      if (some && hidden?.has(entities[k / 4]._props.layerName)) continue;
       if (bb[k] < minX) minX = bb[k];
       if (bb[k + 2] > maxX) maxX = bb[k + 2];
       if (bb[k + 1] < minY) minY = bb[k + 1];
@@ -1659,9 +1672,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       const fb = new Bounds2D(cx - paperW / 2, cy - paperH / 2, cx + paperW / 2, cy + paperH / 2);
       return [new PaperLayout(entities, fb, fb, [], paperW, paperH, 0)];
     }
-    const sep = JwwReader.detectPageSeparators(entities, paperW);
-    const lays = sep ? JwwReader.createPagesFromSeparators(entities, paperW, paperH, sep, bb)
-      : JwwReader.createPagesWithFixedGrid(entities, paperW, paperH, minX, maxX, minY, maxY, bb);
+    const sep = JwwReader.detectPageSeparators(shown, paperW);
+    const lays = sep ? JwwReader.createPagesFromSeparators(entities, paperW, paperH, sep, bb, shown)
+      : dropThin(JwwReader.createPagesWithFixedGrid(entities, paperW, paperH, minX, maxX, minY, maxY, bb), e => !hidden?.has(e._props.layerName));
     return JwwReader.assignLeftovers(entities, lays, bb);
   }
   /** 【追加 0.9521】図形ごとの範囲 [minX, minY, maxX, maxY] を並べたもの (図形の順) */
@@ -1773,10 +1786,10 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     };
   }
   // -------------------------------------------------------------------------------------------------
-  static createPagesFromSeparators(entities: CadEntity[], paperW: number, paperH: number, sep: NonNullable<ReturnType<typeof JwwReader.detectPageSeparators>>, bb = JwwReader.boxes(entities)) {
+  static createPagesFromSeparators(entities: CadEntity[], paperW: number, paperH: number, sep: NonNullable<ReturnType<typeof JwwReader.detectPageSeparators>>, bb = JwwReader.boxes(entities), shown = entities) {
     // 【追加 0.7431】用紙が縦にも並ぶ (横の枠線が用紙の高さおきにある) ときは、行ごとに分ける。
     // 0.7430 までは真ん中の 1 行だけを用紙にし、ほかの行の図形を捨てていた
-    const rows = JwwReader.detectRowSeparators(entities, paperW, paperH);
+    const rows = JwwReader.detectRowSeparators(shown, paperW, paperH);
     if (rows) return JwwReader.createPagesFromGrid(entities, paperW, paperH, sep.splits, rows, bb);
     const cy = (sep.fMinY + sep.fMaxY) / 2,
       yMin = cy - paperH / 2,
