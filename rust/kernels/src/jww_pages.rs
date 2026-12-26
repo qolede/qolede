@@ -1,7 +1,7 @@
 // =================================================================================================
 // 【追加 0.9943】Jw_cad の図面を用紙に並べる所 (0.9912 までの jww.ts の createPageLayouts・assignLeftovers・detectPageSeparators・
 //   createPagesFromSeparators・detectRowSeparators・createPagesFromGrid・createPagesWithFixedGrid) を写した。
-//   図形の範囲 (bounds) は JS の図形が求めて渡す (図形ごとに 9 つ: minX, minY, maxX, maxY, 線か (1/0), 線の始点 x, y, 終点 x, y)。
+//   図形の範囲 (bounds) は JS の図形が求めて渡す (図形ごとに 9 つ: minX, minY, maxX, maxY, 線か (1/0。【追加 0.12481】隠したレイヤの図形は +2), 線の始点 x, y, 終点 x, y)。
 //   結果は OUT_F64: 用紙の数、用紙ごとに (枠 minX, minY, maxX, maxY, 枠を 2 つ作るか (1 = 用紙の範囲と枠を別の物に), 図形の数, 図形の番号 …)。
 //   Math.min・Math.max は NaN を NaN にする (JS と同じ)。
 //   0.9912 の TypeScript は tests/unit/ref/jww-9851-ts.ts、比べるのは tests/unit/wasm-kernels-9901.test.ts。
@@ -15,8 +15,10 @@ struct Page { f: [f64; 4], two: bool, ents: Vec<usize> }   // ページ 1 枚 (�
 struct In<'a> { v: &'a [f64], n: usize }   // JS の渡した図形の並び (1 つ 9 個ずつの数) の読み手
 impl<'a> In<'a> {
     fn b(&self, i: usize, k: usize) -> f64 { self.v[i * 9 + k] }   // 図形 i の記録の k 番目の数
-    /// 線なら (始点 x, y, 終点 x, y)
-    fn line(&self, i: usize) -> Option<(f64, f64, f64, f64)> { if self.v[i * 9 + 4] != 0.0 { Some((self.b(i, 5), self.b(i, 6), self.b(i, 7), self.b(i, 8))) } else { None } }
+    /// 【追加 0.12481】隠していないレイヤの図形か (用紙の分け方は見える図形だけで決める)
+    fn vis(&self, i: usize) -> bool { self.v[i * 9 + 4] < 2.0 }
+    /// 見える線なら (始点 x, y, 終点 x, y)
+    fn line(&self, i: usize) -> Option<(f64, f64, f64, f64)> { if self.v[i * 9 + 4] == 1.0 { Some((self.b(i, 5), self.b(i, 6), self.b(i, 7), self.b(i, 8))) } else { None } }
 }
 
 /// 寄せた値の並び (間が gap 以下・未満で同じまとまり) の平均
@@ -121,6 +123,7 @@ fn pages_fixed_grid(d: &In, paper_w: f64, paper_h: f64, min_x: f64, max_x: f64, 
     if !((i_max - i_min + 1.0) * (j_max - j_min + 1.0) <= 400.0) { return Vec::new(); }
     if ![i_min, i_max, j_min, j_max].iter().all(|&v| safe_int(v)) { return Vec::new(); }
     let mut out = Vec::new();
+    let mut thin = Vec::new();   // 【追加 0.12481】中心の入る図形の少ない升目の番号 (ほかに用紙があれば捨てる。図形は近い用紙に足される)
     let mut j = j_max;
     while j >= j_min {
         let mut i = i_min;
@@ -140,12 +143,18 @@ fn pages_fixed_grid(d: &In, paper_w: f64, paper_h: f64, min_x: f64, max_x: f64, 
                         if cy2 > e_my { e_my = cy2; }
                     }
                 }
-                if ((e_mx - emx) * (e_my - emy)) / (paper_w * paper_h) >= 0.10 { out.push(Page { f: [p_min_x, p_min_y, p_max_x, p_max_y], two: true, ents }); }
+                if ((e_mx - emx) * (e_my - emy)) / (paper_w * paper_h) >= 0.10 {
+                    let mid = ents.iter().filter(|&&n| d.vis(n) && { let (cx, cy) = ((d.b(n, 0) + d.b(n, 2)) / 2.0, (d.b(n, 1) + d.b(n, 3)) / 2.0); cx >= p_min_x && cx < p_max_x && cy >= p_min_y && cy < p_max_y }).count();
+                    if mid < CELL_MIN { thin.push(out.len()); }
+                    out.push(Page { f: [p_min_x, p_min_y, p_max_x, p_max_y], two: true, ents });
+                }
             }
             i += 1.0;
         }
         j -= 1.0;
     }
+    if !thin.is_empty() && thin.len() < out.len() && !frame_outside(d, paper_w, paper_h) {   // 外に用紙の枠があるときは、中身の少ない用紙かもしれないので捨てない
+        let mut k = 0; out.retain(|_| { k += 1; !thin.contains(&(k - 1)) }); }
     out
 }
 
@@ -177,19 +186,106 @@ fn assign_leftovers(d: &In, lays: &mut [Page]) {
     }
 }
 
+/// 【追加 0.12481】図面の用紙は原点を中心にした 1 枚 (Jw_cad の用紙の枠) とみなせるか。Jw_cad の用紙はいつも原点が中心で、用紙の外は下書きや
+/// 部品の置き場に使われることが多い。2 = 見える図形が全部 (2 % のはみ出しまで) 用紙に入る。1 = 8 割以上が入り、外に用紙の枠が無い (今までの分け方で
+/// 外に用紙らしいまとまり (sheet_like) も無ければ 1 枚とする)。0 = みなさない。
+/// 0.12451 までは図形の範囲の真ん中に用紙を置いたので用紙の余白が Jw_cad と違い、外に図形が 1 つあるだけで何枚にも分かれることがあった
+fn origin_sheet(d: &In, w: f64, h: f64) -> u8 {
+    let (hx, hy) = (w * 0.52, h * 0.52);
+    let (mut n, mut inside) = (0usize, 0usize);
+    for i in 0..d.n {
+        if !d.vis(i) { continue; }
+        n += 1;
+        if d.b(i, 0) >= -hx && d.b(i, 2) <= hx && d.b(i, 1) >= -hy && d.b(i, 3) <= hy { inside += 1; }
+    }
+    if n == 0 { 0 } else if inside == n { 2 } else if inside as f64 >= n as f64 * 0.8 && !frame_outside(d, w, h) { 1 } else { 0 }
+}
+/// 今までの分け方の用紙 p に、原点の用紙の外の図形が用紙らしく広がっているか (中心が p に入る見える図形が SHEET_MIN 個以上で、縦横とも用紙の半分以上)。
+/// 枠の線の無い 2 枚目の用紙を、1 枚にまとめて見失わないため。用紙の 1.5 倍を超える図形 (長い線) は数えない
+fn sheet_like(d: &In, p: &Page, w: f64, h: f64) -> bool {
+    let (hx, hy) = (w * 0.52, h * 0.52);
+    let (mut c, mut x0, mut y0, mut x1, mut y1) = (0usize, f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for i in 0..d.n {
+        let (a, b, e, f) = (d.b(i, 0), d.b(i, 1), d.b(i, 2), d.b(i, 3));
+        if !d.vis(i) || (a >= -hx && e <= hx && b >= -hy && f <= hy) || e - a > w * 1.5 || f - b > h * 1.5 { continue; }
+        let (cx, cy) = ((a + e) / 2.0, (b + f) / 2.0);
+        if !(cx >= p.f[0] && cx < p.f[2] && cy >= p.f[1] && cy < p.f[3]) { continue; }
+        c += 1;
+        if a < x0 { x0 = a; }
+        if b < y0 { y0 = b; }
+        if e > x1 { x1 = e; }
+        if f > y1 { y1 = f; }
+    }
+    c >= SHEET_MIN && x1 - x0 >= w * 0.5 && y1 - y0 >= h * 0.5
+}
+/// 何枚かに分けたとき、Jw_cad の用紙 (原点が中心の 1 枚) に見える図形があるのに、どの用紙の枠にも入っていなければ、原点の用紙を先頭に足す。
+/// 「入っていない」は、中心が原点の用紙の中にある見える図形のうち、SHEET_MIN 個以上かつ 2 割以上がどの枠の中にも無いこと
+fn add_origin(d: &In, lays: &mut Vec<Page>, w: f64, h: f64) {
+    if lays.is_empty() { return; }
+    let (hx, hy) = (w / 2.0, h / 2.0);
+    let (mut all, mut lost) = (0usize, 0usize);
+    for i in 0..d.n {
+        if !d.vis(i) { continue; }
+        let (cx, cy) = ((d.b(i, 0) + d.b(i, 2)) / 2.0, (d.b(i, 1) + d.b(i, 3)) / 2.0);
+        if !(cx.abs() <= hx && cy.abs() <= hy) { continue; }
+        all += 1;
+        if !lays.iter().any(|p| cx >= p.f[0] && cx <= p.f[2] && cy >= p.f[1] && cy <= p.f[3]) { lost += 1; }
+    }
+    if lost < SHEET_MIN || lost * 5 < all { return; }
+    let ents = (0..d.n).filter(|&n| d.b(n, 2) >= -hx && d.b(n, 0) <= hx && d.b(n, 3) >= -hy && d.b(n, 1) <= hy).collect();
+    lays.insert(0, Page { f: [-hx, -hy, hx, hy], two: true, ents });
+}
+const SHEET_MIN: usize = 20;   // 用紙らしいまとまりとみなす図形の数
+const CELL_MIN: usize = 5;   // 決まった升目で、中心が升目に入る見える図形がこれより少ない升目は用紙にしない (長い線が横切るだけの升目)
+/// 原点の用紙の外に、用紙の枠らしい形 (用紙の幅の 0.6〜1.5 倍の横線の両端に、高さの 0.6〜1.5 倍の縦線が付くもの) があるか
+fn frame_outside(d: &In, w: f64, h: f64) -> bool {
+    const EPS: f64 = 2.0;   // 角の合わせの許し (mm)
+    let key = |x: f64, y: f64| ((x / EPS).floor() as i64, (y / EPS).floor() as i64);
+    let mut ends: crate::jsutil::FxMap<(i64, i64), Vec<(f64, f64, f64)>> = Default::default();   // 縦線の端 (x, y, 縦線の中の y)
+    let mut hs: Vec<(f64, f64, f64)> = Vec::new();   // 横線 (左, 右, y)
+    for i in 0..d.n {
+        let Some((sx, sy, ex, ey)) = d.line(i) else { continue; };
+        let (dx, dy) = ((ex - sx).abs(), (ey - sy).abs());
+        if dx < 1.0 && dy >= h * 0.6 && dy <= h * 1.5 {
+            let m = (sy + ey) / 2.0;
+            for (x, y) in [(sx, sy), (ex, ey)] { ends.entry(key(x, y)).or_default().push((x, y, m)); }
+        } else if dy < 1.0 && dx >= w * 0.6 && dx <= w * 1.5 { hs.push((sx.min(ex), sx.max(ex), (sy + ey) / 2.0)); }
+    }
+    let at = |x: f64, y: f64| -> Vec<f64> {   // (x, y) に端のある縦線の、中の y の並び
+        let (kx, ky) = key(x, y);
+        let mut out = Vec::new();
+        for a in -1..=1 { for b in -1..=1 { if let Some(v) = ends.get(&(kx + a, ky + b)) { out.extend(v.iter().filter(|e| (e.0 - x).abs() <= EPS && (e.1 - y).abs() <= EPS).map(|e| e.2)); } } }
+        out
+    };
+    hs.iter().any(|&(l, r, y)| {
+        let left = at(l, y);
+        if left.is_empty() { return false; }
+        let right = at(r, y);
+        let cx = (l + r) / 2.0;
+        left.iter().any(|&m| (cx.abs() > w / 2.0 || m.abs() > h / 2.0) && right.iter().any(|&q| (q - m).abs() <= EPS))
+    })
+}
+
 /// createPageLayouts。v は図形ごとに 9 つ (上の説明)、n は図形の数
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn jww_pages(v: *const f64, n: usize, paper_w: f64, paper_h: f64) { unsafe {
     let s = if n == 0 { &[][..] } else { std::slice::from_raw_parts(v, n * 9) };
     let d = In { v: s, n };
     let (mut min_x, mut max_x, mut min_y, mut max_y) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
+    let some = (0..n).any(|i| d.vis(i));   // 見える図形が無ければ、全部の図形で決める
     for i in 0..n {
+        if some && !d.vis(i) { continue; }   // 【変更 0.12481】隠したレイヤの図形は範囲に入れない (0.12451 までは隠した図形のために何枚にも分かれた)
         if d.b(i, 0) < min_x { min_x = d.b(i, 0); }
         if d.b(i, 2) > max_x { max_x = d.b(i, 2); }
         if d.b(i, 1) < min_y { min_y = d.b(i, 1); }
         if d.b(i, 3) > max_y { max_y = d.b(i, 3); }
     }
-    let lays: Vec<Page> = if max_x - min_x <= paper_w * 1.1 && max_y - min_y <= paper_h * 1.1 {
+    let origin = origin_sheet(&d, paper_w, paper_h);
+    let one = || vec![Page { f: [-paper_w / 2.0, -paper_h / 2.0, paper_w / 2.0, paper_h / 2.0], two: false, ents: (0..n).collect() }];
+    let small = max_x - min_x <= paper_w * 1.1 && max_y - min_y <= paper_h * 1.1;
+    let lays: Vec<Page> = if origin == 2 || (origin == 1 && small) {
+        one()
+    } else if small {
         let (cx, cy) = ((min_x + max_x) / 2.0, (min_y + max_y) / 2.0);
         vec![Page { f: [cx - paper_w / 2.0, cy - paper_h / 2.0, cx + paper_w / 2.0, cy + paper_h / 2.0], two: false, ents: (0..n).collect() }]
     } else {
@@ -197,8 +293,7 @@ pub unsafe extern "C" fn jww_pages(v: *const f64, n: usize, paper_w: f64, paper_
             Some(sep) => pages_from_separators(&d, paper_w, paper_h, &sep),
             None => pages_fixed_grid(&d, paper_w, paper_h, min_x, max_x, min_y, max_y),
         };
-        assign_leftovers(&d, &mut lays);
-        lays
+        if origin == 1 && !lays.iter().any(|p| sheet_like(&d, p, paper_w, paper_h)) { one() } else { add_origin(&d, &mut lays, paper_w, paper_h); assign_leftovers(&d, &mut lays); lays }
     };
     let mut out: Vec<f64> = vec![lays.len() as f64];
     for l in &lays {
