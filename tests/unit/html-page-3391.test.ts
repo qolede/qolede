@@ -2,7 +2,8 @@
 // 【追加 0.3391】HTML をページの形で安全に見る (formats/text/html-page)。画面 (影の木・消毒・画像・CSS・リンク) は
 // Chrome の煙試験 tests/regress/html-page-smoke.mjs で確かめる
 import { describe, expect, test } from 'vitest';
-import { HtmlBook, legacyToStyle, unframe, HTML_EXTS } from '../../src/app/formats/text/html-page';
+import { HtmlBook, unframe, HTML_EXTS } from '../../src/app/formats/text/html-page';
+import { legacyToStyle } from '../../src/app/formats/text/legacy-style';
 import { detectTextEncoding, htmlMetaEncoding } from '../../src/common/text-encoding';
 import { HIDDEN_EXTENSIONS } from '../../src/app/base/app-state';
 import { FileTypeConfig, getFileCategory } from '../../src/app/delivery/file-kinds';

@@ -23,6 +23,9 @@ import type { FileRec } from '../../base/file-rec';
 import { showUnsupported } from '../../shell/unsupported';
 import { ReadLog } from '../../base/read-log';
 import { EpubBook, attrNs, elementsNamed, renameEpubProps, resolvePath, scopeSelector, splitImports, viewportOf } from './epub-read';
+import { isTextBook, openEbook } from './ebook-open';   // 【追加 0.17111】EPUB のほかの電子書籍も
+import { isAozoraFile } from './aozora-read';   // 【追加 0.17112】
+import { findDeliveryFile } from '../../base/delivery-file';   // 【追加 0.17112】
 import { decodeXmlBytes } from '../../../common/text-encoding';   // 【変更 0.1563】0.1562 までは epub-read が同じものを decodeXml の名前で出し直していた
 import { clipText } from '../../../common/text-clip';   // 【追加 0.1971】
 import { bytesToBase64 } from '../../../common/base64';   // 【追加 0.12325】
@@ -76,7 +79,7 @@ function plainMath(m: Element, d: Document): Element {
 /* 属性の欄・状態の欄に出す本の概要 (File ごとに控える) */
 interface EpubInfo {
   title: string; creators: string[]; language: string; publisher: string; date: string; version: string;
-  chapters: number; toc: number; rtl: boolean; fixed: boolean; vertical: boolean; notes: string[];
+  format: string; pageUnit: boolean; chapters: number; toc: number; rtl: boolean; fixed: boolean; vertical: boolean; notes: string[];
 }
 
 // 影の木の中の土台の CSS。本の CSS より前に置く (本の CSS が上書きできる所と、できない所 (!important) を分ける)
@@ -96,6 +99,7 @@ const BASE_CSS = `
 .epub-fixed-page { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; background: #fff; }
 .epub-fixed-page .epub-body { max-inline-size: none; padding: 0; margin: 0; inline-size: 100%; block-size: 100%; }
 .epub-fixed-page img { max-inline-size: none; max-block-size: none; }
+.epub-fixed-page .epub-comic-page img { display: block; inline-size: 100%; block-size: 100%; }
 .epub-image-page { display: flex; align-items: center; justify-content: center; min-block-size: 100%; }
 ::highlight(epub-find) { background-color: #ffe066; color: #000; }
 .epub-missing { display: inline-block; padding: 0.2em 0.5em; border: 1px dashed #999; color: #666; font-size: 0.85em; }
@@ -106,6 +110,9 @@ type Res = { url: string | null; bytes: number };   // 本文から参照する�
 const EpubView_ = {
   // 下端の帯 (PageBar) と状態の欄 (StatusBar) は shell/start が入れる (ここから shell を読むと読み合いになるため。AudioView.lateInfo と同じ)
   barAttach: null as (() => void) | null,   // 章送りの帯を出す
+  reopen: null as (() => void) | null,       // 【追加 0.17112】今のファイルを開き直す (青空文庫の「文字のまま」と「本」の切り替え)
+  asText: false,         // 【追加 0.17112】青空文庫のテキストを文字のまま見るか (開いている間だけ覚える)
+  yoko: false,           // 【追加 0.17112】青空文庫のテキストを横書きで見るか
   changed: null as (() => void) | null,     // 章が変わった・変わり始めた (帯と状態の欄を描き直す)
   gen: 0,
   book: null as EpubBook | null,
@@ -145,6 +152,8 @@ const EpubView_ = {
       const t = EpubView.book && EpubView.book.toc[parseInt(v, 10)];
       if (t) void EpubView.goPath(t.path, t.frag);
     });
+    pageEl('epub-yoko').addEventListener('click', () => { void EpubView.toggleYoko(); });
+    pageEl('epub-raw').addEventListener('click', () => EpubView.setAsText(true));
     return sh;
   },
 
@@ -158,15 +167,15 @@ const EpubView_ = {
     EpubView.scale = 1;
     const el = EpubView.el;
     if (file.size > EPUB_FILE_BYTES) {
-      showUnsupported('この EPUB は大きすぎるため表示しません (' + mbText(EPUB_FILE_BYTES) + ' まで)。');
+      showUnsupported('この電子書籍は大きすぎるため表示しません (' + mbText(EPUB_FILE_BYTES) + ' まで)。');
       return;
     }
     let book: EpubBook;
     try {
-      book = await EpubBook.open(file);
+      book = await openEbook(file, fileData.name, { near: nearFile(fileData), vertical: !EpubView.yoko });
     } catch (e) {
       if (gen !== EpubView.gen || !isLive()) return;
-      showUnsupported(failText('この EPUB', e), errorKind(e) !== 'format' && errorKind(e) !== 'user');
+      showUnsupported(failText('この電子書籍', e), errorKind(e) !== 'format' && errorKind(e) !== 'user');
       ReadLog.put(String((fileData.file && fileData.file.customPath) || fileData.name), fileData.name, fileData.id, 'epub', ['読み込めなかった: ' + ((e as Error).message || e)], true);
       return;
     }
@@ -175,15 +184,42 @@ const EpubView_ = {
     EpubView.setup();
     el.style.display = 'flex';
     EpubView.fillToc(book);
+    EpubView.syncTextButtons();
     const m = book.pkg.meta;
     EpubView.infoCache.set(file, {
       title: m.title, creators: m.creators, language: m.language, publisher: m.publisher, date: m.date, version: m.version,
-      chapters: book.pkg.spine.length, toc: book.toc.length, rtl: book.pkg.rtl, fixed: book.pkg.fixed, vertical: false, notes: book.notes.slice()
+      format: book.formatName, pageUnit: book.pageUnit, chapters: book.pkg.spine.length, toc: book.toc.length, rtl: book.pkg.rtl, fixed: book.pkg.fixed, vertical: false, notes: book.notes.slice()
     });
     if (book.pkg.spine.length > 1 && EpubView.barAttach) EpubView.barAttach();
     await EpubView.go(0);
     if (gen === EpubView.gen) { const inf = EpubView.infoCache.get(file); if (inf) inf.vertical = EpubView.vertical; }
     EpubView.notify();
+  },
+
+  /* 【追加 0.17112】青空文庫の書式のテキストなら、本の形で見せるものか (「文字のまま」を選んでいれば false) */
+  async wantsText(fileData: FileRec): Promise<'book' | 'text' | null> {
+    if (!isTextBook(fileData.name) || !fileData.file || !await isAozoraFile(fileOf(fileData))) return null;
+    return EpubView.asText ? 'text' : 'book';
+  },
+  /* 今の本が、その文字のファイルのものか (種類は文字のままなので、画面の部品が見分けるのに使う) */
+  showsText(file: Blob | null | undefined): boolean { return !!file && EpubView.file === file && !!EpubView.book?.plainText; },
+  setAsText(v: boolean) { EpubView.asText = v; EpubView.reopen?.(); },   // 本と文字のままを替えて開き直す
+  /* 縦書き・横書きを替える。今の章の、読んでいた割合の所へ戻す */
+  async toggleYoko() {
+    const b = EpubView.book;
+    if (!b?.plainText) return;
+    const p = EpubView.scroller ? EpubView.pos() : null;
+    EpubView.yoko = !EpubView.yoko;
+    b.setVertical(!EpubView.yoko);
+    EpubView.syncTextButtons();
+    await EpubView.go(EpubView.index);
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (p && p.max > 0 && EpubView.book === b && EpubView.scroller) EpubView.scrollBy(p.at / p.max * EpubView.pos().max); }));
+  },
+  syncTextButtons() {   // 青空文庫のテキストのときだけ、2 つのボタンを出す
+    const on = !!EpubView.book?.plainText;
+    const w = pageEl('epub-yoko');
+    w.hidden = pageEl('epub-raw').hidden = !on;
+    w.textContent = EpubView.yoko ? '縦書き' : '横書き';
   },
 
   /* 目次の選択肢を作る (入れ子は字下げ) */
@@ -301,8 +337,18 @@ const EpubView_ = {
     if (/^image\//.test(sp.type) && sp.type !== 'image/svg+xml') {
       const r = await res(path);
       body.classList.add('epub-image-page');
-      if (r.url) { const im = inert.createElement('img'); im.setAttribute('src', r.url); im.setAttribute('alt', ''); body.appendChild(im); }
-      return { node: root, sheets, urls, vertical: false, fixed: null };
+      if (r.url) {
+        const im = inert.createElement('img');
+        im.setAttribute('src', r.url); im.setAttribute('alt', ''); body.appendChild(im);
+        // 【追加 0.17111】ページの画像 (漫画の書庫など) は、その画像の大きさの紙として窓に合わせ、拡大・縮小もできるようにする
+        if (sp.fixed) {
+          const probe = new Image();
+          probe.src = r.url;
+          try { await probe.decode(); fixed = { w: probe.naturalWidth || 1, h: probe.naturalHeight || 1 }; body.classList.replace('epub-image-page', 'epub-comic-page'); }
+          catch (e) { ignored('読めない画像は、出せない印にする', e); EpubView.markMissing(im); }
+        }
+      }
+      return { node: root, sheets, urls, vertical: false, fixed };
     }
     const src = decodeXmlBytes(await b.bytes(path, EPUB_PART_BYTES));
     total += src.length;
@@ -772,9 +818,14 @@ const EpubView_ = {
     if (!b || file !== EpubView.file) return '';
     const n = b.pkg.spine.length;
     return '<span class="sb-sep">│</span><span class="sb-k">' + EpubSpineSource.kind() + '</span> ' + (EpubView.index + 1) + ' / ' + n +
-      (EpubView.vertical ? '<span class="sb-sep">│</span>縦書き' : '') + (b.pkg.fixed ? '<span class="sb-sep">│</span>固定レイアウト' : '');
+      (EpubView.vertical ? '<span class="sb-sep">│</span>縦書き' : '') + (b.pkg.fixed && !b.pageUnit ? '<span class="sb-sep">│</span>固定レイアウト' : '') + (b.pageUnit && b.pkg.rtl ? '<span class="sb-sep">│</span>右開き' : '');
   }
 };
+/* 【追加 0.17112】成果品の中で、そのファイルと同じフォルダーにあるファイルを名前で引く (青空文庫の挿絵) */
+function nearFile(fileData: FileRec): (name: string) => Blob | null {
+  const id = String(fileData.id), dir = id.slice(0, id.lastIndexOf('/') + 1);
+  return name => findDeliveryFile(dir + name)?.file || null;
+}
 /* CSS の文字列の \ の書き方を戻す (\" \\ \41 など) */
 function cssUnescape(s: string): string {
   return s.replace(/\\([0-9a-f]{1,6})\s?|\\(.)/gi, (_m, hex: string, ch: string) => hex ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10FFFF) || 0xFFFD) : ch);
@@ -786,5 +837,5 @@ export const EpubSpineSource = {
   index: () => EpubView.target >= 0 ? EpubView.target : EpubView.index,
   label: (i: number) => EpubView.labelOf(i),
   go: (i: number) => EpubView.go(i),
-  kind: () => EpubView.book?.pkg.fixed ? 'ページ' : '章'
+  kind: () => EpubView.book?.pkg.fixed || EpubView.book?.pageUnit ? 'ページ' : '章'
 };

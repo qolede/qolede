@@ -5,3 +5,4 @@ tests/fixtures/** -text
 tests/fixtures/make.mjs text eol=lf
 # 【追加 0.10041】試験用の文字の表 (バイナリ)
 tests/unit/ref/*.bin -text
+rust/kernels/src/ids.bin binary
