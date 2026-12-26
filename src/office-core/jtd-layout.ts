@@ -535,7 +535,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     if (ind) {
       // 【変更 0.10861】字下げの 1 字は字送り (文字の大きさ + 字間)。一太郎の PDF で、4 字下げの行の頭は余白から 4 × 字送りの所にあった
       // (字送り 3.95 mm・文字の大きさ 3.70 mm の文書で 1 字あたり 0.25 mm、8 字下げで 2 mm 左にずれていた)。0.10860 までは文字の大きさ (em) で測っていた
-      const u = (v: number) => ind.mm ? v / 100 + 'mm' : 'calc(' + v / 2 * indEm + ' * (1em + var(--jtd-ls, 0em)))';
+      const own = ind.emPt && ps ? ind.emPt / ps.fontPt * indEm : indEm;   // 【追加 0.17261】段落スタイルの字下げは、スタイルの字で数える
+      const u = (v: number) => ind.mm ? v / 100 + 'mm' : 'calc(' + v / 2 * own + ' * (1em + var(--jtd-ls, 0em)))';
       if (ind.left) el.style.paddingInlineStart = u(ind.left);   // 【変更 0.275】行の始まりの側 (横書きは左、縦書きは上)
       if (ind.right) el.style.paddingInlineEnd = u(ind.right);
       if (ind.firstLeft !== ind.left) el.style.textIndent = u(ind.firstLeft - ind.left);
@@ -1369,7 +1370,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   const NO_HEAD = '、。，．）」』】〕〉》：；？！゛゜,.)]}!?:;%｡､｣ﾞﾟ', NO_TAIL = '（「『【〔〈《([{｢', SQ_CLOSE = '、。，．）」』】〕〉》', SQ_OPEN = '（「『【〔〈《';
   const wrapFree = (b: JtdxPara): JtdxPara | null => {
     if (!ps || vert || fm?.oldFigs) return null;
-    const ind = b.indent, em0 = ps.fontPt * 25.4 / 72, k = b.look?.pitch !== undefined ? 1 + b.look.pitch : hCharMm / em0, mm = (v: number) => ind?.mm ? v / 100 : v / 2 * em0 * k;
+    const ind = b.indent, em0 = ps.fontPt * 25.4 / 72, k = b.look?.pitch !== undefined ? 1 + b.look.pitch : hCharMm / em0, mm = (v: number) => ind?.mm ? v / 100 : v / 2 * (ind?.emPt ? ind.emPt * 25.4 / 72 : em0) * k;
     const docFace = docFontOf(), full = (lineW + spare) / MM;
     type Ch = { r: number; i: number; c: string; w: number; em: number; sq: number; west?: boolean };   // r: 何番目の run か、i: 字の位置、west: 欧文の書体の英数字
     const L: Ch[] = [];
