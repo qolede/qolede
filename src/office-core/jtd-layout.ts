@@ -37,6 +37,7 @@ function oldLine(el: HTMLElement, kind: number) {
   if (shape) el.style.textDecorationStyle = shape;
   if (kind === 3 || kind === 6 || kind === 13 || kind === 15) el.style.textDecorationThickness = '3px';   // 【変更 0.12301】13 は太い波線
 }
+const GRID_FILL = 0.79;   // 【追加 0.12311】行取りで 1 行に入る字の大きさ (行送りに対する割合)
 const GAPS = /[^\x00-\xff　｡-ﾟ、。，．・：；！？（）［］｛｝「」『』【】〔〕〈〉《》]/;   // 【追加 0.12221】欧文の書体の英数字との間をあける字
 const DOT = 'radial-gradient(circle, #444 0.5px, transparent 0.9px)';   // 【追加 0.12151】網掛けの点 1 つ
 /* 【追加 0.12151】古い一太郎の網掛け。黒い点と斜線の模様を字の後ろに敷く (1 ごくまばらな点・2 まばらな点・3 細かい点・5 左上から右下への斜線。一太郎ビューアの表示に合わせた。ほかの番号は見つかっていない) */
@@ -149,7 +150,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   let cellPx = cellPxOf();
   const gridUnit = (units: number) => (units * cellPx / 4 > lineW + cellPx * 2 ? (lineW + cellPx * 2) / units : cellPx / 4);   // 表の格子 1 つの幅 (行からはみ出すなら縮める)
   // 【追加 0.12201】標準と違う大きさ (pt) の字の行の高さの差 (mm)。一太郎の行の高さは、その行のいちばん大きい字 + 行間
-  const extraMm = (pt: number) => (ps && pt > 0 && !fm?.oldFigs ? (pt - ps.fontPt) * 25.4 / 72 : 0);
+  // 【追加 0.12311】行取りの文書 (lineGrid) は、行の高さが標準の行送りの整数倍。字が 1 行ぶんに入れば、大きさが違っても 1 行
+  const gridLines = (pt: number) => pt <= (ps?.fontPt ?? 0) + 0.01 ? 1 : Math.max(1, Math.ceil(pt * 25.4 / 72 / pitchMm / GRID_FILL - 1e-6));
+  const extraMm = (pt: number) => (!ps || !(pt > 0) || fm?.oldFigs ? 0 : ps.lineGrid && !vert ? (gridLines(pt) - 1) * pitchMm : (pt - ps.fontPt) * 25.4 / 72);
   const runsPt = (rs: JtdxPara['runs']) => rs.reduce((m, r) => (ps && (r.text || r.anchor !== undefined) ? Math.max(m, (r.style?.sizePt || ps.fontPt) * (r.style?.scaleY || 100) / 100) : m), 0);   // 並びのいちばん大きい字 (pt。字が無ければ 0)
   const markPt = (p: JtdxPara) => (p.brPt === undefined || !ps ? 0 : p.brPt || p.look?.sizePt || ps.fontPt);   // 字のある段落の、改行の印の大きさ (pt。最後の行でなければ 0)
   const feedMm = (f: JtdxFeed | null | undefined, pt = 0) => {   // 行送りの指定を mm に (無ければ null)。【変更 0.12201】2/3 などの割合は、その行の高さ (字の大きさ pt) に掛ける
@@ -546,6 +549,11 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       el.style.fontSize = ownPt + 'pt';
       if (lh === null) { const h = (pitchMm + extraMm(ownPt)).toFixed(2) + 'mm'; el.style.lineHeight = h; el.style.setProperty('--jtd-plh', h); }
       adv?.use(el, baseFont, ownPt, false);
+    }
+    // 【追加 0.12311】行取りの行の基準線は、行の高さ − 行間 の 0.859 (明朝の字の上の部分)。標準と違う大きさの字は、その基準線にそろえる
+    if (ps?.lineGrid && !vert && linePt && !scaled) {
+      const em = linePt * 25.4 / 72, dy = 0.859 * (gridLines(linePt) * pitchMm - (pitchMm - ps.fontPt * 25.4 / 72) - em);
+      if (Math.abs(dy) > 0.02) el.style.setProperty('--jtd-dy', dy.toFixed(2) + 'mm');
     }
     if (p.sp && ps) { if (p.sp[0]) el.style.paddingBlockStart = p.sp[0] / 100 + 'mm'; if (p.sp[1]) el.style.paddingBlockEnd = p.sp[1] / 100 + 'mm'; }   // 【追加 0.12201】段落の前と後のあき
     // 最後の行から次の段落への送り (後ろの組) は、行の高さとの差を下の余白で足す
