@@ -592,7 +592,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
                 b.close_row();
                 b.reset_line_state();
             } else if code == 0x0c {
-                // 【変更 0.17251】表の行のセルの中の改ページは、行の終わり (000E) の代わりで、表もそこで終わる。これまでは改ページを捨てて行を閉じず、
+                // 【変更 0.12421】表の行のセルの中の改ページは、行の終わり (000E) の代わりで、表もそこで終わる。これまでは改ページを捨てて行を閉じず、
                 // 後ろの本文が次の表まで、最後のセルの中に入っていた (一太郎の PDF では、後ろの本文は次の用紙の頭から始まる)
                 if b.row.is_some_and(|r| !b.g.rows[r].cells.is_empty()) { b.close_row(); b.reset_line_state(); } else { b.flush_para(false); }
                 if b.row.is_none() { b.close_table(); b.page_break += 1; }
@@ -1031,7 +1031,7 @@ fn header_graphs(b: &[u8]) -> Vec<(u32, Graph)> {
 
 /// frames
 pub(crate) struct Frame { pub(crate) id: u32, pub(crate) kind: u32, pub(crate) item: u32, pub(crate) x: i32, pub(crate) y: i32, pub(crate) w: u32, pub(crate) h: u32, pub(crate) fixed: bool, pub(crate) on_text: bool, pub(crate) wrap: u32, pub(crate) h_align: u32,
-    pub(crate) inline: bool, pub(crate) from_body: bool, pub(crate) over: bool }   // 【追加 0.17251】inline: 字のように行に並ぶ (語 6 = 0)、from_body: 用紙に固定した枠を本文の左上から測る (語 7 = 0)、over: 文字がよけない (語 21 = 1)
+    pub(crate) inline: bool, pub(crate) from_body: bool, pub(crate) over: bool }   // 【追加 0.12421】inline: 字のように行に並ぶ (語 6 = 0)、from_body: 用紙に固定した枠を本文の左上から測る (語 7 = 0)、over: 文字がよけない (語 21 = 1)
 pub(crate) fn frames_of(b: &[u8]) -> Vec<Frame> {   // 枠の記録 (0x0102) の並びを読んで Frame の一覧にする (4096 まで)。先頭が文書全体の枠で、ほかがすべてその中に収まるなら、全体の枠を外して座標を差し引く
     let mut out: Vec<Frame> = Vec::new();
     let mut o = 8usize;
@@ -1159,7 +1159,7 @@ fn box_styles(b: &[u8]) -> Vec<BoxStyle> {   // 囲みの様式の記録 (0x0201
                         let tail = if l >= 4 { be32(b, q + l) } else { None };
                         if t == 0x6009 {
                             st.end6009 = tail;
-                            // 【変更 0.17251】最後の u32 が 8 の枠も、行間は使う (PDF の行の送り 3.70 mm = 字 3.18 + 行間 0.52)。1 行の字数は使わない (PDF の字の位置と合わない)。これまでは両方とも捨てていた
+                            // 【変更 0.12421】最後の u32 が 8 の枠も、行間は使う (PDF の行の送り 3.70 mm = 字 3.18 + 行間 0.52)。1 行の字数は使わない (PDF の字の位置と合わない)。これまでは両方とも捨てていた
                             if l >= 13 && b[q + 4] == 0xff && b[q + 5] == 1 {
                                 let g = be16(b, q + 6).unwrap_or(0);
                                 st.gap = if g <= 3000 { Some(g) } else { None };

@@ -122,7 +122,7 @@ pub unsafe extern "C" fn jtd_read_begin(cfg: *const u8, cl: usize, data: *const 
                 list(&mut j, "textFrames", &|f| f.on_text && !f.fixed);
                 list(&mut j, "wrapFrames", &|f| f.wrap & 0x380 != 0 && f.wrap & 4 == 0);
                 list(&mut j, "rightFrames", &|f| f.h_align == 2);
-                // 【追加 0.17251】回り込みの枠のうち文字がよけないもの・中央そろえ・本文の左上から測る・本文の幅に収める絵・字のように並ぶ枠
+                // 【追加 0.12421】回り込みの枠のうち文字がよけないもの・中央そろえ・本文の左上から測る・本文の幅に収める絵・字のように並ぶ枠
                 list(&mut j, "overFrames", &|f| f.over);
                 list(&mut j, "centerFrames", &|f| f.h_align == 1);
                 list(&mut j, "bodyFrames", &|f| f.from_body);
