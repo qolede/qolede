@@ -165,7 +165,7 @@ fn pt_of(v: f64) -> f64 {
     if (pt - half).abs() <= 0.06 { half } else { jsround(pt * 100.0) / 100.0 }
 }
 fn s16(v: u16) -> i32 { if v & 0x8000 != 0 { v as i32 - 0x10000 } else { v as i32 } }   // 16 ビットを符号つきにする
-fn indent_from(v: &[u16]) -> Option<Indent> {   // 字下げの数の並びから Indent を作る。【変更 0.17261】全部 0 でも返す (段落スタイルの字下げを打ち消す。0.12421 までは None)
+fn indent_from(v: &[u16]) -> Option<Indent> {   // 字下げの数の並びから Indent を作る。【変更 0.12431】全部 0 でも返す (段落スタイルの字下げを打ち消す。0.12421 までは None)
     if v.len() < 5 { return None; }
     let i = Indent { mm: v[0] == 1, l: s16(v[1]), r: s16(v[2]), fl: s16(v[3]), fr: s16(v[4]) };
     Some(i)
@@ -500,7 +500,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
                 let va = j + 2;
                 let values = &p[(j + 2).min(p.len())..(j + 2 + n).min(p.len())];
                 if tag == 0x00 { if values.len() == 1 && let Some(&v) = values.first() && v > 0 { pst = Some(v as u32); } }
-                // 【追加 0.17261】0x50 = [段階 1〜7, スタイルの番号 (65534 − 段階)]。名前が FFFF・段階 のスタイルを指す。0 番が無いときだけ使う
+                // 【追加 0.12431】0x50 = [段階 1〜7, スタイルの番号 (65534 − 段階)]。名前が FFFF・段階 のスタイルを指す。0 番が無いときだけ使う
                 else if tag == 0x50 { if pst.is_none() && values.len() == 2 && values[1] >= 0xff00 { pst = Some(values[1] as u32); } }
                 else if (tag == 0x22 || tag == 0x23) && values.first() == Some(&0x8000) && let Some(&v) = values.get(1) && v < 10000 { if tag == 0x22 { sp.0 = v as u32; } else { sp.1 = v as u32; } }
                 else if tag == 0x20 { fd = feed_from(values); }
@@ -1323,7 +1323,7 @@ pub(crate) fn fonts(b: &[u8], j: &mut J) {
     j.s("]");
 }
 
-/// 【追加 0.12111】/TextLayoutStyle の段落スタイル → [{"n": 番号, "sizePt", "font", "pitch", "align", "feed", "indent" (0.17261)}, …] (無い値は鍵ごと出さない)。
+/// 【追加 0.12111】/TextLayoutStyle の段落スタイル → [{"n": 番号, "sizePt", "font", "pitch", "align", "feed", "indent" (0.12431)}, …] (無い値は鍵ごと出さない)。
 /// 頭の 20 バイトの後に 256 バイトずつの区画が並び、最初の区画は空、次からスタイル 1 つずつ (目印 5555、BE16 長さ、BE16 名前の字数 (終わりの 0 も数える)、
 /// 名前、記録の並び)。記録は 50・種類・BE16 長さ・中身。区画の後に、名前と番号の表 (BE16 個数、(BE16 字数、名前、BE16 番号) × 個数) がある。
 /// 本文の行ヘッダの TLV 0 番の値はこの番号。見本の 2,856 個のスタイルで、記録の終わりが長さとちょうど合った。
@@ -1377,7 +1377,7 @@ fn layout_styles(b: &[u8], j: &mut J) {
                 if m & 4 != 0 { if let (Some(&t), Some(x)) = (d.get(k), h(k + 1)) { v[2] = t as u16; v[3] = x; } }
                 if m & 6 != 0 { let f = feed_from(&v); if f.is_some() { j.s(",\"feed\":"); w_feed(j, &f); } }
             } else if tag == 9 && !d.is_empty() && d[0] & 0x83 == 0 {
-                // 【追加 0.17261】字下げ。頭の印 (04・10・40 が 1 バイト、08・20 が BE16) を飛ばし、次の印の 01 が単位 (0 半角の数、1 が 1/100 mm)、
+                // 【追加 0.12431】字下げ。頭の印 (04・10・40 が 1 バイト、08・20 が BE16) を飛ばし、次の印の 01 が単位 (0 半角の数、1 が 1/100 mm)、
                 // 02 が 1 行目の左、04・10 が右 (並びは推測)、08 が 2 行目からの左 (どれも BE32)。01 の無いものは、値が 60 を超えれば 1/100 mm と見る
                 let f = d[0];
                 let mut k = 1usize;
