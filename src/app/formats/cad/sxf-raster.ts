@@ -130,7 +130,7 @@ export const SxfRasterView = {
       return { cv, mono };
     }
   },
-  /**
+  /*
    * 【追加 0.1031】JWW に同梱した画像の中身。Jw_cad は名前に .gz を付けて圧縮して入れる (jwdatafmt.txt は「zlib のアルゴリズム」)。
    * 頭で見分け、gzip・zlib は展開し、どちらでもなければそのまま使う (圧縮しない同梱もできる)
    */

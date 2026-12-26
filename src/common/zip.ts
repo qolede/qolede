@@ -26,24 +26,24 @@ import { ignored } from './ignore';   // 【追加 0.9591】
 // ここに残したのは、DOS の日時 (【変更 0.9972】名前の文字コードを決めて文字にする所は text_encoding.rs)をその土地の時刻にする所 (Date)、
 // ファイル (Blob) から範囲を読む所、展開。
 // =================================================================================================
-/** ZIP の中央ディレクトリの 1 件 (【追加 0.309】型) */
+/* ZIP の中央ディレクトリの 1 件 (【追加 0.309】型) */
 export interface ZipEntry { name: string; method: number; cSize: number; uSize: number; lho: number; encrypted: boolean; crc?: number; mtime?: number;
-  /** 【追加 0.1118】WinZip の AES (方式 99) のときの拡張フィールド 0x9901 の中身 */
+  /* 【追加 0.1118】WinZip の AES (方式 99) のときの拡張フィールド 0x9901 の中身 */
   aes?: AesInfo | null;
-  /** 【追加 0.1118】暗号化した中身を解く合言葉 (利用者が入れたもの。呼ぶ側が付ける。保存しない) */
+  /* 【追加 0.1118】暗号化した中身を解く合言葉 (利用者が入れたもの。呼ぶ側が付ける。保存しない) */
   password?: string;
-  /** 【追加 0.9591】書庫の終わりで切れた中身 (salvageEntries の withPartial)。extract では読めず、extractPrefix で頭から読めた所までを取る */
+  /* 【追加 0.9591】書庫の終わりで切れた中身 (salvageEntries の withPartial)。extract では読めず、extractPrefix で頭から読めた所までを取る */
   partial?: boolean; }   // crc: 【追加 0.650】中央ディレクトリの CRC-32。mtime: 【追加 0.692】中身の更新日時 (ミリ秒。読めなければ無し)
 // 【移動 0.9972】cp437 (CP437 の表) は common/text-encoding (rust/kernels の text_encoding.rs) に移した
-/** 【追加 0.650】目次の一覧。omitted は、件数の上限 (ZIP_ENTRIES) を超えて読まなかった件数 (0.640 までは黙って捨てていた。X03) */
+/* 【追加 0.650】目次の一覧。omitted は、件数の上限 (ZIP_ENTRIES) を超えて読まなかった件数 (0.640 までは黙って捨てていた。X03) */
 // 【追加 0.704】broken は、目次が途中で壊れていて (識別子が違う・途中で切れている) 読めなかった件数 (終端の件数との差)
 // 【追加 0.8441】cut は、終端レコードが無い (後ろが欠けた) 書庫を頭からたどって拾った一覧であること (ZipReader.salvageEntries)
 export type ZipEntryList = ZipEntry[] & { omitted?: number; broken?: number; cut?: boolean };
-/** 【追加 0.2101】extractOfBlobWindow が持つ、書庫の読んだ範囲 (start から buf の長さ分) */
+/* 【追加 0.2101】extractOfBlobWindow が持つ、書庫の読んだ範囲 (start から buf の長さ分) */
 export interface ZipWindow { start: number; buf: ArrayBuffer | null }
 // 【追加 0.650】CRC-32。全体を取り出したときに中身が壊れていないかを確かめる (X01)。【変更 0.1514】計算は common/crc32
 
-/** 【追加 0.12102】Deflate・Deflate64 のほかに読める方式の番号と名前 (APPNOTE 4.4.5) */
+/* 【追加 0.12102】Deflate・Deflate64 のほかに読める方式の番号と名前 (APPNOTE 4.4.5) */
 export const ZIP_OTHER_METHODS: Readonly<Record<number, string>> = { 12: 'BZip2', 14: 'LZMA', 20: 'Zstandard', 93: 'Zstandard', 95: 'XZ', 98: 'PPMd' };
 export class ZipReader {   // ZIP の読み手
   // -------------------------------------------------------------------------------------------------
@@ -167,7 +167,7 @@ export class ZipReader {   // ZIP の読み手
     const buf = await blob.slice(entry.lho, end).arrayBuffer();
     return ZipReader.extract(buf, { ...entry, lho: 0 }, want, maxBytes);
   }
-  /** 【追加 0.2101】中身を 1 件ずつ取り出すとき、書庫の続きを ZIP_READ_WINDOW_BYTES ずつまとめて読み (win に持つ)、そこに収まる中身は読み直さずに
+  /* 【追加 0.2101】中身を 1 件ずつ取り出すとき、書庫の続きを ZIP_READ_WINDOW_BYTES ずつまとめて読み (win に持つ)、そこに収まる中身は読み直さずに
    *  取り出す (42 回目のレビュー R3)。0.2091 までは 1 件ごとに頭 30 バイトと中身の 2 回ずつ書庫を読み、小さな写真が数千枚の ZIP では
    *  読みの待ちが展開の大半だった。収まらない大きな中身・頭がおかしいもの・書庫の外を指すものは extractOfBlob に任せる (確かめと誤りの文は同じ) */
   static async extractOfBlobWindow(blob: Blob, entry: ZipEntry, win: ZipWindow, maxBytes = 0, at?: { data: number }): Promise<Uint8Array> {
@@ -188,7 +188,7 @@ export class ZipReader {   // ZIP の読み手
     return ZipReader.extract(win.buf as ArrayBuffer, { ...entry, lho: entry.lho - win.start }, 0, maxBytes);
   }
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.12102】Deflate 以外の方式の展開の口。st: 0 = できた、1 = 壊れている、2 = cap に届いた (先頭の cap バイト)、3 = メモリーが足りない */
+  /* 【追加 0.12102】Deflate 以外の方式の展開の口。st: 0 = できた、1 = 壊れている、2 = cap に届いた (先頭の cap バイト)、3 = メモリーが足りない */
   static otherDecoder: ((method: number, raw: Uint8Array, size: number, cap: number) => Promise<{ st: number; out: Uint8Array }>) | null = null;
   // 【変更 0.212】want (バイト数) を渡すと、先頭のその分だけ展開して止める (コードレビュー_0209 の M3)。
   // 属性パネルは中身の形式を見分けるのに先頭 4 KB しか使わないのに、0.211 までは全体 (最大 1 GB)
@@ -292,9 +292,9 @@ export class ZipReader {   // ZIP の読み手
     }
     return ZipReader._inflateKernels(raw, entry, want, maxBytes);
   }
-  /** 【追加 0.12245】大きな Deflate の中身を本体の外で展開する口。結果・誤りは _inflateKernels と同じ。null = 外では展開できなかった (この場で展開する) */
+  /* 【追加 0.12245】大きな Deflate の中身を本体の外で展開する口。結果・誤りは _inflateKernels と同じ。null = 外では展開できなかった (この場で展開する) */
   static bigInflater: ((raw: Uint8Array, entry: ZipEntry, want: number, maxBytes: number) => Promise<Uint8Array | null>) | null = null;
-  /**
+  /*
    * 【追加 0.9401】Deflate を rust/kernels の zip_inflate (【変更 0.9951】zlib-rs。壊れの見分けは zlib と同じ) で展開する。
    * 上限・大きさの記録・CRC の確かめと誤りの文は 0.9400 までの DecompressionStream の道 (凍結 tests/unit/ref/zip-inflate-ts.ts) と同じ。
    * 部品は本体と、本体が部品を渡す Worker (CAD・TIFF) で使える。部品の中で止まった (メモリーが足りないなど) ときは展開できない知らせ
@@ -342,7 +342,7 @@ export class ZipReader {   // ZIP の読み手
     ZipReader._checkCrc(res, entry);
     return res;
   }
-  /** 【追加 0.9591】中身が壊れている・切れているときに、頭から展開できた所までを返す (大きさ・CRC は確かめない。maxBytes まで)。
+  /* 【追加 0.9591】中身が壊れている・切れているときに、頭から展開できた所までを返す (大きさ・CRC は確かめない。maxBytes まで)。
    *  無圧縮と Deflate だけ。暗号化したものは断る。使う側は「壊れていて読めた所まで」と知らせる (DWF の W2D: 途中で止まっても前の図形は正しい) */
   static async extractPrefix(buffer: ArrayBuffer, entry: ZipEntry, maxBytes: number): Promise<Uint8Array> {
     if (entry.encrypted) throw new UserError('暗号化された ZIP 書庫は開けません。');
@@ -379,7 +379,7 @@ export class ZipReader {   // ZIP の読み手
   static _badPassword(entry: ZipEntry) {
     return Object.assign(new UserError('合言葉 (パスワード) が違います (' + entry.name + ')。'), { badPassword: true });
   }
-  /** 【追加 0.1118】合言葉が、暗号化した 1 件に合うかを確かめる (中身は解かない。AES は鍵を作るので少し時間がかかる) */
+  /* 【追加 0.1118】合言葉が、暗号化した 1 件に合うかを確かめる (中身は解かない。AES は鍵を作るので少し時間がかかる) */
   static async checkPassword(blob: Blob, entry: ZipEntry, password: string): Promise<boolean> {
     if (!entry.encrypted) return true;
     const hd = new DataView(await blob.slice(entry.lho, entry.lho + 30).arrayBuffer());
@@ -411,7 +411,7 @@ export class ZipReader {   // ZIP の読み手
     if (entry.crc === 0) { if (c !== 0) ZipReader._crcZero(entry.name); return; }
     if (c !== entry.crc) throw new FormatError('ZIP 書庫の中身が壊れています (CRC が合いません: ' + entry.name + ')。');
   }
-  /** 【追加 0.819】記録の CRC が 0 で中身と合わないときに呼ぶ (画面は札、CAD の Worker は読み取りの注意にする)。無ければコンソールに出す */
+  /* 【追加 0.819】記録の CRC が 0 で中身と合わないときに呼ぶ (画面は札、CAD の Worker は読み取りの注意にする)。無ければコンソールに出す */
   static onCrcZero: ((name: string) => void) | null = null;
   static _crcZero(name: string) {   // CRC の欄が 0 のファイルを知らせる
     if (ZipReader.onCrcZero) { try { ZipReader.onCrcZero(name); } catch (e) { console.warn(e); } }

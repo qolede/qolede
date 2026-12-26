@@ -20,23 +20,23 @@ import { CadArc, CadCircle, CadEllipse, CadEntity, CadLine, CadPoint } from './m
 import { JWW_25D_MAX_MM } from '../common/limits';
 import { takeF64, utf16Bytes, withKernels } from '../common/kernels';   // 【追加 0.10991】
 
-/** 2.5D の文字 1 つ (読むときに集める。位置は文字の始点、用紙の mm) */
+/* 2.5D の文字 1 つ (読むときに集める。位置は文字の始点、用紙の mm) */
 export interface Jww25dLabel { layer: string; x: number; y: number; text: string }
-/** レイヤ 1 つの立体の線。segs は 1 本ごとに始点・終点の x・y・z (m、origin を引いた値)、cols は 1 本ごとの RGB */
+/* レイヤ 1 つの立体の線。segs は 1 本ごとに始点・終点の x・y・z (m、origin を引いた値)、cols は 1 本ごとの RGB */
 export interface Jww25dLayer { name: string; on: boolean; segs: Float32Array; cols: Uint8Array; elevation: boolean; labels: number }
-/** CadDocument._jww.d25 */
+/* CadDocument._jww.d25 */
 export interface Jww25d { origin: [number, number]; unit: 'm' | 'mm'; layers: Jww25dLayer[]; labels: number; skipped: number; skippedSamples: string[] }
 
 const W = 13;   // 図形 1 つの数 (jww_25d.rs の W)
 
-/** 「a , b」・「a」を [a, b] (mm) にする。描けない書き方は null */
+/* 「a , b」・「a」を [a, b] (mm) にする。描けない書き方は null */
 export function jww25dValues(text: string, unitMm: number): [number, number] | null {
   const r = withKernels((k, put) => { k.jww_25d_values(put(utf16Bytes(text)).ptr, text.length, unitMm, JWW_25D_MAX_MM); return takeF64(k); });
   return r.length === 2 ? [r[0], r[1]] : null;
 }
 
 export const Jww25dBuilder = {
-  /**
+  /*
    * entities: 図面の図形 (用紙に並べる前)。labels: 読むときに集めた 2.5D の文字。groupOf: レイヤの名前 → レイヤグループ。
    * scales: レイヤグループの縮尺の分母。unitMm: 2.5D の数の単位 (m なら 1000)。文字が 1 つも無ければ null
    */

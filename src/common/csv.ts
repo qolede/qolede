@@ -7,21 +7,21 @@
 // ほかの分野を import しない。
 // =================================================================================================
 
-/** Excel が式として読む値の頭 */
+/* Excel が式として読む値の頭 */
 const CSV_FORMULA_HEAD = /^[=+\-@\t\r＝＋－]/;
 
-/** 値の頭が式に読まれる字なら ' を付ける (CSV の引用符は付けない) */
+/* 値の頭が式に読まれる字なら ' を付ける (CSV の引用符は付けない) */
 export function csvGuard(v: unknown): string {
   const t = String(v == null ? '' : v);
   return CSV_FORMULA_HEAD.test(t) ? "'" + t : t;
 }
 
-/** CSV の 1 つのセル (式の防ぎ + 引用符) */
+/* CSV の 1 つのセル (式の防ぎ + 引用符) */
 export function csvCell(v: unknown): string {
   return '"' + csvGuard(v).replaceAll('"', '""') + '"';
 }
 
-/** 読み戻すときに、csvGuard が付けた ' を外す */
+/* 読み戻すときに、csvGuard が付けた ' を外す */
 export function csvUnguard(v: unknown): string {
   return String(v == null ? '' : v).replace(/^'(?=[=+\-@\t\r＝＋－])/, '');
 }

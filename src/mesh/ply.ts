@@ -20,7 +20,7 @@ const TYPES: Record<string, [number, string]> = {
 };
 const isFloat = (t: string) => t === 'float' || t === 'float32' || t === 'double' || t === 'float64';   // 小数の型か
 
-/** 見出しを読む。PLY でなければ null */
+/* 見出しを読む。PLY でなければ null */
 export function plyHeader(bytes: Uint8Array): { format: string; elems: PlyElem[]; bodyAt: number } | null {
   const txt = latin1(bytes, 0, Math.min(bytes.length, 1 << 16));
   if (!/^ply\r?\n/.test(txt)) return null;

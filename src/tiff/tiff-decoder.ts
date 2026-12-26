@@ -23,7 +23,7 @@ import { jxlDecodeWith, JxlTrap, type JxlMod } from '../common/jxl-core';   // �
  ===================================================================================== */
 // 【変更 0.295】即時実行関数 (self.TiffDecoder を作る) をやめ、TiffDecoder を export するモジュールにした。
 
-/** IFD のタグ → 値の並び (数。ASCII (型 2) だけは文字列 1 つ) */
+/* IFD のタグ → 値の並び (数。ASCII (型 2) だけは文字列 1 つ) */
 export type TiffTags = Record<number, any[]>;   // 【変更 0.685】export (tiff-pdf が使う)
 export interface TiffPage {   // TIFF のページ 1 枚
   tags: TiffTags; width: number; height: number; le: boolean;
@@ -50,7 +50,7 @@ function fillRow(rowBuf: Uint8Array, changes: ArrayLike<number>, width: number) 
   if (color) { for (let x2 = pos; x2 < width; x2++) rowBuf[x2] = 1; }
 }
 
-/**
+/*
  * CCITT G3/G4 を 1bpp の Uint8Array(0=白,1=黒) に展開する。
  * mode: 2 = modified Huffman, 3 = G3, 4 = G4
  * 【変更 0.986】onRow を渡すと、1 画素 1 バイトの絵 (width × height バイト) を作らず、行ごとに変化点の並び (fillRow と同じ形) を渡す。
@@ -151,7 +151,7 @@ function reverseBits(u8: Uint8Array) {
 //   寸法の無いページの扱いは 0.10973 までと同じ (tests/unit/ref/tiff-10974/tiff-decoder.ts に凍結し、wasm-kernels-10974 が比べる)。
 //   JS は返った並びからタグの表とページの物を作るだけ
 
-/** 【追加 0.1124】埋め込みの ICC (InterColorProfile)。tags[ICC_TAG] は値でなく [ファイルの中の位置, バイト数] */
+/* 【追加 0.1124】埋め込みの ICC (InterColorProfile)。tags[ICC_TAG] は値でなく [ファイルの中の位置, バイト数] */
 export const ICC_TAG = 34675;
 
 // IFD タグの「最初の 1 個」を取り出す小さな補助。
@@ -166,7 +166,7 @@ function t1(tags: TiffTags, tag: number, dflt: number | null): any {   // 値は
 // 【追加 0.12183】同じ buffer のページの一覧は 1 度だけ読む (中身は書き換えない・一覧も書き換えない)。0.12182 までは包む所と JPEG XL を見る所が
 //   それぞれ読み、そのたびにファイル全体を部品へ写した (189 MB で 1 回約 0.1 秒、画面が止まる)
 const listed = new WeakMap<ArrayBuffer, TiffPage[]>();
-/** ページ(IFD)の一覧を返す。SubIFD(縮小版)は除外する。【変更 0.10974】読むのは部品 (tiff_pages)。
+/* ページ(IFD)の一覧を返す。SubIFD(縮小版)は除外する。【変更 0.10974】読むのは部品 (tiff_pages)。
  *  held = もう部品に置いてある buffer の中身 (withKernels の中から呼ぶとき) */
 function listPages(buffer: ArrayBuffer, held?: { k: KernelsExports; d: Placed }): TiffPage[] {
   const known = listed.get(buffer);
@@ -283,7 +283,7 @@ function orientResult<T extends { width: number; height: number; rgba: Uint8Arra
 // 現実の上限との関係: 画素数の上限は 120e6 なので、RGBA(4サンプル)の
 // 最大構成でも 480MB でこの値に収まる。
 const MAX_DECODE_BYTES = TIFF_DECODE_BYTES;
-/**
+/*
  * pageIndex ページ目を RGBA に展開する。
  * @returns {Promise<{width:number,height:number,rgba:Uint8Array,pageCount:number,pageIndex:number,info:object}>}
  */
@@ -310,7 +310,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
   return r;
 }
 
-/**
+/*
  * 【追加 0.7973】読んだ絵 (ページか縮小版) と同じ大きさの透明のマスク (GDAL の内部マスク。NewSubfileType 4・5、PhotometricInterpretation 4。
  * GDAL_TIFF_INTERNAL_MASK で書く。値 1 が見える所) があれば、それを読んで RGBA の透明度にする (GDAL・QGIS と同じく、写真の無い所を透かす)。
  * 航空写真・オルソ画像の JPEG は、写真の無い所が真っ黒にならず (JPEG の 0 はにじむ)、マスクで透かす作りが多い。読めないマスクは使わない
@@ -333,7 +333,7 @@ async function applyMask(buffer: ArrayBuffer, full: TiffPage, img: TiffPage, r: 
   for (let i = 3; i < a.length; i += 4) if (b[i - 3] < a[i]) a[i] = b[i - 3];
 }
 
-/**
+/*
  * 【追加 0.7971】ページの縮小版 (概観) から読むものを選ぶ。無ければ null。
  *   ・fitPx > 0 (縮小画像): 原寸を fitPx に収めた大きさ以上で、最も小さいもの (GDAL の「最も合う概観」、geotiff.js の readRasters の width/height と同じ考え)。
  *   ・maxOut > 0 (原寸が maxOut を超えて間引くとき): maxOut に収まる中で最も大きいもの。
@@ -1198,9 +1198,9 @@ function ojpegHeader(u8: Uint8Array, tags: TiffTags, photometric: number, spp: n
   return {
     whole: whole as Uint8Array | null,          // 絵全体の JPEG を指しているとき
     restart: whole ? true : head[0] === 1,      // 再開の間隔 (DRI) が決まっているか
-    /** ストリップ・タイル 1 つの JPEG の中身に、SOF (大きさを合わせる)・表を足して、1 枚の JPEG にする */
+    /* ストリップ・タイル 1 つの JPEG の中身に、SOF (大きさを合わせる)・表を足して、1 枚の JPEG にする */
     build: (data: Uint8Array, w: number, h: number) => withKernels((k, put) => { const p = put(head), d = put(data); k.ojpeg_build(p.ptr, p.len, d.ptr, d.len, w, h, rst); return takeResult(k); }),
-    /** ストリップ 1 つの MCU の数 (行の数が MCU の高さの倍数でなければ 0) */
+    /* ストリップ 1 つの MCU の数 (行の数が MCU の高さの倍数でなければ 0) */
     mcusPerStrip: (w: number, rows: number) => withKernels((k, put) => { const p = put(head); return k.ojpeg_mcus(p.ptr, p.len, w, rows); }),
     setRestart: (n: number) => { rst = n; },
   };

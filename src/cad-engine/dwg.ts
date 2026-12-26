@@ -10,7 +10,7 @@ import { DxfReader } from './dxf';   // 【追加 0.1212】点の表示の形 (D
 import { CadHeader, ParseWarn } from './model';
 // =================================================================================================
 // ====== DWG の読み取り (入口) ======
-/**
+/*
  * DWG のファイルを読んで CadDocument を作る。
  * <p>
  * AutoCAD 2004〜2006 (AC1018) は {@link Dwg2004Parser}、
@@ -66,7 +66,7 @@ export class DwgReader { //mathacad/reader/dwg/DwgReader.java
       "(電子納品要領ではCAD製図データはSXFが標準です)。"
     );
   }
-  /** 【追加 0.995】範囲の外を読んだ RangeError (DataView・型付き配列) を FormatError にする。ほかの例外はそのまま (R1) */
+  /* 【追加 0.995】範囲の外を読んだ RangeError (DataView・型付き配列) を FormatError にする。ほかの例外はそのまま (R1) */
   static asFormatError(e: unknown): unknown {
     if (e instanceof RangeError && /outside the bounds|out of bounds|Invalid typed array length|Invalid DataView length|offset is out of bounds/i.test(e.message)) {
       // 【変更 0.9601】英語の元の文 (Offset is outside the bounds of the DataView) は画面に出さず、cause に残す

@@ -9,13 +9,13 @@ import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.69
 
 export type ThumbSeg = [number, number, number, number];   // 【変更 0.4402】下の 4 つの関数も export (thumb-compare が DWG・DXF の縮小画像との見比べに使う)
 
-/** 図形を線分の並びにする (見比べるだけなので粗くてよい。円・円弧は 12 分割、そのほかは範囲の枠) */
+/* 図形を線分の並びにする (見比べるだけなので粗くてよい。円・円弧は 12 分割、そのほかは範囲の枠) */
 export function segments(ents: CadEntity[]): ThumbSeg[] {
   const f = segFlat(ents), out: ThumbSeg[] = [];
   for (let i = 0; i < f.length; i += 4) out.push([f[i], f[i + 1], f[i + 2], f[i + 3]]);
   return out;
 }
-/** segments の中身。線分を 4 つずつの数の並びにする (【変更 0.11944】計算は rust/kernels の cad_flat.rs の cad_segs。ここは図形の数を拾うだけ) */
+/* segments の中身。線分を 4 つずつの数の並びにする (【変更 0.11944】計算は rust/kernels の cad_flat.rs の cad_segs。ここは図形の数を拾うだけ) */
 function segFlat(ents: CadEntity[]): Float64Array {
   const b = new FlatBuf();
   for (const e of ents) {
@@ -38,23 +38,23 @@ function segFlat(ents: CadEntity[]): Float64Array {
 
 // 【変更 0.6941】画素を数える・描く・太らせる・重なりを数える所は rust/kernels (dcz_doc.rs の thumb_mask・thumb_rasterize・thumb_dilate・
 //   dcz_paper_score。0.6940 までの TypeScript をそのまま写した。tests/unit/ref/dcz-paper-ts.ts)。図形を線分にする所 (segments) は JS
-/** 縮小画像の RGBA をバイトの並びにする (部品に渡す) */
+/* 縮小画像の RGBA をバイトの並びにする (部品に渡す) */
 function rgbaBytes(t: { width: number; height: number; rgba: ArrayLike<number> }): Uint8Array {
   const n = t.width * t.height * 4, a = t.rgba;
   return a instanceof Uint8Array || a instanceof Uint8ClampedArray ? new Uint8Array(a.buffer, a.byteOffset, n) : Uint8Array.from({ length: n }, (_, i) => a[i]);
 }
-/** 線分の並びを f64 のバイト列にする */
+/* 線分の並びを f64 のバイト列にする */
 function segBytes(S: ThumbSeg[]): Uint8Array {
   const f = new Float64Array(S.length * 4);
   S.forEach((g, i) => f.set(g, i * 4));
   return new Uint8Array(f.buffer);
 }
-/** 縮小画像の線の画素 (地の色 = いちばん多い色から離れた画素) */
+/* 縮小画像の線の画素 (地の色 = いちばん多い色から離れた画素) */
 export function thumbMask(t: { width: number; height: number; rgba: ArrayLike<number> }): Uint8Array {
   return withKernels((k, put) => { const d = put(rgbaBytes(t)); k.thumb_mask(d.ptr, t.width * t.height); return takeResult(k); });
 }
 
-/** 範囲 win を縮小画像の大きさ (縦横比を保って中央) に描いた画素 */
+/* 範囲 win を縮小画像の大きさ (縦横比を保って中央) に描いた画素 */
 export function rasterize(S: ThumbSeg[], W: number, H: number, win: Bounds2D): Uint8Array {
   return withKernels((k, put) => {
     const sg = put(segBytes(S)), w = put(new Uint8Array(new Float64Array([win.minX, win.minY, win.maxX, win.maxY]).buffer));
@@ -63,12 +63,12 @@ export function rasterize(S: ThumbSeg[], W: number, H: number, win: Bounds2D): U
   });
 }
 
-/** 3×3 に太らせる */
+/* 3×3 に太らせる */
 export function dilate(m: Uint8Array, W: number, H: number): Uint8Array {
   return withKernels((k, put) => { const d = put(m.subarray(0, W * H)); k.thumb_dilate(d.ptr, W, H); return takeResult(k); });
 }
 
-/** 縮小画像との重なりの F 値。paper = 原点を中心にした用紙、corner = 左下を原点に置いた用紙、extents = 図形全体 */
+/* 縮小画像との重なりの F 値。paper = 原点を中心にした用紙、corner = 左下を原点に置いた用紙、extents = 図形全体 */
 export interface DczPaperScore { paper: number; corner: number; extents: number }
 // 図形を縮小画像の大きさに描き、縮小画像の線との重なり (F 値) を 3 つの置き方で測る
 export function dczPaperScore(thumb: { width: number; height: number; rgba: ArrayLike<number> }, ents: CadEntity[], paper: Bounds2D, extents: Bounds2D): DczPaperScore {
@@ -84,13 +84,13 @@ export function dczPaperScore(thumb: { width: number; height: number; rgba: Arra
   return { paper: f[0], corner: f[1], extents: f[2] };
 }
 
-/** 【追加 0.3351】a が b とほぼ同じ (各辺が b の長い辺の 2% 以内) */
+/* 【追加 0.3351】a が b とほぼ同じ (各辺が b の長い辺の 2% 以内) */
 function nearBox(a: Bounds2D, b: Bounds2D): boolean {
   const e = 0.02 * Math.max(b.width(), b.height());
   return Math.abs(a.minX - b.minX) <= e && Math.abs(a.minY - b.minY) <= e && Math.abs(a.maxX - b.maxX) <= e && Math.abs(a.maxY - b.maxY) <= e;
 }
 
-/** 開く範囲。'paper' = 原点を中心にした用紙、'corner' = 左下を原点に置いた用紙、null = 図形全体 (0.1780 まで)。
+/* 開く範囲。'paper' = 原点を中心にした用紙、'corner' = 左下を原点に置いた用紙、null = 図形全体 (0.1780 まで)。
  *  用紙の F 値が 0.1 以上で、全体の範囲より 0.05 以上劣らなければ用紙。PC の見本 516 個 (用紙の記録のあるもの) で、全体になるのは
  *  地図を描いていない 01　位置図 など。左下を原点に置いた用紙は、原点を中心にした用紙と全体の
  *  両方より 0.05 以上よいとき (0.4500 までの 平面図（Ｈ１９）だけ。これは部分図の写しを描いていたためで、0.4501 からは原点を中心にした用紙。今は見本に無い) と、図形全体が左下の用紙にほぼ重なるとき (外ケーブル①②、0.3351)。縮小画像が無ければ、図形がほぼ原点を中心にした用紙に収まるときだけ */

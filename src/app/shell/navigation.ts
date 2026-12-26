@@ -208,7 +208,7 @@ function navStep(dir: number, opts: { noSettle?: boolean } = {}): Promise<unknow
   const k = AppState.currentIndex + dir;
   return k >= 0 && k < AppState.files.length ? go(k) : Promise.resolve();
 }
-/** 【追加 0.2101】navStep が次に開く添字を、何も動かさずに求める (端・無ければ -1)。shell/photo-ahead が隣の写真を先に展開するのに使う */
+/* 【追加 0.2101】navStep が次に開く添字を、何も動かさずに求める (端・無ければ -1)。shell/photo-ahead が隣の写真を先に展開するのに使う */
 export function peekNeighborIndex(dir: number): number {
   const sc = NavScope.neighbor(dir);
   if (sc !== undefined) return sc;

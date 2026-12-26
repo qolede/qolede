@@ -16,7 +16,7 @@ type IosShape = { id(): number; asTriangulationElement(): { geometry(): IosGeome
 type IosIterator = { initialize(): boolean; get(): IosShape; next(): unknown };   // IfcOpenShell の、形を順に作る繰り返し
 
 export interface IosJob { glue: string; api: string; wasm: ArrayBuffer; plugins: Record<string, ArrayBuffer>; schema: string; buffer: ArrayBuffer; ids: number[]; coord: number[] }   // 取り直し 1 回分の頼み
-/** 取り直しの本体。load は ES モジュールの本文を読み込む関数 (Worker では blob: からの import、試験では data: URL)。post で結果を返す */
+/* 取り直しの本体。load は ES モジュールの本文を読み込む関数 (Worker では blob: からの import、試験では data: URL)。post で結果を返す */
 export async function runIos(d: IosJob, load: (text: string) => Promise<any>, post: (m: object, t?: Transferable[]) => void) {
   try {
     const glue = await load(iosGlueSource(d.glue)), api = await load(d.api);

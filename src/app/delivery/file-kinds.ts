@@ -22,7 +22,7 @@ import { FOLDER_INFO_ROWS } from '../../common/limits';   // 【追加 0.3851】
 export async function detectEncodingAndReadText(file: Blob) {
   return decodeMetaXmlBytes(new Uint8Array(await file.arrayBuffer()));
 }
-/** 【追加 0.5021】読んだバイト列を XML の文字にする (detectEncodingAndReadText の後半。先読みしたバイト列にも使う。91 回目のレビュー R4) */
+/* 【追加 0.5021】読んだバイト列を XML の文字にする (detectEncodingAndReadText の後半。先読みしたバイト列にも使う。91 回目のレビュー R4) */
 export function decodeMetaXmlBytes(u8: Uint8Array): string {
   // 【変更 0.693】文字コードは先頭の XML 宣言 (<?xml … ?>) の中の encoding だけから読む。0.653 までは先頭 1 KB のどこかの
   // encoding="…" (普通の属性) を宣言とみなし、UTF-8 の管理ファイルを Shift_JIS で読んで項目が取れなかった (0.653 のレビューの X39)
@@ -34,7 +34,7 @@ export function decodeMetaXmlBytes(u8: Uint8Array): string {
   const decoder = metaXmlDecoder(u8);
   return decoder ? decoder.decode(u8) : '';
 }
-/** 【追加 0.9702】decodeMetaXmlBytes が使う TextDecoder (決まらなければ null)。encoding が 'utf-8' なら、バイト列のまま読む所
+/* 【追加 0.9702】decodeMetaXmlBytes が使う TextDecoder (決まらなければ null)。encoding が 'utf-8' なら、バイト列のまま読む所
  *  (グリッドデータの grid.rs など) が文字にせずに読める */
 export function metaXmlDecoder(u8: Uint8Array): TextDecoder | null {
   let decoder = null;
@@ -316,7 +316,7 @@ export function namesDeliveredFile(tag: string, value: string) {
 // 【変更 0.449】管理ファイルの項目を、まずデータ (RecordItem の並び) として取り出し、属性の欄の HTML・管理項目一覧表の
 // [タグ名, 値]・参考図の一覧は、そこから作る。0.448 までは extractAttributesHtml (HTML)・extractRecordFields (一覧表)・
 // delivery/folder-scan (参考図) が、それぞれ同じ葉をたどって別々に作っていた。並び・中身は 0.448 までと同じ。
-/** 管理ファイルの 1 件の項目 (tag: 要素の名前、value: 値、isRef: 参考図など、別のファイルを指す値) 【追加 0.449】 */
+/* 管理ファイルの 1 件の項目 (tag: 要素の名前、value: 値、isRef: 参考図など、別のファイルを指す値) 【追加 0.449】 */
 export interface RecordItem { tag: string; value: string; isRef: boolean; group?: string; }   // 【追加 0.1042】group: 全体情報の中のまとまりの名前
 // 【削除 0.11291】extractRecordItems (記録の項目を DOM から取り出す) は rust/kernels の scan_meta.rs の scan_record。0.11241 までの TypeScript は tests/unit/ref/folder-scan-ts/records.ts
 // 【追加 0.1043】管理ファイルのコードの値に添える意味 (使う人の目で通しで使った確認_1011 の #4)。表は要領の記入説明から起こした

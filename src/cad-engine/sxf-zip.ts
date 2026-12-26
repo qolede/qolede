@@ -6,7 +6,7 @@ import { ParseWarn } from './model';   // 【追加 0.9601】
 import { ZipReader } from '../common/zip';
 import type { ZipEntry } from '../common/zip';
 // =================================================================================================
-/**
+/*
  * 【新設 0.142】SFZ / P2Z (ZIP 圧縮された SXF) を読む。
  *
  * SXF では、SFC を ZIP 圧縮したものを .sfz、P21 を ZIP 圧縮したものを

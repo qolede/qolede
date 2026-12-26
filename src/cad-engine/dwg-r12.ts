@@ -10,8 +10,8 @@
 //     0 = ファイルの中の位置) と、編集を重ねた図面で図形が「追加の節」に続くこと
 // 読まないもの: SHAPE (形のファイルが要る)、ビューポートの凍結画層以外の細かい表示の値、R10 の UCS・VPORT の表。
 // 【追加 0.1167】R9 以前 (AutoCAD 1.2〜2.6・R9 = AC1.2・AC1.40・AC1.50・AC2.10・AC1001〜AC1005) と R11 の試作版 (AC1007・AC1008) も読む。
-//   並びは ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File) の src/cad/dwg/old.ts の解析結果に従い、LibreDWG の test-data の
-//   r1.4・r2.10・r2.6・r9 の見本で確かめた。R10 より前は表の名前の後の 2 バイトが無い (R10 も)・LINE などの旗 4 は標高・点は 2 次元・
+/*! R9 以前の DWG の並びは ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File) の src/cad/dwg/old.ts の解析結果に従い、LibreDWG の test-data の
+ *  r1.4・r2.10・r2.6・r9 の見本で確かめた。R10 より前は表の名前の後の 2 バイトが無い (R10 も)・LINE などの旗 4 は標高・点は 2 次元・ */
 //   3DLINE の Z は有無の旗ごと・寸法の点も 2 次元・種類 18 は POLYLINE・REPEAT〜ENDREP (AutoCAD 2.x の並べ写し) がある。
 //   AutoCAD 1.x は記録に大きさも旗も無く (種類 RS・画層の番号 RS の後に中身)、ブロックも図形の列の中にある (readR1)。
 // 【変更 0.9731】バイトを読む所 (頭の変数・表・図形の節とブロックの節の記録の列・図形の記録・拡張データ・REPEAT・AutoCAD 1.x の列) は
@@ -28,15 +28,15 @@ import type { DxfCode } from './dxf';
 import { ParseWarn } from './model';
 
 interface Row { name: string; flag: number; deleted: boolean }   // 表 (画層など) の記録 1 つ
-/** 部品が返す表の並び (rust/kernels/src/dwg_r12.rs の TABLES と同じ順) */
+/* 部品が返す表の並び (rust/kernels/src/dwg_r12.rs の TABLES と同じ順) */
 const TABLE_NAMES = ['BLOCK', 'LAYER', 'STYLE', 'LTYPE', 'VIEW', 'APPID'];
-/** 【追加 0.1167】版の文字 → 形の世代 (1 = AutoCAD 1.x、2 = 2.x、3 = 2.6、4 = R9、6 = R10・R11 試作、9 = R11/R12)。ezpzfile-cad の old.ts と同じ分け方 */
+/* 【追加 0.1167】版の文字 → 形の世代 (1 = AutoCAD 1.x、2 = 2.x、3 = 2.6、4 = R9、6 = R10・R11 試作、9 = R11/R12)。ezpzfile-cad の old.ts と同じ分け方 */
 export const DWG_OLD_GEN: Record<string, number> = {
   'AC1.2': 1, 'AC1.40': 1, 'AC1.50': 1, 'AC2.10': 2, AC1001: 2, AC1002: 2, AC1003: 3, AC1004: 4, AC1005: 4,
   AC1006: 6, AC1007: 6, AC1008: 6, AC1009: 9
 };
 
-/** 部品の決まった文字の表 (LITS。部品が 1 回目に返したもの) */
+/* 部品の決まった文字の表 (LITS。部品が 1 回目に返したもの) */
 let lits: string[] | null = null;
 const hex = (b: Uint8Array) => { let h = ''; for (const x of b) h += x.toString(16).padStart(2, '0'); return h; };   // バイト列を 16 進の字にする
 
@@ -44,12 +44,12 @@ const hex = (b: Uint8Array) => { let h = ''; for (const x of b) h += x.toString(
 export class DwgR12Reader {
   u8: Uint8Array;
   ver: string;
-  /** R11/R12 (AC1009) か。R10 (AC1006) は線種の番号が 1 バイト */
+  /* R11/R12 (AC1009) か。R10 (AC1006) は線種の番号が 1 バイト */
   r11: boolean;
-  /** 【追加 0.1167】形の世代 (DWG_OLD_GEN)。6 より前は R10 より古い */
+  /* 【追加 0.1167】形の世代 (DWG_OLD_GEN)。6 より前は R10 より古い */
   gen: number;
   decoder: TextDecoder;
-  /** 文字のコードページが決まっていない (0) か。決まっていなければ、Shift_JIS として正しい並びは Shift_JIS で読む */
+  /* 文字のコードページが決まっていない (0) か。決まっていなければ、Shift_JIS として正しい並びは Shift_JIS で読む */
   cpUnknown: boolean;
   tables: Record<string, Row[]> = {};
   blockNames: string[] = [];
@@ -68,7 +68,7 @@ export class DwgR12Reader {
     return new DwgR12Reader(buffer).read();
   }
 
-  /** 文字のバイト列を文字にする */
+  /* 文字のバイト列を文字にする */
   str = (b: Uint8Array): string => {
     if (this.cpUnknown && b.some(x => x >= 0x80)) {
       try { return new TextDecoder('shift_jis', { fatal: true }).decode(b); } catch { /* Shift_JIS でなければ下で読む */ }
@@ -76,12 +76,12 @@ export class DwgR12Reader {
     return this.decoder.decode(b);
   };
 
-  /** 図面を読み、DXF の読み取りで図形のモデルにする */
+  /* 図面を読み、DXF の読み取りで図形のモデルにする */
   read() {
     return DxfReader.parseCodes(this.codes());
   }
 
-  /**
+  /*
    * 【変更 0.9731】部品 (dwg_r12) に読ませ、DXF の群コードの並びにする。読めない図面は部品の知らせで RangeError (0.9721 までと同じ)。
    * 読み飛ばしの知らせは部品が読んだ順に ParseWarn に渡す
    */
@@ -102,7 +102,7 @@ export class DwgR12Reader {
     return r.codes;
   }
 
-  /** 部品の結果 (v = 数の並び、text = 決まった文字と読み飛ばしの知らせ) を群コードにする */
+  /* 部品の結果 (v = 数の並び、text = 決まった文字と読み飛ばしの知らせ) を群コードにする */
   private fromKernel(v: Float64Array, text: string): DxfCode[] {
     const [litText, warnText, extraText] = text.split('\0');
     lits ??= litText.split('\n');
@@ -159,7 +159,7 @@ export class DwgR12Reader {
     return codes;
   }
 
-  /** 線種の表の番号から名前。R11 からは RS (-1 = BYLAYER、-2・32766 = BYBLOCK)、R10 は 1 バイト (255 = BYBLOCK) */
+  /* 線種の表の番号から名前。R11 からは RS (-1 = BYLAYER、-2・32766 = BYBLOCK)、R10 は 1 バイト (255 = BYBLOCK) */
   ltypeName(i: number, dflt = 'BYLAYER') {
     if (i === -2 || i === 32766 || (!this.r11 && i === 0xff)) return 'BYBLOCK';
     if (i < 0 || i === 32767) return 'BYLAYER';

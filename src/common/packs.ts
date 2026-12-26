@@ -7,7 +7,7 @@ function find(name: string): HTMLElement | null {   // 同梱の部品の入っ�
   return typeof document === 'undefined' ? null : document.getElementById('qd-pack-' + name);
 }
 
-/** 部品の文字を返す。見つからなければ失敗にする */
+/* 部品の文字を返す。見つからなければ失敗にする */
 export async function packText(name: string): Promise<string> {
   let el = find(name);
   if (!el && typeof document !== 'undefined' && document.readyState === 'loading') {

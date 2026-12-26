@@ -16,7 +16,7 @@ export const InspectStore = {
   key: '',
   marks: new Map<string, InspectMark>(),
   listeners: [] as (() => void)[],
-  /** 成果品を開いたとき (ツリーを組む前) に呼ぶ */
+  /* 成果品を開いたとき (ツリーを組む前) に呼ぶ */
   load() {
     const pi = (AppState as any).projectInfo || {};
     InspectStore.key = pi.folder ? inspectKey(pi.folder, pi.name || '') : '';
@@ -28,7 +28,7 @@ export const InspectStore = {
       if (Array.isArray(list)) for (const m of list) if (m && typeof m.path === 'string') InspectStore.marks.set(m.path, { path: m.path, state: m.state === 'done' || m.state === 'issue' ? m.state : '', note: String(m.note || ''), at: +m.at || 0 });
     } catch (e) { devLog('検査の印を読めない (壊れた記録は使わない)', e); }
   },
-  /** 置き場へ書く。書けなければ false (容量・プライベートモードなど) */
+  /* 置き場へ書く。書けなければ false (容量・プライベートモードなど) */
   save(): boolean {
     if (!InspectStore.key) return false;
     try {
@@ -60,7 +60,7 @@ export const InspectStore = {
     const i = AppState.fileIdMap ? AppState.fileIdMap.get(id) : undefined;
     return i === undefined ? null : AppState.files[i] || null;
   },
-  /** ツリーを組んだ後: フォルダ・分類の下の「指摘あり」の数を数え直す */
+  /* ツリーを組んだ後: フォルダ・分類の下の「指摘あり」の数を数え直す */
   recount(nodes: InspectNode[]) {
     for (const n of nodes) n.inspIssue = 0;
     if (!InspectStore.marks.size) return;

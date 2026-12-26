@@ -6,7 +6,7 @@ import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.63
 // =================================================================================================
 // 【削除 0.11001】DwgBitReader。DWG のビットの読みはすべて計算の部品 (rust/kernels の dwg_bits.rs・dwg_obj.rs・dwg_ent.rs・dwg_tbl.rs) に移した。
 // 本体は読み手の位置と区画だけを持つ DwgPos (dwg-kernel.ts) を使う。0.10962 までの写しは tests/unit/ref/dwg-ts/dwg-bits.ts
-/**
+/*!
  * LZ77-variant decompressor for DWG R2004+ file format.
  * Based on the Open Design Specification for .dwg files, Section 4.7.
  * <p>
@@ -14,7 +14,7 @@ import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.63
  */
 export class DwgDecompressor { // mathacad/reader/dwg/DwgDecompressor.java
   // -------------------------------------------------------------------------------------------------
-  /**
+  /*
    * Decompresses data using the DWG R2004 LZ77 variant.
    *
    * @param compressed       the compressed data bytes

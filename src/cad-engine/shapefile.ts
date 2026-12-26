@@ -23,9 +23,9 @@ import { CadColor, CadDocument, CadHeader, CadLayer, CadPoint, CadPolyline, Enti
 import type { CadEntity } from './model';
 import { kernelsF64, kernelsText, withKernels } from '../common/kernels';   // 【追加 0.9431】
 
-/** 【追加 0.9431】DataView の見ている範囲をバイトの並びにする */
+/* 【追加 0.9431】DataView の見ている範囲をバイトの並びにする */
 const u8Of = (dv: DataView) => new Uint8Array(dv.buffer as ArrayBuffer, dv.byteOffset, dv.byteLength);
-/** 【追加 0.9431】shp_parse の結果の並びの始まり (その前は見出しの欄。shp.rs の HEAD と同じ) */
+/* 【追加 0.9431】shp_parse の結果の並びの始まり (その前は見出しの欄。shp.rs の HEAD と同じ) */
 const HEAD = 29;
 
 export interface ShpMeta {   // Shapefile の情報
@@ -48,16 +48,16 @@ export interface ShpMeta {   // Shapefile の情報
   layer: string;          // 図形を置いたレイヤーの名前
 }
 
-/** Z・M を除いた基本の種類 (1 点・3 線・5 面・8 複数点・31 マルチパッチ・0 なし、ほかは -1)。【変更 0.9431】shp.rs の base_type */
+/* Z・M を除いた基本の種類 (1 点・3 線・5 面・8 複数点・31 マルチパッチ・0 なし、ほかは -1)。【変更 0.9431】shp.rs の base_type */
 export function shpBaseType(t: number): number {
   return withKernels(k => k.shp_base_type(t | 0));
 }
-/** 【追加 0.977】本体の大きさから見た索引 (.shx) の大きさの上限 (記録は少なくとも 12 バイト)。呼ぶ側はこれより 8 バイト多くまでしか読まない。
+/* 【追加 0.977】本体の大きさから見た索引 (.shx) の大きさの上限 (記録は少なくとも 12 バイト)。呼ぶ側はこれより 8 バイト多くまでしか読まない。
  *  【変更 0.9431】shp.rs の shx_max */
 export function shxMaxBytes(shpBytes: number): number {
   return withKernels(k => k.shp_shx_max(shpBytes));
 }
-/** 【追加 0.972】索引 (.shx) から記録の位置 (バイト) を読む。本体と合わなければ理由を返す。【変更 0.9431】shp.rs の shp_shx */
+/* 【追加 0.972】索引 (.shx) から記録の位置 (バイト) を読む。本体と合わなければ理由を返す。【変更 0.9431】shp.rs の shp_shx */
 export function shxOffsets(shp: DataView, shx: ArrayBuffer): { offs: number[] } | { bad: string } {
   return withKernels((k, put) => {
     const a = put(u8Of(shp)), b = put(new Uint8Array(shx));
@@ -118,7 +118,7 @@ export const ShpReader = {
     doc._shp = meta;
     return doc;
   },
-  /** 【追加 0.972】記録 1 件 (見出しの位置 off) の Z・M の範囲と頂点の数。Z・M の無い種類・省いた M は null。
+  /* 【追加 0.972】記録 1 件 (見出しの位置 off) の Z・M の範囲と頂点の数。Z・M の無い種類・省いた M は null。
    *  M の「値なし」(-10^38 より小さい) は数えない (すべて値なしなら mNoData)。【変更 0.9431】shp.rs の shp_record_zm */
   recordZM(dv: DataView, off: number): { n: number; z: number[] | null; m: number[] | null; mNoData: boolean } | null {
     return withKernels((k, put) => {
@@ -128,7 +128,7 @@ export const ShpReader = {
       return { n: v[0], z: v[1] ? [v[2], v[3]] : null, m: v[4] ? [v[5], v[6]] : null, mNoData: v[7] === 1 };
     });
   },
-  /** 【追加 0.972】3D の表示のために、Z 付き・マルチパッチの図形を (X, Y, Z) で読む。Z の無い種類は null。
+  /* 【追加 0.972】3D の表示のために、Z 付き・マルチパッチの図形を (X, Y, Z) で読む。Z の無い種類は null。
    *  線・面の輪は lines、マルチパッチの三角形の帯・扇は tris (3 点ずつ)、点は pts。頂点の数は max までで打ち切る。
    *  【変更 0.977】索引 (.shx) で読んだ記録の位置 offsets があればそれに従う。【変更 0.9431】shp.rs の shp_read3d */
   read3d(buffer: ArrayBuffer, max = CAD_EXPAND_DOC_ENTITIES, offsets?: number[] | null): { lines: number[][][]; tris: number[][]; pts: number[][]; cut: boolean } | null {

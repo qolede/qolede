@@ -9,7 +9,7 @@ const BAD = /[<>:"|?*\u0000-\u001f]/g;
 //   (エクスプローラーの展開が「ファイル名が無効です」で止まる)。名前の後ろに _ を付ける (誤り・安定のレビュー 13 巡目の 7 回目 S1)
 const DEVICE = /^(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?=\.|$)/i;
 
-/** 格納パスを ZIP の中の名前に (区切りは /、「.」「..」と空の段は捨て、Windows で使えない字は _、段の末尾の空白と . も削る) */
+/* 格納パスを ZIP の中の名前に (区切りは /、「.」「..」と空の段は捨て、Windows で使えない字は _、段の末尾の空白と . も削る) */
 export function extractEntryName(path: string): string {
   const segs = String(path || '').normalize('NFC').replaceAll('\\', '/').split('/')
     .map(s => s.replace(BAD, '_').replace(/[ .]+$/, ''))
@@ -18,7 +18,7 @@ export function extractEntryName(path: string): string {
   return segs.join('/') || 'file';
 }
 
-/** 同じ名前 (大文字・小文字の違いも同じと見る) に「 (2)」「 (3)」… を付けて分ける。taken: 先に使った名前 (付けた CSV など) */
+/* 同じ名前 (大文字・小文字の違いも同じと見る) に「 (2)」「 (3)」… を付けて分ける。taken: 先に使った名前 (付けた CSV など) */
 // 【変更 0.5581】フォルダの名前とも重ねない。0.5571 までは「A」(ファイル) と「a/b.txt」(フォルダ a の中) をそのまま入れ、Windows で
 //   展開すると 2 つ目が「同じ名前のファイルがある」で入らなかった (誤り・安定のレビュー 13 巡目の 7 回目 S2)
 export function uniqueEntryNames(names: string[], taken: string[] = []): string[] {
@@ -37,19 +37,19 @@ export function uniqueEntryNames(names: string[], taken: string[] = []): string[
   });
 }
 
-/** ZIP のファイル名に使えるように (フォルダ名・工事名など) */
+/* ZIP のファイル名に使えるように (フォルダ名・工事名など) */
 export function extractZipName(head: string, folder: string): string {
   return (head + '_' + (String(folder || '').trim() || '成果品')).replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_') + '.zip';
 }
 
-/** 本文で探した結果の一覧の CSV (BOM 付き UTF-8。列は「ファイル・場所・前後の文字・表題」、頭に探した文字) */
+/* 本文で探した結果の一覧の CSV (BOM 付き UTF-8。列は「ファイル・場所・前後の文字・表題」、頭に探した文字) */
 export function searchResultCsv(query: string, rows: { path: string; place: string; text: string; title?: string }[]): string {
   const lines = [['探した文字', query].map(csvCell).join(','), ['ファイル', '場所', '前後の文字', '表題'].map(csvCell).join(',')];
   for (const r of rows) lines.push([r.path, r.place, r.text, r.title || ''].map(csvCell).join(','));
   return '﻿' + lines.join('\r\n') + '\r\n';
 }
 
-/** 抜き出しの中身の説明 (ZIP の頭に入れる「抜き出しについて.txt」)。CRLF */
+/* 抜き出しの中身の説明 (ZIP の頭に入れる「抜き出しについて.txt」)。CRLF */
 export function extractReadme(o: { what: string; project: string; folder: string; when: string; app: string; count: number; missing: string[] }): string {
   const l = [
     'この ZIP は、電子成果品から検査用に書類を抜き出したものです。',

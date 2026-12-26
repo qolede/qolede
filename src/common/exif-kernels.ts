@@ -12,13 +12,13 @@ import { decodeShortText } from './text-encoding';
 const utf8 = new TextDecoder('utf-8', { ignoreBOM: true });   // 部品が作った文字 (UTF-8) を読む。BOM は部品が扱ったので残す
 const utf8Exif = new TextDecoder('utf-8');                     // 型 129 (Exif 3.0 の UTF-8) の欄
 const enc = new TextEncoder();
-/** 1 バイト 1 文字 (長い欄でも引数の数の上限に当たらないよう区切って) */
+/* 1 バイト 1 文字 (長い欄でも引数の数の上限に当たらないよう区切って) */
 function latin1(b: Uint8Array): string {
   let s = '';
   for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
   return s;
 }
-/** Exif の文字の欄を復号して前後の空白を除く (ASCII だけの欄は部品が作るので来ない)。kind 1 = ASCII の外のバイトのある型 2 (UTF-8 → Shift_JIS の順に読んでみる。
+/* Exif の文字の欄を復号して前後の空白を除く (ASCII だけの欄は部品が作るので来ない)。kind 1 = ASCII の外のバイトのある型 2 (UTF-8 → Shift_JIS の順に読んでみる。
  *  【追加 0.952】日本のソフトが作成者・著作権などに書く。【変更 0.2501】短い Shift_JIS の半角カナを UTF-8 の欧文字と読まない)、2 = 型 129 (UTF-8) */
 function exifText(kind: number, b: Uint8Array): string {
   if (kind === 2) return utf8Exif.decode(b).trim();
@@ -26,7 +26,7 @@ function exifText(kind: number, b: Uint8Array): string {
   return latin1(b).trim();
 }
 
-/** 写真 (JPEG か、先頭が TIFF の頭のもの) の Exif の項目 (名前 → 表示の値。属性の欄などに出す形)。Exif が無い・読めなければ null。
+/* 写真 (JPEG か、先頭が TIFF の頭のもの) の Exif の項目 (名前 → 表示の値。属性の欄などに出す形)。Exif が無い・読めなければ null。
  *  読み方・名前・表示の文字はすべて部品 (exif.rs の exif_read・exif_finish)。ここは部品が頼む文字の復号だけ */
 export function exifFields(bytes: Uint8Array, isTiff: boolean): Record<string, unknown> | null {
   try {
@@ -60,7 +60,7 @@ export function exifFields(bytes: Uint8Array, isTiff: boolean): Record<string, u
   }
 }
 
-/** APP1 の区画 1 つ (「Exif\0\0」から) の撮影日時・その秒の端のバイト列 (型 2 のものだけ)、ソフトウェアの文字、向き。
+/* APP1 の区画 1 つ (「Exif\0\0」から) の撮影日時・その秒の端のバイト列 (型 2 のものだけ)、ソフトウェアの文字、向き。
  *  Exif の区画でなければ 'skip' (呼ぶ側は次の区画を見る)、部品が止まったら null */
 export function exifRawOf(seg: Uint8Array): { dto: Uint8Array | null; sub: Uint8Array | null; software: string; orient: number } | 'skip' | null {
   try {
@@ -87,7 +87,7 @@ export function exifRawOf(seg: Uint8Array): { dto: Uint8Array | null; sub: Uint8
   }
 }
 
-/** APP1 の区画 1 つの撮影日時 (DateTimeOriginal) の日「CCYY-MM-DD」。無ければ null */
+/* APP1 の区画 1 つの撮影日時 (DateTimeOriginal) の日「CCYY-MM-DD」。無ければ null */
 export function exifDateOfSeg(seg: Uint8Array): string | null {
   try {
     return withKernels((k, put) => {
@@ -103,7 +103,7 @@ export function exifDateOfSeg(seg: Uint8Array): string | null {
   }
 }
 
-/** Exif の TIFF の頭 (「Exif\0\0」の後) から IFD0 の向き (Orientation) の値。無ければ 0 */
+/* Exif の TIFF の頭 (「Exif\0\0」の後) から IFD0 の向き (Orientation) の値。無ければ 0 */
 export function exifOrientOf(t: Uint8Array): number {
   try {
     return withKernels((k, put) => { const p = put(t); return k.exif_orient(p.ptr, p.len) >>> 0; });

@@ -21,14 +21,14 @@
 
 import { ownedUrl } from './dispose';   // 【追加 0.1249】
 declare const brand: unique symbol;
-/** 同梱の定数から作ったスクリプトの本文 */
+/* 同梱の定数から作ったスクリプトの本文 */
 export type BundledSource = string & { readonly [brand]: 'source' };
-/** 同梱のスクリプトを指す URL */
+/* 同梱のスクリプトを指す URL */
 export type BundledUrl = string & { readonly [brand]: 'url' };
 
-/** 同梱の定数に印を付ける。呼べる所は tests/unit/code-gen.test.ts の表で決めている */
+/* 同梱の定数に印を付ける。呼べる所は tests/unit/code-gen.test.ts の表で決めている */
 export function bundled(s: string): BundledSource { return s as BundledSource; }
-/** 【変更 0.1016】クラシックな Worker の中で、同梱のスクリプトを blob: URL から importScripts で読み、
+/* 【変更 0.1016】クラシックな Worker の中で、同梱のスクリプトを blob: URL から importScripts で読み、
  * スクリプトが self.QdBundledResult に置いた値を返す (src/common/lib-patches.mjs の occtScriptSource が付け足す)。
  * 0.1015 までの evalBundled ((0, eval)) の代わり。CSP の 'unsafe-eval' が要らなくなる */
 export function runBundledScript(src: BundledSource): unknown {
@@ -51,7 +51,7 @@ export function bundledBlobUrl(src: BundledSource): BundledUrl {   // 同梱の�
 export function bundledDataUrl(src: BundledSource): BundledUrl {   // 同梱のコードを data: URL にする
   return ('data:text/javascript;charset=utf-8,' + encodeURIComponent(src)) as BundledUrl;
 }
-/** 同梱の wasm の base64 を data: URL にする */
+/* 同梱の wasm の base64 を data: URL にする */
 export function bundledWasmUrl(b64: BundledSource): BundledUrl {
   return ('data:application/wasm;base64,' + b64) as BundledUrl;
 }
@@ -62,7 +62,7 @@ export function startBundledWorker(url: BundledUrl, name: string): Worker {   //
   return new Worker(url, { name });
 }
 
-/**
+/*
  * 【追加 0.1151】Emscripten の接続部 (MODULARIZE の factory) を、展開済みの wasm のバイト列から起こす。
  * opts の instantiateWasm をここで埋める。wasm を起こせない (メモリが取れないなど) ときは、返す Promise を失敗にする
  * (0.1150 までは JPEG の予備・JPEG 2000 の縮め・JPEG XR の 3 か所で失敗を捨てていたので、factory の Promise が決まらず、

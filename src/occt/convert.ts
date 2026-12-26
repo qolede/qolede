@@ -44,7 +44,7 @@ export interface StepGeom {   // 表示に渡す形の全体
 //   0.10982 までの TypeScript (TexAcc・rgbOf・lift を含む) は tests/unit/ref/occt-10983/convert.ts。
 //   JS は値を数の並び (Float64Array。+値 と同じ Number の決まり) にして部品に置き、返った束を写して物を作るだけ。木 (nodeOf) は JS
 const num = (v: unknown) => (typeof v === 'number' ? v : NaN);
-/** 色を部品に渡す形 [配列なら長さ・でなければ -1, 頭の 3 つ (数でなければ NaN)] */
+/* 色を部品に渡す形 [配列なら長さ・でなければ -1, 頭の 3 つ (数でなければ NaN)] */
 const colorArg = (c: unknown, out: Float64Array, o: number) => {
   const ok = Array.isArray(c);
   out[o] = ok ? c.length : -1;
@@ -97,7 +97,7 @@ export function convertOcct(res: OcctResult): StepGeom {
   });
 }
 
-/** 【追加 0.10984】sg_end の後の部品と束を写して StepGeom にする (convertOcct と mesh/convert の meshToStepGeom が使う)。nameOf は部品の名前 */
+/* 【追加 0.10984】sg_end の後の部品と束を写して StepGeom にする (convertOcct と mesh/convert の meshToStepGeom が使う)。nameOf は部品の名前 */
 export function takeStepGeom(k: KernelsExports, nameOf: (ord: number) => string, root: OcctNode, rest: number): StepGeom {
   const o = takeF64(k);
   const mem = k.memory.buffer;

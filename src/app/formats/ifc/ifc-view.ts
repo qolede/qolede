@@ -23,7 +23,7 @@ import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3981�
 
 const LOOSE = -1;   // 「階層に入っていない物」の見出しの番号
 
-/**
+/*
  * 【追加 0.2281】階層の木の行 id を開く・閉じる (IfcView と StepView が分け合う。0.2261 までは同じ 13 行が両方に写してあった。48 回目のレビュー RF2)。
  * 子の箱 (.ifc-k) は初めて開いたときに作り、fillKids で中身を入れる。子の無い行 (aria-expanded の無いもの) は何もしない
  */
@@ -41,7 +41,7 @@ export function treeSetOpen(rows: Map<number, HTMLElement>, id: number, open: bo
   }
   if (box) box.hidden = !open;
 }
-/**
+/*
  * 【追加 0.10811】木の行の目の印 (● 出している・○ 隠した・◐ 一部を隠した)。形の無い行は空。IfcView と StepView が使う。
  * total はその行の配下の形のある物の数、hidden はそのうち隠した数
  */
@@ -49,7 +49,7 @@ export function setEye(row: HTMLElement | undefined, total: number, hidden: numb
   const e = row?.querySelector(':scope > .ifc-h > .ifc-eye') as HTMLElement | null | undefined;
   if (e) eyeState(e, total, hidden);
 }
-/** 【追加 0.10811】目の印の欄そのものに状態を書く */
+/* 【追加 0.10811】目の印の欄そのものに状態を書く */
 export function eyeState(e: HTMLElement, total: number, hidden: number) {
   const t = total ? (hidden === 0 ? '●' : hidden >= total ? '○' : '◐') : '';
   if (e.textContent === t) return;
@@ -58,18 +58,18 @@ export function eyeState(e: HTMLElement, total: number, hidden: number) {
   if (total) e.setAttribute('aria-label', e.title); else e.removeAttribute('aria-label');
   e.classList.toggle('ifc-eye-off', !!total && hidden > 0);
 }
-/** 【追加 0.10811】目の印の欄 (押すと隠す・出す。行を選ばない) */
+/* 【追加 0.10811】目の印の欄 (押すと隠す・出す。行を選ばない) */
 export function eyeSpan(): HTMLElement {
   const e = htmlEl('span', 'ifc-eye');
   e.setAttribute('role', 'button');
   return e;
 }
-/** 【追加 0.10811】目の印を押したとき: 配下が全部出ていれば隠し、1 つでも隠れていれば全部出す */
+/* 【追加 0.10811】目の印を押したとき: 配下が全部出ていれば隠し、1 つでも隠れていれば全部出す */
 export function toggleHidden(gl: IfcGl, ords: number[]) {
   if (!ords.length) return;
   gl.setHidden(ords, ords.every(o => !gl.isHidden(o)));
 }
-/** 【追加 0.5141】大きな 3D のファイルの「形状を読む」ボタンを、知らせの文 (info) のすぐ下に置く (IFC・STEP・3D メッシュで使う)。
+/* 【追加 0.5141】大きな 3D のファイルの「形状を読む」ボタンを、知らせの文 (info) のすぐ下に置く (IFC・STEP・3D メッシュで使う)。
  *  0.5121 までは文の上から 2.2em の決まった位置に置いたので、欄が狭く文が 2 行以上に折り返すと、2 行目の上にボタンが重なって文が読めなかった
  *  (100 MB の STL で「読むのに時間 [形状を読む] ます」)。文の高さが変わる (欄の幅を変える) たびに置き直す。押したらボタンを外して onLoad */
 export function addGeomLoadButton(info: HTMLElement, onLoad: () => void): HTMLButtonElement {
@@ -83,7 +83,7 @@ export function addGeomLoadButton(info: HTMLElement, onLoad: () => void): HTMLBu
   ro?.observe(info);
   return b;
 }
-/** 【追加 0.2281】属性の表 (名前・値 + 単位。注があれば値の title に)。IfcView と StepView が分け合う (48 回目のレビュー RF2) */
+/* 【追加 0.2281】属性の表 (名前・値 + 単位。注があれば値の title に)。IfcView と StepView が分け合う (48 回目のレビュー RF2) */
 export function propTable(rows: IfcRow[]): HTMLTableElement {
   const t = htmlEl('table', 'ifc-t');
   const body = htmlEl('tbody');
@@ -251,7 +251,7 @@ export const IfcView = {
   setOpen(id: number, open: boolean) {   // 部材の行を開く・閉じる
     treeSetOpen(IfcView.rows, id, open, box => IfcView.fill(box, IfcView.kidsOf(id), 0));
   },
-  /**
+  /*
    * 【追加 0.10811】行ごとの「配下の形のある物の数・隠した数」を数え直して、出ている行の目の印を直す。
    * 木を 1 回だけ下から上へなめる (行ごとに配下をなめると、大きなモデルで行の数 × 物の数になる)
    */
@@ -287,14 +287,14 @@ export const IfcView = {
     for (const [id, row] of IfcView.rows) { const c = cnt.get(id) || [0, 0]; setEye(row, c[0], c[1]); }
     IfcView.syncTypeEyes();
   },
-  /** 【追加 0.10811】種類 (IFCWALL など) の形のある物の通し番号 */
+  /* 【追加 0.10811】種類 (IFCWALL など) の形のある物の通し番号 */
   ordsOfType(ty: string) {
     const m = IfcView.model, out: number[] = [];
     if (!m) return out;
     for (const e of IfcView.elems) if (e && m.type(e.id) === ty) out.push(e.ord);
     return out;
   },
-  /** 【追加 0.10811】概要の種類ごとの件数の表の目の印を直す */
+  /* 【追加 0.10811】概要の種類ごとの件数の表の目の印を直す */
   syncTypeEyes() {
     const side = IfcView.side, gl = IfcView.gl;
     if (!side) return;
@@ -421,7 +421,7 @@ export const IfcView = {
   lightUp(id: number | null) {   // 3D で部材 id (の下の形) を光らせる
     if (IfcView.gl) IfcView.gl.setSelected(id === null ? [] : IfcView.ordsUnder(id));
   },
-  /** 【追加 0.10815】階 (IfcBuildingStorey) ごとの床の高さ (3D の座標)。床は、階の物の下端で一番多い高さ (壁・柱は床から立つ)。
+  /* 【追加 0.10815】階 (IfcBuildingStorey) ごとの床の高さ (3D の座標)。床は、階の物の下端で一番多い高さ (壁・柱は床から立つ)。
    *  Elevation の値は使わない (読み込みで原点を寄せるので 3D の座標と合わない)。次の階の床まで (一番上の階は物の上端まで) を階の高さにする */
   storeyLevels(): { name: string; z0: number; z1: number }[] {
     const m = IfcView.model;
@@ -446,7 +446,7 @@ export const IfcView = {
     for (let i = 0; i < o.length; i += 3) out.push({ name: m.label(ids[o[i]]), z0: o[i + 1], z1: o[i + 2] });
     return out;
   },
-  /** 【追加 0.10812】選んだ物 (配下の形のある物) の範囲。無ければ null (0.10811 までは focusSel の中) */
+  /* 【追加 0.10812】選んだ物 (配下の形のある物) の範囲。無ければ null (0.10811 までは focusSel の中) */
   selBox(): number[] | null {
     if (IfcView.sel === null) return null;
     const ords = IfcView.ordsUnder(IfcView.sel);
@@ -572,7 +572,7 @@ export const IfcView = {
     const notes = IfcView.geomNotes(res);
     if (notes.length && IfcView.note) IfcView.note(notes);
   },
-  /** 【追加 0.1128】面にできなかった物のうち、線で描いた線形を除いたもの */
+  /* 【追加 0.1128】面にできなかった物のうち、線で描いた線形を除いたもの */
   shapeless(res: IfcGeomResult) {
     const m = IfcView.model as IfcModel;
     return res.lines.length ? res.empty.filter(id => !/^IFCALIGNMENT/.test(m.type(id))) : res.empty;

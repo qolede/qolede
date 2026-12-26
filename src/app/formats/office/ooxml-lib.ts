@@ -36,7 +36,7 @@ export const OoxmlLib = {
     const x = e as { name?: unknown; message?: unknown } | null;
     return !!x && (x.name === 'OoxmlResourceLimitError' || /resource limit exceeded/i.test(String(x.message || '')));
   },
-  /**
+  /*
    * 【追加 0.5181】ライブラリに渡す前に、上限を超えると分かっている xlsx か (最初に出すシートの値のあるセルの数、OfficeCore.sniff の
    * firstSheetValues)。超えるなら、ライブラリが断ったときと同じ形の例外を返す (isLimit が真)。開くときと縮小画像で使う
    */

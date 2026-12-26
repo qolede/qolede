@@ -6,7 +6,7 @@ import { BigFile } from '../../shell/big-file';
 import type { FileRec } from '../../base/file-rec';
 
 export const BigCad = {
-  /** 「開く」を押したファイル (BigFile の図面の分と同じもの) */
+  /* 「開く」を押したファイル (BigFile の図面の分と同じもの) */
   ok: BigFile.ok.cad,
   needsAsk(fd: FileRec, size: number): boolean { return BigFile.needsAsk('cad', fd, size); },   // 大きいので確かめが要るか
   maxBytes(fd: FileRec): number { return BigFile.maxBytes('cad', fd); },   // 読む大きさの上限

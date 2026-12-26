@@ -44,7 +44,7 @@ interface WebIfcMod {   // web-ifc の接続部のうち使う口
 type MorphBool = (op: string, a: object, b: object, o: object) => object;
 type ReserveStats = { chainsChecked?: number; chainsOpen?: number; chainsRedone?: number; chainsKeptGeokernel?: number; chainsKeptWebifc?: number; geokernelFails?: number };   // 予備の形の計算の数え
 const G = globalThis as unknown as { __morphBool?: MorphBool; __morphBoolStats?: ReserveStats & Record<string, unknown>; __morphBoolPrev?: unknown; __morphBoolLast?: unknown };
-/** 【追加 0.3981】展開した同梱の部品 (接続部の文字・wasm・geokernel の文字。geokernel が展開できなければ null)。本体が作って Worker へ渡す */
+/* 【追加 0.3981】展開した同梱の部品 (接続部の文字・wasm・geokernel の文字。geokernel が展開できなければ null)。本体が作って Worker へ渡す */
 export interface IfcGeomParts { glue: string; wasm: Uint8Array<ArrayBuffer>; geokernel: string | null }
 type Loaded = { factory: (o: object) => Promise<WebIfcMod>; bin: Uint8Array; morph: MorphBool | null };   // 読み込んだ web-ifc の部品
 const loaded = new WeakMap<IfcGeomParts, Promise<Loaded>>();
@@ -71,12 +71,12 @@ function loadParts(parts: IfcGeomParts) {   // web-ifc の部品を読み込む 
   }
   return p;
 }
-/** 予備の形の計算部品を使うか (試験で使わないときと比べる)。既定は使う */
+/* 予備の形の計算部品を使うか (試験で使わないときと比べる)。既定は使う */
 let useReserve = true;
 export function setIfcBooleanReserve(on: boolean) { useReserve = on; }   // 予備の形の計算部品を使うかを替える
-/** 【追加 0.3981】予備を使うか (Worker へ同じ設定を渡す) */
+/* 【追加 0.3981】予備を使うか (Worker へ同じ設定を渡す) */
 export function ifcBooleanReserve() { return useReserve; }
-/** wasm を起こす (試験からも呼ぶ) */
+/* wasm を起こす (試験からも呼ぶ) */
 async function startWebIfc(parts: IfcGeomParts): Promise<WebIfcMod> {
   const { factory, bin, morph } = await loadParts(parts);
   G.__morphBool = useReserve && morph ? morph : undefined;
@@ -98,9 +98,9 @@ export interface IfcBatch { data: ArrayBuffer; nV: number; idx: Uint32Array; alp
 export interface IfcElem { id: number; ord: number; tris: number; box: [number, number, number, number, number, number] }   // 形のできた物 1 つ (三角形の数と範囲)
 export interface IfcGeomSink {   // できた形の受け取り手
   alive(): boolean;
-  /** 描ける分がたまったら渡す。data と idx はここで手放す */
+  /* 描ける分がたまったら渡す。data と idx はここで手放す */
   batch(b: IfcBatch): void;
-  /** 物 1 つの形ができた */
+  /* 物 1 つの形ができた */
   element(e: IfcElem): void;
   progress(done: number, total: number): void;
 }
@@ -111,11 +111,11 @@ export interface IfcGeomResult {   // 形の取り出しの結果
   rest: number;         // 上限や wasm の停止で試さなかった物
   stopped: string;      // wasm が止まったときの知らせ
   lines: Float32Array[];   // 線形 (x, y, z の並び。高さが z)
-  /** 【追加 0.1112】予備の形の計算部品の数え。checked: 調べた引き算のひと続き、open: そのうち開いた縁が残った、kept: 予備の結果を採った */
+  /* 【追加 0.1112】予備の形の計算部品の数え。checked: 調べた引き算のひと続き、open: そのうち開いた縁が残った、kept: 予備の結果を採った */
   reserve: { checked: number; open: number; kept: number } | null;
-  /** 【追加 0.1128】web-ifc が原点へ寄せた分の行列 (高さが y の座標、列の順に 16 個)。IfcOpenShell で取り直した形を同じ所に置くのに使う */
+  /* 【追加 0.1128】web-ifc が原点へ寄せた分の行列 (高さが y の座標、列の順に 16 個)。IfcOpenShell で取り直した形を同じ所に置くのに使う */
   coord: number[] | null;
-  /** 【追加 0.1128】IfcOpenShell で取り直して描いた物の数 (formats/ifc/ifc-view が書く) */
+  /* 【追加 0.1128】IfcOpenShell で取り直して描いた物の数 (formats/ifc/ifc-view が書く) */
   ios?: number;
 }
 
@@ -123,7 +123,7 @@ const yieldNow = yieldToMain;   // 【変更 0.3756】K9
 
 // 【変更 0.11943】頂点と三角形の番号の束の組み立て (0.11942 までの Writer・ifcNormalMatrix) は rust/kernels の ifc_geom.rs。ここは web-ifc の置き場から
 //   部品の置き場へ写し、できた束を受け取って渡すだけ
-/** 溜めた束 a (0 不透明・1 半透明) を受け取って渡す (空なら何もしない) */
+/* 溜めた束 a (0 不透明・1 半透明) を受け取って渡す (空なら何もしない) */
 function takeBatch(k: KernelsExports, a: number, sink: IfcGeomSink) {
   const nV = k.ig_out(a, 0) >>> 0;
   if (!nV) return;
@@ -132,7 +132,7 @@ function takeBatch(k: KernelsExports, a: number, sink: IfcGeomSink) {
   k.ig_clear(a);
   sink.batch({ data, nV, idx, alpha: a === 1 });
 }
-/** 部品に入れ終えた物 1 つを束に移し (いっぱいになる束は先に渡す)、物の範囲を返す */
+/* 部品に入れ終えた物 1 つを束に移し (いっぱいになる束は先に渡す)、物の範囲を返す */
 function commitElem(k: KernelsExports, sink: IfcGeomSink): IfcElem['box'] {
   for (let p = 0, n = k.ig_parts(); p < n; p++) {
     const full = k.ig_full(p);
@@ -142,7 +142,7 @@ function commitElem(k: KernelsExports, sink: IfcGeomSink): IfcElem['box'] {
   return Array.from(new Float64Array(k.memory.buffer, k.ig_box() >>> 0, 6)) as IfcElem['box'];
 }
 
-/** 形状を取り出す。ids は formats/ifc/ifc-read の products。読み止めたら (alive が偽) null。
+/* 形状を取り出す。ids は formats/ifc/ifc-read の products。読み止めたら (alive が偽) null。
  *  【変更 0.3981】部品 (parts) を受け取る (Worker でも動かすため)。本体で部品の展開から行うのは formats/ifc/ifc-geom-run の readIfcGeometry */
 export async function readIfcGeometryWith(parts: IfcGeomParts, bytes: Uint8Array, ids: number[], hasAlignment: boolean, sink: IfcGeomSink): Promise<IfcGeomResult | null> {
   const mod = await startWebIfc(parts);
@@ -233,7 +233,7 @@ function addElement(mod: WebIfcMod, k: KernelsExports, arg: number, model: numbe
   return true;
 }
 
-/** 【追加 0.1128】IfcOpenShell で取り直した物 (src/ios/convert の IosElem) を、web-ifc の物の後ろの通し番号 (ord) で描く形にして渡す。
+/* 【追加 0.1128】IfcOpenShell で取り直した物 (src/ios/convert の IosElem) を、web-ifc の物の後ろの通し番号 (ord) で描く形にして渡す。
  *  頂点の並びは web-ifc の物と同じ (位置 3f・法線 3f・色 4ub・通し番号 1f)。渡した物の数と三角形の数を返す */
 export function addReserveElems(list: IosElem[], firstOrd: number, sink: IfcGeomSink) {
   return withKernels((k, put) => {
@@ -280,7 +280,7 @@ function readAlignments(mod: WebIfcMod, model: number, k: KernelsExports) {
   return out;
 }
 
-/** 最初に見せる範囲。形の大半から遠く離れた小さな物 (原点や測地基準の印など) があると全体が点になるので、
+/* 最初に見せる範囲。形の大半から遠く離れた小さな物 (原点や測地基準の印など) があると全体が点になるので、
  *  三角形の 95 % を占める物の範囲が全体の 3 分の 1 より小さいときだけ、その範囲を返す。それ以外は null (全体を見せる) */
 export function mainBox(elems: IfcElem[]): number[] | null {
   // 【変更 0.11943】計算は rust/kernels の ifc_geom.rs (ig_main_box)

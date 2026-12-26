@@ -22,27 +22,27 @@ const SPEC: Record<BigKind, BigSpec> = {
   office: { ...BIG_LIMITS.office, what: '文書', hint: '目安: 600 MB の文書で数秒、メモリー 2 GB ほど', title: 'この大きな文書を読み込んで表示します' },
 };
 
-/** 覚える鍵。id (成果品の中の位置と名前) に、ファイルの大きさと更新日時を足す (0.1851 の R2) */
+/* 覚える鍵。id (成果品の中の位置と名前) に、ファイルの大きさと更新日時を足す (0.1851 の R2) */
 const keyOf = (fd: FileRec) => fd.id + '\u0000' + (fd.file ? fd.file.size + '\u0000' + (fd.file.lastModified || 0) : '');
 
-/** 【追加 0.3961】これ以下のメモリー (GB) の PC では、大きなファイルを読む前に今までどおり確かめる。
+/* 【追加 0.3961】これ以下のメモリー (GB) の PC では、大きなファイルを読む前に今までどおり確かめる。
  *  大きなファイルは中身の 3〜15 倍のメモリーを使う (0.1761・0.2871・検討 3541 の実測: 300 MB の dcz で 1〜2 GB、100 MB の DXF で 1.5 GB)。
  *  Chrome・Edge の navigator.deviceMemory は 0.25〜8 に丸めた値 (8 GB 以上は 8)。分からないブラウザーは確かめない */
 export const LOW_MEMORY_GB = 4;
-/** PC のメモリー (GB)。分からなければ null */
+/* PC のメモリー (GB)。分からなければ null */
 export function deviceMemoryGb(): number | null {
   const m = (globalThis.navigator as any)?.deviceMemory;
   return typeof m === 'number' && m > 0 ? m : null;
 }
 
 export const BigFile = {
-  /** 「開く」を押したファイル (keyOf)。種類ごと */
+  /* 「開く」を押したファイル (keyOf)。種類ごと */
   ok: { cad: new Set(), tiff: new Set(), office: new Set() } as Record<BigKind, Set<string>>,
-  /** 「開く」を押したファイルの中身。FileRec の無い所 (TIFF の復号の入口など) で上限を引く */
+  /* 「開く」を押したファイルの中身。FileRec の無い所 (TIFF の復号の入口など) で上限を引く */
   blobs: bigOpened,
   soft(kind: BigKind): number { return SPEC[kind].soft; },   // ふだんの上限 (これを超えれば確かめる)
   hard(kind: BigKind): number { return SPEC[kind].hard; },   // 読める上限
-  /** 大きさの確かめが要るか。【変更 0.3961】ふだんの上限を超え読める上限 (hard) までのものは、メモリーの少ない PC でなければ確かめずに
+  /* 大きさの確かめが要るか。【変更 0.3961】ふだんの上限を超え読める上限 (hard) までのものは、メモリーの少ない PC でなければ確かめずに
    *  「開く」を押したものとして覚え (autoOpen)、false を返す。hard を超えるもの・メモリーの少ない PC は true (ask が理由か「開く」を出す) */
   needsAsk(kind: BigKind, fd: FileRec, size: number): boolean {
     if (size <= SPEC[kind].soft || BigFile.ok[kind].has(keyOf(fd))) return false;
@@ -52,18 +52,18 @@ export const BigFile = {
     BigFile.autoOpen(kind, fd);
     return false;
   },
-  /** 【追加 0.3961】「開く」を押したのと同じに覚える (読める上限が hard になる。一覧の縮小画像は今までどおり作らない) */
+  /* 【追加 0.3961】「開く」を押したのと同じに覚える (読める上限が hard になる。一覧の縮小画像は今までどおり作らない) */
   autoOpen(kind: BigKind, fd: FileRec) {
     BigFile.ok[kind].add(keyOf(fd));
     if (fd.file) BigFile.blobs[kind].add(fd.file as Blob);
   },
-  /** 【追加 0.3961】ふだんの上限を超える大きなファイルか (待ちの表示ですぐ「中止」を出す・大きさを添える) */
+  /* 【追加 0.3961】ふだんの上限を超える大きなファイルか (待ちの表示ですぐ「中止」を出す・大きさを添える) */
   isBig(kind: BigKind, size: number): boolean { return size > SPEC[kind].soft; },
-  /** 読むときの上限 (押したものは hard) */
+  /* 読むときの上限 (押したものは hard) */
   maxBytes(kind: BigKind, fd: FileRec): number { return BigFile.ok[kind].has(keyOf(fd)) ? SPEC[kind].hard : SPEC[kind].soft; },
-  /** 中身 (Blob) から読むときの上限 (押したものは hard)。一覧の縮小画像など、押していないものは soft のまま */
+  /* 中身 (Blob) から読むときの上限 (押したものは hard)。一覧の縮小画像など、押していないものは soft のまま */
   limitOf(kind: BigKind, blob: Blob): number { return bigLimitOf(kind, blob); },
-  /** 案内と「開く」を出す。hard を超えるものは理由だけ */
+  /* 案内と「開く」を出す。hard を超えるものは理由だけ */
   ask(kind: BigKind, fd: FileRec, size: number) {
     const s = SPEC[kind];
     if (size > s.hard) {

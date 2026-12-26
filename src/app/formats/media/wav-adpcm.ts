@@ -12,17 +12,17 @@ import type { RemuxResult } from './ts-remux';
 import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3756】K9
 import { kernelsTextExact, takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.6343】
 
-/** WAV の見出し (fmt と data の位置) */
+/* WAV の見出し (fmt と data の位置) */
 export interface WavHead {
-  /** 方式の番号 (WAVE_FORMAT_EXTENSIBLE は中の番号に直したもの) */
+  /* 方式の番号 (WAVE_FORMAT_EXTENSIBLE は中の番号に直したもの) */
   tag: number;
   channels: number;
   rate: number;
   blockAlign: number;
   bits: number;
-  /** 1 塊の標本の数 (ADPCM) */
+  /* 1 塊の標本の数 (ADPCM) */
   samplesPerBlock: number;
-  /** MS ADPCM の係数の組 (fmt に書かれたもの。無ければ標準の 7 組) */
+  /* MS ADPCM の係数の組 (fmt に書かれたもの。無ければ標準の 7 組) */
   coefs: number[][];
   dataAt: number;
   dataLen: number;
@@ -37,12 +37,12 @@ export const WAVE_IMA_ADPCM = 0x11;
 export const WAVE_MS_ADPCM = 0x02;
 const MS_COEFS = [[256, 0], [512, -256], [0, 0], [192, 64], [240, 0], [460, -208], [392, -232]];
 
-/** 方式の番号からの名前 (再生できないときの知らせに出す)。知らない番号は 16 進で。【変更 0.9970】名前の表は rust/kernels/src/audio_tags.rs (音声の情報の読みと共通) */
+/* 方式の番号からの名前 (再生できないときの知らせに出す)。知らない番号は 16 進で。【変更 0.9970】名前の表は rust/kernels/src/audio_tags.rs (音声の情報の読みと共通) */
 export function wavCodecName(tag: number): string {
   return withKernels((k) => { const n = k.wav_codec_name(tag); return kernelsTextExact(k)(0, n); });
 }
 
-/** RIFF WAVE の頭 (先頭から読んだ分) から fmt と data を探す。WAV でないか、見出しが足りなければ null。fileSize は data の長さの切り詰めに使う */
+/* RIFF WAVE の頭 (先頭から読んだ分) から fmt と data を探す。WAV でないか、見出しが足りなければ null。fileSize は data の長さの切り詰めに使う */
 export function readWavHead(head: Uint8Array, fileSize: number): WavHead | null {
   if (head.length < 12 || ascii(head, 0) !== 'RIFF' || ascii(head, 8) !== 'WAVE') return null;
   let h: WavHead | null = null;
@@ -72,7 +72,7 @@ export function readWavHead(head: Uint8Array, fileSize: number): WavHead | null 
   return null;
 }
 
-/** 1 塊の標本の数 (fmt に無いときは塊の大きさから出す) */
+/* 1 塊の標本の数 (fmt に無いときは塊の大きさから出す) */
 function blockSamples(h: WavHead): number {
   const ch = h.channels;
   const calc = h.tag === WAVE_IMA_ADPCM ? ((h.blockAlign - 4 * ch) * 8) / (4 * ch) + 1 : ((h.blockAlign - 7 * ch) * 2) / ch + 2;
@@ -80,7 +80,7 @@ function blockSamples(h: WavHead): number {
   return h.samplesPerBlock > 0 && h.samplesPerBlock <= calc ? h.samplesPerBlock : Math.max(0, Math.floor(calc));
 }
 
-/** ADPCM の WAV で、このアプリが展開できるものか */
+/* ADPCM の WAV で、このアプリが展開できるものか */
 export function isAdpcmHead(h: WavHead | null): h is WavHead {
   if (!h || h.dataAt < 0 || h.channels < 1 || h.channels > 8 || !h.rate) return false;
   if (h.tag === WAVE_IMA_ADPCM) return h.bits === 4 && h.blockAlign >= 4 * h.channels + 4 * h.channels && h.blockAlign % (4 * h.channels) === 0 && blockSamples(h) > 1;
@@ -91,7 +91,7 @@ export function isAdpcmHead(h: WavHead | null): h is WavHead {
 // ---- IMA ADPCM・Microsoft ADPCM ----
 // 【変更 0.6343】展開は rust/kernels (WebAssembly) の adpcm で行う (0.6342 までの TypeScript の imaBlock・msAdpcmBlock をそのまま写した。
 //   壊れた塊・小数の標本数 (AVI) の扱いも同じ)。塊の並びを 1 度に渡すと TS より約 2.7 倍速い (reports/WASM化の再検討3_6341.md)
-/** 塊 (align バイトずつ) の並びを 16 ビットに (チャンネルは交互)。kind は WAVE_IMA_ADPCM か WAVE_MS_ADPCM */
+/* 塊 (align バイトずつ) の並びを 16 ビットに (チャンネルは交互)。kind は WAVE_IMA_ADPCM か WAVE_MS_ADPCM */
 export function adpcmBlocks(b: Uint8Array, align: number, kind: number, ch: number, spb: number, coefs: number[][] = MS_COEFS): Int16Array {
   if (!b.length) return new Int16Array(0);
   const co = new Int32Array(coefs.length * 2);
@@ -103,29 +103,29 @@ export function adpcmBlocks(b: Uint8Array, align: number, kind: number, ch: numb
   });
   return new Int16Array(bytes.buffer, 0, bytes.length >> 1);
 }
-/** IMA ADPCM (Microsoft の WAVE の形) の 1 ブロックを 16 ビットに (チャンネルは交互) */
+/* IMA ADPCM (Microsoft の WAVE の形) の 1 ブロックを 16 ビットに (チャンネルは交互) */
 export function imaBlock(b: Uint8Array, ch: number, spb: number): Int16Array {
   return adpcmBlocks(b, b.length, WAVE_IMA_ADPCM, ch, spb);
 }
-/** Microsoft ADPCM の 1 ブロックを 16 ビットに (チャンネルは交互)。coefs は fmt の係数の組 */
+/* Microsoft ADPCM の 1 ブロックを 16 ビットに (チャンネルは交互)。coefs は fmt の係数の組 */
 export function msAdpcmBlock(b: Uint8Array, ch: number, spb: number, coefs: number[][] = MS_COEFS): Int16Array {
   return adpcmBlocks(b, b.length, WAVE_MS_ADPCM, ch, spb, coefs);
 }
 
-/** 1 塊を展開する */
+/* 1 塊を展開する */
 export function adpcmBlock(h: WavHead, b: Uint8Array): Int16Array {
   const spb = blockSamples(h);
   return h.tag === WAVE_IMA_ADPCM ? imaBlock(b, h.channels, spb) : msAdpcmBlock(b, h.channels, spb, h.coefs);
 }
 
-/** ファイルの頭を読んで、展開できる ADPCM の WAV ならその見出しを返す */
+/* ファイルの頭を読んで、展開できる ADPCM の WAV ならその見出しを返す */
 export async function adpcmWavHead(file: Blob): Promise<WavHead | null> {
   const head = new Uint8Array(await file.slice(0, 65536).arrayBuffer());
   const h = readWavHead(head, file.size);
   return isAdpcmHead(h) ? h : null;
 }
 
-/** 16 ビット PCM の WAV の見出し (44 バイト) */
+/* 16 ビット PCM の WAV の見出し (44 バイト) */
 function pcmHeader(ch: number, rate: number, dataBytes: number): Uint8Array<ArrayBuffer> {
   const b = new Uint8Array(44), dv = new DataView(b.buffer);
   // 位置 o に 4 文字の印を書く
@@ -139,7 +139,7 @@ function pcmHeader(ch: number, rate: number, dataBytes: number): Uint8Array<Arra
 
 const READ_BYTES = 1 << 20;   // 一度に読む大きさ (塊の大きさの倍数に切る)
 
-/** ADPCM の WAV を 16 ビット PCM の WAV に直す。progress は 0〜1。stale が true を返したら途中でやめる (AbortError) */
+/* ADPCM の WAV を 16 ビット PCM の WAV に直す。progress は 0〜1。stale が true を返したら途中でやめる (AbortError) */
 export async function adpcmWavToPcm(file: Blob, opts: { progress?: (f: number) => void; stale?: () => boolean; head?: WavHead } = {}): Promise<RemuxResult> {
   if (file.size > WAV_ADPCM_BYTES) throw new FormatError('音声が大きすぎるため、再生できる形に直せません (' + Math.round(WAV_ADPCM_BYTES / 2 ** 20) + ' MB まで)。');
   const h = opts.head || await adpcmWavHead(file);

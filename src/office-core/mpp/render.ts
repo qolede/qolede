@@ -21,7 +21,7 @@ const p2 = (n: number) => String(n).padStart(2, '0');   // 2 桁の数の字
 const ymd = (d: Date | null) => (d ? String(d.getUTCFullYear()).padStart(4, '0') + '/' + p2(d.getUTCMonth() + 1) + '/' + p2(d.getUTCDate()) : '');   // 年/月/日の字 (無ければ空)
 const WD = '日月火水木金土';
 
-/** 目盛りの決め方: 全体の日数から 1 日の幅 */
+/* 目盛りの決め方: 全体の日数から 1 日の幅 */
 export function ganttScale(doc: PDoc) {
   // 【修正 0.8461】その日の 0 時は DAY の倍数に切り下げて取る。Date.UTC は 0〜99 年を 1900 年代にし、0001 年に始まる計画の目盛りが 1901 年からになった
   const s = doc.start ? Math.floor(doc.start.getTime() / DAY) * DAY : 0;
@@ -42,7 +42,7 @@ function text(svg: Element, x: number, y: number, s: string, o: { size?: number;
   svg.appendChild(t);
 }
 
-/** 1 ページの SVG */
+/* 1 ページの SVG */
 function pageSvg(doc: PDoc, from: number, to: number, sc: ReturnType<typeof ganttScale>, pageNo: number) {
   const n = to - from;
   const W = TABLE_W + sc.width + 1, H = HEAD + n * ROW + 1;
@@ -152,7 +152,7 @@ function pageSvg(doc: PDoc, from: number, to: number, sc: ReturnType<typeof gant
   return { svg, W, H };
 }
 
-/** 計画を描く (ガントチャートのページ、リソースがあればその表) */
+/* 計画を描く (ガントチャートのページ、リソースがあればその表) */
 export async function renderProject(doc: PDoc, host: HTMLElement, notes: string[], stale?: () => boolean) {
   const out: { el: HTMLElement }[] = [];
   for (const n of [...doc.notes, ...notes]) host.appendChild(htmlEl('div', 'oc-note', n));

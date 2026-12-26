@@ -1,4 +1,4 @@
-// 【追加 0.1168】ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File、https://github.com/ezpzfile/ezpzfile-cad) の src/cad/mesh/common.ts を写した。
+/*! 【追加 0.1168】ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File、https://github.com/ezpzfile/ezpzfile-cad) の src/cad/mesh/common.ts を写した。 */
 // Qolede で変えた所: 知らせ・誤りの文を日本語に、import の .ts を外した。コメントを日本語に (0.6171)。【変更 0.1168】の印の所 (OBJ の材質のファイル・glTF の別のファイル)。
 // (元のファイルの説明) 3D メッシュの読み手 (glTF・OBJ・STL・3DS・FBX) が分け合う道具。
 // ezpzfile.com のために一から書いたもの。出力の形は RvtGeometry (types.ts。元はサイトのものをそのまま写した)。
@@ -57,7 +57,7 @@ class GrowU32 {   // 足すたびに広がる u32 の並び
 export type Mat4 = Float64Array;   // 4×4 の行列
 // 【削除 0.11972】行列の計算 (積・逆行列・平行移動・拡大縮小・回転・行列式)・linearToSrgb・uvFromBottom・GrowF64 は、読み手が rust/kernels に移って
 //   使われなくなったので外した (同じ計算は fbx_read.rs・gltf_read.rs・mesh.rs。0.11971 までの TypeScript は tests/unit/ref/mesh-common-ts.ts)
-/** Y が上 (glTF・OBJ・FBX の既定) から Z が上へ: (x, y, z) → (x, -z, y) */
+/* Y が上 (glTF・OBJ・FBX の既定) から Z が上へ: (x, y, z) → (x, -z, y) */
 export const Y_UP_TO_Z_UP: Mat4 = (() => { const m = new Float64Array(16); m[0] = 1; m[6] = 1; m[9] = -1; m[15] = 1; return m; })();
 
 // ------------------------------------------------------------------ 色
@@ -71,7 +71,7 @@ export function latin1(bytes: Uint8Array, start = 0, end = bytes.length): string
   return s;
 }
 export function utf8(bytes: Uint8Array): string { return new TextDecoder('utf-8', { fatal: false }).decode(bytes); }   // バイト列を UTF-8 の文字列にする (不正なバイトは置き換える)
-/** 文字を読む: UTF-8 として正しければ UTF-8、そうでなければ推し量った文字コード (Shift_JIS・EUC-JP など) */
+/* 文字を読む: UTF-8 として正しければ UTF-8、そうでなければ推し量った文字コード (Shift_JIS・EUC-JP など) */
 // 【変更 0.2501】UTF-8 でなければ common/text-encoding の推し量り (Shift_JIS・EUC-JP ほか) で読む。0.2500 までは Latin-1 で読み、
 // OBJ・STL の Shift_JIS のグループ・材料・solid の名前が化けた (「擁壁」→「•Ç」。同じ OBJ の .mtl は Shift_JIS で読んでいた。E3)
 export function decodeText(bytes: Uint8Array): string {
@@ -121,7 +121,7 @@ export class GeomBuilder {
 
   constructor(maxTriangles = MESH_TRIS) { this.maxTriangles = maxTriangles; }
 
-  /** 知らせを足す。同じ鍵の知らせは 1 行にまとめて数を付ける */
+  /* 知らせを足す。同じ鍵の知らせは 1 行にまとめて数を付ける */
   warn(msg: string, key?: string) {
     const k = key ?? msg;
     const n = this.warnCounts.get(k) ?? 0;
@@ -150,7 +150,7 @@ export class GeomBuilder {
     return id;
   }
 
-  /** 線分 (x0,y0,z0,x1,y1,z1 …)。すでに出力の座標 (例: glTF の LINES の部品) */
+  /* 線分 (x0,y0,z0,x1,y1,z1 …)。すでに出力の座標 (例: glTF の LINES の部品) */
   addLines(seg: ArrayLike<number>, m: Mat4 | null) {
     // 【変更 0.5531】端が数でない (NaN・無限大・単精度に入らない) 線分は入れない。0.5521 までは OBJ の l で -1e309 の頂点を結ぶ線も入れ、
     //   無限大の座標の線を渡していた (三角形の方は描かない)
@@ -161,7 +161,7 @@ export class GeomBuilder {
     })));
   }
 
-  /**
+  /*
    * 添字付きの三角形のメッシュを 1 つ足す。
    * pos: メッシュの局所座標の xyz。m: 局所から出力 (メートル、Z が上) への行列、または null。
    * nrm: 頂点ごとの法線 (局所座標)、または null (null なら面ごとの法線を計算し、頂点を添字なしに並べ直す)。
@@ -193,7 +193,7 @@ export class GeomBuilder {
     this.addRange(b, elementId, start, added);
   }
 
-  /** 【追加 0.9791】2 進の STL の三角形 n 個 (bytes の 84 バイト目から 50 バイトずつ) を、色の無い 1 つのメッシュとして足す (addMesh(…, null, null, null) と同じ)。
+  /* 【追加 0.9791】2 進の STL の三角形 n 個 (bytes の 84 バイト目から 50 バイトずつ) を、色の無い 1 つのメッシュとして足す (addMesh(…, null, null, null) と同じ)。
    *  0.9790 までは stl.ts が Float32Array に読んでから addMesh に渡した。ここでは部品が記録から直に読む */
   addStlBinary(elementId: number, bucketIdx: number, bytes: Uint8Array, n: number, onProgress?: Progress) {
     if (n === 0 || !this.room(n)) return;
@@ -281,14 +281,14 @@ export class GeomBuilder {
     else b.ranges.push({ elementId, start, count: added * 3 });
   }
 
-  /** ここまでに足したすべての範囲 (postScale の前の出力の座標) */
+  /* ここまでに足したすべての範囲 (postScale の前の出力の座標) */
   extents(): BBox3 | null {
     const bb: BBox3 = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
     for (const b of this.elBox.values()) for (let k = 0; k < 3; k++) { bb.min[k] = Math.min(bb.min[k], b.min[k]); bb.max[k] = Math.max(bb.max[k], b.max[k]); }
     return Number.isFinite(bb.min[0]) ? bb : null;
   }
 
-  /** 【追加 0.9791】位置に倍率 s を掛け (1 なら掛けない)、範囲 bbox を広げる。cosLim があれば目立つ辺も作って返す (無ければ null)。
+  /* 【追加 0.9791】位置に倍率 s を掛け (1 なら掛けない)、範囲 bbox を広げる。cosLim があれば目立つ辺も作って返す (無ければ null)。
    *  輪郭線を作らないときは数 MESH_KERNEL_FLOATS 個ずつ渡す */
   private scaleBox(positions: Float32Array, idx: GrowU32, s: number, bbox: BBox3, cosLim: number | null): Float32Array | null {
     const k = this.kern();
@@ -395,7 +395,7 @@ export class GeomBuilder {
 // 【削除 0.9791】目立つ辺 (featureEdges: 位置で頂点をまとめ、境界の辺と、面どうしの角度が限りより鋭い辺を残す) は rust/kernels の mesh.rs の mesh_edges に移した
 //   (0.9790 までの TypeScript は tests/unit/ref/mesh-common-ts.ts)
 
-/** 【追加 0.9791】ArrayLike の [from, to) (型付き配列は写さずに、ほかは数の並びに写す) */
+/* 【追加 0.9791】ArrayLike の [from, to) (型付き配列は写さずに、ほかは数の並びに写す) */
 function part(a: ArrayLike<number>, from: number, to: number): ArrayLike<number> {
   if (a instanceof Float32Array || a instanceof Float64Array || a instanceof Uint32Array) return a.subarray(from, to);
   const out = new Float64Array(Math.max(0, Math.min(to, a.length) - from));
@@ -404,7 +404,7 @@ function part(a: ArrayLike<number>, from: number, to: number): ArrayLike<number>
 }
 
 // ------------------------------------------------------------------ 単位の無い形式 (OBJ・STL) の単位の見当
-/** メートルへの倍率と、見当の説明の文を返す */
+/* メートルへの倍率と、見当の説明の文を返す */
 export function guessUnits(ext: BBox3 | null, hint?: 'mm' | 'm' | 'cm' | 'in' | null, mmAbove = 200): { scale: number; unit: string; why: string } {
   if (hint) {
     const s = { mm: 0.001, m: 1, cm: 0.01, in: 0.0254 }[hint];

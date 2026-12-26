@@ -10,7 +10,7 @@
 import { takeF64, withKernels } from '../../../common/kernels';   // 【追加 0.11971】
 import { withPts } from './point-kernels';
 
-/** ASPRS の分類の名前 (LAS 1.4 R15 の表 17)。無い番号は「分類 N」 */
+/* ASPRS の分類の名前 (LAS 1.4 R15 の表 17)。無い番号は「分類 N」 */
 const CLASS_NAMES: Record<number, string> = {
   0: '未分類 (作ったまま)', 1: '未分類', 2: '地表', 3: '低い植生', 4: '中位の植生', 5: '高い植生', 6: '建物', 7: 'ノイズ (低い)',
   8: '予約 (キーポイント)', 9: '水面', 10: '鉄道', 11: '道路面', 12: '予約 (重なり)', 13: '電線の防護線', 14: '電線',
@@ -18,7 +18,7 @@ const CLASS_NAMES: Record<number, string> = {
 };
 export const className = (k: number) => CLASS_NAMES[k] || '分類 ' + k;   // 分類の番号の名前
 
-/** 分類の色 (0〜255)。0.1070 までのシェーダの色をそのまま移し、無かった番号に色を足した */
+/* 分類の色 (0〜255)。0.1070 までのシェーダの色をそのまま移し、無かった番号に色を足した */
 const CLASS_RGB: Record<number, [number, number, number]> = {
   0: [153, 153, 179], 1: [191, 191, 191], 2: [166, 128, 77], 3: [140, 204, 102], 4: [77, 179, 77], 5: [26, 128, 51], 6: [230, 89, 77],
   7: [242, 77, 204], 8: [255, 140, 0], 9: [64, 128, 242], 10: [128, 128, 153], 11: [102, 102, 102], 12: [180, 180, 120],
@@ -26,7 +26,7 @@ const CLASS_RGB: Record<number, [number, number, number]> = {
 };
 export const classColor = (k: number): [number, number, number] => CLASS_RGB[k] || [153, 153, 179];   // 分類の番号の色 (決まっていなければ灰)
 
-/** 分類ごとの点の数 (256 個)。【変更 0.11971】数えは rust/kernels の pd_class_counts (0.11951 までの TypeScript は tests/unit/ref/points-11971/)。
+/* 分類ごとの点の数 (256 個)。【変更 0.11971】数えは rust/kernels の pd_class_counts (0.11951 までの TypeScript は tests/unit/ref/points-11971/)。
  *  key は点群の位置の並び (渡すと、分類を置いたままの部品を使い回す) */
 export function classCounts(cls: Uint8Array | null, n: number, key?: ArrayBufferView): Uint32Array {
   if (!cls) { const c = new Uint32Array(256); c[0] = n; return c; }
@@ -37,7 +37,7 @@ export function classCounts(cls: Uint8Array | null, n: number, key?: ArrayBuffer
   }, key);
 }
 
-/** 分類の色と表示の入り切りの表 (256 × RGBA)。A が 0 の分類は描かない (断面図の点の色もこの表で引く。A は見ない) */
+/* 分類の色と表示の入り切りの表 (256 × RGBA)。A が 0 の分類は描かない (断面図の点の色もこの表で引く。A は見ない) */
 export function classTable(hidden: ReadonlySet<number>): Uint8Array {
   const t = new Uint8Array(256 * 4);
   for (let k = 0; k < 256; k++) {
@@ -47,7 +47,7 @@ export function classTable(hidden: ReadonlySet<number>): Uint8Array {
   return t;
 }
 
-/**
+/*
  * 値の並び (stride ごとに off の位置) の、下から lo・上から hi の割合を除いた範囲。値の範囲 [min, max] を 4096 に分けて数えるので、
  * 返す値は升の幅 (範囲の 1/4096) の粗さ。値が無ければ null
  */
@@ -60,19 +60,19 @@ export function percentileRange(v: Float32Array, n: number, stride: number, off:
   }, key);
 }
 
-/** 部品の色 (下から R・G・B の 8 ビットずつ) を [R, G, B] に */
+/* 部品の色 (下から R・G・B の 8 ビットずつ) を [R, G, B] に */
 export const unpackRgb = (c: number): [number, number, number] => [c & 255, c >> 8 & 255, c >> 16 & 255];
-/** 色の段 (高さ) の色 (0〜1 → RGB 0〜255)。シェーダの ramp と同じ 5 色。【変更 0.11971】計算は rust/kernels の pd_ramp (断面図の点の色と同じもの) */
+/* 色の段 (高さ) の色 (0〜1 → RGB 0〜255)。シェーダの ramp と同じ 5 色。【変更 0.11971】計算は rust/kernels の pd_ramp (断面図の点の色と同じもの) */
 export const rampRgb = (t: number): [number, number, number] => unpackRgb(withKernels(k => k.pd_ramp(t)));
 
-/** 目盛りに使う切りのよい間隔 (範囲を 4〜8 に分ける) */
+/* 目盛りに使う切りのよい間隔 (範囲を 4〜8 に分ける) */
 export function niceTick(range: number): number {
   if (!(range > 0)) return 1;
   const raw = range / 5, p = 10 ** Math.floor(Math.log10(raw)), m = raw / p;
   return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p;
 }
 
-/**
+/*
  * 縦の凡例を canvas に描く (上が hi)。color は 0〜1 の位置の色。fmt は目盛りの文字、ink は文字と枠の色
  */
 export function drawLegend(cv: HTMLCanvasElement, lo: number, hi: number, color: (t: number) => [number, number, number], fmt: (v: number) => string, title: string, ink: string) {
@@ -104,7 +104,7 @@ export function drawLegend(cv: HTMLCanvasElement, lo: number, hi: number, color:
   }
 }
 
-/** 陰影 (EDL) の全画面の三角形 (頂点の配列を使わない) */
+/* 陰影 (EDL) の全画面の三角形 (頂点の配列を使わない) */
 export const EDL_VS = `#version 300 es
 out vec2 vUv;
 void main() {
@@ -112,7 +112,7 @@ void main() {
   vUv = p;
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
-/**
+/*
  * 陰影 (EDL)。奥行きの画像から、見る人からの距離の対数を取り、周りの 8 画素より奥にある画素ほど暗くする。
  * 背景 (奥行き 1) の画素はそのまま。uStr は強さ、uRad は周りを見る半径 (画素)
  */

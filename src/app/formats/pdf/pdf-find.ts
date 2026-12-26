@@ -26,7 +26,7 @@ export const PdfFind = {
   },
   clear() { PdfFind.fileId = ''; PdfFind.query = ''; PdfFind.rects.clear(); PdfFind.asked.clear(); PdfFind.texts.clear(); PdfFind.focusPage = -1; PdfFind.gen++; },   // 探した結果を消す
   active(s: FindSession) { return !!PdfFind.query && !!s && !s.tiff && !!s.fileData && s.fileData.id === PdfFind.fileId; },   // この PDF に印を付けるか
-  /** 印の四角を頼む (まだなら)。届いたら repaint */
+  /* 印の四角を頼む (まだなら)。届いたら repaint */
   async ask(s: FindSession, page: number, repaint: () => void) {
     if (PdfFind.asked.has(page) || !s.pdf || typeof s.pdf.getTextRectsQd !== 'function') return;
     PdfFind.asked.add(page);
@@ -41,7 +41,7 @@ export const PdfFind = {
       repaint();
     } catch (e) { ignored('印を付けられなくても表示は続ける', e); }
   },
-  /** PdfPane.paint から。ページを置いた所 g (canvas の画素) に印を描く */
+  /* PdfPane.paint から。ページを置いた所 g (canvas の画素) に印を描く */
   draw(ctx: CanvasRenderingContext2D, s: FindSession, g: FindGeom, repaint: () => void) {
     if (!PdfFind.active(s) || !s.base) return;
     const page = s.index;

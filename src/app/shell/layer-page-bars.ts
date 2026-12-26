@@ -70,7 +70,7 @@ const CadLayerSource = {
     r.draw();
   }
 };
-/** 【追加 0.3343】図面の色・線種で絞る一覧 (formats/cad/cad-style-filter)。レイヤの一覧 (CadLayerSource) と同じ形 */
+/* 【追加 0.3343】図面の色・線種で絞る一覧 (formats/cad/cad-style-filter)。レイヤの一覧 (CadLayerSource) と同じ形 */
 function cadStyleSource(kind: StyleKind) {
   return {
     infos() {   // 色・線種などの並び (名前・見本・表示しているか)
@@ -86,10 +86,10 @@ function cadStyleSource(kind: StyleKind) {
     invert() { const r = window.currentCadRenderer; if (r) r.invertStyles(kind); }   // 表示を逆にする
   };
 }
-/** 【追加 0.3343】図面のときの欄の切り替え (レイヤ・色・線種) */
+/* 【追加 0.3343】図面のときの欄の切り替え (レイヤ・色・線種) */
 const CAD_TABS: [string, string][] = [['layer', 'レイヤ'], ['color', '色'], ['ltype', '線種']];
 export const LayerPanel = {
-  /** 【追加 0.3343】図面の欄で出しているもの */
+  /* 【追加 0.3343】図面の欄で出しているもの */
   tab: 'layer' as 'layer' | StyleKind,
   // 【変更 0.388】レイヤーの欄は使うときに引く
   get el() { return pageEl('overlay-layers'); },
@@ -114,7 +114,7 @@ export const LayerPanel = {
   available() {   // レイヤの欄を使えるか
     return !!LayerPanel.src() || LayerPanel.outline();
   },
-  /** 【追加 0.1061】PDF のしおりを出すとき (PDF を出していて、しおりがある)。レイヤの欄とボタンを使い回す */
+  /* 【追加 0.1061】PDF のしおりを出すとき (PDF を出していて、しおりがある)。レイヤの欄とボタンを使い回す */
   outline() {
     return currentViewKind() === 'doc' && PdfOutline.available();
   },
@@ -166,14 +166,14 @@ export const LayerPanel = {
     }</div>`);
     if (restore) restore();
   },
-  /** 【追加 0.4421】図面を開いた・シートを替えたときの描き直し。欄を閉じているときは作らずに空にする (開くときに toggle が作る)。
+  /* 【追加 0.4421】図面を開いた・シートを替えたときの描き直し。欄を閉じているときは作らずに空にする (開くときに toggle が作る)。
    *  0.4420 までは閉じていても毎回全部の行を作り、閉じた欄も visibility: hidden で配置は計算されるので、レイヤが数千ある図面
    *  (AutoCAD.DXF の見本で行の要素 1 万 7 千) では開くたびに配置だけで 0.1 秒ほど止まった */
   refresh() {
     if (LayerPanel.open) { LayerPanel.render(); return; }
     if (LayerPanel.el && LayerPanel.el.firstChild) LayerPanel.el.textContent = '';
   },
-  /** 【追加 0.1061】しおりの欄を描く。今のページの印へスクロールする (欄が開いたとき・ページが変わったとき) */
+  /* 【追加 0.1061】しおりの欄を描く。今のページの印へスクロールする (欄が開いたとき・ページが変わったとき) */
   renderOutline() {
     const st = PdfOutline.current;
     if (!st) return;
@@ -187,7 +187,7 @@ export const LayerPanel = {
       if (here && (here.offsetTop < list.scrollTop || here.offsetTop + here.offsetHeight > list.scrollTop + list.clientHeight)) list.scrollTop = Math.max(0, here.offsetTop - list.clientHeight / 3);
     }
   },
-  /** 【追加 0.938】作り直す前のスクロールとフォーカスを覚え、作り直した後に戻す関数を返す */
+  /* 【追加 0.938】作り直す前のスクロールとフォーカスを覚え、作り直した後に戻す関数を返す */
   remember(): () => void {
     const el = LayerPanel.el;
     const list = el.querySelector<HTMLElement>('.lp-list');
@@ -261,7 +261,7 @@ export const LayerPanel = {
       LayerPanel.refocus('[data-act]', 'act', a, had);   // 【追加 0.786】
     }
   },
-  /** 【追加 0.786】作り直した後も、押したボタンにフォーカスを戻す (キーボードで続けて操作できるように) */
+  /* 【追加 0.786】作り直した後も、押したボタンにフォーカスを戻す (キーボードで続けて操作できるように) */
   refocus(sel: string, key: string, val: string | undefined, had: boolean) {
     if (!had || !LayerPanel.el) return;
     for (const b of Array.from(LayerPanel.el.querySelectorAll<HTMLElement>(sel))) if (b.dataset[key] === val) { b.focus(); return; }

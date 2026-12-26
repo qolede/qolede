@@ -17,7 +17,7 @@ export interface GeomBatchLike { data: ArrayBuffer; nV: number; idx: Uint32Array
 
 const VB = 32;   // 頂点 1 つのバイト数 (occt/convert の STEP_VERTEX_BYTES と同じ。試験で揃えを確かめる)
 
-/** 3D の形を size × size の画素に描く。形が無ければ null。背景は白、形の外も白。
+/* 3D の形を size × size の画素に描く。形が無ければ null。背景は白、形の外も白。
  *  【変更 0.10871】描く所は rust/kernels の geom_thumb.rs (0.10863 までの TypeScript は tests/unit/ref/geom-thumb-ts.ts)。
  *  束は 1 つずつ部品に置く (2 回: 範囲を測るときと塗るとき。大きな形でも部品の中に全部を写さない) */
 export function renderGeomThumb(batches: GeomBatchLike[], size: number): ThumbPixels | null {
@@ -42,7 +42,7 @@ export function renderGeomThumb(batches: GeomBatchLike[], size: number): ThumbPi
   });
 }
 
-/**
+/*
  * 【追加 0.2261】Worker の中で、形を縮小画像の画素に描いて本体へ返す ({ok: true, thumb}。形が無ければ thumb: null)。
  * STEP の Worker (occt/worker) と 3D メッシュの Worker (mesh/worker) が分け合う (0.2241 は同じ 3 行が両方にあった)
  */
@@ -51,7 +51,7 @@ export function postGeomThumb(batches: GeomBatchLike[], size: number) {
   (self as unknown as Worker).postMessage({ ok: true, thumb: px }, px ? [px.rgba.buffer as ArrayBuffer] : []);
 }
 
-/**
+/*
  * 点群を真上から見た size × size の画素に描く (平面図)。pos は 3n (東・北・高さ)、col は 3n の RGB か null (null なら高さで色を付ける)。
  * 高い点を上に重ねる。点は 1 画素 (点が少ないときは 6 画素まで大きく)。点が無ければ null。
  * 【変更 0.10871】描く所は rust/kernels の geom_thumb.rs の points_thumb (0.10863 までの TypeScript は tests/unit/ref/geom-thumb-ts.ts)

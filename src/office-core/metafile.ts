@@ -6,7 +6,7 @@ import { EMF_RECORDS_RTF } from '../common/limits';
 import { Jtd } from './jtd';
 import { splitWmfc } from '../common/wmfc';
 
-/** WMF の命令 (頭 18 バイトから) を一太郎の図形と同じ "METAFILE" の包装 (48 バイト。+36・+40 が 0.01 mm の幅・高さ) に入れる */
+/* WMF の命令 (頭 18 バイトから) を一太郎の図形と同じ "METAFILE" の包装 (48 バイト。+36・+40 が 0.01 mm の幅・高さ) に入れる */
 export function wmfWrap(body: Uint8Array, ew: number, eh: number): Uint8Array {
   const wrap = new Uint8Array(48 + body.length);
   wrap.set([0x4D, 0x45, 0x54, 0x41, 0x46, 0x49, 0x4C, 0x45]);
@@ -17,7 +17,7 @@ export function wmfWrap(body: Uint8Array, ew: number, eh: number): Uint8Array {
   wrap.set(body, 48);
   return wrap;
 }
-/** WMF の窓の大きさ (META_SETWINDOWEXT 0x020C の x・y)。無ければ null */
+/* WMF の窓の大きさ (META_SETWINDOWEXT 0x020C の x・y)。無ければ null */
 function wmfWindowExt(b: Uint8Array): { w: number; h: number } | null {
   if (b.length < 18) return null;
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
@@ -29,7 +29,7 @@ function wmfWindowExt(b: Uint8Array): { w: number; h: number } | null {
   }
   return null;
 }
-/** EMF・WMF のバイト列を SVG の文字列にする。描けなければ null */
+/* EMF・WMF のバイト列を SVG の文字列にする。描けなければ null */
 export function metafileSvg(b: Uint8Array, kind: string): string | null {
   try {
     if (kind === 'emf') return Jtd.emfSvg(b, 0, b.length, EMF_RECORDS_RTF, true)?.svg ?? null;
@@ -55,7 +55,7 @@ export function metafileSvg(b: Uint8Array, kind: string): string | null {
   } catch { return null; }   // 壊れた図は今までどおり枠にする
 }
 
-/**
+/*
  * 【追加 0.3522】大きさ (0.01 mm) の分かっている EMF・WMF を SVG の文字にする (.doc の Word 6.0 / 95 の図・OfficeArt の図、.ppt の予備の図)。
  * 描けなければ null。WMF の置ける形の頭 22 バイトと WMFC の注釈は外し、ewHmm・ehHmm の大きさの包装に入れて描く
  */
@@ -74,7 +74,7 @@ export function metafileSvgSized(kind: string, data: Uint8Array, ewHmm: number, 
   return Jtd.wmfSvg(wmfWrap(body, ewHmm, ehHmm))?.svg ?? null;
 }
 
-/** 【追加 0.3528】WMF の大きさの比 (置ける形の頭の範囲か、SETWINDOWEXT の幅・高さ)。分からなければ null */
+/* 【追加 0.3528】WMF の大きさの比 (置ける形の頭の範囲か、SETWINDOWEXT の幅・高さ)。分からなければ null */
 export function wmfExtent(b: Uint8Array): [number, number] | null {
   if (b.length < 22) return null;
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);

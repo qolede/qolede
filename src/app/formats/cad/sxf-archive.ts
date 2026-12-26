@@ -16,7 +16,7 @@ const base = (n: string) => (n.split(/[\\/]/).pop() || n).toLowerCase();
 const stem = (n: string) => base(n).replace(/\.[^.]*$/, '');   // フォルダーと拡張子を除いた名前
 
 export const SxfArchive = {
-  /** 書庫の中のファイルの一覧 (フォルダ・隠しファイルを除く)。SFZ・P2Z でない、ZIP でない (名前だけ変えた SXF)、目次が壊れているときは null */
+  /* 書庫の中のファイルの一覧 (フォルダ・隠しファイルを除く)。SFZ・P2Z でない、ZIP でない (名前だけ変えた SXF)、目次が壊れているときは null */
   entries(fileData: FileRec): Promise<ZipEntry[] | null> {
     const blob = fileData.file;
     if (!blob || !/\.(sfz|p2z)$/i.test(fileData.name)) return Promise.resolve(null);
@@ -33,7 +33,7 @@ export const SxfArchive = {
     }
     return p;
   },
-  /** 名前 (パスは見ない。大文字小文字は問わない) の順に探して、最初に見つかったもの */
+  /* 名前 (パスは見ない。大文字小文字は問わない) の順に探して、最初に見つかったもの */
   find(entries: ZipEntry[], names: Array<string | null | undefined>): ZipEntry | null {
     for (const n of names) {
       if (!n) continue;
@@ -43,7 +43,7 @@ export const SxfArchive = {
     }
     return null;
   },
-  /**
+  /*
    * 書庫の中の SAF。$$ATRF$$ に書かれた名前 → 書庫の中の図面の名前.saf (「図面.SAF」「図面.P21.SAF」) → 書庫の名前.saf の順。
    * どれも無く、書庫に SAF が 1 つだけならそれ (名前の付け方が違っても、1 つの P2Z に図面は 1 枚なので取り違えない)
    */
@@ -54,10 +54,10 @@ export const SxfArchive = {
     const safs = entries.filter(e => /\.saf$/i.test(e.name));
     return safs.length === 1 ? safs[0] : null;
   },
-  /** 1 件を取り出す。maxBytes を超えるものは ZipReader が断る */
+  /* 1 件を取り出す。maxBytes を超えるものは ZipReader が断る */
   async read(fileData: FileRec, entry: ZipEntry, maxBytes: number): Promise<Uint8Array> {
     return ZipReader.extractOfBlob(fileData.file as Blob, entry, 0, maxBytes);
   },
-  /** 表示に使う書庫の中の名前 (パスを除いたもの) */
+  /* 表示に使う書庫の中の名前 (パスを除いたもの) */
   label(entry: ZipEntry) { return entry.name.split(/[\\/]/).pop() || entry.name; }
 };

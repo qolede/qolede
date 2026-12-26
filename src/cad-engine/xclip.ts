@@ -21,7 +21,7 @@ import type { CadEntity } from './model';
 // (xclip_polygon・xclip_pick) に移した。DXF は dxf_objects.rs、DWG は dwg_tbl.rs (dwg_tbl の 2006) が多角形まで作って返す。凍結した写しは
 // tests/unit/ref/xclip-poly-ts.ts
 
-/** 【追加 0.11004】部品が返した点の並び [x0, y0, x1, y1, …] を点の列に */
+/* 【追加 0.11004】部品が返した点の並び [x0, y0, x1, y1, …] を点の列に */
 export function xclipPoints(f: ArrayLike<number>, at = 0, n = (f.length - at) >> 1): Point2D[] {
   const out: Point2D[] = [];
   for (let i = 0; i < n; i++) out.push(new Point2D(f[at + 2 * i], f[at + 2 * i + 1]));
@@ -29,9 +29,9 @@ export function xclipPoints(f: ArrayLike<number>, at = 0, n = (f.length - at) >>
 }
 
 export const XClip = {
-  /** 【追加 0.3436】反転した切り抜きの境界 (fromRead が返す多角形のうち、これに入るもの)。attach が挿入の clipInv にする */
+  /* 【追加 0.3436】反転した切り抜きの境界 (fromRead が返す多角形のうち、これに入るもの)。attach が挿入の clipInv にする */
   inverted: new WeakSet<Point2D[]>(),
-  /** 【変更 0.10860】DXF の切り抜きの読み (dxf_objects.rs の xclip が持ち主をたどって並べたもの) から、挿入のハンドル (大文字) → ブロックの座標の境界。
+  /* 【変更 0.10860】DXF の切り抜きの読み (dxf_objects.rs の xclip が持ち主をたどって並べたもの) から、挿入のハンドル (大文字) → ブロックの座標の境界。
    *  【変更 0.11004】部品が境界の多角形まで作って [挿入, 境界の x, y…, 反転なら 1] を返す。0.11003 までは点と行列からここで作った */
   fromRead(list: Array<[string, number[], number]>): Map<string, Point2D[]> {
     const out = new Map<string, Point2D[]>();
@@ -42,7 +42,7 @@ export const XClip = {
     }
     return out;
   },
-  /** 図形の列 (と、その中の挿入) に境界を付ける。付けた数を返す */
+  /* 図形の列 (と、その中の挿入) に境界を付ける。付けた数を返す */
   attach(lists: Array<CadEntity[] | null | undefined>, clips: Map<string, Point2D[]>): number {
     if (!clips.size) return 0;
     let n = 0;

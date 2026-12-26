@@ -15,7 +15,7 @@ export interface GeomBucket {   // 同じ材質の三角形のまとまり
   texture?: number;                           // 【追加 0.2062】RvtGeometry.textures の番号
 }
 
-/**
+/*
  * 【追加 0.2062】面に貼る画像 (テクスチャー)。中身 (bytes) があればそれ、無ければ name を同じフォルダから探す (本体の側で)。
  * wrap: 端の扱い (横・縦。WebGL の数: 10497 繰り返す (既定)・33071 端で止める・33648 折り返して繰り返す)。
  * cut: 画像の透明な所 (α < 0.5) を描かない (glTF の alphaMode が MASK・BLEND のとき)
@@ -53,7 +53,7 @@ interface RvtAppearance {   // 材質の見た目
   roughness?: number;                       // 持っているとき 0〜1 (光沢を逆にしたもの)
   metallic?: boolean;
 }
-/** モデルの表面の模様 (陰を付けた表示で面に引く線): メートルで表した平行線の格子 */
+/* モデルの表面の模様 (陰を付けた表示で面に引く線): メートルで表した平行線の格子 */
 interface RvtSurfacePattern {
   name: string;
   color: [number, number, number];

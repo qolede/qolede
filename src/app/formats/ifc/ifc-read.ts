@@ -21,7 +21,7 @@ export type IfcVal = string | number | boolean | null | { ref: number } | { en: 
 
 const NO_MESH = /^IFC(REL|PROPERTY|OPENINGELEMENT|OPENINGSTANDARDCASE|VOIDINGFEATURE|SPACE$)/;   // 【追加 0.590】
 
-/** 【追加 0.9441】流し読みの結果 (0.8521 までの IfcScanner の中身と同じ形) */
+/* 【追加 0.9441】流し読みの結果 (0.8521 までの IfcScanner の中身と同じ形) */
 export interface IfcScan {
   ents: Map<number, { type: string; raw: string; args?: IfcVal[] }>;   // 残す行 (形状でない行)。args は関係の行だけ、流し読みの中で読んだもの
   counts: Map<string, number>;   // 種類ごとの行の数 (出た順。種類は IFC_TYPE_COUNTS まで、残りは「(ほかの種類)」)
@@ -30,7 +30,7 @@ export interface IfcScan {
   total: number;
   over: boolean;      // 持てる行数を超えた
 }
-/** 頭の文 (FILE_DESCRIPTION・FILE_NAME・FILE_SCHEMA) を読んで head に入れる */
+/* 頭の文 (FILE_DESCRIPTION・FILE_NAME・FILE_SCHEMA) を読んで head に入れる */
 function headStmt(head: IfcScan['head'], s: string) {
   // 【変更 0.11973】読むのは rust/kernels の ifc_detail.rs の ifc_head
   const r = withKernels((k, put) => { k.ifc_head(put(utf16Bytes(s)).ptr, s.length); return takeJson<[number, string[]] | null>(k); });
@@ -42,7 +42,7 @@ function headStmt(head: IfcScan['head'], s: string) {
 
 const IFC_PROP_ROWS = 5000;   // 【追加 0.760】1 回の表示で作るプロパティの行数の上限
 const utf8 = new TextEncoder();
-/**
+/*
  * 文の引数 (括弧の中) を値の並びにする。【変更 0.9441】読むのは rust/kernels の ifc.rs の ifc_args (0.8521 までの TypeScript をそのまま写したもの。
  * 空白と注釈の飛ばし方・入れ子 64 段まで・閉じない引用符や括弧の扱いも同じ)。ここは部品が返した値の並びを JS の値にするだけ
  */
@@ -79,7 +79,7 @@ export interface IfcRow { name: string; value: string; unit?: string; note?: str
 export interface IfcSection { title: string; rows: IfcRow[] }   // 属性の見出し 1 つと、その行
 export interface IfcDetail { id: number; type: string; title: string; base: IfcRow[]; sections: IfcSection[] }   // 物 1 つの属性
 
-/** 読み終えた IFC の階層と属性 */
+/* 読み終えた IFC の階層と属性 */
 export class IfcModel {
   ents: Map<number, { type: string; raw: string; args?: IfcVal[] }>;
   counts: Map<string, number>;
@@ -168,7 +168,7 @@ export class IfcModel {
     if (/^IFC(REL|PROPERTY|ELEMENTQUANTITY|PROJECTLIBRARY|PERMEABLECOVERINGPROPERTIES|DOORLININGPROPERTIES|DOORPANELPROPERTIES|WINDOWLININGPROPERTIES|WINDOWPANELPROPERTIES)|(TYPE|STYLE|TEMPLATE|PROPERTIES)$/.test(e.type)) return false;
     return /^\s*'[0-9A-Za-z_$]{22}'/.test(e.raw);
   }
-  /** 【追加 0.11973】部品が実体の行を js_ifc_ent で引けるようにして fn を呼ぶ */
+  /* 【追加 0.11973】部品が実体の行を js_ifc_ent で引けるようにして fn を呼ぶ */
   private withEnts<T>(fn: (k: KernelsExports, put: Parameters<Parameters<typeof withKernels>[0]>[1]) => T): T {
     return withKernels((k, put) => {
       setIfcEnt(id => {
@@ -188,7 +188,7 @@ export class IfcModel {
     if (!e.args) e.args = parseIfcArgs(e.raw);
     return e.args;
   }
-  /** 【追加 0.590】形を取り出す相手: Representation (7 番目の引数) が IfcProductDefinitionShape を指す物。
+  /* 【追加 0.590】形を取り出す相手: Representation (7 番目の引数) が IfcProductDefinitionShape を指す物。
    *  開口と空間は描かない (web-ifc の StreamAllMeshes と同じ。開口は壁などから切り抜かれた結果が出る) */
   products() {
     const out: number[] = [];
@@ -206,7 +206,7 @@ export class IfcModel {
     const nm = a[2];
     return typeof nm === 'string' && nm ? nm : '';
   }
-  /** 木の 1 行の文字: 名前 (なければ長い名前や種類) */
+  /* 木の 1 行の文字: 名前 (なければ長い名前や種類) */
   label(id: number) {
     const t = this.type(id);
     const n = this.name(id);
@@ -220,12 +220,12 @@ export class IfcModel {
     return out;
   }
   unitOf(kind: string) { return this.units.get(kind) || ''; }   // 量の種類の単位の字 (無ければ空)
-  /** 検索の相手の文字 (名前・種類・GlobalId・タグ) */
+  /* 検索の相手の文字 (名前・種類・GlobalId・タグ) */
   searchText(id: number) {
     const a = this.args(id), t = this.type(id);
     return [a[0], a[2], a[3], a[4], a[7]].filter(x => typeof x === 'string').join(' ') + ' ' + t + ' ' + ifcTypeName(t) + ' ' + ifcTypeJp(t);
   }
-  /** 物 1 つの属性の一覧 */
+  /* 物 1 つの属性の一覧 */
   // 【変更 0.11973】組み立てるのは rust/kernels の ifc_detail.rs (プロパティ・数量・材料・分類・単位の読みも)
   detail(id: number): IfcDetail {
     const t = this.typeOf.get(id);
@@ -241,7 +241,7 @@ export class IfcModel {
 function refOf(v: unknown): number | null { return v && typeof v === 'object' && 'ref' in v ? (v as { ref: number }).ref : null; }   // 値がほかの実体への参照なら、その番号 (そうでなければ null)
 
 const tw = new Uint32Array(2), tf = new Float64Array(tw.buffer);
-/**
+/*
  * 【追加 0.9441】rust/kernels の ifc.rs が行の引数を読んだもの (値の並び。args_tape の説明) を JS の値にする。
  * raw は行の引数の文字 (並びの位置はこの文字の中の位置)、t は値の並び、at は外側の並び ([6, 数]) の位置
  */
@@ -282,7 +282,7 @@ function tapeArgs(raw: string, t: Uint32Array, at: number): IfcVal[] {
   return val() as IfcVal[];
 }
 
-/**
+/*
  * 【追加 0.9441】IFC の流し読み (rust/kernels の ifc.rs)。UTF-8 のバイトを片ずつ渡すと、残す行 (形状でない行) の引数の文字と頭の文だけを
  * JS の文字にして、読み終えると IfcScan を返す。部品はこの読み 1 回だけのもの (読み終えれば捨てる)。bom = UTF-8 のファイルをそのまま渡す
  * (先頭の BOM を外す)。ほかの符号のファイルは、呼ぶ側が TextDecoder で文字にしてから UTF-8 にして渡す (readIfc)
@@ -301,7 +301,7 @@ export class IfcBytesScanner {
     this.k = openKernels();
     this.k.ifc_begin(bom ? 1 : 0, IFC_TYPE_COUNTS);
   }
-  /** UTF-8 の片を読む */
+  /* UTF-8 の片を読む */
   feed(b: Uint8Array) {
     const k = this.live();
     try {
@@ -311,7 +311,7 @@ export class IfcBytesScanner {
       this.take(k);
     } catch (e) { this.close(); throw e; }
   }
-  /** 読み終える */
+  /* 読み終える */
   finish(): IfcScan {
     const k = this.live();
     try {
@@ -327,7 +327,7 @@ export class IfcBytesScanner {
     } finally { this.close(); }
     return this.sc;
   }
-  /** 途中でやめる (部品を放す) */
+  /* 途中でやめる (部品を放す) */
   close() { this.k?.ifc_free(); this.k = null; }
   private live() { if (!this.k) throw new Error('IFC の流し読みは終わっています'); return this.k; }
   // 1 回の feed の記録を IfcScan の中身にする (記録の並びは rust/kernels/src/ifc.rs の説明)
@@ -364,14 +364,14 @@ export class IfcBytesScanner {
     if (!this.full && ents.size >= IFC_ENTITIES) { this.full = true; k.ifc_full(); }
   }
 }
-/** 【追加 0.9441】文字の IFC を流し読みする (試験・小さな文字向け。ファイルは readIfc)。片の並びを渡せば片ずつ読む */
+/* 【追加 0.9441】文字の IFC を流し読みする (試験・小さな文字向け。ファイルは readIfc)。片の並びを渡せば片ずつ読む */
 export function scanIfcText(text: string | Iterable<string>): IfcScan {
   const b = new IfcBytesScanner(false);
   for (const t of typeof text === 'string' ? [text] : text) b.feed(utf8.encode(t));
   return b.finish();
 }
 
-/** ファイルを流し読みして組み立てる。古くなったら null を返す */
+/* ファイルを流し読みして組み立てる。古くなったら null を返す */
 export async function readIfc(file: Blob, enc: string, alive: () => boolean, progress?: (frac: number, info: string) => void): Promise<IfcModel | null> {
   let dec: TextDecoder;
   try { dec = new TextDecoder(enc); } catch { dec = new TextDecoder('utf-8'); }

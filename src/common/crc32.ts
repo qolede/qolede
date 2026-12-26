@@ -8,12 +8,12 @@ import { withKernels } from './kernels';
 
 const CHUNK = 1 << 20;
 
-/** u8 の CRC-32 */
+/* u8 の CRC-32 */
 export function crc32(u8: Uint8Array): number {
   return crc32Next(0, u8);
 }
 
-/** 【追加 0.3471】続きの CRC-32 (prev はここまでの値。0 から始めて、前の結果を渡していく)。大きなファイルを少しずつ読むとき (common/zip-write) */
+/* 【追加 0.3471】続きの CRC-32 (prev はここまでの値。0 から始めて、前の結果を渡していく)。大きなファイルを少しずつ読むとき (common/zip-write) */
 export function crc32Next(prev: number, u8: Uint8Array): number {
   return withKernels(k => {
     const n = Math.min(u8.length, CHUNK);

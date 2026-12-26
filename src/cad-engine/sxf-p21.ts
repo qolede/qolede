@@ -11,10 +11,10 @@ import { SXF_TILE_MAX, SXF_TILE_SEGS } from './sxf-hatch';   // 【変更 0.1097
 // 【削除 0.10972】isNameHead・isNameChar・hashRefs (AP202 の複合インスタンスと並べ直しの読み) は部品 (rust/kernels) に移した
 // =================================================================================================
 // ====== P21 (STEP) 解析エンジン (SFCとは完全に独立) ======
-/** STEP (P21) のインスタンス 1 つ (#id = NAME(params);)。【追加 0.316】型 */
+/* STEP (P21) のインスタンス 1 つ (#id = NAME(params);)。【追加 0.316】型 */
 export interface P21Instance { id: number; name: string; params: string[]; }
 
-/**
+/*
  * SXF の決まりで書いた P21 (ISO 10303-21 / STEP) のファイルを読む。
  * <p>
  * P21 は、SXF が CAD のデータのやり取りに使う STEP の物理ファイルの形式。
@@ -161,7 +161,7 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
   static decodeStepString(s: string) { return p21DecodeStepString(s, true); }
 }
 // =================================================================================================
-/**
+/*
  * SXF の P21 の AP202 の形 (STEP のインスタンスのまま置いた図形) を読む。
  * 【変更 0.10972】切り分け (rust/kernels の sxf_text の mode 3)・並べ直し・表 (sxf_ap202.rs) に続けて、色・線種・記号・文字の値、表記要素 (STYLED_ITEM) から
  *   図形を作る所 (resolveAp202Geometry・compositePoints)、レイヤの割り当て、部分図の写像 (MAPPED_ITEM)、表題、図面確認の材料も部品

@@ -6,7 +6,7 @@ import { DocumentPostProcessor } from './post-process';
 import { sxfFeatOut } from './sxf-sfc';   // 【変更 0.10973】点の矢印・点マーカーの形は部品 (0.10972 までは SxfAnnot)
 import { Jww25dBuilder, type Jww25dLabel } from './jww-25d';   // 【追加 0.4303】2.5D の立体の線
 import { kernelsF64, withKernels, takeF64, takeResult } from '../common/kernels';   // 【変更 0.9901】読み取りは部品 (rust/kernels の jww.rs)
-/** 【追加 0.1031】版 700 の同梱画像 1 つ (名前は書かれたまま。.gz で終わるものは圧縮した中身) */
+/* 【追加 0.1031】版 700 の同梱画像 1 つ (名前は書かれたまま。.gz で終わるものは圧縮した中身) */
 export interface JwwImage { name: string; data: Uint8Array }
 // =================================================================================================
 // 【変更 0.9901】JWW・JWS のバイトの読み (見出し・レイヤの状態・図形の一覧の始まりと件数・MFC のクラスの印・図形の値・部分図・同梱画像・
@@ -16,7 +16,7 @@ export interface JwwImage { name: string; data: Uint8Array }
 //   0.9851 までの TypeScript (JwwBinaryReader・readHeader・readCDataBase・parseCData*・parseBlockDefinitions など) は
 //   tests/unit/ref/jww-9851-ts.ts に凍結し、tests/unit/wasm-kernels-9901.test.ts が同じ図面になるかを比べる。
 // =================================================================================================
-/** 部品の結果の JSON (jww.rs の jww_read) */
+/* 部品の結果の JSON (jww.rs の jww_read) */
 interface JwwHdrJson {
   groupNames: string[]; screen: string[] | null;
   print?: { color: boolean; gray: boolean; noDispOnly: boolean; printColors: string[] };
@@ -38,11 +38,11 @@ interface JwwJson {   // 部品の返す形 (err は読めなかったとき)
   keys: string[]; lg: Array<[number, number]>;
   props: JwwPropRow[];
 }
-/** 属性の表の 1 行 (レイヤの名前の番号・印刷向けの色・線種の名前・線幅・画面の色・線種の番号・線色の番号・ソリッドの任意色の印) */
+/* 属性の表の 1 行 (レイヤの名前の番号・印刷向けの色・線種の名前・線幅・画面の色・線種の番号・線色の番号・ソリッドの任意色の印) */
 export type JwwPropRow = [number, string, string, number, string | null, number, number, number?];
 const UTF8 = new TextDecoder();
 const UTF16 = new TextDecoder('utf-16le', { ignoreBOM: true });   // 文字列の頭の U+FEFF も字として残す
-/** 部品に読ませる。JSON・図形の並び・文字列 (位置と長さで切り出す) */
+/* 部品に読ませる。JSON・図形の並び・文字列 (位置と長さで切り出す) */
 function jwwCall(buffer: ArrayBuffer): { j: JwwJson; ops: Float64Array; str: (p: number, n: number) => string } {
   return withKernels((k, put) => {
     const d = put(new Uint8Array(buffer));
@@ -56,7 +56,7 @@ function jwwCall(buffer: ArrayBuffer): { j: JwwJson; ops: Float64Array; str: (p:
     return { j, ops, str: (p: number, l: number) => all.slice(p, p + l) };
   });
 }
-/**
+/*
  * 【追加 0.9942】DOS 版 Jw_cad (JWC・JWK、jwc_doc.rs) の図形の並びを図形にする。JWW と同じ並び・属性の表で、埋め込み文字・2.5D の文字は無い。
  * 0.9941 の jwwShapeTexts (JWC の文字の形だけを部品で決めた) の代わり
  */
@@ -66,13 +66,13 @@ export function jwcEntities(keys: string[], props: JwwPropRow[], ops: Float64Arr
   JwwReader.buildList(ctx, 0, out, null);
   return { entities: out, rasters: ctx.rasters! };   // 【変更 0.10021】画像を置く文字の枠も (部品の jww_image.rs が決めた)
 }
-/** 図形の並びの種類 (jww.rs の OP_*) */
+/* 図形の並びの種類 (jww.rs の OP_*) */
 const OP = { LINE: 1, TEXT: 2, CIRCLE: 3, INSERT: 4, POINT: 5, SOLID: 6, BLOCK: 7, BLOCK_END: 8, MAIN_END: 9, ARC: 10, ELLIPSE: 11, MARK: 12, HATCH: 13, D25: 14, IMAGE: 15 } as const;
-/** 【追加 0.9941】文字の代入の欄 (jww_text.rs の SET_*) ごとの値の数 */
+/* 【追加 0.9941】文字の代入の欄 (jww_text.rs の SET_*) ごとの値の数 */
 const TEXT_SET_LEN: Record<number, number> = { 1: 2, 2: 2, 3: 1, 4: 1, 5: 1, 6: 0, 7: 0, 8: 1, 9: 1, 10: 1, 11: 2, 12: 1, 13: 1, 14: 0 };
-/** 図形を作るときに使う、部品の結果と見出しの色 */
+/* 図形を作るときに使う、部品の結果と見出しの色 */
 interface JwwCtx { j: JwwJson; ops: Float64Array; str: (p: number, n: number) => string; jwc?: boolean; images?: JwwImage[]; rasters?: SxfRaster[] }   // jwc: DOS 版。【追加 0.10021】images: 同梱画像、rasters: 画像の枠 (OP.IMAGE が番号の所に入れる)
-/**
+/*
  * JWW (Jw_cad) の 2 進のファイルの読み手。
  * <p>
  * JWW は MFC の CArchive の書き方で、図形の並びは種類の混ざった CObArray。
@@ -103,7 +103,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     return doc;
   }
   // -------------------------------------------------------------------------------------------------
-  /**
+  /*
    * 【追加 0.1035】Jw_cad の図形登録のファイル (JWS、先頭 JwsData.)。ezjww の JWS_FORMAT.md と jws/parser.rs のとおり、
    * 452 バイトの決まった見出し (200 から版、204 から挿入の基準点、220 から 16 グループの縮尺、420 から範囲) のあとに、
    * JWW と同じ図形の一覧と部分図の一覧が続く (読むのは jww.rs)。座標は用紙の mm のまま (基準点を引かない。ezjww と同じ)。
@@ -128,7 +128,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     return doc;
   }
   // -------------------------------------------------------------------------------------------------
-  /** 【変更 0.9901】JWW の図面を作る (0.9851 までの parseAs の読んだ後の所) */
+  /* 【変更 0.9901】JWW の図面を作る (0.9851 までの parseAs の読んだ後の所) */
   static buildJww(buffer: ArrayBuffer, ctx: JwwCtx) {
     const { j, str } = ctx;
     const hdr = j.hdr!;
@@ -213,10 +213,10 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   // 見本の .jww は版 2.30〜7.00 のすべてがこの値)。0 は背景色
   static JWW_PRINT_COLORS = ["#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#808080", "#c0c0c0"];
   static JWW_SCREEN_COLORS = ["#ffffff", "#00c0c0", "#000000", "#00c000", "#c0c000", "#c000c0", "#0000ff", "#008080", "#ff0080", "#c0c0c0"];
-  /** 線色 0〜9 の既定の線の太さ (mm)。見出しに線色ごとの線幅が無いときに使う。【変更 0.1481】readCDataBase の中の表を外に出し、JWC (jwc.ts) も使う */
+  /* 線色 0〜9 の既定の線の太さ (mm)。見出しに線色ごとの線幅が無いときに使う。【変更 0.1481】readCDataBase の中の表を外に出し、JWC (jwc.ts) も使う */
   static JWW_PEN_MM = [0.13, 0.13, 0.18, 0.25, 0.35, 0.50, 0.70, 1.00, 0.40, 0.13];
   // -------------------------------------------------------------------------------------------------
-  /**
+  /*
    * 【変更 0.9901】図形の一覧・部分図の一覧・同梱画像と、部分図の展開・レイヤ (0.1035〜0.9851 の readBody の読んだ後の所)。JWS と共通。
    * at は図形の並びの始まり
    */
@@ -277,7 +277,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     return { entities, blocks, rasters, layers, d25 };
   }
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.9901】図形の並びの属性 (部品の属性の表の番号) から EntityProperties を作る (図形ごとに新しく) */
+  /* 【追加 0.9901】図形の並びの属性 (部品の属性の表の番号) から EntityProperties を作る (図形ごとに新しく) */
   static props(ctx: JwwCtx, n: number) {
     const q = ctx.j.props[n];
     const p = EntityProperties.of(ctx.j.keys[q[0]], CadColor.fromHex(q[1], CadColor.RGB), q[2], q[3]);
@@ -287,7 +287,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     if (q[7]) p.jwwScreenColor = CadColor.fromHex(q[4]!, CadColor.RGB);   // ソリッドの任意色 (前と同じ欄の順)
     return p;
   }
-  /**
+  /*
    * 【追加 0.9901】部品の図形の並び (jww.rs の OP_*) を、一覧か部分図の終わりまで図形にする。次の位置を返す。
    * d25 は 2.5D の文字を集める所 (図形の一覧だけ)
    */
@@ -375,7 +375,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     return i;
   }
   // -------------------------------------------------------------------------------------------------
-  /**
+  /*
    * 【追加 0.4302】同じ位置に置かれた違う文字 (消し忘れの文字の上に新しい文字を書いた所。soul の jww-reader の罠 6)。
    * Jw_cad の画面では後から書いた文字が上に重なり、人には見分けにくい。どちらが正しいかは決められないので、属性の欄で知らせるだけにする。
    * 同じレイヤで、位置 (始点、用紙の mm) と角度が同じで、中身 (前後の空白を除く) が違う文字の組を数える。隠すレイヤの文字・空の文字は数えない。
@@ -409,7 +409,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   }
   // -------------------------------------------------------------------------------------------------
   // -------------------------------------------------------------------------------------------------
-  /**
+  /*
    * 【変更 0.9901】文字 (CDataMoji) を作る。v は部品の並び (属性, フラグ, sx, sy, ex, ey, 文字種, 幅, 高さ, 字間, 角度, 書体, 文字, 寸法の文字)。
    * 0.9851 までの parseCDataMoji の読んだ後の所
    */
@@ -426,15 +426,15 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     JwwReader.applySets(t, o, k + 11, ctx.str);
     return t;
   }
-  /** 【追加 0.9941】OP.TEXT の終わりの位置 (代入の欄の数だけ進む) */
+  /* 【追加 0.9941】OP.TEXT の終わりの位置 (代入の欄の数だけ進む) */
   static textEnd(o: Float64Array, i: number) { return JwwReader.setsEnd(o, i + 12); }
-  /** 【追加 0.9941】代入の欄の並び (k は数の位置) の次の位置 */
+  /* 【追加 0.9941】代入の欄の並び (k は数の位置) の次の位置 */
   static setsEnd(o: Float64Array, k: number) {
     let i = k + 1;
     for (let n = o[k]; n > 0; n--) i += 1 + (TEXT_SET_LEN[o[i]] ?? 0);
     return i;
   }
-  /** 【追加 0.9941】部品が返した代入の欄 (jww_text.rs の SET_*) を順に CadText に入れる。k は数の位置 */
+  /* 【追加 0.9941】部品が返した代入の欄 (jww_text.rs の SET_*) を順に CadText に入れる。k は数の位置 */
   static applySets(t: CadText, o: Float64Array, k: number, str: (p: number, n: number) => string) {
     let i = k + 1;
     for (let n = o[k]; n > 0; n--) {
@@ -461,7 +461,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   // -------------------------------------------------------------------------------------------------
   // -------------------------------------------------------------------------------------------------
   // -------------------------------------------------------------------------------------------------
-  /**
+  /*
    * 【追加 0.4101】点コードの付いた点 (矢印・点マーカー)。コードは SXF の矢印 (1〜11) と点マーカー (−1〜−7 = SXF の 1〜7) と同じ
    * (外部変形の書き出しの pt の cod の表。AFsoft の解説による) ので、SXF と同じ形 (SxfAnnot) で描く。表示角は矢印の先の向き・
    * マーカーの回転、表示倍率は大きさの倍率 (0 は 1)。0.4062 までは、どれも点として描いていた (SXF 形式の寸法の矢印も)。
@@ -487,7 +487,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.10022】保存時の表示・範囲記憶・マークジャンプの範囲 (0.1233〜0.10021 の viewMarks) は部品 (jww_image.rs の view_marks) に移した
   // -------------------------------------------------------------------------------------------------
-  /**
+  /*
    * 文字をブロックの定義の縮尺 (用紙の mm の高さの半分など) で持つ JWW の、文字の高さを直す。
    * JWW には、すべての図形 (じかに置いた文字も) を縮めた縮尺で持ち、CadInsert をそろった倍率で置いてブロックの中身を用紙の大きさに
    * 戻すものがある。じかに置いた文字はこの INSERT で広がらないので、同じ倍率をじかに掛ける (ブロックの中の文字には掛けない。
@@ -514,7 +514,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   }
   // -------------------------------------------------------------------------------------------------
   // ---- 用紙のレイアウトを作る ----
-  /**
+  /*
    * 縦の仕切り線を見つけて用紙の境目を決め、用紙のレイアウトを作る。
    * 仕切り線が無ければ決まった升目に分ける。
    */
@@ -549,7 +549,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     }
     return lays;
   }
-  /** 【追加 0.9521】図形ごとの範囲 [minX, minY, maxX, maxY] を並べたもの (図形の順) */
+  /* 【追加 0.9521】図形ごとの範囲 [minX, minY, maxX, maxY] を並べたもの (図形の順) */
   static boxes(entities: CadEntity[]) {
     const bb = new Float64Array(entities.length * 4);
     for (let i = 0; i < entities.length; i++) {

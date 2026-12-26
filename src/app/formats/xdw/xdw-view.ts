@@ -19,7 +19,7 @@ import type { XdwInfo } from './xdw-read';
 
 const UNIT_PER_INCH = 2540;   // 1/100 mm で 1 インチ
 
-/** 絵の大きさ (画素) を決める。maxSide があれば長い辺をそれ以下に */
+/* 絵の大きさ (画素) を決める。maxSide があれば長い辺をそれ以下に */
 export function xdwPixelSize(w: number, h: number, maxSide?: number): { k: number; pw: number; ph: number } {
   let k = XDW_PAGE_DPI / UNIT_PER_INCH;
   if (maxSide) k = Math.min(k, maxSide / Math.max(w, h, 1));
@@ -29,7 +29,7 @@ export function xdwPixelSize(w: number, h: number, maxSide?: number): { k: numbe
 
 export const XdwPage = {
   isName: isXdwName,
-  /** page 番 (0 から) のページを PNG にする。stale が真を返したら途中で止める (null) */
+  /* page 番 (0 から) のページを PNG にする。stale が真を返したら途中で止める (null) */
   async toBlob(file: Blob, o: { page?: number; maxSide?: number; stale?: () => boolean } = {}): Promise<{ blob: Blob; info: XdwInfo; w: number; h: number } | null> {
     const { info, page } = await xdwPage(file, o.page || 0);
     if (o.stale && o.stale()) return null;
@@ -52,7 +52,7 @@ export const XdwPage = {
   },
 };
 
-/** 画面の部品 (呼び手が渡す) */
+/* 画面の部品 (呼び手が渡す) */
 export interface XdwUi {
   img: HTMLImageElement;
   endHold(): void; isHolding(): boolean;   // 前の写真を残す表示 (ImageHold)
@@ -65,7 +65,7 @@ export const XdwPager = {
   fileData: null as FileRec | null, index: 0, count: 0, info: null as XdwInfo | null, size: null as { w: number; h: number } | null,
   busy: false, request: 0, want: -1, loading: -1,
   ui: null as XdwUi | null,
-  /** 拡大の状態を当て直し、ページに合わせ直す (shell/gallery の ImageView が入れる。ここから gallery を読むと読み合いになるため) */
+  /* 拡大の状態を当て直し、ページに合わせ直す (shell/gallery の ImageView が入れる。ここから gallery を読むと読み合いになるため) */
   refit: null as (() => void) | null,
   // DocuWorks の 1 ページを画像にして出す (読み途中に次を頼まれたら前の結果は捨てる)
   async load(fileData: FileRec, pageIndex: number, ui: XdwUi, token = AppState.previewToken): Promise<boolean> {
@@ -139,7 +139,7 @@ export const XdwPager = {
       if (XdwPager.refit) XdwPager.refit();   // 縦横の向きが違うページでも合わせ直す
     }
   },
-  /** i 番のページが入っているバインダーの文書 (バインダーでなければ null) */
+  /* i 番のページが入っているバインダーの文書 (バインダーでなければ null) */
   docOf(i: number) {
     const b = XdwPager.info && XdwPager.info.binder;
     if (!b) return null;

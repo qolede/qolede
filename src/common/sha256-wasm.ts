@@ -8,15 +8,15 @@
 import { openKernels } from './kernels';
 
 export interface Sha256Stream {   // 少しずつ足して計算する SHA-256
-  /** はじめからにする */
+  /* はじめからにする */
   reset(): void;
-  /** データを足す */
+  /* データを足す */
   update(u8: Uint8Array): void;
-  /** 値を 16 進の 64 文字で返す */
+  /* 値を 16 進の 64 文字で返す */
   hex(): string;
 }
 
-/** 流し読みの計算を作る。部品 (qd-kernels-pack) が無ければ例外 */
+/* 流し読みの計算を作る。部品 (qd-kernels-pack) が無ければ例外 */
 export function sha256Stream(): Sha256Stream {
   const k = openKernels();
   const STEP = 1 << 20;   // 一度に写す大きさ。受け皿は 1 MB で足りる

@@ -12,7 +12,7 @@ import { getFileCategory } from './file-kinds';
 import type { TreeDataNode } from '../shell/tree-view';
 import type { SortMeta } from '../shell/tree-sort';
 
-/** 目次に名前を並べる数 (それより多いときは件数だけ) */
+/* 目次に名前を並べる数 (それより多いときは件数だけ) */
 export const ZIP_LIST_ROWS = 200;
 
 export interface ZipChildren {   // ZIP を開いてツリーに足す中身
@@ -33,7 +33,7 @@ const folderNote = (name: string, zipName: string, label: string) =>
   '<div class="attr-row attr-header">フォルダ: ' + escapeHtml(name) + '</div>' +
   '<div class="attr-row attr-note">' + escapeHtml(label) + '「' + escapeHtml(zipName) + '」の中のフォルダです。</div>';
 
-/** 広げた ZIP の中身 (customPath が「base/中のパス」のファイル) から、記録と木の行を作る。zipId は ZIP の行の id。
+/* 広げた ZIP の中身 (customPath が「base/中のパス」のファイル) から、記録と木の行を作る。zipId は ZIP の行の id。
  *  hides はツリーに出さないファイルか (管理ファイルの XML・DTD など。フォルダの読み込みと同じ決まりを渡す) */
 export function zipChildren(zipId: string, zipName: string, base: string, files: ZipFile[],
   hides: (ext: string, path: string) => boolean = () => false, scanFrom = 0, label = 'ZIP'): ZipChildren {
@@ -86,7 +86,7 @@ export function zipChildren(zipId: string, zipName: string, base: string, files:
   return { recs, nodes: root.children || [], metas, fileCount };
 }
 
-/** 目次から、目次の表示に使う数を出す (画面に触らない)。【変更 0.959】ZIP 以外の書庫の目次 (common/archive の ArchiveList) も受ける */
+/* 目次から、目次の表示に使う数を出す (画面に触らない)。【変更 0.959】ZIP 以外の書庫の目次 (common/archive の ArchiveList) も受ける */
 export function zipSummary(entries: ZipEntryList | ArchiveList) {
   const files = entries.filter(e => !/[\\/]$/.test(e.name));
   const paths = files.map(e => cleanEntryPath(e.name)).filter((p): p is string => !!p && !/^__MACOSX\//.test(p));

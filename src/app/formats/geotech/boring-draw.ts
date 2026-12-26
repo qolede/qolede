@@ -28,7 +28,7 @@ export interface BoringModel {   // 柱状図を描く材料
   cosA?: number;   // 【追加 0.695】孔に沿った深度 1 m あたりの鉛直の深さ (削孔角度の cos。鉛直下方が 0°)
 }
 
-/**
+/*
  * 【変更 0.10946】ボーリング交換用データ (BED) の XML の文字から柱状図に要る値を読む (rust/kernels の boring_read)。
  * BED の形でなければ null、XML として読めないときは undefined
  */

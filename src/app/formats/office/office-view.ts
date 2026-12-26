@@ -49,7 +49,7 @@ export interface OfficeInfo {
 // 自前のシート見出しを持つ)・拡大縮小を受け持つ。
 // =================================================================================================
 const A4_RATIO = 297 / 210;   // 【追加 0.4021】A4 の縦横の比 (長い 1 ページを全体・高さに合わせるときの高さ)
-/** 【追加 0.5451】縦のスクロールバーの幅 (重ねて出す画面では 0)。1 度だけ測る */
+/* 【追加 0.5451】縦のスクロールバーの幅 (重ねて出す画面では 0)。1 度だけ測る */
 let sbWidth = -1;
 function scrollbarWidth(): number {   // スクロールバーの幅 px (1 度だけ測る)
   if (sbWidth >= 0) return sbWidth;
@@ -79,7 +79,7 @@ const OfficeView_ = {
   zoom: 1,
   fitMode: null as string | null,   // 【追加 0.921】最後に合わせた方 ('both' | 'width' | 'height')。手で拡大縮小したら null
   seq: 0,
-  /** 【追加 0.8471】壊れた部品を除いて組み直した文書 (元のファイル → 組み直した ZIP と知らせ)。同じファイルを開き直すときも使う */
+  /* 【追加 0.8471】壊れた部品を除いて組み直した文書 (元のファイル → 組み直した ZIP と知らせ)。同じファイルを開き直すときも使う */
   patched: new WeakMap<object, { buf: ArrayBuffer; note: string }>(),
   // 属性パネル・ステータスバー向けに、読み取った概要を File ごとに控える
   infoCache: new WeakMap<Blob, OfficeInfo>(),
@@ -339,7 +339,7 @@ const OfficeView_ = {
   // 【追加 0.7551】合言葉つきの OpenDocument で、入れて合った合言葉 (この画面を開いている間だけ覚える。保存はしない)。
   // 同じファイルへ戻ったとき聞き直さない
   unlocked: new WeakMap<Blob, string>(),
-  /** 合言葉を聞いて暗号を解く (3 回まで)。やめた・3 回とも違ったときは null。扱えない暗号の形は OfficeError */
+  /* 合言葉を聞いて暗号を解く (3 回まで)。やめた・3 回とも違ったときは null。扱えない暗号の形は OfficeError */
   async unlockOdf(file: Blob, buf: ArrayBuffer, crypt: NonNullable<Awaited<ReturnType<typeof OfficeCore.odfEncryptionOf>>>, stale: () => boolean): Promise<Uint8Array | null> {
     const known = OfficeView.unlocked.get(file);
     if (known !== undefined) {
@@ -653,7 +653,7 @@ const OfficeView_ = {
     }
     OfficeView.setZoom(OfficeView.zoom * f);
   },
-  /**
+  /*
    * 【追加 0.5451】並べる前に、合わせる倍率を用紙の幅 (style の width) から見込んで先に付けておく。fit は文書を並べて測り、倍率を変えると
    * 書式の計算と並べをもう一度する。1 万行の表の Word で、開くときの止まり 5.8 秒のうち約 1 秒がこの 2 度目だった。
    * 見込みは「長い文書 (縦のスクロールバーが出て、高さは A4 の比で切る)」のとき (paneW はスクロールバーの幅を引いたもの)。外れたら fit が今までどおり付け直す
@@ -774,7 +774,7 @@ export const JtdSheetSource = {
   label: (i: number) => (i + 1) + '. ' + OfficeView.doc.sheets[i].name + (i === OfficeView.doc.active ? ' (開いたとき)' : ''),   // 【変更 0.462】札「シート」と重ねない
   go: (i: number) => OfficeView.goJtdSheet(i)
 };
-/** 【追加 0.9661】表示用ライブラリが文書の作りを断った英語の文 (部品の一覧 [Content_Types].xml が無い・本文の部品が無い・ZIP の見出しの食い違い) を、
+/* 【追加 0.9661】表示用ライブラリが文書の作りを断った英語の文 (部品の一覧 [Content_Types].xml が無い・本文の部品が無い・ZIP の見出しの食い違い) を、
  *  壊れたファイルの知らせ (FormatError) にする。0.9651 までは部品の一覧の名前の壊れた pptx が
  *  「ビューワの不具合かもしれません (This file is not an Office Open XML document: the ZIP archive is not an OPC package (missing [Content_Types].xml))」と出た */
 export function libFormatError(e: unknown): Error | null {
@@ -787,7 +787,7 @@ export function libFormatError(e: unknown): Error | null {
   if (/not an Office Open XML document|not an OOXML \(ZIP\) document/i.test(m)) return new FormatError('Office Open XML の文書の作りになっていません', { cause: e });
   return null;
 }
-/** 【追加 0.3861】ZIP の書庫の中身を全部展開して CRC を確かめ、壊れていればその FormatError を返す (壊れていない・確かめられないときは null)。
+/* 【追加 0.3861】ZIP の書庫の中身を全部展開して CRC を確かめ、壊れていればその FormatError を返す (壊れていない・確かめられないときは null)。
  *  暗号化したもの・OFFICE_PART_BYTES を超えるものは見ない。表示用ライブラリが断った後にだけ呼ぶ */
 export async function zipBrokenError(buf: ArrayBuffer): Promise<Error | null> {
   try {

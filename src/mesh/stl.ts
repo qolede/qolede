@@ -1,4 +1,4 @@
-// 【追加 0.1168】ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File、https://github.com/ezpzfile/ezpzfile-cad) の src/cad/mesh/stl.ts を写した。
+/*! 【追加 0.1168】ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File、https://github.com/ezpzfile/ezpzfile-cad) の src/cad/mesh/stl.ts を写した。 */
 // Qolede で変えた所: 知らせ・誤りの文を日本語に、import の .ts を外した。コメントを日本語に (0.6171)。【変更 0.1168】の印の所 (OBJ の材質のファイル・glTF の別のファイル)。
 // STL の読み取り (ASCII とバイナリ)。ほかのコードを見ずに、公開されている形式の説明
 // (3D Systems の「StereoLithography Interface Specification」1989/1995、広く出回っている) と見本の調べから書いた。

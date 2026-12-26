@@ -7,7 +7,7 @@ export function unescapeX(s: string) {   // _xHHHH_ を元の字に戻す
   return !s.includes('_x') ? s : s.replace(/_x([0-9A-Fa-f]{4})_/g, (_m: string, h: string) => String.fromCharCode(parseInt(h, 16)));
 }
 
-/** 【追加 0.3481】部品 base から見たつながりの Target を書庫の中の名前にする (../ と先頭の / を解く。%xx も戻す) */
+/* 【追加 0.3481】部品 base から見たつながりの Target を書庫の中の名前にする (../ と先頭の / を解く。%xx も戻す) */
 export function resolvePart(base: string, target: string): string {
   return withKernels((k, put) => { const b = put(utf16Bytes(base)), t = put(utf16Bytes(target)); k.ooxml_path(b.ptr, base.length, t.ptr, target.length); return takeJson(k); });   // 【変更 0.11973】text_calc.rs
 }

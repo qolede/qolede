@@ -13,8 +13,8 @@ import { emfSvgK, pressSvgK, wmfSvgK } from '../common/metafile-kernels';   // �
 // jtd.js (OpenJTD/rjtd・Tika JTD+ の観察を移した試験的な抽出器。実文書 31 件で本文を確かめた) を
 // そのまま移した。書式・表・図の構造は公開資料でも解明されていないので、本文の文字・ルビ・改ページ
 // だけを A4 縦の用紙に仮に組む。原本の行送り・ページ割りとは一致しない。
-// 移植元の資料: OpenJTD rjtd・形式資料 (https://github.com/OpenJTD/rjtd、Apache-2.0)、tika-jtd
-// (https://github.com/KHiyowa/tika-jtd)。フッターの Attribution にも載せた (0.251、コードレビュー_0250 の R4)。
+/*! 一太郎文書の本文の読み方の移植元の資料: OpenJTD rjtd・形式資料 (https://github.com/OpenJTD/rjtd、Apache-2.0)、tika-jtd
+ *  (https://github.com/KHiyowa/tika-jtd)。フッターの Attribution にも載せた (0.251、コードレビュー_0250 の R4)。 */
 // 【変更 0.249】jtd.js の更新に合わせ、表のセルの区切り (セルの印と 0x0E の行区切り) を表として組み、
 // 枠 (LayoutBoxText) の中の文字を本文の後ろにまとめて出す。
 // -------------------------------------------------------------------------------------------------
@@ -24,15 +24,15 @@ export interface JtdToken {
   text?: string; selector?: number; code?: number; frameRef?: number; byteStart?: number;
   joined?: boolean;   // 【追加 0.12061】図・枠の目印のすぐ後ろに改行が無く、次の行の書式かセルの記録が続く (目印は次の行の中にある)。分からなければ無い
 }
-/** 段落の中の 1 つ (文字、またはルビ付きの文字) */
+/* 段落の中の 1 つ (文字、またはルビ付きの文字) */
 interface JtdItem { text?: string; base?: string; rt?: string; }
-/** 本文の並びの 1 つ: 段落 (items)・改ページ (page)・表 (rows: 行 → セル → 段落の並び)・画像の参照の組 (anchors) */
+/* 本文の並びの 1 つ: 段落 (items)・改ページ (page)・表 (rows: 行 → セル → 段落の並び)・画像の参照の組 (anchors) */
 export interface JtdBlock { items?: JtdItem[]; page?: boolean; rows?: JtdBlock[][][]; anchors?: JtdToken[]; }
-/** 枠 (LayoutBoxText) の 1 つ */
+/* 枠 (LayoutBoxText) の 1 つ */
 export interface JtdBox { index: number; truncated: boolean; blocks: JtdBlock[]; }
-/** 埋め込みの画像。n は埋め込みの番号、placement は本文の位置に結べたときの控え */
+/* 埋め込みの画像。n は埋め込みの番号、placement は本文の位置に結べたときの控え */
 export interface JtdImage { width: number; height: number; data: Uint8Array; mime?: string; n?: number; placement?: any; svg?: string; }   // 【変更 0.6521】svg: EMF の絵を SVG にしたもの
-/** 図形を SVG にしたもの (EMF・WMF・GCI)。geometry は寸法の控え */
+/* 図形を SVG にしたもの (EMF・WMF・GCI)。geometry は寸法の控え */
 export interface JtdVector { format: string; width: number; height: number; svg: string; texts: string[]; unsupportedRecords: (number | string)[];
   approximate: boolean; n?: number; geometry?: any; frame?: number[]; byteStart?: number; byteEnd?: number; truncated?: boolean; frameId?: number; }   // 【変更 0.1023】frameId: 図形の枠の番号
 
@@ -69,14 +69,14 @@ function layoutBoxes(data: Uint8Array): JtdBox[] {
 // (作者の方針 2026-12-18「WebAssembly で処理できない処理を除き、なるべく Rust/WebAssembly で。直すときに両方を触らずに済むように」)。
 // 読み方 (形・印・上限・SVG の文字) の説明も jtd_pic.rs に移した。結果は 0.9861 までと同じ。0.9861 までの TypeScript は tests/unit/ref/jtd-ts.ts に凍結してある。
 // ここでは結果のバイト列を画像・図の物にするだけ
-/** 埋め込み (/EmbedItems/Embedding N/Contents) の JPEG。合わなければ null */
+/* 埋め込み (/EmbedItems/Embedding N/Contents) の JPEG。合わなければ null */
 function embeddedJpeg(b: Uint8Array): JtdImage | null {
   const r = b ? jtdPic(1, b) : null;
   if (!r) return null;
   const w = new Uint32Array(r.buffer, 0, 4);
   return { width: w[0], height: w[1], data: b.slice(w[2], w[3]) };
 }
-/** 埋め込みの JPEG・PNG・GIF と EMF の絵 (EMF は SVG にする)。返り値に mime を足す。合わなければ null */
+/* 埋め込みの JPEG・PNG・GIF と EMF の絵 (EMF は SVG にする)。返り値に mime を足す。合わなければ null */
 function embeddedImage(b: Uint8Array): JtdImage | null {
   const r = b ? jtdPic(2, b) : null;
   if (!r) return null;
@@ -89,19 +89,19 @@ function embeddedImage(b: Uint8Array): JtdImage | null {
   }
   return { width, height, mime: kind === 2 ? 'image/png' : 'image/gif', data: b.slice(start, end) };
 }
-/** 先頭が「DIB\0」の埋め込みのビットマップを BMP にする。形が合わないか大きすぎれば null */
+/* 先頭が「DIB\0」の埋め込みのビットマップを BMP にする。形が合わないか大きすぎれば null */
 function embeddedDib(b: Uint8Array): JtdImage | null {
   const r = b ? jtdPic(3, b) : null;
   if (!r) return null;
   const w = new Uint32Array(r.buffer, 0, 2);
   return { width: w[0], height: w[1], data: r.slice(8), mime: 'image/bmp' };
 }
-/** \x03EmbeddedPress の JSSnapShot32 (GCI) の画像 (BMP) と文字 (同じ Y の字をつないだ行と書体名)。形が合わなければ null */
+/* \x03EmbeddedPress の JSSnapShot32 (GCI) の画像 (BMP) と文字 (同じ Y の字をつないだ行と書体名)。形が合わなければ null */
 function snapshot32(b: Uint8Array): { images: JtdImage[]; texts: { s: string; font: string | null }[] } | null {
   const r = b ? jtdPic(4, b) : null;
   return r ? snapOf(r) : null;
 }
-/** JSSnapShot32 (GCI) の線・図形・文字を SVG にする。描けるものが無ければ null (snapshot32 が通ったものだけに使う) */
+/* JSSnapShot32 (GCI) の線・図形・文字を SVG にする。描けるものが無ければ null (snapshot32 が通ったものだけに使う) */
 function gciSvg(b: Uint8Array): JtdVector | null {
   return jtdGci(b) as JtdVector | null;
 }
@@ -127,11 +127,11 @@ function linkAnchors(info: Uint8Array | null, frame: Uint8Array | null, images: 
 // 読み方・SVG の文字は 0.9371 までと同じ。0.9371 までの TypeScript は tests/unit/ref/jtd-ts.ts に凍結してある。
 // 呼び方 (引数と返り値) は前と同じ。範囲の外を読む壊れた図は前と同じく例外 (RangeError) になる
 const bytes = (x: Uint8Array | ArrayBuffer) => x instanceof Uint8Array ? x : new Uint8Array(x);
-/** 一太郎の文書に埋め込んだ「METAFILE」の包みの中の図 (WMFC の EMF・ENHMETA の EMF) を SVG にする。形が合わなければ null */
+/* 一太郎の文書に埋め込んだ「METAFILE」の包みの中の図 (WMFC の EMF・ENHMETA の EMF) を SVG にする。形が合わなければ null */
 const parseEmbeddedPress = (input: Uint8Array | ArrayBuffer): JtdVector | null => pressSvgK(bytes(input));
-/** EMF そのもの (b の start から length バイト) を SVG にする。maxRecords: 命令の数の上限。more: 一太郎の図形では使わない命令も描く (RTF などの図) */
+/* EMF そのもの (b の start から length バイト) を SVG にする。maxRecords: 命令の数の上限。more: 一太郎の図形では使わない命令も描く (RTF などの図) */
 const emfSvg = (b: Uint8Array, start: number, length: number, maxRecords: number, more: boolean): JtdVector | null => emfSvgK(b, start, length, maxRecords, more);
-/** "METAFILE" の包装 (48 バイト。+36・+40 が 0.01 mm の幅・高さ) の後ろの WMF の命令を SVG にする。WMFC (EMF を包んだもの) は null */
+/* "METAFILE" の包装 (48 バイト。+36・+40 が 0.01 mm の幅・高さ) の後ろの WMF の命令を SVG にする。WMFC (EMF を包んだもの) は null */
 const wmfSvg = (input: Uint8Array | ArrayBuffer): JtdVector | null => wmfSvgK(bytes(input));
 // 【変更 0.1734】即時関数 (export const Jtd = (() => { … return { … }; })()) をやめ、中の関数をモジュールの直下に置いた (中身はそのまま、字下げだけ)
 export const Jtd = { parse, fragments, paragraphs, layoutBoxes, embeddedJpeg, embeddedImage, embeddedDib, snapshot32, gciSvg, linkAnchors, parseEmbeddedPress, wmfSvg, emfSvg };   // 【変更 0.262】embeddedDib (0.268 snapshot32、0.270 gciSvg、0.275 wmfSvg、0.405 emfSvg)

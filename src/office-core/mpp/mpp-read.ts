@@ -14,7 +14,7 @@ const NAMES: string[][] = [['Props'], ...['TBkndTask', 'TBkndRsc', 'TBkndAssn'].
 const UNITS = ['m', 'h', 'd', 'w', 'mo'];
 const LINKS = ['FF', 'FS', 'SF', 'SS'] as const;
 
-/** 作業・リソース・割り当て・関係と、作業の ID・印 (UID → 値)。読めなければ OfficeError */
+/* 作業・リソース・割り当て・関係と、作業の ID・印 (UID → 値)。読めなければ OfficeError */
 export function readMpp(cfb: Pick<Cfb, 'at'>): { project: MppProject; extras: Map<number, TaskExtra> } {
   const parts = NAMES.map(n => cfb.at('   114', ...n));
   const head = NAMES.length * 8;

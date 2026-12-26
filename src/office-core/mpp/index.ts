@@ -24,14 +24,14 @@ function projectDoc(format: string, info: DocProps, d: PDoc, notes: string[], de
     }
   };
 }
-/** OLE の根の名前から、古い Project の版 */
+/* OLE の根の名前から、古い Project の版 */
 export function oldProjectVersion(has: (n: string) => boolean): string | null {
   if (has('   112')) return 'Project 2007';
   if (has('   19')) return 'Project 2000〜2003';
   if (has('   1') && has('Props')) return 'Project 98';
   return null;
 }
-/** .mpp (OLE)。【変更 0.9825】バイト列と has に替えて、開いた OLE の器を受ける */
+/* .mpp (OLE)。【変更 0.9825】バイト列と has に替えて、開いた OLE の器を受ける */
 export function openMpp(cfb: Pick<Cfb, 'has' | 'at'>, props: DocProps, destroy: () => void) {
   const app = { ...props, application: props.application || 'Microsoft Project' };
   const has = (n: string) => cfb.has(n);   // その名前の流れがあるか
@@ -42,7 +42,7 @@ export function openMpp(cfb: Pick<Cfb, 'has' | 'at'>, props: DocProps, destroy: 
   const { project, extras } = readMpp(cfb);
   return projectDoc('mpp', app, fromMpp(project, extras), [], destroy);
 }
-/** Project の XML (MSPDI) */
+/* Project の XML (MSPDI) */
 export function openMspdi(text: string, props: DocProps, destroy: () => void) {
   const doc = parseXml(text, 'Project の XML');
   return projectDoc('mspdi', { ...props, application: props.application || 'Microsoft Project (XML)' }, fromMspdi(doc), [], destroy);

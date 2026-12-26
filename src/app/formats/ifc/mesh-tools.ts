@@ -43,14 +43,14 @@ export class MeshTools {   // 切り口と、押した所の面を求める Work
     this.rays.clear();
     this.busy = false;
   }
-  /** 描く三角形の束の写しを渡す (data と idx は写して送るので、呼んだ側は持ち続けてよい)。【変更 0.10813】edgeCos を渡すと、その束の縁の線も作る */
+  /* 描く三角形の束の写しを渡す (data と idx は写して送るので、呼んだ側は持ち続けてよい)。【変更 0.10813】edgeCos を渡すと、その束の縁の線も作る */
   add(data: ArrayBuffer, idx: Uint32Array, edgeCos?: number, key = 0) {
     if (!this.ok || (this.full && edgeCos === undefined)) return;
     this.w?.postMessage({ t: 'add', data, idx, edges: edgeCos, key });
   }
-  /** 【追加 0.10813】縁の線ができたとき (key は add に渡した印、lines は 1 本 10 個の数) */
+  /* 【追加 0.10813】縁の線ができたとき (key は add に渡した印、lines は 1 本 10 個の数) */
   onEdges: ((key: number, lines: Float32Array) => void) | null = null;
-  /** 切り口の線とふたを頼む。前の頼みがまだなら、これを次の頼みとして残し、前に残していた頼みには null を返す */
+  /* 切り口の線とふたを頼む。前の頼みがまだなら、これを次の頼みとして残し、前に残していた頼みには null を返す */
   cut(planes: number[][], flags: Uint8Array, caps: boolean, done: (r: CutResult | null) => void) {
     if (!this.ok) { done(null); return; }
     const req: CutReq = { planes: new Float64Array(planes.flat()), flags: flags.slice(), caps, done };
@@ -62,7 +62,7 @@ export class MeshTools {   // 切り口と、押した所の面を求める Work
     this.cutDone = r.done;
     this.w?.postMessage({ t: 'cut', seq: ++this.seq, planes: r.planes, flags: r.flags, caps: r.caps }, [r.planes.buffer, r.flags.buffer]);
   }
-  /** 光線 (o + t·dir) を当てる */
+  /* 光線 (o + t·dir) を当てる */
   ray(o: number[], dir: number[], planes: number[][], flags: Uint8Array): Promise<RayHit | null> {
     if (!this.ok) return Promise.resolve(null);
     const seq = ++this.seq;

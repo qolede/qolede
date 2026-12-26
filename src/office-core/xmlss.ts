@@ -18,13 +18,13 @@ import { maxDigitWidth } from './sheet-view';
 import type { DocProps } from './cfb';
 import type { XlCell, XlCol, XlRow, XlSheet, XlSheetEntry, XlWorkbook, XlXf } from './xlsx';
 
-/** 先頭の文字 (数 KB) が XML スプレッドシート 2003 か */
+/* 先頭の文字 (数 KB) が XML スプレッドシート 2003 か */
 export function isSpreadsheetMl(head: string): boolean {
   const h = head.replace(/^\uFEFF/, '');
   return /<(?:[\w.-]+:)?Workbook\b[^>]*xmlns(?::[\w.-]+)?="urn:schemas-microsoft-com:office:spreadsheet"/.test(h);
 }
 
-/** 部品の返すシート (幅は pt。セルの行は builts の何番目かと、写しを作るか) */
+/* 部品の返すシート (幅は pt。セルの行は builts の何番目かと、写しを作るか) */
 interface RawSheet {
   showGrid: boolean; showZeros: boolean; defRowHt: number | null; defColWPt: number | null; freeze: { rows: number; cols: number } | null;
   cols: { min: number; max: number; widthPt: number | null; hidden: boolean; s: number }[];
@@ -37,7 +37,7 @@ interface RawBook {   // 部品の返すブック
   defaultFont: { name: string; sz: number }; xfs: XlXf[];
 }
 
-/** XML スプレッドシート 2003 の文字を読む */
+/* XML スプレッドシート 2003 の文字を読む */
 export function readSpreadsheetMl(text: string, notes?: string[]): { wb: XlWorkbook; props: DocProps } {
   const { broken, book, sheets: raws } = withKernels((k, put) => {
     const u16 = new Uint16Array(text.length);

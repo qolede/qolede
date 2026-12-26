@@ -8,17 +8,17 @@ import type { CadProgress } from './cad-worker-pool';
 import { mbText } from '../../../common/size-text';
 
 const SHOW_AFTER_MS = 400;
-/** 全体の割合: ファイルを読む所 0〜0.3、図形を読み取る所 0.3〜1 */
+/* 全体の割合: ファイルを読む所 0〜0.3、図形を読み取る所 0.3〜1 */
 const READ_SHARE = 0.3;
 
 export interface CadLoadingHandle {   // 図面を読む間の表示を動かす取っ手
   progress: CadProgress;
-  /** 終わった (成功・失敗とも)。表示を外す */
+  /* 終わった (成功・失敗とも)。表示を外す */
   done(): void;
 }
 
 export const CadLoading = {
-  /** 【変更 0.3961】bigBytes: ふだんの上限を超える大きなファイルの大きさ (見出しに添え、「中止」を初めから出す。「開く」を押さずに読むので)。
+  /* 【変更 0.3961】bigBytes: ふだんの上限を超える大きなファイルの大きさ (見出しに添え、「中止」を初めから出す。「開く」を押さずに読むので)。
    *  what: 図面でないもの (大きな TIFF の '画像') にも同じ待ちの表示を使う。段階を知らせないので、動く帯と経過の秒だけ */
   start(cancel: () => void, bigBytes = 0, what = '図面'): CadLoadingHandle {
     let busy: BusyHandle | null = null, ended = false;

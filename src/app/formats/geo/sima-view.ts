@@ -17,7 +17,7 @@ const arrMax = (a: number[]) => { let m = -Infinity; for (const x of a) if (x > 
 
 const row = (tag: string, val: string, cls = '') => '<div class="attr-row' + (cls ? ' ' + cls : '') + '"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';   // 属性の行の HTML
 const f3 = (v: number) => v.toLocaleString('ja-JP', { minimumFractionDigits: 3, maximumFractionDigits: 3 });   // 小数 3 桁の数の字
-/** 現場名の、読めない制御文字を除く */
+/* 現場名の、読めない制御文字を除く */
 const clean = (s: string) => s.replace(/[\u0000-\u001f\u007f]/g, '').trim();
 
 interface SimaState {   // 開いている SIMA の表示の状態
@@ -29,7 +29,7 @@ interface SimaState {   // 開いている SIMA の表示の状態
 export const SimaView = {
   PICK_PX: 8,
   installed: false,
-  /** 画地の表 (面積の大きい順ではなく、ファイルの順) の行 */
+  /* 画地の表 (面積の大きい順ではなく、ファイルの順) の行 */
   parcelRows(m: SimaMeta, max = 200): string {
     let h = '';
     m.parcels.slice(0, max).forEach(pc => {
@@ -78,7 +78,7 @@ export const SimaView = {
     if (m.points.length || m.parcels.length) h += row('点・画地の属性', '点か画地を押すと、ここに出します');
     return h;
   },
-  /** 図面を開いたときに呼ぶ。属性の欄の HTML (エスケープ済み) を返し、図を押せるようにする */
+  /* 図面を開いたときに呼ぶ。属性の欄の HTML (エスケープ済み) を返し、図を押せるようにする */
   prepare(fileData: FileRec, doc: CadDocument, renderer: any): string {
     const m = doc._sima;
     if (!m) return '';
@@ -101,7 +101,7 @@ export const SimaView = {
       SimaView.show(r, st);
     });
   },
-  /** 図の座標 (x 東, y 北) の位置にある点 ('P' + 番号)、無ければその位置を含む画地 ('D' + 番号。いちばん小さいもの)。無ければ '' */
+  /* 図の座標 (x 東, y 北) の位置にある点 ('P' + 番号)、無ければその位置を含む画地 ('D' + 番号。いちばん小さいもの)。無ければ '' */
   pick(m: SimaMeta, wx: number, wy: number, tol: number, visible: (layer: string) => boolean = () => true): string {
     let best = '', bestD = tol;
     if (visible('座標点') || visible('点名')) {
@@ -122,7 +122,7 @@ export const SimaView = {
     });
     return best;
   },
-  /** 選んだ点・画地の行を属性の欄に出す */
+  /* 選んだ点・画地の行を属性の欄に出す */
   show(r: any, st: SimaState) {
     const m = st.meta, k = Number(st.sel.slice(1));
     let h = '';

@@ -27,7 +27,7 @@ function measure(text: string, font: string, size: number): number {
 const fontCss = (r: DrawText['paras'][number]['runs'][number]) =>   // 文字の書体の CSS
   (r.italic ? 'italic ' : '') + (r.bold ? 'bold ' : '') + r.size.toFixed(2) + 'px ' + (r.font ? '"' + r.font.replace(/["\\]/g, '') + '",' : '') + FONT_FALLBACK;
 
-/** 段落を枠の幅で行に分ける (行 = 続きの並び) */
+/* 段落を枠の幅で行に分ける (行 = 続きの並び) */
 function wrapPara(p: DrawText['paras'][number], width: number) {
   type Piece = { text: string; r: DrawText['paras'][number]['runs'][number]; w: number };   // 同じ書式の文字の切れ端 (w は幅)
   const lines: { pieces: Piece[]; w: number; h: number }[] = [];
@@ -74,7 +74,7 @@ function drawText(svg: SVGSVGElement, t: DrawText) {
   }
   svg.appendChild(g);
 }
-/** EMF・WMF を SVG の画像の URL に (読めなければ null) */
+/* EMF・WMF を SVG の画像の URL に (読めなければ null) */
 function metafileUrl(bytes: Uint8Array, kind: string, w: number, h: number, urls: OfficeUrls): string | null {
   let v = null;
   if (kind === 'emf') v = Jtd.emfSvg(bytes, 0, bytes.length, EMF_RECORDS_RTF, true);
@@ -124,7 +124,7 @@ function drawItem(svg: SVGSVGElement, it: DrawItem, urls: OfficeUrls) {
   else svg.appendChild(svgEl('rect', { x: 0, y: 0, width: it.w.toFixed(2), height: it.h.toFixed(2), fill: '#F0F0F0', stroke: '#B0B0B0', 'stroke-dasharray': '4 3', transform: tf }));
 }
 
-/** ページを描いて host に足す。返り値はページの要素 (文書の表示と同じ形) */
+/* ページを描いて host に足す。返り値はページの要素 (文書の表示と同じ形) */
 export async function renderVisio(pages: (() => DrawPage)[], names: string[], host: HTMLElement, urls: OfficeUrls, notes: string[], stale?: () => boolean) {
   const out: { el: HTMLElement }[] = [];
   for (const n of notes) host.appendChild(htmlEl('div', 'oc-note', n));

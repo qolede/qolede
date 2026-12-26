@@ -1,4 +1,4 @@
-// 【追加 0.1168】ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File、https://github.com/ezpzfile/ezpzfile-cad) の src/cad/mesh/fbx.ts を写した。
+/*! 【追加 0.1168】ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File、https://github.com/ezpzfile/ezpzfile-cad) の src/cad/mesh/fbx.ts を写した。 */
 // Qolede で変えた所: 知らせ・誤りの文を日本語に、import の .ts を外した。コメントを日本語に (0.6171)。【変更 0.1168】の印の所 (OBJ の材質のファイル・glTF の別のファイル)。
 // (元のファイルの説明) FBX の読み手 (2 進の 7.x、7500 からの 64 ビットの位置を含む。文字の 7.x。文字・2 進の 6.x はできる範囲で)。
 // 一から書いた: ファイルの並びの公式の仕様書は無い。並びは見本のファイルをバイトごとに

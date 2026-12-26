@@ -7,7 +7,7 @@ import { CadArc, CadCircle, CadEllipse, CadEntity, CadPolyline, EntityProperties
 type Xy = [number, number];   // 点 [x, y]
 const TAU = Math.PI * 2;
 
-/** 【変更 0.592】型 11 の曲線。頂点の最初の 2 個と最後の 2 個は端の向きを決める控え。残りの点を通る滑らかな線にする (カトマル・ロムで近似) */
+/* 【変更 0.592】型 11 の曲線。頂点の最初の 2 個と最後の 2 個は端の向きを決める控え。残りの点を通る滑らかな線にする (カトマル・ロムで近似) */
 export function cadCurvePoints(p: Xy[]): Xy[] {
   if (p.length < 6) return p;
   return pairs(withKernels((k, put) => { k.cad_curve_pts(put(f64Bytes(p.flat())).ptr, p.length); return takeF64(k); }));
@@ -15,7 +15,7 @@ export function cadCurvePoints(p: Xy[]): Xy[] {
 // 数の並び (x, y…) を組にする
 function pairs(o: Float64Array): Xy[] { const out: Xy[] = []; for (let i = 0; i < o.length; i += 2) out.push([o[i], o[i + 1]]); return out; }
 
-/** 【追加 0.586】中心 c、t=0 の方向 u、t=90° の方向 v の楕円 (start・sweep は度の媒介変数) を図形にする。DWF も使う */
+/* 【追加 0.586】中心 c、t=0 の方向 u、t=90° の方向 v の楕円 (start・sweep は度の媒介変数) を図形にする。DWF も使う */
 export interface CadEllipseGeom { c: Xy; ux: number; uy: number; vx: number; vy: number; start: number; sweep: number; }
 const geomBytes = (g: CadEllipseGeom) => f64Bytes([g.c[0], g.c[1], g.ux, g.uy, g.vx, g.vy, g.start, g.sweep]);
 // 楕円を点の並びにする。全周を 128 等分する細かさで、開きの角に比べた数 (最少 4) の区間に分ける

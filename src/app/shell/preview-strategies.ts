@@ -73,7 +73,7 @@ import { ReadLog } from '../base/read-log';   // 【追加 0.861】
 import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【変更 0.409】Office の読み込み役 (formats/office/ooxml-lib)・Office の表示 (formats/office/office-view)・文字の表示 (formats/text/text-view) を別のファイルに出した。
 //   ここには、ファイルの種類から表示の組み立て方を選ぶ PreviewStrategies だけを残す。
-/** 主表示の組み立て方 (showPreview から呼ぶ) */
+/* 主表示の組み立て方 (showPreview から呼ぶ) */
 type PreviewStrategy = (fileData: FileRec, viewImageEl: HTMLImageElement, token: number) => Promise<void>;
 // 【変更 0.1045】一覧の表の操作 (印刷・行を押して開く・見出しを押して並べ替え)。並べ替えたら表だけを作り直してつなぎ直す
 function wireRecordTable(id: string) {
@@ -154,7 +154,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     }
     await PreviewStrategies.imageMain(fileData, viewImageEl, token);
   },
-  /** 画像の主表示 (0.3960 までの image)。【変更 0.3961】大きな TIFF の待ちの表示で包むため名前を分けた */
+  /* 画像の主表示 (0.3960 までの image)。【変更 0.3961】大きな TIFF の待ちの表示で包むため名前を分けた */
   imageMain: async (fileData, viewImageEl, token) => {
     const ext = fileExt(fileData.name);
     // 【移動 0.760】failHeld を先頭へ (0.697 は JPEG 2000・SVGZ だけで使っていた)。JPEG XL・XR の失敗でも、残していた前の写真と「読み込み中」の札を片付けてから理由を出す
@@ -655,7 +655,7 @@ const TiffPane = {
   // PC のメモリー (navigator.deviceMemory。分からなければ 8 GB とみなす) の 1/TIFF_PANE_COLOR_BYTES_PER_PX を上限にする
   // (8 GB で 2.7 億画素、4 GB で 1.3 億画素)。TIFF_PANE_COLOR_PIXELS より上げない (wasm のメモリーは 4 GB まで)
   colorLimit() { return tiffColorPaneLimit(); },   // 【変更 0.870】formats/image/tiff-queue へ移した (縮小画像も同じ上限を使う)
-  /** 窓で描き始めたら true。対象でない・読めないときは false (呼んだ側が今までの作りで出す) */
+  /* 窓で描き始めたら true。対象でない・読めないときは false (呼んだ側が今までの作りで出す) */
   async show(fileData: FileRec, pageIndex: number, viewImageEl: HTMLImageElement, token: number,
     keep: { scale: number; fitMode: string | null; tx: number; ty: number; rot: number } | null = null): Promise<boolean> {
     if (!window.pdfjsLib) return false;

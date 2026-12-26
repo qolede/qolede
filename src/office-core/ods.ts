@@ -40,7 +40,7 @@ interface OdsSources {   // 読む材料 (XML と画像の置き場)
   z?: OfficeZip | null;          // 【追加 0.854】埋め込みのグラフ (Object N/content.xml) を読むための器
   notes?: string[];              // 途中で壊れた XML の知らせ (fods)
 }
-/** 部品の返すシート (幅は px。セルの行は builts の何番目か (-1 は空の行) と、写しを作るか) */
+/* 部品の返すシート (幅は px。セルの行は builts の何番目か (-1 は空の行) と、写しを作るか) */
 interface RawSheet {
   rangeError?: true;
   showGrid: boolean; showZeros: boolean; freeze: { rows: number; cols: number } | null;
@@ -57,7 +57,7 @@ interface RawBook {   // 部品の返すブック
   defaultFont: { name: string; sz: number }; meta: Record<string, string>; xfs: XlXf[];
 }
 
-/** OpenDocument の表計算 (ods・fods) を読み、Excel と同じ形の帳簿 (XlWorkbook) と文書のプロパティにする */
+/* OpenDocument の表計算 (ods・fods) を読み、Excel と同じ形の帳簿 (XlWorkbook) と文書のプロパティにする */
 export function readOds(src: OdsSources): { wb: XlWorkbook; props: DocProps } {
   const { broken, book, sheets: raws } = withKernels((k, put) => {
     const part = (t: string | null) => t ? { ptr: put(utf16Bytes(t)).ptr, len: t.length } : { ptr: 0, len: 0 };   // 文字を UTF-16 で部品のメモリーに置く (無ければ 0)
@@ -84,7 +84,7 @@ export function readOds(src: OdsSources): { wb: XlWorkbook; props: DocProps } {
     load: async () => toSheet(JSON.parse(raws[i]) as RawSheet, mdw, src) }));
   return { wb: { format: src.format, date1904: book.date1904, sheets, active: book.active, xfs, defaultFont }, props: metaProps(book.meta) };
 }
-/** 文書のプロパティ (meta.xml、fods は office:meta。部品が返す文字の項目)。【変更 0.9912】odt も使う */
+/* 文書のプロパティ (meta.xml、fods は office:meta。部品が返す文字の項目)。【変更 0.9912】odt も使う */
 export function metaProps(m: Record<string, string>): DocProps {
   const out: DocProps = {};
   if (m.title) out.title = m.title;
@@ -144,7 +144,7 @@ async function frameImage(img: Element, src: OdsSources): Promise<OfficeMediaRef
   }
   return { url: null, kind: 'unknown' };
 }
-/** "Sheet1.E10" / "'表 1'.E10" / "$Sheet1.$E$10" → { r, c } (1 始まり) */
+/* "Sheet1.E10" / "'表 1'.E10" / "$Sheet1.$E$10" → { r, c } (1 始まり) */
 export function odfCellAddress(s: string | null | undefined): { r: number; c: number } | null {
   if (!s) return null;
   const m = /\.?\$?([A-Za-z]{1,3})\$?(\d{1,7})\s*$/.exec(s);
@@ -199,7 +199,7 @@ async function placeFrames(sh: XlSheet, r: RawSheet, src: OdsSources): Promise<X
 }
 
 // ---- 入口 ---------------------------------------------------------------------------------------
-/** ZIP の mimetype (無ければ manifest) から OpenDocument の種類を見る。ods・odt・odp・odg・odf・odc か null */
+/* ZIP の mimetype (無ければ manifest) から OpenDocument の種類を見る。ods・odt・odp・odg・odf・odc か null */
 export async function odfKindOfZip(z: OfficeZip): Promise<string | null> {
   let mt: string | null = null;
   try { if (z.has('mimetype')) mt = ((await z.text('mimetype')) || '').trim(); } catch { mt = null; }
@@ -217,7 +217,7 @@ export function odfKindOfMime(mt: string | null | undefined): string | null {   
   if (!m) return null;
   return ({ spreadsheet: 'ods', text: 'odt', presentation: 'odp', graphics: 'odg', formula: 'odf', chart: 'odc', image: 'odi', 'text-master': 'odm', database: 'odb' } as Record<string, string>)[m[1]] || 'odf';   // 【変更 0.824】image・text-master・database
 }
-/** 文書のプロパティ (meta.xml、fods は office:meta) */
+/* 文書のプロパティ (meta.xml、fods は office:meta) */
 export function readOdfMeta(doc: Document | null): DocProps {
   const out: DocProps = {};
   if (!doc) return out;
@@ -241,7 +241,7 @@ export function readOdfMeta(doc: Document | null): DocProps {
   if (tx('generator')) out.application = tx('generator');
   return out;
 }
-/** ZIP の ods を読む (open から呼ぶ) */
+/* ZIP の ods を読む (open から呼ぶ) */
 export async function readOdsZip(z: OfficeZip, urls: OfficeUrls, format: string) {
   const content = await z.text('content.xml');
   if (content === null) throw new OfficeError('OpenDocument の表計算として読めませんでした (content.xml がありません)。');
@@ -252,11 +252,11 @@ export async function readOdsZip(z: OfficeZip, urls: OfficeUrls, format: string)
   const meta = await optional('meta.xml');
   return readOds({ content, styles, settings, meta, flat: false, media: makeMedia(z, urls), urls, format, z });
 }
-/** 1 つの XML の ods (.fods) を読む */
+/* 1 つの XML の ods (.fods) を読む */
 export async function readFlatOds(text: string, urls: OfficeUrls, notes?: string[]) {   // 【変更 0.900】notes: 途中で壊れた XML の知らせを受ける (R6)
   return readOds({ content: text, styles: null, settings: null, meta: null, flat: true, media: null, urls, format: 'fods', notes });
 }
-/** 1 つの XML が OpenDocument か (先頭の 1 KB を見る) */
+/* 1 つの XML が OpenDocument か (先頭の 1 KB を見る) */
 export function looksFlatOdf(head: string) {
   return /<office:document[\s>]/.test(head) || /urn:oasis:names:tc:opendocument:xmlns:office/.test(head);
 }

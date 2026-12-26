@@ -9,9 +9,9 @@ import { takeResult, withKernels } from './kernels';
 // 【変更 0.9821】計算は rust/kernels/src/office_crypt.rs の blowfish_cfb (【変更 0.9952】中は OSS の blowfish・cfb-mode crate)。0.9811 までの TypeScript は
 // tests/unit/ref/blowfish-ts.ts
 
-/** Blowfish の CFB (64 ビットの送り) の復号。iv は 8 バイト */
+/* Blowfish の CFB (64 ビットの送り) の復号。iv は 8 バイト */
 export function blowfishCfbDecrypt(key: Uint8Array, iv: Uint8Array, data: Uint8Array): Uint8Array { return cfb(key, iv, data, true); }
-/** Blowfish の CFB の暗号化 (試験で暗号化した見本を作るため) */
+/* Blowfish の CFB の暗号化 (試験で暗号化した見本を作るため) */
 export function blowfishCfbEncrypt(key: Uint8Array, iv: Uint8Array, data: Uint8Array): Uint8Array { return cfb(key, iv, data, false); }
 
 function cfb(key: Uint8Array, iv: Uint8Array, data: Uint8Array, decrypt: boolean): Uint8Array {   // Blowfish の CFB で解く・掛ける (計算は部品)

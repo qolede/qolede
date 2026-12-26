@@ -3,9 +3,9 @@
 // ここは spec-probe で引く薄い入口。ほかの分野を import しない (spec-check と本体の表示の両方から使う)。
 import { SpecOp, specProbe } from './spec-probe';
 
-/** 試験コードの試験名称。表に無ければ '' */
+/* 試験コードの試験名称。表に無ければ '' */
 export function soilTestName(code: string): string { return specProbe<string>(SpecOp.SoilName, code); }
-/** 規格・基準の番号から年を除いたもの (例 'JGS 0561-2020' → 'JGS0561')。比べるときに使う */
+/* 規格・基準の番号から年を除いたもの (例 'JGS 0561-2020' → 'JGS0561')。比べるときに使う */
 export function soilStdKey(v: string): string { return specProbe<string>(SpecOp.SoilKey, v); }
 
 // 【変更 0.10946】地質・土質の測地系のコードの名前 (geodeticName) は rust/kernels の geotech.rs の geodetic_name に移した (土質試験の表・柱状図が使う)

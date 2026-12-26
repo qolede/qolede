@@ -18,7 +18,7 @@ import { ignored } from '../../../common/ignore';
 import { type IfcBatch, type IfcElem, type IfcGeomParts, type IfcGeomResult, type IfcGeomSink, ifcBooleanReserve, readIfcGeometryWith } from './ifc-geom';
 
 let partsPromise: Promise<IfcGeomParts> | null = null;
-/** 同梱の部品を展開する (1 回だけ。失敗したら次に呼んだときにやり直す) */
+/* 同梱の部品を展開する (1 回だけ。失敗したら次に呼んだときにやり直す) */
 export function ifcGeomParts(): Promise<IfcGeomParts> {
   if (!partsPromise) {
     partsPromise = (async () => {
@@ -33,22 +33,22 @@ export function ifcGeomParts(): Promise<IfcGeomParts> {
   return partsPromise;
 }
 
-/** 本体で形状を取り出す (試験と、Worker を使えないときの予備) */
+/* 本体で形状を取り出す (試験と、Worker を使えないときの予備) */
 export async function readIfcGeometry(bytes: Uint8Array, ids: number[], hasAlignment: boolean, sink: IfcGeomSink): Promise<IfcGeomResult | null> {
   return readIfcGeometryWith(await ifcGeomParts(), bytes, ids, hasAlignment, sink);
 }
 
-/** Worker から来る知らせ (formats/ifc/ifc-geom-worker) */
+/* Worker から来る知らせ (formats/ifc/ifc-geom-worker) */
 export type IfcGeomMsg =
   | { kind: 'batch'; elems: IfcElem[]; batch: IfcBatch }
   | { kind: 'progress'; elems: IfcElem[]; done: number; total: number }
   | { kind: 'done'; elems: IfcElem[]; res: IfcGeomResult | null }
   | { kind: 'error'; message: string; started: boolean };
-/** Worker へ渡す仕事 */
+/* Worker へ渡す仕事 */
 export interface IfcGeomJob { parts: IfcGeomParts; file: Blob; ids: number[]; hasAlignment: boolean; reserve: boolean; kernels: WebAssembly.Module }
 
 let workerBroken = false;
-/** 【追加 0.3981】Worker で形状を取り出す。ファイルは File のまま渡す。Worker を使えなければ本体で読む */
+/* 【追加 0.3981】Worker で形状を取り出す。ファイルは File のまま渡す。Worker を使えなければ本体で読む */
 export async function readIfcGeometryOffMain(file: Blob, ids: number[], hasAlignment: boolean, sink: IfcGeomSink): Promise<IfcGeomResult | null> {
   const parts = await ifcGeomParts();
   if (!sink.alive()) return null;

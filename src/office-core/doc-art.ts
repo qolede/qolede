@@ -15,10 +15,10 @@ import type { DocImg } from './word-model';
 // ここは返った図形の木・図の位置・置く所から RTF の図形と同じ形を組むだけ
 // -------------------------------------------------------------------------------------------------
 
-/** 図形の中の図 (DocImg) → BLIP の記録のバイト列。描く前に doc.ts の loadDocArtImages が画像にする */
+/* 図形の中の図 (DocImg) → BLIP の記録のバイト列。描く前に doc.ts の loadDocArtImages が画像にする */
 export const docArtBlips = new WeakMap<DocImg, Uint8Array>();
 
-/** FSPA を読み、本文の位置 → その位置に置く図形 */
+/* FSPA を読み、本文の位置 → その位置に置く図形 */
 export function readDocShapes(tbl: Uint8Array, wd: Uint8Array, spa: { fc: number; lcb: number }, dgg: { fc: number; lcb: number }): Map<number, DocShape[]> {
   let v = new Float64Array(0), text: Uint8Array = new Uint8Array(0);
   withKernels((k, put) => {

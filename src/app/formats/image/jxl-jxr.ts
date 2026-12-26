@@ -42,7 +42,7 @@ export interface JxHead {   // 見出しから読んだこと
   detail: string;        // 属性の欄に出す形式の説明
 }
 
-/** 中身の先頭から JPEG XL・JPEG XR かを見分ける。どちらでもなければ null */
+/* 中身の先頭から JPEG XL・JPEG XR かを見分ける。どちらでもなければ null */
 export function sniffJxlJxr(h: Uint8Array): JxKind | null {
   if (h.length >= 2 && h[0] === 0xFF && h[1] === 0x0A) return 'jxl';
   if (h.length >= SIG_JXL_BOX.length && SIG_JXL_BOX.every((v, i) => h[i] === v)) return 'jxl';
@@ -53,7 +53,7 @@ export function sniffJxlJxr(h: Uint8Array): JxKind | null {
 // ---- 先頭の欄 (幅と高さ) ----
 // 【変更 0.9968】読むのは rust/kernels の jxl_jxr.rs (jxl_size・jxl_boxes・jxr_head・jxr_cs_size。0.9967 までの TypeScript を写したもの。
 // 前の版は tests/unit/ref/jxl-jxr-ts.ts)。ここはファイルを読む所と誤りの文だけ
-/** JPEG XL のコードストリームの SizeHeader (ISO/IEC 18181-1 の D.2) から幅・高さ */
+/* JPEG XL のコードストリームの SizeHeader (ISO/IEC 18181-1 の D.2) から幅・高さ */
 export function jxlSize(cs: Uint8Array): { width: number; height: number } {
   const r = withKernels((k, put) => { const d = put(cs); return { code: k.jxl_size(d.ptr, d.len), v: takeF64(k) }; });
   if (r.code === 1) throw new FormatError('JPEG XL のコードストリームの印 (FF 0A) がありません。');
@@ -124,7 +124,7 @@ export function jxrCodestreamSize(cs: Uint8Array): { width: number; height: numb
   return r.code ? { width: r.v[0], height: r.v[1] } : null;
 }
 
-/** 先頭の欄を読む。JPEG XL・JPEG XR でなければ null。欄が壊れていれば FormatError */
+/* 先頭の欄を読む。JPEG XL・JPEG XR でなければ null。欄が壊れていれば FormatError */
 export async function readJxHead(file: Blob): Promise<JxHead | null> {
   const h = new Uint8Array(await file.slice(0, JXL_JXR_HEAD_BYTES).arrayBuffer());
   const kind = sniffJxlJxr(h);
@@ -186,7 +186,7 @@ function jxrMod() { if (!jxrPromise) { jxrPromise = startJxr(); jxrPromise.catch
 export interface JxrPixInfo { width: number; height: number; stride: number; bpp: number; ch: number; cf: number; bd: number; grBit: number; bw: number }
 const jxrInfoOf = (w: ArrayLike<number>): JxrPixInfo =>   // 部品の返した数の並びを JPEG XR の情報にする
   ({ width: w[1], height: w[2], stride: w[3], bpp: w[4], ch: w[5], cf: w[6], bd: w[7], grBit: w[8], bw: w[9] });
-/**
+/*
  * jxr_decode が返した画素 (px から stride × height バイト) を 8 ビットの RGBA にする。
  * 【変更 0.9968】変換は rust/kernels の jxr_rgba (整数の形式は縮め、固定小数点・半精度・単精度と RGBE は sRGB の曲線に。CMYK は TIFF と同じ式)
  */
@@ -217,7 +217,7 @@ const JXR_ERRORS: Record<number, string> = {
 };
 
 // ---- 復号 ----
-/** 上限を確かめてから復号し、8 ビットの RGBA を返す。maxPixels を渡すとその画素数で断る (縮小画像用) */
+/* 上限を確かめてから復号し、8 ビットの RGBA を返す。maxPixels を渡すとその画素数で断る (縮小画像用) */
 export async function decodeJxlJxr(file: Blob, opts?: { maxPixels?: number }): Promise<JxImage> {
   if (file.size > JXL_JXR_FILE_BYTES) throw new UserError('ファイルが大きすぎます (' + mbText(file.size) + '。上限は ' + mbText(JXL_JXR_FILE_BYTES) + ')。');
   const head = await readJxHead(file);
@@ -242,7 +242,7 @@ async function decodeJxl(u8: Uint8Array): Promise<JxImage> {   // JPEG XL を復
   try { return jxlDecodeWith(m, u8); }
   catch (e) { if (e instanceof JxlTrap) jxlPromise = null; throw e; }   // 部品の中で止まったら (panic・メモリー不足の trap)、次は起こし直す
 }
-/**
+/*
  * 【追加 0.2161】JPEG XL の復号の Worker (jxl-worker.ts)。1 つを使い回し、1 件ずつ渡す。部品 (WebAssembly.Module) は起こした最初の 1 回だけ渡す。
  * Worker が落ちた (onerror)・結果を受け取れない (onmessageerror) ときは、その Worker を止めて失敗にし、次は起こし直す
  */
@@ -343,7 +343,7 @@ async function rgbaToPng(img: JxImage, maxSide: number): Promise<Blob> {
 
 export const JxlJxr = {
   isName(name: string | null | undefined) { return NAME_RE.test(String(name || '')); },   // JPEG XL・JPEG XR の名前か
-  /** ファイルの先頭 12 バイトで見分ける (拡張子は見ない) */
+  /* ファイルの先頭 12 バイトで見分ける (拡張子は見ない) */
   async kindOf(file: Blob): Promise<JxKind | null> {
     return sniffJxlJxr(new Uint8Array(await file.slice(0, 12).arrayBuffer()));
   },
@@ -359,7 +359,7 @@ export const JxlJxr = {
   cache: new Map<Blob, Promise<Blob>>(),
   CACHE_MAX: 2,
 
-  /**
+  /*
    * 画面に出せる画像 (透明が無ければ BMP、あれば PNG) にする。maxSide を渡すと長辺をそれ以下に縮めた PNG (縮小画像用)。
    * stale が true を返すようになったら、順番が来た時点でやめる (AbortError)。
    */

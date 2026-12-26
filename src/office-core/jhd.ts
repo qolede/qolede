@@ -18,19 +18,19 @@ import { Jtd } from './jtd';
 import type { JtdVector } from './jtd';
 
 type Cfb = ReturnType<typeof readCfb>;   // 複合ファイルを読んだ結果
-/** 1 行: [左からの位置, 上からの位置, 幅 (0 は分からない), 字の高さ, [文字, 大きさ, 色 (0 は黒), 書体の番号, 下線の線種 (無ければ省く)][]]。縦組みは、上からの位置・右からの位置 */
+/* 1 行: [左からの位置, 上からの位置, 幅 (0 は分からない), 字の高さ, [文字, 大きさ, 色 (0 は黒), 書体の番号, 下線の線種 (無ければ省く)][]]。縦組みは、上からの位置・右からの位置 */
 type Line = [number, number, number, number, [string, number, string | 0, number, number?][]];
-/** 文字の枠 (t)。r: 時計回りの回転 (度)、v: 縦組み */
+/* 文字の枠 (t)。r: 時計回りの回転 (度)、v: 縦組み */
 export interface TextBox { t: 1; x: number; y: number; w: number; h: number; r: number; v: number; l: Line[]; }
-/** 貼り付けた物の枠 (p: EmbedItems の Embedding の番号) */
+/* 貼り付けた物の枠 (p: EmbedItems の Embedding の番号) */
 interface Pasted { p: number; x: number; y: number; w: number; h: number; }
 interface RawJhd { w: number; h: number; x: number; y: number; fonts: string[]; pages: (string | TextBox | Pasted)[][]; area?: [number, number, number, number]; cut: boolean; hid: number; }   // 部品の返す図面
 
-/** 花子の図面か (図形と頁の流れがあり、一太郎の本文が無い) */
+/* 花子の図面か (図形と頁の流れがあり、一太郎の本文が無い) */
 export const isHanako = (cfb: Cfb) => cfb.has('FDMVector') && cfb.has('FDMIndex') && !cfb.has('DocumentText');
 
 type Part = Uint8Array | null;   // 流れの中身 (無ければ null)
-/** 流れ (図形の索引・図形・文字・用紙・頁ごとの画層・窓の画層) から図面を読む (試験も使う) */
+/* 流れ (図形の索引・図形・文字・用紙・頁ごとの画層・窓の画層) から図面を読む (試験も使う) */
 export function readHanako(index: Uint8Array, vector: Uint8Array, text: Part, style: Part, page: Part = null, pane: Part = null): RawJhd {
   const parts = [index, vector, ...[text, style, page, pane].map(p => p ?? new Uint8Array(0))];
   const nums = new Uint32Array([...parts.map(p => p.length), JHD_FIGURES, JHD_CMDS, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_TEXTURE_PIXELS]);
@@ -41,20 +41,20 @@ export function readHanako(index: Uint8Array, vector: Uint8Array, text: Part, st
   return JSON.parse(new TextDecoder().decode(r)) as RawJhd;
 }
 
-/** 縦組みの字の始まりの並び。gap は字の間 (詰めるときは負) */
+/* 縦組みの字の始まりの並び。gap は字の間 (詰めるときは負) */
 function starts(at: number, sizes: number[], gap: number): string {
   return sizes.map(n => { const s = at.toFixed(1); at += n + gap; return s; }).join(' ');
 }
-/** 書体の名前から CSS の font-family */
+/* 書体の名前から CSS の font-family */
 const familyOf = (name: string) => fontStack([name], /明朝|Times/.test(name));
-/** 【追加 0.12171】下線の CSS。線種の番号は一太郎と同じとみなす (7 は二重線、2 と 3 は太い線、8 は点線) */
+/* 【追加 0.12171】下線の CSS。線種の番号は一太郎と同じとみなす (7 は二重線、2 と 3 は太い線、8 は点線) */
 const underline = (kind: number) => 'text-decoration:underline' + (kind === 7 ? ' double' : kind === 8 ? ' dotted' : kind === 2 || kind === 3 ? ' 12px' : '');
-/** 【追加 0.12171】縦組みの下線 (傍線)。字を 1 つずつ置いた text では、ブラウザーが text-decoration を初めの字にしか引かないので、自分で引く。x は線の位置、y0〜y1 は字の始まりと終わり */
+/* 【追加 0.12171】縦組みの下線 (傍線)。字を 1 つずつ置いた text では、ブラウザーが text-decoration を初めの字にしか引かないので、自分で引く。x は線の位置、y0〜y1 は字の始まりと終わり */
 function sideLine(x: number, y0: number, y1: number, kind: number, color: string): SVGElement {
   const at = (dx: number) => 'M' + (x + dx).toFixed(1) + ' ' + y0.toFixed(1) + 'V' + y1.toFixed(1);   // 線の位置から dx ずらした縦線 1 本の道
   return svgEl('path', { d: kind === 7 ? at(0) + at(12) : at(0), fill: 'none', stroke: color, 'stroke-width': kind === 2 || kind === 3 ? 12 : 5, 'stroke-dasharray': kind === 8 ? '5 8' : null });
 }
-/** 文字の枠を SVG の text にする (試験も使う) */
+/* 文字の枠を SVG の text にする (試験も使う) */
 export function textEl(b: TextBox, fonts: string[]): SVGElement {
   const g = svgEl('g', { transform: b.r ? 'rotate(' + b.r + ' ' + (b.x + b.w / 2) + ' ' + (b.y + b.h / 2) + ')' : null });
   for (const [x, y, w, h, runs] of b.l) {
@@ -91,15 +91,15 @@ export function textEl(b: TextBox, fonts: string[]): SVGElement {
   return g;
 }
 
-/** 外の画像ファイルとつないだ絵は、絵の前にあるはずの表 (24 バイトずつ) が絵の後ろにある。表の数を 0 にした写しを返す (絵は同じ所から読める) */
+/* 外の画像ファイルとつないだ絵は、絵の前にあるはずの表 (24 バイトずつ) が絵の後ろにある。表の数を 0 にした写しを返す (絵は同じ所から読める) */
 function tailTable(b: Uint8Array): Uint8Array {
   const c = b.slice();
   if (c.length > 42) c.fill(0, 19 + c[16], 23 + c[16]);
   return c;
 }
-/** 数式の絵の字は、位置が字の左上 (グラフの絵と、古い控え (0.12171) の数式は字の真ん中)。真ん中として書いた SVG を直す */
+/* 数式の絵の字は、位置が字の左上 (グラフの絵と、古い控え (0.12171) の数式は字の真ん中)。真ん中として書いた SVG を直す */
 const leftTop = (svg: string) => svg.replace(/ y="([-\d.]+)" font-size="([\d.]+)"([^>]*?) text-anchor="\w+"/g, (_, y, size, rest) => ' y="' + (+y + size / 2) + '" font-size="' + size + '"' + rest + ' text-anchor="start"');
-/** 貼り付けた物 (at: その中の流れを取る関数) を絵 [種類, 中身] にする。絵にできなければ null */
+/* 貼り付けた物 (at: その中の流れを取る関数) を絵 [種類, 中身] にする。絵にできなければ null */
 function pictureOf(at: (name: string) => Part): [string, Uint8Array<ArrayBuffer>] | null {
   try {
     const c = at('Contents'), press = at('\u0003EmbeddedPress');
@@ -112,7 +112,7 @@ function pictureOf(at: (name: string) => Part): [string, Uint8Array<ArrayBuffer>
   } catch (e) { ignored('絵にできない物は枠だけを出す', e); }
   return null;
 }
-/** 貼り付けた物を絵の URL にする。絵にできなければ null */
+/* 貼り付けた物を絵の URL にする。絵にできなければ null */
 function pictureUrl(cfb: Cfb, n: number, urls: OfficeUrls): string | null {
   const im = urls.closed ? null : pictureOf(name => cfb.at('EmbedItems', 'Embedding ' + n, name));
   if (!im) return null;
@@ -121,7 +121,7 @@ function pictureUrl(cfb: Cfb, n: number, urls: OfficeUrls): string | null {
   return u;
 }
 let serial = 0;   // 模様の名前が、同時に開いているほかの図面と重ならないように
-/** 頁 1 枚の部品を SVG に足す。picture: 貼り付けた物の番号から絵の URL (絵にできなければ null) */
+/* 頁 1 枚の部品を SVG に足す。picture: 貼り付けた物の番号から絵の URL (絵にできなければ null) */
 function drawItems(svg: SVGElement, items: RawJhd['pages'][number], fonts: string[], picture: (n: number) => string | null) {
   const key = 'jhd' + ++serial + '-';
   for (const it of items) {
@@ -136,7 +136,7 @@ function drawItems(svg: SVGElement, items: RawJhd['pages'][number], fonts: strin
     }
   }
 }
-/** 【追加 0.12002】一太郎の文書に貼った花子の図 (base: 埋め込みの格納庫の道) を、中に残っている元データから SVG の図にする。花子の図でなければ null。
+/* 【追加 0.12002】一太郎の文書に貼った花子の図 (base: 埋め込みの格納庫の道) を、中に残っている元データから SVG の図にする。花子の図でなければ null。
  *  図形のある最初の頁を、図形全体の外形で切り出す (一太郎の枠も、図形の外形に合わせてある)。絵は SVG の中に埋め込む (img で見せる SVG は、外の URL を読めないため) */
 export function hanakoFigure(cfb: Cfb, base: string[]): JtdVector | null {
   const at = (...path: string[]) => cfb.at(...base, ...path);   // 貼った図のフォルダーの中のストリーム
@@ -164,7 +164,7 @@ export function hanakoFigure(cfb: Cfb, base: string[]): JtdVector | null {
   return { format: 'hanako', width: w * px, height: h * px, svg: new XMLSerializer().serializeToString(svg), texts, unsupportedRecords: [], approximate: false };
 }
 
-/** 花子の図面を、文書と同じ表示の物にする */
+/* 花子の図面を、文書と同じ表示の物にする */
 export function openHanako(cfb: Cfb, props: DocProps, urls: OfficeUrls, destroy: () => void) {
   const index = cfb.stream('FDMIndex'), vector = cfb.stream('FDMVector');
   if (!index || !vector) throw new OfficeError('花子の図面として読めませんでした (図形の流れがありません)。');

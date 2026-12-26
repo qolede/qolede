@@ -22,23 +22,23 @@ export interface JpxInfo {   // JPEG 2000 の見出し
   width: number; height: number;
   components: number; bits: number;
   // 【追加 0.1123】縮めた解像度で復号する (jpx-reduce.ts) ための欄
-  /** コードストリーム (FF4F) の始まり */
+  /* コードストリーム (FF4F) の始まり */
   codestream: number;
-  /** ウェーブレットの分解の段数 (COD。読めなければ 0 = 縮めて復号できない) */
+  /* ウェーブレットの分解の段数 (COD。読めなければ 0 = 縮めて復号できない) */
   levels: number;
-  /** 符号付きの成分がある */
+  /* 符号付きの成分がある */
   signed: boolean;
-  /** 成分ごとの間引き (XRsiz・YRsiz) がある */
+  /* 成分ごとの間引き (XRsiz・YRsiz) がある */
   subsampled: boolean;
-  /** jp2 の色の表 (pclr) がある */
+  /* jp2 の色の表 (pclr) がある */
   palette: boolean;
-  /** jp2 の色空間 (colr の EnumCS。16 = sRGB・17 = 灰色・18 = sYCC・12 = CMYK。無ければ 0) */
+  /* jp2 の色空間 (colr の EnumCS。16 = sRGB・17 = 灰色・18 = sYCC・12 = CMYK。無ければ 0) */
   enumcs: number;
 }
 export const Jpx = {
   isName(name: string | null | undefined) { return NAME_RE.test(String(name || '')); },   // JPEG 2000 の名前か
 
-  /** 先頭の印と SIZ (画像と大きさ) を読む。JPEG 2000 でなければ null。
+  /* 先頭の印と SIZ (画像と大きさ) を読む。JPEG 2000 でなければ null。
    *  【変更 0.10717】読みは Rust (rust/kernels/src/jpx.rs の jpx_parse)。0.10716 までの TypeScript は tests/unit/ref/jpx-ts.ts */
   parse(u8: Uint8Array): JpxInfo | null {
     return withKernels((k, put) => {
@@ -52,7 +52,7 @@ export const Jpx = {
     });
   },
 
-  /** 画像 1 枚だけの PDF を作る (1 画素 = 1 pt)。【変更 0.10717】中身の前と後ろは Rust の jpx_pdf が組み、ここは中身を挟むだけ */
+  /* 画像 1 枚だけの PDF を作る (1 画素 = 1 pt)。【変更 0.10717】中身の前と後ろは Rust の jpx_pdf が組み、ここは中身を挟むだけ */
   wrapPdf(data: Uint8Array, w: number, h: number): Uint8Array<ArrayBuffer> {
     const [parts, head] = withKernels(k => { const n = k.jpx_pdf(w, h, data.length) >>> 0; return [takeResult(k), n] as const; });
     const out = new Uint8Array(parts.length + data.length);
@@ -68,7 +68,7 @@ export const Jpx = {
   cache: new Map<Blob, Promise<Blob>>(),
   CACHE_MAX: 2,
 
-  /**
+  /*
    * JPEG 2000 を PNG にする。maxSide を渡すと、長辺がそれ以下になるように縮める (縮小画像用)。
    * 読めないときは、利用者に見せる理由を message に入れた Error を投げる。
    * stale が true を返すようになったら、順番が来た時点でやめる (AbortError)。
@@ -156,7 +156,7 @@ export const Jpx = {
     }
   },
 
-  /** 【追加 0.1123】部品 (rust/jpx) で段 level (1/2^level) を復号し、まだ大きければ縮めて PNG にする */
+  /* 【追加 0.1123】部品 (rust/jpx) で段 level (1/2^level) を復号し、まだ大きければ縮めて PNG にする */
   async _reduced(u8: Uint8Array, info: JpxInfo, level: number, maxSide: number, stale?: () => boolean): Promise<Blob> {
     if (stale && stale()) throw Object.assign(new Error('取り消しました。'), { name: 'AbortError' });
     let r;

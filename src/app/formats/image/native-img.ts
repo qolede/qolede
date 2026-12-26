@@ -40,16 +40,16 @@ export const NATIVE_FMT_LABEL: Record<NativeFmt, string> = {
 const MIME: Record<NativeFmt, string> = {
   jxl: 'image/jxl', heic: 'image/heic', avif: 'image/avif', tiff: 'image/tiff', jxr: 'image/vnd.ms-photo', jp2: 'image/jp2',
 };
-/** 自前で表示する道がある形式 (HEIC・AVIF は判定だけ) */
+/* 自前で表示する道がある形式 (HEIC・AVIF は判定だけ) */
 export const HAS_SELF: Record<NativeFmt, boolean> = { jxl: true, heic: false, avif: false, tiff: true, jxr: true, jp2: true };
 const COLOR_TOLERANCE = 48;   // 見本の色との差 (各成分)。非可逆の見本と色の管理の違いを見込む
 
 // ---- 中身の先頭から形式を見分ける ----
-/** 先頭 (64 バイトほど) から形式を見分ける。対象外 (JPEG・PNG など) は null。【変更 0.11946】rust/kernels の sniff.rs の sniff_native */
+/* 先頭 (64 バイトほど) から形式を見分ける。対象外 (JPEG・PNG など) は null。【変更 0.11946】rust/kernels の sniff.rs の sniff_native */
 export function sniffNativeFmt(h: Uint8Array): NativeFmt | null {
   return NATIVE_FMTS[withKernels((k, put) => { const d = put(h); return k.sniff_native(d.ptr, d.len); }) - 1] ?? null;
 }
-/** 拡張子から見当をつける (中身で分からないとき) */
+/* 拡張子から見当をつける (中身で分からないとき) */
 export function nativeFmtOfName(name: string | null | undefined): NativeFmt | null {
   const ext = fileExt(name);
   if (ext === 'jxl') return 'jxl';
@@ -62,12 +62,12 @@ export function nativeFmtOfName(name: string | null | undefined): NativeFmt | nu
 }
 
 // ---- 判定 ----
-/** 見本を読ませた結果。pixels は width × height の RGBA (読めなければ null) */
+/* 見本を読ませた結果。pixels は width × height の RGBA (読めなければ null) */
 export interface ProbeLoad { width: number; height: number; pixels: Uint8ClampedArray | null }
 export type ProbeLoader = (blob: Blob) => Promise<ProbeLoad>;   // 確かめの画像を読む関数 (試験で差し替える)
 export interface ProbeResult { ok: boolean; why: string }   // 確かめの結果
 
-/** 読ませた結果が見本 (width × height) どおりか。四隅の 2 画素内側の色を見本の式と比べる */
+/* 読ませた結果が見本 (width × height) どおりか。四隅の 2 画素内側の色を見本の式と比べる */
 export function judgeProbe(r: ProbeLoad, want: { width: number; height: number }): ProbeResult {
   const W = want.width, H = want.height;
   if (!(r.width > 0 && r.height > 0)) return { ok: false, why: '大きさが 0' };
@@ -87,7 +87,7 @@ export function sampleBlob(fmt: NativeFmt): Blob {   // ブラウザがその形
   const u8 = base64ToBytes(NATIVE_IMG_SAMPLES[fmt].b64);
   return new Blob([u8], { type: MIME[fmt] });
 }
-/** 見本を loader で読ませて判定する (例外・時間切れは「できない」) */
+/* 見本を loader で読ませて判定する (例外・時間切れは「できない」) */
 export async function probeWith(fmt: NativeFmt, loader: ProbeLoader, ms = NATIVE_IMG_PROBE_MS): Promise<ProbeResult> {
   if (!NATIVE_IMG_SAMPLES[fmt]) return { ok: false, why: '見本が無い' };
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -103,7 +103,7 @@ export async function probeWith(fmt: NativeFmt, loader: ProbeLoader, ms = NATIVE
     if (timer !== undefined) clearTimeout(timer);
   }
 }
-/** ブラウザの <img> で読ませる (本番の loader) */
+/* ブラウザの <img> で読ませる (本番の loader) */
 async function domProbeLoader(blob: Blob): Promise<ProbeLoad> {
   using tmp = blobUrl(blob);   // 【変更 0.1249】抜けるときに手放す (0.1248 までは finally で revokeObjectURL)
   const img = new Image();
@@ -129,7 +129,7 @@ async function domProbeLoader(blob: Blob): Promise<ProbeLoad> {
 }
 
 // ---- 振り分け ----
-/** TIFF の 1 ページ目の諸元 (振り分けに使う分だけ) */
+/* TIFF の 1 ページ目の諸元 (振り分けに使う分だけ) */
 export interface TiffBrief { pages: number; width: number; height: number; ccitt: boolean; blocks: number }
 export interface RouteInput {   // 描く道を決める材料
   fmt: NativeFmt | null;
@@ -139,7 +139,7 @@ export interface RouteInput {   // 描く道を決める材料
   pixels?: number;           // 分かれば画素数
   tiff?: TiffBrief | null;   // TIFF のとき (読めなければ null → 自前)
 }
-/** どちらの道で出すか (DOM を使わない。試験で振り分けを確かめる) */
+/* どちらの道で出すか (DOM を使わない。試験で振り分けを確かめる) */
 export function decideRoute(i: RouteInput): ImgRoute {
   if (!i.fmt) return 'browser';                  // JPEG・PNG など、もともとブラウザに任せている形式
   if (!HAS_SELF[i.fmt]) return 'browser';       // HEIC・AVIF は自前の道が無い
@@ -163,10 +163,10 @@ export const NativeImg = {
   results: new Map<NativeFmt, ProbeResult>(),
   failed: new WeakSet<Blob>(),
   shown: new WeakMap<Blob, ImgRoute>(),         // 主表示で使った道 (属性の欄に出す)
-  /** 設定 (base/view-prefs の ImgSelf が差し替える)。true なら判定もせず全部自前 */
+  /* 設定 (base/view-prefs の ImgSelf が差し替える)。true なら判定もせず全部自前 */
   forceSelf: (): boolean => false,
 
-  /** その形式をブラウザが表示できるか (初めてのときだけ見本で確かめる) */
+  /* その形式をブラウザが表示できるか (初めてのときだけ見本で確かめる) */
   probe(fmt: NativeFmt): Promise<ProbeResult> {
     let p = NativeImg.probes.get(fmt);
     if (!p) {
@@ -176,10 +176,10 @@ export const NativeImg = {
     return p;
   },
   async browserCan(fmt: NativeFmt): Promise<boolean> { return (await NativeImg.probe(fmt)).ok; },   // ブラウザーがこの形式の画像を開けるか
-  /** 判定を忘れる (試験用) */
+  /* 判定を忘れる (試験用) */
   reset() { NativeImg.probes.clear(); NativeImg.results.clear(); NativeImg.failed = new WeakSet(); NativeImg.shown = new WeakMap(); },
 
-  /**
+  /*
    * ファイルの形式と、どちらの道で出すかを決める。measure (画素数・TIFF の諸元を読む) は、ブラウザに任せられそうなときだけ呼ぶ。
    * 主表示・縮小画像・関連の帯は、みな formats/image/image-entry からここを通る。
    */
@@ -206,9 +206,9 @@ export const NativeImg = {
     }
     return { fmt, route: decideRoute({ fmt, forceSelf, browserOk, pixels: m.pixels, tiff: m.tiff }) };
   },
-  /** ブラウザで出せなかった (onerror・decode の失敗・大きさ 0)。このファイルはこの先自前で出す */
+  /* ブラウザで出せなかった (onerror・decode の失敗・大きさ 0)。このファイルはこの先自前で出す */
   markFailed(file: Blob) { NativeImg.failed.add(file); },
-  /** url をブラウザで展開できるか (<img> に入れる前に確かめる) */
+  /* url をブラウザで展開できるか (<img> に入れる前に確かめる) */
   async decodes(url: string): Promise<boolean> {
     const pre = new Image();
     pre.src = url;
@@ -216,13 +216,13 @@ export const NativeImg = {
     catch (e) { ignored('読めなければ自前に落とす', e); return false; }
     finally { pre.removeAttribute('src'); }
   },
-  /** 設定の欄に出す判定の一覧 (まだ判定していない形式は「未判定」) */
+  /* 設定の欄に出す判定の一覧 (まだ判定していない形式は「未判定」) */
   summary(): Array<{ fmt: NativeFmt; label: string; state: '対応' | '非対応' | '未判定'; why: string; self: boolean }> {
     return NATIVE_FMTS.map(fmt => {
       const r = NativeImg.results.get(fmt);
       return { fmt, label: NATIVE_FMT_LABEL[fmt], state: r ? (r.ok ? '対応' : '非対応') : '未判定', why: r ? r.why : '', self: HAS_SELF[fmt] };
     });
   },
-  /** すべての形式を判定する (設定の「今すぐ確かめる」) */
+  /* すべての形式を判定する (設定の「今すぐ確かめる」) */
   async probeAll() { await Promise.all(NATIVE_FMTS.map(f => NativeImg.probe(f))); },
 };

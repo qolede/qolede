@@ -14,7 +14,7 @@ export class DwgR2004Container extends BaseDwgParser {
   declare data: Uint8Array<any>;
   declare sectionPages: any[];
   // -------------------------------------------------------------------------------------------------
-  /** 4.1 ファイルの頭: 0x80 からの 0x6C バイト (隠してある) を解き、ページの表 (sectionPages) を読んで、区画の表 (section map) を返す */
+  /* 4.1 ファイルの頭: 0x80 からの 0x6C バイト (隠してある) を解き、ページの表 (sectionPages) を読んで、区画の表 (section map) を返す */
   readContainerMaps(): Uint8Array {
     // 【追加 0.970】0x18 の Security flags の 1 は「データを暗号化した」(パスワードの保護。仕様書 4.1)。暗号のままでは読めないので先に知らせる
     // 【変更 0.11361】頭の読み (暗号の印・0x80 からの隠した 0x6C バイトの解き方・ページの表の位置 0x54・区画の表のページの番号 0x5C) は
@@ -29,7 +29,7 @@ export class DwgR2004Container extends BaseDwgParser {
     return this.readSystemSection(secMapPage.addr, 0x4163003B);
   }
   // -------------------------------------------------------------------------------------------------
-  /** 区画の表から names の区画を組み立てる。図面のプロパティと保存したアプリ (infoSections) も読む (読めなくても図面は開く。【追加 0.1215】) */
+  /* 区画の表から names の区画を組み立てる。図面のプロパティと保存したアプリ (infoSections) も読む (読めなくても図面は開く。【追加 0.1215】) */
   readDataSections(secMapData: Uint8Array, names: string[]) {
     // 【変更 0.970】ページを「始まりの位置」に置き、0 だけのページ (ファイルに書かれない) を 0 で埋め、区画の大きさで切る (仕様書 4.5)。
     // 暗号化された区画は開けないと知らせる
@@ -44,7 +44,7 @@ export class DwgR2004Container extends BaseDwgParser {
   // -------------------------------------------------------------------------------------------------
   // 【削除 0.11461】pageById。ページの表で位置を引くのは rust/kernels の dwg_r2004.rs (dwg_r2004_secs)
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.11361】ファイルの頭 (dwg_r2004_head): [文字コード (足りなければ NaN), 暗号の印, ページの表の位置, 区画の表のページの番号] */
+  /* 【追加 0.11361】ファイルの頭 (dwg_r2004_head): [文字コード (足りなければ NaN), 暗号の印, ページの表の位置, 区画の表のページの番号] */
   containerHead(): Float64Array {
     return withKernels((k, put) => { const d = put(this.data.subarray(0, 0xEC)); k.dwg_r2004_head(d.ptr, d.len); const f = kernelsF64(k).slice(); k.f64_free(); return f; });
   }

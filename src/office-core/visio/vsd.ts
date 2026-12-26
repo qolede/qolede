@@ -30,7 +30,7 @@ const cellsOf = (c: Cells) => new Map(c);   // セルの組を表にする
 const secsOf = (s: Secs) => new Map(s.map(([k, n, ix, cells, rows]): [string, VSection] =>   // 節の並びを表にする
   [k, { n, ix, del: false, cells: cellsOf(cells), rows: new Map(rows.map(([rk, t, rc]): [string, VRow] => [rk, { t, del: false, cells: cellsOf(rc) }])) }]));
 
-/** VisioDocument ストリームを読む */
+/* VisioDocument ストリームを読む */
 export function readVsd(bytes: Uint8Array): VsdResult {
   const [r, foreign] = withKernels((k, put) => {
     const d = put(bytes);

@@ -183,7 +183,7 @@ export const Gallery = {
   // 0.938 までは詰めた値を毎回保存したので、8 列以上を選んでも、開き直すと (一覧が出る前の仮の幅 900px の上限の) 7 列に戻った。
   // 窓を一時的に狭めたときも、狭い幅の列数が残った
   want: 8,
-  /**
+  /*
    * 【追加 0.103】1タイルに最低限必要な幅[CSSピクセル]。
    * これより小さくすると図面のサムネイルが何の図か判別できなくなり、
    * 下の説明文(2行)も読めなくなる。
@@ -197,7 +197,7 @@ export const Gallery = {
     if (host && host.clientWidth > 80 && host.clientWidth < 560) return 72;
     return dpr >= 2 ? 88 : 100;
   },
-  /**
+  /*
    * 【追加 0.103】列数の最大値を右ペインの幅から計算する。
    * 以前は 20 列固定だったので、狭いウインドウでは 1 タイルが
    * 数十ピクセルまで潰れ、広いディスプレイでは逆に増やせなかった。
@@ -221,7 +221,7 @@ export const Gallery = {
     if (!Number.isNaN(v) && v >= Gallery.MIN && v <= Gallery.HARD_MAX) Gallery.want = v;
     Gallery.apply();
   },
-  /**
+  /*
    * 【追加 0.103】ウインドウ幅・ペイン幅が変わったときに上限を計算し直し、
    * 今の列数が上限を超えていれば詰める。
    */
@@ -261,7 +261,7 @@ export const Gallery = {
     Gallery.apply();
     if (Gallery.cols !== before) Gallery.scheduleRerender();
   },
-  /** 【追加 0.4741】同じ処理の続きの間 (同期の 1 回分) は測った幅を覚えておく (列の数が変われば測り直す)。0.4721 までは縮小画像の見張り
+  /* 【追加 0.4741】同じ処理の続きの間 (同期の 1 回分) は測った幅を覚えておく (列の数が変われば測り直す)。0.4721 までは縮小画像の見張り
    *  (thumbObserver) が見えてきたタイルごとに測り、その間にタイルを書き換えるので、1 回ごとに一覧全体の配置をやり直した
    *  (6,000 個の一覧を速く巻くと 1 回の知らせで 0.7 秒止まった) */
   _tileMemo: null as null | { cols: number; w: number },
@@ -273,7 +273,7 @@ export const Gallery = {
     queueMicrotask(() => { Gallery._tileMemo = null; });
     return w;
   },
-  /**
+  /*
    * 【追加 0.105】タイル1枚の実際の表示幅[CSSピクセル]。
    * 以前は右ペイン幅から逆算していたが、余白の見込み違いで実寸より
    * 3% ほど小さい値になり、サムネイルが等倍を下回って拡大表示され、
@@ -289,7 +289,7 @@ export const Gallery = {
     const w = ((host && host.clientWidth > 80) ? host.clientWidth : 900) - 36;
     return Math.max(40, (w - Gallery.GAP * (Gallery.cols - 1)) / Gallery.cols);
   },
-  /**
+  /*
    * 【変更 0.105】図面(CAD)と PDF のサムネイルは線画なので、表示画素と
    * 同じ解像度で描くと細線がジャギーになり「解像度が低い」見え方になる。
    * 表示画素の 2 倍で描いてブラウザに縮小させる(スーパーサンプリング)。
@@ -301,7 +301,7 @@ export const Gallery = {
    */
   OVERSAMPLE: 2,
   MAX_THUMB_PX: 768,
-  /**
+  /*
    * 今の 1 タイルの実ピクセル数(devicePixelRatio 込み)。
    * サムネイルはこの解像度で描く。列数を変えたら作り直す必要がある。
    */
@@ -310,7 +310,7 @@ export const Gallery = {
     const px = Gallery.tileCssPx() * dpr * Gallery.OVERSAMPLE;
     return Math.round(Math.max(96, Math.min(Gallery.MAX_THUMB_PX, px)));
   },
-  /**
+  /*
    * 列数を変えたあと、サムネイルをバックグラウンドで作り直す。
    * ・連打に備えて 300ms デバウンスする
    * ・解像度が 1.25 倍以上変わったものだけ作り直す(無駄な再解析を避ける)

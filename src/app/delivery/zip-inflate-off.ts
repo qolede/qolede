@@ -51,7 +51,7 @@ export const ZipInflateOff = {
     }
     return ZipInflateOff.worker;
   },
-  /** 本体の外で展開する。結果・誤りは ZipReader._inflateKernels と同じ。null = 外では展開できなかった */
+  /* 本体の外で展開する。結果・誤りは ZipReader._inflateKernels と同じ。null = 外では展開できなかった */
   async run(raw: Uint8Array, entry: ZipEntry, want: number, maxBytes: number): Promise<Uint8Array | null> {
     const w = ZipInflateOff.start();
     if (!w) return null;

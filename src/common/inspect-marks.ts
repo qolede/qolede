@@ -14,12 +14,12 @@ export type InspectState = 'done' | 'issue' | '';   // 検査の印 (済・指�
 export interface InspectMark { path: string; state: InspectState; note: string; at: number; }   // ファイル 1 つの検査の印とメモ
 export const INSPECT_LABEL: Record<string, string> = { done: '検査済', issue: '指摘あり', '': '未' };
 
-/** 成果品を見分ける鍵 (一番上のフォルダの名前と、工事名称・業務名称) */
+/* 成果品を見分ける鍵 (一番上のフォルダの名前と、工事名称・業務名称) */
 export function inspectKey(folder: string, name: string): string {
   return 'qolede-inspect:' + String(folder || '').normalize('NFC') + '|' + String(name || '').normalize('NFC').replace(/\s+/g, ' ').trim();
 }
 
-/** 印も、ひとことも無ければ残さない */
+/* 印も、ひとことも無ければ残さない */
 export function isEmptyMark(m: { state: InspectState; note: string }): boolean { return !m.state && !String(m.note || '').trim(); }
 
 function stamp(at: number): string {   // 時刻 (ミリ秒) を日時の文字にする (0 は空)
@@ -31,7 +31,7 @@ function unstamp(s: string): number {   // 日時の文字を時刻 (ミリ秒) 
   return m ? new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)).getTime() : 0;
 }
 
-/** 印の CSV (title: ファイルの表題。無ければ空) */
+/* 印の CSV (title: ファイルの表題。無ければ空) */
 export function inspectCsv(marks: InspectMark[], title: (path: string) => string = () => ''): string {
   const q = csvCell;   // 【変更 0.1281】common/csv にまとめ、全角の ＝ ＋ － も防ぐ
   const lines = [['ファイル', '印', 'ひとこと', '更新日時', '表題'].map(q).join(',')];
@@ -39,13 +39,13 @@ export function inspectCsv(marks: InspectMark[], title: (path: string) => string
   return '﻿' + lines.join('\r\n') + '\r\n';
 }
 
-/** CSV を行と列に (引用符・引用符の中の改行・"" に対応) */
+/* CSV を行と列に (引用符・引用符の中の改行・"" に対応) */
 export function parseCsvRows(text: string): string[][] {
   const s = String(text || '');
   return withKernels((k, put) => { k.csv_rows(put(utf16Bytes(s)).ptr, s.length); return takeJson(k); });   // 【変更 0.11973】rust/kernels の text_calc.rs
 }
 
-/** 印の CSV を読む。見出しの行で列を探す (並びが変わっていても読める)。読めない CSV は null */
+/* 印の CSV を読む。見出しの行で列を探す (並びが変わっていても読める)。読めない CSV は null */
 export function parseInspectCsv(text: string): InspectMark[] | null {
   const rows = parseCsvRows(text);
   if (!rows.length) return null;
@@ -67,7 +67,7 @@ export function parseInspectCsv(text: string): InspectMark[] | null {
   return out;
 }
 
-/** 読み戻した印を今の印に重ねる。同じファイルは更新日時の新しい方 (同じなら読んだ方)。数を返す */
+/* 読み戻した印を今の印に重ねる。同じファイルは更新日時の新しい方 (同じなら読んだ方)。数を返す */
 export function mergeMarks(cur: Map<string, InspectMark>, incoming: InspectMark[]): { added: number; updated: number; kept: number } {
   const r = { added: 0, updated: 0, kept: 0 };
   for (const m of incoming) {

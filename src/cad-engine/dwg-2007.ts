@@ -8,7 +8,8 @@ import { BaseDwgParser } from './dwg-base';
 import { DwgHelpers } from './dwg-helpers';
 // =================================================================================================
 // ====== DWG R2007 の読み取り ======
-/**
+/*! DWG R2007 (AC1021) の入れ物の読み方は LibreDWG (GPL-3.0 以降、Copyright (C) Free Software Foundation, Inc.) の decode_r2007.c をもとに実装した */
+/*
  * DWG R2007 (AC1021) の形式を読む。
  * <p>
  * R2007 だけの入れ物の形を、LibreDWG の decode_r2007.c をもとに実装した:
@@ -63,7 +64,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   // -------------------------------------------------------------------------------------------------
   // 【削除 0.11411】decodeRs (RS の並べ替え) と decompressR2007 (R2007 の LZ77 の展開) の確かめと呼び出しは rust/kernels の dwg_r2007.rs に
   //   移した (並べ替えと展開の芯は 0.6341 から dwg.rs)。0.11401 までの写しは tests/unit/ref/dwg-2007-pages-ts.ts
-  /** 【追加 0.11411】ファイルを 1 回だけ置いた部品 (ファイルの頭・システムのページ・データの区画の読みに使い、読み終えたら放す) */
+  /* 【追加 0.11411】ファイルを 1 回だけ置いた部品 (ファイルの頭・システムのページ・データの区画の読みに使い、読み終えたら放す) */
   declare r7: { k: KernelsExports; ptr: number; len: number } | null;
   r7k() {   // R2007 のファイルを載せた部品 (初めて使うときに起こす)
     if (!this.r7) {
@@ -73,12 +74,12 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     }
     return this.r7;
   }
-  /** 【追加 0.11411】dwg_r2007.rs の状態 (1〜5) を誤りにする */
+  /* 【追加 0.11411】dwg_r2007.rs の状態 (1〜5) を誤りにする */
   static r7Error(st: number) {
     return new FormatError(['', 'DWG の節の大きさの記録が正しくありません', 'DWG の展開後の大きさの記録が正しくありません', 'DWG のページの表の位置がファイルの範囲の外です',
       'DWG の区画が大きすぎます', 'DWG のページがファイルの範囲の外です'][st] || 'DWG の R2007 の入れ物が読めません (' + st + ')');
   }
-  /** 【追加 0.11332】部品を呼んで OUT_F64 を写して受け取る */
+  /* 【追加 0.11332】部品を呼んで OUT_F64 を写して受け取る */
   static kernelF64(f: (k: KernelsExports, put: (b: Uint8Array) => { ptr: number; len: number }) => void): Float64Array {
     return withKernels((k, put) => { f(k, put); const F = kernelsF64(k).slice(); k.f64_free(); return F; });
   }

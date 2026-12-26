@@ -22,18 +22,18 @@ export interface CadName {   // CAD の図面のファイル名を区切りご�
   ext: string;         // 拡張子 (大文字、点なし)
 }
 
-/** 図面とその付属 (SXF・SAF) の拡張子 */
+/* 図面とその付属 (SXF・SAF) の拡張子 */
 export const CAD_EXTS = new Set(['P21', 'P2Z', 'SFC', 'SFZ', 'SAF']);
-/** 図面フォルダの中のラスタの拡張子 (1-5-4) */
+/* 図面フォルダの中のラスタの拡張子 (1-5-4) */
 export const CAD_RASTER_EXTS = new Set(['TIF', 'JPG']);
-/** 図面を入れるフォルダ (工事の DRAWINGS・DRAWINGF、業務・地質の DRAWING) */
+/* 図面を入れるフォルダ (工事の DRAWINGS・DRAWINGF、業務・地質の DRAWING) */
 export const CAD_FOLDER = /^DRAWING[SF]?$/i;
 
-/** ファイル名 (フォルダを除く) を読む。形に合わなければ null */
+/* ファイル名 (フォルダを除く) を読む。形に合わなければ null */
 export function cadName(file: string): CadName | null { return specProbe<CadName | null>(SpecOp.CadName, file); }
-/** 図面のファイル名の指摘 (字の数・ユーザ定義領域の字・機種依存文字)。合っていれば [] */
+/* 図面のファイル名の指摘 (字の数・ユーザ定義領域の字・機種依存文字)。合っていれば [] */
 export function cadNameIssues(file: string): string[] { return specProbe<string[]>(SpecOp.CadIssues, file); }
-/** 図面種類の名前。地質 (BORING の下) は地質の表を先に引く。無ければ '' */
+/* 図面種類の名前。地質 (BORING の下) は地質の表を先に引く。無ければ '' */
 export function cadKindName(kind: string, geology: boolean): string { return specProbe<string>(SpecOp.CadKind, (geology ? '1' : '0') + kind); }
-/** 属性の欄に出す 1 行 (例「図面番号 001・設計 (D)・整理番号 0・平面図 (PL)・改訂履歴 1」)。名前が形に合わなければ '' */
+/* 属性の欄に出す 1 行 (例「図面番号 001・設計 (D)・整理番号 0・平面図 (PL)・改訂履歴 1」)。名前が形に合わなければ '' */
 export function cadNameLabel(file: string, geology: boolean): string { return specProbe<string>(SpecOp.CadLabel, (geology ? '1' : '0') + file); }

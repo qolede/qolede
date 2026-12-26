@@ -15,7 +15,7 @@ import type { MtItem, MtPara, MtStyle } from './mtext';
 import { getMtMeasure, kernelsF64, KernelsSlot, setMtMeasure, u16String } from '../common/kernels';   // 【追加 0.11141】
 
 export interface MtColumns { type: number; count: number; width: number; gutter: number; heights: number[]; auto: boolean; reversed?: boolean; }   // 段組みの決まり
-/** 置いた字の並び 1 つ (x は行の左から、y は行の基線) */
+/* 置いた字の並び 1 つ (x は行の左から、y は行の基線) */
 export interface MtPlaced { x: number; y: number; w: number; it: MtItem; }
 export interface MtLayout { items: MtPlaced[]; width: number; height: number; lines: number; }   // 並べた結果 (置いた字と全体の大きさ)
 export interface MtLayoutOpts {   // 並べ方の指定
@@ -25,7 +25,7 @@ export interface MtLayoutOpts {   // 並べ方の指定
   hAlign: number;       // 付け位置の左右 (1 左・2 中・3 右)
   columns?: MtColumns | null;
   defHeight?: number;   // 図形の高さ (46。段組みで段の高さの決まらないとき)
-  /** 字の幅 (図面の単位)。st の高さ・幅の倍率・字間は呼ぶ側で掛けない (ここで掛ける) */
+  /* 字の幅 (図面の単位)。st の高さ・幅の倍率・字間は呼ぶ側で掛けない (ここで掛ける) */
   measure: (s: string, st: MtStyle, hAbs: number) => number;
 }
 // 漢字・かな・ハングル・全角の字など (見積もりで全角に数える字) か
@@ -99,7 +99,7 @@ export function layoutMtext(paras: MtPara[], o: MtLayoutOpts): MtLayout {
   return { items: placed, width: F[0], height: F[1], lines: F[2] };
 }
 
-/** 字の幅の見積もり (canvas の無い所。半角は高さの 0.6、全角は 1) */
+/* 字の幅の見積もり (canvas の無い所。半角は高さの 0.6、全角は 1) */
 export function estimateMeasure(s: string, st: MtStyle, hAbs: number) {
   let w = 0;
   for (const ch of s) { const c = ch.codePointAt(0) || 0; w += isCjk(c) && !(c >= 0xff61 && c <= 0xff9f) ? 1 : 0.6; }

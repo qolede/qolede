@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stripTypeScriptTypes } from 'node:module';   // 【追加 0.3757】Node 22.13 から
+import { parseSync } from 'vite';   // 【追加 0.17002】説明の場所を調べる
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const srcDir = path.join(root, 'src');
@@ -31,7 +32,7 @@ export function headerLines(ver = currentVersion()) {
 }
 // 【追加 0.3757】起動画面のスクリプト (src/scripts/*.ts) の型を消して JS にする (新しい書き方の 2 回目の K12)。
 //   モジュールでなく、ページに直に入るスクリプトなので Vite を通らない。型を消すだけで JS になる書き方 (erasableSyntaxOnly) に限っているので、
-//   Node の stripTypeScriptTypes で型の所を空白に置き換え、その空白を詰める。注釈・字下げ・改行は元のまま残る。
+//   Node の stripTypeScriptTypes で型の所を空白に置き換え、その空白を詰める。字下げ・改行は元のまま残る (説明は下の dropComments が除く)。
 //   詰め方: 型の所 (元は空白でない文字が、空白になった所。間の空白も含む) を消し、消した後ろが空白か ) ; , ] } . なら、前の空白も 1 つ消す
 //   (「x as T;」→「x;」、「a: string = 1」→「a = 1」)。改行をまたぐ型は書かない (詰めると行が変わる)
 export function stripTs(code, file = 'script.ts') {
@@ -60,6 +61,23 @@ export function stripTs(code, file = 'script.ts') {
   }
   return r;
 }
+// 【追加 0.17002】起動画面のスクリプトの説明を除く (Vite を通らないので、// の説明も HTML に残っていた)。使用許諾などの残す説明 (/*! */) は残す。
+//   説明だけの行は行ごと、コードの後ろの説明は前の空白ごと消す。文字列の中の // を説明と間違えないよう、場所は構文の読み取り (vite の parseSync) で決める
+export function dropComments(js, file = 'script.js') {
+  const { comments, errors } = parseSync(file, js);
+  if (errors.length) throw new Error(file + ': 読めません (' + errors[0].message + ')');
+  let r = '', at = 0;
+  for (const c of comments) {
+    if (c.value.startsWith('!')) continue;
+    let a = c.start, b = c.end;
+    while (a > at && (js[a - 1] === ' ' || js[a - 1] === '\t')) a--;
+    const head = a === 0 || js[a - 1] === '\n', tail = b >= js.length || js[b] === '\n';
+    if (head && tail) b = Math.min(js.length, b + 1);   // 説明だけの行
+    else if (!tail) a = c.start;   // 後ろにコードが続く
+    r += js.slice(at, a); at = b;
+  }
+  return r + js.slice(at);
+}
 // src/manifest.json の順に src/ のファイルをつないで HTML を作る。scripts/ の .ts は型の注記を除き、
 // 冒頭の注釈 (00-head-changelog.html の @@QD_HEADER@@) は版・著作権・使用許諾・ソースの置き場の 4 行にする
 export function assemble() {
@@ -68,7 +86,7 @@ export function assemble() {
   const header = () => Buffer.from(headerLines(), 'utf8');
   return Buffer.concat(files.map(f => {
     const b = fs.readFileSync(path.join(srcDir, f));
-    if (f.startsWith('scripts/') && f.endsWith('.ts')) return Buffer.from(stripTs(b.toString('utf8'), f), 'utf8');   // 【追加 0.3757】K12
+    if (f.startsWith('scripts/') && f.endsWith('.ts')) return Buffer.from(dropComments(stripTs(b.toString('utf8'), f), f.replace(/\.ts$/, '.js')), 'utf8');   // 【追加 0.3757】K12 【変更 0.17002】dropComments
     if (f !== 'html/00-head-changelog.html') return b;
     const s = b.toString('utf8');
     const at = s.indexOf('@@QD_HEADER@@\n');

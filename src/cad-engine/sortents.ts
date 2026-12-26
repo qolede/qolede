@@ -10,11 +10,11 @@ import { takeI32 } from '../common/kernels';   // 【追加 0.11973】
 import { DiffArgs } from '../common/office-diff';   // 【追加 0.11973】
 import type { CadEntity } from './model';
 
-/** 1 つの表。owner は空間・ブロックの BLOCK_RECORD のハンドル、sort は図形のハンドル → 並べ替えのハンドル (どれも大文字の 16 進) */
+/* 1 つの表。owner は空間・ブロックの BLOCK_RECORD のハンドル、sort は図形のハンドル → 並べ替えのハンドル (どれも大文字の 16 進) */
 export interface SortTable { owner: string; sort: Map<string, bigint> }
 
 export const SortEnts = {
-  /** 図形の列を描く順に並べ替える (その場で)。順が変わったら true。ハンドルの無い図形 (寸法の展開など) は前の図形に付いて動く */
+  /* 図形の列を描く順に並べ替える (その場で)。順が変わったら true。ハンドルの無い図形 (寸法の展開など) は前の図形に付いて動く */
   apply(list: CadEntity[], t: SortTable): boolean {
     if (!list.length || !t.sort.size) return false;
     const g = new DiffArgs().num(t.sort.size);

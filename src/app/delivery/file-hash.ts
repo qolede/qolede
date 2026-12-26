@@ -21,7 +21,7 @@ export const FileHash = {
   stream() {   // SHA-256 の部品 (初めて使うときに起こす)
     return FileHash.wasm ??= sha256Stream();
   },
-  /** 【追加 0.898】少しずつ読みながら計算する (HASH_MAX_BYTES を超えるファイル) */
+  /* 【追加 0.898】少しずつ読みながら計算する (HASH_MAX_BYTES を超えるファイル) */
   async streamDigest(file: Blob, progress: (p: number) => void, stopped: () => boolean) {
     const h = FileHash.stream();
     h.reset();
@@ -44,7 +44,7 @@ export const FileHash = {
   // 0.872 までは、別のファイルへ移っても読み込み (512 MB まで) を止めず、送るたびに読み込みと確保が並んで走った (0.848 のレビュー A6)
   current: null as null | { file: Blob; stop: () => void; alive: () => boolean; progress: (p: number) => void },
   // 丸ごと読む。大きいときは読んだ割合を知らせる。stopped が真になったら、読むのをやめて確保を捨てる (AbortError)
-  /** 【追加 0.1632】やめたときの例外 (0.1631 までは read と streamDigest がそれぞれ作っていた) */
+  /* 【追加 0.1632】やめたときの例外 (0.1631 までは read と streamDigest がそれぞれ作っていた) */
   quit: () => Object.assign(new Error('計算をやめました'), { name: 'AbortError' }),
   async read(file: Blob, progress: (p: number) => void, stopped: () => boolean = () => false) {   // ファイルを読んでハッシュ値を求める (大きければ少しずつ)
     if (file.size < HASH_PROGRESS_BYTES || typeof file.stream !== 'function') {

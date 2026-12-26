@@ -76,7 +76,7 @@ function tiffMainLimit() {   // TIFF の復号に使ってよいメモリーの�
 // 0.153: 主表示・一覧・参考図帯のTIFFを共通の1件キューで処理する。
 // 【追加 0.332】型。TIFF を開くときの指定 (thumbPx: 縮小画像の大きさ、stale: 表示が切り替わったか)
 interface TiffDecodeOpts { thumbPx?: number; holdPx?: number; stale?: (() => boolean) | null; }
-/** 開いた TIFF の 1 ページ (url は PNG にした Blob の URL) */
+/* 開いた TIFF の 1 ページ (url は PNG にした Blob の URL) */
 export interface TiffPageResult { url: string; pageCount: number; pageIndex: number; width: number; height: number; info: any; }
 interface TiffTask { file: Blob; pageIndex: number; options: TiffDecodeOpts; resolve: (r: TiffPageResult) => void; reject: (e: any) => void; }   // 復号の順番待ち 1 つ
 const TiffQueue = {

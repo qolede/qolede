@@ -13,7 +13,7 @@ import { takeResult, utf16Bytes, withKernels } from '../common/kernels';
 import { elTree } from './prelude';
 import type { MNode } from './odf-math';
 
-/** 【追加 0.3485】大型演算子の上下の位置の既定 (int: 積分、nary: ほか)。文書の m:mathPr から */
+/* 【追加 0.3485】大型演算子の上下の位置の既定 (int: 積分、nary: ほか)。文書の m:mathPr から */
 export interface OmmlLimits { int: string; nary: string; }
 function math(el: Element, para: boolean, display: boolean, lim?: OmmlLimits | null): MNode[] {   // Word の数式 (OMML) を部品で読み、数式の木にする
   const text = elTree(el).join('');
@@ -23,7 +23,7 @@ function math(el: Element, para: boolean, display: boolean, lim?: OmmlLimits | n
     return JSON.parse(new TextDecoder().decode(takeResult(k))) as MNode[];
   });
 }
-/** m:oMath を 1 つの math 要素の木にする。display は m:oMathPara の中なら block */
+/* m:oMath を 1 つの math 要素の木にする。display は m:oMathPara の中なら block */
 export function ommlToMath(oMath: Element, display: boolean, lim?: OmmlLimits | null): MNode { return math(oMath, false, display, lim)[0]; }
-/** m:oMathPara の中の式 (m:oMath) を並べたもの */
+/* m:oMathPara の中の式 (m:oMath) を並べたもの */
 export function ommlParaMaths(para: Element, lim?: OmmlLimits | null): MNode[] { return math(para, true, true, lim); }

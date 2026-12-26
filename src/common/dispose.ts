@@ -5,15 +5,15 @@
 //   using own = ownedUrl(url);    既にある Blob URL をこのブロックで手放す
 // 使い終わりがブロックの外 (画像の読み込みの後・印刷の後など) の Blob URL は、今までどおり各所が後で手放す。
 
-/** Blob から Blob URL を作り、ブロックを抜けるときに手放す */
+/* Blob から Blob URL を作り、ブロックを抜けるときに手放す */
 export function blobUrl(blob: Blob): { readonly url: string } & Disposable {
   return ownedUrl(URL.createObjectURL(blob));
 }
-/** 作ってある Blob URL を、ブロックを抜けるときに手放す */
+/* 作ってある Blob URL を、ブロックを抜けるときに手放す */
 export function ownedUrl<U extends string>(url: U): { readonly url: U } & Disposable {
   return { url, [Symbol.dispose]() { URL.revokeObjectURL(url); } };
 }
-/**
+/*
  * Blob を名前を付けて保存させる (a 要素の download)。Blob URL は 1 秒後に手放す (すぐ手放すと保存が始まる前に消えることがある)。
  * 0.1248 までは同じ 6 行が 9 か所にあった
  */

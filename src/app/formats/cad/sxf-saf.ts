@@ -19,7 +19,7 @@ import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 
 export interface SafSet { id: string; name: string; version: string; designedBy: string; figures: number }   // SAF の属性の組 1 つ
 export interface SafInfo { version: string; sets: SafSet[]; figures: number; images: Map<string, string>; files: string[]; figIds?: string[]; attrs?: Map<string, SafFigure> }   // SAF を読んだ結果
-/** 【追加 0.1100】SAF の 1 図形の属性 (図形識別番号で引く)。図形を押したときに出す */
+/* 【追加 0.1100】SAF の 1 図形の属性 (図形識別番号で引く)。図形を押したときに出す */
 interface SafAttr { set: string; group: string; name: string; value: string; type: string; unit: string }
 export interface SafFigure { name: string; rows: SafAttr[] }   // figIds: 【追加 0.1099】Figure の id
 // local は要素の名前 (名前空間の接頭辞を除く)。row は属性の 1 行の HTML
@@ -27,7 +27,7 @@ const local = (e: Element) => e.localName || e.nodeName;
 const row = (tag: string, val: string) => '<div class="attr-row"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';   // 属性の行の HTML
 
 export const SxfSaf = {
-  /** 【追加 0.1100】図面ごとに読んだ SAF */
+  /* 【追加 0.1100】図面ごとに読んだ SAF */
   byDoc: new WeakMap<CadDocument, SafInfo>(),
   // SAF (SXF の属性の XML) を読み、図形ごとの属性の表にする
   parse(text: string): SafInfo {
@@ -174,7 +174,7 @@ export const SxfSaf = {
     walk(doc.entities(), 0);
     return out;
   },
-  /**
+  /*
    * 【追加 0.1100】押した図形の属性の文 (1 行ずつ)。内側のグループから外へ。ATRF は SAF の Figure の属性、ATRU は名前に書かれた属性。
    * 40 行まで
    */

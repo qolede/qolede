@@ -19,7 +19,7 @@ import { takeResult, withKernels, type KernelsExports, type Placed } from './ker
 import { DiffArgs } from './office-diff';
 import { packU16, type SpecFinding, type SpecXml } from './spec-check';
 
-/** PHOTO.XML に書かれた写真 1 枚 (path は成果品の中の格納パス。無ければ null) と、読んだ写真の中身 */
+/* PHOTO.XML に書かれた写真 1 枚 (path は成果品の中の格納パス。無ければ null) と、読んだ写真の中身 */
 export interface SpecPhoto {
   xml: string;               // PHOTO.XML の格納パス
   name: string;              // 写真ファイル名 (PHOTO.XML に書かれたまま)
@@ -38,7 +38,7 @@ export interface SpecPhoto {
 
 const json = <T>(f: (k: KernelsExports, put: (b: Uint8Array) => Placed) => void): T => withKernels((k, put) => { f(k, put); return JSON.parse(new TextDecoder().decode(takeResult(k))) as T; });   // 部品を呼び、結果の JSON を値にする
 
-/** 成果品の PHOTO.XML から、確かめる写真の並び (写真の中身はまだ読まない) */
+/* 成果品の PHOTO.XML から、確かめる写真の並び (写真の中身はまだ読まない) */
 export function photoPlan(files: string[], xmls: SpecXml[]): SpecPhoto[] {
   const want = xmls.filter(x => /(^|\/)(INDEX_[CD]|PHOTO)\.XML$/i.test(x.path));
   if (!want.length) return [];
@@ -48,7 +48,7 @@ export function photoPlan(files: string[], xmls: SpecXml[]): SpecPhoto[] {
   });
 }
 
-/** JPEG の頭から、Exif の撮影日 (CCYY-MM-DD。無ければ null)・画素数・小黒板の記入内容を読む。JPEG でなければ null。
+/* JPEG の頭から、Exif の撮影日 (CCYY-MM-DD。無ければ null)・画素数・小黒板の記入内容を読む。JPEG でなければ null。
  *  more: 頭だけでは SOF (画素数) まで届かなかった (呼ぶ側はもっと長く読んで呼び直す) */
 export function jpegFacts(u8: Uint8Array): { exifDate: string | null; w?: number; h?: number; more?: boolean; board?: Record<string, string> | null } | null {
   const r = json<{ exifDate: string | null; w?: number; h?: number; more?: boolean; terms?: [string, string][] } | null>((k, put) => { const d = put(u8); k.jpeg_facts(d.ptr, d.len); });
@@ -57,7 +57,7 @@ export function jpegFacts(u8: Uint8Array): { exifDate: string | null; w?: number
   return { ...o, board: Object.fromEntries(terms) };
 }
 
-/** 読んだ写真の中身と管理項目から指摘を作る */
+/* 読んだ写真の中身と管理項目から指摘を作る */
 export function photoSpecFindings(photos: SpecPhoto[]): SpecFinding[] {
   const g = new DiffArgs().num(photos.length);
   const items = (t: Record<string, string> | null | undefined) => { g.num(t ? 1 : 0); if (t) for (const n of BOARD_COMPARE) g.str(t[n] || ''); };   // 黒板の項目 1 組を足す (無ければ 0 だけ)

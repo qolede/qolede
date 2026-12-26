@@ -10,9 +10,9 @@ import type { KernelsExports } from '../common/kernels';
 import type { DwgHandleRef } from './dwg-base';
 import { trimEndChars } from '../common/text-clip';
 
-/** 【追加 0.9924】本体を読む読み手 (DwgPos のうち使う所) */
+/* 【追加 0.9924】本体を読む読み手 (DwgPos のうち使う所) */
 type BodyReader = { data: Uint8Array; position(): number; positionSet(p: number): void; endBit: number };
-/** 【追加 0.11001】オブジェクトの読み手の区画と位置 (0.10962 までは DwgBitReader。読みは部品がするので、ここは位置を持って渡すだけ) */
+/* 【追加 0.11001】オブジェクトの読み手の区画と位置 (0.10962 までは DwgBitReader。読みは部品がするので、ここは位置を持って渡すだけ) */
 export class DwgPos {
   readonly data: Uint8Array;
   readonly endBit: number;
@@ -25,7 +25,7 @@ export class DwgPos {
   }
   position() { return this.pos; }   // 今の位置 (ビット)
   positionSet(p: number) { this.pos = p; }   // 今の位置を替える
-  /** 1 ビット進む (R2007 の文字列の流れの印)。区画の外なら 0.10962 までの readBit と同じ文の FormatError */
+  /* 1 ビット進む (R2007 の文字列の流れの印)。区画の外なら 0.10962 までの readBit と同じ文の FormatError */
   skipBit() {
     if (this.pos >= this.endBit || this.pos < 0) throw new FormatError('DWG の記録が区画の終わりを越えています');
     this.pos++;
@@ -42,7 +42,7 @@ const MESSAGES = [
   'DWG のオブジェクトのハンドルの流れの大きさの記録が正しくありません',
 ];
 
-/** 【追加 0.10722】HATCH の数の確かめの名前 (dwg_ent.rs の hatch_count の番号) */
+/* 【追加 0.10722】HATCH の数の確かめの名前 (dwg_ent.rs の hatch_count の番号) */
 const HATCH_WHAT = ['境界', '頂点', '辺', '結び目', '制御点', 'フィットポイント', 'グラデーションの色', '模様の線', '破線'];
 export class DwgKernel {   // DWG のビット読みの部品と、置いた中身・受け渡しの置き場
   readonly k: KernelsExports;
@@ -65,7 +65,7 @@ export class DwgKernel {   // DWG のビット読みの部品と、置いた中�
     this.rec = new Float64Array(k.memory.buffer, this.recP, 64);
     this.args = new Float64Array(k.memory.buffer, this.argP, 16);
   }
-  /** 結果の並び (部品のメモリーが伸びたら見直す) */
+  /* 結果の並び (部品のメモリーが伸びたら見直す) */
   R(): Float64Array {
     if (this.rec.buffer !== this.k.memory.buffer) {
       this.rec = new Float64Array(this.k.memory.buffer, this.recP, 64);
@@ -80,14 +80,14 @@ export class DwgKernel {   // DWG のビット読みの部品と、置いた中�
     if (st === 7) return new RangeError('SPLINE の件数が大きすぎます');   // 【追加 0.10642】
     return new FormatError(MESSAGES[st] || ('DWG の読み取りの部品の状態が正しくありません (' + st + ')'));
   }
-  /** rec[at..at+5] のハンドル (code が負なら null) */
+  /* rec[at..at+5] のハンドル (code が負なら null) */
   static ref(R: Float64Array, at: number): DwgHandleRef | null {
     const code = R[at];
     if (code < 0) return null;
     const v = R[at + 1];
     return { code, offset: v >= 0 ? BigInt(v) : (BigInt(R[at + 2]) << 80n) | (BigInt(R[at + 3]) << 40n) | BigInt(R[at + 4]) };
   }
-  /** 拡張データを控える型 (クラス番号を寄せると MTEXT = 44 になる生の番号) を部品に渡す */
+  /* 拡張データを控える型 (クラス番号を寄せると MTEXT = 44 になる生の番号) を部品に渡す */
   setMtextTypes(classMap: Map<number, number> | null | undefined) {
     if (this.mtextOf === (classMap ?? null)) return;
     this.mtextOf = classMap ?? null;
@@ -98,25 +98,25 @@ export class DwgKernel {   // DWG のビット読みの部品と、置いた中�
     this.k.dwg_obj_mtext_types(p, t.length);
     this.k.free8(p, t.length * 4);
   }
-  /** オブジェクトを開く (dwg_obj_open)。止まれば FormatError */
+  /* オブジェクトを開く (dwg_obj_open)。止まれば FormatError */
   open(offset: number, mode: number): Float64Array {
     const st = this.k.dwg_obj_open(offset, mode);
     if (st) throw DwgKernel.error(st);
     return this.R();
   }
-  /** 図形の共通の見出し (dwg_ent_head)。止まれば FormatError */
+  /* 図形の共通の見出し (dwg_ent_head)。止まれば FormatError */
   head(pos: number, end: number, ver: number, flags: number, gfxMax: number): Float64Array {
     const st = this.k.dwg_ent_head(pos, end, ver, flags, gfxMax);
     if (st) throw DwgKernel.error(st);
     return this.R();
   }
-  /** 図形の共通のハンドル (dwg_ent_handles)。止まっても結果 (読めた所まで) を返し、状態は戻り値で */
+  /* 図形の共通のハンドル (dwg_ent_handles)。止まっても結果 (読めた所まで) を返し、状態は戻り値で */
   handles(pos: number, end: number, ver: number, a: number[]): number {
     this.R();
     this.args.set(a);
     return this.k.dwg_ent_handles(pos, end, ver, this.argP);
   }
-  /** 【追加 0.10961】XRECORD の群コードと値の並び (dwg_xrec)。読み手の位置からで、位置は動かさない。max 個まで (読み捨てる群コードも数える)。
+  /* 【追加 0.10961】XRECORD の群コードと値の並び (dwg_xrec)。読み手の位置からで、位置は動かさない。max 個まで (読み捨てる群コードも数える)。
    * has = 中身があった、F = 項目ごとに 群コード・種類 (1 文字・2 数)・値 (文字は b の位置)・長さ、n = 項目の数、st = 止まった状態 */
   xrec(r: BodyReader, uni: boolean, max: number): { has: boolean; F: Float64Array; n: number; st: number; b: Uint8Array } {
     if (r.data !== this.data) throw new Error('DwgKernel.xrec: 読み手のデータが部品に置いた区画と違います');
@@ -124,7 +124,7 @@ export class DwgKernel {   // DWG のビット読みの部品と、置いた中�
     const R = this.R(), n = R[9];
     return { has: R[8] === 1, F: kernelsF64(this.k).slice(0, 4 * n), n, st, b: this.takeBytes() };
   }
-  /** 【追加 0.10953】クラスの表の項目 (dwg_classes)。本体は部品に置いたデータの start〜end、文字の流れ sr があればそこから TU で。
+  /* 【追加 0.10953】クラスの表の項目 (dwg_classes)。本体は部品に置いたデータの start〜end、文字の流れ sr があればそこから TU で。
    * F = 項目ごとに 番号・名前の種類・位置・長さ (text で開く)、n = 読めた項目の数、st = 止まった状態 (止まる前の項目は F にある)、b = 名前のバイト */
   classes(start: number, end: number, sr: BodyReader | null, ver: number): { F: Float64Array; n: number; st: number; b: Uint8Array } {
     if (sr && sr.data !== this.data) throw new Error('DwgKernel.classes: 読み手のデータが部品に置いた区画と違います');
@@ -132,7 +132,7 @@ export class DwgKernel {   // DWG のビット読みの部品と、置いた中�
     const n = this.R()[8];
     return { F: kernelsF64(this.k).slice(0, 4 * n), n, st, b: this.takeBytes() };
   }
-  /** 【追加 0.11331】クラスの表の全部 (dwg_classes_all)。部品に置いたデータが AcDb:Classes の区画。F = (0 名前の表・1 クラスの表, 番号, 字数) を
+  /* 【追加 0.11331】クラスの表の全部 (dwg_classes_all)。部品に置いたデータが AcDb:Classes の区画。F = (0 名前の表・1 クラスの表, 番号, 字数) を
    * 入れる順に、S = 名前 (大文字) を続けたもの、st = 0 知らせ無し・-1 見出しが区画の外・正 = 項目の読みが止まった状態 */
   classesAll(ver: number, maint: number, label: string): { F: Float64Array; S: string; st: number } {
     const lb = Math.max(8, label.length * 2), lp = this.k.alloc8(lb) >>> 0;
@@ -145,7 +145,7 @@ export class DwgKernel {   // DWG のビット読みの部品と、置いた中�
       return { F, S: u16String(new Uint16Array(b.buffer, b.byteOffset, b.byteLength >> 1)), st };
     } finally { this.k.free8(lp, lb); }
   }
-  /** 【追加 0.10952】図形の中の形 (ACIS、dwg_acis)。読み手の位置は読み終えた所へ動かす。kind は 0 空・1 SAT の文字 (隠しを戻したバイト)・2 SAB・
+  /* 【追加 0.10952】図形の中の形 (ACIS、dwg_acis)。読み手の位置は読み終えた所へ動かす。kind は 0 空・1 SAT の文字 (隠しを戻したバイト)・2 SAB・
    * 3 知らない版。止まれば投げる (合計の上限を越えたら RangeError) */
   acis(r: BodyReader, start: number, ds: number, max: number): { kind: number; b: Uint8Array } {
     if (r.data !== this.data) throw new Error('DwgKernel.acis: 読み手のデータが部品に置いた区画と違います');
@@ -157,7 +157,7 @@ export class DwgKernel {   // DWG のビット読みの部品と、置いた中�
     if (st) throw DwgKernel.error(st);
     return { kind, b };
   }
-  /** 【追加 0.10951】図形のハンドルの区画の続きから n 個のハンドルを読む (dwg_hseq)。読み手の位置は読み終えた所 (止まったときは止まった所) へ動かす。
+  /* 【追加 0.10951】図形のハンドルの区画の続きから n 個のハンドルを読む (dwg_hseq)。読み手の位置は読み終えた所 (止まったときは止まった所) へ動かす。
    * F = 読めたハンドル (5 つの数ずつ、ref で開く)、got = 読めた数、st = 止まった状態、over = room の確かめで外れた (何も読まない) */
   hseq(r: BodyReader, n: number, room = false): { F: Float64Array; got: number; st: number; over: boolean } {
     if (r.data !== this.data) throw new Error('DwgKernel.hseq: 読み手のデータが部品に置いた区画と違います');
@@ -166,7 +166,7 @@ export class DwgKernel {   // DWG のビット読みの部品と、置いた中�
     r.positionSet(R[1]);
     return { F: kernelsF64(this.k).slice(0, 5 * got), got, st: R[10], over: R[11] === 1 };
   }
-  /** 【追加 0.10891】表のオブジェクトの共通の見出し (dwg_obj_tbl_head)。読み手の位置は読み終えた所へ動かす (止まったときも)。
+  /* 【追加 0.10891】表のオブジェクトの共通の見出し (dwg_obj_tbl_head)。読み手の位置は読み終えた所へ動かす (止まったときも)。
    * 止まっても結果 (読めた所まで、ds は REC[2]) を返し、状態は st で (投げるのは呼ぶ側) */
   tblHead(r: BodyReader, ver: number, flags: number): { R: Float64Array; st: number } {
     if (r.data !== this.data) throw new Error('DwgKernel.tblHead: 読み手のデータが部品に置いた区画と違います');
@@ -175,7 +175,7 @@ export class DwgKernel {   // DWG のビット読みの部品と、置いた中�
     r.positionSet(R[1]);
     return { R, st };
   }
-  /** 【追加 0.10892】表のオブジェクトを 1 回で読む (dwg_tbl.rs の dwg_tbl): 共通の見出し・種類ごとのデータ・ハンドルの区画のハンドル。
+  /* 【追加 0.10892】表のオブジェクトを 1 回で読む (dwg_tbl.rs の dwg_tbl): 共通の見出し・種類ごとのデータ・ハンドルの区画のハンドル。
    * 本体の読み手の位置は読み終えた所へ動かす。止まっても結果 (読めた所まで) を返し、状態は st で。名前などのバイトは b (RESULT) */
   tbl(kind: number, info: { reader: BodyReader; stringReader: BodyReader | null; handleReader: BodyReader | null; dsAlreadyConsumed: boolean; selfHandleAndEedConsumed: boolean; start: number; ds: number }, ver: number): { R: Float64Array; st: number; b: Uint8Array } {
     const r = info.reader, sr = info.stringReader, hr = info.handleReader;
@@ -187,7 +187,7 @@ export class DwgKernel {   // DWG のビット読みの部品と、置いた中�
     r.positionSet(R[1]);
     return { R, st, b: this.takeBytes() };
   }
-  /** 【追加 0.9871】図形ごとの本体 (dwg_ent_body)。読み手の位置は読み終えた所へ動かす (止まったときも)。止まれば FormatError */
+  /* 【追加 0.9871】図形ごとの本体 (dwg_ent_body)。読み手の位置は読み終えた所へ動かす (止まったときも)。止まれば FormatError */
   body(kind: number, r: BodyReader, ver: number): Float64Array {
     if (r.data !== this.data) throw new Error('DwgKernel.body: 読み手のデータが部品に置いた区画と違います');
     const st = this.k.dwg_ent_body(kind, r.position(), r.endBit, ver);
@@ -196,7 +196,7 @@ export class DwgKernel {   // DWG のビット読みの部品と、置いた中�
     if (st) throw DwgKernel.error(st);
     return R;
   }
-  /** 【追加 0.9924】文字の流れも使う図形の本体 (dwg_ent_body_s)。r と sr (無ければ null) の位置を読み終えた所へ動かす。文字のバイトは RESULT */
+  /* 【追加 0.9924】文字の流れも使う図形の本体 (dwg_ent_body_s)。r と sr (無ければ null) の位置を読み終えた所へ動かす。文字のバイトは RESULT */
   bodyS(kind: number, r: BodyReader, sr: BodyReader | null, ver: number): Float64Array {
     if (r.data !== this.data || (sr && sr.data !== this.data)) throw new Error('DwgKernel.bodyS: 読み手のデータが部品に置いた区画と違います');
     const st = this.k.dwg_ent_body_s(kind, r.position(), r.endBit, ver, sr ? sr.position() : NaN, sr ? sr.endBit : 0);
@@ -211,7 +211,7 @@ export class DwgKernel {   // DWG のビット読みの部品と、置いた中�
     if (st) throw DwgKernel.error(st);
     return R;
   }
-  /** 【追加 0.9924】R[at] の種類の文字を b (RESULT) から作る。1 は r の文字コード (無ければ windows-1252 を r に置く。readText と同じ)、2 は UTF-16LE (readTU と同じ) */
+  /* 【追加 0.9924】R[at] の種類の文字を b (RESULT) から作る。1 は r の文字コード (無ければ windows-1252 を r に置く。readText と同じ)、2 は UTF-16LE (readTU と同じ) */
   static text(R: Float64Array, at: number, b: Uint8Array, r: { textDecoder: TextDecoder | null }): string {
     const k = R[at], len = R[at + 2];
     if (k === 0 || len <= 0) return '';
@@ -220,9 +220,9 @@ export class DwgKernel {   // DWG のビット読みの部品と、置いた中�
     if (!r.textDecoder) r.textDecoder = new TextDecoder('windows-1252');
     return trimEndChars(r.textDecoder.decode(bytes), '\0');
   }
-  /** 部品の RESULT (代理図形・拡張データのバイト) を写して受け取る */
+  /* 部品の RESULT (代理図形・拡張データのバイト) を写して受け取る */
   takeBytes(): Uint8Array { return takeResult(this.k); }
-  /** 【変更 0.10962】RESULT の拡張データの項目 (部品の eed_decode の形) を n 個、at から読む。0.10961 までは塊を返し DwgHelpers.decodeEed が読んだ */
+  /* 【変更 0.10962】RESULT の拡張データの項目 (部品の eed_decode の形) を n 個、at から読む。0.10961 までは塊を返し DwgHelpers.decodeEed が読んだ */
   static eedItems(b: Uint8Array, at: number, n: number): { code: number; value: string }[] {
     const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
     const out: { code: number; value: string }[] = [];

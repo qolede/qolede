@@ -28,7 +28,7 @@ function dracoModule(): Promise<WebAssembly.Module> {   // Draco の部品を組
   }
   return modPromise;
 }
-/** 部品 (インスタンス) は使い回す。部品の中で止まった (trap) ときは捨てて、次は起こし直す */
+/* 部品 (インスタンス) は使い回す。部品の中で止まった (trap) ときは捨てて、次は起こし直す */
 let inst: DracoExports | null = null;
 async function dracoInstance(): Promise<DracoExports> {   // Draco の部品 (初めてのときだけ起こす)
   inst ??= (await WebAssembly.instantiate(await dracoModule(), {})).exports as unknown as DracoExports;
@@ -41,7 +41,7 @@ async function dracoInstance(): Promise<DracoExports> {   // Draco の部品 (�
 interface DracoAttr { data: Float32Array; comps: number; normalized: boolean }
 export interface DracoPrim { indices: Uint32Array; attrs: Map<number, DracoAttr> }   // 展開した三角形と属性
 
-/** Draco の塊を戻す。ids: glTF の属性の名前 → Draco の unique id。戻せなければ例外 (呼ぶ側の gltf.ts が知らせに替える) */
+/* Draco の塊を戻す。ids: glTF の属性の名前 → Draco の unique id。戻せなければ例外 (呼ぶ側の gltf.ts が知らせに替える) */
 export async function decodeDraco(src: Uint8Array, ids: Record<string, number>, maxPoints: number): Promise<DracoPrim> {
   const k = await dracoInstance();
   try {

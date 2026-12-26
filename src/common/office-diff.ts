@@ -23,18 +23,18 @@ export class DiffArgs {
     return this;
   }
   list(a: string[]): this { this.num(a.length); for (const x of a) this.str(x); return this; }   // 文字の並びを、数を先に付けて足す
-  /** 【追加 0.11946】部品の fn を呼び、返った JSON を読む */
+  /* 【追加 0.11946】部品の fn を呼び、返った JSON を読む */
   json<T>(fn: (k: KernelsExports, pool: number, poolLen: number, shape: number, shapeLen: number) => void): T {
     return this.run((k, ...v) => { fn(k, ...v); return JSON.parse(new TextDecoder().decode(takeResult(k))) as T; });
   }
-  /** 【追加 0.11946】並びを部品に置いて fn を呼び、その答えを返す */
+  /* 【追加 0.11946】並びを部品に置いて fn を呼び、その答えを返す */
   run<T>(fn: (k: KernelsExports, pool: number, poolLen: number, shape: number, shapeLen: number) => T): T {
     const u = new Uint16Array(this.poolLen);
     let at = 0;
     for (const s of this.pool) { for (let i = 0; i < s.length; i++) u[at + i] = s.charCodeAt(i); at += s.length; }
     return withKernels((k, put) => fn(k, put(new Uint8Array(u.buffer)).ptr, u.length, put(f64Bytes(this.shape)).ptr, this.shape.length));
   }
-  /** 部品の fn を呼び、返った (位置, 長さ) の並びと文を read に渡す */
+  /* 部品の fn を呼び、返った (位置, 長さ) の並びと文を read に渡す */
   call<T>(fn: (k: KernelsExports, pool: number, poolLen: number, shape: number, shapeLen: number) => number | void, read: (r: number | void, f: Float64Array, text: (p: number, n: number) => string) => T): T {
     return this.run((k, ...v) => {
       const r = fn(k, ...v);
@@ -42,7 +42,7 @@ export class DiffArgs {
     });
   }
 }
-/** 部品が返した文の並び */
+/* 部品が返した文の並び */
 const lines = (_r: number | void, f: Float64Array, text: (p: number, n: number) => string): string[] => {
   const out: string[] = [];
   for (let i = 0; i + 1 < f.length; i += 2) out.push(text(f[i]!, f[i + 1]!));
@@ -60,7 +60,7 @@ export function pdfDiff(a: PdfSummary, b: PdfSummary): string[] {
 }
 
 // ---- Word (docx) -------------------------------------------------------------------------------------
-/** word/document.xml の段落の文字 (空の段落は除く)。表の中の段落も、出てくる順に並べる。
+/* word/document.xml の段落の文字 (空の段落は除く)。表の中の段落も、出てくる順に並べる。
  *  【変更 0.1871】段落の中の段落 (文字の箱 w:txbxContent。Word は段落の中の図形として置く) を数えて、段落の始まりの順に並べる。
  *  0.1870 までは「<w:p から次の </w:p> まで」を 1 段落としたので、箱の中の段落の終わりで外の段落が切れ、箱より後ろの外の段落の文字
  *  (箱を段落の頭に置いたときは、その段落の文字のほぼすべて) が本文で探す・比べ合わせに入らなかった。互換の写し (mc:Fallback の VML の箱。
@@ -76,7 +76,7 @@ export function docxParagraphs(xml: string): string[] {
     .replace(/<mc:Fallback\b[^>]*?(?:\/>|>[\s\S]*?<\/mc:Fallback>)/g, '');
   return xmlParagraphs(body, 'w', true);
 }
-/** 2 つの並び (段落など) の違い。前と後ろの同じ所を除いた残りを、何番目かとともに並べる (【変更 0.10713】文は Rust の diff_seq) */
+/* 2 つの並び (段落など) の違い。前と後ろの同じ所を除いた残りを、何番目かとともに並べる (【変更 0.10713】文は Rust の diff_seq) */
 export function seqDiff(a: string[], b: string[], what: string): string[] {
   return new DiffArgs().list(a).list(b).str(what).call((k, ...v) => k.diff_seq(...v), lines);
 }
@@ -84,26 +84,26 @@ export function seqDiff(a: string[], b: string[], what: string): string[] {
 // ---- Excel (xlsx) -------------------------------------------------------------------------------------
 // 【変更 0.11946】XML から文字を取り出す所は rust/kernels の xlsx_text.rs。0.11945 までの TypeScript (正規表現) は tests/unit/ref/small-11946/office-diff.ts、
 //   同じ結果かは wasm-kernels-11946 が比べる。表示用の読み (rust の xlsx.rs) と違い、XML を木にせず、要る要素を文字のまま探す
-/** XML (1 つか 2 つ) を UTF-16 で部品に渡し、返った数の並びと文を読む */
+/* XML (1 つか 2 つ) を UTF-16 で部品に渡し、返った数の並びと文を読む */
 function xlsxText<T>(xmls: string[], fn: (k: KernelsExports, a: number[]) => void, read: (f: Float64Array, text: (p: number, n: number) => string) => T): T {
   return withKernels((k, put) => {
     fn(k, xmls.flatMap(x => [put(utf16Bytes(x)).ptr, x.length]));
     try { return read(kernelsF64(k).slice(), kernelsTextExact(k)); } finally { k.f64_free(); k.text_free(); }
   });
 }
-/** xl/sharedStrings.xml の文字列 (書式付きの文字列は文字だけをつなぐ。空の <si/> も 1 つに数える。ふりがなは除く) */
+/* xl/sharedStrings.xml の文字列 (書式付きの文字列は文字だけをつなぐ。空の <si/> も 1 つに数える。ふりがなは除く) */
 export function xlsxSharedStrings(xml: string): string[] {
   return xlsxText([xml], (k, [p, n]) => k.xt_shared(p, n), (f, t) => lines(0, f, t));
 }
-/** xl/workbook.xml と xl/_rels/workbook.xml.rels から、シートの名前と中身の場所 (xl/ からの道筋) */
+/* xl/workbook.xml と xl/_rels/workbook.xml.rels から、シートの名前と中身の場所 (xl/ からの道筋) */
 // 【変更 0.3481】Target はブックの部品 (base) から解く (../ や xl 以外の置き場も。0.2480 までは xl/ の下とみなした)
 export function xlsxSheets(workbook: string, rels: string, base = 'xl/workbook.xml'): { name: string; path: string }[] {
   const v = xlsxText([workbook, rels], (k, [w, wn, r, rn]) => k.xt_sheets(w, wn, r, rn), (f, t) => lines(0, f, t));
   return v.flatMap((name, i) => i % 2 ? [] : [{ name, path: resolvePart(base, v[i + 1]) }]);
 }
-/** 【追加 0.3481】数値のセルを表示の文字にする口 (書式の番号 s → 文字。null なら保存した値のまま)。表示形式は office-core/numfmt なので、呼ぶ側 (app) が渡す */
+/* 【追加 0.3481】数値のセルを表示の文字にする口 (書式の番号 s → 文字。null なら保存した値のまま)。表示形式は office-core/numfmt なので、呼ぶ側 (app) が渡す */
 export type XlsxCellFormat = (v: number, s: number) => string | null;
-/** シートの XML のセルの値 (番地 → 文字)。空のセルは入れない。番地 (c の r・row の r) は省いてよい決まり (ECMA-376 の 18.3.1.4・18.3.1.73) なので、
+/* シートの XML のセルの値 (番地 → 文字)。空のセルは入れない。番地 (c の r・row の r) は省いてよい決まり (ECMA-376 の 18.3.1.4・18.3.1.73) なので、
  *  省いたものは前の行・前のセルの次とする。数は fmt があれば書式を当てる (日付が 45383 でなく 2024/4/1 で探せる) */
 export function xlsxCells(xml: string, shared: string[], fmt?: XlsxCellFormat | null): Map<string, string> {
   return xlsxText([xml], (k, [p, n]) => k.xt_cells(p, n, fmt ? 1 : 0), (f, t) => {
@@ -115,7 +115,7 @@ export function xlsxCells(xml: string, shared: string[], fmt?: XlsxCellFormat | 
     return out;
   });
 }
-/** 【追加 0.3481】xl/styles.xml の cellXfs の表示形式の番号 (s の順) と、自前の表示形式 (numFmts)。数値のセルを表示の文字にするのに使う (I3) */
+/* 【追加 0.3481】xl/styles.xml の cellXfs の表示形式の番号 (s の順) と、自前の表示形式 (numFmts)。数値のセルを表示の文字にするのに使う (I3) */
 export function xlsxNumFmts(xml: string): { xf: number[]; custom: Map<number, string> } {
   return xlsxText([xml], (k, [p, n]) => k.xt_numfmts(p, n), (f, t) => {
     const custom = new Map<number, string>(), e = 1 + f[0] * 3;
@@ -123,11 +123,11 @@ export function xlsxNumFmts(xml: string): { xf: number[]; custom: Map<number, st
     return { xf: Array.from(f.subarray(e)), custom };
   });
 }
-/** 【追加 0.3481】セルのコメント (xl/comments*.xml。ふりがなは除く) と、スレッドのコメント (threadedComments の text) の文字 (I2) */
+/* 【追加 0.3481】セルのコメント (xl/comments*.xml。ふりがなは除く) と、スレッドのコメント (threadedComments の text) の文字 (I2) */
 export function xlsxCommentTexts(xml: string): string[] {
   return xlsxText([xml], (k, [p, n]) => k.xt_comments(p, n), (f, t) => lines(0, f, t));
 }
-/** 【変更 0.3481】extra: シートの図形の文字・コメント (あれば、出てくる順に比べる。I2) */
+/* 【変更 0.3481】extra: シートの図形の文字・コメント (あれば、出てくる順に比べる。I2) */
 export interface XlsxSheetText { name: string; cells: Map<string, string>; extra?: string[]; }
 // 2 つのブックのシートとセルの違いを文にする (多ければ数だけ)。【変更 0.10713】文は Rust の diff_xlsx (番地の並べ方・図形とコメントの文字の並びも)
 export function xlsxDiff(a: XlsxSheetText[], b: XlsxSheetText[]): string[] {
