@@ -834,4 +834,13 @@
       .set-note-more { margin-block: -4px; }   /* 行の高さは変えない */
       .tb-swatch { height: calc(24px * var(--tb-scale)); }
       #sb-spec, #sb-formats, #sb-readlog, #sb-auth { align-self: stretch; margin-block: -3px; padding-block: 3px; }
+      /* 【追加 0.17101】狭い幅の状態表示で、半分も出せない欄は隠す (TouchUi.fitStatusbar) */
+      #statusbar .sb-drop { display: none; }
+      /* 【追加 0.17101】Markdown の注意書きの枠 (> [!NOTE] など。rust/md の render.rs が blockquote.md-alert を書く)。種類は色と見出しの字の両方で示す */
+      .md-alert { --a: light-dark(#0969da, #4493f8); opacity: 1; padding: 0.5em 1em; border-inline-start: 4px solid var(--a); background: color-mix(in srgb, var(--a) 7%, transparent); border-radius: 0 6px 6px 0; }
+      .md-alert > .md-alert-title { margin: 0 0 0.4em; font-weight: bold; color: var(--a); }
+      .md-alert-tip { --a: light-dark(#1a7f37, #3fb950); }
+      .md-alert-important { --a: light-dark(#8250df, #ab7df8); }
+      .md-alert-warning { --a: light-dark(#9a6700, #d29922); }
+      .md-alert-caution { --a: light-dark(#cf222e, #f85149); }
       }   /* @layer qd-polish */
