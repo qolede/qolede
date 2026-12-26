@@ -48,7 +48,7 @@ pub(crate) fn fast_decimal(b: &[u8], st: usize, en: usize) -> f64 {   // 15 桁�
         if xd == 0 { return f64::NAN; }
         e += if eneg { -x } else { x };
     }
-    let v = if m == 0.0 { 0.0 } else if e == 0 { m } else if e > 0 && e <= 22 { m * P10[e as usize] } else if e < 0 && e >= -22 { m / P10[(-e) as usize] } else { return f64::NAN; };   // 仮数は 15 桁まで (2^53 未満) なので誤差無く表せ、10 の累乗との 1 回の掛け算・割り算は正しく丸まる
+    let v = if m == 0.0 { 0.0 } else if e == 0 { m } else if e > 0 && e <= 22 { m * P10[e as usize] } else if (-22..0).contains(&e) { m / P10[(-e) as usize] } else { return f64::NAN; };   // 仮数は 15 桁まで (2^53 未満) なので誤差無く表せ、10 の累乗との 1 回の掛け算・割り算は正しく丸まる
     if neg { -v } else { v }
 }
 
@@ -180,7 +180,7 @@ impl Rows {
         if s.is_empty() || s == b"\r" { return; }
         let idx = self.line_no; self.line_no += 1.0;
         // k (間引き) は 1 以上の整数なので整数の割り算で足りる (f64 の % は wasm では遅い)
-        if self.k > 1.0 && (idx as u64) % (self.k as u64) != 0 { return; }
+        if self.k > 1.0 && !(idx as u64).is_multiple_of(self.k as u64) { return; }
         let nf = text_fields(s, 0, s.len(), self.delim, &mut self.fs, &mut self.fe);
         if nf == 0 { self.slow(s); return; }
         let (fs, fe) = (&self.fs, &self.fe);

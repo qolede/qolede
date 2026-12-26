@@ -119,7 +119,7 @@ impl Canvas {
         if r != 0 {
             let mut w = self.dec;
             while r % 10 == 0 { r /= 10; w -= 1; }
-            let _ = write!(o, ".{:0w$}", r, w = w);
+            let _ = write!(o, ".{r:0w$}");
         }
     }
     pub fn n(&self, v: f64) -> String { let mut s = String::new(); self.num(&mut s, v); s }   // 数 1 つの文字

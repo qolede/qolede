@@ -91,7 +91,7 @@ impl Scan {
     fn emit(&mut self, n: usize, k: f64, idx: &mut f64, invalid: &mut f64) {
         let sm = sampler();
         // 取る点は通しの番号が k で割り切れるもの。最初の 1 つを求めて k ずつ進む
-        let step = if k >= 1.0 && k < 4294967296.0 { k as usize } else { usize::MAX };
+        let step = if (1.0..4294967296.0).contains(&k) { k as usize } else { usize::MAX };
         let first = if k == 1.0 { 0.0 } else { let m = *idx % k; if m == 0.0 { 0.0 } else { k - m } };
         let mut r = if first < n as f64 { first as usize } else { n };
         while r < n {

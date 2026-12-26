@@ -452,7 +452,7 @@ fn intcurve_points(d: &Doc, r: &Rec, max_knots: f64, max_ctrl: f64) -> Option<Ve
         let deg = num();
         if skip_enum { num(); }
         let nk = num();
-        if !(is_integer(deg) && deg >= 1.0 && deg <= 25.0 && is_integer(nk) && nk >= 2.0 && nk <= max_knots) { return None; }
+        if !(is_integer(deg) && (1.0..=25.0).contains(&deg) && is_integer(nk) && nk >= 2.0 && nk <= max_knots) { return None; }
         let deg_u = deg as usize;
         let mut knots: Vec<f64> = Vec::new();
         let mut total = 0usize;
@@ -578,8 +578,8 @@ fn wireframe(d: &Doc, max_edges: f64, max_knots: f64, max_ctrl: f64, out: &mut O
         let (mut sv, mut ev, mut cv) = (-1.0f64, -1.0f64, -1.0f64);
         let mut ci: isize = -1;
         for (i, x) in t.iter().enumerate() {
-            let v = if let Tok::P(v) = *x { v } else { continue };
-            let q = match d.get(v) { Some(q) => q, None => continue };
+            let Tok::P(v) = *x else { continue };
+            let Some(q) = d.get(v) else { continue; };
             if q.b == Base::Vertex { if sv < 0.0 { sv = v; } else if ev < 0.0 { ev = v; } }
             else if q.b == Base::Curve && cv < 0.0 { cv = v; ci = i as isize; }
         }
@@ -597,7 +597,7 @@ fn wireframe(d: &Doc, max_edges: f64, max_knots: f64, max_ctrl: f64, out: &mut O
         let xf = body_xf(r);
         let (a0, b0) = (point_of(sv), point_of(ev));
         let curve = d.get(cv);
-        let (a0, b0) = match (a0, b0) { (Some(a), Some(b)) => (a, b), _ => continue };
+        let (Some(a0), Some(b0)) = (a0, b0) else { continue; };
         let a = xf_pt(xf, a0); let b = xf_pt(xf, b0);
         let closed = sv == ev;
         let ct: &[u16] = match curve { Some(c) => d.ty(c), None => &[] };
@@ -652,7 +652,7 @@ fn wireframe(d: &Doc, max_edges: f64, max_knots: f64, max_ctrl: f64, out: &mut O
     for f in &d.recs {
         if out.n as f64 >= max_edges { break; }
         if f.b != Base::Face || ptr_to(Some(f), Base::Loop) >= 0.0 { continue; }
-        let sf = match d.get(ptr_to(Some(f), Base::Surface)) { Some(s) => s, None => continue };
+        let Some(sf) = d.get(ptr_to(Some(f), Base::Surface)) else { continue; };
         let mut xf = first;
         if !single {
             let mut r = Some(f);

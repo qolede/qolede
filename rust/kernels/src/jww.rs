@@ -291,7 +291,7 @@ fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を
         if plausible && (flags[2] as u32) < 100 && (moji_bg as u32) < 100 {
             info.order = Some((flags[2] % 10, flags[2] / 10, (moji_bg / 10) % 10 == 1));
             let bg = moji_bg % 10;
-            if (bg == 2 || bg == 3) && moji_pad.is_finite() && moji_pad >= 0.0 && moji_pad < 100.0 { info.text_bg = Some((bg, moji_pad)); }
+            if (bg == 2 || bg == 3) && moji_pad.is_finite() && (0.0..100.0).contains(&moji_pad) { info.text_bg = Some((bg, moji_pad)); }
             if flags[1] != 0 && ten_mm.iter().all(|v| v.is_finite() && *v >= 0.0 && *v <= 100.0) { info.point_mm = Some(ten_mm.clone()); }
         }
     }
@@ -389,7 +389,7 @@ fn even_spread(t: &[u16]) -> Option<usize> {
 pub(crate) fn js_space(c: u16) -> bool { matches!(c, 0x09..=0x0D | 0x20 | 0xA0 | 0x1680 | 0x2000..=0x200A | 0x2028 | 0x2029 | 0x202F | 0x205F | 0x3000 | 0xFEFF) }
 /// jw_cad の設定の文字か (/^[A-Za-z][A-Za-z0-9_]*\s*=\s*-?[\d.]+$/)
 fn is_setting(t: &[u16]) -> bool {
-    let alpha = |c: u16| (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A);
+    let alpha = |c: u16| (0x41..=0x5A).contains(&c) || (0x61..=0x7A).contains(&c);
     let mut i = 0;
     if t.is_empty() || !alpha(t[0]) { return false; }
     i += 1;
@@ -414,7 +414,7 @@ impl<'a> Doc<'a> {
     }
     /// layerKey: 図形のレイヤの名前 (見出しの名前が無ければ 16 進の番号)。layerGroupOf に覚える
     fn layer_key(&mut self, g: u32, l: u32) -> u32 {
-        let k = if g < 16 && l < 16 && !self.layer_keys.get((g * 16 + l) as usize).map_or(true, |x| x.is_empty()) {
+        let k = if g < 16 && l < 16 && !self.layer_keys.get((g * 16 + l) as usize).is_none_or(|x| x.is_empty()) {
             self.layer_keys[(g * 16 + l) as usize].clone()
         } else {
             let mut v = Vec::new();
@@ -746,7 +746,7 @@ impl<'a> Doc<'a> {
         let mut list_done = true;
         for _ in 0..count {
             let name = match self.class_tag() { Ok(n) => n, Err(e) => { self.skip("JwwReader.readMfcClassTag", &e); list_done = false; break; } };
-            let name = match name { Some(n) => n, None => continue };
+            let Some(name) = name else { continue; };
             if let Err(e) = self.entity(&name, version) { self.skip("JwwReader.parseEntityInto", &e); list_done = false; break; }
         }
         self.ops.push(OP_MAIN_END);
@@ -764,7 +764,7 @@ impl<'a> Doc<'a> {
         let b_cnt = self.r.count()?;
         if b_cnt > 0 && b_cnt < 0xFFFF && self.r.remaining() >= 4 && self.r.peek_u32(self.r.pos)? == 0xFFFF_0000 { self.r.pos += 2; }
         for _ in 0..b_cnt {
-            let cls = match self.class_tag()? { Some(c) => c, None => continue };
+            let Some(cls) = self.class_tag()? else { continue; };
             if cls != b"CDataList" { return Ok(false); }
             self.base(version, false)?;
             let b_num = self.r.i32()?;
@@ -778,7 +778,7 @@ impl<'a> Doc<'a> {
             self.in_block = true;
             for _ in 0..n_cnt {
                 let c = match self.class_tag() { Ok(c) => c, Err(e) => { self.ops.truncate(mark); self.in_block = false; return Err(e); } };
-                let c = match c { Some(c) => c, None => continue };
+                let Some(c) = c else { continue; };
                 if let Err(e) = self.entity(&c, version) { self.skip("JwwReader.blockEntity", &e); done = false; break; }
             }
             self.in_block = false;

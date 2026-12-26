@@ -345,7 +345,7 @@ impl Plus {
             0x4010 => { let b = r.u(); let (a, s) = (r.f(), r.f()); let q = r.rect(short); self.fill(&pie(q, a, s, true), false, b, solid, cv); }
             0x4011 | 0x4012 => { let (a, s) = (r.f(), r.f()); let q = r.rect(short); self.line(&pie(q, a, s, t == 0x4011), id, cv); }
             0x4013 => { let b = r.u(); let Some(Obj::Region(n)) = self.obj(id) else { return }; let m = self.xf(); let c = self.node_clip(&n, &m, cv);
-                let clip = cv.clip_both(self.st.clip, c); let f = match self.text_paint(b, solid, cv) { Some(f) => f, None => return }; let keep = cv.bounds; cv.path(&rect_path(-1e5, -1e5, 1e5, 1e5), false, Some(&f), None, clip, ""); cv.bounds = keep; }
+                let clip = cv.clip_both(self.st.clip, c); let Some(f) = self.text_paint(b, solid, cv) else { return; }; let keep = cv.bounds; cv.path(&rect_path(-1e5, -1e5, 1e5, 1e5), false, Some(&f), None, clip, ""); cv.bounds = keep; }
             0x4014 => { let b = r.u(); if let Some(Obj::Path(q)) = self.obj(id) { self.fill(&q.0, q.1, b, solid, cv); } } 0x4015 => { let b = r.u(); if let Some(Obj::Path(q)) = self.obj(id) { self.line(&q.0, b, cv); } }
             0x4016 => { let b = r.u(); let k = r.f(); let n = r.u() as usize; let q = r.pts(n, fl); self.fill(&curve(&q, k, true), !post, b, solid, cv); }
             0x4017 => { let k = r.f(); let n = r.u() as usize; let q = r.pts(n, fl); self.line(&curve(&q, k, true), id, cv); }

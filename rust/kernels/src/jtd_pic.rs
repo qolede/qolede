@@ -158,8 +158,8 @@ fn image_at(b: &[u8], mut start: usize, pix: f64) -> Option<(u32, u32, u32, usiz
     if length < 13 || end > b.len() { return None; }
     if length >= 108 && le32(b, start) == 1 && matchs(b, start + 40, b" EMF") { return Some((4, 0, 0, start, length)); }
     let (mut width, mut height): (u32, u32);
-    let kind;
-    if matchs(b, start, &[137, 80, 78, 71, 13, 10, 26, 10]) {
+    
+    let kind = if matchs(b, start, &[137, 80, 78, 71, 13, 10, 26, 10]) {
         width = 0; height = 0;
         let (mut p, mut head, mut pixels, mut ended) = (start + 8, false, false, false);
         while p + 12 <= end {
@@ -179,7 +179,7 @@ fn image_at(b: &[u8], mut start: usize, pix: f64) -> Option<(u32, u32, u32, usiz
             p = next;
         }
         if !ended || !pixels { return None; }
-        kind = 2;
+        2
     } else if matchs(b, start, b"GIF87a") || matchs(b, start, b"GIF89a") {
         width = le16(b, start + 6);
         height = le16(b, start + 8);
@@ -209,14 +209,14 @@ fn image_at(b: &[u8], mut start: usize, pix: f64) -> Option<(u32, u32, u32, usiz
             } else { return None; }
         }
         if !ended || frames == 0 { return None; }
-        kind = 3;
+        3
     } else if matchs(b, start, b"BM") && length > 54 && le32(b, start + 14) >= 40 && (le32(b, start + 10) as usize) < length {   // 【追加 0.12381】
         width = le32(b, start + 18); height = (le32(b, start + 22) as i32).unsigned_abs();
         if width > i32::MAX as u32 { return None; }
         let (bits, comp) = (le16(b, start + 28) as u64, le32(b, start + 30));
         if comp == 0 && le32(b, start + 10) as u64 + (width as u64 * bits).div_ceil(32) * 4 * height as u64 > length as u64 { return None; }
-        kind = 5;
-    } else { return None; }
+        5
+    } else { return None; };
     if width == 0 || height == 0 || width as f64 * height as f64 > pix { return None; }
     Some((kind, width, height, start, end))
 }
@@ -414,13 +414,13 @@ fn gci(b: &[u8], side: f64, stretch: f64) -> R<Option<Gci>> {   // GCI の描画
         }
         else if t == 36 && n >= 16 { ox = v.i32(p + 8)? as f64; oy = v.i32(p + 12)? as f64; }
         else if t == 40 && n >= 24 && v.i32(p + 12)? != 0 && v.i32(p + 20)? != 0 { sx *= v.i32(p + 8)? as f64 / v.i32(p + 12)? as f64; sy *= v.i32(p + 16)? as f64 / v.i32(p + 20)? as f64; }
-        else if t == 163 && n >= 24 { pen_c = pen_hex(v.u32(p + 16)?); raw_w = v.i32(p + 20)? as i64; pen_w = wide(raw_w, line_w, sx / stretch); }
-        else if t == 115 && n >= 12 { line_w = v.i32(p + 8)? as i64; pen_w = wide(raw_w, line_w, sx / stretch); }   // 【追加 0.12301】線の太さ
+        else if t == 163 && n >= 24 { pen_c = pen_hex(v.u32(p + 16)?); raw_w = v.i32(p + 20)?; pen_w = wide(raw_w, line_w, sx / stretch); }
+        else if t == 115 && n >= 12 { line_w = v.i32(p + 8)?; pen_w = wide(raw_w, line_w, sx / stretch); }   // 【追加 0.12301】線の太さ
         else if t == 165 && n >= 20 { let c = v.u32(p + 16)?; brush = match c { 0 => "#ffffff".to_string(), 0xffffff => "#000000".to_string(), _ => hex(c) }; }   // 【変更 0.12381】花子は 0 が白、FFFFFF が黒 (PDF で確認)。前は逆で、矢印の頭が白抜きになった
         else if t == 113 && n >= 12 { text_c = pen_hex(v.u32(p + 8)?); }
         else if t == 117 && n >= 16 {   // 【変更 0.12301】0.12191 までは破線だけで、点線・鎖線を実線にしていた
             let unit = if n >= 20 { v.i32(p + 16)? as f64 } else { 0.0 };   // 模様の 1 目盛り。線種 -1 は PDF で切れ目の無い線
-            dash = dash_of(v.i32(p + 12)? as i64, unit * (sx.abs() / stretch + sy.abs()) / 2.0);
+            dash = dash_of(v.i32(p + 12)?, unit * (sx.abs() / stretch + sy.abs()) / 2.0);
         }
         else if t == 136 && n >= 12 { dots = v.i32(p + 8)? == 43; }   // 【追加 0.12381】塗りの模様。43 は点の格子、16 はべた
         else if t == 76 { in_path = true; path = U::default(); }
@@ -451,9 +451,9 @@ fn gci(b: &[u8], side: f64, stretch: f64) -> R<Option<Gci>> {   // GCI の描画
                 svg.s("\" preserveAspectRatio=\"none\" href=\"data:image/bmp;base64,"); { let mut t = Vec::new(); crate::jtd::encode_into(&mut t, &bmp, &[]); svg.0.extend(t.iter().map(|&c| c as u16)); } svg.s("\"/></svg>"); parts += 1;
             }
         }
-        else if t == 112 && n >= 24 { tools.insert(v.u32(p + 12)?, Tool::Pen(pen_hex(v.u32(p + 16)?), v.i32(p + 20)? as i64)); }
+        else if t == 112 && n >= 24 { tools.insert(v.u32(p + 12)?, Tool::Pen(pen_hex(v.u32(p + 16)?), v.i32(p + 20)?)); }
         else if t == 130 && n >= 24 { if v.i32(p + 20)? != -1 { tools.insert(v.u32(p + 12)?, Tool::Brush(hex(v.u32(p + 16)?))); } }
-        else if t == 178 && n >= 28 { let w = if n >= 44 && v.i32(p + 24)? == 20 { v.i32(p + 40)? } else { 0 }; tools.insert(v.u32(p + 12)?, Tool::Bar(w as i64)); }
+        else if t == 178 && n >= 28 { let w = if n >= 44 && v.i32(p + 24)? == 20 { v.i32(p + 40)? } else { 0 }; tools.insert(v.u32(p + 12)?, Tool::Bar(w)); }
         else if (t == 208 || t == 212) && n >= 16 {
             let (x, y) = (xf(v.i32(p + 8)? as f64), yf(v.i32(p + 12)? as f64));
             if ok(x) && ok(y) && (t == 208 || !path.0.is_empty()) { path.s(if t == 208 { "M" } else { "L" }); path.n(x); path.s(" "); path.n(y); }

@@ -38,7 +38,7 @@ pub unsafe extern "C" fn gs_sog_begin(count: usize, mm: *const f32) { unsafe {
 
 /// 【0.11302】meta.json の version (2 か 3)。gs_sog_begin の後に呼ぶ。返り 0 = できた、1 = 対応しない version
 #[unsafe(no_mangle)]
-pub extern "C" fn gs_sog_version(v: u32) -> u32 { if v < 1 || v > 3 { return 1; } st().version = v; 0 }
+pub extern "C" fn gs_sog_version(v: u32) -> u32 { if !(1..=3).contains(&v) { return 1; } st().version = v; 0 }
 
 /// 【0.11303】version 1 (旧い SOG。codebook が無く、チャンネルごとの mins〜maxs の線形) の値 16 個: scales の mins 3・maxs 3、sh0 の mins 4・maxs 4、shN の mins・maxs
 #[unsafe(no_mangle)]

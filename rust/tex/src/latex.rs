@@ -237,7 +237,7 @@ impl<'a> Tex<'a> {
         }
     }
     fn chr(&mut self, c: char) {
-        if c == ' ' { if self.last == ' ' || !self.para { return; } }
+        if c == ' ' && (self.last == ' ' || !self.para) { return; }
         self.begin_par();
         self.span();
         esc_c(&mut self.out, c);
@@ -266,7 +266,7 @@ impl<'a> Tex<'a> {
     fn name(&mut self) -> String {   // \ の後の名前
         let mut n = String::new();
         while let Some(&c) = self.src.last() { if c.is_ascii_alphabetic() || c == '@' { n.push(c); self.src.pop(); } else { break; } }
-        if n.is_empty() { if let Some(c) = self.src.pop() { n.push(c); } }
+        if n.is_empty() && let Some(c) = self.src.pop() { n.push(c); }
         n
     }
     fn arg(&mut self) -> String {   // { } の引数 (無ければ 1 字か 1 つの命令)
@@ -289,7 +289,7 @@ impl<'a> Tex<'a> {
             }
             Some('\\') => { self.src.pop(); let n = self.name(); format!("\\{n}") }
             Some('}') => String::new(),
-            Some(_) => self.src.pop().map(String::from).unwrap_or_default(),
+            Some(_) => self.src.pop().map_or_default(String::from),
         }
     }
     fn opt(&mut self) -> Option<String> {   // [ ] の引数
@@ -315,7 +315,7 @@ impl<'a> Tex<'a> {
         while i >= n { if self.src[i - n..i] == e[..] { break; } i -= 1; }
         let cut = if i >= n { i } else { 0 };
         let o: String = self.src[cut..].iter().rev().collect();
-        self.src.truncate(if i >= n { i - n } else { 0 });
+        self.src.truncate(i.saturating_sub(n));
         o
     }
     fn body(&mut self, env: &str) -> String {   // \begin{env} の後から、対の \end{env} まで
@@ -818,7 +818,7 @@ impl<'a> Tex<'a> {
             "title" | "author" | "date" | "subtitle" | "institute" => { self.opt(); let a = self.arg(); match n { "title" => { self.title[0] = Some(a) } "author" => self.title[1] = Some(a), "date" => self.title[2] = Some(a), _ => {} } }
             "maketitle" => {
                 let t = self.title.clone();
-                let part = |me: &mut Self, s: &Option<String>| s.as_ref().map(|s| me.sub(&s.replace("\\and", "\\quad "))).unwrap_or_default();
+                let part = |me: &mut Self, s: &Option<String>| s.as_ref().map_or_default(|s| me.sub(&s.replace("\\and", "\\quad ")));
                 let (a, b, c) = (part(self, &t[0]), part(self, &t[1]), part(self, &t[2]));
                 self.par();
                 self.doc.title = strip_tags(&a);

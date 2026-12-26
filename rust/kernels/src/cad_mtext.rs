@@ -300,7 +300,7 @@ fn parse_mtext(s: &[u16], init: &[f64], height: f64, mode: u32, o: &mut Vec<f64>
                 b'Q' => { if let Some((v, _)) = num(&mut i, false) && v.is_finite() { set_style!(&[(3.0, v)], None, |_x: &mut St| {}); } }
                 b'C' => {
                     if let Some((v, _)) = num(&mut i, false)
-                        && v.is_finite() && v >= 0.0 && v < 257.0 { set_style!(&[(4.0, v.trunc()), (5.0, f64::NAN)], None, |_x: &mut St| {}); }
+                        && v.is_finite() && (0.0..257.0).contains(&v) { set_style!(&[(4.0, v.trunc()), (5.0, f64::NAN)], None, |_x: &mut St| {}); }
                 }
                 b'c' => {
                     if let Some((v, _)) = num(&mut i, false)

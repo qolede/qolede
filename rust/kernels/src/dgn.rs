@@ -704,7 +704,7 @@ impl<'a> Cfb<'a> {
         Ok(c)
     }
     fn read(&self, path: &[u16]) -> R<Option<Vec<u8>>> {   // 目次の path にある流れを読む。4096 バイト以上は通常の区画、未満はミニ流れから集める (無ければ None)
-        let (start, size) = match self.files.get(path) { Some(&f) => f, None => return Ok(None) };
+        let Some(&(start, size)) = self.files.get(path) else { return Ok(None); };
         if size >= 4096 { return self.big(start, size as u64).map(Some); }
         if size as usize > self.mini.len() { return bad(8); }
         let mut out = vec![0u8; size as usize];
@@ -811,7 +811,7 @@ type Def = (Rc<Vec<u8>>, Vec<Obj>);   // セルの定義 (ページの中身と�
 struct Names { cache: HashMap<Vec<u8>, f64> }   // 名前のバイト列 → JS が付けた番号 の控え
 impl Names {
     fn id(&mut self, raw: Option<Vec<u8>>) -> f64 {   // 名前のバイト列に番号を付ける (同じ名前は同じ番号。JS が文字にして比べる)。無ければ -1
-        let raw = match raw { Some(r) => r, None => return -1.0 };
+        let Some(raw) = raw else { return -1.0; };
         if let Some(&v) = self.cache.get(&raw) { return v; }
         let v = unsafe { js_dgn_name(raw.as_ptr(), raw.len()) };
         self.cache.insert(raw, v);
@@ -1005,7 +1005,7 @@ impl<'d> Mr<'d> {
             self.t.n(PROPS); self.t.p4(props);
             return er(E_DV);
         }
-        if (kind != 1 && kind != 0x35) || n < 2 || n > 64 || 0x130 + n * 0x30 > attr { return Ok(false); }
+        if (kind != 1 && kind != 0x35) || !(2..=64).contains(&n) || 0x130 + n * 0x30 > attr { return Ok(false); }
         let mut pts: Vec<Xy> = Vec::new(); let mut vals: Vec<[f64; 2]> = Vec::new();
         for k in 0..n {
             let q = 0x130 + k * 0x30; let p = self.pt(b, q)?;
@@ -1239,7 +1239,7 @@ fn v8_run(u: &[u8], prm: &[f64], t: &mut Tape) -> R<()> {   // DGN V8 の全体�
     let mut dim = 0.0;   // 0 = まだ、1 = 2D、2 = 3D
     for st in &storages {
         let mut mh_path = st.clone(); mh_path.extend(units("/Dgn~Mh"));
-        let mh = match cf.read(&mh_path)? { Some(m) => m, None => continue };
+        let Some(mh) = cf.read(&mh_path)? else { continue; };
         t.begin(6.0, 0.0, 0.0); t.bytes(&units_bytes(st));
         let res = (|| -> R<(f64, f64, f64, f64)> {
             let h = zlib(&mh, 0, limit)?;

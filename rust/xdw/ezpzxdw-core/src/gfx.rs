@@ -164,7 +164,7 @@ impl Display {
                 }
                 out.push_str(text);
                 let n = text.chars().count();
-                let end = x + xs.last().copied().unwrap_or(0.0) + if n > 0 { size * if text.chars().last().map(|c| (c as u32) < 0x2000).unwrap_or(false) { 0.5 } else { 1.0 } } else { 0.0 };
+                let end = x + xs.last().copied().unwrap_or(0.0) + if n > 0 { size * if text.chars().last().is_some_and(|c| (c as u32) < 0x2000) { 0.5 } else { 1.0 } } else { 0.0 };
                 last = Some((*y, end));
             }
         }

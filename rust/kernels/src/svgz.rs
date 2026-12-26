@@ -110,7 +110,7 @@ pub unsafe extern "C" fn svg_looks(p: *const u8, n: usize) -> i32 { unsafe {
     let b = bytes(p, n);
     let label: &str = if b.len() >= 2 && b[0] == 0xFF && b[1] == 0xFE { "utf-16le" } else if b.len() >= 2 && b[0] == 0xFE && b[1] == 0xFF { "utf-16be" } else { "utf-8" };
     let l: Vec<u16> = label.encode_utf16().collect();
-    let t = match td(b, &l, false) { Some(t) => t, None => return 0 };
+    let Some(t) = td(b, &l, false) else { return 0; };
     looks(&t) as i32
 }}
 fn looks(t: &[u16]) -> bool {   // 文字列のどこかに <svg 要素の始まり (<svg の次が空白・>・: など) があるか (大文字小文字は問わない)

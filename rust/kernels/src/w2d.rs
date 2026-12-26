@@ -59,7 +59,7 @@ fn js_number(s: &[u16]) -> R<f64> {
             let w = match radix { 16 => 4, 8 => 3, _ => 1 };
             let mut bits: Vec<u8> = Vec::new();
             for &c in &t[2..] {
-                let d = match (c as char).to_digit(radix) { Some(d) => d, None => return Ok(f64::NAN) };
+                let Some(d) = (c as char).to_digit(radix) else { return Ok(f64::NAN); };
                 for k in (0..w).rev() { let b = ((d >> k) & 1) as u8; if b == 1 || !bits.is_empty() { bits.push(b); } }
             }
             if bits.len() <= 64 { return Ok(bits.iter().fold(0u64, |a, &b| (a << 1) | b as u64) as f64); }
@@ -422,7 +422,7 @@ impl W {
                 if eq_ascii(&h, "colormap") || eq_ascii(&h, "colourmap") { map.clear(); flat_nums(&n[2.min(n.len())..], &mut map)?; }
                 else if !h.is_empty() && h.iter().all(|&c| (0x30..=0x39).contains(&c)) {
                     let mut hex: Vec<u8> = Vec::new();
-                    for x in &n[1..] { if let Node::S(s) = x { for &c in &known(&[s.clone()])? { if (c as u8 as u16) == c && (c as u8).is_ascii_hexdigit() { hex.push(c as u8); } } } }
+                    for x in &n[1..] { if let Node::S(s) = x { for &c in &known(std::slice::from_ref(s))? { if (c as u8 as u16) == c && (c as u8).is_ascii_hexdigit() { hex.push(c as u8); } } } }
                     let size = js_number(&h)?;
                     if hex.len() as f64 == size * 2.0 {
                         let hv = |c: u8| (c as char).to_digit(16).unwrap() as u8;
@@ -708,10 +708,7 @@ pub unsafe extern "C" fn w2d_begin(data: *const u8, len: usize, colors: *const u
     let zero = w.sid(vec![vec![0x30]]);
     w.styles.push(Style { color: None, layer: Layer::Sid(zero), weight: 0.0, pattern: 0, font_h: 0.0, font_rot: 0.0, font_width: 1.0 });
     w.sent.push(u32::MAX);
-    match w.header() {
-        Err(e) => { w.ecode = e.code; w.eop = e.op; w.estart = -1.0; w.done = true; }   // 見出しの誤り (必ず投げる)
-        Ok(()) => {}
-    }
+    if let Err(e) = w.header() { w.ecode = e.code; w.eop = e.op; w.estart = -1.0; w.done = true; }
     W2D = Some(w);
 }}
 
@@ -721,7 +718,7 @@ pub unsafe extern "C" fn w2d_begin(data: *const u8, len: usize, colors: *const u
 /// 位置は RESULT (この区切りの画像と文字のバイト) の中
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn w2d_step(max: usize) -> i32 { unsafe {
-    let w = match (*(&raw mut W2D)).as_mut() { Some(w) => w, None => return 2 };
+    let Some(w) = (*(&raw mut W2D)).as_mut() else { return 2; };
     w.out = std::mem::take(&mut *(&raw mut OUT_F64));   // 前の区切りの器を使い回す (JS は読み終えている)
     w.out.clear();
     w.out.push(0.0);

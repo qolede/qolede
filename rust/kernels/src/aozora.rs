@@ -397,17 +397,17 @@ impl Book {
                     for (o, c) in ds.into_iter().flatten() { if let Some((a, b)) = find_back(t, &want) { wrap(t, a, b, o, c); } }
                     return;
                 }
-                if let Some((y, z)) = quoted(w) { if z == "の注記" || z == "のルビ" {   // 「X」に「ママ」の注記
+                if let Some((y, z)) = quoted(w) && (z == "の注記" || z == "のルビ") {   // 「X」に「ママ」の注記
                     if let Some((a, b)) = find_back(t, &want) { if t[a..b].iter().any(|k| matches!(k, Tok::O(s) if s == "<ruby>")) { t.insert(b, Tok::X(format!("<sup class=\"az-side\">{}</sup>", escs(y)))); } else { t.insert(b, Tok::E("</ruby>")); t.insert(b, Tok::X(format!("<rt>{}</rt>", escs(y)))); t.insert(a, Tok::O("<ruby>".into())); } }
                     return;
-                } }
+                }
                 if w == "ママ" || w.contains("底本では") { return; }
             }
             if r.contains("底本では") { return; }   // 入力した人の校訂の覚え書き (本文でない)
-            if let Some((y, z)) = r.strip_prefix("の左に").and_then(quoted) { if z == "のルビ" || z == "の注記" {
+            if let Some((y, z)) = r.strip_prefix("の左に").and_then(quoted) && (z == "のルビ" || z == "の注記") {
                 if let Some((_, b)) = find_back(t, &want) { t.insert(b, Tok::X(format!("<sub class=\"az-side\">{}</sub>", escs(y)))); }
                 return;
-            } }
+            }
         }
         if plain_only || n.starts_with("ルビの") || n.starts_with("底本では") { return; }
         // 挿絵・図: 「…（fig1234_01.png、横321×縦123）入る」
@@ -575,9 +575,8 @@ pub(crate) fn convert(src: &str) -> String {
     // 記号についての説明 (----- で挟まれた所) は飛ばす
     let mut j = at;
     while j < lines.len() && lines[j].trim().is_empty() { j += 1; }
-    if j < lines.len() && lines[j].starts_with("-----") {
-        if let Some(e) = lines[j + 1..].iter().take(200).position(|l| l.starts_with("-----")) { if lines[j + 1..j + 1 + e].iter().any(|l| l.contains("記号について") || l.contains("《》")) { at = j + e + 2; } }
-    }
+    if j < lines.len() && lines[j].starts_with("-----")
+        && let Some(e) = lines[j + 1..].iter().take(200).position(|l| l.starts_with("-----")) && lines[j + 1..j + 1 + e].iter().any(|l| l.contains("記号について") || l.contains("《》")) { at = j + e + 2; }
     while at < lines.len() && lines[at].trim().is_empty() { at += 1; }
     // 終わり: 「底本：」からは奥付
     let colophon = lines.iter().rposition(|l| l.starts_with("底本：") || l.starts_with("底本:")).filter(|&i| i >= at);

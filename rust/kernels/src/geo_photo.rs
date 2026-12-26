@@ -86,7 +86,7 @@ fn put_u32(o: &mut Vec<u8>, v: u32) { o.extend_from_slice(&v.to_le_bytes()); }  
 /// WorldFile.parse。text は UTF-8。読めれば 0 を返し、結果は a・b・c・d・e・f の f64 × 6。読めなければ 1 (null)
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn geo_world_file(p: *const u8, n: usize) -> u32 { unsafe {
-    let s = match std::str::from_utf8(bytes(p, n)) { Ok(s) => s, Err(_) => return 3 };
+    let Ok(s) = std::str::from_utf8(bytes(p, n)) else { return 3; };
     // replace(/^\uFEFF/, '').trim().split(/\s+/).slice(0, 6)。trim の後なので、空でなければ欄はどれも空でない
     let s = s.strip_prefix('\u{feff}').unwrap_or(s).trim_matches(is_js_ws);
     let mut v: Vec<f64> = Vec::new();
@@ -236,7 +236,7 @@ fn read_tags(ch: &Chunks, size: f64) -> Result<Vec<(u16, Val)>, Stop> {
 /// DataView の範囲の外を読んで例外 (RangeError) になる所、4 = 渡し方の誤り
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn geo_tiff_read(p: *const u8, n: usize, size: f64) -> u32 { unsafe {
-    let ch = match Chunks::parse(bytes(p, n)) { Some(c) => c, None => return 4 };
+    let Some(ch) = Chunks::parse(bytes(p, n)) else { return 4; };
     match read_tags(&ch, size) {
         Ok(t) => {
             // GeoTiff.size: t[256][0]・t[257][0] (数の並びでなければ・空なら無し)

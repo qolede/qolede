@@ -46,7 +46,7 @@ fn fin(v: f64) -> bool { v.is_finite() }
 /// SameValueZero の鍵
 fn kb(v: f64) -> u64 { if v == 0.0 { 0 } else if v.is_nan() { 0x7ff8_0000_0000_0000 } else { v.to_bits() } }
 /// String(v) が配列の番号 (0〜2^32-2 の整数) になるか (JS の物の鍵の順で先に小さい順に並ぶ)
-fn is_index(v: f64) -> bool { v >= 0.0 && v <= 4294967294.0 && v.fract() == 0.0 }
+fn is_index(v: f64) -> bool { (0.0..=4294967294.0).contains(&v) && v.fract() == 0.0 }
 /// x | 0 (ToInt32)
 fn to_int32(v: f64) -> i32 {
     if !v.is_finite() { return 0; }
@@ -288,7 +288,7 @@ impl<'a> Ctx<'a> {
     // ---- SxfConstants ----
     /// lineTypeName (1〜15 の整数でない番号は JS が例外になる)
     fn line_type_name(&self, code: f64) -> R<U16s> {
-        if code >= 1.0 && code <= 15.0 {
+        if (1.0..=15.0).contains(&code) {
             if code.fract() != 0.0 { return Err(Thrown("Cannot read properties of undefined (reading '1')".into())); }
             return Ok(u16s(SXF_FONTS[code as usize - 1].1));
         }
@@ -296,7 +296,7 @@ impl<'a> Ctx<'a> {
     }
     /// lineTypePattern
     fn line_type_pattern(&self, code: f64) -> R<Option<Vec<f64>>> {
-        if code >= 1.0 && code <= 15.0 {
+        if (1.0..=15.0).contains(&code) {
             if code.fract() != 0.0 { return Err(Thrown("Cannot read properties of undefined (reading '2')".into())); }
             let p = font_pattern(code as usize - 1);
             return Ok(if code == 1.0 { None } else { Some(p.to_vec()) });
@@ -305,12 +305,12 @@ impl<'a> Ctx<'a> {
     }
     /// lineWidthMm (1〜9 の整数でない番号は undefined)
     fn line_width(&self, code: f64) -> Option<f64> {
-        if code >= 1.0 && code <= 9.0 { return if code.fract() == 0.0 { Some(LINE_WIDTHS[code as usize - 1]) } else { None }; }
+        if (1.0..=9.0).contains(&code) { return if code.fract() == 0.0 { Some(LINE_WIDTHS[code as usize - 1]) } else { None }; }
         let u = self.user_widths.get(&kb(code)).copied();
         Some(match u { Some(v) if v > 0.0 => v, _ => 0.25 })
     }
     fn resolve_color(&self, code: f64) -> U16s {   // 色の番号を #RRGGBB にする (1〜16 は既定の表、それ以外は利用者の定義、無ければ黒)
-        if code >= 1.0 && code <= 16.0 { return u16s(if code.fract() == 0.0 { COLORS[code as usize - 1] } else { "#000000" }); }
+        if (1.0..=16.0).contains(&code) { return u16s(if code.fract() == 0.0 { COLORS[code as usize - 1] } else { "#000000" }); }
         match self.user_colors.get(&kb(code)) { Some(v) if !v.is_empty() => v.clone(), _ => u16s("#000000") }
     }
     /// propsForEntity
@@ -343,7 +343,7 @@ impl<'a> Ctx<'a> {
         if !fin(x) || !fin(y) { return Ok(None); }
         let angle = if a.n() > i + 6 { let v = a.d(i + 6)?; if v == 0.0 || v.is_nan() { 0.0 } else { v } } else { 0.0 };
         let bpnt = if a.n() > i + 8 { a.i_(i + 8)? } else { 1.0 };
-        let bidx = if bpnt >= 1.0 && bpnt <= 9.0 { bpnt } else { 1.0 };
+        let bidx = if (1.0..=9.0).contains(&bpnt) { bpnt } else { 1.0 };
         let ha = (bidx - 1.0) % 3.0;
         let va = [1.0, 2.0, 3.0][((bidx - 1.0) / 3.0).floor() as usize];
         let dpnt = if a.n() > i + 9 { a.i_(i + 9)? } else { 1.0 };
@@ -439,7 +439,7 @@ impl<'a> Ctx<'a> {
     pub(crate) fn marker(&mut self, code: f64, x: f64, y: f64, rot_deg: f64, scale: f64, props: u32) -> Vec<u32> {
         let mut out = Vec::new();
         if !fin(x) || !fin(y) { return out; }
-        if code == 3.0 || !(code >= 1.0 && code <= 7.0) { let pos = self.pt(x, y); out.push(self.ent(Ent::Point { p: props, pos })); return out; }
+        if code == 3.0 || !(1.0..=7.0).contains(&code) { let pos = self.pt(x, y); out.push(self.ent(Ent::Point { p: props, pos })); return out; }
         let k = if scale > 0.0 && fin(scale) { scale } else { 1.0 };
         let a = (if fin(rot_deg) { rot_deg } else { 0.0 }) * PI / 180.0;
         let (ca, sa) = (cos(a), sin(a));
@@ -1000,7 +1000,7 @@ impl<'a> Ctx<'a> {
                         if den.abs() < 1e-15 { continue; }
                         let u = ((pp.0 - a.0) * ey - (pp.1 - a.1) * ex) / den;
                         let w = ((pp.0 - a.0) * dy - (pp.1 - a.1) * dx) / den;
-                        if u > 0.0 && u < 1.0 && w >= 0.0 && w <= 1.0 { ts.push(u); }
+                        if u > 0.0 && u < 1.0 && (0.0..=1.0).contains(&w) { ts.push(u); }
                     }
                     ts.sort_by(|m, n| m.partial_cmp(n).unwrap_or(std::cmp::Ordering::Equal));
                     for k in 0..ts.len() - 1 {

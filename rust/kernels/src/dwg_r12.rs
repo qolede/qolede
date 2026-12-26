@@ -207,7 +207,7 @@ impl<'a> Ctx<'a> {
             for &(name, at, span) in TIME_VARS.iter() {
                 if at + 8 > head_end { continue; }
                 let dd = rd_i32(d, at); let ms = rd_i32(d, at + 4);
-                if !(ms >= 0 && ms < 86_400_000 && (if span { dd >= 0 } else { dd > 0 }) && dd < 10_000_000) { continue; }
+                if !((0..86_400_000).contains(&ms) && (if span { dd >= 0 } else { dd > 0 }) && dd < 10_000_000) { continue; }
                 let v = dd as f64 + ms as f64 / 864e5;
                 if span && !(v > 0.0) { continue; }
                 out.push(lit(9, name)); out.push(num(40, v));

@@ -34,7 +34,7 @@ pub(crate) fn decode16(s0: &[u16], iso: bool, bs: bool) -> U16s {
             let Some(end) = index16(s, i + 4, b"\\X0\\") else { sb.extend_from_slice(&s[i..]); break };
             for hx in s[i + 4..end].chunks_exact(wide) {   // 16 進でない値は文字として残す
                 match hex_of(hx) {
-                    Some(cp) if cp >= 0x10000 && cp <= 0x10FFFF => { let c = cp - 0x10000; sb.push(0xD800 + (c >> 10) as u16); sb.push(0xDC00 + (c & 0x3ff) as u16); }
+                    Some(cp) if (0x10000..=0x10FFFF).contains(&cp) => { let c = cp - 0x10000; sb.push(0xD800 + (c >> 10) as u16); sb.push(0xDC00 + (c & 0x3ff) as u16); }
                     Some(cp) if cp < 0x10000 => sb.push(cp as u16),
                     _ => sb.extend_from_slice(hx),
                 }

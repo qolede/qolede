@@ -68,7 +68,7 @@ pub unsafe extern "C" fn gs_ksplat_build(data: *const u8, len: usize, max: usize
     let mut out = Vec::with_capacity(total_n.div_ceil(step) * 16);
     // 【0.11304】SH: 区画の中で一番高い次数にそろえる (3・8・15 個 / チャンネル)
     let kk = match secs.iter().map(|s| s.sh).max().unwrap_or(0) { 9 => 3usize, 24 => 8, 45 => 15, _ => 0 };
-    let (shmin, shmax) = (match f32le(d, 36) { v if v == 0.0 => -1.5, v => v }, match f32le(d, 40) { v if v == 0.0 => 1.5, v => v });
+    let (shmin, shmax) = (match f32le(d, 36) { 0.0 => -1.5, v => v }, match f32le(d, 40) { 0.0 => 1.5, v => v });
     let mut sh: Vec<u8> = Vec::new();
     let mut gi = 0usize;   // 全体の通し番号 (間引きの数え)
     for s in &secs {
@@ -81,17 +81,17 @@ pub unsafe extern "C" fn gs_ksplat_build(data: *const u8, len: usize, max: usize
             gi += 1;
             if !take { continue; }
             let o = s.data_at + li * s.bps;
-            let pos: [f32; 3];
-            if level == 0 {
-                pos = [f32le(d, o), f32le(d, o + 4), f32le(d, o + 8)];
+            
+            let pos: [f32; 3] = if level == 0 {
+                [f32le(d, o), f32le(d, o + 4), f32le(d, o + 8)]
             } else {
                 let bi = if s.bucket > 0 && li < s.full * s.bucket { li / s.bucket }
                     else { s.full + part_start.iter().rposition(|&st| st <= li).unwrap_or(0) };
                 let sf = s.block / 2.0 / s.range;
                 let bk = s.bk_at + bi * 12;
                 if bk + 12 > len { return 4; }
-                pos = std::array::from_fn(|a| (u16le(d, o + a * 2) as f32 - s.range) * sf + f32le(d, bk + a * 4));
-            }
+                std::array::from_fn(|a| (u16le(d, o + a * 2) as f32 - s.range) * sf + f32le(d, bk + a * 4))
+            };
             let so = o + bpc;
             let (sc, q, co): ([f32; 3], [f32; 4], usize);
             if level == 0 {

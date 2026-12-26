@@ -219,7 +219,7 @@ pub fn remove_covered(d: &mut Display, objects: Option<&[usize]>) -> usize {
     let mut clips: Clips = Default::default();
     for c in &covers {
         if c.clip != 0 && !clips.contains_key(&c.clip) {
-            let v = d.clips.get(c.clip as usize).map(|cl| cl.0.iter().map(polygons).collect()).unwrap_or_default();
+            let v = d.clips.get(c.clip as usize).map_or_default(|cl| cl.0.iter().map(polygons).collect());
             clips.insert(c.clip, v);
         }
     }

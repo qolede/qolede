@@ -57,8 +57,8 @@ impl Document {
         self.original_records()
             .into_iter()
             .map(|k| {
-                let name = self.named(k, "nf").map(|a| crate::sjis::decode(a.value.split(|&b| b == 0).next().unwrap_or(&[]))).unwrap_or_default();
-                let size = self.named(k, "nd").map(|a| self.original_len(a)).unwrap_or(0);
+                let name = self.named(k, "nf").map_or_default(|a| crate::sjis::decode(a.value.split(|&b| b == 0).next().unwrap_or(&[])));
+                let size = self.named(k, "nd").map_or(0, |a| self.original_len(a));
                 let time = self.named(k, "ut").and_then(|a| props::ints(&a.value).first().copied());
                 Original { name, size, time }
             })
@@ -67,7 +67,7 @@ impl Document {
 
     fn original_len(&self, a: &Attr) -> usize {
         if a.class & 0xc0 == 0xc0 {
-            write::read_ref(&a.value).map(|(_, n)| n).unwrap_or(0)
+            write::read_ref(&a.value).map_or(0, |(_, n)| n)
         } else {
             a.value.len()
         }

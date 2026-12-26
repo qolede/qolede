@@ -185,7 +185,7 @@ pub fn custom(verts: &[(f64, f64)], segs: &[u16], geo: [f64; 4], w: f64, h: f64)
     let segs: Vec<u16> = if segs.is_empty() {
         // 区切りが無ければ、頂点を順に結んで閉じる
         let mut s = vec![0x4000u16];
-        if verts.len() > 1 { s.push(0x0000 | (verts.len() - 1) as u16); }
+        if verts.len() > 1 { s.push((verts.len() - 1) as u16); }
         s.push(0x6001); s.push(0x8000); s
     } else { segs.to_vec() };
     for &sg in &segs {

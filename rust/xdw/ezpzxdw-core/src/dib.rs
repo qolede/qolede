@@ -5,10 +5,10 @@
 use crate::gfx::{Image, ImageData};
 
 fn u16le(b: &[u8], i: usize) -> u32 {
-    b.get(i..i + 2).map(|x| u16::from_le_bytes([x[0], x[1]]) as u32).unwrap_or(0)
+    b.get(i..i + 2).map_or(0, |x| u16::from_le_bytes([x[0], x[1]]) as u32)
 }
 fn u32le(b: &[u8], i: usize) -> u32 {
-    b.get(i..i + 4).map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]])).unwrap_or(0)
+    b.get(i..i + 4).map_or(0, |x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]))
 }
 
 /// What a BITMAPINFO says.
@@ -34,7 +34,7 @@ pub fn info(bmi: &[u8]) -> Option<Info> {
         let palette = (0..n)
             .map(|k| {
                 let p = 12 + 3 * k;
-                bmi.get(p..p + 3).map(|c| (c[2] as u32) << 16 | (c[1] as u32) << 8 | c[0] as u32).unwrap_or(0)
+                bmi.get(p..p + 3).map_or(0, |c| (c[2] as u32) << 16 | (c[1] as u32) << 8 | c[0] as u32)
             })
             .collect();
         return Some(Info { w, h, top_down: false, bpp, compression: 0, palette, masks: None });
@@ -61,7 +61,7 @@ pub fn info(bmi: &[u8]) -> Option<Info> {
     let palette = (0..n)
         .map(|k| {
             let p = at + 4 * k;
-            bmi.get(p..p + 3).map(|c| (c[2] as u32) << 16 | (c[1] as u32) << 8 | c[0] as u32).unwrap_or(0)
+            bmi.get(p..p + 3).map_or(0, |c| (c[2] as u32) << 16 | (c[1] as u32) << 8 | c[0] as u32)
         })
         .collect();
     if w <= 0 || h == 0 {
@@ -105,7 +105,7 @@ pub fn decode(bmi: &[u8], bits: &[u8]) -> Option<Image> {
         });
         return Some(Image { w: inf.w, h: inf.h, data: ImageData::Rgba(out) });
     }
-    let stride = ((w * inf.bpp as usize + 31) / 32) * 4;
+    let stride = (w * inf.bpp as usize).div_ceil(32) * 4;
     for row in 0..h {
         let line = match bits.get(row * stride..row * stride + stride) {
             Some(l) => l,
@@ -124,7 +124,7 @@ pub fn decode(bmi: &[u8], bits: &[u8]) -> Option<Image> {
                             let r = (v >> 10) & 31;
                             let g = (v >> 5) & 31;
                             let b = v & 31;
-                            (r * 255 / 31) << 16 | (g * 255 / 31) << 8 | b * 255 / 31
+                            (r * 255 / 31) << 16 | (g * 255 / 31) << 8 | (b * 255 / 31)
                         }
                     }
                 }
@@ -192,7 +192,7 @@ fn rle(inf: &Info, b: &[u8], mut set: impl FnMut(usize, usize, usize)) {
             }
             m => {
                 let m = m as usize;
-                let bytes = if four { (m + 1) / 2 } else { m };
+                let bytes = if four { m.div_ceil(2) } else { m };
                 for k in 0..m {
                     let idx = if four {
                         let byte = b.get(i + k / 2).copied().unwrap_or(0);

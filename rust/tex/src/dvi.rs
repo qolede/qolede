@@ -526,7 +526,7 @@ impl<'a> Conv<'a> {
     fn stroke(&mut self, d: &str, dash: &str, shade: Option<f64>, line: bool) {
         self.paint();
         let pen = if self.tpic.pen > 0.0 { self.tpic.pen } else { 0.36 };
-        let g = shade.map(|g| format!("{} g ", n(g.clamp(0.0, 1.0)))).unwrap_or_default();
+        let g = shade.map_or_default(|g| format!("{} g ", n(g.clamp(0.0, 1.0))));
         let op = match (shade.is_some(), line) { (true, true) => "B", (true, false) => "f", (false, true) => "S", _ => return };
         self.out(&format!("q {g}{dash}{} w {d} {op} Q", n(pen)));
     }

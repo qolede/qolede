@@ -92,8 +92,8 @@ fn dxf_tail(tail: &[u8], binary: bool) -> Option<Vec<u8>> {   // DXF の末尾�
         i -= 1;
     }
     let at = at?;
-    let out: Vec<u8>;
-    if binary {
+    
+    let out: Vec<u8> = if binary {
         let mut o = Vec::new();
         let mut p = at + 1;
         while p + 2 <= tail.len() {
@@ -109,7 +109,7 @@ fn dxf_tail(tail: &[u8], binary: bool) -> Option<Vec<u8>> {   // DXF の末尾�
             p += n;
             if o.len() > THUMB_MAX_BYTES { return None; }
         }
-        out = o;
+        o
     } else {
         // 群コードと値の行が交互に並ぶ (行の区切りは \r?\n)。310 の値 (16 進) をつなぐ。0 (ENDSEC) で終わり
         let rest = &tail[at..];
@@ -136,8 +136,8 @@ fn dxf_tail(tail: &[u8], binary: bool) -> Option<Vec<u8>> {   // DXF の末尾�
             }
         }
         if hex.is_empty() || !hex.len().is_multiple_of(2) || hex.iter().any(|c| !c.is_ascii_hexdigit()) { return None; }
-        out = hex.chunks(2).map(|c| hexv(c[0]) << 4 | hexv(c[1])).collect();
-    }
+        hex.chunks(2).map(|c| hexv(c[0]) << 4 | hexv(c[1])).collect()
+    };
     if out.len() < 40 { return None; }
     Some(out)
 }
@@ -176,13 +176,13 @@ pub unsafe extern "C" fn cad_dib(data: *const u8, len: usize) -> i32 { unsafe {
     let b = crate::bytes(data, len);
     if b.len() < 40 { return 0; }
     let hs = u32le(b, 0) as usize;
-    if hs < 40 || hs > 256 || hs > b.len() { return 0; }
+    if !(40..=256).contains(&hs) || hs > b.len() { return 0; }
     let w = u32le(b, 4) as i32 as i64;
     let h0 = u32le(b, 8) as i32 as i64;
     let bpp = u16::from_le_bytes([b[14], b[15]]) as u32;
     let comp = u32le(b, 16);
     let h = h0.abs();
-    if w < 1 || w > THUMB_MAX_SIDE || h < 1 || h > THUMB_MAX_SIDE || (comp != 0 && !(comp == 3 && bpp == 32)) { return 0; }
+    if !(1..=THUMB_MAX_SIDE).contains(&w) || !(1..=THUMB_MAX_SIDE).contains(&h) || (comp != 0 && !(comp == 3 && bpp == 32)) { return 0; }
     if ![1, 4, 8, 24, 32].contains(&bpp) { return 0; }
     let (w, h) = (w as usize, h as usize);
     let used = u32le(b, 32) as u64;

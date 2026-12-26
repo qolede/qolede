@@ -56,7 +56,7 @@ fn de_boor(degree: usize, knots: &[f64], c: &[f64], n: usize, t: f64, dx: &mut [
 pub unsafe extern "C" fn cad_spline_eval(p: *const f64, len: usize) -> u32 { unsafe {
     let d = f64s(p, len);
     let (deg, n, nk, nw) = (d[0], d[1] as usize, d[2] as usize, d[3] as usize);
-    if !(deg >= 1.0 && deg <= 10.0 && deg.fract() == 0.0) { return 0; }
+    if !((1.0..=10.0).contains(&deg) && deg.fract() == 0.0) { return 0; }
     let deg = deg as usize;
     if nk < n + deg + 1 { return 0; }
     let (knots, rest) = d[4..].split_at(nk);
@@ -482,7 +482,7 @@ pub unsafe extern "C" fn cad_frames_cand(pairs: f64) -> u32 {
         let (w, h) = (b[2] - b[0], b[3] - b[1]);
         if js_max(w, h) < min || js_min(w, h) <= 0.0 { continue; }
         let r = js_max(w, h) / js_min(w, h);
-        if r >= 1.1 && r <= 1.75 && !uniq.iter().any(|u| (0..4).all(|k| near(u[k], b[k]))) { uniq.push(*b); }
+        if (1.1..=1.75).contains(&r) && !uniq.iter().any(|u| (0..4).all(|k| near(u[k], b[k]))) { uniq.push(*b); }
     }
     let inside = |a: &Bx, b: &Bx| a[0] >= b[0] - tol && a[1] >= b[1] - tol && a[2] <= b[2] + tol && a[3] <= b[3] + tol;
     fr.cand = (0..uniq.len()).filter(|&i| !(0..uniq.len()).any(|j| j != i && inside(&uniq[i], &uniq[j]))).map(|i| uniq[i]).collect();

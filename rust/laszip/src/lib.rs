@@ -62,7 +62,7 @@ pub extern "C" fn table_ptr() -> *const f64 { unsafe { (*(&raw const TABLE)).as_
 #[unsafe(no_mangle)]
 pub extern "C" fn open(n: usize) -> i32 {
     unsafe { STREAM = None; VLR = None; COMP = 0; }
-    let v = match LazVlr::from_buffer(input(n)) { Ok(v) => v, Err(_) => return BROKEN };
+    let Ok(v) = LazVlr::from_buffer(input(n)) else { return BROKEN; };
     if v.items().is_empty() || v.items().iter().any(|it| !(1..=4).contains(&it.version())) { return UNSUPPORTED; }
     let b = input(n);
     let comp = u16::from_le_bytes([b[0], b[1]]);   // from_buffer が読めたので 2 バイトはある
@@ -91,7 +91,7 @@ pub extern "C" fn chunk_size() -> u32 { vlr().map_or(0, |v| v.chunk_size()) }
 pub extern "C" fn table(n: usize) -> i32 {
     unsafe { TABLE = Vec::new(); }
     let Some(v) = vlr() else { return -UNSUPPORTED };
-    let t = match ChunkTable::read(&mut Cursor::new(input(n)), v.uses_variable_size_chunks()) { Ok(t) => t, Err(_) => return -BROKEN };
+    let Ok(t) = ChunkTable::read(&mut Cursor::new(input(n)), v.uses_variable_size_chunks()) else { return -BROKEN; };
     let fixed = if v.uses_variable_size_chunks() { None } else { Some(v.chunk_size() as f64) };
     let mut out = Vec::new();
     if out.try_reserve_exact(t.len() * 2).is_err() { return -NO_MEMORY; }
