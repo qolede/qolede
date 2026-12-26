@@ -755,7 +755,7 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
         closeRow();
         resetLineState();
       } else if (t.code === PAGE_BREAK) {
-        flushPara(false);
+        if (row && row.cells.length > 0) { closeRow(); resetLineState(); } else flushPara(false);   // 【変更 0.17251】セルの中の改ページは行と表を閉じる (jtdx.rs と同じ)
         if (!row) { closeTable(); pageBreak++; }
       } else if (t.code === 0x0000) {
         closeRow();
@@ -966,7 +966,7 @@ function frames(b: Uint8Array | null | undefined): JtdxFrame[] {
   const f0 = out[0];
   if (out.length > 1 && f0.id === 0 && f0.kind === 2 && f0.w > 0 && f0.h > 0
     && out.slice(1).every(f => f.x >= 0 && f.y >= 0 && f.x + f.w <= f0.w && f.y + f.h <= f0.h)) {
-    for (const f of out.slice(1)) { f.x += f0.x; f.y += f0.y; f.fixed = f0.fixed; f.onText = f0.onText; }
+    for (const f of out.slice(1)) { f.x += f0.x; f.y += f0.y; f.fixed = f0.fixed; f.onText = f0.onText; if (f.hAlign === 1) f.hAlign = 0; }   // 【変更 0.17251】入れ物の中の枠は中央そろえにしない
   }
   return out;
 }
@@ -1067,10 +1067,10 @@ function boxStyles(b: Uint8Array): BoxStyle[] {
           const tail = l >= 4 ? be32(b, q + l) : null;
           if (t === 0x6009) {
             st.end6009 = tail;
-            if (l >= 13 && b[q + 4] === 0xff && b[q + 5] === 1 && tail !== 8) {
+            if (l >= 13 && b[q + 4] === 0xff && b[q + 5] === 1) {   // 【変更 0.17251】最後が 8 の枠も行間は使う (字数は使わない)
               const g = be16(b, q + 6) ?? 0;
               st.gap = g <= 3000 ? g : null;
-              if (b[q + 14] === 1) { const hc = be16(b, q + 15) ?? 0; st.halfChars = hc >= 2 && hc <= 1000 ? hc : null; }
+              if (b[q + 14] === 1 && tail !== 8) { const hc = be16(b, q + 15) ?? 0; st.halfChars = hc >= 2 && hc <= 1000 ? hc : null; }
             }
           }
           if (t === 0x6007 && l >= 3) {
