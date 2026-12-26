@@ -328,11 +328,30 @@ const TouchUi_ = {
     // 縮めて「形式: …」のように途中で切れているときも、押す所が小さいので入口を出す
     return r.width < 1 || r.left < s.left - 0.5 || r.right > s.right + 0.5 || el.scrollWidth > el.clientWidth + 1;
   },
+  // 【追加 0.12331】狭い幅の状態表示は、半分も出せない欄を縮めずに隠す。0.12325 までは「形式: …」「簡易整…」のように頭の数文字まで縮み、
+  //   何の欄かも読めなかった。隠した「簡易整合確認」「形式」は「…」の中の入口から開ける (clippedInStatusbar)。
+  //   隠す順は SB_DROP (作りかけの数 → 形式 → 操作のモード → 簡易整合確認)。横に巻ける作り (指で使う狭い画面) では何もしない
+  SB_DROP: ['sb-thumbs', 'sb-formats', 'sb-mode', 'sb-spec'],
+  fitStatusbar() {
+    const bar = document.getElementById('statusbar');
+    if (!bar) return;
+    const els = TouchUi.SB_DROP.map(id => document.getElementById(id)).filter((el): el is HTMLElement => !!el);
+    els.forEach(el => el.classList.remove('sb-drop'));
+    if (!bar.clientWidth || getComputedStyle(bar).overflowX !== 'hidden') return;
+    const cut = () => els.some(el => el.getClientRects().length > 0 && el.clientWidth < el.scrollWidth * 0.5);   // 半分も出ていない欄があるか
+    for (const el of els) {
+      if (!cut()) break;
+      if (el.getClientRects().length) el.classList.add('sb-drop');
+    }
+  },
   // 【追加 0.996】中のボタンがみな「…」へ移ったまとまりは、区切りごと隠す
   markFoldedGroups() {
     document.querySelectorAll('#toolbar > .tb-group').forEach(g => {
       const kids = Array.from(g.children);
-      g.classList.toggle('tb-folded-group', kids.length > 0 && kids.every(k => k.classList.contains('tb-folded')));
+      // 【変更 0.12331】「…」へ移したボタンのほかは CSS で隠れたボタンだけ、というまとまりも隠す (指で使う狭い画面の「属性」など)。
+      //   0.12325 までは空のまとまりが区切りの幅だけ残り、fit がそれを「2 行に折り返した」と見て、残りのボタンも小さくした
+      g.classList.toggle('tb-folded-group', kids.length > 0 && kids.some(k => k.classList.contains('tb-folded')) &&
+        kids.every(k => k.classList.contains('tb-folded') || getComputedStyle(k).display === 'none'));
     });
   },
   // 開いたメニューの中を矢印のキーで動き、Esc・Tab で閉じる
@@ -495,12 +514,17 @@ const TouchUi_ = {
       if (more) more.hidden = false;
       const folded = TouchUi.FOLDED.map(id => document.getElementById(id)).filter((el): el is HTMLElement => !!el);
       folded.forEach(el => el.classList.remove('tb-folded'));
+      // 【追加 0.12331】スマホの幅 (TouchUi.PHONE_W 未満) では「左に残す」を「…」へ移す。2 つ並べる幅が無く、ツールバーの 1 つ分を
+      //   ほかのボタンに空ける (先に移してから、残りが収まるかを測る)。FOLDED の順 (幅が足りないときに移す順) は変えない
+      const pin = document.getElementById('tb-side-pin');
+      if (pin) { pin.classList.toggle('tb-folded', window.innerWidth < TouchUi.PHONE_W); }
       TouchUi.markFoldedGroups();
       for (const el of folded) {
         if (!overflow()) break;
         el.classList.add('tb-folded');
         TouchUi.markFoldedGroups();
       }
+      TouchUi.fitStatusbar();
       if (overflow()) tb.classList.add('toolbar-compact');
       if (overflow()) tb.classList.add('toolbar-small');
       if (overflow()) tb.classList.add('toolbar-tiny');
@@ -1361,7 +1385,7 @@ const TouchUi_ = {
     pop.hidden = true;   // 【0.1244】popover は下の initPop で付ける
     // 【変更 0.211】見出しでまとめた (UI洗練化提案_0209 の 3)
     const items = ['表示', ['tb-mode-group', '分類で表示', 'mode'], ['tb-mode-folder', 'フォルダで表示', 'mode'],
-      ['fullscreen-btn', '全画面', 'fs'], ['tb-second', '別の窓に出す'], '場所', ['tb-search-entry', '名前・項目で検索'], ['tb-fts', '本文で探す'], ['tb-root', 'ルートフォルダへ'], ['tb-up', '1 つ上のフォルダへ'],
+      ['fullscreen-btn', '全画面', 'fs'], ['tb-second', '別の窓に出す'], ['tb-side-pin', '左に残す', 'toggle'], '場所', ['tb-search-entry', '名前・項目で検索'], ['tb-fts', '本文で探す'], ['tb-root', 'ルートフォルダへ'], ['tb-up', '1 つ上のフォルダへ'],
       ['btn-back', '閲覧履歴を戻る'], ['btn-forward', '閲覧履歴を進む'],
       '確認・出力', ['attr-toggle-btn', '属性', 'toggle'], ['tb-auth', '信憑性確認'], ['tb-inspect', '検査の印'], ['tb-dmap', '成果品の地図'], ['tb-compare', '別の納品と比べる'], ['tb-print', '印刷'],
       // 【追加 0.902】下の状態表示の「読み取り結果」「形式」が画面の外へ切れているときの入口 (0.877 のレビューの U3)
