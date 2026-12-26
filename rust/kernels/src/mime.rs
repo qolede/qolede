@@ -372,6 +372,47 @@ fn split_multipart(u: &[u8], from: usize, to: usize, boundary: &[u16]) -> Vec<(u
     out
 }
 
+/// BER の値 1 つ: (札, 中身, 残り)。長さを書かない形 (0x80 … 00 00) も読む
+fn ber(d: &[u8], depth: u32) -> Option<(u8, &[u8], &[u8])> {
+    let (&tag, &l0) = (d.first()?, d.get(1)?);
+    if tag & 0x1F == 0x1F || depth > 16 { return None; }   // 長い札は CMS には無い
+    if l0 == 0x80 {
+        let body = &d[2..];
+        let mut r = body;
+        while !r.starts_with(&[0, 0]) { r = ber(r, depth + 1)?.2; }
+        return Some((tag, &body[..body.len() - r.len()], &r[2..]));
+    }
+    let (n, at) = if l0 < 0x80 { (l0 as usize, 2) } else {
+        let k = (l0 & 0x7F) as usize;
+        if k > 4 { return None; }
+        (d.get(2..2 + k)?.iter().fold(0usize, |a, &b| a << 8 | b as usize), 2 + k)
+    };
+    let end = at.checked_add(n)?;
+    Some((tag, d.get(at..end)?, &d[end..]))
+}
+/// CMS (RFC 5652) の署名つきデータ (signedData) の中に入っている中身。ほかの種類 (暗号化など)・中身の無いものは None。署名は確かめない
+fn signed_content(d: &[u8]) -> Option<Vec<u8>> {
+    let want = |d: &'_ [u8], tag: u8| ber(d, 0).filter(|v| v.0 == tag).map(|v| (v.1.as_ptr() as usize - d.as_ptr() as usize, v.1.len(), d.len() - v.2.len()));
+    let open = |d: &mut &[u8], tag: u8| -> Option<()> { let (a, n, _) = want(d, tag)?; *d = &d[a..a + n]; Some(()) };   // 入れ物の中へ
+    let skip = |d: &mut &[u8], tag: u8| -> Option<()> { let (_, _, e) = want(d, tag)?; *d = &d[e..]; Some(()) };   // 次の値へ
+    let oid = |d: &mut &[u8], last: u8| -> Option<()> { let v = ber(d, 0)?; if v.0 != 6 || v.1 != [0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 1, 7, last] { return None; } skip(d, 6) };
+    let mut p = d;
+    open(&mut p, 0x30)?; oid(&mut p, 2)?; open(&mut p, 0xA0)?; open(&mut p, 0x30)?;
+    skip(&mut p, 2)?; skip(&mut p, 0x31)?;   // 版と要約の方式
+    open(&mut p, 0x30)?; oid(&mut p, 1)?; open(&mut p, 0xA0)?;
+    fn octets(d: &[u8], depth: u32, out: &mut Vec<u8>) -> Option<()> {   // 分けて書いた OCTET STRING もつなぐ
+        match ber(d, depth)? {
+            (4, v, _) => out.extend_from_slice(v),
+            (0x24, mut v, _) => while !v.is_empty() { octets(v, depth + 1, out)?; v = ber(v, depth + 1)?.2; },
+            _ => return None,
+        }
+        Some(())
+    }
+    let mut out = Vec::new();
+    octets(p, 0, &mut out)?;
+    if out.is_empty() { None } else { Some(out) }
+}
+
 struct Part {   // メールの部分 1 つ (親・見出し・種類・ファイル名・中身の範囲)
     parent: f64, headers: Vec<(S, Vec<S>)>, ty: S, params: Params, disp: S, filename: S, cid: S, loc: S,
     body: (usize, usize, usize),   // (置き場 0 = 元のバイト・k = 戻した中身の k 番, 始まり, 長さ)
@@ -415,6 +456,17 @@ fn parse(cx: &mut Ctx, u: &[u8], buf: usize, off: usize, from: usize, to: usize,
         (cx.arena.len(), 0, n, Some(rc))
     } else { (buf, off + bs.min(to), raw.len(), None) };
     cx.parts[me].body = (bbuf, bst, blen);
+    // 【追加 0.12322】署名の中にメールを丸ごと入れたもの (S/MIME の application/pkcs7-mime) は、中のメールを読む。暗号化したものはそのまま添付になる
+    if (is(&ty, "application/pkcs7-mime") || is(&ty, "application/x-pkcs7-mime")) && depth < MIME_DEPTH && cx.count < MIME_PARTS {
+        let at = bs.min(to);
+        if let Some(c) = signed_content(dec.as_deref().map_or(&u[at..to], |v| &v[..])) {
+            let rc = Rc::new(c);
+            cx.arena.push(rc.clone());
+            let k = cx.arena.len();
+            parse(cx, &rc, k, 0, 0, rc.len(), depth + 1, "text/plain", me as f64);
+        }
+        return;
+    }
     if is(&ty, "message/rfc822") && depth < MIME_DEPTH && cx.count < MIME_PARTS && blen > 0 {
         match dec {
             Some(rc) => parse(cx, &rc, bbuf, 0, 0, blen, depth + 1, "text/plain", me as f64),
