@@ -1,6 +1,6 @@
 // 【追加 0.9901】0.9851 の TypeScript の JWW の読み取りを凍結したもの (wasm-kernels-9901.test.ts が新しい版と比べる)。import の置き場と、
 // 部品のテープを使わない (前の TypeScript だけで読む)・Shift_JIS をブラウザと同じ表 (sjis-whatwg) で読む所のほかはそのまま。
-import { dropThin, originSheet } from './jww-pages-17422';   // 【追加 0.17422】
+import { addOrigin, dropThin, originSheet } from './jww-pages-17422';   // 【追加 0.17422】
 import { jwwSpecialLayout } from './jww-special-ts';   // 【追加 0.3401】
 import { jwwHasEmbed, jwwImageTrim } from './jww-image-ts';   // 【追加 0.3405】埋め込み文字・【追加 0.3404】画像のトリミング (【変更 0.10021】凍結した控え)
 import { FormatError, UserError } from '../../../src/common/errors';   // 【追加 0.567】
@@ -1678,7 +1678,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const sep = JwwReader.detectPageSeparators(shown, paperW);
     const lays = sep ? JwwReader.createPagesFromSeparators(entities, paperW, paperH, sep, bb, shown)
       : dropThin(JwwReader.createPagesWithFixedGrid(entities, paperW, paperH, minX, maxX, minY, maxY, bb), e => !hidden?.has(e._props.layerName), entities, paperW, paperH);
-    return JwwReader.assignLeftovers(entities, lays, bb);
+    return JwwReader.assignLeftovers(entities, addOrigin(lays, e => !hidden?.has(e._props.layerName), entities, paperW, paperH), bb);
   }
   /** 【追加 0.9521】図形ごとの範囲 [minX, minY, maxX, maxY] を並べたもの (図形の順) */
   static boxes(entities: CadEntity[]) {
