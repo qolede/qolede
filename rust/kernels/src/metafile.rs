@@ -633,7 +633,7 @@ fn draw_text(parts: &mut Out, texts: &mut Vec<String>, st: &WState, vref: &Optio
 // WMFC (common/wmfc.ts の splitWmfc) と一太郎の \x03EmbeddedPress (jtd.ts の parseEmbeddedPress)
 // ---------------------------------------------------------------------------------------------
 /// (emf, wmf)。wmf が None なら元のまま
-fn split_wmfc(b: &[u8]) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
+pub(crate) fn split_wmfc(b: &[u8]) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
     if b.len() < 18 { return (None, None); }
     let rd32 = |p: usize| u32::from_le_bytes(b[p..p + 4].try_into().unwrap()) as usize;
     let rd16 = |p: usize| u16::from_le_bytes([b[p], b[p + 1]]) as usize;

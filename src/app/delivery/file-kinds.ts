@@ -57,6 +57,7 @@ export const FileTypeConfig = {
   image: {
     exts: ['tif', 'tiff', 'jpg', 'jpeg', 'jpe', 'jfif', 'jif', 'pjpeg', 'pjp',
       'webp', 'gif', 'png', 'apng', 'svg', 'svgz', 'bmp', 'ico', 'cur', 'jxl',   // 【変更 0.250】svgz
+      'emf', 'wmf', 'emz', 'wmz',   // 【追加 0.12401】Windows のメタファイル (SVG に直して出す。formats/image/metafile-view)
       'heic', 'heif', 'heifs', 'heics', 'avci', 'avcs', 'hif', 'avif',
       'jp2', 'j2k', 'j2c', 'jpx', 'jpf', 'jpc',   // 【追加 0.606】JPEG 2000 (PDFium で描いて PNG にして出す)
       'xdw', 'xbd',   // 【追加 0.2662】DocuWorks の文書・バインダー (1 ページずつ絵にして画像と同じく出す。formats/xdw)

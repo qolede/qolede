@@ -13,9 +13,9 @@ fn u8_of(v: f64) -> u8 { if v.is_finite() { v.trunc().rem_euclid(256.0) as u8 } 
 fn u32_of(v: f64) -> u32 { if v.is_finite() { v.trunc().rem_euclid(4294967296.0) as u32 } else { 0 } }
 fn lum(c: &[f64]) -> f64 { c[0] * 299.0 + c[1] * 587.0 + c[2] * 114.0 }   // RGB から輝度 (重み 299・587・114 の和、×1000 の値) を求める
 
-enum Err { Big, Ifd, DataView }   // 読めなかった理由 (Big 大きすぎる・Ifd 見出しの誤り・DataView 範囲の外)
+pub(crate) enum Err { Big, Ifd, DataView }   // 読めなかった理由 (Big 大きすぎる・Ifd 見出しの誤り・DataView 範囲の外)
 
-fn encode_png(w: u32, h: u32, depth: u8, color: u8, palette: Option<&[f64]>, raw: &[u8], stride: usize, limit: f64) -> Result<Vec<u8>, Err> {   // 画素を PNG にする (パレット付きも可、大きさが limit を超えたら Err::Big)
+pub(crate) fn encode_png(w: u32, h: u32, depth: u8, color: u8, palette: Option<&[f64]>, raw: &[u8], stride: usize, limit: f64) -> Result<Vec<u8>, Err> {   // 画素を PNG にする (パレット付きも可、大きさが limit を超えたら Err::Big)
     let body = h as f64 * (stride as f64 + 1.0);
     let blocks = (body / 65535.0).ceil().max(1.0);
     let n = palette.map_or(0usize, |p| p.len() >> 2);

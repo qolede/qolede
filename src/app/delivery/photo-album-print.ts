@@ -21,6 +21,7 @@ import { collectDescendantFiles } from './record-table';
 import { AuthList } from './auth-list';
 import { Exif } from '../formats/image/exif';
 import { SvgLayers } from '../formats/image/svg-layers';
+import { MetaImg } from '../formats/image/metafile-view';   // 【追加 0.12401】
 import { Svgz } from '../formats/image/svgz';
 import { PrintUi } from '../shell/print';
 import { htmlEl } from '../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
@@ -475,8 +476,8 @@ export const PhotoAlbum = {
     try {
       let iw = 0, ih = 0;
       let draw: CanvasImageSource;
-      if (/\.svgz?$/i.test(fd.name)) {
-        url = URL.createObjectURL(await PhotoAlbum.svgBlob(fd, file));
+      if (/\.svgz?$/i.test(fd.name) || MetaImg.isName(fd.name)) {   // 【変更 0.12401】EMF・WMF も
+        url = URL.createObjectURL(MetaImg.isName(fd.name) ? await MetaImg.toSvg(file, false) : await PhotoAlbum.svgBlob(fd, file));
         img = new Image();
         img.src = url;
         await img.decode();
@@ -575,7 +576,7 @@ export const PhotoAlbum = {
     if (url) { const im = htmlEl('img') as HTMLImageElement; im.src = url; im.alt = ''; frame.appendChild(im); }
     else {
       const fd = fi >= 0 ? AppState.files[fi] : null;
-      frame.appendChild(htmlEl('div', 'pa-noimg', !fd ? '参考図のファイルが成果品にありません' : /\.(jpe?g|png|gif|bmp|webp|svgz?|tiff?|jbi?g|bie|jb2|jbig2)$/i.test(fd.name) ? '参考図を表示できません' : 'この形式の参考図は台帳に描きません。ファイルを開いて見てください'));
+      frame.appendChild(htmlEl('div', 'pa-noimg', !fd ? '参考図のファイルが成果品にありません' : /\.(jpe?g|png|gif|bmp|webp|svgz?|tiff?|jbi?g|bie|jb2|jbig2|[ew]m[fz])$/i.test(fd.name) ? '参考図を表示できません' : 'この形式の参考図は台帳に描きません。ファイルを開いて見てください'));
       PhotoAlbum.checks.push('参考図 ' + r.label + ' ' + (fd ? fd.name : r.name) + ': 図を載せていません');
     }
     box.appendChild(frame);
@@ -677,7 +678,7 @@ export const PhotoAlbum = {
                 const px = albumPixels(100000, 100000, B.BODY_W, B.BODY_H - 24, dpi);
                 u = await decodeTiffToBlobUrl(fd.file as File, stale, Math.max(px.w, px.h));
               } catch (e) { devLog('PhotoAlbum.refTiff', e); u = null; }
-            } else if (/\.(jpe?g|png|gif|bmp|webp|svgz?)$/i.test(fd.name)) u = await PhotoAlbum.shrink(fd, B.BODY_W, B.BODY_H - 24, dpi, my);
+            } else if (/\.(jpe?g|png|gif|bmp|webp|svgz?|[ew]m[fz])$/i.test(fd.name)) u = await PhotoAlbum.shrink(fd, B.BODY_W, B.BODY_H - 24, dpi, my);
           }
           if (u && stale()) { URL.revokeObjectURL(u); return; }
           if (u) urls.push(u);

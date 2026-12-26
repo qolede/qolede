@@ -97,6 +97,9 @@ mod jtd_fig;   // 【追加 0.10651】一太郎の図形 (/FigureData の FDMVec
 mod jtd_sheets;   // 【追加 0.10652】一太郎のシート (複数の文書) の並び (/ObjectSheets の SheetInfo・DocItemInfo・OleSheet/ItemInfo)
 mod jtd_read;   // 【追加 0.10731】一太郎の文書 1 枚の読みの段取り (jtd-read.ts の readJtd。読む順・図の見分けの順・図形と画像の置き場・数え・注意書き)
 mod metafile;   // 【追加 0.9771】EMF・WMF の図を SVG の文字にする (一太郎・RTF・Office・DynaCAD・SXF の図)
+mod metafile_canvas;   // 【追加 0.12401】単体の EMF・WMF・EMF+ を描く紙 (SVG)
+mod metafile_play;   // 【追加 0.12401】単体の EMF・WMF の命令 (GDI)
+mod metafile_plus;   // 【追加 0.12401】EMF+ の命令 (GDI+)
 mod pts;   // 【追加 0.9781】点群の読み取りの芯 (間引き・決まった長さの記録・PCD の LZF)
 mod mesh;   // 【追加 0.9791】3D メッシュの組み立て (addMesh・倍率と範囲・目立つ辺・2 進の STL)
 mod jsnum;   // 【追加 0.9801】JS の文字の扱い (空白・Number・parseInt) を UTF-8 のバイトで

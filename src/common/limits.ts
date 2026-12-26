@@ -307,6 +307,11 @@ export const RECORD_TABLE_ROWS = 500;                // 管理項目一覧表の
 
 // ---- 画像・SVG・写真 ----
 export const SVGZ_EXPANDED_BYTES = mb(200);         // SVGZ を展開した大きさ
+export const METAFILE_FILE_BYTES = mb(200);         // 【追加 0.12401】単体で開く EMF・WMF の大きさ (.emz・.wmz は展開後)
+export const METAFILE_PLAY_RECORDS = 5000000;       // 【追加 0.12401】単体の EMF・WMF の命令の数
+export const METAFILE_PLAY_PARTS = 300000;          // 【追加 0.12401】単体の EMF・WMF から作る SVG の部品の数
+export const METAFILE_PLAY_PIXELS = 100000000;      // 【追加 0.12401】単体の EMF・WMF の中の画像の画素数の合計
+export const METAFILE_SVG_BYTES = mb(256);          // 【追加 0.12401】単体の EMF・WMF から作る SVG の大きさ
 export const SVG_LAYERS_BYTES = mb(256);            // レイヤの表示で読む SVG の大きさ
 export const SVG_SKIM_VALUE_CHARS = 64;              // 【追加 0.8331】レイヤの有無を下見するとき、この字数以上の値を空にして解析する
 export const SVG_LINKED_IMAGE_BYTES = mb(64);       // SVG が指す画像 1 つの大きさ

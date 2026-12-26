@@ -80,6 +80,9 @@ fn format_of(b: &[u8], ext: &str, names: Option<&[&str]>, exts: u32, stage: i32)
         if has(b, 0, b"RIFF") && has(b, 8, b"WAVE") { return k("wav"); }
         // BMP は「BM」の 2 字だけでなく、予約の 4 バイトが 0 で、情報ヘッダーの長さが決まりの値のときだけ
         if has(b, 0, b"BM") && n >= 18 && le32(b, 6) == 0 && matches!(le32(b, 14), 12 | 16 | 40 | 52 | 56 | 64 | 108 | 124) { return k("bmp"); }
+        // 【追加 0.12401】EMF (1 つ目の記録が見出しで、40 バイト目に「 EMF」)・WMF (置ける頭の印、または頭の 3 つの欄が決まりの値)
+        if has(b, 0, &[1, 0, 0, 0]) && has(b, 40, b" EMF") { return k("emf"); }
+        if has(b, 0, &[0xD7, 0xCD, 0xC6, 0x9A]) || (has(b, 0, &[1, 0, 9, 0, 0, 3]) && has(b, 16, &[0, 0])) { return k("wmf"); }
         // ID3 は版 (2〜4)・改訂 (FF でない)・長さの 4 バイト (どれも 0x80 未満) まで見る
         let id3 = has(b, 0, b"ID3") && n >= 10 && (2..=4).contains(&b[3]) && b[4] != 0xFF && b[6..10].iter().all(|&c| c < 0x80);
         if id3 || (at(0) == 0xFF && at(1) & 0xE0 == 0xE0 && ext == "mp3") { return k("mp3"); }
