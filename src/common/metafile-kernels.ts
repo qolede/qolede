@@ -7,7 +7,7 @@
 // 前の TypeScript は tests/unit/ref/jtd-ts.ts・wmfc-ts.ts に凍結し、tests/unit/wasm-kernels-9771.test.ts が同じ結果かを比べる。
 // 画面に触らない。
 // =================================================================================================
-import { EMF_FONT_HEIGHT, EMF_POLY_ITEMS, EMF_POLY_POINTS, EMF_RECORDS_JTD, JTD_DRAW_SIDE, JTD_IMAGE_PIXELS, METAFILE_EMF_WRAP_BYTES, METAFILE_PLAY_PARTS, METAFILE_PLAY_PIXELS, METAFILE_PLAY_RECORDS,
+import { JTD_PLAY_SVG_BYTES, EMF_FONT_HEIGHT, EMF_POLY_ITEMS, EMF_POLY_POINTS, EMF_RECORDS_JTD, JTD_DRAW_SIDE, JTD_IMAGE_PIXELS, METAFILE_EMF_WRAP_BYTES, METAFILE_PLAY_PARTS, METAFILE_PLAY_PIXELS, METAFILE_PLAY_RECORDS,
   METAFILE_SVG_BYTES, METAFILE_WMF_WRAP_BYTES, WMF_DIB_BYTES, WMF_EXTENT, WMF_RECORDS, WMF_SVG_PARTS } from './limits';
 import { takeResult, withKernels, type KernelsExports } from './kernels';
 
@@ -18,7 +18,8 @@ export interface MetaVector { format: string; width: number; height: number; svg
 const utf8 = new TextDecoder();
 /* 【変更 0.10731】部品に上限を渡す (一太郎の読みの部品 (jtd-kernels.ts の jtdRead) も使う) */
 export const metaLimits = (k: KernelsExports) => k.meta_limits(EMF_FONT_HEIGHT, EMF_POLY_ITEMS, EMF_POLY_POINTS, JTD_DRAW_SIDE, JTD_IMAGE_PIXELS, METAFILE_EMF_WRAP_BYTES,
-  METAFILE_WMF_WRAP_BYTES, WMF_DIB_BYTES, WMF_EXTENT, WMF_RECORDS, WMF_SVG_PARTS, EMF_RECORDS_JTD);
+  METAFILE_WMF_WRAP_BYTES, WMF_DIB_BYTES, WMF_EXTENT, WMF_RECORDS, WMF_SVG_PARTS, EMF_RECORDS_JTD,
+  METAFILE_PLAY_RECORDS, METAFILE_PLAY_PARTS, METAFILE_PLAY_PIXELS, JTD_PLAY_SVG_BYTES);   // 【変更 0.12471】後ろの 4 つを足した
 
 /*
  * 部品の答え (0 = 描けない、1 = 描けた、2 = 0.9371 までの TypeScript では範囲の外の読みで例外になった入力) を図の値にする。

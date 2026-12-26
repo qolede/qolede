@@ -743,7 +743,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   jpeg_std_dht(): void;
   pcm_s16(data: number, len: number, bits: number): number;
   // 【追加 0.9771】EMF・WMF の図を SVG にする (metafile.rs。呼ぶ所は src/common/metafile-kernels.ts)
-  meta_limits(fontHeight: number, polyItems: number, polyPoints: number, drawSide: number, imagePixels: number, emfWrap: number, wmfWrap: number, dibBytes: number, wmfExtent: number, wmfRecords: number, svgParts: number, emfRecordsJtd: number): void;
+  meta_limits(fontHeight: number, polyItems: number, polyPoints: number, drawSide: number, imagePixels: number, emfWrap: number, wmfWrap: number, dibBytes: number, wmfExtent: number, wmfRecords: number, svgParts: number, emfRecordsJtd: number, playRecords: number, playParts: number, playPixels: number, playBytes: number): void;
   meta_emf(data: number, len: number, start: number, length: number, maxRecords: number, more: number): number;
   meta_wmf(data: number, len: number): number;
   meta_wants(kind: number, head: number, headLen: number, total: number): number;
