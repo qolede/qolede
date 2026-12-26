@@ -127,6 +127,10 @@ pub unsafe extern "C" fn jtd_read_begin(cfg: *const u8, cl: usize, data: *const 
                 list(&mut j, "centerFrames", &|f| f.h_align == 1);
                 list(&mut j, "bodyFrames", &|f| f.from_body);
                 list(&mut j, "fitFrames", &|f| f.kind == 1 && !f.fixed && !f.inline);
+                // 【追加 0.13214】重なりの順: [枠の番号, 語 4]。語 4 の大きい枠が上 (一太郎の PDF と 57 組のうち 56 組で合う)
+                j.s(",\"frameOrder\":[");
+                for (i, f) in fs.iter().enumerate() { if i > 0 { j.s(","); } j.s("["); j.int(f.id as i64); j.s(","); j.int(f.item as i64); j.s("]"); }
+                j.s("]");
                 j.s(",\"inlineFrames\":[");
                 for (i, f) in fs.iter().filter(|f| f.inline).enumerate() { if i > 0 { j.s(","); } j.s("["); j.int(f.id as i64); j.s(","); j.int(f.w as i64); j.s(","); j.int(f.h as i64); j.s("]"); }
                 j.s("]");

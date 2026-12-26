@@ -704,7 +704,9 @@ pub(crate) fn press(b: &[u8]) -> R<Option<Vector>> {
     let caps = crate::metafile_canvas::Caps { records: l.play_records, parts: l.play_parts, pixels: l.play_pixels, bytes: l.play_bytes };
     let Some(d) = crate::metafile_play::play_emf(&e, caps, 0) else { return r };
     if d.parts == 0 || !(d.w > 0.0 && d.h > 0.0) { return r; }
-    let Ok(svg) = String::from_utf8(d.svg) else { return r };
+    let Ok(mut svg) = String::from_utf8(d.svg) else { return r };
+    // 単体の EMF の読みは、絵の下に白い地を敷く。貼った図は下の絵や字が透けて見えるので、地を外す (白い地があると、重なった下の写真が白く抜ける)
+    if let Some(i) = svg.find('>') && svg[i + 1..].starts_with("<rect x=") && let Some(n) = svg[i + 1..].find("fill=\"#fff\"/>") { svg.replace_range(i + 1..i + 1 + n + 13, ""); }
     let mut j = format!("{{\"format\":\"emf\",\"width\":{},\"height\":{},\"texts\":[],\"unsupportedRecords\":[", jsnum(d.w), jsnum(d.h));
     j.push_str(&d.skipped.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(","));
     j.push_str(if d.cut { "],\"approximate\":true,\"truncated\":true}" } else { "],\"approximate\":true}" });

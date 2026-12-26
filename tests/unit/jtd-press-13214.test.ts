@@ -6,8 +6,11 @@
 //   3 命令が 10,000 を超える控え: 読まなかった
 //   4 前からの読みで形が描ける控えは、前と同じ SVG のまま
 //   5 先頭のバイトが 10 の Contents の画像
+//   6 重なった枠は /Frame の語 4 の順に重ねる。新しい読みで描いた図には白い地を敷かない
 import { describe, expect, test } from 'vitest';
 import { Jtd } from '../../src/office-core/jtd';
+import { readJtd } from '../../src/office-core/jtd-read';
+import { renderJtd } from '../../src/office-core/jtd-layout';
 
 const le32 = (v: number) => [v & 255, v >>> 8 & 255, v >>> 16 & 255, v >>> 24 & 255];
 const ascii = (s: string) => [...s].map(c => c.charCodeAt(0));
@@ -39,6 +42,7 @@ describe('貼った図の控え (EMF)', () => {
     expect(v?.svg).toContain('<image');
     expect(v && v.width > 0 && v.height > 0).toBe(true);
     expect(v?.unsupportedRecords).toEqual([]);
+    expect(v?.svg).toMatch(/^<svg [^>]*><(?!rect)/);   // 白い地は敷かない (下の絵が透ける)
   });
   test('線と画像のある控えは、両方を描く (前は線だけ)', () => {
     const v = Jtd.parseEmbeddedPress(wrap(emf([...line(), picture()])));
@@ -72,5 +76,37 @@ describe('Contents の画像', () => {
     b.push(...le32(gif.length), ...gif);
     const im = Jtd.embeddedImage(new Uint8Array(b));
     expect(im && [im.mime, im.width, im.height]).toEqual(['image/gif', 4, 3]);
+  });
+});
+
+// ---- 重なりの順 (/Frame の語 4) ----
+describe('枠の重なりの順', () => {
+  const u16 = (v: number) => [v >> 8 & 255, v & 255], u32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];
+  const chars = (s: string) => [...s].map(c => c.charCodeAt(0));
+  test('語 4 を [枠の番号, 順] の一覧にして渡す', () => {
+    const frame = (id: number, order: number) => { const w = Array<number>(26).fill(0); w[1] = id; w[2] = 1; w[4] = order; w[6] = 1; w[7] = 1; const p = w.flatMap(u16); p.splice(22, 16, ...u32(0), ...u32(0), ...u32(5000), ...u32(3000)); return [...u16(0x0102), ...u16(p.length), ...p]; };
+    const fr = new Uint8Array([0, 1, 0, 4, 0, 2, 0, 2, ...frame(3, 9), ...frame(5, 6)]);
+    const textV = [...chars('TextV.01'), ...u32(2), ...u16(0x3042), ...u16(0x0a)];
+    const data = [...textV]; while (data.length < 256) data.push(0);
+    const body = new Uint8Array([...chars('SsmgV.01'), ...u32(1), ...u32(256), ...u32(1), ...data, ...u32(0), ...u32(0), ...u32(textV.length), ...u32(1), ...u32(1), ...u32(0)]);
+    const f = (readJtd as any)(body, false, null, [], { info: null, frame: fr, box: null, figs: [], bg: null, note: null }, [], null, null, null, null).formatted;
+    expect(f.frameOrder).toEqual([[3, 9], [5, 6]]);
+  });
+  test('順の大きい枠を上に重ねる (目印の順に関係なく)', async () => {
+    const page = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLine: 40, linesPerPage: 40, fontPt: 10.5, columns: 1, colGapMm: 0, vertical: false, pageStart: 1, headers: [] };
+    const box = (id: number) => ({ layout: id, blocks: [{ type: 'paragraph', runs: [{ text: '枠', style: {} }] }], pad: [0, 0, 0, 0], vertical: false, sizePt: null, lineGap: null, halfChars: null, textColor: null, border: null,
+      frame: { id, kind: 2, item: 0, x: 0, y: 4000, w: 5000, h: 2000, fixed: false, onText: false, wrap: 0 } });
+    const render = async (extra: Record<string, unknown>) => {
+      const anchors = [3, 5].map((frameRef, k) => ({ kind: 'imageAnchor', frameRef, byteStart: k * 2 }));
+      const blocks = Object.assign([{ type: 'paragraph', runs: [{ text: '前', style: {} }, ...anchors.map((_, k) => ({ text: '', style: {}, anchor: k })), { text: '本文', style: {} }] }], { tabMm: null });
+      const model: any = { formatted: { page, blocks, fonts: new Map(), textBoxes: [box(3), box(5)], fixedFrames: [], ...extra }, blocks: [], boxes: [], images: [], vectors: [], anchors, snapTexts: [], warnings: [], stats: {} };
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      await renderJtd(model, host, null, null, '');
+      host.remove();
+      return [...host.querySelectorAll<HTMLElement>('.jtd-tbox')].map(e => e.style.zIndex);
+    };
+    expect(await render({ frameOrder: [[3, 9], [5, 6]] })).toEqual(['9', '6']);
+    expect(await render({})).toEqual(['', '']);   // 順の分からない文書は前のまま
   });
 });
