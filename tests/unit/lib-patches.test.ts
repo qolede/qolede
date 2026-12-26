@@ -176,8 +176,8 @@ describe('台帳の外で書き換えない', () => {
       "mpeg1.ts from '../../../vendor/mpeg1/mpeg1.wasm.br.b64.txt?pack'",   // 【追加 0.1713】pl_mpeg (自前で組んだ wasm、書き換えない)
       "mpeg2.ts from '../../../vendor/mpeg2/mpeg2.wasm.br.b64.txt?pack'",   // 【追加 0.3461】libmpeg2・pl_mpeg (自前で組んだ wasm、書き換えない)
       "ppt-wasm.ts from '../../../vendor/ppt/ppt.wasm.br.b64.txt?pack'",   // 【追加 0.10751】rust/ppt (自前の .ppt の読み取り) の wasm
-      "rar.ts from '../vendor/rar/rar.wasm.br.b64.txt?pack'",   // 【追加 0.4842】libarchive の RAR・RAR5 の読み取り (自前で組んだ wasm、書き換えない)
-      "sevenz.ts from '../vendor/sevenz/sevenz.wasm.br.b64.txt?pack'",   // 【追加 0.1193】rust/sevenz (zesven) の wasm   // 【追加 0.1082】@file-viewer/ppt (書き換えない)
+      "rar-pack.ts from '../vendor/rar/rar.wasm.br.b64.txt?pack'",   // 【変更 0.12461】rar.ts から rar-pack.ts へ (Worker の中では本体が組み立てた部品を受け取る)。【追加 0.4842】libarchive の RAR・RAR5 の読み取り (自前で組んだ wasm、書き換えない)
+      "sevenz-pack.ts from '../vendor/sevenz/sevenz.wasm.br.b64.txt?pack'",   // 【変更 0.12461】sevenz.ts から sevenz-pack.ts へ。【追加 0.1193】rust/sevenz (zesven) の wasm   // 【追加 0.1082】@file-viewer/ppt (書き換えない)
       "step-read.ts from '../../../vendor/occt/occt-import-js.wasm.br.b64.txt?pack'",
       "tex-wasm.ts from '../../../vendor/tex/tex.wasm.br.b64.txt?pack'",   // 【追加 0.12371】rust/tex (DVI・TeX の読み取り。数式は math-core) の wasm
       "tex-wasm.ts from '../../../vendor/texfonts/texfonts.bin.br.b64.txt?pack'",   // 【追加 0.12371】AMSFonts などの字体 62 書体 (OFL 1.1、名前の表と一緒に 1 つにまとめただけ)
