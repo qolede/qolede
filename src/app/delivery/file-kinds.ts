@@ -49,6 +49,11 @@ export const FileTypeConfig = {
     exts: ['pdf'],   // 【注記 0.515】PDF だけ。sandbox の無い iframe で開くので、足すときは shell/preview-strategies の doc の注記を読む (試験 review-0514 で固定)
     icon: '📄'
   },
+  // 【追加 0.12371】DVI (TeX の出力)。PDF に組み直して PDFium で描く (formats/tex/dvi-view)。標準PDF の iframe には入れないので doc とは別の種類
+  dvi: {
+    exts: ['dvi'],
+    icon: '📄'
+  },
   image: {
     exts: ['tif', 'tiff', 'jpg', 'jpeg', 'jpe', 'jfif', 'jif', 'pjpeg', 'pjp',
       'webp', 'gif', 'png', 'apng', 'svg', 'svgz', 'bmp', 'ico', 'cur', 'jxl',   // 【変更 0.250】svgz
@@ -136,6 +141,7 @@ export const FileTypeConfig = {
       'stp', 'step', 'igs', 'iges', 'brep', 'brp',   // 【追加 0.756】STEP・IGES・BREP の 3D (StepView。中身は文字なので「文字」でも見られる)
       'gltf', 'glb', 'obj', 'stl', 'fbx', '3ds',   // 【追加 0.1168】3D メッシュ (StepView の「3D・部品」。2 進のものは「文字」を出さない)
       'asc',   // 【追加 0.958】ESRI ASCII グリッド (GridView の段彩・3D)
+      'tex', 'ltx', 'latex', 'mml', 'mathml',   // 【追加 0.12371】LaTeX の文書・MathML (TextView の「ページ」。formats/tex/tex-page)
       'html', 'htm', 'xhtml', 'xht'],   // 【追加 0.3391】HTML (TextView の「ページ」。スクリプトは動かさない。formats/text/html-page)
     icon: '📝'
   }
@@ -205,6 +211,8 @@ export const Icons = {
     if (/^(odi|oti|fodi)$/.test(ext)) return 'photo';
     if (/^(odc|otc|fodc)$/.test(ext)) return 'sheet';   // 【追加 0.854】OpenDocument のグラフ
     if (ext === 'epub') return 'doc';   // 【追加 0.1140】
+    if (/^(dvi|tex|ltx|latex)$/.test(ext)) return 'doc';   // 【追加 0.12371】TeX の文書
+    if (ext === 'mml' || ext === 'mathml') return 'xml';
     if (/^(odf|fodf|odm|otm)$/.test(ext)) return 'doc';   // 【追加 0.855】OpenDocument の数式。【追加 0.856】マスター文書   // 【追加 0.824】OpenDocument の画像文書   // 【変更 0.824】odp・otp・fodp も
     if (/^(xml|dtd|xsl|xslt|xsd|kml|kmz|gml|saf)$/.test(ext)) return 'xml';   // 【変更 0.390】xslt・kml・gml も 【変更 0.575】kmz・saf も
     if (/^(zip|ifczip|lzh|lha|7z|rar|iso|udf|gz|tgz|tar)$/.test(ext)) return 'archive';   // 【変更 0.959】ifczip・lha・tgz も 【変更 0.4843】iso・udf

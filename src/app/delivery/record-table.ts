@@ -261,7 +261,7 @@ function galleryTile(file: FileRec, i: number, icon: (kind: string) => SafeHtml)
       content = html`<canvas data-file-index="${i}"></canvas>`;   // 【追加 0.2241】点群・音声・書庫 (shell/thumb-extra)。描けなければアイコンに差し替える
     } else if (file.type === 'unsupported' || file.type === 'missing') {   // 【変更 0.1040】無いファイルもアイコン
       content = icon(Icons.kindOf(file.name));   // 【変更 0.210】
-    } else if (file.type === 'cad' || (file.file?.name.toLowerCase().endsWith('.pdf'))) {
+    } else if (file.type === 'cad' || file.type === 'dvi' || (file.file?.name.toLowerCase().endsWith('.pdf'))) {   // 【変更 0.12371】DVI も
       content = html`<canvas data-file-index="${i}"></canvas>`;
     } else {
       content = icon(Icons.kindOf(file.name));   // 【変更 0.210】

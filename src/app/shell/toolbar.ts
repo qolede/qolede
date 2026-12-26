@@ -184,6 +184,7 @@ export function helpIsOpen() {   // 使い方の窓が開いているか
 function helpKindsOf(name: string): string[] {
   const ext = (/\.([^./\\]+)$/.exec(String(name || '').toLowerCase()) || [])[1] || '';
   if (ext === 'pdf') return ['pdf'];
+  if (/^(dvi|tex|ltx|latex|mml|mathml)$/.test(ext)) return ['tex'];   // 【追加 0.12371】
   if (/^(txt|csv|tsv|log|md|markdown)$/.test(ext)) return ['text'];
   if (ext === 'xml') return ['xml', 'landxml'];
   if (/^(json|yaml|yml)$/.test(ext)) return ['xml'];

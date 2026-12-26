@@ -284,7 +284,7 @@ export function currentViewKind() {
   // 【変更 0.964】.p21 で中身が 3D の STEP のものは文字の表示 (STEP の 3D) で出すので、図面の描き手が無ければ 'text' (0.963 のレビュー U-4)
   if (f.type === 'cad') return !window.currentCadRenderer && TextView.active ? 'text' : 'cad';
   if (f.type === 'image') return 'image';
-  if (f.type === 'doc') return 'doc';
+  if (f.type === 'doc' || f.type === 'dvi') return 'doc';   // 【変更 0.12371】DVI は PDF にして同じ画面で
   if (f.type === 'text') return 'text';
   if (f.type === 'office') return 'office';   // 【追加 0.178】
   if (f.type === 'points') return 'points';   // 【追加 0.503】

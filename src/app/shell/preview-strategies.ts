@@ -56,6 +56,7 @@ import type { RemuxResult } from '../formats/media/ts-remux';
 import { Busy } from '../base/busy';
 import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
 import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.1140】
+import { dviPdfOf } from '../formats/tex/dvi-view';   // 【追加 0.12371】
 import { SxfSaf } from '../formats/cad/sxf-saf';   // 【追加 0.575】
 import { SxfRasterView } from '../formats/cad/sxf-raster';   // 【追加 0.576】
 import { JwwInfo } from '../formats/cad/jww-info';   // 【追加 0.1032】
@@ -368,6 +369,19 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     }
     viewDocEl.src = PdfDisplay.isPdf(fileData) ? NativePdfBar.url(AppState.previewUrl || '', fit) : (AppState.previewUrl || '');
     if (PdfDisplay.isPdf(fileData)) { NativePdf.watch(token); PdfDisplay.copyNotice(); }   // 【変更 0.918】copyNotice
+  },
+  // 【追加 0.12371】DVI は PDF に組み直して PDFium で描く (formats/tex/dvi-view)。作った PDF は「標準PDFビューワで開く」(別のタブ) と印刷にも使う
+  dvi: async (fileData, _viewImageEl, token) => {
+    showUnsupported('DVI を PDF の形に組み直して表示します。');
+    const host = pageEl('view-unsupported'), busy = Busy.show(host, 'DVI を読んでいます', {});
+    let r: Awaited<ReturnType<typeof dviPdfOf>>;
+    try { r = await dviPdfOf(fileOf(fileData), String(fileData.id), () => isPreviewStale(token)); } finally { busy.done(); }
+    if (!r || isPreviewStale(token)) return;
+    host.style.display = 'none';
+    AppState.previewUrl = createTrackedObjectURL(r.blob);
+    if (r.notes.length) showToast(r.notes.join('。'), 'warn');
+    ReadLog.put(String((fileData.file && fileData.file.customPath) || fileData.name), fileData.name, fileData.id, 'dvi', r.notes, false);
+    await PdfPane.load(fileData, token);
   },
   folder: async (fileData) => {
     // 【v0.98】XML の構造ダンプ(dashboardHtml)をやめ、管理項目一覧表を出す。
