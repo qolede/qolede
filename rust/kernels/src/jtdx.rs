@@ -860,6 +860,7 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
     let (mut west_font, mut digit_font): (Option<u32>, Option<u32>) = (None, None);   // 【追加 0.12221】英字と数字の書体
     let (mut default_font, mut col_gap, mut col_gap3, mut page_start, mut columns): (Option<u32>, Option<u32>, Option<u32>, Option<i32>, Option<u32>) = (None, None, None, None, None);
     let (mut pitch, mut by_count, mut step): (Option<i32>, bool, bool) = (None, false, false);   // 標準の字間 (1/1024 字) と、字送りを 1 行の字数から決める印
+    let mut grid = false;   // 【追加 0.12311】行取り
     let mut line_gap: Option<u32> = None;   // 【追加 0.12251】行間 (1/100 mm)
     let mut justify = 2u8;   // 折り返した行の右端をそろえるか (2 本文とセル、1 本文だけ、0 そろえない)
     let mut headers: Vec<(u32, u32, f64)> = Vec::new();
@@ -900,6 +901,9 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
                 if let Some(v) = f[4] { digit_font = Some(v); }
                 if p.get(k) == Some(&0x3f) { pitch = be16(p, k + 2).map(|v| s16(v as u16)).filter(|v| v.abs() <= 1024); }
             }
+        } else if tag == 0x1007 {
+            // 【追加 0.12311】2 つ目の印のビット 1 の値のビット 0 = 行取り
+            if let Some((_, n)) = group(p, 0, [0, 0, 1, 0, 0, 0, 0, 2]) && let Some((f, _)) = group(p, n, [1, 1, 1, 0, 0, 0, 0, 1]) { grid = f[1].is_some_and(|v| v & 1 != 0); }
         } else if tag == 0x100b || tag == 0x400a {
             by_count = p.first().is_some_and(|m| m & 1 != 0) && p.get(1) == Some(&1);   // 【変更 0.12211】印は初めの値の 1 だけ (字数が既定の 40 字で省かれた文書にも付く)
             if let Some((f, next)) = group(p, 0, [1, 2, 1, 0, 1, 0, 1, 2]) {
@@ -992,6 +996,7 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
     let ls = if !by_count { pitch.map(|v| v as f64 / 1024.0) } else if step && over >= 0.0 { Some((over * 20.0 + 1e-6).floor() / 20.0) } else { None };
     if let Some(v) = ls { j.s(",\"charPitch\":"); j.num(v); }
     if let Some(v) = line_gap && v < 10000 { j.s(",\"lineStep\":"); j.int((font + v) as i64); }
+    if grid && by_count && step { j.s(",\"lineGrid\":true"); }
     if justify < 2 { j.s(",\"justify\":"); j.int(justify as i64); }
     j.s("}");
     true
