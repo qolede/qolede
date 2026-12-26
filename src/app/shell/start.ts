@@ -1194,6 +1194,7 @@ RefStrip.open = showPreview;   // 【追加 0.410】
 AudioView.lateInfo = VideoView.lateInfo = () => StatusBar.update();
 // 【追加 0.1140】EPUB の章送りの帯と、章が変わったときの帯・状態の欄の描き直し
 EpubView.barAttach = () => PageBar.attach(EpubSpineSource);
+EpubView.reopen = () => { void showPreview(AppState.currentIndex, { force: true }); };   // 【追加 0.12391】青空文庫の「文字のまま」と「本」
 EpubView.changed = () => { PageBar.update(); StatusBar.update(); };
 PreviewHooks.selected = (f) => { TouchUi.updateFilePos(); TouchUi.updateCrumbs(); StatusBar._count(f); InspectPanel.sync(); if (CadTools.r && CadTools.r !== window.currentCadRenderer) CadTools.detach(); };   // 【変更 0.1063】検査の印の欄も今のファイルに
 PreviewHooks.shown = () => { PrintUi.sync(); PhotoPair.syncRight(); SecondWindow.show(false); CadDiffView.sync(); };   // 【変更 0.3345】図面でなくなったら重ね比べの帯を隠す   // 【変更 0.1068】別の窓も今の写真・PDF に   // 【変更 0.1065】並べた右の写真も今のファイルに   // 【追加 0.901】開いている印刷のパネルを今の表示に合わせる (0.877 のレビューの R5)

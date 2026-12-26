@@ -217,6 +217,9 @@ mod lotus;   // 【追加 0.11921】Lotus 1-2-3 のワークシート
 mod jhd;   // 【追加 0.11981】花子の図面 (.jhd)
 mod jac;   // 【追加 0.11992】古い三四郎のワークシート (.jac)
 mod jsd;   // 【追加 0.11991】三四郎のブック (.jsd・.jst)
+mod mobi;   // 【追加 0.12391】Mobipocket・Kindle の本 (.mobi・.prc・.azw・.azw3)
+mod aozora;   // 【追加 0.12391】青空文庫の書式のテキスト (ルビ・注記・外字) を章ごとの HTML に
+mod aozora_ids;   // 【追加 0.12391】番号の無い漢字の外字を部品の表で字に
 mod msg;   // 【追加 0.12101】Outlook のメール (.msg) を .eml に組み直す
 mod djvu;   // 【追加 0.12341】DjVu の文書 (.djvu) の器・ページの重ね合わせ・文字の層
 mod djvu_codec;   // 【追加 0.12341】DjVu の圧縮の復号 (ZP・BZZ・JB2・IW44)

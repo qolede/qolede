@@ -129,6 +129,10 @@ export class EpubBook {   // 開いた EPUB 1 冊 (書庫の中身と、OPF・�
   toc: EpubTocEntry[] = [];
   obfuscated = new Set<string>();
   notes: string[] = [];   // 開けたが気づいたこと (属性の欄に出す)
+  formatName = 'EPUB';    // 【追加 0.12391】形式の名前 (属性の欄)
+  pageUnit = false;       // 【追加 0.12391】読む順の 1 つがページか (漫画の書庫)。違えば章
+  plainText = false;      // 【追加 0.12391】文字のファイルを本にしたもの (青空文庫) か。「文字のまま」「横書き」のボタンを出す
+  setVertical(_v: boolean): void {}   // 【追加 0.12391】縦書き・横書きを替える (plainText のものだけ)
   constructor(file: Blob) { this.file = file; }
 
   // EPUB を開く。container.xml から OPF を引き、目次・本の並び (spine)・本の情報を読む

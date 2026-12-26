@@ -90,6 +90,7 @@ if (!quick && built) {
   run('右回転・左回転 (Edge)', node, ['tests/regress/rotate-smoke.mjs', html], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 4) }));   // 【追加 0.2221】
   run('Office の数式・新しいグラフ (Edge)', node, ['tests/regress/ooxml-extras-smoke.mjs', html], (code, out) => ({ ok: code === 0 && /エラーなし/.test(out), show: tail(out, 4) }));   // 【追加 0.1106】
   run('EPUB の表示 (Edge)', node, ['tests/regress/epub-smoke.mjs', html], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 4) }));   // 【追加 0.9031】
+  run('電子書籍 (漫画の書庫・青空文庫・MOBI・AZW3) の表示 (Edge)', node, ['tests/regress/ebook-smoke.mjs', html], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 4) }));   // 【追加 0.12391】
   run('EPUB の XML を部品と DOMParser で (Edge)', node, ['tests/regress/epub-wasm-compare.mjs', '20000'], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 4) }));   // 【追加 0.9031】
   run('ZIP の展開を部品と内蔵の展開で (Edge)', node, ['tests/regress/zip-wasm-compare.mjs', '20000'], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 4) }));   // 【追加 0.9401】
   run('IFC の流し読みの部品と前の道 (Edge)', node, ['tests/regress/ifc-wasm-compare.mjs', '2000'], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 6) }));   // 【追加 0.9441】

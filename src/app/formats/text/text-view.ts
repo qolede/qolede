@@ -36,6 +36,7 @@ import { GridView } from '../geo/grid-view';
 import { msgToEml } from '../../../common/msg';   // 【追加 0.12101】
 import { fileExt } from '../../../common/file-ext';
 import { latexPage, MATHML_EXTS, mathmlPage, TEX_EXTS } from '../tex/tex-page';   // 【追加 0.12371】
+import { EpubView } from '../ebook/epub-view';   // 【追加 0.12391】青空文庫のテキストを本の形に
 import { HTML_EXTS, HtmlPage } from './html-page';   // 【追加 0.3391】HTML をページの形で   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない
 // =================================================================================================
@@ -135,6 +136,7 @@ const TextView_ = {
   htmlMode: 'md',        // 【追加 0.3391】HTML はページ (md) か文字 (text) か
   isHtml: false,
   pageKind: 'html' as 'html' | 'tex' | 'mathml',   // 【追加 0.12371】「ページ」にするもの (isHtml のとき)。LaTeX の文書・MathML も HTML に直して同じ所で見る
+  isBook: false,   // 【追加 0.12391】本の形でも見られる文字のファイル (青空文庫) を、文字のまま見ているか
   treeMode: 'tree',      // 【追加 0.390】JSON・YAML・XML は木 (tree) か文字 (text) か
   treeFmt: null as ReturnType<typeof DataTree.formatOf>,
   isLx: false,           // 【追加 0.480】LandXML は「図」も (平面・縦断・横断)
@@ -192,7 +194,7 @@ const TextView_ = {
       TextView.enc = TextView.encSel.value;
       TextView.render();
     });
-    pageEl('text-mode-table').addEventListener('click', () => TextView.setMode(TextView.isMd || TextView.isHtml ? 'md' : TextView.isMail ? 'mail' : (TextView.treeFmt ? 'tree' : 'table')));
+    pageEl('text-mode-table').addEventListener('click', () => TextView.isBook ? EpubView.setAsText(false) : TextView.setMode(TextView.isMd || TextView.isHtml ? 'md' : TextView.isMail ? 'mail' : (TextView.treeFmt ? 'tree' : 'table')));
     pageEl('text-mode-text').addEventListener('click', () => TextView.setMode('text'));
     pageEl('text-mode-map').addEventListener('click', () => TextView.setMode('map'));   // 【追加 0.476】
     pageEl('text-mode-draw').addEventListener('click', () => TextView.setMode('draw'));   // 【追加 0.480】
@@ -282,7 +284,7 @@ const TextView_ = {
     return true;
   },
   // 文字のファイルを開く (空・大きすぎ・2 進のものを見分け、文字コードを当てて出す)
-  async load(fileData: FileRec, token: number, opts?: { guessed?: boolean; step?: StepFormat }) {
+  async load(fileData: FileRec, token: number, opts?: { guessed?: boolean; step?: StepFormat; book?: boolean }) {
     TextView.dispose();
     const seq = TextView.seq;
     const f = fileOf(fileData);
@@ -318,6 +320,7 @@ const TextView_ = {
     TextView.bytes = u8;
     TextView.token = token;
     TextView.guessed = !!opts?.guessed;
+    TextView.isBook = !!opts?.book;   // 【追加 0.12391】
     TextView.detected = TextView.detect(u8);
     TextView.enc = 'auto';
     const ext = ext0 === 'kmz' ? (TextView.loadNote ? 'txt' : 'kml') : ext0 === 'dbf' ? (got.note.startsWith('dBASE') ? 'csv' : 'txt') : isMsg ? ('mail' in got ? 'eml' : 'txt') : ext0;   // 読めなかった KMZ は理由の文字を出す
@@ -361,8 +364,8 @@ const TextView_ = {
     mapBtn.title = (TextView.isGeo ? (ext === 'xml' ? 'GML' : DataTree.formatName(ext)) + ' を地図に描く' : '地図') + ' (インターネットに繋がっているときだけ。背景は国土地理院の地図)';
     const richBtn = pageEl('text-mode-table');
     const what = TextView.isMd ? 'Markdown' : TextView.isHtml ? { html: 'HTML', tex: 'LaTeX の文書', mathml: 'MathML' }[TextView.pageKind] : TextView.isMail ? (ext === 'eml' ? 'メール' : 'Web ページ') : (TextView.treeFmt ? DataTree.formatName(ext) : 'CSV');
-    richBtn.textContent = TextView.isHtml ? 'ページ' : TextView.isMd || TextView.isMail || TextView.treeFmt ? '整形' : '表';
-    richBtn.title = TextView.isHtml && TextView.pageKind === 'tex' ? 'LaTeX の文書を読みやすい形に直して見る (改行・改ページ・図の位置は、組んだ紙と違います)' : TextView.isHtml && TextView.pageKind === 'mathml' ? 'MathML を数式の形で見る' : TextView.isHtml ? 'HTML をページの形で見る (スクリプトは動かさず、成果品の外のファイルは読みに行きません)' : TextView.isMd ? 'Markdown を整形して見る' : TextView.isMail ? what + ' を整形して見る (本文・添付ファイル)' : (TextView.treeFmt ? what + ' を木の形で見る' : 'CSV を表で見る');
+    richBtn.textContent = TextView.isBook ? '本' : TextView.isHtml ? 'ページ' : TextView.isMd || TextView.isMail || TextView.treeFmt ? '整形' : '表';
+    richBtn.title = TextView.isBook ? '青空文庫の書式を、縦書き・ルビ・目次のある本の形で見る' : TextView.isHtml && TextView.pageKind === 'tex' ? 'LaTeX の文書を読みやすい形に直して見る (改行・改ページ・図の位置は、組んだ紙と違います)' : TextView.isHtml && TextView.pageKind === 'mathml' ? 'MathML を数式の形で見る' : TextView.isHtml ? 'HTML をページの形で見る (スクリプトは動かさず、成果品の外のファイルは読みに行きません)' : TextView.isMd ? 'Markdown を整形して見る' : TextView.isMail ? what + ' を整形して見る (本文・添付ファイル)' : (TextView.treeFmt ? what + ' を木の形で見る' : 'CSV を表で見る');
     pageEl('text-mode-text').hidden = binMesh;
     pageEl('text-mode-text').title = (TextView.step ? STEP_FORMAT_NAME[TextView.step] : TextView.isIfc ? 'IFC' : what) + ' を文字のまま見る';
     TextView.mdEl.setAttribute('aria-label', TextView.treeFmt ? what + ' の木の表示領域' : TextView.isMail ? what + ' の表示領域' : 'Markdown の表示領域');
@@ -377,8 +380,8 @@ const TextView_ = {
     //   0.3861 までは頭の 4 KB を文字として読んだ文字コード (Shift_JIS など) が欄と状態の欄に出ていた (60 回目のレビュー)
     (TextView.encSel.parentElement as HTMLElement).hidden = binMesh;
     (TextView.wrapChk.parentElement as HTMLElement).hidden = binMesh;
-    richBtn.hidden = !(TextView.isCsv || TextView.isMd || TextView.isHtml || TextView.isMail || TextView.treeFmt);
-    TextView.modeBox.hidden = !(TextView.isCsv || TextView.isMd || TextView.isHtml || TextView.isMail || TextView.treeFmt || TextView.isPts || TextView.isIfc || !!TextView.step || !!TextView.gridKind);
+    richBtn.hidden = !(TextView.isCsv || TextView.isMd || TextView.isHtml || TextView.isBook || TextView.isMail || TextView.treeFmt);
+    TextView.modeBox.hidden = !(TextView.isCsv || TextView.isMd || TextView.isHtml || TextView.isBook || TextView.isMail || TextView.treeFmt || TextView.isPts || TextView.isIfc || !!TextView.step || !!TextView.gridKind);
     TextView.bar.hidden = false;
     await TextView.render();
   },

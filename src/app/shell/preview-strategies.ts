@@ -408,7 +408,11 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       if (isPreviewStale(token)) return;
       if (kind) { await OfficeView.load(fileData, token); return; }
     }
-    await TextView.load(fileData, token);
+    // 【追加 0.12391】青空文庫の書式のテキストは本の形で (縦書き・ルビ・目次)。「文字のまま」を選んでいれば、いつもの文字の表示に「本」のボタンを出す
+    const book = await EpubView.wantsText(fileData);
+    if (isPreviewStale(token)) return;
+    if (book === 'book') { await EpubView.load(fileData, () => !isPreviewStale(token)); return; }
+    await TextView.load(fileData, token, { book: !!book });
   },
   cad: async (fileData, _viewImageEl, token) => {
     // 【追加 0.756】.p21 は SXF の図面のほか、3D の STEP (AP203・AP214・AP242 など) のこともある。FILE_SCHEMA で見分け、3D なら StepView で

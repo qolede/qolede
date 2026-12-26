@@ -14,9 +14,11 @@
 // ・フレーム (frameset) のページは、フレームの中のページへのリンクの一覧にする (フレームは使わない)。
 // ・古い書き方の見た目の属性 (bgcolor・font・table の border・cellpadding・<a name>) は、消毒の前に style・id に直す (消毒は通さないため)。
 // =================================================================================================
-import { AppState } from '../../base/app-state';
+import { legacyToStyle } from './legacy-style';
+import { findDeliveryFile } from '../../base/delivery-file';   // 【変更 0.12391】0.12381 まではここにあった (青空文庫の挿絵でも使う)
 import { escapeHtml, showToast } from '../../base/prelude';
 import { EpubView } from '../ebook/epub-view';
+import { gaijiChar } from '../ebook/aozora-read';   // 【追加 0.12391】
 import type { EpubBook } from '../ebook/epub-read';
 import { FormatError } from '../../../common/errors';
 import { EPUB_PART_BYTES } from '../../../common/limits';
@@ -33,18 +35,6 @@ const TYPES: Record<string, string> = {
   otf: 'font/otf', ttf: 'font/ttf', woff: 'font/woff', woff2: 'font/woff2'
 };
 const typeOfPath = (p: string) => TYPES[((/\.([a-z0-9]+)$/i.exec(p) || [])[1] || '').toLowerCase()] || 'application/octet-stream';   // 拡張子から種類 (MIME) を決める
-
-/* 成果品の中のファイルを道筋で引く (大文字・小文字の違いは許す。Windows で作った成果品の参照のため) */
-export function findDeliveryFile(path: string): { id: string; file: File } | null {
-  const pick = (i: number | undefined) => {   // 番号のファイルを、番号と中身の組にする (無ければ null)
-    const f = i !== undefined && i >= 0 ? AppState.files[i] : null;
-    return f && f.file ? { id: String(f.id), file: f.file as File } : null;
-  };
-  const hit = pick(AppState.fileIdMap.get(path));
-  if (hit) return hit;
-  const w = path.toLowerCase();
-  return pick(AppState.files.findIndex(f => String(f.id).toLowerCase() === w));
-}
 
 /* フレームのページ (frameset) を、フレームの中のページへのリンクの一覧にする。フレームが無ければそのまま */
 export function unframe(text: string): string {
@@ -71,54 +61,6 @@ export function unframe(text: string): string {
   return t;
 }
 
-// 古い書き方の font の size (1〜7) の大きさ
-const FONT_SIZES = ['', 'x-small', 'small', 'medium', 'large', 'x-large', 'xx-large', 'xxx-large'];
-const COLOR = /^(#[0-9a-f]{3,8}|[a-z]{3,20})$/i;
-/* 消毒の前に、古い書き方の見た目の属性を style・id に直す (消毒は bgcolor・font・border などを通さない) */
-export function legacyToStyle(from: Element) {
-  const d = from.ownerDocument;
-  // 要素の style の前に宣言 s を足す (元の宣言が後ろなので元の指定が勝つ)
-  const addStyle = (e: Element, s: string) => { const o = e.getAttribute('style') || ''; e.setAttribute('style', s + (o ? ';' + o : '')); };
-  const all = [from].concat(Array.from(from.getElementsByTagName('*')));
-  for (const e of all) {
-    const tag = e.localName.toLowerCase();
-    const bg = (e.getAttribute('bgcolor') || '').trim();
-    if (bg && COLOR.test(bg)) addStyle(e, 'background-color:' + bg);
-    if (tag === 'body') {
-      const t = (e.getAttribute('text') || '').trim();
-      if (t && COLOR.test(t)) addStyle(e, 'color:' + t);
-    }
-    if (tag === 'a' && e.getAttribute('name') && !e.getAttribute('id')) e.setAttribute('id', e.getAttribute('name') as string);
-    if (tag === 'table') {
-      const b = parseInt(e.getAttribute('border') || '', 10);
-      const pad = parseInt(e.getAttribute('cellpadding') || '', 10);
-      const sp = parseInt(e.getAttribute('cellspacing') || '', 10);
-      if (b > 0) addStyle(e, 'border:' + Math.min(b, 20) + 'px outset #999');
-      if (sp >= 0) addStyle(e, 'border-spacing:' + Math.min(sp, 50) + 'px');
-      for (const c of Array.from(e.querySelectorAll('td, th'))) {
-        if (c.closest('table') !== e) continue;   // 入れ子の表のセルは、その表の属性で
-        if (b > 0) addStyle(c, 'border:1px inset #999');
-        if (pad >= 0) addStyle(c, 'padding:' + Math.min(pad, 50) + 'px');
-      }
-      if (e.getAttribute('align') && /^(center)$/i.test(e.getAttribute('align') as string)) addStyle(e, 'margin-inline:auto');
-    }
-    if (tag === 'font') {
-      const st: string[] = [];
-      const c = (e.getAttribute('color') || '').trim();
-      if (c && COLOR.test(c)) st.push('color:' + c);
-      const sz = (e.getAttribute('size') || '').trim();
-      const n = /^[+-]\d$/.test(sz) ? 3 + parseInt(sz, 10) : parseInt(sz, 10);
-      if (n >= 1) st.push('font-size:' + FONT_SIZES[Math.min(7, n)]);
-      const face = (e.getAttribute('face') || '').replace(/["';{}<>\\]/g, '').trim();
-      if (face) st.push('font-family:' + face.split(',').map(s => '"' + s.trim() + '"').join(','));
-      const span = d.createElementNS('http://www.w3.org/1999/xhtml', 'span');
-      if (st.length) span.setAttribute('style', st.join(';'));
-      while (e.firstChild) span.appendChild(e.firstChild);
-      if (e.parentNode) e.parentNode.replaceChild(span, e);
-    }
-  }
-}
-
 /* 1 つの HTML のページを、EPUB の本文の組み立て (EpubView.build) が読める形にしたもの。中の部品は成果品の中から取る */
 export class HtmlBook {
   main: string;
@@ -140,7 +82,14 @@ export class HtmlBook {
   spineIndexOf(p: string) { return this.isMain(p) ? 0 : -1; }   // ページの番号 (ページは 1 つだけ)
   /* HTML として読む (XHTML でも、名前空間の無いものでも同じに読めるように) */
   parse(src: string): Document { return new DOMParser().parseFromString(src, 'text/html'); }
-  prepareBody(from: Element) { legacyToStyle(from); }   // 古い見た目の属性をスタイルに直す
+  /* 古い見た目の属性をスタイルに直す。【追加 0.12391】青空文庫の XHTML の外字の画像 (成果品の中に無い) は、説明の面区点の字にする */
+  prepareBody(from: Element) {
+    for (const im of Array.from(from.querySelectorAll('img.gaiji'))) {
+      const c = gaijiChar(im.getAttribute('alt') || '');
+      if (c) im.replaceWith(c);
+    }
+    legacyToStyle(from);
+  }
   async bytes(p: string, max = EPUB_PART_BYTES): Promise<Uint8Array> {   // p の中身 (max バイトまで。無ければ誤り)
     if (this.isMain(p)) return new TextEncoder().encode(this.text);
     const f = findDeliveryFile(p);
