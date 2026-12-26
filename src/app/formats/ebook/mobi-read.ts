@@ -65,6 +65,9 @@ export async function openMobi(file: Blob): Promise<EpubBook> {
   const n = dv.getUint16(76);
   if (78 + n * 8 > u8.length) throw new FormatError('Kindle・Mobipocket の本の目次が途中で切れています。');
   const at = Array.from({ length: n }, (_, i) => Math.min(dv.getUint32(78 + i * 8), u8.length)).concat(u8.length);
+  // 【追加 0.17403】記録の位置は前から後ろへ並ぶ決まり。壊れた目次で位置が前へ戻ると、記録どうしが重なり、合わせた大きさがファイルの
+  // 記録の数倍 (最大 65,535 倍) になってメモリーを使い切る。前の記録の位置より前へは戻さない (正しい本では何も変わらない)
+  for (let i = 1; i < n; i++) if (at[i] < at[i - 1]) at[i] = at[i - 1];
   const cuts = at.slice(0, n).map((a, i) => {
     const e = Math.max(a, at[i + 1]);
     return u8.subarray(a, i > 0 && e - a > WHOLE && isBulk(latin(u8, a, 4)) ? a + HEAD : e);

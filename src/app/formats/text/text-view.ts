@@ -693,11 +693,21 @@ const TextView_ = {
   // 大きな文字列は 2,000 行ずつの塊に分け、画面の外の塊は描かない (content-visibility)。
   // 1 つの塊のままだと、数 MB のログで全体の折り返し計算に十数秒かかっていた。
   // 塊に分けても、文字の選択・コピー・ページ内検索 (Ctrl+F) はそのまま使える。
+  hasLongLine(text: string): boolean {   // TEXT_CHUNK_CHARS 字を超える行があるか
+    for (let a = 0; a < text.length;) {
+      const k = text.indexOf('\n', a), e = k < 0 ? text.length : k;
+      if (e - a > TEXT_CHUNK_CHARS) return true;
+      a = e + 1;
+    }
+    return false;
+  },
   fill(text: string) {
     const el = TextView.el;
     el.textContent = '';
     TextView.longSplit = false;
-    if (text.length <= 256 * 1024) { el.textContent = text; return; }
+    // 【変更 0.17403】小さな文字列でも、TEXT_CHUNK_CHARS 字を超える行があれば塊に分ける。0.17402 までは 256 KB までを 1 つの塊のまま出し、
+    // 改行の無い 25 万字の日本語で折り返しの計算に 1 秒あまり止まった
+    if (text.length <= 256 * 1024 && !TextView.hasLongLine(text)) { el.textContent = text; return; }
     const frag = document.createDocumentFragment();
     const lh = TextView.size * 1.5;
     for (let start = 0; start < text.length;) {

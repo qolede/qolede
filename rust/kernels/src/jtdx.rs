@@ -997,7 +997,7 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
     let over = line / (half_chars as f64 / 2.0).max(4.0) / size - 1.0;
     let ls = if !by_count { pitch.map(|v| v as f64 / 1024.0) } else if step && over >= 0.0 { Some((over * 20.0 + 1e-6).floor() / 20.0) } else { None };
     if let Some(v) = ls { j.s(",\"charPitch\":"); j.num(v); }
-    if let Some(v) = line_gap && v < 10000 { j.s(",\"lineStep\":"); j.int((font + v) as i64); }
+    if let Some(v) = line_gap && v < 10000 { j.s(",\"lineStep\":"); j.int(font as i64 + v as i64); }
     if grid && by_count && step { j.s(",\"lineGrid\":true"); }
     if justify < 2 { j.s(",\"justify\":"); j.int(justify as i64); }
     j.s("}");
