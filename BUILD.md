@@ -214,6 +214,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | formats/ifc/ifc-reserve | web-ifc で形が取れなかった IFC の物を IfcOpenShell で取り直す本体側 (Worker は src/ios)。0.1128 から |
 | formats/ebook/epub-read・formats/ebook/epub-view | EPUB の読み取り (EpubBook) と表示 (EpubView。本文は影の木の中)。0.1140 から |
 | formats/xdw/xdw-read・formats/xdw/xdw-paint・formats/xdw/xdw-view | DocuWorks の文書・バインダーの読み取り (rust/xdw の wasm、EZPZ File XDW の ezpzxdw-core)、ページの絵を canvas に描く所 (EZPZ File XDW のエディタから写した)、1 ページずつ絵にして画像と同じく出すページ送り (XdwPager)。0.2662 から |
+| formats/djvu/djvu-read・formats/djvu/djvu-view | DjVu の文書を 1 ページずつ絵にして画像と同じく出すページ送り (DjvuPager) と、部品とのやりとり。読み取り・復号は rust/kernels の djvu.rs (器・ページの重ね合わせ・文字の層)・djvu_codec.rs (ZP 符号・BZZ・JB2・IW44)。0.12341 から |
 | formats/pdf/pdf-outline・formats/pdf/pdf-find | PDF のしおり (目次) と、本文で探したときに見つけた文字の印。0.1061・0.1069 から |
 
 `src/manifest.json` は、つなぐ順番。ファイルを足すときはここにも足す。

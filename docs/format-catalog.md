@@ -12,7 +12,7 @@ Qolédé での扱い: PDF は WEBブラウザの PDF 表示 (標準PDF) か、�
 
 ## image（画像）
 
-Qolédé での扱い: 画像として表示。TIFF・JPEG 2000・JPEG XL・JPEG XR は同梱の部品でも表示できる。DocuWorks の文書は同梱の部品で 1 ページずつ絵にして表示する。HEIC・HEIF は WEBブラウザに任せるので、Safari など対応するものでだけ表示 (Edge・Chrome では表示できない)。
+Qolédé での扱い: 画像として表示。TIFF・JPEG 2000・JPEG XL・JPEG XR は同梱の部品でも表示できる。DocuWorks と DjVu の文書は同梱の部品で 1 ページずつ絵にして表示する。HEIC・HEIF は WEBブラウザに任せるので、Safari など対応するものでだけ表示 (Edge・Chrome では表示できない)。
 
 | 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
 |---|---|---|---|---|
@@ -31,6 +31,7 @@ Qolédé での扱い: 画像として表示。TIFF・JPEG 2000・JPEG XL・JPEG
 | jp2, j2k, j2c, jpx, jpf, jpc | JPEG 2000 | ウェーブレット変換を使う JPEG の後継形式。可逆圧縮や段階的表示に対応する。jp2 が基本のファイル形式、jpx は Part 2 拡張、j2k/j2c/jpc は裸のコードストリーム。 | ISO/IEC 15444-1 = ITU-T T.800 | https://ja.wikipedia.org/wiki/JPEG_2000 https://jpeg.org/jpeg2000/ https://www.itu.int/rec/T-REC-T.800 https://github.com/uclouvain/openjpeg |
 | jxr, hdp, wdp | JPEG XR | Microsoft の HD Photo を基に標準化された画像形式。可逆・非可逆圧縮と高ビット深度・HDR に対応する。hdp・wdp は前身の HD Photo / Windows Media Photo の拡張子。 | ISO/IEC 29199-2 = ITU-T T.832 | https://ja.wikipedia.org/wiki/JPEG_XR https://jpeg.org/jpegxr/ https://www.itu.int/rec/T-REC-T.832 https://github.com/4creators/jxrlib |
 | xdw, xbd | DocuWorks 文書・バインダー | 富士フイルムビジネスイノベーション（旧富士ゼロックス）の文書管理ソフト DocuWorks の文書（xdw）と、文書を束ねたバインダー（xbd）。スキャンした書類や、ほかのソフトから印刷して作った文書が入り、官公庁の配布資料や工事の書類で使われることがある。Qolédé では 1 ページずつ絵にして画像と同じく表示する（読み取りは EZPZ File XDW の部品、MIT）。合言葉・電子証明書で保護された文書は開けない。 | 非公開（EZPZ File XDW が公開の見本から調べた仕様書 docs/spec/XDW-FORMAT.md） | https://ja.wikipedia.org/wiki/DocuWorks https://github.com/ezpzfile/ezpzfile-xdw https://github.com/ezpzfile/ezpzfile-xdw/blob/main/docs/spec/XDW-FORMAT.md |
+| djvu, djv | DjVu（デジャヴ） | スキャンした本や書類のための文書形式。文字・線の白黒の層と、紙・写真の色の層を分けて圧縮するので、高い解像度のまま小さくなる。図書館や文書館の電子化で使われ、文字認識の結果を入れられる。Qolédé では 1 ページずつ絵にして画像と同じく表示し、入っている文字は「本文で探す」で探せる（読み取りは自前の Rust）。しおり・リンク・注釈は出さない。ページが別々のファイルに分かれた作り（目次だけの .djvu）は開けない。 | DjVu 3 仕様書（LizardTech、2005 年 11 月） | https://ja.wikipedia.org/wiki/DjVu https://www.djvu.org/ https://djvu.sourceforge.net/ https://djvu.sourceforge.net/specs/djvu3changes.txt |
 
 ## cad（CAD図面）
 

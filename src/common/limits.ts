@@ -519,6 +519,10 @@ export const XDW_THUMB_FILE_BYTES = mb(80);          // 縮小画像を作る文
 export const XDW_PAGE_DPI = 250;                     // ページを描く細かさ (1 インチの画素)
 export const XDW_PAGE_PIXELS = 16_000_000;           // 1 ページの絵の画素の上限
 export const XDW_MEASURE_CACHE = 20_000;             // 字の幅を覚えておく数 (超えたら忘れる)
+// 【追加 0.12341】DjVu (.djvu・.djv)。文書は丸ごと部品の記憶に置く。ページは元の画素で描き、上限を超えたら縮める (A4・600 dpi は 3,500 万画素)
+export const DJVU_FILE_BYTES = mb(512);              // 開く文書の大きさ
+export const DJVU_THUMB_FILE_BYTES = mb(80);         // 縮小画像を作る文書の大きさ
+export const DJVU_PAGE_PIXELS = 16_000_000;          // 1 ページの絵の画素の上限
 // 【追加 0.11081】3D Gaussian Splatting (formats/points/gs-view)
 export const GS_MAX_SPLATS = 4_000_000;             // 残すガウスの数 (これより多ければ間引く。WebGL2 の表 4096 × 16384 と GPU のメモリー 64 バイト / 個から)
 export const GS_LOD_META_BYTES = mb(64);            // 【追加 0.11371】lod-meta.json の大きさの上限 (木の表は数 MB)
