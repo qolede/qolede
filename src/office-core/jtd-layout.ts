@@ -535,7 +535,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     if (ind) {
       // 【変更 0.10861】字下げの 1 字は字送り (文字の大きさ + 字間)。一太郎の PDF で、4 字下げの行の頭は余白から 4 × 字送りの所にあった
       // (字送り 3.95 mm・文字の大きさ 3.70 mm の文書で 1 字あたり 0.25 mm、8 字下げで 2 mm 左にずれていた)。0.10860 までは文字の大きさ (em) で測っていた
-      const own = ind.emPt && ps ? ind.emPt / ps.fontPt * indEm : indEm;   // 【追加 0.17261】段落スタイルの字下げは、スタイルの字で数える
+      const own = ind.emPt && ps ? ind.emPt / ps.fontPt * indEm : indEm;   // 【追加 0.12431】段落スタイルの字下げは、スタイルの字で数える
       const u = (v: number) => ind.mm ? v / 100 + 'mm' : 'calc(' + v / 2 * own + ' * (1em + var(--jtd-ls, 0em)))';
       if (ind.left) el.style.paddingInlineStart = u(ind.left);   // 【変更 0.275】行の始まりの側 (横書きは左、縦書きは上)
       if (ind.right) el.style.paddingInlineEnd = u(ind.right);
