@@ -29,18 +29,19 @@ fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }   // JS の Math.cos
 // 上限 (src/common/limits.ts の台帳の値。meta_limits で受け取る)
 // ---------------------------------------------------------------------------------------------
 #[derive(Clone, Copy)]
-struct Limits { font_height: f64, poly_items: f64, poly_points: f64, draw_side: f64, image_pixels: f64, emf_wrap: f64, wmf_wrap: f64, dib_bytes: f64, wmf_extent: f64, wmf_records: f64, svg_parts: f64, emf_records_jtd: f64 }   // 読み方の上限の値 (JS の limits.ts から受け取る)
-static mut LIMITS: Limits = Limits { font_height: 0.0, poly_items: 0.0, poly_points: 0.0, draw_side: 0.0, image_pixels: 0.0, emf_wrap: 0.0, wmf_wrap: 0.0, dib_bytes: 0.0, wmf_extent: 0.0, wmf_records: 0.0, svg_parts: 0.0, emf_records_jtd: 0.0 };
+struct Limits { font_height: f64, poly_items: f64, poly_points: f64, draw_side: f64, image_pixels: f64, emf_wrap: f64, wmf_wrap: f64, dib_bytes: f64, wmf_extent: f64, wmf_records: f64, svg_parts: f64, emf_records_jtd: f64, play_records: f64, play_parts: f64, play_pixels: f64, play_bytes: f64 }   // 読み方の上限の値 (JS の limits.ts から受け取る)
+static mut LIMITS: Limits = Limits { font_height: 0.0, poly_items: 0.0, poly_points: 0.0, draw_side: 0.0, image_pixels: 0.0, emf_wrap: 0.0, wmf_wrap: 0.0, dib_bytes: 0.0, wmf_extent: 0.0, wmf_records: 0.0, svg_parts: 0.0, emf_records_jtd: 0.0, play_records: 0.0, play_parts: 0.0, play_pixels: 0.0, play_bytes: 0.0 };
 fn lim() -> Limits { unsafe { *(&raw const LIMITS) } }   // 今の上限
 /// 【追加 0.10731】一太郎の図の EMF の命令の数の上限 (jtd_read.rs が埋め込みの EMF の絵に使う)
 pub(crate) fn emf_records_jtd() -> f64 { lim().emf_records_jtd }
 
 /// 上限を受け取る (EMF_FONT_HEIGHT, EMF_POLY_ITEMS, EMF_POLY_POINTS, JTD_DRAW_SIDE, JTD_IMAGE_PIXELS, METAFILE_EMF_WRAP_BYTES,
-/// METAFILE_WMF_WRAP_BYTES, WMF_DIB_BYTES, WMF_EXTENT, WMF_RECORDS, WMF_SVG_PARTS, EMF_RECORDS_JTD の順)
+/// METAFILE_WMF_WRAP_BYTES, WMF_DIB_BYTES, WMF_EXTENT, WMF_RECORDS, WMF_SVG_PARTS, EMF_RECORDS_JTD の順、
+/// 【追加 0.13214】METAFILE_PLAY_RECORDS, METAFILE_PLAY_PARTS, METAFILE_PLAY_PIXELS, JTD_PLAY_SVG_BYTES の順)
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
-pub unsafe extern "C" fn meta_limits(a: f64, b: f64, c: f64, d: f64, e: f64, f: f64, g: f64, h: f64, i: f64, j: f64, k: f64, l: f64) { unsafe {
-    LIMITS = Limits { font_height: a, poly_items: b, poly_points: c, draw_side: d, image_pixels: e, emf_wrap: f, wmf_wrap: g, dib_bytes: h, wmf_extent: i, wmf_records: j, svg_parts: k, emf_records_jtd: l };
+pub unsafe extern "C" fn meta_limits(a: f64, b: f64, c: f64, d: f64, e: f64, f: f64, g: f64, h: f64, i: f64, j: f64, k: f64, l: f64, m: f64, n: f64, o: f64, p: f64) { unsafe {
+    LIMITS = Limits { font_height: a, poly_items: b, poly_points: c, draw_side: d, image_pixels: e, emf_wrap: f, wmf_wrap: g, dib_bytes: h, wmf_extent: i, wmf_records: j, svg_parts: k, emf_records_jtd: l, play_records: m, play_parts: n, play_pixels: o, play_bytes: p };
 }}
 
 /// 前の TypeScript で例外 (DataView の範囲の外の読み) になった所
@@ -671,7 +672,45 @@ pub(crate) fn cut_snapshot(b: &[u8], v: &mut Vector, cut: f64) -> bool {
     (v.svg, v.h) = (f, h);
     true
 }
-pub(crate) fn press(b: &[u8]) -> R<Option<Vector>> {   // 一太郎の貼った図の入れ物 (ENHMETA か WMFC に包んだ METAFILE) を EMF・WMF の図にして返す (分割された WMFC はつなぐ)
+/// 【追加 0.13214】図の入れ物 (ENHMETA か、WMFC に包んだ METAFILE) の中の EMF。合わなければ None
+fn wrapped_emf(b: &[u8]) -> Option<std::borrow::Cow<'_, [u8]>> {
+    use std::borrow::Cow;
+    let u = |p: usize| crate::metafile_canvas::u32at(b, p) as usize; let w = |p: usize| crate::metafile_canvas::u16at(b, p);
+    if b.len() >= 140 && matchs(b, 0, b"ENHMETA\0") && matchs(b, 72, b" EMF") { return Some(Cow::Borrowed(&b[32..])); }
+    if b.len() < 218 || !matchs(b, 0, b"METAFILE") || w(48) != 1 || w(50) != 9 || w(70) != 0x626 || w(72) != 15 || !matchs(b, 76, b"WMFC") || u(80) != 1 || u(84) != 0x10000 { return None; }
+    if u(94) != 1 || u(102) != 0 {
+        if u(94) < 2 { return None; }
+        return split_wmfc(&b[48..]).0.filter(|e| e.len() == u(106)).map(Cow::Owned);
+    }
+    b.get(110..110usize.checked_add(u(106))?).map(Cow::Borrowed)
+}
+/// 【追加 0.13214】前からの読み (emf) の結果が、白紙か、画像の記録 (BitBlt・StretchBlt・MaskBlt・PlgBlt・SetDIBitsToDevice・StretchDIBits・
+/// AlphaBlend・TransparentBlt) を描けずに残したか
+fn poor(v: &Vector) -> bool {
+    if v.svg.ends_with("\"></svg>") { return true; }
+    let Some(at) = v.json.find("\"unsupportedRecords\":[") else { return false };
+    let t = &v.json[at + 22..]; let t = &t[..t.find(']').unwrap_or(0)];
+    t.split(',').filter_map(|x| x.parse::<u32>().ok()).any(|x| matches!(x, 76..=81 | 114 | 116))
+}
+/// 【変更 0.13214】一太郎・花子に貼った図の控え。前からの読み (press_old) で描けない・白紙になる・画像が欠ける EMF は、
+/// 単体の EMF の読み (metafile_play.rs。0.12401) で描く。0.12421 までは、画像 (StretchDIBits) だけの控え 108 個が、知らせも無く白紙で出ていた
+/// (見本 19,459 文書の調べ)。前からの読みで形が描けた図は変えない
+pub(crate) fn press(b: &[u8]) -> R<Option<Vector>> {
+    let r = press_old(b);
+    if b.starts_with(b"JSSnapShot") || matches!(&r, Ok(Some(v)) if !poor(v)) { return r; }
+    let l = lim();
+    if b.len() as f64 > l.emf_wrap { return r; }
+    let Some(e) = wrapped_emf(b) else { return r };
+    let caps = crate::metafile_canvas::Caps { records: l.play_records, parts: l.play_parts, pixels: l.play_pixels, bytes: l.play_bytes };
+    let Some(d) = crate::metafile_play::play_emf(&e, caps, 0) else { return r };
+    if d.parts == 0 || !(d.w > 0.0 && d.h > 0.0) { return r; }
+    let Ok(svg) = String::from_utf8(d.svg) else { return r };
+    let mut j = format!("{{\"format\":\"emf\",\"width\":{},\"height\":{},\"texts\":[],\"unsupportedRecords\":[", jsnum(d.w), jsnum(d.h));
+    j.push_str(&d.skipped.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(","));
+    j.push_str(if d.cut { "],\"approximate\":true,\"truncated\":true}" } else { "],\"approximate\":true}" });
+    Ok(Some(Vector { json: j, svg, w: d.w, h: d.h }))
+}
+fn press_old(b: &[u8]) -> R<Option<Vector>> {   // 一太郎の貼った図の入れ物 (ENHMETA か WMFC に包んだ METAFILE) を EMF・WMF の図にして返す (分割された WMFC はつなぐ)
     let l = lim();
     if b.starts_with(b"JSSnapShot") {   // 【追加 0.12171】古い控え。0.12151 までは描けない図と数えていた
         if b.len() as f64 > l.emf_wrap { return Ok(None); }
