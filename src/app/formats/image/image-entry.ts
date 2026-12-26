@@ -13,6 +13,7 @@
 // =================================================================================================
 import { bigLimitOf } from '../../base/big-limit';   // 【変更 0.2871】上限は「開く」を押したかで変わる (shell/big-file)
 import { tiffPages } from '../../../tiff/tiff-pdf';
+import { jbigKind } from '../../../tiff/jbig-file';   // 【追加 0.17201】
 import { pageInfo } from '../../../tiff/tiff-decoder';
 import { Jpx } from './jpx';
 import { JxlJxr } from './jxl-jxr';
@@ -28,6 +29,7 @@ export const browserTiffInfo = new WeakMap<Blob, { width: number; height: number
 export async function measureImage(fmt: NativeFmt, file: Blob): Promise<{ pixels?: number; tiff?: TiffBrief | null }> {
   if (fmt === 'tiff') {
     if (file.size > bigLimitOf('tiff', file)) return { tiff: null };   // 自前の道が「大きすぎる」と理由を出す
+    if (jbigKind(new Uint8Array(await file.slice(0, 64).arrayBuffer()))) return { tiff: null };   // 【追加 0.17201】JBIG・JBIG2 は自前の道だけ
     const { pages } = tiffPages(await file.arrayBuffer());
     const p = pages[0];
     if (!p) return { tiff: null };

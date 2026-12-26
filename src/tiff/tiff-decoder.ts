@@ -530,7 +530,7 @@ async function decodeIfd(buffer: ArrayBuffer, pg: TiffPage, pageCount: number, p
       if (expected > MAX_DECODE_BYTES) throw new UserError('画像データのブロックサイズが大きすぎます。');
 
       let ccitt = false, kcomp = comp, fill = fillOrder === 2;
-      if (comp === 1 || comp === 32773 || comp === 5) { /* tiff_block が展開する */ }
+      if (comp === 1 || comp === 32773 || comp === 5 || isJbig(comp)) { /* tiff_block が展開する (【変更 0.17201】JBIG・JBIG2 も) */ }
       else if (comp === 8 || comp === 32946) {
         if (fill) raw = reverseBits(raw);
         try { raw = await inflate(raw, expected); zDone++; }
@@ -575,7 +575,9 @@ async function decodeIfd(buffer: ArrayBuffer, pg: TiffPage, pageCount: number, p
         if (step !== bhPix) { P[3] = rows; P[15] = by * blockH + r0; }
         withKernels((k, put) => {
           const d = put(part), pp = put(new Uint8Array(P.buffer)), ww = put(new Uint8Array(W.buffer));
-          k.tiff_block(d.ptr, d.len, pp.ptr, ww.ptr, W.length);
+          // 【追加 0.17201】JBIG・JBIG2 の壊れたブロックは飛ばして残りを描く (Deflate と同じ。全部だめなときだけ失敗にする)
+          if (k.tiff_block(d.ptr, d.len, pp.ptr, ww.ptr, W.length)) { zErr = new FormatError(new TextDecoder().decode(takeResult(k)) + '。'); return; }
+          if (isJbig(comp)) zDone++;
           const res = new Uint8Array(k.memory.buffer, k.result_ptr() >>> 0, k.result_len() >>> 0);
           if (chroma && cbcr && !ccitt) {
             // 【追加 0.975】面順次の YCbCr の Cb・Cr は、間引いたままの面に置き、最後に Y と合わせて RGB にする
@@ -633,6 +635,8 @@ async function decodeIfd(buffer: ArrayBuffer, pg: TiffPage, pageCount: number, p
     info: info
   }, tags);
 }
+
+const isJbig = (comp: number) => comp === 9 || comp === 34661 || comp === 34715;   // 【追加 0.17201】JBIG (T.85・ISO) と JBIG2 の圧縮か
 
 // 【変更 0.1731】JPEG (7)・旧方式の JPEG (6)・WebP (50001) で圧縮した TIFF を、原寸の RGBA (向きを付ける前) にする。
 //   0.1714 までは decode の中にあった (中身はそのまま。間引けないものを断るのと向きを付けるのは decode に残した)
@@ -1094,7 +1098,8 @@ function pageInfo(tags: TiffTags, comp: number, photometric: number, bps: number
   const COMP: Record<number, string> = {
     1: '無圧縮', 2: 'CCITT 1D (Modified Huffman)', 3: 'CCITT Group 3 (T.4)',
     4: 'CCITT Group 4 (T.6)', 5: 'LZW', 6: 'JPEG (旧方式)', 7: 'JPEG', 32809: 'ThunderScan', 32766: 'NeXT', 50001: 'WebP', 50002: 'JPEG XL', 52546: 'JPEG XL (DNG)',   // 【追加 0.975】【追加 0.8521】JPEG XL
-    8: 'Deflate', 32773: 'PackBits', 32946: 'Deflate'
+    8: 'Deflate', 32773: 'PackBits', 32946: 'Deflate',
+    9: 'JBIG (T.85)', 34661: 'JBIG (T.82)', 34715: 'JBIG2 (T.88)'   // 【追加 0.17201】
   };
   const PHOTO: Record<number, string> = { 0: 'WhiteIsZero', 1: 'BlackIsZero', 2: 'RGB', 3: 'パレット', 4: 'マスク', 5: 'CMYK', 6: 'YCbCr', 8: 'CIELab', 9: 'ICCLab' };   // 【変更 0.766】Lab の名前
   return {

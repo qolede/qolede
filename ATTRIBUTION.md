@@ -22,6 +22,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | [ESRI Shapefile Technical Description (1998)](https://www.esri.com/content/dam/esrisites/sitecore-archive/Files/Pdfs/library/whitepapers/pdfs/shapefile.pdf) | Shapefile (.shp・.shx・.dbf) の読み取り | |
 | [Esri ASCII raster format](https://desktop.arcgis.com/en/arcmap/latest/manage-data/raster-and-images/esri-ascii-raster-format.htm) | グリッドデータ (.asc) の読み取り | |
 | [TIFF Revision 6.0](https://www.itu.int/itudoc/itu-t/com16/tiff-fx/docs/tiff6.pdf)、Adobe TIFF Technical Note 2、[BigTIFF](https://libtiff.gitlab.io/libtiff/specification/bigtiff.html)、[GeoTIFF (OGC 19-008r4)](https://docs.ogc.org/is/19-008r4/19-008r4.html) | TIFF の復号 (自前のデコーダー) | 読み方が規格で決まらない所は [LibTIFF](https://libtiff.gitlab.io/libtiff/) の振る舞いに合わせた |
+| [ITU-T T.82](https://www.itu.int/rec/T-REC-T.82)・[T.85](https://www.itu.int/rec/T-REC-T.85)・[T.88](https://www.itu.int/rec/T-REC-T.88) | JBIG・JBIG2 の復号 (自前。`rust/kernels/src/jbig1.rs`・`jbig2.rs`、0.17201 から) | 下の JBIG-KIT・jbig2dec と答えを照らした |
 | 作業規程の準則 付録 7 公共測量標準図式 (国土地理院) | 数値地形図データ (DM・拡張 DM) の読み取り、取得分類コード | |
 | [SIMA (日本測量システム工業会)](https://www.jsima.or.jp/sima/index.html) | SIMA (.sim) の読み取り | |
 | [LandXML 1.2](http://www.landxml.org/)・J-LandXML | LandXML (3 次元設計データ) の表示 | |
@@ -137,6 +138,8 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | [OpenJTD rjtd と形式資料](https://github.com/OpenJTD/rjtd) | Apache-2.0 | 一太郎文書の構造 | 読み取りの移植元の資料 (`src/office-core/jtd.ts`) |
 | [tika-jtd](https://github.com/KHiyowa/tika-jtd) | Apache-2.0 | 一太郎文書の本文の取り出し | 参考 |
 | [OpenJTD corpus](https://github.com/OpenJTD/corpus) | Apache-2.0 | 一太郎 2026 で作ったルビの見本 (rb15) とその PDF | 読みが親文字より長いときの親文字の揃えを確かめた (0.7131、`src/styles/30-viewers.css`。見本は同梱していない) |
+| [JBIG-KIT](https://www.cl.cam.ac.uk/~mgk25/jbigkit/) 2.1 (Markus Kuhn) | GPL-2.0+ | JBIG の復号の手順と、決定的予測の表 | 手本にして自前で書いた (0.17201、`rust/kernels/src/jbig1.rs`)。表の値は規格と同じ |
+| [jbig2dec](https://jbig2dec.com/) (Artifex Software) | AGPL-3.0+ | JBIG2 の復号の答え合わせ | 結果と規格の表の値を突き合わせただけで、コードは写していない (0.17201、`rust/kernels/src/jbig2.rs`) |
 | [Namazu](http://www.namazu.org/) 2.0.21 の filter/taro56.pl | GPL-2.0+ | 一太郎 Ver.5・6 の本文の位置と制御の並びの長さ | 決まりを移して自前で書いた (0.11921、`rust/kernels/src/taro_old.rs`)。同じ配布物の試験用の文書を見て Ver.4 の形も確かめた (見本は同梱していない) |
 | [libwps](https://libwps.sourceforge.net/) 0.4.14 | MPL-2.0・LGPL-2.1+ | Lotus 1-2-3 (WK1・WK3・WK4・123) の記録の並び | 形式の説明として読み、自前で書いた (0.11921、`rust/kernels/src/lotus.rs`。コードは同梱していない) |
 | [ezdgn](https://github.com/monozukuri-ai/ezdgn) | MIT | MicroStation DGN の形式の決まり | 文書とソースで確かめて自前で書いた (コードは同梱していない) |
