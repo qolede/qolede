@@ -191,7 +191,17 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   let docWest = westOf(ps?.westFont), docDigit = westOf(ps?.digitFont);
   const docFaces = () => { const n = ps?.defaultFont !== undefined ? fontNames.get(ps.defaultFont) : undefined; return n && !/^ｼｽﾃﾑ/.test(n) ? [n] : []; };   // 文書の既定の書体の名前 (無いか、一太郎の仮の名前なら空の並び)
   const pen = document.createElement('canvas').getContext?.('2d') ?? null;
-  const westEm = (s: string, font: string) => { if (!pen) return s.length / 2; pen.font = '100px ' + font; return pen.measureText(s).width / 100; };   // 並びの幅 (字の大きさに対する割合)
+  // 【変更 0.17402】1 字の幅は書体ごとに覚える。枠の中の折り返し (wrapFree) が 1 字ずつ尋ね、そのたびに書体を設定して測っていた
+  // (10 万回で約 0.1 秒)。2 字以上の並びは字の組で詰まることがあるので、これまでどおりその都度測る
+  const westSeen = new Map<string, Map<string, number>>();
+  const westEm = (s: string, font: string) => {   // 並びの幅 (字の大きさに対する割合)
+    if (!pen) return s.length / 2;
+    const one = s.length === 1; let m = one ? westSeen.get(font) : undefined;
+    if (one) { if (!m) westSeen.set(font, m = new Map()); const v = m.get(s); if (v !== undefined) return v; }
+    pen.font = '100px ' + font; const w = pen.measureText(s).width / 100;
+    if (one) m!.set(s, w);
+    return w;
+  };
   // 【追加 0.12111】字の幅の丸めを字間で戻す (横書きだけ。縦の送りは書体の別の値で決まる)。baseFont・basePt: 今組んでいる所の標準の書体と大きさ
   const adv = ps && !vert ? new JtdAdvance(host) : null;
   const baseFontOf = () => docFont || (ps ? getComputedStyle(host).fontFamily : '');   // 標準の書体 (font-family)
