@@ -83,6 +83,9 @@ try {
   }
   // 判定の一覧 (設定を開いて「対応を確かめる」)
   await page.locator('#tb-settings').click();
+  // 【修正】「画像の表示」は 0.979 から「詳しい設定」に畳まれている。人と同じく、見出しを押して開いてから使う
+  const fold = page.locator('.set-sec.is-folded', { has: page.locator('#set-img-probe-run') }).locator('.set-sec-fold');
+  if (await fold.count()) await fold.click();
   await page.locator('#set-img-probe-run').click();
   await page.waitForFunction(() => document.querySelectorAll('#set-img-probe [data-state="未判定"]').length === 0, null, { timeout: 30000 });
   const probe = await page.evaluate(() => Array.from(document.querySelectorAll('#set-img-probe .set-img-probe-row')).map(r => ({ text: r.textContent, why: r.title, fmt: r.dataset.fmt, state: r.dataset.state })));
