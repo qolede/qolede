@@ -32,6 +32,7 @@ import { OfficeCore } from '../../office-core/index';   // 【追加 0.1136】�
 import { EMPTY_FILE_TEXT, TextView } from '../formats/text/text-view';   // 【変更 0.8421】EMPTY_FILE_TEXT
 import { docuworksHelp, showUnsupported } from './unsupported';   // 【変更 0.445】0.444 まではこのファイルの中にあった。【変更 0.2662】docuworksHelp
 import { XdwPage, XdwPager, XdwPageSource } from '../formats/xdw/xdw-view';   // 【追加 0.2662】
+import { DjvuPage, DjvuPager, DjvuPageSource } from '../formats/djvu/djvu-view';   // 【追加 0.12341】
 import { ArchiveView } from './archive-view';   // 【変更 0.1011】0.1010 までは shell/unsupported
 import { CadEmpty } from '../formats/cad/cad-empty';   // 【変更 0.1011】0.1010 までは shell/unsupported
 import { CadTools } from '../formats/cad/cad-tools';   // 【追加 0.1064】
@@ -186,6 +187,15 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
         img: viewImageEl, endHold: () => ImageHold.endHold(), isHolding: () => ImageHold.isHolding(),
         attachBar: () => PageBar.attach(XdwPageSource), updateBar: () => PageBar.update(), barIsMine: () => PageBar.src === XdwPageSource,
         fail: msg => showUnsupported(msg + ' ' + docuworksHelp()),
+      }, token);
+      return;
+    }
+    // 【追加 0.12341】DjVu も 1 ページずつ絵にして出す (formats/djvu)
+    if (DjvuPage.isName(fileData.name)) {
+      await DjvuPager.load(fileData, 0, {
+        img: viewImageEl, endHold: () => ImageHold.endHold(), isHolding: () => ImageHold.isHolding(),
+        attachBar: () => PageBar.attach(DjvuPageSource), updateBar: () => PageBar.update(), barIsMine: () => PageBar.src === DjvuPageSource,
+        fail: msg => showUnsupported(msg), clearFail: () => { pageEl('view-unsupported').style.display = 'none'; },
       }, token);
       return;
     }

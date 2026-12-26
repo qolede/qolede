@@ -1093,6 +1093,10 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   odf_chart_read(cp: number, cn: number, sp: number, sn: number): number;   // 【追加 0.11321】OpenDocument のグラフの読み (0 読めた・-2 RangeError)
   odf_math_clean(tp: number, tn: number): number;   // 【追加 0.11212】OpenDocument の数式を許した要素・属性だけの木に
   odf_math_svg(tp: number, tn: number, mode: number, w: number, h: number): number;   // 【追加 0.11213】MathML の木を文字・SVG に
+  // 【追加 0.12341】DjVu (djvu.rs)。開いた文書は部品の中に残る。data は部品を使う間そのまま置いておく
+  djvu_open(data: number, len: number): number;   // 0 = 開けた (takeF64 = ページごとに [幅, 高さ, dpi, 見出しの位置, 長さ]、文字 = 見出し)・1 = 読めない (takeResult = 理由)・2 = ページが別々のファイル
+  djvu_page(page: number, maxSide: number, maxPixels: number): number;   // 0 = 描けた (takeF64 = [幅, 高さ]、takeResult = RGBA)・1 = 理由
+  djvu_text(page: number): number;   // 0 = takeResult が文字の層の UTF-8 (無ければ空)・1 = 理由
   docx_defs(sp: number, sn: number, hasS: number, np: number, nn: number, hasN: number): number;   // 【追加 0.10783】スタイルと番号の定義
 }
 

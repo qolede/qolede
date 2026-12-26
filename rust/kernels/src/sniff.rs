@@ -69,6 +69,7 @@ fn format_of(b: &[u8], ext: &str, names: Option<&[&str]>, exts: u32, stage: i32)
         if has(b, 0, b"%PDF-") { return pdf(b, 0); }
         if n >= 4 && b[0] == 0x60 && (b[2] == 0x82 || (b[1] == 0x81 && b[3] == 0x82)) { return format!("xdw\n{}", if ext == "xbd" { "DocuWorks バインダー" } else { "DocuWorks 文書" }); }
         if has(b, 0, &[0xFF, 0xD8, 0xFF]) { return k("jpeg"); }
+        if has(b, 0, b"AT&TFORM") && (has(b, 12, b"DJVU") || has(b, 12, b"DJVM") || has(b, 12, b"PM44") || has(b, 12, b"BM44")) { return k("djvu"); }   // 【追加 0.12341】
         if has(b, 0, b"\x89PNG\r\n\x1a\n") { return k("png"); }
         if has(b, 0, b"GIF87a") || has(b, 0, b"GIF89a") { return k("gif"); }
         if has(b, 0, b"II*\0") || has(b, 0, b"MM\0*") { return k("tiff"); }

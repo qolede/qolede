@@ -18,6 +18,7 @@ Qolédé を作る中で分かったファイル形式の中身を、形式の�
 | [lotus-123.md](lotus-123.md) | Lotus 1-2-3 のワークシート (.wks・.wk1・.wj2・.wk3・.wj3・.wk4・.123) | 英語版の記録の並びは libwps、日本語版の所は無し |
 | [jw-cad.md](jw-cad.md) | Jw_cad (.jww・.jwc・.jws・.jwk) | JWW は Jw_cad の作り手の説明 (jwdatafmt) だけ、ほかは無し |
 | [dynacad-dcz.md](dynacad-dcz.md) | DynaCAD (.dcz・.bcz・.pzd) | 無し |
+| [djvu.md](djvu.md) | DjVu (.djvu・.djv) | 有り (決まっていない細部は DjVuLibre に合わせた) |
 | [dwg.md](dwg.md) | AutoCAD DWG (.dwg) | ODA の資料 (作り手のものではない) |
 | [dxf.md](dxf.md) | AutoCAD DXF (.dxf) | 有り |
 | [sxf.md](sxf.md) | SXF (.sfc・.sfz・.p21・.p2z・.saf) | 有り |

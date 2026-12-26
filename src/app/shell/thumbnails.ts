@@ -1,6 +1,7 @@
 import { ignored } from '../../common/ignore';
 import { XdwPage } from '../formats/xdw/xdw-view';   // 【追加 0.2662】
-import { XDW_THUMB_FILE_BYTES } from '../../common/limits';   // 【追加 0.2662】
+import { DJVU_THUMB_FILE_BYTES, XDW_THUMB_FILE_BYTES } from '../../common/limits';   // 【追加 0.2662】【変更 0.12341】DJVU
+import { DjvuPage } from '../formats/djvu/djvu-view';   // 【追加 0.12341】
 import { blobUrl } from '../../common/dispose';
 import { hasEmbeddedThumb, readEmbeddedCadThumb, type ThumbRgba } from '../../cad-engine/cad-thumb';   // 【変更 0.4401】DWG・DXF も (0.1761〜0.4400 は DynaCAD の dczThumbnail だけ)
 import type { CadDocument } from '../../cad-engine/index';   // 【追加 0.2081】
@@ -381,7 +382,7 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
           const gen = AppState.galleryGeneration;
           const gone = () => !el.isConnected || gen !== AppState.galleryGeneration;   // この縮小画像がもう要らなくなったか
           ImageEntry.thumb(el, fileData.file, fileData.name, gone, () => selfThumb(el, fileData, index, showBrokenIcon), createTrackedObjectURL, revokePreviewUrl);
-        } else if (XdwPage.isName(fileData.name)) {   // 【追加 0.2662】DocuWorks は 1 ページ目を描く (selfThumb)
+        } else if (XdwPage.isName(fileData.name) || DjvuPage.isName(fileData.name)) {   // 【追加 0.2662】DocuWorks は 1 ページ目を描く (selfThumb)【変更 0.12341】DjVu も
           revokePreviewUrl(url);
           selfThumb(el, fileData, index, showBrokenIcon);
         } else if (ext === 'svgz') {   // 【追加 0.250】展開した SVG を出す
@@ -558,6 +559,14 @@ function selfThumb(el: ThumbImg, fileData: FileRec, index: string, showBrokenIco
           showThumbBlob(el, async () => {
             if (fdFile.size > XDW_THUMB_FILE_BYTES) { showBrokenIcon(new Error('大きな DocuWorks 文書は縮小画像を作りません')); return null; }
             const r = await XdwPage.toBlob(fdFile, { maxSide: Gallery.thumbPx(), stale: gone });
+            return r ? r.blob : null;
+          }, gone, showBrokenIcon);
+        } else if (DjvuPage.isName(fileData.name)) {   // 【追加 0.12341】DjVu も 1 ページ目を縮めて描く
+          const gen = AppState.galleryGeneration;
+          const gone = () => !el.isConnected || gen !== AppState.galleryGeneration;   // この縮小画像がもう要らなくなったか
+          showThumbBlob(el, async () => {
+            if (fdFile.size > DJVU_THUMB_FILE_BYTES) { showBrokenIcon(new Error('大きな DjVu 文書は縮小画像を作りません')); return null; }
+            const r = await DjvuPage.toBlob(fdFile, { maxSide: Gallery.thumbPx(), stale: gone });
             return r ? r.blob : null;
           }, gone, showBrokenIcon);
         } else if (Jpx.isName(fileData.name)) {   // 【追加 0.606】JPEG 2000 は PDFium で縮めて描く (1 件ずつ・覚えない)

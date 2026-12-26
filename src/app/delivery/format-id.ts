@@ -70,6 +70,7 @@ const KINDS: Record<string, { label: string; ext: string; exts: string[]; cont?:
   mspdi: { label: 'MS Project の XML (MSPDI)', ext: 'xml', exts: ['xml'] },   // 【追加 0.3504】
   shp: { label: 'ESRI Shapefile (図形)', ext: 'shp', exts: ['shp', 'shx'] },
   xdw: { label: 'DocuWorks 文書', ext: 'xdw', exts: ['xdw', 'xbd'] },   // 【追加 0.2662】先頭が 0x60 の要素で、中に世代の欄 0x82
+  djvu: { label: 'DjVu 文書', ext: 'djvu', exts: ['djvu', 'djv'] },   // 【追加 0.12341】先頭が「AT&TFORM」
   dcz: { label: 'DynaCAD 図面', ext: 'dcz', exts: ['dcz', 'bcz', 'pzd'] },   // 【追加 0.1342】先頭が「DynaCAD」と版の数字 (.bcz も同じ形)   // 【追加 0.947】ファイルコード 9994 (.shx も同じヘッダー)
   zip: { label: 'ZIP 書庫', ext: 'zip', exts: ['zip', 'sfz', 'p2z', 'kmz', 'dwfx', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'ott', 'ots', 'vsdx'], cont: true }
 };
@@ -118,7 +119,7 @@ export const FormatId = {
     return null;
   },
   // 【追加 0.3831】先頭の 1,024 バイトまでで決まり、sniff でそれより前の判定も頭の数バイトしか見ない形式 (detect は頭の 4 KB で済ませる)
-  HEAD_KEYS: new Set(['pdf-old', 'pdf-1.7', 'pdf-2.0', 'xdw', 'jpeg', 'png', 'gif', 'tiff', 'jp2', 'webp', 'wav', 'bmp']),
+  HEAD_KEYS: new Set(['pdf-old', 'pdf-1.7', 'pdf-2.0', 'xdw', 'djvu', 'jpeg', 'png', 'gif', 'tiff', 'jp2', 'webp', 'wav', 'bmp']),
   // 【追加 0.867】軽い判定 (light) の覚え。PDF/A の申告を見ていないので、開いたときの判定 (cache) とは分ける
   lightCache: new WeakMap<Blob, FormatResult | null>(),
   // light: 先頭と ZIP の目次だけを見る (PDF/A の申告は探さない)。フォルダの集計 (FormatSummary) が使う

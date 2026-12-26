@@ -10,7 +10,7 @@
    - `base/`: 土台。状態・設定・ファイルの記録。画面の部品を読まない
    - `shell/`: 画面の枠と操作。起動・ツールバー・木・印刷・パネル
    - `delivery/`: 成果品として扱う所。フォルダの読み込み・区分・管理項目・信憑性確認・ZIP・比べ合わせ
-   - `formats/<形式>/`: 形式ごとの表示 (`pdf`・`image`・`office`・`text`・`data`・`landxml`・`geo`・`points`・`media`・`ifc`・`step`・`cad`・`geotech`・`ebook`・`xdw`。`ebook` は 0.1140、`xdw` は 0.2662 から)
+   - `formats/<形式>/`: 形式ごとの表示 (`pdf`・`image`・`office`・`text`・`data`・`landxml`・`geo`・`points`・`media`・`ifc`・`step`・`cad`・`geotech`・`ebook`・`xdw`・`djvu`。`ebook` は 0.1140、`xdw` は 0.2662、`djvu` は 0.12341 から)
 4. `src/cad-engine`・`src/office-core`・`src/tiff`・`src/common`・`src/entry` は、名前の整理ではフォルダーを分けず、番号だけを外した。その後 `src/office-core` には、ファイルが多い形式の下のフォルダー (`mdb`・`mpp`・`visio`、0.3501〜) ができた。`src/mesh`・`src/occt`・`src/ios`・`src/pdfium` (Worker と部品の接続) にも番号は付けない。
 5. 試験のファイル名は今のままにする (`review-0653-dxf.test.ts` の版番号は、どのレビューで足したかの記録)。
 
