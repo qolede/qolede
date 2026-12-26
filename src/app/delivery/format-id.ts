@@ -35,6 +35,7 @@ const KINDS: Record<string, { label: string; ext: string; exts: string[]; cont?:
   mdb: { label: 'Access データベース', ext: 'mdb', exts: ['mdb', 'accdb', 'mde', 'accde', 'accdr'] },   // 【追加 0.3502】先頭が 00 01 00 00 と Standard Jet DB / Standard ACE DB
   odt: { label: 'OpenDocument テキスト', ext: 'odt', exts: ['odt', 'ott'] },
   epub: { label: 'EPUB', ext: 'epub', exts: ['epub'] },   // 【追加 0.1140】
+  mobi: { label: 'Mobipocket・Kindle の本', ext: 'mobi', exts: ['mobi', 'prc', 'azw', 'azw3'] },   // 【追加 0.12391】
   ods: { label: 'OpenDocument スプレッドシート', ext: 'ods', exts: ['ods', 'ots'] },
   odp: { label: 'OpenDocument プレゼンテーション', ext: 'odp', exts: ['odp', 'otp'] },
   jp2: { label: 'JPEG 2000', ext: 'jp2', exts: ['jp2', 'j2k', 'j2c', 'jpx', 'jpf', 'jpc'] },

@@ -113,8 +113,9 @@ export const FileTypeConfig = {
     icon: '🎵'
   },
   // 【追加 0.1140】電子書籍 (EPUB)。章ごとに出し、目次・縦書き・ルビに対応する (formats/ebook)
+  // 【変更 0.12391】漫画の書庫 (CBZ・CBR・CB7・CBT)【変更 0.12391】MOBI・AZW3
   ebook: {
-    exts: ['epub'],
+    exts: ['epub', 'cbz', 'cbr', 'cb7', 'cbt', 'mobi', 'prc', 'azw', 'azw3'],
     icon: '📖'
   },
   // 【追加 0.954】書庫 (フォルダの中の ZIP)。目次を出し、選べば中のファイルをツリーに広げる (delivery/zip-in-folder)。
@@ -210,7 +211,7 @@ export const Icons = {
     if (/^(ppt|pptx|pptm|pps|ppsx|ppsm|pot|potx|potm|odp|otp|fodp|odg|otg|fodg|jhd|vsdx|vsdm|vssx|vssm|vstx|vstm|vsd|vss|vst)$/.test(ext)) return 'slide';   // 【変更 0.3502】Visio も
     if (/^(odi|oti|fodi)$/.test(ext)) return 'photo';
     if (/^(odc|otc|fodc)$/.test(ext)) return 'sheet';   // 【追加 0.854】OpenDocument のグラフ
-    if (ext === 'epub') return 'doc';   // 【追加 0.1140】
+    if (FileTypeConfig.ebook.exts.includes(ext)) return 'doc';   // 【追加 0.1140】
     if (/^(dvi|tex|ltx|latex)$/.test(ext)) return 'doc';   // 【追加 0.12371】TeX の文書
     if (ext === 'mml' || ext === 'mathml') return 'xml';
     if (/^(odf|fodf|odm|otm)$/.test(ext)) return 'doc';   // 【追加 0.855】OpenDocument の数式。【追加 0.856】マスター文書   // 【追加 0.824】OpenDocument の画像文書   // 【変更 0.824】odp・otp・fodp も

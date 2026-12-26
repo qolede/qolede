@@ -154,6 +154,12 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | [document-svg](https://github.com/ryusui-hiro/document-svg) の SXF_FIDELITY.md | MIT OR Apache-2.0 | 寸法の数字と描いた長さを照らす考え | 考え方だけを参考に自前で書いた (0.7902、`src/cad-engine/sxf-check.ts` の dimNote。コードは写していない) |
 | [morivis](https://github.com/forestacdev/morivis) | CC BY-NC-SA 4.0 | SXF の座標を平面直角座標として地図に置く考え方 | 考え方だけを参考にした (0.7901、`src/app/formats/geo/cad-geo.ts` の SxfGeo。コードは写していない) |
 | 北九州市 道路台帳数値基図 (BODIK オープンデータ) | CC BY 4.0 | 測地座標系の部分図を持つ実物の SFC | X・Y の並びと平面直角座標の系を確かめた (0.7901。データは同梱していない) |
+| [calibre](https://github.com/kovidgoyal/calibre) の ebooks/mobi/reader・huffcdic (Copyright Kovid Goyal) | GPL-3.0 | Mobipocket・Kindle (KF8) の見出し・索引・圧縮・行き先の読み方 | 読み方を参考に自前で書いた (0.12391、`rust/kernels/src/mobi.rs`)。答え合わせの見本を作るのにも使った (同梱していない) |
+| [foliate-js](https://github.com/johnfactotum/foliate-js) の mobi.js (Copyright (c) 2022 John Factotum) | MIT | 同上 (HUFF/CDIC の展開、INDX・NCX の読み方) | 読み方を参考に自前で書いた (0.12391、`rust/kernels/src/mobi.rs`) |
+| [青空文庫](https://www.aozora.gr.jp/) の注記一覧 | 公開の資料 | 青空文庫の書式の注記・ルビ・外字の書き方 | 自前で書いた (0.12391、`rust/kernels/src/aozora.rs`)。外字注記辞書は答え合わせだけに使った (同梱していない) |
+| [aozorahack/specs](https://github.com/aozorahack/specs) の aozora-text.md | 公開の資料 | 青空文庫の書式の字の種類 | 突き合わせに使った (0.12391。写していない) |
+| [x0213.org](https://x0213.org/codetable/) の JIS X 0213:2004 の対応表 | 自由に使える | 面区点と Unicode の対応 | 答え合わせだけに使った (0.12391。同梱していない) |
+| [CJKVI Database の IDS](https://github.com/cjkvi/cjkvi-ids) の ids.txt (Copyright (c) 2014-2017 CJKVI Database、[CHISE IDS Database](https://www.chise.org/) をもとにしたもの) | GPL-2.0 以降 | 漢字の部品の表 | 使う範囲の字を詰めて同梱した (0.12391、`rust/kernels/src/ids.bin`、作るのは `tools/ids-pack.mjs`)。番号の無い外字の説明を字にするのに使う |
 | [OpenDocument-Engine-Suite](https://github.com/Spuds0588/OpenDocument-Engine-Suite) | MIT | ods・odt・odp の読み取り | 参考にして自前で書いた (コードは写していない) |
 | [odf-kit](https://github.com/GitHubNewbie0/odf-kit) | Apache-2.0 | ods・odt の読み取り | 参考にして自前で書いた (コードは写していない) |
 | [OpenDocument.core](https://github.com/opendocument-app/OpenDocument.core) | MPL-2.0 | 合言葉つきの OpenDocument の 3 つの暗号の形 (部品ごとの AES-256-CBC・Blowfish CFB、丸ごとの AES-256-GCM + Argon2id) と manifest の読み方 | 読み方だけを参考にして自前で書いた (`src/office-core/odf-crypt.ts`・`src/common/blowfish.ts`・`rust/kernels/src/argon2.rs`。コードは写していない。0.7551 から) |

@@ -3,7 +3,7 @@
 // 書かれた道筋は文書のあるフォルダから解く。拡張子が無ければ補い、道筋の所に無ければ (\graphicspath など)、文書のフォルダの下の同じ名前のものを使う。
 // =================================================================================================
 import { AppState } from '../../base/app-state';
-import { findDeliveryFile } from '../text/html-page';
+import { findDeliveryFile } from '../../base/delivery-file';
 
 export type FoundFile = { id: string; file: File };
 export const RASTER_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg'];   // ブラウザーが描ける図

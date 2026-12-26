@@ -381,19 +381,19 @@ export const FileInfo = {
       // 【追加 0.6072】方式 (周波数・チャンネル・ビット) と、中に書かれた題名・録音の日時など (WAV の LIST INFO・bext、MP3 の ID3、FLAC の Vorbis コメント)
       const tg = await AudioTags.read(file, fileData.name);
       if (tg) for (const [k, v] of tg.rows) html += FileInfo.row(k, v);
-    } else if (ext === 'epub') {
+    } else if (FileTypeConfig.ebook.exts.includes(ext) || EpubView.showsText(file)) {   // 【変更 0.12391】青空文庫のテキストを本の形で見ているとき
       // 【追加 0.1140】EPUB: 表示のときに読んだ目録 (表題・著者・言語・出版者・日付) と、章の数・目次・向き
-      html += FileInfo.row('形式', 'EPUB' + (EpubView.infoCache.get(file)?.version ? ' ' + EpubView.infoCache.get(file)?.version : '') + ' (電子書籍)');
       const c = EpubView.infoCache.get(file);
+      html += FileInfo.row('形式', c && c.format !== 'EPUB' ? c.format : ext === 'epub' ? 'EPUB' + (c?.version ? ' ' + c.version : '') + ' (電子書籍)' : StatusBar.KIND[ext] || '電子書籍');   // 【変更 0.12391】EPUB のほかの電子書籍も
       if (c) {
         html += FileInfo.row('表題', c.title);
         html += FileInfo.row('著者', c.creators.join('、'));
         html += FileInfo.row('出版者', c.publisher);
         html += FileInfo.row('日付', c.date);
         html += FileInfo.row('言語', c.language);
-        html += FileInfo.row('章 (読む順)', c.chapters + ' 個');
+        html += FileInfo.row(c.pageUnit ? 'ページ' : '章 (読む順)', c.chapters + (c.pageUnit ? ' 枚' : ' 個'));
         html += FileInfo.row('目次の項目', c.toc ? c.toc + ' 個' : 'なし');
-        html += FileInfo.row('レイアウト', (c.fixed ? '固定レイアウト' : 'リフロー') + (c.vertical ? '・縦書き' : '') + (c.rtl ? '・右開き' : ''));
+        html += FileInfo.row('レイアウト', (c.pageUnit ? '画像' : c.fixed ? '固定レイアウト' : 'リフロー') + (c.vertical ? '・縦書き' : '') + (c.rtl ? '・右開き' : ''));
         for (const n of c.notes) html += FileInfo.row('注意', n);
       }
     } else if (FileTypeConfig.office.exts.includes(ext) || ext === 'xml') {   // 【変更 0.1136】ここに来る xml は Office のフラット XML

@@ -101,6 +101,7 @@ fn format_of(b: &[u8], ext: &str, names: Option<&[&str]>, exts: u32, stage: i32)
     if has(b, 0, b"ISO-10303-21") { return k(step_kind(b, ext)); }
     if n >= 100 && has(b, 0, &[0, 0, 0x27, 0x0A]) && le32(b, 28) == 1000 { return k(if ext == "shx" { "shp\nESRI Shapefile (索引 .shx)" } else { "shp" }); }
     if n >= 20 && le32(b, 0) == 0x100 && (has(b, 4, b"Standard Jet DB") || has(b, 4, b"Standard ACE DB")) { return k("mdb"); }
+    if has(b, 60, b"BOOKMOBI") || has(b, 60, b"TEXtREAd") { return k("mobi"); }   // 【追加 0.12391】Mobipocket・Kindle の本
     if has(b, 0, b"DynaCAD") && at(7).is_ascii_digit() { return k("dcz"); }
     if has(b, 0, b"PK\x03\x04") {
         let first = zip_first(b);
