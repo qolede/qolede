@@ -17,6 +17,7 @@ import { OoxmlLib } from '../formats/office/ooxml-lib';
 import { TextView } from '../formats/text/text-view';
 import { MdRender } from '../formats/text/md-render';   // 【変更 0.443】0.442 まではこのファイルの中にあった
 import { decodeTiffToBlobUrl } from '../formats/image/tiff-queue';
+import { isTiffRouteName } from '../../tiff/jbig-file';   // 【追加 0.17201】
 import { Icons } from '../delivery/file-kinds';
 import { drawVideoThumbnail } from '../formats/media/video-view';   // 【追加 0.525】
 import { EpubBook } from '../formats/ebook/epub-read';   // 【追加 0.1141】
@@ -533,9 +534,8 @@ function showThumbBlob(el: ThumbImg, make: () => Promise<Blob | null>, gone: () 
 function selfThumb(el: ThumbImg, fileData: FileRec, index: string, showBrokenIcon: (e?: any) => void) {
   const fdFile = fileData.file;
   if (!fdFile) return;
-  const ext = fileExt(fileData.name);
   {
-        if (ext === 'tif' || ext === 'tiff' || JxlJxr.isName(fileData.name)) {
+        if (isTiffRouteName(fileData.name) || JxlJxr.isName(fileData.name)) {
           // 【追加 0.736】中身が JPEG XL・JPEG XR なら同梱の部品で縮めて描く (1 件ずつ・覚えない)。
           // TIFF より先に中身で見分ける (JPEG XR の先頭は TIFF に似ていて、拡張子が .tif のこともある)
           const file = fdFile;

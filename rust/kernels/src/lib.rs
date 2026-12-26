@@ -38,6 +38,9 @@ mod cad_annot;   // 【追加 0.10855】DXF と DWG で分け合う注記の読�
 mod dxf_objects;   // 【追加 0.10860】DXF の OBJECTS の残り (描く順・切り抜き・地理的位置・図面のプロパティ) と ACDSDATA の読み
 mod geom_thumb;   // 【追加 0.10871】3D の形と点群の一覧の縮小画像 (z バッファーの小さな描き手)
 mod tiff_page;   // 【追加 0.6931】TIFF の 1 ページの復号 (JPEG のほか全部)
+mod jbig;   // 【追加 0.17201】JBIG・JBIG2 の入口 (TIFF のブロック・単体のファイルを TIFF に包む)
+mod jbig1;   // 【追加 0.17201】JBIG (T.82) の復号
+mod jbig2;   // 【追加 0.17201】JBIG2 (T.88) の復号
 mod dcz_doc;   // 【追加 0.6941】DynaCAD の読み取り (本体の直し・表・画像・縮小画像との見比べ)
 mod dcz_layout;   // 【追加 0.10941】DynaCAD の部品・まとまり・部分図・画像の名前の振り分け
 mod dcz_emit;   // 【追加 0.10942】DynaCAD の図形を出す所 (dczEmitter)

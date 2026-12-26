@@ -3,6 +3,7 @@ import { XdwPage } from '../formats/xdw/xdw-view';   // 【追加 0.2662】
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from '../base/app-state';
 import { showTiffThumbnailError } from '../shell/thumbnails';
 import { decodeTiffToBlobUrl } from '../formats/image/tiff-queue';
+import { isTiffRouteName } from '../../tiff/jbig-file';   // 【追加 0.17201】
 import { FileTypeConfig } from './file-kinds';
 import { refIndexOf, refKey, refKeyOfFile, refSourcesOf } from './ref-index';
 import { Svgz } from '../formats/image/svgz';
@@ -564,7 +565,7 @@ export const RefStrip = {
     const f = AppState.files[Number(el.dataset.i)];
     if (!f || !f.file) return;
     const ext = fileExt(f.name);
-    if (ext === 'tif' || ext === 'tiff') {
+    if (isTiffRouteName(f.name)) {   // 【変更 0.17201】JBIG・JBIG2 も
       const generation = AppState.datasetGeneration;
       const stale = () => !el.isConnected || generation !== AppState.datasetGeneration;
       // 【修正 0.886】.tif の名前でも、中身が JPEG XL・JPEG XR なら同梱の部品で縮める (一覧の縮小画像と同じく、TIFF より先に中身で見分ける)。

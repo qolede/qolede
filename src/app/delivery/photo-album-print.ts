@@ -12,6 +12,7 @@ import { ALBUM_PAPERS, albumDate, albumEditLines, albumEditText, albumFirstKey, 
 import type { AlbumCls, AlbumForm, AlbumLine, AlbumPage, AlbumRef } from '../../common/photo-album';
 import { refIndexOf, refKey } from './ref-index';   // 【追加 0.3443】巻末の参考図
 import { decodeTiffToBlobUrl } from '../formats/image/tiff-queue';   // 【追加 0.3443】TIFF の参考図
+import { isTiffRouteName } from '../../tiff/jbig-file';   // 【追加 0.17201】
 import { devLog } from '../../common/ignore';
 import { showToast } from '../base/prelude';
 import { AppState } from '../base/app-state';
@@ -415,7 +416,7 @@ export const PhotoAlbum = {
     for (const fd of AppState.files) {
       if (!fd || fd.type === 'folder' || !fd.file) continue;
       const path = String(fd.file.customPath || fd.name);
-      if (AuthList.PHOTO_RE.test(path) && !AuthList.REF_RE.test(path) && /\.(png|tiff?|bmp|gif|heic|heif|webp|jxl|jp2)$/i.test(fd.name)) n++;
+      if (AuthList.PHOTO_RE.test(path) && !AuthList.REF_RE.test(path) && /\.(png|tiff?|jbi?g|bie|jb2|jbig2|bmp|gif|heic|heif|webp|jxl|jp2)$/i.test(fd.name)) n++;
     }
     return n;
   },
@@ -574,7 +575,7 @@ export const PhotoAlbum = {
     if (url) { const im = htmlEl('img') as HTMLImageElement; im.src = url; im.alt = ''; frame.appendChild(im); }
     else {
       const fd = fi >= 0 ? AppState.files[fi] : null;
-      frame.appendChild(htmlEl('div', 'pa-noimg', !fd ? '参考図のファイルが成果品にありません' : /\.(jpe?g|png|gif|bmp|webp|svgz?|tiff?)$/i.test(fd.name) ? '参考図を表示できません' : 'この形式の参考図は台帳に描きません。ファイルを開いて見てください'));
+      frame.appendChild(htmlEl('div', 'pa-noimg', !fd ? '参考図のファイルが成果品にありません' : /\.(jpe?g|png|gif|bmp|webp|svgz?|tiff?|jbi?g|bie|jb2|jbig2)$/i.test(fd.name) ? '参考図を表示できません' : 'この形式の参考図は台帳に描きません。ファイルを開いて見てください'));
       PhotoAlbum.checks.push('参考図 ' + r.label + ' ' + (fd ? fd.name : r.name) + ': 図を載せていません');
     }
     box.appendChild(frame);
@@ -671,7 +672,7 @@ export const PhotoAlbum = {
           const fd = fi >= 0 ? AppState.files[fi] : null;
           let u: string | null = null;
           if (fd && fd.file) {
-            if (/\.tiff?$/i.test(fd.name)) {
+            if (isTiffRouteName(fd.name)) {
               try {
                 const px = albumPixels(100000, 100000, B.BODY_W, B.BODY_H - 24, dpi);
                 u = await decodeTiffToBlobUrl(fd.file as File, stale, Math.max(px.w, px.h));
