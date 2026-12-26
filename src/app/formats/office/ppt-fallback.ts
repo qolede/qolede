@@ -21,7 +21,7 @@ import { OfficeCore } from '../../../office-core/index';
 import type { DocProps } from '../../../office-core/cfb';
 import { pptDocument } from './ppt-wasm';   // 【追加 0.10757】自前の読み取り (rust/ppt)
 
-/** 【変更 0.10758】自前の読み取りが断った符号を文にする (0.10757 までは @file-viewer/ppt の例外の符号) */
+/* 【変更 0.10758】自前の読み取りが断った符号を文にする (0.10757 までは @file-viewer/ppt の例外の符号) */
 export function pptErrorText(code: string): string {
   if (code === 'not_cfb' || code === 'no_stream') return 'PowerPoint 97-2003 形式のファイルとして読めませんでした (PowerPoint 4.0 以前の形式かもしれません)。';
   if (code === 'no_slides') return 'この PowerPoint のファイルにはスライドが見つかりませんでした (PowerPoint 95 以前の形式かもしれません)。';
@@ -29,7 +29,7 @@ export function pptErrorText(code: string): string {
   return 'この PowerPoint のファイルは、予備の読み取りでも開けませんでした' + (code ? ' (' + code + ')' : '') + '。';
 }
 
-/** 【追加 0.10757】スライドを用紙の形 (.ofd-page) に並べ、見えている所から描き、残りも順に描いておく。draw(k) は SVG の文字 (null は描けない) */
+/* 【追加 0.10757】スライドを用紙の形 (.ofd-page) に並べ、見えている所から描き、残りも順に描いておく。draw(k) は SVG の文字 (null は描けない) */
 function slideView(n: number, W: number, H: number, drawSvg: (k: number) => Promise<string | null>) {
   const urls: string[] = [];
   let io: IntersectionObserver | null = null;
@@ -96,11 +96,11 @@ function slideView(n: number, W: number, H: number, drawSvg: (k: number) => Prom
     },
   };
 }
-/** 自前の読み取りの名前 (ステータスバーの「予備の読み取り」に出す) */
+/* 自前の読み取りの名前 (ステータスバーの「予備の読み取り」に出す) */
 export const PPT_OWN_NAME = 'Qolédé (rust/ppt)';
 
 export const PptFallback = {
-  /** .ppt を読み、内蔵の読み取りの文書と同じ形 (kind 'word'・render・destroy) で返す。password: 利用者が入れたパスワード */
+  /* .ppt を読み、内蔵の読み取りの文書と同じ形 (kind 'word'・render・destroy) で返す。password: 利用者が入れたパスワード */
   async open(buf: ArrayBuffer, info: DocProps | null, password?: string) {
     let doc;
     try { doc = await pptDocument(buf, password); }

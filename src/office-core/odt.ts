@@ -37,7 +37,7 @@ interface OdtSrc {
   z?: OfficeZip | null;   // 埋め込みのグラフ (Object N/content.xml) を読む器
   notes?: string[];       // 途中で壊れた XML の知らせ (fodt)
 }
-/** 部品の返す枠の手がかり: 大きさ (px)、draw:object の元の文字の範囲と名前空間の宣言、OLE か、画像ごとの [参照, base64 の文字] */
+/* 部品の返す枠の手がかり: 大きさ (px)、draw:object の元の文字の範囲と名前空間の宣言、OLE か、画像ごとの [参照, base64 の文字] */
 interface RawFrame { w: number; h: number; ole: boolean; obj: [number, number | null, string] | null; imgs: [string | null, string | null][] }
 type RawItem = { text: string; R: number } | { br: true } | { note: number; R: number } | { img: number };   // 部品の返す段落の中身 1 つ (R は書式の番号)
 interface RawDoc {   // 部品の返す文書
@@ -47,7 +47,7 @@ interface RawDoc {   // 部品の返す文書
   sects: (Omit<DocSect, 'cpEnd'> & { cpEnd: number | null })[]; notes: string[]; txbx: string[]; frames: RawFrame[];
   stats: Record<string, number>; meta: Record<string, string>;
 }
-/** OpenDocument の文書 (odt・fodt) を読み、Word と同じ形の文書 (DocModel) と文書の情報にする */
+/* OpenDocument の文書 (odt・fodt) を読み、Word と同じ形の文書 (DocModel) と文書の情報にする */
 export async function readOdt(src: OdtSrc): Promise<OdtDoc> {
   const raw = withKernels((k, put) => {
     const part = (t: string | null) => t ? { ptr: put(utf16Bytes(t)).ptr, len: t.length } : { ptr: 0, len: 0 };   // 文字を UTF-16 で部品のメモリーに置く (無ければ 0)
@@ -139,7 +139,7 @@ export async function readOdtZip(z: OfficeZip, urls: OfficeUrls): Promise<OdtDoc
   const meta = await optional('meta.xml');
   return readOdt({ content, styles, meta, flat: false, media: makeMedia(z, urls), urls, z });
 }
-/** 1 つの XML の OpenDocument (.fods・.fodt) の種類 (office:mimetype)。先頭の 8 KB から見る */
+/* 1 つの XML の OpenDocument (.fods・.fodt) の種類 (office:mimetype)。先頭の 8 KB から見る */
 export function flatOdfKind(head: string): string | null {
   // 【修正 0.769】接頭辞・一重引用符・= の前後の空白によらず読む。0.766 までは office:mimetype="…" の形だけを見て、
   // 正しい fodt を表計算として読み、文書全体を開けなかった (0.720 のレビューの FODT 種類判定)

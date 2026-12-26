@@ -15,12 +15,12 @@ export interface IosMaterial { rgb: number[] | null; transparency: number }   //
 interface IosPart { pos: Float32Array; nrm: Float32Array; rgba: Uint8Array; alpha: boolean }   // 三角形のまとまり 1 つ
 export interface IosElem { id: number; parts: IosPart[]; tris: number }   // 物 1 つの形
 
-/** 高さが z のファイルの座標 (x, y, z) を、web-ifc の寄せ方で Qolédé の座標にする。coord は列の順に 16 個 */
+/* 高さが z のファイルの座標 (x, y, z) を、web-ifc の寄せ方で Qolédé の座標にする。coord は列の順に 16 個 */
 export function iosPlace(coord: ArrayLike<number>, x: number, y: number, z: number): [number, number, number] {
   return withKernels((k, put) => { k.ios_place(put(f64Bytes(coord)).ptr, x, y, z); const r = takeF64(k); return [r[0], r[1], r[2]]; });
 }
 
-/** verts は x, y, z の並び、faces は頂点の番号を 3 つずつ、matIds は三角形ごとの材料の番号 */
+/* verts は x, y, z の並び、faces は頂点の番号を 3 つずつ、matIds は三角形ごとの材料の番号 */
 export function iosElem(id: number, verts: ArrayLike<number>, faces: ArrayLike<number>, matIds: ArrayLike<number>, mats: IosMaterial[], coord: ArrayLike<number>): IosElem {
   const nT = Math.floor(faces.length / 3), nV = Math.floor(verts.length / 3);
   return withKernels((k, put) => {

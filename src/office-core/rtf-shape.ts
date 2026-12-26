@@ -13,7 +13,7 @@ import { colorrefHex } from '../common/color';   // 【追加 0.1951】
 // 線の色・太さ・破線、塗りの色・塗らない、左右・上下の反転、回転を読む。影・3D・グラデーション・ワードアートは描かない。
 // -------------------------------------------------------------------------------------------------
 
-/** 描く図形 1 つ。x・y・w・h は twip (横は bx、縦は by から測る) */
+/* 描く図形 1 つ。x・y・w・h は twip (横は bx、縦は by から測る) */
 export interface DocShape {
   type: number;
   bx: 'page' | 'margin' | 'column';
@@ -31,7 +31,7 @@ export interface DocShape {
   img: DocImg | null;
 }
 
-/** 読んでいる途中の図形 (\shp・\shpgrp の組 1 つ) */
+/* 読んでいる途中の図形 (\shp・\shpgrp の組 1 つ) */
 export interface RtfShapeCtx {
   grp: boolean;
   ctl: Record<string, number | string>;

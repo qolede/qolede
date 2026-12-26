@@ -13,11 +13,11 @@ export interface JtdModel {
   snapTexts?: { n: number; texts: { s: string; font: string | null }[] }[]; warnings: string[]; stats: any;   // snapTexts は読めなかったシートには無い (0.327)
   formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; sheets?: Map<number, JtdxPageSetup>; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; textFrames?: number[]; wrapFrames?: number[]; rightFrames?: number[]; figures?: Map<number, JtdVector>; oldRows?: boolean; oldFigs?: boolean; background?: JtdxBackground | null; footnotes?: { marker: string; blocks: JtdxBlocks }[] } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
 }
-/** 画像の URL の控え (文書を閉じるときに片付ける)。of: 画像 → URL、closed: 閉じた印 */
+/* 画像の URL の控え (文書を閉じるときに片付ける)。of: 画像 → URL、closed: 閉じた印 */
 export type JtdUrls = string[] & { of?: Map<object, string>; closed?: boolean };
-/** 組んでいる用紙 1 枚 */
+/* 組んでいる用紙 1 枚 */
 interface JtdPage { el: HTMLElement; body: HTMLElement; cols: HTMLElement[] | null; ci: number; h0: number; n: number; style?: number; }   // 【追加 0.12211】style: 用紙のスタイルの番号
-/** 罫線を引く行 (要素に罫線の情報と格子の単位を持たせる) */
+/* 罫線を引く行 (要素に罫線の情報と格子の単位を持たせる) */
 interface JtdRuledEl extends HTMLElement { _jtdRow?: JtdxRow; _jtdUnit?: number; }
 interface JtdCellEl extends HTMLTableCellElement { _jtdCell?: JtdxCell; }   // 【追加 0.1026】縦の結合に使う
 // A4 縦 (96dpi で 794 × 1123 px、上下 25mm・左右 20mm の余白) の用紙に段落と表を流し込む。
@@ -31,7 +31,7 @@ const JTD_PAGE = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLin
 // 【追加 0.6901】字送りを詰める割合。0.6550 までは 1% 詰めていた (端数の丸めで、1 行の字数ちょうどの行が折り返さないため) が、一太郎ビューアの
 // PDF と 40 文書で比べると、Qolédé の字送りが 31 文書で狭く (中央値 1.4%)、行の終わりで 1〜5 mm ずれていた。丸めの分だけ (0.1%) 詰める
 const FIT_PITCH = 0.999;
-/** 【追加 0.12121】古い一太郎の下線の線種 (罫線と同じ番号) を CSS の線の形に。4〜6・9〜11 破線、7 二重線、8・15 点線、12〜14 波線、3・6・15 は太く */
+/* 【追加 0.12121】古い一太郎の下線の線種 (罫線と同じ番号) を CSS の線の形に。4〜6・9〜11 破線、7 二重線、8・15 点線、12〜14 波線、3・6・15 は太く */
 function oldLine(el: HTMLElement, kind: number) {
   const shape = kind === 7 ? 'double' : kind === 8 || kind === 15 ? 'dotted' : kind >= 12 && kind <= 14 ? 'wavy' : (kind >= 4 && kind <= 6) || (kind >= 9 && kind <= 11) ? 'dashed' : '';
   if (shape) el.style.textDecorationStyle = shape;
@@ -39,13 +39,13 @@ function oldLine(el: HTMLElement, kind: number) {
 }
 const GAPS = /[^\x00-\xff　｡-ﾟ、。，．・：；！？（）［］｛｝「」『』【】〔〕〈〉《》]/;   // 【追加 0.12221】欧文の書体の英数字との間をあける字
 const DOT = 'radial-gradient(circle, #444 0.5px, transparent 0.9px)';   // 【追加 0.12151】網掛けの点 1 つ
-/** 【追加 0.12151】古い一太郎の網掛け。黒い点と斜線の模様を字の後ろに敷く (1 ごくまばらな点・2 まばらな点・3 細かい点・5 左上から右下への斜線。一太郎ビューアの表示に合わせた。ほかの番号は見つかっていない) */
+/* 【追加 0.12151】古い一太郎の網掛け。黒い点と斜線の模様を字の後ろに敷く (1 ごくまばらな点・2 まばらな点・3 細かい点・5 左上から右下への斜線。一太郎ビューアの表示に合わせた。ほかの番号は見つかっていない) */
 const OLD_TONES: Record<number, [string, string]> = {
   1: [DOT, '6px 6px'], 2: [DOT, '4px 4px'], 3: [DOT, '2.5px 2.5px'], 5: ['linear-gradient(to top right, transparent 42%, #444 44%, #444 56%, transparent 58%)', '6px 6px']
 };
 const VARIED = /^["']?(ＭＳ\s?Ｐ|ＭＳ\s?ＵＩ|ＭＳ\s?UI|MS\s?P|MS\s?UI|HGP|HGS|ＨＧＰ|ＨＧＳ)/;   // 【追加 0.12211】字ごとに幅の違う書体の名前の頭
 const UPRIGHT = /[（）〔〕［］｛｝〈〉《》「」『』【】ー―－‐～…‥｜＝]/;   // 【追加 0.12151】縦書きで向きの変わる字
-/** 【追加 0.12151】古い一太郎の取消線・囲み・縦書き用の字形・網掛けを付ける */
+/* 【追加 0.12151】古い一太郎の取消線・囲み・縦書き用の字形・網掛けを付ける */
 function oldFace(el: HTMLElement, { strike, box, upright, tone }: NonNullable<JtdxCharStyle['old']>) {
   if (box) el.style.outline = '1px solid';   // 字の幅を変えない線
   if (upright) for (const n of [...el.childNodes]) {   // かっこと長い棒を 90 度回す (CSS の "vert" は横書きでは効かない)。タブなどの箱はそのまま

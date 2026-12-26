@@ -58,7 +58,7 @@ export const SecondWindow = {
     const b = document.getElementById('tb-second');
     if (b) { b.setAttribute('aria-pressed', SecondWindow.isOpen() ? 'true' : 'false'); b.classList.toggle('active', SecondWindow.isOpen()); }
   },
-  /** 別の窓の中身を組む (開いたとき 1 回) */
+  /* 別の窓の中身を組む (開いたとき 1 回) */
   build(w: Window) {
     const d = w.document;
     d.open();
@@ -88,7 +88,7 @@ export const SecondWindow = {
   step(dir: number) {   // 前・次のファイルへ移る
     NavHold.key(dir, false);
   },
-  /** 今のファイルを別の窓に出す。force でないとき (選び直したとき) は「追う」が入っていて、写真か PDF のときだけ替える */
+  /* 今のファイルを別の窓に出す。force でないとき (選び直したとき) は「追う」が入っていて、写真か PDF のときだけ替える */
   show(force: boolean) {
     const d = SecondWindow.doc();
     if (!d) return;
@@ -173,7 +173,7 @@ export const SecondWindow = {
     body.addEventListener('dblclick', () => SecondWindow.fit());
     void w;
   },
-  /** 成果品を閉じたとき */
+  /* 成果品を閉じたとき */
   reset() { SecondWindow.close(); },
   init() {   // ボタンの操作を用意し、元の窓を閉じたら別の窓も閉じる
     document.getElementById('tb-second')?.addEventListener('click', () => SecondWindow.toggle());

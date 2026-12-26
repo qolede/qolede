@@ -24,7 +24,7 @@ export const PIECE_SEG = 0, PIECE_ARC = 1;
 const PIECE_PICK_ONLY = 1;
 const PIECE_AREA = 2;   // 【追加 0.1352】文字の枠の対角線。格子の索引で枠の中を引くためだけの形 (近さは枠の中かどうかで決め、光らせない)
 
-/** 形の列 (線分と円弧)。ents[i] は i 番目の形の元の図形。
+/* 形の列 (線分と円弧)。ents[i] は i 番目の形の元の図形。
  *  【変更 0.11944】図形から形を作る計算は rust/kernels の cad_flat.rs (cad_pieces)。ここは図形の数の記録を溜め、読むとき (n・d・ents・truncated) か多く溜まったときにまとめて渡す */
 export class PieceSet {
   private _d: Float64Array = new Float64Array(PIECE_STRIDE * 1024);
@@ -39,9 +39,9 @@ export class PieceSet {
   get n() { this.flush(); return this._n; }   // 形の数
   get d() { this.flush(); return this._d; }   // 形の並び (1 つ PIECE_STRIDE 個の数)
   get ents() { this.flush(); return this._ents; }   // 形ごとの元の図形
-  /** 上限を超えて捨てた形があるか */
+  /* 上限を超えて捨てた形があるか */
   get truncated() { if (this.most > this.max) this.flush(); return this._cut; }
-  /** 図形 e の記録を始める (op は cad_flat.rs の種類)。most は作る形の数の見積もり */
+  /* 図形 e の記録を始める (op は cad_flat.rs の種類)。most は作る形の数の見積もり */
   rec(op: number, e: CadEntity | null, f: number, most: number): FlatBuf {
     if (this.raw.n > 1 << 18 && this.open === 0) this.flush();
     if (e) { this.raw.push(op, this.src.length, f); this.src.push(e); } else this.raw.push(op);
@@ -63,7 +63,7 @@ export class PieceSet {
   }
   seg(e: CadEntity, ax: number, ay: number, bx: number, by: number, f: number, flag = 0) { this.rec(0, e, f, 1).push(flag, 0, 2, ax, ay, bx, by); }   // 線分を足す
   arc(e: CadEntity, cx: number, cy: number, r: number, a0: number, sw: number, f: number, flag = 0) { this.rec(8, e, f, 1).push(flag, cx, cy, r, a0, sw); }   // 円弧を足す (中心・半径・始まりの角・回る角)
-  /** 点の列を線分にする */
+  /* 点の列を線分にする */
   path(e: CadEntity, pts: { x: number; y: number }[], closed: boolean, f: number, flag = 0) {
     const b = this.rec(0, e, f, pts.length);
     b.push(flag, closed ? 1 : 0, pts.length);
@@ -74,17 +74,17 @@ export class PieceSet {
   factor(i: number) { return this.d[i * PIECE_STRIDE + 6]; }   // i 番目の部品の倍率
 }
 
-/** 点 (px, py) と線分 a–b の離れ。【変更 0.1733】export (0.1732 までは sxf-attr-pick・地図の DM と Shapefile の表示に同じ式が写してあった)。
+/* 点 (px, py) と線分 a–b の離れ。【変更 0.1733】export (0.1732 までは sxf-attr-pick・地図の DM と Shapefile の表示に同じ式が写してあった)。
  *  【変更 0.10714】計算は Rust の seg_dist */
 export function segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
   return withKernels(k => k.seg_dist(px, py, ax, ay, bx, by));
 }
-/** 角 a が、a0 から sw (正は反時計回り) 回る範囲に入るか (【変更 0.10714】Rust の in_sweep) */
+/* 角 a が、a0 から sw (正は反時計回り) 回る範囲に入るか (【変更 0.10714】Rust の in_sweep) */
 export function inSweep(a: number, a0: number, sw: number, eps = 1e-9): boolean {
   return withKernels(k => k.in_sweep(a, a0, sw, eps)) === 1;
 }
 
-/** 図形を形の列に足す。blockEnts は寸法のブロックの中身 (寸法の線を押せるように)。f は実寸の倍率 */
+/* 図形を形の列に足す。blockEnts は寸法のブロックの中身 (寸法の線を押せるように)。f は実寸の倍率 */
 export function addEntityPieces(ps: PieceSet, e: CadEntity, f: number, blockEnts?: (name: string) => CadEntity[] | null) {
   if (e instanceof CadLine) {
     const a = e.start(), b = e.end();
@@ -128,13 +128,13 @@ export function addEntityPieces(ps: PieceSet, e: CadEntity, f: number, blockEnts
     }
   }
 }
-/** 文字の枠 (押して調べるため)。【変更 0.1371】cad-measure の textFrame (揃え・縦書き・字の幅を見る) */
+/* 文字の枠 (押して調べるため)。【変更 0.1371】cad-measure の textFrame (揃え・縦書き・字の幅を見る) */
 function textBox(e: CadText | CadMtext): { x: number; y: number }[] | null {
   const m = boxMemo?.get(e);
   return m !== undefined ? m : textFrame(e);
 }
 let boxMemo: Map<CadEntity, { x: number; y: number }[] | null> | null = null;   // 【追加 0.12243】先にまとめて求めた文字の枠 (withTextBoxes の間だけある)
-/** 【追加 0.12243】ents の中の文字の枠を先にまとめて求めておき、run の間だけ textBox がそれを使う (値は 1 つずつ求めるのと同じ)。
+/* 【追加 0.12243】ents の中の文字の枠を先にまとめて求めておき、run の間だけ textBox がそれを使う (値は 1 つずつ求めるのと同じ)。
  *  文字の多い図面で、形の列を作る間に文字ごとに部品を呼ばない。寸法のブロックの中の文字などは今までどおり 1 つずつ */
 export function withTextBoxes<T>(ents: Iterable<CadEntity>, run: () => T): T {
   const ts: (CadText | CadMtext)[] = [];
@@ -157,20 +157,20 @@ function isect2(a: number[], b: number[], out: number[]) {
     k.f64_free();
   });
 }
-/** 線分どうし。重なる (平行な) 線分は交点にしない */
+/* 線分どうし。重なる (平行な) 線分は交点にしない */
 export function segSeg(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number, out: number[]) {
   isect2([PIECE_SEG, ax, ay, bx, by, 0, 0, 0], [PIECE_SEG, cx, cy, dx, dy, 0, 0, 0], out);
 }
-/** 線分と円弧 */
+/* 線分と円弧 */
 export function segArc(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, r: number, a0: number, sw: number, out: number[]) {
   isect2([PIECE_SEG, ax, ay, bx, by, 0, 0, 0], [PIECE_ARC, cx, cy, r, a0, sw, 0, 0], out);
 }
-/** 円弧どうし。同じ円 (中心と半径が同じ) は交点にしない */
+/* 円弧どうし。同じ円 (中心と半径が同じ) は交点にしない */
 export function arcArc(c1x: number, c1y: number, r1: number, s1: number, w1: number, c2x: number, c2y: number, r2: number, s2: number, w2: number, out: number[]) {
   isect2([PIECE_ARC, c1x, c1y, r1, s1, w1, 0, 0], [PIECE_ARC, c2x, c2y, r2, s2, w2, 0, 0], out);
 }
 
-/** 【追加 0.10714】形の並びと格子の索引を置いた部品 (図面ごとに 1 つ) */
+/* 【追加 0.10714】形の並びと格子の索引を置いた部品 (図面ごとに 1 つ) */
 export class PieceGrid {
   readonly k: KernelsExports;
   constructor(ps: PieceSet) {
@@ -181,17 +181,17 @@ export class PieceGrid {
     k.free8(p, Math.max(bytes, 1));
   }
 }
-/** 形の列の格子の索引 */
+/* 形の列の格子の索引 */
 export function pieceGrid(ps: PieceSet): PieceGrid { return new PieceGrid(ps); }
 
-/** (x, y) から r までにある形の番号 (近い順、多くて max 個) */
+/* (x, y) から r までにある形の番号 (近い順、多くて max 個) */
 export function piecesNear(_ps: PieceSet, grid: PieceGrid, x: number, y: number, r: number, max: number): number[] {
   const k = grid.k, c = k.pieces_near(x, y, r, max);
   const out = Array.from(new Int32Array(k.memory.buffer, k.i32_ptr() >>> 0, Math.max(c, 0)));
   k.i32_free();
   return out;
 }
-/** (x, y) から r までにある交点のうち、いちばん近いもの。押して調べるだけの形 (文字の枠など) は使わない */
+/* (x, y) から r までにある交点のうち、いちばん近いもの。押して調べるだけの形 (文字の枠など) は使わない */
 export function nearestIntersection(_ps: PieceSet, grid: PieceGrid, x: number, y: number, r: number, max = 48): { x: number; y: number; f: number; d: number } | null {
   const k = grid.k;
   if (k.pieces_cross(x, y, r, max) !== 1) return null;
@@ -208,7 +208,7 @@ function inPoly(k: KernelsExports, x: number, y: number, pts: { x: number; y: nu
   pts.forEach((q, i) => { v[i * 2] = q.x; v[i * 2 + 1] = q.y; });
   try { return k.poly_in(x, y, p, n) === 1; } finally { k.free8(p, Math.max(bytes, 1)); }
 }
-/** (x, y) の近く (r まで) でいちばん近い図形と、その図形の形の番号 (光らせるため)。文字は枠の中を押しても当たる。
+/* (x, y) の近く (r まで) でいちばん近い図形と、その図形の形の番号 (光らせるため)。文字は枠の中を押しても当たる。
  * 同じ近さなら、文字・寸法・ハッチングより線などを先にする */
 export function pickEntity(ps: PieceSet, grid: PieceGrid, x: number, y: number, r: number): { e: CadEntity; idx: number[] } | null {
   let best: CadEntity | null = null, bd = Infinity;
@@ -237,7 +237,7 @@ function entityKind(e: CadEntity): string {   // 図形の種類の名前 (表�
   for (const [C, n] of ENTITY_KIND) if (e instanceof C) return n;
   return '図形';
 }
-/** 色の書き方 (ACI の番号と #rrggbb) */
+/* 色の書き方 (ACI の番号と #rrggbb) */
 export function colorText(c: CadColor | null | undefined, layer: CadLayer | null): string {
   if (!c) return '—';
   if (c.isByLayer()) return '画層の色 (ByLayer)' + (layer ? ' = ' + colorText(layer.color, null) : '');
@@ -259,7 +259,7 @@ function weightText(w: number, layer: CadLayer | null): string {   // 線幅を�
   return w.toFixed(2) + ' mm';
 }
 const deg = (a: number) => (Math.round(a * 1000) / 1000).toLocaleString('ja-JP', { maximumFractionDigits: 3 }) + '°';   // 角度の字 (小数 3 桁まで)
-/** 折れ線の長さ (ふくらみの円弧も) と、閉じていれば面積 (ふくらみの弓形も足し引きする)。図面の単位 (【変更 0.10714】Rust の poly_measure) */
+/* 折れ線の長さ (ふくらみの円弧も) と、閉じていれば面積 (ふくらみの弓形も足し引きする)。図面の単位 (【変更 0.10714】Rust の poly_measure) */
 export function polylineMeasure(e: CadPolyline): { len: number; area: number | null } {
   const vs = e.vertices(), n = vs.length, v = new Float64Array(n * 3);
   vs.forEach((w, i) => { const p = w.point || (w as unknown as Point2D); v[i * 3] = p.x; v[i * 3 + 1] = p.y; v[i * 3 + 2] = w.bulge || 0; });
@@ -271,7 +271,7 @@ export function polylineMeasure(e: CadPolyline): { len: number; area: number | n
     return out;
   });
 }
-/** 押した図形の説明 (1 行ずつ)。f は実寸の倍率 (実寸 mm / 図面の 1 単位) */
+/* 押した図形の説明 (1 行ずつ)。f は実寸の倍率 (実寸 mm / 図面の 1 単位) */
 export function describeEntity(e: CadEntity, o: { layer: CadLayer | null; block: string; f: number }): string[] {
   const pr = e.properties ? e.properties() : null;
   const out: string[] = [];

@@ -62,7 +62,7 @@ void main() {
 
 type LineSet = { vao: WebGLVertexArrayObject | null; vb: WebGLBuffer | null; n: number };   // GPU に載せた線の組
 
-/** 太い線の束 (線分の並びを何組でも持つ)。描くのは draw */
+/* 太い線の束 (線分の並びを何組でも持つ)。描くのは draw */
 export class GlLines {
   gl: WebGL2RenderingContext;
   prog: WebGLProgram;
@@ -71,7 +71,7 @@ export class GlLines {
     this.gl = gl;
     this.prog = compileGlProgram(gl, VS, FS);
   }
-  /** 線分の並び (1 本 10 個の数) を足す */
+  /* 線分の並び (1 本 10 個の数) を足す */
   add(d: Float32Array): LineSet | null {
     const gl = this.gl, n = Math.floor(d.length / 10);
     if (!n) return null;
@@ -86,14 +86,14 @@ export class GlLines {
     this.sets.push(s);
     return s;
   }
-  /** 全部捨てる */
+  /* 全部捨てる */
   clear() {
     const gl = this.gl;
     for (const s of this.sets) { gl.deleteBuffer(s.vb); gl.deleteVertexArray(s.vao); }
     this.sets = [];
   }
   get count() { return this.sets.reduce((a, s) => a + s.n, 0); }   // 線の点の数の合計
-  /** 描く。m は場面の行列、res は描く欄の画素 (幅・高さ)、w は線の太さ (画素)、clips は切る面 (残す側は n·x <= d)、selTex は物ごとの印 */
+  /* 描く。m は場面の行列、res は描く欄の画素 (幅・高さ)、w は線の太さ (画素)、clips は切る面 (残す側は n·x <= d)、selTex は物ごとの印 */
   draw(m: Float32Array, res: [number, number], w: number, col: [number, number, number, number], selCol: [number, number, number, number], clips: number[][], selTex: WebGLTexture | null, sets = this.sets) {
     if (!sets.length) return;
     const gl = this.gl, p = this.prog;
@@ -114,7 +114,7 @@ export class GlLines {
   dispose() { this.clear(); this.gl.deleteProgram(this.prog); }   // 線と WebGL の物を放す
 }
 
-/** 切る面の uniform (uClips・uNC) を入れる */
+/* 切る面の uniform (uClips・uNC) を入れる */
 export function setClipUniforms(gl: WebGL2RenderingContext, prog: WebGLProgram, clips: number[][]) {
   const n = Math.min(MAX_CLIPS, clips.length);
   const a = new Float32Array(MAX_CLIPS * 4);

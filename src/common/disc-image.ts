@@ -19,15 +19,15 @@ import { FormatError, UserError } from './errors';
 import { DISC_DIR_BYTES, DISC_READ_CHUNK, DISC_READ_CHUNKS, DISC_SUSP_BYTES } from './limits';
 import { openKernels, takeF64, takeResult, withKernels } from './kernels';   // 【追加 0.9381】【変更 0.9752】openKernels
 
-/** 目次の 1 件。name は名前が Unicode で書かれたもの (Joliet・UDF)、raw は文字コードの分からないバイト列 (ISO 9660 の基本の名前・Rock Ridge。区切りは /) */
+/* 目次の 1 件。name は名前が Unicode で書かれたもの (Joliet・UDF)、raw は文字コードの分からないバイト列 (ISO 9660 の基本の名前・Rock Ridge。区切りは /) */
 export interface DiscItem {
   name?: string; raw?: Uint8Array;
   dir: boolean;
   size: number;
   mtime?: number;
-  /** 中身の範囲 (イメージの先頭からのバイト位置と長さ)。zero は記録されていない所 (0 で埋める) */
+  /* 中身の範囲 (イメージの先頭からのバイト位置と長さ)。zero は記録されていない所 (0 で埋める) */
   extents?: { off: number; len: number; zero?: boolean }[];
-  /** 中身が ICB に埋め込まれている小さなファイル */
+  /* 中身が ICB に埋め込まれている小さなファイル */
   inline?: Uint8Array;
   bad?: string;
 }
@@ -35,7 +35,7 @@ export interface DiscList { kind: 'udf' | 'joliet' | 'rockridge' | 'iso9660'; it
 
 export type Reader = (off: number, len: number) => Promise<Uint8Array>;   // 範囲を読む関数 (位置, 長さ)
 
-/** 【追加 0.4941】小さな読み (ICB・フォルダの目次・Rock Ridge の続き) を 64 KB の塊でまとめて読み、最近の塊 (DISC_READ_CHUNKS 個) を覚える読み手。
+/* 【追加 0.4941】小さな読み (ICB・フォルダの目次・Rock Ridge の続き) を 64 KB の塊でまとめて読み、最近の塊 (DISC_READ_CHUNKS 個) を覚える読み手。
  *  0.4843 は 1 回ずつ blob.slice().arrayBuffer() で読んだので、UDF のイメージでファイルごとの File Entry (2 KB) を 1 つずつ読み、
  *  Chrome では 1 回 0.5 ms ほどかかって 2 万件のイメージの目次に 10 秒かかった (速さのレビュー 8 巡目 1 回目の R1)。書き手は ICB を
  *  並べて書くので、塊で読めば読む回数が数十分の一になる。返すのは塊の一部の見え (写さない)。呼ぶ側は書き換えない */
@@ -62,7 +62,7 @@ export function discReader(blob: Blob, size = DISC_READ_CHUNK, keep = DISC_READ_
   };
 }
 
-/** 見出しから、ISO 9660 か UDF のイメージかを見る (先頭 64 KB 以降の区画 16〜)。【変更 0.9752】rust/kernels の disc_is_head */
+/* 見出しから、ISO 9660 か UDF のイメージかを見る (先頭 64 KB 以降の区画 16〜)。【変更 0.9752】rust/kernels の disc_is_head */
 export function isDiscImageHead(h: Uint8Array): boolean {
   return withKernels((k, put) => { const d = put(h); return k.disc_is_head(d.ptr, d.len); }) === 1;
 }
@@ -70,7 +70,7 @@ export function isDiscImageHead(h: Uint8Array): boolean {
 const KINDS: DiscList['kind'][] = ['udf', 'joliet', 'rockridge', 'iso9660'];
 const BAD = ['', 'リンク', '圧縮 (zisofs) は未対応', '未対応の種類 ', '大きさが壊れている', '範囲が読めない'];
 
-/**
+/*
  * イメージの目次を読む。limit は件数の上限 (超えた分は omitted に数える)。
  * 【変更 0.9752】読むのは rust/kernels の disc.rs (disc_open・disc_step)。部品が読みたい位置と長さを返すので、Blob.slice で読んで渡す。
  * 部品はこの目次のために起こし (openKernels)、読み終えたら捨てる

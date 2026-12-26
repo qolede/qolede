@@ -16,20 +16,20 @@ import { isMissingScanFile } from '../base/file-rec';
 
 export interface ExtractItem { path: string; file: File | null | undefined; }   // 取り出すファイル 1 つ
 export interface ExtractJob {   // 取り出し 1 回分の内容
-  /** 「検査の印 (指摘あり)」など。ZIP の名前と説明に使う */
+  /* 「検査の印 (指摘あり)」など。ZIP の名前と説明に使う */
   what: string;
   zipHead: string;
   items: ExtractItem[];
-  /** 一緒に入れる一覧 (名前と中身の文字) */
+  /* 一緒に入れる一覧 (名前と中身の文字) */
   extras: { name: string; text: string }[];
-  /** 進み具合を出す所 */
+  /* 進み具合を出す所 */
   tell: (s: string) => void;
 }
 
 export const ExtractFiles = {
   running: false,
   gen: 0,
-  /** 止める (成果品の切り替え・窓を閉じたとき) */
+  /* 止める (成果品の切り替え・窓を閉じたとき) */
   stop() { if (ExtractFiles.running) { ExtractFiles.gen++; ExtractFiles.running = false; } },
   // 選んだファイルを ZIP にまとめて保存する (重ねて出さず、見つからないものは一覧に書く)
   async run(job: ExtractJob): Promise<boolean> {

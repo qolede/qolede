@@ -6,7 +6,7 @@
 
 const hex2 = (v: number) => v.toString(16).padStart(2, '0');   // 2 桁の 16 進の字
 
-/** 0x00BBGGRR → #rrggbb */
+/* 0x00BBGGRR → #rrggbb */
 export function colorrefHex(c: number): string {
   return '#' + hex2(c & 255) + hex2((c >>> 8) & 255) + hex2((c >>> 16) & 255);
 }

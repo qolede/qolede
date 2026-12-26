@@ -1,4 +1,4 @@
-// 【追加 0.1168】ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File、https://github.com/ezpzfile/ezpzfile-cad) の src/cad/mesh/obj.ts を写した。
+/*! 【追加 0.1168】ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File、https://github.com/ezpzfile/ezpzfile-cad) の src/cad/mesh/obj.ts を写した。 */
 // Qolede で変えた所: 知らせ・誤りの文を日本語に、import の .ts を外した。コメントを日本語に (0.6171)。【変更 0.1168】の印の所 (OBJ の材質のファイル・glTF の別のファイル)。
 // Wavefront OBJ の読み取り。ほかのコードを見ずに、公開されている OBJ の形式の説明
 // (Wavefront の「Advanced Visualizer」の説明書の付録 B1「Object Files (.obj)」) と見本の調べから書いた。
@@ -29,7 +29,7 @@ export function sniffObj(bytes: Uint8Array): boolean {
 
 // 【削除 0.9801】interface Chunk (材質と色の組の位置・法線・添字・uv)。入れ物の中身は計算の部品 (obj.rs) が持つ
 
-/** 【追加 0.2062】材質の貼る画像 (map_Kd)。uvXf は OBJ の向き (v が下から) の座標に掛ける [su, ou, sv, ov] (-s・-o) */
+/* 【追加 0.2062】材質の貼る画像 (map_Kd)。uvXf は OBJ の向き (v が下から) の座標に掛ける [su, ou, sv, ov] (-s・-o) */
 interface MtlTex { tex: MeshTexture; uvXf: number[] }
 interface MtlMat { color: [number, number, number]; opacity?: number; map?: MtlTex }   // .mtl の材質 1 つ
 
@@ -53,7 +53,7 @@ export function parseMtl(text: string): Map<string, MtlMat> {   // OBJ の材質
   return out;
 }
 
-/** 【変更 0.1168】mtl: 同じフォルダの材質のファイル (.mtl) の中身 (Qolede が mtllib の名前で探して渡す) */
+/* 【変更 0.1168】mtl: 同じフォルダの材質のファイル (.mtl) の中身 (Qolede が mtllib の名前で探して渡す) */
 export async function readObj(bytes: Uint8Array, onProgress?: Progress, mtlText?: string | null): Promise<MeshResult> {
   const mats = mtlText ? parseMtl(mtlText) : null;
   const t0 = Date.now();

@@ -14,13 +14,13 @@ export interface PdfOutlineItem { title: string; page: number; items: PdfOutline
 export interface PdfOutlineState { token: number; items: PdfOutlineItem[]; truncated: boolean; count: number; index(): number; go(i: number): unknown }   // 今の PDF のしおりの状態
 
 export const PdfOutline = {
-  /** 今出している PDF のしおり。無い・まだ読んでいない・PDF でないときは null */
+  /* 今出している PDF のしおり。無い・まだ読んでいない・PDF でないときは null */
   current: null as PdfOutlineState | null,
   set(st: PdfOutlineState | null) { PdfOutline.current = st?.items.length ? st : null; },   // しおりを替える (空なら無しにする)
   available() { return !!PdfOutline.current; },   // しおりがあるか
-  /** しおりの数 (入れ子も数える) */
+  /* しおりの数 (入れ子も数える) */
   countOf(items: PdfOutlineItem[]): number { let n = 0; for (const it of items) n += 1 + PdfOutline.countOf(it.items); return n; },
-  /** 欄の中身の HTML。今のページを指すしおりの中で、いちばん後ろのもの (ページの番号が今以下で最大) に印を付ける */
+  /* 欄の中身の HTML。今のページを指すしおりの中で、いちばん後ろのもの (ページの番号が今以下で最大) に印を付ける */
   html(st: PdfOutlineState): SafeHtml {
     const cur = st.index();
     let mark = -1, seq = 0, best = -1;

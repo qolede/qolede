@@ -22,7 +22,7 @@ function colorKey(c: unknown): string | null {
 }
 
 export const TransferShare = {
-  /** doc の図形の色・属性を、同じ値どうし同じ入れ物にする。まとめた数を返す (試験・計測用) */
+  /* doc の図形の色・属性を、同じ値どうし同じ入れ物にする。まとめた数を返す (試験・計測用) */
   apply(doc: unknown): { colors: number; props: number } {
     const colors = new Map<string, unknown>(), props = new Map<string, unknown>();
     let nc = 0, np = 0;
@@ -92,7 +92,7 @@ export interface ShapePack {
   ptv: Float64Array; ptpi: Uint32Array; ptph: unknown[];
   hv: Float64Array; hlo: Uint32Array; hho: Uint32Array; hs: Float64Array; hm: unknown[]; ho: Uint8Array; hpi: Uint32Array; hph: unknown[];
 }
-/** 図形の並びの所に置く数の種類 (番号 × 8 + 種類) */
+/* 図形の並びの所に置く数の種類 (番号 × 8 + 種類) */
 export const PACK_KIND = { line: 0, poly: 1, circle: 2, arc: 3, solid: 4, point: 5, hatch: 6 } as const;
 
 function xyOnly(p: unknown): p is { x: number; y: number } {   // x・y の 2 つの数だけを持つ物か
@@ -101,7 +101,7 @@ function xyOnly(p: unknown): p is { x: number; y: number } {   // x・y の 2 �
   for (const k in p as Plain) { if (k !== 'x' && k !== 'y') return false; n++; }
   return n === 2 && typeof (p as Plain).x === 'number' && typeof (p as Plain).y === 'number';
 }
-/** 持ち物の名前が names だけで、_props が入れ物か */
+/* 持ち物の名前が names だけで、_props が入れ物か */
 function onlyKeys(e: unknown, names: readonly string[]): e is Plain {
   if (!e || typeof e !== 'object' || Array.isArray(e)) return false;
   let n = 0;
@@ -114,11 +114,11 @@ const CIRCLE_KEYS = ['_props', 'centerPt', 'r'] as const, ARC_KEYS = ['_props', 
 const SOLID_KEYS = ['_props', 'p1', 'p2', 'p3', 'p4'] as const, POINT_KEYS = ['_props', 'pos'] as const;
 const HATCH_KEYS = ['_props', 'boundariesArr', 'hType', 'pattern', 'ang', 'scl'] as const, HATCH_KEYS_O = [...HATCH_KEYS, 'opaque'] as const;
 const num = (v: unknown) => typeof v === 'number';   // 数か
-/** 本体で CadLine になる形か */
+/* 本体で CadLine になる形か */
 function plainLine(e: unknown): boolean {
   return onlyKeys(e, LINE_KEYS) && xyOnly(e.startPt) && xyOnly(e.endPt);
 }
-/** 本体で同じ CadPolyline になる形か (頂点の数を返す。違えば -1) */
+/* 本体で同じ CadPolyline になる形か (頂点の数を返す。違えば -1) */
 function plainPoly(e: unknown): number {
   // 【変更 0.2841】線種の模様を頂点ごとに始め直す印 (segDash、true だけ) は持ってもよい (pc の 2 のビットで渡す)
   const sd = !!e && typeof e === 'object' && 'segDash' in (e as Plain);
@@ -133,7 +133,7 @@ function plainPoly(e: unknown): number {
   }
   return vs.length;
 }
-/** 本体で同じ CadHatch になる形か (境界の点の数を返す。違えば -1) */
+/* 本体で同じ CadHatch になる形か (境界の点の数を返す。違えば -1) */
 function plainHatch(e: unknown): number {
   if (!(onlyKeys(e, HATCH_KEYS) || onlyKeys(e, HATCH_KEYS_O))) return -1;
   if (!num(e.hType) || !num(e.ang) || !num(e.scl) || typeof e.pattern !== 'string' || (e.opaque !== undefined && typeof e.opaque !== 'boolean')) return -1;
@@ -146,7 +146,7 @@ function plainHatch(e: unknown): number {
   }
   return n;
 }
-/** e がまとめられる形なら種類 (PACK_KIND)、違えば -1 */
+/* e がまとめられる形なら種類 (PACK_KIND)、違えば -1 */
 function kindOf(e: unknown): number {
   if (!e || typeof e !== 'object') return -1;
   const o = e as Plain;
@@ -161,11 +161,11 @@ function kindOf(e: unknown): number {
   if (o.pos !== undefined) return onlyKeys(e, POINT_KEYS) && xyOnly(o.pos) ? 5 : -1;
   return -1;
 }
-/** 属性の木の葉 (表の番号) の印 */
+/* 属性の木の葉 (表の番号) の印 */
 const PROPS_END = Symbol('props');
 type XY = { x: number; y: number };   // 点
 export const TransferPack = {
-  /** doc の図形の並びの線・ポリライン・円・円弧・ソリッド・点・ハッチングを数の並びにまとめ、doc._shapePack に置く。まとめた図形の数を返す (試験・計測用) */
+  /* doc の図形の並びの線・ポリライン・円・円弧・ソリッド・点・ハッチングを数の並びにまとめ、doc._shapePack に置く。まとめた図形の数を返す (試験・計測用) */
   apply(doc: unknown): number {
     const d = doc as Plain | null;
     if (!d || typeof d !== 'object') return 0;
@@ -284,7 +284,7 @@ export const TransferPack = {
     d._shapePack = { props, lxy, lpi, lph, pv, po, pc, ppi, pph, cv, cpi, cph, av, acw, api, aph, sv, spi, sph, ptv, ptpi, ptph, hv, hlo, hho, hs, hm, ho, hpi, hph } satisfies ShapePack;
     return total;
   },
-  /** postMessage で移す ArrayBuffer (無ければ空) */
+  /* postMessage で移す ArrayBuffer (無ければ空) */
   transferList(doc: unknown): ArrayBuffer[] {
     const p = (doc as Plain | null)?._shapePack as ShapePack | undefined;
     return p ? [p.lxy, p.lpi, p.pv, p.po, p.pc, p.ppi, p.cv, p.cpi, p.av, p.acw, p.api, p.sv, p.spi, p.ptv, p.ptpi, p.hv, p.hlo, p.hho, p.hs, p.ho, p.hpi].map(a => a.buffer as ArrayBuffer) : [];

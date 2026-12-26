@@ -37,7 +37,7 @@ export interface AviChunk { off: number; size: number }   // 中身の位置 (�
 export interface AviInfo { streams: AviStream[]; movi: { start: number; end: number }[]; idx1: { off: number; size: number } | null; }   // AVI の見出し (流れと、中身と索引の位置)
 
 const TOP_WINDOW = 1 << 16;   // 【追加 0.9751】一番上をたどるときに一度に読む大きさ (0.9741 までは 12 バイトずつ読んだ)
-/**
+/*
  * RIFF の AVI の見出し (hdrl) と、movi・idx1 の位置を読む。
  * 【変更 0.9751】RIFF (AVI 2.0 は RIFF AVIX が続く) の並びとその中の項目をたどるのは rust/kernels の avi_top (0.9741 までの TypeScript を写したもの。
  * 前の版は tests/unit/ref/avi-ts.ts)。ここはファイルを窓で読んで渡し、hdrl を読んで流れを作るだけ
@@ -68,9 +68,9 @@ export async function parseAvi(f: Blob): Promise<AviInfo> {
   if (!info.streams.length) throw new FormatError('AVI の見出し (hdrl) がありません。');
   return info;
 }
-/** 4 文字 (u32 のリトルエンディアン) を文字に */
+/* 4 文字 (u32 のリトルエンディアン) を文字に */
 const fourccOf = (v: number) => String.fromCharCode(v & 0xFF, (v >>> 8) & 0xFF, (v >>> 16) & 0xFF, v >>> 24);
-/**
+/*
  * AVI の見出し (hdrl) を読み、映像・音声の流れの方式 (fourcc) と大きさを取る。
  * 【変更 0.9381】strl・strh・strf をたどるのは rust/kernels の avi_hdrl (0.9380 までの TypeScript を写したもの。前の版は tests/unit/ref/avi-ts.ts)。
  * 部品は流れ 1 つに 16 個の数を返し、ここで AviStream にする
@@ -92,7 +92,7 @@ function readHdrl(b: Uint8Array, info: AviInfo) {
 }
 
 const MOVI_WINDOW = 1 << 16;   // 【追加 0.9381】movi をたどるときに一度に読む大きさ (0.9380 までは 12 バイトずつ読んだ)
-/**
+/*
  * ストリームの番号 n のチャンク (00dc・01wb など) の位置を並べる。idx1 があれば使い、無ければ movi をたどる。
  * 【変更 0.9381】idx1 の項目をなめるのと movi の LIST をたどるのは rust/kernels の avi_idx1・avi_movi (0.9380 までの TypeScript を写したもの)。
  * movi は 64 KB の窓で読み、窓の中のチャンクの見出しは続けて読む (0.9380 までは見出し 1 つごとに 12 バイトを読んだ)
@@ -158,7 +158,7 @@ export const isMjpeg = (st: AviStream) => aviVideoName(st) === 'Motion JPEG';
 const AUDIO_NAMES: Record<number, string> = { 1: 'PCM', 2: 'MS ADPCM', 3: 'PCM (浮動小数)', 6: 'A-law', 7: 'μ-law', 0x11: 'IMA ADPCM', 0x55: 'MP3', 0x50: 'MPEG Audio', 0xff: 'AAC', 0x2000: 'AC-3', 0x161: 'WMA' };
 export const aviAudioName = (st: AviStream) => AUDIO_NAMES[st.formatTag || 0] || ('形式 ' + st.compression);   // 音の形式の名前
 
-/** 再生できない動画の中の方式の名前 (案内に出す)。分からなければ null */
+/* 再生できない動画の中の方式の名前 (案内に出す)。分からなければ null */
 export async function codecHint(f: Blob): Promise<string | null> {
   const h = await readAt(f, 0, 16);
   if (h.length >= 12 && fourcc(h, 0) === 'RIFF' && fourcc(h, 8) === 'AVI ') {
@@ -190,7 +190,7 @@ export async function codecHint(f: Blob): Promise<string | null> {
   return null;
 }
 
-/** MP4・3GP の標本の記述 (stsd) の 4 文字の名前と、ファイルの種類 (ftyp の brand)。H.263・AMR など mediabunny が知らない方式の名前を出すのに使う */
+/* MP4・3GP の標本の記述 (stsd) の 4 文字の名前と、ファイルの種類 (ftyp の brand)。H.263・AMR など mediabunny が知らない方式の名前を出すのに使う */
 const MP4_CODES: Record<string, ['v' | 'a', string]> = {
   s263: ['v', 'H.263'], h263: ['v', 'H.263'], H263: ['v', 'H.263'], mp4v: ['v', 'MPEG-4 Part 2'], avc1: ['v', 'H.264'], avc3: ['v', 'H.264'],
   hvc1: ['v', 'H.265 (HEVC)'], hev1: ['v', 'H.265 (HEVC)'], jpeg: ['v', 'Motion JPEG'], mjpa: ['v', 'Motion JPEG'], av01: ['v', 'AV1'], vp09: ['v', 'VP9'],
@@ -219,23 +219,23 @@ export async function mp4SampleCodes(f: Blob): Promise<{ brand: string; codes: s
 
 // ---- Motion JPEG のハフマン表 (JPEG の付録 K.3 の標準の表) ----
 // 【変更 0.9751】表と、足す所を探すのは rust/kernels の jpeg_std_dht・mjpeg_huffman (0.9741 までの TypeScript を写したもの。前の版は tests/unit/ref/avi-ts.ts)
-/** 標準のハフマン表 (DHT の区切り 1 つ。試験が中身を確かめる) */
+/* 標準のハフマン表 (DHT の区切り 1 つ。試験が中身を確かめる) */
 export const STD_DHT_FOR_TEST = (): Uint8Array => withKernels(k => { k.jpeg_std_dht(); return takeResult(k); });
-/** ハフマン表 (DHT) の無い JPEG に標準の表を足す。表があればそのまま返す */
+/* ハフマン表 (DHT) の無い JPEG に標準の表を足す。表があればそのまま返す */
 export function withHuffman(j: Uint8Array): Uint8Array {
   return withKernels((k, put) => { const d = put(j); return k.mjpeg_huffman(d.ptr, d.len) ? takeResult(k) : j; });
 }
 
 // ---- 音 ----
 // 【移動 0.3111】IMA ADPCM の 1 塊 (imaBlock) は WAV と共通にし、formats/media/wav-adpcm に移した
-/** 【追加 0.9751】PCM (8・16 ビット) を 16 ビットの標本に。rust/kernels の pcm_s16 (0.9741 までの TypeScript を写したもの)。PCM でなければ null */
+/* 【追加 0.9751】PCM (8・16 ビット) を 16 ビットの標本に。rust/kernels の pcm_s16 (0.9741 までの TypeScript を写したもの)。PCM でなければ null */
 function pcmToS16(st: AviStream, d: Uint8Array): Int16Array | null {
   if (st.formatTag !== 1 || (st.bits !== 16 && st.bits !== 8)) return null;
   const b = withKernels((k, put) => { const x = put(d); k.pcm_s16(x.ptr, x.len, st.bits as number); return takeResult(k); });
   return new Int16Array(b.buffer, 0, b.length >> 1);
 }
 export const _aviPcmForTest = pcmToS16;
-/** 音のチャンクを 16 ビットの標本に。読めない形式は null */
+/* 音のチャンクを 16 ビットの標本に。読めない形式は null */
 function audioToS16(st: AviStream, d: Uint8Array): Int16Array | null {
   const ch = st.channels || 1;
   const pcm = pcmToS16(st, d);
@@ -248,7 +248,7 @@ function audioToS16(st: AviStream, d: Uint8Array): Int16Array | null {
   return null;
 }
 
-/** Motion JPEG の AVI を MP4 に作り直す。progress は 0〜1。stale が true を返したら途中でやめる (AbortError) */
+/* Motion JPEG の AVI を MP4 に作り直す。progress は 0〜1。stale が true を返したら途中でやめる (AbortError) */
 export async function transcodeMjpegAvi(file: Blob, opts: { progress?: (f: number) => void; stale?: () => boolean; info?: AviInfo } = {}): Promise<RemuxResult> {
   if (file.size > TS_REMUX_BYTES) throw new FormatError('動画が大きすぎるため、再生できる形に直せません (' + Math.round(TS_REMUX_BYTES / 2 ** 30) + ' GB まで)。');
   const info = opts.info || await parseAvi(file);
@@ -337,5 +337,5 @@ function downmix(s: Int16Array, ch: number) {
   const r = withKernels((k, put) => { const p = put(new Uint8Array(s.buffer, s.byteOffset, s.byteLength)); k.pcm_downmix(p.ptr, p.len, ch); return takeResult(k); });
   return new Int16Array(r.buffer, r.byteOffset, r.length >> 1);
 }
-/** 試験から呼ぶ (audioToS16・downmix を 0.9965 の TypeScript と比べる) */
+/* 試験から呼ぶ (audioToS16・downmix を 0.9965 の TypeScript と比べる) */
 export const _audioToS16 = audioToS16, _downmix = downmix;

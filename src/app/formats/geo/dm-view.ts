@@ -15,7 +15,7 @@ import type { CadDocument, CadEntity, DmElem, DmMeta } from '../../../cad-engine
 
 const row = (tag: string, val: string, cls = '') => '<div class="attr-row' + (cls ? ' ' + cls : '') + '"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';   // 属性の行の HTML
 const f2 = (v: number) => v.toLocaleString('ja-JP', { maximumFractionDigits: 2 });   // 小数 2 桁までの数の字
-/** 年月 (西暦の下 2 桁 + 月、例 1103) を読める形に。0000・空は '' */
+/* 年月 (西暦の下 2 桁 + 月、例 1103) を読める形に。0000・空は '' */
 // 【修正 0.964】下 2 桁が今年より後なら 1900 年代 (DM は 1980 年代から)。0.963 はいつも 20 を付け、9603 を 2096 年とした (0.963 のレビュー G-13)
 export const dmYm = (s: string) => {
   const m = /^(\d{2})(\d{2})$/.exec(String(s || '').trim());
@@ -34,9 +34,9 @@ interface DmState {   // 開いている DM の表示の状態
   baseRows: string;
   flat?: FlatEnts;   // 【追加 0.11972】押して選ぶ計算に渡す図形の並び
 }
-/** 【追加 0.11972】図形の並び (rust/kernels の view_calc.rs の Ent) と、画層の番号ごとの名前 */
+/* 【追加 0.11972】図形の並び (rust/kernels の view_calc.rs の Ent) と、画層の番号ごとの名前 */
 interface FlatEnts { buf: FlatBuf; layers: string[] }
-/** 【追加 0.11972】(要素の番号, 図形) を部品に渡す並びにする: 番号・画層・種類・面か・閉じているか・数の個数・数 */
+/* 【追加 0.11972】(要素の番号, 図形) を部品に渡す並びにする: 番号・画層・種類・面か・閉じているか・数の個数・数 */
 function flatEnts(list: [number, CadEntity][], elems: DmElem[]): FlatEnts {
   const buf = new FlatBuf(), ids = new Map<string, number>();
   for (const [k, e] of list) {
@@ -56,7 +56,7 @@ function flatEnts(list: [number, CadEntity][], elems: DmElem[]): FlatEnts {
   }
   return { buf, layers: [...ids.keys()] };
 }
-/** 【追加 0.11972】DM の図形を地図に重ねる GeoJSON の形にする (系 zone の平面直角座標 → 経緯度。日本の外の点は落として数える)。注記は入れない */
+/* 【追加 0.11972】DM の図形を地図に重ねる GeoJSON の形にする (系 zone の平面直角座標 → 経緯度。日本の外の点は落として数える)。注記は入れない */
 export function dmShapes(ents: Iterable<CadEntity>, elems: DmElem[], zone: number | null): { feats: any[]; outside: number } {
   const list: [number, CadEntity][] = [];
   for (const e of ents) { const k = Number(e.properties().handle); if (Number.isInteger(k) && k >= 0) list.push([k, e]); }
@@ -79,7 +79,7 @@ export function dmShapes(ents: Iterable<CadEntity>, elems: DmElem[], zone: numbe
 export const DmView = {
   PICK_PX: 8,
   installed: false,
-  /** 要素の分類コードの説明 (「3001 普通建物」) */
+  /* 要素の分類コードの説明 (「3001 普通建物」) */
   codeLabel(code: number) { const n = dmCodeName(code); return String(code).padStart(4, '0') + (n ? ' ' + n : ' (分類コード表にない)'); },
   // DM の情報 (要素の数・種類・計画機関名・作業名など) を情報の欄の行 (HTML) にする
   summary(m: DmMeta): string {
@@ -117,7 +117,7 @@ export const DmView = {
     h += row('要素の属性', '図形を押すと、ここに出します');
     return h;
   },
-  /** 【追加 0.1425】DM の中に系が無ければ (I レコードが無く、図郭番号からも決まらない)、同じフォルダのインデックスファイル (.dmi) の
+  /* 【追加 0.1425】DM の中に系が無ければ (I レコードが無く、図郭番号からも決まらない)、同じフォルダのインデックスファイル (.dmi) の
    *  座標系を使う。同じ名前の .dmi を先に見て、無ければフォルダの .dmi を全部見て、系が 1 つにそろうときだけ使う。meta を書き換える */
   async zoneFromDmi(fileData: FileRec, m: DmMeta): Promise<void> {
     if (m.zone) return;
@@ -137,7 +137,7 @@ export const DmView = {
       if (zs.size > 1) return;   // 系の違う .dmi が並ぶときは決めない
     }
   },
-  /** 図面を開いたときに呼ぶ。属性の欄の HTML (エスケープ済み) を返し、図形を押せるようにする */
+  /* 図面を開いたときに呼ぶ。属性の欄の HTML (エスケープ済み) を返し、図形を押せるようにする */
   prepare(fileData: FileRec, doc: CadDocument, renderer: any): string {
     const m = doc._dm;
     if (!m) return '';
@@ -167,14 +167,14 @@ export const DmView = {
       DmView.show(r, st);
     });
   },
-  /** 図の座標 (x 東, y 北) の位置にある要素の番号。線・点・円・注記の位置は tol 以内で最も近いもの、無ければ点を含む面 (いちばん小さいもの)。無ければ -1 */
+  /* 図の座標 (x 東, y 北) の位置にある要素の番号。線・点・円・注記の位置は tol 以内で最も近いもの、無ければ点を含む面 (いちばん小さいもの)。無ければ -1 */
   pick(st: DmState, wx: number, wy: number, tol: number, visible: (layer: string) => boolean = () => true): number {
     // 【変更 0.11972】計算は rust/kernels の view_calc.rs の dm_pick (0.11971 までの TypeScript は tests/unit/ref/view-11972/view.ts)。図形の並びは 1 度だけ作る
     const f = st.flat ??= flatEnts([...st.byElem].flatMap(([k, es]) => es.map(e => [k, e] as [number, CadEntity])), st.meta.elems);
     const vis = Uint8Array.from(f.layers, l => visible(l) ? 1 : 0);
     return withKernels((k, put) => k.dm_pick(put(f.buf.bytes()).ptr, f.buf.n, put(vis).ptr, vis.length, wx, wy, tol));
   },
-  /** 要素の属性の行 ([項目, 値]) */
+  /* 要素の属性の行 ([項目, 値]) */
   elemRows(m: DmMeta, el: DmElem): [string, string][] {
     const out: [string, string][] = [];
     out.push(['分類コード', DmView.codeLabel(el.c)]);

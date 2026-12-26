@@ -12,19 +12,19 @@ import { withPts } from './point-kernels';   // 【追加 0.9811】
 
 const CSV_PART_ROWS = 1e5;   // CSV を 10 万行ずつ文字にする
 
-/** 点 (x, y) が多角形 (x0, y0, x1, y1, …) の内か (偶奇の規則) */
+/* 点 (x, y) が多角形 (x0, y0, x1, y1, …) の内か (偶奇の規則) */
 export function insidePolygon(x: number, y: number, poly: ArrayLike<number>): boolean {
   return withPts((q) => q.k.pv_inside(x, y, q.f64(poly), poly.length) !== 0);
 }
 
-/**
+/*
  * 画面の多角形 poly (画面の左上からの画素。x0, y0, x1, y1, …) の内に写る点を 1、外を 0 にする。
  * vp は描いたときの行列 (列優先)、W・H は画面の大きさ、swap は X↔Y。カメラの後ろの点は外
  */
 export function polygonMask(pos: Float32Array, n: number, vp: ArrayLike<number>, swap: boolean, W: number, H: number, poly: ArrayLike<number>): Uint8Array {
   return cropKeep(pos, n, vp, swap, W, H, poly, null, true);
 }
-/** 多角形の内 (inside) か外に写る点だけを残す印。keep (前に残した点) があれば重ねる (keep は変えない) */
+/* 多角形の内 (inside) か外に写る点だけを残す印。keep (前に残した点) があれば重ねる (keep は変えない) */
 export function cropKeep(pos: Float32Array, n: number, vp: ArrayLike<number>, swap: boolean, W: number, H: number, poly: ArrayLike<number>, keep: Uint8Array | null, inside: boolean): Uint8Array {
   return withPts((q) => {
     q.k.pv_crop(n, q.hold(pos), q.f64(vp), swap ? 1 : 0, W, H, q.f64(poly), poly.length, q.put(keep), inside ? 1 : 0);
@@ -32,7 +32,7 @@ export function cropKeep(pos: Float32Array, n: number, vp: ArrayLike<number>, sw
   }, pos);
 }
 
-/** EPSG の番号 ('EPSG:6677' か WKT の一番外の識別子)。無ければ 0 */
+/* EPSG の番号 ('EPSG:6677' か WKT の一番外の識別子)。無ければ 0 */
 export function epsgOf(cs: string | undefined, wktRoot: (w: string) => string): number {
   if (!cs) return 0;
   const m = /^EPSG:(\d{4,5})$/i.exec(cs.trim());
@@ -41,7 +41,7 @@ export function epsgOf(cs: string | undefined, wktRoot: (w: string) => string): 
   return r ? Number(r) : 0;
 }
 
-/**
+/*
  * 点を LAS 1.2 に書く。use の印が 0 でない点だけ (null は全部)。色があれば点形式 2 (RGB)、無ければ 0。
  * 座標は 1 mm 刻み (尺度 0.001)、ずらしは点群の原点。epsg があれば GeoKeyDirectory の VLR に投影座標系の番号を入れる
  */
@@ -53,7 +53,7 @@ export function lasBytes(ps: PointSet, use: Uint8Array | null, epsg = 0): Uint8A
   }, ps.pos);
 }
 
-/**
+/*
  * 点を CSV に (見出しの行つき、改行は CRLF)。diff があれば「差」の列 (比べられない点 (1e37 を超える差) は空)。
  * 数百万行になるので、10 万行ずつの UTF-8 のバイトの並び (Blob にそのまま渡す) で返す
  */

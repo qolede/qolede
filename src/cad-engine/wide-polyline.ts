@@ -8,17 +8,17 @@ import { kernelsF64, KernelsSlot } from '../common/kernels';
 import { CadPolyline, CadSolid, Point2D } from './model';
 import type { CadEntity, EntityProperties } from './model';
 
-/** 幅つきの頂点。sw は次の頂点へ向かう帯の始まりの幅、ew は終わりの幅 */
+/* 幅つきの頂点。sw は次の頂点へ向かう帯の始まりの幅、ew は終わりの幅 */
 export interface WideVertex { x: number; y: number; bulge: number; sw: number; ew: number; }
 
-/** 幅が 1 つでも正なら true */
+/* 幅が 1 つでも正なら true */
 export function hasWidth(vs: WideVertex[]): boolean {
   for (const v of vs) if (v.sw > 0 || v.ew > 0) return true;
   return false;
 }
 
 const K = new KernelsSlot();
-/** 幅のある折れ線を、塗りの帯 (幅の無い区間は 2 点の折れ線) の並びにする。幅が無ければ null */
+/* 幅のある折れ線を、塗りの帯 (幅の無い区間は 2 点の折れ線) の並びにする。幅が無ければ null */
 export function expandWidePolyline(vs: WideVertex[], closed: boolean, props: EntityProperties): CadEntity[] | null {
   if (!hasWidth(vs)) return null;
   const kk = K.take(), n = vs.length, nb = Math.max(8, n * 40), p = kk.alloc8(nb) >>> 0;

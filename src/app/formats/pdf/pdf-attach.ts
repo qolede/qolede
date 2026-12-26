@@ -17,13 +17,13 @@ import { failText } from '../../../common/errors';
 import { showToast } from '../../base/prelude';
 
 export interface PdfAttachItem { index: number; name: string; size: number; mod: string }   // PDF の添付ファイル 1 つ
-/** PdfiumDocument の添付の窓口 (pdf.js の窓口には無い) */
+/* PdfiumDocument の添付の窓口 (pdf.js の窓口には無い) */
 interface AttachDoc {
   getAttachmentsQd(): Promise<{ items: PdfAttachItem[]; total: number }>;   // 添付ファイルの並び
   getAttachmentQd(index: number): Promise<{ name: string; data?: ArrayBuffer; tooBig?: number }>;   // 添付ファイル 1 つの中身
 }
 
-/** 保存する名前。パスの区切り・制御文字・Windows で使えない文字を「_」に、前後の空白と末尾の点を外す。空なら「添付ファイル_n」 */
+/* 保存する名前。パスの区切り・制御文字・Windows で使えない文字を「_」に、前後の空白と末尾の点を外す。空なら「添付ファイル_n」 */
 export function attachName(name: string, index: number): string {
   const base = String(name || '').split(/[\\/]/).pop() || '';
   // eslint-disable-next-line no-control-regex
@@ -31,13 +31,13 @@ export function attachName(name: string, index: number): string {
   return t && !/^\.+$/.test(t) ? t : '添付ファイル_' + (index + 1);
 }
 
-/** /ModDate (D:20240102030405+09'00') を「2024-01-02 03:04」に。読めなければ空 */
+/* /ModDate (D:20240102030405+09'00') を「2024-01-02 03:04」に。読めなければ空 */
 export function attachDate(mod: string): string {
   const m = /^(?:D:)?(\d{4})(\d{2})(\d{2})(?:(\d{2})(\d{2}))?/.exec(String(mod || '').trim());
   return m ? m[1] + '-' + m[2] + '-' + m[3] + (m[4] ? ' ' + m[4] + ':' + m[5] : '') : '';
 }
 
-/** 一覧の行の文 (名前・大きさ・日時) */
+/* 一覧の行の文 (名前・大きさ・日時) */
 export function attachRows(items: PdfAttachItem[]): { index: number; name: string; note: string; ok: boolean }[] {
   return items.map(it => ({
     index: it.index,
@@ -48,10 +48,10 @@ export function attachRows(items: PdfAttachItem[]): { index: number; name: strin
 }
 
 export const PdfAttach = {
-  /** 今出している一覧 (PDF を閉じる・切り替えると消す) */
+  /* 今出している一覧 (PDF を閉じる・切り替えると消す) */
   box: null as HTMLDetailsElement | null,
   token: 0,
-  /** PDF を開いた後に裏で呼ぶ。host は #view-pdf、stale は表示が切り替わったか */
+  /* PDF を開いた後に裏で呼ぶ。host は #view-pdf、stale は表示が切り替わったか */
   async show(pdf: unknown, host: HTMLElement, stale: () => boolean) {
     PdfAttach.drop();
     const doc = pdf as Partial<AttachDoc> | null;

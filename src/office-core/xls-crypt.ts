@@ -16,27 +16,27 @@
 
 import { takeResult, utf16Bytes, withKernels } from '../common/kernels';   // 【追加 0.9821】計算は rust/kernels/src/office_crypt.rs
 
-/** 既定のパスワード ([MS-OFFCRYPTO] にある、Excel が書き込みの保護などで使う値) */
+/* 既定のパスワード ([MS-OFFCRYPTO] にある、Excel が書き込みの保護などで使う値) */
 export const XLS_DEFAULT_PASSWORD = 'VelvetSweatshop';
 
 // 【変更 0.9821】MD5 (RFC 1321)・SHA-1 (FIPS 180-4)・RC4 の計算は rust/kernels/src/office_crypt.rs (md5_digest・sha1_digest・rc4_apply)。
 // 0.9811 までの TypeScript は tests/unit/ref/office-crypt-ts.ts
-/** MD5 (RC4 の暗号の鍵を作るのに使う) */
+/* MD5 (RC4 の暗号の鍵を作るのに使う) */
 export function md5Digest(msg: Uint8Array): Uint8Array {
   return withKernels((k, put) => { const m = put(msg); k.md5_digest(m.ptr, m.len); return takeResult(k); });
 }
-/** SHA-1 */
+/* SHA-1 */
 export function sha1Digest(msg: Uint8Array): Uint8Array {
   return withKernels((k, put) => { const m = put(msg); k.sha1_digest(m.ptr, m.len); return takeResult(k); });
 }
 
 // ---- RC4 ----
-/** RC4。apply を続けて呼ぶと鍵の流れの続きを使う (部品は呼ぶたびに鍵から作り直し、使った分だけ進めてから重ねる) */
+/* RC4。apply を続けて呼ぶと鍵の流れの続きを使う (部品は呼ぶたびに鍵から作り直し、使った分だけ進めてから重ねる) */
 export class Rc4Cipher {
   declare key: Uint8Array;
   declare used: number;
   constructor(key: Uint8Array) { this.key = key.slice(); this.used = 0; }
-  /** 鍵の流れで data をその場で解く (または暗号化する) */
+  /* 鍵の流れで data をその場で解く (または暗号化する) */
   apply(data: Uint8Array) {
     withKernels((k, put) => {
       const key = put(this.key), d = put(data);
@@ -58,7 +58,7 @@ const utf16 = (s: string) => { const u = new Uint8Array(s.length * 2); for (let 
 const le32 = (n: number) => new Uint8Array([n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255]);   // 数を 4 バイト (リトルエンディアン) にする
 export const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);   // 同じバイト列か
 
-/** 鍵を作る (block 番目の 1,024 バイト用)。【追加 0.9821】spec: 部品 (office_rc4) にブロックごとの鍵を作らせるための種類 (0 = RC4、1 = CryptoAPI)・基・鍵の長さ */
+/* 鍵を作る (block 番目の 1,024 バイト用)。【追加 0.9821】spec: 部品 (office_rc4) にブロックごとの鍵を作らせるための種類 (0 = RC4、1 = CryptoAPI)・基・鍵の長さ */
 export type KeyFor = ((block: number) => Uint8Array) & { spec?: { mode: number; base: Uint8Array; bits: number } };
 
 // [MS-OFFCRYPTO] 2.3.6.2 (RC4。Excel 97〜2000 の形)
@@ -85,13 +85,13 @@ export function cryptoApiKey(password: string, salt: Uint8Array, keyBits: number
 }
 
 // ---- XOR (難読化。[MS-OFFCRYPTO] 2.3.7) ----
-/** 【変更 0.11946】パスワードの確かめの値と、16 バイトの難読化の並び (Method 1)。計算は rust/kernels の office_crypt.rs の xls_xor_key
+/* 【変更 0.11946】パスワードの確かめの値と、16 バイトの難読化の並び (Method 1)。計算は rust/kernels の office_crypt.rs の xls_xor_key
  *  (0.11945 までの TypeScript は tests/unit/ref/small-11946/xls-crypt.ts)。値が want と違えば null */
 function xorKey(password: string, want: number): Uint8Array | null {
   return withKernels((k, put) => k.xls_xor_key(put(utf16Bytes(password)).ptr, password.length) === want ? takeResult(k) : null);
 }
 
-/** 流れのはじめ (BOF の次から) に FILEPASS があるか。あればその中身の位置 */
+/* 流れのはじめ (BOF の次から) に FILEPASS があるか。あればその中身の位置 */
 export function findFilePass(wb: Uint8Array): { off: number; len: number } | null {
   let p = 0;
   for (let n = 0; n < 64 && p + 4 <= wb.length; n++) {
@@ -103,7 +103,7 @@ export function findFilePass(wb: Uint8Array): { off: number; len: number } | nul
   return null;
 }
 
-/**
+/*
  * Workbook の流れを password で解いた写しを返す。暗号化されていなければ流れをそのまま、
  * パスワードが合わない・知らない方式なら null。FILEPASS は中身を 0 にした同じ長さのレコード (種類 0) に置き換える (msoffcrypto-tool と同じ)。
  */
@@ -166,7 +166,7 @@ export function decryptXlsWorkbook(wb: Uint8Array, password = XLS_DEFAULT_PASSWO
   return out;
 }
 
-/**
+/*
  * 【追加 0.9821】block バイトごとに鍵を作り直す RC4 で data をその場で解く (rust/kernels の office_rc4)。mark があれば mark が 0 でない
  * バイトだけ、無ければ skip より後ろのバイトだけを解く。鍵の流れは解かないバイトの分も進める (Excel・Word の決まり)
  */

@@ -10,15 +10,15 @@ import { openKernels, type KernelsExports } from '../../../common/kernels';
 
 export interface PtsK {   // 点群の計算の部品と、置いた並びを使い回す口
   k: KernelsExports;
-  /** 点群ごとに変わらない並び (点の位置・分類・強度・色) を置く。同じ並びなら前に置いた所を返す (null は 0) */
+  /* 点群ごとに変わらない並び (点の位置・分類・強度・色) を置く。同じ並びなら前に置いた所を返す (null は 0) */
   hold(a: ArrayBufferView | null | undefined): number;
-  /** 【追加 0.11971】名前つきの置き場 (断面の帯・地図の点の位置と色など、描くたびに読むが、ときどき作り直す並び)。同じ並びなら前に置いた所を返し、別の並びなら前のものを放して置き直す */
+  /* 【追加 0.11971】名前つきの置き場 (断面の帯・地図の点の位置と色など、描くたびに読むが、ときどき作り直す並び)。同じ並びなら前に置いた所を返し、別の並びなら前のものを放して置き直す */
   slot(name: string, a: ArrayBufferView | null | undefined): number;
-  /** 操作ごとの並びを置く (操作が終われば放す。null は 0。空でも 0 でない位置) */
+  /* 操作ごとの並びを置く (操作が終われば放す。null は 0。空でも 0 でない位置) */
   put(a: ArrayBufferView | null | undefined): number;
-  /** 数の並びを f64 で置く (操作ごと) */
+  /* 数の並びを f64 で置く (操作ごと) */
   f64(a: ArrayLike<number>): number;
-  /** 結果の並び (0 U8・1〜3 F32・4 U32) を写す */
+  /* 結果の並び (0 U8・1〜3 F32・4 U32) を写す */
   u8(): Uint8Array<ArrayBuffer>;
   f32(kind: number): Float32Array<ArrayBuffer>;
   u32(): Uint32Array<ArrayBuffer>;
@@ -27,10 +27,10 @@ export interface PtsK {   // 点群の計算の部品と、置いた並びを使
 interface Host { k: KernelsExports; key: ArrayBufferView; held: Map<ArrayBufferView, number>; slots: Map<string, { a: ArrayBufferView; p: number }> }   // 部品 1 つと、置いてある並びの控え
 let host: Host | null = null;
 
-/** 開いている点群の並びを置いた部品を放す (点群を閉じたとき) */
+/* 開いている点群の並びを置いた部品を放す (点群を閉じたとき) */
 export function releasePts(): void { host = null; }
 
-/**
+/*
  * 部品で f を行う。key (点群の位置の並び) を渡すと、その点群の部品を使い回す (hold した並びを置いたまま)。
  * key が無ければ、その場で部品を起こして終われば捨てる
  */
@@ -85,10 +85,10 @@ export function withPts<T>(f: (q: PtsK) => T, key?: ArrayBufferView | null): T {
   }
 }
 
-/** 【追加 0.11971】描いた画素 (pts_draw.rs) を画像にする */
+/* 【追加 0.11971】描いた画素 (pts_draw.rs) を画像にする */
 export const canvasPixels = (k: KernelsExports, w: number, h: number): ImageData => new ImageData(new Uint8ClampedArray(k.memory.buffer, k.pd_ptr() >>> 0, w * h * 4).slice(), w, h);
 
-/** 隠した分類の集まりを 256 ビット (u32 × 8) に */
+/* 隠した分類の集まりを 256 ビット (u32 × 8) に */
 export function classBits(hid: Set<number>): Uint32Array {
   const b = new Uint32Array(8);
   for (const c of hid) if (Number.isInteger(c) && c >= 0 && c < 256) b[c >> 5] |= 1 << (c & 31);

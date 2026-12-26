@@ -15,16 +15,16 @@ import { DWF_IMAGE_BYTES } from '../common/limits';
 import { kernelsF64, takeResult, withKernels } from '../common/kernels';
 
 export interface DwfImageOut {   // 描ける形にした画像
-  /** 描く形のバイト列 (PNG・JPEG・TIFF) */
+  /* 描く形のバイト列 (PNG・JPEG・TIFF) */
   bytes: Uint8Array;
-  /** 白黒 (TIFF) のとき、点を描く色 (r, g, b)。それ以外は null */
+  /* 白黒 (TIFF) のとき、点を描く色 (r, g, b)。それ以外は null */
   ink: number[] | null;
 }
 
-/** 形の名前 (整えたもの) から部品の番号 (dwf_image.rs) */
+/* 形の名前 (整えたもの) から部品の番号 (dwf_image.rs) */
 const KIND: Record<string, number> = { png: 1, jpeg: 2, jpg: 2, rgb: 3, rgba: 4, indexed: 5, mapped: 5, bitonal: 6, bitonal_mapped: 6, group4: 7, group4x: 7, group4x_mapped: 7 };
 
-/** W2D の画像を描ける形にする。描けない (形が分からない・中身が合わない・大きすぎる) ときは理由を投げる */
+/* W2D の画像を描ける形にする。描けない (形が分からない・中身が合わない・大きすぎる) ときは理由を投げる */
 export function dwfImageBytes(format: string, cols: number, rows: number, map: number[], data: Uint8Array): DwfImageOut {
   const f = format.trim().toLowerCase().replace(/[\s-]/g, '_');
   const kind = Object.hasOwn(KIND, f) ? KIND[f] : 0;

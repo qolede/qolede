@@ -20,7 +20,7 @@ import type { OfficeMediaRef, OfficeUrls, OfficeZip } from './prelude';
 import type { DocProps } from './cfb';
 
 const MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
-/** 許した要素と属性だけで作り直した MathML の木 (DOM に依らない形)。読めなければ null */
+/* 許した要素と属性だけで作り直した MathML の木 (DOM に依らない形)。読めなければ null */
 export interface MNode { tag: string; attrs: [string, string][]; kids: (MNode | string)[]; }
 // 【変更 0.11212】MathML を許した要素・属性だけで作り直す所 (mfenced をかっこの mo と mrow に直すことも) は rust/kernels/src/odf_math.rs の odf_math_clean。
 //   ここは math 要素を elTree にして渡し、返った木を受けるだけ。0.11211 までの TypeScript は tests/unit/ref/odf-math-ts.ts
@@ -34,7 +34,7 @@ export function cleanMath(root: Element): MNode | null {
 }
 // 【変更 0.11213】MathML の木を文字 (mathString) と SVG (mathSvg。式のおおよその大きさから文字の大きさを決める) にする所は
 //   rust/kernels/src/odf_math_svg.rs の odf_math_svg。ここは木を字に並べて渡し、返った文字を受けるだけ。0.11212 までの TypeScript は tests/unit/ref/odf-math-svg-ts.ts
-/** 木を Rust に渡す字にする (節: U+0002 名 U+0001 (属性名 U+0001 値 U+0001)… U+0004 子… U+0003、文字の子: U+0005 文字 U+0006) */
+/* 木を Rust に渡す字にする (節: U+0002 名 U+0001 (属性名 U+0001 値 U+0001)… U+0004 子… U+0003、文字の子: U+0005 文字 U+0006) */
 function mnodeText(m: MNode, out: string[] = []): string[] {
   out.push('\u0002' + m.tag + '\u0001');
   for (const [k, v] of m.attrs) out.push(k + '\u0001' + v + '\u0001');
@@ -62,7 +62,7 @@ export function mathDom(m: MNode): Element {   // 数式の木を MathML の要�
   for (const k of m.kids) e.appendChild(typeof k === 'string' ? document.createTextNode(k) : mathDom(k));
   return e;
 }
-/** office:document-content (または math:math を根にした文書) から数式を探す */
+/* office:document-content (または math:math を根にした文書) から数式を探す */
 export function findMath(doc: Document | Element): Element | null {
   const root = 'documentElement' in doc ? doc.documentElement : doc;
   if (odfLocalName(root) === 'math') return root;
@@ -75,9 +75,9 @@ export function findMath(doc: Document | Element): Element | null {
   }
   return null;
 }
-/** 数式の SVG (foreignObject に MathML)。大きさは枠の大きさ。文字の大きさは、式のおおよその大きさが枠に収まるように決める */
+/* 数式の SVG (foreignObject に MathML)。大きさは枠の大きさ。文字の大きさは、式のおおよその大きさが枠に収まるように決める */
 export function mathSvg(m: MNode, w: number, hgt: number) { return mathText(m, 1, w, hgt); }
-/** 埋め込みの数式を読む (Object N/content.xml、またはフラット XML の中の office:document) */
+/* 埋め込みの数式を読む (Object N/content.xml、またはフラット XML の中の office:document) */
 async function embeddedMath(obj: Element, z: OfficeZip | null): Promise<MNode | null> {
   const inline = odfChild(obj, 'document') || odfChildren(obj).find(c => odfLocalName(c) === 'math') || null;
   if (inline) { const m = findMath(inline); return m ? cleanMath(m) : null; }
@@ -89,7 +89,7 @@ async function embeddedMath(obj: Element, z: OfficeZip | null): Promise<MNode | 
     return m ? cleanMath(m) : null;
   } catch (e) { ignored('読めない埋め込みの数式は代わりの枠にする', e); return null; }
 }
-/** 埋め込みの部品 (グラフか数式) を画像にする。どちらでもなければ null */
+/* 埋め込みの部品 (グラフか数式) を画像にする。どちらでもなければ null */
 export async function embeddedImage(obj: Element, z: OfficeZip | null, w: number, hgt: number, urls: OfficeUrls): Promise<OfficeMediaRef | null> {
   const c = await embeddedChart(obj, z);
   if (c) return chartImage(c, w, hgt, urls);

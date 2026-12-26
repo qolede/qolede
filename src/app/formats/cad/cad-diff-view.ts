@@ -35,7 +35,7 @@ export const CadDiffView = {
     const fd = r.fileData || AppState.files[AppState.currentIndex];
     return fd ? (fd.title ? fd.title + ' (' + fd.name + ')' : fd.name) : '';
   },
-  /** 操作盤のボタン */
+  /* 操作盤のボタン */
   toggle() {
     const r = CadDiffView.renderer();
     if (CadDiffView.active) { CadDiffView.stop(); return; }
@@ -50,7 +50,7 @@ export const CadDiffView = {
     showToast('「' + CadDiffView.ref.name + '」を比べる元に覚えました。比べる図面を開いて、もう一度「重ね比べ」を押してください', 'info');
     CadDiffView.sync();
   },
-  /** 図面を出したとき (preview-strategies) と、比べ始めたとき */
+  /* 図面を出したとき (preview-strategies) と、比べ始めたとき */
   attach(r: DiffRenderer) {
     if (!CadDiffView.active || !CadDiffView.ref) { CadDiffView.sync(); return; }
     const same = (r.fileData?.id || '') === CadDiffView.ref.fdId;
@@ -68,7 +68,7 @@ export const CadDiffView = {
     CadDiffView.sync();
   },
   reset() { CadDiffView.active = false; CadDiffView.ref = null; CadDiffView.sync(); },   // 別の成果品を開くとき、覚えた図面を消す
-  /** 帯を出す。d が null なら元の図面を出している */
+  /* 帯を出す。d が null なら元の図面を出している */
   show(r: DiffRenderer, d: DiffResult | null) {
     const bar = CadDiffView.ensureBar();
     const sw = (st: 'same' | 'add' | 'del') => html`<span class="cdf-sw" style="background:${safeCssColor(diffColor(st, r.theme) || '#888888', '#888888')}"></span>`;   // 違いの種類の色見本
@@ -99,7 +99,7 @@ export const CadDiffView = {
     CadDiffView.bar = bar;
     return bar;
   },
-  /** 表示が替わったとき (図面でなくなったら帯を隠す) とボタンの押された印 */
+  /* 表示が替わったとき (図面でなくなったら帯を隠す) とボタンの押された印 */
   sync() {
     const r = CadDiffView.renderer();
     const cad = !!r && AppState.files[AppState.currentIndex]?.type === 'cad';

@@ -13,14 +13,14 @@
 
 import { kernelsF64, KernelsSlot, u16String } from '../common/kernels';   // 【追加 0.11121】
 
-/** 字の書式。h・wf・trk は MTEXT の文字の高さ (40) に対する倍率で、obl は度 */
+/* 字の書式。h・wf・trk は MTEXT の文字の高さ (40) に対する倍率で、obl は度 */
 export interface MtStyle {
   h: number; wf: number; obl: number; trk: number;
   aci: number | null; rgb: number | null;   // 色 (null なら図形の色)。rgb は 0xRRGGBB
   font: string; bold: boolean; italic: boolean;
   ul: boolean; ol: boolean; st: boolean;    // 下線・上線・取り消し線
 }
-/** 段落の書式。字下げ・タブの位置は文字の高さの倍数。align は 0 既定 (付け位置に従う)・1 左・2 右・3 中・4 両端・5 均等 */
+/* 段落の書式。字下げ・タブの位置は文字の高さの倍数。align は 0 既定 (付け位置に従う)・1 左・2 右・3 中・4 両端・5 均等 */
 export interface MtParaProps { indent: number; left: number; right: number; align: number; tabs: Array<{ at: number; kind: 'l' | 'c' | 'r' }>; }
 export type MtItem =   // MTEXT の中身の並びの 1 つ
   | { k: 'text'; s: string; st: MtStyle }
@@ -37,7 +37,7 @@ export function defaultMtStyle(): MtStyle {   // MTEXT の書式の初めの値
 // 段落の書式の初期値 (字下げ・左右の余白 0、左揃え、タブなし)
 export function defaultMtParaProps(): MtParaProps { return { indent: 0, left: 0, right: 0, align: 0, tabs: [] }; }
 
-/**
+/*
  * MTEXT の文字を段落に分ける。decode は字の並びに掛ける置き換え (%%d・\U+XXXX など。model の decodeCadTextCodes)。
  * base を渡すと、それを書式の始まりにする (文字スタイルの幅係数・斜体)。height は MTEXT の文字の高さ (40)。\H の値 (x の無いもの) を倍率に直す
  * 【変更 0.11121】読みは rust/kernels の cad_mtext.rs (cad_mtext_parse)。ここは記録から段落・字・書式の物を作るだけ
@@ -105,7 +105,7 @@ export function parseMtext(raw: string, decode: (s: string) => string = SAME, ba
   }
   return paras;
 }
-/** 段落の並びを書式の無い字に戻す (積み上げは a/b、タブは \t、段落・段の区切りは改行) */
+/* 段落の並びを書式の無い字に戻す (積み上げは a/b、タブは \t、段落・段の区切りは改行) */
 export function mtextParasToPlain(paras: MtPara[]): string {
   return paras.map(p => p.items.map(it => it.k === 'text' ? it.s : it.k === 'tab' ? '\t' : stackPlain(it.a, it.b)).join('')).join('\n');
 }

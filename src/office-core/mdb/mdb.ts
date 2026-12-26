@@ -15,14 +15,14 @@ import { OfficeError } from '../prelude';
 import type { XlCell, XlFont, XlRow, XlSheet, XlWorkbook, XlXf } from '../xlsx';
 import type { DocProps } from '../cfb';
 
-/** 先頭が Access のデータベースか (4 バイト目からの "Standard Jet DB" / "Standard ACE DB")。MSISAM (Works) も同じ形 */
+/* 先頭が Access のデータベースか (4 バイト目からの "Standard Jet DB" / "Standard ACE DB")。MSISAM (Works) も同じ形 */
 export function isMdb(head: Uint8Array): boolean {
   if (head.length < 20 || head[0] !== 0 || head[1] !== 1 || head[2] !== 0 || head[3] !== 0) return false;
   const s = String.fromCharCode(...head.subarray(4, 19));
   return s === 'Standard Jet DB' || s === 'Standard ACE DB' || s === 'MSISAM Database';
 }
 
-/** 0x14 の版の番号から形式の名前 (Jackcess の JetFormat と同じ分け方) */
+/* 0x14 の版の番号から形式の名前 (Jackcess の JetFormat と同じ分け方) */
 export function mdbVersionName(head: Uint8Array): string {
   const kind = String.fromCharCode(...head.subarray(4, 19));
   if (kind === 'MSISAM Database') return 'Microsoft Works のデータベース (MSISAM)';
@@ -44,7 +44,7 @@ const TYPE_NAME: Record<string, string> = {
 const RIGHT = new Set(['byte', 'integer', 'long', 'currency', 'float', 'double', 'numeric', 'bigint']);
 
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');   // 頭に 0 を付けて w 桁にする
-/** 日付は UTC の時刻として返す (Access の日付は時差を持たない) ので、UTC の値をそのまま書く */
+/* 日付は UTC の時刻として返す (Access の日付は時差を持たない) ので、UTC の値をそのまま書く */
 export function mdbDateText(d: Date): string {
   if (Number.isNaN(d.getTime())) return '';
   const day = d.getUTCFullYear() + '/' + pad(d.getUTCMonth() + 1) + '/' + pad(d.getUTCDate());
@@ -53,7 +53,7 @@ export function mdbDateText(d: Date): string {
 }
 const sizeText = (n: number) => n.toLocaleString('ja-JP') + ' バイト';   // バイト数の字
 
-/** セルに出す文字 */
+/* セルに出す文字 */
 export function mdbValueText(v: unknown, type: string): string {
   if (v === null || v === undefined) return '';
   if (v instanceof Date) return mdbDateText(v);
@@ -84,7 +84,7 @@ function emptySheet(): XlSheet {   // 中身の無いシート
     showGrid: true, showZeros: true, defRowHt: null, defColW: null, baseColW: 8, zeroHeight: false };
 }
 
-/** 文字の並び (行ごと) からシートを作る。styleOf(行, 列) で書式を選ぶ。列の幅は先頭 2,000 行の文字の幅から */
+/* 文字の並び (行ごと) からシートを作る。styleOf(行, 列) で書式を選ぶ。列の幅は先頭 2,000 行の文字の幅から */
 function gridSheet(rows: string[][], styleOf: (r: number, c: number, v: string) => number, freezeRows: number): XlSheet {
   const sh = emptySheet();
   const widths: number[] = [];
@@ -118,11 +118,11 @@ function gridSheet(rows: string[][], styleOf: (r: number, c: number, v: string) 
 
 export interface MdbInfo {   // データベースのあらまし
   version: string; created: Date | null; tables: number; linked: number; queries: number;
-  /** 表で全部を出せなかったテーブル (名前 → 出した行数) */
+  /* 表で全部を出せなかったテーブル (名前 → 出した行数) */
   cut: Map<string, number>;
 }
 
-/** テーブル 1 つを表にする (セルが MDB_TABLE_CELLS を超える分は読まない) */
+/* テーブル 1 つを表にする (セルが MDB_TABLE_CELLS を超える分は読まない) */
 function tableSheet(t: JetTable, info: MdbInfo): XlSheet {
   const cols = t.getColumns();
   const names = cols.map(c => c.name);
@@ -139,7 +139,7 @@ function tableSheet(t: JetTable, info: MdbInfo): XlSheet {
   return gridSheet(rows, (r, c) => r === 0 ? 3 : (r >= last ? 0 : (RIGHT.has(types[c]) ? 1 : 0)), 1);
 }
 
-/** クエリ・リンク テーブルの名前を MSysObjects から読む (読めなければ空) */
+/* クエリ・リンク テーブルの名前を MSysObjects から読む (読めなければ空) */
 function sysObjects(r: JetReader): { queries: string[]; linked: string[] } {
   const out = { queries: [] as string[], linked: [] as string[] };
   try {
@@ -157,13 +157,13 @@ function sysObjects(r: JetReader): { queries: string[]; linked: string[] } {
   return out;
 }
 
-/** 暗号化したデータベースで出る知らせか。読み手は、パスワードの違い (Wrong password)・対応しない暗号の方式
+/* 暗号化したデータベースで出る知らせか。読み手は、パスワードの違い (Wrong password)・対応しない暗号の方式
  *  (Not implemented yet・... encryption ...) を Error の文で知らせるので、文で見分ける (暗号の解除を呼べば MdbEncryptedError) */
 function isEncryptedError(e: unknown): boolean {
   return e instanceof MdbEncryptedError || /password|encryption|Not implemented yet/i.test(String((e as Error)?.message));
 }
 
-/** Access のデータベースを読む。暗号化・壊れは OfficeError / FormatError で断る */
+/* Access のデータベースを読む。暗号化・壊れは OfficeError / FormatError で断る */
 export function readMdb(buf: ArrayBuffer): { wb: XlWorkbook; props: DocProps; info: MdbInfo } {
   const head = new Uint8Array(buf, 0, Math.min(64, buf.byteLength));
   const info: MdbInfo = { version: mdbVersionName(head), created: null, tables: 0, linked: 0, queries: 0, cut: new Map() };

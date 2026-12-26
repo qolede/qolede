@@ -11,19 +11,19 @@
 import { ignored } from '../../../common/ignore';
 
 export interface FfRemuxResult { blob: Blob; notes: string[] }   // 作り直した動画と知らせ
-/** 失敗の種類。format = 動画として読めない・直せない (FormatError で知らせる)、abort = 中止 */
+/* 失敗の種類。format = 動画として読めない・直せない (FormatError で知らせる)、abort = 中止 */
 export class FfRemuxError extends Error {
   kind: 'format' | 'abort';
   constructor(message: string, kind: 'format' | 'abort') { super(message); this.kind = kind; }
 }
-/** 本体が調べた「video 要素が MP4 の中で再生できるか」(canPlayType は Worker で使えない)。鍵は FFmpeg の方式の名前 (h264・hevc・aac・ac3 …) */
+/* 本体が調べた「video 要素が MP4 の中で再生できるか」(canPlayType は Worker で使えない)。鍵は FFmpeg の方式の名前 (h264・hevc・aac・ac3 …) */
 export type Playable = Record<string, boolean>;
 export interface FfRemuxJob {   // 作り直し 1 回分の頼み
   size: number;
   read: (pos: number, n: number) => Uint8Array;
   from: 'ts' | 'mp4';
   playable: Playable;
-  /** 進み具合 0〜1。true を返したら中止 */
+  /* 進み具合 0〜1。true を返したら中止 */
   progress?: (f: number) => boolean;
 }
 
@@ -45,7 +45,7 @@ export interface FfExports {   // FFmpeg の部品の口
   qd_swr_run(inp: number, frames: number): number; qd_swr_close(): void;
 }
 
-/** 位置つきの書き出しを受けて Blob にまとめる。頭の 1 MB と終わりの塊 (16 MB まで) は書き直しを受ける。ほかの所への書き直しは断る (false) */
+/* 位置つきの書き出しを受けて Blob にまとめる。頭の 1 MB と終わりの塊 (16 MB まで) は書き直しを受ける。ほかの所への書き直しは断る (false) */
 export class PosSink {
   private head = new Uint8Array(1 << 20);
   private headLen = 0;
@@ -113,7 +113,7 @@ function wasiStubs(get: () => WebAssembly.Memory) {   // 部品に渡す WASI �
   };
 }
 
-/** 音の方式の名前 (知らせに出す)。鍵は FFmpeg の方式の名前 */
+/* 音の方式の名前 (知らせに出す)。鍵は FFmpeg の方式の名前 */
 const AUDIO_NAME: Record<string, string> = {
   ac3: 'AC-3 (Dolby Digital)', eac3: 'E-AC-3', dts: 'DTS', truehd: 'Dolby TrueHD', mp2: 'MPEG Audio', mp1: 'MPEG Audio', pcm_bluray: 'LPCM', pcm_dvd: 'LPCM',
   pcm_s16be: 'LPCM', pcm_s16le: 'LPCM', pcm_s24be: 'LPCM', aac: 'AAC', mp3: 'MP3', opus: 'Opus', flac: 'FLAC', vorbis: 'Vorbis',
@@ -122,23 +122,23 @@ const VIDEO_NAME: Record<string, string> = {
   h264: 'H.264', hevc: 'H.265 (HEVC)', mpeg2video: 'MPEG-2', mpeg1video: 'MPEG-1', vc1: 'VC-1', av1: 'AV1', vp9: 'VP9', vp8: 'VP8', mpeg4: 'MPEG-4 Part 2',
   h263: 'H.263', mjpeg: 'Motion JPEG', theora: 'Theora', prores: 'ProRes', dvvideo: 'DV', wmv3: 'WMV 9', msmpeg4v3: 'MS-MPEG4 v3',
 };
-/** 【追加 0.10772】方式の名前 (FFmpeg の名前から、案内に出す名前に)。知らないものは FFmpeg の名前のまま、無ければ空 */
+/* 【追加 0.10772】方式の名前 (FFmpeg の名前から、案内に出す名前に)。知らないものは FFmpeg の名前のまま、無ければ空 */
 export function codecName(id: string): string {
   if (!id || id === 'none') return '';
   return VIDEO_NAME[id] || AUDIO_NAME[id] || (/^pcm_/.test(id) ? 'PCM' : /^adpcm_/.test(id) ? 'ADPCM' : id === 'amr_nb' ? 'AMR' : id === 'amr_wb' ? 'AMR-WB' : id === 'alac' ? 'ALAC' : id);
 }
-/** 【追加 0.10772】入れ物の名前 (FFmpeg の分け方の名前から) */
+/* 【追加 0.10772】入れ物の名前 (FFmpeg の分け方の名前から) */
 export function formatName(id: string): string {
   const m: Record<string, string> = { mpegts: 'MPEG-TS', 'mov,mp4,m4a,3gp,3g2,mj2': 'MP4', 'matroska,webm': 'Matroska・WebM', ogg: 'Ogg', wav: 'WAV', mp3: 'MP3', flac: 'FLAC', aac: 'AAC (ADTS)' };
   return m[id] || id;
 }
-/** 部品が PCM にできる音 (rust/ffmpeg/configure-args.txt の --enable-decoder) */
+/* 部品が PCM にできる音 (rust/ffmpeg/configure-args.txt の --enable-decoder) */
 const DECODABLE = new Set(['ac3', 'eac3', 'aac', 'pcm_bluray']);
-/** そのまま MP4 に写せる映像 (0.10770 までと同じく、再生できるかは調べずに写す) */
+/* そのまま MP4 に写せる映像 (0.10770 までと同じく、再生できるかは調べずに写す) */
 const COPY_VIDEO = new Set(['h264', 'hevc']);
 
 type AudioTarget = { codec: 'aac' | 'opus'; config: AudioEncoderConfig };   // 音を符号化し直す先の形式
-/** 直して入れる音の形式 (video 要素が MP4 の中で再生でき、ブラウザーが符号化できるもの)。AudioEncoder が無ければ null */
+/* 直して入れる音の形式 (video 要素が MP4 の中で再生でき、ブラウザーが符号化できるもの)。AudioEncoder が無ければ null */
 async function audioTarget(playable: Playable): Promise<AudioTarget | null> {
   if (typeof AudioEncoder === 'undefined' || typeof AudioData === 'undefined') return null;
   for (const codec of ['aac', 'opus'] as const) {
@@ -149,7 +149,7 @@ async function audioTarget(playable: Playable): Promise<AudioTarget | null> {
   return null;
 }
 const toU8 = (b: AllowSharedBufferSource) => b instanceof ArrayBuffer ? new Uint8Array(b) : new Uint8Array((b as ArrayBufferView).buffer, (b as ArrayBufferView).byteOffset, (b as ArrayBufferView).byteLength);   // バイト列として見る (写さない)
-/**
+/*
  * 符号化した音の頭 (AAC の AudioSpecificConfig・Opus の OpusHead)。MP4 の頭を書く前に要るので、同じ設定の符号化を無音で 1 回試して受け取る。
  * 受け取れなければ決まった値 (AAC-LC 48 kHz 2ch、Opus 2ch・先読み 312)
  */
@@ -176,18 +176,18 @@ async function encoderHead(t: AudioTarget): Promise<Uint8Array> {
 
 const nextTask = () => new Promise<void>(r => setTimeout(r, 0));   // ほかの処理に 1 度譲る
 
-/** 部品を 1 つ起こしたもの。read は入力を読む関数 (読まないなら null)、書き出しは sink へ */
+/* 部品を 1 つ起こしたもの。read は入力を読む関数 (読まないなら null)、書き出しは sink へ */
 export interface FfInstance {
   x: FfExports;
   u8(): Uint8Array;
-  /** 部品の中の 0 で終わる文字列 */
+  /* 部品の中の 0 で終わる文字列 */
   cstr(p: number): string;
-  /** 失敗の理由 (qd_msg と、読めなかったときの理由) */
+  /* 失敗の理由 (qd_msg と、読めなかったときの理由) */
   why(): string;
-  /** バイト列を部品のメモリーに置いて f を呼ぶ (置いた所は後で放す) */
+  /* バイト列を部品のメモリーに置いて f を呼ぶ (置いた所は後で放す) */
   withBytes<T>(b: Uint8Array, f: (p: number, n: number) => T): T;
 }
-/** 部品を 1 つ起こす (動画 1 本ごとに起こし、終わったら放す。状態を持ち越さない) */
+/* 部品を 1 つ起こす (動画 1 本ごとに起こし、終わったら放す。状態を持ち越さない) */
 export async function ffInstance(mod: WebAssembly.Module, read: ((pos: number, n: number) => Uint8Array) | null, sink: PosSink): Promise<FfInstance> {
   let mem: WebAssembly.Memory | null = null;
   let readErr: unknown = null;
@@ -219,7 +219,7 @@ export async function ffInstance(mod: WebAssembly.Module, read: ((pos: number, n
   };
 }
 
-/** 【追加 0.10772】入れ物と方式の名前 (FFmpeg の名前)。読めなければ null */
+/* 【追加 0.10772】入れ物と方式の名前 (FFmpeg の名前)。読めなければ null */
 export interface FfProbeInfo { format: string; v: string; w: number; h: number; a: string; ach: number; arate: number }
 export async function ffProbe(mod: WebAssembly.Module, size: number, read: (pos: number, n: number) => Uint8Array): Promise<FfProbeInfo | null> {   // 動画の中の流れの種類などを部品で調べる (読めなければ null)
   const ff = await ffInstance(mod, read, new PosSink(0));
@@ -234,7 +234,7 @@ export async function ffProbe(mod: WebAssembly.Module, size: number, read: (pos:
   }
 }
 
-/** MPEG-TS・MP4 を MP4 に詰め替える。失敗は FfRemuxError で返す */
+/* MPEG-TS・MP4 を MP4 に詰め替える。失敗は FfRemuxError で返す */
 export async function ffRemux(mod: WebAssembly.Module, job: FfRemuxJob): Promise<FfRemuxResult> {
   const sink = new PosSink();
   const { x, u8, cstr, why } = await ffInstance(mod, job.read, sink);

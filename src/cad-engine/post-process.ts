@@ -3,10 +3,10 @@ import { CAD_EXPAND_CALLS, CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CAD_EXPAND
 import { bulgePoints, linearEllipse, place, placePoints, textAffine, vpClip, dimDedupe, dimFillText, dimTextHeight } from './cad-geom';   // 【追加 0.11051】(place は 0.11052)
 import { CadArc, CadBlock, CadEntity, CadCircle, CadDimension, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, ownEntry, PaperLayout, Point2D } from './model';
 // =================================================================================================
-/** ブロック名 → ブロック (【追加 0.310】型) */
+/* ブロック名 → ブロック (【追加 0.310】型) */
 export type CadBlocks = Record<string, CadBlock>;
 
-/**
+/*
  * DxfReader と DwgReader (ほかの CAD の読み取りも) が共に使う後始末。
  * 読み取った図形について、寸法の文字の重なりを消し、縦書きの文字のスタイルを当て、
  * 用紙のレイアウトを見つけ、ブロックを展開する。
@@ -16,11 +16,11 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   declare static _expandOut: number;
   declare static _expandCallCount: number;
   static _inFix = false;
-  /** 【追加 0.1234】裏返して置いた部分図の文字を、字は裏返さず向き (基線) だけ裏返す (JWW。Jw_cad の描き方。jww-tools の扱いと同じ) */
+  /* 【追加 0.1234】裏返して置いた部分図の文字を、字は裏返さず向き (基線) だけ裏返す (JWW。Jw_cad の描き方。jww-tools の扱いと同じ) */
   static _textUnmirrored = false;
   static owners: WeakMap<CadEntity, string[]> | null = null;   // 【追加 0.974】SXF: 入れ子の配置で展開した図形ごとに、配置のレイヤを控える (描く側が使う)   // 【追加 0.974】用紙に固定する SXF の記号を置いている最中 (下の emit)
   static clips: WeakMap<CadEntity, Point2D[][]> = new WeakMap();   // 【追加 0.1185】展開した図形ごとの切り抜きの境界 (置いた先の座標。入れ子なら外側も)。本体が描くときに切り抜く
-  /** 【追加 0.8361】置いた先の座標で窓の外の図形を写さない見分け (用紙のビューポートで使う。ふだんは null)。cull が undefined なら写す、
+  /* 【追加 0.8361】置いた先の座標で窓の外の図形を写さない見分け (用紙のビューポートで使う。ふだんは null)。cull が undefined なら写す、
    *  null なら写さない、図形 (印) を返したらその印を代わりに置く。seen は「見分けずに写した図形がある」を知らせる。
    *  入れ子の挿入を 1 つの挿入にまとめた (置いた先の座標になった) 所だけで見分ける (縦横の尺度が違う親の中・SXF の固定の記号の中は見分けない) */
   static placedCull: { cull(e: CadEntity, ins: CadInsert, blk: CadBlock): CadEntity | null | undefined; seen(): void } | null = null;
@@ -35,7 +35,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   static placements: WeakMap<CadEntity, CadInsert[]> | null = null;   // 【追加 0.1100】入れ子の配置で展開した図形ごとに、通った配置 (内側から外へ。置き場所ごとに別のもの) を控える (SXF の属性を押す側が使う)
   declare static _expandCut: boolean;   // 【追加 0.952】1 回の展開で上限 (呼び出し・図形の数・深さ) に当たった
   // -------------------------------------------------------------------------------------------------
-  /**
+  /*
    * どこからも参照されない寸法ブロックを展開して足した文字のうち、前にある文字と同じ文で
    * 近くにあるもの (または差が 1% 未満の数) を消す (同じ測った値が二重に出るのを防ぐ)。
    * 近さの閾値は文字の高さの 5 倍 (大きな文字ほど広く見る)。
@@ -85,7 +85,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     }
   }
   // -------------------------------------------------------------------------------------------------
-  /**
+  /*
    * 下の fillDimensionBlockText の説明: *D ブロックに寸法の文字を入れる。
    * DWG の寸法ブロックは MTEXT が空のことが多く、測った値は定義点からしか分からない。
    * そこで次のことをする。
@@ -139,7 +139,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     }
   }
   // -------------------------------------------------------------------------------------------------
-  /**
+  /*
    * 図形 (DIMENSION・INSERT) が参照しているブロックの名前を集める。
    */
   static collectReferencedBlockNames(entities: CadEntity[]): Set<string> {   // 【変更 0.1633】使っていなかった第 2 引数 (blocks) を外した
@@ -154,7 +154,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     return referenced;
   }
   // -------------------------------------------------------------------------------------------------
-  /**
+  /*
    * DIMENSION から参照されない寸法ブロック (*D##) を、原点に置いたものとして図形の並びへ展開する。
    * 中の入れ子の INSERT も展開する。ブロックの中の寸法が指す *D は参照されているとみなす。
    */
@@ -168,7 +168,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     }
   }
   // -------------------------------------------------------------------------------------------------
-  /**
+  /*
    * 文字のスタイルの名前が、縦書きのスタイルの組に入っている CadText に
    * 縦書きの印を付ける。
    * mathacad/reader/DocumentPostProcessor.java: resolveVerticalStyles()
@@ -244,7 +244,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       return r;
     };
   }
-  /**
+  /*
    * 【追加 0.2847】縦横の尺度が違う置き方の線形の部分 (a b; c d) で、向き rotDeg (度) の文字を写したときの向き (度)・字の高さの倍率 hk・
    * 幅係数の倍率 wk・基線の方向の伸び uk。【変更 0.11051】計算は rust/kernels の cad_geom.rs (呼ぶのは cad-geom.ts)
    */

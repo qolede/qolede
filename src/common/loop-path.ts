@@ -10,7 +10,7 @@
 // ほかの分野を import しない。
 // =================================================================================================
 
-/** moveTo・lineTo・closePath を受ける物 (CanvasRenderingContext2D・Path2D・試験の代わり) */
+/* moveTo・lineTo・closePath を受ける物 (CanvasRenderingContext2D・Path2D・試験の代わり) */
 export interface PathSink {
   moveTo(x: number, y: number): void;
   lineTo(x: number, y: number): void;
@@ -20,7 +20,7 @@ export interface PathSink {
 
 // 閉じた輪の道筋を Path2D に足していく (Path2D の無い所では描き先に直に書く)
 export class LoopPath {
-  /** 足し先。Path2D の無い所では null (そのときは fallback に直に書く) */
+  /* 足し先。Path2D の無い所では null (そのときは fallback に直に書く) */
   readonly path: Path2D | null;
   private sub: Path2D | null = null;
   private sx = 0;
@@ -54,17 +54,17 @@ export class LoopPath {
     this.flush();
     this.closed = true;
   }
-  /** 書きかけの輪 (閉じていない線も) を足して、道を返す */
+  /* 書きかけの輪 (閉じていない線も) を足して、道を返す */
   done(): Path2D | null {
     this.flush();
     return this.path;
   }
-  /** 道を塗る。Path2D の無い所では ctx の今の道を塗る */
+  /* 道を塗る。Path2D の無い所では ctx の今の道を塗る */
   fill(ctx: CanvasRenderingContext2D, rule?: CanvasFillRule) {
     const p = this.done();
     if (p) ctx.fill(p, rule); else ctx.fill(rule);
   }
-  /** 道の線を引く。Path2D の無い所では ctx の今の道を引く */
+  /* 道の線を引く。Path2D の無い所では ctx の今の道を引く */
   stroke(ctx: CanvasRenderingContext2D) {
     const p = this.done();
     if (p) ctx.stroke(p); else ctx.stroke();

@@ -205,7 +205,7 @@ export function buildGalleryHtmlForFolder(folderId: string): SafeHtml {
 }
 
 export const PHOTO_GROUP_MAX = 400;
-/**
+/*
  * 【追加 0.981】分類 (フォルダ) の下の写真を、写真のすぐ上の分類ごとにまとめる。まとめないときは null。
  * まとめるのは、直下に写真が無くフォルダ (分類) があり、下の階層のファイルの半分以上が写真で、写真が 1〜PHOTO_GROUP_MAX 枚のとき。
  * 見出しは開いた分類より下の分類の名前を「 › 」でつないだもの (並びはツリーと同じ)。

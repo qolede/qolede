@@ -23,7 +23,7 @@ import { EPUB_PART_BYTES } from '../../../common/limits';
 import { detectTextEncoding, encodingLabel } from '../../../common/text-encoding';
 import { ignored } from '../../../common/ignore';
 
-/** HTML として「ページ」で見る拡張子 */
+/* HTML として「ページ」で見る拡張子 */
 export const HTML_EXTS = ['html', 'htm', 'xhtml', 'xht'];
 
 const TYPES: Record<string, string> = {
@@ -34,7 +34,7 @@ const TYPES: Record<string, string> = {
 };
 const typeOfPath = (p: string) => TYPES[((/\.([a-z0-9]+)$/i.exec(p) || [])[1] || '').toLowerCase()] || 'application/octet-stream';   // 拡張子から種類 (MIME) を決める
 
-/** 成果品の中のファイルを道筋で引く (大文字・小文字の違いは許す。Windows で作った成果品の参照のため) */
+/* 成果品の中のファイルを道筋で引く (大文字・小文字の違いは許す。Windows で作った成果品の参照のため) */
 export function findDeliveryFile(path: string): { id: string; file: File } | null {
   const pick = (i: number | undefined) => {   // 番号のファイルを、番号と中身の組にする (無ければ null)
     const f = i !== undefined && i >= 0 ? AppState.files[i] : null;
@@ -46,7 +46,7 @@ export function findDeliveryFile(path: string): { id: string; file: File } | nul
   return pick(AppState.files.findIndex(f => String(f.id).toLowerCase() === w));
 }
 
-/** フレームのページ (frameset) を、フレームの中のページへのリンクの一覧にする。フレームが無ければそのまま */
+/* フレームのページ (frameset) を、フレームの中のページへのリンクの一覧にする。フレームが無ければそのまま */
 export function unframe(text: string): string {
   if (!/<frameset\b/i.test(text)) return text;
   const items: string[] = [];
@@ -74,7 +74,7 @@ export function unframe(text: string): string {
 // 古い書き方の font の size (1〜7) の大きさ
 const FONT_SIZES = ['', 'x-small', 'small', 'medium', 'large', 'x-large', 'xx-large', 'xxx-large'];
 const COLOR = /^(#[0-9a-f]{3,8}|[a-z]{3,20})$/i;
-/** 消毒の前に、古い書き方の見た目の属性を style・id に直す (消毒は bgcolor・font・border などを通さない) */
+/* 消毒の前に、古い書き方の見た目の属性を style・id に直す (消毒は bgcolor・font・border などを通さない) */
 export function legacyToStyle(from: Element) {
   const d = from.ownerDocument;
   // 要素の style の前に宣言 s を足す (元の宣言が後ろなので元の指定が勝つ)
@@ -119,7 +119,7 @@ export function legacyToStyle(from: Element) {
   }
 }
 
-/** 1 つの HTML のページを、EPUB の本文の組み立て (EpubView.build) が読める形にしたもの。中の部品は成果品の中から取る */
+/* 1 つの HTML のページを、EPUB の本文の組み立て (EpubView.build) が読める形にしたもの。中の部品は成果品の中から取る */
 export class HtmlBook {
   main: string;
   text: string;
@@ -138,7 +138,7 @@ export class HtmlBook {
   has(p: string) { return this.isMain(p) || !!findDeliveryFile(p); }   // 成果品の中にあるか
   typeOf(p: string) { return typeOfPath(p); }   // 種類 (MIME)
   spineIndexOf(p: string) { return this.isMain(p) ? 0 : -1; }   // ページの番号 (ページは 1 つだけ)
-  /** HTML として読む (XHTML でも、名前空間の無いものでも同じに読めるように) */
+  /* HTML として読む (XHTML でも、名前空間の無いものでも同じに読めるように) */
   parse(src: string): Document { return new DOMParser().parseFromString(src, 'text/html'); }
   prepareBody(from: Element) { legacyToStyle(from); }   // 古い見た目の属性をスタイルに直す
   async bytes(p: string, max = EPUB_PART_BYTES): Promise<Uint8Array> {   // p の中身 (max バイトまで。無ければ誤り)
@@ -175,7 +175,7 @@ export const HtmlPage = {
   book: null as HtmlBook | null,
   go: null as ((id: string) => void) | null,   // 成果品の中の別のファイルを開く (TextView が渡す。shell を読むと読み合いになるため)
   shadow: null as ShadowRoot | null,
-  /** 本文 text (文字にしたもの) を、box の中にページの形で出す。出せたら true */
+  /* 本文 text (文字にしたもの) を、box の中にページの形で出す。出せたら true */
   async show(box: HTMLElement, id: string, text: string, isLive: () => boolean, go: (id: string) => void): Promise<boolean> {
     HtmlPage.go = go;
     const gen = ++HtmlPage.gen;

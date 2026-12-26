@@ -23,9 +23,9 @@ interface RarMod {   // RAR の部品の口
   err_ptr(): number; err_len(): number;
   close(): void;
 }
-/** 目次の 1 件。raw は名前のバイト列、utf8 はそれが UTF-8 か (古い RAR の Unicode でない名前は Shift_JIS などのまま) */
+/* 目次の 1 件。raw は名前のバイト列、utf8 はそれが UTF-8 か (古い RAR の Unicode でない名前は Shift_JIS などのまま) */
 export interface RarItem { raw: Uint8Array; utf8: boolean; size: number; dir: boolean; encrypted: boolean; mtime?: number }
-/** 取り出した 1 件。why: 0 = 取れた、1 = 壊れている・未対応・暗号化、2 = 1 件の上限を超えた、3 = 合計の上限を超えた */
+/* 取り出した 1 件。why: 0 = 取れた、1 = 壊れている・未対応・暗号化、2 = 1 件の上限を超えた、3 = 合計の上限を超えた */
 export interface RarOut { index: number; data: Uint8Array; why: number }
 
 // 部品 (wasi-libc) が呼ぶ WASI の関数の代わり。ファイル・環境変数・出力は使わないので、空か「使えない」を返す
@@ -95,7 +95,7 @@ const trapped = (e: any): never => {   // 部品の中で止まったときの�
   throw new FormatError('RAR 書庫を展開できません (' + errorDetail(e, 120) + ')。');
 };
 
-/** 書庫の頭が RAR か ('Rar!' 1A 07 00 = RAR 1.5〜4.x、'Rar!' 1A 07 01 00 = RAR 5.0)。自己解凍 (先頭が MZ) は中を探す */
+/* 書庫の頭が RAR か ('Rar!' 1A 07 00 = RAR 1.5〜4.x、'Rar!' 1A 07 01 00 = RAR 5.0)。自己解凍 (先頭が MZ) は中を探す */
 export function isRar(h: Uint8Array): boolean {
   const at = (i: number) => h[i] === 0x52 && h[i + 1] === 0x61 && h[i + 2] === 0x72 && h[i + 3] === 0x21 && h[i + 4] === 0x1A && h[i + 5] === 0x07 && (h[i + 6] === 0 || (h[i + 6] === 1 && h[i + 7] === 0));   // i の位置に RAR の印があるか (RAR4 と RAR5)
   if (at(0)) return true;
@@ -106,7 +106,7 @@ export function isRar(h: Uint8Array): boolean {
 
 const hexBytes = (s: string) => { const u = new Uint8Array(s.length >> 1); for (let i = 0; i < u.length; i++) u[i] = parseInt(s.slice(i * 2, i * 2 + 2), 16); return u; };   // 16 進の字をバイト列にする
 
-/** 目次を読む */
+/* 目次を読む */
 export function rarList(u8: Uint8Array): Promise<RarItem[]> {
   return serial(async () => {
     if (!isRar(u8)) throw new FormatError('RAR 書庫として読めませんでした (頭が違います)。');
@@ -121,7 +121,7 @@ export function rarList(u8: Uint8Array): Promise<RarItem[]> {
   });
 }
 
-/** 中身を前から順にすべて取り出す (フォルダは除く)。index は目次の番号。each・total は 1 件・合計のバイト数の上限 */
+/* 中身を前から順にすべて取り出す (フォルダは除く)。index は目次の番号。each・total は 1 件・合計のバイト数の上限 */
 export function rarExtract(u8: Uint8Array, each: number, total: number): Promise<RarOut[]> {
   return serial(async () => {
     const m = await rarMod();

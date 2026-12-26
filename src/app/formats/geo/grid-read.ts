@@ -48,13 +48,13 @@ export type GridKind = 'jpgis' | 'asc' | 'xyz';   // 格子の書き方の区分
 
 // ---- 【追加 0.9701】部品 (rust/kernels の grid.rs) に文字を渡す ----
 const CHUNK_CHARS = 4 << 20;   // 1 回に渡す文字の数 (区切りの字の所まで延ばす)
-/** s を UTF-8 にして部品の受け皿に置き、バイト数を返す (対になっていないサロゲートは U+FFFD になる。TextDecoder で読んだ文字には無い) */
+/* s を UTF-8 にして部品の受け皿に置き、バイト数を返す (対になっていないサロゲートは U+FFFD になる。TextDecoder で読んだ文字には無い) */
 function placeText(k: KernelsExports, s: string): number {
   const cap = s.length * 3;
   const ptr = k.grid_in(cap) >>> 0;
   return new TextEncoder().encodeInto(s, new Uint8Array(k.memory.buffer, ptr, cap)).written;
 }
-/** 【追加 0.9702】ファイル全体の文字を UTF-8 にして部品の受け皿に置き、バイト数を返す (CHUNK_CHARS ずつ。足りなければ受け皿を広げる)。
+/* 【追加 0.9702】ファイル全体の文字を UTF-8 にして部品の受け皿に置き、バイト数を返す (CHUNK_CHARS ずつ。足りなければ受け皿を広げる)。
  *  対になっていないサロゲートは U+FFFD になる (正規表現では、どちらも空白でも < でもない 1 字) */
 function placeAll(k: KernelsExports, text: string): number {
   const enc = new TextEncoder();
@@ -71,14 +71,14 @@ function placeAll(k: KernelsExports, text: string): number {
   }
   return n;
 }
-/** 部品の格子の値を写して返し、値の範囲と数も返す。【修正 0.5561】32 ビットに収まらず無限大になった値 (1e39 など) は値なしにする
+/* 部品の格子の値を写して返し、値の範囲と数も返す。【修正 0.5561】32 ビットに収まらず無限大になった値 (1e39 など) は値なしにする
  *  (0.5551 までは値と数え、高さの範囲が無限大になって段彩が一色・3D の面が描けなかった) */
 function takeGrid(k: KernelsExports, n: number): { z: Float32Array; zmin: number; zmax: number; valid: number } {
   k.grid_stats();
   const z = takeZ(k, n);
   return { z, zmin: k.grid_out(0), zmax: k.grid_out(1), valid: k.grid_out(2) };
 }
-/** 部品の格子の値を写して返す (値の範囲と数は grid_parse が出す) */
+/* 部品の格子の値を写して返す (値の範囲と数は grid_parse が出す) */
 function takeZ(k: KernelsExports, n: number): Float32Array {
   return new Float32Array(k.memory.buffer, k.grid_z_ptr() >>> 0, n).slice();
 }
@@ -89,7 +89,7 @@ function checkSize(nx: number, ny: number) {   // 格子の列・行の数が 1 
   if (!(nx >= 1 && ny >= 1) || !Number.isSafeInteger(nx) || !Number.isSafeInteger(ny)) throw new FormatError('格子の大きさ (列・行の数) を読めません');
   if (nx * ny > GRID_CELLS) throw new FormatError('格子が大きすぎます (' + nx.toLocaleString('ja-JP') + ' 列 × ' + ny.toLocaleString('ja-JP') + ' 行。' + GRID_CELLS.toLocaleString('ja-JP') + ' 升まで)');
 }
-/** srsName から座標系 */
+/* srsName から座標系 */
 export function gridCrsOfSrs(srs: string): GridCrs {
   const s = (srs || '').normalize('NFKC');
   if (!s.trim()) return { kind: 'unknown', label: '座標系の記述なし' };
@@ -119,7 +119,7 @@ const JPGIS_ERR: Record<number, string> = {
 };
 
 export const GridRead = {
-  /** 中身の頭を見て、グリッドデータの形か。xml・gml は JPGIS の格子、asc は ESRI の見出し、文字は X・Y・Z が格子に並んでいるか。
+  /* 中身の頭を見て、グリッドデータの形か。xml・gml は JPGIS の格子、asc は ESRI の見出し、文字は X・Y・Z が格子に並んでいるか。
    *  【変更 0.9702】見分けは部品の grid_xyz_sniff (mode 2 = JPGIS の格子の印、3 = ESRI の見出し) */
   sniff(ext: string, head: string): GridKind | null {
     const e = ext.toLowerCase();
@@ -128,15 +128,15 @@ export const GridRead = {
     if (['txt', 'csv', 'tsv', 'tab', 'xyz', 'dat'].includes(e)) return GridRead.looksGridXyz(head) ? 'xyz' : null;
     return null;
   },
-  /** 頭の 2048 字に ncols・nrows・xllcorner (xllcenter) の行があるか。【変更 0.9702】部品の grid_xyz_sniff */
+  /* 頭の 2048 字に ncols・nrows・xllcorner (xllcenter) の行があるか。【変更 0.9702】部品の grid_xyz_sniff */
   looksAsc(head: string): boolean { return xyzSniff(head, 3); },
-  /** X・Y・Z の並びが等間隔の格子に乗っているか (頭の 300 行で、隣の点との差が片方の軸だけ・いつも同じ幅か)。【変更 0.9701】部品の grid_xyz_sniff */
+  /* X・Y・Z の並びが等間隔の格子に乗っているか (頭の 300 行で、隣の点との差が片方の軸だけ・いつも同じ幅か)。【変更 0.9701】部品の grid_xyz_sniff */
   looksGridXyz(head: string): boolean { return xyzSniff(head, 0); },
 
-  /** 【追加 0.964】頭の点が X・Y の両方の向きに並んでいるか (格子の 2 行目まで見えているか)。片方の向きだけなら、時刻・番号と値の
+  /* 【追加 0.964】頭の点が X・Y の両方の向きに並んでいるか (格子の 2 行目まで見えているか)。片方の向きだけなら、時刻・番号と値の
    *  表 (0,1,3.00 / 10,1,3.01 …) と見分けられないので、段彩から始めない (0.963 のレビュー G-11)。【変更 0.9701】部品の grid_xyz_sniff */
   xyzTwoAxes(head: string): boolean { return xyzSniff(head, 1); },
-  /** 文字全体から読む (kind は sniff の結果)。頭の BOM は除く */
+  /* 文字全体から読む (kind は sniff の結果)。頭の BOM は除く */
   parse(text: string, kind: GridKind): GridData {
     if (kind === 'xyz') {
       const c = new XyzGrid();
@@ -148,7 +148,7 @@ export const GridRead = {
     const k = openKernels();
     return readIn(k, placeAll(k, text), kind, 1);
   },
-  /** 【追加 0.9702】UTF-8 のバイト列のまま読む (文字にしない。JPGIS・ESRI ASCII だけ)。TextDecoder ('utf-8') で文字にして parse したのと
+  /* 【追加 0.9702】UTF-8 のバイト列のまま読む (文字にしない。JPGIS・ESRI ASCII だけ)。TextDecoder ('utf-8') で文字にして parse したのと
    *  同じ結果 (頭の BOM は 2 つまで除く: TextDecoder と parse の分)。正しい UTF-8 でなければ null (呼ぶ側が文字にして parse する) */
   parseUtf8(u8: Uint8Array, kind: GridKind): GridData | null {
     if (kind === 'xyz') return null;
@@ -158,9 +158,9 @@ export const GridRead = {
     if (!k.grid_utf8(u8.length)) return null;
     return readIn(k, u8.length, kind, 2);
   },
-  /** JPGIS (GML) の格子 (基盤地図情報の数値標高モデルなど)。頭の BOM は除かない */
+  /* JPGIS (GML) の格子 (基盤地図情報の数値標高モデルなど)。頭の BOM は除かない */
   parseJpgis(text: string): GridData { const k = openKernels(); return readIn(k, placeAll(k, text), 'jpgis', 0); },
-  /** ESRI の ASCII グリッド (.asc。見出し ncols・nrows・xllcorner・cellsize・NODATA_value の後に値が並ぶ)。頭の BOM は除かない */
+  /* ESRI の ASCII グリッド (.asc。見出し ncols・nrows・xllcorner・cellsize・NODATA_value の後に値が並ぶ)。頭の BOM は除かない */
   parseAsc(text: string): GridData { const k = openKernels(); return readIn(k, placeAll(k, text), 'asc', 0); },
 };
 
@@ -229,7 +229,7 @@ function ascOf(k: KernelsExports, code: number, o: (i: number) => number): GridD
 // -------------------------------------------------------------------------------------------------
 // X・Y・Z の文字 → 格子。1 行に 1 点 (区切りは空白・カンマ・タブ・セミコロン)。先頭が通し番号の列なら飛ばす
 // -------------------------------------------------------------------------------------------------
-/** 【追加 0.9701】ファイルの頭 (文字) を部品で見る。mode 0 = looksGridXyz、1 = xyzTwoAxes */
+/* 【追加 0.9701】ファイルの頭 (文字) を部品で見る。mode 0 = looksGridXyz、1 = xyzTwoAxes */
 function xyzSniff(head: string, mode: number): boolean {
   return withKernels(k => k.grid_xyz_sniff(placeText(k, head), mode) === 1);
 }
@@ -246,7 +246,7 @@ export class XyzGrid {
   get n(): number { return this.k.grid_xyz_count(0); }   // 読んだ点の数
   get lines(): number { return this.k.grid_xyz_count(1); }   // 読んだ行の数
   get skipped(): number { return this.k.grid_xyz_count(2); }   // 読み飛ばした行の数
-  /** 文字の塊を足す (途中で切れた行は次の塊とつなぐ) */
+  /* 文字の塊を足す (途中で切れた行は次の塊とつなぐ) */
   push(chunk: string, last = true) {
     for (let p = 0; p < chunk.length;) {
       let e = Math.min(chunk.length, p + CHUNK_CHARS);
@@ -260,7 +260,7 @@ export class XyzGrid {
     }
     if (last) this.k.grid_xyz_scan(1);
   }
-  /** 【追加 0.9701】バイト (UTF-8) の塊を足す。最初の塊の頭の BOM は除く (TextDecoder と同じ) */
+  /* 【追加 0.9701】バイト (UTF-8) の塊を足す。最初の塊の頭の BOM は除く (TextDecoder と同じ) */
   pushBytes(chunk: Uint8Array, last = true) {
     for (let p = 0; p < chunk.length; p += 8 << 20) {
       const part = chunk.subarray(p, p + (8 << 20));
@@ -271,7 +271,7 @@ export class XyzGrid {
     }
     if (last) this.k.grid_xyz_scan(1);
   }
-  /** 等間隔の格子にする。格子に乗っていなければ null (理由は why) */
+  /* 等間隔の格子にする。格子に乗っていなければ null (理由は why) */
   finish(): GridData | null {
     const k = this.k;
     k.grid_xyz_scan(1);

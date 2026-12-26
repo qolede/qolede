@@ -11,7 +11,7 @@ import { inflate64 } from '../../common/inflate64';
 import { MDB_ATTACHMENT_BYTES } from '../../common/limits';
 import { decodeWindows1252 } from './iconv';
 
-/** 暗号化した Access データベースを読もうとしたときの知らせ (mdb.ts が見分ける)。【変更 0.9824】environment.ts から移した */
+/* 暗号化した Access データベースを読もうとしたときの知らせ (mdb.ts が見分ける)。【変更 0.9824】environment.ts から移した */
 export class MdbEncryptedError extends Error {
   constructor() { super('パスワードで保護 (暗号化) された Access データベースです。'); this.name = 'MdbEncryptedError'; }
 }
@@ -32,7 +32,7 @@ const int32 = (b: Uint8Array, off: number) => {   // 位置 off の符号つき 
   if (off < 0 || off + 4 > b.length) throw new RangeError('Attempt to access memory outside buffer bounds');
   return new DataView(b.buffer, b.byteOffset, b.byteLength).getInt32(off, true);
 };
-/** UTF-16 の並びを文字に */
+/* UTF-16 の並びを文字に */
 function str16(u: Uint16Array): string {
   let s = '';
   for (let i = 0; i < u.length; i += 4096) s += String.fromCharCode(...u.subarray(i, i + 4096));
@@ -55,12 +55,12 @@ function readAttachmentData(b: Uint8Array): Uint8Array {
   return c.subarray(head, end);
 }
 
-/** 開いたデータベース */
+/* 開いたデータベース */
 export class JetReader {
   readonly k: KernelsExports;
   readonly jet3: boolean;
   readonly sys: { name: string; type: number | null; page: number; flags: number }[];
-  /** 添付ファイルの列ごとの、平らなテーブルの外部キーの列と行 (行ごとに読み直さない。読めなければその知らせ) */
+  /* 添付ファイルの列ごとの、平らなテーブルの外部キーの列と行 (行ごとに読み直さない。読めなければその知らせ) */
   readonly flat = new Map<string, { fk: string; rows: Record<string, JetValue>[] } | Error>();
   constructor(buf: Uint8Array) {
     this.k = openKernels();
@@ -80,7 +80,7 @@ export class JetReader {
       return { name: r.Name as string, type: known.has(t) ? t : null, page: (r.Id as number) & 0xffffff, flags: r.Flags as number };
     });
   }
-  /** RESULT を写して放す */
+  /* RESULT を写して放す */
   take(): Uint8Array {
     const p = this.k.result_ptr() >>> 0, n = this.k.result_len() >>> 0;
     const out = new Uint8Array(n);
@@ -88,17 +88,17 @@ export class JetReader {
     this.k.result_clear();
     return out;
   }
-  /** f64 の置き場を写して放す */
+  /* f64 の置き場を写して放す */
   takeF64(): Float64Array {
     const v = new Float64Array(this.k.memory.buffer, this.k.f64_ptr() >>> 0, this.k.f64_len() >>> 0).slice();
     this.k.f64_free();
     return v;
   }
-  /** 文字の置き場 */
+  /* 文字の置き場 */
   strs(): Uint16Array { return new Uint16Array(this.k.memory.buffer, this.k.mdb_strs_ptr() >>> 0, this.k.mdb_strs_len() >>> 0).slice(); }
   message(): string { return new TextDecoder().decode(this.take()); }   // 部品の誤りの文
   getCreationDate(): Date | null { const t = this.k.mdb_created(); return this.jet3 ? null : new Date(t); }   // 作られた日時 (Jet 3 は無し)
-  /** 利用者のテーブルの名前 (システムのものとリンクは除く) */
+  /* 利用者のテーブルの名前 (システムのものとリンクは除く) */
   getTableNames(): string[] {
     return this.sys.filter(o => o.type === 1 && ((o.flags & 0x80000002) === 0)).map(o => o.name);
   }
@@ -109,7 +109,7 @@ export class JetReader {
   }
 }
 
-/** テーブル 1 つ */
+/* テーブル 1 つ */
 export class JetTable {
   readonly name: string;
   readonly db: JetReader;
@@ -147,7 +147,7 @@ export class JetTable {
   getColumns(): JetColumn[] {   // 列の並び (定義の順)
     return this.defs().toSorted((a, b) => a.index - b.index).map(({ code: _c, index: _i, variableIndex: _v, fixedIndex: _f, complex: _x, ...rest }) => rest);
   }
-  /** 行を読む (columns があればその名前の列だけ、rowLimit 行まで) */
+  /* 行を読む (columns があればその名前の列だけ、rowLimit 行まで) */
   getData(o: { columns?: readonly string[]; rowLimit?: number } = {}): Record<string, JetValue>[] {
     const all = this.defs();
     const want = all.map((c, i) => [c, i] as const).filter(([c]) => o.columns === undefined || o.columns.includes(c.name));

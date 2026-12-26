@@ -61,14 +61,14 @@ function borderCss(b: XlBorderSide) {   // 罫線 1 本の CSS
   const s = BORDER_CSS[b.style] || BORDER_CSS.thin;
   return s[0] + 'px ' + s[1] + ' ' + (b.color || '#000000');
 }
-/** 【追加 0.3483】Excel のセルの斜線 (up: 左下 → 右上、down: 左上 → 右下) の背景 (OOXML を OSS と比べた結果_20261212 の I5) */
+/* 【追加 0.3483】Excel のセルの斜線 (up: 左下 → 右上、down: 左上 → 右下) の背景 (OOXML を OSS と比べた結果_20261212 の I5) */
 export function diagonalCss(up: XlBorderSide | null | undefined, down: XlBorderSide | null | undefined): string {
   // 斜めの罫線の太さ (px) と色 (罫線が無ければ null)
   const px = (b: XlBorderSide | null | undefined) => b ? { w: (BORDER_CSS[b.style] || BORDER_CSS.thin)[0], color: b.color || '#000000' } : null;
   return diagonalLinesCss(px(up), px(down));
 }
 let measureCtx: CanvasRenderingContext2D | null | undefined;
-/** 【追加 0.3483】文字の幅 (px)。縮小して全体を表示 (shrinkToFit) に使う。測れなければ null */
+/* 【追加 0.3483】文字の幅 (px)。縮小して全体を表示 (shrinkToFit) に使う。測れなければ null */
 function textWidthPx(txt: string, font: string): number | null {
   if (measureCtx === undefined) { try { measureCtx = document.createElement('canvas').getContext('2d'); } catch { measureCtx = null; } }
   if (!measureCtx) return null;
@@ -76,10 +76,10 @@ function textWidthPx(txt: string, font: string): number | null {
   const w = measureCtx.measureText(txt).width;
   return Number.isFinite(w) && w > 0 ? w : null;
 }
-/** 【追加 0.3483】ブックの中へのリンクを押したときに出す出来事の名前 (detail はリンクの場所 "シート!A1")。office-view が受けてシートを切り替える */
+/* 【追加 0.3483】ブックの中へのリンクを押したときに出す出来事の名前 (detail はリンクの場所 "シート!A1")。office-view が受けてシートを切り替える */
 export const SHEET_LINK_EVENT = 'oc-sheet-link';
 
-/** 行 r を含む範囲 (並びで最初のもの) を返す。範囲が重ならないときは二分探索する (範囲も行も多いと、行ごとに頭から探すと遅い) */
+/* 行 r を含む範囲 (並びで最初のもの) を返す。範囲が重ならないときは二分探索する (範囲も行も多いと、行ごとに頭から探すと遅い) */
 export function rowRunFinder<T extends { r1: number; r2: number }>(runs: T[]): (r: number) => T | undefined {
   const sorted = [...runs].sort((a, b) => a.r1 - b.r1);
   if (sorted.some((u, i) => i > 0 && u.r1 <= sorted[i - 1]!.r2)) return r => runs.find(u => r >= u.r1 && r <= u.r2);
@@ -90,7 +90,7 @@ export function rowRunFinder<T extends { r1: number; r2: number }>(runs: T[]): (
     return u && r <= u.r2 ? u : undefined;
   };
 }
-/** 【追加 0.874】昇順の並び a の中で、v 以上の最初の要素の添字 (無ければ a.length) */
+/* 【追加 0.874】昇順の並び a の中で、v 以上の最初の要素の添字 (無ければ a.length) */
 function lowerIdx(a: number[], v: number): number {
   let lo = 0, hi = a.length;
   while (lo < hi) { const mid = (lo + hi) >> 1; if (a[mid] < v) lo = mid + 1; else hi = mid; }
@@ -170,7 +170,7 @@ export class SheetView {
     this._ro = null;
     this.thumbPx = 0;
   }
-  /** 【追加 0.3483】セル (行 r・列 c) が左上に見えるように動かす (ブックの中へのリンク)。固定した行・列の分は除く */
+  /* 【追加 0.3483】セル (行 r・列 c) が左上に見えるように動かす (ブックの中へのリンク)。固定した行・列の分は除く */
   scrollToCell(r: number, c: number) {
     if (this.dead || !this.rowTop || !this.colLeft) return;
     const z = parseFloat(this.root?.style.zoom || '') || 1;
@@ -409,16 +409,16 @@ export class SheetView {
     this.busy = true;
     requestAnimationFrame(() => { this.busy = false; if (!this.dead && !this.printing) this._window(); });
   }
-  /** 倍率を変えた後などに、見ている所の行を作り直す */
+  /* 倍率を変えた後などに、見ている所の行を作り直す */
   refresh() { if (this.virtual) this._schedule(); }
-  /** 表の上端から y (px、表の座標) の所にある行の、vr の添字 */
+  /* 表の上端から y (px、表の座標) の所にある行の、vr の添字 */
   _rowIndexAt(y: number) {
     const vr = this.vr, top = this.rowTop;
     let lo = 0, hi = vr.length;
     while (lo < hi) { const m = (lo + hi) >> 1; if (top[vr[m]] + this.rowPx(vr[m]) <= y) lo = m + 1; else hi = m; }
     return Math.min(lo, Math.max(0, vr.length - 1));
   }
-  /** 今見ている範囲 (表の座標の px) */
+  /* 今見ている範囲 (表の座標の px) */
   _viewRange(): { y0: number; y1: number } {
     const sr = this.scroller.getBoundingClientRect(), wr = this.wrap.getBoundingClientRect();
     // 拡大縮小 (CSS の zoom) をしていると、画面の上の長さは表の座標と違う。表の高さとの比で戻す
@@ -426,7 +426,7 @@ export class SheetView {
     const vh = Math.max(sr.height, 200);
     return { y0: (sr.top - wr.top) / s, y1: (sr.top - wr.top + vh) / s };
   }
-  /** 固定した行の数 (vr の先頭から) */
+  /* 固定した行の数 (vr の先頭から) */
   _frozenCount() { let f = 0; while (f < this.vr.length && this.vr[f] <= this.frozenR) f++; return f; }
   // 見えている範囲の前後に余裕を持たせた行を作り、範囲の外の行は外す
   _window(force = false) {
@@ -446,7 +446,7 @@ export class SheetView {
     b = this._pushForMerges(a, b);
     this._renderRange(f, a, b);
   }
-  /** 作る範囲の中で始まって下端 b を越える結合は、SHEET_MERGE_PULL_ROWS 行までなら終わりの行まで作る (それより長い結合は下端で切る。_row) */
+  /* 作る範囲の中で始まって下端 b を越える結合は、SHEET_MERGE_PULL_ROWS 行までなら終わりの行まで作る (それより長い結合は下端で切る。_row) */
   _pushForMerges(a: number, b: number) {
     if (b >= this.vr.length) return b;
     const first = this.vr[a], last = this.vr[b - 1];
@@ -458,7 +458,7 @@ export class SheetView {
     }
     return Math.min(this.vr.length, to);
   }
-  /** 作る範囲の上端 a にかかる結合を、始まりの行まで戻して作る。高すぎる結合は上端で切る (clipAt に入れる) */
+  /* 作る範囲の上端 a にかかる結合を、始まりの行まで戻して作る。高すぎる結合は上端で切る (clipAt に入れる) */
   _pullForMerges(a: number, f: number) {
     this.clipAt = new Map();
     if (a <= f || a >= this.vr.length) return a;
@@ -510,7 +510,7 @@ export class SheetView {
     this.next = b;
     this._flushRules();
   }
-  /** 【追加 0.4881】上の空けた所の高さ (固定した行の下から、作る範囲の最初の行の上端まで) */
+  /* 【追加 0.4881】上の空けた所の高さ (固定した行の下から、作る範囲の最初の行の上端まで) */
   _aboveH(f: number, a: number) {
     return a > f ? this.rowTop[this.vr[a]] - (f > 0 ? this.rowTop[this.vr[f - 1]] + this.rowPx(this.vr[f - 1]) : this.hdrH) : 0;
   }
@@ -520,7 +520,7 @@ export class SheetView {
       this.rules = [];
     }
   }
-  /** 【追加 0.4881】作ってある範囲 win から [a, b) へ: 外れた行を外し、上と下に足りない行を作って足す (結合の無い表だけ。_renderRange) */
+  /* 【追加 0.4881】作ってある範囲 win から [a, b) へ: 外れた行を外し、上と下に足りない行を作って足す (結合の無い表だけ。_renderRange) */
   _shiftRange(f: number, a: number, b: number) {
     const tb = this.tbody, old = this.win!;
     let sp = tb.children[f] as HTMLElement | undefined;
@@ -556,7 +556,7 @@ export class SheetView {
     this.next = b;
     this._flushRules();
   }
-  /** 印刷のために、先頭から SHEET_PRINT_CELLS までの行を作る。返り値は作った行の数。end() で見ている所の行に戻す */
+  /* 印刷のために、先頭から SHEET_PRINT_CELLS までの行を作る。返り値は作った行の数。end() で見ている所の行に戻す */
   printRows(cells = SHEET_PRINT_CELLS): { rows: number; total: number; end: () => void } {
     const total = this.vr.length;
     if (!this.virtual || this.dead) return { rows: Math.min(this.next, total), total, end: () => {} };
@@ -583,7 +583,7 @@ export class SheetView {
       this.rules = [];
     }
   }
-  /**
+  /*
    * 【追加 0.5511】縮小画像では、上から thumbPx までにかかる行だけを作る (速さ 10 回目)。0.5501 までは最初の塊 (6,000 セルほど) を全部作り、
    * 縮小画像の枠 (640 × 480) の外の行の要素も写しの前に 1 つずつ大きさを測った (400 行 × 6 列の xlsx 30 個の一覧で 1 つ 0.2 秒ほど)。
    * 作った行にかかる結合は、その終わりの行まで作る (結合を途中で切ると、結合したセルの中の文字の位置が変わるため)。end (ふつうの最初の塊) は越えない
@@ -623,7 +623,7 @@ export class SheetView {
     }
     return 'x' + s;
   }
-  /** 【追加 0.900】結合に隠れるセルか (結合の左上のセルは隠れない)。小さい結合は covered、広い結合は矩形で引く (R4) */
+  /* 【追加 0.900】結合に隠れるセルか (結合の左上のセルは隠れない)。小さい結合は covered、広い結合は矩形で引く (R4) */
   isCovered(r: number, c: number) {
     if (this.covered.has(this.K(r, c))) return true;
     for (const b of this.bigMerges) if (r >= b.r0 && r <= b.rl && c >= b.c0 && c <= b.cl && (r !== b.r0 || c !== b.c0)) return true;

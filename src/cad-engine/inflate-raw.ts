@@ -27,7 +27,7 @@ export interface Expanded { bytes: Uint8Array; consumed: number; }   // 展開�
 const broken = () => new FormatError('W2D の圧縮データが壊れています。');   // 圧縮データが壊れているときの誤り
 const tooBig = () => new UserError('W2D の展開後の大きさが上限を超えました。');   // 展開後が大きすぎるときの誤り
 
-/** DEFLATE を展開する。prefix は辞書 (距離の参照先)。返すのは prefix を除いた分。limit は辞書を含めた出力の上限 */
+/* DEFLATE を展開する。prefix は辞書 (距離の参照先)。返すのは prefix を除いた分。limit は辞書を含めた出力の上限 */
 export function inflateRaw(input: Uint8Array, start: number, prefix: Uint8Array, limit = W2D_EXPANDED_BYTES): Expanded {
   return withKernels((k, put) => {
     const i = put(input), d = put(prefix);

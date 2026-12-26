@@ -3,7 +3,7 @@
 // 新しい上限はここに足す。src のあちこちにリテラルで書くと tests/unit/limits.test.ts が止める。
 // ほかの分野を import しない (Worker のバンドルからも読むので、定数と小さなヘルパーだけを置く)。
 const MB = 1024 * 1024;
-/** 【追加 0.817】n MB。副作用の無い関数として印を付け、組み立てで使われない上限の式が残らないようにする (F1) */
+/* 【追加 0.817】n MB。副作用の無い関数として印を付け、組み立てで使われない上限の式が残らないようにする (F1) */
 /* #__NO_SIDE_EFFECTS__ */
 function mb(n: number) { return n * MB; }
 
@@ -502,13 +502,13 @@ export const HASH_PROGRESS_BYTES = mb(32);          // 【追加 0.841】これ�
 export const PDFIUM_IDLE_BYTES = mb(128);           // 使っていないときに Worker を止める WASM のメモリの大きさ
 export const PDF_ATTACH_BYTES = mb(256);            // 【追加 0.3341】PDF の添付ファイルを取り出す大きさの上限 (PDF そのものと同じ WASM のメモリーに読むため)
 
-/** 掛け算の結果が limit を超えるなら (数でないときも) RangeError を投げ、超えなければ結果を返す。確保の前に大きさを確かめる */
+/* 掛け算の結果が limit を超えるなら (数でないときも) RangeError を投げ、超えなければ結果を返す。確保の前に大きさを確かめる */
 export function checkedMul(a: number, b: number, limit: number): number {
   const n = a * b;
   if (!(n <= limit)) throw new RangeError('大きすぎます (' + a + ' × ' + b + '、上限 ' + limit + ')');
   return n;
 }
-/** n バイトの配列を確保する。n が 0 以上の整数で limit 以下でなければ、確保せずに RangeError を投げる */
+/* n バイトの配列を確保する。n が 0 以上の整数で limit 以下でなければ、確保せずに RangeError を投げる */
 export function checkedAlloc(n: number, limit: number): Uint8Array {
   if (!Number.isInteger(n) || n < 0 || n > limit) throw new RangeError('確保する大きさが範囲の外です (' + n + '、上限 ' + limit + ')');
   return new Uint8Array(n);

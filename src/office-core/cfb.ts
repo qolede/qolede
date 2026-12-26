@@ -4,19 +4,19 @@ import { openKernels } from '../common/kernels';   // 【追加 0.9371】セク�
 // ---- OLE 複合文書 (Excel 97-2003 の .xls、Word 97-2003 の .doc の器) -------------------------------
 // 【追加 0.311】型。目次の 1 件 (type: 1 = 置き場所 storage、2 = 流れ stream、5 = 根)
 interface CfbEntry { name: string; type: number; left: number; right: number; child: number; start: number; size: number; }
-/** 開いた複合文書。名前は大文字・小文字を区別しない */
+/* 開いた複合文書。名前は大文字・小文字を区別しない */
 export interface Cfb {
   has(name: string): boolean;
   names(): string[];
   sub(...names: string[]): string[];
   at(...names: string[]): Uint8Array | null;
   stream(name: string): Uint8Array | null;
-  /** 【追加 0.3143】これまでに読んだ流れのうち、ファイルが途中で切れていて目次の大きさより短くしか読めなかったものの名前 */
+  /* 【追加 0.3143】これまでに読んだ流れのうち、ファイルが途中で切れていて目次の大きさより短くしか読めなかったものの名前 */
   short?(): string[];
 }
-/** 文書の概要 (表題・作成者・日時など) */
+/* 文書の概要 (表題・作成者・日時など) */
 export interface DocProps { title?: string; subject?: string; creator?: string; lastModifiedBy?: string; created?: Date; modified?: Date; pages?: number; application?: string;
-  /** 【追加 0.3486】キーワード・説明 (コメント)・分類・改訂番号・最終印刷・会社・管理者・編集時間 (分)・ユーザー設定のプロパティ (OOXML を OSS と比べた結果_20261212 の I11) */
+  /* 【追加 0.3486】キーワード・説明 (コメント)・分類・改訂番号・最終印刷・会社・管理者・編集時間 (分)・ユーザー設定のプロパティ (OOXML を OSS と比べた結果_20261212 の I11) */
   keywords?: string; description?: string; category?: string; revision?: string; lastPrinted?: Date; company?: string; manager?: string; totalTime?: number;
   custom?: [string, string][]; }
 
@@ -70,7 +70,7 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
   //   FAT の置き場所の中身は写さずに部品の受け皿へ入れる (0.9371 までは buffer.slice でセクタごとに写していた)
   const per = secSize / 4;
   const k = openKernels();
-  /** 鎖の表を部品に置く (u32 × n)。返り値は受け皿の位置 */
+  /* 鎖の表を部品に置く (u32 × n)。返り値は受け皿の位置 */
   const placeTable = (n: number, fill: (t: Uint32Array) => void) => {
     const ptr = k.alloc8(n * 4) >>> 0;
     const t = new Uint32Array(k.memory.buffer, ptr, n);
@@ -82,7 +82,7 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
     const o = secOff(s);
     if (o + secSize <= u8.length) t.set(new Uint32Array(buffer, o, per), i * per);   // o は secSize (128 以上) の倍数なので 4 の倍数
   }));
-  /** 鎖を start からたどり、続いているセクタの組 [始まり, 数] の並びと、ファイルの外へ出たか (outsideFrom を渡したとき) を返す */
+  /* 鎖を start からたどり、続いているセクタの組 [始まり, 数] の並びと、ファイルの外へ出たか (outsideFrom を渡したとき) を返す */
   const chain = (start: number, table: { ptr: number; n: number }, outsideFrom = 0) => {
     k.cfb_chain(table.ptr, table.n, start >>> 0, secSize, outsideFrom);
     const v = new DataView(k.memory.buffer, k.result_ptr() >>> 0, k.result_len() >>> 0);

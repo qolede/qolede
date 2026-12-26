@@ -1,8 +1,8 @@
 // =================================================================================================
 // 【追加 0.1170】図枠 (図面の外枠) を見つける。1 つの図面 (DXF・DWG のモデル空間など) に何枚もの図面が並べて描かれているとき、
 // 図枠ごとに寄せて見る (操作盤の「図枠」) ・図枠ごとに 1 枚ずつ印刷する (印刷の範囲「図枠ごと」) のに使う。
-//   見つけ方は ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File) の src/cad/frames.ts の findFrames を、Qolede の図形 (CadEntity) に
-//   合わせて書き直したもの:
+/*! 図枠の見つけ方は ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File) の src/cad/frames.ts の findFrames を、Qolede の図形 (CadEntity) に
+ *  合わせて書き直したもの: */
 //   ・軸に平行な閉じた四角 (4〜5 点の折線) と、別々に引いた 4 本の線 (横 2 本・縦 2 本) でできた四角を集める。
 //   ・小さすぎるもの (長い辺が図面全体の 1.5% 未満)、用紙らしくない縦横比 (1.1〜1.75 の外)、中に図形が 12 個未満のものは除く。
 //   ・ほかの四角の中にある四角 (内枠・表の升) は除く。2 つ以上見つかり、図形の 6 割以上が図枠の中にあるときだけ図枠とみなす。
@@ -18,7 +18,7 @@ import { CAD_FRAMES_MAX, CAD_FRAME_PAIRS } from '../../../common/limits';
 
 export type FrameBox = [number, number, number, number];   // x0, y0, x1, y1
 
-/** 図形の並び (描く順でなくてよい) から図枠を探す。ext は図面全体の外接矩形 [x0, y0, x1, y1] */
+/* 図形の並び (描く順でなくてよい) から図枠を探す。ext は図面全体の外接矩形 [x0, y0, x1, y1] */
 export function findFrames(ents: Iterable<CadEntity>, ext: FrameBox)   // 【変更 0.9511】ents は 2 回たどることがある (配列か、たどり直せるもの)
 : FrameBox[] {
   return withKernels(k => {

@@ -11,11 +11,11 @@ import { ZipReader } from './zip';
 import type { ZipEntry, ZipWindow } from './zip';
 import { mbText } from './size-text';   // 【追加 0.1991】
 
-/** 納品 ZIP から取り出した 1 件。customPath は「ZIP の名前/中のパス」 */
+/* 納品 ZIP から取り出した 1 件。customPath は「ZIP の名前/中のパス」 */
 export type ZipFile = File & { customPath?: string };
 export interface ZipOpened { rootName: string; files: ZipFile[]; notes: string[]; }   // 開いた成果品の ZIP
 
-/** ZIP 内のパスを「/ 区切り・先頭の / なし」にそろえる。危ないもの (.. の段・ドライブ名) は null */
+/* ZIP 内のパスを「/ 区切り・先頭の / なし」にそろえる。危ないもの (.. の段・ドライブ名) は null */
 export function cleanEntryPath(name: string): string | null {
   const parts = name.replaceAll('\\', '/').split('/').filter(p => p !== '' && p !== '.');
   if (!parts.length) return null;
@@ -23,7 +23,7 @@ export function cleanEntryPath(name: string): string | null {
   return parts.join('/');
 }
 
-/** ZIP の名前 (拡張子なし) をフォルダの名前にする。【変更 0.4841】ZIP 以外の書庫 (.lzh・.lha・.7z・.tar・.tgz・.tar.gz・.gz) の拡張子も外す */
+/* ZIP の名前 (拡張子なし) をフォルダの名前にする。【変更 0.4841】ZIP 以外の書庫 (.lzh・.lha・.7z・.tar・.tgz・.tar.gz・.gz) の拡張子も外す */
 export function zipRootName(fileName: string): string {
   const n = fileName.replace(/\.(zip|lzh|lha|7z|rar|iso|udf|tar|tgz|tar\.gz|gz)$/i, '').replace(/[\\/]/g, '_').trim();
   return n || '電子成果品';
@@ -49,7 +49,7 @@ export function wrapperOf(paths: string[]): string {
   return inner ? inner.slice(0, top.length + 1 + 'PRODUCT/'.length) : '';
 }
 
-/**
+/*
  * 【追加 0.4841】成果品の根として外す段 (wrapperOf) を、取り出す前の並び (path を持つもの) から外す。ZIP (ZipDelivery.read) と、
  * ZIP 以外の書庫 (LZH・7z・tar・tar.gz。common/archive の readDeliveryArchive) で分け合う。0.4821 までは ZipDelivery.read の中にあった。
  * kept は残すもの (path は外した後)、dup は外した後に同じパスになって捨てた数

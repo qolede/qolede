@@ -6,11 +6,14 @@
 //   ・設定「図面の描き方」の自動 (既定)・WebGPU で使う (【変更 0.10744】作者の決定で自動も WebGPU)。使えない・誤りが出たら WebGL2、それも無ければ canvas。
 import type { GpuBackend } from './cad-gl';
 
-/** かけら 1 つのバイト数 (cad_gl.rs の STRIDE 16 個の f32) */
+/* かけら 1 つのバイト数 (cad_gl.rs の STRIDE 16 個の f32) */
 const BYTES = 64;
-/** 模様の表の 1 行の数 (cad-gl.ts の MAX_DASH + 2) */
+/* 模様の表の 1 行の数 (cad-gl.ts の MAX_DASH + 2) */
 const DASH_ROW = 18;
 
+// 下のシェーダーの説明 (シェーダーの中に書くと 1 つの HTML に残るので、ここに「行 … 説明」で並べる)
+//   let lw = line.x;  … 線の太さ (renderEntity と同じ式。CSS 画素)
+//   let pos = max(i.along, 0.0) % total;  … 画素の幅 (前後 0.5) に入る「線のある所」の割合で覆う (canvas の破線の滑らかな端と同じ見え方)
 const WGSL = /* wgsl */ `
 struct U { view: vec4f, dev0: vec4f, dev1: vec4f, lw: vec4f, lw2: vec4f, bg: vec4f };
 @group(0) @binding(0) var<uniform> u: U;
@@ -48,7 +51,6 @@ fn clipp(d: vec2f) -> vec4f { return vec4f(d.x / u.dev1.z * 2.0 - 1.0, 1.0 - d.y
     return o;
   }
   o.color = unpack4x8unorm(col[u32(head.z)]);
-  // 線の太さ (renderEntity と同じ式。CSS 画素)
   let lw = line.x;
   let fixedPx = select(0.0, min(8.0, 1.0 + (lw - u.lw.y) * u.lw.x), u.lw.x > 0.0);
   let w = select(select(1.0, min(u.lw.w, max(0.6, lw * u.lw2.x)), u.lw.z > 0.5), fixedPx, fixedPx != 0.0);
@@ -102,7 +104,6 @@ fn dashv(row: i32, i: i32, nc: i32, mx: f32, k: f32, lts: f32) -> f32 {
       var total = 0.0;
       for (var q = 0; q < m; q++) { total += dashv(row, q, nc, mx, k, i.lts); }
       if (total > 0.0) {
-        // 画素の幅 (前後 0.5) に入る「線のある所」の割合で覆う (canvas の破線の滑らかな端と同じ見え方)
         let pos = max(i.along, 0.0) % total;
         let lo = pos - 0.5;
         let hi = pos + 0.5;
@@ -139,13 +140,13 @@ let gen = 0;
 
 const GPUBufferUsage_ = { VERTEX: 0x20, COPY_DST: 0x8, UNIFORM: 0x40, STORAGE: 0x80 };
 
-/** 今の図面を描き直す (準備ができた・使えなくなったとき) */
+/* 今の図面を描き直す (準備ができた・使えなくなったとき) */
 function redraw() {
   const w = window as unknown as { currentCadRenderer?: { draw(): void } };
   setTimeout(() => w.currentCadRenderer?.draw(), 0);
 }
 
-/**
+/*
  * 【追加 0.10744】WebGPU を使うのをやめ、WebGL2 (それも無ければ canvas) で描き直す (作者の決定 2026-12-19「フォールバックができるなら既定は WebGPU」)。
  * 誤り (uncapturederror)・装置の喪失・描く途中の例外で呼ぶ。開き直すまで WebGPU は試し直さない (壊れた環境で描き損じを繰り返さない)
  */
@@ -248,11 +249,11 @@ const backend: GpuBackend = {
   end() { /* 何もしない */ },   // 描き終わり
 };
 
-/** WebGPU の再生器。まだ準備中・使えないなら null (準備は最初の呼び出しで始める) */
+/* WebGPU の再生器。まだ準備中・使えないなら null (準備は最初の呼び出しで始める) */
 export function webgpuBackend(): GpuBackend | null {
   if (state === 'ready' && D) return backend;
   if (state === 'none' && typeof navigator !== 'undefined' && typeof document !== 'undefined') start();
   return null;
 }
-/** WebGPU が使えるか (設定の画面の案内用): 'ready' 使える・'wait' 準備中・'dead' 使えない・'none' まだ試していない */
+/* WebGPU が使えるか (設定の画面の案内用): 'ready' 使える・'wait' 準備中・'dead' 使えない・'none' まだ試していない */
 export function webgpuState() { return state; }

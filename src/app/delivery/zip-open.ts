@@ -32,7 +32,7 @@ const PICK_ACCEPT: Record<string, string[]> = {
 const INPUT_ACCEPT = '.zip,.7z,.lzh,.lha,.rar,.iso,.udf,.tar,.tgz,.gz,application/zip';   // 【変更 0.4843】iso・udf
 
 export const ZipOpen = {
-  /** 【変更 0.4841】成果品として開ける書庫の名前か (ZIP・LZH・7z・tar・tar.gz・.gz。【変更 0.4842】RAR も 【変更 0.4843】.iso・.udf も)。0.4821 までは isZipName (.zip だけ) */
+  /* 【変更 0.4841】成果品として開ける書庫の名前か (ZIP・LZH・7z・tar・tar.gz・.gz。【変更 0.4842】RAR も 【変更 0.4843】.iso・.udf も)。0.4821 までは isZipName (.zip だけ) */
   isArchiveName: (name: string) => deliveryKind(name) !== null,
   // 起動画面から開く (フォルダを選んだときと同じ流れ: ボタンを止める → 読む → startBuild)
   // 【変更 0.929】handle は ZIP の扱い口 (選ぶ画面・ドラッグ＆ドロップ・履歴から)。組み上がったら「最近開いた成果品」に残す。無ければ null

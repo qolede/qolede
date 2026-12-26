@@ -4,7 +4,7 @@
 //   0.1481 から、ezjww 0.7.14 の JWC の部分 (crates/ezjww-core/src/jwc/ の header・layout・reader・parser・normalize、
 //   docs/JWC_FORMAT.md) をこの TypeScript に移し、DXF を通さずに JWW と同じ図形 (線の色・線種・太さ・レイヤ名) に直す。
 //   ezjww は試験の答え合わせに使う (tests/unit/jwc-1481.test.ts。図形の数・座標・文字を比べる)。
-//   ezjww: Copyright (c) k-tanaka and contributors、MIT License (https://github.com/monozukuri-ai/ezjww)。
+/*! JWC の読み取りの移植元: ezjww 0.7.14。Copyright (c) k-tanaka and contributors、MIT License (https://github.com/monozukuri-ai/ezjww)。 */
 //
 // 作り (JWC_FORMAT.md):
 //   ・先頭 40 バイトの署名。22 バイト目が 'f' なら見出し 2,421 バイト (グループの縮尺が f32 × 16)、'.' なら 2,389 バイト (u16 × 16)。
@@ -37,7 +37,7 @@ import { Bounds2D, CadColor, CadDocument, CadHeader, CadLayer, PaperLayout, Pars
 import { JwwReader, jwcEntities, type JwwPropRow } from './jww';
 
 const FAMILY = 'jw_cad(c)data';
-/** 部品の結果の JSON (jwc_doc.rs の jwc_doc) */
+/* 部品の結果の JSON (jwc_doc.rs の jwc_doc) */
 interface JwcJson {
   err?: [string, string];
   warns: Array<[string, string]>;
@@ -52,7 +52,7 @@ const UTF16 = new TextDecoder('utf-16le', { ignoreBOM: true });
 // 線種 2・3 は ezjww が Jw_cad の DXF 出力で確かめた形 (用紙の mm)。4〜9 は JWW の既定の形
 const LINE_TYPES: Record<number, number[]> = { 2: [1.25, -1.25], 3: [2.5, -2.5] };
 
-/**
+/*
  * 【追加 0.9942】JWC (kind 0) か JWK (kind 1) を部品 (jwc_doc.rs) で図面にする。読めなければ UserError・FormatError。
  * JWK のときは見出しの $JWKNAME などを足す (jwk.ts)
  */
@@ -101,14 +101,14 @@ export function jwcDocument(buffer: ArrayBuffer, kind: 0 | 1): { doc: CadDocumen
 }
 
 export const JwcReader = {
-  /** 先頭が "jw_cad(c)data" か (読める作りかどうかは問わない) */
+  /* 先頭が "jw_cad(c)data" か (読める作りかどうかは問わない) */
   isJwc(u8: Uint8Array) {
     if (u8.length < FAMILY.length) return false;
     for (let i = 0; i < FAMILY.length; i++) if (u8[i] !== FAMILY.charCodeAt(i)) return false;
     return true;
   },
   // -------------------------------------------------------------------------------------------------
-  /**
+  /*
    * 【追加 0.4301】拡張子が jww・jws のファイルを図面にする。中身が DOS 版の JWC (先頭 jw_cad(c)data) なら JWC として読み、
    * それ以外は JwwReader (JWW・JWS) に渡す。拡張子が .jww で中身が JWC のファイルがある (soul の jww-reader の実装メモ 6)
    */
@@ -117,7 +117,7 @@ export const JwcReader = {
     return JwcReader.isJwc(head) ? JwcReader.parse(buffer, fileName) : JwwReader.parse(buffer, fileName);
   },
   // -------------------------------------------------------------------------------------------------
-  /** JWC を図面にする。中身が JWW (先頭 JwwData.) なら JWW として読む (拡張子が jwc の JWW) */
+  /* JWC を図面にする。中身が JWW (先頭 JwwData.) なら JWW として読む (拡張子が jwc の JWW) */
   async parse(buffer: ArrayBuffer, fileName: string | null = null): Promise<CadDocument> {
     const u8 = new Uint8Array(buffer);
     if (u8.length >= 8 && String.fromCharCode(...u8.subarray(0, 8)) === 'JwwData.') return JwwReader.parse(buffer, fileName);

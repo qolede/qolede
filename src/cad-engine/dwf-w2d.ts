@@ -25,13 +25,13 @@ export type W2dShape =   // W2D の図形 1 つ
   // 【追加 0.1091】画像。p は左下・右上 (論理座標)、map は色表 (r, g, b, a の平らな並び)、data は中身 (形は dwf-image が読む)
   | { k: 'image'; p: number[]; format: string; cols: number; rows: number; map: number[]; data: Uint8Array; s: W2dStyle };
 
-/** images は描けない画像の数 (【変更 0.1091】0.1090 までは画像の数) */
+/* images は描けない画像の数 (【変更 0.1091】0.1090 までは画像の数) */
 export interface W2dResult { shapes: W2dShape[]; version: string; images: number; complete: boolean; }
 
-/** 【追加 0.9451】部品が 1 度に返す並びの数の目安 (2 MB。区切って受け取り、部品のメモリーを膨らませない。一度に受けると 2 倍ほど遅い)。
+/* 【追加 0.9451】部品が 1 度に返す並びの数の目安 (2 MB。区切って受け取り、部品のメモリーを膨らませない。一度に受けると 2 倍ほど遅い)。
  *  試験では小さくして区切りをまたぐ所を確かめる */
 export const w2dKernelTuning = { step: 1 << 18 };
-/** 【追加 0.9451】部品の誤りの番号 → 投げる誤り (w2d.rs の E_*) */
+/* 【追加 0.9451】部品の誤りの番号 → 投げる誤り (w2d.rs の E_*) */
 const W2D_ERRORS: Record<number, [string, boolean]> = {
   1: ['W2D の括弧の入れ子が深すぎる', false], 2: ['W2D の文字列が途中で切れている', false], 3: ['W2D の文字列の長さが正しくない', false],
   4: ['W2D が途中で切れている', false], 5: ['W2D の数が読めない', false], 6: ['W2D の文字の指定が正しくない', false],
@@ -72,12 +72,12 @@ export function decodeW2d(input: Uint8Array): W2dResult {
 }
 
 interface W2dKernelOut { result: W2dResult; error: { e: Error; start: number; header: boolean } | null }   // 部品で読んだ結果 (途中で止まったときは error も)
-/** 【追加 0.9451】w2d.rs の並び (区切りごと) を形にする。書式と文字の表は区切りをまたいで持つ */
+/* 【追加 0.9451】w2d.rs の並び (区切りごと) を形にする。書式と文字の表は区切りをまたいで持つ */
 class W2dOutReader {
   styles: W2dStyle[] = [];
   shapes: W2dShape[] = [];
   strs: string[] = [];
-  /** 区切り 1 つを読む。終わりなら結果を返す */
+  /* 区切り 1 つを読む。終わりなら結果を返す */
   chunk(f: Float64Array, pool: Uint8Array): W2dKernelOut | null {
     const { styles, shapes, strs } = this;
     const end = f[0];

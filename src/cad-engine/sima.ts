@@ -23,7 +23,7 @@ import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.97
 
 export interface SimaPoint { no: string; name: string; x: number; y: number; h: number | null; line: number }   // 座標点 1 つ
 export interface SimaParcel { name: string; kind: string; refs: number[]; missing: string[]; area: number; perim: number; line: number; declared: number }   // 画地 1 つ (refs は点の番号、missing は見つからない点の名前)
-/** 【追加 0.1281】D00 の 2 つ目の欄 (構成点の数) と B01 の数が違う画地の数。数が合う画地が 1 つも無いファイルは、2 つ目の欄を
+/* 【追加 0.1281】D00 の 2 つ目の欄 (構成点の数) と B01 の数が違う画地の数。数が合う画地が 1 つも無いファイルは、2 つ目の欄を
  *  画地番号として書いたもの (国土交通省 近畿地方整備局の用地の地図データの説明の例 D00,103,135-1,1) と見て 0 を返す */
 export function simaCountMismatch(parcels: SimaParcel[]): number {
   const declared = parcels.filter(p => p.declared >= 0);
@@ -51,7 +51,7 @@ export interface SimaMeta {   // SIMA の情報
 const UTF8 = new TextDecoder();
 const ENC = new TextEncoder();
 interface SimaJson { meta: SimaMeta; pchars: string; layers?: [string, number][]; tchars?: string; warns: [string, string][]; err?: [string, string] }   // 部品の返す形
-/** 部品で読む (mode 0 = バイトから read、1 = parse、2 = 文字 (UTF-8) から read) */
+/* 部品で読む (mode 0 = バイトから read、1 = parse、2 = 文字 (UTF-8) から read) */
 function simaCall(u8: Uint8Array, mode: number): { j: SimaJson; ops: Float64Array } {
   return withKernels((k, put) => {
     const d = put(u8);
@@ -62,7 +62,7 @@ function simaCall(u8: Uint8Array, mode: number): { j: SimaJson; ops: Float64Arra
     return { j, ops };
   });
 }
-/** 知らせを流し、メタを戻す。点は tape の頭から作る (sima.rs の説明)。有限でない面積・周長は文字で来る。戻り値の at は図形の始まり */
+/* 知らせを流し、メタを戻す。点は tape の頭から作る (sima.rs の説明)。有限でない面積・周長は文字で来る。戻り値の at は図形の始まり */
 function finish(j: SimaJson, tape: Float64Array): { m: SimaMeta; at: number } {
   for (const [a, b] of j.warns) ParseWarn.skip(a, new Error(b));
   const m = j.meta, n = tape[0], pc = j.pchars, pts: SimaPoint[] = new Array(n);
@@ -76,7 +76,7 @@ function finish(j: SimaJson, tape: Float64Array): { m: SimaMeta; at: number } {
   return { m, at: o };
 }
 
-/** バイトを文字にする (UTF-8 として正しければ UTF-8、ほかは Shift_JIS) */
+/* バイトを文字にする (UTF-8 として正しければ UTF-8、ほかは Shift_JIS) */
 export function simaDecode(u8: Uint8Array): { text: string; encoding: string } {
   return withKernels((k, put) => {
     const d = put(u8);
@@ -84,24 +84,24 @@ export function simaDecode(u8: Uint8Array): { text: string; encoding: string } {
     return { text: UTF8.decode(takeResult(k)), encoding: utf8 ? 'utf-8' : 'shift_jis' };
   });
 }
-/** 先頭の数行が SIMA らしいか (G00・A00・A01・D00・H00・I00・F00 のどれかで始まる行が、空でない最初の 5 行にある) */
+/* 先頭の数行が SIMA らしいか (G00・A00・A01・D00・H00・I00・F00 のどれかで始まる行が、空でない最初の 5 行にある) */
 export function looksLikeSima(text: string): boolean {
   return withKernels((k, put) => { const d = put(ENC.encode(text)); return k.sima_looks(d.ptr, d.len) === 1; });
 }
-/** 【追加 0.9741】座標の記録 (A01) があるか (地図に重ねる候補を選ぶ。ファイルの頭だけを渡す) */
+/* 【追加 0.9741】座標の記録 (A01) があるか (地図に重ねる候補を選ぶ。ファイルの頭だけを渡す) */
 export function simaHasPoints(u8: Uint8Array): boolean {
   return withKernels((k, put) => { const d = put(u8); return k.sima_has_points(d.ptr, d.len) === 1; });
 }
 
 export const SimaReader = {
-  /** 文字を記録に分けて読む (図にはしない。試験で使う) */
+  /* 文字を記録に分けて読む (図にはしない。試験で使う) */
   read(text: string, encoding = 'utf-8'): SimaMeta {
     const { j, ops } = simaCall(ENC.encode(text), 2);
     const { m } = finish(j, ops);
     m.encoding = encoding;
     return m;
   },
-  /** 【追加 0.9741】バイトから読む (地図への重ね) */
+  /* 【追加 0.9741】バイトから読む (地図への重ね) */
   readBytes(u8: Uint8Array): SimaMeta {
     const { j, ops } = simaCall(u8, 0);
     return finish(j, ops).m;

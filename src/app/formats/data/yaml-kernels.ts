@@ -4,14 +4,14 @@
 // 並びの意味は yaml.rs の頭の注釈。移す前の js-yaml の読み方との突き合わせは tests/unit/wasm-kernels-9931-yaml.test.ts。
 import { kernelsText, withKernels } from '../../../common/kernels';
 
-/** 読めないときに投げる (行・桁は 0 から数える。js-yaml の mark と同じ) */
+/* 読めないときに投げる (行・桁は 0 から数える。js-yaml の mark と同じ) */
 export class YamlError extends Error {
   readonly line: number;
   readonly column: number;
   constructor(message: string, line: number, column: number) { super(message); this.name = 'YamlError'; this.line = line; this.column = column; }
 }
 
-/**
+/*
  * YAML の文書をすべて読む (js-yaml の loadAll と同じ値)。bigNum は安全な整数の外の 10 進の整数を字面のまま包む物を作る。
  * 読めなければ YamlError を投げる
  */

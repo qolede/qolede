@@ -31,7 +31,7 @@ const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];   // 内�
 
 interface Loaded { k: KernelsExports; n: number; shown: number; total: number; step: number; center: V3; radius: number; splat: boolean; compressed: boolean; note?: string; lods?: Array<{ i: number; n: number }>; lodAt?: number }   // 読み込んだガウスの点
 
-/** 3DGS として開けるか。.splat は拡張子、PLY は見出しの欄 (3DGS の欄が全部ある 2 進の PLY) で見分ける */
+/* 3DGS として開けるか。.splat は拡張子、PLY は見出しの欄 (3DGS の欄が全部ある 2 進の PLY) で見分ける */
 async function sniff(file: File): Promise<boolean> {
   if (/\.(splat|sog|spz|ksplat)$/i.test(file.name)) return true;
   if (/\.json$/i.test(file.name)) {   // 【追加 0.11203】展開した SOG の meta.json
@@ -52,7 +52,7 @@ async function sniff(file: File): Promise<boolean> {
   } catch { return false; }
 }
 
-/** .ksplat (GaussianSplats3D の形式。区画・桶の表つき) を読む。全体を部品の記憶に置いて変換するのは部品 (gs_ksplat.rs) */
+/* .ksplat (GaussianSplats3D の形式。区画・桶の表つき) を読む。全体を部品の記憶に置いて変換するのは部品 (gs_ksplat.rs) */
 async function loadKsplat(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
   const k = openKernels();
   if (file.size > KSPLAT_BYTES) throw new FormatError('.ksplat が大きすぎます (' + mbText(KSPLAT_BYTES) + ' まで)');
@@ -72,7 +72,7 @@ async function loadKsplat(file: File, alive: () => boolean, progress: (f: number
   return finish(k, total, false, false);
 }
 
-/** GLB の見出しと JSON の塊 (小さいので TS で読む)。GLB でなければ null。gs = KHR_gaussian_splatting を使う primitive があるか */
+/* GLB の見出しと JSON の塊 (小さいので TS で読む)。GLB でなければ null。gs = KHR_gaussian_splatting を使う primitive があるか */
 interface GlbHead { json: Record<string, unknown>; binAt: number; binLen: number; gs: boolean }
 // GLB の頭 20 バイトを読み、JSON の塊の長さを返す (GLB の印・版 2・JSON の印が合わなければ null)
 async function glbHead(file: Blob): Promise<GlbHead | null> {
@@ -92,7 +92,7 @@ async function glbHead(file: Blob): Promise<GlbHead | null> {
   } catch { return null; }
 }
 
-/** GLB の KHR_gaussian_splatting (1 つの primitive。BIN は GLB の中) を読む。値の取り出しと変換は部品 (gs_glb.rs) */
+/* GLB の KHR_gaussian_splatting (1 つの primitive。BIN は GLB の中) を読む。値の取り出しと変換は部品 (gs_glb.rs) */
 async function loadGlb(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
   const k = openKernels();
   const head = await glbHead(file);
@@ -153,14 +153,14 @@ async function loadGlb(file: File, alive: () => boolean, progress: (f: number, s
 interface LodNode { children?: LodNode[]; lods?: Record<string, { file?: number; offset?: number; count?: number }> }   // 細かさの段の木の節
 interface LodMeta { version?: number; lodLevels: number; counts?: number[]; filenames: string[]; tree: LodNode }   // 細かさの段の目録 (lod-meta.json)
 async function readLodMeta(file: File): Promise<unknown> { try { return JSON.parse(await file.text()); } catch { return null; } }   // 段階つきのデータの説明 (JSON) を読む (読めなければ null)
-/** 【追加 0.11371】lod-meta.json (splat-transform の段階つき SOG の目録: 段階の数・各段階の SOG の組の名前・空間の木) か */
+/* 【追加 0.11371】lod-meta.json (splat-transform の段階つき SOG の目録: 段階の数・各段階の SOG の組の名前・空間の木) か */
 function isLodMeta(m: unknown): m is LodMeta {
   const o = m as Partial<LodMeta> | null;
   return !!o && typeof o === 'object' && Number.isInteger(o.lodLevels) && o.lodLevels! > 0 && o.lodLevels! <= 32 && Array.isArray(o.filenames) && o.filenames.length > 0
     && o.filenames.every(f => typeof f === 'string') && !!o.tree && typeof o.tree === 'object';
 }
 
-/** 【追加 0.11371】段階つき SOG (lod-meta.json と、組ごとのフォルダ 0_0/meta.json など)。予算に収まる一番細かい段階の組を全部読んで 1 つにつなぐ */
+/* 【追加 0.11371】段階つき SOG (lod-meta.json と、組ごとのフォルダ 0_0/meta.json など)。予算に収まる一番細かい段階の組を全部読んで 1 つにつなぐ */
 async function loadLod(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
   const sib = GsView.siblings;
   if (!sib) throw new FormatError('同じフォルダの SOG の組を探せません (段階つき SOG は、成果品のフォルダ・ZIP から開いてください)');
@@ -210,7 +210,7 @@ async function loadLod(file: File, alive: () => boolean, progress: (f: number, s
   return d;
 }
 
-/** meta.json の中身が SOG (version を持ち、位置・大きさ・回転・色の表がある) か */
+/* meta.json の中身が SOG (version を持ち、位置・大きさ・回転・色の表がある) か */
 function isSogMeta(m: unknown): boolean {
   const o = m as { version?: unknown; count?: unknown; means?: { files?: unknown; shape?: unknown }; scales?: { codebook?: unknown; mins?: unknown }; quats?: unknown; sh0?: { codebook?: unknown; mins?: unknown } } | null;
   if (!o || typeof o !== 'object') return false;
@@ -219,7 +219,7 @@ function isSogMeta(m: unknown): boolean {
   return typeof o.version === 'number' && typeof o.count === 'number' && !!o.means?.files && !!o.scales?.codebook && !!o.quats && !!o.sh0?.codebook;
 }
 
-/** SOG (ZIP の中の meta.json と無劣化の WebP。version 3) を読む。復号と画素からガウスを作る所は部品 (gs_sog.rs) */
+/* SOG (ZIP の中の meta.json と無劣化の WebP。version 3) を読む。復号と画素からガウスを作る所は部品 (gs_sog.rs) */
 async function loadSog(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
   let entries;
   try { entries = await ZipReader.listEntriesOfBlob(file); } catch { throw new FormatError('SOG は ZIP の書庫です。ZIP として読めませんでした'); }
@@ -231,7 +231,7 @@ async function loadSog(file: File, alive: () => boolean, progress: (f: number, s
   }, alive, progress);
 }
 
-/** 【追加 0.11203】展開した SOG (meta.json と WebP が同じフォルダにある形)。meta.json を開いたとき、同じフォルダから WebP を探す。【追加 0.11371】lod-meta.json なら段階つき */
+/* 【追加 0.11203】展開した SOG (meta.json と WebP が同じフォルダにある形)。meta.json を開いたとき、同じフォルダから WebP を探す。【追加 0.11371】lod-meta.json なら段階つき */
 async function loadSogFolder(_file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
   if (/(^|[\\/])lod-meta\.json$/i.test(_file.name)) return loadLod(_file, alive, progress);
   const sib = GsView.siblings;
@@ -301,7 +301,7 @@ async function loadSogFiles(take: (name: string) => Promise<Uint8Array>, alive: 
   return finish(k, count, false, false);
 }
 
-/** SPZ (Niantic) を読む。version 2・3 は gzip の 1 つの流れ (展開はブラウザーの DecompressionStream)、version 4 は NGSP (流れごとの ZSTD。展開は部品)。
+/* SPZ (Niantic) を読む。version 2・3 は gzip の 1 つの流れ (展開はブラウザーの DecompressionStream)、version 4 は NGSP (流れごとの ZSTD。展開は部品)。
  *  ガウスへの変換は部品 (gs_spz.rs) */
 async function loadSpz(file: File, alive: () => boolean, progress: (f: number, s: string) => void): Promise<Loaded> {
   const k = openKernels();
@@ -344,7 +344,7 @@ async function loadSpz(file: File, alive: () => boolean, progress: (f: number, s
   return finish(k, total, false, false);
 }
 
-/** 読み終わった後の中心・広がり (PLY・.splat・SOG で同じ) */
+/* 読み終わった後の中心・広がり (PLY・.splat・SOG で同じ) */
 function finish(k: KernelsExports, total: number, splat: boolean, compressed: boolean): Loaded {
   const n = k.gs_count();
   if (!n) throw new FormatError('読めるガウスがありませんでした (値が壊れています)');
@@ -408,10 +408,10 @@ async function load(file: File, alive: () => boolean, progress: (f: number, s: s
 }
 
 export const GsView = {
-  /** 【追加 0.11431】次に開く段階つき SOG で使う段階 (段階の選びが reload の前に入れる。loadLod が 1 回で使い切る) */
+  /* 【追加 0.11431】次に開く段階つき SOG で使う段階 (段階の選びが reload の前に入れる。loadLod が 1 回で使い切る) */
   lodNext: null as number | null,
   alive0: (() => true) as () => boolean,   // show に渡された、画面が古くなっていないかの問い (段階を選び直す読み直しで使う)
-  /** 展開した SOG の WebP を、開いたファイルと同じフォルダから探す (文書の画面が渡す) */
+  /* 展開した SOG の WebP を、開いたファイルと同じフォルダから探す (文書の画面が渡す) */
   siblings: null as ((name: string) => Blob | null) | null,
   isSogMeta,
   isLodMeta,
@@ -422,10 +422,10 @@ export const GsView = {
   rend: null as GsRenderer | null,
   data: null as Loaded | null,
 
-  /** 3DGS として開けるファイルか (PointView.show が最初に呼ぶ) */
+  /* 3DGS として開けるファイルか (PointView.show が最初に呼ぶ) */
   sniff,
 
-  /**
+  /*
    * 【追加 0.11208】一覧の縮小画像: 3DGS を読み (自分の部品の記憶で。開いている画面とは別)、canvas の描き手で size × size に描いて canvas を返す。
    * 3DGS でない・大きすぎる (点群の縮小画像と同じ上限)・読めないときは null (投げない)。展開した SOG の meta.json は対象外 (同じフォルダの WebP が要る)
    */
@@ -464,7 +464,7 @@ export const GsView = {
     }
   },
 
-  /** wrap (点群の画面の入れ物) に 3DGS の画面を作って読み込む。onPoints があれば「点群として開く」を出す */
+  /* wrap (点群の画面の入れ物) に 3DGS の画面を作って読み込む。onPoints があれば「点群として開く」を出す */
   async show(wrap: HTMLElement, file: File, alive: () => boolean, onPoints?: () => void): Promise<boolean> {
     GsView.dispose();
     const my = ++GsView.gen;

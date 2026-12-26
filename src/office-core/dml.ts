@@ -8,16 +8,16 @@ import { dmlNode, dmlNodeOfTree, dmlNodes } from './dml-sp';   // 【変更 0.10
 import type { DmlBlip, DmlColor, DmlLineEnd, DmlNode, DmlSpFill, DmlText, DmlXfrm } from './dml-sp';
 // 【追加 0.323】型。図を置く箱 (親の座標系での位置と大きさ、px)
 export interface DmlBox { x: number; y: number; w: number; h: number; }
-/** 描くときの手がかり (Excel の図と Word の図形で共通。Word は他にも持たせて渡す) */
+/* 描くときの手がかり (Excel の図と Word の図形で共通。Word は他にも持たせて渡す) */
 export interface DmlCtx {
   theme: OfficeTheme; z?: OfficeZip; part?: string; rels?: Map<string, OfficeRel>; media?: OfficeMedia;
   grpFill?: DmlFill | null; dgDepth?: number; defaultSz?: number; defaultFont?: string | null;
   renderTxbx?: (host: HTMLElement, content: Element | null, dgDepth?: number) => Promise<void> | void;   // 【変更 0.948】dgDepth を渡す。【変更 0.1152】描き終わりを待てる
   [k: string]: any;
 }
-/** 塗り (単色・グラデーション grad・画像 blip のどれか) */
+/* 塗り (単色・グラデーション grad・画像 blip のどれか) */
 export interface DmlFill { color?: string; alpha?: number; grad?: { pos: number; c: DmlColor }[]; ang?: number; blip?: DmlBlip; }   // 【変更 0.10671】blip は読んだ画像の塗り
-/** 形の経路 (open は線だけの形、evenodd は穴あき) */
+/* 形の経路 (open は線だけの形、evenodd は穴あき) */
 // -------------------------------------------------------------------------------------------------
 // DrawingML (Excel の図・Word の図形と画像で共通の描き方)
 //
@@ -32,13 +32,13 @@ const f = (n: number) => Math.round(n * 100) / 100;   // 小数 2 桁に丸め�
 
 // 【変更 0.9992】形の計算 (調整値・既定図形 187 種・自由曲線・定義に無い名前の予備) は rust/kernels/src/dml_geom.rs (【変更 0.10671】図の読み dml_node が経路まで返す)。
 //   0.9991 までの adjOf・rr・ell・poly・star・presetPath・avMap・custDef・customPath は tests/unit/ref/dml-shape-geom-ts.ts
-/** 【追加 0.3484】経路の塗りの明暗 (lighten・darken など。円柱の上面・立方体の側面) */
+/* 【追加 0.3484】経路の塗りの明暗 (lighten・darken など。円柱の上面・立方体の側面) */
 function shadeFill(color: string, mode: string): string {
   const k = ({ darken: [0, 0.4], darkenLess: [0, 0.2], lighten: [1, 0.4], lightenLess: [1, 0.2] } as Record<string, [number, number]>)[mode];
   return k && /^#[0-9A-Fa-f]{6}$/.test(color) ? mixHex(color, k[0] ? '#FFFFFF' : '#000000', k[1]) : color;
 }
 // 【変更 0.10401】【変更 0.10671】塗り・線・位置の読みは rust/kernels/src/dml_sp.rs。0.10400 までの TypeScript は tests/unit/ref/dml-sp-ts.ts
-/** 塗りの結果をここで使う形にする (グループの塗りは ctx.grpFill) */
+/* 塗りの結果をここで使う形にする (グループの塗りは ctx.grpFill) */
 function fillFrom(fl: DmlSpFill | undefined, ctx: DmlCtx): DmlFill | null {
   if (fl === 'grp') return ctx.grpFill || null;
   return fl || null;
@@ -89,7 +89,7 @@ async function render(node0: Element | null, box: DmlBox, ctx: DmlCtx): Promise<
   if (!node0) return null;
   return await renderNode(node0, dmlNode(node0, box, ctx.theme, !!ctx.renderTxbx), ctx);
 }
-/** 【追加 0.10672】図 1 つを、部品が読んだ要素の木の字 (xlsx のシートの図) から描く。Word の文字枠 (要素が要る) は無い */
+/* 【追加 0.10672】図 1 つを、部品が読んだ要素の木の字 (xlsx のシートの図) から描く。Word の文字枠 (要素が要る) は無い */
 async function renderTree(tree: string, box: DmlBox, ctx: DmlCtx): Promise<HTMLElement | null> {
   return await renderNode(null, dmlNodeOfTree(tree, box, ctx.theme, false), ctx);
 }
@@ -291,13 +291,13 @@ async function renderShape(top: Element | null, sp: DmlNode & { k: 'sp' }, ctx: 
   }
   return el;
 }
-/** 道 (子の要素の番号の並び) の先の要素 */
+/* 道 (子の要素の番号の並び) の先の要素 */
 function elAt(top: Element, path: number[]): Element | null {
   let e: Element | null = top;
   for (const i of path) { let c: Element | null = e ? e.firstElementChild : null; for (let k = 0; k < i && c; k++) c = c.nextElementSibling; e = c; }
   return e;
 }
-/** 【変更 0.10402】【変更 0.10671】図形の文字の枠 (文字が無く Word の文字枠も無ければ null)。Word の文字枠の中身は呼ぶ側が描く。
+/* 【変更 0.10402】【変更 0.10671】図形の文字の枠 (文字が無く Word の文字枠も無ければ null)。Word の文字枠の中身は呼ぶ側が描く。
  *   0.10401 までの hasText・dmlText・runStyle は tests/unit/ref/dml-text-ts.ts */
 function shapeText(r: DmlText, txbx: boolean, ctx: DmlCtx): HTMLElement | null {
   if (!r.has && !txbx) return null;

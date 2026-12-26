@@ -49,9 +49,9 @@ export interface PdfOperation {
   cancel(error?: any): void; check(): void; wait<T>(value: T | PromiseLike<T>): Promise<T>;
   pause(): void; resume(): void; finish(): void;
 }
-/** PDFium が描いた絵 (ページ全体を pw×ph 画素・rot 度で描いたときの (x, y) から w×h の部分) */
+/* PDFium が描いた絵 (ページ全体を pw×ph 画素・rot 度で描いたときの (x, y) から w×h の部分) */
 interface PdfBuf { canvas: HTMLCanvasElement | null; x: number; y: number; w: number; h: number; pw: number; ph: number; rot: number; }
-/** ページを今の表示に置いたときの位置と大きさ (canvas の画素) */
+/* ページを今の表示に置いたときの位置と大きさ (canvas の画素) */
 interface PdfGeom { kx: number; ky: number; pw: number; ph: number; x0: number; y0: number; devW: number; devH: number; }
 // 【追加 0.859】文書モードで端からページを送ったとき、送った先のページの寸法での位置 (dir > 0 は上端、< 0 は下端から見せる)。
 //   画面より小さいページは真ん中 (0)。scrollBy と同じ余白 16 px の決まり。
@@ -63,7 +63,7 @@ export function pdfEdgeOffset(base: { width: number; height: number }, rot: numb
   const [x0, x1] = lim(pw, W), [y0, y1] = lim(ph, H);
   return { tx: Math.max(x0, Math.min(x1, tx)), ty: dir > 0 ? y1 : y0 };
 }
-/** 表示中の PDF 1 つ分 (pdf・worker・loadingTask・renderTask は pdf.js と同じ形の窓口のもの。src/pdfium/loader.ts) */
+/* 表示中の PDF 1 つ分 (pdf・worker・loadingTask・renderTask は pdf.js と同じ形の窓口のもの。src/pdfium/loader.ts) */
 export interface PdfSession {
   token: number; fileData: FileRec; request: number; index: number; requestedIndex: number; scale: number;
   fitMode: string | null; tx: number; ty: number; rot: number; closed: boolean;
@@ -77,7 +77,7 @@ export interface PdfSession {
   failed?: { phase: string; index: number; key?: string } | null; autoFails?: number; pageSource?: PageSource;
   tiff?: TiffPaneSource | null;   // 【追加 0.687】TIFF を描いているとき
 }
-/** 表示領域いっぱいの canvas (dev は devicePixelContentBox で測った画面の画素) */
+/* 表示領域いっぱいの canvas (dev は devicePixelContentBox で測った画面の画素) */
 interface PdfView {
   canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; cssW: number; cssH: number;
   dev: { w: number; h: number; cssW: number; cssH: number } | null; ro: ResizeObserver | null; ready: Promise<unknown> | null;

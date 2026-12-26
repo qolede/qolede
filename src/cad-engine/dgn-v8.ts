@@ -1,6 +1,6 @@
 // 【追加 0.592】MicroStation の DGN V8 を読み、図形のモデルに直す。器は OLE 複合文書、中身は zlib の頁。
-// 3D は XY へ投影する。形式の決まりは ezdgn (https://github.com/monozukuri-ai/ezdgn、MIT、(c) 2026 neka-nat) の文書 docs/v8 とソースで確かめ、
-// コードは写さずに書いた。複合文書の部品は office-core にもあるが、CAD の読み取りは Office を読まない決まりなので、読むだけの小さなものを持つ。
+/*! DGN V8 の 3D は XY へ投影する。形式の決まりは ezdgn (https://github.com/monozukuri-ai/ezdgn、MIT、(c) 2026 neka-nat) の文書 docs/v8 とソースで確かめ、コードは写さずに書いた。 */
+// 複合文書の部品は office-core にもあるが、CAD の読み取りは Office を読まない決まりなので、読むだけの小さなものを持つ。
 // 【変更 0.9421】複合文書・zlib の展開・頁の切り分け・レベルの表・共有セルの定義・モデルの見出しと目次・要素の座標 (共有セルの変換・寸法・
 //   タグ・楕円・メッシュ・塗りの輪) は rust/kernels (dgn.rs の dgn8_read) に移した (作者の依頼「DGN V7/V8 の処理を Rust/WebAssembly に
 //   安全に移す」、2026-12-18)。部品は手順の並びを返し、ここ (DgnReplay を継いだ DgnV8Reader) が図形・属性・文字・知らせ・モデルの紙を作る。
@@ -15,7 +15,7 @@ import { decodeShortText } from '../common/text-encoding';   // 【追加 0.2501
 import { trimEndChars } from '../common/text-clip';
 import { setNameHook, takeResult, withKernels, type KernelsExports } from '../common/kernels';   // 【追加 0.9421】
 
-/** 8 ビットの文字は UTF-8 → cp932 → Windows-1252 の順に試す。日本語の図面を優先する */
+/* 8 ビットの文字は UTF-8 → cp932 → Windows-1252 の順に試す。日本語の図面を優先する */
 export function decodeDgn8Text(raw: Uint8Array) {
   const clean = (s: string) => trimEndChars(s, '\0');   // 【変更 0.5241】正規表現は途中の長い 0 の並びで字数の 2 乗
   if (raw[0] === 0xff && raw[1] === 0xfd) return clean(new TextDecoder('utf-16le').decode(raw.subarray(2)));
@@ -37,12 +37,12 @@ const LINE_TYPES: Record<string, number[]> = {
   DGN_1: [0.5, -1.5], DGN_2: [4, -2], DGN_3: [8, -2], DGN_4: [4, -1.5, 0.5, -1.5], DGN_5: [2, -1.5],
   DGN_6: [4, -1.5, 0.5, -1.5, 0.5, -1.5], DGN_7: [8, -2, 3, -2]
 };
-/** 【追加 0.3232】測った長さ (マスター単位) を、小数 4 桁までで書く (末尾の 0 は落とす) */
+/* 【追加 0.3232】測った長さ (マスター単位) を、小数 4 桁までで書く (末尾の 0 は落とす) */
 function fmtDimValue(v: number) {
   return Number.isFinite(v) ? String(Number(v.toFixed(4))) : '';
 }
 
-/**
+/*
  * 【追加 0.593】実物に、長さ 7,800 万単位ほどの線がある (無限に伸ばした補助線)。これを範囲に入れると図面が点になる。
  * ほかの図形の広がりの 1000 倍より長い線だけ外す。それより短い離れた図形は、ファイルにあるとおりに描く。
  */
@@ -264,7 +264,7 @@ class DgnV8Reader extends DgnReplay {
   }
 }
 
-/**
+/*
  * 【追加 0.3232】寸法の文字。上 = 属性 0x56de の種類 5 の切れ端 (+70 から NUL まで) をつないだもの、
  * 下 = 本体の末尾 (点と向きの表の後ろ、属性の前) の文字列。切れ端が無いときは本体の 1 つ目が上、2 つ目以降が下。
  * 【変更 0.9421】切れ目を探すのは rust/kernels (dgn.rs の dimension)。ここは文字にしてつなぐ
@@ -278,7 +278,7 @@ function dimTexts(runsRaw: Uint8Array[], tailRaw: Uint8Array[]): { upper: string
   return { upper: null, lower: null };
 }
 
-/** 入口。先頭のバイトで V7 2D・3D・V8 を見分ける */
+/* 入口。先頭のバイトで V7 2D・3D・V8 を見分ける */
 export class DgnReader {
   static kind(u8: Uint8Array): 'V7 2D' | 'V7 3D' | 'V8' | '' {   // 頭のバイトから DGN の版を見分ける (DGN でなければ空)
     if (u8.length >= 4 && (u8[0] === 0x08 || u8[0] === 0xc8) && u8[1] === 0x09 && u8[2] === 0xfe && u8[3] === 0x02) return u8[0] === 0x08 ? 'V7 2D' : 'V7 3D';

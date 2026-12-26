@@ -26,7 +26,7 @@ import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.98
 import { partsToZip } from './flat-opc';
 import type { FlatPart } from './flat-opc';
 
-/** Word 2003 の XML 文書の文字を、docx の部品にする */
+/* Word 2003 の XML 文書の文字を、docx の部品にする */
 export function wordMlParts(text: string): FlatPart[] {
   return withKernels((k, put) => {
     const u16 = new Uint16Array(text.length);
@@ -48,7 +48,7 @@ export function wordMlParts(text: string): FlatPart[] {
   });
 }
 
-/** Word 2003 の XML 文書 (バイト列) を docx の ZIP にする */
+/* Word 2003 の XML 文書 (バイト列) を docx の ZIP にする */
 export function wordMlToZip(u8: Uint8Array): Uint8Array {
   return partsToZip(wordMlParts(decodeXmlBytes(u8)));
 }

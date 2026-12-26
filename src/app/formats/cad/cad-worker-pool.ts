@@ -49,14 +49,14 @@ export const CadWorkerPool = {
   idle: [] as { worker: Worker; timer: ReturnType<typeof setTimeout> }[],
   make: (): Worker => new window.QdCadWorker(),   // 試験で差し替える
   created: 0,       // 作った数 (試験・計測用)
-  /** 空いている Worker を渡す。無ければ作る */
+  /* 空いている Worker を渡す。無ければ作る */
   acquire(): Worker {
     const it = CadWorkerPool.idle.pop();
     if (it) { clearTimeout(it.timer); return it.worker; }
     CadWorkerPool.created++;
     return CadWorkerPool.make();
   },
-  /** 仕事が無事に終わった Worker を空きに戻す。空きが一杯なら terminate する */
+  /* 仕事が無事に終わった Worker を空きに戻す。空きが一杯なら terminate する */
   release(worker: Worker) {
     worker.onmessage = null; worker.onerror = null; worker.onmessageerror = null;
     if (CadWorkerPool.idle.length >= CadWorkerPool.IDLE_MAX) { worker.terminate(); return; }
@@ -67,7 +67,7 @@ export const CadWorkerPool = {
     }, CadWorkerPool.IDLE_MS) };
     CadWorkerPool.idle.push(it);
   },
-  /** 空きの Worker をすべて止める (試験と後始末用) */
+  /* 空きの Worker をすべて止める (試験と後始末用) */
   clear() {
     for (const it of CadWorkerPool.idle.splice(0)) { clearTimeout(it.timer); it.worker.terminate(); }
   }
@@ -75,10 +75,10 @@ export const CadWorkerPool = {
 let cadJobSeq = 0;   // 【追加 0.852】仕事の番号
 // 【変更 0.1761】maxBytes = 読む大きさの上限。ふだんは CAD_FILE_BYTES (50 MB)。大きな図面で「開く」を押したときは CAD_FILE_MAX_BYTES (1 GB) を渡す。
 //   上限を超えて読むときは、時間切れも 50 MB を超えた 1 MB ごとに CAD_BIG_MS_PER_MB だけ延ばす
-/** 【追加 0.1772】読み込みの進み具合。stage: read = ファイルを読む (f = 0〜1)、parse = 図形を読み取る (f = 0〜1。形式が知らせなければ null)、
+/* 【追加 0.1772】読み込みの進み具合。stage: read = ファイルを読む (f = 0〜1)、parse = 図形を読み取る (f = 0〜1。形式が知らせなければ null)、
  *  receive = 読み取った図形を受け取る (f = null) */
 export type CadProgress = (stage: 'read' | 'parse' | 'receive', f: number | null) => void;
-/** 【追加 0.1772】ファイルを少しずつ読み、読んだ割合を知らせる (丸ごとの arrayBuffer は進み具合が分からない)。
+/* 【追加 0.1772】ファイルを少しずつ読み、読んだ割合を知らせる (丸ごとの arrayBuffer は進み具合が分からない)。
  *  【変更 0.1791】読む繰り返しは common/reader-context の readWhole。stopped (中止・別の図面を開いた) が真になったら読むのをやめて null。
  *  0.1790 までは中止を見ずに最後まで読み、1 GB の図面ではその間の数秒、図面の大きさの分のメモリーを取ったままだった (30 回目のレビュー R2) */
 async function readWithProgress(file: File, onProgress: CadProgress, stopped: () => boolean): Promise<ArrayBuffer | null> {
@@ -197,7 +197,7 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
 // 描画が失敗していた。エンティティ復元処理を関数化し、トップレベル・ブロック内・
 // 用紙レイアウト内のいずれでも同じロジックで正しく実クラスへ復元する。
 const rehydrateColors = new WeakMap<object, CadColor>();   // 【追加 0.2081】受け取った色の入れ物 → 作り直した CadColor
-/** 図形の属性を作り直す (【追加 0.2181】rehydrateEntity から分けた。数の並びで届いた線 (_linePack) も同じ作り方) */
+/* 図形の属性を作り直す (【追加 0.2181】rehydrateEntity から分けた。数の並びで届いた線 (_linePack) も同じ作り方) */
 function rehydrateProps(po: any) {
   // 【v0.90】構造化複製でプロトタイプが失われるため CadColor を作り直す。
   // 【変更 0.2081】Worker が同じ値の色を 1 つにして渡す (cad-engine/transfer-share) ので、同じ入れ物の色は同じ CadColor にする (色は書き換えない)
@@ -283,7 +283,7 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
   return new CadEntity(props);
 }
 // -------------------------------------------------------------------------------------------------
-/** 【追加 0.2181】Worker が数の並びにまとめて渡した図形 (cad-engine/transfer-share の TransferPack)。属性の表 (props) はハンドルを除いた値が
+/* 【追加 0.2181】Worker が数の並びにまとめて渡した図形 (cad-engine/transfer-share の TransferPack)。属性の表 (props) はハンドルを除いた値が
  *  同じ図形で 1 つを分け合うので、属性は図形ごとに作り直し、ハンドルは図形ごとの表から入れる。番号が並びの外なら null (並びから外す)
  *  【変更 0.3421】図形の並びの数は「番号 × 8 + 種類」(0 線・1 ポリライン・2 円・3 円弧・4 ソリッド・5 点・6 ハッチング)。0.2181 は線と
  *  ポリラインだけで、線が 0 以上、ポリラインが負だった */

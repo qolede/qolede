@@ -20,22 +20,22 @@ export type CadGeoCs =   // 図面の座標系の見分けの結果
   | { kind: 'no'; label: string; why: string }
   | { kind: 'other'; label: string };
 
-/** 図面の座標 → [緯度, 経度] の関数。【追加 0.11944】p は部品 (cad_flat.rs の cad_geo_lines_begin) に渡す直し方 [やり方, 系, r0, r1, 北 x, y, 縮尺, 基準 x, y, 0] */
+/* 図面の座標 → [緯度, 経度] の関数。【追加 0.11944】p は部品 (cad_flat.rs の cad_geo_lines_begin) に渡す直し方 [やり方, 系, r0, r1, 北 x, y, 縮尺, 基準 x, y, 0] */
 export type GeoConv = ((x: number, y: number) => [number, number] | null) & { p: number[] };
 const geoConv = (f: (x: number, y: number) => [number, number] | null, p: number[]): GeoConv => Object.assign(f, { p });   // 直し方の関数に、部品へ渡す数 (p) を付ける
-/** 直さずそのまま (x, y) を返す */
+/* 直さずそのまま (x, y) を返す */
 export const GEO_AS_IS = geoConv((x, y) => [x, y], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-/** 図面の座標 → [緯度, 経度]。重ねられなければ why */
+/* 図面の座標 → [緯度, 経度]。重ねられなければ why */
 export type CadGeoXf = { ok: true; label: string; approx: boolean; conv: GeoConv } | { ok: false; label: string; why: string };
 
-/** 【追加 0.10716】部品の答えの種類の番号 → CadGeoCs の kind。答えは [種類, 系, ラベルの位置, 長さ, 訳の位置, 長さ] */
+/* 【追加 0.10716】部品の答えの種類の番号 → CadGeoCs の kind。答えは [種類, 系, ラベルの位置, 長さ, 訳の位置, 長さ] */
 const CS_KIND = ['plane', 'geo', 'no', 'other'] as const;
 
 // 【変更 0.10716】座標系の見分け (WKT・CS-MAP の XML・名前)・GeoRSS の地点・接平面・図面の点 → 緯度経度の計算は
 //   rust/kernels (cs_name.rs の cad_geo_cs・cad_geo_rss・cad_geo_offset・cad_geo_pt) に移した。csXml・zoneFromXmlParams は部品の中だけ。
 //   0.10715 までの TypeScript は tests/unit/ref/cad-geo-ts.ts
 export const CadGeo = {
-  /** 座標系の定義 (XML・WKT・名前) を見分ける */
+  /* 座標系の定義 (XML・WKT・名前) を見分ける */
   cs(def: string): CadGeoCs {
     return withKernels((k, put) => {
       const t = put(utf16Bytes(String(def || '')));
@@ -47,7 +47,7 @@ export const CadGeo = {
       return kind === 'plane' ? { kind, zone, label } : kind === 'no' ? { kind, label, why } : { kind, label };
     });
   },
-  /** GeoRSS の地点 (<georss:point>緯度 経度</georss:point>)。無ければ null */
+  /* GeoRSS の地点 (<georss:point>緯度 経度</georss:point>)。無ければ null */
   rssPoint(rss: string): [number, number] | null {
     return withKernels((k, put) => {
       const t = put(utf16Bytes(String(rss || '')));
@@ -55,11 +55,11 @@ export const CadGeo = {
       return Number.isNaN(lat) ? null : [lat, k.cad_geo_out1()];
     });
   },
-  /** 緯度 lat0・経度 lon0 の点から北へ n m、東へ e m の点 (GRS80 の接平面。現場の大きさ用) */
+  /* 緯度 lat0・経度 lon0 の点から北へ n m、東へ e m の点 (GRS80 の接平面。現場の大きさ用) */
   offset(lat0: number, lon0: number, n: number, e: number): [number, number] {
     return withKernels(k => { const lat = k.cad_geo_offset(lat0, lon0, n, e); return [lat, k.cad_geo_out1()]; });
   },
-  /** 図面の座標を緯度経度に直す式を作る */
+  /* 図面の座標を緯度経度に直す式を作る */
   transform(g: CadGeoData): CadGeoXf {
     const cs = CadGeo.cs(g.cs);
     const [nx, ny] = g.north, k = g.hScale, [dx0, dy0] = g.design;
@@ -79,7 +79,7 @@ export const CadGeo = {
     if (!rp) return { ok: false, label: cs.label, why: '平面直角座標系・経緯度でない座標系 (' + cs.label + ') で、地点の緯度経度 (GeoRSS) も無いので重ねられません' };
     return { ok: true, label: cs.label + ' (地点の緯度経度から近似)', approx: true, conv: conv(2, 0, rp[0], rp[1]) };
   },
-  /** モデル空間の線 (線・折れ線・円・円弧・楕円・スプライン・点) を画層ごとの [緯度, 経度] の列にする。配置 (INSERT) は展開する。
+  /* モデル空間の線 (線・折れ線・円・円弧・楕円・スプライン・点) を画層ごとの [緯度, 経度] の列にする。配置 (INSERT) は展開する。
    *  見えない画層 (オフ・凍結) は描かない。文字・ハッチ・寸法の文字は描かない。点の数は max まで */
   lines(doc: CadDocument, conv: GeoConv, max: number) {
     // 【変更 0.11944】点を作る所・緯度経度への直し・上限は rust/kernels の cad_flat.rs (cad_geo_lines_*)。ここは図形の数を拾って渡し、画層ごとに分けるだけ
@@ -141,7 +141,7 @@ export const CadGeo = {
 //     決まらなければ地図の上の欄で選んでもらう (SIMA と同じ)。
 // =================================================================================================
 export const SxfGeo = {
-  /** 測地座標系の部分図の中身だけを持つ、CadGeo.lines に渡す図面 (部分図の中の配置は、部分図の座標のままほどく) */
+  /* 測地座標系の部分図の中身だけを持つ、CadGeo.lines に渡す図面 (部分図の中の配置は、部分図の座標のままほどく) */
   view(doc: CadDocument): CadDocument | null {
     const names = doc._sxfGeo?.blocks || [];
     const bs = doc.blocks();
@@ -150,14 +150,14 @@ export const SxfGeo = {
     if (!ents.length) return null;
     return { entities: () => ents, blocks: () => bs, layers: () => doc.layers() } as unknown as CadDocument;
   },
-  /** 部分図の座標 (mm、X 東・Y 北) → [緯度, 経度]。系 zone (1〜19) */
+  /* 部分図の座標 (mm、X 東・Y 北) → [緯度, 経度]。系 zone (1〜19) */
   conv(zone: number): GeoConv {
     return geoConv((x: number, y: number): [number, number] | null => {
       const p = PlaneCoords.toLatLon(zone, y / 1000, x / 1000);   // 引数は (X 北, Y 東) の m
       return Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180 ? p : null;
     }, [3, zone, 0, 0, 0, 0, 0, 0, 0, 0]);
   },
-  /** 部分図の中の点の真ん中 (座標の中央値、mm)。点が無ければ null */
+  /* 部分図の中の点の真ん中 (座標の中央値、mm)。点が無ければ null */
   middle(v: CadDocument): [number, number] | null {
     const r = CadGeo.lines(v, GEO_AS_IS, 4000);
     const xs: number[] = [], ys: number[] = [];
@@ -166,7 +166,7 @@ export const SxfGeo = {
     const med = (a: number[]) => { a.sort((p, q) => p - q); return a[a.length >> 1]; };   // 中央の値 (並べ替えて真ん中を取る)
     return [med(xs), med(ys)];
   },
-  /** 境界座標の枠 (緯度経度) に入る系。ちょうど 1 つのときだけ。枠の外へ margin 度 (既定 0.05 度 = 5 km ほど) の余裕 */
+  /* 境界座標の枠 (緯度経度) に入る系。ちょうど 1 つのときだけ。枠の外へ margin 度 (既定 0.05 度 = 5 km ほど) の余裕 */
   zoneFromBoxes(mid: [number, number], boxes: GeoBox[], margin = 0.05): number | null {
     if (!boxes.length) return null;
     const hit: number[] = [];

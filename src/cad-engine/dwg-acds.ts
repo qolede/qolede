@@ -17,7 +17,7 @@ import { kernelsF64, takeResult, withKernels } from '../common/kernels';
 
 const ERRORS = ['', 'AcDs の範囲の外', 'AcDs の値が大きすぎる'];
 
-/** 区画の中身から、ハンドル → SAB のバイト列の表を作る。読めない所は飛ばし、何も無ければ空の表 */
+/* 区画の中身から、ハンドル → SAB のバイト列の表を作る。読めない所は飛ばし、何も無ければ空の表 */
 export function readAcDsSolids(u: Uint8Array): Map<bigint, Uint8Array> {
   const { st, F, R } = withKernels((k, put) => {
     const d = put(u);

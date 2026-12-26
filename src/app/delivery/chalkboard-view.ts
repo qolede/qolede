@@ -20,7 +20,7 @@ const b64 = base64ToBytes;   // 【変更 0.1241】
 
 export const Chalkboard = {
   cache: new WeakMap<object, Board | null>(),
-  /** 写真の中の黒板の項目 (無ければ null) */
+  /* 写真の中の黒板の項目 (無ければ null) */
   async read(file: File): Promise<Board | null> {
     if (Chalkboard.cache.has(file)) return Chalkboard.cache.get(file) as Board | null;
     let b: Board | null = null;
@@ -42,7 +42,7 @@ export const Chalkboard = {
     Chalkboard.cache.set(file, b);
     return b;
   },
-  /** 属性パネルの段 (黒板の記録の無い写真では空) */
+  /* 属性パネルの段 (黒板の記録の無い写真では空) */
   async html(fileData: FileRec): Promise<string> {
     if (!fileData || !fileData.file || !/\.(jpe?g|jpe|svgz?)$/i.test(fileData.name)) return '';
     const b = await Chalkboard.read(fileData.file as unknown as File);

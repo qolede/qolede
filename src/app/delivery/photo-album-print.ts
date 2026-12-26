@@ -26,11 +26,11 @@ import { htmlEl } from '../../common/html';   // 【変更 0.1674】要素を作
 import { xmlParserError } from '../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9
 
-/** 台帳に載せる写真 1 枚 */
+/* 台帳に載せる写真 1 枚 */
 interface AlbumItem { idx: number; fd: FileRec; path: string; heads: string[]; date: string; }
 interface AlbumScope { kind: 'one' | 'here' | 'all' | 'pick'; label: string; items: AlbumItem[]; }   // 台帳に入れる写真の範囲の選び方 1 つ
 interface AlbumCover { no: string; name: string; place: string; period: string; orderer: string; contractor: string; }   // 台帳の表紙に書く事項
-/** 【追加 0.3443】巻末の参考図の一覧 (idx: 参考図の AppState.files の添字、同梱なしは -1) */
+/* 【追加 0.3443】巻末の参考図の一覧 (idx: 参考図の AppState.files の添字、同梱なしは -1) */
 interface AlbumRefs { refs: AlbumRef[]; byNo: Map<number, string[]>; idx: Map<string, number>; }
 
 // esc は HTML に入れる文字の & < > " ' を置き換える。field は XML の欄 tag の値 (空白だけなら次を探し、無ければ '')
@@ -55,12 +55,12 @@ export const PhotoAlbum = {
   pickKey: '',
 
   // ---- 対象 ----
-  /** 台帳に載せられる写真 (PHOTO の下の JPEG・SVG。参考図は入れない)。分類の順 */
+  /* 台帳に載せられる写真 (PHOTO の下の JPEG・SVG。参考図は入れない)。分類の順 */
   all(): AlbumItem[] {
     return AuthList.targets().filter(t => t.sec < 2).map(t => ({ idx: t.idx, fd: t.fd, path: t.path, heads: t.heads, date: field(t.fd, '撮影年月日') }));
   },
   hasTargets() { return AuthList.hasTargets() && AppState.files.some(fd => !!fd && fd.type !== 'folder' && !!fd.file && AuthList.PHOTO_RE.test(String(fd.file.customPath || fd.name)) && !AuthList.REF_RE.test(String(fd.file.customPath || fd.name))); },   // 写真台帳にできる写真があるか
-  /** 【追加 0.3472】選んだ写真 (成果品が変わっていたら読み直す) */
+  /* 【追加 0.3472】選んだ写真 (成果品が変わっていたら読み直す) */
   pickSet(): Set<string> {
     if (PhotoAlbum.picksFiles !== AppState.files) {
       PhotoAlbum.picksFiles = AppState.files;
@@ -79,7 +79,7 @@ export const PhotoAlbum = {
       else localStorage.removeItem(PhotoAlbum.pickKey);
     } catch (e) { devLog('写真の選びを書けない (印刷には使える)', e); }
   },
-  /** 今選んでいる所から決まる範囲。range: here = 選んでいる写真・フォルダ・分類、all = 全部、pick = 選んだ写真だけ (【追加 0.3472】) */
+  /* 今選んでいる所から決まる範囲。range: here = 選んでいる写真・フォルダ・分類、all = 全部、pick = 選んだ写真だけ (【追加 0.3472】) */
   scope(range: string): AlbumScope {
     const all = PhotoAlbum.all();
     if (range === 'pick') {
@@ -111,7 +111,7 @@ export const PhotoAlbum = {
     const first = (t: AlbumItem) => albumFirstKey(t.heads);
     return items.toSorted((a, b) => first(a) - first(b) || (sort === 'date' ? key(a) - key(b) || (pos.get(a)! - pos.get(b)!) : cmp(a.path, b.path)));
   },
-  /** 印刷の設定から、並べた写真・部・各部のページ */
+  /* 印刷の設定から、並べた写真・部・各部のページ */
   layout() {
     const p = PrintUi.prefs;
     const sc = PhotoAlbum.scope(p.albumRange);
@@ -136,7 +136,7 @@ export const PhotoAlbum = {
     });
     return { sc, items, per, cls, parts: plans, total: pageNo, paper, form, refs, refPages: extra.length };
   },
-  /** 【追加 0.3443】写真の参考図を巻末の一覧に (同じ図は 1 回。図は関連の帯と同じ引き方 refIndexOf で、同梱されていない図も名前で載せる) */
+  /* 【追加 0.3443】写真の参考図を巻末の一覧に (同じ図は 1 回。図は関連の帯と同じ引き方 refIndexOf で、同梱されていない図も名前で載せる) */
   refsOf(items: AlbumItem[]): AlbumRefs {
     const idx = new Map<string, number>();
     const list = items.map((t, k) => {
@@ -152,14 +152,14 @@ export const PhotoAlbum = {
     const { refs, byNo } = albumRefList(list);
     return { refs, byNo, idx };
   },
-  /** 対応表の 1 ページの行の数 */
+  /* 対応表の 1 ページの行の数 */
   refRows(paper: string) { return Math.max(5, Math.floor((albumPaper(paper).BODY_H - 16) / 9)); },
-  /** 手直しの表 (別の成果品を開いたら消す) */
+  /* 手直しの表 (別の成果品を開いたら消す) */
   editMap() {
     if (PhotoAlbum.editFiles !== AppState.files) { PhotoAlbum.editFiles = AppState.files; PhotoAlbum.edits = new Map(); PhotoAlbum.editSel = -1; }
     return PhotoAlbum.edits;
   },
-  /** 写真 1 枚の説明の行 (手直しがあればそれ)。refs があれば参考図の行を巻末の番号にする */
+  /* 写真 1 枚の説明の行 (手直しがあればそれ)。refs があれば参考図の行を巻末の番号にする */
   linesOf(it: AlbumItem, no: number, detail: boolean, refs: AlbumRefs | null, exifDate?: string): { lines: AlbumLine[]; edited: boolean } {
     const ed = PhotoAlbum.editMap().get(it.idx);
     if (ed !== undefined) return { lines: albumEditLines(no, ed), edited: true };
@@ -185,7 +185,7 @@ export const PhotoAlbum = {
   },
 
   // ---- パネル ----
-  /** 印刷パネルの下に出す入口 (写真があるときだけ) */
+  /* 印刷パネルの下に出す入口 (写真があるときだけ) */
   entryHtml(): string {
     if (!PhotoAlbum.hasTargets()) return '';
     return '<div class="pr-album-entry"><button type="button" class="pr-btn" id="pr-album">工事写真台帳…</button>' +
@@ -195,7 +195,7 @@ export const PhotoAlbum = {
     const b = pop.querySelector('#pr-album');
     if (b) b.addEventListener('click', () => { PhotoAlbum.active = true; PhotoAlbum.checks = []; PhotoAlbum.part = 0; PrintUi.open(); });
   },
-  /** パネルの中身 (PrintUi.open が、台帳のときに呼ぶ) */
+  /* パネルの中身 (PrintUi.open が、台帳のときに呼ぶ) */
   panelHtml(): string {
     const p = PrintUi.prefs;
     // 設定の欄の HTML を作る小さな道具 (opt は選び、chk は箱、row は名前と値の 1 行)
@@ -268,7 +268,7 @@ export const PhotoAlbum = {
       '<button type="button" class="pr-btn" id="pr-close">閉じる</button></div>';
     return h;
   },
-  /** 【追加 0.3472】パネルの頭の要約 */
+  /* 【追加 0.3472】パネルの頭の要約 */
   sumText(L: { sc: AlbumScope; items: AlbumItem[]; per: number; total: number; paper: string; refPages: number }): string {
     const p = PrintUi.prefs, n = L.items.length;
     if (!n) return L.sc.kind === 'pick' ? '台帳に載せる写真をまだ選んでいません。下の「台帳に載せる写真を選ぶ」で選んでください。' : '台帳に載せる写真 (PHOTO の下の JPEG・SVG) がありません。';
@@ -280,7 +280,7 @@ export const PhotoAlbum = {
     const ps = PhotoAlbum.pickSet();
     return '選んだ写真だけ (' + PhotoAlbum.all().filter(t => ps.has(t.path)).length + ' 枚)';
   },
-  /** 【追加 0.3472】写真を 1 枚ずつ選ぶ欄 (分類ごとにまとめ、分類の印で全部を付け外し)。分類の順で、No. は PHOTO.XML の順 */
+  /* 【追加 0.3472】写真を 1 枚ずつ選ぶ欄 (分類ごとにまとめ、分類の印で全部を付け外し)。分類の順で、No. は PHOTO.XML の順 */
   pickHtml(open: boolean): string {
     const all = PhotoAlbum.all(), ps = PhotoAlbum.pickSet();
     const groups = albumGroups(all);
@@ -302,7 +302,7 @@ export const PhotoAlbum = {
     });
     return h + '</div></details>';
   },
-  /** 【追加 0.3472】選びを変えた: 残して、要約・範囲の数・分類の印・印刷のボタンだけ合わせる (欄のスクロールを保つため、パネルは作り直さない) */
+  /* 【追加 0.3472】選びを変えた: 残して、要約・範囲の数・分類の印・印刷のボタンだけ合わせる (欄のスクロールを保つため、パネルは作り直さない) */
   pickChanged(pop: HTMLElement) {
     PhotoAlbum.savePicks();
     PhotoAlbum.stop();
@@ -431,7 +431,7 @@ export const PhotoAlbum = {
     stop.addEventListener('click', () => { PhotoAlbum.stop(); showToast('写真台帳の準備を中止しました', 'warning'); });
     b.appendChild(stop);
   },
-  /** 準備をやめる (古い準備の結果は捨てる) */
+  /* 準備をやめる (古い準備の結果は捨てる) */
   stop() {
     PhotoAlbum.seq++;
     if (PhotoAlbum.running) {
@@ -443,7 +443,7 @@ export const PhotoAlbum = {
       if (go) { go.disabled = false; go.textContent = '印刷…'; }
     }
   },
-  /** 成果品を開き直したとき */
+  /* 成果品を開き直したとき */
   reset() { PhotoAlbum.stop(); PhotoAlbum.active = false; PhotoAlbum.checks = []; PhotoAlbum.part = 0; PhotoAlbum.coverFiles = null; PhotoAlbum.editFiles = null; PhotoAlbum.edits = new Map(); PhotoAlbum.editSel = -1; PhotoAlbum.editOpen = false; PhotoAlbum.picksFiles = null; PhotoAlbum.picks = new Set(); },
 
   // ---- 写真を縮める ----
@@ -454,7 +454,7 @@ export const PhotoAlbum = {
       return v ? String(v) : '';
     } catch (e) { devLog('PhotoAlbum.exifDate', e); return ''; }
   },
-  /** SVG を、外の画像を埋め込んだ Blob にする (閲覧と同じく <img> で描くので、スクリプトは動かない) */
+  /* SVG を、外の画像を埋め込んだ Blob にする (閲覧と同じく <img> で描くので、スクリプトは動かない) */
   async svgBlob(fd: FileRec, file: File): Promise<Blob> {
     const z = Svgz.isName(fd.name) || await Svgz.sniffGzip(file);
     const src: Blob = z ? await Svgz.toSvg(file) : file;
@@ -465,7 +465,7 @@ export const PhotoAlbum = {
     try { await SvgLayers.inlineExternal(doc, fd, () => false); } catch (e) { devLog('PhotoAlbum.svgBlob', e); }
     return new Blob([new XMLSerializer().serializeToString(doc)], { type: 'image/svg+xml' });
   },
-  /** 1 枚を枠に収まる JPEG にする。返すのは Object URL (作れなければ null) */
+  /* 1 枚を枠に収まる JPEG にする。返すのは Object URL (作れなければ null) */
   async shrink(fd: FileRec, fw: number, fh: number, dpi: number, my: number): Promise<string | null> {
     const file = fd.file as File | undefined;
     if (!file || file.size > ALBUM_PHOTO_BYTES) return null;
@@ -535,7 +535,7 @@ export const PhotoAlbum = {
     const d = new Date();
     pg.appendChild(htmlEl('div', 'pa-stamp', 'Qolédé ' + APP_VERSION + ' で出力　' + albumDate(d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate())));
   },
-  /** 【追加 0.3443】巻末の対応表 (参考図の番号・題・ファイル・関連写真の No.) */
+  /* 【追加 0.3443】巻末の対応表 (参考図の番号・題・ファイル・関連写真の No.) */
   refTablePage(pg: HTMLElement, refs: AlbumRefs, range: [number, number]) {
     const box = htmlEl('div', 'pa-ref');
     box.appendChild(htmlEl('h2', 'pa-ref-h', '参考図と関連写真の対応' + (range[0] > 0 ? ' (続き)' : '')));
@@ -561,7 +561,7 @@ export const PhotoAlbum = {
     const fd = fi >= 0 ? AppState.files[fi] : null;
     return fd ? String((fd.file && fd.file.customPath) || fd.name).replace(/^[^/]*\//, '') : r.name + ' (成果品にありません)';
   },
-  /** 【追加 0.3443】巻末の参考図 1 枚 (番号と題、関連写真の No.、ファイル、図) */
+  /* 【追加 0.3443】巻末の参考図 1 枚 (番号と題、関連写真の No.、ファイル、図) */
   refPage(pg: HTMLElement, r: AlbumRef, fi: number, url: string | null, paper: string) {
     const B = albumPaper(paper);
     const box = htmlEl('div', 'pa-ref');
@@ -580,7 +580,7 @@ export const PhotoAlbum = {
     box.appendChild(frame);
     pg.appendChild(box);
   },
-  /** 説明欄を枠に収める: 100% → 92% → 85% と縮め、なお溢れたら末尾を「…(続き)」にして true を返す */
+  /* 説明欄を枠に収める: 100% → 92% → 85% と縮め、なお溢れたら末尾を「…(続き)」にして true を返す */
   fit(desc: HTMLElement, lines: AlbumLine[], base: number): boolean {
     const fill = (limit: number) => {   // 説明の行を limit 文字まで入れる
       desc.textContent = '';

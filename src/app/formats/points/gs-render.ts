@@ -25,12 +25,12 @@ export interface GsRenderer {   // 描く側の共通の口
   setSplats(data: Float32Array): void;     // n × 16 個の f32
   setOrder(idx: Uint32Array): void;        // 奥から手前の番号
   setColors(rgba: Uint8Array | null): void; // 【0.11206】見る向きの色 (RGBA8 / 1 ガウス)。null は 0 次の色
-  /** 【追加 0.12021】高次の係数 (gs_sh_ptr の並び) を渡し、以後は描き手が目の位置ごとに色を作る (setSplats の後に呼ぶ)。false なら作れないので setColors で渡す */
+  /* 【追加 0.12021】高次の係数 (gs_sh_ptr の並び) を渡し、以後は描き手が目の位置ごとに色を作る (setSplats の後に呼ぶ)。false なら作れないので setColors で渡す */
   setSh(sh: Uint8Array, deg: number): boolean;
   draw(cam: GsCam): void;
   dispose(): void;
 }
-/** canvas の描き手が使う射影 (rust/kernels の gs_project)。10 個の f32 / 1 つ */
+/* canvas の描き手が使う射影 (rust/kernels の gs_project)。10 個の f32 / 1 つ */
 export type GsProject = (cam: GsCam, every: number, max: number) => Float32Array;
 
 // 【追加 0.12021】高次の球面調和関数の色 (rust/kernels の gs.rs の sh_color と同じ式)。目の位置が変わったコマの最初に、1 つのガウスにつき 1 回だけ GPU で作り、
@@ -446,7 +446,7 @@ async function webgpuRenderer(): Promise<GsRenderer | null> {
 
 // ---- canvas (GPU を使わない予備) ----
 const CANVAS_MAX = GS_CANVAS_SPLATS;   // 1 コマに描く楕円の数の上限 (これより多いときは並びの中の every 個おきに間引く)
-/** GPU を使わない描き手 (一覧の縮小画像も使う) */
+/* GPU を使わない描き手 (一覧の縮小画像も使う) */
 export function canvasRenderer(project: GsProject): GsRenderer | null {
   const canvas = document.createElement('canvas');
   const c2 = canvas.getContext('2d', { alpha: false });
@@ -482,7 +482,7 @@ export function canvasRenderer(project: GsProject): GsRenderer | null {
   };
 }
 
-/** 設定「図面の描き方」に従って描き手を作る (使えない物は飛ばす)。canvas は必ず作れる */
+/* 設定「図面の描き方」に従って描き手を作る (使えない物は飛ばす)。canvas は必ず作れる */
 export async function makeGsRenderer(project: GsProject, skip: GsKind[] = []): Promise<GsRenderer> {
   const want = DrawEngine.current;
   const order: GsKind[] = want === 'canvas' ? ['canvas'] : want === 'webgl2' ? ['webgl2', 'canvas'] : ['webgpu', 'webgl2', 'canvas'];

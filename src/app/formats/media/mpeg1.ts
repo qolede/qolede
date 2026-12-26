@@ -37,7 +37,7 @@ function mpeg1Mod(): Promise<Mpeg1Mod> {   // MPEG-1 の部品 (初めてのと�
   return modPromise;
 }
 
-/** ファイルの頭を読み、MPEG-1 のプログラムストリームか */
+/* ファイルの頭を読み、MPEG-1 のプログラムストリームか */
 export async function isMpeg1File(file: Blob): Promise<boolean> {
   const h = new Uint8Array(await file.slice(0, MPEG1_PROBE_BYTES).arrayBuffer());
   return isMpegPs(h) && mpegVideoKind(h) === 'mpeg1';
@@ -53,7 +53,7 @@ function serial<T>(f: () => Promise<T>): Promise<T> {   // f を前の作り直�
   queue = p.catch(e => ignored('前の作り直しの失敗は、次の順番に持ち越さない (失敗は呼んだ側が受ける)', e));
   return p;
 }
-/** MPEG-1 の .mpg を MP4 に作り直す。progress は 0〜1。stale が true を返したら途中でやめる (AbortError) */
+/* MPEG-1 の .mpg を MP4 に作り直す。progress は 0〜1。stale が true を返したら途中でやめる (AbortError) */
 export function transcodeMpeg1(file: Blob, opts: { progress?: (f: number) => void; stale?: () => boolean } = {}): Promise<RemuxResult> {
   if (file.size > TS_REMUX_BYTES) return Promise.reject(new FormatError('動画が大きすぎるため、再生できる形に直せません (' + Math.round(TS_REMUX_BYTES / 2 ** 30) + ' GB まで)。'));
   return serial(() => transcodeOne(file, opts));
@@ -64,7 +64,7 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
   if (opts.stale && opts.stale()) throw abort();   // 【追加 0.1714】順番を待つ間に別のファイルへ移った
   const m = await mpeg1Mod();
   let pos = 0;
-  /** ファイルの続きを部品に渡す。終わりなら end() を呼んで false */
+  /* ファイルの続きを部品に渡す。終わりなら end() を呼んで false */
   const feed = async () => {
     if (pos >= file.size) { m.end(); return false; }
     const u8 = new Uint8Array(await file.slice(pos, Math.min(file.size, pos + CHUNK)).arrayBuffer());

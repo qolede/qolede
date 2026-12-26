@@ -26,7 +26,7 @@ interface DmSheet {   // 図郭 1 つ
   neighbors: string[];
 }
 interface DmIndex { zone: number; planner: string; sheets: number; year: number; rule: string; version: number; codes: { use: number; std: number; note: string }[] }   // インデックスレコードの中身
-/** 要素 1 つの属性 (図形を押したときに出す) */
+/* 要素 1 つの属性 (図形を押したときに出す) */
 export interface DmElem {
   t: string;        // E1〜E8
   c: number;        // 分類コード
@@ -60,7 +60,7 @@ export interface DmMeta {   // DM の図面の情報
 
 
 const UTF8 = new TextDecoder();
-/** 部品の結果: JSON と図形の並び */
+/* 部品の結果: JSON と図形の並び */
 function dmCall(u8: Uint8Array, mode: number): { j: DmJson; ops: Float64Array } {
   return withKernels((k, put) => {
     const d = put(u8);
@@ -73,7 +73,7 @@ function dmCall(u8: Uint8Array, mode: number): { j: DmJson; ops: Float64Array } 
 }
 interface DmJson { meta: DmMeta; layerOf: [number, string][]; layers?: [string, number][]; lnames: string[]; strs: string[]; warns: [string, string][]; err?: [string, string] }   // 部品の返す形
 
-/** 部品が返した図形の並び (dm.rs の説明) を図形にする。属性の組が同じ図形は 1 つの EntityProperties を分け合う */
+/* 部品が返した図形の並び (dm.rs の説明) を図形にする。属性の組が同じ図形は 1 つの EntityProperties を分け合う */
 function buildEntities(ops: Float64Array, lnames: string[], strs: string[]): CadEntity[] {
   const ents: CadEntity[] = [];
   const prs = new Map<number, EntityProperties>();
@@ -120,28 +120,28 @@ function buildEntities(ops: Float64Array, lnames: string[], strs: string[]): Cad
   }
   return ents;
 }
-/** 部品の JSON の meta を整える (有限でない代表点は JSON では null) */
+/* 部品の JSON の meta を整える (有限でない代表点は JSON では null) */
 function fixMeta(m: DmMeta): DmMeta {
   for (const e of m.elems) { if (e.rx === null) e.rx = NaN; if (e.ry === null) e.ry = NaN; }
   return m;
 }
 
-/** 先頭が DM らしいか (最初の空でないレコードが I か M で、M なら次のレコードが図郭座標) */
+/* 先頭が DM らしいか (最初の空でないレコードが I か M で、M なら次のレコードが図郭座標) */
 export function looksLikeDm(u8: Uint8Array): boolean {
   return withKernels((k, put) => { const d = put(u8.subarray(0, Math.min(u8.length, 84 * 8 + 16))); return k.dm_looks(d.ptr, d.len) === 1; });
 }
-/** 【追加 0.1425】インデックスファイル (.dmi) の最初のインデックスレコード (I) の座標系 (1〜19)。無ければ null */
+/* 【追加 0.1425】インデックスファイル (.dmi) の最初のインデックスレコード (I) の座標系 (1〜19)。無ければ null */
 export function dmiZone(u8: Uint8Array): number | null {
   const z = withKernels((k, put) => { const d = put(u8.subarray(0, Math.min(u8.length, 84 * 4 + 8))); return k.dmi_zone(d.ptr, d.len); });
   return z ? z : null;
 }
-/** 分類コードの名前 (表に無ければ空文字。表は dm_codes.rs) */
+/* 分類コードの名前 (表に無ければ空文字。表は dm_codes.rs) */
 export function dmCodeName(code: number): string {
   return withKernels(k => { k.dm_code_name(code); return UTF8.decode(takeResult(k)); });
 }
 
 export const DmReader = {
-  /** レコードを読む。図 (entities) と要素の属性 (meta) を返す (図郭の枠は付けない。試験・地図) */
+  /* レコードを読む。図 (entities) と要素の属性 (meta) を返す (図郭の枠は付けない。試験・地図) */
   read(u8: Uint8Array): { meta: DmMeta; ents: CadEntity[]; layerOf: Map<number, string> } {
     const { j, ops } = dmCall(u8, 0);
     for (const [a, b] of j.warns) ParseWarn.skip(a, new Error(b));

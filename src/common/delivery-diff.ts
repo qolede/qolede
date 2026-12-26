@@ -12,7 +12,7 @@ interface DiffSide<T> { path: string; key: string; item: T; }   // 組にする�
 //   メディアごとに根のある成果品 (DISK1/INDEX_C.XML・DISK2/INDEX_C.XML) では 2 枚目からが比べられないまま「違いなし」に見えた)
 export interface DiffPairs<T> { onlyA: DiffSide<T>[]; onlyB: DiffSide<T>[]; both: [DiffSide<T>, DiffSide<T>][]; baseA: string; baseB: string; outA: number; outB: number; }
 
-/** 基準のフォルダから下の道筋で、大文字・小文字を区別せずに組にする。基準の外のファイルは比べない。
+/* 基準のフォルダから下の道筋で、大文字・小文字を区別せずに組にする。基準の外のファイルは比べない。
  *  基準 (末尾 /) は、INDEX_C.XML などのある成果品の根があればそこ (いちばん浅いもの)、無ければ全部に共通の先頭のフォルダ。
  *  【変更 0.11973】基準と組作りは rust/kernels の text_calc.rs の pair_files。日本語の順に並べるのはここ (Intl.Collator) */
 export function pairFiles<T>(a: { path: string; item: T }[], b: { path: string; item: T }[]): DiffPairs<T> {
@@ -33,7 +33,7 @@ export function pairFiles<T>(a: { path: string; item: T }[], b: { path: string; 
 // 【削除 0.1012】isManagementXml の中継の export (使う側は common/spec-check から読む。0.1012 のレビュー R2)
 
 // ---- 管理ファイルの項目の違い --------------------------------------------------------------------
-/** 葉の要素を「親の名前[何番目]/…/名前」の道筋と値に (同じ名前の兄弟は 1 から数える)。読めなければ null。
+/* 葉の要素を「親の名前[何番目]/…/名前」の道筋と値に (同じ名前の兄弟は 1 から数える)。読めなければ null。
  *  allIdx が真なら、兄弟が 1 つだけの要素にも [1] を付ける (xmlDiff が 2 つの文書の道筋をそろえるのに使う) */
 export function xmlLeaves(text: string, allIdx = false): Map<string, string> | null {
   const clean = bareXml(text, true);   // 【変更 0.1911】common/xml-prolog (RF1)
@@ -67,7 +67,7 @@ export function xmlLeaves(text: string, allIdx = false): Map<string, string> | n
   return out;
 }
 export interface XmlDiffLine { path: string; a: string | null; b: string | null; }   // 管理ファイルの項目の違い 1 つ
-/** 2 つの管理ファイルの項目の違い (a: 今の値、b: 相手の値、無ければ null)。max 件まで。読めなければ null
+/* 2 つの管理ファイルの項目の違い (a: 今の値、b: 相手の値、無ければ null)。max 件まで。読めなければ null
  *  【変更 0.10713】葉を比べて道筋を見せる形にする所は Rust の diff_xml (rust/kernels/src/office_diff.rs)。葉を取り出すのは DOMParser (xmlLeaves) */
 export function xmlDiff(textA: string, textB: string, max = 50): { lines: XmlDiffLine[]; more: number } | null {
   // 【修正 0.5571】道筋はどちらの文書でも [何番目] を付けてそろえ、見せるときにどちらにも 2 つ目の無い要素の [1] を外す。0.5561 までは
@@ -85,5 +85,5 @@ export function xmlDiff(textA: string, textB: string, max = 50): { lines: XmlDif
     return { lines, more: f[0] ?? 0 };
   });
 }
-/** 道筋を読みやすく (先頭のルート要素を落とす) */
+/* 道筋を読みやすく (先頭のルート要素を落とす) */
 export function shortPath(p: string): string { return p.replace(/^[^/]+\//, ''); }

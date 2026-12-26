@@ -619,7 +619,7 @@ const KEY_SCROLL_LINE_PX = 40;
 const KEY_SCROLL_PAGE_RATIO = 0.9;
 const KEY_SCROLL_FIND_DEPTH = 3;      // 送れる箱を探す深さ
 const KEY_SCROLL_FIND_NODES = 64;     // 1 段で見る部品の数
-/** いま表示している、縦に送れる表示領域 (文字・Markdown・Word・表・一覧)。無ければ null */
+/* いま表示している、縦に送れる表示領域 (文字・Markdown・Word・表・一覧)。無ければ null */
 function scrollableView(): HTMLElement | null {
   const canScroll = (c: HTMLElement) => c.scrollHeight > c.clientHeight + 1 && /^(auto|scroll)$/.test(getComputedStyle(c).overflowY);   // 縦に巻ける要素か
   for (const id of ['view-text', 'view-md', 'view-office', 'view-folder']) {
@@ -640,7 +640,7 @@ function scrollableView(): HTMLElement | null {
   }
   return null;
 }
-/**
+/*
  * 【追加 0.903】↑↓・PageUp/Down・End で表示中の文書を送る。送ったら真。フォーカスが送れる領域・パネル・ツリーの中にあるときは、
  * ブラウザーの標準の動き (その領域を送る) に任せる。0.902 まではフォーカスが body にあると 1 行も送れなかった (K7)
  */
@@ -660,7 +660,7 @@ function scrollViewByKey(e: KeyboardEvent): boolean {
   }
   return true;
 }
-/**
+/*
  * 【追加 0.903】ヘルプを出しているあいだのキー (0.877 のレビューの K2)。Esc・H・? で閉じ、↑↓・PageUp/Down・Space・Home・End は
  * ヘルプの中身を送り、Tab はヘルプの中で回す。ほかのキーは裏のビューワへ渡さない。0.902 までは → ・Space・PageDown が
  * 幕の裏のファイル・ページを送り、A で裏の属性が開いた

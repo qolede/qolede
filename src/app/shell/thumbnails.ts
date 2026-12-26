@@ -35,7 +35,7 @@ import { deviceMemoryGb, LOW_MEMORY_GB } from './big-file';   // 【追加 0.472
 // __tiff*: TIFF の読み込みの控え)
 export type ThumbCanvas = HTMLCanvasElement & { __renderedPx?: number; __fileIndex?: number; __cadRuns?: number; __frozenUrl?: string | null; __freezeSeq?: number; __making?: { px: number } };   // 【追加 0.1774】__frozenUrl・__freezeSeq: ThumbFreeze   // 【追加 0.1761】__cadRuns: 図面の縮小画像を作り始めた回数 (先に出す DynaCAD の縮小画像が、後から上書きしないため)
 export type ThumbImg = HTMLImageElement & { __renderedPx?: number; __fileIndex?: number; __requestedPx?: number; __tiffRequest?: number; __tiffUrl?: string | null; __srcUrl?: string | null };   // 【追加 0.904】__srcUrl: 元の写真を入れたときの URL
-/** 文字の縮小画像に描く 1 行 */
+/* 文字の縮小画像に描く 1 行 */
 interface MdLine { t: string; size?: number; bold?: boolean; color?: string; font?: string; indent?: number; gap?: number; rule?: boolean; }
 // 【追加 0.1774】描き終えた縮小画像の canvas を、画像 (PNG) にして canvas の背景に置き、canvas 自体は 1 × 1 画素にする。
 //   作者の PC (Edge) で、一覧の縮小画像を順に作る途中に画面全体が白くなり、縮小画像が消えるのが繰り返された。edge://gpu の記録は
@@ -65,7 +65,7 @@ export const ThumbFreeze = {
       }, 'image/png');
     } catch (e) { ignored('汚れた canvas は画像にできない。canvas のまま残す', e); }
   },
-  /** 背景の画像を外す (放す・描き直す・一覧を作り直す)。bump = 待っている freeze も取り消す */
+  /* 背景の画像を外す (放す・描き直す・一覧を作り直す)。bump = 待っている freeze も取り消す */
   drop(cv: ThumbCanvas, bump = true) {
     if (bump) cv.__freezeSeq = (cv.__freezeSeq || 0) + 1;
     if (cv.__frozenUrl) { URL.revokeObjectURL(cv.__frozenUrl); cv.__frozenUrl = null; }
@@ -112,7 +112,7 @@ function isThumbTaskStale(task: ThumbTask) {
 export const CadThumbAhead = {
   running: 0, bytes: 0, seq: 0,
   max() { return Math.max(1, Math.min(CAD_THUMB_PARALLEL, (navigator.hardwareConcurrency || 2) - 1)); },   // 同時に読む図面の数
-  /** この予約の図面の読み取りを始める (始めていれば何もしない)。ほかに走っているときは大きさの合計の上限を見る */
+  /* この予約の図面の読み取りを始める (始めていれば何もしない)。ほかに走っているときは大きさの合計の上限を見る */
   start(task: ThumbTask, force: boolean): boolean {
     if (task.cadDoc) return true;
     const file = task.fileData.file;
@@ -126,13 +126,13 @@ export const CadThumbAhead = {
     task.cadDoc.catch(e => ignored('先に読んだまま使わなかったときは知らせない', e));   // 失敗は描くときに受ける (先に読んだまま使わなかったときも、知らせを出さない)
     return true;
   },
-  /** 先に始めた読み取りを取り消す (一覧を作り直した・通り過ぎた予約) */
+  /* 先に始めた読み取りを取り消す (一覧を作り直した・通り過ぎた予約) */
   cancel(task: ThumbTask) {
     if (task.cadSlot) cancelCadParse(task.cadSlot);
     task.cadDoc = undefined;
     task.cadSlot = undefined;
   },
-  /** 予約の列の先頭から、表示範囲の近くの図面の読み取りを空いている分だけ始める */
+  /* 予約の列の先頭から、表示範囲の近くの図面の読み取りを空いている分だけ始める */
   fill(queue: ThumbTask[]) {
     if (cadParseSlots.has('preview')) return;   // 右の表示の図面を読んでいる間は、先の分を始めない (表示の読み取りを遅らせない)
     for (const t of queue) {
@@ -457,7 +457,7 @@ const thumbReleaseObserver = new IntersectionObserver((entries, observer) => {
 function watchThumbRelease(el: Element) {   // 縮小画像が表示範囲から離れたら放すよう、そのタイルを見張る
   thumbReleaseObserver.observe(thumbTileOf(el));
 }
-/** タイルの縮小画像を放して、見張り (thumbObserver) に戻す。放したら true。まだ何も入っていない・対象でないものは false */
+/* タイルの縮小画像を放して、見張り (thumbObserver) に戻す。放したら true。まだ何も入っていない・対象でないものは false */
 export function releaseThumb(el: ThumbImg | ThumbCanvas): boolean {
   const index = el.__fileIndex;
   if (index === undefined || el.dataset.fileIndex !== undefined) return false;
@@ -502,7 +502,7 @@ function requeueThumbLater(el: ThumbImg | ThumbCanvas) {
   thumbObserver.unobserve(el);
   thumbObserver.observe(el);
 }
-/** タイルが表示範囲 ± THUMB_RENDER_MARGIN_PX の中にあるか (一覧が出ていない・枠の大きさが取れないときは、中にあるとして扱う) */
+/* タイルが表示範囲 ± THUMB_RENDER_MARGIN_PX の中にあるか (一覧が出ていない・枠の大きさが取れないときは、中にあるとして扱う) */
 export function isThumbNear(el: Element): boolean {
   const root = document.getElementById('view-folder');
   if (!root || !el.isConnected) return true;
@@ -572,7 +572,7 @@ function selfThumb(el: ThumbImg, fileData: FileRec, index: string, showBrokenIco
 //   タイルが見えたらすぐ (予約の順番を待たずに) 先頭の 256 KB だけ読んで描き、図面を読んで作った縮小画像ができたら描き替える
 // 【変更 0.4401】DWG・DXF に保存したアプリが入れた縮小画像 (cad-engine/cad-thumb) も同じように先に出す。名前を DczEarlyThumb から変えた。
 //   DWG は先頭の数十 KB、DXF は最後の 4 MB までを読む。地が暗い絵 (AutoCAD 2013 以降) は白い地・黒い線に直す。50 MB を超える図面はこの絵のまま
-/** PNG の縮小画像 (R2013 以降の DWG) を画素に */
+/* PNG の縮小画像 (R2013 以降の DWG) を画素に */
 async function decodeThumbPng(png: Uint8Array): Promise<ThumbRgba | null> {
   const bmp = await createImageBitmap(new Blob([png.slice()], { type: 'image/png' }));
   try {
@@ -588,7 +588,7 @@ async function decodeThumbPng(png: Uint8Array): Promise<ThumbRgba | null> {
 }
 export const CadEarlyThumb = {
   HEAD: 1 << 18,
-  /** 【追加 0.4421】読みかけ・読んだ縮小画像 (ファイルごと)。タイルが見えたときの draw と、予約の順番が来た renderCadThumbnail の draw が
+  /* 【追加 0.4421】読みかけ・読んだ縮小画像 (ファイルごと)。タイルが見えたときの draw と、予約の順番が来た renderCadThumbnail の draw が
    *  同じファイルを 2 回読んで画素にしていた (DXF は最後の 4 MB を 2 回)。図面からの縮小画像を描き終えたら forget で捨てる。
    *  持ちすぎないよう 64 件まで (古いものから捨てる) */
   _read: new Map<Blob, Promise<ThumbRgba | null>>(),
@@ -610,7 +610,7 @@ export const CadEarlyThumb = {
   },
   forget(file: Blob) { CadEarlyThumb._read.delete(file); },   // 覚えた結果を捨てる
   is(file: { name: string }) { return hasEmbeddedThumb(file.name); },   // 縮小画像の入る形式か
-  /** 縮小画像を size × size の白い四角の真ん中に、縦横の比を保って置いた画素 (双線形で拡げる・縮める) */
+  /* 縮小画像を size × size の白い四角の真ん中に、縦横の比を保って置いた画素 (双線形で拡げる・縮める) */
   // 【変更 0.11972】計算は rust/kernels の view_calc.rs の px_fit (0.11971 までの TypeScript は tests/unit/ref/view-11972/view.ts)
   fit(t: { width: number; height: number; rgba: Uint8ClampedArray }, size: number): ImageData {
     const px = withKernels((k, put) => {
@@ -619,7 +619,7 @@ export const CadEarlyThumb = {
     });
     return new ImageData(new Uint8ClampedArray(px.buffer as ArrayBuffer), size, size);
   },
-  /** 描けたら true。描く前に、図面からの縮小画像を作り始めていたら (__cadRuns が変わった) 描かない */
+  /* 描けたら true。描く前に、図面からの縮小画像を作り始めていたら (__cadRuns が変わった) 描かない */
   async draw(file: Blob, canvas: ThumbCanvas, size: number, stale?: () => boolean, runs = canvas.__cadRuns || 0): Promise<boolean> {
     let t;
     try { t = await CadEarlyThumb.read(file); } catch { return false; }   // 【変更 0.4401】DWG・DXF も (【変更 0.4421】読んだものを使い回す)
@@ -695,7 +695,7 @@ async function drawCadDocOff(doc: CadDocument, size: number, alive: () => boolea
   if (!ok) { off.width = off.height = 0; return null; }
   return off;
 }
-/** 【追加 0.4721】見えない canvas に描いた縮小画像を一覧のタイルに写し、見えない canvas を放す */
+/* 【追加 0.4721】見えない canvas に描いた縮小画像を一覧のタイルに写し、見えない canvas を放す */
 function copyOffToTile(off: HTMLCanvasElement, canvas: ThumbCanvas, size: number) {
   canvas.getContext('2d', { willReadFrequently: true });
   canvas.width = size;
@@ -720,13 +720,13 @@ export const CadBigThumb = {
   MADE_KEEP: 8,
   SLOT: 'thumb-big',
   _retry: 0 as ReturnType<typeof setTimeout> | 0,
-  /** 一覧で作る大きな図面か (50 MB を超え 1 GB まで、メモリーの少ない PC でない) */
+  /* 一覧で作る大きな図面か (50 MB を超え 1 GB まで、メモリーの少ない PC でない) */
   eligible(file: Blob): boolean {
     if (file.size <= CAD_FILE_BYTES || file.size > CAD_FILE_MAX_BYTES) return false;
     const gb = deviceMemoryGb();
     return !(gb !== null && gb <= LOW_MEMORY_GB);
   },
-  /** 作ってある縮小画像を描く。無ければ false */
+  /* 作ってある縮小画像を描く。無ければ false */
   drawMade(file: Blob, canvas: ThumbCanvas, size: number): boolean {
     const t = CadBigThumb.made.get(file);
     if (!t || !canvas.isConnected) return false;
@@ -745,7 +745,7 @@ export const CadBigThumb = {
     CadBigThumb.made.set(file, { width: d.width, height: d.height, rgba: d.data });
     while (CadBigThumb.made.size > CadBigThumb.MADE_KEEP) CadBigThumb.made.delete(CadBigThumb.made.keys().next().value!);
   },
-  /** 色・JWW の線の色を替えたとき (作った縮小画像は前の色) */
+  /* 色・JWW の線の色を替えたとき (作った縮小画像は前の色) */
   forgetMade() { CadBigThumb.made.clear(); },
   push(file: File, canvas: ThumbCanvas, px: number, stale: () => boolean) {   // 大きな図面を列に足す
     const r = CadBigThumb.running, runs = canvas.__cadRuns || 0;
@@ -758,14 +758,14 @@ export const CadBigThumb = {
     if (r && (r.stale() || !r.canvas.isConnected || r.canvas === canvas) && cadParseSlots.has(CadBigThumb.SLOT)) cancelCadParse(CadBigThumb.SLOT);
     void CadBigThumb.pump();
   },
-  /** 一覧を作り直す: 待ちを捨て、作っている読み取りを止める (前の一覧のタイルは誰も見ない) */
+  /* 一覧を作り直す: 待ちを捨て、作っている読み取りを止める (前の一覧のタイルは誰も見ない) */
   dropAll() {
     CadBigThumb.queue = [];
     if (CadBigThumb.running && cadParseSlots.has(CadBigThumb.SLOT)) cancelCadParse(CadBigThumb.SLOT);
   },
-  /** 待ちの数 (進み具合の表示) */
+  /* 待ちの数 (進み具合の表示) */
   waiting(): number { return CadBigThumb.queue.length + (CadBigThumb.running ? 1 : 0); },
-  /** ほかの縮小画像の予約が無く、右の表示の図面を読んでいなければ、1 枚ずつ作る。本体の列・別の列が終わったときにも呼ばれる */
+  /* ほかの縮小画像の予約が無く、右の表示の図面を読んでいなければ、1 枚ずつ作る。本体の列・別の列が終わったときにも呼ばれる */
   // 【修正 0.4781】回すのは 1 つだけ。0.4761 までは 1 枚を作り終えて次までの 10 ms の間 (running が空) に呼ばれると (タイルの予約・別の列の終わり)、
   //   2 つ目の回しが始まり、同じ読み取りの枠 (SLOT) で 2 枚を読み始めて先の 1 枚が止められ、その図面は中の縮小画像のまま残った
   _pumping: false,
@@ -815,14 +815,14 @@ export const CadBigThumb = {
       ThumbProgress.update(true);
     }
   },
-  /** 右の表示で図面を読み始める: 作っている大きな図面の読み取りを止め、後でやり直す (大きな図面を 2 つ同時に読まない) */
+  /* 右の表示で図面を読み始める: 作っている大きな図面の読み取りを止め、後でやり直す (大きな図面を 2 つ同時に読まない) */
   yieldToPreview() {
     const j = CadBigThumb.running;
     if (!j || !cadParseSlots.has(CadBigThumb.SLOT)) return;
     j.yielded = true;
     cancelCadParse(CadBigThumb.SLOT);
   },
-  /** 右の表示で読んだ大きな図面から縮小画像を作り、一覧のタイルを描き替える (読み直さない) */
+  /* 右の表示で読んだ大きな図面から縮小画像を作り、一覧のタイルを描き替える (読み直さない) */
   fromDoc(file: File, doc: CadDocument) {
     if (!CadBigThumb.eligible(file) || CadBigThumb.made.has(file)) return;
     const px = Gallery.thumbPx();
@@ -1013,7 +1013,7 @@ export const TextThumb = {
     }
     return out;
   },
-  /** 【追加 0.5241】ATX 見出しの # と空白の後ろの文字から、前後の空白と終わりの # の並びを除く (/\s*(.*?)\s*#*\s*$/ と同じ結果) */
+  /* 【追加 0.5241】ATX 見出しの # と空白の後ろの文字から、前後の空白と終わりの # の並びを除く (/\s*(.*?)\s*#*\s*$/ と同じ結果) */
   headingText(rest: string) {
     const s = rest.trim();
     let e = s.length;
@@ -1177,12 +1177,12 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
   cache: new Map<Blob, { px: number; canvas: HTMLCanvasElement }>(),          // File → { px, canvas } (古いものから捨てる)
   CACHE_MAX: 200,
   libMissing: false,         // ライブラリのフォルダが無かった (以後は試さない)
-  /** 【追加 0.5321】内蔵の読み取りで丸ごと読むと一覧が止まる大きさの OpenDocument か (ZIP は content.xml を展開した大きさ、1 つの XML の形はファイルの大きさ) */
+  /* 【追加 0.5321】内蔵の読み取りで丸ごと読むと一覧が止まる大きさの OpenDocument か (ZIP は content.xml を展開した大きさ、1 つの XML の形はファイルの大きさ) */
   bigOdf(file: File, sn: { zip?: boolean; odf?: string; odfContent?: number } | null) {
     if (sn?.odf) return (sn.odfContent || 0) > OFFICE_THUMB_XML_BYTES;
     return !sn?.zip && /\.fod[tsgp]$/i.test(file.name) && file.size > OFFICE_THUMB_XML_BYTES;
   },
-  /**
+  /*
    * 【追加 0.5641】本文 (word/document.xml を展開した大きさ) が DOCX_THUMB_LIB_MAIN_BYTES (128 KB) を超える docx は、表示用ライブラリを使わず
    * 内蔵の読み取りで作る (速さのレビュー 2/2 の R1)。ライブラリは 1 ページ目だけを描くときも文書を丸ごと組み版し、その間 画面が止まる
    * (止まっている間は 30 秒の打ち切りの時計も進まない)。本文 1 KB あたり約 5 ms で、見出しと段落・表の docx を測ると 230 KB で 1.3 秒、
@@ -1192,7 +1192,7 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
   libTooBig(sn: { kind?: string | null; mainSize?: number; paraLoad?: number } | null) {
     return !!sn && sn.kind === 'docx' && ((sn.mainSize || 0) > DOCX_THUMB_LIB_MAIN_BYTES || (sn.paraLoad || 0) > DOCX_LIB_PARA_LOAD);   // 【変更 0.12081】長い段落も
   },
-  /** 【追加 0.5641】本文が OFFICE_THUMB_XML_BYTES (8 MB) を超える docx は、内蔵の読み取りでも本文を丸ごと DOMParser に渡すので作らない (bigOdf と同じ) */
+  /* 【追加 0.5641】本文が OFFICE_THUMB_XML_BYTES (8 MB) を超える docx は、内蔵の読み取りでも本文を丸ごと DOMParser に渡すので作らない (bigOdf と同じ) */
   bigDocx(sn: { kind?: string | null; mainSize?: number } | null) {
     return !!sn && sn.kind === 'docx' && (sn.mainSize || 0) > OFFICE_THUMB_XML_BYTES;
   },
@@ -1260,7 +1260,7 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
   },
   // 【追加 0.182】内蔵の読み取り (OfficeCore) で画面の外に描き、画像 (キャンバス) にする。
   // Word は 1 ページ目、Excel は最初の (選ばれていた) シートの左上。
-  /**
+  /*
    * 【追加 0.4341】RTF の縮小画像に読む分。RTF_THUMB_BYTES より大きな RTF は、頭の RTF_THUMB_BYTES (最後の改行か } まで) だけを読む
    * (書体・色・書式の表は頭にあり、1 ページ目に要るのも頭だけ)。0.4321 までは全部を読み、法令の RTF 22 MB で縮小画像 1 枚に読みだけ 0.5 秒
    * かかった (2 ページ目に入ったら描くのはやめていた)。頭に図 (\pict・\object) があるときは、図の途中で切らないよう今までどおり全部読む
@@ -1368,7 +1368,7 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
     'justify-content', 'align-items', 'gap', 'list-style-type', 'object-fit',
     'fill', 'stroke',   // 【追加 0.400】SVG の線の色 (一太郎の罫線は .jtd-rules の stroke を受け継ぐので、class を外すと線が見えなくなっていた)
     'isolation'],   // 【追加 0.423】用紙 (.ofd-page) の isolation。無いと RTF の「文字の背面」の図形 (z-index: -1) が用紙の白の下に潜って消えていた
-  /** 【追加 0.3761】src[i] (src[0] = el) か、その子孫のどれかが el の左上から w × h の枠にかかるか (1 = かかる)。
+  /* 【追加 0.3761】src[i] (src[0] = el) か、その子孫のどれかが el の左上から w × h の枠にかかるか (1 = かかる)。
    *  枠の上・左に出たものは残す (位置を負にした図形など)。大きさの無い要素は、左上が枠の中なら残す。枠は下と右に 32 px 広げて見る */
   inFrame(el: Element, src: Element[], w: number, h: number): Uint8Array {
     const keep = new Uint8Array(src.length);

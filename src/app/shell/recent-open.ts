@@ -17,14 +17,14 @@ import { RecentStore, recentSupported, recentWhen, type RecentEntry } from '../.
 import { RecentPref } from '../base/view-prefs';
 import { AppState } from '../base/app-state';
 
-/** 【追加 0.1811】出した履歴の一覧の行の文字 (RecentOpen.text の配列を JSON で)。src/scripts/landing.ts が起動の最初に読み、題字を小さくした並び (qd-has-recent) を先に決める。
+/* 【追加 0.1811】出した履歴の一覧の行の文字 (RecentOpen.text の配列を JSON で)。src/scripts/landing.ts が起動の最初に読み、題字を小さくした並び (qd-has-recent) を先に決める。
  * 0.1781 までは本体が動いて一覧を読み終えてから題字を小さくしたので、起動から約 1 秒たって「電子成果品フォルダを開く」が上へ
  * 約 230 px 跳び、押そうとした所から逃げた (作者の「履歴があると遅い」) */
 export const RECENT_SHOWN_KEY = 'edeliv-viewer-recent-shown';
 
-/** 【追加 0.1821】本体が動き出す前に押された行を、押し直すとみなす長さ (ms)。src/app/shell/start.ts の takeEarlyClicks と同じ */
+/* 【追加 0.1821】本体が動き出す前に押された行を、押し直すとみなす長さ (ms)。src/app/shell/start.ts の takeEarlyClicks と同じ */
 export const EARLY_RECENT_MS = 4000;
-/** 【追加 0.1821】日の印 (その地の暦の年-月-日)。src/scripts/landing.ts が同じ形で今日の印を作って比べる */
+/* 【追加 0.1821】日の印 (その地の暦の年-月-日)。src/scripts/landing.ts が同じ形で今日の印を作って比べる */
 export function recentDay(time: number): string {
   const d = new Date(time);
   return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
@@ -35,12 +35,12 @@ export const RecentOpen = {
   opener: null as null | ((e: RecentEntry) => Promise<void>),   // 行を押したときの開き方 (shell/start が入れる)
   supported(): boolean { return recentSupported(); },   // 最近開いたフォルダーを覚えられるブラウザーか
   enabled(): boolean { return RecentOpen.supported() && RecentPref.current; },   // 覚える設定になっているか
-  /** 組み立てを始める直前に呼ぶ。扱い口が無い経路 (古い作りの選択・試験の入口) は null を渡す */
+  /* 組み立てを始める直前に呼ぶ。扱い口が無い経路 (古い作りの選択・試験の入口) は null を渡す */
   expect(handle: any) {
     // 【変更 0.939】ここで例外が出ても、後に続く組み立て (startBuild) を止めない (R-04)
     try { RecentOpen.pending = handle && RecentOpen.enabled() ? handle : null; } catch (e) { ignored('履歴に残せなくても開く', e); RecentOpen.pending = null; }
   },
-  /** 組み立ての終わり (delivery/folder-scan の startBuild が呼ぶ)。組み上がったときだけ残す */
+  /* 組み立ての終わり (delivery/folder-scan の startBuild が呼ぶ)。組み上がったときだけ残す */
   async built(ok: boolean) {
     const h = RecentOpen.pending;
     RecentOpen.pending = null;
@@ -89,7 +89,7 @@ export const RecentOpen = {
       : lis.length ? lis[Math.min(Math.max(at, 0), lis.length - 1)].querySelector<HTMLElement>('.qd-recent-x') : document.getElementById('folder-btn');
     if (pick) pick.focus();
   },
-  /** 【追加 0.1821】本体が一覧を読む前に押された仮の行 (src/scripts/landing.ts が window.QdEarlyFolder.recent に覚える) を受け取る。
+  /* 【追加 0.1821】本体が一覧を読む前に押された仮の行 (src/scripts/landing.ts が window.QdEarlyFolder.recent に覚える) を受け取る。
    * 押してから EARLY_RECENT_MS までで、同じ位置に同じ名前の行があれば、押したときと同じく開く (閲覧の許可を確かめる画面は、
    * 押してから数秒は出せる)。過ぎていれば、もう一度押すよう知らせる。0.1811 の仮の行は押しても何も起きず、押したことが捨てられた
    * (0.1811 が「電子成果品フォルダを開く」で直したのと同じこと。31 回目のレビュー R1) */
@@ -104,7 +104,7 @@ export const RecentOpen = {
     if (now - r.at < EARLY_RECENT_MS && RecentOpen.opener) { if (status) status.textContent = ''; void RecentOpen.opener(e); }
     else if (status) status.textContent = '準備ができました。もう一度押してください。';
   },
-  /** 【追加 0.1811】行に出す文字。row と、起動の最初に仮の行を並べる landing.ts (RECENT_SHOWN_KEY) が使う */
+  /* 【追加 0.1811】行に出す文字。row と、起動の最初に仮の行を並べる landing.ts (RECENT_SHOWN_KEY) が使う */
   text(e: RecentEntry): { dir: boolean; name: string; sub: string; when: string; gone: boolean } {
     const kindText = e.kind === 'directory' ? 'フォルダ' : archiveLabel(deliveryKind(e.name));   // 【変更 0.4841】ZIP 以外の書庫も
     return {

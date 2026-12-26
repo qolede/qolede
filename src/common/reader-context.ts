@@ -9,7 +9,7 @@ export interface ReaderContext {   // 読み手に渡す、中止・進み具合
   yield(): Promise<void>;                          // 時間がたっていれば画面に譲る
 }
 
-/** 文脈を作る。譲る間隔は文脈ごとに持つので、読み取りが重なっても混ざらない */
+/* 文脈を作る。譲る間隔は文脈ごとに持つので、読み取りが重なっても混ざらない */
 export function readerContext(alive?: () => boolean, progress?: (frac: number, info: string) => void, intervalMs = 40): ReaderContext {
   let last = performance.now();
   return {
@@ -23,7 +23,7 @@ export function readerContext(alive?: () => boolean, progress?: (frac: number, i
   };
 }
 
-/**
+/*
  * 【追加 0.569】固定長のレコードを少しずつ読む (LAS・PLY の binary・PCD の binary)。
  * 1 回に 4 MB 分ずつ、alive を見て、読んで onBlock に渡し、進み具合を出して、譲る。中断したら false を返す。
  * onBlock の i は何番目のレコードからか、m はその回のレコードの数。
@@ -41,7 +41,7 @@ export async function chunkedRead(file: Blob, ctx: ReaderContext, start: number,
 }
 
 const READ_WHOLE_SLICE_MS = 50;   // 【追加 0.4001】readWhole が続けて読む長さ (これを超えたら手を離す)
-/**
+/*
  * 【追加 0.1791】ファイルを丸ごと、片ずつ流して読む (読んだバイト数を onRead に知らせる。丸ごとの arrayBuffer は進み具合が分からない)。
  * stopped が真になったら読むのをやめて null を返す (確保した領域はここを出て捨てられる)。読んでいる間に大きくなったら例外、
  * 小さくなったら読めた分だけ返す (どう扱うかは呼ぶ側)。0.1790 までは delivery/file-hash の read と formats/cad/cad-worker-pool の
@@ -64,7 +64,7 @@ export async function readWhole(file: Blob, onRead: (done: number) => void, stop
   return at === out.length ? out : out.subarray(0, at);
 }
 
-/**
+/*
  * 【追加 0.570】ファイルを流して読む。before・after は読む前・読んだ後の確かめで、false なら止める。
  * 【変更 0.1632】file は stream() を持つものなら何でもよい (Blob に限らない)。片ずつ読む繰り返しはここに 1 つ (delivery/file-hash・グリッド・STEP も使う)。
  * onChunk が false を返すと中断、'stop' を返すと読み終わった扱いで止める。止めるときと例外のときは必ず cancel する。

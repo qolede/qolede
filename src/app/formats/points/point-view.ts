@@ -44,23 +44,32 @@ import { htmlButton, htmlEl } from '../../../common/html';   // 【変更 0.1733
 type Mode = 'rgb' | 'height' | 'inten' | 'class' | 'diff';   // 点の色の付け方
 const MODE_LABEL: Record<Mode, string> = { rgb: '色 (RGB)', height: '高さ', inten: '強度', class: '分類', diff: '差 (比べた相手)' };   // 【変更 0.1074】差
 
+// 下のシェーダーの説明 (シェーダーの中に書くと 1 つの HTML に残るので、ここに「行 … 説明」で並べる)
+//   in float aDiff;  … 【追加 0.1074】比べた相手との差 (3e38 は比べられない点)
+//   in float aKeep;  … 【追加 0.1076】切り出しで残した点 (0 は描かない)
+//   uniform vec2 uRange;  … 【変更 0.1071】色の範囲 (高さは原点からの差、強度は 0〜1)。0.1070 までは uZ (高さの全体の範囲) だけ
+//   uniform bool uHide;  … 【追加 0.1071】範囲の外の点を描かない
+//   uniform vec3 uClip;  … 断面: 軸 (0 X・1 Y・2 高さ。負なら無し)・下限・上限 (原点からの差)
+//   uniform sampler2D uClsTex;  … 【追加 0.1071】分類の色と表示の入り切り (256 × 1。A が 0 なら描かない)
+//   uniform float uTol;  … 【追加 0.1074】差の規格値 (± の幅)
+//   uniform int uDiffShow;  … 【追加 0.1074】0 すべて・1 比べられない点を隠す・2 規格値の外だけ
 const VS = `#version 300 es
 in vec3 aPos;
 in vec3 aCol;
 in float aInt;
 in float aCls;
-in float aDiff;        // 【追加 0.1074】比べた相手との差 (3e38 は比べられない点)
-in float aKeep;        // 【追加 0.1076】切り出しで残した点 (0 は描かない)
+in float aDiff;
+in float aKeep;
 uniform mat4 uVP;
 uniform float uSize;
-uniform vec2 uRange;   // 【変更 0.1071】色の範囲 (高さは原点からの差、強度は 0〜1)。0.1070 までは uZ (高さの全体の範囲) だけ
-uniform bool uHide;    // 【追加 0.1071】範囲の外の点を描かない
+uniform vec2 uRange;
+uniform bool uHide;
 uniform int uMode;
 uniform bool uSwap;
-uniform vec3 uClip;   // 断面: 軸 (0 X・1 Y・2 高さ。負なら無し)・下限・上限 (原点からの差)
-uniform sampler2D uClsTex;   // 【追加 0.1071】分類の色と表示の入り切り (256 × 1。A が 0 なら描かない)
-uniform float uTol;          // 【追加 0.1074】差の規格値 (± の幅)
-uniform int uDiffShow;       // 【追加 0.1074】0 すべて・1 比べられない点を隠す・2 規格値の外だけ
+uniform vec3 uClip;
+uniform sampler2D uClsTex;
+uniform float uTol;
+uniform int uDiffShow;
 out vec3 vC;
 vec3 ramp(float t) {
   vec3 a = vec3(0.17, 0.25, 0.75), b = vec3(0.10, 0.70, 0.75), c = vec3(0.45, 0.85, 0.30), d = vec3(0.98, 0.85, 0.20), e = vec3(0.90, 0.20, 0.15);
@@ -93,10 +102,12 @@ void main() {
   else if (uMode == 4) vC = nod ? vec3(0.45) : aDiff > uTol ? vec3(0.85, 0.1, 0.6) : aDiff < -uTol ? vec3(0.1, 0.1, 0.45) : ramp((aDiff / uTol + 1.0) * 0.5);
   else vC = ct.rgb;
 }`;
+// 下のシェーダーの説明 (シェーダーの中に書くと 1 つの HTML に残るので、ここに「行 … 説明」で並べる)
+//   uniform bool uRound;  … 【追加 0.1071】丸い点
 const FS = `#version 300 es
 precision mediump float;
 in vec3 vC;
-uniform bool uRound;   // 【追加 0.1071】丸い点
+uniform bool uRound;
 out vec4 o;
 void main() {
   if (uRound) { vec2 q = gl_PointCoord - 0.5; if (dot(q, q) > 0.25) discard; }
@@ -115,13 +126,13 @@ uniform vec4 uCol;
 out vec4 o;
 void main() { o = uCol; }`;
 
-/** 【追加 0.769】座標系の手がかり (EPSG:… か WKT) から、座標の単位の表示 ('m' か 'ft') */
+/* 【追加 0.769】座標系の手がかり (EPSG:… か WKT) から、座標の単位の表示 ('m' か 'ft') */
 export function pointUnit(cs: string): string {
   if (!cs) return 'm';
   if (/UNIT\s*[[(]\s*"(?:US survey foot|foot|feet|ft|international foot|foot_us|us_survey_foot)/i.test(cs) || /LENGTHUNIT\s*[[(]\s*"[^"]*f(?:oo|ee)t/i.test(cs)) return 'ft';
   return 'm';
 }
-/**
+/*
  * 【追加 0.769】WKT の一番外の座標系の EPSG 番号 (WKT1 の AUTHORITY["EPSG","6677"]、WKT2 の ID["EPSG",6677])。無ければ ''。
  * 楕円体・単位などの入れ子の識別子は採らない
  */
@@ -550,7 +561,7 @@ export const PointView = {
   },
 
   focus() { if (PointView.host) PointView.host.focus({ preventScroll: true }); },   // キーの操作を受けられるようにする
-  /** 【追加 0.1072】右の列 (色・分類と測った結果) が上の操作と重なるなら、操作の下から始める */
+  /* 【追加 0.1072】右の列 (色・分類と測った結果) が上の操作と重なるなら、操作の下から始める */
   layoutSide() {
     const P = PointView, side = P.sideEl, tools = P.toolsEl, wrap = P.mapBox;
     if (!side || !tools || !wrap) return;
@@ -560,7 +571,7 @@ export const PointView = {
   },
 
   // ---- 【追加 0.1071】見やすさ (色の範囲・分類・陰影・凡例) ----
-  /** 分類の色と入り切りの表を描画部品に渡す */
+  /* 分類の色と入り切りの表を描画部品に渡す */
   uploadClasses() {
     const gl = PointView.gl;
     if (!gl || !PointView.clsTex) return;
@@ -572,7 +583,7 @@ export const PointView = {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   },
-  /** 陰影のための色と奥行きの画像 (画面と同じ大きさ)。作れなければ false (陰影なしで描く) */
+  /* 陰影のための色と奥行きの画像 (画面と同じ大きさ)。作れなければ false (陰影なしで描く) */
   ensureFbo(w: number, h: number): boolean {
     const P = PointView, gl = P.gl;
     if (!gl) return false;
@@ -611,7 +622,7 @@ export const PointView = {
     }
     P.fbo = null; P.fboCol = null; P.fboDep = null; P.fboW = 0; P.fboH = 0;
   },
-  /** 今の色の付け方の色の範囲 (高さは座標の値、強度は 0〜1) */
+  /* 今の色の付け方の色の範囲 (高さは座標の値、強度は 0〜1) */
   colorRange(): [number, number] {
     const P = PointView, ps = P.ps;
     if (!ps) return [0, 1];
@@ -619,12 +630,12 @@ export const PointView = {
     if (P.mode === 'inten') return P.rangeI || [0, 1];
     return [0, 1];
   },
-  /** 描いている点か (断面は見ない)。隠した分類も範囲の外を隠すことも無ければ null (全部描く) */
+  /* 描いている点か (断面は見ない)。隠した分類も範囲の外を隠すことも無ければ null (全部描く) */
   shownTest(): ((i: number) => boolean) | null {
     const m = PointView.shownMask();
     return m ? (i: number) => m[i] !== 0 : null;
   },
-  /** 【追加 0.9811】描いている点の印 (0 で描かない。断面は見ない)。隠した分類も範囲の外を隠すことも切り出しも無ければ null (全部描く)。
+  /* 【追加 0.9811】描いている点の印 (0 で描かない。断面は見ない)。隠した分類も範囲の外を隠すことも切り出しも無ければ null (全部描く)。
    *  隠した分類・範囲の外・切り出しで外した点の決まりは計算の部品 (rust/kernels の pts_view.rs の pv_shown。0.9810 までの TypeScript は tests/unit/ref/point-ops-ts.ts) */
   shownMask(): Uint8Array | null {
     const P = PointView, ps = P.ps;
@@ -650,7 +661,7 @@ export const PointView = {
     if (P.styleBtn) P.styleBtn.setAttribute('aria-pressed', String(on));
     if (!on) P.focus();
   },
-  /** 色・分類の欄 (右上に出す)。色の範囲は高さ・強度のときだけ、分類は点に分類があるときだけ */
+  /* 色・分類の欄 (右上に出す)。色の範囲は高さ・強度のときだけ、分類は点に分類があるときだけ */
   buildPanel(wrap: HTMLElement, ps: PointSet) {
     const P = PointView;
     const panel = htmlEl('div', 'pv-panel');
@@ -742,7 +753,7 @@ export const PointView = {
     P.panel = panel;
     P.syncStyle();
   },
-  /** 色の付け方に合わせて、範囲の欄と凡例を直す */
+  /* 色の付け方に合わせて、範囲の欄と凡例を直す */
   syncStyle() {
     const P = PointView, ps = P.ps;
     if (!ps) return;
@@ -1126,7 +1137,7 @@ export const PointView = {
     if (P.profPicking) { P.profPick(best); return; }   // 【追加 0.1073】断面図の線の端
     P.addPick(best);
   },
-  /** 【追加 0.1072】選んだ点を足す。その種類の点の数になったら測り終える */
+  /* 【追加 0.1072】選んだ点を足す。その種類の点の数になったら測り終える */
   addPick(i: number) {
     const P = PointView, ps = P.ps;
     if (!ps) return;
@@ -1138,7 +1149,7 @@ export const PointView = {
     P.showMeasure();
     P.schedule();
   },
-  /** 【追加 0.1072】今の点で測り終えて、結果を一覧に足す (点が足りなければ何もしない) */
+  /* 【追加 0.1072】今の点で測り終えて、結果を一覧に足す (点が足りなければ何もしない) */
   finishMeasure() {
     const P = PointView, ps = P.ps;
     if (!ps || !P.measuring) return;
@@ -1157,7 +1168,7 @@ export const PointView = {
     P.renderResults();
     P.schedule();
   },
-  /** 【追加 0.1072】測った結果の一覧 (右下)。結果があるか、測定中のときだけ出す */
+  /* 【追加 0.1072】測った結果の一覧 (右下)。結果があるか、測定中のときだけ出す */
   buildResults(wrap: HTMLElement) {
     const P = PointView;
     const box = document.createElement('div');
@@ -1222,7 +1233,7 @@ export const PointView = {
     }
     el.textContent = '測定 (' + MEASURE_LABEL[k] + '): ' + (n ? (got + 1) + ' 点目をクリック' : got + ' 点。' + (got >= MEASURE_MIN[k] ? 'Enter かダブルクリックで終える' : '点をクリック'));
   },
-  /** 原点からの差の点を画面の位置 (CSS 画素) にする。後ろ (見る人の後ろ) なら null */
+  /* 原点からの差の点を画面の位置 (CSS 画素) にする。後ろ (見る人の後ろ) なら null */
   toScreen(p: number[], W: number, H: number): [number, number] | null {
     const P = PointView, vp = P.vp;
     if (!vp) return null;
@@ -1289,7 +1300,7 @@ export const PointView = {
     }
     P.drawCropPoly(c);   // 【追加 0.1076】
   },
-  /** 【追加 0.1076】切り出しの多角形 (画面の座標で持つので、そのまま描く) */
+  /* 【追加 0.1076】切り出しの多角形 (画面の座標で持つので、そのまま描く) */
   drawCropPoly(c: CanvasRenderingContext2D) {
     const P = PointView, q = P.cropPoly;
     if (!P.cropping || !q.length) return;
@@ -1342,14 +1353,14 @@ export const PointView = {
     P.cropClosed = true; P.cropMouse = null;
     P.syncCrop(); P.showHint(); P.drawOverlay();
   },
-  /** 多角形の内側 (inside) か外側の点だけを残す (前に残した点と重ねる) */
+  /* 多角形の内側 (inside) か外側の点だけを残す (前に残した点と重ねる) */
   applyCrop(inside: boolean) {
     const P = PointView, ps = P.ps, vp = P.vp, cv = P.canvas;
     if (!ps || !vp || !cv || !P.cropClosed) return;
     P.setKeep(cropKeep(ps.pos, ps.n, vp, P.swap, cv.clientWidth, cv.clientHeight, P.cropPoly, P.keep, inside));   // 【変更 0.9811】計算の部品
     P.startCropPoly();
   },
-  /** 残す点を描画部品に渡す (null は全部に戻す) */
+  /* 残す点を描画部品に渡す (null は全部に戻す) */
   setKeep(keep: Uint8Array | null) {
     const P = PointView, gl = P.gl;
     if (!gl || !P.prog || !P.vao) return;
@@ -1372,7 +1383,7 @@ export const PointView = {
     P.syncCrop();
     P.schedule();
   },
-  /** 残した点の広がりに見る範囲を合わせる (残していなければ全体) */
+  /* 残した点の広がりに見る範囲を合わせる (残していなければ全体) */
   fitKept() {
     const P = PointView, ps = P.ps, k = P.keep;
     if (!ps || !k) { P.fit(); return; }
@@ -1385,7 +1396,7 @@ export const PointView = {
     P.dist = P.radius * 2.2;
     P.schedule();
   },
-  /** 残した点の数 (use があればそれも満たす点) */
+  /* 残した点の数 (use があればそれも満たす点) */
   countKept(use?: Uint8Array | null): number {   // 【変更 0.9811】use は印の並び。数えるのは計算の部品 (pv_count)
     const P = PointView, ps = P.ps;
     if (!ps) return 0;
@@ -1521,7 +1532,7 @@ export const PointView = {
     P.photoBox = box;
     void show();
   },
-  /** 格子の座標系 (地図に重ねる系)。選んだ系、無ければ LAS の EPSG 番号から */
+  /* 格子の座標系 (地図に重ねる系)。選んだ系、無ければ LAS の EPSG 番号から */
   gridCrs(): GridCrs {
     const P = PointView, ps = P.ps as PointSet;
     if (P.tokyo) return { kind: 'tokyo', label: '旧日本測地系 (点群の座標系)' };
@@ -1610,7 +1621,7 @@ export const PointView = {
     P.showHint();
     P.openProfile();
   },
-  /** 点の色の付け方 (今のもの。断面図が使う)。【変更 0.11971】点ごとの色は rust/kernels の pf_draw が決める */
+  /* 点の色の付け方 (今のもの。断面図が使う)。【変更 0.11971】点ごとの色は rust/kernels の pf_draw が決める */
   profilePaint(): ProfilePaint {
     const P = PointView, ps = P.ps as PointSet;
     const [lo, hi] = P.colorRange();
@@ -1661,7 +1672,7 @@ export const PointView = {
     const band = extractBand(ps.pos, ps.n, P.profA, P.profB, P.profW, P.shownMask());
     P.prof.setBand(band, Math.hypot(P.profB[0] - P.profA[0], P.profB[1] - P.profA[1]), keep);
   },
-  /** 色・分類を変えたとき、断面図も描き直す */
+  /* 色・分類を変えたとき、断面図も描き直す */
   refreshProfile() { if (PointView.prof) PointView.updateProfile(true); if (PointView.cmp) PointView.cmp.refresh(); },
   saveProfileCsv() {   // 断面の点を CSV で保存する
     const P = PointView, ps = P.ps, pr = P.prof;
@@ -1707,7 +1718,7 @@ export const PointView = {
     P.layoutSide();
     P.focus();
   },
-  /** 点ごとの差を描画部品に渡し、色の付け方を「差」にする (null は元に戻す) */
+  /* 点ごとの差を描画部品に渡し、色の付け方を「差」にする (null は元に戻す) */
   setDiff(d: Float32Array | null) {
     const P = PointView, gl = P.gl, sel = P.modeSel;
     if (!gl || !P.prog || !P.vao) return;
@@ -1738,7 +1749,7 @@ export const PointView = {
     P.syncStyle();
     P.schedule();
   },
-  /** 設計面の三角形を描画部品に渡す (null は消す) */
+  /* 設計面の三角形を描画部品に渡す (null は消す) */
   setMesh(m: { v: Float32Array; i: Uint32Array } | null) {
     const P = PointView, gl = P.gl;
     if (!gl) return;

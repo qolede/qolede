@@ -142,7 +142,7 @@ export const SvgLayers = {
     // 上に重なるものから並べる
     return out.reverse();
   },
-  /** 【追加 0.5181】成果品の中のファイルを指す <image> があるか (inlineExternal が書き換えうるか。data:・blob:・#・URL・絶対パスは除く) */
+  /* 【追加 0.5181】成果品の中のファイルを指す <image> があるか (inlineExternal が書き換えうるか。data:・blob:・#・URL・絶対パスは除く) */
   linksOut(doc: Document) {
     const XL = 'http://www.w3.org/1999/xlink';
     for (const im of Array.from(doc.getElementsByTagNameNS('http://www.w3.org/2000/svg', 'image'))) {

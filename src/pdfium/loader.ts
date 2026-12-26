@@ -36,7 +36,7 @@ interface PdfReq {
   resolve: (v: any) => void; reject: (e: any) => void; cmd: string; args: Record<string, any> | null; key: string | null;
   box?: { id: number };   // 【追加 0.3541】今の送り番号 (起こし直しで送り直すと変わる。取り消しはこの番号へ送る)
 }
-/** 埋め込みから取り出した PDFium の部品 */
+/* 埋め込みから取り出した PDFium の部品 */
 interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | null; serif: Uint8Array | null; }
 (() => {
   'use strict';
@@ -131,7 +131,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
       hang();
     }, 2000);
   }
-  /** 【追加 0.2011】返事を 1 件受け取れなかった (messageerror)。いちばん古い頼みごとを失敗にする */
+  /* 【追加 0.2011】返事を 1 件受け取れなかった (messageerror)。いちばん古い頼みごとを失敗にする */
   function lostReply() {
     lastHeard = Date.now();
     const id: number | undefined = pending.keys().next().value;
@@ -425,7 +425,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     cleanup() {}   // 何もしない (pdf.js と同じ呼び方のため)
   }
   interface PdfOutlineItem { title: string; page: number; items: PdfOutlineItem[] }   // 【追加 0.1061】
-  /** 【追加 0.3341】添付ファイルの目次の 1 件。size は分からなければ -1。mod は /ModDate の文字のまま (無ければ空) */
+  /* 【追加 0.3341】添付ファイルの目次の 1 件。size は分からなければ -1。mod は /ModDate の文字のまま (無ければ空) */
   interface PdfAttachmentItem { index: number; name: string; size: number; mod: string }
   // 開いた PDF の文書 (pdf.js と同じ形の窓口: numPages・getPage・getMetadata・destroy など)
   class PdfiumDocument {

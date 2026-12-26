@@ -38,19 +38,19 @@ export interface SpecInput {   // 下見の材料
 }
 export interface SpecResult { findings: SpecFinding[]; roots: { path: string; spec: string; dtdVersion: string }[]; }   // 下見の結果
 
-/** 機種依存文字 (JIS X 0208 に無い字) の最初の 1 字。無ければ ''。【変更 0.11011】spec_tables.rs の machine_dep */
+/* 機種依存文字 (JIS X 0208 に無い字) の最初の 1 字。無ければ ''。【変更 0.11011】spec_tables.rs の machine_dep */
 export function machineDependentChar(v: string): string { return specProbe<string>(SpecOp.MachineDep, v); }
 
 // 【変更 0.11012】根・管理ファイルの名前の打ち間違い・管理ファイルか・要領の版・直し方の文・名前と置き場所・フォルダの中身は rust/kernels の
 //   spec_names.rs (0.11011 までの TypeScript は tests/unit/ref/spec-check-ts/spec-check.ts)
-/** 管理ファイルか (INDEX_*.XML (農林水産省の INDEX_MC・INDEX_EC のような 2 字も)、フォルダと同じ名前の XML、測量の SURV_xxx.XML、地質の COREPIC・GRNDTST・OTHRFLS.XML) */
+/* 管理ファイルか (INDEX_*.XML (農林水産省の INDEX_MC・INDEX_EC のような 2 字も)、フォルダと同じ名前の XML、測量の SURV_xxx.XML、地質の COREPIC・GRNDTST・OTHRFLS.XML) */
 export function isManagementXml(path: string): boolean { return specProbe<boolean>(SpecOp.IsMgmt, path); }
-/** 成果品の根 (INDEX_C.XML・INDEX_D.XML・INDEX_MC.XML などのあるフォルダ。末尾は /) */
+/* 成果品の根 (INDEX_C.XML・INDEX_D.XML・INDEX_MC.XML などのあるフォルダ。末尾は /) */
 export function specRoots(files: string[]): string[] { return specList<string[]>(1, files); }
 
 // ---- DTD (要素の宣言から、必須の子と葉を読む。【変更 0.11011】spec_tables.rs の parse_dtd_list) ---------------------------------
 interface DtdElem { required: string[]; pcdata: boolean; }   // DTD の要素 1 つ
-/** DTD の要素の宣言から、必須の子要素と文字を持つか (#PCDATA) を読む */
+/* DTD の要素の宣言から、必須の子要素と文字を持つか (#PCDATA) を読む */
 export function parseDtd(text: string): Map<string, DtdElem> {
   const m = new Map<string, DtdElem>();
   for (const [name, required, pcdata] of specProbe<[string, string[], boolean][]>(SpecOp.Dtd, text)) m.set(name, { required, pcdata });
@@ -70,7 +70,7 @@ export function packU16(strs: (string | null)[]): Uint8Array {
   }
   return new Uint8Array(a.buffer);
 }
-/** 字の並びを渡して引く (spec_xml.rs の spec_list) */
+/* 字の並びを渡して引く (spec_xml.rs の spec_list) */
 function specList<T>(op: number, strs: string[]): T {
   return withKernels((k, put) => {
     const b = put(packU16(strs));
@@ -98,7 +98,7 @@ function specSession(files: string[], dtds: Map<string, string>) {
   for (const [key, v] of dtds) dl.push(key, v);
   const id = call(put => { const f = put(packU16(files)), d = put(packU16(dl)); return k.spec_begin(f.ptr, f.len / 2, d.ptr, d.len / 2); });
   return {
-    /** 管理ファイルの名前の打ち間違い (根が無くても) と、読まなかった管理ファイル */
+    /* 管理ファイルの名前の打ち間違い (根が無くても) と、読まなかった管理ファイル */
     head(known: Set<string>, unread: { path: string; why: string }[]): { roots: number; f: Found[] } {
       return call(put => {
         const kb = put(packU16([...known])), ub = put(packU16(unread.flatMap(u => [u.path, u.why])));
@@ -112,7 +112,7 @@ function specSession(files: string[], dtds: Map<string, string>) {
         return json<SpecXmlRead>(k.spec_xml(id, b.ptr, b.len / 2), 'spec_xml');
       });
     },
-    /** 名前・置き場所・フォルダの中身 (ファイル 5,000 個ごとに done = false で返る) */
+    /* 名前・置き場所・フォルダの中身 (ファイル 5,000 個ごとに done = false で返る) */
     walk(): { done: boolean; f: Found[] } {
       const rc = k.spec_walk(id);
       return { done: rc === 1, f: json<Found[]>(rc, 'spec_walk') };
@@ -122,12 +122,12 @@ function specSession(files: string[], dtds: Map<string, string>) {
 }
 
 // ---- 簡易整合確認 -------------------------------------------------------------------------------------
-/** 成果品を簡易整合確認する (一度に全部) */
+/* 成果品を簡易整合確認する (一度に全部) */
 export function specCheck(inp: SpecInput): SpecResult {
   const g = specCheckSteps(inp);
   for (;;) { const r = g.next(); if (r.done) return r.value; }
 }
-/** 【追加 0.2141】簡易整合確認を少しずつ (管理ファイル 1 つ・ファイル 5,000 個ごとに yield。画面が止まらないように) */
+/* 【追加 0.2141】簡易整合確認を少しずつ (管理ファイル 1 つ・ファイル 5,000 個ごとに yield。画面が止まらないように) */
 export function* specCheckSteps(inp: SpecInput): Generator<void, SpecResult, void> {
   const findings: SpecFinding[] = [];
   const take = (list: Found[]) => { for (const [path, level, msg, fix] of list) findings.push(fix ? { path, level, msg, fix } : { path, level, msg }); };   // 部品が見つけたことを指摘の並びに足す
@@ -167,27 +167,27 @@ export function* specCheckSteps(inp: SpecInput): Generator<void, SpecResult, voi
 }
 
 const baseOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);   // 道筋の最後の名前
-/** 【追加 0.2141】管理ファイルを DOMParser で読む (前置きと既定の名前空間を外す)。XML の書き方の誤りの理由の字を出すのにだけ使う。
+/* 【追加 0.2141】管理ファイルを DOMParser で読む (前置きと既定の名前空間を外す)。XML の書き方の誤りの理由の字を出すのにだけ使う。
  *  【変更 0.11946】写真の確かめ (photo-check) は Rust が読むようになり、解析を使い回す控え (docs) は要らなくなった */
 function specDoc(x: SpecXml): Document { return new DOMParser().parseFromString(bareXml(x.text, true), 'text/xml'); }
-/** CCYY-MM-DD のありうる日付か。【変更 0.11011】spec_tables.rs の valid_date */
+/* CCYY-MM-DD のありうる日付か。【変更 0.11011】spec_tables.rs の valid_date */
 export function validDate(v: string): boolean { return specProbe<boolean>(SpecOp.ValidDate, v); }
-/** 発注年度の値を西暦の年に (「2025」「2025年度」。和暦や 2 桁は null)。【変更 0.11011】spec_tables.rs の fiscal_year */
+/* 発注年度の値を西暦の年に (「2025」「2025年度」。和暦や 2 桁は null)。【変更 0.11011】spec_tables.rs の fiscal_year */
 export function fiscalYear(v: string): number | null { return specProbe<number | null>(SpecOp.FiscalYear, v); }
-/** 【追加 0.989】管理ファイルの名前の打ち間違い (INDEX_C.XLM・INDEX-C.XML・INDEXC.XML・INDEX_C.XML.TXT など)。根の外も見る */
+/* 【追加 0.989】管理ファイルの名前の打ち間違い (INDEX_C.XLM・INDEX-C.XML・INDEXC.XML・INDEX_C.XML.TXT など)。根の外も見る */
 export function indexTypos(files: string[]): { path: string; msg: string }[] {
   return specList<[string, string][]>(2, files).map(([path, msg]) => ({ path, msg }));
 }
-/** 【追加 0.989】指摘の文の形から、直し方の一文 (表の上から最初に合ったもの。無ければ '') */
+/* 【追加 0.989】指摘の文の形から、直し方の一文 (表の上から最初に合ったもの。無ければ '') */
 export function fixFor(msg: string): string { return specProbe<string>(SpecOp.FixFor, msg); }
 
 // ---- 【追加 0.991】要領の版ごとの決まり (表と出典は spec_names.rs) -------------------------------------------------
 export interface SpecEdition { label: string; folders: string[]; files: { path: string; what: string }[]; dtd: string; code: string; bimcimNames: boolean; }   // 要領の版 1 つの決まり
-/** 適用要領基準 (土木202303-01 など) の年月 (6 桁)。形が違えば '' */
+/* 適用要領基準 (土木202303-01 など) の年月 (6 桁)。形が違えば '' */
 export function specCode(spec: string): string { return specProbe<string>(SpecOp.SpecCode, String(spec || '')); }
-/** DTD のファイル名 (パスでもよい) と、分かれば適用要領基準から要領の版。表に無ければ null */
+/* DTD のファイル名 (パスでもよい) と、分かれば適用要領基準から要領の版。表に無ければ null */
 export function specEdition(dtdName: string, spec = ''): SpecEdition | null { return specList<SpecEdition | null>(3, [String(dtdName || ''), spec]); }
-/** 【追加 0.1109】適用要領基準・DOCTYPE の DTD・DTD_version の食い違い。無ければ '' */
+/* 【追加 0.1109】適用要領基準・DOCTYPE の DTD・DTD_version の食い違い。無ければ '' */
 export function specMismatch(dtdName: string, spec: string, dtdVersion: string): string { return specList<string>(4, [String(dtdName || ''), spec, dtdVersion]); }
 
 // ---- 【削除 0.1062】0.1044 の写真の中身の簡易整合確認 (photoFindings・photoDates・workPeriod) は common/photo-check の photoSpecFindings にまとめた
