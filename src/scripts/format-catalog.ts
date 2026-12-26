@@ -22,7 +22,7 @@
   {"ext":["jxr","hdp","wdp"],"name":"JPEG XR","desc":"Microsoft の HD Photo を基に標準化された画像形式。可逆・非可逆圧縮と高ビット深度・HDR に対応する。hdp・wdp は前身の HD Photo / Windows Media Photo の拡張子。","spec":"ISO/IEC 29199-2 = ITU-T T.832","url":"https://ja.wikipedia.org/wiki/JPEG_XR https://jpeg.org/jpegxr/ https://www.itu.int/rec/T-REC-T.832 https://github.com/4creators/jxrlib"},
   {"ext":["xdw","xbd"],"name":"DocuWorks 文書・バインダー","desc":"富士フイルムビジネスイノベーション（旧富士ゼロックス）の文書管理ソフト DocuWorks の文書（xdw）と、文書を束ねたバインダー（xbd）。スキャンした書類や、ほかのソフトから印刷して作った文書が入り、官公庁の配布資料や工事の書類で使われることがある。Qolédé では 1 ページずつ絵にして画像と同じく表示する（読み取りは EZPZ File XDW の部品、MIT）。合言葉・電子証明書で保護された文書は開けない。","spec":"非公開（EZPZ File XDW が公開の見本から調べた仕様書 docs/spec/XDW-FORMAT.md）","url":"https://ja.wikipedia.org/wiki/DocuWorks https://github.com/ezpzfile/ezpzfile-xdw https://github.com/ezpzfile/ezpzfile-xdw/blob/main/docs/spec/XDW-FORMAT.md"},
   {"ext":["djvu","djv"],"name":"DjVu（デジャヴ）","desc":"スキャンした本や書類のための文書形式。文字・線の白黒の層と、紙・写真の色の層を分けて圧縮するので、高い解像度のまま小さくなる。図書館や文書館の電子化で使われ、文字認識の結果を入れられる。Qolédé では 1 ページずつ絵にして画像と同じく表示し、入っている文字は「本文で探す」で探せる（読み取りは自前の Rust）。しおり・リンク・注釈は出さない。ページが別々のファイルに分かれた作り（目次だけの .djvu）は開けない。","spec":"DjVu 3 仕様書（LizardTech、2005 年 11 月）","url":"https://ja.wikipedia.org/wiki/DjVu https://www.djvu.org/ https://djvu.sourceforge.net/ https://djvu.sourceforge.net/specs/djvu3changes.txt"}]},
- {"id":"cad","name":"CAD図面","note":"CAD 図面として表示。sfz は SFC の ZIP 圧縮、p2z は P21 の ZIP 圧縮。shp は GIS の図形で、属性（.dbf）・座標系（.prj）は同じフォルダから読む。sim は SIMA（測量の座標・画地・縦断・横断）を図にする。dm は数値地形図データ（DM）を図にする。dcz は DynaCAD の図面を参考として描く（形式は非公開）。","rows":[{"ext":["p21"],"name":"SXF P21形式（STEP物理ファイル）","desc":"国土交通省の CAD データ交換仕様 SXF の国際標準準拠形。STEP のテキスト表現で図面を記述し、電子納品の標準形式。","spec":"ISO 10303-21（STEP Part 21）。SXF Ver.3.1 仕様に基づく","url":"https://ja.wikipedia.org/wiki/SXF https://en.wikipedia.org/wiki/STEP-file https://www.cals-ed.go.jp/sxf_ver3-1_specification_draft/ https://www.iso.org/standard/63141.html https://github.com/yumioka/mathacad https://github.com/monozukuri-ai/ezsxf https://github.com/zumen-jp/zumen"},
+ {"id":"cad","name":"CAD図面","note":"CAD 図面として表示。sfz は SFC の ZIP 圧縮、p2z は P21 の ZIP 圧縮。dcz は DynaCAD の図面を参考として描く（形式は非公開）。","rows":[{"ext":["p21"],"name":"SXF P21形式（STEP物理ファイル）","desc":"国土交通省の CAD データ交換仕様 SXF の国際標準準拠形。STEP のテキスト表現で図面を記述し、電子納品の標準形式。","spec":"ISO 10303-21（STEP Part 21）。SXF Ver.3.1 仕様に基づく","url":"https://ja.wikipedia.org/wiki/SXF https://en.wikipedia.org/wiki/STEP-file https://www.cals-ed.go.jp/sxf_ver3-1_specification_draft/ https://www.iso.org/standard/63141.html https://github.com/yumioka/mathacad https://github.com/monozukuri-ai/ezsxf https://github.com/zumen-jp/zumen"},
   {"ext":["sfc","sxf"],"name":"SXF SFC形式（フィーチャコメント形式）","desc":"SXF の国内専用の形式。独自に定めたテキストの物理ファイル（フィーチャコメントファイル）で、P21 より小さく扱いやすいが、国際標準ではない。拡張子は SXF Ver.1.0 では .sxf、Ver.2.0（2001 年）から .sfc。","spec":"SXF Ver.3.1 仕様書 附属書 SFC 編（国内専用のテキスト形式）。拡張子の変更は SXF Ver.2.0 の改定","url":"https://ja.wikipedia.org/wiki/SXF https://www.cals-ed.go.jp/sxf_ver3-1_specification_draft/ https://github.com/yumioka/mathacad https://github.com/monozukuri-ai/ezsxf https://github.com/zumen-jp/zumen"},
   {"ext":["p2z"],"name":"SXF P2Z形式","desc":"P21 図面ファイル（属性ファイル SAF やラスタを含む）を ZIP で圧縮したもの。電子納品では P21 の代わりに出せる。","spec":"CAD 製図基準（SXF(P21) 形式を ZIP で圧縮、拡張子 P2Z）","url":"https://ja.wikipedia.org/wiki/SXF https://en.wikipedia.org/wiki/STEP-file https://www.cals-ed.go.jp/sxf_ver3-1_specification_draft/ https://github.com/yumioka/mathacad https://github.com/monozukuri-ai/ezsxf"},
   {"ext":["sfz"],"name":"SXF SFZ形式","desc":"SFC 図面ファイル（属性ファイルやラスタを含む）を ZIP で圧縮したもの。","spec":"国土交通省 CAD データ交換仕様 SXF Ver.3.1","url":"https://ja.wikipedia.org/wiki/SXF https://www.cals-ed.go.jp/sxf_ver3-1_specification_draft/ https://github.com/yumioka/mathacad https://github.com/monozukuri-ai/ezsxf"},
@@ -37,7 +37,7 @@
   {"ext":["sim","sima"],"name":"SIMA（測量データ共通フォーマット）","desc":"日本測量システム工業会（JSIMA）が定めた、測量の成果を測量機・測量の CAD の間で受け渡す文字の形式。1 行が 1 つの記録（A01 座標、D00〜D99 画地、H01 縦断、I01・I02 横断など）で、文字コードは多くが Shift_JIS。Qolédé では座標の点と点名、画地（面積は座標法）、路線、縦断（高さを拡大）、横断を図にし、点や画地を押すと中身を出す。座標系は書かれていないので、地図に重ねるときは平面直角座標系の系を選ぶ。","spec":"測量データ共通フォーマット（SIMA）。JSIMA の仕様書","url":"https://www.jsima.or.jp/sima/index.html"},
   {"ext":["dm"],"name":"DM（数値地形図データ・拡張 DM）","desc":"公共測量の数値地形図（国土基本図・都市計画図など）のデータファイル。1 レコード 84 バイトの固定長の文字（多くは Shift_JIS）で、図郭（M）・レイヤー（H）・要素（E1 面・E2 線・E3 円・E4 円弧・E5 点・E6 方向・E7 注記・E8 属性）のレコードと座標のレコードが並ぶ。地物は 4 桁の分類コード（取得分類基準）で分ける。Qolédé では図郭と要素を図にし（レイヤーは分類コードごと）、要素を押すと分類コード・要素識別番号・属性数値などを出す。座標系はインデックスの座標系か国土基本図の図郭番号から決め、地図に重ねられる。","spec":"作業規程の準則 付録 7 公共測量標準図式「数値地形図データファイル仕様」","url":"https://www.gsi.go.jp/common/000258819.pdf"},
   {"ext":["dcz","bcz","pzd"],"name":"DynaCAD 図面","desc":"CAD「DynaCAD」の図面ファイル（DynaCAD 7 以降）。bcz は同じ形の控え、pzd は部品 1 つのファイル。営繕工事の電子納品では、オリジナル形式として ORG フォルダに入ることがある。形式は公開されていない。Qolédé では見本を読んで確かめた読み方で、線・折れ線・円・円弧・楕円・楕円弧・傾いた長方形・文字・矢印・点の印・部品の配置を描く（色は図面の中の 256 色の表、レイヤーは図面のレイヤー）。寸法・ハッチング（塗りつぶしと模様の線）も描く。表示の枠での切り取り・複数の用紙は扱わない参考表示。","spec":"非公開（作者の手元の見本 DynaCAD7・9・12・16・21 で確かめた）","url":"https://dynacad.jp/products/dynacad/"}]},
- {"id":"office","name":"オフィス文書","note":"閲覧のみ (簡易表示)。この欄の拡張子どうしで取り違えていても (中身が docx なのに .xlsx など)、中身から形式を見分けて開く。この欄に無い拡張子 (.dat など) のファイルは、中身が Office 文書でも開かない (中身がテキストならテキストとして表示する)。","rows":[{"ext":["xlsx","xlsm","xltx","xltm"],"name":"Excel ブック（OOXML）","desc":"Microsoft Excel の現行表計算形式。XML を ZIP にまとめた構造。xlsm はマクロ有効ブック、xltx/xltm はテンプレート。","spec":"ISO/IEC 29500、ECMA-376（Office Open XML）","url":"https://ja.wikipedia.org/wiki/Office_Open_XML https://ecma-international.org/publications-and-standards/standards/ecma-376/ https://github.com/yukiyokotani/office-open-xml-viewer"},
+ {"id":"office","name":"オフィス文書","note":"閲覧のみ (簡易表示)。オフィス文書の拡張子どうしで取り違えていても (中身が docx なのに .xlsx など)、中身から形式を見分けて開く。ここに無い拡張子 (.dat など) のファイルは、中身が Office 文書でも開かない (中身がテキストならテキストとして表示する)。","rows":[{"ext":["xlsx","xlsm","xltx","xltm"],"name":"Excel ブック（OOXML）","desc":"Microsoft Excel の現行表計算形式。XML を ZIP にまとめた構造。xlsm はマクロ有効ブック、xltx/xltm はテンプレート。","spec":"ISO/IEC 29500、ECMA-376（Office Open XML）","url":"https://ja.wikipedia.org/wiki/Office_Open_XML https://ecma-international.org/publications-and-standards/standards/ecma-376/ https://github.com/yukiyokotani/office-open-xml-viewer"},
   {"ext":["docx","docm","dotx","dotm"],"name":"Word 文書（OOXML）","desc":"Microsoft Word の現行文書形式。XML を ZIP にまとめた構造。docm はマクロ有効文書、dotx/dotm はテンプレート。","spec":"ISO/IEC 29500、ECMA-376（Office Open XML）","url":"https://ja.wikipedia.org/wiki/Office_Open_XML https://ecma-international.org/publications-and-standards/standards/ecma-376/ https://github.com/yukiyokotani/office-open-xml-viewer"},
   {"ext":["pptx","pptm","potx","potm","ppsx","ppsm"],"name":"PowerPoint プレゼンテーション（OOXML）","desc":"Microsoft PowerPoint の現行形式。XML を ZIP にまとめた構造。potx/potm はテンプレート、ppsx/ppsm はスライドショー形式。","spec":"ISO/IEC 29500、ECMA-376（Office Open XML）","url":"https://ja.wikipedia.org/wiki/Office_Open_XML https://ecma-international.org/publications-and-standards/standards/ecma-376/ https://github.com/yukiyokotani/office-open-xml-viewer"},
   {"ext":["xls","xlt"],"name":"Excel 97-2003 ブック（旧バイナリ）","desc":"Office 2003 以前の Excel のバイナリ形式。xlt はテンプレート。","spec":"Microsoft Open Specification [MS-XLS]","url":"https://learn.microsoft.com/en-us/openspecs/office_file_formats/ms-offfflp/6ae2fd93-51fc-4e75-a54a-1b175c627b51 https://learn.microsoft.com/en-us/openspecs/office_file_formats/ms-xls/ https://github.com/yukiyokotani/office-open-xml-viewer https://github.com/nolze/msoffcrypto-tool"},
@@ -75,7 +75,7 @@
   {"ext":["spz"],"name":"SPZ（Niantic の 3D Gaussian Splatting）","desc":"Niantic が公開した 3D Gaussian Splatting の圧縮形式。位置（24 ビットの固定小数）・不透明度・色・大きさ・回転を並べ、全体を gzip で固めたもの。version 2・3 を開く。","spec":"公開されている形式（Niantic の spz のソース）","url":"https://github.com/nianticlabs/spz"},
   {"ext":["ksplat"],"name":"KSPLAT（GaussianSplats3D の 3D Gaussian Splatting）","desc":"GaussianSplats3D（mkkellogg）の圧縮形式。点を区画・桶に分け、中心を桶の中心からの差の 16 ビット、大きさと回転を半精度浮動小数で並べたもの。version 0.1 以上を開く。","spec":"公開されている形式（GaussianSplats3D のソース）","url":"https://github.com/mkkellogg/GaussianSplats3D"},
   {"ext":["pts"],"name":"PTS","desc":"Leica Geosystems の ASCII 点群形式。先頭行に点数を置き、各行に X Y Z・反射強度・RGB を並べる。","spec":"Leica Geosystems の形式（Cyclone の ASCII 交換形式）","url":"https://en.wikipedia.org/wiki/Point_cloud"}]},
- {"id":"text","name":"テキスト・データ","note":"文字コードは中身から判定。ワールドファイル・prj も中身はテキスト。ここに無い拡張子でも、中身がテキストならテキストとして表示する。kmz は中の KML を出す。saf は SXF の属性ファイル（起動画面では CAD 図面の欄に出す）。ifc・stp・igs・brep は 3D でも表示する。gltf・glb・obj・stl・fbx・3ds は 3D（面の形）で表示する（obj は点群でも見られる）。グリッドデータ（JPGIS の格子の xml・gml、ESRI の asc、格子に並んだ X Y Z の txt・csv）は高さの段彩の図・3D で表示する。xsl・xslt・xsd はツリーと一覧には出さない。","rows":[{"ext":["txt","text","log"],"name":"プレーンテキスト","desc":"装飾情報を持たない文字だけのファイル。log はプログラムや機器の記録を時系列に書き出したもの。文字コードはファイルごとに様々。","spec":"形式としての規格なし（文字コードは UTF-8、Shift_JIS 等）","url":"https://ja.wikipedia.org/wiki/%E3%83%97%E3%83%AC%E3%83%BC%E3%83%B3%E3%83%86%E3%82%AD%E3%82%B9%E3%83%88"},
+ {"id":"text","name":"テキスト・データ","note":"文字コードは中身から判定。ワールドファイル・prj も中身はテキスト。ここに無い拡張子でも、中身がテキストならテキストとして表示する。kmz は中の KML を出す。saf は SXF の属性ファイル（起動画面では CAD 図面の欄に出す）。xsl・xslt・xsd はツリーと一覧には出さない。","rows":[{"ext":["txt","text","log"],"name":"プレーンテキスト","desc":"装飾情報を持たない文字だけのファイル。log はプログラムや機器の記録を時系列に書き出したもの。文字コードはファイルごとに様々。","spec":"形式としての規格なし（文字コードは UTF-8、Shift_JIS 等）","url":"https://ja.wikipedia.org/wiki/%E3%83%97%E3%83%AC%E3%83%BC%E3%83%B3%E3%83%86%E3%82%AD%E3%82%B9%E3%83%88"},
   {"ext":["csv"],"name":"CSV（Comma-Separated Values）","desc":"表データをカンマ区切り・1行1レコードで表すテキスト形式。表計算ソフトやデータベースとの受け渡しに広く使われる。","spec":"RFC 4180","url":"https://ja.wikipedia.org/wiki/Comma-Separated_Values https://www.rfc-editor.org/rfc/rfc4180"},
   {"ext":["tsv","tab"],"name":"TSV（Tab-Separated Values）","desc":"CSV の区切り文字をタブに変えたもの。値にカンマを含む表データで扱いやすい。","spec":"CSV（RFC 4180）のタブ区切り版（慣行形式）","url":"https://ja.wikipedia.org/wiki/Comma-Separated_Values https://www.rfc-editor.org/rfc/rfc4180"},
   {"ext":["md","markdown"],"name":"Markdown","desc":"プレーンテキストに簡単な記号で見出しや強調を付ける軽量マークアップ記法。README やドキュメントに広く使われる。","spec":"CommonMark 仕様が事実上の標準","url":"https://ja.wikipedia.org/wiki/Markdown https://spec.commonmark.org/ https://github.com/markdown-it/markdown-it"},
@@ -138,14 +138,22 @@
   {"ext":["iso","udf"],"name":"CD・DVD・BD のイメージ","desc":"光ディスクの中身を 1 つのファイルに写したもの。電子納品の媒体の形式の ISO 9660（レベル 1）・Joliet（CD-R）、UDF Bridge（DVD-R）、UDF 2.6（BD-R）と Rock Ridge を読む（UDF 1.02〜2.60。追記のディスクの VAT・スペアリング・メタデータパーティションも）。中身はイメージのその範囲をそのまま使うので、展開せず、大きさの上限が無い。zisofs の圧縮・リンクは取り出せない。","spec":"ECMA-119（ISO 9660）、Joliet Specification、IEEE P1282（Rock Ridge）、ECMA-167・OSTA UDF 2.60","url":"https://ja.wikipedia.org/wiki/ISOイメージ https://ecma-international.org/publications-and-standards/standards/ecma-119/ https://ecma-international.org/publications-and-standards/standards/ecma-167/"}]}];
       // ==== データここまで ====
       (() => {
-        // カード → 一覧の群 (と拡張子の絞り込み)。【変更 0.1841】管理ファイルの欄 (mgmt) はテキストなどの欄にまとめた。saf は CAD の群 (0.922)
-        const PICK: Record<string, (g: string, ext: string[]) => boolean> = {
-          doc: (g) => g === 'doc' || g === 'office' || g === 'ebook',   // 【変更 0.1140】EPUB も
-          cad: (g, ext) => g === 'cad' || g === 'points' || (g === 'text' && ext.includes('saf')),   // 【変更 0.922】SXF の属性ファイル (saf) は CAD 図面の欄に
-          photo: (g) => g === 'image',   // 【変更 0.1841】動画・音声は別の欄に (0.875〜0.1840 は写真の欄に入れていた)
-          text: (g, ext) => (g === 'text' && !ext.includes('saf')) || g === 'archive',   // 【変更 0.954】書庫 (ZIP) もテキスト・データの欄に。【変更 0.1841】管理ファイルの欄をまとめたので XML 系も
-          audio: (g) => g === 'audio',   // 【追加 0.1841】
-          video: (g) => g === 'video'   // 【追加 0.1841】
+        // 【変更 0.12351】起動画面の 9 つの欄と、一覧の群 (FileTypeConfig と同じ分け方) の対応。
+        // 群ごとに出す欄を決め、群と欄が合わない拡張子だけ MOVED で移す。ここに無い新しい拡張子は、群の欄にそのまま出る
+        const HOME: Record<string, string> = { image: 'photo', cad: 'cad', points: 'model', doc: 'doc', office: 'doc', ebook: 'doc', text: 'text', video: 'media', audio: 'media', archive: 'archive' };
+        // [欄, 欄の中の小見出し, 移す拡張子 (行の 1 つ目の拡張子)]
+        const MOVED: [string, string, string[]][] = [
+          ['cad', 'CAD図面の属性', ['saf']],
+          ['model', '3次元モデル', ['ifc', 'stp', 'igs', 'brep', 'gltf', 'obj', 'stl', 'fbx', '3ds']],
+          ['geo', '地図・測量', ['shp', 'sim', 'dm', 'geojson', 'topojson', 'kml', 'kmz', 'gml', 'asc', 'tfw', 'prj', 'cpg']],
+          ['doc', 'DocuWorks・DjVu', ['xdw', 'djvu']],
+          ['sheet', '表計算・データベース', ['xlsx', 'xls', 'ods', 'jsd', 'jac', 'wk1', 'mdb', 'csv', 'tsv', 'dbf']]
+        ];
+        const movedTo = new Map(MOVED.flatMap(([card, , exts]) => exts.map((e): [string, string] => [e, card])));
+        const sectionsOf = (card: string) => {   // 欄に出す小見出しと行
+          const moved = MOVED.filter(m => m[0] === card).map(([, name, exts]) => ({ name, note: '', rows: QD_FORMATS.flatMap(g => g.rows).filter(r => exts.includes(r.ext[0])) }));
+          const home = QD_FORMATS.filter(g => HOME[g.id] === card).map(g => ({ name: g.name, note: g.note, rows: g.rows.filter(r => !movedTo.has(r.ext[0])) }));
+          return card === 'model' ? [...moved, ...home] : [...home, ...moved];
         };
         const el = (tag: string, cls?: string, text?: string) => {   // 要素を作る
           const e = document.createElement(tag);
@@ -155,17 +163,15 @@
         };
         const build = (d: HTMLDetailsElement) => {   // 開いた欄に形式の一覧を入れる (1 度だけ)
           if (d.dataset.qdBuilt) return;
-          const pick = PICK[d.dataset.qdCat || ''];
-          if (!pick) return;
+          const sections = sectionsOf(d.dataset.qdCat || '');
+          if (!sections.length) return;
           d.dataset.qdBuilt = '1';
           const box = el('div', 'qd-fmt-cat');
-          for (const g of QD_FORMATS) {
-            const rows = g.rows.filter(r => pick(g.id, r.ext));
-            if (!rows.length) continue;
+          for (const g of sections) {
             box.appendChild(el('p', 'qd-fmt-cat-h', g.name + (g.note ? ' ― ' + g.note : '')));
             // カードの幅が狭いので表にせず、1 形式を 1 まとまり (拡張子と形式名・説明・規格と参考) にして縦に並べる
             const list = el('ul', 'qd-fmt-list');
-            for (const r of rows) {
+            for (const r of g.rows) {
               const li = el('li');
               li.title = r.name + ': ' + r.desc;   // マウスを載せると説明だけを出す
               const head = el('p', 'qd-fmt-row-h');
