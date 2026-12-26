@@ -102,6 +102,18 @@ describe('用紙の割り付け (0.17422)', () => {
     expect(JwwReader.createPageLayouts(es, 420, 297, new Set(['H'])).map(box)).toEqual([A3]);
     expect(JwwReader.createPageLayouts(es, 420, 297).length).toBeGreaterThan(0);
   });
+  test('何枚かに分けても、原点の用紙の図形がどの用紙にも入らなければ原点の用紙を足す', () => {
+    // 縦の長い線 3 組で右に 2 枚に分かれ、原点の用紙の図形はどちらの枠にも入らない
+    const seps = [400, 820, 1240].map(x => ln(x, -140, x, 140));
+    const at = (n: number) => JwwReader.createPageLayouts([...pts(n, -100, -50), ...seps, ...grid(200, 500, -100), ...grid(200, 900, -100)], 420, 297);
+    const lays = at(60);
+    expect(lays.map(box)[0]).toEqual(A3);
+    expect(lays.length).toBe(3);
+    expect(at(19).map(box)).not.toContainEqual(A3);   // 20 個に届かない
+    // 原点をまたいで 2 枚が並ぶ図面には足さない
+    const two = JwwReader.createPageLayouts([...[-430, 0, 430].map(x => ln(x, -140, x, 140)), ...grid(300, -350, -60), ...grid(300, 60, -60)], 420, 297);
+    expect(two.length).toBe(2);
+  });
   test('決まった升目で、長い線が横切るだけの升目は用紙にしない', () => {
     const es = [...pts(60, -200, 0), ...pts(60, 700, 0), ln(-200, -140, 1500, 140), ln(-200, 140, 1500, -140)];
     const lays = JwwReader.createPageLayouts(es, 420, 297);
