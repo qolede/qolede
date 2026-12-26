@@ -31,7 +31,7 @@ export interface JtdBlock { items?: JtdItem[]; page?: boolean; rows?: JtdBlock[]
 /* 枠 (LayoutBoxText) の 1 つ */
 export interface JtdBox { index: number; truncated: boolean; blocks: JtdBlock[]; }
 /* 埋め込みの画像。n は埋め込みの番号、placement は本文の位置に結べたときの控え */
-export interface JtdImage { width: number; height: number; data: Uint8Array; mime?: string; n?: number; placement?: any; svg?: string; }   // 【変更 0.6521】svg: EMF の絵を SVG にしたもの
+export interface JtdImage { width: number; height: number; data: Uint8Array; mime?: string; n?: number; placement?: any; svg?: string; turn?: number; boxFrame?: { x: number; y: number; w: number; h: number; fixed: boolean; corner?: boolean }; }   // 【変更 0.6521】svg: EMF の絵を SVG にしたもの
 /* 図形を SVG にしたもの (EMF・WMF・GCI)。geometry は寸法の控え */
 export interface JtdVector { format: string; width: number; height: number; svg: string; texts: string[]; unsupportedRecords: (number | string)[];
   approximate: boolean; n?: number; geometry?: any; frame?: number[]; byteStart?: number; byteEnd?: number; truncated?: boolean; frameId?: number; }   // 【変更 0.1023】frameId: 図形の枠の番号
@@ -87,7 +87,7 @@ function embeddedImage(b: Uint8Array): JtdImage | null {
     if (!e || e.width <= 0 || e.height <= 0) return null;
     return { width: Math.round(e.width), height: Math.round(e.height), mime: 'image/svg+xml', data: new Uint8Array(0), svg: e.svg };
   }
-  return { width, height, mime: kind === 2 ? 'image/png' : 'image/gif', data: b.slice(start, end) };
+  return { width, height, mime: kind === 2 ? 'image/png' : kind === 5 ? 'image/bmp' : 'image/gif', data: b.slice(start, end) };
 }
 /* 先頭が「DIB\0」の埋め込みのビットマップを BMP にする。形が合わないか大きすぎれば null */
 function embeddedDib(b: Uint8Array): JtdImage | null {

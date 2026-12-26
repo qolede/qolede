@@ -15,7 +15,7 @@
 use crate::jtd::{fragments, normalize, parse_tokens};
 use crate::jtd_blocks::{layout_boxes, paragraphs, put_blocks, text_of, toks_of, Block};
 use crate::jtd_fig::{frame_figures, lim_of, lims, Fr};
-use crate::jtd_pic::{embedded_dib, embedded_image, gci_json, links, snap_bytes, snapshot32, Link};
+use crate::jtd_pic::{embedded_dib, embedded_image, turn_of, gci_json, links, snap_bytes, snapshot32, Link};
 use crate::jtdx::{background, box_anchors, fonts, footnotes, frames_of, page_setup, parse_blocks, text_boxes, Frame, J};
 use crate::metafile::{cut_snapshot, emf, emf_records_jtd, press, vector_bytes, wmf};
 use crate::{bytes, reserve_heap, set_result};
@@ -174,7 +174,7 @@ pub unsafe extern "C" fn jtd_read_embed(n: f64, data: *const u8, len: usize) -> 
             }
             _ => { le(&mut out, 0); s.unread.push(n); }
         },
-        Some((k, w, h, start, end)) => { for v in [1, k, w, h, start as u32, end as u32] { le(&mut out, v); } s.images.push(n); }
+        Some((k, w, h, start, end)) => { for v in [1, k, w, h, start as u32, end as u32, turn_of(b, k, end)] { le(&mut out, v); } s.images.push(n); }   // 【変更 0.12381】向きを足した
         None => { le(&mut out, 0); s.unread.push(n); }
     }
     set_result(out);
@@ -201,7 +201,8 @@ pub unsafe extern "C" fn jtd_read_press(n: f64, data: *const u8, len: usize) -> 
         let add = !s.images.contains(&n);
         if add { for _ in &sn.images { s.images.push(n); } }
         let sb = snap_bytes(&sn);
-        match gci_json(b, s.side) {
+        let frame = s.links.iter().flatten().find(|l| l.index as f64 == n && l.cut.is_none()).map(|l| (l.width, l.height));   // 【追加 0.12381】
+        match gci_json(b, s.side, frame) {
             Ok(Some(g)) => { le(&mut out, 3); le(&mut out, add as u32); le(&mut out, 1); le(&mut out, sb.len() as u32); out.extend_from_slice(&sb); out.extend_from_slice(&g); s.vectors.push(Some(n)); }
             _ => {
                 let texts = !sn.texts.is_empty();
@@ -296,6 +297,7 @@ fn w_place(j: &mut J, place: &[(u32, usize, &Link, u32)]) {   // 図の置き場
         if k > 0 { j.s(","); }
         j.s("[");
         for (m, v) in [*vec as i64, *i as i64, l.index as i64, l.frame_ref as i64, l.x, l.y, l.width as i64, l.height as i64, *byte as i64].iter().enumerate() { if m > 0 { j.s(","); } j.int(*v); }
+        if let Some(c) = l.crop { for v in c { j.s(","); j.int(v as i64); } }   // 【追加 0.12381】切り抜いた写真だけ、後ろに全体の幅・高さ・左・上
         j.s("]");
     }
 }
@@ -304,7 +306,7 @@ fn w_place(j: &mut J, place: &[(u32, usize, &Link, u32)]) {   // 図の置き場
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn jtd_link_match(info: *const u8, il: usize, frame: *const u8, fl: usize, max_frames: f64, nums: *const u8, nl: usize) -> u32 { unsafe {
     let Some(mut ls) = links(bytes(info, il), bytes(frame, fl), max_frames) else { return 0; };
-    ls.retain(|l| l.cut.is_none());   // 【追加 0.12191】
+    ls.retain(|l| l.cut.is_none() && l.crop.is_none());   // 【追加 0.12191】(0.12381 切り抜いた写真は readJtd だけ)
     let nb = bytes(nums, nl);
     let mut at = 0usize;
     let mut num = || -> f64 { let v = if at + 8 <= nb.len() { f64::from_le_bytes(nb[at..at + 8].try_into().unwrap()) } else { 0.0 }; at += 8; v };
@@ -338,7 +340,19 @@ pub unsafe extern "C" fn jtd_read_end() -> u32 { unsafe {
     let text = text_of(&s.blocks, &toks);
     if text.iter().all(|&c| js_space(c)) && s.boxes == 0 && s.images.is_empty() { warnings.push("本文の文字を取り出せませんでした (原本が空とは限りません)。".into()); }
     let mut j = J(Vec::new());
-    j.s("{\"place\":[");
+    // 【追加 0.12381】文字枠の中の絵: 目印が文字枠の文字にあり、本文の目印とは結び付かなかった絵。[何番目の画像, 枠の番号, x, y, 幅, 高さ]
+    // (絵の x・y は文字枠の外側の左上の角から。見本の 34 個を PDF と照合)
+    let mut boxed: Vec<[i64; 6]> = Vec::new();
+    for l in s.links.iter().flatten() {
+        if l.vector == Some(true) || l.crop.is_some() || !s.box_anchors.iter().any(|(_, ids)| ids.iter().any(|&i| i as u32 == l.frame_ref)) { continue; }
+        let mut at = s.images.iter().enumerate().filter(|(_, n)| **n == l.index as f64);
+        let (Some((k, _)), None) = (at.next(), at.next()) else { continue };
+        if place.iter().any(|p| p.0 == 0 && p.1 == k) || boxed.iter().any(|b| b[0] == k as i64 || b[1] == l.frame_ref as i64) { continue; }
+        boxed.push([k as i64, l.frame_ref as i64, l.x, l.y, l.width as i64, l.height as i64]);
+    }
+    j.s("{\"boxed\":[");
+    for (k, b) in boxed.iter().enumerate() { if k > 0 { j.s(","); } j.s("["); for (m, v) in b.iter().enumerate() { if m > 0 { j.s(","); } j.int(*v); } j.s("]"); }
+    j.s("],\"place\":[");
     w_place(&mut j, &place);
     j.s("],\"warnings\":[");
     for (k, w) in warnings.iter().enumerate() { if k > 0 { j.s(","); } j.str(w); }

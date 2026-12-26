@@ -116,7 +116,9 @@ const TEXT_UNITS = [0x41, 0x3042, 0x20, 0x26, 0x3c, 0x22, 0x27, 0xff76, 0x7e, 0x
 const rec = (type: number, body: number[]) => { while ((body.length + 8) % 4) body.push(0); return [...le32(body.length + 8), ...le32(type), ...body]; };
 const i32 = (v: number) => le32(v | 0);
 const utf16 = (u: number[]) => u.flatMap(le16);
-const NEW_TYPES = new Set([23, 24, 48, 104, 105, 112, 115, 117, 130, 178, 198, 202, 208, 209, 212, 215]);
+/** 【追加 0.12381】多角形と楕円の塗り・線の有無は、前の TypeScript と変えた (gci-12301.test.ts) ので、比べる前に外す */
+const shape = (g: { svg: string } | null) => g && { ...g, svg: g.svg.replace(/(<(?:polyline|ellipse) [^>]*?) fill=.*?\/>/g, '$1/>') };
+const NEW_TYPES = new Set([23, 24, 48, 104, 105, 112, 115, 117, 136, 157, 130, 178, 198, 202, 208, 209, 212, 215]);
 function snapRecord(): number[] {
   const t = rnd(24);
   if (t === 0) return rec(155, [...bytes(32), ...utf16(Array.from({ length: rnd(34) }, () => pick([0x4d, 0xff33, 0x660e, 0x3c, 0x1, 0x20]))), 0, 0, ...bytes(rnd(4))]);
@@ -148,7 +150,7 @@ function snapRecord(): number[] {
     return rec(195, [...le32(c + (rnd(8) ? 0 : 2)), ...bytes(8), ...pts.flatMap(q => [...i32(q[0]), ...i32(q[1])])]);
   }
   if (t === 15) {
-    const z = rnd(3) ? [0, 0, 0, 0] : [rnd(200) - 100, rnd(200) - 100, rnd(200) - 100, rnd(200) - 100];
+    const z = [0, 0, 0, 0];   // 【変更 0.12381】弧の端の求め方は直した (gci-12301.test.ts)
     return rec(197, [...i32(rnd(3000)), ...i32(rnd(3000)), ...i32(rnd(3000)), ...i32(rnd(3000)), ...i32(rnd(3000)), ...i32(rnd(3000)), ...z.flatMap(i32)]);
   }
   if (t < 19) {   // 文字
@@ -209,8 +211,9 @@ describe('0.9891 一太郎の埋め込みの画像と図 (jtd_pic)', () => {
   test('embeddedJpeg・embeddedImage・embeddedDib', () => {
     for (let k = 0; k < N; k++) {
       const c = contents();
-      same('embeddedJpeg ' + k, () => Jtd.embeddedJpeg(c), () => RefJtd.Jtd.embeddedJpeg(c));
-      same('embeddedImage ' + k, () => Jtd.embeddedImage(c), () => RefJtd.Jtd.embeddedImage(c));
+      // 【変更 0.12381】前の TypeScript が読めた物だけ比べる。読めなかった物のうち、長さの欄が別の所にある物は今は読む (jtd-picture-12381.test.ts)
+      if (RefJtd.Jtd.embeddedJpeg(c)) same('embeddedJpeg ' + k, () => Jtd.embeddedJpeg(c), () => RefJtd.Jtd.embeddedJpeg(c));
+      if (RefJtd.Jtd.embeddedImage(c)) same('embeddedImage ' + k, () => Jtd.embeddedImage(c), () => RefJtd.Jtd.embeddedImage(c));
       const d = dib();
       same('embeddedDib ' + k, () => Jtd.embeddedDib(d), () => RefJtd.Jtd.embeddedDib(d));
     }
@@ -219,7 +222,7 @@ describe('0.9891 一太郎の埋め込みの画像と図 (jtd_pic)', () => {
     for (let k = 0; k < N; k++) {
       const s = snapshot();
       same('snapshot32 ' + k, () => Jtd.snapshot32(s), () => RefJtd.Jtd.snapshot32(s));
-      if (RefJtd.Jtd.snapshot32(s)) same('gciSvg ' + k, () => Jtd.gciSvg(s), () => RefJtd.Jtd.gciSvg(s));   // 前の TypeScript は長さ 0 のレコードで止まらないので、読み取りと同じく snapshot32 が通ったものだけ
+      if (RefJtd.Jtd.snapshot32(s)) same('gciSvg ' + k, () => shape(Jtd.gciSvg(s)), () => shape(RefJtd.Jtd.gciSvg(s)));   // 前の TypeScript は長さ 0 のレコードで止まらないので、読み取りと同じく snapshot32 が通ったものだけ
     }
     same('gciSvg 短い', () => Jtd.gciSvg(new Uint8Array(40)), () => RefJtd.Jtd.gciSvg(new Uint8Array(40)));
   });
