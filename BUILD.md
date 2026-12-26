@@ -109,6 +109,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | delivery/auth-list | 信憑性確認の一覧 (AuthList)。0.450 から |
 | delivery/tree-auth | ツリーの信憑性確認の印 (TreeAuth)。0.450 から |
 | shell/file-info | 属性の表示 (FileInfo) |
+| formats/image/metafile-view | 単体の EMF・WMF (.emf・.wmf・.emz・.wmz)。0.12401 から。命令を SVG に直すのは rust/kernels の metafile_play.rs (EMF・WMF)・metafile_plus.rs (EMF+)・metafile_canvas.rs (SVG の紙)。文書に貼った図は office-core/metafile (metafile.rs) の別の描き方 |
 | formats/image/exif・svgz・svg-layers | EXIF・SVGZ の展開・SVG のレイヤ。0.450 から (0.449 までは 15-file-info)。【0.9471 から】EXIF の読み・名前・表示の文字は rust/kernels の exif.rs (common/exif-kernels)。ここはファイルから読む所だけ |
 | shell/layer-page-bars | レイヤの欄、ページ送り (PageBar・TIFF・CAD のシート) |
 | shell/gallery | 画像の拡大縮小 (ImageView)、一覧 (Gallery) |

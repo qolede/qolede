@@ -1,7 +1,7 @@
 // ファイルの属性の欄 (FileInfo)。【変更 0.450】0.449 まで同じファイルにあった Exif・Svgz・SvgLayers は、
 // formats/image/exif・formats/image/svgz・formats/image/svg-layers に分けた (中身は変えずに移した)。
 import { dviHead, dviMade } from '../formats/tex/dvi-view';   // 【追加 0.12371】
-import { errMessage } from '../../common/errors';   // 【追加 0.3751】
+import { errMessage, failText } from '../../common/errors';   // 【追加 0.3751】
 import { XdwPage, XdwPager } from '../formats/xdw/xdw-view';   // 【追加 0.2662】
 import { xdwInfo } from '../formats/xdw/xdw-read';   // 【追加 0.2662】
 import { DjvuPage, DjvuPager } from '../formats/djvu/djvu-view';   // 【追加 0.12341】
@@ -29,6 +29,7 @@ import type { FileRec } from '../base/file-rec';
 import type { OfficeInfo } from '../formats/office/office-view';
 import { DataTree } from '../formats/data/data-tree';
 import { Exif } from '../formats/image/exif';
+import { MetaImg } from '../formats/image/metafile-view';   // 【追加 0.12401】
 import { Svgz } from '../formats/image/svgz';
 import { Jpx } from '../formats/image/jpx';   // 【追加 0.606】
 import { JxlJxr, sniffJxlJxr } from '../formats/image/jxl-jxr';   // 【追加 0.736】
@@ -336,6 +337,19 @@ export const FileInfo = {
           html += FileInfo.row('展開', errMessage(e) || String(e));
         }
       }
+    } else if (MetaImg.isName(fileData.name)) {   // 【追加 0.12401】EMF・WMF
+      try {
+        const m = await MetaImg.info(file);
+        const name = ({ 'EMF': 'EMF (拡張メタファイル)', 'EMF+': 'EMF+ (GDI+ の拡張メタファイル)', 'EMF+ Dual': 'EMF+ (EMF の命令も入ったもの)', 'WMF': 'WMF (Windows メタファイル)', 'WMF (EMF)': 'WMF (中に EMF が入ったもの)' } as Record<string, string>)[m.kind] || m.kind;
+        html += FileInfo.row('形式', name + (m.packed ? ' を gzip で圧縮' : ''));
+        if (m.packed) html += FileInfo.row('展開後のサイズ', FileInfo.fmt(m.packed) + ' (' + m.packed.toLocaleString('ja-JP') + ' バイト)');
+        const mm = (v: number) => (v * 25.4 / 96).toFixed(1);
+        html += FileInfo.row('図の大きさ', mm(m.width) + ' × ' + mm(m.height) + ' mm');
+        if (m.desc) html += FileInfo.row('図の説明', m.desc);
+        html += FileInfo.row('命令の数', m.records.toLocaleString('ja-JP'));
+        const note = [m.cut ? '終わりまで読めていません (途中で切れているか、大きすぎます)' : '', m.glyphs ? '字の番号だけで書かれた文字は描けません' : '', m.skipped.length ? '描けない命令があります (番号 ' + m.skipped.join('・') + ')' : ''].filter(Boolean);
+        if (note.length) html += FileInfo.row('表示の範囲', note.join('。'));
+      } catch (e) { html += FileInfo.row('形式', failText('この ' + ext.toUpperCase() + ' ファイル', e)); }
     } else if (ext === 'png') {
       html += FileInfo.row('形式', 'PNG');
       if (u8.length > 24) {

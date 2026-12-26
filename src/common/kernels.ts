@@ -749,6 +749,8 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   meta_wants(kind: number, head: number, headLen: number, total: number): number;
   meta_press(data: number, len: number): number;
   wmfc_split(data: number, len: number): number;
+  // 【追加 0.12401】単体の EMF・WMF・EMF+ のファイルを SVG にする (metafile_play.rs。呼ぶ所は src/common/metafile-kernels.ts)
+  meta_play(data: number, len: number, maxRecords: number, maxParts: number, maxPixels: number, maxBytes: number): number;
   // 【追加 0.9781】点群の読み取りの芯 (pts.rs): 間引き・決まった長さの記録・PCD の LZF。点群を 1 つ読むごとに openKernels した部品で
   pts_new(cap: number, alloc: number, withCol: number, withInten: number, withCls: number): void;
   pts_add(p: number, count: number): void;

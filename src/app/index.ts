@@ -36,6 +36,7 @@ export * from './delivery/tree-auth';
 export * from './shell/file-info';
 export * from './formats/image/exif';         // 【追加 0.450】Exif・Svgz・SvgLayers (0.449 までは 15-file-info)
 export * from './formats/image/svgz';
+export * from './formats/image/metafile-view';   // 【追加 0.12401】EMF・WMF
 export * from './formats/image/svg-layers';
 export * from './shell/layer-page-bars';
 export * from './formats/image/tiff-pager';   // 【追加 0.1007】TIFF のページ送り (0.1006 までは shell/layer-page-bars)

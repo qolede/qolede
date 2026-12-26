@@ -20,7 +20,7 @@ Qolédé での扱い: PDF に組み直し、同梱の部品 (PDFium) で表示�
 
 ## image（画像）
 
-Qolédé での扱い: 画像として表示。TIFF・JPEG 2000・JPEG XL・JPEG XR は同梱の部品でも表示できる。JBIG・JBIG2 も自前で復号して TIFF と同じように表示する (JBIG2 は複数ページも。色の付いたものは対象外)。DocuWorks と DjVu の文書は同梱の部品で 1 ページずつ絵にして表示する。HEIC・HEIF は WEBブラウザに任せるので、Safari など対応するものでだけ表示 (Edge・Chrome では表示できない)。
+Qolédé での扱い: 画像として表示。EMF・WMF は SVG に直して表示する。TIFF・JPEG 2000・JPEG XL・JPEG XR は同梱の部品でも表示できる。JBIG・JBIG2 も自前で復号して TIFF と同じように表示する (JBIG2 は複数ページも。色の付いたものは対象外)。DocuWorks と DjVu の文書は同梱の部品で 1 ページずつ絵にして表示する。HEIC・HEIF は WEBブラウザに任せるので、Safari など対応するものでだけ表示 (Edge・Chrome では表示できない)。
 
 | 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
 |---|---|---|---|---|
@@ -31,6 +31,8 @@ Qolédé での扱い: 画像として表示。TIFF・JPEG 2000・JPEG XL・JPEG
 | png | PNG（Portable Network Graphics） | 可逆圧縮のラスター画像形式。透過（アルファチャンネル）に対応し、Web 画像の標準形式のひとつ。 | ISO/IEC 15948、W3C 勧告（第3版 2025 で APNG・HDR が正式化） | https://ja.wikipedia.org/wiki/Portable_Network_Graphics https://www.w3.org/TR/png-3/ |
 | apng | APNG（Animated PNG） | PNG をアニメーション対応に拡張した形式。PNG の1フレーム目だけ読めるソフトでは静止画として表示される後方互換性を持つ。 | PNG の拡張として策定され、PNG 第3版に取り込まれた | https://ja.wikipedia.org/wiki/APNG https://www.w3.org/TR/png-3/ |
 | svg, svgz | SVG（Scalable Vector Graphics） | XML で図形を記述するベクター画像形式。拡大しても劣化しない。svgz は SVG を gzip 圧縮したもの。 | W3C 勧告 SVG 1.1（SVG 2 は勧告候補）、JIS X 4197 | https://ja.wikipedia.org/wiki/Scalable_Vector_Graphics https://www.w3.org/TR/SVG11/ https://www.w3.org/TR/SVG2/ |
+| emf, emz | EMF（Enhanced Metafile） | Windows の画面・印刷の描画命令（GDI）を並べたベクター画像形式。Office の図やアプリのコピー・貼り付けで使われる。GDI+ の命令を持つ EMF+ もある。emz は EMF を gzip 圧縮したもの。 | Microsoft の公開仕様書 [MS-EMF]・[MS-EMFPLUS] | https://ja.wikipedia.org/wiki/Windows_Metafile https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-emf/91c257d7-c39d-4a36-9b1f-63e3f73d30ca https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-emfplus/5f92c789-64f2-46b5-9ed4-15a9bb0946c6 |
+| wmf, wmz | WMF（Windows Metafile） | EMF の前の、16 ビットの Windows の描画命令を並べたベクター画像形式。クリップアートなどに広く使われた。wmz は WMF を gzip 圧縮したもの。 | Microsoft の公開仕様書 [MS-WMF] | https://ja.wikipedia.org/wiki/Windows_Metafile https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-wmf/4813e7fd-52d0-4f42-965f-228c8b7488d2 |
 | bmp | BMP（Windows bitmap） | Windows の標準ラスター画像形式。基本的に無圧縮でファイルサイズが大きい。 | Microsoft（仕様は限定的に公開） | https://ja.wikipedia.org/wiki/Windows_bitmap https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-storage |
 | ico, cur | ICO / CUR | Windows のアイコン（ico）とマウスカーソル（cur）の形式。中身はほぼ同構造で、複数サイズの画像を格納できる。 | Microsoft（仕様は限定的に公開） | https://ja.wikipedia.org/wiki/ICO_(ファイルフォーマット) https://learn.microsoft.com/en-us/previous-versions/ms997538(v=msdn.10) |
 | jbg, jbig, bie | JBIG | 白黒の画像を、まわりの画素から次の画素を当てながら可逆で圧縮する形式。粗い絵から順に送る段階表示と、灰色の画像 (ビットの面ごと) にも対応する。ファクスやスキャン図面で使われた。 | ISO/IEC 11544、ITU-T T.82（ファクス向けの使い方は T.85） | https://ja.wikipedia.org/wiki/JBIG https://www.itu.int/rec/T-REC-T.82 https://www.itu.int/rec/T-REC-T.85 https://www.cl.cam.ac.uk/~mgk25/jbigkit/ |
