@@ -48,7 +48,7 @@ fn decode(method: u32, d: &[u8], size: usize, limit: usize, o: &mut Vec<u8>) -> 
 
 /// 【追加 0.12181】Zstandard は区切り (frame) がいくつも並ぶことがあり、間に読み飛ばす区切り (0x184D2A50〜5F、長さ 4 バイト) も入る
 /// (RFC 8878 の 3 章。並列に圧縮する道具が作る)。0.12151 までは最初の 1 つだけを読み、残りを「壊れている」にしていた
-fn zstd(mut d: &[u8], limit: usize, o: &mut Vec<u8>) -> std::io::Result<i32> {
+pub(crate) fn zstd(mut d: &[u8], limit: usize, o: &mut Vec<u8>) -> std::io::Result<i32> {
     let bad = || std::io::Error::from(std::io::ErrorKind::InvalidData);
     loop {
         if d.len() >= 8 && d[0] & 0xF0 == 0x50 && d[1..4] == [0x2A, 0x4D, 0x18] {
