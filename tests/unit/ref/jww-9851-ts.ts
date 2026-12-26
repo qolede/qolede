@@ -636,6 +636,10 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     if (!text.startsWith('^@BM')) return null;
     const parts = text.slice(4).split(',');
     if (parts.length < 3) return null;
+    // 【変更 0.12451】名前の中の「,」
+    const num = (x: string) => x.trim() === '' || Number.isFinite(Number(x.trim()));
+    const at = parts.findIndex((x, k) => k >= 1 && k < parts.length - 1 && x.trim() !== '' && parts.slice(k).every(num));
+    if (at > 1) parts.splice(0, at, parts.slice(0, at).join(','));
     const path = parts[0], width = Number(parts[1].trim()), height = Number(parts[2].trim());
     if (!path || parts[1].trim() === '' || parts[2].trim() === '' || !Number.isFinite(width) || !Number.isFinite(height) || width === 0 || height === 0) return null;   // 大きさ 0 は描けない
     return { path, width, height, extra: parts.slice(3).map(x => x.trim()) };
@@ -1047,7 +1051,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
           const name = r.readCString(true), segs = r.readDword();
           const len: number[] = [];
           for (let i = 0; i < 10; i++) len.push(r.readDouble());
-          if (segs > 10 || len.some(v => !Number.isFinite(v) || v < 0)) throw new FormatError('JWW: SXF 対応線種の定義が読めません');
+          if (segs > 10 || len.some(v => !Number.isFinite(v) || v < 0)) { sxf.push({ name, mm: [] }); continue; }   // 【変更 0.12451】その欄だけ形なしに
           sxf.push({ name, mm: len.slice(0, segs) });
         }
         info.penExtMm = extW.map(toMm);
@@ -1056,7 +1060,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
           if (seg.length >= 2 && seg.some(v => v > 0)) info.lineTypes[30 + n] = seg.map((v, i) => (i % 2 ? -v : v));
           if (x.name) info.lineTypeNames[30 + n] = x.name;
         });
-        if (ver >= 700) {
+        {   // 【変更 0.12451】版 4.20 から
           skip(10 * 28 + 32 + 16 + 4 + 48);            // 文字の大きさの既定 10 種、文字の位置の整理など
           info.end = r.position();
         }
@@ -1518,7 +1522,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         JwwReader.readCDataBase(reader, version);
         const bNum = reader.readDword();
         reader.readDword();   // 参照されているか
-        reader.readDword();   // 作った時刻 (CTime)
+        if (reader.readDword() === 0x8000000A) { reader.readDword(); reader.readDword(); }   // 作った時刻 (CTime)。【変更 0.12451】64 ビットの時刻
         const bName = reader.readCString(),
           nCnt = JwwReader.readCount(reader);
         const bEnts: CadEntity[] = [];
