@@ -10,6 +10,14 @@ Qolédé での扱い: PDF は WEBブラウザの PDF 表示 (標準PDF) か、�
 |---|---|---|---|---|
 | pdf | PDF（Portable Document Format） | Adobe が開発したページ記述文書形式。フォントや画像を埋め込み、どの環境でも同じ見た目で表示・印刷できるため、電子納品の成果文書の中心形式。 | ISO 32000-1/-2。長期保存用は PDF/A（ISO 19005） | https://ja.wikipedia.org/wiki/Portable_Document_Format https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf https://www.iso.org/standard/75839.html https://www.iso.org/standard/57229.html https://pdfium.googlesource.com/pdfium/ https://github.com/embedpdf/embed-pdf-viewer |
 
+## dvi（TeX の DVI）
+
+Qolédé での扱い: PDF に組み直し、同梱の部品 (PDFium) で表示する。欧文と数式の字体は同梱のもの、日本語はパソコンの書体を使う。
+
+| 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
+|---|---|---|---|---|
+| dvi | DVI（DeVice Independent） | 組版ソフト TeX・LaTeX の出力の形式。字の番号と位置だけが入り、字の形は入っていない。日本語の pTeX・upTeX（縦組みも）の出力も読む。PostScript で描いた図（TikZ・PSTricks など）と、XeTeX の途中の出力（XDV）は表示できない。 | TeX の作者 Donald E. Knuth・David R. Fuchs の公開仕様（DVItype の文書） | https://ja.wikipedia.org/wiki/DVI_(ファイルフォーマット) https://ctan.org/pkg/dvitype https://www.tug.org/TUGboat/tb03-2/tb06software.pdf https://ctan.org/pkg/amsfonts |
+
 ## image（画像）
 
 Qolédé での扱い: 画像として表示。TIFF・JPEG 2000・JPEG XL・JPEG XR は同梱の部品でも表示できる。DocuWorks の文書は同梱の部品で 1 ページずつ絵にして表示する。HEIC・HEIF は WEBブラウザに任せるので、Safari など対応するものでだけ表示 (Edge・Chrome では表示できない)。
@@ -127,6 +135,8 @@ Qolédé での扱い: 文字コードは中身から判定。ワールドファ
 | msg, oft | Outlook のメール（MSG） | Microsoft Outlook でメール 1 通（.oft はひな形）を保存したファイル。Qolédé では .eml の形に読み替えて、件名・差出人・宛先・日付・本文と添付ファイルを表示する。 | [MS-OXMSG]・[MS-CFB] (Microsoft の公開仕様) | https://learn.microsoft.com/en-us/openspecs/exchange_server_protocols/ms-oxmsg/ |
 | mht, mhtml | Web ページ（MHTML） | Web ページを画像ごと 1 つのファイルに保存したもの (ブラウザーの「名前を付けて保存」の「Web ページ、単一ファイル」)。 | RFC 2557 | https://ja.wikipedia.org/wiki/MHTML https://www.rfc-editor.org/rfc/rfc2557 |
 | html, htm, xhtml, xht | HTML（Web ページ） | Web ページの記述言語。古い成果品の報告書・閲覧用の目次のページなどに使われる。Qolédé では「ページ」でスクリプトを動かさずに表示し（成果品の中の画像・CSS だけを使い、外へは読みに行かない）、「文字」でソースを見る。フレームのページは中のページへのリンクの一覧にする。 | WHATWG HTML Living Standard | https://html.spec.whatwg.org/ |
+| tex, ltx, latex | LaTeX 文書 | 組版ソフト TeX・LaTeX の元の文書。文字の中に章・数式・図・表の命令を書く。Qolédé では「ページ」で読みやすい形に直して表示する（組んだ紙とは改行・改ページ・図の位置が違う）。\input のファイルと画像は同じ成果品の中から読む。 | LaTeX Project の公開文書（LaTeX2e） | https://ja.wikipedia.org/wiki/LaTeX https://www.latex-project.org/help/documentation/ https://github.com/tmke8/math-core |
+| mml, mathml | MathML | 数式を XML で書く形式。Web ページや Word などとの受け渡しに使われる。Qolédé では数式の形で表示する（意味だけを書いた Content MathML は文字だけ）。 | W3C 勧告 MathML 3.0 = ISO/IEC 40314、MathML Core | https://ja.wikipedia.org/wiki/Mathematical_Markup_Language https://www.w3.org/TR/MathML3/ https://www.w3.org/TR/mathml-core/ |
 | json | JSON（JavaScript Object Notation） | 名前と値の組と配列でデータを表すテキスト形式。Web API や設定ファイルの標準的なデータ交換形式。 | RFC 8259、ECMA-404、ISO/IEC 21778 | https://en.wikipedia.org/wiki/JSON https://www.rfc-editor.org/rfc/rfc8259 https://ecma-international.org/publications-and-standards/standards/ecma-404/ |
 | yaml, yml | YAML | インデントで構造を表す、人間に読みやすいデータ記述形式。設定ファイルによく使われる。 | YAML 1.2 仕様 | https://ja.wikipedia.org/wiki/YAML https://yaml.org/spec/1.2.2/ https://github.com/saphyr-rs/saphyr |
 | prj | PRJ（座標系定義ファイル） | シェープファイル等に付随し、座標系・投影法を WKT（Well-Known Text）で記述したテキストファイル。 | ESRI の WKT 表記（シェープファイル付随ファイル） | https://en.wikipedia.org/wiki/Well-known_text_representation_of_coordinate_reference_systems https://www.ogc.org/standards/wkt-crs/ |

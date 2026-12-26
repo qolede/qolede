@@ -351,7 +351,7 @@ export const Gallery = {
       // 受けない。作り直しても結果は同じで、解析コストだけが無駄になる。
       if (force && fileData.type !== 'cad') return;
       AppState.thumbQueue.push({
-        url: (fileData.type !== 'cad' && fileData.type !== 'office' && fileData.type !== 'text') ? createTrackedObjectURL(fileData.file) : null,
+        url: (fileData.type !== 'cad' && fileData.type !== 'office' && fileData.type !== 'text' && fileData.type !== 'dvi') ? createTrackedObjectURL(fileData.file) : null,
         canvas: cv,
         fileData: fileData,
         px: px,

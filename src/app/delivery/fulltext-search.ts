@@ -23,6 +23,7 @@ import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.1141】
 import { showPreview } from '../shell/show-preview';
 import { decodeMetaXmlBytes, detectEncodingAndReadText } from './file-kinds';
 import { cellNumberText } from '../../office-core/xlsx';   // 【追加 0.3481】数値を表示形式どおりの文字で探す
+import { dviPdfOf } from '../formats/tex/dvi-view';   // 【追加 0.17171】
 import { SpecCheck } from './spec-check-view';
 import { ExtractFiles } from './extract-files';   // 【追加 0.3471】
 import { searchResultCsv } from '../../common/extract-pack';   // 【追加 0.3471】
@@ -32,7 +33,7 @@ type Kind = 'pdf' | 'office' | 'text' | 'epub';   // 本文の取り出し方の
 interface Part { label: string; page: number; text: string; ch?: number; }      // page: PDF のページ (0 始まり)。PDF 以外は -1。ch: EPUB の章 (読む順の番号)
 interface Hit { part: Part; start: number; len: number; n: number; }   // n: そのページ (部分) の中で何番目か
 // ファイル名から、本文を探せる種類 (PDF・Office・文字) を決める。探せなければ null
-const kindOf = (name: string): Kind | null => /\.pdf$/i.test(name) ? 'pdf' : /\.(docx|docm|xlsx|xlsm|pptx|pptm)$/i.test(name) ? 'office' : /\.(txt|csv|md|log|tsv)$/i.test(name) ? 'text' : /\.epub$/i.test(name) ? 'epub' : null;
+const kindOf = (name: string): Kind | null => /\.(pdf|dvi)$/i.test(name) ? 'pdf' : /\.(docx|docm|xlsx|xlsm|pptx|pptm)$/i.test(name) ? 'office' : /\.(txt|csv|md|log|tsv|tex|ltx|latex)$/i.test(name) ? 'text' : /\.epub$/i.test(name) ? 'epub' : null;
 
 export const FullText = {
   el: null as HTMLElement | null,
@@ -210,7 +211,8 @@ export const FullText = {
     const w = window;   // 【変更 0.1564】as any を外した
     if (typeof w.ensurePdfJs === 'function') await w.ensurePdfJs();
     if (!w.pdfjsLib || !w.pdfjsLib.getDocument) return null;
-    const task = w.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+    const dvi = /\.dvi$/i.test(file.name) ? await dviPdfOf(file, null) : null;   // 【追加 0.17171】DVI は PDF にして探す
+    const task = w.pdfjsLib.getDocument({ data: new Uint8Array(await (dvi ? dvi.blob : file).arrayBuffer()) });
     task.onPassword = (cb: (p: string | null) => void) => cb(null);   // パスワードのある PDF は開かない
     let doc: any = null;
     try {
@@ -291,7 +293,7 @@ export const FullText = {
     const idx = AppState.files.findIndex(f => f?.file && String(f.file.customPath || f.name) === path);
     if (idx < 0) { showToast('このファイルはツリーにありません (管理ファイルなど)', 'warning'); return; }
     const fd = AppState.files[idx];
-    const pdf = /\.pdf$/i.test(fd.name);
+    const pdf = /\.(pdf|dvi)$/i.test(fd.name);
     if (pdf) {
       const parts = FullText.cache.get(path);
       const texts = new Map<number, string>();

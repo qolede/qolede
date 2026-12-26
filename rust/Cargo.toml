@@ -3,7 +3,7 @@
 # 作り直すのは npm run wasm。できた .wasm は src/vendor/packs に置いてコミットするので、Rust が無くても npm run release は通る。
 [workspace]
 resolver = "3"   # 【変更 0.14321】edition 2024 に合わせる (2 → 3)
-members = ["jxl", "sevenz", "kernels", "mpeg1", "mpeg2", "xdw", "brotli", "md", "laszip", "draco", "ppt", "jpx"]   # 【追加 0.2662】xdw (DocuWorks、ezpzxdw-core を写して使う)。 【削除 0.1491】inflate (TypeScript にした)。【削除 0.1631】sha256 (kernels に入れた)   # 【追加 0.9711】brotli (同梱の部品を Brotli から広げる、brotli-decompressor)   # 【追加 0.10001】md (Markdown を HTML にする、comrak)   # 【追加 0.10011】laszip (LAZ の展開、laz-rs)   # 【追加 0.10012】draco (glTF の Draco 圧縮の復号、draco-core)   # 【追加 0.12071】jpx (大きな JPEG 2000 を縮めて復号、rusty_jpx)
+members = ["jxl", "sevenz", "kernels", "mpeg1", "mpeg2", "xdw", "brotli", "md", "laszip", "draco", "ppt", "jpx", "tex"]   # 【追加 0.2662】xdw (DocuWorks、ezpzxdw-core を写して使う)。 【削除 0.1491】inflate (TypeScript にした)。【削除 0.1631】sha256 (kernels に入れた)   # 【追加 0.9711】brotli (同梱の部品を Brotli から広げる、brotli-decompressor)   # 【追加 0.10001】md (Markdown を HTML にする、comrak)   # 【追加 0.10011】laszip (LAZ の展開、laz-rs)   # 【追加 0.10012】draco (glTF の Draco 圧縮の復号、draco-core)   # 【追加 0.12071】jpx (大きな JPEG 2000 を縮めて復号、rusty_jpx)   # 【追加 0.17171】tex (DVI・LaTeX、math-core)
 
 [profile.release]
 opt-level = 3
@@ -27,6 +27,9 @@ opt-level = 3
 # 【追加 0.10754】.ppt の予備の読み取り (ppt) は .ppt を開いたときだけ展開する部品なので、大きさを優先する ("s")
 [profile.release.package.ppt]
 opt-level = "s"
+# 【追加 0.17171】TeX・LaTeX・DVI の部品 (tex) も、開いたときだけ展開するので大きさをいちばんに優先する ("z")
+[profile.release.package.tex]
+opt-level = "z"
 
 # 【追加 0.5001】lzma-rust2 0.15.8 (Apache-2.0、zesven の依存) に、展開が進まないとき止める直しを入れたもの (patches/lzma-rust2/README_qolede.txt)。
 # 壊れた 7z で展開が同じ所を回り続け、ページが固まった (誤り・安定性のレビュー 8 巡目 2 回目)。0.26.1 (最新) も同じ作り

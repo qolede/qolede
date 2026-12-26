@@ -1,5 +1,6 @@
 // ファイルの属性の欄 (FileInfo)。【変更 0.450】0.449 まで同じファイルにあった Exif・Svgz・SvgLayers は、
 // formats/image/exif・formats/image/svgz・formats/image/svg-layers に分けた (中身は変えずに移した)。
+import { dviHead, dviMade } from '../formats/tex/dvi-view';   // 【追加 0.17171】
 import { errMessage } from '../../common/errors';   // 【追加 0.3751】
 import { XdwPage, XdwPager } from '../formats/xdw/xdw-view';   // 【追加 0.2662】
 import { xdwInfo } from '../formats/xdw/xdw-read';   // 【追加 0.2662】
@@ -243,6 +244,11 @@ export const FileInfo = {
       const h = fileHead<{ kind: 'jwc' | 'jwk' | 'jws' | 'jww'; ver: number | null }>(6, u8);
       html += FileInfo.row('形式', ({ jwc: 'Jw_cad 図面 (DOS 版 JWC)', jwk: 'Jw_cad 図形 (DOS 版 JWK)', jws: 'Jw_cad 図形登録 (JWS)', jww: 'Jw_cad 図面' } as const)[h.kind]);
       if (h.ver != null) html += FileInfo.row('バージョン', (h.ver / 100).toFixed(2));
+    } else if (ext === 'dvi') {   // 【追加 0.17171】
+      html += FileInfo.row('形式', 'DVI (TeX の出力)');
+      const d = await dviHead(file), made = dviMade(file);
+      if (d) html += FileInfo.row('作成の記録', d);
+      if (made) html += FileInfo.row('ページ数', made.pages + ' ページ') + made.notes.map(n => FileInfo.row('知らせ', n)).join('');
     } else if (ext === 'pdf') {
       const ver = fileHead<{ ver: string | null }>(7, u8).ver;   // 【変更 0.10994】先頭 16 バイトの %PDF- の後は部品で
       html += FileInfo.row('形式', 'PDF');

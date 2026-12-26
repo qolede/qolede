@@ -28,6 +28,7 @@ Qolédé を作る中で分かったファイル形式の中身を、形式の�
 | [shapefile-dbf.md](shapefile-dbf.md) | Shapefile と dBASE の表 (.shp・.shx・.dbf・.prj・.cpg・.dbt・.fpt) | 有り |
 | [legacy-office.md](legacy-office.md) | Word 6.0 / 95 の .doc、Excel 5.0 / 95 の .xls (BIFF5) | 一部のみ |
 | [archives.md](archives.md) | 書庫とディスクのイメージ (.zip・.lzh・.tar・.gz・.7z・.rar・.iso・.udf) | 有り (LZH を除く) |
+| [tex-dvi.md](tex-dvi.md) | TeX の DVI・LaTeX の文書 (.dvi・.tex) | 有り (DVI。日本語の拡張は pTeX の資料) |
 | [dm.md](dm.md) | 数値地形図データ (DM・拡張 DM、.dm・.dmi) | 有り |
 | [sima.md](sima.md) | SIMA (測量データ共通フォーマット、.sim・.sima) | 有り (Qolédé は見本から読み解いた) |
 | [landxml.md](landxml.md) | LandXML 1.2・J-LandXML | 有り |

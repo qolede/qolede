@@ -601,6 +601,7 @@ const PrintUi_ = {
     const start = document.getElementById('start-screen');
     if (!fd || (start && start.style.display !== 'none')) return { kind: 'none', fd: null };
     if (fd.type === 'folder' && PrintUi.shown('view-folder')) return { kind: 'folder', fd };
+    if (fd.type === 'dvi' && PdfPane.session?.pdf) return { kind: 'dvi', fd };   // 【追加 0.17171】
     if (PdfDisplay.isPdf(fd)) return { kind: 'pdf', fd, mode: PdfDisplay.activeMode };
     const r = window.currentCadRenderer;
     if (PrintUi.shown('view-cad-drawing') && r && r.doc && r.ctx) return { kind: 'cad', fd, renderer: r };
@@ -742,6 +743,11 @@ const PrintUi_ = {
           } else note.push('表示中の' + (cur.sub === 'docx' ? 'ページ' : 'スライド') + ' (' + (pg + 1) + ' 枚目) を ' + PrintUi.dpi() + 'dpi の画像にして印刷します。');
         }
         break;
+      case 'dvi':   // 【追加 0.17171】組み直した PDF を別のタブで開いて、ブラウザーの PDF の印刷を使う
+        can = false;
+        h += '<p class="pr-what">DVI: ' + name + '</p><p class="set-note pr-msg">DVI は PDF に直したものを別のタブで開いて、そのタブの印刷ボタン (🖨) か Ctrl+P で印刷してください。</p>' +
+          '<p><button type="button" class="pr-btn" id="pr-dvi-open">PDF にして開く</button></p>';
+        break;
       case 'pdf':
         h += '<p class="pr-what">PDF: ' + name + '</p>';
         if (cur.mode === 'pdfjs') {
@@ -797,6 +803,8 @@ const PrintUi_ = {
     pop.querySelector('#pr-x').addEventListener('click', () => PrintUi.close());
     if (PrintUi.album) PrintUi.album.bindEntry(pop);   // 【追加 0.965】
     if (PrintUi.catalog) PrintUi.catalog.bindEntry(pop);   // 【追加 0.1067】
+    // 【追加 0.17171】「標準PDFビューワで開く」と同じ行き先 (作った PDF の blob:)
+    pop.querySelector('#pr-dvi-open')?.addEventListener('click', () => pageEl('pdf-native').click());
     const nat = pop.querySelector('#pr-to-native');
     if (nat) nat.addEventListener('click', () => { PrintUi.close(); const b = document.getElementById('tb-pdf-native'); if (b) b.click(); });
     PrintUi.updateScaleNote();

@@ -530,3 +530,12 @@ export const GS_GLB_BYTES = mb(600);                // .glb の BIN の塊の大
 export const GS_KSPLAT_BYTES = mb(600);             // .ksplat の大きさの上限 (全体を部品の記憶に置くため)
 export const GS_CANVAS_SPLATS = 40000;              // canvas の描き手が 1 コマに描く楕円の数 (これより多ければ間引く)
 export const GS_WORKGROUPS = 65_535;               // 【追加 0.12021】WebGPU の計算の段を 1 回に走らせる組の数の上限 (仕様の最小の保証。1 組 256 個)
+// 【追加 0.17171】TeX・LaTeX・DVI (formats/tex)
+export const DVI_FILE_BYTES = mb(128);              // PDF に組み直す DVI の大きさ
+export const DVI_THUMB_FILE_BYTES = mb(16);         // 縮小画像を作る DVI の大きさ
+export const DVI_IMAGES = 400;                      // DVI に貼る画像の数
+export const DVI_IMAGE_BYTES = mb(40);              // DVI に貼る画像 1 枚の大きさ
+export const DVI_IMAGES_BYTES = mb(300);            // DVI に貼る画像の合計 (PDF の中に入るため)
+export const DVI_IMAGE_PIXELS = 40_000_000;         // JPEG に直す画像の画素の数
+export const TEX_INPUT_FILES = 200;                 // LaTeX の文書が読み込むファイルの数
+export const TEX_INPUT_BYTES = mb(16);              // LaTeX の文書が読み込むファイルの大きさの合計

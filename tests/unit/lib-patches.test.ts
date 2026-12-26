@@ -179,6 +179,8 @@ describe('台帳の外で書き換えない', () => {
       "rar.ts from '../vendor/rar/rar.wasm.br.b64.txt?pack'",   // 【追加 0.4842】libarchive の RAR・RAR5 の読み取り (自前で組んだ wasm、書き換えない)
       "sevenz.ts from '../vendor/sevenz/sevenz.wasm.br.b64.txt?pack'",   // 【追加 0.1193】rust/sevenz (zesven) の wasm   // 【追加 0.1082】@file-viewer/ppt (書き換えない)
       "step-read.ts from '../../../vendor/occt/occt-import-js.wasm.br.b64.txt?pack'",
+      "tex-wasm.ts from '../../../vendor/tex/tex.wasm.br.b64.txt?pack'",   // 【追加 0.17171】rust/tex (DVI・TeX の読み取り。数式は math-core) の wasm
+      "tex-wasm.ts from '../../../vendor/texfonts/texfonts.bin.br.b64.txt?pack'",   // 【追加 0.17171】AMSFonts などの字体 62 書体 (OFL 1.1、名前の表と一緒に 1 つにまとめただけ)
       "worker.ts from '../vendor/occt/occt-import-js.glue.gz.b64.txt?raw'",
       "xdw-read.ts from '../../../vendor/xdw/xdw.wasm.br.b64.txt?pack'",   // 【追加 0.2662】rust/xdw (ezpzxdw-core) の wasm
     ]);
