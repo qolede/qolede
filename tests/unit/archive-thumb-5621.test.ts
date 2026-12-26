@@ -2,6 +2,7 @@
 // 【追加 0.5621】大きな LZH・7z の縮小画像にも中身の名前を出す。LZH は頭だけを順に読み (lzhHeads)、7z は末尾の目次だけを読む (sevenzHeadOnly・sevenzHeads)
 import { describe, expect, it } from 'vitest';
 import { lzhEntries, lzhHeads, sevenzHeads } from '../../src/common/archive';
+import '../../src/common/sevenz-pack';
 import { sevenzHeadOnly, sevenzList } from '../../src/common/sevenz';
 import { buildLzh } from '../fixtures/lzh-make.mjs';
 

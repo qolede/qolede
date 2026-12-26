@@ -128,11 +128,11 @@ fn read_image(r: &mut Rd, cv: &Caps, depth: u32) -> Option<Img> {   // 画像の
     if r.u() == 2 {
         r.u(); let n = r.u() as usize; let b = r.take(n).to_vec();
         let d = play(&b, Caps { records: cv.records / 4.0, parts: cv.parts / 4.0, pixels: cv.pixels / 4.0, bytes: cv.bytes / 4.0 }, depth + 1)?;
-        return Some(Img { w: d.w, h: d.h, mime: "image/svg+xml", data: d.svg });
+        return Some(Img { w: d.w, h: d.h, mime: "image/svg+xml", data: d.svg, ..Img::default() });
     }
     let (w, h, stride, fmt, kind) = (r.u() as usize, r.u() as usize, r.u() as i32 as i64, r.u(), r.u());
     let left = r.left();
-    if kind == 1 { let b = r.take(left); let (mime, w, h) = sniff(b)?; if !(w >= 1.0 && h >= 1.0) { return None; } return Some(Img { w, h, mime, data: b.to_vec() }); }
+    if kind == 1 { let b = r.take(left); let (mime, w, h) = sniff(b)?; if !(w >= 1.0 && h >= 1.0) { return None; } return Some(Img { w, h, mime, data: b.to_vec(), ..Img::default() }); }
     if w == 0 || h == 0 || w > 65535 || h > 65535 || (w * h) as f64 > cv.pixels { return None; }
     let bpp = (fmt >> 8 & 255) as usize; let mut pal = vec![];
     if fmt & 0x10000 != 0 { r.u(); let n = r.count(4).min(256); pal = (0..n).map(|_| r.u()).collect(); }

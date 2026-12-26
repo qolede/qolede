@@ -3,6 +3,7 @@
 //   rust/sevenz の bcj2_folder。0.5061 までは 1 件ごとに塊を頭から展開し直し、小さな exe・dll 2,000 個の書庫で 66 秒ページが固まった
 import { describe, expect, it } from 'vitest';
 import { readArchive } from '../../src/common/archive';
+import '../../src/common/sevenz-pack';
 import { sevenzExtract, sevenzList } from '../../src/common/sevenz';
 
 // 7-Zip 16.02 で作った小さな書庫 (-mf=BCJ2: 主の流れ LZMA2、CALL・JUMP は LZMA、範囲の流れはそのまま。ソリッド): bin/m00.dll〜m11.dll

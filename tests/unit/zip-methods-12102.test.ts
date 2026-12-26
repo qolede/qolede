@@ -1,6 +1,6 @@
 // 【追加 0.12102】ZIP の Deflate 以外の方式 (BZip2・LZMA・Zstandard・XZ・PPMd) の展開。見本は fixtures/zip-methods-make.py が作り ref/zip-methods-data.ts に入れる
 import { describe, expect, test } from 'vitest';
-import '../../src/common/sevenz';
+import '../../src/common/sevenz-pack';
 import { ZipReader } from '../../src/common/zip';
 import * as data from './ref/zip-methods-data';
 

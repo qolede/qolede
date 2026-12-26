@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { archiveKind, listArchive, readArchive } from '../../src/common/archive';
+import '../../src/common/sevenz-pack';
 import { isSevenz, sevenzList } from '../../src/common/sevenz';
 
 // 7-Zip 23.01 で作った小さな書庫 (LZMA2・ソリッド): a.txt・empty.dat・写真/測点.txt (同じ行 50 回)

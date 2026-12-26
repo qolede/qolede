@@ -1102,7 +1102,7 @@ pub(crate) fn background(b: &[u8], j: &mut J) {
         if t == 0xfffe { break; }
         let d0 = o + 6;
         let l = l as usize;
-        if d0 + l > b.len() { break; }
+        if l > b.len() - d0 { break; }   // 【修正 0.17401】d0 + l は 32 ビットであふれ、壊れた長さで文書が開けなかった
         let d = &b[d0..d0 + l];
         if t == 0x0c { kind = be32(b, d0).unwrap_or(0); }
         else if t == 0x0d {
