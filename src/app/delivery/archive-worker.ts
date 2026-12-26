@@ -15,7 +15,9 @@ self.onmessage = async (e: MessageEvent) => {
     if (kernels) provideKernels(kernels);
     (kind === '7z' ? setSevenzSource : setRarSource)(() => Promise.resolve(module));
     const out = await (kind === '7z' ? sevenzExtract : rarExtract)(u8, each, total);
-    post({ out }, out.map(o => o.data.buffer));
+    // 【変更 0.12462】結果を渡せないとき (メモリーが足りないなど) は、書庫の誤りにせず空の返事にして、本体にその場で展開してもらう。
+    // これまでは渡すときの誤りも下の catch に入り、開ける書庫を「開けない」と知らせることがあり得た
+    try { post({ out }, out.map(o => o.data.buffer)); } catch { post({}); }
   } catch (err) {
     post({ kind: errorKind(err), message: String((err as Error)?.message || err) });
   }

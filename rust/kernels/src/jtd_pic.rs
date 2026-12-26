@@ -214,7 +214,7 @@ fn image_at(b: &[u8], mut start: usize, pix: f64) -> Option<(u32, u32, u32, usiz
         width = le32(b, start + 18); height = (le32(b, start + 22) as i32).unsigned_abs();
         if width > i32::MAX as u32 { return None; }
         let (bits, comp) = (le16(b, start + 28) as u64, le32(b, start + 30));
-        if comp == 0 && le32(b, start + 10) as u64 + (width as u64 * bits).div_ceil(32) * 4 * height as u64 > length as u64 { return None; }
+        if comp == 0 && (le32(b, start + 10) as u64).saturating_add((width as u64 * bits).div_ceil(32).saturating_mul(4).saturating_mul(height as u64)) > length as u64 { return None; }
         5
     } else { return None; };
     if width == 0 || height == 0 || width as f64 * height as f64 > pix { return None; }
