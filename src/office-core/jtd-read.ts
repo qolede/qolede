@@ -118,9 +118,15 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
   }
   const end = r.end();
   // 本文の参照位置と結び付けた画像 (placement)・図 (geometry、寸法の控え)。寸法の単位は 0.01mm
-  for (const [vec, i, index, frameRef, x, y, width, height, anchorByte] of end.place) {
-    const g = { index, frameRef, x, y, width, height, vector: vec === 1, anchorByte };
+  for (const [vec, i, index, frameRef, x, y, width, height, anchorByte, ...crop] of end.place) {
+    const g: any = { index, frameRef, x, y, width, height, vector: vec === 1, anchorByte };
+    if (crop.length === 4) g.crop = crop;   // 【追加 0.12381】切り抜いた写真: 切る前の全体の幅・高さ、左・上で切った量
     if (vec) vectors[i].geometry = g; else images[i].placement = g;
+  }
+  // 【追加 0.12381】文字枠の中の絵は、文字枠の中の図形と同じ表 (枠の番号 → 物) に入れ、文字枠を置くときに一緒に置く (jtd-layout.ts の boxFigures)
+  if (formatted && end.boxed.length) {
+    const byFrame: Map<number, any> = formatted.figures || (formatted.figures = new Map());
+    for (const [i, id, x, y, w, h] of end.boxed) if (!byFrame.has(id)) { images[i].boxFrame = { x, y, w, h, fixed: false, corner: true }; byFrame.set(id, images[i]); }
   }
   const anchors = end.anchors.map(i => tokens[i]);
   if (bytes && !isFragments) for (const t of anchors) { const j = anchorJoined(bytes, t.byteStart); if (j !== null) t.joined = j; }   // 【追加 0.12061】

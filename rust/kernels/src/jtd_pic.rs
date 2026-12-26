@@ -90,17 +90,21 @@ fn json_num(o: &mut Vec<u8>, x: f64) { let mut t = String::new(); js_num_push(&m
 
 // ---- 埋め込みの画像 (jtd.ts の pictureStart・embeddedJpeg・embeddedImage・embeddedDib) ----
 /// 画像の中身の始まり。合わなければ None
-fn picture_start(b: &[u8]) -> Option<usize> {
-    if b.len() < 42 || b[0] < 4 || b[0] > 9 || b[1] != 0 || b[2] != 1 || b[3] != 0 { return None; }
-    let l = b[16] as usize;
-    let n = if b.len() >= 23 + l { le32(b, 19 + l) } else { 0 };
-    if n > 4 { return None; }
-    let start = 42 + l + 24 * n as usize;
-    if start > b.len() { None } else { Some(start) }
+fn picture_starts(b: &[u8]) -> Vec<usize> {
+    if b.len() < 42 || b[0] < 4 || b[0] > 9 || b[1] != 0 || b[2] != 1 || b[3] != 0 { return Vec::new(); }
+    let a = 17 + b[16] as usize;
+    let n = if b.len() >= a + 6 { le32(b, a + 2) } else { 0 };
+    // 【変更 0.12381】0.12301 までは a + 25 + 24n (n = a + 2 の値) だけを見ていて、n が 2 の JPEG・PNG・GIF (見本の 855 個) を読めなかった。
+    // 長さの欄は a + 21・a + 25・a + 69 のどれかにあり、画像はその直後から始まる
+    let mut out = if n <= 4 { vec![a + 25 + 24 * n as usize] } else { Vec::new() };
+    for at in [a + 25, a + 29, a + 73] { if !out.contains(&at) { out.push(at); } }
+    out.retain(|&at| at <= b.len());
+    out
 }
 /// JPEG: (幅, 高さ, 始まり, 終わり)
-fn embedded_jpeg(b: &[u8], pix: f64) -> Option<(u32, u32, usize, usize)> {
-    let start = picture_start(b)?;
+fn embedded_jpeg(b: &[u8], pix: f64) -> Option<(u32, u32, usize, usize)> { picture_starts(b).into_iter().find_map(|at| jpeg_at(b, at, pix)) }
+/// start から始まる JPEG。長さは直前の 4 バイト
+fn jpeg_at(b: &[u8], start: usize, pix: f64) -> Option<(u32, u32, usize, usize)> {
     let length = le32(b, start - 4) as usize;
     let end = start.saturating_add(length);   // 【修正 0.11931】壊れた長さで 32 ビットの足し算があふれないように (下の n・size も同じ)
     if length < 4 || end > b.len() || b.get(start) != Some(&255) || b.get(start + 1) != Some(&216) { return None; }
@@ -133,10 +137,21 @@ fn embedded_jpeg(b: &[u8], pix: f64) -> Option<(u32, u32, usize, usize)> {
     if !saw || width == 0 || height == 0 || width as f64 * height as f64 > pix { return None; }
     Some((width, height, start, end))
 }
-/// 画像の種類 (1 JPEG・2 PNG・3 GIF・4 EMF (幅・高さは無く、始まりと長さ))
-pub(crate) fn embedded_image(b: &[u8], pix: f64) -> Option<(u32, u32, u32, usize, usize)> {
-    if let Some((w, h, s, e)) = embedded_jpeg(b, pix) { return Some((1, w, h, s, e)); }
-    let mut start = picture_start(b)?;
+/// 画像の種類 (1 JPEG・2 PNG・3 GIF・4 EMF (幅・高さは無く、始まりと長さ)・5 BMP 【追加 0.12381】)
+/// 【追加 0.12381】画像のすぐ後ろの記録にある向き: 右回りの角度 (90・180・270) + 上下の裏返しなら 0x10000。記録が無い・短いときは 0。
+/// 角度は画像の終わりから 9 バイト目 (u16)、裏返しは 29 バイト目。PNG は記録が 4 バイト短く、その分だけ前 (PNG は実物が無く推測)。
+/// JPEG・GIF の 77 個のうち、PDF のある 70 個で照合した。JPEG の EXIF の向きは足さない (足すと 2 重に回る)
+pub(crate) fn turn_of(b: &[u8], kind: u32, end: usize) -> u32 {
+    let d = if kind == 2 { 4 } else { 0 };
+    if end + 30 - d > b.len() { return 0; }
+    let a = le16(b, end + 9 - d);
+    if !matches!(a, 90 | 180 | 270) { return 0; }
+    a | if b[end + 29 - d] == 1 { 0x10000 } else { 0 }
+}
+pub(crate) fn embedded_image(b: &[u8], pix: f64) -> Option<(u32, u32, u32, usize, usize)> { picture_starts(b).into_iter().find_map(|at| image_at(b, at, pix)) }
+/// start から始まる画像。長さは直前の 4 バイト (0 なら、続く 4 バイトが長さで、画像はその後ろ)
+fn image_at(b: &[u8], mut start: usize, pix: f64) -> Option<(u32, u32, u32, usize, usize)> {
+    if let Some((w, h, s, e)) = jpeg_at(b, start, pix) { return Some((1, w, h, s, e)); }
     let mut length = le32(b, start - 4) as usize;
     if length == 0 { if start + 4 > b.len() { return None; } length = le32(b, start) as usize; start += 4; }
     let end = start.saturating_add(length);   // 【修正 0.11931】壊れた長さで 32 ビットの足し算があふれないように (下の n・size も同じ)
@@ -195,6 +210,12 @@ pub(crate) fn embedded_image(b: &[u8], pix: f64) -> Option<(u32, u32, u32, usize
         }
         if !ended || frames == 0 { return None; }
         kind = 3;
+    } else if matchs(b, start, b"BM") && length > 54 && le32(b, start + 14) >= 40 && (le32(b, start + 10) as usize) < length {   // 【追加 0.12381】
+        width = le32(b, start + 18); height = (le32(b, start + 22) as i32).unsigned_abs();
+        if width > i32::MAX as u32 { return None; }
+        let (bits, comp) = (le16(b, start + 28) as u64, le32(b, start + 30));
+        if comp == 0 && le32(b, start + 10) as u64 + (width as u64 * bits).div_ceil(32) * 4 * height as u64 > length as u64 { return None; }
+        kind = 5;
     } else { return None; }
     if width == 0 || height == 0 || width as f64 * height as f64 > pix { return None; }
     Some((kind, width, height, start, end))
@@ -312,7 +333,7 @@ pub(crate) fn snapshot32(b: &[u8], pix: f64, max_records: f64) -> Option<Snap> {
 
 // ---- JSSnapShot32 の線・図形・文字を SVG に (jtd.ts の gciSvg) ----
 #[derive(Clone)]
-struct FontObj { font: Option<Vec<u16>>, size: Option<i64>, angle: f64 }
+struct FontObj { font: Option<Vec<u16>>, size: Option<i64>, angle: f64, align: Option<i64> }
 fn hex(c: u32) -> String { format!("#{:02x}{:02x}{:02x}", c & 255, (c >> 8) & 255, (c >> 16) & 255) }   // 色 (0x00BBGGRR) を #rrggbb にする
 fn pen_hex(c: u32) -> String { if c & 0xffffff == 0xffffff { "#000000".to_string() } else { hex(c) } }   // ペンの色を #rrggbb にする (白は黒にする)
 fn ok(n: f64) -> bool { n.is_finite() && n.abs() < 1e6 }   // 座標として使える数か (有限で 100 万未満)
@@ -344,17 +365,19 @@ fn bmp1(b: &[u8], q: usize, end: usize) -> Option<(usize, usize, Vec<u8>)> {
     }
     Some((w, h, out))
 }
-struct Gci { w: u32, h: u32, svg: U, texts: Vec<Vec<u16>> }
-fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {   // GCI の描画命令の列を読み、ペン・ブラシ・書体・変換の状態を保ちながら図形・文字の並びにする (大きさが 0 か side を超えれば None)
+struct Gci { w: f64, h: u32, svg: U, texts: Vec<Vec<u16>> }
+/// stretch: 【追加 0.12381】枠に合わせて横だけ伸ばす割合 (1 ならそのまま)。字と線の太さは伸ばさない (一太郎の PDF で確認)
+fn gci(b: &[u8], side: f64, stretch: f64) -> R<Option<Gci>> {   // GCI の描画命令の列を読み、ペン・ブラシ・書体・変換の状態を保ちながら図形・文字の並びにする (大きさが 0 か side を超えれば None)
     let v = V(b);
     let (w, h) = (v.u32(72)?, v.u32(76)?);
     if !(w > 0 && h > 0 && w as f64 <= side && h as f64 <= side) { return Ok(None); }
-    let (mut ox, mut oy, mut sx, mut sy) = (0f64, 0f64, 1f64, 1f64);
+    let (mut ox, mut oy, mut sx, mut sy) = (0f64, 0f64, stretch, 1f64);
     let (mut pen_c, mut pen_w, mut dash, mut brush, mut text_c) = ("#000000".to_string(), 1f64, None::<String>, "#ffffff".to_string(), "#000000".to_string());
     let (mut font, mut size, mut angle, mut in_path, mut mark_r): (Option<Vec<u16>>, Option<i64>, f64, bool, i64) = (None, None, 0.0, false, 18);
     let mut objs: Vec<FontObj> = Vec::new();
     let mut fmap: crate::jsutil::FxMap<u32, usize> = Default::default();
     let mut fsel: Option<usize> = None;
+    let mut align: Option<i64> = None;   // 【追加 0.12381】文字揃え。0 は 200 の座標が字の左上 (数式)、224 は字の中央 (花子)
     // 【追加 0.12301】tools: 番号ごとのペン・塗り、bar: 線 202 の太さ、clip: 切り抜きの範囲を作っている間 (104〜105)、path: 今の点から続く線 (208・212・215)
     let mut tools: crate::jsutil::FxMap<u32, Tool> = Default::default();
     let (mut bar, mut clip, mut path) = (0i64, false, U::default());
@@ -362,6 +385,7 @@ fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {   // GCI の描画命令の列�
     // area・areas・cut: 作っている切り抜きの範囲・番号ごとの範囲・選んだ範囲 (左・上・右・下。画像だけに使う)
     let (mut raw_w, mut line_w, mut keep_xf) = (0i64, 0i64, Vec::<(f64, f64, f64, f64)>::new());
     let (mut area, mut cut): (Option<[f64; 4]>, Option<[f64; 4]>) = (None, None);
+    let (mut dots, mut dotted) = (false, false);   // 【追加 0.12381】点の格子で塗るか・使ったか
     let mut areas: crate::jsutil::FxMap<u32, [f64; 4]> = Default::default();
     let wide = |raw: i64, line: i64, sx: f64| jmax(0.6, if raw > 0 { raw } else { line } as f64 * sx);
     let name16 = |q: u64, end: u64| -> R<Option<Vec<u16>>> {
@@ -390,14 +414,15 @@ fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {   // GCI の描画命令の列�
         }
         else if t == 36 && n >= 16 { ox = v.i32(p + 8)? as f64; oy = v.i32(p + 12)? as f64; }
         else if t == 40 && n >= 24 && v.i32(p + 12)? != 0 && v.i32(p + 20)? != 0 { sx *= v.i32(p + 8)? as f64 / v.i32(p + 12)? as f64; sy *= v.i32(p + 16)? as f64 / v.i32(p + 20)? as f64; }
-        else if t == 163 && n >= 24 { pen_c = pen_hex(v.u32(p + 16)?); raw_w = v.i32(p + 20)? as i64; pen_w = wide(raw_w, line_w, sx); }
-        else if t == 115 && n >= 12 { line_w = v.i32(p + 8)? as i64; pen_w = wide(raw_w, line_w, sx); }   // 【追加 0.12301】線の太さ
-        else if t == 165 && n >= 20 { brush = hex(v.u32(p + 16)?); }
+        else if t == 163 && n >= 24 { pen_c = pen_hex(v.u32(p + 16)?); raw_w = v.i32(p + 20)? as i64; pen_w = wide(raw_w, line_w, sx / stretch); }
+        else if t == 115 && n >= 12 { line_w = v.i32(p + 8)? as i64; pen_w = wide(raw_w, line_w, sx / stretch); }   // 【追加 0.12301】線の太さ
+        else if t == 165 && n >= 20 { let c = v.u32(p + 16)?; brush = match c { 0 => "#ffffff".to_string(), 0xffffff => "#000000".to_string(), _ => hex(c) }; }   // 【変更 0.12381】花子は 0 が白、FFFFFF が黒 (PDF で確認)。前は逆で、矢印の頭が白抜きになった
         else if t == 113 && n >= 12 { text_c = pen_hex(v.u32(p + 8)?); }
         else if t == 117 && n >= 16 {   // 【変更 0.12301】0.12191 までは破線だけで、点線・鎖線を実線にしていた
             let unit = if n >= 20 { v.i32(p + 16)? as f64 } else { 0.0 };   // 模様の 1 目盛り。線種 -1 は PDF で切れ目の無い線
-            dash = dash_of(v.i32(p + 12)? as i64, unit * (sx.abs() + sy.abs()) / 2.0);
+            dash = dash_of(v.i32(p + 12)? as i64, unit * (sx.abs() / stretch + sy.abs()) / 2.0);
         }
+        else if t == 136 && n >= 12 { dots = v.i32(p + 8)? == 43; }   // 【追加 0.12381】塗りの模様。43 は点の格子、16 はべた
         else if t == 76 { in_path = true; path = U::default(); }
         else if t == 77 {   // 【変更 0.12301】76〜77 の間の線で囲んだ所を塗る (数式の根号・かっこ)
             if in_path && !path.0.is_empty() { svg.s("<path d=\""); svg.0.append(&mut path.0); svg.s("\" fill=\""); svg.s(&brush); svg.s("\"/>"); parts += 1; }
@@ -451,7 +476,7 @@ fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {   // GCI の描画命令の列�
             let close = v.u32(p + 8)? == 1;
             if close && !path.0.is_empty() { path.s("Z"); }
             if !in_path && !path.0.is_empty() {
-                svg.s("<path d=\""); svg.0.append(&mut path.0); svg.s("\" fill=\""); svg.s(if close { &brush } else { "none" }); svg.s("\"");
+                svg.s("<path d=\""); svg.0.append(&mut path.0); svg.s("\" fill=\""); svg.s("none"); svg.s("\"");
                 st(&mut svg, &pen_c, pen_w, &dash); svg.s("/>"); parts += 1;
             }
         }
@@ -459,13 +484,13 @@ fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {   // GCI の描画命令の列�
             let c = [xf(v.i32(p + 8)? as f64), yf(v.i32(p + 12)? as f64), xf(v.i32(p + 16)? as f64), yf(v.i32(p + 20)? as f64)];
             if c.iter().all(|&x| ok(x)) {
                 svg.s("<line x1=\""); svg.n(c[0]); svg.s("\" y1=\""); svg.n(c[1]); svg.s("\" x2=\""); svg.n(c[2]); svg.s("\" y2=\""); svg.n(c[3]); svg.s("\"");
-                st(&mut svg, "#000000", jmax(0.6, bar as f64 * sx), &None); svg.s("/>"); parts += 1;
+                st(&mut svg, "#000000", jmax(0.6, bar as f64 * sx / stretch), &None); svg.s("/>"); parts += 1;
             }
         }
         else if t == 79 && n >= 16 { mark_r = v.i32(p + 12)?; }
         else if t == 193 && n >= 24 {
             let cnt = v.u32(p + 8)? as u64;
-            let r = jmax(0.8, mark_r as f64 * sx);
+            let r = jmax(0.8, mark_r as f64 * sx / stretch);
             let mut i = 0u64;
             while i < cnt && 24 + i * 8 <= n {
                 let x = xf(v.i32(p + 16 + i * 8)? as f64);
@@ -475,8 +500,9 @@ fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {   // GCI の描画命令の列�
             }
         }
         else if t == 148 && n >= 40 {
-            let mut o = FontObj { font: None, size: None, angle: 0.0 };
-            let (fp, mp) = (v.u32(p + 28)? as u64, v.u32(p + 36)? as u64);
+            let mut o = FontObj { font: None, size: None, angle: 0.0, align: None };
+            let (fp, ap, mp) = (v.u32(p + 28)? as u64, v.u32(p + 32)? as u64, v.u32(p + 36)? as u64);
+            if ap >= 24 && p + 16 + ap + 24 <= p + n { o.align = Some(v.i32(p + 16 + ap + 20)?); }   // 【追加 0.12381】文字揃え (157 の +32 と同じ)
             if fp >= 24 && p + 16 + fp + 92 <= p + n { o.font = name16(p + 16 + fp, p + n)?; }
             if mp >= 24 && p + 16 + mp + 56 <= p + n { o.size = Some(v.i32(p + 16 + mp + 8)?); o.angle = v.i32(p + 16 + mp + 28)? as f64 / 10.0; }
             let key = v.u32(p + 12)?;
@@ -485,7 +511,7 @@ fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {   // GCI の描画命令の列�
         }
         else if t == 96 && n >= 12 {
             match tools.get(&v.u32(p + 8)?) {   // 【追加 0.12301】
-                Some(Tool::Pen(c, w)) => { pen_c = c.clone(); raw_w = *w; pen_w = wide(raw_w, line_w, sx); }
+                Some(Tool::Pen(c, w)) => { pen_c = c.clone(); raw_w = *w; pen_w = wide(raw_w, line_w, sx / stretch); }
                 Some(Tool::Brush(c)) => brush = c.clone(),
                 Some(Tool::Bar(w)) => bar = *w,
                 None => {}
@@ -495,6 +521,7 @@ fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {   // GCI の描画命令の列�
                 let o = &objs[k];
                 if let Some(f) = &o.font { font = Some(f.clone()); }
                 if let Some(s) = o.size { size = Some(s); angle = o.angle; }
+                if o.align.is_some() { align = o.align; }
             }
         }
         else if t == 101 && n >= 12 { let key = v.u32(p + 8)?; tools.remove(&key); let o = fmap.remove(&key); if o.is_some() && o == fsel { fsel = None; } }
@@ -503,6 +530,7 @@ fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {   // GCI の描画命令の列�
             for i in 0..32u64 { if p + 40 + i * 2 + 2 > p + n { break; } let c = v.u16(p + 40 + i * 2)? as u16; if c == 0 { break; } s.push(c); }
             if !s.is_empty() && s.iter().all(|&c| c >= 0x20) { font = Some(s.clone()); if let Some(k) = fsel { objs[k].font = Some(s); } }
         }
+        else if t == 157 && n >= 36 { align = Some(v.i32(p + 32)?); if let Some(k) = fsel { objs[k].align = align; } }   // 【追加 0.12381】
         else if t == 159 && n >= 44 { size = Some(v.i32(p + 20)?); angle = v.i32(p + 40)? as f64 / 10.0; if let Some(k) = fsel { objs[k].size = size; objs[k].angle = angle; } }
         else if t == 194 && n >= 24 {
             let c = [xf(v.i32(p + 8)? as f64), yf(v.i32(p + 12)? as f64), xf(v.i32(p + 16)? as f64), yf(v.i32(p + 20)? as f64)];
@@ -516,11 +544,9 @@ fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {   // GCI の描画命令の列�
                 let mut pts = Vec::with_capacity(cnt as usize);
                 for i in 0..cnt { pts.push((xf(v.i32(p + 20 + i * 8)? as f64), yf(v.i32(p + 24 + i * 8)? as f64))); }
                 if pts.iter().all(|q| ok(q.0) && ok(q.1)) {
-                    let last = pts[pts.len() - 1];
-                    let closed = cnt > 2 && pts[0].0 == last.0 && pts[0].1 == last.1;
                     svg.s("<polyline points=\"");
                     for (k, q) in pts.iter().enumerate() { if k > 0 { svg.s(" "); } svg.n(q.0); svg.s(","); svg.n(q.1); }
-                    svg.s("\" fill=\""); svg.s(if in_path || closed { &brush } else { "none" }); svg.s("\"");
+                    svg.s("\" fill=\""); svg.s(if in_path { if dots { dotted = true; "url(#dot)" } else { &brush } } else { "none" }); svg.s("\"");
                     if in_path { svg.s(" stroke=\"none\""); } else { st(&mut svg, &pen_c, pen_w, &dash); }
                     svg.s("/>"); parts += 1;
                 }
@@ -531,11 +557,13 @@ fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {   // GCI の描画命令の列�
             let (a1, b1, a2, b2) = (v.i32(p + 32)?, v.i32(p + 36)?, v.i32(p + 40)?, v.i32(p + 44)?);
             if [cx, cy, rx, ry].iter().all(|&x| ok(x)) && rx > 0.0 && ry > 0.0 {
                 if a1 == 0 && b1 == 0 && a2 == 0 && b2 == 0 {
-                    svg.s("<ellipse cx=\""); svg.fx(cx); svg.s("\" cy=\""); svg.fx(cy); svg.s("\" rx=\""); svg.fx(rx); svg.s("\" ry=\""); svg.fx(ry); svg.s("\" fill=\""); svg.s(&brush); svg.s("\"");
-                    st(&mut svg, &pen_c, pen_w, &dash); svg.s("/>");
+                    svg.s("<ellipse cx=\""); svg.fx(cx); svg.s("\" cy=\""); svg.fx(cy); svg.s("\" rx=\""); svg.fx(rx); svg.s("\" ry=\""); svg.fx(ry); svg.s("\" fill=\""); svg.s(if in_path { if dots { dotted = true; "url(#dot)" } else { &brush } } else { "none" }); svg.s("\"");
+                    if in_path { svg.s(" stroke=\"none\""); } else { st(&mut svg, &pen_c, pen_w, &dash); } svg.s("/>");
                 } else {
-                    let s0 = unsafe { js_atan2(b1 as f64, a1 as f64) };
-                    let e0 = unsafe { js_atan2(b2 as f64, a2 as f64) };
+                    // 【変更 0.12381】始点・終点は中心からの座標なので、縦横の半径で割って角にする。前は縦長の弧の端がずれた
+                    let (ru, rv) = ((v.i32(p + 24)? as f64 - v.i32(p + 8)? as f64).abs(), (v.i32(p + 20)? as f64 - v.i32(p + 12)? as f64).abs());
+                    let s0 = unsafe { js_atan2(b1 as f64 / rv, a1 as f64 / ru) };
+                    let e0 = unsafe { js_atan2(b2 as f64 / rv, a2 as f64 / ru) };
                     let mut d = e0 - s0;
                     while d <= 0.0 { d += 2.0 * std::f64::consts::PI; }
                     let pt = |s: &mut U, a: f64| { s.fx(cx + rx * unsafe { js_cos(a) }); s.s(","); s.fx(cy + ry * unsafe { js_sin(a) }); };
@@ -556,7 +584,7 @@ fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {   // GCI の描画命令の列�
                 for i in 0..cnt { let c = v.u16(p + 44 + i * 2)? as u16; if c >= 0x20 { s.push(c); keep.push(i as usize); } }
                 let x = xf(v.i32(p + 8)? as f64);
                 let y = yf(v.i32(p + 12)? as f64);
-                let fs = match size { Some(z) if z > 0 => z as f64 * sx, _ => 10.0 };
+                let fs = match size { Some(z) if z > 0 => z as f64 * sx / stretch, _ => 10.0 };
                 if has_text(&s) && ok(x) && ok(y) && ok(fs) {
                     texts.push(s.clone());
                     let cps = code_points(&s);
@@ -564,19 +592,24 @@ fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {   // GCI の描画命令の列�
                     let mut xs: Option<Vec<f64>> = None;
                     if !one && has_adv && s.len() == cps {
                         let rx = v.i32(p + 8)? as f64;
-                        let mut left = rx - adv[0] / 2.0;
+                        let mut left = if matches!(align, Some(0 | 24)) { rx } else { rx - adv[0] / 2.0 };
                         let mut cxs = Vec::with_capacity(cnt as usize);
-                        for a in &adv { cxs.push(xf(left + a / 2.0)); left += a; }
+                        for a in &adv { cxs.push(xf(if matches!(align, Some(0 | 24)) { left } else { left + a / 2.0 })); left += a; }
                         let l: Vec<f64> = keep.iter().map(|&i| cxs[i]).collect();
                         if l.iter().all(|&q| ok(q)) { xs = Some(l); }
                     }
+                    // 【追加 0.12381】文字揃え 0 (数式): 座標は字の左上。基準線は、和文の書体は上から 0.854、欧文 (Times New Roman) は 0.751 (一太郎の PDF の実測)
+                    let corner = matches!(align, Some(0 | 24));   // 24 は、左端と基準線 (PDF で確認)
+                    let latin = font.as_ref().is_some_and(|f| f.starts_with(&"Times".encode_utf16().collect::<Vec<u16>>()));
+                    let y = if align == Some(0) { r2(y + fs * if latin { 0.751 } else { 0.854 }) } else { y };
                     svg.s("<text x=\"");
-                    if one { svg.n(x); }
+                    if corner && (one || xs.is_none()) { svg.n(x); }
+                    else if one { svg.n(x); }
                     else if let Some(l) = &xs { for (k, q) in l.iter().enumerate() { if k > 0 { svg.s(" "); } svg.n(*q); } }
                     else { let narrow = matches!(s[0], 0x20..=0x7e | 0xff61..=0xff9f); svg.fx(x - if narrow { fs / 4.0 } else { fs / 2.0 }); }
                     svg.s("\" y=\""); svg.n(y); svg.s("\" font-size=\""); svg.fx(fs); svg.s("\"");
                     if let Some(f) = &font { svg.s(" font-family=\""); svg.esc(f); svg.s("\""); }
-                    svg.s(" fill=\""); svg.s(&text_c); svg.s("\" text-anchor=\""); svg.s(if one || xs.is_some() { "middle" } else { "start" }); svg.s("\" dominant-baseline=\"central\"");
+                    svg.s(" fill=\""); svg.s(&text_c); svg.s("\" text-anchor=\""); svg.s(if !corner && (one || xs.is_some()) { "middle" } else { "start" }); svg.s(if corner { "\"" } else { "\" dominant-baseline=\"central\"" });
                     if angle != 0.0 && !angle.is_nan() { svg.s(" transform=\"rotate("); svg.n(angle); svg.s(" "); svg.n(x); svg.s(" "); svg.n(y); svg.s(")\""); }
                     svg.s(">"); svg.esc(&s); svg.s("</text>");
                     parts += 1;
@@ -586,13 +619,20 @@ fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {   // GCI の描画命令の列�
         p += n;
     }
     if parts == 0 { return Ok(None); }
-    Ok(Some(Gci { w, h, svg, texts }))
+    if dotted {   // 点は 0.17 mm 角、間隔は 0.68 mm (一太郎の PDF の実測。図の 1 = 約 0.24 mm として)
+        let mut d = U::default();
+        d.s("<defs><pattern id=\"dot\" patternUnits=\"userSpaceOnUse\" width=\"2.8\" height=\"2.8\"><rect width=\"0.7\" height=\"0.7\" fill=\"#000000\"/></pattern></defs>");
+        d.0.append(&mut svg.0); svg = d;
+    }
+    Ok(Some(Gci { w: r2(w as f64 * stretch), h, svg, texts }))
 }
 
 // ---- /EmbeddingInfo と /Frame の組 (jtd.ts の linkAnchors のバイトを読む所) ----
 /// 【追加 0.12191】cut: 枠の幅は絵と同じで、高さが絵より小さい枠の、絵の高さに対する割合。寸法の合う枠は None。
 /// 一太郎は絵の上端を枠にそろえ、縮めずに置く (PDF と見比べて確認)。使うのは貼った図の古い控えだけ (jtd_read.rs)
-pub(crate) struct Link { pub(crate) index: u32, pub(crate) frame_ref: u32, pub(crate) x: i64, pub(crate) y: i64, pub(crate) width: u32, pub(crate) height: u32, pub(crate) vector: Option<bool>, pub(crate) cut: Option<f64> }
+pub(crate) struct Link { pub(crate) index: u32, pub(crate) frame_ref: u32, pub(crate) x: i64, pub(crate) y: i64, pub(crate) width: u32, pub(crate) height: u32, pub(crate) vector: Option<bool>, pub(crate) cut: Option<f64>,
+    // 【追加 0.12381】crop: 切り抜いた写真の、切る前の全体の幅・高さと、左・上で切った量 (0.01 mm。名前の後ろの +4・+8・+52・+56。11 個を PDF と照合)
+    pub(crate) crop: Option<[u32; 4]> }
 pub(crate) fn links(info: &[u8], frame: &[u8], max_frames: f64) -> Option<Vec<Link>> {   // 枠の情報 (info) と枠の記録 (frame、1 件 60 バイト) から、枠どうしのつながり Link の一覧を作る (数が合わなければ None)
     if info.len() < 16 || frame.len() < 16 { return None; }
     let count = le32(info, 0) as u64;
@@ -629,9 +669,14 @@ pub(crate) fn links(info: &[u8], frame: &[u8], max_frames: f64) -> Option<Vec<Li
             let (width, height) = (be32(frame, r + 34), be32(frame, r + 38));
             let (full, same) = (le32(info, tail + 8) as f64, near(width as f64, le32(info, tail + 4) as f64));   // 絵の高さ、幅が合うか
             let fits = near(height as f64, full);
-            if width > 0 && height > 0 && same && (fits || (height as f64) < full) {
+            // 切り抜いた写真: 枠が、切る前の全体から左・上を除いた中に収まる
+            let (fw, cl, ct) = (le32(info, tail + 4), le32(info, tail + 52), le32(info, tail + 56));
+            let inside = |a: u32, c: u32, all: f64| a as f64 + c as f64 <= all * 1.01 + 10.0;
+            let crop = pic && width > 0 && height > 0 && !(same && fits) && inside(width, cl, fw as f64) && inside(height, ct, full);
+            if crop { out.push(Link { index, frame_ref: rf, x: be32(frame, r + 26) as i32 as i64, y: be32(frame, r + 30) as i32 as i64, width, height, vector: Some(false), cut: None, crop: Some([fw, full as u32, cl, ct]) }); }
+            else if width > 0 && height > 0 && same && (fits || (height as f64) < full) {
                 out.push(Link { index, frame_ref: rf, x: be32(frame, r + 26) as i32 as i64, y: be32(frame, r + 30) as i32 as i64, width, height,
-                    vector: if pic { Some(false) } else if n == 0 || hanako { Some(true) } else { None }, cut: if fits { None } else { Some(height as f64 / full) } });
+                    vector: if pic { Some(false) } else if n == 0 || hanako { Some(true) } else { None }, cut: if fits { None } else { Some(height as f64 / full) }, crop: None });
             }
         }
         p = end;
@@ -683,23 +728,29 @@ pub(crate) fn snap_bytes(s: &Snap) -> Vec<u8> {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn jtd_gci(data: *const u8, len: usize, side: f64) -> u32 { unsafe {
     let b = crate::bytes(data, len);
-    match gci_json(b, side) { Err(_) => 2, Ok(None) => 0, Ok(Some(j)) => { crate::set_result(j); 1 } }
+    match gci_json(b, side, None) { Err(_) => 2, Ok(None) => 0, Ok(Some(j)) => { crate::set_result(j); 1 } }
 }}
 /// 【追加 0.10731】jtd_gci の JSON (jtd_read.rs も使う)
-pub(crate) fn gci_json(b: &[u8], side: f64) -> R<Option<Vec<u8>>> {
-    match gci(b, side) {
+pub(crate) fn gci_json(b: &[u8], side: f64, frame: Option<(u32, u32)>) -> R<Option<Vec<u8>>> {
+    // 【追加 0.12381】表示の大きさ (枠) と縦横の比が違う図は、横を枠の比に合わせる
+    let stretch = match frame {
+        Some((fw, fh)) if b.len() >= 80 && fw > 0 && fh > 0 && le32(b, 72) > 0 && le32(b, 76) > 0 => (fw as f64 / fh as f64) / (le32(b, 72) as f64 / le32(b, 76) as f64),
+        _ => 1.0,
+    };
+    let stretch = if (0.2..=5.0).contains(&stretch) && (stretch - 1.0).abs() > 0.005 { stretch } else { 1.0 };
+    match gci(b, side, stretch) {
         Err(e) => Err(e),
         Ok(None) => Ok(None),
         Ok(Some(g)) => {
             let mut j: Vec<u8> = Vec::with_capacity(g.svg.0.len() + 256);
-            j.extend_from_slice(b"{\"format\":\"gci\",\"width\":"); json_num(&mut j, g.w as f64);
+            j.extend_from_slice(b"{\"format\":\"gci\",\"width\":"); json_num(&mut j, g.w);
             j.extend_from_slice(b",\"height\":"); json_num(&mut j, g.h as f64);
             j.extend_from_slice(b",\"texts\":[");
             for (k, t) in g.texts.iter().enumerate() { if k > 0 { j.push(b','); } json_u16(&mut j, t); }
             j.extend_from_slice(b"],\"unsupportedRecords\":[],\"approximate\":true,\"svg\":");
             let mut head = U::default();
-            head.s("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 "); head.n(g.w as f64); head.s(" "); head.n(g.h as f64);
-            head.s("\" width=\""); head.n(g.w as f64); head.s("\" height=\""); head.n(g.h as f64); head.s("\">");
+            head.s("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 "); head.n(g.w); head.s(" "); head.n(g.h as f64);
+            head.s("\" width=\""); head.n(g.w); head.s("\" height=\""); head.n(g.h as f64); head.s("\">");
             head.0.extend_from_slice(&g.svg.0);
             head.s("</svg>");
             json_u16(&mut j, &head.0);
