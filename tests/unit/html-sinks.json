@@ -592,5 +592,17 @@
   "match": "new DOMParser().parseFromString('<g xmlns=\"' + SVG_NS",
   "method": "parse-only",
   "why": "【追加 0.11981】花子の図面の図形。部品 (jhd.rs・jtd_fig.rs) が作った、数と決まった名前だけの SVG の小片で、ファイルの文字は入らない (文字は textContent で別に置く)。解析して画面の部品にするだけで HTML としては入れない"
+ },
+ {
+  "file": "app/formats/tex/tex-page.ts",
+  "match": "new DOMParser().parseFromString(src, 'application/xml')",
+  "method": "parse-only",
+  "why": "【追加 0.17171】MathML のファイル。解析するだけで、解析した文書は DOM に入れない。取り出した要素は、名前を確かめ文字と属性を escapeHtml に通して書き直し、HTML のページと同じ道 (html-page.ts の safeSanitizeEpub) で消毒してから影の木に入れる"
+ },
+ {
+  "file": "app/formats/tex/tex-page.ts",
+  "match": "new DOMParser().parseFromString(src, 'text/html')",
+  "method": "parse-only",
+  "why": "【追加 0.17171】MathML のファイル。&alpha; のような名前の文字があって XML で読めないときの読み方。解析するだけで、解析した文書は DOM に入れない。取り出した要素は、名前を確かめ文字と属性を escapeHtml に通して書き直し、HTML のページと同じ道 (html-page.ts の safeSanitizeEpub) で消毒してから影の木に入れる"
  }
 ]
