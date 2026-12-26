@@ -17,6 +17,7 @@ use std::f64::consts::PI;
 use std::fmt::Write;
 
 const KINDS: [&[u8]; 7] = [b"CDataSen", b"CDataMoji", b"CDataEnko", b"CDataTen", b"CDataBlock", b"CDataSolid", b"CDataSunpou"];
+const TIME64_MARK: u32 = 0x8000_000A;   // 部分図の時刻が 64 ビットである印 (続けて 8 バイト。32 ビットの時刻としては 2038 年より後になる値)
 const IMAGE_ENTRIES: u32 = 10000;   // limits.ts の JWW_IMAGE_ENTRIES
 const PEN_WIDTH_MAX: f64 = 10000.0;   // limits.ts の JWW_PEN_WIDTH_MAX
 const PEN_MM: [f64; 10] = [0.13, 0.13, 0.18, 0.25, 0.35, 0.50, 0.70, 1.00, 0.40, 0.13];   // JwwReader.JWW_PEN_MM
@@ -329,7 +330,9 @@ fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を
             let segs = r.i32()?;
             let mut len: Vec<f64> = Vec::new();
             for _ in 0..10 { len.push(r.f64()?); }
-            if segs > 10 || len.iter().any(|v| !v.is_finite() || *v < 0.0) { return Err(E::Fmt("JWW: SXF 対応線種の定義が読めません".into())); }
+            // 【修正 0.17421】使っていない欄 (形の数が 11 以上で長さが全部 0・ごみの値) は、その欄だけを形なしにする。0.12421 まではここで見出しを
+            //   読むのをやめ、ほかの SXF 線種の形 (破線・一点鎖線など) と拡張線色の線幅まで失っていた
+            if segs > 10 || len.iter().any(|v| !v.is_finite() || *v < 0.0) { sxf.push(Vec::new()); continue; }
             let take = if segs >= 0 { segs as usize } else { (10 + segs).max(0) as usize };   // slice(0, segs) (負は後ろから)
             sxf.push(len[..take].to_vec());
         }
@@ -338,7 +341,7 @@ fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を
             let seg: Vec<f64> = if mm.len() >= 2 { mm.clone() } else if (1..=32).contains(&sxf_p[n].unit) { pattern_mm(&sxf_p[n]).iter().map(|v| v.abs()).collect() } else { Vec::new() };
             if seg.len() >= 2 && seg.iter().any(|v| *v > 0.0) { info.line_types.insert(30 + n as u32, seg.iter().enumerate().map(|(i, &v)| if i % 2 == 1 { -v } else { v }).collect()); }
         }
-        if ver >= 700 {
+        {   // 【変更 0.17421】版 4.20 から同じ並び (0.12421 までは版 7.00 だけ)。図形の無い版 4.20・6.00 の図面も見出しの終わりから件数 0 を読める
             let n = (10 * 28 + 32 + 16 + 4 + 48) as i64;
             if n > r.remaining() { return Err(E::Fmt(MSG_EOF.into())); }
             r.pos += n;
@@ -768,7 +771,10 @@ impl<'a> Doc<'a> {
             if cls != b"CDataList" { return Ok(false); }
             self.base(version, false)?;
             let b_num = self.r.i32()?;
-            self.r.i32()?; self.r.i32()?;
+            self.r.i32()?;
+            // 作った時刻 (CTime)。【修正 0.17421】64 ビットの時刻で書く図面は DWORD 0x8000000A の印に続けて 8 バイト。0.12421 までは印だけを時刻と読み、
+            //   続く 8 バイトの分ずれて部分図を全部落としていた
+            if self.r.i32()? as u32 == TIME64_MARK { self.r.bytes(8)?; }
             let name = self.r.cstring(false)?;
             let n_cnt = self.r.count()?;
             let (np, nl) = self.text(&name);
