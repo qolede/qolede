@@ -111,6 +111,12 @@ const TreeView_ = {
     TreeView.rebuild();
     el.addEventListener('scroll', TreeView._onScroll, { passive: true });
     el.addEventListener('click', TreeView._onClick);
+    // 【追加 0.12271】「…」で切れている名前は、マウスを載せると全文を出す (title)。0.12261 までは欄を広げるほかに読む手が無かった。
+    //   行は巻くたびに作り直すので、載せたときにその行だけ調べる
+    el.addEventListener('mouseover', (e) => {
+      const lab = (e.target as HTMLElement | null)?.closest?.('.tree-row')?.querySelector<HTMLElement>('.tree-label');
+      if (lab && !lab.title && lab.scrollWidth > lab.clientWidth + 1) lab.title = lab.textContent || '';
+    });
     // 【v0.94】dblclick は使わない。行を作り直すと発火しないため、
     // _onClick 側で e.detail === 2 を見て判定している。
     // 併せて、ダブルクリックでの意図しない範囲選択(青反転)を止める。
