@@ -282,11 +282,13 @@ function charStyle(raw: JtdxRawStyle | null): JtdxCharStyle {
   const sx = g(4), sy = g(5);
   if (sx !== null && sx > 0 && sx !== 100 && sx <= 400) s.scaleX = sx;
   if (sy !== null && sy > 0 && sy !== 100 && sy <= 400) s.scaleY = sy;
+  const cst = g(1);   // 【追加 0.17281】文字スタイルの番号
+  if (cst !== null && cst !== 0xffff) (s as JtdxCharStyle & { cst?: number }).cst = cst;
   return s;
 }
 const sameLook = (a: JtdxCharStyle, b: JtdxCharStyle) => a.bold === b.bold && a.italic === b.italic && a.sizePt === b.sizePt && a.underline === b.underline &&
   a.color === b.color && a.baseline === b.baseline && a.emphasis === b.emphasis && a.font === b.font &&   // 【変更 0.261】書体も
-  a.scaleX === b.scaleX && a.scaleY === b.scaleY;   // 【変更 0.401】倍率も (0.400 までは倍率の違う前後の字とつながり、倍率が消えた)
+  a.scaleX === b.scaleX && a.scaleY === b.scaleY && (a as { cst?: number }).cst === (b as { cst?: number }).cst;   // 【変更 0.401】倍率も (0.400 までは倍率の違う前後の字とつながり、倍率が消えた)
 // ---- 3. 本文の分解。制御コード 001F 開始 / 000A 段落 / 000E 罫線の行の終わり / 000C 改ページ
 //   レコード: 001C class len … len 0000 class 001F (長さとクラスが末尾にもう一度ある)
 const REC = 0x1c, TEXT_START = 0x1f, INLINE_TEXT = 0x1d, INLINE_END = 0x1e;

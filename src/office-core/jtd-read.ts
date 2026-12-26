@@ -20,6 +20,13 @@ export function applyStyles(blocks: JtdxBlock[], styles: Map<number, JtdxStyle>,
   if (!styles.size) return;
   const para = (p: JtdxPara) => {
     const s = p.pst === undefined ? undefined : styles.get(p.pst);
+    // 【追加 0.17281】文字スタイル (字の書式の id 1 の番号) の字の大きさ・書体。字が自分で持つ値の次、段落スタイルより先に使う
+    for (const r of p.runs) {
+      const c = r.style.cst === undefined ? undefined : styles.get(r.style.cst);
+      if (!c) continue;
+      if (c.sizePt !== undefined && r.style.sizePt === undefined) r.style.sizePt = c.sizePt;
+      if (c.font !== undefined && r.style.font === undefined) r.style.font = c.font;
+    }
     if (!s) return;
     p.look = s;
     for (const r of p.runs) {
