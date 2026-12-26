@@ -1,7 +1,17 @@
 // 0.9511 の用紙の割り付け (JwwReader.createPageLayouts とその下) をそのまま写したもの。0.9521 の範囲の使い回しと比べる試験用
+import { addOrigin, dropThin, originSheet } from './jww-pages-12481';   // 【追加 0.12481】
 import { Bounds2D, CadEntity, CadLine, PaperLayout } from '../../../src/cad-engine/model';
 export class JwwReader {
   static createPageLayouts(entities: CadEntity[], paperW: number, paperH: number) {
+    // 【変更 0.12481】用紙の割り付けの新しい決まり (jww-pages-12481.ts)。隠したレイヤの図形は分け方を決めるのに使わない
+    const lays = JwwReader.splitPages(entities, paperW, paperH);
+    if (originSheet(entities, paperW, paperH, () => lays)) {
+      const f = new Bounds2D(-paperW / 2, -paperH / 2, paperW / 2, paperH / 2);
+      return [new PaperLayout(entities, f, f, [], paperW, paperH, 0)];
+    }
+    return lays;
+  }
+  static splitPages(entities: CadEntity[], paperW: number, paperH: number) {
     let minX = Infinity,
       maxX = -Infinity,
       minY = Infinity,
@@ -22,8 +32,8 @@ export class JwwReader {
     }
     const sep = JwwReader.detectPageSeparators(entities, paperW);
     const lays = sep ? JwwReader.createPagesFromSeparators(entities, paperW, paperH, sep)
-      : JwwReader.createPagesWithFixedGrid(entities, paperW, paperH, minX, maxX, minY, maxY);
-    return JwwReader.assignLeftovers(entities, lays);
+      : dropThin(JwwReader.createPagesWithFixedGrid(entities, paperW, paperH, minX, maxX, minY, maxY), () => true, entities, paperW, paperH);
+    return JwwReader.assignLeftovers(entities, addOrigin(lays, () => true, entities, paperW, paperH));
   }
   // -------------------------------------------------------------------------------------------------
   /**
