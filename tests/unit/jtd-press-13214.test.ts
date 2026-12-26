@@ -84,13 +84,13 @@ describe('枠の重なりの順', () => {
   const u16 = (v: number) => [v >> 8 & 255, v & 255], u32 = (v: number) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];
   const chars = (s: string) => [...s].map(c => c.charCodeAt(0));
   test('語 4 を [枠の番号, 順] の一覧にして渡す', () => {
-    const frame = (id: number, order: number) => { const w = Array<number>(26).fill(0); w[1] = id; w[2] = 1; w[4] = order; w[6] = 1; w[7] = 1; const p = w.flatMap(u16); p.splice(22, 16, ...u32(0), ...u32(0), ...u32(5000), ...u32(3000)); return [...u16(0x0102), ...u16(p.length), ...p]; };
-    const fr = new Uint8Array([0, 1, 0, 4, 0, 2, 0, 2, ...frame(3, 9), ...frame(5, 6)]);
+    const frame = (id: number, order: number) => { const w = Array<number>(26).fill(0); w[1] = id; w[2] = 1; w[4] = order & 0xffff; w[5] = id === 5 ? 1 : 0; w[6] = 1; w[7] = 1; const p = w.flatMap(u16); p.splice(22, 16, ...u32(0), ...u32(0), ...u32(5000), ...u32(3000)); return [...u16(0x0102), ...u16(p.length), ...p]; };
+    const fr = new Uint8Array([0, 1, 0, 4, 0, 2, 0, 2, ...frame(3, 9), ...frame(5, -2)]);
     const textV = [...chars('TextV.01'), ...u32(2), ...u16(0x3042), ...u16(0x0a)];
     const data = [...textV]; while (data.length < 256) data.push(0);
     const body = new Uint8Array([...chars('SsmgV.01'), ...u32(1), ...u32(256), ...u32(1), ...data, ...u32(0), ...u32(0), ...u32(textV.length), ...u32(1), ...u32(1), ...u32(0)]);
     const f = (readJtd as any)(body, false, null, [], { info: null, frame: fr, box: null, figs: [], bg: null, note: null }, [], null, null, null, null).formatted;
-    expect(f.frameOrder).toEqual([[3, 9], [5, 6]]);
+    expect(f.frameOrder).toEqual([[3, 9, 0], [5, -2, 1]]);   // 語 4 は符号つき。語 5 が 1 の枠は字の後ろ
   });
   test('順の大きい枠を上に重ねる (目印の順に関係なく)', async () => {
     const page = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLine: 40, linesPerPage: 40, fontPt: 10.5, columns: 1, colGapMm: 0, vertical: false, pageStart: 1, headers: [] };
@@ -106,7 +106,8 @@ describe('枠の重なりの順', () => {
       host.remove();
       return [...host.querySelectorAll<HTMLElement>('.jtd-tbox')].map(e => e.style.zIndex);
     };
-    expect(await render({ frameOrder: [[3, 9], [5, 6]] })).toEqual(['9', '6']);
+    expect(await render({ frameOrder: [[3, 9, 0], [5, 6, 0]] })).toEqual(['40009', '40006']);
+    expect(await render({ frameOrder: [[3, 9, 1], [5, -2, 0]] })).toEqual(['-39991', '39998']);   // 字の後ろに置く枠は 0 より小さい
     expect(await render({})).toEqual(['', '']);   // 順の分からない文書は前のまま
   });
 });
