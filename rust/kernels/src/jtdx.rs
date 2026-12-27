@@ -479,6 +479,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
     let mut fit: Option<u32> = None;
     let mut prev_ctx = false;
     let mut tcy_pending = false;
+    let mut hidden = false;   // 【追加 0.17351】行ヘッダの TLV 2D = 1 の段落 (非表示)。次の改行まで字も行も出さない
     for t in tokens.as_chunks::<7>().0 {
         let (kind, start) = (t[0], t[1] as i64);
         let is_rec = kind == 2;
@@ -494,6 +495,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
             let mut grid = (0u32, 0u32);   // 【追加 0.12501】行の字の大きさ (TLV 01) と 1 行の字数 (TLV 02 の 2 語目)
             let mut sp = (0u32, 0u32);   // 【追加 0.12201】段落の前 (0022) と後 (0023) のあき (値は 8000・1/100 mm)
             let mut pst: Option<u32> = None;   // 段落スタイルの番号 (TLV の 0 番。0 は標準)
+            let mut hide = false;
             let mut row_spec: Option<Option<u32>> = None;   // None = null、Some(None) = undefined (値の無い 8F)
             let mut rr: Option<(u32, Vec<Rule>)> = None;
             let mut kinds: Option<Vec<(Kind, KindC)>> = None;
@@ -505,6 +507,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
                 let n = p[j + 1] as usize;
                 let va = j + 2;
                 let values = &p[(j + 2).min(p.len())..(j + 2 + n).min(p.len())];
+                if tag == 0x2d { hide = values == [1]; }
                 if tag == 0x00 { if values.len() == 1 && let Some(&v) = values.first() && v > 0 { pst = Some(v as u32); } }
                 // 【追加 0.12431】0x50 = [段階 1〜7, スタイルの番号 (65534 − 段階)]。名前が FFFF・段階 のスタイルを指す。0 番が無いときだけ使う
                 else if tag == 1 && values.len() == 1 && (100..=3600).contains(&values[0]) { grid.0 = values[0] as u32; }
@@ -518,6 +521,7 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
                 else if tag == 0x2a && tab_mm.is_none() && values.first() == Some(&1) && values.get(1).is_some_and(|&v| v > 0) && values.get(3).is_some_and(|&v| v > 0) { tab_mm = Some(values[3] as f64 / 100.0); }
                 j += 2 + n;
             }
+            hidden = hide && row_spec.is_none() && b.row.is_none() && b.para.runs.is_empty();
             if row_spec.is_none() && b.row.is_none() && !b.para.runs.is_empty() {
                 if b.para_align.is_none() { b.para_align = Some(b.align); }
                 if b.para_fmt.is_none() { b.para_fmt = Some((b.indent.clone(), b.feed.clone())); }
@@ -557,6 +561,12 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
             b.sect = b.para.runs.is_empty();
             let q = payload;
             if b.g.blocks.len() < 8 && q.len() > 2 && q[1] == 0 { b.g.cols = Some((q[2] as u32).min(9) + 1); }
+        } else if hidden && kind == 1 {
+            anchors += units[t[2] as usize..t[5] as usize].iter().filter(|&&c| c == 2).count() as u32;   // 枠の目印の順番は崩さない
+        } else if hidden && kind == 0 {
+        } else if hidden && kind == 3 && t[2] == 0x0a {
+            hidden = false;
+            b.reset_line_state();
         } else if kind == 0 {
             tcy_pending = false;
             let end = t[2] as usize;
