@@ -842,14 +842,22 @@ export class SheetView {
         }
         return w;
       };
-      let left = 0, right = 0;
+      let left = 0, right = 0, cutL = 0, cutR = 0;
       if (ha === 'left') right = avail(1);
       else if (ha === 'right') left = avail(-1);
-      else if (ha === 'center') { const m = Math.min(avail(1), avail(-1)); left = m; right = m; }
+      else if (ha === 'center') {
+        const l = avail(-1), rr = avail(1);
+        // 【追加 0.12661】Lotus 1-2-3: 中央寄せの長い文字は、片側がふさがっていても、空いた側へはみ出す (位置はセルの中央のまま)
+        const m = this.wb.format === 'lotus' ? Math.max(l, rr) : Math.min(l, rr);
+        left = m; right = m;
+        if (m > l) cutL = m - l;
+        if (m > rr) cutR = m - rr;
+      }
       if (left || right) {
         td.classList.add('ov');
         div.style.width = (wPx + left + right) + 'px';
         if (left) div.style.marginLeft = (-left) + 'px';
+        if (cutL || cutR) div.style.clipPath = 'inset(0 ' + cutR + 'px 0 ' + cutL + 'px)';
       }
     }
     div.appendChild(span);
