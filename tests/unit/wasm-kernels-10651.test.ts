@@ -111,12 +111,15 @@ function vector(): Uint8Array {
   return new Uint8Array(all);
 }
 
+// 【追加 0.13216】色の変わる塗り (模様 256) の形は、輪郭の太さが 0 でなければ線を引くようにしたので、前の TypeScript と比べない (jtd-press-13216.test.ts で確かめる)
+const grad = (f: () => unknown) => { try { return JSON.stringify(f()).includes('url(#g'); } catch { return false; } };
 const cov: Record<string, number> = {};
 afterAll(() => { if (process.env.COV10651) writeFileSync('/tmp/cov10651.json', JSON.stringify(cov)); });
 describe('0.10651 一太郎の図形 (JtdFig.figures・frameFigures)', () => {
   test('図形の SVG が同じ', () => {
     for (let k = 0; k < N; k++) {
       const bm = rnd(3) ? bitmap() : null, v = vector();
+      if (grad(() => RefFig.JtdFig.figures(v, bm))) continue;
       same('figures ' + k, () => JtdFig.figures(v, bm), () => RefFig.JtdFig.figures(v, bm));
       if (process.env.COV10651) for (const g of RefFig.JtdFig.figures(v, bm)) for (const [key, re] of [['tex', /url\(#t/], ['curve', /C-?\d/], ['grad', /url\(#g/], ['stripe', /rotate\(45\)/], ['dots', /<circle/], ['ellipse', /a\d+ \d+ 0 1 0/], ['gap', /fill="none" stroke=.*M/], ['line', /stroke-linecap/]] as const) if (re.test(g.svg)) cov[key] = (cov[key] || 0) + 1;
       if (process.env.COV10651) for (const g of RefFig.JtdFig.figures(v, bm)) if (g.alt) cov.alt = (cov.alt || 0) + 1;
@@ -133,6 +136,7 @@ describe('0.10651 一太郎の図形 (JtdFig.figures・frameFigures)', () => {
       });
       const boxAnchors: [number, number[]][] = Array.from({ length: rnd(3) }, () => [rnd(3), Array.from({ length: rnd(3) }, () => rnd(8))]);
       if (process.env.COV10651) { const r = RefFig.JtdFig.frameFigures(frames, stores, boxAnchors); cov.framed = (cov.framed || 0) + r.length; cov.framedLayout = (cov.framedLayout || 0) + r.filter(x => x.layout !== null).length; }
+      if (grad(() => RefFig.JtdFig.frameFigures(frames, stores, boxAnchors))) continue;
       same('frameFigures ' + k, () => JtdFig.frameFigures(frames, stores, boxAnchors), () => RefFig.JtdFig.frameFigures(frames, stores, boxAnchors));
     }
   });

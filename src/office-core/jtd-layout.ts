@@ -987,19 +987,24 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     img.style.imageOrientation = 'none';
     img.style.transform = (side ? 'translate(' + (w - hh) / 2 + 'px, ' + (hh - w) / 2 + 'px) ' : '') + (t & 0x10000 ? 'scaleY(-1) ' : '') + 'rotate(' + deg + 'deg)';
   };
+  // 【追加 0.13216】一太郎の図形 (FDMVector) の絵は、線が切れないように、まわりに 0.5 mm の余白を付けて描いてある (jtd_fig.rs の make)。
+  //   0.12561 までは、余白ごと枠の大きさに押し込んでいたので、小さい図形ほど縮んで出た (PDF と比べた 71 個で、高さが 0.91 倍)。
+  //   余白のぶん外へ広げて置く。貼った図の控え (EMF・WMF) の絵には余白が無いので、そのまま
+  const figPad = (v: { svg?: string }, k: number) => v.svg && /^<svg xmlns="[^"]+" viewBox="[-\d ]+" width="\d+" height="\d+" preserveAspectRatio="none">/.test(v.svg.slice(0, 200)) ? 0.5 * MM * k : 0;
   const putFigure = (v: JtdVector, x0: number, y0: number, w: number, hh: number) => {
     if (![w, hh, x0, y0].every(Number.isFinite)) return null;
     const PW = page.el.offsetWidth, PH = page.el.offsetHeight;
     const k = PW > 0 && PH > 0 ? Math.min(1, PW / w, PH / hh) : 1;
     w = Math.max(1, w * k); hh = Math.max(1, hh * k);
+    const pad = figPad(v, k);
     const img = htmlEl('img', 'jtd-frame jtd-fvec');
     img.alt = '図形';
     img.decoding = 'async';
-    img.style.width = w + 'px';
-    img.style.height = hh + 'px';
-    img.style.left = (PW > 0 ? Math.max(0, Math.min(x0, PW - w)) : x0) + 'px';
-    img.style.top = Math.max(0, PH > 0 ? Math.min(y0, PH - hh) : y0) + 'px';
-    turnImage(img, v as { turn?: number }, w, hh);
+    img.style.width = w + 2 * pad + 'px';
+    img.style.height = hh + 2 * pad + 'px';
+    img.style.left = (PW > 0 ? Math.max(0, Math.min(x0, PW - w)) : x0) - pad + 'px';
+    img.style.top = Math.max(0, PH > 0 ? Math.min(y0, PH - hh) : y0) - pad + 'px';
+    turnImage(img, v as { turn?: number }, w + 2 * pad, hh + 2 * pad);
     img.src = imageUrl(v);
     if (v.frameId !== undefined) img.dataset.frame = String(v.frameId);
     stackAt(img, v.frameId);
@@ -1191,14 +1196,15 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         if (![w, hh, x0, y0].every(Number.isFinite)) continue;
         const k = PW > 0 && PH > 0 ? Math.min(1, PW / w, PH / hh) : 1;   // 用紙の大きさが分からない (画面の外) ときは 0.279 と同じ
         w *= k; hh *= k;
+        const pad = vec ? figPad(o as JtdVector, k) : 0;   // 【追加 0.13216】図形の絵の余白のぶん、絵だけ外へ広げる (回り込みは枠で測る)
         framed.add(o);
         const img = htmlEl('img', vec ? 'jtd-frame jtd-fvec' : 'jtd-frame');
         img.alt = vec ? ((o as JtdVector).texts.join(' ').trim() || '図形') : '文書の中の画像';
         img.decoding = 'async';
-        img.style.width = w + 'px';
-        img.style.height = hh + 'px';
-        img.style.left = (PW > 0 ? Math.max(0, Math.min(x0, PW - w)) : x0) + 'px';
-        img.style.top = Math.max(0, Math.min(y0, PH - hh)) + 'px';
+        img.style.width = w + 2 * pad + 'px';
+        img.style.height = hh + 2 * pad + 'px';
+        img.style.left = (PW > 0 ? Math.max(0, Math.min(x0, PW - w)) : x0) - pad + 'px';
+        img.style.top = Math.max(0, Math.min(y0, PH - hh)) - pad + 'px';
         if (!vec) turnImage(img, o as JtdImage, w, hh);
         // 【追加 0.12381】切り抜いた写真: 全体を左・上へずらして置き、枠の形で切る (一太郎の PDF と 11 個で照合)
         if (g.crop && k === 1) {
