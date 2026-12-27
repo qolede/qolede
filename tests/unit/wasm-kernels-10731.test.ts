@@ -370,17 +370,22 @@ function sheet() {
   return { b, box: rnd(3) ? boxes() : pick([null, new Uint8Array(0)]), embeds, link, presses, view: rnd(3) ? null : new Uint8Array(bytes(rnd(30))) };
 }
 
+// 【追加 0.13216】一番外側の楕円 (6004) を絵にするようにしたので、それのある並びは前の TypeScript と比べない (jtd-press-13216.test.ts で確かめる)
+const topEllipse = (v: Uint8Array) => { for (let o = 0; o + 8 <= v.length;) { const ln = v[o + 4] << 8 | v[o + 5]; if (ln < 8 || o + ln > v.length) break; if (((v[o + 2] | v[o + 3] << 8) & 0xfcff) === 0x6004) return true; o += ln; } return false; };
 const cov: Record<string, number> = {};
 afterAll(() => { if (process.env.COV10731) writeFileSync('/tmp/cov10731.json', JSON.stringify(cov)); });
 /** 【追加 0.12381】花子の図の控え (gci) は、枠の比に合わせるなど前の TypeScript と変えた (gci-12301.test.ts) ので、幅と中身は比べない。
  * 【追加 0.12381】絵の向き・文字枠の中の絵・切り抜きの量は、前の TypeScript には無い (jtd-picture-12381.test.ts) */
-const plain = (r: any) => ({ ...r, images: r.images.map(({ turn, boxFrame, ...im }: any) => ({ ...im, placement: im.placement && { ...im.placement, crop: undefined } })), vectors: r.vectors.map((v: any) => v.format === 'gci' ? { ...v, width: 0, svg: '' } : v) });
+// 【追加 0.13216】図形の枠の幅・高さの FFFFFFFF (水平・垂直の線) は 0 と読むようにしたので、前の TypeScript の結果も同じに直して比べる
+const big = 0x80000000, px = big / 100 * 96 / 25.4;
+const line = (v: any) => ({ ...v, width: v.width >= px ? 1 : v.width, height: v.height >= px ? 1 : v.height, geometry: v.geometry && { ...v.geometry, width: v.geometry.width >= big ? 0 : v.geometry.width, height: v.geometry.height >= big ? 0 : v.geometry.height } });
+const plain = (r: any) => ({ ...r, images: r.images.map(({ turn, boxFrame, ...im }: any) => ({ ...im, placement: im.placement && { ...im.placement, crop: undefined } })), vectors: r.vectors.map((v: any) => v.format === 'gci' ? { ...v, width: 0, svg: '' } : v.format === 'fdm' ? line(v) : v) });
 describe('0.10731 一太郎の文書 1 枚の読みの段取り (readJtd)', () => {
   test('同じ物を返す', () => {
     for (let k = 0; k < N; k++) {
       const s = sheet();
       const args = [s.b, false, s.box, s.embeds, s.link, s.presses, s.view, null, null, null] as const;
-      same('readJtd ' + k, () => plain(readJtd(...args)), () => plain(RefRead.readJtd(...args)));
+      if (!s.link?.figs?.some(st => topEllipse(st[1]))) same('readJtd ' + k, () => plain(readJtd(...args)), () => plain(RefRead.readJtd(...args)));
       if (process.env.COV10731) {
         try {
           const r = RefRead.readJtd(...args);
