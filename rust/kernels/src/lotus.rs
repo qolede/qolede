@@ -169,8 +169,10 @@ fn read_r2(b: &[u8], bk: &mut Book) -> i32 {
                     room -= n;
                     for r in r1..=r2 { for c in c1..=c2 {
                         let l = lines.entry((r, c)).or_default();
-                        // 【変更 0.12591】線種の番号: 2 点線、8 太線、7 太め (太線で引く)、15 消す、ほか (1・4) は細い実線 (別の閲覧ソフトの画面と突き合わせた。0.12581 まではどれも細線)
-                        let mut set = |on: bool, side: usize, v: u8| if on && v != 0 { l[side] = match v { 15 => 0, 2 => 4, 7 | 8 => 3, _ => 1 }; };
+                        // 【変更 0.12611】線種の番号: 1 細線、2 点線、3・4 長い破線、5・6 鎖線 (破線で引く)、7・8 太線、15 消す、ほかは細線 (番号を並べた試験用のシートを別の閲覧ソフトで表示して確かめた)。
+                        // 3・4 の長い破線はセルごとに始まるので、縦線と幅 2 字以下の列の横線は実線に見える。そのとおりに引く (0.12601 までは 3〜6 も細線)
+                        let narrow = bk.sheets.first().is_some_and(|s| s.cols.iter().rev().find(|x| x.0 == c).map_or(s.defw, |x| x.1) < 3);
+                        let mut set = |on: bool, side: usize, v: u8| if on && v != 0 { l[side] = match v { 15 => 0, 2 => 4, 3 | 4 if side >= 2 && !narrow => 6, 5 | 6 => 6, 7 | 8 => 3, _ => 1 }; };
                         set(true, 3, across);
                         set(true, 0, down);
                         set(c == c1, 0, frame);
@@ -234,6 +236,8 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
                 let s = bk.sheet(b[p] as usize);
                 for c in b[d..end].as_chunks::<2>().0 { s.cols.push((c[0] as usize, c[1] as usize)); }
             }
+            // 【追加 0.12611】隠した列: [シート u8][? 3 バイト] の後に列の番号の並び
+            0x08 if len >= 5 => { let s = bk.sheet(b[p] as usize); s.hidden.extend(b[p + 4..end].iter().map(|&c| c as usize)); }
             0x16 | 0x1a if len >= 5 => { let (a, v) = label(b, d, end); bk.put(sheet, row, col, 0xFF, a, v) }
             0x17 | 0x19 if len >= 14 => if let Some(v) = f80_at(b, d) { bk.put(sheet, row, col, 0xFF, 0, num(v)) },
             0x18 if len >= 6 => bk.put(sheet, row, col, 0xFF, 0, Val::Num(small16(u16_at(b, d) as u16))),
@@ -323,7 +327,7 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
 }
 
 /// 表示形式の番号を Excel の書き方にする (ビット 4〜6 が種類、下の 4 ビットが小数の桁数。種類 7 は下の 4 ビットが日付・時刻などの番号)
-fn code(f: u8, ja: bool) -> String {
+fn code(f: u8, ja: bool, r2: bool) -> String {
     let dec = |s: &str| { let n = (f & 15) as usize; if n > 0 { format!("{s}.{}", "0".repeat(n)) } else { s.to_string() } };
     match f >> 4 & 7 {
         0 => dec("0"),
@@ -331,10 +335,12 @@ fn code(f: u8, ja: bool) -> String {
         2 => (if ja { "\"¥\"" } else { "\"$\"" }).to_string() + &dec("#,##0"),
         3 => dec("0") + "%",
         4 => dec("#,##0"),
+        // 【変更 0.12611】日本語版のリリース 2 は、2 が 年/月/日、3 が 年/月、9 が和暦 (同じ試験用のシートで確かめた)。リリース 3 以降は確かめていないので変えない
         7 => match f & 15 {
+            2 if ja && r2 => "yy/mm/dd", 3 if ja && r2 => "yy/mm", 9 if ja && r2 => "ge.m.d",
             2 => "d-mmm-yy", 3 => "d-mmm", 4 => if ja { "m/d" } else { "mmm-yy" },   // 【変更 0.12591】日本語版の 4 は「月/日」(値が 1〜366 の列で、別の閲覧ソフトは 1/1 と出す。0.12581 までは Jan-00)
              6 => ";;;", 7 => "h:mm:ss AM/PM", 8 => "h:mm AM/PM",
-            9 => if ja { "yy/mm/dd" } else { "mm/dd/yy" }, 10 => "mm/dd", 11 => "hh:mm:ss", 12 => "hh:mm", _ => "General",
+            9 => if ja { "yy/mm/dd" } else { "mm/dd/yy" }, 10 => "mm/dd", 11 => if ja { "h:mm:ss" } else { "hh:mm:ss" }, 12 => if ja { "h:mm" } else { "hh:mm" }, _ => "General",   // 【変更 0.12611】日本語版の 11・12 は時の頭に 0 を付けない
         }.to_string(),
         _ => "General".to_string(),
     }
@@ -396,7 +402,7 @@ pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, cap: usize) -> i32 {
             let c = &bk.cells[at];
             at += 1;
             let x = *seen.entry((c.fmt, c.align, c.look)).or_insert_with(|| {
-                let v = (if c.fmt == 0xFF { "General".into() } else { code(c.fmt, ja) }, c.align, c.look);
+                let v = (if c.fmt == 0xFF { "General".into() } else { code(c.fmt, ja, release(b) == 2) }, c.align, c.look);
                 xfs.iter().position(|o| *o == v).unwrap_or_else(|| { xfs.push(v); xfs.len() - 1 })
             });
             j.sep().raw("[").num(c.row as f64).sep().num(c.col as f64).sep().num(x as f64).sep();

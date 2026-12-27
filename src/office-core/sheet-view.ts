@@ -737,6 +737,11 @@ export class SheetView {
       txt = o.text;
       color = o.color;
       if (this.wb.fitGeneral && fmt === 'General') txt = fitNumber(cell.v, txt, Math.floor(wPx / this.mdw) - 1);   // 【追加 0.11991】
+      // 【追加 0.12611】Lotus 1-2-3: 表示形式のある数が列に入らないときは ### (左の桁が切れて別の数に見えないように)
+      else if (this.wb.format === 'lotus' && fmt !== 'General' && txt) {
+        const f = xf.font, font = (f?.i ? 'italic ' : '') + (f?.b ? 'bold ' : '') + (f?.sz || this.wb.defaultFont.sz) + 'pt ' + fontStack([f?.name || this.wb.defaultFont.name]);
+        if ((textWidthPx(txt, font) ?? 0) > wPx) txt = '#'.repeat(Math.max(1, Math.floor(wPx / this.mdw) - 1));
+      }
     } else txt = String(cell.v);
     let ha = al.h || 'general';
     if (ha === 'general') ha = cell.t === 's' ? 'left' : (cell.t === 'b' || cell.t === 'e' ? 'center' : 'right');
