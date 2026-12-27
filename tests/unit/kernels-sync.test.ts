@@ -21,14 +21,14 @@ describe('計算の芯を同期に組み立てる所が残っていない (0.113
       for (const m of s.matchAll(/new WebAssembly\.(Module|Instance)\(/g)) found.push(path.relative(root, f).split(path.sep).join('/') + ' ' + m[1]);
     }
     // kernels.ts: provideKernels (試験が渡すバイト列。本体の画面は渡さない) と openKernels (置き場が空のとき。Worker・試験はここ)。
-    // brotli・jxl (TIFF) は 8 MB より十分小さい (下の試験)
-    expect(found.sort()).toEqual(['src/common/brotli.ts Instance', 'src/common/kernels.ts Instance', 'src/common/kernels.ts Module', 'src/tiff/tiff-decoder.ts Instance']);
+    // brotli・jxl・jpx (TIFF) は 8 MB より十分小さい (下の試験)
+    expect(found.sort()).toEqual(['src/common/brotli.ts Instance', 'src/common/kernels.ts Instance', 'src/common/kernels.ts Module', 'src/tiff/tiff-decoder.ts Instance', 'src/tiff/tiff-decoder.ts Instance']);
     const k = fs.readFileSync(path.join(root, 'src/common/kernels.ts'), 'utf8');
     expect(k).toMatch(/mod = await WebAssembly\.compile\(base64ToBytes\(el\.textContent/);   // 埋め込みは非同期で組み立てる
     expect(fs.readFileSync(path.join(root, 'src/entry/app-main.ts'), 'utf8').indexOf("import './kernels-ready'")).toBeLessThan(fs.readFileSync(path.join(root, 'src/entry/app-main.ts'), 'utf8').indexOf("import '../app/index'"));
   });
-  test('同期に起こす小さな部品 (brotli・jxl) は 8 MB 未満', () => {
-    for (const n of ['brotli', 'jxl']) { expect(recorded.get(n)).toBeGreaterThan(0); expect(recorded.get(n)!).toBeLessThan(LIMIT); }
+  test('同期に起こす小さな部品 (brotli・jxl・jpx) は 8 MB 未満', () => {
+    for (const n of ['brotli', 'jxl', 'jpx']) { expect(recorded.get(n)).toBeGreaterThan(0); expect(recorded.get(n)!).toBeLessThan(LIMIT); }
   });
   test('起こした部品の置き場: 起こしたての別々の部品を渡し、裏で起こし足す', async () => {
     await initKernels();   // 試験では部品はもう渡してある (setup-kernels.ts)。置き場を満たす

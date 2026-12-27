@@ -2,7 +2,7 @@
 // checkTiffMemory() の文字をつないで作っていたもの。中身の処理は変えていない。
 // 【変更 0.295】tiff-decoder は TiffDecoder を export するモジュールになった。
 import { UserError, errMessage, errProp, errorKind } from '../common/errors';   // 【追加 0.567】
-import { TiffDecoder, pickOverview, provideJxl } from './tiff-decoder';
+import { TiffDecoder, pickOverview, provideJpx, provideJxl } from './tiff-decoder';
 import { checkTiffMemory } from './check-memory';
 import { TIFF_PDF_MAIN_PIXELS, TIFF_PIXELS, TIFF_REDUCE_PIXELS } from '../common/limits';   // 【追加 0.871】
 import { bmpBitsFor, rgbaToBmp } from './bmp';   // 【追加 0.686】
@@ -12,6 +12,7 @@ self.onmessage = async (e) => {
   try {
     if (e.data.kernels) provideKernels(e.data.kernels);   // 【追加 0.1601】本体が組み立てた計算の部品 (CCITT・LZW の展開)
     if (e.data.jxl) provideJxl(e.data.jxl);   // 【追加 0.8521】JPEG XL 圧縮の TIFF のときだけ、本体が組み立てた JPEG XL の部品 (rust/jxl)
+    if (e.data.jpx) provideJpx(e.data.jpx);   // 【追加 0.12651】JPEG 2000 圧縮の TIFF のときだけ (rust/jpx)
     const buffer = e.data.buffer;
     const pageIndex = e.data.pageIndex || 0;
      const pages = TiffDecoder.listPages(buffer);

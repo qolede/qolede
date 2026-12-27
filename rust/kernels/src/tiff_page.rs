@@ -7,7 +7,7 @@
 //
 // 受け渡し: ページ全体の絵 (標本) は大きい (500 MB まで) ので部品のメモリーには置かない。ブロック (ストリップ・タイル) ごとに
 // tiff_block を呼び、そのブロックが受け持つ「返す絵の長方形」(間引いた後の画素) の値だけを返す。JS はそれを行ごとに写す。
-use crate::{bytes, set_result};
+use crate::{bytes, set_result, tiff_codec, tiff_lerc};
 use crate::jbig::{self, is_jbig};
 use crate::pts::to_i32;
 use crate::tiff::{ccitt_rows, js_round, lzw_vec, packbits_vec, predictor2_slice, to_u8};
@@ -285,6 +285,7 @@ const P_SFMT: usize = 6; const P_LE: usize = 7; const P_PRED: usize = 8; const P
 const P_WIDTH: usize = 12; const P_HEIGHT: usize = 13; const P_GX0: usize = 14; const P_GY0: usize = 15; const P_FLAGS: usize = 16; const P_PL: usize = 17;
 const P_PLANAR: usize = 18; const P_T4: usize = 19; const P_YH: usize = 20; const P_YV: usize = 21; const P_ALIGN: usize = 22; const P_YCC: usize = 23;   // P_YCC から 13 個
 const F_WIDE: u32 = 1; const F_RAW: u32 = 2; const F_PIDX: u32 = 4; const F_YCC: u32 = 8; const F_ODD: u32 = 16; const F_CHROMA: u32 = 32;
+const F_COMPLEX: u32 = 64;   // 【追加 0.12651】複素数。P_T4 に「全体のビット数 × 10 + SampleFormat」
 
 /// ブロックの受け持つ返す絵の長方形 (間引いた後の画素): (ox0, nx, oy0, ny)
 fn rect(gx0: usize, gy0: usize, bw: usize, bh: usize, width: usize, height: usize, red: usize) -> (usize, usize, usize, usize) {
@@ -320,8 +321,10 @@ pub unsafe extern "C" fn tiff_block(data: *const u8, len: usize, p: *const f64, 
     let pidx_on = flags & F_PIDX != 0;
 
     // --- CCITT: 行ごとの変化点から ---
+    // 【追加 0.12651】32771 (CCITTRLEW) は 2 と同じ符号で、行の終わりを 16 ビットに揃える
+    let (comp, rlew) = if comp == 32771 { (2, true) } else { (comp, false) };
     if comp == 2 || comp == 3 || comp == 4 {
-        let (rows, n) = ccitt_rows(raw, bw as i32, bh as i32, comp as i32, g(P_T4) as i32, g(P_ALIGN) as i32);
+        let (rows, n) = ccitt_rows(raw, bw as i32, bh as i32, comp as i32, g(P_T4) as i32, if rlew { 2 } else { g(P_ALIGN) as i32 });
         let mut vals = vec![0u8; nx * ny];
         let mut idx = vec![0u16; if pidx_on { nx * ny } else { 0 }];
         let cx_end = bw.min(width.saturating_sub(gx0));
@@ -389,9 +392,31 @@ pub unsafe extern "C" fn tiff_block(data: *const u8, len: usize, p: *const f64, 
         32809 => thunder(raw, bw, bh),
         32766 => next2(raw, bw, bh),
         c if is_jbig(c) => match jbig::block(c, raw, bw, bh, cpp * bps as usize) { Ok(v) => v, Err(e) => { set_result(e.as_bytes().to_vec()); return 1; } },   // 【追加 0.12361】
+        // 【追加 0.12651】ZSTD・LZMA・PixarLog・SGILog・LERC。読めないブロックは理由の文を返す
+        50000 | 34926 | 34925 | 32909 | 34676 | 34677 | 34887 => {
+            // 複素数は元の形式の大きさで展開する
+            let (bps0, sfmt0) = if flags & F_COMPLEX != 0 { (g(P_T4) as u32 / 10, g(P_T4) as u32 % 10) } else { (bps, sfmt) };
+            let v = match comp {
+                34925 => tiff_codec::lzma(raw, expected),
+                32909 => tiff_codec::pixarlog(raw, bw, bh, cpp, bps, sfmt, le),
+                34676 | 34677 => tiff_codec::sgilog(raw, bw, bh, comp, g(P_T4) as u32 == 32844),
+                34887 => tiff_lerc::block(raw, g(P_T4) as u32, bw, bh, cpp, bps0, sfmt0),
+                _ => tiff_codec::zstd(raw, expected),
+            };
+            match v { Ok(v) => v, Err(e) => { set_result(e.as_bytes().to_vec()); return 1; } }
+        }
         _ => raw.to_vec(),   // 1 (無圧縮) と、JS が展開した Deflate
     };
     if flags & F_CHROMA != 0 { set_result(d); return 0; }
+
+    // 【追加 0.12651】これらの展開の結果は、ファイルの並びによらずリトルエンディアン
+    let le = le || matches!(comp, 32909 | 34676 | 34677 | 34887);
+    // 【追加 0.12651】複素数は大きさ (float32) にしてから、浮動小数点の画素として扱う
+    let le = if flags & F_COMPLEX != 0 {
+        let c = g(P_T4) as u32;
+        d = match tiff_codec::magnitude(&d, c / 10, c % 10, le) { Ok(v) => v, Err(e) => { set_result(e.as_bytes().to_vec()); return 1; } };
+        true
+    } else { le };
 
     // --- YCbCr (組ごと) ---
     if flags & F_YCC != 0 {

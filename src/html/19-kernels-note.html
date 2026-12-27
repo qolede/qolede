@@ -4,6 +4,18 @@
      rust/kernels を WebAssembly にしたもの (Qolédé 自身のソース。0.9931 から YAML の読み取りに saphyr-parser ほかの crate を、0.9951 から Deflate・Deflate64 の展開に zlib-rs・deflate64 を、0.9952 からハッシュ・暗号に RustCrypto の crate と crc32fast を組み込んだ、0.10041 から文字コードの読みに encoding_rs を、0.10715 から NFKC に unicode-normalization を組み込んだ (使用許諾は 23-kernels-crates-note)。JPEG の予備は libjpeg-turbo の計算を、
      JBIG の復号 (0.12361) は JBIG-KIT 2.1 (Copyright Markus Kuhn、GPL-2.0-or-later、https://www.cl.cam.ac.uk/~mgk25/jbigkit/) を手本にして書いた。
      JWC は ezjww の読み方を写したもので、使用許諾は 23-libjpeg-turbo-note・18-ezjww-note)。
+     TIFF の LERC の展開 (0.12651) は Esri の Lerc (Copyright Esri、Apache-2.0、https://github.com/Esri/lerc。Apache-2.0 の全文は 23-kernels-crates-note) の
+     読み方を Rust に書き直したもの。PixarLog・SGILog の展開は LibTIFF の tif_pixarlog.c・tif_luv.c・uvcode.h を書き直したもの:
+       Copyright (c) 1988-1997 Sam Leffler / Copyright (c) 1991-1997 Silicon Graphics, Inc.
+       Permission to use, copy, modify, distribute, and sell this software and its documentation for any purpose is hereby granted without fee,
+       provided that (i) the above copyright notices and this permission notice appear in all copies of the software and related documentation,
+       and (ii) the names of Sam Leffler and Silicon Graphics may not be used in any advertising or publicity relating to the software without the
+       specific, prior written permission of Sam Leffler and Silicon Graphics.
+       THE SOFTWARE IS PROVIDED "AS-IS" AND WITHOUT WARRANTY OF ANY KIND, EXPRESS, IMPLIED OR OTHERWISE, INCLUDING WITHOUT LIMITATION, ANY
+       WARRANTY OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE. IN NO EVENT SHALL SAM LEFFLER OR SILICON GRAPHICS BE LIABLE FOR ANY SPECIAL,
+       INCIDENTAL, INDIRECT OR CONSEQUENTIAL DAMAGES OF ANY KIND, OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER
+       OR NOT ADVISED OF THE POSSIBILITY OF DAMAGE, AND ON ANY THEORY OF LIABILITY, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE
+       OF THIS SOFTWARE.
      id="qd-kernels-pack" は wasm を base64 にしたもの (gzip にしない。呼ぶ所が同期なので new WebAssembly.Module で組み立てる)。
      大きさとハッシュは docs/wasm.txt。作り方は tools/wasm-build.mjs (npm run wasm)。本体が組み立て、CAD・TIFF の Worker には
      組み立てた部品を渡す (src/common/kernels.ts)。0.1591〜0.1600 は本体と 2 つの Worker の組み立てがそれぞれ持っていた。

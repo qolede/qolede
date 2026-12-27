@@ -368,15 +368,15 @@ async function decodeIfd(buffer: ArrayBuffer, pg: TiffPage, pageCount: number, p
   // 【変更 0.6931】原寸の画素から返す絵の画素への割り当て (k 画素ごとに 1 画素) は rust/kernels の tiff_block が行う (0.6930 までの at())
 
   const comp = t1(tags, 259, 1);
-  const photometric = t1(tags, 262, comp === 4 || comp === 3 || comp === 2 ? 0 : 1);
-  const spp = t1(tags, 277, 1);
+  let photometric = t1(tags, 262, comp === 4 || comp === 3 || comp === 2 || comp === 32771 ? 0 : 1);
+  let spp = t1(tags, 277, 1);
   // 【バグ修正】SamplesPerPixel はタグ由来の値で上限が無いため、細工された
   // 値だと後段の width*height*spp のバッファ確保が肥大化する。現実の CAD
   // 成果物で使われる形式(グレースケール/RGB/RGBA/パレット程度)を大きく
   // 超えないよう上限を設ける。
   if (!(spp > 0 && spp <= 32)) throw new FormatError('SamplesPerPixelの値が不正です (' + spp + ')。');
   const bpsArr = tags[258]?.length ? tags[258] : [1];
-  const bps = bpsArr[0];
+  let bps = bpsArr[0];
   const planar = t1(tags, 284, 1);
   const predictor = t1(tags, 317, 1);
   const fillOrder = t1(tags, 266, 1);
@@ -391,6 +391,25 @@ async function decodeIfd(buffer: ArrayBuffer, pg: TiffPage, pageCount: number, p
   // 【変更 0.975】4 (形式が決まっていない) は 1 (符号なし) として読む (TIFF 6.0 の 19 章: 「無いものとして扱う」)。0.974 までは断っていた
   let sfmt = t1(tags, 339, 1);
   if (sfmt === 4) sfmt = 1;
+  const fileInfo = { photometric, bps, spp };   // 【追加 0.12651】下で読み替えるので、情報の欄に出す元の値
+  // 【追加 0.12651】SGILog (34676・34677。LogL・LogLuv の高いダイナミックレンジの絵) は、部品が 8 ビットの灰色・RGB にして返す (libtiff の表示用の直しと同じ)
+  const sgi = comp === 34676 || comp === 34677;
+  if (sgi) {
+    if (photometric !== 32844 && photometric !== 32845) throw new UserError('SGILog 圧縮の TIFF の色の形式 (Photometric ' + photometric + ') には対応していません。');
+    if (planar === 2) throw new UserError('面順次 (PlanarConfiguration 2) の SGILog 圧縮の TIFF には対応していません。');
+    spp = photometric === 32844 ? 1 : 3;
+    photometric = photometric === 32844 ? 1 : 2;
+    bps = 8; sfmt = 1;
+  }
+  // 【追加 0.12651】複素数の値 (SampleFormat 5 = 整数、6 = 浮動小数点) は、部品が大きさ (float32) にする。行の長さは元のビット数で数える
+  const rawBps = bps;
+  const cplx = sfmt === 5 || sfmt === 6 ? bps * 10 + sfmt : 0;
+  if (cplx) {
+    if (![325, 645, 646, 1286].includes(cplx) || bpsArr.some((b: number) => b !== bps) || predictor !== 1 || (photometric !== 0 && photometric !== 1)) {
+      throw new UserError('この TIFF の複素数の値 (' + bps + ' ビット) には対応していません。');
+    }
+    bps = 32; sfmt = 3;
+  }
   const ycc = photometric === 6 && comp !== 6 && comp !== 7;
   let yh = 1, yv = 1;
   // 【追加 0.975】面順次 (PlanarConfiguration 2) の YCbCr も読む。Cb・Cr の面は間引いた大きさ (TIFF 6.0 の 21 章、Technical Note 2 の 21 章の直し)
@@ -406,14 +425,14 @@ async function decodeIfd(buffer: ArrayBuffer, pg: TiffPage, pageCount: number, p
   // 【変更 0.975】CIELab は 16 ビットも読む (libtiff と同じく、L は 0〜65535、a・b は符号つき 16 ビット。上位のバイトを 8 ビットのものと同じに使う)
   if ((photometric === 8 || photometric === 9) && bps !== 8 && bps !== 16) throw new UserError('この CIELab の TIFF のビット深度 (' + bps + ' ビット) には対応していません。');
   // 【変更 0.975】ビット深度は 1〜32 と 64 のすべてを読む (6・10・12・14・24 ビットなど。0.974 までは 1・2・4・8・16・32・64 だけ)
-  if (!((bps >= 1 && bps <= 32) || bps === 64) || bps !== Math.floor(bps) || bpsArr.some((b: number) => b !== bps)) {
+  if (!((bps >= 1 && bps <= 32) || bps === 64) || bps !== Math.floor(bps) || (!sgi && !cplx && bpsArr.some((b: number) => b !== bps))) {
     // 【修正 0.5841】値は頭の 4 つまで (BitsPerSample の数は 20 万まで読むので、壊れたファイルでは知らせが 1 MB を超えた)
     throw new UserError('この TIFF のビット深度 (' + bpsArr.slice(0, 4).join('・') + (bpsArr.length > 4 ? ' ほか ' + bpsArr.length + ' 個' : '') + ' ビット) には対応していません。');
   }
   // 【変更 0.975】浮動小数点は 16 ビット (半精度)・24 ビット (libtiff の形) も読む
   if (sfmt === 3 && bps !== 16 && bps !== 24 && bps !== 32 && bps !== 64) throw new UserError('この TIFF の浮動小数点 (' + bps + ' ビット) には対応していません。');
   if (sfmt !== 1 && sfmt !== 2 && sfmt !== 3) throw new UserError('この TIFF のサンプルの形式 (SampleFormat ' + sfmt + ') には対応していません。');
-  if (predictor !== 1 && predictor !== 2 && predictor !== 3) throw new UserError('この TIFF の差分の方式 (Predictor ' + predictor + ') には対応していません。');
+  if (!sgi && predictor !== 1 && predictor !== 2 && predictor !== 3) throw new UserError('この TIFF の差分の方式 (Predictor ' + predictor + ') には対応していません。');
   if (predictor === 3 && sfmt !== 3) throw new UserError('浮動小数点でない TIFF の浮動小数点の差分 (Predictor 3) には対応していません。');
   if (bps > 16 && (photometric === 3 || photometric === 8 || photometric === 9)) {
     throw new UserError('この TIFF のビット深度 (' + bps + ' ビット) の色の形式には対応していません。');
@@ -450,13 +469,13 @@ async function decodeIfd(buffer: ArrayBuffer, pg: TiffPage, pageCount: number, p
   // 【変更 0.975】旧方式の JPEG (6) は、TIFF のタグ (513〜521) から JPEG の見出しを組み立てて読む (0.974 までは 7 と同じに扱い、ほとんど開けなかった)。
   // 面順次 (PlanarConfiguration 2) の JPEG も読む (Technical Note 2: 面ごとに 1 成分の JPEG)。WebP (50001、libtiff の対応表) も読む
   // 【追加 0.8521】JPEG XL (50002 = GDAL 3.6〜・imagecodecs、52546 = DNG 1.7) もブロックごとに 1 つの符号なので同じ道で読む
-  if (comp === 7 || comp === 6 || comp === 50001 || isJxl(comp)) {
+  if (comp === 7 || comp === 6 || comp === 50001 || comp === 34933 || isJxl(comp) || isJp2k(comp)) {
     if (isJxl(comp) && planar === 2 && spp > 1) throw new UserError('面順次 (PlanarConfiguration 2) の JPEG XL 圧縮の TIFF には対応していません。');
     // 【変更 0.7972】大きなものも間引いて出す (ブロックごとに展開し、k 画素ごとに 1 画素を拾う。ほかの圧縮の間引きと同じ)。
     //   0.7971 までは「縮めて表示できません」と断っていた。面順次は今までどおり断る
     if (red > 1 && planar === 2 && spp > 1 && comp !== 50001) throw new UserError((comp === 50001 ? 'WebP' : 'JPEG') + ' 圧縮の大きな面順次の TIFF (' + width + '×' + height + ') は、縮めて表示できません。');   // 【追加 0.871】
     const out = await decodeJpegBlocks(u8all, tags, width, height, comp, photometric, spp, planar, extraSamples, red);   // 【変更 0.1731】
-    const jinfo: any = pageInfo(tags, comp, photometric, bps, spp);
+    const jinfo: any = pageInfo(tags, comp, fileInfo.photometric, fileInfo.bps, fileInfo.spp);
     if (red > 1) { const sw = t1(tags, 274, 1) >= 5; jinfo.fullWidth = sw ? height : width; jinfo.fullHeight = sw ? width : height; jinfo.reducedBy = red; }
     return orientResult({ width: outW, height: outH, rgba: out, pageCount: pageCount, pageIndex: pageIndex, info: jinfo }, tags);   // 【変更 0.766】向き
   }
@@ -498,7 +517,7 @@ async function decodeIfd(buffer: ArrayBuffer, pg: TiffPage, pageCount: number, p
   }
   const P = new Float64Array(36);
   P.set([0, 0, 0, 0, sppPerPlane, bps, sfmt, le ? 1 : 0, predictor, 0, TIFF_LZW_CODES, red, width, height, 0, 0,
-    (wide ? 1 : 0) | (fbuf ? 2 : 0) | (pidx ? 4 : 0) | (ycc && !yccPlanar ? 8 : 0) | (odd ? 16 : 0), 0, planar === 2 ? 1 : 0, t4opt, yh, yv, 0]);
+    (wide ? 1 : 0) | (fbuf ? 2 : 0) | (pidx ? 4 : 0) | (ycc && !yccPlanar ? 8 : 0) | (odd ? 16 : 0) | (cplx ? 64 : 0), 0, planar === 2 ? 1 : 0, t4opt, yh, yv, 0]);
   if (yccP) P.set(yccP, 23);
   const blockCount = blocksAcross * blocksDown;
   // 【追加 0.10911】Deflate のブロックは、壊れたものを飛ばして残りを描く (LZW・PackBits・CCITT・JPEG と同じ。全部だめなときだけ失敗にする)。
@@ -521,7 +540,7 @@ async function decodeIfd(buffer: ArrayBuffer, pg: TiffPage, pageCount: number, p
       // 【追加 0.975】面順次の YCbCr の Cb・Cr の面は、ブロックの大きさを間引いた分だけ小さい (端は切り上げ)
       const chroma = yccPlanar && pl > 0;
       if (chroma) { bwPix = Math.ceil(bwPix / yh); bhPix = Math.ceil(bhPix / yv); }
-      const rowBytes = Math.ceil(bwPix * sppPerPlane * bps / 8);
+      const rowBytes = Math.ceil(bwPix * sppPerPlane * rawBps / 8);
       // 【変更 0.766】YCbCr の間引きは、yh×yv 画素ごとに「Y を yh×yv 個・Cb・Cr」の組 (data unit) が並ぶ
       const yUnitsX = Math.ceil(bwPix / yh), yUnitsY = Math.ceil(bhPix / yv);
       const expected = ycc && !yccPlanar ? yUnitsX * yUnitsY * (yh * yv + 2) : rowBytes * bhPix;
@@ -530,7 +549,7 @@ async function decodeIfd(buffer: ArrayBuffer, pg: TiffPage, pageCount: number, p
       if (expected > MAX_DECODE_BYTES) throw new UserError('画像データのブロックサイズが大きすぎます。');
 
       let ccitt = false, kcomp = comp, fill = fillOrder === 2;
-      if (comp === 1 || comp === 32773 || comp === 5 || isJbig(comp)) { /* tiff_block が展開する (【変更 0.12361】JBIG・JBIG2 も) */ }
+      if (comp === 1 || comp === 32773 || comp === 5 || isCodec(comp)) { /* tiff_block が展開する (【変更 0.12361】JBIG・JBIG2 も。【変更 0.12651】ZSTD・LZMA・LERC なども) */ }
       else if (comp === 8 || comp === 32946) {
         if (fill) raw = reverseBits(raw);
         try { raw = await inflate(raw, expected); zDone++; }
@@ -538,7 +557,7 @@ async function decodeIfd(buffer: ArrayBuffer, pg: TiffPage, pageCount: number, p
         kcomp = 1; fill = false;
       }
       else if (comp === 32809 || comp === 32766) codecBits(comp, bps);   // 【追加 0.975】ThunderScan 4 ビット・NeXT 2 ビット (libtiff の対応表)
-      else if (comp === 2 || comp === 3 || comp === 4) {
+      else if (comp === 2 || comp === 3 || comp === 4 || comp === 32771) {
         // 【修正 0.185】CCITT は 1 画素 1 バイトで展開するので、画素数でも上限を見る
         if (bwPix * bhPix > MAX_DECODE_BYTES) throw new UserError('画像データのブロックサイズが大きすぎます。');
         ccitt = true;
@@ -562,6 +581,8 @@ async function decodeIfd(buffer: ArrayBuffer, pg: TiffPage, pageCount: number, p
         }
         continue;
       }
+      // 【追加 0.12651】部品への追加の指定 (P[19]): 複素数は元の形式、LERC は 2 つ目の圧縮 (LercParameters の 2 つ目)、SGILog は元の Photometric
+      P[19] = cplx || (comp === 34887 ? tags[50674]?.[1] || 0 : sgi ? fileInfo.photometric : t4opt);
       const flags0 = P[16];
       if (chroma && !ccitt) P[16] = 32;   // CCITT は面順次の YCbCr の Cb・Cr の面でも、今までどおり 1 欄目に書く
       // 無圧縮の大きなブロック (1 本のストリップの絵など) は行で区切って渡す (部品のメモリーを 32 MB の内に。結果は区切らないときと同じ。
@@ -575,9 +596,9 @@ async function decodeIfd(buffer: ArrayBuffer, pg: TiffPage, pageCount: number, p
         if (step !== bhPix) { P[3] = rows; P[15] = by * blockH + r0; }
         withKernels((k, put) => {
           const d = put(part), pp = put(new Uint8Array(P.buffer)), ww = put(new Uint8Array(W.buffer));
-          // 【追加 0.12361】JBIG・JBIG2 の壊れたブロックは飛ばして残りを描く (Deflate と同じ。全部だめなときだけ失敗にする)
+          // 【追加 0.12361】JBIG・JBIG2 (【追加 0.12651】ZSTD・LZMA・LERC なども) の壊れたブロックは飛ばして残りを描く (Deflate と同じ。全部だめなときだけ失敗にする)
           if (k.tiff_block(d.ptr, d.len, pp.ptr, ww.ptr, W.length)) { zErr = new FormatError(new TextDecoder().decode(takeResult(k)) + '。'); return; }
-          if (isJbig(comp)) zDone++;
+          if (isCodec(comp)) zDone++;
           const res = new Uint8Array(k.memory.buffer, k.result_ptr() >>> 0, k.result_len() >>> 0);
           if (chroma && cbcr && !ccitt) {
             // 【追加 0.975】面順次の YCbCr の Cb・Cr は、間引いたままの面に置き、最後に Y と合わせて RGB にする
@@ -624,7 +645,7 @@ async function decodeIfd(buffer: ArrayBuffer, pg: TiffPage, pageCount: number, p
   // 【変更 0.1731】色の形式ごとの写しは samplesToRgba に分けた
   const rgbaOut = samplesToRgba({ samples, spp, outW, outH, photometric, extraSamples, palette, pidx, tags, bps, yccPlanar, cbcr, yccP, yh, yv, cW });
 
-  const info: any = pageInfo(tags, comp, photometric, bps, spp);
+  const info: any = pageInfo(tags, comp, fileInfo.photometric, fileInfo.bps, fileInfo.spp);
   if (red > 1) {   // 【追加 0.871】間引いたときは、原寸 (向きを付けた後の幅と高さ) と割合を info に入れる
     const sw = t1(tags, 274, 1) >= 5;
     info.fullWidth = sw ? height : width; info.fullHeight = sw ? width : height; info.reducedBy = red;
@@ -637,6 +658,8 @@ async function decodeIfd(buffer: ArrayBuffer, pg: TiffPage, pageCount: number, p
 }
 
 const isJbig = (comp: number) => comp === 9 || comp === 34661 || comp === 34715;   // 【追加 0.12361】JBIG (T.85・ISO) と JBIG2 の圧縮か
+// 【追加 0.12651】部品 (tiff_block) が展開し、読めないブロックは理由を返す圧縮: JBIG・ZSTD (50000・34926)・LZMA・PixarLog・SGILog・LERC
+const isCodec = (comp: number) => isJbig(comp) || [50000, 34926, 34925, 32909, 34676, 34677, 34887].includes(comp);
 
 // 【変更 0.1731】JPEG (7)・旧方式の JPEG (6)・WebP (50001) で圧縮した TIFF を、原寸の RGBA (向きを付ける前) にする。
 //   0.1714 までは decode の中にあった (中身はそのまま。間引けないものを断るのと向きを付けるのは decode に残した)
@@ -655,6 +678,7 @@ async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number
   const jAcross = jTiled ? Math.ceil(width / jTileW) : 1;
   const jTables = comp === 7 ? tags[347] : null;
   const jPlanar = planar === 2 && spp > 1 && comp !== 50001 && !isJxl(comp);
+  if (jPlanar && isJp2k(comp)) throw new UserError('面順次 (PlanarConfiguration 2) の JPEG 2000 圧縮の TIFF には対応していません。');
   const jPerPlane = jPlanar ? Math.ceil(jOffs.length / spp) : jOffs.length;
   const jSub = photometric === 6 && tags[530] && tags[530].length >= 2 ? tags[530] : (photometric === 6 ? [2, 2] : [1, 1]);
   const jChromaSmall = jPlanar && photometric === 6;   // 面順次の YCbCr は Cb・Cr の面が間引いた大きさ
@@ -736,7 +760,9 @@ async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number
     let jbytes = job.bytes;
     let mime = 'image/jpeg', jRaw = false, useKernel = false;
     if (comp === 50001) mime = 'image/webp';
+    else if (comp === 34933) mime = 'image/png';   // 【追加 0.12651】ブロックごとに 1 つの PNG
     else if (isJxl(comp)) { /* 下で rust/jxl (jxl-oxide) が読む */ }
+    else if (isJp2k(comp)) { /* 下で rust/jpx (rusty_jpx) が読む */ }
     else {
       // 【変更 0.7972】ブラウザで読めない JPEG (12 ビット・可逆) は、rust/kernels の JPEG の復号 (libjpeg-turbo 3.1 を写したもの) で読む
       // (libtiff の 12 ビットの JPEG・JPEGProc 14 と同じく読める。0.7971 までは断っていた)
@@ -765,6 +791,9 @@ async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number
     if (isJxl(comp)) {
       try { px = jxlBlockRgba(jbytes, Math.max(width * height, jBlockW * jBlockH)); }
       catch (e) { jErr = e; if (e instanceof UserError && !jxlInst && !jxlModule) break; continue; }
+    } else if (isJp2k(comp)) {
+      try { px = jp2kBlockRgba(jbytes, Math.max(width * height, jBlockW * jBlockH), comp, photometric); }
+      catch (e) { jErr = e; if (e instanceof UserError && !jpxModule) break; continue; }
     } else if (!useKernel) {
       try { px = await blobToRgbaRaw(new Blob([jbytes as BlobPart], { type: mime })); }
       catch (e) {
@@ -862,17 +891,69 @@ function interleave(cols: (Uint8Array | Float32Array)[], spp: number, n: number,
 
 // 【追加 0.8521】JPEG XL 圧縮 (50002 は GDAL・imagecodecs、52546 は DNG 1.7。どちらもブロックごとに 1 つの JPEG XL の符号)
 export const isJxl = (comp: number) => comp === 50002 || comp === 52546;
+// 【追加 0.12651】JPEG 2000 圧縮 (34712 と、Aperio の 33003 = YCbCr・33004・33005 = RGB)。部品 (rust/jpx) は JPEG XL と同じく本体が渡す
+export const isJp2k = (comp: number) => comp === 34712 || comp === 33003 || comp === 33004 || comp === 33005;
+let jpxModule: WebAssembly.Module | null = null;
+export function provideJpx(m: WebAssembly.Module | null) { if (m) jpxModule = m; }
+interface Jp2kExports {
+  memory: WebAssembly.Memory;
+  alloc(n: number): number;
+  decode(n: number, level: number, maxSamples: number): number;
+  out_ptr(): number; out_len(): number;
+  width(): number; height(): number; components(): number;
+}
+// 1 つのブロックの JPEG 2000 を、blobToRgbaRaw と同じ形 (8 ビットの RGBA) にする。ブロックはコードストリームそのもの (JP2 の器に入ったものも読む)
+function jp2kBlockRgba(bytes: Uint8Array, maxPixels: number, comp: number, photometric: number) {
+  const broken = 'JPEG 2000 圧縮の画素を展開できませんでした。';
+  if (!jpxModule) throw new UserError('JPEG 2000 の部品を読み込めませんでした。');
+  let at = 0;
+  while (at + 4 <= bytes.length && !(bytes[at] === 0xFF && bytes[at + 1] === 0x4F && bytes[at + 2] === 0xFF && bytes[at + 3] === 0x51)) at++;
+  const cs = bytes.subarray(at);
+  // SIZ: 大きさ・成分の数・ビット数。COD: 成分の間の色の変換 (MCT) があるか (あれば復号器が RGB にする)
+  const u32 = (i: number) => ((cs[i] << 24) | (cs[i + 1] << 16) | (cs[i + 2] << 8) | cs[i + 3]) >>> 0;
+  if (cs.length < 43) throw new FormatError(broken);
+  const sw = u32(8) - u32(16), sh = u32(12) - u32(20), bits = (cs[42] & 127) + 1, signed = (cs[42] & 128) !== 0;
+  if (!(sw > 0 && sh > 0) || bits > 16) throw new FormatError(broken);
+  if (sw * sh > maxPixels) throw new FormatError('JPEG 2000 の寸法 (' + sw + '×' + sh + ') が TIFF の寸法と合いません。');
+  let mct = 0;
+  for (let i = 2; i + 9 < cs.length && cs[i] === 0xFF && cs[i + 1] !== 0x90; i += 2 + ((cs[i + 2] << 8) | cs[i + 3])) {
+    if (cs[i + 1] === 0x52) mct = cs[i + 8];
+  }
+  const k = new WebAssembly.Instance(jpxModule).exports as unknown as Jp2kExports;
+  let st: number;
+  try {
+    const p = k.alloc(cs.length) >>> 0;
+    if (!p) throw new UserError('メモリが足りません');
+    new Uint8Array(k.memory.buffer, p, cs.length).set(cs);
+    st = k.decode(cs.length, 0, maxPixels * 4);
+  } catch (e) {
+    if (e instanceof UserError) throw e;
+    throw new FormatError(broken, { cause: e });
+  }
+  if (st === 3) throw new UserError('画像が大きすぎて表示できません (メモリが足りません)。');
+  const width = st === 0 ? k.width() : 0, height = st === 0 ? k.height() : 0, comps = st === 0 ? k.components() : 0;
+  if (st !== 0 || comps < 1 || comps > 4 || k.out_len() !== width * height * comps * (bits > 8 ? 2 : 1)) throw new FormatError(broken);
+  const d = new Uint8Array(k.memory.buffer, k.out_ptr() >>> 0, k.out_len() >>> 0);
+  const ycc = mct === 0 && comps >= 3 && (comp === 33003 || photometric === 6);
+  const data = withKernels((kk, put) => {
+    const a = put(d);
+    if (!kk.jpx_rgba(a.ptr, a.len, width, height, comps, bits, signed ? 1 : 0, ycc ? 18 : photometric === 5 ? 12 : 16)) throw new FormatError(broken);
+    return takeResult(kk);
+  });
+  return { width, height, data };
+}
 // JPEG XL の部品 (rust/jxl の jxl-oxide)。本体が組み立てた WebAssembly.Module を Worker が provideJxl で渡す (JPEG XL の TIFF のときだけ)。
 // 起こした部品は使い回し、中で止まったら (JxlTrap) 捨てて次のブロックで起こし直す
 let jxlModule: WebAssembly.Module | null = null;
 let jxlInst: JxlMod | null = null;
 // 本体が Worker に部品を渡すか決めるために、そのページ (縮小版を含む) が JPEG XL 圧縮かを見る。JPEG XL ならページの画素数
 // (待つ時間を決める)、そうでなければ 0 (読めない TIFF も 0。失敗は Worker が知らせる)
-export function jxlPagePixels(buffer: ArrayBuffer, pageIndex: number): number {
+export function jxlPagePixels(buffer: ArrayBuffer, pageIndex: number, has: (comp: number) => boolean = isJxl): number {   // 【変更 0.12651】JPEG 2000 のページの見分けにも使う
+
   try {
     const pages = listPages(buffer);
     const pg = pages[Math.max(0, Math.min(pages.length - 1, pageIndex))];
-    return pg && [pg, ...(pg.ovr || [])].some((q) => isJxl(t1(q.tags, 259, 1))) ? Math.max(1, pg.width * pg.height) : 0;
+    return pg && [pg, ...(pg.ovr || [])].some((q) => has(t1(q.tags, 259, 1))) ? Math.max(1, pg.width * pg.height) : 0;
   } catch { return 0; }
 }
 export function provideJxl(m: WebAssembly.Module | null) { if (m && m !== jxlModule) { jxlModule = m; jxlInst = null; } }   // JPEG XL の部品 (組み立てたもの) を受け取っておく
@@ -1099,9 +1180,12 @@ function pageInfo(tags: TiffTags, comp: number, photometric: number, bps: number
     1: '無圧縮', 2: 'CCITT 1D (Modified Huffman)', 3: 'CCITT Group 3 (T.4)',
     4: 'CCITT Group 4 (T.6)', 5: 'LZW', 6: 'JPEG (旧方式)', 7: 'JPEG', 32809: 'ThunderScan', 32766: 'NeXT', 50001: 'WebP', 50002: 'JPEG XL', 52546: 'JPEG XL (DNG)',   // 【追加 0.975】【追加 0.8521】JPEG XL
     8: 'Deflate', 32773: 'PackBits', 32946: 'Deflate',
-    9: 'JBIG (T.85)', 34661: 'JBIG (T.82)', 34715: 'JBIG2 (T.88)'   // 【追加 0.12361】
+    9: 'JBIG (T.85)', 34661: 'JBIG (T.82)', 34715: 'JBIG2 (T.88)',   // 【追加 0.12361】
+    // 【追加 0.12651】
+    32771: 'CCITT 1D (語の境界)', 34933: 'PNG', 34712: 'JPEG 2000', 33003: 'JPEG 2000 (YCbCr)', 33004: 'JPEG 2000', 33005: 'JPEG 2000 (RGB)',
+    50000: 'ZSTD', 34926: 'ZSTD', 34925: 'LZMA', 34887: 'LERC', 32909: 'PixarLog', 34676: 'SGILog', 34677: 'SGILog24'
   };
-  const PHOTO: Record<number, string> = { 0: 'WhiteIsZero', 1: 'BlackIsZero', 2: 'RGB', 3: 'パレット', 4: 'マスク', 5: 'CMYK', 6: 'YCbCr', 8: 'CIELab', 9: 'ICCLab' };   // 【変更 0.766】Lab の名前
+  const PHOTO: Record<number, string> = { 0: 'WhiteIsZero', 1: 'BlackIsZero', 2: 'RGB', 3: 'パレット', 4: 'マスク', 5: 'CMYK', 6: 'YCbCr', 8: 'CIELab', 9: 'ICCLab', 32844: 'LogL', 32845: 'LogLuv' };   // 【変更 0.766】Lab の名前
   return {
     compression: COMP[comp] || ('不明 (' + comp + ')'),
     photometric: PHOTO[photometric] || String(photometric),

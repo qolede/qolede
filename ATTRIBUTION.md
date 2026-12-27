@@ -192,6 +192,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 
 - 0.1128 までの Noto Sans JP は、同梱の書体 (Noto Sans Japanese 1.000、取り寄せ元 @embedpdf/fonts-jp) の記録のとおり Apache-2.0 とした。0.207 までは SIL OFL 1.1 と書いていたが誤りで、0.208 で直した。BIZ UD明朝 (0.1126 から。取り寄せ元 @expo-google-fonts/biz-udmincho) は SIL OFL 1.1 (0.1125 までの Noto Serif JP も同じ)。BIZ UDゴシック (0.1129 から。取り寄せ元 @expo-google-fonts/biz-udgothic) も SIL OFL 1.1。
 - Portions of this software are copyright © 1996-2026 The FreeType Project ([www.freetype.org](https://freetype.org/)). All rights reserved.
+- TIFF の PixarLog・SGILog の展開 (`rust/kernels/src/tiff_codec.rs`) は LibTIFF の tif_pixarlog.c・tif_luv.c・uvcode.h を、LERC の展開 (`tiff_lerc.rs`) は [Esri の Lerc](https://github.com/Esri/lerc) (Apache-2.0、Copyright Esri) の Lerc2・BitStuffer2・Huffman・fpl と LibTIFF の tif_lerc.c を写した (Rust に書き直した)。LibTIFF: Copyright (c) 1988-1997 Sam Leffler、(c) 1991-1997 Silicon Graphics, Inc. (libtiff の許諾)。
 - TIFF・CAD などで、規格だけでは見え方が決まらない所は、上の参考の実装や LibTIFF の振る舞いと答えを照らして決めた。照らすのに使った実装のコードは取り込んでいない。
 
 ## 謝辞 Acknowledgments

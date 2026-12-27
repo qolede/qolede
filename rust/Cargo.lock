@@ -759,6 +759,7 @@ dependencies = [
  "earcut",
  "encoding_rs",
  "image-webp",
+ "lzma-rust2",
  "md-5",
  "ruzstd",
  "saphyr-parser",
