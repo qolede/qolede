@@ -740,7 +740,7 @@ export class SheetView {
       // 【追加 0.17502】Lotus 1-2-3: 表示形式のある数が列に入らないときは ### (左の桁が切れて別の数に見えないように)
       else if (this.wb.format === 'lotus' && fmt !== 'General' && txt) {
         const f = xf.font, font = (f?.i ? 'italic ' : '') + (f?.b ? 'bold ' : '') + (f?.sz || this.wb.defaultFont.sz) + 'pt ' + fontStack([f?.name || this.wb.defaultFont.name]);
-        if ((textWidthPx(txt, font) ?? 0) > wPx) txt = '#'.repeat(Math.max(1, Math.floor(wPx / this.mdw) - 1));
+        if ((textWidthPx(txt, font) ?? 0) > wPx - 4) txt = '#'.repeat(Math.max(1, Math.floor(wPx / this.mdw) - 1));
       }
     } else txt = String(cell.v);
     let ha = al.h || 'general';
