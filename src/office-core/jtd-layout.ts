@@ -734,7 +734,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       }
       else node = withTabs(r.text);   // 【変更 0.263】タブと半角の文字
       const st: JtdxPara['runs'][number]['style'] = r.style || {};
-      if (st.bold || st.italic || st.sizePt || st.color || st.underline || st.emphasis || face || (fm?.oldFigs && st.baseline) || st.old || ownPt) {
+      if (st.bold || st.italic || st.sizePt || st.color || st.underline || st.emphasis || st.spacing || face || (fm?.oldFigs && st.baseline) || st.old || ownPt) {
         const sp = htmlEl('span');
         if (face) sp.style.fontFamily = fontStack(isWest(face) ? [face, ...docFaces()] : [face]);
         if (st.bold) sp.style.fontWeight = 'bold';
@@ -748,6 +748,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         // 改行幅を決めた段落 (表の行の改行幅を受けたセルの段落も) は、大きな字があっても決めた幅のまま (年次計画の表で確かめた)
         if (st.sizePt && ps && lh === null && !ownPt && st.sizePt > ps.fontPt + 0.01) sp.style.lineHeight = 'calc(var(--jtd-plh, var(--jtd-lh)) + ' + ((st.sizePt - ps.fontPt) * 25.4 / 72).toFixed(2) + 'mm)';
         if (st.color) sp.style.color = st.color;
+        if (st.spacing && !r.fit) { sp.classList.add('jtd-cs'); sp.style.setProperty('--jtd-cs', st.spacing / 100 + 'mm'); }   /* 【追加 0.17361】字の字間 */
         if (st.underline) { sp.style.textDecoration = 'underline'; if (st.underline === 2) sp.style.textDecorationThickness = '2px'; sp.classList.add('jtd-ul'); if (fm?.oldFigs) oldLine(sp, st.underline); }   // 【変更 0.414】jtd-ul: 横の倍率の箱 (.jtd-sx) にも下線を引く (CSS)
         // 【追加 0.12121】古い一太郎の 1/4 の字: 半分の大きさにして、上付きは字の上半分へ上げる (行の高さは変えない)
         if (fm?.oldFigs && st.baseline) { const half = (st.sizePt || basePt || boxPt || (ps ? ps.fontPt : 10)) / 2; sp.style.fontSize = half + 'pt'; adv?.use(sp, face ? fontStack([face]) : baseFont, half, !!st.bold); if (st.baseline > 0) { sp.style.position = 'relative'; sp.style.insetBlockStart = '-0.9em'; } }
@@ -769,6 +770,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         node = fitEl;
         if (tabPitch) { const d = fitMm - cols(r.text) * tabPitch / 2; xMm += d; col += Math.round(d / (tabPitch / 2)); }
       }
+      if (st.spacing && !r.fit && tabPitch) { const d = [...r.text].length * st.spacing / 100; xMm += d; col += Math.round(d / (tabPitch / 2)); }   /* 【追加 0.17361】字間のぶん、後ろのタブの桁を進める (一太郎はタブの位置を動かさない) */
       if (r.sq) { const q = htmlEl('span', r.sq > 0 ? 'jtd-sq' : 'jtd-sq jtd-sqo'); q.style.setProperty('--jtd-sq', Math.abs(r.sq).toFixed(3) + 'em'); q.appendChild(node); node = q; }   // 【追加 0.12421】行に入れるために詰めた約物
       if (r.note && hasNotes) { const fr = htmlEl('span', 'jtd-fnref'); fr.appendChild(node); node = fr; }   // 【追加 0.1025】脚注の番号
       dest.appendChild(node);
