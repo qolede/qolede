@@ -192,6 +192,12 @@ describe('Lotus 1-2-3', () => {
     expect(at(4, 1)).toEqual(['x', 'General', 'right']);
     expect((await table(b, 1)).at(1, 1)![0]).toBe(7);
   });
+  // 【追加 0.17502】
+  test('リリース 3 以降: 隠した列', async () => {
+    const b = new Uint8Array([...BOF3(0x1002), ...rec(0x08, [0, 0, 0, 0, 1, 2]), ...c3(0x17, 0, 0, 0, f80(5)), ...EOF]);
+    const { sh } = await table(b);
+    expect(sh.cols.map(c => [c.min, c.hidden])).toEqual([[2, true], [3, true]]);
+  });
   // 【追加 0.11961】
   test('リリース 2 の日本語版の罫線 (外枠・横線・縦線)', async () => {
     const box = (c1: number, r1: number, c2: number, r2: number, a: number, d: number) => rec(0x14, [...[c1, r1, c2, r2].flatMap(u16), 0, a, d]);

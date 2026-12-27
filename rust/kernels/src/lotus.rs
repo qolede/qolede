@@ -236,6 +236,8 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
                 let s = bk.sheet(b[p] as usize);
                 for c in b[d..end].as_chunks::<2>().0 { s.cols.push((c[0] as usize, c[1] as usize)); }
             }
+            // 【追加 0.17502】隠した列: [シート u8][? 3 バイト] の後に列の番号の並び
+            0x08 if len >= 5 => { let s = bk.sheet(b[p] as usize); s.hidden.extend(b[p + 4..end].iter().map(|&c| c as usize)); }
             0x16 | 0x1a if len >= 5 => { let (a, v) = label(b, d, end); bk.put(sheet, row, col, 0xFF, a, v) }
             0x17 | 0x19 if len >= 14 => if let Some(v) = f80_at(b, d) { bk.put(sheet, row, col, 0xFF, 0, num(v)) },
             0x18 if len >= 6 => bk.put(sheet, row, col, 0xFF, 0, Val::Num(small16(u16_at(b, d) as u16))),
@@ -338,7 +340,7 @@ fn code(f: u8, ja: bool, r2: bool) -> String {
             2 if ja && r2 => "yy/mm/dd", 3 if ja && r2 => "yy/mm", 9 if ja && r2 => "ge.m.d",
             2 => "d-mmm-yy", 3 => "d-mmm", 4 => if ja { "m/d" } else { "mmm-yy" },   // 【変更 0.12591】日本語版の 4 は「月/日」(値が 1〜366 の列で、別の閲覧ソフトは 1/1 と出す。0.12581 までは Jan-00)
              6 => ";;;", 7 => "h:mm:ss AM/PM", 8 => "h:mm AM/PM",
-            9 => if ja { "yy/mm/dd" } else { "mm/dd/yy" }, 10 => "mm/dd", 11 => "hh:mm:ss", 12 => "hh:mm", _ => "General",
+            9 => if ja { "yy/mm/dd" } else { "mm/dd/yy" }, 10 => "mm/dd", 11 => if ja { "h:mm:ss" } else { "hh:mm:ss" }, 12 => if ja { "h:mm" } else { "hh:mm" }, _ => "General",   // 【変更 0.17502】日本語版の 11・12 は時の頭に 0 を付けない
         }.to_string(),
         _ => "General".to_string(),
     }
