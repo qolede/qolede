@@ -259,7 +259,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
         let embedCount = 0, embedBytes = 0;
         // 【追加 0.1023】図形 (/FigureData/main_data・layout_data n の FDMVector と FDMBitmap)。合計の大きさは埋め込みと同じ上限で数える
         const figsOf = (...base: string[]) => {
-          const out: [number | null, Uint8Array, Uint8Array | null][] = [];
+          const out: [number | null, Uint8Array, Uint8Array | null, Uint8Array | null][] = [];
           for (const nm of cfb.sub(...base, 'FigureData')) {
             const m = /^layout_data (\d+)$/.exec(nm);
             if (!m && nm !== 'main_data') continue;
@@ -267,8 +267,9 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
             const vec = cfb.at(...base, 'FigureData', nm, 'FDMVector');
             if (!vec) continue;
             const bm = cfb.at(...base, 'FigureData', nm, 'FDMBitmap');
-            embedBytes += vec.length + (bm ? bm.length : 0);
-            out.push([m ? +m[1] : null, vec, bm]);
+            const ix = m ? null : cfb.at(...base, 'FigureData', nm, 'FDMIndex');   // 【追加 0.12581】本文の図形は、FDMIndex の位置で枠と結ぶ
+            embedBytes += vec.length + (bm ? bm.length : 0) + (ix ? ix.length : 0);
+            out.push([m ? +m[1] : null, vec, bm, ix]);
           }
           return out;
         };

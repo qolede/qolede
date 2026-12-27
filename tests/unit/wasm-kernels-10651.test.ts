@@ -111,12 +111,18 @@ function vector(): Uint8Array {
   return new Uint8Array(all);
 }
 
+// 【追加 0.12581】色の変わる塗り (模様 256) の形は、輪郭の太さが 0 でなければ線を引くようにしたので、前の TypeScript と比べない (jtd-press-12581.test.ts で確かめる)
+//   点の模様の形も、地を塗るようにしたので比べない
+const grad = (f: () => unknown) => { try { const t = JSON.stringify(f()); return t.includes('url(#g') || t.includes('<circle cx=\\"6\\"'); } catch { return false; } };
+// 【追加 0.12581】一番外側の楕円 (6004) を絵にするようにしたので、それのある並びは前の TypeScript と比べない (jtd-press-12581.test.ts で確かめる)
+const topEllipse = (v: Uint8Array) => { for (let o = 0; o + 8 <= v.length;) { const ln = v[o + 4] << 8 | v[o + 5]; if (ln < 8 || o + ln > v.length) break; if (((v[o + 2] | v[o + 3] << 8) & 0xfcff) === 0x6004) return true; o += ln; } return false; };
 const cov: Record<string, number> = {};
 afterAll(() => { if (process.env.COV10651) writeFileSync('/tmp/cov10651.json', JSON.stringify(cov)); });
 describe('0.10651 一太郎の図形 (JtdFig.figures・frameFigures)', () => {
   test('図形の SVG が同じ', () => {
     for (let k = 0; k < N; k++) {
       const bm = rnd(3) ? bitmap() : null, v = vector();
+      if (topEllipse(v) || grad(() => RefFig.JtdFig.figures(v, bm))) continue;
       same('figures ' + k, () => JtdFig.figures(v, bm), () => RefFig.JtdFig.figures(v, bm));
       if (process.env.COV10651) for (const g of RefFig.JtdFig.figures(v, bm)) for (const [key, re] of [['tex', /url\(#t/], ['curve', /C-?\d/], ['grad', /url\(#g/], ['stripe', /rotate\(45\)/], ['dots', /<circle/], ['ellipse', /a\d+ \d+ 0 1 0/], ['gap', /fill="none" stroke=.*M/], ['line', /stroke-linecap/]] as const) if (re.test(g.svg)) cov[key] = (cov[key] || 0) + 1;
       if (process.env.COV10651) for (const g of RefFig.JtdFig.figures(v, bm)) if (g.alt) cov.alt = (cov.alt || 0) + 1;
@@ -133,6 +139,7 @@ describe('0.10651 一太郎の図形 (JtdFig.figures・frameFigures)', () => {
       });
       const boxAnchors: [number, number[]][] = Array.from({ length: rnd(3) }, () => [rnd(3), Array.from({ length: rnd(3) }, () => rnd(8))]);
       if (process.env.COV10651) { const r = RefFig.JtdFig.frameFigures(frames, stores, boxAnchors); cov.framed = (cov.framed || 0) + r.length; cov.framedLayout = (cov.framedLayout || 0) + r.filter(x => x.layout !== null).length; }
+      if (stores.some(st => topEllipse(st[1])) || grad(() => RefFig.JtdFig.frameFigures(frames, stores, boxAnchors))) continue;
       same('frameFigures ' + k, () => JtdFig.frameFigures(frames, stores, boxAnchors), () => RefFig.JtdFig.frameFigures(frames, stores, boxAnchors));
     }
   });

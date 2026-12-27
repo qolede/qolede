@@ -989,19 +989,24 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     img.style.imageOrientation = 'none';
     img.style.transform = (side ? 'translate(' + (w - hh) / 2 + 'px, ' + (hh - w) / 2 + 'px) ' : '') + (t & 0x10000 ? 'scaleY(-1) ' : '') + 'rotate(' + deg + 'deg)';
   };
+  // 【追加 0.12581】一太郎の図形 (FDMVector) の絵は、線が切れないように、まわりに 0.5 mm の余白を付けて描いてある (jtd_fig.rs の make)。
+  //   0.12561 までは、余白ごと枠の大きさに押し込んでいたので、小さい図形ほど縮んで出た (PDF と比べた 71 個で、高さが 0.91 倍)。
+  //   余白のぶん外へ広げて置く。貼った図の控え (EMF・WMF) の絵には余白が無いので、そのまま
+  const figPad = (v: { svg?: string }, k: number) => v.svg && /^<svg xmlns="[^"]+" viewBox="[-\d ]+" width="\d+" height="\d+" preserveAspectRatio="none">/.test(v.svg.slice(0, 200)) ? 0.5 * MM * k : 0;
   const putFigure = (v: JtdVector, x0: number, y0: number, w: number, hh: number) => {
     if (![w, hh, x0, y0].every(Number.isFinite)) return null;
     const PW = page.el.offsetWidth, PH = page.el.offsetHeight;
     const k = PW > 0 && PH > 0 ? Math.min(1, PW / w, PH / hh) : 1;
     w = Math.max(1, w * k); hh = Math.max(1, hh * k);
+    const pad = figPad(v, k);
     const img = htmlEl('img', 'jtd-frame jtd-fvec');
     img.alt = '図形';
     img.decoding = 'async';
-    img.style.width = w + 'px';
-    img.style.height = hh + 'px';
-    img.style.left = (PW > 0 ? Math.max(0, Math.min(x0, PW - w)) : x0) + 'px';
-    img.style.top = Math.max(0, PH > 0 ? Math.min(y0, PH - hh) : y0) + 'px';
-    turnImage(img, v as { turn?: number }, w, hh);
+    img.style.width = w + 2 * pad + 'px';
+    img.style.height = hh + 2 * pad + 'px';
+    img.style.left = (PW > 0 ? Math.max(0, Math.min(x0, PW - w)) : x0) - pad + 'px';
+    img.style.top = Math.max(0, PH > 0 ? Math.min(y0, PH - hh) : y0) - pad + 'px';
+    turnImage(img, v as { turn?: number }, w + 2 * pad, hh + 2 * pad);
     img.src = imageUrl(v);
     if (v.frameId !== undefined) img.dataset.frame = String(v.frameId);
     stackAt(img, v.frameId);
@@ -1194,14 +1199,15 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         if (![w, hh, x0, y0].every(Number.isFinite)) continue;
         const k = PW > 0 && PH > 0 ? Math.min(1, PW / w, PH / hh) : 1;   // 用紙の大きさが分からない (画面の外) ときは 0.279 と同じ
         w *= k; hh *= k;
+        const pad = vec ? figPad(o as JtdVector, k) : 0;   // 【追加 0.12581】図形の絵の余白のぶん、絵だけ外へ広げる (回り込みは枠で測る)
         framed.add(o);
         const img = htmlEl('img', vec ? 'jtd-frame jtd-fvec' : 'jtd-frame');
         img.alt = vec ? ((o as JtdVector).texts.join(' ').trim() || '図形') : '文書の中の画像';
         img.decoding = 'async';
-        img.style.width = w + 'px';
-        img.style.height = hh + 'px';
-        img.style.left = (PW > 0 ? Math.max(0, Math.min(x0, PW - w)) : x0) + 'px';
-        img.style.top = Math.max(0, Math.min(y0, PH - hh)) + 'px';
+        img.style.width = w + 2 * pad + 'px';
+        img.style.height = hh + 2 * pad + 'px';
+        img.style.left = (PW > 0 ? Math.max(0, Math.min(x0, PW - w)) : x0) - pad + 'px';
+        img.style.top = Math.max(0, Math.min(y0, PH - hh)) - pad + 'px';
         if (!vec) turnImage(img, o as JtdImage, w, hh);
         // 【追加 0.12381】切り抜いた写真: 全体を左・上へずらして置き、枠の形で切る (一太郎の PDF と 11 個で照合)
         if (g.crop && k === 1) {
@@ -1599,7 +1605,10 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
           if (spare && (!part.align || part.align === 'left') && (spare >= -1 || el.style.textAlign !== 'justify')) el.style.marginInlineEnd = -spare + 'px';
           // 【追加 0.12201】目印だけの段落で、目印のすぐ後ろに次の行の書式が続くもの (物は見つかる) は、行の高さを取らない。目印は次の表の行の中にあり
           // (LineMark でも 1 行)、物は用紙の上に別に置く。0.12161 までは 1 行ぶん空けたので、図の並ぶ表が用紙に入りきらなかった
-          if ((blocks[bi + 1]?.type === 'table' || part.runs.some(r => r.anchor !== undefined && model.anchors[r.anchor]?.joined)) && anchorsOnly(part) && noOwnLine(blocks, part, bi)) { el.style.height = el.style.minHeight = '0'; el.style.marginBlock = el.style.paddingBlock = '0'; }
+          // 【追加 0.12581】図形 (FDMVector) の目印だけの段落は、表のすぐ後ろでも高さを取らない (0.12561 までは、楕円の図形が読めず、段落ごと組まなかった。
+          //   楕円が出るようになって 1 行を取り、後ろの表が押されて 4 文書で用紙が 1 枚増えた)
+          const figOnly = part.runs.every(r => r.anchor === undefined || (model.vectors || []).some(v => v.format === 'fdm' && v.geometry && v.geometry.anchorByte === model.anchors[r.anchor!]?.byteStart));
+          if ((blocks[bi + 1]?.type === 'table' || figOnly || part.runs.some(r => r.anchor !== undefined && model.anchors[r.anchor]?.joined)) && anchorsOnly(part) && noOwnLine(blocks, part, bi)) { el.style.height = el.style.minHeight = '0'; el.style.marginBlock = el.style.paddingBlock = '0'; }
           place(el, false, !fm?.oldRows && !wrapLines.has(part) && !part.runs.some(r => r.anchor !== undefined));
           // 【変更 0.12421】今の一太郎でも、一太郎が用紙を割っていない所では、用紙の残りに入らない絵は段落ごと次の用紙へ送る (すぐ後ろが表なら送らない。絵は表の行の中にあり、表は行ごとに次の用紙へ続く)
           if ((fm?.oldFigs || !isKnown() && !el.closest('.jtd-col') && blocks[bi + 1]?.type !== 'table') && figureOver(el)) { el.remove(); carryPage(); page.body.appendChild(el); page.n++; }   // 【追加 0.12001】

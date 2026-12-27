@@ -82,12 +82,13 @@ fn texture_bmp(p: &[u8], pixels: i64) -> Option<(i64, i64, Vec<u8>)> {
 }
 
 /// 【追加 0.11981】花子の楕円・円弧。q は輪郭の種類の語。半径の後に [始まりの角][終わりの角][楕円の傾き] (u16 BE、1/64 度。画面で時計回り)
-fn hana_arc(b: &B, q: i64, cx: i64, cy: i64, rx: i64, ry: i64) -> String {
+fn hana_arc(b: &B, q: i64, cx: i64, cy: i64, rx: i64, ry: i64, hana: bool) -> String {
     let deg = |o: i64| b.be16(q + o).unwrap_or(0) as f64 / 64.0;
     let (s, mut e, rot) = (deg(26), deg(28), deg(30));
     if e <= s { e += 360.0; }
     let (rs, rc) = rot.to_radians().sin_cos();
     let pt = |a: f64| {   // 角 a の点 (傾きを入れる)
+        let a = if hana { a } else { true_angle(a, rx as f64, ry as f64) };
         let (y, x) = a.to_radians().sin_cos();
         let (x, y) = (x * rx as f64, y * ry as f64);
         (js_to_fixed(cx as f64 + x * rc - y * rs, 1), js_to_fixed(cy as f64 + x * rs + y * rc, 1))
@@ -97,6 +98,24 @@ fn hana_arc(b: &B, q: i64, cx: i64, cy: i64, rx: i64, ry: i64) -> String {
     let mut d = format!("M{} {}A{rx} {ry} {rot} 0 1 {} {}A{rx} {ry} {rot} 0 1 {} {}", p0.0, p0.1, p1.0, p1.1, if full { &p0.0 } else { &p2.0 }, if full { &p0.1 } else { &p2.1 });
     if full { d.push('Z'); }
     d
+}
+/// 【追加 0.12581】一太郎の図形の弧の角 (度) は、中心から見た実際の向き。楕円の上の点を出す角 (x = rx·cos t、y = ry·sin t の t) に直す (半径が等しければ同じ)。
+/// 半径の違う弧 1 つで、索引の外形との差が 2.35 → 0.11 mm になった。花子の弧が同じかは確かめていない (花子は前のまま)
+fn true_angle(a: f64, rx: f64, ry: f64) -> f64 {
+    if rx == ry || rx <= 0.0 || ry <= 0.0 { return a; }
+    let turns = (a / 360.0).floor();
+    let r = (a - turns * 360.0).to_radians();
+    let t = (rx * r.sin()).atan2(ry * r.cos()).to_degrees();
+    turns * 360.0 + if t < 0.0 { t + 360.0 } else { t }
+}
+/// 【追加 0.12581】一太郎の図形の楕円 (6004) が弧か傾いた楕円なら (始まり, 終わり, 傾き) (度。右の端から時計回り)。丸ごとの楕円・欄の無い短い記録は None。
+/// 花子と同じ並び (半径の後に u16 × 3、1/64 度)。PDF のある 7 文書の弧で、線の 77〜100% が乗った (丸ごとの円では 39〜78%)
+fn arc_of(b: &B, q: i64, l: i64) -> Option<(f64, f64, f64)> {
+    if l < 34 { return None; }   // 欄は記録の頭から +28〜+33
+    let deg = |o: i64| b.be16(q + o).map(|v| v as f64 / 64.0);
+    let (s, mut e, rot) = (deg(26)?, deg(28)?, deg(30)?);
+    if e <= s { e += 360.0; }
+    if e - s >= 359.99 && rot == 0.0 { None } else { Some((s, e, rot)) }
 }
 /// 【追加 0.11981】花子の線種。f は印の語、end は記録の終わり、lw は線の太さ。None は線を引かない。Some は stroke-dasharray の属性 (実線は空)
 /// 印の 0x0F00: 0 実線・1 破線・2 点線・3 一点鎖線・4 二点鎖線。0x8000: 記録の終わりの 6 バイトが [ビットの数][ビットの並び (上から)][0] (並びが 0 なら線なし)
@@ -127,7 +146,7 @@ fn outline(b: &B, q: i64, end: i64, out: &mut Out) -> Option<(String, Option<Str
     if t == 0x6004 {
         let (cx, cy, rx, ry) = (b.bei(q + 14)?, b.bei(q + 18)?, b.be16(q + 22)?, b.be16(q + 24)?);
         out.cmds += 4;
-        if out.hana { return Some((hana_arc(b, q, cx, cy, rx, ry), None)); }
+        if out.hana || arc_of(b, q, l).is_some() { return Some((hana_arc(b, q, cx, cy, rx, ry, out.hana), None)); }   // 【変更 0.12581】一太郎の図形の弧・傾いた楕円も同じ並び
         return Some((format!("M{} {}a{} {} 0 1 0 {} 0a{} {} 0 1 0 {} 0Z", cx - rx, cy, rx, ry, 2 * rx, rx, ry, -2 * rx), None));
     }
     if t != 0x6006 && t != 0x6009 { return None; }
@@ -166,6 +185,7 @@ pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
     // 読んだ記録も描画の数に数える (0.3411。組の子が同じ記録を何度も指すと固まるため)
     out.cmds += 1;
     let (Some(ty), Some(ln), Some(n0)) = (b.le16(o + 2), b.be16(o + 4), b.be16(o + 6)) else { return };
+    if !out.hana && ty & 0xfcff == 0x6014 { text_rec(b, o, out); return; }   // 【追加 0.12581】図形の中の字 (長さが u32 なので、下の長さの確かめの前に見る)
     if ln < 8 || o + ln > b.len() { return; }
     // 数の語の最上位ビット: 線を引かない (線なし)。文字枠の外形 (枠の大きさの黒い四角) に立っている
     let no_line = n0 & 0x8000 != 0;
@@ -196,6 +216,7 @@ pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
     if ty == 0x600a {
         let pat = b.lei(body + 4).unwrap_or(0);
         let lw0 = clamp(b.le16(body + 8).unwrap_or(8), HAIR, 400);
+        let ground = b.at(body + 8) & 1 == 0;   // 【追加 0.12581】模様の地を塗るか (+16 の下の 1 ビットが 0)
         let (fill0, line0) = (b.bgr(body + 28), b.bgr(body + 32));
         let Some(first) = b.be16(body + 36) else { return };
         let mut offs = vec![first];
@@ -219,18 +240,31 @@ pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
             let id = out.ids;
             let _ = write!(out.s, "<defs>{}</defs>", crate::taro_fig::tile(pat as usize, &format!("p{id}"), &fill0));
             fill = format!("url(#p{id})");
+        } else if !out.hana && pat == 1 {
+            // 【追加 0.12581】一太郎の図形の模様 1 は、点が無く地だけ (PDF のある 406 個)。地の色は +40 (線の色と読んでいた欄)。+16 の下の 1 ビットが 0 なら地を塗り、
+            // 1 なら透ける (写真や本文が形の中に見える)。0.12561 までは、塗りの色の点を地なしで並べていた
+            fill = if ground { line0.clone() } else { "none".to_string() };
         } else if pat != 0 {
             out.ids += 1;
             let id = out.ids;
-            let _ = write!(out.s, "<defs><pattern id=\"p{id}\" width=\"24\" height=\"24\" patternUnits=\"userSpaceOnUse\"><circle cx=\"6\" cy=\"6\" r=\"4.5\" fill=\"{fill0}\"/><circle cx=\"18\" cy=\"18\" r=\"4.5\" fill=\"{fill0}\"/></pattern></defs>");
+            // 【変更 0.12581】一太郎の図形の模様は、地 (+40 の色。透ける印が無いとき) の上に塗りの色で描く。2・6 は右上がりの斜線 (間隔 0.48 mm、色の割合 69%・44%)、
+            // 15 は横線 (間隔 1.37 mm、13%)、ほか (22・24・26・27 など) は点。PDF の見え方から決めた (22・26・27 は例が少ない)。花子は前のまま
+            let base = if !out.hana && ground { format!("<rect width=\"100%\" height=\"100%\" fill=\"{line0}\"/>") } else { String::new() };
+            let _ = match pat {
+                2 | 6 if !out.hana => write!(out.s, "<defs><pattern id=\"p{id}\" width=\"19\" height=\"19\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(45)\">{base}<rect width=\"{}\" height=\"19\" fill=\"{fill0}\"/></pattern></defs>", if pat == 2 { 13 } else { 8 }),
+                15 if !out.hana => write!(out.s, "<defs><pattern id=\"p{id}\" width=\"55\" height=\"55\" patternUnits=\"userSpaceOnUse\">{base}<rect width=\"55\" height=\"7\" fill=\"{fill0}\"/></pattern></defs>"),
+                _ => write!(out.s, "<defs><pattern id=\"p{id}\" width=\"24\" height=\"24\" patternUnits=\"userSpaceOnUse\">{base}<circle cx=\"6\" cy=\"6\" r=\"4.5\" fill=\"{fill0}\"/><circle cx=\"18\" cy=\"18\" r=\"4.5\" fill=\"{fill0}\"/></pattern></defs>"),
+            };
             fill = format!("url(#p{id})");
         }
         for off in offs {
             if off + 10 > ln { break; }
             let r0 = o + off;
             let f = b.be16(r0 + 6);
-            let line = if no_line { "none".to_string() } else if f.is_some_and(|f| f & 0x8000 == 0) && pat != 256 { b.bgr(r0 + 10) } else { "none".to_string() };
             let w1 = b.be16(r0 + 8);
+            // 【変更 0.12581】色の変わる塗り (模様 256) の形も、輪郭の太さ (+8) が 0 でなければ線を引く。0.12561 までは、模様 256 の形にはいつも線を引かなかった
+            // (PDF のある 112 個で、太さ 8 以上の 42 個はすべて線あり、太さ 0 の 70 個はすべて線なし)。ほかの模様の形は前のまま (太さ 0 は形の太さで引く)
+            let line = if no_line { "none".to_string() } else if f.is_some_and(|f| f & 0x8000 == 0) && (pat != 256 || w1.is_some_and(|w| w > 0)) { b.bgr(r0 + 10) } else { "none".to_string() };
             let lw = HAIR.max(match w1 { Some(w) if w > 0 && w <= 400 => w, _ => lw0 });
             let Some(ol) = outline(b, r0 + 2, end, out) else { continue };
             // 【追加 0.11981】花子の線種
@@ -259,7 +293,15 @@ pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
     let dash = if out.hana {   // 【追加 0.11981】花子の線種。0x80・0x8000 の印があるか長さが余る記録は、終わりの 6 バイトが線の並び
         let extra = match t { 0x6001 => ln >= 38, _ => ln >= 24 };
         match hana_dash(b, n0, end, b.be16(o + 8).unwrap_or(8), extra) { Some(d) => d, None => return }
-    } else { String::new() };
+    } else {
+        // 【追加 0.12581】一太郎の図形の線種 (+6 の 1 バイトの下 4 ビット。花子の印と同じ並び): 0 実線、1 破線 (線 1 升・間 1 升)、2 破線 (2・2)、3 一点鎖線 (17・1・1・1)、4 二点鎖線 (15・1・1・1・1・1)
+        //   PDF の線は 1.016 mm の升を並べた形 (線種 1 が約 850 辺、2 が 57、3 が 78、4 が 8)。1 升は 40.6 と線の太さの大きい方 (太さ 0.8 mm までは長さが変わらず、2 mm では 1 升 2 mm)
+        let seq: &[i64] = match n0 >> 8 & 15 { 1 => &[1, 1], 2 => &[2, 2], 3 => &[17, 1, 1, 1], 4 => &[15, 1, 1, 1, 1, 1], _ => &[] };
+        if seq.is_empty() || ![0x6001, 0x6004, 0x6006, 0x6009].contains(&t) { String::new() } else {
+            let k = 40.6f64.max(b.be16(o + 8).unwrap_or(8) as f64);
+            format!(" stroke-dasharray=\"{}\"", seq.iter().map(|&x| js_to_fixed(x as f64 * k, 1)).collect::<Vec<_>>().join(" "))
+        }
+    };
     if t == 0x6004 || t == 0x6006 || t == 0x6009 {
         if no_line && !out.hana { return; }
         if let Some(ol) = outline(b, o + 2, end, out) {
@@ -291,6 +333,22 @@ fn figure_box(b: &B, o: i64) -> Option<BoxR> {
     if t == 0x6001 && (ty == 0x6001 || ty == 0x6301) {
         let q = four(o + 16)?;
         return Some([q[0].min(q[2]), q[1].min(q[3]), q[0].max(q[2]), q[1].max(q[3])]);
+    }
+    if t == 0x6004 {   // 【追加 0.12581】楕円 (中心と半径)。一覧に無く、一番外側の楕円が絵にならなかった
+        let (cx, cy, rx, ry) = (b.bei(o + 16)?, b.bei(o + 20)?, b.be16(o + 24)?, b.be16(o + 26)?);
+        if let Some((s, e, rot)) = arc_of(b, o + 2, b.be16(o + 4)?) {   // 弧・傾いた楕円は、1 度ごとの点で外形を測る
+            let (rs, rc) = rot.to_radians().sin_cos();
+            let (mut x1, mut y1, mut x2, mut y2) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+            let steps = (e - s).ceil().max(1.0) as i64;
+            for i in 0..=steps {
+                let (y, x) = true_angle(s + (e - s) * i as f64 / steps as f64, rx as f64, ry as f64).to_radians().sin_cos();
+                let (x, y) = (x * rx as f64, y * ry as f64);
+                let (px, py) = (cx as f64 + x * rc - y * rs, cy as f64 + x * rs + y * rc);
+                x1 = x1.min(px); y1 = y1.min(py); x2 = x2.max(px); y2 = y2.max(py);
+            }
+            return Some([x1.round() as i64, y1.round() as i64, x2.round() as i64, y2.round() as i64]);
+        }
+        return Some([cx - rx, cy - ry, cx + rx, cy + ry]);
     }
     if ![0x6005, 0x6305, 0x6006, 0x6009, 0x6306, 0x6309].contains(&ty) { return None; }
     let q = o + 2;
@@ -327,6 +385,56 @@ fn figure_box(b: &B, o: i64) -> Option<BoxR> {
     if n > 0 { Some([x1, y1, x2, y2]) } else { None }
 }
 
+/// 【追加 0.12581】図形の中の字 (6014。組 600b の子)。0.12561 までは読み飛ばしていた (長さを u16 で読んで 0 になっていた)。
+/// 見本の新しい形 369 個すべてが最後のバイトまでこの並びで読め、PDF と比べた 90 行がすべて 1 mm 以内で合った。数は BE、単位は 1/40 mm:
+///   +4 長さ u32、+8 外形 (i32 × 4)、+32 行の数 + 1 (R)、+34 字の数 − 2 (N = 値 + 2)、+36 形 (6905・6901。2101 は古い形で読まない)、+38 回転 (度、時計回り。中心は外形の中心)、
+///   +96 から 24 バイトの行の記録が R + 1 個 (使うのは R − 1 個。+0 行の頭の字の番号、+6 上端 (外形の上から、i16)、+10 左端 (外形の左から、i16。揃えを済ませた値)、
+///   +14 字の大きさ、+18 行の間、+22 右端)、続けて書式 21 バイト (+0 字の数 u8、+6 字の大きさ、+13 色 00 BB GG RR) を字の数の和が N になるまで、
+///   書体 5 バイト (+0 字の数 u8) を和が N になるまで、字が N 字 (2 バイトずつ。Shift_JIS の全角は番号そのまま、半角は 00xx。000D で始まり、段落の区切りも 000D)。ここで長さちょうどに終わる。
+/// 基準線は「外形の上 + 上端 + 行の間 + 0.86 × 字の大きさ」。和や長さが合わなければ描かない。太字・斜体・下線・書体の名前は分かっていない
+fn text_rec(b: &B, o: i64, out: &mut Out) {
+    let (Some(ln), Some(x1), Some(y1), Some(x2), Some(y2)) = (b.bei(o + 4), b.bei(o + 8), b.bei(o + 12), b.bei(o + 16), b.bei(o + 20)) else { return };
+    let (Some(n), Some(kind), Some(rot)) = (b.be16(o + 34), b.be16(o + 36), b.be16(o + 38)) else { return };
+    let (r, n) = (b.at(o + 32), n + 2);
+    if ln < 120 || o + ln > b.len() || r < 2 || !(kind == 0x6905 || kind == 0x6901) { return; }
+    let (lines, end) = (o + 96, o + ln);
+    let mut p = lines + 24 * (r + 1);
+    // 書式: (字の数の和の終わり, 色, 字の大きさ)
+    let mut runs: Vec<(i64, String, i64)> = Vec::new();
+    let mut sum = 0;
+    while sum < n { if p + 21 > end || b.at(p) == 0 { return; } sum += b.at(p); runs.push((sum, b.bgr(p + 13), b.be16(p + 6).unwrap_or(0))); p += 21; }
+    if sum != n { return; }
+    sum = 0;
+    while sum < n { if p + 5 > end || b.at(p) == 0 { return; } sum += b.at(p); p += 5; }
+    if sum != n || p + 2 * n != end { return; }
+    let text = p;
+    let (mut s, mut any) = (String::new(), false);
+    for i in 0..r - 1 {
+        let rec = lines + 24 * i;
+        let (Some(a), Some(z), Some(right)) = (b.be16(rec), b.be16(rec + 24), b.be16(rec + 22)) else { return };
+        if a > z || z > n { return; }
+        let i16at = |q: i64| b.be16(q).map(|v| if v >= 0x8000 { v - 0x10000 } else { v }).unwrap_or(0);
+        let (top, left) = (i16at(rec + 6), i16at(rec + 10));
+        let run = runs.iter().find(|x| a < x.0);
+        let size = match (run.map(|x| x.2), b.be16(rec + 14), b.be16(o + 52)) { (Some(v), _, _) if v > 0 => v, (_, Some(v), _) if v > 0 => v, (_, _, Some(v)) if v > 0 => v, _ => return };
+        let gap = match b.be16(rec + 18) { Some(v) if v > 0 || b.be16(o + 48).is_none() => v, _ => b.be16(o + 48).unwrap_or(0) };
+        // 字は Shift_JIS を 2 バイトの数に入れた物 (全角は 2 バイトの番号そのまま: 82A0 = あ。半角は 00xx)。Shift_JIS のバイト列に戻して読む
+        let mut raw: Vec<u8> = Vec::new();
+        for v in (a..z).filter_map(|k| b.be16(text + 2 * k)) { if v > 0xff { raw.push((v >> 8) as u8); } raw.push(v as u8); }
+        let mut body = String::new(); let mut count = 0;
+        for c in crate::jsutil::sjis_decode(&raw).chars() { if (c as u32) >= 0x20 { let _ = write!(body, "&#x{:x};", c as u32); count += 1; } }   // SVG は ASCII だけで書く
+        if count == 0 { continue; }
+        let wide = right - left;
+        let fit = if count >= 2 && wide > 0 { format!(" textLength=\"{wide}\"") } else { String::new() };
+        let _ = write!(s, "<text x=\"{}\" y=\"{}\" font-size=\"{size}\" fill=\"{}\"{fit} xml:space=\"preserve\">{body}</text>",
+            x1 + left, js_to_fixed((y1 + top + gap) as f64 + 0.86 * size as f64, 1), run.map(|x| x.1.as_str()).unwrap_or("#000000"));
+        out.cmds += 1; any = true;
+    }
+    if !any { return; }
+    let turn = if rot % 360 != 0 { format!(" transform=\"rotate({} {} {})\"", rot % 360, js_to_fixed((x1 + x2) as f64 / 2.0, 1), js_to_fixed((y1 + y2) as f64 / 2.0, 1)) } else { String::new() };
+    let _ = write!(out.s, "<g font-family=\"'MS Mincho','Yu Mincho','Hiragino Mincho ProN',serif\"{turn}>{s}</g>");
+}
+
 /// 図形 1 つ。w・h: 大きさ (1/100 mm)。alt: 手前の形の外形で描いたもの (その形の中にある線のとき)
 struct Fig { w: i64, h: i64, svg: String, alt: Option<(i64, i64, String)> }
 
@@ -339,9 +447,11 @@ fn make(bx: &BoxR, body: &str, lim: &Lim) -> Option<(i64, i64, String)> {   // �
 }
 
 /// FDMVector の図形を並びの順に SVG にする。bm: 同じ格納庫の FDMBitmap (テクスチャ)
-fn figures(data: &[u8], bm: &[u8], lim: Lim) -> Vec<Fig> {
+fn figures(data: &[u8], bm: &[u8], lim: Lim) -> Vec<Fig> { figures_at(data, bm, lim).into_iter().map(|x| x.1).collect() }
+/// 【追加 0.12581】figures と同じ並びに、記録の位置 (FDMVector の頭から) を付けたもの (FDMIndex は図形を記録の位置で指す)
+fn figures_at(data: &[u8], bm: &[u8], lim: Lim) -> Vec<(i64, Fig)> {
     let b = B(data);
-    let mut v: Vec<Fig> = Vec::new();
+    let mut v: Vec<(i64, Fig)> = Vec::new();
     let mut o: i64 = 0;
     let mut prev: Option<BoxR> = None;
     while o + 8 <= b.len() && v.len() < lim.figures {
@@ -356,7 +466,7 @@ fn figures(data: &[u8], bm: &[u8], lim: Lim) -> Vec<Fig> {
                     Some(p) if bx[0] >= p[0] - 8 && bx[1] >= p[1] - 8 && bx[2] <= p[2] + 8 && bx[3] <= p[3] + 8 && p != bx && [0x6001, 0x6005, 0x6006, 0x6009].contains(&ty) => make(&p, &out.s, &lim),
                     _ => None,
                 };
-                v.push(Fig { w: m.0, h: m.1, svg: m.2, alt });
+                v.push((o, Fig { w: m.0, h: m.1, svg: m.2, alt }));
             }
             if ty == 0x600a || ty == 0x600b { prev = Some(bx); }
         }
@@ -463,7 +573,7 @@ pub unsafe extern "C" fn jtd_frame_figures(nums: *const u8, nl: usize, data: *co
     let mut box_anchors: Vec<(f64, Vec<f64>)> = Vec::with_capacity(nbx);
     for _ in 0..nbx { let layout = num(); let m = num() as usize; box_anchors.push((layout, (0..m).map(|_| num()).collect())); }
     let mut o = String::from("[");
-    for (n, (k, svg, layout)) in frame_figures(&frames, stores, p, d, &box_anchors, lim).iter().enumerate() {
+    for (n, (k, svg, layout)) in frame_figures(&frames, stores, p, d, &box_anchors, lim, None).iter().enumerate() {
         if n > 0 { o.push(','); }
         let _ = write!(o, "[{k},");
         json_str(&mut o, svg);
@@ -476,7 +586,44 @@ pub unsafe extern "C" fn jtd_frame_figures(nums: *const u8, nl: usize, data: *co
     1
 }}
 /// 【追加 0.10731】jtd_frame_figures の本体: [(枠の番号 (frames の何番目), svg, layout)]。stores は (layout, 位置, FDMVector の長さ, FDMBitmap の長さ)、p はその合計 (jtd_read.rs も使う)
-pub(crate) fn frame_figures(frames: &[Fr], mut stores: Vec<(Option<f64>, usize, usize, usize)>, p: usize, d: &[u8], box_anchors: &[(f64, Vec<f64>)], lim: Lim) -> Vec<(usize, String, Option<f64>)> {
+/// 【追加 0.12581】FDMIndex で枠と図形を結ぶ (本文の図形だけ)。index: main_data の FDMIndex、order: 本文の目印の順の枠 (渡した並びの何番目, x, y, w, h。1/100 mm)、
+/// at: 図形の記録の位置 (FDMVector の頭から) → figs の番号。結果は order と同じ並びの figs の番号 (描けない記録は None)。決まりが当てはまらなければ全体が None (前の結び方に任せる)。種類 14 (一番外側の字) の図形は記録の位置が合わないので、当てた枠は絵なし。
+/// FDMIndex (BE): +4 M = 頁の数 + 1 (u16)、+8 から 6 バイト × M (その頁の記録の始まり u32・図形の数 u16。0 番目は数が 0)、続けて 22 バイト × 図形の数
+///   (+0 記録の位置 u32 (頁の始まりから)、+4 種類 (上の 1 バイトが記録の種類)、+6 x1・x2・y1・y2 (i32、1/40 mm。本文の領域の左上が −16384))。
+/// 本文の目印の順に並べた枠を頁ごとの数で切り、同じ頁で幅・高さ・横の位置が合う (差 6 まで) 図形を、目印の順に、縦の位置と枠の y の差が小さいものから当てる
+fn index_match(index: &[u8], order: &[(usize, f64, f64, f64, f64)], at: &std::collections::HashMap<i64, usize>) -> Option<Vec<Option<usize>>> {
+    let b = B(index);
+    let m = b.be16(4)?;
+    if b.be16(0)? != 0x030b || m < 1 { return None; }
+    let mut pages: Vec<(i64, i64)> = Vec::new();
+    let mut total = 0i64;
+    for k in 0..m { let (st, n) = (b.bei(8 + 6 * k)?, b.be16(12 + 6 * k)?); total += n; pages.push((st, n)); }
+    if b.len() != 8 + 6 * m + 22 * total || total != order.len() as i64 { return None; }
+    let mut out: Vec<Option<usize>> = vec![None; order.len()];
+    let (mut e, mut k0) = (8 + 6 * m, 0usize);
+    let side = |v: f64| if v >= 2147483648.0 { 0.0 } else { v };   // 枠の幅・高さの FFFFFFFF は 0 (水平・垂直の線)
+    for &(st, n) in &pages {
+        let recs: Vec<(i64, [f64; 4])> = (0..n).map(|i| { let r = e + 22 * i; (if b.at(r + 4) == 0x14 { -1 } else { st + b.bei(r).unwrap_or(0) }, [0, 1, 2, 3].map(|j| b.bei(r + 6 + 4 * j).unwrap_or(0) as f64)) }).collect();
+        let mut used = vec![false; recs.len()];
+        for k in k0..k0 + n as usize {
+            let (_, x, y, w, h) = order[k];
+            let mut best: Option<(usize, f64)> = None;
+            for (j, (_, q)) in recs.iter().enumerate() {
+                if used[j] || ((q[1] - q[0]) * 2.5 - side(w)).abs() > 6.0 || ((q[3] - q[2]) * 2.5 - side(h)).abs() > 6.0 || ((q[0] + 16384.0) * 2.5 - x).abs() > 6.0 { continue; }
+                let dy = (q[2] + 16384.0) * 2.5 - y;
+                if best.is_none_or(|c| dy < c.1) { best = Some((j, dy)); }
+            }
+            let (j, _) = best?;
+            used[j] = true;
+            out[k] = at.get(&recs[j].0).copied();
+        }
+        e += 22 * n; k0 += n as usize;
+    }
+    Some(out)
+}
+/// 【追加 0.12581】FDMIndex で結ぶための材料: main_data の FDMIndex と、本文の目印の順の枠 (渡した並びの何番目, x, y)
+pub(crate) struct ByIndex<'a> { pub(crate) index: &'a [u8], pub(crate) order: Vec<(usize, f64, f64)> }
+pub(crate) fn frame_figures(frames: &[Fr], mut stores: Vec<(Option<f64>, usize, usize, usize)>, p: usize, d: &[u8], box_anchors: &[(f64, Vec<f64>)], lim: Lim, by: Option<ByIndex>) -> Vec<(usize, String, Option<f64>)> {
     let mut out: Vec<(usize, String, Option<f64>)> = Vec::new();
     let mut k4: Vec<&Fr> = frames.iter().filter(|f| f.kind == 4.0).collect();
     if !k4.is_empty() && p <= d.len() {
@@ -484,8 +631,27 @@ pub(crate) fn frame_figures(frames: &[Fr], mut stores: Vec<(Option<f64>, usize, 
         stores.sort_by(|a, c| sign(a.0.unwrap_or(-1.0) - c.0.unwrap_or(-1.0)));
         let mut figs: Vec<Option<Fig>> = Vec::new();
         let mut layout_of: Vec<Option<f64>> = Vec::new();
+        let mut main_at: std::collections::HashMap<i64, usize> = std::collections::HashMap::new();   // main_data の記録の位置 → figs の番号
+        let mut mains = 0;
         for &(layout, at, vl, bl) in &stores {
-            for g in figures(&d[at..at + vl], &d[at + vl..at + vl + bl], lim) { figs.push(Some(g)); layout_of.push(layout); }
+            if layout.is_none() { mains += 1; }
+            for (o, g) in figures_at(&d[at..at + vl], &d[at + vl..at + vl + bl], lim) { if layout.is_none() { main_at.insert(o, figs.len()); } figs.push(Some(g)); layout_of.push(layout); }
+        }
+        // 【追加 0.12581】本文の図形は FDMIndex の位置で結ぶ (同じ大きさの図形が並ぶと、大きさだけでは入れ替わった)。当てはまらない文書は下の前の結び方
+        let mut done: Vec<usize> = Vec::new();   // FDMIndex で結んだ枠 (渡した並びの何番目)
+        if let Some(by) = &by && mains == 1 {
+            let order: Vec<(usize, f64, f64, f64, f64)> = by.order.iter().filter_map(|&(k, x, y)| frames.get(k).filter(|f| f.kind == 4.0).map(|f| (k, x, y, f.w, f.h))).collect();
+            if order.len() == by.order.len() && let Some(pick) = index_match(by.index, &order, &main_at) {
+                for (n, gi) in pick.iter().enumerate() {
+                    let (k, _, _, w, h) = order[n];
+                    done.push(k);
+                    let Some(g) = gi.and_then(|i| figs[i].take()) else { continue };
+                    let use_alt = !(near(g.w as f64, w) && near(g.h as f64, h)) && g.alt.as_ref().is_some_and(|a| near(a.0 as f64, w) && near(a.1 as f64, h));
+                    out.push((k, match g.alt { Some(a) if use_alt => a.2, _ => g.svg }, None));
+                }
+                for i in main_at.values() { figs[*i] = None; }   // 本文の図形はここで結び終えた (残りを前の結び方に回さない)
+                k4.retain(|f| !done.contains(&f.k));
+            }
         }
         let same = |a: f64, c: f64| a == c || (a.is_nan() && c.is_nan());   // includes・Set は SameValueZero
         let anchored: Vec<f64> = box_anchors.iter().flat_map(|(_, ids)| ids.iter().copied()).collect();

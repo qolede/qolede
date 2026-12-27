@@ -351,7 +351,7 @@ struct WFont { h: i64, esc: i64, w: i64, it: bool, cs: u8, name: String }   // W
 #[derive(Clone)]
 enum WObj { Pen(WPen), Brush(WBrush), Font(WFont), Other }   // WMF の描く道具
 #[derive(Clone)]
-struct WState { org: [i64; 2], ext: Option<[i64; 2]>, vorg: [i64; 2], vext: Option<[i64; 2]>, pen: WPen, brush: WBrush, font: Option<WFont>, align: u32, text: String, fill: &'static str, pos: [i64; 2], rop: u32 }   // rop: 塗りの重ね方 (SetROP2。【追加 0.12531】)
+struct WState { org: [i64; 2], ext: Option<[i64; 2]>, vorg: [i64; 2], vext: Option<[i64; 2]>, pen: WPen, brush: WBrush, font: Option<WFont>, align: u32, text: String, fill: &'static str, pos: [i64; 2], rop: u32, clip: Option<[f64; 4]> }   // rop: 塗りの重ね方 (SetROP2。【追加 0.12531】)。clip: 切り抜きの矩形 (SVG の座標で x・y・幅・高さ。【追加 0.12581】)
 struct Img { at: usize, len: usize, hdr: [u8; 14], w: i64, h: i64, up: bool }   // at・len: DIB の範囲 (BMP の頭 hdr を付けて base64 にする)
 
 pub(crate) fn wmf(b: &[u8]) -> R<Option<Vector>> {   // 一太郎などが包んだ WMF (METAFILE の包み) を SVG の図にする。大きさの上限と WMFC の分割を確かめ、命令を順に描く (描けない命令は番号を集めて知らせる)
@@ -373,7 +373,7 @@ pub(crate) fn wmf(b: &[u8]) -> R<Option<Vector>> {   // 一太郎などが包ん
     let mut free: BinaryHeap<Reverse<usize>> = BinaryHeap::new();
     let mut full = false;
     let color = |p: i64| -> String { let p = p as usize; format!("#{}{}{}", hex2(b[p] as u32), hex2(b[p + 1] as u32), hex2(b[p + 2] as u32)) };
-    let mut st = WState { org: [0, 0], ext: None, vorg: [0, 0], vext: None, pen: WPen { c: "#000000".into(), w: 0, s: 0 }, brush: WBrush { c: "#ffffff".into(), s: 0 }, font: None, align: 0, text: "#000000".into(), fill: "evenodd", pos: [0, 0], rop: 13 };
+    let mut st = WState { org: [0, 0], ext: None, vorg: [0, 0], vext: None, pen: WPen { c: "#000000".into(), w: 0, s: 0 }, brush: WBrush { c: "#ffffff".into(), s: 0 }, font: None, align: 0, text: "#000000".into(), fill: "evenodd", pos: [0, 0], rop: 13, clip: None };
     let mut stack: Vec<WState> = Vec::new();
     let mut vref: Option<[i64; 2]> = None;
     // 座標の換算 (前の X・Y・kx・ky と同じ式・同じ順の計算)
@@ -416,7 +416,7 @@ pub(crate) fn wmf(b: &[u8]) -> R<Option<Vector>> {   // 一太郎などが包ん
         sjis(a, true).is_some()
     };
     let decode = |st: &WState, a: &[u8]| -> String { if is_sjis(st, a) { sjis(a, false).unwrap() } else { latin(a) } };
-    let mut p: i64 = 66; let mut count: f64 = 0.0; let mut eof = false; let mut truncated = false;
+    let mut p: i64 = 66; let mut count: f64 = 0.0; let mut eof = false; let mut truncated = false; let mut open: Option<[f64; 4]> = None;
     while p + 6 <= end {
         let size = v.u32(p)? as i64 * 2; let fn_ = v.u16(p + 4)?;
         count += 1.0;
@@ -426,6 +426,13 @@ pub(crate) fn wmf(b: &[u8]) -> R<Option<Vector>> {   // 一太郎などが包ん
         let need = |n: i64| size >= 6 + n;
         if fn_ == 0 { eof = true; break; }
         let drawable = st.ext.is_some();
+        // 【追加 0.12581】切り抜き (IntersectClipRect・SelectClipRegion) が変わっていたら、描く記録の前で、切り抜きの入れ物 (はみ出しを隠す入れ子の svg) を開け直す。
+        // 0.12531 までは切り抜きを読まず、切り抜きの外の絵もそのまま出していた (見本の WMF の図 2,011 個のうち 1,009 個に切り抜きがあり、絵が変わるのは 39 個)
+        if st.clip != open && matches!(fn_, 0x0213 | 0x0324 | 0x0325 | 0x0538 | 0x041b | 0x0418 | 0x061c | 0x0817 | 0x081a | 0x0830 | 0x041f | 0x0521 | 0x0a32 | 0x0b41 | 0x0f43 | 0x0940 | 0x061d) {
+            if open.is_some() { parts.s.push_str("</svg>"); }
+            if let Some(c) = st.clip { let _ = write!(parts.s, "<svg x=\"{0}\" y=\"{1}\" width=\"{2}\" height=\"{3}\" viewBox=\"{0} {1} {2} {3}\" overflow=\"hidden\">", f2(c[0]), f2(c[1]), f2(c[2]), f2(c[3])); }
+            open = st.clip;
+        }
         macro_rules! put { ($o:expr) => {{ let k = match free.pop() { Some(Reverse(k)) => k, None => objs.len() }; if k >= 65535 { full = true; } else { if k == objs.len() { objs.push(Some($o)); } else { objs[k] = Some($o); } } }} }
         let i16 = |o: i64| v.i16(o); let u16 = |o: i64| v.u16(o);
         match fn_ {
@@ -433,7 +440,24 @@ pub(crate) fn wmf(b: &[u8]) -> R<Option<Vector>> {   // 一太郎などが包ん
             0x020c => if need(4) && i16(q)? != 0 && i16(q + 2)? != 0 { st.ext = Some([i16(q + 2)?, i16(q)?]); },
             0x020d => if need(4) { st.vorg = [i16(q + 2)?, i16(q)?]; },
             0x020e => if need(4) && i16(q)? != 0 && i16(q + 2)? != 0 { let ve = [i16(q + 2)?, i16(q)?]; st.vext = Some(ve); if vref.is_none() { vref = Some([ve[0].abs(), ve[1].abs()]); } },
-            0x0104 => if need(2) { st.rop = u16(q)?; },   // 【追加 0.12531】SetROP2
+            0x0104 => if need(2) { st.rop = u16(q)?; },
+            // 【追加 0.12581】IntersectClipRect (下・右・上・左): 今の切り抜きと重なる所だけを残す。幅か高さが 0 なら何も出ない
+            0x0416 => if need(8) && drawable {
+                let (y0, x0, y1, x1) = (yy(&st, &vref, i16(q + 4)?), xx(&st, &vref, i16(q + 6)?), yy(&st, &vref, i16(q)?), xx(&st, &vref, i16(q + 2)?));
+                let mut r = [x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)];
+                if let Some(c) = st.clip { r = [r[0].max(c[0]), r[1].max(c[1]), r[2].min(c[0] + c[2]), r[3].min(c[1] + c[3])]; }
+                st.clip = Some([r[0], r[1], (r[2] - r[0]).max(0.0), (r[3] - r[1]).max(0.0)]);
+            } else { add(&mut unsupported, fn_); },
+            // 【追加 0.12581】SelectClipRegion: 物の番号 0 は「切り抜きなし」に戻す (見本の 21,413 個すべてが 0)。領域を指す物は読まない
+            0x012c => if need(2) && u16(q)? == 0 { st.clip = None; } else { add(&mut unsupported, fn_); },
+            // 【追加 0.12581】PatBlt (重ね方 u32・高さ・幅・y・x): 今の塗りで四角を塗る (PATCOPY)。黒 (BLACKNESS)・白 (WHITENESS) で塗る形も。ほかの重ね方は読まない
+            0x061d => if need(12) && drawable && matches!(v.u32(q)?, 0x00F00021 | 0x00000042 | 0x00FF0062) {
+                let rop = v.u32(q)?;
+                let (y, x) = (i16(q + 8)?, i16(q + 10)?);
+                let (x0, y0, x1, y1) = (xx(&st, &vref, x), yy(&st, &vref, y), xx(&st, &vref, x + i16(q + 6)?), yy(&st, &vref, y + i16(q + 4)?));
+                let fill = match rop { 0x42 => " fill=\"#000000\"".to_string(), 0x00FF0062 => " fill=\"#ffffff\"".to_string(), _ => fill_attr(&st) };
+                if fill != " fill=\"none\"" { parts.add(format!("<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"{}/>", f2(x0.min(x1)), f2(y0.min(y1)), f2((x1 - x0).abs()), f2((y1 - y0).abs()), fill)); }
+            } else { add(&mut unsupported, fn_); },   // 【追加 0.12531】SetROP2
             0x0103 | 0x0107 | 0x0201 | 0x0102 | 0x0234 | 0x0035 | 0x0626 => {}
             0x00f7 => put!(WObj::Other),
             0x0106 => if need(2) { st.fill = if u16(q)? == 2 { "nonzero" } else { "evenodd" }; },
@@ -564,6 +588,7 @@ pub(crate) fn wmf(b: &[u8]) -> R<Option<Vector>> {   // 一太郎などが包ん
     }
     if (!eof && !truncated) || parts.n == 0 { return Ok(None); }
     let mut svg = parts.s;
+    if open.is_some() { svg.push_str("</svg>"); }
     svg.push_str("</svg>");
     let mut j = String::new();
     let _ = write!(j, "{{\"format\":\"wmf\",\"width\":{},\"height\":{},\"texts\":[", jsnum(w_px), jsnum(h_px));
