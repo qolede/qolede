@@ -563,6 +563,11 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     if (basePt && ps && basePt < ps.fontPt && (!ind || ind.mm)) { el.style.fontSize = basePt + 'pt'; adv?.use(el, baseFont, basePt, false); } else basePt = undefined;
     // 【追加 0.12111】段落スタイルの字間 (字の幅に対する割合。文書の字送りから出した字間の代わり)。PDF で 15% は字の幅の 1.15 倍、0% は 1.00 倍の送りだった
     if (p.look?.pitch !== undefined) el.style.setProperty('--jtd-ls', p.look.pitch.toFixed(4) + 'em');
+    // 【追加 0.17291】行の書式の 1 行の字数 (TLV 02、半角で数える)。字送り = 本文の幅 ÷ 字数 で、行の字の大きさ (TLV 01。無ければ標準) との差を字間にする
+    if (p.grid?.[1] && ps && !vert && textWMm > 0) {
+      const base = (p.grid[0] || ps.fontPt) * 25.4 / 72, ls = textWMm * 2 / p.grid[1] * FIT_PITCH / base - 1;
+      if (ls > -0.05 && ls < 0.5) el.style.setProperty('--jtd-ls', ls.toFixed(4) + 'em');   // 字の大きさより狭くはしない (用紙の字送りと同じ。PDF でも詰まっていない)
+    }
     if (lh !== null) { el.style.lineHeight = lh.toFixed(2) + 'mm'; el.style.setProperty('--jtd-plh', lh.toFixed(2) + 'mm'); }   // 【変更 0.393】--jtd-plh: 段落の中の文字の行の高さの上限 (CSS)
     if (ownPt) {
       el.style.fontSize = ownPt + 'pt';
