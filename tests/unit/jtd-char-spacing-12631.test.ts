@@ -12,10 +12,10 @@ function ssmg(data: number[]) {
   for (let o = 0; o < data.length; o += bs) { const b = data.slice(o, o + bs); while (b.length < bs) b.push(0); blocks.push(b); }
   return new Uint8Array([...chars('SsmgV.01'), ...be32(1), ...be32(bs), ...be32(blocks.length), ...blocks.flat(), ...be32(0), ...be32(0), ...be32(data.length), ...be32(blocks.length), ...be32(blocks.length), ...blocks.flatMap((_, i) => be32(i))]);
 }
-/* 「あいう」の「い」だけに字間 v を付ける (flag は id 20 の先頭の 1 バイト) */
-const spacing = (v: number, flag: number) => {
+/* 「あいう」の「い」だけに字間 v を付ける (flag は id 20 の先頭の 1 バイト、unit は id 20 のビット 8〜9 = 字間の単位。【変更 0.12681】) */
+const spacing = (v: number, flag: number, unit = 2) => {
   const u = [...chars('あいう'), 0x0a];
-  const table = [0, ...be32(1), 0xfe, 18, 2, ...be16(v), 20, 4, flag, 0, 0, 0, 0xff, 0, 0xfe, 18, 2, 0xff, 0xff, 0xff, 0, 0, ...be32(2)];
+  const table = [0, ...be32(1), 0xfe, 18, 2, ...be16(v), 20, 4, flag, 0, unit, 0, 0xff, 0, 0xfe, 18, 2, 0xff, 0xff, 0xff, 0, 0, ...be32(2)];
   const blocks = JtdX.parseBlocks(ssmg([...chars('TextV.01'), ...be32(u.length), ...u.flatMap(be16), ...table])) ?? [];
   const b = blocks[0];
   return b.type === 'paragraph' ? b.runs.map(r => [r.text, r.style.spacing]) : [];

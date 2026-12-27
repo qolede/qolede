@@ -74,7 +74,7 @@ fn get(m: Option<&Vec<(u32, u32)>>, id: u32) -> Option<u32> { m.and_then(|m| m.i
 
 /// 文字の書式の見た目 (charStyle)
 #[derive(Clone, PartialEq, Default)]
-struct Look { bold: bool, italic: bool, size_pt: Option<f64>, font: Option<u32>, underline: Option<u32>, color: Option<u32>, baseline: Option<i32>, emphasis: Option<bool>, sx: Option<u32>, sy: Option<u32>, cst: Option<u32>, spacing: Option<i32> }   // 【追加 0.12491】cst: 文字スタイルの番号 (/TextLayoutStyle)
+struct Look { bold: bool, italic: bool, size_pt: Option<f64>, font: Option<u32>, underline: Option<u32>, color: Option<u32>, baseline: Option<i32>, emphasis: Option<bool>, sx: Option<u32>, sy: Option<u32>, cst: Option<u32>, spacing: Option<i32>, spacing_rel: Option<i32>, shift_pct: Option<i32>, shift_mm: Option<i32> }   // 【追加 0.12491】cst: 文字スタイルの番号 (/TextLayoutStyle)   // 【追加 0.12681】spacing_rel: 字間 (字の大きさの 1/1024)、shift_pct・shift_mm: 上下の位置 (字の大きさの %・1/100 mm。正が下)
 const ATTR_ON: u32 = 0x8000_0000;
 fn flag_on(flags: u32, shift: u32) -> bool { flags & ATTR_ON != 0 && !((flags >> shift) & 3).is_multiple_of(3) }   // 属性の旗が立っていて、shift の位置の 2 ビットが 0・3 以外か
 fn char_style(raw: Option<&Vec<(u32, u32)>>) -> Look {   // 文字の属性の表 (番号, 値) から Look (太字・斜体・大きさ pt・書体・下線・色・基準線・圏点・縦横の倍率) を作る。属性が有効の印 (ATTR_ON) が無ければ何も読まない
@@ -90,12 +90,15 @@ fn char_style(raw: Option<&Vec<(u32, u32)>>) -> Look {   // 文字の属性の�
     if let Some(ul) = g(13) && ul > 0 && ul != 0xffff && flags & 0x10 != 0 { s.underline = Some(ul); }
     if let Some(c) = g(15) && c != 0xffff_ffff && c != 0 { s.color = Some(c); }
     if let Some(bl) = g(19) && flags & 0x1000 != 0 { let v = if bl & 0x8000 != 0 { (bl & 0xffff) as i32 - 0x10000 } else { (bl & 0xffff) as i32 }; if v != 0 { s.baseline = Some(v); } }
+    // 【追加 0.12681】id 19 = 上下の位置。単位は旗のビット 12〜13 (1 = 字の大きさの %、2 = 1/100 mm)。正の値が下。±200 まで
+    if let Some(v) = g(19) && v != 0 && v < 0xffff { let v = s16(v as u16).clamp(-200, 200); match (flags >> 12) & 3 { 1 => s.shift_pct = Some(v), 2 => s.shift_mm = Some(v), _ => {} } }
     if flags & ATTR_ON != 0 && ((flags >> 24) & 3) >= 2 { s.emphasis = Some(((flags >> 24) & 3) == 2); }
     let (sx, sy) = (g(4), g(5));
     if let Some(v) = sx && v > 0 && v != 100 && v <= 400 { s.sx = Some(v); }
     if let Some(v) = sy && v > 0 && v != 100 && v <= 400 { s.sy = Some(v); }
-    // 【追加 0.12631】id 18 = 字間 (符号付き 16 ビット、1/100 mm)。0 と FFFF は指定なし
-    if let Some(v) = g(18) && v != 0 && v < 0xffff { let v = if v & 0x8000 != 0 { v as i32 - 0x10000 } else { v as i32 }; if v.abs() <= 2000 { s.spacing = Some(v); } }
+    // 【追加 0.12631】id 18 = 字間 (符号付き 16 ビット)。0 と FFFF は指定なし
+    // 【変更 0.12681】単位は旗のビット 8〜9: 2 = 1/100 mm (spacing)、1 = 字の大きさの 1/1024 (spacing_rel)、0 = 指定なし
+    if let Some(v) = g(18) && v != 0 && v < 0xffff { let v = s16(v as u16); match (flags >> 8) & 3 { 2 if v.abs() <= 2000 => s.spacing = Some(v), 1 if v.abs() <= 2048 => s.spacing_rel = Some(v), _ => {} } }
     // 【追加 0.12491】id 1 = 文字スタイルの番号 (0xFFFF は無し)。属性が有効の印の無いときの id 1 は別の値なので読まない
     if let Some(c) = g(1) && c != 0xffff { s.cst = Some(c); }
     s
@@ -116,6 +119,9 @@ fn w_look(j: &mut J, s: &Look) {   // Look を JSON にする (既定の値は�
     if let Some(v) = s.sy { key(j, "scaleY"); j.int(v as i64); }
     if let Some(v) = s.cst { key(j, "cst"); j.int(v as i64); }
     if let Some(v) = s.spacing { key(j, "spacing"); j.int(v as i64); }
+    if let Some(v) = s.spacing_rel { key(j, "spacingRel"); j.int(v as i64); }
+    if let Some(v) = s.shift_pct { key(j, "shiftPct"); j.int(v as i64); }
+    if let Some(v) = s.shift_mm { key(j, "shiftMm"); j.int(v as i64); }
     j.s("}");
 }
 /// セルの網掛け (cellShade)
