@@ -1140,6 +1140,16 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       const at: HTMLElement = (fromPara && a.closest<HTMLElement>('.ofd-p')) || a;
       let top = 0;
       for (let e = at; e && e !== page.el; e = e.offsetParent as HTMLElement) top += e.offsetTop;
+      // 【追加 0.17311】目印の前に同じ行の字があるときは、次の行の上端から測る (一太郎の PDF の画像 15 個すべてで、目印の行からでは 1 行ぶん上にずれていた。
+      // 行の頭の目印 442 個は目印の行のまま)。段落の 1 行目から測る枠・字のように並ぶ枠・用紙に固定した枠・表の中・縦書きは変えない
+      if (!fromPara && !inl && !vert && !a.closest('td') && !(t.frameRef !== undefined && fixedFrames.has(t.frameRef))) {
+        const para = a.closest<HTMLElement>('.ofd-p');
+        if (para) {
+          const rg = document.createRange(); rg.setStart(para, 0); rg.setEndBefore(a);
+          const rs = [...rg.getClientRects()].filter(r => r.width > 0.5), last = rs[rs.length - 1], ar = a.getBoundingClientRect();
+          if (last && rg.toString().trim() && Math.abs(last.top - ar.top) < last.height * 0.6) top += parseFloat(getComputedStyle(para).lineHeight) || para.offsetHeight;
+        }
+      }
       const left = leftOf(a, page.el);   // 【追加 0.273】段組なら目印のある段の左端から
       // 【追加 0.1020】用紙に固定した枠 (/Frame の語 6 = 2) は、目印のある用紙の左上から測る (ezpzfile-jtd 0.5.14。一太郎ビューアで確かめた読み方)
       const fixed = t.frameRef !== undefined && fixedFrames.has(t.frameRef);
