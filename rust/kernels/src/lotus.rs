@@ -14,7 +14,7 @@
 //   ([番号 (ビット 3 太字、ビット 4 斜体)][u16 大きさ × 256]…+19 名前)、行の高さは 0x07d7 ([シート][0] の後 8 バイトずつ [行][u16 高さ × 32 pt])。
 //   種類 1 が終わり (その後ろに別の流れが続くことがある)。97 以降は 0x01・0x08 の区画でシート・列・行の範囲を順にたどり、0x0801 (長さ 4) が範囲の表示形式
 // ■ リリース 2 の日本語版の罫線: 0x14 [u16 列 1][u16 行 1][u16 列 2][u16 行 2][u8 ?][u8 上 横線・下 外枠][u8 下 縦線]。横線は行の下、縦線は列の左に引く。
-//   0 は変えない、15 は消す、ほかは線種 (どの番号がどの線か分からないので、どれも細線で引く)。後の記録が前の記録に重なる
+//   0 は変えない、15 は消す、ほかは線種 (1・4 細い実線、2 点線、8 太線、7 太め)。後の記録が前の記録に重なる
 // ■ 式は計算し直さず、保存されている結果を出す。グラフ・塗り・文字の色は読まない
 use std::collections::HashMap;
 use crate::jsutil::{sjis_decode, sjis_decode_opt, Json};
@@ -169,7 +169,8 @@ fn read_r2(b: &[u8], bk: &mut Book) -> i32 {
                     room -= n;
                     for r in r1..=r2 { for c in c1..=c2 {
                         let l = lines.entry((r, c)).or_default();
-                        let mut set = |on: bool, side: usize, v: u8| if on && v != 0 { l[side] = u8::from(v != 15); };
+                        // 【変更 0.13217】線種の番号: 2 点線、8 太線、7 太め (太線で引く)、15 消す、ほか (1・4) は細い実線 (別の閲覧ソフトの画面と突き合わせた。0.12581 まではどれも細線)
+                        let mut set = |on: bool, side: usize, v: u8| if on && v != 0 { l[side] = match v { 15 => 0, 2 => 4, 7 | 8 => 3, _ => 1 }; };
                         set(true, 3, across);
                         set(true, 0, down);
                         set(c == c1, 0, frame);
@@ -331,7 +332,8 @@ fn code(f: u8, ja: bool) -> String {
         3 => dec("0") + "%",
         4 => dec("#,##0"),
         7 => match f & 15 {
-            2 => "d-mmm-yy", 3 => "d-mmm", 4 => "mmm-yy", 6 => ";;;", 7 => "h:mm:ss AM/PM", 8 => "h:mm AM/PM",
+            2 => "d-mmm-yy", 3 => "d-mmm", 4 => if ja { "m/d" } else { "mmm-yy" },   // 【変更 0.13217】日本語版の 4 は「月/日」(値が 1〜366 の列で、別の閲覧ソフトは 1/1 と出す。0.12581 までは Jan-00)
+             6 => ";;;", 7 => "h:mm:ss AM/PM", 8 => "h:mm AM/PM",
             9 => if ja { "yy/mm/dd" } else { "mm/dd/yy" }, 10 => "mm/dd", 11 => "hh:mm:ss", 12 => "hh:mm", _ => "General",
         }.to_string(),
         _ => "General".to_string(),
