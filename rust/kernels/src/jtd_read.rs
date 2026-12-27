@@ -120,10 +120,11 @@ pub unsafe extern "C" fn jtd_read_begin(cfg: *const u8, cl: usize, data: *const 
                 };
                 list(&mut j, "fixedFrames", &|f| f.fixed);
                 list(&mut j, "textFrames", &|f| f.on_text && !f.fixed);
-                list(&mut j, "wrapFrames", &|f| f.wrap & 0x380 != 0 && f.wrap & 4 == 0 && !f.lap);   // 【変更 0.12551】語 21 = 4 の枠は文字がよけない
+                list(&mut j, "wrapFrames", &|f| f.wrap & 0x380 != 0 && !f.lap);   // 【変更 0.12551】語 21 = 4 の枠は文字がよけない 【変更 0.12571】語 25 に 4 のある枠も回り込む (0.12561 までは外していた)
                 list(&mut j, "rightFrames", &|f| f.h_align == 2);
                 // 【追加 0.12421】回り込みの枠のうち文字がよけないもの・中央そろえ・本文の左上から測る・本文の幅に収める絵・字のように並ぶ枠
                 list(&mut j, "overFrames", &|f| f.over);
+                list(&mut j, "bandFrames", &|f| f.wrap & 0x380 != 0 && f.wrap & 4 != 0 && !f.lap);   // 【追加 0.12571】語 25 に 4 のある回り込みの枠 (横が広く空いていなければ、文字は横に並ばない)
                 list(&mut j, "centerFrames", &|f| f.h_align == 1);
                 list(&mut j, "bodyFrames", &|f| f.from_body);
                 list(&mut j, "fitFrames", &|f| f.kind == 1 && !f.fixed && !f.inline);

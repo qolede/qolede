@@ -11,7 +11,7 @@ const maxOf = (xs: number[], init: number) => { let m = Math.max(init, 1); for (
 export interface JtdModel {
   blocks: JtdBlock[]; boxes: JtdBox[]; images: JtdImage[]; vectors: JtdVector[];
   snapTexts?: { n: number; texts: { s: string; font: string | null }[] }[]; warnings: string[]; stats: any;   // snapTexts は読めなかったシートには無い (0.327)
-  formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; sheets?: Map<number, JtdxPageSetup>; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; textFrames?: number[]; wrapFrames?: number[]; rightFrames?: number[]; overFrames?: number[]; centerFrames?: number[]; bodyFrames?: number[]; fitFrames?: number[]; frameOrder?: [number, number, number?][]; inlineFrames?: [number, number, number][]; figures?: Map<number, JtdVector>; oldRows?: boolean; oldFigs?: boolean; background?: JtdxBackground | null; footnotes?: { marker: string; blocks: JtdxBlocks }[] } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
+  formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; sheets?: Map<number, JtdxPageSetup>; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; textFrames?: number[]; wrapFrames?: number[]; rightFrames?: number[]; overFrames?: number[]; bandFrames?: number[]; centerFrames?: number[]; bodyFrames?: number[]; fitFrames?: number[]; frameOrder?: [number, number, number?][]; inlineFrames?: [number, number, number][]; figures?: Map<number, JtdVector>; oldRows?: boolean; oldFigs?: boolean; background?: JtdxBackground | null; footnotes?: { marker: string; blocks: JtdxBlocks }[] } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
 }
 /* 画像の URL の控え (文書を閉じるときに片付ける)。of: 画像 → URL、closed: 閉じた印 */
 export type JtdUrls = string[] & { of?: Map<object, string>; closed?: boolean };
@@ -31,6 +31,7 @@ const JTD_PAGE = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLin
 // 【追加 0.6901】字送りを詰める割合。0.6550 までは 1% 詰めていた (端数の丸めで、1 行の字数ちょうどの行が折り返さないため) が、一太郎ビューアの
 // PDF と 40 文書で比べると、Qolédé の字送りが 31 文書で狭く (中央値 1.4%)、行の終わりで 1〜5 mm ずれていた。丸めの分だけ (0.1%) 詰める
 const FIT_PITCH = 0.999;
+const SIDE_ROOM_BAND = 98;   // 【追加 0.12571】語 25 に 4 のある絵は、横がこれ (mm) 以上空いていれば文字が横に並ぶ (一太郎の PDF のある 140 文書で、45・98・並ばせない の 3 通りを測って決めた)
 const SIDE_ROOM = 45;   // 【追加 0.12421】絵の横がこれ (mm) 以上空いていれば、文字は絵をよけて横に並ぶ (一太郎の PDF 503 件で数えた)
 /* 【追加 0.12121】古い一太郎の下線の線種 (罫線と同じ番号) を CSS の線の形に。4〜6・9〜11 破線、7 二重線、8・15 点線、12〜14 波線、3・6・15 は太く */
 function oldLine(el: HTMLElement, kind: number) {
@@ -900,6 +901,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   //   centerFrames: 中央そろえ (語 9 = 1)、bodyFrames: 用紙に固定した枠を本文の左上から測る (語 7 = 0)、
   //   fitFrames: 本文の右にはみ出すとき左へ寄せる絵、inlineFrames: 字のように行に並ぶ枠 (語 6 = 0) の番号・幅・高さ (1/100 mm)
   const overFrames = new Set<number>((fm && fm.overFrames) || []);
+  const bandFrames = new Set<number>((fm && fm.bandFrames) || []);   // 【追加 0.12571】語 25 に 4 のある回り込みの枠。0.12561 までは文字がよけないと読んでいた。幅が本文の 96% 以上なら字の行を下へ送り、横が広く空いていれば (SIDE_ROOM_BAND) 文字が横に並ぶ
   const centerFrames = new Set<number>((fm && fm.centerFrames) || []);
   const bodyFrames = new Set<number>((fm && fm.bodyFrames) || []);
   const fitFrames = new Set<number>((fm && fm.fitFrames) || []);
@@ -953,7 +955,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     // 【追加 0.12421】横に行の入らない絵: 絵に掛かる行を、絵の下の行 (目印のある行から行送りの整数倍の所) へ送る。絵より上に収まる行は動かさない。
     // これまでは浮きだったので、折り返さない行が浮きの右へはみ出し、絵の上に収まる行も下へ送った
     if (!box && !fm?.oldFigs && Math.max(segL, segR) < room) {
-      const step = pitchMm * MM, y3 = step > 0 ? lineTop + Math.ceil((y2 - lineTop) / step - 0.05) * step : y2;
+      const step = pitchMm * MM, pt = topOf(p), y3 = step > 0 ? pt + Math.ceil((y2 - pt) / step - 0.05) * step : y2;   // 【変更 0.12571】行の並びは、目印の上端でなく段落の上端から数える (目印は行の上端より少し下にあり、下の行が 1 mm ほど下がっていた)
       const band = { pg: page, y1, y2: Math.max(y2, y3) };
       wraps.push(band); bands.push(band);
       return null;
@@ -1142,12 +1144,13 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       for (let e = at; e && e !== page.el; e = e.offsetParent as HTMLElement) top += e.offsetTop;
       // 【追加 0.12551】目印の前に同じ行の字があるときは、次の行の上端から測る (一太郎の PDF の画像 15 個すべてで、目印の行からでは 1 行ぶん上にずれていた。
       // 行の頭の目印 442 個は目印の行のまま)。段落の 1 行目から測る枠・字のように並ぶ枠・用紙に固定した枠・表の中・縦書きは変えない
+      // 【変更 0.12571】前にあるのが空白だけでも、字として数える (空白だけの 10 個が、1 行ぶん上にずれていた)
       if (!fromPara && !inl && !vert && !a.closest('td') && !(t.frameRef !== undefined && fixedFrames.has(t.frameRef))) {
         const para = a.closest<HTMLElement>('.ofd-p');
         if (para) {
           const rg = document.createRange(); rg.setStart(para, 0); rg.setEndBefore(a);
           const rs = [...rg.getClientRects()].filter(r => r.width > 0.5), last = rs[rs.length - 1], ar = a.getBoundingClientRect();
-          if (last && rg.toString().trim() && Math.abs(last.top - ar.top) < last.height * 0.6) top += parseFloat(getComputedStyle(para).lineHeight) || para.offsetHeight;
+          if (last && rg.toString().replace(/\u200b/g, '') && Math.abs(last.top - ar.top) < last.height * 0.6) top += parseFloat(getComputedStyle(para).lineHeight) || para.offsetHeight;
         }
       }
       const left = leftOf(a, page.el);   // 【追加 0.273】段組なら目印のある段の左端から
@@ -1170,7 +1173,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       };
       const topY = (y: number) => (inl ? top + Number(a.dataset.inl) * MM : oy + y);
       const wrapIt = !inl && t.frameRef !== undefined && wrapFrames.has(t.frameRef);   // 【追加 0.1022】
-      const avoids = (w: number, x = NaN) => { if (!wrapIt || t.frameRef === undefined || !overFrames.has(t.frameRef) || w >= innerW * 0.96) return wrapIt; const cl = leftOf(a, page.el), cw = page.cols ? colW : innerW; return Math.max(x - cl, cl + cw - (x + w)) >= SIDE_ROOM * MM; };   // 【追加 0.12421】
+      const avoids = (w: number, x = NaN) => { const band = t.frameRef !== undefined && bandFrames.has(t.frameRef); if (!wrapIt || t.frameRef === undefined || !(band || overFrames.has(t.frameRef)) || w >= innerW * 0.96) return wrapIt; const cl = leftOf(a, page.el), cw = page.cols ? colW : innerW; return Math.max(x - cl, cl + cw - (x + w)) >= (band ? SIDE_ROOM_BAND : SIDE_ROOM) * MM; };   // 【追加 0.12421】【変更 0.12571】語 25 に 4 のある枠も、横の空きで決める
       for (const tb of tbs) {
         const f = tb.frame;   // 【変更 0.3411】! (非 null 断言) を外した (コードレビュー 0.2905 の N-1)
         const fx = f ? leftX(f.x / 100 * MM, f.w / 100 * MM) : 0, fy = f ? topY(f.y / 100 * MM) : 0;
