@@ -171,7 +171,7 @@ describe('Lotus 1-2-3', () => {
     expect(at(2, 1)![0]).toBe('-'.repeat(10));
     expect(at(2, 2)).toEqual([-5, 'General', '']);
     expect(at(3, 1)).toEqual([1234.5, '#,##0.00', '']);
-    expect(at(3, 2)).toEqual([33000, 'yy/mm/dd', '']);
+    expect(at(3, 2)).toEqual([33000, 'ge.m.d', '']);   // 【変更 0.12641】日本語版の 7 の 9 は和暦
     expect(at(4, 1)![0]).toBe('ERR');
     expect(at(4, 2)![0]).toBe('ok');
     expect(sh.cols.map(c => [c.min, c.width, c.hidden])).toEqual([[2, 20, false], [4, 10, true]]);
@@ -192,6 +192,24 @@ describe('Lotus 1-2-3', () => {
     expect(at(4, 1)).toEqual(['x', 'General', 'right']);
     expect((await table(b, 1)).at(1, 1)![0]).toBe(7);
   });
+  // 【追加 0.12641】
+  test('日本語版 (.wj2) の文字飾り: 太字・下線・倍角 (西欧版には付けない)', async () => {
+    const cells = [c1(0x0f, 0xff, 0, 0, [0x27, ...TEST, 0, 0x30]), c1(0x0e, 0x02, 0, 1, [...f64(1), 0x90]), c1(0x0d, 0xff, 0, 2, [...u16(5), 0x50]), c1(0x0f, 0xff, 0, 3, [0x27, ...TEST, 0, 0])];
+    const style = async (ver: number) => {
+      const { wb, sh } = await table(new Uint8Array([...rec(0, u16(ver)), ...cells.flat(), ...EOF]));
+      return [1, 2, 3, 4].map(r => { const f = wb.xfs[sh.rows.get(r)!.cells.get(1)!.s].font; return f ? [f.b, f.u, f.sz] : null; });
+    };
+    expect(await style(0x0601)).toEqual([[true, 'single', null], [false, null, 22], [false, null, 16.5], null]);
+    expect(await style(0x0406)).toEqual([null, null, null, null]);
+    const { sh } = await table(new Uint8Array([...rec(0, u16(0x0601)), ...cells.flat(), ...EOF]));
+    expect([1, 2, 3].map(r => sh.rows.get(r)!.ht)).toEqual([null, 29, 22]);
+  });
+  // 【追加 0.12641】
+  test('リリース 3 以降: 隠した列', async () => {
+    const b = new Uint8Array([...BOF3(0x1002), ...rec(0x08, [0, 0, 0, 0, 1, 2]), ...c3(0x17, 0, 0, 0, f80(5)), ...EOF]);
+    const { sh } = await table(b);
+    expect(sh.cols.map(c => [c.min, c.hidden])).toEqual([[2, true], [3, true]]);
+  });
   // 【追加 0.11961】
   test('リリース 2 の日本語版の罫線 (外枠・横線・縦線)', async () => {
     const box = (c1: number, r1: number, c2: number, r2: number, a: number, d: number) => rec(0x14, [...[c1, r1, c2, r2].flatMap(u16), 0, a, d]);
@@ -201,12 +219,14 @@ describe('Lotus 1-2-3', () => {
     expect(sh.rows.get(1)!.cells.get(1)!.v).toBe('日本');
   });
   // 【追加 0.12591】
-  test('リリース 2 の日本語版の罫線の線種 (2 点線、8 太線、1・4 細線) と、表示形式 7 の 4 = 月/日', async () => {
+  test('リリース 2 の日本語版の罫線の線種 (1 細線、2 点線、3〜6 破線 (狭い列の 3・4 は実線)、7・8 太線) と、日本語版の日付の形', async () => {
     const box = (c: number, r: number, a: number) => rec(0x14, [...[c, r, c, r].flatMap(u16), 0, a, 0]);
-    const b = new Uint8Array([...rec(0, u16(0x0600)), ...c1(0x0f, 0xff, 0, 0, [0x27, ...NIPPON, 0]), ...c1(0x0d, 0x74, 1, 0, u16(1)), ...box(0, 0, 0x02), ...box(1, 0, 0x08), ...box(2, 0, 0x04), ...box(3, 0, 0x07), ...EOF]);
+    const b = new Uint8Array([...rec(0, u16(0x0600)), ...rec(0x08, [...u16(7), 1]), ...c1(0x0f, 0xff, 0, 0, [0x27, ...NIPPON, 0]), ...c1(0x0d, 0x74, 1, 0, u16(1)), ...c1(0x0d, 0x72, 2, 0, u16(1)), ...c1(0x0d, 0x73, 3, 0, u16(1)), ...box(4, 0, 0x01), ...box(5, 0, 0x03), ...box(6, 0, 0x06), ...box(7, 0, 0x04), ...box(8, 0, 0x06), ...box(0, 0, 0x02), ...box(1, 0, 0x08), ...box(2, 0, 0x04), ...box(3, 0, 0x07), ...EOF]);
     const { wb, sh, at } = await table(b), top = (c: number) => wb.xfs[sh.rows.get(1)!.cells.get(c)!.s].border!.t?.style;
-    expect([top(1), top(2), top(3), top(4)]).toEqual(['dotted', 'medium', 'thin', 'medium']);
-    expect(at(1, 2)![1]).toBe('m/d');
+    expect([top(1), top(2), top(3), top(4)]).toEqual(['dotted', 'medium', 'dashed', 'medium']);
+    expect([top(5), top(6), top(7)]).toEqual(['thin', 'dashed', 'dashed']);
+    expect([top(8), top(9)]).toEqual(['thin', 'dashed']);   // 幅 1 の列の 4 は実線、6 は破線
+    expect([at(1, 2)![1], at(1, 3)![1], at(1, 4)![1]]).toEqual(['m/d', 'yy/mm/dd', 'yy/mm']);
   });
   test('リリース 4 の罫線・書体・行の高さ、使っていないシート', async () => {
     const face = [0xf0, 0x0f, 9, ...u16(12 * 256), ...new Array(16).fill(0), ...asc('Mincho'), 0], style = [1, 9, ...new Array(7).fill(0), ...u16(1 << 10), ...u16(0x0012), ...u16(0)];

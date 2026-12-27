@@ -24,7 +24,7 @@ interface RawForm { f?: number[]; i?: number[]; c?: number; }
 interface RawLine extends RawForm { b: number; t?: undefined; cells: [number, number, RawText][]; v: [number, boolean, boolean, number, number, number?, number?][]; m: [number, number, number, number?][]; u: [number, number, number, number?][]; w: number; }   // 【変更 0.12151】終わりに色の番号
 interface RawTaro { ver: number; title: string; salvaged: boolean; page: number[] | null; pics: [number, number, number, number, number, number, string, string, number][]; rows: boolean; start: number; heads: [number, number, number, string][]; paras: (RawText | ({ b: number; t: RawText } & RawForm) | RawLine)[]; }   // 部品の返す、古い一太郎の文書
 interface RawLotus {   // 部品の返す、Lotus 1-2-3 のブック
-  ja: boolean; cut: boolean; xfs: [string, number, number[] | 0, number, number][]; fonts: [string, number, number, number][];
+  ja: boolean; cut: boolean; xfs: [string, number, number[] | 0, number, number, number?, number?][]; fonts: [string, number, number, number][];
   sheets: { name: string; defw: number; cols: [number, number][]; hidden: number[]; heights: [number, number][]; cells: [number, number, number, number | string | null | false][] }[];
 }
 
@@ -144,7 +144,7 @@ export function readLotus(bytes: Uint8Array): { wb: XlWorkbook; cut: boolean } {
   });
   if (rc === 2) throw new OfficeError('Lotus 1-2-3 の、パスワードで保護されたファイルなので表示できません。');
   if (!r) throw new OfficeError('Lotus 1-2-3 のワークシートとして読めませんでした。');
-  return bookOf(r, { format: 'lotus', defaultFont: { name: 'ＭＳ ゴシック', sz: 11 } });
+  return bookOf(r, { format: 'lotus', fitGeneral: true, defaultFont: { name: 'ＭＳ ゴシック', sz: 11 } });
 }
 /* 【追加 0.11992】古い三四郎のワークシート (.jac) か */
 export function isJac(b: Uint8Array): boolean {
@@ -163,9 +163,11 @@ export function readJac(bytes: Uint8Array): { wb: XlWorkbook; cut: boolean } {
 function bookOf(r: RawLotus, about: Pick<XlWorkbook, 'format' | 'fitGeneral' | 'defaultFont'>): { wb: XlWorkbook; cut: boolean } {
   const wb: XlWorkbook = {
     ...about, date1904: false, active: 0,
-    xfs: r.xfs.map(([fmt, a, line, f, u]) => {
+    xfs: r.xfs.map(([fmt, a, line, f, u, bold, big]) => {
       const face = r.fonts[f];
-      const font: XlFont | null = face || u ? { name: face ? face[0] : null, sz: face ? face[1] : null, b: !!face?.[2], i: !!face?.[3], u: u ? 'single' : null, strike: false, color: null, va: null } : null;
+      // 【追加 0.12641】日本語版の倍角: 縦横は 2 倍、片方だけは 1.5 倍の大きさで出す (縦か横だけを伸ばす字は作れない)
+      const sz = big ? (face ? face[1] : about.defaultFont!.sz!) * (big === 2 ? 2 : 1.5) : face ? face[1] : null;
+      const font: XlFont | null = face || u || bold || big ? { name: face ? face[0] : null, sz, b: !!face?.[2] || !!bold, i: !!face?.[3], u: u ? 'single' : null, strike: false, color: null, va: null } : null;
       return { font, fill: null, border: line ? borderOf(line) : null, align: align(a), fmt };
     }),
     sheets: r.sheets.map((s, i) => {
