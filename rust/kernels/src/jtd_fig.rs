@@ -166,6 +166,7 @@ pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
     // 読んだ記録も描画の数に数える (0.3411。組の子が同じ記録を何度も指すと固まるため)
     out.cmds += 1;
     let (Some(ty), Some(ln), Some(n0)) = (b.le16(o + 2), b.be16(o + 4), b.be16(o + 6)) else { return };
+    if !out.hana && ty & 0xfcff == 0x6014 { text_rec(b, o, out); return; }   // 【追加 0.13216】図形の中の字 (長さが u32 なので、下の長さの確かめの前に見る)
     if ln < 8 || o + ln > b.len() { return; }
     // 数の語の最上位ビット: 線を引かない (線なし)。文字枠の外形 (枠の大きさの黒い四角) に立っている
     let no_line = n0 & 0x8000 != 0;
@@ -229,8 +230,10 @@ pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
             if off + 10 > ln { break; }
             let r0 = o + off;
             let f = b.be16(r0 + 6);
-            let line = if no_line { "none".to_string() } else if f.is_some_and(|f| f & 0x8000 == 0) && pat != 256 { b.bgr(r0 + 10) } else { "none".to_string() };
             let w1 = b.be16(r0 + 8);
+            // 【変更 0.13216】色の変わる塗り (模様 256) の形も、輪郭の太さ (+8) が 0 でなければ線を引く。0.12561 までは、模様 256 の形にはいつも線を引かなかった
+            // (PDF のある 112 個で、太さ 8 以上の 42 個はすべて線あり、太さ 0 の 70 個はすべて線なし)。ほかの模様の形は前のまま (太さ 0 は形の太さで引く)
+            let line = if no_line { "none".to_string() } else if f.is_some_and(|f| f & 0x8000 == 0) && (pat != 256 || w1.is_some_and(|w| w > 0)) { b.bgr(r0 + 10) } else { "none".to_string() };
             let lw = HAIR.max(match w1 { Some(w) if w > 0 && w <= 400 => w, _ => lw0 });
             let Some(ol) = outline(b, r0 + 2, end, out) else { continue };
             // 【追加 0.11981】花子の線種
@@ -325,6 +328,56 @@ fn figure_box(b: &B, o: i64) -> Option<BoxR> {
         }
     }
     if n > 0 { Some([x1, y1, x2, y2]) } else { None }
+}
+
+/// 【追加 0.13216】図形の中の字 (6014。組 600b の子)。0.12561 までは読み飛ばしていた (長さを u16 で読んで 0 になっていた)。
+/// 見本の新しい形 369 個すべてが最後のバイトまでこの並びで読め、PDF と比べた 90 行がすべて 1 mm 以内で合った。数は BE、単位は 1/40 mm:
+///   +4 長さ u32、+8 外形 (i32 × 4)、+32 行の数 + 1 (R)、+34 字の数 − 2 (N = 値 + 2)、+36 形 (6905・6901。2101 は古い形で読まない)、+38 回転 (度、時計回り。中心は外形の中心)、
+///   +96 から 24 バイトの行の記録が R + 1 個 (使うのは R − 1 個。+0 行の頭の字の番号、+6 上端 (外形の上から、i16)、+10 左端 (外形の左から、i16。揃えを済ませた値)、
+///   +14 字の大きさ、+18 行の間、+22 右端)、続けて書式 21 バイト (+0 字の数 u8、+6 字の大きさ、+13 色 00 BB GG RR) を字の数の和が N になるまで、
+///   書体 5 バイト (+0 字の数 u8) を和が N になるまで、字が N 字 (2 バイトずつ。Shift_JIS の全角は番号そのまま、半角は 00xx。000D で始まり、段落の区切りも 000D)。ここで長さちょうどに終わる。
+/// 基準線は「外形の上 + 上端 + 行の間 + 0.86 × 字の大きさ」。和や長さが合わなければ描かない。太字・斜体・下線・書体の名前は分かっていない
+fn text_rec(b: &B, o: i64, out: &mut Out) {
+    let (Some(ln), Some(x1), Some(y1), Some(x2), Some(y2)) = (b.bei(o + 4), b.bei(o + 8), b.bei(o + 12), b.bei(o + 16), b.bei(o + 20)) else { return };
+    let (Some(n), Some(kind), Some(rot)) = (b.be16(o + 34), b.be16(o + 36), b.be16(o + 38)) else { return };
+    let (r, n) = (b.at(o + 32), n + 2);
+    if ln < 120 || o + ln > b.len() || r < 2 || !(kind == 0x6905 || kind == 0x6901) { return; }
+    let (lines, end) = (o + 96, o + ln);
+    let mut p = lines + 24 * (r + 1);
+    // 書式: (字の数の和の終わり, 色, 字の大きさ)
+    let mut runs: Vec<(i64, String, i64)> = Vec::new();
+    let mut sum = 0;
+    while sum < n { if p + 21 > end || b.at(p) == 0 { return; } sum += b.at(p); runs.push((sum, b.bgr(p + 13), b.be16(p + 6).unwrap_or(0))); p += 21; }
+    if sum != n { return; }
+    sum = 0;
+    while sum < n { if p + 5 > end || b.at(p) == 0 { return; } sum += b.at(p); p += 5; }
+    if sum != n || p + 2 * n != end { return; }
+    let text = p;
+    let (mut s, mut any) = (String::new(), false);
+    for i in 0..r - 1 {
+        let rec = lines + 24 * i;
+        let (Some(a), Some(z), Some(right)) = (b.be16(rec), b.be16(rec + 24), b.be16(rec + 22)) else { return };
+        if a > z || z > n { return; }
+        let i16at = |q: i64| b.be16(q).map(|v| if v >= 0x8000 { v - 0x10000 } else { v }).unwrap_or(0);
+        let (top, left) = (i16at(rec + 6), i16at(rec + 10));
+        let run = runs.iter().find(|x| a < x.0);
+        let size = match (run.map(|x| x.2), b.be16(rec + 14), b.be16(o + 52)) { (Some(v), _, _) if v > 0 => v, (_, Some(v), _) if v > 0 => v, (_, _, Some(v)) if v > 0 => v, _ => return };
+        let gap = match b.be16(rec + 18) { Some(v) if v > 0 || b.be16(o + 48).is_none() => v, _ => b.be16(o + 48).unwrap_or(0) };
+        // 字は Shift_JIS を 2 バイトの数に入れた物 (全角は 2 バイトの番号そのまま: 82A0 = あ。半角は 00xx)。Shift_JIS のバイト列に戻して読む
+        let mut raw: Vec<u8> = Vec::new();
+        for v in (a..z).filter_map(|k| b.be16(text + 2 * k)) { if v > 0xff { raw.push((v >> 8) as u8); } raw.push(v as u8); }
+        let mut body = String::new(); let mut count = 0;
+        for c in crate::jsutil::sjis_decode(&raw).chars() { if (c as u32) >= 0x20 { let _ = write!(body, "&#x{:x};", c as u32); count += 1; } }   // SVG は ASCII だけで書く
+        if count == 0 { continue; }
+        let wide = right - left;
+        let fit = if count >= 2 && wide > 0 { format!(" textLength=\"{wide}\"") } else { String::new() };
+        let _ = write!(s, "<text x=\"{}\" y=\"{}\" font-size=\"{size}\" fill=\"{}\"{fit} xml:space=\"preserve\">{body}</text>",
+            x1 + left, js_to_fixed((y1 + top + gap) as f64 + 0.86 * size as f64, 1), run.map(|x| x.1.as_str()).unwrap_or("#000000"));
+        out.cmds += 1; any = true;
+    }
+    if !any { return; }
+    let turn = if rot % 360 != 0 { format!(" transform=\"rotate({} {} {})\"", rot % 360, js_to_fixed((x1 + x2) as f64 / 2.0, 1), js_to_fixed((y1 + y2) as f64 / 2.0, 1)) } else { String::new() };
+    let _ = write!(out.s, "<g font-family=\"'MS Mincho','Yu Mincho','Hiragino Mincho ProN',serif\"{turn}>{s}</g>");
 }
 
 /// 図形 1 つ。w・h: 大きさ (1/100 mm)。alt: 手前の形の外形で描いたもの (その形の中にある線のとき)
