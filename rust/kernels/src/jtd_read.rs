@@ -14,7 +14,7 @@
 
 use crate::jtd::{fragments, normalize, parse_tokens};
 use crate::jtd_blocks::{layout_boxes, paragraphs, put_blocks, text_of, toks_of, Block};
-use crate::jtd_fig::{frame_figures, lim_of, lims, Fr};
+use crate::jtd_fig::{frame_figures, lim_of, lims, ByIndex, Fr};
 use crate::jtd_pic::{embedded_dib, embedded_image, turn_of, gci_json, links, snap_bytes, snapshot32, Link};
 use crate::jtdx::{background, box_anchors, fonts, footnotes, frames_of, page_setup, parse_blocks, text_boxes, Frame, J};
 use crate::metafile::{cut_snapshot, emf, emf_records_jtd, press, vector_bytes, wmf};
@@ -252,24 +252,37 @@ pub unsafe extern "C" fn jtd_read_figs(nums: *const u8, nl: usize, data: *const 
     let ns = num() as usize;
     let mut stores: Vec<(Option<f64>, usize, usize, usize)> = Vec::with_capacity(ns);
     let mut p = 0usize;
+    let mut index: &[u8] = &[];   // 【追加 0.13216】main_data の FDMIndex (FDMBitmap の後ろに続く。長さは格納庫ごとの 5 つ目の数)
     for _ in 0..ns {
-        let (has, layout, vl, bl) = (num(), num(), num() as usize, num() as usize);
+        let (has, layout, vl, bl, il) = (num(), num(), num() as usize, num() as usize, num() as usize);
         stores.push((if has != 0.0 { Some(layout) } else { None }, p, vl, bl));
-        p += vl + bl;
+        if has == 0.0 && il > 0 && p + vl + bl + il <= d.len() { index = &d[p + vl + bl..p + vl + bl + il]; }
+        p += vl + bl + il;
     }
     let fr: Vec<Fr> = frames.iter().enumerate().map(|(k, f)| Fr { k, kind: f.kind as f64, item: f.item as f64, id: f.id as f64, w: f.w as f64, h: f.h as f64 }).collect();
     let ba: Vec<(f64, Vec<f64>)> = s.box_anchors.iter().map(|(l, ids)| (*l as f64, ids.iter().map(|&i| i as f64).collect())).collect();
-    let figs = frame_figures(&fr, stores, p, d, &ba, lim_of(&lims(lim)));
+    // 【追加 0.13216】本文の目印の順の枠 (同じ枠の 2 つ目からの目印は数えない)。FDMIndex があるときだけ、図形をその位置で結ぶ
+    let by = if index.is_empty() { None } else {
+        let mut order: Vec<(usize, f64, f64)> = Vec::new();
+        for t in s.toks.iter().filter(|t| t[0] == 5) {
+            let Some(k) = frames.iter().position(|f| f.id == t[1] && f.kind == 4) else { continue };
+            if !order.iter().any(|o| o.0 == k) { order.push((k, frames[k].x as f64, frames[k].y as f64)); }
+        }
+        Some(ByIndex { index, order })
+    };
+    let figs = frame_figures(&fr, stores, p, d, &ba, lim_of(&lims(lim)), by);
     let mut j = J(Vec::new());
     j.s("[");
     for (k, (fi, svg, _)) in figs.iter().enumerate() {
         let f = &frames[*fi];
         if k > 0 { j.s(","); }
         j.s("["); j.str(svg);
-        for v in [f.id as i64, f.x as i64, f.y as i64, f.w as i64, f.h as i64] { j.s(","); j.int(v); }
+        let side = |v: u32| if v >= 0x8000_0000 { 0i64 } else { v as i64 };   // 【追加 0.13216】幅・高さの FFFFFFFF は 0 (水平・垂直の線)
+        let (fw, fh) = (side(f.w), side(f.h));
+        for v in [f.id as i64, f.x as i64, f.y as i64, fw, fh] { j.s(","); j.int(v); }
         j.s(","); j.b(f.fixed);
-        j.s(","); j.num((f.w as f64 / 100.0 * 96.0 / 25.4).max(1.0));
-        j.s(","); j.num((f.h as f64 / 100.0 * 96.0 / 25.4).max(1.0));
+        j.s(","); j.num((fw as f64 / 100.0 * 96.0 / 25.4).max(1.0));
+        j.s(","); j.num((fh as f64 / 100.0 * 96.0 / 25.4).max(1.0));
         let in_box = s.box_anchors.iter().any(|(_, ids)| ids.iter().any(|&i| i as u32 == f.id));
         let (mode, byte) = if in_box { (2, 0) } else {
             let mut at = s.toks.iter().filter(|t| t[0] == 5 && t[1] == f.id);
