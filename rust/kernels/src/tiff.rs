@@ -166,7 +166,7 @@ pub(crate) fn ccitt_rows(d: &[u8], width: i32, height: i32, mode: i32, t4options
         if br.eof() { break; }
         let mut ch: Vec<i64> = Vec::new();
         
-        let ok = if mode == 2 { br.align(); decode_1d(&mut br, width, &mut ch, &wt, &bt) }   // MH は行ごとにバイトの境目から始まる。G3 は行の前の EOL を飛ばし、2 次元の印 (T4Options の 1 ビット目) があれば 1 ビットで 1 次元・2 次元を見分ける
+        let ok = if mode == 2 { br.align(); if byte_align == 2 { br.pos = (br.pos + 15) & !15; } decode_1d(&mut br, width, &mut ch, &wt, &bt) }   // MH は行ごとにバイトの境目から始まる。G3 は行の前の EOL を飛ばし、2 次元の印 (T4Options の 1 ビット目) があれば 1 ビットで 1 次元・2 次元を見分ける
         else if mode == 3 {
             skip_eol(&mut br);
             let row2d = if g3_2d { br.read(1) == 0 } else { false };

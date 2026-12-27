@@ -17,6 +17,8 @@ deflate64 = "=0.1.12"
 ruzstd = { version = "=0.9.1", default-features = false, features = ["std"] }
 # 【追加 0.10041】バイトを文字にする所 (textdec.rs。WHATWG Encoding、JS の TextDecoder と同じ)
 encoding_rs = "=0.8.44"
+# 【追加 0.12651】LZMA (xz) の TIFF の展開 (tiff_codec.rs。rust/sevenz と同じ版。純 Rust)
+lzma-rust2 = { version = "0.15", default-features = false, features = ["std", "xz"] }
 # 【追加 0.9952】ハッシュ・暗号 (RustCrypto) と CRC-32
 md-5 = { version = "=0.11.0", default-features = false }
 sha1 = { version = "=0.11.0", default-features = false }

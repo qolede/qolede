@@ -3,11 +3,12 @@ import { TIFF_MEMORY_BYTES_PER_GB, TIFF_PANE_COLOR_BYTES_PER_PX, TIFF_PANE_COLOR
   TIFF_THUMB_MEMORY_BYTES, TIFF_THUMB_MEMORY_BYTES_PER_GB, TIFF_THUMB_MEMORY_MAX_BYTES, TIFF_JXL_MS_PER_PIXEL, TIFF_DECODE_WAIT_MS } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { devLog } from '../../../common/ignore';   // 【追加 0.685】
 import { pdfRenderScale, wrapTiffPage, type TiffPdf } from '../../../tiff/tiff-pdf';   // 【追加 0.685】TIFF を PDF に包んで PDFium で描く
-import { pageInfo, jxlPagePixels } from '../../../tiff/tiff-decoder';   // 【追加 0.685】諸元は自前のデコーダーと同じもの
+import { pageInfo, jxlPagePixels, isJp2k } from '../../../tiff/tiff-decoder';   // 【追加 0.685】諸元は自前のデコーダーと同じもの
 import { jbigToTiff } from '../../../tiff/jbig-file';   // 【追加 0.12361】
 import { checkTiffMemory } from '../../../tiff/check-memory';   // 【追加 0.685】
 import { kernelsModule } from '../../../common/kernels';   // 【追加 0.1601】
 import { jxlCompiled } from './jxl-jxr';   // 【追加 0.8521】JPEG XL 圧縮の TIFF の部品
+import { jpxModule } from './jpx-reduce';   // 【追加 0.12651】JPEG 2000 圧縮の TIFF の部品
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 import { ThumbHold } from '../../base/thumb-hold';   // 【追加 0.12161】
 import { bigLimitOf } from '../../base/big-limit';   // 【追加 0.2871】
@@ -126,7 +127,10 @@ async function decodeTiffPageNow(file: Blob, pageIndex: number, options: TiffDec
   //   部品は 1 スレッドで遅い (100 万画素に 0.3〜0.4 秒) ので、待つ時間も画素数で延ばす (縮小版を読むときは短く済む)
   const jxlPx = jxlPagePixels(buffer, pageIndex);
   const jxl = jxlPx ? await jxlCompiled() : null;
-  const waitMs = Math.max(TIFF_DECODE_WAIT_MS, jxlPx * TIFF_JXL_MS_PER_PIXEL);
+  // 【追加 0.12651】JPEG 2000 圧縮のページも同じ (rust/jpx)。待つ時間の延ばし方も JPEG XL と同じ
+  const jp2kPx = jxlPagePixels(buffer, pageIndex, isJp2k);
+  const jpx = jp2kPx ? await jpxModule() : null;
+  const waitMs = Math.max(TIFF_DECODE_WAIT_MS, Math.max(jxlPx, jp2kPx) * TIFF_JXL_MS_PER_PIXEL);
   return new Promise<TiffPageResult>((resolve, reject) => {
     {
       const worker = new window.QdTiffWorker();
@@ -196,7 +200,7 @@ async function decodeTiffPageNow(file: Blob, pageIndex: number, options: TiffDec
         reject(new Error('TIFFデコードの結果を受け取れませんでした (データの復元に失敗)。'));
       };
       try {
-        worker.postMessage({ buffer: buffer, pageIndex: pageIndex, thumbPx: options.thumbPx || 0, holdPx: options.holdPx || 0, mainLimit: tiffMainLimit(), thumbLimit: tiffThumbLimit(), kernels: kernelsModule(), jxl }, [buffer]);   // 【変更 0.870】thumbLimit 【変更 0.1601】kernels = 計算の部品 (組み立て済み)
+        worker.postMessage({ buffer: buffer, pageIndex: pageIndex, thumbPx: options.thumbPx || 0, holdPx: options.holdPx || 0, mainLimit: tiffMainLimit(), thumbLimit: tiffThumbLimit(), kernels: kernelsModule(), jxl, jpx }, [buffer]);   // 【変更 0.870】thumbLimit 【変更 0.1601】kernels = 計算の部品 (組み立て済み)
       } catch (err) {
         clearTimeout(timeoutId);
         worker.terminate();

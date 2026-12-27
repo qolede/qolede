@@ -27,7 +27,7 @@ interface JpxExports {   // 部品 (rust/jpx) の口
 }
 
 let modPromise: Promise<WebAssembly.Module> | null = null;
-function jpxModule(): Promise<WebAssembly.Module> {   // JPEG 2000 の部品 (rusty_jpx) を組み立てたもの (1 度だけ。失敗したら次に組み立て直す)
+export function jpxModule(): Promise<WebAssembly.Module> {   // 【変更 0.12651】TIFF の JPEG 2000 圧縮 (formats/image/tiff-queue) も使う   // JPEG 2000 の部品 (rusty_jpx) を組み立てたもの (1 度だけ。失敗したら次に組み立て直す)
   if (!modPromise) {
     modPromise = (async () => WebAssembly.compile(await unpackGzipBase64(await jpxWasm())))();
     modPromise.catch(() => { modPromise = null; });
