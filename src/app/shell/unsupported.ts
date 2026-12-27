@@ -24,7 +24,7 @@ export const Reopen = {
 };
 // 書庫の目次の差し込み口 (ArchiveView) は 0.1011 で shell/archive-view.ts へ移した
 // 【変更 0.901】retry を渡すと、文の下に「読み直す」を出す (読み込みの失敗の案内だけ。形式に対応していない案内には出さない)
-export function showUnsupported(message = '電子成果品ビューワは、このファイル形式のプレビューに対応していません。', retry = false) {
+export function showUnsupported(message = 'Qolédé は、このファイル形式のプレビューに対応していません。', retry = false) {
   const main = pageEl('unsupported-main'), host = pageEl('view-unsupported');
   main.textContent = message;
   host.classList.remove('vu-over', 'vu-busy');   // 【変更 0.1772】図面の読み込みの待ち (vu-busy) も。【追加 0.902】図面に重ねる案内 (CadEmpty) の後でも、ふつうの案内の形に戻す
