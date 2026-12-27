@@ -543,6 +543,7 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
   // 位置は本文の左端から。文書F で一太郎の PDF と突き合わせ、0x2A の無い行も最初のタブ位置の倍数にそろっていたので、
   // 文書の中で最初に見つかった一覧の 1 つ目の位置を間隔として使う (一太郎文書ファイル解析フォルダの 解析_タブ位置.md)
   let tabMm: number | null = null;
+  let grid: [number, number] = [0, 0], paraGrid: [number, number] | null = null;   // 【追加 0.12501】行の字の大きさと 1 行の字数
   let sp: [number, number] = [0, 0], paraSp: [number, number] | null = null;   // 【追加 0.12201】段落の前と後のあき
   let pst: number | undefined, paraPst: [number | undefined] | null = null;   // 【追加 0.12111】段落スタイルの番号
   const styleAt = (i: number) => charStyle(at(i));
@@ -560,7 +561,7 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
       k += ch.length;
     }
   }
-  const resetLineState = () => { align = 'left'; indent = null; feed = null; pst = undefined; sp = [0, 0]; };
+  const resetLineState = () => { align = 'left'; indent = null; feed = null; pst = undefined; sp = [0, 0]; grid = [0, 0]; };
   // 【追加 0.280】表を作るときに、その前の明示改ページを表に持たせる (コードレビュー_0279 の Codex R3)。
   // 0.279 までは改ページを表の外の段落に付けるときにしか使わなかったので、表の直前の改ページが表の後の段落へ移っていた
   const newTable = () => {
@@ -598,7 +599,7 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
     table = null;
   }
   // 読み途中の段落を閉じて文書に足す (揃え・字下げ・行の印の外の段落の印を付ける)。force でなければ空の段落は足さない
-  function brLast(p: JtdxPara) { const s = p.sp, v = p.brPt; if (s) { delete p.sp; p.sp = s; } if (v !== undefined) { delete p.brPt; p.brPt = v; } }   // 鍵の順を Rust とそろえる
+  function brLast(p: JtdxPara) { const s = p.sp, v = p.brPt, g = (p as JtdxPara & { grid?: [number, number] }).grid; if (s) { delete p.sp; p.sp = s; } if (g) { delete (p as JtdxPara & { grid?: [number, number] }).grid; (p as JtdxPara & { grid?: [number, number] }).grid = g; } if (v !== undefined) { delete p.brPt; p.brPt = v; } }   // 鍵の順を Rust とそろえる
   function flushPara(force: boolean) {
     breakPending = false;   // 【追加 0.351】段落の始まりは行の始まり
     if (!force && !para.runs.length) return;
@@ -615,6 +616,9 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
     const psp = paraSp || sp;
     paraSp = null;
     if (!row && (psp[0] || psp[1])) p.sp = psp;
+    const pg = paraGrid || grid;
+    paraGrid = null;
+    if (pg[0] || pg[1]) (p as JtdxPara & { grid?: [number, number] }).grid = [pg[0] ? ptOf(pg[0]) : 0, pg[1]];
     if (row) {
       p.indent = p.feed = null;   // 行ヘッダはその行 (表の行) のもの
       const cell = row.cells[row.cells.length - 1];
@@ -647,9 +651,11 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
     if (t.kind === 'record' && t.cls === 0x0010) {
       let a = 'left', ind: JtdxIndent | null = null, fd: JtdxFeed | null = null, rowSpec: number | null = null, rr: ReturnType<typeof parseRules> | null = null, kinds: JtdxRuleKind[] | null = null;
       let ps0: number | undefined;
-      const sp0: [number, number] = [0, 0];
+      const sp0: [number, number] = [0, 0], grid0: [number, number] = [0, 0];
       for (const { tag, at: va, values } of paraTlv(t.payload || new Uint16Array(0))) {
         if (tag === 0x00) { if (values.length === 1 && values[0] > 0) ps0 = values[0]; }
+        else if (tag === 1 && values.length === 1 && values[0] >= 100 && values[0] <= 3600) grid0[0] = values[0];
+        else if (tag === 2 && values.length === 3 && values[0] === 0 && values[1] >= 10 && values[1] <= 1000) grid0[1] = values[1];
         else if (tag === 0x50) { if (ps0 === undefined && values.length === 2 && values[1] >= 0xff00) ps0 = values[1]; }   // 【追加 0.12431】段階つきの段落のスタイル (jtdx.rs と同じ)
         else if ((tag === 0x22 || tag === 0x23) && values[0] === 0x8000 && values.length > 1 && values[1] < 10000) sp0[tag - 0x22] = values[1];
         else if (tag === 0x20) fd = feedFromTlv(values);   // 【追加 0.261】改行幅
@@ -669,6 +675,8 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
         pst = ps0;
         if (paraSp === null) paraSp = sp;
         sp = sp0;
+        if (paraGrid === null) paraGrid = grid;
+        grid = grid0;
         continue;
       }
       flushPara(false);
@@ -686,6 +694,7 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
       feed = fd;
       pst = ps0;
       sp = sp0;
+      grid = grid0;
     } else if (t.kind === 'record' && t.cls === 0x0030) {
       flushPara(false);
       row = row || { cells: [], x0: 0, rules: [], ruled: false, feed: null, lines: null };
@@ -750,7 +759,7 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
         const nextHasHeader = paraAlign !== null || paraFmt !== null;
         flushPara(hasCell);
         if (!hasCell) delete para.brPt;
-        if (mark) { paraAlign = null; paraFmt = null; paraPst = null; paraSp = null; }
+        if (mark) { paraAlign = null; paraFmt = null; paraPst = null; paraSp = null; paraGrid = null; }
         if (!row && !nextHasHeader) resetLineState();   // 行ヘッダはその段落だけに効く
       } else if (t.code === ROW_END) {
         const pt = styleAt(t.start).sizePt;

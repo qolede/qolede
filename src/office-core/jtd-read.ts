@@ -17,7 +17,6 @@ export interface JtdSheet { name: string; dir?: string; bytes: Uint8Array | null
 // 【追加 0.12111】段落スタイル (/TextLayoutStyle) を、番号 (pst) の付いた段落と表の行に当てる。字の大きさ・書体・行送りは、文書が自分で決めていないときだけ使う。
 //   0.11901〜0.12101 は、番号 1・2 の段落の字を 7 pt と決め打ちし、スタイル 1 か 2 の行送りを文書全体で 1 つだけ使っていた
 export function applyStyles(blocks: JtdxBlock[], styles: Map<number, JtdxStyle>, fontPt = 10.5) {   // 【変更 0.12441】fontPt: 標準の字の大きさ (スタイルの前後の空きを字の数から mm にする)
-  if (!styles.size) return;
   const para = (p: JtdxPara) => {
     const s = p.pst === undefined ? undefined : styles.get(p.pst);
     // 【追加 0.12491】文字スタイル (字の書式の id 1 の番号) の字の大きさ・書体。字が自分で持つ値の次、段落スタイルより先に使う
@@ -27,6 +26,9 @@ export function applyStyles(blocks: JtdxBlock[], styles: Map<number, JtdxStyle>,
       if (c.sizePt !== undefined && r.style.sizePt === undefined) r.style.sizePt = c.sizePt;
       if (c.font !== undefined && r.style.font === undefined) r.style.font = c.font;
     }
+    // 【追加 0.12501】行の書式の字の大きさ (TLV 01)。文字スタイルの次、段落スタイルより先に使う
+    const g = p.grid?.[0];
+    if (g) for (const r of p.runs) if (r.style.sizePt === undefined) r.style.sizePt = g;
     if (!s) return;
     p.look = s;
     for (const r of p.runs) {
@@ -94,7 +96,7 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
       if (one) formatted.page = one;
     }
   }
-  if (formatted && layoutStyle) applyStyles(formatted.blocks || [], JtdX.styles(layoutStyle), formatted.page?.fontPt);
+  if (formatted) applyStyles(formatted.blocks || [], layoutStyle ? JtdX.styles(layoutStyle) : new Map(), formatted.page?.fontPt);   // 【変更 0.12501】段落スタイルの無い文書でも、行の書式の字の大きさを当てる
   const images: any[] = [], vectors: any[] = [];
   const snapTexts: { n: number; texts: any[] }[] = [];   // 【追加 0.268】図 (JSSnapShot32) の中の文字 [{ n, texts }]
   for (const i of r.embedOrder) {   // 埋め込みの画像 (番号順)
