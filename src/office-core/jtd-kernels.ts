@@ -161,6 +161,8 @@ export function jtdLayoutBoxes(data: Uint8Array): JtdBox[] {
   return r ? JSON.parse(utf8.decode(r)) : [];
 }
 
+// 【追加 0.13216】図形の格納庫 1 つ: [layout_data の番号 (main_data は null), FDMVector, FDMBitmap, FDMIndex (頁ごとの図形の数と位置。無いこともある)]
+export type JtdFigStore = [number | null, Uint8Array, Uint8Array | null, (Uint8Array | null)?];
 // 【追加 0.10651】図形の上限 (jtd_fig.rs の Lim の順)
 const FIG_LIMITS = new Uint8Array(new Uint32Array([JTD_FIGURES, JTD_FIGURE_CMDS, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_TEXTURE_PIXELS]).buffer);
 /* 【追加 0.10651】FDMVector の図形を並びの順に SVG にする (jtd_fig.rs の jtd_figures)。bm: 同じ格納庫の FDMBitmap (テクスチャ) */
@@ -283,14 +285,15 @@ export function jtdRead(x: JtdReadInput) {   // 一太郎の文書 1 枚の読�
     },
     /* 【追加 0.12002】埋め込み n を花子の元データから描けた。bad: press で「描けない」と数えていた */
     drawn(n: number, bad: boolean): void { k.jtd_read_drawn(n, bad ? 1 : 0); },
-    /* 図形 (/FigureData の FDMVector ごとに [layout_data の番号 (main_data は null), FDMVector, FDMBitmap])。/Frame が無ければ null */
-    figs(stores: [number | null, Uint8Array, Uint8Array | null][]): JtdFigRow[] | null {
+    /* 図形 (/FigureData の格納庫ごとに JtdFigStore)。/Frame が無ければ null */
+    figs(stores: JtdFigStore[]): JtdFigRow[] | null {
       const nums: number[] = [stores.length];
       let size = 0;
-      for (const [layout, vec, bm] of stores) { nums.push(layout === null ? 0 : 1, layout ?? 0, vec.length, bm ? bm.length : 0); size += vec.length + (bm ? bm.length : 0); }
+      // 【変更 0.13216】格納庫ごとに FDMIndex の長さも渡す (図形を位置で結ぶ。無ければ 0)
+      for (const [layout, vec, bm, ix] of stores) { nums.push(layout === null ? 0 : 1, layout ?? 0, vec.length, bm ? bm.length : 0, ix ? ix.length : 0); size += vec.length + (bm ? bm.length : 0) + (ix ? ix.length : 0); }
       const d = new Uint8Array(size);
       let o = 0;
-      for (const [, vec, bm] of stores) { d.set(vec, o); o += vec.length; if (bm) { d.set(bm, o); o += bm.length; } }
+      for (const [, vec, bm, ix] of stores) { d.set(vec, o); o += vec.length; if (bm) { d.set(bm, o); o += bm.length; } if (ix) { d.set(ix, o); o += ix.length; } }
       const q = call([new Uint8Array(new Float64Array(nums).buffer), d, FIG_LIMITS], ([a, c, l]) => { k.jtd_read_figs(a.ptr, a.len, c.ptr, c.len, l.ptr); return takeResult(k); });
       return JSON.parse(utf8.decode(q)) as JtdFigRow[] | null;
     },
