@@ -200,6 +200,14 @@ describe('Lotus 1-2-3', () => {
     expect([side(1, 1), side(1, 2), side(2, 1), side(2, 2)]).toEqual(['1011', '0110', '1001', '0101']);
     expect(sh.rows.get(1)!.cells.get(1)!.v).toBe('日本');
   });
+  // 【追加 0.12591】
+  test('リリース 2 の日本語版の罫線の線種 (2 点線、8 太線、1・4 細線) と、表示形式 7 の 4 = 月/日', async () => {
+    const box = (c: number, r: number, a: number) => rec(0x14, [...[c, r, c, r].flatMap(u16), 0, a, 0]);
+    const b = new Uint8Array([...rec(0, u16(0x0600)), ...c1(0x0f, 0xff, 0, 0, [0x27, ...NIPPON, 0]), ...c1(0x0d, 0x74, 1, 0, u16(1)), ...box(0, 0, 0x02), ...box(1, 0, 0x08), ...box(2, 0, 0x04), ...box(3, 0, 0x07), ...EOF]);
+    const { wb, sh, at } = await table(b), top = (c: number) => wb.xfs[sh.rows.get(1)!.cells.get(c)!.s].border!.t?.style;
+    expect([top(1), top(2), top(3), top(4)]).toEqual(['dotted', 'medium', 'thin', 'medium']);
+    expect(at(1, 2)![1]).toBe('m/d');
+  });
   test('リリース 4 の罫線・書体・行の高さ、使っていないシート', async () => {
     const face = [0xf0, 0x0f, 9, ...u16(12 * 256), ...new Array(16).fill(0), ...asc('Mincho'), 0], style = [1, 9, ...new Array(7).fill(0), ...u16(1 << 10), ...u16(0x0012), ...u16(0)];
     const b = new Uint8Array([...BOF3(0x1002), ...rec(0x1b, face), ...rec(0x1b, [0xe6, 0x0f, ...new Array(8).fill(0), ...u16(0), ...style]), ...rec(0x1b, [0xd7, 0x07, 0, 0, ...u16(0), ...u16(20 * 32), 0, 0, 0, 0]),
