@@ -1162,7 +1162,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       // 枠の左端 (px)。x は枠の横の位置、w は幅。並ぶ枠は目印の所、中央そろえ・右寄せは段 (固定した枠は用紙) の幅から
       const leftX = (x: number, w: number) => {
         if (inl) return inX;
-        const from = fixed ? body ? padL : 0 : left, wide = body || !fixed ? col === page.body ? innerW : col.offsetWidth : page.el.offsetWidth;
+        const from = fixed ? body ? padL : 0 : left, wide = body ? innerW : !fixed ? col === page.body ? page.cols ? colW : innerW : col.offsetWidth : page.el.offsetWidth;   // 【変更 0.12561】段組の用紙では、右寄せ・中央そろえの枠を段の幅から測る (page.body が今の段を指すので、0.12551 までは本文全体の幅になっていた)
         if (mid) return from + (wide - w) / 2;
         if (right) return from + wide - x - w;
         const x0 = from + x;
