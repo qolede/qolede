@@ -34,7 +34,7 @@
 // ■ Ver.4 のかき混ぜ: 1 KB ごとに同じ鍵の列 (16 ビットずつ、先のバイトが上位) と XOR してある。鍵の列は
 //   次 = rotl1(今) ^ (今のビット 7 が 1 なら K)。最初の値 S は区画ごとに違い、K は S と種類で決まる (書式 S^0xF789、本文 S^0xC245)。
 //   書式は頭の 2 バイトが必ず 0 なので S がそのまま見えている。本文の S は下のバイトが 0x26 か 0x27 なので、512 通りのうちいちばん文字らしく読めるもの
-// ■ Ver.2・3 (.jxw): 本文だけの Shift_JIS の文字 (行の終わりは CR LF、罫線は PC-98 の 2 バイトの罫線、0E・0F は外す)。用紙は同じ名前の .ctl
+// ■ Ver.2・3 (.jxw): 本文だけの Shift_JIS の文字 (行の終わりは CR LF、罫線は PC-98 の 2 バイトの罫線、【変更 0.17522】0E から 0F までの字は横倍 (この字も 2 倍の桁を占める))。用紙は同じ名前の .ctl
 //   (先頭 "v02.00"・"V03.01"。+0x16 から 高さ・幅 (0.1 mm)、+0x20 から 左・右・上・下の余白、半角の字数、行数、+0x40 表題)
 use std::collections::HashMap;
 use crate::jsutil::{sjis_decode, Json};
@@ -104,7 +104,7 @@ pub(crate) fn sections(b: &[u8], ver: usize) -> Vec<Section> {
 /// 【追加 0.12121】飾り 1 つ: 罫線の線種 (下・上・右・左。0 は無し) と、文字の下線の線種。
 /// 【追加 0.12151】colors: 罫線の色 (同じ順)、face: 文字の飾り、spread: 均等割付、below: 行の下の横線の桁にあたるときの右・左の [線種, 色]
 #[derive(Clone, Copy, Default)]
-struct Deco { kinds: [u8; 4], line: u8, colors: [u8; 4], face: Face, spread: bool, below: [(u8, u8); 2], up: bool }   // 【追加 0.12471】up: 上付き (Ver.2・3 の .atr)
+struct Deco { kinds: [u8; 4], line: u8, colors: [u8; 4], face: Face, spread: bool, below: [(u8, u8); 2], up: bool, wide: bool }   // 【追加 0.12471】up: 上付き (Ver.2・3 の .atr)。【追加 0.17522】wide: 横倍 (Ver.2・3 の 0E〜0F)
 /// 【追加 0.12151】文字の飾り。marks: 1 太字・2 斜体・4 取消線・8 囲み・16 縦書き用の字形、ink: 色 (0 と 7 は黒)、tone: 網掛けの模様 (0 は無し)
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 struct Face { marks: u8, ink: u8, tone: u8 }
@@ -302,6 +302,7 @@ impl Build {
         let mut k = std::mem::take(&mut self.next);
         (k.line, k.face) = (self.deco.line, self.deco.face);
         if self.deco.up { k.flags |= 8; }   // 【追加 0.12471】.atr の上付き
+        if self.deco.wide { k.flags |= 2; }   // 【追加 0.17522】0E〜0F の横倍
         if k != self.now { self.turn(); self.now = k; }
         self.run.extend_from_slice(s);
         let mut w = wide as f64;
@@ -584,14 +585,18 @@ fn plain(b: &[u8], atr: &[u8]) -> Option<Vec<Para>> {
     let b = &b[..b.iter().position(|&c| c == 0x1A).unwrap_or(b.len())];   // 1A が終わり
     if b.is_empty() || !b.contains(&b'\n') { return None; }
     let (mut out, mut i, mut bad) = (Build { decos: decos_atr(atr, b.len()), ..Build::default() }, 0, 0usize);
+    let mut wide = false;   // 【追加 0.17522】0E から 0F までは横倍
     while i < b.len() && out.out.len() < PARAS {
         out.deco = out.decos.at(i);   // 【追加 0.12121】
+        out.deco.wide = wide;
         let (c, d) = (b[i], b.get(i + 1).copied().unwrap_or(0));
         let n = out.char(c, d);
         if n > 0 { i += n; continue; }
         match c {
-            b'\n' => { while out.run.last() == Some(&b' ') && !out.line.any() { out.run.pop(); } out.end(false); }
-            b'\r' | 0x0E | 0x0F => {}
+            b'\n' => { while out.run.last() == Some(&b' ') && !out.line.any() { out.run.pop(); } out.end(false); wide = false; }
+            b'\r' => {}
+            0x0E => wide = true,
+            0x0F => wide = false,
             0x09 => out.tab(),
             0x0C => out.page(),
             _ => bad += 1,
