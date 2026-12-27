@@ -138,6 +138,85 @@ fn hana_dash(b: &B, f: i64, end: i64, lw: i64, extra: bool) -> Option<String> {
     Some(format!(" stroke-dasharray=\"{}\"", seq.iter().map(|&x| js_to_fixed(x as f64 * k, 0)).collect::<Vec<_>>().join(" ")))
 }
 
+/// 【追加 0.12581】一太郎の図形の線種 (0 実線、1 破線 (線 1 升・間 1 升)、2 破線 (2・2)、3 一点鎖線 (17・1・1・1)、4 二点鎖線 (15・1・1・1・1・1)。花子の印と同じ番号) の stroke-dasharray の属性。
+/// PDF の線は 1.016 mm の升を並べた形 (線種 1 が約 850 辺、2 が 57、3 が 78、4 が 8)。1 升は 40.6 と線の太さ lw の大きい方 (太さ 0.8 mm までは長さが変わらず、2 mm では 1 升 2 mm)
+fn dash_of(kind: i64, lw: i64) -> String {
+    let seq: &[i64] = match kind { 1 => &[1, 1], 2 => &[2, 2], 3 => &[17, 1, 1, 1], 4 => &[15, 1, 1, 1, 1, 1], _ => return String::new() };
+    let k = 40.6f64.max(lw as f64);
+    format!(" stroke-dasharray=\"{}\"", seq.iter().map(|&x| js_to_fixed(x as f64 * k, 1)).collect::<Vec<_>>().join(" "))
+}
+
+/// 【追加 0.12671】線なしの印 (+6 の 0x80) が立つ線で、記録の終わりの 6 バイトが [0010][線の並び 16 升][0000] のもの (並びの 1 が線)。一太郎の PDF では破線で出る。
+/// 線の本体より後ろに 6 バイトが余る記録だけを見る (文字枠の外形の黒い四角は、並びが無いので引かないまま)
+fn tail_dash(b: &B, o: i64, t: i64, end: i64) -> Option<String> {
+    let body = match t {
+        0x6001 => o + 32,
+        0x6005 => o + 18 + 8 * b.bei(o + 14)?.max(0),
+        0x6006 => o + 18 + 8 * b.bei(o + 14)?.max(0),
+        _ => return None,
+    };
+    if end - 6 < body || b.be16(end - 6)? != 16 || b.be16(end - 2)? != 0 { return None; }
+    let m = b.be16(end - 4)?;
+    if m == 0 { return None; }
+    let mut v: Vec<(bool, i64)> = Vec::new();
+    for i in 0..16 { let on = m >> (15 - i) & 1 != 0; match v.last_mut() { Some(l) if l.0 == on => l.1 += 1, _ => v.push((on, 1)) } }
+    if v.len() < 2 { return Some(String::new()); }
+    if !v[0].0 { v.rotate_left(1); }
+    if !v.len().is_multiple_of(2) { v.push((false, 0)); }
+    let k = 40.6f64.max(b.be16(o + 8).unwrap_or(8) as f64);
+    Some(format!(" stroke-dasharray=\"{}\"", v.iter().map(|x| js_to_fixed(x.1 as f64 * k, 1)).collect::<Vec<_>>().join(" ")))
+}
+
+/// 【追加 0.12671】色の変わる塗り (模様 256) の向き。形の「輪郭の位置」の並びに、輪郭でなく指定の塊 [u16 種類][u16 長さ] があるものを読む (PDF と照合した)。
+/// - 種類 2 (長さ 40): 長方形。左上の角が塗りの色で、角からの横と縦の距離の和が 幅 × 0.877 の所で地の色 (45 度の直線の変化)
+/// - 種類 1 (長さ 32): 矢印。輪郭の 1 つ目の点が外形の辺の中ほどにあれば、そこ (先端) が塗りの色で、向かいの辺が地の色。向かいの辺の中ほどにも点があれば
+///   両矢印で、中央が塗りの色、両端が地の色の 77%。当てはまらない形 (三角など) は None (上から下のまま)
+fn gradient(b: &B, o: i64, end: i64, offs: &[i64], id: i64, c1: &str, c2: &str) -> Option<String> {
+    let (x1, y1, x2, y2) = (b.bei(o + 20)?, b.bei(o + 24)?, b.bei(o + 28)?, b.bei(o + 32)?);
+    let spec = offs.iter().find_map(|&off| [o + off, o + off + 2].into_iter().find_map(|p| match (b.be16(p), b.be16(p + 2)) {
+        (Some(k @ 1), Some(32)) | (Some(k @ 2), Some(40)) if p + 4 <= end => Some(k),
+        _ => None,
+    }))?;
+    let line = |ax: f64, ay: f64, bx: f64, by: f64, stops: &[(u8, &str)]| {
+        let mut s = format!("<defs><linearGradient id=\"g{id}\" gradientUnits=\"userSpaceOnUse\" x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\">", js_to_fixed(ax, 1), js_to_fixed(ay, 1), js_to_fixed(bx, 1), js_to_fixed(by, 1));
+        for (at, c) in stops { let _ = write!(s, "<stop offset=\"{}\" stop-color=\"{c}\"/>", *at as f64 / 2.0); }
+        s.push_str("</linearGradient></defs>");
+        Some(s)
+    };
+    let (w, h) = (x2 - x1, y2 - y1);
+    if w <= 0 || h <= 0 { return None; }
+    if spec == 2 {
+        let half = w as f64 * 0.877 / 2.0;
+        return line(x1 as f64, y1 as f64, x1 as f64 + half, y1 as f64 + half, &[(0, c1), (2, c2)]);
+    }
+    // 輪郭の点 (多角形・曲線)
+    let q = offs.iter().map(|&off| o + off + 2).find(|&q| b.le16(q).is_some_and(|t| t & 0xfcff == 0x6006 || t & 0xfcff == 0x6009))?;
+    let n = b.bei(q + 12)?;
+    if !(3..=64).contains(&n) || q + 16 + 8 * n > end { return None; }
+    let pt = |i: i64| (b.bei(q + 16 + 8 * i).unwrap_or(0), b.bei(q + 20 + 8 * i).unwrap_or(0));
+    let near = |a: i64, c: i64, size: i64| (a - c).abs() * 14 <= size;   // 両矢印の左右の先は、端から幅の 6.6% の所にある
+    let (mx, my) = ((x1 + x2) / 2, (y1 + y2) / 2);
+    // 辺の中ほどの点: 0 上、1 下、2 左、3 右
+    let side = |p: (i64, i64)| if near(p.0, mx, w) && near(p.1, y1, h) { Some(0) } else if near(p.0, mx, w) && near(p.1, y2, h) { Some(1) }
+        else if near(p.1, my, h) && near(p.0, x1, w) { Some(2) } else if near(p.1, my, h) && near(p.0, x2, w) { Some(3) } else { None };
+    let tip = side(pt(0))?;
+    let (fx, fy) = (mx as f64, my as f64);
+    let ends = [(fx, y1 as f64), (fx, y2 as f64), (x1 as f64, fy), (x2 as f64, fy)];
+    let (a, z) = (ends[tip], ends[tip ^ 1]);
+    if (1..n).any(|i| side(pt(i)) == Some(tip ^ 1)) {
+        let far = mix(c1, c2, 77)?;
+        return line(a.0, a.1, z.0, z.1, &[(0, &far), (1, c1), (2, &far)]);
+    }
+    line(a.0, a.1, z.0, z.1, &[(0, c1), (2, c2)])
+}
+/// #rrggbb の 2 色を混ぜる (b の割合 pct %)
+fn mix(a: &str, b: &str, pct: u32) -> Option<String> {
+    let v = |s: &str, i: usize| s.get(1 + 2 * i..3 + 2 * i).and_then(|x| u32::from_str_radix(x, 16).ok());
+    let mut o = String::from("#");
+    for i in 0..3 { let _ = write!(o, "{:02x}", (v(a, i)? * (100 - pct) + v(b, i)? * pct + 50) / 100); }
+    Some(o)
+}
+
 /// q (輪郭の種類の語) からの輪郭を SVG の path にする。[塗る形, 線を引く形 (引かない辺があるとき)]
 fn outline(b: &B, q: i64, end: i64, out: &mut Out) -> Option<(String, Option<String>)> {
     let (t0, l) = (b.le16(q)?, b.be16(q + 2)?);
@@ -231,7 +310,11 @@ pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
         } else if pat == 256 {
             out.ids += 1;
             let id = out.ids;
-            let _ = write!(out.s, "<defs><linearGradient id=\"g{id}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"{fill0}\"/><stop offset=\"1\" stop-color=\"{line0}\"/></linearGradient></defs>");
+            let grad = if out.hana { None } else { gradient(b, o, end, &offs, id, &fill0, &line0) };   // 【追加 0.12671】
+            match grad {
+                Some(g) => out.s.push_str(&g),
+                None => { let _ = write!(out.s, "<defs><linearGradient id=\"g{id}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"{fill0}\"/><stop offset=\"1\" stop-color=\"{line0}\"/></linearGradient></defs>"); }
+            }
             fill = format!("url(#g{id})");
         } else if out.hana && pat == 1 {   // 【追加 0.12171】模様 1 は塗らない (0.12151 までは点で描いていた)。控えの塗りの番号は「模様 + 16」で、16 べた・17 地の色・24 と 25 斜線
             fill = "none".to_string();
@@ -271,7 +354,11 @@ pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
             let (line, dash) = if out.hana {
                 let (f, rl) = (f.unwrap_or(0), b.be16(r0 + 4).unwrap_or(0));
                 match hana_dash(b, f, r0 + rl, lw, r0 + rl <= end && rl >= 16) { Some(d) if pat != 256 => (b.bgr(r0 + 10), d), _ => ("none".to_string(), String::new()) }
-            } else { (line, String::new()) };
+            } else {
+                // 【追加 0.12671】一太郎の形の輪郭の線種 (輪郭の記録の +6 の下 4 ビット。外側の線と同じ模様)
+                let d = dash_of(f.unwrap_or(0) >> 8 & 15, w1.filter(|&w| w > 0 && w <= 400).unwrap_or(lw0));
+                (line, d)
+            };
             match ol.1 {
                 None => { let _ = write!(out.s, "<path d=\"{}\" fill=\"{fill}\" stroke=\"{line}\" stroke-width=\"{lw}\" stroke-linejoin=\"round\" fill-rule=\"evenodd\"{dash}/>", ol.0); }
                 Some(e) => { let _ = write!(out.s, "<path d=\"{}\" fill=\"{fill}\" fill-rule=\"evenodd\"/><path d=\"{e}\" fill=\"none\" stroke=\"{line}\" stroke-width=\"{lw}\" stroke-linejoin=\"round\"{dash}/>", ol.0); }
@@ -280,6 +367,8 @@ pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
         return;
     }
     let t = ty & 0xfcff;
+    let bits = if out.hana || !no_line { None } else { tail_dash(b, o, t, end) };   // 【追加 0.12671】
+    let no_line = no_line && bits.is_none();
     if out.hana && t == 0x6000 {   // 【追加 0.11981】点
         // 【変更 0.12002】+6 形 (0 小さな点・1 黒丸・5 丸の輪郭)、+8 大きさ (0 = 半径 0.44 mm、1 = 0.75 mm。文書に貼った図の控えと比べて決めた。2 からは推測)。
         // 0.12001 までは、どれも半径 0.15 mm の点で描いていた
@@ -290,17 +379,11 @@ pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
         }
         return;
     }
-    let dash = if out.hana {   // 【追加 0.11981】花子の線種。0x80・0x8000 の印があるか長さが余る記録は、終わりの 6 バイトが線の並び
+    let dash = if let Some(d) = bits { d } else if out.hana {   // 【追加 0.11981】花子の線種。0x80・0x8000 の印があるか長さが余る記録は、終わりの 6 バイトが線の並び
         let extra = match t { 0x6001 => ln >= 38, _ => ln >= 24 };
         match hana_dash(b, n0, end, b.be16(o + 8).unwrap_or(8), extra) { Some(d) => d, None => return }
     } else {
-        // 【追加 0.12581】一太郎の図形の線種 (+6 の 1 バイトの下 4 ビット。花子の印と同じ並び): 0 実線、1 破線 (線 1 升・間 1 升)、2 破線 (2・2)、3 一点鎖線 (17・1・1・1)、4 二点鎖線 (15・1・1・1・1・1)
-        //   PDF の線は 1.016 mm の升を並べた形 (線種 1 が約 850 辺、2 が 57、3 が 78、4 が 8)。1 升は 40.6 と線の太さの大きい方 (太さ 0.8 mm までは長さが変わらず、2 mm では 1 升 2 mm)
-        let seq: &[i64] = match n0 >> 8 & 15 { 1 => &[1, 1], 2 => &[2, 2], 3 => &[17, 1, 1, 1], 4 => &[15, 1, 1, 1, 1, 1], _ => &[] };
-        if seq.is_empty() || ![0x6001, 0x6004, 0x6006, 0x6009].contains(&t) { String::new() } else {
-            let k = 40.6f64.max(b.be16(o + 8).unwrap_or(8) as f64);
-            format!(" stroke-dasharray=\"{}\"", seq.iter().map(|&x| js_to_fixed(x as f64 * k, 1)).collect::<Vec<_>>().join(" "))
-        }
+        if ![0x6001, 0x6004, 0x6006, 0x6009].contains(&t) { String::new() } else { dash_of(n0 >> 8 & 15, b.be16(o + 8).unwrap_or(8)) }
     };
     if t == 0x6004 || t == 0x6006 || t == 0x6009 {
         if no_line && !out.hana { return; }
@@ -387,7 +470,7 @@ fn figure_box(b: &B, o: i64) -> Option<BoxR> {
 
 /// 【追加 0.12581】図形の中の字 (6014。組 600b の子)。0.12561 までは読み飛ばしていた (長さを u16 で読んで 0 になっていた)。
 /// 見本の新しい形 369 個すべてが最後のバイトまでこの並びで読め、PDF と比べた 90 行がすべて 1 mm 以内で合った。数は BE、単位は 1/40 mm:
-///   +4 長さ u32、+8 外形 (i32 × 4)、+32 行の数 + 1 (R)、+34 字の数 − 2 (N = 値 + 2)、+36 形 (6905・6901。2101 は古い形で読まない)、+38 回転 (度、時計回り。中心は外形の中心)、
+///   +4 長さ u32、+8 外形 (i32 × 4)、+32 行の数 + 1 (R)、+34 字の数 − 2 (N = 値 + 2)、+36 形 (6905・6901。古い形の 2101・6904 は、字の並びに制御が入るだけで並びは同じ。0.12671)、+38 回転 (度、時計回り。中心は外形の中心)、
 ///   +96 から 24 バイトの行の記録が R + 1 個 (使うのは R − 1 個。+0 行の頭の字の番号、+6 上端 (外形の上から、i16)、+10 左端 (外形の左から、i16。揃えを済ませた値)、
 ///   +14 字の大きさ、+18 行の間、+22 右端)、続けて書式 21 バイト (+0 字の数 u8、+6 字の大きさ、+13 色 00 BB GG RR) を字の数の和が N になるまで、
 ///   書体 5 バイト (+0 字の数 u8) を和が N になるまで、字が N 字 (2 バイトずつ。Shift_JIS の全角は番号そのまま、半角は 00xx。000D で始まり、段落の区切りも 000D)。ここで長さちょうどに終わる。
@@ -396,7 +479,7 @@ fn text_rec(b: &B, o: i64, out: &mut Out) {
     let (Some(ln), Some(x1), Some(y1), Some(x2), Some(y2)) = (b.bei(o + 4), b.bei(o + 8), b.bei(o + 12), b.bei(o + 16), b.bei(o + 20)) else { return };
     let (Some(n), Some(kind), Some(rot)) = (b.be16(o + 34), b.be16(o + 36), b.be16(o + 38)) else { return };
     let (r, n) = (b.at(o + 32), n + 2);
-    if ln < 120 || o + ln > b.len() || r < 2 || !(kind == 0x6905 || kind == 0x6901) { return; }
+    if ln < 120 || o + ln > b.len() || r < 2 || !matches!(kind, 0x6905 | 0x6901 | 0x6904 | 0x2101) { return; }
     let (lines, end) = (o + 96, o + ln);
     let mut p = lines + 24 * (r + 1);
     // 書式: (字の数の和の終わり, 色, 字の大きさ)
@@ -408,6 +491,10 @@ fn text_rec(b: &B, o: i64, out: &mut Out) {
     while sum < n { if p + 5 > end || b.at(p) == 0 { return; } sum += b.at(p); p += 5; }
     if sum != n || p + 2 * n != end { return; }
     let text = p;
+    // 【追加 0.12671】古い形 (+36 = 2101・6904) は、字の並びに [1B04][2 語][1B04] の制御 (4 字分。書式の字の大きさは 0) が入る。字として出さない
+    let mut ctl = vec![false; n as usize];
+    let mut k = 0;
+    while k + 3 < n { if b.be16(text + 2 * k) == Some(0x1b04) && b.be16(text + 2 * (k + 3)) == Some(0x1b04) { for j in k..k + 4 { ctl[j as usize] = true; } k += 4; } else { k += 1; } }
     let (mut s, mut any) = (String::new(), false);
     for i in 0..r - 1 {
         let rec = lines + 24 * i;
@@ -415,12 +502,15 @@ fn text_rec(b: &B, o: i64, out: &mut Out) {
         if a > z || z > n { return; }
         let i16at = |q: i64| b.be16(q).map(|v| if v >= 0x8000 { v - 0x10000 } else { v }).unwrap_or(0);
         let (top, left) = (i16at(rec + 6), i16at(rec + 10));
-        let run = runs.iter().find(|x| a < x.0);
-        let size = match (run.map(|x| x.2), b.be16(rec + 14), b.be16(o + 52)) { (Some(v), _, _) if v > 0 => v, (_, Some(v), _) if v > 0 => v, (_, _, Some(v)) if v > 0 => v, _ => return };
+        let first = (a..z).find(|&k| !ctl[k as usize]).unwrap_or(a);
+        let run = runs.iter().find(|x| first < x.0);
+        // 古い形 2101 は、行の記録の +14 の大きさを先に使う (書式の大きさ 54 の行が、PDF では行の記録の 310 の大きさ。0.12671)。ほかの形は書式が先
+        let styled = if kind == 0x2101 { b.be16(rec + 14).filter(|&v| v > 0).or(run.map(|x| x.2)) } else { run.map(|x| x.2) };
+        let size = match (styled, b.be16(rec + 14), b.be16(o + 52)) { (Some(v), _, _) if v > 0 => v, (_, Some(v), _) if v > 0 => v, (_, _, Some(v)) if v > 0 => v, _ => return };
         let gap = match b.be16(rec + 18) { Some(v) if v > 0 || b.be16(o + 48).is_none() => v, _ => b.be16(o + 48).unwrap_or(0) };
         // 字は Shift_JIS を 2 バイトの数に入れた物 (全角は 2 バイトの番号そのまま: 82A0 = あ。半角は 00xx)。Shift_JIS のバイト列に戻して読む
         let mut raw: Vec<u8> = Vec::new();
-        for v in (a..z).filter_map(|k| b.be16(text + 2 * k)) { if v > 0xff { raw.push((v >> 8) as u8); } raw.push(v as u8); }
+        for v in (a..z).filter(|&k| !ctl[k as usize]).filter_map(|k| b.be16(text + 2 * k)) { if v > 0xff { raw.push((v >> 8) as u8); } raw.push(v as u8); }
         let mut body = String::new(); let mut count = 0;
         for c in crate::jsutil::sjis_decode(&raw).chars() { if (c as u32) >= 0x20 { let _ = write!(body, "&#x{:x};", c as u32); count += 1; } }   // SVG は ASCII だけで書く
         if count == 0 { continue; }
