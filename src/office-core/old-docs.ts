@@ -144,7 +144,7 @@ export function readLotus(bytes: Uint8Array): { wb: XlWorkbook; cut: boolean } {
   });
   if (rc === 2) throw new OfficeError('Lotus 1-2-3 の、パスワードで保護されたファイルなので表示できません。');
   if (!r) throw new OfficeError('Lotus 1-2-3 のワークシートとして読めませんでした。');
-  return bookOf(r, { format: 'lotus', defaultFont: { name: 'ＭＳ ゴシック', sz: 11 } });
+  return bookOf(r, { format: 'lotus', fitGeneral: true, defaultFont: { name: 'ＭＳ ゴシック', sz: 11 } });
 }
 /* 【追加 0.11992】古い三四郎のワークシート (.jac) か */
 export function isJac(b: Uint8Array): boolean {
