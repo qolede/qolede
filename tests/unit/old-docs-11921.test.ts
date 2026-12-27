@@ -192,6 +192,18 @@ describe('Lotus 1-2-3', () => {
     expect(at(4, 1)).toEqual(['x', 'General', 'right']);
     expect((await table(b, 1)).at(1, 1)![0]).toBe(7);
   });
+  // 【追加 0.17510】
+  test('日本語版 (.wj2) の文字飾り: 太字・下線・倍角 (西欧版には付けない)', async () => {
+    const cells = [c1(0x0f, 0xff, 0, 0, [0x27, ...TEST, 0, 0x30]), c1(0x0e, 0x02, 0, 1, [...f64(1), 0x90]), c1(0x0d, 0xff, 0, 2, [...u16(5), 0x50]), c1(0x0f, 0xff, 0, 3, [0x27, ...TEST, 0, 0])];
+    const style = async (ver: number) => {
+      const { wb, sh } = await table(new Uint8Array([...rec(0, u16(ver)), ...cells.flat(), ...EOF]));
+      return [1, 2, 3, 4].map(r => { const f = wb.xfs[sh.rows.get(r)!.cells.get(1)!.s].font; return f ? [f.b, f.u, f.sz] : null; });
+    };
+    expect(await style(0x0601)).toEqual([[true, 'single', null], [false, null, 22], [false, null, 16.5], null]);
+    expect(await style(0x0406)).toEqual([null, null, null, null]);
+    const { sh } = await table(new Uint8Array([...rec(0, u16(0x0601)), ...cells.flat(), ...EOF]));
+    expect([1, 2, 3].map(r => sh.rows.get(r)!.ht)).toEqual([null, 29, 22]);
+  });
   // 【追加 0.17502】
   test('リリース 3 以降: 隠した列', async () => {
     const b = new Uint8Array([...BOF3(0x1002), ...rec(0x08, [0, 0, 0, 0, 1, 2]), ...c3(0x17, 0, 0, 0, f80(5)), ...EOF]);

@@ -100,8 +100,8 @@ enum Val { Num(f64), Err, Blank, Text(usize, usize) }   // Text: 元のバイト
 struct Cell { sheet: usize, row: usize, col: usize, fmt: u8, align: u8, val: Val, look: usize }   // look: 書式 (Book.looks) の番号
 /// 【追加 0.11961】セルの罫線 (左・右・上・下。0 なし、1 細線、2 二重線、3 太線、4〜 点線・破線) と、書体の番号 (0xFF なし)、下線
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-struct Look { line: [u8; 4], font: u8, under: bool }
-const PLAIN: Look = Look { line: [0; 4], font: 0xFF, under: false };
+struct Look { line: [u8; 4], font: u8, under: bool, bold: bool, big: u8 }   // 【追加 0.17510】bold・big は日本語版の文字飾り (big: 1 縦か横の倍角、2 縦横の倍角)
+const PLAIN: Look = Look { line: [0; 4], font: 0xFF, under: false, bold: false, big: 0 };
 /// 書体 (名前の位置と長さ、大きさ pt × 256、太字、斜体)
 struct Face { name: (usize, usize), size: usize, bold: bool, italic: bool }
 #[derive(Default)]
@@ -146,6 +146,8 @@ fn read_r2(b: &[u8], bk: &mut Book) -> i32 {
     let mut i = 0;
     let mut lines: HashMap<(usize, usize), [u8; 4]> = HashMap::new();   // (行, 列) → 罫線 (左・右・上・下)
     let mut room = RULED;
+    let ver = u16_at(b, 4);
+    let mut decos: HashMap<(usize, usize), u8> = HashMap::new();   // 【追加 0.17510】(行, 列) → 文字飾りの番号 (日本語版だけ)
     bk.sheet(0).defw = 9;
     while i + 4 <= b.len() {
         let (id, len) = (u16_at(b, i), u16_at(b, i + 2));
@@ -153,6 +155,11 @@ fn read_r2(b: &[u8], bk: &mut Book) -> i32 {
         if id == 1 || end > b.len() { bk.cut |= id != 1; break; }
         let (fmt, col, row) = (b.get(p).copied().unwrap_or(0), u16_at(b, p + 1), u16_at(b, p + 3));
         let ok = len > 5 && col < 256;
+        // 【追加 0.17510】日本語版 (.wj2・.wj3) のセルの記録は、値の後ろの 1 バイトの上の 4 ビットが文字飾り (下線・太字・倍角)
+        if (0x0600..=0x0602).contains(&ver) && ok {
+            let at = match id { 0x0d => Some(p + 7), 0x0e | 0x10 => Some(p + 13), 0x0f | 0x33 => b[p + 5..end].iter().position(|&c| c == 0).map(|n| p + 6 + n), _ => None };
+            if let Some(at) = at.filter(|&at| at < end) { decos.insert((row, col), b[at] >> 4); }
+        }
         match id {
             0x4b if len == 2 => return 2,
             0x07 if len >= 8 => bk.sheet(0).defw = u16_at(b, p + 6),
@@ -187,9 +194,24 @@ fn read_r2(b: &[u8], bk: &mut Book) -> i32 {
         }
         i = end;
     }
-    let mut lines: Vec<_> = lines.into_iter().filter(|l| l.1 != [0; 4]).collect();
-    lines.sort_unstable();
-    for ((r, c), line) in lines { bk.dress((0, r, c), Look { line, ..PLAIN }); }
+    let mut looks: HashMap<(usize, usize), Look> = lines.into_iter().map(|(k, line)| (k, Look { line, ..PLAIN })).collect();
+    for (k, v) in decos {
+        // 1 太字、2 下線、3 太字+下線、4 縦倍角、5 横倍角、6 太字+横、7 下線+横、8 太字+下線+横、9 縦横、10 太字+縦横、11 下線+縦横、12 太字+下線+縦横。ほかは無し
+        if !(1..=12).contains(&v) { continue; }
+        let l = looks.entry(k).or_insert(PLAIN);
+        l.bold = matches!(v, 1 | 3 | 6 | 8 | 10 | 12);
+        l.under = matches!(v, 2 | 3 | 7 | 8 | 11 | 12);
+        l.big = match v { 4..=8 => 1, 9..=12 => 2, _ => 0 };
+    }
+    // 倍角の字が欠けないように、その行を高くする (縦横は 29 pt、片方は 22 pt。高さは × 32)
+    let mut tall: HashMap<usize, u8> = HashMap::new();
+    for (k, l) in &looks { if l.big > 0 && bk.map.contains_key(&(0, k.0, k.1)) { let h = tall.entry(k.0).or_default(); *h = l.big.max(*h); } }
+    let mut tall: Vec<_> = tall.into_iter().collect();
+    tall.sort_unstable();
+    bk.sheet(0).heights.extend(tall.into_iter().map(|(r, big)| (r, if big == 2 { 29 * 32 } else { 22 * 32 })));
+    let mut looks: Vec<_> = looks.into_iter().filter(|l| l.1 != PLAIN).collect();
+    looks.sort_unstable_by_key(|l| l.0);
+    for ((r, c), l) in looks { bk.dress((0, r, c), l); }
     0
 }
 fn col_at(b: &[u8], o: usize) -> usize { u16_at(b, o).min(255) }   // 列の番号 (255 まで)
@@ -197,7 +219,7 @@ fn col_at(b: &[u8], o: usize) -> usize { u16_at(b, o).min(255) }   // 列の番�
 /// 【追加 0.11961】セルの書式 1 つ (15 バイト) を読む
 fn look_of(s: &[u8]) -> Look {
     let (b2, b3) = (u16_at(s, 9), u16_at(s, 11));
-    Look { line: [b3 >> 8 & 15, b3 >> 4 & 15, b3 & 15, b2 >> 10 & 15].map(|v| v as u8), font: if s[1] == 0 { 0xFF } else { s[1] }, under: s[2] & 0x60 != 0 }
+    Look { line: [b3 >> 8 & 15, b3 >> 4 & 15, b3 & 15, b2 >> 10 & 15].map(|v| v as u8), font: if s[1] == 0 { 0xFF } else { s[1] }, under: s[2] & 0x60 != 0, ..PLAIN }
 }
 
 /// 97 以降の範囲の表示形式 (シート・列・行の始まりと終わり、形式)
@@ -356,7 +378,7 @@ pub(crate) fn release(b: &[u8]) -> u8 {
 pub unsafe extern "C" fn lotus_is(p: *const u8, n: usize) -> i32 { unsafe { (release(bytes(p, n)) != 0) as i32 }}
 
 /// Lotus 1-2-3 のワークシートを読む (cap: セルの数の上限)。
-/// 結果 (JSON): { ja, cut, xfs: [[表示形式, 揃え, [左, 右, 上, 下] の線 か 0, 書体の番号 か -1, 下線 0/1]], fonts: [[名前, 大きさ pt, 太字 0/1, 斜体 0/1]],
+/// 結果 (JSON): { ja, cut, xfs: [[表示形式, 揃え, [左, 右, 上, 下] の線 か 0, 書体の番号 か -1, 下線 0/1, 太字 0/1, 倍角 0/1/2]], fonts: [[名前, 大きさ pt, 太字 0/1, 斜体 0/1]],
 ///   sheets: [{ name, defw, cols: [[列, 幅]], hidden: [列], heights: [[行, 高さ pt]], cells: [[行, 列, 書式, 値]] }] }。
 /// 番号は 0 から。値は 数・文字、null は ERR、false は値の無いセル (罫線だけ)。0 = 読めた、1 = この形ではない、2 = 合言葉つき
 #[unsafe(no_mangle)]
@@ -428,7 +450,7 @@ pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, cap: usize) -> i32 {
         let l = &bk.looks[*l];
         j.sep().raw("[").str(f).sep().num(*a as f64).sep();
         if l.line == [0; 4] { j.raw("0"); } else { j.raw("["); for v in l.line { j.sep().num(v as f64); } j.raw("]"); }
-        j.sep().num(faces.iter().position(|f| f.0 == l.font).map_or(-1.0, |i| i as f64)).sep().num(l.under as u8 as f64).raw("]");
+        j.sep().num(faces.iter().position(|f| f.0 == l.font).map_or(-1.0, |i| i as f64)).sep().num(l.under as u8 as f64).sep().num(l.bold as u8 as f64).sep().num(l.big as f64).raw("]");
     }
     j.raw("]").k("fonts").raw("[");
     for (_, f) in &faces {
