@@ -1414,7 +1414,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   //     次の字が句読点・閉じの括弧なら、1 つにつき半角まで詰めて入れる (終わりの字の空きも数える)。詰めても入らなければ、前の字ごと次の行へ送る
   //   - 右端をそろえない文書では詰めず、句読点を右の余白へはみ出させる (ぶら下げ)
   // 幅を計算できない字 (字ごとに幅の違う書体・ルビ・均等割付・縦中横・目次のリーダー) のある段落は null (ブラウザに任せる)
-  const NO_HEAD = '、。，．）」』】〕〉》：；？！゛゜,.)]}!?:;%｡､｣ﾞﾟ', NO_TAIL = '（「『【〔〈《([{｢', SQ_CLOSE = '、。，．）」』】〕〉》', SQ_OPEN = '（「『【〔〈《';
+  // 【変更 0.12601】禁則文字は文書の一覧 (1008・1009) を使う。無ければ一太郎の標準 (行頭 27 字・行末 13 字)。0.12571 までは決まった一覧で、
+  // 標準に無い ：；゛゜:;% を行頭禁則にし、］｝［｛ が抜けていた
+  const NO_HEAD = ps?.noHead ?? '、。，．？！）〕］｝〉》」』】,.?!)]}｡｣､ﾞﾟ', NO_TAIL = ps?.noTail ?? '（〔［｛〈《「『【([{｢', SQ_CLOSE = '、。，．）」』】〕〉》', SQ_OPEN = '（「『【〔〈《';
   const wrapFree = (b: JtdxPara): JtdxPara | null => {
     if (!ps || vert || fm?.oldFigs) return null;
     const ind = b.indent, em0 = ps.fontPt * 25.4 / 72, k = b.look?.pitch !== undefined ? 1 + b.look.pitch : hCharMm / em0, mm = (v: number) => ind?.mm ? v / 100 : v / 2 * (ind?.emPt ? ind.emPt * 25.4 / 72 : em0) * k;

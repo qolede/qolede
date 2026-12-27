@@ -852,6 +852,30 @@ fn view_recs(b: &[u8]) -> Vec<(u32, &[u8])> {
     recs
 }
 
+/// 【追加 0.12601】禁則文字の一覧 (1008 行頭・1009 行末)。「マスク 1 バイト + 立っているビットの数の u16」のくり返しで、0 が終わり。
+/// 立っていないビットの位置は標準の一覧 std のその位置の字。標準と同じ字の集まりなら None (読めないときも None)
+fn kinsoku(p: &[u8], std: &[u16]) -> Option<Vec<u16>> {
+    let (mut out, mut i, mut at): (Vec<u16>, usize, usize) = (Vec::new(), 0, 0);
+    'all: loop {
+        let m = *p.get(i)?;
+        i += 1;
+        for bit in 0..8 {
+            if m & (1 << bit) != 0 {
+                let v = be16(p, i)? as u16;
+                i += 2;
+                if v == 0 { break 'all; }
+                out.push(v);
+            } else if let Some(&v) = std.get(at) { out.push(v); }
+            at += 1;
+            if at > 512 { return None; }
+        }
+    }
+    if out.len() == std.len() && std.iter().all(|c| out.contains(c)) { None } else { Some(out) }
+}
+/// 標準の禁則文字 (行頭 27 字・行末 13 字。並びの順は推し量り)
+const NO_HEAD_STD: &str = "、。，．？！）〕］｝〉》」』】,.?!)]}｡｣､ﾞﾟ";
+const NO_TAIL_STD: &str = "（〔［｛〈《「『【([{｢";
+
 /// 用紙の記録の並び → pageSetup の JSON。hdr は柱の中身、hdr_at は場所 1 の柱のサブの番号 (文書は 0、スタイルは 区画の番号 × 9)
 fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -> bool {
     // マスク 1 バイト + 立っているビットの値
@@ -877,6 +901,7 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
     let mut grid = false;   // 【追加 0.12311】行取り
     let mut line_gap: Option<u32> = None;   // 【追加 0.12251】行間 (1/100 mm)
     let mut justify = 2u8;   // 折り返した行の右端をそろえるか (2 本文とセル、1 本文だけ、0 そろえない)
+    let (mut no_head, mut no_tail): (Option<Vec<u16>>, Option<Vec<u16>>) = (None, None);   // 【追加 0.12601】標準と違う禁則文字
     let mut headers: Vec<(u32, u32, f64)> = Vec::new();
     let mut header_align: Vec<(u32, u32)> = Vec::new();
     for &(tag, p) in recs {
@@ -928,6 +953,10 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
                 // 45 文書のうち、これの立つ 14 文書はどの行も広がらず、立たない文書は広がった)。初めの印の 40 の値が 1 の文書は、セルの行だけ広がらない
                 justify = match p.get(next) { Some(&m) if m & 0x7f == 0x40 && p.get(next + 1) == Some(&0) => 0, _ => if f[6] == Some(1) { 1 } else { 2 } };
             }
+        } else if tag == 0x1008 {
+            no_head = kinsoku(p, &NO_HEAD_STD.encode_utf16().collect::<Vec<u16>>());
+        } else if tag == 0x1009 {
+            no_tail = kinsoku(p, &NO_TAIL_STD.encode_utf16().collect::<Vec<u16>>());
         } else if tag == 0x100d || tag == 0x4008 {
             if !p.is_empty() && p[0] & 2 != 0 && let Some(v) = be16(p, if p[0] & 1 != 0 { 2 } else { 1 }) && v > 0 { lines = v; }
         } else if tag == 0x1006 && !p.is_empty() {
@@ -1012,6 +1041,8 @@ fn setup_of(recs: &[(u32, &[u8])], j: &mut J, hdr: Option<&[u8]>, hdr_at: i64) -
     if let Some(v) = line_gap && v < 10000 { j.s(",\"lineStep\":"); j.int(font as i64 + v as i64); }
     if grid && by_count && step { j.s(",\"lineGrid\":true"); }
     if justify < 2 { j.s(",\"justify\":"); j.int(justify as i64); }
+    if let Some(v) = &no_head { j.s(",\"noHead\":"); j.u16s(v); }
+    if let Some(v) = &no_tail { j.s(",\"noTail\":"); j.u16s(v); }
     j.s("}");
     true
 }
