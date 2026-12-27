@@ -591,6 +591,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       if (p.rule.lines.join) el.style.insetBlockStart = 'max(0px, (1.15em - var(--jtd-plh, var(--jtd-lh, 1em))) / 2)';   // 【追加 0.12201】古い一太郎は、表の行と同じく行の高さの中央
       el._jtdRow = p.rule;
       el._jtdUnit = gridUnit(maxOf(p.rule.cells.map(c => c.right), p.rule.width || 0));   // 【変更 0.3541】Math.max(...) をやめた (0.418 のレビューの O7)
+      // 【追加 0.17301】箱の左の線より内側から始まるセル (左が 0 でない) は、そのぶん字を右へ寄せる (一太郎の PDF で、左が 2 のセルの字が半角 1 つ右)
+      const cl = p.rule.cells[0]?.left || 0;
+      if (cl > 0 && !vert && !el.style.paddingInlineStart) el.style.paddingInlineStart = (cl * el._jtdUnit).toFixed(2) + 'px';
     }
     // 【追加 0.263】タブ。一太郎はタブの位置を字の桁で数える (全角 = 2 桁、半角 = 1 桁)。タブは次のタブ位置の桁まで進み、
     // 文字がちょうどタブ位置で終わっていても次の位置へ進む。文書F の担当幹事の一覧 8 行の一太郎の PDF の位置が、すべて
