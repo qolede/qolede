@@ -446,6 +446,14 @@ pub(crate) fn wmf(b: &[u8]) -> R<Option<Vector>> {   // 一太郎などが包ん
             },
             0x02fa => if need(10) { put!(WObj::Pen(WPen { s: u16(q)? & 15, w: i16(q + 2)?.abs(), c: color(q + 6) })); },
             0x02fc => if need(8) { put!(WObj::Brush(WBrush { s: u16(q)?, c: color(q + 2) })); },
+            // 【追加 0.13215】8×8・2 色の模様の塗り (DibCreatePatternBrush。見本の 677 個すべてがこの形) は、2 色を点の数の割合で混ぜた色で塗る
+            // (0.12491 までは、どの模様も薄い灰色の半透明にして、読めない記録と数えていた)。ほかの形は前のまま
+            0x0142 if need(84) && u16(q + 2)? == 0 && v.u32(q + 4)? == 40 && v.i32(q + 8)? == 8 && v.i32(q + 12)?.abs() == 8 && u16(q + 18)? == 1 && v.u32(q + 20)? == 0 => {
+                let at = (q + 44) as usize;
+                let on: u32 = (0..8).map(|r| b[at + 8 + r * 4].count_ones()).sum();
+                let mix = |k: usize| (b[at + k] as u32 * (64 - on) + b[at + 4 + k] as u32 * on + 32) / 64;
+                put!(WObj::Brush(WBrush { s: 0, c: format!("#{}{}{}", hex2(mix(2)), hex2(mix(1)), hex2(mix(0))) }));
+            }
             0x0142 | 0x01f9 => { put!(WObj::Brush(WBrush { s: 3, c: "#999999".into() })); add(&mut unsupported, fn_); }
             0x02fb => if need(18) {
                 let mut n = 0; while n < 32 && q + 18 + n < p + size && b[(q + 18 + n) as usize] != 0 { n += 1; }
@@ -692,22 +700,46 @@ fn poor(v: &Vector) -> bool {
     let t = &v.json[at + 22..]; let t = &t[..t.find(']').unwrap_or(0)];
     t.split(',').filter_map(|x| x.parse::<u32>().ok()).any(|x| matches!(x, 76..=81 | 114 | 116))
 }
+/// 【追加 0.13215】前からの読みでは正しく描けない EMF か: 経路 (BeginPath) を使う、または、見出しの frame (図の大きさ 1/100 mm) を
+/// 画素に直した範囲が bounds (描いた範囲) と縦か横で 5% を超えて違う。前からの読みは、経路の塗り・線を描かず (分割された入れ物では
+/// 描き残しにも数えない)、bounds の範囲で描くので、枠に合わない。見本では経路の図 81 個、範囲の違う図 109 個 (すべて frame が枠の比に合う)
+fn odd_emf(e: &[u8]) -> bool {
+    let u = |p: usize| crate::metafile_canvas::u32at(e, p) as f64; let i = |p: usize| crate::metafile_canvas::u32at(e, p) as i32 as f64;
+    if e.len() < 88 { return false; }
+    let (dx, dy, mx, my) = (u(72), u(76), u(80), u(84));
+    if dx > 0.0 && dy > 0.0 && mx > 0.0 && my > 0.0 {
+        let (bw, bh) = (i(16) - i(8) + 1.0, i(20) - i(12) + 1.0);
+        let (fw, fh) = ((i(32) - i(24)) / 100.0 * dx / mx, (i(36) - i(28)) / 100.0 * dy / my);
+        if bw > 0.0 && bh > 0.0 && fw > 0.0 && fh > 0.0 && ((fw / bw - 1.0).abs() > 0.05 || (fh / bh - 1.0).abs() > 0.05) { return true; }
+    }
+    let mut p = 0usize;
+    while p + 8 <= e.len() {
+        let size = crate::metafile_canvas::u32at(e, p + 4) as usize;
+        if size < 8 || size % 4 != 0 || size > e.len() - p { break; }
+        match crate::metafile_canvas::u32at(e, p) { 59 => return true, 14 => break, _ => {} }
+        p += size;
+    }
+    false
+}
 /// 【変更 0.12471】一太郎・花子に貼った図の控え。前からの読み (press_old) で描けない・白紙になる・画像が欠ける EMF は、
 /// 単体の EMF の読み (metafile_play.rs。0.12401) で描く。0.12421 までは、画像 (StretchDIBits) だけの控え 108 個が、知らせも無く白紙で出ていた
 /// (見本 19,459 文書の調べ)。前からの読みで形が描けた図は変えない
 pub(crate) fn press(b: &[u8]) -> R<Option<Vector>> {
     let r = press_old(b);
-    if b.starts_with(b"JSSnapShot") || matches!(&r, Ok(Some(v)) if !poor(v)) { return r; }
+    if b.starts_with(b"JSSnapShot") { return r; }
     let l = lim();
     if b.len() as f64 > l.emf_wrap { return r; }
     let Some(e) = wrapped_emf(b) else { return r };
+    if matches!(&r, Ok(Some(v)) if !poor(v)) && !odd_emf(&e) { return r; }   // 【変更 0.13215】経路を使う図・範囲の違う図も、単体の EMF の読みで描く
     let caps = crate::metafile_canvas::Caps { records: l.play_records, parts: l.play_parts, pixels: l.play_pixels, bytes: l.play_bytes };
     let Some(d) = crate::metafile_play::play_emf(&e, caps, 0) else { return r };
     if d.parts == 0 || !(d.w > 0.0 && d.h > 0.0) { return r; }
     let Ok(mut svg) = String::from_utf8(d.svg) else { return r };
     // 単体の EMF の読みは、絵の下に白い地を敷く。貼った図は下の絵や字が透けて見えるので、地を外す (白い地があると、重なった下の写真が白く抜ける)
     if let Some(i) = svg.find('>') && svg[i + 1..].starts_with("<rect x=") && let Some(n) = svg[i + 1..].find("fill=\"#fff\"/>") { svg.replace_range(i + 1..i + 1 + n + 13, ""); }
-    let mut j = format!("{{\"format\":\"emf\",\"width\":{},\"height\":{},\"texts\":[],\"unsupportedRecords\":[", jsnum(d.w), jsnum(d.h));
+    // 【追加 0.13215】図の中の字 (検索に使う) は、前からの読みが拾った物を引き継ぐ (0.12471 は空にしていた)
+    let texts = match &r { Ok(Some(v)) => v.json.find("\"texts\":[").and_then(|a| v.json[a..].find("],\"unsupportedRecords\"").map(|n| &v.json[a + 9..a + n])).unwrap_or(""), _ => "" };
+    let mut j = format!("{{\"format\":\"emf\",\"width\":{},\"height\":{},\"texts\":[{}],\"unsupportedRecords\":[", jsnum(d.w), jsnum(d.h), texts);
     j.push_str(&d.skipped.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(","));
     j.push_str(if d.cut { "],\"approximate\":true,\"truncated\":true}" } else { "],\"approximate\":true}" });
     Ok(Some(Vector { json: j, svg, w: d.w, h: d.h }))
