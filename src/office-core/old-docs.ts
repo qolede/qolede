@@ -25,7 +25,7 @@ interface RawLine extends RawForm { b: number; t?: undefined; cells: [number, nu
 interface RawTaro { ver: number; title: string; salvaged: boolean; page: number[] | null; pics: [number, number, number, number, number, number, string, string, number][]; rows: boolean; start: number; heads: [number, number, number, string][]; paras: (RawText | ({ b: number; t: RawText } & RawForm) | RawLine)[]; }   // 部品の返す、古い一太郎の文書
 interface RawLotus {   // 部品の返す、Lotus 1-2-3 のブック
   ja: boolean; cut: boolean; xfs: [string, number, number[] | 0, number, number, number?, number?, [number, number, number, number, number, number, number[]]?][]; fonts: [string, number, number, number][];
-  sheets: { name: string; defw: number; cols: [number, number][]; wide?: [number, number][]; hidden: number[]; heights: [number, number][]; cells: [number, number, number, number | string | null | false][] }[];
+  sheets: { name: string; defpt?: number; defw: number; cols: [number, number][]; wide?: [number, number][]; hidden: number[]; heights: [number, number][]; cells: [number, number, number, number | string | boolean | null][] }[];
 }
 
 /* 一太郎 Ver.4〜6 (先頭が「DOC\0」) と Ver.2・3 (.jxw) の文書を読む。ctl は Ver.2・3 の用紙の設定のファイル (同じ名前の .ctl。無ければ、いちばん長い行に合わせた A4)、atr は飾りのファイル (.atr)。
@@ -196,13 +196,14 @@ function sheetOf(s: RawLotus['sheets'][number]): XlSheet {
   };
   for (const [r, c, x, v] of s.cells) {
     const row = rowOf(r);
-    const cell: XlCell = v === false ? { v: null, t: 'n', s: x, rich: null } : v === null ? { v: 'ERR', t: 'e', s: x, rich: null } : { v, t: typeof v === 'number' ? 'n' : 's', s: x, rich: null };
+    const cell: XlCell = v === false ? { v: null, t: 'n', s: x, rich: null } : v === null || v === true ? { v: v ? 'NA' : 'ERR', t: 'e', s: x, rich: null } : { v, t: typeof v === 'number' ? 'n' : 's', s: x, rich: null };
     row.cells.set(c + 1, cell);
   }
   for (const [r, h] of s.heights) rowOf(r).ht = h;
-  const defw = s.defw || 9;
+  const chars = (pt: number) => Math.round(pt * 96 / 72 / 7.33 * 100) / 100;   // 【追加 0.12931】.123 の列の幅は pt (字の数に直す)
+  const defw = s.defpt ? chars(s.defpt) : s.defw || 9;
   const widths = new Map<number, number>(s.cols), hidden = new Set(s.hidden);
-  for (const [c, pt] of s.wide || []) widths.set(c, Math.round(pt * 96 / 72 / 7.33 * 100) / 100);   // 【追加 0.12931】.123 の列の幅は pt (字の数に直す)
+  for (const [c, pt] of s.wide || []) widths.set(c, chars(pt));
   for (const c of hidden) if (!widths.has(c)) widths.set(c, defw);
   const cols = [...widths].sort((a, b) => a[0] - b[0]).map(([c, w]) => ({ min: c + 1, max: c + 1, width: w, hidden: w === 0 || hidden.has(c), s: 0 }));
   return { rows, cols, merges: [], links: new Map(), drawings: [], freeze: null, showGrid: true, showZeros: true, defRowHt: null, defColW: defw, baseColW: defw, zeroHeight: false };

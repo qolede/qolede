@@ -55,3 +55,10 @@ describe('.123 の範囲の書式', () => {
     expect(sh.cols.find(c => c.min === 1)!.width).toBeCloseTo(36 * 96 / 72 / 7.33, 1);
   });
 });
+
+test('ERR と NA のセル、.123 の指定の無い列の幅は 60 pt', async () => {
+  const na = [0, 0, 0, 0, 0, 0, 0, 0xd0, 0xff, 0x7f];
+  const w = readLotus(file(rec(0x14, [...u16(0), 0, 0]), rec(0x15, [...u16(0), 0, 1]), rec(0x19, [...u16(0), 0, 2, ...na, 0, 0]))).wb, sh = await w.sheets[0]!.load(), r = sh.rows.get(1)!;
+  expect([1, 2, 3].map(c => r.cells.get(c)!.v)).toEqual(['ERR', 'NA', 'NA']);
+  expect(sh.defColW).toBeCloseTo(60 * 96 / 72 / 7.33, 1);
+});

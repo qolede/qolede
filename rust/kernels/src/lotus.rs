@@ -97,7 +97,7 @@ fn looks_sjis(b: &[u8]) -> Option<bool> {
 }
 
 #[derive(Clone, Copy)]
-enum Val { Num(f64), Err, Blank, Text(usize, usize) }   // Text: 元のバイト列の位置と長さ
+enum Val { Num(f64), Err, Na, Blank, Text(usize, usize) }   // Text: 元のバイト列の位置と長さ
 struct Cell { sheet: usize, row: usize, col: usize, fmt: u8, align: u8, val: Val, look: usize }   // look: 書式 (Book.looks) の番号
 /// 【追加 0.11961】セルの罫線 (左・右・上・下。0 なし、1 細線、2 二重線、3 太線、4〜 点線・破線) と、書体の番号 (0xFF なし)、下線
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -108,7 +108,7 @@ const PLAIN: Look = Look { line: [0; 4], font: 0xFF, under: false, bold: false, 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct Style { fill: u16, color: u16, size: u16, bold: bool, under: bool, h: u8, v: u8, wrap: bool }
 const NO_STYLE: Style = Style { fill: 0xFFFF, color: 0xFFFF, size: 0, bold: false, under: false, h: 0, v: 0, wrap: false };
-/// 色の番号 0〜239 の RGB。Gnumeric の plugins/lotus-123/lotus.c の lotus_color_table (GPL 2 または 3)。240 以上は画面の部品の色
+/// 色の番号 0〜239 の RGB。Gnumeric の plugins/lotus-123/lotus.c の lotus_color_table (GPL 2 または 3)。168 番は画面で確かめた青にした。240 以上は画面の部品の色
 const COLORS: [u32; 240] = [
     0xFFFFFF, 0xFFEFCE, 0xFFFFC2, 0xFFFFD0, 0xE0FFBF, 0xE0FFDF, 0xE0FFFF, 0xC2EFFF,
     0xE0F1FF, 0xE0E0FF, 0xE8E0FF, 0xF1E0FF, 0xFFE0FF, 0xFFE0F5, 0xFFE0E6, 0xFFFFFF,
@@ -131,7 +131,7 @@ const COLORS: [u32; 240] = [
     0xA00000, 0xE10000, 0xA13F00, 0x626200, 0x006000, 0x00603C, 0x004041, 0x002F80,
     0x0000FF, 0x2020A0, 0x2200A1, 0x400080, 0xA1009F, 0xC0007F, 0x9F000F, 0x808080,
     0x600000, 0xC21212, 0x824200, 0x424200, 0x004200, 0x004023, 0x00323F, 0x002060,
-    0x0020C2, 0x2222C0, 0x000080, 0x1F007F, 0x800080, 0x820040, 0x800000, 0x5F5F5F,
+    0x0000FF, 0x2222C0, 0x000080, 0x1F007F, 0x800080, 0x820040, 0x800000, 0x5F5F5F,
     0x400000, 0xA11F12, 0x604200, 0x212100, 0x002100, 0x00201F, 0x002041, 0x00204F,
     0x0000E0, 0x0000A1, 0x000061, 0x1F0062, 0x40005F, 0x620042, 0x620012, 0x4F4F4F,
     0x200000, 0x622100, 0x412000, 0x101000, 0x001000, 0x00120C, 0x00121F, 0x001040,
@@ -436,7 +436,13 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
             // 【追加 0.12641】隠した列: [シート u8][? 3 バイト] の後に列の番号の並び
             0x08 if len >= 5 => { let s = bk.sheet(b[p] as usize); s.hidden.extend(b[p + 4..end].iter().map(|&c| c as usize)); }
             0x16 | 0x1a if len >= 5 => { let (a, v) = label(b, d, end); bk.put(sheet, row, col, 0xFF, a, v) }
-            0x17 | 0x19 if len >= 14 => if let Some(v) = f80_at(b, d) { bk.put(sheet, row, col, 0xFF, 0, num(v)) },
+            0x17 | 0x19 if len >= 14 => if let Some(v) = f80_at(b, d) {
+                // 【追加 0.12931】指数が全部 1 の値は数でない: 仮数の上の 1 バイトが D0 は NA、E0 は文字の結果 (後ろの 0x1a が中身)、ほかは ERR
+                let top = if u16_at(b, d + 8) & 0x7FFF == 0x7FFF { b[d + 7] } else { 0 };
+                match top { 0xD0 => bk.put(sheet, row, col, 0xFF, 0, Val::Na), 0xE0 => {} _ => bk.put(sheet, row, col, 0xFF, 0, num(v)) }
+            },
+            0x14 if len == 4 => bk.put(sheet, row, col, 0xFF, 0, Val::Err),   // 【追加 0.12931】ERR のセル
+            0x15 if len == 4 => bk.put(sheet, row, col, 0xFF, 0, Val::Na),
             0x18 if len >= 6 => bk.put(sheet, row, col, 0xFF, 0, Val::Num(small16(u16_at(b, d) as u16))),
             0x25 if len >= 8 => bk.put(sheet, row, col, 0xFF, 0, Val::Num(small32(u32_at(b, d)))),
             0x27 | 0x28 if len >= 12 => if let Some(v) = f64_at(b, d) { bk.put(sheet, row, col, 0xFF, 0, num(v)) },
@@ -559,7 +565,7 @@ fn code(f: u8, ja: bool, r2: bool) -> String {
             2 if ja && r2 => "yy/mm/dd", 3 if ja && r2 => "yy/mm", 9 if ja && r2 => "ge.m.d",
             2 => "d-mmm-yy", 3 => "d-mmm", 4 => if ja { "m/d" } else { "mmm-yy" },   // 【変更 0.12591】日本語版の 4 は「月/日」(値が 1〜366 の列で、別の閲覧ソフトは 1/1 と出す。0.12581 までは Jan-00)
              6 => ";;;", 7 => "h:mm:ss AM/PM", 8 => "h:mm AM/PM",
-            9 => if ja { "yy/mm/dd" } else { "mm/dd/yy" }, 10 => "mm/dd", 11 => if ja { "h:mm:ss" } else { "hh:mm:ss" }, 12 => if ja { "h:mm" } else { "hh:mm" }, _ => "General",   // 【変更 0.12641】日本語版の 11・12 は時の頭に 0 を付けない
+            9 => if ja { "yy/mm/dd" } else { "mm/dd/yy" }, 10 => if ja { "mm.dd" } else { "mm/dd" }, 11 => if ja { "h:mm:ss" } else { "hh:mm:ss" }, 12 => if ja { "h:mm" } else { "hh:mm" }, _ => "General",   // 【変更 0.12641】日本語版の 11・12 は時の頭に 0 を付けない
         }.to_string(),
         _ => "General".to_string(),
     }
@@ -610,7 +616,7 @@ pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, cap: usize) -> i32 {
     let mut at = 0;
     for (si, s) in bk.sheets.iter().enumerate() {
         let name = s.name.map(|(a, l)| text(&b[a..a + l], ja)).filter(|t| !t.trim().is_empty());
-        j.sep().raw("{").k("name").str(&name.unwrap_or_default()).k("defw").num(s.defw as f64).k("cols").raw("[");
+        j.sep().raw("{").k("name").str(&name.unwrap_or_default()).k("defpt").num(if release(b) == 3 && u16_at(b, 4) >= 0x1003 && s.defw == 0 { 60.0 } else { 0.0 }).k("defw").num(s.defw as f64).k("cols").raw("[");
         for &(c, w) in &s.cols { j.sep().raw("[").num(c as f64).sep().num(w as f64).raw("]"); }
         j.raw("]").k("hidden").raw("[");
         for &c in &s.hidden { j.sep().num(c as f64); }
@@ -633,6 +639,7 @@ pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, cap: usize) -> i32 {
             match c.val {
                 Val::Num(v) => j.num(v),
                 Val::Err => j.raw("null"),
+                Val::Na => j.raw("true"),
                 Val::Blank => j.raw("false"),
                 Val::Text(a, l) => {
                     let t = text(&b[a..a + l], ja);
