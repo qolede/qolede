@@ -34,9 +34,9 @@ impl B<'_> {
     pub(crate) fn le16(&self, o: i64) -> Option<i64> { if self.ok(o, 2) { let p = o as usize; Some(self.0[p] as i64 | ((self.0[p + 1] as i64) << 8)) } else { None } }   // 位置 o の符号なし 16 ビット (リトルエンディアン)
     pub(crate) fn bei(&self, o: i64) -> Option<i64> { if self.ok(o, 4) { let p = o as usize; Some(i32::from_be_bytes([self.0[p], self.0[p + 1], self.0[p + 2], self.0[p + 3]]) as i64) } else { None } }   // 位置 o の符号つき 32 ビット (ビッグエンディアン)
     fn lei(&self, o: i64) -> Option<i64> { if self.ok(o, 4) { let p = o as usize; Some(i32::from_le_bytes([self.0[p], self.0[p + 1], self.0[p + 2], self.0[p + 3]]) as i64) } else { None } }   // 位置 o の符号つき 32 ビット (リトルエンディアン)
-    fn at(&self, o: i64) -> i64 { if o >= 0 && (o as usize) < self.0.len() { self.0[o as usize] as i64 } else { 0 } }   // 位置 o の 1 バイト (範囲の外は 0)
+    pub(crate) fn at(&self, o: i64) -> i64 { if o >= 0 && (o as usize) < self.0.len() { self.0[o as usize] as i64 } else { 0 } }   // 位置 o の 1 バイト (範囲の外は 0)
     /// 00 BB GG RR の色。読めなければ黒
-    fn bgr(&self, o: i64) -> String {
+    pub(crate) fn bgr(&self, o: i64) -> String {
         if o + 4 <= self.0.len() as i64 { let p = o as usize; format!("#{:02x}{:02x}{:02x}", self.0[p + 3], self.0[p + 2], self.0[p + 1]) } else { "#000000".to_string() }
     }
     fn len(&self) -> i64 { self.0.len() as i64 }   // バイト列の長さ
@@ -323,7 +323,8 @@ pub(crate) fn figure_rec(b: &B, o: i64, depth: i64, out: &mut Out) {
         let mut fill = fill0.clone();
         if out.hana {   // 花子の模様は、番号の表が別 (hana_fill.rs)
             out.ids += 1;
-            let (defs, paint) = crate::hana_fill::fill(pat as i64, out.ids, &fill0, &line0, crate::hana_fill::Ground::Drawing(ground));
+            let (defs, paint) = (pat == 256).then(|| crate::hana_fill::gradient(b, o, end, out.ids, &fill0, &line0)).flatten()
+                .unwrap_or_else(|| crate::hana_fill::fill(pat as i64, out.ids, &fill0, &line0, crate::hana_fill::Ground::Drawing(ground)));
             out.s.push_str(&defs);
             fill = paint;
         } else if pat == 5 {

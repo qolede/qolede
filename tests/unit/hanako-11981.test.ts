@@ -171,21 +171,32 @@ describe('花子の図面', () => {
     expect(box(0).querySelector('path')).toBeNull();
     expect(box(0).querySelectorAll('tspan')[1]!.getAttribute('style')).toContain('underline double');
   });
-  test('塗りの模様: 1 は塗らない、斜線・縦線・横線の向き、点、知らない番号は 1 色めの点', () => {
+  test('塗りの模様: 1 は塗らない、8 × 8 の点の模様、知らない番号は 1 色めの点', () => {
     const area = (pat: number, mark = 8) => { const e = arc(0, 0, 100, 0, 0).bytes; return svgOf(read([[{ type: 10, bytes: [1, 0, 0x0A, 0x60, ...b16(46 + e.length, 0), 0, 0, 0, 0, ...l32(pat), mark, 0, 0, 0, ...b32(-100, -100, 100, 100), 0, 0, 0, 255, 0, 255, 255, 255, ...b16(46), ...e] }]])); };
     expect(area(0)).toContain('fill="#ff0000"');
     expect(area(1)).toContain('fill="none"');
     expect(area(1)).not.toContain('<pattern');
-    expect([6, 8, 9, 10, 13].map(area).map(x => /rotate\((-?\d+)\)/.exec(x)?.[1])).toEqual(['45', '45', '-45', '0', '90']);
-    for (const n of [16, 22, 27, 30]) expect(area(n)).toContain('<circle');
-    expect([2, 3, 4, 5, 7].map(n => /rotate\((-?\d+)\)/.exec(area(n))?.[1])).toEqual(['45', '-45', '45', '-45', '-45']);
-    // 7 は +16 の下の 1 ビットが 0 なら地の色を塗り、1 なら塗らない。ほかの模様の地は塗らない (4・5 は 2 色の縞)
-    expect(area(7)).toContain('<rect width="20" height="20" fill="#ffffff"/>');
+    expect(area(10)).toContain('d="M1 0h1v1h-1zM3 0h1v1h-1z');
+    expect(area(11)).toContain('d="M0 1h8v1h-8zM0 3h8v1h-8z');
+    // 7 は +16 の下の 1 ビットが 0 なら地の色を塗り、1 なら塗らない
+    expect(area(7)).toContain('<rect width="8" height="8" fill="#ffffff"/>');
     expect(area(7, 9)).not.toContain('<rect');
     expect(area(9)).not.toContain('<rect');
     expect(area(96)).toContain('fill="#000000"');
-    for (const n of [41, 55, 60, 70, 87, 512]) expect(area(n)).toContain('r="4.5" fill="#ff0000"');
+    for (const n of [57, 70, 512]) expect(area(n)).toContain('fill="#ff0000"');
+    // 指定の無い色の変わる塗りは、上から下へ
     expect(area(256)).toContain('x2="0" y2="1"');
+  });
+  test('色の変わる塗り: 直線・楕円・四角と、途中の色', () => {
+    const area = (shape: number, mid: number[] = []) => {
+      const e = arc(0, 0, 100, 0, 0).bytes, len = mid.length ? 34 + mid.length : 32;
+      const spec = [...b16(mid.length ? 2 : 1, len), ...b32(100, 100, 150, 180, 0, 0), 0, 0, 0, 0, ...(mid.length ? [...b16(2 + mid.length / 6), ...mid] : [])];
+      return svgOf(read([[{ type: 10, bytes: [1, 0, 0x0A, 0x60, ...b16(46 + e.length + len, 0), 0, 0, 0, 0, ...l32(256), 8, 0, shape, 0, ...b32(-100, -100, 100, 100), 0, 0, 0, 255, 0, 255, 255, 255, ...b16(46), ...e, ...spec] }]]));
+    };
+    expect(area(0x22)).toContain('x1="0" y1="0" x2="50" y2="80"');
+    expect(area(0x28)).toContain('gradientTransform="translate(0 0) scale(50 80)"');
+    expect(area(0x24).match(/<linearGradient /g)).toHaveLength(4);
+    expect(area(0x22, [...b16(40), 0, 0, 128, 0])).toContain('offset="0.4" stop-color="#008000"');
   });
   test('字の見た目の表は、使わない行があっても無くても見つかる', () => {
     for (const spare of [true, false]) {

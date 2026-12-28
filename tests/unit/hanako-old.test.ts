@@ -85,7 +85,7 @@ describe('古い花子の図面', () => {
     expect(svgOf(readOldHanako(file(3, [[4, area(0)]])))).toContain('fill="#0000ff"');
     const hatch = svgOf(readOldHanako(file(3, [[4, area(9)]])));
     expect(hatch).not.toContain('fill="#ffffff"');   // 模様の地は塗らない
-    expect(hatch).toContain('stroke="#0000ff"');
+    expect(hatch).toContain('fill="#0000ff"/>');
     expect(svgOf(readOldHanako(file(3, [[4, area(99)]])))).toContain('r="4.5" fill="#0000ff"');
     const old = [...w16(1, 0x200A, 52, 1), ...new Array(20).fill(0), 0, 0, 255, 0, ...w16(0x2006, 0, 0, 3, 0, 0, 100, 0, 100, 100)];
     expect(svgOf(readOldHanako(file(2, [[4, old]])))).toContain('<path d="M0 0L100 0L100 100Z" fill="#0000ff" stroke="none"/>');
