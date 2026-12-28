@@ -17,6 +17,7 @@
 //   0 は変えない、15 は消す、ほかは線種 (1・4 細い実線、2 点線、8 太線、7 太め)。後の記録が前の記録に重なる
 // ■ 式は計算し直さず、保存されている結果を出す。グラフ・塗り・文字の色は読まない
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use crate::jsutil::{sjis_decode, sjis_decode_opt, Json};
 use crate::{bytes, set_result};
 
@@ -100,12 +101,61 @@ enum Val { Num(f64), Err, Blank, Text(usize, usize) }   // Text: 元のバイト
 struct Cell { sheet: usize, row: usize, col: usize, fmt: u8, align: u8, val: Val, look: usize }   // look: 書式 (Book.looks) の番号
 /// 【追加 0.11961】セルの罫線 (左・右・上・下。0 なし、1 細線、2 二重線、3 太線、4〜 点線・破線) と、書体の番号 (0xFF なし)、下線
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-struct Look { line: [u8; 4], font: u8, under: bool, bold: bool, big: u8 }   // 【追加 0.12641】bold・big は日本語版の文字飾り (big: 1 縦か横の倍角、2 縦横の倍角)
-const PLAIN: Look = Look { line: [0; 4], font: 0xFF, under: false, bold: false, big: 0 };
+struct Look { line: [u8; 4], font: u8, under: bool, bold: bool, big: u8, st: Style, ink: [u8; 4] }   // 【追加 0.12641】bold・big は日本語版の文字飾り (big: 1 縦か横の倍角、2 縦横の倍角)。ink: 【追加 0.12931】罫線の色の番号 (左・右・上・下)
+const PLAIN: Look = Look { line: [0; 4], font: 0xFF, under: false, bold: false, big: 0, st: NO_STYLE, ink: [239; 4] };
+/// 【追加 0.12931】.123 のセルの書式 (0x001B の 0x0fd2)。fill・color は色の番号 (0xFFFF 指定なし)、size は pt (0 指定なし)、
+/// h は横 (1 左・2 右・3 中央・6 両端)、v は縦 (1 上・2 中央・3 下)
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct Style { fill: u16, color: u16, size: u16, bold: bool, under: bool, h: u8, v: u8, wrap: bool }
+const NO_STYLE: Style = Style { fill: 0xFFFF, color: 0xFFFF, size: 0, bold: false, under: false, h: 0, v: 0, wrap: false };
+/// 色の番号 0〜239 の RGB。Gnumeric の plugins/lotus-123/lotus.c の lotus_color_table (GPL 2 または 3)。240 以上は画面の部品の色
+const COLORS: [u32; 240] = [
+    0xFFFFFF, 0xFFEFCE, 0xFFFFC2, 0xFFFFD0, 0xE0FFBF, 0xE0FFDF, 0xE0FFFF, 0xC2EFFF,
+    0xE0F1FF, 0xE0E0FF, 0xE8E0FF, 0xF1E0FF, 0xFFE0FF, 0xFFE0F5, 0xFFE0E6, 0xFFFFFF,
+    0xFFE1DC, 0xFFE1B0, 0xFFFF80, 0xF1F1B4, 0xC2FF91, 0xC1FFD5, 0xC1FFFF, 0xA1E2FF,
+    0xC0E1FF, 0xBFBFFF, 0xD2BFFF, 0xE1BFFF, 0xFFC1FD, 0xFFC0E4, 0xFFC0CE, 0xF7F7F7,
+    0xFFC0B6, 0xFFC281, 0xFFFF35, 0xF1F180, 0x80FF80, 0x82FFCA, 0x80FFFF, 0x82E0FF,
+    0x82C0FF, 0x9F9FFF, 0xC29FFF, 0xE29FFF, 0xFF9FFF, 0xFF9FCF, 0xFF9FA9, 0xEFEFEF,
+    0xFF9F9F, 0xFF9F71, 0xFFFF00, 0xE0E074, 0x41FF32, 0x42FFC7, 0x42FFFF, 0x00BFFF,
+    0x5291EF, 0x8080FF, 0xC082FF, 0xE081FF, 0xFF7FFF, 0xFF82C2, 0xFF82A0, 0xE1E1E1,
+    0xFF8080, 0xFF8141, 0xFFE118, 0xE1E140, 0x00FF00, 0x00FFB2, 0x00FFFF, 0x00A1E0,
+    0x2181FF, 0x6181FF, 0xA160FF, 0xC062FF, 0xFF5FFF, 0xFF60AF, 0xFF6088, 0xD2D2D2,
+    0xFF4040, 0xFF421E, 0xFFBF18, 0xE1E100, 0x00E100, 0x00E1AD, 0x00E0E0, 0x0082BF,
+    0x0080FF, 0x4181FF, 0x8242FF, 0xC140FF, 0xFF42F9, 0xFF40A0, 0xFF4070, 0xC0C0C0,
+    0xFF1F35, 0xFF1F10, 0xFF8100, 0xBFBF00, 0x00C200, 0x00C196, 0x00C1C2, 0x4181C0,
+    0x0062E1, 0x4141FF, 0x4200FF, 0xC200FF, 0xFF22FF, 0xF52B97, 0xFF2259, 0xB2B2B2,
+    0xE01F25, 0xE12000, 0xE26200, 0xA1A100, 0x00A000, 0x009F82, 0x008080, 0x0060A0,
+    0x0041C2, 0x0021BF, 0x4100C2, 0x8100FF, 0xFF00FF, 0xFF0080, 0xFF0041, 0xA2A2A2,
+    0xC20000, 0xFF0000, 0xBF4100, 0x808000, 0x008000, 0x008250, 0x006062, 0x004080,
+    0x001FE2, 0x4040C2, 0x4000A2, 0x6000A1, 0xE000E0, 0xDF007F, 0xC20041, 0x8F8F8F,
+    0xA00000, 0xE10000, 0xA13F00, 0x626200, 0x006000, 0x00603C, 0x004041, 0x002F80,
+    0x0000FF, 0x2020A0, 0x2200A1, 0x400080, 0xA1009F, 0xC0007F, 0x9F000F, 0x808080,
+    0x600000, 0xC21212, 0x824200, 0x424200, 0x004200, 0x004023, 0x00323F, 0x002060,
+    0x0020C2, 0x2222C0, 0x000080, 0x1F007F, 0x800080, 0x820040, 0x800000, 0x5F5F5F,
+    0x400000, 0xA11F12, 0x604200, 0x212100, 0x002100, 0x00201F, 0x002041, 0x00204F,
+    0x0000E0, 0x0000A1, 0x000061, 0x1F0062, 0x40005F, 0x620042, 0x620012, 0x4F4F4F,
+    0x200000, 0x622100, 0x412000, 0x101000, 0x001000, 0x00120C, 0x00121F, 0x001040,
+    0x0000C2, 0x0000AF, 0x00004F, 0x000040, 0x200042, 0x400040, 0x410012, 0x404040,
+    0xD0B1A1, 0xE0A175, 0xD2B06A, 0xC0C27C, 0x82C168, 0x81C097, 0x7FC2BC, 0x71B2CF,
+    0xB1B1D2, 0x9F9FE0, 0xC0A1E0, 0xE29FDE, 0xEF91EB, 0xE29FC8, 0xF18FBC, 0x2F2F2F,
+    0x7F604F, 0xA16252, 0x806210, 0x82823F, 0x3F621F, 0x3C613E, 0x37605E, 0x104160,
+    0x424282, 0x6260A1, 0x624181, 0x603181, 0x602162, 0x622152, 0x813F62, 0x000000,
+];
+fn style_of(s: &[u8]) -> Style {   // 0x0fd2 の 33 バイトから
+    let size = u16_at(s, 8);
+    let h = s[18] & 7;
+    Style {
+        fill: if s[26] == 255 || s[26] == 2 { u16_at(s, 24) as u16 } else { 0xFFFF },
+        color: u16_at(s, 10) as u16,
+        size: if size == 0xFFFF { 0 } else { ((size * 3 + 40) / 80).min(400) as u16 },
+        bold: s[14] & 1 != 0, under: s[14] & 4 != 0,
+        h: if matches!(h, 1..=3 | 6) { h } else { 0 }, v: s[19] & 3, wrap: s[19] & 0x80 == 0,
+    }
+}
 /// 書体 (名前の位置と長さ、大きさ pt × 256、太字、斜体)
 struct Face { name: (usize, usize), size: usize, bold: bool, italic: bool }
 #[derive(Default)]
-struct Sheet { name: Option<(usize, usize)>, cols: Vec<(usize, usize)>, hidden: Vec<usize>, defw: usize, heights: Vec<(usize, usize)> }   // heights: (行、高さ × 32 pt)
+struct Sheet { name: Option<(usize, usize)>, cols: Vec<(usize, usize)>, hidden: Vec<usize>, defw: usize, heights: Vec<(usize, usize)>, wide: Vec<(usize, usize)> }   // wide: 【追加 0.12931】.123 の列の幅 (列、pt × 256)   // heights: (行、高さ × 32 pt)
 /// 行の表示形式の 1 区切り (列の始まり・終わり・形式・揃え・セルの書式の番号)
 type Span = (usize, usize, u8, u8, Option<usize>);
 
@@ -126,10 +176,11 @@ impl Book {
     fn look(&mut self, l: Look) -> usize { let looks = &mut self.looks; *self.seen.entry(l).or_insert_with(|| { looks.push(l); looks.len() - 1 }) }   // 書式の番号 (初めてのものは足す)
     // 書式を付ける。セルが無ければ、線のある書式のときだけ値の無いセルを作る
     fn dress(&mut self, key: (usize, usize, usize), l: Look) {
-        if !self.map.contains_key(&key) { if l.line == [0; 4] { return; } self.put(key.0, key.1, key.2, 0xFF, 0, Val::Blank); }
+        if !self.map.contains_key(&key) { if l.line == [0; 4] && painted(l.st.fill).is_none() { return; } self.put(key.0, key.1, key.2, 0xFF, 0, Val::Blank); }
         if let Some(&i) = self.map.get(&key) { let n = self.look(l); self.cells[i].look = n; }
     }
 }
+fn painted(c: u16) -> Option<u32> { COLORS.get(c as usize).copied() }   // 塗る色 (240 以上と指定なしは塗らない)
 fn num(v: f64) -> Val { if v.is_finite() { Val::Num(v) } else { Val::Err } }   // ERR・NA は有限でない数で書いてある
 
 /// 文字のセルの頭の印 (' 左、" 右、^ 中央、\ 繰り返し、| 左) を揃えにして、残りの位置と長さを返す。揃え: 1 左・2 右・3 中央・4 繰り返し
@@ -225,12 +276,133 @@ fn look_of(s: &[u8]) -> Look {
 /// 97 以降の範囲の表示形式 (シート・列・行の始まりと終わり、形式)
 type Range = ([(i64, i64); 3], u8);
 
+// ---- 【追加 0.12931】.123 (版 0x1003〜) の範囲の木。区画 (0x0804) ごとに シート → 列 → 行 の段があり、
+// 段の中は 0x0800 (個数) と項目の組。0x0802 で番号を付けた段は 0x0803 でもう一度使える ----
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Sect { Default, ColW, RowH, Cells, Lines, Other }
+enum Item<'a> { Leaf(&'a [u8]), Sub(Rc<Node<'a>>) }
+type Node<'a> = Vec<((i64, i64), Item<'a>)>;   // ((始め, 終わりの次), 項目)
+struct Frame<'a> { span: (i64, i64), items: Node<'a>, def: Option<u16> }
+/// 区画の項目 1 つ: シート・列・行の範囲 (終わりを含む) と中身
+struct Entry<'a> { sect: Sect, at: [(i64, i64); 3], data: &'a [u8] }
+const FULL: [i64; 3] = [255, 255, 8191];   // シート・列・行の終わり
+fn expand<'a>(sect: Sect, node: &Node<'a>, depth: usize, at: &mut [(i64, i64); 3], out: &mut Vec<Entry<'a>>, room: &mut usize) {
+    // 段の意味: Default はシート、ColW はシート → 列、RowH はシート → 行、Cells・Lines はシート → 列 → 行
+    let (dim, depths) = match sect { Sect::Default => (depth, 1), Sect::ColW => (depth, 2), Sect::RowH => (if depth == 0 { 0 } else { 2 }, 2), _ => (depth, 3) };
+    for (span, item) in node {
+        if *room == 0 { return; }
+        *room -= 1;
+        if span.1 <= span.0 { continue; }
+        let saved = at[dim];
+        at[dim] = (span.0, span.1 - 1);
+        match item {
+            Item::Leaf(data) => if out.len() < RANGES {
+                let mut r = *at;
+                for d in depth + 1..depths { let k = if sect == Sect::RowH { 2 } else { d }; r[k] = (0, FULL[k]); }
+                out.push(Entry { sect, at: r, data });
+            },
+            Item::Sub(n) => if depth + 1 < depths { expand(sect, n, depth + 1, at, out, room); },
+        }
+        at[dim] = saved;
+    }
+}
+
+/// .123 の範囲の項目をセル・列の幅・行の高さに付ける
+fn apply_entries(bk: &mut Book, entries: &[Entry], styles: &HashMap<u8, Style>) {
+    if entries.is_empty() { return; }
+    // シートごとの使っている広さ: 値のあるセルと、端まで届かない範囲
+    let mut used: HashMap<usize, (i64, i64)> = HashMap::new();   // (最後の行, 最後の列)
+    for c in &bk.cells { let u = used.entry(c.sheet).or_default(); u.0 = u.0.max(c.row as i64); u.1 = u.1.max(c.col as i64); }
+    for e in entries {
+        if !matches!(e.sect, Sect::Cells | Sect::Lines) || e.at[0].1 >= FULL[0] && e.at[0].0 == 0 { continue; }
+        if e.sect == Sect::Cells && !(e.data.len() == 2 && styles.get(&e.data[0]).is_some_and(|s| painted(s.fill).is_some())) { continue; }
+        for sh in e.at[0].0.max(0)..=e.at[0].1.min(255) {
+            let u = used.entry(sh as usize).or_default();
+            // 罫線は「上」と「左」の線なので、値のあるセルの 1 つ外の線は広げない
+            let less = (e.sect == Sect::Lines) as i64;
+            if e.at[2].1 < FULL[2] - 1 { u.0 = u.0.max(e.at[2].1 - less); }
+            if e.at[1].1 < FULL[1] - 1 { u.1 = u.1.max(e.at[1].1 - less); }
+        }
+    }
+    let mut room = RULED;
+    // 列の幅・行の高さ
+    for e in entries.iter().filter(|e| matches!(e.sect, Sect::ColW | Sect::RowH) && e.data.len() == 12 && e.data[2] & 1 != 0) {
+        let v = u16_at(e.data, 4);
+        if v == 0 { continue; }
+        for sh in e.at[0].0.max(0)..=e.at[0].1.min(255) {
+            if !used.contains_key(&(sh as usize)) { continue; }
+            let u = used[&(sh as usize)];
+            let (d, last) = if e.sect == Sect::ColW { (1, u.1) } else { (2, u.0) };
+            for k in e.at[d].0.max(0)..=e.at[d].1.min(last) {
+                if room == 0 { bk.cut = true; return; }
+                room -= 1;
+                let s = bk.sheet(sh as usize);
+                if d == 1 { s.wide.push((k as usize, v)); } else { s.heights.push((k as usize, v / 8)); }
+            }
+        }
+    }
+    // セルの書式: シートの既定、次にセルの書式の番号 (あれば既定を丸ごと置き換える)
+    let mut base: HashMap<usize, Style> = HashMap::new();
+    for e in entries.iter().filter(|e| e.sect == Sect::Default && e.data.len() == 30 && e.data[5] == 0x50) {
+        if let Some(&s) = styles.get(&e.data[4]) { for sh in e.at[0].0.max(0)..=e.at[0].1.min(255) { base.insert(sh as usize, s); } }
+    }
+    let mut chosen: HashMap<(usize, usize, usize), Style> = HashMap::new();
+    let mut lines: HashMap<(usize, usize, usize), ([u8; 4], [u8; 4])> = HashMap::new();   // (線の種類、色)。左・右・上・下
+    for e in entries.iter().filter(|e| e.sect == Sect::Cells && e.data.len() == 2 || e.sect == Sect::Lines && e.data.len() == 8) {
+        for sh in e.at[0].0.max(0)..=e.at[0].1.min(255) {
+            let Some(&u) = used.get(&(sh as usize)) else { continue; };
+            let over = (e.sect == Sect::Lines) as i64;   // 端の線は 1 つ外の番号にある
+            for r in e.at[2].0.max(0)..=e.at[2].1.min(u.0 + over) {
+                for c in e.at[1].0.max(0)..=e.at[1].1.min((u.1 + over).min(256)) {
+                    if room == 0 { bk.cut = true; return; }
+                    room -= 1;
+                    let (sh, r, c) = (sh as usize, r as usize, c as usize);
+                    if e.sect == Sect::Cells {
+                        if c <= 255 && let Some(&s) = styles.get(&e.data[0]) { chosen.insert((sh, r, c), s); }
+                        continue;
+                    }
+                    let d = e.data;
+                    // 上の線と左の線。端の外の番号の線は、内側のセルの下・右に引く
+                    for (color, kind, side, other) in [(d[0], d[1] & 15, 2, 3), (d[2], d[3] & 15, 0, 1)] {
+                        if kind == 0 || kind == 15 { continue; }
+                        let (mut key, mut at) = ((sh, r, c), side);
+                        if side == 2 && r as i64 > u.0 { if r == 0 { continue; } key.1 = r - 1; at = other; }
+                        if side == 0 && c as i64 > u.1 { if c == 0 { continue; } key.2 = c - 1; at = other; }
+                        if side == 2 && c as i64 > u.1 || side == 0 && r as i64 > u.0 || key.2 > 255 { continue; }
+                        let l = lines.entry(key).or_insert(([0; 4], [239; 4]));
+                        l.0[at] = kind; l.1[at] = color;
+                    }
+                }
+            }
+        }
+    }
+    let mut keys: Vec<(usize, usize, usize)> = bk.cells.iter().map(|c| (c.sheet, c.row, c.col)).chain(chosen.keys().copied()).chain(lines.keys().copied()).collect();
+    keys.sort_unstable();
+    keys.dedup();
+    for k in keys {
+        let st = chosen.get(&k).or_else(|| base.get(&k.0)).copied();
+        let line = lines.get(&k);
+        if st.is_none() && line.is_none() { continue; }
+        let old = bk.map.get(&k).map_or(PLAIN, |&i| bk.looks[bk.cells[i].look]);
+        let mut l = old;
+        if let Some(s) = st { l.st = s; }
+        if let Some(&(kind, ink)) = line { l.line = kind; l.ink = ink; }
+        bk.dress(k, l);
+    }
+}
+
 /// リリース 3 以降 (WK3・WK4・123)。0 = 読めた、2 = 合言葉つき
 fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
     let mut i = 0;
     let mut rows: HashMap<(usize, usize), Vec<Span>> = HashMap::new();   // (シート, 行) → 表示形式
     let mut same: HashMap<(usize, usize), (usize, usize)> = HashMap::new();   // 前の行と同じ形式の行
-    let mut levels: Vec<(i64, i64)> = Vec::new();   // 97 以降の入れ子の範囲 (0 区画・1 シート・2 列・3 行)
+    let mut stack: Vec<Frame> = Vec::new();   // 97 以降の入れ子の範囲の段
+    let (mut sect, mut base) = (Sect::Cells, 1usize);   // いまの区画と、その区画の外側の段の数
+    let mut defs: HashMap<u16, Rc<Node>> = HashMap::new();
+    let mut pending: Option<u16> = None;
+    let mut entries: Vec<Entry> = Vec::new();
+    let mut styles2: HashMap<u8, Style> = HashMap::new();   // 【追加 0.12931】.123 のセルの書式の番号 → 書式
+    let mut walk_room = VISITS;
     let mut ranges: Vec<Range> = Vec::new();
     let mut styles: HashMap<usize, Look> = HashMap::new();   // セルの書式の番号 → 書式
     let mut centered: HashSet<usize> = HashSet::new();   // 【追加 0.12811】横の位置が中央の書式の番号 (+6 のビット 2〜4 が 3)
@@ -286,16 +458,30 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
             }
             0x23 if len >= 5 => bk.sheet(b[p + 2] as usize).name = Some((d, len - 4)),
             0x1b if len > 4 && u16_at(b, p) == 0x36b0 && u16_at(b, p + 2) < 256 => bk.sheet(u16_at(b, p + 2)).name = Some((d, len - 4)),
-            0x0106 => if levels.len() < LEVELS { levels.push((0, 0)); },
-            0x0107 => { levels.pop(); }
-            0x0800 if len == 2 || len == 4 => if let Some(l) = levels.last_mut() {
-                let n = if len == 4 { u32_at(b, p) as i32 as i64 } else { row as i64 };
-                *l = (l.1, (l.1 + n).max(0));
-            },
-            0x0801 if len == 4 && levels.len() >= 4 && ranges.len() < RANGES => {
-                let f = if b[p + 3] & 0x80 != 0 && b[p] >> 4 & 7 == 0 { match b[p + 2] { 0x7a.. => 0x7b, 0x63.. => 0x79, _ => 0x20 | b[p] & 15 } } else { b[p] & 0x7F };
-                if f != 0x7F { ranges.push(([levels[1], levels[2], levels[3]].map(|(a, z)| (a, z - 1)), f)); }
+            0x1b if len >= 35 && u16_at(b, p) == 0x0fd2 => { styles2.insert(b[p + 2], style_of(&b[p + 2..p + 35])); }
+            0x0804 if len >= 4 => {
+                base = stack.len();
+                sect = match b[p + 2] {
+                    1 => Sect::Default,
+                    2 if len >= 6 => if b[p + 5] == 0x20 { Sect::RowH } else { Sect::ColW },
+                    3 if len >= 5 => if b[p + 4] == 1 { Sect::Lines } else { Sect::Cells },
+                    _ => Sect::Other,
+                };
             }
+            0x0802 if len >= 2 => pending = Some(row as u16),
+            0x0803 if len >= 2 => if let (Some(f), Some(n)) = (stack.last_mut(), defs.get(&(row as u16))) { if f.items.len() < RANGES { let span = f.span; f.items.push((span, Item::Sub(n.clone()))); } },
+            0x0106 => if stack.len() < LEVELS { stack.push(Frame { span: (0, 0), items: Vec::new(), def: pending.take() }); },
+            0x0107 => if let Some(f) = stack.pop() {
+                let node = Rc::new(f.items);
+                if let Some(id) = f.def { defs.insert(id, node.clone()); }
+                if stack.len() == base { if sect != Sect::Other { expand(sect, &node, 0, &mut [(0, 0); 3], &mut entries, &mut walk_room); } }
+                else if stack.len() > base && let Some(up) = stack.last_mut() && up.items.len() < RANGES { let span = up.span; up.items.push((span, Item::Sub(node))); }
+            },
+            0x0800 if len == 2 || len == 4 => if let Some(f) = stack.last_mut() {
+                let n = if len == 4 { u32_at(b, p) as i32 as i64 } else { row as i64 };
+                f.span = (f.span.1, (f.span.1 + n).clamp(0, 1 << 20));
+            },
+            0x0801 => if let Some(f) = stack.last_mut() && f.items.len() < RANGES { let span = f.span; f.items.push((span, Item::Leaf(&b[p..end]))); },
             _ => {}
         }
         i = end;
@@ -325,6 +511,13 @@ fn read_r3(b: &[u8], bk: &mut Book) -> i32 {
                 if let Some(&l) = id.and_then(|i| styles.get(&i)) && l != PLAIN { for c in a..=z.min(255) { bk.dress((sh, r, c), l); } }
             }
         }
+    }
+    apply_entries(bk, &entries, &styles2);   // 値の無いセルもできるので、表示形式より先に
+    // 【追加 0.12931】範囲の項目のうち表示形式 (長さ 4) は、下の ranges にまとめて付ける
+    for e in entries.iter().filter(|e| e.sect == Sect::Cells && e.data.len() == 4) {
+        let d = e.data;
+        let f = if d[3] & 0x80 != 0 && d[0] >> 4 & 7 == 0 { match d[2] { 0x7a.. => 0x7b, 0x63.. => 0x79, _ => 0x20 | d[0] & 15 } } else { d[0] & 0x7F };
+        if f != 0x7F && ranges.len() < RANGES { ranges.push((e.at, f)); }
     }
     // 表示形式をセルに付ける
     for c in &mut bk.cells {
@@ -423,12 +616,17 @@ pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, cap: usize) -> i32 {
         for &c in &s.hidden { j.sep().num(c as f64); }
         j.raw("]").k("heights").raw("[");
         for &(r, h) in &s.heights { j.sep().raw("[").num(r as f64).sep().num(h as f64 / 32.0).raw("]"); }
+        j.raw("]").k("wide").raw("[");
+        for &(c, w) in &s.wide { j.sep().raw("[").num(c as f64).sep().num(w as f64 / 256.0).raw("]"); }
         j.raw("]").k("cells").raw("[");
         while at < bk.cells.len() && bk.cells[at].sheet == si {
             let c = &bk.cells[at];
             at += 1;
-            let x = *seen.entry((c.fmt, c.align, c.look)).or_insert_with(|| {
-                let v = (if c.fmt == 0xFF { "General".into() } else { code(c.fmt, ja, release(b) == 2) }, c.align, c.look);
+            let st = bk.looks[c.look].st;
+            let side = if matches!(st.h, 1..=3) { st.h } else { c.align };   // 【追加 0.12931】書式の横の位置があればそれ
+            let align = if c.align == 4 { 4 } else { side };
+            let x = *seen.entry((c.fmt, align, c.look)).or_insert_with(|| {
+                let v = (if c.fmt == 0xFF { "General".into() } else { code(c.fmt, ja, release(b) == 2) }, align, c.look);
                 xfs.iter().position(|o| *o == v).unwrap_or_else(|| { xfs.push(v); xfs.len() - 1 })
             });
             j.sep().raw("[").num(c.row as f64).sep().num(c.col as f64).sep().num(x as f64).sep();
@@ -454,7 +652,15 @@ pub unsafe extern "C" fn lotus_book(p: *const u8, n: usize, cap: usize) -> i32 {
         let l = &bk.looks[*l];
         j.sep().raw("[").str(f).sep().num(*a as f64).sep();
         if l.line == [0; 4] { j.raw("0"); } else { j.raw("["); for v in l.line { j.sep().num(v as f64); } j.raw("]"); }
-        j.sep().num(faces.iter().position(|f| f.0 == l.font).map_or(-1.0, |i| i as f64)).sep().num(l.under as u8 as f64).sep().num(l.bold as u8 as f64).sep().num(l.big as f64).raw("]");
+        j.sep().num(faces.iter().position(|f| f.0 == l.font).map_or(-1.0, |i| i as f64)).sep().num((l.under || l.st.under) as u8 as f64).sep().num((l.bold || l.st.bold) as u8 as f64).sep().num(l.big as f64);
+        // 【追加 0.12931】8 番目: [地の色 (RGB か -1), 字の色, 大きさ pt, 縦の位置, 折り返し, 両端, 罫線の色 (左・右・上・下)]
+        if l.st != NO_STYLE || l.ink != [239; 4] {
+            let text = if l.st.color == 0xFFFF { -1.0 } else { painted(l.st.color).map_or(0.0, |v| v as f64) };
+            j.sep().raw("[").num(painted(l.st.fill).map_or(-1.0, |v| v as f64)).sep().num(text).sep().num(l.st.size as f64).sep().num(l.st.v as f64).sep().num(l.st.wrap as u8 as f64).sep().num((l.st.h == 6) as u8 as f64).sep().raw("[");
+            for &c in &l.ink { j.sep().num(painted(c as u16).map_or(0.0, |v| v as f64)); }
+            j.raw("]]");
+        }
+        j.raw("]");
     }
     j.raw("]").k("fonts").raw("[");
     for (_, f) in &faces {

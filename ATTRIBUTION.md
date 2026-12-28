@@ -145,6 +145,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | [jbig2dec](https://jbig2dec.com/) (Artifex Software) | AGPL-3.0+ | JBIG2 の復号の答え合わせ | 結果と規格の表の値を突き合わせただけで、コードは写していない (0.12361、`rust/kernels/src/jbig2.rs`) |
 | [Namazu](http://www.namazu.org/) 2.0.21 の filter/taro56.pl | GPL-2.0+ | 一太郎 Ver.5・6 の本文の位置と制御の並びの長さ | 決まりを移して自前で書いた (0.11921、`rust/kernels/src/taro_old.rs`)。同じ配布物の試験用の文書を見て Ver.4 の形も確かめた (見本は同梱していない) |
 | [libwps](https://libwps.sourceforge.net/) 0.4.14 | MPL-2.0・LGPL-2.1+ | Lotus 1-2-3 (WK1・WK3・WK4・123) の記録の並び | 形式の説明として読み、自前で書いた (0.11921、`rust/kernels/src/lotus.rs`。コードは同梱していない) |
+| [Gnumeric](https://gitlab.gnome.org/GNOME/gnumeric) の plugins/lotus-123/lotus.c (The Gnumeric の作者たち) | GPL-2.0 または GPL-3.0 (どちらかを選ぶ) | 1-2-3 の 240 色の表 (lotus_color_table) | 表の値を移した (0.12931、`rust/kernels/src/lotus.rs`。ほかのコードは写していない) |
 | [MPXJ](https://github.com/joniles/mpxj) 15.0.0 (Jon Iles) | LGPL-2.1+ | MS Project の .mpp の版ごと (2000〜2003・2007・2010 以降) の並び、消した記録・空の行・手動の作業・合言葉の印の見分け | 読み方を参考にして自前で書き、試験データで答え合わせをした (0.12321、`rust/kernels/src/mpp.rs`。コードと見本は同梱していない) |
 | [msg-extractor](https://github.com/TeamMsgExtractor/msg-extractor) | GPL-3.0 | Outlook の .msg の署名つきメール (smime.p7m) の扱い | 情報だけ使って自前で書いた (0.12322、`rust/kernels/src/msg.rs`・`mime.rs`。コードと見本は同梱していない) |
 | [libvisio](https://github.com/LibreOffice/libvisio) の VSDContentCollector.cpp | MPL-2.0 | Visio の塗りの模様・グラデーションの番号と向きの対応、FillGradientDir の中心 | 対応だけ参考にして自前で書いた (0.12324、`rust/kernels/src/vsd_layout.rs`。コードは写していない) |

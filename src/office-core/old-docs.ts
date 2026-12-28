@@ -24,8 +24,8 @@ interface RawForm { f?: number[]; i?: number[]; c?: number; }
 interface RawLine extends RawForm { b: number; t?: undefined; cells: [number, number, RawText][]; v: [number, boolean, boolean, number, number, number?, number?][]; m: [number, number, number, number?][]; u: [number, number, number, number?][]; w: number; }   // 【変更 0.12151】終わりに色の番号
 interface RawTaro { ver: number; title: string; salvaged: boolean; page: number[] | null; pics: [number, number, number, number, number, number, string, string, number][]; rows: boolean; start: number; heads: [number, number, number, string][]; paras: (RawText | ({ b: number; t: RawText } & RawForm) | RawLine)[]; }   // 部品の返す、古い一太郎の文書
 interface RawLotus {   // 部品の返す、Lotus 1-2-3 のブック
-  ja: boolean; cut: boolean; xfs: [string, number, number[] | 0, number, number, number?, number?][]; fonts: [string, number, number, number][];
-  sheets: { name: string; defw: number; cols: [number, number][]; hidden: number[]; heights: [number, number][]; cells: [number, number, number, number | string | null | false][] }[];
+  ja: boolean; cut: boolean; xfs: [string, number, number[] | 0, number, number, number?, number?, [number, number, number, number, number, number, number[]]?][]; fonts: [string, number, number, number][];
+  sheets: { name: string; defw: number; cols: [number, number][]; wide?: [number, number][]; hidden: number[]; heights: [number, number][]; cells: [number, number, number, number | string | null | false][] }[];
 }
 
 /* 一太郎 Ver.4〜6 (先頭が「DOC\0」) と Ver.2・3 (.jxw) の文書を読む。ctl は Ver.2・3 の用紙の設定のファイル (同じ名前の .ctl。無ければ、いちばん長い行に合わせた A4)、atr は飾りのファイル (.atr)。
@@ -163,12 +163,15 @@ export function readJac(bytes: Uint8Array): { wb: XlWorkbook; cut: boolean } {
 function bookOf(r: RawLotus, about: Pick<XlWorkbook, 'format' | 'fitGeneral' | 'defaultFont'>): { wb: XlWorkbook; cut: boolean } {
   const wb: XlWorkbook = {
     ...about, date1904: false, active: 0,
-    xfs: r.xfs.map(([fmt, a, line, f, u, bold, big]) => {
+    xfs: r.xfs.map(([fmt, a, line, f, u, bold, big, more]) => {
       const face = r.fonts[f];
       // 【追加 0.12641】日本語版の倍角: 縦横は 2 倍、片方だけは 1.5 倍の大きさで出す (縦か横だけを伸ばす字は作れない)
       const sz = big ? (face ? face[1] : about.defaultFont!.sz!) * (big === 2 ? 2 : 1.5) : face ? face[1] : null;
-      const font: XlFont | null = face || u || bold || big ? { name: face ? face[0] : null, sz, b: !!face?.[2] || !!bold, i: !!face?.[3], u: u ? 'single' : null, strike: false, color: null, va: null } : null;
-      return { font, fill: null, border: line ? borderOf(line) : null, align: align(a), fmt };
+      // 【追加 0.12931】.123 の書式: [地の色, 字の色, 大きさ, 縦の位置, 折り返し, 両端, 罫線の色]
+      const [fill, color, size, va, wrap, justify, ink] = more || [-1, -1, 0, 0, 0, 0, undefined];
+      const font: XlFont | null = face || u || bold || big || color >= 0 || size ? { name: face ? face[0] : null, sz: size || sz, b: !!face?.[2] || !!bold, i: !!face?.[3], u: u ? 'single' : null, strike: false, color: color >= 0 ? rgbHex(color) : null, va: null } : null;
+      const al = align(a), v = va === 1 ? 'top' : va === 2 ? 'center' : null;
+      return { font, fill: fill >= 0 ? rgbHex(fill) : null, border: line ? borderOf(line, ink) : null, align: al || v || wrap || justify ? { h: justify ? 'justify' : al?.h ?? null, v, wrap: !!wrap, indent: 0, rot: 0, shrink: false } : null, fmt };
     }),
     sheets: r.sheets.map((s, i) => {
       let built: XlSheet | null = null;   // 開いたときに 1 度だけ作る
@@ -179,9 +182,9 @@ function bookOf(r: RawLotus, about: Pick<XlWorkbook, 'format' | 'fitGeneral' | '
 }
 const align = (n: number): XlAlign | null => n ? { h: n === 2 ? 'right' : n === 3 ? 'center' : 'left', v: null, wrap: false, indent: 0, rot: 0, shrink: false } : null;   // セルの横のそろえ (0 は指定なし)
 // 【追加 0.11961】セルの罫線。線の番号は 1 細線、2 二重線、3 太線、4・5 点線、6〜 破線・鎖線
-function borderOf([l, r, t, b]: number[]): XlBorder {
-  const side = (n: number): XlBorderSide | null => n ? { style: ['thin', 'double', 'medium', 'dotted', 'dotted'][n - 1] || 'dashed', color: '#000000' } : null;   // 線の種類の番号を罫線に (0 = 線なし)
-  return { l: side(l), r: side(r), t: side(t), b: side(b) };
+function borderOf([l, r, t, b]: number[], ink?: number[]): XlBorder {
+  const side = (n: number, k: number): XlBorderSide | null => n ? { style: ['thin', 'double', 'medium', 'dotted', 'dotted'][n - 1] || 'dashed', color: ink ? rgbHex(ink[k]!) : '#000000' } : null;   // 線の種類の番号を罫線に (0 = 線なし)
+  return { l: side(l, 0), r: side(r, 1), t: side(t, 2), b: side(b, 3) };
 }
 // シート 1 枚の物を作る (番号は 0 始まりから 1 始まりに)
 function sheetOf(s: RawLotus['sheets'][number]): XlSheet {
@@ -199,6 +202,7 @@ function sheetOf(s: RawLotus['sheets'][number]): XlSheet {
   for (const [r, h] of s.heights) rowOf(r).ht = h;
   const defw = s.defw || 9;
   const widths = new Map<number, number>(s.cols), hidden = new Set(s.hidden);
+  for (const [c, pt] of s.wide || []) widths.set(c, Math.round(pt * 96 / 72 / 7.33 * 100) / 100);   // 【追加 0.12931】.123 の列の幅は pt (字の数に直す)
   for (const c of hidden) if (!widths.has(c)) widths.set(c, defw);
   const cols = [...widths].sort((a, b) => a[0] - b[0]).map(([c, w]) => ({ min: c + 1, max: c + 1, width: w, hidden: w === 0 || hidden.has(c), s: 0 }));
   return { rows, cols, merges: [], links: new Map(), drawings: [], freeze: null, showGrid: true, showZeros: true, defRowHt: null, defColW: defw, baseColW: defw, zeroHeight: false };
