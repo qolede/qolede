@@ -170,7 +170,7 @@ fn tail_dash(b: &B, o: i64, t: i64, end: i64) -> Option<String> {
 /// 【追加 0.12671】色の変わる塗り (模様 256) の向き。形の「輪郭の位置」の並びに、輪郭でなく指定の塊 [u16 種類][u16 長さ] があるものを読む (PDF と照合した)。
 /// - 種類 2 (長さ 40): 長方形。左上の角が塗りの色で、角からの横と縦の距離の和が 幅 × 0.877 の所で地の色 (45 度の直線の変化)
 /// - 種類 1 (長さ 32): 矢印。輪郭の 1 つ目の点が外形の辺の中ほどにあれば、そこ (先端) が塗りの色で、向かいの辺が地の色。向かいの辺の中ほどにも点があれば
-///   両矢印で、中央が塗りの色、両端が地の色の 77%。当てはまらない形 (三角など) は None (上から下のまま)
+///   両矢印で、中央が塗りの色、両端が地の色の 77%。当てはまらない形は None (上から下のまま)。頂点が上の三角は下の 0.12731
 fn gradient(b: &B, o: i64, end: i64, offs: &[i64], id: i64, c1: &str, c2: &str) -> Option<String> {
     let (x1, y1, x2, y2) = (b.bei(o + 20)?, b.bei(o + 24)?, b.bei(o + 28)?, b.bei(o + 32)?);
     let spec = offs.iter().find_map(|&off| [o + off, o + off + 2].into_iter().find_map(|p| match (b.be16(p), b.be16(p + 2)) {
@@ -199,7 +199,20 @@ fn gradient(b: &B, o: i64, end: i64, offs: &[i64], id: i64, c1: &str, c2: &str) 
     // 辺の中ほどの点: 0 上、1 下、2 左、3 右
     let side = |p: (i64, i64)| if near(p.0, mx, w) && near(p.1, y1, h) { Some(0) } else if near(p.0, mx, w) && near(p.1, y2, h) { Some(1) }
         else if near(p.1, my, h) && near(p.0, x1, w) { Some(2) } else if near(p.1, my, h) && near(p.0, x2, w) { Some(3) } else { None };
-    let tip = side(pt(0))?;
+    // 【追加 0.12731】頂点が上の三角 (底の 2 点が同じ高さ、頂点の横の位置はその中ほど) は、左から右へ変わる。PDF の帯の色で、
+    // 底の左の点が 0.24、右の点が 0.75 (4 個とも同じ)。それを両側へ延ばした所が塗りの色と地の色
+    let Some(tip) = side(pt(0)) else {
+        let mut p: Vec<(i64, i64)> = (0..n).map(pt).collect();
+        if p.len() == 4 && p[0] == p[3] { p.pop(); }
+        if spec != 1 || p.len() != 3 { return None; }
+        p.sort_by_key(|q| q.1);
+        let [top, a, z] = [p[0], p[1], p[2]];
+        let (l, r) = (a.0.min(z.0), a.0.max(z.0));
+        if a.1 != z.1 || top.1 >= a.1 || r <= l || !near(top.0 * 2, l + r, 2 * (r - l)) { return None; }
+        let step = (r - l) as f64 / 0.51;
+        let from = l as f64 - 0.24 * step;
+        return line(from, a.1 as f64, from + step, a.1 as f64, &[(0, c1), (2, c2)]);
+    };
     let (fx, fy) = (mx as f64, my as f64);
     let ends = [(fx, y1 as f64), (fx, y2 as f64), (x1 as f64, fy), (x2 as f64, fy)];
     let (a, z) = (ends[tip], ends[tip ^ 1]);

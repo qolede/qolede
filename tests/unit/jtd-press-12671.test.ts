@@ -62,8 +62,13 @@ describe('一太郎の図形の色の変わる塗りの向き', () => {
     expect((at as number[])[1]).toBe((at as number[])[3]);   // 左右の向き
     expect((stops as unknown[]).length).toBe(3);
   });
+  test('頂点が上の三角は、左から右へ', () => {
+    const [at, stops] = grad(JtdFig.figures(graded([[0, 200], [51, 0], [102, 200]], spec(1, 32)))[0].svg);
+    expect(at).toEqual([-48, 200, 152, 200]);
+    expect(stops).toEqual([[0, '#00ccff'], [1, '#ff0000']]);
+  });
   test('先端が辺の中ほどに無い形と、指定の塊の無い形は、上から下のまま', () => {
-    const tri = [[0, 200], [50, 0], [100, 200]];
+    const tri = [[0, 200], [0, 0], [100, 200]];
     expect(JtdFig.figures(graded(tri, spec(1, 32)))[0].svg).toContain('x1="0" y1="0" x2="0" y2="1"');
     expect(JtdFig.figures(graded(down, []))[0].svg).toContain('x1="0" y1="0" x2="0" y2="1"');
   });
