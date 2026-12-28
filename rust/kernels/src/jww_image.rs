@@ -114,26 +114,28 @@ struct Img { path: Vec<u16>, width: f64, height: f64, extra: Vec<Vec<u16>> }
 fn parse_image(t: &[u16]) -> Option<Img> {
     if !(t.len() >= 4 && t[..4] == [0x5E, 0x40, 0x42, 0x4D]) { return None; }
     let parts = split_seps(&t[4..], |c| c == 0x2C);
-    if parts.len() < 3 { return None; }
+    if parts.len() < 2 { return None; }
     // 【修正 0.12451】ファイルの名前の中の「,」: 数の並びが始まる所 (そこから後ろが全部、数か空) の前までを名前にする。0.12421 までは名前の後ろ半分を幅と
     //   読もうとして、画像も枠も出なかった。そういう所が無ければ今までどおり最初の「,」で分ける
     let is_num = |x: &[u16]| { let x = trim(x); x.is_empty() || number(x).is_finite() };
     let k = (1..parts.len() - 1).find(|&k| !trim(parts[k]).is_empty() && parts[k..].iter().all(|x| is_num(x))).unwrap_or(1);
     let path = parts[..k].join(&0x2C);
     let parts = &parts[k - 1..];
-    let (p1, p2) = (trim(parts[1]), trim(parts[2]));
-    let (width, height) = (number(p1), number(p2));
-    if path.is_empty() || p1.is_empty() || p2.is_empty() || !width.is_finite() || !height.is_finite() || width == 0.0 || height == 0.0 { return None; }
-    Some(Img { path, width, height, extra: parts[3..].iter().map(|x| trim(x).to_vec()).collect() })
+    let (p1, p2) = (trim(parts[1]), parts.get(2).map_or(&[] as &[u16], |x| trim(x)));
+    let width = number(p1);
+    // 【変更 0.12951】値が 1 つだけなら高さは幅と同じ。幅か高さが 0.1 未満なら描かない (仕様書 7)
+    let height = if p2.is_empty() { width } else { number(p2) };
+    if path.is_empty() || p1.is_empty() || !(width >= 0.1 && width.is_finite()) || !(height >= 0.1 && height.is_finite()) { return None; }
+    Some(Img { path, width, height, extra: parts.iter().skip(3).map(|x| trim(x).to_vec()).collect() })
 }
 /// jwwImageTrim: (左, 下, 幅, 縦横比)。トリミングしていなければ None
 fn image_trim(r: &Img) -> Option<[f64; 4]> {
     let v = |k: usize| r.extra.get(k).map(|x| if x.is_empty() { f64::NAN } else { number(x) });
     let (left, bottom, width) = (v(0), v(1), v(2));
-    let width = width?;
-    if !(width > 0.0) || !width.is_finite() { return None; }
-    let l = match left { Some(x) if x.is_finite() => x, _ => 0.0 };
-    let b = match bottom { Some(x) if x.is_finite() => x, _ => 0.0 };
+    // 【変更 0.12951】a・b・c がそろわなければ 0,0,1 (トリミングなし)。左端が負なら 0 (下端の負は描く側で下を切る)
+    let (width, l, b) = (width?, left?, bottom?);
+    if !(width > 0.0) || !width.is_finite() || !l.is_finite() || !b.is_finite() { return None; }
+    let l = l.max(0.0);
     if width == 1.0 && l == 0.0 && b == 0.0 { return None; }
     Some([l, b, width, (r.height / r.width).abs()])
 }
@@ -229,6 +231,8 @@ pub(crate) fn place_images(o: Vec<f64>, names: &[Vec<u16>]) -> Vec<f64> {   // �
                 let mut j = i + 13;
                 let mut n = o[i + 12];
                 while n > 0.0 { if o[j] == crate::jww_text::SET_ROT { rot = o[j + 1]; } j += 1 + set_len(o[j]); n -= 1.0; }
+                // 【追加 0.12951】^@BM の 7 番目の値は回転角 (度、反時計回り。仕様書 7)。0 か無ければ文字の角度
+                if let Some(x) = r.extra.get(3).filter(|x| !x.is_empty()).map(|x| number(x)).filter(|x| x.is_finite() && *x != 0.0) { rot = x; }
                 let a = rot * PI / 180.0;
                 let (c, s) = (crate::acis::cos(a), crate::acis::sin(a));
                 let at = |u: f64, v: f64| [sx + u * c - v * s, sy + u * s + v * c];

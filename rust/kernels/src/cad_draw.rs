@@ -326,6 +326,15 @@ pub extern "C" fn cad_draw_step(h: usize, budget: usize) -> i32 {
 
 fn to_screen(r: &Run, x: f64, y: f64) -> (f64, f64) { (x * r.scale + r.tx, -y * r.scale + r.ty) }   // 図面の座標 (x, y) を画面の座標にする (拡大して移動し、y を反転)
 
+fn jww_dash_factor(pattern: &[f64], dx: f64, dy: f64, scale: f64, unit: f64) -> f64 {   // Jw_cad の直線の模様の伸び縮みの倍率
+    let (mut sum, mut max) = (0.0f64, 0.0f64);
+    for &d in pattern { let a = d.abs(); sum += a; if a > max { max = a; } }
+    let one = sum * unit;
+    let (major, len) = (jmax(dx.abs(), dy.abs()) * scale, (dx * dx + dy * dy).sqrt() * scale);
+    if !(max * unit >= 1.0) || !(major > 0.0) || !len.is_finite() { return 1.0; }
+    len / (jmax(1.0, (major / one + 1e-9).floor()) * one)
+}
+
 fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: &mut Vec<f64>) {   // 図形 1 つ e を画面の描画命令 o にする。線の太さ・色・線種を決め、種類 (線・円・折れ線・塗りなど) ごとに命令を出す
     let k = e[0] as u32;
     let g = &e[HEAD..];
@@ -340,7 +349,12 @@ fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: 
     let mut dash: Option<usize> = None;
     if pat >= 0.0 {
         let pi = pat as usize;
-        let lts0 = e[8];
+        let mut lts0 = e[8];
+        // 【追加 0.12951】負の尺度は Jw_cad の点線・鎖線: 直線は整数個の模様が入るように伸び縮みさせる (jwwDashFactor と同じ)
+        if lts0 < 0.0 {
+            lts0 = -lts0;
+            if k == K_LINE { lts0 *= jww_dash_factor(&s.dashes[pi], g[2] - g[0], g[3] - g[1], r.scale, eff * lts0); }
+        }
         let m = &mut memo[pi];
         if !(m.valid && m.scale == eff && m.lts == lts0) {
             let src = &s.dashes[pi];
@@ -389,7 +403,7 @@ fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: 
             else if sweep > tau { sweep %= tau; if sweep == 0.0 { sweep = tau; } }
             seg_len = rad.abs() * sweep * r.scale;
         }
-        let connects = match r.last_pt {
+        let connects = !(k == K_LINE && e[8] < 0.0) && match r.last_pt {
             Some((lx, ly)) => r.last_lt == lt_name && hypot(sx - lx, sy - ly) * r.scale < 1.5,
             None => false,
         };
@@ -539,7 +553,9 @@ fn base_of(va: f64) -> f64 { if va == 1.0 { 1.0 } else if va == 2.0 { 2.0 } else
 /// [位置 x・y, 高さ, 書体の倍率, 書体の番号, 太字, 横の揃え, 縦の揃え, 縦書き, 回転 (度), 幅の比, 鏡像, 斜体 (度), 字の並びの長さ, 字間, 文字の番号, UTF-16 の数, UTF-16…]
 /// 【追加 0.11311】Jw_cad のランダム線 (_paintJwwRandom と randomWave と同じ)。g は 形 (0 線・1 円弧・2 円)、形 (32 ビット)、振幅、ピッチ、形ごとの値 6 つ
 fn paint_random(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
-    let (shape, pattern, wide, pitch0) = (g[0] as i32, g[1], g[2], g[3]);
+    let (shape, pattern) = (g[0] as i32, g[1]);
+    let z = if g[3] < 0.0 { -(r.scale * r.comp) } else { 1.0 };   // 【追加 0.12951】負の振幅・ピッチは用紙の mm
+    let (amp, base) = (g[2] * z, g[3] * z);
     let h = &g[4..];
     let mut pts: Vec<(f64, f64)> = Vec::new();
     let mut closed = false;
@@ -570,33 +586,34 @@ fn paint_random(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
         }
     }
     // 波立たせる (randomWave)
+    let mut w: Vec<(f64, f64)> = pts.clone();
     let mut total = 0.0;
     for i in 1..pts.len() { total += hypot(pts[i].0 - pts[i - 1].0, pts[i].1 - pts[i - 1].1); }
-    let pitch = jmax(1.0, pitch0);
-    let mut w: Vec<(f64, f64)> = pts.clone();
-    if total > pitch && !(total / pitch > 20000.0) {
+    if amp >= 0.25 && base > 0.0 && !(total / jmax(2.0, base) > 20000.0) {
         let pat: u32 = if pattern.is_finite() { (pattern.trunc() as i64) as u32 } else { 0 };
-        w = vec![pts[0]];
+        let mut out = vec![pts[0]];
         let mut k: u32 = 0;
-        let mut next = pitch;
-        let mut run = 0.0;
+        let mut need = 1.0;
         for i in 1..pts.len() {
             let (x0, y0) = pts[i - 1];
             let (x1, y1) = pts[i];
-            let len = hypot(x1 - x0, y1 - y0);
-            if len <= 0.0 { continue; }
-            let nx = -(y1 - y0) / len;
-            let ny = (x1 - x0) / len;
-            while next < run + len && next < total - pitch / 2.0 {
-                let t = (next - run) / len;
-                let up = if (pat >> (k % 32)) & 1 == 1 { 1.0 } else { -1.0 };
-                w.push((x0 + (x1 - x0) * t + nx * wide * up, y0 + (y1 - y0) * t + ny * wide * up));
+            let (dx, dy) = (x1 - x0, y1 - y0);
+            let (ax, ay) = (dx.abs(), dy.abs());
+            let major = jmax(ax, ay);
+            if !(major > 0.0) { continue; }
+            let u = major / jmax(2.0, base * (1.41 - 0.4 * (jmin(ax, ay) / major)));
+            let mut pos = 0.0;
+            while pos + need < u - 1e-9 {
+                pos += need;
+                need = 1.0;
+                let t = pos / u;
+                let off = if (pat >> (31 - (k % 32))) & 1 == 1 { -amp } else { amp };
+                out.push(if ax >= ay { (x0 + dx * t, y0 + dy * t + off) } else { (x0 + dx * t + off, y0 + dy * t) });
                 k = k.wrapping_add(1);
-                next += pitch;
             }
-            run += len;
+            need -= u - pos;
         }
-        w.push(pts[pts.len() - 1]);
+        if out.len() > 1 { out.push(pts[pts.len() - 1]); w = out; }
     }
     o.extend_from_slice(&[O_SAVE, O_RAWDASH, 0.0, O_BEGIN]);
     for (i, p) in w.iter().enumerate() { o.extend_from_slice(&[if i == 0 { O_MOVE } else { O_LINE }, p.0, p.1]); }

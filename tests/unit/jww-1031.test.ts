@@ -48,7 +48,7 @@ describe('G3 画像 (^@BM) と同梱画像の一覧', () => {
   });
   test('同梱でない画像は、ファイル名だけを覚えて同じフォルダから探す', async () => {
     const doc: any = await JwwReader.parse(drawing([text(ascii('^@BMC:\\img\\Site.JPG,10,5,0,0,1,0,255,255,255'))]));
-    expect(doc._sxfRasters).toEqual([{ figId: '', name: 'C:\\img\\Site.JPG', file: 'Site.JPG' }]);
+    expect(doc._sxfRasters).toEqual([{ figId: '', name: 'C:\\img\\Site.JPG', file: 'Site.JPG', fitAspect: true }]);
   });
   test('同梱の一覧に無い %temp% の画像は、中身なし (青い枠のまま)', async () => {
     const doc: any = await JwwReader.parse(drawing([text(ascii('^@BM%TEMP%none.bmp,10,5'))], { images: [] }));

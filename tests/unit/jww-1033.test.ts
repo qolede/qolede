@@ -37,7 +37,7 @@ describe('図形の無い図面 (版 700)', () => {
   test('見出しの終わりから図形の一覧 (件数 0)・部分図・同梱画像を読む (0.1032 までは開けなかった)', async () => {
     const doc: any = await JwwReader.parse(buf([...fullHeader(), ...w(0), ...w(0), ...dw(0)]));
     expect(all(doc)).toEqual([]);
-    expect(doc._jww).toEqual({ paper: 'A3', groups: [] });
+    expect(doc._jww).toEqual({ paper: 'A3', groups: [], dashStretch: true });
   });
   test('図形が無く部分図だけある図面', async () => {
     const doc: any = await JwwReader.parse(buf([...fullHeader(), ...w(0), ...w(1), ...newClass('CDataList'), ...base(), ...dw(1), ...dw(0), ...dw(0), ...cs(ascii('B')), ...w(1), ...newClass('CDataSen'), ...line(0, 0, 1, 1), ...dw(0)]));

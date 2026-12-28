@@ -77,7 +77,7 @@ describe('ezjww と同じに読む (組み立てた JWC)', () => {
       arcs: [{ c: [259, 183], r: 50, fl: 10000, s: 0, e: 0, t: 0 }, { c: [100, 100], r: 20, fl: 10000, s: 30, e: 120, t: 15 },
         { c: [200, 100], r: 30, fl: 5000, s: 10, e: 200, t: 30 }, { c: [300, 100], r: 10, fl: 20000, s: 0, e: 360, t: 0 },
         { c: [400, 100], r: 15, fl: 10000, s: -30, e: 400, t: 0 }],
-      texts: [{ s: [50, 50], e: [80, 60], preset: 3, layer: 0x02, bytes: [0x41, 0x42, 0x83, 0x41] }, { s: [60, 70], e: [90, 70], preset: 0, layer: 0x02, bytes: [0x31, 0x32, 0x33] }],
+      texts: [{ s: [50, 50], e: [80, 60], preset: 3, layer: 0x02, bytes: [0x41, 0x42, 0x83, 0x41] }, { s: [60, 70], e: [90, 70], preset: 2, layer: 0x02, bytes: [0x31, 0x32, 0x33] }],
       points: [[5, 6, 0x01, 3]], temps: [[7, 8, 0x10]]
     });
     const r = compare(u8);
@@ -126,11 +126,11 @@ describe('ezjww と違う所: 壊れた記録と長さ 0 の基線の文字', ()
     expect(w.count).toBe(3);
     expect(w.samples.join('\n')).toMatch(/線色の番号が 47 の壊れた記録/);
   });
-  test('長さ 0 の基線の文字は、大きさの表の大きさで水平に描く (表 0 は 2.0 mm)', async () => {
+  test('長さ 0 の基線の文字は、大きさの表の大きさで水平に描く (文字種 0 は描かない)', async () => {
     const u8 = makeJwc({ texts: [{ s: [100, 100], e: [100, 100], preset: 1, layer: 0, bytes: [0x41] }, { s: [120, 100], e: [120, 100], preset: 0, layer: 0, bytes: [0x42] }] });
     const doc: any = await JwcReader.parse(u8.buffer);
     const t = doc._paperLayouts[0].entitiesArr.filter((e: any) => e instanceof CadText);
-    expect(t.map((e: any) => e.text())).toEqual(['A', 'B']);
+    expect(t.map((e: any) => e.text())).toEqual(['A']);   // 【変更 0.12951】文字種 0 (B) は描かない (仕様書 JWC 4.3)
     for (const e of t) { expect(e.rot).toBe(0); expect(e.h).toBeGreaterThan(0); expect(Number.isFinite(e.fitW ?? 0)).toBe(true); }
   });
 });
