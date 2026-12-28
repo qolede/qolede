@@ -54,4 +54,20 @@ describe('組み終えた所より後ろの用紙のスタイル', () => {
     expect(bl.pageStyles).toEqual([0, 5]);
     expect(bl.map(b => b.page || 0)).toEqual([0, 0, 0, 1]);
   });
+
+  test('切り替えの所の改ページで、本文の無い白い用紙を増やさない', async () => {
+    const pages = async (body: number[]) => {
+      const blocks: any = JtdX.parseBlocks(doc(body), lineMark(1, 3, 3, 3, -20), pageMark)!;
+      const model: any = { formatted: { page, blocks, fonts: new Map() }, blocks: [], boxes: [], images: [], vectors: [], anchors: [], snapTexts: [], warnings: [], stats: {} };
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      await renderJtd(model, host, null, null, '');
+      const out = [...host.querySelectorAll('section.jtd-page')].map(p => p.textContent!.replace(/\s/g, ''));
+      host.remove();
+      return out.length;
+    };
+    const head = u16s.slice(0, 3).flatMap(line), tail = line('丁');
+    const base = await pages([...head, ...change, ...tail]);
+    for (const mid of [[...change, 0x0a, 0x0c], [0x0c, 0x0a, ...change], [...change, 0x0c], [0x0c, ...change]]) expect([mid.join(), await pages([...head, ...mid, ...tail])]).toEqual([mid.join(), base]);
+  });
 });
