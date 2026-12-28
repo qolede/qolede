@@ -82,7 +82,7 @@ function outline(b: Uint8Array, q: number, end: number, out: Out): [string, stri
   for (let i = 0; i < n - 1; i++) {
     const p = pt(i), r = pt(i + 1), a = v(2 * i), c = v(2 * i + 1);
     const f = hasFlags ? b[fb + i] : 0x31;
-    const seg = f & 0x30 && (a[0] || a[1] || c[0] || c[1])
+    const seg = (a[0] || a[1] || c[0] || c[1])   /* 【変更 0.12841】印に 0x30 が無くても向きの値があれば曲線 (rust/kernels の jtd_fig.rs と同じ) */
       ? 'C' + (p[0] + a[0]) + ' ' + (p[1] + a[1]) + ' ' + (r[0] + c[0]) + ' ' + (r[1] + c[1]) + ' ' + r[0] + ' ' + r[1]
       : 'L' + r[0] + ' ' + r[1];
     d += seg;
@@ -205,7 +205,6 @@ function figureBox(b: Uint8Array, o: number): Box | null {
       const v = (i: number) => [bei(b, v0 + 8 * i) ?? 0, bei(b, v0 + 4 + 8 * i) ?? 0];
       for (let i = 0; i < n - 1; i++) {
         const f = fb + n - 1 <= end ? b[fb + i] : 0x31;
-        if (!(f & 0x30)) continue;
         const p0 = pt(i), p3 = pt(i + 1), a = v(2 * i), c = v(2 * i + 1);
         const p1 = [p0[0] + a[0], p0[1] + a[1]], p2 = [p3[0] + c[0], p3[1] + c[1]];
         for (let k = 1; k < 16; k++) {
