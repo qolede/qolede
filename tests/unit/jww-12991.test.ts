@@ -162,3 +162,11 @@ describe('ドット単位の図面の線の太さ', () => {
     }
   });
 });
+describe('版 600 より古いドット単位の図面の線の太さ', () => {
+  test('基本の線色 1〜9 は 300 dpi、拡張線色は 値 ÷ 100 mm', async () => {
+    const [one, nine, ext] = await widths({ version: 420, pens: [0, 3, 0, 0, 0, 0, 0, 0, 0, 12], extPens: { 1: 18 } }, [1, 9, 101]);
+    expect(one).toBeCloseTo(3 * 25.4 / 300);
+    expect(nine).toBeCloseTo(12 * 25.4 / 300);
+    expect(ext).toBeCloseTo(0.18);
+  });
+});
