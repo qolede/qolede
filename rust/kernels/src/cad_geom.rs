@@ -377,7 +377,7 @@ pub unsafe extern "C" fn cad_place(kind: u32, ptr: *const f64, n: usize) { unsaf
     }
 }}
 
-/// 【追加 0.11053】文字 [向き (度), 高さ, 幅係数, 等幅の幅, 字間, 裏返さない (JWW), 位置 x, y, 揃えの点 x, y]
+/// 【追加 0.11053】文字 [向き (度), 高さ, 幅係数, 等幅の幅, 字間, 裏返さない (JWW), 位置 x, y, 揃えの点 x, y, 縦書きか, 等幅の幅が無い時の文字の長さ]
 ///   → [向き, 高さ, 縦横の尺度が違ったか (1 なら幅係数を使う), 幅係数, 等幅の幅を置くか, 幅, 字間を置くか, 字間, 位置 x, y, 揃えの点 x, y]
 fn place_text(pl: &Place, d: &[f64], o: &mut Vec<f64>) {
     let (r0, h, wf, fit_w, fit_sp, unmir) = (d[0], d[1], d[2], d[3], d[4], d[5] != 0.0);
@@ -399,7 +399,27 @@ fn place_text(pl: &Place, d: &[f64], o: &mut Vec<f64>) {
     o.push(if set_w { 1.0 } else { 0.0 }); o.push(fit_w * xk);
     let set_sp = fit_sp.is_finite() && fit_sp != 0.0;
     o.push(if set_sp { 1.0 } else { 0.0 }); o.push(fit_sp * xk);
-    pl.tp(d[6], d[7], o);
+    // 【追加 0.12901】Jw_cad は負の倍率の部分図の文字を、鏡像にした文字の枠の位置に読める向きで描く。
+    //   X の倍率が負なら移した終点から移した始点へ向け、枠が基線の反対側に来る時は基線を字の高さだけずらす (横書きだけ)
+    let (vertical, len) = (d[10] != 0.0, d[11]);
+    if unmir && !vertical && (pl.tsx < 0.0 || pl.tsy < 0.0) {
+        let at = |x: f64, y: f64| { let mut v = Vec::with_capacity(2); pl.tp(x, y, &mut v); (v[0], v[1]) };
+        let t = r0 * PI / 180.0;
+        let (ct, st) = (cos(t), sin(t));
+        let w = if set_w { fit_w } else { len };
+        let s = at(d[6], d[7]);
+        let e = at(d[6] + ct * w, d[7] + st * w);
+        let top = at(d[6] - st * h, d[7] + ct * h);
+        let (from, to) = if pl.tsx < 0.0 { (e, s) } else { (s, e) };
+        let dir = atan2(to.1 - from.1, to.0 - from.0);
+        let up = (top.0 - s.0, top.1 - s.1);
+        let (mut x, mut y) = from;
+        if -sin(dir) * up.0 + cos(dir) * up.1 < 0.0 { x += up.0; y += up.1; }
+        o[0] = dir * 180.0 / PI;
+        o.push(x); o.push(y);
+    } else {
+        pl.tp(d[6], d[7], o);
+    }
     pl.tp(d[8], d[9], o);
 }
 /// 【追加 0.11053】MTEXT [向き (度), 高さ, 枠の幅, 位置 x, y, 既定の高さ, 段の幅, 段の間, 段の高さの数 n, 高さ × n]

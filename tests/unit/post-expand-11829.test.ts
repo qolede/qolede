@@ -116,6 +116,8 @@ describe('ブロックの展開 (0.11052〜)', () => {
         D.clips = new WeakMap();
         let out: CadEntity[] | string;
         try { out = D.transformInsertEntities(ins, blocks[top.name], blocks, 0); } catch (e) { out = 'E:' + (e as Error).message; }
+        // 【追加 0.12901】JWW の負の倍率の部分図の文字の向きと位置は変えたので比べない (jww-12901.test.ts で確かめる)
+        if (unmir && typeof out !== 'string') for (const e of out) if (e instanceof CadText) { e.rot = 0; e.pos = { x: 0, y: 0 } as typeof e.pos; }
         const extra = typeof out === 'string' ? [] : out.map(e => ({
           clips: (D.clips.get(e) || []).map(p => [ser(p), D.invClips.has(p)]),
           own: D.owners?.get(e) || null,

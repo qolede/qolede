@@ -757,7 +757,7 @@ impl<'a> Doc<'a> {
         self.ops.push(OP_MAIN_END);
         let blocks_done = self.blocks(version);
         let mut images = Vec::new();
-        if version >= 700 && list_done && blocks_done && with_images
+        if version >= 630 && list_done && blocks_done && with_images
             && let Err(e) = self.images(&mut images) { warn(&mut self.warns, "JwwReader.readImageList", &e, false); }
         images
     }
@@ -852,7 +852,7 @@ fn pass_jws(b: &[u8], utf8: bool) -> Pass<'_> {
         if b.len() < 452 { return Err(E::Fmt("JWS: 見出し (452 バイト) の途中で終わっています".into())); }
         d.r.pos = 200;
         let hv = d.r.i32()?;
-        if ![351, 420, 600, 700].contains(&hv) { return Err(E::User(format!("この版の JWS (図形登録のファイル) は読めません: {hv}"))); }
+        if ![230, 351, 420, 600, 700].contains(&hv) { return Err(E::User(format!("この版の JWS (図形登録のファイル) は読めません: {hv}"))); }   // 【変更 0.12901】230 を足した
         let ox = d.r.f64()?; let oy = d.r.f64()?;
         let mut scales = [0f64; 16];
         for s in scales.iter_mut() { *s = d.r.f64()?; }
@@ -862,15 +862,18 @@ fn pass_jws(b: &[u8], utf8: bool) -> Pass<'_> {
         at += 2;
         if at + 6 <= d.r.len() && d.r.peek_u16(at)? == 0xFFFF {
             let sch = d.r.peek_u16(at + 2)? as i32;
-            if [351, 420, 600, 700].contains(&sch) { version = sch; }
+            if [230, 351, 420, 600, 700].contains(&sch) { version = sch; }
         }
         d.r.pos = 452;
         let count = d.r.count()?;
         head.push(ox); head.push(oy);
         head.extend_from_slice(&scales);
         meta.k("jws").num(hv as f64).k("version").num(version as f64);
+        let before = d.warns.len();
         let images = d.body(version, count, false);
         let _ = images;
+        // 【追加 0.12901】版 230 は本体が版 230 の JWW と同じ並びのときだけ開く (読み残しや読めない記録があれば断る)
+        if hv == 230 && d.warns.len() > before { return Err(E::User(format!("この版の JWS (図形登録のファイル) は読めません: {hv}"))); }
         d.ops = crate::jww_image::place_images(std::mem::take(&mut d.ops), &[]);   // 【追加 0.10021】
         head[0] = crate::jww_image::text_scale(&d.ops);   // 【追加 0.10022】文字の高さの直しの倍率 (0 は直さない)
         Ok(())

@@ -1817,7 +1817,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   static JWW_CELL_DESCENT = 0.14;
   /** 【追加 0.12871】Jw_cad の縦字で 90 度寝かせる字 (括弧と長音・波線。cad_draw.rs の lies と同じ) */
   static readonly JWW_PUNCT = '、。，．,.､｡';
-  static readonly JWW_LIES = '()<>[]{}｢｣〈〉《》「」『』【】〔〕ー〜～（）＜＞［］｛｝';
+  static readonly JWW_LIES = '()<>[]{}｢｣《》「」『』【】〔〕ー〜～（）［］｛｝';
   static entityColor(pr: EntityProperties, layerColor: CadColor | null | undefined, theme: string, jwwMode: string) {   // 図形の線の色 (JWW の色の設定・レイヤの色・背景を見る)
     const jwwScreen = !!pr.jwwScreenColor && jwwMode === 'screen';
     if (jwwScreen && pr.penNumber === 10) return pr.jwwScreenColor!.toHex();

@@ -154,7 +154,7 @@ pub(crate) fn read_header(u8: &[u8], text_pool_max: usize, records_max: usize, t
     let names_at = at; at += names_len;
     if u8.len() < at { return Err(eof(u8.len(), "file")); }
     if u8.len() > at { return Err(unsupported(at, "file", "ファイルの終わりに説明の付かないバイトがある")); }
-    let ref_base = if c[2] == 0 { pool_start } else if b.u32(texts_at + 16, "text.string_reference")? == 0 && pool_start != 0 { 0 } else { pool_start };   // 文字の記録が指す番地の基。初めの文字の番地が 0 なら 0 から数える作り、それ以外は置き場の始めの番地から
+    let ref_base = if c[2] == 0 { pool_start } else { linear(b.u32(texts_at + 16, "text.string_reference")?) };   // 【変更 0.12901】文字の記録が指す番地の基は、初めの文字の番地 (4 行目の置き場の始めの番地がずれている図面がある)
     let mut cursor = 0usize;   // 文字列の置き場は文字の記録の順に、NUL で終わる文字が隙間なく並んでいるはず (違えば断る)
     for i in 0..c[2] {
         let ref_at = texts_at + 24 * i + 16;
@@ -250,7 +250,8 @@ pub(crate) fn read_records(u8: &[u8], h: &Header, text_bytes: usize, out: &mut V
         if skip_bad_color(&b, at + 27, out)? { continue; }   // 【追加 0.6211】
         let cx = b.f32(at, "arc.center")?; let cy = b.f32(at + 4, "arc.center")?;
         let r = b.f32(at + 8, "arc.radius")?;
-        if !(r > 0.0) { return Err(invalid(at + 8, "arc.radius", "半径が正でない")); }
+        if r == 0.0 { continue; }   // 【追加 0.12901】半径 0 の記録は描く形が無いので飛ばして、図面は開く
+        if r < 0.0 { return Err(invalid(at + 8, "arc.radius", "半径が正でない")); }
         let fl = b.u16(at + 12, "arc.flatness")?;
         if fl == 0 { return Err(invalid(at + 12, "arc.flatness", "扁平率が 0")); }
         let s0 = angle(at + 14)?; let e0 = angle(at + 18)?; let t0 = angle(at + 22)?;

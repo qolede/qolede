@@ -46,13 +46,15 @@ describe('裏返した部分図の文字', () => {
   const drawing = (sx: number, sy: number) => buf([...header(), ...w(1), ...newClass('CDataBlock'), ...base(), ...d(100), ...d(50), ...d(sx), ...d(sy), ...d(0), ...dw(5),
     ...w(1), ...newClass('CDataList'), ...base(), ...dw(5), ...dw(0), ...dw(0), ...cs(ascii('B')), ...w(1), ...newClass('CDataMoji'), ...text(ascii('AB'), { x: 10, y: 0, ex: 15, ey: 0 })]);
   const textOf = async (sx: number, sy: number) => allEntities(await JwwReader.parse(drawing(sx, sy))).find((e: any) => e instanceof CadText);
-  test('左右に裏返すと向きは 180°、上下に裏返すと 0° のまま (字は裏返さない)', async () => {
+  // 【変更 0.12901】Jw_cad の画面で確かめた形: 鏡像にした文字の枠の位置に、読める向きで描く
+  test('左右に裏返しても読める向き、上下に裏返すと基準線の下側 (字は裏返さない)', async () => {
     const lr = await textOf(-1, 1);
-    expect(lr.pos.x).toBeCloseTo(90);
-    expect(Math.abs(((lr.rot % 360) + 360) % 360 - 180)).toBeLessThan(1e-9);
+    expect(lr.pos.x).toBeCloseTo(85);
+    expect(Math.abs(lr.rot % 360)).toBeLessThan(1e-9);
     expect(lr.mirror || 0).toBe(0);
     const ud = await textOf(1, -1);
     expect(Math.abs(ud.rot % 360)).toBeLessThan(1e-9);
+    expect([ud.pos.x, ud.pos.y]).toEqual([expect.closeTo(110), expect.closeTo(47.5)]);
   });
   test('裏返さない置き方は今までどおり (回転だけ足す)', async () => {
     const t = await textOf(1, 1);
