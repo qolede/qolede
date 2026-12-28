@@ -122,6 +122,18 @@ impl Em<'_> {
         let m = match e { E::Msg(m) => self.s(m), E::Range => -1.0 };
         self.out.extend_from_slice(&[WARN, w, m]);
     }
+    /// 【追加 DCZ-V】塗りの透けの段: 記録の行0 の 11 バイト目。0 ならレイヤ ly の表の行 (3 × (ly − 1) 行目) の 11 バイト目。レイヤが決められなければ −1
+    fn fill_level(&self, h0: usize, ly: f64) -> f64 {
+        match self.b(h0, 11) {
+            Some(0) | None => {
+                if !(ly >= 1.0 && ly <= 4096.0) { return -1.0; }
+                let r = (ly as usize - 1) * 3;
+                if self.u(r, 0).ok() != Some(0) || self.u(r, 4).ok() != Some(3) { return -1.0; }
+                self.b(r, 11).map_or(-1.0, |v| v as f64)
+            }
+            Some(v) => v as f64,
+        }
+    }
     /// 色・線種・レイヤを受け継ぐ元の行 (attrRow)
     fn attr_row(&self, mut h0: usize) -> usize {
         for _ in 0..16 {
@@ -279,7 +291,7 @@ impl Em<'_> {
                     if self.budget >= 0 {
                         self.out.extend_from_slice(&[HATCH, 1.0, vs.len() as f64]);
                         for p in &vs { self.out.extend_from_slice(&[p.x, p.y]); }
-                        self.out.extend_from_slice(&[opaque as u32 as f64, self.b(h0, 11).unwrap_or(0) as f64]);   // 【変更 DCZ-V】2 つ目 = 透けの段 (行0 の 11 バイト目)
+                        self.out.extend_from_slice(&[opaque as u32 as f64, self.fill_level(h0, ly)]);   // 【変更 DCZ-V】2 つ目 = 透けの段
                     }
                     self.count(C::Fill); return Ok(true);
                 }

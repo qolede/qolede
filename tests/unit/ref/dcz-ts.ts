@@ -40,7 +40,7 @@ import { splitWmfc } from '../../../src/common/wmfc';   // 【追加 0.3351】
 import { dczPaper, dczThumbnail } from './dcz-thumb-ts';   // 【追加 0.1761】【変更 0.1781】用紙
 import { dczPaperScore, dczPickPaper } from './dcz-paper-ts';   // 【追加 0.1781】
 import { CAD_EXPAND_DOC_ENTITIES, DCZ_DECLARED_BYTES, DCZ_EXPANDED_BYTES, DCZ_IMAGES, DCZ_LAYERS, DCZ_LINE_TYPES, DCZ_RECORD_ROWS, DCZ_SANE_COORD } from '../../../src/common/limits';
-import { CadArc, CadCircle, CadColor, CadDocument, CadEllipse, CadHatch, CadHeader, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D, Bounds2D } from '../../../src/cad-engine/model';
+import { CadArc, CadCircle, CadColor, CadWipeout, CadDocument, CadEllipse, CadHatch, CadHeader, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D, Bounds2D } from '../../../src/cad-engine/model';
 import type { CadEntity, SxfRaster } from '../../../src/cad-engine/model';
 import type { DczPaperScore } from './dcz-paper-ts';   // 【追加 0.1781】
 import { sjisDecode } from './sjis-whatwg';
@@ -536,7 +536,7 @@ export const DczReader = {
     const oleData = recs.some(rec => rec.t === 0x96 && !rec.hidden) ? DczReader.oleImages(u8, bodyEnd + 10) : new Map<number, Uint8Array>();
     const rasters: SxfRaster[] = [];
 
-    const { ents, under, pasted, left, emit, drawInsert } = dczEmitter({ rows, meta, layers, layerOf, color, ltName, secLayer, groupOf, owner, members, imgNames, imgData, oleData, rasters, defs, defAt });
+    const { ents, under, pasted, levelFill, left, emit, drawInsert } = dczEmitter({ rows, meta, layers, layerOf, color, ltName, secLayer, groupOf, owner, members, imgNames, imgData, oleData, rasters, defs, defAt });
     let recNo = 0;
     for (const rec of recs) {
       if ((++recNo & 0xfff) === 0) ParseProgress.report(0.6 + 0.4 * recNo / recs.length);   // 【追加 0.1772】図形にする所を残りの 4 割
@@ -560,10 +560,10 @@ export const DczReader = {
     // 【変更 0.6212】図形の記録が 1 つも無い (消した図形だけの) 図面は、空の図面として開く (本体の画面が「図形が 1 つもありません」と案内する)。
     //   0.6211 までは「ファイルが壊れているか、形式が違う」と出ていた (作者の見本の 2 つ。縮小画像も白い、新しく作っただけの図面と設定の雛形)。
     //   記録があるのに描けるものが無いとき (部品の中身だけなど) は、今までどおり読み違いの疑いとして読めないことにする
-    if (!all.length && !recs.every(rec => rec.hidden)) throw new FormatError('DynaCAD の図面に描ける図形 (線・円・文字など) が見つかりません');
+    if (!all.length && !levelFill.unseen && !recs.every(rec => rec.hidden)) throw new FormatError('DynaCAD の図面に描ける図形 (線・円・文字など) が見つかりません');
     const doc = new CadDocument(new CadHeader({}), layers, {}, all, [], lt.patterns);   // 【変更 0.1343】線種の表
     doc._dcz = meta;
-    if (head.version !== '7') doc._drawOrder = true;   // 【追加 DCZ-V】
+    if (head.version !== '7' || levelFill.on) doc._drawOrder = true;   // 【追加 DCZ-V】
     if (rasters.length) doc._sxfRasters = rasters;   // 【追加 0.1361】SXF・JWW のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
     doc._boundsSkipHidden = true;   // 【追加 0.1362】表示しないレイヤ (DEFPOINTS など) の図形は全体の範囲に入れない
     // 【追加 0.1781】用紙 (縮小画像の直後の記録) を原点の中心に置いた範囲で開く。DynaCAD の縮小画像はこの範囲を描いたもので、
@@ -1248,6 +1248,7 @@ function dczEmitter(c: {
   // P は点を部品の置き方 (xf) で写す (無ければそのまま)。push は図形の数の上限まで足す
   const P = (p: Point2D, xf: Xf) => (xf ? xf(p) : p);
   const push = (e: CadEntity) => { if (--budget >= 0) ents.push(e); };
+  const levelFill = { on: false, unseen: 0 };   // 【追加 DCZ-V】
   const pasted: CadEntity[] = [];   // 【追加 DCZ-V】貼り付けた物の枠は一番下に描く
   const pushPasted = (e: CadEntity) => { if (--budget >= 0) pasted.push(e); };
   /** 1 つの記録を図形にする。描かない種類は false */
@@ -1406,10 +1407,28 @@ function dczEmitter(c: {
           //   (別の色の表は使っていない。005 で拡大して確かめた)。白い地では薄く塗ると同じ見え方になる
           let area = 0;
           for (let k = 0; k < vs.length; k++) { const p = vs[k], q = vs[(k + 1) % vs.length]; area += p.x * q.y - q.x * p.y; }
-          const level = meta.version !== '7' ? new Map([[2, 1], [4, 0.5], [5, 0.25]]).get(B(h0, 11)) : undefined;   // 【追加 DCZ-V】透けの段
-          if (level !== undefined && level < 1) pr.alpha = level;
-          h.opaque = level !== undefined || Math.abs(area) / 2 < 100 * sx * sx;
-          if (h.opaque) push(h); else if (--budget >= 0) under.push(h);   // 【変更 0.1678】薄い塗りは文字・線の下に (DynaCAD も下に塗る)
+          // 【追加 DCZ-V】透けの段 (rust/kernels の dcz_emit の fill_level と dcz.ts の case 9 と同じ)
+          let code = B(h0, 11);
+          if (!code) {
+            const ly = secLayer[attrRow(h0)], r = (ly - 1) * 3;
+            code = ly >= 1 && ly <= 4096 && U32(r, 0) === 0 && U32(r, 4) === 3 ? B(r, 11) : -1;
+          }
+          const level = new Map([[2, 1], [3, 0.75], [4, 0.5], [5, 0.25]]).get(code);
+          if (code === 6 || code === 7) { push(new CadWipeout(vs, false, pr)); if (meta.version === '7') levelFill.on = true; }
+          else if (level === undefined && code >= 0 && meta.version !== '7' && meta.version !== '9') { --budget; levelFill.unseen++; }
+          else if (level === undefined) {
+            h.opaque = Math.abs(area) / 2 < 100 * sx * sx;
+            if (h.opaque) push(h); else if (--budget >= 0) under.push(h);   // 【変更 0.1678】薄い塗りは文字・線の下に (DynaCAD も下に塗る)
+          } else {
+            h.opaque = true;
+            if (level < 1) pr.alpha = level;
+            if (meta.version === '7') {
+              const c = pr.color.isByLayer() ? layers[pr.layerName].color : pr.color;
+              if (c.aciIndex === CadColor.RGB) { pr.color = new CadColor(CadColor.RGB, c.r, c.g, c.b); pr.color.asIs = true; }
+              levelFill.on = true;
+            }
+            push(h);
+          }
           count('塗りつぶし'); return true;
         }
         const scl = X(h0 + 2);
@@ -1607,7 +1626,7 @@ function dczEmitter(c: {
     }
     meta.insertsDrawn++;
   };
-  return { ents, under, pasted, left: () => budget, emit, drawInsert };
+  return { ents, under, pasted, levelFill, left: () => budget, emit, drawInsert };
 }
 
 /* 【追加 DCZ-V】rust/kernels の dcz_layout の show_unplaced_views と同じ */

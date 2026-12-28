@@ -39,7 +39,7 @@ import { splitWmfc } from '../common/wmfc';   // 【追加 0.3351】
 import { dczPaper, dczThumbnail } from './dcz-thumb';   // 【追加 0.1761】【変更 0.1781】用紙
 import { dczPaperScore, dczPickPaper } from './dcz-paper';   // 【追加 0.1781】
 import { CAD_EXPAND_DOC_ENTITIES, DCZ_DECLARED_BYTES, DCZ_EXPANDED_BYTES, DCZ_IMAGES, DCZ_LAYERS, DCZ_LINE_TYPES, DCZ_RECORD_ROWS, DCZ_SANE_COORD } from '../common/limits';
-import { CadArc, CadCircle, CadColor, CadDocument, CadEllipse, CadHatch, CadHeader, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D, Bounds2D } from './model';
+import { CadArc, CadCircle, CadColor, CadDocument, CadEllipse, CadHatch, CadHeader, CadLayer, CadLine, CadPolyline, CadText, CadWipeout, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D, Bounds2D } from './model';
 import type { CadEntity, SxfRaster } from './model';
 import type { DczPaperScore } from './dcz-paper';   // 【追加 0.1781】
 
@@ -328,16 +328,16 @@ export const DczReader = {
     const oleData = recs.some(rec => rec.t === 0x96 && !rec.hidden) ? oleImagesAt(u8, oleFound) : new Map<number, Uint8Array>();
     const rasters: SxfRaster[] = [];
 
-    const { ents, under } = dczBuild(tab.ops, tab.strs, { meta, layers, layerOf, color, ltName, imgNames, imgData, oleData, rasters });
+    const { ents, under, levelFill, unseen } = dczBuild(tab.ops, tab.strs, { meta, layers, layerOf, color, ltName, imgNames, imgData, oleData, rasters });
     const inOrder = under.length ? under.concat(ents) : ents;
     const all = front ? drawFrontLast(inOrder, front) : inOrder;
     // 【変更 0.6212】図形の記録が 1 つも無い (消した図形だけの) 図面は、空の図面として開く (本体の画面が「図形が 1 つもありません」と案内する)。
     //   0.6211 までは「ファイルが壊れているか、形式が違う」と出ていた (作者の見本の 2 つ。縮小画像も白い、新しく作っただけの図面と設定の雛形)。
     //   記録があるのに描けるものが無いとき (部品の中身だけなど) は、今までどおり読み違いの疑いとして読めないことにする
-    if (!all.length && !recs.every(rec => rec.hidden)) throw new FormatError('DynaCAD の図面に描ける図形 (線・円・文字など) が見つかりません');
+    if (!all.length && !unseen && !recs.every(rec => rec.hidden)) throw new FormatError('DynaCAD の図面に描ける図形 (線・円・文字など) が見つかりません');
     const doc = new CadDocument(new CadHeader({}), layers, {}, all, [], lt.patterns);   // 【変更 0.1343】線種の表
     doc._dcz = meta;
-    if (!v7) doc._drawOrder = true;   // 【追加 DCZ-V】レイヤごとにまとめず、「塗り、その後ろにファイルの順」で描く
+    if (!v7 || levelFill) doc._drawOrder = true;   // 【追加 DCZ-V】レイヤごとにまとめず、「塗り、その後ろにファイルの順」で描く
     if (rasters.length) doc._sxfRasters = rasters;   // 【追加 0.1361】SXF・JWW のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
     doc._boundsSkipHidden = true;   // 【追加 0.1362】表示しないレイヤ (DEFPOINTS など) の図形は全体の範囲に入れない
     // 【追加 0.1781】用紙 (縮小画像の直後の記録) を原点の中心に置いた範囲で開く。DynaCAD の縮小画像はこの範囲を描いたもので、
@@ -552,7 +552,7 @@ interface DczGroups { q: number; base: number; tot: number; starts: number[] }
 /* 【追加 0.10942】dcz_emit の数えの種類 (dcz_emit.rs の C と同じ順) */
 const DCZ_COUNTS = ['線', '折れ線', '円', '大きさ 0 の図形', '円弧', '楕円', '楕円弧', '傾いた長方形', '画像', '文字', '点の印', '矢印', '曲線', 'ハッチングの線', '塗りつぶし', 'ハッチング', '引出線', '丸の付いた符号'];
 
-const DCZ_FILL_LEVELS = new Map([[2, 1], [4, 0.5], [5, 0.25]]);
+const DCZ_FILL_LEVELS = new Map([[2, 1], [3, 0.75], [4, 0.5], [5, 0.25]]);
 /* 【追加 DCZ-V】行の範囲 front の図形を最後に (上に) 描く */
 function drawFrontLast(ents: CadEntity[], [from, to]: [number, number]): CadEntity[] {
   const front = (e: CadEntity) => { const r = Number(e.properties().handle.slice(1)); return r >= from && r < to; };
@@ -566,11 +566,13 @@ function dczImageFor(images: (Uint8Array | undefined)[], idx: number): Uint8Arra
 function dczBuild(ops: Float64Array, strs: string[], c: {
   meta: DczMeta; layers: Record<string, CadLayer>; layerOf: (n: number) => string; color: (pen: number) => CadColor; ltName: (n: number) => string;
   imgNames: Map<number, string>; imgData: (Uint8Array | undefined)[]; oleData: Map<number, Uint8Array>; rasters: SxfRaster[];
-}): { ents: CadEntity[]; under: CadEntity[] } {
+}): { ents: CadEntity[]; under: CadEntity[]; levelFill: boolean; unseen: number } {
   const { meta, layers, layerOf, color, ltName, imgNames, imgData, oleData, rasters } = c;
   const ents: CadEntity[] = [];
   const under: CadEntity[] = [];   // 【追加 0.1678】ほかの図形より先に描く薄い塗り
   const paper = meta.version !== '7';   // 【追加 DCZ-V】
+  let unseen = 0;   // 【追加 DCZ-V】段が見えない指定で描かなかった塗りの数
+  let levelFill = false;   // 【追加 DCZ-V】版 7 で段のある塗りがあった
   const pasted: CadEntity[] = [];   // 【追加 DCZ-V】貼り付けた物の枠は今までどおり一番下に描く
   const pt = (i: number) => new Point2D(ops[i], ops[i + 1]);   // 並びの i 番目からの点
   const vertices = (i: number, n: number, share = -1, same: Point2D | null = null) => {   // 頂点の並びを作る (share 番は same の点を使う)
@@ -627,11 +629,25 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
         if (ops[i + 1] === 1) {
           // 小さな塗り (鉄筋の断面・矢じりなど) は濃く塗る。大きな塗り (表題の枠など) は薄く、文字・線の下に (DynaCAD も下に塗る)
           const h = new CadHatch([vs], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, pr);
-          // 【追加 DCZ-V】透けの段 (版 9 以降): 2 = 不透明、4 = 50 %、5 = 25 %。記録の順に描く。ほか (0 など) は分かっていないので面積で決める
-          const level = paper ? DCZ_FILL_LEVELS.get(ops[o + 1]) : undefined;
-          if (level !== undefined && level < 1) pr.alpha = level;
-          h.opaque = level !== undefined || ops[o] === 1;
-          (h.opaque ? ents : under).push(h);
+          // 【追加 DCZ-V】透けの段: 2 = 不透明、3 = 75 %、4 = 50 %、5 = 25 %、ほかは塗らない。面積で分けず記録の順に描く。
+          //   段を決めるレイヤが分からない (−1) ときと、版 7・9 (画面で未確認) の見えない段は、今までどおり面積で決める
+          const code = ops[o + 1], level = DCZ_FILL_LEVELS.get(code);
+          //   段 6・7 は用紙の色で不透明に塗り、下の図形を隠す
+          if (code === 6 || code === 7) { ents.push(new CadWipeout(vs, false, pr)); if (!paper) levelFill = true; i = o + 2; break; }
+          if (level === undefined && code >= 0 && meta.version !== '7' && meta.version !== '9') { unseen++; i = o + 2; break; }
+          if (level === undefined) {
+            h.opaque = ops[o] === 1;
+            (h.opaque ? ents : under).push(h);
+          } else {
+            h.opaque = true;
+            if (level < 1) pr.alpha = level;
+            if (!paper) {   // 版 7: 塗りは表の色のままにして、記録の順に描く
+              const c = pr.color.isByLayer() ? layers[pr.layerName].color : pr.color;
+              if (c.aciIndex === CadColor.RGB) { pr.color = new CadColor(CadColor.RGB, c.r, c.g, c.b); pr.color.asIs = true; }
+              levelFill = true;
+            }
+            ents.push(h);
+          }
         } else ents.push(new CadHatch([vs], CadHatch.HatchType.LINE_PATTERN, '', ops[o], ops[o + 1], pr));
         i = o + 2; break;
       }
@@ -644,5 +660,5 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
       default: throw new Error('dcz_emit の手順が読めない (' + ops[i] + ')');
     }
   }
-  return { ents, under: pasted.concat(under) };
+  return { ents, under: pasted.concat(under), levelFill, unseen };
 }
