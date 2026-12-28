@@ -37,7 +37,7 @@ describe('ランダム線', () => {
     expect((JwwRef as any).readHeader(buf(fullHeader({ lineTypes: LT }))).randomLines).toBeUndefined();
   });
   test('波は形のビットの順に上下へ振幅だけずれ、両端は元の点', () => {
-    // 【変更 0.12951】形は上のビットから (0 = 下、1 = 上)、横の線の間隔はピッチ × 1.41 (仕様書 5.2)
+    // 【変更 0.12991】形は上のビットから (0 = 下、1 = 上)、横の線の間隔はピッチ × 1.41 (仕様書 5.2)
     const w2 = CadRenderer.randomWave([[0, 0], [30, 0]], { pattern: 0xa0000000, wide: 2, pitch: 5 });
     expect(w2[0]).toEqual([0, 0]);
     expect(w2[w2.length - 1]).toEqual([30, 0]);

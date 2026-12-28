@@ -350,7 +350,7 @@ fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: 
     if pat >= 0.0 {
         let pi = pat as usize;
         let mut lts0 = e[8];
-        // 【追加 0.12951】負の尺度は Jw_cad の点線・鎖線: 直線は整数個の模様が入るように伸び縮みさせる (jwwDashFactor と同じ)
+        // 【追加 0.12991】負の尺度は Jw_cad の点線・鎖線: 直線は整数個の模様が入るように伸び縮みさせる (jwwDashFactor と同じ)
         if lts0 < 0.0 {
             lts0 = -lts0;
             if k == K_LINE { lts0 *= jww_dash_factor(&s.dashes[pi], g[2] - g[0], g[3] - g[1], r.scale, eff * lts0); }
@@ -557,7 +557,7 @@ fn base_of(va: f64) -> f64 { if va == 1.0 { 1.0 } else if va == 2.0 { 2.0 } else
 /// 【追加 0.11311】Jw_cad のランダム線 (_paintJwwRandom と randomWave と同じ)。g は 形 (0 線・1 円弧・2 円)、形 (32 ビット)、振幅、ピッチ、形ごとの値 6 つ
 fn paint_random(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
     let (shape, pattern) = (g[0] as i32, g[1]);
-    let z = if g[3] < 0.0 { -(r.scale * r.comp) } else { 1.0 };   // 【追加 0.12951】負の振幅・ピッチは用紙の mm
+    let z = if g[3] < 0.0 { -(r.scale * r.comp) } else { 1.0 };   // 【追加 0.12991】負の振幅・ピッチは用紙の mm
     let (amp, base) = (g[2] * z, g[3] * z);
     let h = &g[4..];
     let mut pts: Vec<(f64, f64)> = Vec::new();

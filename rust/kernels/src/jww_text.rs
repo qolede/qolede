@@ -90,7 +90,7 @@ fn special(text: &[u16]) -> Option<(Vec<u16>, Vec<Glyph>, Option<u32>)> {
         let code = if one(c, 0x5E) { ch.get(i + 1).copied() } else { None };
         let is = |u: u16| code.is_some_and(|x| one(x, u));
         if is(0x2A) { on = false; i += 2; changed = true; continue; }
-        // 【変更 0.12951】^^ は解釈を止めている間だけの「再開」の印。解釈中の ^^ は書いたまま描く (仕様書 8.2)
+        // 【変更 0.12991】^^ は解釈を止めている間だけの「再開」の印。解釈中の ^^ は書いたまま描く (仕様書 8.2)
         if is(0x5E) {
             if !on { on = true; changed = true; }
             else { for k in 0..2 { push(Glyph { t: ch[i + k].to_vec(), w: 0.5, adv: true, s: 1.0, y: 0.0, sx: 1.0, x: None, st: None }, &cur, &mut glyphs, &mut plain, &mut last_adv); } prev_w = 0.5; }
@@ -205,7 +205,7 @@ fn glyphs_json(glyphs: &[Glyph], print: &dyn Fn(u32) -> String, screen: &dyn Fn(
     o
 }
 
-/// 【追加 0.12951】文字の大きさと間隔から決まる描く長さ (全角 = 幅 + 間隔、半角はその半分。最後の字の後ろの間隔は除く。縦字は幅の代わりに高さ)。
+/// 【追加 0.12991】文字の大きさと間隔から決まる描く長さ (全角 = 幅 + 間隔、半角はその半分。最後の字の後ろの間隔は除く。縦字は幅の代わりに高さ)。
 /// 画像などの指示 (^@) と末尾の均等縮小 (^N) は None
 pub(crate) fn drawn_length(text: &[u16], size_x: f64, h: f64, spacing: f64, vert: bool, special_on: bool) -> Option<f64> {
     if text.len() >= 2 && text[0] == 0x5E && text[1] == 0x40 { return None; }
@@ -244,7 +244,7 @@ pub(crate) fn shape(ops: &mut Vec<f64>, text: &[u16], size_x: f64, h: f64, spaci
     let s = chars(&txt);
     let mut spacing = spacing;
     let mut end = end;
-    // 【追加 0.12951】末尾の ^N の均等縮小 (仕様書 8.2.3): (n − N) 字分の長さ L に詰め、送りが字の幅より小さくなれば字の幅も縮める
+    // 【追加 0.12991】末尾の ^N の均等縮小 (仕様書 8.2.3): (n − N) 字分の長さ L に詰め、送りが字の幅より小さくなれば字の幅も縮める
     if let Some(k) = shrink && size_x > 0.0 {
         let halves = |c: &[u16]| if cells(c) < 1.0 { 1.0 } else { 2.0 };
         let total = s.iter().fold(0.0, |a, c| a + halves(c));
@@ -259,7 +259,7 @@ pub(crate) fn shape(ops: &mut Vec<f64>, text: &[u16], size_x: f64, h: f64, spaci
             }
         }
     } else if !vert && spacing < 0.0 && size_x + spacing > 0.0 && s.len() >= 2 {
-        // 【追加 0.12951】文字間隔が負で送りが字の幅より小さいときは、字の幅を縮める (仕様書 8.2.4)
+        // 【追加 0.12991】文字間隔が負で送りが字の幅より小さいときは、字の幅を縮める (仕様書 8.2.4)
         wf *= (size_x + spacing) / size_x;
         if !(end > 0.0) { end = s.iter().fold(0.0, |a, c| a + if full(c) { 1.0 } else { 0.5 }) * (size_x + spacing); }
     }
