@@ -87,7 +87,7 @@ fn char_style(raw: Option<&Vec<(u32, u32)>>) -> Look {   // 文字の属性の�
     if flag_on(flags, 28) { s.italic = true; }
     if let Some(size) = g(2) && size > 0 { s.size_pt = Some(pt_of(size as f64)); }
     if let Some(f) = g(3) && f != 0xffff { s.font = Some(f); }
-    if let Some(ul) = g(13) && ul > 0 && ul != 0xffff && flags & 0x10 != 0 { s.underline = Some(ul); }
+    if let Some(ul) = g(13) && ul & 0xff != 0 && ul != 0xffff && flags & 0x10 != 0 { s.underline = Some(ul); }   // 【変更 0.12691】下の 1 バイトが 0 の値 (0x100・0x700・0x1000) は線が無い
     if let Some(c) = g(15) && c != 0xffff_ffff && c != 0 { s.color = Some(c); }
     if let Some(bl) = g(19) && flags & 0x1000 != 0 { let v = if bl & 0x8000 != 0 { (bl & 0xffff) as i32 - 0x10000 } else { (bl & 0xffff) as i32 }; if v != 0 { s.baseline = Some(v); } }
     // 【追加 0.12681】id 19 = 上下の位置。単位は旗のビット 12〜13 (1 = 字の大きさの %、2 = 1/100 mm)。正の値が下。±200 まで
