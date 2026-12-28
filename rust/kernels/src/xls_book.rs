@@ -123,6 +123,57 @@ fn biff5_xf(d: &[u8]) -> [u8; 20] {
 fn u16_at(d: &[u8], o: usize) -> R<u32> { if o + 2 > d.len() { Err(Eof) } else { Ok(d[o] as u32 | (d[o + 1] as u32) << 8) } }   // 位置 o の 16 ビット (足りなければ Eof)
 fn u32_at(d: &[u8], o: usize) -> R<u32> { if o + 4 > d.len() { Err(Eof) } else { Ok(u32::from_le_bytes(d[o..o + 4].try_into().unwrap())) } }   // 位置 o の 32 ビット (足りなければ Eof)
 
+// ---- 【追加 0.12951】本当の色 (XFExt 0x087D) とテーマ (Theme 0x0896。[MS-XLS] 2.4.355・2.4.326) ----
+
+/// テーマの ZIP の中の theme1.xml を取り出す
+fn theme_xml(z: &[u8]) -> Option<Vec<u8>> {
+    let end = z.windows(4).rposition(|w| w == b"PK\x05\x06")?;
+    let (n, mut p) = (u16_at(z, end + 10).ok()?, u32_at(z, end + 16).ok()? as usize);
+    for _ in 0..n {
+        if z.get(p..p + 4)? != b"PK\x01\x02" { return None; }
+        let (method, size, name_len) = (u16_at(z, p + 10).ok()?, u32_at(z, p + 20).ok()? as usize, u16_at(z, p + 28).ok()? as usize);
+        let at = u32_at(z, p + 42).ok()? as usize;
+        if z.get(p + 46..p + 46 + name_len)?.ends_with(b"theme1.xml") {
+            let from = at + 30 + u16_at(z, at + 26).ok()? as usize + u16_at(z, at + 28).ok()? as usize;
+            let data = z.get(from..from.checked_add(size)?)?;
+            return match method { 0 => Some(data.to_vec()), 8 => crate::inflate::run(data, 0, &[], 4 << 20).ok().map(|v| v.0), _ => None };
+        }
+        p += 46 + name_len + u16_at(z, p + 30).ok()? as usize + u16_at(z, p + 32).ok()? as usize;
+    }
+    None
+}
+/// テーマの色の番号 (0 = lt1、1 = dk1、2 = lt2、3 = dk2、4〜9 = accent1〜6、10・11 = リンク) の順の RGB。
+/// テーマの部品が無いブックは、Excel 2007 の標準のテーマ
+fn theme_colors(z: &[u8]) -> [u32; 12] {
+    let mut c = [0xFFFFFF, 0x000000, 0xEEECE1, 0x1F497D, 0x4F81BD, 0xC0504D, 0x9BBB59, 0x8064A2, 0x4BACC6, 0xF79646, 0x0000FF, 0x800080];
+    let Some(x) = theme_xml(z) else { return c };
+    let text: Vec<u16> = String::from_utf8_lossy(&x).encode_utf16().collect();
+    let doc = crate::xml::parse(&text);
+    if crate::ooxml::root_ok(&doc).is_none() { return c; }
+    let th = crate::ooxml::theme_of(Some(&doc));
+    for (i, key) in ["lt1", "dk1", "lt2", "dk2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"].iter().enumerate() {
+        if let Some(e) = th.colors.iter().find(|e| String::from_utf16_lossy(&e.0) == *key)
+            && let Some(v) = hex_num(&e.1) { c[i] = v; }
+    }
+    c
+}
+fn hex_num(s: &[u16]) -> Option<u32> { u32::from_str_radix(String::from_utf16_lossy(s).trim_start_matches('#'), 16).ok() }   // "#RRGGBB" を数に
+/// XFExt の 1 件の色を [書式の番号, 場所, 色] に (色は RGB、パレットの番号は -(番号+1))
+fn ext_color(e: &[f64; 5], theme: &[u32; 12]) -> Option<[f64; 3]> {
+    let [ixfe, place, kind, tint, value] = *e;
+    let v = value as u32;
+    let color = match kind as u32 {
+        1 => -(v as f64) - 1.0,
+        2 | 3 => {
+            let rgb = if kind == 2.0 { (v & 255) << 16 | (v & 0xFF00) | (v >> 16 & 255) } else { *theme.get(v as usize)? };
+            let hex: Vec<u16> = format!("#{rgb:06X}").encode_utf16().collect();
+            hex_num(&crate::ooxml::apply_tint(&hex, tint / 32767.0))? as f64
+        }
+        _ => return None,
+    };
+    Some([ixfe, place, color])
+}
+
 /// ブックの全体部を読む (b5 = 1 なら Excel 5.0 / 95)
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn xls_book(ptr: *const u8, len: usize, b5: u32) -> i32 { unsafe {
@@ -132,6 +183,7 @@ pub unsafe extern "C" fn xls_book(ptr: *const u8, len: usize, b5: u32) -> i32 { 
     let (mut fonts, mut fmts, mut xfs, mut pal, mut bounds, mut sst) = (Vec::<f64>::new(), Vec::<f64>::new(), Vec::<f64>::new(), Vec::<f64>::new(), Vec::<f64>::new(), Vec::<f64>::new());
     let (mut nf, mut nm, mut nx, mut np, mut nb, mut ns) = (0, 0, 0, 0, 0, 0);
     let (mut date1904, mut active, mut cp) = (0.0, 0.0, 1252u32);
+    let (mut ext, mut theme): (Vec<[f64; 5]>, Vec<u8>) = (Vec::new(), Vec::new());   // 【追加 0.12951】
     let mut status = 0.0;
     let mut first = true;
     let mut p = 0usize;
@@ -236,6 +288,21 @@ pub unsafe extern "C" fn xls_book(ptr: *const u8, len: usize, b5: u32) -> i32 { 
                         i += 1;
                     }
                 }
+                0x087D if !b5 => {
+                    let (ixfe, n) = (u16_at(d, 14)?, u16_at(d, 18)?);
+                    let mut at = 20usize;
+                    for _ in 0..n {
+                        let (place, cb) = (u16_at(d, at)?, u16_at(d, at + 2)? as usize);
+                        if cb < 4 { break; }
+                        if matches!(place, 4 | 5 | 7..=10 | 13) && cb >= 12 && ext.len() < 100_000 {
+                            ext.push([ixfe as f64, place as f64, u16_at(d, at + 4)? as f64, u16_at(d, at + 6)? as u16 as i16 as f64, u32_at(d, at + 8)? as f64]);
+                        }
+                        at += cb;
+                    }
+                }
+                // テーマ: 見出し 12 バイト、版 4 バイトの後が ZIP。長いものは ContinueFrt12 (0x087F。見出し 12 バイト) に続く
+                0x0896 if !b5 => theme = d.get(16..).unwrap_or_default().to_vec(),
+                0x087F if !theme.is_empty() && theme.len() < 4 << 20 => theme.extend_from_slice(d.get(12..).unwrap_or_default()),
                 _ => {}
             }
             Ok(())
@@ -243,9 +310,11 @@ pub unsafe extern "C" fn xls_book(ptr: *const u8, len: usize, b5: u32) -> i32 { 
         let _ = r;   // 壊れたレコードは飛ばす (読めた所までは残す)
         if status != 0.0 || typ == 0x000A { break; }
     }
+    let colors = if ext.is_empty() { [0; 12] } else { theme_colors(&theme) };
+    let ext: Vec<f64> = ext.iter().filter_map(|e| ext_color(e, &colors)).flatten().collect();
     let n = &mut o.nums;
-    n.extend_from_slice(&[status, date1904, active, cp as f64, nf as f64, nm as f64, nx as f64, np as f64, nb as f64, ns as f64]);
-    for v in [&fonts, &fmts, &xfs, &pal, &bounds, &sst] { n.extend_from_slice(v); }
+    n.extend_from_slice(&[status, date1904, active, cp as f64, nf as f64, nm as f64, nx as f64, np as f64, nb as f64, ns as f64, (ext.len() / 3) as f64]);
+    for v in [&fonts, &fmts, &xfs, &pal, &bounds, &sst, &ext] { n.extend_from_slice(v); }
     *(&raw mut crate::OUT_F64) = std::mem::take(&mut o.nums);
     set_result(o.blob);
     0
