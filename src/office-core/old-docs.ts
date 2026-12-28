@@ -207,8 +207,19 @@ function sheetOf(s: RawLotus['sheets'][number]): XlSheet {
 // ---- 【追加 0.11991】三四郎のブック (.jsd・.jst)。読むのは rust/kernels/src/jsd.rs (並びの説明は docs/formats/sanshiro-jsd.md) ----
 type JsdSpan = [number, number, number];   // (始め, 終わり, 列の幅か行の高さ)
 interface RawJsd {   // 部品の返す、三四郎のブック
-  cut: boolean; xfs: [string, number, number[] | 0, number][]; fonts: [string, number, number, number][];
-  sheets: { name: string; pt: number; defw: number; defh: number; cols: JsdSpan[]; heights: JsdSpan[]; hidden: [number, number][]; cells: [number, number, number, number | string | null | false, [string, number][]?][] }[];
+  cut: boolean; xfs: [string, number, number[] | 0, number, number, number][]; fonts: [string, number, number, number, number][];
+  sheets: { name: string; pt: number; defw: number; defh: number; cols: JsdSpan[]; heights: JsdSpan[]; cells: [number, number, number, number | string | null | false, [string, number][]?][] }[];
+}
+const rgbHex = (v: number): string => '#' + v.toString(16).padStart(6, '0').toUpperCase();   // 【追加 0.12911】0xRRGGBB の数を色の文字に
+/* 【追加 0.12911】三四郎の罫線 [左, 右, 上, 下]。値は 線の種類 (1 細・2 中・3 太・4 破線・7 二重) × 2^24 + 色。0 は線なし */
+function jsdBorder([l, r, t, b]: number[]): XlBorder {
+  const side = (n: number): XlBorderSide | null => n ? { style: ({ 2: 'medium', 3: 'thick', 4: 'dashed', 7: 'double' } as Record<number, string>)[n >>> 24] || 'thin', color: rgbHex(n & 0xFFFFFF) } : null;
+  return { l: side(l!), r: side(r!), t: side(t!), b: side(b!) };
+}
+/* 【追加 0.12911】三四郎のそろえ。flags: 1 折り返し、2 列をまたいで中央 */
+function jsdAlign(n: number, flags: number): XlAlign | null {
+  if (!flags) return align(n);
+  return { h: flags & 2 ? 'centerContinuous' : align(n)?.h ?? null, v: null, wrap: !!(flags & 1), indent: 0, rot: 0, shrink: false };
 }
 const SHEET_STREAM = /^WorkSheet(\d{1,5})$/;
 
@@ -234,11 +245,11 @@ export function readSanshiro(cfb: Cfb): { wb: XlWorkbook; cut: boolean } {
   });
   if (!r || !r.sheets.length) throw new OfficeError('三四郎のブックとして読めませんでした (シートが見つかりません)。');
   const round = (v: number) => Math.round(v * 4) / 4;   // 字の大きさは 0.01 mm の単位なので、0.25 pt 刻みに直す (10.5 pt が 10.49 pt などになる)
-  const fonts = r.fonts.map(([name, pt, b, i]): XlFont => ({ name: name || null, sz: round(pt), b: !!b, i: !!i, u: null, strike: false, color: null, va: null }));
+  const fonts = r.fonts.map(([name, pt, b, i, color]): XlFont => ({ name: name || null, sz: round(pt), b: !!b, i: !!i, u: null, strike: false, color: color ? rgbHex(color) : null, va: null }));
   const base = { name: r.fonts[r.xfs[r.sheets[0]!.cells[0]?.[2] ?? 0]![3]]![0] || 'ＭＳ 明朝', sz: round(r.sheets[0]!.pt) };
   const wb: XlWorkbook = {
     format: 'jsd', fitGeneral: true, date1904: false, active: 0, defaultFont: base,
-    xfs: r.xfs.map(([fmt, a, line, f]) => ({ font: fonts[f]!, fill: null, border: line ? borderOf(line) : null, align: align(a), fmt })),
+    xfs: r.xfs.map(([fmt, a, line, f, fill, flags]) => ({ font: fonts[f]!, fill: fill < 0 ? null : rgbHex(fill), border: line ? jsdBorder(line) : null, align: jsdAlign(a, flags), fmt })),
     sheets: r.sheets.map((s, i) => {
       let built: XlSheet | null = null;   // 開いたときに 1 度だけ作る
       return { name: s.name || 'Sheet' + (i + 1), state: 'visible', kind: 'sheet', load: async () => built ??= jsdSheet(s, fonts, s.pt / r.sheets[0]!.pt) };
@@ -248,8 +259,6 @@ export function readSanshiro(cfb: Cfb): { wb: XlWorkbook; cut: boolean } {
 }
 // 昇順の並びで v 以上の最初の位置
 function lowerBound(a: Int32Array, v: number): number { let l = 0, h = a.length; while (l < h) { const m = (l + h) >> 1; if (a[m]! < v) l = m + 1; else h = m; } return l; }
-// 始めの昇順の範囲の並びで、始めが v より後の最初の位置
-function upperBound(a: [number, number][], v: number): number { let l = 0, h = a.length; while (l < h) { const m = (l + h) >> 1; if (a[m]![0] <= v) l = m + 1; else h = m; } return l; }
 // シート 1 枚の物を作る。列の幅はシートの標準の字の半角の数なので、ブックの標準の字 (1 枚目のシートの大きさ) の数に直す (k 倍)
 function jsdSheet(s: RawJsd['sheets'][number], fonts: XlFont[], k: number): XlSheet {
   const sheet = sheetOf({ name: s.name, defw: s.defw * k, cols: [], hidden: [], heights: [], cells: s.cells.map(([r, c, x, v]) => [r, c, x, v]) });
@@ -259,26 +268,17 @@ function jsdSheet(s: RawJsd['sheets'][number], fonts: XlFont[], k: number): XlSh
   }
   sheet.cols = s.cols.map(([a, z, w]) => ({ min: a + 1, max: z + 1, width: w * k, hidden: w === 0, s: 0 }));
   sheet.defRowHt = s.defh;
-  // 高さ・隠した行は続いた範囲で書いてある。値のある行はその行に、ほかは範囲のまま (rowRuns) 渡す
+  // 高さは続いた範囲で書いてある。値のある行はその行に、ほかは範囲のまま (rowRuns) 渡す
   const runs: NonNullable<XlSheet['rowRuns']> = [];
   const used = Int32Array.from(sheet.rows.keys()).sort();   // 値のある行の番号 (範囲ごとに全部の行を見ると、範囲も行も多いブックで遅い)
-  const apply = (a: number, z: number, ht: number | null, hide: boolean) => {   // a〜z 行目 (0 始まり) の高さ・隠すを、範囲と値のある行の両方に付ける
-    runs.push({ r1: a + 1, r2: z + 1, ht, hidden: hide });
+  const apply = (a: number, z: number, ht: number) => {   // a〜z 行目 (0 始まり) の高さを、範囲と値のある行の両方に付ける
+    runs.push({ r1: a + 1, r2: z + 1, ht, hidden: false });
     for (let i = lowerBound(used, a + 1); i < used.length && used[i]! <= z + 1; i++) {
       const row = sheet.rows.get(used[i]!)!;
-      if (ht !== null) row.ht = ht;
-      if (hide) row.hidden = true;
+      row.ht = ht;
     }
   };
-  // 隠した行の範囲を始めの順につないでおく (高さの範囲が丸ごと隠れているかを二分探索で見る)
-  const hid: [number, number][] = [];
-  for (const [p, q] of [...s.hidden].sort((x, y) => x[0] - y[0])) {
-    const last = hid.at(-1);
-    if (last && p <= last[1] + 1) last[1] = Math.max(last[1], q); else hid.push([p, q]);
-  }
-  const hiddenAll = (a: number, z: number) => { const h = hid[upperBound(hid, a) - 1]; return !!h && z <= h[1]; };   // a〜z 行目がどれも隠した行か
-  for (const [a, z, h] of s.heights) if (!hiddenAll(a, z)) apply(a, z, h, false);
-  for (const [a, z] of s.hidden) apply(a, z, null, true);
+  for (const [a, z, h] of s.heights) apply(a, z, h);
   sheet.rowRuns = runs;
   return sheet;
 }
