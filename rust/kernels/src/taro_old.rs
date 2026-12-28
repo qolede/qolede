@@ -272,7 +272,7 @@ impl Line { fn any(&self) -> bool { !self.marks.is_empty() || !self.cells.is_emp
 /// 本文を段落と行に組み立てる物。run は見た目の同じ続き (Shift_JIS)、now・next は続きの見た目と次の 1 字の見た目、base は標準の大きさ、
 /// above は上の行の、下へ伸びる罫線の桁 (罫線の桁の数え違いを合わせるのに使う)、odd は標準と違う大きさの字が今の欄にあったか
 #[derive(Default)]
-struct Build { out: Vec<Para>, text: Rich, open: bool, run: Vec<u8>, seg: Rich, now: Look, next: Look, base: usize, line: Line, col: f64, from: usize, pb: bool, above: Vec<usize>, odd: bool,
+struct Build { saved: Option<[usize; 2]>, out: Vec<Para>, text: Rich, open: bool, run: Vec<u8>, seg: Rich, now: Look, next: Look, base: usize, line: Line, col: f64, from: usize, pb: bool, above: Vec<usize>, odd: bool,
     spots: Vec<usize>,   // 【追加 0.12001】spots: 図を置く本文の位置 (小さい順)
     // 【追加 0.12121】deco・decos: 今の字の飾りと飾りの並び、rows: 行の表と次に見る行、form・first: 今の行と、溜めている段落の書式、gothic: ゴシックの書体の番号、
     //   split: 溜めている段落は前の段落の続き
@@ -414,7 +414,7 @@ impl Build {
             self.open = true;
             if soft { self.text.add("\n", self.now); } else { self.flush(); }
         }
-        if !soft { self.form = Form { pitch: self.form.pitch, ..Form::default() }; }   // 【追加 0.12121】行の書式は段落の終わりまで
+        if !soft { self.form = Form { pitch: self.form.pitch, ..Form::default() }; self.saved = None; }   // 【追加 0.12121】行の書式は段落の終わりまで
         self.col = 0.0;
         self.from = 0;
         self.odd = false;
@@ -516,7 +516,7 @@ fn paragraphs_in(b: &[u8], org: usize, ver: usize, depth: usize, out: &mut Build
                 2
             }
             0xFD => { if d & 15 != 0 { out.mark((d & 15, [1; 4], if d < 0x80 { 1 } else { 2 }, [0; 4])); } 2 }
-            0x1F if d == 0 => { out.under(b.get(i + 4..i + len).unwrap_or(&[]), org + i + 4); len.max(4) }
+            0x1F if d == 0 => { if let Some(f) = out.saved.take() { out.form.feed = f; } out.under(b.get(i + 4..i + len).unwrap_or(&[]), org + i + 4); len.max(4) }
             0x1E if d == 1 => len.max(4),
             0x1E if d == 0x80 && at(i + 8) | at(i + 9) | at(i + 10) | at(i + 11) == 0 => len.max(12),   // 物の参照だけのもの
             0x1E if d == 4 && len > 24 && i + len <= b.len() && spread(&b[i + 12..i + len], org + i + 12, Some(u16_at(b, i + 4)), 0, out) => len,
@@ -547,6 +547,8 @@ fn paragraphs_in(b: &[u8], org: usize, ver: usize, depth: usize, out: &mut Build
             // 【追加 0.12471】Ver.6 の空白の欄: [1E 00][長さ 12][空白の桁数 u16][6 バイト]。0.12431 までは 20 バイト飛ばして、後ろの字が 8 バイト欠けていた
             // (見本の 1 文書・23 か所。Ver.4 の 1E 00 は 1,789 個とも長さ 20 以上、Ver.5 には無い)
             0x1E if d == 0 && ver == 3 && len == 12 => { out.blanks(out.col, u16_at(b, i + 4)); 12 }
+            // 【追加 0.12821】Ver.4 の行送りの指定: [1E 00][長さ 20][種類 10]…[+16 折り返し][+18 行の終わり]。値は 1F 00 の種類 4 と同じ (1 = 0、2 = 1/2 …)。その行だけに使う (次の行の頭で戻す)
+            0x1E if d == 0 && ver == 1 && len == 20 && i + 20 <= b.len() && u16_at(b, i + 4) == 10 => { out.saved.get_or_insert(out.form.feed); out.form.feed = [u16_at(b, i + 16), u16_at(b, i + 18)]; 20 }
             0x1E if d == 0 => 20,
             0x1C => { out.put(&[0x81, 0xAC], 2); 3 }   // 外字は 〓 (Shift_JIS の 81AC)
             0x11 | 0x12 | 0x1D => out.look(c, d, at(i + 2)),
