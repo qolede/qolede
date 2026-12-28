@@ -173,7 +173,7 @@ impl<'a> At<'a> { fn at(&self, u: i64) -> Option<&'a Vec<(u32, u32)>> { self.st.
 struct LineMark { starts: Vec<i64>, end: i64, pages: Vec<i64>, part: bool }   // 行の始まりの位置と、本文の終わり。【追加 0.12201】pages: 2 枚目からの用紙の、最初の行の始まり (/PageMark)
 
 /// buildBlocks の結果
-struct Graph { paras: Vec<Para>, rows: Vec<Row>, tables: Vec<Table>, blocks: Vec<Blk>, tab_mm: Option<f64>, line_mark: bool, page_mark: Option<i64>, page_styles: Vec<u8>, page_segs: Vec<u8>, pitches: Vec<(u32, u32, u32, u8)>, cols: Option<u32>, sec_cols: Vec<(usize, u32)> }
+struct Graph { paras: Vec<Para>, rows: Vec<Row>, tables: Vec<Table>, blocks: Vec<Blk>, tab_mm: Option<f64>, line_mark: bool, page_mark: Option<i64>, page_styles: Vec<u8>, late_styles: Vec<u8>, page_segs: Vec<u8>, pitches: Vec<(u32, u32, u32, u8)>, cols: Option<u32>, sec_cols: Vec<(usize, u32)> }
 
 const ALIGNS: [&str; 4] = ["left", "center", "right", "distribute"];
 /// 【変更 0.12111】1/100 mm の字の大きさ → pt。0.5 pt 刻みの値の近く (0.06 pt 以内。10.5 pt は 370〜372) はその値、ほかは 0.01 pt まで
@@ -492,7 +492,7 @@ impl<'a> B<'a> {
 
 fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎の本文の字句 (7 つ組) を順に読み、段落・表・行・罫線・改ページなどの Graph を組み立てる
     let tokens = tokens_of(units);
-    let mut b = B { at, g: Graph { paras: Vec::new(), rows: Vec::new(), tables: Vec::new(), blocks: Vec::new(), tab_mm: None, line_mark: false, page_mark: None, page_styles: Vec::new(), page_segs: Vec::new(), pitches: Vec::new(), cols: None, sec_cols: Vec::new() }, para: new_para(),
+    let mut b = B { at, g: Graph { paras: Vec::new(), rows: Vec::new(), tables: Vec::new(), blocks: Vec::new(), tab_mm: None, line_mark: false, page_mark: None, page_styles: Vec::new(), late_styles: Vec::new(), page_segs: Vec::new(), pitches: Vec::new(), cols: None, sec_cols: Vec::new() }, para: new_para(),
         align: "left", indent: None, feed: None, para_align: None, para_fmt: None, table: None, row: None, page_break: 0,
         breaks: lm, bi: 0, pi: 0, turn: 0, sect: false, break_pending: false, last_unit: -1, pst: None, para_pst: None, sp: (0, 0), para_sp: None, grid: (0, 0), para_grid: None, look_of: None, line_start: 0 };
     let mut anchors = 0u32;
@@ -581,6 +581,11 @@ fn build(units: &[u16], at: At, lm: Option<&LineMark>) -> Graph {   // 一太郎
             b.close_table();
             b.sect = b.para.runs.is_empty();
             let q = payload;
+            // 【追加 0.13061】/LineMark が途中までの文書は、組み終えた所より後ろでは、種類 0x10 の記録 (値はスタイルの番号) の所で用紙を改めてスタイルを切り替える
+            if q.len() > 2 && q[1] == 0x10 && b.breaks.is_some_and(|l| l.part && l.starts.last().is_some_and(|&s| start as i64 > s)) {
+                b.turn += 1;
+                b.g.late_styles.push(q[2].min(255) as u8);
+            }
             if b.g.blocks.len() < 8 && q.len() > 2 && q[1] == 0 { b.g.cols = Some((q[2] as u32).min(9) + 1); }
             // 【追加 0.12851】段組の区間。種類 0 = 始まり (値は段の数 − 1。2 段・3 段だけ)、1 = 終わり。ここから後ろのブロックに効く
             if q.len() > 2 && q[1] == 0 && (1..=2).contains(&q[2]) { b.g.sec_cols.push((b.g.blocks.len(), q[2] as u32 + 1)); }
@@ -878,6 +883,13 @@ pub(crate) fn parse_blocks(dt: &[u8], line_mark: &[u8], page_mark: &[u8], j: &mu
         // 【追加 0.12211】用紙ごとのスタイルの番号 (どれも 0 なら付けない)
         let sty: Vec<u8> = pages.iter().enumerate().filter(|(i, p)| *i == 0 || l.starts.get(p.0 as usize).is_some_and(|&s| s < units.len() as i64)).filter_map(|(_, p)| page_mark.get(p.2 + 6).copied()).collect();
         if sty.iter().any(|&n| n != 0) { g.page_styles = sty; }
+        // 【追加 0.13061】組み終えた所より後ろの切り替えは、分かっている用紙の番号の後ろに足す
+        if !g.late_styles.is_empty() {
+            let base = l.pages.len() + 1;
+            let fill = g.page_styles.last().copied().unwrap_or(0);
+            g.page_styles.resize(base, fill);
+            g.page_styles.extend_from_slice(&g.late_styles);
+        }
         // 【追加 0.12251】同じ用紙の次の段か (1)、次の用紙か (0)。どれも 0 なら付けない
         let segs: Vec<u8> = pages.iter().enumerate().filter(|(i, p)| *i == 0 || l.starts.get(p.0 as usize).is_some_and(|&s| s < units.len() as i64)).filter_map(|(_, p)| page_mark.get(p.2 + 5).map(|v| v >> 1 & 1)).collect();
         if segs.contains(&1) { g.page_segs = segs; }
