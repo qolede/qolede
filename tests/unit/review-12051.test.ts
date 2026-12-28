@@ -36,7 +36,7 @@ describe('三四郎のブック', () => {
     expect(performance.now() - t).toBeLessThan(5000);
   });
 
-  test('隠した行の中に丸ごと入る高さの範囲は使わず、ほかは値のある行に付ける', async () => {
+  test('高さの範囲は値のある行に付け、0x2F の記録では行を隠さない (0.12911)', async () => {
     const num = (r: number) => rec(0x1000, [...w(2, 0, 0, r), ...w(5)]);
     const d = (...v: number[]) => v.flatMap(x => [x & 255, (x >>> 8) & 255, (x >>> 16) & 255, (x >>> 24) & 255]);
     const sheet = [
@@ -46,9 +46,9 @@ describe('三四郎のブック', () => {
     ];
     const s = await readSanshiro(cfbOf({ Book: book, WorkSheet1: sheet })).wb.sheets[0]!.load!();
     expect(s.rows.get(2)!.ht).toBeGreaterThan(0);
-    expect(s.rows.get(6)!.hidden).toBe(true);   // 0 始まりの 5 行目は 3〜6 の隠した行
-    expect(s.rows.get(10)!.hidden).toBe(true);
-    expect(s.rowRuns!.map(x => [x.r1, x.r2, x.hidden])).toEqual([[1, 3, false], [9, 10, true], [4, 7, true]]);
+    expect(s.rows.get(6)!.hidden).toBeFalsy();
+    expect(s.rows.get(10)!.hidden).toBeFalsy();
+    expect(s.rowRuns!.map(x => [x.r1, x.r2, x.hidden])).toEqual([[1, 3, false], [6, 6, false], [9, 10, false]]);
   });
 });
 
