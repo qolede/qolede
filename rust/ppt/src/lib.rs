@@ -80,15 +80,14 @@ pub extern "C" fn ppt_open(len: usize, pw_len: i32) -> i32 {   // 置いたフ�
     ok
 }
 
-/// 【追加 0.13011】表示用ライブラリに渡す前に、置いたファイル (BUF の先頭 len バイト) の図形の記録をその場で直す。直した数を返す
+/// 【追加 0.13011】表示用ライブラリに渡す前に、置いたファイル (BUF の先頭 len バイト) の図形の記録を直す。直したら 1 (結果は out_ptr・out_len)。
+/// 【変更 0.13061】rescue が 0 でないときは、ライブラリが断った文書のための直しも加える。大きさの変わることがある
 #[allow(static_mut_refs)]
 #[unsafe(no_mangle)]
-pub extern "C" fn ppt_repair(len: usize) -> usize {
+pub extern "C" fn ppt_repair(len: usize, rescue: i32) -> usize {
     unsafe {
         let n = len.min(BUF.len());
-        let k = repair::repair(&mut BUF[..n]);
-        if k > 0 { OUT = BUF[..n].to_vec(); }
-        k
+        match repair::repair(&BUF[..n], rescue != 0) { Some(v) => { OUT = v; 1 } None => 0 }
     }
 }
 /// 【追加 0.10752】開いた文書のスライド (kind 0) かマスター (kind 1) の i 番目の図形と本文 (JSON)。無ければ 0
