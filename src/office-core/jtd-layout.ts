@@ -731,7 +731,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     // 【追加 0.12851】右寄せの段落の最後の行は、末尾の全角の空白も幅に数える (一太郎の PDF では、空白の数だけ字が右の端から左に出る)。
     // 末尾の並びに半角の空白が混じるものと、空白だけの行は、これまでどおり描かない
     const all = p.runs.map(r => (r.anchor === undefined ? r.text || '' : '')).join('');
-    const keepTail = p.align === 'right' && !wrapLines.has(p) && /[^ 　]　+$/.test(all);
+    // 【追加 0.13211】表の欄の右寄せ・中央寄せは、末尾の半角の空白も幅に数える (一太郎の PDF では、空白のぶん字が左に出る。半角の空白は幅を決めた箱 .jtd-sp になる)
+    const keepTail = !wrapLines.has(p) && ((p.align === 'right' && /[^ 　]　+$/.test(all)) || ((p.align === 'right' || p.align === 'center') && p.boxed !== undefined && /[^ 　] +$/.test(all)));
     const runs = p.runs.slice();
     for (let k = keepTail ? -1 : runs.length - 1; k >= 0; k--) {
       const r = runs[k];
