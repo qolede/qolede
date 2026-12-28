@@ -28,7 +28,7 @@ interface PptMod {   // ppt の部品の口
   alloc(n: number): number;
   ppt_open(len: number, pwLen: number): number;
   ppt_slide(kind: number, i: number): number;
-  ppt_repair(len: number): number;
+  ppt_repair(len: number, rescue: number): number;
   ppt_info(): number;
   ppt_blip(pib: number): number;
   ppt_blip_w(): number;
@@ -105,13 +105,14 @@ export async function pptOpen(buf: ArrayBuffer | Uint8Array, password?: string):
   return JSON.parse(outText(m)) as PptOpenResult;
 }
 /* 【追加 0.13011】表示用ライブラリに渡すバイトを作る (buf の写し)。自由な形の書き方の違いで文書が断られたり、
- * 形が四角になったりするものを手直しする (rust/ppt の repair)。直せないときは元のままの写し */
-export async function pptRepair(buf: ArrayBuffer): Promise<ArrayBuffer> {
+ * 形が四角になったりするものを手直しする (rust/ppt の repair)。直せないときは元のままの写し。
+ * 【変更 0.13061】rescue はライブラリが断った後の渡し直し (図形を書き換える直しも加える) */
+export async function pptRepair(buf: ArrayBuffer, rescue = false): Promise<ArrayBuffer> {
   try {
     const m = await pptWasm();
     const p = m.alloc(buf.byteLength) >>> 0;
     new Uint8Array(m.memory.buffer).set(new Uint8Array(buf), p);
-    if (trapped(() => m.ppt_repair(buf.byteLength))) return new Uint8Array(m.memory.buffer, m.out_ptr() >>> 0, m.out_len() >>> 0).slice().buffer;
+    if (trapped(() => m.ppt_repair(buf.byteLength, rescue ? 1 : 0))) return new Uint8Array(m.memory.buffer, m.out_ptr() >>> 0, m.out_len() >>> 0).slice().buffer;
   } catch (x) { ignored('手直しできないものは元のまま渡す', x); }
   return buf.slice(0);
 }
