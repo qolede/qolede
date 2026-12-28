@@ -77,7 +77,7 @@ fn clipp(d: vec2f) -> vec4f { return vec4f(d.x / u.dev1.z * 2.0 - 1.0, 1.0 - d.y
   return o;
 }
 fn dashv(row: i32, i: i32, nc: i32, mx: f32, k: f32, lts: f32) -> f32 {
-  let v = abs(dash[row * ${DASH_ROW} + 2 + (i % nc)]) * u.lw2.y * lts * k;
+  let v = abs(dash[row * ${DASH_ROW} + 2 + (i % nc)]) * select(u.lw2.y * lts, 1.0, lts == 0.0) * k;
   return select(max(0.3, v), v, mx > 0.0 && mx < 1.0);
 }
 @fragment fn fs(i: VOut) -> @location(0) vec4f {
@@ -98,7 +98,7 @@ fn dashv(row: i32, i: i32, nc: i32, mx: f32, k: f32, lts: f32) -> f32 {
     if (i.pat >= 0.0) {
       let row = i32(i.pat);
       let nc = i32(dash[row * ${DASH_ROW}]);
-      let mx = dash[row * ${DASH_ROW} + 1] * u.lw2.y * i.lts;
+      let mx = dash[row * ${DASH_ROW} + 1] * select(u.lw2.y * i.lts, 1.0, i.lts == 0.0);
       let k = select(1.0, 1.0 / mx, mx > 0.0 && mx < 1.0);
       let m = select(nc, nc * 2, nc % 2 == 1);
       var total = 0.0;

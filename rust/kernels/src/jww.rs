@@ -171,11 +171,13 @@ impl<'a> Rd<'a> {
 
 // ---- 見出し (JwwReader.readHeader) ----
 #[derive(Clone, Copy)]
-struct Pat { pattern: u32, unit: i32, printer_pitch: i32 }
+struct Pat { pattern: u32, unit: i32, screen_pitch: i32, printer_pitch: i32 }
 /// patternMm: 線種のビットの形を用紙の mm の線と空きにする (一番長い線を先頭に)
-fn pattern_mm(x: &Pat) -> Vec<f64> {
+fn pattern_mm(x: &Pat) -> Vec<f64> { if x.printer_pitch > 0 { pattern_runs(x, x.printer_pitch as f64 / 32.0) } else { Vec::new() } }
+/// 線種のビットの形を線と空き (空きは負) にする。bit は 1 ビットの長さ
+fn pattern_runs(x: &Pat, size: f64) -> Vec<f64> {
     let unit = x.unit;
-    if !((1..=32).contains(&unit)) || !(x.printer_pitch > 0) { return Vec::new(); }
+    if !((1..=32).contains(&unit)) { return Vec::new(); }
     let u = unit as u32;
     let bit = |i: u32| ((x.pattern >> ((i % u) & 31)) & 1) == 1;
     let mut start: i64 = -1;
@@ -193,8 +195,7 @@ fn pattern_mm(x: &Pat) -> Vec<f64> {
     while i < runs.len() { if runs[i] > runs[longest] { longest = i; } i += 2; }
     let mut rot: Vec<u32> = runs[longest..].to_vec();
     rot.extend_from_slice(&runs[..longest]);
-    let mm = x.printer_pitch as f64 / 32.0;
-    rot.iter().enumerate().map(|(i, &r)| (if i % 2 == 1 { -(r as f64) } else { r as f64 }) * mm).collect()
+    rot.iter().enumerate().map(|(i, &r)| (if i % 2 == 1 { -(r as f64) } else { r as f64 }) * size).collect()
 }
 fn hex(c: u32) -> String { format!("#{:02x}{:02x}{:02x}", c & 255, (c >> 8) & 255, (c >> 16) & 255) }   // colorrefHex
 
@@ -217,6 +218,7 @@ struct Hdr {
     views: Option<Vec<(f64, f64, f64, Option<i32>)>>,
     random: Option<Vec<(u32, i32, i32, i32, i32)>>,   // 形・画面の振幅・ピッチ・プリンタの振幅・ピッチ
     dash_print: f64,
+    screen_dash: Vec<(&'static str, Vec<f64>)>,
     unit_mm: f64,   // 【追加 0.12991】プリンタの値 1 の用紙の mm (1/100 mm 単位は 1/32、ドット単位は 25.4/dpi。分からなければ 0)
     point_mm: Option<Vec<f64>>,
     point_ext_mm: Option<Vec<f64>>,
@@ -271,7 +273,7 @@ fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を
     info.ev = r.ev;
     let mut dpi = 0.0f64;
     let mut flags: Vec<i32> = Vec::new();
-    let pattern = |r: &mut Rd| -> R<Pat> { let p = r.i32()? as u32; let unit = r.i32()?; r.i32()?; let pp = r.i32()?; Ok(Pat { pattern: p, unit, printer_pitch: pp }) };
+    let pattern = |r: &mut Rd| -> R<Pat> { let p = r.i32()? as u32; let unit = r.i32()?; let sp = r.i32()?; let pp = r.i32()?; Ok(Pat { pattern: p, unit, screen_pitch: sp, printer_pitch: pp }) };
     let mut ten_mm: Vec<f64> = Vec::new();
     let mut pens: Option<Vec<i32>> = Some(Vec::new());
     {
@@ -288,6 +290,13 @@ fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を
         if plausible {
             for (i, x) in std.iter().enumerate() { info.line_types.insert(2 + i as u32, pattern_mm(x)); }
             for (i, x) in dbl.iter().enumerate() { info.line_types.insert(16 + i as u32, pattern_mm(x)); }
+            // 【追加 0.12991】Jw_cad の画面は、点線・鎖線の模様を画面の画素で描く (1 ビット = 画面のピッチの画素。拡大しても同じ長さ。画面で確かめた)
+            const NAMES: [&str; 12] = ["JWW_DOT1", "JWW_DOT2", "JWW_DOT3", "JWW_CHAIN1", "JWW_CHAIN2", "JWW_CHAIN3", "JWW_CHAIN4", "JWW_AUX", "JWW_W6", "JWW_W7", "JWW_W8", "JWW_W9"];
+            for (name, x) in NAMES.iter().zip(std.iter().chain(dbl.iter())) {
+                if !(1..=100).contains(&x.screen_pitch) { continue; }
+                let px = pattern_runs(x, x.screen_pitch as f64);
+                if !px.is_empty() { info.screen_dash.push((name, px)); }
+            }
             if rand.iter().all(|x| x.1 >= 0 && x.1 <= 50 && x.2 >= 1 && x.2 <= 200) { info.random = Some(rand); }
         }
         for _ in 0..11 { flags.push(r.i32()?); }
@@ -566,7 +575,9 @@ impl<'a> Doc<'a> {
             if flag & 0x8000 != 0 { let (tp, tl) = self.text(&text); self.ops.extend_from_slice(&[OP_D25, p as f64, sx, sy, tp, tl]); }
             return Ok(());
         }
-        let end = crate::acis::hypot2(ex - sx, ey - sy);
+        // 【変更 0.12991】JWW・JWS の文字は始点から、大きさと間隔どおりの長さで描く (終点まで広げたり詰めたりしない。Jw_cad の画面で確かめた)
+        let dist = crate::acis::hypot2(ex - sx, ey - sy);
+        let end = 0.0;
         let (fp, fl) = self.text(&font);
         let (tp, tl) = self.text(&text);
         // 【変更 0.9941】文字の形は代入の欄の並びで返す (前の TS と同じ順。jww_text.rs)
@@ -587,6 +598,7 @@ impl<'a> Doc<'a> {
                 &|p| screen.get(p as usize).cloned(), &mut push);
         }
         if by_flag { sets.push(SET_UPRIGHT); n += 1; }
+        if fit.is_none() && dist > 0.0 { sets.extend_from_slice(&[SET_END, dist]); n += 1; }
         // 【変更 0.10021】印: 1 = 2.5D の文字、2 = 埋め込み文字 (jww_image.rs の has_embed)
         let marks = (if flag & 0x8000 != 0 { 1.0 } else { 0.0 }) + if crate::jww_image::has_embed(&text) { 2.0 } else { 0.0 };
         self.ops.extend_from_slice(&[OP_TEXT, p as f64, sx, sy, h, rot, marks, fp, fl, tp, tl, if sunpou { 1.0 } else { 0.0 }, n as f64]);
@@ -943,6 +955,11 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
         }
         if hdr.dash_print > 0.0 && hdr.dash_print != 1.0 { meta.k("dashPrint").num(hdr.dash_print); }
         if let Some(x) = hdr.d25mm { meta.k("d25mm").raw(if x { "true" } else { "false" }); }
+        if !hdr.screen_dash.is_empty() {
+            meta.k("screenDash").raw("{");
+            for (n, v) in &hdr.screen_dash { meta.key(n).raw("["); for x in v { meta.sep().num(x.abs()); } meta.raw("]"); }
+            meta.raw("}");
+        }
         meta.k("lineTypes").raw("{");
         for (n, v) in &hdr.line_types { meta.key(&n.to_string()).raw("["); for x in v { meta.sep().num(*x); } meta.raw("]"); }
         meta.raw("}");

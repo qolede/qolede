@@ -1390,6 +1390,7 @@ export class CadText extends CadEntity {
   declare halfSp?: boolean;
   declare halfUpright?: boolean;   // 【追加 0.12871】縦字の半角の字を倒さず立てる (Jw_cad の属性の旗の縦字)
   declare jwwEmbed?: number;   // 【追加 0.3405】Jw_cad の埋め込み文字 (jww-embed.ts) を含む文字。値は文字のあるレイヤグループの縮尺の分母 (%SS に使う)
+  declare jwwEnd?: number;   // 【追加 0.12991】JWW の文字のファイルの始点と終点の距離 (字は大きさと間隔どおりに描く。裏返した部分図だけ終点の位置を使う)
   declare jwwCell?: boolean;   // 【追加 0.3403】JWW・JWC の文字。始点は字の枠 (MS ゴシックの em) の下の端 (描く側がベースラインを上げる)
   declare jwwGlyphs?: JwwGlyph[];   // 【追加 0.3401】JWW の特殊文字の字の並び (jww-special.ts。描くときは字ごとの大きさ・位置をこれで決める)
   declare bold?: boolean;   // 【追加 0.1232】太字 (JWW の文字種 +20000)
@@ -1514,7 +1515,7 @@ const EFF_BOUNDS = new WeakMap<object, { key: string; blocks: unknown; ents: unk
 export class CadDocument { // mathacad/model/CadDocument.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare _sxfRasters?: SxfRaster[];
-  declare _jww?: { paper: string; groups: Array<{ g: number; name: string; scale: number }>; symbol?: { x: number; y: number }; order?: { first: number; solidOrder: number; textLast: boolean }; textBg?: { mode: number; pad: number }; marks?: Array<{ label: string; box: [number, number, number, number] }>; randomLines?: Array<{ pattern: number; wide: number; pitch: number; ampMm?: number; stepMm?: number }>; dashStretch?: boolean; dashPrint?: number; dispOnly?: JwwDispOnly; overlaps?: { count: number; samples: string[][] }; d25?: Jww25d };   // 【追加 0.4303】d25 = 2.5D の立体の線   // 【追加 0.4302】overlaps = 同じ位置に重なった違う文字   // 【追加 0.1233】marks = 保存時の表示・マークジャンプ   // 【追加 0.1232】textBg = 文字の背景   // 【追加 0.1231】order = 描く順の設定   // 【変更 0.1035】symbol = JWS (図形登録) の挿入の基準点   // 【追加 0.1033】JWW の用紙と、図形のあるレイヤグループ (名前・縮尺の分母)
+  declare _jww?: { paper: string; groups: Array<{ g: number; name: string; scale: number }>; symbol?: { x: number; y: number }; order?: { first: number; solidOrder: number; textLast: boolean }; textBg?: { mode: number; pad: number }; marks?: Array<{ label: string; box: [number, number, number, number] }>; randomLines?: Array<{ pattern: number; wide: number; pitch: number; ampMm?: number; stepMm?: number }>; dashStretch?: boolean; dashPrint?: number; screenDash?: Record<string, number[]>; dispOnly?: JwwDispOnly; overlaps?: { count: number; samples: string[][] }; d25?: Jww25d };   // 【追加 0.4303】d25 = 2.5D の立体の線   // 【追加 0.4302】overlaps = 同じ位置に重なった違う文字   // 【追加 0.1233】marks = 保存時の表示・マークジャンプ   // 【追加 0.1232】textBg = 文字の背景   // 【追加 0.1231】order = 描く順の設定   // 【変更 0.1035】symbol = JWS (図形登録) の挿入の基準点   // 【追加 0.1033】JWW の用紙と、図形のあるレイヤグループ (名前・縮尺の分母)
   declare _sxfTitle?: SxfTitle;   // 【追加 0.578】
   declare _dwgInfo?: import('./dwg-info').DwgFileInfo;   // 【追加 0.1215】DWG の図面のプロパティ・保存したアプリ
   declare _sxfSafName?: string;    // 【追加 0.579】$$ATRF$$ に書かれた属性ファイルの名前

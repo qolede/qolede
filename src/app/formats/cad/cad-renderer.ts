@@ -2364,6 +2364,11 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     if (!(max * unit >= 1) || !(major > 0) || !Number.isFinite(len)) return 1;
     return len / (Math.max(1, Math.floor(major / one + 1e-9)) * one);
   }
+  /* 【追加 0.12991】Jw_cad の画面の模様 (画面の画素) を canvas の単位にする。Jw_cad は拡大しても画素で同じ長さに描く */
+  static jwwScreenDash(px: number[] | undefined): number[] | undefined {
+    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+    return px && dpr !== 1 ? px.map((v) => v / dpr) : px;
+  }
   static JWW_STRETCH = /^JWW_(DOT[1-3]|CHAIN[1-4]|W[6-9])$/;   // 【追加 0.12991】伸び縮みさせる線種 (2〜8・16〜19)
   // 全角 (字の幅が 2) の文字か
   // 【追加 0.12991】JWW・JWC の字幅は Shift_JIS のバイト数 (英数字と半角カナが半分、ほかは全角)
@@ -2488,8 +2493,11 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       const e = ent as CadLine, s = e.start(), t = e.end();
       lts0 *= CadRenderer.jwwDashFactor(dashPattern!, t.x - s.x, t.y - s.y, this.view.scale, effectiveScale * lts0);
     }
-    const memo = dashPattern ? this._dashMemo.get(dashPattern) : undefined;
-    if (dashPattern && memo && memo.scale === effectiveScale && memo.lts === lts0) { finalDashPattern = memo.arr; dashKey = memo.key; }
+    // 【追加 0.12991】画面の Jw_cad の点線・鎖線は、見出しの画面の模様 (画素) のまま描く (拡大しても同じ長さ)
+    const screenPx = !printing && jw?.dashStretch ? CadRenderer.jwwScreenDash(jw.screenDash?.[ent.properties().lineTypeName]) : undefined;
+    const memo = dashPattern && !screenPx ? this._dashMemo.get(dashPattern) : undefined;
+    if (screenPx) { finalDashPattern = screenPx; dashKey = screenPx.join(','); }
+    else if (dashPattern && memo && memo.scale === effectiveScale && memo.lts === lts0) { finalDashPattern = memo.arr; dashKey = memo.key; }
     else if (dashPattern) {
       // 【重大バグ修正】以前は各セグメントを個別にmax(0.5,...)でクランプしており、
       // かつcompositionScaleを考慮していなかった。DOT([0.5,-4]のような8倍比の

@@ -133,7 +133,8 @@ pub extern "C" fn cad_gl_build(id: usize, lod: f64, ox: f64, oy: f64) -> i32 {
             // 【追加 0.10844】寸法の頭は描かない (子は後に続く図形として描く)
             if k == K_GROUP { last = None; continue; }
             if k == K_SKIP { continue; }   // 【追加 0.11173】描かない図形 (canvas の renderEntity が何もしないのと同じに、破線のつながりは切らない)
-            if k == K_JS || k > K_WIPEOUT {
+            // 【追加 0.12991】負の尺度 (画面の値の無い Jw_cad の点線・鎖線) は直線の伸び縮みが要るので canvas で描く
+            if k == K_JS || k > K_WIPEOUT || (e[7] >= 0.0 && e[8] < 0.0) {
                 j.push((o.len() / STRIDE) as u32); j.push(i as u32);
                 last = None;
                 continue;

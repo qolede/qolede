@@ -11,7 +11,7 @@ use std::f64::consts::PI;
 
 /// 代入の欄 (jww_text.rs の SET_*) ごとの値の数 (jww.ts の TEXT_SET_LEN)
 fn set_len(c: f64) -> usize {
-    match c as i64 { 1 | 2 | 11 => 2, 3 | 4 | 5 | 8 | 9 | 10 | 12 | 13 => 1, _ => 0 }
+    match c as i64 { 1 | 2 | 11 => 2, 3 | 4 | 5 | 8 | 9 | 10 | 12 | 13 | 16 => 1, _ => 0 }
 }
 /// OP_TEXT の終わり (jww.ts の textEnd)
 pub(crate) fn text_end(o: &[f64], i: usize) -> usize {

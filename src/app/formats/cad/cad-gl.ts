@@ -110,6 +110,7 @@ void main() {
 //   cover = hw < 0.5 ? clamp(0.5 + 0.5 - dist, 0.0, 1.0) * (hw * 2.0) : cl…  … 細い線 (1 画素未満) は太さの割合だけ薄く (canvas の滑らかな線と同じ見え方)
 //   bool j0 = mod(vEnds.y, 2.0) >= 1.0, j1 = vEnds.y >= 2.0;  … 端: つなぎ目なら線分の中だけ (隣と重ねて濃くしない)、切りっぱなしの端は半画素で滑らかに
 //   float dd = length(vec2(vT - vEnds.x, vEdge.x));  … つなぎ目の終わりは丸く塗り、曲がりの外の隙間を埋める (次の線分と重なるのは丸の中だけ。色が不透明なら見た目は変わらない)
+//   float f = vLts == 0.0 ? 1.0 : …  … 尺度 0 は画面の画素の模様 (Jw_cad の点線・鎖線)。倍率を掛けない
 //   int m = (nc % 2 == 1) ? nc * 2 : nc;  … 奇数の模様は 2 回つなぐ (canvas の setLineDash と同じ)
 //   float pos = mod(max(vAlong, 0.0), total);  … 画素の幅 (前後 0.5) に入る「線のある所」の割合で覆う (canvas の破線の滑らかな端と同じ見え方)
 const FS = `#version 300 es
@@ -142,14 +143,15 @@ void main() {
     if (vPat >= 0.0) {
       int row = int(vPat);
       float cnt = texelFetch(uDash, ivec2(0, row), 0).r;
-      float mx = texelFetch(uDash, ivec2(1, row), 0).r * uLw2.y * vLts;
+      float f = vLts == 0.0 ? 1.0 : uLw2.y * vLts;
+      float mx = texelFetch(uDash, ivec2(1, row), 0).r * f;
       float k = (mx > 0.0 && mx < 1.0) ? 1.0 / mx : 1.0;
       int nc = int(cnt);
       int m = (nc % 2 == 1) ? nc * 2 : nc;
       float total = 0.0;
       for (int i = 0; i < 32; i++) {
         if (i >= m) break;
-        float v = abs(texelFetch(uDash, ivec2(2 + i % nc, row), 0).r) * uLw2.y * vLts * k;
+        float v = abs(texelFetch(uDash, ivec2(2 + i % nc, row), 0).r) * f * k;
         total += (mx > 0.0 && mx < 1.0) ? v : max(0.3, v);
       }
       if (total > 0.0) {
@@ -157,7 +159,7 @@ void main() {
         float lo = pos - 0.5, hi = pos + 0.5, on = 0.0, acc = 0.0;
         for (int i = 0; i < 32; i++) {
           if (i >= m) break;
-          float v = abs(texelFetch(uDash, ivec2(2 + i % nc, row), 0).r) * uLw2.y * vLts * k;
+          float v = abs(texelFetch(uDash, ivec2(2 + i % nc, row), 0).r) * f * k;
           v = (mx > 0.0 && mx < 1.0) ? v : max(0.3, v);
           if (i % 2 == 0) {
             for (int q = -1; q <= 1; q++) {

@@ -377,7 +377,7 @@ pub unsafe extern "C" fn cad_place(kind: u32, ptr: *const f64, n: usize) { unsaf
     }
 }}
 
-/// 【追加 0.11053】文字 [向き (度), 高さ, 幅係数, 等幅の幅, 字間, 裏返さない (JWW), 位置 x, y, 揃えの点 x, y, 縦書きか, 等幅の幅が無い時の文字の長さ]
+/// 【追加 0.11053】文字 [向き (度), 高さ, 幅係数, 等幅の幅, 字間, 裏返さない (JWW), 位置 x, y, 揃えの点 x, y, 縦書きか, 等幅の幅が無い時の文字の長さ, JWW のファイルの始点と終点の距離 (無ければ NaN)]
 ///   → [向き, 高さ, 縦横の尺度が違ったか (1 なら幅係数を使う), 幅係数, 等幅の幅を置くか, 幅, 字間を置くか, 字間, 位置 x, y, 揃えの点 x, y]
 fn place_text(pl: &Place, d: &[f64], o: &mut Vec<f64>) {
     let (r0, h, wf, fit_w, fit_sp, unmir) = (d[0], d[1], d[2], d[3], d[4], d[5] != 0.0);
@@ -406,7 +406,8 @@ fn place_text(pl: &Place, d: &[f64], o: &mut Vec<f64>) {
         let at = |x: f64, y: f64| { let mut v = Vec::with_capacity(2); pl.tp(x, y, &mut v); (v[0], v[1]) };
         let t = r0 * PI / 180.0;
         let (ct, st) = (cos(t), sin(t));
-        let w = if set_w { fit_w } else { len };
+        // 【変更 0.12991】移した終点はファイルの終点 (文字の長さは終点に合わせない)
+        let w = if d[12] > 0.0 && d[12].is_finite() { d[12] } else if set_w { fit_w } else { len };
         let s = at(d[6], d[7]);
         let e = at(d[6] + ct * w, d[7] + st * w);
         let top = at(d[6] - st * h, d[7] + ct * h);
