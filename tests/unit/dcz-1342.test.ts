@@ -940,3 +940,16 @@ test('DczReader: 用紙の色と RGB が同じペンだけ、用紙の明るさ�
   expect(palette([129, 0, 0])).toEqual(['#000000', '#000000', '#ffffff', '#810001']);
   expect(palette([255, 255, 255])).toEqual(['#000000', '#000000', '#000000', '#fffffe']);
 });
+
+test('DczReader: 段が 100 % でない面は下と混ぜず、用紙の色と段で混ぜた色で不透明に塗る', () => {
+  nextId = 1;
+  const pal = Array.from({ length: 256 }, () => [9, 9, 9]);
+  pal[1] = [200, 0, 0];
+  const table = layers(['テスト']); table[0][11] = 1;
+  const face = circle([0, 0], 10); face[0][11] = 4;
+  const ents = DczReader.parse(build([...table, u32(u32(row(), 4, 2), 8, face.length), u32(u32(u32(row(), 4, 0), 8, face.length), 12, 1), ...face], { palette: pal, bg: [255, 255, 255] })).entities();
+  const h = ents.find((e): e is CadHatch => e instanceof CadHatch)!;
+  const c = h.properties().color;
+  expect([c.r, c.g, c.b, h.properties().alpha ?? 1, h.printTint, h.printColor]).toEqual([228, 128, 128, 1, 0.5, '#c80000']);
+});
+
