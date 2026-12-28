@@ -279,7 +279,7 @@ impl Em<'_> {
                     if self.budget >= 0 {
                         self.out.extend_from_slice(&[HATCH, 1.0, vs.len() as f64]);
                         for p in &vs { self.out.extend_from_slice(&[p.x, p.y]); }
-                        self.out.extend_from_slice(&[opaque as u32 as f64, !opaque as u32 as f64]);
+                        self.out.extend_from_slice(&[opaque as u32 as f64, self.b(h0, 11).unwrap_or(0) as f64]);   // 【変更 DCZ-V】2 つ目 = 透けの段 (行0 の 11 バイト目)
                     }
                     self.count(C::Fill); return Ok(true);
                 }

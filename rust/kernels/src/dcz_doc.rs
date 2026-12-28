@@ -298,6 +298,67 @@ fn tiff_len(s: &[u8], st: usize) -> Option<usize> {
     }
     if pages == 0 || end > n as u64 { None } else { Some(end as usize) }
 }
+/// 【追加 DCZ-V】st から始まる JPEG の終わり (EOI の次)。区分の印と長さを順にたどる (Exif の中の小さい JPEG の FF D9 は区分ごと飛ぶ)。
+/// 形がたどれなければ None
+fn jpeg_end(s: &[u8], st: usize) -> Option<usize> {
+    let n = s.len();
+    let mut p = st + 2;
+    loop {
+        if p + 2 > n || s[p] != 0xff { return None; }
+        let m = s[p + 1];
+        match m {
+            0xff => p += 1,   // 詰め物
+            0xd9 => return Some(p + 2),
+            0x01 | 0xd0..=0xd7 => p += 2,
+            0x00 | 0xd8 => return None,
+            _ => {
+                if p + 4 > n { return None; }
+                let l = u16::from_be_bytes([s[p + 2], s[p + 3]]) as usize;
+                if l < 2 || p + 2 + l > n { return None; }
+                p += 2 + l;
+                if m == 0xda {   // 走査の中身: 次の印 (FF 00 と RST は中身) まで
+                    while p + 1 < n && !(s[p] == 0xff && !matches!(s[p + 1], 0x00 | 0xff | 0xd0..=0xd7)) { p += 1; }
+                }
+            }
+        }
+    }
+}
+/// 【追加 DCZ-V】st の JPEG に MPF (複数画像の形式) の索引があるとき、索引の画像の終わりのうち最も後ろ。カメラの写真は本画像の後ろに控えの画像が続き、
+/// 一式で 1 枚と数える。索引は APP2 "MPF\0" の中の TIFF の形で、タグ 0xB002 の 1 件 16 バイト (属性・大きさ・位置・従属 2 つ)。位置は II/MM の頭から、0 は本画像
+fn mpf_end(s: &[u8], st: usize) -> Option<usize> {
+    let n = s.len();
+    let mut p = st + 2;
+    let h = loop {
+        if p + 4 > n || s[p] != 0xff { return None; }
+        let m = s[p + 1];
+        if m == 0xff { p += 1; continue; }
+        if m == 0xda || m == 0xd9 { return None; }
+        if m == 0x01 || (0xd0..=0xd7).contains(&m) { p += 2; continue; }
+        let l = u16::from_be_bytes([s[p + 2], s[p + 3]]) as usize;
+        if l < 2 || p + 2 + l > n { return None; }
+        if m == 0xe2 && l >= 14 && s[p + 4..p + 8] == *b"MPF\0" { break p + 8; }
+        p += 2 + l;
+    };
+    let le = match &s[h..h + 2] { b"II" => true, b"MM" => false, _ => return None };
+    let u16at = |o: usize| s.get(o..o.checked_add(2)?).map(|b| if le { u16::from_le_bytes([b[0], b[1]]) } else { u16::from_be_bytes([b[0], b[1]]) });
+    let u32at = |o: usize| s.get(o..o.checked_add(4)?).map(|b| { let a = [b[0], b[1], b[2], b[3]]; (if le { u32::from_le_bytes(a) } else { u32::from_be_bytes(a) }) as usize });
+    let ifd = h.checked_add(u32at(h + 4)?)?;
+    for i in 0..u16at(ifd)? as usize {
+        let e = ifd.checked_add(2 + i * 12)?;
+        if u16at(e)? != 0xb002 { continue; }
+        let (count, at) = (u32at(e + 4)?, h.checked_add(u32at(e + 8)?)?);
+        let mut end = None;
+        for k in 0..(count / 16).min(256) {
+            let q = at.checked_add(k * 16)?;
+            let (size, off) = (u32at(q + 4)?, u32at(q + 8)?);
+            let a = if off == 0 { st } else { h.checked_add(off)? };
+            let Some(b) = a.checked_add(size) else { continue };
+            if b <= n && s.get(a..a + 2) == Some(&[0xff, 0xd8][..]) { end = end.max(Some(b)); }
+        }
+        return end;
+    }
+    None
+}
 /// 【DczReader.images】本体の後ろの JPEG・WMF・TIFF (0.12891)。結果は 1 件 5 つの u32 (種類 0 = JPEG・1 = WMF・2 = TIFF、始まり、長さ、幅、高さ)、位置の順に max 件まで
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dcz_images(data: *const u8, len: usize, from: f64, max: usize) -> u32 { unsafe {
@@ -318,8 +379,10 @@ pub unsafe extern "C" fn dcz_images(data: *const u8, len: usize, from: f64, max:
         }
         let Some(st) = st else { break };
         if let Some(l) = tif { found.push([st as u64, 2, st as u64, l as u64, 0, 0]); i = st + l; continue; }
-        let mut e = n;
-        let mut k = st + 3;
+        // 【変更 DCZ-V】画像が間を空けずに続く図面があるので、区分をたどって終わりを決める。たどれないときだけ、今までの見分け (FF D9 の後に 0 が続く所)
+        let walked = jpeg_end(s, st);
+        let mut e = walked.unwrap_or(n);
+        let mut k = if walked.is_some() { n } else { st + 3 };
         while k + 2 <= n {
             if s[k] == 0xff && s[k + 1] == 0xd9 {
                 let mut z = k + 2;
@@ -328,6 +391,7 @@ pub unsafe extern "C" fn dcz_images(data: *const u8, len: usize, from: f64, max:
             }
             k += 1;
         }
+        if let Some(m) = mpf_end(s, st) { e = e.max(m); }
         found.push([st as u64, 0, st as u64, (e - st) as u64, 0, 0]);
         i = e;
     }

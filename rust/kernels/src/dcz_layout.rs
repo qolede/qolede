@@ -276,6 +276,44 @@ fn assign_parts(rs: &Rows, recs: &mut [Rec], defs: &mut [Def], defs_end: usize, 
     }
 }
 
+/// 【追加 DCZ-V】版 21: 置く記録 (0x10) の無い部分図 (表題欄・図枠) の中身は、用紙の座標のまま図面の本体として描く。
+/// 塊は「名前の行 (u32 0、u32 1、名前) … レイヤの区分の表、中身」で、区分の表は塊の終わりとちょうど合う。
+/// 縮尺の前に字の付く部品 (「測1:50000」) は今までどおり描かない (0.1737)
+fn unplaced_views(rs: &Rows, recs: &[Rec], defs: &[Def], defs_end: usize, by_no: &Option<Vec<i64>>, rows_all: &Option<Vec<usize>>, layers: u32) -> Vec<(u64, u64, u64)> {
+    let mut found = Vec::new();   // (名前の行、中身の始まり、終わり)
+    let placed: HashSet<i64> = recs.iter().filter(|x| x.t == 0x10 && x.n >= 7).map(|x| {
+        let i = rs.u(x.r + 2, 4) as i64 - 1;
+        match by_no { Some(b) => if i >= 0 && (i as usize) < b.len() { b[i as usize] } else { -1 }, None => i }
+    }).collect();
+    // 塊の位置は部品の表の行数を順に足したもの (assign_parts の span と同じ。角度の付いた表の行も数える)
+    let rows: Vec<usize> = match rows_all { Some(r) => r.clone(), None => defs.iter().map(|d| d.row).collect() };
+    let mut pos = 0u64;
+    for row in rows {
+        let (s, c) = (rs.u(row - 6, 4) as u64, rs.u(row - 6, 8) as u64);
+        if s != pos || c == 0 { break; }
+        pos += c;
+        let Some(k) = defs.iter().position(|d| d.row == row) else { continue };
+        if defs[k].prefixed || placed.contains(&(k as i64)) { continue; }
+        let (head, end) = (defs_end as u64 + 1 + s, defs_end as u64 + 1 + s + c);
+        if end > rs.n as u64 || rs.u(head as usize, 0) != 0 || rs.u(head as usize, 4) != 1 || rs.b(head, 8) == Some(0) { continue; }
+        for q in head + 1..(head + 8).min(end) {
+            let (m, tot) = (rs.u(q as usize, 4) as u64, rs.u(q as usize, 8));
+            if rs.u(q as usize, 0) != 0 || !(2..=64).contains(&m) || tot < 1 || q + m + tot as u64 != end || rs.b(q, 3).unwrap() & 0x80 != 0 { continue; }
+            if !rs.run_table(q, m, tot).unwrap_or(false) || !rs.layer_column(q, m, layers).unwrap_or(false) { continue; }
+            found.push((head, q + m, end));
+            break;
+        }
+    }
+    found
+}
+/// 【追加 DCZ-V】部分図 "Viewport-…" が 2 つの図面で、ファイルで先にある方の中身の行の範囲。DynaCAD Viewer はこれを上に描く (3 つ以上の順は不明)
+fn front_view(rs: &Rows, recs: &[Rec], views: &[(u64, u64, u64)]) -> Option<(u64, u64)> {
+    let v: Vec<&(u64, u64, u64)> = views.iter()
+        .filter(|v| (0..8).all(|k| rs.b(v.0, 8 + k) == Some(b"Viewport"[k as usize])))
+        .filter(|v| recs.iter().any(|x| !x.part && (x.r as u64) >= v.1 && (x.r as u64) < v.2)).collect();
+    if v.len() == 2 { Some((v[0].1, v[0].2)) } else { None }
+}
+
 /// groupIndex
 pub(crate) fn group_of(grp: &Option<(u64, u64, Vec<u32>)>, r: usize) -> u64 {
     let Some((base, tot, st)) = grp else { return 0 };
@@ -304,7 +342,7 @@ pub(crate) static mut STATE: Option<State> = None;
 ///    sub:部分図の数, drawn:描くまとまりの数, reached:[…], owner:[[まとまり, 行]…], members:[[まとまり, [記録の位置…]]…], img:[[番号, 名前]…]}
 /// 版 7 の部分図を見る所で表の外を読んだら 1 (JS が RangeError を投げる)
 #[unsafe(no_mangle)]
-pub extern "C" fn dcz_layout(v7: u32, part_file: u32, layers: u32) -> u32 {
+pub extern "C" fn dcz_layout(v7: u32, part_file: u32, layers: u32, v21: u32) -> u32 {
     let (d, tab) = body_and_tables();
     let rs = Rows { d, n: d.len() / ROW };
     let (gq, gb, gt, ns, np, nr) = (tab[1], tab[2], tab[3], tab[4] as usize, tab[5] as usize, tab[6] as usize);
@@ -331,13 +369,22 @@ pub extern "C" fn dcz_layout(v7: u32, part_file: u32, layers: u32) -> u32 {
     let nl = group_len(&names).max(crate::dcz_doc::sec_max().min(all.len()));
     for (i, (name, pen, lt, shown)) in all.iter().take(nl).enumerate() {
         let name = if name.is_empty() { format!("ﾚｲﾔ{}", i + 1) } else { name.clone() };
-        j.sep().raw("[").str(&name).raw(",").num(*pen).raw(",").num(*lt).raw(if *shown { ",1]" } else { ",0]" });
+        j.sep().raw("[").str(&name).raw(",").num(*pen).raw(",").num(*lt).raw(if *shown { ",1" } else { ",0" }).raw(if rs.b((i * 3) as u64, 14).unwrap_or(0) & 1 != 0 { ",1]" } else { ",0]" });
     }
     j.raw("]");
     // ---- 部品の表・部分図・部品の中身 ----
     let (mut defs, defs_end, by_no, rows_all) = read_part_table(&rs, part_rows);
     let sub = match mark_sub_views(&rs, &mut recs, &mut defs, v7 != 0 && part_file == 0, layers) { Ok(v) => v, Err(OutOfRange) => { set_result(Vec::new()); return 1; } };
     assign_parts(&rs, &mut recs, &mut defs, defs_end, part_file != 0, &by_no, &rows_all);
+    let views = if v7 == 0 && part_file == 0 { unplaced_views(&rs, &recs, &defs, defs_end, &by_no, &rows_all, layers) } else { Vec::new() };
+    if v21 != 0 {   // 版 21 は置く記録の無い部分図 (表題欄・図枠) の中身を描く
+        for &(_, from, end) in &views {
+            let mut i = lower(&recs, from);
+            while i < recs.len() && (recs[i].r as u64) < end { recs[i].part = false; i += 1; }
+        }
+    }
+    j.k("front");
+    match front_view(&rs, &recs, &views) { Some((a, b)) => { j.raw("[").num(a as f64).raw(",").num(b as f64).raw("]"); } None => { j.raw("null"); } }
     j.k("defs").raw("[");
     for d in &defs {
         j.sep().raw("[");
