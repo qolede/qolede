@@ -157,7 +157,8 @@ fn array(elem: u16, n: usize, body: &[u8]) -> Vec<u8> {
 
 // 1 点 4 バイトの頂点を 8 バイトに広げる
 fn widen(v: &mut [Prop]) {
-    if v.iter().any(|p| p.op & 0x3FFF == 0x0156) { return; }   // 式の表を持つ形は触らない
+    // 式の表に中身がある形は触らない (要素が 0 個の表を持つ形は多い)
+    if v.iter().any(|p| p.op & 0x3FFF == 0x0156 && p.data.as_ref().is_some_and(|d| d.len() >= 6 && u16le(d, 0) >= 1)) { return; }
     let Some(i) = v.iter().position(|p| p.op & 0x3FFF == 0x0145 && p.data.as_ref().is_some_and(|d| short_points(d))) else { return };
     let d = v[i].data.take().unwrap_or_default();
     let n = u16le(&d, 0) as usize;
