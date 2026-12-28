@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
-import { BUILD_GROUPS, BUILD_PATCHES, LINK_GUARD, MATH_ENGINE_URL, OOXML, RUNTIME_PATCHES, WEBIFC, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
+import { BUILD_GROUPS, BUILD_PATCHES, BUILTIN_NUMFMT, LINK_GUARD, MATH_ENGINE_URL, OOXML, RUNTIME_PATCHES, WEBIFC, applyBuiltinNumFmt, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
 import { decodePackBytes } from '../../tools/pack-codec.mjs';   // 【変更 0.9712】部品は Brotli (gzip も広げる)
 
 function packParts(): Record<string, string> {
@@ -102,6 +102,12 @@ describe('実行時の書き換え', () => {
     expect(after.split(MATH_ENGINE_URL.replace).length - 1).toBe(1);
     expect(applyMathEngineUrl('const a = 1;', 'other.js')).toBe('const a = 1;');
     expect(() => applyMathEngineUrl('const a = 1;', MATH_ENGINE_URL.part)).toThrow(/0 か所/);
+  });
+  // 【追加 0.13091】
+  test('内蔵の表示形式を足す所は、対象の部品に 1 か所だけある', () => {
+    expect(Object.entries(parts).filter(([, s]) => s.includes(BUILTIN_NUMFMT.find)).map(([n]) => n)).toEqual([BUILTIN_NUMFMT.part]);
+    expect(applyBuiltinNumFmt(parts[BUILTIN_NUMFMT.part], BUILTIN_NUMFMT.part)).toContain('36:"[$-411]ge.m.d"}[t]');
+    expect(() => applyBuiltinNumFmt('const a = 1;', BUILTIN_NUMFMT.part)).toThrow(/0 か所/);
   });
   test('使う側が渡す部品 (数式・新しいグラフ・3-D・地図・TIFF) は同梱していて、それぞれの名前で出す', () => {
     for (const [key, part] of [['math', 'math.mjs'], ['chartEx', 'chart-ex.mjs'], ['threeD', 'three-d.mjs'], ['regionMap', 'region-map.mjs'], ['tiff', 'tiff.mjs']]) {

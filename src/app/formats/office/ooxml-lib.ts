@@ -4,7 +4,7 @@ import { OOXML_LIB_IMPORT_DEPTH, OOXML_LIB_SHEET_CELLS } from '../../../common/l
 import { pageEl } from '../../base/prelude';
 import { whenParsed } from '../../../common/dom-parsed';
 import { bytesToBase64, unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
-import { applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../../common/lib-patches.mjs';   // 【追加 0.529】ライブラリの文字列の書き換えは台帳のモジュールだけが行う
+import { applyBuiltinNumFmt, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../../common/lib-patches.mjs';   // 【追加 0.529】ライブラリの文字列の書き換えは台帳のモジュールだけが行う
 import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない
 // =================================================================================================
@@ -133,6 +133,7 @@ export const OoxmlLib = {
       // 【変更 0.391】0.89 からリンクの判定は hyperlink-* ではなく別の部品 (bounded-raw-part-cache-*) に入ったので、名前ではなく中身で探す
       src = OoxmlLib.guardLinks(src, name);
       src = applyMathEngineUrl(src, name);   // 【追加 0.1106】数式の部品が描き手 (mathjax-stix2.js) を同梱のものから読むように
+      src = applyBuiltinNumFmt(src, name);   // 【追加 0.13091】分数と日本語の日付・時刻の内蔵の番号
       code = bundled(src);
     }
     const u = bundledBlobUrl(code);
