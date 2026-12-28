@@ -994,6 +994,7 @@ export interface KernelsExports {   // 計算の部品 (rust/kernels) の口
   doc_plcs(ptr: number, len: number, w6: number, prm: number, nPrm: number): number;
   /* 【追加 0.9834】Word の図 (rust/kernels/src/doc_art.rs)。doc_pics = 本文の図 (PICF、図ごとの切れ端を続けて置き spans に (始め, 長さ))、doc_art_blip = 浮動する図の BLIP、doc_shapes = 浮動する図形、dib_to_bmp = DIB に BMP の頭 */
   doc_pics(ptr: number, len: number, spans: number, n: number, word6: number, cap: number): number;
+  doc_pic_fx(ptr: number, len: number, spans: number, n: number): number;   // 【追加 0.13011】図の切り取り・明るさなど (図ごとに 7 つ)
   doc_art_blip(ptr: number, len: number, cap: number): number;
   doc_shapes(tbl: number, tblLen: number, wdLen: number, spaFc: number, spaLcb: number, dggFc: number, dggLcb: number): number;
   dib_to_bmp(ptr: number, len: number): number;

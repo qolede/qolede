@@ -230,6 +230,9 @@ export function fontStack(names: unknown[], serifHint?: boolean) {
     if (!n || out.includes('"' + n + '"')) continue;
     out.push('"' + n + '"');
     if (FONT_ALIAS[n]) out.push('"' + FONT_ALIAS[n] + '"');
+    // 【追加 0.13011】「Times New Roman Cyr」のような文字の種類の付いた名前は、その書体が無ければ元の名前の書体にする
+    const base = n.replace(/ (Cyr|CE|Greek|Tur|Baltic)$/, '');
+    if (base !== n && !out.includes('"' + base + '"')) out.push('"' + base + '"');
     if (/明朝|Mincho|Century|Times|Serif|Georgia|Garamond|教科書|楷書/i.test(n) && !/Sans/i.test(n)) serif = true;
   }
   out.push(serif ? 'serif' : 'sans-serif');

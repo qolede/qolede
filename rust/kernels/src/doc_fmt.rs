@@ -121,6 +121,11 @@ impl Fmt {
             if t == OP_B { let x = toggle(a, r.truthy("b")); r.set("b", V::B(x)); }
             else if t == OP_I { let x = toggle(a, r.truthy("i")); r.set("i", V::B(x)); }
             else if t == OP_STRIKE { let x = toggle(a, r.truthy("strike")); r.set("strike", V::B(x)); }
+            else if t == OP_EMBOSS { let x = toggle(a, r.truthy("emboss")); r.set("emboss", V::B(x)); }
+            else if t == OP_SHADOW { let x = toggle(a, r.truthy("shadow")); r.set("shadow", V::B(x)); }
+            else if t == OP_OUTLINE { let x = toggle(a, r.truthy("outline")); r.set("outline", V::B(x)); }
+            else if t == OP_SMALLCAPS { let x = toggle(a, r.truthy("smallCaps")); r.set("smallCaps", V::B(x)); }
+            else if t == OP_CAPS { let x = toggle(a, r.truthy("caps")); r.set("caps", V::B(x)); }
             else if t == OP_VANISH { let x = toggle(a, r.truthy("vanish")); r.set("vanish", V::B(x)); }
             else if t == OP_DEL { let x = toggle(a, r.truthy("del")); r.set("del", V::B(x)); }
             else if t == OP_U { r.set("u", V::N(a)); }

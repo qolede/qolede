@@ -11,6 +11,7 @@ mod geom;
 mod pict;
 mod rec;
 mod render;
+mod repair;
 mod slide;
 mod text;
 
@@ -79,6 +80,17 @@ pub extern "C" fn ppt_open(len: usize, pw_len: i32) -> i32 {   // 置いたフ�
     ok
 }
 
+/// 【追加 0.13011】表示用ライブラリに渡す前に、置いたファイル (BUF の先頭 len バイト) の図形の記録をその場で直す。直した数を返す
+#[allow(static_mut_refs)]
+#[unsafe(no_mangle)]
+pub extern "C" fn ppt_repair(len: usize) -> usize {
+    unsafe {
+        let n = len.min(BUF.len());
+        let k = repair::repair(&mut BUF[..n]);
+        if k > 0 { OUT = BUF[..n].to_vec(); }
+        k
+    }
+}
 /// 【追加 0.10752】開いた文書のスライド (kind 0) かマスター (kind 1) の i 番目の図形と本文 (JSON)。無ければ 0
 #[allow(static_mut_refs)]
 #[unsafe(no_mangle)]
