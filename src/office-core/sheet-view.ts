@@ -98,6 +98,9 @@ function lowerIdx(a: number[], v: number): number {
 }
 // Excel 形式のシート 1 枚を表 (table) で出す。行は見えている辺りだけ作り (仮想化)、
 // 固定した行と列・結合・条件付き書式・図・グラフ・印刷を受け持つ
+// 【追加 0.12971】.xls の標準の表示形式は、列が広くても 11 文字まで (Excel と同じ)。負の数の「−」は数えないので 12 文字まで
+export const xlsGeneralWidth = (v: number, chars: number) => (v < 0 ? 12 : Math.min(chars, 11));
+
 export class SheetView {
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare wb: XlWorkbook;
@@ -733,9 +736,8 @@ export class SheetView {
     else if (cell.t === 'e') txt = String(cell.v);
     else if (typeof cell.v === 'number') {
       if (cell.v === 0 && !sh.showZeros) return;
-      // 【追加 0.12951】.xls の標準の表示形式は、列が広くても 11 文字まで (Excel と同じ)
       const chars = Math.floor(wPx / this.mdw);
-      const o = safeFormat(cell.v, fmt, { date1904: this.wb.date1904, width: this.wb.format === 'xls' && fmt === 'General' ? Math.min(chars, 11) : chars });
+      const o = safeFormat(cell.v, fmt, { date1904: this.wb.date1904, width: this.wb.format === 'xls' && fmt === 'General' ? xlsGeneralWidth(cell.v, chars) : chars });
       txt = o.text;
       color = o.color;
       if (this.wb.fitGeneral && fmt === 'General') txt = fitNumber(cell.v, txt, Math.floor(wPx / this.mdw) - 1);   // 【追加 0.11991】

@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Cfb } from '../../src/office-core/cfb';
 import { readXls } from '../../src/office-core/xls';
+import { xlsGeneralWidth } from '../../src/office-core/sheet-view';
+import { safeFormat } from '../../src/office-core/xlsx';
 
 const rec = (type: number, data: number[]) => [type & 255, type >> 8, data.length & 255, data.length >> 8, ...data];
 const u16 = (v: number) => [v & 255, (v >> 8) & 255];
@@ -26,5 +28,15 @@ describe('XFExt', () => {
     expect(x.fill).toBe('#D9D9D9');
     expect(x.font!.color).toBe('#66BB22');
     expect(x.border!.t!.color).toBe('#404040');
+  });
+});
+
+describe('標準の表示形式の桁数', () => {
+  const show = (v: number) => safeFormat(v, 'General', { width: xlsGeneralWidth(v, 30) }).text;
+  it('列が広くても 11 文字まで。負の数は「−」を数えない', () => {
+    expect(show(3398.4166667)).toBe('3398.416667');
+    expect(show(12345678901)).toBe('12345678901');
+    expect(show(-12345678901)).toBe('-12345678901');
+    expect(show(-3398.4166667)).toBe('-3398.416667');
   });
 });
