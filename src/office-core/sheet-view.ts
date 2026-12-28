@@ -741,6 +741,13 @@ export class SheetView {
       txt = o.text;
       color = o.color;
       if (this.wb.fitGeneral && fmt === 'General') txt = fitNumber(cell.v, txt, Math.floor(wPx / this.mdw) - 1);   // 【追加 0.11991】
+      // 【追加 0.13091】Excel: 数や日付が列の幅を超えて桁が切れるときは ### (左の桁が切れて別の数に見えないように)。
+      // 縮小・折り返し・回転・選択範囲内で中央は対象外。標準の形式は整数だけ (小数は Excel では桁を減らして出るので、そのまま)
+      else if ((this.wb.format === 'xlsx' || this.wb.format === 'xls') && txt && (fmt !== 'General' || Number.isInteger(cell.v))
+        && !al.shrink && !al.wrap && !al.rot && !['centerContinuous', 'justify', 'distributed'].includes(al.h || '') && !['justify', 'distributed'].includes(al.v || '')) {
+        const f = xf.font, font = (f?.i ? 'italic ' : '') + (f?.b ? 'bold ' : '') + (f?.sz || this.wb.defaultFont.sz) + 'pt ' + fontStack([f?.name || this.wb.defaultFont.name]);
+        if ((textWidthPx(txt.trimStart(), font) ?? 0) > wPx - 2) { td.title = txt.trim(); txt = '#'.repeat(Math.max(1, Math.floor(wPx / this.mdw) - 1)); }
+      }
       // 【追加 0.12641】Lotus 1-2-3: 表示形式のある数が列に入らないときは ### (左の桁が切れて別の数に見えないように)
       else if (this.wb.format === 'lotus' && fmt !== 'General' && txt) {
         const f = xf.font, font = (f?.i ? 'italic ' : '') + (f?.b ? 'bold ' : '') + (f?.sz || this.wb.defaultFont.sz) + 'pt ' + fontStack([f?.name || this.wb.defaultFont.name]);
