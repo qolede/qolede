@@ -334,7 +334,12 @@ fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {   // 見出しの本体を
         let w = w as f64;
         if w > 0.0 && w <= PEN_WIDTH_MAX { if width100 { w / width_div } else if dpi != 0.0 { w * 25.4 / dpi } else { 0.0 } } else { 0.0 }
     };
-    if let Some(p) = &pens { info.pen_mm = Some(p.iter().map(|&w| to_mm(w)).collect()); }
+    // 【追加 0.13031】版 600 より古い図面は dpi の欄が無い。ドット単位の図面の基本の線色 1〜9 の幅は 300 dpi と見なす
+    //   (推測。同じ図面から直接作った PDF 1 件で、太さの比が合い、600 dpi より近かった。点線・ランダム線の長さは変えない)
+    let old_dots = ver < 600 && dpi == 0.0 && !width100;
+    if let Some(p) = &pens {
+        info.pen_mm = Some(p.iter().enumerate().map(|(n, &w)| if old_dots && (1..=9).contains(&n) && w > 0 && w as f64 <= PEN_WIDTH_MAX { w as f64 * 25.4 / 300.0 } else { to_mm(w) }).collect());
+    }
     if ver >= 420 && ext.is_some() {
         let mut ext_w: Vec<i32> = Vec::new();
         let mut ext_ten: Vec<f64> = Vec::new();
