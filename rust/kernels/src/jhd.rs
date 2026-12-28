@@ -97,7 +97,7 @@ fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
         for i in 1..=n { if unit(i) == 13 { recs.push((base * 3 / 2 * recs.len() as i64, 0, 0, base, i + 1)); if recs.len() >= RUNS { break; } } }
     }
     // 字の見た目
-    // 【変更 0.12171】色は +14 からの 00 青 緑 赤。0.12151 までは +10 の字送り (符号つき、1024 分の 1) を色と取り違えていた。+3 は下線の線種
+    // 【変更 0.12171】色は +14 からの 00 青 緑 赤。0.12151 までは +10 の字送り (符号つき、1024 分の 1) を色と取り違えていた。+3 の下の 4 ビットは下線の線種 (上の 4 ビットの意味は不明)
     let mut looks: Vec<(i64, i64, [u8; 3], u8, bool)> = Vec::new();   // (字数, 大きさ, 色, 下線, 横に広げる)
     let mut after = 0;   // 見た目の表の終わり
     // 行の表の終わりから 46 バイト後ろか 22 バイト後ろ (使わない行が 1 つ付くかどうかの違い)。行の表が読めなかったときは、合う所を探す
@@ -109,7 +109,7 @@ fn text_rec(d: &[u8], fonts: &mut Vec<String>) -> Option<String> {
             let (c, sz) = (b.be16(q)?, b.le16(q + 8)?);
             if c == 0 || sz == 0 || sz > 9000 { break; }
             let k = q as usize;
-            looks.push((c, sz, [d[k + 17], d[k + 16], d[k + 15]], d[k + 3], matches!(d[k + 6], 0x10 | 0x0B)));
+            looks.push((c, sz, [d[k + 17], d[k + 16], d[k + 15]], d[k + 3] & 0x0F, matches!(d[k + 6], 0x10 | 0x0B)));
             sum += c;
             q += 22;
         }
