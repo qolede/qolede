@@ -10,6 +10,7 @@ use crate::{bytes, set_result};
 
 const FAMILY: &[u8] = b"jw_cad(c)data";   // 先頭の文字。FIXED_SIGNATURE は署名全体で、22・24 バイト目 (VARIANT_AT・VARIANT2_AT) だけが作りで変わる
 const FIXED_SIGNATURE: &[u8] = b"jw_cad(c)data.......a.f.m...............";
+const NAMES_AT_FLAG: usize = 20;   // 【追加 0.12861】'a' なら末尾にレイヤ名の区画がある、'.' なら無い
 const VARIANT_AT: usize = 22;
 const VARIANT2_AT: usize = 24;
 const NAMES_SIZE: usize = 2304;   // レイヤ名 (8 バイト × 256) とグループ名 (16 バイト × 16) の置き場の大きさ。ファイルの最後にある
@@ -76,14 +77,17 @@ fn hex(s: &str, max: usize) -> Option<u64> {   // 16 進の数 (max 桁まで)
     for c in s.bytes() { v = v * 16 + (c as char).to_digit(16)? as u64; }
     Some(v)
 }
-fn far_pointer(f: &Field, name: &str) -> R<u64> {   // DOS の番地 (段:位置、16 進) を 1 つの数にする (段 × 65536 + 位置)
+fn far_pointer(f: &Field, name: &str) -> R<u64> {   // DOS の番地 (段:位置、16 進) を 1 つの数にする (【変更 0.12861】段 × 16 + 位置。0.12851 までは段 × 65536)
     let mut it = f.text.splitn(2, ':');
     let (a, b) = (it.next().unwrap_or(""), it.next());
     match (hex(a, 5), b.and_then(|b| hex(b, 4))) {
-        (Some(s), Some(o)) => Ok(s * 65536 + o),
+        (Some(s), Some(o)) => Ok(s * 16 + o),
         _ => Err(unsupported(f.at, name, "置き場の番地の書き方が違う")),
     }
 }
+
+/// 【追加 0.12861】文字の記録の番地 (下位 2 バイトが位置、上位 2 バイトが段) を 1 つの数にする
+fn linear(v: u32) -> u32 { (v >> 16) * 16 + (v & 0xFFFF) }
 
 pub(crate) struct Header {   // 見出しから読んだ値 (記録を読むのに使う)。counts = 線・円弧・文字・点・仮点の数、*_at = それぞれの記録の位置、 ref_base = 文字の記録の番地から引く基 (文字列の置き場の初めの番地)、presets = 文字の大きさの表
     u16_scales: bool, header_size: usize, counts: [usize; 5], paper: f64, extent: f64, write: u32,
@@ -95,7 +99,7 @@ fn layer_state(b: &B, u16_scales: bool, index: usize, out: &mut Vec<f64>) -> R<(
     let edit_at = SCALES_AT + if u16_scales { 32 } else { 64 } + index;
     let edit = b.u8at(edit_at, "layer.edit")?;
     let visible = b.u8at(edit_at + 272, "layer.visible")?;
-    out.extend_from_slice(&[(edit & 1) as f64, (visible & 1) as f64, ((edit & 2) != 0) as u8 as f64]);
+    out.extend_from_slice(&[(edit & 1) as f64, (visible != 0) as u8 as f64, ((edit & 2) != 0) as u8 as f64]);   // 【変更 0.12861】表示の状態は 0 でなければ表示 (0.12851 まではビット 0)
     Ok(())
 }
 
@@ -107,10 +111,10 @@ pub(crate) fn read_header(u8: &[u8], text_pool_max: usize, records_max: usize, t
     // 署名
     b.need(0, FIXED_SIGNATURE.len(), "signature")?;
     for i in 0..FIXED_SIGNATURE.len() {
-        if i != VARIANT_AT && i != VARIANT2_AT && u8[i] != FIXED_SIGNATURE[i] { return Err(unsupported(i, "signature", "知らない署名")); }
+        if i != VARIANT_AT && i != VARIANT2_AT && !(i == NAMES_AT_FLAG && u8[i] == b'.') && u8[i] != FIXED_SIGNATURE[i] { return Err(unsupported(i, "signature", "知らない署名")); }
     }
     let (v, v2) = (u8[VARIANT_AT], u8[VARIANT2_AT]);
-    let u16_scales = if v == b'f' && v2 == b'm' { false } else if v == b'.' && (v2 == b'm' || v2 == b'f') { true } else {   // 縮尺の表の形: 22・24 バイト目が f・m なら f32 (見出し 2421 バイト)、. と m か f なら u16 (見出し 2389 バイト)
+    let u16_scales = if v == b'f' && (v2 == b'm' || v2 == b'.') { false } else if v == b'.' && (v2 == b'm' || v2 == b'f' || v2 == b'.') { true } else {   // 縮尺の表の形: 22 バイト目が f なら f32 (見出し 2421 バイト)、. なら u16 (見出し 2389 バイト)。【変更 0.12861】24 バイト目が . (3 行目が値 1 個) も読む
         return Err(unsupported(if v == b'f' || v == b'.' { VARIANT2_AT } else { VARIANT_AT }, "signature", "知らない署名"));
     };
     let header_size = if u16_scales { 2389 } else { 2421 };
@@ -125,6 +129,7 @@ pub(crate) fn read_header(u8: &[u8], text_pool_max: usize, records_max: usize, t
     if pool_len64 > text_pool_max as u64 { return Err(unsupported(storage[1].at, "header.string_pool_end", "文字列の置き場が大きすぎる")); }
     let pool_len = pool_len64 as usize;
     let pool_start = (pool_start_full % 0x1_0000_0000) as u32;
+    let names_len = if u8[NAMES_AT_FLAG] == b'.' { 0 } else { NAMES_SIZE };   // 【追加 0.12861】
     let mut c = [0usize; 5];
     let mut total = 0usize;
     for i in 0..5 {
@@ -134,7 +139,7 @@ pub(crate) fn read_header(u8: &[u8], text_pool_max: usize, records_max: usize, t
     }
     if c[4] > 100 { return Err(unsupported(fields[4].at, "header.temporary_points", "仮点が 100 を超える")); }
     let paper = field_int(&fields[11], "header.paper")?;
-    if !((0.0..=4.0).contains(&paper) || (8.0..=14.0).contains(&paper)) { return Err(unsupported(fields[11].at, "header.paper", "知らない用紙のコード")); }
+    if !(0.0..=14.0).contains(&paper) { return Err(unsupported(fields[11].at, "header.paper", "知らない用紙のコード")); }
     let extent = if fields.len() > 30 { field_num(&fields[30], "header.coordinate_extent")? } else { 518.0 };
     let write = field_int(&fields[10], "header.write_selection")?;
     if write > 255.0 { return Err(unsupported(fields[10].at, "header.write_selection", "書込みレイヤの値が大きすぎる")); }
@@ -146,14 +151,14 @@ pub(crate) fn read_header(u8: &[u8], text_pool_max: usize, records_max: usize, t
     let texts_at = at; at += c[2] * 24;
     let pool_at = at; at += pool_len;
     let points_at = at; at += c[3] * 12;
-    let names_at = at; at += NAMES_SIZE;
+    let names_at = at; at += names_len;
     if u8.len() < at { return Err(eof(u8.len(), "file")); }
     if u8.len() > at { return Err(unsupported(at, "file", "ファイルの終わりに説明の付かないバイトがある")); }
     let ref_base = if c[2] == 0 { pool_start } else if b.u32(texts_at + 16, "text.string_reference")? == 0 && pool_start != 0 { 0 } else { pool_start };   // 文字の記録が指す番地の基。初めの文字の番地が 0 なら 0 から数える作り、それ以外は置き場の始めの番地から
     let mut cursor = 0usize;   // 文字列の置き場は文字の記録の順に、NUL で終わる文字が隙間なく並んでいるはず (違えば断る)
     for i in 0..c[2] {
         let ref_at = texts_at + 24 * i + 16;
-        let rel = b.u32(ref_at, "text.string_reference")?.wrapping_sub(ref_base) as usize;
+        let rel = linear(b.u32(ref_at, "text.string_reference")?).wrapping_sub(ref_base) as usize;
         if rel >= pool_len || rel < cursor { return Err(invalid(ref_at, "text.string_reference", "文字の番地が範囲の外か、重なっている")); }
         if rel != cursor { return Err(unsupported(ref_at, "text.string_reference", "文字列の置き場に説明の付かない隙間がある")); }
         let search_end = pool_len.min(cursor + text_bytes + 1);
@@ -182,11 +187,11 @@ pub(crate) fn read_header(u8: &[u8], text_pool_max: usize, records_max: usize, t
             s
         };
         layer_state(&b, u16_scales, g, out)?;
-        let (na, nn) = b.name(names_at + 2048 + 16 * g, 16, "header.layer_group.name")?;
+        let (na, nn) = if names_len == 0 { (0, 0) } else { b.name(names_at + 2048 + 16 * g, 16, "header.layer_group.name")? };
         out.extend_from_slice(&[scale, (u8[write_at + g] & 15) as f64, na as f64, nn as f64]);
         for l in 0..16 {
             layer_state(&b, u16_scales, 16 + 16 * g + l, out)?;
-            let (na, nn) = b.name(names_at + 8 * (16 * g + l), 8, "header.layer.name")?;
+            let (na, nn) = if names_len == 0 { (0, 0) } else { b.name(names_at + 8 * (16 * g + l), 8, "header.layer.name")? };
             out.extend_from_slice(&[na as f64, nn as f64]);
         }
     }
@@ -207,9 +212,11 @@ pub(crate) fn read_header(u8: &[u8], text_pool_max: usize, records_max: usize, t
 
 fn wrap(v: f64) -> f64 { let w = ((v % 360.0) + 360.0) % 360.0; if w >= 360.0 { 0.0 } else { w } }   // 角度を 0 以上 360 未満にする
 
-/// 【追加 0.6211】線色 (at の 1 バイト) が 1〜9 の外なら、飛ばした印 [5, 位置, 色] を書いて true
+/// 【追加 0.6211】線色 (at の 1 バイト) が 1〜9 の外なら、飛ばした印 [5, 位置, 色] を書いて true。
+/// 【変更 0.12861】90 以上は「描かない」番号なので、印を書かずに黙って飛ばす
 fn skip_bad_color(b: &B, at: usize, out: &mut Vec<f64>) -> R<bool> {
     let v = b.u8at(at, "entity.pen_color")?;
+    if v >= 90 { return Ok(true); }
     if (1..=9).contains(&v) { return Ok(false); }
     out.extend_from_slice(&[5.0, at as f64, v as f64]);
     Ok(true)
@@ -222,7 +229,7 @@ pub(crate) fn read_records(u8: &[u8], h: &Header, text_bytes: usize, out: &mut V
     let stroke = |at: usize, out: &mut Vec<f64>| -> R<()> {   // 線の属性 6 バイト: 線種・線色・グループ << 4 | レイヤ・(空き)・フラグ 2 バイト
         b.need(at, 6, "entity.attributes")?;
         let style = u8[at];
-        if (style & 0x0F) > 9 && !(11..=15).contains(&style) { return Err(unsupported(at, "entity.pen_style", &format!("知らない線種 {style}"))); }
+        if (style & 0x0F) > 9 && style != 10 && !(11..=15).contains(&style) { return Err(unsupported(at, "entity.pen_style", &format!("知らない線種 {style}"))); }   // 【変更 0.12861】10 は補助線
         color(u8[at + 1] as u32, at + 1)?;
         let flags = b.u16(at + 4, "entity.flags")?;
         out.extend_from_slice(&[style as f64, u8[at + 1] as f64, (u8[at + 2] >> 4) as f64, (u8[at + 2] & 15) as f64, flags as f64]);
@@ -259,8 +266,9 @@ pub(crate) fn read_records(u8: &[u8], h: &Header, text_bytes: usize, out: &mut V
         let x2 = b.f32(at + 8, "text.end")?; let y2 = b.f32(at + 12, "text.end")?;
         let preset = b.u8at(at + 20, "text.preset")? as usize;
         if preset > 10 { return Err(unsupported(at + 20, "text.preset", "知らない文字の大きさの番号")); }
+        if h.presets[preset][0] >= 90 { continue; }   // 【追加 0.12861】描かない番号
         color(h.presets[preset][0], PRESETS_AT + preset * 2)?;
-        let rel = b.u32(at + 16, "text.string_reference")?.wrapping_sub(h.ref_base) as usize;
+        let rel = linear(b.u32(at + 16, "text.string_reference")?).wrapping_sub(h.ref_base) as usize;
         let s_at = h.pool_at + rel;
         let lim = (s_at + (h.pool_len - rel).min(text_bytes + 1)).min(u8.len());
         let Some(n) = u8[s_at.min(lim)..lim].iter().position(|&x| x == 0) else { return Err(invalid(s_at, "text.content", "終わりの NUL が無い")); };

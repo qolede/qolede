@@ -501,7 +501,7 @@ impl<'a> Doc<'a> {
     }
     /// lineTypeName: 線種の番号から名前 (SXF 対応線種 30〜62 は見出しに形があるものだけ)
     fn line_type_name(&self, n: u32) -> String {
-        let base = match n { 2 => "JWW_DOT1", 3 => "JWW_DOT2", 4 => "JWW_DOT3", 5 => "JWW_CHAIN1", 6 => "JWW_CHAIN2", 7 => "JWW_CHAIN3", 8 => "JWW_CHAIN4", 9 => "JWW_AUX", 16 => "JWW_W6", 17 => "JWW_W7", 18 => "JWW_W8", 19 => "JWW_W9", _ => "" };
+        let base = match n { 2 => "JWW_DOT1", 3 => "JWW_DOT2", 4 => "JWW_DOT3", 5 => "JWW_CHAIN1", 6 => "JWW_CHAIN2", 7 => "JWW_CHAIN3", 8 => "JWW_CHAIN4", 9 => "JWW_AUX", 16 => "JWW_W6", 17 => "JWW_W7", 18 => "JWW_W8", 19 => "JWW_W9", crate::jwc_doc::SCALE_STYLE => "JWC_SCALE", _ => "" };
         if !base.is_empty() { return base.into(); }
         if (30..=62).contains(&n) && let Some(h) = &self.hdr && h.line_types.contains_key(&n) { return format!("JWW_SXF{}", n - 30); }
         String::new()
@@ -1123,7 +1123,7 @@ impl JwcOut {
 // =================================================================================================
 fn lt_base(n: u32) -> &'static str {   // 線種の番号を線種の名前に (実線など、名前の無いものは空)
     match n { 2 => "JWW_DOT1", 3 => "JWW_DOT2", 4 => "JWW_DOT3", 5 => "JWW_CHAIN1", 6 => "JWW_CHAIN2", 7 => "JWW_CHAIN3", 8 => "JWW_CHAIN4", 9 => "JWW_AUX",
-        16 => "JWW_W6", 17 => "JWW_W7", 18 => "JWW_W8", 19 => "JWW_W9", _ => "" }
+        16 => "JWW_W6", 17 => "JWW_W7", 18 => "JWW_W8", 19 => "JWW_W9", crate::jwc_doc::SCALE_STYLE => "JWC_SCALE", _ => "" }
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn jww_line_types(p: *const f64, n: usize) { unsafe {   // JS から受け取った数の並びで線種の表 (JWW_DOT1 など既定つき) を作る

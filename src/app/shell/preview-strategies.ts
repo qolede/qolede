@@ -35,6 +35,7 @@ import { docuworksHelp, showUnsupported } from './unsupported';   // 【変更 0
 import { XdwPage, XdwPager, XdwPageSource } from '../formats/xdw/xdw-view';   // 【追加 0.2662】
 import { DjvuPage, DjvuPager, DjvuPageSource } from '../formats/djvu/djvu-view';   // 【追加 0.12341】
 import { ArchiveView } from './archive-view';   // 【変更 0.1011】0.1010 までは shell/unsupported
+import { JWK_NO_SCALE } from '../formats/cad/jww-info';   // 【追加 0.12861】
 import { CadEmpty } from '../formats/cad/cad-empty';   // 【変更 0.1011】0.1010 までは shell/unsupported
 import { CadTools } from '../formats/cad/cad-tools';   // 【追加 0.1064】
 import { CadDiffView } from '../formats/cad/cad-diff-view';   // 【追加 0.3345】
@@ -519,6 +520,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
           // 【追加 0.4163】描き方を知らず代理図形も無かった図形の種類と数 (DXF)
           if (pw && pw.kinds && Object.keys(pw.kinds).length) t.push('描かなかった図形: ' + Object.entries(pw.kinds as Record<string, number>).map(([k, n]) => k + ' ' + n.toLocaleString('ja-JP') + ' 個').join('、'));
           if (renderer.drawableCount() === 0) t.push('表示できる図形が無い');
+          if (doc && doc.header().variable('$JWKNOSCALE')) { t.push(JWK_NO_SCALE); showToast(JWK_NO_SCALE, 'info'); }   // 【追加 0.12861】
           ReadLog.put(path, fileData.name, fileData.id, 'cad', t, true);
         }
         void SxfRasterView.load(renderer, fileData, doc, () => isPreviewStale(token));   // 【追加 0.576】読めたものから描き足す

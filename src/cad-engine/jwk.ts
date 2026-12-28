@@ -39,12 +39,13 @@ export const JwkReader = {
   /* JWK を図面にする (用紙に並べず、図形の基準点を原点に。グループの縮尺は CSV の縮尺)。作りが合わなければ UserError */
   async parse(buffer: ArrayBuffer, _fileName: string | null = null): Promise<CadDocument> {
     const { doc, j } = jwcDocument(buffer, 1);
-    const [name, note, scale, trailing] = j.jwk!;
+    const [name, note, scale, trailing, noScale] = j.jwk!;
     const v = doc.header().variables;
     delete v.$PAPERSIZE;
     if (name) v.$JWKNAME = name;
     if (note) v.$JWKNOTE = note;
     v.$JWKSCALE = String(scale);
+    if (noScale) v.$JWKNOSCALE = '1';   // 【追加 0.12861】
     if (trailing > 0) v.$JWKTRAILING = String(trailing);
     return doc;
   }

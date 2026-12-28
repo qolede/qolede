@@ -7,6 +7,7 @@ import path from 'node:path';
 import { JwcReader } from './ref/jwc-9902-ts';   // 【変更 0.9942】部品の jwc_read を呼ぶ 0.9941 の読み (本体は jwc_doc.rs)
 import { JwcReader as JwcTs } from './ref/jwc-ts';
 import { makeJwc } from './jwc-make';
+import { jwcChanged } from './jwc-changed';   // 【追加 0.12861】
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);
 let seed = 1600;
@@ -17,7 +18,9 @@ const run = (R: typeof JwcReader, u8: Uint8Array, stage: 0 | 1) => {
     return stage ? { h, r: R.readRecords(u8, h) } : { h };
   } catch (e) { return { err: (e as Error).constructor.name + ': ' + (e as Error).message }; }
 };
-const same = (u8: Uint8Array) => { for (const st of [0, 1] as const) expect(run(JwcReader, u8, st)).toEqual(run(JwcTs as unknown as typeof JwcReader, u8, st)); };
+// 【変更 0.12861】文字列の番地の基 (referenceBase) は段 × 16 + 位置にしたので、前の値 (段 × 65536 + 位置) を直して比べる
+const linear = (r: ReturnType<typeof run>) => { if ('h' in r && r.h) { const h = r.h as unknown as { referenceBase: number }; h.referenceBase = (h.referenceBase >>> 16) * 16 + (h.referenceBase & 0xFFFF); } return r; };
+const same = (u8: Uint8Array) => { if (jwcChanged(u8)) return; for (const st of [0, 1] as const) expect(run(JwcReader, u8, st)).toEqual(linear(run(JwcTs as unknown as typeof JwcReader, u8, st))); };
 
 describe('JWC の読み取り (WebAssembly と TypeScript)', () => {
   const made = [

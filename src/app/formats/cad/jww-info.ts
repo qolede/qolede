@@ -10,6 +10,9 @@ import { escapeHtml } from '../../base/prelude';
 // 属性の欄の 1 行の HTML
 const row = (tag: string, val: string) => '<div class="attr-row"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';
 
+// 【追加 0.12861】縮尺の欄の無い JWK を開いたときの知らせ
+export const JWK_NO_SCALE = '図形に縮尺の記録が無いので、1/1 の実寸で描いています';
+
 export const JwwInfo = {
   // JWW・JWC の情報 (用紙・縮尺・版など) を情報の欄の行 (HTML) にする
   rows(doc: CadDocument): string {
@@ -20,6 +23,7 @@ export const JwwInfo = {
     if (j?.paper) out += row('用紙', j.paper);
     // 【追加 0.4521】DOS 版の図形 (JWK) の名前・添え書きと、記録の後ろの余り (前に使ったメモリの残りらしいので描かない)
     if (h.variable('$JWKNAME')) out += row('図形の名前', String(h.variable('$JWKNAME')));
+    if (h.variable('$JWKNOSCALE')) out += row('図形の縮尺', JWK_NO_SCALE);
     if (h.variable('$JWKNOTE')) out += row('添え書き', String(h.variable('$JWKNOTE')));
     if (h.variable('$JWKTRAILING')) out += row('描かない余り', Number(h.variable('$JWKTRAILING')).toLocaleString('ja-JP') + ' バイト (図形の数の後ろ。Jw_cad も読まない所)');
     // 【追加 0.1035】JWS (図形登録) の挿入の基準点 (用紙の mm)

@@ -45,12 +45,14 @@ interface JwcJson {
   groups: Array<[number, string, number]>;
   keys: string[]; props: JwwPropRow[];
   lay: Array<[number, number]>;   // keys ごとの [見せる, 表示のみ]
-  jwk?: [string, string, number, number];   // JWK の 名前・添え書き・縮尺・余り
+  jwk?: [string, string, number, number, number];   // JWK の 名前・添え書き・縮尺・余り・縮尺の欄が無いか
 }
 const UTF8 = new TextDecoder();
 const UTF16 = new TextDecoder('utf-16le', { ignoreBOM: true });
 // 線種 2・3 は ezjww が Jw_cad の DXF 出力で確かめた形 (用紙の mm)。4〜9 は JWW の既定の形
 const LINE_TYPES: Record<number, number[]> = { 2: [1.25, -1.25], 3: [2.5, -2.5] };
+// 【追加 0.12861】目盛 (線種 0、部品の番号 1000)。点と空きが交互で、長さは仮の値。使う図面にだけ足す
+const SCALE_STYLE = 1000, SCALE_DASH = [0.5, -0.5];
 
 /*
  * 【追加 0.9942】JWC (kind 0) か JWK (kind 1) を部品 (jwc_doc.rs) で図面にする。読めなければ UserError・FormatError。
@@ -92,7 +94,7 @@ export function jwcDocument(buffer: ArrayBuffer, kind: 0 | 1): { doc: CadDocumen
     model = [];
   }
   const header = new CadHeader({ "$JWCPROFILE": j.profile, "$PAPERSIZE": String(j.paper) });
-  const doc = new CadDocument(header, layers, {}, model, paperLayouts, JwwReader.jwwLineTypes(LINE_TYPES));
+  const doc = new CadDocument(header, layers, {}, model, paperLayouts, JwwReader.jwwLineTypes(entities.some(e => e._props.penAttr === SCALE_STYLE) ? { ...LINE_TYPES, [SCALE_STYLE]: SCALE_DASH } : LINE_TYPES));
   doc._jww = { paper: j.paperName, groups: j.groups.map(([g, name, scale]) => ({ g, name, scale })) };
   // 【追加 0.3402】表示のみレイヤは Jw_cad の画面の色でグレーに描く (JWC の見出しに印刷のグレー出力の設定は無いので、印刷向けの色ではそのまま)
   if (dispOnly.length) doc._jww.dispOnly = { layers: dispOnly, screenGray: JwwReader.JWW_SCREEN_COLORS[9], printGray: '#c0c0c0', gray: false, noPrint: false };

@@ -37,7 +37,10 @@ fn jwc_unsupported(at: f64, field: &str, why: &str) -> Fail { ("UserError", form
 fn jwk_bad(at: usize, why: &str) -> Fail { ("UserError", format!("対応していない作りの JWK です ({at} バイト目: {why})")) }   // 対応していない作りの JWK の誤り (UserError と知らせの文)
 
 /// 記録の線種のバイトを描く線種の番号にする (jwcStyle: 1〜9・11〜19 はそのまま、ほかは下位 4 ビットで 0 は実線)
-fn jwc_style(b: u32) -> u32 { if (1..=9).contains(&b) || (11..=19).contains(&b) { b } else if b & 0x0F != 0 { b & 0x0F } else { 1 } }
+/// 【変更 0.12861】0 は目盛 (点線の SCALE_STYLE)、10 は補助線 (9 と同じ)
+fn jwc_style(b: u32) -> u32 { if b == 0 { SCALE_STYLE } else if b == 10 { 9 } else if (1..=9).contains(&b) || (11..=19).contains(&b) { b } else if b & 0x0F != 0 { b & 0x0F } else { 1 } }
+/// 【追加 0.12861】目盛の線の線種の番号 (JWW の番号と重ならない値。名前は JWC_SCALE)
+pub(crate) const SCALE_STYLE: u32 = 1000;
 fn m360(v: f64) -> f64 { ((v % 360.0) + 360.0) % 360.0 }   // 角度を 0 以上 360 未満に
 /// arcShape: 扁平率が 1 を超えるなら 90° 回した枠で長い軸を半径に。円弧は傾きを始まりに足して傾き 0 に
 fn arc_shape(cx: f64, cy: f64, r: f64, fl: f64, start: f64, end: f64, tilt: f64, full: bool, st: &Stroke, px: &dyn Fn(f64) -> f64, py: &dyn Fn(f64) -> f64, k: f64) -> Shape {
@@ -48,16 +51,17 @@ fn arc_shape(cx: f64, cy: f64, r: f64, fl: f64, start: f64, end: f64, tilt: f64,
     Shape::Arc { g: st.g, l: st.l, color: st.color, style: jwc_style(st.style), cx: px(cx), cy: py(cy), r: rad * k, fl: flatness, start: s, sweep: if full { 360.0 } else { m360(end - start) }, tilt: t, full }
 }
 
-/// 用紙の大きさ (前の TS の JwwReader.paperSize: 0〜4 = A0〜A4、8〜11 = 2A〜5A) と 12〜14 (10m・50m・100m、用紙に並べない)
+/// 用紙の大きさ (前の TS の JwwReader.paperSize: 0〜4 = A0〜A4、8〜11 = 2A〜5A。5〜7 は JWC だけ) と 12〜14 (10m・50m・100m、用紙に並べない)
 fn paper_size(code: f64) -> Option<(f64, f64, &'static str)> {
     match code as i64 {
         0 => Some((1189.0, 841.0, "A0")), 1 => Some((841.0, 594.0, "A1")), 2 => Some((594.0, 420.0, "A2")), 3 => Some((420.0, 297.0, "A3")), 4 => Some((297.0, 210.0, "A4")),
+        5 => Some((514.0, 364.0, "514×364")), 6 => Some((364.0, 257.0, "364×257")), 7 => Some((257.0, 182.0, "257×182")),   // 【追加 0.12861】
         8 => Some((1682.0, 1189.0, "2A")), 9 => Some((2378.0, 1682.0, "3A")), 10 => Some((3364.0, 2378.0, "4A")), 11 => Some((4756.0, 3364.0, "5A")),
         _ => None,
     }
 }
 fn paper_large(code: f64) -> Option<(f64, f64, &'static str)> {   // 大きな用紙の番号 (12〜14) の幅・高さ mm と名前
-    match code as i64 { 12 => Some((10000.0, 7071.0, "10m")), 13 => Some((50000.0, 35355.0, "50m")), 14 => Some((100000.0, 70711.0, "100m")), _ => None }
+    match code as i64 { 12 => Some((10000.0, 7073.0, "10m")), 13 => Some((50000.0, 35366.0, "50m")), 14 => Some((100000.0, 70732.0, "100m")), _ => None }
 }
 
 /// 文字の切り分け (/\r\n|\r|\n/)
@@ -186,7 +190,9 @@ fn jwc_normalize(h: &Head, recs: &[Rec], warns: &mut Vec<(String, String)>) -> R
 /// JWK の文字種 1〜10 の既定 (色, 幅, 高さ, 字間。0.1 mm)
 const JWK_PRESETS: [[f64; 4]; 11] = [[0.0, 0.0, 0.0, 0.0], [1.0, 20.0, 20.0, 0.0], [1.0, 25.0, 25.0, 0.0], [2.0, 30.0, 30.0, 5.0], [2.0, 40.0, 40.0, 5.0], [3.0, 50.0, 50.0, 5.0],
     [3.0, 60.0, 60.0, 5.0], [4.0, 70.0, 70.0, 10.0], [4.0, 80.0, 80.0, 10.0], [5.0, 90.0, 90.0, 10.0], [5.0, 100.0, 100.0, 10.0]];
-struct JwkInfo { name: Vec<u16>, note: Vec<u16>, scale: f64, trailing: usize }   // JWK の見出し (図形の名前・説明・尺度・後ろに余ったバイト数)
+struct JwkInfo { name: Vec<u16>, note: Vec<u16>, scale: f64, trailing: usize, no_scale: bool }   // JWK の見出し (図形の名前・説明・尺度・後ろに余ったバイト数)
+
+/// 【追加 0.12861】描く線色の番号 (10 は 1 と同じ水色)
 
 /// JWK: 見出しと記録 (readHeader・readRecords)。壊れた記録は飛ばして warns に
 fn jwk_records(u8: &[u8], pool_max: f64, records_max: f64, text_bytes: u32, warns: &mut Vec<(String, String)>) -> Result<(JwkInfo, Vec<Rec>), Fail> {
@@ -200,24 +206,25 @@ fn jwk_records(u8: &[u8], pool_max: f64, records_max: f64, text_bytes: u32, warn
     let csv = js_trim(&csv_s);
     if !csv.chars().all(|c| matches!(c, '-' | '+' | '0'..='9' | '.' | ',' | 'e' | 'E' | ' ')) { return Err(jwk_bad(200, "図形の数の欄が数字でない")); }
     let f: Vec<&str> = csv.split(',').map(|s| s.trim_matches(' ')).collect();
-    if f.len() < 9 { return Err(jwk_bad(200, "図形の数の欄が 9 個に足りない")); }
+    if f.len() < 7 { return Err(jwk_bad(200, "図形の数の欄が 7 個に足りない")); }
     let int = |i: usize| -> Result<f64, Fail> {
         let v = js_number(f[i].as_bytes());
         if !(v.is_finite() && v.fract() == 0.0) || v < 0.0 { return Err(jwk_bad(200, &format!("{} 番目の数が 0 以上の整数でない", i + 1))); }
         Ok(v)
     };
     let (lines, arcs, points, texts) = (int(0)?, int(1)?, int(2)?, int(3)?);
-    let pool_len = int(7)?;
+    let pool_len = if f.len() >= 8 { int(7)? } else { 0.0 };   // 【変更 0.12861】7 欄は置き場なし
     if lines + arcs + points + texts > records_max { return Err(jwk_bad(200, "図形の数が多すぎる")); }
     if pool_len > pool_max { return Err(jwk_bad(200, "文字列の置き場が大きすぎる")); }
-    let sc = js_number(f[8].as_bytes());
+    let no_scale = f.len() < 9;   // 【追加 0.12861】縮尺の欄が無ければ 1/1 (実寸) で描き、画面で知らせる
+    let sc = if no_scale { 1.0 } else { js_number(f[8].as_bytes()) };
     let scale = if sc > 0.0 && sc.is_finite() { sc } else { 1.0 };
     let (lines, arcs, points, texts, pool_len) = (lines as usize, arcs as usize, points as usize, texts as usize, pool_len as usize);
     let lines_at = HEADER; let arcs_at = lines_at + lines * 22; let points_at = arcs_at + arcs * 32;
     let texts_at = points_at + points * 12; let pool_at = texts_at + texts * 24; let end = pool_at + pool_len;
     if u8.len() < end { return Err(jwk_bad(u8.len(), "ファイルが図形の数より短い (途中で切れている)")); }
-    let cstr = |a: usize, b: usize| -> Vec<u16> { let s = &u8[a..b]; let z = s.iter().position(|&c| c == 0).unwrap_or(s.len()); u16s(js_trim(&sjis_decode(&s[..z]))) };
-    let info = JwkInfo { name: cstr(40, 72), note: cstr(72, 104), scale, trailing: u8.len() - end };
+    let cstr = |a: usize, b: usize| -> Vec<u16> { let s = &u8[a..b]; let z = s.iter().position(|&c| c == 0).unwrap_or(s.len()); let t = js_trim(&sjis_decode(&s[..z])).to_string(); u16s(if t.chars().all(|c| c == '.' || c == ' ') { "" } else { &t }) };   // 【変更 0.12861】'.' と空白だけの段は空
+    let info = JwkInfo { name: cstr(40, 72), note: cstr(72, 104), scale, trailing: u8.len() - end, no_scale };
     // 記録
     let f32 = |at: usize| f32::from_le_bytes([u8[at], u8[at + 1], u8[at + 2], u8[at + 3]]) as f64;
     let u16at = |at: usize| u16::from_le_bytes([u8[at], u8[at + 1]]) as u32;
@@ -228,7 +235,9 @@ fn jwk_records(u8: &[u8], pool_max: f64, records_max: f64, text_bytes: u32, warn
         let at = lines_at + i * 22;
         let (x1, y1, x2, y2) = (f32(at), f32(at + 4), f32(at + 8), f32(at + 12));
         if !fin(&[x1, y1, x2, y2]) { warns.push((format!("JWK の線 ({at} バイト目)"), "座標が数でない".into())); continue; }
-        out.push(Rec::Line { x1, y1, x2, y2, st: stroke(at + 16) });
+        let st = stroke(at + 16);
+        if st.color >= 90 { continue; }   // 【追加 0.12861】描かない番号
+        out.push(Rec::Line { x1, y1, x2, y2, st });
     }
     let angle = |at: usize| i32::from_le_bytes([u8[at], u8[at + 1], u8[at + 2], u8[at + 3]]) as f64 / 65536.0;
     let wrap = |v: f64| { let w = ((v % 360.0) + 360.0) % 360.0; if w >= 360.0 { 0.0 } else { w } };
@@ -244,16 +253,19 @@ fn jwk_records(u8: &[u8], pool_max: f64, records_max: f64, text_bytes: u32, warn
         let closed = ((e0 - s0).abs() - 360.0).abs() <= 2.0 / 65536.0;
         let start = wrap(s0);
         let end = if closed { start } else { wrap(e0) };
-        out.push(Rec::Arc { cx, cy, r, fl: fl as f64 / 10000.0, start, end, tilt: wrap(t0), full: start == end, st: stroke(at + 26) });
+        let st = stroke(at + 26);
+        if st.color >= 90 { continue; }   // 【追加 0.12861】
+        out.push(Rec::Arc { cx, cy, r, fl: fl as f64 / 10000.0, start, end, tilt: wrap(t0), full: start == end, st });
     }
     for i in 0..points {
         let at = points_at + i * 12;
         let (x, y) = (f32(at), f32(at + 4));
         if !fin(&[x, y]) { warns.push((format!("JWK の点 ({at} バイト目)"), "座標が数でない".into())); continue; }
+        if u8[at + 9] >= 90 { continue; }   // 【追加 0.12861】
         out.push(Rec::Point { x, y, g: (u8[at + 8] >> 4) as u32, l: (u8[at + 8] & 15) as u32, color: u8[at + 9] as u32 });
     }
     // 文字の番地は DOS の far ポインタ。1 つ目の文字が置き場の先頭。番地が合わないときは置き場の頭から NUL で区切って順に
-    let refs: Vec<u32> = (0..texts).map(|i| { let a = texts_at + i * 24 + 16; u32::from_le_bytes([u8[a], u8[a + 1], u8[a + 2], u8[a + 3]]) }).collect();
+    let refs: Vec<u32> = (0..texts).map(|i| { let a = texts_at + i * 24 + 16; u16at(a + 2) * 16 + u16at(a) }).collect();   // 【変更 0.12861】段 × 16 + 位置
     let base = refs.first().copied().unwrap_or(0);
     let mut seq: usize = 0;
     for i in 0..texts {
@@ -387,7 +399,7 @@ pub unsafe extern "C" fn jwc_doc(data: *const u8, len: usize, kind: u32, pool_ma
             }
             j.raw("]");
             if let Some(info) = &jwk {
-                j.k("jwk").raw("[").str(&String::from_utf16_lossy(&info.name)).raw(",").str(&String::from_utf16_lossy(&info.note)).raw(",").num(info.scale).raw(",").num(info.trailing as f64).raw("]");
+                j.k("jwk").raw("[").str(&String::from_utf16_lossy(&info.name)).raw(",").str(&String::from_utf16_lossy(&info.note)).raw(",").num(info.scale).raw(",").num(info.trailing as f64).raw(",").num(if info.no_scale { 1.0 } else { 0.0 }).raw("]");
             }
             o.finish(&mut j)
         }

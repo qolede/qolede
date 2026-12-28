@@ -116,7 +116,7 @@ describe('ezjww と同じに読む (組み立てた JWC)', () => {
 // 【追加 0.6211】作者の見本で読めなかった 2 つの作り (見本は入れず、同じ形をここで組み立てる)
 describe('ezjww と違う所: 壊れた記録と長さ 0 の基線の文字', () => {
   test('線色が 1〜9 の外の記録は、少しなら飛ばして注意にし、ほかの図形は描く', async () => {
-    const u8 = makeJwc({ lines: [[0, 0, 10, 0, 1, 1, 0], [-5e31, 0, 0, 0, 11, 0x8f, 0xac], [0, 5, 10, 5, 1, 2, 0]], arcs: [{ c: [50, 50], r: 10, fl: 10000, s: 0, e: 0, t: 0, color: 0x7f }], points: [[5, 6, 0x01, 200]] });
+    const u8 = makeJwc({ lines: [[0, 0, 10, 0, 1, 1, 0], [-5e31, 0, 0, 0, 11, 0x2f, 0xac], [0, 5, 10, 5, 1, 2, 0]], arcs: [{ c: [50, 50], r: 10, fl: 10000, s: 0, e: 0, t: 0, color: 0x3f }], points: [[5, 6, 0x01, 60]] });
     ParseWarn.reset();
     const doc: any = await JwcReader.parse(u8.buffer);
     const ents = doc._paperLayouts[0].entitiesArr;
@@ -124,7 +124,7 @@ describe('ezjww と違う所: 壊れた記録と長さ 0 の基線の文字', ()
     expect(ents.some((e: any) => e instanceof CadCircle || e instanceof CadPoint)).toBe(false);
     const w = ParseWarn.snapshot();
     expect(w.count).toBe(3);
-    expect(w.samples.join('\n')).toMatch(/線色の番号が 143 の壊れた記録/);
+    expect(w.samples.join('\n')).toMatch(/線色の番号が 47 の壊れた記録/);
   });
   test('長さ 0 の基線の文字は、大きさの表の大きさで水平に描く (表 0 は 2.0 mm)', async () => {
     const u8 = makeJwc({ texts: [{ s: [100, 100], e: [100, 100], preset: 1, layer: 0, bytes: [0x41] }, { s: [120, 100], e: [120, 100], preset: 0, layer: 0, bytes: [0x42] }] });
