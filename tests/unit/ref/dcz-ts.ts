@@ -1287,6 +1287,7 @@ function dczEmitter(c: {
         if (level < 1) fp.alpha = level;
         const h = new CadHatch([vs], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, fp);
         h.opaque = true;
+        h.printTint = level;
         ents.push(h);
       }
       floor = ents.length;
@@ -1457,6 +1458,7 @@ function dczEmitter(c: {
           } else {
             h.opaque = true;
             if (level < 1) pr.alpha = level;
+            if (!(Math.abs(area) / 2 < 100 * sx * sx)) h.printTint = level;
             if (meta.version === '7') levelFill.on = true;
             pushFill(h);
           }

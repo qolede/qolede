@@ -612,6 +612,7 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
       if (level < 1) fp.alpha = level;
       const h = new CadHatch([vs], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, fp);
       h.opaque = true;
+      h.printTint = level;
       ents.push(h);
     }
     floor = ents.length;
@@ -682,6 +683,7 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
           } else {
             h.opaque = true;
             if (level < 1) pr.alpha = level;
+            if (ops[o] !== 1) h.printTint = level;   // 小さな塗り (矢じり・鉄筋の断面) は印刷でも濃いまま
             if (!paper) levelFill = true;   // 版 7: 段のある塗りのある図面はファイルの順に描く
             fills.push({ at: floor, e: h });
           }
