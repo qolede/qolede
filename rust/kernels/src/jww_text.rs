@@ -43,7 +43,8 @@ fn cells(c: &[u16]) -> f64 { if c.len() == 1 && ((0x20..=0x7E).contains(&c[0]) |
 /// applyTextPitch・toVertical の全角 (コードポイントが 0x100 以上で半角カナでない)
 fn full(c: &[u16]) -> bool {
     let cp = if c.len() == 2 { 0x10000 + (((c[0] as u32) - 0xD800) << 10) + ((c[1] as u32) - 0xDC00) } else { c[0] as u32 };
-    cp >= 0x100 && !(c.len() == 1 && (0xFF61..=0xFF9F).contains(&c[0]))
+    // 【変更 0.12991】字幅は Shift_JIS のバイト数 (2 バイトは全角)。U+0100 より下でも § ¨ ° ± ´ ¶ × ÷ は 2 バイト
+    (cp >= 0x100 && !(c.len() == 1 && (0xFF61..=0xFF9F).contains(&c[0]))) || matches!(cp, 0xA7 | 0xA8 | 0xB0 | 0xB1 | 0xB4 | 0xB6 | 0xD7 | 0xF7)
 }
 
 #[derive(Clone, PartialEq)]

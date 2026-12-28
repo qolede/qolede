@@ -2366,6 +2366,11 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   }
   static JWW_STRETCH = /^JWW_(DOT[1-3]|CHAIN[1-4]|W[6-9])$/;   // 【追加 0.12951】伸び縮みさせる線種 (2〜8・16〜19)
   // 全角 (字の幅が 2) の文字か
+  // 【追加 0.12991】JWW・JWC の字幅は Shift_JIS のバイト数 (英数字と半角カナが半分、ほかは全角)
+  static isJwwFullChar(ch: string) {
+    const c = ch.codePointAt(0) ?? 0;
+    return (c >= 0x100 && !(c >= 0xFF61 && c <= 0xFF9F)) || '§¨°±´¶×÷'.includes(ch);
+  }
   static isFullWidthChar(ch: string) {
     const c = ch.codePointAt(0) ?? 0;
     if (c < 0x1100) return false;
@@ -2990,7 +2995,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       const sp = (Number.isFinite(ent.fitSp) ? ent.fitSp : 0) * this.view.scale;
       // 【追加 0.1263】JWW の縦字 (halfSp) は、半角の字を半分の送り・半分の字間にして寝かせて描く (Jw_cad の画面と同じ)。
       //   それ以外 (SXF・DXF・DWG の縦書き) は今までどおり、どの字も同じ送り
-      const half = (ch: string) => !!ent.halfSp && !CadRenderer.isFullWidthChar(ch);
+      const half = (ch: string) => !!ent.halfSp && !CadRenderer.isJwwFullChar(ch);
       const units = s.map(ch => half(ch) ? 0.5 : 1);
       const gaps = s.map((ch, i) => i === s.length - 1 ? 0 : (half(ch) ? sp / 2 : sp));
       const unitSum = units.reduce((a, u) => a + u, 0), gapSum = gaps.reduce((a, g) => a + g, 0);
@@ -3017,7 +3022,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
           } else {
             // 【追加 0.12871】Jw_cad の縦字 (画面で確かめた形): 半角は列の左端に寄せ、句読点は右へ 0.6 × 字の幅、上へ 0.6 × 高さ (cad_draw.rs と同じ)
             let dx = 0, dy = 0;
-            if (ent.halfUpright && !CadRenderer.isFullWidthChar(ch) && ha === 0) dx -= fontSize / 4;
+            if (ent.halfUpright && !CadRenderer.isJwwFullChar(ch) && ha === 0) dx -= fontSize / 4;
             if (ent.halfUpright && CadRenderer.JWW_PUNCT.includes(ch)) { dx += 0.6 * fontSize; dy -= 0.6 * cell; }
             fillT(ch, cxOff + dx, cy + adv / 2 + dy);
           }
@@ -3092,9 +3097,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       // 1文字ぶんの送り = 全角なら文字高、半角なら文字高の半分。
       // 字間(fitSp)は文字と文字のあいだにのみ入る。
       const sp = (Number.isFinite(ent.fitSp) ? ent.fitSp : 0) * this.view.scale;
-      const cellPx = s.map(ch => (CadRenderer.isFullWidthChar(ch) ? 1 : 0.5) * fontSize);
+      const full = ent.halfSp ? CadRenderer.isJwwFullChar : CadRenderer.isFullWidthChar;
+      const cellPx = s.map(ch => (full(ch) ? 1 : 0.5) * fontSize);
       // 【追加 0.616】JWW (halfSp) は半角の文字のあとの字間が半分
-      const gapPx = s.map((ch, i) => i === s.length - 1 ? 0 : (ent.halfSp && !CadRenderer.isFullWidthChar(ch) ? sp / 2 : sp));
+      const gapPx = s.map((ch, i) => i === s.length - 1 ? 0 : (ent.halfSp && !CadRenderer.isJwwFullChar(ch) ? sp / 2 : sp));
       let sum = 0;
       for (let i = 0; i < s.length; i++) sum += cellPx[i] + gapPx[i];
       const totalPx = Math.abs(ent.fitW * this.view.scale);
