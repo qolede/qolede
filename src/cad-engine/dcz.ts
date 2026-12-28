@@ -292,7 +292,7 @@ export const DczReader = {
     const { layerNames, layerPens, layerLts, layerShown, defs, subViews, groupsDrawn, imgNames, front, layerUnused } = tab.layout;
     /* 線種の番号 → 名前 (実線・レイヤのとおり・表に無い番号は '') */
     const ltName = (n: number) => (lt.names[n] ? 'DCZ_' + n : '');
-    // 【追加 DCZ-V】描く順・色・画像の描き方を Viewer に合わせるのは版 9 以降 (版 7 の見え方は変えない)
+    // 【追加 0.13051】描く順・色・画像の描き方を Viewer に合わせるのは版 9 以降 (版 7 の見え方は変えない)
     const v7 = head.version === '7';
     const color = (pen: number) => {   // ペンの番号の色
       if (!pen) return CadColor.byIndex(7);   // 【追加 0.12941】レイヤのペン 0 は既定の色 (白地で黒)。0.12931 まではペン 1 の色にしていた
@@ -300,7 +300,7 @@ export const DczReader = {
       // 黒と白は背景に合わせて反転する色 (ACI 7)
       if ((c[0] === 0 && c[1] === 0 && c[2] === 0) || (c[0] === 255 && c[1] === 255 && c[2] === 255)) return CadColor.byIndex(7);
       const out = new CadColor(CadColor.RGB, c[0], c[1], c[2]);
-      if (!v7) out.asIs = true;   // 【追加 DCZ-V】Viewer は表の色のまま出し、白い地でも暗くしない
+      if (!v7) out.asIs = true;   // 【追加 0.13051】Viewer は表の色のまま出し、白い地でも暗くしない
       return out;
     };
     const layers: Record<string, CadLayer> = {};
@@ -313,7 +313,7 @@ export const DczReader = {
       }
       return name;
     };
-    // 【追加 DCZ-V】使っていない空きの件 (14 バイト目の 0x01) は一覧に出さない (図形が指していれば、そのときに出る)
+    // 【追加 0.13051】使っていない空きの件 (14 バイト目の 0x01) は一覧に出さない (図形が指していれば、そのときに出る)
     layerNames.forEach((_, i) => { if (head.version === '7' || !layerUnused[i]) layerOf(i + 1); });
     const { secRows } = tab;
 
@@ -337,7 +337,7 @@ export const DczReader = {
     if (!all.length && !unseen && !recs.every(rec => rec.hidden)) throw new FormatError('DynaCAD の図面に描ける図形 (線・円・文字など) が見つかりません');
     const doc = new CadDocument(new CadHeader({}), layers, {}, all, [], lt.patterns);   // 【変更 0.1343】線種の表
     doc._dcz = meta;
-    if (!v7 || levelFill) doc._drawOrder = true;   // 【追加 DCZ-V】レイヤごとにまとめず、「塗り、その後ろにファイルの順」で描く
+    if (!v7 || levelFill) doc._drawOrder = true;   // 【追加 0.13051】レイヤごとにまとめず、「塗り、その後ろにファイルの順」で描く
     if (rasters.length) doc._sxfRasters = rasters;   // 【追加 0.1361】SXF・JWW のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
     doc._boundsSkipHidden = true;   // 【追加 0.1362】表示しないレイヤ (DEFPOINTS など) の図形は全体の範囲に入れない
     // 【追加 0.1781】用紙 (縮小画像の直後の記録) を原点の中心に置いた範囲で開く。DynaCAD の縮小画像はこの範囲を描いたもので、
@@ -553,12 +553,12 @@ interface DczGroups { q: number; base: number; tot: number; starts: number[] }
 const DCZ_COUNTS = ['線', '折れ線', '円', '大きさ 0 の図形', '円弧', '楕円', '楕円弧', '傾いた長方形', '画像', '文字', '点の印', '矢印', '曲線', 'ハッチングの線', '塗りつぶし', 'ハッチング', '引出線', '丸の付いた符号'];
 
 const DCZ_FILL_LEVELS = new Map([[2, 1], [3, 0.75], [4, 0.5], [5, 0.25]]);
-/* 【追加 DCZ-V】行の範囲 front の図形を最後に (上に) 描く */
+/* 【追加 0.13051】行の範囲 front の図形を最後に (上に) 描く */
 function drawFrontLast(ents: CadEntity[], [from, to]: [number, number]): CadEntity[] {
   const front = (e: CadEntity) => { const r = Number(e.properties().handle.slice(1)); return r >= from && r < to; };
   return ents.filter(e => !front(e)).concat(ents.filter(front));
 }
-/* 画像の枠 (0x97) の番号 → 画像。ファイルの中の順に 1 から数える。【DCZ-V】数え方は DynaCAD Viewer の画面で確かめ直す予定なので、ここだけで決める */
+/* 画像の枠 (0x97) の番号 → 画像。ファイルの中の順に 1 から数える。【0.13051】数え方は DynaCAD Viewer の画面で確かめ直す予定なので、ここだけで決める */
 function dczImageFor(images: (Uint8Array | undefined)[], idx: number): Uint8Array | undefined { return images[idx - 1]; }
 
 /* 【追加 0.10942】dcz_emit の手順 (dcz_emit.rs の頭の注) のとおりに図形を作る。0.10941 までの dczEmitter と同じ物
@@ -570,10 +570,10 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
   const { meta, layers, layerOf, color, ltName, imgNames, imgData, oleData, rasters } = c;
   const ents: CadEntity[] = [];
   const under: CadEntity[] = [];   // 【追加 0.1678】ほかの図形より先に描く薄い塗り
-  const paper = meta.version !== '7';   // 【追加 DCZ-V】
-  let unseen = 0;   // 【追加 DCZ-V】段が見えない指定で描かなかった塗りの数
-  let levelFill = false;   // 【追加 DCZ-V】版 7 で段のある塗りがあった
-  const pasted: CadEntity[] = [];   // 【追加 DCZ-V】貼り付けた物の枠は今までどおり一番下に描く
+  const paper = meta.version !== '7';   // 【追加 0.13051】
+  let unseen = 0;   // 【追加 0.13051】段が見えない指定で描かなかった塗りの数
+  let levelFill = false;   // 【追加 0.13051】版 7 で段のある塗りがあった
+  const pasted: CadEntity[] = [];   // 【追加 0.13051】貼り付けた物の枠は今までどおり一番下に描く
   const pt = (i: number) => new Point2D(ops[i], ops[i + 1]);   // 並びの i 番目からの点
   const vertices = (i: number, n: number, share = -1, same: Point2D | null = null) => {   // 頂点の並びを作る (share 番は same の点を使う)
     const vs: InstanceType<typeof CadPolyline.Vertex>[] = [];
@@ -629,7 +629,7 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
         if (ops[i + 1] === 1) {
           // 小さな塗り (鉄筋の断面・矢じりなど) は濃く塗る。大きな塗り (表題の枠など) は薄く、文字・線の下に (DynaCAD も下に塗る)
           const h = new CadHatch([vs], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, pr);
-          // 【追加 DCZ-V】透けの段: 2 = 不透明、3 = 75 %、4 = 50 %、5 = 25 %、ほかは塗らない。面積で分けず記録の順に描く。
+          // 【追加 0.13051】透けの段: 2 = 不透明、3 = 75 %、4 = 50 %、5 = 25 %、ほかは塗らない。面積で分けず記録の順に描く。
           //   段を決めるレイヤが分からない (−1) ときと、版 7・9 (画面で未確認) の見えない段は、今までどおり面積で決める
           const code = ops[o + 1], level = DCZ_FILL_LEVELS.get(code);
           //   段 6・7 は用紙の色で不透明に塗り、下の図形を隠す
