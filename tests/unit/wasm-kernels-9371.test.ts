@@ -13,7 +13,7 @@ import { readCfb } from '../../src/office-core/cfb';
 import * as RefCfb from './ref/cfb-ts';
 import * as RefJtd from './ref/jtd-ts';
 import * as RefJtdx from './ref/jtdx-ts';
-import { compareJtdFile, run, whatwgSjis } from './jtd-compare';
+import { canon, compareJtdFile, run, whatwgSjis } from './jtd-compare';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);
 let seed = Number(process.env.KERNELS_SEED || 9371) >>> 0;
@@ -208,16 +208,18 @@ function documentText(): Uint8Array {
   return ssmg([head, ...pieces.map(p => p.d)]);
 }
 const same = (tag: string, a: () => unknown, b: () => unknown) => expect(run(a), tag).toBe(run(b));
+// 【追加 0.12921】段落の中の改行 (0x0010) と、字の書式の id 4 が 1 の縦罫を引かない結果は、前の TypeScript と比べない (jtd-12921.test.ts で確かめる)
+const usesNew = (f: () => unknown) => { try { return canon(f()).some(l => /\.hard = boolean:true$|\.lines\.verticals\[\d+\]\[[34]\] = 255$/.test(l)); } catch { return false; } };
 describe('0.9371 本文のブロック格納庫・書式・字句 (jtdx)', () => {
   test('normalize・parseBlocks・headerTexts・footnotes が同じ', () => {
     for (let k = 0; k < N; k++) {
       const d = documentText();
       same('normalize ' + k, () => JtdX.normalize(d), () => RefJtdx.JtdX.normalize(d));
-      same('parseBlocks ' + k, () => JtdX.parseBlocks(d, null), () => RefJtdx.JtdX.parseBlocks(d, null));
+      if (!usesNew(() => JtdX.parseBlocks(d, null))) same('parseBlocks ' + k, () => JtdX.parseBlocks(d, null), () => RefJtdx.JtdX.parseBlocks(d, null));
       const hs = ssmg(Array.from({ length: 1 + rnd(3) }, () => { const u = units(); return [...ascii('TextV.01'), ...be32(u.length), ...unitBytes(u), ...styleBytes()]; }));
-      same('headerTexts ' + k, () => JtdX.headerTexts(hs), () => RefJtdx.JtdX.headerTexts(hs));
-      same('footnotes ' + k, () => JtdX.footnotes(hs), () => RefJtdx.JtdX.footnotes(hs));
-      same('textBoxes ' + k, () => JtdX.textBoxes(hs, null, null), () => RefJtdx.JtdX.textBoxes(hs, null, null));
+      if (!usesNew(() => JtdX.headerTexts(hs))) same('headerTexts ' + k, () => JtdX.headerTexts(hs), () => RefJtdx.JtdX.headerTexts(hs));
+      if (!usesNew(() => JtdX.footnotes(hs))) same('footnotes ' + k, () => JtdX.footnotes(hs), () => RefJtdx.JtdX.footnotes(hs));
+      if (!usesNew(() => JtdX.textBoxes(hs, null, null))) same('textBoxes ' + k, () => JtdX.textBoxes(hs, null, null), () => RefJtdx.JtdX.textBoxes(hs, null, null));
     }
   });
 });
