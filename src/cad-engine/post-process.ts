@@ -446,6 +446,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           const F = place(8, PL, d);
           const h = new CadHatch(e.boundariesArr.map((loop: Point2D[]) => pts(loop)), e.hType, e.pattern, F[0], F[1], resolveByBlock(e._props));
           if (e.opaque) h.opaque = true;   // 【追加 0.605】
+          if (e.printTint !== undefined) h.printTint = e.printTint;   // 【追加 0.13051】印刷の薄い塗り (作り直すときに落ちて、黒く刷っていた)
           if (e.style) h.style = e.style;   // 【追加 0.706】
           if (e.patPaper) h.patPaper = true;   // 【追加 0.974】
           if (e.textBoxes) h.textBoxes = e.textBoxes;   // 【追加 0.3435】
