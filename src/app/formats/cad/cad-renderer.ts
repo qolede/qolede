@@ -3413,7 +3413,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   _fillPrintTint(ent: CadHatch, path: Path2D, mono: boolean) {
     const ec = colorFacts(ent.properties().color);
     const f = ec.byLayer ? colorFacts(this.doc?.layer(ent.properties().layerName)?.color) : ec;
-    const hex = /^#[0-9a-f]{6}$/i.test(f.hex || '') ? f.hex as string : '#000000', n = parseInt(hex.slice(1), 16);
+    const own = ent.printColor || f.hex || '';
+    const hex = /^#[0-9a-f]{6}$/i.test(own) ? own : '#000000', n = parseInt(hex.slice(1), 16);
     const y = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
     const ctx = this.ctx;
     ctx.save();
