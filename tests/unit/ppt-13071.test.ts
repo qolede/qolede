@@ -41,6 +41,13 @@ test('1 点 4 バイトの頂点を 8 バイトに広げ、閉じる命令を足
   expect(r.types).toEqual([0x0FF5, 0x1772, 0x03EE]);
 });
 
+test('式の表は、要素が 0 個なら広げ、中身があれば触らない', async () => {
+  const table = (n: number) => [...u16(n), ...u16(n), ...u16(8), ...new Array(n * 8).fill(0)];
+  const g = (n: number) => shape(0, [[0x145, 12, verts], [0x146, segs.length, segs], [0x156, table(n).length, table(n)]]);
+  expect((await run(make(g(0)), false)).has(wide)).toBe(true);
+  expect((await run(make(g(1)), false)).has(wide)).toBe(false);
+});
+
 test('断られた後の渡し直し: metroBlob を外し、折れ線のコネクタと 4 バイトの自由な形のある用紙はコネクタを自由な形にする', async () => {
   const shapes = [...shape(33, [[0x147, 5400]]), ...shape(0, [[0x145, 12, verts], [0x146, segs.length, segs], [0x3A9, blob.length, blob]])];
   const r = await run(make(shapes), true);
