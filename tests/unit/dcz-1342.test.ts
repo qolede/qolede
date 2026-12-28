@@ -549,7 +549,21 @@ describe('DczReader 0.1677', () => {
     expect(fills(file(1))).toEqual([[true, 1], [true, 0.5]]);
     expect(DczReader.parse(file(1)).entities().filter(e => e instanceof CadWipeout).length).toBe(1);
     const v7 = file(1); new Uint8Array(v7).set([0x37, 0x20], 7);   // 「DynaCAD16」→「DynaCAD7」
-    expect(fills(v7).length).toBe(5);
+    expect(fills(v7).length).toBe(2);
+  });
+  test('閉じた折れ線と円の面: 同じ段の欄で塗り、輪郭はいつも描く。開いた折れ線は塗らない', () => {
+    const faces = (level: number) => {
+      const table = layers(['テスト']);
+      table[0][11] = 1;
+      const shape = [...pline(true, [[0, 0], [50, 0], [50, 50]]), ...pline(false, [[0, 0], [50, 0], [50, 50]]), ...circle([0, 0], 10)];
+      for (let k = 0; k < shape.length; k++) if (shape[k][3] === 0xc0) shape[k][11] = level;
+      const cnt = shape.length;
+      const ents = DczReader.parse(build([...table, u32(u32(row(), 4, 2), 8, cnt), u32(u32(u32(row(), 4, 0), 8, cnt), 12, 1), ...shape])).entities();
+      return { fill: ents.filter((e): e is CadHatch => e instanceof CadHatch).map(h => h.properties().alpha ?? 1), wipe: ents.filter(e => e instanceof CadWipeout).length, lines: ents.filter(e => !(e instanceof CadHatch) && !(e instanceof CadWipeout)).length };
+    };
+    expect(faces(4)).toEqual({ fill: [0.5, 0.5], wipe: 0, lines: 3 });
+    expect(faces(6)).toEqual({ fill: [], wipe: 2, lines: 3 });
+    expect(faces(0)).toEqual({ fill: [], wipe: 0, lines: 3 });
   });
   test('ハッチング (0x94): 種類 11 は境界 (0x91) を塗り、模様はまとまりの中の線分 (0x98) を描く', () => {
     nextId = 1;
