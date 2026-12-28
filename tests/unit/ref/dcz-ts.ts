@@ -1232,6 +1232,24 @@ function arrowHead(tip: Point2D, ux: number, uy: number, len: number, half: numb
 }
 
 /** 記録を図形にする (emit) と部品の配置を描く (drawInsert)。図形は ents・under に入れる。left は残りの図形の数 */
+/* 【追加 0.13221】段が 100 % でない面・塗りの属性。下の面とは混ぜず、用紙の色と段の濃さで混ぜた色で不透明に塗る (後の面が前の面を塗り替える)。
+   用紙の色が分からない図面は今までどおり透けさせる。print は印刷で使う混ぜる前の色 */
+function dczFillProps(pr: EntityProperties, layers: Record<string, CadLayer>, background: string, level: number): { fp: EntityProperties; print?: string } {
+  let color = pr.color, print: string | undefined;
+  if (level < 1 && background) {
+    const rgb = (h: string) => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
+    const paper = rgb(background), c = color.isByLayer() ? layers[pr.layerName].color : color;
+    // 色 7 (レイヤのペン 0) は用紙の明るさで黒か白
+    const own = c.aciIndex === 7 ? (0.299 * paper[0] + 0.587 * paper[1] + 0.114 * paper[2] > 0.4 * 255 ? [0, 0, 0] : [255, 255, 255]) : [c.r, c.g, c.b];
+    const m = own.map((v, k) => Math.round(paper[k] + (v - paper[k]) * level));
+    color = new CadColor(CadColor.RGB, m[0], m[1], m[2]);
+    color.asIs = true;
+    print = '#' + own.map(v => v.toString(16).padStart(2, '0')).join('');
+  }
+  const fp = EntityProperties.of(pr.handle, pr.layerName, color, '', EntityProperties.LW_BY_LAYER);
+  if (level < 1 && !background) fp.alpha = level;
+  return { fp, print };
+}
 function dczEmitter(c: {
   rows: DczRows; meta: DczMeta; layers: Record<string, CadLayer>; layerOf: (n: number) => string; color: (pen: number) => CadColor; ltName: (n: number) => string;
   secLayer: Int32Array; groupOf: (r: number) => number; owner: Map<number, number>; members: Map<number, DczRec[]>;
@@ -1284,10 +1302,11 @@ function dczEmitter(c: {
       if (face >= 6) ents.push(new CadWipeout(vs, false, fp));
       else {
         const level = [1, 0.75, 0.5, 0.25][face - 2];
-        if (level < 1) fp.alpha = level;
-        const h = new CadHatch([vs], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, fp);
+        const s = dczFillProps(fp, layers, meta.background, level);
+        const h = new CadHatch([vs], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, s.fp);
         h.opaque = true;
         h.printTint = level;
+        if (s.print) h.printColor = s.print;
         ents.push(h);
       }
       floor = ents.length;
@@ -1456,11 +1475,13 @@ function dczEmitter(c: {
             h.opaque = Math.abs(area) / 2 < 100 * sx * sx;
             if (h.opaque) pushFill(h); else if (--budget >= 0) under.push(h);   // 【変更 0.1678】薄い塗りは文字・線の下に (DynaCAD も下に塗る)
           } else {
-            h.opaque = true;
-            if (level < 1) pr.alpha = level;
-            if (!(Math.abs(area) / 2 < 100 * sx * sx)) h.printTint = level;
+            const s = level < 1 ? dczFillProps(pr, layers, meta.background, level) : null;
+            const g = s ? new CadHatch([vs], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, s.fp) : h;
+            g.opaque = true;
+            if (!(Math.abs(area) / 2 < 100 * sx * sx) || level < 1) g.printTint = level;
+            if (s?.print) g.printColor = s.print;
             if (meta.version === '7') levelFill.on = true;
-            pushFill(h);
+            pushFill(g);
           }
           count('塗りつぶし'); return true;
         }

@@ -571,6 +571,24 @@ function mergeFills(ents: CadEntity[], fills: { at: number; e: CadEntity }[]): C
   return out;
 }
 const DCZ_FILL_LEVELS = new Map([[2, 1], [3, 0.75], [4, 0.5], [5, 0.25]]);
+/* 【追加 0.13221】段が 100 % でない面・塗りの属性。下の面とは混ぜず、用紙の色と段の濃さで混ぜた色で不透明に塗る (後の面が前の面を塗り替える)。
+   用紙の色が分からない図面は今までどおり透けさせる。print は印刷で使う混ぜる前の色 */
+function dczFillProps(pr: EntityProperties, layers: Record<string, CadLayer>, background: string, level: number): { fp: EntityProperties; print?: string } {
+  let color = pr.color, print: string | undefined;
+  if (level < 1 && background) {
+    const rgb = (h: string) => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
+    const paper = rgb(background), c = color.isByLayer() ? layers[pr.layerName].color : color;
+    // 色 7 (レイヤのペン 0) は用紙の明るさで黒か白
+    const own = c.aciIndex === 7 ? (0.299 * paper[0] + 0.587 * paper[1] + 0.114 * paper[2] > 0.4 * 255 ? [0, 0, 0] : [255, 255, 255]) : [c.r, c.g, c.b];
+    const m = own.map((v, k) => Math.round(paper[k] + (v - paper[k]) * level));
+    color = new CadColor(CadColor.RGB, m[0], m[1], m[2]);
+    color.asIs = true;
+    print = '#' + own.map(v => v.toString(16).padStart(2, '0')).join('');
+  }
+  const fp = EntityProperties.of(pr.handle, pr.layerName, color, '', EntityProperties.LW_BY_LAYER);
+  if (level < 1 && !background) fp.alpha = level;
+  return { fp, print };
+}
 /* 【追加 0.13051】行の範囲 front の図形を最後に (上に) 描く */
 function drawFrontLast(ents: CadEntity[], [from, to]: [number, number]): CadEntity[] {
   const front = (e: CadEntity) => { const r = Number(e.properties().handle.slice(1)); return r >= from && r < to; };
@@ -609,10 +627,11 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
     const level = DCZ_FILL_LEVELS.get(face);
     if (level === undefined) ents.push(new CadWipeout(vs, false, fp));   // 段 6・7
     else {
-      if (level < 1) fp.alpha = level;
-      const h = new CadHatch([vs], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, fp);
+      const s = dczFillProps(fp, layers, meta.background, level);
+      const h = new CadHatch([vs], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, s.fp);
       h.opaque = true;
       h.printTint = level;
+      if (s.print) h.printColor = s.print;
       ents.push(h);
     }
     floor = ents.length;
@@ -681,11 +700,13 @@ function dczBuild(ops: Float64Array, strs: string[], c: {
             if (h.opaque) fills.push({ at: floor, e: h });
             else under.push(h);
           } else {
-            h.opaque = true;
-            if (level < 1) pr.alpha = level;
-            if (ops[o] !== 1) h.printTint = level;   // 小さな塗り (矢じり・鉄筋の断面) は印刷でも濃いまま
+            const s = level < 1 ? dczFillProps(pr, layers, meta.background, level) : null;
+            const g = s ? new CadHatch([vs], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, s.fp) : h;
+            g.opaque = true;
+            if (ops[o] !== 1 || level < 1) g.printTint = level;   // 段 100 % の小さな塗り (矢じり・鉄筋の断面) は印刷でも濃いまま
+            if (s?.print) g.printColor = s.print;
             if (!paper) levelFill = true;   // 版 7: 段のある塗りのある図面はファイルの順に描く
-            fills.push({ at: floor, e: h });
+            fills.push({ at: floor, e: g });
           }
         } else ents.push(new CadHatch([vs], CadHatch.HatchType.LINE_PATTERN, '', ops[o], ops[o + 1], pr));
         i = o + 2; break;
